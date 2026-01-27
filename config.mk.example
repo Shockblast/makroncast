@@ -1,0 +1,27 @@
+# ------------------------------------------------------ #
+# Makefile Configuration for Makroncast                    #
+# ------------------------------------------------------ #
+
+# --- General System Options ---
+
+# Enable 32MB RAM modification support.
+# Set to 'no' for standard 16MB consoles.
+WITH_32MB_RAM   := yes
+
+# Enable Sound support
+WITH_SOUND      := yes
+
+# Enable Performance Metrics Overlay
+WITH_METRICS    := yes
+
+# --- Directories ---
+
+# Directory containing game data
+GAMEDATA_DIR    := gamedata
+
+# --- Build Paths ---
+# Internal build artifacts
+BUILD_DIR       := build
+
+# Final distribution folder (CDIs only)
+DIST_DIR        := release

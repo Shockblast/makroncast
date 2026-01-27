@@ -1,0 +1,30 @@
+# Makroncast Dev Asset Manifest
+# Essential files for minified dev builds
+
+# Directories (copied entirely)
+models/
+pics/
+sprites/
+sound/
+textures/
+
+# Specific files
+video/idlog.cin
+
+# Essential configs
+default.cfg
+maps.lst
+mkdc.menu
+mkq2.cfg
+
+# Maps (to be created/added)
+maps/bench_simple.bsp
+maps/bench_items.bsp
+maps/bench_enemies.bsp
+maps/bench_effects.bsp
+maps/bench_geo.bsp
+maps/bench_lights.bsp
+maps/bench_sound.bsp
+maps/bench_overdraw.bsp
+maps/bench_npot.bsp
+maps/bench_fog.bsp

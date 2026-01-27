@@ -1,6 +1,38 @@
+# Build and Binary Artifacts
 /build/
-/debug/
 /release/
-*.mk
-*.user
-*.d
+*.elf
+*.bin
+*.cdi
+
+# Game Data & Assets
+# Completely ignore gamedata as it contains proprietary or volatile files
+/gamedata/
+logo_ia*.png
+
+# External References & Repositories
+# Ignore all external libraries or reference clones
+/src_NEW/
+/external/
+/stuff/dreamcast/bin/
+/stuff/benchmaps/raw/autosave/
+/stuff/benchmaps/raw/compile/
+
+# Local Configuration (User specific paths)
+# We keep .example files in Git and ignore the active local configs
+config.mk
+config.sh
+
+# Python artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE and Project Management
+.agent/
+.plans/
+.vscode/
+.idea/
+*.swp
+*.swo
+.antigravityignore
