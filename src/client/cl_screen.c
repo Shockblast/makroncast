@@ -1794,6 +1794,16 @@ SCR_UpdateScreen(void)
 		}
 	}
 
+	if (cl_stats_mem->value)
+	{
+		SCR_DrawMemoryOverlay();
+	}
+
+	if (cl_stats_metrics->value)
+	{
+		SCR_DrawMetricsOverlay();
+	}
+
 	SCR_Framecounter();
 	R_EndFrame();
 }

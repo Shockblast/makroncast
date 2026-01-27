@@ -50,10 +50,14 @@ Z_Free(void *ptr)
 {
 	zhead_t *z;
 
+	if (!ptr)
+		return;
+
 	z = ((zhead_t *)ptr) - 1;
 
 	if (z->magic != Z_MAGIC)
 	{
+		Com_Printf("Z_Free: Caller address: %p\n", __builtin_return_address(0));
 		Com_Error(ERR_FATAL, "%s: not a valid memory block: %p", __func__, ptr);
 		return;
 	}

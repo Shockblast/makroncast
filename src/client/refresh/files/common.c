@@ -31,7 +31,9 @@
 /*
  * this is only here so the functions in shared source files
  * (shared.c, rand.c, flash.c, mem.c/hunk.c) can link
+ * BUT in static build they are provided by the engine.
  */
+/*
 void
 R_Printf(int level, const char* msg, ...)
 {
@@ -84,6 +86,7 @@ Com_Error(int code, const char *fmt, ...)
 
 	ri.Sys_Error(code, "%s", text);
 }
+*/
 
 /* shared variables */
 refdef_t r_newrefdef;

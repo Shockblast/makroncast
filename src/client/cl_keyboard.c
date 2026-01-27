@@ -1068,6 +1068,32 @@ Key_Bind_f(void)
 }
 
 /*
+ * Returns the key number bound to the specified command.
+ * If multiple keys are bound, start searching from 'start'.
+ * Returns -1 if no (more) keys are bound.
+ */
+int
+Key_EnumBindings(int start, const char *binding)
+{
+	int i;
+
+	if (!binding || !binding[0])
+	{
+		return -1;
+	}
+
+	for (i = start; i < K_LAST; i++)
+	{
+		if (keybindings[i] && !Q_stricmp(keybindings[i], binding))
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+/*
  * Writes lines containing "bind key value"
  */
 void

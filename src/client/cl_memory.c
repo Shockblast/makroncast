@@ -1,0 +1,87 @@
+#include "header/client.h"
+#include "../common/header/memory.h"
+#include "../common/header/zone.h"
+
+// Engine drawing functions
+void Draw_Fill(int x, int y, int w, int h, int c);
+void DrawStringScaled(int x, int y, const char *s, float factor);
+float SCR_GetConsoleScale(void);
+
+extern size_t KOS_GetSystemUsedRam(void);
+
+static void DrawMemoryTextKB(const char *label, int x, int y, size_t used, float scale)
+{
+	// Text
+	char stats[128];
+	snprintf(stats, sizeof(stats), "%s: %u KB",
+			 label, (unsigned int)(used / 1024));
+	DrawStringScaled(x, y, stats, scale);
+}
+
+static void DrawMemoryTextMB(const char *label, int x, int y, size_t used, float scale)
+{
+	// Text
+	char stats[128];
+	snprintf(stats, sizeof(stats), "%s: %.1f MB",
+			 label, used / (1024.0f * 1024.0f));
+	DrawStringScaled(x, y, stats, scale);
+}
+
+void SCR_DrawMemoryOverlay(void)
+{
+	float scale = SCR_GetConsoleScale();
+	int x = 8, y = 8;
+
+	size_t maps_used = Mem_GetUsedByTag(TAG_MAP);
+	size_t tex_used = Mem_GetUsedByTag(TAG_TEXTURE);
+	// size_t hunk_used = Mem_GetHunkUsed(); // Unused
+
+	size_t total_managed = Mem_GetTotalUsed();
+	size_t sys_total = KOS_GetSystemUsedRam();
+	//size_t max_ram = Mem_GetTotalMax();
+
+	// Calculate explicit sizes
+	size_t pool_capacity = (MEM_FAST_REGION_MB + MEM_HUNK_REGION_MB) * 1024 * 1024;
+	size_t elf_overhead = 0;
+	
+	if (sys_total > pool_capacity)
+	{
+		elf_overhead = sys_total - pool_capacity;
+	}
+
+	DrawStringScaled(x, y, "--- Memory Stats ---", scale);
+
+	// Individual text (KB for components)
+	DrawMemoryTextMB("Heap Used", x, y + 10, total_managed, scale);
+	DrawMemoryTextMB("Heap Cap ", x, y + 20, pool_capacity, scale);
+
+	DrawMemoryTextKB("- Render ", x, y + 40, Mem_GetUsedByTag(TAG_RENDERER), scale);
+	DrawMemoryTextKB("- Tex  ", x, y + 50, tex_used, scale);
+	DrawMemoryTextKB("- Mdl  ", x, y + 60, Mem_GetUsedByTag(TAG_MODEL), scale);
+
+	DrawMemoryTextKB("- Game   ", x, y + 70, Mem_GetUsedByTag(TAG_GAME), scale);
+	DrawMemoryTextKB("- Maps ", x, y + 80, maps_used, scale);
+
+	DrawMemoryTextKB("- Snd    ", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
+	DrawMemoryTextKB("- UI     ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
+	DrawMemoryTextKB("- FS     ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
+	
+	// DrawMemoryTextKB("Hunk", x, y + 120, hunk_used, scale); // Effectively 0 now
+	
+	DrawMemoryTextKB("Sys/ELF  ", x, y + 120, elf_overhead, scale);
+	
+	// Combined total
+	DrawMemoryTextKB("Total    ", x, y + 130, sys_total, scale);
+
+	// Shift to right side to avoid ZFast stats
+	x = 160; 
+	y = 8 + 35 * scale; // Align with header
+
+	size_t snd_ram_free = S_GetSoundRamStats();
+	size_t snd_ram_total = 2 * 1024 * 1024; // 2MB
+	size_t snd_ram_used = snd_ram_total - snd_ram_free;
+	
+	DrawStringScaled(x, y, "--- AICA Memory ---", scale);
+	DrawMemoryTextKB("Used     ", x, y + 10, snd_ram_used, scale);
+	DrawMemoryTextKB("Free     ", x, y + 20, snd_ram_free, scale);
+}

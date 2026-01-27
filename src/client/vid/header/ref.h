@@ -202,6 +202,12 @@ typedef struct
 	void	(EXPORT *DrawFill) (int x, int y, int w, int h, int c);
 	void	(EXPORT *DrawFadeScreen) (void);
 
+	// Freeze & Fade Background Logic
+	void	(EXPORT *CaptureBackground)(void);
+	void	(EXPORT *DrawCapturedBackground)(float level, qboolean dither);
+	void	(EXPORT *DrawLiveDitherOverlay)(void);
+	void	(EXPORT *CaptureBackground_Cleanup)(void);
+
 	/*
 	 * Draw images for cinematic rendering (which can have a different palette if bits equals to 8).
 	 * Note that calls

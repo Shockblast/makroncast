@@ -21,7 +21,7 @@ SOURCE_ENV="source /opt/toolchains/dc/kos/environ.sh"
 CDI_FILE="release/makroncast_debug.cdi"
 
 # Path to the generated ELF file (relative to project root)
-ELF_FILE="build/makroncast_soft_debug.elf"
+ELF_FILE="build/makroncast_debug.elf"
 
 # Path to the Flycast executable
 FLYCAST_BIN="stuff/dreamcast/bin/flycast"

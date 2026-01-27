@@ -8,7 +8,6 @@
 # Base dependencies:                                     #
 #  - KOS Toolchain                                       #
 #  - Maple                                               #
-#  - SDL 1.2                                             #
 #  - MKDCDISC                                            #
 #                                                        #
 # Optional dependencies:                                 #
@@ -67,10 +66,13 @@ CUSTOM_LIBS :=
 CUSTOM_INC :=
 
 CUSTOM_CFLAGS := \
+	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
+	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
 	-MMD -MP \
 	-fdiagnostics-color=always \
 	-O3 -ffast-math \
-	-m4-single-only # <--- Sh4zam!
+	-m4-single-only \
+	-DENABLE_MEMORY_TRACKING \
 
 # Default flags
 ifeq ($(WITH_32MB_RAM), yes)

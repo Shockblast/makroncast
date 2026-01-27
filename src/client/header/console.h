@@ -36,7 +36,7 @@
 typedef struct {
 	qboolean	initialized;
 
-	char	text[CON_TEXTSIZE];
+	char	*text;
 	int		current; /* line where next message will be printed */
 	int		x; /* offset in current line for next print */
 	int		display; /* bottom of console displays this line */

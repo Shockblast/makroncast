@@ -35,6 +35,27 @@ typedef struct zhead_s
 	int		size;
 } zhead_t;
 
+#define TAG_GAME		0
+#define TAG_UI			1
+#define TAG_MODEL		2
+#define TAG_MAP			3
+#define TAG_TEXTURE		4
+#define TAG_FILESYSTEM	5
+#define TAG_RENDERER	6
+#define TAG_SOUND		7
+#define TAG_CMD			8
+#define TAG_CVAR		9
+#define TAG_LIBS		10
+
+void *Z_TagMalloc(int size, int tag);
+void *Z_TagCalloc(int size, int tag);
+void *Z_TagRealloc(void *ptr, int size, int tag);
+void *Z_Malloc(int size);
+void *Z_Calloc(int size);
+void *Z_Realloc(void *ptr, int size);
+void Z_Free(void *ptr);
+void Z_FreeTags(int tag);
+
 void Z_Stats_f (void);
 
 #endif

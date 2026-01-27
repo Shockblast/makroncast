@@ -27,6 +27,17 @@
 #ifndef GAME_LOCAL_H
 #define GAME_LOCAL_H
 
+/* 
+ * Renombrar simbolos para evitar colisiones con el motor (Engine)
+ * cuando se compila estáticamente (anteriormente en Makefile)
+ */
+#define Com_Printf      Game_Com_Printf
+#define Com_DPrintf     Game_Com_DPrintf
+#define Com_Error       Game_Com_Error
+#define Sys_Error       Game_Sys_Error
+#define dedicated       game_dedicated
+#define maxclients      game_maxclients
+
 #include "../../common/header/shared.h"
 
 /* define GAME_INCLUDE so that game.h does not define the

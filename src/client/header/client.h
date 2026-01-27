@@ -48,6 +48,8 @@
 #include <limits.h>
 
 #include "../../common/header/common.h"
+#include "../../common/header/memory.h"
+#include "../../common/header/metrics.h"
 
 #include "../curl/header/download.h"
 #include "../sound/header/sound.h"
@@ -317,6 +319,13 @@ extern  cvar_t  *cl_r1q2_lightstyle;
 extern  cvar_t  *cl_limitsparksounds;
 extern	cvar_t	*cl_laseralpha;
 extern	cvar_t	*cl_nodownload_list;
+
+extern cvar_t *cl_stats_metrics;
+extern cvar_t *cl_stats_mem;
+extern cvar_t *cl_showfps;
+
+void SCR_DrawMemoryOverlay(void);
+void SCR_DrawMetricsOverlay(void);
 
 typedef struct
 {

@@ -301,4 +301,6 @@ void Haptic_Feedback(const char *name, int effect_volume, int effect_duration,
 				int effect_x, int effect_y, int effect_z, float effect_distance);
 int Key_GetMenuKey(int key);
 
+int Key_EnumBindings(int start, const char *cmd);
+
 #endif

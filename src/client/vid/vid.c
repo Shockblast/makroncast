@@ -176,8 +176,10 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 			success = stbi_write_bmp(checkname, width, height, comp, data);
 			break;
 		case 2:
-			stbi_write_png_compression_level = (quality < 10) ? quality : 7;
-			success = stbi_write_png(checkname, width, height, comp, data, 0);
+			// stbi_write_png_compression_level = (quality < 10) ? quality : 7;
+			// success = stbi_write_png(checkname, width, height, comp, data, 0);
+            Com_Printf("PNG Screenshots disabled in this build due to missing zlib\n");
+            success = 0;
 			break;
 		case 3:
 			success = stbi_write_jpg(checkname, width, height, comp, data, quality);

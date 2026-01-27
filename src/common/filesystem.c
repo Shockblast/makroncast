@@ -25,32 +25,29 @@
  * =======================================================================
  */
 
-#ifndef _MSC_VER
 #include <libgen.h>
-#endif
 
 #include "header/common.h"
 #include "header/glob.h"
-#include "unzip/unzip.h"
+#include "header/zone.h"
 
 #include "../client/sound/header/vorbis.h"
+
+#include <kos.h>
+#include <kos.h>
+extern void DC_Debug(const char *fmt, ...);
 
 #define MAX_HANDLES 512
 #define MAX_MODS 32
 #define MAX_PAKS 100
 
-#ifdef SYSTEMWIDE
- #ifndef SYSTEMDIR
-  #define SYSTEMDIR "/usr/share/games/quake2"
- #endif
-#endif
+
 
 typedef struct
 {
 	char name[MAX_QPATH];
 	fsMode_t mode;
 	FILE *file;           /* Only one will be used. */
-	unzFile *zip;        /* (file or zip) */
 } fsHandle_t;
 
 typedef struct fsLink_s
@@ -65,7 +62,7 @@ typedef struct
 {
 	char name[MAX_QPATH];
 	int size;
-	int offset;     /* Ignored in PK3 files. */
+	int offset;
 } fsPackFile_t;
 
 typedef struct
@@ -73,7 +70,6 @@ typedef struct
 	char name[MAX_OSPATH];
 	int numFiles;
 	FILE *pak;
-	unzFile *pk3;
 	qboolean isProtectedPak;
 	fsPackFile_t *files;
 } fsPack_t;
@@ -87,8 +83,7 @@ typedef struct fsSearchPath_s
 
 typedef enum
 {
-	PAK,
-	PK3
+	PAK
 } fsPackFormat_t;
 
 typedef struct
@@ -104,11 +99,7 @@ fsSearchPath_t *fs_baseSearchPaths = NULL;
 
 /* Pack formats / suffixes. */
 fsPackTypes_t fs_packtypes[] = {
-	{"pak", PAK},
-	{"pk2", PK3},
-	{"pk3", PK3},
-	{"pkz", PK3},
-	{"zip", PK3}
+	{"pak", PAK}
 };
 
 char datadir[MAX_OSPATH];
@@ -119,6 +110,48 @@ cvar_t *fs_basedir;
 cvar_t *fs_cddir;
 cvar_t *fs_gamedirvar;
 cvar_t *fs_debug;
+cvar_t *fs_benchmark;
+
+unsigned long fs_read_bytes;
+unsigned long fs_read_ms;
+unsigned long fs_open_ms;
+unsigned long fs_seek_ms;
+
+static void FS_CheckAutoLog(void)
+{
+	static int last_stats_time = 0;
+	int now;
+
+	if (!fs_benchmark || fs_benchmark->value < 2.0f)
+	{
+		return;
+	}
+
+	now = Sys_Milliseconds();
+
+	if (now - last_stats_time > 1000)
+	{
+		last_stats_time = now;
+
+		DC_Debug("FS_STATS: Open %lums | Seek %lums | Read %lums (%lu bytes)\n",
+			fs_open_ms, fs_seek_ms, fs_read_ms, fs_read_bytes);
+
+		fs_open_ms = 0;
+		fs_seek_ms = 0;
+		fs_read_ms = 0;
+		fs_read_bytes = 0;
+	}
+}
+
+static void FS_OptimizeFile(FILE *f)
+{
+	if (f)
+	{
+		// 32KB buffer to reduce syscall/read overhead significantly
+		// Critical for Dreamcast/Flycast performance
+		setvbuf(f, NULL, _IOFBF, 32768);
+	}
+}
 
 fsHandle_t *FS_GetFileByHandle(fileHandle_t f);
 
@@ -136,45 +169,7 @@ fsRawPath_t *fs_rawPath;
 
 // --------
 
-#if _WIN32
-/*
- * We need some trickery to make minizip Unicode compatible...
- */
 
-#include <windows.h>
-#include "unzip/ioapi.h"
-
-zlib_filefunc_def zlib_file_api;
-
-static voidpf ZCALLBACK fopen_file_func_utf(voidpf opaque, const char *filename, int mode)
-{
-	FILE* file = NULL;
-	WCHAR *mode_fopen = NULL;
-	WCHAR wfilename[MAX_OSPATH * 2];
-
-	if ((mode & ZLIB_FILEFUNC_MODE_READWRITEFILTER) == ZLIB_FILEFUNC_MODE_READ)
-	{
-		mode_fopen = L"rb";
-	}
-	else if (mode & ZLIB_FILEFUNC_MODE_EXISTING)
-	{
-		mode_fopen = L"r+b";
-	}
-	else if (mode & ZLIB_FILEFUNC_MODE_CREATE)
-	{
-		mode_fopen = L"wb";
-	}
-
-	if (!((filename == NULL) || (mode_fopen == NULL)))
-	{
-		MultiByteToWideChar(CP_UTF8, 0, filename, -1, wfilename,
-			sizeof(wfilename) / sizeof(*wfilename));
-		file = _wfopen((const wchar_t *) wfilename, mode_fopen);
-	}
-
-	return file;
-}
-#endif
 
 // --------
 
@@ -211,18 +206,44 @@ FS_FileLength(FILE *f)
 		return -1;
 	}
 
-	if (fseek(f, 0, SEEK_END))
+	if (fs_benchmark && fs_benchmark->value)
 	{
-		Com_Printf("%s: seek failed", __func__);
-		return -1;
+		int start = Sys_Milliseconds();
+		if (fseek(f, 0, SEEK_END))
+		{
+			Com_Printf("%s: seek failed", __func__);
+			return -1;
+		}
+		fs_seek_ms += (Sys_Milliseconds() - start);
+	}
+	else
+	{
+		if (fseek(f, 0, SEEK_END))
+		{
+			Com_Printf("%s: seek failed", __func__);
+			return -1;
+		}
 	}
 
 	end = ftell(f);
 
-	if (fseek(f, pos, SEEK_SET))
+	if (fs_benchmark && fs_benchmark->value)
 	{
-		Com_Printf("%s: seek failed", __func__);
-		return -1;
+		int start = Sys_Milliseconds();
+		if (fseek(f, pos, SEEK_SET))
+		{
+			Com_Printf("%s: seek failed", __func__);
+			return -1;
+		}
+		fs_seek_ms += (Sys_Milliseconds() - start);
+	}
+	else
+	{
+		if (fseek(f, pos, SEEK_SET))
+		{
+			Com_Printf("%s: seek failed", __func__);
+			return -1;
+		}
 	}
 
 	return end;
@@ -301,7 +322,7 @@ FS_HandleForFile(const char *path, fileHandle_t *f)
 
 	for (i = 0; i < MAX_HANDLES; i++, handle++)
 	{
-		if ((handle->file == NULL) && (handle->zip == NULL))
+		if (handle->file == NULL)
 		{
 			Q_strlcpy(handle->name, path, sizeof(handle->name));
 			*f = i + 1;
@@ -349,10 +370,10 @@ FS_FCloseFile(fileHandle_t f)
 	{
 		fclose(handle->file);
 	}
-	else if (handle->zip)
+	else
 	{
-		unzCloseCurrentFile(handle->zip);
-		unzClose(handle->zip);
+		memset(handle, 0, sizeof(*handle));
+		return;
 	}
 
 	memset(handle, 0, sizeof(*handle));
@@ -418,6 +439,8 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	fsPack_t *pack;
 	fsSearchPath_t *search;
 	int input, output;
+
+	FS_CheckAutoLog();
 
 	// Remove self references and empty dirs from the requested path.
 	// ZIPs and PAKs don't support them, but they may be hardcoded in
@@ -536,39 +559,39 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						file_from_protected_pak = true;
 					}
 
-					handle->file = Q_fopen(pack->name, "rb");
+					if (fs_benchmark && fs_benchmark->value)
+					{
+						int start = Sys_Milliseconds();
+						handle->file = Q_fopen(pack->name, "rb");
+						fs_open_ms += (Sys_Milliseconds() - start);
+					}
+					else
+					{
+						handle->file = Q_fopen(pack->name, "rb");
+					}
 
 					if (handle->file)
 					{
-						fseek(handle->file, pack->files[i].offset, SEEK_SET);
-						return pack->files[i].size;
-					}
-				}
-				else if (pack->pk3)
-				{
-					/* PK3 */
-					if (pack->isProtectedPak)
-					{
-						file_from_protected_pak = true;
-					}
+						FS_OptimizeFile(handle->file);
 
-#ifdef _WIN32
-					handle->zip = unzOpen2(pack->name, &zlib_file_api);
-#else
-					handle->zip = unzOpen(pack->name);
-#endif
-
-					if (handle->zip)
-					{
-						if (unzLocateFile(handle->zip, handle->name, 2) == UNZ_OK)
+						if (fs_benchmark && fs_benchmark->value)
 						{
-							if (unzOpenCurrentFile(handle->zip) == UNZ_OK)
-							{
-								return pack->files[i].size;
-							}
+							int start = Sys_Milliseconds();
+							fseek(handle->file, pack->files[i].offset, SEEK_SET);
+							fs_seek_ms += (Sys_Milliseconds() - start);
+						}
+						else
+						{
+							fseek(handle->file, pack->files[i].offset, SEEK_SET);
 						}
 
-						unzClose(handle->zip);
+						long pos = ftell(handle->file);
+
+						if (fs_debug->value){
+							DC_Debug("FS_FOpenFile: %s in %s, fileptr=%p, offset=%u, ftell=%ld, size=%d\n", handle->name, pack->name, handle->file, (unsigned int)pack->files[i].offset, pos, pack->files[i].size);
+						}
+
+						return pack->files[i].size;
 					}
 				}
 
@@ -581,18 +604,38 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 			/* Search in a directory tree. */
 			Com_sprintf(path, sizeof(path), "%s/%s", search->path, handle->name);
 
-			handle->file = Q_fopen(path, "rb");
+			if (fs_benchmark && fs_benchmark->value)
+			{
+				int start = Sys_Milliseconds();
+				handle->file = Q_fopen(path, "rb");
+				fs_open_ms += (Sys_Milliseconds() - start);
+			}
+			else
+			{
+				handle->file = Q_fopen(path, "rb");
+			}
 
 			if (!handle->file)
 			{
 				Com_sprintf(lwrName, sizeof(lwrName), "%s", handle->name);
 				Q_strlwr(lwrName);
 				Com_sprintf(path, sizeof(path), "%s/%s", search->path, lwrName);
-				handle->file = Q_fopen(path, "rb");
+				if (fs_benchmark && fs_benchmark->value)
+				{
+					int start = Sys_Milliseconds();
+					handle->file = Q_fopen(path, "rb");
+					fs_open_ms += (Sys_Milliseconds() - start);
+				}
+				else
+				{
+					handle->file = Q_fopen(path, "rb");
+				}
 			}
 
 			if (handle->file)
 			{
+				FS_OptimizeFile(handle->file);
+
 				if (fs_debug->value)
 				{
 					Com_Printf("%s: '%s' (found in '%s').\n",
@@ -620,59 +663,70 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 int
 FS_Read(void *buffer, int size, fileHandle_t f)
 {
-	qboolean tried = false;    /* Tried to read from a CD. */
-	byte *buf;        /* Buffer. */
-	int r;         /* Number of bytes read. */
-	int remaining;        /* Remaining bytes. */
-	fsHandle_t *handle;  /* File handle. */
+	byte *buf = (byte *)buffer;
+	int r;
+	int remaining = size;
+	fsHandle_t *handle;
+	int start_time = 0;
+
+	if (size <= 0)
+	{
+		return 0;
+	}
 
 	handle = FS_GetFileByHandle(f);
 
-	/* Read. */
-	remaining = size;
-	buf = (byte *)buffer;
-
-	while (remaining)
+	if (!handle || !handle->file)
 	{
-		if (handle->file)
+		return 0;
+	}
+
+	// Performance metrics: Once per call at start
+	if (fs_benchmark && fs_benchmark->value)
+	{
+		start_time = Sys_Milliseconds();
+	}
+
+	// Debug log: No ftell() inside loop
+	if (fs_debug && fs_debug->value)
+	{
+		DC_Debug("FS_Read: '%s', size %d\n", handle->name, size);
+	}
+
+	// Loop for partial reads handling
+	while (remaining > 0)
+	{
+		// Let fread handle the full size at once. KOS already handles buffering/sectors.
+		r = fread(buf, 1, remaining, handle->file);
+
+		if (r > 0)
 		{
-			r = fread(buf, 1, remaining, handle->file);
-		}
-		else if (handle->zip)
-		{
-			r = unzReadCurrentFile(handle->zip, buf, remaining);
+			remaining -= r;
+			buf += r;
 		}
 		else
 		{
-			return 0;
-		}
-
-		if (r == 0)
-		{
-			if (!tried)
+			// Check for EOF or actual error
+			if (feof(handle->file))
 			{
-				/* Might tried to read from a CD. */
-				tried = true;
+				break; 
 			}
-			else
-			{
-				/* Already tried once. */
-				Com_Error(ERR_FATAL, "%s: 0 bytes read from '%s'",
-					__func__, handle->name);
-				return size - remaining;
-			}
+			
+			// Critical read error
+			Com_Error(ERR_FATAL, "FS_Read: Error in '%s' (Read %d/%d)", handle->name, size - remaining, size);
 		}
-		else if (r == -1)
-		{
-			Com_Error(ERR_FATAL, "%s: -1 bytes read from '%s'",
-				__func__, handle->name);
-		}
-
-		remaining -= r;
-		buf += r;
 	}
 
-	return size;
+	// Accumulate metrics after complete read
+	if (fs_benchmark && fs_benchmark->value)
+	{
+		fs_read_ms += (Sys_Milliseconds() - start_time);
+		fs_read_bytes += (size - remaining);
+	}
+
+	FS_CheckAutoLog();
+
+	return size - remaining;
 }
 
 /*
@@ -682,68 +736,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 int
 FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 {
-	qboolean tried = false;    /* Tried to read from a CD. */
-	byte *buf;        /* Buffer. */
-	int loops;         /* Loop indicator. */
-	int r;         /* Number of bytes read. */
-	int remaining;         /* Remaining bytes. */
-	fsHandle_t *handle;  /* File handle. */
-
-	handle = FS_GetFileByHandle(f);
-
-	/* Read. */
-	loops = count;
-	buf = (byte *)buffer;
-
-	while (loops)
-	{
-		/* Read in chunks. */
-		remaining = size;
-
-		while (remaining)
-		{
-			if (handle->file)
-			{
-				r = fread(buf, 1, remaining, handle->file);
-			}
-			else if (handle->zip)
-			{
-				r = unzReadCurrentFile(handle->zip, buf, remaining);
-			}
-			else
-			{
-				return 0;
-			}
-
-			if (r == 0)
-			{
-				if (!tried)
-				{
-					/* Might tried to read from a CD. */
-					tried = true;
-				}
-				else
-				{
-					/* Already tried once. */
-					return size - remaining;
-				}
-			}
-			else if (r == -1)
-			{
-				Com_Error(ERR_FATAL,
-						"%s: -1 bytes read from '%s'",
-						__func__, handle->name);
-				return 0;
-			}
-
-			remaining -= r;
-			buf += r;
-		}
-
-		loops--;
-	}
-
-	return size;
+	return FS_Read(buffer, size * count, f);
 }
 
 /*
@@ -782,7 +775,7 @@ FS_LoadFile(const char *path, void **buffer)
 		return size;
 	}
 
-	buf = Z_Malloc(size);
+	buf = Z_TagMalloc(size, TAG_FILESYSTEM);
 	*buffer = buf;
 
 	FS_Read(buf, size, f);
@@ -834,10 +827,7 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 				fclose(cur->pack->pak);
 			}
 
-			if (cur->pack->pk3)
-			{
-				unzClose(cur->pack->pk3);
-			}
+
 
 			Z_Free(cur->pack->files);
 			Z_Free(cur->pack);
@@ -860,6 +850,12 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 static fsPack_t *
 FS_LoadPAK(const char *packPath)
 {
+	
+	if (fs_debug->value)
+	{
+		DC_Debug("FS_LoadPAK: Opening %s...\n", packPath);
+	}
+
 	int i; /* Loop counter. */
 	int numFiles; /* Number of files in PAK. */
 	FILE *handle; /* File handle. */
@@ -903,7 +899,7 @@ FS_LoadPAK(const char *packPath)
 			__func__, packPath, numFiles, MAX_FILES_IN_PACK);
 	}
 
-	info = malloc(header.dirlen);
+	info = Z_TagMalloc(header.dirlen, TAG_FILESYSTEM);
 	if (!info)
 	{
 		fclose(handle);
@@ -912,7 +908,7 @@ FS_LoadPAK(const char *packPath)
 		return NULL;
 	}
 
-	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
+	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
 
 	fseek(handle, header.dirofs, SEEK_SET);
 	fread(info, 1, header.dirlen, handle);
@@ -925,15 +921,16 @@ FS_LoadPAK(const char *packPath)
 		files[i].offset = LittleLong(info[i].filepos);
 		files[i].size = LittleLong(info[i].filelen);
 	}
-	free(info);
+	Z_Free(info);
 
-	pack = Z_Malloc(sizeof(fsPack_t));
+	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = handle;
-	pack->pk3 = NULL;
+
 	pack->numFiles = numFiles;
 	pack->files = files;
 
+	//DC_Debug("Added packfile '%s' (%i files), pakptr=%p.\n", pack->name, numFiles, pack->pak);
 	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
 
 	return pack;
@@ -945,75 +942,7 @@ FS_LoadPAK(const char *packPath)
  * Loads the header and directory, adding the files at the beginning of the list
  * so they override previous pack files.
  */
-static fsPack_t *
-FS_LoadPK3(const char *packPath)
-{
-	int i = 0; /* Loop counter. */
-	int numFiles; /* Number of files in PK3. */
-	int status; /* Error indicator. */
-	fsPackFile_t *files; /* List of files in PK3. */
-	fsPack_t *pack; /* PK3 file. */
-	unzFile *handle; /* Zip file handle. */
-	unz_file_info info; /* Zip file info. */
-	unz_global_info global; /* Zip file global info. */
 
-#ifdef _WIN32
-	handle = unzOpen2(packPath, &zlib_file_api);
-#else
-	handle = unzOpen(packPath);
-#endif
-
-	if (handle == NULL)
-	{
-		return NULL;
-	}
-
-	if (unzGetGlobalInfo(handle, &global) != UNZ_OK)
-	{
-		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is not a pack file", __func__, packPath);
-		return NULL;
-	}
-
-	numFiles = global.number_entry;
-
-	if (numFiles <= 0)
-	{
-		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' has %i files",
-				__func__, packPath, numFiles);
-		return NULL;
-	}
-
-	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
-
-	/* Parse the directory. */
-	status = unzGoToFirstFile(handle);
-
-	while (status == UNZ_OK)
-	{
-		char fileName[MAX_QPATH] = {0}; /* File name. */
-
-		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
-				NULL, 0, NULL, 0);
-		Q_strlcpy(files[i].name, fileName, sizeof(files[i].name));
-		files[i].offset = -1; /* Not used in ZIP files */
-		files[i].size = info.uncompressed_size;
-		i++;
-		status = unzGoToNextFile(handle);
-	}
-
-	pack = Z_Malloc(sizeof(fsPack_t));
-	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
-	pack->pak = NULL;
-	pack->pk3 = handle;
-	pack->numFiles = numFiles;
-	pack->files = files;
-
-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
-
-	return pack;
-}
 
 /*
  * Allows enumerating all of the directories in the search path.
@@ -1086,7 +1015,7 @@ FS_Path_f(void)
 
 	for (i = 0, handle = fs_handles; i < MAX_HANDLES; i++, handle++)
 	{
-		if ((handle->file != NULL) || (handle->zip != NULL))
+		if (handle->file != NULL)
 		{
 			Com_Printf("Handle %i: '%s'.\n", i + 1, handle->name);
 		}
@@ -1099,7 +1028,7 @@ FS_Path_f(void)
 
 	Com_Printf("----------------------\n");
 
-	Com_Printf("%i files in PAK/PK2/PK3/ZIP files.\n", totalFiles);
+	Com_Printf("%i files in PAK files.\n", totalFiles);
 }
 
 /*
@@ -1142,7 +1071,7 @@ FS_Link_f(void)
 	}
 
 	/* Create a new link. */
-	l = Z_Malloc(sizeof(*l));
+	l = Z_TagMalloc(sizeof(*l), TAG_FILESYSTEM);
 	l->next = fs_links;
 	fs_links = l;
 	l->from = CopyString(Cmd_Argv(1));
@@ -1190,8 +1119,7 @@ FS_ListFiles(const char *findname, int *numfiles,
 	*numfiles = nfiles;
 
 	/* Allocate the list. */
-	list = calloc(nfiles, sizeof(char *));
-	YQ2_COM_CHECK_OOM(list, "calloc()", (size_t)nfiles*sizeof(char*))
+	list = Z_TagCalloc(nfiles * sizeof(char *), TAG_FILESYSTEM);
 	if (!list)
 	{
 		/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
@@ -1206,7 +1134,7 @@ FS_ListFiles(const char *findname, int *numfiles,
 	{
 		if (s[strlen(s) - 1] != '.')
 		{
-			list[nfiles] = strdup(s);
+			list[nfiles] = CopyString(s);
 			nfiles++;
 		}
 
@@ -1298,8 +1226,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 	char path[MAX_OSPATH]; /* Temporary path. */
 
 	nfiles = 0;
-	list = malloc(sizeof(char *));
-	YQ2_COM_CHECK_OOM(list, "malloc()", sizeof(char*))
+	list = Z_TagMalloc(sizeof(char *), TAG_FILESYSTEM);
 	if (!list)
 	{
 		/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
@@ -1332,10 +1259,10 @@ FS_ListFiles2(const char *findname, int *numfiles,
 			}
 
 			nfiles += j;
-			tmp = realloc(list, nfiles * sizeof(char *));
+			tmp = Z_TagRealloc(list, nfiles * sizeof(char *), TAG_FILESYSTEM);
 			if (!tmp)
 			{
-				free(list);
+				Z_Free(list);
 				YQ2_COM_CHECK_OOM(tmp, "realloc()", (size_t)nfiles*sizeof(char*))
 				/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
 				return NULL;
@@ -1367,11 +1294,11 @@ FS_ListFiles2(const char *findname, int *numfiles,
 
 			tmpnfiles--;
 			nfiles += tmpnfiles;
-			tmp = realloc(list, nfiles * sizeof(char *));
+			tmp = Z_TagRealloc(list, nfiles * sizeof(char *), TAG_FILESYSTEM);
 			if (!tmp)
 			{
 				FS_FreeList(tmplist, tmpnfiles + 1);
-				free(list);
+				Z_Free(list);
 				YQ2_COM_CHECK_OOM(tmp, "2nd realloc()", (size_t)nfiles*sizeof(char*))
 				/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
 				return NULL;
@@ -1403,7 +1330,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 			if ((list[j] != NULL) &&
 				(strcmp(list[i], list[j]) == 0))
 			{
-				free(list[j]);
+				Z_Free(list[j]);
 				list[j] = NULL;
 				tmpnfiles++;
 			}
@@ -1413,12 +1340,10 @@ FS_ListFiles2(const char *findname, int *numfiles,
 	if (tmpnfiles > 0)
 	{
 		nfiles -= tmpnfiles;
-		tmplist = malloc(nfiles * sizeof(char *));
+		tmplist = Z_TagMalloc(nfiles * sizeof(char *), TAG_FILESYSTEM);
 		if (!tmplist)
 		{
-			free(list);
-			YQ2_COM_CHECK_OOM(tmplist, "malloc()", (size_t)nfiles*sizeof(char*))
-			/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
+			Z_Free(list);
 			return NULL;
 		}
 
@@ -1430,7 +1355,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 			}
 		}
 
-		free(list);
+		Z_Free(list);
 		list = tmplist;
 	}
 
@@ -1440,10 +1365,10 @@ FS_ListFiles2(const char *findname, int *numfiles,
 		char **tmp;
 
 		nfiles++;
-		tmp = realloc(list, nfiles * sizeof(char *));
+		tmp = Z_TagRealloc(list, nfiles * sizeof(char *), TAG_FILESYSTEM);
 		if (!tmp)
 		{
-			free(list);
+			Z_Free(list);
 			YQ2_COM_CHECK_OOM(tmp, "3rd realloc()", (size_t)nfiles*sizeof(char*))
 			/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
 			return NULL;
@@ -1455,7 +1380,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 
 	else
 	{
-		free(list);
+		Z_Free(list);
 		list = NULL;
 	}
 
@@ -1479,10 +1404,10 @@ FS_FreeList(char **list, int nfiles)
 
 	for (i = 0; i < nfiles - 1; i++)
 	{
-		free(list[i]);
+		Z_Free(list[i]);
 	}
 
-	free(list);
+	Z_Free(list);
 }
 
 /*
@@ -1512,7 +1437,7 @@ Q_sort_modcmp(const void *p1, const void *p2)
 }
 
 /*
- * Combs all Raw search paths to find game dirs containing PAK/PK2/PK3 files.
+ * Combs all Raw search paths to find game dirs containing PAK files.
  * Returns an alphabetized array of unique relative dir names.
  */
 char**
@@ -1523,11 +1448,9 @@ FS_ListMods(int *nummods)
 	char findnamepattern[MAX_OSPATH], modname[MAX_QPATH], searchpath[MAX_OSPATH];
 	char **dirchildren, **packsinchilddir, **modnames;
 
-	modnames = malloc((MAX_QPATH + 1) * (MAX_MODS + 1));
+	modnames = Z_TagMalloc((MAX_QPATH + 1) * (MAX_MODS + 1), TAG_FILESYSTEM);
 	if (!modnames)
 	{
-		YQ2_COM_CHECK_OOM(modnames, "malloc()", (MAX_QPATH + 1) * (MAX_MODS + 1))
-		/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
 		return NULL;
 	}
 	memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
@@ -1568,14 +1491,12 @@ FS_ListMods(int *nummods)
 
 			numpacksinchilddir = 0;
 
-			// iterate over supported pack types, but ignore ZIP files (they cause false positives)
+			// iterate over supported pack types
 			for (int j = 0; j < ARRLEN(fs_packtypes); j++)
 			{
-				if (strcmp("zip", fs_packtypes[j].suffix) != 0)
-				{
-					Com_sprintf(findnamepattern, sizeof(findnamepattern), "%s/*.%s", dirchildren[i], fs_packtypes[j].suffix);
+				Com_sprintf(findnamepattern, sizeof(findnamepattern), "%s/*.%s", dirchildren[i], fs_packtypes[j].suffix);
 
-					packsinchilddir = FS_ListFiles(findnamepattern, &numpacksinchilddir, 0, 0);
+				packsinchilddir = FS_ListFiles(findnamepattern, &numpacksinchilddir, 0, 0);
 					FS_FreeList(packsinchilddir, numpacksinchilddir);
 
 					// if this dir has some pack files, add it if not already in the list
@@ -1596,7 +1517,7 @@ FS_ListMods(int *nummods)
 
 						if (!matchfound)
 						{
-							modnames[nmods] = malloc(strlen(modname) + 1);
+							modnames[nmods] = Z_TagMalloc(strlen(modname) + 1, TAG_FILESYSTEM);
 							if (!modnames[nmods])
 							{
 								break;
@@ -1608,7 +1529,6 @@ FS_ListMods(int *nummods)
 						}
 
 						break;
-					}
 				}
 			}
 		}
@@ -1747,14 +1667,9 @@ FS_AddPAKFromGamedir(const char *pak)
 
 		fsPack_t *pakfile = NULL;
 
-		switch (fs_packtypes[i].format)
+		if (fs_packtypes[i].format == PAK)
 		{
-			case PAK:
-				pakfile = FS_LoadPAK(path);
-				break;
-			case PK3:
-				pakfile = FS_LoadPK3(path);
-				break;
+			pakfile = FS_LoadPAK(path);
 		}
 
 		if (pakfile == NULL)
@@ -1768,8 +1683,8 @@ FS_AddPAKFromGamedir(const char *pak)
 
 			FS_SortPack(pakfile);
 
-			// Add it.
-			search = Z_Malloc(sizeof(fsSearchPath_t));
+			// allocate search path
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 			search->pack = pakfile;
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
@@ -1779,6 +1694,7 @@ FS_AddPAKFromGamedir(const char *pak)
 	}
 
 	// Apparently we didn't load anything.
+
 	return false;
 }
 
@@ -1803,24 +1719,7 @@ FS_GetNextRawPath(const char* lastRawPath)
 	return NULL;
 }
 
-#ifdef _MSC_VER // looks like MSVC/the Windows CRT doesn't have basename()
-// returns the last part of the given pathname, after last (back)slash
-// if the last character is a (back)slash, it's removed (set to '\0')
-static char* basename( char* n )
-{
-	size_t l = strlen(n);
-	while (n[l - 1] == '\\' || n[l - 1] == '/') // cut off trailing (back)slashes, if any
-	{
-		--l;
-		n[l] = '\0';
-	}
-	char* r1 = strrchr(n, '\\');
-	char* r2 = strrchr(n, '/');
-	if (r1 != NULL)
-		return (r2 == NULL || r1 > r2) ? (r1 + 1) : (r2 + 1);
-	return (r2 != NULL) ? (r2 + 1) : n;
-}
-#endif // _MSC_VER
+
 
 static void
 FS_AddDirToSearchPath(char *dir, qboolean create) {
@@ -1853,7 +1752,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 	}
 
 	// Add the directory itself.
-	search = Z_Malloc(sizeof(fsSearchPath_t));
+	search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 	Q_strlcpy(search->path, dir, sizeof(search->path));
 	search->next = fs_searchPaths;
 	fs_searchPaths = search;
@@ -1868,26 +1767,14 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 		{
 			Com_sprintf(path, sizeof(path), "%s/pak%d.%s", dir, j, fs_packtypes[i].suffix);
 
-			switch (fs_packtypes[i].format)
+			if (fs_packtypes[i].format == PAK)
 			{
-				case PAK:
-					pack = FS_LoadPAK(path);
+				pack = FS_LoadPAK(path);
 
-					if (pack)
-					{
-						pack->isProtectedPak = true;
-					}
-
-					break;
-				case PK3:
-					pack = FS_LoadPK3(path);
-
-					if (pack)
-					{
-						pack->isProtectedPak = false;
-					}
-
-					break;
+				if (pack)
+				{
+					pack->isProtectedPak = true;
+				}
 			}
 
 			if (pack == NULL)
@@ -1897,7 +1784,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 			FS_SortPack(pack);
 
-			search = Z_Malloc(sizeof(fsSearchPath_t));
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 			search->pack = pack;
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
@@ -1950,14 +1837,9 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 				continue;
 			}
 
-			switch (fs_packtypes[i].format)
+			if (fs_packtypes[i].format == PAK)
 			{
-				case PAK:
-					pack = FS_LoadPAK(list[j]);
-					break;
-				case PK3:
-					pack = FS_LoadPK3(list[j]);
-					break;
+				pack = FS_LoadPAK(list[j]);
 			}
 
 			if (pack == NULL)
@@ -1969,7 +1851,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 			pack->isProtectedPak = false;
 
-			search = Z_Malloc(sizeof(fsSearchPath_t));
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 			search->pack = pack;
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
@@ -2015,13 +1897,11 @@ FS_BuildGenericSearchPath(void)
 // server header. The game reset logic messes with
 // client state, so we need some forwar declarations
 // here.
-#ifndef DEDICATED_ONLY
 // Variables
 extern qboolean menu_startdemoloop;
 
 // Functions
 void CL_WriteConfiguration(void);
-#endif
 
 void
 FS_BuildGameSpecificSearchPath(const char *dir)
@@ -2033,11 +1913,9 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	int i;
 	fsRawPath_t *search;
 
-#ifndef DEDICATED_ONLY
 	// Write the config. Otherwise changes made by the
 	// current mod are lost.
 	CL_WriteConfiguration();
-#endif
 
 	// empty string means baseq2
 	if(dir[0] == '\0')
@@ -2061,7 +1939,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	/* Close open files for game dir. */
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
-		if (strstr(fs_handles[i].name, dir) && ((fs_handles[i].file != NULL) || (fs_handles[i].zip != NULL)))
+		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
 		{
 			FS_FCloseFile(i);
 		}
@@ -2070,10 +1948,8 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	// Enforce a renderer and sound backend restart to
 	// purge all internal caches. This is rather hacky
 	// but Quake II doesn't have a better mechanism...
-	if ((dedicated != NULL) && (dedicated->value != 1))
-	{
-		Cbuf_AddText("vid_restart\nsnd_restart\n");
-	}
+	Cbuf_AddText("vid_restart\nsnd_restart\n");
+
 
 	// The game was reset to baseq2. Nothing to do here.
 	if (Q_stricmp(dir, BASEDIRNAME) == 0) {
@@ -2107,7 +1983,6 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	// the gamedir has changed, so read in the corresponding configs
 	Qcommon_ExecConfigs(false);
 
-#ifndef DEDICATED_ONLY
 	// This function is called whenever the game cvar changes =>
 	// the player wants to switch to another mod. In that case the
 	// list of music tracks needs to be loaded again (=> tracks
@@ -2132,7 +2007,6 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 		Cbuf_AddText("d1\n");
 		menu_startdemoloop = false;
 	}
-#endif
 }
 
 // returns the filename used to open f, but (if opened from pack) in correct case
@@ -2189,7 +2063,7 @@ static void FS_AddDirToRawPath (const char *rawdir, qboolean create, qboolean re
 	}
 
 	// Add the directory.
-	fsRawPath_t *search = Z_Malloc(sizeof(fsRawPath_t));
+	fsRawPath_t *search = Z_TagMalloc(sizeof(fsRawPath_t), TAG_FILESYSTEM);
 	Q_strlcpy(search->path, dir, sizeof(search->path));
 	search->create = create;
 	search->next = fs_rawPath;
@@ -2200,7 +2074,7 @@ static void FS_AddDirToRawPath (const char *rawdir, qboolean create, qboolean re
 static void
 FS_BuildRawPath(void)
 {
-	// Add homedir, MUST be the last dir! Required,
+	// Add $HOME/.yq2, MUST be the last dir! Required,
 	// otherwise the config cannot be written.
 	if (!is_portable) {
 		const char *homedir = Sys_GetHomeDir();
@@ -2226,9 +2100,7 @@ FS_BuildRawPath(void)
 	// Add SYSTEMDIR. Optional, the user may have a
 	// binary compiled with SYSTEMWIDE (installed from
 	// packages), but no systemwide game data.
-#ifdef SYSTEMWIDE
-	FS_AddDirToRawPath(SYSTEMDIR, false, false);
-#endif
+
 
 	// The CD must be the last directory of the path,
 	// otherwise we cannot be sure that the game won't
@@ -2242,6 +2114,24 @@ FS_BuildRawPath(void)
 
 // --------
 
+void FS_Stats_f(void)
+{
+	DC_Debug("FileSystem Stats:\n");
+	DC_Debug("  Read Bytes: %lu\n", fs_read_bytes);
+	DC_Debug("  Read Time: %lu ms\n", fs_read_ms);
+	DC_Debug("  Open Time: %lu ms\n", fs_open_ms);
+	DC_Debug("  Seek Time: %lu ms\n", fs_seek_ms);
+
+	if (Cmd_Argc() > 1 && Q_stricmp(Cmd_Argv(1), "reset") == 0)
+	{
+		fs_read_bytes = 0;
+		fs_read_ms = 0;
+		fs_open_ms = 0;
+		fs_seek_ms = 0;
+		Com_Printf("Stats reset.\n");
+	}
+}
+
 void
 FS_InitFilesystem(void)
 {
@@ -2249,12 +2139,14 @@ FS_InitFilesystem(void)
 	Cmd_AddCommand("path", FS_Path_f);
 	Cmd_AddCommand("link", FS_Link_f);
 	Cmd_AddCommand("dir", FS_Dir_f);
+	Cmd_AddCommand("fs_stats", FS_Stats_f);
 
 	// Register cvars
 	fs_basedir = Cvar_Get("basedir", ".", CVAR_NOSET);
-	fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);
+	fs_cddir = Cvar_Get("cddir", "/cd", CVAR_NOSET);
 	fs_gamedirvar = Cvar_Get("game", "", CVAR_LATCH | CVAR_SERVERINFO);
 	fs_debug = Cvar_Get("fs_debug", "0", 0);
+	fs_benchmark = Cvar_Get("fs_benchmark", "0", 0);
 
 	// Deprecation warning, can be removed at a later time.
 	if (strcmp(fs_basedir->string, ".") != 0)
@@ -2267,27 +2159,21 @@ FS_InitFilesystem(void)
 		strcpy(datadir, ".");
 	}
 
-#ifdef _WIN32
-	// setup minizip for Unicode compatibility
-	fill_fopen_filefunc(&zlib_file_api);
-	zlib_file_api.zopen_file = fopen_file_func_utf;
-#endif
-
+    extern void Mem_Check(const char *label);
 	// Build search path
 	FS_BuildRawPath();
 	FS_BuildGenericSearchPath();
 
 	if (fs_gamedirvar->string[0] != '\0')
 	{
+		// DC_Debug("FS_InitFilesystem: Building game specific search path for %s...\n", fs_gamedirvar->string);
 		FS_BuildGameSpecificSearchPath(fs_gamedirvar->string);
 	}
-#ifndef DEDICATED_ONLY
 	else
 	{
 		// no mod, but we still need to get the list of OGG tracks for background music
 		OGG_InitTrackList();
 	}
-#endif
 
 	// Debug output
 	Com_Printf("Using '%s' for writing.\n", fs_gamedir);

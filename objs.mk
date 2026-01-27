@@ -103,7 +103,7 @@ CLIENT_OBJS_ := \
 	src/client/menu_new/ui_main.o \
 	src/client/menu_new/ui_script.o \
 	src/client/input/maple.o \
-	src/client/vid/vid_dc_impl.o \
+	src/client/vid/vid_null.o \
 	src/client/vid/vid.o
 
 # Server Jobs
@@ -132,40 +132,47 @@ else
 endif
 
 # Definition of Renderer Specific Objects
-SOFT_REFRESH_OBJS_ := \
-	src/client/refresh/softdc/swdc_aclip.o \
-	src/client/refresh/softdc/swdc_alias.o \
-	src/client/refresh/softdc/swdc_bsp.o \
-	src/client/refresh/softdc/swdc_draw.o \
-	src/client/refresh/softdc/swdc_edge.o \
-	src/client/refresh/softdc/swdc_image.o \
-	src/client/refresh/softdc/swdc_light.o \
-	src/client/refresh/softdc/swdc_main.o \
-	src/client/refresh/softdc/swdc_misc.o \
-	src/client/refresh/softdc/swdc_model.o \
-	src/client/refresh/softdc/swdc_part.o \
-	src/client/refresh/softdc/swdc_poly.o \
-	src/client/refresh/softdc/swdc_polyset.o \
-	src/client/refresh/softdc/swdc_rast.o \
-	src/client/refresh/softdc/swdc_scan.o \
-	src/client/refresh/softdc/swdc_sprite.o \
-	src/client/refresh/softdc/swdc_surf.o
+ifeq ($(WITH_VIDEO), yes)
+	SOFT_REFRESH_OBJS_ := \
+		src/client/refresh/softdc/swdc_aclip.o \
+		src/client/refresh/softdc/swdc_alias.o \
+		src/client/refresh/softdc/swdc_bsp.o \
+		src/client/refresh/softdc/swdc_draw.o \
+		src/client/refresh/softdc/swdc_edge.o \
+		src/client/refresh/softdc/swdc_image.o \
+		src/client/refresh/softdc/swdc_light.o \
+		src/client/refresh/softdc/swdc_main.o \
+		src/client/refresh/softdc/swdc_misc.o \
+		src/client/refresh/softdc/swdc_model.o \
+		src/client/refresh/softdc/swdc_part.o \
+		src/client/refresh/softdc/swdc_poly.o \
+		src/client/refresh/softdc/swdc_polyset.o \
+		src/client/refresh/softdc/swdc_rast.o \
+		src/client/refresh/softdc/swdc_scan.o \
+		src/client/refresh/softdc/swdc_sprite.o \
+		src/client/refresh/softdc/swdc_surf.o
 
-GL_REFRESH_OBJS_ := \
-	src/client/refresh/gldc/gldc_buffer.o \
-	src/client/refresh/gldc/gldc_draw.o \
-	src/client/refresh/gldc/gldc_image.o \
-	src/client/refresh/gldc/gldc_light.o \
-	src/client/refresh/gldc/gldc_lightmap.o \
-	src/client/refresh/gldc/gldc_main.o \
-	src/client/refresh/gldc/gldc_mesh.o \
-	src/client/refresh/gldc/gldc_misc.o \
-	src/client/refresh/gldc/gldc_model.o \
-	src/client/refresh/gldc/gldc_scrap.o \
-	src/client/refresh/gldc/gldc_surf.o \
-	src/client/refresh/gldc/gldc_warp.o \
-	src/client/refresh/gldc/gldc_kos.o \
-	src/client/refresh/gldc/qgl.o
+	GL_REFRESH_OBJS_ := \
+		src/client/refresh/gldc/gldc_buffer.o \
+		src/client/refresh/gldc/gldc_draw.o \
+		src/client/refresh/gldc/gldc_image.o \
+		src/client/refresh/gldc/gldc_light.o \
+		src/client/refresh/gldc/gldc_lightmap.o \
+		src/client/refresh/gldc/gldc_main.o \
+		src/client/refresh/gldc/gldc_mesh.o \
+		src/client/refresh/gldc/gldc_misc.o \
+		src/client/refresh/gldc/gldc_model.o \
+		src/client/refresh/gldc/gldc_scrap.o \
+		src/client/refresh/gldc/gldc_surf.o \
+		src/client/refresh/gldc/gldc_warp.o \
+		src/client/refresh/gldc/gldc_kos.o \
+		src/client/refresh/gldc/qgl.o
+else
+	SOFT_REFRESH_OBJS_ := \
+		src/client/refresh/ref_null.o
+	GL_REFRESH_OBJS_ := \
+		src/client/refresh/ref_null.o
+endif
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
@@ -173,7 +180,6 @@ REFRESH_FILES_OBJS_ := \
 	src/client/refresh/files/surf.o \
 	src/client/refresh/files/models.o \
 	src/client/refresh/files/pcx.o \
-	src/client/refresh/files/stb.o \
 	src/client/refresh/files/wal.o \
 	src/client/refresh/files/pvs.o
 

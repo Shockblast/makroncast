@@ -270,7 +270,7 @@ void
 Con_CheckResize(void)
 {
 	int i, j, width, oldwidth, oldtotallines, numlines, numchars;
-	char tbuf[CON_TEXTSIZE];
+	char *tbuf;
 	float scale = SCR_GetConsoleScale();
 
 	/* We need to clamp the line width to MAXCMDLINE - 2,
@@ -297,6 +297,7 @@ Con_CheckResize(void)
 	}
 	else
 	{
+		tbuf = Z_TagMalloc(CON_TEXTSIZE, TAG_UI);
 		oldwidth = con.linewidth;
 		con.linewidth = width;
 		oldtotallines = con.totallines;
@@ -329,6 +330,7 @@ Con_CheckResize(void)
 		}
 
 		Con_ClearNotify();
+		Z_Free(tbuf);
 	}
 
 	con.current = con.totallines - 1;
@@ -339,6 +341,7 @@ void
 Con_Init(void)
 {
 	con.linewidth = -1;
+	con.text = Z_TagMalloc(CON_TEXTSIZE, TAG_UI);
 
 	Con_CheckResize();
 

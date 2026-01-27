@@ -163,6 +163,9 @@ def main():
     print(f"     Source: {source_dir}")
     print(f"     Output: {args.out}")
 
+    # Ensure output directory exists regardless of flags
+    os.makedirs(args.out, exist_ok=True)
+
     if args.manifest and not os.path.exists(args.manifest):
         print(f"Error: Manifest {args.manifest} not found.")
         sys.exit(1)

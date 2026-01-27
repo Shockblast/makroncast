@@ -49,7 +49,7 @@ sfx_t *S_RegisterSound(const char *name) { return &known_sfx; }
 static struct sfx_s *S_RegisterSexedSound(entity_state_t *ent, char *base) { return &known_sfx; }
 static qboolean S_HasFreeSpace(void) { return false; }
 void S_EndRegistration(void) {}
-channel_t *S_PickChannel(int entnum, int entchannel, sfx_t *sfx) { return NULL; }
+channel_t *S_PickChannel(int entnum, int entchannel) { return NULL; }
 static playsound_t *S_AllocPlaysound(void) { return NULL; }
 static void S_FreePlaysound(playsound_t *ps) {}
 void S_IssuePlaysound(playsound_t *ps) {}
@@ -68,7 +68,7 @@ void S_Init(void) {
 	Com_Printf("samples : 0\n");
 	Com_Printf("channels : 0\n");
 	Com_Printf("Sound Initialization : NULL (Silent Mode)\n");
-	sound_started = SS_NULL;
+	sound_started = SS_NOT;
 }
 void S_Shutdown(void) {
 	sound_started = SS_NOT;
