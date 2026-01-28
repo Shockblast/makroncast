@@ -24,9 +24,9 @@
  * =======================================================================
  */
 
-#include "../client/header/client.h"
-#include "../client/sound/header/local.h"
-#include "../client/sound/header/vorbis.h"
+#include "../header/client.h"
+#include "header/local.h"
+#include "header/vorbis.h"
 
 /* ----------------------------------------------------------------- */
 /* ----------------------------------------------------------------- */

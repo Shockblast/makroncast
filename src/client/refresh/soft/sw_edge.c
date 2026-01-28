@@ -1061,3 +1061,14 @@ D_DrawSurfaces (entity_t *currententity, const surf_t *surface)
 	VectorSubtract (r_origin, vec3_origin, modelorg);
 	R_TransformFrustum ();
 }
+
+/*
+==============
+R_InitEdges
+==============
+*/
+void
+R_InitEdges (void)
+{
+	// TODO: implement
+}

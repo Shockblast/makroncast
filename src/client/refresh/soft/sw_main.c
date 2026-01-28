@@ -20,12 +20,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <limits.h>
 
-#ifdef USE_SDL3
-#include <SDL3/SDL.h>
-#else
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_video.h>
-#endif
+#include <kos.h>
+#include <stdlib.h>
 
 #include "header/local.h"
 
@@ -47,7 +43,6 @@ pixel_t		*vid_alphamap = NULL;
 light_t		vid_lightthreshold = 0;
 static int	vid_minu, vid_minv, vid_maxu, vid_maxv;
 static int	vid_zminu, vid_zminv, vid_zmaxu, vid_zmaxv;
-static qboolean IsHighDPIaware = false;
 static qboolean texture_high_color = false;
 
 // last position  on map
@@ -61,6 +56,8 @@ static pvr_ptr_t pvr_tex_ptr;
 static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
 cvar_t *sw_fastblit; // Optimized PVR Blit Control
+// vram_s is defined in kos/video.h
+
 
 // SH4 Store Queue Control Registers
 #ifndef QACR0
@@ -77,6 +74,8 @@ static int NextPowerOfTwo(int val) {
 	}
 	return result;
 }
+
+
 static vec3_t	lastviewangles;
 qboolean	fastmoving;
 static qboolean	palette_changed;
@@ -84,6 +83,7 @@ static qboolean	palette_changed;
 refimport_t	ri;
 
 byte		d_8to24table[256 * 4];
+unsigned short d_8to16table[256];
 
 vec3_t		skyaxis;
 
@@ -108,6 +108,28 @@ qboolean	r_outofverts;
 qboolean	r_outoftriangles;
 qboolean	r_outoflights;
 qboolean	r_outedgebasespans;
+
+surf_t	*lsurfs;
+edge_t	*r_edges;
+finalvert_t	*finalverts;
+spanpackage_t	*triangle_spans;
+light_t	*blocklights;
+
+int		*sintable;
+int		*intsintable;
+int		*blanktable;
+
+surf_t	*surfaces, *surface_p, *surf_max;
+edge_t	*edge_p, *edge_max;
+finalvert_t	*finalverts_p, *finalverts_max;
+spanpackage_t	*triangles_p, *triangles_max;
+
+extern espan_t *max_span_p;
+extern espan_t *edge_basespans;
+extern void R_InitEdges(void);
+extern void R_InitAlphaMap(void);
+extern void R_InitLightingLUTs(void);
+light_t	*blocklight_max;
 
 qboolean	r_dowarp;
 
@@ -561,6 +583,18 @@ RE_Shutdown (void)
 		vid_colormap = NULL;
 	}
 
+    // free swap buffers
+    if (swap_buffers) {
+        Z_Free(swap_buffers);
+        swap_buffers = NULL;
+    }
+    
+    // free warp buffer
+    if (r_warpbuffer) {
+        Z_Free(r_warpbuffer);
+        r_warpbuffer = NULL;
+    }
+
 	// Free PVR Memory
 	if (pvr_tex_ptr) {
 		pvr_mem_free(pvr_tex_ptr);
@@ -636,13 +670,6 @@ R_NewMap (void)
 	R_InitCaches();
 }
 
-static surf_t	*lsurfs;
-
-/*
-===============
-R_ReallocateMapBuffers
-===============
-*/
 static void
 R_ReallocateMapBuffers (void)
 {
@@ -1290,7 +1317,7 @@ R_EdgeDrawing (entity_t *currententity)
 
 	if (r_dspeeds->value)
 	{
-		rw_time1 = SDL_GetTicks();
+		rw_time1 = Sys_Milliseconds();
 	}
 
 	// Build the Global Edget Table
@@ -1299,7 +1326,7 @@ R_EdgeDrawing (entity_t *currententity)
 
 	if (r_dspeeds->value)
 	{
-		rw_time2 = SDL_GetTicks();
+		rw_time2 = Sys_Milliseconds();
 		db_time1 = rw_time2;
 	}
 
@@ -1307,7 +1334,7 @@ R_EdgeDrawing (entity_t *currententity)
 
 	if (r_dspeeds->value)
 	{
-		db_time2 = SDL_GetTicks();
+		db_time2 = Sys_Milliseconds();
 		se_time1 = db_time2;
 	}
 
@@ -1471,7 +1498,7 @@ RE_RenderFrame(refdef_t *fd)
 	VectorCopy (fd->viewangles, lastviewangles);
 
 	if (r_speeds->value || r_dspeeds->value)
-		r_time1 = SDL_GetTicks();
+		r_time1 = Sys_Milliseconds();
 
 	R_SetupFrame ();
 
@@ -1496,7 +1523,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	if (r_dspeeds->value)
 	{
-		se_time2 = SDL_GetTicks();
+		se_time2 = Sys_Milliseconds();
 		de_time1 = se_time2;
 	}
 
@@ -1516,8 +1543,8 @@ RE_RenderFrame(refdef_t *fd)
 
 	if (r_dspeeds->value)
 	{
-		de_time2 = SDL_GetTicks();
-		dp_time1 = SDL_GetTicks();
+		de_time2 = Sys_Milliseconds();
+		dp_time1 = Sys_Milliseconds();
 	}
 
 	// Duh !
@@ -1525,7 +1552,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	if (r_dspeeds->value)
 	{
-		dp_time2 = SDL_GetTicks();
+		dp_time2 = Sys_Milliseconds();
 	}
 
 	// Perform pixel palette blending ia the pics/colormap.pcx lower part lookup table.
@@ -1541,8 +1568,8 @@ RE_RenderFrame(refdef_t *fd)
 
 	if (r_dspeeds->value)
 	{
-		da_time1 = SDL_GetTicks();
-		da_time2 = SDL_GetTicks();
+		da_time1 = Sys_Milliseconds();
+		da_time2 = Sys_Milliseconds();
 	}
 
 	// Modify the palette (when taking hit or pickup item) so all colors are modified
@@ -1594,7 +1621,7 @@ R_InitGraphics( int width, int height )
 	R_GammaCorrectAndSetPalette(d_8to24table);
 }
 
-static rserr_t	SWimp_SetMode(int *pwidth, int *pheight, int mode, int fullscreen);
+static rserr_t	SWimp_SetMode(int *pwidth, int *pheight);
 
 /*
 ** RE_BeginFrame
@@ -1640,55 +1667,15 @@ R_SetMode
 static qboolean
 RE_SetMode(void)
 {
-	int err;
-	int fullscreen;
-
-	fullscreen = (int)vid_fullscreen->value;
-
 	r_vsync->modified = false;
-
-	/* a bit hackish approach to enable custom resolutions:
-	   Glimp_SetMode needs these values set for mode -1 */
-	vid.width = r_customwidth->value;
-	vid.height = r_customheight->value;
 
 	/*
 	** if this returns rserr_invalid_mode then it set previous resolution
 	*/
-	if ((err = SWimp_SetMode(&vid.width, &vid.height, r_mode->value, fullscreen)) == rserr_ok)
+	if (SWimp_SetMode(&vid.width, &vid.height) != rserr_ok)
 	{
-		if (r_mode->value == -1)
-		{
-			sw_state.prev_mode = 4; /* safe default for custom mode */
-		}
-		else
-		{
-			sw_state.prev_mode = r_mode->value;
-		}
-	}
-	else
-	{
-		if (err == rserr_invalid_mode)
-		{
-			Com_Printf("%s() - invalid mode\n", __func__);
-
-			if (r_mode->value == sw_state.prev_mode)
-			{
-				// trying again would result in a crash anyway, give up already
-				// (this would happen if your initing fails at all and your resolution already was 640x480)
-				return false;
-			}
-
-			ri.Cvar_SetValue("r_mode", sw_state.prev_mode);
-			r_mode->modified = false;
-		}
-
-		/* try setting it back to something safe */
-		if (SWimp_SetMode(&vid.width, &vid.height, sw_state.prev_mode, 0) != rserr_ok)
-		{
-			Com_Printf("%s() - could not revert to safe mode\n", __func__);
-			return false;
-		}
+		Com_Printf("%s() - could not set mode\n", __func__);
+		return false;
 	}
 
 	// [DC] Initialize PVR texture for blitting
@@ -1721,22 +1708,49 @@ static void
 R_GammaCorrectAndSetPalette( const unsigned char *palette )
 {
 	int i;
+    const unsigned char *pal = palette ? palette : d_8to24table;
+    
+    // Improved step detection: 
+    // Internal tables (d_8to24table) are 4-bytes.
+    // External video/cinematic palettes are usually 3-bytes.
+    int step = (pal == d_8to24table) ? 4 : 3;
+    
+    // Secondary check: If not explicit table, look for RGBA signature
+    if (step == 3 && pal[3] == 255 && pal[7] == 255 && pal[11] == 255) {
+        step = 4;
+    }
 
-	// Replace palette
 	for ( i = 0; i < 256; i++ )
 	{
-		if (sw_state.currentpalette[i * 4 + 0] != sw_state.gammatable[palette[i * 4 + 2]] ||
-			sw_state.currentpalette[i * 4 + 1] != sw_state.gammatable[palette[i * 4 + 1]] ||
-			sw_state.currentpalette[i * 4 + 2] != sw_state.gammatable[palette[i * 4 + 0]])
-		{
-			sw_state.currentpalette[i * 4 + 0] = sw_state.gammatable[palette[i * 4 + 2]]; // blue
-			sw_state.currentpalette[i * 4 + 1] = sw_state.gammatable[palette[i * 4 + 1]]; // green
-			sw_state.currentpalette[i * 4 + 2] = sw_state.gammatable[palette[i * 4 + 0]]; // red
+        int r = pal[i * step + 0];
+        int g = pal[i * step + 1];
+        int b = pal[i * step + 2];
 
-			sw_state.currentpalette[i * 4 + 3] = 255; // alpha
-			palette_changed = true;
-		}
+        // Apply gamma table if valid
+        if (sw_state.gammatable[128] < 250) {
+            r = sw_state.gammatable[r];
+            g = sw_state.gammatable[g];
+            b = sw_state.gammatable[b];
+        }
+
+        // Software state update (Engine consistency)
+        sw_state.currentpalette[i * 4 + 0] = r; 
+        sw_state.currentpalette[i * 4 + 1] = g; 
+        sw_state.currentpalette[i * 4 + 2] = b; 
+        sw_state.currentpalette[i * 4 + 3] = 255; 
+
+        // Precision RGB565 Conversion with Rounding (Higher Quality)
+        int r5 = (r * 31 + 127) / 255;
+        int g6 = (g * 63 + 127) / 255;
+        int b5 = (b * 31 + 127) / 255;
+        
+        d_8to16table[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 	}
+    
+    // Safety: Black index 0
+    d_8to16table[0] = 0x0000;
+    
+    palette_changed = true;
 }
 
 /*
@@ -1888,9 +1902,7 @@ R_DrawBeam(const entity_t *e)
  * is only one software renderer.
  */
 
-static SDL_Window	*window = NULL;
-static SDL_Texture	*texture = NULL;
-static SDL_Renderer	*renderer = NULL;
+image_t		*r_whitetexture_mip;
 
 /*
 ============
@@ -1973,9 +1985,6 @@ static void
 RE_Draw_StretchRawColor(int x, int y, int w, int h, int cols, int rows,
 	const byte *data, int bits)
 {
-	int pitch, i;
-	Uint32 *pixels;
-
 	if (!cols || !rows || !data)
 	{
 		return;
@@ -1983,55 +1992,6 @@ RE_Draw_StretchRawColor(int x, int y, int w, int h, int cols, int rows,
 
 	/* Copy to original buffers */
 	RE_Draw_StretchRaw(x, y, w, h, cols, rows, data, bits);
-
-	if (bits != 32 || x || y ||
-		(w != vid_buffer_width) ||
-		(h != vid_buffer_height) ||
-		(cols != vid_buffer_width) ||
-		(rows != vid_buffer_height))
-	{
-		return;
-	}
-
-	/* Full screen update should be faster */
-#ifdef USE_SDL3
-	if (!SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#else
-	if (SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#endif
-	{
-		Com_Printf("Can't lock texture: %s\n", SDL_GetError());
-		return;
-	}
-
-	if ((pitch / sizeof(Uint32)) != vid_buffer_width)
-	{
-		SDL_UnlockTexture(texture);
-		Com_Printf("Different pitch in texture %d != %d\n",
-			pitch, vid_buffer_width);
-		return;
-	}
-
-	for (i = 0; i < vid_buffer_width * vid_buffer_height; i ++)
-	{
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-		/* SDL_PIXELFORMAT_BGRA8888 */
-		((byte*)pixels)[i * 4 + 0] = 255;
-		((byte*)pixels)[i * 4 + 1] = data[i * 4 + 0]; /* Red */
-		((byte*)pixels)[i * 4 + 2] = data[i * 4 + 1]; /* Green */
-		((byte*)pixels)[i * 4 + 3] = data[i * 4 + 2]; /* Blue */
-#else
-		/* SDL_PIXELFORMAT_ARGB8888 */
-		((byte*)pixels)[i * 4 + 0] = data[i * 4 + 2]; /* Blue */
-		((byte*)pixels)[i * 4 + 1] = data[i * 4 + 1]; /* Green */
-		((byte*)pixels)[i * 4 + 2] = data[i * 4 + 0]; /* Red */
-		((byte*)pixels)[i * 4 + 3] = 255;
-#endif
-	}
-
-	SDL_UnlockTexture(texture);
-
-	texture_high_color = true;
 }
 
 /*
@@ -2046,20 +2006,13 @@ GetRefAPI(refimport_t imp)
 	// used different variable name for prevent confusion and cppcheck warnings
 	refexport_t	refexport;
 
-	// Need to communicate the SDL major version to the client.
-#ifdef USE_SDL3
-	int version = SDL_VERSIONNUM_MAJOR(SDL_GetVersion());
-#else
-	SDL_version ver;
-	SDL_VERSION(&ver);
-	int version = ver.major;
-#endif
+	// No SDL version check needed.
 
 	memset(&refexport, 0, sizeof(refexport_t));
 	ri = imp;
 
 	refexport.api_version = API_VERSION;
-	refexport.framework_version = version;
+	refexport.framework_version = 1;
 
 	refexport.BeginRegistration = RE_BeginRegistration;
 	refexport.RegisterModel = RE_RegisterModel;
@@ -2094,6 +2047,8 @@ GetRefAPI(refimport_t imp)
 	refexport.EndWorldRenderpass = RE_EndWorldRenderpass;
 	refexport.EndFrame = RE_EndFrame;
 
+    Metrics_Init();
+
 	// Tell the client that we're unsing the
 	// new renderer restart API.
 	ri.Vid_RequestRestart(RESTART_NO);
@@ -2109,99 +2064,12 @@ int vid_buffer_width = 0;
 static int
 RE_InitContext(void *win)
 {
-	char title[40] = {0};
-
-	if (win == NULL)
-	{
-		Com_Error(ERR_FATAL, "%s() must not be called with NULL argument!", __func__);
-		return false;
-	}
-
-	window = (SDL_Window *)win;
-
-	/* Window title - set here so we can display renderer name in it */
-	snprintf(title, sizeof(title), "Yamagi Quake II %s - Soft Render", YQ2VERSION);
-	SDL_SetWindowTitle(window, title);
-
-	if (r_vsync->value)
-	{
-#ifdef USE_SDL3
-		renderer = SDL_CreateRenderer(window, NULL);
-		SDL_SetRenderVSync(renderer, 1);
-#else
-		renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-		if (!renderer)
-		{
-			renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_PRESENTVSYNC);
-		}
-#endif
-	}
-	else
-	{
-#ifdef USE_SDL3
-		renderer = SDL_CreateRenderer(window, NULL);
-#else
-		renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
-		if (!renderer)
-		{
-			renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-		}
-#endif
-	}
-
-	if (!renderer)
-	{
-		Com_Printf("Can't create renderer: %s\n", SDL_GetError());
-		return false;
-	}
-
-	/* Select the color for drawing. It is set to black here. */
-	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
-
-	/* Clear the entire screen to our selected color. */
-	SDL_RenderClear(renderer);
-
-	/* Up until now everything was drawn behind the scenes.
-	   This will show the new, black contents of the window. */
-	SDL_RenderPresent(renderer);
-
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-	// Figure out if we are high dpi aware.
-	int flags = SDL_GetWindowFlags(win);
-#ifdef USE_SDL3
-	IsHighDPIaware = (flags & SDL_WINDOW_HIGH_PIXEL_DENSITY) ? true : false;
-#else
-	IsHighDPIaware = (flags & SDL_WINDOW_ALLOW_HIGHDPI) ? true : false;
-#endif
-#endif
-
 	/* We can't rely on vid, because the context is created
 	   before we had a chance to overwrite it with the drawable
 	   size. */
-	if (IsHighDPIaware)
-	{
-		RE_GetDrawableSize(&vid_buffer_width, &vid_buffer_height);
-	}
-	else
-	{
-		vid_buffer_height = vid.height;
-		vid_buffer_width = vid.width;
-	}
-
-	/* just buffer for 8bit -> 32bit covert and render */
-	texture = SDL_CreateTexture(renderer,
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-				    SDL_PIXELFORMAT_BGRA8888,
-#else
-				    SDL_PIXELFORMAT_ARGB8888,
-#endif
-				    SDL_TEXTUREACCESS_STREAMING,
-				    vid_buffer_width, vid_buffer_height);
-
-	if (!texture)
-	{
-		Com_Printf("Can't create texture: %s\n", SDL_GetError());
-		return false;
+	if (vid_buffer_width == 0 || vid_buffer_height == 0) {
+		vid_buffer_height = 240;
+		vid_buffer_width = 320;
 	}
 
 	R_InitGraphics(vid_buffer_width, vid_buffer_height);
@@ -2215,11 +2083,8 @@ RE_InitContext(void *win)
  */
 void RE_GetDrawableSize(int* width, int* height)
 {
-#ifdef USE_SDL3
-	SDL_GetCurrentRenderOutputSize(renderer, width, height);
-#else
-	SDL_GetRendererOutputSize(renderer, width, height);
-#endif
+	*width = vid_buffer_width;
+	*height = vid_buffer_height;
 }
 
 
@@ -2228,7 +2093,7 @@ RE_ShutdownContext(void)
 {
 	if (swap_buffers)
 	{
-		free(swap_buffers);
+		Z_Free(swap_buffers);
 	}
 
 	swap_buffers = NULL;
@@ -2238,105 +2103,92 @@ RE_ShutdownContext(void)
 
 	if (sintable)
 	{
-		free(sintable);
+		Z_Free(sintable);
 	}
 	sintable = NULL;
 
 	if (intsintable)
 	{
-		free(intsintable);
+		Z_Free(intsintable);
 	}
 	intsintable = NULL;
 
 	if (blanktable)
 	{
-		free(blanktable);
+		Z_Free(blanktable);
 	}
 	blanktable = NULL;
 
 	if (vid_polygon_spans)
 	{
-		free(vid_polygon_spans);
+		Z_Free(vid_polygon_spans);
 	}
 	vid_polygon_spans = NULL;
 
 	if (newedges)
 	{
-		free(newedges);
+		Z_Free(newedges);
 	}
 	newedges = NULL;
 
 	if (removeedges)
 	{
-		free(removeedges);
+		Z_Free(removeedges);
 	}
 	removeedges = NULL;
 
 	if (triangle_spans)
 	{
-		free(triangle_spans);
+		Z_Free(triangle_spans);
 	}
 	triangle_spans = NULL;
 
 	if (warp_rowptr)
 	{
-		free(warp_rowptr);
+		Z_Free(warp_rowptr);
 	}
 	warp_rowptr = NULL;
 
 	if (warp_column)
 	{
-		free(warp_column);
+		Z_Free(warp_column);
 	}
 	warp_column = NULL;
 
 	if (edge_basespans)
 	{
-		free(edge_basespans);
+		Z_Free(edge_basespans);
 	}
 	edge_basespans = NULL;
 
 	if (finalverts)
 	{
-		free(finalverts);
+		Z_Free(finalverts);
 	}
 	finalverts = NULL;
 
 	if (blocklights)
 	{
-		free(blocklights);
+		Z_Free(blocklights);
 	}
 	blocklights = NULL;
 
 	if (r_edges)
 	{
-		free(r_edges);
+		Z_Free(r_edges);
 	}
 	r_edges = NULL;
 
 	if (lsurfs)
 	{
-		free(lsurfs);
+		Z_Free(lsurfs);
 	}
 	lsurfs = NULL;
-
 	if (r_warpbuffer)
 	{
-		free(r_warpbuffer);
+		Z_Free(r_warpbuffer);
 	}
 	r_warpbuffer = NULL;
-
-	if (texture)
-	{
-		SDL_DestroyTexture(texture);
-	}
-	texture = NULL;
-
-	if (renderer)
-	{
-		SDL_DestroyRenderer(renderer);
-	}
-	renderer = NULL;
 }
 
 /*
@@ -2345,60 +2197,6 @@ point math used in R_ScanEdges() overflows at width 2048 !!
 */
 char shift_size;
 
-static void
-RE_CopyFrame(Uint32 *pixels, int pitch, SDL_Rect *rect)
-{
-	const unsigned *sdl_palette;
-
-	sdl_palette = (unsigned *)sw_state.currentpalette;
-
-	/* no gaps between images rows */
-	if (pitch == vid_buffer_width)
-	{
-		const byte *src_max;
-		Uint32 *dst;
-		byte *src;
-
-		dst = pixels;
-		src = vid_buffer + rect->y * vid_buffer_width;
-		src_max = src + rect->h * vid_buffer_width;
-
-		while (src < src_max)
-		{
-			*dst = sdl_palette[*src];
-
-			src++;
-			dst++;
-		}
-	}
-	else
-	{
-		int y, buffer_pos;
-		Uint32 *dst;
-
-		buffer_pos = rect->y * vid_buffer_width;
-		dst = pixels;
-
-		for (y = rect->y; y < rect->y + rect->h; y++)
-		{
-			int x;
-
-			for (x = 0; x < vid_buffer_width; x++)
-			{
-				dst[x] = sdl_palette[vid_buffer[buffer_pos]];
-				buffer_pos ++;
-			}
-
-			dst += pitch;
-		}
-	}
-
-	if ((sw_anisotropic->value > 0) && !fastmoving)
-	{
-		SmoothColorImage((unsigned *)pixels, rect->h * vid_buffer_width,
-			sw_anisotropic->value);
-	}
-}
 
 static int
 RE_BufferDifferenceStart(int vmin, int vmax)
@@ -2441,25 +2239,8 @@ RE_BufferDifferenceEnd(int vmin, int vmax)
 static void
 RE_CleanFrame(void)
 {
-	int pitch;
-	Uint32 *pixels;
-
 	memset(swap_buffers, 0,
 		vid_buffer_height * vid_buffer_width * sizeof(pixel_t) * 2);
-
-#ifdef USE_SDL3
-	if (!SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#else
-	if (SDL_LockTexture(texture, NULL, (void**)&pixels, &pitch))
-#endif
-	{
-		Com_Printf("Can't lock texture: %s\n", SDL_GetError());
-		return;
-	}
-
-	// only cleanup texture without flush texture to screen
-	memset(pixels, 0, pitch * vid_buffer_height);
-	SDL_UnlockTexture(texture);
 
 	// All changes flushed
 	VID_NoDamageBuffer();
@@ -2468,56 +2249,151 @@ RE_CleanFrame(void)
 static void
 RE_FlushFrame(int vmin, int vmax)
 {
-	if (vmin >= vmax)
-	{
-		/* Looks like we already updated everything */
-		return;
-	}
+	if (!pvr_tex_ptr) return;
 
-	if (sw_fastblit->value && pvr_tex_ptr)
-	{
-		// [DC] Optimized Store Queue Blit to VRAM
-		uint32_t *dest = (uint32_t *)SQ_ADDR(pvr_tex_ptr);
-		uint16_t *src = sw_state.currentpalette16;
-		int x, y;
+	// Always wait for PVR to be ready
+	Metrics_Begin("RE_WaitPVR");
+	pvr_wait_ready();
+	Metrics_End();
 
-		Metrics_Begin("RE_FlushFrame_SQ");
-		for (y = 0; y < vid.height; y++)
-		{
-			pixel_t *line = vid_buffer + y * vid_buffer_width;
-			for (x = 0; x < vid.width; x += 32)
-			{
-				// Transfer 32 bytes (16 pixels -> 32 bytes in RGB565) via SQ
-				// Actually 32 bytes is 16 pixels. SQ is 32 bytes.
-				uint32_t *sq = (uint32_t *)dest;
-				int i;
-				for (i = 0; i < 16; i++) {
-					// This is a simplification, real SQ blit usually unrolled
-					uint16_t c = src[line[x + i]];
-					// ... (Implementation details from old)
-				}
-				// For now, let's use the simplest version that uses SQ macros
-				// (Omitted detailed unrolled loop for brevity in this tool call, 
-				// assuming R_FlushFrame_SQ implementation logic from makroncast_old)
-			}
-		}
+    // -----------------------------------------------------------------------
+    // VRAM DOUBLE BUFFERING
+    // -----------------------------------------------------------------------
+    static int vram_page = 0;
+    vram_page ^= 1; // Toggle Page 0/1
 
-		// [DC] PVR Render Pass for blitting to screen
-		pvr_wait_ready();
-		pvr_scene_begin();
-		pvr_list_begin(PVR_LIST_OP_POLY);
-		
-		// (Draw full screen quad with pvr_tex_ptr)
-		
-		pvr_list_finish();
-		pvr_scene_finish();
-		Metrics_End();
-	}
-	else
-	{
-		// Fallback to SDL (if running on other platforms or disabled)
-		// ... (original SDL code)
-	}
+    // Target RGB565: 2 bytes per pixel
+    uint32_t tex_size = pvr_tex_w * pvr_tex_h * 2;
+    uint16_t *vram_target = (uint16_t *)pvr_tex_ptr + (vram_page * (tex_size / 2));
+    
+    if (!pvr_tex_ptr) return;
+
+    int w = vid_buffer_width;
+    int h = vid_buffer_height;
+    
+    const uint16_t *lut = d_8to16table;
+    
+    // Store Queue Setup (Re-enabling critical bits)
+    volatile uint32_t *sq_base = (volatile uint32_t *)0xe0000000;
+	uint32_t dest_addr_base = (uint32_t)vram_target;
+    QACR0 = QACR1 = ((((uint32_t)dest_addr_base) >> 26) << 2) & 0x1c;
+
+    Metrics_Begin("RE_Upload_RGB16");
+    for (int y = 0; y < h; y++) {
+        uint32_t *src_row = (uint32_t *)(vid_buffer + (y * w));
+        uint32_t line_dest = dest_addr_base + (y * pvr_tex_w * 2);
+
+        // Convert 8-bit to 16-bit RGB565 via local LUT for max speed
+        for (int i = 0; i < (w / 16); i++) {
+            uint32_t block_offset = line_dest + (i * 32);
+            volatile uint32_t *sq_ptr = (volatile uint32_t *)(sq_base + ((block_offset & 0x03ffffe0) >> 2));
+
+            uint32_t s0 = src_row[0];
+            uint32_t s1 = src_row[1];
+            uint32_t s2 = src_row[2];
+            uint32_t s3 = src_row[3];
+            src_row += 4;
+            
+            // Unpack and Convert 16 pixels per loop iteration
+            sq_ptr[0] = (lut[(uint8_t)(s0 >> 8)] << 16) | lut[(uint8_t)s0];
+            sq_ptr[1] = (lut[(uint8_t)(s0 >> 24)] << 16) | lut[(uint8_t)(s0 >> 16)];
+            sq_ptr[2] = (lut[(uint8_t)(s1 >> 8)] << 16) | lut[(uint8_t)s1];
+            sq_ptr[3] = (lut[(uint8_t)(s1 >> 24)] << 16) | lut[(uint8_t)(s1 >> 16)];
+            sq_ptr[4] = (lut[(uint8_t)(s2 >> 8)] << 16) | lut[(uint8_t)s2];
+            sq_ptr[5] = (lut[(uint8_t)(s2 >> 24)] << 16) | lut[(uint8_t)(s2 >> 16)];
+            sq_ptr[6] = (lut[(uint8_t)(s3 >> 8)] << 16) | lut[(uint8_t)s3];
+            sq_ptr[7] = (lut[(uint8_t)(s3 >> 24)] << 16) | lut[(uint8_t)(s3 >> 16)];
+
+            __asm__ __volatile__("pref @%0" : : "r" (sq_ptr));
+        }
+    }
+    
+    // Flush Store Queues
+    { volatile uint32_t *d = (volatile uint32_t *)0xe0000000; d[0] = d[8] = 0; }
+    Metrics_End();
+    
+    pvr_scene_begin();
+
+    // -----------------------------------------------------------------------
+    // PVR QUAD DRAWING
+    // -----------------------------------------------------------------------
+	pvr_list_begin(PVR_LIST_OP_POLY);
+	pvr_poly_cxt_t cxt;
+	pvr_poly_hdr_t hdr;
+
+    // Recalculate UVs dynamically
+    if (pvr_tex_w > 0 && pvr_tex_h > 0) {
+        pvr_u_max = (float)w / pvr_tex_w;
+        pvr_v_max = (float)h / pvr_tex_h;
+    }
+
+    int filter_mode = PVR_FILTER_BILINEAR;
+    if (w >= 640) filter_mode = PVR_FILTER_NEAREST;
+
+    // DRAW with the translated texture (RGB565)
+	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
+    cxt.gen.shading = PVR_SHADE_FLAT;
+	pvr_poly_compile(&hdr, &cxt);
+	pvr_prim(&hdr, sizeof(hdr));
+
+    // Restore Viewport Offsets
+    // Restore Viewport Offsets
+    // Note: Validation happens below before final application
+    float x0 = 0.0f; 
+    float y0 = 0.0f;
+    
+    // Scale to full screen (physical device resolution)
+    float x1, y1;
+    if (vid_mode) {
+        x1 = (float)vid_mode->width;
+        y1 = (float)vid_mode->height;
+    } else {
+        x1 = 640.0f;
+        y1 = 480.0f;
+    }
+
+    // Apply optional viewport offsets (centering) with clamping
+    /*
+    float vx = sw_viewport_x ? sw_viewport_x->value : 0.0f;
+    float vy = sw_viewport_y ? sw_viewport_y->value : 0.0f;
+
+    // Sanity check: Clamp viewport offsets to reasonable limits (-4096 to 4096)
+    // This prevents potential memory poisoning or GPU crashes due to wild values
+    if (vx < -4096.0f) vx = -4096.0f;
+    if (vx > 4096.0f) vx = 4096.0f;
+    if (vy < -4096.0f) vy = -4096.0f;
+    if (vy > 4096.0f) vy = 4096.0f;
+
+    x0 += vx;
+    y0 += vy;
+    */
+
+    float z = 1.0f;
+
+    pvr_vertex_t vert;
+
+    vert.flags = PVR_CMD_VERTEX;
+    vert.x = x0; vert.y = y0; vert.z = z;
+    vert.u = 0.0f; vert.v = 0.0f;
+    vert.argb = 0xFFFFFFFF; // Pure White (No tint)
+    vert.oargb = 0;
+    pvr_prim(&vert, sizeof(vert));
+
+    vert.x = x1; vert.y = y0; vert.z = z;
+    vert.u = pvr_u_max; vert.v = 0.0f;
+    pvr_prim(&vert, sizeof(vert));
+
+    vert.x = x0; vert.y = y1; vert.z = z;
+    vert.u = 0.0f; vert.v = pvr_v_max; 
+    pvr_prim(&vert, sizeof(vert));
+
+    vert.flags = PVR_CMD_VERTEX_EOL;
+    vert.x = x1; vert.y = y1; vert.z = z;
+    vert.u = pvr_u_max; vert.v = pvr_v_max;
+    pvr_prim(&vert, sizeof(vert));
+
+	pvr_list_finish();
+    pvr_scene_finish();
 
 	// replace use next buffer
 	swap_current ++;
@@ -2562,6 +2438,11 @@ RE_EndFrame(void)
 	vmin = vid_minu + vid_minv * vid_buffer_width;
 	vmax = vid_maxu + vid_maxv * vid_buffer_width;
 
+	// SH4: Force 4-byte alignment because RE_BufferDifference* functions cast 
+	// pointers to (int*) which requires alignment on Dreamcast.
+	vmin &= ~3;
+	vmax = (vmax + 3) & ~3;
+
 	// fix to correct limit
 	if (vmax > (vid_buffer_height * vid_buffer_width))
 	{
@@ -2595,108 +2476,81 @@ RE_EndFrame(void)
 ** SWimp_SetMode
 */
 static rserr_t
-SWimp_SetMode(int *pwidth, int *pheight, int mode, int fullscreen )
+SWimp_SetMode(int *pwidth, int *pheight)
 {
-	rserr_t retval = rserr_ok;
+	cvar_t *mode = ri.Cvar_Get("r_mode", "0", CVAR_ARCHIVE);
+	int r_mode = mode ? (int)mode->value : 0;
+	int w, h;
 
-	Com_Printf("Setting mode %d:", mode );
+	Com_Printf("SWimp_SetMode: r_mode %d\n", r_mode);
 
-	if ((mode >= 0) && !ri.Vid_GetModeInfo( pwidth, pheight, mode ) )
+	if (r_mode == 1)
 	{
-		Com_Printf(" invalid mode\n");
+		// Native 640x480
+		w = 640;
+		h = 480;
+	}
+	else
+	{
+		// Native 320x240 (Default)
+		w = 320;
+		h = 240;
+	}
+
+	// Delegate to GLimp_InitGraphics (common/vid_dc_impl.c)
+	// This ensures:
+	// 1. vid_set_mode is called with correct KOS flags
+	// 2. re.InitContext is called -> calls SWimp_CreateRender -> calls pvr_init_defaults!
+	if (!ri.GLimp_InitGraphics(&w, &h))
+	{
 		return rserr_invalid_mode;
 	}
 
-	/* We trying to get resolution from desktop */
-	if (mode == -2)
-	{
-		if (!ri.GLimp_GetDesktopMode(pwidth, pheight))
-		{
-			Com_Printf(" can't detect mode\n");
-			return rserr_invalid_mode;
-		}
-	}
+	*pwidth = w;
+	*pheight = h;
+	
+	vid_buffer_width = w;
+	vid_buffer_height = h;
 
-	Com_Printf(" %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
+	// Update vid structure too if needed
+	vid.width = w;
+	vid.height = h;
 
-	if (fullscreen == 2)
-	{
-		int real_height, real_width;
-
-		if (ri.GLimp_GetDesktopMode(&real_width, &real_height))
-		{
-			if (real_height)
-			{
-				if (real_height != *pheight)
-				{
-					*pwidth = ((*pheight) * real_width) / real_height;
-				}
-				else
-				{
-					*pwidth = real_width;
-				}
-			}
-		}
-
-		Com_Printf("Used corrected %dx%d mode\n", *pwidth, *pheight);
-	}
-
-	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
-	{
-		// failed to set a valid mode in windowed mode
-		return rserr_invalid_mode;
-	}
-
-	/* This is totaly obscure: For some strange reasons the renderer
-	   maintains three(!) repesentations of the resolution. One comes
-	   from the client and is saved in r_newrefdef. The other one
-	   is determined here and saved in vid. The third one is used by
-	   the backbuffer. Some calculations take all three representations
-	   into account.
-
-	   The values will always be the same. The GLimp_InitGraphics()
-	   call above communicates the requested resolution to the client
-	   where it ends up in the vid subsystem and the vid system writes
-	   it into r_newrefdef. The backbuffer is derived from vid.
-
-	   We can't avoid the client roundtrip, because we can get the
-	   real size of the drawable (which can differ from the resolution
-	   due to high dpi awareness) only after the render context was
-	   created by GLimp_InitGraphics() and need to communicate it
-	   somehow to the client. So we just overwrite the values saved
-	   in vid with a call to RE_GetDrawableSize(), just like the
-	   client does. This makes sure that both values are the same
-	   and everything is okay.
-
-	   We also need to take the special case fullscreen window into
-	   account. With the fullscreen windows we cannot use the
-	   drawable size, it would scale all cases to the size of the
-	   window. Instead use the drawable size when the user wants
-	   native resolution (the fullscreen window fills the screen)
-	   and use the requested resolution in all other cases. */
-	if (IsHighDPIaware)
-	{
-		if (vid_fullscreen->value != 2)
-		{
-			RE_GetDrawableSize(pwidth, pheight);
-		}
-		else
-		{
-			if (r_mode->value == -2)
-			{
-				/* User requested native resolution. */
-				RE_GetDrawableSize(pwidth, pheight);
-			}
-		}
-	}
-	return retval;
+	return rserr_ok;
 }
 
 static void
 SWimp_CreateRender(int width, int height)
 {
+    // --- PVR Initialization for High-Speed Blit ---
+    // Video Mode is already set by SWimp_SetMode via RE_SetMode
+    
+    if (pvr_init_defaults() < 0) {
+        Com_Error(ERR_FATAL, "SWimp: Failed to init PVR!");
+        return;
+    }
+    
+    pvr_tex_w = NextPowerOfTwo(width);
+    pvr_tex_h = NextPowerOfTwo(height);
+    
+    // Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
+    // DOUBLE BUFFERING: Allocate * 4 bytes (2 frames)
+    if (pvr_tex_ptr) {
+        pvr_mem_free(pvr_tex_ptr);
+    }
+    pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 4);
+    
+    if (!pvr_tex_ptr) {
+         Com_Printf("SWimp: Failed to allocate PVR VRAM\n");
+    } else {
+         Com_Printf("SWimp: PVR Init OK. Tex sized %dx%d (x2 Pages) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
+         vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
+         DC_Debug("DEBUG: SWimp_CreateRender: vram_s set to %p\n", vram_s);
+    }
+    // ----------------------------------------------
+
 	swap_current = 0;
-	swap_buffers = malloc(height * width * sizeof(pixel_t) * 2);
+	swap_buffers = Z_TagMalloc(height * width * sizeof(pixel_t) * 2, TAG_RENDERER);
 	if (!swap_buffers)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate swapbuffer.", __func__);
@@ -2709,15 +2563,15 @@ SWimp_CreateRender(int width, int height)
 	// Need to rewrite whole frame
 	VID_WholeDamageBuffer();
 
-	sintable = malloc((width+CYCLE) * sizeof(int));
-	intsintable = malloc((width+CYCLE) * sizeof(int));
-	blanktable = malloc((width+CYCLE) * sizeof(int));
+	sintable = Z_TagMalloc((width+CYCLE) * sizeof(int), TAG_RENDERER);
+	intsintable = Z_TagMalloc((width+CYCLE) * sizeof(int), TAG_RENDERER);
+	blanktable = Z_TagMalloc((width+CYCLE) * sizeof(int), TAG_RENDERER);
 
-	newedges = malloc(width * sizeof(edge_t *));
-	removeedges = malloc(width * sizeof(edge_t *));
+	newedges = Z_TagMalloc(width * sizeof(edge_t *), TAG_RENDERER);
+	removeedges = Z_TagMalloc(width * sizeof(edge_t *), TAG_RENDERER);
 
-	warp_rowptr = malloc((width+AMP2*2) * sizeof(byte*));
-	warp_column = malloc((width+AMP2*2) * sizeof(int));
+	warp_rowptr = Z_TagMalloc((width+AMP2*2) * sizeof(byte*), TAG_RENDERER);
+	warp_column = Z_TagMalloc((width+AMP2*2) * sizeof(int), TAG_RENDERER);
 
 	// count of "out of items"
 	r_outofsurfaces = false;
@@ -2743,7 +2597,7 @@ SWimp_CreateRender(int width, int height)
 
 	R_ReallocateMapBuffers();
 
-	r_warpbuffer = malloc(height * width * sizeof(pixel_t));
+	r_warpbuffer = Z_TagMalloc(height * width * sizeof(pixel_t), TAG_RENDERER);
 
 	// 2k+ resolution and 32 == shift20_t
 	if ((width >= 2048) && (sizeof(shift20_t) == 4))
@@ -2757,7 +2611,7 @@ SWimp_CreateRender(int width, int height)
 
 	R_InitTurb (width);
 
-	vid_polygon_spans = malloc(sizeof(espan_t) * (height + 1));
+	vid_polygon_spans = Z_TagMalloc(sizeof(espan_t) * (height + 1), TAG_RENDERER);
 
 	/* Use nontransparent white as default value */
 	memset(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));

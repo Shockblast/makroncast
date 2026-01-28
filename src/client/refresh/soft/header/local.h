@@ -587,6 +587,7 @@ extern int r_viewcluster, r_oldviewcluster;
 extern int r_clipflags;
 
 extern image_t		 *r_notexture_mip;
+extern image_t		 *r_whitetexture_mip;
 extern model_t		 *r_worldmodel;
 
 void R_PrintAliasStats (void);

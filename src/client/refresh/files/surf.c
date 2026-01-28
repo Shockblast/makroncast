@@ -95,6 +95,9 @@ R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 
 	intensity = light->intensity;
 
+	if (intensity < 0)
+		intensity = -intensity;
+
 	if (dist > intensity - DLIGHT_CUTOFF)	// (dist > light->intensity)
 	{
 		R_MarkLights (light, bit, node->children[0], lightframecount,

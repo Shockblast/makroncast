@@ -226,9 +226,9 @@ R_DrawSurface (drawsurf_t *drawsurf)
 
 	for (u=0 ; u<r_numhblocks; u++)
 	{
-		r_lightptr = blocklights + u * 3;
+		r_lightptr = (unsigned *)blocklights + u * 3;
 
-		if (r_lightptr >= blocklight_max)
+		if (r_lightptr >= (unsigned *)blocklight_max)
 		{
 			r_outoflights = true;
 			continue;
@@ -397,7 +397,7 @@ D_SCAlloc (int width, int size)
 	new->width = width;
 	// DEBUG
 	if (width > 0)
-		new->height = (size - sizeof(*new) + sizeof(new->data)) / width;
+		new->height = (size - sizeof(*new)) / width;
 
 	new->owner = NULL; // should be set properly after return
 

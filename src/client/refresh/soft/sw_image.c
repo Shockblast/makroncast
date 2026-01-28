@@ -21,10 +21,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "header/local.h"
 
 #define	MAX_RIMAGES	1024
-static image_t		*r_whitetexture_mip = NULL;
 static image_t		r_images[MAX_RIMAGES];
 static int		numr_images;
 static int		image_max = 0;
+
+byte vid_colormap_pre_r[16384], vid_colormap_pre_g[16384], vid_colormap_pre_b[16384];
+uint16_t vid_colormap_combined[16384]; // [64][256] packed 15-bit RGB
+byte vid_intensity_table[64]; // Scalar intensity per light grade
 
 
 /*
@@ -207,7 +210,7 @@ Get_BestImageSize(const image_t *image, int *req_width, int *req_height)
 	}
 }
 
-static byte *d_16to8table = NULL; // 16 to 8 bit conversion table
+byte *d_16to8table = NULL; // 16 to 8 bit conversion table
 
 void
 R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size,
@@ -743,4 +746,88 @@ R_ShutdownImages (void)
 
 	if (d_16to8table)
 		free(d_16to8table);
+}
+
+
+void
+R_InitLightingLUTs(void)
+{
+	int i;
+	// vid_colormap tiene un tamaño de 64 grades * 256 indices = 16384
+	for (i = 0; i < 16384; i++)
+	{
+		int pix_idx = vid_colormap[i];
+		unsigned int color = ((unsigned int *)d_8to24table)[pix_idx];
+
+		// Extraer componentes R,G,B del color de 32 bits (formato 0xAABBGGRR en Little Endian)
+		int r = color & 0xFF;
+		int g = (color >> 8) & 0xFF;
+		int b = (color >> 16) & 0xFF;
+
+		// Convert to 5-5-5 format offsets for our 32KB table (15-bit)
+		// Table indexed as: R(5) | G(5)<<5 | B(5)<<10
+		vid_colormap_pre_r[i] = (r >> 3) & 31;
+		vid_colormap_pre_g[i] = (g >> 3) & 31;
+		vid_colormap_pre_b[i] = (b >> 3) & 31;
+
+		vid_colormap_combined[i] = vid_colormap_pre_r[i] |
+		                           (vid_colormap_pre_g[i] << 5) |
+		                           (vid_colormap_pre_b[i] << 10);
+	}
+
+	// Initialize the intensity table for the new ALU-based lighting
+	// Grade 0 = Full Bright (255), Grade 63 = Dark (approx 0)
+	for (i = 0; i < 64; i++)
+	{
+		int intensity = 255 - (i * 4);
+		if (intensity < 0) intensity = 0;
+		vid_intensity_table[i] = (byte)intensity;
+	}
+}
+
+void
+R_InitAlphaMap(void)
+{
+	// Keep alpha map logic or update it? 
+	// For now, alpha map is used for transparency, it uses d_16to8table usually.
+	// But let's leave it alone unless it's a performance issue. It's called once at startup.
+	int i, j;
+	unsigned int *pal = (unsigned int *)d_8to24table;
+
+	if (!vid_alphamap || !d_16to8table)
+	{
+		Com_Printf("R_InitAlphaMap: vid_alphamap or d_16to8table not allocated!\n");
+		return;
+	}
+
+	for (i = 0; i < 256; i++)
+	{
+		for (j = 0; j < 256; j++)
+		{
+			unsigned int c1 = pal[i]; // Row (2 parts) - Dominant color
+			unsigned int c2 = pal[j]; // Col (1 part) - Minor color
+
+			// Extract RGB (assuming 0xAABBGGRR as in R_InitLightingLUTs)
+			int r1 = c1 & 0xFF;
+			int g1 = (c1 >> 8) & 0xFF;
+			int b1 = (c1 >> 16) & 0xFF;
+
+			int r2 = c2 & 0xFF;
+			int g2 = (c2 >> 8) & 0xFF;
+			int b2 = (c2 >> 16) & 0xFF;
+
+			// Blend: 66% c1, 33% c2
+			int r = (2 * r1 + r2) / 3;
+			int g = (2 * g1 + g2) / 3;
+			int b = (2 * b1 + b2) / 3;
+
+			// Convert to RGB565 for lookup
+			int c = ((r >> 3) & 31) | 
+					(((g >> 2) & 63) << 5) | 
+					(((b >> 3) & 31) << 11);
+
+			vid_alphamap[i * 256 + j] = d_16to8table[c];
+		}
+	}
+	// DC_Debug("R_InitAlphaMap: Alpha map initialized.\n");
 }

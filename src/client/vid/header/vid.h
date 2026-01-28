@@ -44,7 +44,6 @@ typedef struct {
 extern viddef_t viddef;
 
 // Generic stuff.
-qboolean VID_HasRenderer(const char *renderer);
 void	VID_Init(void);
 void	VID_Shutdown(void);
 void	VID_CheckChanges(void);
@@ -56,16 +55,12 @@ const char *VID_MenuKey(int);
 // Stuff provided by platform backend.
 extern float glimp_refreshRate;
 
-const char **GLimp_GetDisplayIndices(void);
-int GLimp_GetWindowDisplayIndex(void);
-int GLimp_GetNumVideoDisplays(void);
+
 qboolean GLimp_Init(void);
 void GLimp_Shutdown(void);
-qboolean GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight);
+qboolean GLimp_InitGraphics(int *pwidth, int *pheight);
 void GLimp_ShutdownGraphics(void);
-void GLimp_GrabInput(qboolean grab);
 float GLimp_GetRefreshRate(void);
-qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight);
 int GLimp_GetFrameworkVersion(void);
 
 #endif

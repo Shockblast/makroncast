@@ -17,11 +17,7 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 */
-#ifdef USE_SDL3
-#include <SDL3/SDL.h>
-#else
-#include <SDL2/SDL.h>
-#endif
+#include <stdlib.h>
 
 #include "header/local.h"
 
@@ -87,7 +83,7 @@ R_PrintTimes (void)
 	int		r_time2;
 	int		ms;
 
-	r_time2 = SDL_GetTicks();
+	r_time2 = Sys_Milliseconds();
 
 	ms = r_time2 - r_time1;
 
@@ -107,7 +103,7 @@ R_PrintDSpeeds (void)
 {
 	int	ms, dp_time, r_time2, rw_time, db_time, se_time, de_time, da_time;
 
-	r_time2 = SDL_GetTicks();
+	r_time2 = Sys_Milliseconds();
 
 	da_time = (da_time2 - da_time1);
 	dp_time = (dp_time2 - dp_time1);

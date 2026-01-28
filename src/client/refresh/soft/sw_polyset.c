@@ -66,7 +66,7 @@ static int	d_aspancount;
 
 static spanpackage_t	*d_pedgespanpackage;
 
-spanpackage_t	*triangle_spans, *triangles_max;
+extern spanpackage_t	*triangle_spans, *triangles_max;
 
 static int	d_sfrac, d_tfrac;
 static light3_t d_light;

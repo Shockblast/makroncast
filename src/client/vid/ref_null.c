@@ -1,4 +1,4 @@
-#include "../client/vid/header/ref.h"
+#include "header/ref.h"
 
 static void R_Null_BeginRegistration(const char *map) {}
 static struct model_s *R_Null_RegisterModel(const char *name) { return NULL; }

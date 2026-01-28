@@ -27,41 +27,18 @@
 #include <assert.h>
 #include <errno.h>
 
-#include "../../client/header/client.h"
-#include "../../client/header/keyboard.h"
+#include "header/vid.h"
+#include "../header/client.h"
+#include "../header/keyboard.h"
 
 // --------
-
 // Screenshots
 // -----------
 
-#include "../../common/unzip/miniz/miniz.h"
+// --------
+// Screenshots
+// -----------
 
-static unsigned char*
-compress_for_stbiw(unsigned char *data, int data_len, int *out_len, int quality)
-{
-	uLongf bufSize = compressBound(data_len);
-	unsigned char* buf = malloc(bufSize);
-
-	if (buf == NULL)
-	{
-		return NULL;
-	}
-
-	if (compress2(buf, &bufSize, data, data_len, quality) != Z_OK)
-	{
-		free(buf);
-		return NULL;
-	}
-
-	*out_len = bufSize;
-
-	return buf;
-}
-
-#define STBIW_ZLIB_COMPRESS compress_for_stbiw
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "header/stb_image_write.h"
 
 /*
  * Writes a screenshot. This function is called with raw image data of
@@ -170,10 +147,12 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	switch (format) // 0=tga, 1=bmp, 2=png, 3=jpg
 	{
 		case 0:
-			success = stbi_write_tga(checkname, width, height, comp, data);
+			// success = stbi_write_tga(checkname, width, height, comp, data);
+            Com_Printf("TGA Screenshots disabled (stb_image_write removed)\n");
 			break;
 		case 1:
-			success = stbi_write_bmp(checkname, width, height, comp, data);
+			// success = stbi_write_bmp(checkname, width, height, comp, data);
+            Com_Printf("BMP Screenshots disabled (stb_image_write removed)\n");
 			break;
 		case 2:
 			// stbi_write_png_compression_level = (quality < 10) ? quality : 7;
@@ -182,7 +161,8 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
             success = 0;
 			break;
 		case 3:
-			success = stbi_write_jpg(checkname, width, height, comp, data, quality);
+			// success = stbi_write_jpg(checkname, width, height, comp, data, quality);
+            Com_Printf("JPG Screenshots disabled (stb_image_write removed)\n");
 			break;
 	}
 
@@ -196,92 +176,29 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	}
 }
 
-// --------
-
-// Video mode array
-// ----------------
-
-typedef struct vidmode_s
-{
-	const char *description;
-	int width, height;
-	int mode;
-} vidmode_t;
-
-// This must be the same as VID_MenuInit()->resolutions[] in videomenu.c!
-vidmode_t vid_modes[] = {
-	{"Mode  0:  320x240", 320, 240, 0},
-	{"Mode  1:  400x300", 400, 300, 1},
-	{"Mode  2:  512x384", 512, 384, 2},
-	{"Mode  3:  640x400", 640, 400, 3},
-	{"Mode  4:  640x480", 640, 480, 4},
-	{"Mode  5:  800x500", 800, 500, 5},
-	{"Mode  6:  800x600", 800, 600, 6},
-	{"Mode  7:  960x720", 960, 720, 7},
-	{"Mode  8: 1024x480", 1024, 480, 8},
-	{"Mode  9: 1024x640", 1024, 640, 9},
-	{"Mode 10: 1024x768", 1024, 768, 10},
-	{"Mode 11: 1152x768", 1152, 768, 11},
-	{"Mode 12: 1152x864", 1152, 864, 12},
-	{"Mode 13: 1280x800", 1280, 800, 13},
-	{"Mode 14: 1280x720", 1280, 720, 14},
-	{"Mode 15: 1280x960", 1280, 960, 15},
-	{"Mode 16: 1280x1024", 1280, 1024, 16},
-	{"Mode 17: 1366x768", 1366, 768, 17},
-	{"Mode 18: 1440x900", 1440, 900, 18},
-	{"Mode 19: 1600x1200", 1600, 1200, 19},
-	{"Mode 20: 1680x1050", 1680, 1050, 20},
-	{"Mode 21: 1920x1080", 1920, 1080, 21},
-	{"Mode 22: 1920x1200", 1920, 1200, 22},
-	{"Mode 23: 2048x1536", 2048, 1536, 23},
-	{"Mode 24: 2560x1080", 2560, 1080, 24},
-	{"Mode 25: 2560x1440", 2560, 1440, 25},
-	{"Mode 26: 2560x1600", 2560, 1600, 26},
-	{"Mode 27: 3440x1440", 3440, 1440, 27},
-	{"Mode 28: 3840x1600", 3840, 1600, 28},
-	{"Mode 29: 3840x2160", 3840, 2160, 29},
-	{"Mode 30: 4096x2160", 4096, 2160, 30},
-	{"Mode 31: 5120x2880", 5120, 2880, 31},
-	{"Mode 32: 1600x900", 1600, 900, 32},
-};
-
-#define VID_NUM_MODES ARRLEN(vid_modes)
-
-/*
- * Callback function for the 'vid_listmodes' cmd.
- */
-static void
-VID_ListModes_f(void)
-{
-	int i;
-
-	Com_Printf("Supported video modes (r_mode):\n");
-
-	for (i = 0; i < VID_NUM_MODES; ++i)
-	{
-		Com_Printf("  %s\n", vid_modes[i].description);
-	}
-	Com_Printf("  Mode -1: r_customwidth x r_customheight\n");
-}
-
 /*
  * Returns informations about the given mode.
  */
 static qboolean
-VID_GetModeInfo(int *width, int *height, int mode)
+VID_GetModeInfo(int *width, int *height)
 {
-	if ((mode < 0) || (mode >= VID_NUM_MODES))
-	{
-		return false;
-	}
-
-	*width = vid_modes[mode].width;
-	*height = vid_modes[mode].height;
+#ifdef DC_VID_640P
+	*width = 640;
+	*height = 480;
+#else
+	*width = 320;
+	*height = 240;
+#endif
 
 	return true;
 }
 
 // --------
+
+//
+// Forward declare the GetRefAPI function from the statically linked renderer.
+// This allows us to call it directly without dynamic loading.
+refexport_t GetRefAPI(refimport_t ri);
 
 // Renderer load, restart and shutdown
 // -----------------------------------
@@ -297,53 +214,11 @@ viddef_t viddef;
 // Struct with the pointers exported by the renderer.
 refexport_t	re;
 
-// Handle / pointer the the loaded renderer DLL.
-void *reflib_handle = NULL;
-
 // Is a renderer loaded and active?
 qboolean ref_active = false;
 
 // Renderer restart type requested.
-ref_restart_t restart_state = RESTART_UNDEF;
-
-// Renderer lib extension.
-#ifdef __APPLE__
-const char* lib_ext = "dylib";
-#elif defined(_WIN32)
-const char* lib_ext = "dll";
-#else
-const char* lib_ext = "so";
-#endif
-
-/*
- * Returns platform specific path to a renderer lib.
- */
-static void
-VID_GetRendererLibPath(const char *renderer, char *path, size_t len)
-{
-	snprintf(path, len, "%sref_%s.%s", Sys_GetBinaryDir(), renderer, lib_ext);
-}
-
-/*
- * Checks if a renderer DLL is available.
- */
-qboolean
-VID_HasRenderer(const char *renderer)
-{
-	char reflib_path[MAX_OSPATH] = {0};
-	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
-
-#ifdef __dreamcast__
-	return true; // Always assume linked renderer is available
-#else
-	if (Sys_IsFile(reflib_path))
-	{
-		return true;
-	}
-
-	return false;
-#endif
-}
+ref_restart_t restart_state = RESTART_FULL;
 
 /*
  * Called by the renderer to request a restart.
@@ -360,12 +235,7 @@ VID_RequestRestart(ref_restart_t rs)
 static void
 VID_Restart_f(void)
 {
-	if (restart_state == RESTART_UNDEF)
-	{
-		vid_fullscreen->modified = true;
-	} else {
-		restart_state = RESTART_FULL;
-	}
+	restart_state = RESTART_FULL;
 }
 
 /*
@@ -379,10 +249,7 @@ VID_ShutdownRenderer(void)
 		/* Shut down the renderer */
 		re.Shutdown();
 		GLimp_ShutdownGraphics();
-		Sys_FreeLibrary(reflib_handle);
-		reflib_handle = NULL;
 		memset(&re, 0, sizeof(re));
-
 		CL_ClearTEntModels();
 	}
 
@@ -396,49 +263,17 @@ VID_ShutdownRenderer(void)
 static qboolean
 VID_LoadRenderer(void)
 {
-	refimport_t	ri;
-	GetRefAPI_t	GetRefAPI = NULL;
-
-	char reflib_name[64] = {0};
-	char reflib_path[MAX_OSPATH] = {0};
+	refimport_t ri;
 
 	// If the refresher is already active we need
 	// to shut it down before loading a new one
 	VID_ShutdownRenderer();
 
 	// Log what we're doing.
-	Com_Printf("----- refresher initialization -----\n");
-
-	snprintf(reflib_name, sizeof(reflib_name), "ref_%s.%s", vid_renderer->string, lib_ext);
-	VID_GetRendererLibPath(vid_renderer->string, reflib_path, sizeof(reflib_path));
-	Com_Printf("Loading library: %s\n", reflib_name);
-
-	// Check if the renderer libs exists.
-#ifndef __dreamcast__
-	if (!VID_HasRenderer(vid_renderer->string))
-	{
-        Com_Printf("Library %s cannot be found!\n", reflib_name);
-
-		return false;
-	}
-#endif
-
-	// Mkay, let's load the requested renderer.
-#ifdef __dreamcast__
-	extern refexport_t GetRefAPI(refimport_t imp);
-	GetRefAPI = (GetRefAPI_t)GetRefAPI;
-#else
-	GetRefAPI = (GetRefAPI_t)Sys_LoadLibrary(reflib_path, "GetRefAPI", &reflib_handle);
-#endif
-
-	// Okay, we couldn't load it. It's up to the
-	// caller to recover from this.
-	if (GetRefAPI == NULL)
-	{
-		Com_Printf("Loading %s as renderer lib failed!\n", reflib_name);
-
-		return false;
-	}
+	Com_Printf("----- refresher initialization (static) -----\n");
+	// For Dreamcast, we don't load a dynamic library.
+	// We call the GetRefAPI function from the statically linked renderer.
+	Com_Printf("Initializing direct-linked renderer...\n");
 
 	// Fill in the struct exported to the renderer.
 	// FIXME: Do we really need all these?
@@ -455,7 +290,6 @@ VID_LoadRenderer(void)
 	ri.FS_Gamedir = FS_Gamedir;
 	ri.FS_LoadFile = FS_LoadFile;
 	ri.GLimp_InitGraphics = GLimp_InitGraphics;
-	ri.GLimp_GetDesktopMode = GLimp_GetDesktopMode;
 	ri.Sys_Error = Com_Error;
 	ri.Vid_GetModeInfo = VID_GetModeInfo;
 	ri.Vid_MenuInit = VID_MenuInit;
@@ -469,9 +303,9 @@ VID_LoadRenderer(void)
 	ref_active = true;
 
 	// Let's check if we've got a compatible renderer.
-	if (re.api_version != API_VERSION)
+	if (re.api_version != API_VERSION) // This check is still valid
 	{
-		Com_Printf("%s has incompatible api_version %d!\n", reflib_name, re.api_version);
+		Com_Printf("Renderer has incompatible api_version %d!\n", re.api_version);
 
 		VID_ShutdownRenderer();
 
@@ -479,7 +313,7 @@ VID_LoadRenderer(void)
 	}
 	else if (re.framework_version != GLimp_GetFrameworkVersion())
 	{
-		Com_Printf("%s has incompatible sdl_version %d!\n", reflib_name, re.framework_version);
+		Com_Printf("Renderer has incompatible framework_version %d!\n", re.framework_version);
 
 		VID_ShutdownRenderer();
 
@@ -491,7 +325,7 @@ VID_LoadRenderer(void)
 	{
 		VID_ShutdownRenderer();
 
-		Com_Printf("ERROR: Loading %s as rendering backend failed.\n", reflib_name);
+		Com_Printf("ERROR: Initializing rendering backend failed.\n");
 		Com_Printf("------------------------------------\n\n");
 
 		return false;
@@ -500,7 +334,7 @@ VID_LoadRenderer(void)
 	/* Ensure that all key states are cleared */
 	Key_MarkAllUp();
 
-	Com_Printf("Successfully loaded %s as rendering backend.\n", reflib_name);
+	Com_Printf("Successfully initialized rendering backend.\n");
 	Com_Printf("------------------------------------\n\n");
 
 	return true;
@@ -522,7 +356,6 @@ VID_CheckChanges(void)
 		if (vid_fullscreen->modified)
 		{
 			rs = RESTART_FULL;
-			vid_fullscreen->modified = false;
 		} else {
 			rs = RESTART_NO;
 		}
@@ -545,44 +378,10 @@ VID_CheckChanges(void)
 		// More or less blocks the client.
 		cls.disable_screen = true;
 
-		// Mkay, let's try our luck.
-		while (!VID_LoadRenderer())
+		if(!VID_LoadRenderer())
 		{
-			// We try: custom -> gl3 -> gles3 -> gl1 -> gles1 -> soft.
-			if ((strcmp(vid_renderer->string, "gl3") != 0) &&
-				(strcmp(vid_renderer->string, "gles3") != 0) &&
-				(strcmp(vid_renderer->string, "gl1") != 0) &&
-				(strcmp(vid_renderer->string, "gles1") != 0) &&
-				(strcmp(vid_renderer->string, "soft") != 0))
-			{
-				Com_Printf("Retrying with gl3...\n");
-				Cvar_Set("vid_renderer", "gl3");
-			}
-			else if (strcmp(vid_renderer->string, "gl3") == 0)
-			{
-				Com_Printf("Retrying with gles3...\n");
-				Cvar_Set("vid_renderer", "gles3");
-			}
-			else if (strcmp(vid_renderer->string, "gles3") == 0)
-			{
-				Com_Printf("Retrying with gl1...\n");
-				Cvar_Set("vid_renderer", "gl1");
-			}
-			else if (strcmp(vid_renderer->string, "gl1") == 0)
-			{
-				Com_Printf("Retrying with gles1...\n");
-				Cvar_Set("vid_renderer", "gles1");
-			}
-			else if (strcmp(vid_renderer->string, "gles1") == 0)
-			{
-				Com_Printf("Retrying with soft...\n");
-				Cvar_Set("vid_renderer", "soft");
-			}
-			else if (strcmp(vid_renderer->string, "soft") == 0)
-			{
-				// Sorry, no usable renderer found.
-				Com_Error(ERR_FATAL, "No usable renderer found!\n");
-			}
+			Com_Printf("ERROR: Loading renderer failed.\n");
+			Com_Printf("------------------------------------\n\n");
 		}
 
 		// Unblock the client.
@@ -604,12 +403,10 @@ VID_Init(void)
 	// Console variables
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
-	vid_renderer = Cvar_Get("vid_renderer", "gl3", CVAR_ARCHIVE);
+	vid_renderer = Cvar_Get("vid_renderer", "soft", CVAR_ARCHIVE);
 
 	// Commands
 	Cmd_AddCommand("vid_restart", VID_Restart_f);
-	Cmd_AddCommand("vid_listmodes", VID_ListModes_f);
-	Cmd_AddCommand("r_listmodes", VID_ListModes_f); // more consistent with r_mode
 
 	// Initializes the video backend. This is NOT the renderer
 	// itself, just the client side support stuff!

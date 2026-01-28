@@ -253,14 +253,13 @@ typedef struct
 	cvar_t	*(IMPORT *Cvar_Set) (const char *name, const char *value);
 	void	 (IMPORT *Cvar_SetValue) (const char *name, float value);
 
-	qboolean	(IMPORT *Vid_GetModeInfo)(int *width, int *height, int mode);
+	qboolean	(IMPORT *Vid_GetModeInfo)(int *width, int *height);
 	void		(IMPORT *Vid_MenuInit)( void );
 	// called with image data of width*height pixel which comp bytes per pixel (must be 3 or 4 for RGB or RGBA)
 	// expects the pixels data to be row-wise, starting at top left
 	void		(IMPORT *Vid_WriteScreenshot)( int width, int height, int comp, const void* data );
 
-	qboolean	(IMPORT *GLimp_InitGraphics)(int fullscreen, int *pwidth, int *pheight);
-	qboolean	(IMPORT *GLimp_GetDesktopMode)(int *pwidth, int *pheight);
+	qboolean	(IMPORT *GLimp_InitGraphics)(int *pwidth, int *pheight);
 
 	void		(IMPORT *Vid_RequestRestart)(ref_restart_t rs);
 } refimport_t;

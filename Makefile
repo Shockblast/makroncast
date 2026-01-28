@@ -67,6 +67,7 @@ CUSTOM_INC :=
 CUSTOM_CFLAGS := \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
+	-D__dreamcast__ \
 	-MMD -MP \
 	-fdiagnostics-color=always \
 	-O3 -ffast-math \

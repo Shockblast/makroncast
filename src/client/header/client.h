@@ -344,6 +344,7 @@ extern	int			cl_numentities;
 
 /* This limit is due to entnums being sent in signed 16-bit */
 #define MAX_CL_ENTNUM SHRT_MAX
+
 centity_t *CL_AllocEntity(int entnum);
 void CL_ClearEntities(void);
 
