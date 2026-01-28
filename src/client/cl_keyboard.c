@@ -1073,7 +1073,7 @@ Key_Bind_f(void)
  * Returns -1 if no (more) keys are bound.
  */
 int
-Key_EnumBindings(int start, const char *binding)
+Key_EnumBindings(int start, char *binding)
 {
 	int i;
 

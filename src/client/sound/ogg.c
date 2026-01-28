@@ -36,6 +36,7 @@
 #include "../header/client.h"
 #include "header/local.h"
 #include "header/vorbis.h"
+#include "../../common/header/zone.h"
 
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "header/stb_vorbis.h"
@@ -683,14 +684,8 @@ OGG_Stop(void)
 		return;
 	}
 
-#ifdef USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_UnqueueRawSamples();
-	}
-#endif
-
 	stb_vorbis_close(ogg_file);
+	ogg_file = NULL;
 	ogg_status = STOP;
 	ogg_numbufs = 0;
 }
@@ -705,13 +700,6 @@ OGG_TogglePlayback(void)
 	{
 		ogg_status = PAUSE;
 		ogg_numbufs = 0;
-
-#ifdef USE_OPENAL
-		if (sound_started == SS_OAL)
-		{
-			AL_UnqueueRawSamples();
-		}
-#endif
 	}
 	else if (ogg_status == PAUSE)
 	{
@@ -813,6 +801,12 @@ OGG_RecoverState(void)
 	Cvar_SetValue("ogg_shuffle", 0);
 
 	OGG_PlayTrack(va("%d", ogg_saved_state.curfile), false, true);
+	/* If the file could not be opened, we cannot recover the state. */
+	if (ogg_file == NULL)
+	{
+		return;
+	}
+
 	stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
 	ogg_numsamples = ogg_saved_state.numsamples;
 
@@ -851,6 +845,7 @@ OGG_Init(void)
 	Cmd_AddCommand("ogg", OGG_Cmd);
 
 	// Global variables
+	ogg_file = NULL;
 	ogg_curfile = -1;
 	ogg_numsamples = 0;
 	ogg_status = STOP;
@@ -923,7 +918,7 @@ OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 		info->dataofs = 0;
 
 		/* alloc memory for uncompressed wav */
-		final_buffer = Z_Malloc(info->samples * sizeof(short));
+		final_buffer = Z_TagMalloc(info->samples * sizeof(short), TAG_SOUND);
 
 		/* load sampleas to buffer */
 		read_samples = stb_vorbis_get_samples_short_interleaved(

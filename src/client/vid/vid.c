@@ -333,12 +333,16 @@ VID_HasRenderer(const char *renderer)
 	char reflib_path[MAX_OSPATH] = {0};
 	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
 
+#ifdef __dreamcast__
+	return true; // Always assume linked renderer is available
+#else
 	if (Sys_IsFile(reflib_path))
 	{
 		return true;
 	}
 
 	return false;
+#endif
 }
 
 /*
@@ -393,7 +397,7 @@ static qboolean
 VID_LoadRenderer(void)
 {
 	refimport_t	ri;
-	GetRefAPI_t	GetRefAPI;
+	GetRefAPI_t	GetRefAPI = NULL;
 
 	char reflib_name[64] = {0};
 	char reflib_path[MAX_OSPATH] = {0};
@@ -410,15 +414,22 @@ VID_LoadRenderer(void)
 	Com_Printf("Loading library: %s\n", reflib_name);
 
 	// Check if the renderer libs exists.
+#ifndef __dreamcast__
 	if (!VID_HasRenderer(vid_renderer->string))
 	{
         Com_Printf("Library %s cannot be found!\n", reflib_name);
 
 		return false;
 	}
+#endif
 
 	// Mkay, let's load the requested renderer.
+#ifdef __dreamcast__
+	extern refexport_t GetRefAPI(refimport_t imp);
+	GetRefAPI = (GetRefAPI_t)GetRefAPI;
+#else
 	GetRefAPI = (GetRefAPI_t)Sys_LoadLibrary(reflib_path, "GetRefAPI", &reflib_handle);
+#endif
 
 	// Okay, we couldn't load it. It's up to the
 	// caller to recover from this.

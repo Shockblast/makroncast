@@ -8,7 +8,6 @@
 # Base dependencies:                                     #
 #  - KOS Toolchain                                       #
 #  - Maple                                               #
-#  - MKDCDISC                                            #
 #                                                        #
 # Optional dependencies:                                 #
 #  - NONE for now                                        #

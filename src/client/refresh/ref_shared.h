@@ -29,22 +29,9 @@
 
 #include "../vid/header/ref.h"
 
-#ifdef _MSC_VER
-
-  #include <malloc.h>
-
-  #define YQ2_VLA(TYPE, VARNAME, NUMELEMS) \
-	TYPE * VARNAME = (TYPE *) _malloca(sizeof(TYPE) * NUMELEMS)
-  #define YQ2_VLAFREE(VARNAME) \
-	_freea(VARNAME); VARNAME=NULL;
-
-#else // other compilers hopefully support C99 VLAs (gcc/mingw and clang do)
-
-  #define YQ2_VLA(TYPE, VARNAME, NUMELEMS) \
+#define YQ2_VLA(TYPE, VARNAME, NUMELEMS) \
 	TYPE VARNAME[NUMELEMS]
-  #define YQ2_VLAFREE(VARNAME)
-
-#endif
+#define YQ2_VLAFREE(VARNAME)
 
 /*
  * skins will be outline flood filled and mip mapped

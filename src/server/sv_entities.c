@@ -31,7 +31,7 @@
 #include "header/server.h"
 
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static YQ2_ALIGNAS_TYPE(int32_t) byte fatpvs[65536 / 8];
+static byte *fatpvs;
 
 /*
  * Writes a delta update of an entity_state_t list to the message.
@@ -472,6 +472,11 @@ SV_FatPVS(vec3_t org)
 	for (i = 0; i < count; i++)
 	{
 		leafs[i] = CM_LeafCluster(leafs[i]);
+	}
+
+	if (!fatpvs)
+	{
+		fatpvs = Z_TagMalloc(65536 / 8, TAG_GAME);
 	}
 
 	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);

@@ -172,7 +172,7 @@ def extract_files(f, entries):
 
 def usage():
     print("Usage:")
-    print("  pakextract.py [-l] [-dk] [-o outdir] archivo.pak")
+    print("  pakextract.py [-l] [-dk] [-o outdir] archivo1.pak [archivo2.pak ...]")
 
 
 
@@ -205,7 +205,7 @@ def main():
 
     list_only = False
     out_dir = None
-    filename = None
+    filenames = []
 
     i = 0
     while i < len(args):
@@ -221,31 +221,33 @@ def main():
                 sys.exit(1)
             out_dir = args[i]
         else:
-            if filename:
-                usage()
-                sys.exit(1)
-            filename = a
+            filenames.append(a)
         i += 1
 
-    if not filename:
+    if not filenames:
         usage()
         sys.exit(1)
 
-    with open(filename, "rb") as f:
-        header = read_header(f)
-        entries = read_directory(f, header, list_only)
-        
-        if not list_only:
-             if out_dir:
-                os.makedirs(out_dir, exist_ok=True)
-                original_cwd = os.getcwd()
-                os.chdir(out_dir)
-                try:
-                    extract_files(f, entries)
-                finally:
-                    os.chdir(original_cwd)
-             else:
-                extract_files(f, entries)
+    for filename in filenames:
+        print(f"Processing {filename}...")
+        try:
+            with open(filename, "rb") as f:
+                header = read_header(f)
+                entries = read_directory(f, header, list_only)
+                
+                if not list_only:
+                    if out_dir:
+                        os.makedirs(out_dir, exist_ok=True)
+                        original_cwd = os.getcwd()
+                        os.chdir(out_dir)
+                        try:
+                            extract_files(f, entries)
+                        finally:
+                            os.chdir(original_cwd)
+                    else:
+                        extract_files(f, entries)
+        except Exception as e:
+            print(f"Error processing {filename}: {e}")
 
 if __name__ == "__main__":
     main()

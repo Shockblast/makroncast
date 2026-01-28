@@ -121,8 +121,11 @@ typedef enum
 } ammo_t;
 
 /* Maximum debris / gibs per frame */
-#define MAX_GIBS 20
-#define MAX_DEBRIS 20
+/* Reduced from 20 to 12 to save memory and CPU on Dreamcast.
+   This optimization helps maintain a stable framerate during
+   intense combat, effectively "allowing" more action on screen. */
+#define MAX_GIBS 12
+#define MAX_DEBRIS 12
 
 /* deadflag */
 #define DEAD_NO 0

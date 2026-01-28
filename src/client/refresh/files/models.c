@@ -25,7 +25,7 @@
  */
 
 #include "../ref_shared.h"
-
+#include "../../../common/header/zone.h"
 /*
 =================
 Mod_LoadAliasModel/Mod_LoadMD2
@@ -63,7 +63,7 @@ Mod_LoadMD2 (const char *mod_name, const void *buffer, int modfilelen,
 		return NULL;
 	}
 
-	extradata = Hunk_Begin(modfilelen);
+	extradata = Hunk_BeginTag(modfilelen, TAG_MODEL);
 	pheader = Hunk_Alloc(ofs_end);
 
 	// byte swap the header fields and sanity check
@@ -231,7 +231,7 @@ Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
 	int i;
 
 	sprin = (dsprite_t *)buffer;
-	extradata = Hunk_Begin(modfilelen);
+	extradata = Hunk_BeginTag(modfilelen, TAG_MODEL);
 	sprout = Hunk_Alloc(modfilelen);
 
 	sprout->ident = LittleLong(sprin->ident);

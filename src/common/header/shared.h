@@ -57,10 +57,7 @@ typedef unsigned char byte;
 	#define YQ2_ATTR_MALLOC         __attribute__ ((__malloc__))
 	#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
 	#define YQ2_ATTR_RETURNS_NONNULL __attribute__ ((returns_nonnull))
-  #elif defined(_MSC_VER)
-	#define YQ2_ATTR_MALLOC         __declspec(restrict)
-	#define YQ2_ATTR_INLINE         __forceinline
-	#define YQ2_ATTR_RETURNS_NONNULL
+
   #else
 	// no equivalent per see
 	#define YQ2_ATTR_MALLOC
@@ -77,26 +74,7 @@ typedef unsigned char byte;
 	#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
 	// GCC supports this extension since 4.6
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
-#elif defined(_MSC_VER)
-	// Note: We prefer VS2019 16.8 or newer in C11 mode (/std:c11),
-	//       then the __STDC_VERSION__ >= 201112L case above is used
 
-	#define YQ2_ALIGNAS_SIZE(SIZE)  __declspec(align(SIZE))
-	// FIXME: for some reason, the following line doesn't work
-	//#define YQ2_ALIGNAS_TYPE( TYPE )  __declspec(align(__alignof(TYPE)))
-
-  #ifdef _WIN64 // (hopefully) good enough workaround
-	#define YQ2_ALIGNAS_TYPE(TYPE)  __declspec(align(8))
-  #else // 32bit
-	#define YQ2_ALIGNAS_TYPE(TYPE)  __declspec(align(4))
-  #endif // _WIN64
-
-	// must be used as prefix (YQ2_ATTR_NORETURN void bla();)!
-	#define YQ2_ATTR_NORETURN       __declspec(noreturn)
-	#define YQ2_ATTR_RETURNS_NONNULL
-	#define YQ2_ATTR_MALLOC         __declspec(restrict)
-	#define YQ2_ATTR_INLINE         __forceinline
-	#define YQ2_STATIC_ASSERT(C, M) assert((C) && M)
 #else
 	#warning "Please add a case for your compiler here to align correctly"
 	#define YQ2_ALIGNAS_SIZE(SIZE)
@@ -156,32 +134,14 @@ typedef unsigned char byte;
  *       sensible value in the two functions)
  */
 
-#ifdef _WIN32
- #define MAX_OSPATH 256             /* max length of a filesystem pathname (same as MAX_PATH) */
+ #define MAX_OSPATH 256
  #define LATCH_CVAR_SAVELENGTH 256
+ #define Q2_DLL_EXPORTED
 
- // by default dlls don't export any functions, use this to
- // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
- #define Q2_DLL_EXPORTED  __declspec(dllexport)
-
-#else // not Win32 (Linux, BSD, Mac, ..)
-
- #define MAX_OSPATH 4096            /* max length of a filesystem pathname */
- #define LATCH_CVAR_SAVELENGTH 128
-
- // by default our .so/.dylibs don't export any functions, use this to
- // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
- #define Q2_DLL_EXPORTED  __attribute__((__visibility__("default")))
-#endif
-
-#ifdef _MSC_VER
- #define PRINTF_ATTR(FMT, VARGS)
-#else // at least GCC/mingw and clang support this
- #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
-#endif
+#define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 
 /* per-level limits */
-#define MAX_CLIENTS 256             /* absolute limit */
+#define MAX_CLIENTS 32              /* absolute limit */
 #define MAX_EDICTS 1024             /* must change protocol to increase more */
 #define MAX_LIGHTSTYLES 256
 #define MAX_MODELS 256              /* these are sent over the net as bytes */
@@ -442,6 +402,7 @@ qboolean Sys_IsDir(const char *path);
 qboolean Sys_IsFile(const char *path);
 
 /* large block stack allocation routines */
+YQ2_ATTR_MALLOC void *Hunk_BeginTag(int maxsize, int tag);
 YQ2_ATTR_MALLOC void *Hunk_Begin(int maxsize);
 YQ2_ATTR_MALLOC void *Hunk_Alloc(int size);
 void Hunk_Free(void *buf);

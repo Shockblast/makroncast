@@ -317,6 +317,7 @@ SV_PrepWorldFrame(void)
 	edict_t *ent;
 	int i;
 
+	//for (i = 0; i < ge->num_edicts; i++)
 	for (i = 0; i < ge->num_edicts; i++, ent++)
 	{
 		ent = EDICT_NUM(i);
@@ -329,12 +330,10 @@ SV_PrepWorldFrame(void)
 static void
 SV_RunGameFrame(void)
 {
-#ifndef DEDICATED_ONLY
 	if (host_speeds->value)
 	{
 		time_before_game = Sys_Milliseconds();
 	}
-#endif
 
 	/* we always need to bump framenum, even if we
 	   don't run the world, otherwise the delta
@@ -360,12 +359,10 @@ SV_RunGameFrame(void)
 		}
 	}
 
-#ifndef DEDICATED_ONLY
 	if (host_speeds->value)
 	{
 		time_after_game = Sys_Milliseconds();
 	}
-#endif
 }
 
 int
@@ -389,9 +386,7 @@ SV_Frame(int usec)
 {
 	int opt_sendrate;
 
-#ifndef DEDICATED_ONLY
 	time_before_game = time_after_game = 0;
-#endif
 
 	/* if server is not active, do nothing */
 	if (!svs.initialized)

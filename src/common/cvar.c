@@ -268,7 +268,7 @@ Cvar_Get(const char *var_name, const char *var_value, int flags)
 		var_value = "";
 	}
 
-	var = Z_TagMalloc(sizeof(*var), TAG_CVAR);
+	var = Z_Malloc(sizeof(*var));
 	var->name = CopyString(var_name);
 	var->string = CopyString(var_value);
 	var->default_string = CopyString(var_value);

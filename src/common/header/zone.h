@@ -40,8 +40,8 @@ typedef struct zhead_s
 #define TAG_MODEL		2
 #define TAG_MAP			3
 #define TAG_TEXTURE		4
-#define TAG_FILESYSTEM	5
-#define TAG_RENDERER	6
+#define TAG_FILESYSTEM		5
+#define TAG_RENDERER		6
 #define TAG_SOUND		7
 #define TAG_CMD			8
 #define TAG_CVAR		9

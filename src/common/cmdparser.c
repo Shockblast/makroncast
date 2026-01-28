@@ -112,7 +112,7 @@ Cbuf_InsertText(char *text)
 
 	if (templen)
 	{
-		temp = Z_TagMalloc(templen, TAG_CMD);
+		temp = Z_Malloc(templen);
 		memcpy(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
@@ -317,7 +317,7 @@ Cbuf_AddLateCommands(void)
 		return false;
 	}
 
-	text = Z_TagMalloc(s + 1, TAG_CMD);
+	text = Z_Malloc(s + 1);
 	text[0] = 0;
 
 	for (i = 1; i < argc; i++)
@@ -385,7 +385,7 @@ Cmd_Exec_f(void)
 
 	/* the file doesn't have a trailing 0, so we need to copy it off */
 	/* we also add a newline */
-	f2 = Z_TagMalloc(len + 2, TAG_CMD);
+	f2 = Z_Malloc(len + 2);
 	memcpy(f2, f, len);
 	f2[len] = '\n'; // make sure last line has a newline
 	f2[len+1] = '\0';
@@ -473,7 +473,7 @@ Cmd_Alias_f(void)
 
 	if (!a)
 	{
-		a = Z_TagMalloc(sizeof(cmdalias_t), TAG_CMD);
+		a = Z_Malloc(sizeof(cmdalias_t));
 		a->next = cmd_alias;
 		cmd_alias = a;
 	}
@@ -697,7 +697,7 @@ Cmd_TokenizeString(char *text, qboolean macroExpand)
 
 		if (cmd_argc < MAX_STRING_TOKENS)
 		{
-			cmd_argv[cmd_argc] = Z_TagMalloc(strlen(com_token) + 1, TAG_CMD);
+			cmd_argv[cmd_argc] = Z_Malloc(strlen(com_token) + 1);
 			strcpy(cmd_argv[cmd_argc], com_token);
 			cmd_argc++;
 		}
@@ -726,7 +726,7 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 		}
 	}
 
-	cmd = Z_TagMalloc(sizeof(cmd_function_t), TAG_CMD);
+	cmd = Z_Malloc(sizeof(cmd_function_t));
 	cmd->name = cmd_name;
 	cmd->function = function;
 
@@ -840,14 +840,15 @@ Cmd_CompleteCommand(const char *partial)
 		return NULL;
 	}
 
-	pmatch = malloc(i * sizeof(char *));
-	YQ2_COM_CHECK_OOM(pmatch, "malloc()", i * sizeof(char *))
+	pmatch = Z_Malloc(i * sizeof(char *));
+	YQ2_COM_CHECK_OOM(pmatch, "Z_Malloc()", i * sizeof(char *))
 	if (!pmatch)
 	{
 		/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
 		return NULL;
 	}
 
+	// Z_Malloc ya inicializa a 0, pero este memset no hace daño.
 	memset(pmatch, 0, i * sizeof(char *));
 
 	i = 0;
@@ -924,13 +925,13 @@ Cmd_CompleteCommand(const char *partial)
 		}
 
 		/* remove list */
-		free(pmatch);
+		Z_Free(pmatch);
 
 		return retval;
 	}
 
 	/* remove list */
-	free(pmatch);
+	Z_Free(pmatch);
 
 	return NULL;
 }
@@ -949,12 +950,12 @@ Cmd_CompleteMapCommand(const char *partial)
 		const char **pmatch;
 		qboolean partialFillContinue = true;
 
-		len = strlen(partial);
-		nbMatches = 0;
 		memset(retval, 0, sizeof(retval));
+		len = strlen(partial);
 
-		pmatch = malloc(nMaps * sizeof(char*));
-		YQ2_COM_CHECK_OOM(pmatch, "malloc()", nMaps * sizeof(char*))
+		pmatch = Z_Malloc(nMaps * sizeof(char*));
+		nbMatches = 0;
+		YQ2_COM_CHECK_OOM(pmatch, "Z_Malloc()", nMaps * sizeof(char*))
 		if (!pmatch)
 		{
 			/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
@@ -1028,7 +1029,7 @@ Cmd_CompleteMapCommand(const char *partial)
 			}
 		}
 
-		free(pmatch);
+		Z_Free(pmatch);
 		FS_FreeList(mapNames, nMaps);
 	}
 
@@ -1090,9 +1091,9 @@ Cmd_ExecuteString(char *text)
 		return; /* no tokens */
 	}
 
-	if(Cmd_Argc() > 1 && Q_strcasecmp(cmd_argv[0], "exec") == 0 && Q_strcasecmp(cmd_argv[1], "yq2.cfg") == 0)
+	if(Cmd_Argc() > 1 && Q_strcasecmp(cmd_argv[0], "exec") == 0 && Q_strcasecmp(cmd_argv[1], "mkq2.cfg") == 0)
 	{
-		/* exec yq2.cfg is done directly after exec default.cfg, see Qcommon_Init() */
+		/* exec mkq2.cfg is done directly after exec default.cfg, see Qcommon_Init() */
 		doneWithDefaultCfg = true;
 	}
 

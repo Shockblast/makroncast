@@ -18,5 +18,7 @@ if [ -z "$1" ]; then
     podman exec -it $CONTAINER_NAME bash -c "cd $PROJECT_DIR && $SOURCE_ENV && exec bash"
 else
     # Execute command passed as argument
-    podman exec -it $CONTAINER_NAME bash -c "cd $PROJECT_DIR && $SOURCE_ENV && $@"
+    # Join all arguments into a single string to be passed to bash -c
+    CMD_STR="$*"
+    podman exec -it $CONTAINER_NAME bash -c "cd $PROJECT_DIR && $SOURCE_ENV && $CMD_STR"
 fi

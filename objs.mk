@@ -134,23 +134,23 @@ endif
 # Definition of Renderer Specific Objects
 ifeq ($(WITH_VIDEO), yes)
 	SOFT_REFRESH_OBJS_ := \
-		src/client/refresh/softdc/swdc_aclip.o \
-		src/client/refresh/softdc/swdc_alias.o \
-		src/client/refresh/softdc/swdc_bsp.o \
-		src/client/refresh/softdc/swdc_draw.o \
-		src/client/refresh/softdc/swdc_edge.o \
-		src/client/refresh/softdc/swdc_image.o \
-		src/client/refresh/softdc/swdc_light.o \
-		src/client/refresh/softdc/swdc_main.o \
-		src/client/refresh/softdc/swdc_misc.o \
-		src/client/refresh/softdc/swdc_model.o \
-		src/client/refresh/softdc/swdc_part.o \
-		src/client/refresh/softdc/swdc_poly.o \
-		src/client/refresh/softdc/swdc_polyset.o \
-		src/client/refresh/softdc/swdc_rast.o \
-		src/client/refresh/softdc/swdc_scan.o \
-		src/client/refresh/softdc/swdc_sprite.o \
-		src/client/refresh/softdc/swdc_surf.o
+		src/client/refresh/soft/sw_aclip.o \
+		src/client/refresh/soft/sw_alias.o \
+		src/client/refresh/soft/sw_bsp.o \
+		src/client/refresh/soft/sw_draw.o \
+		src/client/refresh/soft/sw_edge.o \
+		src/client/refresh/soft/sw_image.o \
+		src/client/refresh/soft/sw_light.o \
+		src/client/refresh/soft/sw_main.o \
+		src/client/refresh/soft/sw_misc.o \
+		src/client/refresh/soft/sw_model.o \
+		src/client/refresh/soft/sw_part.o \
+		src/client/refresh/soft/sw_poly.o \
+		src/client/refresh/soft/sw_polyset.o \
+		src/client/refresh/soft/sw_rast.o \
+		src/client/refresh/soft/sw_scan.o \
+		src/client/refresh/soft/sw_sprite.o \
+		src/client/refresh/soft/sw_surf.o
 
 	GL_REFRESH_OBJS_ := \
 		src/client/refresh/gldc/gldc_buffer.o \
@@ -169,9 +169,9 @@ ifeq ($(WITH_VIDEO), yes)
 		src/client/refresh/gldc/qgl.o
 else
 	SOFT_REFRESH_OBJS_ := \
-		src/client/refresh/ref_null.o
+		src/null/ref_null.o
 	GL_REFRESH_OBJS_ := \
-		src/client/refresh/ref_null.o
+		src/null/ref_null.o
 endif
 
 # Refresh files (Common to both)

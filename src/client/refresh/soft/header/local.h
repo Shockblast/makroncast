@@ -30,6 +30,17 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <kos.h>
+#include <dc/fmath.h>
+#include <dc/matrix.h>
+
+#ifndef pref
+#define pref(ptr) __asm__ __volatile__("pref @%0" : : "r" (ptr))
+#endif
+
+// [DC] Store Queue support
+#define SQ_ADDR(addr) (void *)(0xe0000000 | (((unsigned long)addr) & 0x03fffffc))
+#define SQ_FLUSH(addr) __asm__ __volatile__("pref @%0" : : "r" (SQ_ADDR(addr)) : "memory")
 
 #define REF_VERSION	"SOFT 0.01"
 
@@ -76,7 +87,7 @@ typedef struct image_s
 typedef unsigned char pixel_t;
 typedef int	shift20_t;
 typedef int	zvalue_t;
-typedef unsigned int	light_t;
+typedef int	light_t;
 typedef int	light3_t[3];
 
 // xyz-prescale to 16.16 fixed-point
@@ -92,14 +103,36 @@ typedef enum
 	rserr_unknown
 } rserr_t;
 
-/* 64 light grades available */
-#define LIGHTMASK		0xFF00
+/* 64 light grades available (64 * 256 = 16384 bytes) */
+#define LIGHTMASK		0x3F00
 
 extern pixel_t	*vid_buffer;	// invisible buffer
 extern pixel_t	*vid_colormap;	// 256 * VID_GRADES size
 extern pixel_t	*vid_alphamap;	// 256 * 256 translucency map
+extern byte		*d_16to8table;	// RGB565 to 8bit LUT
+extern byte		*d_32768to8table;  // RGB555 to 8bit LUT (32KB) (15-bit)
+extern byte vid_colormap_pre_r[16384], vid_colormap_pre_g[16384], vid_colormap_pre_b[16384];
+extern uint16_t vid_colormap_combined[16384]; // [64][256] packed into 15-bit
+extern byte vid_intensity_table[64];
+extern byte d_8to24table[256 * 4];
 extern light_t	vid_lightthreshold; // full light distance maximum
 extern char	shift_size;	// shift size in fixed-point
+
+typedef struct
+{
+	int prev_mode; /* last valid SW mode */
+
+	unsigned char gammatable[256];
+	unsigned char currentpalette[1024];
+	unsigned short currentpalette16[256]; // LUT for optimized RGB565
+	qboolean full_screen_update;
+	int black_index;
+	qboolean is_standard_palette;
+	byte current_palette[768];
+} swstate_t;
+
+extern swstate_t sw_state;
+extern void *sc_base_unaligned;
 
 typedef struct
 {
@@ -264,7 +297,8 @@ typedef struct surfcache_s
 	unsigned		height; // DEBUG only needed for debug
 	float			mipscale;
 	image_t			*image;
-	byte			data[4]; // width*height elements
+	int			pad[4];  // [DC] Padding to make header 64 bytes
+	byte			data[]; // [DC] Flexible array member (Pixel data)
 } surfcache_t;
 
 typedef struct espan_s
@@ -413,6 +447,7 @@ extern float	xscaleinv, yscaleinv;
 extern float	xscaleshrink, yscaleshrink;
 
 extern void TransformVector(const vec3_t in, vec3_t out);
+extern void R_LoadViewMatrix(void);
 
 //===========================================================================
 
@@ -483,6 +518,7 @@ void R_DrawSolidClippedSubmodelPolygons(entity_t *currententity, const model_t *
 
 void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
 void R_BeginEdgeFrame(void);
+void R_InitEdges(void);
 void R_ScanEdges(entity_t *currententity, const surf_t *surface);
 void R_PushDlights(const model_t *model);
 void R_RotateBmodel(const entity_t *currententity);
@@ -586,6 +622,8 @@ void	RE_Draw_Fill (int x, int y, int w, int h, int c);
 void	RE_Draw_FadeScreen (void);
 
 extern byte d_8to24table[256 * 4];
+void	R_InitLightingLUTs(void);
+void	R_InitAlphaMap(void);
 void	R_InitImages(void);
 void	R_ShutdownImages(void);
 image_t	*R_FindImage(const char *name, imagetype_t type);

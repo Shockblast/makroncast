@@ -10,7 +10,7 @@ from multiprocessing import cpu_count
 # Add the directory containing this script and its parents to sys.path
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(SCRIPT_DIR)
-sys.path.append(os.path.join(SCRIPT_DIR, "modules"))
+sys.path.append(os.path.abspath(os.path.join(SCRIPT_DIR, "../lib")))
 
 try:
     import pakextract

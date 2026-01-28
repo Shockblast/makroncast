@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include "header/common.h"
+#include "header/zone.h"
 
 typedef struct
 {
@@ -67,25 +68,25 @@ typedef struct
 } carea_t;
 
 static byte *cmod_base;
-static byte map_visibility[MAX_MAP_VISIBILITY];
+byte *map_visibility;
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static YQ2_ALIGNAS_TYPE(int32_t) byte pvsrow[MAX_MAP_LEAFS / 8];
-static byte phsrow[MAX_MAP_LEAFS / 8];
-static carea_t	map_areas[MAX_MAP_AREAS];
-static cbrush_t map_brushes[MAX_MAP_BRUSHES];
-static cbrushside_t map_brushsides[MAX_MAP_BRUSHSIDES];
+byte *pvsrow;
+byte *phsrow;
+carea_t	*map_areas;
+cbrush_t *map_brushes;
+cbrushside_t *map_brushsides;
 static char map_name[MAX_QPATH];
-static char map_entitystring[MAX_MAP_ENTSTRING];
+char *map_entitystring;
 static cbrush_t *box_brush;
 static cleaf_t *box_leaf;
-static cleaf_t	map_leafs[MAX_MAP_LEAFS];
-static cmodel_t map_cmodels[MAX_MAP_MODELS];
-static cnode_t	map_nodes[MAX_MAP_NODES+6]; /* extra for box hull */
+cleaf_t	*map_leafs;
+cmodel_t *map_cmodels;
+cnode_t	*map_nodes; /* extra for box hull */
 static cplane_t *box_planes;
-static cplane_t map_planes[MAX_MAP_PLANES+12]; /* extra for box hull */
+cplane_t *map_planes; /* extra for box hull */
 static cvar_t *map_noareas;
-static dareaportal_t map_areaportals[MAX_MAP_AREAPORTALS];
-static dvis_t *map_vis = (dvis_t *)map_visibility;
+dareaportal_t *map_areaportals;
+dvis_t *map_vis;
 static int box_headnode;
 static int checkcount;
 static int emptyleaf, solidleaf;
@@ -108,12 +109,12 @@ static int numplanes;
 int numtexinfo;
 static int numvisibility;
 static int trace_contents;
-mapsurface_t map_surfaces[MAX_MAP_TEXINFO];
+mapsurface_t *map_surfaces;
 static mapsurface_t nullsurface;
-static qboolean portalopen[MAX_MAP_AREAPORTALS];
+qboolean *portalopen;
 static qboolean trace_ispoint; /* optimized case */
 static trace_t trace_trace;
-static unsigned short map_leafbrushes[MAX_MAP_LEAFBRUSHES];
+unsigned short *map_leafbrushes;
 static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
 static vec3_t trace_extents;
@@ -1614,6 +1615,9 @@ CMod_LoadVisibility(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too large visibility lump");
 	}
 
+	map_visibility = Z_TagMalloc(MAX_MAP_VISIBILITY, TAG_MAP);
+	map_vis = (dvis_t *)map_visibility;
+
 	memcpy(map_visibility, cmod_base + l->fileofs, l->filelen);
 
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
@@ -1662,41 +1666,40 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 			}
 		}
 
-		if (buffer != NULL && bufLen > 1 && bufLen < sizeof(map_entitystring) - 1)
-		{
-			numentitychars = bufLen;
-
-			memcpy(map_entitystring, buffer, bufLen);
-			/* jit entity bug - null terminate the entity string! */
-			map_entitystring[bufLen] = 0;
-			FS_FreeFile(buffer);
-
-			Com_Printf (".ent file %s loaded.\n", entname);
-			return;
-		}
-		else if (bufLen != -1)
-		{
-			/* If the .ent file is too small or large, don't load. */
-			Com_Printf("%s: .ent file %s too small.\n", __func__, entname);
-			FS_FreeFile(buffer);
-		}
-	}
-
-	numentitychars = l->filelen;
-
-	if (l->filelen < 0)
+	if (buffer != NULL && bufLen > 1)
 	{
-		Com_Error(ERR_DROP, "%s: Map %s has too small entity lump", __func__, name);
-	}
+		numentitychars = bufLen;
 
-	if (l->filelen >= sizeof(map_entitystring))
+		map_entitystring = Z_TagMalloc(numentitychars + 1, TAG_MAP);
+
+		memcpy(map_entitystring, buffer, bufLen);
+		/* jit entity bug - null terminate the entity string! */
+		map_entitystring[bufLen] = 0;
+		FS_FreeFile(buffer);
+
+		Com_Printf (".ent file %s loaded.\n", entname);
+		return;
+	}
+	else if (bufLen != -1)
 	{
-		Com_Error(ERR_DROP, "%s: Map %s has too large entity lump", __func__, name);
+		/* If the .ent file is too small or large, don't load. */
+		Com_Printf("%s: .ent file %s too small.\n", __func__, entname);
+		FS_FreeFile(buffer);
 	}
+}
 
-	memcpy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
-	/* jit entity bug - null terminate the entity string! */
-	map_entitystring[numentitychars] = 0;
+numentitychars = l->filelen;
+
+if (l->filelen < 0)
+{
+	Com_Error(ERR_DROP, "%s: Map %s has too small entity lump", __func__, name);
+}
+
+map_entitystring = Z_TagMalloc(numentitychars + 1, TAG_MAP);
+
+memcpy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
+/* jit entity bug - null terminate the entity string! */
+map_entitystring[numentitychars] = 0;
 }
 
 /*
@@ -1728,13 +1731,15 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 	}
 
 	/* free old stuff */
+	Z_FreeTags(TAG_MAP);
+
 	numplanes = 0;
 	numnodes = 0;
 	numleafs = 0;
 	numcmodels = 0;
 	numvisibility = 0;
 	numentitychars = 0;
-	map_entitystring[0] = 0;
+	map_entitystring = NULL;
 	map_name[0] = 0;
 
 	if (!name[0])
@@ -1743,6 +1748,11 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 		numclusters = 1;
 		numareas = 1;
 		*checksum = 0;
+
+		/* allocate minimum structures for empty map */
+		map_leafs = Z_TagMalloc(sizeof(*map_leafs), TAG_MAP);
+		memset(map_leafs, 0, sizeof(*map_leafs));
+
 		return &map_cmodels[0]; /* cinematic servers won't have anything at all */
 	}
 
@@ -1771,6 +1781,21 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 	}
 
 	cmod_base = (byte *)buf;
+
+	/* allocate map structures */
+	map_planes = Z_TagMalloc((MAX_MAP_PLANES + 12) * sizeof(*map_planes), TAG_MAP);
+	map_nodes = Z_TagMalloc((MAX_MAP_NODES + 6) * sizeof(*map_nodes), TAG_MAP);
+	map_leafs = Z_TagMalloc(MAX_MAP_LEAFS * sizeof(*map_leafs), TAG_MAP);
+	map_brushes = Z_TagMalloc(MAX_MAP_BRUSHES * sizeof(*map_brushes), TAG_MAP);
+	map_brushsides = Z_TagMalloc(MAX_MAP_BRUSHSIDES * sizeof(*map_brushsides), TAG_MAP);
+	map_areas = Z_TagMalloc(MAX_MAP_AREAS * sizeof(*map_areas), TAG_MAP);
+	map_areaportals = Z_TagMalloc(MAX_MAP_AREAPORTALS * sizeof(*map_areaportals), TAG_MAP);
+	map_leafbrushes = Z_TagMalloc(MAX_MAP_LEAFBRUSHES * sizeof(*map_leafbrushes), TAG_MAP);
+	map_surfaces = Z_TagMalloc(MAX_MAP_TEXINFO * sizeof(*map_surfaces), TAG_MAP);
+	map_cmodels = Z_TagMalloc(MAX_MAP_MODELS * sizeof(*map_cmodels), TAG_MAP);
+	portalopen = Z_TagMalloc(MAX_MAP_AREAPORTALS * sizeof(*portalopen), TAG_MAP);
+	pvsrow = Z_TagMalloc(MAX_MAP_LEAFS / 8, TAG_MAP);
+	phsrow = Z_TagMalloc(MAX_MAP_LEAFS / 8, TAG_MAP);
 
 	/* load into heap */
 	CMod_LoadSurfaces(&header.lumps[LUMP_TEXINFO]);

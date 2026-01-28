@@ -95,31 +95,9 @@
  * Older operating system and architecture detection
  * macros, implemented by savegame version YQ2-1.
  */
-#if defined(__APPLE__)
-#define OSTYPE_1 "MacOS X"
-#elif defined(__FreeBSD__)
-#define OSTYPE_1 "FreeBSD"
-#elif defined(__OpenBSD__)
-#define OSTYPE_1 "OpenBSD"
-#elif defined(__linux__)
- #define OSTYPE_1 "Linux"
-#elif defined(_WIN32)
- #define OSTYPE_1 "Windows"
-#else
- #define OSTYPE_1 "Unknown"
-#endif
 
-#if defined(__i386__)
-#define ARCH_1 "i386"
-#elif defined(__x86_64__)
-#define ARCH_1 "amd64"
-#elif defined(__sparc__)
-#define ARCH_1 "sparc64"
-#elif defined(__ia64__)
- #define ARCH_1 "ia64"
-#else
- #define ARCH_1 "unknown"
-#endif
+#define OSTYPE_1 "Dreamcast"
+#define ARCH_1 "dreamcast"
 
 /* ========================================================= */
 
@@ -198,6 +176,13 @@ InitAllocations(void)
 		num_e = num_c + 1;
 		gi.cvar_forceset("maxentities", va("%d", num_c + 1));
 	}
+
+	if (num_e < 1024)
+	{
+		num_e = 1024;
+	}
+
+    gi.dprintf("InitAllocations: maxclients=%d, maxentities=%d\n", num_c, num_e);
 
 	g_edicts = gi.TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
 	game.maxentities = num_e;

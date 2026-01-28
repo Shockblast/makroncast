@@ -39,54 +39,16 @@
 #define BASEDIRNAME "baseq2"
 
 #ifndef YQ2OSTYPE
-#error YQ2OSTYPE should be defined by the build system
+#define YQ2OSTYPE "Dreamcast"
 #endif
 
 #ifndef BUILD_DATE
 #define BUILD_DATE __DATE__
 #endif
 
-#define CFGDIRNAME_SHORT "yq2"
+#define CFGDIR "yq2"
+#define YQ2ARCH "sh4"
 
-#if defined(USE_XDG) || defined(_WIN32)
-    #define CFGDIRNAME "YamagiQ2"
-#else
-    #ifdef __HAIKU__
-        #define CFGDIRNAME CFGDIRNAME_SHORT
-    #else
-        #define CFGDIRNAME "." CFGDIRNAME_SHORT
-    #endif
-#endif
-
-#ifndef YQ2ARCH
-  #ifdef _MSC_VER
-    // Setting YQ2ARCH for VisualC++ from CMake doesn't work when using VS integrated CMake
-    // so set it in code instead
-    #ifdef YQ2ARCH
-      #undef YQ2ARCH
-    #endif
-    #ifdef _M_X64
-      // this matches AMD64 and ARM64EC (but not regular ARM64), but they're supposed to be binary-compatible somehow, so whatever
-      #define YQ2ARCH "x86_64"
-    #elif defined(_M_ARM64)
-      #define YQ2ARCH "arm64"
-    #elif defined(_M_ARM)
-      #define YQ2ARCH "arm"
-    #elif defined(_M_IX86)
-      #define YQ2ARCH "x86"
-    #else
-      // if you're not targeting one of the aforementioned architectures,
-      // check https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros
-      // to find out how to detect yours and add it here - and please send a patch :)
-      #error "Unknown CPU architecture!"
-      // (for a quick and dirty solution, comment out the previous line, but keep in mind
-      //  that savegames may not be compatible with other builds of Yamagi Quake II)
-      #define YQ2ARCH "UNKNOWN"
-    #endif // _M_X64 etc
-  #else // other compilers than MSVC
-    #error YQ2ARCH should be defined by the build system
-  #endif // _MSC_VER
-#endif // YQ2ARCH
 
 /* ================================================================== */
 
@@ -632,7 +594,7 @@ int CM_NumClusters(void);
 int CM_NumInlineModels(void);
 char *CM_EntityString(void);
 
-/* creates a clipping hull for an arbitrary box */
+void CM_Init(void);
 int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs);
 
 /* returns an ORed contents mask */
@@ -706,6 +668,9 @@ int FS_FOpenFile(const char *name, fileHandle_t *f, qboolean gamedir_only);
 void FS_FCloseFile(fileHandle_t f);
 int FS_Read(void *buffer, int size, fileHandle_t f);
 int FS_FRead(void *buffer, int size, int count, fileHandle_t f);
+void FS_FSeek(fileHandle_t f, long offset, int origin);
+long FS_FTell(fileHandle_t f);
+
 
 // returns the filename used to open f, but (if opened from pack) in correct case
 // returns NULL if f is no valid handle
@@ -760,13 +725,8 @@ YQ2_ATTR_NORETURN void Com_Quit(void);
 
 /* Ugly work around for unsupported
  * format specifiers unter mingw. */
-#ifdef WIN32
-#define YQ2_COM_PRId64 "%I64d"
-#define YQ2_COM_PRIdS "%Id"
-#else
 #define YQ2_COM_PRId64 "%ld"
 #define YQ2_COM_PRIdS "%zd"
-#endif
 
 // terminate yq2 (with Com_Error()) if VAR is NULL (after malloc() or similar)
 // and print message about it
@@ -819,6 +779,7 @@ void *Z_TagMalloc(int size, int tag);
 void *Z_Realloc(void *ptr, int size);
 void *Z_TagRealloc(void *ptr, int size, int tag);
 void Z_FreeTags(int tag);
+size_t Z_GetUsedMem(void);
 
 void Qcommon_Init(int argc, char **argv);
 void Qcommon_ExecConfigs(qboolean addEarlyCmds);
@@ -869,12 +830,6 @@ void Sys_GetWorkDir(char *buffer, size_t len);
 qboolean Sys_SetWorkDir(char *path);
 qboolean Sys_Realpath(const char *in, char *out, size_t size);
 
-// Windows only (system.c)
-#ifdef _WIN32
-void Sys_RedirectStdout(void);
-void Sys_SetHighDPIMode(void);
-#endif
-
 // misc.c
 const char *Sys_GetBinaryDir(void);
 void Sys_SetupFPU(void);
@@ -909,6 +864,9 @@ qboolean StringList_IsInList(const stringlist_t *sl, const char *s);
 
 /* Adds s to the first free spot in the list, resizes if necessary */
 void StringList_Add(stringlist_t *sl, const char *s);
+
+/* Debug function for Dreamcast */
+void DC_Debug(const char *fmt, ...);
 
 #define StringList_Len(sl) (sl)->n
 #define StringList_Elem(sl, i) (sl)->lst[i]

@@ -7,7 +7,7 @@ import subprocess
 
 # Add modules to path
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.join(SCRIPT_DIR, "modules"))
+sys.path.append(os.path.abspath(os.path.join(SCRIPT_DIR, "../lib")))
 
 # 
 # Makroncast Builder Script
@@ -103,19 +103,50 @@ def copy_extra_stuff(project_root, source_dir, out_dir, is_debug=True, use_baseq
     """
     print(f"===> Applying {'DEBUG' if is_debug else 'RELEASE'} logic files...")
     baseq2_dst = os.path.join(out_dir, "baseq2")
-    stuff_dir = os.path.join(project_root, "stuff")
+    os.makedirs(baseq2_dst, exist_ok=True)
+    configs_src = os.path.join(project_root, "stuff", "configs")
     
+    # Files to sync: (Source Name, Destination Name)
+    config_files = []
     if is_debug:
-        print("  [DEBUG] Config files handled via manifest in staging area.")
+        config_files = [
+            ("mkdc_dev.menu", "mkdc.menu"),
+            ("mkq2_dev.cfg", "mkq2.cfg")
+        ]
     else:
-        # RELEASE
-        if not use_baseq2:
-            src_default = os.path.join(source_dir, "default.cfg")
-            if os.path.exists(src_default):
-                shutil.copy2(src_default, os.path.join(baseq2_dst, "default.cfg"))
-                print("  [RELEASE] default.cfg confirmed from assets")
+        config_files = [
+            ("mkdc.menu", "mkdc.menu"),
+            ("mkq2.cfg", "mkq2.cfg")
+        ]
+    
+    # Config Hierarchy Logic:
+    # 1. If Vanilla (use_baseq2): Force sync from stuff/configs to ensure launcher setup
+    # 2. If Cooked: Do nothing. populate_assets already copied them from the work area.
+    if os.path.exists(configs_src):
+        if use_baseq2:
+            print("  [CONF] Vanilla Build: Force-syncing configs from stuff/configs...")
+            for src_name, dst_name in config_files:
+                src = os.path.join(configs_src, src_name)
+                if os.path.exists(src):
+                    shutil.copy2(src, os.path.join(baseq2_dst, dst_name))
+                    print(f"  [CONF] {src_name} -> {dst_name}")
         else:
-            print("  [RELEASE] --baseq2 active: skipping loose default.cfg (using PAK)")
+            print("  [CONF] Cooked Build: Using work area configs (tweaks preserved)")
+    
+    # Optional files (maps.lst)
+    if use_baseq2:
+        maps_lst_src = os.path.join(project_root, "stuff", "maps.lst")
+        if os.path.exists(maps_lst_src):
+            shutil.copy2(maps_lst_src, os.path.join(baseq2_dst, "maps.lst"))
+            print("  [CONF] maps.lst added")
+
+    # Handle default.cfg for release if not using PAKs
+    if not is_debug and not use_baseq2:
+        src_default = os.path.join(source_dir, "default.cfg")
+        if os.path.exists(src_default):
+            shutil.copy2(src_default, os.path.join(baseq2_dst, "default.cfg"))
+            print("  [RELEASE] default.cfg confirmed from assets")
+
 
 def package_cdi(project_root, out_dir, output_name):
     """
@@ -123,17 +154,27 @@ def package_cdi(project_root, out_dir, output_name):
     """
     print(f"===> Packaging {output_name}...")
     launcher = os.path.join(project_root, "build/launcher.elf")
-    output = os.path.join(project_root, "release", output_name)
+    dist_dir = os.path.join(project_root, "release")
+    output = os.path.join(dist_dir, output_name)
+    
+    # Ensure release directory exists
+    os.makedirs(dist_dir, exist_ok=True)
     
     if not os.path.exists(launcher):
         print(f"Error: Launcher not found at {launcher}")
         return
 
+    # BUGFIX: mkdcdisc segfaults with some absolute paths. 
+    # Use relative paths from project root to be safe.
+    rel_launcher = os.path.relpath(launcher, os.getcwd())
+    rel_out_dir = os.path.relpath(out_dir, os.getcwd())
+    rel_output = os.path.relpath(output, os.getcwd())
+
     cmd = [
         "mkdcdisc",
-        "--elf", launcher,
-        "--directory-contents", out_dir,
-        "--output", output,
+        "--elf", rel_launcher,
+        "--directory-contents", rel_out_dir,
+        "--output", rel_output,
         "--no-padding"
     ]
     
@@ -148,16 +189,22 @@ def main():
     parser.add_argument("--manifest", help="Path to asset manifest (optional, copies all if omitted)")
     parser.add_argument("--gamedata", required=True, help="Path to gamedata directory")
     parser.add_argument("--out", required=True, help="Path to distribution mirror (q2debug/q2release)")
-    parser.add_argument("--baseq2", action="store_true", help="Bypass assets work area and use original baseq2")
+    parser.add_argument("--cooked", nargs='?', const=True, help="Use cooked assets from work area (debug|release). Defaults to build type.")
     parser.add_argument("--release", action="store_true", help="Build release version (standard menu, etc.)")
     parser.add_argument("--no-assets", action="store_true", help="Only sync binaries and extras, skip main assets")
     args = parser.parse_args()
 
-    project_root = os.path.abspath(os.path.join(SCRIPT_DIR, "../../.."))
-    if args.baseq2:
-        source_dir = os.path.join(args.gamedata, "baseq2")
-    else:
-        source_dir = os.path.join(args.gamedata, "assets_release" if args.release else "assets_debug")
+    project_root = os.path.abspath(os.path.join(SCRIPT_DIR, "../../../../../"))
+    
+    # NEW LOGIC: Default to vanilla baseq2
+    source_dir = os.path.join(args.gamedata, "baseq2")
+    
+    if args.cooked:
+        # Determine which cooked workspace to use
+        # If --cooked is True (no value), use the build type
+        # If --cooked has a value (release/debug), use that
+        ws_type = args.cooked if isinstance(args.cooked, str) else ("release" if args.release else "debug")
+        source_dir = os.path.join(args.gamedata, f"assets_{ws_type}")
     
     print(f"===> Building {'RELEASE' if args.release else 'DEBUG'} CDI mirror...")
     print(f"     Source: {source_dir}")
@@ -175,7 +222,7 @@ def main():
     else:
         print("===> [SKIP] Asset population skipped by --no-assets")
     copy_binaries(project_root, args.out, is_debug=not args.release)
-    copy_extra_stuff(project_root, source_dir, args.out, is_debug=not args.release, use_baseq2=args.baseq2)
+    copy_extra_stuff(project_root, source_dir, args.out, is_debug=not args.release, use_baseq2=(not args.cooked))
     
     cdi_name = "makroncast_release.cdi" if args.release else "makroncast_debug.cdi"
     package_cdi(project_root, args.out, cdi_name)

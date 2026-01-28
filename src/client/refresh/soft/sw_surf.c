@@ -285,13 +285,14 @@ R_InitCaches (void)
 	Com_DPrintf("%ik surface cache.\n", size / 1024);
 
 	sc_size = size;
-	sc_base = (surfcache_t *)malloc(size);
-	if (!sc_base)
+	sc_base_unaligned = Z_TagMalloc(size + 64, TAG_RENDERER);
+	if (!sc_base_unaligned)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate cache.", __func__);
 		// code never returns after ERR_FATAL
 		return;
 	}
+	sc_base = (surfcache_t *)(((unsigned long)sc_base_unaligned + 63) & ~63);
 	sc_rover = sc_base;
 
 	sc_base->next = NULL;

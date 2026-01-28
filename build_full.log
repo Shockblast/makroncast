@@ -1,0 +1,19 @@
+============================
+Makroncast Build Configuration
+============================
+Renderer:     soft
+Sound:        no
+Debug Flags:  ENABLED
+Metrics:      yes
+32MB RAM:     yes
+============================
+===> Building makroncast_soft_debug.elf [debug/soft]
+============================
+
+===> KOS-CC src/server/sv_entities.c
+[01m[Ksrc/server/sv_entities.c:32:10:[m[K [01;31m[Kfatal error: [m[Kheader/zone.h: No such file or directory
+   32 | #include [01;31m[K"header/zone.h"[m[K
+      |          [01;31m[K^~~~~~~~~~~~~~~[m[K
+compilation terminated.
+make[1]: *** [Makefile:167: build/debug/soft/src/server/sv_entities.o] Error 1
+make: *** [Makefile:144: build_target] Error 2

@@ -1,0 +1,98 @@
+#!/bin/bash
+
+function task_soft {
+	TYPE=${1:-release}
+	if [ "$TYPE" == "debug" ]; then
+		MAKE_TARGET="debug.soft"
+		BUILDER_ARGS="--no-assets --gamedata gamedata --out gamedata/q2debug"
+	else
+		MAKE_TARGET="soft"
+		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
+	fi
+	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
+	echo "===> Syncing binaries to mirror ($TYPE)..."
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS"
+}
+
+function task_gl {
+	TYPE=${1:-release}
+	if [ "$TYPE" == "debug" ]; then
+		MAKE_TARGET="debug.gl"
+		BUILDER_ARGS="--no-assets --gamedata gamedata --out gamedata/q2debug"
+	else
+		MAKE_TARGET="gl"
+		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
+	fi
+	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
+	echo "===> Syncing binaries to mirror ($TYPE)..."
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS"
+}
+
+function task_launcher {
+	TYPE=${1:-release}
+	"$DEV_DIR/enter_container.sh" "make launcher"
+	echo "===> Syncing launcher to mirrors..."
+	# Sync to both mirrors to be safe if a type isn't specified, or just requested one
+	if [ "$TYPE" == "all" ]; then
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+	elif [ "$TYPE" == "debug" ]; then
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
+	else
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+	fi
+}
+
+function task_compile {
+	SUB=$1
+	case "$SUB" in
+		debug)
+			echo "===> Compiling ALL binaries (DEBUG)..."
+			"$DEV_DIR/enter_container.sh" "make debug.soft debug.gl launcher"
+			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
+			;;
+		*)
+			echo "===> Compiling ALL binaries (RELEASE)..."
+			"$DEV_DIR/enter_container.sh" "make soft gl launcher"
+			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+			;;
+	esac
+}
+
+function task_clean {
+	SUB=$1
+	shift
+	case "$SUB" in
+		all)
+			echo "===> Cleaning ALL build artifacts..."
+			"$DEV_DIR/enter_container.sh" "make cleanall"
+			rm -rf build/
+			rm -f release/*.cdi
+			rm -f gamedata/q2debug/*.bin
+			rm -f gamedata/q2release/*.bin
+			;;
+		debug)
+			echo "===> Cleaning DEBUG compiled objects..."
+			rm -rf build/debug
+			rm -f build/*_debug.elf build/*_debug.bin
+			rm -f release/makroncast_debug.cdi
+			rm -f gamedata/q2debug/*.bin
+			;;
+		release)
+			echo "===> Cleaning RELEASE compiled objects..."
+			rm -rf build/release
+			rm -f build/*_release.elf build/*_release.bin
+			rm -f release/makroncast_release.cdi
+			rm -f gamedata/q2release/*.bin
+			;;
+		*)
+			echo "===> Cleaning ALL compilation artifacts..."
+			"$DEV_DIR/enter_container.sh" "make cleanall"
+			rm -rf build/
+			rm -f gamedata/q2debug/*.bin
+			rm -f gamedata/q2release/*.bin
+			;;
+	esac
+}

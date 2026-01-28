@@ -1270,7 +1270,6 @@ PM_ClampAngles(void)
 	AngleVectors(pm->viewangles, pml.forward, pml.right, pml.up);
 }
 
-#if !defined(DEDICATED_ONLY)
 static void
 PM_CalculateViewHeightForDemo()
 {
@@ -1314,23 +1313,14 @@ PM_UpdateUnderwaterSfx()
 	{
 		underwater = 1;
 		snd_is_underwater = 1;
-
-#ifdef USE_OPENAL
-		AL_Underwater();
-#endif
 	}
 
 	if ((pm->waterlevel < 3) && underwater)
 	{
 		underwater = 0;
 		snd_is_underwater = 0;
-
-#ifdef USE_OPENAL
-		AL_Overwater();
-#endif
 	}
 }
-#endif
 
 /*
  * Can be called by either the server or the client
@@ -1383,13 +1373,11 @@ Pmove(pmove_t *pmove)
 
 	if (pm->s.pm_type == PM_FREEZE)
 	{
-#if !defined(DEDICATED_ONLY)
 		if (cl.attractloop) {
 			PM_CalculateViewHeightForDemo();
 			PM_CalculateWaterLevelForDemo();
 			PM_UpdateUnderwaterSfx();
 		}
-#endif
 
 		return; /* no movement at all */
 	}
@@ -1485,9 +1473,7 @@ Pmove(pmove_t *pmove)
 	/* set groundentity, watertype, and waterlevel for final spot */
 	PM_CatagorizePosition();
 
-#if !defined(DEDICATED_ONLY)
 	PM_UpdateUnderwaterSfx();
-#endif
 
 	PM_SnapPosition();
 }

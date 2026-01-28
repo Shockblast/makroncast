@@ -450,15 +450,12 @@ SV_InitGame(void)
 		/* cause any connected clients to reconnect */
 		SV_Shutdown("Server restarted\n", true);
 	}
-
-#ifndef DEDICATED_ONLY
 	else
 	{
 		/* make sure the client is down */
 		CL_Drop();
 		SCR_BeginLoadingPlaque();
 	}
-#endif
 
 	/* get any latched variable changes (maxclients, etc) */
 	Cvar_GetLatchedVars();
@@ -608,17 +605,13 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 
 	if (ext && !strcmp(ext, ".cin"))
 	{
-#ifndef DEDICATED_ONLY
 		SCR_BeginLoadingPlaque(); /* for local system */
-#endif
 		SV_BroadcastCommand("changing\n");
 		SV_SpawnServer(level, spawnpoint, ss_cinematic, attractloop, loadgame, isautosave);
 	}
 	else if (ext && !strcmp(ext, ".dm2"))
 	{
-#ifndef DEDICATED_ONLY
 		SCR_BeginLoadingPlaque(); /* for local system */
-#endif
 		SV_BroadcastCommand("changing\n");
 		SV_SpawnServer(level, spawnpoint, ss_demo, attractloop, loadgame, isautosave);
 	}
@@ -627,17 +620,13 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 					!strcmp(ext, ".jpg") ||
 					!strcmp(ext, ".png")))
 	{
-#ifndef DEDICATED_ONLY
 		SCR_BeginLoadingPlaque(); /* for local system */
-#endif
 		SV_BroadcastCommand("changing\n");
 		SV_SpawnServer(level, spawnpoint, ss_pic, attractloop, loadgame, isautosave);
 	}
 	else
 	{
-#ifndef DEDICATED_ONLY
 		SCR_BeginLoadingPlaque(); /* for local system */
-#endif
 		SV_BroadcastCommand("changing\n");
 
 		/* for some reason calling send messages here causes a lengthy reconnect delay */

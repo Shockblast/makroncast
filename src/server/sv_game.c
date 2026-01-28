@@ -26,9 +26,7 @@
 
 #include "header/server.h"
 
-#ifndef DEDICATED_ONLY
 void SCR_DebugGraph(float value, int color);
-#endif
 
 game_export_t *ge;
 
@@ -473,9 +471,7 @@ SV_InitGameProgs(void)
 	import.args = Cmd_Args;
 	import.AddCommandString = Cbuf_AddText;
 
-#ifndef DEDICATED_ONLY
 	import.DebugGraph = SCR_DebugGraph;
-#endif
 
 	import.SetAreaPortalState = CM_SetAreaPortalState;
 	import.AreasConnected = CM_AreasConnected;

@@ -48,10 +48,7 @@
 #include <limits.h>
 
 #include "../../common/header/common.h"
-#include "../../common/header/memory.h"
-#include "../../common/header/metrics.h"
 
-#include "../curl/header/download.h"
 #include "../sound/header/sound.h"
 #include "../sound/header/vorbis.h"
 #include "../vid/header/ref.h"
@@ -279,6 +276,7 @@ extern	cvar_t	*gl1_stereo_convergence;
 extern	cvar_t	*gl1_stereo;
 extern	cvar_t	*cl_gun;
 extern	cvar_t	*cl_add_blend;
+extern	cvar_t	*cl_blendalpha;
 extern	cvar_t	*cl_add_lights;
 extern	cvar_t	*cl_add_particles;
 extern	cvar_t	*cl_add_entities;
@@ -295,9 +293,10 @@ extern	cvar_t	*cl_anglespeedkey;
 extern	cvar_t	*cl_shownet;
 extern	cvar_t	*cl_showmiss;
 extern	cvar_t	*cl_showclamp;
+extern	cvar_t	*cl_stats_mem;
+extern	cvar_t	*cl_stats_metrics;
 extern	cvar_t	*lookstrafe;
 extern	cvar_t	*joy_layout;
-extern	cvar_t	*gyro_mode;
 extern	cvar_t	*m_pitch;
 extern	cvar_t	*m_yaw;
 extern	cvar_t	*m_forward;
@@ -345,7 +344,6 @@ extern	int			cl_numentities;
 
 /* This limit is due to entnums being sent in signed 16-bit */
 #define MAX_CL_ENTNUM SHRT_MAX
-
 centity_t *CL_AllocEntity(int entnum);
 void CL_ClearEntities(void);
 
@@ -548,5 +546,9 @@ void CL_DrawInventory (void);
 
 void CL_PredictMovement (void);
 trace_t CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end);
+
+void R_ShutdownImages (void);
+void R_FreeAllImages (void);
+void Mod_FreeAll (void);
 
 #endif
