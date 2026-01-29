@@ -3,29 +3,25 @@
  * Ported to Makroncast by Shockblast 2026
  */
 
+#include <stdlib.h>
+#include <stdio.h>
 #include "header/ui_local.h"
 
-// HELPER: Cvar_WeakGet wrapper
-// Q2Pro uses Cvar_WeakGet to find a cvar without creating it if it doesn't exist, 
-// or creating a dummy. Yamagi's Cvar_Get creates it if not found.
 static cvar_t *Cvar_WeakGet(const char *name) {
-	return Cvar_Get(name, "0", 0); 
+	cvar_t *c = Cvar_Get(name, NULL, 0);
+	if (!c) return Cvar_Get(name, "0", 0);
+	return c;
 }
 
-// HELPER: UI_ArgsFrom (replaces Cmd_ArgsFrom)
-// Concatenates arguments from index 'start' to the end.
 static char *UI_ArgsFrom(int start) {
-	if (start >= Cmd_Argc()) return "";
-	
-	// We construct the string from Cmd_Argv.
-	// Cmd_Args() is not suitable because it includes everything.
-	// Note: This is a hacky reconstruction, but works for "action cmd arg arg"
 	static char buf[1024];
 	buf[0] = 0;
-	
+
+	if (start >= Cmd_Argc()) return buf;
+
 	for (int i = start; i < Cmd_Argc(); i++) {
-		strcat(buf, Cmd_Argv(i));
-		if (i < Cmd_Argc() - 1) strcat(buf, " ");
+		Q_strlcat(buf, Cmd_Argv(i), sizeof(buf));
+		if (i < Cmd_Argc() - 1) Q_strlcat(buf, " ", sizeof(buf));
 	}
 	return buf;
 }
@@ -65,15 +61,14 @@ static color_t UI_ParseColor(const char *s) {
 }
 
 static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
-	// Resize items array
-	// internal logic to grow array
-	// For now, let's assume a fixed max or implement realloc
 	if (!menu->items) {
 		menu->items = UI_Mallocz(sizeof(void *) * MAX_MENU_ITEMS);
 	}
 	if (menu->nitems < MAX_MENU_ITEMS) {
 		menu->items[menu->nitems++] = item;
 		((menuCommon_t *)item)->parent = menu;
+	} else {
+		Com_Printf("WARNING: Menu '%s' exceeded MAX_MENU_ITEMS (%d)\n", menu->name, MAX_MENU_ITEMS);
 	}
 }
 
@@ -81,20 +76,67 @@ static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
 // PARSERS
 // ========================================================================
 
+// Custom float parser - bypasses broken strtod/atof on SH4/newlib
+static float Simple_ParseFloat(const char *str) {
+	if (!str || !*str) return 0.0f;
+	
+	float result = 0.0f;
+	float sign = 1.0f;
+	int i = 0;
+	
+	// Skip whitespace
+	while (str[i] == ' ') i++;
+
+	// Handle sign
+	if (str[i] == '-') { sign = -1.0f; i++; }
+	else if (str[i] == '+') { i++; }
+	
+	// Integer part
+	while (str[i] >= '0' && str[i] <= '9') {
+		result = result * 10.0f + (str[i] - '0');
+		i++;
+	}
+	
+	// Decimal part
+	if (str[i] == '.') {
+		i++;
+		float decimal = 0.1f;
+		while (str[i] >= '0' && str[i] <= '9') {
+			result += (float)(str[i] - '0') * decimal;
+			decimal *= 0.1f;
+			i++;
+		}
+	}
+	
+	return sign * result;
+}
+
 static void Parse_Range(menuFrameWork_t *menu) {
-	if (Cmd_Argc() < 4) return;
+	int argc = Cmd_Argc();
+	if (argc < 4) return;
 
 	menuSlider_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_SLIDER;
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvar = Cvar_WeakGet(Cmd_Argv(2));
-	s->minvalue = atof(Cmd_Argv(3));
-	s->maxvalue = atof(Cmd_Argv(4));
+	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	s->generic.draw = Slider_Draw;
+	s->generic.keydown = Slider_Keydown;
+
+	// Parse using custom parser
+	s->minvalue = Simple_ParseFloat(Cmd_Argv(3));
+	s->maxvalue = Simple_ParseFloat(Cmd_Argv(4));
 	
-	if (Cmd_Argc() > 5)
-		s->step = atof(Cmd_Argv(5));
+	if (argc > 5)
+		s->step = Simple_ParseFloat(Cmd_Argv(5));
 	else
 		s->step = (s->maxvalue - s->minvalue) / SLIDER_RANGE;
+	
+	// Initialize curvalue from cvar if available
+	if (s->cvarname) {
+		s->curvalue = Cvar_VariableValue(s->cvarname);
+		if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
+		if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
+	}
 
 	Menu_AddItem(menu, s);
 }
@@ -105,7 +147,7 @@ static void Parse_Toggle(menuFrameWork_t *menu) {
 	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_TOGGLE; // Default to toggle
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvar = Cvar_WeakGet(Cmd_Argv(2));
+	s->cvarname = UI_CopyString(Cmd_Argv(2));
 	
 	// Check for bitfield syntax ~1, ~2 etc.
 	// Basic toggle implies 0/1.
@@ -129,6 +171,8 @@ static void Parse_Toggle(menuFrameWork_t *menu) {
 	static char *yes_no[] = { "no", "yes", NULL };
 	s->itemnames = yes_no;
 	s->numItems = 2;
+	s->generic.draw = SpinControl_Draw;
+	s->generic.keydown = SpinControl_Keydown;
 
 	Menu_AddItem(menu, s);
 }
@@ -138,22 +182,103 @@ static void Parse_Action(menuFrameWork_t *menu) {
 	menuAction_t *a = UI_Mallocz(sizeof(*a));
 	a->generic.type = MTYPE_ACTION;
 	a->generic.name = UI_CopyString(Cmd_Argv(1));
-	a->cmd = UI_CopyString(UI_ArgsFrom(2)); 
+	a->cmd = UI_CopyString(UI_ArgsFrom(2));
+	a->generic.draw = Action_Draw;
+	a->generic.keydown = Action_Keydown;
 	Menu_AddItem(menu, a);
 }
 
 static void Parse_Bitmap(menuFrameWork_t *menu) {
 	// bitmap <image> <command>
 	if (Cmd_Argc() < 3) return;
-	
+
 	menuBitmap_t *b = UI_Mallocz(sizeof(*b));
 	b->generic.type = MTYPE_BITMAP;
-	b->generic.name = UI_CopyString(Cmd_Argv(1)); 
+	b->generic.name = UI_CopyString(Cmd_Argv(1));
 	b->picName = UI_CopyString(Cmd_Argv(1));
 	b->cmd = UI_CopyString(UI_ArgsFrom(2));
-	
+	b->generic.draw = Bitmap_Draw;
+	b->generic.keydown = Bitmap_Keydown;
+
 	Com_Printf("Debug: Parsing bitmap %s cmd %s\n", b->generic.name, b->cmd);
 	Menu_AddItem(menu, b);
+}
+
+static void Parse_SpinControl(menuFrameWork_t *menu) {
+	if (Cmd_Argc() < 4) return;
+	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
+	s->generic.type = MTYPE_SPINCONTROL;
+	s->generic.name = UI_CopyString(Cmd_Argv(1));
+	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	
+	int argc = Cmd_Argc();
+	qboolean has_clamp = !strcmp(Cmd_Argv(argc - 1), "clamp");
+
+	s->numItems = argc - 3;
+	if (has_clamp) {
+		s->numItems--;
+		s->generic.flags |= QMF_CLAMP;
+	}
+
+	s->itemnames = UI_Mallocz(sizeof(char *) * s->numItems);
+	for (int i = 0; i < s->numItems; i++)
+		s->itemnames[i] = UI_CopyString(Cmd_Argv(i + 3));
+
+	s->generic.draw = SpinControl_Draw;
+	s->generic.keydown = SpinControl_Keydown;
+	Menu_AddItem(menu, s);
+}
+
+static void Parse_Field(menuFrameWork_t *menu) {
+	if (Cmd_Argc() < 3) return;
+	menuField_t *f = UI_Mallocz(sizeof(*f));
+	f->generic.type = MTYPE_FIELD;
+	f->generic.name = UI_CopyString(Cmd_Argv(1));
+	f->cvarname = UI_CopyString(Cmd_Argv(2));
+	f->generic.draw = Field_Draw;
+	f->generic.keydown = Field_Keydown;
+	Menu_AddItem(menu, f);
+}
+
+static void Parse_Keybind(menuFrameWork_t *menu) {
+	if (Cmd_Argc() < 3) return;
+	menuKeybind_t *k = UI_Mallocz(sizeof(*k));
+	k->generic.type = MTYPE_KEYBIND;
+	k->generic.name = UI_CopyString(Cmd_Argv(1));
+	k->cmd = UI_CopyString(UI_ArgsFrom(2));
+	k->generic.draw = Keybind_Draw;
+	k->generic.keydown = Keybind_Keydown;
+	Menu_AddItem(menu, k);
+}
+
+static void Parse_Pairs(menuFrameWork_t *menu) {
+	if (Cmd_Argc() < 5) return;
+	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
+	s->generic.type = MTYPE_SPINCONTROL;
+	s->generic.name = UI_CopyString(Cmd_Argv(1));
+	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	
+	int argc = Cmd_Argc();
+	qboolean has_clamp = !strcmp(Cmd_Argv(argc - 1), "clamp");
+
+	s->numItems = (argc - 3);
+	if (has_clamp) s->numItems--;
+	s->numItems /= 2;
+
+	s->itemnames = UI_Mallocz(sizeof(char *) * s->numItems);
+	s->itemvalues = UI_Mallocz(sizeof(char *) * s->numItems);
+	for (int i = 0; i < s->numItems; i++) {
+		s->itemnames[i] = UI_CopyString(Cmd_Argv(i * 2 + 3));
+		s->itemvalues[i] = UI_CopyString(Cmd_Argv(i * 2 + 4));
+	}
+
+	if (has_clamp) {
+		s->generic.flags |= QMF_CLAMP;
+	}
+
+	s->generic.draw = SpinControl_Draw;
+	s->generic.keydown = SpinControl_Keydown;
+	Menu_AddItem(menu, s);
 }
 
 static qboolean Parse_File(const char *path, int depth) {
@@ -272,24 +397,16 @@ static qboolean Parse_File(const char *path, int depth) {
 						menu->compact = true;
 				}
 				else if (!strcmp(cmd, "values")) {
-					if (Cmd_Argc() < 4) return true;
-					menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
-					s->generic.type = MTYPE_SPINCONTROL;
-					s->generic.name = UI_CopyString(Cmd_Argv(1));
-					s->cvar = Cvar_WeakGet(Cmd_Argv(2));
-					s->numItems = Cmd_Argc() - 3;
-					s->itemnames = UI_Mallocz(sizeof(char *) * s->numItems);
-					for (int i = 0; i < s->numItems; i++)
-						s->itemnames[i] = UI_CopyString(Cmd_Argv(i + 3));
-					Menu_AddItem(menu, s);
+					Parse_SpinControl(menu);
+				}
+				else if (!strcmp(cmd, "pairs")) {
+					Parse_Pairs(menu);
 				}
 				else if (!strcmp(cmd, "field")) {
-					if (Cmd_Argc() < 3) return true;
-					menuField_t *f = UI_Mallocz(sizeof(*f));
-					f->generic.type = MTYPE_FIELD;
-					f->generic.name = UI_CopyString(Cmd_Argv(1));
-					f->cvar = Cvar_WeakGet(Cmd_Argv(2));
-					Menu_AddItem(menu, f);
+					Parse_Field(menu);
+				}
+				else if (!strcmp(cmd, "bind")) {
+					Parse_Keybind(menu);
 				}
 				else if (!strcmp(cmd, "space")) {
 					if (Cmd_Argc() >= 3) {
@@ -302,16 +419,6 @@ static qboolean Parse_File(const char *path, int depth) {
 				}
 				else if (!strcmp(cmd, "item_h")) {
 					if (Cmd_Argc() >= 2) menu->spacing.item_h = atoi(Cmd_Argv(1));
-				}
-				else if (!strcmp(cmd, "bind")) {
-					if (Cmd_Argc() >= 3) {
-						menuKeybind_t *k = UI_Mallocz(sizeof(*k));
-						k->generic.type = MTYPE_KEYBIND;
-						k->generic.name = UI_CopyString(Cmd_Argv(1));
-						k->cmd = UI_CopyString(UI_ArgsFrom(2));
-						// Com_Printf("DEBUG: Bind '%s' to '%s'\n", k->generic.name, k->cmd);
-						Menu_AddItem(menu, k);
-					}
 				}
 				// Ignore others for now
 			} 

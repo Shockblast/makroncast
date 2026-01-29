@@ -22,10 +22,33 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 		cls.key_dest = key_menu;
 
 		// Pause if single player
-		cvar_t *maxclients = ri.Cvar_Get("maxclients", "1", 0);
+		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
 		qboolean is_multiplayer = (maxclients && maxclients->value > 1);
 		if (!is_multiplayer && !cl.attractloop) {
-			ri.Cvar_Set("paused", "1");
+			Cvar_Set("paused", "1");
+		}
+	}
+
+	// Initialize cursor to first selectable item
+	menu->cursor = 0;
+	for (int i = 0; i < menu->nitems; i++) {
+		if (UI_IsItemSelectable((menuCommon_t *)menu->items[i])) {
+			menu->cursor = i;
+			break;
+		}
+	}
+
+	// Initialize slider curvalues from their cvars (Q2Pro: Slider_Push pattern)
+	for (int i = 0; i < menu->nitems; i++) {
+		menuCommon_t *item = (menuCommon_t *)menu->items[i];
+		if (item->type == MTYPE_SLIDER) {
+			menuSlider_t *s = (menuSlider_t *)item;
+			if (s->cvarname) {
+				s->curvalue = Cvar_VariableValue(s->cvarname);
+				// Clamp to valid range
+				if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
+				if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
+			}
 		}
 	}
 
@@ -45,9 +68,9 @@ void UI_PopMenu(void) {
 		uis.needs_cleanup = true;
 
 		// Unpause
-		cvar_t *maxclients = ri.Cvar_Get("maxclients", "1", 0);
+		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
 		if (maxclients && maxclients->value == 1) {
-			ri.Cvar_Set("paused", "0");
+			Cvar_Set("paused", "0");
 		}
 		// Restore mouse?
 	}
@@ -74,27 +97,306 @@ static void Draw_String(int x, int y, const char *s, int char_w) {
 	}
 }
 
+// ========================================================================
+// WIDGET DRAWING
+// ========================================================================
+
+void Action_Draw(menuCommon_t *item) {
+	menuAction_t *a = (menuAction_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = a->generic.parent->spacing.char_w ? a->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int center_x = viddef.width / 2;
+	int len = strlen(a->generic.name);
+	Draw_String(center_x - (len * cw * scale) / 2, a->generic.y, a->generic.name, cw);
+}
+
+void Slider_Draw(menuCommon_t *item) {
+	menuSlider_t *s = (menuSlider_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	int center_x = viddef.width / 2;
+	int len = strlen(s->generic.name);
+	char val[32];
+
+	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
+
+	if (s->cvarname) s->curvalue = Cvar_VariableValue(s->cvarname);
+	char val_buf[64];
+	Com_sprintf(val_buf, sizeof(val_buf), "%.1f", s->curvalue);
+	Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
+}
+
+void SpinControl_Draw(menuCommon_t *item) {
+	menuSpinControl_t *s = (menuSpinControl_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	int center_x = viddef.width / 2;
+	int len = strlen(s->generic.name);
+	char val[32];
+
+	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
+
+	float v = s->cvarname ? Cvar_VariableValue(s->cvarname) : 0;
+	int cur_idx = -1;
+
+	// For Pairs, find the index that matches the current value
+	if (s->itemvalues) {
+		for (int i = 0; i < s->numItems; i++) {
+			if (fabs(atof(s->itemvalues[i]) - v) < 0.001f) {
+				cur_idx = i;
+				break;
+			}
+		}
+	} else {
+		cur_idx = (int)v;
+	}
+
+	if (s->generic.type == MTYPE_BITFIELD) cur_idx = ((int)v & s->mask) ? 1 : 0;
+
+	// Safety check for itemnames index
+	if (s->itemnames && cur_idx >= 0 && cur_idx < s->numItems) {
+		Draw_String(center_x + (isx * scale), s->generic.y, s->itemnames[cur_idx], cw);
+	} else if (s->itemnames && s->numItems > 0) {
+		Draw_String(center_x + (isx * scale), s->generic.y, "???", cw);
+	} else {
+		char val_buf[64];
+		Com_sprintf(val_buf, sizeof(val_buf), "%.1f", v);
+		Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
+	}
+}
+
+void Field_Draw(menuCommon_t *item) {
+	menuField_t *f = (menuField_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = f->generic.parent->spacing.char_w ? f->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int isx = f->generic.parent->spacing.val_spacing_x ? f->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	int center_x = viddef.width / 2;
+	int len = strlen(f->generic.name);
+
+	Draw_String(center_x - (len * cw * scale) / 2, f->generic.y, f->generic.name, cw);
+
+	if (f->cvarname) {
+		Draw_String(center_x + (isx * scale), f->generic.y, Cvar_VariableString(f->cvarname), cw);
+	}
+}
+
+void Bitmap_Draw(menuCommon_t *item) {
+	menuBitmap_t *b = (menuBitmap_t *)item;
+	float scale = SCR_GetMenuScale();
+	int pic_w = 0, pic_h = 0;
+	int center_x = viddef.width / 2;
+
+	if (b->picName) {
+		re.DrawGetPicSize(&pic_w, &pic_h, b->picName);
+		if (pic_w > 0) {
+			int bx = (viddef.width - pic_w * scale) / 2;
+			re.DrawPicScaled(bx, b->generic.y, b->picName, scale);
+		} else {
+			int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
+			Draw_String(center_x, b->generic.y, b->picName, cw);
+		}
+	}
+}
+
+void Keybind_Draw(menuCommon_t *item) {
+	menuKeybind_t *k = (menuKeybind_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = k->generic.parent->spacing.char_w ? k->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int isx = k->generic.parent->spacing.val_spacing_x ? k->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	int center_x = viddef.width / 2;
+	int len = strlen(k->generic.name);
+	char keyName[128];
+
+	Draw_String(center_x - (len * cw * scale) / 2, k->generic.y, k->generic.name, cw);
+
+	if (k->generic.parent->keywait && k->generic.parent->items[k->generic.parent->cursor] == k) {
+		strcpy(keyName, "???");
+	} else {
+		int keynum = Key_EnumBindings(0, k->cmd);
+		if (keynum == -1) {
+			strcpy(keyName, "???");
+		} else {
+			const char *n = Key_KeynumToString(keynum);
+			strcpy(keyName, n ? n : "???");
+
+			int keynum2 = Key_EnumBindings(keynum + 1, k->cmd);
+			if (keynum2 != -1) {
+				const char *n2 = Key_KeynumToString(keynum2);
+				if (n2) {
+					strcat(keyName, " or ");
+					strcat(keyName, n2);
+				}
+			}
+		}
+	}
+	Draw_String(center_x + (isx * scale), k->generic.y, keyName, cw);
+}
+
+// ========================================================================
+// WIDGET KEYDOWN HANDLERS
+// ========================================================================
+
+static qboolean IsConfirmKey(int key) {
+	return (key == K_ENTER || key == K_KP_ENTER || key == K_BTN_SOUTH || key == K_BTN_WEST || key == K_BTN_START);
+}
+
+static qboolean IsLRKey(int key) {
+	return (key == K_LEFTARROW || key == K_RIGHTARROW || key == K_DPAD_LEFT || key == K_DPAD_RIGHT);
+}
+
+menuSound_t Action_Keydown(menuCommon_t *item, int key) {
+	menuAction_t *a = (menuAction_t *)item;
+	if (IsConfirmKey(key)) {
+		if (a->cmd) {
+			Cbuf_AddText(a->cmd);
+			Cbuf_AddText("\n");
+		}
+		return QMS_BEEP;
+	}
+	return QMS_NOTHANDLED;
+}
+
+menuSound_t Slider_Keydown(menuCommon_t *item, int key) {
+	menuSlider_t *s = (menuSlider_t *)item;
+	if (IsLRKey(key)) {
+		qboolean go_left = (key == K_LEFTARROW || key == K_DPAD_LEFT);
+		if (go_left) s->curvalue -= s->step;
+		else s->curvalue += s->step;
+
+		if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
+		if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
+
+		if (s->cvarname) Cvar_SetValue(s->cvarname, (float)s->curvalue);
+		return QMS_BEEP;
+	}
+	return QMS_NOTHANDLED;
+}
+
+menuSound_t SpinControl_Keydown(menuCommon_t *item, int key) {
+	menuSpinControl_t *s = (menuSpinControl_t *)item;
+	if (IsConfirmKey(key) || IsLRKey(key)) {
+		if (s->cvarname) {
+			float v = Cvar_VariableValue(s->cvarname);
+			if (item->type == MTYPE_BITFIELD) {
+				if ((int)v & s->mask) Cvar_SetValue(s->cvarname, (float)((int)v & ~s->mask));
+				else Cvar_SetValue(s->cvarname, (float)((int)v | s->mask));
+			} else {
+				qboolean go_left = (key == K_LEFTARROW || key == K_DPAD_LEFT);
+				if (s->numItems > 0) {
+					int cur_idx = -1;
+					// v is already Cvar_VariableValue
+					
+					// Find current index
+					if (s->itemvalues) {
+						for (int i = 0; i < s->numItems; i++) {
+							if (fabs(atof(s->itemvalues[i]) - v) < 0.001f) {
+								cur_idx = i;
+								break;
+							}
+						}
+					} else {
+						cur_idx = (int)v;
+					}
+
+					if (go_left) {
+						cur_idx--;
+						if (cur_idx < 0) {
+							if (item->flags & QMF_CLAMP) cur_idx = 0;
+							else cur_idx = s->numItems - 1;
+						}
+					} else {
+						cur_idx++;
+						if (cur_idx >= s->numItems) {
+							if (item->flags & QMF_CLAMP) cur_idx = s->numItems - 1;
+							else cur_idx = 0;
+						}
+					}
+					
+					// Update cvar
+					if (s->itemvalues && cur_idx >= 0 && cur_idx < s->numItems) {
+						Cvar_SetValue(s->cvarname, (float)atof(s->itemvalues[cur_idx]));
+					} else {
+						Cvar_SetValue(s->cvarname, (float)cur_idx);
+					}
+				} else {
+					Cvar_SetValue(s->cvarname, v ? 0.0f : 1.0f);
+				}
+			}
+			return QMS_BEEP;
+		}
+	}
+	return QMS_NOTHANDLED;
+}
+
+menuSound_t Field_Keydown(menuCommon_t *item, int key) {
+	// Not fully implemented, usually needs charevent
+	return QMS_NOTHANDLED;
+}
+
+menuSound_t Bitmap_Keydown(menuCommon_t *item, int key) {
+	menuBitmap_t *b = (menuBitmap_t *)item;
+	if (IsConfirmKey(key)) {
+		if (b->cmd) {
+			Cbuf_AddText(b->cmd);
+			Cbuf_AddText("\n");
+		}
+		return QMS_BEEP;
+	}
+	return QMS_NOTHANDLED;
+}
+
+menuSound_t Keybind_Keydown(menuCommon_t *item, int key) {
+	menuKeybind_t *k = (menuKeybind_t *)item;
+	if (key == K_BACKSPACE || key == K_DEL) {
+		int k_key;
+		while ((k_key = Key_EnumBindings(0, k->cmd)) != -1) {
+			Key_SetBinding(k_key, NULL);
+		}
+		return QMS_BEEP;
+	} else if (IsConfirmKey(key)) {
+		item->parent->keywait = true;
+		return QMS_BEEP;
+	}
+	return QMS_NOTHANDLED;
+}
+
 void UI_DrawBackground(void) {
 	if (menu_depth <= 0) return;
 	menuFrameWork_t *menu = menu_stack[menu_depth - 1];
 
 	// 1. Background Selection from script
 	char *bg = menu->bgName ? menu->bgName : uis.fallbackBgName;
-	
-	// Determine state
-	cvar_t *maxclients = ri.Cvar_Get("maxclients", "1", 0);
-	qboolean is_multiplayer = (maxclients && maxclients->value > 1);
-	qboolean is_cinematic = (cl.cinematictime > 0);
+
+	// DEBUG: Show what bg value we have
+	static int bg_debug = 0;
+	if (!bg_debug) {
+		Com_Printf("UI_DrawBackground: bg='%s', viddef=%dx%d\n",
+				   bg ? bg : "NULL", viddef.width, viddef.height);
+		bg_debug = 1;
+	}
+
+	// PRIORITY: If explicit "black" background, draw it first and return
+	if (bg && !strcmp(bg, "black")) {
+		re.DrawFill(0, 0, viddef.width, viddef.height, 0);
+		return;
+	}
 
 	// Check for image override (e.g. "pics/menu_bg.pcx")
 	qboolean is_image = bg && (strchr(bg, '/') || strstr(bg, ".pcx"));
+
+	// Determine state
+	cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
+	qboolean is_multiplayer = (maxclients && maxclients->value > 1);
+	qboolean is_cinematic = (cl.cinematictime > 0);
 
 	// PRIORITY LOGIC
 	if (!is_multiplayer) {
 		// Frozen States (SP / Cinematic)
 		if (!is_image && re.DrawCapturedBackground) {
 			re.DrawCapturedBackground(0.5f, true);
-			return; // Done (If DrawCapturedBackground failed internally, it will return here and we proceed to fallback)
+			return;
 		}
 	} else {
 		// Live Multiplayer State
@@ -107,211 +409,148 @@ void UI_DrawBackground(void) {
 	if (bg) {
 		if (is_image) {
 			re.DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
-		} else if (!strcmp(bg, "black")) {
-			re.DrawFill(0, 0, viddef.width, viddef.height, 0);
 		} else if (!is_cinematic && !is_multiplayer) {
 			// Only draw tile if we have no capture and it's not a special state
 			re.DrawTileClear(0, 0, viddef.width, viddef.height, bg);
 		}
+	} else {
+		// No background specified, draw black as default
+		re.DrawFill(0, 0, viddef.width, viddef.height, 0);
+	}
+}
+
+void Menu_Size(menuFrameWork_t *menu) {
+	float scale = SCR_GetMenuScale();
+	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
+	int isy = menu->spacing.item_spacing_y ? menu->spacing.item_spacing_y : uis.spacing.item_spacing_y;
+
+	int y = 20 * scale;
+	if (menu->bannerName) {
+		int w = 0, h = 0;
+		re.DrawGetPicSize(&w, &h, menu->bannerName);
+		if (w > 0) {
+			y += (h * scale) + (8 * scale);
+		}
+	} else if (menu->title) {
+		y += (16 * scale);
+	}
+
+	if (menu->bannerName) {
+		if (viddef.height <= 240) y = 80 * scale;
+		else y = 100 * scale;
+	} else if (y < 60 * scale) {
+		y = 60 * scale;
+	}
+
+	for (int i = 0; i < menu->nitems; i++) {
+		menuCommon_t *item = (menuCommon_t *)menu->items[i];
+		item->y = y;
+
+		int item_h = 0;
+		if (item->type == MTYPE_BITMAP) {
+			menuBitmap_t *b = (menuBitmap_t *)item;
+			int pic_w = 0, pic_h = 0;
+			if (b->picName) {
+				re.DrawGetPicSize(&pic_w, &pic_h, b->picName);
+				if (pic_h > 0) item_h = (pic_h * scale);
+				else item_h = (ih + 6) * scale;
+			}
+		} else {
+			item_h = ih * scale;
+		}
+		item->height = item_h;
+
+		if (item->type == MTYPE_SEPARATOR)
+			y += (menu->compact ? (isy / 2) : isy) * scale;
+		else
+			y += item_h + (menu->compact ? 0 : isy * scale);
 	}
 }
 
 static void Menu_Draw(menuFrameWork_t *menu) {
-
 	float scale = SCR_GetMenuScale();
 	int cw = menu->spacing.char_w ? menu->spacing.char_w : uis.spacing.char_w;
-	
-	// 2. Banner
-	int y = 20 * scale; 
+
+	// Recalculate layout
+	Menu_Size(menu);
+
+	// 1. Banner
+	int y = 20 * scale;
 	if (menu->bannerName) {
-		int w=0, h=0;
+		int w = 0, h = 0;
 		re.DrawGetPicSize(&w, &h, menu->bannerName);
 		if (w > 0) {
-		   re.DrawPicScaled((viddef.width - w*scale)/2, y, menu->bannerName, scale);
-		   y += (h * scale) + (8 * scale);
+			re.DrawPicScaled((viddef.width - w * scale) / 2, y, menu->bannerName, scale);
 		}
 	} else if (menu->title) {
-		 Draw_String((viddef.width - strlen(menu->title)*cw*scale)/2, y, menu->title, cw);
-		 y += (16 * scale);
+		Draw_String((viddef.width - strlen(menu->title) * cw * scale) / 2, y, menu->title, cw);
 	}
-	
-	// 3. Plaque (Background Image for MainMenu)
+
+	// 2. Plaque
 	if (menu->plaqueName) {
-		int w=0, h=0;
+		int w = 0, h = 0;
 		re.DrawGetPicSize(&w, &h, menu->plaqueName);
 		if (w > 0) {
-			re.DrawPicScaled((viddef.width - w*scale)/2, (viddef.height - h*scale)/2, menu->plaqueName, scale);
+			re.DrawPicScaled((viddef.width - w * scale) / 2, (viddef.height - h * scale) / 2, menu->plaqueName, scale);
 		}
 	}
-	
-	// Initial Y offset for items
-	if (menu->bannerName) {
-		if (viddef.height <= 240) y = 80 * scale; 
-		else y = 100 * scale;
-	} else if (y < 60*scale) {
-		y = 60 * scale;
-	}
 
-	// Draw Items
+	// 3. Draw Items
 	for (int i = 0; i < menu->nitems; i++) {
 		menuCommon_t *item = (menuCommon_t *)menu->items[i];
-		
-		int draw_y = y;
-		int item_h = 0;
-		int pic_w = 0, pic_h = 0;
-		int center_x = viddef.width / 2;
-		
-		int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
-		int isy = menu->spacing.item_spacing_y ? menu->spacing.item_spacing_y : uis.spacing.item_spacing_y;
-		int isx = menu->spacing.val_spacing_x ? menu->spacing.val_spacing_x : uis.spacing.val_spacing_x;
 
-		if (item->type == MTYPE_BITMAP) {
-			 menuBitmap_t *b = (menuBitmap_t *)item;
-			 if (b->picName) {
-				 re.DrawGetPicSize(&pic_w, &pic_h, b->picName);
-				 if (pic_h > 0) item_h = (pic_h * scale);
-				 else item_h = (ih + 6) * scale; 
-			 }
-		} else {
-			 item_h = ih * scale;
-		}
-		
-		// Safety Check: Don't draw offscreen
-		if (draw_y + item_h > viddef.height) break;
+		if (item->y + item->height > viddef.height) break;
 
 		// Draw Cursor
 		if (i == menu->cursor) {
-			int cursor_w=0, ch=0;
-			// Classic Q2 animated cursor
-			int frame = (int)(uis.realtime / 100) % 15; // 15 frames usually
+			int cursor_w = 0, ch = 0;
+			int frame = (int)(uis.realtime / 100) % 15;
 			char cursorName[64];
 			sprintf(cursorName, "m_cursor%d", frame);
-			
+
 			re.DrawGetPicSize(&cursor_w, &ch, cursorName);
-			
-			// Fallback attempts if specific frame fails
 			if (cursor_w <= 0 && frame > 0) {
-				 re.DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
-				 if (cursor_w > 0) strcpy(cursorName, "m_cursor0");
+				re.DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
+				if (cursor_w > 0) strcpy(cursorName, "m_cursor0");
 			}
 
 			int cursor_x;
 			if (item->type == MTYPE_BITMAP) {
-				cursor_x = center_x - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				int pic_w = 0, pic_h = 0;
+				re.DrawGetPicSize(&pic_w, &pic_h, ((menuBitmap_t *)item)->picName);
+				cursor_x = (viddef.width / 2) - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
 			} else {
 				int text_len = strlen(item->name);
-				cursor_x = center_x - (text_len * cw * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				cursor_x = (viddef.width / 2) - (text_len * cw * scale) / 2 - (cursor_w * scale) - (8 * scale);
 			}
 
-			// Ensure cursor is not off-screen
 			if (cursor_x < 0) cursor_x = 4 * scale;
-			
+
 			if (cursor_w > 0) {
-				re.DrawPicScaled(cursor_x, draw_y + (item_h/2) - (ch*scale)/2, cursorName, scale);
+				re.DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * scale) / 2, cursorName, scale);
 			} else {
-				Draw_String(cursor_x, draw_y, uis.cursorText, cw); 
+				Draw_String(cursor_x, item->y, uis.cursorText, cw);
 			}
 		}
 
-		if (item->type != MTYPE_BITMAP) {
-			int len = strlen(item->name);
-			Draw_String(center_x - (len * cw * scale) / 2, draw_y, item->name, cw); 
-		}
-
-		// Draw Value / Bitmap
-		char val[64];
-		val[0] = 0;
-
-		// Value X position: Right side of center
-		int val_x = center_x + (isx * scale);
-
-		switch (item->type) {
-			case MTYPE_SLIDER: {
-				menuSlider_t *s = (menuSlider_t *)item;
-				if (s->cvar) s->curvalue = s->cvar->value;
-				sprintf(val, "%.1f", s->curvalue);
-				Draw_String(val_x, draw_y + (item_h - 8*scale)/2, val, cw);
-				break;
-			}
+		// Draw Widget
+		if (item->draw) {
+			item->draw(item);
+		} else {
+			// Fallback (for items not yet initialized with a draw pointer)
+			switch (item->type) {
+			case MTYPE_ACTION: Action_Draw((menuAction_t *)item); break;
+			case MTYPE_SLIDER: Slider_Draw((menuSlider_t *)item); break;
 			case MTYPE_SPINCONTROL:
-			case MTYPE_TOGGLE: 
-			case MTYPE_BITFIELD: {
-				menuSpinControl_t *s = (menuSpinControl_t *)item;
-				int v = s->cvar ? (int)s->cvar->value : 0;
-				if (item->type == MTYPE_BITFIELD) v = (v & s->mask) ? 1 : 0;
-				
-				if (s->itemnames && v >= 0 && v < s->numItems) {
-					Draw_String(val_x, draw_y + (item_h - 8*scale)/2, s->itemnames[v], cw);
-				} else {
-					sprintf(val, "%d", v);
-					Draw_String(val_x, draw_y + (item_h - 8*scale)/2, val, cw);
-				}
-				break;
+			case MTYPE_TOGGLE:
+			case MTYPE_BITFIELD: SpinControl_Draw((menuSpinControl_t *)item); break;
+			case MTYPE_FIELD: Field_Draw((menuField_t *)item); break;
+			case MTYPE_BITMAP: Bitmap_Draw((menuBitmap_t *)item); break;
+			case MTYPE_KEYBIND: Keybind_Draw((menuKeybind_t *)item); break;
+			default: break;
 			}
-			case MTYPE_FIELD: {
-				menuField_t *f = (menuField_t *)item;
-				if (f->cvar) {
-					Draw_String(val_x, draw_y + (item_h - 8*scale)/2, f->cvar->string, cw);
-				}
-				break;
-			}
-			case MTYPE_BITMAP: {
-				menuBitmap_t *b = (menuBitmap_t *)item;
-				if (b->picName) {
-					if (pic_w > 0) {
-						int bx = (viddef.width - pic_w*scale) / 2;
-						re.DrawPicScaled(bx, draw_y, b->picName, scale);
-					} else {
-						 Draw_String(center_x, draw_y, b->picName, cw);
-					}
-				}
-				break;
-			}
-			case MTYPE_KEYBIND: {
-				menuKeybind_t *k = (menuKeybind_t *)item;
-				char keyName[128];
-				int keynum;
-
-				if (menu->keywait && i == menu->cursor) {
-					// Waiting for key press
-					strcpy(keyName, "???");
-				} else {
-					// Look up key binding
-					keynum = Key_EnumBindings(0, k->cmd);
-					if (keynum == -1) {
-						strcpy(keyName, "???");
-					} else {
-						const char *n = Key_KeynumToString(keynum);
-						strcpy(keyName, n ? n : "???");
-						
-						// Check for alt binding
-						int keynum2 = Key_EnumBindings(keynum + 1, k->cmd);
-						if (keynum2 != -1) {
-							const char *n2 = Key_KeynumToString(keynum2);
-							if (n2) {
-								strcat(keyName, " or ");
-								strcat(keyName, n2);
-							}
-						}
-					}
-				}
-				Draw_String(val_x, draw_y + (item_h - 8*scale)/2, keyName, cw);
-				break;
-			}
-			case MTYPE_SEPARATOR:
-				// Just vertical space
-				break;
-			default:
-				break;
 		}
-		
-		if (item->type == MTYPE_SEPARATOR)
-			y += (menu->compact ? (isy/2) : isy) * scale;
-		else
-			y += item_h + (menu->compact ? 0 : isy * scale); // Added some spacing
 	}
-
-
 }
 
 // ========================================================================
@@ -368,25 +607,37 @@ void UI_ForceMenuOff(void) {
 	Key_MarkAllUp(); 
 	
 	// Unpause
-	cvar_t *maxclients = ri.Cvar_Get("maxclients", "1", 0);
+	cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
 	if (maxclients && maxclients->value == 1) {
-		ri.Cvar_Set("paused", "0");
+		Cvar_Set("paused", "0");
+	}
+}
+
+static void UI_Precache(void) {
+	int w, h;
+	for (int i = 0; i < 15; i++) {
+		char name[32];
+		sprintf(name, "m_cursor%i", i);
+		re.DrawGetPicSize(&w, &h, name);
 	}
 }
 
 void UI_Init(void) {
 	Com_Printf("Initializing Menu System...\n");
-	
+
 	uis.color.background.u32 = 0x00000080;
 	uis.color.normal.u32 = 0xFFFFFFFF;
-	
+
 	// Default Spacing
-	uis.spacing.item_h = 16;
+	uis.spacing.item_h = 12;
 	uis.spacing.item_spacing_y = 4;
 	uis.spacing.val_spacing_x = 80;
-	uis.spacing.item_h = 12;
+	uis.spacing.char_w = 8;
 
 	Q_strlcpy(uis.cursorText, "->", sizeof(uis.cursorText));
+
+	// Precache cursor
+	UI_Precache();
 
 	// Load the script
 	UI_LoadScript();
@@ -407,6 +658,9 @@ void UI_Draw(void) {
 	
 	uis.realtime = cls.realtime;
 	
+	// Draw background FIRST (black, dither, or captured depending on context)
+	UI_DrawBackground();
+	
 	menuFrameWork_t *active = menu_stack[menu_depth - 1];
 	
 	// Ensure draw pointer is set (hack fix for now, should set in parser)
@@ -415,16 +669,17 @@ void UI_Draw(void) {
 	active->draw(active);
 }
 
+
 void UI_Key_Event(int key) {
 	if (menu_depth <= 0) return;
 	menuFrameWork_t *active = menu_stack[menu_depth - 1];
-	
+
 	// Back / Escape (K_ESCAPE, Controller B=EAST, Back)
 	if (key == K_ESCAPE || key == K_BTN_EAST || key == K_BTN_BACK) {
 		UI_PopMenu();
 		return;
 	}
-	
+
 	// Up (Arrow, D-Pad Up)
 	if (key == K_UPARROW || key == K_DPAD_UP) {
 		do {
@@ -433,7 +688,7 @@ void UI_Key_Event(int key) {
 		} while (active->cursor >= 0 && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
 		return;
 	}
-	
+
 	// Down (Arrow, D-Pad Down)
 	if (key == K_DOWNARROW || key == K_DPAD_DOWN) {
 		do {
@@ -442,133 +697,40 @@ void UI_Key_Event(int key) {
 		} while (active->cursor < active->nitems && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
 		return;
 	}
-	
-	// Select / Action (Enter, Controller A=SOUTH, X=WEST, Start)
-	// DEBUG: Print Key
-	Com_Printf("UI_Key_Event: Key %d (Cursor %d)\n", key, active->cursor);
-	
+
+	if (active->cursor < 0 || active->cursor >= active->nitems) return;
+	menuCommon_t *item = (menuCommon_t *)active->items[active->cursor];
+
 	// Handle Key Assignment if waiting
 	if (active->keywait) {
-		if (active->cursor >= 0 && active->cursor < active->nitems) {
-			menuCommon_t *item = (menuCommon_t *)active->items[active->cursor];
-			if (item->type == MTYPE_KEYBIND) {
-				menuKeybind_t *k = (menuKeybind_t *)item;
-				
-				// Cancel on Escape (if needed, but usually we bind Escape too or it exits menu?)
-				// Q2Pro usually allows binding Escape if not double pressed?
-				// For simplicity/safety: Escape cancels wait.
-				if (key == K_ESCAPE) {
-					active->keywait = false;
-					return;
-				}
-				
-				// Set Binding (Clear old ones for this command first)
-				// We traverse all keys to find which ones are bound to k->cmd and unbind them?
-				// Key_SetBinding overwrites whatever was on 'key'.
-				// But we might want to remove 'cmd' from other keys to avoid duplicates?
-				// For now: Just Set.
-				
-				// Special case: Backspace/Del clears
-				/*
-				if (key == K_BACKSPACE || key == K_DEL) {
-					// We need a way to clear binding for this command.
-					// Implementation of Key_UnbindCommand(k->cmd) is complex without helper.
-					// So acts as valid key.
-				}
-				*/
-				
-				Key_SetBinding(key, k->cmd);
-				active->keywait = false;
-				return;
+		if (item->type == MTYPE_KEYBIND) {
+			if (key != K_ESCAPE) {
+				Key_SetBinding(key, ((menuKeybind_t *)item)->cmd);
 			}
 		}
-		active->keywait = false; // Safety fallback
+		active->keywait = false;
 		return;
 	}
 
-	if (key == K_ENTER || key == K_KP_ENTER || 
-		key == K_LEFTARROW || key == K_RIGHTARROW || 
-		key == K_BTN_SOUTH || key == K_BTN_WEST || key == K_BTN_START ||
-		key == K_DPAD_LEFT || key == K_DPAD_RIGHT ||
-		key == K_BACKSPACE || key == K_DEL) {
-		
-		if (active->cursor >= 0 && active->cursor < active->nitems) {
-			menuCommon_t *item = (menuCommon_t *)active->items[active->cursor];
-			
-			// Helper for "Confirm" keys
-			qboolean is_confirm = (key == K_ENTER || key == K_KP_ENTER || key == K_BTN_SOUTH || key == K_BTN_WEST || key == K_BTN_START);
-			
-			if (is_confirm) {
-				 Com_Printf("DEBUG: Try Activate Item '%s' Type %d\n", item->name, item->type);
-			}
-			
-			if (item->type == MTYPE_ACTION && is_confirm) {
-				menuAction_t *a = (menuAction_t *)item;
-				if (a->cmd) {
-					 Com_Printf("DEBUG: Exec Action Cmd '%s'\n", a->cmd);
-					 Cbuf_AddText(a->cmd);
-					 Cbuf_AddText("\n");
-				}
-			}
-			else if (item->type == MTYPE_KEYBIND) {
-				menuKeybind_t *k = (menuKeybind_t *)item;
-				if (key == K_BACKSPACE || key == K_DEL) {
-					// Clear binding
-					// We need to find all keys bound to k->cmd and unbind them
-					int k_key;
-					while ((k_key = Key_EnumBindings(0, k->cmd)) != -1) {
-						Key_SetBinding(k_key, NULL);
-					}
-				}
-				else if (is_confirm) {
-					// Start Waiting
-					active->keywait = true;
-				}
-			}
-			else if (item->type == MTYPE_BITMAP && is_confirm) {
-				menuBitmap_t *b = (menuBitmap_t *)item;
-				if (b->cmd) {
-					 Com_Printf("DEBUG: Exec Bitmap Cmd '%s'\n", b->cmd);
-					 Cbuf_AddText(b->cmd);
-					 Cbuf_AddText("\n");
-				}
-			}
-			else if (item->type == MTYPE_SLIDER && (key == K_LEFTARROW || key == K_RIGHTARROW || key == K_DPAD_LEFT || key == K_DPAD_RIGHT)) {
-				menuSlider_t *s = (menuSlider_t *)item;
-				if (s->cvar) s->curvalue = s->cvar->value;
-				if (key == K_LEFTARROW || key == K_DPAD_LEFT) s->curvalue -= s->step;
-				else s->curvalue += s->step;
-				
-				if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
-				if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
-				
-				if (s->cvar) ri.Cvar_SetValue(s->cvar->name, s->curvalue);
-			}
-			else if ((item->type == MTYPE_TOGGLE || item->type == MTYPE_BITFIELD || item->type == MTYPE_SPINCONTROL) && 
-					(is_confirm || key == K_LEFTARROW || key == K_RIGHTARROW || key == K_DPAD_LEFT || key == K_DPAD_RIGHT)) {
-				menuSpinControl_t *s = (menuSpinControl_t *)item;
-				if (s->cvar) {
-					int val = (int)s->cvar->value;
-					if (item->type == MTYPE_BITFIELD) {
-						 // Toggle bit
-						 if (val & s->mask) val &= ~s->mask;
-						 else val |= s->mask;
-						 ri.Cvar_SetValue(s->cvar->name, val);
-					} else {
-						// Num items toggle
-						if (s->numItems > 0) {
-							 val++;
-							 if (val >= s->numItems) val = 0;
-							 ri.Cvar_SetValue(s->cvar->name, val);
-						} else {
-							// Simple 0/1 toggle
-							ri.Cvar_SetValue(s->cvar->name, !val);
-						}
-					}
-				}
-			}
+	menuSound_t s = QMS_NOTHANDLED;
+	if (item->keydown) {
+		s = item->keydown(item, key);
+	} else {
+		// Fallback
+		switch (item->type) {
+		case MTYPE_ACTION: s = Action_Keydown(item, key); break;
+		case MTYPE_SLIDER: s = Slider_Keydown(item, key); break;
+		case MTYPE_SPINCONTROL:
+		case MTYPE_TOGGLE:
+		case MTYPE_BITFIELD: s = SpinControl_Keydown(item, key); break;
+		case MTYPE_BITMAP: s = Bitmap_Keydown(item, key); break;
+		case MTYPE_KEYBIND: s = Keybind_Keydown(item, key); break;
+		default: break;
 		}
-		return;
+	}
+
+	if (s == QMS_BEEP) {
+		// SCR_PlaySound(menu_move_sound);
 	}
 }
 

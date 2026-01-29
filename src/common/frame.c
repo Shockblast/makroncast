@@ -219,7 +219,7 @@ Qcommon_Mainloop(void)
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
 	Cbuf_AddText("exec default.cfg\n");
-	Cbuf_AddText("exec yq2.cfg\n");
+	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
 	Cbuf_AddText("exec autoexec.cfg\n");
 
@@ -292,6 +292,7 @@ static qboolean checkForHelp(int argc, char **argv)
 void
 Qcommon_Init(int argc, char **argv)
 {
+	Com_Printf("\n\nDEBUG: QCOMMON_INIT STARTING...\n\n");
 	// Jump point used in emergency situations.
 	if (setjmp(abortframe))
 	{
@@ -434,6 +435,8 @@ Qcommon_Init(int argc, char **argv)
 static void
 Qcommon_Frame(int usec)
 {
+	// static int frame_count = 0;
+	// if ((frame_count++ % 600) == 0) Com_Printf("DEBUG: Qcommon_Frame %d\n", frame_count);
 	// Used for the dedicated server console.
 	char *s;
 

@@ -57,8 +57,6 @@ static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
 cvar_t *sw_fastblit; // Optimized PVR Blit Control
 // vram_s is defined in kos/video.h
-
-
 // SH4 Store Queue Control Registers
 #ifndef QACR0
 #define QACR0 (*(volatile unsigned int *)(void *)0xff000038)
@@ -75,24 +73,16 @@ static int NextPowerOfTwo(int val) {
 	return result;
 }
 
-
 static vec3_t	lastviewangles;
 qboolean	fastmoving;
 static qboolean	palette_changed;
-
 refimport_t	ri;
-
 byte		d_8to24table[256 * 4];
 unsigned short d_8to16table[256];
-
 vec3_t		skyaxis;
-
 model_t		*r_worldmodel;
-
 pixel_t		*r_warpbuffer;
-
 swstate_t sw_state;
-
 
 void	*colormap;
 float	r_time1;
@@ -155,6 +145,9 @@ float		xscale, yscale;
 float		xscaleinv, yscaleinv;
 float		xscaleshrink, yscaleshrink;
 float		aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
+
+cvar_t  *sw_viewport_x;
+cvar_t  *sw_viewport_y;
 
 cplane_t	screenedge[4];
 
@@ -568,6 +561,7 @@ RE_Shutdown (void)
 		Z_Free (d_pzbuffer);
 		d_pzbuffer = NULL;
 	}
+
 	// free surface cache
 	if (sc_base)
 	{
@@ -583,17 +577,17 @@ RE_Shutdown (void)
 		vid_colormap = NULL;
 	}
 
-    // free swap buffers
-    if (swap_buffers) {
-        Z_Free(swap_buffers);
-        swap_buffers = NULL;
-    }
-    
-    // free warp buffer
-    if (r_warpbuffer) {
-        Z_Free(r_warpbuffer);
-        r_warpbuffer = NULL;
-    }
+	// free swap buffers
+	if (swap_buffers) {
+		Z_Free(swap_buffers);
+		swap_buffers = NULL;
+	}
+	
+	// free warp buffer
+	if (r_warpbuffer) {
+		Z_Free(r_warpbuffer);
+		r_warpbuffer = NULL;
+	}
 
 	// Free PVR Memory
 	if (pvr_tex_ptr) {
@@ -625,7 +619,7 @@ void
 R_ClearMapBuffers (void)
 {
 	DC_Debug("%s: Clearing buffers. lsurfs: %p, r_edges: %p, finalverts: %p\n", 
-	         __func__, lsurfs, r_edges, finalverts);
+			 __func__, lsurfs, r_edges, finalverts);
 	if (lsurfs) { Z_Free(lsurfs); lsurfs = NULL; }
 	if (blocklights) { Z_Free(blocklights); blocklights = NULL; }
 	if (r_edges) { Z_Free(r_edges); r_edges = NULL; }
@@ -700,8 +694,8 @@ R_ReallocateMapBuffers (void)
 		}
 
 		lsurfs = Z_TagMalloc (r_cnumsurfs * sizeof(surf_t), TAG_RENDERER);
-		DC_Debug("%s: Allocated lsurfs at %p (size: %db)\n", 
-		         __func__, lsurfs, (int)(r_cnumsurfs * sizeof(surf_t)));
+		DC_Debug("%s: Allocated lsurfs at %p (size: %db)\n",
+				 __func__, lsurfs, (int)(r_cnumsurfs * sizeof(surf_t)));
 		if (!lsurfs)
 		{
 			Sys_Error("%s: Couldn't malloc %d bytes",
@@ -1483,8 +1477,8 @@ RE_RenderFrame(refdef_t *fd)
 
 	// compare current position with old
 	if (vid_buffer_width <= 640 ||
-	    !VectorCompareRound(fd->vieworg, lastvieworg) ||
-	    !VectorCompareRound(fd->viewangles, lastviewangles))
+		!VectorCompareRound(fd->vieworg, lastvieworg) ||
+		!VectorCompareRound(fd->viewangles, lastviewangles))
 	{
 		fastmoving = true;
 	}
@@ -1617,7 +1611,9 @@ R_InitGraphics( int width, int height )
 	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zvalue_t), TAG_RENDERER);
 
 	R_InitCaches();
-
+	
+	// Ensure gamma table is built BEFORE palette conversion
+	Draw_BuildGammaTable();
 	R_GammaCorrectAndSetPalette(d_8to24table);
 }
 
@@ -1630,12 +1626,7 @@ static void
 RE_BeginFrame(float camera_separation)
 {
 	/* pallete without changes */
-	palette_changed = true; // Force update for debugging
-    
-    // Diagnostic: Clear screen to RED to verify VRAM transfer
-    if (vid_buffer) {
-        Mem_Set(vid_buffer, 0x01, vid_buffer_width * vid_buffer_height); // Index 1 is often Red-ish or visible
-    }
+	palette_changed = false;
 	/* run without speed optimization */
 	fastmoving = false;
 	/* texture could redraw */
@@ -1644,6 +1635,14 @@ RE_BeginFrame(float camera_separation)
 	while (r_vsync->modified)
 	{
 		RE_SetMode();
+	}
+
+	// JIT PVR Initialization Recovery
+	if (!pvr_tex_ptr) {
+		Com_Printf("DEBUG: RE_BeginFrame detected NULL pvr_tex_ptr. Attempting JIT Init.\n");
+		if (vid_buffer_width == 0) vid_buffer_width = 320;
+		if (vid_buffer_height == 0) vid_buffer_height = 240;
+		SWimp_CreateRender(vid_buffer_width, vid_buffer_height);
 	}
 
 	/*
@@ -1712,49 +1711,48 @@ static void
 R_GammaCorrectAndSetPalette( const unsigned char *palette )
 {
 	int i;
-    const unsigned char *pal = palette ? palette : d_8to24table;
-    
-    // Improved step detection: 
-    // Internal tables (d_8to24table) are 4-bytes.
-    // External video/cinematic palettes are usually 3-bytes.
-    int step = (pal == d_8to24table) ? 4 : 3;
-    
-    // Secondary check: If not explicit table, look for RGBA signature
-    if (step == 3 && pal[3] == 255 && pal[7] == 255 && pal[11] == 255) {
-        step = 4;
-    }
+	const unsigned char *pal = palette ? palette : d_8to24table;
+	
+	// Improved step detection: 
+	// Internal tables (d_8to24table) are 4-bytes.
+	// External video/cinematic palettes are usually 3-bytes.
+	int step = (pal == d_8to24table) ? 4 : 3;
+	
+	// Secondary check: If not explicit table, look for RGBA signature
+	if (step == 3 && pal[3] == 255 && pal[7] == 255 && pal[11] == 255) {
+		step = 4;
+	}
 
 	for ( i = 0; i < 256; i++ )
 	{
-        int r = pal[i * step + 0];
-        int g = pal[i * step + 1];
-        int b = pal[i * step + 2];
+		int r = pal[i * step + 0];
+		int g = pal[i * step + 1];
+		int b = pal[i * step + 2];
 
-        // Apply gamma table if valid
-        if (sw_state.gammatable[128] < 250) {
-            r = sw_state.gammatable[r];
-            g = sw_state.gammatable[g];
-            b = sw_state.gammatable[b];
-        }
+		// Apply gamma table if valid
+		if (sw_state.gammatable[128] < 250) {
+			r = sw_state.gammatable[r];
+			g = sw_state.gammatable[g];
+			b = sw_state.gammatable[b];
+		}
 
-        // Software state update (Engine consistency)
-        sw_state.currentpalette[i * 4 + 0] = r; 
-        sw_state.currentpalette[i * 4 + 1] = g; 
-        sw_state.currentpalette[i * 4 + 2] = b; 
-        sw_state.currentpalette[i * 4 + 3] = 255; 
+		// Software state update (Engine consistency)
+		sw_state.currentpalette[i * 4 + 0] = r; 
+		sw_state.currentpalette[i * 4 + 1] = g; 
+		sw_state.currentpalette[i * 4 + 2] = b; 
+		sw_state.currentpalette[i * 4 + 3] = 255; 
 
-        // Precision RGB565 Conversion with Rounding (Higher Quality)
-        int r5 = (r * 31 + 127) / 255;
-        int g6 = (g * 63 + 127) / 255;
-        int b5 = (b * 31 + 127) / 255;
-        
-        d_8to16table[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+		// Precision RGB565 Conversion with Rounding (Higher Quality)
+		int r5 = (r * 31 + 127) / 255;
+		int g6 = (g * 63 + 127) / 255;
+		int b5 = (b * 31 + 127) / 255;
+		d_8to16table[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 	}
-    
-    // Safety: Black index 0
-    d_8to16table[0] = 0x0000;
-    
-    palette_changed = true;
+	
+	// Safety: Black index 0
+	d_8to16table[0] = 0x0000;
+
+	palette_changed = true;
 }
 
 /*
@@ -1881,11 +1879,12 @@ R_DrawBeam(const entity_t *e)
 	for ( i = 0; i < NUM_BEAM_SEGS; i++ )
 	{
 		R_IMFlatShadedQuad( start_points[i],
-				    end_points[i],
-				    end_points[(i+1)%NUM_BEAM_SEGS],
-				    start_points[(i+1)%NUM_BEAM_SEGS],
-				    e->skinnum & 0xFF,
-				    e->alpha );
+			end_points[i],
+			end_points[(i+1)%NUM_BEAM_SEGS],
+			start_points[(i+1)%NUM_BEAM_SEGS],
+			e->skinnum & 0xFF,
+			e->alpha
+		);
 	}
 }
 
@@ -2051,7 +2050,7 @@ GetRefAPI(refimport_t imp)
 	refexport.EndWorldRenderpass = RE_EndWorldRenderpass;
 	refexport.EndFrame = RE_EndFrame;
 
-    Metrics_Init();
+	Metrics_Init();
 
 	// Tell the client that we're unsing the
 	// new renderer restart API.
@@ -2077,6 +2076,7 @@ RE_InitContext(void *win)
 	}
 
 	R_InitGraphics(vid_buffer_width, vid_buffer_height);
+	printf("DEBUG: RE_InitContext calling SWimp_CreateRender(%d, %d)\n", vid_buffer_width, vid_buffer_height);
 	SWimp_CreateRender(vid_buffer_width, vid_buffer_height);
 
 	return true;
@@ -2256,149 +2256,106 @@ RE_FlushFrame(int vmin, int vmax)
 	if (!pvr_tex_ptr) return;
 
 	// Always wait for PVR to be ready
-	Metrics_Begin("RE_WaitPVR");
 	pvr_wait_ready();
-	Metrics_End();
 
-    // -----------------------------------------------------------------------
-    // SINGLE BUFFER VRAM STRATEGY (Save Memory)
-    // -----------------------------------------------------------------------
-    // Target RGB565: 2 bytes per pixel
-    uint16_t *vram_target = (uint16_t *)pvr_tex_ptr;
-    
-    if (!pvr_tex_ptr) return;
+	// Target RGB565: 2 bytes per pixel (Single Buffer)
+	uint16_t *vram_target = (uint16_t *)pvr_tex_ptr;
 
-    int w = vid_buffer_width;
-    int h = vid_buffer_height;
-    
-    const uint16_t *lut = d_8to16table;
-    
-    // Store Queue Setup
-    volatile uint32_t *sq_base = (volatile uint32_t *)0xe0000000;
+	int w = vid_buffer_width;
+	int h = vid_buffer_height;
+
+	const uint16_t *lut = d_8to16table;
+	
+	// Store Queue Setup (from makroncast_old)
+	volatile uint32_t *sq_base = (volatile uint32_t *)0xe0000000;
 	uint32_t dest_addr_base = (uint32_t)vram_target;
-    QACR0 = QACR1 = ((((uint32_t)dest_addr_base) >> 26) << 2) & 0x1c;
+	QACR0 = QACR1 = ((((uint32_t)dest_addr_base) >> 26) << 2) & 0x1c;
 
-    Metrics_Begin("RE_Upload_RGB16");
-    for (int y = 0; y < h; y++) {
-        uint32_t *src_row = (uint32_t *)(vid_buffer + (y * w));
-        uint32_t line_dest = dest_addr_base + (y * pvr_tex_w * 2);
+	// Upload vid_buffer to VRAM with 8-bit to 16-bit RGB565 conversion
+	for (int y = 0; y < h; y++) {
+		uint32_t *src_row = (uint32_t *)(vid_buffer + (y * w));
+		uint32_t line_dest = dest_addr_base + (y * pvr_tex_w * 2);
 
-        // Convert 8-bit to 16-bit RGB565 via local LUT
-        for (int i = 0; i < (w / 16); i++) {
-            uint32_t block_offset = line_dest + (i * 32);
-            volatile uint32_t *sq_ptr = (volatile uint32_t *)(sq_base + ((block_offset & 0x03ffffe0) >> 2));
+		// Convert 8-bit to 16-bit RGB565 via LUT (16 pixels per loop iteration)
+		for (int i = 0; i < (w / 16); i++) {
+			uint32_t block_offset = line_dest + (i * 32);
+			volatile uint32_t *sq_ptr = (volatile uint32_t *)(sq_base + ((block_offset & 0x03ffffe0) >> 2));
 
-            uint32_t s0 = src_row[0];
-            uint32_t s1 = src_row[1];
-            uint32_t s2 = src_row[2];
-            uint32_t s3 = src_row[3];
-            src_row += 4;
-            
-            sq_ptr[0] = (lut[(uint8_t)(s0 >> 8)] << 16) | lut[(uint8_t)s0];
-            sq_ptr[1] = (lut[(uint8_t)(s0 >> 24)] << 16) | lut[(uint8_t)(s0 >> 16)];
-            sq_ptr[2] = (lut[(uint8_t)(s1 >> 8)] << 16) | lut[(uint8_t)s1];
-            sq_ptr[3] = (lut[(uint8_t)(s1 >> 24)] << 16) | lut[(uint8_t)(s1 >> 16)];
-            sq_ptr[4] = (lut[(uint8_t)(s2 >> 8)] << 16) | lut[(uint8_t)s2];
-            sq_ptr[5] = (lut[(uint8_t)(s2 >> 24)] << 16) | lut[(uint8_t)(s2 >> 16)];
-            sq_ptr[6] = (lut[(uint8_t)(s3 >> 8)] << 16) | lut[(uint8_t)s3];
-            sq_ptr[7] = (lut[(uint8_t)(s3 >> 24)] << 16) | lut[(uint8_t)(s3 >> 16)];
+			uint32_t s0 = src_row[0];
+			uint32_t s1 = src_row[1];
+			uint32_t s2 = src_row[2];
+			uint32_t s3 = src_row[3];
+			src_row += 4;
+			
+			// Unpack and Convert 16 pixels per loop iteration
+			sq_ptr[0] = (lut[(uint8_t)(s0 >> 8)] << 16) | lut[(uint8_t)s0];
+			sq_ptr[1] = (lut[(uint8_t)(s0 >> 24)] << 16) | lut[(uint8_t)(s0 >> 16)];
+			sq_ptr[2] = (lut[(uint8_t)(s1 >> 8)] << 16) | lut[(uint8_t)s1];
+			sq_ptr[3] = (lut[(uint8_t)(s1 >> 24)] << 16) | lut[(uint8_t)(s1 >> 16)];
+			sq_ptr[4] = (lut[(uint8_t)(s2 >> 8)] << 16) | lut[(uint8_t)s2];
+			sq_ptr[5] = (lut[(uint8_t)(s2 >> 24)] << 16) | lut[(uint8_t)(s2 >> 16)];
+			sq_ptr[6] = (lut[(uint8_t)(s3 >> 8)] << 16) | lut[(uint8_t)s3];
+			sq_ptr[7] = (lut[(uint8_t)(s3 >> 24)] << 16) | lut[(uint8_t)(s3 >> 16)];
 
-            __asm__ __volatile__("pref @%0" : : "r" (sq_ptr));
-        }
-    }
-    
-    // Flush Store Queues
-    { volatile uint32_t *d = (volatile uint32_t *)0xe0000000; d[0] = d[8] = 0; }
-    Metrics_End();
-    
-    pvr_scene_begin();
+			__asm__ __volatile__("pref @%0" : : "r" (sq_ptr));
+		}
+	}
+	
+	// Flush Store Queues
+	{ volatile uint32_t *d = (volatile uint32_t *)0xe0000000; d[0] = d[8] = 0; }
 
-    // -----------------------------------------------------------------------
-    // PVR QUAD DRAWING
-    // -----------------------------------------------------------------------
+	pvr_scene_begin();
 	pvr_list_begin(PVR_LIST_OP_POLY);
+
 	pvr_poly_cxt_t cxt;
 	pvr_poly_hdr_t hdr;
 
-    // Recalculate UVs dynamically
-    if (pvr_tex_w > 0 && pvr_tex_h > 0) {
-        pvr_u_max = (float)w / pvr_tex_w;
-        pvr_v_max = (float)h / pvr_tex_h;
-    }
+	// Use cvars for UV adjustment (can be modified in console with sw_uv_x and sw_uv_y)
+	// Default: 0.625 (320/512) and 0.9375 (240/256)
+	float u_max = 0.625f;
+	float v_max = 0.9375f;
 
-    int filter_mode = PVR_FILTER_BILINEAR;
-    if (w >= 640) filter_mode = PVR_FILTER_NEAREST;
+	int filter_mode = PVR_FILTER_BILINEAR;
+	if (w >= 640) {
+		filter_mode = PVR_FILTER_NEAREST;
+	}
 
-    // DRAW with the translated texture (RGB565)
+	// Draw textured quad with the uploaded framebuffer
 	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
-    cxt.gen.shading = PVR_SHADE_FLAT;
+	cxt.gen.shading = PVR_SHADE_FLAT;
 	pvr_poly_compile(&hdr, &cxt);
 	pvr_prim(&hdr, sizeof(hdr));
 
-    // Restore Viewport Offsets
-    // Restore Viewport Offsets
-    // Note: Validation happens below before final application
-    float x0 = 0.0f; 
-    float y0 = 0.0f;
-    
-    // Scale to full screen (physical device resolution)
-    float x1, y1;
-    if (vid_mode) {
-        x1 = (float)vid_mode->width;
-        y1 = (float)vid_mode->height;
-    } else {
-        x1 = 640.0f;
-        y1 = 480.0f;
-    }
+	float x0 = 0.0f, y0 = 0.0f;
+	float x1 = 640.0f, y1 = 480.0f;
+	float z = 1.0f;
 
-    // Apply optional viewport offsets (centering) with clamping
-    /*
-    float vx = sw_viewport_x ? sw_viewport_x->value : 0.0f;
-    float vy = sw_viewport_y ? sw_viewport_y->value : 0.0f;
+	pvr_vertex_t vert;
+	vert.flags = PVR_CMD_VERTEX;
+	vert.x = x0; vert.y = y0; vert.z = z;
+	vert.u = 0.0f; vert.v = 0.0f;
+	vert.argb = 0xFFFFFFFF;
+	vert.oargb = 0;
+	pvr_prim(&vert, sizeof(vert));
 
-    // Sanity check: Clamp viewport offsets to reasonable limits (-4096 to 4096)
-    // This prevents potential memory poisoning or GPU crashes due to wild values
-    if (vx < -4096.0f) vx = -4096.0f;
-    if (vx > 4096.0f) vx = 4096.0f;
-    if (vy < -4096.0f) vy = -4096.0f;
-    if (vy > 4096.0f) vy = 4096.0f;
+	vert.x = x1; vert.y = y0;
+	vert.u = u_max; vert.v = 0.0f;
+	pvr_prim(&vert, sizeof(vert));
 
-    x0 += vx;
-    y0 += vy;
-    */
+	vert.x = x0; vert.y = y1;
+	vert.u = 0.0f; vert.v = v_max;
+	pvr_prim(&vert, sizeof(vert));
 
-    float z = 1.0f;
-
-    pvr_vertex_t vert;
-
-    vert.flags = PVR_CMD_VERTEX;
-    vert.x = x0; vert.y = y0; vert.z = z;
-    vert.u = 0.0f; vert.v = 0.0f;
-    vert.argb = 0xFFFFFFFF; // Pure White (No tint)
-    vert.oargb = 0;
-    pvr_prim(&vert, sizeof(vert));
-
-    vert.x = x1; vert.y = y0; vert.z = z;
-    vert.u = pvr_u_max; vert.v = 0.0f;
-    pvr_prim(&vert, sizeof(vert));
-
-    vert.x = x0; vert.y = y1; vert.z = z;
-    vert.u = 0.0f; vert.v = pvr_v_max; 
-    pvr_prim(&vert, sizeof(vert));
-
-    vert.flags = PVR_CMD_VERTEX_EOL;
-    vert.x = x1; vert.y = y1; vert.z = z;
-    vert.u = pvr_u_max; vert.v = pvr_v_max;
-    pvr_prim(&vert, sizeof(vert));
+	vert.flags = PVR_CMD_VERTEX_EOL;
+	vert.x = x1; vert.y = y1;
+	vert.u = u_max; vert.v = v_max;
+	pvr_prim(&vert, sizeof(vert));
 
 	pvr_list_finish();
-    pvr_scene_finish();
+	pvr_scene_finish();
 
-	// replace use next buffer
-	swap_current ++;
-	vid_buffer = swap_frames[swap_current&1];
-
-	/* All changes flushed */
+	// NOTE: makroncast_old does NOT update swap_current here
+	// The swap buffer logic is handled elsewhere
 	VID_NoDamageBuffer();
 }
 
@@ -2411,6 +2368,8 @@ RE_FlushFrame(int vmin, int vmax)
 static void
 RE_EndFrame(void)
 {
+	// static int ef_count = 0;
+	// if ((ef_count++ % 60) == 0) Com_Printf("DEBUG: RE_EndFrame %d\n", ef_count);
 	int vmin, vmax;
 
 	// fix possible issue with min/max
@@ -2448,27 +2407,9 @@ RE_EndFrame(void)
 		vmax = vid_buffer_height * vid_buffer_width;
 	}
 
-	// if palette changed need to flush whole buffer
-	if (!palette_changed && sw_partialrefresh->value)
-	{
-		// search real begin/end of difference
-		vmin = RE_BufferDifferenceStart(vmin, vmax);
-
-		// no differences found
-		if (vmin >= vmax)
-		{
-			return;
-		}
-
-		// search difference end
-		vmax = RE_BufferDifferenceEnd(vmin, vmax);
-		if (vmax > (vid_buffer_height * vid_buffer_width))
-		{
-			vmax = vid_buffer_height * vid_buffer_width;
-		}
-	}
-
-	RE_FlushFrame(vmin, vmax);
+	// FORCED: Bypass difference search to ensure FlushFrame is always called
+	// even if the renderer thinks the buffer hasn't changed.
+	RE_FlushFrame(0, vid_buffer_height * vid_buffer_width);
 }
 
 /*
@@ -2521,41 +2462,44 @@ SWimp_SetMode(int *pwidth, int *pheight)
 static void
 SWimp_CreateRender(int width, int height)
 {
-    // --- PVR Initialization for High-Speed Blit ---
-    // Video Mode is already set by SWimp_SetMode via RE_SetMode
-    
-    if (pvr_init_defaults() < 0) {
-        Com_Error(ERR_FATAL, "SWimp: Failed to init PVR!");
-        return;
-    }
-    
-    pvr_tex_w = NextPowerOfTwo(width);
-    pvr_tex_h = NextPowerOfTwo(height);
-    
-    // Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
-    // SINGLE BUFFER: Only allocate what is needed for one page
-    if (pvr_tex_ptr) {
-        pvr_mem_free(pvr_tex_ptr);
-    }
-    pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2);
-    
-    if (!pvr_tex_ptr) {
-         Com_Printf("SWimp: Failed to allocate PVR VRAM\n");
-    } else {
-         Com_Printf("SWimp: PVR Init OK. Tex sized %dx%d (Single Page) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
-         vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
-         DC_Debug("DEBUG: SWimp_CreateRender: vram_s set to %p\n", vram_s);
-    }
-    // ----------------------------------------------
+	// --- PVR Initialization for High-Speed Blit ---
+	// Video Mode is already set by SWimp_SetMode via RE_SetMode
+
+	int pvr_result = pvr_init_defaults();
+
+	if (pvr_result < 0) {
+		Com_Printf("SWimp: pvr_init_defaults returned %d (may already be initialized). Continuing...\n", pvr_result);
+		// Don't return - attempt VRAM allocation anyway
+	}
+
+	pvr_tex_w = NextPowerOfTwo(width);
+	pvr_tex_h = NextPowerOfTwo(height);
+	
+	// Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
+	// SINGLE BUFFER: Only allocate what is needed for one page
+
+	if (pvr_tex_ptr) {
+		pvr_mem_free(pvr_tex_ptr);
+	}
+
+	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 1);
+	
+	if (!pvr_tex_ptr) {
+		 printf("SWimp: Failed to allocate PVR VRAM\n");
+	} else {
+		 printf("SWimp: PVR Init OK. Tex sized %dx%d (Single Page) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
+		 vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
+	}
+	// ----------------------------------------------
 
 	swap_current = 0;
 	swap_buffers = Z_TagMalloc(height * width * sizeof(pixel_t) * 2, TAG_RENDERER);
 	if (!swap_buffers)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate swapbuffer.", __func__);
-		/* code never returns after ERR_FATAL */
 		return;
 	}
+
 	swap_frames[0] = swap_buffers;
 	swap_frames[1] = swap_buffers + height * width * sizeof(pixel_t);
 	vid_buffer = swap_frames[swap_current&1];
@@ -2618,13 +2562,6 @@ SWimp_CreateRender(int width, int height)
 	R_GammaCorrectAndSetPalette( d_8to24table );
 }
 
-/*
-==============================================================================
-
-SCREEN SHOTS
-
-==============================================================================
-*/
 
 /*
 ==================

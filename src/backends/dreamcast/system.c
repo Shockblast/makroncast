@@ -99,8 +99,6 @@ void Sys_Quit(void)
 	arch_exit(); /* Return to loader/BIOS */
 }
 
-void IN_Init(void);
-
 void Sys_Init(void)
 {
 	DC_Debug("DEBUG: Sys_Init called. Initializing system...\n");
@@ -281,7 +279,7 @@ char *Sys_GetHomeDir(void)
 {
 	// Use RAM disk for temporary config/saves.
 	// TODO: Implement VMU support (e.g. /vmu/a1)
-	static char gdir[MAX_OSPATH] = "/ram/";
+	static char gdir[MAX_OSPATH] = "/ram";
 	return gdir;
 }
 

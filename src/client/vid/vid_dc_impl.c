@@ -110,8 +110,7 @@ GLimp_InitGraphics(int *pwidth, int *pheight)
 		return false;
 	}
 
-    /* Initialize rendering context. 
-       We pass a dummy pointer as window for native KOS. */
+	/* Initialize rendering context. We pass a dummy pointer as window for native KOS. */
 	if (!re.InitContext((void*)1)) 
 	{
 		return false;

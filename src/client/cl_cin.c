@@ -423,9 +423,11 @@ SCR_MinimalColor(void)
 
 	for(i=0; i<255; i++)
 	{
-		int current_color = (cl.cinematicpalette[i*3+0] +
-				     cl.cinematicpalette[i*3+1] +
-				     cl.cinematicpalette[i*3+2]);
+		int current_color = (
+			cl.cinematicpalette[i*3+0] +
+			cl.cinematicpalette[i*3+1] +
+			cl.cinematicpalette[i*3+2]
+		);
 
 		if (min_color > current_color)
 		{

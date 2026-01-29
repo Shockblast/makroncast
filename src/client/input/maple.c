@@ -315,10 +315,32 @@ IN_GamepadTrigger_Changed(void)
 static void
 IN_VirtualKeyEvent(int keynum, qboolean *state_store, qboolean new_state)
 {
+	static int repeat_key = 0;
+	static int repeat_time = 0;
+	const int REPEAT_DELAY = 300;  // ms before repeat starts
+	const int REPEAT_INTERVAL = 80; // ms between repeats
+
 	if (new_state != *state_store)
 	{
 		*state_store = new_state;
 		Key_Event(keynum, *state_store, true);
+		
+		// Start repeat timer for direction keys in menu mode
+		if (new_state && cls.key_dest == key_menu) {
+			repeat_key = keynum;
+			repeat_time = Sys_Milliseconds() + REPEAT_DELAY;
+		} else {
+			repeat_key = 0;
+		}
+	}
+	else if (new_state && repeat_key == keynum && cls.key_dest == key_menu)
+	{
+		// Key held - check for repeat
+		int now = Sys_Milliseconds();
+		if (now >= repeat_time) {
+			Key_Event(keynum, true, true);
+			repeat_time = now + REPEAT_INTERVAL;
+		}
 	}
 }
 

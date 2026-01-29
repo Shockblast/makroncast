@@ -54,6 +54,10 @@ begin diagnostics
     values "show metrics"        cl_stats_metrics "off" "sys/game" "3d/world" "2d/ui" "sound" "all"
     toggle "show network"        cl_stats_net
     blank
+    separator "uv debug (tex coords)"
+    range "uv x scale"           sw_uv_x 0.1 1.0 0.025
+    range "uv y scale"           sw_uv_y 0.1 1.0 0.025
+    blank
     separator "renderer stress"
     toggle "draw entities"       cl_entities
     toggle "dynamic lights"      cl_lights

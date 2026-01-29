@@ -620,9 +620,11 @@ double sqrt(double x);
 vec_t
 VectorLength(const vec3_t v)
 {
-	return sqrtf((v[0] * v[0]) +
-               (v[1] * v[1]) +
-	       (v[2] * v[2]));
+	return sqrtf(
+		(v[0] * v[0]) +
+		(v[1] * v[1]) +
+		(v[2] * v[2])
+	);
 }
 
 void

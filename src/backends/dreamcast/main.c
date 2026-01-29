@@ -78,10 +78,12 @@ void DC_Debug(const char *fmt, ...);
     INIT_DEFAULT_ARCH  (INIT_MAPLE_ALL | INIT_CDROM)
 */
 
-KOS_INIT_FLAGS(	INIT_IRQ |
-				INIT_THD_PREEMPT |
-				INIT_CDROM |
-				INIT_CONTROLLER
+KOS_INIT_FLAGS(
+	INIT_IRQ |
+	INIT_NET |
+	INIT_THD_PREEMPT |
+	INIT_CDROM |
+	INIT_CONTROLLER
 );
 
 // Safety handler: executed whenever the program terminates (exit or return)
@@ -130,13 +132,13 @@ int main(int argc, char **argv)
 
 	// Create a thread with a larger stack (768KB) to run the game
 	// The default main thread stack (32KB) is too small for Quake 2.
-	// 512KB proved to be unstable. 768KB is a safer value to prevent stack overflows.
+	// 768KB is a safer value to prevent stack overflows.
 	kthread_attr_t attr;
 	DC_Debug("DEBUG: Setting up thread attributes...\n");
 	Mem_Set(&attr, 0, sizeof(attr)); // IMPORTANT: Clears garbage to prevent the thread from being 'detached'
 	
 	attr.prio = PRIO_DEFAULT; // Initialize manually.
-	attr.stack_size = 768 * 1024;
+	attr.stack_size = 768 * 1024; // Minimum safe stack size in bytes.
 	attr.label = "Quake2";
 
 	game_args_t args = { dc_argc, dc_argv };

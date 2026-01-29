@@ -69,6 +69,7 @@ typedef enum {
 #define QMF_HIDDEN		  BIT(4)
 #define QMF_DISABLED		BIT(5)
 #define QMF_CUSTOM_COLOR	BIT(6)
+#define QMF_CLAMP			BIT(7)
 
 typedef enum {
 	QMS_NOTHANDLED,
@@ -171,7 +172,9 @@ typedef struct menuCommon_s {
 	menuSound_t (*activate)(struct menuCommon_s *);
 	menuSound_t (*change)(struct menuCommon_s *);
 	menuSound_t (*keydown)(struct menuCommon_s *, int key);
+	menuSound_t (*charevent)(struct menuCommon_s *, int ch);
 	menuSound_t (*focus)(struct menuCommon_s *, qboolean gain);
+	void (*draw)(struct menuCommon_s *);
 } menuCommon_t;
 
 // Other widget structs...
@@ -183,7 +186,7 @@ typedef struct {
 	int cursor;
 	int scroll;
 	
-	cvar_t *cvar;
+	const char *cvarname;
 	int width;
 } menuField_t;
 
@@ -191,7 +194,7 @@ typedef struct {
 
 typedef struct {
 	menuCommon_t generic;
-	cvar_t *cvar;
+	const char *cvarname;
 	qboolean modified;
 
 	float minvalue;
@@ -202,7 +205,7 @@ typedef struct {
 
 typedef struct {
 	menuCommon_t generic;
-	cvar_t *cvar;
+	const char *cvarname;
 
 	char	**itemnames;
 	char	**itemvalues;
@@ -308,5 +311,22 @@ void UI_Menu_Main_f(void);
 void UI_Menu_Push_f(void);
 void UI_Menu_Pop_f(void);
 void UI_ForceMenuOff(void);
+void Menu_Size(menuFrameWork_t *menu);
+
+// Widget Draw Functions
+void Action_Draw(menuCommon_t *a);
+void Slider_Draw(menuCommon_t *s);
+void SpinControl_Draw(menuCommon_t *s);
+void Field_Draw(menuCommon_t *f);
+void Bitmap_Draw(menuCommon_t *b);
+void Keybind_Draw(menuCommon_t *k);
+
+// Widget Keydown Functions
+menuSound_t Action_Keydown(menuCommon_t *item, int key);
+menuSound_t Slider_Keydown(menuCommon_t *item, int key);
+menuSound_t SpinControl_Keydown(menuCommon_t *item, int key);
+menuSound_t Field_Keydown(menuCommon_t *item, int key);
+menuSound_t Bitmap_Keydown(menuCommon_t *item, int key);
+menuSound_t Keybind_Keydown(menuCommon_t *item, int key);
 
 #endif

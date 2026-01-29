@@ -1111,7 +1111,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	   backend is not active and the game is not paused */
 	if (s_active == false)
 	{
-	    return;
+		return;
 	}
 
 	if (!sfx)
@@ -1467,7 +1467,7 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 
 	if (s_active == false)
 	{
-	    return;
+		return;
 	}
 
 	VectorCopy(origin, listener_origin);
@@ -1631,7 +1631,7 @@ void S_Activate(qboolean active)
 
 	if (active == false)
 	{
-	    S_StopAllSounds();
+		S_StopAllSounds();
 	}
 }
 
