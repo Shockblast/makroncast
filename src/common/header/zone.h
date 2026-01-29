@@ -35,26 +35,27 @@ typedef struct zhead_s
 	int		size;
 } zhead_t;
 
-#define TAG_GAME		0
-#define TAG_UI			1
-#define TAG_MODEL		2
-#define TAG_MAP			3
-#define TAG_TEXTURE		4
+#define TAG_NONE			0
+#define TAG_UI				1
+#define TAG_MODEL			2
+#define TAG_MAP				3
+#define TAG_TEXTURE			4
 #define TAG_FILESYSTEM		5
 #define TAG_RENDERER		6
-#define TAG_SOUND		7
-#define TAG_CMD			8
-#define TAG_CVAR		9
-#define TAG_LIBS		10
+#define TAG_SOUND			7
+#define TAG_CMD				8
+#define TAG_CVAR			9
+#define TAG_LIBS			10
+#define TAG_CLIENT			11
+#define TAG_TEMP			12
 
-void *Z_TagMalloc(int size, int tag);
-void *Z_TagCalloc(int size, int tag);
-void *Z_TagRealloc(void *ptr, int size, int tag);
-void *Z_Malloc(int size);
-void *Z_Calloc(int size);
-void *Z_Realloc(void *ptr, int size);
-void Z_Free(void *ptr);
-void Z_FreeTags(int tag);
+/*
+ Memory tags from game module (local.h)
+ Dont touch!
+*/
+#define TAG_GAME			765 /* persists until DLL unload */
+#define TAG_LEVEL			766 /* persists until level change */
+
 
 void Z_Stats_f (void);
 

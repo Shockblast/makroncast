@@ -400,7 +400,7 @@ CL_ClearState(void)
 	CL_ClearTEnts();
 
 	/* wipe the entire cl structure */
-	memset(&cl, 0, sizeof(cl));
+	Mem_Set(&cl, 0, sizeof(cl));
 	CL_ClearEntities();
 
 	SZ_Clear(&cls.netchan.message);

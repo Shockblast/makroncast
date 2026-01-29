@@ -222,7 +222,7 @@ PF_Configstring(int index, char *val)
 			return;
 		}
 
-		memcpy(cs, val, len + 1);
+		Mem_Copy(cs, val, len + 1);
 	}
 	else
 	{
@@ -458,9 +458,9 @@ SV_InitGameProgs(void)
 	import.WriteDir = PF_WriteDir;
 	import.WriteAngle = PF_WriteAngle;
 
-	import.TagMalloc = Z_TagMalloc;
-	import.TagFree = Z_Free;
-	import.FreeTags = Z_FreeTags;
+	import.TagMalloc = Mem_AllocTagged;
+	import.TagFree = Mem_Free;
+	import.FreeTags = Mem_FreeTag;
 
 	import.cvar = Cvar_Get;
 	import.cvar_set = Cvar_Set;

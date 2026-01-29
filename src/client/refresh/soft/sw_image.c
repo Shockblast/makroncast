@@ -278,7 +278,7 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	image->type = type;
 
 	full_size = R_GetImageMipsSize(size);
-	image->pixels[0] = malloc(full_size);
+	image->pixels[0] = Z_TagMalloc(full_size, TAG_TEXTURE);
 	if (!image->pixels[0])
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
@@ -293,7 +293,7 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	}
 
 	image->transparent = false;
-	memcpy(image->pixels[0], pic, data_size);
+	Mem_Copy(image->pixels[0], pic, data_size);
 
 	if (type != it_wall)
 	{
@@ -342,7 +342,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 		image_t	*image = NULL;
 		byte	*pic8;
 
-		pic8 = malloc(data_size);
+		pic8 = Z_TagMalloc(data_size, TAG_TEMP);
 		if (!pic8)
 		{
 			Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
@@ -383,7 +383,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			}
 
 			// resize image
-			pic32 = malloc(uploadwidth * uploadheight * 4);
+			pic32 = Z_TagMalloc(uploadwidth * uploadheight * 4, TAG_TEMP);
 			if (ResizeSTB(pic, width, height, pic32, uploadwidth, uploadheight))
 			{
 				R_Convert32To8bit(pic32, pic8, uploadwidth * uploadheight, type != it_wall);
@@ -400,7 +400,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 						height, realheight,
 						data_size, type);
 			}
-			free(pic32);
+			Z_Free(pic32);
 		}
 		else
 		{
@@ -410,7 +410,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 				height, realheight,
 				data_size, type);
 		}
-		free(pic8);
+		Z_Free(pic8);
 
 		return image;
 	}
@@ -422,7 +422,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			byte *scaled = NULL;
 			image_t	*image;
 
-			scaled = malloc(width * height * 4);
+			scaled = Z_TagMalloc(width * height * 4, TAG_TEMP);
 			if (!scaled)
 				return NULL;
 
@@ -434,7 +434,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 							width, realwidth,
 							height, realheight,
 							width * height, type);
-			free(scaled);
+			Z_Free(scaled);
 
 			return image;
 		}
@@ -536,7 +536,7 @@ R_FindImage(const char *originname, imagetype_t type)
 		return NULL;
 	}
 
-	memcpy(namewe, name, len);
+	Mem_Copy(namewe, name, len);
 	namewe[len] = 0;
 
 	// look for it
@@ -588,8 +588,8 @@ R_FreeUnusedImages (void)
 		if (image->type == it_pic)
 			continue; // don't free pics
 		// free it
-		free (image->pixels[0]); // the other mip levels just follow
-		memset(image, 0, sizeof(*image));
+		Z_Free (image->pixels[0]); // the other mip levels just follow
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 
@@ -669,7 +669,7 @@ R_InitWhiteTexture(void)
 	r_whitetexture_mip->pixels[0] = r_whitetexture_buffer.buffer;
 	R_RestoreImagePointers(r_whitetexture_mip, 0);
 
-	memset(r_whitetexture_buffer.buffer, d_16to8table[0xFFFF],
+	Mem_Set(r_whitetexture_buffer.buffer, d_16to8table[0xFFFF],
 		sizeof(r_whitetexture_buffer.buffer));
 }
 
@@ -708,14 +708,14 @@ R_InitImages (void)
 		return;
 	}
 
-	d_16to8table = malloc(0x10000);
+	d_16to8table = Z_TagMalloc(0x10000, TAG_RENDERER);
 	if ( !d_16to8table )
 	{
 		Com_Error(ERR_FATAL, "%s: Couldn't allocate memory for d_16to8table", __func__);
 		// code never returns after ERR_FATAL
 		return;
 	}
-	memcpy(d_16to8table, table16to8, 0x10000);
+	Mem_Copy(d_16to8table, table16to8, 0x10000);
 	ri.FS_FreeFile((void *)table16to8);
 
 	R_InitTextures ();
@@ -739,13 +739,13 @@ R_ShutdownImages (void)
 
 		// free it
 		if (image->pixels[0])
-			free(image->pixels[0]); // the other mip levels just follow
+			Z_Free(image->pixels[0]); // the other mip levels just follow
 
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
 
 	if (d_16to8table)
-		free(d_16to8table);
+		Z_Free(d_16to8table);
 }
 
 

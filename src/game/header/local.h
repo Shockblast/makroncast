@@ -39,6 +39,8 @@
 #define maxclients      game_maxclients
 
 #include "../../common/header/shared.h"
+#include "../../common/header/memory.h"
+#include "../../common/header/zone.h"
 
 /* define GAME_INCLUDE so that game.h does not define the
    short, server-visible gclient_t and edict_t structures,
@@ -88,9 +90,7 @@
 
 #define FRAMETIME 0.1
 
-/* memory tags to allow dynamic memory to be cleaned up */
-#define TAG_GAME 765 /* clear when unloading the dll */
-#define TAG_LEVEL 766 /* clear when loading a new level */
+/* memory tags are now centrally defined in common/header/zone.h */
 
 #define MELEE_DISTANCE 80
 #define BODY_QUEUE_SIZE 8

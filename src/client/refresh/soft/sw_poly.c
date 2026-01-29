@@ -547,7 +547,7 @@ R_ClipPolyFace (int nump, clipplane_t *pclipplane)
 
 	/* handle wraparound case */
 	dists[nump] = dists[0];
-	memmove(instep, in, sizeof (vec5_t));
+	Mem_Move(instep, in, sizeof (vec5_t));
 
 	/* clip the winding */
 	instep = in;
@@ -557,7 +557,7 @@ R_ClipPolyFace (int nump, clipplane_t *pclipplane)
 	{
 		if (dists[i] >= 0)
 		{
-			memcpy (outstep, instep, sizeof (vec5_t));
+			Mem_Copy (outstep, instep, sizeof (vec5_t));
 			outstep += sizeof (vec5_t) / sizeof (vec_t);
 			outcount++;
 		}

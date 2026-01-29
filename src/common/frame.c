@@ -311,8 +311,8 @@ Qcommon_Init(int argc, char **argv)
 	// Seed PRNG
 	randk_seed();
 
-	// Initialize zone malloc().
-	Z_Init();
+	// Initialize memory manager.
+	Mem_Init();
 
 	// Start early subsystems.
 	COM_InitArgv(argc, argv);
@@ -351,8 +351,8 @@ Qcommon_Init(int argc, char **argv)
 	// Add and execute configuration files.
 	Qcommon_ExecConfigs(true);
 
-	// Zone malloc statistics.
-	Cmd_AddCommand("z_stats", Z_Stats_f);
+	// Memory statistics.
+	Cmd_AddCommand("mem_stats", Mem_Stats);
 
 	// cvars
 

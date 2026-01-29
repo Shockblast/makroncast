@@ -297,7 +297,7 @@ CL_DeltaEntity(frame_t *frame, int newnum, const entity_state_t *old, int bits)
 	ent = CL_AllocEntity(newnum);
 	if (!ent)
 	{
-		memset(&dummy, 0, sizeof(dummy));
+		Mem_Zero(&dummy, sizeof(dummy));
 		ent = &dummy;
 	}
 
@@ -557,7 +557,7 @@ CL_ParsePlayerstate(frame_t *oldframe, frame_t *newframe)
 
 	else
 	{
-		memset(state, 0, sizeof(*state));
+		Mem_Zero(state, sizeof(*state));
 	}
 
 	flags = MSG_ReadShort(&net_message);
@@ -740,7 +740,7 @@ CL_ParseFrame(void)
 	int len;
 	frame_t *old;
 
-	memset(&cl.frame, 0, sizeof(cl.frame));
+	Mem_Zero(&cl.frame, sizeof(cl.frame));
 
 	cl.frame.serverframe = MSG_ReadLong(&net_message);
 	cl.frame.deltaframe = MSG_ReadLong(&net_message);
@@ -994,7 +994,7 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 		strcpy(skin_filename, "players/male/grunt.pcx");
 		strcpy(ci->iconname, "/players/male/grunt_i.pcx");
 		ci->model = R_RegisterModel(model_filename);
-		memset(ci->weaponmodel, 0, sizeof(ci->weaponmodel));
+		Mem_Set(ci->weaponmodel, 0, sizeof(ci->weaponmodel));
 		ci->weaponmodel[0] = R_RegisterModel(weapon_filename);
 		ci->skin = R_RegisterSkin(skin_filename);
 		ci->icon = Draw_FindPic(ci->iconname);
@@ -1152,7 +1152,7 @@ CL_ParseConfigString(void)
 			return;
 		}
 
-		memcpy(cs, s, length + 1);
+		Mem_Copy(cs, s, length + 1);
 	}
 	else
 	{

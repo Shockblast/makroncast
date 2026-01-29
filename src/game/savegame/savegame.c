@@ -182,7 +182,7 @@ InitAllocations(void)
 		num_e = 1024;
 	}
 
-    gi.dprintf("InitAllocations: maxclients=%d, maxentities=%d\n", num_c, num_e);
+	gi.dprintf("InitAllocations: maxclients=%d, maxentities=%d\n", num_c, num_e);
 
 	g_edicts = gi.TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
 	game.maxentities = num_e;
@@ -263,7 +263,7 @@ InitGame(void)
 	g_quick_weap = gi.cvar("g_quick_weap", "1", CVAR_ARCHIVE);
 	g_swap_speed = gi.cvar("g_swap_speed", "1", CVAR_ARCHIVE);
 
-	memset(&game, 0, sizeof(game));
+	Mem_Set(&game, 0, sizeof(game));
 
 	InitItems();
 
@@ -825,7 +825,7 @@ WriteGame(const char *filename, qboolean autosave)
 	}
 
 	/* Savegame identification */
-	memset(&sv, 0, sizeof(sv));
+	Mem_Set(&sv, 0, sizeof(sv));
 
 	Q_strlcpy(sv.ver, SAVEGAMEVER, sizeof(sv.ver) - 1);
 	Q_strlcpy(sv.game, GAMEVERSION, sizeof(sv.game) - 1);
@@ -1178,7 +1178,7 @@ ReadLevel(const char *filename)
 	gi.FreeTags(TAG_LEVEL);
 
 	/* wipe all the entities */
-	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
+	Mem_Set(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
 	globals.num_edicts = maxclients->value + 1;
 
 	/* check edict size */
@@ -1229,7 +1229,7 @@ ReadLevel(const char *filename)
 		ReadEdict(f, ent);
 
 		/* let the server rebuild world links for this ent */
-		memset(&ent->area, 0, sizeof(ent->area));
+		Mem_Set(&ent->area, 0, sizeof(ent->area));
 		gi.linkentity(ent);
 	}
 

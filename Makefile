@@ -87,6 +87,10 @@ endif
 CUSTOM_INC += -I$(KOS_PORTS)/sh4zam/inst/include
 CUSTOM_LIBS += -lsh4zam
 
+# LibFastMem (System/KOS Port)
+CUSTOM_INC += -I$(KOS_PORTS)/libfastmem/include
+CUSTOM_LIBS += -lfastmem
+
 # ----------
 # BUILD RULES
 # ----------

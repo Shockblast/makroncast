@@ -112,7 +112,7 @@ void
 Mod_Init (void)
 {
 	mod_max = 0;
-	memset (mod_novis, 0xff, sizeof(mod_novis));
+	Mem_Set (mod_novis, 0xff, sizeof(mod_novis));
 }
 
 /*
@@ -184,7 +184,7 @@ Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 					__func__, mod->name);
 		}
 
-		memset (mod->name, 0, sizeof(mod->name));
+		Mem_Set (mod->name, 0, sizeof(mod->name));
 		return NULL;
 	}
 
@@ -293,12 +293,12 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 		if (i == 0)
 		{
 			/* copy parent as template for first model */
-			memcpy(out, loadmodel, sizeof(*out));
+			Mem_Copy(out, loadmodel, sizeof(*out));
 		}
 		else
 		{
 			/* copy first as template for model */
-			memmove(out, loadmodel->submodels, sizeof(*out));
+			Mem_Move(out, loadmodel->submodels, sizeof(*out));
 		}
 
 		Com_sprintf (out->name, sizeof(out->name), "*%d", i);
@@ -795,7 +795,7 @@ void
 Mod_Free (model_t *mod)
 {
 	Hunk_Free (mod->extradata);
-	memset (mod, 0, sizeof(*mod));
+	Mem_Set (mod, 0, sizeof(*mod));
 }
 
 /*

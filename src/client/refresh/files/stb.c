@@ -218,7 +218,7 @@ scale2x(const byte *src, byte *dst, int width, int height)
 				in_buff ++;
 			}
 			// copy last line one more time
-			memcpy(out_buff, out_buff - (width << 1), width << 1);
+			Mem_Copy(out_buff, out_buff - (width << 1), width << 1);
 			out_buff += width << 1;
 		}
 	}
@@ -307,10 +307,10 @@ scale3x(const byte *src, byte *dst, int width, int height)
 				in_buff ++;
 			}
 			// copy last line one more time
-			memcpy(out_buff, out_buff - (width * 3), width * 3);
+			Mem_Copy(out_buff, out_buff - (width * 3), width * 3);
 			out_buff += width * 3;
 			// copy last line one more time
-			memcpy(out_buff, out_buff - (width * 3), width * 3);
+			Mem_Copy(out_buff, out_buff - (width * 3), width * 3);
 			out_buff += width * 3;
 		}
 	}
@@ -387,127 +387,44 @@ scale3x(const byte *src, byte *dst, int width, int height)
 	}
 }
 
-static struct image_s *
-LoadHiColorImage(const char *name, const char* namewe, const char *ext,
-	imagetype_t type, loadimage_t load_image)
-{
-	int realwidth = 0, realheight = 0;
-	int width = 0, height = 0;
-	struct image_s	*image = NULL;
-	byte *pic = NULL;
-
-	/* Get size of the original texture */
-	if (strcmp(ext, "pcx") == 0)
-	{
-		GetPCXInfo(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "wal") == 0)
-	{
-		GetWalInfo(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "m8") == 0)
-	{
-		GetM8Info(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "m32") == 0)
-	{
-		GetM32Info(name, &realwidth, &realheight);
-	}
-
-	/* try to load a tga, png or jpg (in that order/priority) */
-	if (  LoadSTB(namewe, "tga", &pic, &width, &height)
-	   || LoadSTB(namewe, "png", &pic, &width, &height)
-	   || LoadSTB(namewe, "jpg", &pic, &width, &height) )
-	{
-		if (width >= realwidth && height >= realheight)
-		{
-			if (realheight == 0 || realwidth == 0)
-			{
-				realheight = height;
-				realwidth = width;
-			}
-
-			image = load_image(name, pic,
-				width, realwidth,
-				height, realheight,
-				width * height,
-				type, 32);
-		}
-	}
-
-	if (pic)
-	{
-		Z_Free(pic);
-	}
-
-	return image;
-}
-
 struct image_s *
 R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t type,
 	qboolean r_retexturing, loadimage_t load_image)
 {
 	struct image_s	*image = NULL;
 
-	// with retexturing and not skin
-	if (r_retexturing)
+	if (!strcmp(ext, "pcx"))
 	{
-		image = LoadHiColorImage(name, namewe, ext, type, load_image);
+		byte *pic = NULL;
+		byte	*palette = NULL;
+		int width = 0, height = 0, bitsPerPixel = 8;
+
+		LoadPCX (namewe, &pic, &palette, &width, &height, &bitsPerPixel);
+		if (!pic)
+			return NULL;
+
+		image = load_image(name, pic,
+			width, width,
+			height, height,
+			width * height, type, bitsPerPixel);
+
+		if (palette)
+		{
+			Z_Free(palette);
+		}
+		Z_Free(pic);
 	}
-
-	if (!image)
+	else if (!strcmp(ext, "wal"))
 	{
-		if (!strcmp(ext, "pcx"))
-		{
-			byte *pic = NULL;
-			byte	*palette = NULL;
-			int width = 0, height = 0, bitsPerPixel = 8;
-
-			LoadPCX (namewe, &pic, &palette, &width, &height, &bitsPerPixel);
-			if (!pic)
-				return NULL;
-
-			image = load_image(name, pic,
-				width, width,
-				height, height,
-				width * height, type, bitsPerPixel);
-
-			if (palette)
-			{
-				Z_Free(palette);
-			}
-			Z_Free(pic);
-		}
-		else if (!strcmp(ext, "wal"))
-		{
-			image = LoadWal(namewe, type, load_image);
-		}
-		else if (!strcmp(ext, "m8"))
-		{
-			image = LoadM8(namewe, type, load_image);
-		}
-		else if (!strcmp(ext, "m32"))
-		{
-			image = LoadM32(namewe, type, load_image);
-		}
-		else if (!strcmp(ext, "tga") ||
-		         !strcmp(ext, "png") ||
-		         !strcmp(ext, "jpg"))
-		{
-			byte *pic = NULL;
-			int width = 0, height = 0;
-
-			if (LoadSTB (namewe, ext, &pic, &width, &height) && pic)
-			{
-				image = load_image(name, pic,
-					width, width,
-					height, height,
-					width * height,
-					type, 32);
-
-				Z_Free(pic);
-			}
-		}
+		image = LoadWal(namewe, type, load_image);
+	}
+	else if (!strcmp(ext, "m8"))
+	{
+		image = LoadM8(namewe, type, load_image);
+	}
+	else if (!strcmp(ext, "m32"))
+	{
+		image = LoadM32(namewe, type, load_image);
 	}
 
 	return image;
@@ -524,13 +441,6 @@ GetSkyImage(const char *skyname, const char* surfname, qboolean palettedtexture,
 	if (palettedtexture)
 	{
 		Com_sprintf(pathname, sizeof(pathname), "env/%s%s.pcx",
-				skyname, surfname);
-		image = find_image(pathname, it_sky);
-	}
-
-	if (!image)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "env/%s%s.tga",
 				skyname, surfname);
 		image = find_image(pathname, it_sky);
 	}

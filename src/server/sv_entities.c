@@ -164,7 +164,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 
 	if (!from)
 	{
-		memset(&dummy, 0, sizeof(dummy));
+		Mem_Set(&dummy, 0, sizeof(dummy));
 		ops = &dummy;
 	}
 	else
@@ -476,10 +476,10 @@ SV_FatPVS(vec3_t org)
 
 	if (!fatpvs)
 	{
-		fatpvs = Z_TagMalloc(65536 / 8, TAG_GAME);
+		fatpvs = Mem_AllocTagged(65536 / 8, TAG_GAME);
 	}
 
-	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
+	Mem_Copy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
 
 	/* or in all the other leaf bits */
 	for (i = 1; i < count; i++)
@@ -694,7 +694,7 @@ SV_RecordDemoMessage(void)
 		return;
 	}
 
-	memset(&nostate, 0, sizeof(nostate));
+	Mem_Set(&nostate, 0, sizeof(nostate));
 	SZ_Init(&buf, buf_data, sizeof(buf_data));
 
 	/* write a frame message that doesn't

@@ -159,9 +159,9 @@ R_DrawTriangle(const entity_t *currententity, const finalvert_t *a, const finalv
 
 	if ( d_xdenom < 0 )
 	{
-		memcpy(&r_p0, &a->cv, sizeof(compactvert_t));
-		memcpy(&r_p1, &b->cv, sizeof(compactvert_t));
-		memcpy(&r_p2, &c->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p0, &a->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p1, &b->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p2, &c->cv, sizeof(compactvert_t));
 
 		R_PolysetSetEdgeTable ();
 		R_RasterizeAliasPolySmooth(currententity);
@@ -181,7 +181,7 @@ R_PushEdgesSpan(int u, int v, int count,
 	d_pedgespanpackage->tfrac = d_tfrac;
 
 	// FIXME: need to clamp l, s, t, at both ends?
-	memcpy(d_pedgespanpackage->light, d_light, sizeof(light3_t));
+	Mem_Copy(d_pedgespanpackage->light, d_light, sizeof(light3_t));
 	d_pedgespanpackage->zi = d_zi;
 
 	d_pedgespanpackage++;
@@ -462,7 +462,7 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
 			do
@@ -580,7 +580,7 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
 			do
@@ -719,7 +719,7 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
 			do
@@ -789,7 +789,7 @@ R_ProcessLeftEdge(const compactvert_t *plefttop, const compactvert_t *prighttop,
 	d_sfrac = s & 0xFFFF;
 	d_tfrac = t & 0xFFFF;
 
-	memcpy(d_light, plefttop->l, sizeof(light3_t));
+	Mem_Copy(d_light, plefttop->l, sizeof(light3_t));
 	d_zi = plefttop->zi;
 
 	height = pleftbottom->v - plefttop->v;

@@ -350,8 +350,8 @@ R_AliasSetUpTransform(const entity_t *currententity)
 	AngleVectors((float *)currententity->angles, s_alias_forward, s_alias_right, s_alias_up );
 
 	// TODO: can do this with simple matrix rearrangement
-	memset( aliasworldtransform, 0, sizeof( aliasworldtransform ) );
-	memset( aliasoldworldtransform, 0, sizeof( aliasworldtransform ) );
+	Mem_Set( aliasworldtransform, 0, sizeof( aliasworldtransform ) );
+	Mem_Set( aliasoldworldtransform, 0, sizeof( aliasworldtransform ) );
 
 	for (i=0 ; i<3 ; i++)
 	{
@@ -466,7 +466,7 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			}
 		}
 		else
-			memcpy(fv->cv.l, r_ambientlight, sizeof(light3_t));
+			Mem_Copy(fv->cv.l, r_ambientlight, sizeof(light3_t));
 
 		if ( fv->xyz[2] < ALIAS_Z_CLIP_PLANE )
 		{

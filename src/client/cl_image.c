@@ -25,21 +25,9 @@
  */
 
 #include "header/client.h"
+#include <stddef.h>
 
 #define PCX_IDENT ((0x05 << 8) + 0x0a)
-
-// don't need HDR stuff
-#define STBI_NO_LINEAR
-#define STBI_NO_HDR
-// make sure STB_image uses standard malloc(), as we'll use standard free() to deallocate
-#define STBI_MALLOC(sz)    malloc(sz)
-#define STBI_REALLOC(p,sz) realloc(p,sz)
-#define STBI_FREE(p)       free(p)
-// Switch of the thread local stuff. Breaks mingw under Windows.
-#define STBI_NO_THREAD_LOCALS
-// include implementation part of stb_image into this file
-#define STB_IMAGE_IMPLEMENTATION
-#include "refresh/files/stb_image.h"
 
 static const byte *
 PCX_RLE_Decode(byte *pix, byte *pix_max, const byte *raw, const byte *raw_max,
@@ -148,7 +136,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		*bitsPerPixel = 32;
 	}
 
-	out = malloc(full_size);
+	out = Z_TagMalloc(full_size, TAG_TEXTURE);
 	if (!out)
 	{
 		Com_Printf("%s: Can't allocate for %s\n", __func__, name);
@@ -181,10 +169,10 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		/* clean image alpha */
-		memset(pix, 255, full_size);
+		Mem_Set(pix, 255, full_size);
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
-		line = malloc(linesize);
+		line = Z_TagMalloc(linesize, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += (pcx_width + 1) * 4)
 		{
@@ -202,7 +190,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			}
 		}
 
-		free(line);
+		Z_Free(line);
 	}
 	else if (pcx->bits_per_pixel == 1)
 	{
@@ -211,19 +199,17 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = malloc(768);
-
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				free(out);
+				Z_Free(out);
 				return;
 			}
 
-			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
+			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = malloc(bytes_per_line * pcx->color_planes);
+		line = Z_TagMalloc(bytes_per_line * pcx->color_planes, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -247,7 +233,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 				pix[x] = v;
 			}
 		}
-		free(line);
+		Z_Free(line);
 	}
 	else if (pcx->color_planes == 1 && pcx->bits_per_pixel == 8)
 	{
@@ -256,18 +242,18 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = malloc(768);
+			*palette = Z_TagMalloc(768, TAG_TEXTURE);
 
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				free(out);
+				Z_Free(out);
 				return;
 			}
 
 			if (len > 768)
 			{
-				memcpy(*palette, (byte *)pcx + len - 768, 768);
+				Mem_Copy(*palette, (byte *)pcx + len - 768, 768);
 
 				if ((((byte *)pcx)[len - 769] != 0x0C))
 				{
@@ -287,16 +273,16 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1);
-		line = malloc(linesize);
+		line = Z_TagMalloc(linesize, TAG_TEMP);
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
 			data = PCX_RLE_Decode(line, line + linesize,
 				data, (byte *)pcx + len,
 				bytes_per_line, &image_issues);
 			/* copy only visible part */
-			memcpy(pix, line, pcx_width + 1);
+			Mem_Copy(pix, line, pcx_width + 1);
 		}
-		free(line);
+		Z_Free(line);
 	}
 	else if (pcx->color_planes == 1 &&
 		(pcx->bits_per_pixel == 2 || pcx->bits_per_pixel == 4))
@@ -307,19 +293,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = malloc(768);
+			*palette = Z_TagMalloc(768, TAG_TEXTURE);
 
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				free(out);
+				Z_Free(out);
 				return;
 			}
 
-			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
+			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = malloc(bytes_per_line);
+		line = Z_TagMalloc(bytes_per_line, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -348,13 +334,13 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			}
 		}
 
-		free(line);
+		Z_Free(line);
 	}
 	else
 	{
 		Com_Printf("%s: Bad pcx file %s: planes: %d, bits: %d\n",
 			__func__, name, pcx->color_planes, pcx->bits_per_pixel);
-		free(*pic);
+		Z_Free(*pic);
 		*pic = NULL;
 	}
 
@@ -368,7 +354,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 	if (data - (byte *)pcx > len)
 	{
 		Com_DPrintf("%s: %s file was malformed\n", __func__, name);
-		free(*pic);
+		Z_Free(*pic);
 		*pic = NULL;
 	}
 
@@ -410,24 +396,8 @@ SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 	}
 	else
 	{
-		int sourcebitsPerPixel = 0;
-
-		/* other formats does not have palette directly */
-		if (palette)
-		{
-			*palette = NULL;
-		}
-
-		*pic = stbi_load_from_memory(raw, len, width, height,
-			&sourcebitsPerPixel, STBI_rgb_alpha);
-
-		if (*pic == NULL)
-		{
-			Com_DPrintf("%s couldn't load data from %s: %s!\n",
-				__func__, filename, stbi_failure_reason());
-		}
-
-		*bitsPerPixel = 32;
+		*pic = NULL;
+		Com_DPrintf("%s: skipping non-pcx file %s\n", __func__, filename);
 	}
 
 	FS_FreeFile(raw);

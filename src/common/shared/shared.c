@@ -31,6 +31,7 @@
 #include <strings.h>
 
 #include "../header/shared.h"
+#include "../header/memory.h"
 
 #define DEG2RAD(a) (a * M_PI) / 180.0F
 
@@ -69,7 +70,7 @@ RotatePointAroundVector(vec3_t dst, const vec3_t dir,
 	m[1][2] = vf[1];
 	m[2][2] = vf[2];
 
-	memcpy(im, m, sizeof(im));
+	Mem_Copy(im, m, sizeof(im));
 
 	im[0][1] = m[1][0];
 	im[0][2] = m[2][0];
@@ -78,7 +79,7 @@ RotatePointAroundVector(vec3_t dst, const vec3_t dir,
 	im[2][0] = m[0][2];
 	im[2][1] = m[1][2];
 
-	memset(zrot, 0, sizeof(zrot));
+	Mem_Set(zrot, 0, sizeof(zrot));
 	zrot[2][2] = 1.0F;
 
 	zrot[0][0] = (float)cos(DEG2RAD(degrees));
@@ -800,7 +801,7 @@ COM_FileBase(const char *in, char *out)
 	else
 	{
 		s--;
-		memcpy(out, s2 + 1, s - s2);
+		Mem_Copy(out, s2 + 1, s - s2);
 		out[s - s2] = 0;
 	}
 }
@@ -820,7 +821,7 @@ COM_FilePath(const char *in, char *out)
 		s--;
 	}
 
-	memcpy(out, in, s - in);
+	Mem_Copy(out, in, s - in);
 	out[s - in] = 0;
 }
 
@@ -968,7 +969,7 @@ Swap_Init(void)
 	byte swaptest[2] = {1, 0};
 	short swapTestShort;
 	YQ2_STATIC_ASSERT(sizeof(short) == 2, "invalid short size");
-	memcpy(&swapTestShort, swaptest, 2);
+	Mem_Copy(&swapTestShort, swaptest, 2);
 
 	/* set the byte swapping variables in a portable manner */
 	if (swapTestShort == 1)
@@ -1331,7 +1332,7 @@ Q_strdel(char *s, size_t i, size_t n)
 		return;
 	}
 
-	memmove(s + i, s + i + n, len - i);
+	Mem_Move(s + i, s + i + n, len - i);
 	s[len - n] = '\0';
 }
 
@@ -1354,8 +1355,8 @@ Q_strins(char *dest, const char *src, size_t i, size_t n)
 		return 0;
 	}
 
-	memmove(dest + i + slen, dest + i, dlen - i + 1);
-	memcpy(dest + i, src, slen);
+	Mem_Move(dest + i + slen, dest + i, dlen - i + 1);
+	Mem_Copy(dest + i, src, slen);
 
 	return slen;
 }
@@ -1536,7 +1537,7 @@ Info_RemoveKey(char *s, const char *key)
 		if (!strncmp(kstart, key, klen) &&
 			(kstart[klen] == '\\' || kstart[klen] == '\0'))
 		{
-			memmove(start, s, strlen(s) + 1);
+			Mem_Move(start, s, strlen(s) + 1);
 			return;
 		}
 	}

@@ -259,7 +259,7 @@ SV_WriteServerFile(qboolean autosave)
 	}
 
 	/* write the comment field */
-	memset(comment, 0, sizeof(comment));
+	Mem_Set(comment, 0, sizeof(comment));
 
 	if (!autosave)
 	{
@@ -301,7 +301,7 @@ SV_WriteServerFile(qboolean autosave)
 			continue;
 		}
 
-		memset(string, 0, sizeof(string));
+		Mem_Set(string, 0, sizeof(string));
 		strcpy(cvarname, var->name);
 		strcpy(string, var->string);
 		fwrite(cvarname, 1, sizeof(cvarname), f);

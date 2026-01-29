@@ -24,15 +24,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <stdio.h>
 #include <ctype.h>
 #include <math.h>
-
-#include "../../ref_shared.h"
-
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 #include <kos.h>
 #include <dc/fmath.h>
 #include <dc/matrix.h>
+
+#include "../../ref_shared.h"
 
 #ifndef pref
 #define pref(ptr) __asm__ __volatile__("pref @%0" : : "r" (ptr))
@@ -132,7 +131,7 @@ typedef struct
 } swstate_t;
 
 extern swstate_t sw_state;
-extern void *sc_base_unaligned;
+
 
 typedef struct
 {

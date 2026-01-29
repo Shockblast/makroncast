@@ -20,12 +20,13 @@
  * =======================================================================
  *
  * The Quake II file system, implements generic file system operations
- * as well as the .pak file format and support for .pk3 files.
+ * as well as the .pak file format.
  *
  * =======================================================================
  */
 
 #include <libgen.h>
+#include <kos.h>
 
 #include "header/common.h"
 #include "header/glob.h"
@@ -33,8 +34,6 @@
 
 #include "../client/sound/header/vorbis.h"
 
-#include <kos.h>
-#include <kos.h>
 extern void DC_Debug(const char *fmt, ...);
 
 #define MAX_HANDLES 512
@@ -372,11 +371,11 @@ FS_FCloseFile(fileHandle_t f)
 	}
 	else
 	{
-		memset(handle, 0, sizeof(*handle));
+		Mem_Zero(handle, sizeof(*handle));
 		return;
 	}
 
-	memset(handle, 0, sizeof(*handle));
+	Mem_Zero(handle, sizeof(*handle));
 }
 
 static int
@@ -652,7 +651,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	}
 
 	/* Couldn't open, so free the handle. */
-	memset(handle, 0, sizeof(*handle));
+	Mem_Zero(handle, sizeof(*handle));
 	*f = 0;
 	return -1;
 }
@@ -1275,7 +1274,9 @@ FS_ListFiles2(const char *findname, int *numfiles,
 				if (ComparePackFiles(findname, search->pack->files[i].name,
 							musthave, canthave, path, sizeof(path)))
 				{
-					list[j++] = strdup(path);
+					list[j] = Z_TagMalloc(strlen(path) + 1, TAG_FILESYSTEM);
+					strcpy(list[j], path);
+					j++;
 				}
 			}
 		}
@@ -1308,7 +1309,9 @@ FS_ListFiles2(const char *findname, int *numfiles,
 
 			for (i = 0, j = nfiles - tmpnfiles; i < tmpnfiles; i++, j++)
 			{
-				list[j] = strdup(tmplist[i] + strlen(search->path) + 1);
+				size_t pathlen = strlen(search->path);
+				list[j] = Z_TagMalloc(strlen(tmplist[i] + pathlen + 1) + 1, TAG_FILESYSTEM);
+				strcpy(list[j], tmplist[i] + pathlen + 1);
 			}
 
 			FS_FreeList(tmplist, tmpnfiles + 1);
@@ -1453,7 +1456,8 @@ FS_ListMods(int *nummods)
 	{
 		return NULL;
 	}
-	memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
+
+	Mem_Set(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
 
 	// iterate over all Raw paths
 	for (fsRawPath_t *search = fs_rawPath; search; search = search->next)
@@ -1633,7 +1637,7 @@ FS_FileInGamedir(const char *file)
 }
 
 /*
- * This function loads the given .pak / .pk3 File from the
+ * This function loads the given .pak File from the
  * fs_gamedir. There's no need to load from other dirs since
  * fs_gamedir is the only dir written to at runtime.
  */
@@ -1656,7 +1660,7 @@ FS_AddPAKFromGamedir(const char *pak)
 		fclose(fd);
 	}
 
-	// Depending on filetype we must load it as .pak or .pk3.
+	// Depending on filetype we must load it as .pak.
 	for (int i = 0; i < ARRLEN(fs_packtypes); i++)
 	{
 		// Not the current filetype, next one please.
@@ -1817,7 +1821,8 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 			{
 				// basename() may alter the given string.
 				// We need to work around that...
-				tmp = strdup(list[j]);
+				tmp = Z_TagMalloc(strlen(list[j]) + 1, TAG_FILESYSTEM);
+				strcpy(tmp, list[j]);
 				file = basename(tmp);
 
 				Com_sprintf(path, sizeof(path), "pak%d.%s", k, fs_packtypes[i].suffix);
@@ -1825,11 +1830,11 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 				if (Q_strcasecmp(path, file) == 0)
 				{
 					nextpak = true;
-					free(tmp);
+					Z_Free(tmp);
 					break;
 				}
 
-				free(tmp);
+				Z_Free(tmp);
 			}
 
 			if (nextpak)
@@ -2159,7 +2164,7 @@ FS_InitFilesystem(void)
 		strcpy(datadir, ".");
 	}
 
-    extern void Mem_Check(const char *label);
+	extern void Mem_Check(const char *label);
 	// Build search path
 	FS_BuildRawPath();
 	FS_BuildGenericSearchPath();

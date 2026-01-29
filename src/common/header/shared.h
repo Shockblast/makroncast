@@ -1279,4 +1279,6 @@ typedef char bitlist_t;
 /* test the value of bit i */
 #define BITLIST_ISSET(l, i) (l[(i) / BITLIST_BPU] & (1 << ((i) % BITLIST_BPU))) != 0
 
+#include "poison.h"
+
 #endif /* COMMON_SHARED_H */

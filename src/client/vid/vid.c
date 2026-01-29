@@ -249,7 +249,7 @@ VID_ShutdownRenderer(void)
 		/* Shut down the renderer */
 		re.Shutdown();
 		GLimp_ShutdownGraphics();
-		memset(&re, 0, sizeof(re));
+		Mem_Set(&re, 0, sizeof(re));
 		CL_ClearTEntModels();
 	}
 

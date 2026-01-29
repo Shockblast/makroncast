@@ -133,7 +133,7 @@ int main(int argc, char **argv)
 	// 512KB proved to be unstable. 768KB is a safer value to prevent stack overflows.
 	kthread_attr_t attr;
 	DC_Debug("DEBUG: Setting up thread attributes...\n");
-	memset(&attr, 0, sizeof(attr)); // IMPORTANT: Clears garbage to prevent the thread from being 'detached'
+	Mem_Set(&attr, 0, sizeof(attr)); // IMPORTANT: Clears garbage to prevent the thread from being 'detached'
 	
 	attr.prio = PRIO_DEFAULT; // Initialize manually.
 	attr.stack_size = 768 * 1024;

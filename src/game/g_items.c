@@ -1536,7 +1536,7 @@ PrecacheItem(gitem_t *it)
 			return;
 		}
 
-		memcpy(data, start, len);
+		Mem_Copy(data, start, len);
 		data[len] = 0;
 
 		if (*s)
@@ -2691,8 +2691,8 @@ InitItems(void)
 		return;
 	}
 
-	memset(itemlist, 0, sizeof(itemlist));
-	memcpy(itemlist, gameitemlist, sizeof(gameitemlist));
+	Mem_Set(itemlist, 0, sizeof(itemlist));
+	Mem_Copy(itemlist, gameitemlist, sizeof(gameitemlist));
 	game.num_items = ARRLEN(gameitemlist) - 1;
 }
 

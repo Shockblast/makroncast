@@ -693,7 +693,7 @@ IN_GamepadMove(usercmd_t *cmd)
 	if (joy_active_layout != layout)
 	{
 		joy_active_layout = layout;
-		memset(&joy, 0, sizeof(joy));
+		Mem_Set(&joy, 0, sizeof(joy));
 		IN_UpdateStickLayout(&joy);
 	}
 

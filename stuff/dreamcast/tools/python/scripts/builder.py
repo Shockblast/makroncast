@@ -192,6 +192,7 @@ def main():
     parser.add_argument("--cooked", nargs='?', const=True, help="Use cooked assets from work area (debug|release). Defaults to build type.")
     parser.add_argument("--release", action="store_true", help="Build release version (standard menu, etc.)")
     parser.add_argument("--no-assets", action="store_true", help="Only sync binaries and extras, skip main assets")
+    parser.add_argument("--no-cdi", action="store_true", help="Skip CDI generation")
     args = parser.parse_args()
 
     project_root = os.path.abspath(os.path.join(SCRIPT_DIR, "../../../../../"))
@@ -224,8 +225,11 @@ def main():
     copy_binaries(project_root, args.out, is_debug=not args.release)
     copy_extra_stuff(project_root, source_dir, args.out, is_debug=not args.release, use_baseq2=(not args.cooked))
     
-    cdi_name = "makroncast_release.cdi" if args.release else "makroncast_debug.cdi"
-    package_cdi(project_root, args.out, cdi_name)
+    if not args.no_cdi:
+        cdi_name = "makroncast_release.cdi" if args.release else "makroncast_debug.cdi"
+        package_cdi(project_root, args.out, cdi_name)
+    else:
+        print("===> [SKIP] CDI generation skipped by --no-cdi")
 
 if __name__ == "__main__":
     main()

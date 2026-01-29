@@ -571,7 +571,7 @@ CL_DownloadFilter(const char *filename)
 		return true;
 	}
 
-	char *nodownload = strdup(cl_nodownload_list->string);
+	char *nodownload = Mem_StrDup(cl_nodownload_list->string);
 	char *nodownload_token = strtok(nodownload, " ");
 	while (nodownload_token != NULL)
 	{
@@ -579,12 +579,12 @@ CL_DownloadFilter(const char *filename)
 		if (Q_strcasestr(filename, nodownload_token))
 		{
 			Com_Printf("Filename is filtered by cl_nodownload_list: %s\n", filename);
-			free(nodownload);
+			Mem_Free(nodownload);
 			return true;
 		}
 		nodownload_token = strtok(NULL, " ");
 	}
-	free(nodownload);
+	Mem_Free(nodownload);
 
 	return false;
 }

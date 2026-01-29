@@ -699,7 +699,7 @@ SV_ClearBaselines(void)
 {
 	if (sv.baselines)
 	{
-		Z_Free(sv.baselines);
+		Mem_Free(sv.baselines);
 		sv.baselines = NULL;
 	}
 
@@ -729,18 +729,18 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 
 	StringList_Free(&sv.configstrings_overflow);
 	SV_ClearBaselines();
-	memset(&sv, 0, sizeof(sv));
+	Mem_Set(&sv, 0, sizeof(sv));
 	Com_SetServerState(sv.state);
 
 	/* free server static data */
 	if (svs.clients)
 	{
-		Z_Free(svs.clients);
+		Mem_Free(svs.clients);
 	}
 
 	if (svs.client_entities)
 	{
-		Z_Free(svs.client_entities);
+		Mem_Free(svs.client_entities);
 	}
 
 	if (svs.demofile)
@@ -748,5 +748,5 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		fclose(svs.demofile);
 	}
 
-	memset(&svs, 0, sizeof(svs));
+	Mem_Set(&svs, 0, sizeof(svs));
 }

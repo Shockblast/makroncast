@@ -99,7 +99,7 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, size_t size,
 			lightstep[j] = lighttemp >> level;
 		}
 
-		memcpy(light, lightright, sizeof(light3_t));
+		Mem_Copy(light, lightright, sizeof(light3_t));
 
 		for (b=(size-1); b>=0; b--)
 		{
@@ -137,8 +137,8 @@ R_DrawSurfaceBlock8_anymip (int level, int surfrowbytes)
 		light3_t	lightleftstep, lightrightstep;
 
 		// FIXME: use delta rather than both right and left, like ASM?
-		memcpy(lightleft, r_lightptr, sizeof(light3_t));
-		memcpy(lightright, r_lightptr + 3, sizeof(light3_t));
+		Mem_Copy(lightleft, r_lightptr, sizeof(light3_t));
+		Mem_Copy(lightright, r_lightptr + 3, sizeof(light3_t));
 		r_lightptr += r_lightwidth * 3;
 		for(i=0; i<3; i++)
 		{
@@ -285,14 +285,15 @@ R_InitCaches (void)
 	Com_DPrintf("%ik surface cache.\n", size / 1024);
 
 	sc_size = size;
-	sc_base_unaligned = Z_TagMalloc(size + 64, TAG_RENDERER);
-	if (!sc_base_unaligned)
+	sc_base = Z_TagMalloc(size, TAG_RENDERER);
+
+	if (!sc_base)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate cache.", __func__);
 		// code never returns after ERR_FATAL
 		return;
 	}
-	sc_base = (surfcache_t *)(((unsigned long)sc_base_unaligned + 63) & ~63);
+
 	sc_rover = sc_base;
 
 	sc_base->next = NULL;

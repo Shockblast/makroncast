@@ -148,7 +148,7 @@ Con_ToggleChat_f(void)
 void
 Con_Clear_f(void)
 {
-	memset(con.text, ' ', CON_TEXTSIZE);
+	Mem_Set(con.text, ' ', CON_TEXTSIZE);
 }
 
 /*
@@ -212,7 +212,7 @@ Con_Dump_f(void)
 	for ( ; l <= con.current; l++)
 	{
 		line = con.text + (l % con.totallines) * con.linewidth;
-		memcpy(buffer, line, con.linewidth);
+		Mem_Copy(buffer, line, con.linewidth);
 
 		for (x = con.linewidth - 1; x >= 0; x--)
 		{
@@ -293,11 +293,11 @@ Con_CheckResize(void)
 		width = 38;
 		con.linewidth = width;
 		con.totallines = CON_TEXTSIZE / con.linewidth;
-		memset(con.text, ' ', CON_TEXTSIZE);
+		Mem_Set(con.text, ' ', CON_TEXTSIZE);
 	}
 	else
 	{
-		tbuf = Z_TagMalloc(CON_TEXTSIZE, TAG_UI);
+		tbuf = Mem_AllocTagged(CON_TEXTSIZE, TAG_UI);
 		oldwidth = con.linewidth;
 		con.linewidth = width;
 		oldtotallines = con.totallines;
@@ -316,8 +316,8 @@ Con_CheckResize(void)
 			numchars = con.linewidth;
 		}
 
-		memcpy(tbuf, con.text, CON_TEXTSIZE);
-		memset(con.text, ' ', CON_TEXTSIZE);
+		Mem_Copy(tbuf, con.text, CON_TEXTSIZE);
+		Mem_Set(con.text, ' ', CON_TEXTSIZE);
 
 		for (i = 0; i < numlines; i++)
 		{
@@ -330,7 +330,7 @@ Con_CheckResize(void)
 		}
 
 		Con_ClearNotify();
-		Z_Free(tbuf);
+		Mem_Free(tbuf);
 	}
 
 	con.current = con.totallines - 1;
@@ -341,7 +341,7 @@ void
 Con_Init(void)
 {
 	con.linewidth = -1;
-	con.text = Z_TagMalloc(CON_TEXTSIZE, TAG_UI);
+	con.text = Mem_AllocTagged(CON_TEXTSIZE, TAG_UI);
 
 	Con_CheckResize();
 
@@ -370,7 +370,7 @@ Con_Linefeed(void)
 	}
 
 	con.current++;
-	memset(&con.text[(con.current % con.totallines) * con.linewidth],
+	Mem_Set(&con.text[(con.current % con.totallines) * con.linewidth],
 			' ', con.linewidth);
 }
 
@@ -750,7 +750,7 @@ Con_DrawConsole(float frac)
 		if (strlen(text) > i)
 		{
 			y = x - i - 11;
-			memcpy(dlbar, text, i);
+			Mem_Copy(dlbar, text, i);
 			dlbar[i] = 0;
 			strcat(dlbar, "...");
 		}

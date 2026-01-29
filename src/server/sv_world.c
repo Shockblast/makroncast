@@ -126,7 +126,7 @@ SV_CreateAreaNode(int depth, vec3_t mins, vec3_t maxs)
 void
 SV_ClearWorld(void)
 {
-	memset(sv_areanodes, 0, sizeof(sv_areanodes));
+	Mem_Set(sv_areanodes, 0, sizeof(sv_areanodes));
 	sv_numareanodes = 0;
 	SV_CreateAreaNode(0, sv.models[1]->mins, sv.models[1]->maxs);
 }
@@ -687,7 +687,7 @@ SV_Trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end,
 		maxs = vec3_origin;
 	}
 
-	memset(&clip, 0, sizeof(moveclip_t));
+	Mem_Set(&clip, 0, sizeof(moveclip_t));
 
 	/* clip to world */
 	clip.trace = CM_BoxTrace(start, end, mins, maxs, 0, contentmask);

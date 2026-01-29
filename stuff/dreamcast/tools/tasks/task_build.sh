@@ -11,7 +11,7 @@ function task_soft {
 	fi
 	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
 	echo "===> Syncing binaries to mirror ($TYPE)..."
-	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS"
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
 }
 
 function task_gl {
@@ -25,7 +25,7 @@ function task_gl {
 	fi
 	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
 	echo "===> Syncing binaries to mirror ($TYPE)..."
-	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS"
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
 }
 
 function task_launcher {
@@ -34,12 +34,12 @@ function task_launcher {
 	echo "===> Syncing launcher to mirrors..."
 	# Sync to both mirrors to be safe if a type isn't specified, or just requested one
 	if [ "$TYPE" == "all" ]; then
-		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
-		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
 	elif [ "$TYPE" == "debug" ]; then
-		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
 	else
-		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
 	fi
 }
 
@@ -50,13 +50,13 @@ function task_compile {
 			echo "===> Compiling ALL binaries (DEBUG)..."
 			"$DEV_DIR/enter_container.sh" "make debug.soft debug.gl launcher"
 			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug"
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
 			;;
 		*)
 			echo "===> Compiling ALL binaries (RELEASE)..."
 			"$DEV_DIR/enter_container.sh" "make soft gl launcher"
 			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release"
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
 			;;
 	esac
 }

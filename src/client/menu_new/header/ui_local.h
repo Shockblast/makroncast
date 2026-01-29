@@ -15,7 +15,7 @@
 // #define UI_Mallocz(s)	   Z_TagMalloc(s, TAG_GAME); memset(s, 0, sizeof(*s)) // INVALID MACRO
 static inline void *UI_Mallocz(size_t size) {
 	void *ptr = Z_TagMalloc(size, TAG_GAME);
-	if (ptr) memset(ptr, 0, size);
+	if (ptr) Mem_Set(ptr, 0, size);
 	return ptr;
 }
 #define UI_CopyString(s)	CopyString(s) // Use Yamagi's CopyString or implement a wrapper
@@ -140,7 +140,7 @@ typedef struct menuFrameWork_s {
 	void (*expose)(struct menuFrameWork_s *);
 	void (*draw)(struct menuFrameWork_s *);
 	void (*size)(struct menuFrameWork_s *);
-	void (*free)(struct menuFrameWork_s *);
+	void (*release)(struct menuFrameWork_s *);
 	menuSound_t (*keydown)(struct menuFrameWork_s *, int);
 
 	struct {

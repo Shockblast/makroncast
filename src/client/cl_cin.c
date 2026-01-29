@@ -164,13 +164,13 @@ Huff1TableInit(void)
 	byte counts[256];
 	int numhnodes;
 
-	cin.hnodes1 = Z_Malloc(256 * 256 * 2 * 4);
-	memset(cin.hnodes1, 0, 256 * 256 * 2 * 4);
+	cin.hnodes1 = Mem_Alloc(256 * 256 * 2 * 4);
+	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * 4);
 
 	for (prev = 0; prev < 256; prev++)
 	{
-		memset(cin.h_count, 0, sizeof(cin.h_count));
-		memset(cin.h_used, 0, sizeof(cin.h_used));
+		Mem_Set(cin.h_count, 0, sizeof(cin.h_count));
+		Mem_Set(cin.h_used, 0, sizeof(cin.h_used));
 
 		/* read a row of counts */
 		FS_Read(counts, sizeof(counts), cl.cinematic_file);
@@ -555,13 +555,12 @@ SCR_LoadHiColor(const char* namewe, const char *ext, int *width, int *height,
 	{
 		/* pcx file could have palette */
 		*palette = Z_Malloc(768);
-		memcpy(*palette, palette_in, 768);
-		free(palette_in);
+		Z_Free(palette_in);
 	}
 
-	pic = Z_Malloc(cin.height * cin.width * (*bitsPerPixel) / 8);
-	memcpy(pic, data, cin.height * cin.width * (*bitsPerPixel) / 8);
-	free(data);
+	pic = Mem_Alloc(cin.height * cin.width * (*bitsPerPixel) / 8);
+	Mem_Copy(pic, data, cin.height * cin.width * (*bitsPerPixel) / 8);
+	Z_Free(data);
 
 	return pic;
 }
@@ -595,8 +594,8 @@ SCR_PlayCinematic(char *arg)
 		r_retexturing = Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
 
 		/* Remove the extension */
-		memset(namewe, 0, 256);
-		memcpy(namewe, name, strlen(name) - strlen(dot));
+		Mem_Set(namewe, 0, 256);
+		Mem_Copy(namewe, name, strlen(name) - strlen(dot));
 
 		if (r_retexturing->value)
 		{
@@ -637,7 +636,7 @@ SCR_PlayCinematic(char *arg)
 		}
 		else if (palette)
 		{
-			memcpy(cl.cinematicpalette, palette, sizeof(cl.cinematicpalette));
+			Mem_Copy(cl.cinematicpalette, palette, sizeof(cl.cinematicpalette));
 			Z_Free(palette);
 		}
 

@@ -117,7 +117,8 @@ R_InitSkyBox (model_t *loadmodel)
 		|| loadmodel->numedges > MAX_MAP_EDGES)
 		ri.Sys_Error (ERR_DROP, "InitSkyBox: map overflow");
 
-	memset (r_skyfaces, 0, 6*sizeof(*r_skyfaces));
+	Mem_Set (r_skyfaces, 0, 6*sizeof(*r_skyfaces));
+
 	for (i=0 ; i<6 ; i++)
 	{
 		r_skyplanes[i].normal[skybox_planes[i*2]] = 1;

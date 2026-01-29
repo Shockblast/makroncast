@@ -449,7 +449,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 	}
 
 	init = false;
-	memset(&st, 0, sizeof(st));
+	Mem_Set(&st, 0, sizeof(st));
 
 	/* go through all the dictionary pairs */
 	while (1)
@@ -500,7 +500,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 
 	if (!init)
 	{
-		memset(ent, 0, sizeof(*ent));
+		Mem_Set(ent, 0, sizeof(*ent));
 	}
 
 	return data;
@@ -614,8 +614,8 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	gi.FreeTags(TAG_LEVEL);
 
-	memset(&level, 0, sizeof(level));
-	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
+	Mem_Set(&level, 0, sizeof(level));
+	Mem_Set(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
 
 	Q_strlcpy(level.mapname, mapname, sizeof(level.mapname));
 	Q_strlcpy(game.spawnpoint, spawnpoint, sizeof(game.spawnpoint));
@@ -705,7 +705,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	/* in case the last entity in the entstring has spawntemp fields */
-	memset(&st, 0, sizeof(st));
+	Mem_Set(&st, 0, sizeof(st));
 
 	gi.dprintf("%i entities inhibited.\n", inhibit);
 

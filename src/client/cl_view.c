@@ -175,7 +175,7 @@ V_TestEntities(void)
 	entity_t *ent;
 
 	r_numentities = 32;
-	memset(r_entities, 0, sizeof(r_entities));
+	Mem_Set(r_entities, 0, sizeof(r_entities));
 
 	for (i = 0; i < r_numentities; i++)
 	{
@@ -204,7 +204,7 @@ V_TestLights(void)
 	int i;
 
 	r_numdlights = 32;
-	memset(r_dlights, 0, sizeof(r_dlights));
+	Mem_Set(r_dlights, 0, sizeof(r_dlights));
 
 	for (i = 0; i < r_numdlights; i++)
 	{

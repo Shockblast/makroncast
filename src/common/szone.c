@@ -29,7 +29,7 @@
 void
 SZ_Init(sizebuf_t *buf, byte *data, int length)
 {
-	memset(buf, 0, sizeof(*buf));
+	Mem_Zero(buf, sizeof(*buf));
 	buf->data = data;
 	buf->maxsize = length;
 }
@@ -74,7 +74,7 @@ void
 SZ_Write(sizebuf_t *buf, const void *data, int length)
 {
 	if(length > 0)
-		memcpy(SZ_GetSpace(buf, length), data, length);
+		Mem_Copy(SZ_GetSpace(buf, length), data, length);
 }
 
 void
@@ -88,16 +88,16 @@ SZ_Print(sizebuf_t *buf, const char *data)
 	{
 		if (buf->data[buf->cursize - 1])
 		{
-			memcpy((byte *)SZ_GetSpace(buf, len), data, len); /* no trailing 0 */
+			Mem_Copy((byte *)SZ_GetSpace(buf, len), data, len); /* no trailing 0 */
 		}
 		else
 		{
-			memcpy((byte *)SZ_GetSpace(buf, len - 1) - 1, data, len); /* write over trailing 0 */
+			Mem_Copy((byte *)SZ_GetSpace(buf, len - 1) - 1, data, len); /* write over trailing 0 */
 		}
 	}
 	else
 	{
-		memcpy((byte *)SZ_GetSpace(buf, len), data, len);
+		Mem_Copy((byte *)SZ_GetSpace(buf, len), data, len);
 	}
 }
 

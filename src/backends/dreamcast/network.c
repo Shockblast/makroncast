@@ -48,7 +48,7 @@ typedef struct {
 
 void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
     qsockaddr_in *qs = (qsockaddr_in *)s;
-    memset(qs, 0, sizeof(*qs));
+    Mem_Set(qs, 0, sizeof(*qs));
     
     qs->sin_family = AF_INET; // 1 en KOS
     qs->sin_port = a->port;
@@ -56,7 +56,7 @@ void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
     if (a->type == NA_BROADCAST) {
         qs->sin_addr = 0xffffffff;
     } else if (a->type == NA_IP) {
-        memcpy(&qs->sin_addr, a->ip, 4);
+        Mem_Copy(&qs->sin_addr, a->ip, 4);
     } else if (a->type == NA_LOOPBACK) {
         qs->sin_addr = htonl(INADDR_LOOPBACK);
     }
@@ -64,15 +64,15 @@ void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
 
 void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
     qsockaddr_in *qs = (qsockaddr_in *)s;
-    memset(a, 0, sizeof(*a));
+    Mem_Set(a, 0, sizeof(*a));
     a->type = NA_IP;
-    memcpy(a->ip, &qs->sin_addr, 4);
+    Mem_Copy(a->ip, &qs->sin_addr, 4);
     a->port = qs->sin_port;
 }
 
 void NET_Init() {
     /* Initialize local address as Loopback */
-    memset(&net_local_adr, 0, sizeof(net_local_adr));
+    Mem_Set(&net_local_adr, 0, sizeof(net_local_adr));
     net_local_adr.type = NA_LOOPBACK;
     net_local_adr.port = htons(PORT_SERVER);
 }
@@ -135,7 +135,7 @@ qboolean NET_StringToSockaddr(const char *s, struct sockaddr_in *sadr) {
         ports = colon + 1;
         port = atoi(ports);
     }
-    memset(sadr, 0, sizeof(*sadr));
+    Mem_Set(sadr, 0, sizeof(*sadr));
     sadr->sin_family = AF_INET;
     if (!strcmp(addrs, "localhost")) {
         sadr->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -149,7 +149,7 @@ qboolean NET_StringToSockaddr(const char *s, struct sockaddr_in *sadr) {
 
 qboolean NET_StringToAdr(const char *s, netadr_t *a) {
     struct sockaddr_in sadr;
-    memset(a, 0, sizeof(*a));
+    Mem_Set(a, 0, sizeof(*a));
     if (!strcmp(s, "localhost")) {
         a->type = NA_LOOPBACK;
         return true;
@@ -179,10 +179,10 @@ qboolean NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_mes
     if (loop->get >= loop->send) return false;
     i = loop->get & (MAX_LOOPBACK - 1);
     loop->get++;
-    memcpy(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
+    Mem_Copy(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
     net_message->cursize = loop->msgs[i].datalen;
     
-    memset(net_from, 0, sizeof(*net_from));
+    Mem_Set(net_from, 0, sizeof(*net_from));
     net_from->type = NA_LOOPBACK;
     
     return true;
@@ -193,7 +193,7 @@ void NET_SendLoopPacket(netsrc_t sock, int length, void *data, netadr_t to) {
     loopback_t *loop = &loopbacks[sock ^ 1];
     i = loop->send & (MAX_LOOPBACK - 1);
     loop->send++;
-    memcpy(loop->msgs[i].data, data, length);
+    Mem_Copy(loop->msgs[i].data, data, length);
     loop->msgs[i].datalen = length;
 }
 
@@ -277,7 +277,7 @@ int NET_Socket(char *net_interface, int port, netsrc_t type) {
     qsockaddr_in addr;
     int opt = 1;
 
-    memset(&addr, 0, sizeof(addr));
+    Mem_Set(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port == PORT_ANY ? 0 : port);
 

@@ -15,7 +15,12 @@ function task_debug {
 			echo "Error: build/makroncast_soft_debug.elf not found."
 			exit 1
 	fi
-	gdb-multiarch -ex "set arch sh4" -ex "set endian little" -ex "target remote $GDB_HOST:$GDB_PORT" build/makroncast_soft_debug.elf
+	gdb-multiarch \
+		-ex "set arch sh4" \
+		-ex "set endian little" \
+		-ex "set can-use-hw-watchpoints 0" \
+		-ex "target remote $GDB_HOST:$GDB_PORT" \
+		build/makroncast_soft_debug.elf
 }
 
 function task_shell {

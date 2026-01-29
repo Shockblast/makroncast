@@ -96,10 +96,10 @@ R_BeginEdgeFrame (void)
 
 	if ((r_refdef.vrectbottom - r_refdef.vrect.y) > 0)
 	{
-		memset(newedges + r_refdef.vrect.y, 0,
-			(r_refdef.vrectbottom - r_refdef.vrect.y) * sizeof(edge_t*));
-		memset(removeedges + r_refdef.vrect.y, 0,
-			(r_refdef.vrectbottom - r_refdef.vrect.y) * sizeof(edge_t*));
+		Mem_Set(newedges + r_refdef.vrect.y, 0,
+			r_refdef.vrect.height * sizeof(edge_t *));
+		Mem_Set(removeedges + r_refdef.vrect.y, 0,
+			r_refdef.vrect.height * sizeof(edge_t *));
 	}
 }
 
@@ -767,7 +767,7 @@ D_FlatFillSurface (surf_t *surf, pixel_t color)
 		pixel_t   *pdest;
 
 		pdest = d_viewbuffer + vid_buffer_width*span->v + span->u;
-		memset(pdest,  color&0xFF, span->count * sizeof(pixel_t));
+		Mem_Set(pdest,  color&0xFF, span->count * sizeof(pixel_t));
 	}
 }
 

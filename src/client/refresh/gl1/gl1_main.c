@@ -1500,7 +1500,7 @@ RI_Init(void)
 #endif
 
 	GetPCXPalette (&colormap, d_8to24table);
-	free(colormap);
+	Z_Free(colormap);
 
 	R_Register();
 

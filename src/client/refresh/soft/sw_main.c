@@ -92,7 +92,7 @@ model_t		*r_worldmodel;
 pixel_t		*r_warpbuffer;
 
 swstate_t sw_state;
-void *sc_base_unaligned;
+
 
 void	*colormap;
 float	r_time1;
@@ -398,7 +398,7 @@ R_InitTurb (int width)
 {
 	int		i;
 
-	memset(blanktable, 0, (width+CYCLE) * sizeof(int));
+	Mem_Zero(blanktable, (width+CYCLE) * sizeof(int));
 	for (i = 0; i < (width+CYCLE); i++)
 	{
 		sintable[i] = AMP + sin(i*3.14159*2/CYCLE)*AMP;
@@ -528,7 +528,7 @@ RE_Init(void)
 		if (!vid_colormap)
 			ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't allocate vid_colormap/alphamap");
 		
-		memcpy(vid_colormap, temp_cmap, 16384);
+		Mem_Copy(vid_colormap, temp_cmap, 16384);
 		vid_alphamap = vid_colormap + 16384;
 		R_InitAlphaMap();
 		
@@ -572,7 +572,7 @@ RE_Shutdown (void)
 	if (sc_base)
 	{
 		D_FlushCaches ();
-		Z_Free (sc_base);
+		Z_Free(sc_base);
 		sc_base = NULL;
 	}
 
@@ -633,10 +633,10 @@ R_ClearMapBuffers (void)
 	if (triangle_spans) { Z_Free(triangle_spans); triangle_spans = NULL; }
 	if (edge_basespans) { Z_Free(edge_basespans); edge_basespans = NULL; }
 	// Free surface cache
-	if (sc_base_unaligned) {
+	// Free surface cache
+	if (sc_base) {
 		D_FlushCaches();
-		Z_Free(sc_base_unaligned);
-		sc_base_unaligned = NULL;
+		Z_Free(sc_base);
 		sc_base = NULL;
 	}
 	
@@ -1514,7 +1514,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	// TODO: rearrange code same as in GL*_DrawWorld?
 	/* auto cycle the world frame for texture animation */
-	memset(&ent, 0, sizeof(ent));
+	Mem_Set(&ent, 0, sizeof(ent));
 	ent.frame = (int)(r_newrefdef.time * 2);
 
 	// Build the Global Edge Table and render it via the Active Edge Table
@@ -1602,7 +1602,7 @@ R_InitGraphics( int width, int height )
 	// free z buffer
 	if ( d_pzbuffer )
 	{
-		free(d_pzbuffer);
+		Z_Free(d_pzbuffer);
 		d_pzbuffer = NULL;
 	}
 
@@ -1610,11 +1610,11 @@ R_InitGraphics( int width, int height )
 	if ( sc_base )
 	{
 		D_FlushCaches();
-		free(sc_base);
+		Z_Free(sc_base);
 		sc_base = NULL;
 	}
 
-	d_pzbuffer = malloc(width * height * sizeof(zvalue_t));
+	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zvalue_t), TAG_RENDERER);
 
 	R_InitCaches();
 
@@ -1630,7 +1630,12 @@ static void
 RE_BeginFrame(float camera_separation)
 {
 	/* pallete without changes */
-	palette_changed = false;
+	palette_changed = true; // Force update for debugging
+    
+    // Diagnostic: Clear screen to RED to verify VRAM transfer
+    if (vid_buffer) {
+        Mem_Set(vid_buffer, 0x01, vid_buffer_width * vid_buffer_height); // Index 1 is often Red-ish or visible
+    }
 	/* run without speed optimization */
 	fastmoving = false;
 	/* texture could redraw */
@@ -1651,7 +1656,7 @@ RE_BeginFrame(float camera_separation)
 		// we need redraw everything
 		VID_WholeDamageBuffer();
 		// and backbuffer should be zeroed
-		memset(swap_buffers + ((swap_current + 1)&1), 0,
+		Mem_Set(swap_buffers + ((swap_current + 1)&1), 0,
 			vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
 
 		vid_gamma->modified = false;
@@ -1689,14 +1694,13 @@ RE_SetMode(void)
 	pvr_u_max = (float)vid.width / (float)pvr_tex_w;
 	pvr_v_max = (float)vid.height / (float)pvr_tex_h;
 
-	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2);
-	if (!pvr_tex_ptr) {
-		ri.Sys_Error(ERR_FATAL, "RE_SetMode: Couldn't allocate PVR memory for frame texture (%dx%d)", pvr_tex_w, pvr_tex_h);
+	// Note: pvr_tex_ptr allocation moved to SWimp_CreateRender to avoid double-allocation/leaks
+	
+	// Configure Store Queues for VRAM (using the shared pointer)
+	if (pvr_tex_ptr) {
+		QACR0 = ((((unsigned int)pvr_tex_ptr) >> 26) << 2) & 0x1c;
+		QACR1 = ((((unsigned int)pvr_tex_ptr) >> 26) << 2) & 0x1c;
 	}
-
-	// Configure Store Queues for VRAM
-	QACR0 = ((((unsigned int)pvr_tex_ptr) >> 26) << 2) & 0x1c;
-	QACR1 = ((((unsigned int)pvr_tex_ptr) >> 26) << 2) & 0x1c;
 
 	return true;
 }
@@ -2008,7 +2012,7 @@ GetRefAPI(refimport_t imp)
 
 	// No SDL version check needed.
 
-	memset(&refexport, 0, sizeof(refexport_t));
+	Mem_Set(&refexport, 0, sizeof(refexport_t));
 	ri = imp;
 
 	refexport.api_version = API_VERSION;
@@ -2239,7 +2243,7 @@ RE_BufferDifferenceEnd(int vmin, int vmax)
 static void
 RE_CleanFrame(void)
 {
-	memset(swap_buffers, 0,
+	Mem_Set(swap_buffers, 0,
 		vid_buffer_height * vid_buffer_width * sizeof(pixel_t) * 2);
 
 	// All changes flushed
@@ -2257,14 +2261,10 @@ RE_FlushFrame(int vmin, int vmax)
 	Metrics_End();
 
     // -----------------------------------------------------------------------
-    // VRAM DOUBLE BUFFERING
+    // SINGLE BUFFER VRAM STRATEGY (Save Memory)
     // -----------------------------------------------------------------------
-    static int vram_page = 0;
-    vram_page ^= 1; // Toggle Page 0/1
-
     // Target RGB565: 2 bytes per pixel
-    uint32_t tex_size = pvr_tex_w * pvr_tex_h * 2;
-    uint16_t *vram_target = (uint16_t *)pvr_tex_ptr + (vram_page * (tex_size / 2));
+    uint16_t *vram_target = (uint16_t *)pvr_tex_ptr;
     
     if (!pvr_tex_ptr) return;
 
@@ -2273,7 +2273,7 @@ RE_FlushFrame(int vmin, int vmax)
     
     const uint16_t *lut = d_8to16table;
     
-    // Store Queue Setup (Re-enabling critical bits)
+    // Store Queue Setup
     volatile uint32_t *sq_base = (volatile uint32_t *)0xe0000000;
 	uint32_t dest_addr_base = (uint32_t)vram_target;
     QACR0 = QACR1 = ((((uint32_t)dest_addr_base) >> 26) << 2) & 0x1c;
@@ -2283,7 +2283,7 @@ RE_FlushFrame(int vmin, int vmax)
         uint32_t *src_row = (uint32_t *)(vid_buffer + (y * w));
         uint32_t line_dest = dest_addr_base + (y * pvr_tex_w * 2);
 
-        // Convert 8-bit to 16-bit RGB565 via local LUT for max speed
+        // Convert 8-bit to 16-bit RGB565 via local LUT
         for (int i = 0; i < (w / 16); i++) {
             uint32_t block_offset = line_dest + (i * 32);
             volatile uint32_t *sq_ptr = (volatile uint32_t *)(sq_base + ((block_offset & 0x03ffffe0) >> 2));
@@ -2294,7 +2294,6 @@ RE_FlushFrame(int vmin, int vmax)
             uint32_t s3 = src_row[3];
             src_row += 4;
             
-            // Unpack and Convert 16 pixels per loop iteration
             sq_ptr[0] = (lut[(uint8_t)(s0 >> 8)] << 16) | lut[(uint8_t)s0];
             sq_ptr[1] = (lut[(uint8_t)(s0 >> 24)] << 16) | lut[(uint8_t)(s0 >> 16)];
             sq_ptr[2] = (lut[(uint8_t)(s1 >> 8)] << 16) | lut[(uint8_t)s1];
@@ -2534,16 +2533,16 @@ SWimp_CreateRender(int width, int height)
     pvr_tex_h = NextPowerOfTwo(height);
     
     // Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
-    // DOUBLE BUFFERING: Allocate * 4 bytes (2 frames)
+    // SINGLE BUFFER: Only allocate what is needed for one page
     if (pvr_tex_ptr) {
         pvr_mem_free(pvr_tex_ptr);
     }
-    pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 4);
+    pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2);
     
     if (!pvr_tex_ptr) {
          Com_Printf("SWimp: Failed to allocate PVR VRAM\n");
     } else {
-         Com_Printf("SWimp: PVR Init OK. Tex sized %dx%d (x2 Pages) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
+         Com_Printf("SWimp: PVR Init OK. Tex sized %dx%d (Single Page) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
          vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
          DC_Debug("DEBUG: SWimp_CreateRender: vram_s set to %p\n", vram_s);
     }
@@ -2614,7 +2613,7 @@ SWimp_CreateRender(int width, int height)
 	vid_polygon_spans = Z_TagMalloc(sizeof(espan_t) * (height + 1), TAG_RENDERER);
 
 	/* Use nontransparent white as default value */
-	memset(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));
+	Mem_Set(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));
 
 	R_GammaCorrectAndSetPalette( d_8to24table );
 }
@@ -2636,7 +2635,7 @@ static void
 R_ScreenShot_f(void)
 {
 	int x, y;
-	byte *buffer = malloc(vid_buffer_width * vid_buffer_height * 3);
+	byte *buffer = Z_TagMalloc(vid_buffer_width * vid_buffer_height * 3, TAG_TEMP);
 	const unsigned char *palette = sw_state.currentpalette;
 
 	if (!buffer)
@@ -2658,5 +2657,5 @@ R_ScreenShot_f(void)
 
 	ri.Vid_WriteScreenshot(vid_buffer_width, vid_buffer_height, 3, buffer);
 
-	free(buffer);
+	Z_Free(buffer);
 }

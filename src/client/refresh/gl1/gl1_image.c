@@ -765,7 +765,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 			goto done;
 		}
 
-		memcpy(scaled, data, width * height * 4);
+		Mem_Copy(scaled, data, width * height * 4);
 	}
 	else
 	{
@@ -894,7 +894,7 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 	}
 	else
 	{
-		unsigned *trans = malloc(s * sizeof(unsigned));
+		unsigned *trans = Z_TagMalloc(s * sizeof(unsigned), TAG_TEMP);
 
 		for (int i = 0; i < s; i++)
 		{
@@ -934,7 +934,7 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 		}
 
 		qboolean ret = R_Upload32(trans, width, height, mipmap);
-		free(trans);
+		Z_Free(trans);
 		return ret;
 	}
 }
@@ -1056,7 +1056,7 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 				if (!nolerp && (vid.height >= 240 * 3))
 					scale = 3;
 
-				image_converted = malloc(width * height * scale * scale);
+				image_converted = Z_TagMalloc(width * height * scale * scale, TAG_TEMP);
 				if (!image_converted)
 					return NULL;
 
@@ -1069,7 +1069,7 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 				image->has_alpha = R_Upload8(image_converted, width * scale, height * scale,
 							(image->type != it_pic && image->type != it_sky),
 							image->type == it_sky);
-				free(image_converted);
+				Z_Free(image_converted);
 			}
 			else
 			{
@@ -1155,7 +1155,7 @@ R_FindImage(const char *originname, imagetype_t type)
 		return NULL;
 	}
 
-	memcpy(namewe, name, len);
+	Mem_Copy(namewe, name, len);
 	namewe[len] = 0;
 
 	/* look for it */
@@ -1283,7 +1283,7 @@ R_InitImages(void)
 
 	// FIXME: I think this is redundant - RI_Init() already calls that!
 	GetPCXPalette (&colormap, d_8to24table);
-	free(colormap);
+	Z_Free(colormap);
 
 	if (gl_config.palettedtexture)
 	{

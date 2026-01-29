@@ -39,7 +39,7 @@ int lastofs;
 void
 CL_ClearLightStyles(void)
 {
-	memset(cl_lightstyle, 0, sizeof(cl_lightstyle));
+	Mem_Set(cl_lightstyle, 0, sizeof(cl_lightstyle));
 	lastofs = -1;
 }
 
@@ -113,7 +113,7 @@ cdlight_t cl_dlights[MAX_DLIGHTS];
 void
 CL_ClearDlights(void)
 {
-	memset(cl_dlights, 0, sizeof(cl_dlights));
+	Mem_Set(cl_dlights, 0, sizeof(cl_dlights));
 }
 
 cdlight_t *

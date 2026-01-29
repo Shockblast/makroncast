@@ -25,9 +25,9 @@
  * =======================================================================
  */
 
+#include <kos.h>
 #include "../../common/header/common.h"
 #include "header/ref.h"
-#include <kos.h>
 
 float glimp_refreshRate = -1.0f;
 

@@ -271,7 +271,7 @@ EndDMLevel(void)
 	/* see if it's in the map list */
 	if (*sv_maplist->string)
 	{
-		s = strdup(sv_maplist->string);
+		s = Mem_StrDupTagged(sv_maplist->string, TAG_GAME);
 		f = NULL;
 		t = strtok(s, seps);
 
@@ -298,7 +298,7 @@ EndDMLevel(void)
 					BeginIntermission(CreateTargetChangeLevel(t));
 				}
 
-				free(s);
+				Z_Free(s);
 				return;
 			}
 
@@ -310,7 +310,7 @@ EndDMLevel(void)
 			t = strtok(NULL, seps);
 		}
 
-		free(s);
+		Z_Free(s);
 	}
 
 	if (level.nextmap[0]) /* go to a specific map */

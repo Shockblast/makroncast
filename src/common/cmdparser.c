@@ -113,7 +113,7 @@ Cbuf_InsertText(char *text)
 	if (templen)
 	{
 		temp = Z_Malloc(templen);
-		memcpy(temp, cmd_text.data, templen);
+		Mem_Copy(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
 	else
@@ -135,7 +135,7 @@ Cbuf_InsertText(char *text)
 void
 Cbuf_CopyToDefer(void)
 {
-	memcpy(defer_text_buf, cmd_text_buf, cmd_text.cursize);
+	Mem_Copy(defer_text_buf, cmd_text_buf, cmd_text.cursize);
 	defer_text_buf[cmd_text.cursize] = 0;
 	cmd_text.cursize = 0;
 }
@@ -214,12 +214,12 @@ Cbuf_Execute(void)
 
 		if (i > sizeof(line) - 1)
 		{
-			memcpy(line, text, sizeof(line) - 1);
+			Mem_Copy(line, text, sizeof(line) - 1);
 			line[sizeof(line) - 1] = 0;
 		}
 		else
 		{
-			memcpy(line, text, i);
+			Mem_Copy(line, text, i);
 			line[i] = 0;
 		}
 
@@ -234,7 +234,7 @@ Cbuf_Execute(void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			memmove(text, text + i, cmd_text.cursize);
+			Mem_Move(text, text + i, cmd_text.cursize);
 		}
 
 		/* execute the command line */
@@ -386,7 +386,7 @@ Cmd_Exec_f(void)
 	/* the file doesn't have a trailing 0, so we need to copy it off */
 	/* we also add a newline */
 	f2 = Z_Malloc(len + 2);
-	memcpy(f2, f, len);
+	Mem_Copy(f2, f, len);
 	f2[len] = '\n'; // make sure last line has a newline
 	f2[len+1] = '\0';
 
@@ -590,8 +590,8 @@ Cmd_MacroExpandString(char *text)
 			return NULL;
 		}
 
-		memcpy(temporary, scan, i);
-		memcpy(temporary + i, token, j);
+		Mem_Copy(temporary, scan, i);
+		Mem_Copy(temporary + i, token, j);
 		strcpy(temporary + i + j, start);
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));
@@ -849,7 +849,7 @@ Cmd_CompleteCommand(const char *partial)
 	}
 
 	// Z_Malloc ya inicializa a 0, pero este memset no hace daño.
-	memset(pmatch, 0, i * sizeof(char *));
+	Mem_Set(pmatch, 0, i * sizeof(char *));
 
 	i = 0;
 
@@ -950,7 +950,7 @@ Cmd_CompleteMapCommand(const char *partial)
 		const char **pmatch;
 		qboolean partialFillContinue = true;
 
-		memset(retval, 0, sizeof(retval));
+		Mem_Set(retval, 0, sizeof(retval));
 		len = strlen(partial);
 
 		pmatch = Z_Malloc(nMaps * sizeof(char*));

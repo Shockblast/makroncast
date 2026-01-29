@@ -28,6 +28,7 @@
 #define SV_SERVER_H
 
 #include "../../common/header/common.h"
+#include "../../common/header/memory.h"
 #include "../../game/header/game.h"
 
 #define MAX_MASTERS 8

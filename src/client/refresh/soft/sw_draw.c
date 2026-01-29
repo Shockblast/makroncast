@@ -210,7 +210,7 @@ RE_Draw_StretchPicImplementation (int x, int y, int w, int h, const image_t *pic
 			for (v=0 ; v<height ; v++, dest += vid_buffer_width)
 			{
 				int sv = (skip + v) * pic_height / h;
-				memcpy (dest, pic_pixels + sv*pic_width, w);
+				Mem_Copy (dest, pic_pixels + sv*pic_width, w);
 			}
 		}
 		else
@@ -243,7 +243,7 @@ RE_Draw_StretchPicImplementation (int x, int y, int w, int h, const image_t *pic
 					{
 						// go to next line
 						dest += vid_buffer_width;
-						memcpy (dest, dest_orig, w);
+						Mem_Copy (dest, dest_orig, w);
 					}
 					// skip updated lines
 					v += (picupscale - 1);
@@ -331,14 +331,14 @@ RE_Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *d
 
 	if (bits == 32)
 	{
-		image_scaled = malloc(cols * rows);
+		image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
 		R_Convert32To8bit(data, image_scaled, cols * rows, false);
 	}
 	else if (r_retexturing->value)
 	{
 		if (cols < (w / 3) || rows < (h / 3))
 		{
-			image_scaled = malloc(cols * rows * 9);
+			image_scaled = Z_TagMalloc(cols * rows * 9, TAG_TEMP);
 
 			scale3x(data, image_scaled, cols, rows);
 
@@ -347,7 +347,7 @@ RE_Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *d
 		}
 		else
 		{
-			image_scaled = malloc(cols * rows * 4);
+			image_scaled = Z_TagMalloc(cols * rows * 4, TAG_TEMP);
 
 			scale2x(data, image_scaled, cols, rows);
 
@@ -370,7 +370,7 @@ RE_Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *d
 
 	if (r_retexturing->value)
 	{
-		free(image_scaled);
+		Z_Free(image_scaled);
 	}
 }
 
@@ -488,7 +488,7 @@ RE_Draw_Fill (int x, int y, int w, int h, int c)
 
 	dest = vid_buffer + y * vid_buffer_width + x;
 	for (v=0 ; v<h ; v++, dest += vid_buffer_width)
-		memset(dest, c, w);
+		Mem_Set(dest, c, w);
 }
 //=============================================================================
 
