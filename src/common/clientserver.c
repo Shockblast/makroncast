@@ -102,9 +102,7 @@ Com_VPrintf(int print_level, const char *fmt, va_list argptr)
 			return;
 		}
 
-	#ifndef DEDICATED_ONLY
 		Con_Print(msg);
-	#endif
 
 		if ((msg[0] == 0x01 || msg[0] == 0x02) &&
 		    color_terminal && color_terminal->value)
@@ -261,9 +259,7 @@ Com_Error(int code, const char *fmt, ...)
 
 	if (code == ERR_DISCONNECT)
 	{
-#ifndef DEDICATED_ONLY
 		CL_Drop();
-#endif
 		recursive = false;
 		longjmp(abortframe, -1);
 	}
@@ -272,18 +268,14 @@ Com_Error(int code, const char *fmt, ...)
 		Com_Printf("********************\nERROR: %s\n********************\n",
 				msg);
 		SV_Shutdown(va("Server crashed: %s\n", msg), false);
-#ifndef DEDICATED_ONLY
 		CL_Drop();
-#endif
 		recursive = false;
 		longjmp(abortframe, -1);
 	}
 	else
 	{
 		SV_Shutdown(va("Server fatal crashed: %s\n", msg), false);
-#ifndef DEDICATED_ONLY
 		CL_Shutdown();
-#endif
 	}
 
 	if (logfile)
