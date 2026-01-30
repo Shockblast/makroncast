@@ -44,12 +44,7 @@ Mod_DecompressVis(const byte *in, int row)
 	if (!in)
 	{
 		/* no vis info, so make all visible */
-		while (row)
-		{
-			*out++ = 0xff;
-			row--;
-		}
-
+		Mem_Set(out, 0xff, row);
 		return decompressed;
 	}
 
@@ -64,11 +59,8 @@ Mod_DecompressVis(const byte *in, int row)
 		c = in[1];
 		in += 2;
 
-		while (c)
-		{
-			*out++ = 0;
-			c--;
-		}
+		Mem_Zero(out, c);
+		out += c;
 	}
 	while (out - decompressed < row);
 
@@ -83,7 +75,7 @@ Mod_RadiusFromBounds(const vec3_t mins, const vec3_t maxs)
 
 	for (i = 0; i < 3; i++)
 	{
-		corner[i] = fabs(mins[i]) > fabs(maxs[i]) ? fabs(mins[i]) : fabs(maxs[i]);
+		corner[i] = fabsf(mins[i]) > fabsf(maxs[i]) ? fabsf(mins[i]) : fabsf(maxs[i]);
 	}
 
 	return VectorLength(corner);

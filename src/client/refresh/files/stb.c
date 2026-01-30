@@ -31,7 +31,6 @@
 #include "../ref_shared.h"
 #include "../../../common/header/zone.h"
 
-
 /*
  * Add extension to file name
  */

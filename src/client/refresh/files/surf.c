@@ -164,6 +164,12 @@ R_SetFrustum(vec3_t vup, vec3_t vpn, vec3_t vright, vec3_t r_origin,
 {
 	int i;
 
+	/* Sanity check: prevent invalid FOV values */
+	if (fov_x < 1.0f) fov_x = 1.0f;
+	if (fov_x > 179.0f) fov_x = 179.0f;
+	if (fov_y < 1.0f) fov_y = 1.0f;
+	if (fov_y > 179.0f) fov_y = 179.0f;
+
 	/* rotate VPN right by FOV_X/2 degrees */
 	RotatePointAroundVector(frustum[0].normal, vup, vpn,
 			-(90 - fov_x / 2));
