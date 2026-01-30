@@ -971,7 +971,7 @@ DrawHUDString(char *string, int x, int y, int centerwidth, int xor)
 void
 SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 {
-	char num[16], *ptr;
+	char num[128], *ptr; // Increased from 16 to 128
 	int l;
 	int frame;
 
@@ -1599,7 +1599,7 @@ SCR_Framecounter(void)
 		// Calculate average of frames.
 		int avg = 0;
 		int num = 0;
-		char str[64];
+		char str[256];
 
 		for (int i = 0; i < 60; i++) {
 			if (frametimes[i] != 0) {

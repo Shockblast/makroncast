@@ -128,6 +128,8 @@ extern int LittleLong(int l);
 extern float BigFloat(float l);
 extern float LittleFloat(float l);
 
+char *Q_ftos(float value, int precision);
+
 /* ================================================================== */
 
 int COM_Argc(void);

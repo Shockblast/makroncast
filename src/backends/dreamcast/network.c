@@ -68,14 +68,6 @@ void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
 	a->type = NA_IP;
 	Mem_Copy(a->ip, &qs->sin_addr, 4);
 	a->port = qs->sin_port;
-
-	// Force 127.0.0.1 for zeroed addresses (KOS loopback compatibility)
-	if (a->ip[0] == 0 && a->ip[1] == 0 && a->ip[2] == 0 && a->ip[3] == 0) {
-		a->ip[0] = 127;
-		a->ip[1] = 0;
-		a->ip[2] = 0;
-		a->ip[3] = 1;
-	}
 }
 
 void NET_Init() {

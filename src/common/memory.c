@@ -292,7 +292,7 @@ void *Mem_AllocTaggedInternal(mem_type_t type, size_t size, int tag) {
 
 		best->free = 0;
 		best->tag = tag;
-		fast_used += best->size;
+		fast_used += best->size + sizeof(mem_block_t);
 		
 		void *ptr = (void *)(best + 1);
 		memset(ptr, 0, best->size);
@@ -418,9 +418,13 @@ void Mem_Free(void *ptr) {
 		}
 
 
+		size_t block_total = block->size + sizeof(mem_block_t);
 		block->free = 1;
 		block->tag = 0;
-		fast_used -= block->size;
+		if (fast_used >= block_total)
+			fast_used -= block_total;
+		else
+			fast_used = 0;
 
 		/* Coalesce next - ONLY if it's a valid free block */
 		if (block->next && block->next->magic == MEM_BLOCK_MAGIC && block->next->free) {
@@ -636,7 +640,7 @@ size_t Mem_GetUsedByTag(int tag) {
 	mem_block_t *block = fast_head;
 	while(block) {
 		if (!block->free && block->tag == tag) {
-			total += block->size;
+			total += block->size + sizeof(mem_block_t);
 		}
 		block = block->next;
 	}

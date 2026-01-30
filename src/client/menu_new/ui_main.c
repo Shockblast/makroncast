@@ -161,7 +161,7 @@ void SpinControl_Draw(menuCommon_t *item) {
 	} else if (s->itemnames && s->numItems > 0) {
 		Draw_String(center_x + (isx * scale), s->generic.y, "???", cw);
 	} else {
-		char val_buf[64];
+		char val_buf[128];
 		Com_sprintf(val_buf, sizeof(val_buf), "%.1f", v);
 		Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
 	}

@@ -485,8 +485,7 @@ SV_InitGame(void)
 	}
 	else /* non-deathmatch, non-coop is one player */
 	{
-		// Force 4 clients even for SP to avoid "Server is full" on connection retries
-		Cvar_FullSet("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
+		Cvar_FullSet("maxclients", "1", CVAR_SERVERINFO | CVAR_LATCH);
 	}
 
 	svs.gamemode = gamemode;

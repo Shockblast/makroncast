@@ -201,19 +201,26 @@ SV_Configstrings_f(void)
 	opt = SV_Optimizations();
 	i = start;
 
+	/* write a packet full of data */
 	while (i < MAX_CONFIGSTRINGS)
 	{
 		cs = sv.configstrings[i];
 
 		if (*cs != '\0')
 		{
-			if (!_EnoughSpaceInBuffer(msg, MSG_ConfigString_Size(cs), opt & OPTIMIZE_MSGUTIL))
+			if (sv_client->netchan.message.cursize + strlen(cs) +
+				128 < sv_client->netchan.message.maxsize)
 			{
+				MSG_WriteByte(msg, svc_configstring);
+				MSG_WriteConfigString(msg, i, cs);
+			}
+			else
+			{
+				// If we couldn't write this configstring, we must break
+				// and send the next command to request the rest.
 				break;
 			}
 
-			MSG_WriteByte(msg, svc_configstring);
-			MSG_WriteConfigString(msg, i, cs);
 		}
 
 		/* statusbar code is sent as one big string */

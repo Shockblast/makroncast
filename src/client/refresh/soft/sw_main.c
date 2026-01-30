@@ -35,6 +35,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 pixel_t		*vid_buffer = NULL;
 static pixel_t	*swap_buffers = NULL;
+static int pvr_pages_allocated = 1;
 static pixel_t	*swap_frames[2] = {NULL, NULL};
 static int	swap_current = 0;
 espan_t		*vid_polygon_spans = NULL;
@@ -148,6 +149,8 @@ float		aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 
 cvar_t  *sw_viewport_x;
 cvar_t  *sw_viewport_y;
+cvar_t  *sw_scale;
+cvar_t  *sw_vram_pages;
 
 cplane_t	screenedge[4];
 
@@ -464,6 +467,10 @@ R_RegisterVariables (void)
 
 	// Default to Fast Blit (No Read-Back)
 	sw_fastblit = ri.Cvar_Get("sw_fastblit", "1", CVAR_ARCHIVE);
+	sw_vram_pages = ri.Cvar_Get("sw_vram_pages", "1", CVAR_ARCHIVE);
+	sw_scale = ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
+	sw_viewport_x = ri.Cvar_Get("sw_viewport_x", "0", CVAR_ARCHIVE);
+	sw_viewport_y = ri.Cvar_Get("sw_viewport_y", "0", CVAR_ARCHIVE);
 
 	r_mode->modified = true; // force us to do mode specific stuff later
 	vid_gamma->modified = true; // force us to rebuild the gamma table later
@@ -2258,8 +2265,13 @@ RE_FlushFrame(int vmin, int vmax)
 	// Always wait for PVR to be ready
 	pvr_wait_ready();
 
-	// Target RGB565: 2 bytes per pixel (Single Buffer)
+	// Target RGB565: 2 bytes per pixel
+	int pages = pvr_pages_allocated;
+	
 	uint16_t *vram_target = (uint16_t *)pvr_tex_ptr;
+	if (pages > 1) {
+		vram_target += (swap_current % pages) * (pvr_tex_w * pvr_tex_h);
+	}
 
 	int w = vid_buffer_width;
 	int h = vid_buffer_height;
@@ -2310,10 +2322,9 @@ RE_FlushFrame(int vmin, int vmax)
 	pvr_poly_cxt_t cxt;
 	pvr_poly_hdr_t hdr;
 
-	// Use cvars for UV adjustment (can be modified in console with sw_uv_x and sw_uv_y)
-	// Default: 0.625 (320/512) and 0.9375 (240/256)
-	float u_max = 0.625f;
-	float v_max = 0.9375f;
+	// Calculate UVs dynamically based on buffer vs texture size
+	float u_max = (float)w / pvr_tex_w;
+	float v_max = (float)h / pvr_tex_h;
 
 	int filter_mode = PVR_FILTER_BILINEAR;
 	if (w >= 640) {
@@ -2326,8 +2337,30 @@ RE_FlushFrame(int vmin, int vmax)
 	pvr_poly_compile(&hdr, &cxt);
 	pvr_prim(&hdr, sizeof(hdr));
 
-	float x0 = 0.0f, y0 = 0.0f;
-	float x1 = 640.0f, y1 = 480.0f;
+	float x0 = sw_viewport_x->value;
+	float y0 = sw_viewport_y->value;
+	float screen_w = (float)vid_buffer_width;
+	float screen_h = (float)vid_buffer_height;
+
+	float scale = sw_scale->value;
+	if (scale <= 0) {
+		// Auto-scale: Fit to screen respecting aspect ratio
+		float scale_x = screen_w / w;
+		float scale_y = screen_h / h;
+		scale = (scale_x < scale_y) ? scale_x : scale_y;
+	}
+
+	float draw_w = w * scale;
+	float draw_h = h * scale;
+
+	// Center if viewport is 0
+	if (sw_viewport_x->value == 0 && sw_viewport_y->value == 0) {
+		x0 = (screen_w - draw_w) / 2.0f;
+		y0 = (screen_h - draw_h) / 2.0f;
+	}
+
+	float x1 = x0 + draw_w;
+	float y1 = y0 + draw_h;
 	float z = 1.0f;
 
 	pvr_vertex_t vert;
@@ -2354,6 +2387,8 @@ RE_FlushFrame(int vmin, int vmax)
 	pvr_list_finish();
 	pvr_scene_finish();
 
+	// Advance swap for double/triple buffering logic if needed
+	swap_current++;
 	// NOTE: makroncast_old does NOT update swap_current here
 	// The swap buffer logic is handled elsewhere
 	VID_NoDamageBuffer();
@@ -2476,18 +2511,20 @@ SWimp_CreateRender(int width, int height)
 	pvr_tex_h = NextPowerOfTwo(height);
 	
 	// Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
-	// SINGLE BUFFER: Only allocate what is needed for one page
+	int pages = (int)sw_vram_pages->value;
+	if (pages < 1) pages = 1;
+	pvr_pages_allocated = pages;
 
 	if (pvr_tex_ptr) {
 		pvr_mem_free(pvr_tex_ptr);
 	}
 
-	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 1);
+	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2 * pages);
 	
 	if (!pvr_tex_ptr) {
 		 printf("SWimp: Failed to allocate PVR VRAM\n");
 	} else {
-		 printf("SWimp: PVR Init OK. Tex sized %dx%d (Single Page) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pvr_tex_ptr);
+		 printf("SWimp: PVR Init OK. Tex sized %dx%d (%d Pages) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pages, pvr_tex_ptr);
 		 vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
 	}
 	// ----------------------------------------------

@@ -345,13 +345,6 @@ CL_Disconnect(void)
 		cls.download = NULL;
 	}
 
-#ifdef USE_CURL
-	CL_CancelHTTPDownloads(true);
-	cls.downloadReferer[0] = 0;
-	cls.downloadname[0] = 0;
-	cls.downloadposition = 0;
-#endif
-
 	cls.state = ca_disconnected;
 
 	snd_is_underwater = false;
@@ -452,13 +445,6 @@ CL_Changing_f(void)
 	anykeydown = 0;
 
 	Com_Printf("\nChanging map...\n");
-
-#ifdef USE_CURL
-	if (cls.downloadServerRetry[0] != 0)
-	{
-		CL_SetHTTPServer(cls.downloadServerRetry);
-	}
-#endif
 }
 
 /*

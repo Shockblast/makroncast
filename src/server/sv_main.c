@@ -314,16 +314,15 @@ SV_CheckTimeouts(void)
 void
 SV_PrepWorldFrame(void)
 {
-	edict_t *ent;
+	edict_t *ent = ge->edicts;
 	int i;
+	int size = ge->edict_size;
 
-	//for (i = 0; i < ge->num_edicts; i++)
-	for (i = 0; i < ge->num_edicts; i++, ent++)
+	for (i = 0; i < ge->num_edicts; i++)
 	{
-		ent = EDICT_NUM(i);
-
 		/* events only last for a single message */
 		ent->s.event = 0;
+		ent = (edict_t *)((byte *)ent + size);
 	}
 }
 

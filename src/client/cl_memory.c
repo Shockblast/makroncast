@@ -52,26 +52,28 @@ void SCR_DrawMemoryOverlay(void)
 	DrawStringScaled(x, y, "--- Memory Stats ---", scale);
 
 	// Individual text (KB for components)
-	DrawMemoryTextMB("Heap Used", x, y + 10, total_managed, scale);
-	DrawMemoryTextMB("Heap Cap ", x, y + 20, pool_capacity, scale);
+	DrawMemoryTextMB("Managed Used", x, y + 10, total_managed, scale);
+	DrawMemoryTextMB("Managed Cap ", x, y + 20, pool_capacity, scale);
 
 	DrawMemoryTextKB("- Render ", x, y + 40, Mem_GetUsedByTag(TAG_RENDERER), scale);
 	DrawMemoryTextKB("- Tex  ", x, y + 50, tex_used, scale);
 	DrawMemoryTextKB("- Mdl  ", x, y + 60, Mem_GetUsedByTag(TAG_MODEL), scale);
 
 	DrawMemoryTextKB("- Game   ", x, y + 70, Mem_GetUsedByTag(TAG_GAME), scale);
-	DrawMemoryTextKB("- Maps ", x, y + 80, maps_used, scale);
+	DrawMemoryTextKB("- Maps   ", x, y + 80, maps_used, scale);
 
 	DrawMemoryTextKB("- Snd    ", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
 	DrawMemoryTextKB("- UI     ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
 	DrawMemoryTextKB("- FS     ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
-	
-	// DrawMemoryTextKB("Hunk", x, y + 120, hunk_used, scale); // Effectively 0 now
-	
-	DrawMemoryTextKB("Sys/ELF  ", x, y + 120, elf_overhead, scale);
-	
-	// Combined total
-	DrawMemoryTextKB("Total    ", x, y + 130, sys_total, scale);
+
+	DrawMemoryTextKB("Other Heap", x, y + 120, elf_overhead, scale);
+
+	// Real world usage: what we use + what system uses outside our pool
+	size_t real_total = total_managed + elf_overhead;
+	DrawMemoryTextKB("Used (Real)", x, y + 130, real_total, scale);
+
+	// Total requested from hardware (heap wise)
+	DrawMemoryTextKB("Heap Total ", x, y + 140, sys_total, scale);
 
 	// Shift to right side to avoid ZFast stats
 	x = 160; 

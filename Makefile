@@ -65,14 +65,14 @@ CUSTOM_LIBS :=
 CUSTOM_INC :=
 
 CUSTOM_CFLAGS := \
+	-D__dreamcast__ \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
-	-D__dreamcast__ \
 	-MMD -MP \
 	-fdiagnostics-color=always \
-	-O3 -ffast-math \
-	-m4-single-only \
 	-DENABLE_MEMORY_TRACKING \
+	-O2 -ffast-math \
+	-m4-single \
 
 # Default flags
 ifeq ($(WITH_32MB_RAM), yes)
@@ -84,8 +84,8 @@ ifeq ($(WITH_METRICS), yes)
 endif
 
 # SH4ZAM
-CUSTOM_INC += -I$(KOS_PORTS)/sh4zam/inst/include
-CUSTOM_LIBS += -lsh4zam
+# CUSTOM_INC += -I$(KOS_PORTS)/sh4zam/inst/include
+# CUSTOM_LIBS += -lsh4zam
 
 # LibFastMem (System/KOS Port)
 CUSTOM_INC += -I$(KOS_PORTS)/libfastmem/include

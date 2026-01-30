@@ -54,10 +54,6 @@ begin diagnostics
     values "show metrics"        cl_stats_metrics "off" "sys/game" "3d/world" "2d/ui" "sound" "all"
     toggle "show network"        cl_stats_net
     blank
-    separator "uv debug (tex coords)"
-    range "uv x scale"           sw_uv_x 0.1 1.0 0.025
-    range "uv y scale"           sw_uv_y 0.1 1.0 0.025
-    blank
     separator "renderer stress"
     toggle "draw entities"       cl_entities
     toggle "dynamic lights"      cl_lights
@@ -88,13 +84,14 @@ begin options
 end
 
 begin video
-    banner m_banner_video
-    pairs "video mode" r_mode "320x240" 0 "640x480" 1 "Auto" 2
+    title "Video Setup"
+    pairs "video mode" r_mode "320x240" 0 "640x480" 1
+    pairs "vram buffers" sw_vram_pages "Single (Fast)" 1 "Double (Stable)" 2 "Triple (Safe)" 3
+    pairs "scaling" sw_scale "Aspect Auto" 0 "Pixel 1x" 1 "Pixel 2x" 2
     range "brightness" vid_gamma 0.5 2.5 0.1
-    values "ui scale"  r_hudscale auto 1x 2x 3x 4x
     toggle "vsync"     r_vsync
     blank
-    action "apply changes"       "vid_restart"
+    action "> APPLY CHANGES <"       "vid_restart"
 end
 
 begin sound
