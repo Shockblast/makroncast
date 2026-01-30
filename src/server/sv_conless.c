@@ -25,7 +25,7 @@
  */
 
 #include "header/server.h"
-
+extern void Mem_Set(void *dest, int val, size_t count);
 extern cvar_t *hostname;
 extern cvar_t *rcon_password;
 char *SV_StatusString(void);
@@ -219,8 +219,6 @@ SVC_DirectConnect(void)
 		}
 	}
 
-extern void Mem_Set(void *dest, int val, size_t count);
-
 	newcl = &temp;
 	Mem_Set(newcl, 0, sizeof(client_t));
 
@@ -273,10 +271,19 @@ extern void Mem_Set(void *dest, int val, size_t count);
 		}
 	}
 
+	if (!newcl && limit == 1 && NET_IsLocalAddress(adr))
+	{
+		Com_Printf("Forcing reuse of slot 0 for local connection\n");
+		newcl = &svs.clients[0];
+		// Reset state to ensure clean takeover
+		newcl->state = cs_free; 
+		goto gotnewcl;
+	}
+
 	if (!newcl)
 	{
 		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is full.\n");
-		Com_DPrintf("Rejected a connection.\n");
+		Com_DPrintf("Rejected a connection from %s (Server Full, limit %d)\n", NET_AdrToString(adr), limit);
 		return;
 	}
 

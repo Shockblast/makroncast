@@ -613,9 +613,16 @@ void SZ_Write(sizebuf_t *buf, const void *data, int length) {
 void SZ_Print(sizebuf_t *buf, const char *data) {
 	int len;
 	
+	if (!data) return;
 	len = strlen(data);
 	
-	if (buf->cursize + len >= buf->maxsize) {
+	/* If we want to concatenate and the buffer already ends in a null, 
+	   back up so we overwrite it. */
+	if (buf->cursize > 0 && buf->data[buf->cursize - 1] == 0) {
+		buf->cursize--;
+	}
+
+	if (buf->cursize + len + 1 > buf->maxsize) {
 		 if (!buf->allowoverflow)
 			Com_Error(ERR_FATAL, "SZ_Print: overflow");
 		buf->overflowed = true;
@@ -623,7 +630,7 @@ void SZ_Print(sizebuf_t *buf, const char *data) {
 	}
 
 	Mem_Copy(buf->data + buf->cursize, data, len + 1);
-	buf->cursize += len; // Pointer at null terminator
+	buf->cursize += len + 1; // Include the null terminator in the size
 }
 
 /*

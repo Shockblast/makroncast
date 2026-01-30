@@ -47,13 +47,13 @@ cvar_t *crosshair_3d_glow_b;
 cvar_t *cl_stats;
 
 static int r_numdlights;
-static dlight_t r_dlights[MAX_DLIGHTS];
+static dlight_t *r_dlights;
 
 static int r_numentities;
-static entity_t r_entities[MAX_ENTITIES];
+static entity_t *r_entities;
 
 static int r_numparticles;
-static particle_t r_particles[MAX_PARTICLES];
+static particle_t *r_particles;
 
 static lightstyle_t r_lightstyles[MAX_LIGHTSTYLES];
 
@@ -175,7 +175,7 @@ V_TestEntities(void)
 	entity_t *ent;
 
 	r_numentities = 32;
-	Mem_Set(r_entities, 0, sizeof(r_entities));
+	Mem_Set(r_entities, 0, sizeof(entity_t) * MAX_ENTITIES);
 
 	for (i = 0; i < r_numentities; i++)
 	{
@@ -204,7 +204,7 @@ V_TestLights(void)
 	int i;
 
 	r_numdlights = 32;
-	Mem_Set(r_dlights, 0, sizeof(r_dlights));
+	Mem_Set(r_dlights, 0, sizeof(dlight_t) * MAX_DLIGHTS);
 
 	for (i = 0; i < r_numdlights; i++)
 	{
@@ -648,5 +648,10 @@ V_Init(void)
 	cl_testlights = Cvar_Get("cl_testlights", "0", 0);
 
 	cl_stats = Cvar_Get("cl_stats", "0", 0);
+
+	/* Dynamic allocation for better stat visibility and SH4 alignment */
+	r_entities = Z_TagMalloc(sizeof(entity_t) * MAX_ENTITIES, TAG_RENDERER);
+	r_particles = Z_TagMalloc(sizeof(particle_t) * MAX_PARTICLES, TAG_RENDERER);
+	r_dlights = Z_TagMalloc(sizeof(dlight_t) * MAX_DLIGHTS, TAG_RENDERER);
 }
 

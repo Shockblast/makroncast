@@ -389,16 +389,21 @@ IN_Update(void)
 					static uint32_t old_buttons = 0;
 					uint32_t changed = state->buttons ^ old_buttons;
 					if (changed) {
-						if (changed & CONT_A) Key_Event(K_BTN_SOUTH, (state->buttons & CONT_A) != 0, true);
-						if (changed & CONT_B) Key_Event(K_BTN_EAST, (state->buttons & CONT_B) != 0, true);
-						if (changed & CONT_X) Key_Event(K_BTN_WEST, (state->buttons & CONT_X) != 0, true);
-						if (changed & CONT_Y) Key_Event(K_BTN_NORTH, (state->buttons & CONT_Y) != 0, true);
+						/* Only mark as 'special' if not in gameplay, to avoid console history navigation
+						   interference, except for START which always needs to be special to open the menu. */
+						qboolean is_game = (cls.key_dest == key_game);
+
+						if (changed & CONT_A) Key_Event(K_BTN_SOUTH, (state->buttons & CONT_A) != 0, !is_game);
+						if (changed & CONT_B) Key_Event(K_BTN_EAST, (state->buttons & CONT_B) != 0, !is_game);
+						if (changed & CONT_X) Key_Event(K_BTN_WEST, (state->buttons & CONT_X) != 0, !is_game);
+						if (changed & CONT_Y) Key_Event(K_BTN_NORTH, (state->buttons & CONT_Y) != 0, !is_game);
 						if (changed & CONT_START) Key_Event(K_ESCAPE, (state->buttons & CONT_START) != 0, true);
-						if (changed & CONT_DPAD_UP) Key_Event(K_UPARROW, (state->buttons & CONT_DPAD_UP) != 0, true);
-						if (changed & CONT_DPAD_DOWN) Key_Event(K_DOWNARROW, (state->buttons & CONT_DPAD_DOWN) != 0, true);
-						if (changed & CONT_DPAD_LEFT) Key_Event(K_LEFTARROW, (state->buttons & CONT_DPAD_LEFT) != 0, true);
-						if (changed & CONT_DPAD_RIGHT) Key_Event(K_RIGHTARROW, (state->buttons & CONT_DPAD_RIGHT) != 0, true);
+						if (changed & CONT_DPAD_UP) Key_Event(K_UPARROW, (state->buttons & CONT_DPAD_UP) != 0, !is_game);
+						if (changed & CONT_DPAD_DOWN) Key_Event(K_DOWNARROW, (state->buttons & CONT_DPAD_DOWN) != 0, !is_game);
+						if (changed & CONT_DPAD_LEFT) Key_Event(K_LEFTARROW, (state->buttons & CONT_DPAD_LEFT) != 0, !is_game);
+						if (changed & CONT_DPAD_RIGHT) Key_Event(K_RIGHTARROW, (state->buttons & CONT_DPAD_RIGHT) != 0, !is_game);
 					}
+
 					old_buttons = state->buttons;
 
 					IN_VirtualKeyEvent(K_TRIG_LEFT, &left_trigger, state->ltrig > 128);

@@ -1602,12 +1602,12 @@ CMod_LoadVisibility(lump_t *l)
 {
 	numvisibility = l->filelen;
 
-	if (l->filelen > MAX_MAP_VISIBILITY)
+	if (l->filelen <= 0)
 	{
-		Com_Error(ERR_DROP, "Map has too large visibility lump");
+		return;
 	}
 
-	map_visibility = Z_TagMalloc(MAX_MAP_VISIBILITY, TAG_MAP);
+	map_visibility = Z_TagMalloc(l->filelen, TAG_MAP);
 	map_vis = (dvis_t *)map_visibility;
 
 	Mem_Copy(map_visibility, cmod_base + l->fileofs, l->filelen);
@@ -1774,20 +1774,51 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 
 	cmod_base = (byte *)buf;
 
-	/* allocate map structures */
-	map_planes = Z_TagMalloc((MAX_MAP_PLANES + 12) * sizeof(*map_planes), TAG_MAP);
-	map_nodes = Z_TagMalloc((MAX_MAP_NODES + 6) * sizeof(*map_nodes), TAG_MAP);
-	map_leafs = Z_TagMalloc(MAX_MAP_LEAFS * sizeof(*map_leafs), TAG_MAP);
-	map_brushes = Z_TagMalloc(MAX_MAP_BRUSHES * sizeof(*map_brushes), TAG_MAP);
-	map_brushsides = Z_TagMalloc(MAX_MAP_BRUSHSIDES * sizeof(*map_brushsides), TAG_MAP);
-	map_areas = Z_TagMalloc(MAX_MAP_AREAS * sizeof(*map_areas), TAG_MAP);
-	map_areaportals = Z_TagMalloc(MAX_MAP_AREAPORTALS * sizeof(*map_areaportals), TAG_MAP);
-	map_leafbrushes = Z_TagMalloc(MAX_MAP_LEAFBRUSHES * sizeof(*map_leafbrushes), TAG_MAP);
-	map_surfaces = Z_TagMalloc(MAX_MAP_TEXINFO * sizeof(*map_surfaces), TAG_MAP);
-	map_cmodels = Z_TagMalloc(MAX_MAP_MODELS * sizeof(*map_cmodels), TAG_MAP);
+	/* allocate map structures dynamically based on lump sizes */
+	int n_planes = header.lumps[LUMP_PLANES].filelen / sizeof(dplane_t);
+	int n_nodes = header.lumps[LUMP_NODES].filelen / sizeof(dnode_t);
+	int n_leafs = header.lumps[LUMP_LEAFS].filelen / sizeof(dleaf_t);
+	int n_brushes = header.lumps[LUMP_BRUSHES].filelen / sizeof(dbrush_t);
+	int n_brushsides = header.lumps[LUMP_BRUSHSIDES].filelen / sizeof(dbrushside_t);
+	int n_areas = header.lumps[LUMP_AREAS].filelen / sizeof(darea_t);
+	int n_areaportals = header.lumps[LUMP_AREAPORTALS].filelen / sizeof(dareaportal_t);
+	int n_leafbrushes = header.lumps[LUMP_LEAFBRUSHES].filelen / sizeof(unsigned short);
+	int n_surfaces = header.lumps[LUMP_TEXINFO].filelen / sizeof(texinfo_t);
+	int n_models = header.lumps[LUMP_MODELS].filelen / sizeof(dmodel_t);
+
+	/* Static limit checks for engine sanity */
+	if (n_planes > MAX_MAP_PLANES || n_nodes > MAX_MAP_NODES || n_leafs > MAX_MAP_LEAFS ||
+		n_brushes > MAX_MAP_BRUSHES || n_brushsides > MAX_MAP_BRUSHSIDES || 
+		n_surfaces > MAX_MAP_TEXINFO || n_models > MAX_MAP_MODELS)
+	{
+		Com_Error(ERR_DROP, "CM_LoadMap: Map %s is too complex for this engine", name);
+	}
+
+	map_planes = Z_TagMalloc((n_planes + 12) * sizeof(*map_planes), TAG_MAP);
+	map_nodes = Z_TagMalloc((n_nodes + 6) * sizeof(*map_nodes), TAG_MAP);
+	map_leafs = Z_TagMalloc((n_leafs + 1) * sizeof(*map_leafs), TAG_MAP);
+	map_brushes = Z_TagMalloc((n_brushes + 1) * sizeof(*map_brushes), TAG_MAP);
+	map_brushsides = Z_TagMalloc((n_brushsides + 6) * sizeof(*map_brushsides), TAG_MAP);
+	map_areas = Z_TagMalloc((n_areas > 0 ? n_areas : 1) * sizeof(*map_areas), TAG_MAP);
+	map_areaportals = Z_TagMalloc((n_areaportals + 1) * sizeof(*map_areaportals), TAG_MAP);
+	map_leafbrushes = Z_TagMalloc((n_leafbrushes + 1) * sizeof(*map_leafbrushes), TAG_MAP);
+	map_surfaces = Z_TagMalloc((n_surfaces + 1) * sizeof(*map_surfaces), TAG_MAP);
+	map_cmodels = Z_TagMalloc((n_models + 1) * sizeof(*map_cmodels), TAG_MAP);
+	
+	/* Portal state is often saved/restored using fixed MAX limits in some engine parts */
 	portalopen = Z_TagMalloc(MAX_MAP_AREAPORTALS * sizeof(*portalopen), TAG_MAP);
-	pvsrow = Z_TagMalloc(MAX_MAP_LEAFS / 8, TAG_MAP);
-	phsrow = Z_TagMalloc(MAX_MAP_LEAFS / 8, TAG_MAP);
+
+	/* Calculate numclusters exactly from vis lump to minimize PVS/PHS noise */
+	numclusters = 1;
+	if (header.lumps[LUMP_VISIBILITY].filelen > 0)
+	{
+		dvis_t *vis = (void *)(cmod_base + header.lumps[LUMP_VISIBILITY].fileofs);
+		numclusters = LittleLong(vis->numclusters);
+	}
+	
+	int vis_row_size = (numclusters + 7) >> 3;
+	pvsrow = Z_TagMalloc(vis_row_size, TAG_MAP);
+	phsrow = Z_TagMalloc(vis_row_size, TAG_MAP);
 
 	/* load into heap */
 	CMod_LoadSurfaces(&header.lumps[LUMP_TEXINFO]);
