@@ -597,18 +597,7 @@ CL_ConnectionlessPacket(void)
 
 			if(!strncmp(p, "dlserver=", 9))
 			{
-#ifdef USE_CURL
-				p += 9;
-				Com_sprintf(cls.downloadReferer, sizeof(cls.downloadReferer), "quake2://%s", buff);
-				CL_SetHTTPServer (p);
-
-				if (cls.downloadServer[0])
-				{
-					Com_Printf("HTTP downloading enabled, URL: %s\n", cls.downloadServer);
-				}
-#else
 				Com_Printf("HTTP downloading supported by server but not the client.\n");
-#endif
 			}
 		}
 

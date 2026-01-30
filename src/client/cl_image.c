@@ -199,6 +199,8 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
+			*palette = Z_TagMalloc(768, TAG_TEXTURE);
+
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);

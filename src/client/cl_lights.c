@@ -136,20 +136,34 @@ CL_AllocDlight(int key)
 		}
 	}
 
-	/* then look for anything else */
+	/* then look for anything else that is dead */
 	dl = cl_dlights;
 
 	for (i = 0; i < MAX_DLIGHTS; i++, dl++)
 	{
 		if (dl->die < cl.time)
 		{
+			Mem_Set(dl, 0, sizeof(*dl));
 			dl->key = key;
 			return dl;
 		}
 	}
 
-	dl = &cl_dlights[0];
+	/* Buffer is full: use Round Robin to avoid killing slot 0 (Player) */
+	static int last_alloc = 1;
+
+	if (last_alloc >= MAX_DLIGHTS)
+	{
+		last_alloc = 1;
+	}
+
+	dl = &cl_dlights[last_alloc];
+	last_alloc++;
+
+	/* Clean the structure to avoid inheriting stale color/decay values */
+	Mem_Set(dl, 0, sizeof(*dl));
 	dl->key = key;
+
 	return dl;
 }
 
@@ -181,13 +195,10 @@ CL_RunDLights(void)
 			continue;
 		}
 
-		/* Vanilla Quake II had just cl.time. This worked in 1997
-		   when computers were slow and the game reached ~30 FPS
-		   on beefy hardware. Nowadays with 1000 FPS the dlights
-		   are often rendered just a fraction of a frame. Work
-		   around that by adding 32 ms, e.g. each dlight is shown
-		   for at least 32 ms. */
-		if (dl->die < cl.time - 32)
+		/* Vanilla Quake II behavior: expire as soon as die time is reached.
+		   On Dreamcast, we cannot afford to keep lights alive longer than 
+		   necessary due to fillrate and CPU overhead. */
+		if (dl->die < cl.time)
 		{
 			dl->radius = 0;
 			continue;

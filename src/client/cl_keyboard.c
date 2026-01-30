@@ -1124,11 +1124,11 @@ Key_WriteConsoleHistory()
 
 	if (is_portable)
 	{
-		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetBinaryDir());
+		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetBinaryDir());
 	}
 	else
 	{
-		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
+		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetHomeDir());
 	}
 
 	FILE* f = Q_fopen(path, "w");
@@ -1172,11 +1172,11 @@ Key_ReadConsoleHistory()
 
 	if (is_portable)
 	{
-		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetBinaryDir());
+		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetBinaryDir());
 	}
 	else
 	{
-		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
+		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetHomeDir());
 	}
 
 	f = Q_fopen(path, "r");

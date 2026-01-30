@@ -51,15 +51,21 @@ typedef struct
 	int color_bits;
 	byte *pic;
 	byte *pic_pending;
+	byte *pic_pending2;
 
 	/* order 1 huffman stuff */
-	int *hnodes1;
+	short *hnodes1;
+	unsigned short *huff_lut1;
 
 	/* [256][256][2]; */
 	int numhnodes1[256];
 
 	int h_used[512];
 	int h_count[512];
+
+	byte *buffers[3];
+	byte *compressed_buffer;
+	byte *samples_buffer;
 } cinematics_t;
 
 cinematics_t cin;
@@ -69,17 +75,10 @@ SCR_StopCinematic(void)
 {
 	cl.cinematictime = 0; /* done */
 
-	if (cin.pic)
-	{
-		Z_Free(cin.pic);
-		cin.pic = NULL;
-	}
-
-	if (cin.pic_pending)
-	{
-		Z_Free(cin.pic_pending);
-		cin.pic_pending = NULL;
-	}
+	/* buffers are cleared later */
+	cin.pic = NULL;
+	cin.pic_pending = NULL;
+	cin.pic_pending2 = NULL;
 
 	if (cl.cinematicpalette_active)
 	{
@@ -98,6 +97,49 @@ SCR_StopCinematic(void)
 		Z_Free(cin.hnodes1);
 		cin.hnodes1 = NULL;
 	}
+
+	if (cin.huff_lut1)
+	{
+		Z_Free(cin.huff_lut1);
+		cin.huff_lut1 = NULL;
+	}
+
+	if (cin.buffers[0])
+	{
+		Z_Free(cin.buffers[0]);
+		cin.buffers[0] = NULL;
+	}
+	if (cin.buffers[1])
+	{
+		Z_Free(cin.buffers[1]);
+		cin.buffers[1] = NULL;
+	}
+	if (cin.buffers[2])
+	{
+		Z_Free(cin.buffers[2]);
+		cin.buffers[2] = NULL;
+	}
+	if (cin.compressed_buffer)
+	{
+		Z_Free(cin.compressed_buffer);
+		cin.compressed_buffer = NULL;
+	}
+	if (cin.samples_buffer)
+	{
+		Z_Free(cin.samples_buffer);
+		cin.samples_buffer = NULL;
+	}
+
+	/* Special case: static images are allocated in cin.pic but not in buffers[] */
+	/* If we have a cinematic file open, cin.pic points to buffers[]. */
+	/* If NOT, it might be a static image that needs freeing. */
+	if (!cl.cinematic_file && cin.pic)
+	{
+		Z_Free(cin.pic);
+	}
+	cin.pic = NULL;
+	cin.pic_pending = NULL;
+	cin.pic_pending2 = NULL;
 
 	/* switch back down to 11 khz sound if necessary */
 	if (cin.restart_sound)
@@ -160,24 +202,34 @@ Huff1TableInit(void)
 {
 	int prev;
 	int j;
-	int *node, *nodebase;
-	byte counts[256];
+	short *node, *nodebase;
+	byte *tbl;
 	int numhnodes;
 
-	cin.hnodes1 = Mem_Alloc(256 * 256 * 2 * 4);
-	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * 4);
+	if (cin.hnodes1)
+	{
+		Z_Free(cin.hnodes1);
+	}
+	/* Use short (2 bytes) instead of int (4 bytes) to save 256KB and improve cache efficiency */
+	cin.hnodes1 = Z_TagMalloc(256 * 256 * 2 * sizeof(short), TAG_RENDERER);
+	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * sizeof(short));
+
+	/* Accelerate decompression with 8-bit LUT (128KB) */
+	cin.huff_lut1 = Z_TagMalloc(256 * 256 * sizeof(unsigned short), TAG_RENDERER);
+	Mem_Set(cin.huff_lut1, 0, 256 * 256 * sizeof(unsigned short));
+
+	/* Read the entire 64k table at once to heap to avoid stack issues */
+	tbl = Z_TagMalloc(65536, TAG_RENDERER);
+	FS_Read(tbl, 65536, cl.cinematic_file);
 
 	for (prev = 0; prev < 256; prev++)
 	{
 		Mem_Set(cin.h_count, 0, sizeof(cin.h_count));
 		Mem_Set(cin.h_used, 0, sizeof(cin.h_used));
 
-		/* read a row of counts */
-		FS_Read(counts, sizeof(counts), cl.cinematic_file);
-
 		for (j = 0; j < 256; j++)
 		{
-			cin.h_count[j] = counts[j];
+			cin.h_count[j] = tbl[prev * 256 + j];
 		}
 
 		/* build the nodes */
@@ -209,98 +261,164 @@ Huff1TableInit(void)
 		}
 
 		cin.numhnodes1[prev] = numhnodes - 1;
+
+		/* Accelerate this tree with a LUT */
+		unsigned short *lut = cin.huff_lut1 + (prev << 8);
+		short *h_tree = cin.hnodes1 + (prev << 9) - 512;
+		for (int i = 0; i < 256; i++) {
+			int node = cin.numhnodes1[prev];
+			int temp = i;
+			int bits = 0;
+			while (bits < 8) {
+				node = h_tree[node * 2 + (temp & 1)];
+				temp >>= 1;
+				bits++;
+				if (node < 256) break;
+			}
+			lut[i] = (bits << 12) | node;
+		}
 	}
+
+	Z_Free(tbl);
 }
 
 static cblock_t
-Huff1Decompress(cblock_t in)
+Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 {
-	byte *input;
+	byte *input, *in_end;
 	byte *out_p;
 	int nodenum;
 	int count;
 	cblock_t out;
-	int inbyte;
-	int *hnodes, *hnodesbase;
+	unsigned int bitbuf = 0;
+	int bitcount = 0;
+	short *hnodesbase;
+	unsigned short *lut;
 
 	/* get decompressed count */
 	count = in.data[0] + (in.data[1] << 8) + (in.data[2] << 16) + (in.data[3] << 24);
+	
+	if (count > max_out) {
+		count = max_out;
+	}
+
 	input = in.data + 4;
-	out_p = out.data = Z_Malloc(count);
+	in_end = in.data + in.count;
+	out_p = out.data = out_buffer;
 
-	/* read bits */
-	hnodesbase = cin.hnodes1 - 256 * 2; /* nodes 0-255 aren't stored */
+	hnodesbase = cin.hnodes1 - 512;
+	lut = cin.huff_lut1; /* Start with tree 0 */
 
-	hnodes = hnodesbase;
-	nodenum = cin.numhnodes1[0];
+	/* Optimization: buffer 32 bytes before copying to main memory for cache friendliness */
+	byte sq_buffer[32] __attribute__((aligned(32)));
+	int sq_idx = 0;
 
 	while (count)
 	{
-		inbyte = *input++;
+		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
+		if (bitcount < 16) {
+			if (input < in_end - 1) {
+				bitbuf |= (*((unsigned short *)input)) << bitcount;
+				input += 2;
+				bitcount += 16;
+			} else if (input < in_end) {
+				bitbuf |= (*input++) << bitcount;
+				bitcount += 8;
+			}
+		}
 
-		int i = 0;
+		unsigned short entry = lut[bitbuf & 0xFF];
+		int bits = entry >> 12;
+		nodenum = entry & 0xFFF;
 
-		for (i = 0; i < 8; i++)
-		{
-			if (nodenum < 256)
-			{
-				hnodes = hnodesbase + (nodenum << 9);
-				*out_p++ = nodenum;
-
-				if (!--count)
-				{
-					break;
-				}
-
-				nodenum = cin.numhnodes1[nodenum];
+		if (nodenum < 256) {
+			/* Fast path: symbol decoded in <= 8 bits */
+			sq_buffer[sq_idx++] = nodenum;
+			bitbuf >>= bits;
+			bitcount -= bits;
+			
+			if (sq_idx == 32) {
+				Mem_Copy(out_p, sq_buffer, 32);
+				out_p += 32;
+				sq_idx = 0;
 			}
 
-			nodenum = hnodes[nodenum * 2 + (inbyte & 1)];
-			inbyte >>= 1;
+			if (!--count) break;
+
+			/* Switch to next tree and prefetch its LUT (manual prefetch placeholder) */
+			lut = cin.huff_lut1 + (nodenum << 8);
+		} else {
+			/* Slow path: symbol > 8 bits (rare in RoQ) */
+			bitbuf >>= 8;
+			bitcount -= 8;
+			
+			int prev_sym = (lut - cin.huff_lut1) >> 8;
+			short *hnodes = hnodesbase + (prev_sym << 9);
+
+			while (nodenum >= 256) {
+				if (bitcount < 1) {
+					if (input < in_end) {
+						bitbuf |= (*input++) << bitcount;
+						bitcount += 8;
+					}
+				}
+				nodenum = hnodes[nodenum * 2 + (bitbuf & 1)];
+				bitbuf >>= 1;
+				bitcount--;
+			}
+
+			sq_buffer[sq_idx++] = nodenum;
+			if (sq_idx == 32) {
+				Mem_Copy(out_p, sq_buffer, 32);
+				out_p += 32;
+				sq_idx = 0;
+			}
+
+			if (!--count) break;
+
+			lut = cin.huff_lut1 + (nodenum << 8);
 		}
 	}
 
-	if ((input - in.data != in.count) && (input - in.data != in.count + 1))
-	{
-		Com_Printf("Decompression overread by %i", (int)(input - in.data) - in.count);
+	/* Flush remaining bytes in temp buffer */
+	if (sq_idx > 0) {
+		Mem_Copy(out_p, sq_buffer, sq_idx);
+		out_p += sq_idx;
 	}
 
 	out.count = out_p - out.data;
-
 	return out;
 }
 
 byte *
-SCR_ReadNextFrame(void)
+SCR_ReadNextFrame(byte *target_buffer)
 {
 	int r;
 	int command;
-
-	// the samples array is used as bytes or shorts, depending on bitrate (cin.s_width)
-	// so we need to make sure to align it correctly
-	YQ2_ALIGNAS_TYPE(short) byte samples[22050 / 14 * 4];
-
-	byte compressed[0x20000];
 	int size;
 	byte *pic;
 	cblock_t in, huf1;
 	int start, end, count;
+	byte *samples;
+	byte *compressed = cin.compressed_buffer;
 
-	/* read the next frame */
-	r = FS_FRead(&command, 4, 1, cl.cinematic_file);
+	// Assign audio buffer based on target_buffer index
+	int buf_idx = 0;
+	if (target_buffer == cin.buffers[1]) buf_idx = 1;
+	else if (target_buffer == cin.buffers[2]) buf_idx = 2;
+	
+	// Ensure audio buffer is enough for RoQ frames
+	samples = cin.samples_buffer + (buf_idx * 21824); 
 
-	if (r == 0)
-	{
-		/* we'll give it one more chance */
-		r = FS_FRead(&command, 4, 1, cl.cinematic_file);
-	}
-
-	if (r != 4)
+	/* read the next frame header (command + size/palette_start) in one go */
+	int header[2];
+	r = FS_Read(header, 8, cl.cinematic_file);
+	if (r < 4)
 	{
 		return NULL;
 	}
 
-	command = LittleLong(command);
+	command = LittleLong(header[0]);
 
 	if (command == 2)
 	{
@@ -309,30 +427,49 @@ SCR_ReadNextFrame(void)
 
 	if (command == 1)
 	{
-		/* read palette */
-		FS_Read(cl.cinematicpalette, sizeof(cl.cinematicpalette),
-				cl.cinematic_file);
+		/* read palette: we already read 4 bytes of it in header[1] if r >= 8 */
+		int palette_read = (r >= 8) ? 4 : 0;
+		if (palette_read)
+		{
+			Mem_Copy(cl.cinematicpalette, &header[1], 4);
+		}
+		
+		FS_Read(cl.cinematicpalette + palette_read, 768 - palette_read, cl.cinematic_file);
 		cl.cinematicpalette_active = 0;
+
+		/* read the next frame size */
+		FS_Read(&size, 4, cl.cinematic_file);
+		size = LittleLong(size);
+	}
+	else
+	{
+		/* command 0: standard frame, size is already in header[1] */
+		if (r < 8)
+		{
+			FS_Read(&size, 4, cl.cinematic_file);
+		}
+		else
+		{
+			size = header[1];
+		}
+		size = LittleLong(size);
 	}
 
 	/* decompress the next frame */
-	FS_Read(&size, 4, cl.cinematic_file);
-	size = LittleLong(size);
-
-	if (((size_t)size > sizeof(compressed)) || (size < 1))
+	if (((size_t)size > 256 * 1024) || (size < 1))
 	{
 		Com_Error(ERR_DROP, "Bad compressed frame size");
 	}
 
-	FS_Read(compressed, size, cl.cinematic_file);
-
-	/* read sound */
+	/* read sound count to prepare big read */
 	start = cl.cinematicframe * cin.s_rate / 14;
 	end = (cl.cinematicframe + 1) * cin.s_rate / 14;
 	count = end - start;
+	int sound_size = count * cin.s_width * cin.s_channels;
 
-	FS_Read(samples, count * cin.s_width * cin.s_channels,
-			cl.cinematic_file);
+	/* Big Read: Read compressed data and sound samples in one go to reduce seeks */
+	FS_Read(compressed, size + sound_size, cl.cinematic_file);
+	Mem_Copy(samples, compressed + size, sound_size);
 
 	if (cin.s_width == 2)
 	{
@@ -348,10 +485,9 @@ SCR_ReadNextFrame(void)
 	in.data = compressed;
 	in.count = size;
 
-	huf1 = Huff1Decompress(in);
+	huf1 = Huff1Decompress(in, target_buffer, cin.width * cin.height);
 
 	pic = huf1.data;
-
 	cl.cinematicframe++;
 
 	return pic;
@@ -389,20 +525,33 @@ SCR_RunCinematic(void)
 
 	if (frame > cl.cinematicframe + 1)
 	{
-		Com_Printf("Dropped frame: %i > %i\n", frame, cl.cinematicframe + 1);
+		// Com_Printf("Dropped frame: %i > %i\n", frame, cl.cinematicframe + 1);
 		cl.cinematictime = cls.realtime - cl.cinematicframe * 1000 / 14;
 	}
 
-	if (cin.pic)
+	cin.pic = NULL;
+
+	if (cin.pic_pending)
 	{
-		Z_Free(cin.pic);
+		cin.pic = cin.pic_pending;
+		cin.pic_pending = cin.pic_pending2;
+		cin.pic_pending2 = NULL;
+	}
+	
+	// Determine which buffer is free for the next pre-fetch
+	byte *free_buffer = NULL;
+	for (int i = 0; i < 3; i++)
+	{
+		if (cin.buffers[i] != cin.pic && cin.buffers[i] != cin.pic_pending)
+		{
+			free_buffer = cin.buffers[i];
+			break;
+		}
 	}
 
-	cin.pic = cin.pic_pending;
-	cin.pic_pending = NULL;
-	cin.pic_pending = SCR_ReadNextFrame();
+	cin.pic_pending2 = SCR_ReadNextFrame(free_buffer);
 
-	if (!cin.pic_pending)
+	if (!cin.pic && !cin.pic_pending) 
 	{
 		SCR_StopCinematic();
 		SCR_FinishCinematic();
@@ -672,9 +821,19 @@ SCR_PlayCinematic(char *arg)
 	FS_Read(&cin.s_channels, 4, cl.cinematic_file);
 	cin.s_channels = LittleLong(cin.s_channels);
 
+	// Allocate reuse buffers (Triple buffering)
+	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
+	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
+	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
+	/* 256KB is safe for Dreamcast and avoids reallocations/overflows */
+	cin.compressed_buffer = Z_TagMalloc(256 * 1024, TAG_RENDERER); 
+	cin.samples_buffer = Z_TagMalloc(65536, TAG_SOUND); 
+
 	Huff1TableInit();
 
 	cl.cinematicframe = 0;
-	cin.pic = SCR_ReadNextFrame();
+	cin.pic = SCR_ReadNextFrame(cin.buffers[0]);
+	cin.pic_pending = SCR_ReadNextFrame(cin.buffers[1]);
+	cin.pic_pending2 = SCR_ReadNextFrame(cin.buffers[2]);
 	cl.cinematictime = Sys_Milliseconds();
 }

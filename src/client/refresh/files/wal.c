@@ -136,7 +136,6 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 		num_pixels, type, 32);
 	Z_Free(image_buffer);
 
-
 	ri.FS_FreeFile((void *)mt);
 
 	return image;
