@@ -116,21 +116,26 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 		return NULL;
 	}
 
-	image_buffer = Z_TagMalloc((size - ofs) * 4, TAG_RENDERER);
-	for(i=0; i<(size - ofs); i++)
+	const int num_pixels = size - ofs;
+	const byte *src = (byte *)mt + ofs;
+	unsigned int *dst;
+
+	image_buffer = Z_TagMalloc(num_pixels * 4, TAG_RENDERER);
+	dst = (unsigned int *)image_buffer;
+
+	for(i = 0; i < num_pixels; i++)
 	{
-		unsigned char value = *((byte *)mt + ofs + i);
-		image_buffer[i * 4 + 0] = mt->palette[value].r;
-		image_buffer[i * 4 + 1] = mt->palette[value].g;
-		image_buffer[i * 4 + 2] = mt->palette[value].b;
-		image_buffer[i * 4 + 3] = value == 255 ? 0 : 255;
+		const byte value = src[i];
+		const byte a = (value == 255) ? 0 : 255;
+		dst[i] = (a << 24) | (mt->palette[value].b << 16) | (mt->palette[value].g << 8) | mt->palette[value].r;
 	}
 
 	image = load_image(name, image_buffer,
 		width, 0,
 		height, 0,
-		(size - ofs), type, 32);
+		num_pixels, type, 32);
 	Z_Free(image_buffer);
+
 
 	ri.FS_FreeFile((void *)mt);
 

@@ -68,25 +68,25 @@ typedef struct
 } carea_t;
 
 static byte *cmod_base;
-byte *map_visibility;
+static byte *map_visibility;
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-byte *pvsrow;
-byte *phsrow;
-carea_t	*map_areas;
-cbrush_t *map_brushes;
-cbrushside_t *map_brushsides;
+static byte *pvsrow;
+static byte *phsrow;
+static carea_t	*map_areas;
+static cbrush_t *map_brushes;
+static cbrushside_t *map_brushsides;
 static char map_name[MAX_QPATH];
-char *map_entitystring;
+static char *map_entitystring;
 static cbrush_t *box_brush;
 static cleaf_t *box_leaf;
-cleaf_t	*map_leafs;
-cmodel_t *map_cmodels;
-cnode_t	*map_nodes; /* extra for box hull */
+static cleaf_t	*map_leafs;
+static cmodel_t *map_cmodels;
+static cnode_t	*map_nodes; /* extra for box hull */
 static cplane_t *box_planes;
-cplane_t *map_planes; /* extra for box hull */
+static cplane_t *map_planes; /* extra for box hull */
 static cvar_t *map_noareas;
-dareaportal_t *map_areaportals;
-dvis_t *map_vis;
+static dareaportal_t *map_areaportals;
+static dvis_t *map_vis;
 static int box_headnode;
 static int checkcount;
 static int emptyleaf, solidleaf;
@@ -111,10 +111,10 @@ static int numvisibility;
 static int trace_contents;
 mapsurface_t *map_surfaces;
 static mapsurface_t nullsurface;
-qboolean *portalopen;
+static qboolean *portalopen;
 static qboolean trace_ispoint; /* optimized case */
 static trace_t trace_trace;
-unsigned short *map_leafbrushes;
+static unsigned short *map_leafbrushes;
 static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
 static vec3_t trace_extents;
@@ -183,13 +183,16 @@ FloodAreaConnections(void)
 void
 CM_SetAreaPortalState(int portalnum, qboolean open)
 {
-	if (portalnum > numareaportals)
+	if (portalnum >= numareaportals)
 	{
-		Com_Error(ERR_DROP, "areaportal > numareaportals");
+		Com_DPrintf("CM_SetAreaPortalState: portalnum %d >= numareaportals %d\n", portalnum, numareaportals);
+		return;
 	}
 
-	portalopen[portalnum] = open;
-	FloodAreaConnections();
+	if (portalopen) {
+		portalopen[portalnum] = open;
+		FloodAreaConnections();
+	}
 }
 
 qboolean
@@ -200,9 +203,10 @@ CM_AreasConnected(int area1, int area2)
 		return true;
 	}
 
-	if ((area1 > numareas) || (area2 > numareas))
+	if ((area1 >= numareas) || (area2 >= numareas))
 	{
-		Com_Error(ERR_DROP, "area > numareas");
+		Com_DPrintf("CM_AreasConnected: area > numareas (%d, %d)\n", area1, area2);
+		return false;
 	}
 
 	if (map_areas[area1].floodnum == map_areas[area2].floodnum)
@@ -238,6 +242,11 @@ CM_WriteAreaBits(byte *buffer, int area)
 
 		Mem_Set(buffer, 0, bytes);
 
+		if (area >= numareas) {
+			Com_DPrintf("CM_WriteAreaBits: area %d >= numareas %d\n", area, numareas);
+			return bytes;
+		}
+
 		floodnum = map_areas[area].floodnum;
 
 		for (i = 0; i < numareas; i++)
@@ -258,7 +267,7 @@ CM_WriteAreaBits(byte *buffer, int area)
 void
 CM_WritePortalState(FILE *f)
 {
-	fwrite(portalopen, sizeof(portalopen), 1, f);
+	fwrite(portalopen, sizeof(qboolean) * MAX_MAP_AREAPORTALS, 1, f);
 }
 
 /*
@@ -268,8 +277,10 @@ CM_WritePortalState(FILE *f)
 void
 CM_ReadPortalState(fileHandle_t f)
 {
-	FS_Read(portalopen, sizeof(portalopen), f);
-	FloodAreaConnections();
+	if (portalopen) {
+		FS_Read(portalopen, sizeof(qboolean) * MAX_MAP_AREAPORTALS, f);
+		FloodAreaConnections();
+	}
 }
 
 /*
@@ -927,9 +938,9 @@ CM_RecursiveHullCheck(int num, float p1f, float p2f, const vec3_t p1, const vec3
 
 		else
 		{
-			offset = (float)fabs(trace_extents[0] * plane->normal[0]) +
-					 (float)fabs(trace_extents[1] * plane->normal[1]) +
-					 (float)fabs(trace_extents[2] * plane->normal[2]);
+			offset = (float)fabsf(trace_extents[0] * plane->normal[0]) +
+					 (float)fabsf(trace_extents[1] * plane->normal[1]) +
+					 (float)fabsf(trace_extents[2] * plane->normal[2]);
 		}
 	}
 
@@ -1662,6 +1673,10 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 	{
 		numentitychars = bufLen;
 
+		/* reallocation logic from old engine to be safe, but Z_FreeTags should have cleaned it */
+		if (map_entitystring) {
+			Z_Free(map_entitystring);
+		}
 		map_entitystring = Z_TagMalloc(numentitychars + 1, TAG_MAP);
 
 		Mem_Copy(map_entitystring, buffer, bufLen);
@@ -1839,7 +1854,7 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 
 	CM_InitBoxHull();
 
-	Mem_Set(portalopen, 0, sizeof(portalopen));
+	Mem_Set(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
 	FloodAreaConnections();
 
 	strcpy(map_name, name);
@@ -1944,7 +1959,12 @@ CM_DecompressVis(byte *in, byte *out)
 	{
 		if (*in)
 		{
-			*out_p++ = *in++;
+			if (out_p - out < row) {
+				*out_p++ = *in++;
+			} else {
+				in++; // skip
+				Com_DPrintf("warning: Vis decompression overrun (*in)\n");
+			}
 			continue;
 		}
 
@@ -1954,10 +1974,10 @@ CM_DecompressVis(byte *in, byte *out)
 		if ((out_p - out) + c > row)
 		{
 			c = row - (out_p - out);
-			Com_DPrintf("warning: Vis decompression overrun\n");
+			Com_DPrintf("warning: Vis decompression overrun (zero)\n");
 		}
 
-		while (c)
+		while (c > 0)
 		{
 			*out_p++ = 0;
 			c--;
@@ -1971,7 +1991,7 @@ CM_ClusterPVS(int cluster)
 {
 	if (cluster == -1)
 	{
-		Mem_Set(pvsrow, 0, (numclusters + 7) >> 3);
+		if (pvsrow) Mem_Set(pvsrow, 0, (numclusters + 7) >> 3);
 	}
 	else
 	{
@@ -1987,7 +2007,7 @@ CM_ClusterPHS(int cluster)
 {
 	if (cluster == -1)
 	{
-		Mem_Set(phsrow, 0, (numclusters + 7) >> 3);
+		if (phsrow) Mem_Set(phsrow, 0, (numclusters + 7) >> 3);
 	}
 
 	else
@@ -1997,5 +2017,27 @@ CM_ClusterPHS(int cluster)
 	}
 
 	return phsrow;
+}
+
+void
+CM_Init(void)
+{
+	/* All map-specific data is now allocated in CM_LoadMap */
+	map_visibility = NULL;
+	pvsrow = NULL;
+	phsrow = NULL;
+	map_areas = NULL;
+	map_brushes = NULL;
+	map_brushsides = NULL;
+	map_entitystring = NULL;
+	map_leafs = NULL;
+	map_cmodels = NULL;
+	map_nodes = NULL;
+	map_planes = NULL;
+	map_areaportals = NULL;
+	map_surfaces = NULL;
+	portalopen = NULL;
+	map_leafbrushes = NULL;
+	map_vis = NULL;
 }
 

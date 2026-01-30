@@ -985,7 +985,7 @@ MSG_BeginReading(sizebuf_t *msg)
 }
 
 int
-MSG_ReadChar(sizebuf_t *msg_read)
+MSG_ReadChar_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	int c;
 
@@ -996,6 +996,7 @@ MSG_ReadChar(sizebuf_t *msg_read)
 
 	if (msg_read->readcount + 1 > msg_read->cursize)
 	{
+		Com_DPrintf("MSG_ReadChar overflow in %s:%i (count %i, size %i)\n", func, line, msg_read->readcount, msg_read->cursize);
 		return -1;
 	}
 
@@ -1006,7 +1007,7 @@ MSG_ReadChar(sizebuf_t *msg_read)
 }
 
 int
-MSG_ReadByte(sizebuf_t *msg_read)
+MSG_ReadByte_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	int c;
 
@@ -1017,6 +1018,7 @@ MSG_ReadByte(sizebuf_t *msg_read)
 
 	if (msg_read->readcount + 1 > msg_read->cursize)
 	{
+		Com_DPrintf("MSG_ReadByte overflow in %s:%i (count %i, size %i)\n", func, line, msg_read->readcount, msg_read->cursize);
 		return -1;
 	}
 
@@ -1027,7 +1029,7 @@ MSG_ReadByte(sizebuf_t *msg_read)
 }
 
 int
-MSG_ReadShort(sizebuf_t *msg_read)
+MSG_ReadShort_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	int c;
 
@@ -1039,7 +1041,7 @@ MSG_ReadShort(sizebuf_t *msg_read)
 	if (msg_read->readcount + 2 > msg_read->cursize)
 	{
 		msg_read->read_error = true;
-		Com_Printf("MSG_ReadShort: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		Com_Printf("MSG_ReadShort overflow in %s:%i (count %i, size %i)\n", func, line, msg_read->readcount, msg_read->cursize);
 		return -1;
 	}
 
@@ -1051,7 +1053,7 @@ MSG_ReadShort(sizebuf_t *msg_read)
 }
 
 int
-MSG_ReadLong(sizebuf_t *msg_read)
+MSG_ReadLong_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	int c;
 
@@ -1063,7 +1065,7 @@ MSG_ReadLong(sizebuf_t *msg_read)
 	if (msg_read->readcount + 4 > msg_read->cursize)
 	{
 		msg_read->read_error = true;
-		Com_Printf("MSG_ReadLong: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		Com_Printf("MSG_ReadLong overflow in %s:%i (count %i, size %i)\n", func, line, msg_read->readcount, msg_read->cursize);
 		return -1;
 	}
 
@@ -1077,7 +1079,7 @@ MSG_ReadLong(sizebuf_t *msg_read)
 }
 
 float
-MSG_ReadFloat(sizebuf_t *msg_read)
+MSG_ReadFloat_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	union
 	{
@@ -1094,7 +1096,7 @@ MSG_ReadFloat(sizebuf_t *msg_read)
 	if (msg_read->readcount + 4 > msg_read->cursize)
 	{
 		msg_read->read_error = true;
-		Com_Printf("MSG_ReadFloat: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		Com_Printf("MSG_ReadFloat overflow in %s:%i (count %i, size %i)\n", func, line, msg_read->readcount, msg_read->cursize);
 		return -1;
 	}
 
@@ -1110,16 +1112,22 @@ MSG_ReadFloat(sizebuf_t *msg_read)
 }
 
 char *
-MSG_ReadString(sizebuf_t *msg_read)
+MSG_ReadString_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	static char string[2048];
 	int l, c;
+
+	if (msg_read->read_error)
+	{
+		return "";
+	}
 
 	l = 0;
 
 	do
 	{
-		c = MSG_ReadByte(msg_read);
+		/* Use the Ext version of ReadByte to keep context */
+		c = MSG_ReadByte_Ext(msg_read, func, line);
 
 		if ((c == -1) || (c == 0))
 		{
@@ -1137,16 +1145,22 @@ MSG_ReadString(sizebuf_t *msg_read)
 }
 
 char *
-MSG_ReadStringLine(sizebuf_t *msg_read)
+MSG_ReadStringLine_Ext(sizebuf_t *msg_read, const char *func, int line)
 {
 	static char string[2048];
 	int l, c;
+
+	if (msg_read->read_error)
+	{
+		return "";
+	}
 
 	l = 0;
 
 	do
 	{
-		c = MSG_ReadByte(msg_read);
+		/* Use the Ext version of ReadByte to keep context */
+		c = MSG_ReadByte_Ext(msg_read, func, line);
 
 		if ((c == -1) || (c == 0) || (c == '\n'))
 		{

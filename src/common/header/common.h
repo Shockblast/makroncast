@@ -98,13 +98,22 @@ void MSG_WriteDir(sizebuf_t *sb, const vec3_t vector);
 
 void MSG_BeginReading(sizebuf_t *sb);
 
-int MSG_ReadChar(sizebuf_t *sb);
-int MSG_ReadByte(sizebuf_t *sb);
-int MSG_ReadShort(sizebuf_t *sb);
-int MSG_ReadLong(sizebuf_t *sb);
-float MSG_ReadFloat(sizebuf_t *sb);
-char *MSG_ReadString(sizebuf_t *sb);
-char *MSG_ReadStringLine(sizebuf_t *sb);
+/* Context-aware reading macros to trace overflows */
+int MSG_ReadChar_Ext(sizebuf_t *sb, const char *func, int line);
+int MSG_ReadByte_Ext(sizebuf_t *sb, const char *func, int line);
+int MSG_ReadShort_Ext(sizebuf_t *sb, const char *func, int line);
+int MSG_ReadLong_Ext(sizebuf_t *sb, const char *func, int line);
+float MSG_ReadFloat_Ext(sizebuf_t *sb, const char *func, int line);
+char *MSG_ReadString_Ext(sizebuf_t *sb, const char *func, int line);
+char *MSG_ReadStringLine_Ext(sizebuf_t *sb, const char *func, int line);
+
+#define MSG_ReadChar(sb)       MSG_ReadChar_Ext(sb, __func__, __LINE__)
+#define MSG_ReadByte(sb)       MSG_ReadByte_Ext(sb, __func__, __LINE__)
+#define MSG_ReadShort(sb)      MSG_ReadShort_Ext(sb, __func__, __LINE__)
+#define MSG_ReadLong(sb)       MSG_ReadLong_Ext(sb, __func__, __LINE__)
+#define MSG_ReadFloat(sb)      MSG_ReadFloat_Ext(sb, __func__, __LINE__)
+#define MSG_ReadString(sb)     MSG_ReadString_Ext(sb, __func__, __LINE__)
+#define MSG_ReadStringLine(sb) MSG_ReadStringLine_Ext(sb, __func__, __LINE__)
 
 float MSG_ReadCoord(sizebuf_t *sb);
 void MSG_ReadPos(sizebuf_t *sb, vec3_t pos);
@@ -117,6 +126,7 @@ void MSG_ReadDeltaUsercmd(sizebuf_t *sb,
 void MSG_ReadDir(sizebuf_t *sb, vec3_t vector);
 
 void MSG_ReadData(sizebuf_t *sb, void *buffer, int size);
+
 
 /* ================================================================== */
 
