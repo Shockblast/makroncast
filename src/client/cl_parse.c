@@ -1333,9 +1333,9 @@ CL_ParseServerMessage(void)
 	/* parse the message */
 	while (1)
 	{
-		if (net_message.readcount > net_message.cursize)
+		if (net_message.read_error || net_message.readcount > net_message.cursize)
 		{
-			Com_Error(ERR_DROP, "%s: Bad server message", __func__);
+			Com_Error(ERR_DROP, "%s: Bad server message (overflow)", __func__);
 			return;
 		}
 
@@ -1343,6 +1343,11 @@ CL_ParseServerMessage(void)
 
 		if (cmd == -1)
 		{
+			if (net_message.read_error)
+			{
+				Com_Error(ERR_DROP, "%s: Bad server message (read error)", __func__);
+				return;
+			}
 			SHOWNET("END OF MESSAGE");
 			break;
 		}

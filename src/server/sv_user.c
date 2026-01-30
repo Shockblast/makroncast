@@ -639,7 +639,7 @@ SV_ExecuteClientMessage(client_t *cl)
 
 	while (1)
 	{
-		if (net_message.readcount > net_message.cursize)
+		if (net_message.read_error)
 		{
 			Com_Printf("SV_ReadClientMessage: badread\n");
 			SV_DropClient(cl);

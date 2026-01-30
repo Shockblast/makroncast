@@ -119,10 +119,8 @@ static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
 static vec3_t trace_extents;
 
-#ifndef DEDICATED_ONLY
 int		c_pointcontents;
 int		c_traces, c_brush_traces;
-#endif
 
 /* 1/32 epsilon to keep floating point happy */
 #define DIST_EPSILON (0.03125f)
@@ -447,9 +445,7 @@ CM_PointLeafnum_r(vec3_t p, int num)
 		}
 	}
 
-#ifndef DEDICATED_ONLY
 	c_pointcontents++; /* optimize counter */
-#endif
 
 	return -1 - num;
 }
@@ -616,9 +612,7 @@ CM_ClipBoxToBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 		return;
 	}
 
-#ifndef DEDICATED_ONLY
 	c_brush_traces++;
-#endif
 
 	getout = false;
 	startout = false;
@@ -1023,9 +1017,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 {
 	checkcount++; /* for multi-check avoidance */
 
-#ifndef DEDICATED_ONLY
 	c_traces++; /* for statistics, may be zeroed */
-#endif
 
 	/* fill in a default trace */
 	Mem_Set(&trace_trace, 0, sizeof(trace_trace));

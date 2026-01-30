@@ -31,7 +31,8 @@
 #include "header/server.h"
 
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static byte *fatpvs;
+static int32_t fatpvs_buffer[65536 / 32];
+#define fatpvs ((byte *)fatpvs_buffer)
 
 /*
  * Writes a delta update of an entity_state_t list to the message.
@@ -474,11 +475,7 @@ SV_FatPVS(vec3_t org)
 		leafs[i] = CM_LeafCluster(leafs[i]);
 	}
 
-	if (!fatpvs)
-	{
-		fatpvs = Mem_AllocTagged(65536 / 8, TAG_GAME);
-	}
-
+	// First copy to initialize the buffer
 	Mem_Copy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
 
 	/* or in all the other leaf bits */
@@ -498,11 +495,9 @@ SV_FatPVS(vec3_t org)
 		}
 
 		src = CM_ClusterPVS(leafs[i]);
-
-		for (j = 0; j < numInt32s; j++)
-		{
-			((int32_t *)fatpvs)[j] |= ((int32_t *)src)[j];
-		}
+		
+		/* Turbo Merge via centralized utility */
+		Com_BitwiseOr_Unrolled((int32_t *)fatpvs, (int32_t *)src, numInt32s);
 	}
 }
 

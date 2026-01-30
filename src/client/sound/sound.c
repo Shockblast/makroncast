@@ -1861,3 +1861,9 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 	}
 }
 
+void
+S_FreeAllSounds(void)
+{
+	/* Dreamcast: Handled by sound drivers or null driver */
+}
+

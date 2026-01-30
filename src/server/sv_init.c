@@ -33,6 +33,12 @@
 
 void SV_ClearBaselines(void);
 
+/* Dreamcast specific client/screen management */
+extern void SCR_BeginLoadingPlaque(void);
+extern void SCR_UpdateScreen(void);
+extern void CL_Disconnect(void);
+
+
 server_static_t svs; /* persistant server info */
 server_t sv; /* local server */
 
@@ -606,13 +612,21 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 	if (ext && !strcmp(ext, ".cin"))
 	{
 		SCR_BeginLoadingPlaque(); /* for local system */
+		SCR_UpdateScreen();
+		CL_Disconnect();
+
 		SV_BroadcastCommand("changing\n");
+
 		SV_SpawnServer(level, spawnpoint, ss_cinematic, attractloop, loadgame, isautosave);
 	}
 	else if (ext && !strcmp(ext, ".dm2"))
 	{
 		SCR_BeginLoadingPlaque(); /* for local system */
+		SCR_UpdateScreen();
+		CL_Disconnect();
+
 		SV_BroadcastCommand("changing\n");
+
 		SV_SpawnServer(level, spawnpoint, ss_demo, attractloop, loadgame, isautosave);
 	}
 	else if (ext && (!strcmp(ext, ".pcx") ||
@@ -621,13 +635,21 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 					!strcmp(ext, ".png")))
 	{
 		SCR_BeginLoadingPlaque(); /* for local system */
+		SCR_UpdateScreen();
+		CL_Disconnect();
+
 		SV_BroadcastCommand("changing\n");
+
 		SV_SpawnServer(level, spawnpoint, ss_pic, attractloop, loadgame, isautosave);
 	}
 	else
 	{
 		SCR_BeginLoadingPlaque(); /* for local system */
+		SCR_UpdateScreen();
+		CL_Disconnect();
+
 		SV_BroadcastCommand("changing\n");
+
 
 		/* for some reason calling send messages here causes a lengthy reconnect delay */
 		if (!(SV_Optimizations() & OPTIMIZE_RECONNECT))

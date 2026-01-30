@@ -89,7 +89,7 @@ cvar_t *qport;
 
 netadr_t net_from;
 sizebuf_t net_message;
-byte net_message_buffer[MAX_MSGLEN];
+YQ2_ALIGNAS_TYPE(int32_t) byte net_message_buffer[MAX_MSGLEN];
 
 void
 Netchan_Init(void)

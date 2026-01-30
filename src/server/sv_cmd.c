@@ -28,6 +28,10 @@
 
 #include "header/server.h"
 
+extern void SCR_BeginLoadingPlaque(void);
+extern void SCR_UpdateScreen(void);
+extern void CL_Disconnect(void);
+
 /*
  * Specify a list of master servers
  */
@@ -300,6 +304,17 @@ SV_Map_f(void)
 	{
 		Com_sprintf(expanded, sizeof(expanded), "maps/%s.bsp", map);
 
+		// Dreamcast Fix: Synchronous Client Teardown
+		// Instead of manually freeing memory (which leaves Client state inconsistent),
+		// we force a full Client Disconnect. This:
+		// 1. Shows "Loading..." plaque (stopping 3D render)
+		// 2. Calls CL_ClearState -> R_ClearMapBuffers/Mod_FreeAll
+		// 3. Ensures maximum RAM is available for FS_LoadFile/SV_SpawnServer
+		SCR_BeginLoadingPlaque();
+		SCR_UpdateScreen(); // Force draw once
+		CL_Disconnect();    // Frees memory immediately
+
+		/* Now we can safely check/load the file */
 		if (FS_LoadFile(expanded, NULL) == -1)
 		{
 			Com_Printf("Can't find %s\n", expanded);

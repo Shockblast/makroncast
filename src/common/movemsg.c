@@ -981,6 +981,7 @@ void
 MSG_BeginReading(sizebuf_t *msg)
 {
 	msg->readcount = 0;
+	msg->read_error = false;
 }
 
 int
@@ -988,16 +989,17 @@ MSG_ReadChar(sizebuf_t *msg_read)
 {
 	int c;
 
+	if (msg_read->read_error)
+	{
+		return -1;
+	}
+
 	if (msg_read->readcount + 1 > msg_read->cursize)
 	{
-		c = -1;
+		return -1;
 	}
 
-	else
-	{
-		c = (signed char)msg_read->data[msg_read->readcount];
-	}
-
+	c = (signed char)msg_read->data[msg_read->readcount];
 	msg_read->readcount++;
 
 	return c;
@@ -1008,16 +1010,17 @@ MSG_ReadByte(sizebuf_t *msg_read)
 {
 	int c;
 
+	if (msg_read->read_error)
+	{
+		return -1;
+	}
+
 	if (msg_read->readcount + 1 > msg_read->cursize)
 	{
-		c = -1;
+		return -1;
 	}
 
-	else
-	{
-		c = (unsigned char)msg_read->data[msg_read->readcount];
-	}
-
+	c = (unsigned char)msg_read->data[msg_read->readcount];
 	msg_read->readcount++;
 
 	return c;
@@ -1028,17 +1031,20 @@ MSG_ReadShort(sizebuf_t *msg_read)
 {
 	int c;
 
+	if (msg_read->read_error)
+	{
+		return -1;
+	}
+
 	if (msg_read->readcount + 2 > msg_read->cursize)
 	{
-		c = -1;
+		msg_read->read_error = true;
+		Com_Printf("MSG_ReadShort: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		return -1;
 	}
 
-	else
-	{
-		c = (short)(msg_read->data[msg_read->readcount]
-					+ (msg_read->data[msg_read->readcount + 1] << 8));
-	}
-
+	c = (short)(msg_read->data[msg_read->readcount]
+			+ (msg_read->data[msg_read->readcount + 1] << 8));
 	msg_read->readcount += 2;
 
 	return c;
@@ -1049,19 +1055,22 @@ MSG_ReadLong(sizebuf_t *msg_read)
 {
 	int c;
 
+	if (msg_read->read_error)
+	{
+		return -1;
+	}
+
 	if (msg_read->readcount + 4 > msg_read->cursize)
 	{
-		c = -1;
+		msg_read->read_error = true;
+		Com_Printf("MSG_ReadLong: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		return -1;
 	}
 
-	else
-	{
-		c = msg_read->data[msg_read->readcount]
-			+ (msg_read->data[msg_read->readcount + 1] << 8)
-			+ (msg_read->data[msg_read->readcount + 2] << 16)
-			+ (msg_read->data[msg_read->readcount + 3] << 24);
-	}
-
+	c = msg_read->data[msg_read->readcount]
+		+ (msg_read->data[msg_read->readcount + 1] << 8)
+		+ (msg_read->data[msg_read->readcount + 2] << 16)
+		+ (msg_read->data[msg_read->readcount + 3] << 24);
 	msg_read->readcount += 4;
 
 	return c;
@@ -1077,19 +1086,22 @@ MSG_ReadFloat(sizebuf_t *msg_read)
 		int l;
 	} dat;
 
+	if (msg_read->read_error)
+	{
+		return -1;
+	}
+
 	if (msg_read->readcount + 4 > msg_read->cursize)
 	{
-		dat.f = -1;
+		msg_read->read_error = true;
+		Com_Printf("MSG_ReadFloat: overflow (count %i, size %i)\n", msg_read->readcount, msg_read->cursize);
+		return -1;
 	}
 
-	else
-	{
-		dat.b[0] = msg_read->data[msg_read->readcount];
-		dat.b[1] = msg_read->data[msg_read->readcount + 1];
-		dat.b[2] = msg_read->data[msg_read->readcount + 2];
-		dat.b[3] = msg_read->data[msg_read->readcount + 3];
-	}
-
+	dat.b[0] = msg_read->data[msg_read->readcount];
+	dat.b[1] = msg_read->data[msg_read->readcount + 1];
+	dat.b[2] = msg_read->data[msg_read->readcount + 2];
+	dat.b[3] = msg_read->data[msg_read->readcount + 3];
 	msg_read->readcount += 4;
 
 	dat.l = LittleLong(dat.l);
@@ -1186,6 +1198,11 @@ MSG_ReadDeltaUsercmd(sizebuf_t *msg_read, usercmd_t *from, usercmd_t *move)
 
 	bits = MSG_ReadByte(msg_read);
 
+	if (msg_read->read_error || bits == -1)
+	{
+		return;
+	}
+
 	/* read current angles */
 	if (bits & CM_ANGLE1)
 	{
@@ -1244,6 +1261,11 @@ MSG_ReadData(sizebuf_t *msg_read, void *data, int len)
 	for (i = 0; i < len; i++)
 	{
 		((byte *)data)[i] = MSG_ReadByte(msg_read);
+
+		if (msg_read->read_error)
+		{
+			break;
+		}
 	}
 }
 

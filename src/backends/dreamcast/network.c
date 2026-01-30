@@ -37,12 +37,12 @@ int NET_Socket(char *net_interface, int port, netsrc_t type);
 // Solo soporte IPv4 y loopback
 
 // Estructura compatible con el estándar de 16 bytes.
-// KOS usa 1 byte para family, pero el compilador añade 1 byte de padding.
-// Usamos uint16_t para family para asegurar que el puerto esté en el offset 2.
+// Dreamcast SH4: El alineamiento a 2-4 bytes es crítico.
 typedef struct {
-	uint16_t sin_family; // Offset 0-1 (KOS leerá el byte 0 como 1/AF_INET)
-	uint16_t sin_port;   // Offset 2-3
-	uint32_t sin_addr;   // Offset 4-7
+	uint8_t  sin_len;    // Offset 0 (KOS usa 1 byte para longitud)
+	uint8_t  sin_family; // Offset 1 (KOS AF_INET es 1)
+	uint16_t sin_port;   // Offset 2-3 (ALINEADO)
+	uint32_t sin_addr;   // Offset 4-7 (ALINEADO)
 	char	 sin_zero[8]; // Offset 8-15
 } qsockaddr_in;
 
@@ -50,7 +50,8 @@ void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
 	qsockaddr_in *qs = (qsockaddr_in *)s;
 	Mem_Set(qs, 0, sizeof(*qs));
 	
-	qs->sin_family = AF_INET; // 1 en KOS
+	qs->sin_len = sizeof(qsockaddr_in);
+	qs->sin_family = AF_INET;
 	qs->sin_port = a->port;
 
 	if (a->type == NA_BROADCAST) {

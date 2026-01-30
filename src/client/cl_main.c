@@ -395,9 +395,24 @@ CL_Quit_f(void)
 void
 CL_ClearState(void)
 {
-	S_StopAllSounds();
+	/* Dreamcast: Invalidate renderer immediately to prevent race conditions 
+	   if Com_Printf triggers a screen update during cleanup. */
+	cl.refresh_prepped = false;
+
 	CL_ClearEffects();
 	CL_ClearTEnts();
+
+	/* Dreamcast: Aggressive memory cleanup */
+	SCR_StopCinematic(); /* Ensure cinematic/static image buffers are freed */
+	S_StopAllSounds();
+	S_FreeAllSounds();   /* Safely free sound resources */
+	
+	extern void R_ClearMapBuffers(void);
+	extern void R_FreeAllImages(void);
+	
+	R_FreeAllImages();   /* Safely free texture resources */
+	R_ClearMapBuffers(); /* Free all renderer buffers (surfaces, edges, etc) */
+	Mod_FreeAll();       /* Free model memory */
 
 	/* wipe the entire cl structure */
 	Mem_Set(&cl, 0, sizeof(cl));

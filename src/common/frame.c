@@ -39,7 +39,6 @@ extern cvar_t *color_terminal;
 extern cvar_t *logfile_active;
 extern jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 
-#ifndef DEDICATED_ONLY
 FILE *log_stats_file;
 cvar_t *busywait;
 cvar_t *cl_async;
@@ -48,13 +47,10 @@ cvar_t *vid_maxfps;
 cvar_t *host_speeds;
 cvar_t *log_stats;
 cvar_t *showtrace;
-#endif
 
 // Forward declarations
-#ifndef DEDICATED_ONLY
 float GLimp_GetRefreshRate(void);
 qboolean R_IsVSyncActive(void);
-#endif
 
 /* host_speeds times */
 int time_before_game;
@@ -65,11 +61,9 @@ int time_after_ref;
 // Used in the network- and input paths.
 int curtime;
 
-#ifndef DEDICATED_ONLY
 void Key_Init(void);
 void Key_Shutdown(void);
 void SCR_EndLoadingPlaque(void);
-#endif
 
 // Is the game portable?
 qboolean is_portable;
@@ -80,33 +74,11 @@ char userGivenGame[MAX_QPATH];
 // Game should quit next frame.
 // Hack for the signal handlers.
 qboolean quitnextframe;
-
-#ifndef DEDICATED_ONLY
-#ifdef SDL_CPUPauseInstruction
-#  define Sys_CpuPause() SDL_CPUPauseInstruction()
-#else
 static YQ2_ATTR_INLINE void Sys_CpuPause(void)
 {
-#if defined(__GNUC__)
-#if (__i386 || __x86_64__)
-	asm volatile("pause");
-#elif defined(__aarch64__) || (defined(__ARM_ARCH) && __ARM_ARCH >= 7) || defined(__ARM_ARCH_6K__)
-	asm volatile("yield");
-#elif defined(__powerpc__) || defined(__powerpc64__)
-	asm volatile("or 27,27,27");
-#elif defined(__riscv) && __riscv_xlen == 64
-	asm volatile(".insn i 0x0F, 0, x0, x0, 0x010");
-#endif
-#elif defined(_MSC_VER)
-#if defined(_M_IX86) || defined(_M_X64)
-	_mm_pause();
-#elif defined(_M_ARM) || defined(_M_ARM64)
-	__yield();
-#endif
-#endif
+	asm volatile("nop");
+	thd_pass();
 }
-#endif
-#endif
 
 static void Qcommon_Frame(int usec);
 
@@ -117,52 +89,42 @@ Qcommon_Buildstring(void)
 {
 	int i;
 	size_t verLen;
-	const char* versionString;
 
+	// Simplified to avoid using va(), which could be unstable.
+	const char *title = "Makroncast Quake II Dreamcast v" YQ2VERSION;
+	verLen = strlen(title);
 
-	versionString = va("Yamagi Quake II v%s", YQ2VERSION);
-	verLen = strlen(versionString);
+	DC_Debug("\n%s\n", title);
 
-	printf("\n%s\n", versionString);
-
-	for( i = 0; i < verLen; ++i)
+	for (i = 0; i < verLen; ++i)
 	{
-		printf("=");
+		DC_Debug("=");
 	}
 
-	printf("\n");
+	DC_Debug("\n");
 
+	DC_Debug("Client build options:\n");
 
-#ifndef DEDICATED_ONLY
-	printf("Client build options:\n");
-
-#ifdef USE_CURL
-	printf(" + cURL HTTP downloads\n");
+#ifdef DC_GLDC
+	DC_Debug(" * Video Render GLDC\n");
 #else
-	printf(" - cURL HTTP downloads\n");
+	DC_Debug(" * Video Render SOFTWARE\n");
 #endif
 
-#ifdef USE_OPENAL
-	printf(" + OpenAL audio\n");
+#ifdef DC_VID_640P
+	DC_Debug(" * Video Resolution 640x480\n");
 #else
-	printf(" - OpenAL audio\n");
+	DC_Debug(" * Video Resolution 320x240\n");
 #endif
 
-#ifdef SYSTEMWIDE
-	printf(" + Systemwide installation\n");
+#ifdef DC_RAM_32MB
+	DC_Debug(" * 32MB RAM mode (Modded Dreamcast)\n");
 #else
-	printf(" - Systemwide installation\n");
-#endif
-#endif
-
-#ifdef USE_XDG
-	printf(" + XDG directory support\n");
-#else
-	printf(" - XDG directory support\n");
+	DC_Debug(" * 16MB RAM mode (Default)\n");
 #endif
 
-	printf("Platform: %s\n", YQ2OSTYPE);
-	printf("Architecture: %s\n", YQ2ARCH);
+	DC_Debug("Platform: %s\n", YQ2OSTYPE);
+	DC_Debug("Architecture: %s\n", YQ2ARCH);
 }
 
 static void
@@ -174,7 +136,6 @@ Qcommon_Mainloop(void)
 	/* The mainloop. The legend. */
 	while (1)
 	{
-#ifndef DEDICATED_ONLY
 		if (!cl_timedemo->value)
 		{
 			// Throttle the game a little bit.
@@ -202,9 +163,6 @@ Qcommon_Mainloop(void)
 				Sys_Nanosleep(5000);
 			}
 		}
-#else
-		Sys_Nanosleep(850000);
-#endif
 
 		newtime = Sys_Microseconds();
 
@@ -245,40 +203,13 @@ static qboolean checkForHelp(int argc, char **argv)
 		{
 			if (Q_stricmp(arg, helpArgs[h]) == 0)
 			{
-				printf("Yamagi Quake II v%s\n", YQ2VERSION);
+				printf("Makroncast Quake II Dreamcast v%s\n", YQ2VERSION);
 				printf("Most interesting commandline arguments:\n");
-				printf("-h or --help: Show this help\n");
-				printf("-cfgdir <path>\n");
-				printf("  set the name of your config directory\n");
-				printf("-datadir <path>\n");
-				printf("  set path to your Quake2 game data (the directory baseq2/ is in)\n");
-				printf("-portable\n");
-				printf("  Write (savegames, configs, ...) in the binary directory\n");
 				printf("+exec <config>\n");
 				printf("  execute the given config (mainly relevant for dedicated servers)\n");
 				printf("+set <cvarname> <value>\n");
-				printf("  Set the given cvar to the given value, e.g. +set vid_fullscreen 0\n");
+				printf("  Set the given cvar to the given value, e.g. +set vid_gamma 1.2\n");
 
-				printf("\nSome interesting cvars:\n");
-				printf("+set game <gamename>\n");
-				printf("  start the given addon/mod, e.g. +set game xatrix\n");
-#ifndef DEDICATED_ONLY
-				printf("+set vid_fullscreen <0 or 1>\n");
-				printf("  start game in windowed (0) or desktop fullscreen (1)\n");
-				printf("  or classic fullscreen (2) mode\n");
-				printf("+set r_mode <modenumber>\n");
-				printf("  start game in resolution belonging to <modenumber>,\n");
-				printf("  use -1 for custom resolutions:\n");
-				printf("+set r_customwidth <size in pixels>\n");
-				printf("+set r_customheight <size in pixels>\n");
-				printf("  if r_mode is set to -1, these cvars allow you to specify the\n");
-				printf("  width/height of your custom resolution\n");
-				printf("+set vid_renderer <renderer>\n");
-				printf("  Selects the render backend. Currently available:\n");
-				printf("    'gl1'  (the OpenGL 1.x renderer),\n");
-				printf("    'gl3'  (the OpenGL 3.2 renderer),\n");
-				printf("    'soft' (the software renderer)\n");
-#endif // DEDICATED_ONLY
 				printf("\nSee https://github.com/yquake2/yquake2/blob/master/doc/04_cvarlist.md\nfor some more cvars\n");
 
 				return true;
@@ -292,7 +223,6 @@ static qboolean checkForHelp(int argc, char **argv)
 void
 Qcommon_Init(int argc, char **argv)
 {
-	Com_Printf("\n\nDEBUG: QCOMMON_INIT STARTING...\n\n");
 	// Jump point used in emergency situations.
 	if (setjmp(abortframe))
 	{
@@ -322,9 +252,7 @@ Qcommon_Init(int argc, char **argv)
 	Cmd_Init();
 	Cvar_Init();
 
-#ifndef DEDICATED_ONLY
 	Key_Init();
-#endif
 
 	/* we need to add the early commands twice, because
 	   a basedir or cddir needs to be set before execing
@@ -371,7 +299,6 @@ Qcommon_Init(int argc, char **argv)
 	s = va("%s %s %s %s", YQ2VERSION, YQ2ARCH, BUILD_DATE, YQ2OSTYPE);
 	Cvar_Get("version", s, CVAR_SERVERINFO | CVAR_NOSET);
 
-#ifndef DEDICATED_ONLY
 	busywait = Cvar_Get("busywait", "1", CVAR_ARCHIVE);
 	cl_async = Cvar_Get("cl_async", "1", CVAR_ARCHIVE);
 	cl_timedemo = Cvar_Get("timedemo", "0", 0);
@@ -380,9 +307,7 @@ Qcommon_Init(int argc, char **argv)
 	host_speeds = Cvar_Get("host_speeds", "0", 0);
 	log_stats = Cvar_Get("log_stats", "0", 0);
 	showtrace = Cvar_Get("showtrace", "0", 0);
-#else
-	dedicated = Cvar_Get("dedicated", "1", CVAR_NOSET);
-#endif
+	//dedicated = Cvar_Get("dedicated", "1", CVAR_NOSET);
 
 	// We can't use the clients "quit" command when running dedicated.
 	if (dedicated->value)
@@ -395,9 +320,7 @@ Qcommon_Init(int argc, char **argv)
 	NET_Init();
 	Netchan_Init();
 	SV_Init();
-#ifndef DEDICATED_ONLY
 	CL_Init();
-#endif
 
 	// Everythings up, let's add + cmds from command line.
 	if (!Cbuf_AddLateCommands())
@@ -415,28 +338,23 @@ Qcommon_Init(int argc, char **argv)
 
 		Cbuf_Execute();
 	}
-#ifndef DEDICATED_ONLY
 	else
 	{
 		/* the user asked for something explicit
 		   so drop the loading plaque */
 		SCR_EndLoadingPlaque();
 	}
-#endif
 
-	Com_Printf("==== Yamagi Quake II Initialized ====\n\n");
-	Com_Printf("*************************************\n\n");
+	Com_Printf("==== Makroncast Quake II for Dreamcast Initialized ====\n\n");
+	Com_Printf("***********************************************\n\n");
 
 	// Call the main loop
 	Qcommon_Mainloop();
 }
 
-#ifndef DEDICATED_ONLY
 static void
 Qcommon_Frame(int usec)
 {
-	// static int frame_count = 0;
-	// if ((frame_count++ % 600) == 0) Com_Printf("DEBUG: Qcommon_Frame %d\n", frame_count);
 	// Used for the dedicated server console.
 	char *s;
 
@@ -728,106 +646,12 @@ Qcommon_Frame(int usec)
 		renderdelta = 0;
 	}
 }
-#else
-static void
-Qcommon_Frame(int usec)
-{
-	// For the dedicated server terminal console.
-	char *s;
-
-	// Target packetframerate.
-	int pfps;
-
-	// Time since last packetframe in microsec.
-	static int packetdelta = 1000000;
-
-	// Accumulated time since last server run.
-	static int servertimedelta = 0;
-
-	/* A packetframe runs the server and the client,
-	   but not the renderer. The minimal interval of
-	   packetframes is about 10.000 microsec. If run
-	   more often the movement prediction in pmove.c
-	   breaks. That's the Q2 variant if the famous
-	   125hz bug. */
-	qboolean packetframe = true;
-
-
-	/* Tells the client to shutdown.
-	   Used by the signal handlers. */
-	if (quitnextframe)
-	{
-		Cbuf_AddText("quit");
-	}
-
-
-	/* In case of ERR_DROP we're jumping here. Don't know
-	   if that' really save but it seems to work. So leave
-	   it alone. */
-	if (setjmp(abortframe))
-	{
-		return;
-	}
-
-
-	// Timing debug crap. Just for historical reasons.
-	if (fixedtime->value)
-	{
-		usec = (int)fixedtime->value;
-	}
-	else if (timescale->value)
-	{
-		usec *= timescale->value;
-	}
-
-
-	// Target framerate.
-	pfps = (int)cl_maxfps->value;
-
-
-	// Calculate timings.
-	packetdelta += usec;
-	servertimedelta += usec;
-
-
-	// Network frame time.
-	if (packetdelta < (1000000.0f / pfps)) {
-		packetframe = false;
-	}
-
-
-	// Dedicated server terminal console.
-	do {
-		s = Sys_ConsoleInput();
-
-		if (s) {
-			Cbuf_AddText(va("%s\n", s));
-		}
-	} while (s);
-
-	Cbuf_Execute();
-
-
-	// Run the serverframe.
-	if (packetframe) {
-		SV_Frame(servertimedelta);
-		servertimedelta = 0;
-
-		// Reset deltas if necessary.
-		packetdelta = 0;
-	}
-}
-#endif
 
 void
 Qcommon_Shutdown(void)
 {
 	FS_ShutdownFilesystem();
 	Cvar_Fini();
-
-#ifndef DEDICATED_ONLY
 	Key_Shutdown();
-#endif
-
 	Cmd_Shutdown();
 }

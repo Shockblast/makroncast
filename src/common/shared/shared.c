@@ -1435,6 +1435,36 @@ Q_sort_strcomp(const void *s1, const void *s2)
 /*
 =====================================================================
 
+PERFORMANCE UTILITIES (Dreamcast Optimized)
+
+=====================================================================
+*/
+
+/*
+** Com_BitwiseOr_Unrolled
+** Merges two bit-arrays using 128-bit loop unrolling.
+** Ideal for SH-4 pipeline and cache locality.
+*/
+void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count) {
+	int j = 0;
+	int unrolled_count = count & ~3;
+
+	for (; j < unrolled_count; j += 4) {
+		dest[j]   |= src[j];
+		dest[j+1] |= src[j+1];
+		dest[j+2] |= src[j+2];
+		dest[j+3] |= src[j+3];
+	}
+
+	// Handle remaining elements (usually small or zero for PVS)
+	for (; j < count; j++) {
+		dest[j] |= src[j];
+	}
+}
+
+/*
+=====================================================================
+
 FLOAT FORMATTING (Dreamcast Robust)
 
 =====================================================================

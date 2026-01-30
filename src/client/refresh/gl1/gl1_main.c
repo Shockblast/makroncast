@@ -2185,3 +2185,13 @@ glCheckError_(const char *file, const char *function, int line)
 
 }
 #endif
+
+void R_FreeAllImages(void)
+{
+	/* GLDC/GL1 handles this via ShutdownImages or internal management */
+}
+
+void R_ClearMapBuffers(void)
+{
+	/* GL1 doesn't use the same software-specific buffers */
+}

@@ -35,6 +35,7 @@
 #include "../client/sound/header/vorbis.h"
 
 extern void DC_Debug(const char *fmt, ...);
+extern void Mem_Check(const char *label);
 
 #define MAX_HANDLES 512
 #define MAX_MODS 32
@@ -2164,7 +2165,6 @@ FS_InitFilesystem(void)
 		strcpy(datadir, ".");
 	}
 
-	extern void Mem_Check(const char *label);
 	// Build search path
 	FS_BuildRawPath();
 	FS_BuildGenericSearchPath();

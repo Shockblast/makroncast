@@ -593,6 +593,25 @@ R_FreeUnusedImages (void)
 	}
 }
 
+void
+R_FreeAllImages (void)
+{
+	int		i;
+	image_t	*image;
+
+	for (i=0, image=r_images ; i<numr_images ; i++, image++)
+	{
+		if (!image->registration_sequence)
+			continue; // free texture
+		if (image->type == it_pic)
+			continue; // don't free pics
+		// free it
+		if (image->pixels[0])
+			Z_Free (image->pixels[0]); // the other mip levels just follow
+		Mem_Zero(image, sizeof(*image));
+	}
+}
+
 qboolean
 R_ImageHasFreeSpace(void)
 {

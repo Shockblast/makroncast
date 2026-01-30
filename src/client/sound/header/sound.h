@@ -61,5 +61,6 @@ void CL_GetViewVelocity(vec3_t vel);
 
 void S_DrawChannelMetrics(void);
 int S_GetSoundRamStats(void);
+void S_FreeAllSounds(void);
 
 #endif

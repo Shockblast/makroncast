@@ -395,14 +395,14 @@ InventoryMessage(edict_t *ent)
 
 		if (!ent)
 		{
-				return;
+			return;
 		}
 
 		gi.WriteByte(svc_inventory);
 
 		for (i = 0; i < MAX_ITEMS; i++)
 		{
-				gi.WriteShort(ent->client->pers.inventory[i]);
+			gi.WriteShort(ent->client->pers.inventory[i]);
 		}
 }
 

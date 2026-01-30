@@ -60,6 +60,7 @@ typedef struct sizebuf_s
 	int maxsize;
 	int cursize;
 	int readcount;
+	qboolean read_error;
 } sizebuf_t;
 
 void SZ_Init(sizebuf_t *buf, byte *data, int length);
@@ -129,6 +130,7 @@ extern float BigFloat(float l);
 extern float LittleFloat(float l);
 
 char *Q_ftos(float value, int precision);
+void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
 
 /* ================================================================== */
 
