@@ -487,7 +487,7 @@ SV_ConSay_f(void)
 		return;
 	}
 
-	strcpy(text, "console: ");
+	Q_strlcpy(text, "console: ", sizeof(text));
 	p = Cmd_Args();
 
 	if (*p == '"')

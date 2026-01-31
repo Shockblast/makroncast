@@ -189,7 +189,7 @@ Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		mod_numknown++;
 	}
 
-	strcpy(mod->name, name);
+	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
 	/* load the file */
 	modfilelen = ri.FS_LoadFile(mod->name, (void **)&buf);

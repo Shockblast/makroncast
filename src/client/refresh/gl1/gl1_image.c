@@ -987,7 +987,7 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 		Com_Error(ERR_DROP, "%s: \"%s\" is too long", __func__, name);
 	}
 
-	strcpy(image->name, name);
+	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->registration_sequence = registration_sequence;
 
 	image->width = width;

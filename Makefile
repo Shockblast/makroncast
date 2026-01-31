@@ -73,6 +73,7 @@ CUSTOM_CFLAGS := \
 	-DENABLE_MEMORY_TRACKING \
 	-O2 -ffast-math \
 	-m4-single \
+	-Wno-address-of-packed-member \
 
 # Default flags
 ifeq ($(WITH_32MB_RAM), yes)

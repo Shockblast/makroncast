@@ -212,21 +212,21 @@ void Keybind_Draw(menuCommon_t *item) {
 	Draw_String(center_x - (len * cw * scale) / 2, k->generic.y, k->generic.name, cw);
 
 	if (k->generic.parent->keywait && k->generic.parent->items[k->generic.parent->cursor] == k) {
-		strcpy(keyName, "???");
+		Q_strlcpy(keyName, "???", sizeof(keyName));
 	} else {
 		int keynum = Key_EnumBindings(0, k->cmd);
 		if (keynum == -1) {
-			strcpy(keyName, "???");
+			Q_strlcpy(keyName, "???", sizeof(keyName));
 		} else {
 			const char *n = Key_KeynumToString(keynum);
-			strcpy(keyName, n ? n : "???");
+			Q_strlcpy(keyName, n ? n : "???", sizeof(keyName));
 
 			int keynum2 = Key_EnumBindings(keynum + 1, k->cmd);
 			if (keynum2 != -1) {
 				const char *n2 = Key_KeynumToString(keynum2);
 				if (n2) {
-					strcat(keyName, " or ");
-					strcat(keyName, n2);
+					Q_strlcat(keyName, " or ", sizeof(keyName));
+					Q_strlcat(keyName, n2, sizeof(keyName));
 				}
 			}
 		}
@@ -511,7 +511,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			re.DrawGetPicSize(&cursor_w, &ch, cursorName);
 			if (cursor_w <= 0 && frame > 0) {
 				re.DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
-				if (cursor_w > 0) strcpy(cursorName, "m_cursor0");
+				if (cursor_w > 0) Q_strlcpy(cursorName, "m_cursor0", sizeof(cursorName));
 			}
 
 			int cursor_x;

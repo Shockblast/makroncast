@@ -128,7 +128,7 @@ qboolean NET_StringToSockaddr(const char *s, struct sockaddr_in *sadr) {
 	char copy[128];
 	char *addrs, *ports = NULL, *colon;
 	int port = 0;
-	strcpy(copy, s);
+	Q_strlcpy(copy, s, sizeof(copy));
 	addrs = copy;
 	colon = strchr(copy, ':');
 	if (colon) {

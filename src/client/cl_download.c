@@ -39,30 +39,10 @@ extern int precache_model_skin;
 
 extern byte *precache_model;
 
-// Forces all downloads to UDP.
-static qboolean forceudp;
-
-// Gives HTTP downloads a second chance after
-// we've fallen trough to UDP downloads.
-static qboolean httpSecondChance = true;
-
-/* This - and some more code down below - is the 'Crazy Fallback
-   Magic'. First we're trying to download all files over HTTP with
-   r1q2-style URLs. If we encountered errors we reset the complete
-   precacher state and retry with HTTP and q2pro-style URLs. If we
-   still got errors we're falling back to UDP. So:
-     - 0: Virgin state, r1q2-style URLs.
-     - 1: Second iteration, q2pro-style URL.
-     - 3: Third iteration, UDP downloads. */
-static unsigned int precacherIteration;
-
 /* Another quirk: Don't restart texture downloading from the beginning,
    instead continue after the last requested texture. This is used to
    skip over a texture missing on the server. */
 static qboolean dont_restart_texture_stage;
-
-// r1q2 searches the global filelist at /, q2pro at /gamedir...
-static qboolean gamedirForFilelist;
 
 static const char *env_suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
 
@@ -78,43 +58,6 @@ CL_RequestNextDownload(void)
 	unsigned int map_checksum; /* for detecting cheater maps */
 	char fn[MAX_OSPATH];
 	dmdl_t *pheader;
-
-	if (precacherIteration == 0)
-	{
-#if USE_CURL
-		// r1q2-style URLs.
-		Q_strlcpy(dlquirks.gamedir, cl.gamedir, sizeof(dlquirks.gamedir));
-#endif
-	}
-	else if (precacherIteration == 1)
-	{
-#if USE_CURL
-		// q2pro-style URLs.
-		if (cl.gamedir[0] == '\0')
-		{
-			Q_strlcpy(dlquirks.gamedir, BASEDIRNAME, sizeof(dlquirks.gamedir));
-		}
-		else
-		{
-			Q_strlcpy(dlquirks.gamedir, cl.gamedir, sizeof(dlquirks.gamedir));
-		}
-
-		// Force another try with the filelist.
-		dlquirks.filelist = true;
-		gamedirForFilelist = true;
-#endif
-	}
-	else if (precacherIteration == 2)
-	{
-		// UDP Fallback.
-		forceudp = true;
-	}
-	else
-	{
-		// Cannot get here.
-		assert(1 && "Recursed from UDP fallback case");
-	}
-
 
 	if (cls.state != ca_connected)
 	{
@@ -315,7 +258,7 @@ CL_RequestNextDownload(void)
 					p = cl.configstrings[CS_PLAYERSKINS + i];
 				}
 
-				strcpy(model, p);
+				Q_strlcpy(model, p, sizeof(model));
 
 				p = strchr(model, '/');
 
@@ -327,7 +270,7 @@ CL_RequestNextDownload(void)
 				if (p)
 				{
 					*p++ = 0;
-					strcpy(skin, p);
+					Q_strlcpy(skin, p, sizeof(skin));
 				}
 
 				else
@@ -462,9 +405,28 @@ CL_RequestNextDownload(void)
 			while (precache_tex < numtexinfo)
 			{
 				char fn[MAX_OSPATH];
+				char *rname = map_surfaces[precache_tex++].rname;
 
-				sprintf(fn, "textures/%s.wal",
-						map_surfaces[precache_tex++].rname);
+				/* Dreamcast: Skip invalid/garbage texture names to avoid overhead */
+				qboolean is_garbage = (!rname || !rname[0]);
+				if (!is_garbage)
+				{
+					for (char *c = rname; *c; c++)
+					{
+						if (!isalnum((unsigned char)*c) && *c != '/' && *c != '_' && *c != '-')
+						{
+							is_garbage = true;
+							break;
+						}
+					}
+				}
+
+				if (is_garbage)
+				{
+					continue;
+				}
+
+				sprintf(fn, "textures/%s.wal", rname);
 
 				if (!CL_CheckOrDownloadFile(fn))
 				{
@@ -477,10 +439,6 @@ CL_RequestNextDownload(void)
 	}
 
 	/* This map is done, start over for next map. */
-	forceudp = false;
-	precacherIteration = 0;
-	gamedirForFilelist = false;
-	httpSecondChance = true;
 	dont_restart_texture_stage = false;
 
 	CL_RegisterSounds();
@@ -633,14 +591,14 @@ CL_Download_f(void)
 		return;
 	}
 
-	strcpy(cls.downloadname, filename);
+	Q_strlcpy(cls.downloadname, filename, sizeof(cls.downloadname));
 	Com_Printf("Downloading %s\n", cls.downloadname);
 
 	/* download to a temp name, and only rename
 	   to the real name when done, so if interrupted
 	   a runt file wont be left */
 	COM_StripExtension(cls.downloadname, cls.downloadtempname);
-	strcat(cls.downloadtempname, ".tmp");
+	Q_strlcat(cls.downloadtempname, ".tmp", sizeof(cls.downloadtempname));
 
 	MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
 	MSG_WriteString(&cls.netchan.message, va("download %s", cls.downloadname));

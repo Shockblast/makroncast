@@ -523,6 +523,13 @@ RE_Init(void)
 		byte *temp_cmap;
 		GetPCXPalette (&temp_cmap, (unsigned *)d_8to24table);
 		
+		if ( vid_colormap )
+		{
+			Z_Free(vid_colormap);
+			vid_colormap = NULL;
+			vid_alphamap = NULL;
+		}
+
 		// Allocate 16KB (colormap) + 64KB (alphamap) to ensure safe access
 		vid_colormap = Z_TagMalloc(16384 + 65536, TAG_RENDERER);
 		if (!vid_colormap)
@@ -2074,6 +2081,9 @@ int vid_buffer_width = 0;
 static int
 RE_InitContext(void *win)
 {
+	/* Ensure any previous context is cleaned up before re-initializing */
+	RE_ShutdownContext();
+
 	/* We can't rely on vid, because the context is created
 	   before we had a chance to overwrite it with the drawable
 	   size. */
@@ -2153,6 +2163,7 @@ RE_ShutdownContext(void)
 		Z_Free(triangle_spans);
 	}
 	triangle_spans = NULL;
+	r_numallocatedtriangles = 0;
 
 	if (warp_rowptr)
 	{
@@ -2171,35 +2182,46 @@ RE_ShutdownContext(void)
 		Z_Free(edge_basespans);
 	}
 	edge_basespans = NULL;
+	r_numallocatededgebasespans = 0;
 
 	if (finalverts)
 	{
 		Z_Free(finalverts);
 	}
 	finalverts = NULL;
+	r_numallocatedverts = 0;
 
 	if (blocklights)
 	{
 		Z_Free(blocklights);
 	}
 	blocklights = NULL;
+	r_numallocatedlights = 0;
 
 	if (r_edges)
 	{
 		Z_Free(r_edges);
 	}
 	r_edges = NULL;
+	r_numallocatededges = 0;
 
 	if (lsurfs)
 	{
 		Z_Free(lsurfs);
 	}
 	lsurfs = NULL;
+	r_cnumsurfs = 0;
+
 	if (r_warpbuffer)
 	{
 		Z_Free(r_warpbuffer);
 	}
 	r_warpbuffer = NULL;
+
+	if (pvr_tex_ptr) {
+		pvr_mem_free(pvr_tex_ptr);
+		pvr_tex_ptr = NULL;
+	}
 }
 
 /*
@@ -2560,20 +2582,6 @@ SWimp_CreateRender(int width, int height)
 	r_outoftriangles = false;
 	r_outoflights = false;
 	r_outedgebasespans = false;
-	// pointers to allocated buffers
-	finalverts = NULL;
-	r_edges = NULL;
-	lsurfs = NULL;
-	triangle_spans = NULL;
-	blocklights = NULL;
-	edge_basespans = NULL;
-	// curently allocated items
-	r_cnumsurfs = 0;
-	r_numallocatededges = 0;
-	r_numallocatedverts = 0;
-	r_numallocatedtriangles = 0;
-	r_numallocatedlights = 0;
-	r_numallocatededgebasespans = 0;
 
 	R_ReallocateMapBuffers();
 

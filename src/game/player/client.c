@@ -1835,7 +1835,7 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 	/* check for malformed or illegal info strings */
 	if (!Info_Validate(userinfo))
 	{
-		strcpy(userinfo, "\\name\\badinfo\\skin\\male/grunt");
+		Q_strlcpy(userinfo, "\\name\\badinfo\\skin\\male/grunt", MAX_INFO_STRING);
 	}
 
 	/* set name */

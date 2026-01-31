@@ -44,7 +44,7 @@ ClientTeam(edict_t *ent, char* value)
 		return value;
 	}
 
-	strcpy(value, Info_ValueForKey(ent->client->pers.userinfo, "skin"));
+	Q_strlcpy(value, Info_ValueForKey(ent->client->pers.userinfo, "skin"), 512);
 	p = strchr(value, '/');
 
 	if (!p)
@@ -1275,7 +1275,7 @@ Cmd_PlayerList_f(edict_t *ent)
 
 		if (strlen(text) + strlen(st) > sizeof(text) - 50)
 		{
-			strcpy(text + strlen(text), "And more...\n");
+			Q_strlcpy(text + strlen(text), "And more...\n", sizeof(text) - strlen(text));
 			gi.cprintf(ent, PRINT_HIGH, "%s", text);
 			return;
 		}

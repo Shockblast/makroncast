@@ -958,7 +958,7 @@ Key_SetBinding(int keynum, char *binding)
 	/* allocate memory for new binding */
 	l = strlen(binding);
 	new = Z_Malloc(l + 1);
-	strcpy(new, binding);
+	Q_strlcpy(new, binding, l + 1);
 	new[l] = 0;
 	keybindings[keynum] = new;
 }

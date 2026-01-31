@@ -1276,7 +1276,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 							musthave, canthave, path, sizeof(path)))
 				{
 					list[j] = Z_TagMalloc(strlen(path) + 1, TAG_FILESYSTEM);
-					strcpy(list[j], path);
+					Q_strlcpy(list[j], path, strlen(path) + 1);
 					j++;
 				}
 			}
@@ -1312,7 +1312,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 			{
 				size_t pathlen = strlen(search->path);
 				list[j] = Z_TagMalloc(strlen(tmplist[i] + pathlen + 1) + 1, TAG_FILESYSTEM);
-				strcpy(list[j], tmplist[i] + pathlen + 1);
+				Q_strlcpy(list[j], tmplist[i] + pathlen + 1, strlen(tmplist[i] + pathlen + 1) + 1);
 			}
 
 			FS_FreeList(tmplist, tmpnfiles + 1);
@@ -1528,7 +1528,7 @@ FS_ListMods(int *nummods)
 								break;
 							}
 
-							strcpy(modnames[nmods], modname);
+							Q_strlcpy(modnames[nmods], modname, strlen(modname) + 1);
 
 							nmods++;
 						}
@@ -1823,7 +1823,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 				// basename() may alter the given string.
 				// We need to work around that...
 				tmp = Z_TagMalloc(strlen(list[j]) + 1, TAG_FILESYSTEM);
-				strcpy(tmp, list[j]);
+				Q_strlcpy(tmp, list[j], strlen(list[j]) + 1);
 				file = basename(tmp);
 
 				Com_sprintf(path, sizeof(path), "pak%d.%s", k, fs_packtypes[i].suffix);
@@ -2162,7 +2162,7 @@ FS_InitFilesystem(void)
 	}
 	else if (strlen(datadir) == 0)
 	{
-		strcpy(datadir, ".");
+		Q_strlcpy(datadir, ".", sizeof(datadir));
 	}
 
 	// Build search path

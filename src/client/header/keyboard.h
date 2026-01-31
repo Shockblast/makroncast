@@ -35,10 +35,11 @@
  * years to come. */
 #define MAXCMDLINE 1024
 
-/* number of console command lines saved in history,
+/* INFO: Number of console command lines saved in history.
+ * Reduced from 32 to 16 for Dreamcast to save static RAM.
  * must be a power of two, because we use & (NUM_KEY_LINES-1)
  * instead of % so -1 wraps to NUM_KEY_LINES-1 */
-#define NUM_KEY_LINES 32
+#define NUM_KEY_LINES 16
 
 /*
  * the joystick altselector key is pressed

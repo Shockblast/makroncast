@@ -98,7 +98,7 @@ Com_VPrintf(int print_level, const char *fmt, va_list argptr)
 				*rd_buffer = 0;
 			}
 
-			strcat(rd_buffer, msg);
+			Q_strlcat(rd_buffer, msg, rd_buffersize);
 			return;
 		}
 
@@ -397,6 +397,6 @@ StringList_Add(stringlist_t *sl, const char *s)
 	sl->n++;
 
 	*cs = Z_Malloc(strlen(s) + 1);
-	strcpy(*cs, s);
+	Q_strlcpy(*cs, s, strlen(s) + 1);
 }
 

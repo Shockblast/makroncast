@@ -1857,7 +1857,7 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 	Mem_Set(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
 	FloodAreaConnections();
 
-	strcpy(map_name, name);
+	Q_strlcpy(map_name, name, sizeof(map_name));
 
 	return &map_cmodels[0];
 }

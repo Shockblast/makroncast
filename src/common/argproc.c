@@ -141,7 +141,7 @@ CopyString(const char *in)
 	char *out;
 
 	out = Z_Malloc((int)strlen(in) + 1);
-	strcpy(out, in);
+	Q_strlcpy(out, in, strlen(in) + 1);
 	return out;
 }
 

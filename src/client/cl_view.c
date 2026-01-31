@@ -267,7 +267,7 @@ CL_PrepRefresh(void)
 	CL_RegisterTEntModels();
 
 	num_cl_weaponmodels = 1;
-	strcpy(cl_weaponmodels[0], "weapon.md2");
+	Q_strlcpy(cl_weaponmodels[0], "weapon.md2", sizeof(cl_weaponmodels[0]));
 
 	Com_Printf("models\r");
 	SCR_UpdateScreen();

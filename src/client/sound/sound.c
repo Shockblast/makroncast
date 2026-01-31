@@ -629,7 +629,7 @@ S_FindOrCreateSfx(const char *name)
 	}
 
 	sfx->truename = NULL;
-	strcpy(sfx->name, name);
+	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
 
@@ -663,7 +663,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
-	strcpy(sfx->truename, truename);
+	Q_strlcpy(sfx->truename, truename, strlen(truename) + 1);
 
 	return sfx;
 }
@@ -775,7 +775,7 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
 	/* if we can't figure it out, they're male */
 	if (!model[0])
 	{
-		strcpy(model, "male");
+		Q_strlcpy(model, "male", sizeof(model));
 	}
 
 	/* see if we already know of the model specific sound */

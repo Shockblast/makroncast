@@ -322,11 +322,11 @@ Cbuf_AddLateCommands(void)
 
 	for (i = 1; i < argc; i++)
 	{
-		strcat(text, COM_Argv(i));
+		Q_strlcat(text, COM_Argv(i), s + 1);
 
 		if (i != argc - 1)
 		{
-			strcat(text, " ");
+			Q_strlcat(text, " ", s + 1);
 		}
 	}
 
@@ -478,7 +478,7 @@ Cmd_Alias_f(void)
 		cmd_alias = a;
 	}
 
-	strcpy(a->name, s);
+	Q_strlcpy(a->name, s, sizeof(a->name));
 
 	/* copy the rest of the command line */
 	cmd[0] = 0; /* start out with a null string */
@@ -592,7 +592,7 @@ Cmd_MacroExpandString(char *text)
 
 		Mem_Copy(temporary, scan, i);
 		Mem_Copy(temporary + i, token, j);
-		strcpy(temporary + i + j, start);
+		Q_strlcpy(temporary + i + j, start, MAX_STRING_CHARS - (i + j));
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));
 		scan = expanded;
@@ -698,7 +698,7 @@ Cmd_TokenizeString(char *text, qboolean macroExpand)
 		if (cmd_argc < MAX_STRING_TOKENS)
 		{
 			cmd_argv[cmd_argc] = Z_Malloc(strlen(com_token) + 1);
-			strcpy(cmd_argv[cmd_argc], com_token);
+			Q_strlcpy(cmd_argv[cmd_argc], com_token, strlen(com_token) + 1);
 			cmd_argc++;
 		}
 	}
@@ -899,7 +899,7 @@ Cmd_CompleteCommand(const char *partial)
 				Com_Printf("  %s\n", pmatch[o]);
 			}
 
-			strcpy(retval, "");
+			Q_strlcpy(retval, "", sizeof(retval));
 			p = 0;
 
 			while (!diff && p < 256)

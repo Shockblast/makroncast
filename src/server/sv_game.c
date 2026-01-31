@@ -235,7 +235,7 @@ PF_Configstring(int index, char *val)
 			return;
 		}
 
-		strcpy(cs, val);
+		Q_strlcpy(cs, val, space);
 	}
 
 	if (sv.state != ss_loading)

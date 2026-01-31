@@ -85,13 +85,6 @@ Con_ToggleConsole_f(void)
 	Key_ClearTyping();
 	Con_ClearNotify();
 
-#ifdef USE_OPENAL
-	if (cl.cinematic_file)
-	{
-		AL_UnqueueRawSamples();
-	}
-#endif
-
 	if (cls.key_dest == key_console)
 	{
 		M_ForceMenuOff();
@@ -727,11 +720,7 @@ Con_DrawConsole(float frac)
 	}
 
 	/* draw the download bar, figure out width */
-#ifdef USE_CURL
-	if (cls.downloadname[0] && (cls.download || cls.downloadposition))
-#else
 	if (cls.download)
-#endif
 	{
 		if ((text = strrchr(cls.downloadname, '/')) != NULL)
 		{
@@ -750,16 +739,15 @@ Con_DrawConsole(float frac)
 		if (strlen(text) > i)
 		{
 			y = x - i - 11;
-			Mem_Copy(dlbar, text, i);
-			dlbar[i] = 0;
-			strcat(dlbar, "...");
+			Q_strlcpy(dlbar, text, i + 1);
+			Q_strlcat(dlbar, "...", sizeof(dlbar));
 		}
 		else
 		{
-			strcpy(dlbar, text);
+			Q_strlcpy(dlbar, text, sizeof(dlbar));
 		}
 
-		strcat(dlbar, ": ");
+		Q_strlcat(dlbar, ": ", sizeof(dlbar));
 		i = strlen(dlbar);
 		dlbar[i++] = '\x80';
 

@@ -139,7 +139,7 @@ SV_CopySaveGame(char *src, char *dst)
 
 	while (found)
 	{
-		strcpy(name + len, found + len);
+		Q_strlcpy(name + len, found + len, sizeof(name) - len);
 
 		Com_sprintf(name2, sizeof(name2), "%s/save/%s/%s",
 					FS_Gamedir(), dst, found + len);
@@ -147,9 +147,9 @@ SV_CopySaveGame(char *src, char *dst)
 
 		/* change sav to sv2 */
 		l = strlen(name);
-		strcpy(name + l - 3, "sv2");
+		Q_strlcpy(name + l - 3, "sv2", sizeof(name) - (l - 3));
 		l = strlen(name2);
-		strcpy(name2 + l - 3, "sv2");
+		Q_strlcpy(name2 + l - 3, "sv2", sizeof(name2) - (l - 3));
 		CopyFile(name, name2);
 
 		found = Sys_FindNext(0, 0);
@@ -302,8 +302,8 @@ SV_WriteServerFile(qboolean autosave)
 		}
 
 		Mem_Set(string, 0, sizeof(string));
-		strcpy(cvarname, var->name);
-		strcpy(string, var->string);
+		Q_strlcpy(cvarname, var->name, sizeof(cvarname));
+		Q_strlcpy(string, var->string, sizeof(string));
 		fwrite(cvarname, 1, sizeof(cvarname), f);
 		fwrite(string, 1, sizeof(string), f);
 	}
@@ -374,7 +374,7 @@ SV_ReadServerFile(void)
 	/* start a new game fresh with new cvars */
 	SV_InitGame();
 
-	strcpy(svs.mapcmd, mapcmd);
+	Q_strlcpy(svs.mapcmd, mapcmd, sizeof(svs.mapcmd));
 
 	/* read game state */
 	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());

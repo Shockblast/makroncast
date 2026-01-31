@@ -268,7 +268,7 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	image = R_FindFreeImage();
 	if (strlen(name) >= sizeof(image->name))
 		Com_Error(ERR_DROP, "%s: '%s' is too long", __func__, name);
-	strcpy (image->name, name);
+	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->registration_sequence = registration_sequence;
 
 	image->width = width;
@@ -717,7 +717,12 @@ R_InitImages (void)
 	registration_sequence = 1;
 	image_max = 0;
 
-	d_16to8table = NULL;
+	if ( d_16to8table )
+	{
+		Z_Free(d_16to8table);
+		d_16to8table = NULL;
+	}
+
 	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
 
 	if ( !table16to8 )

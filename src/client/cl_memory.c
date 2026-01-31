@@ -41,7 +41,7 @@ void SCR_DrawMemoryOverlay(void)
 	//size_t max_ram = Mem_GetTotalMax();
 
 	// Calculate explicit sizes
-	size_t pool_capacity = (MEM_FAST_REGION_MB + MEM_HUNK_REGION_MB) * 1024 * 1024;
+	size_t pool_capacity = (MEM_TOTAL_SIZE_MB) * 1024 * 1024;
 	size_t elf_overhead = 0;
 	
 	if (sys_total > pool_capacity)

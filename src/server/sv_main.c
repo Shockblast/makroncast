@@ -98,7 +98,7 @@ SV_StatusString(void)
 	int statusLength;
 	int playerLength;
 
-	strcpy(status, Cvar_Serverinfo());
+	Q_strlcpy(status, Cvar_Serverinfo(), sizeof(status));
 	Q_strlcat(status, "\n", sizeof(status));
 	statusLength = (int)strlen(status);
 
@@ -117,7 +117,7 @@ SV_StatusString(void)
 				break; /* can't hold any more */
 			}
 
-			strcpy(status + statusLength, player);
+			Q_strlcpy(status + statusLength, player, sizeof(status) - statusLength);
 			statusLength += playerLength;
 		}
 	}

@@ -170,7 +170,7 @@ Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 			Com_Error(ERR_DROP, "%s: mod_numknown == MAX_MOD_KNOWN", __func__);
 		mod_numknown++;
 	}
-	strcpy (mod->name, name);
+	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
 	//
 	// load the file
