@@ -44,21 +44,46 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 			  int *i_light, int *i_lightstep)
 {
 	int i;
-	int isr = i_lightstep[0];
-	int isg = i_lightstep[1];
-	int isb = i_lightstep[2];
-	int ir = i_light[0];
-	int ig = i_light[1];
-	int ib = i_light[2];
+	// Detección de bloque monocromático
+	// Optimization from Makroncast OLD: Detect if light is roughly grey to skip RGB calcs
+	qboolean is_grey = (abs(i_light[0] - i_light[1]) < (1024 << 16) && abs(i_light[0] - i_light[2]) < (1024 << 16) &&
+	                    abs(i_lightstep[0] - i_lightstep[1]) < (256 << 16) && abs(i_lightstep[0] - i_lightstep[2]) < (256 << 16));
 
-	for (i = 0; i < size; i++)
+	// Pre-fetch source data (SH-4 optimization)
+	// pref(psource); // Enable if <shz_sh4zam.h> is available
+
+	if (is_grey)
 	{
-		int l0 = R_ClampLight(ir >> 16);
-		int l1 = R_ClampLight(ig >> 16);
-		int l2 = R_ClampLight(ib >> 16);
-		
-		prowdest[i] = d_32768to8table[vid_colormap_pre_r[l0 + psource[i]] | (vid_colormap_pre_g[l1 + psource[i]] << 5) | (vid_colormap_pre_b[l2 + psource[i]] << 10)];
-		ir += isr; ig += isg; ib += isb;
+		int step = i_lightstep[0];
+		int l = i_light[0];
+		byte *lut = vid_colormap;
+
+		for (i = 0; i < size; i++)
+		{
+			// Fast path: Single lookup for grey light
+			uint32_t p = lut[psource[i] + R_ClampLight(l >> 16)];
+			l += step;
+			prowdest[i] = p;
+		}
+	}
+	else
+	{
+		int isr = i_lightstep[0];
+		int isg = i_lightstep[1];
+		int isb = i_lightstep[2];
+		int ir = i_light[0];
+		int ig = i_light[1];
+		int ib = i_light[2];
+
+		for (i = 0; i < size; i++)
+		{
+			int l0 = R_ClampLight(ir >> 16);
+			int l1 = R_ClampLight(ig >> 16);
+			int l2 = R_ClampLight(ib >> 16);
+			
+			prowdest[i] = d_32768to8table[vid_colormap_pre_r[l0 + psource[i]] | (vid_colormap_pre_g[l1 + psource[i]] << 5) | (vid_colormap_pre_b[l2 + psource[i]] << 10)];
+			ir += isr; ig += isg; ib += isb;
+		}
 	}
 }
 
