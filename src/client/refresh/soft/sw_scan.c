@@ -515,11 +515,95 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 		// position in texture
 		const pixel_t *tbase = pbase + (t >> SHIFT16XYZ) * cachewidth;
 
-		do
+		// [DC] Optimization: If unit step (scale 1:1), use fast Mem_Copy
+		if (sstep == (1 << SHIFT16XYZ))
+		{
+			Mem_Copy(pdest, tbase + (s >> SHIFT16XYZ), spancount);
+			return pdest + spancount;
+		}
+
+		// [DC] Optimization: Prefetch texture data
+		{
+			const byte *src_prefetch = tbase + (s >> SHIFT16XYZ);
+			pref(src_prefetch);
+			if (spancount > 32) pref(src_prefetch + 32);
+			if (spancount > 64) pref(src_prefetch + 64);
+		}
+
+		int count = spancount;
+
+		// [DC] Align to 4-byte boundary for pdest
+		while (count > 0 && ((uintptr_t)pdest & 3))
 		{
 			*pdest++ = *(tbase + (s >> SHIFT16XYZ));
 			s += sstep;
-		} while (pdest < tdest_max);
+			count--;
+		}
+
+		// [DC] Process 16 pixels per loop (4x 32-bit writes) - Aggressive Unroll
+		while (count >= 16)
+		{
+			// Prefetch ahead
+			pref(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
+
+			uint32_t p0, p1, p2, p3;
+			uint32_t out0, out1, out2, out3;
+
+			// Chunk 1
+			p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			out0 = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			*((uint32_t *)pdest) = out0; pdest += 4;
+
+			// Chunk 2
+			p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			out1 = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			*((uint32_t *)pdest) = out1; pdest += 4;
+
+			// Chunk 3
+			p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			out2 = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			*((uint32_t *)pdest) = out2; pdest += 4;
+
+			// Chunk 4
+			p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			out3 = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			*((uint32_t *)pdest) = out3; pdest += 4;
+
+			count -= 16;
+		}
+
+		// [DC] Process remaining 4-pixel chunks
+		while (count >= 4)
+		{
+			uint32_t p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			uint32_t p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			uint32_t p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			uint32_t p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+			uint32_t pack = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			*((uint32_t *)pdest) = pack;
+			pdest += 4;
+			count -= 4;
+		}
+
+		// Handle leftovers
+		while (count > 0)
+		{
+			*pdest++ = *(tbase + (s >> SHIFT16XYZ));
+			s += sstep;
+			count--;
+		}
 	}
 	// vertical span (span in same column)
 	else if (((s + sstep * spancount) >> SHIFT16XYZ) == (s >> SHIFT16XYZ))
@@ -744,19 +828,19 @@ D_DrawZSpans
 void
 D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv)
 {
-	zvalue_t	izistep;
+	zstep_t	izistep;
 	int		safe_step;
 
 	// FIXME: check for clamping/range problems
 	// we count on FP exceptions being turned off to avoid range problems
-	izistep = (int)(d_zistepu * 0x8000 * (float)SHIFT16XYZ_MULT);
+	izistep = (zstep_t)(d_zistepu * (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT);
 	safe_step = D_DrawZSpanGetStepValue(izistep);
 
 	do
 	{
 		int		count;
 		zvalue_t	izi;
-		zvalue_t	*pdest;
+		zpixel_t	*pdest;
 		float		zi;
 		float		du, dv;
 
@@ -779,20 +863,41 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 
 		zi = d_ziorigin + dv*d_zistepv + du*d_zistepu;
 		// we count on FP exceptions being turned off to avoid range problems
-		izi = (int)(zi * 0x8000 * (float)SHIFT16XYZ_MULT);
+		izi = (int)(zi * (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT);
 
 		if (safe_step > 1)
 		{
-			const zvalue_t *tdest_max = pdest + count;
+			const zpixel_t *tdest_max = pdest + count;
 			do
 			{
-				int	step;
-				zvalue_t izi_shifted = izi >> SHIFT16XYZ;
+				int tmp_izi = izi >> SHIFT16XYZ;
+				zpixel_t izi_clamped;
 
-				for(step = 0; (step < safe_step) && (pdest < tdest_max); step++)
-				{
-					*pdest++ = izi_shifted;
+				if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+				else if (tmp_izi < 0) izi_clamped = 0;
+				else izi_clamped = (zpixel_t)tmp_izi;
+
+				uint32_t packed = (izi_clamped << 16) | izi_clamped;
+				int sub_count = safe_step;
+				if (sub_count > (tdest_max - pdest)) sub_count = (int)(tdest_max - pdest);
+
+				/* [DC] Optimized packed write loop */
+				/* Align to 4-byte boundary */
+				if (((uintptr_t)pdest & 3) && sub_count > 0) {
+					*pdest++ = izi_clamped;
+					sub_count--;
 				}
+
+				while (sub_count >= 2) {
+					*((uint32_t *)pdest) = packed;
+					pdest += 2;
+					sub_count -= 2;
+				}
+
+				if (sub_count > 0) {
+					*pdest++ = izi_clamped;
+				}
+
 				izi += (izistep * safe_step);
 			} while (pdest < tdest_max);
 		}
@@ -800,7 +905,14 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 		{
 			while (count > 0)
 			{
-				*pdest++ = izi >> SHIFT16XYZ;
+				// [DC] Prefetch next 8 pixels of Z-buffer (16 bytes)
+				if ((count & 7) == 0) pref(pdest + 8);
+
+				int tmp_izi = izi >> SHIFT16XYZ;
+				if (tmp_izi > Z_MAX_VAL) *pdest++ = Z_MAX_VAL;
+				else if (tmp_izi < 0) *pdest++ = 0;
+				else *pdest++ = (zpixel_t)tmp_izi;
+				
 				izi += izistep;
 				count--;
 			}

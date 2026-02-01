@@ -5,7 +5,7 @@
 
 // Toggle this to enable/disable metrics globally
 // Toggle this to enable/disable metrics globally
-// #define ENABLE_METRICS 1
+#define ENABLE_METRICS 1
 
 #ifdef ENABLE_METRICS
     void _Metrics_Begin(const char *name);

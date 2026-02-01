@@ -27,10 +27,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 typedef struct
 {
 	pixel_t		*pbase, *pdest;
-	zvalue_t	*pz;
+	zpixel_t	*pz;
 	int		s, t;
 	int		sstep, tstep;
-	int		izi, izistep, izistep_times_2;
+	zvalue_t	izi;
+	zstep_t		izistep, izistep_times_2;
 	int		spancount;
 	unsigned	u, v;
 } spanletvars_t;
@@ -68,9 +69,14 @@ R_DrawSpanletOpaque(const int *r_turb_turb)
 		btemp = *(s_spanletvars.pbase + (ts) + (tt) * cachewidth);
 		if (btemp != TRANSPARENT_COLOR)
 		{
-			if (*s_spanletvars.pz <= (s_spanletvars.izi >> SHIFT16XYZ))
+			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			zpixel_t izi_clamped;
+			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+			else if (tmp_izi < 0) izi_clamped = 0;
+			else izi_clamped = (zpixel_t)tmp_izi;
+			if (*s_spanletvars.pz <= izi_clamped)
 			{
-				*s_spanletvars.pz    = s_spanletvars.izi >> SHIFT16XYZ;
+				*s_spanletvars.pz    = izi_clamped;
 				*s_spanletvars.pdest = btemp;
 			}
 		}
@@ -90,7 +96,7 @@ static void
 R_DrawSpanletTurbulentStipple33(const int *r_turb_turb)
 {
 	pixel_t		*pdest = s_spanletvars.pdest;
-	zvalue_t	*pz    = s_spanletvars.pz;
+	zpixel_t	*pz    = s_spanletvars.pz;
 	zvalue_t	izi   = s_spanletvars.izi;
 
 	if ( s_spanletvars.v & 1 )
@@ -151,7 +157,7 @@ R_DrawSpanletTurbulentStipple66(const int *r_turb_turb)
 	unsigned	btemp;
 	int		sturb, tturb;
 	pixel_t		*pdest = s_spanletvars.pdest;
-	zvalue_t	*pz    = s_spanletvars.pz;
+	zpixel_t	*pz    = s_spanletvars.pz;
 	zvalue_t	izi   = s_spanletvars.izi;
 
 	if ( !( s_spanletvars.v & 1 ) )
@@ -245,9 +251,15 @@ R_DrawSpanletTurbulentBlended66(const int *r_turb_turb)
 		tturb = ((s_spanletvars.t + r_turb_turb[(s_spanletvars.s>>16)&(CYCLE-1)])>>16)&63;
 
 		btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
-
-		if ( *s_spanletvars.pz <= ( s_spanletvars.izi >> SHIFT16XYZ ) )
-			*s_spanletvars.pdest = vid_alphamap[btemp*256+*s_spanletvars.pdest];
+		{
+			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			zpixel_t izi_clamped;
+			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+			else if (tmp_izi < 0) izi_clamped = 0;
+			else izi_clamped = (zpixel_t)tmp_izi;
+			if ( *s_spanletvars.pz <= izi_clamped )
+				*s_spanletvars.pdest = vid_alphamap[btemp*256+*s_spanletvars.pdest];
+		}
 
 		s_spanletvars.izi += s_spanletvars.izistep;
 		s_spanletvars.pdest++;
@@ -270,9 +282,15 @@ R_DrawSpanletTurbulentBlended33(const int *r_turb_turb)
 		tturb = ((s_spanletvars.t + r_turb_turb[(s_spanletvars.s>>16)&(CYCLE-1)])>>16)&63;
 
 		btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
-
-		if ( *s_spanletvars.pz <= ( s_spanletvars.izi >> SHIFT16XYZ ) )
-			*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
+		{
+			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			zpixel_t izi_clamped;
+			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+			else if (tmp_izi < 0) izi_clamped = 0;
+			else izi_clamped = (zpixel_t)tmp_izi;
+			if ( *s_spanletvars.pz <= izi_clamped )
+				*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
+		}
 
 		s_spanletvars.izi += s_spanletvars.izistep;
 		s_spanletvars.pdest++;
@@ -301,7 +319,12 @@ R_DrawSpanlet33(const int *r_turb_turb)
 
 		if ( btemp != TRANSPARENT_COLOR )
 		{
-			if (*s_spanletvars.pz <= (s_spanletvars.izi >> SHIFT16XYZ))
+			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			zpixel_t izi_clamped;
+			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+			else if (tmp_izi < 0) izi_clamped = 0;
+			else izi_clamped = (zpixel_t)tmp_izi;
+			if (*s_spanletvars.pz <= izi_clamped)
 			{
 				*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
 			}
@@ -320,7 +343,9 @@ R_DrawSpanletConstant33(const int *r_turb_turb)
 {
 	do
 	{
-		if (*s_spanletvars.pz <= (s_spanletvars.izi >> SHIFT16XYZ))
+		int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+		zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
+		if (*s_spanletvars.pz <= izi_clamped)
 		{
 			*s_spanletvars.pdest = vid_alphamap[r_polyblendcolor+*s_spanletvars.pdest*256];
 		}
@@ -349,7 +374,12 @@ R_DrawSpanlet66(const int *r_turb_turb)
 
 		if ( btemp != TRANSPARENT_COLOR )
 		{
-			if (*s_spanletvars.pz <= (s_spanletvars.izi >> SHIFT16XYZ))
+			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			zpixel_t izi_clamped;
+			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
+			else if (tmp_izi < 0) izi_clamped = 0;
+			else izi_clamped = (zpixel_t)tmp_izi;
+			if (*s_spanletvars.pz <= izi_clamped)
 			{
 				*s_spanletvars.pdest = vid_alphamap[btemp*256+*s_spanletvars.pdest];
 			}
@@ -370,8 +400,8 @@ static void
 R_DrawSpanlet33Stipple(const int *r_turb_turb)
 {
 	pixel_t		*pdest	= s_spanletvars.pdest;
-	zvalue_t	*pz	= s_spanletvars.pz;
-	zvalue_t	izi	= s_spanletvars.izi;
+	zpixel_t	*pz	= s_spanletvars.pz;
+	int			izi	= s_spanletvars.izi;
 
 	if ( r_polydesc.stipple_parity ^ ( s_spanletvars.v & 1 ) )
 	{
@@ -431,8 +461,8 @@ R_DrawSpanlet66Stipple(const int *r_turb_turb)
 {
 	unsigned	btemp;
 	pixel_t		*pdest = s_spanletvars.pdest;
-	zvalue_t	*pz = s_spanletvars.pz;
-	zvalue_t	izi = s_spanletvars.izi;
+	zpixel_t	*pz = s_spanletvars.pz;
+	int			izi = s_spanletvars.izi;
 
 	s_spanletvars.pdest += s_spanletvars.spancount;
 	s_spanletvars.pz    += s_spanletvars.spancount;
@@ -611,7 +641,7 @@ R_PolygonDrawSpans(espan_t *pspan, int iswater, float d_ziorigin, float d_zistep
 	zispanletstepu = d_zistepu * AFFINE_SPANLET_SIZE;
 
 	// we count on FP exceptions being turned off to avoid range problems
-	s_spanletvars.izistep = (int)(d_zistepu * 0x8000 * SHIFT16XYZ_MULT);
+	s_spanletvars.izistep = (zstep_t)(d_zistepu * (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT);
 	s_spanletvars.izistep_times_2 = s_spanletvars.izistep * 2;
 
 	s_spanletvars.pz = 0;
@@ -642,7 +672,7 @@ R_PolygonDrawSpans(espan_t *pspan, int iswater, float d_ziorigin, float d_zistep
 			zi = d_ziorigin + dv*d_zistepv + du*d_zistepu;
 			z = (float)SHIFT16XYZ_MULT / zi;	// prescale to 16.16 fixed-point
 			// we count on FP exceptions being turned off to avoid range problems
-			s_spanletvars.izi = (int)(zi * 0x8000 * SHIFT16XYZ_MULT);
+			s_spanletvars.izi = (zvalue_t)(zi * (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT);
 
 			s_spanletvars.s = (int)(sdivz * z) + sadjust;
 			s_spanletvars.t = (int)(tdivz * z) + tadjust;

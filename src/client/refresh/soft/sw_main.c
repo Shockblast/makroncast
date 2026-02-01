@@ -249,7 +249,7 @@ int	sadjust, tadjust, bbextents, bbextentt;
 pixel_t		*cacheblock;
 int		cachewidth;
 pixel_t		*d_viewbuffer;
-zvalue_t	*d_pzbuffer;
+zpixel_t	*d_pzbuffer;
 
 static void RE_BeginFrame(float camera_separation);
 static void Draw_BuildGammaTable(void);
@@ -556,7 +556,7 @@ RE_Init(void)
 	// create the window
 	ri.Vid_MenuInit();
 
-	Com_Printf("ref_soft version: "REF_VERSION"\n");
+	Com_Printf("REF_VERSION: "REF_VERSION"\n");
 
 	return true;
 }
@@ -1501,6 +1501,8 @@ RE_RenderFrame(refdef_t *fd)
 		fastmoving = false;
 	}
 
+	Metrics_Begin("RE_RenderFrame-p1");
+
 	// save position for next check
 	VectorCopy (fd->vieworg, lastvieworg);
 	VectorCopy (fd->viewangles, lastviewangles);
@@ -1528,6 +1530,9 @@ RE_RenderFrame(refdef_t *fd)
 	// Build the Global Edge Table and render it via the Active Edge Table
 	// Render the map
 	R_EdgeDrawing (&ent);
+
+	Metrics_End();
+	Metrics_Begin("RE_RenderFrame-p2");
 
 	if (r_dspeeds->value)
 	{
@@ -1580,6 +1585,8 @@ RE_RenderFrame(refdef_t *fd)
 		da_time2 = Sys_Milliseconds();
 	}
 
+	Metrics_End();
+
 	// Modify the palette (when taking hit or pickup item) so all colors are modified
 	R_CalcPalette ();
 
@@ -1599,6 +1606,17 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	R_ReallocateMapBuffers();
+
+	// Log Z-buffer size for baseline measurement
+	if (d_pzbuffer) {
+		static qboolean logged_zsize = false;
+		if (!logged_zsize) {
+			Com_Printf("BASELINE-16BIT: d_pzbuffer size = %d bytes (%dx%d x %d)\n", 
+				(int)(vid_buffer_width * vid_buffer_height * sizeof(zpixel_t)),
+				vid_buffer_width, vid_buffer_height, (int)sizeof(zpixel_t));
+			logged_zsize = true;
+		}
+	}
 }
 
 /*
@@ -1622,7 +1640,7 @@ R_InitGraphics( int width, int height )
 		sc_base = NULL;
 	}
 
-	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zvalue_t), TAG_RENDERER);
+	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zpixel_t), TAG_RENDERER);
 
 	R_InitCaches();
 	
@@ -1639,6 +1657,8 @@ static rserr_t	SWimp_SetMode(int *pwidth, int *pheight);
 static void
 RE_BeginFrame(float camera_separation)
 {
+	Metrics_StartFrame();
+
 	/* pallete without changes */
 	palette_changed = false;
 	/* run without speed optimization */
@@ -2467,6 +2487,8 @@ RE_EndFrame(void)
 	// FORCED: Bypass difference search to ensure FlushFrame is always called
 	// even if the renderer thinks the buffer hasn't changed.
 	RE_FlushFrame(0, vid_buffer_height * vid_buffer_width);
+
+	Metrics_EndFrame();
 }
 
 /*

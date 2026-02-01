@@ -45,7 +45,7 @@ R_DrawParticle(particle_t *pparticle, int level)
 	vec3_t		local, transformed;
 	float		zi;
 	byte		*pdest;
-	zvalue_t	*pz;
+	zpixel_t	*pz;
 	int		color = pparticle->color;
 	int		i, pix, count, u, v;
 	zvalue_t	izi;
@@ -85,7 +85,7 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	pz = d_pzbuffer + (vid_buffer_width * v) + u;
 	pdest = d_viewbuffer + vid_buffer_width * v + u;
-	izi = (int)(zi * 0x8000);
+	izi = (zvalue_t)(zi * (float)Z_PREC_VAL);
 
 	/*
 	** determine the screen area covered by the particle,
@@ -101,10 +101,14 @@ R_DrawParticle(particle_t *pparticle, int level)
 	** render the appropriate pixels
 	*/
 	count = pix;
-	if ((pz[(vid_buffer_width * count / 2) + (count / 2)]) > izi)
 	{
-		// looks like under some object
-		return;
+		int tmp_izi = izi;
+		zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
+		if ((pz[(vid_buffer_width * count / 2) + (count / 2)]) > izi_clamped)
+		{
+			// looks like under some object
+			return;
+		}
 	}
 
 	// zbuffer particles damage
@@ -120,9 +124,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 				//FIXME--do it in blocks of 8?
 				for (i=0 ; i<pix ; i++)
 				{
-					if (pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
+					if (pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = vid_alphamap[color + ((int)pdest[i]<<8)];
 					}
 				}
@@ -136,9 +142,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 			{
 				for (i=0 ; i<pix ; i++)
 				{
-					if (pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
+					if (pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = vid_alphamap[color_part + (int)pdest[i]];
 					}
 				}
@@ -151,9 +159,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 			{
 				for (i=0 ; i<pix ; i++)
 				{
-					if (pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
+					if (pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = color;
 					}
 				}
@@ -175,9 +185,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 				for (i=0 ; i<pix ; i++)
 				{
 					int pos = i + count;
-					if (pos >= min_int && pos <= max_int && pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
+					if (pos >= min_int && pos <= max_int && pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = vid_alphamap[color + ((int)pdest[i]<<8)];
 					}
 				}
@@ -192,9 +204,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 				for (i=0 ; i<pix ; i++)
 				{
 					int pos = i + count;
-					if (pos >= min_int && pos <= max_int && pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
+					if (pos >= min_int && pos <= max_int && pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = vid_alphamap[color_part + (int)pdest[i]];
 					}
 				}
@@ -208,9 +222,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 				for (i=0 ; i<pix ; i++)
 				{
 					int pos = i + count;
-					if (pos >= min_int && pos <= max_int && pz[i] <= izi)
+					int tmp_izi = izi;
+					zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
+					if (pos >= min_int && pos <= max_int && pz[i] <= izi_clamped)
 					{
-						pz[i]	= izi;
+						pz[i]	= izi_clamped;
 						pdest[i] = color;
 					}
 				}
