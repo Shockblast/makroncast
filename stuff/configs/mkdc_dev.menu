@@ -33,6 +33,8 @@ end
 
 begin dev_maps
     title "Benchmark Suite"
+    action ">> CAMPAIGN START <<"       "map base1"
+    blank
     action "0. Bottleneck (Simple Cube)" "map bench_simple"
     action "1. items & weapons"         "map bench_items"
     action "2. monsters & ai"           "map bench_enemies"

@@ -70,14 +70,14 @@ void Metrics_EndFrame(void) {
 			metrics_display[num_metrics_display].min_time_ms = (metrics[i].min_time == (uint64_t)-1) ? 0 : (double)metrics[i].min_time / 1000.0;
 			metrics_display[num_metrics_display].max_time_ms = (double)metrics[i].max_time / 1000.0;
 			
-			if (frame_counter % METRICS_FRAME_INTERVAL == 0) {
-				Com_Printf("METRIC [%s]: Avg %.2fms, Min %.2fms, Max %.2fms (Total Count: %d)\n",
-					metrics[i].name, 
-					metrics_display[num_metrics_display].total_time_ms / metrics[i].count,
-					metrics_display[num_metrics_display].min_time_ms,
-					metrics_display[num_metrics_display].max_time_ms,
-					metrics[i].count);
-			}
+		//	if (frame_counter % METRICS_FRAME_INTERVAL == 0) {
+		//		Com_Printf("METRIC [%s]: Avg %.2fms, Min %.2fms, Max %.2fms (Total Count: %d)\n",
+		//			metrics[i].name, 
+		//			metrics_display[num_metrics_display].total_time_ms / metrics[i].count,
+		//			metrics_display[num_metrics_display].min_time_ms,
+		//			metrics_display[num_metrics_display].max_time_ms,
+		//			metrics[i].count);
+		//	}
 
 			num_metrics_display++;
 		}

@@ -4,7 +4,7 @@ function task_sync_benchmaps {
 	TYPE=${1:-debug}
 	TARGET="assets_$TYPE"
 	echo "  [DEBUG] Integrating benchmark maps into $TARGET..."
-	rm -rf "gamedata/$TARGET/maps"
+	# rm -rf "gamedata/$TARGET/maps"
 	mkdir -p "gamedata/$TARGET/maps"
 	if [ -d "stuff/benchmaps/maps" ]; then
 		cp -v stuff/benchmaps/maps/*.bsp "gamedata/$TARGET/maps/"
@@ -43,6 +43,11 @@ function task_strip_debug {
 	# Clean video (only idlog stay)
 	if [ -d "gamedata/$TARGET/video" ]; then
 		find "gamedata/$TARGET/video" -type f ! -name "idlog.cin" -delete
+	fi
+
+	# Clean maps (only base1 and benchmarks stay)
+	if [ -d "gamedata/$TARGET/maps" ]; then
+		find "gamedata/$TARGET/maps" -type f ! -name "base1.bsp" ! -name "bench_*.bsp" -delete
 	fi
 
 	# Purge demos and saves

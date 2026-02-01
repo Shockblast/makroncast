@@ -10,6 +10,7 @@ textures/
 
 # Specific files
 video/idlog.cin
+maps/base1.bsp
 
 # Essential configs
 default.cfg
