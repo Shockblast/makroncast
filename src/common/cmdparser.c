@@ -1127,6 +1127,7 @@ Cmd_ExecuteString(char *text)
 				return;
 			}
 
+			Com_Printf("DEBUG: Cmd_ExecuteString: found alias for '%s'\n", a->name);
 			Cbuf_InsertText(a->value);
 			return;
 		}
@@ -1138,6 +1139,7 @@ Cmd_ExecuteString(char *text)
 		return;
 	}
 
+	// Com_Printf("UNKNOWN command '%s'\n", cmd_argv[0]);
 	/* send it as a server command if we are connected */
 	Cmd_ForwardToServer();
 }

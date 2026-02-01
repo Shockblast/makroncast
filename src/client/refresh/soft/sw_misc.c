@@ -355,11 +355,11 @@ R_SetupFrame (void)
 
 	if (r_dowarp)
 	{
-		// warp into off screen buffer
+		// warp into off screen buffer at half-height to save memory
 		vrect.x = 0;
 		vrect.y = 0;
 		vrect.width = r_newrefdef.width;
-		vrect.height = r_newrefdef.height;
+		vrect.height = r_newrefdef.height / 2;
 
 		d_viewbuffer = r_warpbuffer;
 	}

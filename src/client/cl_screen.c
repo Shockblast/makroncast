@@ -1839,7 +1839,7 @@ SCR_ClampScale(float scale)
 static float
 SCR_GetDefaultScale(void)
 {
-	int i = viddef.width / 640;
+	int i = viddef.width / 320;
 	int j = viddef.height / 240;
 
 	if (i > j)

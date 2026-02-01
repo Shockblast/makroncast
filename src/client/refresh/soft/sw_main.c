@@ -482,9 +482,13 @@ R_RegisterVariables (void)
 static void
 R_UnRegister (void)
 {
-	ri.Cmd_RemoveCommand( "screenshot" );
-	ri.Cmd_RemoveCommand( "modellist" );
-	ri.Cmd_RemoveCommand( "imagelist" );
+	// DC Fix: Do not remove commands during renderer restart.
+	// Cmd_RemoveCommand involves freeing memory nodes in the command list,
+	// which seems to be causing corruption or breaking the list chain (losing 'map', 'vid_restart', etc).
+	// Since Cmd_AddCommand handles duplicates safely (by ignoring them), we can skip removal.
+	// ri.Cmd_RemoveCommand( "screenshot" );
+	// ri.Cmd_RemoveCommand( "modellist" );
+	// ri.Cmd_RemoveCommand( "imagelist" );
 }
 
 static void RE_ShutdownContext(void);
@@ -1640,8 +1644,6 @@ R_InitGraphics( int width, int height )
 		sc_base = NULL;
 	}
 
-	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zpixel_t), TAG_RENDERER);
-
 	R_InitCaches();
 	
 	// Ensure gamma table is built BEFORE palette conversion
@@ -1688,9 +1690,8 @@ RE_BeginFrame(float camera_separation)
 		R_GammaCorrectAndSetPalette(d_8to24table);
 		// we need redraw everything
 		VID_WholeDamageBuffer();
-		// and backbuffer should be zeroed
-		Mem_Set(swap_buffers + ((swap_current + 1)&1), 0,
-			vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
+		// and buffer should be zeroed
+		Mem_Set(vid_buffer, 0, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
 
 		vid_gamma->modified = false;
 		sw_overbrightbits->modified = false;
@@ -2292,8 +2293,7 @@ RE_BufferDifferenceEnd(int vmin, int vmax)
 static void
 RE_CleanFrame(void)
 {
-	Mem_Set(swap_buffers, 0,
-		vid_buffer_height * vid_buffer_width * sizeof(pixel_t) * 2);
+	Mem_Set(vid_buffer, 0, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
 
 	// All changes flushed
 	VID_NoDamageBuffer();
@@ -2516,6 +2516,13 @@ SWimp_SetMode(int *pwidth, int *pheight)
 		h = 240;
 	}
 
+	vid_buffer_width = w;
+	vid_buffer_height = h;
+
+	// Update vid structure too if needed
+	vid.width = w;
+	vid.height = h;
+
 	// Delegate to GLimp_InitGraphics (common/vid_dc_impl.c)
 	// This ensures:
 	// 1. vid_set_mode is called with correct KOS flags
@@ -2527,13 +2534,6 @@ SWimp_SetMode(int *pwidth, int *pheight)
 
 	*pwidth = w;
 	*pheight = h;
-	
-	vid_buffer_width = w;
-	vid_buffer_height = h;
-
-	// Update vid structure too if needed
-	vid.width = w;
-	vid.height = h;
 
 	return rserr_ok;
 }
@@ -2586,16 +2586,16 @@ SWimp_CreateRender(int width, int height)
 	if (vid_polygon_spans) { Z_Free(vid_polygon_spans); vid_polygon_spans = NULL; }
 
 	swap_current = 0;
-	swap_buffers = Z_TagMalloc(height * width * sizeof(pixel_t) * 2, TAG_RENDERER);
+	// Only 1 buffer required: difference check is bypassed, and we copy directly to VRAM
+	swap_buffers = Z_TagMalloc(height * width * sizeof(pixel_t), TAG_RENDERER);
 	if (!swap_buffers)
 	{
-		Com_Error(ERR_FATAL, "%s: Can't allocate swapbuffer.", __func__);
+		Com_Error(ERR_FATAL, "%s: Can't allocate drawing buffer.", __func__);
 		return;
 	}
 
-	swap_frames[0] = swap_buffers;
-	swap_frames[1] = swap_buffers + height * width * sizeof(pixel_t);
-	vid_buffer = swap_frames[swap_current&1];
+	swap_frames[0] = swap_frames[1] = swap_buffers;
+	vid_buffer = swap_buffers;
 	// Need to rewrite whole frame
 	VID_WholeDamageBuffer();
 
@@ -2619,7 +2619,8 @@ SWimp_CreateRender(int width, int height)
 
 	R_ReallocateMapBuffers();
 
-	r_warpbuffer = Z_TagMalloc(height * width * sizeof(pixel_t), TAG_RENDERER);
+	// Save 50% memory on warp buffer - height / 2 is enough for underwater effect
+	r_warpbuffer = Z_TagMalloc((height / 2) * width * sizeof(pixel_t), TAG_RENDERER);
 
 	// 2k+ resolution and 32 == shift20_t
 	if ((width >= 2048) && (sizeof(shift20_t) == 4))
@@ -2632,6 +2633,9 @@ SWimp_CreateRender(int width, int height)
 	}
 
 	R_InitTurb (width);
+
+	if (d_pzbuffer) { Z_Free(d_pzbuffer); d_pzbuffer = NULL; }
+	d_pzbuffer = Z_TagMalloc(width * height * sizeof(zpixel_t), TAG_RENDERER);
 
 	vid_polygon_spans = Z_TagMalloc(sizeof(espan_t) * (height + 1), TAG_RENDERER);
 

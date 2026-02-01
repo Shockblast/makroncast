@@ -250,6 +250,23 @@ menuSound_t Action_Keydown(menuCommon_t *item, int key) {
 	menuAction_t *a = (menuAction_t *)item;
 	if (IsConfirmKey(key)) {
 		if (a->cmd) {
+			// DC Fix: Handle menu navigation directly in C to avoid command registry issues during mode switches.
+			if (!Q_strncasecmp(a->cmd, "pushmenu ", 9)) {
+				char *name = a->cmd + 9;
+				menuFrameWork_t *m = UI_FindMenu(name);
+				if (m) {
+					UI_PushMenu(m);
+					return QMS_BEEP;
+				}
+			} else if (!Q_strncasecmp(a->cmd, "popmenu", 7)) {
+				UI_PopMenu();
+				return QMS_BEEP;
+			} else if (!Q_strncasecmp(a->cmd, "forcemenuoff", 12)) {
+				UI_ForceMenuOff();
+				return QMS_BEEP;
+			}
+			
+			// Fallback for other commands (set, map, etc)
 			Cbuf_AddText(a->cmd);
 			Cbuf_AddText("\n");
 		}
@@ -368,14 +385,6 @@ void UI_DrawBackground(void) {
 
 	// 1. Background Selection from script
 	char *bg = menu->bgName ? menu->bgName : uis.fallbackBgName;
-
-	// DEBUG: Show what bg value we have
-	static int bg_debug = 0;
-	if (!bg_debug) {
-		Com_Printf("UI_DrawBackground: bg='%s', viddef=%dx%d\n",
-				   bg ? bg : "NULL", viddef.width, viddef.height);
-		bg_debug = 1;
-	}
 
 	// PRIORITY: If explicit "black" background, draw it first and return
 	if (bg && !strcmp(bg, "black")) {
@@ -589,7 +598,7 @@ void UI_Menu_Push_f(void) {
 	if (m) {
 		UI_PushMenu(m);
 	} else {
-		Com_Printf("Menu not found: %s\n", name);
+		Com_Printf("UI_Menu_Push_f: Menu NOT FOUND: %s\n", name);
 	}
 }
 
@@ -747,7 +756,26 @@ void M_Menu_Main_f(void) {
 }
 
 void VID_MenuInit(void) {
-	// No specific VIDEO initialization needed for new menu
+	// DC Fix: Always re-initialize UI on video restart.
+	// This ensures commands like 'pushmenu' are re-registered if the command list
+	// was cleared or corrupted during the resolution switch.
+	// Cmd_AddCommand handles duplicates safely, so this is low risk.
+	UI_Init();
+
+	// If the menu is currently active (e.g. we are in the Video menu),
+	// ensure the key destination is set to menu so input works immediately.
+	if (menu_stack[menu_depth]) {
+		cls.key_dest = key_menu;
+	}
+
+	// Reset key wait states to prevent deadlocks
+	// (e.g. if the user pressed ENTER to select the resolution and the key-up was lost)
+	int i;
+	for (i=0; i<=menu_depth; i++) {
+		if (menu_stack[i]) {
+			menu_stack[i]->keywait = 0;
+		}
+	}
 }
 
 void menu_startdemoloop(void) {
