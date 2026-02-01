@@ -39,79 +39,26 @@ surfcache_t	*sc_base;
 /*
  * Color light apply is not required
  */
-static int
-R_GreyscaledLight(const light3_t light)
-{
-	light3_t light_masked;
-
-	light_masked[0] = light[0] & LIGHTMASK;
-	light_masked[1] = light[1] & LIGHTMASK;
-	light_masked[2] = light[2] & LIGHTMASK;
-
-	if (light_masked[0] == light_masked[1] && light_masked[0] == light_masked[2])
-		return light_masked[0];
-
-	return LIGHTMASK;
-}
-
 static void
-R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, size_t size,
-						int level, light3_t lightleft, light3_t lightright)
+R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
+			  int *i_light, int *i_lightstep)
 {
-	int light_masked_right, light_masked_left;
+	int i;
+	int isr = i_lightstep[0];
+	int isg = i_lightstep[1];
+	int isb = i_lightstep[2];
+	int ir = i_light[0];
+	int ig = i_light[1];
+	int ib = i_light[2];
 
-	light_masked_right = R_GreyscaledLight(lightright);
-	if (light_masked_right != LIGHTMASK)
+	for (i = 0; i < size; i++)
 	{
-		light_masked_left = R_GreyscaledLight(lightleft);
-	}
-
-	// Full same light from both side
-	if (light_masked_right != LIGHTMASK && light_masked_left == light_masked_right)
-	{
-		pixel_t *dest, *dest_max, *src;
-
-		dest = prowdest;
-		dest_max = prowdest + size;
-		src = psource;
-
-		while (dest < dest_max)
-		{
-			*dest = vid_colormap[*src + light_masked_right];
-
-			dest++;
-			src++;
-		}
-
-		return;
-	}
-
-	// same color light shades
-	{
-		int b, j;
-		light3_t lightstep, light;
-
-		for(j=0; j<3; j++)
-		{
-			int lighttemp;
-
-			lighttemp = lightleft[j] - lightright[j];
-			lightstep[j] = lighttemp >> level;
-		}
-
-		Mem_Copy(light, lightright, sizeof(light3_t));
-
-		for (b=(size-1); b>=0; b--)
-		{
-			pixel_t pix;
-			int j;
-
-			pix = psource[b];
-			prowdest[b] = R_ApplyLight(pix, light);
-
-			for(j=0; j<3; j++)
-				light[j] += lightstep[j];
-		}
+		int l0 = R_ClampLight(ir >> 16);
+		int l1 = R_ClampLight(ig >> 16);
+		int l2 = R_ClampLight(ib >> 16);
+		
+		prowdest[i] = d_32768to8table[vid_colormap_pre_r[l0 + psource[i]] | (vid_colormap_pre_g[l1 + psource[i]] << 5) | (vid_colormap_pre_b[l2 + psource[i]] << 10)];
+		ir += isr; ig += isg; ib += isb;
 	}
 }
 
@@ -131,33 +78,50 @@ R_DrawSurfaceBlock8_anymip (int level, int surfrowbytes)
 	psource = pbasesource;
 	prowdest = prowdestbase;
 
+	// Optimization: Precalculate shift value for division by size
+	// size = 1 << level
+	// 1.0f / size * 65536.0f  ==>  (1 << 16) >> level  ==>  1 << (16 - level)
+	int block_shift = 16 - level;
+    
 	for (v=0 ; v<r_numvblocks ; v++)
 	{
-		light3_t	lightleft, lightright;
-		light3_t	lightleftstep, lightrightstep;
+		int j;
+		int i_light[3], i_lightstep[3];
+		int i_lightleft[3], i_lightright[3];
+		int i_lightleftstep[3], i_lightrightstep[3];
 
-		// FIXME: use delta rather than both right and left, like ASM?
-		Mem_Copy(lightleft, r_lightptr, sizeof(light3_t));
-		Mem_Copy(lightright, r_lightptr + 3, sizeof(light3_t));
-		r_lightptr += r_lightwidth * 3;
-		for(i=0; i<3; i++)
+		// the fractional light values should range from 0 to (VID_GRADES - 1) << 16
+		for(j=0; j<3; j++)
 		{
-			lightleftstep[i] = (r_lightptr[i] - lightleft[i]) >> level;
-			lightrightstep[i] = (r_lightptr[i + 3] - lightright[i]) >> level;
+			i_lightleft[j] = r_lightptr[j] << 16;
+			i_lightright[j] = r_lightptr[j+3] << 16;
+			
+			// Replace float math with integer shifts
+			// (Delta) * (1/size) * 65536  --> (Delta) << (16 - level)
+			i_lightleftstep[j] = (r_lightptr[j + r_lightwidth*3] - r_lightptr[j]) << block_shift;
+			i_lightrightstep[j] = (r_lightptr[j+3 + r_lightwidth*3] - r_lightptr[j+3]) << block_shift;
 		}
+		r_lightptr += r_lightwidth * 3;
 
 		for (i=0 ; i<size ; i++)
 		{
-			int j;
+			// Calculate step and start for the current line
+			// (Right - Left) / size
+			// (Right - Left) >> level
+			for(j=0; j<3; j++)
+			{
+				i_lightstep[j] = (i_lightright[j] - i_lightleft[j]) >> level;
+				i_light[j] = i_lightleft[j];
+			}
 
-			R_DrawSurfaceBlock_Light(prowdest, psource, size, level, lightleft, lightright);
+			R_DrawSurfaceBlock_Light(prowdest, psource, size, i_light, i_lightstep);
 
 			psource += sourcetstep;
 
 			for(j=0; j<3; j++)
 			{
-				lightright[j] += lightrightstep[j];
-				lightleft[j] += lightleftstep[j];
+				i_lightright[j] += i_lightrightstep[j];
+				i_lightleft[j] += i_lightleftstep[j];
 			}
 
 			prowdest += surfrowbytes;
@@ -265,7 +229,7 @@ R_InitCaches (void)
 	// calculate size to allocate
 	int pix;
 	// surface cache size at 320X240
-	size = 1024*768;
+	size = 1024*1024;
 
 	pix = vid_buffer_width*vid_buffer_height;
 	if (pix > 64000)

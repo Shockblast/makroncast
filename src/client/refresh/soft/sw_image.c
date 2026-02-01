@@ -211,6 +211,7 @@ Get_BestImageSize(const image_t *image, int *req_width, int *req_height)
 }
 
 byte *d_16to8table = NULL; // 16 to 8 bit conversion table
+byte *d_32768to8table = NULL; // 15 bit (RGB 555) to 8 bit conversion table (32KB)
 
 void
 R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size,
@@ -278,7 +279,11 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	image->type = type;
 
 	full_size = R_GetImageMipsSize(size);
-	image->pixels[0] = Z_TagMalloc(full_size, TAG_TEXTURE);
+	
+	// Fix: Distinguish between UI (TAG_UI) and Level (TAG_TEXTURE)
+	// This was present in makroncast_old and lost in refactor.
+	int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
+	image->pixels[0] = Z_TagMalloc(full_size, allocation_tag);
 	if (!image->pixels[0])
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
@@ -732,6 +737,12 @@ R_InitImages (void)
 		return;
 	}
 
+	if ( d_16to8table )
+	{
+		Z_Free(d_16to8table);
+		d_16to8table = NULL;
+	}
+
 	d_16to8table = Z_TagMalloc(0x10000, TAG_RENDERER);
 	if ( !d_16to8table )
 	{
@@ -741,6 +752,31 @@ R_InitImages (void)
 	}
 	Mem_Copy(d_16to8table, table16to8, 0x10000);
 	ri.FS_FreeFile((void *)table16to8);
+
+	// Build 15-bit table (32KB) from 16-bit table
+	if ( d_32768to8table )
+	{
+		Z_Free(d_32768to8table);
+		d_32768to8table = NULL;
+	}
+
+	d_32768to8table = Z_TagMalloc(32768, TAG_TEXTURE);
+	if (!d_32768to8table) {
+		Com_Error(ERR_FATAL, "%s: Can't alloc d_32768to8table", __func__);
+	}
+	int i;
+	for (i = 0; i < 32768; i++) {
+		// Index i is RGB555: R(5) | G(5)<<5 | B(5)<<10
+		int r5 = i & 31;
+		int g5 = (i >> 5) & 31;
+		int b5 = (i >> 10) & 31;
+
+		// Map to 5-6-5 (d_16to8table expects 5-6-5)
+		int g6 = (g5 << 1) | (g5 >> 4); // Scale 5->6 bits
+
+		int idx16 = r5 | (g6 << 5) | (b5 << 11);
+		d_32768to8table[i] = d_16to8table[idx16];
+	}
 
 	R_InitTextures ();
 }
@@ -770,6 +806,8 @@ R_ShutdownImages (void)
 
 	if (d_16to8table)
 		Z_Free(d_16to8table);
+	if (d_32768to8table)
+		Z_Free(d_32768to8table);
 }
 
 

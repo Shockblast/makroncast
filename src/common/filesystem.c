@@ -30,7 +30,6 @@
 
 #include "header/common.h"
 #include "header/glob.h"
-#include "header/zone.h"
 
 #include "../client/sound/header/vorbis.h"
 

@@ -100,8 +100,8 @@ CLIENT_OBJS_ := \
 	src/client/cl_screen.o \
 	src/client/cl_tempentities.o \
 	src/client/cl_view.o \
-	src/client/menu_new/ui_main.o \
-	src/client/menu_new/ui_script.o \
+	src/client/menu/ui_main.o \
+	src/client/menu/ui_script.o \
 	src/client/input/maple.o \
 	src/client/vid/vid_dc_impl.o \
 	src/client/vid/vid.o

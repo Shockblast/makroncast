@@ -794,7 +794,18 @@ Mod_Free
 void
 Mod_Free (model_t *mod)
 {
-	Hunk_Free (mod->extradata);
+	// Fix: Hunk_Free only frees the first block (extradata).
+	// In the unified memory system, submodels/faces/etc are allocated via Hunk_Alloc
+	// which maps to Mem_AllocTagged(..., TAG_MAP). These are NOT freed by Hunk_Free(extradata).
+	
+	// Since we can't easily track every sub-allocation pointer without a list,
+	// and since Mod_Free is usually called when unloading a map, we rely on
+	// Z_FreeTags(TAG_MAP) in CM_LoadMap or R_NewMap to clean up the bulk.
+	
+	// However, to keep the struct clean and prevent use-after-free:
+	Hunk_Free (mod->extradata); // Frees the main block
+	
+	// Clear the struct to mark it as free
 	Mem_Set (mod, 0, sizeof(*mod));
 }
 

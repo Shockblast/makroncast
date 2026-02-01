@@ -25,7 +25,7 @@
  */
 
 #include "../ref_shared.h"
-#include "../../../common/header/zone.h"
+#include "../../../common/header/memory.h"
 
 // Fix Jennell Jaquays' name in the Quitscreen
 // this is 98x11 pixels, each value an index

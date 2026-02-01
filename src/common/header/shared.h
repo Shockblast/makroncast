@@ -47,54 +47,25 @@ typedef unsigned char byte;
 #endif
 
 // stuff to align variables/arrays and for noreturn
-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L // C11 or newer
-	#define YQ2_ALIGNAS_SIZE(SIZE)  _Alignas(SIZE)
-	#define YQ2_ALIGNAS_TYPE(TYPE)  _Alignas(TYPE)
-	// must be used as prefix (YQ2_ATTR_NORETURN void bla();)!
-	#define YQ2_ATTR_NORETURN       _Noreturn
-	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
-  #if defined(__GNUC__)
-	#define YQ2_ATTR_MALLOC         __attribute__ ((__malloc__))
-	#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
-	#define YQ2_ATTR_RETURNS_NONNULL __attribute__ ((returns_nonnull))
+#include <kos/cdefs.h>
 
-  #else
-	// no equivalent per see
-	#define YQ2_ATTR_MALLOC
-	#define YQ2_ATTR_INLINE         inline
-	#define YQ2_ATTR_RETURNS_NONNULL
-  #endif
-#elif defined(__GNUC__) // GCC and clang should support this attribute
-	#define YQ2_ALIGNAS_SIZE(SIZE)  __attribute__(( __aligned__(SIZE) ))
-	#define YQ2_ALIGNAS_TYPE(TYPE)  __attribute__(( __aligned__(__alignof__(TYPE)) ))
-	// must be used as prefix (YQ2_ATTR_NORETURN void bla();)!
-	#define YQ2_ATTR_NORETURN       __attribute__ ((noreturn))
-	#define YQ2_ATTR_RETURNS_NONNULL __attribute__ ((returns_nonnull))
-	#define YQ2_ATTR_MALLOC         __attribute__ ((__malloc__))
-	#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
-	// GCC supports this extension since 4.6
-	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
+#define YQ2_ALIGNAS_SIZE(SIZE)  __attribute__((__aligned__(SIZE)))
+#define YQ2_ALIGNAS_TYPE(TYPE)  __attribute__((__aligned__(__alignof__(TYPE))))
+#define YQ2_ATTR_NORETURN       __noreturn
+#define YQ2_ATTR_MALLOC         __attribute__((__malloc__))
+#define YQ2_ATTR_INLINE         __always_inline
+#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
 #else
-	#warning "Please add a case for your compiler here to align correctly"
-	#define YQ2_ALIGNAS_SIZE(SIZE)
-	#define YQ2_ALIGNAS_TYPE(TYPE)
-	#define YQ2_ATTR_NORETURN
-	#define YQ2_ATTR_RETURNS_NONNULL
-	#define YQ2_ATTR_MALLOC
-	#define YQ2_ATTR_INLINE         inline
-	#define YQ2_STATIC_ASSERT(C, M) assert((C) && M)
+	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
 #endif
 
-#if defined(__GNUC__)
-	/* ISO C11 _Noreturn can't be attached to function pointers, so
-	 * use the gcc/clang-specific version for function pointers, even
-	 * in C11 mode. MSVC __declspec(noreturn) seems to have the same
-	 * restriction as _Noreturn so can't be used here either. */
-	#define YQ2_ATTR_NORETURN_FUNCPTR  __attribute__ ((noreturn))
-#else
-	#define YQ2_ATTR_NORETURN_FUNCPTR  /* nothing */
-#endif
+/* ISO C11 _Noreturn can't be attached to function pointers, so
+ * use the gcc/clang-specific version for function pointers, even
+ * in C11 mode. */
+#define YQ2_ATTR_NORETURN_FUNCPTR  __attribute__((noreturn))
 
 /* Calculate length of a static array
  * Example: for (i = 0; i < ARRLEN(arr); i++)

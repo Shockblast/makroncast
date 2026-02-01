@@ -7,14 +7,14 @@
 #define UI_LOCAL_H
 
 #include "../../header/client.h"
-#include "../../../common/header/zone.h"
+#include "../../../common/header/memory.h"
 
 
 // Makroncast / Yamagi compatibility layer
-#define UI_Malloc(s)		Z_TagMalloc(s, TAG_GAME)
+#define UI_Malloc(s)		Z_TagMalloc(s, TAG_UI)
 // #define UI_Mallocz(s)	   Z_TagMalloc(s, TAG_GAME); memset(s, 0, sizeof(*s)) // INVALID MACRO
 static inline void *UI_Mallocz(size_t size) {
-	void *ptr = Z_TagMalloc(size, TAG_GAME);
+	void *ptr = Z_TagMalloc(size, TAG_UI);
 	if (ptr) Mem_Set(ptr, 0, size);
 	return ptr;
 }

@@ -19,7 +19,6 @@ extern void *memmove_fast(void *dest, const void *src, size_t n);
 #include <dc/sq.h>
 
 #include "header/common.h"
-#include "header/zone.h"
 #include "header/memory.h"
 
 #define ALIGN_32(x) (((x) + 31) & ~31)
@@ -539,27 +538,33 @@ void Mem_Stats(void) {
 
 
 void Mem_FreeTag(int tag) {
-/*
-	// Iterate and free blocks with matching tag
-	// This is a naive implementation; a real one would use a linked list per tag or similar
-	mem_block_t *block = (mem_block_t *)mem_pool;
-	while ((uint8_t *)block < hunk_ptr) {
-		if (block->magic == MEM_BLOCK_MAGIC && !block->free && block->tag == tag) {
-			 void *ptr = (void *)(block + 1);
-			 Mem_Free(ptr);
-			 // After free, block might be coalesced, so we must be careful with 'next'.
-			 // However, our coalescing only merges with next/prev if THEY are free.
-			 // If we just freed 'block', it's now free.
-			 // Simplest approach: Restart scan or use a safe iterator if possible.
-			 // Restarting is slow but safe.
-			 block = (mem_block_t *)mem_pool;
-			 continue;
+	if (tag == TAG_NONE) return;
+
+	int freed_count = 0;
+	// Safe iterative approach:
+	// Mem_Free can coalesce blocks, changing the list structure.
+	// To be safe, we restart the scan after every free.
+	// Performance note: This is O(N^2) worst case, but N is typically small (<2000 blocks)
+	// and this only happens on level transitions.
+	
+	mem_block_t *curr = fast_head;
+	while (curr) {
+		if (!curr->free && curr->tag == tag) {
+			void *ptr = (void *)(curr + 1);
+			/* Com_DPrintf("Mem_FreeTag: Freeing %p (size %d)\n", ptr, (int)curr->size); */
+			Mem_Free(ptr);
+			freed_count++;
+
+			// Restart scan from head because 'curr' might be invalid/merged
+			curr = fast_head; 
+			continue;
 		}
-		block = (mem_block_t *)((uint8_t *)block + sizeof(mem_block_t) + block->size);
+		curr = curr->next;
 	}
-*/
-	// For now, let's just log a warning as tag freeing might be expensive without an index
-	Com_DPrintf("Mem_FreeTag: Request to free tag %d (Not fully implemented for performance)\n", tag);
+	
+	if (freed_count > 0) {
+		Com_DPrintf("Mem_FreeTag(%d): Freed %d blocks\n", tag, freed_count);
+	}
 }
 
 /*

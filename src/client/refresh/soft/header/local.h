@@ -630,6 +630,14 @@ image_t	*R_FindImage(const char *name, imagetype_t type);
 byte	*Get_BestImageSize(const image_t *image, int *req_width, int *req_height);
 void	R_FreeUnusedImages(void);
 qboolean R_ImageHasFreeSpace(void);
+static YQ2_ATTR_INLINE int
+R_ClampLight(int l)
+{
+	if (l < 0) return 0;
+	if (l > LIGHTMASK) return LIGHTMASK;
+	return l & 0xFF00;
+}
+
 pixel_t	R_ApplyLight(pixel_t pix, const light3_t light);
 void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
 

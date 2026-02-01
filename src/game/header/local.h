@@ -40,7 +40,6 @@
 
 #include "../../common/header/shared.h"
 #include "../../common/header/memory.h"
-#include "../../common/header/zone.h"
 
 /* define GAME_INCLUDE so that game.h does not define the
    short, server-visible gclient_t and edict_t structures,
@@ -90,7 +89,7 @@
 
 #define FRAMETIME 0.1
 
-/* memory tags are now centrally defined in common/header/zone.h */
+/* memory tags are now centrally defined in common/header/ */
 
 #define MELEE_DISTANCE 80
 #define BODY_QUEUE_SIZE 8

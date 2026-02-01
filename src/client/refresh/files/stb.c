@@ -29,7 +29,7 @@
 #include <stdlib.h>
 
 #include "../ref_shared.h"
-#include "../../../common/header/zone.h"
+#include "../../../common/header/memory.h"
 
 /*
  * Add extension to file name

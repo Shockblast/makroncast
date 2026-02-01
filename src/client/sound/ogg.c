@@ -36,7 +36,7 @@
 #include "../header/client.h"
 #include "header/local.h"
 #include "header/vorbis.h"
-#include "../../common/header/zone.h"
+#include "../../common/header/memory.h"
 
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "header/stb_vorbis.h"

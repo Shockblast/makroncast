@@ -33,7 +33,6 @@
 #include "crc.h"
 #include "memory.h"
 #include "metrics.h"
-#include "zone.h"
 
 #define YQ2VERSION "8.61pre"
 #define BASEDIRNAME "baseq2"

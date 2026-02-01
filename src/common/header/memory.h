@@ -9,21 +9,45 @@ struct sizebuf_s; /* Forward declaration */
  * Memory limits in MB. 
  */
 #ifdef DC_RAM_32MB
-	#define MEM_TOTAL_SIZE_MB  32
-	#define MEM_FAST_REGION_MB  26
-	#define MEM_HUNK_REGION_MB  0
-	#define HUNK_MAX_ALLOC_MB  4
+	#define MEM_TOTAL_SIZE_MB	32
+	#define MEM_FAST_REGION_MB	26
+	#define MEM_HUNK_REGION_MB	0
+	#define HUNK_MAX_ALLOC_MB	4
 #else
-	#define MEM_TOTAL_SIZE_MB  16
-	#define MEM_FAST_REGION_MB  10
-	#define MEM_HUNK_REGION_MB  0
-	#define HUNK_MAX_ALLOC_MB  4
+	#define MEM_TOTAL_SIZE_MB	16
+	#define MEM_FAST_REGION_MB	10
+	#define MEM_HUNK_REGION_MB	0
+	#define HUNK_MAX_ALLOC_MB	4
 #endif
 
 typedef enum {
 	MEM_TYPE_FAST,  /* Small, frequent allocations (replacement for Z_Malloc) */
 	MEM_TYPE_HUNK   /* Large, persistent blocks (replacement for Hunk_Alloc) */
 } mem_type_t;
+
+/*
+ * Memory Tags
+ */
+#define TAG_NONE			0
+#define TAG_UI				1
+#define TAG_MODEL			2
+#define TAG_MAP				3
+#define TAG_TEXTURE			4
+#define TAG_FILESYSTEM		5
+#define TAG_RENDERER		6
+#define TAG_SOUND			7
+#define TAG_CMD				8
+#define TAG_CVAR			9
+#define TAG_LIBS			10
+#define TAG_CLIENT			11
+#define TAG_TEMP			12
+
+/*
+ Memory tags from game module (local.h)
+ Dont touch!
+*/
+#define TAG_GAME			765 /* persists until DLL unload */
+#define TAG_LEVEL			766 /* persists until level change */
 
 /*
  * UNIFIED MEMORY API
@@ -75,6 +99,8 @@ void Mem_FreeTag(int tag);
 #define Z_Realloc(ptr, size)        Mem_Realloc(ptr, size)
 #define Z_TagRealloc(ptr, size, tag) Mem_Realloc(ptr, size)
 #define Z_FreeTags(tag)             Mem_FreeTag(tag)
+
+void Z_Stats_f(void);
 
 /* Hunk Wrappers (Redirect to FastMem) */
 void *Hunk_Alloc(int size);

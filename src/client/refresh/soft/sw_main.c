@@ -26,7 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "header/local.h"
 
 #include "../../../common/header/metrics.h"
-#include "../../../common/header/zone.h"
+#include "../../../common/header/memory.h"
 
 #define NUMSTACKEDGES		1024
 #define NUMSTACKSURFACES	512
@@ -2550,6 +2550,18 @@ SWimp_CreateRender(int width, int height)
 		 vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
 	}
 	// ----------------------------------------------
+
+	// FIX: Free existing buffers before reallocation to prevent leaks on JIT Init
+	if (swap_buffers) { Z_Free(swap_buffers); swap_buffers = NULL; }
+	if (sintable) { Z_Free(sintable); sintable = NULL; }
+	if (intsintable) { Z_Free(intsintable); intsintable = NULL; }
+	if (blanktable) { Z_Free(blanktable); blanktable = NULL; }
+	if (newedges) { Z_Free(newedges); newedges = NULL; }
+	if (removeedges) { Z_Free(removeedges); removeedges = NULL; }
+	if (warp_rowptr) { Z_Free(warp_rowptr); warp_rowptr = NULL; }
+	if (warp_column) { Z_Free(warp_column); warp_column = NULL; }
+	if (r_warpbuffer) { Z_Free(r_warpbuffer); r_warpbuffer = NULL; }
+	if (vid_polygon_spans) { Z_Free(vid_polygon_spans); vid_polygon_spans = NULL; }
 
 	swap_current = 0;
 	swap_buffers = Z_TagMalloc(height * width * sizeof(pixel_t) * 2, TAG_RENDERER);

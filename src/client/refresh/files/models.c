@@ -25,7 +25,7 @@
  */
 
 #include "../ref_shared.h"
-#include "../../../common/header/zone.h"
+#include "../../../common/header/memory.h"
 /*
 =================
 Mod_LoadAliasModel/Mod_LoadMD2
