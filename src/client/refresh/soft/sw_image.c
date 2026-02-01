@@ -443,6 +443,114 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 
 			return image;
 		}
+		else if (sw_mipcap && sw_mipcap->value > 0 && type != it_pic && type != it_sprite)
+		{
+			// Implementation of "picmip" for software mode.
+			// We reduce the texture before loading it to save RAM.
+			int mip = (int)sw_mipcap->value;
+
+			int new_width = width >> mip;
+			int new_height = height >> mip;
+			byte *scaled;
+			image_t *image;
+			int x, y;
+
+			// Do not reduce too much
+			if (new_width < 1) new_width = 1;
+			if (new_height < 1) new_height = 1;
+
+			// If reduction results in the same size (e.g. very small texture), load normally
+			if (new_width == width && new_height == height)
+			{
+				return R_LoadPic8(name, pic, width, realwidth, height, realheight, data_size, type);
+			}
+
+			// Com_Printf("Applying mip reduction (level %d) to %s\n", mip, name);
+			int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
+
+			scaled = Z_TagMalloc(new_width * new_height, allocation_tag);
+			if (!scaled) return NULL;
+
+			// Special Debug Mode: Solid Color (Average)
+			if (mip >= 3)
+			{
+				unsigned int sum_r = 0, sum_g = 0, sum_b = 0;
+				int total_pixels = width * height;
+				int i;
+				unsigned int *pal = (unsigned int *)d_8to24table;
+
+				// Force 1x1
+				new_width = 1;
+				new_height = 1;
+				
+				// Calculate average color
+				// Note: Stride optimization could be used for huge textures, but safety first.
+				for (i = 0; i < total_pixels; i++)
+				{
+					unsigned int color = pal[pic[i]];
+					sum_r += (color & 0xFF);
+					sum_g += ((color >> 8) & 0xFF);
+					sum_b += ((color >> 16) & 0xFF);
+				}
+
+				sum_r /= total_pixels;
+				sum_g /= total_pixels;
+				sum_b /= total_pixels;
+
+				// Convert to RGB565 for lookup
+				// R(5) | G(6) | B(5)
+				int r5 = (sum_r >> 3) & 31;
+				int g6 = (sum_g >> 2) & 63;
+				int b5 = (sum_b >> 3) & 31;
+				
+				int c = r5 | (g6 << 5) | (b5 << 11);
+
+				scaled[0] = d_16to8table[c & 0xFFFF];
+			}
+			else
+			{
+				// Downsampling simple (Nearest Neighbor)
+				for (y = 0; y < new_height; y++)
+				{
+					for (x = 0; x < new_width; x++)
+					{
+						scaled[y * new_width + x] = pic[(y << mip) * width + (x << mip)];
+					}
+				}
+			}
+
+			// The treatment of the reduced image is different for skins and map textures.
+			if (type == it_skin)
+			{
+				// For skins, we load the reduced texture (new_width) but inform the
+				// engine of the original asset dimensions (realwidth). The model
+				// renderer will use image->width (the reduced size) to scale UVs.
+				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
+			}
+			else // it_wall
+			{
+				// For map textures, we keep the original 'asset' dimensions
+				// and then adjust the mipmap pointers.
+				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
+
+				if (image)
+				{
+					int i;
+					// Shift mipmap pointers to match original scale.
+					for (i = NUM_MIPS - 1; i >= mip; i--)
+					{
+						image->pixels[i] = image->pixels[i - mip];
+					}
+					// Restore original dimensions so the renderer calculates offsets correctly.
+					image->width = width;
+					image->height = height;
+				}
+			}
+
+			Z_Free(scaled);
+
+			return image;
+		}
 		else
 		{
 			return R_LoadPic8 (name, pic,
