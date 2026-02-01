@@ -31,7 +31,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define NUMSTACKEDGES		1024
 #define NUMSTACKSURFACES	512
 #define MAXALIASVERTS		2048
-#define MAXLIGHTS		1024 // allow some very large lightmaps
+#define MAXLIGHTS			1024 // allow some very large lightmaps
 
 pixel_t		*vid_buffer = NULL;
 static pixel_t	*swap_buffers = NULL;
@@ -696,6 +696,7 @@ R_ReallocateMapBuffers (void)
 		{
 			r_cnumsurfs *= 2;
 			r_outofsurfaces = false;
+			Com_Printf("WARNING: SW out of surfaces! Doubling to %d\n", r_cnumsurfs);
 		}
 
 		if ((r_farsee->value > 0) && (r_cnumsurfs < NUMSTACKSURFACES))
@@ -767,6 +768,7 @@ R_ReallocateMapBuffers (void)
 		{
 			r_numallocatededges *= 2;
 			r_outofedges = false;
+			Com_Printf("WARNING: SW out of edges! Doubling to %d\n", r_numallocatededges);
 		}
 
 		if ((r_farsee->value > 0) && (r_numallocatededges < NUMSTACKEDGES * 2))
@@ -860,11 +862,12 @@ R_ReallocateMapBuffers (void)
 		{
 			r_numallocatededgebasespans *= 2;
 			r_outedgebasespans = false;
+			Com_Printf("WARNING: SW out of edge-base-spans! Doubling to %d\n", r_numallocatededgebasespans);
 		}
 
-		// used up to 8 * width spans for render, allocate once  before use
-		if (r_numallocatededgebasespans < vid_buffer_width * 8)
-			r_numallocatededgebasespans = vid_buffer_width * 8;
+		// used up to 64 * width spans for render, allocate once  before use
+		if (r_numallocatededgebasespans < vid_buffer_width * 64)
+			r_numallocatededgebasespans = vid_buffer_width * 64;
 
 		edge_basespans  = Z_TagMalloc(r_numallocatededgebasespans * sizeof(espan_t), TAG_RENDERER);
 		if (!edge_basespans)
@@ -1615,7 +1618,7 @@ RE_RenderFrame(refdef_t *fd)
 	if (d_pzbuffer) {
 		static qboolean logged_zsize = false;
 		if (!logged_zsize) {
-			Com_Printf("BASELINE-16BIT: d_pzbuffer size = %d bytes (%dx%d x %d)\n", 
+			Com_Printf("BASELINE-32BIT: d_pzbuffer size = %d bytes (%dx%d x %d)\n", 
 				(int)(vid_buffer_width * vid_buffer_height * sizeof(zpixel_t)),
 				vid_buffer_width, vid_buffer_height, (int)sizeof(zpixel_t));
 			logged_zsize = true;
@@ -1955,23 +1958,39 @@ extern mtexinfo_t		r_skytexinfo[6];
 static void
 RE_SetSky (const char *name, float rotate, vec3_t axis)
 {
-	char	skyname[MAX_QPATH];
-	int		i;
+	char    basename[MAX_QPATH] = {0};
+	int     i;
+	size_t  len;
 
-	Q_strlcpy (skyname, name, sizeof(skyname));
+	Q_strlcpy (basename, name, sizeof(basename));
+	len = strlen(basename);
+
+	// Corrige trailing "_"
+	if (len > 0 && basename[len-1] == '_') {
+		basename[len-1] = '\0';
+	}
+
 	VectorCopy (axis, skyaxis);
 
 	for (i=0 ; i<6 ; i++)
 	{
-		image_t	*image;
+		image_t *image = NULL;
+		char fullname[MAX_QPATH];
 
-		image = (image_t *)GetSkyImage(skyname, suf[r_skysideimage[i]],
-			r_palettedtexture->value, (findimage_t)R_FindImage);
+		// Variant con "_"
+		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx",
+					basename, suf[r_skysideimage[i]]);
+		image = R_FindImage(fullname, it_sky);
 
-		if (!image)
-		{
-			Com_Printf("%s: can't load %s:%s sky\n",
-				__func__, skyname, suf[r_skysideimage[i]]);
+		// Si no existe, prueba sin "_"
+		if (!image) {
+			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.pcx",
+					basename, suf[r_skysideimage[i]]);
+			image = R_FindImage(fullname, it_sky);
+		}
+
+		if (!image) {
+			Com_Printf("%s: can't load sky %s\n", __func__, fullname);
 			image = r_notexture_mip;
 		}
 
@@ -2619,8 +2638,8 @@ SWimp_CreateRender(int width, int height)
 
 	R_ReallocateMapBuffers();
 
-	// Save 50% memory on warp buffer - height / 2 is enough for underwater effect
-	r_warpbuffer = Z_TagMalloc((height / 2) * width * sizeof(pixel_t), TAG_RENDERER);
+	// [DC] Allocate full warp buffer to prevent heap corruption during underwater effects
+	r_warpbuffer = Z_TagMalloc(height * width * sizeof(pixel_t), TAG_RENDERER);
 
 	// 2k+ resolution and 32 == shift20_t
 	if ((width >= 2048) && (sizeof(shift20_t) == 4))

@@ -527,28 +527,17 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 				// renderer will use image->width (the reduced size) to scale UVs.
 				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
 			}
-			else // it_wall
+			else
 			{
-				// For map textures, we keep the original 'asset' dimensions
-				// and then adjust the mipmap pointers.
+				// For Maps and UIs, we lie about the size to maintain alignment,
+				// or we trust Quake 2 to handle the scaled textcoords (it usually doesn't for World).
+				// BUT in Software Renderer, poly drawing uses pixel coordinates directly from image->width.
+				// If we reduce image->width, the texture repeats or stretches weirdly if untiled.
+				// However, standard Q2 allows picmip. Let's send the reduced dimensions.
 				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
-
-				if (image)
-				{
-					int i;
-					// Shift mipmap pointers to match original scale.
-					for (i = NUM_MIPS - 1; i >= mip; i--)
-					{
-						image->pixels[i] = image->pixels[i - mip];
-					}
-					// Restore original dimensions so the renderer calculates offsets correctly.
-					image->width = width;
-					image->height = height;
-				}
 			}
 
 			Z_Free(scaled);
-
 			return image;
 		}
 		else

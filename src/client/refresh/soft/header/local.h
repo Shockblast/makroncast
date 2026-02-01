@@ -87,7 +87,7 @@ typedef unsigned char pixel_t;
 typedef int	shift20_t;
 typedef int   	zvalue_t;
 typedef int	zstep_t;
-typedef uint16_t zpixel_t;
+typedef int zpixel_t;
 typedef int	light_t;
 typedef int	light3_t[3];
 
@@ -96,14 +96,14 @@ typedef int	light3_t[3];
 #define SHIFT16XYZ_MULT (1 << SHIFT16XYZ)
 
 // Z-Buffer constants
-#define Z_MAX_VAL      0xFFFF
-#define Z_PREC_BITS    14
-#define Z_PREC_VAL     (1 << Z_PREC_BITS)
-#define Z_CLEAR_BYTE   0x00
-#define Z_MAX_ZVALUE   0x7FFFFFFFU
+#define Z_MAX_VAL		0xFFFF
+#define Z_PREC_BITS		14
+#define Z_PREC_VAL		(1 << Z_PREC_BITS)
+#define Z_CLEAR_BYTE	0x00
+#define Z_MAX_ZVALUE	0x7FFFFFFFU
 
-#define ST_MASK        0xFFFF
-#define ST_CARRY       0x10000
+#define ST_MASK			0xFFFF
+#define ST_CARRY		0x10000
 
 typedef enum
 {
@@ -117,11 +117,11 @@ typedef enum
 /* 64 light grades available (64 * 256 = 16384 bytes) */
 #define LIGHTMASK		0x3F00
 
-extern pixel_t	*vid_buffer;	// invisible buffer
-extern pixel_t	*vid_colormap;	// 256 * VID_GRADES size
-extern pixel_t	*vid_alphamap;	// 256 * 256 translucency map
-extern byte		*d_16to8table;	// RGB565 to 8bit LUT
-extern byte		*d_32768to8table;  // RGB555 to 8bit LUT (32KB) (15-bit)
+extern pixel_t	*vid_buffer;			// invisible buffer
+extern pixel_t	*vid_colormap;			// 256 * VID_GRADES size
+extern pixel_t	*vid_alphamap;			// 256 * 256 translucency map
+extern byte		*d_16to8table;			// RGB565 to 8bit LUT
+extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
 extern byte vid_colormap_pre_r[16384], vid_colormap_pre_g[16384], vid_colormap_pre_b[16384];
 extern uint16_t vid_colormap_combined[16384]; // [64][256] packed into 15-bit
 extern byte vid_intensity_table[64];

@@ -772,6 +772,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 			aliasxscale = -aliasxscale;
 	}
 
+	Metrics_Begin("R_DrawAliasModel-P1");
 	/*
 	** we have to set our frame pointers and transformations before
 	** doing any real work
@@ -804,6 +805,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	r_amodels_drawn++;
 	R_AliasSetupLighting(currententity);
 
+	Metrics_End();
 	/*
 	** select the proper span routine based on translucency
 	*/
@@ -856,6 +858,8 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		d_pdrawspans = R_PolysetDrawSpans8_Opaque;
 	}
 
+	Metrics_Begin("R_DrawAliasModel-P2");
+
 	/*
 	** compute this_frame and old_frame addresses
 	*/
@@ -873,4 +877,5 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		aliasxscale = oldAliasxscale;
 		aliasyscale = oldAliasyscale;
 	}
+	Metrics_End();
 }
