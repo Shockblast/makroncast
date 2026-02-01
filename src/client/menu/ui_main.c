@@ -250,23 +250,8 @@ menuSound_t Action_Keydown(menuCommon_t *item, int key) {
 	menuAction_t *a = (menuAction_t *)item;
 	if (IsConfirmKey(key)) {
 		if (a->cmd) {
-			// DC Fix: Handle menu navigation directly in C to avoid command registry issues during mode switches.
-			if (!Q_strncasecmp(a->cmd, "pushmenu ", 9)) {
-				char *name = a->cmd + 9;
-				menuFrameWork_t *m = UI_FindMenu(name);
-				if (m) {
-					UI_PushMenu(m);
-					return QMS_BEEP;
-				}
-			} else if (!Q_strncasecmp(a->cmd, "popmenu", 7)) {
-				UI_PopMenu();
-				return QMS_BEEP;
-			} else if (!Q_strncasecmp(a->cmd, "forcemenuoff", 12)) {
-				UI_ForceMenuOff();
-				return QMS_BEEP;
-			}
-			
-			// Fallback for other commands (set, map, etc)
+			// Submit the command to the engine buffer.
+			// Now that the command list is stable (R_UnRegister fix), we can rely on standard processing.
 			Cbuf_AddText(a->cmd);
 			Cbuf_AddText("\n");
 		}
@@ -757,9 +742,10 @@ void M_Menu_Main_f(void) {
 
 void VID_MenuInit(void) {
 	// DC Fix: Always re-initialize UI on video restart.
-	// This ensures commands like 'pushmenu' are re-registered if the command list
-	// was cleared or corrupted during the resolution switch.
-	// Cmd_AddCommand handles duplicates safely, so this is low risk.
+	// While the root cause (Cmd_RemoveCommand) has been fixed in sw_main.c,
+	// keeping this call ensures robustness against any future command list 
+	// corruption or unexpected clearing during mode switches. 
+	// Ideally redundant now, but harmless and safe.
 	UI_Init();
 
 	// If the menu is currently active (e.g. we are in the Video menu),
