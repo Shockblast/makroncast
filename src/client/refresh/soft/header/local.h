@@ -99,6 +99,7 @@ typedef int	light3_t[3];
 #define Z_MAX_VAL		0x7FFFFFFF
 #define Z_PREC_BITS		14
 #define Z_PREC_VAL		(1 << Z_PREC_BITS)
+#define Z_PREC_ENTITIES 0x8000  // [DC] Explicit 15-bit precision for stable entities
 #define Z_CLEAR_BYTE	0x00
 #define Z_MAX_ZVALUE	0x7FFFFFFF
 
