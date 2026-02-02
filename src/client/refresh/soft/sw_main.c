@@ -1977,14 +1977,21 @@ RE_SetSky (const char *name, float rotate, vec3_t axis)
 		image_t *image = NULL;
 		char fullname[MAX_QPATH];
 
-		// Variant con "_"
+		// Try env/name_rt.pcx
 		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx",
 					basename, suf[r_skysideimage[i]]);
 		image = R_FindImage(fullname, it_sky);
 
-		// Si no existe, prueba sin "_"
+		// Try env/namert.pcx
 		if (!image) {
 			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.pcx",
+					basename, suf[r_skysideimage[i]]);
+			image = R_FindImage(fullname, it_sky);
+		}
+
+		// Try pics/Skies/namert.pcx (Heretic 2 style fallback)
+		if (!image) {
+			Com_sprintf(fullname, sizeof(fullname), "pics/Skies/%s%s.pcx",
 					basename, suf[r_skysideimage[i]]);
 			image = R_FindImage(fullname, it_sky);
 		}

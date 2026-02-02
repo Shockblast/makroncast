@@ -172,7 +172,10 @@ R_StepActiveU (edge_t *pedge)
 
 			if (pedge->prev == &edge_head)
 			{
-				Com_Printf("Already in head.\n");
+				pedge = pedge->next;
+				if (pedge == &edge_tail)
+					return;
+				continue;
 			}
 
 			// push it back to keep it sorted
@@ -185,7 +188,7 @@ R_StepActiveU (edge_t *pedge)
 			// find out where the edge goes in the edge list
 			pwedge = pedge->prev->prev;
 
-			while (pwedge->u > pedge->u)
+			while (pwedge->prev && pwedge->u > pedge->u)
 			{
 				pwedge = pwedge->prev;
 			}
@@ -1019,6 +1022,28 @@ D_DrawflatSurfaces (const surf_t *surface)
 	}
 }
 
+// Static buffer for sorting to avoid malloc per frame
+#ifndef MAX_SURFACES
+#define MAX_SURFACES 2048
+#endif
+static surf_t *sorted_surfaces[MAX_SURFACES];
+static int num_sorted_surfaces;
+
+// Comparator for qsort: group by texture image address
+static int SurfCompare(const void *a, const void *b)
+{
+	const surf_t *s1 = *(const surf_t **)a;
+	const surf_t *s2 = *(const surf_t **)b;
+	
+	// Get texture pointers (handle NULLs safely, though unlikely for drawing surfs)
+	void *tex1 = (s1->msurf && s1->msurf->texinfo && s1->msurf->texinfo->image) ? s1->msurf->texinfo->image : NULL;
+	void *tex2 = (s2->msurf && s2->msurf->texinfo && s2->msurf->texinfo->image) ? s2->msurf->texinfo->image : NULL;
+
+	if (tex1 < tex2) return -1;
+	if (tex1 > tex2) return 1;
+	return 0;
+}
+
 /*
 ==============
 D_DrawSurfaces
@@ -1038,21 +1063,42 @@ D_DrawSurfaces (entity_t *currententity, const surf_t *surface)
 	{
 		surf_t *s;
 
+		// 1. Gather draggable surfaces
+		num_sorted_surfaces = 0;
 		for (s = &surfaces[1] ; s<surface ; s++)
 		{
 			if (!s->spans)
 				continue;
+			
+			if ( ! (s->flags & (SURF_DRAWSKY|SURF_DRAWBACKGROUND|SURF_DRAWTURB) ) ) {
+				if (num_sorted_surfaces < MAX_SURFACES) {
+					sorted_surfaces[num_sorted_surfaces++] = s;
+				} else {
+					// Fallback if buffer full
+					D_SolidSurf (currententity, s);
+				}
+			} else {
+				// Draw specials immediately
+				r_drawnpolycount++;
+				if (s->flags & SURF_DRAWSKY)
+					D_SkySurf (s);
+				else if (s->flags & SURF_DRAWBACKGROUND)
+					D_BackgroundSurf (s);
+				else if (s->flags & SURF_DRAWTURB)
+					D_TurbulentSurf (s);
+			}
+		}
 
+		// 2. Sort Solid Surfaces by Texture
+		if (num_sorted_surfaces > 1) {
+			qsort(sorted_surfaces, num_sorted_surfaces, sizeof(surf_t *), SurfCompare);
+		}
+
+		// 3. Draw Sorted Solid Surfaces
+		int i;
+		for (i = 0; i < num_sorted_surfaces; i++) {
 			r_drawnpolycount++;
-
-			if (! (s->flags & (SURF_DRAWSKY|SURF_DRAWBACKGROUND|SURF_DRAWTURB) ) )
-				D_SolidSurf (currententity, s);
-			else if (s->flags & SURF_DRAWSKY)
-				D_SkySurf (s);
-			else if (s->flags & SURF_DRAWBACKGROUND)
-				D_BackgroundSurf (s);
-			else if (s->flags & SURF_DRAWTURB)
-				D_TurbulentSurf (s);
+			D_SolidSurf(currententity, sorted_surfaces[i]);
 		}
 	}
 	else

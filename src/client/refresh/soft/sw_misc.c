@@ -323,6 +323,12 @@ R_SetupFrame (void)
 	}
 
 	r_framecount++;
+	
+	// Clear Depth Buffer to Far (0)
+	if (d_pzbuffer)
+	{
+		Mem_Set(d_pzbuffer, Z_CLEAR_BYTE, vid_buffer_width * vid_buffer_height * sizeof(zpixel_t));
+	}
 
 
 	// build the transformation matrix for the given view angles

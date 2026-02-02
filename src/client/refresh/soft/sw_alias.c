@@ -498,6 +498,7 @@ R_AliasProjectAndClipTestFinalVert( finalvert_t *fv )
 	zi = 1.0 / z;
 
 	float fzi = zi * s_ziscale;
+
 	if (fzi > (float)Z_MAX_ZVALUE) fzi = (float)Z_MAX_ZVALUE;
 	else if (fzi < 0) fzi = 0;
 	fv->cv.zi = (zvalue_t)fzi;

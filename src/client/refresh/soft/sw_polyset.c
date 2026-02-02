@@ -469,9 +469,8 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 			{
 				int i;
 				int tmp_lzi = lzi >> SHIFT16XYZ;
-					zpixel_t lzi_clamped = (tmp_lzi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_lzi;
 
-				if (lzi_clamped >= *lpz)
+				if (tmp_lzi >= *lpz)
 				{
 					int temp = R_ApplyLight(*lptex, llight);
 
@@ -533,9 +532,8 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 			do
 			{
 				int tmp_lzi = lzi >> SHIFT16XYZ;
-					zpixel_t lzi_clamped = (tmp_lzi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_lzi;
 
-				if (lzi_clamped >= *lpz)
+				if (tmp_lzi >= *lpz)
 				{
 					*lpdest = vid_alphamap[r_aliasblendcolor + *lpdest*256];
 				}
@@ -592,14 +590,13 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 			{
 				int i;
 				int tmp_lzi = lzi >> SHIFT16XYZ;
-					zpixel_t lzi_clamped = (tmp_lzi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_lzi;
 
-				if (lzi_clamped >= *lpz)
+				if (tmp_lzi >= *lpz)
 				{
 					int temp = R_ApplyLight(*lptex, llight);
 
 					*lpdest = vid_alphamap[temp*256 + *lpdest];
-					*lpz = lzi_clamped;
+					*lpz = tmp_lzi;
 					zdamaged = true;
 				}
 				lpdest++;
@@ -668,9 +665,8 @@ R_PolysetDrawSpansConstant8_66(const entity_t *currententity, spanpackage_t *psp
 			do
 			{
 				int tmp_lzi = lzi >> SHIFT16XYZ;
-				zpixel_t lzi_clamped = (tmp_lzi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_lzi;
 
-				if (lzi_clamped >= *lpz)
+				if (tmp_lzi >= *lpz)
 				{
 					*lpdest = vid_alphamap[r_aliasblendcolor*256 + *lpdest];
 					zdamaged = true;
@@ -747,19 +743,15 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 				do
 				{
 					int tmp_lzi = lzi >> SHIFT16XYZ;
-					zpixel_t lzi_clamped;
-					if (tmp_lzi > Z_MAX_VAL) lzi_clamped = Z_MAX_VAL;
-					else if (tmp_lzi < 0) lzi_clamped = 0;
-					else lzi_clamped = (zpixel_t)tmp_lzi;
 
-					if (lzi_clamped >= *lpz)
+					if (tmp_lzi >= *lpz)
 					{
 						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
 							*lpdest = vid_colormap[irtable[*lptex]];
 						else
 							*lpdest = vid_colormap[*lptex + R_ClampLight(llight0)];
 
-						*lpz = lzi_clamped;
+						*lpz = tmp_lzi;
 						zdamaged = true;
 					}
 
@@ -785,19 +777,15 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 				{
 					int i;
 					int tmp_lzi = lzi >> SHIFT16XYZ;
-					zpixel_t lzi_clamped;
-					if (tmp_lzi > Z_MAX_VAL) lzi_clamped = Z_MAX_VAL;
-					else if (tmp_lzi < 0) lzi_clamped = 0;
-					else lzi_clamped = (zpixel_t)tmp_lzi;
 
-					if (lzi_clamped >= *lpz)
+					if (tmp_lzi >= *lpz)
 					{
 						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
 							*lpdest = vid_colormap[irtable[*lptex]];
 						else
 							*lpdest = R_ApplyLight(*lptex, llight);
 
-						*lpz = lzi_clamped;
+						*lpz = tmp_lzi;
 						zdamaged = true;
 					}
 					lpdest++;

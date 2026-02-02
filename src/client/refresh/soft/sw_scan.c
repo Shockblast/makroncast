@@ -803,16 +803,8 @@ D_DrawSpansPow2 (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zist
 			}
 
 			// Drawing phrase
-			if ((texture_filtering == 0) || fastmoving)
-			{
-				pdest = D_DrawSpan(pdest, pbase, s, t, sstep, tstep,
+			pdest = D_DrawSpan(pdest, pbase, s, t, sstep, tstep,
 						   spancount);
-			}
-			else
-			{
-				pdest = D_DrawSpanFiltered(pdest, pbase, s, t, sstep, tstep,
-						   spancount, pspan);
-			}
 			s = snext;
 			t = tnext;
 		} while (count > 0);
@@ -870,34 +862,7 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 			const zpixel_t *tdest_max = pdest + count;
 			do
 			{
-				int tmp_izi = izi >> SHIFT16XYZ;
-				zpixel_t izi_clamped;
-
-				if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
-				else if (tmp_izi < 0) izi_clamped = 0;
-				else izi_clamped = (zpixel_t)tmp_izi;
-
-				uint32_t packed = (izi_clamped << 16) | izi_clamped;
-				int sub_count = safe_step;
-				if (sub_count > (tdest_max - pdest)) sub_count = (int)(tdest_max - pdest);
-
-				/* [DC] Optimized packed write loop */
-				/* Align to 4-byte boundary */
-				if (((uintptr_t)pdest & 3) && sub_count > 0) {
-					*pdest++ = izi_clamped;
-					sub_count--;
-				}
-
-				while (sub_count >= 2) {
-					*((uint32_t *)pdest) = packed;
-					pdest += 2;
-					sub_count -= 2;
-				}
-
-				if (sub_count > 0) {
-					*pdest++ = izi_clamped;
-				}
-
+				*pdest++ = izi >> SHIFT16XYZ;
 				izi += (izistep * safe_step);
 			} while (pdest < tdest_max);
 		}
@@ -905,13 +870,10 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 		{
 			while (count > 0)
 			{
-				// [DC] Prefetch next 8 pixels of Z-buffer (16 bytes)
+				// [DC] Prefetch next 8 pixels of Z-buffer (32 bytes since zpixel_t is 4 bytes)
 				if ((count & 7) == 0) pref(pdest + 8);
 
-				int tmp_izi = izi >> SHIFT16XYZ;
-				if (tmp_izi > Z_MAX_VAL) *pdest++ = Z_MAX_VAL;
-				else if (tmp_izi < 0) *pdest++ = 0;
-				else *pdest++ = (zpixel_t)tmp_izi;
+				*pdest++ = izi >> SHIFT16XYZ;
 				
 				izi += izistep;
 				count--;
