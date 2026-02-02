@@ -497,11 +497,7 @@ R_AliasProjectAndClipTestFinalVert( finalvert_t *fv )
 	z = fv->xyz[2];
 	zi = 1.0 / z;
 
-	float fzi = zi * s_ziscale;
-
-	if (fzi > (float)Z_MAX_ZVALUE) fzi = (float)Z_MAX_ZVALUE;
-	else if (fzi < 0) fzi = 0;
-	fv->cv.zi = (zvalue_t)fzi;
+	fv->cv.zi = zi * s_ziscale;
 
 	fv->cv.u = (x * aliasxscale * zi) + aliasxcenter;
 	fv->cv.v = (y * aliasyscale * zi) + aliasycenter;
@@ -867,9 +863,9 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	R_AliasSetUpLerpData(currententity, s_pmdl, currententity->backlerp);
 
 	if (currententity->flags & RF_DEPTHHACK)
-		s_ziscale = (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT * 3.0;
+		s_ziscale = (float)0x8000 * (float)SHIFT16XYZ_MULT * 3.0;
 	else
-		s_ziscale = (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT;
+		s_ziscale = (float)0x8000 * (float)SHIFT16XYZ_MULT;
 
 	R_AliasPreparePoints(currententity, finalverts, finalverts_max);
 

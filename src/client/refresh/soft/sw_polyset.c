@@ -732,79 +732,37 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 			pref(lptex);
 			pref(lpdest);
 
-			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
-								   llight[0] == llight[1] && llight[1] == llight[2]);
-
-			if (monochrome)
+			do
 			{
-				int llight0 = llight[0];
-				int r_lstepx0 = r_lstepx[0];
+				int i;
+				int tmp_lzi = lzi >> SHIFT16XYZ;
 
-				do
+				if (tmp_lzi >= *lpz)
 				{
-					int tmp_lzi = lzi >> SHIFT16XYZ;
+					if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
+						*lpdest = vid_colormap[irtable[*lptex]];
+					else
+						*lpdest = R_ApplyLight(*lptex, llight);
 
-					if (tmp_lzi >= *lpz)
-					{
-						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
-							*lpdest = vid_colormap[irtable[*lptex]];
-						else
-							*lpdest = vid_colormap[*lptex + R_ClampLight(llight0)];
-
-						*lpz = tmp_lzi;
-						zdamaged = true;
-					}
-
-					lpdest++;
-					lzi += r_zistepx;
-					lpz++;
-					llight0 += r_lstepx0;
-					lptex += a_ststepxwhole;
-					lsfrac += a_sstepxfrac;
-					lptex += lsfrac >> SHIFT16XYZ;
-					lsfrac &= ST_MASK;
-					ltfrac += a_tstepxfrac;
-					if (ltfrac & ST_CARRY)
-					{
-						lptex += r_affinetridesc.skinwidth;
-						ltfrac &= ST_MASK;
-					}
-				} while (--lcount);
-			}
-			else
-			{
-				do
+					*lpz = tmp_lzi;
+					zdamaged = true;
+				}
+				lpdest++;
+				lzi += r_zistepx;
+				lpz++;
+				for (i = 0; i < 3; i++)
+					llight[i] += r_lstepx[i];
+				lptex += a_ststepxwhole;
+				lsfrac += a_sstepxfrac;
+				lptex += lsfrac >> SHIFT16XYZ;
+				lsfrac &= ST_MASK;
+				ltfrac += a_tstepxfrac;
+				if (ltfrac & ST_CARRY)
 				{
-					int i;
-					int tmp_lzi = lzi >> SHIFT16XYZ;
-
-					if (tmp_lzi >= *lpz)
-					{
-						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
-							*lpdest = vid_colormap[irtable[*lptex]];
-						else
-							*lpdest = R_ApplyLight(*lptex, llight);
-
-						*lpz = tmp_lzi;
-						zdamaged = true;
-					}
-					lpdest++;
-					lzi += r_zistepx;
-					lpz++;
-					for (i = 0; i < 3; i++)
-						llight[i] += r_lstepx[i];
-					lptex += a_ststepxwhole;
-					lsfrac += a_sstepxfrac;
-					lptex += lsfrac >> SHIFT16XYZ;
-					lsfrac &= ST_MASK;
-					ltfrac += a_tstepxfrac;
-					if (ltfrac & ST_CARRY)
-					{
-						lptex += r_affinetridesc.skinwidth;
-						ltfrac &= ST_MASK;
-					}
-				} while (--lcount);
-			}
+					lptex += r_affinetridesc.skinwidth;
+					ltfrac &= ST_MASK;
+				}
+			} while (--lcount);
 
 			if (zdamaged)
 			{
