@@ -87,7 +87,7 @@ typedef unsigned char pixel_t;
 typedef int	shift20_t;
 typedef int   	zvalue_t;
 typedef int	zstep_t;
-typedef int zpixel_t;
+typedef uint16_t zpixel_t;
 typedef int	light_t;
 typedef int	light3_t[3];
 
@@ -96,7 +96,7 @@ typedef int	light3_t[3];
 #define SHIFT16XYZ_MULT (1 << SHIFT16XYZ)
 
 // Z-Buffer constants
-#define Z_MAX_VAL		0x7FFFFFFF
+#define Z_MAX_VAL		0xFFFF
 #define Z_PREC_BITS		14
 #define Z_PREC_VAL		(1 << Z_PREC_BITS)
 #define Z_PREC_ENTITIES 0x8000  // [DC] Explicit 15-bit precision for stable entities
