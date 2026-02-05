@@ -104,7 +104,7 @@ Scrap_Upload(void)
 void
 Scrap_Init(void)
 {
-	memset (scrap_allocated, 0, sizeof(scrap_allocated));	// empty
-	memset (scrap_texels, 255, sizeof(scrap_texels));	// transparent
+	Mem_Zero (scrap_allocated, sizeof(scrap_allocated));	// empty
+	Mem_Set (scrap_texels, 255, sizeof(scrap_texels));	// transparent
 }
 

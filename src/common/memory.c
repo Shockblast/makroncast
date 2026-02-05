@@ -36,7 +36,7 @@ typedef struct mem_block_s {
 	uint32_t sentinel;  /* Guard against small header overwrites */
 	struct mem_block_s *prev, *next;
 	uint32_t padding[1]; // Pad to 32 bytes
-} __attribute__((aligned(32))) mem_block_t;
+} YQ2_ALIGNAS_SIZE(32) mem_block_t;
 
 static uint8_t *mem_pool = NULL;
 static mem_block_t *fast_head = NULL; /* Head of the block list in FAST region */
@@ -310,22 +310,22 @@ void *Mem_AllocTaggedInternal(mem_type_t type, size_t size, int tag) {
 
 /* Public API Implementation */
 
-void *Mem_AllocTagged(size_t size, int tag) {
+YQ2_ATTR_MALLOC void *Mem_AllocTagged(size_t size, int tag) {
 	return Mem_AllocTaggedInternal(MEM_TYPE_FAST, size, tag);
 }
 
-void *Mem_Alloc(size_t size) {
+YQ2_ATTR_MALLOC void *Mem_Alloc(size_t size) {
 	return Mem_AllocTaggedInternal(MEM_TYPE_FAST, size, 0);
 }
 
-void *Mem_Calloc(size_t n, size_t size) {
+YQ2_ATTR_MALLOC void *Mem_Calloc(size_t n, size_t size) {
 	size_t total = n * size;
 	void *ptr = Mem_Alloc(total);
 	if (ptr) Mem_Set(ptr, 0, total);
 	return ptr;
 }
 
-void *Mem_Realloc(void *ptr, size_t size) {
+YQ2_ATTR_MALLOC void *Mem_Realloc(void *ptr, size_t size) {
 	if (!ptr) return Mem_Alloc(size);
 	if (size == 0) {
 		Mem_Free(ptr);
@@ -355,7 +355,7 @@ void *Mem_Realloc(void *ptr, size_t size) {
 	return new_ptr;
 }
 
-char *Mem_StrDupTagged(const char *str, int tag) {
+YQ2_ATTR_MALLOC char *Mem_StrDupTagged(const char *str, int tag) {
 	if (!str) return NULL;
 	size_t len = strlen(str) + 1;
 	char *new_str = (char *)Mem_AllocTagged(len, tag);
@@ -365,7 +365,7 @@ char *Mem_StrDupTagged(const char *str, int tag) {
 	return new_str;
 }
 
-char *Mem_StrDup(const char *str) {
+YQ2_ATTR_MALLOC char *Mem_StrDup(const char *str) {
 	return Mem_StrDupTagged(str, 0);
 }
 
@@ -480,17 +480,14 @@ void Mem_Move(void *dest, const void *src, size_t size) {
 	memmove_fast(dest, src, size);
 }
 
-void Mem_Zero(void *dest, size_t size) {
-	Mem_Set(dest, 0, size);
-}
 
 /* Legacy Zone & Hunk Mappings (to be phased out) */
 
-void *Hunk_Alloc(int size) {
+YQ2_ATTR_MALLOC void *Hunk_Alloc(int size) {
 	return Mem_AllocTagged(size, TAG_MAP);
 }
 
-void *Hunk_TagAlloc(int size, int tag) {
+YQ2_ATTR_MALLOC void *Hunk_TagAlloc(int size, int tag) {
 	return Mem_AllocTagged(size, tag);
 }
 
@@ -506,7 +503,7 @@ int Hunk_End(void) {
 	return (int)Mem_GetTotalUsed(); // Approximation
 }
 
-void *Hunk_Begin(int maxsize) {
+YQ2_ATTR_MALLOC void *Hunk_Begin(int maxsize) {
 	// Hunks are now just generic allocations, so "Begin" doesn't strictly reserve a linear region
 	// unless we reimplement the linear allocator. 
 	// For now, we return a mock pointer or we rely on the specific usage in the game code.
@@ -582,6 +579,7 @@ void SZ_Clear(sizebuf_t *buf) {
 	buf->cursize = 0;
 	buf->overflowed = false;
 }
+
 
 void *SZ_GetSpace(sizebuf_t *buf, int length) {
 	void *data;
@@ -661,7 +659,7 @@ size_t Mem_GetUsedByTag(int tag) {
 	return total;
 }
 
-void *Hunk_BeginTag(int maxsize, int tag) {
+YQ2_ATTR_MALLOC void *Hunk_BeginTag(int maxsize, int tag) {
 	// Map to tagged allocation
 	return Mem_AllocTagged(maxsize, tag);
 }

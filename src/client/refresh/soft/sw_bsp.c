@@ -395,7 +395,12 @@ All in one leaf
 ================
 */
 void
-R_DrawSubmodelPolygons(entity_t *currententity, const model_t *currentmodel, int clipflags, mnode_t *topnode)
+R_DrawSubmodelPolygons(
+	entity_t *currententity,
+	const model_t *currentmodel,
+	int clipflags,
+	mnode_t *topnode
+)
 {
 	int			i;
 	msurface_t	*psurf;
@@ -433,8 +438,13 @@ R_RecursiveWorldNode
 ================
 */
 static void
-R_RecursiveWorldNode (entity_t *currententity, const model_t *currentmodel, mnode_t *node,
-	int clipflags, qboolean insubmodel)
+R_RecursiveWorldNode (
+	entity_t *currententity,
+	const model_t *currentmodel,
+	mnode_t *node,
+	int clipflags,
+	qboolean insubmodel
+)
 {
 	int c;
 	vec3_t acceptpt, rejectpt;

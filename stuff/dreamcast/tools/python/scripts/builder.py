@@ -93,8 +93,6 @@ def copy_binaries(project_root, out_dir, is_debug=True):
             shutil.copy2(src, dst)
             print(f"  [BIN]  {src_name} -> {dst_name}")
         else:
-            if "gl" in src_name and not is_debug: # GL might be missing in some flows
-                 continue
             print(f"  [ERR]  Binary {src} not found! Did you compile?")
 
 def copy_extra_stuff(project_root, source_dir, out_dir, is_debug=True, use_baseq2=False):

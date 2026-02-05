@@ -52,6 +52,13 @@
 #define TEXNUM_SCRAPS (TEXNUM_LIGHTMAPS + MAX_LIGHTMAPS * MAX_LIGHTMAP_COPIES)
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 1024
+
+#ifdef DC_GLDC
+GLuint GL_TextureID(int q2_id);
+void GL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
+#define glBindTexture(target, name) glBindTexture(target, GL_TextureID(name))
+#define glDeleteTextures(n, names) GL_DeleteTextures(n, names)
+#endif
 #define BLOCK_WIDTH 128
 #define BLOCK_HEIGHT 128
 #define SCRAP_WIDTH (BLOCK_WIDTH * 2)
@@ -74,10 +81,8 @@
 /* fall over */
 #define ROLL 2
 
-#if defined(USE_SDL3) || defined(YQ2_GL1_GLES)
 // Use internal lookup table instead of SDL2 hw gamma funcs for GL1/GLES1
 #define GL1_GAMMATABLE
-#endif
 
 enum stereo_modes {
 	STEREO_MODE_NONE,
@@ -232,6 +237,8 @@ extern cvar_t *gl1_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
 extern cvar_t *r_cull;
+extern cvar_t *r_cull_epsilon;      // Frustum culling epsilon
+extern cvar_t *r_backface_epsilon;  // Backface culling epsilon
 extern cvar_t *gl1_polyblend;
 extern cvar_t *gl1_flashblend;
 extern cvar_t *r_modulate;
@@ -335,8 +342,11 @@ void R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
 	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty);
 void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 
-#ifdef YQ2_GL1_GLES
+#if defined(YQ2_GL1_GLES) || defined(DC_GLDC)
 #define glPolygonMode(...)
+#endif
+
+#ifdef YQ2_GL1_GLES
 #define glFrustum(...) glFrustumf(__VA_ARGS__)
 #define glDepthRange(...) glDepthRangef(__VA_ARGS__)
 #define glOrtho(...) glOrthof(__VA_ARGS__)
@@ -428,7 +438,7 @@ typedef struct
 typedef struct
 {
 	float inverse_intensity;
-	float sw_gamma;	// always 1 if using SDL2 hw gamma
+	float sw_gamma;	// Software gamma value
 	qboolean minlight_set;	// is gl1_minlight > 0 ?
 	qboolean fullscreen;
 
@@ -465,7 +475,7 @@ extern glconfig_t gl_config;
 extern glstate_t gl_state;
 
 /*
- * Updates the gamma ramp (SDL2 only).
+ * Updates the gamma ramp.
  */
 void RI_UpdateGamma(void);
 
@@ -491,11 +501,9 @@ void *RI_GetProcAddress (const char* proc);
 void RI_GetDrawableSize(int* width, int* height);
 
 /*
- * Returns the SDL major version. Implemented
- * here to not polute gl1_main.c with the SDL
- * headers.
+ * Returns the framework version.
  */
-int RI_GetSDLVersion();
+int RI_GetFrameworkVersion();
 
 /* g11_draw */
 extern image_t * RDraw_FindPic(const char *name);

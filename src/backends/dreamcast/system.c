@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <dirent.h>
 #include <arch/arch.h>
+#include <arch/timer.h>
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 #include "../../game/header/game.h"
@@ -156,6 +157,15 @@ void Sys_Nanosleep(int nanosec)
 		timer_spin_sleep(nanosec / 1000);
 	}
 }
+
+void Sys_CpuPause(void)
+{
+	// Use KOS hardware timer for precise microsecond delay
+	// This is more efficient than a manual busy-wait loop
+	// Uses TMU1 (Timer Unit 1) of the SH-4
+	timer_spin_delay_us(5);
+}
+
 
 // File/dir search implementation for KOS
 static DIR *f_dir = NULL;

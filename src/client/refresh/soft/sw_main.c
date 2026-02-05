@@ -214,6 +214,8 @@ static cvar_t	*vid_gamma;
 static cvar_t	*r_lockpvs;
 static cvar_t	*r_palettedtexture;
 cvar_t	*r_cull;
+cvar_t	*r_cull_epsilon;
+cvar_t	*r_backface_epsilon;
 
 // sw_vars.c
 
@@ -457,6 +459,8 @@ R_RegisterVariables (void)
 	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
 	r_palettedtexture = ri.Cvar_Get("r_palettedtexture", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
+	r_cull_epsilon = ri.Cvar_Get("r_cull_epsilon", "0.03", CVAR_ARCHIVE);
+	r_backface_epsilon = ri.Cvar_Get("r_backface_epsilon", "0.01", CVAR_ARCHIVE);
 
 	vid_fullscreen = ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE );
 	vid_gamma = ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE );
@@ -2376,8 +2380,7 @@ RE_FlushFrame(int vmin, int vmax)
 			sq_ptr[5] = (lut[(uint8_t)(s2 >> 24)] << 16) | lut[(uint8_t)(s2 >> 16)];
 			sq_ptr[6] = (lut[(uint8_t)(s3 >> 8)] << 16) | lut[(uint8_t)s3];
 			sq_ptr[7] = (lut[(uint8_t)(s3 >> 24)] << 16) | lut[(uint8_t)(s3 >> 16)];
-
-			__asm__ __volatile__("pref @%0" : : "r" (sq_ptr));
+			sh4_prefetch(sq_ptr);
 		}
 	}
 	

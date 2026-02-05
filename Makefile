@@ -117,7 +117,9 @@ config:
 	@echo "============================"
 
 # Targets
-.PHONY: soft gl build_target launcher binaries compile config cleanbuilds cleanreleases cleanall
+.PHONY: soft gl debug.soft debug.gl build_target launcher binaries compile config cleanbuilds cleanreleases cleanall
+
+binaries: soft gl
 
 # Target-specific variables helper
 # Target-specific variables helper
@@ -143,8 +145,8 @@ endef
 # Simplified ELF/BIN mapping function
 GET_EXE_NAME = $(1)$(if $(filter launcher,$(1)),,_$(MODE))
 
-# Core Build Engine
-build_target: config
+# Core Build Engine Macro
+define DO_BUILD_TARGET
 	$(if $(BUILD_TYPE),,$(error BUILD_TYPE not set))
 	${Q}mkdir -p $(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)
 	@echo "===> Building $(call GET_EXE_NAME,$(TARGET)).elf [$(MODE)/$(BUILD_TYPE)]"
@@ -160,6 +162,7 @@ build_target: config
 	@echo ""
 	@echo "============================"
 	@echo ""
+endef
 
 # Main Link Rule (Recursive part)
 $(BUILD_DIR)/%.elf: $(LOCAL_OBJS)
@@ -185,24 +188,29 @@ $(call set_gl_vars,gl)
 $(call set_gl_vars,debug.gl)
 
 soft: MODE := release
-soft: build_target
+soft: config
+	$(DO_BUILD_TARGET)
 
 gl: MODE := release
-gl: build_target
+gl: config
+	$(DO_BUILD_TARGET)
 
 debug.soft: MODE := debug
 debug.soft: CUSTOM_CFLAGS += -DDC_DEBUG -DDEBUG_BUILD -g
-debug.soft: build_target
+debug.soft: config
+	$(DO_BUILD_TARGET)
 
 debug.gl: MODE := debug
 debug.gl: CUSTOM_CFLAGS += -DDC_DEBUG -DDEBUG_BUILD -g
-debug.gl: build_target
+debug.gl: config
+	$(DO_BUILD_TARGET)
 
 launcher: MODE := release
 launcher: BUILD_TYPE := launcher
 launcher: TARGET := launcher
 launcher: OBJS_LIST := src/launcher/main.o
-launcher: build_target
+launcher: config
+	$(DO_BUILD_TARGET)
 
 # Binary targets (Compile only)
 

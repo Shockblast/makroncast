@@ -122,6 +122,8 @@ cvar_t *gl_zfix;
 cvar_t *gl_finish;
 cvar_t *r_clear;
 cvar_t *r_cull;
+cvar_t *r_cull_epsilon;
+cvar_t *r_backface_epsilon;
 cvar_t *gl_polyblend;
 cvar_t *gl1_flashblend;
 cvar_t *gl1_saturatelighting;
@@ -1265,6 +1267,8 @@ R_Register(void)
 	gl_finish = ri.Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
 	r_clear = ri.Cvar_Get("r_clear", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
+	r_cull_epsilon = ri.Cvar_Get("r_cull_epsilon", "0.03", CVAR_ARCHIVE);
+	r_backface_epsilon = ri.Cvar_Get("r_backface_epsilon", "0.01", CVAR_ARCHIVE);
 	gl_polyblend = ri.Cvar_Get("gl_polyblend", "1", 0);
 	gl1_flashblend = ri.Cvar_Get("gl1_flashblend", "0", 0);
 	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
@@ -1333,7 +1337,7 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 
 	/* mode -1 is not in the vid mode table - so we keep the values in pwidth
 	   and pheight and don't even try to look up the mode info */
-	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight, mode))
+	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight))
 	{
 		Com_Printf(" invalid mode\n");
 		return rserr_invalid_mode;
@@ -1342,16 +1346,13 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 	/* We trying to get resolution from desktop */
 	if (mode == -2)
 	{
-		if(!ri.GLimp_GetDesktopMode(pwidth, pheight))
-		{
-			Com_Printf(" can't detect mode\n" );
-			return rserr_invalid_mode;
-		}
+		Com_Printf(" desktop mode not supported on DC\n" );
+		return rserr_invalid_mode;
 	}
 
 	Com_Printf(" %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
 
-	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
+	if (!ri.GLimp_InitGraphics(pwidth, pheight))
 	{
 		return rserr_invalid_mode;
 	}
@@ -1382,21 +1383,8 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 	   window. Instead use the drawable size when the user wants
 	   native resolution (the fullscreen window fills the screen)
 	   and use the requested resolution in all other cases. */
-	if (IsHighDPIaware)
-	{
-		if (vid_fullscreen->value != 2)
-		{
-			RI_GetDrawableSize(pwidth, pheight);
-		}
-		else
-		{
-			if (r_mode->value == -2)
-			{
-				/* User requested native resolution. */
-				RI_GetDrawableSize(pwidth, pheight);
-			}
-		}
-	}
+	/* Dreamcast: High DPI awareness is not relevant here.
+	   Standard resolution is handled by Vid_GetModeInfo. */
 
 	return rserr_ok;
 }
@@ -1486,6 +1474,8 @@ RI_Init(void)
 #endif
 
 	Swap_Init();
+	Mem_Zero(&gl_state, sizeof(gl_state));
+	gl_state.prev_mode = 4;
 
 	for (j = 0; j < 256; j++)
 	{
@@ -1500,7 +1490,7 @@ RI_Init(void)
 #endif
 
 	GetPCXPalette (&colormap, d_8to24table);
-	Z_Free(colormap);
+	Mem_Free(colormap);
 
 	R_Register();
 
@@ -1540,237 +1530,65 @@ RI_Init(void)
 
 	sscanf(gl_config.version_string, "%d.%d", &gl_config.major_version, &gl_config.minor_version);
 
+	/* Dreamcast/GLdc reports 1.2, but we've patched it to work.
+	   Relaxing this check to allow initialization. */
 	if (refresher == rf_opengl14 && gl_config.major_version == 1)
 	{
 		if (gl_config.minor_version < 4)
 		{
-			QGL_Shutdown();
-			Com_Printf("Support for OpenGL 1.4 is not available\n");
-
-			return false;
+			Com_Printf("GLdc detected: ignoring OpenGL 1.4 version requirement.\n");
 		}
 	}
 
-	Com_Printf("\n\nProbing for OpenGL extensions:\n");
-
-	// ----
-
-	/* Point parameters */
-	Com_Printf(" - Point parameters: ");
-
-	if ( refresher == rf_opengles10 ||
-		strstr(gl_config.extensions_string, "GL_ARB_point_parameters") ||
-		strstr(gl_config.extensions_string, "GL_EXT_point_parameters") )	// should exist for all OGL 1.4 hw...
-	{
-		qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterf" );
-		qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfv" );
-
-		if (!qglPointParameterf || !qglPointParameterfv)
-		{
-			qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterfARB" );
-			qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfvARB" );
-		}
-		if (!qglPointParameterf || !qglPointParameterfv)
-		{
-			qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterfEXT" );
-			qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfvEXT" );
-		}
-	}
-
+	Com_Printf("\n\nConfiguring for GLdc/Dreamcast:\n");
+	
+	/* Point parameters - Not supported by GLdc */
 	gl_config.pointparameters = false;
+	Com_Printf(" - Point parameters: Disabled\n");
 
-	if (gl1_pointparameters->value)
-	{
-		if (qglPointParameterf && qglPointParameterfv)
-		{
-			gl_config.pointparameters = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
+	/* Paletted texture - Supported by GLdc */
+	gl_config.palettedtexture = gl1_palettedtexture->value ? true : false;
+	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
 
-	// ----
+	/* Anisotropic - Not supported */
+	gl_config.anisotropic = false;
+	gl_config.max_anisotropy = 0.0;
+	Com_Printf(" - Anisotropic: Failed\n");
 
-	/* Paletted texture */
-	Com_Printf(" - Paletted texture: ");
+	/* Non power of two textures - Supported by PVR */
+	gl_config.npottextures = true;
+	Com_Printf(" - Non power of two textures: Okay\n");
 
-	if (strstr(gl_config.extensions_string, "GL_EXT_paletted_texture") &&
-		strstr(gl_config.extensions_string, "GL_EXT_shared_texture_palette"))
-	{
-			qglColorTableEXT = (void (APIENTRY *)(GLenum, GLenum, GLsizei, GLenum, GLenum, const GLvoid * ))
-					RI_GetProcAddress ("glColorTableEXT");
-	}
+	/* Multitexturing - Supported by GLdc (2 units) */
+	gl_config.multitexture = gl1_multitexture->value ? true : false;
+	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Okay" : "Disabled");
 
-	gl_config.palettedtexture = false;
+	/* Lightmap copies */
+	gl_config.lightmapcopies = (gl_config.multitexture && gl1_lightmapcopies->value) ? true : false;
+	Com_Printf(" - Lightmap copies: %s\n", gl_config.lightmapcopies ? "Okay" : "Disabled");
 
-	if (gl1_palettedtexture->value)
-	{
-		if (qglColorTableEXT)
-		{
-			gl_config.palettedtexture = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// --------
-
-	/* Anisotropic */
-	Com_Printf(" - Anisotropic: ");
-
-	if (strstr(gl_config.extensions_string, "GL_EXT_texture_filter_anisotropic"))
-	{
-		gl_config.anisotropic = true;
-		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &gl_config.max_anisotropy);
-
-		Com_Printf("%ux\n", (int)gl_config.max_anisotropy);
-	}
-	else
-	{
-		gl_config.anisotropic = false;
-		gl_config.max_anisotropy = 0.0;
-
-		Com_Printf("Failed\n");
-	}
-
-	// ----
-
-	/* Non power of two textures */
-	Com_Printf(" - Non power of two textures: ");
-
-	if (strstr(gl_config.extensions_string, GLEXTENSION_NPOT))
-	{
-		gl_config.npottextures = true;
-		Com_Printf("Okay\n");
-	}
-	else
-	{
-		gl_config.npottextures = false;
-		Com_Printf("Failed\n");
-	}
-
-#undef GLEXTENSION_NPOT
-
-	// ----
-
-	/* Multitexturing */
-	gl_config.multitexture = false;
-
-	Com_Printf(" - Multitexturing: ");
-
-	if ( refresher == rf_opengles10 || strstr(gl_config.extensions_string, "GL_ARB_multitexture") )
-	{
-		qglActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glActiveTexture");
-		qglClientActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glClientActiveTexture");
-
-		if (!qglActiveTexture || !qglClientActiveTexture)
-		{
-			qglActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glActiveTextureARB");
-			qglClientActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glClientActiveTextureARB");
-		}
-	}
-
-	if (gl1_multitexture->value)
-	{
-		if (qglActiveTexture && qglClientActiveTexture)
-		{
-			gl_config.multitexture = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// ----
-
-	/* Lightmap copies: keep multiple copies of "the same" lightmap on video memory.
-	 * All of them are actually different, because they are affected by different dynamic lighting,
-	 * in different frames. This is not meant for Immediate-Mode Rendering systems (desktop),
-	 * but for Tile-Based / Deferred Rendering ones (embedded / mobile), since active manipulation
-	 * of textures already being used in the last few frames can cause slowdown on these systems.
-	 * Needless to say, GPU memory usage is highly increased, so watch out in low memory situations.
-	 */
-
-	Com_Printf(" - Lightmap copies: ");
-	gl_config.lightmapcopies = false;
-	if (gl_config.multitexture && gl1_lightmapcopies->value)
-	{
-		gl_config.lightmapcopies = true;
-		Com_Printf("Okay\n");
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// ----
-
-	/* Discard framebuffer: Enables the use of a "performance hint" to the graphic
-	 * driver in GLES1, to get rid of the contents of the different framebuffers.
-	 * Useful for some GPUs that may attempt to keep them and/or write them back to
-	 * external/uniform memory, actions that are useless for Quake 2 rendering path.
-	 * https://registry.khronos.org/OpenGL/extensions/EXT/EXT_discard_framebuffer.txt
-	 * This extension is used by 'gl1_discardfb', and regardless of its existence,
-	 * that cvar will enable glClear at the start of each frame, helping mobile GPUs.
-	 */
-
-#ifdef YQ2_GL1_GLES
-	Com_Printf(" - Discard framebuffer: ");
-
-	if (strstr(gl_config.extensions_string, "GL_EXT_discard_framebuffer"))
-	{
-		qglDiscardFramebufferEXT = (void (APIENTRY *)(GLenum, GLsizei, const GLenum *))
-				RI_GetProcAddress ("glDiscardFramebufferEXT");
-	}
-
-	if (gl1_discardfb->value)
-	{
-		if (qglDiscardFramebufferEXT)	// enough to verify availability
-		{
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-#endif
+	/* Discard framebuffer - Not explicitly needed on Dreamcast via extension */
+	Com_Printf(" - Discard framebuffer: Disabled\n");
 
 	// ----
 
 	R_ResetClearColor();
+	DC_Debug("Reset Clear Color\n");
 	R_SetDefaultState();
-
+	DC_Debug("Set Default State\n");
+	
 	Scrap_Init();
+	DC_Debug("Scrap Init\n");
 	R_InitImages();
+	DC_Debug("R Init Images\n");
 	Mod_Init();
+	DC_Debug("Mod Init\n");
 	R_InitParticleTexture();
+	DC_Debug("R Init Particle Texture\n");
 	Draw_InitLocal();
+	DC_Debug("Draw Init Local\n");
 	R_ResetGLBuffer();
+	DC_Debug("R Reset GL Buffer\n");
 
 	return true;
 }
@@ -2113,7 +1931,7 @@ GetRefAPI(refimport_t imp)
 	ri = imp;
 
 	re.api_version = API_VERSION;
-	re.framework_version = RI_GetSDLVersion();
+	re.framework_version = RI_GetFrameworkVersion();
 
 	re.Init = RI_Init;
 	re.Shutdown = RI_Shutdown;

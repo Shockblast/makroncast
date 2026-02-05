@@ -121,7 +121,7 @@ void
 R_ScreenShot(void)
 {
 	int w=vid.width, h=vid.height;
-	byte *buffer = malloc(w*h*3);
+	byte *buffer = Mem_Alloc(w*h*3);
 
 	if (!buffer)
 	{
@@ -142,9 +142,9 @@ R_ScreenShot(void)
 		byte *curRowH = buffer + bytesPerRow*(h-1); // first byte of last row
 		while(curRowL < curRowH)
 		{
-			memcpy(rowBuffer, curRowL, bytesPerRow);
-			memcpy(curRowL, curRowH, bytesPerRow);
-			memcpy(curRowH, rowBuffer, bytesPerRow);
+			Mem_Copy(rowBuffer, curRowL, bytesPerRow);
+			Mem_Copy(curRowL, curRowH, bytesPerRow);
+			Mem_Copy(curRowH, rowBuffer, bytesPerRow);
 
 			curRowL += bytesPerRow;
 			curRowH -= bytesPerRow;
@@ -154,7 +154,7 @@ R_ScreenShot(void)
 
 	ri.Vid_WriteScreenshot(w, h, 3, buffer);
 
-	free(buffer);
+	Mem_Free(buffer);
 }
 
 void
@@ -183,11 +183,22 @@ R_SetDefaultState(void)
 	glColor4f(1, 1, 1, 1);
 
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-	glShadeModel(GL_FLAT);
+	glShadeModel(GL_SMOOTH);
 
-	R_TextureMode(gl_texturemode->string);
-	R_TextureAlphaMode(gl1_texturealphamode->string);
-	R_TextureSolidMode(gl1_texturesolidmode->string);
+	if (gl_texturemode)
+	{
+		R_TextureMode(gl_texturemode->string);
+	}
+
+	if (gl1_texturealphamode)
+	{
+		R_TextureAlphaMode(gl1_texturealphamode->string);
+	}
+
+	if (gl1_texturesolidmode)
+	{
+		R_TextureSolidMode(gl1_texturesolidmode->string);
+	}
 
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
@@ -210,6 +221,7 @@ R_SetDefaultState(void)
 		qglPointParameterf(GL_POINT_SIZE_MIN, gl1_particle_min_size->value);
 		qglPointParameterf(GL_POINT_SIZE_MAX, gl1_particle_max_size->value);
 		qglPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
+		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
 		/* GL_POINT_SMOOTH is not implemented by some OpenGL
 		   drivers, especially the crappy Mesa3D backends like
@@ -237,3 +249,42 @@ R_SetDefaultState(void)
 		glHint(GL_MULTISAMPLE_FILTER_HINT_NV, GL_NICEST);
 	}
 }
+
+/*
+ * R_GetVRAMStats
+ * 
+ * Query PVR texture memory statistics using GLdc's GL_KOS extensions.
+ * Returns 1 on success, 0 if not available (non-GLdc renderer).
+ */
+int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
+{
+	#ifdef __DREAMCAST__
+	// GLdc-specific extensions for querying PVR VRAM
+	// These constants are defined in GL/glkos.h
+	#define GL_FREE_TEXTURE_MEMORY_KOS          0xEF3D
+	#define GL_USED_TEXTURE_MEMORY_KOS          0xEF3E
+	#define GL_FREE_CONTIGUOUS_TEXTURE_MEMORY_KOS 0xEF3F
+	
+	GLint vram_stats[4];
+	
+	// Query used texture memory
+	glGetIntegerv(GL_USED_TEXTURE_MEMORY_KOS, vram_stats);
+	*used = vram_stats[0];
+	
+	// Query free texture memory
+	glGetIntegerv(GL_FREE_TEXTURE_MEMORY_KOS, vram_stats);
+	*vram_free = vram_stats[0];
+	
+	// Query free contiguous texture memory
+	glGetIntegerv(GL_FREE_CONTIGUOUS_TEXTURE_MEMORY_KOS, vram_stats);
+	*free_contig = vram_stats[0];
+	
+	return 1; // Success
+	#else
+	*used = 0;
+	*vram_free = 0;
+	*free_contig = 0;
+	return 0; // Not available on non-Dreamcast platforms
+	#endif
+}
+

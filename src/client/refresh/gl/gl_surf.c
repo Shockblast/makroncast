@@ -264,12 +264,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 			{
 				if (surf->polys)
 				{
-					// Apply overbright bits to the static lightmaps
-					if (gl1_overbrightbits->value)
-					{
-						R_TexEnv(GL_COMBINE);
-						glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-					}
+					// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+					R_TexEnv(GL_MODULATE);
 
 					R_DrawGLPolyChain(surf->polys, 0, 0);
 				}
@@ -323,12 +319,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 				{
 					if (drawsurf->polys)
 					{
-						// Apply overbright bits to the dynamic lightmaps
-						if (gl1_overbrightbits->value)
-						{
-							R_TexEnv(GL_COMBINE);
-							glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-						}
+						// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+						R_TexEnv(GL_MODULATE);
 
 						R_DrawGLPolyChain(drawsurf->polys,
 								(drawsurf->light_s - drawsurf->dlight_s) * (float)(1.0 / BLOCK_WIDTH),
@@ -367,12 +359,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 		{
 			if (surf->polys)
 			{
-				// Apply overbright bits to the remainder lightmaps
-				if (gl1_overbrightbits->value)
-				{
-					R_TexEnv(GL_COMBINE);
-					glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-				}
+				// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+				R_TexEnv(GL_MODULATE);
 
 				R_DrawGLPolyChain(surf->polys,
 						(surf->light_s - surf->dlight_s) * (float)(1.0 / BLOCK_WIDTH),
@@ -957,7 +945,7 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	glColor4f(1, 1, 1, 1);
-	memset(gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
+	Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
 
 	VectorSubtract(r_newrefdef.vieworg, currententity->origin, modelorg);
 
@@ -1238,13 +1226,13 @@ R_DrawWorld(void)
 	VectorCopy(r_newrefdef.vieworg, modelorg);
 
 	/* auto cycle the world frame for texture animation */
-	memset(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 	ent.frame = (int)(r_newrefdef.time * 2);
 
 	gl_state.currenttextures[0] = gl_state.currenttextures[1] = -1;
 
 	glColor4f(1, 1, 1, 1);
-	memset(gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
+	Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
 
 	R_ClearSkyBox();
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
@@ -1310,7 +1298,7 @@ R_MarkLeaves(void)
 	/* may have to combine two clusters because of solid water boundaries */
 	if (r_viewcluster2 != r_viewcluster)
 	{
-		memcpy(fatvis, vis, (r_worldmodel->numleafs + 7) / 8);
+		Mem_Copy(fatvis, vis, (r_worldmodel->numleafs + 7) / 8);
 		vis = Mod_ClusterPVS(r_viewcluster2, r_worldmodel);
 		c = (r_worldmodel->numleafs + 31) / 32;
 

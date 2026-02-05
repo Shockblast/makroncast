@@ -107,7 +107,7 @@ begin effects
     values "shadows" r_shadows "none" "simple" "stencil"
     toggle "screen blend" cl_blend
     range "blend alpha" cl_blend_alpha 0 1
-#ifdef DC_GLDC
+#ifdef RENDERER_GL
     toggle "polyblend" gl_polyblend
     range "znear" gl_znear 0.1 10
 #else

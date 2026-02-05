@@ -395,6 +395,9 @@ R_LeadingEdgeSearch (const edge_t *edge, const surf_t *surf, surf_t *surf2)
 			return surf2;
 
 		// must be two bmodels in the same leaf; sort on 1/z
+		// TODO: [OPTIMIZATION] Expensive division/multiplication chain.
+		// Use SH-4 'fmac' (Floating-Point Multiply Accumulate) to combine operations.
+		// Also considering pre-calculating (1.0 / (1<<shift_size)) as a constant.
 		fu = (float)(edge->u - (1<<shift_size) + 1) * (1.0 / (1<<shift_size));
 		newzi = surf->d_ziorigin + fv*surf->d_zistepv +
 				fu*surf->d_zistepu;
@@ -540,6 +543,8 @@ R_GenerateSpans (void)
 	// generate spans
 	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next)
 	{
+		// TODO: [OPTIMIZATION] Prefetch the next edge (edge->next) into cache.
+		// sh4_prefetch(edge->next);
 		if (edge->surfs[0])
 		{
 			// it has a left surface, so a surface is going away for this span
@@ -770,6 +775,8 @@ D_FlatFillSurface (surf_t *surf, pixel_t color)
 		pixel_t   *pdest;
 
 		pdest = d_viewbuffer + vid_buffer_width*span->v + span->u;
+		// TODO: [OPTIMIZATION] Replace Mem_Set with Store Queue burst write (SQ_SET32).
+		// Writing 32-bytes at a time bypasses cache and is much faster for solid fills.
 		Mem_Set(pdest,  color&0xFF, span->count * sizeof(pixel_t));
 	}
 }

@@ -178,17 +178,21 @@ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
 
 /*
  * Returns informations about the given mode.
+ * Now uses viddef for dynamic resolution instead of compile-time macros.
  */
 static qboolean
 VID_GetModeInfo(int *width, int *height)
 {
-#ifdef DC_VID_640P
-	*width = 640;
-	*height = 480;
-#else
-	*width = 320;
-	*height = 240;
-#endif
+	// Return current video mode from viddef
+	// If not initialized yet, return default 320x240
+	if (viddef.width > 0 && viddef.height > 0) {
+		*width = viddef.width;
+		*height = viddef.height;
+	} else {
+		// Default fallback before initialization
+		*width = 320;
+		*height = 240;
+	}
 
 	return true;
 }

@@ -73,11 +73,6 @@ char userGivenGame[MAX_QPATH];
 // Game should quit next frame.
 // Hack for the signal handlers.
 qboolean quitnextframe;
-static YQ2_ATTR_INLINE void Sys_CpuPause(void)
-{
-	asm volatile("nop");
-	thd_pass();
-}
 
 static void Qcommon_Frame(int usec);
 
@@ -104,20 +99,14 @@ Qcommon_Buildstring(void)
 
 	DC_Debug("Client build options:\n");
 
-#ifdef DC_GLDC
-	DC_Debug(" * Video Render GLDC\n");
+#ifdef RENDERER_GL
+	DC_Debug(" * Video Render GLDC (GL 1.2 wrapper)\n");
 #else
 	DC_Debug(" * Video Render SOFTWARE\n");
 #endif
 
-#ifdef DC_VID_640P
-	DC_Debug(" * Video Resolution 640x480\n");
-#else
-	DC_Debug(" * Video Resolution 320x240\n");
-#endif
-
 #ifdef DC_RAM_32MB
-	DC_Debug(" * 32MB RAM mode (Modded Dreamcast)\n");
+	DC_Debug(" * 32MB RAM mode (Modded Dreamcast / Emulator)\n");
 #else
 	DC_Debug(" * 16MB RAM mode (Default)\n");
 #endif
@@ -140,22 +129,9 @@ Qcommon_Mainloop(void)
 			// Throttle the game a little bit.
 			if (busywait->value)
 			{
-				long long spintime = Sys_Microseconds();
-
-				while (1)
-				{
-					/* Give the CPU a hint that this is a very tight
-					   spinloop. One PAUSE instruction each loop is
-					   enough to reduce power consumption and head
-					   dispersion a lot, it's 95°C against 67°C on
-					   a Kaby Lake laptop. */
-					Sys_CpuPause();
-
-					if (Sys_Microseconds() - spintime >= 5)
-					{
-						break;
-					}
-				}
+				// Sys_CpuPause() uses hardware timer (timer_spin_delay_us)
+				// for precise 5μs delay on Dreamcast
+				Sys_CpuPause();
 			}
 			else
 			{

@@ -110,15 +110,21 @@ GLimp_InitGraphics(int *pwidth, int *pheight)
 		return false;
 	}
 
+	// CRITICAL: Set viddef BEFORE InitContext so RI_GetDrawableSize can read it
+	viddef.width = width;
+	viddef.height = height;
+
 	/* Initialize rendering context. We pass a dummy pointer as window for native KOS. */
 	if (!re.InitContext((void*)1)) 
 	{
 		return false;
 	}
 
-	re.GetDrawableSize(&viddef.width, &viddef.height);
+	// Verify the drawable size matches what we set
+	int check_w, check_h;
+	re.GetDrawableSize(&check_w, &check_h);
 
-	Com_Printf("Drawable size: %ix%i\n", viddef.width, viddef.height);
+	Com_Printf("Drawable size: %ix%i\n", check_w, check_h);
 
 	initSuccessful = true;
 

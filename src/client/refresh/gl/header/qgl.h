@@ -68,6 +68,14 @@
 #define GL_SHARED_TEXTURE_PALETTE_EXT     0x81FB
 #endif
 
+#ifndef GL_POINT_SMOOTH
+#define GL_POINT_SMOOTH                   0x0B10
+#endif
+
+#ifndef GL_COLOR_INDEX
+#define GL_COLOR_INDEX                    0x1900
+#endif
+
 #ifndef GL_EXT_texture_filter_anisotropic
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT     0x84FE
 #define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
@@ -89,15 +97,18 @@ void QGL_Init ( void );
  */
 void QGL_Shutdown ( void );
 
-/* GL extensions */
-extern void ( APIENTRY *qglPointParameterf ) ( GLenum param, GLfloat value );
-extern void ( APIENTRY *qglPointParameterfv ) ( GLenum param,
-		const GLfloat *value );
-extern void ( APIENTRY *qglColorTableEXT ) ( GLenum, GLenum, GLsizei, GLenum,
-		GLenum, const GLvoid * );
-extern void ( APIENTRY *qglActiveTexture ) ( GLenum texture );
-extern void ( APIENTRY *qglClientActiveTexture ) ( GLenum texture );
-extern void ( APIENTRY *qglDiscardFramebufferEXT ) ( GLenum target,
-		GLsizei numAttachments, const GLenum *attachments );
+/* GL extensions - Hard-coded for GLdc/Dreamcast */
+#define qglPointParameterf(p, v)      ((void)0)
+#define qglPointParameterfv(p, v)     ((void)0)
+#define qglColorTableEXT(...)         ((void)0)
+#define qglActiveTexture(...)         ((void)0)
+#define qglClientActiveTexture(...)   ((void)0)
+#define qglDiscardFramebufferEXT(...) ((void)0)
+
+/* Stencil stubs - Not supported by PVR */
+#define glClearStencil(...)           ((void)0)
+#define glStencilMask(...)            ((void)0)
+#define glStencilFunc(...)            ((void)0)
+#define glStencilOp(...)              ((void)0)
 
 #endif

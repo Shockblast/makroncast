@@ -834,6 +834,9 @@ void Sys_UnloadGame(void);
 void Sys_GetWorkDir(char *buffer, size_t len);
 qboolean Sys_SetWorkDir(char *path);
 qboolean Sys_Realpath(const char *in, char *out, size_t size);
+void Sys_CpuPause(void);  // Platform-specific CPU pause/yield
+
+
 
 // misc.c
 const char *Sys_GetBinaryDir(void);

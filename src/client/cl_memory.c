@@ -86,4 +86,19 @@ void SCR_DrawMemoryOverlay(void)
 	DrawStringScaled(x, y, "--- AICA Memory ---", scale);
 	DrawMemoryTextKB("Used     ", x, y + 10, snd_ram_used, scale);
 	DrawMemoryTextKB("Free     ", x, y + 20, snd_ram_free, scale);
+
+	// PVR VRAM (Texture Memory) - only available when using GL renderer
+	#if defined(RENDERER_GL)
+	extern int R_GetVRAMStats(int *used, int *vram_free, int *free_contig);
+	int vram_used = 0, vram_free = 0, vram_free_contig = 0;
+	
+	if (R_GetVRAMStats(&vram_used, &vram_free, &vram_free_contig))
+	{
+		y += 40; // Space after AICA section
+		DrawStringScaled(x, y, "--- PVR VRAM ---", scale);
+		DrawMemoryTextKB("Used     ", x, y + 10, vram_used, scale);
+		DrawMemoryTextKB("Free     ", x, y + 20, vram_free, scale);
+		DrawMemoryTextKB("Free Cont", x, y + 30, vram_free_contig, scale);
+	}
+	#endif
 }

@@ -253,7 +253,7 @@ R_ApplyGLBuffer(void)
 		}
 
 		R_TexEnv(GL_REPLACE);
-		glShadeModel(GL_FLAT);
+		glShadeModel(GL_SMOOTH);
 
 		if (gl_buf.flags & RF_WEAPONMODEL)
 		{

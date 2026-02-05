@@ -38,7 +38,7 @@ LM_FreeLightmapBuffers(void)
 	{
 		if (gl_lms.lightmap_buffer[i])
 		{
-			free(gl_lms.lightmap_buffer[i]);
+			Mem_Free(gl_lms.lightmap_buffer[i]);
 		}
 		gl_lms.lightmap_buffer[i] = NULL;
 	}
@@ -52,7 +52,7 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
-		gl_lms.lightmap_buffer[buffer] = malloc (lightmap_size);
+		gl_lms.lightmap_buffer[buffer] = Mem_Alloc (lightmap_size);
 	}
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
@@ -61,14 +61,14 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 	}
 	if (clean)
 	{
-		memset (gl_lms.lightmap_buffer[buffer], 0, lightmap_size);
+		Mem_Zero (gl_lms.lightmap_buffer[buffer], lightmap_size);
 	}
 }
 
 void
 LM_InitBlock(void)
 {
-	memset(gl_lms.allocated, 0, sizeof(gl_lms.allocated));
+	Mem_Zero(gl_lms.allocated, sizeof(gl_lms.allocated));
 
 	if (gl_config.multitexture)
 	{
@@ -290,7 +290,7 @@ LM_BeginBuildingLightmaps(model_t *m)
 	static lightstyle_t lightstyles[MAX_LIGHTSTYLES];
 	int i;
 
-	memset(gl_lms.allocated, 0, sizeof(gl_lms.allocated));
+	Mem_Zero(gl_lms.allocated, sizeof(gl_lms.allocated));
 	LM_FreeLightmapBuffers();
 
 	r_framecount = 1; /* no dlightcache */

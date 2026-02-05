@@ -62,6 +62,18 @@ typedef unsigned char byte;
 	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
 #endif
 
+// SH-4 Prefetch Helper
+// Fetches the 32-byte cache line containing 'addr' into the operand cache.
+static inline void sh4_prefetch(const void *addr) {
+	__asm__ __volatile__("pref @%0" : : "r" (addr));
+}
+
+// SH-4 Store Queue Flush Helper
+// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
+static inline void sh4_sq_flush(const void *addr) {
+	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
+}
+
 /* ISO C11 _Noreturn can't be attached to function pointers, so
  * use the gcc/clang-specific version for function pointers, even
  * in C11 mode. */

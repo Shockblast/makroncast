@@ -58,31 +58,35 @@ typedef enum {
 void Mem_Init(void);
 
 /* Generic Allocation (Tag 0) - Replaces malloc */
-void *Mem_Alloc(size_t size);
+YQ2_ATTR_MALLOC void *Mem_Alloc(size_t size);
 
 /* Tagged Allocation - Replaces Z_TagMalloc */
-void *Mem_AllocTagged(size_t size, int tag);
+YQ2_ATTR_MALLOC void *Mem_AllocTagged(size_t size, int tag);
 
 /* Free Memory - Replaces free/Z_Free */
 void Mem_Free(void *ptr);
 
 /* Calloc - Replaces calloc */
-void *Mem_Calloc(size_t n, size_t size);
+YQ2_ATTR_MALLOC void *Mem_Calloc(size_t n, size_t size);
 
 /* Realloc - Replaces realloc */
-void *Mem_Realloc(void *ptr, size_t size);
+YQ2_ATTR_MALLOC void *Mem_Realloc(void *ptr, size_t size);
 
 /* String Duplication - Replaces strdup */
-char *Mem_StrDup(const char *str);
+YQ2_ATTR_MALLOC char *Mem_StrDup(const char *str);
 
 /* String Duplication with Tag */
-char *Mem_StrDupTagged(const char *str, int tag);
+YQ2_ATTR_MALLOC char *Mem_StrDupTagged(const char *str, int tag);
 
 /* Optimized Memory Operations (LibFastMem Wrappers) */
 void Mem_Set(void *dest, int val, size_t count);
 void Mem_Copy(void *dest, const void *src, size_t count);
 void Mem_Move(void *dest, const void *src, size_t count);
-void Mem_Zero(void *dest, size_t size);
+
+/* Inline wrapper for zeroing memory */
+static inline void Mem_Zero(void *dest, size_t size) {
+	Mem_Set(dest, 0, size);
+}
 
 /* Statistics */
 void Mem_Stats(void);
@@ -103,11 +107,11 @@ void Mem_FreeTag(int tag);
 void Z_Stats_f(void);
 
 /* Hunk Wrappers (Redirect to FastMem) */
-void *Hunk_Alloc(int size);
-void *Hunk_TagAlloc(int size, int tag);
+YQ2_ATTR_MALLOC void *Hunk_Alloc(int size);
+YQ2_ATTR_MALLOC void *Hunk_TagAlloc(int size, int tag);
 void Hunk_Free(void *buf);
 int Hunk_End(void);
-void *Hunk_Begin(int maxsize);
+YQ2_ATTR_MALLOC void *Hunk_Begin(int maxsize);
 
 /* Sizebuf */
 void SZ_Init(struct sizebuf_s *buf, unsigned char *data, int length);

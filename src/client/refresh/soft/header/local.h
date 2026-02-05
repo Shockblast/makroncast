@@ -33,13 +33,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "../../ref_shared.h"
 
-#ifndef pref
-#define pref(ptr) __asm__ __volatile__("pref @%0" : : "r" (ptr))
-#endif
-
 // [DC] Store Queue support
 #define SQ_ADDR(addr) (void *)(0xe0000000 | (((unsigned long)addr) & 0x03fffffc))
-#define SQ_FLUSH(addr) __asm__ __volatile__("pref @%0" : : "r" (SQ_ADDR(addr)) : "memory")
+// Use shared helper for flushing
+#define SQ_FLUSH(addr) sh4_sq_flush(SQ_ADDR(addr)) // Wrapper to maintain SQ_ADDR calculation
+
+// [DC] SH-4 Prefetch mapping
+#define pref(addr) sh4_prefetch((const void *)(addr))
 
 #define REF_VERSION	"SOFT 0.01"
 
@@ -488,6 +488,8 @@ extern cvar_t	*r_lightlevel;
 extern cvar_t	*r_modulate;
 extern cvar_t	*r_fixsurfsky;
 extern cvar_t	*r_cull;
+extern cvar_t	*r_cull_epsilon;      // Frustum culling epsilon
+extern cvar_t	*r_backface_epsilon;  // Backface culling epsilon
 
 
 extern clipplane_t	view_clipplanes[4];

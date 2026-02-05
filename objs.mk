@@ -153,20 +153,20 @@ ifeq ($(WITH_VIDEO), yes)
 		src/client/refresh/soft/sw_surf.o
 
 	GL_REFRESH_OBJS_ := \
-		src/client/refresh/gl1/gl_buffer.o \
-		src/client/refresh/gl1/gl_draw.o \
-		src/client/refresh/gl1/gl_image.o \
-		src/client/refresh/gl1/gl_light.o \
-		src/client/refresh/gl1/gl_lightmap.o \
-		src/client/refresh/gl1/gl_main.o \
-		src/client/refresh/gl1/gl_mesh.o \
-		src/client/refresh/gl1/gl_misc.o \
-		src/client/refresh/gl1/gl_model.o \
-		src/client/refresh/gl1/gl_scrap.o \
-		src/client/refresh/gl1/gl_surf.o \
-		src/client/refresh/gl1/gl_warp.o \
-		src/client/refresh/gl1/gl_kos.o \
-		src/client/refresh/gl1/qgl.o
+		src/client/refresh/gl/gl_buffer.o \
+		src/client/refresh/gl/gl_draw.o \
+		src/client/refresh/gl/gl_image.o \
+		src/client/refresh/gl/gl_light.o \
+		src/client/refresh/gl/gl_lightmap.o \
+		src/client/refresh/gl/gl_main.o \
+		src/client/refresh/gl/gl_mesh.o \
+		src/client/refresh/gl/gl_misc.o \
+		src/client/refresh/gl/gl_model.o \
+		src/client/refresh/gl/gl_scrap.o \
+		src/client/refresh/gl/gl_surf.o \
+		src/client/refresh/gl/gl_warp.o \
+		src/client/refresh/gl/gl_kos.o \
+		src/client/refresh/gl/qgl.o
 else
 	SOFT_REFRESH_OBJS_ := \
 		src/client/vid/ref_null.o

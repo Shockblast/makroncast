@@ -166,6 +166,7 @@ R_SetTexturePalette(const unsigned palette[256])
 
 		qglColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGB,
 				256, GL_RGB, GL_UNSIGNED_BYTE, temptable);
+		(void)temptable; // Suppress unused warning when ColorTableEXT is stubbed
 	}
 }
 
@@ -201,9 +202,15 @@ R_Bind(int texnum)
 {
 	extern image_t *draw_chars;
 
-	if (gl_nobind->value && draw_chars) /* performance evaluation option */
+	if (gl_nobind && gl_nobind->value && draw_chars) /* performance evaluation option */
 	{
 		texnum = draw_chars->texnum;
+	}
+
+	if (gl_state.currenttmu < 0 || gl_state.currenttmu >= MAX_TEXTURE_UNITS)
+	{
+		DC_Debug("      R_Bind: ERROR currenttmu out of bounds (%d)\n", gl_state.currenttmu);
+		return false;
 	}
 
 	if (gl_state.currenttextures[gl_state.currenttmu] == texnum)
@@ -212,6 +219,7 @@ R_Bind(int texnum)
 	}
 
 	gl_state.currenttextures[gl_state.currenttmu] = texnum;
+	
 	glBindTexture(GL_TEXTURE_2D, texnum);
 	return true;
 }
@@ -276,6 +284,7 @@ R_TextureMode(const char *string)
 	int i;
 	image_t *glt;
 
+	DC_Debug("    Finding mode index...\n");
 	for (i = 0; i < NUM_GL_MODES; i++)
 	{
 		if (!Q_stricmp(modes[i].name, string))
@@ -293,8 +302,9 @@ R_TextureMode(const char *string)
 	gl_filter_min = modes[i].minimize;
 	gl_filter_max = modes[i].maximize;
 
+	DC_Debug("    Clamping anisotropy...\n");
 	/* clamp selected anisotropy */
-	if (gl_config.anisotropic)
+	if (gl_config.anisotropic && gl_anisotropic)
 	{
 		if (gl_anisotropic->value > gl_config.max_anisotropy)
 		{
@@ -303,12 +313,29 @@ R_TextureMode(const char *string)
 	}
 	else
 	{
+		DC_Debug("      ri.Cvar_SetValue('r_anisotropic', 0.0)\n");
 		ri.Cvar_SetValue("r_anisotropic", 0.0);
 	}
 
-	const char* nolerplist = gl_nolerp_list->string;
-	const char* lerplist = r_lerp_list->string;
-	qboolean unfiltered2D = r_2D_unfiltered->value != 0;
+	DC_Debug("    Accessing internal CVars...\n");
+	const char* nolerplist = (gl_nolerp_list) ? gl_nolerp_list->string : "";
+	const char* lerplist = (r_lerp_list) ? r_lerp_list->string : "";
+	qboolean unfiltered2D = (r_2D_unfiltered) ? (r_2D_unfiltered->value != 0) : false;
+
+	DC_Debug("    Looping gltextures (%d total)...\n", numgltextures);
+
+	/* 
+	 * CRITICAL: if we are in R_SetDefaultState during startup, 
+	 * binding textures that haven't been fully initialized in the driver 
+	 * yet might crash GLdc. Let's skip this loop if we're just setting defaults.
+	 */
+	static qboolean first_time = true;
+	if (first_time)
+	{
+		DC_Debug("    First time: Skipping texture loop safety.\n");
+		first_time = false;
+		return;
+	}
 
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
@@ -318,7 +345,7 @@ R_TextureMode(const char *string)
 		if (unfiltered2D && glt->type == it_pic)
 		{
 			// exception to that exception: stuff on the r_lerp_list
-			nolerp = (lerplist== NULL) || (strstr(lerplist, glt->name) == NULL);
+			nolerp = (lerplist == NULL) || (strstr(lerplist, glt->name) == NULL);
 		}
 		else if(nolerplist != NULL && strstr(nolerplist, glt->name) != NULL)
 		{
@@ -336,7 +363,7 @@ R_TextureMode(const char *string)
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
 			/* Set anisotropic filter if supported and enabled */
-			if (gl_config.anisotropic && gl_anisotropic->value)
+			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
 						Q_max(gl_anisotropic->value, 1.f));
@@ -745,8 +772,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	{
 		if (!mipmap)
 		{
-			if (qglColorTableEXT && gl1_palettedtexture->value &&
-				(samples == Q2_GL_SOLID_FORMAT))
+			if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
 			{
 				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)data,
@@ -775,8 +801,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 
 	R_LightScaleTexture(scaled, scaled_width, scaled_height, !mipmap);
 
-	if (qglColorTableEXT && gl1_palettedtexture->value &&
-		(samples == Q2_GL_SOLID_FORMAT))
+	if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
 	{
 		uploaded_paletted = true;
 		R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
@@ -816,8 +841,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 
 			miplevel++;
 
-			if (qglColorTableEXT && gl1_palettedtexture->value &&
-				(samples == Q2_GL_SOLID_FORMAT))
+			if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
 			{
 				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
@@ -1222,7 +1246,7 @@ R_FreeUnusedImages(void)
 
 		/* free it */
 		glDeleteTextures(1, (GLuint *)&image->texnum);
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 
@@ -1283,7 +1307,7 @@ R_InitImages(void)
 
 	// FIXME: I think this is redundant - RI_Init() already calls that!
 	GetPCXPalette (&colormap, d_8to24table);
-	Z_Free(colormap);
+	Mem_Free(colormap);
 
 	if (gl_config.palettedtexture)
 	{
@@ -1367,7 +1391,7 @@ R_ShutdownImages(void)
 
 		/* free it */
 		glDeleteTextures(1, (GLuint *)&image->texnum);
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 
