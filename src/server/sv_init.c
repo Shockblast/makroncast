@@ -39,8 +39,8 @@ extern void SCR_UpdateScreen(void);
 extern void CL_Disconnect(void);
 
 
-server_static_t svs; /* persistant server info */
-server_t sv; /* local server */
+server_static_t *svs_ptr = NULL; /* persistant server info */
+server_t *sv_ptr = NULL; /* local server */
 
 static entity_state_t *
 SV_AllocBaseline(int entnum)

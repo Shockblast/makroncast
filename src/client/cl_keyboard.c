@@ -28,6 +28,7 @@
  */
 
 #include "header/client.h"
+#include "../common/header/memory.h"
 
 void Key_ClearTyping(void);
 void IN_GetClipboardText(char *out, size_t n);
@@ -39,7 +40,7 @@ static cvar_t *cfg_unbindall;
  * key up events are sent even if in console mode
  */
 
-char key_lines[NUM_KEY_LINES][MAXCMDLINE];
+char (*key_lines)[MAXCMDLINE] = NULL;
 int key_linepos;
 int anykeydown;
 
@@ -1239,6 +1240,15 @@ void
 Key_Init(void)
 {
 	int i;
+
+	if (!key_lines)
+	{
+		DC_Debug("%s: Allocating key_lines (%d KB) from globals_island\n", __func__, (int)(sizeof(*key_lines) * NUM_KEY_LINES / 1024));
+		key_lines = Mem_IslandAlloc(globals_island, sizeof(*key_lines) * NUM_KEY_LINES);
+		if (!key_lines)
+			Sys_Error("Key_Init: Failed to allocate key_lines from globals_island");
+	}
+
 	for (i = 0; i < NUM_KEY_LINES; i++)
 	{
 		key_lines[i][0] = '\0';

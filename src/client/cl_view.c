@@ -650,8 +650,8 @@ V_Init(void)
 	cl_stats = Cvar_Get("cl_stats", "0", 0);
 
 	/* Dynamic allocation for better stat visibility and SH4 alignment */
-	r_entities = Z_TagMalloc(sizeof(entity_t) * MAX_ENTITIES, TAG_RENDERER);
-	r_particles = Z_TagMalloc(sizeof(particle_t) * MAX_PARTICLES, TAG_RENDERER);
-	r_dlights = Z_TagMalloc(sizeof(dlight_t) * MAX_DLIGHTS, TAG_RENDERER);
+	r_entities = Z_TagMalloc(sizeof(entity_t) * MAX_ENTITIES, TAG_RENDER_STATIC);
+	r_particles = Z_TagMalloc(sizeof(particle_t) * MAX_PARTICLES, TAG_RENDER_STATIC);
+	r_dlights = Z_TagMalloc(sizeof(dlight_t) * MAX_DLIGHTS, TAG_RENDER_STATIC);
 }
 

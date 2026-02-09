@@ -274,7 +274,7 @@ R_InitCaches (void)
 	Com_DPrintf("%ik surface cache.\n", size / 1024);
 
 	sc_size = size;
-	sc_base = Z_TagMalloc(size, TAG_RENDERER);
+	sc_base = Mem_IslandAlloc(surface_cache_island, size);
 
 	if (!sc_base)
 	{

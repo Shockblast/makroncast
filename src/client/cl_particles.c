@@ -25,14 +25,24 @@
  */
 
 #include "header/client.h"
+#include "../common/header/memory.h"
 
 cparticle_t *active_particles, *free_particles;
-cparticle_t particles[MAX_PARTICLES];
+cparticle_t *particles = NULL;
 int cl_numparticles = MAX_PARTICLES;
 
 void
 CL_ClearParticles(void)
 {
+	if (!particles)
+	{
+		DC_Debug("CL_ClearParticles: Allocating %d particles (%db) from globals_island\n", 
+				 MAX_PARTICLES, (int)(MAX_PARTICLES * sizeof(cparticle_t)));
+		particles = Mem_IslandAlloc(globals_island, MAX_PARTICLES * sizeof(cparticle_t));
+		if (!particles)
+			Sys_Error("CL_ClearParticles: Failed to allocate particles from globals_island");
+	}
+
 	if (cl_numparticles == 0)
 		return;
 		

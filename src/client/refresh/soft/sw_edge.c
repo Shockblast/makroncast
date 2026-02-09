@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <limits.h>
 #include <stdint.h>
 #include "header/local.h"
+#include "../../../common/header/memory.h"
 /*
 the complex cases add new polys on most lines, so dont optimize for keeping them the same
 have multiple free span lists to try to get better coherence?
@@ -1033,7 +1034,7 @@ D_DrawflatSurfaces (const surf_t *surface)
 #ifndef MAX_SURFACES
 #define MAX_SURFACES 2048
 #endif
-static surf_t *sorted_surfaces[MAX_SURFACES];
+static surf_t **sorted_surfaces = NULL;
 static int num_sorted_surfaces;
 
 // Comparator for qsort: group by texture image address
@@ -1123,5 +1124,12 @@ R_InitEdges
 void
 R_InitEdges (void)
 {
-	// TODO: implement
+	DC_Debug("R_InitEdges: Allocating sorted_surfaces from globals_island\n");
+	if (!sorted_surfaces)
+	{
+		sorted_surfaces = Mem_IslandAlloc(globals_island, sizeof(surf_t *) * MAX_SURFACES);
+		if (!sorted_surfaces)
+			Sys_Error("R_InitEdges: Failed to allocate sorted_surfaces from globals_island");
+		Mem_Zero(sorted_surfaces, sizeof(surf_t *) * MAX_SURFACES);
+	}
 }

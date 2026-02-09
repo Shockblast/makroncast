@@ -241,14 +241,17 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s
 float anglemod(float a);
 float LerpAngle(float a1, float a2, float frac);
 
+extern float r_cull_epsilon_val;
+extern float r_backface_epsilon_val;
+
 #define BOX_ON_PLANE_SIDE(emins, emaxs, p) \
 	(((p)->type < 3) ? \
 	 ( \
-		 ((p)->dist <= (emins)[(p)->type]) ? \
+		 ((p)->dist <= (emins)[(p)->type] + r_cull_epsilon_val) ? \
 		 1 \
 		 : \
 		 ( \
-			 ((p)->dist >= (emaxs)[(p)->type]) ? \
+			 ((p)->dist >= (emaxs)[(p)->type] - r_cull_epsilon_val) ? \
 			 2 \
 			 : \
 			 3 \
@@ -384,12 +387,14 @@ void Sys_Mkdir(const char *path);
 qboolean Sys_IsDir(const char *path);
 qboolean Sys_IsFile(const char *path);
 
-/* large block stack allocation routines */
+/* large block stack allocation routines (Moved to memory.h as macros) */
+#if 0
 YQ2_ATTR_MALLOC void *Hunk_BeginTag(int maxsize, int tag);
 YQ2_ATTR_MALLOC void *Hunk_Begin(int maxsize);
 YQ2_ATTR_MALLOC void *Hunk_Alloc(int size);
 void Hunk_Free(void *buf);
 int Hunk_End(void);
+#endif
 
 /* directory searching */
 #define SFF_ARCH 0x01

@@ -25,6 +25,7 @@
  */
 
 #include "header/client.h"
+#include "../common/header/memory.h"
 
 typedef struct
 {
@@ -33,13 +34,22 @@ typedef struct
 	float map[MAX_QPATH];
 } clightstyle_t;
 
-clightstyle_t cl_lightstyle[MAX_LIGHTSTYLES];
+clightstyle_t *cl_lightstyle = NULL;
 int lastofs;
 
 void
 CL_ClearLightStyles(void)
 {
-	Mem_Set(cl_lightstyle, 0, sizeof(cl_lightstyle));
+	if (!cl_lightstyle)
+	{
+		DC_Debug("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
+				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
+		cl_lightstyle = Mem_IslandAlloc(globals_island, MAX_LIGHTSTYLES * sizeof(clightstyle_t));
+		if (!cl_lightstyle)
+			Sys_Error("CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
+	}
+
+	Mem_Set(cl_lightstyle, 0, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
 	lastofs = -1;
 }
 

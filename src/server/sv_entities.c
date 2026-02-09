@@ -29,9 +29,10 @@
 #include <stdint.h>
 
 #include "header/server.h"
+#include "../common/header/memory.h"
 
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static int32_t fatpvs_buffer[65536 / 32];
+static int32_t *fatpvs_buffer = NULL;
 #define fatpvs ((byte *)fatpvs_buffer)
 
 /*
@@ -453,6 +454,14 @@ SV_FatPVS(vec3_t org)
 	int32_t numInt32s;
 	byte *src;
 	vec3_t mins, maxs;
+
+	if (!fatpvs_buffer)
+	{
+		DC_Debug("%s: Allocating fatpvs_buffer (%d KB) from globals_island\n", __func__, (int)(65536/32 * 4 / 1024));
+		fatpvs_buffer = Mem_IslandAlloc(globals_island, 65536/8);
+		if (!fatpvs_buffer)
+			Sys_Error("SV_FatPVS: Failed to allocate fatpvs_buffer from globals_island");
+	}
 
 	for (i = 0; i < 3; i++)
 	{

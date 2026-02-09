@@ -1,6 +1,5 @@
 #include "header/client.h"
 #include "../common/header/memory.h"
-#include "../common/header/memory.h"
 
 // Engine drawing functions
 void Draw_Fill(int x, int y, int w, int h, int c);
@@ -38,12 +37,11 @@ void SCR_DrawMemoryOverlay(void)
 
 	size_t total_managed = Mem_GetTotalUsed();
 	size_t sys_total = KOS_GetSystemUsedRam();
-	//size_t max_ram = Mem_GetTotalMax();
 
 	// Calculate explicit sizes
-	size_t pool_capacity = (MEM_TOTAL_SIZE_MB) * 1024 * 1024;
+	size_t pool_capacity = Mem_GetIslandCapacity(RC_TAG_NONE); // Total Managed capacity
 	size_t elf_overhead = 0;
-	
+
 	if (sys_total > pool_capacity)
 	{
 		elf_overhead = sys_total - pool_capacity;
@@ -55,25 +53,29 @@ void SCR_DrawMemoryOverlay(void)
 	DrawMemoryTextMB("Managed Used", x, y + 10, total_managed, scale);
 	DrawMemoryTextMB("Managed Cap ", x, y + 20, pool_capacity, scale);
 
-	DrawMemoryTextKB("- Render ", x, y + 40, Mem_GetUsedByTag(TAG_RENDERER), scale);
-	DrawMemoryTextKB("- Tex  ", x, y + 50, tex_used, scale);
-	DrawMemoryTextKB("- Mdl  ", x, y + 60, Mem_GetUsedByTag(TAG_MODEL), scale);
+	DrawMemoryTextKB("- R-Static", x, y + 40, Mem_GetUsedByTag(TAG_RENDER_STATIC), scale);
+	DrawMemoryTextKB("- R-Vid-FB", x, y + 50, Mem_GetUsedByTag(TAG_FRAMEBUFFER), scale);
+	DrawMemoryTextKB("- Tex    ", x, y + 60, tex_used, scale);
+	DrawMemoryTextKB("- Mdl    ", x, y + 70, Mem_GetUsedByTag(TAG_MODEL), scale);
 
-	DrawMemoryTextKB("- Game   ", x, y + 70, Mem_GetUsedByTag(TAG_GAME), scale);
 	DrawMemoryTextKB("- Maps   ", x, y + 80, maps_used, scale);
-
 	DrawMemoryTextKB("- Snd    ", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
 	DrawMemoryTextKB("- UI     ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
 	DrawMemoryTextKB("- FS     ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
 
-	DrawMemoryTextKB("Other Heap", x, y + 120, elf_overhead, scale);
+	DrawMemoryTextKB("- Client ", x, y + 120, Mem_GetUsedByTag(TAG_CLIENT), scale);
+	DrawMemoryTextKB("- Cin    ", x, y + 130, Mem_GetUsedByTag(TAG_CINEMATIC), scale);
+	DrawMemoryTextKB("- Libs   ", x, y + 140, Mem_GetUsedByTag(TAG_LIBS), scale);
+	DrawMemoryTextKB("- Cv/Cmd ", x, y + 150, Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD), scale);
+
+	DrawMemoryTextKB("Other Heap", x, y + 170, elf_overhead, scale);
 
 	// Real world usage: what we use + what system uses outside our pool
 	size_t real_total = total_managed + elf_overhead;
-	DrawMemoryTextKB("Used (Real)", x, y + 130, real_total, scale);
+	DrawMemoryTextKB("Used (Real)", x, y + 180, real_total, scale);
 
 	// Total requested from hardware (heap wise)
-	DrawMemoryTextKB("Heap Total ", x, y + 140, sys_total, scale);
+	DrawMemoryTextKB("Heap Total ", x, y + 190, sys_total, scale);
 
 	// Shift to right side to avoid ZFast stats
 	x = 160; 

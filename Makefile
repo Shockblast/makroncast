@@ -92,8 +92,15 @@ endif
 # CUSTOM_LIBS += -lsh4zam
 
 # LibFastMem (System/KOS Port)
-CUSTOM_INC += -I$(KOS_PORTS)/libfastmem/include
-CUSTOM_LIBS += -lfastmem
+# CUSTOM_INC += -I$(KOS_PORTS)/libfastmem/include
+# CUSTOM_LIBS += -lfastmem
+
+# Ramcast (Kos Addon)
+ifeq ($(WITH_HARDWARE), yes)
+	CUSTOM_LIBS += -lramcast
+else
+	CUSTOM_LIBS += -lramcast_emu
+endif
 
 # ----------
 # BUILD RULES

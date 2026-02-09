@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // sw_bsp.c
 
 #include "header/local.h"
+#include "../../../common/header/memory.h"
 
 //
 // current entity info
@@ -37,8 +38,8 @@ typedef enum {touchessolid, drawnode, nodrawnode} solidstate_t;
 #define MAX_BMODEL_EDGES	1000	// 12K
 
 static int		numbverts, numbedges;
-static mvertex_t	bverts[MAX_BMODEL_VERTS];
-static bedge_t		bedges[MAX_BMODEL_EDGES];
+static mvertex_t	*bverts = NULL;
+static bedge_t		*bedges = NULL;
 
 //===========================================================================
 
@@ -332,8 +333,8 @@ R_DrawSolidClippedSubmodelPolygons(entity_t *currententity, const model_t *curre
 		dot = DotProduct (modelorg, pplane->normal) - pplane->dist;
 
 		// draw the polygon
-		if (( !(psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
-			((psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
+		if (( !(psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
+			((psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
 			continue;
 
 		// FIXME: use bounding-box-based frustum clipping info?
@@ -421,8 +422,8 @@ R_DrawSubmodelPolygons(
 		dot = DotProduct (modelorg, pplane->normal) - pplane->dist;
 
 		// draw the polygon
-		if (((psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
-			(!(psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
+		if (((psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
+			(!(psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
 		{
 			r_currentkey = ((mleaf_t *)topnode)->key;
 
@@ -571,7 +572,7 @@ R_RecursiveWorldNode (
 
 			surf = currentmodel->surfaces + node->firstsurface;
 
-			if (dot < -BACKFACE_EPSILON)
+			if (dot < -r_backface_epsilon_val)
 			{
 				do
 				{
@@ -584,7 +585,7 @@ R_RecursiveWorldNode (
 					surf++;
 				} while (--c);
 			}
-			else if (dot > BACKFACE_EPSILON)
+			else if (dot > r_backface_epsilon_val)
 			{
 				do
 				{
@@ -629,4 +630,20 @@ R_RenderWorld (entity_t *currententity)
 	r_pcurrentvertbase = currentmodel->vertexes;
 
 	R_RecursiveWorldNode (currententity, currentmodel, currentmodel->nodes, ALIAS_XY_CLIP_MASK, false);
+}
+
+void
+R_InitBSP(void)
+{
+	DC_Debug("R_InitBSP: Allocating bverts/bedges from globals_island\n");
+	if (!bverts)
+		bverts = Mem_IslandAlloc(globals_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
+	if (!bedges)
+		bedges = Mem_IslandAlloc(globals_island, sizeof(bedge_t) * MAX_BMODEL_EDGES);
+	
+	if (!bverts || !bedges)
+		Sys_Error("R_InitBSP: Failed to allocate collision buffers");
+		
+	Mem_Zero(bverts, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
+	Mem_Zero(bedges, sizeof(bedge_t) * MAX_BMODEL_EDGES);
 }

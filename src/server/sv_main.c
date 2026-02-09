@@ -28,7 +28,7 @@
 
 #define HEARTBEAT_SECONDS 300
 
-netadr_t master_adr[MAX_MASTERS]; /* address of group servers */
+netadr_t *master_adr = NULL; /* address of group servers */
 
 client_t *sv_client; /* current client */
 
@@ -595,6 +595,28 @@ SV_UserinfoChanged(client_t *cl)
 void
 SV_Init(void)
 {
+	if (!master_adr)
+	{
+		DC_Debug("SV_Init: Allocating master_adr (%db) from globals_island\n", 
+				 (int)(MAX_MASTERS * sizeof(netadr_t)));
+		master_adr = Mem_IslandAlloc(globals_island, MAX_MASTERS * sizeof(netadr_t));
+		if (!master_adr)
+			Sys_Error("SV_Init: Failed to allocate master_adr from globals_island");
+		Mem_Zero(master_adr, MAX_MASTERS * sizeof(netadr_t));
+	}
+
+	if (!sv_ptr)
+	{
+		DC_Debug("SV_Init: Allocating sv and svs (%db) from globals_island\n", 
+				 (int)(sizeof(server_t) + sizeof(server_static_t)));
+		sv_ptr = Mem_IslandAlloc(globals_island, sizeof(server_t));
+		svs_ptr = Mem_IslandAlloc(globals_island, sizeof(server_static_t));
+		if (!sv_ptr || !svs_ptr)
+			Sys_Error("SV_Init: Failed to allocate sv/svs from globals_island");
+		Mem_Zero(sv_ptr, sizeof(server_t));
+		Mem_Zero(svs_ptr, sizeof(server_static_t));
+	}
+
 	SV_InitOperatorCommands();
 
 	sv_optimize_sp_loadtime = Cvar_Get("sv_optimize_sp_loadtime", "15", 0);

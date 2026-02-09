@@ -120,7 +120,7 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 	const byte *src = (byte *)mt + ofs;
 	unsigned int *dst;
 
-	image_buffer = Z_TagMalloc(num_pixels * 4, TAG_RENDERER);
+	image_buffer = Z_TagMalloc(num_pixels * 4, TAG_TEMP);
 	dst = (unsigned int *)image_buffer;
 
 	for(i = 0; i < num_pixels; i++)

@@ -172,6 +172,12 @@ static void
 R_PushEdgesSpan(int u, int v, int count,
 		pixel_t* d_ptex, int d_sfrac, int d_tfrac, light3_t d_light, zvalue_t d_zi)
 {
+	if (d_pedgespanpackage >= triangles_max)
+	{
+		r_outoftriangles = true;
+		return;
+	}
+
 	d_pedgespanpackage->u = u;
 	d_pedgespanpackage->v = v;
 	d_pedgespanpackage->count = count;
@@ -195,7 +201,7 @@ R_PolysetScanLeftEdge_C
 static void
 R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 {
-	do
+	while (height > 0)
 	{
 		R_PushEdgesSpan(u, v, d_aspancount,
 				d_ptex, d_sfrac, d_tfrac, d_light, d_zi);
@@ -251,7 +257,8 @@ R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 
 			d_zi += d_zibasestep;
 		}
-	} while (--height);
+		height--;
+	}
 }
 
 /*
@@ -916,7 +923,15 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 	// reset u delta before drawing the top
 	d_aspancount = 0;
 
+
 	// save for step 4
+	// CRITICAL: rightheight is used as an index into triangle_spans[],
+	// so we must check it against the buffer size, not r_numallocatedtriangles
+	if (rightheight >= r_numallocatedtriangles || &triangle_spans[rightheight] >= triangles_max)
+	{
+		r_outoftriangles = true;
+		return;
+	}
 	pstart = &triangle_spans[rightheight];
 	originalcount = pstart->count;
 	// mark end of the spanpackages
@@ -942,6 +957,11 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 		rightheight += prightbottom->v - prighttop->v;
 
 		// mark end of the spanpackages
+		if (rightheight >= r_numallocatedtriangles)
+		{
+			r_outoftriangles = true;
+			return;
+		}
 		triangle_spans[rightheight].count = INT_MIN;
 
 		R_PolysetSetUpForLineScan(prighttop->u, prighttop->v,

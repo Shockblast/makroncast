@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "../common/header/memory.h"
 
 #define MAX_IPFILTERS 1024
 
@@ -77,7 +78,7 @@ typedef struct
 	unsigned compare;
 } ipfilter_t;
 
-static ipfilter_t ipfilters[MAX_IPFILTERS];
+static ipfilter_t *ipfilters = NULL;
 static int numipfilters;
 
 static qboolean
@@ -348,4 +349,18 @@ ServerCommand(void)
 	{
 		gi.cprintf(NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);
 	}
+}
+
+void
+SVCmd_Init(void)
+{
+	if (!ipfilters)
+	{
+		DC_Debug("%s: Allocating ipfilters (%d KB) from globals_island\n", __func__, (int)(sizeof(ipfilter_t) * MAX_IPFILTERS / 1024));
+		ipfilters = Mem_IslandAlloc(globals_island, sizeof(ipfilter_t) * MAX_IPFILTERS);
+		if (!ipfilters)
+			gi.error("SVCmd_Init: Failed to allocate ipfilters from globals_island");
+		Mem_Zero(ipfilters, sizeof(ipfilter_t) * MAX_IPFILTERS);
+	}
+	numipfilters = 0;
 }

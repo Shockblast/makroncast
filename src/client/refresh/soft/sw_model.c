@@ -24,13 +24,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <limits.h>
 #include "header/local.h"
+#include "../../../common/header/memory.h"
 
 static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
 
-static YQ2_ALIGNAS_TYPE(int) byte	mod_novis[MAX_MAP_LEAFS/8];
+static YQ2_ALIGNAS_TYPE(int) byte	*mod_novis = NULL;
 
 #define	MAX_MOD_KNOWN	512
-static model_t	mod_known[MAX_MOD_KNOWN];
+static model_t	*mod_known = NULL;
 static int	mod_numknown;
 static int	mod_max = 0;
 
@@ -111,8 +112,25 @@ Mod_Init
 void
 Mod_Init (void)
 {
+	if (!mod_known)
+	{
+		DC_Debug("%s: Allocating %d models (%db) from globals_island\n", 
+				 __func__, MAX_MOD_KNOWN, (int)(MAX_MOD_KNOWN * sizeof(model_t)));
+		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
+		if (!mod_known)
+			Sys_Error("%s: Failed to allocate mod_known from globals_island", __func__);
+	}
+
+	if (!mod_novis) {
+		DC_Debug("%s: Allocating mod_novis (%d KB) from globals_island\n", __func__, (int)(MAX_MAP_LEAFS/8 / 1024));
+		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
+		if (!mod_novis)
+			Sys_Error("Mod_Init: Failed to allocate mod_novis from globals_island");
+	}
+
 	mod_max = 0;
-	Mem_Set (mod_novis, 0xff, sizeof(mod_novis));
+	Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
+	Mem_Set (mod_novis, 0xff, MAX_MAP_LEAFS/8);
 }
 
 /*
@@ -422,6 +440,13 @@ Mod_LoadFaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 
 		out->firstedge = LittleLong(in->firstedge);
 		out->numedges = LittleShort(in->numedges);
+
+		if (out->firstedge < 0 || out->firstedge + out->numedges > loadmodel->numsurfedges)
+		{
+			Com_Error(ERR_DROP, "%s: Surface %d has bad edge range %d + %d (numsurfedges=%d)",
+					__func__, surfnum, out->firstedge, out->numedges, loadmodel->numsurfedges);
+		}
+
 		if (out->numedges < 3)
 		{
 			Com_Error(ERR_DROP, "%s: Surface with %d edges",
@@ -592,9 +617,9 @@ Mod_LoadMarksurfaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 	{
 		int j;
 		j = LittleShort(in[i]);
-		if (j >= loadmodel->numsurfaces)
+		if (j < 0 || j >= loadmodel->numsurfaces)
 		{
-			Com_Error(ERR_DROP, "%s: bad surface number", __func__);
+			Com_Error(ERR_DROP, "%s: bad surface number %d (max %d)", __func__, j, loadmodel->numsurfaces);
 		}
 		out[i] = loadmodel->surfaces + j;
 	}
@@ -656,12 +681,12 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), sizeof(model_t), 0);
 
-	hunkSize += 1048576; // 1MB extra just in case
 
 	mod->extradata = Hunk_Begin(hunkSize);
 
 	mod->type = mod_brush;
 
+	// load into heap
 	// load into heap
 	Mod_LoadVertexes (mod->name, &mod->vertexes, &mod->numvertexes, mod_base,
 		&header->lumps[LUMP_VERTEXES], 8);
@@ -685,6 +710,7 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadSubmodels (mod, mod_base, &header->lumps[LUMP_MODELS]);
 
 	R_InitSkyBox (mod);
+	Mem_Check("SW Mod_LoadBrushModel: SkyBox");
 }
 
 //=============================================================================
@@ -702,16 +728,31 @@ RE_BeginRegistration(const char *model)
 	char	fullname[MAX_QPATH];
 	cvar_t	*flushmap;
 
+	DC_Debug("%s: !!! Resetting Map & Texture Islands for new level !!!\n", __func__);
+	
+	/* 1. Reset Map/BSP Island (4MB Sequential) */
+	Mem_ClearIsland(map_island);
+	
+	/* 2. Reset Texture Island (6MB Skins/Walls) */
+	Mem_ClearIsland(texture_island);
+	
+	/* 3. Reset renderer temp island (just in case) */
+	Mem_ClearIsland(renderer_temp_island);
+
+	/* 4. Reset global temp island (Spillover) */
+	Mem_ClearIsland(temp_island);
+
+	/* Clear image and model tracking since islands are wiped */
+	Mod_Init();
+	R_ClearImagesLocal();
+	mod_numknown = 0;
+
 	registration_sequence++;
 	r_oldviewcluster = -1;		// force markleafs
 	Com_sprintf (fullname, sizeof(fullname), "maps/%s.bsp", model);
 
 	D_FlushCaches ();
-	// explicitly free the old map if different
-	// this guarantees that mod_known[0] is the world map
-	flushmap = ri.Cvar_Get ("flushmap", "0", 0);
-	if ( strcmp(mod_known[0].name, fullname) || flushmap->value)
-		Mod_Free (&mod_known[0]);
+	
 	r_worldmodel = RE_RegisterModel (fullname);
 	R_NewMap ();
 }

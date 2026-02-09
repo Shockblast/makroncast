@@ -191,10 +191,12 @@ typedef struct
 extern netadr_t net_from;
 extern sizebuf_t net_message;
 
-extern netadr_t master_adr[MAX_MASTERS];    /* address of the master server */
+extern netadr_t *master_adr;    /* address of the master server */
 
-extern server_static_t svs;                 /* persistant server info */
-extern server_t sv;                         /* local server */
+extern server_static_t *svs_ptr;
+#define svs (*svs_ptr)
+extern server_t *sv_ptr;
+#define sv (*sv_ptr)
 
 extern cvar_t *sv_paused;
 extern cvar_t *maxclients;

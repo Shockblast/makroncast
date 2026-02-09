@@ -211,15 +211,15 @@ Huff1TableInit(void)
 		Z_Free(cin.hnodes1);
 	}
 	/* Use short (2 bytes) instead of int (4 bytes) to save 256KB and improve cache efficiency */
-	cin.hnodes1 = Z_TagMalloc(256 * 256 * 2 * sizeof(short), TAG_RENDERER);
+	cin.hnodes1 = Z_TagMalloc(256 * 256 * 2 * sizeof(short), TAG_CINEMATIC);
 	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * sizeof(short));
 
 	/* Accelerate decompression with 8-bit LUT (128KB) */
-	cin.huff_lut1 = Z_TagMalloc(256 * 256 * sizeof(unsigned short), TAG_RENDERER);
+	cin.huff_lut1 = Z_TagMalloc(256 * 256 * sizeof(unsigned short), TAG_CINEMATIC);
 	Mem_Set(cin.huff_lut1, 0, 256 * 256 * sizeof(unsigned short));
 
 	/* Read the entire 64k table at once to heap to avoid stack issues */
-	tbl = Z_TagMalloc(65536, TAG_RENDERER);
+	tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
 	FS_Read(tbl, 65536, cl.cinematic_file);
 
 	for (prev = 0; prev < 256; prev++)
@@ -822,11 +822,11 @@ SCR_PlayCinematic(char *arg)
 	cin.s_channels = LittleLong(cin.s_channels);
 
 	// Allocate reuse buffers (Triple buffering)
-	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
-	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
-	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_RENDERER);
+	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
 	/* 256KB is safe for Dreamcast and avoids reallocations/overflows */
-	cin.compressed_buffer = Z_TagMalloc(256 * 1024, TAG_RENDERER); 
+	cin.compressed_buffer = Z_TagMalloc(256 * 1024, TAG_CINEMATIC); 
 	cin.samples_buffer = Z_TagMalloc(65536, TAG_SOUND); 
 
 	Huff1TableInit();

@@ -26,6 +26,7 @@
 
 
 #include "header/local.h"
+#include "../common/header/memory.h"
 
 #define STOP_EPSILON 0.1
 #define MAX_CLIP_PLANES 5
@@ -532,7 +533,7 @@ typedef struct
 	vec3_t angles;
 } pushed_t;
 
-static pushed_t pushed[MAX_EDICTS], *pushed_p;
+static pushed_t *pushed = NULL, *pushed_p;
 static edict_t *obstacle;
 
 /*
@@ -740,6 +741,13 @@ SV_Physics_Pusher(edict_t *ent)
 	/* make sure all team slaves can move before commiting
 	   any moves or calling any think functions if the move
 	   is blocked, all moved objects will be backed out */
+	if (!pushed) {
+		DC_Debug("%s: Allocating pushed table (%d KB) from globals_island\n", __func__, (int)(sizeof(pushed_t) * MAX_EDICTS / 1024));
+		pushed = Mem_IslandAlloc(globals_island, sizeof(pushed_t) * MAX_EDICTS);
+		if (!pushed)
+			gi.error("SV_Physics_Pusher: Failed to allocate pushed table from globals_island");
+		Mem_Zero(pushed, sizeof(pushed_t) * MAX_EDICTS);
+	}
 	pushed_p = pushed;
 
 	for (part = ent; part; part = part->teamchain)

@@ -3,7 +3,9 @@
  * Soporte solo para IPv4 y loopback
  */
 #include <kos/net.h>
+#include <kos/net.h>
 #include "../../common/header/common.h"
+#include "../../common/header/memory.h"
 #include <errno.h>
 #include <sys/time.h>
 #include <sys/select.h>
@@ -28,7 +30,7 @@ typedef struct {
 	int get, send;
 } loopback_t;
 
-loopback_t loopbacks[2];
+loopback_t *loopbacks = NULL;
 int ip_sockets[2];
 char *multicast_interface = NULL;
 char * NET_ErrorString(void);
@@ -39,10 +41,10 @@ int NET_Socket(char *net_interface, int port, netsrc_t type);
 // Estructura compatible con el estándar de 16 bytes.
 // Dreamcast SH4: El alineamiento a 2-4 bytes es crítico.
 typedef struct {
-	uint8_t  sin_len;    // Offset 0 (KOS usa 1 byte para longitud)
-	uint8_t  sin_family; // Offset 1 (KOS AF_INET es 1)
-	uint16_t sin_port;   // Offset 2-3 (ALINEADO)
-	uint32_t sin_addr;   // Offset 4-7 (ALINEADO)
+	uint8_t  sin_len;     // Offset 0 (KOS usa 1 byte para longitud)
+	uint8_t  sin_family;  // Offset 1 (KOS AF_INET es 1)
+	uint16_t sin_port;    // Offset 2-3 (ALINEADO)
+	uint32_t sin_addr;    // Offset 4-7 (ALINEADO)
 	char	 sin_zero[8]; // Offset 8-15
 } qsockaddr_in;
 
@@ -72,6 +74,15 @@ void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
 }
 
 void NET_Init() {
+	if (!loopbacks)
+	{
+		DC_Debug("%s: Allocating loopbacks (%d KB) from globals_island\n", __func__, (int)(sizeof(loopback_t) * 2 / 1024));
+		loopbacks = Mem_IslandAlloc(globals_island, sizeof(loopback_t) * 2);
+		if (!loopbacks)
+			Sys_Error("NET_Init: Failed to allocate loopbacks from globals_island");
+		Mem_Zero(loopbacks, sizeof(loopback_t) * 2);
+	}
+
 	/* Initialize local address as Loopback */
 	Mem_Set(&net_local_adr, 0, sizeof(net_local_adr));
 	net_local_adr.type = NA_LOOPBACK;

@@ -264,6 +264,8 @@ InitGame(void)
 	g_swap_speed = gi.cvar("g_swap_speed", "1", CVAR_ARCHIVE);
 
 	Mem_Set(&game, 0, sizeof(game));
+	
+	SVCmd_Init();
 
 	InitItems();
 

@@ -123,9 +123,9 @@ extern pixel_t	*vid_colormap;			// 256 * VID_GRADES size
 extern pixel_t	*vid_alphamap;			// 256 * 256 translucency map
 extern byte		*d_16to8table;			// RGB565 to 8bit LUT
 extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
-extern byte vid_colormap_pre_r[16384], vid_colormap_pre_g[16384], vid_colormap_pre_b[16384];
-extern uint16_t vid_colormap_combined[16384]; // [64][256] packed into 15-bit
-extern byte vid_intensity_table[64];
+extern byte *vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
+extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
+extern byte *vid_intensity_table;
 extern byte d_8to24table[256 * 4];
 extern light_t	vid_lightthreshold; // full light distance maximum
 extern char	shift_size;	// shift size in fixed-point
@@ -217,7 +217,6 @@ extern oldrefdef_t	r_refdef;
 #define XCENTERING	(1.0 / 2.0)
 #define YCENTERING	(1.0 / 2.0)
 
-#define BACKFACE_EPSILON	0.01
 
 #define NEAR_CLIP	0.01
 
@@ -579,6 +578,12 @@ extern	int	r_aliasblendcolor;
 
 extern float	aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 
+extern int	r_numallocatededges;
+extern int	r_numallocatedverts;
+extern int	r_numallocatedtriangles;
+extern int	r_numallocatedlights;
+extern int	r_numallocatededgebasespans;
+
 extern qboolean	r_outofsurfaces;
 extern qboolean	r_outofedges;
 extern qboolean	r_outofverts;
@@ -641,6 +646,7 @@ void	R_InitLightingLUTs(void);
 void	R_InitAlphaMap(void);
 void	R_InitImages(void);
 void	R_ShutdownImages(void);
+void	R_ClearImagesLocal (void);
 image_t	*R_FindImage(const char *name, imagetype_t type);
 byte	*Get_BestImageSize(const image_t *image, int *req_width, int *req_height);
 void	R_FreeUnusedImages(void);

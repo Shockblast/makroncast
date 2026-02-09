@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "../common/header/memory.h"
 
 #define HEALTH_IGNORE_MAX 1
 #define HEALTH_TIMED 2
@@ -2586,7 +2587,7 @@ static const gitem_t gameitemlist[] = {
 	{NULL}
 };
 
-gitem_t itemlist[MAX_ITEMS];
+gitem_t *itemlist = NULL;
 
 /*
  * QUAKED item_health (.3 .3 1) (-16 -16 -16) (16 16 16)
@@ -2685,13 +2686,21 @@ SP_item_health_mega(edict_t *self)
 void
 InitItems(void)
 {
-	if (sizeof(gameitemlist) > sizeof(itemlist))
+	if (!itemlist)
+	{
+		DC_Debug("%s: Allocating itemlist (%d KB) from globals_island\n", __func__, (int)(sizeof(gitem_t) * MAX_ITEMS / 1024));
+		itemlist = Mem_IslandAlloc(globals_island, sizeof(gitem_t) * MAX_ITEMS);
+		if (!itemlist)
+			Sys_Error("InitItems: Failed to allocate itemlist from globals_island");
+	}
+
+	if (sizeof(gameitemlist) > (sizeof(gitem_t) * MAX_ITEMS))
 	{
 		gi.error("Defined items more than %d\n", MAX_ITEMS);
 		return;
 	}
 
-	Mem_Set(itemlist, 0, sizeof(itemlist));
+	Mem_Set(itemlist, 0, sizeof(gitem_t) * MAX_ITEMS);
 	Mem_Copy(itemlist, gameitemlist, sizeof(gameitemlist));
 	game.num_items = ARRLEN(gameitemlist) - 1;
 }

@@ -227,7 +227,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		*bitsPerPixel = 32;
 	}
 
-	out = Z_TagMalloc(full_size, TAG_RENDERER);
+	out = Z_TagMalloc(full_size, TAG_RENDER_STATIC);
 	if (!out)
 	{
 		Com_Printf("%s: Can't allocate for %s\n", __func__, name);
@@ -263,7 +263,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		Mem_Set(pix, 255, full_size);
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
-		line = Z_TagMalloc(linesize, TAG_RENDERER);
+		line = Z_TagMalloc(linesize, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += (pcx_width + 1) * 4)
 		{
@@ -290,7 +290,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDERER);
+			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
 
 			if (!(*palette))
 			{
@@ -302,7 +302,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = Z_TagMalloc(bytes_per_line * pcx->color_planes, TAG_RENDERER);
+		line = Z_TagMalloc(bytes_per_line * pcx->color_planes, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -335,7 +335,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDERER);
+			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
 
 			if (!(*palette))
 			{
@@ -366,7 +366,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1);
-		line = Z_TagMalloc(linesize, TAG_RENDERER);
+		line = Z_TagMalloc(linesize, TAG_TEMP);
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
 			data = PCX_RLE_Decode(line, line + linesize,
@@ -386,7 +386,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDERER);
+			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
 
 			if (!(*palette))
 			{
@@ -398,7 +398,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = Z_TagMalloc(bytes_per_line, TAG_RENDERER);
+		line = Z_TagMalloc(bytes_per_line, TAG_TEMP);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -543,11 +543,11 @@ GetPCXPalette (byte **colormap, unsigned *d_8to24table)
 		Com_Printf("WARNING: %s: Couldn't load pics/colormap.pcx, using default grayscale palette.\n", __func__);
 		
 		// Create dummy colormap buffer to avoid crash on free()
-		*colormap = Z_TagMalloc(1, TAG_RENDERER); 
+		*colormap = Z_TagMalloc(1, TAG_RENDER_STATIC); 
 		**colormap = 0;
 
 		// Create dummy palette (grayscale)
-		pal = Z_TagMalloc(768, TAG_RENDERER);
+		pal = Z_TagMalloc(768, TAG_RENDER_STATIC);
 		if (pal) {
 			for (i = 0; i < 256; i++) {
 				pal[i*3+0] = i;

@@ -28,6 +28,7 @@
 #include <errno.h>
 #include "header/client.h"
 #include "input/header/input.h"
+#include "../common/header/memory.h"
 
 void CL_ForwardToServer_f(void);
 void CL_Changing_f(void);
@@ -87,8 +88,8 @@ cvar_t	*gl1_stereo_convergence;
 
 cvar_t *cl_vwep;
 
-client_static_t cls;
-client_state_t cl;
+client_static_t *cls_ptr = NULL;
+client_state_t *cl_ptr = NULL;
 
 /* initialize the entities array to at least this many entities */
 #define ALLOC_ENTITIES_MIN 32
@@ -96,7 +97,7 @@ client_state_t cl;
 centity_t *cl_entities;
 int cl_numentities;
 
-entity_state_t cl_parse_entities[MAX_PARSE_ENTITIES];
+entity_state_t *cl_parse_entities = NULL;
 
 /*Evil hack against too many power screen and power
   shield impact sounds. For example if the player
@@ -574,6 +575,28 @@ CL_CurrentMap_f(void)
 static void
 CL_InitLocal(void)
 {
+	if (!cl_ptr)
+	{
+		DC_Debug("CL_InitLocal: Allocating cl and cls (%db) from globals_island\n", 
+				 (int)(sizeof(client_state_t) + sizeof(client_static_t)));
+		cl_ptr = Mem_IslandAlloc(globals_island, sizeof(client_state_t));
+		cls_ptr = Mem_IslandAlloc(globals_island, sizeof(client_static_t));
+		if (!cl_ptr || !cls_ptr)
+			Sys_Error("CL_InitLocal: Failed to allocate cl/cls from globals_island");
+		Mem_Zero(cl_ptr, sizeof(client_state_t));
+		Mem_Zero(cls_ptr, sizeof(client_static_t));
+	}
+
+	if (!cl_parse_entities)
+	{
+		DC_Debug("CL_InitLocal: Allocating cl_parse_entities (%db) from globals_island\n", 
+				 (int)(MAX_PARSE_ENTITIES * sizeof(entity_state_t)));
+		cl_parse_entities = Mem_IslandAlloc(globals_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+		if (!cl_parse_entities)
+			Sys_Error("CL_InitLocal: Failed to allocate cl_parse_entities from globals_island");
+		Mem_Zero(cl_parse_entities, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+	}
+
 	cls.state = ca_disconnected;
 	cls.realtime = Sys_Milliseconds();
 

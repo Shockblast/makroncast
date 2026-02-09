@@ -61,13 +61,13 @@ void draw_menu(int selected) {
 	bfont_draw_str_vram_fmt(20, y+=20, 1, "==========================");
 	
 	y += 40;
-	
+
 	// Option 0: Software
 	if(selected == 0)
 		bfont_draw_str_vram_fmt(20, y, 1, "-> Software Renderer (Stable)      ");
 	else
 		bfont_draw_str_vram_fmt(20, y, 1, "   Software Renderer (Stable)      ");
-	
+
 	y += 20;
 
 	// Option 1: OpenGL
@@ -78,26 +78,21 @@ void draw_menu(int selected) {
 
 	y += 20;
 
-	// Option 2: Exit
-	if(selected == 2)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> Exit to System    (BIOS)        ");
-	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   Exit to System    (BIOS)        ");
-	
+
 	bfont_draw_str_vram_fmt(20, 400, 1, "D-Pad: Select | A/Start: Launch");
 }
 
 int main(int argc, char **argv) {
 	// Initialize Video
 	vid_set_mode(DM_640x480, PM_RGB565);
-	
+
 	int selected = 0;
-	int num_options = 3;
+	int num_options = 2;
 	int prev_buttons = 0;
-	
+
 	// Initial Draw
 	draw_menu(selected);
-	
+
 	while(1) {
 		MAPLE_FOREACH_BEGIN(MAPLE_FUNC_CONTROLLER, cont_state_t, st)
 			int buttons = st->buttons;
@@ -110,28 +105,27 @@ int main(int argc, char **argv) {
 				if (selected < 0) selected = num_options - 1;
 				draw_menu(selected);
 			}
+
 			if(pressed & CONT_DPAD_DOWN) {
 				selected++;
 				if (selected >= num_options) selected = 0;
 				draw_menu(selected);
 			}
-			
+
 			// Launch
 			if(pressed & (CONT_A | CONT_START)) {
 				if(selected == 0) launch_game(BINARY_SOFT);
 				if(selected == 1) launch_game(BINARY_GL);
-				if(selected == 2) arch_menu(); // Return to DC BIOS/Menu
 			}
-			
+
 			// Legacy Shortcuts (Optional, kept for convenience)
 			if(pressed & CONT_X) launch_game(BINARY_SOFT); // X for Soft
 			if(pressed & CONT_Y) launch_game(BINARY_GL);   // Y for GL
-			if(pressed & CONT_B) arch_menu();              // B for Exit
-			
+
 		MAPLE_FOREACH_END()
-		
+
 		vid_waitvbl();
 	}
-	
+
 	return 0;
 }

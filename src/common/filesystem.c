@@ -91,7 +91,7 @@ typedef struct
 	fsPackFormat_t format;
 } fsPackTypes_t;
 
-fsHandle_t fs_handles[MAX_HANDLES];
+fsHandle_t *fs_handles = NULL;
 fsLink_t *fs_links = NULL;
 fsSearchPath_t *fs_searchPaths = NULL;
 fsSearchPath_t *fs_baseSearchPaths = NULL;
@@ -2140,6 +2140,16 @@ void FS_Stats_f(void)
 void
 FS_InitFilesystem(void)
 {
+	if (!fs_handles)
+	{
+		DC_Debug("FS_InitFilesystem: Allocating %d handles (%db) from globals_island\n", 
+				 MAX_HANDLES, (int)(MAX_HANDLES * sizeof(fsHandle_t)));
+		fs_handles = Mem_IslandAlloc(globals_island, MAX_HANDLES * sizeof(fsHandle_t));
+		if (!fs_handles)
+			Sys_Error("FS_InitFilesystem: Failed to allocate fs_handles from globals_island");
+		Mem_Zero(fs_handles, MAX_HANDLES * sizeof(fsHandle_t));
+	}
+
 	// Register FS commands.
 	Cmd_AddCommand("path", FS_Path_f);
 	Cmd_AddCommand("link", FS_Link_f);

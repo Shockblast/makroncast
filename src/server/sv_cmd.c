@@ -561,7 +561,7 @@ static void
 SV_ServerRecord_f(void)
 {
 	char name[MAX_OSPATH];
-	byte buf_data[32768];
+	byte *buf_data;
 	sizebuf_t buf;
 	int len;
 	int i;
@@ -609,8 +609,16 @@ SV_ServerRecord_f(void)
 	SZ_Init(&svs.demo_multicast, svs.demo_multicast_buf,
 			sizeof(svs.demo_multicast_buf));
 
+	buf_data = Mem_Alloc(32768);
+	if (!buf_data) {
+		Com_Printf("Failed to allocate demo buffer\n");
+		fclose(svs.demofile);
+		svs.demofile = NULL;
+		return;
+	}
+
 	/* write a single giant fake message with all the startup info */
-	SZ_Init(&buf, buf_data, sizeof(buf_data));
+	SZ_Init(&buf, buf_data, 32768);
 
 	/* serverdata needs to go over for all types of servers
 	   to make sure the protocol is right, and to set the gamedir */
@@ -648,6 +656,8 @@ SV_ServerRecord_f(void)
 	len = LittleLong(buf.cursize);
 	fwrite(&len, 4, 1, svs.demofile);
 	fwrite(buf.data, buf.cursize, 1, svs.demofile);
+	
+	Mem_Free(buf_data);
 }
 
 /*

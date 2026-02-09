@@ -51,22 +51,11 @@
 
 /* ================================================================== */
 
-typedef struct sizebuf_s
-{
-	qboolean allowoverflow;     /* if false, do a Com_Error */
-	qboolean overflowed;        /* set to true if the buffer size failed */
-	byte *data;
-	int maxsize;
-	int cursize;
-	int readcount;
-	qboolean read_error;
-} sizebuf_t;
+/* ================================================================== */
 
-void SZ_Init(sizebuf_t *buf, byte *data, int length);
-void SZ_Clear(sizebuf_t *buf);
-void *SZ_GetSpace(sizebuf_t *buf, int length);
-void SZ_Write(sizebuf_t *buf, const void *data, int length);
-void SZ_Print(sizebuf_t *buf, const char *data);  /* strcats onto the sizebuf */
+/* sizebuf_t and SZ_ functions are now in memory.h as static inlines for performance */
+
+/* ================================================================== */
 
 /* ================================================================== */
 
@@ -731,6 +720,7 @@ void Com_BeginRedirect(int target, char *buffer, int buffersize, void (*flush)(i
 void Com_EndRedirect(void);
 void Com_Printf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 void Com_DPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
+void DC_Debug(const char *fmt, ...);
 void Com_VPrintf(int print_level, const char *fmt, va_list argptr); /* print_level is PRINT_ALL or PRINT_DEVELOPER */
 void Com_MDPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 YQ2_ATTR_NORETURN_FUNCPTR void Com_Error(int code, const char *fmt, ...) PRINTF_ATTR(2, 3);

@@ -123,7 +123,7 @@ void Slider_Draw(menuCommon_t *item) {
 
 	if (s->cvarname) s->curvalue = Cvar_VariableValue(s->cvarname);
 	char val_buf[64];
-	Com_sprintf(val_buf, sizeof(val_buf), "%.1f", s->curvalue);
+	Com_sprintf(val_buf, sizeof(val_buf), "%.4f", s->curvalue);
 	Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
 }
 
@@ -270,7 +270,11 @@ menuSound_t Slider_Keydown(menuCommon_t *item, int key) {
 		if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
 		if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
 
-		if (s->cvarname) Cvar_SetValue(s->cvarname, (float)s->curvalue);
+		if (s->cvarname) {
+			char buf[32];
+			Com_sprintf(buf, sizeof(buf), "%.4f", s->curvalue);
+			Cvar_Set(s->cvarname, buf);
+		}
 		return QMS_BEEP;
 	}
 	return QMS_NOTHANDLED;
@@ -617,7 +621,11 @@ static void UI_Precache(void) {
 }
 
 void UI_Init(void) {
-	Com_Printf("Initializing Menu System...\n");
+	static qboolean ui_initialized = false;
+	if (!ui_initialized) {
+		Com_Printf("Initializing Menu System...\n");
+		ui_initialized = true;
+	}
 
 	uis.color.background.u32 = 0x00000080;
 	uis.color.normal.u32 = 0xFFFFFFFF;
@@ -746,7 +754,7 @@ void VID_MenuInit(void) {
 	// keeping this call ensures robustness against any future command list 
 	// corruption or unexpected clearing during mode switches. 
 	// Ideally redundant now, but harmless and safe.
-	UI_Init();
+	// UI_Init();
 
 	// If the menu is currently active (e.g. we are in the Video menu),
 	// ensure the key destination is set to menu so input works immediately.

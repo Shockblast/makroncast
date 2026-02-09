@@ -150,10 +150,13 @@ const byte *Mod_ClusterPVS(int cluster, const model_t *model);
 
 void Mod_Modellist_f(void);
 
+/* Moved to common/header/memory.h as macros */
+#if 0
 void *Hunk_Begin(int maxsize);
 void *Hunk_Alloc(int size);
 int Hunk_End(void);
 void Hunk_Free(void *base);
+#endif
 
 void Mod_FreeAll(void);
 void Mod_Free(model_t *mod);

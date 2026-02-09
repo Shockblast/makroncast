@@ -862,8 +862,8 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 		dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
 
 		/* draw the polygon */
-		if (((psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
-			(!(psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
+		if (((psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
+			(!(psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
 		{
 			if (psurf->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
 			{
@@ -1197,8 +1197,8 @@ R_GetBrushesLighting(void)
 			pplane = surf->plane;
 			dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
 
-			if (((surf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
-				(!(surf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
+			if (((surf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
+				(!(surf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
 			{
 				surf->lmchain_frame = r_framecount;	// don't add this twice to the chain
 				surf->lightmapchain = gl_lms.lightmap_surfaces[surf->lightmaptexturenum];

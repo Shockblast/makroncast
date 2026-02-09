@@ -1110,6 +1110,9 @@ R_RenderView(refdef_t *fd)
 		glFinish();
 	}
 
+	r_cull_epsilon_val = r_cull_epsilon->value;
+	r_backface_epsilon_val = r_backface_epsilon->value;
+
 	R_SetupFrame();
 
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,

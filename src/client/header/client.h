@@ -180,7 +180,8 @@ typedef struct
 	clientinfo_t	baseclientinfo;
 } client_state_t;
 
-extern	client_state_t	cl;
+extern	client_state_t	*cl_ptr;
+#define cl (*cl_ptr)
 
 /* the client_static_t structure is persistant through
    an arbitrary number of server connections */
@@ -258,7 +259,8 @@ typedef struct
 #endif
 } client_static_t;
 
-extern client_static_t	cls;
+extern client_static_t	*cls_ptr;
+#define cls (*cls_ptr)
 
 /* Evil hack against too many power screen and power
    shield impact sounds. For example if the player
@@ -348,7 +350,7 @@ extern	int			cl_numentities;
 centity_t *CL_AllocEntity(int entnum);
 void CL_ClearEntities(void);
 
-extern	entity_state_t	cl_parse_entities[MAX_PARSE_ENTITIES];
+extern	entity_state_t	*cl_parse_entities;
 
 extern	netadr_t	net_from;
 extern	sizebuf_t	net_message;

@@ -19,15 +19,18 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "header/local.h"
+#include "../../../common/header/memory.h"
 
 #define	MAX_RIMAGES	1024
-static image_t		r_images[MAX_RIMAGES];
+static image_t		*r_images = NULL;
 static int		numr_images;
 static int		image_max = 0;
 
-byte vid_colormap_pre_r[16384], vid_colormap_pre_g[16384], vid_colormap_pre_b[16384];
-uint16_t vid_colormap_combined[16384]; // [64][256] packed 15-bit RGB
-byte vid_intensity_table[64]; // Scalar intensity per light grade
+byte *vid_colormap_pre_r = NULL, *vid_colormap_pre_g = NULL, *vid_colormap_pre_b = NULL;
+uint16_t *vid_colormap_combined = NULL; // [64][256] packed 15-bit RGB
+byte *vid_intensity_table = NULL; // Scalar intensity per light grade
+static void R_InitTextures (void);
+void R_InitImages (void);
 
 
 /*
@@ -283,7 +286,12 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	// Fix: Distinguish between UI (TAG_UI) and Level (TAG_TEXTURE)
 	// This was present in makroncast_old and lost in refactor.
 	int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
-	image->pixels[0] = Z_TagMalloc(full_size, allocation_tag);
+	
+	if (type == it_pic)
+		image->pixels[0] = Mem_IslandAlloc(ui_island, full_size);
+	else
+		image->pixels[0] = Mem_IslandAlloc(texture_island, full_size);
+
 	if (!image->pixels[0])
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
@@ -347,10 +355,11 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 		image_t	*image = NULL;
 		byte	*pic8;
 
-		pic8 = Z_TagMalloc(data_size, TAG_TEMP);
+		// Use global temp_island for transient conversion buffers
+		pic8 = Mem_IslandAlloc(temp_island, data_size);
 		if (!pic8)
 		{
-			Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
+			Com_Error(ERR_FATAL, "%s: Can't allocate image from temp_island.", __func__);
 			// code never returns after ERR_FATAL
 			return NULL;
 		}
@@ -388,7 +397,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			}
 
 			// resize image
-			pic32 = Z_TagMalloc(uploadwidth * uploadheight * 4, TAG_TEMP);
+			pic32 = Mem_IslandAlloc(temp_island, uploadwidth * uploadheight * 4);
 			if (ResizeSTB(pic, width, height, pic32, uploadwidth, uploadheight))
 			{
 				R_Convert32To8bit(pic32, pic8, uploadwidth * uploadheight, type != it_wall);
@@ -427,7 +436,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			byte *scaled = NULL;
 			image_t	*image;
 
-			scaled = Z_TagMalloc(width * height * 4, TAG_TEMP);
+			scaled = Mem_IslandAlloc(temp_island, width * height * 4);
 			if (!scaled)
 				return NULL;
 
@@ -468,7 +477,11 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			// Com_Printf("Applying mip reduction (level %d) to %s\n", mip, name);
 			int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
 
-			scaled = Z_TagMalloc(new_width * new_height, allocation_tag);
+			if (type == it_pic)
+				scaled = Mem_IslandAlloc(ui_island, new_width * new_height);
+			else
+				scaled = Mem_IslandAlloc(texture_island, new_width * new_height);
+
 			if (!scaled) return NULL;
 
 			// Special Debug Mode: Solid Color (Average)
@@ -689,10 +702,107 @@ R_FreeUnusedImages (void)
 			continue; // free texture
 		if (image->type == it_pic)
 			continue; // don't free pics
-		// free it
-		Z_Free (image->pixels[0]); // the other mip levels just follow
+		
+		// Z_Free (image->pixels[0]); // No longer needed, island is cleared per map
 		Mem_Zero(image, sizeof(*image));
 	}
+}
+
+void
+R_InitImages (void)
+{
+	unsigned char * table16to8;
+
+	if (r_images)
+		return;
+
+	DC_Debug("%s: Allocating image and colormap tables from globals_island\n", __func__);
+	
+	r_images = Mem_IslandAlloc(globals_island, sizeof(image_t) * MAX_RIMAGES);
+	vid_colormap_pre_r = Mem_IslandAlloc(globals_island, 16384);
+	vid_colormap_pre_g = Mem_IslandAlloc(globals_island, 16384);
+	vid_colormap_pre_b = Mem_IslandAlloc(globals_island, 16384);
+	vid_colormap_combined = Mem_IslandAlloc(globals_island, 16384 * 2);
+	vid_intensity_table = Mem_IslandAlloc(globals_island, 64);
+	
+	if (!r_images || !vid_colormap_pre_r || !vid_colormap_combined || !vid_intensity_table)
+		Sys_Error("R_InitImages: Failed to allocate global tables from globals_island");
+
+	Mem_Zero(r_images, sizeof(image_t) * MAX_RIMAGES);
+	Mem_Zero(vid_colormap_pre_r, 16384);
+	Mem_Zero(vid_colormap_pre_g, 16384);
+	Mem_Zero(vid_colormap_pre_b, 16384);
+	Mem_Zero(vid_colormap_combined, 16384 * 2);
+	Mem_Zero(vid_intensity_table, 64);
+	
+	image_max = MAX_RIMAGES;
+	registration_sequence = 1;
+
+	if ( d_16to8table )
+		d_16to8table = NULL;
+
+	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
+	if ( !table16to8 )
+	{
+		DC_Debug("WARN: pics/16to8.dat not found!\n");
+	}
+	else
+	{
+		d_16to8table = Mem_IslandAlloc(renderer_island, 0x10000);
+		if (!d_16to8table)
+			Sys_Error("Couldn't allocate d_16to8table from renderer_island");
+		Mem_Copy(d_16to8table, table16to8, 0x10000);
+		ri.FS_FreeFile(table16to8);
+	}
+
+	if ( d_32768to8table )
+		d_32768to8table = NULL;
+
+	d_32768to8table = Mem_IslandAlloc(renderer_island, 32768);
+	if (!d_32768to8table)
+		Sys_Error("Couldn't allocate d_32768to8table from renderer_island");
+
+	if (d_16to8table)
+	{
+		int i;
+		for (i = 0; i < 32768; i++) {
+			int r5 = i & 31;
+			int g5 = (i >> 5) & 31;
+			int b5 = (i >> 10) & 31;
+			int g6 = (g5 << 1) | (g5 >> 4);
+			int idx16 = r5 | (g6 << 5) | (b5 << 11);
+			d_32768to8table[i] = d_16to8table[idx16];
+		}
+	}
+
+	R_InitTextures ();
+}
+
+void
+R_ClearImagesLocal (void)
+{
+	int i, j = 0;
+	
+	if (!r_images)
+		R_InitImages();
+
+	DC_Debug("%s: Filtering %d images to keep only PICS.\n", __func__, numr_images);
+	
+	for (i = 0; i < numr_images; i++)
+	{
+		if (r_images[i].type == it_pic)
+		{
+			if (i != j)
+				Mem_Copy(&r_images[j], &r_images[i], sizeof(image_t));
+			j++;
+		}
+	}
+	
+	numr_images = j;
+	if (numr_images < MAX_RIMAGES)
+		Mem_Zero(&r_images[numr_images], sizeof(image_t) * (MAX_RIMAGES - numr_images));
+		
+	DC_Debug("%s: Done. %d PICS preserved.\n", __func__, numr_images);
 }
 
 void
@@ -707,9 +817,8 @@ R_FreeAllImages (void)
 			continue; // free texture
 		if (image->type == it_pic)
 			continue; // don't free pics
-		// free it
-		if (image->pixels[0])
-			Z_Free (image->pixels[0]); // the other mip levels just follow
+		
+		// Z_Free (image->pixels[0]); // Island cleared
 		Mem_Zero(image, sizeof(*image));
 	}
 }
@@ -805,77 +914,6 @@ R_InitTextures (void)
 	R_InitNoTexture();
 	/* empty white texture for r_lightmap = 1*/
 	R_InitWhiteTexture();
-}
-
-/*
-===============
-R_InitImages
-===============
-*/
-void
-R_InitImages (void)
-{
-	unsigned char * table16to8;
-	registration_sequence = 1;
-	image_max = 0;
-
-	if ( d_16to8table )
-	{
-		Z_Free(d_16to8table);
-		d_16to8table = NULL;
-	}
-
-	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
-
-	if ( !table16to8 )
-	{
-		Com_Error(ERR_FATAL, "%s: Couldn't load pics/16to8.dat", __func__);
-		// code never returns after ERR_FATAL
-		return;
-	}
-
-	if ( d_16to8table )
-	{
-		Z_Free(d_16to8table);
-		d_16to8table = NULL;
-	}
-
-	d_16to8table = Z_TagMalloc(0x10000, TAG_RENDERER);
-	if ( !d_16to8table )
-	{
-		Com_Error(ERR_FATAL, "%s: Couldn't allocate memory for d_16to8table", __func__);
-		// code never returns after ERR_FATAL
-		return;
-	}
-	Mem_Copy(d_16to8table, table16to8, 0x10000);
-	ri.FS_FreeFile((void *)table16to8);
-
-	// Build 15-bit table (32KB) from 16-bit table
-	if ( d_32768to8table )
-	{
-		Z_Free(d_32768to8table);
-		d_32768to8table = NULL;
-	}
-
-	d_32768to8table = Z_TagMalloc(32768, TAG_TEXTURE);
-	if (!d_32768to8table) {
-		Com_Error(ERR_FATAL, "%s: Can't alloc d_32768to8table", __func__);
-	}
-	int i;
-	for (i = 0; i < 32768; i++) {
-		// Index i is RGB555: R(5) | G(5)<<5 | B(5)<<10
-		int r5 = i & 31;
-		int g5 = (i >> 5) & 31;
-		int b5 = (i >> 10) & 31;
-
-		// Map to 5-6-5 (d_16to8table expects 5-6-5)
-		int g6 = (g5 << 1) | (g5 >> 4); // Scale 5->6 bits
-
-		int idx16 = r5 | (g6 << 5) | (b5 << 11);
-		d_32768to8table[i] = d_16to8table[idx16];
-	}
-
-	R_InitTextures ();
 }
 
 /*

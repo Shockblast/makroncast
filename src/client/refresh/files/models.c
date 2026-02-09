@@ -144,6 +144,19 @@ Mod_LoadMD2 (const char *mod_name, const void *buffer, int modfilelen,
 		{
 			pouttri[i].index_xyz[j] = LittleShort (pintri[i].index_xyz[j]);
 			pouttri[i].index_st[j] = LittleShort (pintri[i].index_st[j]);
+
+			if (pouttri[i].index_xyz[j] < 0 || pouttri[i].index_xyz[j] >= pheader->num_xyz)
+			{
+				Com_Printf("%s: model %s has bad index_xyz %d (num_xyz=%d)\n",
+						__func__, mod_name, pouttri[i].index_xyz[j], pheader->num_xyz);
+				pouttri[i].index_xyz[j] = 0;
+			}
+			if (pouttri[i].index_st[j] < 0 || pouttri[i].index_st[j] >= pheader->num_st)
+			{
+				Com_Printf("%s: model %s has bad index_st %d (num_st=%d)\n",
+						__func__, mod_name, pouttri[i].index_st[j], pheader->num_st);
+				pouttri[i].index_st[j] = 0;
+			}
 		}
 	}
 
@@ -174,10 +187,41 @@ Mod_LoadMD2 (const char *mod_name, const void *buffer, int modfilelen,
 	//
 	pincmd = (int *) ((byte *)pinmodel + pheader->ofs_glcmds);
 	poutcmd = (int *) ((byte *)pheader + pheader->ofs_glcmds);
-	for (i=0; i < pheader->num_glcmds; i++)
+	
+	i = 0;
+	while (i < pheader->num_glcmds)
 	{
-		poutcmd[i] = LittleLong (pincmd[i]);
+		int count = LittleLong(pincmd[i]);
+		poutcmd[i] = count;
+		i++;
+
+		if (!count)
+			break;
+
+		if (count < 0)
+			count = -count;
+
+		while (count--)
+		{
+			if (i + 3 > pheader->num_glcmds)
+			{
+				Com_Printf("%s: model %s has truncated glcmds\n", __func__, mod_name);
+				goto done_glcmds;
+			}
+			((float *)poutcmd)[i] = LittleFloat(((float *)pincmd)[i]);
+			((float *)poutcmd)[i+1] = LittleFloat(((float *)pincmd)[i+1]);
+			int index = LittleLong(pincmd[i+2]);
+			if (index < 0 || index >= pheader->num_xyz)
+			{
+				Com_Printf("%s: model %s has bad glcmd index %d (num_xyz=%d)\n",
+						__func__, mod_name, index, pheader->num_xyz);
+				index = 0;
+			}
+			poutcmd[i+2] = index;
+			i += 3;
+		}
 	}
+done_glcmds:
 
 	if (poutcmd[pheader->num_glcmds-1] != 0)
 	{
@@ -368,10 +412,13 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 	int numleafs, mnode_t **nodes, int *numnodes, const byte *mod_base,
 	const lump_t *l)
 {
-	int	r_leaftovis[MAX_MAP_LEAFS], r_vistoleaf[MAX_MAP_LEAFS];
+	int	*r_leaftovis, *r_vistoleaf;
 	int	i, count, numvisleafs;
 	dnode_t	*in;
 	mnode_t	*out;
+
+	r_leaftovis = Mem_AllocTagged(MAX_MAP_LEAFS * sizeof(int), TAG_TEMP);
+	r_vistoleaf = Mem_AllocTagged(MAX_MAP_LEAFS * sizeof(int), TAG_TEMP);
 
 	in = (void *)(mod_base + l->fileofs);
 
@@ -443,6 +490,9 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 
 	numvisleafs = 0;
 	Mod_NumberLeafs (leafs, *nodes, r_leaftovis, r_vistoleaf, &numvisleafs);
+
+	Mem_Free(r_leaftovis);
+	Mem_Free(r_vistoleaf);
 }
 
 /*
@@ -586,7 +636,15 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 		next = LittleLong (in->nexttexinfo);
 		if (next > 0)
 		{
-			out->next = *texinfo + next;
+			if (next >= count)
+			{
+				Com_Printf("%s: %s has bad nexttexinfo %d (count=%d)\n", __func__, name, next, count);
+				out->next = NULL;
+			}
+			else
+			{
+				out->next = *texinfo + next;
+			}
 		}
 		else
 		{

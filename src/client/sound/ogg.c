@@ -136,7 +136,7 @@ OGG_InitTrackList(void)
 	{
 		if (ogg_tracks[i] != NULL)
 		{
-			free(ogg_tracks[i]);
+			Z_Free(ogg_tracks[i]);
 			ogg_tracks[i] = NULL;
 		}
 	}
@@ -202,7 +202,8 @@ OGG_InitTrackList(void)
 			{
 				int i;
 
-				ogg_tracks[2] = strdup(testFileName);
+				ogg_tracks[2] = Z_TagMalloc((int)strlen(testFileName) + 1, TAG_SOUND);
+				strcpy(ogg_tracks[2], testFileName);
 
 				for(i = 3; i < MAX_NUM_OGGTRACKS; ++i)
 				{
@@ -210,7 +211,8 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						ogg_tracks[i] = strdup(testFileName);
+						ogg_tracks[i] = Z_TagMalloc((int)strlen(testFileName) + 1, TAG_SOUND);
+						strcpy(ogg_tracks[i], testFileName);
 						ogg_maxfileindex = i;
 					}
 				}
@@ -234,7 +236,8 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						ogg_tracks[i] = strdup(testFileName);
+						ogg_tracks[i] = Z_TagMalloc((int)strlen(testFileName) + 1, TAG_SOUND);
+						strcpy(ogg_tracks[i], testFileName);
 						ogg_maxfileindex = i;
 					}
 				}
@@ -258,7 +261,8 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						ogg_tracks[i] = strdup(testFileName);
+						ogg_tracks[i] = Z_TagMalloc((int)strlen(testFileName) + 1, TAG_SOUND);
+						strcpy(ogg_tracks[i], testFileName);
 						ogg_maxfileindex = i;
 					}
 				}

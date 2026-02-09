@@ -34,6 +34,7 @@
 #include <arch/timer.h>
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
+#include "../../common/header/memory.h"
 #include "../../game/header/game.h"
 
 // No stdin/terminal in Dreamcast
@@ -100,9 +101,25 @@ void Sys_Quit(void)
 	arch_exit(); /* Return to loader/BIOS */
 }
 
+static void Mem_DumpMap_f(void)
+{
+	Mem_DumpMap();
+}
+
+static void Mem_Stats_f(void)
+{
+	Mem_Stats();
+}
+
 void Sys_Init(void)
 {
 	DC_Debug("DEBUG: Sys_Init called. Initializing system...\n");
+	
+	// Redirect ramcast logs to Com_Printf and add command
+	Mem_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
+	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
+	Cmd_AddCommand("mem_stats", Mem_Stats_f);
+
 	Cmd_AddCommand("reboot", Sys_Reboot);
 
 	// Maple devices initialization

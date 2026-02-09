@@ -76,7 +76,7 @@ CopyFile(char *src, char *dst)
 {
 	FILE *f1, *f2;
 	size_t l;
-	byte buffer[65536];
+	byte *buffer;
 
 	Com_DPrintf("CopyFile (%s, %s)\n", src, dst);
 
@@ -95,9 +95,16 @@ CopyFile(char *src, char *dst)
 		return;
 	}
 
+	buffer = Mem_Alloc(65536);
+	if (!buffer) {
+		fclose(f1);
+		fclose(f2);
+		return;
+	}
+
 	while (1)
 	{
-		l = fread(buffer, 1, sizeof(buffer), f1);
+		l = fread(buffer, 1, 65536, f1);
 
 		if (!l)
 		{
@@ -107,6 +114,7 @@ CopyFile(char *src, char *dst)
 		fwrite(buffer, 1, l, f2);
 	}
 
+	Mem_Free(buffer);
 	fclose(f1);
 	fclose(f2);
 }

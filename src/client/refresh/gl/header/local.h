@@ -63,7 +63,6 @@ void GL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
 #define BLOCK_HEIGHT 128
 #define SCRAP_WIDTH (BLOCK_WIDTH * 2)
 #define SCRAP_HEIGHT (BLOCK_HEIGHT * 2)
-#define BACKFACE_EPSILON 0.01
 #define LIGHTMAP_BYTES 4
 #define MAX_TEXTURE_UNITS 2
 #define GL_LIGHTMAP_FORMAT GL_RGBA

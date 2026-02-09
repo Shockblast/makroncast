@@ -140,7 +140,7 @@ CopyString(const char *in)
 {
 	char *out;
 
-	out = Z_Malloc((int)strlen(in) + 1);
+	out = Z_TagMalloc((int)strlen(in) + 1, TAG_VAR);
 	Q_strlcpy(out, in, strlen(in) + 1);
 	return out;
 }

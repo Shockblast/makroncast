@@ -25,7 +25,9 @@
  */
 
 #include "header/client.h"
+#include "header/client.h"
 #include "sound/header/local.h"
+#include "../common/header/memory.h"
 
 typedef enum
 {
@@ -48,7 +50,7 @@ typedef struct
 #define MAX_BEAMS 64
 #define MAX_LASERS 64
 
-static explosion_t cl_explosions[MAX_EXPLOSIONS];
+static explosion_t *cl_explosions = NULL;
 
 typedef struct
 {
@@ -60,8 +62,8 @@ typedef struct
 	vec3_t start, end;
 } beam_t;
 
-static beam_t cl_beams[MAX_BEAMS];
-static beam_t cl_heatbeams[MAX_BEAMS];
+static beam_t *cl_beams = NULL;
+static beam_t *cl_heatbeams = NULL;
 
 typedef struct
 {
@@ -69,7 +71,7 @@ typedef struct
 	int endtime;
 } laser_t;
 
-static laser_t cl_lasers[MAX_LASERS];
+static laser_t *cl_lasers = NULL;
 
 static cl_sustain_t cl_sustains[MAX_SUSTAINS];
 
@@ -346,11 +348,23 @@ CL_ClearTEntModelVars(void)
 void
 CL_ClearTEnts(void)
 {
-	Mem_Set(cl_beams, 0, sizeof(cl_beams));
-	Mem_Set(cl_explosions, 0, sizeof(cl_explosions));
-	Mem_Set(cl_lasers, 0, sizeof(cl_lasers));
 
-	Mem_Set(cl_heatbeams, 0, sizeof(cl_heatbeams));
+	if (!cl_explosions) {
+		DC_Debug("CL_ClearTEnts: Allocating TEnt arrays from globals_island\n");
+		cl_explosions = Mem_IslandAlloc(globals_island, sizeof(explosion_t) * MAX_EXPLOSIONS);
+		cl_beams = Mem_IslandAlloc(globals_island, sizeof(beam_t) * MAX_BEAMS);
+		cl_heatbeams = Mem_IslandAlloc(globals_island, sizeof(beam_t) * MAX_BEAMS);
+		cl_lasers = Mem_IslandAlloc(globals_island, sizeof(laser_t) * MAX_LASERS);
+
+		if (!cl_explosions || !cl_beams || !cl_heatbeams || !cl_lasers)
+			Sys_Error("CL_ClearTEnts: Failed to allocate TEnt arrays");
+	}
+
+	Mem_Set(cl_beams, 0, sizeof(beam_t) * MAX_BEAMS);
+	Mem_Set(cl_explosions, 0, sizeof(explosion_t) * MAX_EXPLOSIONS);
+	Mem_Set(cl_lasers, 0, sizeof(laser_t) * MAX_LASERS);
+	
+	Mem_Set(cl_heatbeams, 0, sizeof(beam_t) * MAX_BEAMS);
 	Mem_Set(cl_sustains, 0, sizeof(cl_sustains));
 
 	CL_ClearTEntModelVars();

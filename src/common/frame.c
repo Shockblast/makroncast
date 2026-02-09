@@ -255,9 +255,6 @@ Qcommon_Init(int argc, char **argv)
 	// Add and execute configuration files.
 	Qcommon_ExecConfigs(true);
 
-	// Memory statistics.
-	Cmd_AddCommand("mem_stats", Mem_Stats);
-
 	// cvars
 
 	cl_maxfps = Cvar_Get("cl_maxfps", "-1", CVAR_ARCHIVE);

@@ -28,17 +28,48 @@
 #include <kos.h>
 #include <kos/dbgio.h>
 #include <stdlib.h>
-#include <malloc.h>
 #include <string.h>
 
 #include "../../common/header/common.h"
+#include <dc/pvr.h>
+#include <dc/maple/controller.h>
+#include <dc/sound/sound.h>
 
+#include "../../common/header/metrics.h"
+#include "../../common/header/memory.h"
+
+/* Global Memory Islands */
+mem_island_t sys_island;
+mem_island_t map_island;
+mem_island_t renderer_island;
+mem_island_t framebuffer_island;
+mem_island_t renderer_temp_island;
+mem_island_t surface_cache_island;
+mem_island_t texture_island;
+mem_island_t ui_island;
+mem_island_t temp_island;
+mem_island_t cinematic_island;
+mem_island_t sound_island;
+mem_island_t model_island;
+mem_island_t libs_island;
+mem_island_t client_island;
+mem_island_t cvar_island;
+mem_island_t cmd_island;
+mem_island_t var_island;
+mem_island_t game_island;
+mem_island_t level_island;
+mem_island_t managed_island;
+mem_island_t stack_island;     /* Island for the main thread stack */
+mem_island_t globals_island;   /* Island for converted global arrays */
+
+// [DC] Game Thread attributes
 typedef struct {
 	int argc;
 	char **argv;
 } game_args_t;
 
 void DC_Debug(const char *fmt, ...);
+extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
 // Initialize KallistiOS flags in global scope to be visible at startup
 // Removed INIT_DEFAULT to prevent potential implicit video initialization
@@ -112,6 +143,133 @@ int main(int argc, char **argv)
 	dbgio_init();
 	dbgio_dev_select("scif");
 
+	// Disable output buffer (stdout/stderr) so messages
+	// appear immediately in the SCIF console.
+	setbuf(stdout, NULL);
+	setbuf(stderr, NULL);
+
+	/* 0. Protect Binary and Stack regions */
+	size_t stack_size = MEM_KB(768);
+	size_t safety_margin = MEM_KB(128); // 128KB margin for KOS main thread. Reclaims ~900KB.
+
+	// Initialize ramcast memory system
+	Mem_SetStackSafetyMargin(safety_margin);
+	Mem_Init();
+
+	/* --- LAYER 1: STATIC DATA (Never cleared) --- */
+
+	/* Create Stack Island to monitor health */
+	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
+
+	/* Globals Island: Centralizing fixed chunks from BSS */
+	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(1) + MEM_KB(512), TAG_GLOBALS, ISL_STATIC);
+
+	/* System Pool (512KB) - FS Cache and internal buffers */
+	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
+	
+	/* RenderPersist: Truly persistent data (Colormaps, Gamma tables, etc). */
+	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(1), TAG_RENDER_STATIC, ISL_STATIC);
+	
+	/* UIPool: Persistent pics, fonts and icons (never cleared) */
+	ui_island = Mem_CreateIsland("UIPool", MEM_MB(1), TAG_UI, ISL_STATIC);
+
+	/* Cvar and Cmd Pools */
+	cvar_island = Mem_CreateIsland("CvarPool", MEM_KB(128), TAG_CVAR, ISL_STATIC);
+	cmd_island = Mem_CreateIsland("CmdPool", MEM_KB(128), TAG_CMD, ISL_STATIC);
+	libs_island = Mem_CreateIsland("LibsPool", MEM_KB(128), TAG_LIBS, ISL_STATIC);
+
+	if (!stack_island || !sys_island || !renderer_island || !ui_island || !globals_island || !cvar_island || !cmd_island || !libs_island) {
+		DC_Debug("CRITICAL ERROR: Could not create Static Layer Islands.\n");
+		return -1;
+	}
+
+	/* --- LAYER 2: TRANSIENT DATA (Cleared per level) --- */
+
+	/* Map Island (4MB) - Map/BSP data */
+	map_island = Mem_CreateSequentialIsland("MapPool", MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
+	
+	/* ModelPool: External and Alias models (per-map) */
+	model_island = Mem_CreateIsland("ModelPool", MEM_MB(2), TAG_MODEL, ISL_TRANSIENT);
+
+	/* Texture: Per-map textures (cleared per map) */
+	texture_island = Mem_CreateIsland("TexturePool", MEM_MB(3) + MEM_KB(512), TAG_TEXTURE, ISL_TRANSIENT);
+	
+	/* SoundPool: SFX sample cache */
+	sound_island = Mem_CreateIsland("SoundPool", MEM_MB(1), TAG_SOUND, ISL_TRANSIENT);
+
+	/* ClientPool: Client-side game state */
+	client_island = Mem_CreateIsland("ClientPool", MEM_KB(512), TAG_CLIENT, ISL_TRANSIENT);
+
+	/* RenderTemp: Dedicated for map-specific working buffers (Edges, Surfs). */
+	renderer_temp_island = Mem_CreateIsland("RenderTemp", MEM_MB(1), TAG_RENDER_TEMP, ISL_TRANSIENT);
+	
+	/* SurfaceCache: Dedicated island for the custom Quake 2 surface cache allocator. */
+	surface_cache_island = Mem_CreateIsland("SurfaceCache", MEM_MB(2) + MEM_KB(512), TAG_SURFACE_CACHE, ISL_TRANSIENT);
+	
+	/* Cinematic Pool (1MB) - Pre-allocated for RoQ playback */
+	cinematic_island = Mem_CreateIsland("CinematicPool", MEM_MB(1), TAG_CINEMATIC, ISL_TRANSIENT);
+
+	/* Game and Level Pools: For game module allocations */
+	game_island = Mem_CreateIsland("GamePool", MEM_MB(2), TAG_GAME, ISL_STATIC);
+	level_island = Mem_CreateIsland("LevelPool", MEM_MB(1), TAG_LEVEL, ISL_TRANSIENT);
+
+	/* VarPool: Small volatile strings/vars */
+	var_island = Mem_CreateIsland("VarPool", MEM_KB(64), TAG_VAR, ISL_TRANSIENT);
+
+	if (!map_island || !model_island || !texture_island || !sound_island || !client_island || 
+	    !renderer_temp_island || !surface_cache_island || !cinematic_island || !game_island || 
+	    !level_island || !var_island) {
+		DC_Debug("CRITICAL ERROR: Could not create Transient Layer Islands.\n");
+		return -1;
+	}
+
+	/* --- LAYER 3: VOLATILE / EMERGENCY (Cleared on res-change or overflow) --- */
+
+	/* FramebufferPool: Dedicated for resolution-dependent buffers (FB, ZB). */
+	framebuffer_island = Mem_CreateIsland("FramebufferPool", MEM_MB(2), TAG_FRAMEBUFFER, ISL_TRANSIENT);
+
+	/* Global Temp Island (1MB) - General transients & fallback spillover */
+	temp_island = Mem_CreateIsland("TempPool", MEM_MB(1), TAG_TEMP, ISL_TRANSIENT);
+
+	if (!framebuffer_island || !temp_island) {
+		DC_Debug("CRITICAL ERROR: Could not create Volatile Layer Islands.\n");
+		return -1;
+	}
+
+	/* Link Fallbacks: If specialized islands fill up, they spill into Temp */
+	Mem_SetFallback(model_island, temp_island);
+	Mem_SetFallback(texture_island, temp_island);
+	Mem_SetFallback(sound_island, temp_island);
+	Mem_SetFallback(renderer_temp_island, temp_island);
+	Mem_SetFallback(surface_cache_island, temp_island);
+	Mem_SetFallback(framebuffer_island, temp_island);
+	Mem_SetFallback(cinematic_island, temp_island);
+	Mem_SetFallback(level_island, temp_island);
+
+	/* --- LAYER 4: MANAGED HEAP (REMAINDER) --- */
+	/* Total allocated in islands: ~28.5MB. */
+	/* Managed Heap safely using 1.5MB. Total ~30MB. Binary + OS = ~2MB. */
+	Mem_InitManagedHeap(MEM_MB(1) + MEM_KB(512));
+	
+	/* 
+	 * Stack Pointer Allocation:
+	 * We now allocate the stack buffer directly from our monitored island.
+	 */
+	void *thread_stack = Mem_IslandAlloc(stack_island, stack_size);
+	if (!thread_stack) {
+		DC_Debug("CRITICAL ERROR: Could not allocate stack from StackPool.\n");
+		return -1;
+	}
+
+	/* FS Cache remains in SystemPool */
+	void *fs_cache = Mem_IslandAlloc(sys_island, MEM_KB(256));
+	if (!fs_cache) {
+		DC_Debug("CRITICAL ERROR: Could not allocate FS Cache.\n");
+		return -1;
+	}
+
+	Mem_DumpMap(); // Output the complete memory layout to console
+
 	// Force arguments for Dreamcast.
 	char *dc_argv[] = {
 		"quake2",
@@ -122,23 +280,18 @@ int main(int argc, char **argv)
 	int dc_argc = 0;
 	while(dc_argv[dc_argc]) { dc_argc++; }
 
-	// Disable output buffer (stdout/stderr) so messages
-	// appear immediately in the SCIF console without waiting for the block to fill.
-	setbuf(stdout, NULL);
-	setbuf(stderr, NULL);
 	DC_Debug("DEBUG: KallistiOS initialized. SCIF output active. Starting thread...\n");
 
 	//timer_spin_sleep(100); // Safe pause (busy loop) to give the emulator time to show the log
 
-	// Create a thread with a larger stack (768KB) to run the game
-	// The default main thread stack (32KB) is too small for Quake 2.
-	// 768KB is a safer value to prevent stack overflows.
+	// Create a thread with the managed stack
 	kthread_attr_t attr;
 	DC_Debug("DEBUG: Setting up thread attributes...\n");
-	Mem_Set(&attr, 0, sizeof(attr)); // IMPORTANT: Clears garbage to prevent the thread from being 'detached'
+	Mem_Set(&attr, 0, sizeof(attr)); 
 	
-	attr.prio = PRIO_DEFAULT; // Initialize manually.
-	attr.stack_size = 768 * 1024; // Minimum safe stack size in bytes.
+	attr.prio = PRIO_DEFAULT;
+	attr.stack_size = stack_size;
+	attr.stack_ptr = thread_stack; // Pass BASE address to KOS (it calculates Top internally)
 	attr.label = "Quake2";
 
 	game_args_t args = { dc_argc, dc_argv };

@@ -25,6 +25,9 @@
  */
 
 #include "../ref_shared.h"
+#include "../../../common/header/memory.h"
+
+static YQ2_ALIGNAS_TYPE(int) byte *decompressed = NULL;
 
 
 /*
@@ -35,9 +38,16 @@ Mod_DecompressVis
 const byte *
 Mod_DecompressVis(const byte *in, int row)
 {
-	YQ2_ALIGNAS_TYPE(int) static byte decompressed[MAX_MAP_LEAFS / 8];
 	int c;
 	byte *out;
+
+	if (!decompressed)
+	{
+		DC_Debug("%s: Allocating decompressed buffer (%d KB) from globals_island\n", __func__, (int)(MAX_MAP_LEAFS/8 / 1024));
+		decompressed = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
+		if (!decompressed)
+			Sys_Error("Mod_DecompressVis: Failed to allocate decompressed buffer");
+	}
 
 	out = decompressed;
 
@@ -52,17 +62,34 @@ Mod_DecompressVis(const byte *in, int row)
 	{
 		if (*in)
 		{
-			*out++ = *in++;
+			if (out - decompressed < (MAX_MAP_LEAFS / 8))
+			{
+				*out++ = *in++;
+			}
+			else
+			{
+				in++;
+				Com_DPrintf("warning: Mod_DecompressVis overrun (*in)\n");
+			}
 			continue;
 		}
 
 		c = in[1];
 		in += 2;
 
-		Mem_Zero(out, c);
-		out += c;
+		if ((out - decompressed) + c > (MAX_MAP_LEAFS / 8))
+		{
+			c = (MAX_MAP_LEAFS / 8) - (out - decompressed);
+			Com_DPrintf("warning: Mod_DecompressVis overrun (zero)\n");
+		}
+
+		if (c > 0)
+		{
+			Mem_Zero(out, c);
+			out += c;
+		}
 	}
-	while (out - decompressed < row);
+	while (out - decompressed < row && out - decompressed < (MAX_MAP_LEAFS / 8));
 
 	return decompressed;
 }

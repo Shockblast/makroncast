@@ -1048,7 +1048,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 	/* check for position test special case */
 	if ((start[0] == end[0]) && (start[1] == end[1]) && (start[2] == end[2]))
 	{
-		int leafs[1024];
+		static int leafs[1024];
 		int i, numleafs;
 		vec3_t c1, c2;
 		int topnode;

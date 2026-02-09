@@ -610,7 +610,7 @@ typedef struct
 } field_t;
 
 extern field_t fields[];
-extern gitem_t itemlist[];
+extern gitem_t *itemlist;
 
 /* player/client.c */
 void ClientBegin(edict_t *ent);
@@ -794,6 +794,7 @@ void player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 
 /* g_svcmds.c */
 void ServerCommand(void);
+void SVCmd_Init(void);
 qboolean SV_FilterPacket(char *from);
 
 /* p_view.c */

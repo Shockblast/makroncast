@@ -1,124 +1,166 @@
-#ifndef DC_MEMORY_H
-#define DC_MEMORY_H
-
-#include <stddef.h>
-
-struct sizebuf_s; /* Forward declaration */
-
 /*
- * Memory limits in MB. 
- */
-#ifdef DC_RAM_32MB
-	#define MEM_TOTAL_SIZE_MB	32
-	#define MEM_FAST_REGION_MB	26
-	#define MEM_HUNK_REGION_MB	0
-	#define HUNK_MAX_ALLOC_MB	4
-#else
-	#define MEM_TOTAL_SIZE_MB	16
-	#define MEM_FAST_REGION_MB	10
-	#define MEM_HUNK_REGION_MB	0
-	#define HUNK_MAX_ALLOC_MB	4
-#endif
-
-typedef enum {
-	MEM_TYPE_FAST,  /* Small, frequent allocations (replacement for Z_Malloc) */
-	MEM_TYPE_HUNK   /* Large, persistent blocks (replacement for Hunk_Alloc) */
-} mem_type_t;
-
-/*
- * Memory Tags
- */
-#define TAG_NONE			0
-#define TAG_UI				1
-#define TAG_MODEL			2
-#define TAG_MAP				3
-#define TAG_TEXTURE			4
-#define TAG_FILESYSTEM		5
-#define TAG_RENDERER		6
-#define TAG_SOUND			7
-#define TAG_CMD				8
-#define TAG_CVAR			9
-#define TAG_LIBS			10
-#define TAG_CLIENT			11
-#define TAG_TEMP			12
-
-/*
- Memory tags from game module (local.h)
- Dont touch!
-*/
-#define TAG_GAME			765 /* persists until DLL unload */
-#define TAG_LEVEL			766 /* persists until level change */
-
-/*
- * UNIFIED MEMORY API
- * Centralized memory management for Makroncast.
+ * Quake II Unified Memory & Buffer Wrapper
+ * 
+ * This file maps Quake II's internal memory management calls
+ * to the ramcast library API and provides Sizebuf logic.
  */
 
-/* Initialize the memory manager. Must be called at startup. */
-void Mem_Init(void);
+#ifndef Q_MEMORY_H
+#define Q_MEMORY_H
 
-/* Generic Allocation (Tag 0) - Replaces malloc */
-YQ2_ATTR_MALLOC void *Mem_Alloc(size_t size);
+#include <ramcast/ramcast.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdint.h>
 
-/* Tagged Allocation - Replaces Z_TagMalloc */
-YQ2_ATTR_MALLOC void *Mem_AllocTagged(size_t size, int tag);
+/*
+ * Memory Tags (Quake II Specific)
+ * These are shifted to avoid collision with ramcast internal tags (0-1024).
+ */
+#define TAG_NONE			RC_TAG_NONE
+#define TAG_UI				(RC_TAG_USER_BASE + 1)
+#define TAG_MODEL			(RC_TAG_USER_BASE + 2)
+#define TAG_MAP				(RC_TAG_USER_BASE + 3)
+#define TAG_TEXTURE			(RC_TAG_USER_BASE + 4)
+#define TAG_FILESYSTEM		(RC_TAG_USER_BASE + 5)
+#define TAG_RENDER_STATIC	(RC_TAG_USER_BASE + 6)
+#define TAG_FRAMEBUFFER		(RC_TAG_USER_BASE + 7)
+#define TAG_RENDER_TEMP		(RC_TAG_USER_BASE + 8)
+#define TAG_SURFACE_CACHE	(RC_TAG_USER_BASE + 9)
+#define TAG_CINEMATIC		(RC_TAG_USER_BASE + 10)
+#define TAG_SOUND			(RC_TAG_USER_BASE + 11)
+#define TAG_CMD				(RC_TAG_USER_BASE + 12)
+#define TAG_CVAR			(RC_TAG_USER_BASE + 13)
+#define TAG_LIBS			(RC_TAG_USER_BASE + 14)
+#define TAG_CLIENT			(RC_TAG_USER_BASE + 15)
+#define TAG_TEMP			(RC_TAG_USER_BASE + 16)
+#define TAG_VAR				(RC_TAG_USER_BASE + 17)
+#define TAG_GAME			(RC_TAG_USER_BASE + 18)
+#define TAG_LEVEL			(RC_TAG_USER_BASE + 19)
+#define TAG_GLOBALS			(RC_TAG_USER_BASE + 20)
+#define TAG_SYSTEM			(RC_TAG_USER_BASE + 21)
 
-/* Free Memory - Replaces free/Z_Free */
-void Mem_Free(void *ptr);
+/*
+ * Global Memory Islands (Direct Access)
+ */
+extern mem_island_t sys_island;				/* System/FS Cache */
+extern mem_island_t map_island;			/* Map/BSP (Sequential) */
+extern mem_island_t renderer_island;		/* Truly Persistent (Colormaps, Tables) */
+extern mem_island_t framebuffer_island;		/* Per-Resolution (FB, Z-Buffer) */
+extern mem_island_t renderer_temp_island;	/* Per-Map/Temp Renderer Buffers */
+extern mem_island_t surface_cache_island;	/* Dedicated for Surface Cache */
+extern mem_island_t texture_island;			/* Per-Map Textures (Skins, Walls) */
+extern mem_island_t ui_island;				/* Persistent UI Textures (Pics) */
+extern mem_island_t cinematic_island;		/* RoQ Video Buffers */
+extern mem_island_t sound_island;			/* Sound/SFX Cache */
+extern mem_island_t model_island;			/* Alias/Map Models */
+extern mem_island_t client_island;			/* Client-side state */
+extern mem_island_t libs_island;			/* External/Linked libraries */
+extern mem_island_t cvar_island;			/* Console Variables */
+extern mem_island_t cmd_island;				/* Console Commands */
+extern mem_island_t var_island;				/* Generic Variables */
+extern mem_island_t game_island;			/* Game Module Persist (Edicts, etc) */
+extern mem_island_t level_island;			/* Level Transient Data */
+extern mem_island_t temp_island;			/* Global Transient/Fallback Island */
+extern mem_island_t managed_island;			/* Main Game Heap */
+extern mem_island_t stack_island;			/* Dedicated for Thread Stack */
+extern mem_island_t globals_island;			/* Persistent Globals (BSS Relocation) */
 
-/* Calloc - Replaces calloc */
-YQ2_ATTR_MALLOC void *Mem_Calloc(size_t n, size_t size);
+/*
+ * Z_Malloc / Z_TagMalloc Wrappers
+ */
+#define Z_Malloc(size)					Mem_Alloc(size)
+#define Z_Calloc(size)					Mem_Calloc(1, size)
+#define Z_TagMalloc(size, tag)			Mem_AllocTagged(size, tag)
+#define Z_TagCalloc(size, tag)			Mem_Calloc(1, size)
+#define Z_Free(ptr)					 	Mem_Free(ptr)
+#define Z_Realloc(ptr, size)			Mem_Realloc(ptr, size)
+#define Z_TagRealloc(ptr, size, tag)	Mem_Realloc(ptr, size)
+#define Z_FreeTags(tag)					Mem_FreeTag(tag)
 
-/* Realloc - Replaces realloc */
-YQ2_ATTR_MALLOC void *Mem_Realloc(void *ptr, size_t size);
+/*
+ * Hunk Wrappers
+ */
+#define Hunk_Alloc(size)				Mem_AllocTagged(size, TAG_MAP)
+#define Hunk_TagAlloc(size, tag)		Mem_AllocTagged(size, tag)
+#define Hunk_Free(buf)					Mem_Free(buf)
+#define Hunk_End()						0
+#define Hunk_Begin(maxsize)				Mem_AllocTagged(maxsize, TAG_MAP)
+#define Hunk_BeginTag(maxsize, tag)		Mem_AllocTagged(maxsize, tag)
 
-/* String Duplication - Replaces strdup */
-YQ2_ATTR_MALLOC char *Mem_StrDup(const char *str);
+/*
+ * Statistics
+ */
+#define Z_Stats_f()						Mem_Stats()
+#define Mem_Check(msg)					Mem_Stats() // Map to stats for now
 
-/* String Duplication with Tag */
-YQ2_ATTR_MALLOC char *Mem_StrDupTagged(const char *str, int tag);
+/*
+ * Sizebuf Logic (Game Side)
+ */
+typedef struct sizebuf_s {
+	qboolean	allowoverflow;
+	qboolean	overflowed;
+	byte	*data;
+	int		maxsize;
+	int		cursize;
+	int		readcount;
+	qboolean read_error;
+} sizebuf_t;
 
-/* Optimized Memory Operations (LibFastMem Wrappers) */
-void Mem_Set(void *dest, int val, size_t count);
-void Mem_Copy(void *dest, const void *src, size_t count);
-void Mem_Move(void *dest, const void *src, size_t count);
-
-/* Inline wrapper for zeroing memory */
-static inline void Mem_Zero(void *dest, size_t size) {
-	Mem_Set(dest, 0, size);
+static inline void SZ_Init(sizebuf_t *buf, byte *data, int length) {
+	Mem_Zero(buf, sizeof(*buf));
+	buf->data = data;
+	buf->maxsize = length;
 }
 
-/* Statistics */
-void Mem_Stats(void);
-size_t Mem_GetTotalUsed(void);
-size_t Mem_GetUsedByTag(int tag);
-void Mem_FreeTag(int tag);
+static inline void SZ_Clear(sizebuf_t *buf) {
+	buf->cursize = 0;
+	buf->overflowed = false;
+}
 
-/* Legacy/Compatibility Wrappers (Deprecated but kept for transition) */
-#define Z_Malloc(size)              Mem_Alloc(size)
-#define Z_Calloc(size)              Mem_Calloc(1, size)
-#define Z_TagMalloc(size, tag)      Mem_AllocTagged(size, tag)
-#define Z_TagCalloc(size, tag)      Mem_Calloc(1, size) /* Tags lost in calloc for now unless we wrap */
-#define Z_Free(ptr)                 Mem_Free(ptr)
-#define Z_Realloc(ptr, size)        Mem_Realloc(ptr, size)
-#define Z_TagRealloc(ptr, size, tag) Mem_Realloc(ptr, size)
-#define Z_FreeTags(tag)             Mem_FreeTag(tag)
+static inline void *SZ_GetSpace(sizebuf_t *buf, int length) {
+	void *data;
 
-void Z_Stats_f(void);
+	if (buf->cursize + length > buf->maxsize) {
+		if (!buf->allowoverflow) {
+			// In Quake 2, this usually calls Com_Error
+			// Since we can't easily include common.h here (circular),
+			// we rely on the caller or use a fallback.
+			return NULL; 
+		}
+		SZ_Clear(buf);
+		buf->overflowed = true;
+	}
 
-/* Hunk Wrappers (Redirect to FastMem) */
-YQ2_ATTR_MALLOC void *Hunk_Alloc(int size);
-YQ2_ATTR_MALLOC void *Hunk_TagAlloc(int size, int tag);
-void Hunk_Free(void *buf);
-int Hunk_End(void);
-YQ2_ATTR_MALLOC void *Hunk_Begin(int maxsize);
+	data = buf->data + buf->cursize;
+	buf->cursize += length;
+	return data;
+}
 
-/* Sizebuf */
-void SZ_Init(struct sizebuf_s *buf, unsigned char *data, int length);
-void SZ_Clear(struct sizebuf_s *buf);
-void *SZ_GetSpace(struct sizebuf_s *buf, int length);
-void SZ_Write(struct sizebuf_s *buf, const void *data, int length);
-void SZ_Print(struct sizebuf_s *buf, const char *data);
+static inline void SZ_Write(sizebuf_t *buf, const void *data, int length) {
+	if (buf->cursize + length > buf->maxsize) {
+		buf->overflowed = true;
+		return;
+	}
 
-#endif /* DC_MEMORY_H */
+	Mem_Copy(buf->data + buf->cursize, data, length);
+	buf->cursize += length;
+}
 
+static inline void SZ_Print(sizebuf_t *buf, const char *data) {
+	int len = data ? (int)strlen(data) : 0;
+	
+	if (buf->cursize > 0 && buf->data[buf->cursize - 1] == 0) {
+		buf->cursize--;
+	}
+
+	if (buf->cursize + len + 1 > buf->maxsize) {
+		buf->overflowed = true;
+		return;
+	}
+
+	Mem_Copy(buf->data + buf->cursize, data, len + 1);
+	buf->cursize += len + 1;
+}
+
+#endif /* Q_MEMORY_H */
