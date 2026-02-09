@@ -27,8 +27,13 @@
 #include "../ref_shared.h"
 #include "../../../common/header/memory.h"
 
-static YQ2_ALIGNAS_TYPE(int) byte *decompressed = NULL;
+#define MAX_MAP_LEAFS 65536
+#define NUM_PVS_BUFFERS 4
+static YQ2_ALIGNAS_TYPE(int) byte decompressed_buffers[NUM_PVS_BUFFERS][MAX_MAP_LEAFS / 8];
+static int pvs_buffer_index = 0;
 
+static const byte *last_in = NULL;
+static const byte *last_base = NULL;
 
 /*
 ===================
@@ -39,30 +44,34 @@ const byte *
 Mod_DecompressVis(const byte *in, int row)
 {
 	int c;
-	byte *out;
+	byte *out, *base;
+	const byte *in_orig = in;
 
-	if (!decompressed)
-	{
-		DC_Debug("%s: Allocating decompressed buffer (%d KB) from globals_island\n", __func__, (int)(MAX_MAP_LEAFS/8 / 1024));
-		decompressed = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
-		if (!decompressed)
-			Sys_Error("Mod_DecompressVis: Failed to allocate decompressed buffer");
+	/* 
+	 * "Compare with OLD" optimization: 
+	 * If we are asking for the same visibility data as before, 
+	 * return the previous buffer immediately.
+	 */
+	if (in && in == last_in && last_base) {
+		return last_base;
 	}
 
-	out = decompressed;
+	base = decompressed_buffers[pvs_buffer_index];
+	pvs_buffer_index = (pvs_buffer_index + 1) % NUM_PVS_BUFFERS;
+	out = base;
 
 	if (!in)
 	{
 		/* no vis info, so make all visible */
 		Mem_Set(out, 0xff, row);
-		return decompressed;
+		return base;
 	}
 
 	do
 	{
 		if (*in)
 		{
-			if (out - decompressed < (MAX_MAP_LEAFS / 8))
+			if (out - base < (65536 / 8))
 			{
 				*out++ = *in++;
 			}
@@ -77,9 +86,9 @@ Mod_DecompressVis(const byte *in, int row)
 		c = in[1];
 		in += 2;
 
-		if ((out - decompressed) + c > (MAX_MAP_LEAFS / 8))
+		if ((out - base) + c > (65536 / 8))
 		{
-			c = (MAX_MAP_LEAFS / 8) - (out - decompressed);
+			c = (65536 / 8) - (out - base);
 			Com_DPrintf("warning: Mod_DecompressVis overrun (zero)\n");
 		}
 
@@ -89,9 +98,12 @@ Mod_DecompressVis(const byte *in, int row)
 			out += c;
 		}
 	}
-	while (out - decompressed < row && out - decompressed < (MAX_MAP_LEAFS / 8));
+	while (out - base < row && out - base < (65536 / 8));
 
-	return decompressed;
+	last_in = in_orig;
+	last_base = base;
+
+	return base;
 }
 
 float

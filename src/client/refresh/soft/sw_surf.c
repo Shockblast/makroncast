@@ -279,8 +279,12 @@ R_InitCaches (void)
 	if (!sc_base)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate cache.", __func__);
-		// code never returns after ERR_FATAL
 		return;
+	}
+
+	/* DC: Ensure the whole sc_base block starts at 32-byte boundary */
+	if ((uintptr_t)sc_base & 31) {
+		DC_Debug("%s: Warning: sc_base (%p) not 32-byte aligned, fix manually\n", __func__, sc_base);
 	}
 
 	sc_rover = sc_base;
@@ -336,9 +340,9 @@ D_SCAlloc (int width, int size)
 		Com_Error(ERR_FATAL, "%s: bad cache size %d\n", __func__, size);
 	}
 
-	// Add header size
+	// DC: Use 32-byte alignment for SH-4 Store Queues / Cache Lines
 	size += ((char*)sc_base->data - (char*)sc_base);
-	size = (size + 3) & ~3;
+	size = (size + 31) & ~31;
 	if (size > sc_size)
 	{
 		Com_Error(ERR_FATAL, "%s: %i > cache size of %i", __func__, size, sc_size);

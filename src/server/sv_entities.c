@@ -32,7 +32,8 @@
 #include "../common/header/memory.h"
 
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static int32_t *fatpvs_buffer = NULL;
+static YQ2_ALIGNAS_TYPE(int32_t) byte fatpvs_buffer_static[65536 / 8];
+static int32_t *fatpvs_buffer = (int32_t *)fatpvs_buffer_static;
 #define fatpvs ((byte *)fatpvs_buffer)
 
 /*
@@ -455,13 +456,7 @@ SV_FatPVS(vec3_t org)
 	byte *src;
 	vec3_t mins, maxs;
 
-	if (!fatpvs_buffer)
-	{
-		DC_Debug("%s: Allocating fatpvs_buffer (%d KB) from globals_island\n", __func__, (int)(65536/32 * 4 / 1024));
-		fatpvs_buffer = Mem_IslandAlloc(globals_island, 65536/8);
-		if (!fatpvs_buffer)
-			Sys_Error("SV_FatPVS: Failed to allocate fatpvs_buffer from globals_island");
-	}
+	// Buffer is now static, no allocation needed
 
 	for (i = 0; i < 3; i++)
 	{

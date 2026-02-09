@@ -59,7 +59,7 @@ void SCR_DrawMemoryOverlay(void)
 	DrawMemoryTextKB("- Mdl    ", x, y + 70, Mem_GetUsedByTag(TAG_MODEL), scale);
 
 	DrawMemoryTextKB("- Maps   ", x, y + 80, maps_used, scale);
-	DrawMemoryTextKB("- Snd    ", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
+	DrawMemoryTextKB("- Snd-Cache", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
 	DrawMemoryTextKB("- UI     ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
 	DrawMemoryTextKB("- FS     ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
 

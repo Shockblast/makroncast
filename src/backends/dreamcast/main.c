@@ -164,19 +164,19 @@ int main(int argc, char **argv)
 	/* Globals Island: Centralizing fixed chunks from BSS */
 	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(1) + MEM_KB(512), TAG_GLOBALS, ISL_STATIC);
 
-	/* System Pool (512KB) - FS Cache and internal buffers */
-	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
+	/* System Pool - FS Cache and internal buffers */
+	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(384), TAG_SYSTEM, ISL_STATIC);
 	
 	/* RenderPersist: Truly persistent data (Colormaps, Gamma tables, etc). */
-	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(1), TAG_RENDER_STATIC, ISL_STATIC);
+	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(2), TAG_RENDER_STATIC, ISL_STATIC);
 	
 	/* UIPool: Persistent pics, fonts and icons (never cleared) */
 	ui_island = Mem_CreateIsland("UIPool", MEM_MB(1), TAG_UI, ISL_STATIC);
 
 	/* Cvar and Cmd Pools */
-	cvar_island = Mem_CreateIsland("CvarPool", MEM_KB(128), TAG_CVAR, ISL_STATIC);
-	cmd_island = Mem_CreateIsland("CmdPool", MEM_KB(128), TAG_CMD, ISL_STATIC);
-	libs_island = Mem_CreateIsland("LibsPool", MEM_KB(128), TAG_LIBS, ISL_STATIC);
+	cvar_island = Mem_CreateIsland("CvarPool", MEM_KB(64), TAG_CVAR, ISL_STATIC);
+	cmd_island = Mem_CreateIsland("CmdPool", MEM_KB(64), TAG_CMD, ISL_STATIC);
+	libs_island = Mem_CreateIsland("LibsPool", MEM_KB(64), TAG_LIBS, ISL_STATIC);
 
 	if (!stack_island || !sys_island || !renderer_island || !ui_island || !globals_island || !cvar_island || !cmd_island || !libs_island) {
 		DC_Debug("CRITICAL ERROR: Could not create Static Layer Islands.\n");
@@ -185,20 +185,20 @@ int main(int argc, char **argv)
 
 	/* --- LAYER 2: TRANSIENT DATA (Cleared per level) --- */
 
-	/* Map Island (4MB) - Map/BSP data */
-	map_island = Mem_CreateSequentialIsland("MapPool", MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
+	/* Map Island (4.5MB) - Map/BSP data */
+	map_island = Mem_CreateSequentialIsland("MapPool", MEM_MB(6), TAG_MAP, ISL_TRANSIENT);
 	
 	/* ModelPool: External and Alias models (per-map) */
 	model_island = Mem_CreateIsland("ModelPool", MEM_MB(2), TAG_MODEL, ISL_TRANSIENT);
 
 	/* Texture: Per-map textures (cleared per map) */
-	texture_island = Mem_CreateIsland("TexturePool", MEM_MB(3) + MEM_KB(512), TAG_TEXTURE, ISL_TRANSIENT);
+	texture_island = Mem_CreateIsland("TexturePool", MEM_MB(4), TAG_TEXTURE, ISL_TRANSIENT);
 	
-	/* SoundPool: SFX sample cache */
-	sound_island = Mem_CreateIsland("SoundPool", MEM_MB(1), TAG_SOUND, ISL_TRANSIENT);
+	/* SoundMicroCache: Tiny cache for UI/Essential sounds until AICA is ready */
+	sound_island = Mem_CreateIsland("SoundMicroCache", MEM_KB(8), TAG_SOUND, ISL_TRANSIENT);
 
 	/* ClientPool: Client-side game state */
-	client_island = Mem_CreateIsland("ClientPool", MEM_KB(512), TAG_CLIENT, ISL_TRANSIENT);
+	client_island = Mem_CreateIsland("ClientPool", MEM_KB(64), TAG_CLIENT, ISL_TRANSIENT);
 
 	/* RenderTemp: Dedicated for map-specific working buffers (Edges, Surfs). */
 	renderer_temp_island = Mem_CreateIsland("RenderTemp", MEM_MB(1), TAG_RENDER_TEMP, ISL_TRANSIENT);
@@ -207,14 +207,14 @@ int main(int argc, char **argv)
 	surface_cache_island = Mem_CreateIsland("SurfaceCache", MEM_MB(2) + MEM_KB(512), TAG_SURFACE_CACHE, ISL_TRANSIENT);
 	
 	/* Cinematic Pool (1MB) - Pre-allocated for RoQ playback */
-	cinematic_island = Mem_CreateIsland("CinematicPool", MEM_MB(1), TAG_CINEMATIC, ISL_TRANSIENT);
+	cinematic_island = Mem_CreateIsland("CinematicPool", MEM_MB(1) + MEM_KB(128), TAG_CINEMATIC, ISL_TRANSIENT);
 
 	/* Game and Level Pools: For game module allocations */
-	game_island = Mem_CreateIsland("GamePool", MEM_MB(2), TAG_GAME, ISL_STATIC);
-	level_island = Mem_CreateIsland("LevelPool", MEM_MB(1), TAG_LEVEL, ISL_TRANSIENT);
+	game_island = Mem_CreateIsland("GamePool", MEM_MB(1), TAG_GAME, ISL_STATIC);
+	level_island = Mem_CreateIsland("LevelPool", MEM_KB(512), TAG_LEVEL, ISL_TRANSIENT);
 
 	/* VarPool: Small volatile strings/vars */
-	var_island = Mem_CreateIsland("VarPool", MEM_KB(64), TAG_VAR, ISL_TRANSIENT);
+	var_island = Mem_CreateIsland("VarPool", MEM_KB(128), TAG_VAR, ISL_TRANSIENT);
 
 	if (!map_island || !model_island || !texture_island || !sound_island || !client_island || 
 	    !renderer_temp_island || !surface_cache_island || !cinematic_island || !game_island || 
@@ -226,10 +226,10 @@ int main(int argc, char **argv)
 	/* --- LAYER 3: VOLATILE / EMERGENCY (Cleared on res-change or overflow) --- */
 
 	/* FramebufferPool: Dedicated for resolution-dependent buffers (FB, ZB). */
-	framebuffer_island = Mem_CreateIsland("FramebufferPool", MEM_MB(2), TAG_FRAMEBUFFER, ISL_TRANSIENT);
+	framebuffer_island = Mem_CreateIsland("FramebufferPool", MEM_MB(1), TAG_FRAMEBUFFER, ISL_TRANSIENT);
 
-	/* Global Temp Island (1MB) - General transients & fallback spillover */
-	temp_island = Mem_CreateIsland("TempPool", MEM_MB(1), TAG_TEMP, ISL_TRANSIENT);
+	/* Global Temp Island (2MB) - General transients & fallback spillover */
+	temp_island = Mem_CreateIsland("TempPool", MEM_MB(2), TAG_TEMP, ISL_TRANSIENT);
 
 	if (!framebuffer_island || !temp_island) {
 		DC_Debug("CRITICAL ERROR: Could not create Volatile Layer Islands.\n");
@@ -248,8 +248,8 @@ int main(int argc, char **argv)
 
 	/* --- LAYER 4: MANAGED HEAP (REMAINDER) --- */
 	/* Total allocated in islands: ~28.5MB. */
-	/* Managed Heap safely using 1.5MB. Total ~30MB. Binary + OS = ~2MB. */
-	Mem_InitManagedHeap(MEM_MB(1) + MEM_KB(512));
+	/* Managed Heap safely using 3MB. Total ~30.1MB. Binary + OS = ~1.4MB. */
+	Mem_InitManagedHeap(MEM_MB(3));
 	
 	/* 
 	 * Stack Pointer Allocation:
