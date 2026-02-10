@@ -41,6 +41,8 @@
 #include "../../common/header/shared.h"
 #include "../../common/header/memory.h"
 
+void DC_Debug(const char *fmt, ...);
+
 /* define GAME_INCLUDE so that game.h does not define the
    short, server-visible gclient_t and edict_t structures,
    because we define the full size ones in this file */

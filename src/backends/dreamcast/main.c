@@ -149,7 +149,7 @@ int main(int argc, char **argv)
 	setbuf(stderr, NULL);
 
 	/* 0. Protect Binary and Stack regions */
-	size_t stack_size = MEM_KB(768);
+	size_t stack_size = MEM_MB(1) + MEM_KB(512);
 	size_t safety_margin = MEM_KB(128); // 128KB margin for KOS main thread. Reclaims ~900KB.
 
 	// Initialize ramcast memory system
@@ -168,10 +168,10 @@ int main(int argc, char **argv)
 	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(384), TAG_SYSTEM, ISL_STATIC);
 	
 	/* RenderPersist: Truly persistent data (Colormaps, Gamma tables, etc). */
-	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(2), TAG_RENDER_STATIC, ISL_STATIC);
+	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(1), TAG_RENDER_STATIC, ISL_STATIC);
 	
 	/* UIPool: Persistent pics, fonts and icons (never cleared) */
-	ui_island = Mem_CreateIsland("UIPool", MEM_MB(1), TAG_UI, ISL_STATIC);
+	ui_island = Mem_CreateIsland("UIPool", MEM_KB(512), TAG_UI, ISL_STATIC);
 
 	/* Cvar and Cmd Pools */
 	cvar_island = Mem_CreateIsland("CvarPool", MEM_KB(64), TAG_CVAR, ISL_STATIC);

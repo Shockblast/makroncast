@@ -65,14 +65,12 @@ CUSTOM_LIBS :=
 CUSTOM_INC :=
 
 CUSTOM_CFLAGS := \
-	-D__dreamcast__ \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
 	-MMD -MP \
+	-fno-strict-aliasing \
+	-fwrapv \
 	-fdiagnostics-color=always \
-	-DENABLE_MEMORY_TRACKING \
-	-O2 -ffast-math \
-	-m4-single \
 	-Wno-address-of-packed-member \
 	-fcommon \
 	-fdebug-prefix-map=/opt/projects/mcast_restore/makroncast=. \

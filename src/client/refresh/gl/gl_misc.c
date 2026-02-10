@@ -258,7 +258,6 @@ R_SetDefaultState(void)
  */
 int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
 {
-	#ifdef __DREAMCAST__
 	// GLdc-specific extensions for querying PVR VRAM
 	// These constants are defined in GL/glkos.h
 	#define GL_FREE_TEXTURE_MEMORY_KOS          0xEF3D
@@ -280,11 +279,5 @@ int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
 	*free_contig = vram_stats[0];
 	
 	return 1; // Success
-	#else
-	*used = 0;
-	*vram_free = 0;
-	*free_contig = 0;
-	return 0; // Not available on non-Dreamcast platforms
-	#endif
 }
 

@@ -114,23 +114,20 @@ Mod_Init (void)
 {
 	if (!mod_known)
 	{
-		DC_Debug("%s: Allocating %d models (%db) from globals_island\n", 
-				 __func__, MAX_MOD_KNOWN, (int)(MAX_MOD_KNOWN * sizeof(model_t)));
 		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
 		if (!mod_known)
 			Sys_Error("%s: Failed to allocate mod_known from globals_island", __func__);
+		Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
 	}
 
 	if (!mod_novis) {
-		DC_Debug("%s: Allocating mod_novis (%d KB) from globals_island\n", __func__, (int)(MAX_MAP_LEAFS/8 / 1024));
 		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
 		if (!mod_novis)
 			Sys_Error("Mod_Init: Failed to allocate mod_novis from globals_island");
+		Mem_Set (mod_novis, 0xff, MAX_MAP_LEAFS/8);
 	}
 
 	mod_max = 0;
-	Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
-	Mem_Set (mod_novis, 0xff, MAX_MAP_LEAFS/8);
 }
 
 /*

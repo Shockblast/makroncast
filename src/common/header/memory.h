@@ -79,14 +79,14 @@ extern mem_island_t globals_island;			/* Persistent Globals (BSS Relocation) */
 #define Z_FreeTags(tag)					Mem_FreeTag(tag)
 
 /*
- * Hunk Wrappers
+ * Hunk Wrappers (Optimized for Dreamcast Sequential Islands)
  */
-#define Hunk_Alloc(size)				Mem_AllocTagged(size, TAG_MAP)
-#define Hunk_TagAlloc(size, tag)		Mem_AllocTagged(size, tag)
-#define Hunk_Free(buf)					Mem_Free(buf)
-#define Hunk_End()						0
-#define Hunk_Begin(maxsize)				Mem_AllocTagged(maxsize, TAG_MAP)
+#define Hunk_Begin(maxsize)				Mem_IslandAlloc(map_island, 8)
 #define Hunk_BeginTag(maxsize, tag)		Mem_AllocTagged(maxsize, tag)
+#define Hunk_Alloc(size)				Mem_IslandAlloc(map_island, (size + 31) & ~31)
+#define Hunk_TagAlloc(size, tag)		Mem_AllocTagged(size, tag)
+#define Hunk_Free(buf)					/* Freeing handled by Mem_ClearIsland on map change */
+#define Hunk_End()						0
 
 /*
  * Statistics
