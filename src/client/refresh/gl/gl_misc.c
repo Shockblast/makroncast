@@ -75,6 +75,7 @@ void
 R_InitParticleTexture(void)
 {
 	int x, y;
+	Com_Printf("Entering R_InitParticleTexture\n");
 	byte partData[16][16][4];
 	byte notexData[8][8][4];
 
@@ -98,7 +99,7 @@ R_InitParticleTexture(void)
 		}
 	}
 
-	r_particletexture = R_LoadPic("***particle***", (byte *)partData,
+	r_particletexture = R_LoadPic("***particle***", (byte *)partData, NULL,
 	                              16, 0, 16, 0, 16 * 16, it_sprite, 32);
 
 	/* also use this for bad textures, but without alpha */
@@ -113,8 +114,9 @@ R_InitParticleTexture(void)
 		}
 	}
 
-	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData,
+	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData, NULL,
 	                        8, 0, 8, 0, 8 * 8, it_wall, 32);
+	Com_Printf("Exiting R_InitParticleTexture\n");
 }
 
 void

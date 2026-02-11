@@ -300,7 +300,7 @@ void R_DrawSkyBox(void);
 void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node,
 	int lightframecount);
 
-image_t *R_LoadPic(const char *name, byte *pic, int width, int realwidth,
+image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits);
 image_t *R_FindImage(const char *name, imagetype_t type);
 void R_TextureMode(const char *string);

@@ -26,7 +26,9 @@
  * =======================================================================
  */
 
+#define MEMORY_IMPLEMENTATION
 #include <stdlib.h>
+#include <string.h>
 
 #include "../ref_shared.h"
 #include "../../../common/header/memory.h"
@@ -58,15 +60,39 @@ LoadSTB(const char *origname, const char* type, byte **pic, int *width, int *hei
 	return false;
 }
 
+#define STBIR_MALLOC(size,c) ((void)(c), Mem_Alloc(size))
+#define STBIR_FREE(ptr,c)    ((void)(c), Mem_Free(ptr))
+#define STBIR_MEMSET(ptr,val,size) Mem_Set(ptr,val,size)
+#define memset Mem_Set
+#define memcpy Mem_Copy
+#define memmove Mem_Move
+#define STB_IMAGE_RESIZE_IMPLEMENTATION
+#include "stb_image_resize.h"
+#undef memset
+#undef memcpy
+#undef memmove
+
 qboolean
 ResizeSTB(const byte *input_pixels, int input_width, int input_height,
 			  byte *output_pixels, int output_width, int output_height)
 {
+	if (!input_pixels || !output_pixels || !input_width || !input_height || !output_width || !output_height)
+		return false;
+
+	// Note: We assume 4 channels (RGBA) as that's what's used in the refreshers for this function.
+	Com_Printf("ResizeSTB: %dx%d -> %dx%d\n", input_width, input_height, output_width, output_height);
+	if (stbir_resize_uint8(input_pixels, input_width, input_height, 0,
+						  output_pixels, output_width, output_height, 0, 4))
+	{
+		return true;
+	}
+
 	return false;
 }
 
 // We have 16 color palette, 256 / 16 should be enough
 #define COLOR_DISTANCE 16
+
 
 void
 SmoothColorImage(unsigned *dst, size_t size, size_t rstep)
@@ -402,15 +428,12 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		if (!pic)
 			return NULL;
 
-		image = load_image(name, pic,
-			width, width,
-			height, height,
+		image = load_image(name, pic, (unsigned *)palette,
+			width, 0,
+			height, 0,
 			width * height, type, bitsPerPixel);
 
-		if (palette)
-		{
-			Z_Free(palette);
-		}
+		if (palette) Z_Free(palette);
 		Z_Free(pic);
 	}
 	else if (!strcmp(ext, "wal"))

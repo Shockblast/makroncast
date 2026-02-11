@@ -1309,7 +1309,7 @@ R_Register(void)
 	gl_anisotropic = ri.Cvar_Get("r_anisotropic", "0", CVAR_ARCHIVE);
 	r_lockpvs = ri.Cvar_Get("r_lockpvs", "0", 0);
 
-	gl1_palettedtexture = ri.Cvar_Get("r_palettedtextures", "0", CVAR_ARCHIVE);
+	gl1_palettedtexture = ri.Cvar_Get("r_palettedtextures", "1", CVAR_ARCHIVE);
 	gl1_pointparameters = ri.Cvar_Get("gl1_pointparameters", "1", CVAR_ARCHIVE);
 	gl1_multitexture = ri.Cvar_Get("gl1_multitexture", "1", CVAR_ARCHIVE);
 	gl1_lightmapcopies = ri.Cvar_Get("gl1_lightmapcopies", GLES1_ENABLED_ONLY, CVAR_ARCHIVE);
@@ -1575,7 +1575,7 @@ RI_Init(void)
 	Com_Printf(" - Point parameters: Disabled\n");
 
 	/* Paletted texture - Supported by GLdc */
-	gl_config.palettedtexture = gl1_palettedtexture->value ? true : false;
+	gl_config.palettedtexture = true; // gl1_palettedtexture->value ? true : false;
 	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
 
 	/* Anisotropic - Not supported */
@@ -1806,34 +1806,25 @@ RI_SetPalette(const unsigned char *palette)
 {
 	int i;
 
-	byte *rp = (byte *)r_rawpalette;
-
 	if (palette)
 	{
 		for (i = 0; i < 256; i++)
 		{
-			rp[i * 4 + 0] = gammatable[palette[i * 3 + 0]];
-			rp[i * 4 + 1] = gammatable[palette[i * 3 + 1]];
-			rp[i * 4 + 2] = gammatable[palette[i * 3 + 2]];
-			rp[i * 4 + 3] = 0xff;
+			r_rawpalette[i] = (gammatable[palette[i * 3 + 0]] << 0) |
+							  (gammatable[palette[i * 3 + 1]] << 8) |
+							  (gammatable[palette[i * 3 + 2]] << 16) |
+							  ((i == 255 ? 0x00 : 0xff) << 24);
 		}
 	}
 	else
 	{
 		for (i = 0; i < 256; i++)
 		{
-			rp[i * 4 + 0] = LittleLong(d_8to24table[i]) & 0xff;
-			rp[i * 4 + 1] = (LittleLong(d_8to24table[i]) >> 8) & 0xff;
-			rp[i * 4 + 2] = (LittleLong(d_8to24table[i]) >> 16) & 0xff;
-			rp[i * 4 + 3] = 0xff;
+			r_rawpalette[i] = d_8to24table[i];
 		}
 	}
 
 	R_SetTexturePalette(r_rawpalette);
-
-	glClearColor(0, 0, 0, 0);
-	glClear(GL_COLOR_BUFFER_BIT);
-	R_ResetClearColor();
 }
 
 /* R_DrawBeam */

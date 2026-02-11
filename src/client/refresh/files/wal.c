@@ -62,7 +62,7 @@ LoadWal(const char *origname, imagetype_t type, loadimage_t load_image)
 		return NULL;
 	}
 
-	image = load_image(name, (byte *)mt + ofs,
+	image = load_image(name, (byte *)mt + ofs, NULL,
 		width, 0,
 		height, 0,
 		(size - ofs), type, 8);
@@ -130,7 +130,7 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 		dst[i] = (a << 24) | (mt->palette[value].b << 16) | (mt->palette[value].g << 8) | mt->palette[value].r;
 	}
 
-	image = load_image(name, image_buffer,
+	image = load_image(name, image_buffer, NULL,
 		width, 0,
 		height, 0,
 		num_pixels, type, 32);
@@ -184,7 +184,7 @@ LoadM32(const char *origname, imagetype_t type, loadimage_t load_image)
 		return NULL;
 	}
 
-	image = load_image(name, (byte *)mt + ofs,
+	image = load_image(name, (byte *)mt + ofs, NULL,
 		width, 0,
 		height, 0,
 		(size - ofs) / 4, type, 32);
