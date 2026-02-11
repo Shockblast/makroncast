@@ -727,17 +727,10 @@ RE_BeginRegistration(const char *model)
 
 	DC_Debug("%s: !!! Resetting Map & Texture Islands for new level !!!\n", __func__);
 	
-	/* 1. Reset Map/BSP Island (4MB Sequential) */
-	Mem_ClearIsland(map_island);
+	/* 1. Reset Sequential Hunk (Map/BSP/Texture/Models) */
+	Mem_ClearIsland(hunk_island);
 	
-	/* 2. Reset Texture Island (6MB Skins/Walls) */
-	Mem_ClearIsland(texture_island);
-	
-	/* 3. Reset renderer temp island (just in case) */
-	Mem_ClearIsland(renderer_temp_island);
-
-	/* 4. Reset global temp island (Spillover) */
-	Mem_ClearIsland(temp_island);
+	/* No other islands to clear, Hunk handles everything transient */
 
 	/* Clear image and model tracking since islands are wiped */
 	Mod_Init();

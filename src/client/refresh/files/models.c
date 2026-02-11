@@ -63,7 +63,7 @@ Mod_LoadMD2 (const char *mod_name, const void *buffer, int modfilelen,
 		return NULL;
 	}
 
-	pheader = Hunk_BeginTag(ofs_end, TAG_MODEL);
+	pheader = Hunk_Alloc(ofs_end + 32); /* Alloc with safety margin */
 	extradata = pheader;
 
 	// byte swap the header fields and sanity check
@@ -273,7 +273,7 @@ Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
 	int i;
 
 	sprin = (dsprite_t *)buffer;
-	sprout = Hunk_BeginTag(modfilelen, TAG_MODEL);
+	sprout = Hunk_Alloc(modfilelen + 32); /* Alloc with safety margin */
 	extradata = sprout;
 
 	sprout->ident = LittleLong(sprin->ident);

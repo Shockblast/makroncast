@@ -427,9 +427,9 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	float scale;
 	YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 
-	YQ2_VLA(GLfloat, vtx, 3 * num_particles * 3);
-	YQ2_VLA(GLfloat, tex, 2 * num_particles * 3);
-	YQ2_VLA(GLubyte, clr, 4 * num_particles * 3);
+	YQ2_VLA(GLfloat, vtx, 3 * num_particles * 6);
+	YQ2_VLA(GLfloat, tex, 2 * num_particles * 6);
+	YQ2_VLA(GLubyte, clr, 4 * num_particles * 6);
 
 	unsigned int index_vtx = 0;
 	unsigned int index_tex = 0;
@@ -462,7 +462,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 
 		*(unsigned *) color = colortable [ p->color ];
 
-		for (j=0; j<3; j++) // Copy the color for each point
+		for (j=0; j<6; j++) // Copy the color for 6 vertices
 		{
 			clr[index_clr++] = gammatable[color[0]];
 			clr[index_clr++] = gammatable[color[1]];
@@ -470,29 +470,54 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 			clr[index_clr++] = p->alpha * 255;
 		}
 
-		// point 0
+		// Quad Construction (2 Triangles)
+		// Defined by vectors: Origin, Up, Right
+		
+		// Triangle 1: Origin, Up, Right
+		
+		// Vertex 0: Origin (0,0)
 		tex[index_tex++] = 0.0625f;
 		tex[index_tex++] = 0.0625f;
-
 		vtx[index_vtx++] = p->origin[0];
 		vtx[index_vtx++] = p->origin[1];
 		vtx[index_vtx++] = p->origin[2];
 
-		// point 1
+		// Vertex 1: Origin + Up (1,0)
 		tex[index_tex++] = 1.0625f;
 		tex[index_tex++] = 0.0625f;
+		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
 
-		vtx[index_vtx++] = p->origin [ 0 ] + up [ 0 ] * scale;
-		vtx[index_vtx++] = p->origin [ 1 ] + up [ 1 ] * scale;
-		vtx[index_vtx++] = p->origin [ 2 ] + up [ 2 ] * scale;
-
-		// point 2
+		// Vertex 2: Origin + Right (0,1)
 		tex[index_tex++] = 0.0625f;
 		tex[index_tex++] = 1.0625f;
+		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
 
-		vtx[index_vtx++] = p->origin [ 0 ] + right [ 0 ] * scale;
-		vtx[index_vtx++] = p->origin [ 1 ] + right [ 1 ] * scale;
-		vtx[index_vtx++] = p->origin [ 2 ] + right [ 2 ] * scale;
+		// Triangle 2: Up, Up+Right, Right
+		
+		// Vertex 3: Origin + Up (1,0) - (Same as V1)
+		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.0625f;
+		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
+
+		// Vertex 4: Origin + Up + Right (1,1)
+		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 1.0625f;
+		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]) * scale;
+		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]) * scale;
+		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]) * scale;
+
+		// Vertex 5: Origin + Right (0,1) - (Same as V2)
+		tex[index_tex++] = 0.0625f;
+		tex[index_tex++] = 1.0625f;
+		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
 	}
 
 	glEnableClientState( GL_VERTEX_ARRAY );
@@ -502,7 +527,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glVertexPointer( 3, GL_FLOAT, 0, vtx );
 	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
 	glColorPointer( 4, GL_UNSIGNED_BYTE, 0, clr );
-	glDrawArrays( GL_TRIANGLES, 0, num_particles*3 );
+	glDrawArrays( GL_TRIANGLES, 0, num_particles*6 );
 
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );

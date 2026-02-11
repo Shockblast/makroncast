@@ -168,6 +168,12 @@ def package_cdi(project_root, out_dir, output_name):
     rel_out_dir = os.path.relpath(out_dir, os.getcwd())
     rel_output = os.path.relpath(output, os.getcwd())
 
+    # Check if mkdcdisc exists in PATH
+    if not shutil.which("mkdcdisc"):
+        print("Error: mkdcdisc utility not found in PATH.")
+        print("If you are running this inside the container, make sure $PROJECT_DIR/stuff/dreamcast/bin is in your PATH.")
+        return
+
     cmd = [
         "mkdcdisc",
         "--elf", rel_launcher,
@@ -181,6 +187,9 @@ def package_cdi(project_root, out_dir, output_name):
         print(f"Done: {output}")
     except subprocess.CalledProcessError as e:
         print(f"Error packaging CDI: {e}")
+    except FileNotFoundError:
+        print("Error: mkdcdisc binary not found. Please ensure it is in your PATH and is executable.")
+
 
 def main():
     parser = argparse.ArgumentParser(description="Makroncast Asset & CDI Builder")

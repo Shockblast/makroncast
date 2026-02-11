@@ -337,6 +337,11 @@ R_TextureMode(const char *string)
 		return;
 	}
 
+	if (numgltextures > MAX_GLTEXTURES) {
+		DC_Debug("WARNING: R_TextureMode: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		numgltextures = MAX_GLTEXTURES;
+	}
+
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
 	{
@@ -1224,8 +1229,15 @@ R_FreeUnusedImages(void)
 	image_t *image;
 
 	/* never free r_notexture or particle texture */
-	r_notexture->registration_sequence = registration_sequence;
-	r_particletexture->registration_sequence = registration_sequence;
+	if (r_notexture)
+		r_notexture->registration_sequence = registration_sequence;
+	if (r_particletexture)
+		r_particletexture->registration_sequence = registration_sequence;
+
+	if (numgltextures > MAX_GLTEXTURES) {
+		DC_Debug("WARNING: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		numgltextures = MAX_GLTEXTURES;
+	}
 
 	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
 	{

@@ -55,6 +55,7 @@ if command -v flatpak &> /dev/null; then
 fi
 
 echo "Error: Flycast binary not found."
-echo "Please set FLYCAST_BIN in this script to the path of your executable."
-echo "Example: FLYCAST_BIN=\"/home/user/emu/flycast\""
+echo "Please ensure Flycast is installed or set FLYCAST_BIN in 'config.sh'."
+echo "Common locations: /usr/bin/flycast, flatpak, or project-relative bin folder."
 exit 1
+

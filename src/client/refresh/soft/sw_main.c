@@ -57,7 +57,7 @@ static vec3_t	lastvieworg;
 static pvr_ptr_t pvr_tex_ptr;
 static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
-extern mem_island_t renderer_island, framebuffer_island, renderer_temp_island, surface_cache_island, texture_island;
+/* Memory islands removed, using managed tags */
 
 cvar_t *sw_fastblit; // Optimized PVR Blit Control
 
@@ -530,17 +530,17 @@ RE_Init(void)
 		byte *temp_cmap;
 		GetPCXPalette (&temp_cmap, (unsigned *)d_8to24table);
 		
-		// Only allocate once from renderer_island to avoid leaks in the bump allocator
+		// Only allocate once from Zone (TAG_RENDERER) to avoid leaks
 		if ( !vid_colormap )
 		{
 			// Allocate 16KB (colormap) + 64KB (alphamap) to ensure safe access
-			vid_colormap = Mem_IslandAlloc(renderer_island, 16384 + 65536);
+			vid_colormap = Mem_AllocTagged(MEM_KB(16) + MEM_KB(64), TAG_RENDERER);
 			if (!vid_colormap)
-				ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't allocate vid_colormap/alphamap from renderer_island");
+				ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't allocate vid_colormap/alphamap");
 		}
 
-		Mem_Copy(vid_colormap, temp_cmap, 16384);
-		vid_alphamap = vid_colormap + 16384;
+		Mem_Copy(vid_colormap, temp_cmap, MEM_KB(16));
+		vid_alphamap = vid_colormap + MEM_KB(16);
 		R_InitAlphaMap();
 		
 		Z_Free(temp_cmap);
@@ -636,16 +636,15 @@ R_ClearMapBuffers
 void
 R_ClearMapBuffers (void)
 {
-	DC_Debug("%s: Clearing renderer_temp_island. lsurfs was at %p\n", __func__, lsurfs);
-
 	/* CRITICAL: Tell Quake 2 to forget all surface cache blocks before wiping memory */
 	if (sc_base) {
 		D_FlushCaches();
 	}
 
-	/* Clean Slate: Clear the whole temp island for map-specific renderer data */
-	Mem_ClearIsland(renderer_temp_island);
-	Mem_ClearIsland(surface_cache_island);
+	/* Clean Slate: Hunk is cleared as a whole during map change 
+	   Individual island clearing for renderer_temp and surface_cache is no longer needed. */
+	Mem_ClearIsland(hunk_island);
+
 	
 	
 	r_cnumsurfs = 0;
@@ -690,10 +689,7 @@ R_ReallocateMapBuffers (void)
 {
 	if (!r_cnumsurfs || r_outofsurfaces)
 	{
-		if (lsurfs)
-		{
-			Z_Free(lsurfs);
-		}
+		// Note: Z_Free(lsurfs) removed. Allocated from Hunk which is cleared per map.
 
 		if (r_outofsurfaces)
 		{
@@ -715,12 +711,12 @@ R_ReallocateMapBuffers (void)
 				 __func__);
 		}
 
-		lsurfs = Mem_IslandAlloc(renderer_temp_island, r_cnumsurfs * sizeof(surf_t));
-		DC_Debug("%s: Allocated lsurfs from temp_island at %p (size: %db)\n",
+		lsurfs = Hunk_Alloc(r_cnumsurfs * sizeof(surf_t));
+		DC_Debug("%s: Allocated lsurfs from hunk at %p (size: %db)\n",
 				 __func__, lsurfs, (int)(r_cnumsurfs * sizeof(surf_t)));
 		if (!lsurfs)
 		{
-			Sys_Error("%s: Couldn't malloc %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_cnumsurfs * sizeof(surf_t)));
 		}
 
@@ -737,9 +733,10 @@ R_ReallocateMapBuffers (void)
 		Com_DPrintf("Allocated %d surfaces.\n", r_cnumsurfs);
 	}
 
+
 	if (!r_numallocatedlights || r_outoflights)
 	{
-		Z_Free(blocklights);
+		// Z_Free(blocklights) removed.
 
 		if (r_outoflights)
 		{
@@ -750,10 +747,10 @@ R_ReallocateMapBuffers (void)
 		if (r_numallocatedlights < MAXLIGHTS)
 			r_numallocatedlights = MAXLIGHTS;
 
-		blocklights = Mem_IslandAlloc(renderer_temp_island, r_numallocatedlights * sizeof(light_t));
+		blocklights = Hunk_Alloc(r_numallocatedlights * sizeof(light_t));
 		if (!blocklights)
 		{
-			Sys_Error("%s: Couldn't malloc from temp_island %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatedlights * sizeof(light_t)));
 		}
 
@@ -765,7 +762,7 @@ R_ReallocateMapBuffers (void)
 
 	if (!r_numallocatededges || r_outofedges)
 	{
-		Z_Free(r_edges);
+		// Z_Free(r_edges) removed.
 
 		if (r_outofedges)
 		{
@@ -779,10 +776,10 @@ R_ReallocateMapBuffers (void)
 		else if (r_numallocatededges < NUMSTACKEDGES)
 			r_numallocatededges = NUMSTACKEDGES;
 
-		r_edges = Mem_IslandAlloc(renderer_temp_island, r_numallocatededges * sizeof(edge_t));
+		r_edges = Hunk_Alloc(r_numallocatededges * sizeof(edge_t));
 		if (!r_edges)
 		{
-			Sys_Error("%s: Couldn't malloc from temp_island %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatededges * sizeof(edge_t)));
 		}
 
@@ -796,10 +793,7 @@ R_ReallocateMapBuffers (void)
 
 	if (!r_numallocatedverts || r_outofverts)
 	{
-		if (finalverts)
-		{
-			Z_Free(finalverts);
-		}
+		// Z_Free(finalverts) removed.
 
 		if (r_outofverts)
 		{
@@ -810,11 +804,11 @@ R_ReallocateMapBuffers (void)
 		if (r_numallocatedverts < MAXALIASVERTS)
 			r_numallocatedverts = MAXALIASVERTS;
 
-		finalverts = Mem_IslandAlloc(renderer_temp_island, r_numallocatedverts * sizeof(finalvert_t));
+		finalverts = Hunk_Alloc(r_numallocatedverts * sizeof(finalvert_t));
 		DC_Debug("%s: Allocated finalverts at %p\n", __func__, finalverts);
 		if (!finalverts)
 		{
-			Sys_Error("%s: Couldn't malloc from temp_island %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatedverts * sizeof(finalvert_t)));
 		}
 		finalverts_max = &finalverts[r_numallocatedverts];
@@ -845,11 +839,11 @@ R_ReallocateMapBuffers (void)
 			r_numallocatedtriangles = vid.height * 32;
 		}
 
-		triangle_spans  = Mem_IslandAlloc(renderer_temp_island, r_numallocatedtriangles * sizeof(spanpackage_t));
+		triangle_spans  = Hunk_Alloc(r_numallocatedtriangles * sizeof(spanpackage_t));
 		DC_Debug("%s: Allocated triangle_spans at %p\n", __func__, triangle_spans);
 		if (!triangle_spans)
 		{
-			Sys_Error("%s: Couldn't malloc from temp_island %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatedtriangles * sizeof(spanpackage_t)));
 		}
 		triangles_max = &triangle_spans[r_numallocatedtriangles];
@@ -875,10 +869,10 @@ R_ReallocateMapBuffers (void)
 		if (r_numallocatededgebasespans < vid_buffer_width * 64)
 			r_numallocatededgebasespans = vid_buffer_width * 64;
 
-		edge_basespans  = Mem_IslandAlloc(renderer_temp_island, r_numallocatededgebasespans * sizeof(espan_t));
+		edge_basespans  = Hunk_Alloc(r_numallocatededgebasespans * sizeof(espan_t));
 		if (!edge_basespans)
 		{
-			Sys_Error("%s: Couldn't malloc from temp_island %d bytes",
+			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatededgebasespans * sizeof(espan_t)));
 		}
 		max_span_p = &edge_basespans[r_numallocatededgebasespans];
@@ -2534,6 +2528,7 @@ SWimp_SetMode(int *pwidth, int *pheight)
 static void
 SWimp_CreateRender(int width, int height)
 {
+	int i;
 	// --- PVR Initialization for High-Speed Blit ---
 	// Video Mode is already set by SWimp_SetMode via RE_SetMode
 
@@ -2566,62 +2561,57 @@ SWimp_CreateRender(int width, int height)
 	}
 	// ----------------------------------------------
 
-	// FIX: Use dedicated framebuffer_island for persistent-ish but resolution-dependent buffers
-	// This is cleared when the video mode initialized.
-	Mem_ClearIsland(framebuffer_island); 
-	
 	// swap_current = 0; // Already reset in common path if needed
-	// Only 1 buffer required: difference check is bypassed, and we copy directly to VRAM
-	swap_buffers = Mem_IslandAlloc(framebuffer_island, height * width * sizeof(pixel_t));
-	if (!swap_buffers)
-	{
-		Com_Error(ERR_FATAL, "%s: Can't allocate drawing buffer from framebuffer_island.", __func__);
-		return;
+	// FIX: Use dedicated TAG_FRAMEBUFFER for persistent-ish but resolution-dependent buffers
+	Z_FreeTags(TAG_FRAMEBUFFER);
+
+	swap_buffers = Mem_AllocTagged(height * width * sizeof(pixel_t), TAG_FRAMEBUFFER);
+	if (!swap_buffers) {
+		Com_Error(ERR_FATAL, "%s: Can't allocate drawing buffer.", __func__);
 	}
 
-	swap_frames[0] = swap_frames[1] = swap_buffers;
 	vid_buffer = swap_buffers;
-	// Need to rewrite whole frame
-	VID_WholeDamageBuffer();
 
-	sintable = Mem_IslandAlloc(framebuffer_island, (width+CYCLE) * sizeof(int));
-	intsintable = Mem_IslandAlloc(framebuffer_island, (width+CYCLE) * sizeof(int));
-	blanktable = Mem_IslandAlloc(framebuffer_island, (width+CYCLE) * sizeof(int));
+	R_InitTurb(width);
 
-	newedges = Mem_IslandAlloc(framebuffer_island, width * sizeof(edge_t *));
-	removeedges = Mem_IslandAlloc(framebuffer_island, width * sizeof(edge_t *));
+	sintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
+	intsintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
+	blanktable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 
-	warp_rowptr = Mem_IslandAlloc(framebuffer_island, (width+AMP2*2) * sizeof(byte*));
-	warp_column = Mem_IslandAlloc(framebuffer_island, (width+AMP2*2) * sizeof(int));
+	newedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
+	removeedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
 
-	// count of "out of items"
-	r_outofsurfaces = false;
-	r_outofedges = false;
-	r_outofverts = false;
-	r_outoftriangles = false;
-	r_outoflights = false;
-	r_outedgebasespans = false;
+	warp_rowptr = Mem_AllocTagged((width+AMP2*2) * sizeof(byte*), TAG_FRAMEBUFFER);
+	warp_column = Mem_AllocTagged((width+AMP2*2) * sizeof(int), TAG_FRAMEBUFFER);
 
-	R_ReallocateMapBuffers();
-
-	// [DC] Allocate full warp buffer to prevent heap corruption during underwater effects
-	r_warpbuffer = Mem_IslandAlloc(framebuffer_island, height * width * sizeof(pixel_t));
-
-	// 2k+ resolution and 32 == shift20_t
-	if ((width >= 2048) && (sizeof(shift20_t) == 4))
-	{
-		shift_size = 18;
-	}
-	else
-	{
-		shift_size = 20;
+	for (i = 0; i < height; i++) {
+		warp_rowptr[i + AMP2] = (byte *)vid_buffer + (i * width);
 	}
 
-	R_InitTurb (width);
+	for (i = 0; i < AMP2; i++) {
+		warp_rowptr[i] = warp_rowptr[AMP2];
+		warp_rowptr[i + height + AMP2] = warp_rowptr[height + AMP2 - 1];
+	}
 
-	d_pzbuffer = Mem_IslandAlloc(framebuffer_island, width * height * sizeof(zpixel_t));
+	for (i = 0; i < width + AMP2 * 2; i++) {
+		warp_column[i] = i;
+	}
 
-	vid_polygon_spans = Mem_IslandAlloc(framebuffer_island, sizeof(espan_t) * (height + 1));
+	r_warpbuffer = Mem_AllocTagged(height * width * sizeof(pixel_t), TAG_FRAMEBUFFER);
+
+	vid_zminu = 0;
+	vid_zmaxu = width;
+	vid_zminv = 0;
+	vid_zmaxv = height;
+
+	vid_buffer_width = width;
+	vid_buffer_height = height;
+
+
+	d_pzbuffer = Mem_AllocTagged(width * height * sizeof(zpixel_t), TAG_FRAMEBUFFER);
+
+	vid_polygon_spans = Mem_AllocTagged(sizeof(espan_t) * (height + 1), TAG_FRAMEBUFFER);
+
 
 	/* Use nontransparent white as default value */
 	Mem_Set(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));

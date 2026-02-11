@@ -1878,6 +1878,7 @@ FS_BuildGenericSearchPath(void)
 
 	while (search != NULL) {
 		Com_sprintf(path, sizeof(path), "%s/%s", search->path, BASEDIRNAME);
+		DC_Debug("FS_BuildGenericSearchPath: Adding dir: %s\n", path);
 		FS_AddDirToSearchPath(path, search->create);
 
 		search = search->next;
@@ -2100,6 +2101,7 @@ FS_BuildRawPath(void)
 
 	// Add data dir. Required, when the user gives us
 	// a data dir he expects it in a working state.
+	DC_Debug("FS_BuildRawPath: Adding datadir: %s\n", datadir);
 	FS_AddDirToRawPath(datadir, false, true);
 
 	// Add SYSTEMDIR. Optional, the user may have a
@@ -2113,8 +2115,10 @@ FS_BuildRawPath(void)
 	// user sets a CD path, he expects data getting
 	// read from the CD.
 	if (fs_cddir->string[0] != '\0') {
+		DC_Debug("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
 		FS_AddDirToRawPath(fs_cddir->string, false, true);
 	}
+	DC_Debug("FS_BuildRawPath: Done.\n");
 }
 
 // --------
@@ -2163,6 +2167,10 @@ FS_InitFilesystem(void)
 	fs_debug = Cvar_Get("fs_debug", "0", 0);
 	fs_benchmark = Cvar_Get("fs_benchmark", "0", 0);
 
+	// SAFETY: Explicitly zero BSS globals which appear to be uninitialized/corrupted on DC
+	Mem_Set(datadir, 0, sizeof(datadir));
+	Mem_Set(fs_gamedir, 0, sizeof(fs_gamedir));
+
 	// Deprecation warning, can be removed at a later time.
 	if (strcmp(fs_basedir->string, ".") != 0)
 	{
@@ -2175,8 +2183,11 @@ FS_InitFilesystem(void)
 	}
 
 	// Build search path
+	DC_Debug("FS_InitFilesystem: Calling FS_BuildRawPath...\n");
 	FS_BuildRawPath();
+	DC_Debug("FS_InitFilesystem: Calling FS_BuildGenericSearchPath...\n");
 	FS_BuildGenericSearchPath();
+	DC_Debug("FS_InitFilesystem: FS_BuildGenericSearchPath done.\n");
 
 	if (fs_gamedirvar->string[0] != '\0')
 	{

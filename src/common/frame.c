@@ -105,11 +105,13 @@ Qcommon_Buildstring(void)
 	DC_Debug(" * Video Render SOFTWARE\n");
 #endif
 
-#ifdef DC_RAM_32MB
-	DC_Debug(" * 32MB RAM mode (Modded Dreamcast / Emulator)\n");
-#else
-	DC_Debug(" * 16MB RAM mode (Default)\n");
-#endif
+	// Detect RAM size at runtime
+	size_t total_ram = Mem_GetTotalRAM();
+	if (total_ram > MEM_MB(16)) {
+		DC_Debug(" * 32MB RAM mode (Modded Dreamcast / Emulator) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+	} else {
+		DC_Debug(" * 16MB RAM mode (Default) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+	}
 
 	DC_Debug("Platform: %s\n", YQ2OSTYPE);
 	DC_Debug("Architecture: %s\n", YQ2ARCH);
@@ -151,6 +153,7 @@ Qcommon_Mainloop(void)
 
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
+	DC_Debug("Qcommon_ExecConfigs: gameStartUp=%d\n", gameStartUp);
 	Cbuf_AddText("exec default.cfg\n");
 	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
@@ -162,7 +165,9 @@ void Qcommon_ExecConfigs(qboolean gameStartUp)
 		Cbuf_AddEarlyCommands(true);
 	}
 
+	DC_Debug("Qcommon_ExecConfigs: Calling Cbuf_Execute...\n");
 	Cbuf_Execute();
+	DC_Debug("Qcommon_ExecConfigs: Cbuf_Execute done.\n");
 }
 
 static qboolean checkForHelp(int argc, char **argv)
@@ -251,9 +256,11 @@ Qcommon_Init(int argc, char **argv)
 
 	// The filesystems needs to be initialized after the cvars.
 	FS_InitFilesystem();
+	DC_Debug("Qcommon_Init: FS_InitFilesystem done.\n");
 
 	// Add and execute configuration files.
 	Qcommon_ExecConfigs(true);
+	DC_Debug("Qcommon_Init: Qcommon_ExecConfigs done.\n");
 
 	// cvars
 

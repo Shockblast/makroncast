@@ -32,6 +32,7 @@
 #include <dirent.h>
 #include <arch/arch.h>
 #include <arch/timer.h>
+#include <ramcast.h>
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 #include "../../common/header/memory.h"
@@ -119,11 +120,12 @@ void Sys_Init(void)
 	Mem_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
+	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
 
 	Cmd_AddCommand("reboot", Sys_Reboot);
 
 	// Maple devices initialization
-	IN_Init();
+	// IN_Init(); // Removed: Handled by client/input/maple.c 
 	
 	// Check for PC Filesystem (dcload-ip / lxdream)
 	DIR *d = opendir("/pc");
@@ -142,6 +144,7 @@ void Sys_Init(void)
 	color_active = false;
 	Sys_ConsoleOutput("Terminal has no colors support.\n");
 }
+
 
 char *Sys_ConsoleInput(void)
 {

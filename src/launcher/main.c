@@ -56,25 +56,25 @@ void draw_menu(int selected) {
 	// Clear background (Dark Blue) to erase old cursor
 	vid_clear(30, 30, 60);
 
-	int y = 40;
-	bfont_draw_str_vram_fmt(20, y+=20, 1, "Makroncast Quake II Loader");
+	int y = 50;
+	bfont_draw_str_vram_fmt(20, y, 1, "Makroncast Quake II Loader");
 	bfont_draw_str_vram_fmt(20, y+=20, 1, "==========================");
 	
 	y += 40;
 
-	// Option 0: Software
+	// Option 0: OpenGL (Hardware)
 	if(selected == 0)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> Software Renderer (Stable)      ");
+		bfont_draw_str_vram_fmt(20, y, 1, "-> OpenGL Renderer   (Hardware)    ");
 	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   Software Renderer (Stable)      ");
+		bfont_draw_str_vram_fmt(20, y, 1, "   OpenGL Renderer   (Hardware)    ");
 
-	y += 20;
+	y += 30;
 
-	// Option 1: OpenGL
+	// Option 1: Software
 	if(selected == 1)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> OpenGL Renderer   (Experimental)");
+		bfont_draw_str_vram_fmt(20, y, 1, "-> Software Renderer (Fallback)    ");
 	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   OpenGL Renderer   (Experimental)");
+		bfont_draw_str_vram_fmt(20, y, 1, "   Software Renderer (Fallback)    ");
 
 	y += 20;
 
@@ -85,46 +85,51 @@ void draw_menu(int selected) {
 int main(int argc, char **argv) {
 	// Initialize Video
 	vid_set_mode(DM_640x480, PM_RGB565);
+	bfont_set_encoding(BFONT_CODE_ISO8859_1);
 
 	int selected = 0;
 	int num_options = 2;
-	int prev_buttons = 0;
+	uint32_t prev_buttons = 0;
 
-	// Initial Draw
+	// Draw initial frame
 	draw_menu(selected);
 
 	while(1) {
-		MAPLE_FOREACH_BEGIN(MAPLE_FUNC_CONTROLLER, cont_state_t, st)
-			int buttons = st->buttons;
-			int pressed = buttons & ~prev_buttons; // Edge detection
-			prev_buttons = buttons;
+		maple_device_t *cont = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
 
-			// Navigation
-			if(pressed & CONT_DPAD_UP) {
-				selected--;
-				if (selected < 0) selected = num_options - 1;
-				draw_menu(selected);
+		if(cont) {
+			cont_state_t *st = (cont_state_t *)maple_dev_status(cont);
+			if(st) {
+				uint32_t buttons = st->buttons;
+				uint32_t pressed = buttons & ~prev_buttons;
+				prev_buttons = buttons;
+
+				if(pressed & CONT_DPAD_UP) {
+					selected--;
+					if (selected < 0) selected = num_options - 1;
+					draw_menu(selected);
+				}
+
+				if(pressed & CONT_DPAD_DOWN) {
+					selected++;
+					if (selected >= num_options) selected = 0;
+					draw_menu(selected);
+				}
+
+				if(pressed & (CONT_A | CONT_START)) {
+					if(selected == 0) {
+						printf("Launching OpenGL...\n");
+						launch_game("/cd/makroncast_gl.bin");
+					}
+					if(selected == 1) {
+						printf("Launching Software...\n");
+						launch_game("/cd/makroncast_soft.bin");
+					}
+				}
 			}
-
-			if(pressed & CONT_DPAD_DOWN) {
-				selected++;
-				if (selected >= num_options) selected = 0;
-				draw_menu(selected);
-			}
-
-			// Launch
-			if(pressed & (CONT_A | CONT_START)) {
-				if(selected == 0) launch_game(BINARY_SOFT);
-				if(selected == 1) launch_game(BINARY_GL);
-			}
-
-			// Legacy Shortcuts (Optional, kept for convenience)
-			if(pressed & CONT_X) launch_game(BINARY_SOFT); // X for Soft
-			if(pressed & CONT_Y) launch_game(BINARY_GL);   // Y for GL
-
-		MAPLE_FOREACH_END()
-
-		vid_waitvbl();
+		}
+		
+		thd_pass();
 	}
 
 	return 0;

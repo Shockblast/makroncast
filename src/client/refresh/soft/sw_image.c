@@ -285,12 +285,12 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	
 	// Fix: Distinguish between UI (TAG_UI) and Level (TAG_TEXTURE)
 	// This was present in makroncast_old and lost in refactor.
-	int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
+	/* type == it_pic ? TAG_UI : TAG_TEXTURE */
 	
 	if (type == it_pic)
-		image->pixels[0] = Mem_IslandAlloc(ui_island, full_size);
+		image->pixels[0] = Mem_AllocTagged(full_size, TAG_UI); // Persistent UI
 	else
-		image->pixels[0] = Mem_IslandAlloc(texture_island, full_size);
+		image->pixels[0] = Hunk_Alloc(full_size); // Map Texture (Transient)
 
 	if (!image->pixels[0])
 	{
@@ -355,8 +355,8 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 		image_t	*image = NULL;
 		byte	*pic8;
 
-		// Use global temp_island for transient conversion buffers
-		pic8 = Mem_IslandAlloc(temp_island, data_size);
+		// Use TAG_TEMP for transient conversion buffers
+		pic8 = Mem_AllocTagged(data_size, TAG_TEMP);
 		if (!pic8)
 		{
 			Com_Error(ERR_FATAL, "%s: Can't allocate image from temp_island.", __func__);
@@ -397,7 +397,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			}
 
 			// resize image
-			pic32 = Mem_IslandAlloc(temp_island, uploadwidth * uploadheight * 4);
+			pic32 = Mem_AllocTagged(uploadwidth * uploadheight * 4, TAG_TEMP);
 			if (ResizeSTB(pic, width, height, pic32, uploadwidth, uploadheight))
 			{
 				R_Convert32To8bit(pic32, pic8, uploadwidth * uploadheight, type != it_wall);
@@ -436,7 +436,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			byte *scaled = NULL;
 			image_t	*image;
 
-			scaled = Mem_IslandAlloc(temp_island, width * height * 4);
+			scaled = Mem_AllocTagged(width * height * 4, TAG_TEMP);
 			if (!scaled)
 				return NULL;
 
@@ -475,12 +475,12 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			}
 
 			// Com_Printf("Applying mip reduction (level %d) to %s\n", mip, name);
-			int allocation_tag = (type == it_pic) ? TAG_UI : TAG_TEXTURE;
+			/* type == it_pic ? TAG_UI : TAG_TEXTURE */
 
 			if (type == it_pic)
-				scaled = Mem_IslandAlloc(ui_island, new_width * new_height);
+				scaled = Mem_AllocTagged(new_width * new_height, TAG_UI);
 			else
-				scaled = Mem_IslandAlloc(texture_island, new_width * new_height);
+				scaled = Hunk_Alloc(new_width * new_height);
 
 			if (!scaled) return NULL;
 
@@ -718,15 +718,16 @@ R_InitImages (void)
 
 	DC_Debug("%s: Allocating image and colormap tables from globals_island\n", __func__);
 	
-	r_images = Mem_IslandAlloc(globals_island, sizeof(image_t) * MAX_RIMAGES);
-	vid_colormap_pre_r = Mem_IslandAlloc(globals_island, 16384);
-	vid_colormap_pre_g = Mem_IslandAlloc(globals_island, 16384);
-	vid_colormap_pre_b = Mem_IslandAlloc(globals_island, 16384);
-	vid_colormap_combined = Mem_IslandAlloc(globals_island, 16384 * 2);
-	vid_intensity_table = Mem_IslandAlloc(globals_island, 64);
+	/* All global tables go to ZONE because they persist across levels or are freed manually */
+	r_images = Mem_AllocTagged(sizeof(image_t) * MAX_RIMAGES, TAG_RENDERER);
+	vid_colormap_pre_r = Mem_AllocTagged(16384, TAG_RENDERER);
+	vid_colormap_pre_g = Mem_AllocTagged(16384, TAG_RENDERER);
+	vid_colormap_pre_b = Mem_AllocTagged(16384, TAG_RENDERER);
+	vid_colormap_combined = Mem_AllocTagged(16384 * 2, TAG_RENDERER);
+	vid_intensity_table = Mem_AllocTagged(64, TAG_RENDERER);
 	
 	if (!r_images || !vid_colormap_pre_r || !vid_colormap_combined || !vid_intensity_table)
-		Sys_Error("R_InitImages: Failed to allocate global tables from globals_island");
+		Sys_Error("R_InitImages: Failed to allocate global tables");
 
 	Mem_Zero(r_images, sizeof(image_t) * MAX_RIMAGES);
 	Mem_Zero(vid_colormap_pre_r, 16384);
@@ -748,7 +749,7 @@ R_InitImages (void)
 	}
 	else
 	{
-		d_16to8table = Mem_IslandAlloc(renderer_island, 0x10000);
+		d_16to8table = Mem_AllocTagged(0x10000, TAG_RENDERER);
 		if (!d_16to8table)
 			Sys_Error("Couldn't allocate d_16to8table from renderer_island");
 		Mem_Copy(d_16to8table, table16to8, 0x10000);
@@ -758,7 +759,7 @@ R_InitImages (void)
 	if ( d_32768to8table )
 		d_32768to8table = NULL;
 
-	d_32768to8table = Mem_IslandAlloc(renderer_island, 32768);
+	d_32768to8table = Mem_AllocTagged(32768, TAG_RENDERER);
 	if (!d_32768to8table)
 		Sys_Error("Couldn't allocate d_32768to8table from renderer_island");
 

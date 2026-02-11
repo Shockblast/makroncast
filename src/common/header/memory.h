@@ -8,7 +8,7 @@
 #ifndef Q_MEMORY_H
 #define Q_MEMORY_H
 
-#include <ramcast/ramcast.h>
+#include <ramcast.h>
 #include <stdbool.h>
 #include <string.h>
 #include <stdint.h>
@@ -27,6 +27,7 @@
 #define TAG_FRAMEBUFFER		(RC_TAG_USER_BASE + 7)
 #define TAG_RENDER_TEMP		(RC_TAG_USER_BASE + 8)
 #define TAG_SURFACE_CACHE	(RC_TAG_USER_BASE + 9)
+#define TAG_RENDERER		(RC_TAG_USER_BASE + 22) /* Renderer Global Tables */
 #define TAG_CINEMATIC		(RC_TAG_USER_BASE + 10)
 #define TAG_SOUND			(RC_TAG_USER_BASE + 11)
 #define TAG_CMD				(RC_TAG_USER_BASE + 12)
@@ -44,30 +45,13 @@
  * Global Memory Islands (Direct Access)
  */
 extern mem_island_t sys_island;				/* System/FS Cache */
-extern mem_island_t map_island;			/* Map/BSP (Sequential) */
-extern mem_island_t renderer_island;		/* Truly Persistent (Colormaps, Tables) */
-extern mem_island_t framebuffer_island;		/* Per-Resolution (FB, Z-Buffer) */
-extern mem_island_t renderer_temp_island;	/* Per-Map/Temp Renderer Buffers */
-extern mem_island_t surface_cache_island;	/* Dedicated for Surface Cache */
-extern mem_island_t texture_island;			/* Per-Map Textures (Skins, Walls) */
-extern mem_island_t ui_island;				/* Persistent UI Textures (Pics) */
-extern mem_island_t cinematic_island;		/* RoQ Video Buffers */
-extern mem_island_t sound_island;			/* Sound/SFX Cache */
-extern mem_island_t model_island;			/* Alias/Map Models */
-extern mem_island_t client_island;			/* Client-side state */
-extern mem_island_t libs_island;			/* External/Linked libraries */
-extern mem_island_t cvar_island;			/* Console Variables */
-extern mem_island_t cmd_island;				/* Console Commands */
-extern mem_island_t var_island;				/* Generic Variables */
-extern mem_island_t game_island;			/* Game Module Persist (Edicts, etc) */
-extern mem_island_t level_island;			/* Level Transient Data */
-extern mem_island_t temp_island;			/* Global Transient/Fallback Island */
-extern mem_island_t managed_island;			/* Main Game Heap */
 extern mem_island_t stack_island;			/* Dedicated for Thread Stack */
 extern mem_island_t globals_island;			/* Persistent Globals (BSS Relocation) */
+extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
 
 /*
  * Z_Malloc / Z_TagMalloc Wrappers
+ * Direct mapping to ramcast managed heap.
  */
 #define Z_Malloc(size)					Mem_Alloc(size)
 #define Z_Calloc(size)					Mem_Calloc(1, size)
@@ -81,18 +65,22 @@ extern mem_island_t globals_island;			/* Persistent Globals (BSS Relocation) */
 /*
  * Hunk Wrappers (Optimized for Dreamcast Sequential Islands)
  */
-#define Hunk_Begin(maxsize)				Mem_IslandAlloc(map_island, 8)
-#define Hunk_BeginTag(maxsize, tag)		Mem_AllocTagged(maxsize, tag)
-#define Hunk_Alloc(size)				Mem_IslandAlloc(map_island, (size + 31) & ~31)
-#define Hunk_TagAlloc(size, tag)		Mem_AllocTagged(size, tag)
+void *Hunk_Begin_f(size_t maxsize);
+size_t Hunk_End_f(void);
+
+#define Hunk_Begin(maxsize)				Hunk_Begin_f(maxsize)
+#define Hunk_BeginTag(maxsize, tag)		Hunk_Begin_f(maxsize) 
+#define Hunk_Alloc(size)				Mem_IslandAlloc(hunk_island, (size + 31) & ~31)
+#define Hunk_TagAlloc(size, tag)		Mem_IslandAlloc(hunk_island, (size + 31) & ~31)
 #define Hunk_Free(buf)					/* Freeing handled by Mem_ClearIsland on map change */
-#define Hunk_End()						0
+#define Hunk_End()						Hunk_End_f()
 
 /*
  * Statistics
  */
 #define Z_Stats_f()						Mem_Stats()
 #define Mem_Check(msg)					Mem_Stats() // Map to stats for now
+void Mem_Analyze_f(void);
 
 /*
  * Sizebuf Logic (Game Side)

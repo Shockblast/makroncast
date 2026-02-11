@@ -254,7 +254,7 @@ R_InitCaches (void)
 	// calculate size to allocate
 	int pix;
 	// surface cache size at 320X240
-	size = 1024*1024;
+	size = MEM_MB(1);
 
 	pix = vid_buffer_width*vid_buffer_height;
 	if (pix > 64000)
@@ -268,13 +268,16 @@ R_InitCaches (void)
 		size = sw_surfcacheoverride->value;
 	}
 
-	// round up to page size
-	size = (size + 8191) & ~8191;
+	// round up to page size (8KB)
+	size = (size + (MEM_KB(8) - 1)) & ~(MEM_KB(8) - 1);
 
-	Com_DPrintf("%ik surface cache.\n", size / 1024);
+	Com_DPrintf("%ik surface cache.\n", size / MEM_KB(1));
 
 	sc_size = size;
-	sc_base = Mem_IslandAlloc(surface_cache_island, size);
+	/* Surface Cache: Use Hunk Island (transient) 
+	   or Zone if we want it to persist? 
+	   Actually, SW renderer flushes it often. Hunk is safer/faster reset. */
+	sc_base = Mem_IslandAlloc(hunk_island, size);
 
 	if (!sc_base)
 	{

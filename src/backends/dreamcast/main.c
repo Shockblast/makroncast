@@ -31,36 +31,10 @@
 #include <string.h>
 
 #include "../../common/header/common.h"
-#include <dc/pvr.h>
-#include <dc/maple/controller.h>
-#include <dc/sound/sound.h>
-
 #include "../../common/header/metrics.h"
 #include "../../common/header/memory.h"
 
-/* Global Memory Islands */
-mem_island_t sys_island;
-mem_island_t map_island;
-mem_island_t renderer_island;
-mem_island_t framebuffer_island;
-mem_island_t renderer_temp_island;
-mem_island_t surface_cache_island;
-mem_island_t texture_island;
-mem_island_t ui_island;
-mem_island_t temp_island;
-mem_island_t cinematic_island;
-mem_island_t sound_island;
-mem_island_t model_island;
-mem_island_t libs_island;
-mem_island_t client_island;
-mem_island_t cvar_island;
-mem_island_t cmd_island;
-mem_island_t var_island;
-mem_island_t game_island;
-mem_island_t level_island;
-mem_island_t managed_island;
-mem_island_t stack_island;     /* Island for the main thread stack */
-mem_island_t globals_island;   /* Island for converted global arrays */
+/* Global Memory Islands are now defined in common/memory.c */
 
 // [DC] Game Thread attributes
 typedef struct {
@@ -150,7 +124,7 @@ int main(int argc, char **argv)
 
 	/* 0. Protect Binary and Stack regions */
 	size_t stack_size = MEM_MB(1) + MEM_KB(512);
-	size_t safety_margin = MEM_KB(128); // 128KB margin for KOS main thread. Reclaims ~900KB.
+	size_t safety_margin = MEM_KB(512); // 512KB margin for KOS main thread safety.
 
 	// Initialize ramcast memory system
 	Mem_SetStackSafetyMargin(safety_margin);
@@ -161,95 +135,27 @@ int main(int argc, char **argv)
 	/* Create Stack Island to monitor health */
 	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
 
-	/* Globals Island: Centralizing fixed chunks from BSS */
-	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(1) + MEM_KB(512), TAG_GLOBALS, ISL_STATIC);
+	/* Globals Island: Centralizing fixed chunks from BSS (Relocated arrays) */
+	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(5), TAG_GLOBALS, ISL_STATIC);
 
 	/* System Pool - FS Cache and internal buffers */
-	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(384), TAG_SYSTEM, ISL_STATIC);
-	
-	/* RenderPersist: Truly persistent data (Colormaps, Gamma tables, etc). */
-	renderer_island = Mem_CreateIsland("RenderPersist", MEM_MB(1), TAG_RENDER_STATIC, ISL_STATIC);
-	
-	/* UIPool: Persistent pics, fonts and icons (never cleared) */
-	ui_island = Mem_CreateIsland("UIPool", MEM_KB(512), TAG_UI, ISL_STATIC);
+	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
 
-	/* Cvar and Cmd Pools */
-	cvar_island = Mem_CreateIsland("CvarPool", MEM_KB(64), TAG_CVAR, ISL_STATIC);
-	cmd_island = Mem_CreateIsland("CmdPool", MEM_KB(64), TAG_CMD, ISL_STATIC);
-	libs_island = Mem_CreateIsland("LibsPool", MEM_KB(64), TAG_LIBS, ISL_STATIC);
+	/* --- LAYER 2: THE HUNK (Level Data - 8MB for Safety) --- */
+	/* We use a Sequential Island (ISL_TRANSIENT) which resets instantly on map load */
+	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(8), TAG_MAP, ISL_TRANSIENT);
 
-	if (!stack_island || !sys_island || !renderer_island || !ui_island || !globals_island || !cvar_island || !cmd_island || !libs_island) {
-		DC_Debug("CRITICAL ERROR: Could not create Static Layer Islands.\n");
+	DC_Debug("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
+			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);
+	
+	if (!stack_island || !sys_island || !globals_island || !hunk_island) {
+		DC_Debug("CRITICAL ERROR: Could not create Static Layer or Hunk Islands.\n");
 		return -1;
 	}
 
-	/* --- LAYER 2: TRANSIENT DATA (Cleared per level) --- */
-
-	/* Map Island (4.5MB) - Map/BSP data */
-	map_island = Mem_CreateSequentialIsland("MapPool", MEM_MB(6), TAG_MAP, ISL_TRANSIENT);
-	
-	/* ModelPool: External and Alias models (per-map) */
-	model_island = Mem_CreateIsland("ModelPool", MEM_MB(2), TAG_MODEL, ISL_TRANSIENT);
-
-	/* Texture: Per-map textures (cleared per map) */
-	texture_island = Mem_CreateIsland("TexturePool", MEM_MB(4), TAG_TEXTURE, ISL_TRANSIENT);
-	
-	/* SoundMicroCache: Tiny cache for UI/Essential sounds until AICA is ready */
-	sound_island = Mem_CreateIsland("SoundMicroCache", MEM_KB(8), TAG_SOUND, ISL_TRANSIENT);
-
-	/* ClientPool: Client-side game state */
-	client_island = Mem_CreateIsland("ClientPool", MEM_KB(64), TAG_CLIENT, ISL_TRANSIENT);
-
-	/* RenderTemp: Dedicated for map-specific working buffers (Edges, Surfs). */
-	renderer_temp_island = Mem_CreateIsland("RenderTemp", MEM_MB(1), TAG_RENDER_TEMP, ISL_TRANSIENT);
-	
-	/* SurfaceCache: Dedicated island for the custom Quake 2 surface cache allocator. */
-	surface_cache_island = Mem_CreateIsland("SurfaceCache", MEM_MB(2) + MEM_KB(512), TAG_SURFACE_CACHE, ISL_TRANSIENT);
-	
-	/* Cinematic Pool (1MB) - Pre-allocated for RoQ playback */
-	cinematic_island = Mem_CreateIsland("CinematicPool", MEM_MB(1) + MEM_KB(128), TAG_CINEMATIC, ISL_TRANSIENT);
-
-	/* Game and Level Pools: For game module allocations */
-	game_island = Mem_CreateIsland("GamePool", MEM_MB(1), TAG_GAME, ISL_STATIC);
-	level_island = Mem_CreateIsland("LevelPool", MEM_KB(512), TAG_LEVEL, ISL_TRANSIENT);
-
-	/* VarPool: Small volatile strings/vars */
-	var_island = Mem_CreateIsland("VarPool", MEM_KB(128), TAG_VAR, ISL_TRANSIENT);
-
-	if (!map_island || !model_island || !texture_island || !sound_island || !client_island || 
-	    !renderer_temp_island || !surface_cache_island || !cinematic_island || !game_island || 
-	    !level_island || !var_island) {
-		DC_Debug("CRITICAL ERROR: Could not create Transient Layer Islands.\n");
-		return -1;
-	}
-
-	/* --- LAYER 3: VOLATILE / EMERGENCY (Cleared on res-change or overflow) --- */
-
-	/* FramebufferPool: Dedicated for resolution-dependent buffers (FB, ZB). */
-	framebuffer_island = Mem_CreateIsland("FramebufferPool", MEM_MB(1), TAG_FRAMEBUFFER, ISL_TRANSIENT);
-
-	/* Global Temp Island (2MB) - General transients & fallback spillover */
-	temp_island = Mem_CreateIsland("TempPool", MEM_MB(2), TAG_TEMP, ISL_TRANSIENT);
-
-	if (!framebuffer_island || !temp_island) {
-		DC_Debug("CRITICAL ERROR: Could not create Volatile Layer Islands.\n");
-		return -1;
-	}
-
-	/* Link Fallbacks: If specialized islands fill up, they spill into Temp */
-	Mem_SetFallback(model_island, temp_island);
-	Mem_SetFallback(texture_island, temp_island);
-	Mem_SetFallback(sound_island, temp_island);
-	Mem_SetFallback(renderer_temp_island, temp_island);
-	Mem_SetFallback(surface_cache_island, temp_island);
-	Mem_SetFallback(framebuffer_island, temp_island);
-	Mem_SetFallback(cinematic_island, temp_island);
-	Mem_SetFallback(level_island, temp_island);
-
-	/* --- LAYER 4: MANAGED HEAP (REMAINDER) --- */
-	/* Total allocated in islands: ~28.5MB. */
-	/* Managed Heap safely using 3MB. Total ~30.1MB. Binary + OS = ~1.4MB. */
-	Mem_InitManagedHeap(MEM_MB(3));
+	/* --- LAYER 3: THE ZONE (Dynamic Data - 8MB for Safety) --- */
+	/* Managed Heap - Game States, UI, Console, Scripts, etc. */
+	Mem_InitManagedHeap(MEM_MB(8));
 	
 	/* 
 	 * Stack Pointer Allocation:
@@ -267,8 +173,6 @@ int main(int argc, char **argv)
 		DC_Debug("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;
 	}
-
-	Mem_DumpMap(); // Output the complete memory layout to console
 
 	// Force arguments for Dreamcast.
 	char *dc_argv[] = {
