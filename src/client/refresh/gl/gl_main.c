@@ -206,6 +206,15 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 
 	R_Bind(skin->texnum);
 
+	// Dreamcast: UV Trick for NPOT Padded Sprites
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glScalef(skin->scale_u, skin->scale_v, 1.0f);
+		glMatrixMode(GL_MODELVIEW);
+	}
+
 	R_TexEnv(GL_MODULATE);
 
 	if (alpha == 1.0)
@@ -245,6 +254,14 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+
+	// Dreamcast: Reset Texture Matrix if it was modified
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);
+	}
 
 	glDisable(GL_ALPHA_TEST);
 	R_TexEnv(GL_REPLACE);
@@ -1584,7 +1601,7 @@ RI_Init(void)
 	Com_Printf(" - Anisotropic: Failed\n");
 
 	/* Non power of two textures - Supported by PVR */
-	gl_config.npottextures = true;
+	gl_config.npottextures = true; 
 	Com_Printf(" - Non power of two textures: Okay\n");
 
 	/* Multitexturing - Supported by GLdc (2 units) */
@@ -1815,6 +1832,7 @@ RI_SetPalette(const unsigned char *palette)
 							  (gammatable[palette[i * 3 + 2]] << 16) |
 							  ((i == 255 ? 0x00 : 0xff) << 24);
 		}
+		R_SetTexturePalette(r_rawpalette);
 	}
 	else
 	{

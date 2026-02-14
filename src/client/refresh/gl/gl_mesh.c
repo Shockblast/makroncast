@@ -663,6 +663,15 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		skin = r_notexture; /* fallback... */
 	}
 
+	// Dreamcast: UV Trick for NPOT Padded Skins
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glScalef(skin->scale_u, skin->scale_v, 1.0f);
+		glMatrixMode(GL_MODELVIEW);
+	}
+
 	if ((currententity->frame >= paliashdr->num_frames) ||
 		(currententity->frame < 0))
 	{
@@ -689,6 +698,14 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	R_UpdateGLBuffer(buf_alias, skin->texnum, 0, currententity->flags, 1);
 	R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp);
 	R_ApplyGLBuffer();
+
+	// Dreamcast: Reset Texture Matrix if it was modified
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);
+	}
 
 	R_TexEnv(GL_REPLACE);
 	glShadeModel(GL_FLAT);

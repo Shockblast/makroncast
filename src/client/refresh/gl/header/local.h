@@ -112,6 +112,9 @@ typedef struct image_s
 	float sl, tl, sh, th;               /* 0,0 - 1,1 unless part of the scrap */
 	qboolean scrap;
 	qboolean has_alpha;
+	
+	// Dreamcast: NPOT Padding Scale Factors
+	float scale_u, scale_v;
 
 	qboolean paletted;
 } image_t;
@@ -494,9 +497,13 @@ void RI_ShutdownContext(void);
  */
 void *RI_GetProcAddress (const char* proc);
 
+void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, int out_height);
+
 /*
  * Fills the actual size of the drawable into width and height.
  */
+extern int gl_raw_texnum;
+extern unsigned r_rawpalette[256];
 void RI_GetDrawableSize(int* width, int* height);
 
 /*

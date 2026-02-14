@@ -115,6 +115,9 @@ static void Mem_Stats_f(void)
 void Sys_Init(void)
 {
 	DC_Debug("DEBUG: Sys_Init called. Initializing system...\n");
+
+	// Configure SH-4 FPU for Quake 2
+	Sys_SetupFPU();
 	
 	// Redirect ramcast logs to Com_Printf and add command
 	Mem_SetPrintFunc((void (*)(const char *, ...))Com_Printf);

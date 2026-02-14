@@ -48,13 +48,19 @@ typedef unsigned char byte;
 
 // stuff to align variables/arrays and for noreturn
 #include <kos/cdefs.h>
+#include <ramcast.h>
 
-#define YQ2_ALIGNAS_SIZE(SIZE)  __attribute__((__aligned__(SIZE)))
-#define YQ2_ALIGNAS_TYPE(TYPE)  __attribute__((__aligned__(__alignof__(TYPE))))
-#define YQ2_ATTR_NORETURN       __noreturn
-#define YQ2_ATTR_MALLOC         __attribute__((__malloc__))
-#define YQ2_ATTR_INLINE         __always_inline
-#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
+#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
+#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
+#define YQ2_ATTR_NORETURN			__noreturn
+#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
+#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
+#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
+
+/* Generic alignment macros using ramcast standards */
+#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
+#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
+#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
@@ -65,12 +71,14 @@ typedef unsigned char byte;
 // SH-4 Prefetch Helper
 // Fetches the 32-byte cache line containing 'addr' into the operand cache.
 static inline void sh4_prefetch(const void *addr) {
-	__asm__ __volatile__("pref @%0" : : "r" (addr));
+	ram_pref(addr);
 }
 
 // SH-4 Store Queue Flush Helper
 // Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
 static inline void sh4_sq_flush(const void *addr) {
+	// Note: ram_sq_flush handles physical mapping; here we maintain 
+	// compatibility with code expecting a direct SQ-area flush.
 	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
 }
 
@@ -191,12 +199,8 @@ extern vec3_t vec3_origin;
 #define Q_ftol(f) (long)(f)
 
 #define DotProduct(x, y) (x[0] * y[0] + x[1] * y[1] + x[2] * y[2])
-#define VectorSubtract(a, b, c)	\
-	(c[0] = a[0] - b[0], c[1] = a[1] - b[1], c[2] =	\
-	 a[2] - b[2])
-#define VectorAdd(a, b, c) \
-	(c[0] = a[0] + b[0], c[1] = a[1] + b[1], c[2] =	\
-	 a[2] + b[2])
+#define VectorSubtract(a, b, c) (c[0] = a[0] - b[0], c[1] = a[1] - b[1], c[2] = a[2] - b[2])
+#define VectorAdd(a, b, c) (c[0] = a[0] + b[0], c[1] = a[1] + b[1], c[2] =	a[2] + b[2])
 #define VectorCopy(a, b) (b[0] = a[0], b[1] = a[1], b[2] = a[2])
 #define VectorClear(a) (a[0] = a[1] = a[2] = 0)
 #define VectorNegate(a, b) (b[0] = -a[0], b[1] = -a[1], b[2] = -a[2])
@@ -244,21 +248,6 @@ float LerpAngle(float a1, float a2, float frac);
 extern float r_cull_epsilon_val;
 extern float r_backface_epsilon_val;
 
-#define BOX_ON_PLANE_SIDE(emins, emaxs, p) \
-	(((p)->type < 3) ? \
-	 ( \
-		 ((p)->dist <= (emins)[(p)->type] + r_cull_epsilon_val) ? \
-		 1 \
-		 : \
-		 ( \
-			 ((p)->dist >= (emaxs)[(p)->type] - r_cull_epsilon_val) ? \
-			 2 \
-			 : \
-			 3 \
-		 ) \
-	 ) \
-	 : \
-	 BoxOnPlaneSide((emins), (emaxs), (p)))
 
 void ProjectPointOnPlane(vec3_t dst, const vec3_t p, const vec3_t normal);
 void PerpendicularVector(vec3_t dst, const vec3_t src);
@@ -542,6 +531,39 @@ typedef struct cplane_s
 #define CPLANE_SIGNBITS 17
 #define CPLANE_PAD0 18
 #define CPLANE_PAD1 19
+
+/*
+ * Returns 1, 2, or 1 + 2
+ */
+static YQ2_ATTR_INLINE int
+BoxOnPlaneSide_Inline(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p)
+{
+	/* most common case: axial planes */
+	if (MEM_LIKELY(p->type < 3))
+	{
+		const float dist = p->dist;
+		const int type = p->type;
+		const float eps = r_cull_epsilon_val;
+
+		if (dist <= emins[type] + eps)
+		{
+			return 1;
+		}
+
+		if (dist >= emaxs[type] - eps)
+		{
+			return 2;
+		}
+
+		return 3;
+	}
+
+	/* fallback to general case for non-axial planes */
+	return BoxOnPlaneSide(emins, emaxs, p);
+}
+
+#define BOX_ON_PLANE_SIDE(emins, emaxs, p) BoxOnPlaneSide_Inline(emins, emaxs, p)
+
 
 typedef struct cmodel_s
 {

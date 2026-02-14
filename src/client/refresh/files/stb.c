@@ -421,19 +421,38 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 	if (!strcmp(ext, "pcx"))
 	{
 		byte *pic = NULL;
-		byte	*palette = NULL;
+		byte *palette_rgb = NULL;
+		unsigned *palette_rgba = NULL;
 		int width = 0, height = 0, bitsPerPixel = 8;
 
-		LoadPCX (namewe, &pic, &palette, &width, &height, &bitsPerPixel);
+		LoadPCX (namewe, &pic, &palette_rgb, &width, &height, &bitsPerPixel);
 		if (!pic)
 			return NULL;
 
-		image = load_image(name, pic, (unsigned *)palette,
+		if (palette_rgb)
+		{
+			int k;
+			palette_rgba = (unsigned *)Z_Malloc(1024);
+			for (k = 0; k < 256; k++)
+			{
+				byte r = palette_rgb[k * 3 + 0];
+				byte g = palette_rgb[k * 3 + 1];
+				byte b = palette_rgb[k * 3 + 2];
+				byte a = (k == 255) ? 0 : 255;
+				((byte *)palette_rgba)[k * 4 + 0] = r;
+				((byte *)palette_rgba)[k * 4 + 1] = g;
+				((byte *)palette_rgba)[k * 4 + 2] = b;
+				((byte *)palette_rgba)[k * 4 + 3] = a;
+			}
+			Z_Free(palette_rgb);
+		}
+
+		image = load_image(name, pic, palette_rgba,
 			width, 0,
 			height, 0,
 			width * height, type, bitsPerPixel);
 
-		if (palette) Z_Free(palette);
+		if (palette_rgba) Z_Free(palette_rgba);
 		Z_Free(pic);
 	}
 	else if (!strcmp(ext, "wal"))

@@ -63,7 +63,10 @@ int RI_InitContext(void* win)
 	
 	if (!initialised)
 	{
-		glKosInit();
+		GLdcConfig config;
+		glKosInitConfig(&config);
+		config.internal_palette_format = GL_RGBA8;
+		glKosInitEx(&config);
 		initialised = true;
 	}
 	

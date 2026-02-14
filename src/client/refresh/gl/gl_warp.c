@@ -650,7 +650,7 @@ R_DrawSkyBox(void)
 	{   /* check for no sky at all */
 		for (i = 0; i < 6; i++)
 		{
-			if ((skymins[0][i] < skymaxs[0][i]) &&
+			if (sky_images[i] && (skymins[0][i] < skymaxs[0][i]) &&
 				(skymins[1][i] < skymaxs[1][i]))
 			{
 				break;
@@ -669,6 +669,11 @@ R_DrawSkyBox(void)
 
 	for (i = 0; i < 6; i++)
 	{
+		if (!sky_images[skytexorder[i]])
+		{
+			continue;
+		}
+
 		if (skyrotate)
 		{
 			skymins[0][i] = -1;

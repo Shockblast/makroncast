@@ -8,6 +8,7 @@
 #ifndef Q_MEMORY_H
 #define Q_MEMORY_H
 
+#include "shared.h"
 #include <ramcast.h>
 #include <stdbool.h>
 #include <string.h>
@@ -70,9 +71,13 @@ size_t Hunk_End_f(void);
 
 #define Hunk_Begin(maxsize)				Hunk_Begin_f(maxsize)
 #define Hunk_BeginTag(maxsize, tag)		Hunk_Begin_f(maxsize) 
-#define Hunk_Alloc(size)				Mem_IslandAlloc(hunk_island, (size + 31) & ~31)
-#define Hunk_TagAlloc(size, tag)		Mem_IslandAlloc(hunk_island, (size + 31) & ~31)
-#define Hunk_Free(buf)					/* Freeing handled by Mem_ClearIsland on map change */
+
+/* We align the size to 32 bytes to ensure the NEXT allocation in the island is also aligned */
+#define HUNK_ALIGN_SIZE(x)				ALIGN_UP(x, 32)
+
+#define Hunk_Alloc(size)				Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size))
+#define Hunk_TagAlloc(size, tag)		Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size))
+#define Hunk_Free(ptr)					((void)(ptr))
 #define Hunk_End()						Hunk_End_f()
 
 /*
@@ -85,7 +90,7 @@ void Mem_Analyze_f(void);
 /*
  * Sizebuf Logic (Game Side)
  */
-typedef struct sizebuf_s {
+typedef struct YQ2_ALIGNAS_SIZE(32) sizebuf_s {
 	qboolean	allowoverflow;
 	qboolean	overflowed;
 	byte	*data;

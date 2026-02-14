@@ -35,7 +35,9 @@ qboolean R_Upload8(byte *data,
 		int width,
 		int height,
 		qboolean mipmap,
-		qboolean is_sky);
+		qboolean is_sky,
+		imagetype_t type,
+		const unsigned *palette);
 
 /* returns a texture number and the position inside it */
 int
@@ -97,7 +99,7 @@ void
 Scrap_Upload(void)
 {
 	R_Bind(TEXNUM_SCRAPS);
-	R_Upload8(scrap_texels[0], SCRAP_WIDTH, SCRAP_HEIGHT, false, false);
+	R_Upload8(scrap_texels[0], SCRAP_WIDTH, SCRAP_HEIGHT, false, false, it_pic, NULL);
 	scrap_dirty = false;
 }
 

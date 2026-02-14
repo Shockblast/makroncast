@@ -43,8 +43,19 @@ extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
-		qboolean mipmap, qboolean is_sky);
+		qboolean mipmap, qboolean is_sky, imagetype_t type, const unsigned *palette);
 qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap);
+
+/*
+ * Dreamcast: Power of Two Helper
+ */
+static int NextPOT(int v) {
+	if (v <= 0) return 1;
+	v--;
+	v |= v >> 1; v |= v >> 2; v |= v >> 4; v |= v >> 8; v |= v >> 16;
+	v++;
+	return v;
+}
 
 #define Q2_GL_SOLID_FORMAT GL_RGB
 #define Q2_GL_ALPHA_FORMAT GL_RGBA
@@ -152,6 +163,8 @@ typedef struct
 
 static int upload_width, upload_height;
 static qboolean uploaded_paletted;
+static float uploaded_scale_u, uploaded_scale_v;
+int gl_raw_texnum;
 
 void
 R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba)
@@ -163,7 +176,27 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 
 		if (is_rgba)
 		{
-			Mem_Copy(temptable, palette, 1024);
+			// RGBA palette: need to apply gamma correction
+			const byte *rgba = (const byte *)palette;
+			for (i = 0; i < 256; i++)
+			{
+				byte r = gammatable[rgba[i * 4 + 0]];
+				byte g = gammatable[rgba[i * 4 + 1]];
+				byte b = gammatable[rgba[i * 4 + 2]];
+				byte a = rgba[i * 4 + 3];  // Keep alpha as-is
+
+				((byte *)&temptable[i])[0] = r;
+				((byte *)&temptable[i])[1] = g;
+				((byte *)&temptable[i])[2] = b;
+				((byte *)&temptable[i])[3] = a;
+			}
+			
+			// Debug: show first 3 palette entries
+			Com_Printf("SetPalette(target=0x%x, RGBA): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
+				target,
+				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
+				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
+				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
 		}
 		else
 		{
@@ -180,6 +213,13 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 				((byte *)&temptable[i])[2] = b;
 				((byte *)&temptable[i])[3] = a;
 			}
+			
+			// Debug: show first 3 palette entries
+			Com_Printf("SetPalette(target=0x%x, RGB): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
+				target,
+				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
+				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
+				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
 		}
 
 		qglColorTableEXT(target, GL_RGBA8,
@@ -193,18 +233,39 @@ R_SetTexturePalette(const unsigned palette[256])
 	R_SetTexturePaletteInternal(GL_SHARED_TEXTURE_PALETTE_EXT, palette, true);
 }
 
+void
+R_Scale8(const byte *in, int width, int height, byte *out, int out_width, int out_height)
+{
+	for (int y = 0; y < out_height; y++)
+	{
+		int src_y = y * height / out_height;
+		for (int x = 0; x < out_width; x++)
+		{
+			int src_x = x * width / out_width;
+			out[y * out_width + x] = in[src_y * width + src_x];
+		}
+	}
+}
+
 static void
 R_MipMap8(byte *in, int width, int height)
 {
 	int i, j;
 	byte *out = in;
+	int w_steps = width / 2;
+	int h_steps = height / 2;
+	
+	if (w_steps < 1) w_steps = 1;
+	if (h_steps < 1) h_steps = 1;
 
-	for (i = 0; i < height / 2; i++)
+	for (i = 0; i < h_steps; i++)
 	{
-		for (j = 0; j < width / 2; j++)
+		for (j = 0; j < w_steps; j++)
 		{
-			// Pick one pixel to preserve palette index (simple but stable)
-			out[i * (width / 2) + j] = in[(i * 2) * width + (j * 2)];
+			// Pick one pixel. For 1D textures, indices must be clamped.
+			int src_y = (height > 1) ? i * 2 : 0;
+			int src_x = (width > 1) ? j * 2 : 0;
+			out[i * w_steps + j] = in[src_y * width + src_x];
 		}
 	}
 }
@@ -316,6 +377,7 @@ R_EnableMultitexture(qboolean enable)
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_REPLACE);
 }
+
 
 void
 R_TextureMode(const char *string)
@@ -847,7 +909,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	{
 		if (!mipmap)
 		{
-			if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
+			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 			{
 				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)data,
@@ -881,7 +943,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	Com_Printf(" - Applying LightScale\n");
 	R_LightScaleTexture(scaled, scaled_width, scaled_height, !mipmap);
 
-	if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
+	if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 	{
 		uploaded_paletted = true;
 		Com_Printf(" - Building Paletted Texture\n");
@@ -918,7 +980,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 			if (scaled_height < 1) scaled_height = 1;
 			miplevel++;
 
-			if (gl1_palettedtexture->value && (samples == Q2_GL_SOLID_FORMAT))
+			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 			{
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
 						scaled_width, scaled_height);
@@ -981,10 +1043,73 @@ R_Upload32(unsigned *data, int width, int height, qboolean mipmap)
  * Returns has_alpha
  */
 qboolean
-R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
+R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const unsigned *palette)
 {
 	int s = width * height;
 	qboolean has_alpha = false;
+	int scaled_width = width;
+	int scaled_height = height;
+	byte *temp_data = NULL;
+
+	uploaded_scale_u = 1.0f;
+	uploaded_scale_v = 1.0f;
+
+	if (type == it_pic)
+	{
+		// -----------------------------------------------------------------
+		// PIC PATH: Direct 8-bit to RGBA4 Expansion + Padding
+		// Optimized for Dreamcast: Uses 16-bit buffer directly to avoid OOM.
+		// -----------------------------------------------------------------
+		scaled_width = NextPOT(width);
+		scaled_height = NextPOT(height);
+		
+		unsigned short *rgba4444 = (unsigned short *)Z_TagMalloc(scaled_width * scaled_height * 2, TAG_TEMP);
+		if (!rgba4444) {
+			Com_Printf("WARNING: R_Upload8 OOM for %dx%d UI texture. Falling back to 8-bit.\n", width, height);
+			goto paletted_path;
+		}
+
+		Mem_Set(rgba4444, 0, scaled_width * scaled_height * 2);
+
+		for (int y = 0; y < height; y++)
+		{
+			for (int x = 0; x < width; x++)
+			{
+				int idx = data[y * width + x];
+				unsigned color;
+				if (palette) color = palette[idx];
+				else color = d_8to24table[idx];
+				
+				// Handle transparency
+				byte r = (color >> 0) & 0xFF;
+				byte g = (color >> 8) & 0xFF;
+				byte b = (color >> 16) & 0xFF;
+				byte a = (idx == 255) ? 0 : 255;
+
+				if (a == 0) has_alpha = true;
+
+				// Convert to 4444
+				rgba4444[y * scaled_width + x] = 
+					((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4);
+			}
+		}
+
+		uploaded_scale_u = (float)width / (float)scaled_width;
+		uploaded_scale_v = (float)height / (float)scaled_height;
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = false;
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, rgba4444);
+		
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+		Z_Free(rgba4444);
+		return has_alpha;
+	}
+
+paletted_path:
 
 	if (gl_config.palettedtexture)
 	{
@@ -992,6 +1117,19 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 		{
 			Com_Printf("%s: NULL data\n", __func__);
 			return false;
+		}
+
+		// CRITICAL FIX: Copy the palette if provided.
+		unsigned *palette_copy = NULL;
+		if (palette)
+		{
+			palette_copy = (unsigned *)Z_TagMalloc(256 * sizeof(unsigned), TAG_TEMP);
+			Mem_Copy(palette_copy, palette, 256 * sizeof(unsigned));
+		}
+
+		if (palette_copy)
+		{
+			R_SetTexturePaletteInternal(GL_TEXTURE_2D, palette_copy, true);
 		}
 
 		// determine if it has alpha (index 255 is transparent in Quake 2)
@@ -1004,17 +1142,60 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 			}
 		}
 
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
-				width, height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
-				data);
+		if (!gl_config.npottextures)
+		{
+			scaled_width = NextPOT(width);
+			scaled_height = NextPOT(height);
+		}
+
+		if (scaled_width != width || scaled_height != height)
+		{
+			temp_data = (byte *)Z_TagMalloc(scaled_width * scaled_height, TAG_TEMP);
+
+			if (type == it_skin)
+			{
+				// -------------------------------------------------------------
+				// SKIN PATH: Paletted + Padding + UV Trick
+				// Best for Models: save 50% VRAM and maintain nitidez.
+				// -------------------------------------------------------------
+				Com_Printf(" - Upload8 PADDING: %dx%d -> %dx%d (it_skin)\n", width, height, scaled_width, scaled_height);
+				Mem_Set(temp_data, 0, scaled_width * scaled_height);
+				for (int y = 0; y < height; y++)
+				{
+					Mem_Copy(temp_data + (y * scaled_width), data + (y * width), width);
+				}
+				uploaded_scale_u = (float)width / (float)scaled_width;
+				uploaded_scale_v = (float)height / (float)scaled_height;
+			}
+			else
+			{
+				// -------------------------------------------------------------
+				// WORLD/SKY PATH: Paletted + Scaling
+				// Best for Walls: maintains perfect tiling.
+				// -------------------------------------------------------------
+				Com_Printf(" - Upload8 SCALING: %dx%d -> %dx%d (type=%d)\n", width, height, scaled_width, scaled_height, type);
+				R_Scale8(data, width, height, temp_data, scaled_width, scaled_height);
+			}
+
+			data = temp_data;
+			s = scaled_width * scaled_height;
+		}
+
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = true;
 
 		if (mipmap)
 		{
-			int m_width = width;
-			int m_height = height;
+			int m_width = scaled_width;
+			int m_height = scaled_height;
 			int m_level = 0;
-			byte *m_data = Z_TagMalloc(s, TAG_TEMP);
+			byte *m_data = (byte *)Z_TagMalloc(s, TAG_TEMP);
 			Mem_Copy(m_data, data, s);
+
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
+					m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
+					m_data);
 
 			while (m_width > 1 || m_height > 1)
 			{
@@ -1028,17 +1209,34 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 				glTexImage2D(GL_TEXTURE_2D, m_level, GL_COLOR_INDEX8_EXT,
 						m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
 						m_data);
+				
+				if (m_level >= 10) break; // Safety
 			}
 			Z_Free(m_data);
 
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			GLint min_filter = gl_filter_min;
+			GLint mag_filter = gl_filter_max;
+
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
 		}
 		else
 		{
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
+					scaled_width, scaled_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
+					data);
+
+			GLint mag_filter = gl_filter_max;
+
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mag_filter);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
 		}
+
+		if (temp_data)
+			Z_Free(temp_data);
+
+		if (palette_copy)
+			Z_Free(palette_copy);
 
 		return has_alpha;
 	}
@@ -1049,7 +1247,6 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 		for (int i = 0; i < s; i++)
 		{
 			int p = data[i];
-			trans[i] = d_8to24table[p];
 
 			/* transparent, so scan around for
 			   another color to avoid alpha fringes */
@@ -1077,9 +1274,26 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 				}
 
 				/* copy rgb components */
-				((byte *)&trans[i])[0] = ((byte *)&d_8to24table[p])[0];
-				((byte *)&trans[i])[1] = ((byte *)&d_8to24table[p])[1];
-				((byte *)&trans[i])[2] = ((byte *)&d_8to24table[p])[2];
+				if (palette)
+				{
+					trans[i] = palette[p] & 0x00FFFFFF;
+				}
+				else
+				{
+					trans[i] = d_8to24table[p] & 0x00FFFFFF;
+				}
+			}
+			else
+			{
+				/* copy rgb components */
+				if (palette)
+				{
+					trans[i] = palette[p] | 0xFF000000;
+				}
+				else
+				{
+					trans[i] = d_8to24table[p] | 0xFF000000;
+				}
 			}
 		}
 
@@ -1196,11 +1410,14 @@ image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, in
 
 		if (bits == 8)
 		{
-			if (palette)
-			{
-				R_SetTexturePaletteInternal(GL_TEXTURE_2D, palette, false);
-			}
-
+			// World textures (no local palette) use Hardware Shared Palette (or explicit r_rawpalette attach via R_Upload8 logic)
+			// But we must NOT attach it here if we defer to R_Upload8 which now handles it.
+			// Actually R_Upload8 handles attaching if we pass through.
+			// But wait, R_Upload8 falls back to R_Upload32 software expansion if we pass a palette!
+			// We want WALs to use Hardware Path.
+			// My R_Upload8 logic change above forces Hardware path for ALL 8-bit if palettedtexture is on.
+			// So we can just call R_Upload8.
+			
 			// resize 8bit images only when we forced such logic
 			if (r_scale8bittextures->value)
 			{
@@ -1221,16 +1438,18 @@ image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, in
 					scale2x(pic, image_converted, width, height);
 				}
 
+				qboolean is_sky = (image->type == it_sky);
+				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
 				image->has_alpha = R_Upload8(image_converted, width * scale, height * scale,
-							(image->type != it_pic && image->type != it_sky),
-							image->type == it_sky);
+						mipmap, is_sky, type, palette);
 				Z_Free(image_converted);
 			}
 			else
 			{
+				qboolean is_sky = (image->type == it_sky);
+				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
 				image->has_alpha = R_Upload8(pic, width, height,
-							(image->type != it_pic && image->type != it_sky),
-							image->type == it_sky);
+						mipmap, is_sky, type, palette);
 			}
 		}
 		else
@@ -1242,6 +1461,10 @@ image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, in
 		image->upload_width = upload_width; /* after power of 2 and scales */
 		image->upload_height = upload_height;
 		image->paletted = uploaded_paletted;
+		
+		// Dreamcast: Store NPOT Padding Scale Factors
+		image->scale_u = uploaded_scale_u;
+		image->scale_v = uploaded_scale_v;
 
 		if (realwidth && realheight)
 		{
@@ -1259,9 +1482,9 @@ image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, in
 		}
 
 		image->sl = 0;
-		image->sh = 1;
+		image->sh = uploaded_scale_u;
 		image->tl = 0;
-		image->th = 1;
+		image->th = uploaded_scale_v;
 
 		if (nolerp)
 		{
@@ -1508,6 +1731,24 @@ R_InitImages(void)
 			minlight[i] = inf;
 		}
 	}
+
+	glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
+
+	glGenTextures(1, (GLuint *)&gl_raw_texnum);
+	glEnable(GL_TEXTURE_2D);
+	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
+	
+	if (gl_config.palettedtexture)
+	{
+		// Set the shared palette for raw texture (used by cinematics)
+		R_SetTexturePaletteInternal(GL_TEXTURE_2D, r_rawpalette, true);
+		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
+	}
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	Com_Printf("R_InitImages: gl_raw_texnum = %d\n", gl_raw_texnum);
 }
 
 void

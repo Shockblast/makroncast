@@ -284,8 +284,8 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	int i, j, trows;
 	int row;
 
-	R_Bind(0);
-
+	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
+	
 	if(gl_config.npottextures || rows <= 256 || bits == 32)
 	{
 		// X, X
@@ -343,21 +343,14 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 		 */
 		if (bits == 32)
 		{
+			Com_Printf(" - RDraw_StretchRaw 32-bit (%dx%d, solid_format=0x%x)\n", cols, rows, gl_tex_solid_format);
 			glTexImage2D(GL_TEXTURE_2D, 0, gl_tex_solid_format,
 					cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 					data);
 		}
 		else if(gl_config.npottextures || rows <= 256)
 		{
-			unsigned image32[320*240]; /* was 256 * 256, but we want a bit more space */
-			unsigned* img = image32;
-
-			if(cols*rows > 320*240)
-			{
-				/* in case there is a bigger video after all,
-				 * malloc enough space to hold the frame */
-				img = (unsigned*)Mem_Alloc(cols*rows*4);
-			}
+			unsigned *img = (unsigned *)Mem_Alloc(cols * rows * 4);
 
 			for(i=0; i<rows; ++i)
 			{
@@ -373,14 +366,11 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 								cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 								img);
 
-			if(img != image32)
-			{
-				Mem_Free(img);
-			}
+			Mem_Free(img);
 		}
 		else
 		{
-			unsigned int image32[320*240];
+			unsigned *image32 = (unsigned *)Mem_Alloc(256 * 256 * 4);
 
 			for (i = 0; i < trows; i++)
 			{
@@ -409,38 +399,36 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			glTexImage2D(GL_TEXTURE_2D, 0, gl_tex_solid_format,
 					256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 					image32);
+			
+			Mem_Free(image32);
 		}
 	}
 	else
 	{
-		unsigned char image8[256 * 256];
+		int sw = cols;
+		int sh = rows;
 
-		for (i = 0; i < trows; i++)
+		if (!gl_config.npottextures)
 		{
-			unsigned char *dest;
-			const byte *source;
-
-			row = (int)(i * hscale);
-
-			if (row > rows)
-			{
-				break;
-			}
-
-			source = data + cols * row;
-			dest = &image8[i * 256];
-			fracstep = cols * 0x10000 / 256;
-			frac = fracstep >> 1;
-
-			for (j = 0; j < 256; j++)
-			{
-				dest[j] = source[frac >> 16];
-				frac += fracstep;
-			}
+			sw = NextPow2(cols);
+			sh = NextPow2(rows);
 		}
 
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, 256, 256,
-				0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, image8);
+		if (sw != cols || sh != rows)
+		{
+			byte *temp = Mem_Alloc(sw * sh);
+			R_Scale8(data, cols, rows, temp, sw, sh);
+			Com_Printf(" - RDraw_StretchRaw 8-bit (%dx%d -> %dx%d, INDEX8)\n", cols, rows, sw, sh);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, sw, sh,
+					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, temp);
+			Mem_Free(temp);
+		}
+		else
+		{
+			Com_Printf(" - RDraw_StretchRaw 8-bit (%dx%d, INDEX8)\n", cols, rows);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, cols, rows,
+					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, data);
+		}
 	}
 
 	// Note: gl_filter_min could be GL_*_MIPMAP_* so we can't use it for min filter here (=> no mipmaps)

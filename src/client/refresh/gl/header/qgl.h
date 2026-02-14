@@ -41,6 +41,7 @@
 #include <OpenGL/gl.h>
 #else
 #include <GL/gl.h>
+#include <GL/glext.h>
 #endif
 #endif
 
@@ -49,10 +50,16 @@
 #endif
 
 // Extracted from <glext.h>
-#ifndef GL_VERSION_1_4
+#ifndef GL_POINT_SIZE_MIN
 #define GL_POINT_SIZE_MIN                 0x8126
+#endif
+#ifndef GL_POINT_SIZE_MAX
 #define GL_POINT_SIZE_MAX                 0x8127
+#endif
+#ifndef GL_POINT_DISTANCE_ATTENUATION
 #define GL_POINT_DISTANCE_ATTENUATION     0x8129
+#endif
+#ifndef GL_GENERATE_MIPMAP
 #define GL_GENERATE_MIPMAP                0x8191
 #endif
 
@@ -100,9 +107,11 @@ void QGL_Shutdown ( void );
 /* GL extensions - Hard-coded for GLdc/Dreamcast */
 #define qglPointParameterf(p, v)      ((void)0)
 #define qglPointParameterfv(p, v)     ((void)0)
-#define qglColorTableEXT(...)         ((void)0)
-#define qglActiveTexture(...)         ((void)0)
-#define qglClientActiveTexture(...)   ((void)0)
+#define qglColorTableEXT              glColorTableEXT
+#define qglActiveTextureARB           glActiveTextureARB
+#define qglClientActiveTextureARB     glClientActiveTextureARB
+#define qglActiveTexture              glActiveTextureARB
+#define qglClientActiveTexture        glClientActiveTextureARB
 #define qglDiscardFramebufferEXT(...) ((void)0)
 
 /* Stencil stubs - Not supported by PVR */

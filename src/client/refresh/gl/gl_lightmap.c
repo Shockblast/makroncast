@@ -328,10 +328,16 @@ LM_BeginBuildingLightmaps(model_t *m)
 	R_Bind(gl_state.lightmap_textures + 0);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
-			BLOCK_WIDTH, BLOCK_HEIGHT,
-			0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
-			gl_lms.lightmap_buffer[0]);
+}
+
+void
+LM_UploadLightmap(int index)
+{
+	R_Bind(TEXNUM_LIGHTMAPS + index);
+
+	Com_Printf("LM_UploadLightmap: Uploading lightmap %d (%dx%d)\n", index, BLOCK_WIDTH, BLOCK_HEIGHT);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT, BLOCK_WIDTH, BLOCK_HEIGHT,
+			0, GL_RGBA, GL_UNSIGNED_BYTE, gl_lms.lightmap_buffer[index]);
 }
 
 void
