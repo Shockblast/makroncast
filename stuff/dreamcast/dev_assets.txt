@@ -10,6 +10,7 @@ textures/
 
 # Specific files
 video/idlog.cin
+video/idlog.roq
 maps/base1.bsp
 
 # Essential configs

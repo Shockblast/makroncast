@@ -442,7 +442,7 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	// 256-55000 bytes are allocated (usually on the lower end),
 	// so just assume 48k per face to be safe
 	ret += numWarpFaces * 49152;
-	ret += 5000000; // and 5MB extra just in case
+	ret += 262144; // and 256KB extra just in case (REDUCED from 5MB)
 
 	return ret;
 }
@@ -754,6 +754,12 @@ RI_BeginRegistration(const char *model)
 
 	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
 	glDefragmentTextureMemory_KOS();
+
+	/* 
+	 * CRITICAL: Force a total reload of all renderer models.
+	 * The Hunk was cleared by the Server, invalidating all mod_known pointers.
+	 */
+	Mod_FreeAll();
 
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 

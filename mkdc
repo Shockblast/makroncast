@@ -47,7 +47,8 @@ function show_help {
 	echo ""
 	echo "Asset Management Commands:"
 	echo "  unpack [type]        Unpack PAKs to work area (assets_debug/release)"
-	echo "  cook [type]          Cook assets (conversions, compression, etc)"
+	echo "  cook [type]          Cook all assets (conversions, compression, etc)"
+	echo "  cook-videos [type]   Cook only .cin videos into .roq using ffmpeg"
 	echo "  sync-configs [type]  Sync only project .cfg and .menu files"
 	echo "  sync-bench [type]    Sync only benchmark maps (Debug focus)"
 	echo "  strip-debug [type]   Strip videos/demos for minified debug builds"
@@ -99,6 +100,9 @@ case "$CMD" in
 	cook)
 		task_cook "$@"
 		;;
+	cook-videos)
+		task_cook "$1" "video"
+		;;
 	sync-configs)
 		task_sync_configs "$@"
 		;;
@@ -143,7 +147,7 @@ case "$CMD" in
 		fi
 		;;
 	shell)
-		task_shell
+		task_shell "$@"
 		;;
 	run)
 		task_run "$@"

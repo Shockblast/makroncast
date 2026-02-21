@@ -278,172 +278,88 @@ RDraw_FadeScreen(void)
 void
 RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
-	GLfloat tex[8];
-	float hscale = 1.0f;
-	int frac, fracstep;
-	int i, j, trows;
-	int row;
+	static GLfloat tex[8];
+	static GLfloat vtx[8];
+	static byte *vid_buffer_indexed = NULL;
+	int sw, sh;
+
+	if (!data) return;
+
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
 
 	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
+
+	vtx[0] = x;     vtx[1] = y;
+	vtx[2] = x + w; vtx[3] = y;
+	vtx[4] = x + w; vtx[5] = y + h;
+	vtx[6] = x;     vtx[7] = y + h;
+
+	sw = NextPOT(cols);
+	sh = NextPOT(rows);
+
+	// Paletted textures are much faster and use 4x less memory
+	if (gl_config.palettedtexture && bits == 8)
+	{
+		if (!vid_buffer_indexed)
+		{
+			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 256, TAG_CINEMATIC);
+			if (!vid_buffer_indexed) return;
+		}
+
+		// Pad to POT using the stable buffer
+		for (int r = 0; r < rows; r++)
+		{
+			Mem_Copy(vid_buffer_indexed + r * sw, data + r * cols, cols);
+		}
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, sw, sh, 
+					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+	}
+	else if (bits == 16)
+	{
+		// Libdreamroq RGB565 hardware-native upload
+		// Use glTexSubImage2D to prevent GLDC from re-allocating PVR memory every frame
+		static int last_w = 0, last_h = 0;
+		if (cols == last_w && rows == last_h) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, cols, rows, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
+			last_w = cols; last_h = rows;
+		}
+		sw = cols; sh = rows;
+	}
+	else
+	{
+		// Fallback for 32-bit (rare for cinematics) or non-paletted modes
+		// Use direct upload if possible, or simple padding
+		glTexImage2D(GL_TEXTURE_2D, 0, bits == 32 ? gl_tex_solid_format : GL_RGBA, 
+					cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+		sw = cols; sh = rows;
+	}
+
+	// Linear filter for videos
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	float su = (float)cols / (float)sw;
+	float sv = (float)rows / (float)sh;
+	tex[0] = 0;  tex[1] = 0;
+	tex[2] = su; tex[3] = 0;
+	tex[4] = su; tex[5] = sv;
+	tex[6] = 0;  tex[7] = sv;
+
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+	glVertexPointer(2, GL_FLOAT, 0, vtx);
+	glTexCoordPointer(2, GL_FLOAT, 0, tex);
 	
-	if(gl_config.npottextures || rows <= 256 || bits == 32)
-	{
-		// X, X
-		tex[0] = 0;
-		tex[1] = 0;
+	glColor4f(1,1,1,1);
+	glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 
-		// X, Y
-		tex[2] = 1;
-		tex[3] = 0;
+	glDisableClientState(GL_VERTEX_ARRAY);
+	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 
-		// Y, X
-		tex[4] = 1;
-		tex[5] = 1;
-
-		// Y, Y
-		tex[6] = 0;
-		tex[7] = 1;
-	}
-	else
-	{
-		// Scale params
-		hscale = rows / 256.0;
-		trows = 256;
-
-		// X, X
-		tex[0] = 1.0 / 512.0;
-		tex[1] = 1.0 / 512.0;
-
-		// X, Y
-		tex[2] = 511.0 / 512.0;
-		tex[3] = 1.0 / 512.0;
-
-		// Y, X
-		tex[4] = 511.0 / 512.0;
-		tex[5] = rows * hscale / 256 - 1.0 / 512.0;
-
-		// Y, Y
-		tex[6] = 1.0 / 512.0;
-		tex[7] = rows * hscale / 256 - 1.0 / 512.0;
-	}
-
-	GLfloat vtx[] = {
-			x, y,
-			x + w, y,
-			x + w, y + h,
-			x, y + h
-	};
-
-	if (!gl_config.palettedtexture || bits == 32)
-	{
-		/* .. because now if non-power-of-2 textures are supported, we just load
-		 * the data into a texture in the original format, without skipping any
-		 * pixels to fit into a 256x256 texture.
-		 * This causes text in videos (which are 320x240) to not look broken anymore.
-		 */
-		if (bits == 32)
-		{
-			Com_Printf(" - RDraw_StretchRaw 32-bit (%dx%d, solid_format=0x%x)\n", cols, rows, gl_tex_solid_format);
-			glTexImage2D(GL_TEXTURE_2D, 0, gl_tex_solid_format,
-					cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-					data);
-		}
-		else if(gl_config.npottextures || rows <= 256)
-		{
-			unsigned *img = (unsigned *)Mem_Alloc(cols * rows * 4);
-
-			for(i=0; i<rows; ++i)
-			{
-				int rowOffset = i*cols;
-				for(j=0; j<cols; ++j)
-				{
-					byte palIdx = data[rowOffset+j];
-					img[rowOffset+j] = r_rawpalette[palIdx];
-				}
-			}
-
-			glTexImage2D(GL_TEXTURE_2D, 0, gl_tex_solid_format,
-								cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-								img);
-
-			Mem_Free(img);
-		}
-		else
-		{
-			unsigned *image32 = (unsigned *)Mem_Alloc(256 * 256 * 4);
-
-			for (i = 0; i < trows; i++)
-			{
-				const byte *source;
-				unsigned *dest;
-
-				row = (int)(i * hscale);
-
-				if (row > rows)
-				{
-					break;
-				}
-
-				source = data + cols * row;
-				dest = &image32[i * 256];
-				fracstep = cols * 0x10000 / 256;
-				frac = fracstep >> 1;
-
-				for (j = 0; j < 256; j++)
-				{
-					dest[j] = r_rawpalette[source[frac >> 16]];
-					frac += fracstep;
-				}
-			}
-
-			glTexImage2D(GL_TEXTURE_2D, 0, gl_tex_solid_format,
-					256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-					image32);
-			
-			Mem_Free(image32);
-		}
-	}
-	else
-	{
-		int sw = cols;
-		int sh = rows;
-
-		if (!gl_config.npottextures)
-		{
-			sw = NextPow2(cols);
-			sh = NextPow2(rows);
-		}
-
-		if (sw != cols || sh != rows)
-		{
-			byte *temp = Mem_Alloc(sw * sh);
-			R_Scale8(data, cols, rows, temp, sw, sh);
-			Com_Printf(" - RDraw_StretchRaw 8-bit (%dx%d -> %dx%d, INDEX8)\n", cols, rows, sw, sh);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, sw, sh,
-					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, temp);
-			Mem_Free(temp);
-		}
-		else
-		{
-			Com_Printf(" - RDraw_StretchRaw 8-bit (%dx%d, INDEX8)\n", cols, rows);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, cols, rows,
-					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, data);
-		}
-	}
-
-	// Note: gl_filter_min could be GL_*_MIPMAP_* so we can't use it for min filter here (=> no mipmaps)
-	//       but gl_filter_max (either GL_LINEAR or GL_NEAREST) should do the trick.
-	GLint filter = (r_videos_unfiltered->value == 0) ? gl_filter_max : GL_NEAREST;
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-
-	glEnableClientState( GL_VERTEX_ARRAY );
-	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
-
-	glVertexPointer( 2, GL_FLOAT, 0, vtx );
-	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
-	glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
-
-	glDisableClientState( GL_VERTEX_ARRAY );
-	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	glEnable(GL_DEPTH_TEST);
 }

@@ -89,7 +89,8 @@ function task_cook {
 	ARGS=""
 	[ ! -z "$STEPS" ] && ARGS="--steps $STEPS"
 	echo "===> Cooking assets in WORK AREA (assets_$TYPE)..."
-	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/process.py --gamedata gamedata --target assets_$TYPE $ARGS"
+	FFMPEG_PATH="/opt/projects/mcast_restore/makroncast/stuff/dreamcast/bin/ffmpeg"
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/process.py --gamedata gamedata --target assets_$TYPE --ffmpeg $FFMPEG_PATH $ARGS"
 }
 
 function task_clean_assets {

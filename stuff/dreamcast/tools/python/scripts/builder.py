@@ -14,7 +14,7 @@ sys.path.append(os.path.abspath(os.path.join(SCRIPT_DIR, "../lib")))
 # Handles population of distribution mirrors (q2debug/q2release)
 #
 
-def populate_assets(manifest_path, source_dir, out_dir):
+def populate_assets(manifest_path, source_dir, out_dir, alt_source_dir=None):
     """
     Copies assets from source_dir to out_dir/baseq2.
     If manifest_path is None, copies EVERYTHING.
@@ -57,8 +57,14 @@ def populate_assets(manifest_path, source_dir, out_dir):
                     if os.path.exists(dst_path):
                         shutil.rmtree(dst_path)
                     shutil.copytree(src_path, dst_path)
+                elif alt_source_dir and os.path.exists(os.path.join(alt_source_dir, line)):
+                    alt_src = os.path.join(alt_source_dir, line)
+                    print(f"  [DIR]  {line} (from cooked)")
+                    if os.path.exists(dst_path):
+                        shutil.rmtree(dst_path)
+                    shutil.copytree(alt_src, dst_path)
                 else:
-                    print(f"  [WARN] Directory {line} not found in {source_dir}")
+                    print(f"  [WARN] Directory {line} not found in {source_dir} or cooked")
             else:
                 # File copy
                 src_path = os.path.join(source_dir, line)
@@ -67,8 +73,14 @@ def populate_assets(manifest_path, source_dir, out_dir):
                     dst_path = os.path.join(obj_dir, line)
                     os.makedirs(os.path.dirname(dst_path), exist_ok=True)
                     shutil.copy2(src_path, dst_path)
+                elif alt_source_dir and os.path.exists(os.path.join(alt_source_dir, line)):
+                    alt_src = os.path.join(alt_source_dir, line)
+                    print(f"  [FILE] {line} (from cooked)")
+                    dst_path = os.path.join(obj_dir, line)
+                    os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+                    shutil.copy2(alt_src, dst_path)
                 else:
-                    print(f"  [WARN] File {line} not found in {source_dir}")
+                    print(f"  [WARN] File {line} not found in {source_dir} or cooked")
 
 def copy_binaries(project_root, out_dir, is_debug=True):
     """
@@ -207,6 +219,10 @@ def main():
     # NEW LOGIC: Default to vanilla baseq2
     source_dir = os.path.join(args.gamedata, "baseq2")
     
+    # ALT LOGIC: Check cooked folder if missing from baseq2
+    ws_type = "release" if args.release else "debug"
+    alt_source_dir = os.path.join(args.gamedata, f"assets_{ws_type}")
+    
     if args.cooked:
         # Determine which cooked workspace to use
         # If --cooked is True (no value), use the build type
@@ -226,7 +242,7 @@ def main():
         sys.exit(1)
 
     if not args.no_assets:
-        populate_assets(args.manifest, source_dir, args.out)
+        populate_assets(args.manifest, source_dir, args.out, alt_source_dir if not args.cooked else None)
     else:
         print("===> [SKIP] Asset population skipped by --no-assets")
     copy_binaries(project_root, args.out, is_debug=not args.release)

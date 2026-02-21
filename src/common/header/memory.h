@@ -67,16 +67,17 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
  * Hunk Wrappers (Optimized for Dreamcast Sequential Islands)
  */
 void *Hunk_Begin_f(size_t maxsize);
+void *Hunk_Alloc_f(size_t size);
 size_t Hunk_End_f(void);
-
-#define Hunk_Begin(maxsize)				Hunk_Begin_f(maxsize)
-#define Hunk_BeginTag(maxsize, tag)		Hunk_Begin_f(maxsize) 
-
-/* We align the size to 32 bytes to ensure the NEXT allocation in the island is also aligned */
-#define HUNK_ALIGN_SIZE(x)				ALIGN_UP(x, 32)
-
-#define Hunk_Alloc(size)				Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size))
-#define Hunk_TagAlloc(size, tag)		Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size))
+ 
+ #define Hunk_Begin(maxsize)				Hunk_Begin_f(maxsize)
+ #define Hunk_BeginTag(maxsize, tag)		Hunk_Begin_f(maxsize) 
+ 
+ /* We align the size to 32 bytes to ensure the NEXT allocation in the island is also aligned */
+ #define HUNK_ALIGN_SIZE(x)				ALIGN_UP(x, 32)
+ 
+ #define Hunk_Alloc(size)				Hunk_Alloc_f(size)
+ #define Hunk_TagAlloc(size, tag)		Hunk_Alloc_f(size)
 #define Hunk_Free(ptr)					((void)(ptr))
 #define Hunk_End()						Hunk_End_f()
 

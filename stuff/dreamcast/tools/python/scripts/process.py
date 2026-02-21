@@ -12,12 +12,6 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(SCRIPT_DIR)
 sys.path.append(os.path.abspath(os.path.join(SCRIPT_DIR, "../lib")))
 
-try:
-    import pakextract
-    import wal2png, pcx2png, tga2png, png2dt, wav2adpcm
-except ImportError as e:
-    print(f"Error importing modules: {e}")
-    sys.exit(1)
 
 def run_step(description, func, *args, **kwargs):
     print(f"\n>>> {description}...")
@@ -29,6 +23,7 @@ def run_step(description, func, *args, **kwargs):
         sys.exit(1)
 
 def unpack_paks(target_dir, gamedata_dir):
+    import pakextract
     paks = glob.glob(os.path.join(gamedata_dir, "baseq2", "*.pak"))
     if not paks:
         print("No .pak files found to unpack.")
@@ -67,6 +62,7 @@ def prune_files(target_dir):
         print("Deleted players/crakhorn")
 
 def convert_assets(target_dir, jobs, pvrtex_path):
+    import wal2png, pcx2png, tga2png, png2dt
     # 1. WAL -> PNG
     textures_dir = os.path.join(target_dir, "textures")
     palette = os.path.join(target_dir, "pics", "colormap.pcx")
@@ -94,10 +90,40 @@ def convert_assets(target_dir, jobs, pvrtex_path):
     png2dt.convert_to_dt(target_dir, recursive=True, force_resize=False, remove_source=True, workers=jobs, pvr_tool=pvrtex_path)
 
 def convert_audio(target_dir, jobs, tool_path):
+    import wav2adpcm
     sound_dir = os.path.join(target_dir, "sound")
     if os.path.exists(sound_dir):
         print(f"Converting WAV audio to ADPCM using '{tool_path}'...")
         wav2adpcm.batch_convert(sound_dir, workers=jobs, tool_path=tool_path, delete_on_fail=True)
+
+def convert_videos(target_dir, ffmpeg_path):
+    video_dir = os.path.join(target_dir, "video")
+    if not os.path.exists(video_dir):
+        return
+
+    cins = glob.glob(os.path.join(video_dir, "*.cin"))
+    if not cins:
+        return
+
+    print(f"Converting CIN videos to RoQ using '{ffmpeg_path}'...")
+    for cin in cins:
+        roq = cin.replace(".cin", ".roq")
+        print(f"  [ROQ] {os.path.basename(cin)} -> {os.path.basename(roq)}")
+        
+        cmd = [
+            ffmpeg_path, "-i", cin,
+            "-vf", "eq=brightness=0.06:contrast=1.3",
+            "-r", "14",
+            "-ar", "22050",
+            "-y", roq
+        ]
+        
+        try:
+            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            # Optional: remove .cin to save space on CD
+            # os.remove(cin)
+        except subprocess.CalledProcessError as e:
+            print(f"  [ERROR] Failed to convert {cin}: {e.stderr.decode()}")
 
 def cleanup_intermediate(target_dir):
     print("Cleaning up source assets (WAL, PCX, TGA)...")
@@ -132,7 +158,8 @@ def main():
     parser.add_argument("--jobs", "-j", type=int, default=cpu_count(), help="Number of parallel jobs")
     parser.add_argument("--pvrtex", default="pvrtex", help="Path to pvrtex executable")
     parser.add_argument("--wav2adpcm", default="wav2adpcm", help="Path to wav2adpcm executable")
-    parser.add_argument("--steps", help="Steps: unpack,prune,textures,audio,cleanup,overrides. Default: textures,audio,cleanup,overrides")
+    parser.add_argument("--ffmpeg", default="ffmpeg", help="Path to ffmpeg executable")
+    parser.add_argument("--steps", help="Steps: unpack,prune,textures,audio,video,cleanup,overrides. Default: textures,audio,video,cleanup,overrides")
     args = parser.parse_args()
 
     project_root = os.path.abspath(os.path.join(SCRIPT_DIR, "../../.."))
@@ -147,7 +174,7 @@ def main():
     if args.steps:
         selected_steps = [s.strip().lower() for s in args.steps.split(",")]
     else:
-        selected_steps = ["textures", "audio", "cleanup", "overrides"]
+        selected_steps = ["textures", "audio", "video", "cleanup", "overrides"]
 
     print(f"Processing assets in: {target_path}")
 
@@ -162,6 +189,9 @@ def main():
     
     if "audio" in selected_steps:
         run_step("Converting audio", convert_audio, target_path, args.jobs, args.wav2adpcm)
+        
+    if "video" in selected_steps:
+        run_step("Converting videos", convert_videos, target_path, args.ffmpeg)
         
     if "cleanup" in selected_steps:
         run_step("Cleaning up intermediate files", cleanup_intermediate, target_path)

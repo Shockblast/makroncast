@@ -36,13 +36,8 @@
 
 #ifdef YQ2_GL1_GLES
 #define REF_VERSION "Yamagi Quake II OpenGL ES1 Refresher"
-#define GL_COLOR_INDEX	GL_RGBA
-#define GL_COLOR_INDEX8_EXT	GL_RGBA
 #else
 #define REF_VERSION "Yamagi Quake II OpenGL Refresher"
-#ifndef GL_COLOR_INDEX8_EXT
-#define GL_COLOR_INDEX8_EXT	GL_COLOR_INDEX
-#endif
 #endif
 
 #define MAX_LIGHTMAPS 128
@@ -346,6 +341,7 @@ void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 
 #if defined(YQ2_GL1_GLES) || defined(DC_GLDC)
 #define glPolygonMode(...)
+#define glCheckError_(...)
 #endif
 
 #ifdef YQ2_GL1_GLES
@@ -505,6 +501,7 @@ void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, i
 extern int gl_raw_texnum;
 extern unsigned r_rawpalette[256];
 void RI_GetDrawableSize(int* width, int* height);
+int NextPOT(int v);
 
 /*
  * Returns the framework version.

@@ -642,11 +642,9 @@ R_ClearMapBuffers (void)
 	}
 
 	/* Clean Slate: Hunk is cleared as a whole during map change 
-	   Individual island clearing for renderer_temp and surface_cache is no longer needed. */
-	Mem_ClearIsland(hunk_island);
+	   by the server (CM_LoadMap). Individual clearing here is redundant and destructive to server data. */
+	// Mem_ClearIsland(hunk_island);
 
-	
-	
 	r_cnumsurfs = 0;
 	r_numallocatedlights = 0;
 	r_numallocatededges = 0;
@@ -679,6 +677,7 @@ R_NewMap
 void
 R_NewMap (void)
 {
+	R_ClearMapBuffers();
 	r_viewcluster = -1;
 	R_ReallocateMapBuffers();
 	R_InitCaches();

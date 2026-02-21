@@ -64,6 +64,9 @@ include objs.mk
 CUSTOM_LIBS :=
 CUSTOM_INC :=
 
+# Libdreamroq Video Codec
+CUSTOM_LIBS +=-ldreamroq
+
 CUSTOM_CFLAGS := \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \

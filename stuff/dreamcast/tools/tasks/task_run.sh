@@ -24,5 +24,5 @@ function task_debug {
 }
 
 function task_shell {
-	"$DEV_DIR/enter_container.sh"
+	"$DEV_DIR/enter_container.sh" "$@"
 }

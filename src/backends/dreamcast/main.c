@@ -123,39 +123,44 @@ int main(int argc, char **argv)
 	setbuf(stderr, NULL);
 
 	/* 0. Protect Binary and Stack regions */
-	size_t stack_size = MEM_MB(1) + MEM_KB(512);
+	size_t stack_size = MEM_MB(1);
 	size_t safety_margin = MEM_KB(512); // 512KB margin for KOS main thread safety.
 
 	// Initialize ramcast memory system
 	Mem_SetStackSafetyMargin(safety_margin);
 	Mem_Init();
 
-	/* --- LAYER 1: STATIC DATA (Never cleared) --- */
-
-	/* Create Stack Island to monitor health */
-	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
-
-	/* Globals Island: Centralizing fixed chunks from BSS (Relocated arrays) */
-	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(5), TAG_GLOBALS, ISL_STATIC);
-
-	/* System Pool - FS Cache and internal buffers */
+	/* --- LAYER 1: CRITICAL SYSTEM & STACK (Lowest addresses) --- */
+	
+	/* System Pool: FS Cache and internal buffers */
 	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
 
-	/* --- LAYER 2: THE HUNK (Level Data - 8MB for Safety) --- */
-	/* We use a Sequential Island (ISL_TRANSIENT) which resets instantly on map load */
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(8), TAG_MAP, ISL_TRANSIENT);
+	/* Stack Island: To monitor game thread health */
+	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
+
+	/* --- LAYER 2: PERSISTENT GLOBALS --- */
+	
+	/* Globals Island: Persistent game data (Huffman tables, Cvars, etc.) */
+	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(4), TAG_GLOBALS, ISL_STATIC);
+
+	/* --- LAYER 3: MANAGED HEAP (ZONE) --- */
+	
+	/* Managed Heap: Dynamic data (Game States, UI, etc.) */
+	/* We initialize this before the Hunk so it has a stable location */
+	Mem_InitManagedHeap(MEM_MB(8));
+
+	/* --- LAYER 4: THE HUNK (Level Data - Highest addresses) --- */
+	
+	/* Hunk Island: Resets on map load. Placed at the end to allow growth. */
+	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(12), TAG_MAP, ISL_TRANSIENT);
 
 	DC_Debug("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
 			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);
 	
 	if (!stack_island || !sys_island || !globals_island || !hunk_island) {
-		DC_Debug("CRITICAL ERROR: Could not create Static Layer or Hunk Islands.\n");
+		DC_Debug("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
-
-	/* --- LAYER 3: THE ZONE (Dynamic Data - 8MB for Safety) --- */
-	/* Managed Heap - Game States, UI, Console, Scripts, etc. */
-	Mem_InitManagedHeap(MEM_MB(8));
 	
 	/* 
 	 * Stack Pointer Allocation:

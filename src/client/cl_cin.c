@@ -28,6 +28,122 @@
 #include "header/client.h"
 #include "input/header/input.h"
 
+#ifdef _arch_dreamcast
+#include <dc/pvr.h>
+#include <kos/thread.h>
+#include <dreamroq/dreamroqlib.h>
+
+extern cvar_t *vid_renderer;
+
+static pvr_ptr_t roq_textures[2] = {0, 0};
+static int roq_current_frame = 0;
+static float roq_video_delay;
+static int roq_frame_count = 0;
+
+static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
+	// 16-bit PCM: total samples = size / (2 * channels)
+	int count = size / (2 * channels);
+	S_RawSamples(count, 22050, 2, channels, buf, Cvar_VariableValue("s_volume"));
+	return ROQ_SUCCESS;
+}
+
+static int cl_roq_quit_cb() {
+	IN_Update();
+	if (abort_cinematic < INT_MAX || cls.key_dest == key_menu) return 1;
+	return 0;
+}
+
+// Intercept libdreamroq's hardcoded cleanup calls to prevent it from
+// linking to its own buggy player implementation which corrupts PVR and AICA.
+int roq_free_texture() { return 1; }
+int roq_free_audio() { return 1; }
+
+static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stride, int tex_height) {
+	// Frame Sync (14 fps like .cin)
+	if (roq_frame_count == 0) {
+		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
+	}
+	roq_frame_count++;
+	float expected_time = roq_video_delay + (roq_frame_count / 14.0f);
+	float current_time = (float)Sys_Milliseconds() / 1000.0f;
+	while (current_time < expected_time) {
+		thd_pass();
+		current_time = (float)Sys_Milliseconds() / 1000.0f;
+	}
+
+	if (Q_stricmp(vid_renderer->string, "soft") == 0) {
+		// PVR bypass for software renderer
+		if (!roq_textures[0]) {
+			roq_textures[0] = pvr_mem_malloc(stride * tex_height * 2);
+			roq_textures[1] = pvr_mem_malloc(stride * tex_height * 2);
+		}
+
+		pvr_txr_load(buf, roq_textures[roq_current_frame], stride * tex_height * 2);
+		
+		pvr_wait_ready();
+		pvr_scene_begin();
+		pvr_list_begin(PVR_LIST_OP_POLY);
+		
+		pvr_poly_cxt_t cxt;
+		pvr_poly_hdr_t hdr;
+		pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, stride, tex_height, roq_textures[roq_current_frame], PVR_FILTER_TRILINEAR2);
+		pvr_poly_compile(&hdr, &cxt);
+		pvr_prim(&hdr, sizeof(pvr_poly_hdr_t));
+
+		pvr_vertex_t vert[4];
+		for (int i=0; i<4; i++) {
+			vert[i].z = 1.0f;
+			vert[i].argb = PVR_PACK_COLOR(1.0f, 1.0f, 1.0f, 1.0f);
+			vert[i].oargb = 0;
+			vert[i].flags = PVR_CMD_VERTEX;
+		}
+		vert[3].flags = PVR_CMD_VERTEX_EOL;
+
+		float u_max = (float)width / stride;
+		float v_max = (float)height / tex_height;
+
+		int draw_w = viddef.width;
+		int draw_h = draw_w * height / width;
+		if (draw_h > viddef.height) {
+			draw_h = viddef.height;
+			draw_w = draw_h * width / height;
+		}
+		float x0 = (viddef.width - draw_w) / 2.0f;
+		float y0 = (viddef.height - draw_h) / 2.0f;
+		float x1 = x0 + draw_w;
+		float y1 = y0 + draw_h;
+
+		vert[0].x = x0; vert[0].y = y0; vert[0].u = 0.0f;  vert[0].v = 0.0f;
+		vert[1].x = x1; vert[1].y = y0; vert[1].u = u_max; vert[1].v = 0.0f;
+		vert[2].x = x0; vert[2].y = y1; vert[2].u = 0.0f;  vert[2].v = v_max;
+		vert[3].x = x1; vert[3].y = y1; vert[3].u = u_max; vert[3].v = v_max;
+		
+		for (int i=0; i<4; i++) pvr_prim(&vert[i], sizeof(pvr_vertex_t));
+
+		pvr_list_finish();
+		pvr_scene_finish();
+		roq_current_frame = !roq_current_frame;
+	} else {
+		// GLDC mode
+		if (re.DrawStretchRaw) {
+			int draw_w = viddef.width;
+			int draw_h = draw_w * height / width;
+			if (draw_h > viddef.height) {
+				draw_h = viddef.height;
+				draw_w = draw_h * width / height;
+			}
+			int x0 = (viddef.width - draw_w) / 2;
+			int y0 = (viddef.height - draw_h) / 2;
+
+			re.DrawFill(0, 0, viddef.width, viddef.height, 0); 
+			re.DrawStretchRaw(x0, y0, draw_w, draw_h, stride, tex_height, (byte*)buf, 16);
+			re.EndFrame(); 
+		}
+	}
+	return ROQ_SUCCESS;
+}
+#endif
+
 extern cvar_t *vid_renderer;
 
 cvar_t *cin_force43;
@@ -92,41 +208,35 @@ SCR_StopCinematic(void)
 		cl.cinematic_file = 0;
 	}
 
-	if (cin.hnodes1)
-	{
-		Z_Free(cin.hnodes1);
-		cin.hnodes1 = NULL;
-	}
+	/* Huffman tables are now persistent in Globals pool, no free needed here */
+	// if (cin.hnodes1) { Z_Free(cin.hnodes1); cin.hnodes1 = NULL; }
 
-	if (cin.huff_lut1)
-	{
-		Z_Free(cin.huff_lut1);
-		cin.huff_lut1 = NULL;
-	}
+	/* Huffman tables are now persistent in Globals pool, no free needed here */
+	// if (cin.huff_lut1) { Z_Free(cin.huff_lut1); cin.huff_lut1 = NULL; }
 
 	if (cin.buffers[0])
 	{
-		Z_Free(cin.buffers[0]);
+		Hunk_Free(cin.buffers[0]);
 		cin.buffers[0] = NULL;
 	}
 	if (cin.buffers[1])
 	{
-		Z_Free(cin.buffers[1]);
+		Hunk_Free(cin.buffers[1]);
 		cin.buffers[1] = NULL;
 	}
 	if (cin.buffers[2])
 	{
-		Z_Free(cin.buffers[2]);
+		Hunk_Free(cin.buffers[2]);
 		cin.buffers[2] = NULL;
 	}
 	if (cin.compressed_buffer)
 	{
-		Z_Free(cin.compressed_buffer);
+		Hunk_Free(cin.compressed_buffer);
 		cin.compressed_buffer = NULL;
 	}
 	if (cin.samples_buffer)
 	{
-		Z_Free(cin.samples_buffer);
+		Hunk_Free(cin.samples_buffer);
 		cin.samples_buffer = NULL;
 	}
 
@@ -206,20 +316,26 @@ Huff1TableInit(void)
 	byte *tbl;
 	int numhnodes;
 
-	if (cin.hnodes1)
+	if (!cin.hnodes1)
 	{
-		Z_Free(cin.hnodes1);
+		/* Use Globals island for persistent Huffman tables to avoid fragmentation (384KB total) */
+		cin.hnodes1 = Mem_IslandAlloc(globals_island, 256 * 256 * 2 * sizeof(short));
+		cin.huff_lut1 = Mem_IslandAlloc(globals_island, 256 * 256 * sizeof(unsigned short));
 	}
-	/* Use short (2 bytes) instead of int (4 bytes) to save 256KB and improve cache efficiency */
-	cin.hnodes1 = Z_TagMalloc(256 * 256 * 2 * sizeof(short), TAG_CINEMATIC);
-	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * sizeof(short));
 
-	/* Accelerate decompression with 8-bit LUT (128KB) */
-	cin.huff_lut1 = Z_TagMalloc(256 * 256 * sizeof(unsigned short), TAG_CINEMATIC);
+	if (!cin.hnodes1 || !cin.huff_lut1)
+	{
+		Com_Printf("CRITICAL ERROR: Huffman table allocation from Globals failed!\n");
+		return;
+	}
+
+	/* Zero them out every time to be safe */
+	Mem_Set(cin.hnodes1, 0, 256 * 256 * 2 * sizeof(short));
 	Mem_Set(cin.huff_lut1, 0, 256 * 256 * sizeof(unsigned short));
 
 	/* Read the entire 64k table at once to heap to avoid stack issues */
 	tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
+	if (!tbl) return;
 	FS_Read(tbl, 65536, cl.cinematic_file);
 
 	for (prev = 0; prev < 256; prev++)
@@ -298,7 +414,9 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	/* get decompressed count */
 	count = in.data[0] + (in.data[1] << 8) + (in.data[2] << 16) + (in.data[3] << 24);
 	
+	/* Safety check: Clamp excessively large frames */
 	if (count > max_out) {
+		Com_Printf("Huff1: Clamp count %d -> %d\n", count, max_out);
 		count = max_out;
 	}
 
@@ -306,84 +424,60 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	in_end = in.data + in.count;
 	out_p = out.data = out_buffer;
 
-	hnodesbase = cin.hnodes1 - 512;
+	hnodesbase = cin.hnodes1;
 	lut = cin.huff_lut1; /* Start with tree 0 */
-
-	/* Optimization: buffer 32 bytes before copying to main memory for cache friendliness */
-	byte sq_buffer[32] __attribute__((aligned(32)));
-	int sq_idx = 0;
 
 	while (count)
 	{
-		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
-		if (bitcount < 16) {
-			if (input < in_end - 1) {
-				bitbuf |= (*((unsigned short *)input)) << bitcount;
-				input += 2;
-				bitcount += 16;
-			} else if (input < in_end) {
-				bitbuf |= (*input++) << bitcount;
-				bitcount += 8;
-			}
+		/* Canonical Refill: Ensure we have enough bits */
+		while (bitcount < 24 && input < in_end) {
+			bitbuf |= (*input++) << bitcount;
+			bitcount += 8;
 		}
 
 		unsigned short entry = lut[bitbuf & 0xFF];
 		int bits = entry >> 12;
 		nodenum = entry & 0xFFF;
 
-		if (nodenum < 256) {
-			/* Fast path: symbol decoded in <= 8 bits */
-			sq_buffer[sq_idx++] = nodenum;
+		if (nodenum < 256)
+		{
+			/* Fast path: symbol decoded */
+			*out_p++ = nodenum;
 			bitbuf >>= bits;
 			bitcount -= bits;
 			
-			if (sq_idx == 32) {
-				Mem_Copy(out_p, sq_buffer, 32);
-				out_p += 32;
-				sq_idx = 0;
-			}
-
 			if (!--count) break;
 
-			/* Switch to next tree and prefetch its LUT (manual prefetch placeholder) */
+			/* Switch to next tree */
 			lut = cin.huff_lut1 + (nodenum << 8);
 		} else {
-			/* Slow path: symbol > 8 bits (rare in RoQ) */
+			/* Slow path */
 			bitbuf >>= 8;
 			bitcount -= 8;
 			
 			int prev_sym = (lut - cin.huff_lut1) >> 8;
 			short *hnodes = hnodesbase + (prev_sym << 9);
 
-			while (nodenum >= 256) {
-				if (bitcount < 1) {
-					if (input < in_end) {
-						bitbuf |= (*input++) << bitcount;
-						bitcount += 8;
+			while (nodenum >= 256)
+			{
+				/* Canonical Slow Path Refill */
+				if (bitcount == 0) {
+					if (input < in_end) { 
+						bitbuf = *input++; 
+						bitcount = 8; 
 					}
 				}
-				nodenum = hnodes[nodenum * 2 + (bitbuf & 1)];
+				
+				nodenum = hnodes[(nodenum - 256) * 2 + (bitbuf & 1)];
 				bitbuf >>= 1;
 				bitcount--;
 			}
 
-			sq_buffer[sq_idx++] = nodenum;
-			if (sq_idx == 32) {
-				Mem_Copy(out_p, sq_buffer, 32);
-				out_p += 32;
-				sq_idx = 0;
-			}
-
+			*out_p++ = nodenum;
 			if (!--count) break;
 
 			lut = cin.huff_lut1 + (nodenum << 8);
 		}
-	}
-
-	/* Flush remaining bytes in temp buffer */
-	if (sq_idx > 0) {
-		Mem_Copy(out_p, sq_buffer, sq_idx);
-		out_p += sq_idx;
 	}
 
 	out.count = out_p - out.data;
@@ -408,7 +502,7 @@ SCR_ReadNextFrame(byte *target_buffer)
 	else if (target_buffer == cin.buffers[2]) buf_idx = 2;
 	
 	// Ensure audio buffer is enough for RoQ frames
-	samples = cin.samples_buffer + (buf_idx * 21824); 
+	samples = cin.samples_buffer + (buf_idx * 32 * 1024); 
 
 	/* read the next frame header (command + size/palette_start) in one go */
 	int header[2];
@@ -455,19 +549,19 @@ SCR_ReadNextFrame(byte *target_buffer)
 		size = LittleLong(size);
 	}
 
-	/* decompress the next frame */
-	if (((size_t)size > 256 * 1024) || (size < 1))
-	{
-		Com_Error(ERR_DROP, "Bad compressed frame size");
-	}
-
 	/* read sound count to prepare big read */
 	start = cl.cinematicframe * cin.s_rate / 14;
 	end = (cl.cinematicframe + 1) * cin.s_rate / 14;
 	count = end - start;
 	int sound_size = count * cin.s_width * cin.s_channels;
 
-	/* Big Read: Read compressed data and sound samples in one go to reduce seeks */
+	/* decompress the next frame */
+	if (((size_t)size > 512 * 1024 - (size_t)sound_size) || (size < 1))
+	{
+		Com_Error(ERR_DROP, "Bad compressed frame size: %i (max %i)", size, 512 * 1024 - sound_size);
+	}
+
+	/* Read compressed data and sound samples in one go to reduce seeks */
 	FS_Read(compressed, size + sound_size, cl.cinematic_file);
 	Mem_Copy(samples, compressed + size, sound_size);
 
@@ -794,6 +888,43 @@ SCR_PlayCinematic(char *arg)
 		return;
 	}
 
+#ifdef _arch_dreamcast
+	// Fallback to .roq if exists
+	char roq_name[MAX_OSPATH];
+	char os_path[MAX_OSPATH];
+	int base_len = dot ? (dot - arg) : strlen(arg);
+
+	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
+	
+	fileHandle_t ft_check;
+	FS_FOpenFile(roq_name, &ft_check, false);
+	if (ft_check) {
+		FS_FCloseFile(ft_check);
+
+		Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
+		FILE *ft_os = fopen(os_path, "rb");
+		if (!ft_os) {
+			Com_sprintf(os_path, sizeof(os_path), "/cd/baseq2/%s", roq_name);
+		} else {
+			fclose(ft_os);
+		}
+
+		SCR_EndLoadingPlaque();
+		cls.state = ca_active;
+		
+		roq_frame_count = 0; // reset syncer
+		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		
+		SCR_FinishCinematic();
+		cl.cinematictime = 0;
+		if (roq_textures[0]) {
+			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
+			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;
+		}
+		return;
+	}
+#endif
+
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);
 
@@ -821,19 +952,61 @@ SCR_PlayCinematic(char *arg)
 	FS_Read(&cin.s_channels, 4, cl.cinematic_file);
 	cin.s_channels = LittleLong(cin.s_channels);
 
-	// Allocate reuse buffers (Triple buffering)
-	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	/* 256KB is safe for Dreamcast and avoids reallocations/overflows */
-	cin.compressed_buffer = Z_TagMalloc(256 * 1024, TAG_CINEMATIC); 
-	cin.samples_buffer = Z_TagMalloc(65536, TAG_SOUND); 
+	// Analyze memory before heavy allocation
+	Com_Printf("\n--- [MEM] Cinematic Start Audit (Hunk Migration) ---\n");
+	Mem_Analyze_f();
 
+	/* 
+	 * Use Hunk for everything. Cinematics and Maps are mutually exclusive.
+	 * This avoids fragmenting the Managed Heap (Zone).
+	 */
+	cin.buffers[0] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[1] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[2] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
+	
+	/* Buffers sized to handle high-bitrate RoQ (1MB video + 128KB sound if needed) */
+	cin.compressed_buffer = Hunk_TagAlloc(1024 * 1024, TAG_CINEMATIC); 
+	cin.samples_buffer = Hunk_TagAlloc(128 * 1024, TAG_SOUND); 
+
+	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] || 
+		!cin.compressed_buffer || !cin.samples_buffer)
+	{
+		Com_Printf("CRITICAL ERROR: Cinematic memory allocation from Hunk failed!\n");
+		SCR_StopCinematic();
+		SCR_FinishCinematic();
+		return;
+	}
+
+	Com_Printf("[CIN] Buffers allocated from Hunk: %i x %i\n", cin.width, cin.height);
+
+	Com_Printf("[CIN] Initializing Huffman tables...\n");
 	Huff1TableInit();
 
+	if (!cin.hnodes1 || !cin.huff_lut1)
+	{
+		Com_Printf("CRITICAL ERROR: Huffman table allocation failed!\n");
+		SCR_StopCinematic();
+		SCR_FinishCinematic();
+		return;
+	}
+
+	Com_Printf("[CIN] Reading first frames...\n");
 	cl.cinematicframe = 0;
 	cin.pic = SCR_ReadNextFrame(cin.buffers[0]);
+	Com_Printf("[CIN] Frame 0 read: %p\n", cin.pic);
 	cin.pic_pending = SCR_ReadNextFrame(cin.buffers[1]);
+	Com_Printf("[CIN] Frame 1 read: %p\n", cin.pic_pending);
 	cin.pic_pending2 = SCR_ReadNextFrame(cin.buffers[2]);
+	Com_Printf("[CIN] Frame 2 read: %p\n", cin.pic_pending2);
+	
+	if (!cin.pic)
+	{
+		Com_Printf("CRITICAL ERROR: Could not read first frame.\n");
+		SCR_StopCinematic();
+		SCR_FinishCinematic();
+		return;
+	}
+
 	cl.cinematictime = Sys_Milliseconds();
+	Com_Printf("[CIN] PlayCinematic initialization complete.\n");
 }

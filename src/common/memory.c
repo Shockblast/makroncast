@@ -25,17 +25,20 @@ void Mem_Analyze_f(void) {
 	Com_Printf("Largest Free Block:  %s\n", mem_format_size(largest_free));
 	Com_Printf("Total Free Memory:   %s\n", mem_format_size(total_free));
 	
-	/* Detailed Island Usage */
-	Com_Printf("\n[Island Usage]\n");
-	Com_Printf(" - Hunk (Level):     %s used / %s total\n", 
-		mem_format_size(Mem_GetIslandUsed(hunk_island)),
-		mem_format_size(Mem_GetIslandCapacity(hunk_island)));
-	Com_Printf(" - Globals:          %s used / %s total\n",
-		mem_format_size(Mem_GetIslandUsed(globals_island)),
-		mem_format_size(Mem_GetIslandCapacity(globals_island)));
-	Com_Printf(" - System/FS:        %s used / %s total\n",
-		mem_format_size(Mem_GetIslandUsed(sys_island)),
-		mem_format_size(Mem_GetIslandCapacity(sys_island)));
+	/* Detailed Island Usage - Split prints to avoid va() buffer reuse */
+	Com_Printf("\n[Island Usage & Locations]\n");
+	Com_Printf(" - Hunk (Level):     %s used / %s total | Base: %p\n", 
+		mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
+		mem_format_size(Mem_GetIslandCapacity(TAG_MAP)),
+		(void*)hunk_island);
+
+	Com_Printf(" - Globals:          %s used / %s total | Base: %p\n",
+		mem_format_size(Mem_GetIslandUsed(TAG_GLOBALS)),
+		mem_format_size(Mem_GetIslandCapacity(TAG_GLOBALS)),
+		(void*)globals_island);
+
+	/* Call ramcast internal stats for heap details */
+	Mem_Stats();
 		
 	Com_Printf("=====================================\n");
 }
@@ -57,6 +60,15 @@ void *Hunk_Begin_f(size_t maxsize) {
     // Return current position as marker
     hunk_last_mark = Mem_IslandAlloc(hunk_island, 0);
     return hunk_last_mark;
+}
+
+void *Hunk_Alloc_f(size_t size) {
+    void *ptr = Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size));
+    if (!ptr) {
+        Com_Error(ERR_FATAL, "Hunk_Alloc: Island full! Required: %zu, Available: %zu", 
+                  size, Mem_GetIslandFree(TAG_MAP));
+    }
+    return ptr;
 }
 
 size_t Hunk_End_f(void) {

@@ -49,7 +49,7 @@ qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap);
 /*
  * Dreamcast: Power of Two Helper
  */
-static int NextPOT(int v) {
+int NextPOT(int v) {
 	if (v <= 0) return 1;
 	v--;
 	v |= v >> 1; v |= v >> 2; v |= v >> 4; v |= v >> 8; v |= v >> 16;
@@ -191,12 +191,14 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 				((byte *)&temptable[i])[3] = a;
 			}
 			
+			/*
 			// Debug: show first 3 palette entries
 			Com_Printf("SetPalette(target=0x%x, RGBA): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
 				target,
 				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
 				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
 				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
+			*/
 		}
 		else
 		{
@@ -214,12 +216,14 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 				((byte *)&temptable[i])[3] = a;
 			}
 			
+			/*
 			// Debug: show first 3 palette entries
 			Com_Printf("SetPalette(target=0x%x, RGB): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
 				target,
 				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
 				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
 				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
+			*/
 		}
 
 		qglColorTableEXT(target, GL_RGBA8,

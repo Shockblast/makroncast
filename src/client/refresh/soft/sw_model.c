@@ -117,8 +117,10 @@ Mod_Init (void)
 		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
 		if (!mod_known)
 			Sys_Error("%s: Failed to allocate mod_known from globals_island", __func__);
-		Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
 	}
+
+	// Always zero the existing model database to force a reload into the new Hunk
+	Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
 
 	if (!mod_novis) {
 		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
@@ -127,6 +129,7 @@ Mod_Init (void)
 		Mem_Set (mod_novis, 0xff, MAX_MAP_LEAFS/8);
 	}
 
+	mod_numknown = 0;
 	mod_max = 0;
 }
 
@@ -727,8 +730,11 @@ RE_BeginRegistration(const char *model)
 
 	DC_Debug("%s: !!! Resetting Map & Texture Islands for new level !!!\n", __func__);
 	
-	/* 1. Reset Sequential Hunk (Map/BSP/Texture/Models) */
-	Mem_ClearIsland(hunk_island);
+	/* 
+	 * 1. Sequential Hunk is NOT reset here.
+	 * It is reset when the server calls CM_LoadMap or Z_FreeTags(TAG_MAP).
+	 * Clearing it here would wipe the Collision data loaded by the Server.
+	 */
 	
 	/* No other islands to clear, Hunk handles everything transient */
 
