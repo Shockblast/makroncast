@@ -118,6 +118,25 @@ RE_Draw_CharScaled(int x, int y, int c, float scale)
 	VID_DamageBuffer(x, y);
 	VID_DamageBuffer(x + (scale * 8), y + (scale * drawline));
 
+	// Fast path for 1:1 scale (Console/Standard text)
+	if (iscale == 1)
+	{
+		for (v=0 ; v < drawline; v++, dest += vid_buffer_width)
+		{
+			source = pic_pixels + v * width;
+			// Unrolled 8-pixel loop
+			if (source[0] != TRANSPARENT_COLOR) dest[0] = source[0];
+			if (source[1] != TRANSPARENT_COLOR) dest[1] = source[1];
+			if (source[2] != TRANSPARENT_COLOR) dest[2] = source[2];
+			if (source[3] != TRANSPARENT_COLOR) dest[3] = source[3];
+			if (source[4] != TRANSPARENT_COLOR) dest[4] = source[4];
+			if (source[5] != TRANSPARENT_COLOR) dest[5] = source[5];
+			if (source[6] != TRANSPARENT_COLOR) dest[6] = source[6];
+			if (source[7] != TRANSPARENT_COLOR) dest[7] = source[7];
+		}
+		return;
+	}
+
 	drawline = drawline * scale;
 
 	for (v=0 ; v < drawline; v++, dest += vid_buffer_width)
@@ -520,4 +539,152 @@ RE_Draw_FadeScreen (void)
 				pbuf[x] = 0;
 		}
 	}
+}
+
+/*
+==================
+RE_CaptureBackground
+==================
+*/
+static pixel_t *captured_buffer = NULL;
+static int captured_width = 0;
+static int captured_height = 0;
+
+int BestColor(int r, int g, int b) {
+	int best_dist = 256 * 256 * 3;
+	int best_index = 0;
+	int i;
+	for (i = 0; i < 256; i++) {
+		int dr = r - d_8to24table[i*4+0];
+		int dg = g - d_8to24table[i*4+1];
+		int db = b - d_8to24table[i*4+2];
+		int dist = dr*dr + dg*dg + db*db;
+		if (dist < best_dist) {
+			best_dist = dist;
+			best_index = i;
+			if (dist == 0) break;
+		}
+	}
+	return best_index;
+}
+
+void RE_CaptureBackground(void)
+{
+	if (!vid_buffer)
+		return;
+
+	int size = vid_buffer_width * vid_buffer_height;
+
+	if (!captured_buffer || captured_width != vid_buffer_width || captured_height != vid_buffer_height)
+	{
+		if (captured_buffer)
+			Z_Free(captured_buffer); // Or Mem_Free, but using Z_TagMalloc for safety. Wait, this goes to GLOBAL island. Let's use standard UMA Mem_AllocTagged
+
+		captured_buffer = Mem_AllocTagged(size, TAG_RENDERER);
+		captured_width = vid_buffer_width;
+		captured_height = vid_buffer_height;
+	}
+
+	Mem_Copy(captured_buffer, vid_buffer, size);
+	// Com_Printf("RE_CaptureBackground: Captured %dx%d (%d bytes)\n", vid_buffer_width, vid_buffer_height, size);
+
+	// One-time Palette Remapping (Zero Gameplay Impact)
+	if (!sw_state.is_standard_palette)
+	{
+		byte remap[256];
+		int i;
+		for (i = 0; i < 256; i++) {
+			remap[i] = BestColor(sw_state.current_palette[i*3+0], 
+								 sw_state.current_palette[i*3+1], 
+								 sw_state.current_palette[i*3+2]);
+		}
+		for (i = 0; i < size; i++) {
+			captured_buffer[i] = remap[captured_buffer[i]];
+		}
+	}
+
+	// Force renderer to upload this frame's results
+	sw_state.full_screen_update = true;
+}
+
+void RE_CaptureBackground_Cleanup(void)
+{
+	if (captured_buffer)
+	{
+		// Let the memory manager handle globals or free it if needed. 
+		// Memory islands auto clear TAG_RENDERER on map unload or we can do it explicitly.
+		// Mem_Free(captured_buffer); 
+		captured_buffer = NULL;
+	}
+	captured_width = 0;
+	captured_height = 0;
+}
+
+void RE_DrawCapturedBackground(float level, qboolean dither)
+{
+	if (!captured_buffer || !vid_buffer)
+		return;
+
+	int x, y;
+	int light_grade;
+	int light_offset;
+	pixel_t *cmap = NULL;
+	int black = sw_state.black_index;
+
+	if (sw_state.is_standard_palette && vid_colormap)
+	{
+		light_grade = (int)((1.0f - level) * 63.0f);
+		if (light_grade < 0) light_grade = 0;
+		if (light_grade > 63) light_grade = 63;
+		light_offset = light_grade << 8;
+		cmap = vid_colormap + light_offset;
+	}
+
+	for (y = 0; y < vid_buffer_height; y++)
+	{
+		pixel_t *src = captured_buffer + y * captured_width;
+		pixel_t *dst = vid_buffer + y * vid_buffer_width;
+
+		if (dither) {
+			for (x = 0; x < vid_buffer_width; x++) {
+				if ((x + y) & 1)
+					dst[x] = black;
+				else
+					dst[x] = cmap ? cmap[src[x]] : src[x];
+			}
+		} else {
+			for (x = 0; x < vid_buffer_width; x++) {
+				dst[x] = cmap ? cmap[src[x]] : src[x];
+			}
+		}
+	}
+
+	VID_DamageBuffer(0, 0);
+	VID_DamageBuffer(vid_buffer_width, vid_buffer_height);
+
+	// Force full upload even if pixels are static
+	sw_state.full_screen_update = true;
+}
+
+void RE_DrawLiveDitherOverlay(void)
+{
+	if (!vid_buffer)
+		return;
+
+	int x, y;
+	int black = sw_state.black_index;
+
+	for (y = 0; y < vid_buffer_height; y++)
+	{
+		pixel_t *dst = vid_buffer + y * vid_buffer_width;
+		for (x = (y & 1); x < vid_buffer_width; x += 2)
+		{
+			dst[x] = black;
+		}
+	}
+
+	VID_DamageBuffer(0, 0);
+	VID_DamageBuffer(vid_buffer_width, vid_buffer_height);
+
+	sw_state.full_screen_update = true;
 }

@@ -808,7 +808,19 @@ CL_ParseFrame(void)
 
 	/* read areabits */
 	len = MSG_ReadByte(&net_message);
-	MSG_ReadData(&net_message, &cl.frame.areabits, len);
+
+	if (len > (int)sizeof(cl.frame.areabits))
+	{
+		Com_Printf("CL_ParseFrame: areabits length %d > %d, clamping\n",
+			len, (int)sizeof(cl.frame.areabits));
+		MSG_ReadData(&net_message, &cl.frame.areabits, sizeof(cl.frame.areabits));
+		/* skip the remaining bytes to keep the message stream in sync */
+		MSG_ReadData(&net_message, NULL, len - sizeof(cl.frame.areabits));
+	}
+	else
+	{
+		MSG_ReadData(&net_message, &cl.frame.areabits, len);
+	}
 
 	/* read playerinfo */
 	cmd = MSG_ReadByte(&net_message);

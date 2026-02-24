@@ -346,42 +346,7 @@ OGG_Stream(void)
 
 	if (ogg_status == PLAY)
 	{
-#ifdef USE_OPENAL
-		if (sound_started == SS_OAL)
-		{
-			/* Calculate the number of buffers used
-			   for storing decoded OGG/Vorbis data.
-			   We take the number of active buffers
-			   and add 256. 256 are about 12 seconds
-			   worth of sound, more than enough to
-			   be resilent against underruns. */
-			if (ogg_numbufs == 0 || active_buffers < ogg_numbufs - 256)
-			{
-				ogg_numbufs = active_buffers + 256;
-			}
-
-			/* active_buffers are all active OpenAL buffers,
-			   buffering normal sfx _and_ ogg/vorbis samples. */
-			while (active_buffers <= ogg_numbufs)
-			{
-				OGG_Read();
-			}
-		}
-		else /* using SDL */
-#endif
-		{
-			if (sound_started == SS_SDL)
-			{
-				/* Read that number samples into the buffer, that
-				   were played since the last call to this function.
-				   This keeps the buffer at all times at an "optimal"
-				   fill level. */
-				while (paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
-				{
-					OGG_Read();
-				}
-			}
-		}
+		/* Buffer logic removed for KOS until snd_stream implemented */
 	}
 
 	if (ogg_status == PLAY && ogg_shuffle->modified)

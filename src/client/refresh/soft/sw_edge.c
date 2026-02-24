@@ -123,10 +123,12 @@ R_InsertNewEdges (edge_t *edgestoadd, edge_t *edgelist)
 	do
 	{
 		next_edge = edgestoadd->next;
+		if (next_edge) pref(next_edge); // Prefetch next edge to add
 
 		while (edgelist->u < edgestoadd->u)
 		{
 			edgelist = edgelist->next;
+			pref(edgelist->next); // Prefetch ahead in the active list
 		}
 
 		// insert edgestoadd before edgelist
@@ -165,6 +167,7 @@ R_StepActiveU (edge_t *pedge)
 
 	while (1)
 	{
+		pref(pedge->next); // Prefetch next edge in list
 		pedge->u += pedge->u_step;
 		if (pedge->u < pedge->prev->u)
 		{
@@ -580,6 +583,8 @@ R_GenerateSpansBackward (void)
 	// generate spans
 	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next)
 	{
+		// Prefetch the next edge into cache.
+		pref(edge->next);
 		if (edge->surfs[0])
 			R_TrailingEdge (&surfaces[edge->surfs[0]], edge);
 
@@ -612,10 +617,29 @@ R_ScanEdges (entity_t *currententity, const surf_t *surface)
 	surf_t		*s;
 
 	// clear the surface span pointers
-	for (s = &surfaces[1] ; s<surf_max ; s++)
+	// Optimization: Unroll clear loop to avoid cache thrash
+	// surf_t is approx 56 bytes.
 	{
-		s->last_u = 0;
-		s->spans = NULL;
+		surf_t *s_end = surf_max;
+		for (s = &surfaces[1]; s + 8 <= s_end; s += 8)
+		{
+			pref(s + 4); // Prefetch 4 surfaces ahead (~224 bytes)
+			
+			s[0].last_u = 0; s[0].spans = NULL;
+			s[1].last_u = 0; s[1].spans = NULL;
+			s[2].last_u = 0; s[2].spans = NULL;
+			s[3].last_u = 0; s[3].spans = NULL;
+			s[4].last_u = 0; s[4].spans = NULL;
+			s[5].last_u = 0; s[5].spans = NULL;
+			s[6].last_u = 0; s[6].spans = NULL;
+			s[7].last_u = 0; s[7].spans = NULL;
+		}
+		
+		for (; s < s_end; s++)
+		{
+			s->last_u = 0;
+			s->spans = NULL;
+		}
 	}
 
 	span_p = edge_basespans;

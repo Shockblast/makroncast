@@ -1794,8 +1794,28 @@ R_GammaCorrectAndSetPalette( const unsigned char *palette )
 static void
 RE_SetPalette(const unsigned char *palette)
 {
+	int i, min_color, min_index;
+	const byte *p = palette ? palette : d_8to24table;
+
 	// clear screen to black to avoid any palette flash
 	RE_CleanFrame();
+
+	sw_state.is_standard_palette = (palette == NULL);
+
+	// Find darkest color in current palette for proper dithering / alpha mapping
+	// This was originally added in v3 but lost in the porting to current.
+	min_color = 255 * 3;
+	min_index = 0;
+	for (i = 0; i < 256; i++)
+	{
+		int c = p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2];
+		if (c < min_color)
+		{
+			min_color = c;
+			min_index = i;
+		}
+	}
+	sw_state.black_index = min_index;
 
 	if (palette)
 	{
@@ -1810,10 +1830,12 @@ RE_SetPalette(const unsigned char *palette)
 			palette32[i*4+3] = 0xFF;
 		}
 
+		Mem_Copy(sw_state.current_palette, palette, 768);
 		R_GammaCorrectAndSetPalette( palette32 );
 	}
 	else
 	{
+		Mem_Copy(sw_state.current_palette, d_8to24table, 768);
 		R_GammaCorrectAndSetPalette(d_8to24table);
 	}
 }
@@ -2091,6 +2113,9 @@ GetRefAPI(refimport_t imp)
 	refexport.DrawFill = RE_Draw_Fill;
 	refexport.DrawFadeScreen = RE_Draw_FadeScreen;
 
+	refexport.CaptureBackground = RE_CaptureBackground;
+	refexport.CaptureBackground_Cleanup = RE_CaptureBackground_Cleanup;
+
 	refexport.DrawStretchRaw = RE_Draw_StretchRawColor;
 
 	refexport.Init = RE_Init;
@@ -2264,6 +2289,8 @@ RE_ShutdownContext(void)
 		pvr_mem_free(pvr_tex_ptr);
 		pvr_tex_ptr = NULL;
 	}
+
+	RE_CaptureBackground_Cleanup();
 }
 
 /*

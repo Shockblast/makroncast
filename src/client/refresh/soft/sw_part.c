@@ -56,9 +56,11 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	VectorSubtract (pparticle->origin, r_origin, local);
 
-	transformed[0] = DotProduct(local, r_pright);
-	transformed[1] = DotProduct(local, r_pup);
-	transformed[2] = DotProduct(local, r_ppn);
+	//TODO esta optimizacion se debera revisar despues con sh4zam, todo el archivo
+
+	transformed[0] = fipr(local[0], local[1], local[2], 0, r_pright[0], r_pright[1], r_pright[2], 0);
+	transformed[1] = fipr(local[0], local[1], local[2], 0, r_pup[0],    r_pup[1],    r_pup[2],    0);
+	transformed[2] = fipr(local[0], local[1], local[2], 0, r_ppn[0],    r_ppn[1],    r_ppn[2],    0);
 
 	if (transformed[2] < PARTICLE_Z_CLIP)
 		return;
@@ -68,8 +70,8 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	// FIXME: preadjust xcenter and ycenter
 	zi = 1.0 / transformed[2];
-	u = (int)(xcenter + zi * transformed[0] + 0.5);
-	v = (int)(ycenter - zi * transformed[1] + 0.5);
+	u = (int)(xcenter + zi * transformed[0] + 0.5f);
+	v = (int)(ycenter - zi * transformed[1] + 0.5f);
 
 	if ((v > d_vrectbottom_particle) ||
 		(u > d_vrectright_particle) ||
@@ -121,7 +123,8 @@ R_DrawParticle(particle_t *pparticle, int level)
 		case PARTICLE_33 :
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
-				//FIXME--do it in blocks of 8?
+				pref(pz);
+				pref(pdest);
 				for (i=0 ; i<pix ; i++)
 				{
 					int tmp_izi = izi;
@@ -140,6 +143,8 @@ R_DrawParticle(particle_t *pparticle, int level)
 			int color_part = (color<<8);
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
+				pref(pz);
+				pref(pdest);
 				for (i=0 ; i<pix ; i++)
 				{
 					int tmp_izi = izi;
@@ -157,14 +162,23 @@ R_DrawParticle(particle_t *pparticle, int level)
 		default:  //100
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
-				for (i=0 ; i<pix ; i++)
+				pref(pz);
+				pref(pdest);
+				// Unrolled opaque fill
+				for (i=0 ; i<pix ; i+=4)
 				{
 					int tmp_izi = izi;
 					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
-					if (pz[i] <= izi_clamped)
-					{
-						pz[i]	= izi_clamped;
-						pdest[i] = color;
+					
+					if (i+3 < pix) {
+						if (pz[i] <= izi_clamped) { pz[i] = izi_clamped; pdest[i] = color; }
+						if (pz[i+1] <= izi_clamped) { pz[i+1] = izi_clamped; pdest[i+1] = color; }
+						if (pz[i+2] <= izi_clamped) { pz[i+2] = izi_clamped; pdest[i+2] = color; }
+						if (pz[i+3] <= izi_clamped) { pz[i+3] = izi_clamped; pdest[i+3] = color; }
+					} else {
+						int k;
+						for (k=i; k<pix; k++)
+							if (pz[k] <= izi_clamped) { pz[k] = izi_clamped; pdest[k] = color; }
 					}
 				}
 			}
@@ -181,7 +195,8 @@ R_DrawParticle(particle_t *pparticle, int level)
 		case PARTICLE_33 :
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
-				//FIXME--do it in blocks of 8?
+				pref(pz);
+				pref(pdest);
 				for (i=0 ; i<pix ; i++)
 				{
 					int pos = i + count;
@@ -201,6 +216,8 @@ R_DrawParticle(particle_t *pparticle, int level)
 			int color_part = (color<<8);
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
+				pref(pz);
+				pref(pdest);
 				for (i=0 ; i<pix ; i++)
 				{
 					int pos = i + count;
@@ -219,15 +236,29 @@ R_DrawParticle(particle_t *pparticle, int level)
 		default:  //100
 			for ( ; count ; count--, pz += vid_buffer_width, pdest += vid_buffer_width)
 			{
-				for (i=0 ; i<pix ; i++)
+				pref(pz);
+				pref(pdest);
+				// Unrolled opaque fill
+				for (i=0 ; i<pix ; i+=4)
 				{
-					int pos = i + count;
 					int tmp_izi = izi;
 					zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
-					if (pos >= min_int && pos <= max_int && pz[i] <= izi_clamped)
-					{
-						pz[i]	= izi_clamped;
-						pdest[i] = color;
+					
+					if (i+3 < pix) {
+						int pos0 = i + count;
+						if (pos0 >= min_int && pos0 <= max_int && pz[i] <= izi_clamped) { pz[i] = izi_clamped; pdest[i] = color; }
+						int pos1 = i + 1 + count;
+						if (pos1 >= min_int && pos1 <= max_int && pz[i+1] <= izi_clamped) { pz[i+1] = izi_clamped; pdest[i+1] = color; }
+						int pos2 = i + 2 + count;
+						if (pos2 >= min_int && pos2 <= max_int && pz[i+2] <= izi_clamped) { pz[i+2] = izi_clamped; pdest[i+2] = color; }
+						int pos3 = i + 3 + count;
+						if (pos3 >= min_int && pos3 <= max_int && pz[i+3] <= izi_clamped) { pz[i+3] = izi_clamped; pdest[i+3] = color; }
+					} else {
+						int k;
+						for (k=i; k<pix; k++) {
+							int pos = k + count;
+							if (pos >= min_int && pos <= max_int && pz[k] <= izi_clamped) { pz[k] = izi_clamped; pdest[k] = color; }
+						}
 					}
 				}
 			}

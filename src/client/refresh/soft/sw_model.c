@@ -726,7 +726,6 @@ void
 RE_BeginRegistration(const char *model)
 {
 	char	fullname[MAX_QPATH];
-	cvar_t	*flushmap;
 
 	DC_Debug("%s: !!! Resetting Map & Texture Islands for new level !!!\n", __func__);
 	

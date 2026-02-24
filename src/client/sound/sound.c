@@ -434,6 +434,71 @@ S_GetStatistics(const byte *data, int sound_length, int width, int channels,
 	}
 }
 
+/* ====================================================================
+ * YAMAHA ADPCM ENCODER 
+ * Restored from Makroncast v3 as an optional on-the-fly encoder.
+ * ==================================================================== */
+static const int adpcm_step_table[89] = {
+	7, 8, 9, 10, 11, 12, 13, 14, 16, 17,
+	19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+	50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
+	130, 143, 157, 173, 190, 209, 230, 253, 279, 307,
+	337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+	876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+	2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+	5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
+	15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
+};
+
+static const int adpcm_index_table[16] = {
+	-1, -1, -1, -1, 2, 4, 6, 8,
+	-1, -1, -1, -1, 2, 4, 6, 8
+};
+
+static int encode_adpcm_sample(short sample, int *signal, int *step_index) {
+	int diff, step, nibble;
+	int new_signal;
+	
+	step = adpcm_step_table[*step_index];
+	
+	/* Calculate diff and encode nibble */
+	diff = sample - *signal;
+	nibble = 0;
+	if (diff < 0) {
+		nibble = 8;
+		diff = -diff;
+	}
+	
+	if (diff >= step) { nibble |= 4; diff -= step; }
+	if (diff >= (step >> 1)) { nibble |= 2; diff -= (step >> 1); }
+	if (diff >= (step >> 2)) { nibble |= 1; }
+	
+	/* Update step and signal for next iteration */
+	step = adpcm_step_table[*step_index]; // Original step
+	
+	diff = step >> 3;
+	if (nibble & 4) diff += step;
+	if (nibble & 2) diff += step >> 1;
+	if (nibble & 1) diff += step >> 2;
+	
+	if (nibble & 8) new_signal = *signal - diff;
+	else new_signal = *signal + diff;
+	
+	/* Clamp the signal */
+	if (new_signal > 32767) new_signal = 32767;
+	else if (new_signal < -32768) new_signal = -32768;
+	
+	*signal = new_signal;
+	
+	/* Update step index */
+	*step_index += adpcm_index_table[nibble];
+	if (*step_index < 0) *step_index = 0;
+	else if (*step_index > 88) *step_index = 88;
+	
+	return nibble;
+}
+/* ==================================================================== */
+
 /*
  * Loads one sample into memory
  */
@@ -486,7 +551,16 @@ S_LoadSound(sfx_t *s)
 
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
 
-	// can't load ogg file
+	if (!data)
+	{
+		/* Native .adpcm load for pre-compressed AICA format */
+		char adpcm_name[MAX_QPATH];
+		COM_StripExtension(namebuffer, adpcm_name);
+		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
+		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+	}
+
+	/* Fallback: Standard .wav loader (PCM) */
 	if (!data)
 	{
 		int size = FS_LoadFile(namebuffer, (void **)&data);
@@ -528,26 +602,14 @@ S_LoadSound(sfx_t *s)
 		info.width, info.channels, sound_volume, &begin_length, &end_length,
 		&attack_length, &fade_length);
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
-						  begin_length, end_length,
-						  attack_length, fade_length);
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
+		sc = KOS_LoadSound(s, &info, data + info.dataofs, info.samples * (info.width * info.channels));
+		if (!sc)
 		{
-			if (!SDL_Cache(s, &info, data + info.dataofs, sound_volume,
-						  begin_length, end_length,
-						  attack_length, fade_length))
-			{
-				Com_Printf("Pansen!\n");
-				FS_FreeFile(data);
-				return NULL;
-			}
+			Com_Printf("KOS_LoadSound failed for %s\n", s->name);
+			FS_FreeFile(data);
+			return NULL;
 		}
 	}
 
@@ -950,13 +1012,10 @@ S_PickChannel(int entnum, int entchannel)
 
 	ch = &channels[first_to_die];
 
-#if USE_OPENAL
-	if ((sound_started == SS_OAL) && ch->sfx)
+	if ((sound_started == SS_KOS) && ch->sfx)
 	{
-		/* Make sure the channel is dead */
-		AL_StopChannel(ch);
+		KOS_StopSound(ch);
 	}
-#endif
 
 	memset(ch, 0, sizeof(*ch));
 	return ch;
@@ -1065,21 +1124,9 @@ S_IssuePlaysound(playsound_t *ps)
 	VectorCopy(ps->origin, ch->origin);
 	ch->fixed_origin = ps->fixed_origin;
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		/* This is clamped to 1.0 in AL_PlayChannel() */
-		ch->oal_vol = ps->volume * (s_volume->value);
-		AL_PlayChannel(ch);
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			ch->master_vol = (int)ps->volume;
-			SDL_Spatialize(ch);
-		}
+		KOS_PlaySound(ch);
 	}
 
 	ch->pos = 0;
@@ -1242,14 +1289,6 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 				effect_duration /= 2;
 			}
 
-			// The following may be ugly: cache length in SDL is much, much bigger
-			// than the one in OpenAL, so much that it's definitely not in ms.
-			// If that changes in the future, this must be removed.
-			if (sound_started == SS_SDL)
-			{
-				effect_duration /= 45;
-			}
-
 			effect_volume = sfx->cache->volume;
 		}
 
@@ -1262,21 +1301,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	ps->attenuation = attenuation;
 	ps->sfx = sfx;
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		ps->begin = paintedtime + timeofs * 1000;
-		ps->volume = fvol;
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			ps->begin = SDL_DriftBeginofs(timeofs);
-			ps->volume = fvol * 255;
-		}
-	}
+	/* No SDL/OAL raw offsets applied, purely KOS backend now */
 
 	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
 
@@ -1368,18 +1393,9 @@ S_StopAllSounds(void)
 		s_playsounds[i].next->prev = &s_playsounds[i];
 	}
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		AL_StopAllChannels();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_ClearBuffer();
-		}
+		KOS_StopAllSounds();
 	}
 
 	/* clear all the channels */
@@ -1436,19 +1452,7 @@ S_RawSamples(int samples, int rate, int width,
 		s_rawend = paintedtime;
 	}
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_RawSamples(samples, rate, width, channels, data, volume);
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_RawSamples(samples, rate, width, channels, data, volume);
-		}
-	}
+	/* Stream offsets ignored for raw */
 }
 
 /*
@@ -1475,18 +1479,9 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	VectorCopy(right, listener_right);
 	VectorCopy(up, listener_up);
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		AL_Update();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_Update();
-		}
+		KOS_Update();
 	}
 }
 
@@ -1610,15 +1605,9 @@ S_SoundInfo_f(void)
 		return;
 	}
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		QAL_SoundInfo();
-	}
-	else
-#endif
-	{
-		SDL_SoundInfo();
+		Com_Printf("Sound System: KOS Hardare (Yamaha AICA)\n");
 	}
 }
 
@@ -1677,25 +1666,14 @@ S_Init(void)
 	Cmd_AddCommand("soundlist", S_SoundList);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-#if USE_OPENAL
-	cv = Cvar_Get("s_openal", "1", CVAR_ARCHIVE);
-
-	if (cv->value && AL_Init())
+	if (KOS_Init())
 	{
-		sound_started = SS_OAL;
+		sound_started = SS_KOS;
 	}
 	else
-#endif
 	{
-		if (SDL_BackendInit())
-		{
-			sound_started = SS_SDL;
-		}
-		else
-		{
-			sound_started = SS_NOT;
-			return;
-		}
+		sound_started = SS_NOT;
+		return;
 	}
 
 	num_sfx = 0;
@@ -1737,14 +1715,12 @@ S_Shutdown(void)
 			continue;
 		}
 
-#if USE_OPENAL
-		if (sound_started == SS_OAL)
+		if (sound_started == SS_KOS)
 		{
-			AL_DeleteSfx(sfx);
+			KOS_FreeSound(sfx);
 		}
-#endif
 
-		if (sfx->cache)
+		if (sfx->cache && sound_started != SS_KOS)
 		{
 			Z_Free(sfx->cache);
 		}
@@ -1758,18 +1734,9 @@ S_Shutdown(void)
 	memset(known_sfx, 0, sizeof(known_sfx));
 	num_sfx = 0;
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound_started == SS_KOS)
 	{
-		AL_Shutdown();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_BackendShutdown();
-		}
+		KOS_Shutdown();
 	}
 
 	sound_started = SS_NOT;

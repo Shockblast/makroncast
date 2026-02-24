@@ -229,12 +229,15 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 
 		// transform and project
 		VectorSubtract (world, modelorg, local);
-		TransformVector (local, transformed);
+		
+		transformed[0] = fipr(local[0], local[1], local[2], 0, vright[0], vright[1], vright[2], 0);
+		transformed[1] = fipr(local[0], local[1], local[2], 0, vup[0],    vup[1],    vup[2],    0);
+		transformed[2] = fipr(local[0], local[1], local[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
 
 		if (transformed[2] < NEAR_CLIP)
 			transformed[2] = NEAR_CLIP;
 
-		lzi0 = 1.0 / transformed[2];
+		lzi0 = SafeInvf(transformed[2]);
 
 		// FIXME: build x/yscale into transform?
 		scale = xscale * lzi0;
@@ -258,12 +261,15 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 
 	// transform and project
 	VectorSubtract (world, modelorg, local);
-	TransformVector (local, transformed);
+	
+	transformed[0] = fipr(local[0], local[1], local[2], 0, vright[0], vright[1], vright[2], 0);
+	transformed[1] = fipr(local[0], local[1], local[2], 0, vup[0],    vup[1],    vup[2],    0);
+	transformed[2] = fipr(local[0], local[1], local[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
 
 	if (transformed[2] < NEAR_CLIP)
 		transformed[2] = NEAR_CLIP;
 
-	r_lzi1 = 1.0 / transformed[2];
+	r_lzi1 = SafeInvf(transformed[2]);
 
 	scale = xscale * r_lzi1;
 	r_u1 = (xcenter + scale*transformed[0]);
@@ -725,9 +731,12 @@ R_RenderFace (entity_t *currententity, const model_t *currentmodel, msurface_t *
 
 	pplane = fa->plane;
 	// FIXME: cache this?
-	TransformVector (pplane->normal, p_normal);
+	//TransformVector (pplane->normal, p_normal);
+	p_normal[0] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vright[0], vright[1], vright[2], 0);
+	p_normal[1] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vup[0],    vup[1],    vup[2],    0);
+	p_normal[2] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
 	// FIXME: cache this?
-	distinv = 1.0 / (pplane->dist - DotProduct (modelorg, pplane->normal));
+	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 
 	surface_p->d_zistepu = p_normal[0] * xscaleinv * distinv;
 	surface_p->d_zistepv = -p_normal[1] * yscaleinv * distinv;
@@ -848,9 +857,12 @@ R_RenderBmodelFace(entity_t *currententity, bedge_t *pedges, msurface_t *psurf, 
 
 	pplane = psurf->plane;
 	// FIXME: cache this?
-	TransformVector (pplane->normal, p_normal);
+	//TransformVector (pplane->normal, p_normal);
+	p_normal[0] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vright[0], vright[1], vright[2], 0);
+	p_normal[1] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vup[0],    vup[1],    vup[2],    0);
+	p_normal[2] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
 	// FIXME: cache this?
-	distinv = 1.0 / (pplane->dist - DotProduct (modelorg, pplane->normal));
+	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 
 	surface_p->d_zistepu = p_normal[0] * xscaleinv * distinv;
 	surface_p->d_zistepv = -p_normal[1] * yscaleinv * distinv;

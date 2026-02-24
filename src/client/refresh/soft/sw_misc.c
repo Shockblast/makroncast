@@ -140,7 +140,12 @@ void
 R_TransformFrustum (void)
 {
 	int		i;
-	vec3_t	v, v2;
+	vec3_t	v;
+	
+	// Pre-load basis vectors for SH4 fast math
+	float shvright[4] = {vright[0], vright[1], vright[2], 0.0f};
+	float shvup[4]    = {vup[0],    vup[1],    vup[2],    0.0f};
+	float shvpn[4]    = {vpn[0],    vpn[1],    vpn[2],    0.0f};
 
 	for (i=0 ; i<4 ; i++)
 	{
@@ -148,13 +153,14 @@ R_TransformFrustum (void)
 		v[1] = -screenedge[i].normal[0];
 		v[2] = screenedge[i].normal[1];
 
-		v2[0] = v[1]*vright[0] + v[2]*vup[0] + v[0]*vpn[0];
-		v2[1] = v[1]*vright[1] + v[2]*vup[1] + v[0]*vpn[1];
-		v2[2] = v[1]*vright[2] + v[2]*vup[2] + v[0]*vpn[2];
+		view_clipplanes[i].normal[0] = fipr(v[1], v[2], v[0], 0, shvright[0], shvright[1], shvright[2], 0);
+		view_clipplanes[i].normal[1] = fipr(v[1], v[2], v[0], 0, shvup[0],    shvup[1],    shvup[2],    0);
+		view_clipplanes[i].normal[2] = fipr(v[1], v[2], v[0], 0, shvpn[0],    shvpn[1],    shvpn[2],    0);
 
-		VectorCopy (v2, view_clipplanes[i].normal);
-
-		view_clipplanes[i].dist = DotProduct (modelorg, v2);
+		view_clipplanes[i].dist = fipr(modelorg[0], modelorg[1], modelorg[2], 0, 
+									   view_clipplanes[i].normal[0], 
+									   view_clipplanes[i].normal[1],
+									   view_clipplanes[i].normal[2], 0);
 	}
 }
 
@@ -167,9 +173,9 @@ TransformVector
 void
 TransformVector (const vec3_t in, vec3_t out)
 {
-	out[0] = DotProduct(in,vright);
-	out[1] = DotProduct(in,vup);
-	out[2] = DotProduct(in,vpn);
+	out[0] = fipr(in[0], in[1], in[2], 0, vright[0], vright[1], vright[2], 0);
+	out[1] = fipr(in[0], in[1], in[2], 0, vup[0],    vup[1],    vup[2],    0);
+	out[2] = fipr(in[0], in[1], in[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
 }
 
 /*

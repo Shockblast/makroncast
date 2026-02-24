@@ -61,6 +61,15 @@ R_PushDlights (const model_t *model)
 
 	for (i=0, l = r_newrefdef.dlights ; i<r_newrefdef.num_dlights ; i++, l++)
 	{
+		// [DC] Frustum Culling for lights
+		// Only cull if it's completely outside
+		vec3_t mins, maxs;
+		VectorSet(mins, l->origin[0] - l->intensity, l->origin[1] - l->intensity, l->origin[2] - l->intensity);
+		VectorSet(maxs, l->origin[0] + l->intensity, l->origin[1] + l->intensity, l->origin[2] + l->intensity);
+
+		if (R_CullBox(mins, maxs, frustum))
+			continue;
+
 		R_MarkLights ( l, 1<<i,
 			model->nodes + model->firstnode,
 			r_framecount, R_MarkSurfaceLights);
@@ -120,6 +129,8 @@ RecursiveLightPoint (mnode_t *node, vec3_t start, vec3_t end, vec3_t pointcolor)
 	for (i=0 ; i<node->numsurfaces ; i++, surf++)
 	{
 		byte		*lightmap;
+
+		pref(surf + 1);
 
 		if (surf->flags&(SURF_DRAWTURB|SURF_DRAWSKY))
 			continue;	// no lightmaps
@@ -266,11 +277,9 @@ R_AddDynamicLights (drawsurf_t* drawsurf)
 	{
 		vec3_t impact, local, color;
 		float	dist, rad, minlight;
-		int		t;
 		int		i;
 		dlight_t	*dl;
 		int		negativeLight;
-		light_t *plightdest = blocklights;
 
 		if (!(surf->dlightbits & (1<<lnum)))
 			continue;	// not lit by this light
@@ -300,7 +309,7 @@ R_AddDynamicLights (drawsurf_t* drawsurf)
 
 		dist = DotProduct (dl->origin, surf->plane->normal) -
 				surf->plane->dist;
-		rad -= fabs(dist);
+		rad -= (dist < 0) ? -dist : dist; // Fast fabs
 		minlight = DLIGHT_CUTOFF;	// dl->minlight;
 		if (rad < minlight)
 			continue;
@@ -318,43 +327,91 @@ R_AddDynamicLights (drawsurf_t* drawsurf)
 		local[0] -= surf->texturemins[0];
 		local[1] -= surf->texturemins[1];
 
-		for (t = 0 ; t<tmax ; t++)
 		{
-			int s, td;
+			int t, t_start, t_end, s_start, s_end;
 
-			td = local[1] - t*16;
-			if (td < 0)
-				td = -td;
-			for (s=0 ; s<smax ; s++)
+			t_start = (int)((local[1] - minlight) * 0.0625f);
+			if (t_start < 0) t_start = 0;
+			t_end = (int)((local[1] + minlight) * 0.0625f) + 1;
+			if (t_end > tmax) t_end = tmax;
+
+			s_start = (int)((local[0] - minlight) * 0.0625f);
+			if (s_start < 0) s_start = 0;
+			s_end = (int)((local[0] + minlight) * 0.0625f) + 1;
+			if (s_end > smax) s_end = smax;
+
+			const float frad = rad;
+			const float fiminlight = minlight;
+			const float fsd_start = local[0] - (s_start * 16.0f);
+			float ftd = local[1] - (t_start * 16.0f);
+			
+			const int ic0 = (int)color[0];
+			const int ic1 = (int)color[1];
+			const int ic2 = (int)color[2];
+
+			for (t = t_start ; t < t_end ; t++, ftd -= 16.0f)
 			{
-				int sd;
+				const float abs_ftd = (ftd < 0) ? -ftd : ftd;
+				light_t *ps = blocklights + (t * smax + s_start) * 3;
+				float fsd = fsd_start;
+				int s;
 
-				sd = local[0] - s*16;
-				if (sd < 0)
-					sd = -sd;
-				if (sd > td)
-					dist = sd + (td>>1);
-				else
-					dist = td + (sd>>1);
-
-				for (i=0; i<3; i++)
+				if (!negativeLight)
 				{
-					//====
-					if(!negativeLight)
+					if (r_colorlight->value != 0)
 					{
-						if (dist < minlight)
-							*plightdest += (rad - dist) * color[i];
+						for (s = s_start ; s < s_end ; s++, fsd -= 16.0f, ps += 3)
+						{
+							const float abs_fsd = (fsd < 0) ? -fsd : fsd;
+							float fdist = (abs_fsd > abs_ftd) ? abs_fsd + (abs_ftd * 0.5f) : abs_ftd + (abs_fsd * 0.5f);
 
+							if (fdist < fiminlight)
+							{
+								const int intensity = (int)(frad - fdist);
+								ps[0] += intensity * ic0;
+								ps[1] += intensity * ic1;
+								ps[2] += intensity * ic2;
+							}
+						}
 					}
 					else
 					{
-						if (dist < minlight)
-							*plightdest -= (rad - dist) * color[i];
-						if(*plightdest < minlight)
-							*plightdest = minlight;
+						for (s = s_start ; s < s_end ; s++, fsd -= 16.0f, ps += 3)
+						{
+							const float abs_fsd = (fsd < 0) ? -fsd : fsd;
+							float fdist = (abs_fsd > abs_ftd) ? abs_fsd + (abs_ftd * 0.5f) : abs_ftd + (abs_fsd * 0.5f);
+
+							if (fdist < fiminlight)
+							{
+								const int val = (int)(frad - fdist) << 8;
+								ps[0] += val; ps[1] += val; ps[2] += val;
+							}
+						}
 					}
-					//====
-					plightdest ++;
+				}
+				else
+				{
+					// Negative light
+					for (s = s_start ; s < s_end ; s++, fsd -= 16.0f, ps += 3)
+					{
+						const float abs_fsd = (fsd < 0) ? -fsd : fsd;
+						float fdist = (abs_fsd > abs_ftd) ? abs_fsd + (abs_ftd * 0.5f) : abs_ftd + (abs_fsd * 0.5f);
+
+						if (fdist < fiminlight)
+						{
+							const int intensity = (int)(frad - fdist);
+							if (r_colorlight->value != 0) {
+								ps[0] -= intensity * ic0; if (ps[0] < 0) ps[0] = 0;
+								ps[1] -= intensity * ic1; if (ps[1] < 0) ps[1] = 0;
+								ps[2] -= intensity * ic2; if (ps[2] < 0) ps[2] = 0;
+							} else {
+								const int sub = intensity << 8;
+								ps[0] -= sub; if (ps[0] < 0) ps[0] = 0;
+								ps[1] -= sub; if (ps[1] < 0) ps[1] = 0;
+								ps[2] -= sub; if (ps[2] < 0) ps[2] = 0;
+							}
+						}
+					}
 				}
 			}
 		}
@@ -376,11 +433,14 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 	byte		*lightmap;
 	msurface_t	*surf;
 
+	int			pix_count;
+
 	surf = drawsurf->surf;
 
 	smax = (surf->extents[0]>>4)+1;
 	tmax = (surf->extents[1]>>4)+1;
-	size = smax*tmax*3;
+	pix_count = smax*tmax;
+	size = pix_count*3;
 
 	if (blocklight_max <= blocklights + size)
 	{
@@ -457,27 +517,33 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 
 	// bound, invert, and shift
 	{
-		light_t  *curr_light, *max_light;
+		light_t *curr_light = blocklights;
+		const int max_val = 255 * 256;
+		const int shift = 8 - VID_CBITS;
+		const int max_grade = 63 * 256;
+		int count = pix_count;
 
-		curr_light = blocklights;
-		max_light = blocklights + size;
-
-		do
+		while (count--)
 		{
-			int t;
+			// Red
+			int t = curr_light[0];
+			t = (max_val - t) >> shift;
+			if (t < 0) t = 0; else if (t > max_grade) t = max_grade;
+			curr_light[0] = t;
 
-			t = (int)*curr_light;
+			// Green
+			t = curr_light[1];
+			t = (max_val - t) >> shift;
+			if (t < 0) t = 0; else if (t > max_grade) t = max_grade;
+			curr_light[1] = t;
 
-			if (t < 0)
-				t = 0;
-			t = (255*256 - t) >> (8 - VID_CBITS);
+			// Blue
+			t = curr_light[2];
+			t = (max_val - t) >> shift;
+			if (t < 0) t = 0; else if (t > max_grade) t = max_grade;
+			curr_light[2] = t;
 
-			if (t < (1 << 6))
-				t = (1 << 6);
-
-			*curr_light = t;
-			curr_light++;
+			curr_light += 3;
 		}
-		while(curr_light < max_light);
 	}
 }

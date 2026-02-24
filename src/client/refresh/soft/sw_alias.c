@@ -39,6 +39,11 @@ static light3_t	r_ambientlight;
 int		r_aliasblendcolor;
 static vec3_t		r_shadelight;
 
+typedef struct {
+	int l[3];
+} lightcache_t;
+
+static lightcache_t r_lightcache[NUMVERTEXNORMALS];
 
 static daliasframe_t	*r_thisframe, *r_lastframe;
 static dmdl_t	*s_pmdl;
@@ -418,9 +423,16 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 
 	for ( i = 0; i < numpoints; i++, fv++, oldv++, newv++ )
 	{
-		float	lightcos;
 		const float	*plightnormal;
 		vec3_t  lerped_vert;
+
+		// Prefetch next vertex data for SH-4 cache
+		if (i + 1 < numpoints)
+		{
+			pref(fv + 1);
+			pref(oldv + 1);
+			pref(newv + 1);
+		}
 
 		lerped_vert[0] = r_lerp_move[0] + oldv->v[0]*r_lerp_backv[0] + newv->v[0]*r_lerp_frontv[0];
 		lerped_vert[1] = r_lerp_move[1] + oldv->v[1]*r_lerp_backv[1] + newv->v[1]*r_lerp_frontv[1];
@@ -442,31 +454,13 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 
 		fv->flags = 0;
 
-		// lighting
-		lightcos = DotProduct (plightnormal, r_plightvec);
-
-		if (lightcos < 0)
+		// lighting lookup
 		{
-			int		j;
-
-			for(j=0; j<3; j++)
-			{
-				int temp;
-
-				temp = r_ambientlight[j];
-
-				temp += (r_shadelight[j] * lightcos);
-
-				// clamp; because we limited the minimum ambient and shading light, we
-				// don't have to clamp low light, just bright
-				if (temp < 0)
-					temp = 0;
-
-				fv->cv.l[j] = temp;
-			}
+			lightcache_t *lc = &r_lightcache[newv->lightnormalindex];
+			fv->cv.l[0] = lc->l[0];
+			fv->cv.l[1] = lc->l[1];
+			fv->cv.l[2] = lc->l[2];
 		}
-		else
-			Mem_Copy(fv->cv.l, r_ambientlight, sizeof(light3_t));
 
 		if ( fv->xyz[2] < ALIAS_Z_CLIP_PLANE )
 		{
@@ -553,6 +547,42 @@ R_AliasSetupSkin(const entity_t *currententity, const model_t *currentmodel)
 	return true;
 }
 
+/*
+==================
+R_AliasSetupLightCache
+==================
+*/
+static void
+R_AliasSetupLightCache(void)
+{
+	int i;
+	float lightcos;
+	const float *plightnormal;
+
+	for (i = 0; i < NUMVERTEXNORMALS; i++)
+	{
+		plightnormal = r_avertexnormals[i];
+		lightcos = DotProduct(plightnormal, r_plightvec);
+
+		if (lightcos < 0)
+		{
+			int j;
+			for (j = 0; j < 3; j++)
+			{
+				int temp = r_ambientlight[j] + (r_shadelight[j] * lightcos);
+				if (temp < 0)
+					temp = 0;
+				r_lightcache[i].l[j] = temp;
+			}
+		}
+		else
+		{
+			r_lightcache[i].l[0] = r_ambientlight[0];
+			r_lightcache[i].l[1] = r_ambientlight[1];
+			r_lightcache[i].l[2] = r_ambientlight[2];
+		}
+	}
+}
 
 /*
 ================
@@ -646,6 +676,9 @@ R_AliasSetupLighting(entity_t *currententity)
 	r_plightvec[0] =  DotProduct( lightvec, s_alias_forward );
 	r_plightvec[1] = -DotProduct( lightvec, s_alias_right );
 	r_plightvec[2] =  DotProduct( lightvec, s_alias_up );
+
+	// Precalculate lighting for all normal directions
+	R_AliasSetupLightCache();
 }
 
 

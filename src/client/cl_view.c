@@ -350,7 +350,8 @@ CalcFov(float fov_x, float width, float height)
 
 	if ((fov_x < 1) || (fov_x > 179))
 	{
-		Com_Error(ERR_DROP, "Bad fov: %f", fov_x);
+		Com_DPrintf("CalcFov: bad fov_x: %f, clamping to 90\n", fov_x);
+		fov_x = 90.0f;
 	}
 
 	x = width / (float)tan(fov_x / 360 * M_PI);
@@ -468,10 +469,10 @@ V_RenderView(float stereo_separation)
 		return;
 	}
 
-	if (!cl.refresh_prepped)
+	if (!cl.refresh_prepped || scr_vrect.width <= 0 || scr_vrect.height <= 0)
 	{
 		R_EndWorldRenderpass();
-		return;			// still loading
+		return;			// still loading or invalid video mode
 	}
 
 	if (cl_timedemo->value)
@@ -491,6 +492,12 @@ V_RenderView(float stereo_separation)
 		cl.force_refdef = false;
 
 		V_ClearScene();
+
+		/* set refdef dimensions early so CL_CalcViewValues can use them */
+		cl.refdef.x = scr_vrect.x;
+		cl.refdef.y = scr_vrect.y;
+		cl.refdef.width = scr_vrect.width;
+		cl.refdef.height = scr_vrect.height;
 
 		/* build a refresh entity list and calc cl.sim*
 		   this also calls CL_CalcViewValues which loads
@@ -579,6 +586,11 @@ V_RenderView(float stereo_separation)
 		qsort(cl.refdef.entities, cl.refdef.num_entities,
 				sizeof(cl.refdef.entities[0]), (int (*)(const void *, const void *))
 				entitycmpfnc);
+
+		cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
+				(float)cl.refdef.height);
+
+		R_RenderFrame(&cl.refdef);
 	} else if (cl.frame.valid && cl_paused->value && gl1_stereo->value) {
 		// We need to adjust the refdef in stereo mode when paused.
 		vec3_t tmp;
@@ -591,16 +603,17 @@ V_RenderView(float stereo_separation)
 		cl.refdef.vieworg[2] += 1.0/16;
 
 		cl.refdef.time = cl.time*0.001;
-	}
 
-	cl.refdef.x = scr_vrect.x;
-	cl.refdef.y = scr_vrect.y;
-	cl.refdef.width = scr_vrect.width;
-	cl.refdef.height = scr_vrect.height;
-	cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
+		cl.refdef.x = scr_vrect.x;
+		cl.refdef.y = scr_vrect.y;
+		cl.refdef.width = scr_vrect.width;
+		cl.refdef.height = scr_vrect.height;
+
+		cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
 				(float)cl.refdef.height);
 
-	R_RenderFrame(&cl.refdef);
+		R_RenderFrame(&cl.refdef);
+	}
 
 	if (cl_stats->value)
 	{

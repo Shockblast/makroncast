@@ -122,7 +122,8 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
-		src/client/sound/kos_native.o \
+		src/client/sound/snd_kos.o \
+		src/client/sound/adpcm.o \
 		src/client/sound/ogg.o \
 		src/client/sound/wave.o \
 		src/client/sound/sound.o

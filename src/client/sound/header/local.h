@@ -49,10 +49,7 @@ typedef struct
 	int loopstart;
 	int speed;
 	int width;
-#if USE_OPENAL
-	int size;
-	int bufnum;
-#endif
+	qboolean is_adpcm;
 	int stereo;
 	/* effect length */
 	/* begin<->attack..fade<->end */
@@ -60,6 +57,7 @@ typedef struct
 	int end;
 	int attack;
 	int fade;
+	unsigned long kos_handler; /* KOS sfx handle */
 	/* effect volume */
 	short volume;
 	byte data[1];
@@ -131,11 +129,7 @@ typedef struct
 	int master_vol;             /* 0-255 master volume */
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
 	qboolean autosound;         /* from an entity->sound, cleared each frame */
-#if USE_OPENAL
-	int autoframe;
-	float oal_vol;
-	int srcnum;
-#endif
+	int kos_chn;                /* Track the physical KOS channel */
 } channel_t;
 
 /*
@@ -144,6 +138,7 @@ typedef struct
  */
 typedef struct
 {
+	int format;
 	int rate;
 	int width;
 	int channels;
@@ -158,8 +153,7 @@ typedef struct
 typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
-	SS_SDL,     /* soundsystem started, using SDL */
-	SS_OAL      /* soundsystem started, using OpenAL */
+	SS_KOS      /* soundsystem started, using hardware AICA */
 } sndstarted_t;
 
 /*
@@ -203,6 +197,9 @@ extern qboolean snd_is_underwater;
  */
 wavinfo_t GetWavinfo(char *name, byte *wav, int wavlength);
 
+/* Reads a raw 4-bit Dreamcast ADPCM dump */
+void S_LoadADPCM(char *name, wavinfo_t *info, void **data);
+
 /*
  * Loads one sample into
  * the cache
@@ -229,134 +226,18 @@ void S_BuildSoundList(int *sounds);
 /* ----------------------------------------------------------------- */
 
 /*
- * Initalizes the SDL backend
+ * Sound Device functions (KOS Hardware AICA)
  */
-qboolean SDL_BackendInit(void);
+qboolean KOS_Init(void);
+void KOS_Shutdown(void);
+void KOS_ClearAudioMemory(void);
 
-/*
- * Shuts the SDL backend down
- */
-void SDL_BackendShutdown(void);
+sfxcache_t *KOS_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len);
+void KOS_FreeSound(sfx_t *s);
 
-/*
- * Print information about
- * the SDL backend
- */
-void SDL_SoundInfo(void);
+void KOS_PlaySound(channel_t *ch);
+void KOS_Update(void);
+void KOS_StopAllSounds(void);
+void KOS_StopSound(channel_t *ch);
 
-/*
- * Alters start position of
- * sound playback
- */
-int  SDL_DriftBeginofs(float);
-
-/*
- * Clears all playback buffers
- */
-void SDL_ClearBuffer(void);
-
-/*
- * Caches an sample for use
- * the SDL backend
- */
-qboolean SDL_Cache(sfx_t *sfx, wavinfo_t *info, byte *data, short volume,
-				 int begin_length, int  end_length,
-				 int attack_length, int fade_length);
-
-/*
- * Performs all sound calculations
- * for the SDL backendend and fills
- * the buffer
- */
-void SDL_Update(void);
-
-/*
- * Queues raw samples for
- * playback
- */
-void SDL_RawSamples(int samples, int rate, int width,
-		int channels, const byte *data, float volume);
-
-/*
- * Spartializes a sample
- */
-void SDL_Spatialize(channel_t *ch);
-
-/* ----------------------------------------------------------------- */
-
-#if USE_OPENAL
-
- /* Only begin attenuating sound volumes
-    when outside the FULLVOLUME range */
- #define     SOUND_FULLVOLUME 1.0
- #define     SOUND_LOOPATTENUATE 0.003
-
-/* number of buffers in flight (needed for ogg) */
-extern int active_buffers;
-
-/*
- * Informations about the
- * OpenAL backend
- */
-void AL_SoundInfo(void);
-
-/* Initializes the OpenAL backend
- */
-qboolean AL_Init(void);
-
-/*
- * Shuts the OpenAL backend down
- */
-void AL_Shutdown(void);
-
-/*
- * Upload ("cache") one sample
- * into OpenAL
- */
-sfxcache_t *AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
-						 int begin_length, int  end_length,
-						 int attack_length, int fade_length);
-
-/*
- * Deletes one sample from OpenAL
- */
-void AL_DeleteSfx(sfx_t *s);
-
-/*
- * Stops playback of a channel
- */
-void AL_StopChannel(channel_t *ch);
-
-/*
- * Starts playback of a channel
- */
-void AL_PlayChannel(channel_t *ch);
-
-/*
- * Stops playback of all channels
- */
-void AL_StopAllChannels(void);
-
-/*
- * Perform caculations and fill
- * OpenALs buffer
- */
-void AL_Update(void);
-
-/*
- * Plays raw samples
- */
-void AL_RawSamples(int samples, int rate, int width,
-		int channels, const byte *data, float volume);
-
-/*
- * Unqueues any raw samples
- * still in flight
- */
-void AL_UnqueueRawSamples();
-
-void AL_Underwater();
-void AL_Overwater();
-
-#endif /* USE_OPENAL */
 #endif /* CL_SOUND_LOCAL_H */

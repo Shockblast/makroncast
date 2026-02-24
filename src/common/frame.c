@@ -282,7 +282,7 @@ Qcommon_Init(int argc, char **argv)
 	cl_async = Cvar_Get("cl_async", "1", CVAR_ARCHIVE);
 	cl_timedemo = Cvar_Get("timedemo", "0", 0);
 	dedicated = Cvar_Get("dedicated", "0", CVAR_NOSET);
-	vid_maxfps = Cvar_Get("vid_maxfps", "300", CVAR_ARCHIVE);
+	vid_maxfps = Cvar_Get("vid_maxfps", "60", CVAR_ARCHIVE);
 	host_speeds = Cvar_Get("host_speeds", "0", 0);
 	log_stats = Cvar_Get("log_stats", "0", 0);
 	showtrace = Cvar_Get("showtrace", "0", 0);
@@ -447,10 +447,10 @@ Qcommon_Frame(int usec)
 	/* We can render 1000 frames at maximum, because the minimum
 	   frametime of the client is 1 millisecond. And of course we
 	   need to render something, the framerate can never be less
-	   then 1. Cap vid_maxfps between 1 and 999. */
-	if (vid_maxfps->value > 999 || vid_maxfps->value < 1)
+	   then 1. Cap vid_maxfps between 1 and 120. */
+	if (vid_maxfps->value > 120 || vid_maxfps->value < 1)
 	{
-		Cvar_SetValue("vid_maxfps", 999);
+		Cvar_SetValue("vid_maxfps", 120);
 	}
 
 	if (cl_maxfps->value > 250)
@@ -458,6 +458,7 @@ Qcommon_Frame(int usec)
 		Cvar_SetValue("cl_maxfps", 250);
 	}
 
+	// TODO: verificar este con IA
 	// Calculate target and renderframerate.
 	if (R_IsVSyncActive())
 	{

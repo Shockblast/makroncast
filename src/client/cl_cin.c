@@ -30,6 +30,7 @@
 
 #ifdef _arch_dreamcast
 #include <dc/pvr.h>
+#include <dc/sq.h>
 #include <kos/thread.h>
 #include <dreamroq/dreamroqlib.h>
 
@@ -49,7 +50,29 @@ static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
 
 static int cl_roq_quit_cb() {
 	IN_Update();
-	if (abort_cinematic < INT_MAX || cls.key_dest == key_menu) return 1;
+	if (abort_cinematic < INT_MAX) return 1;
+
+	// Dreamcast: Pause the video if the user opens the menu or console
+	if (cls.key_dest == key_menu || cls.key_dest == key_console) {
+		extern void SCR_UpdateScreen(void);
+		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
+			/* Keep polling the controller */
+			IN_Update();
+			
+			/* Draw the background (last frame) and the menu on top */
+			SCR_UpdateScreen();
+			
+			/* Yield thread so KOS doesn't freeze */
+			thd_pass();
+			
+			if (abort_cinematic < INT_MAX) return 1;
+		}
+		
+		/* Reset the audio/video syncer so the video doesn't try to 
+		   fast-forward to catch up to the time spent in the menu */
+		roq_frame_count = 0;
+	}
+
 	return 0;
 }
 
@@ -424,32 +447,48 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	in_end = in.data + in.count;
 	out_p = out.data = out_buffer;
 
-	hnodesbase = cin.hnodes1;
+	hnodesbase = cin.hnodes1 - 512;
 	lut = cin.huff_lut1; /* Start with tree 0 */
+
+	/* Store Queue optimization: buffer 32 bytes before flushing to RAM */
+	YQ2_ALIGNAS_SIZE(32) byte sq_buffer[32];
+	int sq_idx = 0;
 
 	while (count)
 	{
-		/* Canonical Refill: Ensure we have enough bits */
-		while (bitcount < 24 && input < in_end) {
-			bitbuf |= (*input++) << bitcount;
-			bitcount += 8;
+		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
+		if (bitcount < 16) {
+			if (__builtin_expect(input < in_end - 1, 1)) {
+				bitbuf |= (*((unsigned short *)input)) << bitcount;
+				input += 2;
+				bitcount += 16;
+			} else if (input < in_end) {
+				bitbuf |= (*input++) << bitcount;
+				bitcount += 8;
+			}
 		}
 
 		unsigned short entry = lut[bitbuf & 0xFF];
 		int bits = entry >> 12;
 		nodenum = entry & 0xFFF;
 
-		if (nodenum < 256)
-		{
-			/* Fast path: symbol decoded */
-			*out_p++ = nodenum;
+		if (__builtin_expect(nodenum < 256, 1)) {
+			/* Fast path: symbol decoded in <= 8 bits */
+			sq_buffer[sq_idx++] = nodenum;
 			bitbuf >>= bits;
 			bitcount -= bits;
 			
-			if (!--count) break;
+			if (__builtin_expect(sq_idx == 32, 0)) {
+				sq_cpy((void *)out_p, (void *)sq_buffer, 32);
+				out_p += 32;
+				sq_idx = 0;
+			}
 
-			/* Switch to next tree */
+			if (__builtin_expect(!--count, 0)) break;
+
+			/* Switch to next tree and prefetch its LUT */
 			lut = cin.huff_lut1 + (nodenum << 8);
+			sh4_prefetch(lut);
 		} else {
 			/* Slow path */
 			bitbuf >>= 8;
@@ -458,26 +497,41 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			int prev_sym = (lut - cin.huff_lut1) >> 8;
 			short *hnodes = hnodesbase + (prev_sym << 9);
 
-			while (nodenum >= 256)
-			{
-				/* Canonical Slow Path Refill */
-				if (bitcount == 0) {
-					if (input < in_end) { 
-						bitbuf = *input++; 
-						bitcount = 8; 
+			while (nodenum >= 256) {
+				if (__builtin_expect(bitcount < 1, 0)) {
+					if (input < in_end) {
+						bitbuf |= (*input++) << bitcount;
+						bitcount += 8;
 					}
 				}
-				
-				nodenum = hnodes[(nodenum - 256) * 2 + (bitbuf & 1)];
+				nodenum = hnodes[nodenum * 2 + (bitbuf & 1)];
 				bitbuf >>= 1;
 				bitcount--;
 			}
 
-			*out_p++ = nodenum;
-			if (!--count) break;
+			sq_buffer[sq_idx++] = nodenum;
+			if (__builtin_expect(sq_idx == 32, 0)) {
+				sq_cpy((void *)out_p, (void *)sq_buffer, 32);
+				out_p += 32;
+				sq_idx = 0;
+			}
+
+			if (__builtin_expect(!--count, 0)) break;
 
 			lut = cin.huff_lut1 + (nodenum << 8);
+			sh4_prefetch(lut);
 		}
+	}
+
+	/* Flush remaining bytes in SQ buffer */
+	if (sq_idx > 0) {
+		Mem_Copy(out_p, sq_buffer, sq_idx);
+		out_p += sq_idx;
+	}
+
+	if (input > in_end + 1)
+	{
+		Com_Printf("Decompression overread by %i", (int)(input - in_end));
 	}
 
 	out.count = out_p - out.data;

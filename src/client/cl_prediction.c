@@ -46,8 +46,10 @@ CL_CheckPredictionError(void)
 	frame &= (CMD_BACKUP - 1);
 
 	/* compare what the server returned with what we had predicted it to be */
-	VectorSubtract(cl.frame.playerstate.pmove.origin,
-			cl.predicted_origins[frame], delta);
+	/* NOTE: pmove.origin is short[3], not float[3] — cannot use VectorSubtract (sh4zam expects float*) */
+	delta[0] = cl.frame.playerstate.pmove.origin[0] - cl.predicted_origins[frame][0];
+	delta[1] = cl.frame.playerstate.pmove.origin[1] - cl.predicted_origins[frame][1];
+	delta[2] = cl.frame.playerstate.pmove.origin[2] - cl.predicted_origins[frame][2];
 
 	/* save the prediction error for interpolation */
 	len = abs(delta[0]) + abs(delta[1]) + abs(delta[2]);
@@ -66,14 +68,14 @@ CL_CheckPredictionError(void)
 					delta[0] + delta[1] + delta[2]);
 		}
 
-		VectorCopy(cl.frame.playerstate.pmove.origin,
-				cl.predicted_origins[frame]);
+		cl.predicted_origins[frame][0] = cl.frame.playerstate.pmove.origin[0];
+		cl.predicted_origins[frame][1] = cl.frame.playerstate.pmove.origin[1];
+		cl.predicted_origins[frame][2] = cl.frame.playerstate.pmove.origin[2];
 
-		/* save for error itnerpolation */
-		for (i = 0; i < 3; i++)
-		{
-			cl.prediction_error[i] = delta[i] * 0.125f;
-		}
+		/* save for error interpolation */
+		cl.prediction_error[0] = delta[0] * 0.125f;
+		cl.prediction_error[1] = delta[1] * 0.125f;
+		cl.prediction_error[2] = delta[2] * 0.125f;
 	}
 }
 
@@ -289,7 +291,9 @@ CL_PredictMovement(void)
 		Pmove(&pm);
 
 		/* save for debug checking */
-		VectorCopy(pm.s.origin, cl.predicted_origins[frame]);
+		cl.predicted_origins[frame][0] = pm.s.origin[0];
+		cl.predicted_origins[frame][1] = pm.s.origin[1];
+		cl.predicted_origins[frame][2] = pm.s.origin[2];
 	}
 
 	// step is used for movement prediction on stairs

@@ -1729,7 +1729,7 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 
 		if (!clientload)
 		{
-			Mem_Set(portalopen, 0, sizeof(portalopen));
+			Mem_Set(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
 			FloodAreaConnections();
 		}
 

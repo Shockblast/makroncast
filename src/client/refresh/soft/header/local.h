@@ -641,6 +641,11 @@ void	RE_Draw_TileClear (int x, int y, int w, int h, const char *name);
 void	RE_Draw_Fill (int x, int y, int w, int h, int c);
 void	RE_Draw_FadeScreen (void);
 
+void RE_CaptureBackground(void);
+void RE_CaptureBackground_Cleanup(void);
+void RE_DrawCapturedBackground(float level, qboolean dither);
+void RE_DrawLiveDitherOverlay(void);
+
 extern byte d_8to24table[256 * 4];
 void	R_InitLightingLUTs(void);
 void	R_InitAlphaMap(void);
@@ -659,7 +664,39 @@ R_ClampLight(int l)
 	return l & 0xFF00;
 }
 
-pixel_t	R_ApplyLight(pixel_t pix, const light3_t light);
+static YQ2_ATTR_INLINE float
+SafeInvf(float x)
+{
+	if (x == 0.0f) return 1.0f;
+	return 1.0f / x;
+}
+
+static YQ2_ATTR_INLINE pixel_t
+R_ApplyLight(pixel_t pix, const light3_t light)
+{
+	int l_r, l_g, l_b;
+	int idx_r, idx_g, idx_b;
+	int i_c;
+
+	l_r = light[0] & LIGHTMASK;
+	l_g = light[1] & LIGHTMASK;
+	l_b = light[2] & LIGHTMASK;
+
+	/* same light or colorlight == 0 */
+	if (l_r == l_g && l_r == l_b)
+		return vid_colormap[pix + l_r];
+
+	idx_r = l_r + pix;
+	idx_g = l_g + pix;
+	idx_b = l_b + pix;
+
+	i_c = vid_colormap_pre_r[idx_r] | 
+	      (vid_colormap_pre_g[idx_g] << 5) | 
+		  (vid_colormap_pre_b[idx_b] << 10);
+
+	return d_32768to8table[i_c]; // Direct 15-bit to 8-bit lookup
+}
+
 void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
 
 void R_InitSkyBox(model_t *loadmodel);

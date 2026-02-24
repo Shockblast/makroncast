@@ -56,7 +56,6 @@ void S_EndRegistration(void);
 void GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org);
 qboolean GetBSPEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org);
 void CL_GetEntitySoundVelocity(int ent, vec3_t vel);
-void CL_GetEntitySoundVelocity(int ent, vec3_t vel);
 void CL_GetViewVelocity(vec3_t vel);
 
 void S_DrawChannelMetrics(void);

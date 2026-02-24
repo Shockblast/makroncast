@@ -827,10 +827,8 @@ qboolean Sys_Realpath(const char *in, char *out, size_t size);
 void Sys_CpuPause(void);  // Platform-specific CPU pause/yield
 
 
-
 // misc.c
 const char *Sys_GetBinaryDir(void);
-void Sys_SetupFPU(void);
 
 /* ======================================================================= */
 

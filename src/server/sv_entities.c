@@ -560,21 +560,22 @@ SV_BuildClientFrame(client_t *client)
 	frame->num_entities = 0;
 	frame->first_entity = svs.next_client_entities;
 
+	ent = EDICT_NUM(1);
+	l = ge->edict_size;
+
 	for (e = 1; e < ge->num_edicts; e++)
 	{
-		ent = EDICT_NUM(e);
-
 		/* ignore ents without visible models */
 		if (ent->svflags & SVF_NOCLIENT)
 		{
-			continue;
+			goto nextent;
 		}
 
 		/* ignore ents without visible models unless they have an effect */
 		if (!ent->s.modelindex && !ent->s.effects &&
 			!ent->s.sound && !ent->s.event)
 		{
-			continue;
+			goto nextent;
 		}
 
 		/* ignore if not touching a PV leaf */
@@ -588,18 +589,18 @@ SV_BuildClientFrame(client_t *client)
 				if (!ent->areanum2 ||
 					!CM_AreasConnected(clientarea, ent->areanum2))
 				{
-					continue; /* blocked by a door */
+					goto nextent; /* blocked by a door */
 				}
 			}
 
 			/* beams just check one point for PHS */
 			if (ent->s.renderfx & RF_BEAM)
 			{
-				l = ent->clusternums[0];
+				int cluster = ent->clusternums[0];
 
-				if (!(clientphs[l >> 3] & (1 << (l & 7))))
+				if (!(clientphs[cluster >> 3] & (1 << (cluster & 7))))
 				{
-					continue;
+					goto nextent;
 				}
 			}
 			else
@@ -611,7 +612,7 @@ SV_BuildClientFrame(client_t *client)
 					/* too many leafs for individual check, go by headnode */
 					if (!CM_HeadnodeVisible(ent->headnode, bitvector))
 					{
-						continue;
+						goto nextent;
 					}
 				}
 				else
@@ -619,9 +620,9 @@ SV_BuildClientFrame(client_t *client)
 					/* check individual leafs */
 					for (i = 0; i < ent->num_clusters; i++)
 					{
-						l = ent->clusternums[i];
+						int cluster = ent->clusternums[i];
 
-						if (bitvector[l >> 3] & (1 << (l & 7)))
+						if (bitvector[cluster >> 3] & (1 << (cluster & 7)))
 						{
 							break;
 						}
@@ -629,7 +630,7 @@ SV_BuildClientFrame(client_t *client)
 
 					if (i == ent->num_clusters)
 					{
-						continue; /* not visible */
+						goto nextent; /* not visible */
 					}
 				}
 
@@ -645,7 +646,7 @@ SV_BuildClientFrame(client_t *client)
 
 					if (len > 400)
 					{
-						continue;
+						goto nextent;
 					}
 				}
 			}
@@ -671,6 +672,9 @@ SV_BuildClientFrame(client_t *client)
 
 		svs.next_client_entities++;
 		frame->num_entities++;
+
+nextent:
+		ent = (edict_t *)((byte *)ent + l);
 	}
 }
 
@@ -705,6 +709,7 @@ SV_RecordDemoMessage(void)
 
 	e = 1;
 	ent = EDICT_NUM(e);
+	len = ge->edict_size;
 
 	while (e < ge->num_edicts)
 	{
@@ -717,7 +722,7 @@ SV_RecordDemoMessage(void)
 		}
 
 		e++;
-		ent = EDICT_NUM(e);
+		ent = (edict_t *)((byte *)ent + len);
 	}
 
 	MSG_WriteShort(&buf, 0); /* end of packetentities */

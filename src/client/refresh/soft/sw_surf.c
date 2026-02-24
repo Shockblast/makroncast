@@ -50,7 +50,7 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 	                    abs(i_lightstep[0] - i_lightstep[1]) < (256 << 16) && abs(i_lightstep[0] - i_lightstep[2]) < (256 << 16));
 
 	// Pre-fetch source data (SH-4 optimization)
-	// pref(psource); // Enable if <shz_sh4zam.h> is available
+	sh4_prefetch(psource);
 
 	if (is_grey)
 	{
@@ -277,18 +277,16 @@ R_InitCaches (void)
 	/* Surface Cache: Use Hunk Island (transient) 
 	   or Zone if we want it to persist? 
 	   Actually, SW renderer flushes it often. Hunk is safer/faster reset. */
-	sc_base = Mem_IslandAlloc(hunk_island, size);
+	void *sc_base_unaligned = Mem_IslandAlloc(hunk_island, size + 64);
 
-	if (!sc_base)
+	if (!sc_base_unaligned)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate cache.", __func__);
 		return;
 	}
 
 	/* DC: Ensure the whole sc_base block starts at 32-byte boundary */
-	if ((uintptr_t)sc_base & 31) {
-		DC_Debug("%s: Warning: sc_base (%p) not 32-byte aligned, fix manually\n", __func__, sc_base);
-	}
+	sc_base = (surfcache_t *)ALIGN_32((unsigned long)sc_base_unaligned);
 
 	sc_rover = sc_base;
 
@@ -345,7 +343,7 @@ D_SCAlloc (int width, int size)
 
 	// DC: Use 32-byte alignment for SH-4 Store Queues / Cache Lines
 	size += ((char*)sc_base->data - (char*)sc_base);
-	size = (size + 31) & ~31;
+	size = ALIGN_32(size);
 	if (size > sc_size)
 	{
 		Com_Error(ERR_FATAL, "%s: %i > cache size of %i", __func__, size, sc_size);
@@ -453,7 +451,7 @@ D_CacheSurface (const entity_t *currententity, msurface_t *surface, int miplevel
 	if (!cache) // if a texture just animated, don't reallocate it
 	{
 		cache = D_SCAlloc (r_drawsurf.surfwidth,
-						   r_drawsurf.surfwidth * r_drawsurf.surfheight);
+						   r_drawsurf.rowbytes * r_drawsurf.surfheight);
 		surface->cachespots[miplevel] = cache;
 		cache->owner = &surface->cachespots[miplevel];
 		cache->mipscale = surfscale;
