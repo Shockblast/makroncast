@@ -122,8 +122,6 @@ cvar_t *gl_zfix;
 cvar_t *gl_finish;
 cvar_t *r_clear;
 cvar_t *r_cull;
-cvar_t *r_cull_epsilon;
-cvar_t *r_backface_epsilon;
 cvar_t *gl_polyblend;
 cvar_t *gl1_flashblend;
 cvar_t *gl1_saturatelighting;
@@ -1152,9 +1150,6 @@ R_RenderView(refdef_t *fd)
 		glFinish();
 	}
 
-	r_cull_epsilon_val = r_cull_epsilon->value;
-	r_backface_epsilon_val = r_backface_epsilon->value;
-
 	R_SetupFrame();
 
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
@@ -1312,8 +1307,6 @@ R_Register(void)
 	gl_finish = ri.Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
 	r_clear = ri.Cvar_Get("r_clear", "0", 0);
 	r_cull = ri.Cvar_Get("r_cull", "1", 0);
-	r_cull_epsilon = ri.Cvar_Get("r_cull_epsilon", "0.03", CVAR_ARCHIVE);
-	r_backface_epsilon = ri.Cvar_Get("r_backface_epsilon", "0.01", CVAR_ARCHIVE);
 	gl_polyblend = ri.Cvar_Get("gl_polyblend", "1", 0);
 	gl1_flashblend = ri.Cvar_Get("gl1_flashblend", "0", 0);
 	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
@@ -1521,6 +1514,8 @@ RI_Init(void)
 	Swap_Init();
 	Mem_Zero(&gl_state, sizeof(gl_state));
 	gl_state.prev_mode = 4;
+	
+	RDraw_ResetCinematicTrackers();
 
 	for (j = 0; j < 256; j++)
 	{

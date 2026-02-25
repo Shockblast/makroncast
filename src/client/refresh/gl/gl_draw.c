@@ -27,6 +27,19 @@
 #include "header/local.h"
 
 image_t *draw_chars;
+int gl_raw_texnum;
+
+// Cinematic dimension trackers (must be globally declared inside file to reset across vid_restart)
+static int draw_last_8_w = 0, draw_last_8_h = 0;
+static int draw_last_16_w = 0, draw_last_16_h = 0;
+
+void RDraw_ResetCinematicTrackers(void)
+{
+	draw_last_8_w = 0;
+	draw_last_8_h = 0;
+	draw_last_16_w = 0;
+	draw_last_16_h = 0;
+}
 
 extern qboolean scrap_dirty;
 void Scrap_Upload(void);
@@ -298,34 +311,52 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	sw = NextPOT(cols);
 	sh = NextPOT(rows);
 
-	// Paletted textures are much faster and use 4x less memory
+	// CPU decode paletted videos to 16-bit RGB565 to allow glTexSubImage2D
 	if (gl_config.palettedtexture && bits == 8)
 	{
 		if (!vid_buffer_indexed)
 		{
-			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 256, TAG_CINEMATIC);
+			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512 * 2, TAG_CINEMATIC);
 			if (!vid_buffer_indexed) return;
 		}
 
-		// Pad to POT using the stable buffer
-		for (int r = 0; r < rows; r++)
-		{
-			Mem_Copy(vid_buffer_indexed + r * sw, data + r * cols, cols);
+		static unsigned short palette_cache[256];
+		for (int i = 0; i < 256; i++) {
+			unsigned c = r_rawpalette[i];
+			byte r = c & 0xFF;
+			byte g = (c >> 8) & 0xFF;
+			byte b = (c >> 16) & 0xFF;
+			palette_cache[i] = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
 		}
 
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, sw, sh, 
-					0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+		unsigned short *dst = (unsigned short *)vid_buffer_indexed;
+		for (int y = 0; y < rows; y++)
+		{
+			const byte *src_row = data + y * cols;
+			unsigned short *dst_row = dst + y * sw;
+			for (int x = 0; x < cols; x++)
+			{
+				dst_row[x] = palette_cache[src_row[x]];
+			}
+		}
+
+		if (sw == draw_last_8_w && sh == draw_last_8_h) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 
+						0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
+			draw_last_8_w = sw; draw_last_8_h = sh;
+		}
 	}
 	else if (bits == 16)
 	{
 		// Libdreamroq RGB565 hardware-native upload
 		// Use glTexSubImage2D to prevent GLDC from re-allocating PVR memory every frame
-		static int last_w = 0, last_h = 0;
-		if (cols == last_w && rows == last_h) {
+		if (cols == draw_last_16_w && rows == draw_last_16_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
 		} else {
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, cols, rows, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
-			last_w = cols; last_h = rows;
+			draw_last_16_w = cols; draw_last_16_h = rows;
 		}
 		sw = cols; sh = rows;
 	}

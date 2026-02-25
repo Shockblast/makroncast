@@ -165,6 +165,9 @@ extern image_t *r_notexture;
 extern image_t *r_particletexture;
 extern int r_visframecount;
 extern int r_framecount;
+
+#define BACKFACE_EPSILON 0.01
+
 extern cplane_t frustum[4];
 extern int c_brush_polys, c_alias_polys;
 extern int gl_filter_min, gl_filter_max;
@@ -518,5 +521,6 @@ extern void RDraw_TileClear(int x, int y, int w, int h, const char *pic);
 extern void RDraw_Fill(int x, int y, int w, int h, int c);
 extern void RDraw_FadeScreen(void);
 extern void RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
+extern void RDraw_ResetCinematicTrackers(void);
 
 #endif
