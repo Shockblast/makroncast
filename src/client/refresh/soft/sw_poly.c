@@ -69,7 +69,7 @@ R_DrawSpanletOpaque(const int *r_turb_turb)
 		btemp = *(s_spanletvars.pbase + (ts) + (tt) * cachewidth);
 		if (btemp != TRANSPARENT_COLOR)
 		{
-			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			int tmp_izi = s_spanletvars.izi >> 8;
 			zpixel_t izi_clamped;
 			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
 			else if (tmp_izi < 0) izi_clamped = 0;
@@ -133,7 +133,7 @@ R_DrawSpanletTurbulentStipple33(const int *r_turb_turb)
 
 			btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
 
-			if ( *pz <= ( izi >> SHIFT16XYZ ) )
+			if ( *pz <= ( izi >> 8 ) )
 				*pdest = btemp;
 
 			izi               += s_spanletvars.izistep_times_2;
@@ -191,7 +191,7 @@ R_DrawSpanletTurbulentStipple66(const int *r_turb_turb)
 
 			btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
 
-			if ( *pz <= ( izi >> SHIFT16XYZ ) )
+			if ( *pz <= ( izi >> 8 ) )
 				*pdest = btemp;
 
 			izi               += s_spanletvars.izistep_times_2;
@@ -221,7 +221,7 @@ R_DrawSpanletTurbulentStipple66(const int *r_turb_turb)
 
 			btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
 
-			if ( *pz <= ( izi >> SHIFT16XYZ ) )
+			if ( *pz <= ( izi >> 8 ) )
 				*pdest = btemp;
 
 			izi               += s_spanletvars.izistep;
@@ -252,7 +252,7 @@ R_DrawSpanletTurbulentBlended66(const int *r_turb_turb)
 
 		btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
 		{
-			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
+			int tmp_izi = s_spanletvars.izi >> 8;
 			zpixel_t izi_clamped;
 			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
 			else if (tmp_izi < 0) izi_clamped = 0;
@@ -283,12 +283,8 @@ R_DrawSpanletTurbulentBlended33(const int *r_turb_turb)
 
 		btemp = *( s_spanletvars.pbase + ( sturb ) + ( tturb << 6 ) );
 		{
-			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
-			zpixel_t izi_clamped;
-			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
-			else if (tmp_izi < 0) izi_clamped = 0;
-			else izi_clamped = (zpixel_t)tmp_izi;
-			if ( *s_spanletvars.pz <= izi_clamped )
+			int izi_val = s_spanletvars.izi >> 8;
+			if ( *s_spanletvars.pz <= izi_val )
 				*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
 		}
 
@@ -319,12 +315,8 @@ R_DrawSpanlet33(const int *r_turb_turb)
 
 		if ( btemp != TRANSPARENT_COLOR )
 		{
-			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
-			zpixel_t izi_clamped;
-			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
-			else if (tmp_izi < 0) izi_clamped = 0;
-			else izi_clamped = (zpixel_t)tmp_izi;
-			if (*s_spanletvars.pz <= izi_clamped)
+			int izi_val = s_spanletvars.izi >> 8;
+			if (*s_spanletvars.pz <= izi_val)
 			{
 				*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
 			}
@@ -343,9 +335,8 @@ R_DrawSpanletConstant33(const int *r_turb_turb)
 {
 	do
 	{
-		int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
-		zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
-		if (*s_spanletvars.pz <= izi_clamped)
+		int izi_val = s_spanletvars.izi >> 8;
+		if (*s_spanletvars.pz <= izi_val)
 		{
 			*s_spanletvars.pdest = vid_alphamap[r_polyblendcolor+*s_spanletvars.pdest*256];
 		}
@@ -374,12 +365,8 @@ R_DrawSpanlet66(const int *r_turb_turb)
 
 		if ( btemp != TRANSPARENT_COLOR )
 		{
-			int tmp_izi = s_spanletvars.izi >> SHIFT16XYZ;
-			zpixel_t izi_clamped;
-			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
-			else if (tmp_izi < 0) izi_clamped = 0;
-			else izi_clamped = (zpixel_t)tmp_izi;
-			if (*s_spanletvars.pz <= izi_clamped)
+			int izi_val = s_spanletvars.izi >> 8;
+			if (*s_spanletvars.pz <= izi_val)
 			{
 				*s_spanletvars.pdest = vid_alphamap[btemp*256+*s_spanletvars.pdest];
 			}
@@ -433,11 +420,9 @@ R_DrawSpanlet33Stipple(const int *r_turb_turb)
 			unsigned s = s_spanletvars.s >> SHIFT16XYZ;
 			unsigned t = s_spanletvars.t >> SHIFT16XYZ;
 
-			btemp = *( s_spanletvars.pbase + ( s ) + ( t * cachewidth ) );
-
 			if ( btemp != TRANSPARENT_COLOR )
 			{
-				if ( *pz <= ( izi >> SHIFT16XYZ ) )
+				if ( *pz <= ( izi >> 8 ) )
 					*pdest = btemp;
 			}
 
@@ -497,7 +482,7 @@ R_DrawSpanlet66Stipple(const int *r_turb_turb)
 
 			if ( btemp != TRANSPARENT_COLOR )
 			{
-				if ( *pz <= ( izi >> SHIFT16XYZ ) )
+				if ( *pz <= ( izi >> 8 ) )
 					*pdest = btemp;
 			}
 
@@ -522,7 +507,7 @@ R_DrawSpanlet66Stipple(const int *r_turb_turb)
 
 			if ( btemp != TRANSPARENT_COLOR )
 			{
-				if ( *pz <= ( izi >> SHIFT16XYZ ) )
+				if ( *pz <= ( izi >> 8 ) )
 					*pdest = btemp;
 			}
 

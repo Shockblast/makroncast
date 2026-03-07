@@ -245,8 +245,7 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s
 float anglemod(float a);
 float LerpAngle(float a1, float a2, float frac);
 
-extern float r_cull_epsilon_val;
-extern float r_backface_epsilon_val;
+#define BACKFACE_EPSILON 0.01
 
 
 void ProjectPointOnPlane(vec3_t dst, const vec3_t p, const vec3_t normal);
@@ -523,37 +522,21 @@ typedef struct cplane_s
 #define CPLANE_PAD0 18
 #define CPLANE_PAD1 19
 
-/*
- * Returns 1, 2, or 1 + 2
- */
-static YQ2_ATTR_INLINE int
-BoxOnPlaneSide_Inline(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p)
-{
-	/* most common case: axial planes */
-	if (MEM_LIKELY(p->type < 3))
-	{
-		const float dist = p->dist;
-		const int type = p->type;
-		const float eps = r_cull_epsilon_val;
-
-		if (dist <= emins[type] + eps)
-		{
-			return 1;
-		}
-
-		if (dist >= emaxs[type] - eps)
-		{
-			return 2;
-		}
-
-		return 3;
-	}
-
-	/* fallback to general case for non-axial planes */
-	return BoxOnPlaneSide(emins, emaxs, p);
-}
-
-#define BOX_ON_PLANE_SIDE(emins, emaxs, p) BoxOnPlaneSide_Inline(emins, emaxs, p)
+#define BOX_ON_PLANE_SIDE(emins, emaxs, p) \
+	(((p)->type < 3) ? \
+	 ( \
+		 ((p)->dist <= (emins)[(p)->type]) ? \
+		 1 \
+		 : \
+		 ( \
+			 ((p)->dist >= (emaxs)[(p)->type]) ? \
+			 2 \
+			 : \
+			 3 \
+		 ) \
+	 ) \
+	 : \
+	 BoxOnPlaneSide((emins), (emaxs), (p)))
 
 
 typedef struct cmodel_s

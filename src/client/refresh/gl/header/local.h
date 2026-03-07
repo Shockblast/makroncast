@@ -166,7 +166,7 @@ extern image_t *r_particletexture;
 extern int r_visframecount;
 extern int r_framecount;
 
-#define BACKFACE_EPSILON 0.01
+#define BACKFACE_EPSILON 0.15
 
 extern cplane_t frustum[4];
 extern int c_brush_polys, c_alias_polys;
@@ -263,7 +263,7 @@ extern int c_visible_textures;
 
 extern float r_world_matrix[16];
 
-extern unsigned char gammatable[256];
+
 
 qboolean R_Bind(int texnum);
 
@@ -276,7 +276,7 @@ void R_LightPoint(entity_t *currententity, vec3_t p, vec3_t color);
 void R_PushDlights(void);
 
 extern model_t *r_worldmodel;
-extern unsigned d_8to24table[256];
+
 extern int registration_sequence;
 
 void R_ScreenShot(void);
@@ -301,13 +301,13 @@ void R_DrawSkyBox(void);
 void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node,
 	int lightframecount);
 
-image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, int realwidth,
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits);
 image_t *R_FindImage(const char *name, imagetype_t type);
 void R_TextureMode(const char *string);
 void R_ImageList_f(void);
 
-void R_SetTexturePalette(const unsigned palette[256]);
+void R_SetTexturePalette(const uint32_t *palette);
 
 void R_InitImages(void);
 void R_ShutdownImages(void);
@@ -333,8 +333,9 @@ int Scrap_AllocBlock(int w, int h, int *x, int *y);
 	gl_buf.tex[1][gl_buf.tx] = LS; gl_buf.tex[1][gl_buf.tx+1] = LT; gl_buf.tx += 2;
 
 #define GLBUFFER_COLOR(R, G, B, A) \
-	gl_buf.clr[gl_buf.cl] = gammatable[R]; gl_buf.clr[gl_buf.cl+1] = gammatable[G]; \
-	gl_buf.clr[gl_buf.cl+2] = gammatable[B]; gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
+	gl_buf.clr[gl_buf.cl] = pal_gammatable[R]; gl_buf.clr[gl_buf.cl+1] = pal_gammatable[G]; \
+	gl_buf.clr[gl_buf.cl+2] = pal_gammatable[B]; gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
+
 
 void R_ApplyGLBuffer(void);
 void R_UpdateGLBuffer(buffered_draw_t type, int colortex, int lighttex, int flags, float alpha);
@@ -406,7 +407,7 @@ void glCheckError_(const char *file, const char *function, int line);
 /* GL extension emulation functions */
 void R_DrawParticles2(int n,
 		const particle_t particles[],
-		const unsigned *colortable);
+		const uint32_t *colortable);
 
 /*
  * GL config stuff
@@ -478,7 +479,7 @@ extern glstate_t gl_state;
 /*
  * Updates the gamma ramp.
  */
-void RI_UpdateGamma(void);
+
 
 /*
  * Enables or disables the vsync.
@@ -502,7 +503,7 @@ void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, i
  * Fills the actual size of the drawable into width and height.
  */
 extern int gl_raw_texnum;
-extern unsigned r_rawpalette[256];
+
 void RI_GetDrawableSize(int* width, int* height);
 int NextPOT(int v);
 

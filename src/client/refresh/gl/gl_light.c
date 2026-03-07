@@ -647,9 +647,9 @@ store:
 				b = minlight[b];
 			}
 
-			dest[0] = gammatable[r];
-			dest[1] = gammatable[g];
-			dest[2] = gammatable[b];
+			dest[0] = pal_gammatable[r];
+			dest[1] = pal_gammatable[g];
+			dest[2] = pal_gammatable[b];
 			dest[3] = a;
 
 			bl += 3;

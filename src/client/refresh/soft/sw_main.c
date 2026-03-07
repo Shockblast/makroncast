@@ -25,8 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "header/local.h"
 
-#include "../../../common/header/metrics.h"
-#include "../../../common/header/memory.h"
+
 
 #define NUMSTACKEDGES		1024
 #define NUMSTACKSURFACES	512
@@ -59,8 +58,6 @@ static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
 /* Memory islands removed, using managed tags */
 
-cvar_t *sw_fastblit; // Optimized PVR Blit Control
-
 static int NextPowerOfTwo(int val) {
 	int result = 1;
 	while (result < val) {
@@ -73,7 +70,6 @@ static vec3_t	lastviewangles;
 qboolean	fastmoving;
 static qboolean	palette_changed;
 refimport_t	ri;
-byte		d_8to24table[256 * 4];
 unsigned short d_8to16table[256];
 vec3_t		skyaxis;
 model_t		*r_worldmodel;
@@ -157,63 +153,62 @@ cplane_t	screenedge[4];
 //
 int		r_framecount = 1;	// so frame counts initialized to 0 don't match
 int		r_visframecount;
+int		*pfrustum_indexes[4];
+int		r_viewcluster, r_oldviewcluster;
+
+image_t	*r_notexture_mip;
+
 int		r_polycount;
 int		r_drawnpolycount;
-
-int		*pfrustum_indexes[4];
-int			r_viewcluster, r_oldviewcluster;
-
-image_t  	*r_notexture_mip;
 
 float	da_time1, da_time2, dp_time1, dp_time2, db_time1, db_time2, rw_time1, rw_time2;
 float	se_time1, se_time2, de_time1, de_time2;
 
-cvar_t	*r_lefthand;
-cvar_t	*r_gunfov;
-cvar_t	*r_farsee;
-cvar_t	*r_lightmap;
-cvar_t	*r_colorlight;
-static cvar_t	*sw_aliasstats;
-cvar_t	*sw_clearcolor;
-cvar_t	*sw_drawflat;
-cvar_t	*sw_draworder;
-static cvar_t  *r_mode;
-cvar_t  *sw_stipplealpha;
-cvar_t	*sw_surfcacheoverride;
-cvar_t	*sw_waterwarp;
-static cvar_t	*sw_overbrightbits;
-cvar_t	*sw_custom_particles;
-static cvar_t	*sw_anisotropic;
-cvar_t	*sw_texture_filtering;
-cvar_t	*r_retexturing;
-cvar_t	*r_scale8bittextures;
-cvar_t	*sw_gunzposition;
-cvar_t	*r_validation;
-static cvar_t	*sw_partialrefresh;
 
-cvar_t	*r_drawworld;
+cvar_t			*r_lefthand;
+cvar_t			*r_gunfov;
+cvar_t			*r_farsee;
+cvar_t			*r_lightmap;
+cvar_t			*r_colorlight;
+static cvar_t	*sw_aliasstats;
+cvar_t			*sw_clearcolor;
+cvar_t			*sw_drawflat;
+cvar_t			*sw_draworder;
+static cvar_t	*r_mode;
+cvar_t  		*sw_stipplealpha;
+cvar_t			*sw_surfcacheoverride;
+cvar_t			*sw_waterwarp;
+static cvar_t	*sw_overbrightbits;
+cvar_t			*sw_custom_particles;
+cvar_t			*sw_texture_filtering;
+
+cvar_t			*r_retexturing;
+cvar_t			*r_scale8bittextures;
+cvar_t			*sw_gunzposition;
+cvar_t			*r_validation;
+
+
+cvar_t			*r_drawworld;
 static cvar_t	*r_drawentities;
 static cvar_t	*r_dspeeds;
-cvar_t	*r_fullbright;
-cvar_t  *r_lerpmodels;
-static cvar_t  *r_novis;
-cvar_t  *r_modulate;
-static cvar_t  *r_vsync;
-static cvar_t  *r_customwidth;
-static cvar_t  *r_customheight;
+cvar_t			*r_fullbright;
+cvar_t			*r_lerpmodels;
+static cvar_t	*r_novis;
+cvar_t			*r_modulate;
+static cvar_t	*r_vsync;
+static cvar_t	*r_customwidth;
+static cvar_t	*r_customheight;
 
 static cvar_t	*r_speeds;
-cvar_t	*r_lightlevel;	//FIXME HACK
-cvar_t	*r_fixsurfsky;
+cvar_t			*r_lightlevel;	//FIXME HACK
+cvar_t			*r_fixsurfsky;
 
 static cvar_t	*vid_fullscreen;
 static cvar_t	*vid_gamma;
 
 static cvar_t	*r_lockpvs;
 static cvar_t	*r_palettedtexture;
-cvar_t	*r_cull;
-cvar_t	*r_cull_epsilon;
-cvar_t	*r_backface_epsilon;
+cvar_t			*r_cull;
 
 // sw_vars.c
 
@@ -408,71 +403,57 @@ static void R_ScreenShot_f(void);
 static void
 R_RegisterVariables (void)
 {
-	sw_aliasstats = ri.Cvar_Get ("sw_polymodelstats", "0", 0);
-	sw_clearcolor = ri.Cvar_Get ("sw_clearcolor", "2", 0);
-	sw_drawflat = ri.Cvar_Get ("sw_drawflat", "0", 0);
-	sw_draworder = ri.Cvar_Get ("sw_draworder", "0", 0);
-	sw_mipcap = ri.Cvar_Get ("sw_mipcap", "0", 0);
-	sw_mipscale = ri.Cvar_Get ("sw_mipscale", "1", 0);
-	sw_stipplealpha = ri.Cvar_Get( "sw_stipplealpha", "0", CVAR_ARCHIVE );
-	sw_surfcacheoverride = ri.Cvar_Get ("sw_surfcacheoverride", "0", 0);
-	sw_waterwarp = ri.Cvar_Get ("sw_waterwarp", "1", 0);
-	sw_overbrightbits = ri.Cvar_Get("sw_overbrightbits", "1.0", CVAR_ARCHIVE);
-	sw_custom_particles = ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
-	sw_texture_filtering = ri.Cvar_Get("sw_texture_filtering", "0", CVAR_ARCHIVE);
-	sw_anisotropic = ri.Cvar_Get("r_anisotropic", "0", CVAR_ARCHIVE);
-	r_retexturing = ri.Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
-	r_scale8bittextures = ri.Cvar_Get("r_scale8bittextures", "0", CVAR_ARCHIVE);
-	sw_gunzposition = ri.Cvar_Get("sw_gunzposition", "8", CVAR_ARCHIVE);
-	r_validation = ri.Cvar_Get("r_validation", "0", CVAR_ARCHIVE);
+	sw_aliasstats =			ri.Cvar_Get("sw_polymodelstats", "0", 0);
+	sw_clearcolor =			ri.Cvar_Get("sw_clearcolor", "2", 0);
+	sw_drawflat =			ri.Cvar_Get("sw_drawflat", "0", 0);
+	sw_draworder =			ri.Cvar_Get("sw_draworder", "0", 0);
+	sw_mipcap =				ri.Cvar_Get("sw_mipcap", "0", 0);
+	sw_mipscale =			ri.Cvar_Get("sw_mipscale", "1", 0);
+	sw_stipplealpha =		ri.Cvar_Get("sw_stipplealpha", "0", CVAR_ARCHIVE);
+	sw_surfcacheoverride =	ri.Cvar_Get("sw_surfcacheoverride", "0", 0);
+	sw_waterwarp =			ri.Cvar_Get("sw_waterwarp", "1", 0);
+	sw_overbrightbits =		ri.Cvar_Get("sw_overbrightbits", "1.0", CVAR_ARCHIVE);
+	sw_custom_particles =	ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
+	sw_texture_filtering =	ri.Cvar_Get("sw_texture_filtering", "0", CVAR_ARCHIVE);
+	sw_gunzposition =		ri.Cvar_Get("sw_gunzposition", "8", CVAR_ARCHIVE);
+	sw_vram_pages =			ri.Cvar_Get("sw_vram_pages", "1", CVAR_ARCHIVE);
+	sw_scale =				ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
+	sw_viewport_x =			ri.Cvar_Get("sw_viewport_x", "0", CVAR_ARCHIVE);
+	sw_viewport_y =			ri.Cvar_Get("sw_viewport_y", "0", CVAR_ARCHIVE);
+	r_colorlight =			ri.Cvar_Get("sw_colorlight", "0", CVAR_ARCHIVE);
 
-	// On MacOS texture is cleaned up after render and code have to copy a whole
-	// screen to texture, other platforms save previous texture content and can be
-	// copied only changed parts
-#if defined(__APPLE__) || defined(USE_SDL3)
-	sw_partialrefresh = ri.Cvar_Get("sw_partialrefresh", "0", CVAR_ARCHIVE);
-#else
-	sw_partialrefresh = ri.Cvar_Get("sw_partialrefresh", "1", CVAR_ARCHIVE);
-#endif
+	r_lefthand =			ri.Cvar_Get("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE);
+	r_retexturing =			ri.Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
+	r_scale8bittextures =	ri.Cvar_Get("r_scale8bittextures", "0", CVAR_ARCHIVE);
+	r_validation =			ri.Cvar_Get("r_validation", "0", CVAR_ARCHIVE);
+	r_mode =				ri.Cvar_Get("r_mode", "0", CVAR_ARCHIVE);
+	r_gunfov =				ri.Cvar_Get("r_gunfov", "80", CVAR_ARCHIVE);
+	r_farsee =				ri.Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
+	r_lightmap =			ri.Cvar_Get("r_lightmap", "0", 0);
+	r_speeds =				ri.Cvar_Get("r_speeds", "0", 0);
+	r_fullbright =			ri.Cvar_Get("r_fullbright", "0", 0);
+	r_drawentities =		ri.Cvar_Get("r_drawentities", "1", 0);
+	r_drawworld =			ri.Cvar_Get("r_drawworld", "1", 0);
+	r_dspeeds =				ri.Cvar_Get("r_dspeeds", "0", 0);
+	r_lightlevel =			ri.Cvar_Get("r_lightlevel", "0", 0);
+	r_lerpmodels =			ri.Cvar_Get("r_lerpmodels", "1", 0);
+	r_novis =				ri.Cvar_Get("r_novis", "0", 0);
+	r_modulate =			ri.Cvar_Get("r_modulate", "1", CVAR_ARCHIVE);
+	r_vsync =				ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
+	r_customwidth =			ri.Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
+	r_customheight =		ri.Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);
+	r_fixsurfsky =			ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
+	r_palettedtexture =		ri.Cvar_Get("r_palettedtexture", "0", 0);
+	r_cull =				ri.Cvar_Get("r_cull", "1", 0);
 
-	r_mode = ri.Cvar_Get( "r_mode", "0", CVAR_ARCHIVE );
-
-	r_lefthand = ri.Cvar_Get( "hand", "0", CVAR_USERINFO | CVAR_ARCHIVE );
-	r_gunfov = ri.Cvar_Get( "r_gunfov", "80", CVAR_ARCHIVE );
-	r_farsee = ri.Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
-	r_lightmap = ri.Cvar_Get("r_lightmap", "0", 0);
-	r_colorlight = ri.Cvar_Get("sw_colorlight", "0", CVAR_ARCHIVE);
-	r_speeds = ri.Cvar_Get ("r_speeds", "0", 0);
-	r_fullbright = ri.Cvar_Get ("r_fullbright", "0", 0);
-	r_drawentities = ri.Cvar_Get ("r_drawentities", "1", 0);
-	r_drawworld = ri.Cvar_Get ("r_drawworld", "1", 0);
-	r_dspeeds = ri.Cvar_Get ("r_dspeeds", "0", 0);
-	r_lightlevel = ri.Cvar_Get ("r_lightlevel", "0", 0);
-	r_lerpmodels = ri.Cvar_Get( "r_lerpmodels", "1", 0 );
-	r_novis = ri.Cvar_Get( "r_novis", "0", 0 );
-	r_modulate = ri.Cvar_Get("r_modulate", "1", CVAR_ARCHIVE);
-	r_vsync = ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
-	r_customwidth = ri.Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
-	r_customheight = ri.Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);
-	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
-	r_palettedtexture = ri.Cvar_Get("r_palettedtexture", "0", 0);
-	r_cull = ri.Cvar_Get("r_cull", "1", 0);
-	r_cull_epsilon = ri.Cvar_Get("r_cull_epsilon", "0.03", CVAR_ARCHIVE);
-	r_backface_epsilon = ri.Cvar_Get("r_backface_epsilon", "0.01", CVAR_ARCHIVE);
-
-	vid_fullscreen = ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE );
-	vid_gamma = ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE );
+	vid_fullscreen =		ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE);
+	vid_gamma =				ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand("modellist", Mod_Modellist_f);
 	ri.Cmd_AddCommand("screenshot", R_ScreenShot_f);
 	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
 
 	// Default to Fast Blit (No Read-Back)
-	sw_fastblit = ri.Cvar_Get("sw_fastblit", "1", CVAR_ARCHIVE);
-	sw_vram_pages = ri.Cvar_Get("sw_vram_pages", "1", CVAR_ARCHIVE);
-	sw_scale = ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
-	sw_viewport_x = ri.Cvar_Get("sw_viewport_x", "0", CVAR_ARCHIVE);
-	sw_viewport_y = ri.Cvar_Get("sw_viewport_y", "0", CVAR_ARCHIVE);
 
 	r_mode->modified = true; // force us to do mode specific stuff later
 	vid_gamma->modified = true; // force us to rebuild the gamma table later
@@ -527,8 +508,20 @@ RE_Init(void)
 	r_aliasuvscale = 1.0;
 
 	{
-		byte *temp_cmap;
-		GetPCXPalette (&temp_cmap, (unsigned *)d_8to24table);
+		byte *temp_cmap = NULL;
+		byte *temp_pal = NULL;
+		int bpp;
+
+		/* Step 1: Initialize global palette format caches (pal_base, pal_rgb565, etc) */
+		Palette_Init();
+
+		/* Step 2: Extract just the colormap part from the PCX for software uses */
+		LoadPCX("pics/colormap.pcx", &temp_cmap, &temp_pal, NULL, NULL, &bpp);
+
+		if (!temp_cmap)
+		{
+			ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't load colormap.pcx");
+		}
 		
 		// Only allocate once from Zone (TAG_RENDERER) to avoid leaks
 		if ( !vid_colormap )
@@ -544,6 +537,9 @@ RE_Init(void)
 		R_InitAlphaMap();
 		
 		Z_Free(temp_cmap);
+		if (temp_pal) {
+			Z_Free(temp_pal);
+		}
 	}
 	R_InitLightingLUTs();
 
@@ -1349,6 +1345,7 @@ R_EdgeDrawing (entity_t *currententity)
 	{
 		db_time2 = Sys_Milliseconds();
 		se_time1 = db_time2;
+
 	}
 
 	// Use the Global Edge Table to maintin the Active Edge Table: Draw the world as scanlines
@@ -1370,8 +1367,8 @@ static void
 R_CalcPalette (void)
 {
 	static qboolean modified;
-	byte	palette[256][4], *in, *out;
-	int		i, j;
+	byte	palette[256][4], *out;
+	int		i;
 	float	alpha, one_minus_alpha;
 	vec3_t	premult;
 	int		v;
@@ -1382,7 +1379,7 @@ R_CalcPalette (void)
 		if (modified)
 		{	// set back to default
 			modified = false;
-			R_GammaCorrectAndSetPalette( d_8to24table );
+			R_GammaCorrectAndSetPalette( NULL ); /* NULL instructs it to read pal_base */
 			return;
 		}
 		return;
@@ -1392,23 +1389,29 @@ R_CalcPalette (void)
 	if (alpha > 1)
 		alpha = 1;
 
-	premult[0] = r_newrefdef.blend[0]*alpha*255;
-	premult[1] = r_newrefdef.blend[1]*alpha*255;
-	premult[2] = r_newrefdef.blend[2]*alpha*255;
+	premult[0] = r_newrefdef.blend[0] * alpha * 255;
+	premult[1] = r_newrefdef.blend[1] * alpha * 255;
+	premult[2] = r_newrefdef.blend[2] * alpha * 255;
 
 	one_minus_alpha = (1.0 - alpha);
 
-	in = d_8to24table;
 	out = palette[0];
-	for (i=0 ; i<256 ; i++, in+=4, out+=4)
+	for (i=0 ; i<256 ; i++, out+=4)
 	{
-		for (j=0 ; j<3 ; j++)
-		{
-			v = premult[j] + one_minus_alpha * in[j];
-			if (v > 255)
-				v = 255;
-			out[j] = v;
-		}
+		uint32_t base = pal_base[i];
+		int pr = (base >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+		int pg = (base >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+		int pb = (base >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+
+		v = premult[0] + one_minus_alpha * pr;
+		out[0] = (v > 255) ? 255 : v;
+
+		v = premult[1] + one_minus_alpha * pg;
+		out[1] = (v > 255) ? 255 : v;
+
+		v = premult[2] + one_minus_alpha * pb;
+		out[2] = (v > 255) ? 255 : v;
+
 		out[3] = 255;
 	}
 
@@ -1515,10 +1518,8 @@ RE_RenderFrame(refdef_t *fd)
 	if (r_speeds->value || r_dspeeds->value)
 		r_time1 = Sys_Milliseconds();
 
-	r_cull_epsilon_val = r_cull_epsilon->value;
-	r_backface_epsilon_val = r_backface_epsilon->value;
-
 	R_SetupFrame ();
+	r_currentkey = 0;
 
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
@@ -1590,6 +1591,7 @@ RE_RenderFrame(refdef_t *fd)
 	if (r_dspeeds->value)
 	{
 		da_time1 = Sys_Milliseconds();
+
 		da_time2 = Sys_Milliseconds();
 	}
 
@@ -1652,7 +1654,7 @@ R_InitGraphics( int width, int height )
 	
 	// Ensure gamma table is built BEFORE palette conversion
 	Draw_BuildGammaTable();
-	R_GammaCorrectAndSetPalette(d_8to24table);
+	R_GammaCorrectAndSetPalette(NULL);
 }
 
 static rserr_t	SWimp_SetMode(int *pwidth, int *pheight);
@@ -1664,6 +1666,7 @@ static void
 RE_BeginFrame(float camera_separation)
 {
 	Metrics_StartFrame();
+	Metrics_Begin("RE_BeginFrame");
 
 	/* pallete without changes */
 	palette_changed = false;
@@ -1691,7 +1694,7 @@ RE_BeginFrame(float camera_separation)
 	if ( vid_gamma->modified || sw_overbrightbits->modified )
 	{
 		Draw_BuildGammaTable();
-		R_GammaCorrectAndSetPalette(d_8to24table);
+		R_GammaCorrectAndSetPalette(NULL);
 		// we need redraw everything
 		VID_WholeDamageBuffer();
 		// and buffer should be zeroed (using high-speed Store Queues)
@@ -1744,38 +1747,28 @@ static void
 R_GammaCorrectAndSetPalette( const unsigned char *palette )
 {
 	int i;
-	const unsigned char *pal = palette ? palette : d_8to24table;
 	
-	// Improved step detection: 
-	// Internal tables (d_8to24table) are 4-bytes.
-	// External video/cinematic palettes are usually 3-bytes.
-	int step = (pal == d_8to24table) ? 4 : 3;
-	
-	// Secondary check: If not explicit table, look for RGBA signature
-	if (step == 3 && pal[3] == 255 && pal[7] == 255 && pal[11] == 255) {
-		step = 4;
+	if (palette)
+	{
+		int step = (palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
+		Palette_Copy(palette, step, sw_state.currentpalette, 4);
+	}
+	else
+	{
+		// Internal
+		Palette_LoadStandard(sw_state.currentpalette, 4);
 	}
 
+	// Apply gamma using our new global system
+	Palette_ApplyGamma(sw_state.currentpalette, 4);
+
+	// Update the 16-bit LUT used by the renderer for blitting/shading
 	for ( i = 0; i < 256; i++ )
 	{
-		int r = pal[i * step + 0];
-		int g = pal[i * step + 1];
-		int b = pal[i * step + 2];
+		byte r = sw_state.currentpalette[i * 4 + 0];
+		byte g = sw_state.currentpalette[i * 4 + 1];
+		byte b = sw_state.currentpalette[i * 4 + 2];
 
-		// Apply gamma table if valid
-		if (sw_state.gammatable[128] < 250) {
-			r = sw_state.gammatable[r];
-			g = sw_state.gammatable[g];
-			b = sw_state.gammatable[b];
-		}
-
-		// Software state update (Engine consistency)
-		sw_state.currentpalette[i * 4 + 0] = r; 
-		sw_state.currentpalette[i * 4 + 1] = g; 
-		sw_state.currentpalette[i * 4 + 2] = b; 
-		sw_state.currentpalette[i * 4 + 3] = 255; 
-
-		// Precision RGB565 Conversion with Rounding (Higher Quality)
 		int r5 = (r * 31 + 127) / 255;
 		int g6 = (g * 63 + 127) / 255;
 		int b5 = (b * 31 + 127) / 255;
@@ -1794,49 +1787,36 @@ R_GammaCorrectAndSetPalette( const unsigned char *palette )
 static void
 RE_SetPalette(const unsigned char *palette)
 {
-	int i, min_color, min_index;
-	const byte *p = palette ? palette : d_8to24table;
-
 	// clear screen to black to avoid any palette flash
 	RE_CleanFrame();
 
 	sw_state.is_standard_palette = (palette == NULL);
 
-	// Find darkest color in current palette for proper dithering / alpha mapping
-	// This was originally added in v3 but lost in the porting to current.
-	min_color = 255 * 3;
-	min_index = 0;
-	for (i = 0; i < 256; i++)
-	{
-		int c = p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2];
-		if (c < min_color)
-		{
-			min_color = c;
-			min_index = i;
-		}
-	}
-	sw_state.black_index = min_index;
-
 	if (palette)
 	{
 		byte palette32[1024];
-		int i;
 
-		for ( i = 0; i < 256; i++ )
-		{
-			palette32[i*4+0] = palette[i*3+0];
-			palette32[i*4+1] = palette[i*3+1];
-			palette32[i*4+2] = palette[i*3+2];
-			palette32[i*4+3] = 0xFF;
-		}
+		// Detect step for external palette
+		int step = (palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
 
-		Mem_Copy(sw_state.current_palette, palette, 768);
+		// Find darkest color in custom palette
+		sw_state.black_index = Palette_FindDarkest(palette, step);
+
+		// Transform and populate buffers using helpers
+		Palette_Copy(palette, step, palette32, 4);
+		Palette_Copy(palette, step, sw_state.current_palette, 3);
+
 		R_GammaCorrectAndSetPalette( palette32 );
 	}
 	else
 	{
-		Mem_Copy(sw_state.current_palette, d_8to24table, 768);
-		R_GammaCorrectAndSetPalette(d_8to24table);
+		// Use standard engine palette
+		sw_state.black_index = Palette_FindDarkest((const byte *)pal_base, 4);
+		
+		// Fill internal state buffers
+		Palette_LoadStandard(sw_state.current_palette, 3);
+		
+		R_GammaCorrectAndSetPalette(NULL);
 	}
 }
 
@@ -1848,47 +1828,7 @@ Draw_BuildGammaTable
 static void
 Draw_BuildGammaTable (void)
 {
-	int i;
-	float	g;
-	float	overbright;
-
-	overbright = sw_overbrightbits->value;
-
-	if (overbright < 0.5)
-		overbright = 0.5;
-
-	if (overbright > 4.0)
-		overbright = 4.0;
-
-	g = (2.1 - vid_gamma->value);
-
-	if (g == 1.0)
-	{
-		for (i=0 ; i<256 ; i++) {
-			int inf;
-
-			inf = i * overbright;
-
-			if (inf < 0)
-				inf = 0;
-			if (inf > 255)
-				inf = 255;
-
-			sw_state.gammatable[i] = inf;
-		}
-	}
-	else
-		for (i=0 ; i<256 ; i++)
-		{
-			int inf;
-
-			inf = (255 * pow ( (i+0.5)/255.5 , g ) + 0.5) * overbright;
-			if (inf < 0)
-				inf = 0;
-			if (inf > 255)
-				inf = 255;
-			sw_state.gammatable[i] = inf;
-		}
+	Palette_UpdateGamma(vid_gamma->value, sw_overbrightbits->value);
 }
 
 /*
@@ -2350,7 +2290,11 @@ RE_CleanFrame(void)
 static void
 RE_FlushFrame(int vmin, int vmax)
 {
-	if (!pvr_tex_ptr) return;
+	Metrics_Begin("RE_FlushFrame");
+	if (!pvr_tex_ptr) {
+		Metrics_End();
+		return;
+	}
 
 	// Always wait for PVR to be ready
 	pvr_wait_ready();
@@ -2387,7 +2331,7 @@ RE_FlushFrame(int vmin, int vmax)
 	}
 
 	// Draw textured quad with the uploaded framebuffer
-	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
+	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_STRIDE | PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
 	cxt.gen.shading = PVR_SHADE_FLAT;
 	pvr_poly_compile(&hdr, &cxt);
 	pvr_prim(&hdr, sizeof(hdr));
@@ -2447,6 +2391,7 @@ RE_FlushFrame(int vmin, int vmax)
 	// NOTE: makroncast_old does NOT update swap_current here
 	// The swap buffer logic is handled elsewhere
 	VID_NoDamageBuffer();
+	Metrics_End();
 }
 
 /*
@@ -2501,6 +2446,7 @@ RE_EndFrame(void)
 	// even if the renderer thinks the buffer hasn't changed.
 	RE_FlushFrame(0, vid_buffer_height * vid_buffer_width);
 
+	Metrics_End();
 	Metrics_EndFrame();
 }
 
@@ -2634,7 +2580,7 @@ SWimp_CreateRender(int width, int height)
 	vid_buffer_height = height;
 
 
-	d_pzbuffer = Mem_AllocTagged(width * height * sizeof(zpixel_t), TAG_FRAMEBUFFER);
+	d_pzbuffer = Mem_AllocTagged(width * height * sizeof(zvalue_t), TAG_FRAMEBUFFER);
 
 	vid_polygon_spans = Mem_AllocTagged(sizeof(espan_t) * (height + 1), TAG_FRAMEBUFFER);
 
@@ -2642,7 +2588,7 @@ SWimp_CreateRender(int width, int height)
 	/* Use nontransparent white as default value */
 	Mem_Set(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));
 
-	R_GammaCorrectAndSetPalette( d_8to24table );
+	R_GammaCorrectAndSetPalette( NULL );
 }
 
 

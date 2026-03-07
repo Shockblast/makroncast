@@ -369,9 +369,6 @@ BoxOnPlaneSide2(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p
 	return sides;
 }
 
-float r_cull_epsilon_val = 0.03f;
-float r_backface_epsilon_val = 0.01f;
-
 /*
  * Returns 1, 2, or 1 + 2
  */
@@ -384,12 +381,12 @@ BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p)
 	/* fast axial cases */
 	if (p->type < 3)
 	{
-		if (p->dist <= emins[p->type] + r_cull_epsilon_val)
+		if (p->dist <= emins[p->type])
 		{
 			return 1;
 		}
 
-		if (p->dist >= emaxs[p->type] - r_cull_epsilon_val)
+		if (p->dist >= emaxs[p->type])
 		{
 			return 2;
 		}
@@ -455,12 +452,12 @@ BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p)
 
 	sides = 0;
 
-	if (dist1 >= p->dist - r_cull_epsilon_val)
+	if (dist1 >= p->dist)
 	{
 		sides = 1;
 	}
 
-	if (dist2 < p->dist + r_cull_epsilon_val)
+	if (dist2 < p->dist)
 	{
 		sides |= 2;
 	}

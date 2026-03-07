@@ -87,7 +87,7 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	pz = d_pzbuffer + (vid_buffer_width * v) + u;
 	pdest = d_viewbuffer + vid_buffer_width * v + u;
-	izi = (zvalue_t)(zi * (float)Z_PREC_VAL);
+	izi = (zvalue_t)(zi * (float)Z_PREC_VAL * 256.0f);
 
 	/*
 	** determine the screen area covered by the particle,
@@ -105,7 +105,7 @@ R_DrawParticle(particle_t *pparticle, int level)
 	count = pix;
 	{
 		int tmp_izi = izi;
-		zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
+		zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
 		if ((pz[(vid_buffer_width * count / 2) + (count / 2)]) > izi_clamped)
 		{
 			// looks like under some object
@@ -242,7 +242,7 @@ R_DrawParticle(particle_t *pparticle, int level)
 				for (i=0 ; i<pix ; i+=4)
 				{
 					int tmp_izi = izi;
-					zpixel_t izi_clamped = (tmp_izi > 0xFFFF) ? 0xFFFF : (zpixel_t)tmp_izi;
+					zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
 					
 					if (i+3 < pix) {
 						int pos0 = i + count;

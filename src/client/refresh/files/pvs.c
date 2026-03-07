@@ -32,8 +32,7 @@
 static YQ2_ALIGNAS_TYPE(int) byte decompressed_buffers[NUM_PVS_BUFFERS][MAX_MAP_LEAFS / 8];
 static int pvs_buffer_index = 0;
 
-static const byte *last_in = NULL;
-static const byte *last_base = NULL;
+static const byte *buffer_inputs[NUM_PVS_BUFFERS] = {NULL};
 
 /*
 ===================
@@ -41,29 +40,35 @@ Mod_DecompressVis
 ===================
 */
 const byte *
-Mod_DecompressVis(const byte *in, int row)
+Mod_DecompressVis(const byte *in, int numclusters)
 {
-	int c;
+	int i, c;
 	byte *out, *base;
-	const byte *in_orig = in;
+	int row_bytes;
 
 	/* 
-	 * "Compare with OLD" optimization: 
-	 * If we are asking for the same visibility data as before, 
-	 * return the previous buffer immediately.
+	 * optimization: 
+	 * Check if any of our buffers already has this PVS decompressed.
 	 */
-	if (in && in == last_in && last_base) {
-		return last_base;
+	if (in) {
+		for (i = 0; i < NUM_PVS_BUFFERS; i++) {
+			if (in == buffer_inputs[i]) {
+				return decompressed_buffers[i];
+			}
+		}
 	}
 
 	base = decompressed_buffers[pvs_buffer_index];
+	buffer_inputs[pvs_buffer_index] = in;
 	pvs_buffer_index = (pvs_buffer_index + 1) % NUM_PVS_BUFFERS;
 	out = base;
+
+	row_bytes = (numclusters + 7) >> 3;
 
 	if (!in)
 	{
 		/* no vis info, so make all visible */
-		Mem_Set(out, 0xff, row);
+		Mem_Set(out, 0xff, row_bytes);
 		return base;
 	}
 
@@ -71,37 +76,20 @@ Mod_DecompressVis(const byte *in, int row)
 	{
 		if (*in)
 		{
-			if (out - base < (65536 / 8))
-			{
-				*out++ = *in++;
-			}
-			else
-			{
-				in++;
-				Com_DPrintf("warning: Mod_DecompressVis overrun (*in)\n");
-			}
+			*out++ = *in++;
 			continue;
 		}
 
 		c = in[1];
 		in += 2;
 
-		if ((out - base) + c > (65536 / 8))
+		while (c)
 		{
-			c = (65536 / 8) - (out - base);
-			Com_DPrintf("warning: Mod_DecompressVis overrun (zero)\n");
-		}
-
-		if (c > 0)
-		{
-			Mem_Zero(out, c);
-			out += c;
+			*out++ = 0;
+			c--;
 		}
 	}
-	while (out - base < row && out - base < (65536 / 8));
-
-	last_in = in_orig;
-	last_base = base;
+	while (out - base < row_bytes);
 
 	return base;
 }

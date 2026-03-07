@@ -32,6 +32,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <dc/matrix.h>
 
 #include "../../ref_shared.h"
+#include "../../../../common/header/metrics.h"
+#include "../../../../common/header/memory.h"
 
 // [DC] Store Queue support
 #define SQ_ADDR(addr) (void *)(0xe0000000 | (((unsigned long)addr) & 0x03fffffc))
@@ -87,7 +89,7 @@ typedef unsigned char pixel_t;
 typedef int	shift20_t;
 typedef int   	zvalue_t;
 typedef int	zstep_t;
-typedef uint16_t zpixel_t;
+typedef zvalue_t zpixel_t;
 typedef int	light_t;
 typedef int	light3_t[3];
 
@@ -96,7 +98,7 @@ typedef int	light3_t[3];
 #define SHIFT16XYZ_MULT (1 << SHIFT16XYZ)
 
 // Z-Buffer constants
-#define Z_MAX_VAL		0xFFFF
+#define Z_MAX_VAL		0x7FFFFFFF
 #define Z_PREC_BITS		14
 #define Z_PREC_VAL		(1 << Z_PREC_BITS)
 #define Z_PREC_ENTITIES 0x8000  // [DC] Explicit 15-bit precision for stable entities
@@ -126,7 +128,6 @@ extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
 extern byte *vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
 extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
 extern byte *vid_intensity_table;
-extern byte d_8to24table[256 * 4];
 extern light_t	vid_lightthreshold; // full light distance maximum
 extern char	shift_size;	// shift size in fixed-point
 
@@ -134,7 +135,6 @@ typedef struct
 {
 	int prev_mode; /* last valid SW mode */
 
-	unsigned char gammatable[256];
 	unsigned char currentpalette[1024];
 	unsigned short currentpalette16[256]; // LUT for optimized RGB565
 	qboolean full_screen_update;
@@ -511,6 +511,8 @@ extern vec3_t	r_entorigin;
 
 extern  int	r_visframecount;
 
+#define BACKFACE_EPSILON 0.15
+
 extern msurface_t	*r_alpha_surfaces;
 
 //=============================================================================
@@ -646,7 +648,6 @@ void RE_CaptureBackground_Cleanup(void);
 void RE_DrawCapturedBackground(float level, qboolean dither);
 void RE_DrawLiveDitherOverlay(void);
 
-extern byte d_8to24table[256 * 4];
 void	R_InitLightingLUTs(void);
 void	R_InitAlphaMap(void);
 void	R_InitImages(void);

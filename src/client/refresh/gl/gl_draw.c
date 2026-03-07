@@ -44,7 +44,7 @@ void RDraw_ResetCinematicTrackers(void)
 extern qboolean scrap_dirty;
 void Scrap_Upload(void);
 
-extern unsigned r_rawpalette[256];
+
 
 void
 Draw_InitLocal(void)
@@ -239,7 +239,7 @@ RDraw_Fill(int x, int y, int w, int h, int c)
 
 	glDisable(GL_TEXTURE_2D);
 
-	color.c = d_8to24table[c];
+	color.c = pal_base[c];
 	glColor4f(color.v [ 0 ] / 255.0, color.v [ 1 ] / 255.0,
 			   color.v [ 2 ] / 255.0, 1);
 
@@ -320,25 +320,20 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			if (!vid_buffer_indexed) return;
 		}
 
-		static unsigned short palette_cache[256];
-		for (int i = 0; i < 256; i++) {
-			unsigned c = r_rawpalette[i];
-			byte r = c & 0xFF;
-			byte g = (c >> 8) & 0xFF;
-			byte b = (c >> 16) & 0xFF;
-			palette_cache[i] = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-		}
-
+		const uint16_t *pal_cached = pal_rgb565;
 		unsigned short *dst = (unsigned short *)vid_buffer_indexed;
+
+
 		for (int y = 0; y < rows; y++)
 		{
 			const byte *src_row = data + y * cols;
 			unsigned short *dst_row = dst + y * sw;
 			for (int x = 0; x < cols; x++)
 			{
-				dst_row[x] = palette_cache[src_row[x]];
+				dst_row[x] = pal_cached[src_row[x]];
 			}
 		}
+
 
 		if (sw == draw_last_8_w && sh == draw_last_8_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);

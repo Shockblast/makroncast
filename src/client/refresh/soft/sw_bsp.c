@@ -20,7 +20,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // sw_bsp.c
 
 #include "header/local.h"
-#include "../../../common/header/memory.h"
 
 //
 // current entity info
@@ -333,8 +332,8 @@ R_DrawSolidClippedSubmodelPolygons(entity_t *currententity, const model_t *curre
 		dot = DotProduct (modelorg, pplane->normal) - pplane->dist;
 
 		// draw the polygon
-		if (( !(psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
-			((psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
+		if (( !(psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+			((psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 			continue;
 
 		// FIXME: use bounding-box-based frustum clipping info?
@@ -422,8 +421,8 @@ R_DrawSubmodelPolygons(
 		dot = DotProduct (modelorg, pplane->normal) - pplane->dist;
 
 		// draw the polygon
-		if (((psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
-			(!(psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
+		if (((psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+			(!(psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 		{
 			r_currentkey = ((mleaf_t *)topnode)->key;
 
@@ -491,7 +490,7 @@ R_RecursiveWorldNode (
 
 			d = DotProduct (rejectpt, view_clipplanes[i].normal);
 			d -= view_clipplanes[i].dist;
-			if (d <= 0)
+			if (d < -0.1f)
 				return;
 			acceptpt[0] = node->minmaxs[pindex[3+0]];
 			acceptpt[1] = node->minmaxs[pindex[3+1]];
@@ -500,7 +499,7 @@ R_RecursiveWorldNode (
 			d = DotProduct (acceptpt, view_clipplanes[i].normal);
 			d -= view_clipplanes[i].dist;
 
-			if (d >= 0)
+			if (d >= 0.1f)
 				clipflags &= ~(1<<i);	// node is entirely on screen
 		}
 	}
@@ -572,7 +571,7 @@ R_RecursiveWorldNode (
 
 			surf = currentmodel->surfaces + node->firstsurface;
 
-			if (dot < -r_backface_epsilon_val)
+			if (dot < -BACKFACE_EPSILON)
 			{
 				do
 				{
@@ -585,7 +584,7 @@ R_RecursiveWorldNode (
 					surf++;
 				} while (--c);
 			}
-			else if (dot > r_backface_epsilon_val)
+			else if (dot > BACKFACE_EPSILON)
 			{
 				do
 				{

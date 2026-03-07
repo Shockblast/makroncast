@@ -141,11 +141,6 @@ R_TransformFrustum (void)
 {
 	int		i;
 	vec3_t	v;
-	
-	// Pre-load basis vectors for SH4 fast math
-	float shvright[4] = {vright[0], vright[1], vright[2], 0.0f};
-	float shvup[4]    = {vup[0],    vup[1],    vup[2],    0.0f};
-	float shvpn[4]    = {vpn[0],    vpn[1],    vpn[2],    0.0f};
 
 	for (i=0 ; i<4 ; i++)
 	{
@@ -153,14 +148,16 @@ R_TransformFrustum (void)
 		v[1] = -screenedge[i].normal[0];
 		v[2] = screenedge[i].normal[1];
 
-		view_clipplanes[i].normal[0] = fipr(v[1], v[2], v[0], 0, shvright[0], shvright[1], shvright[2], 0);
-		view_clipplanes[i].normal[1] = fipr(v[1], v[2], v[0], 0, shvup[0],    shvup[1],    shvup[2],    0);
-		view_clipplanes[i].normal[2] = fipr(v[1], v[2], v[0], 0, shvpn[0],    shvpn[1],    shvpn[2],    0);
+		// Correct transformation: Projective sum using basis vectors
+		// world_normal.x = v.x * right.x + v.y * up.x + v.z * pn.x
+		// v2[0] = v[1]*vright[0] + v[2]*vup[0] + v[0]*vpn[0];
+		// In our local v, v[1] is x, v[2] is y, v[0] is z.
+		
+		view_clipplanes[i].normal[0] = v[1] * vright[0] + v[2] * vup[0] + v[0] * vpn[0];
+		view_clipplanes[i].normal[1] = v[1] * vright[1] + v[2] * vup[1] + v[0] * vpn[1];
+		view_clipplanes[i].normal[2] = v[1] * vright[2] + v[2] * vup[2] + v[0] * vpn[2];
 
-		view_clipplanes[i].dist = fipr(modelorg[0], modelorg[1], modelorg[2], 0, 
-									   view_clipplanes[i].normal[0], 
-									   view_clipplanes[i].normal[1],
-									   view_clipplanes[i].normal[2], 0);
+		view_clipplanes[i].dist = DotProduct (modelorg, view_clipplanes[i].normal);
 	}
 }
 

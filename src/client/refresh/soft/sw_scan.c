@@ -144,9 +144,10 @@ D_DrawZSpanGetStepValue(zvalue_t izistep)
 {
 	// check that we can draw parallel surfaces to screen surface
 	// (both ends have same z value)
+	// NOTE: must use >> 8 to match D_DrawZSpans which writes `izi >> 8`
 	int	count = 1;
 
-	while ((izistep * count) >> SHIFT16XYZ == 0 && count < vid_buffer_width)
+	while ((izistep * count) >> 8 == 0 && count < vid_buffer_width)
 	{
 		count <<= 1;
 	}
@@ -862,7 +863,7 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 			const zpixel_t *tdest_max = pdest + count;
 			do
 			{
-				*pdest++ = izi >> SHIFT16XYZ;
+				*pdest++ = izi >> 8;
 				izi += (izistep * safe_step);
 			} while (pdest < tdest_max);
 		}
@@ -873,7 +874,7 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 				// [DC] Prefetch next 8 pixels of Z-buffer (32 bytes since zpixel_t is 4 bytes)
 				if ((count & 7) == 0) pref(pdest + 8);
 
-				*pdest++ = izi >> SHIFT16XYZ;
+				*pdest++ = izi >> 8;
 				
 				izi += izistep;
 				count--;

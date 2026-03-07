@@ -25,6 +25,9 @@
  */
 
 #include "header/server.h"
+#include "../common/header/metrics.h"
+#include <errno.h>
+
 
 #define HEARTBEAT_SECONDS 300
 
@@ -383,13 +386,16 @@ SV_Optimizations(void)
 void
 SV_Frame(int usec)
 {
+	Metrics_Begin("SV_Frame");
 	int opt_sendrate;
+	/* get information from the world */
 
 	time_before_game = time_after_game = 0;
 
 	/* if server is not active, do nothing */
 	if (!svs.initialized)
 	{
+		Metrics_End();
 		return;
 	}
 
@@ -429,6 +435,7 @@ SV_Frame(int usec)
 		}
 
 		NET_Sleep(sv.time - svs.realtime);
+		Metrics_End();
 		return;
 	}
 
@@ -458,6 +465,7 @@ SV_Frame(int usec)
 
 	/* clear teleport flags, etc for next frame */
 	SV_PrepWorldFrame();
+	Metrics_End();
 }
 
 /*

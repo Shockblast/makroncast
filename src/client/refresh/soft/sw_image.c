@@ -19,7 +19,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "header/local.h"
-#include "../../../common/header/memory.h"
 
 #define	MAX_RIMAGES	1024
 static image_t		*r_images = NULL;
@@ -490,7 +489,6 @@ R_LoadPic(const char *name, const byte *pic, unsigned *palette, int width, int r
 				unsigned int sum_r = 0, sum_g = 0, sum_b = 0;
 				int total_pixels = width * height;
 				int i;
-				unsigned int *pal = (unsigned int *)d_8to24table;
 
 				// Force 1x1
 				new_width = 1;
@@ -500,10 +498,10 @@ R_LoadPic(const char *name, const byte *pic, unsigned *palette, int width, int r
 				// Note: Stride optimization could be used for huge textures, but safety first.
 				for (i = 0; i < total_pixels; i++)
 				{
-					unsigned int color = pal[pic[i]];
-					sum_r += (color & 0xFF);
-					sum_g += ((color >> 8) & 0xFF);
-					sum_b += ((color >> 16) & 0xFF);
+					uint32_t color = pal_base[pic[i]];
+					sum_r += (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+					sum_g += (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+					sum_b += (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 				}
 
 				sum_r /= total_pixels;
@@ -915,12 +913,12 @@ R_InitLightingLUTs(void)
 	for (i = 0; i < 16384; i++)
 	{
 		int pix_idx = vid_colormap[i];
-		unsigned int color = ((unsigned int *)d_8to24table)[pix_idx];
+		uint32_t color = pal_base[pix_idx];
 
-		// Extraer componentes R,G,B del color de 32 bits (formato 0xAABBGGRR en Little Endian)
-		int r = color & 0xFF;
-		int g = (color >> 8) & 0xFF;
-		int b = (color >> 16) & 0xFF;
+		// Extraer componentes R,G,B del color
+		int r = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+		int g = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+		int b = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 
 		// Convert to 5-5-5 format offsets for our 32KB table (15-bit)
 		// Table indexed as: R(5) | G(5)<<5 | B(5)<<10
@@ -950,7 +948,6 @@ R_InitAlphaMap(void)
 	// For now, alpha map is used for transparency, it uses d_16to8table usually.
 	// But let's leave it alone unless it's a performance issue. It's called once at startup.
 	int i, j;
-	unsigned int *pal = (unsigned int *)d_8to24table;
 
 	if (!vid_alphamap || !d_16to8table)
 	{
@@ -962,17 +959,17 @@ R_InitAlphaMap(void)
 	{
 		for (j = 0; j < 256; j++)
 		{
-			unsigned int c1 = pal[i]; // Row (2 parts) - Dominant color
-			unsigned int c2 = pal[j]; // Col (1 part) - Minor color
+			uint32_t c1 = pal_base[i]; // Row (2 parts) - Dominant color
+			uint32_t c2 = pal_base[j]; // Col (1 part) - Minor color
 
-			// Extract RGB (assuming 0xAABBGGRR as in R_InitLightingLUTs)
-			int r1 = c1 & 0xFF;
-			int g1 = (c1 >> 8) & 0xFF;
-			int b1 = (c1 >> 16) & 0xFF;
+			// Extract RGB
+			int r1 = (c1 >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+			int g1 = (c1 >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+			int b1 = (c1 >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 
-			int r2 = c2 & 0xFF;
-			int g2 = (c2 >> 8) & 0xFF;
-			int b2 = (c2 >> 16) & 0xFF;
+			int r2 = (c2 >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+			int g2 = (c2 >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+			int b2 = (c2 >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 
 			// Blend: 66% c1, 33% c2
 			int r = (2 * r1 + r2) / 3;

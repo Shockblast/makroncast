@@ -242,7 +242,7 @@ R_SetDefaultState(void)
 	if (gl_config.palettedtexture)
 	{
 		glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
-		R_SetTexturePalette(d_8to24table);
+		R_SetTexturePalette(pal_rgba);
 	}
 
 	if (gl_msaa_samples->value)

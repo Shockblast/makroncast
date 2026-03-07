@@ -1,5 +1,7 @@
 #include "header/ui_local.h"
 #include "../header/screen.h"
+#include "../../common/header/metrics.h"
+
 
 uiStatic_t uis;
 menuFrameWork_t *ui_menus = NULL; // Linked list head
@@ -656,7 +658,11 @@ void UI_Shutdown(void) {
 }
 
 void UI_Draw(void) {
-	if (menu_depth <= 0) return;
+	Metrics_Begin("M_Draw");
+	if (menu_depth <= 0) {
+		Metrics_End();
+		return;
+	}
 	
 	uis.realtime = cls.realtime;
 	
@@ -669,6 +675,7 @@ void UI_Draw(void) {
 	if (!active->draw) active->draw = Menu_Draw;
 	
 	active->draw(active);
+	Metrics_End();
 }
 
 

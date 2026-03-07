@@ -177,6 +177,7 @@ endif
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
+	src/client/refresh/files/palette.o \
 	src/client/refresh/files/common.o \
 	src/client/refresh/files/surf.o \
 	src/client/refresh/files/models.o \

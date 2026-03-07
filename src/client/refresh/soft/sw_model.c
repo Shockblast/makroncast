@@ -24,7 +24,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <limits.h>
 #include "header/local.h"
-#include "../../../common/header/memory.h"
 
 static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
 
@@ -726,28 +725,20 @@ void
 RE_BeginRegistration(const char *model)
 {
 	char	fullname[MAX_QPATH];
-
-	DC_Debug("%s: !!! Resetting Map & Texture Islands for new level !!!\n", __func__);
-	
-	/* 
-	 * 1. Sequential Hunk is NOT reset here.
-	 * It is reset when the server calls CM_LoadMap or Z_FreeTags(TAG_MAP).
-	 * Clearing it here would wipe the Collision data loaded by the Server.
-	 */
-	
-	/* No other islands to clear, Hunk handles everything transient */
-
-	/* Clear image and model tracking since islands are wiped */
-	Mod_Init();
-	R_ClearImagesLocal();
-	mod_numknown = 0;
+	cvar_t	*flushmap;
 
 	registration_sequence++;
 	r_oldviewcluster = -1;		// force markleafs
 	Com_sprintf (fullname, sizeof(fullname), "maps/%s.bsp", model);
 
 	D_FlushCaches ();
-	
+
+	// explicitly free the old map if different
+	// this guarantees that mod_known[0] is the world map
+	flushmap = ri.Cvar_Get ("flushmap", "0", 0);
+	if ( strcmp(mod_known[0].name, fullname) || flushmap->value)
+		Mod_Free (&mod_known[0]);
+
 	r_worldmodel = RE_RegisterModel (fullname);
 	R_NewMap ();
 }

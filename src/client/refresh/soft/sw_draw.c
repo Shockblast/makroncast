@@ -555,9 +555,14 @@ int BestColor(int r, int g, int b) {
 	int best_index = 0;
 	int i;
 	for (i = 0; i < 256; i++) {
-		int dr = r - d_8to24table[i*4+0];
-		int dg = g - d_8to24table[i*4+1];
-		int db = b - d_8to24table[i*4+2];
+		uint32_t val = pal_base[i];
+		int pr = (val >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+		int pg = (val >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+		int pb = (val >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+		
+		int dr = r - pr;
+		int dg = g - pg;
+		int db = b - pb;
 		int dist = dr*dr + dg*dg + db*db;
 		if (dist < best_dist) {
 			best_dist = dist;

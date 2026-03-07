@@ -48,11 +48,7 @@ void RI_SetVsync(void)
 /*
  * Updates the gamma ramp.
  */
-void RI_UpdateGamma(void)
-{
-	// Implement using KOS vid_set_gamma if needed, 
-	// or rely on internal lookup table.
-}
+
 
 /*
  * Initializes the OpenGL context.
@@ -102,43 +98,43 @@ static int tex_map_count = 0; // Track how many textures we've allocated
 
 GLuint GL_TextureID(int q2_id)
 {
-    if (q2_id <= 0) return 0;
-    if (q2_id >= 4096) {
-        Com_Printf("GL_TextureID: WARNING q2_id %d >= 4096\n", q2_id);
-        return 0;
-    }
-    
-    if (tex_map[q2_id] == 0)
-    {
-        (glGenTextures)(1, &tex_map[q2_id]);
-        tex_map_count++;
-        if (tex_map_count % 50 == 0) {
-            Com_Printf("GL_TextureID: Allocated %d textures (q2_id=%d -> gl_id=%u)\n", 
-                       tex_map_count, q2_id, tex_map[q2_id]);
-        }
-    }
-    return tex_map[q2_id];
+	if (q2_id <= 0) return 0;
+	if (q2_id >= 4096) {
+		Com_Printf("GL_TextureID: WARNING q2_id %d >= 4096\n", q2_id);
+		return 0;
+	}
+	
+	if (tex_map[q2_id] == 0)
+	{
+		(glGenTextures)(1, &tex_map[q2_id]);
+		tex_map_count++;
+		if (tex_map_count % 50 == 0) {
+			Com_Printf("GL_TextureID: Allocated %d textures (q2_id=%d -> gl_id=%u)\n", 
+					   tex_map_count, q2_id, tex_map[q2_id]);
+		}
+	}
+	return tex_map[q2_id];
 }
 
 void GL_DeleteTextures(GLsizei n, const GLuint *q2_ids)
 {
-    for (int i = 0; i < n; i++)
-    {
-        GLuint q2_id = q2_ids[i];
-        if (q2_id > 0 && q2_id < 4096 && tex_map[q2_id] != 0)
-        {
-            (glDeleteTextures)(1, &tex_map[q2_id]);
-            tex_map[q2_id] = 0;
-            tex_map_count--;
-        }
-    }
+	for (int i = 0; i < n; i++)
+	{
+		GLuint q2_id = q2_ids[i];
+		if (q2_id > 0 && q2_id < 4096 && tex_map[q2_id] != 0)
+		{
+			(glDeleteTextures)(1, &tex_map[q2_id]);
+			tex_map[q2_id] = 0;
+			tex_map_count--;
+		}
+	}
 }
 void RI_ShutdownContext(void)
 {
-    // Optionally delete textures in tex_map if needed, 
-    // though glKosShutdown usually handles PVR reset.
-    Mem_Zero(tex_map, sizeof(tex_map));
-    glKosShutdown();
+	// Optionally delete textures in tex_map if needed, 
+	// though glKosShutdown usually handles PVR reset.
+	Mem_Zero(tex_map, sizeof(tex_map));
+	glKosShutdown();
 }
 
 /*

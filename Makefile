@@ -76,8 +76,8 @@ CUSTOM_CFLAGS := \
 	-fdiagnostics-color=always \
 	-Wno-address-of-packed-member \
 	-fcommon \
-	-fdebug-prefix-map=/opt/projects/mcast_restore/makroncast=. \
-	-ffile-prefix-map=/opt/projects/mcast_restore/makroncast=. \
+	-fdebug-prefix-map=/opt/projects/makroncast=. \
+	-ffile-prefix-map=/opt/projects/makroncast=. \
 
 # Default flags
 ifeq ($(WITH_32MB_RAM), yes)

@@ -24,15 +24,18 @@
  *
  * =======================================================================
  */
-
-#include "header/client.h"
-#include "input/header/input.h"
-
+ 
+ 
 #ifdef _arch_dreamcast
+#include <kos.h>
 #include <dc/pvr.h>
 #include <dc/sq.h>
 #include <kos/thread.h>
 #include <dreamroq/dreamroqlib.h>
+
+#include "header/client.h"
+#include "input/header/input.h"
+#include "../common/header/metrics.h"
 
 extern cvar_t *vid_renderer;
 
@@ -744,10 +747,12 @@ SCR_MinimalColor(void)
 qboolean
 SCR_DrawCinematic(void)
 {
+	Metrics_Begin("SCR_DrawCinematic");
 	int x, y, w, h, color;
 
 	if (cl.cinematictime <= 0)
 	{
+		Metrics_End();
 		return false;
 	}
 
@@ -756,6 +761,7 @@ SCR_DrawCinematic(void)
 	{
 		R_SetPalette(NULL);
 		cl.cinematicpalette_active = false;
+		Metrics_End();
 		return true;
 	}
 
@@ -767,6 +773,7 @@ SCR_DrawCinematic(void)
 
 	if (!cin.pic)
 	{
+		Metrics_End();
 		return true;
 	}
 
@@ -829,6 +836,7 @@ SCR_DrawCinematic(void)
 
 	Draw_StretchRaw(x, y, w, h, cin.width, cin.height, cin.pic, cin.color_bits);
 
+	Metrics_End();
 	return true;
 }
 

@@ -1663,6 +1663,7 @@ SCR_Framecounter(void)
 void
 SCR_UpdateScreen(void)
 {
+	Metrics_Begin("SCR_UpdateScreen");
 	int numframes;
 	int i;
 	float separation[2] = {0, 0};
@@ -1677,12 +1678,13 @@ SCR_UpdateScreen(void)
 			cls.disable_screen = 0;
 			Com_Printf("Loading plaque timed out.\n");
 		}
-
+		Metrics_End();
 		return;
 	}
 
 	if (!scr_initialized || !con.initialized)
 	{
+		Metrics_End();
 		return; /* not initialized yet */
 	}
 
@@ -1818,6 +1820,7 @@ SCR_UpdateScreen(void)
 	}
 
 	SCR_Framecounter();
+	Metrics_End();
 	R_EndFrame();
 }
 

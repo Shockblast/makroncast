@@ -29,8 +29,7 @@
 
 #include "../vid/header/ref.h"
 
-#define YQ2_VLA(TYPE, VARNAME, NUMELEMS) \
-	TYPE VARNAME[NUMELEMS]
+#define YQ2_VLA(TYPE, VARNAME, NUMELEMS) TYPE VARNAME[NUMELEMS]
 #define YQ2_VLAFREE(VARNAME)
 
 /*
@@ -78,6 +77,33 @@ extern void GetPCXInfo(const char *origname, int *width, int *height);
 extern void GetWalInfo(const char *name, int *width, int *height);
 extern void GetM8Info(const char *name, int *width, int *height);
 extern void GetM32Info(const char *name, int *width, int *height);
+
+/**
+ * Makroncast Palette Interface API
+ */
+#ifndef YQ2_ALIGNAS_SIZE
+#define YQ2_ALIGNAS_SIZE(x) __attribute__((aligned(x)))
+#endif
+
+extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_base[256];
+extern YQ2_ALIGNAS_SIZE(32) uint8_t pal_gammatable[256];
+extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_rgba[256];
+extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_rgb565[256];
+extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_argb1555[256];
+
+#define PAL_SHIFT_R 0
+#define PAL_SHIFT_G 8
+#define PAL_SHIFT_B 16
+#define PAL_SHIFT_A 24
+#define PAL_COLOR_MASK 0xFF
+
+extern void Palette_Init(void);
+extern void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity);
+extern int Palette_FindDarkest(const byte *pal, int step);
+extern void Palette_GetRGB(int index, byte *r, byte *g, byte *b);
+extern void Palette_LoadStandard(byte *out, int out_step);
+extern void Palette_Copy(const byte *in, int in_step, byte *out, int out_step);
+extern void Palette_ApplyGamma(byte *pal, int step);
 
 extern qboolean ResizeSTB(const byte *input_pixels, int input_width, int input_height,
 			  byte *output_pixels, int output_width, int output_height);

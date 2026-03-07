@@ -33,17 +33,15 @@ extern qboolean scrap_dirty;
 extern byte scrap_texels[MAX_SCRAPS][SCRAP_WIDTH * SCRAP_HEIGHT];
 
 static byte intensitytable[256];
-unsigned char gammatable[256];
-
 static cvar_t *intensity;
 
-unsigned d_8to24table[256];
+#include "../../../common/header/shared.h"
 
 extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
-		qboolean mipmap, qboolean is_sky, imagetype_t type, const unsigned *palette);
+		qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette);
 qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap);
 
 /*
@@ -167,74 +165,56 @@ static float uploaded_scale_u, uploaded_scale_v;
 int gl_raw_texnum;
 
 void
-R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba)
+R_SetTexturePalette(const uint32_t *palette)
 {
-	if (gl_config.palettedtexture)
+	if (gl_config.palettedtexture && palette)
 	{
-		unsigned temptable[256];
-		int i;
-
-		if (is_rgba)
-		{
-			// RGBA palette: need to apply gamma correction
-			const byte *rgba = (const byte *)palette;
-			for (i = 0; i < 256; i++)
-			{
-				byte r = gammatable[rgba[i * 4 + 0]];
-				byte g = gammatable[rgba[i * 4 + 1]];
-				byte b = gammatable[rgba[i * 4 + 2]];
-				byte a = rgba[i * 4 + 3];  // Keep alpha as-is
-
-				((byte *)&temptable[i])[0] = r;
-				((byte *)&temptable[i])[1] = g;
-				((byte *)&temptable[i])[2] = b;
-				((byte *)&temptable[i])[3] = a;
-			}
-			
-			/*
-			// Debug: show first 3 palette entries
-			Com_Printf("SetPalette(target=0x%x, RGBA): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
-				target,
-				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
-				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
-				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
-			*/
-		}
-		else
-		{
-			const byte *rgb = (const byte *)palette;
-			for (i = 0; i < 256; i++)
-			{
-				byte r = gammatable[rgb[i * 3 + 0]];
-				byte g = gammatable[rgb[i * 3 + 1]];
-				byte b = gammatable[rgb[i * 3 + 2]];
-				byte a = (i == 255) ? 0 : 255;
-
-				((byte *)&temptable[i])[0] = r;
-				((byte *)&temptable[i])[1] = g;
-				((byte *)&temptable[i])[2] = b;
-				((byte *)&temptable[i])[3] = a;
-			}
-			
-			/*
-			// Debug: show first 3 palette entries
-			Com_Printf("SetPalette(target=0x%x, RGB): [0]=%02x%02x%02x%02x [1]=%02x%02x%02x%02x [2]=%02x%02x%02x%02x\n",
-				target,
-				((byte *)&temptable[0])[0], ((byte *)&temptable[0])[1], ((byte *)&temptable[0])[2], ((byte *)&temptable[0])[3],
-				((byte *)&temptable[1])[0], ((byte *)&temptable[1])[1], ((byte *)&temptable[1])[2], ((byte *)&temptable[1])[3],
-				((byte *)&temptable[2])[0], ((byte *)&temptable[2])[1], ((byte *)&temptable[2])[2], ((byte *)&temptable[2])[3]);
-			*/
-		}
-
-		qglColorTableEXT(target, GL_RGBA8,
-				256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
+		qglColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGBA8,
+				256, GL_RGBA, GL_UNSIGNED_BYTE, palette);
 	}
 }
 
+/**
+ * Used for custom (e.g. WAL local) palettes that need gamma application 
+ * before being sent to GL.
+ */
 void
-R_SetTexturePalette(const unsigned palette[256])
+R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba)
 {
-	R_SetTexturePaletteInternal(GL_SHARED_TEXTURE_PALETTE_EXT, palette, true);
+	if (!gl_config.palettedtexture || !palette)
+		return;
+
+	uint32_t temptable[256];
+	int i;
+
+	if (is_rgba)
+	{
+		const byte *rgba = (const byte *)palette;
+		for (i = 0; i < 256; i++)
+		{
+			byte r = pal_gammatable[rgba[i * 4 + 0]];
+			byte g = pal_gammatable[rgba[i * 4 + 1]];
+			byte b = pal_gammatable[rgba[i * 4 + 2]];
+			byte a = rgba[i * 4 + 3];
+
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
+		}
+	}
+	else
+	{
+		const byte *rgb = (const byte *)palette;
+		for (i = 0; i < 256; i++)
+		{
+			byte r = pal_gammatable[rgb[i * 3 + 0]];
+			byte g = pal_gammatable[rgb[i * 3 + 1]];
+			byte b = pal_gammatable[rgb[i * 3 + 2]];
+			byte a = (i == 255) ? 0 : 255;
+
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
+		}
+	}
+
+	qglColorTableEXT(target, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
 }
 
 void
@@ -621,7 +601,7 @@ R_FloodFillSkin(byte *skin, int skinwidth, int skinheight)
 	/* attempt to find opaque black */
 	for (i = 0; i < 256; ++i)
 	{
-		if (LittleLong(d_8to24table[i]) == (255 << 0)) /* alpha 1.0 */
+		if (LittleLong(pal_base[i]) == (255 << 0)) /* alpha 1.0 */
 		{
 			filledcolor = i;
 			break;
@@ -695,9 +675,9 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 
 		for (i = 0; i < c; i++, p += 4)
 		{
-			p[0] = gammatable[p[0]];
-			p[1] = gammatable[p[1]];
-			p[2] = gammatable[p[2]];
+			p[0] = pal_gammatable[p[0]];
+			p[1] = pal_gammatable[p[1]];
+			p[2] = pal_gammatable[p[2]];
 		}
 	}
 	else
@@ -711,9 +691,9 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 
 		for (i = 0; i < c; i++, p += 4)
 		{
-			p[0] = gammatable[intensitytable[p[0]]];
-			p[1] = gammatable[intensitytable[p[1]]];
-			p[2] = gammatable[intensitytable[p[2]]];
+			p[0] = pal_gammatable[intensitytable[p[0]]];
+			p[1] = pal_gammatable[intensitytable[p[1]]];
+			p[2] = pal_gammatable[intensitytable[p[2]]];
 		}
 	}
 }
@@ -1047,7 +1027,7 @@ R_Upload32(unsigned *data, int width, int height, qboolean mipmap)
  * Returns has_alpha
  */
 qboolean
-R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const unsigned *palette)
+R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette)
 {
 	int s = width * height;
 	qboolean has_alpha = false;
@@ -1080,9 +1060,9 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 			for (int x = 0; x < width; x++)
 			{
 				int idx = data[y * width + x];
-				unsigned color;
+				uint32_t color;
 				if (palette) color = palette[idx];
-				else color = d_8to24table[idx];
+				else color = pal_base[idx];
 				
 				// Handle transparency
 				byte r = (color >> 0) & 0xFF;
@@ -1284,7 +1264,7 @@ paletted_path:
 				}
 				else
 				{
-					trans[i] = d_8to24table[p] & 0x00FFFFFF;
+					trans[i] = pal_base[p] & 0x00FFFFFF;
 				}
 			}
 			else
@@ -1296,7 +1276,7 @@ paletted_path:
 				}
 				else
 				{
-					trans[i] = d_8to24table[p] | 0xFF000000;
+					trans[i] = pal_base[p] | 0xFF000000;
 				}
 			}
 		}
@@ -1310,7 +1290,7 @@ paletted_path:
 /*
  * This is also used as an entry point for the generated r_notexture
  */
-image_t *R_LoadPic(const char *name, byte *pic, unsigned *palette, int width, int realwidth,
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits)
 {
 	image_t *image;
@@ -1681,27 +1661,7 @@ R_InitImages(void)
 		}
 	}
 
-	if (g == 1)
-	{
-		for (i = 0; i < 256; i++)
-		{
-			gammatable[i] = i;
-		}
-	}
-	else
-	{
-		g = 1.0f / g;
-
-		for (i = 0; i < 256; i++)
-		{
-			float inf;
-
-			inf = pow ( (float)(i + 0.5f) / 255.5f , g ) * 255.0f + 0.5f;
-			inf = Q_clamp(inf, 0, 255);
-
-			gammatable[i] = (unsigned char)inf;
-		}
-	}
+	Palette_UpdateGamma(g, 1.0f);
 
 	for (i = 0; i < 256; i++)
 	{
@@ -1745,7 +1705,8 @@ R_InitImages(void)
 	if (gl_config.palettedtexture)
 	{
 		// Set the shared palette for raw texture (used by cinematics)
-		R_SetTexturePaletteInternal(GL_TEXTURE_2D, r_rawpalette, true);
+		// We use qglColorTableEXT directly because it's already gamma corrected
+		qglColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
 		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
 	}
 

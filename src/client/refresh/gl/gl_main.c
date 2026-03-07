@@ -60,7 +60,7 @@ float r_base_world_matrix[16];
 
 /* screen size info */
 int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
-unsigned r_rawpalette[256];
+
 
 cvar_t *r_norefresh;
 cvar_t *r_drawentities;
@@ -434,7 +434,7 @@ R_DrawEntitiesOnList(void)
 
 void
 R_DrawParticles2(int num_particles, const particle_t particles[],
-		const unsigned *colortable)
+		const uint32_t *colortable)
 {
 	const particle_t *p;
 	int i;
@@ -479,9 +479,9 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 
 		for (j=0; j<6; j++) // Copy the color for 6 vertices
 		{
-			clr[index_clr++] = gammatable[color[0]];
-			clr[index_clr++] = gammatable[color[1]];
-			clr[index_clr++] = gammatable[color[2]];
+			clr[index_clr++] = pal_gammatable[color[0]];
+			clr[index_clr++] = pal_gammatable[color[1]];
+			clr[index_clr++] = pal_gammatable[color[2]];
 			clr[index_clr++] = p->alpha * 255;
 		}
 
@@ -590,10 +590,10 @@ R_DrawParticles(void)
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{
-			*(int *) color = d_8to24table [ p->color & 0xFF ];
-			clr[index_clr++] = gammatable[color[0]];
-			clr[index_clr++] = gammatable[color[1]];
-			clr[index_clr++] = gammatable[color[2]];
+			*(int *) color = pal_base [ p->color & 0xFF ];
+			clr[index_clr++] = pal_gammatable[color[0]];
+			clr[index_clr++] = pal_gammatable[color[1]];
+			clr[index_clr++] = pal_gammatable[color[2]];
 			clr[index_clr++] = p->alpha * 255;
 
 			vtx[index_vtx++] = p->origin[0];
@@ -622,7 +622,7 @@ R_DrawParticles(void)
 	else
 	{
 		R_DrawParticles2(r_newrefdef.num_particles,
-				r_newrefdef.particles, d_8to24table);
+				r_newrefdef.particles, pal_base);
 	}
 }
 
@@ -1500,7 +1500,6 @@ qboolean
 RI_Init(void)
 {
 	int j;
-	byte *colormap;
 	extern float r_turbsin[256];
 
 #ifdef YQ2_GL1_GLES
@@ -1529,8 +1528,7 @@ RI_Init(void)
 	Com_Printf("ref_gl1::%s - DEBUG mode enabled\n", __func__);
 #endif
 
-	GetPCXPalette (&colormap, d_8to24table);
-	Mem_Free(colormap);
+	Palette_Init();
 
 	R_Register();
 
@@ -1676,7 +1674,8 @@ RI_BeginFrame(float camera_separation)
 	if (vid_gamma->modified)
 	{
 		vid_gamma->modified = false;
-		RI_UpdateGamma();
+		Palette_UpdateGamma(vid_gamma->value, 1.0f);
+
 	}
 
 	// Clamp overbrightbits
@@ -1816,28 +1815,27 @@ RI_BeginFrame(float camera_separation)
 void
 RI_SetPalette(const unsigned char *palette)
 {
-	int i;
-
 	if (palette)
 	{
-		for (i = 0; i < 256; i++)
-		{
-			r_rawpalette[i] = (gammatable[palette[i * 3 + 0]] << 0) |
-							  (gammatable[palette[i * 3 + 1]] << 8) |
-							  (gammatable[palette[i * 3 + 2]] << 16) |
-							  ((i == 255 ? 0x00 : 0xff) << 24);
-		}
-		R_SetTexturePalette(r_rawpalette);
+		int step = (palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
+		
+		/* We keep a temporary one for the GL upload if it's custom */
+		uint32_t temp_rgba[256];
+		Palette_Copy(palette, step, (byte *)temp_rgba, 4);
+		
+		/* Index 255 is transparent by convention in Quake 2 */
+		temp_rgba[255] &= LittleLong(0x00FFFFFF);
+
+		/* Apply current GL gamma */
+		Palette_ApplyGamma((byte *)temp_rgba, 4);
+		
+		R_SetTexturePalette(temp_rgba);
 	}
 	else
 	{
-		for (i = 0; i < 256; i++)
-		{
-			r_rawpalette[i] = d_8to24table[i];
-		}
+		/* Use our unified global palette (already gamma corrected and cached as pal_rgba) */
+		R_SetTexturePalette(pal_rgba);
 	}
-
-	R_SetTexturePalette(r_rawpalette);
 }
 
 /* R_DrawBeam */
@@ -1888,13 +1886,13 @@ R_DrawBeam(entity_t *e)
 	glEnable(GL_BLEND);
 	glDepthMask(GL_FALSE);
 
-	clr[0] = (LittleLong(d_8to24table[e->skinnum & 0xFF])) & 0xFF;
-	clr[1] = (LittleLong(d_8to24table[e->skinnum & 0xFF]) >> 8) & 0xFF;
-	clr[2] = (LittleLong(d_8to24table[e->skinnum & 0xFF]) >> 16) & 0xFF;
+	clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
+	clr[1] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
+	clr[2] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
 	clr[3] = e->alpha * 255;
 
-	glColor4ub(gammatable[clr[0]], gammatable[clr[1]],
-		gammatable[clr[2]], clr[3]);
+	glColor4ub(pal_gammatable[clr[0]], pal_gammatable[clr[1]],
+		pal_gammatable[clr[2]], clr[3]);
 
 	for ( i = 0; i < NUM_BEAM_SEGS; i++ )
 	{

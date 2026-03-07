@@ -28,6 +28,7 @@
 #include <errno.h>
 #include "header/client.h"
 #include "input/header/input.h"
+#include "../common/header/metrics.h"
 #include "../common/header/memory.h"
 
 void CL_ForwardToServer_f(void);
@@ -546,6 +547,7 @@ void CL_ResetPrecacheCheck (void)
 static void
 CL_Precache_f(void)
 {
+	Metrics_Begin("CL_Precache_f");
 	/* Yet another hack to let old demos work */
 	if (Cmd_Argc() < 2)
 	{
@@ -554,6 +556,7 @@ CL_Precache_f(void)
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
 		CL_RegisterSounds();
 		CL_PrepRefresh();
+		Metrics_End();
 		return;
 	}
 
@@ -564,6 +567,7 @@ CL_Precache_f(void)
 	precache_model_skin = 0;
 
 	CL_RequestNextDownload();
+	Metrics_End();
 }
 
 static void
@@ -851,11 +855,13 @@ CL_UpdateWindowedMouse(void)
 void
 CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe)
 {
+	Metrics_Begin("CL_Frame");
 	static int lasttimecalled;
 
 	// Dedicated?
 	if (dedicated->value)
 	{
+		Metrics_End();
 		return;
 	}
 
@@ -987,6 +993,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 			}
 		}
 	}
+	Metrics_End();
 }
 
 void

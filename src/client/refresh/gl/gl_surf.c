@@ -862,8 +862,8 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 		dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
 
 		/* draw the polygon */
-		if (((psurf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
-			(!(psurf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
+		if (((psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+			(!(psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 		{
 			if (psurf->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
 			{
@@ -1197,8 +1197,8 @@ R_GetBrushesLighting(void)
 			pplane = surf->plane;
 			dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
 
-			if (((surf->flags & SURF_PLANEBACK) && (dot < -r_backface_epsilon_val)) ||
-				(!(surf->flags & SURF_PLANEBACK) && (dot > r_backface_epsilon_val)))
+			if (((surf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+				(!(surf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 			{
 				surf->lmchain_frame = r_framecount;	// don't add this twice to the chain
 				surf->lightmapchain = gl_lms.lightmap_surfaces[surf->lightmaptexturenum];
@@ -1298,9 +1298,9 @@ R_MarkLeaves(void)
 	/* may have to combine two clusters because of solid water boundaries */
 	if (r_viewcluster2 != r_viewcluster)
 	{
-		Mem_Copy(fatvis, vis, (r_worldmodel->numleafs + 7) / 8);
+		Mem_Copy(fatvis, vis, (r_worldmodel->vis->numclusters + 7) / 8);
 		vis = Mod_ClusterPVS(r_viewcluster2, r_worldmodel);
-		c = (r_worldmodel->numleafs + 31) / 32;
+		c = (r_worldmodel->vis->numclusters + 31) / 32;
 
 		for (i = 0; i < c; i++)
 		{
