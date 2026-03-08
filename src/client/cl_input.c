@@ -481,7 +481,7 @@ CL_BaseMove(usercmd_t *cmd)
 {
 	CL_AdjustAngles();
 
-	Mem_Set(cmd, 0, sizeof(*cmd));
+	memset(cmd, 0, sizeof(*cmd));
 
 	VectorCopy(cl.viewangles, cmd->angles);
 
@@ -738,7 +738,7 @@ CL_SendCmd(void)
 	usercmd_t nullcmd;
 	int checksumIndex;
 
-	Mem_Set(&buf, 0, sizeof(buf));
+	memset(&buf, 0, sizeof(buf));
 
 	/* save this command off for prediction */
 	i = cls.netchan.outgoing_sequence & (CMD_BACKUP - 1);

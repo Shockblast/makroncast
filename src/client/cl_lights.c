@@ -49,7 +49,7 @@ CL_ClearLightStyles(void)
 			Sys_Error("CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
 	}
 
-	Mem_Set(cl_lightstyle, 0, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
+	memset(cl_lightstyle, 0, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
 	lastofs = -1;
 }
 
@@ -123,9 +123,10 @@ cdlight_t cl_dlights[MAX_DLIGHTS];
 void
 CL_ClearDlights(void)
 {
-	Mem_Set(cl_dlights, 0, sizeof(cl_dlights));
+	memset(cl_dlights, 0, sizeof(cl_dlights));
 }
 
+// TODO revisar esto con IA (doble for vs yquake2)
 cdlight_t *
 CL_AllocDlight(int key)
 {
@@ -153,7 +154,7 @@ CL_AllocDlight(int key)
 	{
 		if (dl->die < cl.time)
 		{
-			Mem_Set(dl, 0, sizeof(*dl));
+			memset(dl, 0, sizeof(*dl));
 			dl->key = key;
 			return dl;
 		}
@@ -171,7 +172,7 @@ CL_AllocDlight(int key)
 	last_alloc++;
 
 	/* Clean the structure to avoid inheriting stale color/decay values */
-	Mem_Set(dl, 0, sizeof(*dl));
+	memset(dl, 0, sizeof(*dl));
 	dl->key = key;
 
 	return dl;

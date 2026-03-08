@@ -417,7 +417,7 @@ CL_ClearState(void)
 	Mod_FreeAll();       /* Free model memory */
 
 	/* wipe the entire cl structure */
-	Mem_Set(&cl, 0, sizeof(cl));
+	memset(&cl, 0, sizeof(cl));
 	CL_ClearEntities();
 
 	SZ_Clear(&cls.netchan.message);

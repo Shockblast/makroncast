@@ -141,7 +141,7 @@ Con_ToggleChat_f(void)
 void
 Con_Clear_f(void)
 {
-	Mem_Set(con.text, ' ', CON_TEXTSIZE);
+	memset(con.text, ' ', CON_TEXTSIZE);
 }
 
 /*
@@ -205,7 +205,7 @@ Con_Dump_f(void)
 	for ( ; l <= con.current; l++)
 	{
 		line = con.text + (l % con.totallines) * con.linewidth;
-		Mem_Copy(buffer, line, con.linewidth);
+		memcpy(buffer, line, con.linewidth);
 
 		for (x = con.linewidth - 1; x >= 0; x--)
 		{
@@ -286,7 +286,7 @@ Con_CheckResize(void)
 		width = 38;
 		con.linewidth = width;
 		con.totallines = CON_TEXTSIZE / con.linewidth;
-		Mem_Set(con.text, ' ', CON_TEXTSIZE);
+		memset(con.text, ' ', CON_TEXTSIZE);
 	}
 	else
 	{
@@ -309,8 +309,8 @@ Con_CheckResize(void)
 			numchars = con.linewidth;
 		}
 
-		Mem_Copy(tbuf, con.text, CON_TEXTSIZE);
-		Mem_Set(con.text, ' ', CON_TEXTSIZE);
+		memcpy(tbuf, con.text, CON_TEXTSIZE);
+		memset(con.text, ' ', CON_TEXTSIZE);
 
 		for (i = 0; i < numlines; i++)
 		{
@@ -363,7 +363,7 @@ Con_Linefeed(void)
 	}
 
 	con.current++;
-	Mem_Set(&con.text[(con.current % con.totallines) * con.linewidth],
+	memset(&con.text[(con.current % con.totallines) * con.linewidth],
 			' ', con.linewidth);
 }
 

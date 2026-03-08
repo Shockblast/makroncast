@@ -592,7 +592,7 @@ Key_Console(int key)
 			history_line = (edit_line + 1) & (NUM_KEY_LINES-1);
 		}
 
-		Mem_Move(key_lines[edit_line], key_lines[history_line], sizeof(key_lines[edit_line]));
+		memmove(key_lines[edit_line], key_lines[history_line], sizeof(key_lines[edit_line]));
 		key_linepos = strlen(key_lines[edit_line]);
 
 		return;
@@ -619,7 +619,7 @@ Key_Console(int key)
 		}
 		else
 		{
-			Mem_Move(key_lines[edit_line], key_lines[history_line], sizeof(key_lines[edit_line]));
+			memmove(key_lines[edit_line], key_lines[history_line], sizeof(key_lines[edit_line]));
 			key_linepos = strlen(key_lines[edit_line]);
 		}
 
@@ -732,7 +732,7 @@ Key_Message(int key)
 	{
 		if (chat_cursorpos)
 		{
-			Mem_Move(chat_buffer + chat_cursorpos - 1,
+			memmove(chat_buffer + chat_cursorpos - 1,
 					chat_buffer + chat_cursorpos,
 					chat_bufferlen - chat_cursorpos + 1);
 			chat_cursorpos--;
@@ -746,7 +746,7 @@ Key_Message(int key)
 	{
 		if (chat_bufferlen && (chat_cursorpos != chat_bufferlen))
 		{
-			Mem_Move(chat_buffer + chat_cursorpos,
+			memmove(chat_buffer + chat_cursorpos,
 					chat_buffer + chat_cursorpos + 1,
 					chat_bufferlen - chat_cursorpos + 1);
 			chat_bufferlen--;
@@ -797,7 +797,7 @@ Key_Message(int key)
 		return; /* all full, this should never happen on modern systems */
 	}
 
-	Mem_Move(chat_buffer + chat_cursorpos + 1,
+	memmove(chat_buffer + chat_cursorpos + 1,
 			chat_buffer + chat_cursorpos,
 			chat_bufferlen - chat_cursorpos + 1);
 
@@ -1212,7 +1212,7 @@ Key_ReadConsoleHistory()
 		/* backwards compatibility with old history files */
 		if(key_lines[i][0] == ']')
 		{
-			Mem_Move(key_lines[i], key_lines[i] + 1, MAXCMDLINE - 1);
+			memmove(key_lines[i], key_lines[i] + 1, MAXCMDLINE - 1);
 		}
 	}
 
