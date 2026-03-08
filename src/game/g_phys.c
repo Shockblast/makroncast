@@ -396,46 +396,108 @@ SV_AddGravity(edict_t *ent)
 static void
 RealBoundingBox(edict_t *ent, vec3_t mins, vec3_t maxs)
 {
-	vec3_t forward, right, up;
-	vec3_t center, extents, new_extents;
-	vec3_t world_center;
-	int i;
+	vec3_t forward, left, up, f1, l1, u1;
+	vec3_t p[8];
+	int i, j, k, j2, k4;
 
 	if (!ent)
 	{
 		return;
 	}
 
-	/* Calculate local center and extents */
-	VectorAdd(ent->mins, ent->maxs, center);
-	VectorScale(center, 0.5f, center);
-	VectorSubtract(ent->maxs, ent->mins, extents);
-	VectorScale(extents, 0.5f, extents);
-
-	/* Get rotation basis vectors */
-	AngleVectors(ent->s.angles, forward, right, up);
-
-	/* Calculate world center
-	   world_center = origin + forward*center.x - right*center.y + up*center.z
-	*/
-	VectorCopy(ent->s.origin, world_center);
-	VectorMA(world_center, center[0], forward, world_center);
-	VectorMA(world_center, -center[1], right, world_center);
-	VectorMA(world_center, center[2], up, world_center);
-
-	/* Calculate new extents
-	   We sum the absolute contributions of the local axes projected onto the world axes
-	*/
-	for (i = 0; i < 3; i++)
+	for (k = 0; k < 2; k++)
 	{
-		new_extents[i] = fabsf(forward[i]) * extents[0] +
-						 fabsf(right[i]) * extents[1] +
-						 fabsf(up[i]) * extents[2];
+		k4 = k * 4;
+
+		if (k)
+		{
+			p[k4][2] = ent->maxs[2];
+		}
+		else
+		{
+			p[k4][2] = ent->mins[2];
+		}
+
+		p[k4 + 1][2] = p[k4][2];
+		p[k4 + 2][2] = p[k4][2];
+		p[k4 + 3][2] = p[k4][2];
+
+		for (j = 0; j < 2; j++)
+		{
+			j2 = j * 2;
+
+			if (j)
+			{
+				p[j2 + k4][1] = ent->maxs[1];
+			}
+			else
+			{
+				p[j2 + k4][1] = ent->mins[1];
+			}
+
+			p[j2 + k4 + 1][1] = p[j2 + k4][1];
+
+			for (i = 0; i < 2; i++)
+			{
+				if (i)
+				{
+					p[i + j2 + k4][0] = ent->maxs[0];
+				}
+				else
+				{
+					p[i + j2 + k4][0] = ent->mins[0];
+				}
+			}
+		}
 	}
 
-	/* Final bounds */
-	VectorSubtract(world_center, new_extents, mins);
-	VectorAdd(world_center, new_extents, maxs);
+	AngleVectors(ent->s.angles, forward, left, up);
+
+	for (i = 0; i < 8; i++)
+	{
+		VectorScale(forward, p[i][0], f1);
+		VectorScale(left, -p[i][1], l1);
+		VectorScale(up, p[i][2], u1);
+		VectorAdd(ent->s.origin, f1, p[i]);
+		VectorAdd(p[i], l1, p[i]);
+		VectorAdd(p[i], u1, p[i]);
+	}
+
+	VectorCopy(p[0], mins);
+	VectorCopy(p[0], maxs);
+
+	for (i = 1; i < 8; i++)
+	{
+		if (mins[0] > p[i][0])
+		{
+			mins[0] = p[i][0];
+		}
+
+		if (mins[1] > p[i][1])
+		{
+			mins[1] = p[i][1];
+		}
+
+		if (mins[2] > p[i][2])
+		{
+			mins[2] = p[i][2];
+		}
+
+		if (maxs[0] < p[i][0])
+		{
+			maxs[0] = p[i][0];
+		}
+
+		if (maxs[1] < p[i][1])
+		{
+			maxs[1] = p[i][1];
+		}
+
+		if (maxs[2] < p[i][2])
+		{
+			maxs[2] = p[i][2];
+		}
+	}
 }
 
 /* ================================================================== */
@@ -452,71 +514,67 @@ SV_PushEntity(edict_t *ent, vec3_t push)
 	vec3_t start;
 	vec3_t end;
 	int mask;
-	qboolean repeated;
 
 	VectorCopy(ent->s.origin, start);
 	VectorAdd(start, push, end);
 
-	do
+retry:
+
+	if (ent->clipmask)
 	{
-		repeated = false;
+		mask = ent->clipmask;
+	}
+	else
+	{
+		mask = MASK_SOLID;
+	}
 
-		if (ent->clipmask)
-		{
-			mask = ent->clipmask;
-		}
-		else
-		{
-			mask = MASK_SOLID;
-		}
+	trace = gi.trace(start, ent->mins, ent->maxs, end, ent, mask);
 
-		trace = gi.trace(start, ent->mins, ent->maxs, end, ent, mask);
+	/* startsolid treats different-content volumes
+	   as continuous, like the bbox of a monster/player
+	   and the floor of an elevator. So do another trace
+	   that only collides with BSP so that we make a best
+	   effort to keep these entities inside non-solid space
+	*/
+	if (trace.startsolid && (mask & ~MASK_SOLID))
+	{
+		trace = gi.trace (start, ent->mins, ent->maxs, end, ent, MASK_SOLID);
+	}
 
-		/* startsolid treats different-content volumes
-		   as continuous, like the bbox of a monster/player
-		   and the floor of an elevator. So do another trace
-		   that only collides with BSP so that we make a best
-		   effort to keep these entities inside non-solid space
-		*/
-		if (trace.startsolid && (mask & ~MASK_SOLID))
-		{
-			trace = gi.trace(start, ent->mins, ent->maxs, end, ent, MASK_SOLID);
-		}
+	VectorCopy(trace.endpos, ent->s.origin);
+	gi.linkentity(ent);
 
-		VectorCopy(trace.endpos, ent->s.origin);
-		gi.linkentity(ent);
-
-		/* Push slightly away from non-horizontal surfaces,
-		   prevent origin stuck in the plane which causes
-		   the entity to be rendered in full black. */
-		if (trace.plane.type != 2)
-		{
-			/* Limit the fix to gibs, debris and dead monsters.
-			   Everything else may break existing maps. Items
-			   may slide to unreachable locations, monsters may
-			   get stuck, etc. */
-			if (((strncmp(ent->classname, "monster_", 8) == 0) && ent->health < 1) ||
+	/* Push slightly away from non-horizontal surfaces,
+	   prevent origin stuck in the plane which causes
+	   the entity to be rendered in full black. */
+	if (trace.plane.type != 2)
+	{
+		/* Limit the fix to gibs, debris and dead monsters.
+		   Everything else may break existing maps. Items
+		   may slide to unreachable locations, monsters may
+		   get stuck, etc. */
+		if (((strncmp(ent->classname, "monster_", 8) == 0) && ent->health < 1) ||
 				(strcmp(ent->classname, "debris") == 0) || (ent->s.effects & EF_GIB))
-			{
-				VectorAdd(ent->s.origin, trace.plane.normal, ent->s.origin);
-			}
-		}
-
-		if (trace.fraction != 1.0)
 		{
-			SV_Impact(ent, &trace);
-
-			/* if the pushed entity went away
-			   and the pusher is still there */
-			if (!trace.ent->inuse && ent->inuse)
-			{
-				/* move the pusher back and try again */
-				VectorCopy(start, ent->s.origin);
-				gi.linkentity(ent);
-				repeated = true;
-			}
+			VectorAdd(ent->s.origin, trace.plane.normal, ent->s.origin);
 		}
-	} while (repeated);
+	}
+
+	if (trace.fraction != 1.0)
+	{
+		SV_Impact(ent, &trace);
+
+		/* if the pushed entity went away
+		   and the pusher is still there */
+		if (!trace.ent->inuse && ent->inuse)
+		{
+			/* move the pusher back and try again */
+			VectorCopy(start, ent->s.origin);
+			gi.linkentity(ent);
+			goto retry;
+		}
+	}
 
 	if (ent->inuse)
 	{

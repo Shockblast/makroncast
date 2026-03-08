@@ -981,7 +981,7 @@ DrawHUDString(char *string, int x, int y, int centerwidth, int xor)
 void
 SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 {
-	char num[128], *ptr; // Increased from 16 to 128
+	char num[16], *ptr;
 	int l;
 	int frame;
 

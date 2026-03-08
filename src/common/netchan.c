@@ -164,7 +164,7 @@ Netchan_OutOfBandPrint(int net_socket, netadr_t adr, char *format, ...)
 void
 Netchan_Setup(netsrc_t sock, netchan_t *chan, netadr_t adr, int qport)
 {
-	Mem_Zero(chan, sizeof(*chan));
+	memset(chan, 0, sizeof(*chan));
 
 	chan->sock = sock;
 	chan->remote_address = adr;
@@ -241,7 +241,7 @@ Netchan_Transmit(netchan_t *chan, int length, byte *data)
 
 	if (!chan->reliable_length && chan->message.cursize)
 	{
-		Mem_Copy(chan->reliable_buf, chan->message_buf, chan->message.cursize);
+		memcpy(chan->reliable_buf, chan->message_buf, chan->message.cursize);
 		chan->reliable_length = chan->message.cursize;
 		chan->message.cursize = 0;
 		chan->reliable_sequence ^= 1;

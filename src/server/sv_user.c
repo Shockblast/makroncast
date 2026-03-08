@@ -102,7 +102,7 @@ SV_New_f(void)
 	{
 		/* set up the entity for the client */
 		CLNUM_EDICT(playernum)->s.number = playernum + 1;
-		Mem_Set(&sv_client->lastcmd, 0, sizeof(sv_client->lastcmd));
+		memset(&sv_client->lastcmd, 0, sizeof(sv_client->lastcmd));
 
 		/* begin fetching configstrings */
 		MSG_WriteByte(&sv_client->netchan.message, svc_stufftext);
@@ -201,26 +201,19 @@ SV_Configstrings_f(void)
 	opt = SV_Optimizations();
 	i = start;
 
-	/* write a packet full of data */
 	while (i < MAX_CONFIGSTRINGS)
 	{
 		cs = sv.configstrings[i];
 
 		if (*cs != '\0')
 		{
-			if (sv_client->netchan.message.cursize + strlen(cs) +
-				128 < sv_client->netchan.message.maxsize)
+			if (!_EnoughSpaceInBuffer(msg, MSG_ConfigString_Size(cs), opt & OPTIMIZE_MSGUTIL))
 			{
-				MSG_WriteByte(msg, svc_configstring);
-				MSG_WriteConfigString(msg, i, cs);
-			}
-			else
-			{
-				// If we couldn't write this configstring, we must break
-				// and send the next command to request the rest.
 				break;
 			}
 
+			MSG_WriteByte(msg, svc_configstring);
+			MSG_WriteConfigString(msg, i, cs);
 		}
 
 		/* statusbar code is sent as one big string */
@@ -691,7 +684,7 @@ SV_ExecuteClientMessage(client_t *cl)
 					}
 				}
 
-				Mem_Set(&nullcmd, 0, sizeof(nullcmd));
+				memset(&nullcmd, 0, sizeof(nullcmd));
 				MSG_ReadDeltaUsercmd(&net_message, &nullcmd, &oldest);
 				MSG_ReadDeltaUsercmd(&net_message, &oldest, &oldcmd);
 				MSG_ReadDeltaUsercmd(&net_message, &oldcmd, &newcmd);

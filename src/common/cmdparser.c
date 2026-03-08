@@ -72,6 +72,7 @@ Cmd_Wait_f(void)
 	cmd_wait = Sys_Milliseconds();
 }
 
+// TODO revisar con IA
 void
 Cbuf_Init(void)
 {
@@ -125,7 +126,7 @@ Cbuf_InsertText(char *text)
 	if (templen)
 	{
 		temp = Z_TagMalloc(templen, TAG_CMD);
-		Mem_Copy(temp, cmd_text.data, templen);
+		memcpy(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
 	else
@@ -147,7 +148,7 @@ Cbuf_InsertText(char *text)
 void
 Cbuf_CopyToDefer(void)
 {
-	Mem_Copy(defer_text_buf, cmd_text_buf, cmd_text.cursize);
+	memcpy(defer_text_buf, cmd_text_buf, cmd_text.cursize);
 	defer_text_buf[cmd_text.cursize] = 0;
 	cmd_text.cursize = 0;
 }
@@ -226,12 +227,12 @@ Cbuf_Execute(void)
 
 		if (i > sizeof(line) - 1)
 		{
-			Mem_Copy(line, text, sizeof(line) - 1);
+			memcpy(line, text, sizeof(line) - 1);
 			line[sizeof(line) - 1] = 0;
 		}
 		else
 		{
-			Mem_Copy(line, text, i);
+			memcpy(line, text, i);
 			line[i] = 0;
 		}
 
@@ -246,7 +247,7 @@ Cbuf_Execute(void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			Mem_Move(text, text + i, cmd_text.cursize);
+			memmove(text, text + i, cmd_text.cursize);
 		}
 
 		/* execute the command line */
@@ -398,7 +399,7 @@ Cmd_Exec_f(void)
 	/* the file doesn't have a trailing 0, so we need to copy it off */
 	/* we also add a newline */
 	f2 = Z_TagMalloc(len + 2, TAG_CMD);
-	Mem_Copy(f2, f, len);
+	memcpy(f2, f, len);
 	f2[len] = '\n'; // make sure last line has a newline
 	f2[len+1] = '\0';
 
@@ -602,8 +603,8 @@ Cmd_MacroExpandString(char *text)
 			return NULL;
 		}
 
-		Mem_Copy(temporary, scan, i);
-		Mem_Copy(temporary + i, token, j);
+		memcpy(temporary, scan, i);
+		memcpy(temporary + i, token, j);
 		Q_strlcpy(temporary + i + j, start, MAX_STRING_CHARS - (i + j));
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));
@@ -861,7 +862,7 @@ Cmd_CompleteCommand(const char *partial)
 	}
 
 	// Z_Malloc ya inicializa a 0, pero este memset no hace daño.
-	Mem_Set(pmatch, 0, i * sizeof(char *));
+	memset(pmatch, 0, i * sizeof(char *));
 
 	i = 0;
 
@@ -962,11 +963,11 @@ Cmd_CompleteMapCommand(const char *partial)
 		const char **pmatch;
 		qboolean partialFillContinue = true;
 
-		Mem_Set(retval, 0, sizeof(retval));
 		len = strlen(partial);
+		nbMatches = 0;
+		memset(retval, 0, sizeof(retval));
 
 		pmatch = Z_TagMalloc(nMaps * sizeof(char*), TAG_CMD);
-		nbMatches = 0;
 		YQ2_COM_CHECK_OOM(pmatch, "Z_Malloc()", nMaps * sizeof(char*))
 		if (!pmatch)
 		{
@@ -1139,7 +1140,6 @@ Cmd_ExecuteString(char *text)
 				return;
 			}
 
-			Com_Printf("DEBUG: Cmd_ExecuteString: found alias for '%s'\n", a->name);
 			Cbuf_InsertText(a->value);
 			return;
 		}

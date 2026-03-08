@@ -232,14 +232,14 @@ CM_WriteAreaBits(byte *buffer, int area)
 	if (map_noareas->value)
 	{
 		/* for debugging, send everything */
-		Mem_Set(buffer, 255, bytes);
+		memset(buffer, 255, bytes);
 	}
 
 	else
 	{
 		int floodnum, i;
 
-		Mem_Set(buffer, 0, bytes);
+		memset(buffer, 0, bytes);
 
 		if (area >= numareas) {
 			Com_DPrintf("CM_WriteAreaBits: area %d >= numareas %d\n", area, numareas);
@@ -1030,7 +1030,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 	c_traces++; /* for statistics, may be zeroed */
 
 	/* fill in a default trace */
-	Mem_Set(&trace_trace, 0, sizeof(trace_trace));
+	memset(&trace_trace, 0, sizeof(trace_trace));
 	trace_trace.fraction = 1;
 	trace_trace.surface = &(nullsurface.c);
 
@@ -1604,7 +1604,7 @@ CMod_LoadAreaPortals(lump_t *l)
 	out = map_areaportals;
 	numareaportals = count;
 
-	Mem_Copy(out, in, sizeof(dareaportal_t) * count);
+	memcpy(out, in, sizeof(dareaportal_t) * count);
 }
 
 static void
@@ -1620,7 +1620,7 @@ CMod_LoadVisibility(lump_t *l)
 	map_visibility = Z_TagMalloc(l->filelen, TAG_MAP);
 	map_vis = (dvis_t *)map_visibility;
 
-	Mem_Copy(map_visibility, cmod_base + l->fileofs, l->filelen);
+	memcpy(map_visibility, cmod_base + l->fileofs, l->filelen);
 
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
 }
@@ -1649,8 +1649,8 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 				crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
 			}
 
-			Mem_Set(namewe, 0, sizeof(namewe));
-			Mem_Copy(namewe, name, nameLen - 4);
+			memset(namewe, 0, sizeof(namewe));
+			memcpy(namewe, name, nameLen - 4);
 
 			snprintf(entname, sizeof(entname) -1, "%s@%04x.ent", namewe, crc);
 
@@ -1703,7 +1703,7 @@ if (l->filelen < 0)
 
 map_entitystring = Z_TagMalloc(numentitychars + 1, TAG_MAP);
 
-Mem_Copy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
+memcpy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
 /* jit entity bug - null terminate the entity string! */
 map_entitystring[numentitychars] = 0;
 }
@@ -1729,7 +1729,7 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 
 		if (!clientload)
 		{
-			Mem_Set(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
+			memset(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
 			FloodAreaConnections();
 		}
 
@@ -1853,7 +1853,7 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 
 	CM_InitBoxHull();
 
-	Mem_Set(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
+	memset(portalopen, 0, sizeof(qboolean) * MAX_MAP_AREAPORTALS);
 	FloodAreaConnections();
 
 	Q_strlcpy(map_name, name, sizeof(map_name));
@@ -1990,7 +1990,7 @@ CM_ClusterPVS(int cluster)
 {
 	if (cluster == -1)
 	{
-		if (pvsrow) Mem_Set(pvsrow, 0, (numclusters + 7) >> 3);
+		if (pvsrow) memset(pvsrow, 0, (numclusters + 7) >> 3);
 	}
 	else
 	{
@@ -2006,7 +2006,7 @@ CM_ClusterPHS(int cluster)
 {
 	if (cluster == -1)
 	{
-		if (phsrow) Mem_Set(phsrow, 0, (numclusters + 7) >> 3);
+		if (phsrow) memset(phsrow, 0, (numclusters + 7) >> 3);
 	}
 
 	else

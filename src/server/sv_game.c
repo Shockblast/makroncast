@@ -222,7 +222,7 @@ PF_Configstring(int index, char *val)
 			return;
 		}
 
-		Mem_Copy(cs, val, len + 1);
+		memcpy(cs, val, len + 1);
 	}
 	else
 	{

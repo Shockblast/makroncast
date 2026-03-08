@@ -371,11 +371,11 @@ FS_FCloseFile(fileHandle_t f)
 	}
 	else
 	{
-		Mem_Zero(handle, sizeof(*handle));
+		memset(handle, 0, sizeof(*handle));
 		return;
 	}
 
-	Mem_Zero(handle, sizeof(*handle));
+	memset(handle, 0, sizeof(*handle));
 }
 
 static int
@@ -651,7 +651,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	}
 
 	/* Couldn't open, so free the handle. */
-	Mem_Zero(handle, sizeof(*handle));
+	memset(handle, 0, sizeof(*handle));
 	*f = 0;
 	return -1;
 }
@@ -1457,7 +1457,7 @@ FS_ListMods(int *nummods)
 		return NULL;
 	}
 
-	Mem_Set(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
+	memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
 
 	// iterate over all Raw paths
 	for (fsRawPath_t *search = fs_rawPath; search; search = search->next)
@@ -1722,8 +1722,6 @@ FS_GetNextRawPath(const char* lastRawPath)
 
 	return NULL;
 }
-
-
 
 static void
 FS_AddDirToSearchPath(char *dir, qboolean create) {
@@ -2118,6 +2116,7 @@ FS_BuildRawPath(void)
 		DC_Debug("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
 		FS_AddDirToRawPath(fs_cddir->string, false, true);
 	}
+
 	DC_Debug("FS_BuildRawPath: Done.\n");
 }
 
@@ -2183,15 +2182,11 @@ FS_InitFilesystem(void)
 	}
 
 	// Build search path
-	DC_Debug("FS_InitFilesystem: Calling FS_BuildRawPath...\n");
 	FS_BuildRawPath();
-	DC_Debug("FS_InitFilesystem: Calling FS_BuildGenericSearchPath...\n");
 	FS_BuildGenericSearchPath();
-	DC_Debug("FS_InitFilesystem: FS_BuildGenericSearchPath done.\n");
 
 	if (fs_gamedirvar->string[0] != '\0')
 	{
-		// DC_Debug("FS_InitFilesystem: Building game specific search path for %s...\n", fs_gamedirvar->string);
 		FS_BuildGameSpecificSearchPath(fs_gamedirvar->string);
 	}
 	else

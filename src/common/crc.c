@@ -175,7 +175,7 @@ COM_BlockSequenceCRCByte(const byte *base, int length, int sequence)
 		length = 60;
 	}
 
-	Mem_Copy(chkb, base, length);
+	memcpy(chkb, base, length);
 
 	chkb[length] = p[0];
 	chkb[length + 1] = p[1];

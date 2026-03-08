@@ -167,7 +167,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 
 	if (!from)
 	{
-		Mem_Set(&dummy, 0, sizeof(dummy));
+		memset(&dummy, 0, sizeof(dummy));
 		ops = &dummy;
 	}
 	else
@@ -456,8 +456,6 @@ SV_FatPVS(vec3_t org)
 	byte *src;
 	vec3_t mins, maxs;
 
-	// Buffer is now static, no allocation needed
-
 	for (i = 0; i < 3; i++)
 	{
 		mins[i] = org[i] - 8;
@@ -479,8 +477,7 @@ SV_FatPVS(vec3_t org)
 		leafs[i] = CM_LeafCluster(leafs[i]);
 	}
 
-	// First copy to initialize the buffer
-	Mem_Copy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
+	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
 
 	/* or in all the other leaf bits */
 	for (i = 1; i < count; i++)
@@ -697,7 +694,7 @@ SV_RecordDemoMessage(void)
 		return;
 	}
 
-	Mem_Set(&nostate, 0, sizeof(nostate));
+	memset(&nostate, 0, sizeof(nostate));
 	SZ_Init(&buf, buf_data, sizeof(buf_data));
 
 	/* write a frame message that doesn't

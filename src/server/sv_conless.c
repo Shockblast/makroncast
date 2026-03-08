@@ -25,7 +25,7 @@
  */
 
 #include "header/server.h"
-extern void Mem_Set(void *dest, int val, size_t count);
+
 extern cvar_t *hostname;
 extern cvar_t *rcon_password;
 char *SV_StatusString(void);
@@ -220,22 +220,10 @@ SVC_DirectConnect(void)
 	}
 
 	newcl = &temp;
-	Mem_Set(newcl, 0, sizeof(client_t));
-
-	// CRITICAL FIX: maxclients->value is corrupted (~1.2e192), causing buffer overflow.
-	// We MUST use a local safe limit clamped to the actual allocation size (1) to prevent the crash.
-	int limit = (int)maxclients->value;
-
-	if (limit < 1 || limit > 32 || maxclients->value > 32.0f) 
-	{
-		Com_Printf("WARNING: maxclients corrupted (%f). Using safe limit 1.\n", maxclients->value);
-		Cvar_Set("maxclients", "1");
-		maxclients->value = 1.0f;
-		limit = 1;
-	}
+	memset(newcl, 0, sizeof(client_t));
 
 	/* if there is already a slot for this ip, reuse it */
-	for (i = 0, cl = svs.clients; i < limit; i++, cl++)
+	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
 		if (cl->state < cs_connected)
 		{
@@ -262,7 +250,7 @@ SVC_DirectConnect(void)
 	/* find a client slot */
 	newcl = NULL;
 
-	for (i = 0, cl = svs.clients; i < limit; i++, cl++)
+	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
 		if (cl->state == cs_free)
 		{
@@ -271,19 +259,10 @@ SVC_DirectConnect(void)
 		}
 	}
 
-	if (!newcl && limit == 1 && NET_IsLocalAddress(adr))
-	{
-		Com_Printf("Forcing reuse of slot 0 for local connection\n");
-		newcl = &svs.clients[0];
-		// Reset state to ensure clean takeover
-		newcl->state = cs_free; 
-		goto gotnewcl;
-	}
-
 	if (!newcl)
 	{
 		Netchan_OutOfBandPrint(NS_SERVER, adr, "print\nServer is full.\n");
-		Com_DPrintf("Rejected a connection from %s (Server Full, limit %d)\n", NET_AdrToString(adr), limit);
+		Com_DPrintf("Rejected a connection.\n");
 		return;
 	}
 

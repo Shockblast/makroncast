@@ -222,8 +222,8 @@ Qcommon_Init(int argc, char **argv)
 	// Seed PRNG
 	randk_seed();
 
-	// Initialize memory manager.
-	Mem_Init();
+	// Initialize zone malloc().
+	Z_Init();
 
 	// Start early subsystems.
 	COM_InitArgv(argc, argv);
@@ -262,6 +262,9 @@ Qcommon_Init(int argc, char **argv)
 	Qcommon_ExecConfigs(true);
 	DC_Debug("Qcommon_Init: Qcommon_ExecConfigs done.\n");
 
+	// Zone malloc statistics.
+	Cmd_AddCommand("z_stats", Z_Stats_f);
+
 	// cvars
 
 	cl_maxfps = Cvar_Get("cl_maxfps", "-1", CVAR_ARCHIVE);
@@ -286,7 +289,6 @@ Qcommon_Init(int argc, char **argv)
 	host_speeds = Cvar_Get("host_speeds", "0", 0);
 	log_stats = Cvar_Get("log_stats", "0", 0);
 	showtrace = Cvar_Get("showtrace", "0", 0);
-	//dedicated = Cvar_Get("dedicated", "1", CVAR_NOSET);
 
 	// We can't use the clients "quit" command when running dedicated.
 	if (dedicated->value)

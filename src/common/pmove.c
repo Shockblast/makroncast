@@ -1339,7 +1339,7 @@ Pmove(pmove_t *pmove)
 	pm->waterlevel = 0;
 
 	/* clear all pmove local vars */
-	Mem_Set(&pml, 0, sizeof(pml));
+	memset(&pml, 0, sizeof(pml));
 
 	/* convert origin and velocity to float values */
 	pml.origin[0] = pm->s.origin[0] * 0.125f;

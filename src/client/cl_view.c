@@ -175,7 +175,7 @@ V_TestEntities(void)
 	entity_t *ent;
 
 	r_numentities = 32;
-	Mem_Set(r_entities, 0, sizeof(entity_t) * MAX_ENTITIES);
+	memset(r_entities, 0, sizeof(entity_t) * MAX_ENTITIES);
 
 	for (i = 0; i < r_numentities; i++)
 	{
@@ -204,7 +204,7 @@ V_TestLights(void)
 	int i;
 
 	r_numdlights = 32;
-	Mem_Set(r_dlights, 0, sizeof(dlight_t) * MAX_DLIGHTS);
+	memset(r_dlights, 0, sizeof(dlight_t) * MAX_DLIGHTS);
 
 	for (i = 0; i < r_numdlights; i++)
 	{
@@ -493,12 +493,6 @@ V_RenderView(float stereo_separation)
 
 		V_ClearScene();
 
-		/* set refdef dimensions early so CL_CalcViewValues can use them */
-		cl.refdef.x = scr_vrect.x;
-		cl.refdef.y = scr_vrect.y;
-		cl.refdef.width = scr_vrect.width;
-		cl.refdef.height = scr_vrect.height;
-
 		/* build a refresh entity list and calc cl.sim*
 		   this also calls CL_CalcViewValues which loads
 		   v_forward, etc. */
@@ -586,11 +580,6 @@ V_RenderView(float stereo_separation)
 		qsort(cl.refdef.entities, cl.refdef.num_entities,
 				sizeof(cl.refdef.entities[0]), (int (*)(const void *, const void *))
 				entitycmpfnc);
-
-		cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
-				(float)cl.refdef.height);
-
-		R_RenderFrame(&cl.refdef);
 	} else if (cl.frame.valid && cl_paused->value && gl1_stereo->value) {
 		// We need to adjust the refdef in stereo mode when paused.
 		vec3_t tmp;
@@ -603,17 +592,16 @@ V_RenderView(float stereo_separation)
 		cl.refdef.vieworg[2] += 1.0/16;
 
 		cl.refdef.time = cl.time*0.001;
+	}
 
-		cl.refdef.x = scr_vrect.x;
-		cl.refdef.y = scr_vrect.y;
-		cl.refdef.width = scr_vrect.width;
-		cl.refdef.height = scr_vrect.height;
-
-		cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
+	cl.refdef.x = scr_vrect.x;
+	cl.refdef.y = scr_vrect.y;
+	cl.refdef.width = scr_vrect.width;
+	cl.refdef.height = scr_vrect.height;
+	cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
 				(float)cl.refdef.height);
 
-		R_RenderFrame(&cl.refdef);
-	}
+	R_RenderFrame(&cl.refdef);
 
 	if (cl_stats->value)
 	{

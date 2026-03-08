@@ -87,6 +87,7 @@ void MSG_WriteDir(sizebuf_t *sb, const vec3_t vector);
 void MSG_BeginReading(sizebuf_t *sb);
 
 /* Context-aware reading macros to trace overflows */
+// Revisar esto con IA
 int MSG_ReadChar_Ext(sizebuf_t *sb, const char *func, int line);
 int MSG_ReadByte_Ext(sizebuf_t *sb, const char *func, int line);
 int MSG_ReadShort_Ext(sizebuf_t *sb, const char *func, int line);
@@ -720,11 +721,13 @@ void Com_BeginRedirect(int target, char *buffer, int buffersize, void (*flush)(i
 void Com_EndRedirect(void);
 void Com_Printf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 void Com_DPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
-void DC_Debug(const char *fmt, ...);
 void Com_VPrintf(int print_level, const char *fmt, va_list argptr); /* print_level is PRINT_ALL or PRINT_DEVELOPER */
 void Com_MDPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 YQ2_ATTR_NORETURN_FUNCPTR void Com_Error(int code, const char *fmt, ...) PRINTF_ATTR(2, 3);
 YQ2_ATTR_NORETURN void Com_Quit(void);
+
+/* Debug function for Dreamcast */
+void DC_Debug(const char *fmt, ...);
 
 /* Ugly work around for unsupported
  * format specifiers unter mingw. */
@@ -860,9 +863,6 @@ qboolean StringList_IsInList(const stringlist_t *sl, const char *s);
 
 /* Adds s to the first free spot in the list, resizes if necessary */
 void StringList_Add(stringlist_t *sl, const char *s);
-
-/* Debug function for Dreamcast */
-void DC_Debug(const char *fmt, ...);
 
 #define StringList_Len(sl) (sl)->n
 #define StringList_Elem(sl, i) (sl)->lst[i]

@@ -95,6 +95,7 @@ CopyFile(char *src, char *dst)
 		return;
 	}
 
+	// TODO: cambiar esto a ZONE con IA
 	buffer = Mem_Alloc(65536);
 	if (!buffer) {
 		fclose(f1);
@@ -267,7 +268,7 @@ SV_WriteServerFile(qboolean autosave)
 	}
 
 	/* write the comment field */
-	Mem_Set(comment, 0, sizeof(comment));
+	memset(comment, 0, sizeof(comment));
 
 	if (!autosave)
 	{
@@ -309,7 +310,7 @@ SV_WriteServerFile(qboolean autosave)
 			continue;
 		}
 
-		Mem_Set(string, 0, sizeof(string));
+		memset(string, 0, sizeof(string));
 		Q_strlcpy(cvarname, var->name, sizeof(cvarname));
 		Q_strlcpy(string, var->string, sizeof(string));
 		fwrite(cvarname, 1, sizeof(cvarname), f);

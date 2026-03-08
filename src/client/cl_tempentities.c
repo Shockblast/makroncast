@@ -25,7 +25,6 @@
  */
 
 #include "header/client.h"
-#include "header/client.h"
 #include "sound/header/local.h"
 #include "../common/header/memory.h"
 
@@ -208,7 +207,7 @@ CL_AllocExplosion(void)
 	{
 		if (cl_explosions[i].type == ex_free)
 		{
-			Mem_Set(&cl_explosions[i], 0, sizeof(cl_explosions[i]));
+			memset(&cl_explosions[i], 0, sizeof(cl_explosions[i]));
 			return &cl_explosions[i];
 		}
 	}
@@ -226,7 +225,7 @@ CL_AllocExplosion(void)
 		}
 	}
 
-	Mem_Set(&cl_explosions[index], 0, sizeof(cl_explosions[index]));
+	memset(&cl_explosions[index], 0, sizeof(cl_explosions[index]));
 	return &cl_explosions[index];
 }
 
@@ -360,12 +359,12 @@ CL_ClearTEnts(void)
 			Sys_Error("CL_ClearTEnts: Failed to allocate TEnt arrays");
 	}
 
-	Mem_Set(cl_beams, 0, sizeof(beam_t) * MAX_BEAMS);
-	Mem_Set(cl_explosions, 0, sizeof(explosion_t) * MAX_EXPLOSIONS);
-	Mem_Set(cl_lasers, 0, sizeof(laser_t) * MAX_LASERS);
+	memset(cl_beams, 0, sizeof(beam_t) * MAX_BEAMS);
+	memset(cl_explosions, 0, sizeof(explosion_t) * MAX_EXPLOSIONS);
+	memset(cl_lasers, 0, sizeof(laser_t) * MAX_LASERS);
 	
-	Mem_Set(cl_heatbeams, 0, sizeof(beam_t) * MAX_BEAMS);
-	Mem_Set(cl_sustains, 0, sizeof(cl_sustains));
+	memset(cl_heatbeams, 0, sizeof(beam_t) * MAX_BEAMS);
+	memset(cl_sustains, 0, sizeof(cl_sustains));
 
 	CL_ClearTEntModelVars();
 	CL_ClearTEntSoundVars();
@@ -374,10 +373,10 @@ CL_ClearTEnts(void)
 void
 CL_ClearTEntModels(void)
 {
-	Mem_Set(cl_explosions, 0, sizeof(cl_explosions));
+	memset(cl_explosions, 0, sizeof(cl_explosions));
 
-	Mem_Set(cl_beams, 0, sizeof(cl_beams));
-	Mem_Set(cl_heatbeams, 0, sizeof(cl_heatbeams));
+	memset(cl_beams, 0, sizeof(cl_beams));
+	memset(cl_heatbeams, 0, sizeof(cl_heatbeams));
 
 	CL_ClearTEntModelVars();
 }
@@ -1405,7 +1404,7 @@ CL_AddBeams(void)
 		steps = (float)ceil(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
-		Mem_Set(&ent, 0, sizeof(ent));
+		memset(&ent, 0, sizeof(ent));
 
 		/* special case for lightning model .. if the real length
 		   is shorter than the model, flip it around & draw it
@@ -1598,7 +1597,7 @@ CL_AddHeatBeams(void)
 		steps = ceil(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
-		Mem_Set(&ent, 0, sizeof(ent));
+		memset(&ent, 0, sizeof(ent));
 
 		ent.model = b->model;
 		ent.flags = RF_FULLBRIGHT;
@@ -1635,7 +1634,7 @@ CL_AddExplosions(void)
 	float frac;
 	int f;
 
-	Mem_Set(&ent, 0, sizeof(ent));
+	memset(&ent, 0, sizeof(ent));
 
 	for (i = 0, ex = cl_explosions; i < MAX_EXPLOSIONS; i++, ex++)
 	{

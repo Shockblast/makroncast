@@ -127,12 +127,11 @@ static inline void sh4_sq_flush(const void *addr) {
 
  #define MAX_OSPATH 256
  #define LATCH_CVAR_SAVELENGTH 256
- #define Q2_DLL_EXPORTED
 
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 
 /* per-level limits */
-#define MAX_CLIENTS 32              /* absolute limit */
+#define MAX_CLIENTS 256             /* absolute limit */
 #define MAX_EDICTS 1024             /* must change protocol to increase more */
 #define MAX_LIGHTSTYLES 256
 #define MAX_MODELS 256              /* these are sent over the net as bytes */
@@ -245,8 +244,22 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s
 float anglemod(float a);
 float LerpAngle(float a1, float a2, float frac);
 
+// TODO: REVISAR AQUI con IA
 #define BACKFACE_EPSILON 0.01
 
+static inline int BOX_ON_PLANE_SIDE(const vec3_t emins, const vec3_t emaxs, const cplane_t *p)
+{
+	if (p->type >= 3)
+		return BoxOnPlaneSide(emins, emaxs, p);
+
+	if (p->dist <= emins[p->type])
+		return 1;
+
+	if (p->dist >= emaxs[p->type])
+		return 2;
+
+	return 3;
+}
 
 void ProjectPointOnPlane(vec3_t dst, const vec3_t p, const vec3_t normal);
 void PerpendicularVector(vec3_t dst, const vec3_t src);
