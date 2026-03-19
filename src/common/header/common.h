@@ -33,6 +33,7 @@
 #include "crc.h"
 #include "memory.h"
 #include "metrics.h"
+#include "zone.h"
 
 #define YQ2VERSION "8.61pre"
 #define BASEDIRNAME "baseq2"
@@ -116,7 +117,6 @@ void MSG_ReadDir(sizebuf_t *sb, vec3_t vector);
 
 void MSG_ReadData(sizebuf_t *sb, void *buffer, int size);
 
-
 /* ================================================================== */
 
 extern qboolean bigendien;
@@ -127,9 +127,6 @@ extern int BigLong(int l);
 extern int LittleLong(int l);
 extern float BigFloat(float l);
 extern float LittleFloat(float l);
-
-char *Q_ftos(float value, int precision);
-void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
 
 /* ================================================================== */
 
@@ -597,7 +594,7 @@ int CM_NumClusters(void);
 int CM_NumInlineModels(void);
 char *CM_EntityString(void);
 
-void CM_Init(void);
+/* creates a clipping hull for an arbitrary box */
 int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs);
 
 /* returns an ORed contents mask */
@@ -671,9 +668,6 @@ int FS_FOpenFile(const char *name, fileHandle_t *f, qboolean gamedir_only);
 void FS_FCloseFile(fileHandle_t f);
 int FS_Read(void *buffer, int size, fileHandle_t f);
 int FS_FRead(void *buffer, int size, int count, fileHandle_t f);
-void FS_FSeek(fileHandle_t f, long offset, int origin);
-long FS_FTell(fileHandle_t f);
-
 
 // returns the filename used to open f, but (if opened from pack) in correct case
 // returns NULL if f is no valid handle
@@ -726,13 +720,15 @@ void Com_MDPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 YQ2_ATTR_NORETURN_FUNCPTR void Com_Error(int code, const char *fmt, ...) PRINTF_ATTR(2, 3);
 YQ2_ATTR_NORETURN void Com_Quit(void);
 
-/* Debug function for Dreamcast */
-void DC_Debug(const char *fmt, ...);
-
 /* Ugly work around for unsupported
  * format specifiers unter mingw. */
+#ifdef WIN32
+#define YQ2_COM_PRId64 "%I64d"
+#define YQ2_COM_PRIdS "%Id"
+#else
 #define YQ2_COM_PRId64 "%ld"
 #define YQ2_COM_PRIdS "%zd"
+#endif
 
 // terminate yq2 (with Com_Error()) if VAR is NULL (after malloc() or similar)
 // and print message about it
@@ -778,6 +774,7 @@ extern int time_after_game;
 extern int time_before_ref;
 extern int time_after_ref;
 
+#include "zone.h"
 
 void Qcommon_Init(int argc, char **argv);
 void Qcommon_ExecConfigs(qboolean addEarlyCmds);
@@ -827,11 +824,16 @@ void Sys_UnloadGame(void);
 void Sys_GetWorkDir(char *buffer, size_t len);
 qboolean Sys_SetWorkDir(char *path);
 qboolean Sys_Realpath(const char *in, char *out, size_t size);
-void Sys_CpuPause(void);  // Platform-specific CPU pause/yield
 
+// Windows only (system.c)
+#ifdef _WIN32
+void Sys_RedirectStdout(void);
+void Sys_SetHighDPIMode(void);
+#endif
 
 // misc.c
 const char *Sys_GetBinaryDir(void);
+void Sys_SetupFPU(void);
 
 /* ======================================================================= */
 

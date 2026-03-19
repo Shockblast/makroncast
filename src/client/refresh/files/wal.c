@@ -62,7 +62,7 @@ LoadWal(const char *origname, imagetype_t type, loadimage_t load_image)
 		return NULL;
 	}
 
-	image = load_image(name, (byte *)mt + ofs, NULL,
+	image = load_image(name, (byte *)mt + ofs,
 		width, 0,
 		height, 0,
 		(size - ofs), type, 8);
@@ -184,7 +184,7 @@ LoadM32(const char *origname, imagetype_t type, loadimage_t load_image)
 		return NULL;
 	}
 
-	image = load_image(name, (byte *)mt + ofs, NULL,
+	image = load_image(name, (byte *)mt + ofs,
 		width, 0,
 		height, 0,
 		(size - ofs) / 4, type, 32);

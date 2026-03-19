@@ -243,7 +243,7 @@ scale2x(const byte *src, byte *dst, int width, int height)
 				in_buff ++;
 			}
 			// copy last line one more time
-			Mem_Copy(out_buff, out_buff - (width << 1), width << 1);
+			memcpy(out_buff, out_buff - (width << 1), width << 1);
 			out_buff += width << 1;
 		}
 	}
@@ -332,10 +332,10 @@ scale3x(const byte *src, byte *dst, int width, int height)
 				in_buff ++;
 			}
 			// copy last line one more time
-			Mem_Copy(out_buff, out_buff - (width * 3), width * 3);
+			memcpy(out_buff, out_buff - (width * 3), width * 3);
 			out_buff += width * 3;
 			// copy last line one more time
-			Mem_Copy(out_buff, out_buff - (width * 3), width * 3);
+			memcpy(out_buff, out_buff - (width * 3), width * 3);
 			out_buff += width * 3;
 		}
 	}

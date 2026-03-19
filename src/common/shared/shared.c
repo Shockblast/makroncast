@@ -28,10 +28,11 @@
 #include <dc/fmath.h>
 #include <dc/matrix.h>
 
+#ifndef _MSC_VER
 #include <strings.h>
+#endif
 
 #include "../header/shared.h"
-#include "../header/memory.h"
 
 #define DEG2RAD(a) (a * M_PI) / 180.0F
 
@@ -620,11 +621,9 @@ double sqrt(double x);
 vec_t
 VectorLength(const vec3_t v)
 {
-	return sqrtf(
-		(v[0] * v[0]) +
-		(v[1] * v[1]) +
-		(v[2] * v[2])
-	);
+	return sqrtf((v[0] * v[0]) +
+               (v[1] * v[1]) +
+	       (v[2] * v[2]));
 }
 
 void
@@ -983,7 +982,7 @@ Swap_Init(void)
 		_LittleLong = LongNoSwap;
 		_BigFloat = FloatSwap;
 		_LittleFloat = FloatNoSwap;
-		DC_Debug("Byte ordering: little endian\n\n");
+		Com_Printf("Byte ordering: little endian\n\n");
 	}
 	else
 	{
@@ -994,7 +993,7 @@ Swap_Init(void)
 		_LittleLong = LongSwap;
 		_BigFloat = FloatNoSwap;
 		_LittleFloat = FloatSwap;
-		DC_Debug("Byte ordering: big endian\n\n");
+		Com_Printf("Byte ordering: big endian\n\n");
 	}
 
 	if (LittleShort(swapTestShort) != 1)
@@ -1136,7 +1135,11 @@ Com_PageInMemory(const byte *buffer, int size)
 int
 Q_stricmp(const char *s1, const char *s2)
 {
+#ifdef _MSC_VER
+	return stricmp(s1, s2);
+#else
 	return strcasecmp(s1, s2);
+#endif
 }
 
 int
@@ -1376,10 +1379,10 @@ Q_strisnum(const char *s)
 	return true;
 }
 
-char *
+const char *
 Q_strchrs(const char *s, const char *chrs)
 {
-	char *hit;
+	const char *hit;
 
 	for (; *chrs != '\0'; chrs++)
 	{
@@ -1404,6 +1407,38 @@ Q_strchr0(const char *s, char c)
 	return (char *)s;
 }
 
+/*
+ * An unicode compatible fopen() Wrapper for Windows.
+ */
+#ifdef _WIN32
+#include <windows.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <errno.h>
+FILE *Q_fopen(const char *file, const char *mode)
+{
+	WCHAR wfile[MAX_OSPATH];
+	WCHAR wmode[16];
+
+	int len = MultiByteToWideChar(CP_UTF8, 0, file, -1, wfile, MAX_OSPATH);
+
+	if (len > 0)
+	{
+		if (MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 16) > 0)
+		{
+			// make sure it's a regular file and not a directory or sth, see #394
+			struct _stat buf;
+			int statret = _wstat(wfile, &buf);
+			if((statret == 0 && (buf.st_mode & _S_IFREG) != 0) || (statret == -1 && errno == ENOENT))
+			{
+				return _wfopen(wfile, wmode);
+			}
+		}
+	}
+
+	return NULL;
+}
+#else
 #include <sys/stat.h>
 #include <errno.h>
 FILE *Q_fopen(const char *file, const char *mode)
@@ -1418,6 +1453,7 @@ FILE *Q_fopen(const char *file, const char *mode)
 	}
 	return fopen(file, mode);
 }
+#endif
 
 int
 Q_sort_stricmp(const void *s1, const void *s2)
@@ -1591,7 +1627,6 @@ Info_ValueForKey(const char *s, const char *key)
 void
 Info_RemoveKey(char *s, const char *key)
 {
-	char *kstart;
 	size_t klen;
 
 	if (strchr(key, '\\'))
@@ -1603,6 +1638,7 @@ Info_RemoveKey(char *s, const char *key)
 
 	while (*s != '\0')
 	{
+		const char *kstart;
 		char *start;
 
 		start = s;

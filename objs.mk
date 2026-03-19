@@ -2,189 +2,191 @@
 # Makroncast Object Definitions
 # ----------
 
+YQUAKE2_SRC := $(YQUAKE2_FOLDER)/src
+
 # Backend / Dreamcast Specific
 DREAMCAST_OBJS_ := \
-	src/backends/dreamcast/main.o \
-	src/backends/dreamcast/system.o \
-	src/backends/dreamcast/misc.o \
-	src/backends/dreamcast/network.o
+	$(YQUAKE2_SRC)/backends/dreamcast/main.o \
+	$(YQUAKE2_SRC)/backends/dreamcast/system.o \
+	$(YQUAKE2_SRC)/backends/dreamcast/misc.o \
+	$(YQUAKE2_SRC)/backends/dreamcast/network.o
 
 # Common Jobs
 COMMON_OBJS_ := \
-	src/common/argproc.o \
-	src/common/clientserver.o \
-	src/common/cmdparser.o \
-	src/common/collision.o \
-	src/common/crc.o \
-	src/common/cvar.o \
-	src/common/filesystem.o \
-	src/common/frame.o \
-	src/common/glob.o \
-	src/common/md4.o \
-	src/common/memory.o \
-	src/common/metrics.o \
-	src/common/movemsg.o \
-	src/common/netchan.o \
-	src/common/pmove.o \
-	src/common/shared/rand.o \
-	src/common/shared/flash.o \
-	src/common/shared/shared.o
+	$(YQUAKE2_SRC)/common/argproc.o \
+	$(YQUAKE2_SRC)/common/clientserver.o \
+	$(YQUAKE2_SRC)/common/cmdparser.o \
+	$(YQUAKE2_SRC)/common/collision.o \
+	$(YQUAKE2_SRC)/common/crc.o \
+	$(YQUAKE2_SRC)/common/cvar.o \
+	$(YQUAKE2_SRC)/common/filesystem.o \
+	$(YQUAKE2_SRC)/common/frame.o \
+	$(YQUAKE2_SRC)/common/glob.o \
+	$(YQUAKE2_SRC)/common/md4.o \
+	$(YQUAKE2_SRC)/common/memory.o \
+	$(YQUAKE2_SRC)/common/metrics.o \
+	$(YQUAKE2_SRC)/common/movemsg.o \
+	$(YQUAKE2_SRC)/common/netchan.o \
+	$(YQUAKE2_SRC)/common/pmove.o \
+	$(YQUAKE2_SRC)/common/shared/rand.o \
+	$(YQUAKE2_SRC)/common/shared/flash.o \
+	$(YQUAKE2_SRC)/common/shared/shared.o
 
 # Game Code
 GAME_OBJS_ := \
-	src/game/g_ai.o \
-	src/game/g_chase.o \
-	src/game/g_combat.o \
-	src/game/g_cmds.o \
-	src/game/g_func.o \
-	src/game/g_items.o \
-	src/game/g_main.o \
-	src/game/g_misc.o \
-	src/game/g_monster.o \
-	src/game/g_phys.o \
-	src/game/g_spawn.o \
-	src/game/g_svcmds.o \
-	src/game/g_target.o \
-	src/game/g_trigger.o \
-	src/game/g_turret.o \
-	src/game/g_utils.o \
-	src/game/g_weapon.o \
-	src/game/monster/berserker/berserker.o \
-	src/game/monster/boss2/boss2.o \
-	src/game/monster/boss3/boss3.o \
-	src/game/monster/boss3/boss31.o \
-	src/game/monster/boss3/boss32.o \
-	src/game/monster/brain/brain.o \
-	src/game/monster/chick/chick.o \
-	src/game/monster/flipper/flipper.o \
-	src/game/monster/float/float.o \
-	src/game/monster/flyer/flyer.o \
-	src/game/monster/gladiator/gladiator.o \
-	src/game/monster/gunner/gunner.o \
-	src/game/monster/hover/hover.o \
-	src/game/monster/infantry/infantry.o \
-	src/game/monster/insane/insane.o \
-	src/game/monster/medic/medic.o \
-	src/game/monster/mutant/mutant.o \
-	src/game/monster/parasite/parasite.o \
-	src/game/monster/soldier/soldier.o \
-	src/game/monster/supertank/supertank.o \
-	src/game/monster/tank/tank.o \
-	src/game/monster/misc/move.o \
-	src/game/player/client.o \
-	src/game/player/hud.o \
-	src/game/player/trail.o \
-	src/game/player/view.o \
-	src/game/player/weapon.o \
-	src/game/savegame/savegame.o
+	$(YQUAKE2_SRC)/game/g_ai.o \
+	$(YQUAKE2_SRC)/game/g_chase.o \
+	$(YQUAKE2_SRC)/game/g_combat.o \
+	$(YQUAKE2_SRC)/game/g_cmds.o \
+	$(YQUAKE2_SRC)/game/g_func.o \
+	$(YQUAKE2_SRC)/game/g_items.o \
+	$(YQUAKE2_SRC)/game/g_main.o \
+	$(YQUAKE2_SRC)/game/g_misc.o \
+	$(YQUAKE2_SRC)/game/g_monster.o \
+	$(YQUAKE2_SRC)/game/g_phys.o \
+	$(YQUAKE2_SRC)/game/g_spawn.o \
+	$(YQUAKE2_SRC)/game/g_svcmds.o \
+	$(YQUAKE2_SRC)/game/g_target.o \
+	$(YQUAKE2_SRC)/game/g_trigger.o \
+	$(YQUAKE2_SRC)/game/g_turret.o \
+	$(YQUAKE2_SRC)/game/g_utils.o \
+	$(YQUAKE2_SRC)/game/g_weapon.o \
+	$(YQUAKE2_SRC)/game/monster/berserker/berserker.o \
+	$(YQUAKE2_SRC)/game/monster/boss2/boss2.o \
+	$(YQUAKE2_SRC)/game/monster/boss3/boss3.o \
+	$(YQUAKE2_SRC)/game/monster/boss3/boss31.o \
+	$(YQUAKE2_SRC)/game/monster/boss3/boss32.o \
+	$(YQUAKE2_SRC)/game/monster/brain/brain.o \
+	$(YQUAKE2_SRC)/game/monster/chick/chick.o \
+	$(YQUAKE2_SRC)/game/monster/flipper/flipper.o \
+	$(YQUAKE2_SRC)/game/monster/float/float.o \
+	$(YQUAKE2_SRC)/game/monster/flyer/flyer.o \
+	$(YQUAKE2_SRC)/game/monster/gladiator/gladiator.o \
+	$(YQUAKE2_SRC)/game/monster/gunner/gunner.o \
+	$(YQUAKE2_SRC)/game/monster/hover/hover.o \
+	$(YQUAKE2_SRC)/game/monster/infantry/infantry.o \
+	$(YQUAKE2_SRC)/game/monster/insane/insane.o \
+	$(YQUAKE2_SRC)/game/monster/medic/medic.o \
+	$(YQUAKE2_SRC)/game/monster/mutant/mutant.o \
+	$(YQUAKE2_SRC)/game/monster/parasite/parasite.o \
+	$(YQUAKE2_SRC)/game/monster/soldier/soldier.o \
+	$(YQUAKE2_SRC)/game/monster/supertank/supertank.o \
+	$(YQUAKE2_SRC)/game/monster/tank/tank.o \
+	$(YQUAKE2_SRC)/game/monster/misc/move.o \
+	$(YQUAKE2_SRC)/game/player/client.o \
+	$(YQUAKE2_SRC)/game/player/hud.o \
+	$(YQUAKE2_SRC)/game/player/trail.o \
+	$(YQUAKE2_SRC)/game/player/view.o \
+	$(YQUAKE2_SRC)/game/player/weapon.o \
+	$(YQUAKE2_SRC)/game/savegame/savegame.o
 
 # Client Jobs
 CLIENT_OBJS_ := \
-	src/client/cl_cin.o \
-	src/client/cl_console.o \
-	src/client/cl_download.o \
-	src/client/cl_effects.o \
-	src/client/cl_entities.o \
-	src/client/cl_image.o \
-	src/client/cl_input.o \
-	src/client/cl_inventory.o \
-	src/client/cl_keyboard.o \
-	src/client/cl_lights.o \
-	src/client/cl_main.o \
-	src/client/cl_memory.o \
-	src/client/cl_metrics.o \
-	src/client/cl_network.o \
-	src/client/cl_parse.o \
-	src/client/cl_particles.o \
-	src/client/cl_prediction.o \
-	src/client/cl_screen.o \
-	src/client/cl_tempentities.o \
-	src/client/cl_view.o \
-	src/client/menu/ui_main.o \
-	src/client/menu/ui_script.o \
-	src/client/input/maple.o \
-	src/client/vid/vid_dc_impl.o \
-	src/client/vid/vid.o
+	$(YQUAKE2_SRC)/client/cl_cin.o \
+	$(YQUAKE2_SRC)/client/cl_console.o \
+	$(YQUAKE2_SRC)/client/cl_download.o \
+	$(YQUAKE2_SRC)/client/cl_effects.o \
+	$(YQUAKE2_SRC)/client/cl_entities.o \
+	$(YQUAKE2_SRC)/client/cl_image.o \
+	$(YQUAKE2_SRC)/client/cl_input.o \
+	$(YQUAKE2_SRC)/client/cl_inventory.o \
+	$(YQUAKE2_SRC)/client/cl_keyboard.o \
+	$(YQUAKE2_SRC)/client/cl_lights.o \
+	$(YQUAKE2_SRC)/client/cl_main.o \
+	$(YQUAKE2_SRC)/client/cl_memory.o \
+	$(YQUAKE2_SRC)/client/cl_metrics.o \
+	$(YQUAKE2_SRC)/client/cl_network.o \
+	$(YQUAKE2_SRC)/client/cl_parse.o \
+	$(YQUAKE2_SRC)/client/cl_particles.o \
+	$(YQUAKE2_SRC)/client/cl_prediction.o \
+	$(YQUAKE2_SRC)/client/cl_screen.o \
+	$(YQUAKE2_SRC)/client/cl_tempentities.o \
+	$(YQUAKE2_SRC)/client/cl_view.o \
+	$(YQUAKE2_SRC)/client/menu/ui_main.o \
+	$(YQUAKE2_SRC)/client/menu/ui_script.o \
+	$(YQUAKE2_SRC)/client/input/maple.o \
+	$(YQUAKE2_SRC)/client/vid/vid_dc_impl.o \
+	$(YQUAKE2_SRC)/client/vid/vid.o
 
 # Server Jobs
 SERVER_OBJS_ := \
-	src/server/sv_cmd.o \
-	src/server/sv_conless.o \
-	src/server/sv_entities.o \
-	src/server/sv_game.o \
-	src/server/sv_init.o \
-	src/server/sv_main.o \
-	src/server/sv_save.o \
-	src/server/sv_send.o \
-	src/server/sv_user.o \
-	src/server/sv_world.o
+	$(YQUAKE2_SRC)/server/sv_cmd.o \
+	$(YQUAKE2_SRC)/server/sv_conless.o \
+	$(YQUAKE2_SRC)/server/sv_entities.o \
+	$(YQUAKE2_SRC)/server/sv_game.o \
+	$(YQUAKE2_SRC)/server/sv_init.o \
+	$(YQUAKE2_SRC)/server/sv_main.o \
+	$(YQUAKE2_SRC)/server/sv_save.o \
+	$(YQUAKE2_SRC)/server/sv_send.o \
+	$(YQUAKE2_SRC)/server/sv_user.o \
+	$(YQUAKE2_SRC)/server/sv_world.o
 
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
-		src/client/sound/snd_kos.o \
-		src/client/sound/adpcm.o \
-		src/client/sound/ogg.o \
-		src/client/sound/wave.o \
-		src/client/sound/sound.o
+		$(YQUAKE2_SRC)/client/sound/snd_kos.o \
+		$(YQUAKE2_SRC)/client/sound/adpcm.o \
+		$(YQUAKE2_SRC)/client/sound/ogg.o \
+		$(YQUAKE2_SRC)/client/sound/wave.o \
+		$(YQUAKE2_SRC)/client/sound/sound.o
 else
 	SOUND_OBJS_ := \
-		src/client/sound/s_null.o
+		$(YQUAKE2_SRC)/client/sound/s_null.o
 endif
 
 # Definition of Renderer Specific Objects
-ifeq ($(WITH_VIDEO), yes)
-	SOFT_REFRESH_OBJS_ := \
-		src/client/refresh/soft/sw_aclip.o \
-		src/client/refresh/soft/sw_alias.o \
-		src/client/refresh/soft/sw_bsp.o \
-		src/client/refresh/soft/sw_draw.o \
-		src/client/refresh/soft/sw_edge.o \
-		src/client/refresh/soft/sw_image.o \
-		src/client/refresh/soft/sw_light.o \
-		src/client/refresh/soft/sw_main.o \
-		src/client/refresh/soft/sw_misc.o \
-		src/client/refresh/soft/sw_model.o \
-		src/client/refresh/soft/sw_part.o \
-		src/client/refresh/soft/sw_poly.o \
-		src/client/refresh/soft/sw_polyset.o \
-		src/client/refresh/soft/sw_rast.o \
-		src/client/refresh/soft/sw_scan.o \
-		src/client/refresh/soft/sw_sprite.o \
-		src/client/refresh/soft/sw_surf.o
+SOFT_REFRESH_OBJS_ := \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_aclip.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_alias.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_bsp.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_draw.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_edge.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_image.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_light.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_main.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_misc.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_model.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_part.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_poly.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_polyset.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_rast.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_scan.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_sprite.o \
+	$(YQUAKE2_SRC)/client/refresh/soft/sw_surf.o
 
-	GL_REFRESH_OBJS_ := \
-		src/client/refresh/gl/gl_buffer.o \
-		src/client/refresh/gl/gl_draw.o \
-		src/client/refresh/gl/gl_image.o \
-		src/client/refresh/gl/gl_light.o \
-		src/client/refresh/gl/gl_lightmap.o \
-		src/client/refresh/gl/gl_main.o \
-		src/client/refresh/gl/gl_mesh.o \
-		src/client/refresh/gl/gl_misc.o \
-		src/client/refresh/gl/gl_model.o \
-		src/client/refresh/gl/gl_scrap.o \
-		src/client/refresh/gl/gl_surf.o \
-		src/client/refresh/gl/gl_warp.o \
-		src/client/refresh/gl/gl_kos.o \
-		src/client/refresh/gl/qgl.o
-else
-	SOFT_REFRESH_OBJS_ := \
-		src/client/vid/ref_null.o
-	GL_REFRESH_OBJS_ := \
-		src/client/vid/ref_null.o
-endif
+GL_REFRESH_OBJS_ := \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_buffer.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_draw.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_image.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_light.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_lightmap.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_main.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_mesh.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_misc.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_model.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_scrap.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_surf.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_warp.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/gl_kos.o \
+	$(YQUAKE2_SRC)/client/refresh/gl/qgl.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
-	src/client/refresh/files/palette.o \
-	src/client/refresh/files/common.o \
-	src/client/refresh/files/surf.o \
-	src/client/refresh/files/models.o \
-	src/client/refresh/files/pcx.o \
-	src/client/refresh/files/wal.o \
-	src/client/refresh/files/pvs.o \
-	src/client/refresh/files/stb.o
+	$(YQUAKE2_SRC)/client/refresh/files/palette.o \
+	$(YQUAKE2_SRC)/client/refresh/files/common.o \
+	$(YQUAKE2_SRC)/client/refresh/files/surf.o \
+	$(YQUAKE2_SRC)/client/refresh/files/models.o \
+	$(YQUAKE2_SRC)/client/refresh/files/pcx.o \
+	$(YQUAKE2_SRC)/client/refresh/files/wal.o \
+	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \
+	$(YQUAKE2_SRC)/client/refresh/files/stb.o
 
 # Composite lists
-CORE_OBJS_LIST = $(DREAMCAST_OBJS_) $(COMMON_OBJS_) $(CLIENT_OBJS_) $(GAME_OBJS_) $(SERVER_OBJS_) $(SOUND_OBJS_) $(REFRESH_FILES_OBJS_)
+CORE_OBJS_LIST = \
+	$(DREAMCAST_OBJS_) \
+	$(COMMON_OBJS_) \
+	$(CLIENT_OBJS_) \
+	$(GAME_OBJS_) \
+	$(SERVER_OBJS_) \
+	$(SOUND_OBJS_) \
+	$(REFRESH_FILES_OBJS_)

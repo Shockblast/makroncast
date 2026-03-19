@@ -89,8 +89,8 @@ cvar_t	*gl1_stereo_convergence;
 
 cvar_t *cl_vwep;
 
-client_static_t *cls_ptr = NULL;
-client_state_t *cl_ptr = NULL;
+client_static_t cls;
+client_state_t cl;
 
 /* initialize the entities array to at least this many entities */
 #define ALLOC_ENTITIES_MIN 32
@@ -98,7 +98,7 @@ client_state_t *cl_ptr = NULL;
 centity_t *cl_entities;
 int cl_numentities;
 
-entity_state_t *cl_parse_entities = NULL;
+entity_state_t cl_parse_entities[MAX_PARSE_ENTITIES];
 
 /*Evil hack against too many power screen and power
   shield impact sounds. For example if the player
@@ -672,6 +672,17 @@ CL_InitLocal(void)
 
 	cl_vwep = Cvar_Get("cl_vwep", "1", CVAR_ARCHIVE);
 
+#ifdef USE_CURL
+	cl_http_verifypeer = Cvar_Get("cl_http_verifypeer", "1", CVAR_ARCHIVE);
+	cl_http_proxy = Cvar_Get("cl_http_proxy", "", CVAR_ARCHIVE);
+	cl_http_filelists = Cvar_Get("cl_http_filelists", "1", 0);
+	cl_http_downloads = Cvar_Get("cl_http_downloads", "1", CVAR_ARCHIVE);
+	cl_http_max_connections = Cvar_Get("cl_http_max_connections", "4", 0);
+	cl_http_show_dw_progress = Cvar_Get("cl_http_show_dw_progress", "0", 0);
+	cl_http_bw_limit_rate = Cvar_Get("cl_http_bw_limit_rate", "0", 0);
+	cl_http_bw_limit_tmout = Cvar_Get("cl_http_bw_limit_tmout", "0", 0);
+#endif
+
 	/* register our commands */
 	Cmd_AddCommand("cmd", CL_ForwardToServer_f);
 	Cmd_AddCommand("pause", CL_Pause_f);
@@ -900,6 +911,14 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		}
 	}
 
+	// Run HTTP downloads more often while connecting.
+#ifdef USE_CURL
+	if (cls.state == ca_connected)
+	{
+		CL_RunHTTPDownloads();
+	}
+#endif
+
 	// Update input stuff.
 	if (packetframe || renderframe)
 	{
@@ -929,6 +948,11 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	{
 		CL_SendCmd();
 		CL_CheckForResend();
+
+		// Run HTTP downloads during game.
+#ifdef USE_CURL
+		CL_RunHTTPDownloads();
+#endif
 	}
 
 	if (renderframe)
@@ -979,6 +1003,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 						fprintf(log_stats_file, "0\n");
 					}
 				}
+
 				else
 				{
 					int now = Sys_Milliseconds();
@@ -1023,6 +1048,10 @@ CL_Init(void)
 
 	M_Init();
 
+#ifdef USE_CURL
+	CL_InitHTTPDownloads();
+#endif
+
 	cls.disable_screen = true; /* don't draw yet */
 
 	CL_InitLocal();
@@ -1045,6 +1074,9 @@ CL_Shutdown(void)
 
 	isdown = true;
 
+#ifdef USE_CURL
+	CL_HTTP_Cleanup(true);
+#endif
 
 	CL_WriteConfiguration();
 

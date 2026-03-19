@@ -1,0 +1,3 @@
+crear para:
+1. todos los mem* y alloc hacia los comandos de ramcast
+2. strcpy a q_strcpy seguro

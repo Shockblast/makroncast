@@ -28,7 +28,6 @@
  */
 
 #include "header/client.h"
-#include "../common/header/memory.h"
 
 void Key_ClearTyping(void);
 void IN_GetClipboardText(char *out, size_t n);
@@ -40,7 +39,7 @@ static cvar_t *cfg_unbindall;
  * key up events are sent even if in console mode
  */
 
-char (*key_lines)[MAXCMDLINE] = NULL;
+char key_lines[NUM_KEY_LINES][MAXCMDLINE];
 int key_linepos;
 int anykeydown;
 
@@ -223,7 +222,7 @@ static char *gamepadbtns[] =
 	"BTN_NORTH",
 	"BTN_BACK",
 	"BTN_GUIDE",
-	"BTN_START",
+	"",	// START
 	"STICK_LEFT",
 	"STICK_RIGHT",
 	"SHOULDR_LEFT",
@@ -252,7 +251,7 @@ static char *gamepadbtns[] =
 	"BTN_NORTH_ALT",
 	"BTN_BACK_ALT",
 	"BTN_GUIDE_ALT",
-	"BTN_START_ALT",
+	"",	// START ALT
 	"STICK_LEFT_ALT",
 	"STICK_RIGHT_ALT",
 	"SHOULDR_LEFT_ALT",
@@ -276,8 +275,6 @@ static char *gamepadbtns[] =
 	"TRIG_RIGHT_ALT"
 };
 
-#define NUM_GAMEPAD_BTNS (sizeof gamepadbtns / sizeof gamepadbtns[0])
-
 static char *gpbtns_face[] =
 {
 	// Xbox
@@ -285,9 +282,9 @@ static char *gpbtns_face[] =
 	"B",
 	"X",
 	"Y",
-	"VIEW",
+	"VIEW",	// BACK
 	"XBOX",
-	"MENU",
+	"",	// MENU / START
 	"LS",
 	"RS",
 	"LB",
@@ -297,9 +294,9 @@ static char *gpbtns_face[] =
 	"CIRCLE",
 	"SQUARE",
 	"TRIANGLE",
-	"CREATE",
+	"CREATE",	// SELECT
 	"PS",
-	"OPTIONS",
+	"",	// OPTIONS / START
 	"L3",
 	"R3",
 	"L1",
@@ -311,7 +308,7 @@ static char *gpbtns_face[] =
 	"X",
 	"-",
 	"HOME",
-	"+",
+	"",	// "+"
 	"L stick",
 	"R stick",
 	"L btn",
@@ -823,6 +820,7 @@ Key_Message(int key)
 static int
 Key_StringToKeynum(char *str)
 {
+	static const int num_gamepad_btns = ARRLEN(gamepadbtns);
 	keyname_t *kn;
 	int i;
 
@@ -844,7 +842,7 @@ Key_StringToKeynum(char *str)
 		}
 	}
 
-	for (i = 0; i < NUM_GAMEPAD_BTNS; i++)
+	for (i = 0; i < num_gamepad_btns; i++)
 	{
 		if (!Q_stricmp(str, gamepadbtns[i]))
 		{
@@ -958,8 +956,8 @@ Key_SetBinding(int keynum, char *binding)
 
 	/* allocate memory for new binding */
 	l = strlen(binding);
-	new = Z_TagMalloc(l + 1, TAG_UI);
-	Q_strlcpy(new, binding, l + 1);
+	new = Z_Malloc(l + 1);
+	strcpy(new, binding);
 	new[l] = 0;
 	keybindings[keynum] = new;
 }
@@ -1000,7 +998,7 @@ Key_Unbindall_f(void)
 	}
 }
 
-/* ugly hack, set in Cmd_ExecuteString() when mkq2.cfg is executed
+/* ugly hack, set in Cmd_ExecuteString() when yq2.cfg is executed
  * (=> default.cfg is done) */
 extern qboolean doneWithDefaultCfg;
 
@@ -1125,11 +1123,11 @@ Key_WriteConsoleHistory()
 
 	if (is_portable)
 	{
-		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetBinaryDir());
+		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetBinaryDir());
 	}
 	else
 	{
-		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetHomeDir());
+		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
 	}
 
 	FILE* f = Q_fopen(path, "w");
@@ -1173,11 +1171,11 @@ Key_ReadConsoleHistory()
 
 	if (is_portable)
 	{
-		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetBinaryDir());
+		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetBinaryDir());
 	}
 	else
 	{
-		Com_sprintf(path, sizeof(path), "%s/console_history.txt", Sys_GetHomeDir());
+		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
 	}
 
 	f = Q_fopen(path, "r");
@@ -1240,15 +1238,6 @@ void
 Key_Init(void)
 {
 	int i;
-
-	if (!key_lines)
-	{
-		DC_Debug("%s: Allocating key_lines (%d KB) from globals_island\n", __func__, (int)(sizeof(*key_lines) * NUM_KEY_LINES / 1024));
-		key_lines = Mem_IslandAlloc(globals_island, sizeof(*key_lines) * NUM_KEY_LINES);
-		if (!key_lines)
-			Sys_Error("Key_Init: Failed to allocate key_lines from globals_island");
-	}
-
 	for (i = 0; i < NUM_KEY_LINES; i++)
 	{
 		key_lines[i][0] = '\0';

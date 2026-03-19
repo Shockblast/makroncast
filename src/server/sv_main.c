@@ -25,13 +25,10 @@
  */
 
 #include "header/server.h"
-#include "../common/header/metrics.h"
-#include <errno.h>
-
 
 #define HEARTBEAT_SECONDS 300
 
-netadr_t *master_adr = NULL; /* address of group servers */
+netadr_t master_adr[MAX_MASTERS]; /* address of group servers */
 
 client_t *sv_client; /* current client */
 
@@ -101,7 +98,7 @@ SV_StatusString(void)
 	int statusLength;
 	int playerLength;
 
-	Q_strlcpy(status, Cvar_Serverinfo(), sizeof(status));
+	strcpy(status, Cvar_Serverinfo());
 	Q_strlcat(status, "\n", sizeof(status));
 	statusLength = (int)strlen(status);
 
@@ -120,7 +117,7 @@ SV_StatusString(void)
 				break; /* can't hold any more */
 			}
 
-			Q_strlcpy(status + statusLength, player, sizeof(status) - statusLength);
+			strcpy(status + statusLength, player);
 			statusLength += playerLength;
 		}
 	}
@@ -313,6 +310,7 @@ SV_CheckTimeouts(void)
 /*
  * This has to be done before the world logic, because
  * player processing happens outside RunWorldFrame
+ * TODO: Pedir a IA un override para rescatar este codigo
  */
 void
 SV_PrepWorldFrame(void)
@@ -332,10 +330,12 @@ SV_PrepWorldFrame(void)
 static void
 SV_RunGameFrame(void)
 {
+#ifndef DEDICATED_ONLY
 	if (host_speeds->value)
 	{
 		time_before_game = Sys_Milliseconds();
 	}
+#endif
 
 	/* we always need to bump framenum, even if we
 	   don't run the world, otherwise the delta
@@ -361,10 +361,12 @@ SV_RunGameFrame(void)
 		}
 	}
 
+#ifndef DEDICATED_ONLY
 	if (host_speeds->value)
 	{
 		time_after_game = Sys_Milliseconds();
 	}
+#endif
 }
 
 int
@@ -386,16 +388,15 @@ SV_Optimizations(void)
 void
 SV_Frame(int usec)
 {
-	Metrics_Begin("SV_Frame");
 	int opt_sendrate;
-	/* get information from the world */
 
+#ifndef DEDICATED_ONLY
 	time_before_game = time_after_game = 0;
+#endif
 
 	/* if server is not active, do nothing */
 	if (!svs.initialized)
 	{
-		Metrics_End();
 		return;
 	}
 
@@ -435,7 +436,6 @@ SV_Frame(int usec)
 		}
 
 		NET_Sleep(sv.time - svs.realtime);
-		Metrics_End();
 		return;
 	}
 
@@ -465,7 +465,6 @@ SV_Frame(int usec)
 
 	/* clear teleport flags, etc for next frame */
 	SV_PrepWorldFrame();
-	Metrics_End();
 }
 
 /*
@@ -603,28 +602,6 @@ SV_UserinfoChanged(client_t *cl)
 void
 SV_Init(void)
 {
-	if (!master_adr)
-	{
-		DC_Debug("SV_Init: Allocating master_adr (%db) from globals_island\n", 
-				 (int)(MAX_MASTERS * sizeof(netadr_t)));
-		master_adr = Mem_IslandAlloc(globals_island, MAX_MASTERS * sizeof(netadr_t));
-		if (!master_adr)
-			Sys_Error("SV_Init: Failed to allocate master_adr from globals_island");
-		Mem_Zero(master_adr, MAX_MASTERS * sizeof(netadr_t));
-	}
-
-	if (!sv_ptr)
-	{
-		DC_Debug("SV_Init: Allocating sv and svs (%db) from globals_island\n", 
-				 (int)(sizeof(server_t) + sizeof(server_static_t)));
-		sv_ptr = Mem_IslandAlloc(globals_island, sizeof(server_t));
-		svs_ptr = Mem_IslandAlloc(globals_island, sizeof(server_static_t));
-		if (!sv_ptr || !svs_ptr)
-			Sys_Error("SV_Init: Failed to allocate sv/svs from globals_island");
-		Mem_Zero(sv_ptr, sizeof(server_t));
-		Mem_Zero(svs_ptr, sizeof(server_static_t));
-	}
-
 	SV_InitOperatorCommands();
 
 	sv_optimize_sp_loadtime = Cvar_Get("sv_optimize_sp_loadtime", "15", 0);

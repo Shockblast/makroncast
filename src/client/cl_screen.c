@@ -26,7 +26,6 @@
  */
 
 #include "header/client.h"
-#include "../common/header/memory.h"
 
 static float scr_con_current; /* aproaches scr_conlines at scr_conspeed */
 static float scr_conlines; /* 0.0 to 1.0 lines of console to display */
@@ -67,6 +66,9 @@ static int crosshair_width, crosshair_height;
 
 extern cvar_t *cl_showfps;
 extern cvar_t *crosshair_scale;
+extern cvar_t *crosshair_color_r;
+extern cvar_t *crosshair_color_g;
+extern cvar_t *crosshair_color_b;
 extern cvar_t *cl_showspeed;
 extern float GetPlayerSpeed(float *, float *);
 
@@ -122,7 +124,7 @@ typedef struct
 } graphsamp_t;
 
 static int current;
-static graphsamp_t *values = NULL;
+static graphsamp_t values[2024];
 
 void
 SCR_DebugGraph(float value, int color)
@@ -259,8 +261,8 @@ SCR_DrawCenterString(void)
 	int x, y;
 	int remaining;
 	float scale;
-	const int char_unscaled_width  = 8;
-	const int char_unscaled_height = 8;
+    const int char_unscaled_width  = 8;
+    const int char_unscaled_height = 8;
 
 	/* the finale prints the characters one at a time */
 	remaining = 9999;
@@ -447,15 +449,6 @@ SCR_Init(void)
 	Cmd_AddCommand("sizeup", SCR_SizeUp_f);
 	Cmd_AddCommand("sizedown", SCR_SizeDown_f);
 	Cmd_AddCommand("sky", SCR_Sky_f);
-	
-	if (!values)
-	{
-		DC_Debug("%s: Allocating debuggraph values (%d KB) from globals_island\n", __func__, (int)(sizeof(graphsamp_t) * 2024 / 1024));
-		values = Mem_IslandAlloc(globals_island, sizeof(graphsamp_t) * 2024);
-		if (!values)
-			Sys_Error("SCR_Init: Failed to allocate debuggraph values from globals_island");
-		Mem_Zero(values, sizeof(graphsamp_t) * 2024);
-	}
 
 	scr_initialized = true;
 }
@@ -1654,7 +1647,6 @@ SCR_Framecounter(void)
 	}
 }
 
-
 // ----
 /*
  * This is called every frame, and can also be called
@@ -1663,7 +1655,6 @@ SCR_Framecounter(void)
 void
 SCR_UpdateScreen(void)
 {
-	Metrics_Begin("SCR_UpdateScreen");
 	int numframes;
 	int i;
 	float separation[2] = {0, 0};
@@ -1678,13 +1669,12 @@ SCR_UpdateScreen(void)
 			cls.disable_screen = 0;
 			Com_Printf("Loading plaque timed out.\n");
 		}
-		Metrics_End();
+
 		return;
 	}
 
 	if (!scr_initialized || !con.initialized)
 	{
-		Metrics_End();
 		return; /* not initialized yet */
 	}
 
@@ -1852,7 +1842,7 @@ SCR_ClampScale(float scale)
 static float
 SCR_GetDefaultScale(void)
 {
-	int i = viddef.width / 320;
+	int i = viddef.width / 640;
 	int j = viddef.height / 240;
 
 	if (i > j)
@@ -1897,9 +1887,14 @@ SCR_DrawCrosshair(void)
 		scale = SCR_ClampScale(crosshair_scale->value);
 	}
 
-	Draw_PicScaled(scr_vrect.x + (scr_vrect.width - crosshair_width * scale) / 2,
+	float color[3];
+	color[0] = crosshair_color_r->value;
+	color[1] = crosshair_color_g->value;
+	color[2] = crosshair_color_b->value;
+
+	Draw_PicScaledCol(scr_vrect.x + (scr_vrect.width - crosshair_width * scale) / 2,
 			scr_vrect.y + (scr_vrect.height - crosshair_height * scale) / 2,
-			crosshair_pic, scale);
+			crosshair_pic, scale, color);
 }
 
 float

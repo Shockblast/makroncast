@@ -25,7 +25,6 @@
  */
 
 #include "../ref_shared.h"
-#include "../../../common/header/memory.h"
 
 // Fix Jennell Jaquays' name in the Quitscreen
 // this is 98x11 pixels, each value an index
@@ -111,7 +110,7 @@ fixQuitScreen(byte* px)
 	px += 188; // to colum 188
 	for(r=0; r<11; ++r)
 	{
-		Mem_Copy(px, quitscreenfix+qsIdx, 98);
+		memcpy(px, quitscreenfix+qsIdx, 98);
 		qsIdx += 98;
 		px += 320;
 	}
@@ -152,22 +151,19 @@ PCX_RLE_Decode(byte *pix, byte *pix_max, const byte *raw, const byte *raw_max,
 			runLength = 1;
 		}
 
-		if ((pix + x + runLength) > pix_max)
+		while (runLength-- > 0)
 		{
-			// not enough space for the whole run
-			*image_issues = true;
-			return raw;
+			if (pix_max <= (pix + x))
+			{
+				// no place for write
+				*image_issues = true;
+				return raw;
+			}
+			else
+			{
+				pix[x++] = dataByte;
+			}
 		}
-
-		if (runLength == 1)
-		{
-			pix[x] = dataByte;
-		}
-		else
-		{
-			Mem_Set(pix + x, dataByte, runLength);
-		}
-		x += runLength;
 	}
 	return raw;
 }
@@ -227,7 +223,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		*bitsPerPixel = 32;
 	}
 
-	out = Z_TagMalloc(full_size, TAG_RENDER_STATIC);
+	out = malloc(full_size);
 	if (!out)
 	{
 		Com_Printf("%s: Can't allocate for %s\n", __func__, name);
@@ -260,10 +256,10 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		/* clean image alpha */
-		Mem_Set(pix, 255, full_size);
+		memset(pix, 255, full_size);
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
-		line = Z_TagMalloc(linesize, TAG_TEMP);
+		line = malloc(linesize);
 
 		for (y = 0; y <= pcx_height; y++, pix += (pcx_width + 1) * 4)
 		{
@@ -281,7 +277,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			}
 		}
 
-		Z_Free(line);
+		free(line);
 	}
 	else if (pcx->bits_per_pixel == 1)
 	{
@@ -290,19 +286,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
+			*palette = malloc(768);
 
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				Z_Free(out);
+				free(out);
 				return;
 			}
 
-			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
+			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = Z_TagMalloc(bytes_per_line * pcx->color_planes, TAG_TEMP);
+		line = malloc(bytes_per_line * pcx->color_planes);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -326,7 +322,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 				pix[x] = v;
 			}
 		}
-		Z_Free(line);
+		free(line);
 	}
 	else if (pcx->color_planes == 1 && pcx->bits_per_pixel == 8)
 	{
@@ -335,18 +331,18 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
+			*palette = malloc(768);
 
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				Z_Free(out);
+				free(out);
 				return;
 			}
 
 			if (len > 768)
 			{
-				Mem_Copy(*palette, (byte *)pcx + len - 768, 768);
+				memcpy(*palette, (byte *)pcx + len - 768, 768);
 
 				if ((((byte *)pcx)[len - 769] != 0x0C))
 				{
@@ -366,16 +362,16 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1);
-		line = Z_TagMalloc(linesize, TAG_TEMP);
+		line = malloc(linesize);
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
 			data = PCX_RLE_Decode(line, line + linesize,
 				data, (byte *)pcx + len,
 				bytes_per_line, &image_issues);
 			/* copy only visible part */
-			Mem_Copy(pix, line, pcx_width + 1);
+			memcpy(pix, line, pcx_width + 1);
 		}
-		Z_Free(line);
+		free(line);
 	}
 	else if (pcx->color_planes == 1 &&
 		(pcx->bits_per_pixel == 2 || pcx->bits_per_pixel == 4))
@@ -386,19 +382,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		if (palette)
 		{
-			*palette = Z_TagMalloc(768, TAG_RENDER_STATIC);
+			*palette = malloc(768);
 
 			if (!(*palette))
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
-				Z_Free(out);
+				free(out);
 				return;
 			}
 
-			Mem_Copy(*palette, pcx->palette, sizeof(pcx->palette));
+			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = Z_TagMalloc(bytes_per_line, TAG_TEMP);
+		line = malloc(bytes_per_line);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -427,13 +423,13 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			}
 		}
 
-		Z_Free(line);
+		free(line);
 	}
 	else
 	{
 		Com_Printf("%s: Bad pcx file %s: planes: %d, bits: %d\n",
 			__func__, name, pcx->color_planes, pcx->bits_per_pixel);
-		Z_Free(*pic);
+		free(*pic);
 		*pic = NULL;
 	}
 
@@ -448,7 +444,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 	{
 		Com_DPrintf("%s: %s file was malformed\n",
 			__func__, name);
-		Z_Free(*pic);
+		free(*pic);
 		*pic = NULL;
 	}
 
@@ -487,7 +483,7 @@ LoadPCX(const char *origname, byte **pic, byte **palette, int *width, int *heigh
 	PCX_Decode(filename, raw, len, pic, palette, width, height, bitsPerPixel);
 
 	if(*pic && *bitsPerPixel == 8 && width && height
-		&& *width == 319 && *height == 239
+		&& *width == 320 && *height == 240
 		&& Q_strcasecmp(filename, "pics/quit.pcx") == 0
 		&& Com_BlockChecksum(raw, len) == 3329419434u)
 	{
@@ -575,5 +571,5 @@ GetPCXPalette (byte **colormap, unsigned *d_8to24table)
 
 	d_8to24table[255] &= LittleLong(0xffffff);	// 255 is transparent
 
-	Z_Free (pal);
+	free (pal);
 }

@@ -140,6 +140,9 @@ Qcommon_Mainloop(void)
 				Sys_Nanosleep(5000);
 			}
 		}
+#else
+		Sys_Nanosleep(850000);
+#endif
 
 		newtime = Sys_Microseconds();
 
@@ -153,7 +156,6 @@ Qcommon_Mainloop(void)
 
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
-	DC_Debug("Qcommon_ExecConfigs: gameStartUp=%d\n", gameStartUp);
 	Cbuf_AddText("exec default.cfg\n");
 	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
@@ -165,9 +167,7 @@ void Qcommon_ExecConfigs(qboolean gameStartUp)
 		Cbuf_AddEarlyCommands(true);
 	}
 
-	DC_Debug("Qcommon_ExecConfigs: Calling Cbuf_Execute...\n");
 	Cbuf_Execute();
-	DC_Debug("Qcommon_ExecConfigs: Cbuf_Execute done.\n");
 }
 
 static qboolean checkForHelp(int argc, char **argv)
@@ -256,11 +256,9 @@ Qcommon_Init(int argc, char **argv)
 
 	// The filesystems needs to be initialized after the cvars.
 	FS_InitFilesystem();
-	DC_Debug("Qcommon_Init: FS_InitFilesystem done.\n");
 
 	// Add and execute configuration files.
 	Qcommon_ExecConfigs(true);
-	DC_Debug("Qcommon_Init: Qcommon_ExecConfigs done.\n");
 
 	// Zone malloc statistics.
 	Cmd_AddCommand("z_stats", Z_Stats_f);
@@ -285,7 +283,7 @@ Qcommon_Init(int argc, char **argv)
 	cl_async = Cvar_Get("cl_async", "1", CVAR_ARCHIVE);
 	cl_timedemo = Cvar_Get("timedemo", "0", 0);
 	dedicated = Cvar_Get("dedicated", "0", CVAR_NOSET);
-	vid_maxfps = Cvar_Get("vid_maxfps", "60", CVAR_ARCHIVE);
+	vid_maxfps = Cvar_Get("vid_maxfps", "300", CVAR_ARCHIVE);
 	host_speeds = Cvar_Get("host_speeds", "0", 0);
 	log_stats = Cvar_Get("log_stats", "0", 0);
 	showtrace = Cvar_Get("showtrace", "0", 0);
@@ -449,10 +447,10 @@ Qcommon_Frame(int usec)
 	/* We can render 1000 frames at maximum, because the minimum
 	   frametime of the client is 1 millisecond. And of course we
 	   need to render something, the framerate can never be less
-	   then 1. Cap vid_maxfps between 1 and 120. */
-	if (vid_maxfps->value > 120 || vid_maxfps->value < 1)
+	   then 1. Cap vid_maxfps between 1 and 999. */
+	if (vid_maxfps->value > 999 || vid_maxfps->value < 1)
 	{
-		Cvar_SetValue("vid_maxfps", 120);
+		Cvar_SetValue("vid_maxfps", 999);
 	}
 
 	if (cl_maxfps->value > 250)
@@ -634,6 +632,10 @@ Qcommon_Shutdown(void)
 {
 	FS_ShutdownFilesystem();
 	Cvar_Fini();
+
+#ifndef DEDICATED_ONLY
 	Key_Shutdown();
+#endif
+
 	Cmd_Shutdown();
 }
