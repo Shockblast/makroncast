@@ -57,22 +57,22 @@ mem_island_t hunk_island;
 static void *hunk_last_mark = NULL;
 
 void *Hunk_Begin_f(size_t maxsize) {
-    // Return current position as marker
-    hunk_last_mark = Mem_IslandAlloc(hunk_island, 0);
-    return hunk_last_mark;
+	// Return current position as marker
+	hunk_last_mark = Mem_IslandAlloc(hunk_island, 0);
+	return hunk_last_mark;
 }
 
 void *Hunk_Alloc_f(size_t size) {
-    void *ptr = Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size));
-    if (!ptr) {
-        Com_Error(ERR_FATAL, "Hunk_Alloc: Island full! Required: %zu, Available: %zu", 
-                  size, Mem_GetIslandFree(TAG_MAP));
-    }
-    return ptr;
+	void *ptr = Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size));
+	if (!ptr) {
+		Com_Error(ERR_FATAL, "Hunk_Alloc: Island full! Required: %zu, Available: %zu", 
+				  size, Mem_GetIslandFree(TAG_MAP));
+	}
+	return ptr;
 }
 
 size_t Hunk_End_f(void) {
-    if (!hunk_last_mark) return 0;
-    void *current = Mem_IslandAlloc(hunk_island, 0);
-    return (size_t)((uintptr_t)current - (uintptr_t)hunk_last_mark);
+	if (!hunk_last_mark) return 0;
+	void *current = Mem_IslandAlloc(hunk_island, 0);
+	return (size_t)((uintptr_t)current - (uintptr_t)hunk_last_mark);
 }

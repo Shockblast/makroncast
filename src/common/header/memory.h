@@ -64,6 +64,26 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
 #define Z_FreeTags(tag)					Mem_FreeTag(tag)
 
 /*
+ * Standard C Memory Wrappers (Redirect to ramcast for centralized control)
+ */
+#undef malloc
+#undef calloc
+#undef free
+#undef realloc
+#undef memset
+#undef memcpy
+#undef memmove
+
+#define malloc(s)       Mem_Alloc(s)
+#define calloc(n,s)     Mem_Calloc(n,s)
+#define free(p)         Mem_Free(p)
+#define realloc(p,s)    Mem_Realloc(p,s)
+#define memset(d,v,c)   Mem_Set(d,v,c)
+#define memcpy(d,s,c)   Mem_Copy(d,s,c)
+#define memmove(d,s,c)  Mem_Move(d,s,c)
+#define strdup(s)       Mem_StrDup(s)
+
+/*
  * Hunk Wrappers (Optimized for Dreamcast Sequential Islands)
  */
 void *Hunk_Begin_f(size_t maxsize);

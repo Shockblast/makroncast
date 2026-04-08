@@ -11,19 +11,19 @@
 
 
 // Makroncast / Yamagi compatibility layer
-#define UI_Malloc(s)		Z_TagMalloc(s, TAG_UI)
-// #define UI_Mallocz(s)	   Z_TagMalloc(s, TAG_GAME); memset(s, 0, sizeof(*s)) // INVALID MACRO
+#define UI_Malloc(s) Z_TagMalloc(s, TAG_UI)
+// #define UI_Mallocz(s) Z_TagMalloc(s, TAG_GAME); memset(s, 0, sizeof(*s)) // INVALID MACRO
 static inline void *UI_Mallocz(size_t size) {
 	void *ptr = Z_TagMalloc(size, TAG_UI);
 	if (ptr) Mem_Set(ptr, 0, size);
 	return ptr;
 }
-#define UI_CopyString(s)	CopyString(s) // Use Yamagi's CopyString or implement a wrapper
+#define UI_CopyString(s) CopyString(s) // Use Yamagi's CopyString or implement a wrapper
 
 #define MIN_MENU_ITEMS  64
 #define MAX_MENU_ITEMS  256
 
-#define UI_DEFAULT_FILE	 "mkdc.menu"
+#define UI_DEFAULT_FILE "mkdc.menu"
 
 // Define color_t if not present in client.h
 typedef union {
@@ -63,10 +63,10 @@ typedef enum {
 #endif
 
 #define QMF_LEFT_JUSTIFY	BIT(0)
-#define QMF_GRAYED		  BIT(1)
-#define QMF_NUMBERSONLY	 BIT(2)
+#define QMF_GRAYED			BIT(1)
+#define QMF_NUMBERSONLY		BIT(2)
 #define QMF_HASFOCUS		BIT(3)
-#define QMF_HIDDEN		  BIT(4)
+#define QMF_HIDDEN			BIT(4)
 #define QMF_DISABLED		BIT(5)
 #define QMF_CUSTOM_COLOR	BIT(6)
 #define QMF_CLAMP			BIT(7)

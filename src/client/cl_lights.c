@@ -53,78 +53,6 @@ CL_ClearLightStyles(void)
 	lastofs = -1;
 }
 
-void
-CL_RunLightStyles(void)
-{
-	int ofs;
-	int i;
-	clightstyle_t *ls;
-
-	ofs = cl.time / 100;
-
-	if (ofs == lastofs)
-	{
-		return;
-	}
-
-	lastofs = ofs;
-
-	for (i = 0, ls = cl_lightstyle; i < MAX_LIGHTSTYLES; i++, ls++)
-	{
-		if (!ls->length)
-		{
-			ls->value[0] = ls->value[1] = ls->value[2] = 1.0;
-			continue;
-		}
-
-		if (ls->length == 1)
-		{
-			ls->value[0] = ls->value[1] = ls->value[2] = ls->map[0];
-		}
-
-		else
-		{
-			ls->value[0] = ls->value[1] = ls->value[2] = ls->map[ofs % ls->length];
-		}
-	}
-}
-
-void
-CL_SetLightstyle(int i)
-{
-	char *s;
-	int j, k;
-
-	s = cl.configstrings[i + CS_LIGHTS];
-
-	j = (int)strlen(s);
-	cl_lightstyle[i].length = j;
-
-	for (k = 0; k < j; k++)
-	{
-		cl_lightstyle[i].map[k] = (float)(s[k] - 'a') / (float)('m' - 'a');
-	}
-}
-
-void
-CL_AddLightStyles(void)
-{
-	int i;
-	clightstyle_t *ls;
-
-	for (i = 0, ls = cl_lightstyle; i < MAX_LIGHTSTYLES; i++, ls++)
-	{
-		V_AddLightStyle(i, ls->value[0], ls->value[1], ls->value[2]);
-	}
-}
-
-cdlight_t cl_dlights[MAX_DLIGHTS];
-
-void
-CL_ClearDlights(void)
-{
-	memset(cl_dlights, 0, sizeof(cl_dlights));
-}
 
 // TODO revisar esto con IA (doble for vs yquake2)
 cdlight_t *
@@ -147,7 +75,7 @@ CL_AllocDlight(int key)
 		}
 	}
 
-	/* then look for anything else that is dead */
+	/* then look for anything else */
 	dl = cl_dlights;
 
 	for (i = 0; i < MAX_DLIGHTS; i++, dl++)
@@ -176,19 +104,6 @@ CL_AllocDlight(int key)
 	dl->key = key;
 
 	return dl;
-}
-
-void
-CL_NewDlight(int key, float x, float y, float z, float radius, float time)
-{
-	cdlight_t *dl;
-
-	dl = CL_AllocDlight(key);
-	dl->origin[0] = x;
-	dl->origin[1] = y;
-	dl->origin[2] = z;
-	dl->radius = radius;
-	dl->die = cl.time + time;
 }
 
 void
@@ -221,25 +136,6 @@ CL_RunDLights(void)
 		{
 			dl->radius = 0;
 		}
-	}
-}
-
-void
-CL_AddDLights(void)
-{
-	int i;
-	cdlight_t *dl;
-
-	dl = cl_dlights;
-
-	for (i = 0; i < MAX_DLIGHTS; i++, dl++)
-	{
-		if (!dl->radius)
-		{
-			continue;
-		}
-
-		V_AddLight(dl->origin, dl->radius, dl->color[0], dl->color[1], dl->color[2]);
 	}
 }
 

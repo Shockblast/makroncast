@@ -837,7 +837,7 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
 	/* if we can't figure it out, they're male */
 	if (!model[0])
 	{
-		Q_strlcpy(model, "male", sizeof(model));
+		strcpy(model, "male");
 	}
 
 	/* see if we already know of the model specific sound */
@@ -1826,11 +1826,5 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 
 		VectorCopy(lerp_origin, org);
 	}
-}
-
-void
-S_FreeAllSounds(void)
-{
-	/* Dreamcast: Handled by sound drivers or null driver */
 }
 

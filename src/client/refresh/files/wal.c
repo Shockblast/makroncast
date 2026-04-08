@@ -120,7 +120,7 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 	const byte *src = (byte *)mt + ofs;
 	unsigned int *dst;
 
-	image_buffer = Z_TagMalloc(num_pixels * 4, TAG_TEMP);
+	image_buffer = malloc(num_pixels * 4);
 	dst = (unsigned int *)image_buffer;
 
 	for(i = 0; i < num_pixels; i++)
@@ -134,7 +134,7 @@ LoadM8(const char *origname, imagetype_t type, loadimage_t load_image)
 		width, 0,
 		height, 0,
 		num_pixels, type, 32);
-	Z_Free(image_buffer);
+	free(image_buffer);
 
 	ri.FS_FreeFile((void *)mt);
 

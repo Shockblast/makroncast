@@ -32,10 +32,7 @@
 #include "../header/keyboard.h"
 
 // --------
-// Screenshots
-// -----------
 
-// --------
 // Screenshots
 // -----------
 
@@ -407,10 +404,12 @@ VID_Init(void)
 	// Console variables
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
-	vid_renderer = Cvar_Get("vid_renderer", "soft", CVAR_ARCHIVE);
+	vid_renderer = Cvar_Get("vid_renderer", "gl1", CVAR_ARCHIVE);
 
 	// Commands
 	Cmd_AddCommand("vid_restart", VID_Restart_f);
+	Cmd_AddCommand("vid_listmodes", VID_ListModes_f);
+	Cmd_AddCommand("r_listmodes", VID_ListModes_f); // more consistent with r_mode
 
 	// Initializes the video backend. This is NOT the renderer
 	// itself, just the client side support stuff!

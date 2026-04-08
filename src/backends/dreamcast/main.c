@@ -31,8 +31,6 @@
 #include <string.h>
 
 #include "../../common/header/common.h"
-#include "../../common/header/metrics.h"
-#include "../../common/header/memory.h"
 
 /* Global Memory Islands are now defined in common/memory.c */
 

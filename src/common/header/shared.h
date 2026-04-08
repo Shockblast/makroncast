@@ -46,41 +46,82 @@ typedef unsigned char byte;
  #define NULL ((void *)0)
 #endif
 
-// stuff to align variables/arrays and for noreturn
-#include <kos/cdefs.h>
-#include <ramcast.h>
+// alignment, malloc and noreturn attributes
+#ifdef __dreamcast__
+	#include <kos/cdefs.h>
+	#include <ramcast.h>
 
-#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
-#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
-#define YQ2_ATTR_NORETURN			__noreturn
-#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
-#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
-#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
+	#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
+	#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
+	#define YQ2_ATTR_NORETURN			__noreturn
+	#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
+	#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
+	#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
 
-/* Generic alignment macros using ramcast standards */
-#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
-#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
-#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
+	/* Generic alignment macros using ramcast standards */
+	#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
+	#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
+	#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
+
+	// SH-4 Prefetch Helper
+	// Fetches the 32-byte cache line containing 'addr' into the operand cache.
+	static inline void sh4_prefetch(const void *addr) {
+		ram_pref(addr);
+	}
+
+	// SH-4 Store Queue Flush Helper
+	// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
+	static inline void sh4_sq_flush(const void *addr) {
+		// Note: ram_sq_flush handles physical mapping; here we maintain 
+		// compatibility with code expecting a direct SQ-area flush.
+		__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
+	}
+#else
+	#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L // C11 or newer
+		#define YQ2_ALIGNAS_SIZE(SIZE)  _Alignas(SIZE)
+		#define YQ2_ALIGNAS_TYPE(TYPE)  _Alignas(TYPE)
+		#define YQ2_ATTR_NORETURN       _Noreturn
+	#elif defined(__GNUC__)
+		#define YQ2_ALIGNAS_SIZE(SIZE)  __attribute__((__aligned__(SIZE)))
+		#define YQ2_ALIGNAS_TYPE(TYPE)  __attribute__((__aligned__(__alignof__(TYPE))))
+		#define YQ2_ATTR_NORETURN       __attribute__((noreturn))
+	#elif defined(_MSC_VER)
+		#define YQ2_ALIGNAS_SIZE(SIZE)  __declspec(align(SIZE))
+		#define YQ2_ATTR_NORETURN       __declspec(noreturn)
+	#else
+		#define YQ2_ALIGNAS_SIZE(SIZE)
+		#define YQ2_ALIGNAS_TYPE(TYPE)
+		#define YQ2_ATTR_NORETURN
+	#endif
+
+	#if defined(__GNUC__)
+		#define YQ2_ATTR_MALLOC         __attribute__((__malloc__))
+		#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
+		#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
+	#elif defined(_MSC_VER)
+		#define YQ2_ATTR_MALLOC         __declspec(restrict)
+		#define YQ2_ATTR_INLINE         __forceinline
+		#define YQ2_ATTR_RETURNS_NONNULL
+	#else
+		#define YQ2_ATTR_MALLOC
+		#define YQ2_ATTR_INLINE         inline
+		#define YQ2_ATTR_RETURNS_NONNULL
+	#endif
+
+	#define ALIGN_UP(x, align) (((x) + (align) - 1) & ~((align) - 1))
+	#define ALIGN_32(x)        ALIGN_UP(x, 32)
+	#define ALIGN_4(x)         ALIGN_UP(x, 4)
+#endif
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
-#else
+#elif defined(__dreamcast__)
 	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
+#elif defined(__GNUC__)
+	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
+#else
+	#define YQ2_STATIC_ASSERT(C, M) assert((C) && M)
 #endif
-
-// SH-4 Prefetch Helper
-// Fetches the 32-byte cache line containing 'addr' into the operand cache.
-static inline void sh4_prefetch(const void *addr) {
-	ram_pref(addr);
-}
-
-// SH-4 Store Queue Flush Helper
-// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
-static inline void sh4_sq_flush(const void *addr) {
-	// Note: ram_sq_flush handles physical mapping; here we maintain 
-	// compatibility with code expecting a direct SQ-area flush.
-	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
-}
 
 /* ISO C11 _Noreturn can't be attached to function pointers, so
  * use the gcc/clang-specific version for function pointers, even
@@ -125,10 +166,29 @@ static inline void sh4_sq_flush(const void *addr) {
  *       sensible value in the two functions)
  */
 
- #define MAX_OSPATH 256
+#ifdef _WIN32
+ #define MAX_OSPATH 256             /* max length of a filesystem pathname (same as MAX_PATH) */
  #define LATCH_CVAR_SAVELENGTH 256
 
-#define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
+ // by default dlls don't export any functions, use this to
+ // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
+ #define Q2_DLL_EXPORTED  __declspec(dllexport)
+
+#else // not Win32 (Linux, BSD, Mac, ..)
+
+ #define MAX_OSPATH 4096            /* max length of a filesystem pathname */
+ #define LATCH_CVAR_SAVELENGTH 128
+
+ // by default our .so/.dylibs don't export any functions, use this to
+ // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
+ #define Q2_DLL_EXPORTED  __attribute__((__visibility__("default")))
+#endif
+
+#ifdef _MSC_VER
+ #define PRINTF_ATTR(FMT, VARGS)
+#else // at least GCC/mingw and clang support this
+ #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
+#endif
 
 /* per-level limits */
 #define MAX_CLIENTS 256             /* absolute limit */
@@ -198,8 +258,12 @@ extern vec3_t vec3_origin;
 #define Q_ftol(f) (long)(f)
 
 #define DotProduct(x, y) (x[0] * y[0] + x[1] * y[1] + x[2] * y[2])
-#define VectorSubtract(a, b, c) (c[0] = a[0] - b[0], c[1] = a[1] - b[1], c[2] = a[2] - b[2])
-#define VectorAdd(a, b, c) (c[0] = a[0] + b[0], c[1] = a[1] + b[1], c[2] =	a[2] + b[2])
+#define VectorSubtract(a, b, c)	\
+	(c[0] = a[0] - b[0], c[1] = a[1] - b[1], c[2] =	\
+	 a[2] - b[2])
+#define VectorAdd(a, b, c) \
+	(c[0] = a[0] + b[0], c[1] = a[1] + b[1], c[2] =	\
+	 a[2] + b[2])
 #define VectorCopy(a, b) (b[0] = a[0], b[1] = a[1], b[2] = a[2])
 #define VectorClear(a) (a[0] = a[1] = a[2] = 0)
 #define VectorNegate(a, b) (b[0] = -a[0], b[1] = -a[1], b[2] = -a[2])
@@ -244,21 +308,18 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s
 float anglemod(float a);
 float LerpAngle(float a1, float a2, float frac);
 
-// TODO: REVISAR AQUI con IA
-#define BACKFACE_EPSILON 0.01
-
 static inline int BOX_ON_PLANE_SIDE(const vec3_t emins, const vec3_t emaxs, const cplane_t *p)
 {
-	if (p->type >= 3)
-		return BoxOnPlaneSide(emins, emaxs, p);
+	if (p->type < 3)
+	{
+		if (p->dist <= emins[p->type])
+			return 1;
+		if (p->dist >= emaxs[p->type])
+			return 2;
+		return 3;
+	}
 
-	if (p->dist <= emins[p->type])
-		return 1;
-
-	if (p->dist >= emaxs[p->type])
-		return 2;
-
-	return 3;
+	return BoxOnPlaneSide(emins, emaxs, p);
 }
 
 void ProjectPointOnPlane(vec3_t dst, const vec3_t p, const vec3_t normal);
@@ -299,6 +360,17 @@ char *Q_strlwr(char *s);
 int Q_strlcpy(char *dst, const char *src, int size);
 int Q_strlcat(char *dst, const char *src, int size);
 
+/* Secure macro for arrays: automatically handles size.
+ * Trigger a compile-time error if used on pointers to avoid silent truncation!
+ */
+#ifdef __GNUC__
+#define Q_IS_ARRAY(a) (__builtin_types_compatible_p(typeof(a), typeof(&(a)[0])) == 0)
+extern void strcpy_ptr_error(void) __attribute__((error("strcpy macro: destination is a pointer, not an array. Use Q_strlcpy manually.")));
+#define strcpy(dst, src) ((Q_IS_ARRAY(dst)) ? (void)Q_strlcpy(dst, src, (int)sizeof(dst)) : strcpy_ptr_error())
+#else
+#define strcpy(dst, src) Q_strlcpy(dst, src, (int)sizeof(dst))
+#endif
+
 /* Copies only ASCII chars > 31 && < 127 from s to d, up to n - 1
  * Returns space needed to fully copy s to d (minus null char)
  * Does not modify d at all if n is 0
@@ -322,7 +394,7 @@ void Q_replacebackslash(char *curr);
  * chrs is a string of characters to search for
  * If found, returns a pointer to that char inside s, NULL otherwise
  */
-char *Q_strchrs(const char *s, const char *chrs);
+const char *Q_strchrs(const char *s, const char *chrs);
 
 /* Returns a pointer to c in s if found
  * Otherwise returns a pointer to the null-terminator at the end of s
@@ -534,23 +606,6 @@ typedef struct cplane_s
 #define CPLANE_SIGNBITS 17
 #define CPLANE_PAD0 18
 #define CPLANE_PAD1 19
-
-#define BOX_ON_PLANE_SIDE(emins, emaxs, p) \
-	(((p)->type < 3) ? \
-	 ( \
-		 ((p)->dist <= (emins)[(p)->type]) ? \
-		 1 \
-		 : \
-		 ( \
-			 ((p)->dist >= (emaxs)[(p)->type]) ? \
-			 2 \
-			 : \
-			 3 \
-		 ) \
-	 ) \
-	 : \
-	 BoxOnPlaneSide((emins), (emaxs), (p)))
-
 
 typedef struct cmodel_s
 {
@@ -1275,7 +1330,5 @@ typedef char bitlist_t;
 
 /* test the value of bit i */
 #define BITLIST_ISSET(l, i) (l[(i) / BITLIST_BPU] & (1 << ((i) % BITLIST_BPU))) != 0
-
-#include "poison.h"
 
 #endif /* COMMON_SHARED_H */

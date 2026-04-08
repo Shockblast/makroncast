@@ -2,14 +2,30 @@
 # Makroncast Object Definitions
 # ----------
 
-YQUAKE2_SRC := $(YQUAKE2_FOLDER)/src
+YQUAKE2_SRC := yquake2/src
+MAKRONCAST_SRC := src
+
+# Override Configuration for Makroncast
+WRAP_INC := -I$(YQUAKE2_SRC)/server -I$(YQUAKE2_SRC)/qcommon
+
+# Linker flags for overrides
+WRAP_LDFLAGS := \
+	-Wl,--wrap=SV_PrepWorldFrame \
+	-Wl,--wrap=Key_SetBinding \
+	-Wl,--wrap=SV_BuildClientFrame
+
+# Objects for overrides
+WRAP_OBJS := \
+	$(MAKRONCAST_SRC)/server/sv_main.o \
+	$(MAKRONCAST_SRC)/server/sv_entities.o \
+	$(MAKRONCAST_SRC)/client/cl_keyboard.o
 
 # Backend / Dreamcast Specific
 DREAMCAST_OBJS_ := \
-	$(YQUAKE2_SRC)/backends/dreamcast/main.o \
-	$(YQUAKE2_SRC)/backends/dreamcast/system.o \
-	$(YQUAKE2_SRC)/backends/dreamcast/misc.o \
-	$(YQUAKE2_SRC)/backends/dreamcast/network.o
+	$(MAKRONCAST_SRC)/backends/dreamcast/main.o \
+	$(MAKRONCAST_SRC)/backends/dreamcast/system.o \
+	$(MAKRONCAST_SRC)/backends/dreamcast/misc.o \
+	$(MAKRONCAST_SRC)/backends/dreamcast/network.o
 
 # Common Jobs
 COMMON_OBJS_ := \
@@ -19,12 +35,12 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
 	$(YQUAKE2_SRC)/common/cvar.o \
-	$(YQUAKE2_SRC)/common/filesystem.o \
+	$(MAKRONCAST_SRC)/common/filesystem.o \
 	$(YQUAKE2_SRC)/common/frame.o \
 	$(YQUAKE2_SRC)/common/glob.o \
 	$(YQUAKE2_SRC)/common/md4.o \
-	$(YQUAKE2_SRC)/common/memory.o \
-	$(YQUAKE2_SRC)/common/metrics.o \
+	$(MAKRONCAST_SRC)/common/memory.o \
+	$(MAKRONCAST_SRC)/common/metrics.o \
 	$(YQUAKE2_SRC)/common/movemsg.o \
 	$(YQUAKE2_SRC)/common/netchan.o \
 	$(YQUAKE2_SRC)/common/pmove.o \
@@ -189,4 +205,5 @@ CORE_OBJS_LIST = \
 	$(GAME_OBJS_) \
 	$(SERVER_OBJS_) \
 	$(SOUND_OBJS_) \
-	$(REFRESH_FILES_OBJS_)
+	$(REFRESH_FILES_OBJS_) \
+	$(WRAP_OBJS)

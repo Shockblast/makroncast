@@ -5,7 +5,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#include "header/ui_local.h"
+#include "header/local.h"
 
 static cvar_t *Cvar_WeakGet(const char *name) {
 	cvar_t *c = Cvar_Get(name, NULL, 0);

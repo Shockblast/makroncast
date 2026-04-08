@@ -58,14 +58,14 @@ endif
 # OBJECTS & SOURCES
 # ----------
 include objs.mk
-
+include wrap.mk
 
 # Custom settings initialization
 CUSTOM_LIBS :=
-CUSTOM_INC :=
+CUSTOM_INC := $(WRAP_INC)
 
 # Libdreamroq Video Codec
-CUSTOM_LIBS +=-ldreamroq
+CUSTOM_LIBS += -ldreamroq $(WRAP_LDFLAGS)
 
 CUSTOM_CFLAGS := \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
@@ -107,7 +107,7 @@ endif
 # BUILD RULES
 # ----------
 
-CORE_OBJS_LIST = $(DREAMCAST_OBJS_) $(COMMON_OBJS_) $(CLIENT_OBJS_) $(GAME_OBJS_) $(SERVER_OBJS_) $(SOUND_OBJS_) $(REFRESH_FILES_OBJS_)
+CORE_OBJS_LIST = $(DREAMCAST_OBJS_) $(COMMON_OBJS_) $(CLIENT_OBJS_) $(GAME_OBJS_) $(SERVER_OBJS_) $(SOUND_OBJS_) $(REFRESH_FILES_OBJS_) $(WRAP_OBJS)
 
 # Default target
 all: soft gl
