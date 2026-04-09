@@ -47,80 +47,45 @@ typedef unsigned char byte;
 #endif
 
 // alignment, malloc and noreturn attributes
-#ifdef __dreamcast__
-	#include <kos/cdefs.h>
-	#include <ramcast.h>
+#include <kos/cdefs.h>
+#include <ramcast.h>
 
-	#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
-	#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
-	#define YQ2_ATTR_NORETURN			__noreturn
-	#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
-	#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
-	#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
+#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
+#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
+#define YQ2_ATTR_NORETURN			__noreturn
+#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
+#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
+#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
 
-	/* Generic alignment macros using ramcast standards */
-	#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
-	#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
-	#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
+/* Generic alignment macros using ramcast standards */
+#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
+#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
+#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 
-	// SH-4 Prefetch Helper
-	// Fetches the 32-byte cache line containing 'addr' into the operand cache.
-	static inline void sh4_prefetch(const void *addr) {
-		ram_pref(addr);
-	}
+// Fast memory/bit utilities
+void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
 
-	// SH-4 Store Queue Flush Helper
-	// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
-	static inline void sh4_sq_flush(const void *addr) {
-		// Note: ram_sq_flush handles physical mapping; here we maintain 
-		// compatibility with code expecting a direct SQ-area flush.
-		__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
-	}
-#else
-	#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L // C11 or newer
-		#define YQ2_ALIGNAS_SIZE(SIZE)  _Alignas(SIZE)
-		#define YQ2_ALIGNAS_TYPE(TYPE)  _Alignas(TYPE)
-		#define YQ2_ATTR_NORETURN       _Noreturn
-	#elif defined(__GNUC__)
-		#define YQ2_ALIGNAS_SIZE(SIZE)  __attribute__((__aligned__(SIZE)))
-		#define YQ2_ALIGNAS_TYPE(TYPE)  __attribute__((__aligned__(__alignof__(TYPE))))
-		#define YQ2_ATTR_NORETURN       __attribute__((noreturn))
-	#elif defined(_MSC_VER)
-		#define YQ2_ALIGNAS_SIZE(SIZE)  __declspec(align(SIZE))
-		#define YQ2_ATTR_NORETURN       __declspec(noreturn)
-	#else
-		#define YQ2_ALIGNAS_SIZE(SIZE)
-		#define YQ2_ALIGNAS_TYPE(TYPE)
-		#define YQ2_ATTR_NORETURN
-	#endif
+// Float formatting utilities
+char *Q_ftos(float value, int precision);
 
-	#if defined(__GNUC__)
-		#define YQ2_ATTR_MALLOC         __attribute__((__malloc__))
-		#define YQ2_ATTR_INLINE         __attribute__((always_inline)) inline
-		#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
-	#elif defined(_MSC_VER)
-		#define YQ2_ATTR_MALLOC         __declspec(restrict)
-		#define YQ2_ATTR_INLINE         __forceinline
-		#define YQ2_ATTR_RETURNS_NONNULL
-	#else
-		#define YQ2_ATTR_MALLOC
-		#define YQ2_ATTR_INLINE         inline
-		#define YQ2_ATTR_RETURNS_NONNULL
-	#endif
+// SH-4 Prefetch Helper
+// Fetches the 32-byte cache line containing 'addr' into the operand cache.
+static inline void sh4_prefetch(const void *addr) {
+	ram_pref(addr);
+}
 
-	#define ALIGN_UP(x, align) (((x) + (align) - 1) & ~((align) - 1))
-	#define ALIGN_32(x)        ALIGN_UP(x, 32)
-	#define ALIGN_4(x)         ALIGN_UP(x, 4)
-#endif
+// SH-4 Store Queue Flush Helper
+// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
+static inline void sh4_sq_flush(const void *addr) {
+	// Note: ram_sq_flush handles physical mapping; here we maintain 
+	// compatibility with code expecting a direct SQ-area flush.
+	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
+}
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
-#elif defined(__dreamcast__)
-	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
-#elif defined(__GNUC__)
-	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
 #else
-	#define YQ2_STATIC_ASSERT(C, M) assert((C) && M)
+	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
 #endif
 
 /* ISO C11 _Noreturn can't be attached to function pointers, so

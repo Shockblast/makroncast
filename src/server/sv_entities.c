@@ -89,22 +89,9 @@ SV_FatPVS(vec3_t org)
 		}
 
 		src = CM_ClusterPVS(leafs[i]);
-
-		/* Loop unrolling x4: Process 4 int32_t per iteration for better
-		   pipelining on Dreamcast SH-4 CPU */
-		for (j = 0; j < (numInt32s & ~3); j += 4)
-		{
-			((int32_t *)fatpvs)[j] |= ((int32_t *)src)[j];
-			((int32_t *)fatpvs)[j+1] |= ((int32_t *)src)[j+1];
-			((int32_t *)fatpvs)[j+2] |= ((int32_t *)src)[j+2];
-			((int32_t *)fatpvs)[j+3] |= ((int32_t *)src)[j+3];
-		}
-
-		/* Handle residual int32_t values */
-		for (; j < numInt32s; j++)
-		{
-			((int32_t *)fatpvs)[j] |= ((int32_t *)src)[j];
-		}
+		
+		/* Turbo Merge via centralized utility */
+		Com_BitwiseOr_Unrolled((int32_t *)fatpvs, (int32_t *)src, numInt32s);
 	}
 }
 

@@ -58,8 +58,6 @@ endif
 # OBJECTS & SOURCES
 # ----------
 include objs.mk
-include wrap.mk
-
 # Custom settings initialization
 CUSTOM_LIBS :=
 CUSTOM_INC := $(WRAP_INC)
@@ -67,7 +65,7 @@ CUSTOM_INC := $(WRAP_INC)
 # Libdreamroq Video Codec
 CUSTOM_LIBS += -ldreamroq $(WRAP_LDFLAGS)
 
-CUSTOM_CFLAGS := \
+CUSTOM_CFLAGS := $(WRAP_CFLAGS) \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
 	-MMD -MP \

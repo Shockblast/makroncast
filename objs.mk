@@ -6,7 +6,13 @@ YQUAKE2_SRC := yquake2/src
 MAKRONCAST_SRC := src
 
 # Override Configuration for Makroncast
-WRAP_INC := -I$(YQUAKE2_SRC)/server -I$(YQUAKE2_SRC)/qcommon
+# Makroncast optimized headers (Include these FIRST)
+WRAP_INC := -I$(MAKRONCAST_SRC)/common/header -I$(MAKRONCAST_SRC)/client/header
+# Yamagi fallback headers and specific modules
+WRAP_INC += -I$(YQUAKE2_SRC)/common/header -I$(YQUAKE2_SRC)/server -I$(YQUAKE2_SRC)/qcommon
+
+# Global header override (forces all files to use our optimized common/shared definitions)
+WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h
 
 # Linker flags for overrides
 WRAP_LDFLAGS := \
@@ -36,7 +42,7 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/crc.o \
 	$(YQUAKE2_SRC)/common/cvar.o \
 	$(MAKRONCAST_SRC)/common/filesystem.o \
-	$(YQUAKE2_SRC)/common/frame.o \
+	$(MAKRONCAST_SRC)/common/frame.o \
 	$(YQUAKE2_SRC)/common/glob.o \
 	$(YQUAKE2_SRC)/common/md4.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
@@ -44,9 +50,10 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/movemsg.o \
 	$(YQUAKE2_SRC)/common/netchan.o \
 	$(YQUAKE2_SRC)/common/pmove.o \
-	$(YQUAKE2_SRC)/common/shared/rand.o \
+	$(MAKRONCAST_SRC)/common/shared/rand.o \
 	$(YQUAKE2_SRC)/common/shared/flash.o \
-	$(YQUAKE2_SRC)/common/shared/shared.o
+	$(YQUAKE2_SRC)/common/shared/shared.o \
+	$(MAKRONCAST_SRC)/common/shared/shared_dc.o
 
 # Game Code
 GAME_OBJS_ := \
@@ -98,30 +105,31 @@ GAME_OBJS_ := \
 
 # Client Jobs
 CLIENT_OBJS_ := \
-	$(YQUAKE2_SRC)/client/cl_cin.o \
+	$(MAKRONCAST_SRC)/client/cl_cin.o \
+	$(MAKRONCAST_SRC)/client/cl_roq.o \
 	$(YQUAKE2_SRC)/client/cl_console.o \
-	$(YQUAKE2_SRC)/client/cl_download.o \
+	$(MAKRONCAST_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
 	$(YQUAKE2_SRC)/client/cl_entities.o \
 	$(YQUAKE2_SRC)/client/cl_image.o \
 	$(YQUAKE2_SRC)/client/cl_input.o \
 	$(YQUAKE2_SRC)/client/cl_inventory.o \
-	$(YQUAKE2_SRC)/client/cl_keyboard.o \
-	$(YQUAKE2_SRC)/client/cl_lights.o \
-	$(YQUAKE2_SRC)/client/cl_main.o \
-	$(YQUAKE2_SRC)/client/cl_memory.o \
-	$(YQUAKE2_SRC)/client/cl_metrics.o \
+	$(MAKRONCAST_SRC)/client/cl_keyboard.o \
+	$(MAKRONCAST_SRC)/client/cl_lights.o \
+	$(MAKRONCAST_SRC)/client/cl_main.o \
+	$(MAKRONCAST_SRC)/client/cl_memory.o \
+	$(MAKRONCAST_SRC)/client/cl_metrics.o \
 	$(YQUAKE2_SRC)/client/cl_network.o \
 	$(YQUAKE2_SRC)/client/cl_parse.o \
 	$(YQUAKE2_SRC)/client/cl_particles.o \
 	$(YQUAKE2_SRC)/client/cl_prediction.o \
-	$(YQUAKE2_SRC)/client/cl_screen.o \
+	$(MAKRONCAST_SRC)/client/cl_screen.o \
 	$(YQUAKE2_SRC)/client/cl_tempentities.o \
 	$(YQUAKE2_SRC)/client/cl_view.o \
-	$(YQUAKE2_SRC)/client/menu/ui_main.o \
-	$(YQUAKE2_SRC)/client/menu/ui_script.o \
-	$(YQUAKE2_SRC)/client/input/maple.o \
-	$(YQUAKE2_SRC)/client/vid/vid_dc_impl.o \
+	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
+	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
+	$(MAKRONCAST_SRC)/client/input/maple.o \
+	$(MAKRONCAST_SRC)/client/vid/vid_dc_impl.o \
 	$(YQUAKE2_SRC)/client/vid/vid.o
 
 # Server Jobs
