@@ -1,4 +1,12 @@
 /*
+ * Makroncast - local.h
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Optimized sound definitions for Dreamcast.
+ */
+
+/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify

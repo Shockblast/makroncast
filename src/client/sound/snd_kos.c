@@ -1,6 +1,9 @@
 /*
- * Native KOS Sound Backend for Quake 2
- * Dreamcast AICA Hardware driver wrapper
+ * Makroncast - snd_kos.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Dreamcast AICA Hardware driver wrapper for KallistiOS (KOS).
  *
  * This backend securely delegates channel and sound effect management
  * to KallistiOS's built-in `snd_sfxmgr` to mitigate previous RAM corruption 

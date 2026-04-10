@@ -1,4 +1,12 @@
 /*
+ * Makroncast - sound.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Optimized sound engine for Dreamcast.
+ */
+
+/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -118,17 +126,12 @@ S_IsShortSilence(const wavinfo_t* info, const void* raw_data)
 	if (info->width == 1)
 	{
 		/* Unsigned 8-bit audio data. */
-
 		const unsigned char* samples = (const unsigned char*)raw_data;
-		const int sample_count = info->samples * info->width;
+		const int sample_count = info->samples;
 
-		int i;
-
-		for (i = 0; i < sample_count; ++i)
+		for (int i = 0; i < sample_count; ++i)
 		{
-			const int sample = samples[i] - 0x80;
-
-			if (abs(sample) > S_MIN_ABS_AMP_8_TO_TREAT_AS_SILENCE)
+			if (abs((int)samples[i] - 128) > S_MIN_ABS_AMP_8_TO_TREAT_AS_SILENCE)
 			{
 				return false;
 			}
@@ -137,26 +140,16 @@ S_IsShortSilence(const wavinfo_t* info, const void* raw_data)
 	else if (info->width == 2)
 	{
 		/* Signed 16-bit audio data. */
-
 		const short* samples = (const short*)raw_data;
-		const int sample_count = info->samples * info->width;
+		const int sample_count = info->samples;
 
-		int i;
-
-		for (i = 0; i < sample_count; ++i)
+		for (int i = 0; i < sample_count; ++i)
 		{
-			const int sample = LittleShort(samples[i]);
-
-			if (abs(sample) > S_MIN_ABS_AMP_16_TO_TREAT_AS_SILENCE)
+			if (abs(LittleShort(samples[i])) > S_MIN_ABS_AMP_16_TO_TREAT_AS_SILENCE)
 			{
 				return false;
 			}
 		}
-	}
-	else
-	{
-		/* Unsupported bit depth. */
-		return false;
 	}
 
 	return true;
@@ -815,57 +808,32 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
 	char model[MAX_QPATH];
 	char sexedFilename[MAX_QPATH];
 	char *cs;
-	int n;
-
-	/* determine what model the client is using */
-	n = ent->number;
+	int n = ent->number;
 
 	if (n > 0 && n <= CL_MaxClients())
-	{
 		cs = cl.configstrings[CS_PLAYERSKINS + n - 1];
-	}
 	else
-	{
-		Com_Printf("%s: non-player entity %i playing sexed sound: %s\n",
-			__func__, n, base);
-
 		cs = NULL;
-	}
 
 	GetModelName(cs, model, sizeof(model));
 
-	/* if we can't figure it out, they're male */
 	if (!model[0])
-	{
 		strcpy(model, "male");
-	}
 
-	/* see if we already know of the model specific sound */
-	Com_sprintf(sexedFilename, sizeof(sexedFilename),
-			"#players/%s/%s", model, base + 1);
-
+	/* check model-specific sound */
+	Com_sprintf(sexedFilename, sizeof(sexedFilename), "#players/%s/%s", model, base + 1);
 	sfx = S_GetSfxByName(sexedFilename);
 
 	if (!sfx)
 	{
-		int len;
-
-		/* no, so see if it exists */
-		len = FS_LoadFile(&sexedFilename[1], NULL);
-
+		int len = FS_LoadFile(&sexedFilename[1], NULL);
 		if (len != -1)
-		{
-			/* yes, close the file and register it */
 			sfx = S_RegisterSound(sexedFilename);
-		}
 		else
 		{
+			/* Fallback to default male sound */
 			char maleFilename[MAX_QPATH];
-
-			/* no, revert to the male sound in the pak0.pak */
-			Com_sprintf(maleFilename, sizeof(maleFilename),
-					"player/male/%s", base + 1);
-
+			Com_sprintf(maleFilename, sizeof(maleFilename), "player/male/%s", base + 1);
 			sfx = S_AliasName(sexedFilename, maleFilename);
 		}
 	}

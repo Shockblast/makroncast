@@ -140,14 +140,14 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
-		$(YQUAKE2_SRC)/client/sound/snd_kos.o \
-		$(YQUAKE2_SRC)/client/sound/adpcm.o \
-		$(YQUAKE2_SRC)/client/sound/ogg.o \
+		$(MAKRONCAST_SRC)/client/sound/snd_kos.o \
+		$(MAKRONCAST_SRC)/client/sound/adpcm.o \
+		$(MAKRONCAST_SRC)/client/sound/ogg.o \
 		$(YQUAKE2_SRC)/client/sound/wave.o \
-		$(YQUAKE2_SRC)/client/sound/sound.o
+		$(MAKRONCAST_SRC)/client/sound/sound.o
 else
 	SOUND_OBJS_ := \
-		$(YQUAKE2_SRC)/client/sound/s_null.o
+		$(MAKRONCAST_SRC)/client/sound/s_null.o
 endif
 
 # Definition of Renderer Specific Objects
