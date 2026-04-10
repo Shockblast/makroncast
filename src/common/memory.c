@@ -1,6 +1,11 @@
 /*
- * Unified Memory Architecture (UMA) for Makroncast
- * Clean Bridge to ramcast library.
+ * Makroncast - memory.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Unified Memory Architecture (UMA) for Makroncast.
+ * Provides a clean bridge to the ramcast library for island-based
+ * memory management on Dreamcast.
  */
 
 #define MEMORY_IMPLEMENTATION

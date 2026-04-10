@@ -1,3 +1,13 @@
+/*
+ * Makroncast - cl_metrics.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Client-side metrics overlay for real-time profiling.
+ * Displays detailed timing information for various engine stages, 
+ * helping identify performance bottlenecks on Dreamcast hardware.
+ */
+
 #include "header/client.h"
 #include "../common/header/metrics.h"
 
@@ -5,8 +15,6 @@
 void DrawStringScaled(int x, int y, const char *s, float factor);
 float SCR_GetConsoleScale(void);
 
-// Helper to check if we should display this metric
-// Helper to check if we should display this metric
 // Helper to check if we should display this metric
 static qboolean ShouldDisplayMetric(const char *name, int mode) {
 

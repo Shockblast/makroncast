@@ -1,82 +1,34 @@
 /*
- * Copyright (C) 1997-2001 Id Software, Inc.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
- * your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *
- * See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
- * 02111-1307, USA.
- *
- * =======================================================================
- *
- * This file implements the 2D stuff. For example the HUD and the
- * networkgraph.
- *
- * =======================================================================
+ * Makroncast - cl_screen.c
+ * 
+ * [Tier 3 Override: Proxy Include / Virtual Forking]
+ * 
+ * This file acts as a wrapper for Yamagi's cl_screen.c.
+ * It reuses the entire original codebase (Init, Console, Loading, etc.)
+ * but overrides specific functions with optimized Dreamcast implementations.
  */
 
 #include "header/client.h"
 
-static float scr_con_current; /* aproaches scr_conlines at scr_conspeed */
-static float scr_conlines; /* 0.0 to 1.0 lines of console to display */
+// Renaming original functions to avoid conflicts before including the source
+#define SCR_UpdateScreen Yamagi_SCR_UpdateScreen
+#define SCR_DrawSpeed    Yamagi_SCR_DrawSpeed
+#define SCR_Framecounter Yamagi_SCR_Framecounter
 
-static qboolean scr_initialized; /* ready to draw */
+// Include the entire original Yamagi cl_screen.c
+#include "../../yquake2/src/client/cl_screen.c"
 
-static int scr_draw_loading;
+// Restore names
+#undef SCR_UpdateScreen
+#undef SCR_DrawSpeed
+#undef SCR_Framecounter
 
-vrect_t scr_vrect; /* position of render window on screen */
+// =======================================================================
+// Makroncast Optimized Implementations
+// =======================================================================
 
-cvar_t *scr_viewsize;
-cvar_t *scr_conspeed;
-cvar_t *scr_centertime;
-cvar_t *scr_showturtle;
-cvar_t *scr_showpause;
-
-cvar_t *scr_netgraph;
-cvar_t *scr_timegraph;
-cvar_t *scr_debuggraph;
-cvar_t *scr_graphheight;
-cvar_t *scr_graphscale;
-cvar_t *scr_graphshift;
-cvar_t *scr_drawall;
-
-cvar_t *r_hudscale; /* named for consistency with R1Q2 */
-cvar_t *r_consolescale;
-cvar_t *r_menuscale;
-
-typedef struct
-{
-	int x1, y1, x2, y2;
-} dirty_t;
-
-static dirty_t scr_dirty, scr_old_dirty[2];
-
-static char crosshair_pic[MAX_QPATH];
-static int crosshair_width, crosshair_height;
-
-extern cvar_t *cl_showfps;
-extern cvar_t *crosshair_scale;
-extern cvar_t *crosshair_color_r;
-extern cvar_t *crosshair_color_g;
-extern cvar_t *crosshair_color_b;
-extern cvar_t *cl_showspeed;
-extern float GetPlayerSpeed(float *, float *);
-
-static void SCR_TimeRefresh_f(void);
-static void SCR_Loading_f(void);
-
-#define CHAR_SIZE 8
-
+extern void SCR_DrawMemoryOverlay(void);
+extern void SCR_DrawMetricsOverlay(void);
 
 static void
 SCR_DrawSpeed(void)
@@ -224,11 +176,6 @@ SCR_Framecounter(void)
 	}
 }
 
-// ----
-/*
- * This is called every frame, and can also be called
- * explicitly to flush text to the screen.
- */
 void
 SCR_UpdateScreen(void)
 {
@@ -390,4 +337,3 @@ SCR_UpdateScreen(void)
 	Metrics_End();
 	R_EndFrame();
 }
-

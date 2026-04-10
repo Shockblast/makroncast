@@ -23,9 +23,22 @@
  * bitmap decoder. .cin files are just a bunch of .pcx images.
  *
  * =======================================================================
+ *
+ * Makroncast - cl_cin.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Cinematic playback (.cin) and static image loading (.pcx, .tga).
+ * 
+ * Optimizations for Dreamcast:
+ * - SH-4 Store Queues (SQ) for Huffman decompression.
+ * - Software LUT for fast Huffman decoding.
+ * - SH-4 Prefetching for Look-Up Tables.
+ * - Triple buffering for smooth frame delivery.
+ * - Unified I/O (Video+Audio read) to minimize SD/GD-ROM latency.
+ * - Huffman tables in Globals Island to prevent heap fragmentation.
  */
- 
- 
+
 #include "header/client.h"
 #include "input/header/input.h"
 #include "../common/header/metrics.h"
@@ -72,6 +85,14 @@ typedef struct
 
 cinematics_t cin;
 
+/*
+=====================================================================
+
+CINEMATIC MANAGEMENT
+
+=====================================================================
+*/
+
 void
 SCR_StopCinematic(void)
 {
@@ -94,11 +115,7 @@ SCR_StopCinematic(void)
 		cl.cinematic_file = 0;
 	}
 
-	/* Huffman tables are now persistent in Globals pool, no free needed here */
-	// if (cin.hnodes1) { Z_Free(cin.hnodes1); cin.hnodes1 = NULL; }
-
-	/* Huffman tables are now persistent in Globals pool, no free needed here */
-	// if (cin.huff_lut1) { Z_Free(cin.huff_lut1); cin.huff_lut1 = NULL; }
+	/* Huffman tables are persistent in Globals pool, no free needed here */
 
 	if (cin.buffers[0])
 	{
@@ -153,6 +170,14 @@ SCR_FinishCinematic(void)
 	SZ_Print(&cls.netchan.message, va("nextserver %i\n", cl.servercount));
 }
 
+/*
+=====================================================================
+
+HUFFMAN DECOMPRESSION (Dreamcast Optimized)
+
+=====================================================================
+*/
+
 static int
 SmallestNode1(int numhnodes)
 {
@@ -190,15 +215,12 @@ SmallestNode1(int numhnodes)
 	return bestnode;
 }
 
-/*
- * Reads the 64k counts table and initializes the node trees
- */
 static void
 Huff1TableInit(void)
 {
 	int prev;
 	int j;
-	short *node, *nodebase;
+	short *nodebase;
 	byte *tbl;
 	int numhnodes;
 
@@ -240,7 +262,7 @@ Huff1TableInit(void)
 
 		while (numhnodes != 511)
 		{
-			node = nodebase + (numhnodes - 256) * 2;
+			short *node = nodebase + (numhnodes - 256) * 2;
 
 			/* pick two lowest counts */
 			node[0] = SmallestNode1(numhnodes);
@@ -302,7 +324,6 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	
 	/* Safety check: Clamp excessively large frames */
 	if (count > max_out) {
-		Com_Printf("Huff1: Clamp count %d -> %d\n", count, max_out);
 		count = max_out;
 	}
 
@@ -353,7 +374,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			lut = cin.huff_lut1 + (nodenum << 8);
 			sh4_prefetch(lut);
 		} else {
-			/* Slow path */
+			/* Slow path for rare branches > 8 bits */
 			bitbuf >>= 8;
 			bitcount -= 8;
 			
@@ -392,14 +413,17 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		out_p += sq_idx;
 	}
 
-	if (input > in_end + 1)
-	{
-		Com_Printf("Decompression overread by %i", (int)(input - in_end));
-	}
-
 	out.count = out_p - out.data;
 	return out;
 }
+
+/*
+=====================================================================
+
+FRAME READING AND AUDIO MIXING
+
+=====================================================================
+*/
 
 byte *
 SCR_ReadNextFrame(byte *target_buffer)
@@ -418,8 +442,8 @@ SCR_ReadNextFrame(byte *target_buffer)
 	if (target_buffer == cin.buffers[1]) buf_idx = 1;
 	else if (target_buffer == cin.buffers[2]) buf_idx = 2;
 	
-	// Ensure audio buffer is enough for RoQ frames
-	samples = cin.samples_buffer + (buf_idx * 32 * 1024); 
+	// Buffers reserved for CIN audio (16KB per buffer is enough for 1 frame)
+	samples = cin.samples_buffer + (buf_idx * 16384); 
 
 	/* read the next frame header (command + size/palette_start) in one go */
 	int header[2];
@@ -473,9 +497,9 @@ SCR_ReadNextFrame(byte *target_buffer)
 	int sound_size = count * cin.s_width * cin.s_channels;
 
 	/* decompress the next frame */
-	if (((size_t)size > 512 * 1024 - (size_t)sound_size) || (size < 1))
+	if (((size_t)size > 128 * 1024 - (size_t)sound_size) || (size < 1))
 	{
-		Com_Error(ERR_DROP, "Bad compressed frame size: %i (max %i)", size, 512 * 1024 - sound_size);
+		Com_Error(ERR_DROP, "Bad compressed .cin frame size: %i (max 128KB)", size);
 	}
 
 	/* Read compressed data and sound samples in one go to reduce seeks */
@@ -536,7 +560,6 @@ SCR_RunCinematic(void)
 
 	if (frame > cl.cinematicframe + 1)
 	{
-		// Com_Printf("Dropped frame: %i > %i\n", frame, cl.cinematicframe + 1);
 		cl.cinematictime = cls.realtime - cl.cinematicframe * 1000 / 14;
 	}
 
@@ -599,11 +622,6 @@ SCR_MinimalColor(void)
 	return min_index;
 }
 
-
-/*
- * Returns true if a cinematic is active, meaning the
- * view rendering should be skipped
- */
 qboolean
 SCR_DrawCinematic(void)
 {
@@ -810,6 +828,7 @@ SCR_PlayCinematic(char *arg)
 		return;
 	}
 
+	/* Redirect to dedicated RoQ module if needed */
 	SCR_PlayRoq(arg, dot);
 	if (!cl.cinematictime) return;
 
@@ -840,61 +859,46 @@ SCR_PlayCinematic(char *arg)
 	FS_Read(&cin.s_channels, 4, cl.cinematic_file);
 	cin.s_channels = LittleLong(cin.s_channels);
 
-	// Analyze memory before heavy allocation
-	Com_Printf("\n--- [MEM] Cinematic Start Audit (Hunk Migration) ---\n");
-	Mem_Analyze_f();
-
 	/* 
-	 * Use Hunk for everything. Cinematics and Maps are mutually exclusive.
-	 * This avoids fragmenting the Managed Heap (Zone).
+	 * Use Hunk for CIN buffers. Optimized for 320x240 @ 8-bit.
+	 * Total allocation reduction: ~1 MB saved by removing RoQ buffers from here.
 	 */
 	cin.buffers[0] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
 	cin.buffers[1] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
 	cin.buffers[2] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
 	
-	/* Buffers sized to handle high-bitrate RoQ (1MB video + 128KB sound if needed) */
-	cin.compressed_buffer = Hunk_TagAlloc(1024 * 1024, TAG_CINEMATIC); 
-	cin.samples_buffer = Hunk_TagAlloc(128 * 1024, TAG_SOUND); 
+	/* Buffers sized for standard .cin frames */
+	cin.compressed_buffer = Hunk_TagAlloc(128 * 1024, TAG_CINEMATIC); 
+	cin.samples_buffer = Hunk_TagAlloc(48 * 1024, TAG_SOUND); // 16KB * 3 buffers
 
 	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] || 
 		!cin.compressed_buffer || !cin.samples_buffer)
 	{
-		Com_Printf("CRITICAL ERROR: Cinematic memory allocation from Hunk failed!\n");
 		SCR_StopCinematic();
 		SCR_FinishCinematic();
 		return;
 	}
 
-	Com_Printf("[CIN] Buffers allocated from Hunk: %i x %i\n", cin.width, cin.height);
-
-	Com_Printf("[CIN] Initializing Huffman tables...\n");
 	Huff1TableInit();
 
 	if (!cin.hnodes1 || !cin.huff_lut1)
 	{
-		Com_Printf("CRITICAL ERROR: Huffman table allocation failed!\n");
 		SCR_StopCinematic();
 		SCR_FinishCinematic();
 		return;
 	}
 
-	Com_Printf("[CIN] Reading first frames...\n");
 	cl.cinematicframe = 0;
 	cin.pic = SCR_ReadNextFrame(cin.buffers[0]);
-	Com_Printf("[CIN] Frame 0 read: %p\n", cin.pic);
 	cin.pic_pending = SCR_ReadNextFrame(cin.buffers[1]);
-	Com_Printf("[CIN] Frame 1 read: %p\n", cin.pic_pending);
 	cin.pic_pending2 = SCR_ReadNextFrame(cin.buffers[2]);
-	Com_Printf("[CIN] Frame 2 read: %p\n", cin.pic_pending2);
 	
 	if (!cin.pic)
 	{
-		Com_Printf("CRITICAL ERROR: Could not read first frame.\n");
 		SCR_StopCinematic();
 		SCR_FinishCinematic();
 		return;
 	}
 
 	cl.cinematictime = Sys_Milliseconds();
-	Com_Printf("[CIN] PlayCinematic initialization complete.\n");
 }

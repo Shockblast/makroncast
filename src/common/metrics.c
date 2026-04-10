@@ -1,3 +1,12 @@
+/*
+ * Makroncast - metrics.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Performance tracking and metric logging for Dreamcast.
+ * Provides real-time instrumentation for frame profiling and resource usage.
+ */
+
 #include <kos.h>
 #include "header/common.h"
 #include "header/metrics.h"

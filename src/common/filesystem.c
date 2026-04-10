@@ -1,4 +1,13 @@
 /*
+ * Makroncast - filesystem.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Filesystem implementation for Makroncast.
+ * Customized to handle Dreamcast-specific pathing and I/O constraints.
+ * 
+ * =======================================================================
+ * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -1015,11 +1024,7 @@ FS_LoadPK3(const char *packPath)
 	unz_file_info info; /* Zip file info. */
 	unz_global_info global; /* Zip file global info. */
 
-#ifdef _WIN32
-	handle = unzOpen2(packPath, &zlib_file_api);
-#else
 	handle = unzOpen(packPath);
-#endif
 
 	if (handle == NULL)
 	{
@@ -1519,7 +1524,7 @@ static int
 Q_sort_modcmp(const void *p1, const void *p2)
 {
 	static const char *first_mods[] = {BASEDIRNAME, "xatrix", "rogue", "ctf"};
-	static const unsigned short int first_mods_qty = 4;
+	static const unsigned short int first_mods_qty = ARRLEN(first_mods);
 
 	const char * s1 = * (char * const *)p1;
 	const char * s2 = * (char * const *)p2;
@@ -1621,7 +1626,7 @@ FS_ListMods(int *nummods)
 							modnames[nmods] = malloc(strlen(modname) + 1);
 							YQ2_COM_CHECK_OOM(modnames[nmods], "malloc()", strlen(modname) + 1)
 
-							Q_strlcpy(modnames[nmods], modname, (int)strlen(modname) + 1);
+							strcpy(modnames[nmods], modname);
 
 							nmods++;
 						}
@@ -2016,11 +2021,13 @@ FS_BuildGenericSearchPath(void)
 // server header. The game reset logic messes with
 // client state, so we need some forwar declarations
 // here.
+#ifndef DEDICATED_ONLY
 // Variables
 extern qboolean menu_startdemoloop;
 
 // Functions
 void CL_WriteConfiguration(void);
+#endif
 
 void
 FS_BuildGameSpecificSearchPath(const char *dir)
@@ -2032,9 +2039,11 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	int i;
 	fsRawPath_t *search;
 
+#ifndef DEDICATED_ONLY
 	// Write the config. Otherwise changes made by the
 	// current mod are lost.
 	CL_WriteConfiguration();
+#endif
 
 	// empty string means baseq2
 	if(dir[0] == '\0')
@@ -2105,6 +2114,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	// the gamedir has changed, so read in the corresponding configs
 	Qcommon_ExecConfigs(false);
 
+#ifndef DEDICATED_ONLY
 	// This function is called whenever the game cvar changes =>
 	// the player wants to switch to another mod. In that case the
 	// list of music tracks needs to be loaded again (=> tracks
@@ -2129,6 +2139,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 		Cbuf_AddText("d1\n");
 		menu_startdemoloop = false;
 	}
+#endif
 }
 
 // returns the filename used to open f, but (if opened from pack) in correct case

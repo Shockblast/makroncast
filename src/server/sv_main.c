@@ -1,36 +1,37 @@
 /*
- * Copyright (C) 1997-2001 Id Software, Inc.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
- * your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *
- * See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
- * 02111-1307, USA.
- *
- * =======================================================================
- *
- * Server main function and correspondig stuff
- *
- * =======================================================================
+ * Makroncast - sv_main.c
+ * 
+ * [Tier 3 Override: Proxy Include / Virtual Forking]
+ * 
+ * Dreamcast-specific server logic.
+ * Wraps the Yamagi core sv_main.c to provide an optimized version of 
+ * SV_PrepWorldFrame for the SH-4 architecture.
  */
 
 #include "header/server.h"
 
+// Redefine to allow capturing the core implementation if needed
+#define SV_PrepWorldFrame SV_PrepWorldFrame_Original
+
+// Include the standard Yamagi implementation
+#include "../../yquake2/src/server/sv_main.c"
+
+#undef SV_PrepWorldFrame
+
 /*
- * Function overwrite for SV_PrepWorldFrame, optimized for Dreamcast.
+=====================================================================
+
+DREAMCAST SPECIFIC OVERRIDES
+
+=====================================================================
 */
+
+/*
+ * Optimized version of SV_PrepWorldFrame for Dreamcast.
+ * Minimizes memory access and uses more efficient edict traversal.
+ */
 void
-__wrap_SV_PrepWorldFrame(void)
+SV_PrepWorldFrame(void)
 {
 	edict_t *ent = ge->edicts;
 	int i;

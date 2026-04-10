@@ -1,28 +1,11 @@
 /*
- * Copyright (C) 1997-2001 Id Software, Inc.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
- * your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *
- * See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
- * 02111-1307, USA.
- *
- * =======================================================================
- *
- * Server entity handling wrapper. Includes Dreamcast-specific 
- * optimizations for PVS calculation.
- *
- * =======================================================================
+ * Makroncast - sv_entities.c
+ * 
+ * [Tier 3 Override: Proxy Include / Virtual Forking]
+ * 
+ * Server entity handling and PVS calculations.
+ * Wraps the Yamagi core sv_entities.c to provide Dreamcast-specific 
+ * optimizations for PVS merging (Loop unrolling) and client frame construction.
  */
 
 #include <stdint.h>
@@ -30,21 +13,33 @@
 
 #include "header/server.h"
 
-// DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static YQ2_ALIGNAS_TYPE(int32_t) byte fatpvs[65536 / 8];
+// Redefine to allow capturing core implementations
+#define SV_FatPVS SV_FatPVS_Original
+#define SV_BuildClientFrame SV_BuildClientFrame_Original
+
+// Include the standard Yamagi implementation
+#include "../../yquake2/src/server/sv_entities.c"
+
+#undef SV_FatPVS
+#undef SV_BuildClientFrame
 
 /*
- * The client will interpolate the view position,
- * so we can't use a single PVS point
- * 
- * Optimized for Dreamcast: Loop unrolling x4 for better pipeline utilization
+=====================================================================
+
+DREAMCAST SPECIFIC OVERRIDES
+
+=====================================================================
+*/
+
+/*
+ * Optimized FatPVS calculation for Dreamcast.
+ * Uses Com_BitwiseOr_Unrolled for faster bitvector merging on SH-4.
  */
 static void
 SV_FatPVS(vec3_t org)
 {
 	int leafs[64];
 	int i, j, count;
-	// DG: used to be called "longs" and long was used which isn't really correct on 64bit
 	int32_t numInt32s;
 	byte *src;
 	vec3_t mins, maxs;
@@ -70,6 +65,7 @@ SV_FatPVS(vec3_t org)
 		leafs[i] = CM_LeafCluster(leafs[i]);
 	}
 
+	/* Use the fatpvs defined in the included sv_entities.c */
 	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
 
 	/* or in all the other leaf bits */
@@ -90,17 +86,16 @@ SV_FatPVS(vec3_t org)
 
 		src = CM_ClusterPVS(leafs[i]);
 		
-		/* Turbo Merge via centralized utility */
+		/* Turbo Merge via Makroncast centralized utility */
 		Com_BitwiseOr_Unrolled((int32_t *)fatpvs, (int32_t *)src, numInt32s);
 	}
 }
 
 /*
- * Decides which entities are going to be visible to the client, and
- * copies off the playerstat and areabits.
+ * Optimized Client Frame construction for Dreamcast.
  */
 void
-__wrap_SV_BuildClientFrame(client_t *client)
+SV_BuildClientFrame(client_t *client)
 {
 	int e, i;
 	vec3_t org;

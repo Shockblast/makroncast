@@ -1,3 +1,13 @@
+/*
+ * Makroncast - metrics.h
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Macros and prototypes for performance tracking and profiling.
+ * Allows for precise measurement of frame stages and resource usage 
+ * on Dreamcast hardware.
+ */
+
 #ifndef METRICS_H
 #define METRICS_H
 

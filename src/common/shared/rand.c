@@ -1,4 +1,13 @@
 /*
+ * Makroncast - rand.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Modified version of the KISS PRNG, originally from Yamagi Quake II.
+ * Optimized for Dreamcast/SH-4 memory layout and usage.
+ * 
+ * =======================================================================
+ * 
  * KISS PRNG (c) 2011 Shinobu
  *
  * This file was optained from zuttobenkyou.wordpress.com

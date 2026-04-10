@@ -1,3 +1,13 @@
+/*
+ * Makroncast - cl_memory.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * Client-side memory overlay for real-time tracking.
+ * Displays SH-4 main RAM (Managed/System), AICA sound RAM, and 
+ * PVR VRAM usage statistics.
+ */
+
 #include "header/client.h"
 #include "../common/header/memory.h"
 

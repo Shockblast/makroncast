@@ -15,16 +15,8 @@ WRAP_INC += -I$(YQUAKE2_SRC)/common/header -I$(YQUAKE2_SRC)/server -I$(YQUAKE2_S
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h
 
 # Linker flags for overrides
-WRAP_LDFLAGS := \
-	-Wl,--wrap=SV_PrepWorldFrame \
-	-Wl,--wrap=Key_SetBinding \
-	-Wl,--wrap=SV_BuildClientFrame
+WRAP_LDFLAGS :=
 
-# Objects for overrides
-WRAP_OBJS := \
-	$(MAKRONCAST_SRC)/server/sv_main.o \
-	$(MAKRONCAST_SRC)/server/sv_entities.o \
-	$(MAKRONCAST_SRC)/client/cl_keyboard.o
 
 # Backend / Dreamcast Specific
 DREAMCAST_OBJS_ := \
@@ -53,7 +45,7 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/shared/rand.o \
 	$(YQUAKE2_SRC)/common/shared/flash.o \
 	$(YQUAKE2_SRC)/common/shared/shared.o \
-	$(MAKRONCAST_SRC)/common/shared/shared_dc.o
+	$(MAKRONCAST_SRC)/common/shared/shared.o
 
 # Game Code
 GAME_OBJS_ := \
@@ -130,16 +122,16 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
 	$(MAKRONCAST_SRC)/client/input/maple.o \
 	$(MAKRONCAST_SRC)/client/vid/vid_dc_impl.o \
-	$(YQUAKE2_SRC)/client/vid/vid.o
+	$(MAKRONCAST_SRC)/client/vid/vid.o
 
 # Server Jobs
 SERVER_OBJS_ := \
 	$(YQUAKE2_SRC)/server/sv_cmd.o \
 	$(YQUAKE2_SRC)/server/sv_conless.o \
-	$(YQUAKE2_SRC)/server/sv_entities.o \
+	$(MAKRONCAST_SRC)/server/sv_entities.o \
 	$(YQUAKE2_SRC)/server/sv_game.o \
 	$(YQUAKE2_SRC)/server/sv_init.o \
-	$(YQUAKE2_SRC)/server/sv_main.o \
+	$(MAKRONCAST_SRC)/server/sv_main.o \
 	$(YQUAKE2_SRC)/server/sv_save.o \
 	$(YQUAKE2_SRC)/server/sv_send.o \
 	$(YQUAKE2_SRC)/server/sv_user.o \
@@ -213,5 +205,4 @@ CORE_OBJS_LIST = \
 	$(GAME_OBJS_) \
 	$(SERVER_OBJS_) \
 	$(SOUND_OBJS_) \
-	$(REFRESH_FILES_OBJS_) \
-	$(WRAP_OBJS)
+	$(REFRESH_FILES_OBJS_)

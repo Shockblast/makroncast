@@ -1,5 +1,11 @@
 /*
- * ROQ Cinematic Support for Dreamcast
+ * Makroncast - cl_roq.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * ROQ Cinematic Support for Dreamcast.
+ * Implements high-performance video playback using libdreamroq with 
+ * custom PVR and AICA integration.
  */
 
 #include <kos.h>

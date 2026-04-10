@@ -1,8 +1,11 @@
 /*
- * Quake II Unified Memory & Buffer Wrapper
+ * Makroncast - memory.h
  * 
- * This file maps Quake II's internal memory management calls
- * to the ramcast library API and provides Sizebuf logic.
+ * [Native Makroncast Module]
+ * 
+ * Quake II Unified Memory & Buffer Wrapper for Makroncast.
+ * Maps Quake II's internal memory management calls to the ramcast 
+ * library API and provides optimized Sizebuf logic for the SH-4.
  */
 
 #ifndef Q_MEMORY_H
