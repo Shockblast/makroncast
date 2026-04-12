@@ -7,9 +7,15 @@ MAKRONCAST_SRC := src
 
 # Override Configuration for Makroncast
 # Makroncast optimized headers (Include these FIRST)
-WRAP_INC := -I$(MAKRONCAST_SRC)/common/header -I$(MAKRONCAST_SRC)/client/header
+WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
+	-I$(MAKRONCAST_SRC)/client/header \
+	-I$(MAKRONCAST_SRC)/client/refresh \
+	-I$(MAKRONCAST_SRC)/client/sound/header
+
 # Yamagi fallback headers and specific modules
-WRAP_INC += -I$(YQUAKE2_SRC)/common/header -I$(YQUAKE2_SRC)/server -I$(YQUAKE2_SRC)/qcommon
+WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
+	-I$(YQUAKE2_SRC)/server \
+	-I$(YQUAKE2_SRC)/qcommon
 
 # Global header override (forces all files to use our optimized common/shared definitions)
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h
@@ -188,14 +194,14 @@ GL_REFRESH_OBJS_ := \
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
-	$(YQUAKE2_SRC)/client/refresh/files/palette.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/palette.o \
 	$(YQUAKE2_SRC)/client/refresh/files/common.o \
-	$(YQUAKE2_SRC)/client/refresh/files/surf.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/surf.o \
 	$(YQUAKE2_SRC)/client/refresh/files/models.o \
-	$(YQUAKE2_SRC)/client/refresh/files/pcx.o \
-	$(YQUAKE2_SRC)/client/refresh/files/wal.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/wal.o \
 	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \
-	$(YQUAKE2_SRC)/client/refresh/files/stb.o
+	$(MAKRONCAST_SRC)/client/refresh/files/stb.o
 
 # Composite lists
 CORE_OBJS_LIST = \

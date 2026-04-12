@@ -1,4 +1,13 @@
 /*
+ * Makroncast - ref_shared.h
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Shared renderer definitions optimized for Dreamcast (PVR).
+ * Includes the Makroncast Palette Interface and SH-4 memory alignment.
+ */
+
+/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify

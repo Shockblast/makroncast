@@ -1,4 +1,17 @@
 /*
+ * Makroncast - cl_cin.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Cinematic playback (.cin) and static image loading (.pcx, .tga).
+ * 
+ * Optimizations for Dreamcast:
+ * - SH-4 Store Queues (SQ) for Huffman decompression.
+ * - Software LUT for fast Huffman decoding.
+ * - SH-4 Prefetching for Look-Up Tables.
+ * - Triple buffering for smooth frame delivery.
+ * - Unified I/O (Video+Audio read) to minimize SD/GD-ROM latency.
+ * - Huffman tables in Globals Island to prevent heap fragmentation.
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -23,20 +36,6 @@
  * bitmap decoder. .cin files are just a bunch of .pcx images.
  *
  * =======================================================================
- *
- * Makroncast - cl_cin.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Cinematic playback (.cin) and static image loading (.pcx, .tga).
- * 
- * Optimizations for Dreamcast:
- * - SH-4 Store Queues (SQ) for Huffman decompression.
- * - Software LUT for fast Huffman decoding.
- * - SH-4 Prefetching for Look-Up Tables.
- * - Triple buffering for smooth frame delivery.
- * - Unified I/O (Video+Audio read) to minimize SD/GD-ROM latency.
- * - Huffman tables in Globals Island to prevent heap fragmentation.
  */
 
 #include "header/client.h"

@@ -1,3 +1,12 @@
+/*
+ * Makroncast - palette.c
+ * 
+ * [Native Makroncast Module]
+ * 
+ * PVR-optimized palette management. 
+ * Handles gamma Correction and conversion into ARGB1555/RGB565 formats.
+ */
+
 #include "../ref_shared.h"
 #include "../../header/client.h"
 
