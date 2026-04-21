@@ -41,6 +41,12 @@
 #include "header/client.h"
 #include "input/header/input.h"
 #include "../common/header/metrics.h"
+#include "vid/header/ref.h"
+
+void SCR_PlayRoq(const char *arg, const char *dot)
+{
+	Com_Printf("SCR_PlayRoq: ROQ playback is currently disabled in this build.\n");
+}
 
 extern cvar_t *vid_renderer;
 

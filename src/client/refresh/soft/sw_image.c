@@ -1,22 +1,33 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_image.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Render Texture and Image Memory Manager.
+ * 
+ * Optimizations and Features for PVR/SH-4 Architecture:
+ * - Dynamic Heap Migration: Shifted arbitrary texture allocations from BSS/malloc to Hunk_Alloc and Mem_AllocTagged to eliminate 16MB memory fragmentation.
+ * - Hardware `sw_mipcap` software PicMip downsampling scaling implementation.
+ * - Added ultra-low geometry 1x1 fast-average flattening proxy routine for texture dumps (`mip >= 3`).
+ * - Included memory-aligned 15-bit RGB fast-caching lookups (`d_32768to8table`).
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 
 #include "header/local.h"
 

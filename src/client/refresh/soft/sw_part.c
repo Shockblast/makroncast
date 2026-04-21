@@ -1,22 +1,34 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_part.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Particle Engine and Rasterization.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - SH-4 Hardware Projection: Replaced `DotProduct` with native `fipr` assembly intrinsics for particle transformation.
+ * - Cache Latency Hiding: Injected `pref` (prefetch) instructions into pixel loops to mitigate VRAM/Z-Buffer access stalls.
+ * - Loop Unrolling: 4-way unrolled opaque particle fill for improved pipeline utilization.
+ * - Depth Clamping: Implemented `izi_clamped` logic to prevent 16-bit Z-buffer overflows.
+ * - Damage Tracking: Integrated `VID_DamageZBuffer` for optimized buffer clearing/dirty-rect management.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 #include "header/local.h"
 
 static vec3_t r_pright, r_pup, r_ppn;

@@ -30,7 +30,7 @@
 // Memory pointers used by the legacy Makroncast cl_main
 static void *cl_ptr = NULL;
 static void *cls_ptr = NULL;
-static void *cl_parse_entities = NULL;
+static void *cl_parse_entities_island = NULL;
 
 /*
 =====================================================================
@@ -56,7 +56,7 @@ void CL_ClearState(void)
 	/* Dreamcast: Aggressive memory cleanup */
 	SCR_StopCinematic(); /* Ensure cinematic/static image buffers are freed */
 	S_StopAllSounds();
-	S_FreeAllSounds();   /* Safely free sound resources */
+	// S_FreeAllSounds();   /* Safely free sound resources */
 	
 	extern void R_ClearMapBuffers(void);
 	extern void R_FreeAllImages(void);
@@ -68,6 +68,9 @@ void CL_ClearState(void)
 	// Call the original Yamagi cleanup for the core structures
 	CL_ClearState_Original();
 }
+
+cvar_t *cl_stats_metrics;
+cvar_t *cl_stats_mem;
 
 /*
 ** CL_InitLocal
@@ -86,17 +89,17 @@ void CL_InitLocal(void)
 		Mem_Zero(cls_ptr, sizeof(client_static_t));
 	}
 
-	if (!cl_parse_entities)
+	if (!cl_parse_entities_island)
 	{
-		cl_parse_entities = Mem_IslandAlloc(globals_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-		if (!cl_parse_entities)
+		cl_parse_entities_island = Mem_IslandAlloc(globals_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+		if (!cl_parse_entities_island)
 			Com_Error(ERR_FATAL, "CL_InitLocal: Failed to allocate cl_parse_entities from globals_island");
-		Mem_Zero(cl_parse_entities, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+		Mem_Zero(cl_parse_entities_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
 	}
 
 	// Call original initialization
 	CL_InitLocal_Original();
-	
+
 	// Register Makroncast-specific cvars that Yamagi doesn't have
 	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "1", CVAR_ARCHIVE);
 	cl_stats_mem = Cvar_Get("cl_stats_mem", "0", 0);

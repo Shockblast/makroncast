@@ -1,22 +1,34 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_rast.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * High-Level Rasterization: Clipping, Projection, and Edge Emission.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - SH-4 SIMD Projection: Inlined `fipr` DSP instructions for ultra-fast 4D vertex transformation.
+ * - Fast Reciprocal Logic: Replaced FPU divisions with `SafeInvf` (SH-4 hardware-accelerated reciprocal).
+ * - Plane Projection Acceleration: Leverages `fipr` for surface normal transformation during face rendering.
+ * - Tier 4 Memory Safety: Standardized on `Mem_*` wrappers for consistent data alignment and cache safety.
+ * - Skybox Projection: Optimized vertex emission for environmental rendering using local origin-relative math.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_rast.c
 
 #include <stdint.h>
@@ -27,7 +39,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define MAXLEFTCLIPEDGES	100
 
 #define FULLY_CLIPPED_CACHED	0x80000000
-#define FRAMECOUNT_MASK		0x7FFFFFFF
+#define FRAMECOUNT_MASK			0x7FFFFFFF
 
 static unsigned int	cacheoffset;
 

@@ -1,4 +1,16 @@
 /*
+ * Makroncast - sw_light.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Render Dynamic Lighting Module.
+ * 
+ * Optimizations for PVR and SH-4 Architecture:
+ * - Injected SH-4 Prefetching into BSP transversals to hide latency (RecursiveLightPoint).
+ * - Fast floating-point standard library alternatives (fabs bypass).
+ * - Implemented direct Frustum Box Culling checks during light population.
+ * - Standardized contiguous heap commands onto memory tags API (Mem_Set).
+ * 
 Copyright (C) 1997-2001 Id Software, Inc.
 
 This program is free software; you can redistribute it and/or
@@ -110,7 +122,10 @@ RecursiveLightPoint (mnode_t *node, vec3_t start, vec3_t end, vec3_t pointcolor)
 	side = front < 0;
 
 	if ( (back < 0) == side)
+	{
+		sh4_prefetch(node->children[side]);
 		return RecursiveLightPoint (node->children[side], start, end, pointcolor);
+	}
 
 	frac = front / (front-back);
 	mid[0] = start[0] + (end[0] - start[0])*frac;
@@ -120,6 +135,7 @@ RecursiveLightPoint (mnode_t *node, vec3_t start, vec3_t end, vec3_t pointcolor)
 		mid[plane->type] = plane->dist;
 
 	// go down front side
+	sh4_prefetch(node->children[side]);
 	r = RecursiveLightPoint (node->children[side], start, mid, pointcolor);
 	if (r >= 0)
 		return r;	// hit something
@@ -185,6 +201,7 @@ RecursiveLightPoint (mnode_t *node, vec3_t start, vec3_t end, vec3_t pointcolor)
 	}
 
 	// go down back side
+	sh4_prefetch(node->children[!side]);
 	return RecursiveLightPoint (node->children[!side], mid, end, pointcolor);
 }
 

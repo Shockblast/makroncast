@@ -1,22 +1,35 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_main.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Central State & Control for the Dreamcast Software Renderer.
+ * 
+ * Optimizations for PVR and SH-4 Architecture:
+ * - Stripped SDL Context dependencies in favor of raw KOS/PVR hardware logic.
+ * - RAM Conservation: Truncated polygon limits (1024 edges / 512 surfaces) for 16MB Main RAM.
+ * - Memory Locality: Replaced scattered mallocs with contiguous Hunk Allocator islands.
+ * - State Management: Discrete cache flush logic to prevent fragmentation during map changes.
+ * - Native Color: Synchronized palette caches for 16-bit PVR RGB565 output.
+ * - KOS Stability: Disabled unsafe Cmd_RemoveCommand to prevent memory corruption.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 
 #include <limits.h>
 
@@ -56,7 +69,7 @@ static vec3_t	lastvieworg;
 static pvr_ptr_t pvr_tex_ptr;
 static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
-/* Memory islands removed, using managed tags */
+/* Memory islands enabled: using hunk_island for map data to prevent fragmentation */
 
 static int NextPowerOfTwo(int val) {
 	int result = 1;
@@ -638,8 +651,8 @@ R_ClearMapBuffers (void)
 	}
 
 	/* Clean Slate: Hunk is cleared as a whole during map change 
-	   by the server (CM_LoadMap). Individual clearing here is redundant and destructive to server data. */
-	// Mem_ClearIsland(hunk_island);
+	   by the server (CM_LoadMap) or explicitly here. */
+	Mem_ClearIsland(hunk_island);
 
 	r_cnumsurfs = 0;
 	r_numallocatedlights = 0;
@@ -2053,6 +2066,8 @@ GetRefAPI(refimport_t imp)
 	refexport.DrawFill = RE_Draw_Fill;
 	refexport.DrawFadeScreen = RE_Draw_FadeScreen;
 
+	refexport.DrawCapturedBackground = RE_DrawCapturedBackground;
+	refexport.DrawLiveDitherOverlay = RE_DrawLiveDitherOverlay;
 	refexport.CaptureBackground = RE_CaptureBackground;
 	refexport.CaptureBackground_Cleanup = RE_CaptureBackground_Cleanup;
 
@@ -2486,7 +2501,7 @@ SWimp_SetMode(int *pwidth, int *pheight)
 	// This ensures:
 	// 1. vid_set_mode is called with correct KOS flags
 	// 2. re.InitContext is called -> calls SWimp_CreateRender -> calls pvr_init_defaults!
-	if (!ri.GLimp_InitGraphics(&w, &h))
+	if (!ri.GLimp_InitGraphics(0, &w, &h))
 	{
 		return rserr_invalid_mode;
 	}

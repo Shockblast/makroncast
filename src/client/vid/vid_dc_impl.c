@@ -13,7 +13,7 @@
 
 #include <kos.h>
 #include "../../common/header/common.h"
-#include "header/ref.h"
+#include "ref.h"
 
 float glimp_refreshRate = -1.0f;
 
@@ -59,7 +59,7 @@ GLimp_Shutdown(void)
  * (Re)initializes the actual video mode.
  */
 qboolean
-GLimp_InitGraphics(int *pwidth, int *pheight)
+GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 {
 	int width = *pwidth;
 	int height = *pheight;

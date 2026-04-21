@@ -4,42 +4,136 @@
  * [Tier 4 Override: Full Module Replacement]
  * 
  * Video API layer between the engine and the renderer.
- * Optimized for Dreamcast:
- * - Static linking of the Refresher API (replaces dynamic library loading).
- * - Optimized resolution hand-off via viddef.
- * - Screenshot hooks preserved for future RAM-capture (Menu BG effects).
- * - Simplified renderer management for a single-binary environment.
  */
 
 #include "header/client.h"
 #include "header/vid.h"
+#include "header/ref.h"
 #include <errno.h>
 
-// Screenshots logic
-// ----------------
+/* Zlib Externs */
+extern unsigned long crc32(unsigned long crc, const unsigned char *buf, unsigned int len);
+extern int inflateEnd(void *strm);
+extern int inflateInit2_(void *strm, int windowBits, const char *version, int stream_size);
+extern int inflate(void *strm, int flush);
+
+refexport_t re;
+refimport_t ri;
+viddef_t viddef;
+cvar_t *vid_renderer;
+
+int Z_BlockSize(void *ptr) { return 0; }
+int R_IsVSyncActive(void) { return 0; }
+
+qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight)
+{
+	*pwidth = 640;
+	*pheight = 480;
+	return true;
+}
+
+/* MiniZip Stubs */
+void *fopen64(const char *filename, const char *mode) { return fopen(filename, mode); }
+off_t ftello64(void *stream) { return ftello(stream); }
+int fseeko64(void *stream, off_t offset, int origin) { return fseeko(stream, offset, origin); }
+
+/* Zlib Mappings for MiniZip */
+unsigned long mz_crc32(unsigned long crc, const unsigned char *buf, unsigned int len) { return crc32(crc, buf, len); }
+int mz_inflateEnd(void *strm) { return inflateEnd(strm); }
+int mz_inflateInit2(void *strm, int windowBits) { return inflateInit2_(strm, windowBits, "1.2.11", 112); }
+int mz_inflate(void *strm, int flush) { return inflate(strm, flush); }
 
 /*
- * Writes a screenshot. 
- * Currently simplified for Dreamcast. Disk-writing (SD) is disabled to save 
- * binary space, but the structure is preserved for future In-Memory screen 
- * captures (e.g., for background blur effects in the main menu).
- */
+==============================================================================
+
+SHOTS
+
+==============================================================================
+*/
+
 void 
 VID_WriteScreenshot(int width, int height, int comp, const void* data)
 {
 	Com_Printf("VID_WriteScreenshot: Disk capture is disabled on Dreamcast.\n");
-	Com_Printf("Hook preserved for future Memory-to-Texture effects (Menu BG).\n");
-	
-	/* 
-	 * TODO [Makroncast Aesthetics Phase]: 
-	 * Implement Framebuffer Copy to PVR Texture here for menu dither/blur.
-	 */
 }
 
 /*
- * Returns informations about the given mode.
- * Optimized for Dreamcast to use dynamic viddef instead of fixed macros.
- */
+==============================================================================
+
+RENDERER WRAPPERS
+
+These functions wrap the 're' (refexport_t) structure to provide a clean 
+API for the engine.
+==============================================================================
+*/
+
+void Draw_GetPicSize(int *w, int *h, const char *name)
+{
+	re.DrawGetPicSize(w, h, name);
+}
+
+void Draw_PicScaled(int x, int y, const char *pic, float factor)
+{
+	re.DrawPicScaled(x, y, pic, factor);
+}
+
+void Draw_PicScaledCol(int x, int y, const char *pic, float factor, const float color[3])
+{
+	re.DrawPicScaledCol(x, y, pic, factor, color);
+}
+
+void Draw_StretchPic(int x, int y, int w, int h, const char *name)
+{
+	re.DrawStretchPic(x, y, w, h, name);
+}
+
+void Draw_CharScaled(int x, int y, int num, float scale)
+{
+	re.DrawCharScaled(x, y, num, scale);
+}
+
+void Draw_TileClear(int x, int y, int w, int h, const char *name)
+{
+	re.DrawTileClear(x, y, w, h, name);
+}
+
+void Draw_Fill(int x, int y, int w, int h, int c)
+{
+	re.DrawFill(x, y, w, h, c);
+}
+
+void Draw_FadeScreen(void)
+{
+	re.DrawFadeScreen();
+}
+
+void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
+{
+	re.DrawStretchRaw(x, y, w, h, cols, rows, data, bits);
+}
+
+/* R_ wrappers */
+void R_BeginRegistration(const char *map) { re.BeginRegistration(map); }
+struct model_s *R_RegisterModel(const char *name) { return re.RegisterModel(name); }
+struct image_s *R_RegisterSkin(const char *name) { return re.RegisterSkin(name); }
+void R_SetSky(const char *name, float rotate, vec3_t axis) { re.SetSky(name, rotate, axis); }
+void R_EndRegistration(void) { re.EndRegistration(); }
+void R_RenderFrame(refdef_t *fd) { re.RenderFrame(fd); }
+void R_SetPalette(const unsigned char *palette) { re.SetPalette(palette); }
+void R_BeginFrame(float camera_separation) { re.BeginFrame(camera_separation); }
+qboolean R_EndWorldRenderpass(void) { return re.EndWorldRenderpass(); }
+void R_EndFrame(void) { re.EndFrame(); }
+
+struct image_s *Draw_FindPic(const char *name) { return re.DrawFindPic(name); }
+
+/*
+==============================================================================
+
+VID MANAGEMENT
+
+==============================================================================
+*/
+
 static qboolean
 VID_GetModeInfo(int *width, int *height)
 {
@@ -50,231 +144,70 @@ VID_GetModeInfo(int *width, int *height)
 	} 
 	else 
 	{
-		// Default fallback for Dreamcast 
-		*width = 320;
-		*height = 240;
+		*width = 640;
+		*height = 480;
 	}
-
 	return true;
 }
 
-/*
-=====================================================================
-
-RENDERER MANAGEMENT (Statically Linked)
-
-=====================================================================
-*/
-
-// Forward declare the GetRefAPI function from the statically linked renderer (GLdc or Software).
-refexport_t GetRefAPI(refimport_t ri);
-
-// Global console variables
-cvar_t *vid_gamma;
-cvar_t *vid_fullscreen;
-cvar_t *vid_renderer;
-
-// Global video state, used throughout the client
-viddef_t viddef;
-
-// Struct with the pointers exported by the renderer
-refexport_t	re;
-
-// Is a renderer loaded and active?
-qboolean ref_active = false;
-
-// Renderer restart type requested
-ref_restart_t restart_state = RESTART_FULL;
-
-static void
-VID_RequestRestart(ref_restart_t rs)
+void 
+VID_LoadRenderer(const char *name)
 {
-	restart_state = rs;
-}
+	refimport_t ri_local;
 
-static void
-VID_Restart_f(void)
-{
-	restart_state = RESTART_FULL;
-}
+	Com_Printf("VID_LoadRenderer: Static linking to %s\n", name);
 
-/*
- * Shuts the renderer down.
- */
-static void
-VID_ShutdownRenderer(void)
-{
-	if (ref_active)
-	{
-		re.Shutdown();
-		GLimp_ShutdownGraphics();
-		memset(&re, 0, sizeof(re));
-		CL_ClearTEntModels();
-	}
+	ri_local.Sys_Error = Com_Error;
+	ri_local.Cmd_AddCommand = Cmd_AddCommand;
+	ri_local.Cmd_RemoveCommand = Cmd_RemoveCommand;
+	ri_local.Cmd_Argc = Cmd_Argc;
+	ri_local.Cmd_Argv = Cmd_Argv;
+	ri_local.Cmd_ExecuteText = Cbuf_ExecuteText;
+	ri_local.Com_VPrintf = Com_VPrintf;
+	ri_local.FS_LoadFile = FS_LoadFile;
+	ri_local.FS_FreeFile = FS_FreeFile;
+	ri_local.FS_Gamedir = FS_Gamedir;
+	ri_local.Cvar_Get = Cvar_Get;
+	ri_local.Cvar_Set = Cvar_Set;
+	ri_local.Cvar_SetValue = Cvar_SetValue;
+	ri_local.Vid_GetModeInfo = (void *)VID_GetModeInfo;
+	ri_local.Vid_MenuInit = VID_MenuInit;
+	ri_local.Vid_WriteScreenshot = VID_WriteScreenshot;
+	ri_local.GLimp_InitGraphics = GLimp_InitGraphics;
+	ri_local.GLimp_GetDesktopMode = GLimp_GetDesktopMode;
+	ri_local.Vid_RequestRestart = (void *)VID_CheckChanges;
 
-	ref_active = false;
-}
+	re = GetRefAPI(ri_local);
 
-/*
- * Loads and initializes the statically linked renderer.
- * On Dreamcast, we don't load dynamic libraries (.so/.dll). 
- * We call GetRefAPI directly.
- */
-static qboolean
-VID_LoadRenderer(void)
-{
-	refimport_t ri;
-
-	VID_ShutdownRenderer();
-
-	Com_Printf("----- refresher initialization (static) -----\n");
-	Com_Printf("Initializing Makroncast direct-linked renderer interface...\n");
-
-	// Fill in the struct exported to the renderer
-	ri.Cmd_AddCommand = Cmd_AddCommand;
-	ri.Cmd_Argc = Cmd_Argc;
-	ri.Cmd_Argv = Cmd_Argv;
-	ri.Cmd_ExecuteText = Cbuf_ExecuteText;
-	ri.Cmd_RemoveCommand = Cmd_RemoveCommand;
-	ri.Com_VPrintf = Com_VPrintf;
-	ri.Cvar_Get = Cvar_Get;
-	ri.Cvar_Set = Cvar_Set;
-	ri.Cvar_SetValue = Cvar_SetValue;
-	ri.FS_FreeFile = FS_FreeFile;
-	ri.FS_Gamedir = FS_Gamedir;
-	ri.FS_LoadFile = FS_LoadFile;
-	ri.GLimp_InitGraphics = GLimp_InitGraphics;
-	ri.Sys_Error = Com_Error;
-	ri.Vid_GetModeInfo = VID_GetModeInfo;
-	ri.Vid_MenuInit = VID_MenuInit;
-	ri.Vid_WriteScreenshot = VID_WriteScreenshot;
-	ri.Vid_RequestRestart = VID_RequestRestart;
-
-	// Call the direct API instead of using Sys_LoadLibrary
-	re = GetRefAPI(ri);
-
-	ref_active = true;
-
-	// Compatibility checks
 	if (re.api_version != API_VERSION)
 	{
-		Com_Printf("Renderer error: incompatible api_version %d!\n", re.api_version);
-		VID_ShutdownRenderer();
-		return false;
-	}
-	else if (re.framework_version != GLimp_GetFrameworkVersion())
-	{
-		Com_Printf("Renderer error: incompatible framework_version %d!\n", re.framework_version);
-		VID_ShutdownRenderer();
-		return false;
+		Com_Error(ERR_FATAL, "Renderer has incompatible API version.");
 	}
 
 	if (!re.Init())
 	{
-		VID_ShutdownRenderer();
-		Com_Printf("ERROR: Initializing Dreamcast rendering backend failed.\n");
-		Com_Printf("------------------------------------\n\n");
-		return false;
+		Com_Error(ERR_FATAL, "Renderer initialization failed.");
 	}
-
-	Key_MarkAllUp();
-
-	Com_Printf("Successfully initialized Makroncast rendering backend.\n");
-	Com_Printf("------------------------------------\n\n");
-
-	return true;
 }
 
-void
+void 
 VID_CheckChanges(void)
 {
-	ref_restart_t rs;
-
-	if (restart_state == RESTART_UNDEF)
-	{
-		if (vid_fullscreen->modified)
-			rs = RESTART_FULL;
-		else
-			rs = RESTART_NO;
-	} 
-	else 
-	{
-		rs = restart_state;
-		restart_state = RESTART_NO;
-	}
-
-	if (rs == RESTART_FULL)
-	{
-		S_StopAllSounds();
-		cl.refresh_prepped = false;
-		cl.cinematicpalette_active = false;
-		cls.disable_screen = true;
-
-		if(!VID_LoadRenderer())
-		{
-			Com_Printf("ERROR: Loading renderer failed.\n");
-		}
-
-		cls.disable_screen = false;
-	}
-
-	if (rs == RESTART_PARTIAL)
-	{
-		cl.refresh_prepped = false;
-	}
+	// Dreamcast: Check for resolution changes or renderer swaps
 }
 
-void
+void 
 VID_Init(void)
 {
-	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
-	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
-	vid_renderer = Cvar_Get("vid_renderer", "gl1", CVAR_ARCHIVE);
-
-	Cmd_AddCommand("vid_restart", VID_Restart_f);
-	Cmd_AddCommand("vid_listmodes", VID_ListModes_f);
-	Cmd_AddCommand("r_listmodes", VID_ListModes_f);
-
-	if (!GLimp_Init())
-	{
-		Com_Error(ERR_FATAL, "Couldn't initialize the Dreamcast graphics subsystem!\n");
-	}
-
-	VID_CheckChanges();
+	vid_renderer = Cvar_Get("vid_renderer", "soft", CVAR_ARCHIVE);
+	VID_LoadRenderer(vid_renderer->string);
 }
 
-void
+void 
 VID_Shutdown(void)
 {
-	VID_ShutdownRenderer();
-	GLimp_Shutdown();
+	if (re.Shutdown)
+	{
+		re.Shutdown();
+	}
 }
-
-/*
-=====================================================================
-
-REFRESH API WRAPPERS
-
-=====================================================================
-*/
-
-void R_BeginRegistration(const char *map) { if (ref_active) re.BeginRegistration(map); }
-struct model_s* R_RegisterModel(const char *name) { if (ref_active) return re.RegisterModel(name); return NULL; }
-struct image_s* R_RegisterSkin(const char *name) { if (ref_active) return re.RegisterSkin(name); return NULL; }
-void R_SetSky(const char *name, float rotate, vec3_t axis) { if (ref_active) re.SetSky(name, rotate, axis); }
-void R_EndRegistration(void) { if (ref_active) re.EndRegistration(); }
-void R_RenderFrame(refdef_t *fd) { if (ref_active) re.RenderFrame(fd); }
-struct image_s* Draw_FindPic(const char *name) { if (ref_active) return re.DrawFindPic(name); return NULL; }
-void Draw_GetPicSize(int *w, int *h, const char *name) { if (ref_active) re.DrawGetPicSize(w, h, name); }
-void Draw_StretchPic(int x, int y, int w, int h, const char *name) { if (ref_active) re.DrawStretchPic(x, y, w, h, name); }
-void Draw_PicScaled(int x, int y, const char *pic, float factor) { if (ref_active) re.DrawPicScaled(x, y, pic, factor); }
-void Draw_CharScaled(int x, int y, int num, float scale) { if (ref_active) re.DrawCharScaled(x, y, num, scale); }
-void Draw_TileClear(int x, int y, int w, int h, const char *name) { if (ref_active) re.DrawTileClear(x, y, w, h, name); }
-void Draw_Fill(int x, int y, int w, int h, int c) { if (ref_active) re.DrawFill(x, y, w, h, c); }
-void Draw_FadeScreen(void) { if (ref_active) re.DrawFadeScreen(); }
-void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits) { if (ref_active) re.DrawStretchRaw(x, y, w, h, cols, rows, data, bits); }
-void R_SetPalette(const unsigned char *palette) { if (ref_active) re.SetPalette(palette); }
-void R_BeginFrame(float camera_separation) { if (ref_active) re.BeginFrame(camera_separation); }
-qboolean R_EndWorldRenderpass(void) { if(ref_active) return re.EndWorldRenderpass(); return false; }
-void R_EndFrame(void) { if(ref_active) re.EndFrame(); }
-qboolean R_IsVSyncActive(void) { if (ref_active) return re.IsVSyncActive(); return false; }

@@ -1,22 +1,34 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_scan.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Low-Level Scanline Rasterization and Screen Warping.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - 32-bit Pixel Packing: Aggregates 4 pixels into single `uint32_t` writes to maximize bus bandwidth utilization.
+ * - Aggressive Loop Unrolling: 16-pixel per iteration unroll in `D_DrawSpan` with ahead-of-time `pref` instructions.
+ * - Hardware Memory Fast-Path: Integrated `Mem_Copy` for 1:1 scale texture mapping (Store Queue eligible).
+ * - 16-bit Z-Buffer Logic: Standardized depth processing (`izi >> 8`) for Dreamcast VRAM efficiency.
+ * - Damage-Aware Rasterization: Integrated `VID_CheckDamageZBuffer` to bypass redundant scanline processing.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // d_scan.c
 //
 // Portable C scan-level rasterization code, all pixel depths.

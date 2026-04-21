@@ -8,17 +8,36 @@ MAKRONCAST_SRC := src
 # Override Configuration for Makroncast
 # Makroncast optimized headers (Include these FIRST)
 WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
+	-I$(MAKRONCAST_SRC)/client \
 	-I$(MAKRONCAST_SRC)/client/header \
 	-I$(MAKRONCAST_SRC)/client/refresh \
-	-I$(MAKRONCAST_SRC)/client/sound/header
+	-I$(MAKRONCAST_SRC)/client/sound/header \
+	-I$(MAKRONCAST_SRC)/client/vid \
+	-I$(MAKRONCAST_SRC)/client/vid/header \
+	-I$(MAKRONCAST_SRC)/client/input \
+	-I$(MAKRONCAST_SRC)/client/menu \
+	-I$(MAKRONCAST_SRC)/server
 
 # Yamagi fallback headers and specific modules
 WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 	-I$(YQUAKE2_SRC)/server \
+	-I$(YQUAKE2_SRC)/client \
+	-I$(YQUAKE2_SRC)/client/header \
+	-I$(YQUAKE2_SRC)/client/sound/header \
+	-I$(YQUAKE2_SRC)/client/input/header \
+	-I$(YQUAKE2_SRC)/client/vid \
+	-I$(YQUAKE2_SRC)/client/vid/header \
+	-I$(YQUAKE2_SRC)/client/curl/header \
+	-I$(YQUAKE2_SRC)/common/unzip \
+	-I$(MAKRONCAST_SRC)/client/refresh/soft/header \
+	-I$(YQUAKE2_SRC)/client/refresh/soft/header \
+	-I$(YQUAKE2_SRC)/client/refresh/files \
+	-I$(YQUAKE2_SRC)/client/refresh/constants \
 	-I$(YQUAKE2_SRC)/qcommon
 
 # Global header override (forces all files to use our optimized common/shared definitions)
-WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h
+WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
+	-DIOAPI_NO_64 -Dz_off64_t=off_t -DZPOS64_T=uint64_t
 
 # Linker flags for overrides
 WRAP_LDFLAGS :=
@@ -43,6 +62,8 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/frame.o \
 	$(YQUAKE2_SRC)/common/glob.o \
 	$(YQUAKE2_SRC)/common/md4.o \
+	$(YQUAKE2_SRC)/common/unzip/unzip.o \
+	$(YQUAKE2_SRC)/common/unzip/ioapi.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
 	$(MAKRONCAST_SRC)/common/metrics.o \
 	$(YQUAKE2_SRC)/common/movemsg.o \
@@ -61,7 +82,7 @@ GAME_OBJS_ := \
 	$(YQUAKE2_SRC)/game/g_cmds.o \
 	$(YQUAKE2_SRC)/game/g_func.o \
 	$(YQUAKE2_SRC)/game/g_items.o \
-	$(YQUAKE2_SRC)/game/g_main.o \
+	$(MAKRONCAST_SRC)/game/g_main_proxy.o \
 	$(YQUAKE2_SRC)/game/g_misc.o \
 	$(YQUAKE2_SRC)/game/g_monster.o \
 	$(YQUAKE2_SRC)/game/g_phys.o \
@@ -104,9 +125,8 @@ GAME_OBJS_ := \
 # Client Jobs
 CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_cin.o \
-	$(MAKRONCAST_SRC)/client/cl_roq.o \
 	$(YQUAKE2_SRC)/client/cl_console.o \
-	$(MAKRONCAST_SRC)/client/cl_download.o \
+	$(YQUAKE2_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
 	$(YQUAKE2_SRC)/client/cl_entities.o \
 	$(YQUAKE2_SRC)/client/cl_image.o \
@@ -158,23 +178,23 @@ endif
 
 # Definition of Renderer Specific Objects
 SOFT_REFRESH_OBJS_ := \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_aclip.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_alias.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_bsp.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_draw.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_edge.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_image.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_light.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_main.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_misc.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_model.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_part.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_poly.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_polyset.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_rast.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_scan.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_sprite.o \
-	$(YQUAKE2_SRC)/client/refresh/soft/sw_surf.o
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_aclip.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_alias.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_bsp.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_draw.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_edge.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_image.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_main.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_misc.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_model.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_part.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_poly.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_polyset.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_rast.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_scan.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_sprite.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_surf.o
 
 GL_REFRESH_OBJS_ := \
 	$(YQUAKE2_SRC)/client/refresh/gl/gl_buffer.o \
@@ -194,8 +214,8 @@ GL_REFRESH_OBJS_ := \
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/refresh/files/common.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/palette.o \
-	$(YQUAKE2_SRC)/client/refresh/files/common.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/surf.o \
 	$(YQUAKE2_SRC)/client/refresh/files/models.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \

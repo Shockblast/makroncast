@@ -737,14 +737,13 @@ YQ2_ATTR_NORETURN void Com_Quit(void);
 // and print message about it
 #define YQ2_COM_CHECK_OOM(VAR, ALLOC_FN_NAME, ALLOC_SIZE) \
 	if(VAR == NULL) { \
-		if(FD) fclose(FD); \
 		Com_Error(ERR_FATAL, "%s for " YQ2_COM_PRIdS " bytes failed in %s() (%s == NULL)! Out of Memory?!\n", \
 		                     ALLOC_FN_NAME, (size_t)ALLOC_SIZE, __func__, #VAR); }
 
 int Com_ServerState(void);              /* this should have just been a cvar... */
 void Com_SetServerState(int state);
 
-unsigned Com_BlockChecksum(const void *buffer, int length);
+unsigned Com_BlockChecksum(void *buffer, int length);
 byte COM_BlockSequenceCRCByte(const byte *base, int length, int sequence);
 
 extern cvar_t *developer;

@@ -39,7 +39,7 @@
 #include "../header/client.h"
 #include "header/local.h"
 #include "header/qal.h"
-#include "header/vorbis.h"
+#include "vorbis.h"
 
 /* During registration it is possible to have more sounds
    than could actually be referenced during gameplay,

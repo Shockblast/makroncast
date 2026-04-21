@@ -14,8 +14,8 @@
 #include <kos/thread.h>
 #include <dreamroq/dreamroqlib.h>
 
-#include "header/client.h"
-#include "input/header/input.h"
+#include "client.h"
+#include "input.h"
 
 extern cvar_t *vid_renderer;
 extern int abort_cinematic;

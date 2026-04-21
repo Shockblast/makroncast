@@ -35,9 +35,9 @@
  * =======================================================================
  */
 
-#include "header/input.h"
-#include "../header/keyboard.h"
-#include "../header/client.h"
+#include "input.h"
+#include "keyboard.h"
+#include "client.h"
 #include <dc/maple.h>
 #include <dc/maple/controller.h>
 #include <dc/maple/keyboard.h>

@@ -1,22 +1,34 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_surf.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * BSP Surface Lighting and Cache Management.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - "Fuzzy Grey" Fast-Path: Detects near-monochrome lighting to bypass expensive 15-bit RGB conversion.
+ * - SH-4 Prefetching: Explicit `sh4_prefetch` injection to hide memory latency during light-mixing.
+ * - Division Eradication: Replaced floating-point scaling with fixed-point shifts for mip-level intensity.
+ * - Tier 4 Memory Alignment: Migrated surface cache to `hunk_island` with strict 32-byte alignment.
+ * - Hardware Coherency: Aligned memory structures to SH-4 cache lines for Store Queue compatibility.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_surf.c: surface-related refresh code
 
 #include "header/local.h"

@@ -65,7 +65,11 @@ CUSTOM_INC := $(WRAP_INC)
 # Libdreamroq Video Codec
 CUSTOM_LIBS += -ldreamroq $(WRAP_LDFLAGS)
 
+# Zlib (from kos-ports) for ZIP/PAK extraction
+CUSTOM_LIBS += -lz
+
 CUSTOM_CFLAGS := $(WRAP_CFLAGS) \
+	-DIOAPI_NO_64 -Dz_off64_t=off_t \
 	-DYQ2OSTYPE='\"$(YQ2_OSTYPE)\"' \
 	-DYQ2ARCH='\"$(YQ2_ARCH)\"' \
 	-MMD -MP \

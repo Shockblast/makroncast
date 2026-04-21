@@ -11,6 +11,10 @@
 #ifndef Q_MEMORY_H
 #define Q_MEMORY_H
 
+// Prevent Yamagi's zone.h from being included to avoid conflicts.
+// We provide all necessary Z_* wrappers below.
+#define CO_ZONE_H
+
 #include "shared.h"
 #include <ramcast.h>
 #include <stdbool.h>
@@ -56,15 +60,20 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
 /*
  * Z_Malloc / Z_TagMalloc Wrappers
  * Direct mapping to ramcast managed heap.
+ * We use static inline functions to match Yamagi signatures (unsigned short tags).
  */
-#define Z_Malloc(size)					Mem_Alloc(size)
+static inline void Z_Init(void) { }
+static inline void Z_Free(void *ptr) { Mem_Free(ptr); }
+static inline void Z_FreeTags(unsigned short tag) { Mem_FreeTag((int)tag); }
+static inline void *Z_Malloc(size_t size) { return Mem_Calloc(1, size); }
+static inline void *Z_TagMalloc(size_t size, unsigned short tag) { return Mem_AllocTagged(size, (int)tag); }
+static inline void *Z_Realloc(void *ptr, size_t size) { return Mem_Realloc(ptr, size); }
+static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return Mem_Realloc(ptr, size); }
+static inline void Z_Stats_f(void) { Mem_Stats(); }
+
+/* Legacy / Compat macros */
 #define Z_Calloc(size)					Mem_Calloc(1, size)
-#define Z_TagMalloc(size, tag)			Mem_AllocTagged(size, tag)
 #define Z_TagCalloc(size, tag)			Mem_Calloc(1, size)
-#define Z_Free(ptr)					 	Mem_Free(ptr)
-#define Z_Realloc(ptr, size)			Mem_Realloc(ptr, size)
-#define Z_TagRealloc(ptr, size, tag)	Mem_Realloc(ptr, size)
-#define Z_FreeTags(tag)					Mem_FreeTag(tag)
 
 /*
  * Standard C Memory Wrappers (Redirect to ramcast for centralized control)
@@ -107,7 +116,6 @@ size_t Hunk_End_f(void);
 /*
  * Statistics
  */
-#define Z_Stats_f()						Mem_Stats()
 #define Mem_Check(msg)					Mem_Stats() // Map to stats for now
 void Mem_Analyze_f(void);
 

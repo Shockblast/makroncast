@@ -38,9 +38,9 @@
 
 #include "header/common.h"
 #include "header/glob.h"
-#include "unzip/unzip.h"
+#include "unzip.h"
 
-#include "../client/sound/header/vorbis.h"
+#include "vorbis.h"
 
 #define MAX_HANDLES 512
 #define MAX_MODS 32
@@ -49,18 +49,6 @@
 #define IDPAKHEADER (('K' << 24) + ('C' << 16) + ('A' << 8) + 'P')
 #define MAX_FILES_IN_PACK 4096
 
-typedef struct
-{
-	char name[56];
-	int filepos, filelen;
-} dpackfile_t;
-
-typedef struct
-{
-	int ident; /* == IDPAKHEADER */
-	int dirofs;
-	int dirlen;
-} dpackheader_t;
 
 typedef struct
 {

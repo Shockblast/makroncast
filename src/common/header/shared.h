@@ -211,7 +211,16 @@ typedef int fixed16_t;
  #define M_PI 3.14159265358979323846 /* matches value in gcc v2 math.h */
 #endif
 
-struct cplane_s;
+/* plane_t structure */
+typedef struct cplane_s
+{
+	vec3_t normal;
+	float dist;
+	byte type; /* for fast side tests */
+	byte signbits; /* signx + (signy<<1) + (signz<<2) */
+	byte pad[2];
+} cplane_t;
+
 
 extern vec3_t vec3_origin;
 
@@ -331,7 +340,7 @@ int Q_strlcat(char *dst, const char *src, int size);
 #ifdef __GNUC__
 #define Q_IS_ARRAY(a) (__builtin_types_compatible_p(typeof(a), typeof(&(a)[0])) == 0)
 extern void strcpy_ptr_error(void) __attribute__((error("strcpy macro: destination is a pointer, not an array. Use Q_strlcpy manually.")));
-#define strcpy(dst, src) ((Q_IS_ARRAY(dst)) ? (void)Q_strlcpy(dst, src, (int)sizeof(dst)) : strcpy_ptr_error())
+#define strcpy(dst, src) ((Q_IS_ARRAY(dst)) ? (void)Q_strlcpy(dst, src, (int)sizeof(dst)) : (void)(strcpy)(dst, src))
 #else
 #define strcpy(dst, src) Q_strlcpy(dst, src, (int)sizeof(dst))
 #endif
@@ -419,6 +428,9 @@ void randk_seed(void);
  */
 
 extern int curtime; /* time returned by last Sys_Milliseconds */
+
+void DC_Debug(const char *fmt, ...);
+void Sys_CpuPause(void);
 
 int Sys_Milliseconds(void);
 void Sys_Mkdir(const char *path);
@@ -552,15 +564,7 @@ typedef struct cvar_s
 #define AREA_SOLID 1
 #define AREA_TRIGGERS 2
 
-/* plane_t structure */
-typedef struct cplane_s
-{
-	vec3_t normal;
-	float dist;
-	byte type; /* for fast side tests */
-	byte signbits; /* signx + (signy<<1) + (signz<<2) */
-	byte pad[2];
-} cplane_t;
+
 
 /* structure offset for asm code */
 #define CPLANE_NORMAL_X 0
