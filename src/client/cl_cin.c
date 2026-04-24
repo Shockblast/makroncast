@@ -43,10 +43,7 @@
 #include "../common/header/metrics.h"
 #include "vid/header/ref.h"
 
-void SCR_PlayRoq(const char *arg, const char *dot)
-{
-	Com_Printf("SCR_PlayRoq: ROQ playback is currently disabled in this build.\n");
-}
+// SCR_PlayRoq is now implemented in cl_roq.c
 
 extern cvar_t *vid_renderer;
 
@@ -834,8 +831,8 @@ SCR_PlayCinematic(char *arg)
 	}
 
 	/* Redirect to dedicated RoQ module if needed */
-	SCR_PlayRoq(arg, dot);
-	if (!cl.cinematictime) return;
+	if (SCR_PlayRoq(arg, dot))
+		return;
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);

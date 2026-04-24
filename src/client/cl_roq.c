@@ -150,7 +150,7 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	return ROQ_SUCCESS;
 }
 
-void SCR_PlayRoq(const char *arg, const char *dot) {
+qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	char roq_name[MAX_OSPATH];
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);
@@ -183,5 +183,8 @@ void SCR_PlayRoq(const char *arg, const char *dot) {
 			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
 			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;
 		}
+		return true;
 	}
+
+	return false;
 }

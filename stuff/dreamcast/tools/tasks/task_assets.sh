@@ -62,11 +62,16 @@ function task_unpack {
 	mkdir -p "gamedata/$TARGET"
 	
 	echo "  [SYNC] Syncing base files from baseq2 (excluding PAKs)..."
-	# Copy everything except .pak files to preserve loose dir structure
-	rsync -av --exclude="*.pak" gamedata/baseq2/ "gamedata/$TARGET/"
+	# Copy everything except .pak files and PC binaries to preserve loose dir structure
+	rsync -av --exclude="*.pak" --exclude="*.so" --exclude="*.dll" gamedata/baseq2/ "gamedata/$TARGET/"
 
 	echo "  [PAK] Extracting baseq2 PAKs..."
-	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_LIB_DIR/pakextract.py -o gamedata/$TARGET gamedata/baseq2/pak0.pak gamedata/baseq2/pak1.pak gamedata/baseq2/pak2.pak"
+	PAKS=$(ls gamedata/baseq2/*.pak 2>/dev/null | tr '\n' ' ')
+	if [ -z "$PAKS" ]; then
+		echo "  [WARN] No PAK files found in gamedata/baseq2/"
+	else
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_LIB_DIR/pakextract.py -o gamedata/$TARGET $PAKS"
+	fi
 	
 	if [ "$TYPE" == "debug" ]; then
 		task_sync_benchmaps "$TYPE"
@@ -83,19 +88,19 @@ function task_cook {
 		# but let's just handle the type first
 		TYPE="debug"
 	else
-		shift
+		[ $# -gt 0 ] && shift
 	fi
 	STEPS=$1
 	ARGS=""
 	[ ! -z "$STEPS" ] && ARGS="--steps $STEPS"
 	echo "===> Cooking assets in WORK AREA (assets_$TYPE)..."
-	FFMPEG_PATH="/opt/projects/makroncast/stuff/dreamcast/bin/ffmpeg"
+	FFMPEG_PATH="$PROJECT_DIR/stuff/dreamcast/bin/ffmpeg"
 	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/process.py --gamedata gamedata --target assets_$TYPE --ffmpeg $FFMPEG_PATH $ARGS"
 }
 
 function task_clean_assets {
 	SUB=${1:-all}
-	shift
+	[ $# -gt 0 ] && shift
 	case "$SUB" in
 		all)
 			echo "===> Cleaning ALL assets, mirrors (gamedata/)..."

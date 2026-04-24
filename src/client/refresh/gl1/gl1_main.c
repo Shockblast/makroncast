@@ -1375,7 +1375,7 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 
 	/* mode -1 is not in the vid mode table - so we keep the values in pwidth
 	   and pheight and don't even try to look up the mode info */
-	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight))
+	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight, mode))
 	{
 		Com_Printf(" invalid mode\n");
 		return rserr_invalid_mode;
@@ -1390,7 +1390,7 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 
 	Com_Printf(" %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
 
-	if (!ri.GLimp_InitGraphics(pwidth, pheight))
+	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
 	{
 		return rserr_invalid_mode;
 	}

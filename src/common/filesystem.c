@@ -2234,13 +2234,16 @@ FS_InitFilesystem(void)
 
 	// register cvars
 	fs_basedir = Cvar_Get("basedir", ".", CVAR_NOSET);
-	fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);
+	fs_cddir = Cvar_Get("cddir", "/cd", CVAR_NOSET);
 	fs_gamedirvar = Cvar_Get("game", "", CVAR_LATCH | CVAR_SERVERINFO);
 	fs_debug = Cvar_Get("fs_debug", "0", 0);
 
 	// build search path
-	FS_BuildRawPath();
 	Q_strlcpy(datadir, fs_basedir->string, sizeof(datadir));
+	FS_BuildRawPath();
+	
+	// Finalize search paths (adds /baseq2, etc)
+	FS_BuildGenericSearchPath();
 
 	if (fs_gamedirvar->string[0] != '\0')
 	{

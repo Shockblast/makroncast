@@ -43,55 +43,46 @@ function confirm() {
 function show_help {
 	echo "Makroncast Dev Tool (MKDC)"
 	echo "---------------------------"
-	echo "Usage: ./mkdc [command]"
+	echo "Usage: ./mkdc [command] [options]"
 	echo ""
-	echo "Asset Management Commands:"
-	echo "  unpack [type]        Unpack PAKs to work area (assets_debug/release)"
-	echo "  cook [type]          Cook all assets (conversions, compression, etc)"
-	echo "  cook-videos [type]   Cook only .cin videos into .roq using ffmpeg"
-	echo "  sync-configs [type]  Sync only project .cfg and .menu files"
-	echo "  sync-bench [type]    Sync only benchmark maps (Debug focus)"
-	echo "  strip-debug [type]   Strip videos/demos for minified debug builds"
+	echo "Essential Commands:"
+	echo "  build [type]      Build everything and generate CDI (default: debug)"
+	echo "  run [type]        Launch emulator (default: debug)"
+	echo "  clean [type]      Remove build artifacts and staging (default: all)"
+	echo "  compile [type]    Incremental compilation of all binaries"
+	echo "  sync-configs      Update only .cfg and .menu files"
 	echo ""
-	echo "Build & Package Commands:"
-	echo "  build debug       [Full Flow] Compile debug bins + Generate Debug CDI"
-	echo "  build release     [Full Flow] Compile release binaries + Generate Release CDI"
-	echo "  cdi debug         [Packaging Only] Regenerate Debug CDI"
-	echo "  cdi release       [Packaging Only] Regenerate Release CDI"
+	echo "Advanced / Development Commands:"
+	echo "  unpack [type]     Prepare asset work area (from baseq2 PAKs)"
+	echo "  cook [type]       Process assets (textures, sprites, etc)"
+	echo "  cdi [type]        Re-package CDI only (skips compilation)"
+	echo "  sync-bench        Sync benchmark maps (debug only)"
+	echo "  cook-videos       Transcode .cin videos to .roq (FFmpeg)"
+	echo "  strip-debug       Remove large assets for light debug CDI"
+	echo "  shell             Enter build container shell"
+	echo "  debug             Start GDB debugging session"
 	echo ""
-	echo "Global Options:"
-	echo "  -f, --force       Force execution (auto-confirm all safety prompts)"
+	echo "Options:"
+	echo "  -f, --force       Skip safety confirmations"
+	echo "  --compiled        (clean) Only remove binaries"
+	echo "  --gamedata        (clean) Only remove asset staging"
 	echo ""
-	echo "Build Options:"
-	echo "  --cooked [type]   Use cooked assets from work area (debug|release)"
-	echo "                    [Default: uses original PAKs from baseq2/]"
-	echo "  --no-assets       Skip asset population (binary sync only)"
-	echo ""
-	echo "System Commands:"
-	echo "  compile [type]    Build all executables (Incremental)"
-	echo "  soft [type]       Build software renderer"
-	echo "  gl [type]         Build OpenGL renderer"
-	echo "  launcher [type]   Build only the bootstrap launcher"
-	echo "  clean [type]      Clean: all, debug, release (default: compiles)"
-	echo "                    Use --compiled to only clean bins"
-	echo "                    Use --gamedata to only clean staging/mirrors"
-	echo "  shell             Enter container shell"
-	echo "  run [type]        Run emulator (debug/release, default: debug)"
-	echo "  debug             Start GDB session"
-	echo "  help              Show this help"
-	echo ""
+	echo "Types: debug (default), release"
 }
 
-# Parse Global Options
-while [[ "$1" == -* ]]; do
+# Parse Arguments and Flags
+ARGS=()
+while [ $# -gt 0 ]; do
 	case "$1" in
-		-f|--force) FORCE=1; shift ;;
-		*) break ;;
+		-f|--force) FORCE=1 ;;
+		*) ARGS+=("$1") ;;
 	esac
+	shift
 done
 
-CMD=$1
-[ $# -gt 0 ] && shift
+# Set CMD and positional arguments from the filtered list
+CMD=${ARGS[0]}
+[ ${#ARGS[@]} -gt 0 ] && set -- "${ARGS[@]:1}"
 
 case "$CMD" in
 	unpack)
@@ -135,8 +126,10 @@ case "$CMD" in
 		if [[ "$*" == *"--compiled"* ]]; then CLEAN_GAME=0; fi
 		if [[ "$*" == *"--gamedata"* ]]; then CLEAN_BIN=0; fi
 
+		CLEAN_MSG="This will delete build artifacts"
+		if [ $CLEAN_GAME -eq 1 ]; then CLEAN_MSG="$CLEAN_MSG and assets/mirrors"; fi
 		if [ "$1" == "all" ] || [ $CLEAN_GAME -eq 1 ]; then
-			confirm "This will delete assets/mirrors. Are you sure? [y/N]" || exit 1
+			confirm "$CLEAN_MSG. Are you sure? [y/N]" || exit 1
 		fi
 
 		if [ $CLEAN_GAME -eq 1 ]; then

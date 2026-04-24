@@ -139,8 +139,8 @@ void Sys_Init(void)
 	}
 	else
 	{
-		Q_strlcpy(basedir, "/", sizeof(basedir));
-		DC_Debug("Sys_Init: using CD Filesystem (/).\n");
+		Q_strlcpy(basedir, "/cd", sizeof(basedir));
+		DC_Debug("Sys_Init: using CD Filesystem (/cd).\n");
 	}
 
 	// No terminal/console colors in Dreamcast

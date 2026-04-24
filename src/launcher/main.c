@@ -29,7 +29,7 @@ void launch_game(const char *path) {
 	size = fs_total(f);
 	printf("Binary size: %d bytes\n", (int)size);
 
-	ptr = malloc(size);
+	ptr = (malloc)(size);
 	if(!ptr) {
 		printf("Error: Could not allocate memory for binary\n");
 		fs_close(f);
@@ -38,7 +38,7 @@ void launch_game(const char *path) {
 
 	if(fs_read(f, ptr, size) != size) {
 		printf("Error: Read failed\n");
-		free(ptr);
+		(free)(ptr);
 		fs_close(f);
 		return;
 	}

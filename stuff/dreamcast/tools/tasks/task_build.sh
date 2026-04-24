@@ -1,7 +1,7 @@
 #!/bin/bash
 
 function task_soft {
-	TYPE=${1:-release}
+	TYPE=${1:-debug}
 	if [ "$TYPE" == "debug" ]; then
 		MAKE_TARGET="debug.soft"
 		BUILDER_ARGS="--no-assets --gamedata gamedata --out gamedata/q2debug"
@@ -15,7 +15,7 @@ function task_soft {
 }
 
 function task_gl {
-	TYPE=${1:-release}
+	TYPE=${1:-debug}
 	if [ "$TYPE" == "debug" ]; then
 		MAKE_TARGET="debug.gl"
 		BUILDER_ARGS="--no-assets --gamedata gamedata --out gamedata/q2debug"
@@ -29,7 +29,7 @@ function task_gl {
 }
 
 function task_launcher {
-	TYPE=${1:-release}
+	TYPE=${1:-debug}
 	"$DEV_DIR/enter_container.sh" "make launcher"
 	echo "===> Syncing launcher to mirrors..."
 	# Sync to both mirrors to be safe if a type isn't specified, or just requested one
@@ -46,24 +46,24 @@ function task_launcher {
 function task_compile {
 	SUB=$1
 	case "$SUB" in
-		debug)
-			echo "===> Compiling ALL binaries (DEBUG)..."
-			"$DEV_DIR/enter_container.sh" "make debug.soft debug.gl launcher"
-			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
-			;;
-		*)
+		release)
 			echo "===> Compiling ALL binaries (RELEASE)..."
 			"$DEV_DIR/enter_container.sh" "make soft gl launcher"
 			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
+			;;
+		*)
+			echo "===> Compiling ALL binaries (DEBUG)..."
+			"$DEV_DIR/enter_container.sh" "make debug.soft debug.gl launcher"
+			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
 			;;
 	esac
 }
 
 function task_clean {
 	SUB=$1
-	shift
+	[ $# -gt 0 ] && shift
 	case "$SUB" in
 		all)
 			echo "===> Cleaning ALL build artifacts..."

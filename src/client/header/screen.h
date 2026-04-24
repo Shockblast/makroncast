@@ -55,7 +55,7 @@ void SCR_DirtyScreen(void);
 
 void SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 	int *width, int *height, int *bitsPerPixel);
-void SCR_PlayRoq(const char *arg, const char *dot);
+qboolean SCR_PlayRoq(const char *arg, const char *dot);
 void SCR_PlayCinematic(char *name);
 qboolean SCR_DrawCinematic(void);
 void SCR_RunCinematic(void);

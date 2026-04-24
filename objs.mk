@@ -55,7 +55,7 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/argproc.o \
 	$(YQUAKE2_SRC)/common/clientserver.o \
 	$(YQUAKE2_SRC)/common/cmdparser.o \
-	$(YQUAKE2_SRC)/common/collision.o \
+	$(MAKRONCAST_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
 	$(YQUAKE2_SRC)/common/cvar.o \
 	$(MAKRONCAST_SRC)/common/filesystem.o \
@@ -125,6 +125,7 @@ GAME_OBJS_ := \
 # Client Jobs
 CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_cin.o \
+	$(MAKRONCAST_SRC)/client/cl_roq.o \
 	$(YQUAKE2_SRC)/client/cl_console.o \
 	$(YQUAKE2_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
@@ -197,20 +198,20 @@ SOFT_REFRESH_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_surf.o
 
 GL_REFRESH_OBJS_ := \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_buffer.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_draw.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_image.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_light.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_lightmap.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_main.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_mesh.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_misc.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_model.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_scrap.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_surf.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_warp.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/gl_kos.o \
-	$(YQUAKE2_SRC)/client/refresh/gl/qgl.o
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_draw.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_image.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_lightmap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_main.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_mesh.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_misc.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_model.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_scrap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_kos.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/qgl.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
