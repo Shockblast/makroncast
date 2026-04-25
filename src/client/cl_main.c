@@ -111,10 +111,23 @@ void CL_InitLocal(void)
 */
 void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe)
 {
+	static int cl_frame_count = 0;
+	if (renderframe) {
+		void *sp;
+		__asm__ __volatile__("mov r15, %0" : "=r" (sp));
+		DC_Debug("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
+	}
+
 	Metrics_Begin("CL_Frame");
 	
 	// Call original frame loop
 	CL_Frame_Original(packetdelta, renderdelta, timedelta, packetframe, renderframe);
 	
 	Metrics_End();
+
+	if (renderframe) {
+		void *sp_end;
+		__asm__ __volatile__("mov r15, %0" : "=r" (sp_end));
+		DC_Debug("CL_Frame: Finished Frame %d (SP: %p)\n", cl_frame_count, sp_end);
+	}
 }

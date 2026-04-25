@@ -69,37 +69,46 @@ API for the engine.
 
 void Draw_GetPicSize(int *w, int *h, const char *name)
 {
-	re.DrawGetPicSize(w, h, name);
+	if (re.DrawGetPicSize)
+		re.DrawGetPicSize(w, h, name);
 }
 
 void Draw_PicScaled(int x, int y, const char *pic, float factor)
 {
-	re.DrawPicScaled(x, y, pic, factor);
+	if (re.DrawPicScaled)
+		re.DrawPicScaled(x, y, pic, factor);
 }
 
 void Draw_PicScaledCol(int x, int y, const char *pic, float factor, const float color[3])
 {
-	re.DrawPicScaledCol(x, y, pic, factor, color);
+	if (re.DrawPicScaledCol)
+		re.DrawPicScaledCol(x, y, pic, factor, color);
+	else
+		Draw_PicScaled(x, y, pic, factor);
 }
 
 void Draw_StretchPic(int x, int y, int w, int h, const char *name)
 {
-	re.DrawStretchPic(x, y, w, h, name);
+	if (re.DrawStretchPic)
+		re.DrawStretchPic(x, y, w, h, name);
 }
 
 void Draw_CharScaled(int x, int y, int num, float scale)
 {
-	re.DrawCharScaled(x, y, num, scale);
+	if (re.DrawCharScaled)
+		re.DrawCharScaled(x, y, num, scale);
 }
 
 void Draw_TileClear(int x, int y, int w, int h, const char *name)
 {
-	re.DrawTileClear(x, y, w, h, name);
+	if (re.DrawTileClear)
+		re.DrawTileClear(x, y, w, h, name);
 }
 
 void Draw_Fill(int x, int y, int w, int h, int c)
 {
-	re.DrawFill(x, y, w, h, c);
+	if (re.DrawFill)
+		re.DrawFill(x, y, w, h, c);
 }
 
 void Draw_FadeScreen(void)
@@ -109,7 +118,8 @@ void Draw_FadeScreen(void)
 
 void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
-	re.DrawStretchRaw(x, y, w, h, cols, rows, data, bits);
+	if (re.DrawStretchRaw)
+		re.DrawStretchRaw(x, y, w, h, cols, rows, data, bits);
 }
 
 /* R_ wrappers */
@@ -122,9 +132,48 @@ void R_RenderFrame(refdef_t *fd) { re.RenderFrame(fd); }
 void R_SetPalette(const unsigned char *palette) { re.SetPalette(palette); }
 void R_BeginFrame(float camera_separation) { re.BeginFrame(camera_separation); }
 qboolean R_EndWorldRenderpass(void) { return re.EndWorldRenderpass(); }
-void R_EndFrame(void) { re.EndFrame(); }
+void R_EndFrame(void)
+{
+	re.EndFrame();
+	DC_Debug("VID: R_EndFrame returned control to Engine.\n");
+}
 
 struct image_s *Draw_FindPic(const char *name) { return re.DrawFindPic(name); }
+
+/* Makroncast Native Extensions Implementation */
+
+void Draw_NumScaled(int x, int y, int value, int width, float scale)
+{
+	char str[16];
+	char format[16];
+	snprintf(format, sizeof(format), "%%%di", width);
+	snprintf(str, sizeof(str), format, value);
+	DrawStringScaled(x, y, str, scale);
+}
+
+void Draw_CapturedBackground(float alpha, qboolean blur)
+{
+	if (re.DrawCapturedBackground)
+		re.DrawCapturedBackground(alpha, blur);
+}
+
+void Draw_LiveDitherOverlay(void)
+{
+	if (re.DrawLiveDitherOverlay)
+		re.DrawLiveDitherOverlay();
+}
+
+void CaptureBackground(void)
+{
+	if (re.CaptureBackground)
+		re.CaptureBackground();
+}
+
+void CaptureBackground_Cleanup(void)
+{
+	if (re.CaptureBackground_Cleanup)
+		re.CaptureBackground_Cleanup();
+}
 
 /*
 ==============================================================================

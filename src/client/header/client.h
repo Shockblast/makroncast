@@ -264,11 +264,6 @@ typedef struct
 
 extern client_static_t	cls;
 
-/* Evil hack against too many power screen and power
-   shield impact sounds. For example if the player
-   fires his shotgun onto a Brain. */
-extern int num_power_sounds;
-
 /* Even more evil hack against spurious cinematic
    aborts caused by an unspeakable evil hack right
    out of the deeps of hell... Aeh... KeyEvent(). */
@@ -507,6 +502,8 @@ typedef enum
 
 char *Key_KeynumToString (int keynum);
 char *Key_KeynumToString_Joy (int key);
+int  Key_EnumBindings(int start, char *binding);
+void Key_SetBinding(int keynum, char *binding);
 
 int CL_MaxClients(void);
 void CL_WriteDemoMessage (void);

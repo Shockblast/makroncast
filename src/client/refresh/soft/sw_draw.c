@@ -177,6 +177,12 @@ RE_Draw_GetPicSize (int *w, int *h, const char *name)
 {
 	image_t *image;
 
+	if (!name || !name[0] || (unsigned char)name[0] < 32 || strlen(name) >= 64)
+	{
+		*w = *h = -1;
+		return;
+	}
+
 	image = R_FindPic (name, (findimage_t)R_FindImage);
 	if (!image)
 	{
@@ -335,10 +341,19 @@ RE_Draw_StretchPic (int x, int y, int w, int h, const char *name)
 {
 	image_t	*pic;
 
+	if (!name || !name[0] || (unsigned char)name[0] < 32 || (strlen(name) < 2 && name[0] != ' '))
+	{
+		// DC: Skip garbage names to prevent crash in R_FindPic/strlen
+		return;
+	}
+
 	pic = R_FindPic (name, (findimage_t)R_FindImage);
 	if (!pic)
 	{
-		Com_Printf("Can't find pic: %s\n", name);
+		if (name && (name[0] < 32 || name[0] > 126))
+			Com_Printf("Can't find pic: [HEX:%02x %02x %02x %02x]\n", (unsigned char)name[0], (unsigned char)name[1], (unsigned char)name[2], (unsigned char)name[3]);
+		else
+			Com_Printf("Can't find pic: %s\n", name ? name : "NULL");
 		return;
 	}
 	RE_Draw_StretchPicImplementation (x, y, w, h, pic);
@@ -413,6 +428,11 @@ RE_Draw_PicScaled(int x, int y, const char *name, float scale)
 {
 	const image_t *pic;
 
+	if (!name || !name[0] || (unsigned char)name[0] < 32 || strlen(name) >= 64)
+	{
+		return;
+	}
+
 	pic = R_FindPic (name, (findimage_t)R_FindImage);
 	if (!pic)
 	{
@@ -424,6 +444,14 @@ RE_Draw_PicScaled(int x, int y, const char *name, float scale)
 		x, y,
 		scale * pic->asset_width, scale * pic->asset_height,
 		pic);
+}
+
+void
+RE_Draw_PicScaledCol(int x, int y, const char *name, float scale, const float color[3])
+{
+	// DC: Fallback to standard scaled pic. 
+	// Software renderer doesn't support easy per-pic tinting without custom tables.
+	RE_Draw_PicScaled(x, y, name, scale);
 }
 
 /*
@@ -462,6 +490,11 @@ RE_Draw_TileClear (int x, int y, int w, int h, const char *name)
 
 	VID_DamageBuffer(x, y);
 	VID_DamageBuffer(x + w, y + h);
+
+	if (!name || !name[0] || (unsigned char)name[0] < 32 || strlen(name) >= 64)
+	{
+		return;
+	}
 
 	pic = R_FindPic (name, (findimage_t)R_FindImage);
 	if (!pic)

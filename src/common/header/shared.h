@@ -82,6 +82,8 @@ static inline void sh4_sq_flush(const void *addr) {
 	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
 }
 
+void *sq_cpy(void *dest, const void *src, size_t n);
+
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
 #else

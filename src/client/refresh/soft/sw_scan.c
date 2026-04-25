@@ -858,9 +858,18 @@ D_DrawZSpans (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zistepv
 		VID_DamageZBuffer(pspan->u, pspan->v);
 		VID_DamageZBuffer(pspan->u + pspan->count, pspan->v);
 
+		if (pspan->v < 0 || pspan->v >= vid_buffer_height || pspan->u < 0 || pspan->u >= vid_buffer_width)
+		{
+			continue;
+		}
+
 		pdest = d_pzbuffer + (vid_buffer_width * pspan->v) + pspan->u;
 
 		count = pspan->count;
+		if (pspan->u + count > vid_buffer_width)
+		{
+			count = vid_buffer_width - pspan->u;
+		}
 
 		// calculate the initial 1/z
 		du = (float)pspan->u;

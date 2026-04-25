@@ -230,6 +230,12 @@ R_InsertSpan (surf_t *surf, shift20_t iu)
 	{
 		espan_t *span;
 
+		if (span_p >= max_span_p)
+		{
+			r_outedgebasespans = true;
+			return;
+		}
+
 		span = span_p++;
 		span->u = surf->last_u;
 		span->count = iu - span->u;

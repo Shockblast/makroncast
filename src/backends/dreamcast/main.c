@@ -121,39 +121,54 @@ int main(int argc, char **argv)
 	setbuf(stderr, NULL);
 
 	/* 0. Protect Binary and Stack regions */
-	size_t stack_size = MEM_MB(1);
+	size_t stack_size = MEM_MB(2);
 	size_t safety_margin = MEM_KB(512); // 512KB margin for KOS main thread safety.
+
+	// NEW: Reserve 2MB for KOS native heap before ramcast takes over.
+	// This ensures KOS has room for thread structs, file handles, etc.
+	void *kos_safe_heap = malloc(MEM_MB(2));
+	if (kos_safe_heap) {
+		DC_Debug("DEBUG: Reserved 2MB for KOS native heap at %p\n", kos_safe_heap);
+	}
 
 	// Initialize ramcast memory system
 	Mem_SetStackSafetyMargin(safety_margin);
 	Mem_Init();
 
-	/* --- LAYER 1: CRITICAL SYSTEM & STACK (Lowest addresses) --- */
-	
-	/* System Pool: FS Cache and internal buffers */
+	/* --- LAYER 1: CRITICAL SYSTEM (Lowest addresses) --- */
 	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
 
-	/* Stack Island: To monitor game thread health */
+	/* --- LAYER 2: PROTECTED STACK --- */
+	/* We place the stack here, isolated from the high-activity Hunk/Heap area */
 	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
 
-	/* --- LAYER 2: PERSISTENT GLOBALS --- */
-	
-	/* Globals Island: Persistent game data (Huffman tables, Cvars, etc.) */
+	/* --- LAYER 3: PERSISTENT GLOBALS --- */
 	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(4), TAG_GLOBALS, ISL_STATIC);
 
-	/* --- LAYER 3: MANAGED HEAP (ZONE) --- */
-	
-	/* Managed Heap: Dynamic data (Game States, UI, etc.) */
-	/* We initialize this before the Hunk so it has a stable location */
-	Mem_InitManagedHeap(MEM_MB(8));
+	/* --- LAYER 4: MANAGED HEAP (ZONE) --- */
+	Mem_InitManagedHeap(MEM_MB(6));
 
-	/* --- LAYER 4: THE HUNK (Level Data - Highest addresses) --- */
-	
-	/* Hunk Island: Resets on map load. Placed at the end to allow growth. */
+	/* --- LAYER 5: THE HUNK (Level Data - Highest addresses) --- */
 	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(12), TAG_MAP, ISL_TRANSIENT);
+
+	DC_Debug("DEBUG: Memory Islands Created:\n");
+	DC_Debug("  SystemPool:    %p (512KB)\n", sys_island);
+	DC_Debug("  StackPool:     %p (%d MB)\n", stack_island, (int)(stack_size / MEM_MB(1)));
+	DC_Debug("  GlobalPersist: %p (4MB)\n", globals_island);
+	DC_Debug("  HunkPool:      %p (12MB)\n", hunk_island);
 
 	DC_Debug("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
 			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);
+
+	/* 
+	 * Safety Padding:
+	 * Many legacy Quake II systems (like the software renderer) use 1-based 
+	 * indexing by decrementing pointers (e.g., surfaces--). We allocate 
+	 * a small padding at the start of islands to ensure these decremented 
+	 * pointers still land within safe, allocated memory.
+	 */
+	Mem_IslandAlloc(sys_island, 256);
+	Mem_IslandAlloc(hunk_island, 256);
 	
 	if (!stack_island || !sys_island || !globals_island || !hunk_island) {
 		DC_Debug("CRITICAL ERROR: Could not create Memory Islands.\n");

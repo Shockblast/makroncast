@@ -119,7 +119,6 @@ void Slider_Draw(menuCommon_t *item) {
 	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
 	int center_x = viddef.width / 2;
 	int len = strlen(s->generic.name);
-	char val[32];
 
 	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
 
@@ -136,7 +135,6 @@ void SpinControl_Draw(menuCommon_t *item) {
 	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
 	int center_x = viddef.width / 2;
 	int len = strlen(s->generic.name);
-	char val[32];
 
 	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
 
@@ -539,14 +537,14 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		} else {
 			// Fallback (for items not yet initialized with a draw pointer)
 			switch (item->type) {
-			case MTYPE_ACTION: Action_Draw((menuAction_t *)item); break;
-			case MTYPE_SLIDER: Slider_Draw((menuSlider_t *)item); break;
+			case MTYPE_ACTION: Action_Draw(item); break;
+			case MTYPE_SLIDER: Slider_Draw(item); break;
 			case MTYPE_SPINCONTROL:
 			case MTYPE_TOGGLE:
-			case MTYPE_BITFIELD: SpinControl_Draw((menuSpinControl_t *)item); break;
-			case MTYPE_FIELD: Field_Draw((menuField_t *)item); break;
-			case MTYPE_BITMAP: Bitmap_Draw((menuBitmap_t *)item); break;
-			case MTYPE_KEYBIND: Keybind_Draw((menuKeybind_t *)item); break;
+			case MTYPE_BITFIELD: SpinControl_Draw(item); break;
+			case MTYPE_FIELD: Field_Draw(item); break;
+			case MTYPE_BITMAP: Bitmap_Draw(item); break;
+			case MTYPE_KEYBIND: Keybind_Draw(item); break;
 			default: break;
 			}
 		}

@@ -16,6 +16,7 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/client/vid/header \
 	-I$(MAKRONCAST_SRC)/client/input \
 	-I$(MAKRONCAST_SRC)/client/menu \
+	-I$(MAKRONCAST_SRC)/game/header \
 	-I$(MAKRONCAST_SRC)/server
 
 # Yamagi fallback headers and specific modules
@@ -218,7 +219,7 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/files/common.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/palette.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/surf.o \
-	$(YQUAKE2_SRC)/client/refresh/files/models.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/models.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/wal.o \
 	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \

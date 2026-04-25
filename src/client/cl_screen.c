@@ -11,9 +11,13 @@
 #include "header/client.h"
 
 // Renaming original functions to avoid conflicts before including the source
-#define SCR_UpdateScreen Yamagi_SCR_UpdateScreen
-#define SCR_DrawSpeed    Yamagi_SCR_DrawSpeed
-#define SCR_Framecounter Yamagi_SCR_Framecounter
+#define SCR_UpdateScreen         Yamagi_SCR_UpdateScreen
+#define SCR_DrawSpeed            Yamagi_SCR_DrawSpeed
+#define SCR_Framecounter         Yamagi_SCR_Framecounter
+#define SCR_ExecuteLayoutString  Yamagi_SCR_ExecuteLayoutString
+
+// Forward declarations are not needed as these are renamed and defined in the same unit
+// including the original source below.
 
 // Include the entire original Yamagi cl_screen.c
 #include "../../yquake2/src/client/cl_screen.c"
@@ -22,6 +26,7 @@
 #undef SCR_UpdateScreen
 #undef SCR_DrawSpeed
 #undef SCR_Framecounter
+#undef SCR_ExecuteLayoutString
 
 // =======================================================================
 // Makroncast Optimized Implementations
@@ -202,6 +207,8 @@ SCR_UpdateScreen(void)
 		return; /* not initialized yet */
 	}
 
+	Metrics_Begin("SCR_UpdateScreen");
+
 	if ( gl1_stereo->value )
 	{
 		numframes = 2;
@@ -278,27 +285,32 @@ SCR_UpdateScreen(void)
 				cl.cinematicpalette_active = false;
 			}
 
-			/* do 3D refresh drawing, and then update the screen */
 			SCR_CalcVrect();
 
 			/* clear any dirty part of the background */
 			SCR_TileClear();
 
+			DC_Debug("SCR: Rendering View...\n");
 			V_RenderView(separation[i]);
 
+			DC_Debug("SCR: Drawing Stats...\n");
 			SCR_DrawStats();
+			DC_Debug("SCR: Drawing Speed...\n");
 			SCR_DrawSpeed();
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
 			{
+				DC_Debug("SCR: Drawing Layout...\n");
 				SCR_DrawLayout();
 			}
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
 			{
+				DC_Debug("SCR: Drawing Inventory...\n");
 				CL_DrawInventory();
 			}
 
+			DC_Debug("SCR: Drawing Net/Console...\n");
 			SCR_DrawNet();
 			SCR_CheckDrawCenterString();
 
@@ -336,4 +348,215 @@ SCR_UpdateScreen(void)
 	SCR_Framecounter();
 	Metrics_End();
 	R_EndFrame();
+	DC_Debug("SCR: SCR_UpdateScreen Finished.\n");
+}
+
+// =======================================================================
+// Secure HUD Parser Override
+// =======================================================================
+
+static qboolean SCR_IsValidPointer(const char *s)
+{
+	if (!s) return false;
+	// Dreamcast RAM range: 0x8c000000 - 0x8dffffff (32MB)
+	// We allow up to 0x8e000000 for safety.
+	if ((unsigned long)s < 0x8c000000 || (unsigned long)s > 0x8e000000) return false;
+	return true;
+}
+
+void
+SCR_ExecuteLayoutString(char *s)
+{
+	int x, y;
+	float scale;
+	const char *token;
+
+	scale = SCR_GetHUDScale();
+
+	if ((cls.state != ca_active) || !cl.refresh_prepped)
+	{
+		return;
+	}
+
+	if (!s || !s[0])
+	{
+		return;
+	}
+
+	x = 0;
+	y = 0;
+
+	while (s)
+	{
+		token = COM_Parse(&s);
+		if (!token[0])
+		{
+			break;
+		}
+
+		if (!strcmp(token, "xl"))
+		{
+			token = COM_Parse(&s);
+			x = scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "xr"))
+		{
+			token = COM_Parse(&s);
+			x = viddef.width + scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "xv"))
+		{
+			token = COM_Parse(&s);
+			x = viddef.width / 2 - scale * 160 + scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "yt"))
+		{
+			token = COM_Parse(&s);
+			y = scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "yb"))
+		{
+			token = COM_Parse(&s);
+			y = viddef.height + scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "yv"))
+		{
+			token = COM_Parse(&s);
+			y = viddef.height / 2 - scale * 120 + scale * (int)strtol(token, (char **)NULL, 10);
+			continue;
+		}
+
+		if (!strcmp(token, "pic"))
+		{
+			int index, value;
+
+			/* draw a pic from a stat number */
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				continue;
+			}
+
+			value = cl.frame.playerstate.stats[index];
+
+			if (value >= MAX_IMAGES || value < 0)
+			{
+				continue;
+			}
+
+			// DC: SEGMENTATION GUARD
+			const char *img_name = cl.configstrings[CS_IMAGES + value];
+			if (SCR_IsValidPointer(img_name) && img_name[0] != '\0')
+			{
+				int w, h;
+				Draw_GetPicSize(&w, &h, img_name);
+				SCR_AddDirtyPoint(x, y);
+				SCR_AddDirtyPoint(x + (w - 1) * scale, y + (h - 1) * scale);
+				Draw_PicScaled(x, y, img_name, scale);
+			}
+
+			continue;
+		}
+
+		if (!strcmp(token, "num"))
+		{
+			int index, width, value;
+
+			/* draw a number from a stat number */
+			token = COM_Parse(&s);
+			width = (int)strtol(token, (char **)NULL, 10);
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				continue;
+			}
+
+			value = cl.frame.playerstate.stats[index];
+			Draw_NumScaled(x, y, value, width, scale);
+			continue;
+		}
+
+		if (!strcmp(token, "statnum"))
+		{
+			int index, width, value, stat;
+
+			/* draw a number from a stat number */
+			token = COM_Parse(&s);
+			width = (int)strtol(token, (char **)NULL, 10);
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+			token = COM_Parse(&s);
+			stat = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS) || (stat < 0) ||
+				(stat >= MAX_STATS))
+			{
+				continue;
+			}
+
+			if (cl.frame.playerstate.stats[index])
+			{
+				value = cl.frame.playerstate.stats[stat];
+				Draw_NumScaled(x, y, value, width, scale);
+			}
+			continue;
+		}
+
+		if (!strcmp(token, "ifstat"))
+		{
+			int index;
+
+			/* draw next token only if stat is non-0 */
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				continue;
+			}
+
+			if (!cl.frame.playerstate.stats[index])
+			{
+				/* skip next token */
+				COM_Parse(&s);
+			}
+			continue;
+		}
+
+		if (!strcmp(token, "string"))
+		{
+			/* draw a string from a stat string index */
+			int index;
+			const char *text;
+
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				continue;
+			}
+
+			text = cl.configstrings[CS_STATUSBAR + index];
+			if (SCR_IsValidPointer(text))
+			{
+				DrawStringScaled(x, y, text, scale);
+			}
+			continue;
+		}
+	}
 }

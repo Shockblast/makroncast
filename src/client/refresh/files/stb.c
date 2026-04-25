@@ -59,28 +59,12 @@ FixFileExt(const char *origname, const char *ext, char *filename, size_t size)
 	}
 }
 
-/*
- * origname: the filename to be opened, might be without extension
- * type: extension of the type we wanna open ("jpg", "png" or "tga")
- * pic: pointer RGBA pixel data will be assigned to
- */
-static qboolean
-LoadSTB(const char *origname, const char* type, byte **pic, int *width, int *height)
-{
-	return false;
-}
-
 #define STBIR_MALLOC(size,c) ((void)(c), Mem_Alloc(size))
 #define STBIR_FREE(ptr,c)    ((void)(c), Mem_Free(ptr))
 #define STBIR_MEMSET(ptr,val,size) Mem_Set(ptr,val,size)
-#define memset Mem_Set
-#define memcpy Mem_Copy
-#define memmove Mem_Move
+
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 #include "stb_image_resize.h"
-#undef memset
-#undef memcpy
-#undef memmove
 
 qboolean
 ResizeSTB(const byte *input_pixels, int input_width, int input_height,
@@ -547,6 +531,24 @@ struct image_s *
 R_FindPic(const char *name, findimage_t find_image)
 {
 	struct image_s	*image = NULL;
+
+	if (!name || !name[0] || (unsigned char)name[0] < 32)
+	{
+		return NULL;
+	}
+
+	// DC: Safety check for potentially corrupted string pointers from HUD
+	// Check if name is within valid RAM range (0x8c000000 - 0x8dffffff)
+	// or at least doesn't cause a crash on strlen
+	if ((unsigned long)name < 0x8c000000 || (unsigned long)name > 0x8e000000)
+	{
+		return NULL;
+	}
+
+	if (strlen(name) >= MAX_QPATH)
+	{
+		return NULL;
+	}
 
 	if ((name[0] != '/') && (name[0] != '\\'))
 	{

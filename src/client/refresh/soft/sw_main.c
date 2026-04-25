@@ -40,9 +40,9 @@
 
 
 
-#define NUMSTACKEDGES		1024
-#define NUMSTACKSURFACES	512
-#define MAXALIASVERTS		2048
+#define NUMSTACKEDGES		32768
+#define NUMSTACKSURFACES	8192
+#define MAXALIASVERTS		4096
 #define MAXLIGHTS			1024 // allow some very large lightmaps
 
 pixel_t		*vid_buffer = NULL;
@@ -722,21 +722,11 @@ R_ReallocateMapBuffers (void)
 		lsurfs = Hunk_Alloc(r_cnumsurfs * sizeof(surf_t));
 		DC_Debug("%s: Allocated lsurfs from hunk at %p (size: %db)\n",
 				 __func__, lsurfs, (int)(r_cnumsurfs * sizeof(surf_t)));
-		if (!lsurfs)
-		{
-			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
-				 __func__, (int)(r_cnumsurfs * sizeof(surf_t)));
-		}
 
 		surfaces = lsurfs;
-		// set limits
 		surf_max = &surfaces[r_cnumsurfs];
-		// surface 0 doesn't really exist; it's just a dummy because index 0
-		// is used to indicate no edge attached to surface
 		surfaces--;
-
-		surface_p = &surfaces[2];	// background is surface 1,
-						//  surface 0 is a dummy
+		surface_p = &surfaces[2];
 
 		Com_DPrintf("Allocated %d surfaces.\n", r_cnumsurfs);
 	}
@@ -744,8 +734,6 @@ R_ReallocateMapBuffers (void)
 
 	if (!r_numallocatedlights || r_outoflights)
 	{
-		// Z_Free(blocklights) removed.
-
 		if (r_outoflights)
 		{
 			r_numallocatedlights *= 2;
@@ -761,10 +749,10 @@ R_ReallocateMapBuffers (void)
 			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
 				 __func__, (int)(r_numallocatedlights * sizeof(light_t)));
 		}
-
-		// set limits
 		blocklight_max = &blocklights[r_numallocatedlights];
 
+		DC_Debug("%s: Allocated blocklights at %p (size: %db)\n",
+				 __func__, blocklights, (int)(r_numallocatedlights * sizeof(light_t)));
 		Com_DPrintf("Allocated %d lights.\n", r_numallocatedlights);
 	}
 
@@ -861,11 +849,6 @@ R_ReallocateMapBuffers (void)
 
 	if (!r_numallocatededgebasespans || r_outedgebasespans)
 	{
-		// if (edge_basespans) // Not needed, island is cleared
-		// {
-		// 	Z_Free(edge_basespans);
-		// }
-
 		if (r_outedgebasespans)
 		{
 			r_numallocatededgebasespans *= 2;
@@ -873,7 +856,6 @@ R_ReallocateMapBuffers (void)
 			Com_Printf("WARNING: SW out of edge-base-spans! Doubling to %d\n", r_numallocatededgebasespans);
 		}
 
-		// used up to 64 * width spans for render, allocate once  before use
 		if (r_numallocatededgebasespans < vid_buffer_width * 64)
 			r_numallocatededgebasespans = vid_buffer_width * 64;
 
@@ -885,8 +867,16 @@ R_ReallocateMapBuffers (void)
 		}
 		max_span_p = &edge_basespans[r_numallocatededgebasespans];
 
+		DC_Debug("%s: Allocated edge_basespans at %p (size: %db)\n",
+				 __func__, edge_basespans, (int)(r_numallocatededgebasespans * sizeof(espan_t)));
 		Com_DPrintf("Allocated %d edgespans.\n", r_numallocatededgebasespans);
 	}
+
+	// Final check of Hunk usage
+	DC_Debug("%s: Hunk usage: %s / %s\n", 
+		__func__, 
+		mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
+		mem_format_size(Mem_GetIslandCapacity(TAG_MAP)));
 }
 
 
@@ -1523,24 +1513,38 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	Metrics_Begin("RE_RenderFrame-p1");
+	static int frame_count = 0;
+	DC_Debug("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
+	
+	if (!fd) {
+		DC_Debug("ERROR: RE_RenderFrame called with NULL refdef!\n");
+		Metrics_End();
+		return;
+	}
 
+	// Reset FPU state to avoid exceptions during vector math
+	extern void Sys_SetupFPU(void);
+	Sys_SetupFPU();
+
+	DC_Debug("RE_RenderFrame: Copying vectors...\n");
 	// save position for next check
 	VectorCopy (fd->vieworg, lastvieworg);
 	VectorCopy (fd->viewangles, lastviewangles);
 
-	if (r_speeds->value || r_dspeeds->value)
-		r_time1 = Sys_Milliseconds();
-
+	DC_Debug("RE_RenderFrame: R_SetupFrame...\n");
 	R_SetupFrame ();
 	r_currentkey = 0;
 
+	DC_Debug("RE_RenderFrame: R_SetFrustum...\n");
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
 
+	DC_Debug("RE_RenderFrame: R_MarkLeaves...\n");
 	// Using the current view cluster (r_viewcluster), retrieve and decompress
 	// the PVS (Potentially Visible Set)
 	R_MarkLeaves();	// done here so we know if we're in water
 
+	DC_Debug("RE_RenderFrame: R_PushDlights...\n");
 	// For each dlight_t* passed via r_newrefdef.dlights, mark polygons affected by a light.
 	R_PushDlights(r_worldmodel);
 
@@ -1551,6 +1555,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	// Build the Global Edge Table and render it via the Active Edge Table
 	// Render the map
+	DC_Debug("RE_RenderFrame: R_EdgeDrawing...\n");
 	R_EdgeDrawing (&ent);
 
 	Metrics_End();
@@ -1574,6 +1579,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 	// Draw enemies, barrel etc...
 	// Use Z-Buffer mostly in read mode only.
+	DC_Debug("RE_RenderFrame: R_DrawEntitiesOnList...\n");
 	R_DrawEntitiesOnList();
 
 	if (r_dspeeds->value)
@@ -1583,6 +1589,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Duh !
+	DC_Debug("RE_RenderFrame: R_DrawParticles...\n");
 	R_DrawParticles();
 
 	if (r_dspeeds->value)
@@ -1591,6 +1598,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Perform pixel palette blending ia the pics/colormap.pcx lower part lookup table.
+	DC_Debug("RE_RenderFrame: R_DrawAlphaSurfaces...\n");
 	R_DrawAlphaSurfaces(&ent);
 
 	// Save off light value for server to look at (BIG HACK!)
@@ -1634,12 +1642,13 @@ RE_RenderFrame(refdef_t *fd)
 	if (d_pzbuffer) {
 		static qboolean logged_zsize = false;
 		if (!logged_zsize) {
-			Com_Printf("BASELINE-32BIT: d_pzbuffer size = %d bytes (%dx%d x 16-bit)\n", 
+			Com_Printf("BASELINE-32BIT: d_pzbuffer size = %d bytes (%dx%d x 32-bit)\n", 
 				(int)(vid_buffer_width * vid_buffer_height * sizeof(zpixel_t)),
 				vid_buffer_width, vid_buffer_height);
 			logged_zsize = true;
 		}
 	}
+	DC_Debug("RE_RenderFrame: End\n");
 }
 
 /*
@@ -1710,8 +1719,8 @@ RE_BeginFrame(float camera_separation)
 		R_GammaCorrectAndSetPalette(NULL);
 		// we need redraw everything
 		VID_WholeDamageBuffer();
-		// and buffer should be zeroed (using high-speed Store Queues)
-		Mem_ZeroSQ(vid_buffer, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
+		// and buffer should be zeroed (using safe Mem_Zero)
+		Mem_Zero(vid_buffer, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
 
 		vid_gamma->modified = false;
 		sw_overbrightbits->modified = false;
@@ -1737,18 +1746,13 @@ RE_SetMode(void)
 		return false;
 	}
 
-	// [DC] Initialize PVR texture for blitting
-	if (pvr_tex_ptr) {
-		pvr_mem_free(pvr_tex_ptr);
-		pvr_tex_ptr = NULL;
+	// [DC] Initialize PVR texture for blitting (only if not already done by SWimp_CreateRender)
+	if (!pvr_tex_ptr) {
+		pvr_tex_w = NextPowerOfTwo(vid.width);
+		pvr_tex_h = NextPowerOfTwo(vid.height);
+		pvr_u_max = (float)vid.width / (float)pvr_tex_w;
+		pvr_v_max = (float)vid.height / (float)pvr_tex_h;
 	}
-
-	pvr_tex_w = NextPowerOfTwo(vid.width);
-	pvr_tex_h = NextPowerOfTwo(vid.height);
-	pvr_u_max = (float)vid.width / (float)pvr_tex_w;
-	pvr_v_max = (float)vid.height / (float)pvr_tex_h;
-
-	// Note: pvr_tex_ptr allocation moved to SWimp_CreateRender to avoid double-allocation/leaks
 	
 	return true;
 }
@@ -2060,6 +2064,7 @@ GetRefAPI(refimport_t imp)
 	refexport.DrawGetPicSize = RE_Draw_GetPicSize;
 
 	refexport.DrawPicScaled = RE_Draw_PicScaled;
+	refexport.DrawPicScaledCol = RE_Draw_PicScaledCol;
 	refexport.DrawStretchPic = RE_Draw_StretchPic;
 	refexport.DrawCharScaled = RE_Draw_CharScaled;
 	refexport.DrawTileClear = RE_Draw_TileClear;
@@ -2296,7 +2301,7 @@ RE_BufferDifferenceEnd(int vmin, int vmax)
 static void
 RE_CleanFrame(void)
 {
-	Mem_ZeroSQ(vid_buffer, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
+	Mem_Zero(vid_buffer, vid_buffer_height * vid_buffer_width * sizeof(pixel_t));
 
 	// All changes flushed
 	VID_NoDamageBuffer();
@@ -2312,6 +2317,7 @@ RE_FlushFrame(int vmin, int vmax)
 	}
 
 	// Always wait for PVR to be ready
+	DC_Debug("RE_FlushFrame: Waiting for PVR...\n");
 	pvr_wait_ready();
 
 	// Target RGB565: 2 bytes per pixel
@@ -2328,7 +2334,14 @@ RE_FlushFrame(int vmin, int vmax)
 	
 	// Specialized Hardware Upload: 8bpp -> RGB565 (VRAM)
 	// (Library handles SQ setup, QACR preservation, and conversion)
+	if (!vid_buffer || !vram_target) {
+		Metrics_End();
+		return;
+	}
+
+	DC_Debug("RE_FlushFrame: Uploading 8bpp -> VRAM (%p -> %p)...\n", vid_buffer, vram_target);
 	Mem_Upload8to16(vram_target, vid_buffer, w, h, pvr_tex_w, lut);
+	DC_Debug("RE_FlushFrame: Upload complete.\n");
 
 	pvr_scene_begin();
 	pvr_list_begin(PVR_LIST_OP_POLY);
@@ -2346,7 +2359,8 @@ RE_FlushFrame(int vmin, int vmax)
 	}
 
 	// Draw textured quad with the uploaded framebuffer
-	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_STRIDE | PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
+	// Note: Removed PVR_TXRFMT_STRIDE as texture is power-of-two (512x256)
+	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
 	cxt.gen.shading = PVR_SHADE_FLAT;
 	pvr_poly_compile(&hdr, &cxt);
 	pvr_prim(&hdr, sizeof(hdr));
@@ -2400,6 +2414,11 @@ RE_FlushFrame(int vmin, int vmax)
 
 	pvr_list_finish();
 	pvr_scene_finish();
+	DC_Debug("RE_FlushFrame: PVR Scene Submitted.\n");
+
+	// Tracker to verify completion
+	// static int flush_count = 0;
+	// if ((flush_count++ % 60) == 0) Com_Printf("DEBUG: RE_FlushFrame completed %d\n", flush_count);
 
 	// Advance swap for double/triple buffering logic if needed
 	swap_current++;
@@ -2418,8 +2437,8 @@ RE_FlushFrame(int vmin, int vmax)
 static void
 RE_EndFrame(void)
 {
-	// static int ef_count = 0;
-	// if ((ef_count++ % 60) == 0) Com_Printf("DEBUG: RE_EndFrame %d\n", ef_count);
+	Metrics_Begin("RE_EndFrame");
+	DC_Debug("RE_EndFrame: Start\n");
 	int vmin, vmax;
 
 	// fix possible issue with min/max

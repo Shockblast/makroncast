@@ -38,6 +38,22 @@
 #include "../../common/header/memory.h"
 #include "../../game/header/game.h"
 
+// Manual declarations for heartbeat log to avoid header hell
+typedef enum {
+	ca_uninitialized,
+	ca_disconnected,
+	ca_connecting,
+	ca_connected,
+	ca_active
+} connstate_t;
+
+typedef struct {
+	connstate_t state;
+	// ... other fields ignored
+} client_static_minimal_t;
+
+extern client_static_minimal_t cls;
+
 // No stdin/terminal in Dreamcast
 qboolean stdin_active = false;
 static qboolean color_active = false;
@@ -69,21 +85,22 @@ void Sys_Reboot(void)
 void Sys_Error(const char *error, ...)
 {
 	va_list argptr;
-	// Static to ensure Sys_Error works even without stack
 	static char string[1024];
 
-	// CL_Shutdown();
-	// Qcommon_Shutdown();
+	// Brutal emergency output
+	dbgio_printf("\n\n*** FATAL ENGINE ERROR ***\n");
 
 	va_start(argptr, error);
 	vsnprintf(string, 1024, error, argptr);
 	va_end(argptr);
 
-	DC_Debug("Error: %s\n", string);
+	dbgio_printf("Error: %s\n", string);
+	dbgio_flush();
 	
 	// Infinite loop to freeze screen and read error
-	while(1)
-		timer_spin_sleep(5000);
+	while(1) {
+		timer_spin_sleep(1000);
+	}
 }
 
 void Sys_Quit(void)
@@ -163,12 +180,23 @@ void Sys_ConsoleOutput(char *string)
 
 long long Sys_Microseconds(void)
 {
+	static int clock_heartbeat = 0;
+	if (++clock_heartbeat >= 100) {
+		// Use a very lightweight print to avoid slowing down too much
+		DC_Debug("[H:%d] ", cls.state);
+		clock_heartbeat = 0;
+	}
 	// Use KOS timer with microsecond precision
 	return (long long)timer_us_gettime64();
 }
 
 int Sys_Milliseconds(void)
 {
+	static int ms_heartbeat = 0;
+	if (++ms_heartbeat >= 1000) {
+		DC_Debug("[TimeBeat] Sys_Milliseconds called (State: %d)\n", cls.state);
+		ms_heartbeat = 0;
+	}
 	return (int)timer_ms_gettime64();
 }
 

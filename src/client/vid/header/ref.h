@@ -195,4 +195,36 @@ Q2_DLL_EXPORTED refexport_t GetRefAPI (refimport_t imp);
 extern refexport_t re;
 extern refimport_t ri;
 
+/*
+ * Refresh API Wrappers
+ */
+void R_BeginRegistration(const char *map);
+void R_EndRegistration(void);
+struct model_s *R_RegisterModel(const char *name);
+struct image_s *R_RegisterSkin(const char *name);
+void R_SetSky(const char *name, float rotate, vec3_t axis);
+void R_RenderFrame(refdef_t *fd);
+void R_SetPalette(const unsigned char *palette);
+void R_BeginFrame(float camera_separation);
+qboolean R_EndWorldRenderpass(void);
+void R_EndFrame(void);
+
+struct image_s *Draw_FindPic(const char *name);
+void Draw_GetPicSize(int *w, int *h, const char *name);
+void Draw_PicScaled(int x, int y, const char *pic, float factor);
+void Draw_PicScaledCol(int x, int y, const char *pic, float factor, const float color[3]);
+void Draw_StretchPic(int x, int y, int w, int h, const char *name);
+void Draw_CharScaled(int x, int y, int num, float scale);
+void Draw_TileClear(int x, int y, int w, int h, const char *name);
+void Draw_Fill(int x, int y, int w, int h, int c);
+void Draw_FadeScreen(void);
+void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
+
+/* Makroncast Native Extensions */
+void Draw_NumScaled(int x, int y, int value, int width, float scale);
+void Draw_CapturedBackground(float alpha, qboolean blur);
+void Draw_LiveDitherOverlay(void);
+void CaptureBackground(void);
+void CaptureBackground_Cleanup(void);
+
 #endif
