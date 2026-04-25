@@ -48,10 +48,12 @@
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 1024
 
-#ifdef DC_GLDC
+#if defined(DC_GLDC) || defined(PLATFORM_PC)
 GLuint GL_TextureID(int q2_id);
 void GL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
+#ifdef DC_GLDC
 #define glBindTexture(target, name) glBindTexture(target, GL_TextureID(name))
+#endif
 #define glDeleteTextures(n, names) GL_DeleteTextures(n, names)
 #endif
 #define BLOCK_WIDTH 128
@@ -196,19 +198,19 @@ extern cvar_t *r_lerpmodels;
 extern cvar_t *r_fixsurfsky;
 
 extern cvar_t *r_lightlevel;
-extern cvar_t *gl1_overbrightbits;
+extern cvar_t *gl_overbrightbits;
 
-extern cvar_t *gl1_palettedtexture;
-extern cvar_t *gl1_pointparameters;
-extern cvar_t *gl1_multitexture;
+extern cvar_t *gl_palettedtexture;
+extern cvar_t *gl_pointparameters;
+extern cvar_t *gl_multitexture;
 
-extern cvar_t *gl1_particle_min_size;
-extern cvar_t *gl1_particle_max_size;
-extern cvar_t *gl1_particle_size;
-extern cvar_t *gl1_particle_att_a;
-extern cvar_t *gl1_particle_att_b;
-extern cvar_t *gl1_particle_att_c;
-extern cvar_t *gl1_particle_square;
+extern cvar_t *gl_particle_min_size;
+extern cvar_t *gl_particle_max_size;
+extern cvar_t *gl_particle_size;
+extern cvar_t *gl_particle_att_a;
+extern cvar_t *gl_particle_att_b;
+extern cvar_t *gl_particle_att_c;
+extern cvar_t *gl_particle_square;
 
 extern cvar_t *r_mode;
 extern cvar_t *r_customwidth;
@@ -225,30 +227,30 @@ extern cvar_t *r_videos_unfiltered;
 
 extern cvar_t *gl_lightmap;
 extern cvar_t *gl_shadows;
-extern cvar_t *gl1_stencilshadow;
-extern cvar_t *gl1_dynamic;
+extern cvar_t *gl_stencilshadow;
+extern cvar_t *gl_dynamic;
 extern cvar_t *gl_nobind;
-extern cvar_t *gl1_round_down;
-extern cvar_t *gl1_picmip;
+extern cvar_t *gl_round_down;
+extern cvar_t *gl_picmip;
 extern cvar_t *gl_showtris;
 extern cvar_t *gl_showbbox;
 extern cvar_t *gl_finish;
-extern cvar_t *gl1_ztrick;
+extern cvar_t *gl_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
 extern cvar_t *r_cull;
 extern cvar_t *r_cull_epsilon;      // Frustum culling epsilon
 extern cvar_t *r_backface_epsilon;  // Backface culling epsilon
-extern cvar_t *gl1_polyblend;
-extern cvar_t *gl1_flashblend;
+extern cvar_t *gl_polyblend;
+extern cvar_t *gl_flashblend;
 extern cvar_t *r_modulate;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *r_vsync;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;
-extern cvar_t *gl1_texturealphamode;
-extern cvar_t *gl1_texturesolidmode;
-extern cvar_t *gl1_saturatelighting;
+extern cvar_t *gl_texturealphamode;
+extern cvar_t *gl_texturesolidmode;
+extern cvar_t *gl_saturatelighting;
 extern cvar_t *r_lockpvs;
 extern cvar_t *gl_msaa_samples;
 
@@ -346,6 +348,9 @@ void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 #if defined(YQ2_GL1_GLES) || defined(DC_GLDC)
 #define glPolygonMode(...)
 #define glCheckError_(...)
+#elif defined(PLATFORM_PC)
+// glPolygonMode is already handled in qgl.h for PC
+#define glCheckError_(...)
 #endif
 
 #ifdef YQ2_GL1_GLES
@@ -353,54 +358,9 @@ void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 #define glDepthRange(...) glDepthRangef(__VA_ARGS__)
 #define glOrtho(...) glOrthof(__VA_ARGS__)
 #else
-#ifdef DEBUG
+#if defined(DEBUG) && !defined(PLATFORM_PC)
 void glCheckError_(const char *file, const char *function, int line);
-// Ideally, the following list should contain all OpenGL calls.
-// Either way, errors are caught, since error flags are persisted until the next glGetError() call.
-// So they show, even if the location of the error is inaccurate.
-#define glDrawArrays(...) glDrawArrays(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDrawElements(...) glDrawElements(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexImage2D(...) glTexImage2D(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexSubImage2D(...) glTexSubImage2D(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexEnvf(...) glTexEnvf(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexEnvi(...) glTexEnvi(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glVertexPointer(...) glVertexPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexCoordPointer(...) glTexCoordPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glColorPointer(...) glColorPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexParameteri(...) glTexParameteri(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBindTexture(...) glBindTexture(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glFrustum(...) glFrustum(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTranslatef(...) glTranslatef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glRotatef(...) glRotatef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glScalef(...) glScalef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glScissor(...) glScissor(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBlendFunc(...) glBlendFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthFunc(...) glDepthFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthMask(...) glDepthMask(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthRange(...) glDepthRange(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnable(...) glEnable(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDisable(...) glDisable(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnableClientState(...) glEnableClientState(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDisableClientState(...) glDisableClientState(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glPushMatrix(...) glPushMatrix(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glPopMatrix(...) glPopMatrix(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glMatrixMode(...) glMatrixMode(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glOrtho(...) glOrtho(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glColorMask(...) glColorMask(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glStencilOp(...) glStencilOp(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glStencilFunc(...) glStencilFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDrawBuffer(...) glDrawBuffer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glReadPixels(...) glReadPixels(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClear(...) glClear(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClearColor(...) glClearColor(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClearStencil(...) glClearStencil(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDeleteTextures(...) glDeleteTextures(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glFinish() glFinish(); glCheckError_(__FILE__, __func__, __LINE__)
-#define glAlphaFunc(...) glAlphaFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glHint(...) glHint(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glLoadIdentity() glLoadIdentity(); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBegin(...) glBegin(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnd() glEnd(); glCheckError_(__FILE__, __func__, __LINE__)
+// ...
 #endif
 #endif
 
@@ -441,7 +401,7 @@ typedef struct
 {
 	float inverse_intensity;
 	float sw_gamma;	// Software gamma value
-	qboolean minlight_set;	// is gl1_minlight > 0 ?
+	qboolean minlight_set;	// is gl_minlight > 0 ?
 	qboolean fullscreen;
 
 	int prev_mode;

@@ -37,7 +37,7 @@ static cvar_t *intensity;
 
 #include "../../../common/header/shared.h"
 
-extern cvar_t *gl1_minlight;
+extern cvar_t *gl_minlight;
 extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
@@ -430,29 +430,31 @@ R_TextureMode(const char *string)
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
 	{
+		DC_Debug("      - Texture %d: %s (ID: %d, Type: %d)\n", i, glt->name, glt->texnum, glt->type);
 		qboolean nolerp = false;
-		/* r_2D_unfiltered and r_nolerp_list allow rendering stuff unfiltered even if gl_filter_* is filtered */
+
 		if (unfiltered2D && glt->type == it_pic)
 		{
-			// exception to that exception: stuff on the r_lerp_list
 			nolerp = (lerplist == NULL) || (strstr(lerplist, glt->name) == NULL);
 		}
-		else if(nolerplist != NULL && strstr(nolerplist, glt->name) != NULL)
+		else if(nolerplist != NULL && glt->name[0] != 0 && strstr(nolerplist, glt->name) != NULL)
 		{
 			nolerp = true;
 		}
 
+		DC_Debug("        Binding...\n");
 		if ( !R_Bind(glt->texnum) )
 		{
-			continue;	// don't bother changing anything if texture was already set
+			DC_Debug("        Already bound.\n");
+			continue;
 		}
 
+		DC_Debug("        Setting parameters...\n");
 		if ((glt->type != it_pic) && (glt->type != it_sky)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
-			/* Set anisotropic filter if supported and enabled */
 			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
@@ -463,19 +465,18 @@ R_TextureMode(const char *string)
 		{
 			if (nolerp)
 			{
-				// this texture shouldn't be filtered at all (no gl_nolerp_list or r_2D_unfiltered case)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 			}
 			else
 			{
-				// we can't use gl_filter_min which might be GL_*_MIPMAP_*
-				// also, there's no anisotropic filtering for textures w/o mipmaps
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 			}
 		}
+		DC_Debug("        Done.\n");
 	}
+	DC_Debug("    Exiting R_TextureMode\n");
 }
 
 void
@@ -810,8 +811,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 
 	uploaded_paletted = false;
 
-	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl1_round_down, gl1_picmip, gl1_palettedtexture);
-	if (!gl1_round_down || !gl1_picmip || !gl1_palettedtexture)
+	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, gl_palettedtexture);
+	if (!gl_round_down || !gl_picmip || !gl_palettedtexture)
 	{
 		Com_Printf("ERROR: R_Upload32Soft: CVars not initialized!\n");
 		goto done;
@@ -820,14 +821,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	Com_Printf(" - Calculating dimensions\n");
 	scaled_width = NextPow2(width);
 
-	if (gl1_round_down->value && (scaled_width > width) && mipmap)
+	if (gl_round_down->value && (scaled_width > width) && mipmap)
 	{
 		scaled_width >>= 1;
 	}
 
 	scaled_height = NextPow2(height);
 
-	if (gl1_round_down->value && (scaled_height > height) && mipmap)
+	if (gl_round_down->value && (scaled_height > height) && mipmap)
 	{
 		scaled_height >>= 1;
 	}
@@ -835,8 +836,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	/* let people sample down the world textures for speed */
 	if (mipmap)
 	{
-		scaled_width >>= (int)gl1_picmip->value;
-		scaled_height >>= (int)gl1_picmip->value;
+		scaled_width >>= (int)gl_picmip->value;
+		scaled_height >>= (int)gl_picmip->value;
 	}
 
 	/* don't ever bother with >256 textures */
@@ -1639,11 +1640,11 @@ R_InitImages(void)
 	image_max = 0;
 
 	/* init intensity conversions */
-	intensity = ri.Cvar_Get("gl1_intensity", "2", CVAR_ARCHIVE);
+	intensity = ri.Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	if (intensity->value <= 1)
 	{
-		ri.Cvar_Set("gl1_intensity", "1");
+		ri.Cvar_Set("gl_intensity", "1");
 	}
 
 	gl_state.sw_gamma = g;
@@ -1676,7 +1677,7 @@ R_InitImages(void)
 	// I know, minimum light level's calculation is much simpler than gamma.
 	// But will still need a vid_restart to apply its values to currently loaded
 	// lightmaps. Also, memory is cheaper than CPU.
-	m = Q_clamp(gl1_minlight->value, 0, 255);
+	m = Q_clamp(gl_minlight->value, 0, 255);
 	gl_state.minlight_set = (m != 0);
 
 	if (!gl_state.minlight_set)	// minlight == 0

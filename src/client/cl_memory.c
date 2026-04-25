@@ -16,7 +16,9 @@ void Draw_Fill(int x, int y, int w, int h, int c);
 void DrawStringScaled(int x, int y, const char *s, float factor);
 float SCR_GetConsoleScale(void);
 
+#ifndef PLATFORM_PC
 extern size_t KOS_GetSystemUsedRam(void);
+#endif
 
 static void DrawMemoryTextKB(const char *label, int x, int y, size_t used, float scale)
 {
@@ -46,7 +48,11 @@ void SCR_DrawMemoryOverlay(void)
 	// size_t hunk_used = Mem_GetHunkUsed(); // Unused
 
 	size_t total_managed = Mem_GetTotalUsed();
+#ifndef PLATFORM_PC
 	size_t sys_total = KOS_GetSystemUsedRam();
+#else
+	size_t sys_total = total_managed;
+#endif
 
 	// Calculate explicit sizes
 	size_t pool_capacity = Mem_GetIslandCapacity(RC_TAG_NONE); // Total Managed capacity

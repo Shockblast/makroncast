@@ -5,6 +5,18 @@
 YQUAKE2_SRC := yquake2/src
 MAKRONCAST_SRC := src
 
+# ----------
+# Ramcast PC Support
+# ----------
+RAMCAST_PC_OBJS_ := \
+	../ramcast/src/core.o \
+	../ramcast/src/island.o \
+	../ramcast/src/managed.o \
+	../ramcast/src/stats.o \
+	../ramcast/src/audit.o \
+	../ramcast/src/entity.o \
+	../ramcast/src/asset.o
+
 # Override Configuration for Makroncast
 # Makroncast optimized headers (Include these FIRST)
 WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
@@ -38,7 +50,7 @@ WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 
 # Global header override (forces all files to use our optimized common/shared definitions)
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
-	-DIOAPI_NO_64 -Dz_off64_t=off_t -DZPOS64_T=uint64_t
+	-DIOAPI_NO_64 -Dz_off64_t=off_t
 
 # Linker flags for overrides
 WRAP_LDFLAGS :=
@@ -124,7 +136,8 @@ GAME_OBJS_ := \
 	$(YQUAKE2_SRC)/game/savegame/savegame.o
 
 # Client Jobs
-CLIENT_OBJS_ := \
+# Client Common
+CLIENT_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_cin.o \
 	$(MAKRONCAST_SRC)/client/cl_roq.o \
 	$(YQUAKE2_SRC)/client/cl_console.o \
@@ -148,9 +161,15 @@ CLIENT_OBJS_ := \
 	$(YQUAKE2_SRC)/client/cl_view.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
-	$(MAKRONCAST_SRC)/client/input/maple.o \
-	$(MAKRONCAST_SRC)/client/vid/vid_dc_impl.o \
 	$(MAKRONCAST_SRC)/client/vid/vid.o
+
+# Client Platform Specific
+CLIENT_DC_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/input/maple.o \
+	$(MAKRONCAST_SRC)/client/vid/vid_dc.o
+
+CLIENT_PC_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/vid/vid_pc.o
 
 # Server Jobs
 SERVER_OBJS_ := \
@@ -198,21 +217,30 @@ SOFT_REFRESH_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_sprite.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_surf.o
 
-GL_REFRESH_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_draw.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_light.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_lightmap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_main.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_mesh.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_misc.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_model.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_scrap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_kos.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/qgl.o
+# Backend / Linux Specific
+LINUX_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/linux/main.o \
+	$(MAKRONCAST_SRC)/backends/linux/system.o \
+	$(MAKRONCAST_SRC)/backends/linux/network.o \
+	$(MAKRONCAST_SRC)/backends/linux/signalhandler.o
+
+GL_COMMON_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_buffer.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_draw.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_image.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_lightmap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_main.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_mesh.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_misc.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_model.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_scrap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_surf.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_warp.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/qgl.o
+
+DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_dc.o
+PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_pc.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
@@ -227,9 +255,10 @@ REFRESH_FILES_OBJS_ := \
 
 # Composite lists
 CORE_OBJS_LIST = \
-	$(DREAMCAST_OBJS_) \
+	$(PLATFORM_OBJS_) \
 	$(COMMON_OBJS_) \
-	$(CLIENT_OBJS_) \
+	$(CLIENT_COMMON_OBJS_) \
+	$(CLIENT_PLATFORM_OBJS_) \
 	$(GAME_OBJS_) \
 	$(SERVER_OBJS_) \
 	$(SOUND_OBJS_) \

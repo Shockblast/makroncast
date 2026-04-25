@@ -537,6 +537,7 @@ R_FindPic(const char *name, findimage_t find_image)
 		return NULL;
 	}
 
+#ifndef PLATFORM_PC
 	// DC: Safety check for potentially corrupted string pointers from HUD
 	// Check if name is within valid RAM range (0x8c000000 - 0x8dffffff)
 	// or at least doesn't cause a crash on strlen
@@ -544,6 +545,7 @@ R_FindPic(const char *name, findimage_t find_image)
 	{
 		return NULL;
 	}
+#endif
 
 	if (strlen(name) >= MAX_QPATH)
 	{

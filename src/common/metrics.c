@@ -7,7 +7,10 @@
  * Provides real-time instrumentation for frame profiling and resource usage.
  */
 
+#ifndef PLATFORM_PC
 #include <kos.h>
+#endif
+
 #include "header/common.h"
 #include "header/metrics.h"
 

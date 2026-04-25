@@ -31,12 +31,19 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
  */
 
-#include <limits.h>
-
+#ifndef PLATFORM_PC
 #include <kos.h>
+#endif
 #include <stdlib.h>
 
+#include <limits.h>
 #include "header/local.h"
+#ifdef PLATFORM_PC
+#include "raylib.h"
+typedef void* pvr_ptr_t;
+static Texture2D sw_texture;
+static uint16_t *sw_rgb_buffer;
+#endif
 
 
 
@@ -61,12 +68,17 @@ static qboolean texture_high_color = false;
 // last position  on map
 static vec3_t	lastvieworg;
 
-// KOS PVR headers
+#ifndef PLATFORM_PC
 #include <kos.h>
 #include <dc/pvr.h>
+#endif
 
 // [DC] Render Texture and Store Queue state
+#ifndef PLATFORM_PC
 static pvr_ptr_t pvr_tex_ptr;
+#else
+static void* pvr_tex_ptr;
+#endif
 static int pvr_tex_w, pvr_tex_h;
 static float pvr_u_max, pvr_v_max;
 /* Memory islands enabled: using hunk_island for map data to prevent fragmentation */
@@ -616,12 +628,14 @@ RE_Shutdown (void)
 		r_warpbuffer = NULL;
 	}
 
+#ifndef PLATFORM_PC
 	// Free PVR Memory
 	if (pvr_tex_ptr) {
 		pvr_mem_free(pvr_tex_ptr);
 		pvr_tex_ptr = NULL;
 	}
 	pvr_shutdown();
+#endif
 
 	R_UnRegister ();
 	Mod_FreeAll ();
@@ -1725,6 +1739,11 @@ RE_BeginFrame(float camera_separation)
 		vid_gamma->modified = false;
 		sw_overbrightbits->modified = false;
 	}
+
+#ifdef PLATFORM_PC
+	BeginDrawing();
+#endif
+	Metrics_End();
 }
 
 /*
@@ -2245,10 +2264,12 @@ RE_ShutdownContext(void)
 	}
 	r_warpbuffer = NULL;
 
+#ifndef PLATFORM_PC
 	if (pvr_tex_ptr) {
 		pvr_mem_free(pvr_tex_ptr);
 		pvr_tex_ptr = NULL;
 	}
+#endif
 
 	RE_CaptureBackground_Cleanup();
 }
@@ -2311,6 +2332,51 @@ static void
 RE_FlushFrame(int vmin, int vmax)
 {
 	Metrics_Begin("RE_FlushFrame");
+#ifdef PLATFORM_PC
+	if (vid_buffer_width <= 0 || vid_buffer_height <= 0 || !vid_buffer) {
+		Metrics_End();
+		return;
+	}
+
+	if (sw_texture.id == 0 || sw_texture.width != vid_buffer_width || sw_texture.height != vid_buffer_height) {
+		if (sw_texture.id != 0) UnloadTexture(sw_texture);
+		if (sw_rgb_buffer) Mem_Free(sw_rgb_buffer);
+		
+		sw_rgb_buffer = Mem_Alloc(vid_buffer_width * vid_buffer_height * 2);
+		
+		Image img = {
+			.data = sw_rgb_buffer,
+			.width = vid_buffer_width,
+			.height = vid_buffer_height,
+			.mipmaps = 1,
+			.format = PIXELFORMAT_UNCOMPRESSED_R5G6B5
+		};
+		sw_texture = LoadTextureFromImage(img);
+	}
+
+	Mem_Upload8to16(sw_rgb_buffer, vid_buffer, vid_buffer_width, vid_buffer_height, vid_buffer_width, d_8to16table);
+	UpdateTexture(sw_texture, sw_rgb_buffer);
+
+	ClearBackground(BLACK);
+	
+	float scale = (float)GetScreenWidth() / vid_buffer_width;
+	float scaleY = (float)GetScreenHeight() / vid_buffer_height;
+	if (scaleY < scale) scale = scaleY;
+	
+	Rectangle src = { 0, 0, (float)vid_buffer_width, (float)vid_buffer_height };
+	Rectangle dst = { 
+		(GetScreenWidth() - vid_buffer_width * scale) / 2.0f, 
+		(GetScreenHeight() - vid_buffer_height * scale) / 2.0f, 
+		(float)vid_buffer_width * scale, 
+		(float)vid_buffer_height * scale 
+	};
+	DrawTexturePro(sw_texture, src, dst, (Vector2){0,0}, 0, WHITE);
+	
+	EndDrawing();
+	VID_NoDamageBuffer();
+	Metrics_End();
+	return;
+#endif
 	if (!pvr_tex_ptr) {
 		Metrics_End();
 		return;
@@ -2318,7 +2384,9 @@ RE_FlushFrame(int vmin, int vmax)
 
 	// Always wait for PVR to be ready
 	DC_Debug("RE_FlushFrame: Waiting for PVR...\n");
+#ifndef PLATFORM_PC
 	pvr_wait_ready();
+#endif
 
 	// Target RGB565: 2 bytes per pixel
 	int pages = pvr_pages_allocated;
@@ -2343,7 +2411,10 @@ RE_FlushFrame(int vmin, int vmax)
 	Mem_Upload8to16(vram_target, vid_buffer, w, h, pvr_tex_w, lut);
 	DC_Debug("RE_FlushFrame: Upload complete.\n");
 
+#ifndef PLATFORM_PC
 	pvr_scene_begin();
+#endif
+#ifndef PLATFORM_PC
 	pvr_list_begin(PVR_LIST_OP_POLY);
 
 	pvr_poly_cxt_t cxt;
@@ -2364,22 +2435,23 @@ RE_FlushFrame(int vmin, int vmax)
 	cxt.gen.shading = PVR_SHADE_FLAT;
 	pvr_poly_compile(&hdr, &cxt);
 	pvr_prim(&hdr, sizeof(hdr));
+#endif
 
 	float x0 = sw_viewport_x->value;
 	float y0 = sw_viewport_y->value;
 	float screen_w = (float)vid_buffer_width;
 	float screen_h = (float)vid_buffer_height;
 
-	float scale = sw_scale->value;
-	if (scale <= 0) {
+	float scale_sw = sw_scale->value;
+	if (scale_sw <= 0) {
 		// Auto-scale: Fit to screen respecting aspect ratio
 		float scale_x = screen_w / w;
 		float scale_y = screen_h / h;
-		scale = (scale_x < scale_y) ? scale_x : scale_y;
+		scale_sw = (scale_x < scale_y) ? scale_x : scale_y;
 	}
 
-	float draw_w = w * scale;
-	float draw_h = h * scale;
+	float draw_w = w * scale_sw;
+	float draw_h = h * scale_sw;
 
 	// Center if viewport is 0
 	if (sw_viewport_x->value == 0 && sw_viewport_y->value == 0) {
@@ -2391,6 +2463,7 @@ RE_FlushFrame(int vmin, int vmax)
 	float y1 = y0 + draw_h;
 	float z = 1.0f;
 
+#ifndef PLATFORM_PC
 	pvr_vertex_t vert;
 	vert.flags = PVR_CMD_VERTEX;
 	vert.x = x0; vert.y = y0; vert.z = z;
@@ -2414,6 +2487,7 @@ RE_FlushFrame(int vmin, int vmax)
 
 	pvr_list_finish();
 	pvr_scene_finish();
+#endif
 	DC_Debug("RE_FlushFrame: PVR Scene Submitted.\n");
 
 	// Tracker to verify completion
@@ -2538,7 +2612,11 @@ SWimp_CreateRender(int width, int height)
 	// --- PVR Initialization for High-Speed Blit ---
 	// Video Mode is already set by SWimp_SetMode via RE_SetMode
 
+#ifndef PLATFORM_PC
 	int pvr_result = pvr_init_defaults();
+#else
+	int pvr_result = 0;
+#endif
 
 	if (pvr_result < 0) {
 		Com_Printf("SWimp: pvr_init_defaults returned %d (may already be initialized). Continuing...\n", pvr_result);
@@ -2548,6 +2626,7 @@ SWimp_CreateRender(int width, int height)
 	pvr_tex_w = NextPowerOfTwo(width);
 	pvr_tex_h = NextPowerOfTwo(height);
 	
+#ifndef PLATFORM_PC
 	// Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
 	int pages = (int)sw_vram_pages->value;
 	if (pages < 1) pages = 1;
@@ -2563,8 +2642,10 @@ SWimp_CreateRender(int width, int height)
 		 printf("SWimp: Failed to allocate PVR VRAM\n");
 	} else {
 		 printf("SWimp: PVR Init OK. Tex sized %dx%d (%d Pages) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pages, pvr_tex_ptr);
+		 extern uint16_t *vram_s;
 		 vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
 	}
+#endif
 	// ----------------------------------------------
 
 	// swap_current = 0; // Already reset in common path if needed

@@ -297,10 +297,12 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	int sw, sh;
 
 	if (!data) return;
+	DC_Debug("RDraw_StretchRaw: (x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cols, rows, bits);
 
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
+	DC_Debug("RDraw_StretchRaw: Binding texture %d\n", gl_raw_texnum);
 	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
 
 	vtx[0] = x;     vtx[1] = y;
@@ -336,10 +338,13 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 
 		if (sw == draw_last_8_w && sh == draw_last_8_h) {
+			DC_Debug("RDraw_StretchRaw: Calling glTexSubImage2D\n");
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
 		} else {
+			DC_Debug("RDraw_StretchRaw: Calling glTexImage2D\n");
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 
 						0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
+			DC_Debug("RDraw_StretchRaw: glTexImage2D finished\n");
 			draw_last_8_w = sw; draw_last_8_h = sh;
 		}
 	}

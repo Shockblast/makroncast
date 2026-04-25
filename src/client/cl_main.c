@@ -114,7 +114,11 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 	static int cl_frame_count = 0;
 	if (renderframe) {
 		void *sp;
+#ifndef PLATFORM_PC
 		__asm__ __volatile__("mov r15, %0" : "=r" (sp));
+#else
+		sp = 0;
+#endif
 		DC_Debug("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
 	}
 
@@ -127,7 +131,11 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 
 	if (renderframe) {
 		void *sp_end;
+#ifndef PLATFORM_PC
 		__asm__ __volatile__("mov r15, %0" : "=r" (sp_end));
+#else
+		sp_end = 0;
+#endif
 		DC_Debug("CL_Frame: Finished Frame %d (SP: %p)\n", cl_frame_count, sp_end);
 	}
 }

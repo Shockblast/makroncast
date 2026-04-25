@@ -38,6 +38,9 @@
  * =======================================================================
  */
 
+#ifndef PLATFORM_PC
+#include <kos.h>
+#endif
 #include "header/client.h"
 #include "input/header/input.h"
 #include "../common/header/metrics.h"
@@ -632,9 +635,11 @@ SCR_DrawCinematic(void)
 
 	if (cl.cinematictime <= 0)
 	{
+		DC_Debug("SCR_DrawCinematic: time <= 0\n");
 		Metrics_End();
 		return false;
 	}
+	DC_Debug("SCR_DrawCinematic: state=%d, key_dest=%d, cin_time=%d\n", cls.state, cls.key_dest, cl.cinematictime);
 
 	/* blank screen and pause if menu is up */
 	if (cls.key_dest == key_menu)

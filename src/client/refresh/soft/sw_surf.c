@@ -283,7 +283,7 @@ R_InitCaches (void)
 	// round up to page size (8KB)
 	size = (size + (MEM_KB(8) - 1)) & ~(MEM_KB(8) - 1);
 
-	Com_DPrintf("%ik surface cache.\n", size / MEM_KB(1));
+	Com_DPrintf("%lu surface cache.\n", size / MEM_KB(1));
 
 	sc_size = size;
 	/* Surface Cache: Use Hunk Island (transient) 

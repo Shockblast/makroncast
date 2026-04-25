@@ -27,9 +27,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#ifndef PLATFORM_PC
 #include <kos.h>
 #include <dc/fmath.h>
 #include <dc/matrix.h>
+#endif
 
 #include "../../ref_shared.h"
 #include "../../../../common/header/metrics.h"
@@ -40,8 +42,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Use shared helper for flushing
 #define SQ_FLUSH(addr) sh4_sq_flush(SQ_ADDR(addr)) // Wrapper to maintain SQ_ADDR calculation
 
+#ifdef PLATFORM_PC
+#define pref(addr) ((void)0)
+static inline float fipr(float x, float y, float z, float w, float a, float b, float c, float d) {
+    return x*a + y*b + z*c + w*d;
+}
+#else
 // [DC] SH-4 Prefetch mapping
 #define pref(addr) sh4_prefetch((const void *)(addr))
+#endif
 
 #define REF_VERSION	"SOFT 0.01"
 

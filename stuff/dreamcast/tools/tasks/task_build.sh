@@ -1,5 +1,37 @@
 #!/bin/bash
 
+function task_pc {
+	TYPE=${1:-debug}
+	case "$TYPE" in
+		release)
+			echo "===> Compiling PC binaries (RELEASE: GL & Soft)..."
+			"$DEV_DIR/enter_container.sh" "make pc.gl pc.soft -j\$(nproc)"
+			echo "===> Syncing PC binaries to mirror (RELEASE)..."
+			mkdir -p gamedata/q2release
+			cp build/makroncast_pc_gl_release gamedata/q2release/makroncast_pc_gl || true
+			cp build/makroncast_pc_soft_release gamedata/q2release/makroncast_pc_soft || true
+			;;
+		all)
+			echo "===> Compiling ALL PC binaries (Debug & Release, GL & Soft)..."
+			"$DEV_DIR/enter_container.sh" "make pc -j\$(nproc)"
+			echo "===> Syncing ALL PC binaries to mirrors..."
+			mkdir -p gamedata/q2debug gamedata/q2release
+			cp build/makroncast_pc_gl_debug gamedata/q2debug/makroncast_pc_gl || true
+			cp build/makroncast_pc_soft_debug gamedata/q2debug/makroncast_pc_soft || true
+			cp build/makroncast_pc_gl_release gamedata/q2release/makroncast_pc_gl || true
+			cp build/makroncast_pc_soft_release gamedata/q2release/makroncast_pc_soft || true
+			;;
+		*)
+			echo "===> Compiling PC binaries (DEBUG: GL & Soft)..."
+			"$DEV_DIR/enter_container.sh" "make pc.debug.gl pc.debug.soft -j\$(nproc)"
+			echo "===> Syncing PC binaries to mirror (DEBUG)..."
+			mkdir -p gamedata/q2debug
+			cp build/makroncast_pc_gl_debug gamedata/q2debug/makroncast_pc_gl || true
+			cp build/makroncast_pc_soft_debug gamedata/q2debug/makroncast_pc_soft || true
+			;;
+	esac
+}
+
 function task_soft {
 	TYPE=${1:-debug}
 	if [ "$TYPE" == "debug" ]; then

@@ -34,7 +34,9 @@
  * =======================================================================
  */
 
+#ifndef PLATFORM_PC
 #include <kos.h>
+#endif
 
 #include "header/common.h"
 #include "header/glob.h"
@@ -2215,7 +2217,11 @@ FS_BuildRawPath(void)
 	// read from the CD.
 	if (fs_cddir->string[0] != '\0') {
 		DC_Debug("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
+#ifndef PLATFORM_PC
 		FS_AddDirToRawPath(fs_cddir->string, false, true);
+#else
+		FS_AddDirToRawPath(fs_cddir->string, false, false);
+#endif
 	}
 
 	DC_Debug("FS_BuildRawPath: Done.\n");
@@ -2234,7 +2240,11 @@ FS_InitFilesystem(void)
 
 	// register cvars
 	fs_basedir = Cvar_Get("basedir", ".", CVAR_NOSET);
+#ifndef PLATFORM_PC
 	fs_cddir = Cvar_Get("cddir", "/cd", CVAR_NOSET);
+#else
+	fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);
+#endif
 	fs_gamedirvar = Cvar_Get("game", "", CVAR_LATCH | CVAR_SERVERINFO);
 	fs_debug = Cvar_Get("fs_debug", "0", 0);
 

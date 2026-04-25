@@ -16,7 +16,12 @@
 #define SCR_Framecounter         Yamagi_SCR_Framecounter
 #define SCR_ExecuteLayoutString  Yamagi_SCR_ExecuteLayoutString
 
-// Forward declarations are not needed as these are renamed and defined in the same unit
+// Forward declarations for the renamed Yamagi functions
+void Yamagi_SCR_UpdateScreen(void);
+static void Yamagi_SCR_DrawSpeed(void);
+static void Yamagi_SCR_Framecounter(void);
+static void Yamagi_SCR_ExecuteLayoutString(char *s);
+
 // including the original source below.
 
 // Include the entire original Yamagi cl_screen.c
@@ -209,11 +214,11 @@ SCR_UpdateScreen(void)
 
 	Metrics_Begin("SCR_UpdateScreen");
 
-	if ( gl1_stereo->value )
+	if ( gl_stereo->value )
 	{
 		numframes = 2;
-		separation[0] = -gl1_stereo_separation->value / 2;
-		separation[1] = +gl1_stereo_separation->value / 2;
+		separation[0] = -gl_stereo_separation->value / 2;
+		separation[1] = +gl_stereo_separation->value / 2;
 	}
 	else
 	{
@@ -224,10 +229,13 @@ SCR_UpdateScreen(void)
 
 	for (i = 0; i < numframes; i++)
 	{
+		DC_Debug("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
+			cls.state, cls.key_dest, cl.cinematictime);
 		R_BeginFrame(separation[i]);
 
 		if (scr_draw_loading == 2)
 		{
+			DC_Debug("SCR: Path -> Loading (2)\n");
 			/* loading plaque over black screen */
 			int w, h;
 
@@ -248,6 +256,7 @@ SCR_UpdateScreen(void)
 		   handle menus and console specially */
 		else if (cl.cinematictime > 0)
 		{
+			DC_Debug("SCR: Path -> Cinematic\n");
 			if (cls.key_dest == key_menu)
 			{
 				if (cl.cinematicpalette_active)
@@ -278,6 +287,7 @@ SCR_UpdateScreen(void)
 		}
 		else
 		{
+			DC_Debug("SCR: Path -> Game\n");
 			/* make sure the game palette is active */
 			if (cl.cinematicpalette_active)
 			{
@@ -285,9 +295,11 @@ SCR_UpdateScreen(void)
 				cl.cinematicpalette_active = false;
 			}
 
+			DC_Debug("SCR: Calling SCR_CalcVrect...\n");
 			SCR_CalcVrect();
 
 			/* clear any dirty part of the background */
+			DC_Debug("SCR: Calling SCR_TileClear...\n");
 			SCR_TileClear();
 
 			DC_Debug("SCR: Rendering View...\n");
@@ -358,9 +370,11 @@ SCR_UpdateScreen(void)
 static qboolean SCR_IsValidPointer(const char *s)
 {
 	if (!s) return false;
+#ifndef PLATFORM_PC
 	// Dreamcast RAM range: 0x8c000000 - 0x8dffffff (32MB)
 	// We allow up to 0x8e000000 for safety.
 	if ((unsigned long)s < 0x8c000000 || (unsigned long)s > 0x8e000000) return false;
+#endif
 	return true;
 }
 

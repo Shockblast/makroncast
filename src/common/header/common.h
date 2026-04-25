@@ -48,7 +48,9 @@
 #endif
 
 #define CFGDIR "yq2"
+#ifndef YQ2ARCH
 #define YQ2ARCH "sh4"
+#endif
 
 /* ================================================================== */
 

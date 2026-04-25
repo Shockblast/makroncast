@@ -13,10 +13,51 @@
 #include <stdio.h>
 #include <string.h>
 #include <malloc.h>
+#include <stdint.h>
+
+#ifndef PLATFORM_PC
+#include <kos.h>
 #include <dc/sq.h>
+#endif
 
 #include "header/common.h"
 #include "header/memory.h"
+
+/*
+ * Memory Islands (Global Handles)
+ */
+mem_island_t sys_island = NULL;
+mem_island_t stack_island = NULL;
+mem_island_t globals_island = NULL;
+mem_island_t hunk_island = NULL;
+
+/*
+ * Hunk Implementation (Sequential Bump Allocator)
+ * Maps to Ramcast Sequential Islands for O(1) allocation.
+ */
+static size_t hunk_size_at_end = 0;
+
+void *Hunk_Begin_f(size_t maxsize) {
+	if (!hunk_island) {
+		hunk_island = Mem_CreateIsland("MapHunk", maxsize, TAG_MAP, ISL_TRANSIENT);
+	} else {
+		Mem_ClearIsland(hunk_island);
+	}
+	return (void*)hunk_island;
+}
+
+void *Hunk_Alloc_f(size_t size) {
+	if (!hunk_island) return NULL;
+	/* Quake 2 expects 32-byte alignment for hunk blocks */
+	size_t aligned = ALIGN_UP(size, 32);
+	return Mem_IslandAlloc(hunk_island, aligned);
+}
+
+size_t Hunk_End_f(void) {
+	if (!hunk_island) return 0;
+	hunk_size_at_end = Mem_GetIslandUsed(TAG_MAP);
+	return hunk_size_at_end;
+}
 
 /*
  * Memory Analysis (Called via command)
@@ -30,54 +71,20 @@ void Mem_Analyze_f(void) {
 	Com_Printf("Largest Free Block:  %s\n", mem_format_size(largest_free));
 	Com_Printf("Total Free Memory:   %s\n", mem_format_size(total_free));
 	
-	/* Detailed Island Usage - Split prints to avoid va() buffer reuse */
+	/* Detailed Island Usage */
 	Com_Printf("\n[Island Usage & Locations]\n");
-	Com_Printf(" - Hunk (Level):     %s used / %s total | Base: %p\n", 
-		mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
-		mem_format_size(Mem_GetIslandCapacity(TAG_MAP)),
-		(void*)hunk_island);
+	if (hunk_island)
+		Com_Printf(" - Hunk (Level):     %s used / %s total\n", 
+			mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
+			mem_format_size(Mem_GetIslandCapacity(TAG_MAP)));
 
-	Com_Printf(" - Globals:          %s used / %s total | Base: %p\n",
-		mem_format_size(Mem_GetIslandUsed(TAG_GLOBALS)),
-		mem_format_size(Mem_GetIslandCapacity(TAG_GLOBALS)),
-		(void*)globals_island);
+	if (globals_island)
+		Com_Printf(" - Globals:          %s used / %s total\n",
+			mem_format_size(Mem_GetIslandUsed(TAG_GLOBALS)),
+			mem_format_size(Mem_GetIslandCapacity(TAG_GLOBALS)));
 
 	/* Call ramcast internal stats for heap details */
 	Mem_Stats();
 		
 	Com_Printf("=====================================\n");
-}
-
-/*
- * Global Memory Island Instances
- */
-mem_island_t sys_island;
-mem_island_t stack_island;
-mem_island_t globals_island;
-mem_island_t hunk_island;
-
-/*
- * Hunk Management Progress
- */
-static void *hunk_last_mark = NULL;
-
-void *Hunk_Begin_f(size_t maxsize) {
-	// Return current position as marker
-	hunk_last_mark = Mem_IslandAlloc(hunk_island, 0);
-	return hunk_last_mark;
-}
-
-void *Hunk_Alloc_f(size_t size) {
-	void *ptr = Mem_IslandAlloc(hunk_island, HUNK_ALIGN_SIZE(size));
-	if (!ptr) {
-		Com_Error(ERR_FATAL, "Hunk_Alloc: Island full! Required: %zu, Available: %zu", 
-				  size, Mem_GetIslandFree(TAG_MAP));
-	}
-	return ptr;
-}
-
-size_t Hunk_End_f(void) {
-	if (!hunk_last_mark) return 0;
-	void *current = Mem_IslandAlloc(hunk_island, 0);
-	return (size_t)((uintptr_t)current - (uintptr_t)hunk_last_mark);
 }

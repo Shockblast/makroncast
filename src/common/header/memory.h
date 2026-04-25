@@ -69,6 +69,7 @@ static inline void *Z_Malloc(size_t size) { return Mem_Calloc(1, size); }
 static inline void *Z_TagMalloc(size_t size, unsigned short tag) { return Mem_AllocTagged(size, (int)tag); }
 static inline void *Z_Realloc(void *ptr, size_t size) { return Mem_Realloc(ptr, size); }
 static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return Mem_Realloc(ptr, size); }
+static inline size_t Z_BlockSize(void *ptr) { (void)ptr; return 0; }
 static inline void Z_Stats_f(void) { Mem_Stats(); }
 
 /* Legacy / Compat macros */

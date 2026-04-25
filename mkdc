@@ -50,6 +50,8 @@ function show_help {
 	echo "  run [type]        Launch emulator (default: debug)"
 	echo "  clean [type]      Remove build artifacts and staging (default: all)"
 	echo "  compile [type]    Incremental compilation of all binaries"
+	echo "  pc [type]         Compile PC binaries (default: debug, release, all)"
+	echo "  runpc [type] [rend] Run PC binary (default: debug gl, release, soft)"
 	echo "  sync-configs      Update only .cfg and .menu files"
 	echo ""
 	echo "Advanced / Development Commands:"
@@ -115,6 +117,9 @@ case "$CMD" in
 	gl)
 		task_gl "$@"
 		;;
+	pc)
+		task_pc "$@"
+		;;
 	launcher)
 		task_launcher "$@"
 		;;
@@ -144,6 +149,9 @@ case "$CMD" in
 		;;
 	run)
 		task_run "$@"
+		;;
+	runpc)
+		task_run_pc "$@"
 		;;
 	debug)
 		task_debug

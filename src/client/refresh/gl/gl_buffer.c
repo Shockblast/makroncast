@@ -154,7 +154,7 @@ R_ApplyGLBuffer(void)
 		// would show up much too bright. When we implemented overbright bits this
 		// hack modified the global GL state in an incompatible way. So implement
 		// a new hack, based on overbright bits... Depending on the value set to
-		// gl1_overbrightbits the result is different:
+		// gl_overbrightbits the result is different:
 
 		//  0: Old behaviour.
 		//  1: No overbright bits on the global scene but correct lighting on
@@ -162,7 +162,7 @@ R_ApplyGLBuffer(void)
 		//  2,4: Overbright bits on the global scene but not on warping surfaces.
 		//       They oversaturate otherwise.
 
-		if (gl1_overbrightbits->value)
+		if (gl_overbrightbits->value)
 		{
 			R_TexEnv(GL_COMBINE);
 			glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 1);
@@ -191,10 +191,10 @@ R_ApplyGLBuffer(void)
 			}
 			R_MBind(GL_TEXTURE1, lmtexture);
 
-			if (gl1_overbrightbits->value)
+			if (gl_overbrightbits->value)
 			{
 				R_TexEnv(GL_COMBINE);
-				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
+				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl_overbrightbits->value);
 			}
 
 			glEnableClientState(GL_TEXTURE_COORD_ARRAY);

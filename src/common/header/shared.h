@@ -31,6 +31,9 @@
 #define COMMON_SHARED_H
 
 #include <assert.h>
+#ifndef PLATFORM_PC
+#include <kos.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -38,6 +41,20 @@
 #include <stdlib.h>
 #include <time.h>
 #include <stdbool.h>
+#include <stdint.h>
+
+#ifdef PLATFORM_PC
+#include <time.h>
+static inline uint64_t timer_us_gettime64(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL;
+}
+#endif
+
+// Legacy Renderer Mapping (gl1 -> gl)
+#define gl1_stereo              gl_stereo
+#define gl1_stereo_separation   gl_stereo_separation
 
 typedef int qboolean;
 typedef unsigned char byte;
@@ -47,7 +64,11 @@ typedef unsigned char byte;
 #endif
 
 // alignment, malloc and noreturn attributes
+#ifndef PLATFORM_PC
 #include <kos/cdefs.h>
+#else
+#define __noreturn __attribute__((noreturn))
+#endif
 #include <ramcast.h>
 
 #define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
@@ -433,6 +454,13 @@ extern int curtime; /* time returned by last Sys_Milliseconds */
 
 void DC_Debug(const char *fmt, ...);
 void Sys_CpuPause(void);
+
+#define gl1_glClear glClear
+#define gl1_glDrawArrays glDrawArrays
+#define gl1_glVertexPointer glVertexPointer
+#define gl1_glTexCoordPointer glTexCoordPointer
+#define gl1_glEnableClientState glEnableClientState
+#define gl1_glDisableClientState glDisableClientState
 
 int Sys_Milliseconds(void);
 void Sys_Mkdir(const char *path);

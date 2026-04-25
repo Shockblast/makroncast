@@ -22,7 +22,7 @@ refimport_t ri;
 viddef_t viddef;
 cvar_t *vid_renderer;
 
-int Z_BlockSize(void *ptr) { return 0; }
+
 int R_IsVSyncActive(void) { return 0; }
 
 qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight)

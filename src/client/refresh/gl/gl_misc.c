@@ -88,7 +88,7 @@ R_InitParticleTexture(void)
 			partData[y][x][1] = 255;
 			partData[y][x][2] = 255;
 
-			if (!gl1_particle_square->value)
+			if (!gl_particle_square->value)
 			{
 				partData[y][x][3] = dottexture[x][y] * 85;
 			}
@@ -192,14 +192,14 @@ R_SetDefaultState(void)
 		R_TextureMode(gl_texturemode->string);
 	}
 
-	if (gl1_texturealphamode)
+	if (gl_texturealphamode)
 	{
-		R_TextureAlphaMode(gl1_texturealphamode->string);
+		R_TextureAlphaMode(gl_texturealphamode->string);
 	}
 
-	if (gl1_texturesolidmode)
+	if (gl_texturesolidmode)
 	{
-		R_TextureSolidMode(gl1_texturesolidmode->string);
+		R_TextureSolidMode(gl_texturesolidmode->string);
 	}
 
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
@@ -216,12 +216,12 @@ R_SetDefaultState(void)
 	{
 		float attenuations[3];
 
-		attenuations[0] = gl1_particle_att_a->value;
-		attenuations[1] = gl1_particle_att_b->value;
-		attenuations[2] = gl1_particle_att_c->value;
+		attenuations[0] = gl_particle_att_a->value;
+		attenuations[1] = gl_particle_att_b->value;
+		attenuations[2] = gl_particle_att_c->value;
 
-		qglPointParameterf(GL_POINT_SIZE_MIN, gl1_particle_min_size->value);
-		qglPointParameterf(GL_POINT_SIZE_MAX, gl1_particle_max_size->value);
+		qglPointParameterf(GL_POINT_SIZE_MIN, gl_particle_min_size->value);
+		qglPointParameterf(GL_POINT_SIZE_MAX, gl_particle_max_size->value);
 		qglPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
 		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
@@ -229,7 +229,7 @@ R_SetDefaultState(void)
 		   drivers, especially the crappy Mesa3D backends like
 		   i915.so. That the points are squares and not circles
 		   is not a problem by Quake II! */
-		if (gl1_particle_square->value)
+		if (gl_particle_square->value)
 		{
 			glDisable(GL_POINT_SMOOTH);
 		}
@@ -260,6 +260,12 @@ R_SetDefaultState(void)
  */
 int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
 {
+#ifdef PLATFORM_PC
+	*used = 0;
+	*vram_free = 0;
+	*free_contig = 0;
+	return 0;
+#else
 	// GLdc-specific extensions for querying PVR VRAM
 	// These constants are defined in GL/glkos.h
 	#define GL_FREE_TEXTURE_MEMORY_KOS          0xEF3D
@@ -281,5 +287,6 @@ int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
 	*free_contig = vram_stats[0];
 	
 	return 1; // Success
+#endif
 }
 

@@ -25,7 +25,9 @@
  */
 
 #include "header/local.h"
+#ifndef PLATFORM_PC
 #include <GL/glkos.h>
+#endif
 
 #define MAX_MOD_KNOWN 512
 
@@ -752,8 +754,10 @@ RI_BeginRegistration(const char *model)
 	registration_sequence++;
 	r_oldviewcluster = -1; /* force markleafs */
 
+#ifndef PLATFORM_PC
 	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
 	glDefragmentTextureMemory_KOS();
+#endif
 
 	/* 
 	 * CRITICAL: Force a total reload of all renderer models.
@@ -800,43 +804,7 @@ RI_RegisterModel(const char *name)
 					registration_sequence;
 			}
 		}
-		else
-		{
-			/* numframes is unused for SP2 but lets set it also  */
-			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
-				(findimage_t)R_FindImage, mod->extradata, mod->type);
-		}
 	}
 
 	return mod;
 }
-
-void
-RI_EndRegistration(void)
-{
-	int i;
-	model_t *mod;
-
-	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
-	{
-		// should be enough space for load next maps
-		return;
-	}
-
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-	{
-		if (!mod->name[0])
-		{
-			continue;
-		}
-
-		if (mod->registration_sequence != registration_sequence)
-		{
-			/* don't need this model */
-			Mod_Free(mod);
-		}
-	}
-
-	R_FreeUnusedImages();
-}
-

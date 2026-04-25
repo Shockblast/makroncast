@@ -133,7 +133,7 @@ int main(int argc, char **argv)
 
 	// Initialize ramcast memory system
 	Mem_SetStackSafetyMargin(safety_margin);
-	Mem_Init();
+	Mem_Init(0);
 
 	/* --- LAYER 1: CRITICAL SYSTEM (Lowest addresses) --- */
 	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);

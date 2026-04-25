@@ -9,8 +9,10 @@
  */
 
 #include <ctype.h>
+#ifndef PLATFORM_PC
 #include <dc/fmath.h>
 #include <dc/matrix.h>
+#endif
 
 
 /*

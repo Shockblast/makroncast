@@ -8,11 +8,16 @@
  * custom PVR and AICA integration.
  */
 
+#ifndef PLATFORM_PC
 #include <kos.h>
 #include <dc/pvr.h>
 #include <dc/sq.h>
 #include <kos/thread.h>
 #include <dreamroq/dreamroqlib.h>
+#else
+#define ROQ_SUCCESS 0
+#define pvr_ptr_t void*
+#endif
 
 #include "client.h"
 #include "input.h"
@@ -20,13 +25,14 @@
 extern cvar_t *vid_renderer;
 extern int abort_cinematic;
 
+#ifndef PLATFORM_PC
 static pvr_ptr_t roq_textures[2] = {0, 0};
+#endif
 static int roq_current_frame = 0;
 static float roq_video_delay;
 static int roq_frame_count = 0;
 
 static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
-	// 16-bit PCM: total samples = size / (2 * channels)
 	int count = size / (2 * channels);
 	S_RawSamples(count, 22050, 2, channels, buf, Cvar_VariableValue("s_volume"));
 	return ROQ_SUCCESS;
@@ -36,37 +42,26 @@ static int cl_roq_quit_cb() {
 	IN_Update();
 	if (abort_cinematic < INT_MAX) return 1;
 
-	// Dreamcast: Pause the video if the user opens the menu or console
+#ifndef PLATFORM_PC
 	if (cls.key_dest == key_menu || cls.key_dest == key_console) {
 		extern void SCR_UpdateScreen(void);
 		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
-			/* Keep polling the controller */
 			IN_Update();
-			
-			/* Draw the background (last frame) and the menu on top */
 			SCR_UpdateScreen();
-			
-			/* Yield thread so KOS doesn't freeze */
 			thd_pass();
-			
 			if (abort_cinematic < INT_MAX) return 1;
 		}
-		
-		/* Reset the audio/video syncer so the video doesn't try to 
-		   fast-forward to catch up to the time spent in the menu */
 		roq_frame_count = 0;
 	}
-
+#endif
 	return 0;
 }
 
-// Intercept libdreamroq's hardcoded cleanup calls to prevent it from
-// linking to its own buggy player implementation which corrupts PVR and AICA.
 int roq_free_texture() { return 1; }
 int roq_free_audio() { return 1; }
 
 static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stride, int tex_height) {
-	// Frame Sync (14 fps like .cin)
+#ifndef PLATFORM_PC
 	if (roq_frame_count == 0) {
 		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 	}
@@ -78,8 +73,7 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		current_time = (float)Sys_Milliseconds() / 1000.0f;
 	}
 
-	if (Q_stricmp(vid_renderer->string, "soft") == 0) {
-		// PVR bypass for software renderer
+	if (vid_renderer && Q_stricmp(vid_renderer->string, "soft") == 0) {
 		if (!roq_textures[0]) {
 			roq_textures[0] = pvr_mem_malloc(stride * tex_height * 2);
 			roq_textures[1] = pvr_mem_malloc(stride * tex_height * 2);
@@ -130,14 +124,15 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		pvr_list_finish();
 		pvr_scene_finish();
 		roq_current_frame = !roq_current_frame;
-	} else {
-		// GLDC mode
+	} else 
+#endif
+	{
 		if (re.DrawStretchRaw) {
 			int draw_w = viddef.width;
-			int draw_h = draw_w * height / width;
+			int draw_h = (width > 0) ? (draw_w * height / width) : 0;
 			if (draw_h > viddef.height) {
 				draw_h = viddef.height;
-				draw_w = draw_h * width / height;
+				draw_w = (height > 0) ? (draw_h * width / height) : 0;
 			}
 			int x0 = (viddef.width - draw_w) / 2;
 			int y0 = (viddef.height - draw_h) / 2;
@@ -151,6 +146,7 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 }
 
 qboolean SCR_PlayRoq(const char *arg, const char *dot) {
+#ifndef PLATFORM_PC
 	char roq_name[MAX_OSPATH];
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);
@@ -174,6 +170,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		cls.state = ca_active;
 		
 		roq_frame_count = 0; // reset syncer
+		extern int roq_play(char *, int, int (*)(), int (*)(), int (*)());
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
 		
 		void SCR_FinishCinematic(void);
@@ -185,6 +182,6 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		}
 		return true;
 	}
-
+#endif
 	return false;
 }
