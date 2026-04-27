@@ -50,6 +50,7 @@ function show_help {
 	echo "  run [type]        Launch emulator (default: debug)"
 	echo "  clean [type]      Remove build artifacts and staging (default: all)"
 	echo "  compile [type]    Incremental compilation of all binaries"
+	echo "  compile launcher  Compile only the Dreamcast launcher"
 	echo "  pc [type]         Compile PC binaries (default: debug, release, all)"
 	echo "  runpc [type] [rend] Run PC binary (default: debug gl, release, soft)"
 	echo "  sync-configs      Update only .cfg and .menu files"

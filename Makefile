@@ -41,8 +41,11 @@ MAKRONCAST_CFLAGS := -include src/common/header/common.h
 # ------------------------------------------------------ #
 
 # Map config.mk PLATFORM to internal flags
+# If KOS_BASE is defined, we are definitely NOT on PC (we are in the Dreamcast container)
 ifeq ($(PLATFORM), pc)
-    PLATFORM_PC := 1
+    ifndef KOS_BASE
+        PLATFORM_PC := 1
+    endif
 endif
 
 # Determine Mode (debug/release)
@@ -92,8 +95,8 @@ else
 	RAMCAST_LIB_NAME := $(if $(filter hardware,$(HW_TYPE)),ramcast,ramcast_emu)
 	
 	PLAT_CFLAGS := 
-	PLAT_INC := 
-	PLAT_LIBS := -l$(RAMCAST_LIB_NAME) $(DC_ONLY_LIBS_INT) -lz
+	PLAT_INC := -I../ramcast/include -I$(KOS_BASE)/include
+	PLAT_LIBS := -L../ramcast/lib -L$(KOS_BASE)/lib/dreamcast -L$(KOS_PORTS)/lib -L/opt/toolchains/dc/kos/addons/lib/dreamcast -l$(RAMCAST_LIB_NAME) $(DC_ONLY_LIBS_INT) -lz
 	PLAT_LDFLAGS := 
 
 	ifeq ($(BUILD_TYPE), gl)
@@ -114,12 +117,19 @@ endif
 
 # Final variables for the current build
 FINAL_CFLAGS  = $(BASE_CFLAGS) $(MODE_CFLAGS) $(PLAT_CFLAGS) $(RENDER_CFLAGS)
-FINAL_INC     = $(WRAP_INC) $(PLAT_INC) $(RENDER_INC)
-FINAL_LIBS    = $(RENDER_LIBS) $(PLAT_LIBS) $(if $(CC),,$(KOS_LIBS))
-FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(CC),,$(KOS_LDFLAGS))
+FINAL_INC     = $(BASE_INC) $(WRAP_INC) $(PLAT_INC) $(RENDER_INC)
+FINAL_LIBS    = $(RENDER_LIBS) $(PLAT_LIBS) $(if $(PLATFORM_PC),,$(KOS_LIBS))
+FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS))
 
 # Final Objects Path
 LOCAL_OBJS := $(patsubst %,$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/%,$(OBJS_LIST))
+
+# Final Target Path logic
+ifeq ($(PLATFORM_PC), 1)
+    FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME)
+else
+    FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME).bin
+endif
 
 # ------------------------------------------------------ #
 # Build Rules                                            #
@@ -127,6 +137,10 @@ LOCAL_OBJS := $(patsubst %,$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/%,$(OBJS_LIST))
 
 .PHONY: pc soft gl debug.soft debug.gl launcher cleanall config do_build
 .PHONY: pc.gl pc.soft pc.debug.gl pc.debug.soft
+.PHONY: binaries debug.binaries
+
+binaries: soft gl
+debug.binaries: debug.soft debug.gl
 
 pc:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
@@ -161,34 +175,45 @@ debug.gl:
 launcher:
 	@$(MAKE) --no-print-directory BUILD_TYPE=launcher MODE=release do_build
 
-do_build: config $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf)
+do_build: config $(FINAL_TARGET)
 
 config:
 	@echo "===> Building $(TARGET_NAME) [$(MODE)/$(BUILD_TYPE)]"
 	@echo "------------------------------------------------"
 
+# Conversion from ELF to BIN (Dreamcast only)
+$(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
+	@echo "===> Stripping and converting $< to $@"
+	$(Q)$(if $(KOS_STRIP),$(KOS_STRIP),sh-elf-strip) $<
+	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@
+
 # Linking
 $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS)
 	@echo "Linking $@"
-	$(Q)$(if $(CC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 
 # Compilation for Makroncast files (includes common.h)
+$(BUILD_DIR)/%/src/client/refresh/gl/gl_dc.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
+$(BUILD_DIR)/%/src/client/refresh/gl/gl_dc.o: FINAL_INC += -I$(KOS_PORTS)/include
 $(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/src/%.o: src/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
-	$(Q)$(if $(CC),$(CC),$(KOS_CC)) -c $(if $(CC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(CC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 
 # Compilation for YQuake2 files (includes common.h)
 $(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/yquake2/%.o: yquake2/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
-	$(Q)$(if $(CC),$(CC),$(KOS_CC)) -c $(if $(CC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(CC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 
 # Compilation for Ramcast files (Clean build, no -include)
 $(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/../ramcast/%.o: ../ramcast/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) [Ramcast] $<"
-	$(Q)$(if $(CC),$(CC),$(KOS_CC)) -c $(if $(CC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(FINAL_INC) $(if $(CC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+	
+# Specific override for Dreamcast GL bridge to avoid macro conflicts
+$(BUILD_DIR)/%/src/client/refresh/gl/gl_dc.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
 
 -include $(LOCAL_OBJS:.o=.d)
 

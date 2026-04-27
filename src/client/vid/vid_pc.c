@@ -33,8 +33,10 @@ qboolean GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight) {
 	return true;
 }
 
+extern void Sys_PollInput(void);
+
 void GLimp_EndFrame(void) {
-	PollInputEvents();
+	Sys_PollInput();
 
 	if (WindowShouldClose()) {
 		Sys_Quit();
@@ -47,16 +49,7 @@ float GLimp_GetRefreshRate(void) { return 60.0f; }
 
 int GLimp_GetFrameworkVersion(void) { return 1; }
 
-/*
- * Input System Stubs (Raylib Backend)
- */
-void IN_Init(void) { Com_Printf("Input: Raylib initialized\n"); }
-void IN_Shutdown(void) {}
-void IN_Move(void *cmd) {}
-void IN_Update(void) {}
-void In_FlushQueue(void) {}
-void IN_SetClipboardText(const char *text) {}
-const char* IN_GetClipboardText(void) { return ""; }
+/* Input functions are now in input/raylib.c */
 
 /* Missing Renderer Symbols */
 void RI_EndRegistration(void) {}

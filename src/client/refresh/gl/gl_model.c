@@ -26,7 +26,7 @@
 
 #include "header/local.h"
 #ifndef PLATFORM_PC
-#include <GL/glkos.h>
+
 #endif
 
 #define MAX_MOD_KNOWN 512

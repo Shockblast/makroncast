@@ -75,10 +75,6 @@ void Sys_CpuPause(void) {
 #endif
 }
 
-void *sq_cpy(void *dest, const void *src, size_t n) {
-	Mem_Copy(dest, src, n);
-	return dest;
-}
 
 void setCustomCfgDir(const char* dir)
 {
@@ -173,6 +169,7 @@ void DC_Debug(const char *fmt, ...) {
 	va_start(argptr, fmt);
 	vfprintf(stdout, fmt, argptr);
 	va_end(argptr);
+	fflush(stdout);
 }
 
 const char *Sys_GetBinaryDir(void) {

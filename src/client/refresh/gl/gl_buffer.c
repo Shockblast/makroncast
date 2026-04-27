@@ -69,6 +69,8 @@ R_ApplyGLBuffer(void)
 	{
 		case buf_2d:
 			vtx_size = 2;
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 			break;
 		case buf_mtex:
 			mtex = true;
@@ -233,6 +235,11 @@ R_ApplyGLBuffer(void)
 	}
 
 	glDisableClientState( GL_VERTEX_ARRAY );
+
+	if (gl_buf.type == buf_2d)
+	{
+		glDisable(GL_BLEND);
+	}
 
 	if (texenv_set)
 	{

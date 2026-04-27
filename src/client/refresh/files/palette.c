@@ -17,6 +17,8 @@ YQ2_ALIGNAS_SIZE(32) uint8_t pal_gammatable[256];
 YQ2_ALIGNAS_SIZE(32) uint32_t pal_rgba[256];
 YQ2_ALIGNAS_SIZE(32) uint16_t pal_rgb565[256];
 YQ2_ALIGNAS_SIZE(32) uint16_t pal_argb1555[256];
+YQ2_ALIGNAS_SIZE(32) uint32_t pal_current_rgba[256];
+qboolean pal_custom_active = false;
 
 /**
  * Palette_Init
@@ -206,8 +208,41 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 {
 	Palette_BuildGammaTable(gamma_intensity, overbright_intensity);
 	Palette_BuildRGBA();
+	if (!pal_custom_active) {
+		memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
+	}
 	Palette_BuildRGB565();
 	Palette_BuildARGB1555();
+}
+
+/**
+ * Palette_SetCurrent
+ * Sets a custom palette as the active one, applying current gamma.
+ */
+void Palette_SetCurrent(const byte *pal, int step)
+{
+	if (!pal) {
+		Palette_RestoreStandard();
+		return;
+	}
+	
+	Palette_Copy(pal, step, (byte *)pal_current_rgba, 4);
+	
+	/* Index 255 is transparent by convention in Quake 2 */
+	pal_current_rgba[255] &= LittleLong(0x00FFFFFF);
+	
+	Palette_ApplyGamma((byte *)pal_current_rgba, 4);
+	pal_custom_active = true;
+}
+
+/**
+ * Palette_RestoreStandard
+ * Resets the active palette to follow the standard game palette.
+ */
+void Palette_RestoreStandard(void)
+{
+	memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
+	pal_custom_active = false;
 }
 
 /**

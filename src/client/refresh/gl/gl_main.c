@@ -1506,8 +1506,8 @@ RI_Init(void)
 
 	R_Register();
 
-	/* initialize our QGL dynamic bindings */
-	QGL_Init();
+	/* initialize our GL dynamic bindings */
+	GL_Init();
 
 	/* set our "safe" mode */
 	gl_state.prev_mode = 4;
@@ -1516,7 +1516,7 @@ RI_Init(void)
 	/* create the window and set up the context */
 	if (!R_SetMode())
 	{
-		QGL_Shutdown();
+		GL_Shutdown();
 		Com_Printf("ref_gl1::%s - could not R_SetMode()\n", __func__);
 		return false;
 	}
@@ -1558,8 +1558,12 @@ RI_Init(void)
 	gl_config.pointparameters = false;
 	Com_Printf(" - Point parameters: Disabled\n");
 
-	/* Paletted texture - Supported by GLdc */
-	gl_config.palettedtexture = true; // gl_palettedtexture->value ? true : false;
+	/* Paletted texture - Supported by GLdc, but not by Raylib bridge */
+#ifdef PLATFORM_PC
+	gl_config.palettedtexture = false;
+#else
+	gl_config.palettedtexture = true; 
+#endif
 	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
 
 	/* Anisotropic - Not supported */
@@ -1621,21 +1625,14 @@ RI_Shutdown(void)
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
 	RI_ShutdownContext();
 
-	/* shutdown our QGL subsystem */
-	QGL_Shutdown();
+	/* shutdown our GL subsystem */
+	GL_Shutdown();
 }
 
 void
 RI_BeginFrame(float camera_separation)
 {
-#ifdef PLATFORM_PC
-	extern qboolean frame_active;
-	if (!frame_active) {
-		DC_Debug("RI_BeginFrame: calling BeginDrawing()\n");
-		BeginDrawing();
-		frame_active = true;
-	}
-#endif
+	RI_PlatformBeginFrame();
 	gl_state.camera_separation = camera_separation;
 
 	// force a vid_restart if gl_stereo has been modified.
@@ -1657,7 +1654,6 @@ RI_BeginFrame(float camera_separation)
 	{
 		vid_gamma->modified = false;
 		Palette_UpdateGamma(vid_gamma->value, 1.0f);
-
 	}
 
 	// Clamp overbrightbits
@@ -1798,27 +1794,10 @@ RI_BeginFrame(float camera_separation)
 void
 RI_SetPalette(const unsigned char *palette)
 {
-	if (palette)
-	{
-		int step = (palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
-		
-		/* We keep a temporary one for the GL upload if it's custom */
-		uint32_t temp_rgba[256];
-		Palette_Copy(palette, step, (byte *)temp_rgba, 4);
-		
-		/* Index 255 is transparent by convention in Quake 2 */
-		temp_rgba[255] &= LittleLong(0x00FFFFFF);
+	int step = (palette && palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
 
-		/* Apply current GL gamma */
-		Palette_ApplyGamma((byte *)temp_rgba, 4);
-		
-		R_SetTexturePalette(temp_rgba);
-	}
-	else
-	{
-		/* Use our unified global palette (already gamma corrected and cached as pal_rgba) */
-		R_SetTexturePalette(pal_rgba);
-	}
+	Palette_SetCurrent(palette, step);
+	R_SetTexturePalette(pal_current_rgba);
 }
 
 /* R_DrawBeam */

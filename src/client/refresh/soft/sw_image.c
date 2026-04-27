@@ -714,7 +714,8 @@ R_InitImages (void)
 	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
 	if ( !table16to8 )
 	{
-		DC_Debug("WARN: pics/16to8.dat not found!\n");
+		Com_Printf("FATAL: pics/16to8.dat not found! Software renderer requires this for 32->8bit conversion.\n");
+		Sys_Error("Missing pics/16to8.dat");
 	}
 	else
 	{

@@ -159,7 +159,7 @@ typedef struct
 	fileHandle_t cinematic_file;
 	int			cinematictime; /* cls.realtime for first cinematic frame */
 	int			cinematicframe;
-	unsigned char	cinematicpalette[768];
+	unsigned char	cinematicpalette[1024];
 	qboolean	cinematicpalette_active;
 
 	/* server state information */

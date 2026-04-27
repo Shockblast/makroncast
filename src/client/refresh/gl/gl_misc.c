@@ -220,9 +220,9 @@ R_SetDefaultState(void)
 		attenuations[1] = gl_particle_att_b->value;
 		attenuations[2] = gl_particle_att_c->value;
 
-		qglPointParameterf(GL_POINT_SIZE_MIN, gl_particle_min_size->value);
-		qglPointParameterf(GL_POINT_SIZE_MAX, gl_particle_max_size->value);
-		qglPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
+		glPointParameterf(GL_POINT_SIZE_MIN, gl_particle_min_size->value);
+		glPointParameterf(GL_POINT_SIZE_MAX, gl_particle_max_size->value);
+		glPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
 		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
 		/* GL_POINT_SMOOTH is not implemented by some OpenGL

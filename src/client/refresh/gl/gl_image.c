@@ -169,7 +169,7 @@ R_SetTexturePalette(const uint32_t *palette)
 {
 	if (gl_config.palettedtexture && palette)
 	{
-		qglColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGBA8,
+		glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGBA8,
 				256, GL_RGBA, GL_UNSIGNED_BYTE, palette);
 	}
 }
@@ -214,7 +214,7 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 		}
 	}
 
-	qglColorTableEXT(target, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
+	glColorTableEXT(target, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
 }
 
 void
@@ -265,8 +265,8 @@ R_SelectTexture(GLenum texture)
 	gl_state.currenttmu = texture - GL_TEXTURE0;
 	gl_state.currenttarget = texture;
 
-	qglActiveTexture(texture);
-	qglClientActiveTexture(texture);
+	glActiveTexture(texture);
+	glClientActiveTexture(texture);
 }
 
 void
@@ -1048,6 +1048,48 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 		scaled_width = NextPOT(width);
 		scaled_height = NextPOT(height);
 		
+#ifdef PLATFORM_PC
+		uint32_t *rgba8888 = (uint32_t *)Z_TagMalloc(scaled_width * scaled_height * 4, TAG_TEMP);
+		if (!rgba8888) {
+			Com_Printf("WARNING: R_Upload8 OOM for %dx%d UI texture. Falling back to 8-bit.\n", width, height);
+			goto paletted_path;
+		}
+
+		for (int y = 0; y < height; y++)
+		{
+			for (int x = 0; x < width; x++)
+			{
+				int idx = data[y * width + x];
+				uint32_t color;
+				if (palette) color = palette[idx];
+				else color = pal_base[idx];
+				
+				// Byte 0: R, Byte 1: G, Byte 2: B
+				byte r = (idx == 255) ? 0 : (color >> 0) & 0xFF;
+				byte g = (idx == 255) ? 0 : (color >> 8) & 0xFF;
+				byte b = (idx == 255) ? 0 : (color >> 16) & 0xFF;
+				byte a = (idx == 255) ? 0 : 255;
+
+				if (a == 0) has_alpha = true;
+
+				rgba8888[y * scaled_width + x] = (a << 24) | (b << 16) | (g << 8) | r;
+			}
+		}
+
+		uploaded_scale_u = (float)width / (float)scaled_width;
+		uploaded_scale_v = (float)height / (float)scaled_height;
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = false;
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+		
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+		Z_Free(rgba8888);
+		return has_alpha;
+#else
 		unsigned short *rgba4444 = (unsigned short *)Z_TagMalloc(scaled_width * scaled_height * 2, TAG_TEMP);
 		if (!rgba4444) {
 			Com_Printf("WARNING: R_Upload8 OOM for %dx%d UI texture. Falling back to 8-bit.\n", width, height);
@@ -1092,6 +1134,7 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 
 		Z_Free(rgba4444);
 		return has_alpha;
+#endif
 	}
 
 paletted_path:
@@ -1706,8 +1749,8 @@ R_InitImages(void)
 	if (gl_config.palettedtexture)
 	{
 		// Set the shared palette for raw texture (used by cinematics)
-		// We use qglColorTableEXT directly because it's already gamma corrected
-		qglColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
+		// We use glColorTableEXT directly because it's already gamma corrected
+		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
 		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
 	}
 

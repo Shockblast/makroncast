@@ -80,13 +80,17 @@ function task_compile {
 	case "$SUB" in
 		release)
 			echo "===> Compiling ALL binaries (RELEASE)..."
-			"$DEV_DIR/enter_container.sh" "make soft gl launcher"
+			"$DEV_DIR/enter_container.sh" "make binaries launcher"
 			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
 			;;
+		launcher)
+			[ $# -gt 0 ] && shift
+			task_launcher "$@"
+			;;
 		*)
 			echo "===> Compiling ALL binaries (DEBUG)..."
-			"$DEV_DIR/enter_container.sh" "make debug.soft debug.gl launcher"
+			"$DEV_DIR/enter_container.sh" "make debug.binaries launcher"
 			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
 			;;

@@ -31,9 +31,7 @@
 #define COMMON_SHARED_H
 
 #include <assert.h>
-#ifndef PLATFORM_PC
-#include <kos.h>
-#endif
+#include "arch.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -43,14 +41,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifdef PLATFORM_PC
-#include <time.h>
-static inline uint64_t timer_us_gettime64(void) {
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL;
-}
-#endif
 
 // Legacy Renderer Mapping (gl1 -> gl)
 #define gl1_stereo              gl_stereo
@@ -64,24 +54,6 @@ typedef unsigned char byte;
 #endif
 
 // alignment, malloc and noreturn attributes
-#ifndef PLATFORM_PC
-#include <kos/cdefs.h>
-#else
-#define __noreturn __attribute__((noreturn))
-#endif
-#include <ramcast.h>
-
-#define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
-#define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
-#define YQ2_ATTR_NORETURN			__noreturn
-#define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
-#define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
-#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
-
-/* Generic alignment macros using ramcast standards */
-#define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
-#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
-#define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 
 // Fast memory/bit utilities
 void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
@@ -91,19 +63,8 @@ char *Q_ftos(float value, int precision);
 
 // SH-4 Prefetch Helper
 // Fetches the 32-byte cache line containing 'addr' into the operand cache.
-static inline void sh4_prefetch(const void *addr) {
-	ram_pref(addr);
-}
 
-// SH-4 Store Queue Flush Helper
-// Flushes the Store Queue buffer at 'addr' (must be in SQ area 0xE000....)
-static inline void sh4_sq_flush(const void *addr) {
-	// Note: ram_sq_flush handles physical mapping; here we maintain 
-	// compatibility with code expecting a direct SQ-area flush.
-	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
-}
 
-void *sq_cpy(void *dest, const void *src, size_t n);
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
@@ -154,29 +115,6 @@ void *sq_cpy(void *dest, const void *src, size_t n);
  *       sensible value in the two functions)
  */
 
-#ifdef _WIN32
- #define MAX_OSPATH 256             /* max length of a filesystem pathname (same as MAX_PATH) */
- #define LATCH_CVAR_SAVELENGTH 256
-
- // by default dlls don't export any functions, use this to
- // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
- #define Q2_DLL_EXPORTED  __declspec(dllexport)
-
-#else // not Win32 (Linux, BSD, Mac, ..)
-
- #define MAX_OSPATH 4096            /* max length of a filesystem pathname */
- #define LATCH_CVAR_SAVELENGTH 128
-
- // by default our .so/.dylibs don't export any functions, use this to
- // make a function visible (for GetGameAPI(), GetRefAPI() and similar)
- #define Q2_DLL_EXPORTED  __attribute__((__visibility__("default")))
-#endif
-
-#ifdef _MSC_VER
- #define PRINTF_ATTR(FMT, VARGS)
-#else // at least GCC/mingw and clang support this
- #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
-#endif
 
 /* per-level limits */
 #define MAX_CLIENTS 256             /* absolute limit */

@@ -124,27 +124,27 @@ SCR_StopCinematic(void)
 
 	if (cin.buffers[0])
 	{
-		Hunk_Free(cin.buffers[0]);
+		Z_Free(cin.buffers[0]);
 		cin.buffers[0] = NULL;
 	}
 	if (cin.buffers[1])
 	{
-		Hunk_Free(cin.buffers[1]);
+		Z_Free(cin.buffers[1]);
 		cin.buffers[1] = NULL;
 	}
 	if (cin.buffers[2])
 	{
-		Hunk_Free(cin.buffers[2]);
+		Z_Free(cin.buffers[2]);
 		cin.buffers[2] = NULL;
 	}
 	if (cin.compressed_buffer)
 	{
-		Hunk_Free(cin.compressed_buffer);
+		Z_Free(cin.compressed_buffer);
 		cin.compressed_buffer = NULL;
 	}
 	if (cin.samples_buffer)
 	{
-		Hunk_Free(cin.samples_buffer);
+		Z_Free(cin.samples_buffer);
 		cin.samples_buffer = NULL;
 	}
 
@@ -249,7 +249,14 @@ Huff1TableInit(void)
 	/* Read the entire 64k table at once to heap to avoid stack issues */
 	tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
 	if (!tbl) return;
-	FS_Read(tbl, 65536, cl.cinematic_file);
+	
+	int r = FS_Read(tbl, 65536, cl.cinematic_file);
+	if (r < 65536)
+	{
+		Com_Printf("Huff1TableInit: Error reading Huffman table (read %d/65536)\n", r);
+		Z_Free(tbl);
+		return;
+	}
 
 	for (prev = 0; prev < 256; prev++)
 	{
@@ -368,7 +375,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			bitcount -= bits;
 			
 			if (__builtin_expect(sq_idx == 32, 0)) {
-				sq_cpy((void *)out_p, (void *)sq_buffer, 32);
+				sh4_sq_cpy((void *)out_p, (void *)sq_buffer, 32);
 				out_p += 32;
 				sq_idx = 0;
 			}
@@ -400,7 +407,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 			sq_buffer[sq_idx++] = nodenum;
 			if (__builtin_expect(sq_idx == 32, 0)) {
-				sq_cpy((void *)out_p, (void *)sq_buffer, 32);
+				sh4_sq_cpy((void *)out_p, (void *)sq_buffer, 32);
 				out_p += 32;
 				sq_idx = 0;
 			}
@@ -639,8 +646,6 @@ SCR_DrawCinematic(void)
 		Metrics_End();
 		return false;
 	}
-	DC_Debug("SCR_DrawCinematic: state=%d, key_dest=%d, cin_time=%d\n", cls.state, cls.key_dest, cl.cinematictime);
-
 	/* blank screen and pause if menu is up */
 	if (cls.key_dest == key_menu)
 	{
@@ -687,7 +692,7 @@ SCR_DrawCinematic(void)
 		vid_renderer = Cvar_Get("vid_renderer", "gl1", CVAR_ARCHIVE);
 	}
 
-	if (Q_stricmp(vid_renderer->string, "soft") == 0)
+	if (vid_renderer && Q_stricmp(vid_renderer->string, "soft") == 0)
 	{
 		color = SCR_MinimalColor();
 
@@ -719,6 +724,7 @@ SCR_DrawCinematic(void)
 		Draw_Fill(x, y + h, w, viddef.height - (y + h), color);
 	}
 
+	DC_Debug("SCR_DrawCinematic: Calling Draw_StretchRaw(x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cin.width, cin.height, cin.color_bits);
 	Draw_StretchRaw(x, y, w, h, cin.width, cin.height, cin.pic, cin.color_bits);
 
 	Metrics_End();
@@ -766,6 +772,8 @@ SCR_PlayCinematic(char *arg)
 
 	In_FlushQueue();
 	abort_cinematic = INT_MAX;
+
+	SCR_StopCinematic();
 
 	/* make sure background music is not playing */
 	OGG_Stop();
@@ -870,13 +878,13 @@ SCR_PlayCinematic(char *arg)
 	 * Use Hunk for CIN buffers. Optimized for 320x240 @ 8-bit.
 	 * Total allocation reduction: ~1 MB saved by removing RoQ buffers from here.
 	 */
-	cin.buffers[0] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[1] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[2] = Hunk_TagAlloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
+	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
 	
 	/* Buffers sized for standard .cin frames */
-	cin.compressed_buffer = Hunk_TagAlloc(128 * 1024, TAG_CINEMATIC); 
-	cin.samples_buffer = Hunk_TagAlloc(48 * 1024, TAG_SOUND); // 16KB * 3 buffers
+	cin.compressed_buffer = Z_TagMalloc(128 * 1024, TAG_CINEMATIC); 
+	cin.samples_buffer = Z_TagMalloc(48 * 1024, TAG_SOUND); // 16KB * 3 buffers
 
 	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] || 
 		!cin.compressed_buffer || !cin.samples_buffer)

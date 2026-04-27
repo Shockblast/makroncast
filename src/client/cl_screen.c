@@ -40,6 +40,9 @@ static void Yamagi_SCR_ExecuteLayoutString(char *s);
 extern void SCR_DrawMemoryOverlay(void);
 extern void SCR_DrawMetricsOverlay(void);
 
+extern cvar_t *cl_stats_mem;
+extern cvar_t *cl_stats_metrics;
+
 static void
 SCR_DrawSpeed(void)
 {
@@ -347,12 +350,12 @@ SCR_UpdateScreen(void)
 		}
 	}
 
-	if (cl_stats_mem->value)
+	if (cl_stats_mem && cl_stats_mem->value)
 	{
 		SCR_DrawMemoryOverlay();
 	}
 
-	if (cl_stats_metrics->value)
+	if (cl_stats_metrics && cl_stats_metrics->value)
 	{
 		SCR_DrawMetricsOverlay();
 	}

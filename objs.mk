@@ -169,6 +169,7 @@ CLIENT_DC_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/vid/vid_dc.o
 
 CLIENT_PC_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/input/raylib.o \
 	$(MAKRONCAST_SRC)/client/vid/vid_pc.o
 
 # Server Jobs
@@ -236,8 +237,7 @@ GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_model.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_scrap.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_surf.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_warp.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/qgl.o
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_warp.o
 
 DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_dc.o
 PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_pc.o

@@ -48,14 +48,29 @@
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 1024
 
-#if defined(DC_GLDC) || defined(PLATFORM_PC)
-GLuint GL_TextureID(int q2_id);
-void GL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
+#if (defined(DC_GLDC) || defined(PLATFORM_PC)) && !defined(GL_NO_STUBS)
+GLuint qGL_TextureID(int q2_id);
+void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
 #ifdef DC_GLDC
-#define glBindTexture(target, name) glBindTexture(target, GL_TextureID(name))
+#define glBindTexture(target, name) glBindTexture(target, qGL_TextureID(name))
 #endif
-#define glDeleteTextures(n, names) GL_DeleteTextures(n, names)
+#define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
 #endif
+
+void RI_PlatformBeginFrame(void);
+void RI_EndFrame(void);
+void RI_ShutdownContext(void);
+void RI_GetDrawableSize(int* width, int* height);
+void RI_SetVsync(void);
+qboolean RI_IsVSyncActive(void);
+int RI_GetFrameworkVersion(void);
+
+/* Always declare these for the bridge implementation */
+#ifdef GL_NO_STUBS
+unsigned int qGL_TextureID(int q2_id);
+void qGL_DeleteTextures(int n, const unsigned int *q2_ids);
+#endif
+
 #define BLOCK_WIDTH 128
 #define BLOCK_HEIGHT 128
 #define SCRAP_WIDTH (BLOCK_WIDTH * 2)
@@ -345,26 +360,12 @@ void R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
 	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty);
 void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 
-#if defined(YQ2_GL1_GLES) || defined(DC_GLDC)
-#define glPolygonMode(...)
-#define glCheckError_(...)
-#elif defined(PLATFORM_PC)
-// glPolygonMode is already handled in qgl.h for PC
-#define glCheckError_(...)
-#endif
-
 #ifdef YQ2_GL1_GLES
 #define glFrustum(...) glFrustumf(__VA_ARGS__)
 #define glDepthRange(...) glDepthRangef(__VA_ARGS__)
 #define glOrtho(...) glOrthof(__VA_ARGS__)
-#else
-#if defined(DEBUG) && !defined(PLATFORM_PC)
-void glCheckError_(const char *file, const char *function, int line);
-// ...
-#endif
 #endif
 
-/* GL extension emulation functions */
 void R_DrawParticles2(int n,
 		const particle_t particles[],
 		const uint32_t *colortable);

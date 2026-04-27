@@ -148,7 +148,7 @@ main(int argc, char **argv)
 	// Initialize ramcast memory system (Software/PC mode)
 	// Using size from config.mk (default 64MB)
 #ifndef PC_RAM_MB
-#define PC_RAM_MB 64
+#define PC_RAM_MB 256
 #endif
 	Mem_Init(MEM_MB(PC_RAM_MB));
 
@@ -156,13 +156,13 @@ main(int argc, char **argv)
 	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
 
 	/* --- LAYER 2: PERSISTENT GLOBALS --- */
-	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(2), TAG_GLOBALS, ISL_STATIC);
+	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(4), TAG_GLOBALS, ISL_STATIC);
 
 	/* --- LAYER 3: MANAGED HEAP (ZONE) --- */
-	Mem_InitManagedHeap(MEM_MB(8));
+	Mem_InitManagedHeap(MEM_MB(64));
 
 	/* --- LAYER 4: THE HUNK (Level Data) --- */
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(32), TAG_MAP, ISL_TRANSIENT);
+	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(128), TAG_MAP, ISL_TRANSIENT);
 
 	printf("ramcast: PC Islands initialized (sys=%p, globals=%p, hunk=%p)\n", 
 			 (void*)sys_island, (void*)globals_island, (void*)hunk_island);

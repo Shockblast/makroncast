@@ -171,6 +171,10 @@ RDraw_PicScaled(int x, int y, const char *pic, float factor)
 
 	R_Bind(gl->texnum);
 
+	// Makroncast: Force blending for UI elements on PC to respect transparency
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
 	GLfloat vtx[] = {
 		x, y,
 		x + gl->width * factor, y,
@@ -297,12 +301,10 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	int sw, sh;
 
 	if (!data) return;
-	DC_Debug("RDraw_StretchRaw: (x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cols, rows, bits);
-
+	
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
-	DC_Debug("RDraw_StretchRaw: Binding texture %d\n", gl_raw_texnum);
 	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
 
 	vtx[0] = x;     vtx[1] = y;
@@ -313,7 +315,37 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	sw = NextPOT(cols);
 	sh = NextPOT(rows);
 
-	// CPU decode paletted videos to 16-bit RGB565 to allow glTexSubImage2D
+	// CPU decode paletted videos to allow glTexSubImage2D
+#ifdef PLATFORM_PC
+	if (bits == 8)
+	{
+		if (!vid_buffer_indexed)
+		{
+			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512 * 4, TAG_CINEMATIC);
+			if (!vid_buffer_indexed) return;
+		}
+
+		uint32_t *dst = (uint32_t *)vid_buffer_indexed;
+		extern uint32_t pal_current_rgba[256];
+
+		for (int y = 0; y < rows; y++)
+		{
+			const byte *src_row = data + y * cols;
+			uint32_t *dst_row = dst + y * sw;
+			for (int x = 0; x < cols; x++)
+			{
+				dst_row[x] = pal_current_rgba[src_row[x]];
+			}
+		}
+
+		if (sw == draw_last_8_w && sh == draw_last_8_h) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+			draw_last_8_w = sw; draw_last_8_h = sh;
+		}
+	}
+#else
 	if (gl_config.palettedtexture && bits == 8)
 	{
 		if (!vid_buffer_indexed)
@@ -325,7 +357,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 		const uint16_t *pal_cached = pal_rgb565;
 		unsigned short *dst = (unsigned short *)vid_buffer_indexed;
 
-
 		for (int y = 0; y < rows; y++)
 		{
 			const byte *src_row = data + y * cols;
@@ -336,22 +367,17 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			}
 		}
 
-
 		if (sw == draw_last_8_w && sh == draw_last_8_h) {
-			DC_Debug("RDraw_StretchRaw: Calling glTexSubImage2D\n");
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
 		} else {
-			DC_Debug("RDraw_StretchRaw: Calling glTexImage2D\n");
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 
-						0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
-			DC_Debug("RDraw_StretchRaw: glTexImage2D finished\n");
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
 			draw_last_8_w = sw; draw_last_8_h = sh;
 		}
 	}
+#endif
 	else if (bits == 16)
 	{
 		// Libdreamroq RGB565 hardware-native upload
-		// Use glTexSubImage2D to prevent GLDC from re-allocating PVR memory every frame
 		if (cols == draw_last_16_w && rows == draw_last_16_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
 		} else {
@@ -362,8 +388,7 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	}
 	else
 	{
-		// Fallback for 32-bit (rare for cinematics) or non-paletted modes
-		// Use direct upload if possible, or simple padding
+		// Fallback for 32-bit
 		glTexImage2D(GL_TEXTURE_2D, 0, bits == 32 ? gl_tex_solid_format : GL_RGBA, 
 					cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 		sw = cols; sh = rows;

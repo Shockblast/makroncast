@@ -99,6 +99,8 @@ extern YQ2_ALIGNAS_SIZE(32) uint8_t pal_gammatable[256];
 extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_rgba[256];
 extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_rgb565[256];
 extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_argb1555[256];
+extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_current_rgba[256];
+extern qboolean pal_custom_active;
 
 #define PAL_SHIFT_R 0
 #define PAL_SHIFT_G 8
@@ -113,6 +115,8 @@ extern void Palette_GetRGB(int index, byte *r, byte *g, byte *b);
 extern void Palette_LoadStandard(byte *out, int out_step);
 extern void Palette_Copy(const byte *in, int in_step, byte *out, int out_step);
 extern void Palette_ApplyGamma(byte *pal, int step);
+extern void Palette_SetCurrent(const byte *pal, int step);
+extern void Palette_RestoreStandard(void);
 
 extern qboolean ResizeSTB(const byte *input_pixels, int input_width, int input_height,
 			  byte *output_pixels, int output_width, int output_height);
