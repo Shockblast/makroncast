@@ -203,12 +203,8 @@ SCR_Framecounter(void)
 void
 SCR_UpdateScreen(void)
 {
-	extern viddef_t vid;
-	
-	// Makroncast PC Fix: Force viddef to match the actual renderer dimensions 
-	// to prevent HUD collapse (0x0 coordinates).
-	viddef.width = vid.width;
-	viddef.height = vid.height;
+	// Makroncast: Unified video globals. HUD now uses viddef directly.
+	// SCR_UpdateScreen previously performed an incorrect sync here that caused 0x0 coordinates.
 
 	static qboolean in_update = false;
 	int numframes;

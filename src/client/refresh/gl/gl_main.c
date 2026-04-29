@@ -756,7 +756,7 @@ R_SetupFrame(void)
 		glEnable(GL_SCISSOR_TEST);
 		glClearColor(0.0, 0.0, 0.0, 1);
 		glScissor(r_newrefdef.x,
-				vid.height - r_newrefdef.height - r_newrefdef.y,
+				viddef.height - r_newrefdef.height - r_newrefdef.y,
 				r_newrefdef.width, r_newrefdef.height);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		R_ResetClearColor();
@@ -802,27 +802,27 @@ static int canvas_x, canvas_y, canvas_w, canvas_h;
 
 void R_UpdateCanvas(void)
 {
-	if (vid.width <= 0 || vid.height <= 0)
+	if (viddef.width <= 0 || viddef.height <= 0)
 		return;
 
 	float target_aspect = (float)viddef.width / (float)viddef.height;
-	float window_aspect = (float)vid.width / (float)vid.height;
+	float window_aspect = (float)viddef.width / (float)viddef.height;
 
 	if (window_aspect > target_aspect)
 	{
 		// Pillarbox (wider than 4:3)
-		canvas_h = vid.height;
+		canvas_h = viddef.height;
 		canvas_w = (int)(canvas_h * target_aspect);
-		canvas_x = (vid.width - canvas_w) / 2;
+		canvas_x = (viddef.width - canvas_w) / 2;
 		canvas_y = 0;
 	}
 	else
 	{
 		// Letterbox (taller than 4:3)
-		canvas_w = vid.width;
+		canvas_w = viddef.width;
 		canvas_h = (int)(canvas_w / target_aspect);
 		canvas_x = 0;
-		canvas_y = (vid.height - canvas_h) / 2;
+		canvas_y = (viddef.height - canvas_h) / 2;
 	}
 }
 
@@ -856,12 +856,12 @@ R_SetupGL(void)
 
 	if(stereo_split_lr) {
 		w = w / 2;
-		x = drawing_left_eye ? (x / 2) : (x + vid.width) / 2; // FIXME: stereo might need adjustment for canvas
+		x = drawing_left_eye ? (x / 2) : (x + viddef.width) / 2; // FIXME: stereo might need adjustment for canvas
 	}
 
 	if(stereo_split_tb) {
 		h = h / 2;
-		y2 = drawing_left_eye ? (y2 + vid.height) / 2 : (y2 / 2); // FIXME: stereo might need adjustment for canvas
+		y2 = drawing_left_eye ? (y2 + viddef.height) / 2 : (y2 / 2); // FIXME: stereo might need adjustment for canvas
 	}
 
 	glViewport(x, y2, w, h);
@@ -1061,9 +1061,9 @@ R_RenderView(refdef_t *fd)
 
 					GLshort screen[] = {
 						0, 0,
-						(GLshort)vid.width, 0,
-						(GLshort)vid.width, (GLshort)vid.height,
-						0, (GLshort)vid.height
+						(GLshort)viddef.width, 0,
+						(GLshort)viddef.width, (GLshort)viddef.height,
+						0, (GLshort)viddef.height
 					};
 
 					//GLimp_GetClientAreaOffset(&client_x, &client_y);
@@ -1089,11 +1089,11 @@ R_RenderView(refdef_t *fd)
 
 					if (gl_state.stereo_mode == STEREO_MODE_ROW_INTERLEAVED || gl_state.stereo_mode == STEREO_MODE_PIXEL_INTERLEAVED)
 					{
-						for (int y = 0; y <= vid.height; y += 2)
+						for (int y = 0; y <= viddef.height; y += 2)
 						{
 							gl_buf.vtx[gl_buf.vt    ] = 0;
 							gl_buf.vtx[gl_buf.vt + 1] = y - 0.5f;
-							gl_buf.vtx[gl_buf.vt + 2] = vid.width;
+							gl_buf.vtx[gl_buf.vt + 2] = viddef.width;
 							gl_buf.vtx[gl_buf.vt + 3] = y - 0.5f;
 							gl_buf.vt += 4;
 						}
@@ -1102,12 +1102,12 @@ R_RenderView(refdef_t *fd)
 
 					if (gl_state.stereo_mode == STEREO_MODE_COLUMN_INTERLEAVED || gl_state.stereo_mode == STEREO_MODE_PIXEL_INTERLEAVED)
 					{
-						for (int x = 0; x <= vid.width; x += 2)
+						for (int x = 0; x <= viddef.width; x += 2)
 						{
 							gl_buf.vtx[gl_buf.vt    ] = x - 0.5f;
 							gl_buf.vtx[gl_buf.vt + 1] = 0;
 							gl_buf.vtx[gl_buf.vt + 2] = x - 0.5f;
-							gl_buf.vtx[gl_buf.vt + 3] = vid.height;
+							gl_buf.vtx[gl_buf.vt + 3] = viddef.height;
 							gl_buf.vt += 4;
 						}
 						flip_eyes ^= (client_x & 1);
@@ -1448,10 +1448,10 @@ R_SetMode(void)
 
 	/* a bit hackish approach to enable custom resolutions:
 	   Glimp_SetMode needs these values set for mode -1 */
-	vid.width = r_customwidth->value;
-	vid.height = r_customheight->value;
+	viddef.width = r_customwidth->value;
+	viddef.height = r_customheight->value;
 
-	if ((err = SetMode_impl(&vid.width, &vid.height, r_mode->value,
+	if ((err = SetMode_impl(&viddef.width, &viddef.height, r_mode->value,
 					 fullscreen)) == rserr_ok)
 	{
 		if (r_mode->value == -1)
@@ -1474,7 +1474,7 @@ R_SetMode(void)
 				ri.Cvar_SetValue("r_msaa_samples", 0.0f);
 				gl_msaa_samples->modified = false;
 
-				if ((err = SetMode_impl(&vid.width, &vid.height, r_mode->value, 0)) == rserr_ok)
+				if ((err = SetMode_impl(&viddef.width, &viddef.height, r_mode->value, 0)) == rserr_ok)
 				{
 					return true;
 				}
@@ -1490,7 +1490,7 @@ R_SetMode(void)
 		}
 
 		/* try setting it back to something safe */
-		if ((err = SetMode_impl(&vid.width, &vid.height, gl_state.prev_mode, 0)) != rserr_ok)
+		if ((err = SetMode_impl(&viddef.width, &viddef.height, gl_state.prev_mode, 0)) != rserr_ok)
 		{
 			Com_Printf("ref_gl::R_SetMode() - could not revert to safe mode\n");
 			return false;

@@ -1025,7 +1025,7 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 	// make sure we have enough spans for the full height
 	// plus 1 more for the list terminator.
 	// vert2 in the edgetable is always the lowest.
-	// (this is silly anyway, just allocate vid.height+1)
+	// (this is silly anyway, just allocate viddef.height+1)
 	leftheight = pedgetable->pleftedgevert2->v - plefttop->v;
 	rightheight = pedgetable->prightedgevert2->v - prighttop->v;
 	if (leftheight < rightheight)

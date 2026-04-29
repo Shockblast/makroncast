@@ -27,10 +27,7 @@
 #undef CL_ClearState
 #undef CL_InitLocal
 
-// Memory pointers used by the legacy Makroncast cl_main
-static void *cl_ptr = NULL;
-static void *cls_ptr = NULL;
-static void *cl_parse_entities_island = NULL;
+// Makroncast: Legacy pointers removed to unify with Yamagi globals.
 
 /*
 =====================================================================
@@ -78,24 +75,9 @@ cvar_t *cl_stats_mem;
 */
 void CL_InitLocal(void)
 {
-	// Legacy Makroncast pointer logic (kept for compatibility)
-	if (!cl_ptr)
-	{
-		cl_ptr = Mem_IslandAlloc(globals_island, sizeof(client_state_t));
-		cls_ptr = Mem_IslandAlloc(globals_island, sizeof(client_static_t));
-		if (!cl_ptr || !cls_ptr)
-			Com_Error(ERR_FATAL, "CL_InitLocal: Failed to allocate cl/cls from globals_island");
-		Mem_Zero(cl_ptr, sizeof(client_state_t));
-		Mem_Zero(cls_ptr, sizeof(client_static_t));
-	}
-
-	if (!cl_parse_entities_island)
-	{
-		cl_parse_entities_island = Mem_IslandAlloc(globals_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-		if (!cl_parse_entities_island)
-			Com_Error(ERR_FATAL, "CL_InitLocal: Failed to allocate cl_parse_entities from globals_island");
-		Mem_Zero(cl_parse_entities_island, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-	}
+	// Makroncast: Unified client state. 
+	// Removed island allocations for cl/cls to prevent memory duplication and state desync.
+	// The engine now uses the native BSS globals defined in Yamagi's cl_main.c.
 
 	// Call original initialization
 	CL_InitLocal_Original();
@@ -113,6 +95,12 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 {
 	static int cl_frame_count = 0;
 	if (renderframe) {
+		static qboolean last_prepped = false;
+		if (cl.refresh_prepped != last_prepped) {
+			Com_Printf("DEBUG: cl.refresh_prepped changed to %d (state=%d)\n", cl.refresh_prepped, cls.state);
+			last_prepped = cl.refresh_prepped;
+		}
+
 		void *sp;
 #ifndef PLATFORM_PC
 		__asm__ __volatile__("mov r15, %0" : "=r" (sp));

@@ -184,6 +184,14 @@ typedef struct
 	clientinfo_t	baseclientinfo;
 } client_state_t;
 
+typedef struct
+{
+	int			down[2]; /* key nums holding it down */
+	unsigned	downtime; /* msec timestamp */
+	unsigned	msec; /* msec down this frame */
+	int			state;
+} kbutton_t;
+
 extern	client_state_t	cl;
 
 /* the client_static_t structure is persistant through
@@ -298,6 +306,13 @@ extern	cvar_t	*m_pitch;
 extern	cvar_t	*m_yaw;
 extern	cvar_t	*m_forward;
 extern	cvar_t	*m_side;
+extern	cvar_t	*m_up;
+
+extern kbutton_t in_left, in_right, in_forward, in_back;
+extern kbutton_t in_lookup, in_lookdown, in_moveleft, in_moveright;
+extern kbutton_t in_up, in_down;
+extern kbutton_t in_klook, in_speed, in_use, in_attack;
+extern kbutton_t in_strafe;
 extern	cvar_t	*freelook;
 extern	cvar_t	*cl_lightlevel;
 extern	cvar_t	*cl_paused;
@@ -470,15 +485,6 @@ void CL_Snd_Restart_f (void);
 void CL_RequestNextDownload (void);
 void CL_ResetPrecacheCheck (void);	// unused
 
-typedef struct
-{
-	int			down[2]; /* key nums holding it down */
-	unsigned	downtime; /* msec timestamp */
-	unsigned	msec; /* msec down this frame */
-	int			state;
-} kbutton_t;
-
-extern 	kbutton_t 	in_strafe;
 
 void CL_InitInput (void);
 void CL_RefreshCmd(void);

@@ -53,11 +53,10 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 	Com_Printf("GLimp_InitGraphics: Drawable Size: %dx%d\n", width, height);
 
 	{
-		extern viddef_t vid;
 		extern viddef_t viddef;
-		viddef.width = vid.width = width;
-		viddef.height = vid.height = height;
-		Com_Printf("GLimp_InitGraphics: vid/viddef global sync to %dx%d\n", width, height);
+		viddef.width = width;
+		viddef.height = height;
+		Com_Printf("GLimp_InitGraphics: viddef sync to %dx%d\n", width, height);
 	}
 
 	initSuccessful = true;
@@ -97,7 +96,10 @@ GLimp_GetDesktopMode(int *pwidth, int *pheight)
 void GLimp_AppActivate(qboolean active) {}
 
 void GLimp_GrabInput(qboolean grab) {
-	if (window) SDL_SetWindowGrab(window, grab ? SDL_TRUE : SDL_FALSE);
+	if (window) {
+		SDL_SetWindowGrab(window, grab ? SDL_TRUE : SDL_FALSE);
+		SDL_SetRelativeMouseMode(grab ? SDL_TRUE : SDL_FALSE);
+	}
 }
 
 float GLimp_GetRefreshRate(void) { return 60.0f; }

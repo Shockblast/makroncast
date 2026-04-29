@@ -69,8 +69,8 @@ void RI_ShutdownContext(void)
 
 void RI_GetDrawableSize(int* width, int* height)
 {
-	*width = vid.width;
-	*height = vid.height;
+	*width = viddef.width;
+	*height = viddef.height;
 }
 
 void RI_SetVsync(void)

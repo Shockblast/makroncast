@@ -275,9 +275,9 @@ RDraw_FadeScreen(void)
 
 	GLfloat vtx[] = {
 		0, 0,
-		vid.width, 0,
-		vid.width, vid.height,
-		0, vid.height
+		viddef.width, 0,
+		viddef.width, viddef.height,
+		0, viddef.height
 	};
 
 	glEnableClientState( GL_VERTEX_ARRAY );

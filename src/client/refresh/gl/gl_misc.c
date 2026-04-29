@@ -122,7 +122,7 @@ R_InitParticleTexture(void)
 void
 R_ScreenShot(void)
 {
-	int w=vid.width, h=vid.height;
+	int w=viddef.width, h=viddef.height;
 	byte *buffer = Mem_Alloc(w*h*3);
 
 	if (!buffer)

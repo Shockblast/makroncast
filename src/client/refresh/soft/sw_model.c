@@ -742,7 +742,11 @@ RE_BeginRegistration(const char *model)
 	r_oldviewcluster = -1;		// force markleafs
 	Com_sprintf (fullname, sizeof(fullname), "maps/%s.bsp", model);
 
-	D_FlushCaches ();
+	/* CRITICAL: In Makroncast, we MUST NOT walk the surface cache 
+	   during registration because it may point to stale map data. 
+	   We just forget it here. */
+	extern surfcache_t *sc_base;
+	sc_base = NULL;
 
 	// explicitly free the old map if different
 	// this guarantees that mod_known[0] is the world map

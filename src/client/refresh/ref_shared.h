@@ -207,7 +207,7 @@ typedef struct mleaf_s
 
 /* screen size info */
 extern refdef_t r_newrefdef;
-extern viddef_t vid;
+// extern viddef_t vid; // Makroncast: Removed vid global
 
 /* Shared models func */
 typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);

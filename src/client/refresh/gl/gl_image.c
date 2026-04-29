@@ -1453,7 +1453,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 				int scale = 2;
 
 				// scale 3 times if lerp image
-				if (!nolerp && (vid.height >= 240 * 3))
+				if (!nolerp && (viddef.height >= 240 * 3))
 					scale = 3;
 
 				image_converted = Z_TagMalloc(width * height * scale * scale, TAG_TEMP);

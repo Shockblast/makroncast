@@ -171,6 +171,7 @@ CLIENT_DC_OBJS_ := \
 
 CLIENT_PC_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/input/sdl2.o \
+	$(YQUAKE2_SRC)/client/input/gyro.o \
 	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o \
 	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2_pc.o
 

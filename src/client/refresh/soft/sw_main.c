@@ -837,13 +837,13 @@ R_ReallocateMapBuffers (void)
 		}
 
 		// CRITICAL: World geometry can generate many more spans than screen height
-		// Original code used vid.height + 1, which is insufficient for complex BSP maps
-		// TEMPORARY FIX: Use vid.height * 32 as a safe starting point to avoid initial overflow
+		// Original code used viddef.height + 1, which is insufficient for complex BSP maps
+		// TEMPORARY FIX: Use viddef.height * 32 as a safe starting point to avoid initial overflow
 		// TODO: Implement "Universes" memory architecture for proper segregation
 		// The buffer will still grow dynamically if needed
-		if (r_numallocatedtriangles < vid.height * 32)
+		if (r_numallocatedtriangles < viddef.height * 32)
 		{
-			r_numallocatedtriangles = vid.height * 32;
+			r_numallocatedtriangles = viddef.height * 32;
 		}
 
 		triangle_spans  = Hunk_Alloc(r_numallocatedtriangles * sizeof(spanpackage_t));
@@ -884,10 +884,10 @@ R_ReallocateMapBuffers (void)
 	}
 
 	// Final check of Hunk usage
-	DC_Debug("%s: Hunk usage: %s / %s\n", 
-		__func__, 
-		mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
-		mem_format_size(Mem_GetIslandCapacity(TAG_MAP)));
+	// DC_Debug("%s: Hunk usage: %s / %s\n", 
+	// 	__func__, 
+	// 	mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
+	// 	mem_format_size(Mem_GetIslandCapacity(TAG_MAP)));
 }
 
 
@@ -1753,7 +1753,7 @@ RE_SetMode(void)
 	/*
 	** if this returns rserr_invalid_mode then it set previous resolution
 	*/
-	if (SWimp_SetMode(&vid.width, &vid.height) != rserr_ok)
+	if (SWimp_SetMode(&viddef.width, &viddef.height) != rserr_ok)
 	{
 		Com_Printf("%s() - could not set mode\n", __func__);
 		return false;
@@ -1761,10 +1761,10 @@ RE_SetMode(void)
 
 	// [DC] Initialize PVR texture for blitting (only if not already done by SWimp_CreateRender)
 	if (!pvr_tex_ptr) {
-		pvr_tex_w = NextPowerOfTwo(vid.width);
-		pvr_tex_h = NextPowerOfTwo(vid.height);
-		pvr_u_max = (float)vid.width / (float)pvr_tex_w;
-		pvr_v_max = (float)vid.height / (float)pvr_tex_h;
+		pvr_tex_w = NextPowerOfTwo(viddef.width);
+		pvr_tex_h = NextPowerOfTwo(viddef.height);
+		pvr_u_max = (float)viddef.width / (float)pvr_tex_w;
+		pvr_v_max = (float)viddef.height / (float)pvr_tex_h;
 	}
 	
 	return true;
@@ -2571,9 +2571,7 @@ SWimp_SetMode(int *pwidth, int *pheight)
 	vid_buffer_width = w;
 	vid_buffer_height = h;
 
-	// Update vid structure too if needed
-	vid.width = w;
-	vid.height = h;
+	// Makroncast: vid structure removed, using viddef directly below.
 
 	// Makroncast: Sync engine logical resolution to software buffer size
 	viddef.width = w;
