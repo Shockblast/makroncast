@@ -58,6 +58,7 @@ function show_help {
 	echo "Advanced / Development Commands:"
 	echo "  unpack [type]     Prepare asset work area (from baseq2 PAKs)"
 	echo "  cook [type]       Process assets (textures, sprites, etc)"
+	echo "  sync-assets [type] Populate gamedata/q2debug or q2release from cooked assets"
 	echo "  cdi [type]        Re-package CDI only (skips compilation)"
 	echo "  sync-bench        Sync benchmark maps (debug only)"
 	echo "  cook-videos       Transcode .cin videos to .roq (FFmpeg)"
@@ -102,6 +103,9 @@ case "$CMD" in
 		;;
 	sync-bench)
 		task_sync_benchmaps "$@"
+		;;
+	sync-assets)
+		task_sync_assets "$@"
 		;;
 	strip-debug)
 		task_strip_debug "$@"

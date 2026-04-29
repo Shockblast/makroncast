@@ -1,5 +1,5 @@
 #include "header/local.h"
-#include "raylib.h"
+#include <SDL2/SDL.h>
 
 qboolean frame_active = false;
 
@@ -7,10 +7,13 @@ extern void GLimp_EndFrame(void);
 
 void RI_PlatformBeginFrame(void)
 {
-	if (!frame_active) {
-		BeginDrawing();
-		frame_active = true;
-	}
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	frame_active = true;
+}
+
+void RI_EndRegistration(void)
+{
 }
 
 /*
@@ -18,7 +21,6 @@ void RI_PlatformBeginFrame(void)
  */
 void RI_EndFrame(void)
 {
-	EndDrawing();
 	GLimp_EndFrame();
 	frame_active = false;
 }
@@ -28,7 +30,7 @@ void RI_EndFrame(void)
  */
 void *RI_GetProcAddress(const char* proc)
 {
-	return NULL; 
+	return SDL_GL_GetProcAddress(proc); 
 }
 
 /*
@@ -44,7 +46,7 @@ qboolean RI_IsVSyncActive(void)
  */
 int RI_PrepareForWindow(void)
 {
-	return 1; 
+	return SDL_WINDOW_OPENGL; 
 }
 
 /*
@@ -52,6 +54,7 @@ int RI_PrepareForWindow(void)
  */
 void RI_SetVsync(void)
 {
+	SDL_GL_SetSwapInterval(1);
 }
 
 /*
@@ -59,7 +62,18 @@ void RI_SetVsync(void)
  */
 int RI_InitContext(void* win)
 {
-	Com_Printf("PC Native OpenGL context initialized via Raylib window\n");
+	if (!win) return false;
+
+	SDL_GLContext ctx = SDL_GL_CreateContext((SDL_Window*)win);
+
+	if (!ctx) {
+		Com_Printf("RI_InitContext: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+		return false;
+	}
+
+	SDL_GL_MakeCurrent((SDL_Window*)win, ctx);
+
+	Com_Printf("PC Native OpenGL context initialized via SDL2 window\n");
 	
 	gl_config.major_version = 1;
 	gl_config.minor_version = 2;
@@ -72,9 +86,8 @@ int RI_InitContext(void* win)
  */
 void RI_GetDrawableSize(int* width, int* height)
 {
-	extern viddef_t vid;
-	*width = vid.width;
-	*height = vid.height;
+	*width = 640;
+	*height = 480;
 }
 
 /*
@@ -130,5 +143,5 @@ void RI_ShutdownContext(void)
 
 int RI_GetFrameworkVersion(void)
 {
-	return 1;
+	return 2; // SDL2
 }

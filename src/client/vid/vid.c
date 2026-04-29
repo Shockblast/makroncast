@@ -25,12 +25,7 @@ cvar_t *vid_renderer;
 
 int R_IsVSyncActive(void) { return 0; }
 
-qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight)
-{
-	*pwidth = 640;
-	*pheight = 480;
-	return true;
-}
+qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight);
 
 /* MiniZip Stubs */
 void *fopen64(const char *filename, const char *mode) { return fopen(filename, mode); }
@@ -196,6 +191,7 @@ VID_GetModeInfo(int *width, int *height)
 		*width = 640;
 		*height = 480;
 	}
+
 	return true;
 }
 
@@ -237,6 +233,13 @@ VID_LoadRenderer(const char *name)
 	{
 		Com_Error(ERR_FATAL, "Renderer initialization failed.");
 	}
+
+	/* Update viddef with actual drawable size from renderer */
+	if (re.GetDrawableSize)
+	{
+		re.GetDrawableSize(&viddef.width, &viddef.height);
+		Com_Printf("VID_LoadRenderer: viddef updated to %dx%d via re.GetDrawableSize\n", viddef.width, viddef.height);
+	}
 }
 
 void 
@@ -248,7 +251,20 @@ VID_CheckChanges(void)
 void 
 VID_Init(void)
 {
-	vid_renderer = Cvar_Get("vid_renderer", "soft", CVAR_ARCHIVE);
+
+#ifdef RENDERER_GL
+	const char *default_renderer = "gl";
+#else
+	const char *default_renderer = "soft";
+#endif
+
+	vid_renderer = Cvar_Get("vid_renderer", default_renderer, CVAR_ARCHIVE);
+
+	if (!GLimp_Init())
+	{
+		Com_Error(ERR_FATAL, "Couldn't initialize the graphics subsystem!\n");
+	}
+
 	VID_LoadRenderer(vid_renderer->string);
 }
 
@@ -259,4 +275,6 @@ VID_Shutdown(void)
 	{
 		re.Shutdown();
 	}
+
+	GLimp_Shutdown();
 }

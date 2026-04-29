@@ -129,6 +129,9 @@ R_InitSkyBox (model_t *loadmodel)
 		|| loadmodel->numedges > MAX_MAP_EDGES)
 		ri.Sys_Error (ERR_DROP, "InitSkyBox: map overflow");
 
+	if (loadmodel->surfaces == NULL) {
+		ri.Sys_Error(ERR_DROP, "InitSkyBox: No surfaces in worldmodel");
+	}
 	Mem_Set (r_skyfaces, 0, 6*sizeof(*r_skyfaces));
 
 	for (i=0 ; i<6 ; i++)

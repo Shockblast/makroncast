@@ -67,20 +67,20 @@ ifeq ($(PLATFORM_PC), 1)
 	PLAT_CFLAGS += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
 	PLAT_CFLAGS += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
 	
-	PLAT_INC := -I../ramcast/include -I../raylib/src
+	PLAT_INC := -I../ramcast/include $(shell sdl2-config --cflags)
 	PLAT_LDFLAGS := -Wl,--allow-multiple-definition
 	
 	ifeq ($(BUILD_TYPE), gl)
 		TARGET_NAME := $(TARGET)_pc_gl_$(MODE)
 		RENDER_CFLAGS := -DRENDERER_GL
 		RENDER_INC := 
-		RENDER_LIBS := -L../raylib/src -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+		RENDER_LIBS := $(shell sdl2-config --libs) -lGL -lm -lpthread -ldl -lrt -lX11
 		OBJS_LIST := $(CORE_OBJS_LIST) $(PC_GL_REFRESH_OBJS_)
 	else ifeq ($(BUILD_TYPE), soft)
 		TARGET_NAME := $(TARGET)_pc_soft_$(MODE)
 		RENDER_CFLAGS := -DRENDERER_SOFT
 		RENDER_INC :=
-		RENDER_LIBS := -L../raylib/src -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+		RENDER_LIBS := $(shell sdl2-config --libs) -lGL -lm -lpthread -ldl -lrt -lX11
 		OBJS_LIST := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
 	endif
 	
@@ -94,9 +94,9 @@ else
 	DC_ONLY_LIBS_INT := -ldreamroq $(WRAP_LDFLAGS)
 	RAMCAST_LIB_NAME := $(if $(filter hardware,$(HW_TYPE)),ramcast,ramcast_emu)
 	
-	PLAT_CFLAGS := 
-	PLAT_INC := -I../ramcast/include -I$(KOS_BASE)/include
-	PLAT_LIBS := -L../ramcast/lib -L$(KOS_BASE)/lib/dreamcast -L$(KOS_PORTS)/lib -L/opt/toolchains/dc/kos/addons/lib/dreamcast -l$(RAMCAST_LIB_NAME) $(DC_ONLY_LIBS_INT) -lz
+	PLAT_CFLAGS := -DUSE_SDL2
+	PLAT_INC := -I../ramcast/include -I$(KOS_BASE)/include -I$(KOS_BASE)/addons/include
+	PLAT_LIBS := -L../ramcast/lib -L$(KOS_BASE)/lib/dreamcast -L$(KOS_PORTS)/lib -L$(KOS_BASE)/addons/lib/dreamcast -lSDL2 -lSDL2main -lGL -lm -lkosutils -l$(RAMCAST_LIB_NAME) $(DC_ONLY_LIBS_INT) -lz
 	PLAT_LDFLAGS := 
 
 	ifeq ($(BUILD_TYPE), gl)

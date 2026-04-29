@@ -754,7 +754,7 @@ R_SetupFrame(void)
 	if (r_newrefdef.rdflags & RDF_NOWORLDMODEL)
 	{
 		glEnable(GL_SCISSOR_TEST);
-		glClearColor(0.3, 0.3, 0.3, 1);
+		glClearColor(0.0, 0.0, 0.0, 1);
 		glScissor(r_newrefdef.x,
 				vid.height - r_newrefdef.height - r_newrefdef.y,
 				r_newrefdef.width, r_newrefdef.height);
@@ -798,17 +798,51 @@ R_SetPerspective(GLdouble fovy)
 	glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
 }
 
+static int canvas_x, canvas_y, canvas_w, canvas_h;
+
+void R_UpdateCanvas(void)
+{
+	float target_aspect = (float)viddef.width / (float)viddef.height;
+	float window_aspect = (float)vid.width / (float)vid.height;
+
+	if (window_aspect > target_aspect)
+	{
+		// Pillarbox (wider than 4:3)
+		canvas_h = vid.height;
+		canvas_w = (int)(canvas_h * target_aspect);
+		canvas_x = (vid.width - canvas_w) / 2;
+		canvas_y = 0;
+	}
+	else
+	{
+		// Letterbox (taller than 4:3)
+		canvas_w = vid.width;
+		canvas_h = (int)(canvas_w / target_aspect);
+		canvas_x = 0;
+		canvas_y = (vid.height - canvas_h) / 2;
+	}
+}
+
+void R_SetScaledViewport(int x, int y, int w, int h)
+{
+	int vx = canvas_x + x * canvas_w / viddef.width;
+	int vh = h * canvas_h / viddef.height;
+	int vy = canvas_y + (viddef.height - (y + h)) * canvas_h / viddef.height;
+	int vw = w * canvas_w / viddef.width;
+	glViewport(vx, vy, vw, vh);
+}
+
 void
 R_SetupGL(void)
 {
 	int x, x2, y2, y, w, h;
 
 	/* set up viewport */
-	x = floor(r_newrefdef.x * vid.width / (float)vid.width);
-	x2 = ceil((r_newrefdef.x + r_newrefdef.width) * vid.width / (float)vid.width);
-	y = floor(vid.height - r_newrefdef.y * vid.height / (float)vid.height);
-	y2 = ceil(vid.height -
-			  (r_newrefdef.y + r_newrefdef.height) * vid.height / (float)vid.height);
+	x = canvas_x + floor(r_newrefdef.x * canvas_w / (float)viddef.width);
+	x2 = canvas_x + ceil((r_newrefdef.x + r_newrefdef.width) * canvas_w / (float)viddef.width);
+	y = (canvas_y + canvas_h) - floor(r_newrefdef.y * canvas_h / (float)viddef.height);
+	y2 = (canvas_y + canvas_h) -
+			  ceil((r_newrefdef.y + r_newrefdef.height) * canvas_h / (float)viddef.height);
 
 	w = x2 - x;
 	h = y - y2;
@@ -819,12 +853,12 @@ R_SetupGL(void)
 
 	if(stereo_split_lr) {
 		w = w / 2;
-		x = drawing_left_eye ? (x / 2) : (x + vid.width) / 2;
+		x = drawing_left_eye ? (x / 2) : (x + vid.width) / 2; // FIXME: stereo might need adjustment for canvas
 	}
 
 	if(stereo_split_tb) {
 		h = h / 2;
-		y2 = drawing_left_eye ? (y2 + vid.height) / 2 : (y2 / 2);
+		y2 = drawing_left_eye ? (y2 + vid.height) / 2 : (y2 / 2); // FIXME: stereo might need adjustment for canvas
 	}
 
 	glViewport(x, y2, w, h);
@@ -940,9 +974,9 @@ R_SetGL2D(void)
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
 	x = 0;
-	w = vid.width;
+	w = viddef.width;
 	y = 0;
-	h = vid.height;
+	h = viddef.height;
 
 	if(stereo_split_lr) {
 		w =  w / 2;
@@ -954,10 +988,10 @@ R_SetGL2D(void)
 		y = drawing_left_eye ? h : 0;
 	}
 
-	glViewport(x, y, w, h);
+	R_SetScaledViewport(x, y, w, h);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
+	glOrtho(0, 640, 480, 0, -99999, 99999);
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
 	glDisable(GL_DEPTH_TEST);
@@ -1635,6 +1669,12 @@ RI_BeginFrame(float camera_separation)
 	RI_PlatformBeginFrame();
 	gl_state.camera_separation = camera_separation;
 
+	R_UpdateCanvas();
+
+	// Clear the entire window (including black bars)
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+
 	// force a vid_restart if gl_stereo has been modified.
 	if ( gl_state.stereo_mode != gl_stereo->value )
 	{
@@ -1681,9 +1721,9 @@ RI_BeginFrame(float camera_separation)
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
 	x = 0;
-	w = vid.width;
+	w = viddef.width;
 	y = 0;
-	h = vid.height;
+	h = viddef.height;
 
 	if(stereo_split_lr) {
 		w =  w / 2;
@@ -1695,10 +1735,11 @@ RI_BeginFrame(float camera_separation)
 		y = drawing_left_eye ? h : 0;
 	}
 
-	glViewport(x, y, w, h);
+	R_SetScaledViewport(x, y, w, h);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
+	// Makroncast: Force logical 640x480 projection for UI on PC
+	glOrtho(0, 640, 480, 0, -99999, 99999);
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
 	glDisable(GL_DEPTH_TEST);

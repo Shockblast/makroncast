@@ -39,10 +39,11 @@
 #include <limits.h>
 #include "header/local.h"
 #ifdef PLATFORM_PC
-#include "raylib.h"
+#include <SDL2/SDL.h>
 typedef void* pvr_ptr_t;
-static Texture2D sw_texture;
-static uint16_t *sw_rgb_buffer;
+static SDL_Texture *sw_texture = NULL;
+static SDL_Renderer *sw_renderer = NULL;
+static uint16_t *sw_rgb_buffer = NULL;
 #endif
 
 
@@ -1744,9 +1745,7 @@ RE_BeginFrame(float camera_separation)
 		sw_overbrightbits->modified = false;
 	}
 
-#ifdef PLATFORM_PC
-	BeginDrawing();
-#endif
+	// No drawing initialization needed here for SDL2
 	Metrics_End();
 }
 
@@ -2146,6 +2145,17 @@ RE_InitContext(void *win)
 	/* Ensure any previous context is cleaned up before re-initializing */
 	RE_ShutdownContext();
 
+#ifdef PLATFORM_PC
+	if (win)
+	{
+		sw_renderer = SDL_CreateRenderer((SDL_Window*)win, -1, SDL_RENDERER_ACCELERATED);
+		if (sw_renderer)
+		{
+			SDL_RenderSetLogicalSize(sw_renderer, vid_buffer_width, vid_buffer_height);
+		}
+	}
+#endif
+
 	/* We can't rely on vid, because the context is created
 	   before we had a chance to overwrite it with the drawable
 	   size. */
@@ -2155,7 +2165,6 @@ RE_InitContext(void *win)
 	}
 
 	R_InitGraphics(vid_buffer_width, vid_buffer_height);
-	printf("DEBUG: RE_InitContext calling SWimp_CreateRender(%d, %d)\n", vid_buffer_width, vid_buffer_height);
 	SWimp_CreateRender(vid_buffer_width, vid_buffer_height);
 
 	return true;
@@ -2274,16 +2283,18 @@ RE_ShutdownContext(void)
 	lsurfs = NULL;
 	r_cnumsurfs = 0;
 
-	if (r_warpbuffer)
-	{
-		Z_Free(r_warpbuffer);
+#ifdef PLATFORM_PC
+	if (sw_texture) {
+		SDL_DestroyTexture(sw_texture);
+		sw_texture = NULL;
 	}
-	r_warpbuffer = NULL;
-
-#ifndef PLATFORM_PC
-	if (pvr_tex_ptr) {
-		pvr_mem_free(pvr_tex_ptr);
-		pvr_tex_ptr = NULL;
+	if (sw_renderer) {
+		SDL_DestroyRenderer(sw_renderer);
+		sw_renderer = NULL;
+	}
+	if (sw_rgb_buffer) {
+		free(sw_rgb_buffer);
+		sw_rgb_buffer = NULL;
 	}
 #endif
 
@@ -2349,46 +2360,23 @@ RE_FlushFrame(int vmin, int vmax)
 {
 	Metrics_Begin("RE_FlushFrame");
 #ifdef PLATFORM_PC
-	if (vid_buffer_width <= 0 || vid_buffer_height <= 0 || !vid_buffer) {
+	if (vid_buffer_width <= 0 || vid_buffer_height <= 0 || !vid_buffer || !sw_renderer) {
 		Metrics_End();
 		return;
 	}
 
-	if (sw_texture.id == 0 || sw_texture.width != vid_buffer_width || sw_texture.height != vid_buffer_height) {
-		if (sw_texture.id != 0) UnloadTexture(sw_texture);
-		if (sw_rgb_buffer) Mem_Free(sw_rgb_buffer);
-		
-		sw_rgb_buffer = Mem_Alloc(vid_buffer_width * vid_buffer_height * 2);
-		
-		Image img = {
-			.data = sw_rgb_buffer,
-			.width = vid_buffer_width,
-			.height = vid_buffer_height,
-			.mipmaps = 1,
-			.format = PIXELFORMAT_UNCOMPRESSED_R5G6B5
-		};
-		sw_texture = LoadTextureFromImage(img);
+	if (!sw_texture) {
+		sw_rgb_buffer = malloc(vid_buffer_width * vid_buffer_height * 2);
+		sw_texture = SDL_CreateTexture(sw_renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, vid_buffer_width, vid_buffer_height);
 	}
 
 	Mem_Upload8to16(sw_rgb_buffer, vid_buffer, vid_buffer_width, vid_buffer_height, vid_buffer_width, d_8to16table);
-	UpdateTexture(sw_texture, sw_rgb_buffer);
+	SDL_UpdateTexture(sw_texture, NULL, sw_rgb_buffer, vid_buffer_width * 2);
 
-	ClearBackground(BLACK);
-	
-	float scale = (float)GetScreenWidth() / vid_buffer_width;
-	float scaleY = (float)GetScreenHeight() / vid_buffer_height;
-	if (scaleY < scale) scale = scaleY;
-	
-	Rectangle src = { 0, 0, (float)vid_buffer_width, (float)vid_buffer_height };
-	Rectangle dst = { 
-		(GetScreenWidth() - vid_buffer_width * scale) / 2.0f, 
-		(GetScreenHeight() - vid_buffer_height * scale) / 2.0f, 
-		(float)vid_buffer_width * scale, 
-		(float)vid_buffer_height * scale 
-	};
-	DrawTexturePro(sw_texture, src, dst, (Vector2){0,0}, 0, WHITE);
-	
-	EndDrawing();
+	SDL_RenderClear(sw_renderer);
+	SDL_RenderCopy(sw_renderer, sw_texture, NULL, NULL);
+	SDL_RenderPresent(sw_renderer);
+
 	VID_NoDamageBuffer();
 	Metrics_End();
 	return;
