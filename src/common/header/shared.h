@@ -615,7 +615,7 @@ typedef struct
 	short gravity;
 	short delta_angles[3];      /* add to command angles to get view direction
 								 * changed by spawns, rotating objects, and teleporters */
-} __attribute__((packed)) pmove_state_t;
+} pmove_state_t;
 
 /* button bits */
 #define BUTTON_ATTACK 1
@@ -631,7 +631,7 @@ typedef struct usercmd_s
 	short forwardmove, sidemove, upmove;
 	byte impulse;           /* remove? */
 	byte lightlevel;        /* light level the player is standing on */
-} __attribute__((packed)) usercmd_t;
+} usercmd_t;
 
 #define MAXTOUCH 32
 typedef struct
@@ -1200,7 +1200,7 @@ typedef struct entity_state_s
 	int event;              /* impulse events -- muzzle flashes, footsteps, etc */
 							/* events only go out for a single frame, they */
 							/* are automatically cleared each frame */
-} __attribute__((packed)) entity_state_t;
+} entity_state_t;
 
 /* ============================================== */
 
@@ -1227,7 +1227,7 @@ typedef struct
 	int rdflags;                /* refdef flags */
 
 	short stats[MAX_STATS];     /* fast status bar updates */
-} __attribute__((packed)) player_state_t;
+} player_state_t;
 
 size_t verify_fread(void *, size_t, size_t, FILE *);
 size_t verify_fwrite(void *, size_t, size_t, FILE *);

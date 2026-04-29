@@ -123,14 +123,13 @@ void Mem_Analyze_f(void);
 /*
  * Sizebuf Logic (Game Side)
  */
-typedef struct YQ2_ALIGNAS_SIZE(32) sizebuf_s {
+typedef struct sizebuf_s {
 	qboolean	allowoverflow;
 	qboolean	overflowed;
 	byte	*data;
 	int		maxsize;
 	int		cursize;
 	int		readcount;
-	qboolean read_error;
 } sizebuf_t;
 
 static inline void SZ_Init(sizebuf_t *buf, byte *data, int length) {

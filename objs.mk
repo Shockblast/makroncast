@@ -145,7 +145,7 @@ CLIENT_COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
 	$(YQUAKE2_SRC)/client/cl_entities.o \
 	$(YQUAKE2_SRC)/client/cl_image.o \
-	$(YQUAKE2_SRC)/client/cl_input.o \
+	$(MAKRONCAST_SRC)/client/cl_input.o \
 	$(YQUAKE2_SRC)/client/cl_inventory.o \
 	$(MAKRONCAST_SRC)/client/cl_keyboard.o \
 	$(MAKRONCAST_SRC)/client/cl_lights.o \

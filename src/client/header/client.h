@@ -159,7 +159,7 @@ typedef struct
 	fileHandle_t cinematic_file;
 	int			cinematictime; /* cls.realtime for first cinematic frame */
 	int			cinematicframe;
-	unsigned char	cinematicpalette[1024];
+	unsigned char	cinematicpalette[768];
 	qboolean	cinematicpalette_active;
 
 	/* server state information */
@@ -281,6 +281,9 @@ extern int abort_cinematic;
 extern	cvar_t	*gl_stereo_separation;
 extern	cvar_t	*gl_stereo_convergence;
 extern	cvar_t	*gl_stereo;
+#define gl1_stereo gl_stereo
+#define gl1_stereo_separation gl_stereo_separation
+#define gl1_stereo_convergence gl_stereo_convergence
 extern	cvar_t	*cl_gun;
 extern	cvar_t	*cl_add_blend;
 extern	cvar_t	*cl_add_lights;
@@ -308,11 +311,8 @@ extern	cvar_t	*m_forward;
 extern	cvar_t	*m_side;
 extern	cvar_t	*m_up;
 
-extern kbutton_t in_left, in_right, in_forward, in_back;
-extern kbutton_t in_lookup, in_lookdown, in_moveleft, in_moveright;
-extern kbutton_t in_up, in_down;
-extern kbutton_t in_klook, in_speed, in_use, in_attack;
 extern kbutton_t in_strafe;
+
 extern	cvar_t	*freelook;
 extern	cvar_t	*cl_lightlevel;
 extern	cvar_t	*cl_paused;
