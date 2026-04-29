@@ -14,11 +14,8 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_video.h>
 
-float glimp_refreshRate = -1.0f;
-
-static cvar_t *vid_displayrefreshrate;
-static SDL_Window* window = NULL;
-static qboolean initSuccessful = false;
+extern SDL_Window* window;
+extern qboolean initSuccessful;
 
 /*
  * Shuts the SDL render backend down
@@ -37,46 +34,6 @@ ShutdownGraphics(void)
 }
 
 /*
- * Initializes the SDL video subsystem.
- */
-qboolean
-GLimp_Init(void)
-{
-	vid_displayrefreshrate = Cvar_Get("vid_displayrefreshrate", "-1", CVAR_ARCHIVE);
-
-	if (!SDL_WasInit(SDL_INIT_VIDEO))
-	{
-		if (SDL_Init(SDL_INIT_VIDEO) == -1)
-		{
-			Com_Printf("GLimp_Init: Couldn't init SDL video: %s.\n", SDL_GetError());
-			return false;
-		}
-
-		SDL_version version;
-		SDL_GetVersion(&version);
-		Com_Printf("-------- vid initialization --------\n");
-		Com_Printf("SDL version is: %i.%i.%i\n", (int)version.major, (int)version.minor, (int)version.patch);
-		Com_Printf("SDL video driver is \"%s\".\n", SDL_GetCurrentVideoDriver());
-		Com_Printf("------------------------------------\n\n");
-	}
-
-	return true;
-}
-
-/*
- * Shuts the SDL video subsystem down.
- */
-void
-GLimp_Shutdown(void)
-{
-	ShutdownGraphics();
-	if (SDL_WasInit(SDL_INIT_VIDEO))
-	{
-		SDL_QuitSubSystem(SDL_INIT_VIDEO);
-	}
-}
-
-/*
  * (Re)initializes the actual video mode.
  */
 qboolean
@@ -88,7 +45,7 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 
 	// On Dreamcast, we always want fullscreen behavior
 	// even if the engine asks for windowed.
-	flags |= SDL_WINDOW_FULLSCREEN;
+	flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL;
 
 	// Tell the renderer to prepare (e.g. set OpenGL attributes)
 	int render_flags = re.PrepareForWindow();
@@ -145,7 +102,8 @@ GLimp_ShutdownGraphics(void)
 float
 GLimp_GetRefreshRate(void)
 {
-	if (vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified)
+	extern cvar_t *vid_displayrefreshrate;
+	if (vid_displayrefreshrate && (vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified))
 	{
 		glimp_refreshRate = vid_displayrefreshrate->value;
 		vid_displayrefreshrate->modified = false;
@@ -169,20 +127,5 @@ GLimp_GetDesktopMode(int *pwidth, int *pheight)
 	return true;
 }
 
-void
-GLimp_AppActivate(qboolean active)
-{
-	// Not relevant for Dreamcast
-}
-
-void
-GLimp_GrabInput(qboolean grab)
-{
-	// Not relevant for Dreamcast
-}
-
-int
-GLimp_GetFrameworkVersion(void)
-{
-	return 2; // SDL2
-}
+void GLimp_AppActivate(qboolean active) {}
+void GLimp_GrabInput(qboolean grab) {}

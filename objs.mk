@@ -166,11 +166,13 @@ CLIENT_COMMON_OBJS_ := \
 # Client Platform Specific
 CLIENT_DC_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/input/maple.o \
+	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o \
 	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2_dc.o
 
 CLIENT_PC_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/input/sdl2.o \
-	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o
+	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o \
+	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2_pc.o
 
 # Server Jobs
 SERVER_OBJS_ := \

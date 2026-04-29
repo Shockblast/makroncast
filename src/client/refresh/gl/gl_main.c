@@ -802,6 +802,9 @@ static int canvas_x, canvas_y, canvas_w, canvas_h;
 
 void R_UpdateCanvas(void)
 {
+	if (vid.width <= 0 || vid.height <= 0)
+		return;
+
 	float target_aspect = (float)viddef.width / (float)viddef.height;
 	float window_aspect = (float)vid.width / (float)vid.height;
 
