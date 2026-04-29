@@ -1752,6 +1752,14 @@ CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
 		return &map_cmodels[0]; /* cinematic servers won't have anything at all */
 	}
 
+	/* 
+	 * CRITICAL: Clear the Hunk Island for the new level.
+	 * This must be done ONCE per map, before loading any server or client data.
+	 */
+	if (hunk_island) {
+		Mem_ClearIsland(hunk_island);
+	}
+
 	length = FS_LoadFile(name, (void **)&buf);
 
 	if (!buf)

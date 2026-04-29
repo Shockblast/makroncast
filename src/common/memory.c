@@ -39,18 +39,28 @@ static size_t hunk_size_at_end = 0;
 
 void *Hunk_Begin_f(size_t maxsize) {
 	if (!hunk_island) {
-		hunk_island = Mem_CreateIsland("MapHunk", maxsize, TAG_MAP, ISL_TRANSIENT);
-	} else {
-		Mem_ClearIsland(hunk_island);
+		/* DC: Use a sensible default (16MB) if the requested size is too small, 
+		   to accommodate the world map + all models. */
+		size_t initial_size = (maxsize < MEM_MB(16)) ? MEM_MB(16) : maxsize;
+		hunk_island = Mem_CreateIsland("MapHunk", initial_size, TAG_MAP, ISL_TRANSIENT);
 	}
-	return (void*)hunk_island;
+	/* 
+	 * Makroncast Fix: Quake II expects Hunk_Begin to return the base pointer of the upcoming allocations,
+	 * not the island handle itself. We return the address of a 0-byte allocation to get the current top.
+	 */
+	return Mem_IslandAlloc(hunk_island, 0);
 }
 
 void *Hunk_Alloc_f(size_t size) {
 	if (!hunk_island) return NULL;
 	/* Quake 2 expects 32-byte alignment for hunk blocks */
 	size_t aligned = ALIGN_UP(size, 32);
-	return Mem_IslandAlloc(hunk_island, aligned);
+	void *ptr = Mem_IslandAlloc(hunk_island, aligned);
+	if (!ptr && size > 0) {
+		Com_Error(ERR_FATAL, "Hunk_Alloc: Failed to allocate %zu bytes (Used: %zu/%zu)",
+			size, Mem_GetIslandUsed(TAG_MAP), Mem_GetIslandCapacity(TAG_MAP));
+	}
+	return ptr;
 }
 
 size_t Hunk_End_f(void) {

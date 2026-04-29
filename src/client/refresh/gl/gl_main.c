@@ -905,7 +905,7 @@ R_SetupGL(void)
 void
 R_Clear(void)
 {
-	DC_Debug("    Entering R_Clear\n");
+	// DC_Debug("    Entering R_Clear\n");
 	// Define which buffers need clearing
 	GLbitfield clearFlags = 0;
 	GLenum depthFunc = GL_LEQUAL;
@@ -951,14 +951,14 @@ R_Clear(void)
 
 	if (clearFlags)
 	{
-		DC_Debug("      - Clearing buffers (flags: %d)...\n", (int)clearFlags);
+		// DC_Debug("      - Clearing buffers (flags: %d)...\n", (int)clearFlags);
 		glClear(clearFlags);
 	}
-	DC_Debug("      - Setting DepthFunc...\n");
+	// DC_Debug("      - Setting DepthFunc...\n");
 	glDepthFunc(depthFunc);
-	DC_Debug("      - Setting DepthRange...\n");
+	// DC_Debug("      - Setting DepthRange...\n");
 	glDepthRange(gldepthmin, gldepthmax);
-	DC_Debug("    Exiting R_Clear\n");
+	// DC_Debug("    Exiting R_Clear\n");
 }
 
 void
@@ -994,7 +994,7 @@ R_SetGL2D(void)
 	R_SetScaledViewport(x, y, w, h);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glOrtho(0, 640, 480, 0, -99999, 99999);
+	glOrtho(0, viddef.width, viddef.height, 0, -99999, 99999);
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
 	glDisable(GL_DEPTH_TEST);
@@ -1260,15 +1260,15 @@ R_SetLightLevel(entity_t *currententity)
 static void
 RI_RenderFrame(refdef_t *fd)
 {
-	DC_Debug("Entering RI_RenderFrame\n");
+	//DC_Debug("Entering RI_RenderFrame\n");
 	R_ApplyGLBuffer();	// menu rendering when needed
-	DC_Debug("  Calling R_RenderView...\n");
+	//DC_Debug("  Calling R_RenderView...\n");
 	R_RenderView(fd);
-	DC_Debug("  Calling R_SetLightLevel...\n");
+	//DC_Debug("  Calling R_SetLightLevel...\n");
 	R_SetLightLevel (NULL);
-	DC_Debug("  Calling R_SetGL2D...\n");
+	//DC_Debug("  Calling R_SetGL2D...\n");
 	R_SetGL2D();
-	DC_Debug("Exiting RI_RenderFrame\n");
+	//DC_Debug("Exiting RI_RenderFrame\n");
 }
 
 #ifdef YQ2_GL1_GLES
@@ -1715,41 +1715,7 @@ RI_BeginFrame(float camera_separation)
 	}
 
 	/* go into 2D mode */
-
-	// FIXME: just call R_SetGL2D();
-
-	int x, w, y, h;
-	qboolean drawing_left_eye = gl_state.camera_separation < 0;
-	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
-	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
-
-	x = 0;
-	w = viddef.width;
-	y = 0;
-	h = viddef.height;
-
-	if(stereo_split_lr) {
-		w =  w / 2;
-		x = drawing_left_eye ? 0 : w;
-	}
-
-	if(stereo_split_tb) {
-		h =  h / 2;
-		y = drawing_left_eye ? h : 0;
-	}
-
-	R_SetScaledViewport(x, y, w, h);
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	// Makroncast: Force logical 640x480 projection for UI on PC
-	glOrtho(0, 640, 480, 0, -99999, 99999);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_BLEND);
-	glEnable(GL_ALPHA_TEST);
-	glColor4f(1, 1, 1, 1);
+	R_SetGL2D();
 
 	if (gl_particle_square->modified)
 	{
@@ -1832,7 +1798,7 @@ RI_BeginFrame(float camera_separation)
 
 	/* clear screen if desired */
 	R_Clear();
-	DC_Debug("  Exiting RI_BeginFrame\n");
+	// DC_Debug("  Exiting RI_BeginFrame\n");
 }
 
 void

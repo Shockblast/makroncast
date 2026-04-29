@@ -119,7 +119,7 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 #else
 		sp = 0;
 #endif
-		DC_Debug("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
+		// DC_Debug("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
 	}
 
 	Metrics_Begin("CL_Frame");
@@ -136,6 +136,6 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 #else
 		sp_end = 0;
 #endif
-		DC_Debug("CL_Frame: Finished Frame %d (SP: %p)\n", cl_frame_count, sp_end);
+		// DC_Debug("CL_Frame: Finished Frame %d (SP: %p)\n", cl_frame_count, sp_end);
 	}
 }

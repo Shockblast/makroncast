@@ -750,8 +750,8 @@ RE_BeginRegistration(const char *model)
 	if ( strcmp(mod_known[0].name, fullname) || flushmap->value)
 		Mod_Free (&mod_known[0]);
 
-	r_worldmodel = RE_RegisterModel (fullname);
 	R_NewMap ();
+	r_worldmodel = RE_RegisterModel (fullname);
 }
 
 

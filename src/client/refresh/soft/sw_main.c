@@ -96,7 +96,6 @@ static vec3_t	lastviewangles;
 qboolean	fastmoving;
 static qboolean	palette_changed;
 refimport_t	ri;
-unsigned short d_8to16table[256];
 vec3_t		skyaxis;
 model_t		*r_worldmodel;
 pixel_t		*r_warpbuffer;
@@ -602,13 +601,8 @@ RE_Shutdown (void)
 		d_pzbuffer = NULL;
 	}
 
-	// free surface cache
-	if (sc_base)
-	{
-		D_FlushCaches ();
-		Z_Free(sc_base);
-		sc_base = NULL;
-	}
+	// clear surface cache reference
+	sc_base = NULL;
 
 	// free colormap
 	if (vid_colormap)
@@ -660,14 +654,16 @@ R_ClearMapBuffers
 void
 R_ClearMapBuffers (void)
 {
-	/* CRITICAL: Tell Quake 2 to forget all surface cache blocks before wiping memory */
-	if (sc_base) {
-		D_FlushCaches();
-	}
+	/* CRITICAL: In Makroncast, if we are clearing map buffers, it's because 
+	   the map is gone or being replaced. We must NOT walk the surface cache 
+	   (D_FlushCaches) because it contains pointers to the old map's surfaces 
+	   which are now invalid. We just forget the cache. */
+	sc_base = NULL;
 
-	/* Clean Slate: Hunk is cleared as a whole during map change 
-	   by the server (CM_LoadMap) or explicitly here. */
-	Mem_ClearIsland(hunk_island);
+	/* Clean Slate: In Makroncast, we do NOT clear the hunk island here 
+	   because it contains the core map BSP data loaded by the engine. 
+	   The renderer should only reset its own tracking variables. */
+	// Mem_ClearIsland(hunk_island); 
 
 	r_cnumsurfs = 0;
 	r_numallocatedlights = 0;
@@ -1529,7 +1525,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	Metrics_Begin("RE_RenderFrame-p1");
 	static int frame_count = 0;
-	DC_Debug("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
+	//DC_Debug("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
 	
 	if (!fd) {
 		DC_Debug("ERROR: RE_RenderFrame called with NULL refdef!\n");
@@ -1541,25 +1537,25 @@ RE_RenderFrame(refdef_t *fd)
 	extern void Sys_SetupFPU(void);
 	Sys_SetupFPU();
 
-	DC_Debug("RE_RenderFrame: Copying vectors...\n");
+	//DC_Debug("RE_RenderFrame: Copying vectors...\n");
 	// save position for next check
 	VectorCopy (fd->vieworg, lastvieworg);
 	VectorCopy (fd->viewangles, lastviewangles);
 
-	DC_Debug("RE_RenderFrame: R_SetupFrame...\n");
+	//DC_Debug("RE_RenderFrame: R_SetupFrame...\n");
 	R_SetupFrame ();
 	r_currentkey = 0;
 
-	DC_Debug("RE_RenderFrame: R_SetFrustum...\n");
+	//DC_Debug("RE_RenderFrame: R_SetFrustum...\n");
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
 
-	DC_Debug("RE_RenderFrame: R_MarkLeaves...\n");
+	//DC_Debug("RE_RenderFrame: R_MarkLeaves...\n");
 	// Using the current view cluster (r_viewcluster), retrieve and decompress
 	// the PVS (Potentially Visible Set)
 	R_MarkLeaves();	// done here so we know if we're in water
 
-	DC_Debug("RE_RenderFrame: R_PushDlights...\n");
+	//DC_Debug("RE_RenderFrame: R_PushDlights...\n");
 	// For each dlight_t* passed via r_newrefdef.dlights, mark polygons affected by a light.
 	R_PushDlights(r_worldmodel);
 
@@ -1570,7 +1566,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	// Build the Global Edge Table and render it via the Active Edge Table
 	// Render the map
-	DC_Debug("RE_RenderFrame: R_EdgeDrawing...\n");
+	//DC_Debug("RE_RenderFrame: R_EdgeDrawing...\n");
 	R_EdgeDrawing (&ent);
 
 	Metrics_End();
@@ -1594,7 +1590,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 	// Draw enemies, barrel etc...
 	// Use Z-Buffer mostly in read mode only.
-	DC_Debug("RE_RenderFrame: R_DrawEntitiesOnList...\n");
+	//DC_Debug("RE_RenderFrame: R_DrawEntitiesOnList...\n");
 	R_DrawEntitiesOnList();
 
 	if (r_dspeeds->value)
@@ -1604,7 +1600,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Duh !
-	DC_Debug("RE_RenderFrame: R_DrawParticles...\n");
+	//DC_Debug("RE_RenderFrame: R_DrawParticles...\n");
 	R_DrawParticles();
 
 	if (r_dspeeds->value)
@@ -1613,7 +1609,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Perform pixel palette blending ia the pics/colormap.pcx lower part lookup table.
-	DC_Debug("RE_RenderFrame: R_DrawAlphaSurfaces...\n");
+	//DC_Debug("RE_RenderFrame: R_DrawAlphaSurfaces...\n");
 	R_DrawAlphaSurfaces(&ent);
 
 	// Save off light value for server to look at (BIG HACK!)
@@ -1663,7 +1659,7 @@ RE_RenderFrame(refdef_t *fd)
 			logged_zsize = true;
 		}
 	}
-	DC_Debug("RE_RenderFrame: End\n");
+	/*DC_Debug("RE_RenderFrame: End\n");*/
 }
 
 /*
@@ -1679,13 +1675,8 @@ R_InitGraphics( int width, int height )
 		d_pzbuffer = NULL;
 	}
 
-	// free surface cache
-	if ( sc_base )
-	{
-		D_FlushCaches();
-		Z_Free(sc_base);
-		sc_base = NULL;
-	}
+	// clear surface cache reference
+	sc_base = NULL;
 
 	R_InitCaches();
 	
@@ -1705,7 +1696,7 @@ RE_BeginFrame(float camera_separation)
 	Metrics_StartFrame();
 	Metrics_Begin("RE_BeginFrame");
 
-	/* pallete without changes */
+	/* palette without changes */
 	palette_changed = false;
 	/* run without speed optimization */
 	fastmoving = false;
@@ -1800,32 +1791,22 @@ R_GammaCorrectAndSetPalette( const unsigned char *palette )
 		if (palette[3] == 255 && palette[7] == 255 && palette[11] == 255 && palette[15] == 255)
 			step = 4;
 
-		Palette_Copy(palette, step, sw_state.currentpalette, 4);
+		Palette_Copy(palette, step, (byte *)pal_current_rgba, 4);
 	}
 	else
 	{
 		// Internal
-		Palette_LoadStandard(sw_state.currentpalette, 4);
+		Palette_LoadStandard((byte *)pal_current_rgba, 4);
 	}
 
 	// Apply gamma using our new global system
-	Palette_ApplyGamma(sw_state.currentpalette, 4);
+	Palette_ApplyGamma((byte *)pal_current_rgba, 4);
 
-	// Update the 16-bit LUT used by the renderer for blitting/shading
-	for ( i = 0; i < 256; i++ )
-	{
-		byte r = sw_state.currentpalette[i * 4 + 0];
-		byte g = sw_state.currentpalette[i * 4 + 1];
-		byte b = sw_state.currentpalette[i * 4 + 2];
+	/* Synchronize 16-bit LUTs for the renderer */
+	Palette_Sync16();
 
-		int r5 = (r * 31 + 127) / 255;
-		int g6 = (g * 63 + 127) / 255;
-		int b5 = (b * 31 + 127) / 255;
-		d_8to16table[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
-	}
-	
 	// Safety: Black index 0
-	d_8to16table[0] = 0x0000;
+	pal_rgb565[0] = 0x0000;
 
 	palette_changed = true;
 }
@@ -1855,7 +1836,7 @@ RE_SetPalette(const unsigned char *palette)
 
 		// Transform and populate buffers using helpers
 		Palette_Copy(palette, step, palette32, 4);
-		Palette_Copy(palette, step, sw_state.current_palette, 3);
+		Palette_Copy(palette, step, sw_state.base_palette_rgb, 3);
 
 		R_GammaCorrectAndSetPalette( palette32 );
 	}
@@ -1865,7 +1846,7 @@ RE_SetPalette(const unsigned char *palette)
 		sw_state.black_index = Palette_FindDarkest((const byte *)pal_base, 4);
 		
 		// Fill internal state buffers
-		Palette_LoadStandard(sw_state.current_palette, 3);
+		Palette_LoadStandard(sw_state.base_palette_rgb, 3);
 		
 		R_GammaCorrectAndSetPalette(NULL);
 	}
@@ -2370,7 +2351,7 @@ RE_FlushFrame(int vmin, int vmax)
 		sw_texture = SDL_CreateTexture(sw_renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, vid_buffer_width, vid_buffer_height);
 	}
 
-	Mem_Upload8to16(sw_rgb_buffer, vid_buffer, vid_buffer_width, vid_buffer_height, vid_buffer_width, d_8to16table);
+	Mem_Upload8to16(sw_rgb_buffer, vid_buffer, vid_buffer_width, vid_buffer_height, vid_buffer_width, pal_rgb565);
 	SDL_UpdateTexture(sw_texture, NULL, sw_rgb_buffer, vid_buffer_width * 2);
 
 	SDL_RenderClear(sw_renderer);
@@ -2402,7 +2383,7 @@ RE_FlushFrame(int vmin, int vmax)
 
 	int w = vid_buffer_width;
 	int h = vid_buffer_height;
-	const uint16_t *lut = d_8to16table;
+	const uint16_t *lut = pal_rgb565;
 	
 	// Specialized Hardware Upload: 8bpp -> RGB565 (VRAM)
 	// (Library handles SQ setup, QACR preservation, and conversion)
@@ -2516,7 +2497,7 @@ static void
 RE_EndFrame(void)
 {
 	Metrics_Begin("RE_EndFrame");
-	DC_Debug("RE_EndFrame: Start\n");
+	//DC_Debug("RE_EndFrame: Start\n");
 	int vmin, vmax;
 
 	// fix possible issue with min/max
@@ -2594,6 +2575,10 @@ SWimp_SetMode(int *pwidth, int *pheight)
 	vid.width = w;
 	vid.height = h;
 
+	// Makroncast: Sync engine logical resolution to software buffer size
+	viddef.width = w;
+	viddef.height = h;
+
 	// Delegate to GLimp_InitGraphics (common/vid_dc_impl.c)
 	// This ensures:
 	// 1. vid_set_mode is called with correct KOS flags
@@ -2667,6 +2652,12 @@ SWimp_CreateRender(int width, int height)
 	intsintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 	blanktable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 
+	if (width >= 2048) {
+		shift_size = 18;
+	} else {
+		shift_size = 20;
+	}
+
 	R_InitTurb(width);
 
 	newedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
@@ -2705,7 +2696,7 @@ SWimp_CreateRender(int width, int height)
 
 
 	/* Use nontransparent white as default value */
-	Mem_Set(sw_state.currentpalette, 255, sizeof(sw_state.currentpalette));
+	Mem_Set(pal_current_rgba, 255, sizeof(pal_current_rgba));
 
 	R_GammaCorrectAndSetPalette( NULL );
 }
@@ -2721,7 +2712,7 @@ R_ScreenShot_f(void)
 {
 	int x, y;
 	byte *buffer = Z_TagMalloc(vid_buffer_width * vid_buffer_height * 3, TAG_TEMP);
-	const unsigned char *palette = sw_state.currentpalette;
+	const unsigned char *palette = (const byte *)pal_current_rgba;
 
 	if (!buffer)
 	{

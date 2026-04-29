@@ -21,6 +21,9 @@ void RI_EndRegistration(void)
  */
 void RI_EndFrame(void)
 {
+	extern void R_SetGL2D(void);
+	R_SetGL2D();       // Reset to 2D ortho mode with correct viddef dimensions
+	R_ApplyGLBuffer(); // Ensure all 2D/UI elements are drawn before swapping
 	GLimp_EndFrame();
 	frame_active = false;
 }
@@ -86,8 +89,14 @@ int RI_InitContext(void* win)
  */
 void RI_GetDrawableSize(int* width, int* height)
 {
-	*width = 640;
-	*height = 480;
+	extern SDL_Window* window;
+	if (window)
+		SDL_GL_GetDrawableSize(window, width, height);
+	else
+	{
+		*width = 640;
+		*height = 480;
+	}
 }
 
 /*

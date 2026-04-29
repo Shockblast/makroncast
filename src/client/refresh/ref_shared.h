@@ -117,6 +117,7 @@ extern void Palette_Copy(const byte *in, int in_step, byte *out, int out_step);
 extern void Palette_ApplyGamma(byte *pal, int step);
 extern void Palette_SetCurrent(const byte *pal, int step);
 extern void Palette_RestoreStandard(void);
+extern void Palette_Sync16(void);
 
 extern qboolean ResizeSTB(const byte *input_pixels, int input_width, int input_height,
 			  byte *output_pixels, int output_width, int output_height);

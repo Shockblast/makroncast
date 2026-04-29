@@ -146,7 +146,7 @@ static void Palette_BuildRGB565(void)
 	
 	for (i = 0; i < 256; i++)
 	{
-		uint32_t final = pal_rgba[i];
+		uint32_t final = pal_current_rgba[i];
 		byte r, g, b;
 		
 		r = (final >> PAL_SHIFT_R) & PAL_COLOR_MASK;
@@ -175,7 +175,7 @@ static void Palette_BuildARGB1555(void)
 	
 	for (i = 0; i < 256; i++)
 	{
-		uint32_t final = pal_rgba[i];
+		uint32_t final = pal_current_rgba[i];
 		byte r, g, b, a;
 		
 		r = (final >> PAL_SHIFT_R) & PAL_COLOR_MASK;
@@ -211,6 +211,15 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 	if (!pal_custom_active) {
 		memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
 	}
+	Palette_Sync16();
+}
+
+/**
+ * Palette_Sync16
+ * Synchronizes the 16-bit LUTs with the current pal_current_rgba.
+ */
+void Palette_Sync16(void)
+{
 	Palette_BuildRGB565();
 	Palette_BuildARGB1555();
 }
@@ -232,6 +241,10 @@ void Palette_SetCurrent(const byte *pal, int step)
 	pal_current_rgba[255] &= LittleLong(0x00FFFFFF);
 	
 	Palette_ApplyGamma((byte *)pal_current_rgba, 4);
+	
+	/* Synchronize 16-bit LUTs */
+	Palette_Sync16();
+
 	pal_custom_active = true;
 }
 
@@ -242,6 +255,10 @@ void Palette_SetCurrent(const byte *pal, int step)
 void Palette_RestoreStandard(void)
 {
 	memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
+	
+	/* Synchronize 16-bit LUTs */
+	Palette_Sync16();
+
 	pal_custom_active = false;
 }
 

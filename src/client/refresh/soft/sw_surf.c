@@ -324,7 +324,10 @@ D_FlushCaches (void)
 	for (c = sc_base ; c ; c = c->next)
 	{
 		if (c->owner)
+		{
 			*c->owner = NULL;
+			c->owner = NULL;
+		}
 	}
 
 	sc_rover = sc_base;

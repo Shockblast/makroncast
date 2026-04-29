@@ -15,12 +15,18 @@
 #define SCR_DrawSpeed            Yamagi_SCR_DrawSpeed
 #define SCR_Framecounter         Yamagi_SCR_Framecounter
 #define SCR_ExecuteLayoutString  Yamagi_SCR_ExecuteLayoutString
+#define SCR_BeginLoadingPlaque   Yamagi_SCR_BeginLoadingPlaque
+#define SCR_EndLoadingPlaque     Yamagi_SCR_EndLoadingPlaque
+#define SCR_DrawLayout           Yamagi_SCR_DrawLayout
 
 // Forward declarations for the renamed Yamagi functions
 void Yamagi_SCR_UpdateScreen(void);
 static void Yamagi_SCR_DrawSpeed(void);
 static void Yamagi_SCR_Framecounter(void);
 static void Yamagi_SCR_ExecuteLayoutString(char *s);
+void Yamagi_SCR_BeginLoadingPlaque(void);
+void Yamagi_SCR_EndLoadingPlaque(void);
+static void Yamagi_SCR_DrawLayout(void);
 
 // including the original source below.
 
@@ -32,6 +38,9 @@ static void Yamagi_SCR_ExecuteLayoutString(char *s);
 #undef SCR_DrawSpeed
 #undef SCR_Framecounter
 #undef SCR_ExecuteLayoutString
+#undef SCR_BeginLoadingPlaque
+#undef SCR_EndLoadingPlaque
+#undef SCR_DrawLayout
 
 // =======================================================================
 // Makroncast Optimized Implementations
@@ -42,6 +51,8 @@ extern void SCR_DrawMetricsOverlay(void);
 
 extern cvar_t *cl_stats_mem;
 extern cvar_t *cl_stats_metrics;
+
+void SCR_DrawLayout(void);
 
 static void
 SCR_DrawSpeed(void)
@@ -192,10 +203,25 @@ SCR_Framecounter(void)
 void
 SCR_UpdateScreen(void)
 {
+	extern viddef_t vid;
+	
+	// Makroncast PC Fix: Force viddef to match the actual renderer dimensions 
+	// to prevent HUD collapse (0x0 coordinates).
+	viddef.width = vid.width;
+	viddef.height = vid.height;
+
+	static qboolean in_update = false;
 	int numframes;
 	int i;
 	float separation[2] = {0, 0};
 	float scale = SCR_GetMenuScale();
+
+	if (in_update)
+	{
+		return;
+	}
+
+	in_update = true;
 
 	/* if the screen is disabled (loading plaque is
 	   up, or vid mode changing) do nothing at all */
@@ -207,11 +233,13 @@ SCR_UpdateScreen(void)
 			Com_Printf("Loading plaque timed out.\n");
 		}
 
+		in_update = false;
 		return;
 	}
 
 	if (!scr_initialized || !con.initialized)
 	{
+		in_update = false;
 		return; /* not initialized yet */
 	}
 
@@ -232,13 +260,13 @@ SCR_UpdateScreen(void)
 
 	for (i = 0; i < numframes; i++)
 	{
-		DC_Debug("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
-			cls.state, cls.key_dest, cl.cinematictime);
+		// DC_Debug("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
+		// 	cls.state, cls.key_dest, cl.cinematictime);
 		R_BeginFrame(separation[i]);
 
 		if (scr_draw_loading == 2)
 		{
-			DC_Debug("SCR: Path -> Loading (2)\n");
+			// DC_Debug("SCR: Path -> Loading (2)\n");
 			/* loading plaque over black screen */
 			int w, h;
 
@@ -259,7 +287,7 @@ SCR_UpdateScreen(void)
 		   handle menus and console specially */
 		else if (cl.cinematictime > 0)
 		{
-			DC_Debug("SCR: Path -> Cinematic\n");
+			// DC_Debug("SCR: Path -> Cinematic\n");
 			if (cls.key_dest == key_menu)
 			{
 				if (cl.cinematicpalette_active)
@@ -290,7 +318,7 @@ SCR_UpdateScreen(void)
 		}
 		else
 		{
-			DC_Debug("SCR: Path -> Game\n");
+			// DC_Debug("SCR: Path -> Game\n");
 			/* make sure the game palette is active */
 			if (cl.cinematicpalette_active)
 			{
@@ -298,34 +326,34 @@ SCR_UpdateScreen(void)
 				cl.cinematicpalette_active = false;
 			}
 
-			DC_Debug("SCR: Calling SCR_CalcVrect...\n");
+			// DC_Debug("SCR: Calling SCR_CalcVrect...\n");
 			SCR_CalcVrect();
 
 			/* clear any dirty part of the background */
-			DC_Debug("SCR: Calling SCR_TileClear...\n");
+			// DC_Debug("SCR: Calling SCR_TileClear...\n");
 			SCR_TileClear();
 
-			DC_Debug("SCR: Rendering View...\n");
+			// DC_Debug("SCR: Rendering View...\n");
 			V_RenderView(separation[i]);
 
-			DC_Debug("SCR: Drawing Stats...\n");
+			// DC_Debug("SCR: Drawing Stats...\n");
 			SCR_DrawStats();
-			DC_Debug("SCR: Drawing Speed...\n");
+			// DC_Debug("SCR: Drawing Speed...\n");
 			SCR_DrawSpeed();
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
 			{
-				DC_Debug("SCR: Drawing Layout...\n");
+				// DC_Debug("SCR: Drawing Layout...\n");
 				SCR_DrawLayout();
 			}
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
 			{
-				DC_Debug("SCR: Drawing Inventory...\n");
+				// DC_Debug("SCR: Drawing Inventory...\n");
 				CL_DrawInventory();
 			}
 
-			DC_Debug("SCR: Drawing Net/Console...\n");
+			// DC_Debug("SCR: Drawing Net/Console...\n");
 			SCR_DrawNet();
 			SCR_CheckDrawCenterString();
 
@@ -363,12 +391,114 @@ SCR_UpdateScreen(void)
 	SCR_Framecounter();
 	Metrics_End();
 	R_EndFrame();
-	DC_Debug("SCR: SCR_UpdateScreen Finished.\n");
+	in_update = false;
+	// DC_Debug("SCR: SCR_UpdateScreen Finished.\n");
+}
+
+/*
+=====================================================================
+SCR_BeginLoadingPlaque
+
+Dreamcast Optimized: Prevent cinematic state corruption.
+=====================================================================
+*/
+void
+SCR_BeginLoadingPlaque(void)
+{
+	S_StopAllSounds();
+	cl.sound_prepped = false; /* don't play ambients */
+
+	OGG_Stop();
+
+	if (cls.disable_screen)
+	{
+		return;
+	}
+
+	if (developer->value)
+	{
+		if (cl.cinematictime > 0)
+		{
+			R_SetPalette(NULL);
+		}
+
+		return;
+	}
+
+	if (cls.state == ca_disconnected || cls.key_dest == key_console)
+	{
+		return;
+	}
+
+	if (cl.cinematictime > 0)
+	{
+		scr_draw_loading = 2; /* clear to black first */
+	}
+	else
+	{
+		scr_draw_loading = 1;
+	}
+
+	SCR_UpdateScreen();
+
+	scr_draw_loading = false;
+
+	/* 
+	 * Dreamcast Race Condition Guard:
+	 * Only stop the cinematic if we are NOT in the middle of starting 
+	 * a new one (indicated by cl.cinematictime being a fresh timestamp).
+	 */
+	if (cl.cinematictime <= 1)
+	{
+		SCR_StopCinematic();
+		cls.disable_screen = Sys_Milliseconds();
+	}
+	cls.disable_servercount = cl.servercount;
+}
+
+/*
+=====================================================================
+SCR_EndLoadingPlaque
+=====================================================================
+*/
+void
+SCR_EndLoadingPlaque(void)
+{
+	Com_Printf("DEBUG: SCR_EndLoadingPlaque called\n");
+	cls.disable_screen = 0;
+	Con_ClearNotify();
+	
+	// PC/Makroncast Fix: Ensure menu is closed when map loading finishes
+	extern void UI_ForceMenuOff(void);
+	UI_ForceMenuOff();
 }
 
 // =======================================================================
 // Secure HUD Parser Override
 // =======================================================================
+
+extern void SCR_ExecuteLayoutString(char *s);
+
+void
+SCR_DrawLayout(void)
+{
+	if (!cl.frame.valid)
+	{
+		return;
+	}
+
+	if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
+	{
+		SCR_ExecuteLayoutString(cl.layout);
+	}
+	
+#ifdef RENDERER_GL
+	// PC/Makroncast Fix: Flush the 2D buffer immediately after HUD drawing
+	// so it doesn't end up being drawn on top of the menu in RI_EndFrame.
+	extern void R_ApplyGLBuffer(void);
+	R_ApplyGLBuffer();
+#endif
+}
 
 static qboolean SCR_IsValidPointer(const char *s)
 {
@@ -388,7 +518,15 @@ SCR_ExecuteLayoutString(char *s)
 	float scale;
 	const char *token;
 
+	if (!s)
+	{
+		return;
+	}
+
 	scale = SCR_GetHUDScale();
+	
+	// DEBUG: Remove later
+	Com_Printf("HUD: viddef=%dx%d scale=%f\n", viddef.width, viddef.height, scale);
 
 	if ((cls.state != ca_active) || !cl.refresh_prepped)
 	{
@@ -451,6 +589,11 @@ SCR_ExecuteLayoutString(char *s)
 			token = COM_Parse(&s);
 			y = viddef.height / 2 - scale * 120 + scale * (int)strtol(token, (char **)NULL, 10);
 			continue;
+		}
+
+		// DEBUG: Log pics
+		if (!strcmp(token, "pic") || !strcmp(token, "num")) {
+			// Com_Printf("HUD: Element %s at (%d, %d)\n", token, x, y);
 		}
 
 		if (!strcmp(token, "pic"))

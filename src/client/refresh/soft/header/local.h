@@ -144,12 +144,11 @@ typedef struct
 {
 	int prev_mode; /* last valid SW mode */
 
-	unsigned char currentpalette[1024];
-	unsigned short currentpalette16[256]; // LUT for optimized RGB565
+	unsigned char gamma_palette_rgba[1024];
 	qboolean full_screen_update;
 	int black_index;
 	qboolean is_standard_palette;
-	byte current_palette[768];
+	byte base_palette_rgb[768];
 } swstate_t;
 
 extern swstate_t sw_state;

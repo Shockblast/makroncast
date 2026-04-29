@@ -16,6 +16,7 @@ static int menu_depth = 0;
 
 void UI_PushMenu(menuFrameWork_t *menu) {
 	if (!menu) return;
+	Com_Printf("DEBUG: UI_PushMenu called for menu %p, depth: %d\n", menu, menu_depth);
 	if (menu_depth >= MAX_MENU_STACK) return;
 	
 	// If opening first menu, switch key dest
@@ -598,6 +599,7 @@ void UI_Menu_Pop_f(void) {
 
 // Command: forcemenuoff
 void UI_ForceMenuOff(void) {
+	Com_Printf("DEBUG: UI_ForceMenuOff called, stack depth: %d\n", menu_depth);
 	while (menu_depth > 0) {
 		menu_depth--;
 	}

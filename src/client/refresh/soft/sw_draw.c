@@ -379,27 +379,6 @@ RE_Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *d
 		image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
 		R_Convert32To8bit(data, image_scaled, cols * rows, false);
 	}
-	else if (r_retexturing->value)
-	{
-		if (cols < (w / 3) || rows < (h / 3))
-		{
-			image_scaled = Z_TagMalloc(cols * rows * 9, TAG_TEMP);
-
-			scale3x(data, image_scaled, cols, rows);
-
-			cols = cols * 3;
-			rows = rows * 3;
-		}
-		else
-		{
-			image_scaled = Z_TagMalloc(cols * rows * 4, TAG_TEMP);
-
-			scale2x(data, image_scaled, cols, rows);
-
-			cols = cols * 2;
-			rows = rows * 2;
-		}
-	}
 	else
 	{
 		image_scaled = (byte *)data;
@@ -413,7 +392,7 @@ RE_Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *d
 
 	RE_Draw_StretchPicImplementation (x, y, w, h, &pic);
 
-	if (r_retexturing->value)
+	if (bits == 32)
 	{
 		Z_Free(image_scaled);
 	}
@@ -643,9 +622,9 @@ void RE_CaptureBackground(void)
 		byte remap[256];
 		int i;
 		for (i = 0; i < 256; i++) {
-			remap[i] = BestColor(sw_state.current_palette[i*3+0], 
-								 sw_state.current_palette[i*3+1], 
-								 sw_state.current_palette[i*3+2]);
+			remap[i] = BestColor(sw_state.base_palette_rgb[i*3+0], 
+								 sw_state.base_palette_rgb[i*3+1], 
+								 sw_state.base_palette_rgb[i*3+2]);
 		}
 		for (i = 0; i < size; i++) {
 			captured_buffer[i] = remap[captured_buffer[i]];

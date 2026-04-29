@@ -50,17 +50,14 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 	}
 
 	SDL_GL_GetDrawableSize(window, &width, &height);
-	Com_Printf("GLimp_InitGraphics: Drawable Size: %dx%d -> Engine 640x480\n", width, height);
-
-	// Makroncast PC: Force 640x480 logical resolution for the engine
-	viddef.width = 640;
-	viddef.height = 480;
+	Com_Printf("GLimp_InitGraphics: Drawable Size: %dx%d\n", width, height);
 
 	{
 		extern viddef_t vid;
-		vid.width = width;
-		vid.height = height;
-		Com_Printf("GLimp_InitGraphics: vid global sync to %dx%d\n", vid.width, vid.height);
+		extern viddef_t viddef;
+		viddef.width = vid.width = width;
+		viddef.height = vid.height = height;
+		Com_Printf("GLimp_InitGraphics: vid/viddef global sync to %dx%d\n", width, height);
 	}
 
 	initSuccessful = true;

@@ -64,7 +64,9 @@ function show_help {
 	echo "  cook-videos       Transcode .cin videos to .roq (FFmpeg)"
 	echo "  strip-debug       Remove large assets for light debug CDI"
 	echo "  shell             Enter build container shell"
-	echo "  debug             Start GDB debugging session"
+	echo "  gdbpc [type] [rend] Start GDB for PC binary (e.g. ./mkdc gdbpc debug soft)"
+	echo "  gdb emulator [gl] Start GDB for Dreamcast/Emulator (via gdb-multiarch)"
+	echo "  debug             Alias for gdb emulator soft"
 	echo ""
 	echo "Options:"
 	echo "  -f, --force       Skip safety confirmations"
@@ -158,8 +160,20 @@ case "$CMD" in
 	runpc)
 		task_run_pc "$@"
 		;;
+	gdbpc)
+		task_gdb_pc "$@"
+		;;
+	gdb)
+		if [ "$1" == "emulator" ]; then
+			shift
+			task_debug "$@"
+		else
+			echo "Usage: ./mkdc gdb emulator [soft|gl]"
+			exit 1
+		fi
+		;;
 	debug)
-		task_debug
+		task_debug "soft"
 		;;
 	help|*)
 		show_help

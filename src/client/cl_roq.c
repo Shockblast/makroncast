@@ -175,7 +175,12 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		
 		void SCR_FinishCinematic(void);
 		SCR_FinishCinematic();
-		cl.cinematictime = 0;
+		
+		/* Dreamcast: Ensure loading plaque doesn't stomp on next video */
+		cl.cinematictime = -1;
+		SCR_BeginLoadingPlaque();
+		if (cl.cinematictime == -1)
+			cl.cinematictime = 0;
 		if (roq_textures[0]) {
 			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
 			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;

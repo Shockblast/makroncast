@@ -84,6 +84,7 @@ qboolean RI_IsVSyncActive(void)
 
 void RI_EndFrame(void)
 {
+	R_ApplyGLBuffer(); // Ensure all 2D/UI elements are drawn before swapping
 	glKosSwapBuffers();
 }
 

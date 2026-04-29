@@ -101,6 +101,10 @@ CINEMATIC MANAGEMENT
 void
 SCR_StopCinematic(void)
 {
+	int i;
+
+	// DC_Debug("SCR_StopCinematic: Cleaning up (File: %p, Pic: %p)\n", cl.cinematic_file, cin.pic);
+
 	cl.cinematictime = 0; /* done */
 
 	/* buffers are cleared later */
@@ -170,9 +174,17 @@ SCR_StopCinematic(void)
 void
 SCR_FinishCinematic(void)
 {
-	/* tell the server to advance to the next map / cinematic */
-	MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-	SZ_Print(&cls.netchan.message, va("nextserver %i\n", cl.servercount));
+	char *s;
+
+	/* Dreamcast: Actually execute the nextserver command instead of just printing the cvar name.
+	   This is necessary for the cinematic loop to work. */
+	s = Cvar_VariableString("nextserver");
+	if (s && s[0])
+	{
+		Cbuf_AddText(s);
+		Cbuf_AddText("\n");
+		Cvar_Set("nextserver", "");
+	}
 }
 
 /*
@@ -547,7 +559,6 @@ SCR_RunCinematic(void)
 
 	if (cl.cinematictime <= 0)
 	{
-		SCR_StopCinematic();
 		return;
 	}
 
@@ -599,11 +610,20 @@ SCR_RunCinematic(void)
 
 	if (!cin.pic && !cin.pic_pending) 
 	{
-		SCR_StopCinematic();
+		/* 
+		 * Dreamcast: Do NOT call SCR_StopCinematic here. 
+		 * We want to keep the current state until SCR_BeginLoadingPlaque 
+		 * finishes its work or a new cinematic takes over.
+		 */
 		SCR_FinishCinematic();
-		cl.cinematictime = 1; /* the black screen behind loading */
+		cl.cinematictime = -1; /* Special flag for 'ending' state */
 		SCR_BeginLoadingPlaque();
-		cl.cinematictime = 0;
+		
+		/* If cl.cinematictime is still -1, no new cinematic started during plaque */
+		if (cl.cinematictime == -1)
+		{
+			SCR_StopCinematic(); // This sets cl.cinematictime = 0 and cleans up
+		}
 		return;
 	}
 }
@@ -724,7 +744,7 @@ SCR_DrawCinematic(void)
 		Draw_Fill(x, y + h, w, viddef.height - (y + h), color);
 	}
 
-	DC_Debug("SCR_DrawCinematic: Calling Draw_StretchRaw(x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cin.width, cin.height, cin.color_bits);
+	// DC_Debug("SCR_DrawCinematic: Calling Draw_StretchRaw(x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cin.width, cin.height, cin.color_bits);
 	Draw_StretchRaw(x, y, w, h, cin.width, cin.height, cin.pic, cin.color_bits);
 
 	Metrics_End();
@@ -822,9 +842,11 @@ SCR_PlayCinematic(char *arg)
 			cin.pic = SCR_LoadHiColor(namewe, dot + 1, &cin.width, &cin.height,
 				&palette, &cin.color_bits);
 		}
+	
+		re.SetPalette(palette);
 
 		cl.cinematicframe = -1;
-		cl.cinematictime = 1;
+		cl.cinematictime = Sys_Milliseconds();
 		SCR_EndLoadingPlaque();
 
 		cls.state = ca_active;
@@ -834,10 +856,14 @@ SCR_PlayCinematic(char *arg)
 			Com_Printf("%s not found.\n", name);
 			cl.cinematictime = 0;
 		}
-		else if (palette)
+		else 
 		{
-			Mem_Copy(cl.cinematicpalette, palette, sizeof(cl.cinematicpalette));
-			Z_Free(palette);
+			cls.key_dest = key_game;
+			if (palette)
+			{
+				Mem_Copy(cl.cinematicpalette, palette, sizeof(cl.cinematicpalette));
+				Z_Free(palette);
+			}
 		}
 
 		return;
@@ -849,9 +875,11 @@ SCR_PlayCinematic(char *arg)
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);
+	// DC_Debug("SCR_PlayCinematic: Opening %s -> Handle: %p (State: %d)\n", name, cl.cinematic_file, cls.state);
 
 	if (!cl.cinematic_file)
 	{
+		// DC_Debug("SCR_PlayCinematic: Failed to open %s\n", name);
 		SCR_FinishCinematic();
 		cl.cinematictime = 0; /* done */
 		return;
@@ -915,5 +943,6 @@ SCR_PlayCinematic(char *arg)
 		return;
 	}
 
-	cl.cinematictime = Sys_Milliseconds();
+	cl.cinematictime = Sys_Milliseconds(); // Permitir salto inmediato
+	cls.key_dest = key_game;
 }

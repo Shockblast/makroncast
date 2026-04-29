@@ -12,11 +12,13 @@
 // 1. Rename original functions during inclusion to avoid collisions
 #define Mod_LoadNodes Yamagi_Mod_LoadNodes
 #define Mod_NumberLeafs Yamagi_Mod_NumberLeafs
+#define Mod_SetParent Yamagi_Mod_SetParent
 
 #include "../../../../yquake2/src/client/refresh/files/models.c"
 
 #undef Mod_LoadNodes
 #undef Mod_NumberLeafs
+#undef Mod_SetParent
 
 // 2. Optimized Makroncast Implementation
 
@@ -51,6 +53,21 @@ Mod_NumberLeafs(mleaf_t *leafs, mnode_t *node, int *r_leaftovis, int *r_vistolea
 		numvisleafs);
 	Mod_NumberLeafs(leafs, node->children[1], r_leaftovis, r_vistoleaf,
 		numvisleafs);
+}
+
+/*
+=================
+Mod_SetParent
+=================
+*/
+static void
+Mod_SetParent(mnode_t *node, mnode_t *parent)
+{
+	node->parent = parent;
+	if (node->contents != CONTENTS_NODE)
+		return;
+	Mod_SetParent (node->children[0], node);
+	Mod_SetParent (node->children[1], node);
 }
 
 /*
@@ -95,10 +112,13 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 		}
 
 		out->plane = planes + LittleLong (in->planenum);
+		out->firstsurface = LittleShort (in->firstface);
+		out->numsurfaces = LittleShort (in->numfaces);
+		out->contents = CONTENTS_NODE;
 
 		for (int j=0 ; j<2 ; j++)
 		{
-			int	      v;
+			int v;
 
 			v = LittleLong (in->children[j]);
 			if (v >= 0)
@@ -107,6 +127,8 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 				out->children[j] = (mnode_t *)(leafs + (-1 - v));
 		}
 	}
+
+	Mod_SetParent (*nodes, NULL);	// [Makroncast Fix: Set parent pointers for R_MarkLeaves]
 
 	numvisleafs = 0;
 	Mod_NumberLeafs (leafs, *nodes, r_leaftovis, r_vistoleaf, &numvisleafs);

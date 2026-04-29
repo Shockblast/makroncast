@@ -130,7 +130,7 @@ qboolean R_EndWorldRenderpass(void) { return re.EndWorldRenderpass(); }
 void R_EndFrame(void)
 {
 	re.EndFrame();
-	DC_Debug("VID: R_EndFrame returned control to Engine.\n");
+	//DC_Debug("VID: R_EndFrame returned control to Engine.\n");
 }
 
 struct image_s *Draw_FindPic(const char *name) { return re.DrawFindPic(name); }
@@ -234,11 +234,14 @@ VID_LoadRenderer(const char *name)
 		Com_Error(ERR_FATAL, "Renderer initialization failed.");
 	}
 
-	/* Update viddef with actual drawable size from renderer */
+	/* Update renderer's physical view size if supported */
 	if (re.GetDrawableSize)
 	{
-		re.GetDrawableSize(&viddef.width, &viddef.height);
-		Com_Printf("VID_LoadRenderer: viddef updated to %dx%d via re.GetDrawableSize\n", viddef.width, viddef.height);
+		int w, h;
+		re.GetDrawableSize(&w, &h);
+		viddef.width = w;
+		viddef.height = h;
+		Com_Printf("VID_LoadRenderer: Physical drawable size synced: %dx%d\n", viddef.width, viddef.height);
 	}
 }
 
@@ -259,6 +262,10 @@ VID_Init(void)
 #endif
 
 	vid_renderer = Cvar_Get("vid_renderer", default_renderer, CVAR_ARCHIVE);
+
+	// Makroncast: Initialize logical resolution to a safe default
+	viddef.width = 640;
+	viddef.height = 480;
 
 	if (!GLimp_Init())
 	{

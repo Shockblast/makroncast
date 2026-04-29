@@ -35,17 +35,50 @@ function task_run_pc {
 	./"$BIN_NAME"
 }
 
+function task_gdb_pc {
+	TYPE=${1:-debug}
+	RENDER=${2:-soft}
+	
+	# Shift the first two arguments (type and render)
+	[ $# -ge 2 ] && shift 2
+
+	if [ "$TYPE" == "release" ]; then
+		DIR="gamedata/q2release"
+	else
+		DIR="gamedata/q2debug"
+	fi
+	
+	BIN_NAME="makroncast_pc_$RENDER"
+	BIN="./$DIR/$BIN_NAME"
+
+	if [ ! -f "$BIN" ]; then
+		echo "Error: $BIN not found."
+		exit 1
+	fi
+
+	echo "===> Debugging PC $RENDER binary ($TYPE)..."
+	echo "GDB Args: +set basedir $DIR +set vid_ref $RENDER $@"
+	gdb --args "$BIN" +set basedir "$DIR" +set vid_ref "$RENDER" "$@"
+}
+
 function task_debug {
-	if [ ! -f "build/makroncast_soft_debug.elf" ]; then
-			echo "Error: build/makroncast_soft_debug.elf not found."
+	ELF="build/makroncast_soft_debug.elf"
+	if [ "$1" == "gl" ]; then
+		ELF="build/makroncast_gl_debug.elf"
+	fi
+
+	if [ ! -f "$ELF" ]; then
+			echo "Error: $ELF not found."
 			exit 1
 	fi
+
+	echo "===> Starting GDB Remote Session for SH-4 ($ELF)..."
 	gdb-multiarch \
 		-ex "set arch sh4" \
 		-ex "set endian little" \
 		-ex "set can-use-hw-watchpoints 0" \
 		-ex "target remote $GDB_HOST:$GDB_PORT" \
-		build/makroncast_soft_debug.elf
+		"$ELF"
 }
 
 function task_shell {
