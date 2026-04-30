@@ -203,6 +203,30 @@ def package_cdi(project_root, out_dir, output_name):
         print("Error: mkdcdisc binary not found. Please ensure it is in your PATH and is executable.")
 
 
+def lowercase_tree(root):
+    """
+    Recursively lowercase all files and directories in the tree.
+    """
+    for parent, dirs, files in os.walk(root, topdown=False):
+        for name in files:
+            src = os.path.join(parent, name)
+            dst = os.path.join(parent, name.lower())
+            if src != dst:
+                if os.path.exists(dst):
+                    os.remove(src) # Avoid collision if both exist
+                else:
+                    os.rename(src, dst)
+        for name in dirs:
+            src = os.path.join(parent, name)
+            dst = os.path.join(parent, name.lower())
+            if src != dst:
+                if os.path.exists(dst):
+                    # If destination exists, we have a problem.
+                    # Usually we can merge, but for now just rename.
+                    pass
+                else:
+                    os.rename(src, dst)
+
 def main():
     parser = argparse.ArgumentParser(description="Makroncast Asset & CDI Builder")
     parser.add_argument("--manifest", help="Path to asset manifest (optional, copies all if omitted)")
@@ -212,6 +236,7 @@ def main():
     parser.add_argument("--release", action="store_true", help="Build release version (standard menu, etc.)")
     parser.add_argument("--no-assets", action="store_true", help="Only sync binaries and extras, skip main assets")
     parser.add_argument("--no-cdi", action="store_true", help="Skip CDI generation")
+    parser.add_argument("--lowercase", action="store_true", help="Lowercase all files in the output directory")
     args = parser.parse_args()
 
     project_root = os.path.abspath(os.path.join(SCRIPT_DIR, "../../../../../"))
@@ -248,6 +273,10 @@ def main():
     copy_binaries(project_root, args.out, is_debug=not args.release)
     copy_extra_stuff(project_root, source_dir, args.out, is_debug=not args.release, use_baseq2=(not args.cooked))
     
+    if args.lowercase:
+        print("===> [LC] Lowercasing output tree...")
+        lowercase_tree(args.out)
+
     if not args.no_cdi:
         cdi_name = "makroncast_release.cdi" if args.release else "makroncast_debug.cdi"
         package_cdi(project_root, args.out, cdi_name)

@@ -69,6 +69,7 @@ static playsound_t s_playsounds[MAX_PLAYSOUNDS];
 static playsound_t s_freeplays;
 playsound_t s_pendingplays;
 
+cvar_t *s_showchannels;
 cvar_t *s_volume;
 cvar_t *s_testsound;
 cvar_t *s_loadas8bit;
@@ -566,7 +567,7 @@ S_LoadSound(sfx_t *s)
 	if (!data)
 	{
 		s->cache = NULL;
-		Com_DPrintf("Couldn't load %s\n", namebuffer);
+		Com_Printf("S_LoadSound: Couldn't load %s\n", namebuffer);
 		return NULL;
 	}
 
@@ -594,8 +595,9 @@ S_LoadSound(sfx_t *s)
 		info.width, info.channels, sound_volume, &begin_length, &end_length,
 		&attack_length, &fade_length);
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
+		s_active = true;
 		sc = Backend_LoadSound(s, &info, data + info.dataofs, info.samples * (info.width * info.channels));
 		if (!sc)
 		{
@@ -934,16 +936,18 @@ channel_t *
 S_PickChannel(int entnum, int entchannel)
 {
 	int i;
-	channel_t *ch;
 
 	if (entchannel < 0)
 		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
+
+	channel_t *ch;
 
 	// 1. Check if the same entity/channel is already playing, if so, override it
 	if (entchannel != 0) {
 		for (i = 0; i < MAX_CHANNELS; i++) {
 			if (channels[i].entnum == entnum && channels[i].entchannel == entchannel) {
-				return &channels[i];
+				ch = &channels[i];
+				goto got_channel;
 			}
 		}
 	}
@@ -951,7 +955,8 @@ S_PickChannel(int entnum, int entchannel)
 	// 2. Find a free channel (one that has finished playing)
 	for (i = 0; i < MAX_CHANNELS; i++) {
 		if (channels[i].end <= paintedtime) {
-			return &channels[i];
+			ch = &channels[i];
+			goto got_channel;
 		}
 	}
 
@@ -962,8 +967,12 @@ S_PickChannel(int entnum, int entchannel)
 			first_to_die = i;
 		}
 	}
+	ch = &channels[first_to_die];
 
-	return &channels[first_to_die];
+got_channel:
+	memset(ch, 0, sizeof(channel_t));
+	ch->looping = -1;
+	return ch;
 }
 
 /*
@@ -1071,10 +1080,14 @@ S_IssuePlaysound(playsound_t *ps)
 	VectorCopy(ps->origin, ch->origin);
 	ch->fixed_origin = ps->fixed_origin;
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		ch->master_vol = (int)ps->volume;
 		int duration = (sc->length * 1000) / sc->speed;
+		
+		// Force loop to -1 for now to prevent accidental "zombie" sounds from WAV headers
+		// Quake 2 ambient loops should be handled by a different mechanism.
+		ch->looping = -1; 
 		
 		if (ch->looping != -1)
 			ch->end = 0x7FFFFFFF;
@@ -1089,7 +1102,7 @@ S_IssuePlaysound(playsound_t *ps)
 
 	ch->looping = -1;
 	ch->pos = 0;
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 		ch->end = paintedtime + (sc->length * 1000) / sc->speed;
 	else
 		ch->end = paintedtime + sc->length;
@@ -1360,7 +1373,7 @@ S_StopAllSounds(void)
 		s_playsounds[i].next->prev = &s_playsounds[i];
 	}
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		Backend_StopAllSounds();
 	}
@@ -1419,7 +1432,7 @@ S_RawSamples(int samples, int rate, int width,
 		s_rawend = paintedtime;
 	}
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		Backend_RawSamples(samples, rate, width, channels, data, volume);
 	}
@@ -1449,7 +1462,7 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	VectorCopy(right, listener_right);
 	VectorCopy(up, listener_up);
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		playsound_t *ps;
 
@@ -1609,7 +1622,7 @@ S_SoundInfo_f(void)
 		return;
 	}
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		Com_Printf("Sound System: KOS Hardare (Yamaha AICA)\n");
 	}
@@ -1656,6 +1669,7 @@ S_Init(void)
 	}
 
 	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
+	s_showchannels = Cvar_Get("s_showchannels", "0", 0);
 	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
 	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
 	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
@@ -1727,7 +1741,7 @@ S_Shutdown(void)
 			continue;
 		}
 
-		if (sound_started == SS_KOS)
+		if (sound_started != SS_NOT)
 		{
 			Backend_FreeSound(sfx);
 		}
@@ -1746,7 +1760,7 @@ S_Shutdown(void)
 	memset(known_sfx, 0, sizeof(known_sfx));
 	num_sfx = 0;
 
-	if (sound_started == SS_KOS)
+	if (sound_started != SS_NOT)
 	{
 		Backend_Shutdown();
 	}

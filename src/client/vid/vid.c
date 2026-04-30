@@ -22,6 +22,7 @@ refimport_t ri;
 viddef_t viddef;
 cvar_t *vid_renderer;
 cvar_t *vid_fullscreen;
+cvar_t *vid_displayrefreshrate;
 
 
 int R_IsVSyncActive(void) { return 0; }
@@ -264,6 +265,7 @@ VID_Init(void)
 
 	vid_renderer = Cvar_Get("vid_renderer", default_renderer, CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
+	vid_displayrefreshrate = Cvar_Get("vid_displayrefreshrate", "-1", CVAR_ARCHIVE);
 
 	// Makroncast: Initialize logical resolution to a safe default
 	viddef.width = 640;

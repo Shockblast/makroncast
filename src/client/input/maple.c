@@ -1307,3 +1307,11 @@ IN_SetClipboardText(const char *s)
 {
 	return 1; // No clipboard on Dreamcast
 }
+
+/* Stub for Haptic Feedback on Dreamcast */
+void Haptic_Feedback(const char *name, int effect_volume, int effect_duration,
+				int effect_delay, int effect_attack, int effect_fade,
+				int effect_x, int effect_y, int effect_z, float effect_distance)
+{
+    /* TODO: Implement Vibration via PuruPuru Pack */
+}

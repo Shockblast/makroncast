@@ -38,11 +38,11 @@ function task_sync_assets {
 	case "$TYPE" in
 		release)
 			echo "===> Syncing RELEASE assets to mirror..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --gamedata gamedata --out gamedata/q2release --no-cdi $@"
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --gamedata gamedata --out gamedata/q2release --no-cdi --lowercase $@"
 			;;
 		*)
 			echo "===> Syncing DEBUG assets to mirror..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --manifest stuff/dreamcast/dev_assets.txt --gamedata gamedata --out gamedata/q2debug --no-cdi $@"
+			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --manifest stuff/dreamcast/dev_assets.txt --gamedata gamedata --out gamedata/q2debug --no-cdi --lowercase $@"
 			;;
 	esac
 }

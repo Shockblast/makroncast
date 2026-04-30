@@ -122,7 +122,9 @@ FINAL_LIBS    = $(RENDER_LIBS) $(PLAT_LIBS) $(if $(PLATFORM_PC),,$(KOS_LIBS))
 FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS))
 
 # Final Objects Path
-LOCAL_OBJS := $(patsubst %,$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/%,$(OBJS_LIST))
+OBJ_PLAT := $(if $(PLATFORM_PC),pc,dc)
+OBJ_DIR  := $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
+LOCAL_OBJS := $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 
 # Final Target Path logic
 ifeq ($(PLATFORM_PC), 1)
@@ -195,19 +197,19 @@ $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS)
 # Compilation for Makroncast files (includes common.h)
 $(BUILD_DIR)/%/src/client/refresh/gl/gl_dc.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
 $(BUILD_DIR)/%/src/client/refresh/gl/gl_dc.o: FINAL_INC += -I$(KOS_PORTS)/include
-$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/src/%.o: src/%.c
+$(OBJ_DIR)/src/%.o: src/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 
 # Compilation for YQuake2 files (includes common.h)
-$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/yquake2/%.o: yquake2/%.c
+$(OBJ_DIR)/yquake2/%.o: yquake2/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 
 # Compilation for Ramcast files (Clean build, no -include)
-$(BUILD_DIR)/$(MODE)/$(BUILD_TYPE)/../ramcast/%.o: ../ramcast/%.c
+$(OBJ_DIR)/../ramcast/%.o: ../ramcast/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) [Ramcast] $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<

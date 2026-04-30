@@ -70,7 +70,7 @@ function task_unpack {
 	if [ -z "$PAKS" ]; then
 		echo "  [WARN] No PAK files found in gamedata/baseq2/"
 	else
-		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_LIB_DIR/pakextract.py -o gamedata/$TARGET $PAKS"
+		"$DEV_DIR/enter_container.sh" "python3 $PYTHON_LIB_DIR/pakextract.py -lc -o gamedata/$TARGET $PAKS"
 	fi
 	
 	if [ "$TYPE" == "debug" ]; then

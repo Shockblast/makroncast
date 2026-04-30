@@ -138,6 +138,9 @@ typedef struct
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
 	qboolean autosound;         /* from an entity->sound, cleared each frame */
 	int kos_chn;                /* Track the physical KOS channel */
+	int last_vol;               /* For AICA update throttling */
+	int last_pan;
+	qboolean is_stereo;
 } channel_t;
 
 /*
@@ -167,6 +170,7 @@ typedef enum
 /*
  * cvars
  */
+extern cvar_t *s_showchannels;
 extern cvar_t *s_volume;
 extern cvar_t *s_nosound;
 extern cvar_t *s_loadas8bit;

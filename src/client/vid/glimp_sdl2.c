@@ -47,6 +47,8 @@ void GLimp_EndFrame(void) {
 
 int GLimp_GetFrameworkVersion(void) { return 2; }
 
+#ifndef __sh__
 /* Maple/DC Specific globals that shouldn't be in PC but are used in common code */
 int joy_current_lbls = 0;
 qboolean joy_altselector_pressed = false;
+#endif

@@ -162,8 +162,10 @@ def extract_compressed(f, e):
         out.write(out_buf)
 
 
-def extract_files(f, entries):
+def extract_files(f, entries, lowercase=False):
     for e in entries:
+        if lowercase:
+            e.file_name = e.file_name.lower()
         if e.is_compressed:
             extract_compressed(f, e)
         else:
@@ -172,7 +174,8 @@ def extract_files(f, entries):
 
 def usage():
     print("Usage:")
-    print("  pakextract.py [-l] [-dk] [-o outdir] archivo1.pak [archivo2.pak ...]")
+    print("  pakextract.py [-l] [-lc] [-dk] [-o outdir] archivo1.pak [archivo2.pak ...]")
+    print("  -lc: Lowercase extracted filenames")
 
 
 
@@ -204,6 +207,7 @@ def main():
         sys.exit(1)
 
     list_only = False
+    lowercase = False
     out_dir = None
     filenames = []
 
@@ -212,6 +216,8 @@ def main():
         a = args[i]
         if a == "-l":
             list_only = True
+        elif a == "-lc":
+            lowercase = True
         elif a == "-dk":
             pak_mode = PAK_MODE_DK
         elif a == "-o":
@@ -241,11 +247,11 @@ def main():
                         original_cwd = os.getcwd()
                         os.chdir(out_dir)
                         try:
-                            extract_files(f, entries)
+                            extract_files(f, entries, lowercase=lowercase)
                         finally:
                             os.chdir(original_cwd)
                     else:
-                        extract_files(f, entries)
+                        extract_files(f, entries, lowercase=lowercase)
         except Exception as e:
             print(f"Error processing {filename}: {e}")
 

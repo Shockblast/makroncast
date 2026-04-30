@@ -28,29 +28,40 @@ qboolean Backend_Init(void)
 
 	Com_Printf("Initializing Miniaudio Backend...\n");
 
-	ma_result result = ma_engine_init(NULL, &engine);
+	ma_engine_config config = ma_engine_config_init();
+	config.pResourceManager = NULL; // Use default
+	config.noAutoStart = MA_FALSE;
+
+	ma_result result = ma_engine_init(&config, &engine);
 	if (result != MA_SUCCESS) {
-		Com_Printf("Miniaudio Error: ma_engine_init failed with error code %d\n", result);
+		Com_Printf("MA Error: Failed to initialize audio engine (Result: %d)\n", result);
 		return false;
 	}
 
-	// Verify device
+	// Force start just in case autoStart didn't work
+	ma_engine_start(&engine);
+
 	ma_device* pDevice = ma_engine_get_device(&engine);
 	if (pDevice) {
-		Com_Printf("Miniaudio: Using device '%s' (%d Hz, %d channels)\n", 
-			pDevice->playback.name, pDevice->sampleRate, pDevice->playback.channels);
+		Com_Printf("Miniaudio: Engine initialized. Device: %s, Rate: %dHz, Channels: %d\n", 
+				pDevice->playback.name, pDevice->sampleRate, pDevice->playback.channels);
 	} else {
-		Com_Printf("Miniaudio Warning: No physical device associated with engine!\n");
+		Com_Printf("Miniaudio: Engine initialized (No device info available)\n");
 	}
 
-	// Tell the engine what we're using
-	sound.speed = 44100;
+	// Tell the engine what we're using based on configured cvars
+	sound.speed = s_khz->value * 1000;
 	sound.channels = 2;
-	sound.samplebits = 16;
+	sound.samplebits = s_loadas8bit->value ? 8 : 16;
 
 	memset(ch_state, 0, sizeof(ch_state));
 	miniaudio_initialized = true;
-	sound_started = SS_KOS; // IMPORTANT: Tell the engine sound is now active
+	// In Makroncast, SS_KOS is used as the generic "sound started" flag
+	sound_started = SS_KOS; 
+	
+	Com_Printf("Miniaudio: Backend initialized using device: %s (%dHz, %d channels)\n", 
+			pDevice->playback.name, pDevice->sampleRate, pDevice->playback.channels);
+	
 	return true;
 }
 
@@ -72,14 +83,20 @@ void Backend_ClearAudioMemory(void)
 sfxcache_t *Backend_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len)
 {
 	// Allocate sfxcache_t + raw PCM data
-	sfxcache_t *sc = malloc(sizeof(sfxcache_t) + len);
-	if (!sc) return NULL;
+	// Makroncast: Use the unified memory manager with TAG_SOUND
+	sfxcache_t *sc = Z_TagMalloc(sizeof(sfxcache_t) + len, TAG_SOUND);
 	
+	if (!sc) {
+		Com_Printf("Backend_LoadSound: Failed to allocate %d bytes for %s\n", len, s->name);
+		return NULL;
+	}
+
 	sc->length = info->samples; 
+	sc->loopstart = info->loopstart;
 	sc->speed = info->rate;
 	sc->width = info->width;
-	sc->stereo = (info->channels == 2) ? 1 : 0;
-	
+	sc->stereo = info->channels - 1;
+
 	// Copy the raw PCM data into our cache buffer
 	memcpy(sc->data, data, len);
 	
@@ -137,21 +154,30 @@ void Backend_PlaySound(channel_t *ch)
 		ma_sound_set_spatialization_enabled(&ch_state[i].sound, MA_TRUE);
 		ma_sound_set_attenuation_model(&ch_state[i].sound, ma_attenuation_model_linear);
 		
-		ma_sound_set_position(&ch_state[i].sound, ch->origin[0], ch->origin[1], ch->origin[2]);
+		// Quake uses Z-up, Miniaudio default is Y-up.
+		// We map them to ensure spatialization is intuitive.
+		float sx = ch->origin[0], sy = ch->origin[1], sz = ch->origin[2];
+		if (sx != sx || sy != sy || sz != sz) { sx = sy = sz = 0.0f; } // NaN safety
+		ma_sound_set_position(&ch_state[i].sound, sx, sz, -sy); 
 
 		// In Quake 2, dist_mult is attenuation / 1000.0 or 2000.0
-		ma_sound_set_min_distance(&ch_state[i].sound, 256.0f);
-		ma_sound_set_max_distance(&ch_state[i].sound, 2048.0f / (ch->dist_mult * 1000.0f + 0.001f));
+		ma_sound_set_min_distance(&ch_state[i].sound, 128.0f);
+		ma_sound_set_max_distance(&ch_state[i].sound, 8192.0f);
 		ma_sound_set_rolloff(&ch_state[i].sound, 1.0f); 
 	}
 	
-	// Set Quake 2 parameters
-	float vol = (ch->master_vol / 255.0f) * s_volume->value;
-	if (ch->entnum == -1) vol *= 0.5f; // Reduce menu volume to avoid clipping
+	// Miniaudio applies engine volume * sound volume.
+	float vol = (ch->master_vol / 255.0f);
+	if (ch->entnum == -1) vol *= 0.8f; 
 	
 	ma_sound_set_volume(&ch_state[i].sound, vol);
 	ma_sound_set_looping(&ch_state[i].sound, ch->looping != -1 ? MA_TRUE : MA_FALSE);
 	
+	if (s_show->value) {
+		Com_Printf("Backend_PlaySound: %s (ch=%d, vol=%.2f, dist_mult=%.4f, frames=%d)\n", 
+				ch->sfx->name, i, vol, ch->dist_mult, (int)frameCount);
+	}
+
 	ma_sound_start(&ch_state[i].sound);
 	ch_state[i].active = true;
 }
@@ -254,10 +280,18 @@ void Backend_Update(void)
 {
 	if (!miniaudio_initialized) return;
 	
-	// Update Listener 3D Position
-	ma_engine_listener_set_position(&engine, 0, listener_origin[0], listener_origin[1], listener_origin[2]);
-	ma_engine_listener_set_direction(&engine, 0, listener_forward[0], listener_forward[1], listener_forward[2]);
-	ma_engine_listener_set_world_up(&engine, 0, listener_up[0], listener_up[1], listener_up[2]);
+	// Update listener state
+	float lx = listener_origin[0], ly = listener_origin[1], lz = listener_origin[2];
+	if (lx != lx || ly != ly || lz != lz) { lx = ly = lz = 0.0f; } // NaN safety
+	ma_engine_listener_set_position(&engine, 0, lx, lz, -ly);
+	
+	float fx = listener_forward[0], fy = listener_forward[1], fz = listener_forward[2];
+	if (fx != fx || fy != fy || fz != fz) { fx = 1.0f; fy = fz = 0.0f; }
+	ma_engine_listener_set_direction(&engine, 0, fx, fz, -fy);
+	
+	float ux = listener_up[0], uy = listener_up[1], uz = listener_up[2];
+	if (ux != ux || uy != uy || uz != uz) { ux = uy = 0.0f; uz = 1.0f; }
+	ma_engine_listener_set_world_up(&engine, 0, ux, uz, -uy);
 
 	// Update Master Volume from Cvar
 	ma_engine_set_volume(&engine, s_volume->value);
@@ -269,15 +303,28 @@ void Backend_Update(void)
 			
 			// Update dynamic 3D positions for moving sounds (not menu, not world)
 			if (ch->entnum != -1 && ch->entnum != 0) {
-				ma_sound_set_position(&ch_state[i].sound, ch->origin[0], ch->origin[1], ch->origin[2]);
+				float ex = ch->origin[0], ey = ch->origin[1], ez = ch->origin[2];
+				if (ex == ex && ey == ey && ez == ez) { // NaN safety
+					ma_sound_set_position(&ch_state[i].sound, ex, ez, -ey);
+				}
 			}
 			
 			// Force stop if we are past the expiration time (safety for PC)
-			// Or if Miniaudio reports the sound is finished
-			if (paintedtime > ch->end || ma_sound_at_end(&ch_state[i].sound)) {
+			// We rely primarily on ma_sound_at_end() for precision.
+			// The paintedtime (realtime) check is removed for PC because 
+			// audio thread latency can cause it to trigger before the 
+			// sound actually finishes playing in the real world.
+			if (ma_sound_at_end(&ch_state[i].sound)) {
 				Backend_StopSound(ch);
 			}
 		}
+	}
+
+	static int update_count = 0;
+	if (s_show->value && (++update_count % 100 == 0)) {
+		int active_count = 0;
+		for (int i=0; i<MAX_CHANNELS; i++) if (ch_state[i].active) active_count++;
+		Com_Printf("Backend_Update: heartbeat (realtime=%d, active=%d)\n", paintedtime, active_count);
 	}
 }
 

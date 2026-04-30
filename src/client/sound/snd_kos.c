@@ -56,8 +56,14 @@ qboolean Backend_Init(void)
 		channels[i].last_vol = -1;
 		channels[i].last_pan = -1;
 	}
-	
+
+	/* Tell the engine what we're using based on configured cvars */
+	sound.speed = s_khz->value * 1000;
+	sound.channels = 2;
+	sound.samplebits = s_loadas8bit->value ? 8 : 16;
+
 	kos_snd_initialized = true;
+	sound_started = SS_KOS;
 	return true;
 }
 
@@ -322,4 +328,10 @@ void Backend_RawSamples(int samples, int rate, int width, int channels, const by
 	 * TODO: Implement KOS streaming for cinematics. 
 	 * Requires snd_stream_init and snd_stream_write.
 	 */
+}
+
+int S_GetSoundRamStats(void)
+{
+	/* TODO: Return actual AICA RAM usage */
+	return 0;
 }
