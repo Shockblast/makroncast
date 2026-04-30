@@ -146,13 +146,13 @@ typedef struct
  */
 typedef struct
 {
-	int format;
 	int rate;
 	int width;
 	int channels;
 	int loopstart;
 	int samples;
 	int dataofs; /* chunk starts this many bytes from file start */
+	int format;  /* Makroncast override: Internal format identifier for Yamaha/AICA ADPCM */
 } wavinfo_t;
 
 /*
@@ -236,16 +236,17 @@ void S_BuildSoundList(int *sounds);
 /*
  * Sound Device functions (KOS Hardware AICA)
  */
-qboolean KOS_Init(void);
-void KOS_Shutdown(void);
-void KOS_ClearAudioMemory(void);
+qboolean Backend_Init(void);
+void Backend_Shutdown(void);
+void Backend_ClearAudioMemory(void);
 
-sfxcache_t *KOS_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len);
-void KOS_FreeSound(sfx_t *s);
+sfxcache_t *Backend_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len);
+void Backend_FreeSound(sfx_t *s);
 
-void KOS_PlaySound(channel_t *ch);
-void KOS_Update(void);
-void KOS_StopAllSounds(void);
-void KOS_StopSound(channel_t *ch);
+void Backend_PlaySound(channel_t *ch);
+void Backend_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume);
+void Backend_Update(void);
+void Backend_StopAllSounds(void);
+void Backend_StopSound(channel_t *ch);
 
 #endif /* CL_SOUND_LOCAL_H */

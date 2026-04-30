@@ -4,34 +4,52 @@
  * [Tier 3 Override: Proxy Include / Virtual Forking]
  * 
  * Client-side keyboard and binding management.
- * Wraps the Yamagi core cl_keyboard.c to provide custom memory allocation
- * for bindings (Z_Malloc integration) and adds Key_EnumBindings for the 
- * Makroncast menu system.
  */
 
 #include "header/client.h"
 
 // Redefine to allow capturing core implementation
 #define Key_SetBinding Key_SetBinding_Original
+#define Key_Event Key_Event_Original
 
-// Include the full Yamagi implementation to recover 1500+ lines of logic
+// Include the full Yamagi implementation
 #include "../../yquake2/src/client/cl_keyboard.c"
 
 #undef Key_SetBinding
+#undef Key_Event
 
-/*
+/* 
 =====================================================================
-
-NATIVE MAKRONCAST ADDITIONS
-
+MAKRONCAST OVERRIDES
 =====================================================================
 */
 
 /*
+ * Enhanced Key_Event to fix console toggle issues.
+ * Forces the "toggleconsole" command to execute even when the console 
+ * is open and the key would normally be typed as a character.
+ */
+void Key_Event(int key, qboolean down, qboolean special)
+{
+	if (down && cls.key_dest == key_console)
+	{
+		char *kb = keybindings[key];
+		
+		// If the key is bound to toggleconsole, prioritize closing the console
+		// over typing the character (fixes Spanish/LatAm keyboard issues)
+		if (kb && !Q_stricmp(kb, "toggleconsole"))
+		{
+			Con_ToggleConsole_f();
+			return;
+		}
+	}
+
+	// Fallback to original Yamagi logic
+	Key_Event_Original(key, down, special);
+}
+
+/*
  * Returns the key number bound to the specified command.
- * If multiple keys are bound, start searching from 'start'.
- * Returns -1 if no (more) keys are bound.
- * Used by the Dreamcast-specific menu system.
  */
 int
 Key_EnumBindings(int start, char *binding)
@@ -55,9 +73,8 @@ Key_EnumBindings(int start, char *binding)
 }
 
 /* 
- * Optimized version of Key_SetBinding for Dreamcast.
- * Redirects allocations to Z_Malloc to support Dreamcast memory islands 
- * and persistent state management.
+ * Optimized version of Key_SetBinding for Makroncast.
+ * Redirects allocations to Z_Malloc for consistency.
  */
 void
 Key_SetBinding(int keynum, char *binding)

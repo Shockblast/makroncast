@@ -460,7 +460,7 @@ SCR_EndLoadingPlaque
 void
 SCR_EndLoadingPlaque(void)
 {
-	Com_Printf("DEBUG: SCR_EndLoadingPlaque called\n");
+
 	cls.disable_screen = 0;
 	Con_ClearNotify();
 	

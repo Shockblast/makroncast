@@ -7,6 +7,7 @@ pics/
 sprites/
 sound/
 textures/
+env/
 
 # Specific files
 video/idlog.cin

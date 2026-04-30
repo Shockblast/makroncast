@@ -1965,28 +1965,38 @@ RE_SetSky (const char *name, float rotate, vec3_t axis)
 	{
 		image_t *image = NULL;
 		char fullname[MAX_QPATH];
+		const char *side = suf[r_skysideimage[i]];
+
+		// Try env/name_rt.tga
+		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.tga", basename, side);
+		image = R_FindImage(fullname, it_sky);
 
 		// Try env/name_rt.pcx
-		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx",
-					basename, suf[r_skysideimage[i]]);
-		image = R_FindImage(fullname, it_sky);
+		if (!image) {
+			Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx", basename, side);
+			image = R_FindImage(fullname, it_sky);
+		}
+
+		// Try env/namert.tga
+		if (!image) {
+			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.tga", basename, side);
+			image = R_FindImage(fullname, it_sky);
+		}
 
 		// Try env/namert.pcx
 		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.pcx",
-					basename, suf[r_skysideimage[i]]);
+			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.pcx", basename, side);
 			image = R_FindImage(fullname, it_sky);
 		}
 
 		// Try pics/Skies/namert.pcx (Heretic 2 style fallback)
 		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "pics/Skies/%s%s.pcx",
-					basename, suf[r_skysideimage[i]]);
+			Com_sprintf(fullname, sizeof(fullname), "pics/Skies/%s%s.pcx", basename, side);
 			image = R_FindImage(fullname, it_sky);
 		}
 
 		if (!image) {
-			Com_Printf("%s: can't load sky %s\n", __func__, fullname);
+			Com_Printf("%s: can't load sky side %s for base %s\n", __func__, side, basename);
 			image = r_notexture_mip;
 		}
 

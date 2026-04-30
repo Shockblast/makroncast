@@ -140,7 +140,7 @@ GAME_OBJS_ := \
 CLIENT_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_cin.o \
 	$(MAKRONCAST_SRC)/client/cl_roq.o \
-	$(YQUAKE2_SRC)/client/cl_console.o \
+	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(YQUAKE2_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
 	$(YQUAKE2_SRC)/client/cl_entities.o \
@@ -191,11 +191,16 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
-		$(MAKRONCAST_SRC)/client/sound/snd_kos.o \
-		$(MAKRONCAST_SRC)/client/sound/adpcm.o \
-		$(MAKRONCAST_SRC)/client/sound/ogg.o \
+		$(YQUAKE2_SRC)/client/sound/ogg.o \
 		$(YQUAKE2_SRC)/client/sound/wave.o \
 		$(MAKRONCAST_SRC)/client/sound/sound.o
+		
+	ifeq ($(PLATFORM_PC), 1)
+		SOUND_OBJS_ += $(MAKRONCAST_SRC)/client/sound/snd_miniaudio.o
+	else
+		SOUND_OBJS_ += $(MAKRONCAST_SRC)/client/sound/snd_kos.o \
+			$(MAKRONCAST_SRC)/client/sound/adpcm.o
+	endif
 else
 	SOUND_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/s_null.o

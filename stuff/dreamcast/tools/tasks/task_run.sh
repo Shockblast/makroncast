@@ -32,7 +32,12 @@ function task_run_pc {
 
 	echo "===> Running PC $RENDER binary ($TYPE)..."
 	cd "$DIR"
-	./"$BIN_NAME"
+	
+	# Shift the type and render arguments if they exist
+	[ $# -ge 1 ] && shift
+	[ $# -ge 1 ] && shift
+
+	./"$BIN_NAME" "$@"
 }
 
 function task_gdb_pc {

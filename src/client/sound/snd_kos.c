@@ -23,11 +23,11 @@ static qboolean kos_snd_initialized = false;
  * Cleans AICA memory using KallistiOS driver. 
  * Warning: Will drop ALL loaded sounds gracefully.
  */
-void KOS_ClearAudioMemory(void)
+void Backend_ClearAudioMemory(void)
 {
 	if (!kos_snd_initialized) return;
 	
-	Com_Printf("KOS_ClearAudioMemory: Unloading all SPU RAM...\n");
+	Com_Printf("Backend_ClearAudioMemory: Unloading all SPU RAM...\n");
 	snd_sfx_unload_all();
 	/* KOS allocates incrementally. We rely on unload_all to track things internally. 
 	   If deep fragmentation occurs, a manual snd_mem_init is required. */
@@ -36,7 +36,7 @@ void KOS_ClearAudioMemory(void)
 /*
  * Initializes external library and registers callback for Quake
  */
-qboolean KOS_Init(void)
+qboolean Backend_Init(void)
 {
 	if (kos_snd_initialized) return true;
 
@@ -64,7 +64,7 @@ qboolean KOS_Init(void)
 /*
  * Graceful termination
  */
-void KOS_Shutdown(void)
+void Backend_Shutdown(void)
 {
 	Com_Printf("Shutting down KOS Sound Backend...\n");
 	if (kos_snd_initialized)
@@ -81,7 +81,7 @@ void KOS_Shutdown(void)
  * Converts and uploads audio to AICA RAM directly via KOS API.
  * Uses `snd_sfx_load_raw_buf` which officially supports Yamaha ADPCM.
  */
-sfxcache_t *KOS_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len)
+sfxcache_t *Backend_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len)
 {
 	sfxcache_t *sc;
 	int width_bits;
@@ -117,7 +117,7 @@ sfxcache_t *KOS_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len)
 	
 	if (kos_handle == SFXHND_INVALID)
 	{
-		Com_Printf("KOS_LoadSound: [%s] snd_sfx_load_raw_buf FAILED (OOM?)\n", s->name);
+		Com_Printf("Backend_LoadSound: [%s] snd_sfx_load_raw_buf FAILED (OOM?)\n", s->name);
 		Z_Free(sc);
 		return NULL;
 	}
@@ -129,7 +129,7 @@ sfxcache_t *KOS_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len)
 /*
  * Unload single sound from SPU memory
  */
-void KOS_FreeSound(sfx_t *s)
+void Backend_FreeSound(sfx_t *s)
 {
 	if (!s || !s->cache) return;
 	
@@ -149,7 +149,7 @@ void KOS_FreeSound(sfx_t *s)
  * KOS uses fixed volume units [0 - 255] and panning [0 - 255].
  * Left = 0, Center = 128, Right = 255
  */
-void KOS_PlaySound(channel_t *ch)
+void Backend_PlaySound(channel_t *ch)
 {
 	int vol, pan;
 	
@@ -159,7 +159,7 @@ void KOS_PlaySound(channel_t *ch)
 	if (kos_handle == SFXHND_INVALID) return;
 
 	/* Force stop if this specific Quake virtual channel was used recently */
-	KOS_StopSound(ch);
+	Backend_StopSound(ch);
 	
 	float vol_f = s_volume->value * 255.0f;
 	
@@ -222,7 +222,7 @@ void KOS_PlaySound(channel_t *ch)
 	}
 }
 
-void KOS_StopAllSounds(void)
+void Backend_StopAllSounds(void)
 {
 	if (kos_snd_initialized) {
 		snd_sfx_stop_all();
@@ -234,7 +234,7 @@ void KOS_StopAllSounds(void)
 	}
 }
 
-void KOS_StopSound(channel_t *ch)
+void Backend_StopSound(channel_t *ch)
 {
 	if (ch && ch->kos_chn != -1)
 	{
@@ -252,7 +252,7 @@ void KOS_StopSound(channel_t *ch)
 	}
 }
 
-void KOS_Update(void)
+void Backend_Update(void)
 {
 	if (sound_started != SS_KOS || !kos_snd_initialized) return;
 

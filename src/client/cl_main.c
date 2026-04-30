@@ -109,22 +109,13 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 #endif
 		static int last_state_print = 0;
 		int now = Sys_Milliseconds();
-		// Safety: Force unpause if we get stuck (checked every frame, logged sparingly)
-		if (Cvar_VariableValue("paused")) {
-			static int last_pause_fix = 0;
-			if (now - last_pause_fix > 5000) {
-				Com_Printf("Safety: Forcing unpause\n");
-				last_pause_fix = now;
-			}
-			Cvar_Set("paused", "0");
-		}
 
 		// Safety: Fix NaN angles (checked every frame, logged sparingly)
 		for (int i=0; i<3; i++) {
 			if (cl.viewangles[i] != cl.viewangles[i]) {
 				static int last_nan_fix = 0;
 				if (now - last_nan_fix > 5000) {
-					Com_Printf("Safety: Fixing NaN viewangle[%d]\n", i);
+
 					last_nan_fix = now;
 				}
 				cl.viewangles[i] = 0;
@@ -132,11 +123,10 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 		}
 
 		if (now - last_state_print > 10000) {
-			Com_DPrintf("Client State: %d, KeyDest: %d, Angles: (%.1f, %.1f, %.1f)\n", 
-				cls.state, cls.key_dest, cl.viewangles[0], cl.viewangles[1], cl.viewangles[2]);
+			// Com_DPrintf("Client State: %d, KeyDest: %d, Angles: (%.1f, %.1f, %.1f)\n", 
+			// 	cls.state, cls.key_dest, cl.viewangles[0], cl.viewangles[1], cl.viewangles[2]);
 			last_state_print = now;
 		}
-
 
 		// DC_Debug("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
 	}

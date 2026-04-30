@@ -38,7 +38,6 @@
 
 #include "../header/client.h"
 #include "header/local.h"
-#include "header/qal.h"
 #include "vorbis.h"
 
 /* During registration it is possible to have more sounds
@@ -597,16 +596,17 @@ S_LoadSound(sfx_t *s)
 
 	if (sound_started == SS_KOS)
 	{
-		sc = KOS_LoadSound(s, &info, data + info.dataofs, info.samples * (info.width * info.channels));
+		sc = Backend_LoadSound(s, &info, data + info.dataofs, info.samples * (info.width * info.channels));
 		if (!sc)
 		{
-			Com_Printf("KOS_LoadSound failed for %s\n", s->name);
+			Com_Printf("Backend_LoadSound failed for %s\n", s->name);
 			FS_FreeFile(data);
 			return NULL;
 		}
 	}
 
 	FS_FreeFile(data);
+	s->cache = sc; // Store in cache for future use
 	return sc;
 }
 
@@ -933,60 +933,37 @@ S_EndRegistration(void)
 channel_t *
 S_PickChannel(int entnum, int entchannel)
 {
-	int ch_idx;
-	int first_to_die;
-	int life_left;
+	int i;
 	channel_t *ch;
 
 	if (entchannel < 0)
-	{
 		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
-	}
 
-	/* Check for replacement sound, or find the best one to replace */
-	first_to_die = -1;
-	life_left = 0x7fffffff;
-
-	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++)
-	{
-		/* channel 0 never overrides */
-		if ((entchannel != 0) &&
-			(channels[ch_idx].entnum == entnum) &&
-			(channels[ch_idx].entchannel == entchannel))
-		{
-			/* always override sound from same entity */
-			first_to_die = ch_idx;
-			break;
-		}
-
-		/* don't let monster sounds override player sounds */
-		if ((channels[ch_idx].entnum == cl.playernum + 1) &&
-			(entnum != cl.playernum + 1) && channels[ch_idx].sfx)
-		{
-			continue;
-		}
-
-		if (channels[ch_idx].end - paintedtime < life_left)
-		{
-			life_left = channels[ch_idx].end - paintedtime;
-			first_to_die = ch_idx;
+	// 1. Check if the same entity/channel is already playing, if so, override it
+	if (entchannel != 0) {
+		for (i = 0; i < MAX_CHANNELS; i++) {
+			if (channels[i].entnum == entnum && channels[i].entchannel == entchannel) {
+				return &channels[i];
+			}
 		}
 	}
 
-	if (first_to_die == -1)
-	{
-		return NULL;
+	// 2. Find a free channel (one that has finished playing)
+	for (i = 0; i < MAX_CHANNELS; i++) {
+		if (channels[i].end <= paintedtime) {
+			return &channels[i];
+		}
 	}
 
-	ch = &channels[first_to_die];
-
-	if ((sound_started == SS_KOS) && ch->sfx)
-	{
-		KOS_StopSound(ch);
+	// 3. No free channels, kick the one that finishes earliest (the "oldest")
+	int first_to_die = 0;
+	for (i = 1; i < MAX_CHANNELS; i++) {
+		if (channels[i].end < channels[first_to_die].end) {
+			first_to_die = i;
+		}
 	}
 
-	memset(ch, 0, sizeof(*ch));
-	return ch;
+	return &channels[first_to_die];
 }
 
 /*
@@ -1046,9 +1023,11 @@ S_IssuePlaysound(playsound_t *ps)
 		return;
 	}
 
+	Com_DPrintf("S_IssuePlaysound: %s (time %d)\n", ps->sfx->name, ps->begin);
+
 	if (s_show->value)
 	{
-		Com_Printf("Issue %i\n", ps->begin);
+		Com_Printf("Issue %i (state %d)\n", ps->begin, sound_started);
 	}
 
 	if (s_ps_sorting->value == 3 && ps->sfx->is_silenced_muzzle_flash)
@@ -1094,11 +1073,18 @@ S_IssuePlaysound(playsound_t *ps)
 
 	if (sound_started == SS_KOS)
 	{
-		KOS_PlaySound(ch);
+		ch->master_vol = (int)ps->volume;
+		int duration = (sc->length * 1000) / sc->speed;
+		Com_Printf("S_IssuePlaysound: Calling Backend_PlaySound for %s (len %d ms)\n", ch->sfx->name, duration);
+		Backend_PlaySound(ch);
 	}
 
+	ch->looping = -1;
 	ch->pos = 0;
-	ch->end = paintedtime + sc->length;
+	if (sound_started == SS_KOS)
+		ch->end = paintedtime + (sc->length * 1000) / sc->speed;
+	else
+		ch->end = paintedtime + sc->length;
 
 	/* free the playsound */
 	S_FreePlaysound(ps);
@@ -1121,6 +1107,13 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	{
 		return;
 	}
+
+	if (!sfx)
+	{
+		return;
+	}
+
+	Com_DPrintf("S_StartSound: %s (ent %d, chan %d)\n", sfx->name, entnum, entchannel);
 
 	/* A hack to prevent temporary entities generating sounds when the sound
 	   backend is not active and the game is not paused */
@@ -1269,7 +1262,8 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	ps->attenuation = attenuation;
 	ps->sfx = sfx;
 
-	/* No SDL/OAL raw offsets applied, purely KOS backend now */
+	ps->begin = paintedtime + timeofs * 1000;
+	ps->volume = fvol * 255;
 
 	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
 
@@ -1363,7 +1357,7 @@ S_StopAllSounds(void)
 
 	if (sound_started == SS_KOS)
 	{
-		KOS_StopAllSounds();
+		Backend_StopAllSounds();
 	}
 
 	/* clear all the channels */
@@ -1420,7 +1414,10 @@ S_RawSamples(int samples, int rate, int width,
 		s_rawend = paintedtime;
 	}
 
-	/* Stream offsets ignored for raw */
+	if (sound_started == SS_KOS)
+	{
+		Backend_RawSamples(samples, rate, width, channels, data, volume);
+	}
 }
 
 /*
@@ -1449,7 +1446,30 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 
 	if (sound_started == SS_KOS)
 	{
-		KOS_Update();
+		playsound_t *ps;
+
+		/* Fake paintedtime, it's used by some client components */
+		paintedtime = cls.realtime;
+
+		/* start any playsounds */
+		while (1)
+		{
+			ps = s_pendingplays.next;
+
+			if (ps == &s_pendingplays)
+			{
+				break; /* no more pending sounds */
+			}
+
+			if (ps->begin > paintedtime)
+			{
+				break;
+			}
+
+			S_IssuePlaysound(ps);
+		}
+
+		Backend_Update();
 	}
 }
 
@@ -1609,6 +1629,13 @@ S_Init(void)
 	{
 		Com_Printf("Not initializing.\n");
 		Com_Printf("------------------------------------\n\n");
+		
+		/* Proxy Fix: Yamagi's OGG_SaveState() unconditionally dereferences
+		   ogg_enabled during a snd_restart. If sound was completely disabled
+		   at startup, OGG_Init() is never called, leaving ogg_enabled as NULL,
+		   resulting in a crash. By initializing it here, we prevent the crash. */
+		OGG_Init();
+		
 		return;
 	}
 
@@ -1634,8 +1661,9 @@ S_Init(void)
 	Cmd_AddCommand("soundlist", S_SoundList);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-	if (KOS_Init())
+	if (Backend_Init())
 	{
+		memset(channels, 0, sizeof(channels));
 		sound_started = SS_KOS;
 	}
 	else
@@ -1685,7 +1713,7 @@ S_Shutdown(void)
 
 		if (sound_started == SS_KOS)
 		{
-			KOS_FreeSound(sfx);
+			Backend_FreeSound(sfx);
 		}
 
 		if (sfx->cache && sound_started != SS_KOS)
@@ -1704,7 +1732,7 @@ S_Shutdown(void)
 
 	if (sound_started == SS_KOS)
 	{
-		KOS_Shutdown();
+		Backend_Shutdown();
 	}
 
 	sound_started = SS_NOT;
