@@ -163,7 +163,13 @@ void Backend_PlaySound(channel_t *ch)
 	
 	float vol_f = s_volume->value * 255.0f;
 	
-	if (ch->fixed_origin) /* 3D Sound Math */
+	/* Determine if this should be 3D or 2D */
+	qboolean is_3d = (ch->entnum != -1 && ch->dist_mult > 0);
+	
+	/* Local player sounds should be 2D but follow volume */
+	if (ch->entnum == cl.playernum + 1) is_3d = false;
+
+	if (is_3d)
 	{
 		vec3_t vec;
 		VectorSubtract(ch->origin, listener_origin, vec);
@@ -172,13 +178,15 @@ void Backend_PlaySound(channel_t *ch)
 		if (dist_sq > 0)
 		{
 			float dist = sqrt(dist_sq);
-			float max_dist = 1000.0f;
+			// map dist_mult to a max_dist. Quake 2: 1.0 attenuation -> 1000 units.
+			float max_dist = 1.0f / (ch->dist_mult + 0.0001f); 
+			
 			if (dist < max_dist) vol_f *= (1.0f - (dist / max_dist));
 			else vol_f = 0;
 
 			/* Simple panning based on look vector */
 			float dot = DotProduct(vec, listener_right);
-			float pan_norm = dot / dist;
+			float pan_norm = dot / (dist + 0.0001f);
 			pan = 128 + (int)(pan_norm * 127);
 		}
 		else
@@ -186,9 +194,10 @@ void Backend_PlaySound(channel_t *ch)
 			pan = 128;
 		}
 	}
-	else /* 2D Interface Sounds */
+	else
 	{
 		pan = 128;
+		if (ch->entnum == -1) vol_f *= 0.5f; // Reduce menu volume
 	}
 	
 	if (vol_f < 0) vol_f = 0;
@@ -305,4 +314,12 @@ void Backend_Update(void)
 			 */
 		}
 	}
+}
+
+void Backend_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
+{
+	/* 
+	 * TODO: Implement KOS streaming for cinematics. 
+	 * Requires snd_stream_init and snd_stream_write.
+	 */
 }

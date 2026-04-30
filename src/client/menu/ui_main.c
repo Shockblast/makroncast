@@ -56,7 +56,6 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 	}
 
 	menu_stack[menu_depth++] = menu;
-	// Call menu->push trigger if needed
 }
 
 void UI_PopMenu(void) {
@@ -251,12 +250,10 @@ menuSound_t Action_Keydown(menuCommon_t *item, int key) {
 	menuAction_t *a = (menuAction_t *)item;
 	if (IsConfirmKey(key)) {
 		if (a->cmd) {
-			// Submit the command to the engine buffer.
-			// Now that the command list is stable (R_UnRegister fix), we can rely on standard processing.
 			Cbuf_AddText(a->cmd);
 			Cbuf_AddText("\n");
 		}
-		return QMS_BEEP;
+		return QMS_IN;
 	}
 	return QMS_NOTHANDLED;
 }
@@ -559,15 +556,15 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 void UI_Menu_Main_f(void) {
 	// If the menu is already open, close it (toggle behavior)
 	if (menu_depth > 0) {
-		// If we are deep in submenus, maybe we just want to close everything?
-		// Standard behavior: 'togglemenu' closes the whole menu system.
 		UI_ForceMenuOff();
+		S_StartLocalSound("misc/menu3.wav");
 		return;
 	}
 
 	menuFrameWork_t *m = UI_FindMenu("main");
 	if (m) {
 		UI_PushMenu(m);
+		S_StartLocalSound("misc/menu1.wav");
 	} else {
 		Com_Printf("main menu not found\n");
 	}
@@ -686,6 +683,7 @@ void UI_Key_Event(int key) {
 	// Back / Escape (K_ESCAPE, Controller B=EAST, Back)
 	if (key == K_ESCAPE || key == K_BTN_EAST || key == K_BTN_BACK) {
 		UI_PopMenu();
+		S_StartLocalSound("misc/menu3.wav");
 		return;
 	}
 
@@ -695,6 +693,7 @@ void UI_Key_Event(int key) {
 			active->cursor--;
 			if (active->cursor < 0) active->cursor = active->nitems - 1;
 		} while (active->cursor >= 0 && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
+		S_StartLocalSound("misc/menu2.wav");
 		return;
 	}
 
@@ -704,6 +703,7 @@ void UI_Key_Event(int key) {
 			active->cursor++;
 			if (active->cursor >= active->nitems) active->cursor = 0;
 		} while (active->cursor < active->nitems && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
+		S_StartLocalSound("misc/menu2.wav");
 		return;
 	}
 
@@ -738,8 +738,12 @@ void UI_Key_Event(int key) {
 		}
 	}
 
-	if (s == QMS_BEEP) {
-		// SCR_PlaySound(menu_move_sound);
+	if (s == QMS_BEEP || s == QMS_MOVE) {
+		S_StartLocalSound("misc/menu2.wav");
+	} else if (s == QMS_IN) {
+		S_StartLocalSound("misc/menu1.wav");
+	} else if (s == QMS_OUT) {
+		S_StartLocalSound("misc/menu3.wav");
 	}
 }
 

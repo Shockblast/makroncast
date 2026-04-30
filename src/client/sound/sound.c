@@ -1075,7 +1075,15 @@ S_IssuePlaysound(playsound_t *ps)
 	{
 		ch->master_vol = (int)ps->volume;
 		int duration = (sc->length * 1000) / sc->speed;
-		Com_Printf("S_IssuePlaysound: Calling Backend_PlaySound for %s (len %d ms)\n", ch->sfx->name, duration);
+		
+		if (ch->looping != -1)
+			ch->end = 0x7FFFFFFF;
+		else
+			ch->end = paintedtime + duration;
+		
+		if (s_show->value)
+			Com_Printf("S_IssuePlaysound: %s (len %d ms, end %d, loop %d)\n", ch->sfx->name, duration, ch->end, ch->looping);
+		
 		Backend_PlaySound(ch);
 	}
 
@@ -1113,7 +1121,8 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		return;
 	}
 
-	Com_DPrintf("S_StartSound: %s (ent %d, chan %d)\n", sfx->name, entnum, entchannel);
+	if (s_show->value)
+		Com_Printf("S_StartSound: %s (vol %.2f, attn %.2f)\n", sfx->name, fvol, attenuation);
 
 	/* A hack to prevent temporary entities generating sounds when the sound
 	   backend is not active and the game is not paused */
@@ -1128,18 +1137,21 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	}
 
 	/* -1 means localized (menu sounds, etc.) */
-	if ((entnum < -1) || (entnum >= cl_numentities))
+	if (entnum != -1)
 	{
-		return;
-	}
-
-	if (sfx->name[0] == '*')
-	{
-		sfx = S_RegisterSexedSound(&cl_entities[entnum].current, sfx->name);
-
-		if (!sfx)
+		if ((entnum < 0) || (entnum >= cl_numentities))
 		{
 			return;
+		}
+
+		if (sfx->name[0] == '*')
+		{
+			sfx = S_RegisterSexedSound(&cl_entities[entnum - 1].current, sfx->name);
+
+			if (!sfx)
+			{
+				return;
+			}
 		}
 	}
 
@@ -1298,18 +1310,12 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 
 	ps->next = sort;
 	ps->prev = sort->prev;
-
 	ps->next->prev = ps;
 	ps->prev->next = ps;
 }
 
-/*
- * Plays a sound when we're not
- * in a level. Used by the menu
- * system.
- */
 void
-S_StartLocalSound(char *sound)
+S_StartLocalSound(const char *s)
 {
 	sfx_t *sfx;
 
@@ -1318,15 +1324,14 @@ S_StartLocalSound(char *sound)
 		return;
 	}
 
-	sfx = S_RegisterSound(sound);
+	if (s_show->value)
+		Com_Printf("S_StartLocalSound: %s\n", s);
 
-	if (!sfx)
+	sfx = S_RegisterSound(s);
+	if (sfx)
 	{
-		Com_Printf("%s: can't cache %s\n", __func__, sound);
-		return;
+		S_StartSound(NULL, -1, 0, sfx, 1.0f, 1.0f, 0.0f);
 	}
-
-	S_StartSound(NULL, -1, 0, sfx, 1, 1, 0);
 }
 
 /*
@@ -1461,12 +1466,23 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 				break; /* no more pending sounds */
 			}
 
-			if (ps->begin > paintedtime)
+			if (ps->begin > paintedtime && ps->entnum != -1)
 			{
 				break;
 			}
 
 			S_IssuePlaysound(ps);
+		}
+
+		/* update entity origins */
+		for (int i = 0; i < MAX_CHANNELS; i++)
+		{
+			channel_t *ch = &channels[i];
+			if (ch->end <= paintedtime)
+				continue;
+			if (ch->fixed_origin)
+				continue;
+			GetEntitySoundOrigin(ch->entnum, listener_origin, ch->origin);
 		}
 
 		Backend_Update();
@@ -1760,12 +1776,12 @@ GetBSPEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 	vec3_t amin, amax;
 	int mi;
 
-	if ((ent < 0) || (ent >= cl_numentities))
+	if ((ent <= 0) || (ent > cl_numentities))
 	{
 		return false;
 	}
 
-	old = &cl_entities[ent];
+	old = &cl_entities[ent - 1];
 
 	mi = old->current.modelindex;
 	cm = (mi > 0 && mi < MAX_MODELS) ? cl.model_clip[mi] : NULL;
@@ -1815,10 +1831,17 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 {
 	vec_t *lerp_origin;
 
+	/* Special case for the player: use the predicted/view origin */
+	if (ent == cl.playernum + 1)
+	{
+		VectorCopy(cl.refdef.vieworg, org);
+		return;
+	}
+
 	if (!GetBSPEntitySoundOrigin(ent, listener_org, org))
 	{
-		lerp_origin = ((ent >= 0) && (ent < cl_numentities)) ?
-			cl_entities[ent].lerp_origin : vec3_origin;
+		lerp_origin = ((ent > 0) && (ent <= cl_numentities)) ?
+			cl_entities[ent - 1].lerp_origin : vec3_origin;
 
 		VectorCopy(lerp_origin, org);
 	}
