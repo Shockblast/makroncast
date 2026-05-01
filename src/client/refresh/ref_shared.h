@@ -115,6 +115,7 @@ extern void Palette_GetRGB(int index, byte *r, byte *g, byte *b);
 extern void Palette_LoadStandard(byte *out, int out_step);
 extern void Palette_Copy(const byte *in, int in_step, byte *out, int out_step);
 extern void Palette_ApplyGamma(byte *pal, int step);
+int Palette_FindBestMatch(int r, int g, int b);
 extern void Palette_SetCurrent(const byte *pal, int step);
 extern void Palette_RestoreStandard(void);
 extern void Palette_Sync16(void);

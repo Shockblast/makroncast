@@ -72,32 +72,56 @@ D_WarpScreen (void)
 		for (v=0 ; v<h+AMP2*2 ; v++)
 		{
 			int v2;
-
-			v2 = (int)((float)v/(h + AMP2 * 2) * r_refdef.vrect.height);
+			v2 = v - AMP2; 
+			if (v2 >= h) v2 = h - 1;
+			if (v2 < 0) v2 = 0;
 			warp_rowptr[v] = r_warpbuffer + (vid_buffer_width * v2);
 		}
 
 		for (u=0 ; u<w+AMP2*2 ; u++)
 		{
 			int u2;
-
-			u2 = (int)((float)u/(w + AMP2 * 2) * r_refdef.vrect.width);
+			u2 = u - AMP2;
+			if (u2 >= w) u2 = w - 1;
+			if (u2 < 0) u2 = 0;
 			warp_column[u] = u2;
 		}
 	}
+
+	if (!intsintable || !r_warpbuffer || !vid_buffer || !warp_rowptr || !warp_column)
+		return;
 
 	turb = intsintable + ((int)(r_newrefdef.time*SPEED)&(CYCLE-1));
 	dest = vid_buffer + r_newrefdef.y * vid_buffer_width + r_newrefdef.x;
 
 	for (v=0 ; v<h ; v++, dest += vid_buffer_width)
 	{
-		int *col;
+		int *col_base;
+		int row_idx_base = v;
 
-		col = warp_column + turb[v];
-		row = warp_rowptr + v;
+		// turb[v] displacement for columns
+		int t_v = intsintable[((int)(r_newrefdef.time*SPEED) + v) & (CYCLE-1)];
+		if (t_v < 0) t_v = 0;
+		if (t_v > AMP2*2) t_v = AMP2*2;
+		
+		col_base = warp_column + t_v;
+
 		for (u=0 ; u<w ; u++)
 		{
-			dest[u] = row[turb[u]][col[u]];
+			// turb[u] displacement for rows
+			int t_u = intsintable[((int)(r_newrefdef.time*SPEED) + u) & (CYCLE-1)];
+			if (t_u < 0) t_u = 0;
+			if (t_u > AMP2*2) t_u = AMP2*2;
+
+			int row_idx = row_idx_base + t_u;
+			int col_idx = col_base[u];
+
+			// Final safety check for row_idx
+			if (row_idx >= h + AMP2*2) row_idx = h + AMP2*2 - 1;
+
+			pixel_t *src_row = warp_rowptr[row_idx];
+			if (src_row)
+				dest[u] = src_row[col_idx];
 		}
 	}
 }

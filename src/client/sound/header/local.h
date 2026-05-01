@@ -37,6 +37,7 @@
 
 #define MAX_CHANNELS 64
 #define MAX_RAW_SAMPLES 8192
+#define SOUND_LOOPATTENUATE 0.003f
 
 /*
  * Holds one sample with 2 channels
@@ -68,8 +69,12 @@ typedef struct
 	unsigned long kos_handler; /* KOS sfx handle */
 	/* effect volume */
 	short volume;
+	unsigned int bufnum; /* OpenAL buffer ID */
+	unsigned int size;
 	byte data[1];
 } sfxcache_t;
+
+#define SOUND_FULLVOLUME 256
 
 /*
  * Holds a SFX
@@ -133,6 +138,7 @@ typedef struct
 	int entnum;                 /* to allow overriding a specific sound */
 	int entchannel;
 	vec3_t origin;              /* only use if fixed_origin is set */
+	int start_time;             /* [DC] to prevent premature stealing */
 	vec_t dist_mult;            /* distance multiplier (attenuation/clipK) */
 	int master_vol;             /* 0-255 master volume */
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
@@ -141,6 +147,11 @@ typedef struct
 	int last_vol;               /* For AICA update throttling */
 	int last_pan;
 	qboolean is_stereo;
+
+	/* OpenAL specific */
+	unsigned int srcnum;
+	int autoframe;
+	float oal_vol;
 } channel_t;
 
 /*
@@ -164,7 +175,9 @@ typedef struct
 typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
-	SS_KOS      /* soundsystem started, using hardware AICA */
+	SS_KOS,     /* soundsystem started, using hardware AICA */
+	SS_SDL,     /* soundsystem started, using SDL */
+	SS_OAL      /* soundsystem started, using OpenAL */
 } sndstarted_t;
 
 /*
@@ -252,5 +265,16 @@ void Backend_RawSamples(int samples, int rate, int width, int channels, const by
 void Backend_Update(void);
 void Backend_StopAllSounds(void);
 void Backend_StopSound(channel_t *ch);
+
+/* ogg.c */
+void OGG_Init(void);
+void OGG_Shutdown(void);
+void OGG_Stream(void);
+void OGG_Cmd(void);
+void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer);
+
+/* openal.c */
+void AL_UnqueueRawSamples(void);
+void AL_StopChannel(channel_t *ch);
 
 #endif /* CL_SOUND_LOCAL_H */

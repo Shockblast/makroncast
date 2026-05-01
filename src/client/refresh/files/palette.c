@@ -358,3 +358,30 @@ void Palette_ApplyGamma(byte *pal, int step)
 	}
 }
 
+/**
+ * Palette_FindBestMatch
+ * Finds the index in pal_base that is closest to the given RGB color.
+ */
+int Palette_FindBestMatch(int r, int g, int b)
+{
+	int i;
+	int best_idx = 0;
+	int best_dist = 0x7FFFFFFF;
+
+	for (i = 0; i < 256; i++)
+	{
+		uint32_t color = pal_base[i];
+		int dr = r - ((color >> PAL_SHIFT_R) & PAL_COLOR_MASK);
+		int dg = g - ((color >> PAL_SHIFT_G) & PAL_COLOR_MASK);
+		int db = b - ((color >> PAL_SHIFT_B) & PAL_COLOR_MASK);
+		int dist = dr*dr + dg*dg + db*db;
+
+		if (dist < best_dist)
+		{
+			best_dist = dist;
+			best_idx = i;
+			if (dist == 0) break;
+		}
+	}
+	return best_idx;
+}

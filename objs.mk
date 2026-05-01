@@ -191,16 +191,11 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
-		$(YQUAKE2_SRC)/client/sound/ogg.o \
+		$(MAKRONCAST_SRC)/client/sound/ogg.o \
 		$(YQUAKE2_SRC)/client/sound/wave.o \
-		$(MAKRONCAST_SRC)/client/sound/sound.o
-		
-	ifeq ($(PLATFORM_PC), 1)
-		SOUND_OBJS_ += $(MAKRONCAST_SRC)/client/sound/snd_miniaudio.o
-	else
-		SOUND_OBJS_ += $(MAKRONCAST_SRC)/client/sound/snd_kos.o \
-			$(MAKRONCAST_SRC)/client/sound/adpcm.o
-	endif
+		$(MAKRONCAST_SRC)/client/sound/sound.o \
+		$(MAKRONCAST_SRC)/client/sound/openal.o \
+		$(MAKRONCAST_SRC)/client/sound/qal.o
 else
 	SOUND_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/s_null.o

@@ -80,14 +80,10 @@ R_DrawSpanletOpaque(const int *r_turb_turb)
 		btemp = *(s_spanletvars.pbase + (ts) + (tt) * cachewidth);
 		if (btemp != TRANSPARENT_COLOR)
 		{
-			int tmp_izi = s_spanletvars.izi >> 8;
-			zpixel_t izi_clamped;
-			if (tmp_izi > Z_MAX_VAL) izi_clamped = Z_MAX_VAL;
-			else if (tmp_izi < 0) izi_clamped = 0;
-			else izi_clamped = (zpixel_t)tmp_izi;
-			if (*s_spanletvars.pz <= izi_clamped)
+			zpixel_t izi_val = s_spanletvars.izi;
+			if (*s_spanletvars.pz <= izi_val)
 			{
-				*s_spanletvars.pz    = izi_clamped;
+				*s_spanletvars.pz    = izi_val;
 				*s_spanletvars.pdest = btemp;
 			}
 		}
@@ -626,11 +622,12 @@ R_PolygonDrawSpans(espan_t *pspan, int iswater, float d_ziorigin, float d_zistep
 
 	s_spanletvars.pbase = cacheblock;
 
-	if ( iswater & SURF_WARP)
+	if ((iswater & SURF_WARP) && sintable)
 		r_turb_turb = sintable + ((int)(r_newrefdef.time*SPEED)&(CYCLE-1));
-	else
-		// iswater & SURF_FLOWING
+	else if (blanktable)
 		r_turb_turb = blanktable;
+	else
+		return; // Safety exit if tables are missing
 
 	sdivzspanletstepu = d_sdivzstepu * AFFINE_SPANLET_SIZE;
 	tdivzspanletstepu = d_tdivzstepu * AFFINE_SPANLET_SIZE;

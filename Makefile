@@ -43,9 +43,7 @@ MAKRONCAST_CFLAGS := -include src/common/header/common.h
 # Map config.mk PLATFORM to internal flags
 # If KOS_BASE is defined, we are definitely NOT on PC (we are in the Dreamcast container)
 ifeq ($(PLATFORM), pc)
-    ifndef KOS_BASE
-        PLATFORM_PC := 1
-    endif
+    PLATFORM_PC := 1
 endif
 
 # Determine Mode (debug/release)
@@ -74,13 +72,13 @@ ifeq ($(PLATFORM_PC), 1)
 		TARGET_NAME := $(TARGET)_pc_gl_$(MODE)
 		RENDER_CFLAGS := -DRENDERER_GL
 		RENDER_INC := 
-		RENDER_LIBS := $(shell sdl2-config --libs) -lGL -lm -lpthread -ldl -lrt -lX11
+		RENDER_LIBS := -lSDL2 -lSDL2main -lGL -lm -lpthread -ldl -lrt -lX11
 		OBJS_LIST := $(CORE_OBJS_LIST) $(PC_GL_REFRESH_OBJS_)
 	else ifeq ($(BUILD_TYPE), soft)
 		TARGET_NAME := $(TARGET)_pc_soft_$(MODE)
 		RENDER_CFLAGS := -DRENDERER_SOFT
 		RENDER_INC :=
-		RENDER_LIBS := $(shell sdl2-config --libs) -lGL -lm -lpthread -ldl -lrt -lX11
+		RENDER_LIBS := -lSDL2 -lSDL2main -lGL -lm -lpthread -ldl -lrt -lX11
 		OBJS_LIST := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
 	endif
 	
@@ -113,6 +111,18 @@ else
 		TARGET_NAME := launcher
 		OBJS_LIST := src/launcher/main.o
 	endif
+endif
+
+ifeq ($(WITH_SOUND), yes)
+	BASE_CFLAGS += -DUSE_OPENAL -DUSE_VORBIS
+	ifeq ($(PLATFORM_PC), 1)
+		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"'
+		PLAT_LIBS += -lopenal
+	else
+		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
+		PLAT_LIBS += -lAL
+	endif
+	BASE_INC += -Ideps/aldc/include
 endif
 
 # Final variables for the current build

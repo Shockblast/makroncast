@@ -17,6 +17,7 @@ logo_ia*.png
 /stuff/dreamcast/bin/
 /stuff/benchmaps/raw/autosave/
 /stuff/benchmaps/raw/compile/
+/baseq2/
 
 # Local Configuration (User specific paths)
 # We keep .example files in Git and ignore the active local configs

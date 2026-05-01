@@ -492,7 +492,7 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 				int r_lstepx0 = r_lstepx[0];
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{
@@ -521,7 +521,7 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 			{
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{
@@ -587,7 +587,7 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 
 			do
 			{
-				int tmp_lzi = lzi >> 8;
+				zpixel_t tmp_lzi = lzi;
 
 				if (tmp_lzi >= *lpz)
 				{
@@ -651,7 +651,7 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 				int r_lstepx0 = r_lstepx[0];
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{
@@ -683,7 +683,7 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 			{
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{
@@ -762,7 +762,7 @@ R_PolysetDrawSpansConstant8_66(const entity_t *currententity, spanpackage_t *psp
 
 			do
 			{
-				int tmp_lzi = lzi >> 8;
+				zpixel_t tmp_lzi = lzi;
 
 				if (tmp_lzi >= *lpz)
 				{
@@ -839,7 +839,7 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 				int r_lstepx0 = r_lstepx[0];
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{
@@ -873,7 +873,7 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 			{
 				do
 				{
-					int tmp_lzi = lzi >> 8;
+					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
 					{

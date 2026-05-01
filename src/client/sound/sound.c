@@ -961,17 +961,37 @@ S_PickChannel(int entnum, int entchannel)
 	}
 
 	// 3. No free channels, kick the one that finishes earliest (the "oldest")
-	int first_to_die = 0;
-	for (i = 1; i < MAX_CHANNELS; i++) {
-		if (channels[i].end < channels[first_to_die].end) {
+	// BUT protect channels that just started playing (200ms protection)
+	int first_to_die = -1;
+	for (i = 0; i < MAX_CHANNELS; i++) {
+		if (paintedtime - channels[i].start_time < 200) continue; 
+		if (first_to_die == -1 || channels[i].end < channels[first_to_die].end) {
 			first_to_die = i;
+		}
+	}
+	
+	if (first_to_die == -1)
+	{
+		// All channels are protected, find the one that has been playing the longest
+		first_to_die = 0;
+		for (i = 1; i < MAX_CHANNELS; i++) {
+			if (channels[i].start_time < channels[first_to_die].start_time) {
+				first_to_die = i;
+			}
 		}
 	}
 	ch = &channels[first_to_die];
 
 got_channel:
-	memset(ch, 0, sizeof(channel_t));
+	ch->sfx = NULL;
+	ch->entnum = entnum;
+	ch->entchannel = entchannel;
 	ch->looping = -1;
+	ch->pos = 0;
+	ch->end = 0x7FFFFFFF; // Mark as busy until S_IssuePlaysound sets real end
+	ch->start_time = paintedtime; 
+	ch->autosound = false;
+	
 	return ch;
 }
 
@@ -1059,6 +1079,7 @@ S_IssuePlaysound(playsound_t *ps)
 	if (!sc)
 	{
 		Com_Printf("S_IssuePlaysound: couldn't load %s\n", ps->sfx->name);
+		ch->end = 0; // Release the channel!
 		S_FreePlaysound(ps);
 		return;
 	}
@@ -1088,24 +1109,19 @@ S_IssuePlaysound(playsound_t *ps)
 		// Force loop to -1 for now to prevent accidental "zombie" sounds from WAV headers
 		// Quake 2 ambient loops should be handled by a different mechanism.
 		ch->looping = -1; 
-		
 		if (ch->looping != -1)
 			ch->end = 0x7FFFFFFF;
-		else
-			ch->end = paintedtime + duration;
-		
+		ch->sfx = ps->sfx;
+		ch->start_time = paintedtime;
+		ch->end = paintedtime + duration + 200;
+		ch->looping = -1;
+		ch->pos = 0;
+
 		if (s_show->value)
 			Com_Printf("S_IssuePlaysound: %s (len %d ms, end %d, loop %d)\n", ch->sfx->name, duration, ch->end, ch->looping);
-		
+
 		Backend_PlaySound(ch);
 	}
-
-	ch->looping = -1;
-	ch->pos = 0;
-	if (sound_started != SS_NOT)
-		ch->end = paintedtime + (sc->length * 1000) / sc->speed;
-	else
-		ch->end = paintedtime + sc->length;
 
 	/* free the playsound */
 	S_FreePlaysound(ps);
@@ -1137,18 +1153,14 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	if (s_show->value)
 		Com_Printf("S_StartSound: %s (vol %.2f, attn %.2f)\n", sfx->name, fvol, attenuation);
 
-	/* A hack to prevent temporary entities generating sounds when the sound
-	   backend is not active and the game is not paused */
-	if (s_active == false)
-	{
-		return;
-	}
-
 	if (!sfx)
 	{
 		return;
 	}
 
+	/* A hack to prevent temporary entities generating sounds when the sound
+	   backend is not active and the game is not paused */
+	/* Stop the stream logic removed as it causes premature cutouts on PC */
 	/* -1 means localized (menu sounds, etc.) */
 	if (entnum != -1)
 	{
@@ -1427,11 +1439,6 @@ S_RawSamples(int samples, int rate, int width,
 		return;
 	}
 
-	if (s_rawend < paintedtime)
-	{
-		s_rawend = paintedtime;
-	}
-
 	if (sound_started != SS_NOT)
 	{
 		Backend_RawSamples(samples, rate, width, channels, data, volume);
@@ -1466,6 +1473,8 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	{
 		playsound_t *ps;
 
+		OGG_Stream();
+
 		/* Fake paintedtime, it's used by some client components */
 		paintedtime = cls.realtime;
 
@@ -1479,6 +1488,7 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 				break; /* no more pending sounds */
 			}
 
+
 			if (ps->begin > paintedtime && ps->entnum != -1)
 			{
 				break;
@@ -1491,6 +1501,8 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 		for (int i = 0; i < MAX_CHANNELS; i++)
 		{
 			channel_t *ch = &channels[i];
+			// Don't steal channels that just started playing (within last 200ms)
+			// This prevents rapid firing sounds from being omitted.
 			if (ch->end <= paintedtime)
 				continue;
 			if (ch->fixed_origin)

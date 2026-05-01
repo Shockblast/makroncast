@@ -2,7 +2,6 @@
 #include "header/local.h"
 #include "../../common/header/zone.h"
 
-#define MINIAUDIO_IMPLEMENTATION
 #include "../../../deps/miniaudio/miniaudio.h"
 
 static qboolean miniaudio_initialized = false;

@@ -378,9 +378,12 @@ R_SetupFrame (void)
 		vrect.x = 0;
 		vrect.y = 0;
 		vrect.width = r_newrefdef.width;
-		vrect.height = r_newrefdef.height / 2;
+		vrect.height = r_newrefdef.height;
 
 		d_viewbuffer = r_warpbuffer;
+		// DC: Clear Z-buffer for the half-height viewport to prevent artifacts
+		if (d_pzbuffer)
+			Mem_Set(d_pzbuffer, 0, vid_buffer_width * (r_newrefdef.height / 2) * sizeof(zpixel_t));
 	}
 	else
 	{
