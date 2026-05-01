@@ -37,9 +37,7 @@
 #include "header/local.h"
 #include "header/vorbis.h"
 
-#ifdef __DREAMCAST__
-#define STB_VORBIS_NO_INTEGER_TYPEDEFS
-#endif
+#define STB_VORBIS_NO_PUSHDATA_API
 #include "header/stb_vorbis.h"
 
 static cvar_t *ogg_pausewithgame;       /* Pause music when the game is paused */
@@ -52,11 +50,9 @@ static int ogg_numbufs;           /* Number of buffers for OpenAL */
 static int ogg_numsamples;        /* Number of sambles read from the current file */
 static int ogg_mapcdtrack;        /* Index of current map cdtrack */
 static ogg_status_t ogg_status;   /* Status indicator. */
-static stb_vorbis *ogg_decoder;   /* Decoder state */
-static qboolean ogg_decoder_open; /* Flag to track if decoder is active */
+static stb_vorbis *ogg_file;      /* Ogg Vorbis file. */
 static qboolean ogg_started;      /* Initialization flag. */
 static qboolean ogg_mutemusic;    /* Mute music */
-static void *ogg_buffer;          /* Memory buffer for current streaming track */
 
 enum { MAX_NUM_OGGTRACKS = 128 };
 static char* ogg_tracks[MAX_NUM_OGGTRACKS];
@@ -201,8 +197,7 @@ OGG_InitTrackList(void)
 				snprintf(fullMusicPath, MAX_OSPATH, "%s/%s", rawPath, musicDir);
 			}
 
-			Com_Printf("OGG_Init: Checking music dir: %s\n", fullMusicPath);
-
+			Com_Printf("OGG: Checking dir: %s\n", fullMusicPath);
 			if(!Sys_IsDir(fullMusicPath))
 			{
 				continue;
@@ -212,12 +207,14 @@ OGG_InitTrackList(void)
 
 			/* the simple case (like before: $mod/music/02.ogg - 11.ogg or whatever) */
 			snprintf(testFileName, MAX_OSPATH, "%s02.ogg", fullMusicPath);
+			Com_Printf("OGG: Testing file: %s\n", testFileName);
 
 			if(Sys_IsFile(testFileName))
 			{
 				int i;
+				Com_Printf("OGG: Found Simple style tracks in %s\n", fullMusicPath);
 
-				ogg_tracks[2] = strdup("music/02.ogg");
+				ogg_tracks[2] = strdup(testFileName);
 
 				for(i = 3; i < MAX_NUM_OGGTRACKS; ++i)
 				{
@@ -225,9 +222,7 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						char relativePath[MAX_OSPATH];
-						snprintf(relativePath, MAX_OSPATH, "music/%02i.ogg", i);
-						ogg_tracks[i] = strdup(relativePath);
+						ogg_tracks[i] = strdup(testFileName);
 						ogg_maxfileindex = i;
 					}
 				}
@@ -238,10 +233,12 @@ OGG_InitTrackList(void)
 			/* the GOG case: music/Track02.ogg to Track21.ogg */
 			snprintf(testFileName, MAX_OSPATH, "%sTrack%02i.ogg",
 				fullMusicPath, getMappedGOGtrack(8, gameType));
+			Com_Printf("OGG: Testing GOG file: %s\n", testFileName);
 
 			if(Sys_IsFile(testFileName))
 			{
 				int i;
+				Com_Printf("OGG: Found GOG style tracks in %s\n", fullMusicPath);
 
 				for(i = 2; i < MAX_NUM_OGGTRACKS; ++i)
 				{
@@ -251,9 +248,7 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						char relativePath[MAX_OSPATH];
-						snprintf(relativePath, MAX_OSPATH, "music/Track%02i.ogg", gogTrack);
-						ogg_tracks[i] = strdup(relativePath);
+						ogg_tracks[i] = strdup(testFileName);
 						ogg_maxfileindex = i;
 					}
 				}
@@ -264,11 +259,12 @@ OGG_InitTrackList(void)
 			/* the ReRelease case: music/track02.ogg to track79.ogg */
 			snprintf(testFileName, MAX_OSPATH, "%strack%02i.ogg",
 				fullMusicPath, getMappedGOGtrack(8, gameType));
+			Com_Printf("OGG: Testing ReRelease file: %s\n", testFileName);
 
 			if(Sys_IsFile(testFileName))
 			{
 				int i;
-				Com_Printf("OGG_Init: Found tracks in %s (ReRelease style)\n", fullMusicPath);
+				Com_Printf("OGG: Found ReRelease style tracks in %s\n", fullMusicPath);
 
 				for(i = 2; i < MAX_NUM_OGGTRACKS; ++i)
 				{
@@ -278,9 +274,7 @@ OGG_InitTrackList(void)
 
 					if(Sys_IsFile(testFileName))
 					{
-						char relativePath[MAX_OSPATH];
-						snprintf(relativePath, MAX_OSPATH, "music/track%02i.ogg", gogTrack);
-						ogg_tracks[i] = strdup(relativePath);
+						ogg_tracks[i] = strdup(testFileName);
 						ogg_maxfileindex = i;
 					}
 				}
@@ -305,32 +299,24 @@ static OGG_Read(void)
 	short samples[4096] = {0};
 	float volume = (ogg_mutemusic == true) ? 0.0f : ogg_volume->value;
 
-	int framesRead;
-	stb_vorbis_info info = stb_vorbis_get_info(ogg_decoder);
-	
-	framesRead = stb_vorbis_get_samples_short_interleaved(ogg_decoder, info.channels, samples, ARRLEN(samples));
+	int read_samples = stb_vorbis_get_samples_short_interleaved(ogg_file, ogg_file->channels, samples,
+		ARRLEN(samples));
 
-	if (framesRead > 0)
+	if (read_samples > 0)
 	{
-		ogg_numsamples += (int)framesRead;
+		ogg_numsamples += read_samples;
 
-		S_RawSamples((int)framesRead, info.sample_rate, sizeof(short), info.channels,
+		S_RawSamples(read_samples, ogg_file->sample_rate, sizeof(short), ogg_file->channels,
 			(byte *)samples, volume);
 	}
 	else
 	{
-		// stb_vorbis returns 0 at end of file or error
 		// We cannot call OGG_Stop() here. It flushes the OpenAL sample
 		// queue, thus about 12 seconds of music are lost. Instead we
 		// just set the OGG state to stop and open a new file. The new
 		// files content is added to the sample queue after the remaining
 		// samples from the old file.
-		if (ogg_decoder_open)
-		{
-			stb_vorbis_close(ogg_decoder);
-			ogg_decoder = NULL;
-			ogg_decoder_open = false;
-		}
+		stb_vorbis_close(ogg_file);
 		ogg_status = STOP;
 		ogg_numbufs = 0;
 		ogg_numsamples = 0;
@@ -372,13 +358,41 @@ OGG_Stream(void)
 
 	if (ogg_status == PLAY)
 	{
-		/* Read that number samples into the buffer, that
-		   were played since the last call to this function.
-		   This keeps the buffer at all times at an "optimal"
-		   fill level. */
-		while (((uint64_t)paintedtime * (int)(s_khz->value * 1000) / 1000) + MAX_RAW_SAMPLES - 2048 > s_rawend)
+#ifdef USE_OPENAL
+		if (sound_started == SS_OAL)
 		{
-			OGG_Read();
+			/* Calculate the number of buffers used
+			   for storing decoded OGG/Vorbis data.
+			   We take the number of active buffers
+			   and add 256. 256 are about 12 seconds
+			   worth of sound, more than enough to
+			   be resilent against underruns. */
+			if (ogg_numbufs == 0 || active_buffers < ogg_numbufs - 256)
+			{
+				ogg_numbufs = active_buffers + 256;
+			}
+
+			/* active_buffers are all active OpenAL buffers,
+			   buffering normal sfx _and_ ogg/vorbis samples. */
+			while (active_buffers <= ogg_numbufs)
+			{
+				OGG_Read();
+			}
+		}
+		else /* using SDL */
+#endif
+		{
+			if (sound_started == SS_SDL)
+			{
+				/* Read that number samples into the buffer, that
+				   were played since the last call to this function.
+				   This keeps the buffer at all times at an "optimal"
+				   fill level. */
+				while (paintedtime + MAX_RAW_SAMPLES - 2048 > s_rawend)
+				{
+					OGG_Read();
+				}
+			}
 		}
 	}
 
@@ -413,8 +427,6 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 	char name[MAX_OSPATH];
 	int trackNo;
 
-	Com_Printf("OGG_PlayTrack: track=%s, cdtrack=%d, immediate=%d\n", track, cdtrack, immediate);
-
 	if (sound_started == SS_NOT)
 	{
 		return; // sound is not initialized
@@ -446,20 +458,23 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 			continue;
 		}
 
-		if (ogg_decoder_open)
+		/* Check running music. */
+		if (ogg_status == PLAY)
 		{
 			OGG_Stop();
 		}
 
-		int error;
-		ogg_decoder = stb_vorbis_open_filename(name, &error, NULL);
-		if (!ogg_decoder)
+		// fclose is not required on error with close_on_free=true
+		ogg_file = stb_vorbis_open_file(f, true, &res, NULL);
+
+		if (res != 0)
 		{
-			continue;
+			Com_Printf("%s: '%s' is not a valid Ogg Vorbis file (error %i).\n",
+				__func__, name, res);
+			return;
 		}
 
 		/* Play file. */
-		ogg_decoder_open = true;
 		ogg_curfile = 0;
 		ogg_numsamples = 0;
 		ogg_status = PLAY;
@@ -593,34 +608,32 @@ OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 		return;
 	}
 
-	if (ogg_decoder_open)
-	{
-		OGG_Stop();
-	}
+	/* Open ogg vorbis file. */
+	FILE* f = Q_fopen(ogg_tracks[trackNo], "rb");
 
-	int size = FS_LoadFile(ogg_tracks[trackNo], &ogg_buffer);
-	if (!ogg_buffer || size <= 0)
+	if (f == NULL)
 	{
-		Com_Printf("%s: could not load file %s for track %d (size: %d).\n",
-			__func__, ogg_tracks[trackNo], trackNo, size);
+		Com_Printf("%s: could not open file %s for track %d: %s.\n",
+			__func__, ogg_tracks[trackNo], trackNo, strerror(errno));
+		ogg_tracks[trackNo] = NULL;
+
 		return;
 	}
 
-	Com_Printf("%s: loaded %s, size: %d bytes.\n", __func__, ogg_tracks[trackNo], size);
+	int res = 0;
 
-	int error;
-	ogg_decoder = stb_vorbis_open_memory(ogg_buffer, size, &error, NULL);
-	if (!ogg_decoder)
+	// fclose is not required on error with close_on_free=true
+	ogg_file = stb_vorbis_open_file(f, true, &res, NULL);
+
+	if (res != 0)
 	{
-		Com_Printf("%s: could not initialize decoder for %s (Track: %d, Error: %d).\n",
-			__func__, ogg_tracks[trackNo], trackNo, error);
-		FS_FreeFile(ogg_buffer);
-		ogg_buffer = NULL;
+		Com_Printf("%s: '%s' is not a valid Ogg Vorbis file (error %i).\n",
+			__func__, ogg_tracks[trackNo], res);
+
 		return;
 	}
 
 	/* Play file. */
-	ogg_decoder_open = true;
 	ogg_curfile = trackNo;
 	ogg_numsamples = 0;
 	ogg_status = PLAY;
@@ -653,13 +666,13 @@ OGG_Info(void)
 	switch (ogg_status)
 	{
 		case PLAY:
-			Com_Printf("State: Playing file %d (%s)\n",
-			           ogg_curfile, ogg_tracks[ogg_curfile]);
+			Com_Printf("State: Playing file %d (%s) at %i samples.\n",
+			           ogg_curfile, ogg_tracks[ogg_curfile], stb_vorbis_get_sample_offset(ogg_file));
 			break;
 
 		case PAUSE:
-			Com_Printf("State: Paused file %d (%s)\n",
-			           ogg_curfile, ogg_tracks[ogg_curfile]);
+			Com_Printf("State: Paused file %d (%s) at %i samples.\n",
+			           ogg_curfile, ogg_tracks[ogg_curfile], stb_vorbis_get_sample_offset(ogg_file));
 			break;
 
 		case STOP:
@@ -682,7 +695,7 @@ OGG_Info(void)
 void
 OGG_Stop(void)
 {
-	if (ogg_status == STOP && !ogg_decoder_open)
+	if (ogg_status == STOP)
 	{
 		return;
 	}
@@ -694,19 +707,7 @@ OGG_Stop(void)
 	}
 #endif
 
-	if (ogg_decoder_open)
-	{
-		stb_vorbis_close(ogg_decoder);
-		ogg_decoder = NULL;
-		ogg_decoder_open = false;
-	}
-
-	if (ogg_buffer)
-	{
-		FS_FreeFile(ogg_buffer);
-		ogg_buffer = NULL;
-	}
-
+	stb_vorbis_close(ogg_file);
 	ogg_status = STOP;
 	ogg_numbufs = 0;
 }
@@ -753,7 +754,7 @@ OGG_HelpMsg(void)
 /*
  * The 'ogg' cmd. Gives some control and information about the playback state.
  */
-void
+static void
 OGG_Cmd(void)
 {
 	if (Cmd_Argc() < 2)
@@ -829,10 +830,7 @@ OGG_RecoverState(void)
 	Cvar_SetValue("ogg_shuffle", 0);
 
 	OGG_PlayTrack(va("%d", ogg_saved_state.curfile), false, true);
-	if (ogg_decoder_open)
-	{
-		stb_vorbis_seek_frame(ogg_decoder, ogg_saved_state.numsamples);
-	}
+	stb_vorbis_seek_frame(ogg_file, ogg_saved_state.numsamples);
 	ogg_numsamples = ogg_saved_state.numsamples;
 
 	Cvar_SetValue("ogg_shuffle", shuffle_state);
@@ -875,9 +873,9 @@ OGG_Init(void)
 	ogg_status = STOP;
 
 	ogg_mapcdtrack = 0;
-	
+
 	OGG_InitTrackList();
-	
+
 	ogg_mutemusic = false;
 	ogg_started = true;
 }
@@ -919,6 +917,7 @@ OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 	void * temp_buffer = NULL;
 	int size = FS_LoadFile(filename, &temp_buffer);
 	short *final_buffer = NULL;
+	stb_vorbis * ogg2wav_file = NULL;
 	int res = 0;
 
 	if (!temp_buffer)
@@ -928,38 +927,54 @@ OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 	}
 
 	/* load vorbis file from memory */
-	int error;
-	stb_vorbis *local_decoder = stb_vorbis_open_memory(temp_buffer, size, &error, NULL);
-	if (local_decoder)
+	ogg2wav_file = stb_vorbis_open_memory(temp_buffer, size, &res, NULL);
+	if (!res && ogg2wav_file->channels > 0)
 	{
-		stb_vorbis_info info_stb = stb_vorbis_get_info(local_decoder);
+		int read_samples = 0;
 
 		/* fill in wav structure */
-		info->rate = info_stb.sample_rate;
+		info->rate = ogg2wav_file->sample_rate;
 		info->width = 2;
-		info->channels = info_stb.channels;
+		info->channels = ogg2wav_file->channels;
 		info->loopstart = -1;
-		
-		int total_samples = stb_vorbis_stream_length_in_samples(local_decoder);
-		info->samples = total_samples * info->channels;
+		/* return length * channels */
+		info->samples = stb_vorbis_stream_length_in_samples(ogg2wav_file) * info->channels;
 		info->dataofs = 0;
 
 		/* alloc memory for uncompressed wav */
 		final_buffer = Z_Malloc(info->samples * sizeof(short));
 
-		/* load samples to buffer */
-		int read_samples = stb_vorbis_get_samples_short_interleaved(local_decoder, info_stb.channels, final_buffer, info->samples);
+		/* load sampleas to buffer */
+		read_samples = stb_vorbis_get_samples_short_interleaved(
+			ogg2wav_file, info->channels, final_buffer,
+			info->samples);
+
 		if (read_samples > 0)
 		{
+			/* fix sample list size*/
+			if ((read_samples * info->channels) != info->samples)
+			{
+				Com_DPrintf("%s: incorrect size: %d != %d\n",
+					filename, info->samples, read_samples * info->channels);
+
+				info->samples = read_samples * info->channels;
+			}
+
+			/* copy to final result */
 			*buffer = final_buffer;
 		}
 		else
 		{
+			/* something is going wrong */
 			Z_Free(final_buffer);
 			final_buffer = NULL;
 		}
 
-		stb_vorbis_close(local_decoder);
+	}
+
+	if (ogg2wav_file)
+	{
+		stb_vorbis_close(ogg2wav_file);
 	}
 
 	FS_FreeFile(temp_buffer);

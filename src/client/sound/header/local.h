@@ -1,12 +1,4 @@
 /*
- * Makroncast - local.h
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Optimized sound definitions for Dreamcast.
- */
-
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -37,7 +29,6 @@
 
 #define MAX_CHANNELS 64
 #define MAX_RAW_SAMPLES 8192
-#define SOUND_LOOPATTENUATE 0.003f
 
 /*
  * Holds one sample with 2 channels
@@ -58,7 +49,10 @@ typedef struct
 	int loopstart;
 	int speed;
 	int width;
-	qboolean is_adpcm;
+#if USE_OPENAL
+	int size;
+	int bufnum;
+#endif
 	int stereo;
 	/* effect length */
 	/* begin<->attack..fade<->end */
@@ -66,15 +60,10 @@ typedef struct
 	int end;
 	int attack;
 	int fade;
-	unsigned long kos_handler; /* KOS sfx handle */
 	/* effect volume */
 	short volume;
-	unsigned int bufnum; /* OpenAL buffer ID */
-	unsigned int size;
 	byte data[1];
 } sfxcache_t;
-
-#define SOUND_FULLVOLUME 256
 
 /*
  * Holds a SFX
@@ -138,20 +127,15 @@ typedef struct
 	int entnum;                 /* to allow overriding a specific sound */
 	int entchannel;
 	vec3_t origin;              /* only use if fixed_origin is set */
-	int start_time;             /* [DC] to prevent premature stealing */
 	vec_t dist_mult;            /* distance multiplier (attenuation/clipK) */
 	int master_vol;             /* 0-255 master volume */
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
 	qboolean autosound;         /* from an entity->sound, cleared each frame */
-	int kos_chn;                /* Track the physical KOS channel */
-	int last_vol;               /* For AICA update throttling */
-	int last_pan;
-	qboolean is_stereo;
-
-	/* OpenAL specific */
-	unsigned int srcnum;
+#if USE_OPENAL
 	int autoframe;
 	float oal_vol;
+	int srcnum;
+#endif
 } channel_t;
 
 /*
@@ -166,7 +150,6 @@ typedef struct
 	int loopstart;
 	int samples;
 	int dataofs; /* chunk starts this many bytes from file start */
-	int format;  /* Makroncast override: Internal format identifier for Yamaha/AICA ADPCM */
 } wavinfo_t;
 
 /*
@@ -175,7 +158,6 @@ typedef struct
 typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
-	SS_KOS,     /* soundsystem started, using hardware AICA */
 	SS_SDL,     /* soundsystem started, using SDL */
 	SS_OAL      /* soundsystem started, using OpenAL */
 } sndstarted_t;
@@ -183,7 +165,6 @@ typedef enum
 /*
  * cvars
  */
-extern cvar_t *s_showchannels;
 extern cvar_t *s_volume;
 extern cvar_t *s_nosound;
 extern cvar_t *s_loadas8bit;
@@ -222,9 +203,6 @@ extern qboolean snd_is_underwater;
  */
 wavinfo_t GetWavinfo(char *name, byte *wav, int wavlength);
 
-/* Reads a raw 4-bit Dreamcast ADPCM dump */
-void S_LoadADPCM(char *name, wavinfo_t *info, void **data);
-
 /*
  * Loads one sample into
  * the cache
@@ -251,30 +229,134 @@ void S_BuildSoundList(int *sounds);
 /* ----------------------------------------------------------------- */
 
 /*
- * Sound Device functions (KOS Hardware AICA)
+ * Initalizes the SDL backend
  */
-qboolean Backend_Init(void);
-void Backend_Shutdown(void);
-void Backend_ClearAudioMemory(void);
+qboolean SDL_BackendInit(void);
 
-sfxcache_t *Backend_LoadSound(sfx_t *s, wavinfo_t *info, byte *data, int len);
-void Backend_FreeSound(sfx_t *s);
+/*
+ * Shuts the SDL backend down
+ */
+void SDL_BackendShutdown(void);
 
-void Backend_PlaySound(channel_t *ch);
-void Backend_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume);
-void Backend_Update(void);
-void Backend_StopAllSounds(void);
-void Backend_StopSound(channel_t *ch);
+/*
+ * Print information about
+ * the SDL backend
+ */
+void SDL_SoundInfo(void);
 
-/* ogg.c */
-void OGG_Init(void);
-void OGG_Shutdown(void);
-void OGG_Stream(void);
-void OGG_Cmd(void);
-void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer);
+/*
+ * Alters start position of
+ * sound playback
+ */
+int  SDL_DriftBeginofs(float);
 
-/* openal.c */
-void AL_UnqueueRawSamples(void);
+/*
+ * Clears all playback buffers
+ */
+void SDL_ClearBuffer(void);
+
+/*
+ * Caches an sample for use
+ * the SDL backend
+ */
+qboolean SDL_Cache(sfx_t *sfx, wavinfo_t *info, byte *data, short volume,
+				 int begin_length, int  end_length,
+				 int attack_length, int fade_length);
+
+/*
+ * Performs all sound calculations
+ * for the SDL backendend and fills
+ * the buffer
+ */
+void SDL_Update(void);
+
+/*
+ * Queues raw samples for
+ * playback
+ */
+void SDL_RawSamples(int samples, int rate, int width,
+		int channels, const byte *data, float volume);
+
+/*
+ * Spartializes a sample
+ */
+void SDL_Spatialize(channel_t *ch);
+
+/* ----------------------------------------------------------------- */
+
+#if USE_OPENAL
+
+ /* Only begin attenuating sound volumes
+    when outside the FULLVOLUME range */
+ #define     SOUND_FULLVOLUME 1.0
+ #define     SOUND_LOOPATTENUATE 0.003
+
+/* number of buffers in flight (needed for ogg) */
+extern int active_buffers;
+
+/*
+ * Informations about the
+ * OpenAL backend
+ */
+void AL_SoundInfo(void);
+
+/* Initializes the OpenAL backend
+ */
+qboolean AL_Init(void);
+
+/*
+ * Shuts the OpenAL backend down
+ */
+void AL_Shutdown(void);
+
+/*
+ * Upload ("cache") one sample
+ * into OpenAL
+ */
+sfxcache_t *AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
+						 int begin_length, int  end_length,
+						 int attack_length, int fade_length);
+
+/*
+ * Deletes one sample from OpenAL
+ */
+void AL_DeleteSfx(sfx_t *s);
+
+/*
+ * Stops playback of a channel
+ */
 void AL_StopChannel(channel_t *ch);
 
+/*
+ * Starts playback of a channel
+ */
+void AL_PlayChannel(channel_t *ch);
+
+/*
+ * Stops playback of all channels
+ */
+void AL_StopAllChannels(void);
+
+/*
+ * Perform caculations and fill
+ * OpenALs buffer
+ */
+void AL_Update(void);
+
+/*
+ * Plays raw samples
+ */
+void AL_RawSamples(int samples, int rate, int width,
+		int channels, const byte *data, float volume);
+
+/*
+ * Unqueues any raw samples
+ * still in flight
+ */
+void AL_UnqueueRawSamples();
+
+void AL_Underwater();
+void AL_Overwater();
+
+#endif /* USE_OPENAL */
 #endif /* CL_SOUND_LOCAL_H */

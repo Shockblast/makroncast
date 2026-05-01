@@ -34,9 +34,7 @@
 
 #include <AL/al.h>
 #include <AL/alc.h>
-#ifdef USE_AL_EFX
 #include <AL/alext.h>
-#endif
 
 #include "../../common/header/common.h"
 #include "../../client/sound/header/local.h"
@@ -234,10 +232,9 @@ QAL_RecoverLostDevice()
 
 	if (discoCount == 0)
 	{
-		ALCint connected = ALC_TRUE;
-#ifdef ALC_CONNECTED
+		ALCint connected;
 		qalcGetIntegerv(device, ALC_CONNECTED, 1, &connected);
-#endif
+
 		if (!connected)
 		{
 			discoCount++;

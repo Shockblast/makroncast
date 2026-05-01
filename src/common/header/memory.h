@@ -117,7 +117,7 @@ size_t Hunk_End_f(void);
 /*
  * Statistics
  */
-#define Mem_Check(msg)					Mem_Stats() // Map to stats for now
+#define Mem_Check(msg)					Mem_Check(msg)
 void Mem_Analyze_f(void);
 
 /*

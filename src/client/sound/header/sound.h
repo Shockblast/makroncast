@@ -1,12 +1,4 @@
 /*
- * Makroncast - sound.h
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Public sound API for the Makroncast engine.
- */
-
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -48,7 +40,7 @@ void S_StartSound(vec3_t origin, int entnum, int entchannel,
 		struct sfx_s *sfx, float fvol, float attenuation,
 		float timeofs);
 
-void S_StartLocalSound(const char *sound);
+void S_StartLocalSound(char *sound);
 void S_RawSamples(int samples, int rate, int width, int channels,
 		const byte *data, float volume);
 void S_StopAllSounds(void);
@@ -65,9 +57,5 @@ void GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org);
 qboolean GetBSPEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org);
 void CL_GetEntitySoundVelocity(int ent, vec3_t vel);
 void CL_GetViewVelocity(vec3_t vel);
-
-void S_DrawChannelMetrics(void);
-int S_GetSoundRamStats(void);
-void S_FreeAllSounds(void);
 
 #endif

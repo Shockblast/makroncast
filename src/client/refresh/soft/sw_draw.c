@@ -98,6 +98,9 @@ RE_Draw_CharScaled(int x, int y, int c, float scale)
 	if ( ( y + 8 ) > vid_buffer_height )	// status text was missing in sw...
 		return;
 
+	if (x < 0 || (x + 8 * iscale) > vid_buffer_width)
+		return;
+
 	row = c>>4;
 	col = c&15;
 

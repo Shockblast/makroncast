@@ -535,36 +535,35 @@ RE_Init(void)
 	{
 		byte *temp_cmap = NULL;
 		byte *temp_pal = NULL;
-		int bpp;
+		int width, height, bpp;
+		size_t size;
 
-		/* Step 1: Initialize global palette format caches (pal_base, pal_rgb565, etc) */
+		/* Step 1: Initialize global palette format caches */
 		Palette_Init();
 
-		/* Step 2: Extract just the colormap part from the PCX for software uses */
-		LoadPCX("pics/colormap.pcx", &temp_cmap, &temp_pal, NULL, NULL, &bpp);
+		/* Step 2: Load colormap image */
+		LoadPCX("pics/colormap.pcx", &temp_cmap, &temp_pal, &width, &height, &bpp);
 
 		if (!temp_cmap)
 		{
-			ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't load colormap.pcx");
-		}
-		
-		// Only allocate once from Zone (TAG_RENDERER) to avoid leaks
-		if ( !vid_colormap )
-		{
-			// Allocate 16KB (colormap) + 64KB (alphamap) to ensure safe access
-			vid_colormap = Mem_AllocTagged(MEM_KB(16) + MEM_KB(64), TAG_RENDERER);
-			if (!vid_colormap)
-				ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't allocate vid_colormap/alphamap");
+			ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't load pics/colormap.pcx");
 		}
 
-		Mem_Copy(vid_colormap, temp_cmap, MEM_KB(16));
-		vid_alphamap = vid_colormap + MEM_KB(16);
+		size = width * height;
+		DC_Debug("RE_Init: Loaded colormap (%ix%i, %zu bytes)\n", width, height, size);
+		
+		if ( !vid_colormap )
+		{
+			// Allocate enough for colormap + 64KB for alphamap
+			vid_colormap = Mem_AllocTagged(size + MEM_KB(64), TAG_RENDERER);
+		}
+
+		Mem_Copy(vid_colormap, temp_cmap, size);
+		vid_alphamap = vid_colormap + size;
 		R_InitAlphaMap();
 		
 		Z_Free(temp_cmap);
-		if (temp_pal) {
-			Z_Free(temp_pal);
-		}
+		if (temp_pal) Z_Free(temp_pal);
 	}
 	R_InitLightingLUTs();
 
@@ -2659,6 +2658,8 @@ SWimp_CreateRender(int width, int height)
 	sintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 	intsintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 	blanktable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
+	
+	Mem_Check("After Tables Alloc");
 
 	if (width >= 2048) {
 		shift_size = 18;
@@ -2667,9 +2668,11 @@ SWimp_CreateRender(int width, int height)
 	}
 
 	R_InitTurb(width);
+	Mem_Check("After R_InitTurb");
 
 	newedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
 	removeedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
+	Mem_Check("After Edges Alloc");
 
 	warp_rowptr = Mem_AllocTagged((height + AMP2 * 2) * sizeof(byte *), TAG_FRAMEBUFFER);
 	warp_column = Mem_AllocTagged((width+AMP2*2) * sizeof(int), TAG_FRAMEBUFFER);

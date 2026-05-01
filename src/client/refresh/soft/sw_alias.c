@@ -905,9 +905,9 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	R_AliasSetUpLerpData(currententity, s_pmdl, currententity->backlerp);
 
 	if (currententity->flags & RF_DEPTHHACK)
-		s_ziscale = (float)Z_PREC_ENTITIES * (float)SHIFT16XYZ_MULT * 3.0;
+		s_ziscale = ((float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT / 256.0) * 3.0;
 	else
-		s_ziscale = (float)Z_PREC_ENTITIES * (float)SHIFT16XYZ_MULT;
+		s_ziscale = (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT / 256.0;
 
 	R_AliasPreparePoints(currententity, finalverts, finalverts_max);
 

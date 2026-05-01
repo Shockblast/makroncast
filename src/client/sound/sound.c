@@ -1,12 +1,4 @@
 /*
- * Makroncast - sound.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Optimized sound engine for Dreamcast.
- */
-
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -38,7 +30,8 @@
 
 #include "../header/client.h"
 #include "header/local.h"
-#include "vorbis.h"
+#include "header/qal.h"
+#include "header/vorbis.h"
 
 /* During registration it is possible to have more sounds
    than could actually be referenced during gameplay,
@@ -69,7 +62,6 @@ static playsound_t s_playsounds[MAX_PLAYSOUNDS];
 static playsound_t s_freeplays;
 playsound_t s_pendingplays;
 
-cvar_t *s_showchannels;
 cvar_t *s_volume;
 cvar_t *s_testsound;
 cvar_t *s_loadas8bit;
@@ -126,12 +118,17 @@ S_IsShortSilence(const wavinfo_t* info, const void* raw_data)
 	if (info->width == 1)
 	{
 		/* Unsigned 8-bit audio data. */
-		const unsigned char* samples = (const unsigned char*)raw_data;
-		const int sample_count = info->samples;
 
-		for (int i = 0; i < sample_count; ++i)
+		const unsigned char* samples = (const unsigned char*)raw_data;
+		const int sample_count = info->samples * info->width;
+
+		int i;
+
+		for (i = 0; i < sample_count; ++i)
 		{
-			if (abs((int)samples[i] - 128) > S_MIN_ABS_AMP_8_TO_TREAT_AS_SILENCE)
+			const int sample = samples[i] - 0x80;
+
+			if (abs(sample) > S_MIN_ABS_AMP_8_TO_TREAT_AS_SILENCE)
 			{
 				return false;
 			}
@@ -140,16 +137,26 @@ S_IsShortSilence(const wavinfo_t* info, const void* raw_data)
 	else if (info->width == 2)
 	{
 		/* Signed 16-bit audio data. */
-		const short* samples = (const short*)raw_data;
-		const int sample_count = info->samples;
 
-		for (int i = 0; i < sample_count; ++i)
+		const short* samples = (const short*)raw_data;
+		const int sample_count = info->samples * info->width;
+
+		int i;
+
+		for (i = 0; i < sample_count; ++i)
 		{
-			if (abs(LittleShort(samples[i])) > S_MIN_ABS_AMP_16_TO_TREAT_AS_SILENCE)
+			const int sample = LittleShort(samples[i]);
+
+			if (abs(sample) > S_MIN_ABS_AMP_16_TO_TREAT_AS_SILENCE)
 			{
 				return false;
 			}
 		}
+	}
+	else
+	{
+		/* Unsupported bit depth. */
+		return false;
 	}
 
 	return true;
@@ -427,71 +434,6 @@ S_GetStatistics(const byte *data, int sound_length, int width, int channels,
 	}
 }
 
-/* ====================================================================
- * YAMAHA ADPCM ENCODER 
- * Restored from Makroncast v3 as an optional on-the-fly encoder.
- * ==================================================================== */
-static const int adpcm_step_table[89] = {
-	7, 8, 9, 10, 11, 12, 13, 14, 16, 17,
-	19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
-	50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
-	130, 143, 157, 173, 190, 209, 230, 253, 279, 307,
-	337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
-	876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
-	2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
-	5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
-	15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
-};
-
-static const int adpcm_index_table[16] = {
-	-1, -1, -1, -1, 2, 4, 6, 8,
-	-1, -1, -1, -1, 2, 4, 6, 8
-};
-
-static int encode_adpcm_sample(short sample, int *signal, int *step_index) {
-	int diff, step, nibble;
-	int new_signal;
-	
-	step = adpcm_step_table[*step_index];
-	
-	/* Calculate diff and encode nibble */
-	diff = sample - *signal;
-	nibble = 0;
-	if (diff < 0) {
-		nibble = 8;
-		diff = -diff;
-	}
-	
-	if (diff >= step) { nibble |= 4; diff -= step; }
-	if (diff >= (step >> 1)) { nibble |= 2; diff -= (step >> 1); }
-	if (diff >= (step >> 2)) { nibble |= 1; }
-	
-	/* Update step and signal for next iteration */
-	step = adpcm_step_table[*step_index]; // Original step
-	
-	diff = step >> 3;
-	if (nibble & 4) diff += step;
-	if (nibble & 2) diff += step >> 1;
-	if (nibble & 1) diff += step >> 2;
-	
-	if (nibble & 8) new_signal = *signal - diff;
-	else new_signal = *signal + diff;
-	
-	/* Clamp the signal */
-	if (new_signal > 32767) new_signal = 32767;
-	else if (new_signal < -32768) new_signal = -32768;
-	
-	*signal = new_signal;
-	
-	/* Update step index */
-	*step_index += adpcm_index_table[nibble];
-	if (*step_index < 0) *step_index = 0;
-	else if (*step_index > 88) *step_index = 88;
-	
-	return nibble;
-}
-/* ==================================================================== */
-
 /*
  * Loads one sample into memory
  */
@@ -544,16 +486,7 @@ S_LoadSound(sfx_t *s)
 
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
 
-	if (!data)
-	{
-		/* Native .adpcm load for pre-compressed AICA format */
-		char adpcm_name[MAX_QPATH];
-		COM_StripExtension(namebuffer, adpcm_name);
-		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
-		S_LoadADPCM(adpcm_name, &info, (void **)&data);
-	}
-
-	/* Fallback: Standard .wav loader (PCM) */
+	// can't load ogg file
 	if (!data)
 	{
 		int size = FS_LoadFile(namebuffer, (void **)&data);
@@ -567,7 +500,7 @@ S_LoadSound(sfx_t *s)
 	if (!data)
 	{
 		s->cache = NULL;
-		Com_Printf("S_LoadSound: Couldn't load %s\n", namebuffer);
+		Com_DPrintf("Couldn't load %s\n", namebuffer);
 		return NULL;
 	}
 
@@ -595,20 +528,30 @@ S_LoadSound(sfx_t *s)
 		info.width, info.channels, sound_volume, &begin_length, &end_length,
 		&attack_length, &fade_length);
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		s_active = true;
-		sc = Backend_LoadSound(s, &info, data + info.dataofs, info.samples * (info.width * info.channels));
-		if (!sc)
+		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
+						  begin_length, end_length,
+						  attack_length, fade_length);
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
 		{
-			Com_Printf("Backend_LoadSound failed for %s\n", s->name);
-			FS_FreeFile(data);
-			return NULL;
+			if (!SDL_Cache(s, &info, data + info.dataofs, sound_volume,
+						  begin_length, end_length,
+						  attack_length, fade_length))
+			{
+				Com_Printf("Pansen!\n");
+				FS_FreeFile(data);
+				return NULL;
+			}
 		}
 	}
 
 	FS_FreeFile(data);
-	s->cache = sc; // Store in cache for future use
 	return sc;
 }
 
@@ -686,7 +629,7 @@ S_FindOrCreateSfx(const char *name)
 	}
 
 	sfx->truename = NULL;
-	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
+	strcpy(sfx->name, name);
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
 
@@ -720,7 +663,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
-	Q_strlcpy(sfx->truename, truename, strlen(truename) + 1);
+	strcpy(sfx->truename, truename);
 
 	return sfx;
 }
@@ -810,32 +753,57 @@ S_RegisterSexedSound(const entity_state_t *ent, const char *base)
 	char model[MAX_QPATH];
 	char sexedFilename[MAX_QPATH];
 	char *cs;
-	int n = ent->number;
+	int n;
+
+	/* determine what model the client is using */
+	n = ent->number;
 
 	if (n > 0 && n <= CL_MaxClients())
+	{
 		cs = cl.configstrings[CS_PLAYERSKINS + n - 1];
+	}
 	else
+	{
+		Com_Printf("%s: non-player entity %i playing sexed sound: %s\n",
+			__func__, n, base);
+
 		cs = NULL;
+	}
 
 	GetModelName(cs, model, sizeof(model));
 
+	/* if we can't figure it out, they're male */
 	if (!model[0])
+	{
 		strcpy(model, "male");
+	}
 
-	/* check model-specific sound */
-	Com_sprintf(sexedFilename, sizeof(sexedFilename), "#players/%s/%s", model, base + 1);
+	/* see if we already know of the model specific sound */
+	Com_sprintf(sexedFilename, sizeof(sexedFilename),
+			"#players/%s/%s", model, base + 1);
+
 	sfx = S_GetSfxByName(sexedFilename);
 
 	if (!sfx)
 	{
-		int len = FS_LoadFile(&sexedFilename[1], NULL);
+		int len;
+
+		/* no, so see if it exists */
+		len = FS_LoadFile(&sexedFilename[1], NULL);
+
 		if (len != -1)
+		{
+			/* yes, close the file and register it */
 			sfx = S_RegisterSound(sexedFilename);
+		}
 		else
 		{
-			/* Fallback to default male sound */
 			char maleFilename[MAX_QPATH];
-			Com_sprintf(maleFilename, sizeof(maleFilename), "player/male/%s", base + 1);
+
+			/* no, revert to the male sound in the pak0.pak */
+			Com_sprintf(maleFilename, sizeof(maleFilename),
+					"player/male/%s", base + 1);
+
 			sfx = S_AliasName(sexedFilename, maleFilename);
 		}
 	}
@@ -935,63 +903,62 @@ S_EndRegistration(void)
 channel_t *
 S_PickChannel(int entnum, int entchannel)
 {
-	int i;
-
-	if (entchannel < 0)
-		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
-
+	int ch_idx;
+	int first_to_die;
+	int life_left;
 	channel_t *ch;
 
-	// 1. Check if the same entity/channel is already playing, if so, override it
-	if (entchannel != 0) {
-		for (i = 0; i < MAX_CHANNELS; i++) {
-			if (channels[i].entnum == entnum && channels[i].entchannel == entchannel) {
-				ch = &channels[i];
-				goto got_channel;
-			}
+	if (entchannel < 0)
+	{
+		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
+	}
+
+	/* Check for replacement sound, or find the best one to replace */
+	first_to_die = -1;
+	life_left = 0x7fffffff;
+
+	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++)
+	{
+		/* channel 0 never overrides */
+		if ((entchannel != 0) &&
+			(channels[ch_idx].entnum == entnum) &&
+			(channels[ch_idx].entchannel == entchannel))
+		{
+			/* always override sound from same entity */
+			first_to_die = ch_idx;
+			break;
+		}
+
+		/* don't let monster sounds override player sounds */
+		if ((channels[ch_idx].entnum == cl.playernum + 1) &&
+			(entnum != cl.playernum + 1) && channels[ch_idx].sfx)
+		{
+			continue;
+		}
+
+		if (channels[ch_idx].end - paintedtime < life_left)
+		{
+			life_left = channels[ch_idx].end - paintedtime;
+			first_to_die = ch_idx;
 		}
 	}
 
-	// 2. Find a free channel (one that has finished playing)
-	for (i = 0; i < MAX_CHANNELS; i++) {
-		if (channels[i].end <= paintedtime) {
-			ch = &channels[i];
-			goto got_channel;
-		}
-	}
-
-	// 3. No free channels, kick the one that finishes earliest (the "oldest")
-	// BUT protect channels that just started playing (200ms protection)
-	int first_to_die = -1;
-	for (i = 0; i < MAX_CHANNELS; i++) {
-		if (paintedtime - channels[i].start_time < 200) continue; 
-		if (first_to_die == -1 || channels[i].end < channels[first_to_die].end) {
-			first_to_die = i;
-		}
-	}
-	
 	if (first_to_die == -1)
 	{
-		// All channels are protected, find the one that has been playing the longest
-		first_to_die = 0;
-		for (i = 1; i < MAX_CHANNELS; i++) {
-			if (channels[i].start_time < channels[first_to_die].start_time) {
-				first_to_die = i;
-			}
-		}
+		return NULL;
 	}
+
 	ch = &channels[first_to_die];
 
-got_channel:
-	ch->sfx = NULL;
-	ch->entnum = entnum;
-	ch->entchannel = entchannel;
-	ch->looping = -1;
-	ch->pos = 0;
-	ch->end = 0x7FFFFFFF; // Mark as busy until S_IssuePlaysound sets real end
-	ch->start_time = paintedtime; 
-	ch->autosound = false;
-	
+#if USE_OPENAL
+	if ((sound_started == SS_OAL) && ch->sfx)
+	{
+		/* Make sure the channel is dead */
+		AL_StopChannel(ch);
+	}
+#endif
+
+	memset(ch, 0, sizeof(*ch));
 	return ch;
 }
 
@@ -1052,11 +1019,9 @@ S_IssuePlaysound(playsound_t *ps)
 		return;
 	}
 
-	Com_DPrintf("S_IssuePlaysound: %s (time %d)\n", ps->sfx->name, ps->begin);
-
 	if (s_show->value)
 	{
-		Com_Printf("Issue %i (state %d)\n", ps->begin, sound_started);
+		Com_Printf("Issue %i\n", ps->begin);
 	}
 
 	if (s_ps_sorting->value == 3 && ps->sfx->is_silenced_muzzle_flash)
@@ -1079,7 +1044,6 @@ S_IssuePlaysound(playsound_t *ps)
 	if (!sc)
 	{
 		Com_Printf("S_IssuePlaysound: couldn't load %s\n", ps->sfx->name);
-		ch->end = 0; // Release the channel!
 		S_FreePlaysound(ps);
 		return;
 	}
@@ -1101,27 +1065,25 @@ S_IssuePlaysound(playsound_t *ps)
 	VectorCopy(ps->origin, ch->origin);
 	ch->fixed_origin = ps->fixed_origin;
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		ch->master_vol = (int)ps->volume;
-		int duration = (sc->length * 1000) / sc->speed;
-		
-		// Force loop to -1 for now to prevent accidental "zombie" sounds from WAV headers
-		// Quake 2 ambient loops should be handled by a different mechanism.
-		ch->looping = -1; 
-		if (ch->looping != -1)
-			ch->end = 0x7FFFFFFF;
-		ch->sfx = ps->sfx;
-		ch->start_time = paintedtime;
-		ch->end = paintedtime + duration + 200;
-		ch->looping = -1;
-		ch->pos = 0;
-
-		if (s_show->value)
-			Com_Printf("S_IssuePlaysound: %s (len %d ms, end %d, loop %d)\n", ch->sfx->name, duration, ch->end, ch->looping);
-
-		Backend_PlaySound(ch);
+		/* This is clamped to 1.0 in AL_PlayChannel() */
+		ch->oal_vol = ps->volume * (s_volume->value);
+		AL_PlayChannel(ch);
 	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
+		{
+			ch->master_vol = (int)ps->volume;
+			SDL_Spatialize(ch);
+		}
+	}
+
+	ch->pos = 0;
+	ch->end = paintedtime + sc->length;
 
 	/* free the playsound */
 	S_FreePlaysound(ps);
@@ -1145,38 +1107,31 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 		return;
 	}
 
-	if (!sfx)
-	{
-		return;
-	}
-
-	if (s_show->value)
-		Com_Printf("S_StartSound: %s (vol %.2f, attn %.2f)\n", sfx->name, fvol, attenuation);
-
-	if (!sfx)
-	{
-		return;
-	}
-
 	/* A hack to prevent temporary entities generating sounds when the sound
 	   backend is not active and the game is not paused */
-	/* Stop the stream logic removed as it causes premature cutouts on PC */
-	/* -1 means localized (menu sounds, etc.) */
-	if (entnum != -1)
+	if (s_active == false)
 	{
-		if ((entnum < 0) || (entnum >= cl_numentities))
+	    return;
+	}
+
+	if (!sfx)
+	{
+		return;
+	}
+
+	/* -1 means localized (menu sounds, etc.) */
+	if ((entnum < -1) || (entnum >= cl_numentities))
+	{
+		return;
+	}
+
+	if (sfx->name[0] == '*')
+	{
+		sfx = S_RegisterSexedSound(&cl_entities[entnum].current, sfx->name);
+
+		if (!sfx)
 		{
 			return;
-		}
-
-		if (sfx->name[0] == '*')
-		{
-			sfx = S_RegisterSexedSound(&cl_entities[entnum - 1].current, sfx->name);
-
-			if (!sfx)
-			{
-				return;
-			}
 		}
 	}
 
@@ -1287,6 +1242,14 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 				effect_duration /= 2;
 			}
 
+			// The following may be ugly: cache length in SDL is much, much bigger
+			// than the one in OpenAL, so much that it's definitely not in ms.
+			// If that changes in the future, this must be removed.
+			if (sound_started == SS_SDL)
+			{
+				effect_duration /= 45;
+			}
+
 			effect_volume = sfx->cache->volume;
 		}
 
@@ -1299,8 +1262,21 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	ps->attenuation = attenuation;
 	ps->sfx = sfx;
 
-	ps->begin = paintedtime + timeofs * 1000;
-	ps->volume = fvol * 255;
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
+	{
+		ps->begin = paintedtime + timeofs * 1000;
+		ps->volume = fvol;
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
+		{
+			ps->begin = SDL_DriftBeginofs(timeofs);
+			ps->volume = fvol * 255;
+		}
+	}
 
 	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
 
@@ -1335,12 +1311,18 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 
 	ps->next = sort;
 	ps->prev = sort->prev;
+
 	ps->next->prev = ps;
 	ps->prev->next = ps;
 }
 
+/*
+ * Plays a sound when we're not
+ * in a level. Used by the menu
+ * system.
+ */
 void
-S_StartLocalSound(const char *s)
+S_StartLocalSound(char *sound)
 {
 	sfx_t *sfx;
 
@@ -1349,14 +1331,15 @@ S_StartLocalSound(const char *s)
 		return;
 	}
 
-	if (s_show->value)
-		Com_Printf("S_StartLocalSound: %s\n", s);
+	sfx = S_RegisterSound(sound);
 
-	sfx = S_RegisterSound(s);
-	if (sfx)
+	if (!sfx)
 	{
-		S_StartSound(NULL, -1, 0, sfx, 1.0f, 1.0f, 0.0f);
+		Com_Printf("%s: can't cache %s\n", __func__, sound);
+		return;
 	}
+
+	S_StartSound(NULL, -1, 0, sfx, 1, 1, 0);
 }
 
 /*
@@ -1385,9 +1368,18 @@ S_StopAllSounds(void)
 		s_playsounds[i].next->prev = &s_playsounds[i];
 	}
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		Backend_StopAllSounds();
+		AL_StopAllChannels();
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
+		{
+			SDL_ClearBuffer();
+		}
 	}
 
 	/* clear all the channels */
@@ -1439,9 +1431,23 @@ S_RawSamples(int samples, int rate, int width,
 		return;
 	}
 
-	if (sound_started != SS_NOT)
+	if (s_rawend < paintedtime)
 	{
-		Backend_RawSamples(samples, rate, width, channels, data, volume);
+		s_rawend = paintedtime;
+	}
+
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
+	{
+		AL_RawSamples(samples, rate, width, channels, data, volume);
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
+		{
+			SDL_RawSamples(samples, rate, width, channels, data, volume);
+		}
 	}
 }
 
@@ -1461,7 +1467,7 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 
 	if (s_active == false)
 	{
-		return;
+	    return;
 	}
 
 	VectorCopy(origin, listener_origin);
@@ -1469,48 +1475,18 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	VectorCopy(right, listener_right);
 	VectorCopy(up, listener_up);
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		playsound_t *ps;
-
-		OGG_Stream();
-
-		/* Fake paintedtime, it's used by some client components */
-		paintedtime = cls.realtime;
-
-		/* start any playsounds */
-		while (1)
+		AL_Update();
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
 		{
-			ps = s_pendingplays.next;
-
-			if (ps == &s_pendingplays)
-			{
-				break; /* no more pending sounds */
-			}
-
-
-			if (ps->begin > paintedtime && ps->entnum != -1)
-			{
-				break;
-			}
-
-			S_IssuePlaysound(ps);
+			SDL_Update();
 		}
-
-		/* update entity origins */
-		for (int i = 0; i < MAX_CHANNELS; i++)
-		{
-			channel_t *ch = &channels[i];
-			// Don't steal channels that just started playing (within last 200ms)
-			// This prevents rapid firing sounds from being omitted.
-			if (ch->end <= paintedtime)
-				continue;
-			if (ch->fixed_origin)
-				continue;
-			GetEntitySoundOrigin(ch->entnum, listener_origin, ch->origin);
-		}
-
-		Backend_Update();
 	}
 }
 
@@ -1634,9 +1610,15 @@ S_SoundInfo_f(void)
 		return;
 	}
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		Com_Printf("Sound System: KOS Hardare (Yamaha AICA)\n");
+		QAL_SoundInfo();
+	}
+	else
+#endif
+	{
+		SDL_SoundInfo();
 	}
 }
 
@@ -1649,7 +1631,7 @@ void S_Activate(qboolean active)
 
 	if (active == false)
 	{
-		S_StopAllSounds();
+	    S_StopAllSounds();
 	}
 }
 
@@ -1670,18 +1652,10 @@ S_Init(void)
 	{
 		Com_Printf("Not initializing.\n");
 		Com_Printf("------------------------------------\n\n");
-		
-		/* Proxy Fix: Yamagi's OGG_SaveState() unconditionally dereferences
-		   ogg_enabled during a snd_restart. If sound was completely disabled
-		   at startup, OGG_Init() is never called, leaving ogg_enabled as NULL,
-		   resulting in a crash. By initializing it here, we prevent the crash. */
-		OGG_Init();
-		
 		return;
 	}
 
 	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
-	s_showchannels = Cvar_Get("s_showchannels", "0", 0);
 	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
 	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
 	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
@@ -1703,15 +1677,25 @@ S_Init(void)
 	Cmd_AddCommand("soundlist", S_SoundList);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-	if (Backend_Init())
+#if USE_OPENAL
+	cv = Cvar_Get("s_openal", "1", CVAR_ARCHIVE);
+
+	if (cv->value && AL_Init())
 	{
-		memset(channels, 0, sizeof(channels));
-		sound_started = SS_KOS;
+		sound_started = SS_OAL;
 	}
 	else
+#endif
 	{
-		sound_started = SS_NOT;
-		return;
+		if (SDL_BackendInit())
+		{
+			sound_started = SS_SDL;
+		}
+		else
+		{
+			sound_started = SS_NOT;
+			return;
+		}
 	}
 
 	num_sfx = 0;
@@ -1753,12 +1737,14 @@ S_Shutdown(void)
 			continue;
 		}
 
-		if (sound_started != SS_NOT)
+#if USE_OPENAL
+		if (sound_started == SS_OAL)
 		{
-			Backend_FreeSound(sfx);
+			AL_DeleteSfx(sfx);
 		}
+#endif
 
-		if (sfx->cache && sound_started != SS_KOS)
+		if (sfx->cache)
 		{
 			Z_Free(sfx->cache);
 		}
@@ -1772,9 +1758,18 @@ S_Shutdown(void)
 	memset(known_sfx, 0, sizeof(known_sfx));
 	num_sfx = 0;
 
-	if (sound_started != SS_NOT)
+#if USE_OPENAL
+	if (sound_started == SS_OAL)
 	{
-		Backend_Shutdown();
+		AL_Shutdown();
+	}
+	else
+#endif
+	{
+		if (sound_started == SS_SDL)
+		{
+			SDL_BackendShutdown();
+		}
 	}
 
 	sound_started = SS_NOT;
@@ -1802,12 +1797,12 @@ GetBSPEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 	vec3_t amin, amax;
 	int mi;
 
-	if ((ent <= 0) || (ent > cl_numentities))
+	if ((ent < 0) || (ent >= cl_numentities))
 	{
 		return false;
 	}
 
-	old = &cl_entities[ent - 1];
+	old = &cl_entities[ent];
 
 	mi = old->current.modelindex;
 	cm = (mi > 0 && mi < MAX_MODELS) ? cl.model_clip[mi] : NULL;
@@ -1857,19 +1852,28 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 {
 	vec_t *lerp_origin;
 
-	/* Special case for the player: use the predicted/view origin */
-	if (ent == cl.playernum + 1)
-	{
-		VectorCopy(cl.refdef.vieworg, org);
-		return;
-	}
-
 	if (!GetBSPEntitySoundOrigin(ent, listener_org, org))
 	{
-		lerp_origin = ((ent > 0) && (ent <= cl_numentities)) ?
-			cl_entities[ent - 1].lerp_origin : vec3_origin;
+		lerp_origin = ((ent >= 0) && (ent < cl_numentities)) ?
+			cl_entities[ent].lerp_origin : vec3_origin;
 
 		VectorCopy(lerp_origin, org);
 	}
 }
 
+
+size_t S_GetSoundRamStats(void)
+{
+	return 0;
+}
+
+/* SDL Backend Stubs (Removed) */
+qboolean SDL_BackendInit(void) { return false; }
+void SDL_BackendShutdown(void) { }
+void SDL_Update(void) { }
+void SDL_Spatialize(channel_t *ch) { (void)ch; }
+void SDL_ClearBuffer(void) { }
+void SDL_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume) { (void)samples; (void)rate; (void)width; (void)channels; (void)data; (void)volume; }
+void SDL_SoundInfo(void) { }
+int  SDL_DriftBeginofs(float f) { (void)f; return 0; }
+qboolean SDL_Cache(sfx_t *sfx, wavinfo_t *info, byte *data, short volume, int begin_length, int end_length, int attack_length, int fade_length) { (void)sfx; (void)info; (void)data; (void)volume; (void)begin_length; (void)end_length; (void)attack_length; (void)fade_length; return false; }

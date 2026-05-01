@@ -688,22 +688,27 @@ R_InitImages (void)
 	DC_Debug("%s: Allocating image and colormap tables from globals_island\n", __func__);
 	
 	/* All global tables go to ZONE because they persist across levels or are freed manually */
-	r_images = Mem_AllocTagged(sizeof(image_t) * MAX_RIMAGES, TAG_RENDERER);
-	vid_colormap_pre_r = Mem_AllocTagged(16384, TAG_RENDERER);
-	vid_colormap_pre_g = Mem_AllocTagged(16384, TAG_RENDERER);
-	vid_colormap_pre_b = Mem_AllocTagged(16384, TAG_RENDERER);
-	vid_colormap_combined = Mem_AllocTagged(16384 * 2, TAG_RENDERER);
-	vid_intensity_table = Mem_AllocTagged(64, TAG_RENDERER);
+	size_t r_images_size = sizeof(image_t) * MAX_RIMAGES;
+	size_t pre_size = 81920;
+	size_t combined_size = 81920 * 2;
+	size_t intensity_size = 256;
 	
-	if (!r_images || !vid_colormap_pre_r || !vid_colormap_combined || !vid_intensity_table)
+	size_t total_size = r_images_size + (pre_size * 3) + combined_size + intensity_size;
+	
+	/* Allocate everything in a single block to avoid Mem_FreeTag coalescing crashes */
+	byte *big_block = Mem_AllocTagged(total_size, TAG_RENDERER);
+	
+	if (!big_block)
 		Sys_Error("R_InitImages: Failed to allocate global tables");
 
-	Mem_Zero(r_images, sizeof(image_t) * MAX_RIMAGES);
-	Mem_Zero(vid_colormap_pre_r, 16384);
-	Mem_Zero(vid_colormap_pre_g, 16384);
-	Mem_Zero(vid_colormap_pre_b, 16384);
-	Mem_Zero(vid_colormap_combined, 16384 * 2);
-	Mem_Zero(vid_intensity_table, 64);
+	Mem_Zero(big_block, total_size);
+
+	r_images = (image_t *)big_block;
+	vid_colormap_pre_r = big_block + r_images_size;
+	vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
+	vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
+	vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
+	vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
 	
 	image_max = MAX_RIMAGES;
 	registration_sequence = 1;
@@ -921,19 +926,16 @@ void
 R_InitLightingLUTs(void)
 {
 	int i;
-	// vid_colormap tiene un tamaño de 64 grades * 256 indices = 16384
-	for (i = 0; i < 16384; i++)
+	// [DC] colormap has up to 320 grades * 256 indices = 81920
+	for (i = 0; i < 81920; i++)
 	{
 		int pix_idx = vid_colormap[i];
 		uint32_t color = pal_base[pix_idx];
 
-		// Extraer componentes R,G,B del color
 		int r = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
 		int g = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
 		int b = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 
-		// Convert to 5-5-5 format offsets for our 32KB table (15-bit)
-		// Table indexed as: R(5) | G(5)<<5 | B(5)<<10
 		vid_colormap_pre_r[i] = (r >> 3) & 31;
 		vid_colormap_pre_g[i] = (g >> 3) & 31;
 		vid_colormap_pre_b[i] = (b >> 3) & 31;
@@ -943,11 +945,9 @@ R_InitLightingLUTs(void)
 		                           (vid_colormap_pre_b[i] << 10);
 	}
 
-	// Initialize the intensity table for the new ALU-based lighting
-	// Grade 0 = Full Bright (255), Grade 63 = Dark (approx 0)
-	for (i = 0; i < 64; i++)
+	for (i = 0; i < 256; i++)
 	{
-		int intensity = 255 - (i * 4);
+		int intensity = 255 - i;
 		if (intensity < 0) intensity = 0;
 		vid_intensity_table[i] = (byte)intensity;
 	}

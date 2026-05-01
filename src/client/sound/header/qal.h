@@ -33,99 +33,121 @@
 
  #include <AL/al.h>
  #include <AL/alc.h>
- #ifdef USE_AL_EFX
-  #include <AL/efx.h>
-  #include "AL/efx-presets.h"
- #endif
+ #include <AL/alext.h>
+ #include <AL/efx.h>
+ #include "AL/efx-presets.h"
 
-/* Define missing LPAL typedefs for ALDC/Minimal OpenAL */
+#ifndef LPALGENSOURCES
 typedef void (AL_APIENTRY *LPALENABLE)(ALenum capability);
 typedef void (AL_APIENTRY *LPALDISABLE)(ALenum capability);
 typedef ALboolean (AL_APIENTRY *LPALISENABLED)(ALenum capability);
 typedef const ALchar* (AL_APIENTRY *LPALGETSTRING)(ALenum param);
-typedef void (AL_APIENTRY *LPALGETBOOLEANV)(ALenum param, ALboolean *values);
-typedef void (AL_APIENTRY *LPALGETINTEGERV)(ALenum param, ALint *values);
-typedef void (AL_APIENTRY *LPALGETFLOATV)(ALenum param, ALfloat *values);
-typedef void (AL_APIENTRY *LPALGETDOUBLEV)(ALenum param, ALdouble *values);
+typedef void (AL_APIENTRY *LPALGETBOOLEANV)(ALenum param, ALboolean* data);
+typedef void (AL_APIENTRY *LPALGETINTEGERV)(ALenum param, ALint* data);
+typedef void (AL_APIENTRY *LPALGETFLOATV)(ALenum param, ALfloat* data);
+typedef void (AL_APIENTRY *LPALGETDOUBLEV)(ALenum param, ALdouble* data);
 typedef ALboolean (AL_APIENTRY *LPALGETBOOLEAN)(ALenum param);
 typedef ALint (AL_APIENTRY *LPALGETINTEGER)(ALenum param);
 typedef ALfloat (AL_APIENTRY *LPALGETFLOAT)(ALenum param);
 typedef ALdouble (AL_APIENTRY *LPALGETDOUBLE)(ALenum param);
 typedef ALenum (AL_APIENTRY *LPALGETERROR)(void);
-typedef ALboolean (AL_APIENTRY *LPALISEXTENSIONPRESENT)(const ALchar *extname);
-typedef void* (AL_APIENTRY *LPALGETPROCADDRESS)(const ALchar *fname);
-typedef ALenum (AL_APIENTRY *LPALGETENUMVALUE)(const ALchar *ename);
+typedef ALboolean (AL_APIENTRY *LPALISEXTENSIONPRESENT)(const ALchar* extname);
+typedef void* (AL_APIENTRY *LPALGETPROCADDRESS)(const ALchar* fname);
+typedef ALenum (AL_APIENTRY *LPALGETENUMVALUE)(const ALchar* ename);
 typedef void (AL_APIENTRY *LPALLISTENERF)(ALenum param, ALfloat value);
-typedef void (AL_APIENTRY *LPALLISTENER3F)(ALenum param, ALfloat value1, ALfloat value2, ALfloat value3);
-typedef void (AL_APIENTRY *LPALLISTENERFV)(ALenum param, const ALfloat *values);
+typedef void (AL_APIENTRY *LPALLISTENER3F)(ALenum param, ALfloat v1, ALfloat v2, ALfloat v3);
+typedef void (AL_APIENTRY *LPALLISTENERFV)(ALenum param, const ALfloat* values);
 typedef void (AL_APIENTRY *LPALLISTENERI)(ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALLISTENER3I)(ALenum param, ALint value1, ALint value2, ALint value3);
-typedef void (AL_APIENTRY *LPALLISTENERIV)(ALenum param, const ALint *values);
-typedef void (AL_APIENTRY *LPALGETLISTENERF)(ALenum param, ALfloat *value);
-typedef void (AL_APIENTRY *LPALGETLISTENER3F)(ALenum param, ALfloat *value1, ALfloat *value2, ALfloat *value3);
-typedef void (AL_APIENTRY *LPALGETLISTENERFV)(ALenum param, ALfloat *values);
-typedef void (AL_APIENTRY *LPALGETLISTENERI)(ALenum param, ALint *value);
-typedef void (AL_APIENTRY *LPALGETLISTENER3I)(ALenum param, ALint *value1, ALint *value2, ALint *value3);
-typedef void (AL_APIENTRY *LPALGETLISTENERIV)(ALenum param, ALint *values);
-typedef void (AL_APIENTRY *LPALGENSOURCES)(ALsizei n, ALuint *sources);
-typedef void (AL_APIENTRY *LPALDELETESOURCES)(ALsizei n, const ALuint *sources);
-typedef ALboolean (AL_APIENTRY *LPALISSOURCE)(ALuint source);
-typedef void (AL_APIENTRY *LPALSOURCEF)(ALuint source, ALenum param, ALfloat value);
-typedef void (AL_APIENTRY *LPALSOURCE3F)(ALuint source, ALenum param, ALfloat value1, ALfloat value2, ALfloat value3);
-typedef void (AL_APIENTRY *LPALSOURCEFV)(ALuint source, ALenum param, const ALfloat *values);
-typedef void (AL_APIENTRY *LPALSOURCEI)(ALuint source, ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALSOURCE3I)(ALuint source, ALenum param, ALint value1, ALint value2, ALint value3);
-typedef void (AL_APIENTRY *LPALSOURCEIV)(ALuint source, ALenum param, const ALint *values);
-typedef void (AL_APIENTRY *LPALGETSOURCEF)(ALuint source, ALenum param, ALfloat *value);
-typedef void (AL_APIENTRY *LPALGETSOURCE3F)(ALuint source, ALenum param, ALfloat *value1, ALfloat *value2, ALfloat *value3);
-typedef void (AL_APIENTRY *LPALGETSOURCEFV)(ALuint source, ALenum param, ALfloat *values);
-typedef void (AL_APIENTRY *LPALGETSOURCEI)(ALuint source,  ALenum param, ALint *value);
-typedef void (AL_APIENTRY *LPALGETSOURCE3I)(ALuint source, ALenum param, ALint *value1, ALint *value2, ALint *value3);
-typedef void (AL_APIENTRY *LPALGETSOURCEIV)(ALuint source,  ALenum param, ALint *values);
-typedef void (AL_APIENTRY *LPALSOURCEPLAYV)(ALsizei n, const ALuint *sources);
-typedef void (AL_APIENTRY *LPALSOURCESTOPV)(ALsizei n, const ALuint *sources);
-typedef void (AL_APIENTRY *LPALSOURCEREWINDV)(ALsizei n, const ALuint *sources);
-typedef void (AL_APIENTRY *LPALSOURCEPAUSEV)(ALsizei n, const ALuint *sources);
-typedef void (AL_APIENTRY *LPALSOURCEPLAY)(ALuint source);
-typedef void (AL_APIENTRY *LPALSOURCESTOP)(ALuint source);
-typedef void (AL_APIENTRY *LPALSOURCEREWIND)(ALuint source);
-typedef void (AL_APIENTRY *LPALSOURCEPAUSE)(ALuint source);
-typedef void (AL_APIENTRY *LPALSOURCEQUEUEBUFFERS)(ALuint source, ALsizei nb, const ALuint *buffers);
-typedef void (AL_APIENTRY *LPALSOURCEUNQUEUEBUFFERS)(ALuint source, ALsizei nb, ALuint *buffers);
-typedef void (AL_APIENTRY *LPALGENBUFFERS)(ALsizei n, ALuint *buffers);
-typedef void (AL_APIENTRY *LPALDELETEBUFFERS)(ALsizei n, const ALuint *buffers);
-typedef ALboolean (AL_APIENTRY *LPALISBUFFER)(ALuint buffer);
-typedef void (AL_APIENTRY *LPALBUFFERDATA)(ALuint buffer, ALenum format, const ALvoid *data, ALsizei size, ALsizei freq);
-typedef void (AL_APIENTRY *LPALBUFFERF)(ALuint buffer, ALenum param, ALfloat value);
-typedef void (AL_APIENTRY *LPALBUFFER3F)(ALuint buffer, ALenum param, ALfloat value1, ALfloat value2, ALfloat value3);
-typedef void (AL_APIENTRY *LPALBUFFERFV)(ALuint buffer, ALenum param, const ALfloat *values);
-typedef void (AL_APIENTRY *LPALBUFFERI)(ALuint buffer, ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALBUFFER3I)(ALuint buffer, ALenum param, ALint value1, ALint value2, ALint value3);
-typedef void (AL_APIENTRY *LPALBUFFERIV)(ALuint buffer, ALenum param, const ALint *values);
-typedef void (AL_APIENTRY *LPALGETBUFFERF)(ALuint buffer, ALenum param, ALfloat *value);
-typedef void (AL_APIENTRY *LPALGETBUFFER3F)(ALuint buffer, ALenum param, ALfloat *value1, ALfloat *value2, ALfloat *value3);
-typedef void (AL_APIENTRY *LPALGETBUFFERFV)(ALuint buffer, ALenum param, ALfloat *values);
-typedef void (AL_APIENTRY *LPALGETBUFFERI)(ALuint buffer, ALenum param, ALint *value);
-typedef void (AL_APIENTRY *LPALGETBUFFER3I)(ALuint buffer, ALenum param, ALint *value1, ALint *value2, ALint *value3);
-typedef void (AL_APIENTRY *LPALGETBUFFERIV)(ALuint buffer, ALenum param, ALint *values);
+typedef void (AL_APIENTRY *LPALLISTENER3I)(ALenum param, ALint v1, ALint v2, ALint v3);
+typedef void (AL_APIENTRY *LPALLISTENERIV)(ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALGETLISTENERF)(ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETLISTENER3F)(ALenum param, ALfloat* v1, ALfloat* v2, ALfloat* v3);
+typedef void (AL_APIENTRY *LPALGETLISTENERFV)(ALenum param, ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETLISTENERI)(ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETLISTENER3I)(ALenum param, ALint* v1, ALint* v2, ALint* v3);
+typedef void (AL_APIENTRY *LPALGETLISTENERIV)(ALenum param, ALint* values);
+typedef void (AL_APIENTRY *LPALGENSOURCES)(ALsizei n, ALuint* sources);
+typedef void (AL_APIENTRY *LPALDELETESOURCES)(ALsizei n, const ALuint* sources);
+typedef ALboolean (AL_APIENTRY *LPALISSOURCE)(ALuint sid);
+typedef void (AL_APIENTRY *LPALSOURCEF)(ALuint sid, ALenum param, ALfloat value);
+typedef void (AL_APIENTRY *LPALSOURCE3F)(ALuint sid, ALenum param, ALfloat v1, ALfloat v2, ALfloat v3);
+typedef void (AL_APIENTRY *LPALSOURCEFV)(ALuint sid, ALenum param, const ALfloat* values);
+typedef void (AL_APIENTRY *LPALSOURCEI)(ALuint sid, ALenum param, ALint value);
+typedef void (AL_APIENTRY *LPALSOURCE3I)(ALuint sid, ALenum param, ALint v1, ALint v2, ALint v3);
+typedef void (AL_APIENTRY *LPALSOURCEIV)(ALuint sid, ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALGETSOURCEF)(ALuint sid, ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETSOURCE3F)(ALuint sid, ALenum param, ALfloat* v1, ALfloat* v2, ALfloat* v3);
+typedef void (AL_APIENTRY *LPALGETSOURCEFV)(ALuint sid, ALenum param, ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETSOURCEI)(ALuint sid, ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETSOURCE3I)(ALuint sid, ALenum param, ALint* v1, ALint* v2, ALint* v3);
+typedef void (AL_APIENTRY *LPALGETSOURCEIV)(ALuint sid, ALenum param, ALint* values);
+typedef void (AL_APIENTRY *LPALSOURCEPLAYV)(ALsizei n, const ALuint* sids);
+typedef void (AL_APIENTRY *LPALSOURCESTOPV)(ALsizei n, const ALuint* sids);
+typedef void (AL_APIENTRY *LPALSOURCEREWINDV)(ALsizei n, const ALuint* sids);
+typedef void (AL_APIENTRY *LPALSOURCEPAUSEV)(ALsizei n, const ALuint* sids);
+typedef void (AL_APIENTRY *LPALSOURCEPLAY)(ALuint sid);
+typedef void (AL_APIENTRY *LPALSOURCESTOP)(ALuint sid);
+typedef void (AL_APIENTRY *LPALSOURCEREWIND)(ALuint sid);
+typedef void (AL_APIENTRY *LPALSOURCEPAUSE)(ALuint sid);
+typedef void (AL_APIENTRY *LPALSOURCEQUEUEBUFFERS)(ALuint sid, ALsizei n, const ALuint* bids);
+typedef void (AL_APIENTRY *LPALSOURCEUNQUEUEBUFFERS)(ALuint sid, ALsizei n, ALuint* bids);
+typedef void (AL_APIENTRY *LPALGENBUFFERS)(ALsizei n, ALuint* buffers);
+typedef void (AL_APIENTRY *LPALDELETEBUFFERS)(ALsizei n, const ALuint* buffers);
+typedef ALboolean (AL_APIENTRY *LPALISBUFFER)(ALuint bid);
+typedef void (AL_APIENTRY *LPALBUFFERDATA)(ALuint bid, ALenum format, const ALvoid* data, ALsizei size, ALsizei freq);
+typedef void (AL_APIENTRY *LPALBUFFERF)(ALuint bid, ALenum param, ALfloat value);
+typedef void (AL_APIENTRY *LPALBUFFER3F)(ALuint bid, ALenum param, ALfloat v1, ALfloat v2, ALfloat v3);
+typedef void (AL_APIENTRY *LPALBUFFERFV)(ALuint bid, ALenum param, const ALfloat* values);
+typedef void (AL_APIENTRY *LPALBUFFERI)(ALuint bid, ALenum param, ALint value);
+typedef void (AL_APIENTRY *LPALBUFFER3I)(ALuint bid, ALenum param, ALint v1, ALint v2, ALint v3);
+typedef void (AL_APIENTRY *LPALBUFFERIV)(ALuint bid, ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALGETBUFFERF)(ALuint bid, ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETBUFFER3F)(ALuint bid, ALenum param, ALfloat* v1, ALfloat* v2, ALfloat* v3);
+typedef void (AL_APIENTRY *LPALGETBUFFERFV)(ALuint bid, ALenum param, ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETBUFFERI)(ALuint bid, ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETBUFFER3I)(ALuint bid, ALenum param, ALint* v1, ALint* v2, ALint* v3);
+typedef void (AL_APIENTRY *LPALGETBUFFERIV)(ALuint bid, ALenum param, ALint* values);
 typedef void (AL_APIENTRY *LPALDOPPLERFACTOR)(ALfloat value);
 typedef void (AL_APIENTRY *LPALDOPPLERVELOCITY)(ALfloat value);
 typedef void (AL_APIENTRY *LPALSPEEDOFSOUND)(ALfloat value);
 typedef void (AL_APIENTRY *LPALDISTANCEMODEL)(ALenum distanceModel);
+#endif
 
-/* EFX Typedefs (Stubbed if not present) */
-typedef void (AL_APIENTRY *LPALGENFILTERS)(ALsizei n, ALuint *filters);
-typedef void (AL_APIENTRY *LPALFILTERI)(ALuint filter, ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALFILTERF)(ALuint filter, ALenum param, ALfloat value);
-typedef void (AL_APIENTRY *LPALDELETEFILTERS)(ALsizei n, const ALuint *filters);
-typedef void (AL_APIENTRY *LPALGENEFFECTS)(ALsizei n, ALuint *effects);
-typedef void (AL_APIENTRY *LPALEFFECTF)(ALuint effect, ALenum param, ALfloat value);
-typedef void (AL_APIENTRY *LPALEFFECTI)(ALuint effect, ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALEFFECTFV)(ALuint effect, ALenum param, const ALfloat *values);
-typedef void (AL_APIENTRY *LPALAUXILIARYEFFECTSLOTI)(ALuint effectslot, ALenum param, ALint value);
-typedef void (AL_APIENTRY *LPALGENAUXILIARYEFFECTSLOTS)(ALsizei n, ALuint *effectslots);
-typedef void (AL_APIENTRY *LPALDELETEAUXILIARYEFFECTSLOTS)(ALsizei n, const ALuint *effectslots);
-typedef void (AL_APIENTRY *LPALDELETEEFFECTS)(ALsizei n, const ALuint *effects);
+#ifndef LPALGENFILTERS
+typedef void (AL_APIENTRY *LPALGENFILTERS)(ALsizei n, ALuint* filters);
+typedef void (AL_APIENTRY *LPALDELETEFILTERS)(ALsizei n, const ALuint* filters);
+typedef ALboolean (AL_APIENTRY *LPALISFILTER)(ALuint fid);
+typedef void (AL_APIENTRY *LPALFILTERI)(ALuint fid, ALenum param, ALint value);
+typedef void (AL_APIENTRY *LPALFILTERIV)(ALuint fid, ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALFILTERF)(ALuint fid, ALenum param, ALfloat value);
+typedef void (AL_APIENTRY *LPALFILTERFV)(ALuint fid, ALenum param, const ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETFILTERI)(ALuint fid, ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETFILTERIV)(ALuint fid, ALenum param, ALint* values);
+typedef void (AL_APIENTRY *LPALGETFILTERF)(ALuint fid, ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETFILTERFV)(ALuint fid, ALenum param, ALfloat* values);
+typedef void (AL_APIENTRY *LPALGENEFFECTS)(ALsizei n, ALuint* effects);
+typedef void (AL_APIENTRY *LPALDELETEEFFECTS)(ALsizei n, const ALuint* effects);
+typedef ALboolean (AL_APIENTRY *LPALISEFFECT)(ALuint eid);
+typedef void (AL_APIENTRY *LPALEFFECTI)(ALuint eid, ALenum param, ALint value);
+typedef void (AL_APIENTRY *LPALEFFECTIV)(ALuint eid, ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALEFFECTF)(ALuint eid, ALenum param, ALfloat value);
+typedef void (AL_APIENTRY *LPALEFFECTFV)(ALuint eid, ALenum param, const ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETEFFECTI)(ALuint eid, ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETEFFECTIV)(ALuint eid, ALenum param, ALint* values);
+typedef void (AL_APIENTRY *LPALGETEFFECTF)(ALuint eid, ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETEFFECTFV)(ALuint eid, ALenum param, ALfloat* values);
+typedef void (AL_APIENTRY *LPALGENAUXILIARYEFFECTSLOTS)(ALsizei n, ALuint* aslots);
+typedef void (AL_APIENTRY *LPALDELETEAUXILIARYEFFECTSLOTS)(ALsizei n, const ALuint* aslots);
+typedef ALboolean (AL_APIENTRY *LPALISAUXILIARYEFFECTSLOT)(ALuint aslot);
+typedef void (AL_APIENTRY *LPALAUXILIARYEFFECTSLOTI)(ALuint aslot, ALenum param, ALint value);
+typedef void (AL_APIENTRY *LPALAUXILIARYEFFECTSLOTIV)(ALuint aslot, ALenum param, const ALint* values);
+typedef void (AL_APIENTRY *LPALAUXILIARYEFFECTSLOTF)(ALuint aslot, ALenum param, ALfloat value);
+typedef void (AL_APIENTRY *LPALAUXILIARYEFFECTSLOTFV)(ALuint aslot, ALenum param, const ALfloat* values);
+typedef void (AL_APIENTRY *LPALGETAUXILIARYEFFECTSLOTI)(ALuint aslot, ALenum param, ALint* value);
+typedef void (AL_APIENTRY *LPALGETAUXILIARYEFFECTSLOTIV)(ALuint aslot, ALenum param, ALint* values);
+typedef void (AL_APIENTRY *LPALGETAUXILIARYEFFECTSLOTF)(ALuint aslot, ALenum param, ALfloat* value);
+typedef void (AL_APIENTRY *LPALGETAUXILIARYEFFECTSLOTFV)(ALuint aslot, ALenum param, ALfloat* values);
+#endif
 
 /* Function pointers used to tie
 *  the qal API to the OpenAL API */
