@@ -51,12 +51,15 @@ surfcache_t	*sc_base;
 /*
  * Apply lighting to a span of surface pixels.
  *
- * sw_lighting_quality 0 (Dreamcast): monochrome fast-path.
- *   Takes max(R,G,B) as a single brightness value -> one colormap lookup.
- *   Fastest; no per-pixel color blending. Light color is ignored.
+ * sw_lighting_quality 0 (Dreamcast): "Fuzzy Grey" fast-path.
+ *   If the R/G/B light values are close enough to be "near-grey", use a
+ *   single colormap lookup per pixel (fast path). Only uses the full
+ *   split-channel RGB path when the light is genuinely strongly colored
+ *   (e.g. rocket flashes, colored dynamic lights). This is the original
+ *   Makroncast optimization adapted for the 64-grade colormap.
  *
  * sw_lighting_quality 1 (PC/Yamagi): full color via R_ApplyLight.
- *   Handles colored lights with R/G/B channel split + palette quantize.
+ *   Always uses the correct R/G/B per-channel path.
  */
 static void
 R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
@@ -68,20 +71,58 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 
 	if (sw_lighting_quality->value <= 0)
 	{
-		/* ---------- Mode 0: Dreamcast / monochrome ---------- */
-		for (i = 0; i < size; i++)
+		/* ---------- Mode 0: "Fuzzy Grey" Dreamcast fast-path ----------
+		 * Original thresholds were (1024<<16) / (256<<16) for VID_CBITS=8.
+		 * With VID_CBITS=6, blocklights values are 4x smaller, so we scale
+		 * thresholds down by 4: (256<<16) for light, (64<<16) for step. */
+		qboolean is_grey =
+			(abs(i_light[0] - i_light[1]) < (256 << 16) &&
+			 abs(i_light[0] - i_light[2]) < (256 << 16) &&
+			 abs(i_lightstep[0] - i_lightstep[1]) < (64 << 16) &&
+			 abs(i_lightstep[0] - i_lightstep[2]) < (64 << 16));
+
+		if (is_grey)
 		{
-			// Use the brightest channel as a single grey-scale intensity
-			int l0 = i_light[0] >> 16;
-			int l1 = i_light[1] >> 16;
-			int l2 = i_light[2] >> 16;
-			int l  = (l0 > l1) ? (l0 > l2 ? l0 : l2) : (l1 > l2 ? l1 : l2);
+			/* Near-grey light: single colormap lookup (fastest path) */
+			int step = i_lightstep[0];
+			int l    = i_light[0];
 
-			prowdest[i] = vid_colormap[psource[i] + R_ClampLight(l)];
+			for (i = 0; i < size; i++)
+			{
+				prowdest[i] = vid_colormap[psource[i] + R_ClampLight(l >> 16)];
+				l += step;
+			}
+		}
+		else
+		{
+			/* Strongly colored light: full RGB path with black-dot safety */
+			int ir = i_light[0], ig = i_light[1], ib = i_light[2];
+			int isr = i_lightstep[0], isg = i_lightstep[1], isb = i_lightstep[2];
 
-			i_light[0] += i_lightstep[0];
-			i_light[1] += i_lightstep[1];
-			i_light[2] += i_lightstep[2];
+			for (i = 0; i < size; i++)
+			{
+				int l0 = R_ClampLight(ir >> 16);
+				int l1 = R_ClampLight(ig >> 16);
+				int l2 = R_ClampLight(ib >> 16);
+
+				int i_c = vid_colormap_pre_r[l0 + psource[i]]
+				        | (vid_colormap_pre_g[l1 + psource[i]] << 5)
+				        | (vid_colormap_pre_b[l2 + psource[i]] << 10);
+
+				if (i_c == 0 && psource[i] != 0)
+				{
+					/* 5-bit precision too low for this dark pixel:
+					 * fall back to grey path with the brightest channel */
+					int min_l = l0 < l1 ? (l0 < l2 ? l0 : l2) : (l1 < l2 ? l1 : l2);
+					prowdest[i] = vid_colormap[psource[i] + min_l];
+				}
+				else
+				{
+					prowdest[i] = d_32768to8table[i_c];
+				}
+
+				ir += isr; ig += isg; ib += isb;
+			}
 		}
 	}
 	else
