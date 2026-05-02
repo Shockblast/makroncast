@@ -678,7 +678,7 @@ R_AliasSetupLighting(entity_t *currententity)
 		if (r_shadelight[i] < 0)
 			r_shadelight[i] = 0;
 
-		r_shadelight[i] *= VID_GRADES;
+		r_shadelight[i] *= vid_num_grades;
 	}
 
 	// rotate the lighting vector into the model's frame of reference

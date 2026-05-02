@@ -49,52 +49,56 @@ static surfcache_t	*sc_rover;
 surfcache_t	*sc_base;
 
 /*
- * Color light apply is not required
+ * Apply lighting to a span of surface pixels.
+ *
+ * sw_lighting_quality 0 (Dreamcast): monochrome fast-path.
+ *   Takes max(R,G,B) as a single brightness value -> one colormap lookup.
+ *   Fastest; no per-pixel color blending. Light color is ignored.
+ *
+ * sw_lighting_quality 1 (PC/Yamagi): full color via R_ApplyLight.
+ *   Handles colored lights with R/G/B channel split + palette quantize.
  */
 static void
 R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 			  int *i_light, int *i_lightstep)
 {
 	int i;
-	// Detección de bloque monocromático
-	// Optimization from Makroncast OLD: Detect if light is roughly grey to skip RGB calcs
-	qboolean is_grey = (abs(i_light[0] - i_light[1]) < (1024 << 16) && abs(i_light[0] - i_light[2]) < (1024 << 16) &&
-	                    abs(i_lightstep[0] - i_lightstep[1]) < (256 << 16) && abs(i_lightstep[0] - i_lightstep[2]) < (256 << 16));
 
-	// Pre-fetch source data (SH-4 optimization)
 	sh4_prefetch(psource);
 
-	if (is_grey)
+	if (sw_lighting_quality->value <= 0)
 	{
-		int step = i_lightstep[0];
-		int l = i_light[0];
-		byte *lut = vid_colormap;
-
+		/* ---------- Mode 0: Dreamcast / monochrome ---------- */
 		for (i = 0; i < size; i++)
 		{
-			// Fast path: Single lookup for grey light
-			uint32_t p = lut[psource[i] + R_ClampLight(l >> 16)];
-			l += step;
-			prowdest[i] = p;
+			// Use the brightest channel as a single grey-scale intensity
+			int l0 = i_light[0] >> 16;
+			int l1 = i_light[1] >> 16;
+			int l2 = i_light[2] >> 16;
+			int l  = (l0 > l1) ? (l0 > l2 ? l0 : l2) : (l1 > l2 ? l1 : l2);
+
+			prowdest[i] = vid_colormap[psource[i] + R_ClampLight(l)];
+
+			i_light[0] += i_lightstep[0];
+			i_light[1] += i_lightstep[1];
+			i_light[2] += i_lightstep[2];
 		}
 	}
 	else
 	{
-		int isr = i_lightstep[0];
-		int isg = i_lightstep[1];
-		int isb = i_lightstep[2];
-		int ir = i_light[0];
-		int ig = i_light[1];
-		int ib = i_light[2];
-
+		/* ---------- Mode 1: PC / Yamagi full-color ---------- */
 		for (i = 0; i < size; i++)
 		{
-			int l0 = R_ClampLight(ir >> 16);
-			int l1 = R_ClampLight(ig >> 16);
-			int l2 = R_ClampLight(ib >> 16);
-			
-			prowdest[i] = d_32768to8table[vid_colormap_pre_r[l0 + psource[i]] | (vid_colormap_pre_g[l1 + psource[i]] << 5) | (vid_colormap_pre_b[l2 + psource[i]] << 10)];
-			ir += isr; ig += isg; ib += isb;
+			light3_t light;
+			light[0] = i_light[0] >> 16;
+			light[1] = i_light[1] >> 16;
+			light[2] = i_light[2] >> 16;
+
+			prowdest[i] = R_ApplyLight(psource[i], light);
+
+			i_light[0] += i_lightstep[0];
+			i_light[1] += i_lightstep[1];
+			i_light[2] += i_lightstep[2];
 		}
 	}
 }

@@ -926,19 +926,21 @@ void
 R_InitLightingLUTs(void)
 {
 	int i;
-	// [DC] colormap has up to 320 grades * 256 indices = 81920
-	for (i = 0; i < 81920; i++)
+	// [DC] Only initialize up to the actual loaded colormap size
+	int max_i = VID_GRADES * 256; // = 64 * 256 = 16384
+	for (i = 0; i < max_i; i++)
 	{
-		int pix_idx = vid_colormap[i];
-		uint32_t color = pal_base[pix_idx];
+		int pix_idx = i;
+		uint32_t color = pal_base[vid_colormap[pix_idx]];
 
-		int r = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-		int g = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-		int b = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+		vid_colormap_pre_r[i] = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+		vid_colormap_pre_g[i] = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+		vid_colormap_pre_b[i] = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
 
-		vid_colormap_pre_r[i] = (r >> 3) & 31;
-		vid_colormap_pre_g[i] = (g >> 3) & 31;
-		vid_colormap_pre_b[i] = (b >> 3) & 31;
+		// Convert to 5-bit for the 15-bit LUT indexing
+		vid_colormap_pre_r[i] >>= 3;
+		vid_colormap_pre_g[i] >>= 3;
+		vid_colormap_pre_b[i] >>= 3;
 
 		vid_colormap_combined[i] = vid_colormap_pre_r[i] |
 		                           (vid_colormap_pre_g[i] << 5) |

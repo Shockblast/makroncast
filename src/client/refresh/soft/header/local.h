@@ -126,7 +126,7 @@ typedef enum
 	rserr_unknown
 } rserr_t;
 
-/* 64 light grades available (64 * 256 = 16384 bytes) */
+/* 64 light grades (64 * 256 = 16384 bytes) */
 #define LIGHTMASK		0x3F00
 
 extern pixel_t	*vid_buffer;			// invisible buffer
@@ -138,7 +138,9 @@ extern byte *vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
 extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
 extern byte *vid_intensity_table;
 extern light_t	vid_lightthreshold; // full light distance maximum
+extern int	vid_num_grades;	// Number of valid lighting grades loaded
 extern char	shift_size;	// shift size in fixed-point
+extern cvar_t	*sw_lighting_quality; // 0=Dreamcast monochrome, 1=PC/Yamagi color
 
 typedef struct
 {
@@ -194,7 +196,7 @@ extern oldrefdef_t	r_refdef;
 */
 
 #define VID_CBITS	6
-#define VID_GRADES	(1 << VID_CBITS)
+#define VID_GRADES	(1 << VID_CBITS)	// = 64
 
 
 // sw_local.h: general refresh-related stuff shared between the refresh and the
@@ -669,9 +671,10 @@ qboolean R_ImageHasFreeSpace(void);
 static YQ2_ATTR_INLINE int
 R_ClampLight(int l)
 {
+	// Clamp to the valid colormap range [0, 0x3F00] = [grade 0, grade 63]
 	if (l < 0) return 0;
 	if (l > LIGHTMASK) return LIGHTMASK;
-	return l & 0xFF00;
+	return l & 0xFF00; // align to row boundary
 }
 
 static YQ2_ATTR_INLINE float
@@ -687,24 +690,35 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	int l_r, l_g, l_b;
 	int idx_r, idx_g, idx_b;
 	int i_c;
+	// Max safe index for a 64-grade colormap: grade 63 = 63*256=16128, + pixel 255 = 16383
+	const int max_idx = (VID_GRADES - 1) * 256 + 255;
 
 	l_r = light[0] & LIGHTMASK;
 	l_g = light[1] & LIGHTMASK;
 	l_b = light[2] & LIGHTMASK;
 
-	/* same light or colorlight == 0 */
+	/* same light in all channels → single fast lookup */
 	if (l_r == l_g && l_r == l_b)
-		return vid_colormap[pix + l_r];
+	{
+		idx_r = pix + l_r;
+		if (idx_r > max_idx) idx_r = max_idx;
+		return vid_colormap[idx_r];
+	}
 
+	/* colored light → split-channel lookup + palette quantize */
 	idx_r = l_r + pix;
 	idx_g = l_g + pix;
 	idx_b = l_b + pix;
+
+	if (idx_r > max_idx) idx_r = max_idx;
+	if (idx_g > max_idx) idx_g = max_idx;
+	if (idx_b > max_idx) idx_b = max_idx;
 
 	i_c = vid_colormap_pre_r[idx_r] | 
 	      (vid_colormap_pre_g[idx_g] << 5) | 
 		  (vid_colormap_pre_b[idx_b] << 10);
 
-	return d_32768to8table[i_c]; // Direct 15-bit to 8-bit lookup
+	return d_32768to8table[i_c];
 }
 
 void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);

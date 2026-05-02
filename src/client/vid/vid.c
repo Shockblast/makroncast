@@ -23,6 +23,8 @@ viddef_t viddef;
 cvar_t *vid_renderer;
 cvar_t *vid_fullscreen;
 cvar_t *vid_displayrefreshrate;
+void VID_CheckChanges(void);
+void VID_RequestRestart(ref_restart_t rs);
 
 
 int R_IsVSyncActive(void) { return 0; }
@@ -222,7 +224,7 @@ VID_LoadRenderer(const char *name)
 	ri_local.Vid_WriteScreenshot = VID_WriteScreenshot;
 	ri_local.GLimp_InitGraphics = GLimp_InitGraphics;
 	ri_local.GLimp_GetDesktopMode = GLimp_GetDesktopMode;
-	ri_local.Vid_RequestRestart = (void *)VID_CheckChanges;
+	ri_local.Vid_RequestRestart = VID_RequestRestart;
 
 	re = GetRefAPI(ri_local);
 
@@ -247,10 +249,44 @@ VID_LoadRenderer(const char *name)
 	}
 }
 
+static ref_restart_t vid_restart_state = RESTART_UNDEF;
+
+extern void Key_MarkAllUp(void);
+extern void IN_Update(void);
+extern void GLimp_GrabInput(qboolean grab);
+
 void 
 VID_CheckChanges(void)
 {
-	// Dreamcast: Check for resolution changes or renderer swaps
+	if (vid_restart_state == RESTART_FULL)
+	{
+		vid_restart_state = RESTART_NO;
+		Com_Printf("VID: Restarting renderer (Safe)...\n");
+		
+		VID_Shutdown();
+		VID_Init();
+
+		// Notify client that a re-prep is required for the new renderer instance
+		cl.refresh_prepped = false;
+		cl.force_refdef = true;
+
+		// Reset input states, pump SDL events and re-grab input focus
+		Key_MarkAllUp();
+		IN_Update();
+		GLimp_GrabInput(true);
+	}
+}
+
+void
+VID_RequestRestart(ref_restart_t rs)
+{
+	vid_restart_state = rs;
+}
+
+void 
+VID_Restart_f(void)
+{
+	vid_restart_state = RESTART_FULL;
 }
 
 void 
@@ -266,6 +302,8 @@ VID_Init(void)
 	vid_renderer = Cvar_Get("vid_renderer", default_renderer, CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_displayrefreshrate = Cvar_Get("vid_displayrefreshrate", "-1", CVAR_ARCHIVE);
+
+	Cmd_AddCommand("vid_restart", VID_Restart_f);
 
 	// Makroncast: Initialize logical resolution to a safe default
 	viddef.width = 640;

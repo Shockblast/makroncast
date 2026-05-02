@@ -61,6 +61,7 @@ static int	swap_current = 0;
 espan_t		*vid_polygon_spans = NULL;
 pixel_t		*vid_colormap = NULL;
 pixel_t		*vid_alphamap = NULL;
+int			vid_num_grades = 64;
 light_t		vid_lightthreshold = 0;
 static int	vid_minu, vid_minv, vid_maxu, vid_maxv;
 static int	vid_zminu, vid_zminv, vid_zmaxu, vid_zmaxv;
@@ -204,6 +205,7 @@ cvar_t  		*sw_stipplealpha;
 cvar_t			*sw_surfcacheoverride;
 cvar_t			*sw_waterwarp;
 static cvar_t	*sw_overbrightbits;
+cvar_t		*sw_lighting_quality; // 0: Classic, 1: Interpolated
 cvar_t			*sw_custom_particles;
 cvar_t			*sw_texture_filtering;
 
@@ -437,7 +439,10 @@ R_RegisterVariables (void)
 	sw_stipplealpha =		ri.Cvar_Get("sw_stipplealpha", "0", CVAR_ARCHIVE);
 	sw_surfcacheoverride =	ri.Cvar_Get("sw_surfcacheoverride", "0", 0);
 	sw_waterwarp =			ri.Cvar_Get("sw_waterwarp", "1", 0);
-	sw_overbrightbits =		ri.Cvar_Get("sw_overbrightbits", "1.0", CVAR_ARCHIVE);
+	sw_overbrightbits = ri.Cvar_Get("sw_overbrightbits", "1", CVAR_ARCHIVE);
+	sw_lighting_quality = ri.Cvar_Get("sw_lighting_quality", "1", CVAR_ARCHIVE);
+	// sw_lighting_quality: 0 = Dreamcast/fast (monochrome, single colormap lookup)
+	//                      1 = PC/Yamagi (full color, authentic R/G/B per-channel)
 	sw_custom_particles =	ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
 	sw_texture_filtering =	ri.Cvar_Get("sw_texture_filtering", "0", CVAR_ARCHIVE);
 	sw_gunzposition =		ri.Cvar_Get("sw_gunzposition", "8", CVAR_ARCHIVE);
@@ -549,17 +554,27 @@ RE_Init(void)
 			ri.Sys_Error(ERR_FATAL, "RE_Init: Couldn't load pics/colormap.pcx");
 		}
 
-		size = width * height;
-		DC_Debug("RE_Init: Loaded colormap (%ix%i, %zu bytes)\n", width, height, size);
-		
-		if ( !vid_colormap )
-		{
-			// Allocate enough for colormap + 64KB for alphamap
-			vid_colormap = Mem_AllocTagged(size + MEM_KB(64), TAG_RENDERER);
-		}
+		// Quake 2 colormap.pcx: first 64 rows = lighting grades (0=fullbright, 63=dark)
+		// Rows 64+ are special fx data (transparency etc.) -- do NOT use for lighting.
+		const int src_grades = 64;
+		const size_t colormap_size = (size_t)src_grades * 256; // 16384 bytes
 
-		Mem_Copy(vid_colormap, temp_cmap, size);
-		vid_alphamap = vid_colormap + size;
+		Com_Printf("RE_Init: Loaded pics/colormap.pcx (%dx%d). Using %d lighting grades.\n",
+		           width, height, src_grades);
+
+		if (!vid_colormap)
+		{
+			// 16384 bytes for colormap + 64KB for alphamap
+			vid_colormap = Mem_AllocTagged(colormap_size + MEM_KB(64), TAG_RENDERER);
+		}
+		if (!vid_colormap)
+			ri.Sys_Error(ERR_FATAL, "RE_Init: Out of memory for vid_colormap");
+
+		// Direct copy: no expansion, no transformation, exactly as Yamagi.
+		Mem_Copy(vid_colormap, temp_cmap, colormap_size);
+
+		vid_num_grades = src_grades;
+		vid_alphamap = vid_colormap + colormap_size; // immediately after 16384 bytes
 		R_InitAlphaMap();
 		
 		Z_Free(temp_cmap);
@@ -1808,6 +1823,10 @@ R_GammaCorrectAndSetPalette( const unsigned char *palette )
 	pal_rgb565[0] = 0x0000;
 
 	palette_changed = true;
+	
+	// CRITICAL: Lighting LUTs must be rebuilt whenever the palette changes 
+	// to ensure the pre-calculated colors match the new palette indices.
+	R_InitLightingLUTs();
 }
 
 /*
@@ -2659,8 +2678,7 @@ SWimp_CreateRender(int width, int height)
 	intsintable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 	blanktable = Mem_AllocTagged((width+CYCLE) * sizeof(int), TAG_FRAMEBUFFER);
 	
-	Mem_Check("After Tables Alloc");
-
+	
 	if (width >= 2048) {
 		shift_size = 18;
 	} else {
@@ -2668,11 +2686,9 @@ SWimp_CreateRender(int width, int height)
 	}
 
 	R_InitTurb(width);
-	Mem_Check("After R_InitTurb");
 
 	newedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
 	removeedges = Mem_AllocTagged(width * sizeof(edge_t *), TAG_FRAMEBUFFER);
-	Mem_Check("After Edges Alloc");
 
 	warp_rowptr = Mem_AllocTagged((height + AMP2 * 2) * sizeof(byte *), TAG_FRAMEBUFFER);
 	warp_column = Mem_AllocTagged((width+AMP2*2) * sizeof(int), TAG_FRAMEBUFFER);

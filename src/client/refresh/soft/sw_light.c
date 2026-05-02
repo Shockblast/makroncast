@@ -537,7 +537,7 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 		light_t *curr_light = blocklights;
 		const int max_val = 255 * 256;
 		const int shift = 8 - VID_CBITS;
-		const int max_grade = 63 * 256;
+		const int max_grade = (VID_GRADES - 1) * 256; // = 63 * 256 = 16128
 		int count = pix_count;
 
 		while (count--)

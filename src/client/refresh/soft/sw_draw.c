@@ -664,9 +664,9 @@ void RE_DrawCapturedBackground(float level, qboolean dither)
 
 	if (sw_state.is_standard_palette && vid_colormap)
 	{
-		light_grade = (int)((1.0f - level) * 63.0f);
+		light_grade = (int)((1.0f - level) * (float)(vid_num_grades - 1));
 		if (light_grade < 0) light_grade = 0;
-		if (light_grade > 63) light_grade = 63;
+		if (light_grade > (vid_num_grades - 1)) light_grade = (vid_num_grades - 1);
 		light_offset = light_grade << 8;
 		cmap = vid_colormap + light_offset;
 	}
