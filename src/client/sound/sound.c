@@ -485,8 +485,17 @@ S_LoadSound(sfx_t *s)
 	}
 
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
-
-	// can't load ogg file
+	
+	if (!data)
+	{
+		/* Native .adpcm load for pre-compressed AICA format */
+		char adpcm_name[MAX_QPATH];
+		COM_StripExtension(namebuffer, adpcm_name);
+		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
+		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+	}
+	
+	// can't load ogg or adpcm file
 	if (!data)
 	{
 		int size = FS_LoadFile(namebuffer, (void **)&data);
@@ -913,33 +922,60 @@ S_PickChannel(int entnum, int entchannel)
 		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
 	}
 
-	/* Check for replacement sound, or find the best one to replace */
+	// 1. Check if the same entity/channel is already playing, if so, override it
+	if (entchannel != 0) {
+		for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+			if (channels[ch_idx].entnum == entnum && channels[ch_idx].entchannel == entchannel) {
+				first_to_die = ch_idx;
+				goto got_channel;
+			}
+		}
+	}
+
+	// 2. Find a free channel (one that has finished playing)
+	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+		if (channels[ch_idx].end <= paintedtime) {
+			first_to_die = ch_idx;
+			goto got_channel;
+		}
+	}
+
+	// 3. No free channels, kick based on priority
+	// Tiers: 
+	// 0: CHAN_WEAPON(1), CHAN_VOICE(3) (Highest)
+	// 1: CHAN_ITEM(2), CHAN_BODY(4)
+	// 2: CHAN_AUTO(0), CHAN_STATIC(5) (Lowest)
+	
+	int best_tier = -1;
 	first_to_die = -1;
 	life_left = 0x7fffffff;
 
-	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++)
-	{
-		/* channel 0 never overrides */
-		if ((entchannel != 0) &&
-			(channels[ch_idx].entnum == entnum) &&
-			(channels[ch_idx].entchannel == entchannel))
-		{
-			/* always override sound from same entity */
-			first_to_die = ch_idx;
-			break;
-		}
+	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+		int tier;
+		
+		/* Determine tier of currently playing sound */
+		if (channels[ch_idx].entchannel == 1 || channels[ch_idx].entchannel == 3) tier = 0; // Weapon/Voice
+		else if (channels[ch_idx].entchannel == 2 || channels[ch_idx].entchannel == 4) tier = 1; // Item/Body
+		else tier = 2; // Auto/Static
 
-		/* don't let monster sounds override player sounds */
-		if ((channels[ch_idx].entnum == cl.playernum + 1) &&
-			(entnum != cl.playernum + 1) && channels[ch_idx].sfx)
-		{
-			continue;
-		}
+		/* Logic: 
+		   - Only steal from equal or lower tiers.
+		   - Never steal from local player (unless it's the same channel).
+		   - Respect start_time (anti-stealing grace period).
+		*/
+		if (channels[ch_idx].entnum == cl.playernum + 1 && entnum != cl.playernum + 1) continue;
+		
+		if (paintedtime - channels[ch_idx].start_time < 200) continue; // 200ms grace period
 
-		if (channels[ch_idx].end - paintedtime < life_left)
-		{
+		if (tier > best_tier) {
+			best_tier = tier;
 			life_left = channels[ch_idx].end - paintedtime;
 			first_to_die = ch_idx;
+		} else if (tier == best_tier) {
+			if (channels[ch_idx].end - paintedtime < life_left) {
+				life_left = channels[ch_idx].end - paintedtime;
+				first_to_die = ch_idx;
+			}
 		}
 	}
 
@@ -948,6 +984,7 @@ S_PickChannel(int entnum, int entchannel)
 		return NULL;
 	}
 
+got_channel:
 	ch = &channels[first_to_die];
 
 #if USE_OPENAL
@@ -1064,6 +1101,7 @@ S_IssuePlaysound(playsound_t *ps)
 	ch->sfx = ps->sfx;
 	VectorCopy(ps->origin, ch->origin);
 	ch->fixed_origin = ps->fixed_origin;
+	ch->start_time = paintedtime;
 
 #if USE_OPENAL
 	if (sound_started == SS_OAL)

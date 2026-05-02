@@ -191,6 +191,7 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := \
+		$(MAKRONCAST_SRC)/client/sound/adpcm.o \
 		$(MAKRONCAST_SRC)/client/sound/ogg.o \
 		$(YQUAKE2_SRC)/client/sound/wave.o \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \

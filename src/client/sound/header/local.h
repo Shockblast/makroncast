@@ -131,6 +131,7 @@ typedef struct
 	int master_vol;             /* 0-255 master volume */
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
 	qboolean autosound;         /* from an entity->sound, cleared each frame */
+	int start_time;             /* [DC] to prevent premature stealing */
 #if USE_OPENAL
 	int autoframe;
 	float oal_vol;
@@ -150,6 +151,7 @@ typedef struct
 	int loopstart;
 	int samples;
 	int dataofs; /* chunk starts this many bytes from file start */
+	int format;  /* Makroncast override: Internal format identifier for Yamaha/AICA ADPCM */
 } wavinfo_t;
 
 /*
@@ -202,6 +204,7 @@ extern qboolean snd_is_underwater;
  * of a wave file
  */
 wavinfo_t GetWavinfo(char *name, byte *wav, int wavlength);
+void S_LoadADPCM(char *name, wavinfo_t *info, void **data);
 
 /*
  * Loads one sample into
