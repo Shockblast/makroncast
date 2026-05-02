@@ -99,13 +99,20 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	pz = d_pzbuffer + (vid_buffer_width * v) + u;
 	pdest = d_viewbuffer + vid_buffer_width * v + u;
+	// izi used for z-buffer comparisons: includes *256 for sub-integer precision
 	izi = (zvalue_t)(zi * (float)Z_PREC_VAL * 256.0f);
 
 	/*
 	** determine the screen area covered by the particle,
-	** which also means clamping to a min and max
+	** which also means clamping to a min and max.
+	** pix must be computed from zi * Z_PREC_VAL (WITHOUT *256) to match
+	** the Yamagi formula: pix = (zi * Z_PREC_VAL * d_pix_mul) >> 7.
+	** Using izi directly inflates pix by 256x causing far particles to be huge.
 	*/
-	pix = (izi * d_pix_mul) >> 7;
+	{
+		zvalue_t izi_for_pix = (zvalue_t)(zi * (float)Z_PREC_VAL);
+		pix = (int)((izi_for_pix * d_pix_mul) >> 7);
+	}
 	if (pix < d_pix_min)
 		pix = d_pix_min;
 	else if (pix > d_pix_max)
