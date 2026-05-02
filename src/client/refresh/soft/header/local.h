@@ -697,15 +697,24 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	l_g = light[1] & LIGHTMASK;
 	l_b = light[2] & LIGHTMASK;
 
-	/* same light in all channels → single fast lookup */
-	if (l_r == l_g && l_r == l_b)
+	/* same light in all channels (or within 1 grade due to interpolation rounding)
+	 * → single fast lookup.
+	 * We check raw values with a 1-grade (256-unit) tolerance because
+	 * & LIGHTMASK can map adjacent values like 255 and 256 into
+	 * different grades (0 vs 256), causing spurious colored-path activation. */
 	{
-		idx_r = pix + l_r;
-		if (idx_r > max_idx) idx_r = max_idx;
-		return vid_colormap[idx_r];
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		int max_l = l_r > l_g ? (l_r > l_b ? l_r : l_b) : (l_g > l_b ? l_g : l_b);
+		if (max_l - min_l <= 256)
+		{
+			/* close enough to grey — use brightest (lowest grade offset = less dark) */
+			idx_r = pix + min_l;
+			if (idx_r > max_idx) idx_r = max_idx;
+			return vid_colormap[idx_r];
+		}
 	}
 
-	/* colored light → split-channel lookup + palette quantize */
+	/* genuinely colored light → split-channel lookup + palette quantize */
 	idx_r = l_r + pix;
 	idx_g = l_g + pix;
 	idx_b = l_b + pix;
@@ -717,6 +726,18 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	i_c = vid_colormap_pre_r[idx_r] | 
 	      (vid_colormap_pre_g[idx_g] << 5) | 
 		  (vid_colormap_pre_b[idx_b] << 10);
+
+	/* Safety: if the colored path produces black for a non-black source
+	 * pixel, the 5-bit precision was too low — fall back to grey path
+	 * using the brightest channel (min_l, already LIGHTMASK-aligned to
+	 * a valid 256-byte colormap row boundary). */
+	if (i_c == 0 && pix != 0)
+	{
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		idx_r = pix + min_l;
+		if (idx_r > max_idx) idx_r = max_idx;
+		return vid_colormap[idx_r];
+	}
 
 	return d_32768to8table[i_c];
 }
