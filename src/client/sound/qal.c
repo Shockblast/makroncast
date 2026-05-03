@@ -34,9 +34,10 @@
 
 #include <AL/al.h>
 #include <AL/alc.h>
-#if !defined(__dreamcast__) && !defined(__sh__)
+#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
 #include <AL/alext.h>
 #endif
+
 
 #include "../../common/header/common.h"
 #include "../../client/sound/header/local.h"
@@ -225,7 +226,7 @@ void QAL_SoundInfo()
 qboolean
 QAL_RecoverLostDevice()
 {
-#if !defined(__dreamcast__) && !defined(__sh__)
+#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
 	static int discoCount = 0;
 
 	if (!hasAlcExtDisconnect)

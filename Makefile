@@ -116,9 +116,9 @@ endif
 ifeq ($(WITH_SOUND), yes)
 	BASE_CFLAGS += -DUSE_OPENAL -DUSE_VORBIS
 	ifeq ($(PLATFORM_PC), 1)
-		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"'
-		PLAT_LIBS += -lopenal
+		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
 	else
+
 		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
 		PLAT_LIBS += -lAL
 	endif

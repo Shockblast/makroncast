@@ -24,6 +24,10 @@
 /*
  * Memory Tags (Quake II Specific)
  * These are shifted to avoid collision with ramcast internal tags (0-1024).
+ * 
+ * Note: TAG_GAME and TAG_LEVEL are defined to match Yamagi Quake II's 
+ * legacy values (765/766) to avoid redefinition warnings in game headers.
+ * They are intercepted in Z_TagMalloc/Z_FreeTags and mapped to ramcast tags.
  */
 #define TAG_NONE			RC_TAG_NONE
 #define TAG_UI				(RC_TAG_USER_BASE + 1)
@@ -44,8 +48,14 @@
 #define TAG_CLIENT			(RC_TAG_USER_BASE + 15)
 #define TAG_TEMP			(RC_TAG_USER_BASE + 16)
 #define TAG_VAR				(RC_TAG_USER_BASE + 17)
-#define TAG_GAME			(RC_TAG_USER_BASE + 18)
-#define TAG_LEVEL			(RC_TAG_USER_BASE + 19)
+
+/* Legacy Tag Interception */
+#define TAG_GAME			765
+#define TAG_LEVEL			766
+
+#define MK_TAG_GAME			(RC_TAG_USER_BASE + 18)
+#define MK_TAG_LEVEL		(RC_TAG_USER_BASE + 19)
+
 #define TAG_GLOBALS			(RC_TAG_USER_BASE + 20)
 #define TAG_SYSTEM			(RC_TAG_USER_BASE + 21)
 
@@ -64,9 +74,17 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
  */
 static inline void Z_Init(void) { }
 static inline void Z_Free(void *ptr) { Mem_Free(ptr); }
-static inline void Z_FreeTags(unsigned short tag) { Mem_FreeTag((int)tag); }
+static inline void Z_FreeTags(unsigned short tag) { 
+	if (tag == 765) tag = MK_TAG_GAME;
+	else if (tag == 766) tag = MK_TAG_LEVEL;
+	Mem_FreeTag((int)tag); 
+}
 static inline void *Z_Malloc(size_t size) { return Mem_Calloc(1, size); }
-static inline void *Z_TagMalloc(size_t size, unsigned short tag) { return Mem_AllocTagged(size, (int)tag); }
+static inline void *Z_TagMalloc(size_t size, unsigned short tag) { 
+	if (tag == 765) tag = MK_TAG_GAME;
+	else if (tag == 766) tag = MK_TAG_LEVEL;
+	return Mem_AllocTagged(size, (int)tag); 
+}
 static inline void *Z_Realloc(void *ptr, size_t size) { return Mem_Realloc(ptr, size); }
 static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return Mem_Realloc(ptr, size); }
 static inline size_t Z_BlockSize(void *ptr) { (void)ptr; return 0; }
@@ -117,7 +135,7 @@ size_t Hunk_End_f(void);
 /*
  * Statistics
  */
-#define Mem_Check(msg)					Mem_Check(msg)
+void Mem_Check(const char *msg);
 void Mem_Analyze_f(void);
 
 /*

@@ -33,12 +33,13 @@
 
  #include <AL/al.h>
  #include <AL/alc.h>
-#if !defined(__dreamcast__) && !defined(__sh__)
+#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
  #include <AL/alext.h>
  #include <AL/efx.h>
  #include "AL/efx-presets.h"
  #define USE_QAL_EFX
 #endif
+
 
 #ifndef LPALGENSOURCES
 typedef void (AL_APIENTRY *LPALENABLE)(ALenum capability);

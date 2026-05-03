@@ -49,6 +49,16 @@
 typedef int qboolean;
 typedef unsigned char byte;
 
+/* Legacy integer type aliases (for stb_vorbis and other 3rd party libs) */
+#ifndef _ARCH_TYPES_H
+typedef uint8_t  uint8;
+typedef int8_t   int8;
+typedef uint16_t uint16;
+typedef int16_t  int16;
+typedef uint32_t uint32;
+typedef int32_t  int32;
+#endif
+
 #ifndef NULL
  #define NULL ((void *)0)
 #endif

@@ -57,7 +57,7 @@ void S_Shutdown(void) {
 }
 qboolean GetBSPEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org) { return true; }
 void GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org) {}
-int S_GetSoundRamStats(void) { return 2097152; }
+size_t S_GetSoundRamStats(void) { return 2097152; }
 void KOS_ClearAudioMemory(void) {}
 void S_FreeAllSounds(void) {}
 void S_DrawChannelMetrics(void) {}

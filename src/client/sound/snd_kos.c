@@ -330,7 +330,7 @@ void Backend_RawSamples(int samples, int rate, int width, int channels, const by
 	 */
 }
 
-int S_GetSoundRamStats(void)
+size_t S_GetSoundRamStats(void)
 {
 	/* TODO: Return actual AICA RAM usage */
 	return 0;
