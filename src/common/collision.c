@@ -1372,7 +1372,7 @@ CMod_LoadLeafs(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many planes");
 	}
 
-	map_leafs = Hunk_Alloc(count * sizeof(cleaf_t));
+	map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t)); /* +1 for box hull leaf (CM_InitBoxHull) */
 	out = map_leafs;
 	numleafs = count;
 	numclusters = 0;
