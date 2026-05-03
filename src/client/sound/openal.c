@@ -65,11 +65,13 @@ static qboolean streamPlaying;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
 static ALuint streamSource;
 static int s_framecount;
-static ALuint underwaterFilter;
-static ALuint occlusionFilter;
+static ALuint underwaterFilter = 0;
+static ALuint occlusionFilter = 0;
+#ifdef USE_QAL_EFX
 static ALuint ReverbEffect[QAL_EFX_MAX] = {0};
 static ALuint ReverbEffectSlot[QAL_EFX_MAX] = {0};
 static int lastreverteffect = -1; /* just some invalid index value */
+#endif
 static qboolean snd_is_underwater_enabled = false;
 
 /* ----------------------------------------------------------------- */
@@ -252,6 +254,7 @@ AL_DeleteSfx(sfx_t *s)
 
 /* ----------------------------------------------------------------- */
 
+#ifdef USE_QAL_EFX
 static EFXEAXREVERBPROPERTIES ReverbPresets[] = {
 	EFX_REVERB_PRESET_GENERIC,
 	EFX_REVERB_PRESET_PADDEDCELL,
@@ -485,10 +488,12 @@ static char ReverbPresetsNames[][32] = {
 	"Chapel",
 	"Smallwater Room"
 };
+#endif
 
 /*
  * Update reverb setting without apply
  */
+#ifdef USE_QAL_EFX
 static void
 AL_SetReverb(int reverb_effect)
 {
@@ -521,10 +526,14 @@ AL_SetReverb(int reverb_effect)
 	qalAuxiliaryEffectSloti(ReverbEffectSlot[QAL_REVERB_EFFECT],
 		AL_EFFECTSLOT_EFFECT, ReverbEffect[QAL_REVERB_EFFECT]);
 }
+#else
+static void AL_SetReverb(int reverb_effect) {}
+#endif
 
 /*
  * Apply Reverb effect
  */
+#ifdef USE_QAL_EFX
 static void
 AL_ApplyReverb(void)
 {
@@ -586,6 +595,9 @@ AL_ApplyReverb(void)
 		AL_SetReverb(17);
 	}
 }
+#else
+static void AL_ApplyReverb(void) {}
+#endif
 
 /*
  * Performance stereo spatialization
@@ -614,8 +626,10 @@ AL_Spatialize(channel_t *ch)
 	}
 	else
 	{
+#ifdef USE_QAL_EFX
 		qboolean source_occluded = false;
 		qboolean reverb_enabled = false;
+#endif
 
 		GetEntitySoundOrigin(ch->entnum, listener_origin, origin);
 		qalSource3f(ch->srcnum, AL_POSITION, AL_UnpackVector(origin));
@@ -626,6 +640,7 @@ AL_Spatialize(channel_t *ch)
 			qalSource3f(ch->srcnum, AL_VELOCITY, AL_UnpackVector(velocity));
 		}
 
+#ifdef USE_QAL_EFX
 		if (!snd_is_underwater &&
 			s_occlusion_strength->value &&
 			occlusionFilter != 0)
@@ -697,6 +712,7 @@ AL_Spatialize(channel_t *ch)
 			qalSource3i(ch->srcnum, AL_AUXILIARY_SEND_FILTER,
 				0, 0, AL_FILTER_NULL);
 		}
+#endif
 
 		return;
 	}
@@ -1012,6 +1028,7 @@ AL_UnqueueRawSamples()
 static void
 AL_UpdateReverb()
 {
+#ifdef USE_QAL_EFX
 	int reverb_effect;
 
 	if (!s_reverb_preset->modified)
@@ -1049,11 +1066,13 @@ AL_UpdateReverb()
 			Com_Printf("%d: %s\n", i, ReverbPresetsNames[i]);
 		}
 	}
+#endif
 }
 
 static void
 AL_UpdateUnderwater()
 {
+#ifdef USE_QAL_EFX
 	int i;
 	float gain_hf;
 	qboolean update = false;
@@ -1099,6 +1118,7 @@ AL_UpdateUnderwater()
 	for (i = 0; i < s_numchannels; ++i) {
 		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, filter);
 	}
+#endif
 }
 
 /*
@@ -1215,7 +1235,9 @@ AL_Underwater()
 	/* Apply to all sources */
 	for (i = 0; i < s_numchannels; i++)
 	{
+#ifdef USE_QAL_EFX
 		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, underwaterFilter);
+#endif
 	}
 
 	AL_SetReverb(22);
@@ -1242,7 +1264,9 @@ AL_Overwater()
 	/* Apply to all sources */
 	for (i = 0; i < s_numchannels; i++)
 	{
+#ifdef USE_QAL_EFX
 		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, AL_FILTER_NULL);
+#endif
 	}
 
 	AL_SetReverb(s_reverb_preset->value);
@@ -1268,6 +1292,7 @@ AL_InitStreamSource()
 static qboolean
 AL_Efx_Enabled()
 {
+#ifdef USE_QAL_EFX
 	if (qalAuxiliaryEffectSloti &&
 		qalDeleteAuxiliaryEffectSlots &&
 		qalDeleteEffects &&
@@ -1280,6 +1305,7 @@ AL_Efx_Enabled()
 		qalGenEffects &&
 		qalGenFilters)
 		return true;
+#endif
 	return false;
 }
 
@@ -1291,6 +1317,7 @@ AL_InitUnderwaterFilter()
 {
 	underwaterFilter = 0;
 
+#ifdef USE_QAL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
@@ -1316,6 +1343,7 @@ AL_InitUnderwaterFilter()
 
 	s_underwater->modified = true;
 	s_underwater_gain_hf->modified = true;
+#endif
 }
 
 /*
@@ -1326,6 +1354,7 @@ AL_InitOcclusionFilter(void)
 {
 	occlusionFilter = 0;
 
+#ifdef USE_QAL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
@@ -1348,11 +1377,13 @@ AL_InitOcclusionFilter(void)
 
 	qalFilterf(occlusionFilter, AL_LOWPASS_GAIN, AL_LOWPASS_DEFAULT_GAIN);
 	qalFilterf(occlusionFilter, AL_LOWPASS_GAINHF, AL_LOWPASS_DEFAULT_GAINHF);
+#endif
 }
 
 static void
 AL_InitReverbEffect(void)
 {
+#ifdef USE_QAL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
@@ -1372,6 +1403,7 @@ AL_InitReverbEffect(void)
 
 	qalEffecti(ReverbEffect[QAL_REVERB_EFFECT], AL_EFFECT_TYPE, AL_EFFECT_REVERB);
 	AL_SetReverb(s_reverb_preset->value);
+#endif
 }
 
 /*
@@ -1455,10 +1487,12 @@ AL_Shutdown(void)
 	AL_StopAllChannels();
 
 	qalDeleteSources(1, &streamSource);
+#ifdef USE_QAL_EFX
 	qalDeleteFilters(1, &underwaterFilter);
 	qalDeleteFilters(1, &occlusionFilter);
 	qalDeleteAuxiliaryEffectSlots(QAL_EFX_MAX, ReverbEffectSlot);
 	qalDeleteEffects(QAL_EFX_MAX, ReverbEffect);
+#endif
 
 	if (s_numchannels)
 	{

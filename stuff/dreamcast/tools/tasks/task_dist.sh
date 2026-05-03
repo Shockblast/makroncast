@@ -6,12 +6,12 @@ function task_build_flow {
 	case "$TYPE" in
 		release)
 			echo "===> Starting FULL RELEASE BUILD..."
-			"$DEV_DIR/enter_container.sh" "make binaries launcher -j\$(nproc)"
+			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast binaries launcher -j\$(nproc)"
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --gamedata gamedata --out gamedata/q2release $@"
 			;;
 		*)
 			echo "===> Starting FULL DEBUG BUILD..."
-			"$DEV_DIR/enter_container.sh" "make debug.binaries launcher -j\$(nproc)"
+			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast debug.binaries launcher -j\$(nproc)"
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --manifest stuff/dreamcast/dev_assets.txt --gamedata gamedata --out gamedata/q2debug $@"
 			;;
 	esac

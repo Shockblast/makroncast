@@ -41,7 +41,7 @@ function task_soft {
 		MAKE_TARGET="soft"
 		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
 	fi
-	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
+	"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast -j\$(nproc) --output-sync=target $MAKE_TARGET"
 	echo "===> Syncing binaries to mirror ($TYPE)..."
 	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
 }
@@ -55,14 +55,14 @@ function task_gl {
 		MAKE_TARGET="gl"
 		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
 	fi
-	"$DEV_DIR/enter_container.sh" "make -j\$(nproc) --output-sync=target $MAKE_TARGET"
+	"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast -j\$(nproc) --output-sync=target $MAKE_TARGET"
 	echo "===> Syncing binaries to mirror ($TYPE)..."
 	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
 }
 
 function task_launcher {
 	TYPE=${1:-debug}
-	"$DEV_DIR/enter_container.sh" "make launcher"
+	"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast launcher"
 	echo "===> Syncing launcher to mirrors..."
 	# Sync to both mirrors to be safe if a type isn't specified, or just requested one
 	if [ "$TYPE" == "all" ]; then
@@ -80,7 +80,7 @@ function task_compile {
 	case "$SUB" in
 		release)
 			echo "===> Compiling ALL binaries (RELEASE)..."
-			"$DEV_DIR/enter_container.sh" "make binaries launcher"
+			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast binaries launcher"
 			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
 			;;
@@ -88,9 +88,17 @@ function task_compile {
 			[ $# -gt 0 ] && shift
 			task_launcher "$@"
 			;;
+		soft)
+			[ $# -gt 0 ] && shift
+			task_soft "$@"
+			;;
+		gl)
+			[ $# -gt 0 ] && shift
+			task_gl "$@"
+			;;
 		*)
 			echo "===> Compiling ALL binaries (DEBUG)..."
-			"$DEV_DIR/enter_container.sh" "make debug.binaries launcher"
+			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast debug.binaries launcher"
 			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
 			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
 			;;
