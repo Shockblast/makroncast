@@ -109,16 +109,18 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 				        | (vid_colormap_pre_g[l1 + psource[i]] << 5)
 				        | (vid_colormap_pre_b[l2 + psource[i]] << 10);
 
-				if (i_c == 0 && psource[i] != 0)
+				pixel_t res = d_32768to8table[i_c];
+
+				if (res == 0 && psource[i] != 0)
 				{
-					/* 5-bit precision too low for this dark pixel:
+					/* 5-bit precision too low or palette mapping failed:
 					 * fall back to grey path with the brightest channel */
 					int min_l = l0 < l1 ? (l0 < l2 ? l0 : l2) : (l1 < l2 ? l1 : l2);
 					prowdest[i] = vid_colormap[psource[i] + min_l];
 				}
 				else
 				{
-					prowdest[i] = d_32768to8table[i_c];
+					prowdest[i] = res;
 				}
 
 				ir += isr; ig += isg; ib += isb;

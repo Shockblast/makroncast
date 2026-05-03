@@ -690,6 +690,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	int l_r, l_g, l_b;
 	int idx_r, idx_g, idx_b;
 	int i_c;
+	pixel_t res;
 	// Max safe index for a 64-grade colormap: grade 63 = 63*256=16128, + pixel 255 = 16383
 	const int max_idx = (VID_GRADES - 1) * 256 + 255;
 
@@ -697,15 +698,15 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	l_g = light[1] & LIGHTMASK;
 	l_b = light[2] & LIGHTMASK;
 
-	/* same light in all channels (or within 1 grade due to interpolation rounding)
+	/* same light in all channels (or within 2 grades due to interpolation rounding)
 	 * → single fast lookup.
-	 * We check raw values with a 1-grade (256-unit) tolerance because
+	 * We check raw values with a 2-grade (512-unit) tolerance because
 	 * & LIGHTMASK can map adjacent values like 255 and 256 into
 	 * different grades (0 vs 256), causing spurious colored-path activation. */
 	{
 		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
 		int max_l = l_r > l_g ? (l_r > l_b ? l_r : l_b) : (l_g > l_b ? l_g : l_b);
-		if (max_l - min_l <= 256)
+		if (max_l - min_l <= 512)
 		{
 			/* close enough to grey — use brightest (lowest grade offset = less dark) */
 			idx_r = pix + min_l;
@@ -727,11 +728,13 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	      (vid_colormap_pre_g[idx_g] << 5) | 
 		  (vid_colormap_pre_b[idx_b] << 10);
 
+	res = d_32768to8table[i_c];
+
 	/* Safety: if the colored path produces black for a non-black source
-	 * pixel, the 5-bit precision was too low — fall back to grey path
-	 * using the brightest channel (min_l, already LIGHTMASK-aligned to
-	 * a valid 256-byte colormap row boundary). */
-	if (i_c == 0 && pix != 0)
+	 * pixel, the 5-bit precision was too low or the palette mapping failed 
+	 * — fall back to grey path using the brightest channel (min_l, 
+	 * already LIGHTMASK-aligned to a valid 256-byte colormap row boundary). */
+	if (res == 0 && pix != 0)
 	{
 		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
 		idx_r = pix + min_l;
@@ -739,7 +742,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 		return vid_colormap[idx_r];
 	}
 
-	return d_32768to8table[i_c];
+	return res;
 }
 
 void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);

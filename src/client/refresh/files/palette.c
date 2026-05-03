@@ -160,9 +160,6 @@ static void Palette_BuildRGB565(void)
 		
 		pal_rgb565[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 	}
-	
-	/* Safety rule for pure black */
-	pal_rgb565[0] = 0x0000;
 }
 
 /**
@@ -193,9 +190,6 @@ static void Palette_BuildARGB1555(void)
 		
 		pal_argb1555[i] = (uint16_t)((a1 << 15) | (r5 << 10) | (g5 << 5) | b5);
 	}
-	
-	/* Safety rule for pure black */
-	pal_argb1555[0] = 0x0000;
 }
 
 /**

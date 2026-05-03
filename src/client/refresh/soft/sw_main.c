@@ -1748,6 +1748,8 @@ RE_BeginFrame(float camera_separation)
 
 		vid_gamma->modified = false;
 		sw_overbrightbits->modified = false;
+		
+		R_InitLightingLUTs();
 	}
 
 	// No drawing initialization needed here for SDL2
@@ -1819,14 +1821,7 @@ R_GammaCorrectAndSetPalette( const unsigned char *palette )
 	/* Synchronize 16-bit LUTs for the renderer */
 	Palette_Sync16();
 
-	// Safety: Black index 0
-	pal_rgb565[0] = 0x0000;
-
 	palette_changed = true;
-	
-	// CRITICAL: Lighting LUTs must be rebuilt whenever the palette changes 
-	// to ensure the pre-calculated colors match the new palette indices.
-	R_InitLightingLUTs();
 }
 
 /*
