@@ -120,19 +120,25 @@ AL_StreamUpdate(void)
 	if (state == AL_STOPPED)
 	{
 		streamPlaying = false;
+		/* If stopped, all buffers in the queue are processed/old. Purge them to prevent looping. */
+		qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &numBuffers);
 	}
 	else
 	{
-		/* Un-queue any already pleyed buffers and delete them */
-		qalGetSourcei(streamSource, AL_BUFFERS_PROCESSED, &numBuffers);
-
-		while (numBuffers--)
+		if (state == AL_PLAYING)
 		{
-			ALuint buffer;
-			qalSourceUnqueueBuffers(streamSource, 1, &buffer);
-			qalDeleteBuffers(1, &buffer);
-			active_buffers--;
+			streamPlaying = true;
 		}
+		/* Only un-queue actually finished buffers. */
+		qalGetSourcei(streamSource, AL_BUFFERS_PROCESSED, &numBuffers);
+	}
+
+	while (numBuffers--)
+	{
+		ALuint buffer;
+		qalSourceUnqueueBuffers(streamSource, 1, &buffer);
+		qalDeleteBuffers(1, &buffer);
+		active_buffers--;
 	}
 
 	/* Start the streamSource playing if necessary */
@@ -1009,6 +1015,16 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 
 	/* Shove the data onto the streamSource */
 	qalSourceQueueBuffers(streamSource, 1, &buffer);
+
+	/* Makroncast: Start playing immediately to move out of AL_STOPPED state.
+	   This prevents the update loop from purging the newly added buffer. */
+	ALint state;
+	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
+	if (state != AL_PLAYING)
+	{
+		qalSourcePlay(streamSource);
+		streamPlaying = true;
+	}
 
 	/* emulate behavior of S_RawSamples for s_rawend */
 	s_rawend += samples;
