@@ -36,7 +36,7 @@
 #include "metrics.h"
 #include "zone.h"
 
-#define YQ2VERSION "8.61pre"
+#define YQ2VERSION "8.70"
 #define BASEDIRNAME "baseq2"
 
 #ifndef YQ2OSTYPE

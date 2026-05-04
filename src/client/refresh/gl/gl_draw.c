@@ -25,7 +25,6 @@
  */
 
 #include "header/local.h"
-#include "../../common/header/arch_sh4.h"
 
 image_t *draw_chars;
 int gl_raw_texnum;

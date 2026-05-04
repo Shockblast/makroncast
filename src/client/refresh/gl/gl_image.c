@@ -197,7 +197,7 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 			byte b = pal_gammatable[rgba[i * 4 + 2]];
 			byte a = rgba[i * 4 + 3];
 
-			temptable[i] = (uint32_t)((r << 24) | (g << 16) | (b << 8) | a);
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
 		}
 	}
 	else
@@ -210,7 +210,7 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 			byte b = pal_gammatable[rgb[i * 3 + 2]];
 			byte a = (i == 255) ? 0 : 255;
 
-			temptable[i] = (uint32_t)((r << 24) | (g << 16) | (b << 8) | a);
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
 		}
 	}
 
@@ -1090,12 +1090,14 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 		// DREAMCAST PATH: Safe RGBA8888 (Standard)
 		// Highest compatibility, uses more VRAM but ensures correct colors.
 		// -----------------------------------------------------------------
-		uint32_t *rgba8888 = (uint32_t *)Z_TagMalloc(scaled_width * scaled_height * 4, TAG_TEMP);
-		if (!rgba8888) {
-			goto paletted_path;
+		// DREAMCAST PATH: RGBA4444 (As seen in recovery branch)
+		// -----------------------------------------------------------------
+		unsigned short *rgba4444 = (unsigned short *)Z_TagMalloc(scaled_width * scaled_height * 2, TAG_TEMP);
+		if (!rgba4444) {
+			return false;
 		}
 
-		// Only apply UV scaling if we actually padded the texture
+		// UV scaling for padded textures
 		if (width == scaled_width && height == scaled_height) {
 			uploaded_scale_u = 1.0f;
 			uploaded_scale_v = 1.0f;
@@ -1125,17 +1127,17 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 
 				if (a == 0) has_alpha = true;
 
-				// ABGR order in memory (Little Endian):
-				// Byte 0: A, Byte 1: B, Byte 2: G, Byte 3: R
-				rgba8888[y * scaled_width + x] = (uint32_t)((r << 24) | (g << 16) | (b << 8) | a);
+				// RGBA4444 (Standard GL order)
+				rgba4444[y * scaled_width + x] = 
+					((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4);
 			}
 		}
 
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, rgba4444);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-		Z_Free(rgba8888);
+		Z_Free(rgba4444);
 		return has_alpha;
 #endif
 	}
