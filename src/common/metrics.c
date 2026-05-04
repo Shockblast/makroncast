@@ -56,7 +56,7 @@ void Metrics_Init(void) {
 	stack_ptr = 0;
 	num_metrics_display = 0;
 
-	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "0", 0);
+	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "1", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
 }
 

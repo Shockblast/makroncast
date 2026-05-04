@@ -50,7 +50,7 @@ typedef int qboolean;
 typedef unsigned char byte;
 
 /* Legacy integer type aliases (for stb_vorbis and other 3rd party libs) */
-#ifndef _ARCH_TYPES_H
+#if !defined(_ARCH_TYPES_H) && !defined(__ARCH_TYPES_H)
 typedef uint8_t  uint8;
 typedef int8_t   int8;
 typedef uint16_t uint16;

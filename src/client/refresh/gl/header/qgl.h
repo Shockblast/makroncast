@@ -40,8 +40,6 @@
     #define glPointParameterfv(p,v)           ((void)0)
     #define glClearStencil(v)                 ((void)0)
     #define glStencilMask(m)                  ((void)0)
-    #define glColorTableEXT(...)              ((void)0)
-    #define glTexEnvi(t,p,v)                  ((void)0)
     #define GL_STUBS_DEFINED
     #endif
 

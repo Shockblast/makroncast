@@ -166,8 +166,7 @@ R_ApplyGLBuffer(void)
 
 		if (gl_overbrightbits->value)
 		{
-			R_TexEnv(GL_COMBINE);
-			glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 1);
+			R_TexEnv(GL_MODULATE);
 		}
 		else
 		{
@@ -195,8 +194,7 @@ R_ApplyGLBuffer(void)
 
 			if (gl_overbrightbits->value)
 			{
-				R_TexEnv(GL_COMBINE);
-				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl_overbrightbits->value);
+				R_TexEnv(GL_MODULATE); // Use MODULATE as it's the fastest path on PVR
 			}
 
 			glEnableClientState(GL_TEXTURE_COORD_ARRAY);

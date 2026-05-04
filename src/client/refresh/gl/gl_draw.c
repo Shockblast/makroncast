@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "../../common/header/arch_sh4.h"
 
 image_t *draw_chars;
 int gl_raw_texnum;
@@ -348,29 +349,31 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 #else
 	if (gl_config.palettedtexture && bits == 8)
 	{
+		// -----------------------------------------------------------------
+		// CINEMATIC FAST PATH: Native 8-bit Paletted Textures
+		// Optimized for Dreamcast: No CPU conversion, data moved via SQ.
+		// -----------------------------------------------------------------
 		if (!vid_buffer_indexed)
 		{
-			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512 * 2, TAG_CINEMATIC);
+			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512, TAG_CINEMATIC);
 			if (!vid_buffer_indexed) return;
 		}
 
-		const uint16_t *pal_cached = pal_rgb565;
-		unsigned short *dst = (unsigned short *)vid_buffer_indexed;
-
+		// Copy rows efficiently to a POT buffer
 		for (int y = 0; y < rows; y++)
 		{
-			const byte *src_row = data + y * cols;
-			unsigned short *dst_row = dst + y * sw;
-			for (int x = 0; x < cols; x++)
-			{
-				dst_row[x] = pal_cached[src_row[x]];
-			}
+			Mem_Copy(vid_buffer_indexed + y * sw, data + y * cols, cols);
 		}
 
+		// Ensure the cinematic uses the correct palette (it might change every frame)
+		// CRITICAL: Call this BEFORE uploading pixel data.
+		extern uint32_t pal_current_rgba[256];
+		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_current_rgba);
+
 		if (sw == draw_last_8_w && sh == draw_last_8_h) {
-			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, vid_buffer_indexed);
 		} else {
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_indexed);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT, sw, sh, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE, vid_buffer_indexed);
 			draw_last_8_w = sw; draw_last_8_h = sh;
 		}
 	}

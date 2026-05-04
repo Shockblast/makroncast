@@ -183,7 +183,7 @@ long long Sys_Microseconds(void)
 	static int clock_heartbeat = 0;
 	if (++clock_heartbeat >= 100) {
 		// Use a very lightweight print to avoid slowing down too much
-		DC_Debug("[H:%d] ", cls.state);
+		// DC_Debug("[H:%d] ", cls.state);
 		clock_heartbeat = 0;
 	}
 	// Use KOS timer with microsecond precision

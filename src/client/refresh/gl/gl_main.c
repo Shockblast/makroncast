@@ -800,30 +800,49 @@ R_SetPerspective(GLdouble fovy)
 
 static int canvas_x, canvas_y, canvas_w, canvas_h;
 
+extern void RI_GetDrawableSize(int *width, int *height);
+
 void R_UpdateCanvas(void)
 {
-	if (viddef.width <= 0 || viddef.height <= 0)
+	int drawable_w, drawable_h;
+
+	// Obtain actual physical resolution (e.g. 640x480 on DC)
+	RI_GetDrawableSize(&drawable_w, &drawable_h);
+
+	if (drawable_w <= 0 || drawable_h <= 0)
 		return;
 
 	float target_aspect = (float)viddef.width / (float)viddef.height;
-	float window_aspect = (float)viddef.width / (float)viddef.height;
+	float window_aspect = (float)drawable_w / (float)drawable_h;
 
-	if (window_aspect > target_aspect)
+	// Use a small epsilon to avoid precision issues
+	if (window_aspect > target_aspect + 0.01f)
 	{
-		// Pillarbox (wider than 4:3)
-		canvas_h = viddef.height;
+		// Pillarbox (Physical screen is wider than logic)
+		canvas_h = drawable_h;
 		canvas_w = (int)(canvas_h * target_aspect);
-		canvas_x = (viddef.width - canvas_w) / 2;
+		canvas_x = (drawable_w - canvas_w) / 2;
 		canvas_y = 0;
+	}
+	else if (window_aspect < target_aspect - 0.01f)
+	{
+		// Letterbox (Physical screen is taller than logic)
+		canvas_w = drawable_w;
+		canvas_h = (int)(canvas_w / target_aspect);
+		canvas_x = 0;
+		canvas_y = (drawable_h - canvas_h) / 2;
 	}
 	else
 	{
-		// Letterbox (taller than 4:3)
-		canvas_w = viddef.width;
-		canvas_h = (int)(canvas_w / target_aspect);
+		// Perfect fit (Standard for DC: 320x240 logic on 640x480 physical)
+		canvas_w = drawable_w;
+		canvas_h = drawable_h;
 		canvas_x = 0;
-		canvas_y = (viddef.height - canvas_h) / 2;
+		canvas_y = 0;
 	}
+
+	Com_DPrintf("R_UpdateCanvas: Logic %dx%d -> Physical %dx%d (Canvas: %dx%d at %d,%d)\n",
+		viddef.width, viddef.height, drawable_w, drawable_h, canvas_w, canvas_h, canvas_x, canvas_y);
 }
 
 void R_SetScaledViewport(int x, int y, int w, int h)
@@ -926,32 +945,16 @@ R_Clear(void)
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
 
-	if (gl_ztrick->value)
-	{
-		static int trickframe;
-		trickframe++;
-		if (trickframe & 1)
-		{
-			gldepthmin = 0;
-			gldepthmax = 0.49999;
-		}
-		else
-		{
-			gldepthmin = 1;
-			gldepthmax = 0.5;
-			depthFunc = GL_GEQUAL;
-		}
-	}
-	else
-	{
-		clearFlags |= GL_DEPTH_BUFFER_BIT;
-		gldepthmin = 0;
-		gldepthmax = 1;
-	}
+	// Dreamcast: Always clear depth buffer and disable Z-trick logic
+	// The PVR architecture requires clean depth state per frame.
+	clearFlags |= GL_DEPTH_BUFFER_BIT;
+	gldepthmin = 0;
+	gldepthmax = 1;
+	depthFunc = GL_LEQUAL;
 
 	if (clearFlags)
 	{
-		// DC_Debug("      - Clearing buffers (flags: %d)...\n", (int)clearFlags);
+		glClearColor(0, 0, 0, 1);
 		glClear(clearFlags);
 	}
 	// DC_Debug("      - Setting DepthFunc...\n");
@@ -1010,6 +1013,7 @@ R_SetGL2D(void)
 static void
 R_RenderView(refdef_t *fd)
 {
+	Metrics_Begin("R_RenderView");
 	if ((gl_state.stereo_mode != STEREO_MODE_NONE) && gl_state.camera_separation) {
 
 		qboolean drawing_left_eye = gl_state.camera_separation < 0;
@@ -1255,11 +1259,14 @@ R_SetLightLevel(entity_t *currententity)
 			r_lightlevel->value = 150 * shadelight[2];
 		}
 	}
+
+	Metrics_End(); // R_RenderView
 }
 
 static void
 RI_RenderFrame(refdef_t *fd)
 {
+	Metrics_Begin("RI_RenderFrame");
 	//DC_Debug("Entering RI_RenderFrame\n");
 	R_ApplyGLBuffer();	// menu rendering when needed
 	//DC_Debug("  Calling R_RenderView...\n");
@@ -1269,6 +1276,7 @@ RI_RenderFrame(refdef_t *fd)
 	//DC_Debug("  Calling R_SetGL2D...\n");
 	R_SetGL2D();
 	//DC_Debug("Exiting RI_RenderFrame\n");
+	Metrics_End();
 }
 
 #ifdef YQ2_GL1_GLES

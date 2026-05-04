@@ -48,7 +48,17 @@ int RI_PrepareForWindow(void)
 
 int RI_InitContext(void* win)
 {
-	glKosInit();
+	GLdcConfig config;
+	glKosInitConfig(&config);
+
+	config.texture_twiddle = GL_FALSE;           // Disabled to fix UV scrambling
+	config.internal_palette_format = GL_RGBA8;  // Match engine data for consistency
+	config.autosort_enabled = GL_FALSE; // We use standard GL depth sorting
+
+	glKosInitEx(&config);
+
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	return 1; // Success
 }
 
@@ -67,10 +77,20 @@ void RI_ShutdownContext(void)
 	glKosShutdown();
 }
 
+#include <SDL2/SDL.h>
+extern SDL_Window* window;
+
 void RI_GetDrawableSize(int* width, int* height)
 {
-	*width = viddef.width;
-	*height = viddef.height;
+	if (window)
+	{
+		SDL_GL_GetDrawableSize(window, width, height);
+	}
+	else
+	{
+		*width = viddef.width;
+		*height = viddef.height;
+	}
 }
 
 void RI_SetVsync(void)

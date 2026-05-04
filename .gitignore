@@ -18,6 +18,7 @@ logo_ia*.png
 /stuff/benchmaps/raw/autosave/
 /stuff/benchmaps/raw/compile/
 /baseq2/
+/deps/
 
 # Local Configuration (User specific paths)
 # We keep .example files in Git and ignore the active local configs
