@@ -277,7 +277,7 @@ static void RE_BeginFrame(float camera_separation);
 static void Draw_BuildGammaTable(void);
 static void RE_CleanFrame(void);
 static void RE_EndFrame(void);
-static void R_DrawBeam(const entity_t *e);
+void R_DrawBeam(const entity_t *e);
 
 /*
 ================
@@ -1309,7 +1309,7 @@ R_DrawBEntitiesOnList (void)
 		R_RotateBmodel(currententity);
 
 		// calculate dynamic lighting for bmodel
-		R_PushDlights(currentmodel);
+		RE_PushDlights(currentmodel);
 
 		if (topnode->contents == CONTENTS_NODE)
 		{
@@ -1462,7 +1462,7 @@ R_SetLightLevel(const entity_t *currententity)
 	}
 
 	/* save off light value for server to look at (BIG HACK!) */
-	R_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
+	RE_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
 
 	/* pick the greatest component, which should be the
 	 * same as the mono value returned by before color light apply */
@@ -1501,7 +1501,6 @@ VectorCompareRound(const vec3_t v1, const vec3_t v2)
 	return 1;
 }
 
-cplane_t frustum[4];
 
 
 /*
@@ -1573,7 +1572,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	//Sys_DebugPrintf("RE_RenderFrame: R_PushDlights...\n");
 	// For each dlight_t* passed via r_newrefdef.dlights, mark polygons affected by a light.
-	R_PushDlights(r_worldmodel);
+	RE_PushDlights(r_worldmodel);
 
 	// TODO: rearrange code same as in GL*_DrawWorld?
 	/* auto cycle the world frame for texture animation */
@@ -1881,7 +1880,7 @@ Draw_BuildGammaTable (void)
 /*
 ** R_DrawBeam
 */
-static void
+void
 R_DrawBeam(const entity_t *e)
 {
 #define NUM_BEAM_SEGS 6
@@ -1947,77 +1946,8 @@ R_DrawBeam(const entity_t *e)
  * is only one software renderer.
  */
 
+image_t		*r_notexture;
 image_t		*r_whitetexture_mip;
-
-/*
-============
-RE_SetSky
-============
-*/
-// 3dstudio environment map names
-static const char	*suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
-static const int	r_skysideimage[6] = {5, 2, 4, 1, 0, 3};
-extern mtexinfo_t		r_skytexinfo[6];
-
-static void
-RE_SetSky (const char *name, float rotate, vec3_t axis)
-{
-	char    basename[MAX_QPATH] = {0};
-	int     i;
-	size_t  len;
-
-	Q_strlcpy (basename, name, sizeof(basename));
-	len = strlen(basename);
-
-	// Corrige trailing "_"
-	if (len > 0 && basename[len-1] == '_') {
-		basename[len-1] = '\0';
-	}
-
-	VectorCopy (axis, skyaxis);
-
-	for (i=0 ; i<6 ; i++)
-	{
-		image_t *image = NULL;
-		char fullname[MAX_QPATH];
-		const char *side = suf[r_skysideimage[i]];
-
-		// Try env/name_rt.tga
-		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.tga", basename, side);
-		image = R_FindImage(fullname, it_sky);
-
-		// Try env/name_rt.pcx
-		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
-
-		// Try env/namert.tga
-		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.tga", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
-
-		// Try env/namert.pcx
-		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.pcx", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
-
-		// Try pics/Skies/namert.pcx (Heretic 2 style fallback)
-		if (!image) {
-			Com_sprintf(fullname, sizeof(fullname), "pics/Skies/%s%s.pcx", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
-
-		if (!image) {
-			Com_Printf("%s: can't load sky side %s for base %s\n", __func__, side, basename);
-			image = r_notexture_mip;
-		}
-
-		r_skytexinfo[i].image = image;
-	}
-}
 
 /*
 ===============
@@ -2758,4 +2688,8 @@ R_ScreenShot_f(void)
 	ri.Vid_WriteScreenshot(vid_buffer_width, vid_buffer_height, 3, buffer);
 
 	Z_Free(buffer);
+}
+void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
+{
+	R_MarkSurfaceLights(light, bit, node, lightframecount);
 }

@@ -171,6 +171,7 @@ extern void scale3x(const byte *src, byte *dst, int width, int height);
 
 /* camera vectors */
 extern vec3_t vup, vpn, vright, r_origin;
+extern cplane_t frustum[4];
 
 extern float Mod_RadiusFromBounds(const vec3_t mins, const vec3_t maxs);
 extern const byte* Mod_DecompressVis(const byte *in, int row);
@@ -403,6 +404,14 @@ void RE_BeginRegistration(const char *model);
 struct model_s *RE_RegisterModel(const char *name);
 void RE_EndRegistration(void);
 
+/* Unified Dynamic Lighting */
+extern int r_dlightframecount;
+extern vec3_t lightspot;
+extern struct cplane_s *lightplane;
+void RE_PushDlights(const struct model_s *model);
+void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
+void RE_LightPoint(const struct entity_s *currententity, vec3_t p, vec3_t color);
+
 
 /* screen size info */
 extern refdef_t r_newrefdef;
@@ -411,6 +420,17 @@ extern image_t *r_particletexture;
 extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 extern int r_framecount;
 extern int r_visframecount;
+extern cvar_t *r_modulate;
+
+/* Shared sky logic */
+extern float skyrotate;
+extern vec3_t skyaxis;
+extern image_t *sky_images[6];
+extern struct mtexinfo_s r_skytexinfo[6];
+extern char *suf[6];
+extern float sky_min, sky_max;
+
+void RE_SetSky(const char *name, float rotate, vec3_t axis);
 
 /* Shared models func */
 typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);

@@ -31,7 +31,7 @@
 #include <ctype.h>
 #include <math.h>
 
-#include "../../r_shared.h"
+#include "../../r_local.h"
 #include "qgl.h"
 
 #define REF_VERSION "Makroncast OpenGL Refresher"
@@ -82,14 +82,6 @@ void qGL_DeleteTextures(int n, const unsigned int *q2_ids);
 #define MAX_VERTICES	16384
 #define MAX_INDICES 	(MAX_VERTICES * 4)
 
-/* up / down */
-#define PITCH 0
-
-/* left / right */
-#define YAW 1
-
-/* fall over */
-#define ROLL 2
 
 // Use internal lookup table instead of SDL2 hw gamma funcs for GL1/GLES1
 #define GL1_GAMMATABLE
@@ -154,27 +146,10 @@ typedef struct	//	832k aprox.
 	float	alpha;
 } glbuffer_t;
 
-#include "../../r_shared.h"
-
 extern glbuffer_t gl_buf;
 extern float gldepthmin, gldepthmax;
 
-extern int r_visframecount;
-
-#define BACKFACE_EPSILON 0.15
-
-extern cplane_t frustum[4];
-extern int c_brush_polys, c_alias_polys;
 extern int gl_filter_min, gl_filter_max;
-
-/* view origin */
-extern vec3_t vup;
-extern vec3_t vpn;
-extern vec3_t vright;
-extern vec3_t r_origin;
-
-/* screen size info */
-extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 
 extern qboolean IsHighDPIaware;
 
@@ -274,23 +249,14 @@ void R_SelectTexture(GLenum);
 void R_MBind(GLenum target, int texnum);
 void R_EnableMultitexture(qboolean enable);
 
-void R_LightPoint(entity_t *currententity, vec3_t p, vec3_t color);
 void R_PushDlights(void);
 
 extern model_t *r_worldmodel;
 
 extern int registration_sequence;
 
-void R_ScreenShot(void);
-void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawBeam(entity_t *e);
-void R_DrawWorld(void);
 void R_RenderDlights(void);
 void R_DrawAlphaSurfaces(void);
-void R_InitParticleTexture(void);
-void Draw_InitLocal(void);
 void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa);
 void R_RotateForEntity(entity_t *e);
 void R_MarkLeaves(void);
@@ -300,22 +266,11 @@ void R_EmitWaterPolys(msurface_t *fa);
 void R_AddSkySurface(msurface_t *fa);
 void R_ClearSkyBox(void);
 void R_DrawSkyBox(void);
-void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node,
-	int lightframecount);
 
-image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
-		int height, int realheight, size_t data_size, imagetype_t type, int bits);
-image_t *R_FindImage(const char *name, imagetype_t type);
 void R_TextureMode(const char *string);
-void R_ImageList_f(void);
 
 void R_SetTexturePalette(const uint32_t *palette);
 
-void R_InitImages(void);
-void R_ShutdownImages(void);
-
-void R_FreeUnusedImages(void);
-qboolean R_ImageHasFreeSpace(void);
 
 void R_TextureAlphaMode(const char *string);
 void R_TextureSolidMode(const char *string);

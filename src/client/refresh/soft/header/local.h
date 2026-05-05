@@ -33,7 +33,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <dc/matrix.h>
 #endif
 
-#include "../../r_shared.h"
+#include "../../r_local.h"
 #include "../../../../common/header/metrics.h"
 #include "../../../../common/header/memory.h"
 
@@ -54,14 +54,6 @@ static inline float fipr(float x, float y, float z, float w, float a, float b, f
 
 #define REF_VERSION	"SOFT 0.01"
 
-// up / down
-#define PITCH	0
-
-// left / right
-#define YAW	1
-
-// fall over
-#define ROLL	2
 
 
 /*
@@ -217,8 +209,6 @@ extern oldrefdef_t	r_refdef;
 #define XCENTERING	(1.0 / 2.0)
 #define YCENTERING	(1.0 / 2.0)
 
-
-#define NEAR_CLIP	0.01
 
 #define ALIAS_Z_CLIP_PLANE	4
 
@@ -535,6 +525,7 @@ void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
 void R_BeginEdgeFrame(void);
 void R_InitEdges(void);
 void R_ScanEdges(entity_t *currententity, const surf_t *surface);
+void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
 void R_PushDlights(const model_t *model);
 void R_RotateBmodel(const entity_t *currententity);
 
@@ -607,14 +598,12 @@ extern int r_viewcluster, r_oldviewcluster;
 
 extern int r_clipflags;
 
-extern image_t		 *r_notexture_mip;
+extern image_t		 *r_notexture;
+#define r_notexture_mip r_notexture
 extern image_t		 *r_whitetexture_mip;
 extern model_t		 *r_worldmodel;
 
-void R_PrintAliasStats (void);
-void R_PrintTimes (void);
-void R_PrintDSpeeds (void);
-void R_LightPoint (const entity_t *currententity, vec3_t p, vec3_t color);
+void R_DrawAlphaSurfaces(const entity_t *currententity);
 void R_SetupFrame (void);
 
 extern  surfcache_t	*sc_base;
@@ -627,10 +616,6 @@ void R_NewMap (void);
 void Draw_InitLocal(void);
 void R_InitCaches(void);
 void D_FlushCaches(void);
-
-void	RE_BeginRegistration (const char *model);
-struct model_s	*RE_RegisterModel (const char *name);
-void	RE_EndRegistration (void);
 
 struct image_s	*RE_Draw_FindPic (const char *name);
 
@@ -651,13 +636,7 @@ void RE_DrawLiveDitherOverlay(void);
 
 void	R_InitLightingLUTs(void);
 void	R_InitAlphaMap(void);
-void	R_InitImages(void);
-void	R_ShutdownImages(void);
-void	R_ClearImagesLocal (void);
-image_t	*R_FindImage(const char *name, imagetype_t type);
 byte	*Get_BestImageSize(const image_t *image, int *req_width, int *req_height);
-void	R_FreeUnusedImages(void);
-qboolean R_ImageHasFreeSpace(void);
 static YQ2_ATTR_INLINE int
 R_ClampLight(int l)
 {

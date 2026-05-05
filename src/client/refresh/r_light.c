@@ -1,0 +1,284 @@
+/*
+ * Makroncast - r_light.c
+ * 
+ * Unified Dynamic Lighting Manager.
+ * Provides shared BSP marking and light population logic for all renderers.
+ */
+
+#include "r_shared.h"
+
+int r_dlightframecount;
+vec3_t lightspot;
+cplane_t *lightplane;
+
+/*
+=============
+R_MarkSurfaceLights
+
+Marks the surfaces in a node that are lit by a dynamic light.
+Unified version with backface culling.
+=============
+*/
+void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount)
+{
+	msurface_t	*surf;
+	int			i;
+
+	surf = r_worldmodel->surfaces + node->firstsurface;
+
+	for (i = 0; i < node->numsurfaces; i++, surf++)
+	{
+		int sidebit;
+		float dist;
+
+		/* [Makroncast Optimization] 
+		 * Only mark surfaces that are facing the light.
+		 */
+		dist = DotProduct(light->origin, surf->plane->normal) - surf->plane->dist;
+		sidebit = (dist >= 0) ? 0 : SURF_PLANEBACK;
+
+		if ((surf->flags & SURF_PLANEBACK) != sidebit)
+			continue;
+
+		if (surf->dlightframe != lightframecount)
+		{
+			surf->dlightbits = 0;
+			surf->dlightframe = lightframecount;
+		}
+
+		surf->dlightbits |= bit;
+	}
+}
+
+/*
+=============
+R_MarkLights
+
+Recursively marks the BSP nodes affected by a dynamic light.
+bit: 1 << i for light number i, will be or'ed into msurface_t::dlightbits
+=============
+*/
+void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
+	marksurfacelights_t mark_surface_lights)
+{
+	cplane_t	*splitplane;
+	float		dist;
+	int			intensity;
+
+	if (node->contents != CONTENTS_NODE)
+		return;
+
+	splitplane = node->plane;
+
+	/* [Makroncast Optimization: SH-4 Prefetch]
+	 * Pull both BSP children into the operand cache before evaluating the
+	 * FPU load/math. Hides memory latency through spatial evaluation.
+	 */
+	sh4_prefetch(node->children[0]);
+	sh4_prefetch(node->children[1]);
+
+	dist = DotProduct(light->origin, splitplane->normal) - splitplane->dist;
+	intensity = light->intensity;
+
+	if (dist > intensity - DLIGHT_CUTOFF)
+	{
+		R_MarkLights(light, bit, node->children[0], lightframecount, mark_surface_lights);
+		return;
+	}
+
+	if (dist < -intensity + DLIGHT_CUTOFF)
+	{
+		R_MarkLights(light, bit, node->children[1], lightframecount, mark_surface_lights);
+		return;
+	}
+
+	mark_surface_lights(light, bit, node, lightframecount);
+
+	R_MarkLights(light, bit, node->children[0], lightframecount, mark_surface_lights);
+	R_MarkLights(light, bit, node->children[1], lightframecount, mark_surface_lights);
+}
+
+/*
+=============
+RE_PushDlights
+
+Marks the world surfaces that are lit by dynamic lights.
+Unified version with optional Frustum Culling optimization.
+=============
+*/
+void RE_PushDlights(const model_t *model)
+{
+	int i;
+	dlight_t *l;
+	vec3_t mins, maxs;
+
+	if (!model)
+		return;
+
+	/* because the count has already advanced for this frame */
+	r_dlightframecount = r_framecount;
+
+	l = r_newrefdef.dlights;
+
+	for (i = 0; i < r_newrefdef.num_dlights; i++, l++)
+	{
+		VectorSet(mins, l->origin[0] - l->intensity, l->origin[1] - l->intensity, l->origin[2] - l->intensity);
+		VectorSet(maxs, l->origin[0] + l->intensity, l->origin[1] + l->intensity, l->origin[2] + l->intensity);
+
+		if (R_CullBox(mins, maxs, frustum))
+			continue;
+
+		R_MarkLights(l, 1 << i, model->nodes + model->firstnode, r_dlightframecount, 
+			R_MarkSurfaceLights);
+	}
+}
+
+/*
+=============
+R_RecursiveLightPoint
+
+Recursively samples the lightmap data at a given BSP point.
+Unified version with SH-4 prefetch optimizations.
+=============
+*/
+static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3_t out_color)
+{
+	float		front, back, frac;
+	int			side;
+	vec3_t		mid;
+	cplane_t	*plane;
+	float		r;
+	msurface_t	*surf;
+	int			i, j, maps;
+	int			ds, dt, s, t;
+	mtexinfo_t	*tex;
+	byte		*lightmap;
+
+	if (node->contents != CONTENTS_NODE)
+		return -1;		// didn't hit anything
+
+	plane = node->plane;
+	front = DotProduct(start, plane->normal) - plane->dist;
+	back = DotProduct(end, plane->normal) - plane->dist;
+	side = front < 0;
+
+	if ((back < 0) == side)
+		return R_RecursiveLightPoint(node->children[side], start, end, out_color);
+
+	frac = front / (front - back);
+	mid[0] = start[0] + (end[0] - start[0]) * frac;
+	mid[1] = start[1] + (end[1] - start[1]) * frac;
+	mid[2] = start[2] + (end[2] - start[2]) * frac;
+
+	/* [Makroncast Optimization: SH-4 Prefetch] */
+	sh4_prefetch(node->children[side]);
+
+	/* go down front side */
+	r = R_RecursiveLightPoint(node->children[side], start, mid, out_color);
+	if (r >= 0)
+		return r;		// hit something
+
+	if ((back < 0) == side)
+		return -1;		// didn't hit anything
+
+	/* check for impact on this node */
+	VectorCopy(mid, lightspot);
+	lightplane = plane;
+
+	surf = r_worldmodel->surfaces + node->firstsurface;
+	for (i = 0; i < node->numsurfaces; i++, surf++)
+	{
+		/* [Makroncast Optimization: SH-4 Prefetch] */
+		sh4_prefetch(surf + 1);
+
+		if (surf->flags & (SURF_DRAWTURB | SURF_DRAWSKY))
+			continue;	// no lightmaps
+
+		tex = surf->texinfo;
+
+		s = DotProduct(mid, tex->vecs[0]) + tex->vecs[0][3];
+		t = DotProduct(mid, tex->vecs[1]) + tex->vecs[1][3];
+
+		if (s < surf->texturemins[0] || t < surf->texturemins[1])
+			continue;
+
+		ds = s - surf->texturemins[0];
+		dt = t - surf->texturemins[1];
+
+		if (ds > surf->extents[0] || dt > surf->extents[1])
+			continue;
+
+		if (!surf->samples)
+			return 0;
+
+		ds >>= 4;
+		dt >>= 4;
+
+		lightmap = surf->samples;
+		VectorCopy(vec3_origin, out_color);
+
+		lightmap += 3 * (dt * ((surf->extents[0] >> 4) + 1) + ds);
+
+		for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
+		{
+			const float *rgb = r_newrefdef.lightstyles[surf->styles[maps]].rgb;
+			float scale = r_modulate->value / 255.0f;
+
+			for (j = 0; j < 3; j++)
+				out_color[j] += lightmap[j] * rgb[j] * scale;
+
+			lightmap += 3 * ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
+		}
+
+		return 1;
+	}
+
+	/* go down back side */
+	return R_RecursiveLightPoint(node->children[side ^ 1], mid, end, out_color);
+}
+
+/*
+=============
+RE_LightPoint
+
+Samples the light level at a given point in space, including dynamic lights.
+Unified version used for entity lighting.
+=============
+*/
+void RE_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
+{
+	vec3_t		end;
+	float		r;
+	int			lnum;
+	dlight_t	*dl;
+	vec3_t		dist;
+	vec3_t		pointcolor;
+
+	if (!r_worldmodel->lightdata || !currententity)
+	{
+		VectorSet(color, 1.0f, 1.0f, 1.0f);
+		return;
+	}
+
+	VectorCopy(p, end);
+	end[2] -= 2048;
+
+	r = R_RecursiveLightPoint(r_worldmodel->nodes, p, end, pointcolor);
+
+	if (r == -1)
+		VectorCopy(vec3_origin, color);
+	else
+		VectorCopy(pointcolor, color);
+
+	/* add dynamic lights */
+	dl = r_newrefdef.dlights;
+	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++, dl++)
+	{
+		float add;
+		VectorSubtract(currententity->origin, dl->origin, dist);
+		add = (dl->intensity - VectorLength(dist)) * (1.0f / 256.0f);
+		
+		if (add > 0)
+			VectorMA(color, add, dl->color, color);
+	}
+}

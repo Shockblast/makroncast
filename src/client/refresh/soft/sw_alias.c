@@ -615,7 +615,7 @@ R_AliasSetupLighting(entity_t *currententity)
 	}
 	else
 	{
-		R_LightPoint (currententity, currententity->origin, light);
+		RE_LightPoint (currententity, currententity->origin, light);
 	}
 
 	// save off light value for server to look at (BIG HACK!)

@@ -251,7 +251,6 @@ PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/pc
 REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/files/common.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/palette.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/surf.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/models.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/wal.o \
@@ -262,7 +261,10 @@ REFRESH_FILES_OBJS_ := \
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/r_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_model.o
+	$(MAKRONCAST_SRC)/client/refresh/r_model.o \
+	$(MAKRONCAST_SRC)/client/refresh/r_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/r_cull.o \
+	$(MAKRONCAST_SRC)/client/refresh/r_sky.o
 
 # Composite lists
 CORE_OBJS_LIST = \

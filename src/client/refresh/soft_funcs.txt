@@ -1,0 +1,54 @@
+R_AliasClipTriangle
+R_AliasProjectAndClipTestFinalVert
+R_AliasProjectAndClipTestFinalVert 
+R_BeginEdgeFrame
+R_BuildLightMap 
+R_ClipAndDrawPoly
+R_DrawAliasModel
+R_DrawAlphaSurfaces
+R_DrawParticles 
+R_DrawSolidClippedSubmodelPolygons
+R_DrawSprite
+R_DrawSubmodelPolygons
+R_DrawTriangle
+R_IMFlatShadedQuad
+R_ImageList_f
+R_InitCaches
+R_InitEdges
+R_InitImages 
+R_InitSkyBox
+R_LightPoint 
+R_NewMap 
+R_PolysetDrawSpans8_33
+R_PolysetDrawSpans8_66
+R_PolysetDrawSpans8_Opaque
+R_PolysetDrawSpansConstant8_33
+R_PolysetDrawSpansConstant8_66
+R_PrintAliasStats 
+R_PrintDSpeeds 
+R_PrintTimes 
+R_PushDlights
+R_RenderBmodelFace
+R_RenderFace
+R_RenderWorld
+R_RotateBmodel
+R_ScanEdges
+R_SetupFrame 
+R_TransformFrustum
+extern R_InitAlphaMap
+extern R_InitBSP
+extern R_InitEdges
+extern R_InitLightingLUTs
+extern R_LoadViewMatrix
+static R_AliasTransformFinalVerts
+static R_AliasTransformVector
+static R_DrawBeam
+static R_DrawPoly
+static R_GenerateSpans 
+static R_GenerateSpansBackward 
+static R_InitTextures 
+static R_PolysetSetEdgeTable
+static R_RasterizeAliasPolySmooth
+static R_ReallocateMapBuffers 
+static R_ScreenShot_f
+static R_TrailingEdge 

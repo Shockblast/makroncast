@@ -38,7 +38,6 @@ glstate_t gl_state;
 image_t *r_notexture; /* use for bad textures */
 image_t *r_particletexture; /* little dot for particles */
 
-cplane_t frustum[4];
 
 int r_visframecount; /* bumped when going to a new PVS */
 int r_framecount; /* used for dlight push checking */
@@ -201,7 +200,7 @@ R_DrawNullModel(entity_t *currententity)
 	}
 	else
 	{
-		R_LightPoint(currententity, currententity->origin, shadelight);
+		RE_LightPoint(currententity, currententity->origin, shadelight);
 	}
 
 	R_EnableMultitexture(false);
@@ -1066,7 +1065,6 @@ R_RenderView(refdef_t *fd)
 		c_alias_polys = 0;
 	}
 
-	R_PushDlights();
 
 	if (gl_finish->value)
 	{
@@ -1074,11 +1072,9 @@ R_RenderView(refdef_t *fd)
 	}
 
 	R_SetupFrame();
-
-	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
-		frustum);
-
 	R_SetupGL();
+	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y, frustum);
+	RE_PushDlights(r_worldmodel);
 
 	R_MarkLeaves(); /* done here so we know if we're in water */
 
@@ -1146,7 +1142,7 @@ R_SetLightLevel(entity_t *currententity)
 	}
 
 	/* save off light value for server to look at */
-	R_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
+	RE_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
 
 	/* pick the greatest component, which should be the
 	 * same as the mono value returned by software */
@@ -1576,14 +1572,13 @@ void
 RI_SetPalette(const unsigned char *palette)
 {
 	int step = (palette && palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
-
 	Palette_SetCurrent(palette, step);
 	R_SetTexturePalette(pal_current_rgba);
 }
 
 /* R_DrawBeam */
 void
-R_DrawBeam(entity_t *e)
+R_DrawBeam(const entity_t *e)
 {
 	int i, clr[4];
 
@@ -1677,8 +1672,6 @@ extern struct model_s * RI_RegisterModel(const char *name);
 extern struct image_s * RI_RegisterSkin(const char *name);
 
 extern void RI_SetSky(const char *name, float rotate, vec3_t axis);
-extern void RI_EndRegistration(void);
-
 extern void RI_RenderFrame(refdef_t *fd);
 
 extern void RI_SetPalette(const unsigned char *palette);
@@ -1717,7 +1710,7 @@ GetRefAPI(refimport_t imp)
 	re.RegisterModel = RE_RegisterModel;
 	re.RegisterSkin = RI_RegisterSkin;
 
-	re.SetSky = RI_SetSky;
+	re.SetSky = RE_SetSky;
 	re.EndRegistration = RE_EndRegistration;
 
 	re.RenderFrame = RI_RenderFrame;
@@ -1785,4 +1778,17 @@ void R_FreeAllImages(void)
 void R_ClearMapBuffers(void)
 {
 	/* GL1 doesn't use the same software-specific buffers */
+}
+
+/*
+ * Implementation Bridges
+ */
+void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
+{
+	R_MarkSurfaceLights(light, bit, node, lightframecount);
+}
+
+void RE_EndRegistration(void)
+{
+	/* GL registration cleanup if any */
 }

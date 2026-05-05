@@ -64,7 +64,6 @@ static int		r_skyframe;
 
 static msurface_t	*r_skyfaces;
 static cplane_t		r_skyplanes[6];
-mtexinfo_t		r_skytexinfo[6];
 static mvertex_t	*r_skyverts;
 static medge_t		*r_skyedges;
 static int		*r_skysurfedges;

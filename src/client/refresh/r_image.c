@@ -180,3 +180,31 @@ qboolean R_ImageHasFreeSpace(void)
 {
 	return numr_images < MAX_RIMAGES;
 }
+
+/*
+===============
+R_TextureAnimation
+
+Returns the proper texture for a given time and base texture.
+Unified version used for animated surfaces.
+===============
+*/
+image_t *R_TextureAnimation(const entity_t *currententity, const mtexinfo_t *tex)
+{
+	int c;
+
+	if (!tex->next)
+		return tex->image;
+
+	if (!currententity)
+		return tex->image;
+
+	c = currententity->frame % tex->numframes;
+	while (c && tex)
+	{
+		tex = tex->next;
+		c--;
+	}
+
+	return tex->image;
+}
