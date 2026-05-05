@@ -8,7 +8,7 @@
  * OpenGL and Software renderers.
  */
 
-#include "ref_shared.h"
+#include "r_shared.h"
 
 #define MAX_RIMAGES 1024
 
@@ -110,14 +110,12 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 		}
 	}
 
-	/* 2. Not found, request the renderer to load it */
 	/* 
-	 * Note: Each renderer must implement its own R_LoadPic which 
+	 * Note: Each renderer must implement its own R_LoadPicBridge which 
 	 * will eventually call R_LoadImage from stb.c and perform 
 	 * the final hardware/buffer upload.
 	 */
-	extern image_t *R_LoadPic(const char *name, imagetype_t type);
-	image = R_LoadPic(clean_name, type);
+	image = R_LoadPicBridge(clean_name, type);
 
 	return image;
 }

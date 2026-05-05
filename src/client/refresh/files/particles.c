@@ -5,7 +5,7 @@
  * Standardizes particle scaling and color lookup for both GL and Software renders.
  */
 
-#include "../ref_shared.h"
+#include "../r_shared.h"
 
 /*
 ================

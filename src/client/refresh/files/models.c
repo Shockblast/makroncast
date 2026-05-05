@@ -6,7 +6,7 @@
  * for MD2/SP2 loading.
  */
 
-#include "../ref_shared.h"
+#include "../r_shared.h"
 #include "../../../common/header/memory.h"
 
 // 1. Rename original functions during inclusion to avoid collisions

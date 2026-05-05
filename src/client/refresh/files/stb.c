@@ -40,7 +40,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../ref_shared.h"
+#include "../r_shared.h"
 #include "../../../common/header/memory.h"
 
 /*
@@ -473,12 +473,9 @@ GetSkyImage(const char *skyname, const char* surfname, qboolean palettedtexture,
 	char	pathname[MAX_QPATH];
 
 	/* Quake 2 */
-	if (palettedtexture)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "env/%s%s.pcx",
-				skyname, surfname);
-		image = find_image(pathname, it_sky);
-	}
+	Com_sprintf(pathname, sizeof(pathname), "env/%s%s.pcx",
+			skyname, surfname);
+	image = find_image(pathname, it_sky);
 
 	/* Heretic 2 */
 	if (!image)

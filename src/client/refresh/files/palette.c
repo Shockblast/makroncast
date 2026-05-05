@@ -7,7 +7,7 @@
  * Handles gamma Correction and conversion into ARGB1555/RGB565 formats.
  */
 
-#include "../ref_shared.h"
+#include "../r_shared.h"
 #include "../../header/client.h"
 
 /* Actual memory allocation for the palettes */

@@ -259,6 +259,11 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/files/stb.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/particles.o
 
+# Refresh Managers (Common to both)
+REFRESH_MANAGER_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/refresh/r_image.o \
+	$(MAKRONCAST_SRC)/client/refresh/r_model.o
+
 # Composite lists
 CORE_OBJS_LIST = \
 	$(PLATFORM_OBJS_) \
@@ -268,4 +273,5 @@ CORE_OBJS_LIST = \
 	$(GAME_OBJS_) \
 	$(SERVER_OBJS_) \
 	$(SOUND_OBJS_) \
-	$(REFRESH_FILES_OBJS_)
+	$(REFRESH_FILES_OBJS_) \
+	$(REFRESH_MANAGER_OBJS_)

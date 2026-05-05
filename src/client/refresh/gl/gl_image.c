@@ -1373,7 +1373,7 @@ paletted_path:
  * 
  * Bridge for the unified r_image manager.
  */
-image_t *R_LoadPic(const char *name, imagetype_t type)
+image_t *R_LoadPicBridge(const char *name, imagetype_t type)
 {
 	image_t *image;
 	int i;
@@ -1389,8 +1389,8 @@ image_t *R_LoadPic(const char *name, imagetype_t type)
 
 	if (i == numr_images)
 	{
-		if (numr_images == MAX_GLTEXTURES)
-			Com_Error(ERR_DROP, "R_LoadPic: MAX_GLTEXTURES exceeded");
+		if (numr_images == MAX_RIMAGES)
+			Com_Error(ERR_DROP, "R_LoadPicBridge: MAX_RIMAGES exceeded");
 		numr_images++;
 	}
 
@@ -1407,7 +1407,7 @@ image_t *R_LoadPic(const char *name, imagetype_t type)
 	}
 
 	/* Use the shared loader from stb.c */
-	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPicImplementation))
+	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic))
 	{
 		/* failed to load */
 		Mem_Zero(image, sizeof(*image));
@@ -1418,7 +1418,7 @@ image_t *R_LoadPic(const char *name, imagetype_t type)
 	return image;
 }
 
-image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits)
 {
 	image_t *image;
@@ -1440,16 +1440,34 @@ image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette,
 	// Find the image slot we were working on in R_LoadPic
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
+		if (!image->name[0])
+			continue;
 		if (!strcmp(image->name, name))
 			break;
 	}
 
 	if (i == numr_images)
 	{
-		Com_Error(ERR_DROP, "%s: \"%s\" not found in image list", __func__, name);
-	}
+		/* Allocate a new slot for generated textures (***particle***, etc) */
+		for (i = 0, image = r_images; i < numr_images; i++, image++)
+		{
+			if (!image->name[0])
+				break;
+		}
 
-	image = &r_images[i];
+		if (i == numr_images)
+		{
+			if (numr_images == MAX_RIMAGES)
+				Com_Error(ERR_DROP, "R_LoadPic: MAX_RIMAGES exceeded");
+			numr_images++;
+		}
+		image = &r_images[i];
+		Mem_Zero(image, sizeof(*image));
+	}
+	else
+	{
+		image = &r_images[i];
+	}
 
 	if (strlen(name) >= sizeof(image->name))
 	{
@@ -1500,7 +1518,7 @@ image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette,
 
 		image->texnum = TEXNUM_SCRAPS + texnum;
 		image->scrap = true;
-		image->has_alpha = true;
+		image->transparent = true;
 		image->sl = (float)x / SCRAP_WIDTH;
 		image->sh = (float)(x + image->width) / SCRAP_WIDTH;
 		image->tl = (float)y / SCRAP_HEIGHT;
@@ -1545,7 +1563,7 @@ image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette,
 
 				qboolean is_sky = (image->type == it_sky);
 				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
-				image->has_alpha = R_Upload8(image_converted, width * scale, height * scale,
+				image->transparent = R_Upload8(image_converted, width * scale, height * scale,
 						mipmap, is_sky, type, palette);
 				Z_Free(image_converted);
 			}
@@ -1553,13 +1571,13 @@ image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette,
 			{
 				qboolean is_sky = (image->type == it_sky);
 				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
-				image->has_alpha = R_Upload8(pic, width, height,
+				image->transparent = R_Upload8(pic, width, height,
 						mipmap, is_sky, type, palette);
 			}
 		}
 		else
 		{
-			image->has_alpha = R_Upload32((unsigned *)pic, width, height,
+			image->transparent = R_Upload32((unsigned *)pic, width, height,
 						(image->type != it_pic && image->type != it_sky));
 		}
 

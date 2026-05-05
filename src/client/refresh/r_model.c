@@ -1,0 +1,243 @@
+#include "r_shared.h"
+
+#define MAX_MOD_KNOWN 512
+
+model_t *mod_known = NULL;
+int mod_numknown = 0;
+model_t *r_worldmodel = NULL;
+static int mod_max = 0;
+
+YQ2_ALIGNAS_TYPE(int) byte mod_novis[MAX_MAP_LEAFS / 8];
+
+/* Internal loaders implemented in renderers */
+extern void Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen);
+extern void Mod_BeginRegistrationImplementation(const char *model);
+
+qboolean Mod_HasFreeSpace(void)
+{
+	return mod_numknown < MAX_MOD_KNOWN;
+}
+
+void Mod_Init(void)
+{
+	if (!mod_known)
+	{
+		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
+		if (!mod_known)
+			Sys_Error("Mod_Init: Failed to allocate mod_known");
+	}
+
+	Mem_Set(mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
+	Mem_Set(mod_novis, 0xff, sizeof(mod_novis));
+	
+	mod_numknown = 0;
+	mod_max = 0;
+}
+
+void Mod_Free(model_t *mod)
+{
+	if (mod->extradata)
+		Hunk_Free(mod->extradata);
+	Mem_Zero(mod, sizeof(*mod));
+}
+
+void Mod_FreeAll(void)
+{
+	int i;
+	if (!mod_known) return;
+
+	for (i = 0; i < mod_numknown; i++)
+	{
+		if (mod_known[i].name[0])
+		{
+			Mod_Free(&mod_known[i]);
+		}
+	}
+	mod_numknown = 0;
+}
+
+model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
+{
+	model_t *mod;
+	void *buf;
+	int i;
+	int modfilelen;
+
+	if (!name || !name[0])
+		Com_Error(ERR_DROP, "Mod_ForName: NULL name");
+
+	/* inline models are grabbed only from worldmodel */
+	if (name[0] == '*' && parent_model)
+	{
+		i = atoi(name + 1);
+		if (i < 1 || i >= parent_model->numsubmodels)
+			Com_Error(ERR_DROP, "Mod_ForName: bad inline model number %i", i);
+		return &parent_model->submodels[i];
+	}
+
+	/* search the currently loaded models */
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		if (!mod->name[0]) continue;
+		if (!strcmp(mod->name, name))
+			return mod;
+	}
+
+	/* find a free model slot spot */
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		if (!mod->name[0]) break;
+	}
+
+	if (i == mod_numknown)
+	{
+		if (mod_numknown == MAX_MOD_KNOWN)
+			Com_Error(ERR_DROP, "Mod_ForName: MAX_MOD_KNOWN exceeded");
+		mod_numknown++;
+	}
+
+	Q_strlcpy(mod->name, name, sizeof(mod->name));
+
+	/* load the file */
+	modfilelen = ri.FS_LoadFile(mod->name, (void **)&buf);
+	if (!buf)
+	{
+		if (crash)
+			Com_Error(ERR_DROP, "Mod_ForName: %s not found", mod->name);
+		Mem_Zero(mod->name, sizeof(mod->name));
+		return NULL;
+	}
+
+	/* call the appropriate loader */
+	switch (LittleLong(*(unsigned *)buf))
+	{
+	case IDALIASHEADER:
+		mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
+			mod->mins, mod->maxs, (struct image_s **)mod->skins,
+			(findimage_t)R_FindImage, &(mod->type));
+		break;
+	case IDSPRITEHEADER:
+		mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
+			(struct image_s **)mod->skins, (findimage_t)R_FindImage,
+			&(mod->type));
+		break;
+	case IDBSPHEADER:
+		Mod_LoadBrushModelImplementation(mod, buf, modfilelen);
+		break;
+	default:
+		Com_Error(ERR_DROP, "Mod_ForName: unknown fileid for %s", mod->name);
+		break;
+	}
+
+	mod->extradatasize = Hunk_End();
+	ri.FS_FreeFile(buf);
+
+	return mod;
+}
+
+const byte *Mod_ClusterPVS(int cluster, const model_t *model)
+{
+	if ((cluster == -1) || !model->vis)
+		return mod_novis;
+
+	return Mod_DecompressVis((byte *)model->vis +
+			model->vis->bitofs[cluster][DVIS_PVS],
+			(model->vis->numclusters + 7) >> 3);
+}
+
+void Mod_Modellist_f(void)
+{
+	int i, total, used;
+	model_t *mod;
+
+	total = 0;
+	used = 0;
+	Com_Printf("Loaded models:\n");
+
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		char *in_use = "";
+
+		if (mod->registration_sequence == registration_sequence)
+		{
+			in_use = "*";
+			used++;
+		}
+
+		if (!mod->name[0]) continue;
+
+		Com_Printf("%8i : %s %s\n", mod->extradatasize, mod->name, in_use);
+		total += mod->extradatasize;
+	}
+
+	Com_Printf("Total resident: %i\n", total);
+	Com_Printf("Used %d models.\n", used);
+}
+
+/*
+ * Renderer Bridges
+ */
+void RE_BeginRegistration(const char *model)
+{
+	char fullname[MAX_QPATH];
+	cvar_t *flushmap;
+
+	registration_sequence++;
+	r_oldviewcluster = -1; /* force markleafs */
+
+	/* Call renderer specific prep (e.g. defrag VRAM) */
+	Mod_BeginRegistrationImplementation(model);
+
+	/* Force total reload */
+	Mod_FreeAll();
+
+	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
+
+	flushmap = ri.Cvar_Get("flushmap", "0", 0);
+	if (strcmp(mod_known[0].name, fullname) || flushmap->value)
+	{
+		Mod_Free(&mod_known[0]);
+	}
+
+	r_worldmodel = Mod_ForName(fullname, NULL, true);
+	r_viewcluster = -1;
+}
+
+struct model_s *RE_RegisterModel(const char *name)
+{
+	model_t *mod;
+
+	mod = Mod_ForName(name, r_worldmodel, false);
+	if (mod)
+	{
+		mod->registration_sequence = registration_sequence;
+
+		if (mod->type == mod_brush)
+		{
+			int i;
+			for (i = 0; i < mod->numtexinfo; i++)
+			{
+				if (mod->texinfo[i].image)
+					mod->texinfo[i].image->registration_sequence = registration_sequence;
+			}
+		}
+		else
+		{
+			/* numframes is unused for SP2 but lets set it also  */
+			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
+				(findimage_t)R_FindImage, mod->extradata, mod->type);
+		}
+	}
+	return mod;
+}
+
+void RE_EndRegistration(void)
+{
+	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
+	{
+		// should be enough space for load next maps
+		return;
+	}
+
+	R_FreeUnusedImages();
+}

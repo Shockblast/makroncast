@@ -38,250 +38,17 @@
 
 static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
 
-static YQ2_ALIGNAS_TYPE(int) byte	*mod_novis = NULL;
-
-#define	MAX_MOD_KNOWN	512
-static model_t	*mod_known = NULL;
-static int	mod_numknown;
-static int	mod_max = 0;
-
-int	registration_sequence;
+/* model_t management moved to r_model.c */
 
 //===============================================================================
 
-static qboolean
-Mod_HasFreeSpace(void)
-{
-	int		i, used;
-	model_t	*mod;
+/* Mod management moved to r_model.c */
 
-	used = 0;
+/* Mod_Init moved to r_model.c */
 
-	for (i=0, mod=mod_known ; i < mod_numknown ; i++, mod++)
-	{
-		if (!mod->name[0])
-			continue;
-		if (mod->registration_sequence == registration_sequence)
-		{
-			used ++;
-		}
-	}
+/* Mod_ForName moved to r_model.c */
 
-	if (mod_max < used)
-	{
-		mod_max = used;
-	}
-
-	// should same size of free slots as currently used
-	return (mod_numknown + mod_max) < MAX_MOD_KNOWN;
-}
-
-/*
-================
-Mod_Modellist_f
-================
-*/
-void
-Mod_Modellist_f (void)
-{
-	int		i, total, used;
-	model_t	*mod;
-	qboolean	freeup;
-
-	total = 0;
-	used = 0;
-
-	Com_Printf("Loaded models:\n");
-	for (i=0, mod=mod_known ; i < mod_numknown ; i++, mod++)
-	{
-		char *in_use = "";
-
-		if (mod->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used ++;
-		}
-
-		if (!mod->name[0])
-			continue;
-		Com_Printf("%8i : %s %s\n",
-			 mod->extradatasize, mod->name, in_use);
-		total += mod->extradatasize;
-	}
-	Com_Printf("Total resident: %i\n", total);
-	// update statistics
-	freeup = Mod_HasFreeSpace();
-	Com_Printf("Used %d of %d models%s.\n", used, mod_max, freeup ? ", has free space" : "");
-}
-
-/*
-===============
-Mod_Init
-===============
-*/
-void
-Mod_Init (void)
-{
-	if (!mod_known)
-	{
-		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
-		if (!mod_known)
-			Sys_Error("%s: Failed to allocate mod_known from globals_island", __func__);
-	}
-
-	// Always zero the existing model database to force a reload into the new Hunk
-	Mem_Set (mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
-
-	if (!mod_novis) {
-		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS/8);
-		if (!mod_novis)
-			Sys_Error("Mod_Init: Failed to allocate mod_novis from globals_island");
-		Mem_Set (mod_novis, 0xff, MAX_MAP_LEAFS/8);
-	}
-
-	mod_numknown = 0;
-	mod_max = 0;
-}
-
-/*
-==================
-Mod_ForName
-
-Loads in a model for the given name
-==================
-*/
-static model_t *
-Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
-{
-	model_t	*mod;
-	void	*buf;
-	int	i, modfilelen;
-
-	if (!name[0])
-	{
-		Com_Error(ERR_DROP, "%s: NULL name", __func__);
-	}
-
-	//
-	// inline models are grabbed only from worldmodel
-	//
-	if (name[0] == '*' && parent_model)
-	{
-		i = atoi(name+1);
-		if (i < 1 || i >= parent_model->numsubmodels)
-		{
-			Com_Error(ERR_DROP, "%s: bad inline model number",
-					__func__);
-		}
-
-		return &parent_model->submodels[i];
-	}
-
-	//
-	// search the currently loaded models
-	//
-	for (i=0 , mod=mod_known ; i<mod_numknown ; i++, mod++)
-		if (!strcmp (mod->name, name) )
-			return mod;
-
-	//
-	// find a free model slot spot
-	//
-	for (i=0 , mod=mod_known ; i<mod_numknown ; i++, mod++)
-	{
-		if (!mod->name[0])
-			break;	// free spot
-	}
-	if (i == mod_numknown)
-	{
-		if (mod_numknown == MAX_MOD_KNOWN)
-			Com_Error(ERR_DROP, "%s: mod_numknown == MAX_MOD_KNOWN", __func__);
-		mod_numknown++;
-	}
-	Q_strlcpy(mod->name, name, sizeof(mod->name));
-
-	//
-	// load the file
-	//
-	modfilelen = ri.FS_LoadFile (mod->name, (void **)&buf);
-	if (!buf)
-	{
-		if (crash)
-		{
-			Com_Error(ERR_DROP, "%s: %s not found",
-					__func__, mod->name);
-		}
-
-		Mem_Set (mod->name, 0, sizeof(mod->name));
-		return NULL;
-	}
-
-	//
-	// fill it in
-	//
-
-	// call the apropriate loader
-
-	switch (LittleLong(*(unsigned *)buf))
-	{
-	case IDALIASHEADER:
-		{
-			mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
-				mod->mins, mod->maxs,
-				(struct image_s **)mod->skins, (findimage_t)R_FindImage,
-				&(mod->type));
-			if (!mod->extradata)
-			{
-				Com_Error(ERR_DROP, "%s: Failed to load %s",
-					__func__, mod->name);
-			}
-		};
-		break;
-
-	case IDSPRITEHEADER:
-		{
-			mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
-				(struct image_s **)mod->skins, (findimage_t)R_FindImage,
-				&(mod->type));
-			if (!mod->extradata)
-			{
-				Com_Error(ERR_DROP, "%s: Failed to load %s",
-					__func__, mod->name);
-			}
-		}
-		break;
-
-	case IDBSPHEADER:
-		Mod_LoadBrushModel(mod, buf, modfilelen);
-		break;
-
-	default:
-		Com_Error(ERR_DROP, "%s: unknown fileid for %s",
-				__func__, mod->name);
-		break;
-	}
-
-	mod->extradatasize = Hunk_End();
-
-	ri.FS_FreeFile(buf);
-
-	return mod;
-}
-
-/*
-==============
-Mod_ClusterPVS
-==============
-*/
-const byte *
-Mod_ClusterPVS (int cluster, const model_t *model)
-{
-	if (cluster == -1 || !model->vis)
-		return mod_novis;
-	return Mod_DecompressVis ( (byte *)model->vis +
-		model->vis->bitofs[cluster][DVIS_PVS],
-		(model->vis->numclusters+7)>>3);
-}
+/* Mod_ClusterPVS moved to r_model.c */
 
 /*
 ===============================================================================
@@ -640,8 +407,8 @@ Mod_LoadMarksurfaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 Mod_LoadBrushModel
 =================
 */
-static void
-Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
+void
+Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 {
 	int		i;
 	dheader_t	*header;
@@ -733,137 +500,13 @@ Specifies the model that will be used as the world
 =====================
 */
 void
-RE_BeginRegistration(const char *model)
+Mod_BeginRegistrationImplementation(const char *model)
 {
-	char	fullname[MAX_QPATH];
-	cvar_t	*flushmap;
-
-	registration_sequence++;
-	r_oldviewcluster = -1;		// force markleafs
-	Com_sprintf (fullname, sizeof(fullname), "maps/%s.bsp", model);
-
 	/* CRITICAL: In Makroncast, we MUST NOT walk the surface cache 
 	   during registration because it may point to stale map data. 
 	   We just forget it here. */
 	extern surfcache_t *sc_base;
 	sc_base = NULL;
 
-	// explicitly free the old map if different
-	// this guarantees that mod_known[0] is the world map
-	flushmap = ri.Cvar_Get ("flushmap", "0", 0);
-	if ( strcmp(mod_known[0].name, fullname) || flushmap->value)
-		Mod_Free (&mod_known[0]);
-
 	R_NewMap ();
-	r_worldmodel = RE_RegisterModel (fullname);
-}
-
-
-/*
-=====================
-RE_RegisterModel
-
-=====================
-*/
-struct model_s *
-RE_RegisterModel (const char *name)
-{
-	model_t	*mod;
-
-	mod = Mod_ForName(name, r_worldmodel, false);
-	if (mod)
-	{
-		mod->registration_sequence = registration_sequence;
-
-		// register any images used by the models
-		if (mod->type == mod_brush)
-		{
-			int i;
-
-			for (i=0 ; i<mod->numtexinfo ; i++)
-				mod->texinfo[i].image->registration_sequence = registration_sequence;
-		}
-		else
-		{
-			/* numframes is unused for SP2 but lets set it also  */
-			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
-				(findimage_t)R_FindImage, mod->extradata, mod->type);
-		}
-	}
-	return mod;
-}
-
-/*
-=====================
-RE_EndRegistration
-
-=====================
-*/
-void
-RE_EndRegistration (void)
-{
-	int	i;
-	model_t	*mod;
-
-	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
-	{
-		// should be enough space for load next maps
-		return;
-	}
-
-	for (i=0, mod=mod_known ; i<mod_numknown ; i++, mod++)
-	{
-		if (!mod->name[0])
-			continue;
-		if (mod->registration_sequence != registration_sequence)
-		{
-			// don't need this model
-			Mod_Free (mod);
-		}
-	}
-
-	R_FreeUnusedImages ();
-}
-
-
-//=============================================================================
-
-/*
-================
-Mod_Free
-================
-*/
-void
-Mod_Free (model_t *mod)
-{
-	// Fix: Hunk_Free only frees the first block (extradata).
-	// In the unified memory system, submodels/faces/etc are allocated via Hunk_Alloc
-	// which maps to Mem_AllocTagged(..., TAG_MAP). These are NOT freed by Hunk_Free(extradata).
-	
-	// Since we can't easily track every sub-allocation pointer without a list,
-	// and since Mod_Free is usually called when unloading a map, we rely on
-	// Z_FreeTags(TAG_MAP) in CM_LoadMap or R_NewMap to clean up the bulk.
-	
-	// However, to keep the struct clean and prevent use-after-free:
-	Hunk_Free (mod->extradata); // Frees the main block
-	
-	// Clear the struct to mark it as free
-	Mem_Set (mod, 0, sizeof(*mod));
-}
-
-/*
-================
-Mod_FreeAll
-================
-*/
-void
-Mod_FreeAll (void)
-{
-	int		i;
-
-	for (i=0 ; i<mod_numknown ; i++)
-	{
-		if (mod_known[i].extradatasize)
-			Mod_Free (&mod_known[i]);
-	}
 }

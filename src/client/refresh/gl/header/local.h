@@ -31,7 +31,7 @@
 #include <ctype.h>
 #include <math.h>
 
-#include "../../ref_shared.h"
+#include "../../r_shared.h"
 #include "qgl.h"
 
 #define REF_VERSION "Makroncast OpenGL Refresher"
@@ -111,7 +111,7 @@ enum opengl_special_buffer_modes {
 	OPENGL_SPECIAL_BUFFER_MODE_STENCIL,
 };
 
-/* image_t is now defined in ref_shared.h */
+/* image_t is now defined in r_shared.h */
 #define gltextures r_images
 #define numgltextures numr_images
 
@@ -154,7 +154,7 @@ typedef struct	//	832k aprox.
 	float	alpha;
 } glbuffer_t;
 
-#include "model.h"
+#include "../../r_shared.h"
 
 extern glbuffer_t gl_buf;
 extern float gldepthmin, gldepthmax;

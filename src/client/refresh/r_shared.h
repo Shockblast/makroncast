@@ -1,7 +1,7 @@
 /*
- * Makroncast - ref_shared.h
+ * Makroncast - r_shared.h
  * 
- * [Tier 4 Override: Full Module Replacement]
+ * [Unified Rendering Structures & Definitions]
  * 
  * Shared renderer definitions optimized for Dreamcast (PVR).
  * Includes the Makroncast Palette Interface and SH-4 memory alignment.
@@ -113,13 +113,19 @@ extern void GetM32Info(const char *name, int *width, int *height);
 /* 
  * Unified Image Management (r_image.c)
  */
+#define MAX_RIMAGES 1024
 extern image_t *r_images;
 extern int numr_images;
 extern int registration_sequence;
 
 void R_InitImages(void);
 void R_ShutdownImages(void);
+void R_InitRendererImages(void);
+void R_ShutdownRendererImages(void);
 image_t *R_FindImage(const char *name, imagetype_t type);
+image_t *R_LoadPicBridge(const char *name, imagetype_t type);
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
+		int height, int realheight, size_t data_size, imagetype_t type, int bits);
 void R_FreeUnusedImages(void);
 void R_ImageList_f(void);
 qboolean R_ImageHasFreeSpace(void);
@@ -190,7 +196,14 @@ enum {
 	SURF_UNDERWATER = 0x80
 };
 
-/* in memory representation */
+/* --- Forward Declarations --- */
+struct msurface_s;
+struct model_s;
+struct mnode_s;
+struct mleaf_s;
+struct surfcache_s;
+
+#define VERTEXSIZE 7
 
 typedef struct mvertex_s
 {
@@ -250,9 +263,154 @@ typedef struct mleaf_s
 	int		key;	/* BSP sequence number for leaf's contents */
 } mleaf_t;
 
+typedef struct glpoly_s
+{
+	struct glpoly_s *next;
+	struct glpoly_s *chain;
+	int numverts;
+	int flags;
+	float verts[4][VERTEXSIZE]; /* xyz s1t1 s2t2 */
+} glpoly_t;
+
+typedef struct msurface_s
+{
+	int visframe; /* should be drawn when node is crossed */
+
+	cplane_t *plane;
+	int flags;
+
+	int firstedge;          /* look up in model->surfedges[], negative numbers */
+	int numedges;           /* are backwards edges */
+
+	short texturemins[2];
+	short extents[2];
+
+	mtexinfo_t *texinfo;
+
+	/* --- OpenGL specific --- */
+	int light_s, light_t;           /* gl lightmap coordinates */
+	int dlight_s, dlight_t;         /* gl lightmap coordinates for dynamic lightmaps */
+
+	struct glpoly_s *polys;                /* multiple if warped */
+	struct msurface_s *texturechain;
+	struct msurface_s *lightmapchain;
+	int lmchain_frame;
+
+	/* lighting info */
+	int dlightframe;
+	int dlightbits;
+	qboolean dirty_lightmap;
+
+	int lightmaptexturenum;
+	byte styles[MAXLIGHTMAPS];
+	float cached_light[MAXLIGHTMAPS];
+	byte *samples;                          /* [numstyles*surfsize] */
+
+	/* --- Software specific --- */
+	struct msurface_s *nextalphasurface;
+	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
+} msurface_t;
+
+typedef struct model_s
+{
+	char name[MAX_QPATH];
+
+	int registration_sequence;
+
+	modtype_t type;
+	int numframes;
+
+	int flags;
+
+	/* volume occupied by the model graphics */
+	vec3_t mins, maxs;
+	float radius;
+
+	/* solid volume for clipping */
+	qboolean clipbox;
+	vec3_t clipmins, clipmaxs;
+
+	/* brush model */
+	int firstmodelsurface, nummodelsurfaces;
+	int lightmap; /* only for submodels */
+
+	int numsubmodels;
+	struct model_s *submodels;
+
+	int numplanes;
+	cplane_t *planes;
+
+	int numleafs; /* number of visible leafs, not counting 0 */
+	struct mleaf_s *leafs;
+
+	int numvertexes;
+	struct mvertex_s *vertexes;
+
+	int numedges;
+	struct medge_s *edges;
+
+	int numnodes;
+	int firstnode;
+	struct mnode_s *nodes;
+
+	int numtexinfo;
+	struct mtexinfo_s *texinfo;
+
+	int numsurfaces;
+	struct msurface_s *surfaces;
+
+	int numsurfedges;
+	int *surfedges;
+
+	int nummarksurfaces;
+	struct msurface_s **marksurfaces;
+
+	dvis_t *vis;
+
+	byte *lightdata;
+
+	/* for alias models and skins */
+	struct image_s *skins[MAX_MD2SKINS];
+
+	int extradatasize;
+	void *extradata;
+
+	// submodules
+	vec3_t origin;  // for sounds or lights
+} model_t;
+
+/* 
+ * Unified Model Management (r_model.c)
+ */
+extern model_t *mod_known;
+extern int mod_numknown;
+extern model_t *r_worldmodel;
+
+void Mod_Init(void);
+void Mod_FreeAll(void);
+void Mod_Free(model_t *mod);
+model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash);
+void Mod_Modellist_f(void);
+const byte *Mod_ClusterPVS(int cluster, const model_t *model);
+
+/* Implementation bridges */
+void Mod_LoadBrushModelImplementation(struct model_s *mod, void *buffer, int modfilelen);
+void Mod_BeginRegistrationImplementation(const char *model);
+qboolean Mod_HasFreeSpace(void);
+
+/* Renderer bridges for registration */
+void RE_BeginRegistration(const char *model);
+struct model_s *RE_RegisterModel(const char *name);
+void RE_EndRegistration(void);
+
+
 /* screen size info */
 extern refdef_t r_newrefdef;
-// extern viddef_t vid; // Makroncast: Removed vid global
+extern image_t *r_notexture;
+extern image_t *r_particletexture;
+extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
+extern int r_framecount;
+extern int r_visframecount;
 
 /* Shared models func */
 typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);

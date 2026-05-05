@@ -347,7 +347,7 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
  * 
  * Bridge for the unified r_image manager.
  */
-image_t *R_LoadPic(const char *name, imagetype_t type)
+image_t *R_LoadPicBridge(const char *name, imagetype_t type)
 {
 	image_t *image;
 	int i;
@@ -381,7 +381,7 @@ image_t *R_LoadPic(const char *name, imagetype_t type)
 	}
 
 	/* Use the shared loader from stb.c */
-	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPicImplementation))
+	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic))
 	{
 		/* failed to load */
 		Mem_Zero(image, sizeof(*image));
@@ -392,8 +392,7 @@ image_t *R_LoadPic(const char *name, imagetype_t type)
 	return image;
 }
 
-static image_t *
-R_LoadPicImplementation(const char *name, const byte *pic, unsigned *palette, int width, int realwidth, int height, int realheight,
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth, int height, int realheight,
 	size_t data_size, imagetype_t type, int bits)
 {
 	if (!realwidth || !realheight)
@@ -665,33 +664,41 @@ R_InitRendererImages (void)
 {
 	unsigned char * table16to8;
 
-	if (r_images)
-		return;
-
-	Sys_DebugPrintf("%s: Allocating image and colormap tables from globals_island\n", __func__);
-	
-	/* All global tables go to ZONE because they persist across levels or are freed manually */
 	size_t r_images_size = sizeof(image_t) * MAX_RIMAGES;
 	size_t pre_size = 81920;
 	size_t combined_size = 81920 * 2;
 	size_t intensity_size = 256;
 	
-	size_t total_size = r_images_size + (pre_size * 3) + combined_size + intensity_size;
-	
-	/* Allocate everything in a single block to avoid Mem_FreeTag coalescing crashes */
-	byte *big_block = Mem_AllocTagged(total_size, TAG_RENDERER);
-	
-	if (!big_block)
-		Sys_Error("R_InitImages: Failed to allocate global tables");
+	if (!r_images)
+	{
+		size_t total_size = r_images_size + (pre_size * 3) + combined_size + intensity_size;
+		byte *big_block = Mem_AllocTagged(total_size, TAG_RENDERER);
+		if (!big_block)
+			Sys_Error("R_InitRendererImages: Failed to allocate global tables");
+		Mem_Zero(big_block, total_size);
 
-	Mem_Zero(big_block, total_size);
+		r_images = (image_t *)big_block;
+		vid_colormap_pre_r = big_block + r_images_size;
+		vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
+		vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
+		vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
+		vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
+	}
+	else
+	{
+		/* r_images already allocated by unified manager, allocate tables separately */
+		size_t tables_size = (pre_size * 3) + combined_size + intensity_size;
+		byte *tables_block = Mem_AllocTagged(tables_size, TAG_RENDERER);
+		if (!tables_block)
+			Sys_Error("R_InitRendererImages: Failed to allocate colormap tables");
+		Mem_Zero(tables_block, tables_size);
 
-	r_images = (image_t *)big_block;
-	vid_colormap_pre_r = big_block + r_images_size;
-	vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
-	vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
-	vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
-	vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
+		vid_colormap_pre_r = tables_block;
+		vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
+		vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
+		vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
+		vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
+	}
 	
 	image_max = MAX_RIMAGES;
 	registration_sequence = 1;

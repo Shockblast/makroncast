@@ -33,7 +33,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <dc/matrix.h>
 #endif
 
-#include "../../ref_shared.h"
+#include "../../r_shared.h"
 #include "../../../../common/header/metrics.h"
 #include "../../../../common/header/memory.h"
 
@@ -79,7 +79,7 @@ static inline float fipr(float x, float y, float z, float w, float a, float b, f
 
 #define NUM_MIPS	4
 
-/* image_t is now defined in ref_shared.h */
+/* image_t is now defined in r_shared.h */
 
 
 //===================================================================
@@ -175,7 +175,7 @@ typedef struct
 
 extern oldrefdef_t	r_refdef;
 
-#include "model.h"
+/* model_t now integrated into r_shared.h */
 
 /*
 ====================================================

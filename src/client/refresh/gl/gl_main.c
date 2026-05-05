@@ -1713,12 +1713,12 @@ GetRefAPI(refimport_t imp)
 	re.GetDrawableSize = RI_GetDrawableSize;
 	re.ShutdownContext = RI_ShutdownContext;
 	re.IsVSyncActive = RI_IsVSyncActive;
-	re.BeginRegistration = RI_BeginRegistration;
-	re.RegisterModel = RI_RegisterModel;
+	re.BeginRegistration = RE_BeginRegistration;
+	re.RegisterModel = RE_RegisterModel;
 	re.RegisterSkin = RI_RegisterSkin;
 
 	re.SetSky = RI_SetSky;
-	re.EndRegistration = RI_EndRegistration;
+	re.EndRegistration = RE_EndRegistration;
 
 	re.RenderFrame = RI_RenderFrame;
 
