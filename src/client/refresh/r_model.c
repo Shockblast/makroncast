@@ -188,15 +188,17 @@ void RE_BeginRegistration(const char *model)
 	/* Call renderer specific prep (e.g. defrag VRAM) */
 	Mod_BeginRegistrationImplementation(model);
 
-	/* Force total reload */
-	Mod_FreeAll();
-
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 
 	flushmap = ri.Cvar_Get("flushmap", "0", 0);
-	if (strcmp(mod_known[0].name, fullname) || flushmap->value)
+
+	/* Only free the world model if the name changed or flushmap is requested */
+	if (mod_numknown > 0)
 	{
-		Mod_Free(&mod_known[0]);
+		if (strcmp(mod_known[0].name, fullname) || flushmap->value)
+		{
+			Mod_Free(&mod_known[0]);
+		}
 	}
 
 	r_worldmodel = Mod_ForName(fullname, NULL, true);
@@ -233,6 +235,21 @@ struct model_s *RE_RegisterModel(const char *name)
 
 void RE_EndRegistration(void)
 {
+	int i;
+	model_t *mod;
+
+	/* Free any models that weren't touched this registration sequence */
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		if (!mod->name[0])
+			continue;
+		
+		if (mod->registration_sequence != registration_sequence)
+		{
+			Mod_Free(mod);
+		}
+	}
+
 	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
 	{
 		// should be enough space for load next maps

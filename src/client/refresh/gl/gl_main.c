@@ -1339,7 +1339,7 @@ RI_Init(void)
 	Com_Printf("Client: " YQ2VERSION "\n\n");
 
 #ifdef DEBUG
-	Com_Printf("ref_gl1::%s - DEBUG mode enabled\n", __func__);
+	Com_Printf("ref_gl::%s - DEBUG mode enabled\n", __func__);
 #endif
 
 	Palette_Init();
@@ -1357,7 +1357,7 @@ RI_Init(void)
 	if (!R_SetMode())
 	{
 		GL_Shutdown();
-		Com_Printf("ref_gl1::%s - could not R_SetMode()\n", __func__);
+		Com_Printf("ref_gl::%s - could not R_SetMode()\n", __func__);
 		return false;
 	}
 

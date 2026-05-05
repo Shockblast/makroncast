@@ -5,7 +5,7 @@
  * Platform Dispatcher
  * Automatically detects the platform or uses the PLATFORM_PC override.
  */
-#if defined(PLATFORM_PC) || defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+#if defined(PLATFORM_PC) || defined(__linux__)
 	#include "arch_pc.h"
 #else
 	#include "arch_sh4.h"

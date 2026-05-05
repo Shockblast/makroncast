@@ -111,18 +111,16 @@ main(int argc, char **argv)
 		}
 	}
 
-#ifndef __HAIKU__
 	/* Prevent running Quake II as root. Only very mad
 	   minded or stupid people even think about it. :) */
 	if (getuid() == 0)
 	{
 		printf("Quake II shouldn't be run as root! Backing out to save your ass. If\n");
-		printf("you really know what you're doing, edit src/unix/main.c and remove\n");
+		printf("you really know what you're doing, edit src/backends/linux/main.c and remove\n");
 		printf("this check. But don't complain if Quake II eats your dog afterwards!\n");
 
 		return 1;
 	}
-#endif
 
 	// Enforce the real UID to prevent setuid crap
 	if (getuid() != geteuid())
