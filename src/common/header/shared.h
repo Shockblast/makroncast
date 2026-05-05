@@ -41,10 +41,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-
-// Legacy Renderer Mapping (gl1 -> gl)
+/* 
+ * ==============================================================
+ * Legacy Renderer Mapping (gl1 -> gl) 
+ * Required by common engine code for compatibility with 
+ * Yamagi core variables.
+ * ==============================================================
+ */
 #define gl1_stereo              gl_stereo
 #define gl1_stereo_separation   gl_stereo_separation
+#define gl1_stereo_convergence  gl_stereo_convergence
+
+#define gl1_glClear glClear
+#define gl1_glDrawArrays glDrawArrays
+#define gl1_glVertexPointer glVertexPointer
+#define gl1_glTexCoordPointer glTexCoordPointer
+#define gl1_glEnableClientState glEnableClientState
+#define gl1_glDisableClientState glDisableClientState
+
 
 typedef int qboolean;
 typedef unsigned char byte;
@@ -64,17 +78,6 @@ typedef int32_t  int32;
 #endif
 
 // alignment, malloc and noreturn attributes
-
-// Fast memory/bit utilities
-void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
-
-// Float formatting utilities
-char *Q_ftos(float value, int precision);
-
-// SH-4 Prefetch Helper
-// Fetches the 32-byte cache line containing 'addr' into the operand cache.
-
-
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
@@ -126,15 +129,7 @@ char *Q_ftos(float value, int precision);
  */
 
 
-/* per-level limits */
-#define MAX_CLIENTS 256             /* absolute limit */
-#define MAX_EDICTS 1024             /* must change protocol to increase more */
-#define MAX_LIGHTSTYLES 256
-#define MAX_MODELS 256              /* these are sent over the net as bytes */
-#define MAX_SOUNDS 256              /* so they cannot be blindly increased */
-#define MAX_IMAGES 256
-#define MAX_ITEMS 256
-#define MAX_GENERAL (MAX_CLIENTS * 2)       /* general config strings */
+/* per-level limits are now defined in architecture-specific headers */
 
 /* game print flags */
 #define PRINT_LOW 0                 /* pickup messages */
@@ -399,18 +394,8 @@ void randk_seed(void);
  */
 
 extern int curtime; /* time returned by last Sys_Milliseconds */
-
-void DC_Debug(const char *fmt, ...);
-void Sys_CpuPause(void);
-
-#define gl1_glClear glClear
-#define gl1_glDrawArrays glDrawArrays
-#define gl1_glVertexPointer glVertexPointer
-#define gl1_glTexCoordPointer glTexCoordPointer
-#define gl1_glEnableClientState glEnableClientState
-#define gl1_glDisableClientState glDisableClientState
-
 int Sys_Milliseconds(void);
+void Sys_CpuPause(void);
 void Sys_Mkdir(const char *path);
 qboolean Sys_IsDir(const char *path);
 qboolean Sys_IsFile(const char *path);

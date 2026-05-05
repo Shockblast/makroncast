@@ -65,7 +65,7 @@ CL_ClearLightStyles(void)
 {
 	if (!cl_lightstyle)
 	{
-		DC_Debug("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
+		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
 				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
 		cl_lightstyle = Mem_IslandAlloc(globals_island, MAX_LIGHTSTYLES * sizeof(clightstyle_t));
 		if (!cl_lightstyle)

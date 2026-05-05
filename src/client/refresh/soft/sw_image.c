@@ -685,7 +685,7 @@ R_InitImages (void)
 	if (r_images)
 		return;
 
-	DC_Debug("%s: Allocating image and colormap tables from globals_island\n", __func__);
+	Sys_DebugPrintf("%s: Allocating image and colormap tables from globals_island\n", __func__);
 	
 	/* All global tables go to ZONE because they persist across levels or are freed manually */
 	size_t r_images_size = sizeof(image_t) * MAX_RIMAGES;
@@ -762,7 +762,7 @@ R_ClearImagesLocal (void)
 	if (!r_images)
 		R_InitImages();
 
-	DC_Debug("%s: Filtering %d images to keep only PICS.\n", __func__, numr_images);
+	Sys_DebugPrintf("%s: Filtering %d images to keep only PICS.\n", __func__, numr_images);
 	
 	for (i = 0; i < numr_images; i++)
 	{
@@ -778,7 +778,7 @@ R_ClearImagesLocal (void)
 	if (numr_images < MAX_RIMAGES)
 		Mem_Zero(&r_images[numr_images], sizeof(image_t) * (MAX_RIMAGES - numr_images));
 		
-	DC_Debug("%s: Done. %d PICS preserved.\n", __func__, numr_images);
+	Sys_DebugPrintf("%s: Done. %d PICS preserved.\n", __func__, numr_images);
 }
 
 void
@@ -998,5 +998,5 @@ R_InitAlphaMap(void)
 			vid_alphamap[i * 256 + j] = d_16to8table[c];
 		}
 	}
-	// DC_Debug("R_InitAlphaMap: Alpha map initialized.\n");
+	// Sys_DebugPrintf("R_InitAlphaMap: Alpha map initialized.\n");
 }

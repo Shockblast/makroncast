@@ -1163,7 +1163,7 @@ R_InitEdges
 void
 R_InitEdges (void)
 {
-	DC_Debug("R_InitEdges: Allocating sorted_surfaces from globals_island\n");
+	Sys_DebugPrintf("R_InitEdges: Allocating sorted_surfaces from globals_island\n");
 	if (!sorted_surfaces)
 	{
 		sorted_surfaces = Mem_IslandAlloc(globals_island, sizeof(surf_t *) * MAX_SURFACES);

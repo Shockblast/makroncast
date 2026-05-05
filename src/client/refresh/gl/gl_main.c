@@ -924,7 +924,7 @@ R_SetupGL(void)
 void
 R_Clear(void)
 {
-	// DC_Debug("    Entering R_Clear\n");
+	// Sys_DebugPrintf("    Entering R_Clear\n");
 	// Define which buffers need clearing
 	GLbitfield clearFlags = 0;
 	GLenum depthFunc = GL_LEQUAL;
@@ -957,11 +957,11 @@ R_Clear(void)
 		glClearColor(0, 0, 0, 1);
 		glClear(clearFlags);
 	}
-	// DC_Debug("      - Setting DepthFunc...\n");
+	// Sys_DebugPrintf("      - Setting DepthFunc...\n");
 	glDepthFunc(depthFunc);
-	// DC_Debug("      - Setting DepthRange...\n");
+	// Sys_DebugPrintf("      - Setting DepthRange...\n");
 	glDepthRange(gldepthmin, gldepthmax);
-	// DC_Debug("    Exiting R_Clear\n");
+	// Sys_DebugPrintf("    Exiting R_Clear\n");
 }
 
 void
@@ -1267,15 +1267,15 @@ static void
 RI_RenderFrame(refdef_t *fd)
 {
 	Metrics_Begin("RI_RenderFrame");
-	//DC_Debug("Entering RI_RenderFrame\n");
+	//Sys_DebugPrintf("Entering RI_RenderFrame\n");
 	R_ApplyGLBuffer();	// menu rendering when needed
-	//DC_Debug("  Calling R_RenderView...\n");
+	//Sys_DebugPrintf("  Calling R_RenderView...\n");
 	R_RenderView(fd);
-	//DC_Debug("  Calling R_SetLightLevel...\n");
+	//Sys_DebugPrintf("  Calling R_SetLightLevel...\n");
 	R_SetLightLevel (NULL);
-	//DC_Debug("  Calling R_SetGL2D...\n");
+	//Sys_DebugPrintf("  Calling R_SetGL2D...\n");
 	R_SetGL2D();
-	//DC_Debug("Exiting RI_RenderFrame\n");
+	//Sys_DebugPrintf("Exiting RI_RenderFrame\n");
 	Metrics_End();
 }
 
@@ -1634,22 +1634,22 @@ RI_Init(void)
 	// ----
 
 	R_ResetClearColor();
-	DC_Debug("Reset Clear Color\n");
+	Sys_DebugPrintf("Reset Clear Color\n");
 	R_SetDefaultState();
-	DC_Debug("Set Default State\n");
+	Sys_DebugPrintf("Set Default State\n");
 	
 	Scrap_Init();
-	DC_Debug("Scrap Init\n");
+	Sys_DebugPrintf("Scrap Init\n");
 	R_InitImages();
-	DC_Debug("R Init Images\n");
+	Sys_DebugPrintf("R Init Images\n");
 	Mod_Init();
-	DC_Debug("Mod Init\n");
+	Sys_DebugPrintf("Mod Init\n");
 	R_InitParticleTexture();
-	DC_Debug("R Init Particle Texture\n");
+	Sys_DebugPrintf("R Init Particle Texture\n");
 	Draw_InitLocal();
-	DC_Debug("Draw Init Local\n");
+	Sys_DebugPrintf("Draw Init Local\n");
 	R_ResetGLBuffer();
-	DC_Debug("R Reset GL Buffer\n");
+	Sys_DebugPrintf("R Reset GL Buffer\n");
 
 	return true;
 }
@@ -1806,7 +1806,7 @@ RI_BeginFrame(float camera_separation)
 
 	/* clear screen if desired */
 	R_Clear();
-	// DC_Debug("  Exiting RI_BeginFrame\n");
+	// Sys_DebugPrintf("  Exiting RI_BeginFrame\n");
 }
 
 void

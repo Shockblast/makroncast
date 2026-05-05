@@ -51,6 +51,7 @@
 #if (defined(DC_GLDC) || defined(PLATFORM_PC)) && !defined(GL_NO_STUBS)
 GLuint qGL_TextureID(int q2_id);
 void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
+void qGL_ClearTextureMap(void);
 #ifdef DC_GLDC
 #define glBindTexture(target, name) glBindTexture(target, qGL_TextureID(name))
 #endif

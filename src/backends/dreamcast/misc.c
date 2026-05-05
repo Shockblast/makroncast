@@ -88,7 +88,7 @@ void Sys_SetupFPU(void) {
 	
 	__asm__ __volatile__("sts fpscr, %0" : "=r" (fpscr));
 	
-	DC_Debug("Sys_SetupFPU: Default FPSCR: 0x%08x\n", fpscr);
+	Sys_DebugPrintf("Sys_SetupFPU: Default FPSCR: 0x%08x\n", fpscr);
 
 	fpscr |= (1 << 18);  // Set DN bit (Denormalized as Zero)
 	fpscr &= ~(1 << 19); // Clear PR bit (Enforce Single Precision)
@@ -100,5 +100,5 @@ void Sys_SetupFPU(void) {
 
 	__asm__ __volatile__("lds %0, fpscr" : : "r" (fpscr));
 
-	DC_Debug("Sys_SetupFPU: Optimized FPSCR: 0x%08x\n", fpscr);
+	Sys_DebugPrintf("Sys_SetupFPU: Optimized FPSCR: 0x%08x\n", fpscr);
 }

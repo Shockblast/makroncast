@@ -76,7 +76,7 @@ void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
 void NET_Init() {
 	if (!loopbacks)
 	{
-		DC_Debug("%s: Allocating loopbacks (%d KB) from globals_island\n", __func__, (int)(sizeof(loopback_t) * 2 / 1024));
+		Sys_DebugPrintf("%s: Allocating loopbacks (%d KB) from globals_island\n", __func__, (int)(sizeof(loopback_t) * 2 / 1024));
 		loopbacks = Mem_IslandAlloc(globals_island, sizeof(loopback_t) * 2);
 		if (!loopbacks)
 			Sys_Error("NET_Init: Failed to allocate loopbacks from globals_island");

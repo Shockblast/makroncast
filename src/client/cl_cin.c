@@ -103,7 +103,7 @@ SCR_StopCinematic(void)
 {
 	int i;
 
-	// DC_Debug("SCR_StopCinematic: Cleaning up (File: %p, Pic: %p)\n", cl.cinematic_file, cin.pic);
+	// Sys_DebugPrintf("SCR_StopCinematic: Cleaning up (File: %p, Pic: %p)\n", cl.cinematic_file, cin.pic);
 
 	cl.cinematictime = 0; /* done */
 
@@ -662,7 +662,7 @@ SCR_DrawCinematic(void)
 
 	if (cl.cinematictime <= 0)
 	{
-		DC_Debug("SCR_DrawCinematic: time <= 0\n");
+		Sys_DebugPrintf("SCR_DrawCinematic: time <= 0\n");
 		Metrics_End();
 		return false;
 	}
@@ -744,7 +744,7 @@ SCR_DrawCinematic(void)
 		Draw_Fill(x, y + h, w, viddef.height - (y + h), color);
 	}
 
-	// DC_Debug("SCR_DrawCinematic: Calling Draw_StretchRaw(x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cin.width, cin.height, cin.color_bits);
+	// Sys_DebugPrintf("SCR_DrawCinematic: Calling Draw_StretchRaw(x=%d, y=%d, w=%d, h=%d, cols=%d, rows=%d, bits=%d)\n", x, y, w, h, cin.width, cin.height, cin.color_bits);
 	Draw_StretchRaw(x, y, w, h, cin.width, cin.height, cin.pic, cin.color_bits);
 
 	Metrics_End();
@@ -875,11 +875,11 @@ SCR_PlayCinematic(char *arg)
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);
-	// DC_Debug("SCR_PlayCinematic: Opening %s -> Handle: %p (State: %d)\n", name, cl.cinematic_file, cls.state);
+	// Sys_DebugPrintf("SCR_PlayCinematic: Opening %s -> Handle: %p (State: %d)\n", name, cl.cinematic_file, cls.state);
 
 	if (!cl.cinematic_file)
 	{
-		// DC_Debug("SCR_PlayCinematic: Failed to open %s\n", name);
+		// Sys_DebugPrintf("SCR_PlayCinematic: Failed to open %s\n", name);
 		SCR_FinishCinematic();
 		cl.cinematictime = 0; /* done */
 		return;

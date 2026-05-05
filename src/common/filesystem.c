@@ -1986,7 +1986,7 @@ FS_BuildGenericSearchPath(void)
 
 	while (search != NULL) {
 		Com_sprintf(path, sizeof(path), "%s/%s", search->path, BASEDIRNAME);
-		DC_Debug("FS_BuildGenericSearchPath: Adding dir: %s\n", path);
+		Sys_DebugPrintf("FS_BuildGenericSearchPath: Adding dir: %s\n", path);
 		FS_AddDirToSearchPath(path, search->create);
 
 		search = search->next;
@@ -2207,7 +2207,7 @@ FS_BuildRawPath(void)
 
 	// Add data dir. Required, when the user gives us
 	// a data dir he expects it in a working state.
-	DC_Debug("FS_BuildRawPath: Adding datadir: %s\n", datadir);
+	Sys_DebugPrintf("FS_BuildRawPath: Adding datadir: %s\n", datadir);
 	FS_AddDirToRawPath(datadir, false, true);
 
 	// The CD must be the last directory of the path,
@@ -2216,7 +2216,7 @@ FS_BuildRawPath(void)
 	// user sets a CD path, he expects data getting
 	// read from the CD.
 	if (fs_cddir->string[0] != '\0') {
-		DC_Debug("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
+		Sys_DebugPrintf("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
 #ifndef PLATFORM_PC
 		FS_AddDirToRawPath(fs_cddir->string, false, true);
 #else
@@ -2224,7 +2224,7 @@ FS_BuildRawPath(void)
 #endif
 	}
 
-	DC_Debug("FS_BuildRawPath: Done.\n");
+	Sys_DebugPrintf("FS_BuildRawPath: Done.\n");
 }
 
 /*

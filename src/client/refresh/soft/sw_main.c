@@ -745,7 +745,7 @@ R_ReallocateMapBuffers (void)
 		}
 
 		lsurfs = Hunk_Alloc(r_cnumsurfs * sizeof(surf_t));
-		DC_Debug("%s: Allocated lsurfs from hunk at %p (size: %db)\n",
+		Sys_DebugPrintf("%s: Allocated lsurfs from hunk at %p (size: %db)\n",
 				 __func__, lsurfs, (int)(r_cnumsurfs * sizeof(surf_t)));
 
 		surfaces = lsurfs;
@@ -776,7 +776,7 @@ R_ReallocateMapBuffers (void)
 		}
 		blocklight_max = &blocklights[r_numallocatedlights];
 
-		DC_Debug("%s: Allocated blocklights at %p (size: %db)\n",
+		Sys_DebugPrintf("%s: Allocated blocklights at %p (size: %db)\n",
 				 __func__, blocklights, (int)(r_numallocatedlights * sizeof(light_t)));
 		Com_DPrintf("Allocated %d lights.\n", r_numallocatedlights);
 	}
@@ -808,7 +808,7 @@ R_ReallocateMapBuffers (void)
 		edge_max = &r_edges[r_numallocatededges];
 		edge_p = r_edges;
 
-		DC_Debug("%s: Allocated r_edges at %p\n", __func__, r_edges);
+		Sys_DebugPrintf("%s: Allocated r_edges at %p\n", __func__, r_edges);
 		Com_DPrintf("Allocated %d edges.\n", r_numallocatededges);
 	}
 
@@ -826,7 +826,7 @@ R_ReallocateMapBuffers (void)
 			r_numallocatedverts = MAXALIASVERTS;
 
 		finalverts = Hunk_Alloc(r_numallocatedverts * sizeof(finalvert_t));
-		DC_Debug("%s: Allocated finalverts at %p\n", __func__, finalverts);
+		Sys_DebugPrintf("%s: Allocated finalverts at %p\n", __func__, finalverts);
 		if (!finalverts)
 		{
 			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
@@ -861,7 +861,7 @@ R_ReallocateMapBuffers (void)
 		}
 
 		triangle_spans  = Hunk_Alloc(r_numallocatedtriangles * sizeof(spanpackage_t));
-		DC_Debug("%s: Allocated triangle_spans at %p\n", __func__, triangle_spans);
+		Sys_DebugPrintf("%s: Allocated triangle_spans at %p\n", __func__, triangle_spans);
 		if (!triangle_spans)
 		{
 			Sys_Error("%s: Couldn't Hunk_Alloc %d bytes",
@@ -892,13 +892,13 @@ R_ReallocateMapBuffers (void)
 		}
 		max_span_p = &edge_basespans[r_numallocatededgebasespans];
 
-		DC_Debug("%s: Allocated edge_basespans at %p (size: %db)\n",
+		Sys_DebugPrintf("%s: Allocated edge_basespans at %p (size: %db)\n",
 				 __func__, edge_basespans, (int)(r_numallocatededgebasespans * sizeof(espan_t)));
 		Com_DPrintf("Allocated %d edgespans.\n", r_numallocatededgebasespans);
 	}
 
 	// Final check of Hunk usage
-	// DC_Debug("%s: Hunk usage: %s / %s\n", 
+	// Sys_DebugPrintf("%s: Hunk usage: %s / %s\n", 
 	// 	__func__, 
 	// 	mem_format_size(Mem_GetIslandUsed(TAG_MAP)),
 	// 	mem_format_size(Mem_GetIslandCapacity(TAG_MAP)));
@@ -1539,10 +1539,10 @@ RE_RenderFrame(refdef_t *fd)
 
 	Metrics_Begin("RE_RenderFrame-p1");
 	static int frame_count = 0;
-	//DC_Debug("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
+	//Sys_DebugPrintf("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
 	
 	if (!fd) {
-		DC_Debug("ERROR: RE_RenderFrame called with NULL refdef!\n");
+		Sys_DebugPrintf("ERROR: RE_RenderFrame called with NULL refdef!\n");
 		Metrics_End();
 		return;
 	}
@@ -1551,25 +1551,25 @@ RE_RenderFrame(refdef_t *fd)
 	extern void Sys_SetupFPU(void);
 	Sys_SetupFPU();
 
-	//DC_Debug("RE_RenderFrame: Copying vectors...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: Copying vectors...\n");
 	// save position for next check
 	VectorCopy (fd->vieworg, lastvieworg);
 	VectorCopy (fd->viewangles, lastviewangles);
 
-	//DC_Debug("RE_RenderFrame: R_SetupFrame...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_SetupFrame...\n");
 	R_SetupFrame ();
 	r_currentkey = 0;
 
-	//DC_Debug("RE_RenderFrame: R_SetFrustum...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_SetFrustum...\n");
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
 
-	//DC_Debug("RE_RenderFrame: R_MarkLeaves...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_MarkLeaves...\n");
 	// Using the current view cluster (r_viewcluster), retrieve and decompress
 	// the PVS (Potentially Visible Set)
 	R_MarkLeaves();	// done here so we know if we're in water
 
-	//DC_Debug("RE_RenderFrame: R_PushDlights...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_PushDlights...\n");
 	// For each dlight_t* passed via r_newrefdef.dlights, mark polygons affected by a light.
 	R_PushDlights(r_worldmodel);
 
@@ -1580,7 +1580,7 @@ RE_RenderFrame(refdef_t *fd)
 
 	// Build the Global Edge Table and render it via the Active Edge Table
 	// Render the map
-	//DC_Debug("RE_RenderFrame: R_EdgeDrawing...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_EdgeDrawing...\n");
 	R_EdgeDrawing (&ent);
 
 	Metrics_End();
@@ -1604,7 +1604,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 	// Draw enemies, barrel etc...
 	// Use Z-Buffer mostly in read mode only.
-	//DC_Debug("RE_RenderFrame: R_DrawEntitiesOnList...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_DrawEntitiesOnList...\n");
 	R_DrawEntitiesOnList();
 
 	if (r_dspeeds->value)
@@ -1614,7 +1614,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Duh !
-	//DC_Debug("RE_RenderFrame: R_DrawParticles...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_DrawParticles...\n");
 	R_DrawParticles();
 
 	if (r_dspeeds->value)
@@ -1623,7 +1623,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Perform pixel palette blending ia the pics/colormap.pcx lower part lookup table.
-	//DC_Debug("RE_RenderFrame: R_DrawAlphaSurfaces...\n");
+	//Sys_DebugPrintf("RE_RenderFrame: R_DrawAlphaSurfaces...\n");
 	R_DrawAlphaSurfaces(&ent);
 
 	// Save off light value for server to look at (BIG HACK!)
@@ -1673,7 +1673,7 @@ RE_RenderFrame(refdef_t *fd)
 			logged_zsize = true;
 		}
 	}
-	/*DC_Debug("RE_RenderFrame: End\n");*/
+	/*Sys_DebugPrintf("RE_RenderFrame: End\n");*/
 }
 
 /*
@@ -2391,7 +2391,7 @@ RE_FlushFrame(int vmin, int vmax)
 	}
 
 	// Always wait for PVR to be ready
-	DC_Debug("RE_FlushFrame: Waiting for PVR...\n");
+	Sys_DebugPrintf("RE_FlushFrame: Waiting for PVR...\n");
 #ifndef PLATFORM_PC
 	pvr_wait_ready();
 #endif
@@ -2415,9 +2415,9 @@ RE_FlushFrame(int vmin, int vmax)
 		return;
 	}
 
-	DC_Debug("RE_FlushFrame: Uploading 8bpp -> VRAM (%p -> %p)...\n", vid_buffer, vram_target);
+	Sys_DebugPrintf("RE_FlushFrame: Uploading 8bpp -> VRAM (%p -> %p)...\n", vid_buffer, vram_target);
 	Mem_Upload8to16(vram_target, vid_buffer, w, h, pvr_tex_w, lut);
-	DC_Debug("RE_FlushFrame: Upload complete.\n");
+	Sys_DebugPrintf("RE_FlushFrame: Upload complete.\n");
 
 #ifndef PLATFORM_PC
 	pvr_scene_begin();
@@ -2496,7 +2496,7 @@ RE_FlushFrame(int vmin, int vmax)
 	pvr_list_finish();
 	pvr_scene_finish();
 #endif
-	DC_Debug("RE_FlushFrame: PVR Scene Submitted.\n");
+	Sys_DebugPrintf("RE_FlushFrame: PVR Scene Submitted.\n");
 
 	// Tracker to verify completion
 	// static int flush_count = 0;
@@ -2520,7 +2520,7 @@ static void
 RE_EndFrame(void)
 {
 	Metrics_Begin("RE_EndFrame");
-	//DC_Debug("RE_EndFrame: Start\n");
+	//Sys_DebugPrintf("RE_EndFrame: Start\n");
 	int vmin, vmax;
 
 	// fix possible issue with min/max

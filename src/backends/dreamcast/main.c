@@ -40,7 +40,7 @@ typedef struct {
 	char **argv;
 } game_args_t;
 
-void DC_Debug(const char *fmt, ...);
+void Sys_DebugPrintf(const char *fmt, ...);
 extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
 // Initialize KallistiOS flags in global scope to be visible at startup
@@ -91,18 +91,18 @@ KOS_INIT_FLAGS(
 
 // Safety handler: executed whenever the program terminates (exit or return)
 void halt_execution(void) {
-	DC_Debug("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
+	Sys_DebugPrintf("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
 	while(1) { timer_spin_sleep(1000); }
 }
 
 static void *game_thread(void *param) {
 	game_args_t *args = (game_args_t *)param;
 
-	DC_Debug("DEBUG: Starting game_thread. Calling Qcommon_Init...\n");
-	DC_Debug("DEBUG: Address of Qcommon_Init: %p\n", Qcommon_Init);
+	Sys_DebugPrintf("DEBUG: Starting game_thread. Calling Qcommon_Init...\n");
+	Sys_DebugPrintf("DEBUG: Address of Qcommon_Init: %p\n", Qcommon_Init);
 	// Initialize the game (never returns)
 	Qcommon_Init(args->argc, args->argv);
-	DC_Debug("DEBUG: Qcommon_Init returned unexpectedly. The game has finished or crashed.\n");
+	Sys_DebugPrintf("DEBUG: Qcommon_Init returned unexpectedly. The game has finished or crashed.\n");
 	return NULL;
 }
 
@@ -128,7 +128,7 @@ int main(int argc, char **argv)
 	// This ensures KOS has room for thread structs, file handles, etc.
 	void *kos_safe_heap = malloc(MEM_MB(2));
 	if (kos_safe_heap) {
-		DC_Debug("DEBUG: Reserved 2MB for KOS native heap at %p\n", kos_safe_heap);
+		Sys_DebugPrintf("DEBUG: Reserved 2MB for KOS native heap at %p\n", kos_safe_heap);
 	}
 
 	// Initialize ramcast memory system
@@ -151,13 +151,13 @@ int main(int argc, char **argv)
 	/* --- LAYER 5: THE HUNK (Level Data - Highest addresses) --- */
 	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(12), TAG_MAP, ISL_TRANSIENT);
 
-	DC_Debug("DEBUG: Memory Islands Created:\n");
-	DC_Debug("  SystemPool:    %p (512KB)\n", sys_island);
-	DC_Debug("  StackPool:     %p (%d MB)\n", stack_island, (int)(stack_size / MEM_MB(1)));
-	DC_Debug("  GlobalPersist: %p (4MB)\n", globals_island);
-	DC_Debug("  HunkPool:      %p (12MB)\n", hunk_island);
+	Sys_DebugPrintf("DEBUG: Memory Islands Created:\n");
+	Sys_DebugPrintf("  SystemPool:    %p (512KB)\n", sys_island);
+	Sys_DebugPrintf("  StackPool:     %p (%d MB)\n", stack_island, (int)(stack_size / MEM_MB(1)));
+	Sys_DebugPrintf("  GlobalPersist: %p (4MB)\n", globals_island);
+	Sys_DebugPrintf("  HunkPool:      %p (12MB)\n", hunk_island);
 
-	DC_Debug("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
+	Sys_DebugPrintf("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
 			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);
 
 	/* 
@@ -171,7 +171,7 @@ int main(int argc, char **argv)
 	Mem_IslandAlloc(hunk_island, 256);
 	
 	if (!stack_island || !sys_island || !globals_island || !hunk_island) {
-		DC_Debug("CRITICAL ERROR: Could not create Memory Islands.\n");
+		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
 	
@@ -181,14 +181,14 @@ int main(int argc, char **argv)
 	 */
 	void *thread_stack = Mem_IslandAlloc(stack_island, stack_size);
 	if (!thread_stack) {
-		DC_Debug("CRITICAL ERROR: Could not allocate stack from StackPool.\n");
+		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate stack from StackPool.\n");
 		return -1;
 	}
 
 	/* FS Cache remains in SystemPool */
 	void *fs_cache = Mem_IslandAlloc(sys_island, MEM_KB(256));
 	if (!fs_cache) {
-		DC_Debug("CRITICAL ERROR: Could not allocate FS Cache.\n");
+		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;
 	}
 
@@ -202,13 +202,13 @@ int main(int argc, char **argv)
 	int dc_argc = 0;
 	while(dc_argv[dc_argc]) { dc_argc++; }
 
-	DC_Debug("DEBUG: KallistiOS initialized. SCIF output active. Starting thread...\n");
+	Sys_DebugPrintf("DEBUG: KallistiOS initialized. SCIF output active. Starting thread...\n");
 
 	//timer_spin_sleep(100); // Safe pause (busy loop) to give the emulator time to show the log
 
 	// Create a thread with the managed stack
 	kthread_attr_t attr;
-	DC_Debug("DEBUG: Setting up thread attributes...\n");
+	Sys_DebugPrintf("DEBUG: Setting up thread attributes...\n");
 	Mem_Set(&attr, 0, sizeof(attr)); 
 	
 	attr.prio = PRIO_DEFAULT;
@@ -218,18 +218,18 @@ int main(int argc, char **argv)
 
 	game_args_t args = { dc_argc, dc_argv };
 	
-	DC_Debug("DEBUG: Calling thd_create_ex...\n");
+	Sys_DebugPrintf("DEBUG: Calling thd_create_ex...\n");
 	kthread_t *thd = thd_create_ex(&attr, game_thread, &args);
 
 	if (!thd) {
-		DC_Debug("CRITICAL ERROR: Could not create game thread. Out of memory?\n");
+		Sys_DebugPrintf("CRITICAL ERROR: Could not create game thread. Out of memory?\n");
 		return -1;
 	}
 
-	DC_Debug("DEBUG: Thread created (%p). Waiting for termination with thd_join...\n", thd);
+	Sys_DebugPrintf("DEBUG: Thread created (%p). Waiting for termination with thd_join...\n", thd);
 	thd_join(thd, NULL);
 
-	DC_Debug("DEBUG: Game thread finished correctly (thd_join). Main returning...\n");
+	Sys_DebugPrintf("DEBUG: Game thread finished correctly (thd_join). Main returning...\n");
 	return 0;
 }
 

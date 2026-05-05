@@ -26,21 +26,4 @@
 #define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
 #define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 
-/* Platform-specific path limits and export macros */
-#ifdef _WIN32
- #define MAX_OSPATH 256
- #define LATCH_CVAR_SAVELENGTH 256
- #define Q2_DLL_EXPORTED  __declspec(dllexport)
-#else
- #define MAX_OSPATH 4096
- #define LATCH_CVAR_SAVELENGTH 128
- #define Q2_DLL_EXPORTED  __attribute__((__visibility__("default")))
-#endif
-
-#ifdef _MSC_VER
- #define PRINTF_ATTR(FMT, VARGS)
-#else
- #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
-#endif
-
 #endif /* COMMON_ARCH_H */

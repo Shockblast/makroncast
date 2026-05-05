@@ -123,14 +123,21 @@ Qcommon_Buildstring(void)
 #endif
 
 #ifdef USE_OPENAL
-	printf(" + OpenAL audio\n");
+#ifdef __SH4__
+	printf(" + ALDC audio (Sega Dreamcast)\n");
+#else
+	printf(" + OpenAL audio (Native PC)\n");
+#endif
 #else
 	printf(" - OpenAL audio\n");
 #endif
 
-
 #ifdef RENDERER_GL
+#ifdef DC_GLDC
 	printf(" * Video Render GLDC (GL 1.2 wrapper)\n");
+#else
+	printf(" * Video Render OpenGL (Native)\n");
+#endif
 #else
 	printf(" * Video Render SOFTWARE\n");
 #endif
@@ -258,8 +265,7 @@ static qboolean checkForHelp(int argc, char **argv)
 				printf("  width/height of your custom resolution\n");
 				printf("+set vid_renderer <renderer>\n");
 				printf("  Selects the render backend. Currently available:\n");
-				printf("    'gl1'  (the OpenGL 1.x renderer),\n");
-				printf("    'gl3'  (the OpenGL 3.2 renderer),\n");
+				printf("    'gl'  (the OpenGL 1.x renderer),\n");
 				printf("    'soft' (the software renderer)\n");
 #endif // DEDICATED_ONLY
 				printf("\nSee https://github.com/yquake2/yquake2/blob/master/doc/04_cvarlist.md\nfor some more cvars\n");

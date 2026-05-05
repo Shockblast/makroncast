@@ -61,7 +61,7 @@ char cfgdir[MAX_OSPATH] = "/";
 static char basedir[MAX_OSPATH] = "/cd";
 extern FILE *logfile;
 
-void DC_Debug(const char *fmt, ...) {
+void Sys_DebugPrintf(const char *fmt, ...) {
 #ifdef DC_DEBUG
 	va_list args;
 	static char buffer[2048]; // Static to avoid consuming stack and prevent crash in debug
@@ -78,7 +78,7 @@ void Sys_Reboot(void)
 {
 	CL_Shutdown();
 	Qcommon_Shutdown();
-	DC_Debug("Rebooting...\n");
+	Sys_DebugPrintf("Rebooting...\n");
 	arch_reboot();
 }
 
@@ -113,9 +113,9 @@ void Sys_Quit(void)
 		logfile = NULL;
 	}
 	Qcommon_Shutdown();
-	DC_Debug("------------------------------------\n");
+	Sys_DebugPrintf("------------------------------------\n");
 	
-	DC_Debug("Exiting to BIOS...\n");
+	Sys_DebugPrintf("Exiting to BIOS...\n");
 	arch_exit(); /* Return to loader/BIOS */
 }
 
@@ -131,7 +131,7 @@ static void Mem_Stats_f(void)
 
 void Sys_Init(void)
 {
-	DC_Debug("DEBUG: Sys_Init called. Initializing system...\n");
+	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
 
 	// Configure SH-4 FPU for Quake 2
 	Sys_SetupFPU();
@@ -152,12 +152,12 @@ void Sys_Init(void)
 	if (d) {
 		closedir(d);
 		Q_strlcpy(basedir, "/pc", sizeof(basedir));
-		DC_Debug("Sys_Init: Host Filesystem (/pc) detected. Using it as root.\n");
+		Sys_DebugPrintf("Sys_Init: Host Filesystem (/pc) detected. Using it as root.\n");
 	}
 	else
 	{
 		Q_strlcpy(basedir, "/cd", sizeof(basedir));
-		DC_Debug("Sys_Init: using CD Filesystem (/cd).\n");
+		Sys_DebugPrintf("Sys_Init: using CD Filesystem (/cd).\n");
 	}
 
 	// No terminal/console colors in Dreamcast
@@ -175,7 +175,7 @@ char *Sys_ConsoleInput(void)
 void Sys_ConsoleOutput(char *string)
 {
 	// Output to serial/debug
-	DC_Debug("%s", string);
+	Sys_DebugPrintf("%s", string);
 }
 
 long long Sys_Microseconds(void)
@@ -183,7 +183,7 @@ long long Sys_Microseconds(void)
 	static int clock_heartbeat = 0;
 	if (++clock_heartbeat >= 100) {
 		// Use a very lightweight print to avoid slowing down too much
-		// DC_Debug("[H:%d] ", cls.state);
+		// Sys_DebugPrintf("[H:%d] ", cls.state);
 		clock_heartbeat = 0;
 	}
 	// Use KOS timer with microsecond precision
@@ -194,7 +194,7 @@ int Sys_Milliseconds(void)
 {
 	static int ms_heartbeat = 0;
 	if (++ms_heartbeat >= 1000) {
-		DC_Debug("[TimeBeat] Sys_Milliseconds called (State: %d)\n", cls.state);
+		Sys_DebugPrintf("[TimeBeat] Sys_Milliseconds called (State: %d)\n", cls.state);
 		ms_heartbeat = 0;
 	}
 	return (int)timer_ms_gettime64();

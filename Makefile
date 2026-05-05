@@ -109,7 +109,7 @@ else
 		OBJS_LIST := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
 	else ifeq ($(BUILD_TYPE), launcher)
 		TARGET_NAME := launcher
-		OBJS_LIST := src/launcher/main.o
+		OBJS_LIST := launcher/main.o
 	endif
 endif
 
@@ -211,6 +211,12 @@ $(OBJ_DIR)/src/%.o: src/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+
+# Compilation for Launcher files
+$(OBJ_DIR)/launcher/%.o: launcher/%.c
+	@mkdir -p $(@D)
+	@echo "===> KOS-CC [Launcher] $<"
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 
 # Compilation for YQuake2 files (includes common.h)
 $(OBJ_DIR)/yquake2/%.o: yquake2/%.c

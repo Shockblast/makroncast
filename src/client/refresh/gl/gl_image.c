@@ -29,6 +29,56 @@
 image_t gltextures[MAX_GLTEXTURES];
 int numgltextures;
 static int image_max = 0;
+
+/* Low-level GL texture ID mapping */
+static GLuint tex_map[MAX_GLTEXTURES];
+static int tex_map_count = 0;
+
+GLuint qGL_TextureID(int q2id)
+{
+	if (q2id >= 0 && q2id < MAX_GLTEXTURES)
+	{
+		if (tex_map[q2id] == 0)
+		{
+			glGenTextures(1, &tex_map[q2id]);
+			tex_map_count++;
+		}
+		return tex_map[q2id];
+	}
+	return 0;
+}
+
+void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids)
+{
+	for (int i = 0; i < (int)n; i++)
+	{
+		int q2id = (int)q2_ids[i];
+		if (q2id >= 0 && q2id < MAX_GLTEXTURES)
+		{
+			if (tex_map[q2id] != 0)
+			{
+				glDeleteTextures(1, &tex_map[q2id]);
+				tex_map[q2id] = 0;
+				tex_map_count--;
+			}
+		}
+	}
+}
+
+void qGL_ClearTextureMap(void)
+{
+	Com_Printf("qGL_ClearTextureMap: Cleaning up %d textures\n", tex_map_count);
+	for (int i = 0; i < MAX_GLTEXTURES; i++)
+	{
+		if (tex_map[i] != 0)
+		{
+			glDeleteTextures(1, &tex_map[i]);
+			tex_map[i] = 0;
+		}
+	}
+	tex_map_count = 0;
+}
+
 extern qboolean scrap_dirty;
 extern byte scrap_texels[MAX_SCRAPS][SCRAP_WIDTH * SCRAP_HEIGHT];
 
@@ -293,7 +343,7 @@ R_Bind(int texnum)
 
 	if (gl_state.currenttmu < 0 || gl_state.currenttmu >= MAX_TEXTURE_UNITS)
 	{
-		DC_Debug("      R_Bind: ERROR currenttmu out of bounds (%d)\n", gl_state.currenttmu);
+		Sys_DebugPrintf("      R_Bind: ERROR currenttmu out of bounds (%d)\n", gl_state.currenttmu);
 		return false;
 	}
 
@@ -369,7 +419,7 @@ R_TextureMode(const char *string)
 	int i;
 	image_t *glt;
 
-	DC_Debug("    Finding mode index...\n");
+	Sys_DebugPrintf("    Finding mode index...\n");
 	for (i = 0; i < NUM_GL_MODES; i++)
 	{
 		if (!Q_stricmp(modes[i].name, string))
@@ -387,7 +437,7 @@ R_TextureMode(const char *string)
 	gl_filter_min = modes[i].minimize;
 	gl_filter_max = modes[i].maximize;
 
-	DC_Debug("    Clamping anisotropy...\n");
+	Sys_DebugPrintf("    Clamping anisotropy...\n");
 	/* clamp selected anisotropy */
 	if (gl_config.anisotropic && gl_anisotropic)
 	{
@@ -398,16 +448,16 @@ R_TextureMode(const char *string)
 	}
 	else
 	{
-		DC_Debug("      ri.Cvar_SetValue('r_anisotropic', 0.0)\n");
+		Sys_DebugPrintf("      ri.Cvar_SetValue('r_anisotropic', 0.0)\n");
 		ri.Cvar_SetValue("r_anisotropic", 0.0);
 	}
 
-	DC_Debug("    Accessing internal CVars...\n");
+	Sys_DebugPrintf("    Accessing internal CVars...\n");
 	const char* nolerplist = (gl_nolerp_list) ? gl_nolerp_list->string : "";
 	const char* lerplist = (r_lerp_list) ? r_lerp_list->string : "";
 	qboolean unfiltered2D = (r_2D_unfiltered) ? (r_2D_unfiltered->value != 0) : false;
 
-	DC_Debug("    Looping gltextures (%d total)...\n", numgltextures);
+	Sys_DebugPrintf("    Looping gltextures (%d total)...\n", numgltextures);
 
 	/* 
 	 * CRITICAL: if we are in R_SetDefaultState during startup, 
@@ -417,20 +467,20 @@ R_TextureMode(const char *string)
 	static qboolean first_time = true;
 	if (first_time)
 	{
-		DC_Debug("    First time: Skipping texture loop safety.\n");
+		Sys_DebugPrintf("    First time: Skipping texture loop safety.\n");
 		first_time = false;
 		return;
 	}
 
 	if (numgltextures > MAX_GLTEXTURES) {
-		DC_Debug("WARNING: R_TextureMode: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		Sys_DebugPrintf("WARNING: R_TextureMode: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
 		numgltextures = MAX_GLTEXTURES;
 	}
 
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
 	{
-		DC_Debug("      - Texture %d: %s (ID: %d, Type: %d)\n", i, glt->name, glt->texnum, glt->type);
+		Sys_DebugPrintf("      - Texture %d: %s (ID: %d, Type: %d)\n", i, glt->name, glt->texnum, glt->type);
 		qboolean nolerp = false;
 
 		if (unfiltered2D && glt->type == it_pic)
@@ -442,14 +492,14 @@ R_TextureMode(const char *string)
 			nolerp = true;
 		}
 
-		DC_Debug("        Binding...\n");
+		Sys_DebugPrintf("        Binding...\n");
 		if ( !R_Bind(glt->texnum) )
 		{
-			DC_Debug("        Already bound.\n");
+			Sys_DebugPrintf("        Already bound.\n");
 			continue;
 		}
 
-		DC_Debug("        Setting parameters...\n");
+		Sys_DebugPrintf("        Setting parameters...\n");
 		if ((glt->type != it_pic) && (glt->type != it_sky)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
@@ -474,9 +524,9 @@ R_TextureMode(const char *string)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 			}
 		}
-		DC_Debug("        Done.\n");
+		Sys_DebugPrintf("        Done.\n");
 	}
-	DC_Debug("    Exiting R_TextureMode\n");
+	Sys_DebugPrintf("    Exiting R_TextureMode\n");
 }
 
 void
@@ -1615,7 +1665,7 @@ R_FreeUnusedImages(void)
 		r_particletexture->registration_sequence = registration_sequence;
 
 	if (numgltextures > MAX_GLTEXTURES) {
-		DC_Debug("WARNING: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		Sys_DebugPrintf("WARNING: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
 		numgltextures = MAX_GLTEXTURES;
 	}
 

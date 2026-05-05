@@ -164,7 +164,7 @@ Sys_Init(void)
 	}
 }
 
-void DC_Debug(const char *fmt, ...) {
+void Sys_DebugPrintf(const char *fmt, ...) {
 	va_list argptr;
 	va_start(argptr, fmt);
 	vfprintf(stdout, fmt, argptr);

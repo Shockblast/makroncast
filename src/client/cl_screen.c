@@ -256,13 +256,13 @@ SCR_UpdateScreen(void)
 
 	for (i = 0; i < numframes; i++)
 	{
-		// DC_Debug("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
+		// Sys_DebugPrintf("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
 		// 	cls.state, cls.key_dest, cl.cinematictime);
 		R_BeginFrame(separation[i]);
 
 		if (scr_draw_loading == 2)
 		{
-			// DC_Debug("SCR: Path -> Loading (2)\n");
+			// Sys_DebugPrintf("SCR: Path -> Loading (2)\n");
 			/* loading plaque over black screen */
 			int w, h;
 
@@ -283,7 +283,7 @@ SCR_UpdateScreen(void)
 		   handle menus and console specially */
 		else if (cl.cinematictime > 0)
 		{
-			// DC_Debug("SCR: Path -> Cinematic\n");
+			// Sys_DebugPrintf("SCR: Path -> Cinematic\n");
 			if (cls.key_dest == key_menu)
 			{
 				if (cl.cinematicpalette_active)
@@ -314,7 +314,7 @@ SCR_UpdateScreen(void)
 		}
 		else
 		{
-			// DC_Debug("SCR: Path -> Game\n");
+			// Sys_DebugPrintf("SCR: Path -> Game\n");
 			/* make sure the game palette is active */
 			if (cl.cinematicpalette_active)
 			{
@@ -322,34 +322,34 @@ SCR_UpdateScreen(void)
 				cl.cinematicpalette_active = false;
 			}
 
-			// DC_Debug("SCR: Calling SCR_CalcVrect...\n");
+			// Sys_DebugPrintf("SCR: Calling SCR_CalcVrect...\n");
 			SCR_CalcVrect();
 
 			/* clear any dirty part of the background */
-			// DC_Debug("SCR: Calling SCR_TileClear...\n");
+			// Sys_DebugPrintf("SCR: Calling SCR_TileClear...\n");
 			SCR_TileClear();
 
-			// DC_Debug("SCR: Rendering View...\n");
+			// Sys_DebugPrintf("SCR: Rendering View...\n");
 			V_RenderView(separation[i]);
 
-			// DC_Debug("SCR: Drawing Stats...\n");
+			// Sys_DebugPrintf("SCR: Drawing Stats...\n");
 			SCR_DrawStats();
-			// DC_Debug("SCR: Drawing Speed...\n");
+			// Sys_DebugPrintf("SCR: Drawing Speed...\n");
 			SCR_DrawSpeed();
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
 			{
-				// DC_Debug("SCR: Drawing Layout...\n");
+				// Sys_DebugPrintf("SCR: Drawing Layout...\n");
 				SCR_DrawLayout();
 			}
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
 			{
-				// DC_Debug("SCR: Drawing Inventory...\n");
+				// Sys_DebugPrintf("SCR: Drawing Inventory...\n");
 				CL_DrawInventory();
 			}
 
-			// DC_Debug("SCR: Drawing Net/Console...\n");
+			// Sys_DebugPrintf("SCR: Drawing Net/Console...\n");
 			SCR_DrawNet();
 			SCR_CheckDrawCenterString();
 
@@ -388,7 +388,7 @@ SCR_UpdateScreen(void)
 	Metrics_End();
 	R_EndFrame();
 	in_update = false;
-	// DC_Debug("SCR: SCR_UpdateScreen Finished.\n");
+	// Sys_DebugPrintf("SCR: SCR_UpdateScreen Finished.\n");
 }
 
 /*

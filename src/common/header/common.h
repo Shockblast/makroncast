@@ -39,39 +39,14 @@
 #define YQ2VERSION "8.70"
 #define BASEDIRNAME "baseq2"
 
-#ifndef YQ2OSTYPE
-#define YQ2OSTYPE "Dreamcast"
-#endif
-
 #ifndef BUILD_DATE
 #define BUILD_DATE __DATE__
 #endif
 
 #define CFGDIR "yq2"
-#ifndef YQ2ARCH
-#define YQ2ARCH "sh4"
-#endif
 
 /* ================================================================== */
 
-/* sizebuf_t and SZ_ functions are now in memory.h as static inlines for performance */
-#if 0
-typedef struct sizebuf_s
-{
-	qboolean allowoverflow;     /* if false, do a Com_Error */
-	qboolean overflowed;        /* set to true if the buffer size failed */
-	byte *data;
-	int maxsize;
-	int cursize;
-	int readcount;
-} sizebuf_t;
-
-void SZ_Init(sizebuf_t *buf, byte *data, int length);
-void SZ_Clear(sizebuf_t *buf);
-void *SZ_GetSpace(sizebuf_t *buf, int length);
-void SZ_Write(sizebuf_t *buf, const void *data, int length);
-void SZ_Print(sizebuf_t *buf, const char *data);  /* strcats onto the sizebuf */
-#endif
 
 /* ================================================================== */
 

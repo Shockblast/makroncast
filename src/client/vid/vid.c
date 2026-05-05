@@ -134,7 +134,7 @@ qboolean R_EndWorldRenderpass(void) { return re.EndWorldRenderpass(); }
 void R_EndFrame(void)
 {
 	re.EndFrame();
-	//DC_Debug("VID: R_EndFrame returned control to Engine.\n");
+	//Sys_DebugPrintf("VID: R_EndFrame returned control to Engine.\n");
 }
 
 struct image_s *Draw_FindPic(const char *name) { return re.DrawFindPic(name); }

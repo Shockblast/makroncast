@@ -643,7 +643,7 @@ R_RenderWorld (entity_t *currententity)
 void
 R_InitBSP(void)
 {
-	DC_Debug("R_InitBSP: Allocating bverts/bedges from globals_island\n");
+	Sys_DebugPrintf("R_InitBSP: Allocating bverts/bedges from globals_island\n");
 	if (!bverts)
 		bverts = Mem_IslandAlloc(globals_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
 	if (!bedges)
