@@ -231,6 +231,7 @@ LINUX_OBJS_ := \
 
 GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_buffer.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl/gl_cvar.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_draw.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_image.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_light.o \
@@ -243,8 +244,8 @@ GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_surf.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl/gl_warp.o
 
-DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_dc.o
-PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/gl_pc.o
+DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/dc/gl_backend.o
+PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/pc/gl_backend.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \

@@ -34,3 +34,9 @@ El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/cli
 ### `sw_scan.c` (Low-Level Pixel Pipelines)
 - [ ] **Validar Precisión Z en Scanlines**: Verificar que el desplazamiento `izi >> 8` en `D_DrawZSpans` es coherente con los otros módulos y no introduce errores acumulativos en la rasterización de líneas largas.
 - [ ] **Optimización de Store Queues (SQ)**: Evaluar si el empaquetado de 32 bits en `D_DrawSpan` puede beneficiarse de un vaciado directo mediante registros SQ para evitar contaminar la caché L1 de datos con píxeles que van directo al framebuffer.
+
+## OpenGL (Hardware) Refactor & Fixes
+- [ ] **CRITICAL: Fix Map Loading on Dreamcast**: El motor actualmente falla al intentar cargar niveles en hardware real. Investigar posibles desbordamientos en el Hunk o fallos en la carga de texturas NPOT.
+- [ ] **Texture Sorting for Alpha Surfaces**: Implementar un ordenador de texturas dentro de `R_DrawAlphaSurfaces` para minimizar los cambios de estado en la lista de polígonos translúcidos de la PVR.
+- [ ] **PVR Transparency Optimization**: Evaluar el uso de `autosort_enabled = GL_TRUE` en GLdc frente al ordenamiento manual del BSP para maximizar la eficiencia del *tile-rendering*.
+- [ ] **Hardware Palette Support**: Investigar si el fondo blanco en `glClear` está relacionado con una inicialización incorrecta de la paleta de hardware de la PVR.

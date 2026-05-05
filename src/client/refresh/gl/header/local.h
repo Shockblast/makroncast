@@ -34,11 +34,7 @@
 #include "../../ref_shared.h"
 #include "qgl.h"
 
-#ifdef YQ2_GL1_GLES
-#define REF_VERSION "Yamagi Quake II OpenGL ES1 Refresher"
-#else
-#define REF_VERSION "Yamagi Quake II OpenGL Refresher"
-#endif
+#define REF_VERSION "Makroncast OpenGL Refresher"
 
 #define MAX_LIGHTMAPS 128
 #define MAX_LIGHTMAP_COPIES 3	// Meant for tile / deferred rendering platforms
@@ -65,6 +61,8 @@ void RI_GetDrawableSize(int* width, int* height);
 void RI_SetVsync(void);
 qboolean RI_IsVSyncActive(void);
 int RI_GetFrameworkVersion(void);
+void Arch_InitConfig(void);
+void R_Register(void);
 
 /* Always declare these for the bridge implementation */
 #ifdef GL_NO_STUBS
@@ -219,6 +217,8 @@ extern cvar_t *gl_overbrightbits;
 extern cvar_t *gl_palettedtexture;
 extern cvar_t *gl_pointparameters;
 extern cvar_t *gl_multitexture;
+extern cvar_t *gl_lightmapcopies;
+extern cvar_t *gl_discardfb;
 
 extern cvar_t *gl_particle_min_size;
 extern cvar_t *gl_particle_max_size;
@@ -269,7 +269,12 @@ extern cvar_t *gl_texturesolidmode;
 extern cvar_t *gl_saturatelighting;
 extern cvar_t *r_lockpvs;
 extern cvar_t *gl_msaa_samples;
-
+extern cvar_t *gl_stereo;
+extern cvar_t *gl_stereo_separation;
+extern cvar_t *gl_stereo_anaglyph_colors;
+extern cvar_t *gl_stereo_convergence;
+extern cvar_t *gl_znear;
+extern cvar_t *gl_waterwarp;
 extern cvar_t *vid_fullscreen;
 extern cvar_t *vid_gamma;
 
@@ -361,11 +366,7 @@ void R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
 	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty);
 void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 
-#ifdef YQ2_GL1_GLES
-#define glFrustum(...) glFrustumf(__VA_ARGS__)
-#define glDepthRange(...) glDepthRangef(__VA_ARGS__)
-#define glOrtho(...) glOrthof(__VA_ARGS__)
-#endif
+
 
 void R_DrawParticles2(int n,
 		const particle_t particles[],

@@ -108,11 +108,7 @@ int NextPOT(int v) {
 #define Q2_GL_SOLID_FORMAT GL_RGB
 #define Q2_GL_ALPHA_FORMAT GL_RGBA
 
-#ifdef YQ2_GL1_GLES
-#define DEFAULT_SOLID_FORMAT GL_RGBA
-#else
 #define DEFAULT_SOLID_FORMAT GL_RGB
-#endif
 
 #ifdef DC_GLDC
 int gl_tex_solid_format = GL_RGBA;
@@ -120,8 +116,6 @@ int gl_tex_solid_format = GL_RGBA;
 int gl_tex_solid_format = DEFAULT_SOLID_FORMAT;
 #endif
 int gl_tex_alpha_format = GL_RGBA;
-
-#undef DEFAULT_SOLID_FORMAT
 
 int gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
 int gl_filter_max = GL_LINEAR;
@@ -149,20 +143,6 @@ typedef struct
 	int mode;
 } gltmode_t;
 
-#ifdef YQ2_GL1_GLES
-
-gltmode_t gl_alpha_modes[] = {
-	{"default", GL_RGBA},
-	{"GL_RGBA", GL_RGBA},
-};
-
-gltmode_t gl_solid_modes[] = {
-	{"default", GL_RGBA},
-	{"GL_RGBA", GL_RGBA},
-};
-
-#else
-
 gltmode_t gl_alpha_modes[] = {
 	{"default", GL_RGBA},
 	{"GL_RGBA", GL_RGBA},
@@ -173,7 +153,7 @@ gltmode_t gl_alpha_modes[] = {
 };
 
 gltmode_t gl_solid_modes[] = {
-	{"default", GL_RGB},
+	{"default", DEFAULT_SOLID_FORMAT},
 	{"GL_RGB", GL_RGB},
 	{"GL_RGB8", GL_RGB8},
 	{"GL_RGB5", GL_RGB5},
@@ -181,7 +161,7 @@ gltmode_t gl_solid_modes[] = {
 	{"GL_R3_G3_B2", GL_R3_G3_B2},
 };
 
-#endif
+#undef DEFAULT_SOLID_FORMAT
 
 #define NUM_GL_ALPHA_MODES ARRLEN(gl_alpha_modes)
 #define NUM_GL_SOLID_MODES ARRLEN(gl_solid_modes)

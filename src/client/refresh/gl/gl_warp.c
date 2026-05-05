@@ -633,12 +633,12 @@ R_MakeSkyVec(float s, float t, int axis)
 
 	t = 1.0 - t;
 
-    tex_sky[index_tex++] = s;
-    tex_sky[index_tex++] = t;
+	tex_sky[index_tex++] = s;
+	tex_sky[index_tex++] = t;
 
-    vtx_sky[index_vtx++] = v[ 0 ];
-    vtx_sky[index_vtx++] = v[ 1 ];
-    vtx_sky[index_vtx++] = v[ 2 ];
+	vtx_sky[index_vtx++] = v[ 0 ];
+	vtx_sky[index_vtx++] = v[ 1 ];
+	vtx_sky[index_vtx++] = v[ 2 ];
 }
 
 void
@@ -690,24 +690,24 @@ R_DrawSkyBox(void)
 
 		R_Bind(sky_images[skytexorder[i]]->texnum);
 
-        glEnableClientState( GL_VERTEX_ARRAY );
-        glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+		glEnableClientState( GL_VERTEX_ARRAY );
+		glEnableClientState( GL_TEXTURE_COORD_ARRAY );
 
 
-        index_vtx = 0;
-        index_tex = 0;
+		index_vtx = 0;
+		index_tex = 0;
 
 		R_MakeSkyVec( skymins [ 0 ] [ i ], skymins [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymins [ 0 ] [ i ], skymaxs [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymaxs [ 0 ] [ i ], skymaxs [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymaxs [ 0 ] [ i ], skymins [ 1 ] [ i ], i );
 
-        glVertexPointer( 3, GL_FLOAT, 0, vtx_sky );
-        glTexCoordPointer( 2, GL_FLOAT, 0, tex_sky );
-        glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
+		glVertexPointer( 3, GL_FLOAT, 0, vtx_sky );
+		glTexCoordPointer( 2, GL_FLOAT, 0, tex_sky );
+		glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
 
-        glDisableClientState( GL_VERTEX_ARRAY );
-        glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+		glDisableClientState( GL_VERTEX_ARRAY );
+		glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 	}
 
 	glPopMatrix();

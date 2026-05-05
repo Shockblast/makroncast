@@ -1,4 +1,4 @@
-#include "header/local.h"
+#include "../header/local.h"
 #include <SDL2/SDL.h>
 
 qboolean frame_active = false;
@@ -112,4 +112,51 @@ void RI_ShutdownContext(void)
 int RI_GetFrameworkVersion(void)
 {
 	return 2; // SDL2
+}
+
+/*
+ * Checks if a specific OpenGL extension is supported.
+ */
+static qboolean GL_CheckExtension(const char *ext)
+{
+	if (!gl_config.extensions_string || !ext)
+		return false;
+
+	return (strstr(gl_config.extensions_string, ext) != NULL);
+}
+
+void Arch_InitConfig(void)
+{
+	Com_Printf("\n\nConfiguring for PC (Native OpenGL):\n");
+
+	/* Point parameters */
+	gl_config.pointparameters = GL_CheckExtension("GL_ARB_point_parameters");
+	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
+
+	/* Paletted texture - Usually disabled on modern PC */
+	gl_config.palettedtexture = GL_CheckExtension("GL_EXT_paletted_texture") || GL_CheckExtension("GL_EXT_shared_texture_palette");
+	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
+
+	/* Anisotropic */
+	gl_config.anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic");
+	if (gl_config.anisotropic)
+	{
+		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &gl_config.max_anisotropy);
+	}
+
+	Com_Printf(" - Anisotropic: %s\n", gl_config.anisotropic ? "Enabled" : "Disabled");
+
+	/* Non power of two textures */
+	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two");
+	Com_Printf(" - Non power of two textures: %s\n", gl_config.npottextures ? "Okay" : "Fallback");
+
+	/* Multitexturing - Standard in OpenGL 1.3+ */
+	gl_config.multitexture = gl_multitexture->value ? true : false;
+	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Okay" : "Disabled");
+
+	/* Lightmap copies - Not needed on PC but kept for engine state parity */
+	gl_config.lightmapcopies = (gl_config.multitexture && gl_lightmapcopies->value) ? true : false;
+	
+	/* Discard framebuffer - Only for tile-based mobile/embedded GPUs */
+	Com_Printf(" - Discard framebuffer: Disabled\n");
 }
