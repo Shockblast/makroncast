@@ -1,0 +1,184 @@
+/*
+ * Makroncast - r_image.c
+ * 
+ * [Unified Image & Texture Resource Manager]
+ * 
+ * This module centralizes the management of all image_t resources,
+ * ensuring visual consistency and memory efficiency across both 
+ * OpenGL and Software renderers.
+ */
+
+#include "ref_shared.h"
+
+#define MAX_RIMAGES 1024
+
+image_t *r_images = NULL;
+int numr_images = 0;
+int registration_sequence = 1;
+
+/*
+ * R_InitImages
+ * 
+ * Allocates the global image array. 
+ * Shared between GL and Soft renderers.
+ */
+void R_InitImages(void)
+{
+	if (r_images)
+		return;
+
+	Com_Printf("R_InitImages: Initializing unified resource manager (%d slots)\n", MAX_RIMAGES);
+	
+	r_images = (image_t *)Mem_AllocTagged(sizeof(image_t) * MAX_RIMAGES, TAG_RENDERER);
+	Mem_Zero(r_images, sizeof(image_t) * MAX_RIMAGES);
+	
+	numr_images = 0;
+	registration_sequence = 1;
+}
+
+/*
+ * R_ShutdownImages
+ * 
+ * Cleans up the global image array.
+ */
+void R_ShutdownImages(void)
+{
+	if (!r_images)
+		return;
+
+	Com_Printf("R_ShutdownImages: Releasing unified resource manager\n");
+	// Note: Actual pixel data cleanup is handled by renderer-specific memory islands
+	// or Hunk_Alloc tags. We just clear the management array.
+	
+	r_images = NULL;
+	numr_images = 0;
+}
+
+/*
+ * R_FindFreeImage
+ * 
+ * Returns a pointer to an unused image_t slot.
+ */
+static image_t *R_FindFreeImage(void)
+{
+	image_t *image;
+	int i;
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!image->registration_sequence)
+			break;
+	}
+
+	if (i == numr_images)
+	{
+		if (numr_images == MAX_RIMAGES)
+			Com_Error(ERR_DROP, "R_FindFreeImage: MAX_RIMAGES exceeded");
+		numr_images++;
+	}
+
+	image = &r_images[i];
+	Mem_Zero(image, sizeof(*image));
+
+	return image;
+}
+
+/*
+ * R_FindImage
+ * 
+ * Unified entry point to find or load an image.
+ */
+image_t *R_FindImage(const char *name, imagetype_t type)
+{
+	char clean_name[MAX_QPATH];
+	image_t *image;
+	int i;
+
+	if (!name || !name[0])
+		return NULL;
+
+	Q_strlcpy(clean_name, name, sizeof(clean_name));
+	Q_replacebackslash(clean_name);
+
+	/* 1. Search in the existing list */
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!strcmp(clean_name, image->name))
+		{
+			image->registration_sequence = registration_sequence;
+			return image;
+		}
+	}
+
+	/* 2. Not found, request the renderer to load it */
+	/* 
+	 * Note: Each renderer must implement its own R_LoadPic which 
+	 * will eventually call R_LoadImage from stb.c and perform 
+	 * the final hardware/buffer upload.
+	 */
+	extern image_t *R_LoadPic(const char *name, imagetype_t type);
+	image = R_LoadPic(clean_name, type);
+
+	return image;
+}
+
+/*
+ * R_FreeUnusedImages
+ * 
+ * Purges images not touched in the current registration sequence.
+ */
+void R_FreeUnusedImages(void)
+{
+	int i;
+	image_t *image;
+
+	Com_DPrintf("R_FreeUnusedImages: Purging unused image resources\n");
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (image->registration_sequence == registration_sequence)
+			continue;
+
+		if (!image->registration_sequence)
+			continue;
+
+		/* Don't free UI elements */
+		if (image->type == it_pic)
+			continue;
+
+		/* Clear the slot */
+		Mem_Zero(image, sizeof(*image));
+	}
+}
+
+/*
+ * R_ImageList_f
+ * 
+ * Console command to list all loaded images.
+ */
+void R_ImageList_f(void)
+{
+	int i, used = 0;
+	image_t *image;
+
+	Com_Printf("------------------\n");
+	Com_Printf(" Unified Image List\n");
+	Com_Printf("------------------\n");
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (image->registration_sequence <= 0)
+			continue;
+
+		used++;
+		Com_Printf("%3i: %-32s (%dx%d) type:%d\n", 
+			i, image->name, image->width, image->height, image->type);
+	}
+	Com_Printf("------------------\n");
+	Com_Printf("Total: %d images active.\n", used);
+}
+
+qboolean R_ImageHasFreeSpace(void)
+{
+	return numr_images < MAX_RIMAGES;
+}

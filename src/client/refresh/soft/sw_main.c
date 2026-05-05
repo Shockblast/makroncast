@@ -519,7 +519,8 @@ static qboolean
 RE_Init(void)
 {
 	R_RegisterVariables ();
-	R_InitImages ();
+	R_InitImages ();         /* Unified manager */
+	R_InitRendererImages (); /* Soft implementation */
 	Mod_Init ();
 	Draw_InitLocal ();
 	R_InitEdges ();
@@ -648,7 +649,8 @@ RE_Shutdown (void)
 
 	R_UnRegister ();
 	Mod_FreeAll ();
-	R_ShutdownImages ();
+	R_ShutdownImages ();         /* Unified manager */
+	R_ShutdownRendererImages (); /* Soft implementation */
 
 	RE_ShutdownContext();
 }

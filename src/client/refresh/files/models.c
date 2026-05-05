@@ -13,12 +13,16 @@
 #define Mod_LoadNodes Yamagi_Mod_LoadNodes
 #define Mod_NumberLeafs Yamagi_Mod_NumberLeafs
 #define Mod_SetParent Yamagi_Mod_SetParent
+#define Mod_LoadPlanes Yamagi_Mod_LoadPlanes
+#define Mod_CalcLumpHunkSize Yamagi_Mod_CalcLumpHunkSize
 
 #include "../../../../yquake2/src/client/refresh/files/models.c"
 
 #undef Mod_LoadNodes
 #undef Mod_NumberLeafs
 #undef Mod_SetParent
+#undef Mod_LoadPlanes
+#undef Mod_CalcLumpHunkSize
 
 // 2. Optimized Makroncast Implementation
 
@@ -135,4 +139,78 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 
 	Z_Free(r_leaftovis);
 	Z_Free(r_vistoleaf);
+}
+
+/*
+=================
+Mod_LoadPlanes
+
+Makroncast Optimization: Removed the redundant count*2 allocation.
+Each plane is loaded once. extra is used for skybox (6 planes).
+=================
+*/
+void
+Mod_LoadPlanes(const char *name, cplane_t **planes, int *numplanes,
+	const byte *mod_base, const lump_t *l, int extra)
+{
+	int i;
+	cplane_t	*out;
+	dplane_t 	*in;
+	int			count;
+
+	in = (void *)(mod_base + l->fileofs);
+
+	if (l->filelen % sizeof(*in))
+	{
+		Com_Error(ERR_DROP, "Mod_LoadPlanes: funny lump size in %s", name);
+	}
+
+	count = l->filelen / sizeof(*in);
+	
+	/* DC: Removed the *2 waste. Only allocate what is strictly needed. */
+	out = Hunk_Alloc((count + extra) * sizeof(*out));
+
+	*planes = out;
+	*numplanes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		int bits, j;
+
+		bits = 0;
+		for (j = 0; j < 3; j++)
+		{
+			out->normal[j] = LittleFloat(in->normal[j]);
+			if (out->normal[j] < 0)
+			{
+				bits |= (1 << j);
+			}
+		}
+
+		out->dist = LittleFloat(in->dist);
+		out->type = LittleLong(in->type);
+		out->signbits = bits;
+	}
+}
+
+/*
+=================
+Mod_CalcLumpHunkSize
+
+Makroncast Standard: Uses HUNK_ALIGN_SIZE macro instead of manual bitwise operations.
+=================
+*/
+int
+Mod_CalcLumpHunkSize(const lump_t *l, int inSize, int outSize, int extra)
+{
+	if (l->filelen % inSize)
+	{
+		return 0;
+	}
+
+	int count = l->filelen / inSize + extra;
+	int size = count * outSize;
+
+	/* Use the project-wide alignment macro for the Dreamcast Hunk */
+	return HUNK_ALIGN_SIZE(size);
 }

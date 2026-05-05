@@ -25,9 +25,6 @@
  */
 
 #include "header/local.h"
-#ifndef PLATFORM_PC
-
-#endif
 
 #define MAX_MOD_KNOWN 512
 
@@ -393,11 +390,11 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	{
 		// out = Hunk_Alloc(count * sizeof(*out));
 		int baseSize = face_count * sizeof(msurface_t);
-		baseSize = (baseSize + 31) & ~31;
+		baseSize = HUNK_ALIGN_SIZE(baseSize);
 		ret += baseSize;
 
 		int ti_size = texinfo_count * sizeof(mtexinfo_t);
-		ti_size = (ti_size + 31) & ~31;
+		ti_size = HUNK_ALIGN_SIZE(ti_size);
 		ret += ti_size;
 	}
 
@@ -435,7 +432,7 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 			// LM_BuildPolygonFromSurface(out);
 			// => poly = Hunk_Alloc(sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float));
 			int polySize = sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float);
-			polySize = (polySize + 31) & ~31;
+			polySize = HUNK_ALIGN_SIZE(polySize);
 			ret += polySize;
 		}
 	}
@@ -443,8 +440,8 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	// yeah, this is a bit hacky, but it looks like for each warped face
 	// 256-55000 bytes are allocated (usually on the lower end),
 	// so just assume 48k per face to be safe
-	ret += numWarpFaces * 49152;
-	ret += 262144; // and 256KB extra just in case (REDUCED from 5MB)
+	ret += numWarpFaces * MEM_KB(48);
+	ret += MEM_KB(256); // and 256KB extra just in case (REDUCED from 5MB)
 
 	return ret;
 }
@@ -686,7 +683,7 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	if(surfEdgeCount < MAX_MAP_SURFEDGES) // else it errors out later anyway
 		hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_SURFEDGES], sizeof(int), sizeof(int), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LIGHTING], 1, 1, 0);
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_PLANES], sizeof(dplane_t), sizeof(cplane_t)*2, 0);
+	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_PLANES], sizeof(dplane_t), sizeof(cplane_t), 0);
 	hunkSize += calcTexinfoAndFacesSize(mod_base, &header->lumps[LUMP_FACES], &header->lumps[LUMP_TEXINFO]);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFFACES], sizeof(short), sizeof(msurface_t *), 0); // yes, out is indeed a pointer!
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VISIBILITY], 1, 1, 0);

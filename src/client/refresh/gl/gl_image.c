@@ -26,8 +26,7 @@
 
 #include "header/local.h"
 
-image_t gltextures[MAX_GLTEXTURES];
-int numgltextures;
+/* image_t management moved to r_image.c */
 static int image_max = 0;
 
 /* Low-level GL texture ID mapping */
@@ -43,8 +42,10 @@ GLuint qGL_TextureID(int q2id)
 			glGenTextures(1, &tex_map[q2id]);
 			tex_map_count++;
 		}
+
 		return tex_map[q2id];
 	}
+
 	return 0;
 }
 
@@ -1367,7 +1368,57 @@ paletted_path:
 /*
  * This is also used as an entry point for the generated r_notexture
  */
-image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
+/*
+ * R_LoadPic
+ * 
+ * Bridge for the unified r_image manager.
+ */
+image_t *R_LoadPic(const char *name, imagetype_t type)
+{
+	image_t *image;
+	int i;
+	char namewe[MAX_QPATH];
+	const char *ext;
+
+	/* search for the image in the global array */
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!image->name[0])
+			break;
+	}
+
+	if (i == numr_images)
+	{
+		if (numr_images == MAX_GLTEXTURES)
+			Com_Error(ERR_DROP, "R_LoadPic: MAX_GLTEXTURES exceeded");
+		numr_images++;
+	}
+
+	image = &r_images[i];
+	Mem_Zero(image, sizeof(*image));
+	Q_strlcpy(image->name, name, sizeof(image->name));
+	image->type = type;
+
+	ext = COM_FileExtension(name);
+	Q_strlcpy(namewe, name, sizeof(namewe));
+	if (ext[0])
+	{
+		namewe[ext - name - 1] = 0;
+	}
+
+	/* Use the shared loader from stb.c */
+	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPicImplementation))
+	{
+		/* failed to load */
+		Mem_Zero(image, sizeof(*image));
+		return NULL;
+	}
+
+	image->registration_sequence = registration_sequence;
+	return image;
+}
+
+image_t *R_LoadPicImplementation(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits)
 {
 	image_t *image;
@@ -1386,26 +1437,19 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 		nolerp = strstr(gl_nolerp_list->string, name) != NULL;
 	}
 
-	/* find a free image_t */
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
+	// Find the image slot we were working on in R_LoadPic
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
-		if (!image->texnum)
-		{
+		if (!strcmp(image->name, name))
 			break;
-		}
 	}
 
-	if (i == numgltextures)
+	if (i == numr_images)
 	{
-		if (numgltextures == MAX_GLTEXTURES)
-		{
-			Com_Error(ERR_DROP, "%s: MAX_GLTEXTURES", __func__);
-		}
-
-		numgltextures++;
+		Com_Error(ERR_DROP, "%s: \"%s\" not found in image list", __func__, name);
 	}
 
-	image = &gltextures[i];
+	image = &r_images[i];
 
 	if (strlen(name) >= sizeof(image->name))
 	{
@@ -1560,66 +1604,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 /*
  * Finds or loads the given image or null
  */
-image_t *
-R_FindImage(const char *originname, imagetype_t type)
-{
-	char namewe[256], name[256] = {0};
-	const char* ext;
-	image_t *image;
-	size_t len;
-	int i;
-
-	if (!originname)
-	{
-		return NULL;
-	}
-
-	Q_strlcpy(name, originname, sizeof(name));
-
-	/* fix backslashes */
-	Q_replacebackslash(name);
-
-	ext = COM_FileExtension(name);
-	if (!ext[0])
-	{
-		/* file has no extension */
-		return NULL;
-	}
-
-	/* Remove the extension */
-	len = (ext - name) - 1;
-	if ((len < 1) || (len > sizeof(namewe) - 1))
-	{
-		Com_DPrintf("%s: Bad filename %s\n", __func__, name);
-		return NULL;
-	}
-
-	Mem_Copy(namewe, name, len);
-	namewe[len] = 0;
-
-	/* look for it */
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		if (!strcmp(name, image->name))
-		{
-			image->registration_sequence = registration_sequence;
-			return image;
-		}
-	}
-
-	//
-	// load the pic from disk
-	//
-	image = (image_t *)R_LoadImage(name, namewe, ext, type,
-		r_retexturing->value, (loadimage_t)R_LoadPic);
-
-	if (!image && r_validation->value)
-	{
-		Com_Printf("%s: can't load %s\n", __func__, name);
-	}
-
-	return image;
-}
+/* R_FindImage moved to r_image.c */
 
 struct image_s *
 RI_RegisterSkin(const char *name)
@@ -1639,6 +1624,7 @@ R_FreeUnusedImages(void)
 	image_t *image;
 
 	/* never free r_notexture or particle texture */
+	/* R_InitImages moved to r_image.c */
 	if (r_notexture)
 		r_notexture->registration_sequence = registration_sequence;
 	if (r_particletexture)
@@ -1700,7 +1686,7 @@ R_ImageHasFreeSpace(void)
 }
 
 void
-R_InitImages(void)
+R_InitRendererImages(void)
 {
 	int i;
 	float m;
@@ -1794,7 +1780,7 @@ R_InitImages(void)
 }
 
 void
-R_ShutdownImages(void)
+R_ShutdownRendererImages(void)
 {
 	int i;
 	image_t *image;

@@ -360,9 +360,13 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	float scale;
 	YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 
-	YQ2_VLA(GLfloat, vtx, 3 * num_particles * 6);
-	YQ2_VLA(GLfloat, tex, 2 * num_particles * 6);
-	YQ2_VLA(GLubyte, clr, 4 * num_particles * 6);
+	GLfloat *vtx, *tex;
+	GLubyte *clr;
+
+	/* DC: Replaced VLA with safe heap allocation to prevent stack overflow */
+	vtx = Mem_AllocTagged(3 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
+	tex = Mem_AllocTagged(2 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
+	clr = Mem_AllocTagged(4 * num_particles * 6 * sizeof(GLubyte), TAG_RENDER_TEMP);
 
 	unsigned int index_vtx = 0;
 	unsigned int index_tex = 0;
@@ -379,28 +383,15 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
-		/* hack a scale up to keep particles from disapearing */
-		scale = ( p->origin [ 0 ] - r_origin [ 0 ] ) * vpn [ 0 ] +
-			( p->origin [ 1 ] - r_origin [ 1 ] ) * vpn [ 1 ] +
-			( p->origin [ 2 ] - r_origin [ 2 ] ) * vpn [ 2 ];
-
-		if ( scale < 20 )
-		{
-			scale = 1;
-		}
-		else
-		{
-			scale = 1 + scale * 0.004;
-		}
-
-		*(unsigned *) color = colortable [ p->color ];
+		scale = R_GetParticleScale(p);
+		R_GetParticleColorRGBA(p, color);
 
 		for (j=0; j<6; j++) // Copy the color for 6 vertices
 		{
 			clr[index_clr++] = pal_gammatable[color[0]];
 			clr[index_clr++] = pal_gammatable[color[1]];
 			clr[index_clr++] = pal_gammatable[color[2]];
-			clr[index_clr++] = p->alpha * 255;
+			clr[index_clr++] = color[3];
 		}
 
 		// Quad Construction (2 Triangles)
@@ -471,9 +462,9 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glDepthMask(GL_TRUE); /* back to normal Z buffering */
 	R_TexEnv(GL_REPLACE);
 
-	YQ2_VLAFREE(vtx);
-	YQ2_VLAFREE(tex);
-	YQ2_VLAFREE(clr);
+	Z_Free(vtx);
+	Z_Free(tex);
+	Z_Free(clr);
 }
 
 void
@@ -493,8 +484,12 @@ R_DrawParticles(void)
 		YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 		const particle_t *p;
 
-		YQ2_VLA(GLfloat, vtx, 3 * r_newrefdef.num_particles);
-		YQ2_VLA(GLubyte, clr, 4 * r_newrefdef.num_particles);
+		GLfloat *vtx;
+		GLubyte *clr;
+
+		/* DC: Safe heap allocation for point-based particles */
+		vtx = Mem_AllocTagged(3 * r_newrefdef.num_particles * sizeof(GLfloat), TAG_RENDER_TEMP);
+		clr = Mem_AllocTagged(4 * r_newrefdef.num_particles * sizeof(GLubyte), TAG_RENDER_TEMP);
 
 		unsigned int index_vtx = 0;
 		unsigned int index_clr = 0;
@@ -534,8 +529,8 @@ R_DrawParticles(void)
 		glDepthMask(GL_TRUE);
 		glEnable(GL_TEXTURE_2D);
 
-		YQ2_VLAFREE(vtx);
-		YQ2_VLAFREE(clr);
+		Z_Free(vtx);
+		Z_Free(clr);
 	}
 	else
 	{
@@ -1408,7 +1403,8 @@ RI_Init(void)
 	
 	Scrap_Init();
 	Sys_DebugPrintf("Scrap Init\n");
-	R_InitImages();
+	R_InitImages();         /* Unified manager */
+	R_InitRendererImages(); /* GL implementation */
 	Sys_DebugPrintf("R Init Images\n");
 	Mod_Init();
 	Sys_DebugPrintf("Mod Init\n");
@@ -1433,7 +1429,8 @@ RI_Shutdown(void)
 	LM_FreeLightmapBuffers();
 	Mod_FreeAll();
 
-	R_ShutdownImages();
+	R_ShutdownImages();         /* Unified manager */
+	R_ShutdownRendererImages(); /* GL implementation */
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
 	RI_ShutdownContext();

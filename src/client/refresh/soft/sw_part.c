@@ -110,8 +110,9 @@ R_DrawParticle(particle_t *pparticle, int level)
 	** Using izi directly inflates pix by 256x causing far particles to be huge.
 	*/
 	{
+		float shared_scale = R_GetParticleScale(pparticle);
 		zvalue_t izi_for_pix = (zvalue_t)(zi * (float)Z_PREC_VAL);
-		pix = (int)((izi_for_pix * d_pix_mul) >> 7);
+		pix = (int)(((int)(izi_for_pix * d_pix_mul * shared_scale)) >> 7);
 	}
 	if (pix < d_pix_min)
 		pix = d_pix_min;

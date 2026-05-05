@@ -256,7 +256,8 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \
 	$(MAKRONCAST_SRC)/client/refresh/files/wal.o \
 	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/stb.o
+	$(MAKRONCAST_SRC)/client/refresh/files/stb.o \
+	$(MAKRONCAST_SRC)/client/refresh/files/particles.o
 
 # Composite lists
 CORE_OBJS_LIST = \

@@ -79,17 +79,7 @@ static inline float fipr(float x, float y, float z, float w, float a, float b, f
 
 #define NUM_MIPS	4
 
-typedef struct image_s
-{
-	char		name[MAX_QPATH];	// game path, including extension
-	imagetype_t	type;
-	int		width, height;
-	int		asset_width, asset_height;	// asset texture size
-	qboolean	transparent;		// true if any 255 pixels in image
-	int		registration_sequence;  // 0 = free
-	byte		*pixels[NUM_MIPS];	// mip levels
-	int		mip_levels; // count of mip levels
-} image_t;
+/* image_t is now defined in ref_shared.h */
 
 
 //===================================================================

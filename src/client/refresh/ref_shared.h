@@ -60,6 +60,29 @@ typedef enum
 	it_sky
 } imagetype_t;
 
+typedef struct image_s
+{
+	char name[MAX_QPATH];               /* game path, including extension */
+	imagetype_t type;
+	int width, height;                  /* source image */
+	int upload_width, upload_height;    /* after power of two and picmip */
+	int registration_sequence;          /* 0 = free */
+	struct msurface_s *texturechain;    /* for sort-by-texture world drawing */
+
+	/* --- OpenGL specific --- */
+	int texnum;                         /* gl texture binding or handle */
+	float sl, tl, sh, th;               /* 0,0 - 1,1 unless part of the scrap */
+	qboolean scrap;
+	float scale_u, scale_v;             /* Dreamcast: NPOT Padding Scale Factors */
+	qboolean paletted;
+
+	/* --- Software specific --- */
+	byte *pixels[4];                    /* mip levels (NUM_MIPS = 4) */
+	int mip_levels;
+	qboolean transparent;               /* true if any 255 pixels in image */
+	int asset_width, asset_height;      /* original asset size before scaling */
+} image_t;
+
 typedef enum
 {
 	mod_bad,
@@ -86,6 +109,20 @@ extern void GetPCXInfo(const char *origname, int *width, int *height);
 extern void GetWalInfo(const char *name, int *width, int *height);
 extern void GetM8Info(const char *name, int *width, int *height);
 extern void GetM32Info(const char *name, int *width, int *height);
+
+/* 
+ * Unified Image Management (r_image.c)
+ */
+extern image_t *r_images;
+extern int numr_images;
+extern int registration_sequence;
+
+void R_InitImages(void);
+void R_ShutdownImages(void);
+image_t *R_FindImage(const char *name, imagetype_t type);
+void R_FreeUnusedImages(void);
+void R_ImageList_f(void);
+qboolean R_ImageHasFreeSpace(void);
 
 /**
  * Makroncast Palette Interface API
@@ -126,8 +163,15 @@ extern void SmoothColorImage(unsigned *dst, size_t size, size_t rstep);
 extern void scale2x(const byte *src, byte *dst, int width, int height);
 extern void scale3x(const byte *src, byte *dst, int width, int height);
 
+/* camera vectors */
+extern vec3_t vup, vpn, vright, r_origin;
+
 extern float Mod_RadiusFromBounds(const vec3_t mins, const vec3_t maxs);
 extern const byte* Mod_DecompressVis(const byte *in, int row);
+
+/* Shared particle logic */
+extern float R_GetParticleScale(const particle_t *p);
+extern void R_GetParticleColorRGBA(const particle_t *p, byte rgba[4]);
 
 /* Shared models struct */
 

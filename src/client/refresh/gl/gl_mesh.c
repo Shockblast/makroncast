@@ -63,12 +63,18 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v, dtrivertx_t *ov
 		{
 			float *normal = r_avertexnormals[verts[i].lightnormalindex];
 
-			lerp[0] = move[0] + ov->v[0] * backv[0] + v->v[0] * frontv[0] +
-					  normal[0] * POWERSUIT_SCALE;
-			lerp[1] = move[1] + ov->v[1] * backv[1] + v->v[1] * frontv[1] +
-					  normal[1] * POWERSUIT_SCALE;
-			lerp[2] = move[2] + ov->v[2] * backv[2] + v->v[2] * frontv[2] +
-					  normal[2] * POWERSUIT_SCALE;
+			lerp[0] = move[0] +
+					ov->v[0] * backv[0] +
+					v->v[0] * frontv[0] +
+					normal[0] * POWERSUIT_SCALE;
+			lerp[1] = move[1] +
+					ov->v[1] * backv[1] +
+					v->v[1] * frontv[1] +
+					normal[1] * POWERSUIT_SCALE;
+			lerp[2] = move[2] +
+					ov->v[2] * backv[2] +
+					v->v[2] * frontv[2] +
+					normal[2] * POWERSUIT_SCALE;
 		}
 	}
 	else

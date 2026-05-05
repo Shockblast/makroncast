@@ -31,10 +31,8 @@
 
 #include "header/local.h"
 
-#define	MAX_RIMAGES	1024
-static image_t		*r_images = NULL;
-static int		numr_images;
-static int		image_max = 0;
+/* image_t management moved to r_image.c */
+static int image_max = 0;
 
 byte *vid_colormap_pre_r = NULL, *vid_colormap_pre_g = NULL, *vid_colormap_pre_b = NULL;
 uint16_t *vid_colormap_combined = NULL; // [64][256] packed 15-bit RGB
@@ -344,8 +342,58 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	return image;
 }
 
+/*
+ * R_LoadPic
+ * 
+ * Bridge for the unified r_image manager.
+ */
+image_t *R_LoadPic(const char *name, imagetype_t type)
+{
+	image_t *image;
+	int i;
+	char namewe[MAX_QPATH];
+	const char *ext;
+
+	/* search for the image in the global array */
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!image->name[0])
+			break;
+	}
+
+	if (i == numr_images)
+	{
+		if (numr_images == 1024) // MAX_RIMAGES
+			Com_Error(ERR_DROP, "R_LoadPic: MAX_RIMAGES exceeded");
+		numr_images++;
+	}
+
+	image = &r_images[i];
+	Mem_Zero(image, sizeof(*image));
+	Q_strlcpy(image->name, name, sizeof(image->name));
+	image->type = type;
+
+	ext = COM_FileExtension(name);
+	Q_strlcpy(namewe, name, sizeof(namewe));
+	if (ext[0])
+	{
+		namewe[ext - name - 1] = 0;
+	}
+
+	/* Use the shared loader from stb.c */
+	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPicImplementation))
+	{
+		/* failed to load */
+		Mem_Zero(image, sizeof(*image));
+		return NULL;
+	}
+
+	image->registration_sequence = registration_sequence;
+	return image;
+}
+
 static image_t *
-R_LoadPic(const char *name, const byte *pic, unsigned *palette, int width, int realwidth, int height, int realheight,
+R_LoadPicImplementation(const char *name, const byte *pic, unsigned *palette, int width, int realwidth, int height, int realheight,
 	size_t data_size, imagetype_t type, int bits)
 {
 	if (!realwidth || !realheight)
@@ -580,72 +628,7 @@ R_FindImage
 Finds or loads the given image or NULL
 ===============
 */
-image_t	*
-R_FindImage(const char *originname, imagetype_t type)
-{
-	char namewe[256], name[256] = {0};
-	const char* ext;
-	image_t *image;
-	size_t len;
-	int i;
-
-	if (!originname)
-	{
-		return NULL;
-	}
-
-	Q_strlcpy(name, originname, sizeof(name));
-
-	/* just return white image if show lightmap only */
-	if ((type == it_wall || type == it_skin) && r_lightmap->value)
-	{
-		return r_whitetexture_mip;
-	}
-
-	/* fix backslashes */
-	Q_replacebackslash(name);
-
-	ext = COM_FileExtension(name);
-	if (!ext[0])
-	{
-		/* file has no extension */
-		return NULL;
-	}
-
-	/* Remove the extension */
-	len = (ext - name) - 1;
-	if ((len < 1) || (len > sizeof(namewe) - 1))
-	{
-		Com_DPrintf("%s: Bad filename %s\n", __func__, name);
-		return NULL;
-	}
-
-	Mem_Copy(namewe, name, len);
-	namewe[len] = 0;
-
-	// look for it
-	for (i=0, image=r_images ; i<numr_images ; i++,image++)
-	{
-		if (!strcmp(name, image->name))
-		{
-			image->registration_sequence = registration_sequence;
-			return image;
-		}
-	}
-
-	//
-	// load the pic from disk
-	//
-	image = (image_t *)R_LoadImage(name, namewe, ext, type,
-		r_retexturing->value, (loadimage_t)R_LoadPic);
-
-	if (!image && r_validation->value)
-	{
-		Com_Printf("%s: can't load %s\n", __func__, name);
-	}
-
-	return image;
-}
+/* R_FindImage moved to r_image.c */
 
 /*
 ================
@@ -678,7 +661,7 @@ R_FreeUnusedImages (void)
 }
 
 void
-R_InitImages (void)
+R_InitRendererImages (void)
 {
 	unsigned char * table16to8;
 
@@ -898,7 +881,7 @@ R_ShutdownImages
 ===============
 */
 void
-R_ShutdownImages (void)
+R_ShutdownRendererImages (void)
 {
 	int	i;
 	image_t	*image;

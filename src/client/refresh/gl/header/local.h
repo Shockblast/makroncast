@@ -111,24 +111,9 @@ enum opengl_special_buffer_modes {
 	OPENGL_SPECIAL_BUFFER_MODE_STENCIL,
 };
 
-typedef struct image_s
-{
-	char name[MAX_QPATH];               /* game path, including extension */
-	imagetype_t type;
-	int width, height;                  /* source image */
-	int upload_width, upload_height;    /* after power of two and picmip */
-	int registration_sequence;          /* 0 = free */
-	struct msurface_s *texturechain;    /* for sort-by-texture world drawing */
-	int texnum;                         /* gl texture binding */
-	float sl, tl, sh, th;               /* 0,0 - 1,1 unless part of the scrap */
-	qboolean scrap;
-	qboolean has_alpha;
-	
-	// Dreamcast: NPOT Padding Scale Factors
-	float scale_u, scale_v;
-
-	qboolean paletted;
-} image_t;
+/* image_t is now defined in ref_shared.h */
+#define gltextures r_images
+#define numgltextures numr_images
 
 typedef enum
 {
@@ -174,13 +159,7 @@ typedef struct	//	832k aprox.
 extern glbuffer_t gl_buf;
 extern float gldepthmin, gldepthmax;
 
-extern image_t gltextures[MAX_GLTEXTURES];
-extern int numgltextures;
-
-extern image_t *r_notexture;
-extern image_t *r_particletexture;
 extern int r_visframecount;
-extern int r_framecount;
 
 #define BACKFACE_EPSILON 0.15
 
