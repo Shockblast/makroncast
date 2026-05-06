@@ -239,6 +239,7 @@ extern int c_visible_lightmaps;
 extern int c_visible_textures;
 
 extern float r_world_matrix[16];
+extern vec3_t vpn;
 
 
 

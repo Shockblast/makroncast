@@ -672,6 +672,35 @@ R_DrawSkyBox(void)
 
 		if (skyrotate)
 		{
+			/* 
+			 * Makroncast Optimization: Per-face culling for rotating skies.
+			 * We check if the face is pointing towards the camera.
+			 */
+			vec3_t face_normal;
+			float dot;
+			
+			/* Base face normals in Quake 2 axial order */
+			static vec3_t base_normals[6] = {
+				{1, 0, 0},  /* Face 0: Front (+X) */
+				{-1, 0, 0}, /* Face 1: Back (-X) */
+				{0, 1, 0},  /* Face 2: Left (+Y) */
+				{0, -1, 0}, /* Face 3: Right (-Y) */
+				{0, 0, 1},  /* Face 4: Up (+Z) */
+				{0, 0, -1}  /* Face 5: Down (-Z) */
+			};
+
+			/* Rotate the normal to match current sky rotation */
+			RotatePointAroundVector(face_normal, skyaxis, base_normals[i], r_newrefdef.time * skyrotate);
+			
+			/* Dot product with view forward vector. 
+			 * Threshold of -0.3 allows for some peripheral visibility (approx FOV 90+).
+			 */
+			dot = DotProduct(face_normal, vpn);
+			if (dot < -0.3f)
+			{
+				continue;
+			}
+
 			skymins[0][i] = -1;
 			skymins[1][i] = -1;
 			skymaxs[0][i] = 1;

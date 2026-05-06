@@ -120,29 +120,22 @@ R_InitParticleTexture(void)
 }
 
 void
-R_ScreenShot(void)
+R_GetScreenPixels(byte *buffer, int w, int h)
 {
-	int w=viddef.width, h=viddef.height;
-	byte *buffer = Mem_Alloc(w*h*3);
-
-	if (!buffer)
-	{
-		Com_Printf("%s: Couldn't malloc %d bytes\n", __func__, w*h*3);
-		return;
-	}
-
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, buffer);
 
-	// the pixels are now row-wise left to right, bottom to top,
-	// but we need them row-wise left to right, top to bottom.
-	// so swap bottom rows with top rows
+	/* 
+	 * The pixels are now row-wise left to right, bottom to top,
+	 * but we need them row-wise left to right, top to bottom.
+	 * So swap bottom rows with top rows.
+	 */
 	{
-		size_t bytesPerRow = 3*w;
+		size_t bytesPerRow = 3 * w;
 		YQ2_VLA(byte, rowBuffer, bytesPerRow);
 		byte *curRowL = buffer; // first byte of first row
-		byte *curRowH = buffer + bytesPerRow*(h-1); // first byte of last row
-		while(curRowL < curRowH)
+		byte *curRowH = buffer + bytesPerRow * (h - 1); // first byte of last row
+		while (curRowL < curRowH)
 		{
 			Mem_Copy(rowBuffer, curRowL, bytesPerRow);
 			Mem_Copy(curRowL, curRowH, bytesPerRow);
@@ -153,10 +146,6 @@ R_ScreenShot(void)
 		}
 		YQ2_VLAFREE(rowBuffer);
 	}
-
-	ri.Vid_WriteScreenshot(w, h, 3, buffer);
-
-	Mem_Free(buffer);
 }
 
 void

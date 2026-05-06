@@ -436,7 +436,6 @@ R_InitTurb (int width)
 }
 
 void R_ImageList_f(void);
-static void R_ScreenShot_f(void);
 
 static void
 R_RegisterVariables (void)
@@ -450,8 +449,8 @@ R_RegisterVariables (void)
 	sw_stipplealpha =		ri.Cvar_Get("sw_stipplealpha", "0", CVAR_ARCHIVE);
 	sw_surfcacheoverride =	ri.Cvar_Get("sw_surfcacheoverride", "0", 0);
 	sw_waterwarp =			ri.Cvar_Get("sw_waterwarp", "1", 0);
-	sw_overbrightbits = ri.Cvar_Get("sw_overbrightbits", "1", CVAR_ARCHIVE);
-	sw_lighting_quality = ri.Cvar_Get("sw_lighting_quality", "1", CVAR_ARCHIVE);
+	sw_overbrightbits =		ri.Cvar_Get("sw_overbrightbits", "1", CVAR_ARCHIVE);
+	sw_lighting_quality =	ri.Cvar_Get("sw_lighting_quality", "1", CVAR_ARCHIVE);
 	// sw_lighting_quality: 0 = Dreamcast/fast (monochrome, single colormap lookup)
 	//                      1 = PC/Yamagi (full color, authentic R/G/B per-channel)
 	sw_custom_particles =	ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
@@ -491,7 +490,7 @@ R_RegisterVariables (void)
 	vid_gamma =				ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand("modellist", Mod_Modellist_f);
-	ri.Cmd_AddCommand("screenshot", R_ScreenShot_f);
+	ri.Cmd_AddCommand("screenshot", R_ScreenShot);
 	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
 
 	// Default to Fast Blit (No Read-Back)
@@ -2672,33 +2671,22 @@ SWimp_CreateRender(int width, int height)
 R_ScreenShot_f
 ==================
 */
-static void
-R_ScreenShot_f(void)
+void
+R_GetScreenPixels(byte *buffer, int w, int h)
 {
 	int x, y;
-	byte *buffer = Z_TagMalloc(vid_buffer_width * vid_buffer_height * 3, TAG_TEMP);
 	const unsigned char *palette = (const byte *)pal_current_rgba;
 
-	if (!buffer)
+	for (x = 0; x < w; x++)
 	{
-		Com_Printf("%s: Couldn't malloc %d bytes\n",
-			__func__, vid_buffer_width * vid_buffer_height * 3);
-		return;
-	}
-
-	for (x=0; x < vid_buffer_width; x ++)
-	{
-		for (y = 0; y < vid_buffer_height; y ++) {
-			int buffer_pos = y * vid_buffer_width + x;
+		for (y = 0; y < h; y++)
+		{
+			int buffer_pos = y * w + x;
 			buffer[buffer_pos * 3 + 0] = palette[vid_buffer[buffer_pos] * 4 + 2]; // red
 			buffer[buffer_pos * 3 + 1] = palette[vid_buffer[buffer_pos] * 4 + 1]; // green
 			buffer[buffer_pos * 3 + 2] = palette[vid_buffer[buffer_pos] * 4 + 0]; // blue
 		}
 	}
-
-	ri.Vid_WriteScreenshot(vid_buffer_width, vid_buffer_height, 3, buffer);
-
-	Z_Free(buffer);
 }
 void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
 {

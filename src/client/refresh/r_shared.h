@@ -128,7 +128,10 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 		int height, int realheight, size_t data_size, imagetype_t type, int bits);
 void R_FreeUnusedImages(void);
 void R_RendererFreeUnusedImages(void);
+image_t *R_FindFreeImage(void);
 void R_ImageList_f(void);
+void R_ScreenShot(void);
+void R_GetScreenPixels(byte *buffer, int w, int h);
 qboolean R_ImageHasFreeSpace(void);
 
 /**

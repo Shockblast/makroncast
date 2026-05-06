@@ -554,68 +554,7 @@ R_TextureSolidMode(const char *string)
 	gl_tex_solid_format = gl_solid_modes[i].mode;
 }
 
-void
-R_ImageList_f(void)
-{
-	int i, used, texels;
-	image_t *image;
-	qboolean	freeup;
-	const char *palstrings[2] = {
-		"RGB",
-		"PAL"
-	};
-
-	Com_Printf("------------------\n");
-	texels = 0;
-	used = 0;
-
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		char *in_use = "";
-
-		if (image->texnum <= 0)
-		{
-			continue;
-		}
-
-		if (image->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used++;
-		}
-
-		texels += image->upload_width * image->upload_height;
-
-		switch (image->type)
-		{
-			case it_skin:
-				Com_Printf("M");
-				break;
-			case it_sprite:
-				Com_Printf("S");
-				break;
-			case it_wall:
-				Com_Printf("W");
-				break;
-			case it_pic:
-				Com_Printf("P");
-				break;
-			default:
-				Com_Printf(" ");
-				break;
-		}
-
-		Com_Printf(" %3i %3i %s: %s (%dx%d) %s\n",
-				image->upload_width, image->upload_height,
-				palstrings[image->paletted], image->name,
-				image->width, image->height, in_use);
-	}
-
-	Com_Printf("Total texel count (not counting mipmaps): %i\n",
-			texels);
-	freeup = R_ImageHasFreeSpace();
-	Com_Printf("Used %d of %d images%s.\n", used, image_max, freeup ? ", has free space" : "");
-}
+/* R_ImageList_f is now provided by r_image.c */
 
 /*
  * Fill background pixels so mipmapping doesn't have haloes

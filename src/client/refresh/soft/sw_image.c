@@ -46,85 +46,11 @@ void R_InitImages (void);
 R_ImageList_f
 ===============
 */
-void
-R_ImageList_f (void)
-{
-	int		i, used, texels;
-	image_t	*image;
-	qboolean	freeup;
-
-	Com_Printf("------------------\n");
-	texels = 0;
-	used = 0;
-
-	for (i=0, image=r_images ; i<numr_images ; i++, image++)
-	{
-		char *in_use = "";
-
-		if (image->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used++;
-		}
-
-		if (image->registration_sequence <= 0)
-			continue;
-		texels += image->width*image->height;
-		switch (image->type)
-		{
-		case it_skin:
-			Com_Printf("M");
-			break;
-		case it_sprite:
-			Com_Printf("S");
-			break;
-		case it_wall:
-			Com_Printf("W");
-			break;
-		case it_pic:
-			Com_Printf("P");
-			break;
-		default:
-			Com_Printf(" ");
-			break;
-		}
-
-		Com_Printf(" %3i %3i : %s (%dx%d) %s\n",
-			image->asset_width, image->asset_height, image->name,
-			image->width, image->height, in_use);
-	}
-	Com_Printf("Total texel count: %i\n", texels);
-	freeup = R_ImageHasFreeSpace();
-	Com_Printf("Used %d of %d images%s.\n", used, image_max, freeup ? ", has free space" : "");
-}
+/* R_ImageList_f is now provided by r_image.c */
 
 //=======================================================
 
-static image_t *
-R_FindFreeImage (void)
-{
-	image_t		*image;
-	int			i;
-
-	// find a free image_t
-	for (i=0, image=r_images ; i<numr_images ; i++,image++)
-	{
-		if (!image->registration_sequence)
-		{
-			break;
-		}
-	}
-
-	if (i == numr_images)
-	{
-		if (numr_images == MAX_RIMAGES)
-			Com_Error(ERR_DROP, "%s: Max images", __func__);
-		numr_images++;
-	}
-	image = &r_images[i];
-
-	return image;
-}
+/* R_FindFreeImage is now provided by r_image.c or handled via R_FindImage */
 
 static void
 R_ImageShrink(const unsigned char* src, unsigned char *dst, int width, int realwidth, int height, int realheight)

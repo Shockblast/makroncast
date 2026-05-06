@@ -59,7 +59,7 @@ void R_ShutdownImages(void)
  * 
  * Returns a pointer to an unused image_t slot.
  */
-static image_t *R_FindFreeImage(void)
+image_t *R_FindFreeImage(void)
 {
 	image_t *image;
 	int i;
@@ -161,8 +161,9 @@ void R_FreeUnusedImages(void)
  */
 void R_ImageList_f(void)
 {
-	int i, used = 0;
+	int i, used = 0, texels = 0;
 	image_t *image;
+	const char *palstrings[2] = { "RGB", "PAL" };
 
 	Com_Printf("------------------\n");
 	Com_Printf(" Unified Image List\n");
@@ -170,15 +171,41 @@ void R_ImageList_f(void)
 
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
+		char *in_use = "";
+
 		if (image->registration_sequence <= 0)
 			continue;
 
-		used++;
-		Com_Printf("%3i: %-32s (%dx%d) type:%d\n", 
-			i, image->name, image->width, image->height, image->type);
+		if (image->registration_sequence == registration_sequence)
+		{
+			in_use = "*";
+			used++;
+		}
+
+		texels += image->upload_width * image->upload_height;
+
+		/* Print Type Marker */
+		switch (image->type)
+		{
+			case it_skin:   Com_Printf("M"); break;
+			case it_sprite: Com_Printf("S"); break;
+			case it_wall:   Com_Printf("W"); break;
+			case it_pic:    Com_Printf("P"); break;
+			case it_sky:    Com_Printf("K"); break;
+			default:        Com_Printf(" "); break;
+		}
+
+		/* Print Details: [upload_w upload_h] [PAL/RGB]: name (asset_w x asset_h) [*] */
+		Com_Printf(" %3i %3i %s: %s (%dx%d) %s\n",
+			image->upload_width, image->upload_height,
+			palstrings[image->paletted & 1], image->name,
+			image->width, image->height, in_use);
 	}
+
 	Com_Printf("------------------\n");
-	Com_Printf("Total: %d images active.\n", used);
+	Com_Printf("Total texel count (upload): %i\n", texels);
+	Com_Printf("Used %d of %d active slots (%d total managed).\n", 
+		used, numr_images, MAX_RIMAGES);
 }
 
 qboolean R_ImageHasFreeSpace(void)
