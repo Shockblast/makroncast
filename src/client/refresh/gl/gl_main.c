@@ -1342,9 +1342,10 @@ RI_Init(void)
 	
 	RDraw_ResetCinematicTrackers();
 
+	R_InitWarpTables();
 	for (j = 0; j < 256; j++)
 	{
-		r_turbsin[j] *= 0.5;
+		r_turbsin[j] *= 4.0f;
 	}
 
 	Com_Printf("Refresh: " REF_VERSION "\n");

@@ -193,7 +193,7 @@ extern oldrefdef_t	r_refdef;
 
 #define TRANSPARENT_COLOR	0xFF
 
-#define CYCLE			128 // turbulent cycle size
+#define CYCLE			256 // turbulent cycle size (Matched to WARP_CYCLE)
 
 // flags in finalvert_t.flags
 #define ALIAS_LEFT_CLIP		0x0001

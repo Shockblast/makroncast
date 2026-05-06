@@ -415,12 +415,23 @@ static void
 R_InitTurb (int width)
 {
 	int		i;
+	const float amp_soft = 8.0f;
+	const float amp_int  = 3.0f;
+
+	/* Initialize shared tables if not done yet */
+	R_InitWarpTables();
 
 	Mem_Zero(blanktable, (width+CYCLE) * sizeof(int));
 	for (i = 0; i < (width+CYCLE); i++)
 	{
-		sintable[i] = AMP + sin(i*3.14159*2/CYCLE)*AMP;
-		intsintable[i] = AMP2 + sin(i*3.14159*2/CYCLE)*AMP2; // AMP2, not 20
+		/* Use normalized shared table for all software warp buffers */
+		float val = r_turbsin[i & (WARP_CYCLE - 1)];
+
+		/* sintable: 16.16 fixed point, centered at amp_soft (8.0) */
+		sintable[i] = (int)((amp_soft + val * amp_soft) * 65536.0f);
+
+		/* intsintable: integer, centered at amp_int (3.0) */
+		intsintable[i] = (int)(amp_int + val * amp_int);
 	}
 }
 

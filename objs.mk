@@ -264,7 +264,8 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/r_model.o \
 	$(MAKRONCAST_SRC)/client/refresh/r_light.o \
 	$(MAKRONCAST_SRC)/client/refresh/r_cull.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_sky.o
+	$(MAKRONCAST_SRC)/client/refresh/r_sky.o \
+	$(MAKRONCAST_SRC)/client/refresh/r_warp.o
 
 # Composite lists
 CORE_OBJS_LIST = \

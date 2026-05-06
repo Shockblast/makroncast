@@ -42,9 +42,7 @@ unsigned int index_tex = 0;
 
 /* 3dstudio environment map names */
 
-float r_turbsin[] = {
-#include "../constants/warpsin.h"
-};
+/* r_turbsin is now provided by r_warp.c */
 
 vec3_t skyclip[6] = {
 	{1, 1, 0},
@@ -662,6 +660,9 @@ R_DrawSkyBox(void)
 	glTranslatef(r_origin[0], r_origin[1], r_origin[2]);
 	glRotatef(r_newrefdef.time * skyrotate, skyaxis[0], skyaxis[1], skyaxis[2]);
 
+	glEnableClientState( GL_VERTEX_ARRAY );
+	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+
 	for (i = 0; i < 6; i++)
 	{
 		if (!sky_images[skytexorder[i]])
@@ -685,10 +686,6 @@ R_DrawSkyBox(void)
 
 		R_Bind(sky_images[skytexorder[i]]->texnum);
 
-		glEnableClientState( GL_VERTEX_ARRAY );
-		glEnableClientState( GL_TEXTURE_COORD_ARRAY );
-
-
 		index_vtx = 0;
 		index_tex = 0;
 
@@ -700,10 +697,10 @@ R_DrawSkyBox(void)
 		glVertexPointer( 3, GL_FLOAT, 0, vtx_sky );
 		glTexCoordPointer( 2, GL_FLOAT, 0, tex_sky );
 		glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
-
-		glDisableClientState( GL_VERTEX_ARRAY );
-		glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 	}
+
+	glDisableClientState( GL_VERTEX_ARRAY );
+	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 
 	glPopMatrix();
 }
