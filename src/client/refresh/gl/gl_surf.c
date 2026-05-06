@@ -464,18 +464,22 @@ R_RenderBrushPoly(msurface_t *fa)
  * The BSP tree is waled front to back, so unwinding the chain
  * of alpha_surfaces will draw back to front, giving proper ordering.
  */
-void
-R_DrawAlphaSurfaces(void)
+void R_DrawAlphaSurfaces(void)
 {
 	msurface_t *s;
 	float alpha;
+
+	if (!r_alpha_surfaces)
+	{
+		return;
+	}
 
 	/* go back to the world matrix */
 	glLoadMatrixf(r_world_matrix);
 
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glDepthMask(GL_TRUE); // Translucent world surfaces SHOULD write depth to mask entities
+	glDepthMask(GL_TRUE); // Translucent world surfaces write depth to mask Pass 2 entities
 	R_TexEnv(GL_MODULATE);
 
 	for (s = r_alpha_surfaces; s; s = s->texturechain)
@@ -506,8 +510,9 @@ R_DrawAlphaSurfaces(void)
 			R_DrawGLPoly(s);
 		}
 	}
-	R_ApplyGLBuffer();	// Flush the last batched array
+	R_ApplyGLBuffer();
 
+	// Cleanup state
 	R_TexEnv(GL_REPLACE);
 	glColor4f(1, 1, 1, 1);
 	glDisable(GL_BLEND);

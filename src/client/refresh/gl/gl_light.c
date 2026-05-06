@@ -109,45 +109,7 @@ R_RenderDlights(void)
 	glDepthMask(GL_TRUE);
 }
 
-void
-R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount)
-{
-	msurface_t	*surf;
-	int			i;
 
-	/* mark the polygons */
-	surf = r_worldmodel->surfaces + node->firstsurface;
-
-	for (i = 0; i < node->numsurfaces; i++, surf++)
-	{
-		int sidebit;
-		float dist;
-
-		dist = DotProduct(light->origin, surf->plane->normal) - surf->plane->dist;
-
-		if (dist >= 0)
-		{
-			sidebit = 0;
-		}
-		else
-		{
-			sidebit = SURF_PLANEBACK;
-		}
-
-		if ((surf->flags & SURF_PLANEBACK) != sidebit)
-		{
-			continue;
-		}
-
-		if (surf->dlightframe != lightframecount)
-		{
-			surf->dlightbits = 0;
-			surf->dlightframe = lightframecount;
-		}
-
-		surf->dlightbits |= bit;
-	}
-}
 
 
 /* R_RecursiveLightPoint and R_LightPoint moved to r_light.c */

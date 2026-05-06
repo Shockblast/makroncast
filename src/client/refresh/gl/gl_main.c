@@ -1821,7 +1821,4 @@ void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node
 	R_MarkSurfaceLights(light, bit, node, lightframecount);
 }
 
-void RE_EndRegistration(void)
-{
-	/* GL registration cleanup if any */
-}
+

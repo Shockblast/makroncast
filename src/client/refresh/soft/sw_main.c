@@ -552,7 +552,6 @@ RE_Init(void)
 		byte *temp_cmap = NULL;
 		byte *temp_pal = NULL;
 		int width, height, bpp;
-		size_t size;
 
 		/* Step 1: Initialize global palette format caches */
 		Palette_Init();
@@ -1549,7 +1548,7 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	Metrics_Begin("RE_RenderFrame-p1");
-	static int frame_count = 0;
+
 	//Sys_DebugPrintf("--- RE_RenderFrame Count: %d ---\n", ++frame_count);
 	
 	if (!fd) {
@@ -1803,7 +1802,7 @@ RE_SetMode(void)
 static void
 R_GammaCorrectAndSetPalette( const unsigned char *palette )
 {
-	int i;
+
 	
 	if (palette)
 	{
@@ -2254,6 +2253,7 @@ point math used in R_ScanEdges() overflows at width 2048 !!
 char shift_size;
 
 
+#if 0
 static int
 RE_BufferDifferenceStart(int vmin, int vmax)
 {
@@ -2291,6 +2291,7 @@ RE_BufferDifferenceEnd(int vmin, int vmax)
 	/* +1 for fully cover changes */
 	return (pixel_t*)back_buffer - swap_frames[0] + sizeof(int);
 }
+#endif
 
 static void
 RE_CleanFrame(void)

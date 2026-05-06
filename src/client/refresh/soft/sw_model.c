@@ -36,7 +36,7 @@
 #include <limits.h>
 #include "header/local.h"
 
-static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
+
 
 /* model_t management moved to r_model.c */
 

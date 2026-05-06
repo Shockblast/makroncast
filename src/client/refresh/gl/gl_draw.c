@@ -305,7 +305,7 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
-	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
+	R_Bind(gl_raw_texnum);
 
 	vtx[0] = x;     vtx[1] = y;
 	vtx[2] = x + w; vtx[3] = y;

@@ -29,7 +29,7 @@
 /* model_t management moved to r_model.c */
 int modfilelen;
 
-static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
+
 void LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa);
 void LM_CreateSurfaceLightmap(msurface_t *surf);
 void LM_EndBuildingLightmaps(void);
@@ -511,12 +511,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	mod->numframes = 2; /* regular and alternate animation */
 }
 
-void
-Mod_Free(model_t *mod)
-{
-	Hunk_Free(mod->extradata);
-	Mem_Zero(mod, sizeof(*mod));
-}
+
 
 /* Mod_FreeAll moved to r_model.c */
 

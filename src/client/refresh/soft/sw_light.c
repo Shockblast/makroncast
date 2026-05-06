@@ -41,24 +41,7 @@ DYNAMIC LIGHTS
 =============================================================================
 */
 
-void
-R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount)
-{
-	msurface_t	*surf;
-	int			i;
 
-	// mark the polygons
-	surf = r_worldmodel->surfaces + node->firstsurface;
-	for (i = 0; i < node->numsurfaces; i++, surf++)
-	{
-		if (surf->dlightframe != lightframecount)
-		{
-			surf->dlightbits = 0;
-			surf->dlightframe = lightframecount;
-		}
-		surf->dlightbits |= bit;
-	}
-}
 
 
 

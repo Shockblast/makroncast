@@ -1113,7 +1113,9 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 	}
 
 
+#ifdef PLATFORM_PC
 paletted_path:
+#endif
 
 	if (gl_config.palettedtexture)
 	{
@@ -1621,32 +1623,7 @@ R_RendererFreeUnusedImages(void)
 	}
 }
 
-qboolean
-R_ImageHasFreeSpace(void)
-{
-	int		i, used;
-	image_t	*image;
 
-	used = 0;
-
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		if (!image->name[0])
-			continue;
-		if (image->registration_sequence == registration_sequence)
-		{
-			used ++;
-		}
-	}
-
-	if (image_max < used)
-	{
-		image_max = used;
-	}
-
-	// should same size of free slots as currently used
-	return (numgltextures + used) < MAX_GLTEXTURES;
-}
 
 void
 R_InitRendererImages(void)
@@ -1726,7 +1703,7 @@ R_InitRendererImages(void)
 
 	glGenTextures(1, (GLuint *)&gl_raw_texnum);
 	glEnable(GL_TEXTURE_2D);
-	glBindTexture(GL_TEXTURE_2D, gl_raw_texnum);
+	R_Bind(gl_raw_texnum);
 	
 	if (gl_config.palettedtexture)
 	{

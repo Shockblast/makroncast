@@ -181,9 +181,9 @@ SCR_Framecounter(void)
 				snprintf(fps_strings[0], sizeof(fps_strings[0]), "Avg: %7.2ffps", avg_fps);
 				snprintf(fps_strings[1], sizeof(fps_strings[1]), "Min: %7.2ffps", min_fps);
 				snprintf(fps_strings[2], sizeof(fps_strings[2]), "Max: %7.2ffps", max_fps);
-				snprintf(fps_strings[3], sizeof(fps_strings[3]), "Avg: %5.2fms", avg_ms * 0.001f);
-				snprintf(fps_strings[4], sizeof(fps_strings[4]), "Min: %5.2fms", min * 0.001f);
-				snprintf(fps_strings[5], sizeof(fps_strings[5]), "Max: %5.2fms", max * 0.001f);
+				snprintf(fps_strings[3], sizeof(fps_strings[3]), "Avg: %7.2fms ", avg_ms * 0.001f);
+				snprintf(fps_strings[4], sizeof(fps_strings[4]), "Min: %7.2fms ", min * 0.001f);
+				snprintf(fps_strings[5], sizeof(fps_strings[5]), "Max: %7.2fms ", max * 0.001f);
 				num_lines = 6;
 			}
 		}

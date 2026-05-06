@@ -715,32 +715,7 @@ R_FreeAllImages (void)
 	}
 }
 
-qboolean
-R_ImageHasFreeSpace(void)
-{
-	int		i, used;
-	image_t	*image;
 
-	used = 0;
-
-	for (i = 0, image = r_images; i < numr_images; i++, image++)
-	{
-		if (!image->name[0])
-			continue;
-		if (image->registration_sequence == registration_sequence)
-		{
-			used ++;
-		}
-	}
-
-	if (image_max < used)
-	{
-		image_max = used;
-	}
-
-	// should same size of free slots as currently used
-	return (numr_images + used) < MAX_RIMAGES;
-}
 
 static struct texture_buffer {
 	image_t	image;
