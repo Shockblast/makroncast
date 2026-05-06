@@ -247,8 +247,7 @@ R_DrawNullModel(entity_t *currententity)
 	glEnable(GL_TEXTURE_2D);
 }
 
-void
-R_DrawEntitiesOnList(void)
+void R_DrawEntitiesOnList(qboolean translucent)
 {
 	int i;
 
@@ -257,96 +256,101 @@ R_DrawEntitiesOnList(void)
 		return;
 	}
 
-	/* draw non-transparent first */
-	for (i = 0; i < r_newrefdef.num_entities; i++)
+	if (!translucent)
 	{
-		entity_t *currententity = &r_newrefdef.entities[i];
-
-		if (currententity->flags & RF_TRANSLUCENT)
+		/* draw non-transparent first */
+		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
-			continue; /* solid */
-		}
+			entity_t *currententity = &r_newrefdef.entities[i];
 
-		if (currententity->flags & RF_BEAM)
-		{
-			R_DrawBeam(currententity);
-		}
-		else
-		{
-			const model_t *currentmodel = currententity->model;
-
-			if (!currentmodel)
+			if (currententity->flags & RF_TRANSLUCENT)
 			{
-				R_DrawNullModel(currententity);
-				continue;
+				continue; /* solid */
 			}
 
-			switch (currentmodel->type)
+			if (currententity->flags & RF_BEAM)
 			{
-				case mod_alias:
-					R_DrawAliasModel(currententity, currentmodel);
-					break;
-				case mod_brush:
-					R_DrawBrushModel(currententity, currentmodel);
-					break;
-				case mod_sprite:
-					R_DrawSpriteModel(currententity, currentmodel);
-					break;
-				default:
-					Com_Error(ERR_DROP, "Bad modeltype");
-					break;
+				R_DrawBeam(currententity);
+			}
+			else
+			{
+				const model_t *currentmodel = currententity->model;
+
+				if (!currentmodel)
+				{
+					R_DrawNullModel(currententity);
+					continue;
+				}
+
+				switch (currentmodel->type)
+				{
+					case mod_alias:
+						R_DrawAliasModel(currententity, currentmodel);
+						break;
+					case mod_brush:
+						R_DrawBrushModel(currententity, currentmodel);
+						break;
+					case mod_sprite:
+						R_DrawSpriteModel(currententity, currentmodel);
+						break;
+					default:
+						Com_Error(ERR_DROP, "Bad modeltype");
+						break;
+				}
 			}
 		}
 	}
-
-	/* draw transparent entities
-	   we could sort these if it ever
-	   becomes a problem... */
-	glDepthMask(GL_FALSE);
-
-	for (i = 0; i < r_newrefdef.num_entities; i++)
+	else
 	{
-		entity_t *currententity = &r_newrefdef.entities[i];
+		/* draw transparent entities
+		   we could sort these if it ever
+		   becomes a problem... */
+		glDepthMask(GL_FALSE);
 
-		if (!(currententity->flags & RF_TRANSLUCENT))
+		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
-			continue; /* solid */
-		}
+			entity_t *currententity = &r_newrefdef.entities[i];
 
-		if (currententity->flags & RF_BEAM)
-		{
-			R_DrawBeam(currententity);
-		}
-		else
-		{
-			const model_t *currentmodel = currententity->model;
-
-			if (!currentmodel)
+			if (!(currententity->flags & RF_TRANSLUCENT))
 			{
-				R_DrawNullModel(currententity);
-				continue;
+				continue; /* solid */
 			}
 
-			switch (currentmodel->type)
+			if (currententity->flags & RF_BEAM)
 			{
-				case mod_alias:
-					R_DrawAliasModel(currententity, currentmodel);
-					break;
-				case mod_brush:
-					R_DrawBrushModel(currententity, currentmodel);
-					break;
-				case mod_sprite:
-					R_DrawSpriteModel(currententity, currentmodel);
-					break;
-				default:
-					Com_Error(ERR_DROP, "Bad modeltype");
-					break;
+				R_DrawBeam(currententity);
+			}
+			else
+			{
+				const model_t *currentmodel = currententity->model;
+
+				if (!currentmodel)
+				{
+					R_DrawNullModel(currententity);
+					continue;
+				}
+
+				switch (currentmodel->type)
+				{
+					case mod_alias:
+						R_DrawAliasModel(currententity, currentmodel);
+						break;
+					case mod_brush:
+						R_DrawBrushModel(currententity, currentmodel);
+						break;
+					case mod_sprite:
+						R_DrawSpriteModel(currententity, currentmodel);
+						break;
+					default:
+						Com_Error(ERR_DROP, "Bad modeltype");
+						break;
+				}
 			}
 		}
+
+		glDepthMask(GL_TRUE); /* back to writing */
+		R_EnableMultitexture(false);
 	}
-
-	glDepthMask(GL_TRUE); /* back to writing */
-	R_EnableMultitexture(false);
 }
 
 void
@@ -1096,13 +1100,23 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawWorld();
 
-	R_DrawEntitiesOnList();
+	R_DrawEntitiesOnList(false); // Opaque entities
 
 	R_RenderDlights();
 
-	R_DrawParticles();
+	/* 
+	 * Makroncast: Double-Pass Transparency Technique.
+	 * Pass 1: Render underwater effects (no depth write).
+	 * Water: Render water surface (writes depth).
+	 * Pass 2: Render above-water effects (depth test handles occlusion).
+	 */
+	R_DrawParticles();          // Pass 1: Underwater
+	R_DrawEntitiesOnList(true); // Pass 1: Underwater Sprites
 
-	R_DrawAlphaSurfaces();
+	R_DrawAlphaSurfaces();      // Translucent world (Water/Windows) - Writes depth!
+
+	R_DrawEntitiesOnList(true); // Pass 2: Above water Sprites
+	R_DrawParticles();          // Pass 2: Above water
 
 	R_Flash();
 

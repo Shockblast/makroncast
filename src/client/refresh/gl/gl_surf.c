@@ -474,6 +474,8 @@ R_DrawAlphaSurfaces(void)
 	glLoadMatrixf(r_world_matrix);
 
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_TRUE); // Translucent world surfaces SHOULD write depth to mask entities
 	R_TexEnv(GL_MODULATE);
 
 	for (s = r_alpha_surfaces; s; s = s->texturechain)
