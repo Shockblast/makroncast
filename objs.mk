@@ -230,22 +230,22 @@ LINUX_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/linux/signalhandler.o
 
 GL_COMMON_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_buffer.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_cvar.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_draw.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_light.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_lightmap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_main.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_mesh.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_misc.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_model.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_scrap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_surf.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl/gl_warp.o
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_cvar.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_draw.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_image.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_lightmap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_main.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_mesh.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_misc.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_model.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_scrap.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o
 
-DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/dc/gl_backend.o
-PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl/pc/gl_backend.o
+DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/dc/gl1_backend.o
+PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/pc/gl1_backend.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \

@@ -48,9 +48,6 @@
  * Yamagi core variables.
  * ==============================================================
  */
-#define gl1_stereo              gl_stereo
-#define gl1_stereo_separation   gl_stereo_separation
-#define gl1_stereo_convergence  gl_stereo_convergence
 
 #define gl1_glClear glClear
 #define gl1_glDrawArrays glDrawArrays

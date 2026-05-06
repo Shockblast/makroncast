@@ -163,11 +163,11 @@ void Arch_InitConfig(void)
 	Com_Printf(" - Non power of two textures: %s\n", gl_config.npottextures ? "Okay" : "Fallback");
 
 	/* Multitexturing - Standard in OpenGL 1.3+ */
-	gl_config.multitexture = gl_multitexture->value ? true : false;
+	gl_config.multitexture = gl1_multitexture->value ? true : false;
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Okay" : "Disabled");
 
 	/* Lightmap copies - Not needed on PC but kept for engine state parity */
-	gl_config.lightmapcopies = (gl_config.multitexture && gl_lightmapcopies->value) ? true : false;
+	gl_config.lightmapcopies = (gl_config.multitexture && gl1_lightmapcopies->value) ? true : false;
 	
 	/* Discard framebuffer - Only for tile-based mobile/embedded GPUs */
 	Com_Printf(" - Discard framebuffer: Disabled\n");

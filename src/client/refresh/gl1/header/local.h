@@ -54,6 +54,8 @@ void qGL_ClearTextureMap(void);
 #define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
 #endif
 
+extern cvar_t *gl1_minlight;
+
 void RI_PlatformBeginFrame(void);
 void RI_EndFrame(void);
 void RI_ShutdownContext(void);
@@ -166,21 +168,21 @@ extern cvar_t *r_lerpmodels;
 extern cvar_t *r_fixsurfsky;
 
 extern cvar_t *r_lightlevel;
-extern cvar_t *gl_overbrightbits;
+extern cvar_t *gl1_overbrightbits;
 
-extern cvar_t *gl_palettedtexture;
-extern cvar_t *gl_pointparameters;
-extern cvar_t *gl_multitexture;
-extern cvar_t *gl_lightmapcopies;
-extern cvar_t *gl_discardfb;
+extern cvar_t *gl1_palettedtexture;
+extern cvar_t *gl1_pointparameters;
+extern cvar_t *gl1_multitexture;
+extern cvar_t *gl1_lightmapcopies;
+extern cvar_t *gl1_discardfb;
 
-extern cvar_t *gl_particle_min_size;
-extern cvar_t *gl_particle_max_size;
-extern cvar_t *gl_particle_size;
-extern cvar_t *gl_particle_att_a;
-extern cvar_t *gl_particle_att_b;
-extern cvar_t *gl_particle_att_c;
-extern cvar_t *gl_particle_square;
+extern cvar_t *gl1_particle_min_size;
+extern cvar_t *gl1_particle_max_size;
+extern cvar_t *gl1_particle_size;
+extern cvar_t *gl1_particle_att_a;
+extern cvar_t *gl1_particle_att_b;
+extern cvar_t *gl1_particle_att_c;
+extern cvar_t *gl1_particle_square;
 
 extern cvar_t *r_mode;
 extern cvar_t *r_customwidth;
@@ -197,38 +199,38 @@ extern cvar_t *r_videos_unfiltered;
 
 extern cvar_t *gl_lightmap;
 extern cvar_t *gl_shadows;
-extern cvar_t *gl_stencilshadow;
-extern cvar_t *gl_dynamic;
+extern cvar_t *gl1_stencilshadow;
+extern cvar_t *gl1_dynamic;
 extern cvar_t *gl_nobind;
-extern cvar_t *gl_round_down;
-extern cvar_t *gl_picmip;
+extern cvar_t *gl1_round_down;
+extern cvar_t *gl1_picmip;
 extern cvar_t *gl_showtris;
 extern cvar_t *gl_showbbox;
 extern cvar_t *gl_finish;
-extern cvar_t *gl_ztrick;
+extern cvar_t *gl1_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
 extern cvar_t *r_cull;
 extern cvar_t *r_cull_epsilon;      // Frustum culling epsilon
 extern cvar_t *r_backface_epsilon;  // Backface culling epsilon
 extern cvar_t *gl_polyblend;
-extern cvar_t *gl_flashblend;
+extern cvar_t *gl1_flashblend;
 extern cvar_t *r_modulate;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *r_vsync;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;
-extern cvar_t *gl_texturealphamode;
-extern cvar_t *gl_texturesolidmode;
-extern cvar_t *gl_saturatelighting;
+extern cvar_t *gl1_texturealphamode;
+extern cvar_t *gl1_texturesolidmode;
+extern cvar_t *gl1_saturatelighting;
 extern cvar_t *r_lockpvs;
 extern cvar_t *gl_msaa_samples;
-extern cvar_t *gl_stereo;
-extern cvar_t *gl_stereo_separation;
-extern cvar_t *gl_stereo_anaglyph_colors;
-extern cvar_t *gl_stereo_convergence;
-extern cvar_t *gl_znear;
-extern cvar_t *gl_waterwarp;
+extern cvar_t *gl1_stereo;
+extern cvar_t *gl1_stereo_separation;
+extern cvar_t *gl1_stereo_anaglyph_colors;
+extern cvar_t *gl1_stereo_convergence;
+extern cvar_t *gl1_znear;
+extern cvar_t *gl1_waterwarp;
 extern cvar_t *vid_fullscreen;
 extern cvar_t *vid_gamma;
 
@@ -339,7 +341,7 @@ typedef struct
 {
 	float inverse_intensity;
 	float sw_gamma;	// Software gamma value
-	qboolean minlight_set;	// is gl_minlight > 0 ?
+	qboolean minlight_set;	// is gl1_minlight > 0 ?
 	qboolean fullscreen;
 
 	int prev_mode;

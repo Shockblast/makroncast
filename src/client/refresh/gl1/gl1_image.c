@@ -88,7 +88,7 @@ static cvar_t *intensity;
 
 #include "../../../common/header/shared.h"
 
-extern cvar_t *gl_minlight;
+extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
@@ -781,8 +781,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 
 	uploaded_paletted = false;
 
-	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, gl_palettedtexture);
-	if (!gl_round_down || !gl_picmip || !gl_palettedtexture)
+	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl1_round_down, gl1_picmip, gl1_palettedtexture);
+	if (!gl1_round_down || !gl1_picmip || !gl1_palettedtexture)
 	{
 		Com_Printf("ERROR: R_Upload32Soft: CVars not initialized!\n");
 		goto done;
@@ -791,14 +791,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	Com_Printf(" - Calculating dimensions\n");
 	scaled_width = NextPow2(width);
 
-	if (gl_round_down->value && (scaled_width > width) && mipmap)
+	if (gl1_round_down->value && (scaled_width > width) && mipmap)
 	{
 		scaled_width >>= 1;
 	}
 
 	scaled_height = NextPow2(height);
 
-	if (gl_round_down->value && (scaled_height > height) && mipmap)
+	if (gl1_round_down->value && (scaled_height > height) && mipmap)
 	{
 		scaled_height >>= 1;
 	}
@@ -806,8 +806,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	/* let people sample down the world textures for speed */
 	if (mipmap)
 	{
-		scaled_width >>= (int)gl_picmip->value;
-		scaled_height >>= (int)gl_picmip->value;
+		scaled_width >>= (int)gl1_picmip->value;
+		scaled_height >>= (int)gl1_picmip->value;
 	}
 
 	/* don't ever bother with >256 textures */
@@ -1679,7 +1679,7 @@ R_InitRendererImages(void)
 	// I know, minimum light level's calculation is much simpler than gamma.
 	// But will still need a vid_restart to apply its values to currently loaded
 	// lightmaps. Also, memory is cheaper than CPU.
-	m = Q_clamp(gl_minlight->value, 0, 255);
+	m = Q_clamp(gl1_minlight->value, 0, 255);
 	gl_state.minlight_set = (m != 0);
 
 	if (!gl_state.minlight_set)	// minlight == 0

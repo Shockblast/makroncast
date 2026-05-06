@@ -205,8 +205,8 @@ $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS)
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 
 # Compilation for Makroncast files (includes common.h)
-$(BUILD_DIR)/%/src/client/refresh/gl/dc/gl_backend.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
-$(BUILD_DIR)/%/src/client/refresh/gl/dc/gl_backend.o: FINAL_INC += -I$(KOS_PORTS)/include
+$(BUILD_DIR)/%/src/client/refresh/gl1/dc/gl1_backend.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
+$(BUILD_DIR)/%/src/client/refresh/gl1/dc/gl1_backend.o: FINAL_INC += -I$(KOS_PORTS)/include
 $(OBJ_DIR)/src/%.o: src/%.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(CC),PC-CC,KOS-CC) $<"
@@ -231,7 +231,7 @@ $(OBJ_DIR)/../ramcast/%.o: ../ramcast/%.c
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
 	
 # Specific override for Dreamcast GL bridge to avoid macro conflicts
-$(BUILD_DIR)/%/src/client/refresh/gl/dc/gl_backend.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
+$(BUILD_DIR)/%/src/client/refresh/gl1/dc/gl1_backend.o: MAKRONCAST_CFLAGS := -DQGL_NO_STUBS
 
 -include $(LOCAL_OBJS:.o=.d)
 

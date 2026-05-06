@@ -108,11 +108,11 @@ void Arch_InitConfig(void)
 	Com_Printf(" - Non power of two textures: Okay\n");
 
 	/* Multitexturing - Supported by GLdc (2 units) */
-	gl_config.multitexture = gl_multitexture->value ? true : false;
+	gl_config.multitexture = gl1_multitexture->value ? true : false;
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Okay" : "Disabled");
 
 	/* Lightmap copies */
-	gl_config.lightmapcopies = (gl_config.multitexture && gl_lightmapcopies->value) ? true : false;
+	gl_config.lightmapcopies = (gl_config.multitexture && gl1_lightmapcopies->value) ? true : false;
 	Com_Printf(" - Lightmap copies: %s\n", gl_config.lightmapcopies ? "Okay" : "Disabled");
 
 	/* Discard framebuffer - Not explicitly needed on Dreamcast via extension */
