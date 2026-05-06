@@ -56,7 +56,21 @@ function task_gl {
 		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
 	fi
 	"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast -j\$(nproc) --output-sync=target $MAKE_TARGET"
-	echo "===> Syncing binaries to mirror ($TYPE)..."
+	echo "===> Syncing GL binary to mirror ($TYPE)..."
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
+}
+
+function task_dc {
+	TYPE=${1:-debug}
+	if [ "$TYPE" == "debug" ]; then
+		MAKE_TARGET="debug.binaries"
+		BUILDER_ARGS="--no-assets --gamedata gamedata --out gamedata/q2debug"
+	else
+		MAKE_TARGET="binaries"
+		BUILDER_ARGS="--release --no-assets --gamedata gamedata --out gamedata/q2release"
+	fi
+	"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast -j\$(nproc) --output-sync=target $MAKE_TARGET"
+	echo "===> Syncing DC binaries (GL & Soft) to mirror ($TYPE)..."
 	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py $BUILDER_ARGS --no-cdi"
 }
 
@@ -75,35 +89,7 @@ function task_launcher {
 	fi
 }
 
-function task_compile {
-	SUB=$1
-	case "$SUB" in
-		release)
-			echo "===> Compiling ALL binaries (RELEASE)..."
-			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast binaries launcher"
-			echo "===> Syncing binaries to mirrors (RELEASE focus)..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --release --no-assets --gamedata gamedata --out gamedata/q2release --no-cdi"
-			;;
-		launcher)
-			[ $# -gt 0 ] && shift
-			task_launcher "$@"
-			;;
-		soft)
-			[ $# -gt 0 ] && shift
-			task_soft "$@"
-			;;
-		gl)
-			[ $# -gt 0 ] && shift
-			task_gl "$@"
-			;;
-		*)
-			echo "===> Compiling ALL binaries (DEBUG)..."
-			"$DEV_DIR/enter_container.sh" "make PLATFORM=dreamcast debug.binaries launcher"
-			echo "===> Syncing binaries to mirrors (DEBUG focus)..."
-			"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/builder.py --no-assets --gamedata gamedata --out gamedata/q2debug --no-cdi"
-			;;
-	esac
-}
+
 
 function task_clean {
 	SUB=$1
@@ -121,14 +107,14 @@ function task_clean {
 			echo "===> Cleaning DEBUG compiled objects..."
 			rm -rf build/debug
 			rm -f build/*_debug.elf build/*_debug.bin
-			rm -f release/makroncast_debug.cdi
+			rm -f release/makroncast_dc_debug.cdi
 			rm -f gamedata/q2debug/*.bin
 			;;
 		release)
 			echo "===> Cleaning RELEASE compiled objects..."
 			rm -rf build/release
 			rm -f build/*_release.elf build/*_release.bin
-			rm -f release/makroncast_release.cdi
+			rm -f release/makroncast_dc_release.cdi
 			rm -f gamedata/q2release/*.bin
 			;;
 		*)

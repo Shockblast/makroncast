@@ -41,21 +41,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* 
- * ==============================================================
- * Legacy Renderer Mapping (gl1 -> gl) 
- * Required by common engine code for compatibility with 
- * Yamagi core variables.
- * ==============================================================
- */
-
-#define gl1_glClear glClear
-#define gl1_glDrawArrays glDrawArrays
-#define gl1_glVertexPointer glVertexPointer
-#define gl1_glTexCoordPointer glTexCoordPointer
-#define gl1_glEnableClientState glEnableClientState
-#define gl1_glDisableClientState glDisableClientState
-
 
 typedef int qboolean;
 typedef unsigned char byte;

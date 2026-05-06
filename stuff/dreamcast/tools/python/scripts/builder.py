@@ -93,8 +93,8 @@ def copy_binaries(project_root, out_dir, is_debug=True):
     
     # Mapping: Source (on host) -> Destination (on CD)
     bin_map = {
-        f"makroncast_soft{mode_suffix}.bin": "makroncast_soft.bin",
-        f"makroncast_gl{mode_suffix}.bin": "makroncast_gl.bin",
+        f"makroncast_dc_soft{mode_suffix}.bin": "makroncast_dc_soft.bin",
+        f"makroncast_dc_gl{mode_suffix}.bin": "makroncast_dc_gl.bin",
         "launcher.bin": "launcher.bin"
     }
     
@@ -278,7 +278,7 @@ def main():
         lowercase_tree(args.out)
 
     if not args.no_cdi:
-        cdi_name = "makroncast_release.cdi" if args.release else "makroncast_debug.cdi"
+        cdi_name = "makroncast_dc_release.cdi" if args.release else "makroncast_dc_debug.cdi"
         package_cdi(project_root, args.out, cdi_name)
     else:
         print("===> [SKIP] CDI generation skipped by --no-cdi")

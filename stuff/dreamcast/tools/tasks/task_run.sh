@@ -3,9 +3,9 @@
 function task_run {
 	TYPE=$1
 	if [ "$TYPE" == "release" ]; then
-		export MKDC_RUN_CDI="release/makroncast_release.cdi"
+		export MKDC_RUN_CDI="release/makroncast_dc_release.cdi"
 	else
-		export MKDC_RUN_CDI="release/makroncast_debug.cdi"
+		export MKDC_RUN_CDI="release/makroncast_dc_debug.cdi"
 	fi
 	"$DEV_DIR/run_emu.sh"
 }
@@ -67,9 +67,9 @@ function task_gdb_pc {
 }
 
 function task_debug {
-	ELF="build/makroncast_soft_debug.elf"
+	ELF="build/makroncast_dc_soft_debug.elf"
 	if [ "$1" == "gl" ]; then
-		ELF="build/makroncast_gl_debug.elf"
+		ELF="build/makroncast_dc_gl_debug.elf"
 	fi
 
 	if [ ! -f "$ELF" ]; then

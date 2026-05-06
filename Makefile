@@ -30,7 +30,7 @@ endif
 include objs.mk
 
 # Base flags (Common to everything)
-BASE_CFLAGS := -MMD -MP -fno-strict-aliasing -fwrapv -fdiagnostics-color=always -fcommon -DIOAPI_NO_64 -Dz_off64_t=off_t
+BASE_CFLAGS := -fno-strict-aliasing -fwrapv -fdiagnostics-color=always -fcommon -DIOAPI_NO_64 -Dz_off64_t=off_t
 
 # Makroncast specific flags (with global header include)
 # We use a safer way to pass strings to avoid shell escaping issues
@@ -98,12 +98,12 @@ else
 	PLAT_LDFLAGS := 
 
 	ifeq ($(BUILD_TYPE), gl)
-		TARGET_NAME := $(TARGET)_gl_$(MODE)
+		TARGET_NAME := $(TARGET)_dc_gl_$(MODE)
 		RENDER_CFLAGS := -DDC_GLDC -DRENDERER_GL
 		RENDER_LIBS := -lGL
 		OBJS_LIST := $(CORE_OBJS_LIST) $(DC_GL_REFRESH_OBJS_)
 	else ifeq ($(BUILD_TYPE), soft)
-		TARGET_NAME := $(TARGET)_soft_$(MODE)
+		TARGET_NAME := $(TARGET)_dc_soft_$(MODE)
 		RENDER_CFLAGS := -DRENDERER_SOFT
 		RENDER_LIBS := 
 		OBJS_LIST := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)

@@ -46,13 +46,13 @@ function show_help {
 	echo "Usage: ./mkdc [command] [options]"
 	echo ""
 	echo "Essential Commands:"
-	echo "  build [type]      Build everything and generate CDI (default: debug)"
-	echo "  run [type]        Launch emulator (default: debug)"
-	echo "  clean [type]      Remove build artifacts and staging (default: all)"
-	echo "  compile [type]    Incremental compilation of all binaries"
-	echo "  compile launcher  Compile only the Dreamcast launcher"
-	echo "  pc [type]         Compile PC binaries (default: debug, release, all)"
-	echo "  runpc [type] [rend] Run PC binary (default: debug gl, release, soft)"
+	echo "  build [type]      Full Dreamcast build (Binaries + Assets + CDI)"
+	echo "  dc [type]         Compile both Dreamcast binaries (GL & Soft)"
+	echo "  pc [type]         Compile both PC binaries (GL & Soft)"
+	echo "  run [type]        Launch Dreamcast emulator"
+	echo "  runpc [rend]      Run PC binary (default: gl)"
+	echo "  launcher          Compile only the Dreamcast boot loader"
+	echo "  clean [type]      Remove build artifacts"
 	echo "  sync-configs      Update only .cfg and .menu files"
 	echo ""
 	echo "Advanced / Development Commands:"
@@ -118,6 +118,9 @@ case "$CMD" in
 	cdi)
 		task_cdi "$@"
 		;;
+	dc)
+		task_dc "$@"
+		;;
 	soft)
 		task_soft "$@"
 		;;
@@ -129,9 +132,6 @@ case "$CMD" in
 		;;
 	launcher)
 		task_launcher "$@"
-		;;
-	compile)
-		task_compile "$@"
 		;;
 	clean)
 		CLEAN_BIN=1; CLEAN_GAME=1;
