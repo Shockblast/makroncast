@@ -108,5 +108,6 @@ Scrap_Init(void)
 {
 	Mem_Zero (scrap_allocated, sizeof(scrap_allocated));	// empty
 	Mem_Set (scrap_texels, 255, sizeof(scrap_texels));	// transparent
+	scrap_dirty = true;
 }
 

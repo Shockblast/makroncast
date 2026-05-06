@@ -117,12 +117,12 @@ R_AddDynamicLights (drawsurf_t* drawsurf)
 		if(r_colorlight->value == 0)
 		{
 			for(i=0; i<3; i++)
-				color[i] = 256;
+				color[i] = 256 * r_modulate->value;
 		}
 		else
 		{
 			for(i=0; i<3; i++)
-				color[i] = 256 * dl->color[i];
+				color[i] = 256 * dl->color[i] * r_modulate->value;
 		}
 
 		//=====

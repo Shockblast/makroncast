@@ -1212,22 +1212,23 @@ SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 {
 	Com_Printf("Setting mode %d:", mode);
 
-	/* mode -1 is not in the vid mode table - so we keep the values in pwidth
-	   and pheight and don't even try to look up the mode info */
-	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight, mode))
+	/* 
+	 * Makroncast: Force Dreamcast-spec resolutions.
+	 * 0/Default -> 320x240
+	 * 1+ -> 640x480
+	 */
+	if (mode <= 0)
 	{
-		Com_Printf(" invalid mode\n");
-		return rserr_invalid_mode;
+		*pwidth = 320;
+		*pheight = 240;
+	}
+	else
+	{
+		*pwidth = 640;
+		*pheight = 480;
 	}
 
-	/* We trying to get resolution from desktop */
-	if (mode == -2)
-	{
-		Com_Printf(" desktop mode not supported on DC\n" );
-		return rserr_invalid_mode;
-	}
-
-	Com_Printf(" %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
+	Com_Printf(" Forced to %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
 
 	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
 	{
@@ -1338,6 +1339,7 @@ RI_Init(void)
 
 	Swap_Init();
 	Mem_Zero(&gl_state, sizeof(gl_state));
+	Mem_Zero(&gl_config, sizeof(gl_config));
 	gl_state.prev_mode = 4;
 	
 	RDraw_ResetCinematicTrackers();
@@ -1442,8 +1444,8 @@ RI_Shutdown(void)
 	LM_FreeLightmapBuffers();
 	Mod_FreeAll();
 
-	R_ShutdownImages();         /* Unified manager */
 	R_ShutdownRendererImages(); /* GL implementation */
+	R_ShutdownImages();         /* Unified manager */
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
 	RI_ShutdownContext();

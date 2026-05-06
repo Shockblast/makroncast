@@ -47,8 +47,9 @@ void R_ShutdownImages(void)
 		return;
 
 	Com_Printf("R_ShutdownImages: Releasing unified resource manager\n");
-	// Note: Actual pixel data cleanup is handled by renderer-specific memory islands
-	// or Hunk_Alloc tags. We just clear the management array.
+	
+	/* Makroncast: Actually free the array to avoid leaks on vid_restart */
+	Z_Free(r_images);
 	
 	r_images = NULL;
 	numr_images = 0;

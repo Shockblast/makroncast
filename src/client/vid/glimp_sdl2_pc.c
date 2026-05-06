@@ -49,14 +49,19 @@ GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
 		return false;
 	}
 
-	SDL_GL_GetDrawableSize(window, &width, &height);
-	Com_Printf("GLimp_InitGraphics: Drawable Size: %dx%d\n", width, height);
+	int drawable_w, drawable_h;
+	SDL_GL_GetDrawableSize(window, &drawable_w, &drawable_h);
+	Com_Printf("GLimp_InitGraphics: Window Size: %dx%d | Drawable Size: %dx%d\n", width, height, drawable_w, drawable_h);
 
 	{
 		extern viddef_t viddef;
+		/* 
+		 * Makroncast: Keep logic resolution as requested (320x240 or 640x480).
+		 * The renderer will use R_UpdateCanvas to scale this to the real window.
+		 */
 		viddef.width = width;
 		viddef.height = height;
-		Com_Printf("GLimp_InitGraphics: viddef sync to %dx%d\n", width, height);
+		Com_Printf("GLimp_InitGraphics: viddef fixed to %dx%d for internal scaling\n", width, height);
 	}
 
 	initSuccessful = true;

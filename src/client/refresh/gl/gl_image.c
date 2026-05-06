@@ -1748,6 +1748,12 @@ R_ShutdownRendererImages(void)
 	int i;
 	image_t *image;
 
+	if (gl_raw_texnum)
+	{
+		glDeleteTextures(1, (GLuint *)&gl_raw_texnum);
+		gl_raw_texnum = 0;
+	}
+
 	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
 	{
 		if (!image->registration_sequence)

@@ -63,18 +63,25 @@ void RI_SetVsync(void)
 /*
  * Initializes the OpenGL context.
  */
+static SDL_GLContext gl_ctx = NULL;
+
 int RI_InitContext(void* win)
 {
 	if (!win) return false;
 
-	SDL_GLContext ctx = SDL_GL_CreateContext((SDL_Window*)win);
+	if (gl_ctx) {
+		SDL_GL_DeleteContext(gl_ctx);
+		gl_ctx = NULL;
+	}
 
-	if (!ctx) {
+	gl_ctx = SDL_GL_CreateContext((SDL_Window*)win);
+
+	if (!gl_ctx) {
 		Com_Printf("RI_InitContext: SDL_GL_CreateContext failed: %s\n", SDL_GetError());
 		return false;
 	}
 
-	SDL_GL_MakeCurrent((SDL_Window*)win, ctx);
+	SDL_GL_MakeCurrent((SDL_Window*)win, gl_ctx);
 
 	Com_Printf("PC Native OpenGL context initialized via SDL2 window\n");
 	
@@ -107,6 +114,11 @@ void RI_GetDrawableSize(int* width, int* height)
 void RI_ShutdownContext(void)
 {
 	qGL_ClearTextureMap();
+
+	if (gl_ctx) {
+		SDL_GL_DeleteContext(gl_ctx);
+		gl_ctx = NULL;
+	}
 }
 
 int RI_GetFrameworkVersion(void)
