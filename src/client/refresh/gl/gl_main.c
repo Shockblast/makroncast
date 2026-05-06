@@ -367,6 +367,14 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	tex = Mem_AllocTagged(2 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
 	clr = Mem_AllocTagged(4 * num_particles * 6 * sizeof(GLubyte), TAG_RENDER_TEMP);
 
+	if (!vtx || !tex || !clr)
+	{
+		if (vtx) Z_Free(vtx);
+		if (tex) Z_Free(tex);
+		if (clr) Z_Free(clr);
+		return;
+	}
+
 	unsigned int index_vtx = 0;
 	unsigned int index_tex = 0;
 	unsigned int index_clr = 0;
@@ -489,6 +497,14 @@ R_DrawParticles(void)
 		/* DC: Safe heap allocation for point-based particles */
 		vtx = Mem_AllocTagged(3 * r_newrefdef.num_particles * sizeof(GLfloat), TAG_RENDER_TEMP);
 		clr = Mem_AllocTagged(4 * r_newrefdef.num_particles * sizeof(GLubyte), TAG_RENDER_TEMP);
+
+		if (!vtx || !clr)
+		{
+			if (vtx) Z_Free(vtx);
+			if (clr) Z_Free(clr);
+			glDepthMask(GL_TRUE);
+			return;
+		}
 
 		unsigned int index_vtx = 0;
 		unsigned int index_clr = 0;

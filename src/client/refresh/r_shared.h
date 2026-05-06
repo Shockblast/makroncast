@@ -127,6 +127,7 @@ image_t *R_LoadPicBridge(const char *name, imagetype_t type);
 image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits);
 void R_FreeUnusedImages(void);
+void R_RendererFreeUnusedImages(void);
 void R_ImageList_f(void);
 qboolean R_ImageHasFreeSpace(void);
 

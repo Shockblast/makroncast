@@ -90,6 +90,14 @@ R_RenderDlights(void)
 
 	for (i = 0; i < r_newrefdef.num_dlights; i++, l++)
 	{
+		vec3_t mins, maxs;
+
+		VectorSet(mins, l->origin[0] - l->intensity, l->origin[1] - l->intensity, l->origin[2] - l->intensity);
+		VectorSet(maxs, l->origin[0] + l->intensity, l->origin[1] + l->intensity, l->origin[2] + l->intensity);
+
+		if (R_CullBox(mins, maxs, frustum))
+			continue;
+
 		R_RenderDlight(l);
 	}
 	R_ApplyGLBuffer();

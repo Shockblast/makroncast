@@ -638,7 +638,7 @@ S_FindOrCreateSfx(const char *name)
 	}
 
 	sfx->truename = NULL;
-	strcpy(sfx->name, name);
+	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
 
@@ -672,7 +672,8 @@ S_AliasName(const char *aliasname, const char *truename)
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
-	strcpy(sfx->truename, truename);
+	if (sfx->truename)
+		strcpy(sfx->truename, truename);
 
 	return sfx;
 }

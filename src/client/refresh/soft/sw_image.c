@@ -638,7 +638,7 @@ will be freed.
 ================
 */
 void
-R_FreeUnusedImages (void)
+R_RendererFreeUnusedImages (void)
 {
 	int		i;
 	image_t	*image;

@@ -58,7 +58,7 @@ void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids)
 		{
 			if (tex_map[q2id] != 0)
 			{
-				glDeleteTextures(1, &tex_map[q2id]);
+				(glDeleteTextures)(1, &tex_map[q2id]);
 				tex_map[q2id] = 0;
 				tex_map_count--;
 			}
@@ -73,7 +73,7 @@ void qGL_ClearTextureMap(void)
 	{
 		if (tex_map[i] != 0)
 		{
-			glDeleteTextures(1, &tex_map[i]);
+			(glDeleteTextures)(1, &tex_map[i]);
 			tex_map[i] = 0;
 		}
 	}
@@ -1636,7 +1636,7 @@ RI_RegisterSkin(const char *name)
  * will be freed.
  */
 void
-R_FreeUnusedImages(void)
+R_RendererFreeUnusedImages(void)
 {
 	int i;
 	image_t *image;

@@ -250,11 +250,5 @@ void RE_EndRegistration(void)
 		}
 	}
 
-	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
-	{
-		// should be enough space for load next maps
-		return;
-	}
-
 	R_FreeUnusedImages();
 }

@@ -132,6 +132,11 @@ void R_FreeUnusedImages(void)
 
 	Com_DPrintf("R_FreeUnusedImages: Purging unused image resources\n");
 
+	/* 1. Call renderer-specific cleanup (e.g. glDeleteTextures) FIRST 
+	   while the image metadata is still intact. */
+	R_RendererFreeUnusedImages();
+
+	/* 2. Now clear the management slots for images not used in this sequence */
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
 		if (image->registration_sequence == registration_sequence)
