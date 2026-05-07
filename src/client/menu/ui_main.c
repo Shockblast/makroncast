@@ -379,11 +379,14 @@ void UI_DrawBackground(void) {
 	// 1. Background Selection from script
 	char *bg = menu->bgName ? menu->bgName : uis.fallbackBgName;
 
-	// PRIORITY: If explicit "black" background, draw it first and return
+	// PRIORITY 1: Explicit "black" background (Solid Black)
 	if (bg && !strcmp(bg, "black")) {
 		re.DrawFill(0, 0, viddef.width, viddef.height, 0);
 		return;
 	}
+
+	// PRIORITY 2: Explicit "checkerboard" background (Capture/Dither)
+	qboolean is_checkerboard = bg && !strcmp(bg, "checkerboard");
 
 	// Check for image override (e.g. "pics/menu_bg.pcx")
 	qboolean is_image = bg && (strchr(bg, '/') || strstr(bg, ".pcx"));
@@ -396,13 +399,13 @@ void UI_DrawBackground(void) {
 	// PRIORITY LOGIC
 	if (!is_multiplayer) {
 		// Frozen States (SP / Cinematic)
-		if (!is_image && re.DrawCapturedBackground) {
+		if ((is_checkerboard || !is_image) && re.DrawCapturedBackground) {
 			re.DrawCapturedBackground(0.5f, true);
 			return;
 		}
 	} else {
 		// Live Multiplayer State
-		if (re.DrawLiveDitherOverlay) {
+		if (is_checkerboard && re.DrawLiveDitherOverlay) {
 			re.DrawLiveDitherOverlay();
 		}
 	}
@@ -411,7 +414,7 @@ void UI_DrawBackground(void) {
 	if (bg) {
 		if (is_image) {
 			re.DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
-		} else if (!is_cinematic && !is_multiplayer) {
+		} else if (!is_cinematic && !is_multiplayer && !is_checkerboard) {
 			// Only draw tile if we have no capture and it's not a special state
 			re.DrawTileClear(0, 0, viddef.width, viddef.height, bg);
 		}

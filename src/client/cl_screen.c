@@ -9,6 +9,7 @@
  */
 
 #include "header/client.h"
+#include "menu/header/local.h"
 
 // Renaming original functions to avoid conflicts before including the source
 #define SCR_UpdateScreen         Yamagi_SCR_UpdateScreen
@@ -322,15 +323,31 @@ SCR_UpdateScreen(void)
 				cl.cinematicpalette_active = false;
 			}
 
-			// Sys_DebugPrintf("SCR: Calling SCR_CalcVrect...\n");
 			SCR_CalcVrect();
-
-			/* clear any dirty part of the background */
-			// Sys_DebugPrintf("SCR: Calling SCR_TileClear...\n");
 			SCR_TileClear();
 
-			// Sys_DebugPrintf("SCR: Rendering View...\n");
-			V_RenderView(separation[i]);
+			// Makroncast: Background Capture & Freeze Logic
+			cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
+			qboolean is_multiplayer = (maxclients && maxclients->value > 1);
+			qboolean menu_open = (UI_MenuDepth() > 0);
+			qboolean freeze = (menu_open && !is_multiplayer && !cl.attractloop);
+
+			if (freeze && !uis.needs_capture)
+			{
+				// We have a frozen background, skip 3D render
+				// Note: 2D/UI elements are still drawn later
+			}
+			else
+			{
+				V_RenderView(separation[i]);
+
+				// If we just opened the menu and need to capture, do it after 3D pass
+				if (uis.needs_capture)
+				{
+					CaptureBackground();
+					uis.needs_capture = false;
+				}
+			}
 
 			SCR_DrawStats();
 			SCR_DrawSpeed();

@@ -8,7 +8,7 @@ space y 8
 item_h 2
 space char 7
 
-background black
+background checkerboard
 font conchars
 cursor m_cursor0
 weapon w_railgun.md2

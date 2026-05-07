@@ -9,9 +9,10 @@ space y 2
 item_h 10
 space char 7
 
-background black
+background checkerboard
 font conchars
-cursor "-->"
+cursor m_cursor0
+weapon w_railgun.md2
 
 color normal #0f90eb64
 color active #0f90ff64
@@ -45,8 +46,6 @@ begin dev_maps
     action "7. overdraw + entities"     "map bench_overdraw"
     action "8. npot textures"           "map bench_npot"
     action "9. fog test"                "map bench_fog"
-    blank
-    action "run all benchmarks"         "exec bench_all.cfg"
 end
 
 begin diagnostics
