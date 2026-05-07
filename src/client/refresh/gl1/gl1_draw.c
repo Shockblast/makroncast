@@ -90,10 +90,15 @@ RDraw_CharScaled(int x, int y, int num, float scale)
 
 	scaledSize = 8 * scale;
 
+	// Makroncast: Ensure depth test is off for console/text characters
+	glDisable(GL_DEPTH_TEST);
 	R_UpdateGLBuffer(buf_2d, draw_chars->texnum, 0, 0, 1);
 
 	R_Buffer2DQuad(x, y, x + scaledSize, y + scaledSize,
 		fcol, frow, fcol + size, frow + size);
+	
+	// Apply immediately if not batched to restore state (though buf_2d handles it)
+	// R_ApplyGLBuffer(); 
 }
 
 image_t *
@@ -137,10 +142,17 @@ RDraw_StretchPic(int x, int y, int w, int h, const char *pic)
 		Scrap_Upload();
 	}
 
+	// Makroncast: Flush and disable depth for direct stretch calls (often used for backgrounds)
+	R_ApplyGLBuffer();
+	glDisable(GL_DEPTH_TEST);
+
 	R_UpdateGLBuffer(buf_2d, gl->texnum, 0, 0, 1);
 
 	R_Buffer2DQuad(x, y, x + w, y + h,
 		gl->sl, gl->tl, gl->sh, gl->th);
+	
+	R_ApplyGLBuffer();
+	glEnable(GL_DEPTH_TEST);
 }
 
 void
@@ -169,9 +181,13 @@ RDraw_PicScaled(int x, int y, const char *pic, float factor)
 		return;
 	}
 
+	// Makroncast: Flush the 2D buffer before direct GL calls to preserve order
+	R_ApplyGLBuffer();
+
 	R_Bind(gl->texnum);
 
 	// Makroncast: Force blending for UI elements on PC to respect transparency
+	glDisable(GL_DEPTH_TEST);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -198,6 +214,7 @@ RDraw_PicScaled(int x, int y, const char *pic, float factor)
 
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	glEnable(GL_DEPTH_TEST);
 }
 
 /*
@@ -241,6 +258,10 @@ RDraw_Fill(int x, int y, int w, int h, int c)
 		Com_Error(ERR_FATAL, "%s: bad color", __func__);
 	}
 
+	// Makroncast: Flush the 2D buffer before direct GL calls to preserve order
+	R_ApplyGLBuffer();
+
+	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_TEXTURE_2D);
 
 	color.c = pal_base[c];
@@ -263,6 +284,7 @@ RDraw_Fill(int x, int y, int w, int h, int c)
 
 	glColor4f( 1, 1, 1, 1 );
 	glEnable(GL_TEXTURE_2D);
+	glEnable(GL_DEPTH_TEST);
 }
 
 void

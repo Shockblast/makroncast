@@ -368,6 +368,12 @@ menuSound_t Keybind_Keydown(menuCommon_t *item, int key) {
 
 void UI_DrawBackground(void) {
 	if (menu_depth <= 0) return;
+	
+	// Makroncast: If console is open OR we are in a connecting/loading state (full screen console),
+	// don't draw menu background to avoid covering the console background/output.
+	extern float SCR_GetConsoleHeight(void);
+	if (cls.key_dest == key_console || SCR_GetConsoleHeight() > 0 || cls.state == ca_connecting) return;
+
 	menuFrameWork_t *menu = menu_stack[menu_depth - 1];
 
 	// 1. Background Selection from script

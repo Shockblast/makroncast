@@ -332,24 +332,19 @@ SCR_UpdateScreen(void)
 			// Sys_DebugPrintf("SCR: Rendering View...\n");
 			V_RenderView(separation[i]);
 
-			// Sys_DebugPrintf("SCR: Drawing Stats...\n");
 			SCR_DrawStats();
-			// Sys_DebugPrintf("SCR: Drawing Speed...\n");
 			SCR_DrawSpeed();
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
 			{
-				// Sys_DebugPrintf("SCR: Drawing Layout...\n");
 				SCR_DrawLayout();
 			}
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
 			{
-				// Sys_DebugPrintf("SCR: Drawing Inventory...\n");
 				CL_DrawInventory();
 			}
 
-			// Sys_DebugPrintf("SCR: Drawing Net/Console...\n");
 			SCR_DrawNet();
 			SCR_CheckDrawCenterString();
 
@@ -366,6 +361,7 @@ SCR_UpdateScreen(void)
 
 			SCR_DrawPause();
 
+			// Console MUST be drawn before Menu so Menu is on top
 			SCR_DrawConsole();
 
 			M_Draw();
@@ -469,6 +465,10 @@ SCR_EndLoadingPlaque(void)
 	UI_ForceMenuOff();
 }
 
+float SCR_GetConsoleHeight(void) {
+	return scr_con_current;
+}
+
 // =======================================================================
 // Secure HUD Parser Override
 // =======================================================================
@@ -487,13 +487,6 @@ SCR_DrawLayout(void)
 	{
 		SCR_ExecuteLayoutString(cl.layout);
 	}
-	
-#ifdef RENDERER_GL
-	// PC/Makroncast Fix: Flush the 2D buffer immediately after HUD drawing
-	// so it doesn't end up being drawn on top of the menu in RI_EndFrame.
-	extern void R_ApplyGLBuffer(void);
-	R_ApplyGLBuffer();
-#endif
 }
 
 static qboolean SCR_IsValidPointer(const char *s)

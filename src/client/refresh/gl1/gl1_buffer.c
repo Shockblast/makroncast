@@ -69,6 +69,7 @@ R_ApplyGLBuffer(void)
 	{
 		case buf_2d:
 			vtx_size = 2;
+			glDisable(GL_DEPTH_TEST);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 			break;
@@ -237,6 +238,7 @@ R_ApplyGLBuffer(void)
 	if (gl_buf.type == buf_2d)
 	{
 		glDisable(GL_BLEND);
+		glEnable(GL_DEPTH_TEST);
 	}
 
 	if (texenv_set)
