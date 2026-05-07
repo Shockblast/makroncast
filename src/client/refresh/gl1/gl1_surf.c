@@ -27,6 +27,8 @@
 #include <assert.h>
 
 #include "header/local.h"
+#include "../../../common/header/metrics.h"
+
 
 typedef struct
 {
@@ -213,14 +215,17 @@ R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
 static void
 R_BlendLightmaps(const model_t *currentmodel)
 {
-	int i;
-	msurface_t *surf, *newdrawsurf = 0;
-
 	/* don't bother if we're set to fullbright or multitexture is enabled */
 	if (gl_config.multitexture || r_fullbright->value || !r_worldmodel->lightdata)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_BlendLightmaps");
+	int i;
+
+	msurface_t *surf, *newdrawsurf = 0;
+
 
 	/* don't bother writing Z */
 	glDepthMask(GL_FALSE);
@@ -373,7 +378,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 	glDisable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDepthMask(GL_TRUE);
+	Metrics_End();
 }
+
 
 static void
 R_RenderBrushPoly(msurface_t *fa)
@@ -466,13 +473,17 @@ R_RenderBrushPoly(msurface_t *fa)
  */
 void R_DrawAlphaSurfaces(void)
 {
-	msurface_t *s;
-	float alpha;
-
 	if (!r_alpha_surfaces)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_DrawAlphaSurfaces");
+	msurface_t *s;
+
+	float alpha;
+
+
 
 	/* go back to the world matrix */
 	glLoadMatrixf(r_world_matrix);
@@ -517,8 +528,10 @@ void R_DrawAlphaSurfaces(void)
 	glColor4f(1, 1, 1, 1);
 	glDisable(GL_BLEND);
 
+	Metrics_End();
 	r_alpha_surfaces = NULL;
 }
+
 
 static void
 R_RenderLightmappedPoly(msurface_t *surf)
@@ -580,16 +593,20 @@ R_JoinAreas(lmrect_t *adding, lmrect_t *obj)
 static void
 R_RegenAllLightmaps()
 {
-	static lmrect_t lmchange[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
-	static qboolean altered[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
-
-	int i, lmtex;
-	qboolean pixelstore_set = false;
-
 	if ( !gl_config.multitexture || r_fullbright->value || !gl1_dynamic->value )
 	{
 		return;
 	}
+
+	Metrics_Begin("R_RegenAllLightmaps");
+
+
+	static lmrect_t lmchange[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
+
+	static qboolean altered[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
+
+	int i, lmtex;
+	qboolean pixelstore_set = false;
 
 	if (gl_config.lightmapcopies)
 	{
@@ -727,12 +744,16 @@ dynamic_surf:
 	{
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	}
+	Metrics_End();
 }
+
 
 static void
 R_DrawTextureChains(void)
 {
+	Metrics_Begin("R_DrawTextureChains");
 	int i;
+
 	msurface_t *s;
 	image_t *image;
 
@@ -1202,8 +1223,6 @@ R_GetBrushesLighting(void)
 void
 R_DrawWorld(void)
 {
-	entity_t ent;
-
 	if (!r_drawworld->value)
 	{
 		return;
@@ -1213,6 +1232,11 @@ R_DrawWorld(void)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_DrawWorld");
+	entity_t ent;
+
+
 
 	VectorCopy(r_newrefdef.vieworg, modelorg);
 
@@ -1233,7 +1257,9 @@ R_DrawWorld(void)
 	R_BlendLightmaps(r_worldmodel);
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
+	Metrics_End();
 }
+
 
 /*
  * Mark the leaves and nodes that are
@@ -1242,13 +1268,6 @@ R_DrawWorld(void)
 void
 R_MarkLeaves(void)
 {
-	const byte *vis;
-	YQ2_ALIGNAS_TYPE(int) byte fatvis[MAX_MAP_LEAFS / 8];
-	mnode_t *node;
-	int i, c;
-	mleaf_t *leaf;
-	int cluster;
-
 	if ((r_oldviewcluster == r_viewcluster) &&
 		(r_oldviewcluster2 == r_viewcluster2) &&
 		!r_novis->value &&
@@ -1263,6 +1282,16 @@ R_MarkLeaves(void)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_MarkLeaves");
+	const byte *vis;
+	YQ2_ALIGNAS_TYPE(int) byte fatvis[MAX_MAP_LEAFS / 8];
+	mnode_t *node;
+	int i, c;
+	mleaf_t *leaf;
+	int cluster;
+
+
 
 	r_visframecount++;
 	r_oldviewcluster = r_viewcluster;
@@ -1329,4 +1358,6 @@ R_MarkLeaves(void)
 			while (node);
 		}
 	}
+	Metrics_End();
 }
+

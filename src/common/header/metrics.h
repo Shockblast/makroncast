@@ -14,7 +14,6 @@
 #include "shared.h"
 
 // Toggle this to enable/disable metrics globally
-// Toggle this to enable/disable metrics globally
 #define ENABLE_METRICS 1
 
 #ifdef ENABLE_METRICS
@@ -22,6 +21,7 @@
 	void _Metrics_End(void);
 	
 	void Metrics_Init(void);
+	void Metrics_Reset(void);
 	void Metrics_StartFrame(void);
 	void Metrics_EndFrame(void);
 
@@ -51,6 +51,8 @@ typedef struct {
 } metric_display_t;
 
 extern cvar_t *cl_stats_metrics;
+extern cvar_t *cl_stats_mem;
+extern cvar_t *cl_metrics_threshold;
 int Metrics_GetCount(void);
 const metric_display_t* Metrics_GetDisplay(int index);
 qboolean Metrics_Enabled(void);

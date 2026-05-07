@@ -25,6 +25,8 @@
  */
 
 #include "header/local.h"
+#include "../../../common/header/metrics.h"
+
 
 #define NUM_BEAM_SEGS 6
 
@@ -256,6 +258,9 @@ void R_DrawEntitiesOnList(qboolean translucent)
 		return;
 	}
 
+	Metrics_Begin(translucent ? "R_DrawEntitiesOnList(T)" : "R_DrawEntitiesOnList(O)");
+
+
 	if (!translucent)
 	{
 		/* draw non-transparent first */
@@ -351,7 +356,10 @@ void R_DrawEntitiesOnList(qboolean translucent)
 		glDepthMask(GL_TRUE); /* back to writing */
 		R_EnableMultitexture(false);
 	}
+
+	Metrics_End();
 }
+
 
 void
 R_DrawParticles2(int num_particles, const particle_t particles[],
@@ -481,13 +489,15 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 void
 R_DrawParticles(void)
 {
-	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
-	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
-
 	if (r_newrefdef.num_particles <= 0) /* avoiding VLA with no size and vertexes built on it */
 	{
 		return;
 	}
+
+	Metrics_Begin("R_DrawParticles");
+
+	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
+	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
 	if (gl_config.pointparameters && !(stereo_split_tb || stereo_split_lr))
 	{
@@ -507,6 +517,7 @@ R_DrawParticles(void)
 			if (vtx) Z_Free(vtx);
 			if (clr) Z_Free(clr);
 			glDepthMask(GL_TRUE);
+			Metrics_End();
 			return;
 		}
 
@@ -556,7 +567,9 @@ R_DrawParticles(void)
 		R_DrawParticles2(r_newrefdef.num_particles,
 				r_newrefdef.particles, pal_base);
 	}
+	Metrics_End();
 }
+
 
 void
 R_PolyBlend(void)
@@ -945,7 +958,7 @@ R_SetGL2D(void)
 static void
 R_RenderView(refdef_t *fd)
 {
-	Metrics_Begin("R_RenderView");
+
 	if ((gl_state.stereo_mode != STEREO_MODE_NONE) && gl_state.camera_separation) {
 
 		qboolean drawing_left_eye = gl_state.camera_separation < 0;
@@ -1072,7 +1085,9 @@ R_RenderView(refdef_t *fd)
 		return;
 	}
 
+	Metrics_Begin("R_RenderView");
 	r_newrefdef = *fd;
+
 
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 	{
@@ -1141,7 +1156,9 @@ R_RenderView(refdef_t *fd)
 		default:
 			break;
 	}
+	Metrics_End();
 }
+
 
 enum opengl_special_buffer_modes
 GL_GetSpecialBufferModeForStereoMode(enum stereo_modes stereo_mode) {
@@ -1198,9 +1215,8 @@ R_SetLightLevel(entity_t *currententity)
 			r_lightlevel->value = 150 * shadelight[2];
 		}
 	}
-
-	Metrics_End(); // R_RenderView
 }
+
 
 static void
 RI_RenderFrame(refdef_t *fd)

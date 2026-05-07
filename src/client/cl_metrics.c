@@ -76,12 +76,12 @@ void SCR_DrawMetricsOverlay(void)
 
 		if (m->count > 1)
 		{
-			snprintf(buf, sizeof(buf), "%-16s: %6.3f (%u)",
+			snprintf(buf, sizeof(buf), "%-16s: %7.4f (%u)",
 					m->name, m->total_time_ms, (unsigned)m->count);
 		}
 		else
 		{
-			snprintf(buf, sizeof(buf), "%-16s: %6.3f (%u)",
+			snprintf(buf, sizeof(buf), "%-16s: %7.4f (%u)",
 					m->name, m->total_time_ms, (unsigned)m->count);
 		}
 		DrawStringScaled(x, y, buf, scale);

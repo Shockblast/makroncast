@@ -66,9 +66,6 @@ void CL_ClearState(void)
 	CL_ClearState_Original();
 }
 
-cvar_t *cl_stats_metrics;
-cvar_t *cl_stats_mem;
-
 /*
 ** CL_InitLocal
 ** Persistent state allocation.

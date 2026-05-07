@@ -314,6 +314,8 @@ Qcommon_Init(int argc, char **argv)
 	Key_Init();
 #endif
 
+	Metrics_Init();
+
 	/* we need to add the early commands twice, because
 	   a basedir or cddir needs to be set before execing
 	   config files, but we want other parms to override
@@ -423,7 +425,9 @@ Qcommon_Init(int argc, char **argv)
 static void
 Qcommon_Frame(int usec)
 {
+	Metrics_StartFrame();
 	// Used for the dedicated server console.
+
 	char *s;
 
 	// Statistics.
@@ -713,12 +717,16 @@ Qcommon_Frame(int usec)
 	if (renderframe) {
 		renderdelta = 0;
 	}
+	Metrics_EndFrame();
 }
+
 #else
 static void
 Qcommon_Frame(int usec)
 {
+	Metrics_StartFrame();
 	// For the dedicated server terminal console.
+
 	char *s;
 
 	// Target packetframerate.

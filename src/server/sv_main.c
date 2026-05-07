@@ -12,11 +12,13 @@
 
 // Redefine to allow capturing the core implementation if needed
 #define SV_PrepWorldFrame SV_PrepWorldFrame_Original
+#define SV_Frame SV_Frame_Original
 
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_main.c"
 
 #undef SV_PrepWorldFrame
+#undef SV_Frame
 
 /*
 =====================================================================
@@ -25,6 +27,13 @@ DREAMCAST SPECIFIC OVERRIDES
 
 =====================================================================
 */
+
+void SV_Frame(int usec)
+{
+	Metrics_Begin("SV_Frame");
+	SV_Frame_Original(usec);
+	Metrics_End();
+}
 
 /*
  * Optimized version of SV_PrepWorldFrame for Dreamcast.
