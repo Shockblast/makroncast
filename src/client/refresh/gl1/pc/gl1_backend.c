@@ -22,8 +22,97 @@ void RI_EndRegistration(void)
 void RI_EndFrame(void)
 {
 	extern void R_SetGL2D(void);
+	extern void RI_GetDrawableSize(int *width, int *height);
+	int win_w, win_h;
+
+	// DEBUG: Verify if this specific function is called!
+	Com_DPrintf("MAKRONCAST: Executing PC gl1_backend RI_EndFrame!\n");
+
 	R_SetGL2D();       // Reset to 2D ortho mode with correct viddef dimensions
 	R_ApplyGLBuffer(); // Ensure all 2D/UI elements are drawn before swapping
+
+	// ==========================================
+	// MAKRONCAST RETRO UPSCALING (PC ONLY)
+	// ==========================================
+	// The game has rendered 3D and UI to the bottom-left corner at viddef.width/height.
+	// We capture it and stretch it to the physical window (Letterboxed/Pillarboxed).
+	
+	extern SDL_Window* window;
+	if (window)
+		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
+	else {
+		win_w = viddef.width;
+		win_h = viddef.height;
+	}
+
+	// We use a massive hardcoded ID so we never collide with Q2's loaded textures
+	// even if the engine purges and reloads textures during map changes.
+	extern qboolean retro_tex_init;
+	
+	extern void glActiveTexture(GLenum texture);
+	extern void glClientActiveTexture(GLenum texture);
+	glActiveTexture(GL_TEXTURE0);
+	glClientActiveTexture(GL_TEXTURE0);
+
+	R_Bind(999999);
+
+	if (!retro_tex_init) {
+		// 1024x1024 is plenty for retro resolutions and saves VRAM
+		// Initialize with black to avoid white flash on first frame
+		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
+		if (black) {
+			memset(black, 0, 1024 * 1024 * 3);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
+			Z_Free(black);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+		}
+		
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		retro_tex_init = true;
+	}
+
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, viddef.width, viddef.height);
+
+	// Setup full window viewport and clear it
+	glViewport(0, 0, win_w, win_h);
+	
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); // FORCE COLOR WRITES!
+	glDisable(GL_SCISSOR_TEST); // DISABLE SCISSOR BEFORE CLEARING!
+
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(-1, 1, -1, 1, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+
+	glEnable(GL_TEXTURE_2D);
+	
+	float target_aspect = (float)viddef.width / (float)viddef.height;
+	float win_aspect = (float)win_w / (float)win_h;
+	float scale_x = 1.0f, scale_y = 1.0f;
+	
+	if (win_aspect > target_aspect) {
+		scale_x = target_aspect / win_aspect; // Pillarbox
+	} else {
+		scale_y = win_aspect / target_aspect; // Letterbox
+	}
+
+	float su = (float)viddef.width / 1024.0f;
+	float tv = (float)viddef.height / 1024.0f;
+
+	glBegin(GL_QUADS);
+	glTexCoord2f(0,  0);  glVertex2f(-scale_x, -scale_y);
+	glTexCoord2f(su, 0);  glVertex2f( scale_x, -scale_y);
+	glTexCoord2f(su, tv); glVertex2f( scale_x,  scale_y);
+	glTexCoord2f(0,  tv); glVertex2f(-scale_x,  scale_y);
+	glEnd();
+	// ==========================================
+
 	GLimp_EndFrame();
 	frame_active = false;
 }
@@ -96,11 +185,24 @@ int RI_InitContext(void* win)
  */
 void RI_GetDrawableSize(int* width, int* height)
 {
+	extern int target_w, target_h;
 	extern SDL_Window* window;
-	if (window)
-		SDL_GL_GetDrawableSize(window, width, height);
-	else
-	{
+	
+	int win_w = 640, win_h = 480;
+	if (window) {
+		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
+	}
+
+	// MAKRONCAST: Dynamically calculate widescreen retro resolution!
+	// If the user resizes the window, the engine asks for the size here.
+	// We calculate the physical aspect ratio and adjust target_w to match it.
+	if (target_h > 0 && win_h > 0) {
+		float aspect = (float)win_w / (float)win_h;
+		target_w = (int)(target_h * aspect); // Update global for RI_EndFrame
+		
+		*width = target_w;
+		*height = target_h;
+	} else {
 		*width = 640;
 		*height = 480;
 	}
@@ -111,8 +213,11 @@ void RI_GetDrawableSize(int* width, int* height)
  */
 
 
+qboolean retro_tex_init = false;
+
 void RI_ShutdownContext(void)
 {
+	retro_tex_init = false; // MAKRONCAST: Force recreation of retro scaling texture on restart
 	qGL_ClearTextureMap();
 
 	if (gl_ctx) {

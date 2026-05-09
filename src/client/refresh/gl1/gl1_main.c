@@ -743,61 +743,6 @@ R_SetPerspective(GLdouble fovy)
 	glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
 }
 
-static int canvas_x, canvas_y, canvas_w, canvas_h;
-
-extern void RI_GetDrawableSize(int *width, int *height);
-
-void R_UpdateCanvas(void)
-{
-	int drawable_w, drawable_h;
-
-	// Obtain actual physical resolution (e.g. 640x480 on DC)
-	RI_GetDrawableSize(&drawable_w, &drawable_h);
-
-	if (drawable_w <= 0 || drawable_h <= 0)
-		return;
-
-	float target_aspect = (float)viddef.width / (float)viddef.height;
-	float window_aspect = (float)drawable_w / (float)drawable_h;
-
-	// Use a small epsilon to avoid precision issues
-	if (window_aspect > target_aspect + 0.01f)
-	{
-		// Pillarbox (Physical screen is wider than logic)
-		canvas_h = drawable_h;
-		canvas_w = (int)(canvas_h * target_aspect);
-		canvas_x = (drawable_w - canvas_w) / 2;
-		canvas_y = 0;
-	}
-	else if (window_aspect < target_aspect - 0.01f)
-	{
-		// Letterbox (Physical screen is taller than logic)
-		canvas_w = drawable_w;
-		canvas_h = (int)(canvas_w / target_aspect);
-		canvas_x = 0;
-		canvas_y = (drawable_h - canvas_h) / 2;
-	}
-	else
-	{
-		// Perfect fit (Standard for DC: 320x240 logic on 640x480 physical)
-		canvas_w = drawable_w;
-		canvas_h = drawable_h;
-		canvas_x = 0;
-		canvas_y = 0;
-	}
-
-	Com_DPrintf("R_UpdateCanvas: Logic %dx%d -> Physical %dx%d (Canvas: %dx%d at %d,%d)\n",
-		viddef.width, viddef.height, drawable_w, drawable_h, canvas_w, canvas_h, canvas_x, canvas_y);
-}
-
-void R_SetScaledViewport(int x, int y, int w, int h)
-{
-	int vx = canvas_x + x * canvas_w / viddef.width;
-	int vh = h * canvas_h / viddef.height;
-	int vy = canvas_y + (viddef.height - (y + h)) * canvas_h / viddef.height;
-	int vw = w * canvas_w / viddef.width;
-	glViewport(vx, vy, vw, vh);
-}
 
 void
 R_SetupGL(void)
@@ -805,11 +750,10 @@ R_SetupGL(void)
 	int x, x2, y2, y, w, h;
 
 	/* set up viewport */
-	x = canvas_x + floor(r_newrefdef.x * canvas_w / (float)viddef.width);
-	x2 = canvas_x + ceil((r_newrefdef.x + r_newrefdef.width) * canvas_w / (float)viddef.width);
-	y = (canvas_y + canvas_h) - floor(r_newrefdef.y * canvas_h / (float)viddef.height);
-	y2 = (canvas_y + canvas_h) -
-			  ceil((r_newrefdef.y + r_newrefdef.height) * canvas_h / (float)viddef.height);
+	x = r_newrefdef.x;
+	x2 = r_newrefdef.x + r_newrefdef.width;
+	y = (viddef.height - r_newrefdef.y);
+	y2 = (viddef.height - (r_newrefdef.y + r_newrefdef.height));
 
 	w = x2 - x;
 	h = y - y2;
@@ -820,12 +764,12 @@ R_SetupGL(void)
 
 	if(stereo_split_lr) {
 		w = w / 2;
-		x = drawing_left_eye ? (x / 2) : (x + viddef.width) / 2; // FIXME: stereo might need adjustment for canvas
+		x = drawing_left_eye ? (x / 2) : (x + viddef.width) / 2;
 	}
 
 	if(stereo_split_tb) {
 		h = h / 2;
-		y2 = drawing_left_eye ? (y2 + viddef.height) / 2 : (y2 / 2); // FIXME: stereo might need adjustment for canvas
+		y2 = drawing_left_eye ? (y2 + viddef.height) / 2 : (y2 / 2);
 	}
 
 	glViewport(x, y2, w, h);
@@ -908,6 +852,8 @@ R_Clear(void)
 	glDepthRange(gldepthmin, gldepthmax);
 	// Sys_DebugPrintf("    Exiting R_Clear\n");
 }
+extern void GLimp_EndFrame(void);
+
 
 void
 R_Flash(void)
@@ -939,7 +885,7 @@ R_SetGL2D(void)
 		y = drawing_left_eye ? h : 0;
 	}
 
-	R_SetScaledViewport(x, y, w, h);
+	glViewport(x, y, w, h);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
 	glOrtho(0, viddef.width, viddef.height, 0, -99999, 99999);
@@ -1218,21 +1164,24 @@ R_SetLightLevel(entity_t *currententity)
 }
 
 
+
+
 static void
 RI_RenderFrame(refdef_t *fd)
 {
 	Metrics_Begin("RI_RenderFrame");
-	//Sys_DebugPrintf("Entering RI_RenderFrame\n");
+	
 	R_ApplyGLBuffer();	// menu rendering when needed
-	//Sys_DebugPrintf("  Calling R_RenderView...\n");
 	R_RenderView(fd);
-	//Sys_DebugPrintf("  Calling R_SetLightLevel...\n");
+
 	R_SetLightLevel (NULL);
-	//Sys_DebugPrintf("  Calling R_SetGL2D...\n");
-	R_SetGL2D();
-	//Sys_DebugPrintf("Exiting RI_RenderFrame\n");
+
 	Metrics_End();
 }
+
+// MAKRONCAST: Global retro resolution tracking
+int target_w = 640;
+int target_h = 480;
 
 /*
  * Changes the video mode
@@ -1240,59 +1189,38 @@ RI_RenderFrame(refdef_t *fd)
 static int
 SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 {
+	int physical_w, physical_h;
+	float target_aspect, current_aspect;
+
 	Com_Printf("Setting mode %d:", mode);
 
-	/* 
-	 * Makroncast: Force Dreamcast-spec resolutions.
-	 * 0/Default -> 320x240
-	 * 1+ -> 640x480
-	 */
-	if (mode <= 0)
-	{
-		*pwidth = 320;
-		*pheight = 240;
-	}
-	else
-	{
-		*pwidth = 640;
-		*pheight = 480;
+	// Get the actual intended physical resolution from the engine
+	ri.Vid_GetModeInfo(&physical_w, &physical_h, mode);
+	
+	// Determine logical retro resolution HEIGHT
+	if (mode <= 0) {
+		target_h = 240;
+	} else {
+		target_h = 480;
 	}
 
-	Com_Printf(" Forced to %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
+	// Calculate target_w based on the physical aspect ratio to support Widescreen!
+	float aspect = (float)physical_w / (float)physical_h;
+	target_w = (int)(target_h * aspect);
 
-	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
-	{
+	// Initialize graphics with physical resolution
+	*pwidth = physical_w;
+	*pheight = physical_h;
+
+	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight)) {
 		return rserr_invalid_mode;
 	}
 
-	/* This is totaly obscure: For some strange reasons the renderer
-	   maintains two(!) repesentations of the resolution. One comes
-	   from the client and is saved in r_newrefdef. The other one
-	   is determined here and saved in vid. Several calculations take
-	   both representations into account.
-
-	   The values will always be the same. The GLimp_InitGraphics()
-	   call above communicates the requested resolution to the client
-	   where it ends up in the vid subsystem and the vid system writes
-	   it into r_newrefdef.
-
-	   We can't avoid the client roundtrip, because we can get the
-	   real size of the drawable (which can differ from the resolution
-	   due to high dpi awareness) only after the render context was
-	   created by GLimp_InitGraphics() and need to communicate it
-	   somehow to the client. So we just overwrite the values saved
-	   in vid with a call to RI_GetDrawableSize(), just like the
-	   client does. This makes sure that both values are the same
-	   and everything is okay.
-
-	   We also need to take the special case fullscreen window into
-	   account. With the fullscreen windows we cannot use the
-	   drawable size, it would scale all cases to the size of the
-	   window. Instead use the drawable size when the user wants
-	   native resolution (the fullscreen window fills the screen)
-	   and use the requested resolution in all other cases. */
-	/* Dreamcast: High DPI awareness is not relevant here.
-	   Standard resolution is handled by Vid_GetModeInfo. */
+	// MAKRONCAST: Force engine logic to Retro Resolution!
+	*pwidth = target_w;
+	*pheight = target_h;
+	viddef.width = target_w;
+	viddef.height = target_h;
 
 	return rserr_ok;
 }
@@ -1484,15 +1412,17 @@ RI_Shutdown(void)
 	GL_Shutdown();
 }
 
-void
-RI_BeginFrame(float camera_separation)
+extern void RI_CaptureFrame(void);
+extern void R_DrawRetroFrame(void);
+
+void RI_BeginFrame(float camera_separation)
 {
 	RI_PlatformBeginFrame();
 	gl_state.camera_separation = camera_separation;
 
-	R_UpdateCanvas();
-
 	// Clear the entire window (including black bars)
+	glViewport(0, 0, viddef.width, viddef.height);
+	glDisable(GL_SCISSOR_TEST); // Ensure we clear EVERYTHING
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
 
@@ -1735,6 +1665,13 @@ RI_EndWorldRenderpass
 static qboolean
 RI_EndWorldRenderpass( void )
 {
+	/* MAKRONCAST: Restore 2D ortho mode after the 3D world pass.
+	 * R_SetupGL() leaves the GL state with a perspective frustum
+	 * and a 3D viewport active. Without this reset, HUD elements
+	 * drawn afterwards (SCR_DrawStats, SCR_DrawLayout, SCR_DrawConsole)
+	 * get projected into world space and appear at map origin (0,0,0).
+	 */
+	R_SetGL2D();
 	return true;
 }
 
@@ -1782,6 +1719,17 @@ GetRefAPI(refimport_t imp)
 	re.BeginFrame = RI_BeginFrame;
 	re.EndWorldRenderpass = RI_EndWorldRenderpass;
 	re.EndFrame = RI_EndFrame;
+	
+	/* Makroncast Native Extensions */
+	extern void R_DrawCapturedBackground(float alpha, qboolean blur);
+	extern void R_DrawLiveDitherOverlay(void);
+	extern void RI_CaptureBackground(void);
+	extern void RI_CaptureBackground_Cleanup(void);
+
+	re.DrawCapturedBackground = R_DrawCapturedBackground;
+	re.DrawLiveDitherOverlay = R_DrawLiveDitherOverlay;
+	re.CaptureBackground = RI_CaptureBackground;
+	re.CaptureBackground_Cleanup = RI_CaptureBackground_Cleanup;
 
     // Tell the client that we're unsing the
 	// new renderer restart API.

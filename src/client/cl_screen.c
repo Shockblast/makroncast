@@ -19,6 +19,7 @@
 #define SCR_BeginLoadingPlaque   Yamagi_SCR_BeginLoadingPlaque
 #define SCR_EndLoadingPlaque     Yamagi_SCR_EndLoadingPlaque
 #define SCR_DrawLayout           Yamagi_SCR_DrawLayout
+#define SCR_DrawCrosshair        Yamagi_SCR_DrawCrosshair
 
 // Forward declarations for the renamed Yamagi functions
 void Yamagi_SCR_UpdateScreen(void);
@@ -28,6 +29,7 @@ static void Yamagi_SCR_ExecuteLayoutString(char *s);
 void Yamagi_SCR_BeginLoadingPlaque(void);
 void Yamagi_SCR_EndLoadingPlaque(void);
 static void Yamagi_SCR_DrawLayout(void);
+static void Yamagi_SCR_DrawCrosshair(void);
 
 // including the original source below.
 
@@ -42,6 +44,18 @@ static void Yamagi_SCR_DrawLayout(void);
 #undef SCR_BeginLoadingPlaque
 #undef SCR_EndLoadingPlaque
 #undef SCR_DrawLayout
+#undef SCR_DrawCrosshair
+
+/*
+ * No-op override: suppresses the upstream call from V_RenderView, which
+ * happens while the 3D perspective matrix is active (crosshair would be
+ * projected into world space). The real draw happens in SCR_UpdateScreen
+ * after R_EndWorldRenderpass() restores 2D ortho mode.
+ */
+void
+SCR_DrawCrosshair(void)
+{
+}
 
 // =======================================================================
 // Makroncast Optimized Implementations
@@ -348,6 +362,13 @@ SCR_UpdateScreen(void)
 					uis.needs_capture = false;
 				}
 			}
+
+			// MAKRONCAST: Reset to 2D mode before drawing HUD elements
+			R_EndWorldRenderpass();
+
+			// Draw crosshair in 2D mode. The upstream call in V_RenderView
+			// is suppressed by our SCR_DrawCrosshair no-op override above.
+			Yamagi_SCR_DrawCrosshair();
 
 			SCR_DrawStats();
 			SCR_DrawSpeed();

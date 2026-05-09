@@ -44,8 +44,6 @@ void RDraw_ResetCinematicTrackers(void)
 extern qboolean scrap_dirty;
 void Scrap_Upload(void);
 
-
-
 void
 Draw_InitLocal(void)
 {
@@ -59,10 +57,36 @@ Draw_InitLocal(void)
 }
 
 /*
- * Draws one 8*8 graphics character with 0 being transparent.
- * It can be clipped to the top of the screen to allow the console to be
- * smoothly scrolled off.
- */
+==============================================================================
+
+BARS AND BOXES
+
+==============================================================================
+*/
+
+image_t *
+RDraw_FindPic(const char *name)
+{
+	return R_FindPic(name, (findimage_t)R_FindImage);
+}
+
+void
+RDraw_GetPicSize(int *w, int *h, const char *pic)
+{
+	const image_t *gl;
+
+	gl = R_FindPic(pic, (findimage_t)R_FindImage);
+
+	if (!gl)
+	{
+		*w = *h = -1;
+		return;
+	}
+
+	*w = gl->width;
+	*h = gl->height;
+}
+
 void
 RDraw_CharScaled(int x, int y, int num, float scale)
 {
@@ -96,32 +120,6 @@ RDraw_CharScaled(int x, int y, int num, float scale)
 
 	R_Buffer2DQuad(x, y, x + scaledSize, y + scaledSize,
 		fcol, frow, fcol + size, frow + size);
-	
-	// Apply immediately if not batched to restore state (though buf_2d handles it)
-	// R_ApplyGLBuffer(); 
-}
-
-image_t *
-RDraw_FindPic(const char *name)
-{
-	return R_FindPic(name, (findimage_t)R_FindImage);
-}
-
-void
-RDraw_GetPicSize(int *w, int *h, const char *pic)
-{
-	const image_t *gl;
-
-	gl = R_FindPic(pic, (findimage_t)R_FindImage);
-
-	if (!gl)
-	{
-		*w = *h = -1;
-		return;
-	}
-
-	*w = gl->width;
-	*h = gl->height;
 }
 
 void
@@ -217,11 +215,6 @@ RDraw_PicScaled(int x, int y, const char *pic, float factor)
 	glEnable(GL_DEPTH_TEST);
 }
 
-/*
- * This repeats a 64*64 tile graphic to fill
- * the screen around a sized down
- * refresh window.
- */
 void
 RDraw_TileClear(int x, int y, int w, int h, const char *pic)
 {
@@ -241,9 +234,6 @@ RDraw_TileClear(int x, int y, int w, int h, const char *pic)
 		( x + w ) / 64.0, ( y + h ) / 64.0);
 }
 
-/*
- * Fills a box of pixels with a single color
- */
 void
 RDraw_Fill(int x, int y, int w, int h, int c)
 {
@@ -337,7 +327,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	sw = NextPOT(cols);
 	sh = NextPOT(rows);
 
-	// CPU decode paletted videos to allow glTexSubImage2D
 #ifdef PLATFORM_PC
 	if (bits == 8)
 	{
@@ -370,24 +359,17 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 #else
 	if (gl_config.palettedtexture && bits == 8)
 	{
-		// -----------------------------------------------------------------
-		// CINEMATIC FAST PATH: Native 8-bit Paletted Textures
-		// Optimized for Dreamcast: No CPU conversion, data moved via SQ.
-		// -----------------------------------------------------------------
 		if (!vid_buffer_indexed)
 		{
 			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512, TAG_CINEMATIC);
 			if (!vid_buffer_indexed) return;
 		}
 
-		// Copy rows efficiently to a POT buffer
 		for (int y = 0; y < rows; y++)
 		{
 			Mem_Copy(vid_buffer_indexed + y * sw, data + y * cols, cols);
 		}
 
-		// Ensure the cinematic uses the correct palette (it might change every frame)
-		// CRITICAL: Call this BEFORE uploading pixel data.
 		extern uint32_t pal_current_rgba[256];
 		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_current_rgba);
 
@@ -401,7 +383,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 #endif
 	else if (bits == 16)
 	{
-		// Libdreamroq RGB565 hardware-native upload
 		if (cols == draw_last_16_w && rows == draw_last_16_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
 		} else {
@@ -412,13 +393,11 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	}
 	else
 	{
-		// Fallback for 32-bit
 		glTexImage2D(GL_TEXTURE_2D, 0, bits == 32 ? gl_tex_solid_format : GL_RGBA, 
 					cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 		sw = cols; sh = rows;
 	}
 
-	// Linear filter for videos
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
@@ -441,5 +420,119 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	glDisableClientState(GL_VERTEX_ARRAY);
 	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 
+	glEnable(GL_DEPTH_TEST);
+}
+
+/*
+==============================================================================
+
+MAKRONCAST: BACKBUFFER CAPTURE AND RETRO EFFECTS
+
+==============================================================================
+*/
+
+void RI_CaptureBackground(void)
+{
+	extern qboolean capture_tex_init;
+
+	extern void glActiveTexture(GLenum texture);
+	extern void glClientActiveTexture(GLenum texture);
+	glActiveTexture(GL_TEXTURE0);
+	glClientActiveTexture(GL_TEXTURE0);
+
+	R_Bind(999998);
+	
+	if (viddef.width > 0 && viddef.height > 0)
+		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, viddef.width, viddef.height);
+}
+
+qboolean capture_tex_init = false;
+
+void RI_CaptureBackground_Cleanup(void)
+{
+	capture_tex_init = false;
+}
+
+static uint32_t dither_texnum = 0;
+
+static void CreateDitherTexture(void)
+{
+	static qboolean dither_init = false;
+	if (dither_init) return;
+
+	dither_texnum = 999997;
+	R_Bind(dither_texnum);
+
+	byte data[4*4];
+	for(int i=0; i<16; i++) data[i] = ( (i+i/4)%2 == 0 ) ? 255 : 200;
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 4, 4, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, data);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	dither_init = true;
+}
+
+void R_DrawLiveDitherOverlay(void)
+{
+	CreateDitherTexture();
+	R_Bind(dither_texnum);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ZERO, GL_SRC_COLOR); 
+
+	float tc_w = (float)viddef.width / 4.0f;
+	float tc_h = (float)viddef.height / 4.0f;
+
+	glBegin(GL_QUADS);
+	glTexCoord2f(0, 0); glVertex2f(0, 0);
+	glTexCoord2f(tc_w, 0); glVertex2f(viddef.width, 0);
+	glTexCoord2f(tc_w, tc_h); glVertex2f(viddef.width, viddef.height);
+	glTexCoord2f(0, tc_h); glVertex2f(0, viddef.height);
+	glEnd();
+
+	glDisable(GL_BLEND);
+}
+
+void R_DrawCapturedBackground(float alpha, qboolean dither)
+{
+	extern qboolean capture_tex_init;
+	R_ApplyGLBuffer();
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND); 
+	
+	R_Bind(999998);
+
+	if (!capture_tex_init) {
+		// Create a temporary black buffer to initialize the texture
+		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
+		if (black) {
+			memset(black, 0, 1024 * 1024 * 3);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
+			Z_Free(black);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+		}
+		
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		capture_tex_init = true;
+	}
+
+	glColor4f(alpha, alpha, alpha, 1.0f);
+	
+	float su = (float)viddef.width / 1024.0f;
+	float sv = (float)viddef.height / 1024.0f;
+
+	glBegin(GL_QUADS);
+	glTexCoord2f(0, sv); glVertex2f(0, 0);
+	glTexCoord2f(su, sv); glVertex2f(viddef.width, 0);
+	glTexCoord2f(su, 0); glVertex2f(viddef.width, viddef.height);
+	glTexCoord2f(0, 0); glVertex2f(0, viddef.height);
+	glEnd();
+
+	if (dither) R_DrawLiveDitherOverlay();
+
+	glColor4f(1, 1, 1, 1);
 	glEnable(GL_DEPTH_TEST);
 }
