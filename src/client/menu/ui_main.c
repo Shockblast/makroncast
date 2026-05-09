@@ -398,16 +398,21 @@ void UI_DrawBackground(void) {
 
 	// PRIORITY LOGIC
 	if (!is_multiplayer) {
-		// Frozen States (SP / Cinematic)
-		if ((is_checkerboard || !is_image) && re.DrawCapturedBackground) {
-			re.DrawCapturedBackground(0.5f, true);
-			return;
+		if (cls.state != ca_active) {
+			// No map loaded: no valid capture exists — draw solid black.
+			// This fixes residual frames in soft renderer and console ghost in GL.
+			re.DrawFill(0, 0, viddef.width, viddef.height, 0);
 		}
+		// Map loaded (SP/freeze): SCR_UpdateScreen already drew the captured
+		// frame + dither before the HUD. Just return so the menu draws on top.
+		return;
 	} else {
-		// Live Multiplayer State
-		if (is_checkerboard && re.DrawLiveDitherOverlay) {
+		// Live Multiplayer State: apply dither overlay on top of live frame + HUD.
+		// R_ApplyGLBuffer() in SCR_UpdateScreen already flushed buffered HUD text.
+		if (re.DrawLiveDitherOverlay) {
 			re.DrawLiveDitherOverlay();
 		}
+		return;
 	}
 
 	// FALLBACK / EXPLICIT DRAWING

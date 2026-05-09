@@ -345,63 +345,91 @@ SCR_UpdateScreen(void)
 			qboolean is_multiplayer = (maxclients && maxclients->value > 1);
 			qboolean menu_open = (UI_MenuDepth() > 0);
 			qboolean freeze = (menu_open && !is_multiplayer && !cl.attractloop);
+			// hud_visible: draw HUD only when NOT frozen (frozen frames use baked capture)
+			qboolean hud_visible = !freeze || uis.needs_capture;
 
 			if (freeze && !uis.needs_capture)
 			{
-				// We have a frozen background, skip 3D render
-				// Note: 2D/UI elements are still drawn later
+				// Frozen SP: show the full captured frame (3D+HUD baked) + dither.
+				// Only if a map is loaded; otherwise UI_DrawBackground draws black.
+				R_EndWorldRenderpass();
+				if (cls.state == ca_active)
+					Draw_CapturedBackground(0.5f, true);
 			}
 			else
 			{
 				V_RenderView(separation[i]);
 
-				// If we just opened the menu and need to capture, do it after 3D pass
+				// MAKRONCAST: Reset to 2D mode before drawing HUD elements
+				R_EndWorldRenderpass();
+			}
+
+			// Draw HUD only when not frozen (frozen uses the baked capture)
+			if (hud_visible)
+			{
+				// Draw crosshair in 2D mode. The upstream call in V_RenderView
+				// is suppressed by our SCR_DrawCrosshair no-op override above.
+				Yamagi_SCR_DrawCrosshair();
+
+				SCR_DrawStats();
+				SCR_DrawSpeed();
+
+				if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
+				{
+					SCR_DrawLayout();
+				}
+
+				if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
+				{
+					CL_DrawInventory();
+				}
+
+				SCR_DrawNet();
+				SCR_CheckDrawCenterString();
+
+				if (scr_timegraph->value)
+				{
+					SCR_DebugGraph(cls.rframetime * 300, 0);
+				}
+
+				if (scr_debuggraph->value || scr_timegraph->value ||
+					scr_netgraph->value)
+				{
+					SCR_DrawDebugGraph();
+				}
+
+				SCR_DrawPause();
+				SCR_DrawConsole();
+
+				// Capture AFTER the full HUD (including buffered text) is flushed.
+				// This bakes 3D + HUD into the snapshot so dither covers everything.
 				if (uis.needs_capture)
 				{
+#ifdef RENDERER_GL
+					// Flush buffered GL quads (text/chars) to framebuffer before capture
+					extern void R_ApplyGLBuffer(void);
+					R_ApplyGLBuffer();
+#endif
 					CaptureBackground();
 					uis.needs_capture = false;
 				}
 			}
-
-			// MAKRONCAST: Reset to 2D mode before drawing HUD elements
-			R_EndWorldRenderpass();
-
-			// Draw crosshair in 2D mode. The upstream call in V_RenderView
-			// is suppressed by our SCR_DrawCrosshair no-op override above.
-			Yamagi_SCR_DrawCrosshair();
-
-			SCR_DrawStats();
-			SCR_DrawSpeed();
-
-			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
+			else
 			{
-				SCR_DrawLayout();
+				// Frozen: only draw the console (it's a full-screen overlay, not HUD)
+				SCR_DrawConsole();
 			}
 
-			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
+#ifdef RENDERER_GL
+			// Flush buffered HUD text/quads to framebuffer BEFORE M_Draw applies
+			// the dither overlay. Without this, buffered chars flush in RI_EndFrame
+			// AFTER the dither, making the HUD appear in front of it every frame.
+			if (menu_open)
 			{
-				CL_DrawInventory();
+				extern void R_ApplyGLBuffer(void);
+				R_ApplyGLBuffer();
 			}
-
-			SCR_DrawNet();
-			SCR_CheckDrawCenterString();
-
-			if (scr_timegraph->value)
-			{
-				SCR_DebugGraph(cls.rframetime * 300, 0);
-			}
-
-			if (scr_debuggraph->value || scr_timegraph->value ||
-				scr_netgraph->value)
-			{
-				SCR_DrawDebugGraph();
-			}
-
-			SCR_DrawPause();
-
-			// Console MUST be drawn before Menu so Menu is on top
-			SCR_DrawConsole();
-
+#endif
 			M_Draw();
 
 			SCR_DrawLoading();
