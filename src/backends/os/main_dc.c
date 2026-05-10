@@ -100,6 +100,10 @@ static void *game_thread(void *param) {
 
 	Sys_DebugPrintf("DEBUG: Starting game_thread. Calling Qcommon_Init...\n");
 	Sys_DebugPrintf("DEBUG: Address of Qcommon_Init: %p\n", Qcommon_Init);
+	
+	// Setup FPU for optimized performance on Dreamcast
+	Sys_SetupFPU();
+
 	// Initialize the game (never returns)
 	Qcommon_Init(args->argc, args->argv);
 	Sys_DebugPrintf("DEBUG: Qcommon_Init returned unexpectedly. The game has finished or crashed.\n");

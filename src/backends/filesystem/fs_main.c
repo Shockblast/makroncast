@@ -34,12 +34,9 @@
  * =======================================================================
  */
 
-#ifndef PLATFORM_PC
-#include <kos.h>
-#endif
-
-#include "header/common.h"
-#include "header/glob.h"
+#include "../bridge_fs.h"
+#include "../common/header/common.h"
+#include "../common/header/glob.h"
 #include "unzip.h"
 
 #include "vorbis.h"
@@ -177,7 +174,7 @@ FS_FileLength(FILE *f)
 	int pos; /* Current position. */
 	int end; /* End of file. */
 
-	pos = ftell(f);
+	pos = Bridge_FS_FTell(f);
 	if (pos < 0)
 	{
 		Com_Printf("%s: refusing to ftell\n", __func__);
@@ -187,7 +184,7 @@ FS_FileLength(FILE *f)
 	if (Metrics_Enabled())
 	{
 		uint64_t start = Sys_Microseconds();
-		if (fseek(f, 0, SEEK_END))
+		if (Bridge_FS_FSeek(f, 0, SEEK_END))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
@@ -196,19 +193,19 @@ FS_FileLength(FILE *f)
 	}
 	else
 	{
-		if (fseek(f, 0, SEEK_END))
+		if (Bridge_FS_FSeek(f, 0, SEEK_END))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
 		}
 	}
 
-	end = ftell(f);
+	end = Bridge_FS_FTell(f);
 
 	if (Metrics_Enabled())
 	{
 		uint64_t start = Sys_Microseconds();
-		if (fseek(f, pos, SEEK_SET))
+		if (Bridge_FS_FSeek(f, pos, SEEK_SET))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
@@ -217,7 +214,7 @@ FS_FileLength(FILE *f)
 	}
 	else
 	{
-		if (fseek(f, pos, SEEK_SET))
+		if (Bridge_FS_FSeek(f, pos, SEEK_SET))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
@@ -335,7 +332,7 @@ FS_GetFileByHandle(fileHandle_t f)
 }
 
 /*
- * Other dll's can't just call fclose() on files returned by FS_FOpenFile.
+ * Other dll's can't just call Bridge_FS_FClose() on files returned by FS_FOpenFile.
  */
 void
 FS_FCloseFile(fileHandle_t f)
@@ -346,7 +343,7 @@ FS_FCloseFile(fileHandle_t f)
 
 	if (handle->file)
 	{
-		fclose(handle->file);
+		Bridge_FS_FClose(handle->file);
 	}
 	else if (handle->zip)
 	{
@@ -543,12 +540,12 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 					if (Metrics_Enabled())
 					{
 						uint64_t start = Sys_Microseconds();
-						handle->file = Q_fopen(pack->name, "rb");
+						handle->file = Bridge_FS_FOpen(pack->name, "rb");
 						Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 					}
 					else
 					{
-						handle->file = Q_fopen(pack->name, "rb");
+						handle->file = Bridge_FS_FOpen(pack->name, "rb");
 					}
 
 					if (handle->file)
@@ -558,12 +555,12 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						if (Metrics_Enabled())
 						{
 							uint64_t start = Sys_Microseconds();
-							fseek(handle->file, pack->files[i].offset, SEEK_SET);
+							Bridge_FS_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
 							Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 						}
 						else
 						{
-							fseek(handle->file, pack->files[i].offset, SEEK_SET);
+							Bridge_FS_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
 						}
 
 						return pack->files[i].size;
@@ -608,13 +605,13 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 			if (Metrics_Enabled())
 			{
-				uint64_t start = timer_us_gettime64();
-				handle->file = Q_fopen(path, "rb");
-				Metrics_AccumulateTime("FS Open Time", timer_us_gettime64() - start);
+				uint64_t start = Sys_Microseconds();
+				handle->file = Bridge_FS_FOpen(path, "rb");
+				Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 			}
 			else
 			{
-				handle->file = Q_fopen(path, "rb");
+				handle->file = Bridge_FS_FOpen(path, "rb");
 			}
 
 			if (!handle->file)
@@ -624,13 +621,13 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 				Com_sprintf(path, sizeof(path), "%s/%s", search->path, lwrName);
 				if (Metrics_Enabled())
 				{
-					uint64_t start = timer_us_gettime64();
-					handle->file = Q_fopen(path, "rb");
-					Metrics_AccumulateTime("FS Open Time", timer_us_gettime64() - start);
+					uint64_t start = Sys_Microseconds();
+					handle->file = Bridge_FS_FOpen(path, "rb");
+					Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 				}
 				else
 				{
-					handle->file = Q_fopen(path, "rb");
+					handle->file = Bridge_FS_FOpen(path, "rb");
 				}
 			}
 
@@ -686,7 +683,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	uint64_t start_time = 0;
 	if (Metrics_Enabled())
 	{
-		start_time = timer_us_gettime64();
+		start_time = Sys_Microseconds();
 	}
 
 	// Loop for partial reads handling
@@ -694,7 +691,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	{
 		if (handle->file)
 		{
-			r = fread(buf, 1, remaining, handle->file);
+			r = Bridge_FS_FRead(buf, 1, remaining, handle->file);
 		}
 		else if (handle->zip)
 		{
@@ -731,7 +728,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	// Accumulate metrics after complete read
 	if (Metrics_Enabled())
 	{
-		Metrics_AccumulateTime("FS Read Time", timer_us_gettime64() - start_time);
+		Metrics_AccumulateTime("FS Read Time", Sys_Microseconds() - start_time);
 		Metrics_AccumulateCount("FS Read Bytes", (size - remaining));
 	}
 
@@ -767,7 +764,7 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 		{
 			if (handle->file)
 			{
-				r = fread(buf, 1, remaining, handle->file);
+				r = Bridge_FS_FRead(buf, 1, remaining, handle->file);
 			}
 			else if (handle->zip)
 			{
@@ -894,7 +891,7 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 		{
 			if (cur->pack->pak)
 			{
-				fclose(cur->pack->pak);
+				Bridge_FS_FClose(cur->pack->pak);
 			}
 
 			if (cur->pack->pk3)
@@ -931,18 +928,18 @@ FS_LoadPAK(const char *packPath)
 	dpackheader_t header; /* PAK file header. */
 	dpackfile_t *info = NULL; /* PAK info. */
 
-	handle = Q_fopen(packPath, "rb");
+	handle = Bridge_FS_FOpen(packPath, "rb");
 
 	if (handle == NULL)
 	{
 		return NULL;
 	}
 
-	fread(&header, 1, sizeof(dpackheader_t), handle);
+	Bridge_FS_FRead(&header, 1, sizeof(dpackheader_t), handle);
 
 	if (LittleLong(header.ident) != IDPAKHEADER)
 	{
-		fclose(handle);
+		Bridge_FS_FClose(handle);
 		Com_Error(ERR_FATAL, "%s: '%s' is not a pack file", __func__, packPath);
 		return NULL;
 	}
@@ -954,7 +951,7 @@ FS_LoadPAK(const char *packPath)
 
 	if ((numFiles == 0) || (header.dirlen < 0) || (header.dirofs < 0))
 	{
-		fclose(handle);
+		Bridge_FS_FClose(handle);
 		Com_Error(ERR_FATAL, "%s: '%s' is too short.",
 			__func__, packPath);
 		return NULL;
@@ -971,8 +968,8 @@ FS_LoadPAK(const char *packPath)
 
 	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
 
-	fseek(handle, header.dirofs, SEEK_SET);
-	fread(info, 1, header.dirlen, handle);
+	Bridge_FS_FSeek(handle, header.dirofs, SEEK_SET);
+	Bridge_FS_FRead(info, 1, header.dirlen, handle);
 
 	/* Parse the directory. */
 	for (i = 0; i < numFiles; i++)
@@ -1716,9 +1713,9 @@ FS_FileInGamedir(const char *file)
 
 		Com_sprintf(name, MAX_OSPATH, "%s/%s", path, file);
 
-		if ((fd = Q_fopen(name, "rb")) != NULL)
+		if ((fd = Bridge_FS_FOpen(name, "rb")) != NULL)
 		{
-			fclose(fd);
+			Bridge_FS_FClose(fd);
 			return true;
 		}
 	}
@@ -1741,13 +1738,13 @@ FS_AddPAKFromGamedir(const char *pak)
 	// Check of the file really exists.
 	FILE *fd;
 
-	if ((fd = Q_fopen(path, "rb")) == NULL)
+	if ((fd = Bridge_FS_FOpen(path, "rb")) == NULL)
 	{
 		assert(fd && "FS_AddPAKfromGamedir() called with nonexisting file");;
 	}
 	else
 	{
-		fclose(fd);
+		Bridge_FS_FClose(fd);
 	}
 
 	// Depending on filetype we must load it as .pak or .pk3.

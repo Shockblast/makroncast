@@ -10,6 +10,7 @@
 #endif
 
 /* Memory Limits - Optimized for Dreamcast (16MB RAM) */
+#define ARCH_CACHE_LINE 32
 #define MAX_CLIENTS     4      /* Limit to 4 for split-screen */
 #define MAX_EDICTS      600    /* Reduced from 1024 to save memory */
 #define MAX_LIGHTSTYLES 256
@@ -35,11 +36,11 @@
 #define DotProduct(x, y)        shz_vec3_dot(shz_vec3_deref(x), shz_vec3_deref(y))
 #define VectorSubtract(a, b, c)	(*(shz_vec3_t*)(c) = shz_vec3_sub(shz_vec3_deref(a), shz_vec3_deref(b)))
 #define VectorAdd(a, b, c)      (*(shz_vec3_t*)(c) = shz_vec3_add(shz_vec3_deref(a), shz_vec3_deref(b)))
-void Sys_Memset(void* dest, int value, size_t count);
-void Sys_Memset32(void* dest, uint32_t value, size_t count);
 #define VectorCopy(a, b)        (*(shz_vec3_t*)(b) = shz_vec3_deref(a))
 #define VectorClear(a)          (*(shz_vec3_t*)(a) = shz_vec3_fill(0.0f))
 #define VectorNegate(a, b)      (*(shz_vec3_t*)(b) = shz_vec3_neg(shz_vec3_deref(a)))
+void Sys_Memset(void* dest, int value, size_t count);
+void Sys_Memset32(void* dest, uint32_t value, size_t count);
 
 #include <stdint.h>
 #include <string.h>

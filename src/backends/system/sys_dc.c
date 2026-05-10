@@ -24,6 +24,7 @@
  * =======================================================================
  */
 
+#include "../bridge_system.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -33,10 +34,10 @@
 #include <arch/arch.h>
 #include <arch/timer.h>
 #include <ramcast.h>
-#include "../../common/header/common.h"
-#include "../../common/header/glob.h"
-#include "../../common/header/memory.h"
-#include "../../game/header/game.h"
+#include "../common/header/common.h"
+#include "../common/header/glob.h"
+#include "../common/header/memory.h"
+#include "../game/header/game.h"
 
 // Manual declarations for heartbeat log to avoid header hell
 typedef enum {
@@ -61,20 +62,17 @@ char cfgdir[MAX_OSPATH] = "/";
 static char basedir[MAX_OSPATH] = "/cd";
 extern FILE *logfile;
 
-void Sys_DebugPrintf(const char *fmt, ...) {
+void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
 #ifdef DC_DEBUG
-	va_list args;
 	static char buffer[2048]; // Static to avoid consuming stack and prevent crash in debug
 
-	va_start(args, fmt);
 	vsnprintf(buffer, sizeof(buffer), fmt, args);
-	va_end(args);
 
 	dbgio_printf("%s", buffer);
 #endif
 }
 
-void Sys_Reboot(void)
+void Bridge_Sys_Reboot(void)
 {
 	CL_Shutdown();
 	Qcommon_Shutdown();
@@ -82,17 +80,13 @@ void Sys_Reboot(void)
 	arch_reboot();
 }
 
-void Sys_Error(const char *error, ...)
+void Bridge_Sys_Error(const char *string)
 {
 	va_list argptr;
 	static char string[1024];
 
 	// Brutal emergency output
 	dbgio_printf("\n\n*** FATAL ENGINE ERROR ***\n");
-
-	va_start(argptr, error);
-	vsnprintf(string, 1024, error, argptr);
-	va_end(argptr);
 
 	dbgio_printf("Error: %s\n", string);
 	dbgio_flush();
@@ -103,7 +97,7 @@ void Sys_Error(const char *error, ...)
 	}
 }
 
-void Sys_Quit(void)
+void Bridge_Sys_Quit(void)
 {
 	CL_Shutdown();
 
@@ -129,7 +123,7 @@ static void Mem_Stats_f(void)
 	Mem_Stats();
 }
 
-void Sys_Init(void)
+void Bridge_Sys_Init(void)
 {
 	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
 
@@ -229,7 +223,7 @@ long long Sys_Microseconds(void)
 	return (long long)timer_us_gettime64();
 }
 
-int Sys_Milliseconds(void)
+int Bridge_Sys_Milliseconds(void)
 {
 	return (int)timer_ms_gettime64();
 }
@@ -493,3 +487,4 @@ qboolean Sys_SetWorkDir(char *path)
 	// Not supported
 	return false;
 }
+

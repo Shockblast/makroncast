@@ -231,7 +231,7 @@ typedef struct mtexinfo_s
 } mtexinfo_t;
 
 #define	CONTENTS_NODE	-1
-typedef struct mnode_s
+typedef struct YQ2_ALIGNAS_SIZE(32) mnode_s
 {
 	/* common with leaf */
 	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
@@ -249,7 +249,7 @@ typedef struct mnode_s
 	unsigned short	numsurfaces;
 } mnode_t;
 
-typedef struct mleaf_s
+typedef struct YQ2_ALIGNAS_SIZE(32) mleaf_s
 {
 	/* common with leaf */
 	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */

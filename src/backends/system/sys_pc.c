@@ -41,8 +41,9 @@
 #endif
 
 
-#include "../../common/header/common.h"
-#include "../../common/header/glob.h"
+#include "../bridge_system.h"
+#include "../common/header/common.h"
+#include "../common/header/glob.h"
 
 // Pointer to game library
 static void *game_library;
@@ -78,12 +79,8 @@ void setCustomCfgDir(const char* dir)
 	user_cfgdir = true;
 }
 
-void
-Sys_Error(const char *error, ...)
+void Bridge_Sys_Error(const char *string)
 {
-	va_list argptr;
-	char string[1024];
-
 	/* change stdin to blocking */
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(0, F_GETFL, 0) & ~FNDELAY))
 	{
@@ -97,16 +94,12 @@ Sys_Error(const char *error, ...)
 #endif
 	Qcommon_Shutdown();
 
-	va_start(argptr, error);
-	vsnprintf(string, 1024, error, argptr);
-	va_end(argptr);
 	fprintf(stderr, "Error: %s\n", string);
 
 	exit(1);
 }
 
-void
-Sys_Quit(void)
+void Bridge_Sys_Quit(void)
 {
 #ifndef DEDICATED_ONLY
 	CL_Shutdown();
@@ -130,8 +123,7 @@ Sys_Quit(void)
 	exit(0);
 }
 
-void
-Sys_Init(void)
+void Bridge_Sys_Init(void)
 {
 	char *envvar;
 
@@ -160,12 +152,13 @@ Sys_Init(void)
 	}
 }
 
-void Sys_DebugPrintf(const char *fmt, ...) {
-	va_list argptr;
-	va_start(argptr, fmt);
+void Bridge_Sys_DebugPrintf(const char *fmt, va_list argptr) {
 	vfprintf(stdout, fmt, argptr);
-	va_end(argptr);
 	fflush(stdout);
+}
+
+void Bridge_Sys_Reboot(void) {
+	exit(0);
 }
 
 const char *Sys_GetBinaryDir(void) {
@@ -328,8 +321,7 @@ Sys_Microseconds(void)
 	return sec*1000000ll + nsec/1000ll;
 }
 
-int
-Sys_Milliseconds(void)
+int Bridge_Sys_Milliseconds(void)
 {
 	return (int)(Sys_Microseconds()/1000ll);
 }

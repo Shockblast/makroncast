@@ -15,6 +15,8 @@
 #define Mod_SetParent Yamagi_Mod_SetParent
 #define Mod_LoadPlanes Yamagi_Mod_LoadPlanes
 #define Mod_CalcLumpHunkSize Yamagi_Mod_CalcLumpHunkSize
+#define Mod_PointInLeaf Yamagi_Mod_PointInLeaf
+#define Mod_LoadVertexes Yamagi_Mod_LoadVertexes
 
 #include "../../../../yquake2/src/client/refresh/files/models.c"
 
@@ -23,6 +25,8 @@
 #undef Mod_SetParent
 #undef Mod_LoadPlanes
 #undef Mod_CalcLumpHunkSize
+#undef Mod_PointInLeaf
+#undef Mod_LoadVertexes
 
 // 2. Optimized Makroncast Implementation
 
@@ -109,22 +113,21 @@ Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
-		for (int j=0 ; j<3 ; j++)
-		{
-			out->minmaxs[j] = LittleShort (in->mins[j]);
-			out->minmaxs[3+j] = LittleShort (in->maxs[j]);
-		}
+		out->minmaxs[0] = in->mins[0];
+		out->minmaxs[1] = in->mins[1];
+		out->minmaxs[2] = in->mins[2];
+		out->minmaxs[3] = in->maxs[0];
+		out->minmaxs[4] = in->maxs[1];
+		out->minmaxs[5] = in->maxs[2];
 
-		out->plane = planes + LittleLong (in->planenum);
-		out->firstsurface = LittleShort (in->firstface);
-		out->numsurfaces = LittleShort (in->numfaces);
+		out->plane = planes + in->planenum;
+		out->firstsurface = in->firstface;
+		out->numsurfaces = in->numfaces;
 		out->contents = CONTENTS_NODE;
 
 		for (int j=0 ; j<2 ; j++)
 		{
-			int v;
-
-			v = LittleLong (in->children[j]);
+			int v = in->children[j];
 			if (v >= 0)
 				out->children[j] = *nodes + v;
 			else
@@ -175,21 +178,12 @@ Mod_LoadPlanes(const char *name, cplane_t **planes, int *numplanes,
 
 	for (i = 0; i < count; i++, in++, out++)
 	{
-		int bits, j;
-
-		bits = 0;
-		for (j = 0; j < 3; j++)
-		{
-			out->normal[j] = LittleFloat(in->normal[j]);
-			if (out->normal[j] < 0)
-			{
-				bits |= (1 << j);
-			}
-		}
-
-		out->dist = LittleFloat(in->dist);
-		out->type = LittleLong(in->type);
-		out->signbits = bits;
+		out->normal[0] = in->normal[0];
+		out->normal[1] = in->normal[1];
+		out->normal[2] = in->normal[2];
+		out->dist = in->dist;
+		out->type = in->type;
+		out->signbits = (in->normal[0] < 0) | ((in->normal[1] < 0) << 1) | ((in->normal[2] < 0) << 2);
 	}
 }
 
@@ -213,4 +207,85 @@ Mod_CalcLumpHunkSize(const lump_t *l, int inSize, int outSize, int extra)
 
 	/* Use the project-wide alignment macro for the Dreamcast Hunk */
 	return HUNK_ALIGN_SIZE(size);
+}
+
+/*
+===============
+Mod_PointInLeaf
+===============
+*/
+mleaf_t *
+Mod_PointInLeaf(const vec3_t p, mnode_t *node)
+{
+	if (!node)
+	{
+		Com_Error(ERR_DROP, "Mod_PointInLeaf: bad node.");
+		return NULL;
+	}
+
+	while (1)
+	{
+		float d;
+		cplane_t *plane;
+
+		if (node->contents != CONTENTS_NODE)
+		{
+			return (mleaf_t *)node;
+		}
+
+		// [Makroncast Optimization]
+		// Prefetch children nodes while the FPU is busy calculating the DotProduct.
+		// This hides memory latency for the next hop in the BSP tree.
+		Sys_Prefetch(node->children[0]);
+		Sys_Prefetch(node->children[1]);
+
+		plane = node->plane;
+		d = DotProduct(p, plane->normal) - plane->dist;
+
+		if (d > 0)
+		{
+			node = node->children[0];
+		}
+		else
+		{
+			node = node->children[1];
+		}
+	}
+
+	return NULL; /* never reached */
+}
+
+/*
+=================
+Mod_LoadVertexes
+=================
+*/
+void
+Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
+	const byte *mod_base, const lump_t *l, int extra)
+{
+	dvertex_t	*in;
+	mvertex_t	*out;
+	int	count;
+
+	in = (void *)(mod_base + l->fileofs);
+
+	if (l->filelen % sizeof(*in))
+	{
+		Com_Error(ERR_DROP, "Mod_LoadVertexes: funny lump size in %s", name);
+	}
+
+	count = l->filelen / sizeof(*in);
+	out = Hunk_Alloc((count + extra) * sizeof(*out));
+
+	// DC: Use memset/memcpy to bypass endian loops
+	memset(out, 0, (count + extra) * sizeof(*out));
+
+	*vertexes = out;
+	*numvertexes = count;
+
+	// Since Dreamcast is Little Endian, we can bulk copy the vertex positions
+	// dvertex_t and mvertex_t both have float position[3] as their first members.
+	// [Makroncast Optimization] Use Store Queues for fast bulk transfer.
+	Sys_SQCopy(out, in, count * sizeof(dvertex_t));
 }

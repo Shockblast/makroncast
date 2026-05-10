@@ -29,7 +29,15 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/client/input \
 	-I$(MAKRONCAST_SRC)/client/menu \
 	-I$(MAKRONCAST_SRC)/game/header \
-	-I$(MAKRONCAST_SRC)/server
+	-I$(MAKRONCAST_SRC)/server \
+	-I$(MAKRONCAST_SRC)/backends/system \
+	-I$(MAKRONCAST_SRC)/backends/filesystem \
+	-I$(MAKRONCAST_SRC)/backends/video \
+	-I$(MAKRONCAST_SRC)/backends/input \
+	-I$(MAKRONCAST_SRC)/backends/sound \
+	-I$(MAKRONCAST_SRC)/backends/net \
+	-I$(MAKRONCAST_SRC)/backends/os \
+	-I$(MAKRONCAST_SRC)/backends/cpu
 
 # Yamagi fallback headers and specific modules
 WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
@@ -58,10 +66,12 @@ WRAP_LDFLAGS :=
 
 # Backend / Dreamcast Specific
 DREAMCAST_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/dreamcast/main.o \
-	$(MAKRONCAST_SRC)/backends/dreamcast/system.o \
-	$(MAKRONCAST_SRC)/backends/dreamcast/misc.o \
-	$(MAKRONCAST_SRC)/backends/dreamcast/network.o
+	$(MAKRONCAST_SRC)/backends/os/main_dc.o \
+	$(MAKRONCAST_SRC)/backends/system/sys_dc.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_dc.o \
+	$(MAKRONCAST_SRC)/backends/os/os_misc_dc.o \
+	$(MAKRONCAST_SRC)/backends/net/net_dc.o \
+	$(MAKRONCAST_SRC)/backends/cpu/cpu_dc.o
 
 # Common Jobs
 COMMON_OBJS_ := \
@@ -71,10 +81,12 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
 	$(YQUAKE2_SRC)/common/cvar.o \
-	$(MAKRONCAST_SRC)/common/filesystem.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_main.o \
 	$(MAKRONCAST_SRC)/common/frame.o \
 	$(YQUAKE2_SRC)/common/glob.o \
 	$(YQUAKE2_SRC)/common/md4.o \
+	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
+	$(MAKRONCAST_SRC)/backends/cpu/cpu_main.o \
 	$(YQUAKE2_SRC)/common/unzip/unzip.o \
 	$(YQUAKE2_SRC)/common/unzip/ioapi.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
@@ -166,14 +178,15 @@ CLIENT_COMMON_OBJS_ := \
 # Client Platform Specific
 CLIENT_DC_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/input/maple.o \
-	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o \
-	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2_dc.o
+	$(MAKRONCAST_SRC)/backends/input/in_dc.o \
+	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
+	$(MAKRONCAST_SRC)/backends/video/vid_dc.o
 
 CLIENT_PC_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/input/sdl2.o \
+	$(MAKRONCAST_SRC)/backends/input/in_pc.o \
 	$(YQUAKE2_SRC)/client/input/gyro.o \
-	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2.o \
-	$(MAKRONCAST_SRC)/client/vid/glimp_sdl2_pc.o
+	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
+	$(MAKRONCAST_SRC)/backends/video/vid_pc.o
 
 # Server Jobs
 SERVER_OBJS_ := \
@@ -195,8 +208,8 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/client/sound/ogg.o \
 		$(YQUAKE2_SRC)/client/sound/wave.o \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
-		$(MAKRONCAST_SRC)/client/sound/openal.o \
-		$(MAKRONCAST_SRC)/client/sound/qal.o
+		$(MAKRONCAST_SRC)/backends/sound/snd_openal.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_qal.o
 else
 	SOUND_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/s_null.o
@@ -224,10 +237,12 @@ SOFT_REFRESH_OBJS_ := \
 
 # Backend / Linux Specific
 LINUX_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/linux/main.o \
-	$(MAKRONCAST_SRC)/backends/linux/system.o \
-	$(MAKRONCAST_SRC)/backends/linux/network.o \
-	$(MAKRONCAST_SRC)/backends/linux/signalhandler.o
+	$(MAKRONCAST_SRC)/backends/os/main_pc.o \
+	$(MAKRONCAST_SRC)/backends/system/sys_pc.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_pc.o \
+	$(MAKRONCAST_SRC)/backends/net/net_pc.o \
+	$(MAKRONCAST_SRC)/backends/os/os_sig_pc.o \
+	$(MAKRONCAST_SRC)/backends/cpu/cpu_pc.o
 
 GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \

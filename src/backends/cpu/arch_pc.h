@@ -10,6 +10,8 @@
 #ifndef ARCH_PC_H
 #define ARCH_PC_H
 
+#define ARCH_CACHE_LINE         64
+
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>

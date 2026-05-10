@@ -81,24 +81,3 @@ const char *Sys_GetBinaryDir(void)
 	return exeDir;
 }
 
-void Sys_SetupFPU(void) {
-	// Set FPU to flush-to-zero mode for performance.
-	// Denormalized numbers can cause significant slowdowns on the SH4.
-	unsigned int fpscr;
-	
-	__asm__ __volatile__("sts fpscr, %0" : "=r" (fpscr));
-	
-	Sys_DebugPrintf("Sys_SetupFPU: Default FPSCR: 0x%08x\n", fpscr);
-
-	fpscr |= (1 << 18);  // Set DN bit (Denormalized as Zero)
-	fpscr &= ~(1 << 19); // Clear PR bit (Enforce Single Precision)
-	fpscr &= ~(1 << 20); // Clear SZ bit (Enforce 32-bit transfer when PR=0)
-	
-	// Clear Cause bits (10-14, 16) and Exception bits (2-6)
-	// to ensure a clean state at startup.
-	fpscr &= ~(0x0001FC7C); 
-
-	__asm__ __volatile__("lds %0, fpscr" : : "r" (fpscr));
-
-	Sys_DebugPrintf("Sys_SetupFPU: Optimized FPSCR: 0x%08x\n", fpscr);
-}

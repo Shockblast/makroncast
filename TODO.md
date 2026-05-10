@@ -4,10 +4,10 @@
 ### `models.c` (Tier 4 Override Candidate)
 El archivo base de Yamagi (`yquake2/src/client/refresh/files/models.c`) actualmente carga los modelos 3D, sprites y el mundo estático (BSP). Esta es la lista de intervenciones críticas a programar a futuro para reducir el *"Loading..."* y raspar ciclos a la CPU (SH-4):
 
-- [ ] **Inyección de Prefetching en BSP**: Al igual que con `surf.c` y las luces, iterar `Mod_PointInLeaf` requiere atravesar el árbol de colisiones con operaciones de punto flotante pesadas (`DotProduct`). Agregaremos macros globales `sh4_prefetch(node->children[0/1])` secuenciales para evitar congelamientos de lectura por *Cache Miss*.
-- [ ] **Erradicar los bucles Endian**: Yamagi convierte iterativamente cada vértice uno por uno en la memoria (usando iteraciones gigantes de `LittleLong` / `LittleShort`) previendo hardware Big Endian. La arquitectura SH-4 de la Dreamcast es Little Endian nativa (= al x86 del PC base de Quake2). Podremos reemplazar esos lentos `for()` loops destructivos de CPU por descargas de bus estricto (ya que byte == byte).
-- [ ] **Implementar Store Queues (`sq_cpy`) para Vértices**: Los masivos vaciados de miles de frames (MB de RAM de geometría MD2 o mapas) que usan `memcpy` estándar en software de C pueden conectarse al hardware mediante *Store Queues* saltándose completamente la validación local (D-Cache) hacia el búfer del GPU o memoria nativa.
-- [ ] **Alineación de Hunks (`YQ2_ALIGNAS_SIZE`)**: Añadiremos cláusulas estáticas a la construcción de los punteros lógicos locales como los nodos (`mnode_t` en `Mod_LoadNodes`) obligándolos a formarse modularmente a 32 bytes (Líneas de Caché de la CPU) para coincidir con cómo `Hunk_Alloc` dibuja el mapa en las estructuras locales.
+- [x] **Inyección de Prefetching en BSP**: ¡Completado! Se ha implementado en `Mod_PointInLeaf` dentro de `models.c`, inyectando `pref()` en los nodos hijos mientras se calcula el plano, eliminando latencia en el recorrido del mapa.
+- [x] **Erradicar los bucles Endian**: ¡Completado! Se han eliminado las conversiones redundantes en `Mod_LoadVertexes` (utilizando ahora `Sys_SQCopy` para ráfagas de 32 bytes) y en la carga de nodos/planos, aprovechando que el SH-4 es Little Endian nativo.
+- [x] **Implementar Store Queues (`sq_cpy`) para Vértices**: ¡Implementado! Se ha integrado `Sys_SQCopy` (basado en `sh4zam`) para la carga de vértices en `Mod_LoadVertexes`, permitiendo transferencias de ráfaga de 32 bytes que optimizan el ancho de banda hacia la memoria RAM.
+- [x] **Alineación de Hunks (EN OBSERVACION) (`YQ2_ALIGNAS_SIZE`)**: ¡Implementado! Se han alineado `mnode_t` y `mleaf_t` a 32 bytes en `r_shared.h`. Esto garantiza que los nodos y hojas del BSP coincidan con las líneas de caché de la CPU SH-4, eliminando latencias por desalineación durante el recorrido del mapa.
 
 ### `common.c` (Tier 4 Override Candidate)
 El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/client/refresh/files/common.c`) aloja dinámicamente *buffers* innecesariamente gigantes para un entorno de consola, representando un riesgo masivo para la estabilidad del hilo.
@@ -44,3 +44,10 @@ El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/cli
 - [ ] **PVR Transparency Optimization**: Evaluar el uso de `autosort_enabled = GL_TRUE` en GLdc frente al ordenamiento manual del BSP para maximizar la eficiencia del *tile-rendering*.
 - [ ] **Hardware Palette Support**: Investigar si el fondo blanco en `glClear` está relacionado con una inicialización incorrecta de la paleta de hardware de la PVR.
 - [ ] **SH-4 Vertex Loading**: Research Store Queues or SIMD for `Mod_LoadVertexes`.
+
+## Modular Backend Architecture (The Functional Bridge)
+- [x] **Unificación de Backends Funcionales**: ¡Completado! El motor ahora está organizado por categorías funcionales (`system/`, `filesystem/`, `video/`, `input/`, `sound/`, `net/`, `os/`, `cpu/`) en `src/backends/`.
+- [x] **Arquitectura de Bridges Modulares**: ¡Completado! Implementadas cabeceras de contrato específicas (`bridge_*.h`) para cada subsistema, garantizando independencia entre el "Cerebro" (Motor) y el "Músculo" (Hardware).
+- [x] **CPU Backend (SH-4 Optimized)**: ¡Completado! Aislamiento de optimizaciones de bajo nivel (FPU, Store Queues, Prefetch) usando SH4ZAM y KOS. Nomenclatura estandarizada y segura para PC.
+- [x] **System & Filesystem Bridge**: ¡Completado! Estandarización de `Sys_` y `FS_` bajo una interfaz de backend común. Erradicados los `#ifdef` de plataforma del código común.
+- [ ] **Fase 5: RAM Architecture**: Optimizar el uso de los 32MB (mod) en el emulador frente a los 16MB stock, usando el Bridge de Memoria y refinando las islas de Ramcast.

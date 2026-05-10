@@ -23,7 +23,8 @@
 
 /* Generic alignment macros using ramcast standards */
 #define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
-#define ALIGN_32(x)					MEM_ALIGN_SIZE(x, SH4_CACHE_LINE)
+#define ALIGN_CACHE(x)				MEM_ALIGN_SIZE(x, ARCH_CACHE_LINE)
 #define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
+#define IS_ALIGNED(x, align)		MEM_IS_ALIGNED(x, align)
 
 #endif /* COMMON_ARCH_H */
