@@ -29,7 +29,18 @@
 /* Dreamcast uses GCC */
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 
-#include <ramcast.h>
+#include <sh4zam/shz_sh4zam.h>
+
+/* SH4ZAM Math Bridge */
+#define DotProduct(x, y)        shz_vec3_dot(shz_vec3_deref(x), shz_vec3_deref(y))
+#define VectorSubtract(a, b, c)	(*(shz_vec3_t*)(c) = shz_vec3_sub(shz_vec3_deref(a), shz_vec3_deref(b)))
+#define VectorAdd(a, b, c)      (*(shz_vec3_t*)(c) = shz_vec3_add(shz_vec3_deref(a), shz_vec3_deref(b)))
+void Sys_Memset(void* dest, int value, size_t count);
+void Sys_Memset32(void* dest, uint32_t value, size_t count);
+#define VectorCopy(a, b)        (*(shz_vec3_t*)(b) = shz_vec3_deref(a))
+#define VectorClear(a)          (*(shz_vec3_t*)(a) = shz_vec3_fill(0.0f))
+#define VectorNegate(a, b)      (*(shz_vec3_t*)(b) = shz_vec3_neg(shz_vec3_deref(a)))
+
 #include <stdint.h>
 #include <string.h>
 
@@ -40,51 +51,38 @@
 void Sys_DebugPrintf(const char *fmt, ...);
 
 /**
- * sh4_prefetch: Carga una línea de caché (32 bytes) en la memoria operand caché de la SH-4.
- * Ayuda a reducir los fallos de caché (cache misses) si se sabe qué datos se usarán pronto.
+ * Sys_Prefetch: Carga una línea de caché (32 bytes) en la memoria operand caché de la SH-4.
  */
-static inline void sh4_prefetch(const void *addr) {
-	ram_pref(addr);
+static inline void Sys_Prefetch(const void *addr) {
+	SHZ_PREFETCH(addr);
 }
 
 /* Architecture optimized utilities */
-void Com_BitwiseOr_Unrolled(int32_t *dest, const int32_t *src, int count);
-char *Q_ftos(float value, int precision);
+void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
+char *Sys_FloatToString(float value, int precision);
 
 /**
- * sh4_sq_flush: Dispara el volcado (flush) de las Store Queues hacia la memoria física.
- * Se usa después de escribir en las SQs para asegurar que los datos se envíen al destino.
+ * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues hacia la memoria física.
  */
-static inline void sh4_sq_flush(const void *addr) {
-	__asm__ __volatile__("pref @%0" : : "r" (addr) : "memory");
+static inline void Sys_SQFlush(const void *addr) {
+	shz_sq_flush(addr);
 }
 
 /**
- * sh4_sq_cpy: Copia de memoria de alto rendimiento usando las Store Queues de la SH-4.
- * Es mucho más rápida que memcpy para ráfagas de 32 bytes hacia la memoria de video o texturas.
+ * Sys_SQCopy: Copia de memoria de alto rendimiento usando las Store Queues de la SH-4.
+ * Redirigido a SH4ZAM para usar aceleración XMTRX si está disponible.
  */
-static inline void *sh4_sq_cpy(void *dest, const void *src, size_t n) {
-	const uint32_t *s = (const uint32_t *)src;
-	uintptr_t d_phys = (uintptr_t)dest;
-
-	while (n >= 32) {
-		/* Seleccionamos SQ0 o SQ1 basado en el bit 5 de la dirección de destino */
-		uint32_t *sq = (uint32_t *)(SH4_SQ_BASE | (d_phys & 0x20));
-		
-		sq[0] = s[0]; sq[1] = s[1]; sq[2] = s[2]; sq[3] = s[3];
-		sq[4] = s[4]; sq[5] = s[5]; sq[6] = s[6]; sq[7] = s[7];
-		
-		/* Disparamos la ráfaga (burst) hacia la dirección física de destino */
-		__asm__ __volatile__("pref @%0" : : "r" (SH4_SQ_BASE | (d_phys & SH4_SQ_ADDR_MASK)) : "memory");
-		
-		s += 8;
-		d_phys += 32;
-		n -= 32;
+static inline void *Sys_SQCopy(void *dest, const void *src, size_t n) {
+	/* shz_sq_memcpy32 requiere que n sea múltiplo de 32 */
+	size_t n_sq = n & ~31;
+	
+	if (n_sq > 0) {
+		shz_sq_memcpy32(dest, src, n_sq);
 	}
 
-	/* Si el tamaño no era múltiplo de 32, copiamos el resto de forma estándar */
-	if (n > 0) {
-		memcpy((void *)d_phys, (const void *)s, n);
+	/* Copiar el resto si existe */
+	if (n & 31) {
+		memcpy((uint8_t *)dest + n_sq, (const uint8_t *)src + n_sq, n & 31);
 	}
 
 	return dest;

@@ -430,18 +430,22 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 {
 	int i;
 
+#ifndef PLATFORM_PC
+	/* Cargar la matriz de transformación en los registros XMTRX del SH-4 */
+	shz_xmtrx_load_rows_3x4((shz_vec4_t*)aliastransform[0], 
+	                        (shz_vec4_t*)aliastransform[1], 
+	                        (shz_vec4_t*)aliastransform[2]);
+#endif
+
 	for ( i = 0; i < numpoints; i++, fv++, oldv++, newv++ )
 	{
 		const float	*plightnormal;
 		vec3_t  lerped_vert;
 
-		// Prefetch next vertex data for SH-4 cache
-		if (i + 1 < numpoints)
-		{
-			pref(fv + 1);
-			pref(oldv + 1);
-			pref(newv + 1);
-		}
+		// Prefetch next vertex data for architecture-specific cache optimization
+		Sys_Prefetch(fv + 1);
+		Sys_Prefetch(oldv + 1);
+		Sys_Prefetch(newv + 1);
 
 		lerped_vert[0] = r_lerp_move[0] + oldv->v[0]*r_lerp_backv[0] + newv->v[0]*r_lerp_frontv[0];
 		lerped_vert[1] = r_lerp_move[1] + oldv->v[1]*r_lerp_backv[1] + newv->v[1]*r_lerp_frontv[1];
@@ -457,9 +461,14 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			lerped_vert[2] += plightnormal[2] * POWERSUIT_SCALE;
 		}
 
+#ifndef PLATFORM_PC
+		/* Transformación por hardware usando la instrucción FTRV */
+		shz_vec3_deref(fv->xyz) = shz_xmtrx_transform_point3(shz_vec3_deref(lerped_vert));
+#else
 		fv->xyz[0] = DotProduct(lerped_vert, aliastransform[0]) + aliastransform[0][3];
 		fv->xyz[1] = DotProduct(lerped_vert, aliastransform[1]) + aliastransform[1][3];
 		fv->xyz[2] = DotProduct(lerped_vert, aliastransform[2]) + aliastransform[2][3];
+#endif
 
 		fv->flags = 0;
 
@@ -480,7 +489,6 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			R_AliasProjectAndClipTestFinalVert( fv );
 		}
 	}
-
 }
 
 /*

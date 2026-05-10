@@ -176,7 +176,40 @@ const char *Sys_GetBinaryDir(void) {
 
 void Sys_SetupFPU(void) {}
 
-/* ================================================================ */
+/* ================================================================ *//*
+** Sys_BitwiseOr (Standard)
+*/
+void Sys_Memset(void* dest, int value, size_t count)
+{
+    memset(dest, value, count);
+}
+
+void Sys_Memset32(void* dest, uint32_t value, size_t count)
+{
+    uint32_t *dest32 = (uint32_t *)dest;
+    size_t words = count >> 2;
+    for (size_t i = 0; i < words; i++)
+        dest32[i] = value;
+}
+
+void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count) {
+	for (int i = 0; i < count; i++) {
+		dest[i] |= src[i];
+	}
+}
+
+/*
+** Sys_FloatToString (Standard)
+*/
+char *Sys_FloatToString(float value, int precision) {
+	static char buffers[4][64];
+	static int  buf_idx = 0;
+	char *buf = buffers[buf_idx];
+	buf_idx = (buf_idx + 1) % 4;
+
+	sprintf(buf, "%.*f", precision, value);
+	return buf;
+}
 
 char *
 Sys_ConsoleInput(void)

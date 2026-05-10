@@ -172,6 +172,51 @@ char *Sys_ConsoleInput(void)
 	return NULL;
 }
 
+void Sys_Memset(void* dest, int value, size_t count)
+{
+    memset(dest, value, count);
+}
+
+void Sys_Memset32(void* dest, uint32_t value, size_t count)
+{
+	uint32_t *dest32 = (uint32_t *)dest;
+	uint32_t *sq;
+	
+	// Si el tamaño es pequeño o no está alineado a 32 bytes, usamos un bucle simple
+	if (count < 32 || ((uintptr_t)dest & 31))
+	{
+		size_t words = count >> 2;
+		for (size_t i = 0; i < words; i++)
+			dest32[i] = value;
+		return;
+	}
+
+	// Usar Store Queues para bloques de 32 bytes
+	sq = (uint32_t *)(0xe0000000 | (((uintptr_t)dest) & 0x03ffffe0));
+	
+	while (count >= 32)
+	{
+		// Llenar la cola de 32 bytes
+		sq[0] = value; sq[1] = value; sq[2] = value; sq[3] = value;
+		sq[4] = value; sq[5] = value; sq[6] = value; sq[7] = value;
+		
+		// Disparar
+		__asm__("pref @%0" : : "r"(sq));
+		
+		sq += 8; // Avanzar 32 bytes en el espacio de la SQ
+		count -= 32;
+	}
+
+	// Resto
+	if (count > 0)
+	{
+		dest32 = (uint32_t *)(((uintptr_t)dest & ~31) + (sq - (uint32_t *)0xe0000000));
+		size_t words = count >> 2;
+		for (size_t i = 0; i < words; i++)
+			dest32[i] = value;
+	}
+}
+
 void Sys_ConsoleOutput(char *string)
 {
 	// Output to serial/debug
@@ -180,33 +225,80 @@ void Sys_ConsoleOutput(char *string)
 
 long long Sys_Microseconds(void)
 {
-	static int clock_heartbeat = 0;
-	if (++clock_heartbeat >= 100) {
-		// Use a very lightweight print to avoid slowing down too much
-		// Sys_DebugPrintf("[H:%d] ", cls.state);
-		clock_heartbeat = 0;
-	}
 	// Use KOS timer with microsecond precision
 	return (long long)timer_us_gettime64();
 }
 
 int Sys_Milliseconds(void)
 {
-	static int ms_heartbeat = 0;
-	if (++ms_heartbeat >= 1000) {
-		Sys_DebugPrintf("[TimeBeat] Sys_Milliseconds called (State: %d)\n", cls.state);
-		ms_heartbeat = 0;
-	}
 	return (int)timer_ms_gettime64();
 }
 
 void Sys_Nanosleep(int nanosec)
 {
-	// KOS sleep in microseconds
+	// KOS doesn't have a direct nanosleep, but we can use timer_spin_sleep
 	if (nanosec > 0)
 	{
 		timer_spin_sleep(nanosec / 1000);
 	}
+}
+
+/*
+** Sys_BitwiseOr (Dreamcast Optimized)
+** Merges two bit-arrays using 128-bit loop unrolling.
+** Ideal for SH-4 pipeline and cache locality.
+*/
+void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count) {
+	int j = 0;
+	int unrolled_count = count & ~3;
+
+	for (; j < unrolled_count; j += 4) {
+		dest[j]   |= src[j];
+		dest[j+1] |= src[j+1];
+		dest[j+2] |= src[j+2];
+		dest[j+3] |= src[j+3];
+	}
+
+	for (; j < count; j++) {
+		dest[j] |= src[j];
+	}
+}
+
+/*
+** Sys_FloatToString (Dreamcast Robust)
+** Robust integer-based float to string conversion to bypass unstable %f support.
+*/
+char *Sys_FloatToString(float value, int precision) {
+	static char buffers[4][64];
+	static int  buf_idx = 0;
+	char *buf = buffers[buf_idx];
+	buf_idx = (buf_idx + 1) % 4;
+
+	if (precision < 0) precision = 0;
+	if (precision > 6) precision = 6;
+
+	char *p = buf;
+	if (value < 0) {
+		*p++ = '-';
+		value = -value;
+	}
+
+	unsigned int i_part = (unsigned int)value;
+	p += sprintf(p, "%u", i_part);
+
+	if (precision > 0) {
+		*p++ = '.';
+		float f_part = value - (float)i_part;
+		unsigned int multiplier = 1;
+		for (int i = 0; i < precision; i++) multiplier *= 10;
+		unsigned int frac = (unsigned int)(f_part * multiplier + 0.5f);
+		if (frac >= multiplier) frac = multiplier - 1; 
+		sprintf(p, "%0*u", precision, frac);
+	} else {
+		*p = '\0';
+	}
+
+	return buf;
 }
 
 void Sys_CpuPause(void)

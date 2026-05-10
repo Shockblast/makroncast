@@ -66,7 +66,7 @@ DREAMCAST_OBJS_ := \
 # Common Jobs
 COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/argproc.o \
-	$(YQUAKE2_SRC)/common/clientserver.o \
+	$(MAKRONCAST_SRC)/common/clientserver.o \
 	$(YQUAKE2_SRC)/common/cmdparser.o \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
@@ -95,7 +95,7 @@ GAME_OBJS_ := \
 	$(YQUAKE2_SRC)/game/g_cmds.o \
 	$(YQUAKE2_SRC)/game/g_func.o \
 	$(YQUAKE2_SRC)/game/g_items.o \
-	$(MAKRONCAST_SRC)/game/g_main_proxy.o \
+	$(MAKRONCAST_SRC)/game/g_main.o \
 	$(YQUAKE2_SRC)/game/g_misc.o \
 	$(YQUAKE2_SRC)/game/g_monster.o \
 	$(YQUAKE2_SRC)/game/g_phys.o \

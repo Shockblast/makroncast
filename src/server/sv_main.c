@@ -8,17 +8,11 @@
  * SV_PrepWorldFrame for the SH-4 architecture.
  */
 
+#define CAPTURE_SV_MAIN
 #include "header/server.h"
-
-// Redefine to allow capturing the core implementation if needed
-#define SV_PrepWorldFrame SV_PrepWorldFrame_Original
-#define SV_Frame SV_Frame_Original
 
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_main.c"
-
-#undef SV_PrepWorldFrame
-#undef SV_Frame
 
 /*
 =====================================================================

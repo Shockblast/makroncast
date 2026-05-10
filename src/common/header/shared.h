@@ -179,17 +179,37 @@ extern vec3_t vec3_origin;
 // FIXME: use int instead of long, it's only used with int anyway?
 #define Q_ftol(f) (long)(f)
 
+#ifndef DotProduct
 #define DotProduct(x, y) (x[0] * y[0] + x[1] * y[1] + x[2] * y[2])
+#endif
+
+#ifndef VectorSubtract
 #define VectorSubtract(a, b, c)	\
 	(c[0] = a[0] - b[0], c[1] = a[1] - b[1], c[2] =	\
 	 a[2] - b[2])
+#endif
+
+#ifndef VectorAdd
 #define VectorAdd(a, b, c) \
 	(c[0] = a[0] + b[0], c[1] = a[1] + b[1], c[2] =	\
 	 a[2] + b[2])
+#endif
+
+#ifndef VectorCopy
 #define VectorCopy(a, b) (b[0] = a[0], b[1] = a[1], b[2] = a[2])
+#endif
+
+#ifndef VectorClear
 #define VectorClear(a) (a[0] = a[1] = a[2] = 0)
+#endif
+
+#ifndef VectorNegate
 #define VectorNegate(a, b) (b[0] = -a[0], b[1] = -a[1], b[2] = -a[2])
+#endif
+
+#ifndef VectorSet
 #define VectorSet(v, x, y, z) (v[0] = (x), v[1] = (y), v[2] = (z))
+#endif
 
 void VectorMA(const vec3_t veca, float scale, const vec3_t vecb, vec3_t vecc);
 

@@ -11,17 +11,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#define CAPTURE_SV_ENTITIES
 #include "header/server.h"
-
-// Redefine to allow capturing core implementations
-#define SV_FatPVS SV_FatPVS_Original
-#define SV_BuildClientFrame SV_BuildClientFrame_Original
 
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_entities.c"
-
-#undef SV_FatPVS
-#undef SV_BuildClientFrame
 
 /*
 =====================================================================
@@ -33,7 +27,7 @@ DREAMCAST SPECIFIC OVERRIDES
 
 /*
  * Optimized FatPVS calculation for Dreamcast.
- * Uses Com_BitwiseOr_Unrolled for faster bitvector merging on SH-4.
+ * Uses Sys_BitwiseOr for faster bitvector merging on SH-4.
  */
 static void
 SV_FatPVS(vec3_t org)
@@ -87,7 +81,7 @@ SV_FatPVS(vec3_t org)
 		src = CM_ClusterPVS(leafs[i]);
 		
 		/* Turbo Merge via Makroncast centralized utility */
-		Com_BitwiseOr_Unrolled((int32_t *)fatpvs, (int32_t *)src, numInt32s);
+		Sys_BitwiseOr((int32_t *)fatpvs, (int32_t *)src, numInt32s);
 	}
 }
 

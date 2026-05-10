@@ -90,7 +90,7 @@ static int FindMetric(const char *name, qboolean persistent, qboolean is_timer) 
 }
 
 void Metrics_StartFrame(void) {
-	frame_start_time = timer_us_gettime64();
+	frame_start_time = Sys_Microseconds();
 }
 
 void Metrics_EndFrame(void) {
@@ -164,7 +164,7 @@ void _Metrics_Begin(const char *name) {
 	// Push to stack
 	if (stack_ptr < MAX_METRICS) {
 		current_metric_stack[stack_ptr++] = id;
-		metrics[id].start_time = timer_us_gettime64();
+		metrics[id].start_time = Sys_Microseconds();
 		metrics[id].active_depth++;
 	}
 }
@@ -172,7 +172,7 @@ void _Metrics_Begin(const char *name) {
 void _Metrics_End(void) {
 	if (stack_ptr > 0) {
 		int id = current_metric_stack[--stack_ptr];
-		uint64_t end_time = timer_us_gettime64();
+		uint64_t end_time = Sys_Microseconds();
 		uint64_t elapsed = end_time - metrics[id].start_time;
 		
 		metrics[id].total_time += elapsed;

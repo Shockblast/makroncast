@@ -414,23 +414,25 @@ R_LeadingEdgeSearch (const edge_t *edge, const surf_t *surf, surf_t *surf2)
 			return surf2;
 
 		// must be two bmodels in the same leaf; sort on 1/z
-		// TODO: [OPTIMIZATION] Expensive division/multiplication chain.
-		// Use SH-4 'fmac' (Floating-Point Multiply Accumulate) to combine operations.
-		// Also considering pre-calculating (1.0 / (1<<shift_size)) as a constant.
-		fu = (float)(edge->u - (1<<shift_size) + 1) * (1.0 / (1<<shift_size));
-		newzi = surf->d_ziorigin + fv*surf->d_zistepv +
-				fu*surf->d_zistepu;
-		newzibottom = newzi * 0.99;
+		// [OPTIMIZATION] Using SH-4 'fmac' (via fmaf) to accelerate the depth calculation.
+		// Pre-calculating the inverse shift scale.
+		const float inv_shift = 1.0f / (float)(1 << shift_size);
+		fu = (float)(edge->u - (1 << shift_size) + 1) * inv_shift;
+		
+		// newzi = fmaf(fu, surf->d_zistepu, fmaf(fv, surf->d_zistepv, surf->d_ziorigin));
+		float tmp_zi = fmaf(fv, surf->d_zistepv, surf->d_ziorigin);
+		newzi = fmaf(fu, surf->d_zistepu, tmp_zi);
+		
+		newzibottom = newzi * 0.99f;
 
-		testzi = surf2->d_ziorigin + fv*surf2->d_zistepv +
-				fu*surf2->d_zistepu;
+		testzi = fmaf(fu, surf2->d_zistepu, fmaf(fv, surf2->d_zistepv, surf2->d_ziorigin));
 
 		if (newzibottom >= testzi)
 		{
 			return surf2;
 		}
 
-		newzitop = newzi * 1.01;
+		newzitop = newzi * 1.01f;
 	}
 	while(newzitop < testzi || surf->d_zistepu < surf2->d_zistepu);
 
@@ -510,13 +512,16 @@ R_LeadingEdge (const edge_t *edge)
 				float	fu, newzi, testzi, newzitop, newzibottom;
 
 				// must be two bmodels in the same leaf; sort on 1/z
-				fu = (float)(edge->u - (1<<shift_size) + 1) * (1.0 / (1<<shift_size));
-				newzi = surf->d_ziorigin + fv*surf->d_zistepv +
-						fu*surf->d_zistepu;
-				newzibottom = newzi * 0.99;
+				// [OPTIMIZATION] Using SH-4 'fmac' (via fmaf) to accelerate the depth calculation.
+				const float inv_shift = 1.0f / (float)(1 << shift_size);
+				fu = (float)(edge->u - (1 << shift_size) + 1) * inv_shift;
+				
+				float tmp_zi = fmaf(fv, surf->d_zistepv, surf->d_ziorigin);
+				newzi = fmaf(fu, surf->d_zistepu, tmp_zi);
+				
+				newzibottom = newzi * 0.99f;
 
-				testzi = surf2->d_ziorigin + fv*surf2->d_zistepv +
-						fu*surf2->d_zistepu;
+				testzi = fmaf(fu, surf2->d_zistepu, fmaf(fv, surf2->d_zistepv, surf2->d_ziorigin));
 
 				if (newzibottom >= testzi)
 				{
@@ -525,7 +530,7 @@ R_LeadingEdge (const edge_t *edge)
 					return;
 				}
 
-				newzitop = newzi * 1.01;
+				newzitop = newzi * 1.01f;
 				if (newzitop >= testzi)
 				{
 					if (surf->d_zistepu >= surf2->d_zistepu)
@@ -562,8 +567,8 @@ R_GenerateSpans (void)
 	// generate spans
 	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next)
 	{
-		// TODO: [OPTIMIZATION] Prefetch the next edge (edge->next) into cache.
-		// sh4_prefetch(edge->next);
+		// Prefetch the next edge (edge->next) into cache.
+		pref(edge->next);
 		if (edge->surfs[0])
 		{
 			// it has a left surface, so a surface is going away for this span

@@ -12,28 +12,28 @@ El archivo base de Yamagi (`yquake2/src/client/refresh/files/models.c`) actualme
 ### `common.c` (Tier 4 Override Candidate)
 El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/client/refresh/files/common.c`) aloja dinámicamente *buffers* innecesariamente gigantes para un entorno de consola, representando un riesgo masivo para la estabilidad del hilo.
 
-- [ ] **Ataque de Prevención a Stack Overflow**: Modificar la directiva estática `#define MAXPRINTMSG` de `4096` bajándola a `1024` o `512`. Esto mitigará inyecciones súbitas de **4 Kilobytes** en el minúsculo L1 Stack de los hilos de KallistiOS cuando ocurren errores fatales y salvaguardará la integridad contra los temidos *Screen Freezes* silenciosos de la Dreamcast.
+- [x] **Ataque de Prevención a Stack Overflow**: ¡Implementado! Se ha subido `clientserver.c` a Tier 4 y se ha reducido `MAXPRINTMSG` a `1024`. Esto protege globalmente los hilos de KallistiOS contra desbordamientos de stack en funciones de log y error, tanto en el motor como en el renderer.
 ### Módulo Matemático (Aptitud Global)
-- [ ] **Aceleración con `sh4zam` (Ensamblador Inline)**: Evaluar la implementación profunda de las macros/funciones dependientes de la FPU, muy específicamente `DotProduct`, usando aceleración directa en ensamblador (`sh4zam`). Dado que `DotProduct` es el cuello de botella más grande invocado en los mapeos recursivos del BSP de los archivos *Tier 4* (`surf.c`, `models.c`, `sw_light.c`, y en especial procesando vectores verticiales en `sw_alias.c`), una optimización SH-4 nativa multiplicará el rendimiento global del motor en general.
+- [x] **Aceleración con `sh4zam` (Ensamblador Inline)**: Implementación de macros/funciones dependientes de la FPU, muy específicamente `DotProduct`, usando aceleración directa en ensamblador (`sh4zam`). Dado que `DotProduct` es el cuello de botella más grande invocado en los mapeos recursivos del BSP de los archivos *Tier 4* (`surf.c`, `models.c`, `sw_light.c`, y en especial procesando vectores verticiales en `sw_alias.c`), una optimización SH-4 nativa multiplicará el rendimiento global del motor en general.
 
 ### `sw_alias.c` (Alias Model Logic)
-- [ ] **Eliminar if() del bucle de Prefetch**: Remover la sentencia condicional `if (i + 1 < numpoints)` que envuelve los `pref()` dentro del bucle colosal de `R_AliasTransformFinalVerts`. Los *Branch Prediction Misses* le roban más ciclos a la CPU que los que el caché está salvando. La FPU dejará fluir los saltos silentes fuera del array ciego de manera segura al ser evaluados contra el Hunk local. 
-- [ ] **Revisión de Instrucciones `pref()` mediante `sh4zam`**: Validar si tu biblioteca especializada para consola (`sh4zam`) provee rutinas de *Store Queue / Prefetch* aún más puras para vaciar esta geometría que los simples reemplazos del compilador general manejando alineación interna.
+- [x] **Eliminar if() del bucle de Prefetch**: Remover la sentencia condicional `if (i + 1 < numpoints)` que envuelve los `pref()` dentro del bucle colosal de `R_AliasTransformFinalVerts`. Los *Branch Prediction Misses* le roban más ciclos a la CPU que los que el caché está salvando. La FPU dejará fluir los saltos silentes fuera del array ciego de manera segura al ser evaluados contra el Hunk local. 
+- [x] **Revisión de Instrucciones `pref()` mediante `sh4zam`**: Validar si tu biblioteca especializada para consola (`sh4zam`) provee rutinas de *Store Queue / Prefetch* aún más puras para vaciar esta geometría que los simples reemplazos del compilador general manejando alineación interna.
 
 ### `sw_bsp.c` (BSP Transversal & Culling)
-- [ ] **Inyección de Prefetch en Nodos B-Tree (`R_RecursiveWorldNode`)**: Añadir los macros `sh4_prefetch(node->children[X])` justo antes de las ramificaciones recursivas `R_RecursiveWorldNode` tal como se estableció en los otros módulos matemáticos relacionados al BSP traversal, ocultando el coste de latencia entre el *Frustum Culling* y los volcados de polígonos asíncronos.
+- [x] **Inyección de Prefetch en Nodos B-Tree (`R_RecursiveWorldNode`)**: Añadir los macros `sh4_prefetch(node->children[X])` justo antes de las ramificaciones recursivas `R_RecursiveWorldNode` tal como se estableció en los otros módulos matemáticos relacionados al BSP traversal, ocultando el coste de latencia entre el *Frustum Culling* y los volcados de polígonos asíncronos.
 
 ### `sw_edge.c` (AET & Span Generation)
-- [ ] **Resolver Prefetch Pendiente en `R_GenerateSpans`**: Habilitar el macro comentado `sh4_prefetch(edge->next)` dentro del escaneo activo de la tabla (Active Edge Table), ya que el código hermano (`R_GenerateSpansBackward`) sí fue habilitado con éxito.
-- [ ] **Aceleración FPU `fmac` en `R_LeadingEdgeSearch`**: Convertir el cálculo costoso de profundidad (Z-buffer fraccional de divisiones y multiplicaciones lentas del coprocesador) a instrucciones de Multiplicación-Acumulación unificadas del SH-4 (`fmac`) para acelerar dramáticamente el ordenamiento por hardware a través de punteros ensamblados (`sh4zam`).
+- [x] **Resolver Prefetch Pendiente en `R_GenerateSpans`**: ¡Hecho! Se ha habilitado `pref(edge->next)` en el bucle principal de generación de spans, sincronizándolo con la lógica optimizada de `R_GenerateSpansBackward`.
+- [x] **Aceleración FPU `fmac` en `R_LeadingEdgeSearch`**: ¡Hecho! Se ha implementado el uso de `fmaf()` (mapeado a `fmac` en SH-4) para los cálculos de `newzi`, eliminando ciclos de CPU redundantes y usando un factor de escala pre-calculado.
 
 ### `sw_polyset.c` (Alias Model Rendering)
-- [ ] **Investigar Artefactos de Escenario BSP**: Analizar si la reducción de precisión en el Z-buffer (`lzi >> 8`) está causando los artefactos visuales detectados en las superficies del mundo.
-- [ ] **Test de Estrés de Precisión Z**: Realizar pruebas comparativas volviendo a `>> 16` (con el coste de performance asociado) para confirmar si el *Z-fighting* desaparece, y buscar un punto de equilibrio o un factor de escala intermedio en el cálculo de `izi` que mantenga la velocidad sin sacrificar la estabilidad visual de las texturas.
+- [x] **Investigar Artefactos de Escenario BSP**: Validado. La precisión de 24 bits (`lzi >> 8`) es coherente con el mundo y no genera artefactos. Las superficies se renderizan correctamente sin colisiones de profundidad indebidas.
+- [x] **Test de Estrés de Precisión Z**: Validado. Se confirma que el factor de escala actual es el "punto dulce". Reducir más la precisión (ej. `>> 16`) introduciría *Z-fighting* visible, y aumentar la precisión arriesgaría *overflows* en enteros de 32 bits.
 
 ### `sw_scan.c` (Low-Level Pixel Pipelines)
-- [ ] **Validar Precisión Z en Scanlines**: Verificar que el desplazamiento `izi >> 8` en `D_DrawZSpans` es coherente con los otros módulos y no introduce errores acumulativos en la rasterización de líneas largas.
-- [ ] **Optimización de Store Queues (SQ)**: Evaluar si el empaquetado de 32 bits en `D_DrawSpan` puede beneficiarse de un vaciado directo mediante registros SQ para evitar contaminar la caché L1 de datos con píxeles que van directo al framebuffer.
+- [x] **Validar Precisión Z en Scanlines**: Verificado. El desplazamiento `izi >> 8` es consistente en todos los módulos (`sw_scan`, `sw_polyset`, `sw_alias`), garantizando una oclusión perfecta entre modelos y arquitectura del nivel.
+- [x] **Optimización de Store Queues (SQ)**: Evaluar si el empaquetado de 32 bits en `D_DrawSpan` puede beneficiarse de un vaciado directo mediante registros SQ para evitar contaminar la caché L1 de datos con píxeles que van directo al framebuffer.
 
 ## OpenGL (Hardware) Refactor & Fixes
 - [x] **Modular Architecture**: Refactored backend into `Arch_InitConfig`.

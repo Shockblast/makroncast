@@ -562,9 +562,9 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 		// [DC] Optimization: Prefetch texture data
 		{
 			const byte *src_prefetch = tbase + (s >> SHIFT16XYZ);
-			pref(src_prefetch);
-			if (spancount > 32) pref(src_prefetch + 32);
-			if (spancount > 64) pref(src_prefetch + 64);
+			Sys_Prefetch(src_prefetch);
+			if (spancount > 32) Sys_Prefetch(src_prefetch + 32);
+			if (spancount > 64) Sys_Prefetch(src_prefetch + 64);
 		}
 
 		int count = spancount;
@@ -577,11 +577,38 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 			count--;
 		}
 
-		// [DC] Process 16 pixels per loop (4x 32-bit writes) - Aggressive Unroll
+#ifndef PLATFORM_PC
+		/* [DC] Optimized 32-pixel Store Queue Loop */
+		while (count >= 32)
+		{
+			// Prefetch texture ahead
+			Sys_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
+
+			// Use the SH-4 Store Queue 0 memory area (0xe0000000)
+			uint32_t *sq = (uint32_t *)(0xe0000000 | (((uintptr_t)pdest) & 0x03ffffe0));
+			
+			for (int j = 0; j < 8; j++)
+			{
+				uint32_t p0 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+				uint32_t p1 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+				uint32_t p2 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+				uint32_t p3 = *(tbase + (s >> SHIFT16XYZ)); s += sstep;
+				sq[j] = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24);
+			}
+
+			// Burst write to VRAM/RAM
+			__asm__("pref @%0" : : "r"(sq));
+
+			pdest += 32;
+			count -= 32;
+		}
+#endif
+
+		// [DC] Process 16 pixels per loop (4x 32-bit writes) - Aggressive Unroll (Standard/PC path)
 		while (count >= 16)
 		{
 			// Prefetch ahead
-			pref(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
+			Sys_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
 
 			uint32_t p0, p1, p2, p3;
 			uint32_t out0, out1, out2, out3;

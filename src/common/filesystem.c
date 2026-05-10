@@ -186,13 +186,13 @@ FS_FileLength(FILE *f)
 
 	if (Metrics_Enabled())
 	{
-		uint64_t start = timer_us_gettime64();
+		uint64_t start = Sys_Microseconds();
 		if (fseek(f, 0, SEEK_END))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
 		}
-		Metrics_AccumulateTime("FS Seek Time", timer_us_gettime64() - start);
+		Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 	}
 	else
 	{
@@ -207,13 +207,13 @@ FS_FileLength(FILE *f)
 
 	if (Metrics_Enabled())
 	{
-		uint64_t start = timer_us_gettime64();
+		uint64_t start = Sys_Microseconds();
 		if (fseek(f, pos, SEEK_SET))
 		{
 			Com_Printf("%s: seek failed", __func__);
 			return -1;
 		}
-		Metrics_AccumulateTime("FS Seek Time", timer_us_gettime64() - start);
+		Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 	}
 	else
 	{
@@ -542,9 +542,9 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 					if (Metrics_Enabled())
 					{
-						uint64_t start = timer_us_gettime64();
+						uint64_t start = Sys_Microseconds();
 						handle->file = Q_fopen(pack->name, "rb");
-						Metrics_AccumulateTime("FS Open Time", timer_us_gettime64() - start);
+						Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 					}
 					else
 					{
@@ -557,9 +557,9 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 						if (Metrics_Enabled())
 						{
-							uint64_t start = timer_us_gettime64();
+							uint64_t start = Sys_Microseconds();
 							fseek(handle->file, pack->files[i].offset, SEEK_SET);
-							Metrics_AccumulateTime("FS Seek Time", timer_us_gettime64() - start);
+							Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 						}
 						else
 						{

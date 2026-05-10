@@ -65,7 +65,8 @@ ifeq ($(PLATFORM_PC), 1)
 	PLAT_CFLAGS += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
 	PLAT_CFLAGS += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
 	
-	PLAT_INC := -I../ramcast/include $(shell sdl2-config --cflags)
+	PLAT_INC := -I../ramcast/include \
+	            $(shell sdl2-config --cflags)
 	PLAT_LDFLAGS := -Wl,--allow-multiple-definition
 	
 	ifeq ($(BUILD_TYPE), gl)
@@ -93,8 +94,18 @@ else
 	RAMCAST_LIB_NAME := $(if $(filter hardware,$(HW_TYPE)),ramcast,ramcast_emu)
 	
 	PLAT_CFLAGS := -DUSE_SDL2
-	PLAT_INC := -I../ramcast/include -I$(KOS_BASE)/include -I$(KOS_BASE)/addons/include
-	PLAT_LIBS := -L../ramcast/lib -L$(KOS_BASE)/lib/dreamcast -L$(KOS_PORTS)/lib -L$(KOS_BASE)/addons/lib/dreamcast -lSDL2 -lSDL2main -lGL -lm -lkosutils -l$(RAMCAST_LIB_NAME) $(DC_ONLY_LIBS_INT) -lz
+	PLAT_INC := -I../ramcast/include \
+	            -I$(KOS_BASE)/include \
+	            -I$(KOS_BASE)/addons/include \
+	            -I$(KOS_PORTS)/include
+	PLAT_LIBS := -L../ramcast/lib \
+	             -L$(KOS_BASE)/lib/dreamcast \
+	             -L$(KOS_PORTS)/lib \
+	             -L$(KOS_BASE)/addons/lib/dreamcast \
+	             -lSDL2 -lSDL2main -lGL -lm -lkosutils \
+	             -l$(RAMCAST_LIB_NAME) -lsh4zam \
+	             $(DC_ONLY_LIBS_INT) -lz
+
 	PLAT_LDFLAGS := 
 
 	ifeq ($(BUILD_TYPE), gl)
