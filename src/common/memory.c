@@ -38,16 +38,18 @@ mem_island_t hunk_island = NULL;
 static size_t hunk_size_at_end = 0;
 
 void *Hunk_Begin_f(size_t maxsize) {
-	if (!hunk_island) {
-		/* DC: Use a sensible default (16MB) if the requested size is too small, 
-		   to accommodate the world map + all models. */
-		size_t initial_size = (maxsize < MEM_MB(16)) ? MEM_MB(16) : maxsize;
-		hunk_island = Mem_CreateIsland("MapHunk", initial_size, TAG_MAP, ISL_TRANSIENT);
-	}
 	/* 
-	 * Makroncast Fix: Quake II expects Hunk_Begin to return the base pointer of the upcoming allocations,
-	 * not the island handle itself. We return the address of a 0-byte allocation to get the current top.
+	 * [Fase 5] The hunk_island is now pre-allocated in main_dc.c 
+	 * based on detected hardware (16MB vs 32MB).
 	 */
+	if (!hunk_island) {
+		Com_Printf("Hunk_Begin: Warning, hunk_island not initialized. Creating emergency 4MB island.\n");
+		hunk_island = Mem_CreateSequentialIsland("HunkEmergency", MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
+	}
+	
+	/* Reset the sequential island for a new level load */
+	Mem_ClearIsland(hunk_island);
+
 	return Mem_IslandAlloc(hunk_island, 0);
 }
 

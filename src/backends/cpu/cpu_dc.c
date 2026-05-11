@@ -62,10 +62,12 @@ void Bridge_CPU_Memset(void* dest, int value, size_t count)
 	Mem_Set8(dest, (uint8_t)value, count);
 }
 
-/*
- * Bridge_CPU_Memset32 (Optimized 32-bit fill via ramcast)
- */
 void Bridge_CPU_Memset32(void* dest, uint32_t value, size_t count)
 {
 	Mem_Set32(dest, value, count);
+}
+
+void Bridge_CPU_Memset16(void* dest, uint16_t value, size_t count)
+{
+	Mem_Set16(dest, value, count);
 }

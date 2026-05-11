@@ -26,24 +26,23 @@
 #define VectorCopy(a, b)        (*(shz_vec3_t*)(b) = shz_vec3_deref(a))
 #define VectorClear(a)          (*(shz_vec3_t*)(a) = shz_vec3_fill(0.0f))
 #define VectorNegate(a, b)      (*(shz_vec3_t*)(b) = shz_vec3_neg(shz_vec3_deref(a)))
-void Sys_Memset(void* dest, int value, size_t count);
-void Sys_Memset32(void* dest, uint32_t value, size_t count);
-
 #include <stdint.h>
 #include <string.h>
+#include "../bridge_cpu.h"
+
+#define Sys_SetupFPU            Bridge_CPU_SetupFPU
+#define Sys_Prefetch            Bridge_CPU_Prefetch
+#define Sys_SQCopy              Bridge_CPU_Memcpy32
+#define Sys_Memset              Bridge_CPU_Memset
+#define Sys_Memset16            Bridge_CPU_Memset16
+#define Sys_Memset32            Bridge_CPU_Memset32
+#define Sys_Memcpy              Bridge_CPU_Memcpy32
 
 /**
  * Sys_DebugPrintf: Universal low-level debug logging.
  * On Dreamcast, sends formatted strings to the SCIF serial port.
  */
 void Sys_DebugPrintf(const char *fmt, ...);
-
-/**
- * Sys_Prefetch: Carga una línea de caché (32 bytes) en la memoria operand caché de la SH-4.
- */
-static inline void Sys_Prefetch(const void *addr) {
-	SHZ_PREFETCH(addr);
-}
 
 /* Architecture optimized utilities */
 void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
@@ -54,15 +53,6 @@ char *Sys_FloatToString(float value, int precision);
  */
 static inline void Sys_SQFlush(const void *addr) {
 	shz_sq_flush(addr);
-}
-
-/**
- * Sys_SQCopy: Copia de memoria de alto rendimiento usando las Store Queues de la SH-4.
- * Redirigido a SH4ZAM para usar aceleración XMTRX si está disponible.
- */
-static inline void *Sys_SQCopy(void *dest, const void *src, size_t n) {
-	Mem_CopySQ(dest, src, n);
-	return dest;
 }
 
 #endif /* ARCH_SH4_H */

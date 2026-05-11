@@ -20,12 +20,19 @@
 ** CPU Backend Utilities (PC Fallbacks)
 */
 
-#define Sys_Prefetch(addr)      ((void)(addr))
-#define Sys_SQCopy(d, s, n)     Mem_CopySQ(d, s, n)
-#define Sys_Memset(d, v, c)     Mem_Set8(d, (uint8_t)v, c)
-#define Sys_Memset32(d, v, c)   Mem_Set32(d, v, c)
+#include "../bridge_cpu.h"
+
+#define Sys_SetupFPU            Bridge_CPU_SetupFPU
+#define Sys_Prefetch            Bridge_CPU_Prefetch
+#define Sys_SQCopy              Bridge_CPU_Memcpy32
+#define Sys_Memset              Bridge_CPU_Memset
+#define Sys_Memset16            Bridge_CPU_Memset16
+#define Sys_Memset32            Bridge_CPU_Memset32
+#define Sys_Memcpy              Bridge_CPU_Memcpy32
 
 #define Q2_DLL_EXPORTED 
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
+
+void Sys_DebugPrintf(const char *format, ...) PRINTF_ATTR(1, 2);
 
 #endif /* ARCH_PC_H */

@@ -1,5 +1,7 @@
 #include "../bridge_system.h"
 #include <stdarg.h>
+#include <stdlib.h>
+#include <stdio.h>
 
 /*
  * Sys_Init
@@ -41,6 +43,7 @@ void Sys_Error(const char *error, ...)
 	va_end(argptr);
 
 	Bridge_Sys_Error(string);
+	abort();
 }
 
 /*
@@ -49,6 +52,7 @@ void Sys_Error(const char *error, ...)
 void Sys_Quit(void)
 {
 	Bridge_Sys_Quit();
+	exit(0);
 }
 
 /*

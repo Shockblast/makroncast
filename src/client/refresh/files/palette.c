@@ -212,10 +212,15 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
  * Palette_Sync16
  * Synchronizes the 16-bit LUTs with the current pal_current_rgba.
  */
+#include "../../../backends/bridge_gfx.h"
+
 void Palette_Sync16(void)
 {
 	Palette_BuildRGB565();
 	Palette_BuildARGB1555();
+	
+	/* Notify hardware of the new 32-bit palette */
+	Bridge_GFX_SetPalette(pal_current_rgba);
 }
 
 /**

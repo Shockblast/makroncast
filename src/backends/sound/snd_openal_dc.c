@@ -10,7 +10,7 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include "../header/client.h"
-#include "header/local.h"
+#include "../../client/sound/header/local.h"
 #include "../../backends/bridge_sound.h"
 
 /* Coordinates translation (Quake to OpenAL) */

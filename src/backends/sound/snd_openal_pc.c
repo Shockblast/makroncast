@@ -37,7 +37,7 @@
 #include <stdint.h>
 
 #include "../header/client.h"
-#include "header/local.h"
+#include "../../client/sound/header/local.h"
 #include "header/qal.h"
 #include "header/vorbis.h"
 

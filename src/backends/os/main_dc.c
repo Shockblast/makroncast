@@ -139,27 +139,48 @@ int main(int argc, char **argv)
 	Mem_SetStackSafetyMargin(safety_margin);
 	Mem_Init(0);
 
-	/* --- LAYER 1: CRITICAL SYSTEM (Lowest addresses) --- */
-	sys_island = Mem_CreateIsland("SystemPool", MEM_KB(512), TAG_SYSTEM, ISL_STATIC);
+	/* --- DYNAMIC RAM DETECTION (Fase 5: RAM Architecture) --- */
+	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
+	qboolean is_32mb = (total_ram > MEM_MB(16));
+
+	size_t sys_size, globals_size, heap_size, hunk_size;
+
+	if (is_32mb) {
+		Sys_DebugPrintf("RAMCAST: 32MB detected. Using 'High Detail' memory profile.\n");
+		sys_size     = MEM_KB(1024);
+		stack_size   = MEM_MB(2);
+		globals_size = MEM_MB(6);
+		heap_size    = MEM_MB(10);
+		hunk_size    = MEM_MB(10); // Initial hunk, can grow if sequential
+	} else {
+		Sys_DebugPrintf("RAMCAST: 16MB detected. Using 'Compatibility' memory profile.\n");
+		sys_size     = MEM_KB(256);
+		stack_size   = MEM_MB(1);
+		globals_size = MEM_MB(2);
+		heap_size    = MEM_MB(3);
+		hunk_size    = MEM_MB(8);
+	}
+
+	/* --- LAYER 1: CRITICAL SYSTEM --- */
+	sys_island = Mem_CreateIsland("SystemPool", sys_size, TAG_SYSTEM, ISL_STATIC);
 
 	/* --- LAYER 2: PROTECTED STACK --- */
-	/* We place the stack here, isolated from the high-activity Hunk/Heap area */
 	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
 
 	/* --- LAYER 3: PERSISTENT GLOBALS --- */
-	globals_island = Mem_CreateIsland("GlobalPersist", MEM_MB(4), TAG_GLOBALS, ISL_STATIC);
+	globals_island = Mem_CreateIsland("GlobalPersist", globals_size, TAG_GLOBALS, ISL_STATIC);
 
 	/* --- LAYER 4: MANAGED HEAP (ZONE) --- */
-	Mem_InitManagedHeap(MEM_MB(6));
+	Mem_InitManagedHeap(heap_size);
 
-	/* --- LAYER 5: THE HUNK (Level Data - Highest addresses) --- */
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", MEM_MB(12), TAG_MAP, ISL_TRANSIENT);
+	/* --- LAYER 5: THE HUNK (Level Data) --- */
+	hunk_island = Mem_CreateSequentialIsland("HunkPool", hunk_size, TAG_MAP, ISL_TRANSIENT);
 
-	Sys_DebugPrintf("DEBUG: Memory Islands Created:\n");
-	Sys_DebugPrintf("  SystemPool:    %p (512KB)\n", sys_island);
-	Sys_DebugPrintf("  StackPool:     %p (%d MB)\n", stack_island, (int)(stack_size / MEM_MB(1)));
-	Sys_DebugPrintf("  GlobalPersist: %p (4MB)\n", globals_island);
-	Sys_DebugPrintf("  HunkPool:      %p (12MB)\n", hunk_island);
+	Sys_DebugPrintf("DEBUG: Memory Islands Adjusted for %d MB:\n", (int)(total_ram / MEM_MB(1)));
+	Sys_DebugPrintf("  SystemPool:    %p (%zu KB)\n", sys_island, sys_size / 1024);
+	Sys_DebugPrintf("  StackPool:     %p (%zu MB)\n", stack_island, stack_size / MEM_MB(1));
+	Sys_DebugPrintf("  GlobalPersist: %p (%zu MB)\n", globals_island, globals_size / MEM_MB(1));
+	Sys_DebugPrintf("  HunkPool:      %p (%zu MB)\n", hunk_island, hunk_size / MEM_MB(1));
 
 	Sys_DebugPrintf("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
 			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);

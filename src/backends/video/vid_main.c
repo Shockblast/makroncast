@@ -1,4 +1,5 @@
 #include "../bridge_video.h"
+#include "../bridge_gfx.h"
 #include "header/ref.h"
 
 /* Global state for the video system */
@@ -15,11 +16,13 @@ They dispatch to the platform-specific Bridge.
 
 qboolean GLimp_Init(void)
 {
-	return Bridge_Vid_Init();
+	if (!Bridge_Vid_Init()) return false;
+	return Bridge_GFX_Init();
 }
 
 void GLimp_Shutdown(void)
 {
+	Bridge_GFX_Shutdown();
 	Bridge_Vid_Shutdown();
 }
 
@@ -53,6 +56,7 @@ void GLimp_ShutdownGraphics(void)
 
 void GLimp_EndFrame(void)
 {
+	Bridge_GFX_EndScene();
 	Bridge_Vid_SwapBuffers();
 }
 

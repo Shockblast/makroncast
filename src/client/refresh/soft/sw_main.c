@@ -31,20 +31,10 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
  */
 
-#ifndef PLATFORM_PC
-#include <kos.h>
-#endif
 #include <stdlib.h>
-
 #include <limits.h>
 #include "header/local.h"
-#ifdef PLATFORM_PC
-#include <SDL2/SDL.h>
-typedef void* pvr_ptr_t;
-static SDL_Texture *sw_texture = NULL;
-static SDL_Renderer *sw_renderer = NULL;
-static uint16_t *sw_rgb_buffer = NULL;
-#endif
+#include "../../../backends/bridge_gfx.h"
 
 
 
@@ -55,7 +45,6 @@ static uint16_t *sw_rgb_buffer = NULL;
 
 pixel_t		*vid_buffer = NULL;
 static pixel_t	*swap_buffers = NULL;
-static int pvr_pages_allocated = 1;
 static pixel_t	*swap_frames[2] = {NULL, NULL};
 static int	swap_current = 0;
 espan_t		*vid_polygon_spans = NULL;
@@ -70,28 +59,7 @@ static qboolean texture_high_color = false;
 // last position  on map
 static vec3_t	lastvieworg;
 
-#ifndef PLATFORM_PC
-#include <kos.h>
-#include <dc/pvr.h>
-#endif
-
-// [DC] Render Texture and Store Queue state
-#ifndef PLATFORM_PC
-static pvr_ptr_t pvr_tex_ptr;
-#else
-static void* pvr_tex_ptr;
-#endif
-static int pvr_tex_w, pvr_tex_h;
-static float pvr_u_max, pvr_v_max;
 /* Memory islands enabled: using hunk_island for map data to prevent fragmentation */
-
-static int NextPowerOfTwo(int val) {
-	int result = 1;
-	while (result < val) {
-		result *= 2;
-	}
-	return result;
-}
 
 static vec3_t	lastviewangles;
 qboolean	fastmoving;
@@ -2303,152 +2271,34 @@ RE_CleanFrame(void)
 }
 
 static void
-RE_FlushFrame(int vmin, int vmax)
+#include "../../../backends/bridge_gfx.h"
+
+void RE_FlushFrame(int vmin, int vmax)
 {
 	Metrics_Begin("RE_FlushFrame");
-#ifdef PLATFORM_PC
-	if (vid_buffer_width <= 0 || vid_buffer_height <= 0 || !vid_buffer || !sw_renderer) {
+
+	if (!vid_buffer) {
 		Metrics_End();
 		return;
 	}
 
-	if (!sw_texture) {
-		sw_rgb_buffer = malloc(vid_buffer_width * vid_buffer_height * 2);
-		sw_texture = SDL_CreateTexture(sw_renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, vid_buffer_width, vid_buffer_height);
-	}
+	/* 
+	 * PHASE 6: GFX Bridge Migration 
+	 * All platform-specific blitting (SDL_UpdateTexture or PVR Upload) 
+	 * is now handled inside the Bridge backends.
+	 */
+	Bridge_GFX_BeginScene();
 
-	Mem_Upload8to16(sw_rgb_buffer, vid_buffer, vid_buffer_width, vid_buffer_height, vid_buffer_width, pal_rgb565);
-	SDL_UpdateTexture(sw_texture, NULL, sw_rgb_buffer, vid_buffer_width * 2);
+	/* Upload the 8bpp software buffer as a texture */
+	// Handle is not stored here as it's a transient upload for the blit
+	gfx_tex_handle_t frame_tex = Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, GFX_TEX_BILINEAR);
 
-	SDL_RenderClear(sw_renderer);
-	SDL_RenderCopy(sw_renderer, sw_texture, NULL, NULL);
-	SDL_RenderPresent(sw_renderer);
+	/* Draw the software buffer to the screen */
+	// We use the full engine viewport scale
+	Bridge_GFX_DrawQuad2D(0, 0, viddef.width, viddef.height, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
 
-	VID_NoDamageBuffer();
-	Metrics_End();
-	return;
-#endif
-	if (!pvr_tex_ptr) {
-		Metrics_End();
-		return;
-	}
+	Bridge_GFX_EndScene();
 
-	// Always wait for PVR to be ready
-	Sys_DebugPrintf("RE_FlushFrame: Waiting for PVR...\n");
-#ifndef PLATFORM_PC
-	pvr_wait_ready();
-#endif
-
-	// Target RGB565: 2 bytes per pixel
-	int pages = pvr_pages_allocated;
-	
-	uint16_t *vram_target = (uint16_t *)pvr_tex_ptr;
-	if (pages > 1) {
-		vram_target += (swap_current % pages) * (pvr_tex_w * pvr_tex_h);
-	}
-
-	int w = vid_buffer_width;
-	int h = vid_buffer_height;
-	const uint16_t *lut = pal_rgb565;
-	
-	// Specialized Hardware Upload: 8bpp -> RGB565 (VRAM)
-	// (Library handles SQ setup, QACR preservation, and conversion)
-	if (!vid_buffer || !vram_target) {
-		Metrics_End();
-		return;
-	}
-
-	Sys_DebugPrintf("RE_FlushFrame: Uploading 8bpp -> VRAM (%p -> %p)...\n", vid_buffer, vram_target);
-	Mem_Upload8to16(vram_target, vid_buffer, w, h, pvr_tex_w, lut);
-	Sys_DebugPrintf("RE_FlushFrame: Upload complete.\n");
-
-#ifndef PLATFORM_PC
-	pvr_scene_begin();
-#endif
-#ifndef PLATFORM_PC
-	pvr_list_begin(PVR_LIST_OP_POLY);
-
-	pvr_poly_cxt_t cxt;
-	pvr_poly_hdr_t hdr;
-
-	// Calculate UVs dynamically based on buffer vs texture size
-	float u_max = (float)w / pvr_tex_w;
-	float v_max = (float)h / pvr_tex_h;
-
-	int filter_mode = PVR_FILTER_BILINEAR;
-	if (w >= 640) {
-		filter_mode = PVR_FILTER_NEAREST;
-	}
-
-	// Draw textured quad with the uploaded framebuffer
-	// Note: Removed PVR_TXRFMT_STRIDE as texture is power-of-two (512x256)
-	pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, pvr_tex_w, pvr_tex_h, vram_target, filter_mode);
-	cxt.gen.shading = PVR_SHADE_FLAT;
-	pvr_poly_compile(&hdr, &cxt);
-	pvr_prim(&hdr, sizeof(hdr));
-#endif
-
-	float x0 = sw_viewport_x->value;
-	float y0 = sw_viewport_y->value;
-	float screen_w = (float)vid_buffer_width;
-	float screen_h = (float)vid_buffer_height;
-
-	float scale_sw = sw_scale->value;
-	if (scale_sw <= 0) {
-		// Auto-scale: Fit to screen respecting aspect ratio
-		float scale_x = screen_w / w;
-		float scale_y = screen_h / h;
-		scale_sw = (scale_x < scale_y) ? scale_x : scale_y;
-	}
-
-	float draw_w = w * scale_sw;
-	float draw_h = h * scale_sw;
-
-	// Center if viewport is 0
-	if (sw_viewport_x->value == 0 && sw_viewport_y->value == 0) {
-		x0 = (screen_w - draw_w) / 2.0f;
-		y0 = (screen_h - draw_h) / 2.0f;
-	}
-
-	float x1 = x0 + draw_w;
-	float y1 = y0 + draw_h;
-	float z = 1.0f;
-
-#ifndef PLATFORM_PC
-	pvr_vertex_t vert;
-	vert.flags = PVR_CMD_VERTEX;
-	vert.x = x0; vert.y = y0; vert.z = z;
-	vert.u = 0.0f; vert.v = 0.0f;
-	vert.argb = 0xFFFFFFFF;
-	vert.oargb = 0;
-	pvr_prim(&vert, sizeof(vert));
-
-	vert.x = x1; vert.y = y0;
-	vert.u = u_max; vert.v = 0.0f;
-	pvr_prim(&vert, sizeof(vert));
-
-	vert.x = x0; vert.y = y1;
-	vert.u = 0.0f; vert.v = v_max;
-	pvr_prim(&vert, sizeof(vert));
-
-	vert.flags = PVR_CMD_VERTEX_EOL;
-	vert.x = x1; vert.y = y1;
-	vert.u = u_max; vert.v = v_max;
-	pvr_prim(&vert, sizeof(vert));
-
-	pvr_list_finish();
-	pvr_scene_finish();
-#endif
-	Sys_DebugPrintf("RE_FlushFrame: PVR Scene Submitted.\n");
-
-	// Tracker to verify completion
-	// static int flush_count = 0;
-	// if ((flush_count++ % 60) == 0) Com_Printf("DEBUG: RE_FlushFrame completed %d\n", flush_count);
-
-	// Advance swap for double/triple buffering logic if needed
-	swap_current++;
-	// NOTE: makroncast_old does NOT update swap_current here
-	// The swap buffer logic is handled elsewhere
 	VID_NoDamageBuffer();
 	Metrics_End();
 }
@@ -2562,44 +2412,13 @@ static void
 SWimp_CreateRender(int width, int height)
 {
 	int i;
-	// --- PVR Initialization for High-Speed Blit ---
-	// Video Mode is already set by SWimp_SetMode via RE_SetMode
 
-#ifndef PLATFORM_PC
-	int pvr_result = pvr_init_defaults();
-#else
-	int pvr_result = 0;
-#endif
-
-	if (pvr_result < 0) {
-		Com_Printf("SWimp: pvr_init_defaults returned %d (may already be initialized). Continuing...\n", pvr_result);
-		// Don't return - attempt VRAM allocation anyway
-	}
-
-	pvr_tex_w = NextPowerOfTwo(width);
-	pvr_tex_h = NextPowerOfTwo(height);
-	
-#ifndef PLATFORM_PC
-	// Allocate VRAM for 16-bit RGB565 texture (2 bytes per pixel)
-	int pages = (int)sw_vram_pages->value;
-	if (pages < 1) pages = 1;
-	pvr_pages_allocated = pages;
-
-	if (pvr_tex_ptr) {
-		pvr_mem_free(pvr_tex_ptr);
-	}
-
-	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2 * pages);
-	
-	if (!pvr_tex_ptr) {
-		 printf("SWimp: Failed to allocate PVR VRAM\n");
-	} else {
-		 printf("SWimp: PVR Init OK. Tex sized %dx%d (%d Pages) at VRAM %p\n", pvr_tex_w, pvr_tex_h, pages, pvr_tex_ptr);
-		 extern uint16_t *vram_s;
-		 vram_s = (uint16_t *)pvr_tex_ptr; // Heart Transplant: Direct PVR Write
-	}
-#endif
-	// ----------------------------------------------
+	/* 
+	 * PHASE 6: GFX Bridge Migration 
+	 * Request hardware-optimized buffer for software rendering.
+	 * On DC, this prepares PVR VRAM. On PC, it prepares the GL texture.
+	 */
+	Bridge_GFX_InitSoftwareBuffer(width, height);
 
 	// swap_current = 0; // Already reset in common path if needed
 	// FIX: Use dedicated TAG_FRAMEBUFFER for persistent-ish but resolution-dependent buffers

@@ -31,7 +31,6 @@
 #define COMMON_SHARED_H
 
 #include <assert.h>
-#include "arch.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -40,7 +39,6 @@
 #include <time.h>
 #include <stdbool.h>
 #include <stdint.h>
-
 
 typedef int qboolean;
 typedef unsigned char byte;
@@ -59,18 +57,27 @@ typedef int32_t  int32;
  #define NULL ((void *)0)
 #endif
 
-// alignment, malloc and noreturn attributes
-
+/* Attributes and Static Assertions */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
+	#define YQ2_ATTR_NORETURN _Noreturn
+#elif defined(__GNUC__) || defined(__clang__)
+	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
+	#define YQ2_ATTR_NORETURN __attribute__((noreturn))
 #else
 	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
+	#define YQ2_ATTR_NORETURN
 #endif
 
-/* ISO C11 _Noreturn can't be attached to function pointers, so
- * use the gcc/clang-specific version for function pointers, even
- * in C11 mode. */
 #define YQ2_ATTR_NORETURN_FUNCPTR  __attribute__((noreturn))
+
+#if defined(__GNUC__) || defined(__clang__)
+	#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
+#else
+	#define YQ2_ATTR_RETURNS_NONNULL
+#endif
+
+#include "arch.h"
 
 /* Calculate length of a static array
  * Example: for (i = 0; i < ARRLEN(arr); i++)

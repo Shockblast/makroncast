@@ -180,13 +180,15 @@ CLIENT_COMMON_OBJS_ := \
 CLIENT_DC_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/input/in_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_sdl_dc.o
+	$(MAKRONCAST_SRC)/backends/video/vid_sdl_dc.o \
+	$(MAKRONCAST_SRC)/backends/video/gfx_pvr_dc.o
 
 CLIENT_PC_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/input/in_pc.o \
 	$(YQUAKE2_SRC)/client/input/gyro.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_sdl_pc.o
+	$(MAKRONCAST_SRC)/backends/video/vid_sdl_pc.o \
+	$(MAKRONCAST_SRC)/backends/video/gfx_gl_pc.o
 
 # Server Jobs
 SERVER_OBJS_ := \
@@ -204,11 +206,10 @@ SERVER_OBJS_ := \
 # Sound used by the client
 ifeq ($(WITH_SOUND), yes)
 	SOUND_COMMON_OBJS_ := \
-		$(MAKRONCAST_SRC)/client/sound/adpcm.o \
-		$(MAKRONCAST_SRC)/client/sound/ogg.o \
-		$(YQUAKE2_SRC)/client/sound/wave.o \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
-		$(MAKRONCAST_SRC)/backends/sound/snd_main.o
+		$(MAKRONCAST_SRC)/client/sound/ogg.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_adpcm.o
 
 	ifeq ($(PLATFORM), dreamcast)
 		SOUND_PLATFORM_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o
@@ -221,7 +222,7 @@ ifeq ($(WITH_SOUND), yes)
 	SOUND_OBJS_ := $(SOUND_COMMON_OBJS_) $(SOUND_PLATFORM_OBJS_)
 else
 	SOUND_OBJS_ := \
-		$(MAKRONCAST_SRC)/client/sound/s_null.o
+		$(MAKRONCAST_SRC)/backends/sound/snd_null.o
 endif
 
 # Definition of Renderer Specific Objects
@@ -268,8 +269,7 @@ GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o
 
-DC_GL_REFRESH_OBJS_    := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/dc/gl1_backend.o
-PC_GL_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/pc/gl1_backend.o
+GL1_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/gl1_bridge_backend.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \

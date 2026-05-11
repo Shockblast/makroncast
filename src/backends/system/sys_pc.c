@@ -654,7 +654,7 @@ Sys_RemoveDir(const char *path)
 		{
 			while ((file = readdir(directory)) != NULL)
 			{
-				snprintf(filepath, MAX_OSPATH, "%s/%s", path, file->d_name);
+				Com_sprintf(filepath, MAX_OSPATH, "%s/%s", path, file->d_name);
 				Sys_Remove(filepath);
 			}
 

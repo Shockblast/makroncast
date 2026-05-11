@@ -16,12 +16,29 @@
 #include <ramcast.h>
 
 /* Alignment and optimization attributes mapping */
+#ifndef YQ2_ALIGNAS_SIZE
 #define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
+#endif
+
+#ifndef YQ2_ALIGNAS_TYPE
 #define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
+#endif
+
+#ifndef YQ2_ATTR_NORETURN
 #define YQ2_ATTR_NORETURN			__noreturn
+#endif
+
+#ifndef YQ2_ATTR_MALLOC
 #define YQ2_ATTR_MALLOC				MEM_ATTR_MALLOC
+#endif
+
+#ifndef YQ2_ATTR_INLINE
 #define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
+#endif
+
+#ifndef YQ2_ATTR_RETURNS_NONNULL
 #define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
+#endif
 
 /* Generic alignment macros using ramcast standards */
 #define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)

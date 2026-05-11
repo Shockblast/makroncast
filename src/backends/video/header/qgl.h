@@ -1,9 +1,10 @@
-#ifndef QGL_H
-#define QGL_H
+#ifndef GFX_GL_LOCAL_H
+#define GFX_GL_LOCAL_H
 
 /*
- * Standard OpenGL headers for Makroncast.
- * This file acts as a dispatcher to use native OpenGL on all platforms.
+ * GFX Bridge - OpenGL Dispatcher and Stubs
+ * This file centralizes OpenGL header inclusion and provides stubs for
+ * missing functions across different platforms (PC vs Dreamcast).
  */
 
 #ifdef DC_GLDC
@@ -30,7 +31,6 @@
 	#endif
 
 	// Stubs for functions not present in GLdc but called by the engine
-	#ifndef GL_STUBS_DEFINED
 	#define glPolygonMode(f,m)                ((void)0)
 	#define glAlphaFunc(f,r)                  ((void)0)
 	#define glPixelStorei(p,v)                ((void)0)
@@ -40,15 +40,6 @@
 	#define glPointParameterfv(p,v)           ((void)0)
 	#define glClearStencil(v)                 ((void)0)
 	#define glStencilMask(m)                  ((void)0)
-	#define GL_STUBS_DEFINED
-	#endif
-
-	// Map Engine Inits to GLdc
-	#ifndef GL_INIT_STUBS
-	#define GL_Init()                         glKosInit()
-	#define GL_Shutdown()                     glKosShutdown()
-	#define GL_INIT_STUBS
-	#endif
 
 #else
 	// --- PC (Linux/Standard GL) ---
@@ -57,23 +48,14 @@
 	#include <GL/glext.h>
 
 	// PC Stubs for common missing extensions or paletted texture functions
-	#ifndef GL_STUBS_DEFINED
-	#define glColorTableEXT(...)              ((void)0)
 	#ifndef GL_SHARED_TEXTURE_PALETTE_EXT
 	#define GL_SHARED_TEXTURE_PALETTE_EXT     0x8033
 	#endif
-	#define GL_STUBS_DEFINED
-	#endif
-
-	#ifndef GL_INIT_STUBS
-	#define GL_Init()                         ((void)0)
-	#define GL_Shutdown()                     ((void)0)
-	#define GL_INIT_STUBS
+	
+	// Only stub if not provided by a modern GL loader
+	#ifndef glColorTableEXT
+	#define glColorTableEXT(...)              ((void)0)
 	#endif
 #endif
 
-// Prototypes for the hardware-specific texture bridge
-unsigned int qGL_TextureID(int q2id);
-void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
-
-#endif // QGL_H
+#endif // GFX_GL_LOCAL_H

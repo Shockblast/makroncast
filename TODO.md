@@ -51,4 +51,4 @@ El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/cli
 - [x] **CPU Backend (SH-4 Optimized)**: ¡Completado! Aislamiento de optimizaciones de bajo nivel (FPU, Store Queues, Prefetch) usando SH4ZAM y KOS. Nomenclatura estandarizada y segura para PC.
 - [x] **System & Filesystem Bridge**: ¡Completado! Estandarización de `Sys_` y `FS_` bajo una interfaz de backend común. Erradicados los `#ifdef` de plataforma del código común.
 - [x] **Sound & Music Bridge (OpenAL/ALDC)**: ¡Completado! Arquitectura totalmente desacoplada. Implementado streaming de música delegado al backend. Optimización de PC (stb_vorbis integrada en el Bridge) y Dreamcast (hardware managed vía ALDC).
-- [ ] **Fase 5: RAM Architecture**: Optimizar el uso de los 32MB (mod) en el emulador frente a los 16MB stock, usando el Bridge de Memoria y refinando las islas de Ramcast.
+- [x] **Fase 5: RAM Architecture**: ¡Completado! Implementado sistema de detección dinámica 16MB/32MB. Perfiles de memoria escalables ("Compatibility" vs "High Detail") y gestión de islas de ramcast optimizada para el Hunk de Quake II.

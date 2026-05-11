@@ -1,0 +1,274 @@
+#include "../bridge_gfx.h"
+#include <GL/gl.h>
+#include <stdio.h>
+
+/* 
+ * PC OpenGL implementation of the GFX Bridge 
+ */
+
+qboolean Bridge_GFX_Init(void) {
+	Sys_DebugPrintf("GFX: Initializing OpenGL PC Backend...\n");
+	return true;
+}
+
+static qboolean retro_tex_init = false;
+extern void qGL_ClearTextureMap(void);
+
+void Bridge_GFX_BeginFrame(void) {
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void Bridge_GFX_EndFrame(void) {
+	/* MAKRONCAST RETRO UPSCALING (PC ONLY) */
+	extern void R_SetGL2D(void);
+	int win_w, win_h;
+	extern SDL_Window* window;
+	
+	R_SetGL2D(); // Ensure we are in ortho mode for the blit
+
+	if (window)
+		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
+	else {
+		win_w = viddef.width;
+		win_h = viddef.height;
+	}
+
+	glActiveTexture(GL_TEXTURE0);
+	glClientActiveTexture(GL_TEXTURE0);
+
+	glBindTexture(GL_TEXTURE_2D, 999999); // Use reserved ID
+
+	if (!retro_tex_init) {
+		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
+		if (black) {
+			memset(black, 0, 1024 * 1024 * 3);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
+			Z_Free(black);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+		}
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		retro_tex_init = true;
+	}
+
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, viddef.width, viddef.height);
+
+	glViewport(0, 0, win_w, win_h);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glDisable(GL_SCISSOR_TEST);
+
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(-1, 1, -1, 1, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+
+	glEnable(GL_TEXTURE_2D);
+	
+	float target_aspect = (float)viddef.width / (float)viddef.height;
+	float win_aspect = (float)win_w / (float)win_h;
+	float scale_x = 1.0f, scale_y = 1.0f;
+	
+	if (win_aspect > target_aspect) scale_x = target_aspect / win_aspect;
+	else scale_y = win_aspect / target_aspect;
+
+	float su = (float)viddef.width / 1024.0f;
+	float tv = (float)viddef.height / 1024.0f;
+
+	glBegin(GL_QUADS);
+		glTexCoord2f(0,  0);  glVertex2f(-scale_x, -scale_y);
+		glTexCoord2f(su, 0);  glVertex2f( scale_x, -scale_y);
+		glTexCoord2f(su, tv); glVertex2f( scale_x,  scale_y);
+		glTexCoord2f(0,  tv); glVertex2f(-scale_x,  scale_y);
+	glEnd();
+
+	SDL_GL_SwapWindow(window);
+}
+
+void Bridge_GFX_GetDrawableSize(int *width, int *height) {
+	extern int target_w, target_h;
+	extern SDL_Window* window;
+	int win_w = 640, win_h = 480;
+
+	if (window) SDL_GL_GetDrawableSize(window, &win_w, &win_h);
+
+	if (target_h > 0 && win_h > 0) {
+		float aspect = (float)win_w / (float)win_h;
+		target_w = (int)(target_h * aspect);
+		*width = target_w;
+		*height = target_h;
+	} else {
+		*width = 640;
+		*height = 480;
+	}
+}
+
+void Bridge_GFX_Shutdown(void) {
+	retro_tex_init = false;
+	qGL_ClearTextureMap();
+	Sys_DebugPrintf("GFX: Shutting down PC OpenGL Backend.\n");
+}
+
+void Bridge_GFX_SetBlend(gfx_blend_t mode) {
+	switch (mode) {
+		case GFX_BLEND_NONE:
+			glDisable(GL_BLEND);
+			break;
+		case GFX_BLEND_ALPHA:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			break;
+		case GFX_BLEND_ADD:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_ONE, GL_ONE);
+			break;
+		case GFX_BLEND_FILTER:
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_DST_COLOR, GL_ZERO);
+			break;
+		case GFX_BLEND_PUNCHTHROUGH:
+			glEnable(GL_ALPHA_TEST);
+			glAlphaFunc(GL_GREATER, 0.5f);
+			glDisable(GL_BLEND);
+			break;
+	}
+}
+
+void Bridge_GFX_SetCull(gfx_cull_t mode) {
+	if (mode == GFX_CULL_NONE) {
+		glDisable(GL_CULL_FACE);
+	} else {
+		glEnable(GL_CULL_FACE);
+		glCullFace((mode == GFX_CULL_FRONT) ? GL_FRONT : GL_BACK);
+	}
+}
+
+void Bridge_GFX_SetDepth(qboolean test, qboolean write) {
+	if (test) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+	glDepthMask(write ? GL_TRUE : GL_FALSE);
+}
+
+void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
+	if (w > 0 && h > 0) {
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(x, y, w, h);
+	} else {
+		glDisable(GL_SCISSOR_TEST);
+	}
+}
+
+#include <ramcast.h>
+extern uint16_t pal_rgb565[256];
+
+gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
+	static GLuint sw_tex = 0;
+	static uint16_t *sw_rgb_buffer = NULL;
+
+	if (bytes_per_pixel == 1) {
+		/* Software Renderer Path: 8bpp -> RGB565 Upload */
+		if (!sw_tex) {
+			glGenTextures(1, &sw_tex);
+			sw_rgb_buffer = malloc(1024 * 1024 * 2); // Overkill for 640x480
+		}
+
+		glBindTexture(GL_TEXTURE_2D, sw_tex);
+		
+		/* Use ramcast optimized conversion */
+		Mem_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
+		
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, sw_rgb_buffer);
+		
+		GLint filter_mode = (filter == GFX_TEX_NEAREST) ? GL_NEAREST : GL_LINEAR;
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode);
+		
+		return (gfx_tex_handle_t)sw_tex;
+	}
+
+	/* Standard Hardware Texture path */
+	GLuint tex;
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	
+	GLenum format = (bytes_per_pixel == 4) ? GL_RGBA : GL_RGB;
+	
+	glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, format, GL_UNSIGNED_BYTE, data);
+	
+	GLint filter_mode = (filter == GFX_TEX_NEAREST) ? GL_NEAREST : GL_LINEAR;
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode);
+	
+	return (gfx_tex_handle_t)tex;
+}
+
+void Bridge_GFX_Tex_Bind(gfx_tex_handle_t tex) {
+	glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
+}
+
+void Bridge_GFX_Tex_Free(gfx_tex_handle_t tex) {
+	GLuint gl_tex = (GLuint)tex;
+	glDeleteTextures(1, &gl_tex);
+}
+
+void Bridge_GFX_BeginScene(void) {
+	/* 
+	 * For Software Renderer support on PC: 
+	 * We don't necessarily clear here if the software renderer 
+	 * fills the whole screen anyway, but it's safer.
+	 */
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void Bridge_GFX_SetPalette(const uint32_t *pal256) {
+	/* 
+	 * On PC, we mostly use this to update internal caches 
+	 * or if we had a palette-based shader.
+	 */
+}
+
+void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
+	glDisable(GL_DEPTH_TEST);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, viddef.width, viddef.height, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glBegin(GL_QUADS);
+	glColor4ub((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, (color >> 24) & 0xFF);
+	glTexCoord2f(s1, t1); glVertex2i(x, y);
+	glTexCoord2f(s2, t1); glVertex2i(x + w, y);
+	glTexCoord2f(s2, t2); glVertex2i(x + w, y + h);
+	glTexCoord2f(s1, t2); glVertex2i(x, y + h);
+	glEnd();
+
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+	glEnable(GL_DEPTH_TEST);
+}
+
+void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
+	/* On PC, the software renderer uses its own RAM buffers normally */
+	return NULL; 
+}
+
+void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
+	/* No-op on PC */
+}
+
+void Bridge_GFX_DrawWorld(void *world_data) {
+	/* To be implemented by the specific renderer call */
+}
+
+void Bridge_GFX_DrawEntity(void *ent_data) {
+	/* To be implemented by the specific renderer call */
+}
