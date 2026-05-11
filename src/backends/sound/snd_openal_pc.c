@@ -1521,5 +1521,134 @@ AL_Shutdown(void)
 	QAL_Shutdown();
 }
 
+/* 
+==============================================================================
+BRIDGE INTERFACE (PC)
+==============================================================================
+*/
+#include "../../backends/bridge_sound.h"
+
+qboolean Bridge_Snd_Init(snd_info_t *info)
+{
+	if (!AL_Init())
+		return false;
+
+	info->speed = 44100;
+	info->channels = 2;
+	info->samples = 1024;
+	info->submission_chunk = 512;
+	info->hardware_managed = true;
+
+	return true;
+}
+
+void Bridge_Snd_Shutdown(void)
+{
+	AL_Shutdown();
+}
+
+void Bridge_Snd_Update(void)
+{
+	AL_Update();
+}
+
+void Bridge_Snd_Paint(void *buffer, int samples) {}
+void Bridge_Snd_Submit(void) {}
+int  Bridge_Snd_GetSamples(void) { return s_numchannels; }
+
+/* 
+==============================================================================
+MUSIC BRIDGE (PC)
+==============================================================================
+*/
+#define STB_VORBIS_HEADER_ONLY
+#include "header/stb_vorbis.h"
+
+static stb_vorbis *al_mus_file = NULL;
+static qboolean   al_mus_playing = false;
+static float      al_mus_volume = 1.0f;
+
+qboolean Bridge_Mus_Play(const char *filename, qboolean loop)
+{
+	int error;
+	
+	if (al_mus_file) {
+		stb_vorbis_close(al_mus_file);
+		al_mus_file = NULL;
+	}
+
+	al_mus_file = stb_vorbis_open_filename(filename, &error, NULL);
+	if (!al_mus_file) {
+		Com_Printf("Snd_OpenAL_PC: Failed to open music file %s\n", filename);
+		return false;
+	}
+
+	al_mus_playing = true;
+	qalSourcef(streamSource, AL_GAIN, al_mus_volume);
+	
+	/* The first update will fill the buffers and start playback */
+	return true;
+}
+
+void Bridge_Mus_Stop(void)
+{
+	AL_StreamDie();
+	if (al_mus_file) {
+		stb_vorbis_close(al_mus_file);
+		al_mus_file = NULL;
+	}
+	al_mus_playing = false;
+}
+
+void Bridge_Mus_Pause(qboolean pause)
+{
+	if (pause) qalSourcePause(streamSource);
+	else if (al_mus_playing) qalSourcePlay(streamSource);
+}
+
+void Bridge_Mus_SetVolume(float volume)
+{
+	al_mus_volume = volume;
+	qalSourcef(streamSource, AL_GAIN, al_mus_volume);
+}
+
+void Bridge_Mus_Update(void)
+{
+	if (!al_mus_playing || !al_mus_file) return;
+
+	int processed;
+	qalGetSourcei(streamSource, AL_BUFFERS_PROCESSED, &processed);
+
+	while (processed--) {
+		ALuint buffer;
+		qalSourceUnqueueBuffers(streamSource, 1, &buffer);
+		qalDeleteBuffers(1, &buffer);
+	}
+
+	int queued;
+	qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &queued);
+	
+	/* Keep at least 4 buffers queued (approx 1 second of audio) */
+	while (queued < 4) {
+		short pcm[16384];
+		int n = stb_vorbis_get_samples_short_interleaved(al_mus_file, al_mus_file->channels, pcm, 16384);
+		if (n <= 0) {
+			/* Loop logic */
+			stb_vorbis_seek_start(al_mus_file);
+			break;
+		}
+
+		ALuint buffer;
+		qalGenBuffers(1, &buffer);
+		qalBufferData(buffer, AL_GetFormat(2, al_mus_file->channels), pcm, n * 2 * al_mus_file->channels, al_mus_file->sample_rate);
+		qalSourceQueueBuffers(streamSource, 1, &buffer);
+		queued++;
+	}
+
+	ALint state;
+	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
+	if (state != AL_PLAYING) qalSourcePlay(streamSource);
+}
+
 #endif /* USE_OPENAL */
 

@@ -7,8 +7,10 @@
  */
 #if defined(PLATFORM_PC) || defined(__linux__)
 	#include "arch_pc.h"
-#else
+	#include "limits_pc.h"
+	#else
 	#include "arch_sh4.h"
+	#include "limits_dc.h"
 #endif
 
 #include <ramcast.h>

@@ -11,12 +11,6 @@
 #include "header/ref.h"
 #include <errno.h>
 
-/* Zlib Externs */
-extern unsigned long crc32(unsigned long crc, const unsigned char *buf, unsigned int len);
-extern int inflateEnd(void *strm);
-extern int inflateInit2_(void *strm, int windowBits, const char *version, int stream_size);
-extern int inflate(void *strm, int flush);
-
 refexport_t re;
 refimport_t ri;
 viddef_t viddef;
@@ -26,35 +20,9 @@ cvar_t *vid_displayrefreshrate;
 void VID_CheckChanges(void);
 void VID_RequestRestart(ref_restart_t rs);
 
-
 int R_IsVSyncActive(void) { return 0; }
 
 qboolean GLimp_GetDesktopMode(int *pwidth, int *pheight);
-
-/* MiniZip Stubs */
-void *fopen64(const char *filename, const char *mode) { return fopen(filename, mode); }
-off_t ftello64(void *stream) { return ftello(stream); }
-int fseeko64(void *stream, off_t offset, int origin) { return fseeko(stream, offset, origin); }
-
-/* Zlib Mappings for MiniZip */
-unsigned long mz_crc32(unsigned long crc, const unsigned char *buf, unsigned int len) { return crc32(crc, buf, len); }
-int mz_inflateEnd(void *strm) { return inflateEnd(strm); }
-int mz_inflateInit2(void *strm, int windowBits) { return inflateInit2_(strm, windowBits, "1.2.11", 112); }
-int mz_inflate(void *strm, int flush) { return inflate(strm, flush); }
-
-/*
-==============================================================================
-
-SHOTS
-
-==============================================================================
-*/
-
-void 
-VID_WriteScreenshot(int width, int height, int comp, const void* data)
-{
-	Com_Printf("VID_WriteScreenshot: Disk capture is disabled on Dreamcast.\n");
-}
 
 /*
 ==============================================================================

@@ -30,7 +30,6 @@
 
 #include "../header/client.h"
 #include "header/local.h"
-#include "header/qal.h"
 #include "header/vorbis.h"
 
 /* During registration it is possible to have more sounds
@@ -538,7 +537,7 @@ S_LoadSound(sfx_t *s)
 		&attack_length, &fade_length);
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
@@ -547,7 +546,7 @@ S_LoadSound(sfx_t *s)
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			if (!SDL_Cache(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
@@ -1105,7 +1104,7 @@ S_IssuePlaysound(playsound_t *ps)
 	ch->start_time = paintedtime;
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		/* This is clamped to 1.0 in AL_PlayChannel() */
 		ch->oal_vol = ps->volume * (s_volume->value);
@@ -1114,7 +1113,7 @@ S_IssuePlaysound(playsound_t *ps)
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			ch->master_vol = (int)ps->volume;
 			SDL_Spatialize(ch);
@@ -1284,7 +1283,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 			// The following may be ugly: cache length in SDL is much, much bigger
 			// than the one in OpenAL, so much that it's definitely not in ms.
 			// If that changes in the future, this must be removed.
-			if (sound_started == SS_SDL)
+			if (!sound.hardware_managed)
 			{
 				effect_duration /= 45;
 			}
@@ -1302,7 +1301,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	ps->sfx = sfx;
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		ps->begin = paintedtime + timeofs * 1000;
 		ps->volume = fvol;
@@ -1310,7 +1309,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			ps->begin = SDL_DriftBeginofs(timeofs);
 			ps->volume = fvol * 255;
@@ -1408,14 +1407,14 @@ S_StopAllSounds(void)
 	}
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		AL_StopAllChannels();
 	}
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			SDL_ClearBuffer();
 		}
@@ -1475,19 +1474,7 @@ S_RawSamples(int samples, int rate, int width,
 		s_rawend = paintedtime;
 	}
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_RawSamples(samples, rate, width, channels, data, volume);
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_RawSamples(samples, rate, width, channels, data, volume);
-		}
-	}
+	Backend_Snd_RawSamples(samples, rate, width, channels, data, volume);
 }
 
 /*
@@ -1514,19 +1501,7 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	VectorCopy(right, listener_right);
 	VectorCopy(up, listener_up);
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_Update();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_Update();
-		}
-	}
+	Backend_Snd_Update();
 }
 
 /*
@@ -1650,7 +1625,7 @@ S_SoundInfo_f(void)
 	}
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		QAL_SoundInfo();
 	}
@@ -1716,25 +1691,14 @@ S_Init(void)
 	Cmd_AddCommand("soundlist", S_SoundList);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-#if USE_OPENAL
-	cv = Cvar_Get("s_openal", "1", CVAR_ARCHIVE);
-
-	if (cv->value && AL_Init())
+	if (Backend_Snd_Init())
 	{
-		sound_started = SS_OAL;
+		sound_started = SS_OK;
 	}
 	else
-#endif
 	{
-		if (SDL_BackendInit())
-		{
-			sound_started = SS_SDL;
-		}
-		else
-		{
-			sound_started = SS_NOT;
-			return;
-		}
+		sound_started = SS_NOT;
+		return;
 	}
 
 	num_sfx = 0;
@@ -1777,7 +1741,7 @@ S_Shutdown(void)
 		}
 
 #if USE_OPENAL
-		if (sound_started == SS_OAL)
+		if (sound.hardware_managed)
 		{
 			AL_DeleteSfx(sfx);
 		}
@@ -1797,19 +1761,7 @@ S_Shutdown(void)
 	memset(known_sfx, 0, sizeof(known_sfx));
 	num_sfx = 0;
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_Shutdown();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_BackendShutdown();
-		}
-	}
+	Backend_Snd_Shutdown();
 
 	sound_started = SS_NOT;
 	s_numchannels = 0;

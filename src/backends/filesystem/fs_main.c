@@ -41,6 +41,24 @@
 
 #include "vorbis.h"
 
+/* 
+ * Zlib & MiniZip Compatibility Stubs 
+ * Used by renderers and engine components that expect standard compression APIs.
+ */
+extern unsigned long crc32(unsigned long crc, const unsigned char *buf, unsigned int len);
+extern int inflateEnd(void *strm);
+extern int inflateInit2_(void *strm, int windowBits, const char *version, int stream_size);
+extern int inflate(void *strm, int flush);
+
+void *fopen64(const char *filename, const char *mode) { return fopen(filename, mode); }
+off_t ftello64(void *stream) { return ftello(stream); }
+int fseeko64(void *stream, off_t offset, int origin) { return fseeko(stream, offset, origin); }
+
+unsigned long mz_crc32(unsigned long crc, const unsigned char *buf, unsigned int len) { return crc32(crc, buf, len); }
+int mz_inflateEnd(void *strm) { return inflateEnd(strm); }
+int mz_inflateInit2(void *strm, int windowBits) { return inflateInit2_(strm, windowBits, "1.2.11", 112); }
+int mz_inflate(void *strm, int flush) { return inflate(strm, flush); }
+
 #define MAX_HANDLES 512
 #define MAX_MODS 32
 #define MAX_PAKS 100

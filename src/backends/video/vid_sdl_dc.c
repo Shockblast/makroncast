@@ -1,131 +1,74 @@
-/*
- * Makroncast - glimp_sdl2_dc.c
- * 
- * [Native Makroncast Module]
- * 
- * This is the client side of the Dreamcast render backend using SDL2.
- * It implements the GLimp_* interface required by the Video API.
- * 
- * Based on Yamagi Quake II's glimp_sdl2.c, optimized for Dreamcast.
- */
-
-#include "../../common/header/common.h"
+#include "../bridge_video.h"
 #include "header/ref.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_video.h>
 
 extern SDL_Window* window;
-extern qboolean initSuccessful;
+static float vid_refreshRate = -1.0f;
 
-/*
- * Shuts the SDL render backend down
- */
-static void
-ShutdownGraphics(void)
+qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 {
-	if (window)
-	{
-		SDL_DestroyWindow(window);
-		window = NULL;
-	}
-
-	glimp_refreshRate = -1;
-	initSuccessful = false;
-}
-
-/*
- * (Re)initializes the actual video mode.
- */
-qboolean
-GLimp_InitGraphics(int fullscreen, int *pwidth, int *pheight)
-{
-	int width = *pwidth;
-	int height = *pheight;
-	int flags = 0;
-
-	// On Dreamcast, we always want fullscreen behavior
-	// even if the engine asks for windowed.
-	flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL;
+	int flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL;
 
 	// Tell the renderer to prepare (e.g. set OpenGL attributes)
 	int render_flags = re.PrepareForWindow();
 	if (render_flags != -1)
-	{
 		flags |= render_flags;
-	}
 
-	Com_Printf("GLimp: Creating SDL Window (%ix%i)\n", width, height);
+	Com_Printf("Bridge_Vid: Creating DC Window (%ix%i)\n", config->width, config->height);
 
 	window = SDL_CreateWindow("Makroncast", 
                              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 
-                             width, height, flags);
+                             config->width, config->height, flags);
 
 	if (!window)
 	{
-		Com_Printf("GLimp: Creating window failed: %s\n", SDL_GetError());
+		Com_Printf("Bridge_Vid: Creating window failed: %s\n", SDL_GetError());
 		return false;
 	}
 
-	/* Initialize rendering context. */
+	/* Initialize rendering context via renderer */
 	if (!re.InitContext(window))
 	{
-		Com_Printf("GLimp: Renderer InitContext failed.\n");
+		Com_Printf("Bridge_Vid: Renderer InitContext failed.\n");
 		return false;
 	}
-
-	// Update viddef so the engine knows the final resolution
-	viddef.width = width;
-	viddef.height = height;
-
-	Com_Printf("GLimp: Video initialization successful.\n");
-	initSuccessful = true;
 
 	return true;
 }
 
-/*
- * Shuts the graphics down.
- */
-void
-GLimp_ShutdownGraphics(void)
+void Bridge_Vid_ShutdownGraphics(void)
 {
 	if (window)
 	{
 		re.ShutdownContext();
-		ShutdownGraphics();
+		SDL_DestroyWindow(window);
+		window = NULL;
 	}
+	vid_refreshRate = -1.0f;
 }
 
-/*
- * Returns the current display refresh rate.
- */
-float
-GLimp_GetRefreshRate(void)
+float Bridge_Vid_GetRefreshRate(void)
 {
 	extern cvar_t *vid_displayrefreshrate;
 	if (vid_displayrefreshrate && (vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified))
 	{
-		glimp_refreshRate = vid_displayrefreshrate->value;
+		vid_refreshRate = vid_displayrefreshrate->value;
 		vid_displayrefreshrate->modified = false;
 	}
-	else if (glimp_refreshRate == -1)
+	else if (vid_refreshRate == -1)
 	{
-		glimp_refreshRate = 60.0f; // Standard for Dreamcast
+		vid_refreshRate = 60.0f; 
 	}
 
-	return glimp_refreshRate;
+	return vid_refreshRate;
 }
 
-/*
- * Detect current desktop mode (Stub for DC)
- */
-qboolean
-GLimp_GetDesktopMode(int *pwidth, int *pheight)
+qboolean Bridge_Vid_GetDesktopMode(int *pwidth, int *pheight)
 {
 	*pwidth = 640;
 	*pheight = 480;
 	return true;
 }
 
-void GLimp_AppActivate(qboolean active) {}
-void GLimp_GrabInput(qboolean grab) {}
+void Bridge_Vid_GrabInput(qboolean grab) {}

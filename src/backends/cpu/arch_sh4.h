@@ -9,20 +9,7 @@
 #define YQ2ARCH "sh4"
 #endif
 
-/* Memory Limits - Optimized for Dreamcast (16MB RAM) */
 #define ARCH_CACHE_LINE 32
-#define MAX_CLIENTS     4      /* Limit to 4 for split-screen */
-#define MAX_EDICTS      600    /* Reduced from 1024 to save memory */
-#define MAX_LIGHTSTYLES 256
-#define MAX_MODELS      256
-#define MAX_SOUNDS      256
-#define MAX_IMAGES      256
-#define MAX_ITEMS       256
-#define MAX_GENERAL     (MAX_CLIENTS * 2)
-
-/* Platform-specific path limits and export macros */
-#define MAX_OSPATH              256
-#define LATCH_CVAR_SAVELENGTH   128
 
 /* Dreamcast is a static binary, no DLL export needed */
 #define Q2_DLL_EXPORTED 
@@ -74,18 +61,7 @@ static inline void Sys_SQFlush(const void *addr) {
  * Redirigido a SH4ZAM para usar aceleración XMTRX si está disponible.
  */
 static inline void *Sys_SQCopy(void *dest, const void *src, size_t n) {
-	/* shz_sq_memcpy32 requiere que n sea múltiplo de 32 */
-	size_t n_sq = n & ~31;
-	
-	if (n_sq > 0) {
-		shz_sq_memcpy32(dest, src, n_sq);
-	}
-
-	/* Copiar el resto si existe */
-	if (n & 31) {
-		memcpy((uint8_t *)dest + n_sq, (const uint8_t *)src + n_sq, n & 31);
-	}
-
+	Mem_CopySQ(dest, src, n);
 	return dest;
 }
 

@@ -110,6 +110,7 @@ typedef struct
 	int samplebits;
 	int speed;
 	unsigned char *buffer;
+	qboolean hardware_managed;
 } sound_t;
 
 /*
@@ -160,9 +161,26 @@ typedef struct
 typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
-	SS_SDL,     /* soundsystem started, using SDL */
-	SS_OAL      /* soundsystem started, using OpenAL */
+	SS_OK,      /* soundsystem started and active via Bridge */
 } sndstarted_t;
+
+/*
+==============================================================================
+SOUND BACKEND DISPATCHER
+==============================================================================
+*/
+qboolean Backend_Snd_Init(void);
+void     Backend_Snd_Shutdown(void);
+void     Backend_Snd_Update(void);
+void     Backend_Snd_Paint(void *buffer, int samples);
+void     Backend_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume);
+
+/* Music Backend Dispatcher */
+void     Backend_Mus_Play(const char *name, qboolean loop);
+void     Backend_Mus_Stop(void);
+void     Backend_Mus_Pause(qboolean pause);
+void     Backend_Mus_SetVolume(float volume);
+void     Backend_Mus_Update(void);
 
 /*
  * cvars

@@ -59,42 +59,13 @@ void Bridge_CPU_Prefetch(const void *addr)
  */
 void Bridge_CPU_Memset(void* dest, int value, size_t count)
 {
-	memset(dest, value, count);
+	Mem_Set8(dest, (uint8_t)value, count);
 }
 
 /*
- * Bridge_CPU_Memset32 (Optimized 32-bit fill using KOS and SH4ZAM)
+ * Bridge_CPU_Memset32 (Optimized 32-bit fill via ramcast)
  */
 void Bridge_CPU_Memset32(void* dest, uint32_t value, size_t count)
 {
-	uintptr_t addr = (uintptr_t)dest;
-	size_t total_bytes = count * 4;
-
-	/* 1. Use KOS Store Queues for large, cache-aligned blocks */
-	if (total_bytes >= ARCH_CACHE_LINE && IS_ALIGNED(addr, ARCH_CACHE_LINE))
-	{
-		size_t sq_bytes = total_bytes & ~(ARCH_CACHE_LINE - 1);
-		sq_set32(dest, value, sq_bytes);
-		
-		dest = (void *)(addr + sq_bytes);
-		count -= sq_bytes / 4;
-		addr = (uintptr_t)dest;
-		total_bytes -= sq_bytes;
-	}
-
-	/* 2. Use SH4ZAM optimized 64-bit memset for 8-byte aligned data (SIMD path) */
-	if (count >= 2 && IS_ALIGNED(addr, 8))
-	{
-		uint64_t val64 = ((uint64_t)value << 32) | value;
-		size_t shz_bytes = total_bytes & ~7;
-		shz_memset8_sh4(dest, val64, shz_bytes);
-		
-		dest = (void *)(addr + shz_bytes);
-		count -= shz_bytes / 4;
-	}
-
-	/* 3. Minimal fallback loop for small or unaligned remainders */
-	uint32_t *p = (uint32_t *)dest;
-	while (count--)
-		*p++ = value;
+	Mem_Set32(dest, value, count);
 }

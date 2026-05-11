@@ -1,13 +1,37 @@
-#ifndef BRIDGE_SOUND_H
-#define BRIDGE_SOUND_H
+#ifndef BACKENDS_BRIDGE_SOUND_H
+#define BACKENDS_BRIDGE_SOUND_H
 
-/*
- * Sound Backend Interface (Bridge)
- * Implemented by snd_dc.c, snd_openal.c
+#include "../common/header/common.h"
+
+/**
+ * Bridge_Sound: Hardware Abstraction Layer for Makroncast Audio Backend.
  */
 
-void Bridge_Snd_Init(void);
-void Bridge_Snd_Shutdown(void);
-void Bridge_Snd_Submit(void);
+typedef struct {
+	int speed;
+	int channels;
+	int samples;
+	int submission_chunk;
+	qboolean hardware_managed;
+} snd_info_t;
 
-#endif /* BRIDGE_SOUND_H */
+/* Mandatory Bridge Interface */
+qboolean Bridge_Snd_Init(snd_info_t *info);
+void     Bridge_Snd_Shutdown(void);
+
+/* Audio Lifecycle */
+void     Bridge_Snd_Paint(void *buffer, int samples);
+void     Bridge_Snd_Update(void);
+void     Bridge_Snd_Submit(void);
+
+/* Stats and Capabilities */
+int      Bridge_Snd_GetSamples(void);
+
+/* Music / Streaming Interface */
+qboolean Bridge_Mus_Play(const char *filename, qboolean loop);
+void     Bridge_Mus_Stop(void);
+void     Bridge_Mus_Pause(qboolean pause);
+void     Bridge_Mus_SetVolume(float volume);
+void     Bridge_Mus_Update(void);
+
+#endif /* BACKENDS_BRIDGE_SOUND_H */
