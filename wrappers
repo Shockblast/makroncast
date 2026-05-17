@@ -1,3 +1,0 @@
-crear para:
-1. todos los mem* y alloc hacia los comandos de ramcast, se debe separar por islas con el wrapper?
-2. strcpy a Q_strlcpy seguro
