@@ -1748,6 +1748,10 @@ RE_BeginFrame(float camera_separation)
 		R_InitLightingLUTs();
 	}
 
+	if (vid_buffer) {
+		memset(vid_buffer, sw_state.black_index, vid_buffer_width * vid_buffer_height * sizeof(pixel_t));
+	}
+
 	// No drawing initialization needed here for SDL2
 	Metrics_End();
 }
