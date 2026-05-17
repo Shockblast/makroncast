@@ -1,5 +1,5 @@
 /*
- * Makroncast - cl_cin.c
+ * Makroncast - cin.c
  * 
  * [Tier 4 Override: Full Module Replacement]
  * 
@@ -12,39 +12,15 @@
  * - Triple buffering for smooth frame delivery.
  * - Unified I/O (Video+Audio read) to minimize SD/GD-ROM latency.
  * - Huffman tables in Globals Island to prevent heap fragmentation.
- * Copyright (C) 1997-2001 Id Software, Inc.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
- * your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *
- * See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
- * 02111-1307, USA.
- *
- * =======================================================================
- *
- * This file implements the .cin video codec and the corresponding .pcx
- * bitmap decoder. .cin files are just a bunch of .pcx images.
- *
- * =======================================================================
  */
 
 #ifndef PLATFORM_PC
 #include <kos.h>
 #endif
-#include "header/client.h"
-#include "input/header/input.h"
-#include "../common/header/metrics.h"
-#include "vid/header/ref.h"
+#include "client.h"
+#include "input.h"
+#include "metrics.h"
+#include "ref.h"
 
 // SCR_PlayRoq is now implemented in cl_roq.c
 
@@ -358,16 +334,13 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	hnodesbase = cin.hnodes1 - 512;
 	lut = cin.huff_lut1; /* Start with tree 0 */
 
-	/* Store Queue optimization: buffer 32 bytes before flushing to RAM */
-	YQ2_ALIGNAS_SIZE(32) byte sq_buffer[32];
-	int sq_idx = 0;
-
 	while (count)
 	{
 		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
 		if (bitcount < 16) {
 			if (__builtin_expect(input < in_end - 1, 1)) {
-				bitbuf |= (*((unsigned short *)input)) << bitcount;
+				/* DC: Alignment-safe 16-bit read to prevent hardware alignment exception faults */
+				bitbuf |= (input[0] | (input[1] << 8)) << bitcount;
 				input += 2;
 				bitcount += 16;
 			} else if (input < in_end) {
@@ -381,16 +354,10 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		nodenum = entry & 0xFFF;
 
 		if (__builtin_expect(nodenum < 256, 1)) {
-			/* Fast path: symbol decoded in <= 8 bits */
-			sq_buffer[sq_idx++] = nodenum;
+			/* Fast path: symbol decoded in <= 8 bits. Write directly to cached SDRAM */
+			*out_p++ = nodenum;
 			bitbuf >>= bits;
 			bitcount -= bits;
-			
-			if (__builtin_expect(sq_idx == 32, 0)) {
-				sh4_sq_cpy((void *)out_p, (void *)sq_buffer, 32);
-				out_p += 32;
-				sq_idx = 0;
-			}
 
 			if (__builtin_expect(!--count, 0)) break;
 
@@ -417,24 +384,13 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 				bitcount--;
 			}
 
-			sq_buffer[sq_idx++] = nodenum;
-			if (__builtin_expect(sq_idx == 32, 0)) {
-				sh4_sq_cpy((void *)out_p, (void *)sq_buffer, 32);
-				out_p += 32;
-				sq_idx = 0;
-			}
+			*out_p++ = nodenum;
 
 			if (__builtin_expect(!--count, 0)) break;
 
 			lut = cin.huff_lut1 + (nodenum << 8);
 			sh4_prefetch(lut);
 		}
-	}
-
-	/* Flush remaining bytes in SQ buffer */
-	if (sq_idx > 0) {
-		Mem_Copy(out_p, sq_buffer, sq_idx);
-		out_p += sq_idx;
 	}
 
 	out.count = out_p - out.data;

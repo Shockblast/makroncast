@@ -33,7 +33,7 @@
  * =======================================================================
  */
 
-#include "../r_shared.h"
+#include "r_shared.h"
 
 struct image_s *
 LoadWal(const char *origname, imagetype_t type, loadimage_t load_image)

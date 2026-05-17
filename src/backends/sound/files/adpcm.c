@@ -6,7 +6,7 @@
  * Native ADPCM loader for Dreamcast.
  */
 
-#include "../header/client.h"
+#include "client.h"
 #include "local.h"
 
 // Standard Quake 2 playback rate for natively compressed effects

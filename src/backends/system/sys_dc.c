@@ -373,6 +373,7 @@ char *Sys_FindNext(unsigned musthave, unsigned canhave)
 
 	return NULL;
 }
+
 void Sys_FindClose(void)
 {
 	if (f_dir)

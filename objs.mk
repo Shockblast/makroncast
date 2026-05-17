@@ -155,8 +155,8 @@ GAME_OBJS_ := \
 # Client Jobs
 # Client Common
 CLIENT_COMMON_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/cl_cin.o \
-	$(MAKRONCAST_SRC)/client/cl_roq.o \
+	$(MAKRONCAST_SRC)/backends/video/files/cin.o \
+	$(MAKRONCAST_SRC)/backends/video/files/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(YQUAKE2_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
@@ -213,12 +213,12 @@ SERVER_OBJS_ := \
 ifeq ($(WITH_SOUND), yes)
 	SOUND_COMMON_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
-		$(MAKRONCAST_SRC)/client/sound/ogg.o \
-		$(YQUAKE2_SRC)/client/sound/wave.o \
+		$(MAKRONCAST_SRC)/backends/sound/files/ogg.o \
+		$(MAKRONCAST_SRC)/backends/sound/files/wav.o \
 		$(MAKRONCAST_SRC)/backends/sound/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_openal_common.o \
-		$(MAKRONCAST_SRC)/backends/sound/snd_adpcm.o
+		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o
 
 	ifeq ($(PLATFORM), dreamcast)
 		SOUND_PLATFORM_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o
@@ -282,14 +282,14 @@ GL1_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/gl1
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/files/common.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/palette.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/models.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/pcx.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/wal.o \
+	$(MAKRONCAST_SRC)/backends/video/files/common.o \
+	$(MAKRONCAST_SRC)/backends/video/files/palette.o \
+	$(MAKRONCAST_SRC)/backends/video/files/models.o \
+	$(MAKRONCAST_SRC)/backends/video/files/pcx.o \
+	$(MAKRONCAST_SRC)/backends/video/files/wal.o \
 	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/stb.o \
-	$(MAKRONCAST_SRC)/client/refresh/files/particles.o
+	$(MAKRONCAST_SRC)/backends/video/files/stb.o \
+	$(MAKRONCAST_SRC)/backends/video/files/particles.o
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \

@@ -1,10 +1,10 @@
 #include <errno.h>
-#include "../header/client.h"
+#include "client.h"
 #include "local.h"
-#include "header/vorbis.h"
+#include "vorbis.h"
 
 #define STB_VORBIS_HEADER_ONLY
-#include "../../backends/sound/header/stb_vorbis.h"
+#include "stb_vorbis.h"
 
 static cvar_t *ogg_enabled;
 static cvar_t *ogg_shuffle;

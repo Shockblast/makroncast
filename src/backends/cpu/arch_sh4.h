@@ -55,4 +55,9 @@ static inline void Sys_SQFlush(const void *addr) {
 	shz_sq_flush(addr);
 }
 
+/* Dreamcast SH-4 Hardware Optimizations */
+#include <dc/sq.h>
+#define sh4_sq_cpy(dest, src, size) sq_cpy(dest, src, size)
+#define sh4_prefetch(addr)          __builtin_prefetch(addr)
+
 #endif /* ARCH_SH4_H */
