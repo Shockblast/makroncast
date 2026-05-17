@@ -125,6 +125,9 @@ void Bridge_In_Update(void)
 	int key;
 	static qboolean ignore_next_textinput = false;
 	
+	extern int sys_frame_time;
+	sys_frame_time = Sys_Milliseconds();
+	
 	/* Reset relative movement each frame */
 	current_state.mouse_dx = 0;
 	current_state.mouse_dy = 0;
