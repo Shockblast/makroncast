@@ -86,12 +86,20 @@ void Bridge_In_Update(void)
 		switch (event.type) {
 			case SDL_KEYDOWN:
 				if (!event.key.repeat) {
-					key = Bridge_In_TranslateKey(event.key.keysym.sym);
+					if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
+						key = '`';
+					} else {
+						key = Bridge_In_TranslateKey(event.key.keysym.sym);
+					}
 					if (key) Key_Event(key, true, Sys_Milliseconds());
 				}
 				break;
 			case SDL_KEYUP:
-				key = Bridge_In_TranslateKey(event.key.keysym.sym);
+				if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
+					key = '`';
+				} else {
+					key = Bridge_In_TranslateKey(event.key.keysym.sym);
+				}
 				if (key) Key_Event(key, false, Sys_Milliseconds());
 				break;
 			case SDL_MOUSEMOTION:

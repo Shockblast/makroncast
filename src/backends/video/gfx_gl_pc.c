@@ -254,28 +254,50 @@ void Bridge_GFX_SetPalette(const uint32_t *pal256) {
 }
 
 void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
+	int win_w, win_h;
+	extern SDL_Window* window;
+
+	if (window)
+		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
+	else {
+		win_w = viddef.width;
+		win_h = viddef.height;
+	}
+
+	glViewport(0, 0, win_w, win_h);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glDisable(GL_SCISSOR_TEST);
+
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
 	glDisable(GL_DEPTH_TEST);
 	glEnable(GL_TEXTURE_2D);
+
 	glMatrixMode(GL_PROJECTION);
-	glPushMatrix();
 	glLoadIdentity();
-	glOrtho(0, viddef.width, viddef.height, 0, -1, 1);
+	glOrtho(-1, 1, -1, 1, -1, 1);
+
 	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
 	glLoadIdentity();
+
+	float target_aspect = (float)viddef.width / (float)viddef.height;
+	float win_aspect = (float)win_w / (float)win_h;
+	float scale_x = 1.0f, scale_y = 1.0f;
+	
+	if (win_aspect > target_aspect) 
+		scale_x = target_aspect / win_aspect;
+	else 
+		scale_y = win_aspect / target_aspect;
 
 	glBegin(GL_QUADS);
 	glColor4ub((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, (color >> 24) & 0xFF);
-	glTexCoord2f(s1, t1); glVertex2i(x, y);
-	glTexCoord2f(s2, t1); glVertex2i(x + w, y);
-	glTexCoord2f(s2, t2); glVertex2i(x + w, y + h);
-	glTexCoord2f(s1, t2); glVertex2i(x, y + h);
+	glTexCoord2f(s1, t1); glVertex2f(-scale_x,  scale_y); // Top-left
+	glTexCoord2f(s2, t1); glVertex2f( scale_x,  scale_y); // Top-right
+	glTexCoord2f(s2, t2); glVertex2f( scale_x, -scale_y); // Bottom-right
+	glTexCoord2f(s1, t2); glVertex2f(-scale_x, -scale_y); // Bottom-left
 	glEnd();
 
-	glMatrixMode(GL_PROJECTION);
-	glPopMatrix();
-	glMatrixMode(GL_MODELVIEW);
-	glPopMatrix();
 	glDisable(GL_TEXTURE_2D);
 	glEnable(GL_DEPTH_TEST);
 }

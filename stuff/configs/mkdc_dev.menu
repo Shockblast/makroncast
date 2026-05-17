@@ -67,7 +67,7 @@ begin diagnostics
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
     action "restart video"       "vid_restart"
-    action "console"             "forcemenuoff; console"
+    action "console"             "forcemenuoff; toggleconsole"
 end
 
 begin testing

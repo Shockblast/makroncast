@@ -68,7 +68,7 @@ begin options
     action "debug options" pushmenu debug
     blank
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
-    action "console" "forcemenuoff; console"
+    action "console" "forcemenuoff; toggleconsole"
 end
 
 begin video
