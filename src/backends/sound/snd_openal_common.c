@@ -111,7 +111,8 @@ void Bridge_Mus_Update(void)
 	/* Keep 4 buffers queued (approx 1 second of audio) */
 	while (queued < 4) {
 		short pcm[16384];
-		int n = stb_vorbis_get_samples_short_interleaved(al_mus_file, al_mus_file->channels, pcm, 16384);
+		stb_vorbis_info info = stb_vorbis_get_info(al_mus_file);
+		int n = stb_vorbis_get_samples_short_interleaved(al_mus_file, info.channels, pcm, 16384);
 		if (n <= 0) {
 			/* Loop logic */
 			stb_vorbis_seek_start(al_mus_file);
@@ -120,7 +121,7 @@ void Bridge_Mus_Update(void)
 
 		ALuint buffer;
 		alGenBuffers(1, &buffer);
-		alBufferData(buffer, AL_Common_GetFormat(2, al_mus_file->channels), pcm, n * 2 * al_mus_file->channels, al_mus_file->sample_rate);
+		alBufferData(buffer, AL_Common_GetFormat(2, info.channels), pcm, n * 2 * info.channels, info.sample_rate);
 		alSourceQueueBuffers(al_music_source, 1, &buffer);
 		queued++;
 	}

@@ -106,7 +106,7 @@ else
 	             -l$(RAMCAST_LIB_NAME) -lsh4zam \
 	             $(DC_ONLY_LIBS_INT) -lz
 
-	PLAT_LDFLAGS := 
+	PLAT_LDFLAGS := -Wl,--allow-multiple-definition
 
 	ifeq ($(BUILD_TYPE), gl)
 		TARGET_NAME := $(TARGET)_dc_gl_$(MODE)
@@ -131,7 +131,7 @@ ifeq ($(WITH_SOUND), yes)
 	else
 
 		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
-		PLAT_LIBS += -lAL
+		PLAT_LIBS += -lAL -lpthread
 	endif
 	BASE_INC += -Ideps/aldc/include
 endif

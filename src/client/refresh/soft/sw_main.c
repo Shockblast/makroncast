@@ -59,14 +59,16 @@ static qboolean texture_high_color = false;
 // last position  on map
 static vec3_t	lastvieworg;
 
-#ifdef PLATFORM_PC
-#include <SDL.h>
 void *pvr_tex_ptr = NULL;
 int pvr_tex_w = 0, pvr_tex_h = 0;
 float pvr_u_max = 1.0f, pvr_v_max = 1.0f;
+
+#ifdef PLATFORM_PC
+#include <SDL.h>
 void *sw_renderer = NULL;
 void *sw_texture = NULL;
 void *sw_rgb_buffer = NULL;
+#endif
 
 // Dummy for NextPowerOfTwo if missing
 static int NextPowerOfTwo(int n) {
@@ -74,7 +76,6 @@ static int NextPowerOfTwo(int n) {
 	while (res < n) res <<= 1;
 	return res;
 }
-#endif
 
 /* Memory islands enabled: using hunk_island for map data to prevent fragmentation */
 

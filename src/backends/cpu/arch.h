@@ -47,6 +47,10 @@
 #define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 #define IS_ALIGNED(x, align)		MEM_IS_ALIGNED(x, align)
 
+/* Generic likely/unlikely branch predictions using ramcast standards */
+#define MEM_LIKELY(x)				__builtin_expect(!!(x), 1)
+#define MEM_UNLIKELY(x)				__builtin_expect(!!(x), 0)
+
 void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
 
 #endif /* COMMON_ARCH_H */

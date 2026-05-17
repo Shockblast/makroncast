@@ -47,10 +47,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 static inline float fipr(float x, float y, float z, float w, float a, float b, float c, float d) {
     return x*a + y*b + z*c + w*d;
 }
+#define REF_VERSION	"SOFT 0.01"
 #else
 // [DC] SH-4 Prefetch mapping
 #define pref(addr) sh4_prefetch((const void *)(addr))
 #define REF_VERSION	"SOFT 0.01"
+#endif
 
 
 /*

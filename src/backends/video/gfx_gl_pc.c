@@ -17,19 +17,27 @@ qboolean Bridge_GFX_Init(void) {
 
 static qboolean retro_tex_init = false;
 extern void qGL_ClearTextureMap(void);
+static void Bridge_SetGL2D(void);
 
 void Bridge_GFX_BeginFrame(void) {
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
+qboolean r_skip_upscaler_this_frame = false;
+
 void Bridge_GFX_EndFrame(void) {
 	/* MAKRONCAST RETRO UPSCALING (PC ONLY) */
-	extern void R_SetGL2D(void);
 	int win_w, win_h;
 	extern SDL_Window* window;
+
+	if (r_skip_upscaler_this_frame) {
+		r_skip_upscaler_this_frame = false;
+		if (window) SDL_GL_SwapWindow(window);
+		return;
+	}
 	
-	R_SetGL2D(); // Ensure we are in ortho mode for the blit
+	Bridge_SetGL2D(); // Ensure we are in ortho mode for the blit
 
 	if (window)
 		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
@@ -109,6 +117,16 @@ void Bridge_GFX_GetDrawableSize(int *width, int *height) {
 	} else {
 		*width = 640;
 		*height = 480;
+	}
+}
+
+void Bridge_GFX_GetPhysicalSize(int *w, int *h) {
+	extern SDL_Window* window;
+	if (window) {
+		SDL_GL_GetDrawableSize(window, w, h);
+	} else {
+		*w = 640;
+		*h = 480;
 	}
 }
 
@@ -237,6 +255,7 @@ void Bridge_GFX_SetPalette(const uint32_t *pal256) {
 
 void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
 	glDisable(GL_DEPTH_TEST);
+	glEnable(GL_TEXTURE_2D);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
 	glLoadIdentity();
@@ -257,6 +276,7 @@ void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float
 	glPopMatrix();
 	glMatrixMode(GL_MODELVIEW);
 	glPopMatrix();
+	glDisable(GL_TEXTURE_2D);
 	glEnable(GL_DEPTH_TEST);
 }
 
@@ -278,14 +298,19 @@ void Bridge_GFX_DrawEntity(void *ent_data) {
 }
 
 void Bridge_GFX_EndScene(void) {
-	/* No-op on PC OpenGL backend */
+	/* On PC, the software renderer calls Bridge_GFX_EndScene after drawing the 2D quad,
+	 * so we swap the buffers here to display it. */
+	extern SDL_Window* window;
+	if (window) {
+		SDL_GL_SwapWindow(window);
+	}
 }
 
 void qGL_ClearTextureMap(void) {
 	/* No-op on PC OpenGL backend */
 }
 
-void R_SetGL2D(void) {
+static void Bridge_SetGL2D(void) {
 	/* 
 	 * Set up ortho projection for 2D blitting 
 	 * Yamagi-style 1:1 mapping

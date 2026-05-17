@@ -47,8 +47,12 @@ void *Hunk_Begin_f(size_t maxsize) {
 		hunk_island = Mem_CreateSequentialIsland("HunkEmergency", MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
 	}
 	
-	/* Reset the sequential island for a new level load */
-	Mem_ClearIsland(hunk_island);
+	/* 
+	 * CRITICAL: Do NOT clear the sequential island here!
+	 * Hunk_Begin is called for every model load (including maps, sprites, aliases).
+	 * Clearing it here would wipe out previously loaded models and the server BSP collision tree.
+	 * The island is cleared ONCE per map load in CM_LoadMap.
+	 */
 
 	return Mem_IslandAlloc(hunk_island, 0);
 }

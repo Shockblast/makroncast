@@ -1180,8 +1180,8 @@ RI_RenderFrame(refdef_t *fd)
 }
 
 // MAKRONCAST: Global retro resolution tracking
-int target_w = 640;
-int target_h = 480;
+extern int target_w;
+extern int target_h;
 
 /*
  * Changes the video mode

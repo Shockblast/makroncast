@@ -14,6 +14,9 @@ static cvar_t *joy_left_deadzone;
 static cvar_t *joy_left_expo;
 static cvar_t *joy_haptic_magnitude;
 
+cvar_t *m_yaw;
+cvar_t *m_pitch;
+
 /* Internal State */
 static float mouse_dx, mouse_dy;
 static int   joy_x, joy_y;
@@ -27,6 +30,8 @@ static int   joy_x, joy_y;
 void IN_Init(void)
 {
 	sensitivity = Cvar_Get("sensitivity", "3", CVAR_ARCHIVE);
+	m_yaw = Cvar_Get("m_yaw", "0.022", CVAR_ARCHIVE);
+	m_pitch = Cvar_Get("m_pitch", "0.022", CVAR_ARCHIVE);
 	joy_sensitivity = Cvar_Get("joy_sensitivity", "1.0", CVAR_ARCHIVE);
 	joy_yawspeed = Cvar_Get("joy_yawspeed", "140", CVAR_ARCHIVE);
 	joy_pitchspeed = Cvar_Get("joy_pitchspeed", "100", CVAR_ARCHIVE);
@@ -95,3 +100,14 @@ void IN_Move(usercmd_t *cmd)
 void In_FlushQueue(void) {}
 void IN_GetClipboardText(char *out, size_t n) { if (n > 0) out[0] = 0; }
 int  IN_SetClipboardText(const char *s) { return 0; }
+
+/* PC Stubs for controller feedback/rumble */
+void Controller_Rumble(const char *name, vec3_t source, qboolean from_player, unsigned int duration, unsigned short int volume)
+{
+}
+
+void Haptic_Feedback(const char *name, int effect_volume, int effect_duration,
+				int effect_delay, int effect_attack, int effect_fade,
+				int effect_x, int effect_y, int effect_z, float effect_distance)
+{
+}

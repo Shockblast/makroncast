@@ -318,6 +318,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	int bitcount = 0;
 	short *hnodesbase;
 	unsigned short *lut;
+	int prev_sym = 0;
 
 	/* get decompressed count */
 	count = in.data[0] + (in.data[1] << 8) + (in.data[2] << 16) + (in.data[3] << 24);
@@ -338,7 +339,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	{
 		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
 		if (bitcount < 16) {
-			if (__builtin_expect(input < in_end - 1, 1)) {
+			if (MEM_LIKELY(input < in_end - 1)) {
 				/* DC: Alignment-safe 16-bit read to prevent hardware alignment exception faults */
 				bitbuf |= (input[0] | (input[1] << 8)) << bitcount;
 				input += 2;
@@ -353,27 +354,29 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		int bits = entry >> 12;
 		nodenum = entry & 0xFFF;
 
-		if (__builtin_expect(nodenum < 256, 1)) {
+		if (MEM_LIKELY(nodenum < 256)) {
+			/* Switch to next tree and prefetch its LUT as early as possible to hide memory latency */
+			unsigned short *next_lut = cin.huff_lut1 + (nodenum << 8);
+			sh4_prefetch(next_lut);
+
 			/* Fast path: symbol decoded in <= 8 bits. Write directly to cached SDRAM */
 			*out_p++ = nodenum;
 			bitbuf >>= bits;
 			bitcount -= bits;
+			
+			lut = next_lut;
+			prev_sym = nodenum;
 
-			if (__builtin_expect(!--count, 0)) break;
-
-			/* Switch to next tree and prefetch its LUT */
-			lut = cin.huff_lut1 + (nodenum << 8);
-			sh4_prefetch(lut);
+			if (MEM_UNLIKELY(!--count)) break;
 		} else {
 			/* Slow path for rare branches > 8 bits */
 			bitbuf >>= 8;
 			bitcount -= 8;
 			
-			int prev_sym = (lut - cin.huff_lut1) >> 8;
 			short *hnodes = hnodesbase + (prev_sym << 9);
 
 			while (nodenum >= 256) {
-				if (__builtin_expect(bitcount < 1, 0)) {
+				if (MEM_UNLIKELY(bitcount < 1)) {
 					if (input < in_end) {
 						bitbuf |= (*input++) << bitcount;
 						bitcount += 8;
@@ -386,9 +389,10 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 			*out_p++ = nodenum;
 
-			if (__builtin_expect(!--count, 0)) break;
+			if (MEM_UNLIKELY(!--count)) break;
 
-			lut = cin.huff_lut1 + (nodenum << 8);
+			prev_sym = nodenum;
+			lut = cin.huff_lut1 + (prev_sym << 8);
 			sh4_prefetch(lut);
 		}
 	}

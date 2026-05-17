@@ -304,6 +304,8 @@ RDraw_FadeScreen(void)
 	glDisable(GL_BLEND);
 }
 
+extern qboolean r_skip_upscaler_this_frame;
+
 void
 RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
@@ -311,6 +313,55 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	static GLfloat vtx[8];
 	static byte *vid_buffer_indexed = NULL;
 	int sw, sh;
+
+	// Makroncast: Force 2D logical viewport context, since during early loading/intro 
+	// cinematics, the 3D world is disabled and R_SetGL2D isn't automatically called,
+	// leaving the GL state polluted by the physical window scale of the Retro Upscaler.
+	extern void R_SetGL2D(void);
+	R_SetGL2D();
+
+	// Makroncast: Flush the batched 2D UI buffer before we override the quad matrix
+	R_ApplyGLBuffer();
+
+#ifdef PLATFORM_PC
+	// Makroncast: Cinematic Direct-to-Screen Bypass
+	// We skip the Retro Upscaler and draw the cinematic directly scaled to the physical window bounds,
+	// while retaining exact internal aspect-ratio proportionality (Pillarbox/Letterbox).
+	extern void Bridge_GFX_GetPhysicalSize(int *width, int *height);
+	int win_w = 640, win_h = 480;
+	Bridge_GFX_GetPhysicalSize(&win_w, &win_h);
+
+	float target_aspect = (float)viddef.width / (float)viddef.height;
+	float win_aspect = (float)win_w / (float)win_h;
+	float scale_x = 1.0f, scale_y = 1.0f;
+
+	if (win_aspect > target_aspect) scale_x = target_aspect / win_aspect;
+	else scale_y = win_aspect / target_aspect;
+
+	// Let the engine think it's drawing the raw quad natively to 4:3
+	x = 0;
+	y = 0;
+	w = viddef.width;
+	h = viddef.height;
+	
+	// Temporarily hijack OpenGL to the physical window bounds, and center the Ortho camera
+	glViewport(0, 0, win_w, win_h);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+
+	float ortho_w = (float)viddef.width / scale_x;
+	float ortho_h = (float)viddef.height / scale_y;
+	glOrtho(0, ortho_w, ortho_h, 0, -99999, 99999);
+	
+	// Translate the camera to center the cinematic in the screen
+	glTranslatef((ortho_w - viddef.width) / 2.0f, (ortho_h - viddef.height) / 2.0f, 0);
+
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+
+	// Alert the Retro Upscaler to NOT process this frame
+	r_skip_upscaler_this_frame = true;
+#endif
 
 	if (!data) return;
 	
@@ -324,15 +375,16 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	vtx[4] = x + w; vtx[5] = y + h;
 	vtx[6] = x;     vtx[7] = y + h;
 
-	sw = NextPOT(cols);
-	sh = NextPOT(rows);
-
 #ifdef PLATFORM_PC
+	// Theory 3: Strict Non-Power-of-Two (NPOT) to prevent padding offsets and Y-axis squishing
+	sw = cols;
+	sh = rows;
+
 	if (bits == 8)
 	{
 		if (!vid_buffer_indexed)
 		{
-			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512 * 4, TAG_CINEMATIC);
+			vid_buffer_indexed = (byte *)Z_TagMalloc(cols * rows * 4, TAG_CINEMATIC);
 			if (!vid_buffer_indexed) return;
 		}
 
@@ -342,21 +394,23 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 		for (int y = 0; y < rows; y++)
 		{
 			const byte *src_row = data + y * cols;
-			uint32_t *dst_row = dst + y * sw;
+			uint32_t *dst_row = dst + y * cols;
 			for (int x = 0; x < cols; x++)
 			{
 				dst_row[x] = pal_current_rgba[src_row[x]];
 			}
 		}
 
-		if (sw == draw_last_8_w && sh == draw_last_8_h) {
-			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+		if (cols == draw_last_8_w && rows == draw_last_8_h) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
 		} else {
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
-			draw_last_8_w = sw; draw_last_8_h = sh;
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, vid_buffer_indexed);
+			draw_last_8_w = cols; draw_last_8_h = rows;
 		}
 	}
 #else
+	sw = NextPOT(cols);
+	sh = NextPOT(rows);
 	if (gl_config.palettedtexture && bits == 8)
 	{
 		if (!vid_buffer_indexed)

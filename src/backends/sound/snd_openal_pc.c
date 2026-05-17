@@ -1520,6 +1520,5 @@ void Bridge_Snd_Shutdown(void)
 
 int  Bridge_Snd_GetSamples(void) { return s_numchannels; }
 
-/* 
 #endif /* USE_OPENAL */
 

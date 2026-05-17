@@ -103,3 +103,94 @@ void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const
 	alGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 	if (state != AL_PLAYING) alSourcePlay(al_music_source);
 }
+
+void AL_Underwater(void)
+{
+	/* Lowpass stub for Dreamcast (hardware mixing handles 3D spatialization) */
+}
+
+void AL_Overwater(void)
+{
+	/* Lowpass stub for Dreamcast */
+}
+
+void AL_UnqueueRawSamples(void)
+{
+	/* Queue clear stub */
+}
+
+void AL_StopAllChannels(void)
+{
+	if (!al_initialized) return;
+	for (int i = 0; i < MAX_CHANNELS; i++) {
+		alSourceStop(al_sources[i]);
+		alSourcei(al_sources[i], AL_BUFFER, AL_NONE);
+	}
+}
+
+void AL_SoundInfo(void)
+{
+	Com_Printf("OpenAL Hardware Driver (Dreamcast ALDC)\n");
+	Com_Printf("Initialized: %s\n", al_initialized ? "yes" : "no");
+}
+
+sfxcache_t *AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
+                         int begin_length, int end_length,
+                         int attack_length, int fade_length)
+{
+	sfxcache_t *sc;
+	ALsizei size;
+	ALenum format;
+	ALuint name;
+
+	size = s_info->samples * s_info->width;
+
+	if (!size)
+	{
+		return NULL;
+	}
+
+	/* Work out format */
+	format = AL_Common_GetFormat(s_info->width, s_info->channels);
+
+	alGetError();
+	alGenBuffers(1, &name);
+	alBufferData(name, format, data, size, s_info->rate);
+
+	if (alGetError() != AL_NO_ERROR)
+	{
+		return NULL;
+	}
+
+	/* allocate placeholder sfxcache */
+	sc = s->cache = Z_TagMalloc(sizeof(*sc), 0);
+	sc->length = ((uint64_t)s_info->samples * 1000) / s_info->rate;
+	sc->loopstart = s_info->loopstart;
+	sc->width = s_info->width;
+	sc->size = size;
+	sc->bufnum = name;
+	sc->stereo = s_info->channels - 1;
+	sc->volume = volume;
+	sc->begin = begin_length * 1000 / s_info->rate;
+	sc->end = end_length * 1000 / s_info->rate;
+	sc->fade = fade_length * 1000 / s_info->rate;
+	sc->attack = attack_length * 1000 / s_info->rate;
+
+	return sc;
+}
+
+void AL_DeleteSfx(sfx_t *s)
+{
+	sfxcache_t *sc;
+	ALuint name;
+
+	sc = s->cache;
+
+	if (!sc)
+	{
+		return;
+	}
+
+	name = sc->bufnum;
+	alDeleteBuffers(1, &name);
+}

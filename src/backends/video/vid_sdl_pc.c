@@ -4,13 +4,13 @@
 
 extern SDL_Window* window;
 
+static SDL_GLContext gl_context = NULL;
+
 qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 {
 	int flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL;
 
 	// Set OpenGL attributes before window creation
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
@@ -26,6 +26,20 @@ qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 	if (!window)
 	{
 		Com_Printf("Bridge_Vid: Creating window failed: %s\n", SDL_GetError());
+		return false;
+	}
+
+	// Create and bind OpenGL context
+	gl_context = SDL_GL_CreateContext(window);
+	if (!gl_context)
+	{
+		Com_Printf("Bridge_Vid: Creating OpenGL Context failed: %s\n", SDL_GetError());
+		return false;
+	}
+
+	if (SDL_GL_MakeCurrent(window, gl_context) < 0)
+	{
+		Com_Printf("Bridge_Vid: Making OpenGL Context current failed: %s\n", SDL_GetError());
 		return false;
 	}
 
@@ -47,6 +61,11 @@ void Bridge_Vid_ShutdownGraphics(void)
 	if (window)
 	{
 		re.ShutdownContext();
+		if (gl_context)
+		{
+			SDL_GL_DeleteContext(gl_context);
+			gl_context = NULL;
+		}
 		SDL_DestroyWindow(window);
 		window = NULL;
 	}

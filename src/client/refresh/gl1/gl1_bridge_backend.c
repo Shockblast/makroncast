@@ -1,6 +1,10 @@
 #include "header/local.h"
 #include "../../../backends/bridge_gfx.h"
 
+#ifndef GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
+#endif
+
 void RI_PlatformBeginFrame(void)
 {
 	Bridge_GFX_BeginFrame();

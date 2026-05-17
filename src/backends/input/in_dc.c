@@ -23,11 +23,11 @@ static float mouse_x, mouse_y;
 static int joystick_left_x, joystick_left_y;
 static qboolean mlooking;
 
-static cvar_t *freelook;
-static cvar_t *m_pitch;
-static cvar_t *m_yaw;
-static cvar_t *m_forward;
-static cvar_t *m_side;
+cvar_t *freelook;
+cvar_t *m_pitch;
+cvar_t *m_yaw;
+cvar_t *m_forward;
+cvar_t *m_side;
 static cvar_t *sensitivity;
 static cvar_t *joy_sensitivity;
 static cvar_t *joy_yawspeed;
@@ -35,6 +35,9 @@ static cvar_t *joy_pitchspeed;
 static cvar_t *joy_left_deadzone;
 static cvar_t *joy_left_expo;
 static cvar_t *joy_haptic_magnitude;
+
+int sys_frame_time = 0;
+qboolean joy_altselector_pressed = false;
 
 /* --- INTERNAL HARDWARE POLLING --- */
 
@@ -128,6 +131,8 @@ void IN_Init(void) {
 void IN_Shutdown(void) {}
 
 void IN_Update(void) {
+	sys_frame_time = Sys_Milliseconds();
+
 	dc_controller_state_t cont;
 	dc_mouse_state_t mouse;
 	static qboolean left_trigger = false, right_trigger = false;
@@ -199,6 +204,14 @@ void Controller_Rumble(const char *name, vec3_t source, qboolean from_player, un
 	effect.freq = 30;
 	effect.inc = (uint8_t)Q_min((duration * 60) / 1000, 255);
 	purupuru_rumble(puru, &effect);
+}
+
+void Haptic_Feedback(const char *name, int effect_volume, int effect_duration,
+                     int begin, int attack, int fade,
+                     int dir_x, int dir_y, int dir_z, float distance_direction) {
+	/* Translate standard Quake II PC gamepad haptics directly to Dreamcast PuruPuru (Jump Pack) rumble */
+	vec3_t source = { (float)dir_x, (float)dir_y, (float)dir_z };
+	Controller_Rumble(name, source, true, (unsigned int)effect_duration, (unsigned short int)effect_volume);
 }
 
 /* --- KEYBOARD TRANSLATION --- */

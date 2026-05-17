@@ -80,15 +80,12 @@ void Bridge_Sys_Reboot(void)
 	arch_reboot();
 }
 
-void Bridge_Sys_Error(const char *string)
+void Bridge_Sys_Error(const char *error_msg)
 {
-	va_list argptr;
-	static char string[1024];
-
 	// Brutal emergency output
 	dbgio_printf("\n\n*** FATAL ENGINE ERROR ***\n");
 
-	dbgio_printf("Error: %s\n", string);
+	dbgio_printf("Error: %s\n", error_msg);
 	dbgio_flush();
 	
 	// Infinite loop to freeze screen and read error
@@ -136,7 +133,7 @@ void Bridge_Sys_Init(void)
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
 
-	Cmd_AddCommand("reboot", Sys_Reboot);
+	Cmd_AddCommand("reboot", Bridge_Sys_Reboot);
 
 	// Maple devices initialization
 	// IN_Init(); // Removed: Handled by client/input/maple.c 
@@ -164,57 +161,6 @@ char *Sys_ConsoleInput(void)
 {
 	// No stdin in Dreamcast
 	return NULL;
-}
-
-void Sys_Memset(void* dest, int value, size_t count)
-{
-    memset(dest, value, count);
-}
-
-void Sys_Memset32(void* dest, uint32_t value, size_t count)
-{
-	uint32_t *dest32 = (uint32_t *)dest;
-	uint32_t *sq;
-	
-	// Si el tamaño es pequeño o no está alineado a 32 bytes, usamos un bucle simple
-	if (count < 32 || ((uintptr_t)dest & 31))
-	{
-		size_t words = count >> 2;
-		for (size_t i = 0; i < words; i++)
-			dest32[i] = value;
-		return;
-	}
-
-	// Usar Store Queues para bloques de 32 bytes
-	sq = (uint32_t *)(0xe0000000 | (((uintptr_t)dest) & 0x03ffffe0));
-	
-	while (count >= 32)
-	{
-		// Llenar la cola de 32 bytes
-		sq[0] = value; sq[1] = value; sq[2] = value; sq[3] = value;
-		sq[4] = value; sq[5] = value; sq[6] = value; sq[7] = value;
-		
-		// Disparar
-		__asm__("pref @%0" : : "r"(sq));
-		
-		sq += 8; // Avanzar 32 bytes en el espacio de la SQ
-		count -= 32;
-	}
-
-	// Resto
-	if (count > 0)
-	{
-		dest32 = (uint32_t *)(((uintptr_t)dest & ~31) + (sq - (uint32_t *)0xe0000000));
-		size_t words = count >> 2;
-		for (size_t i = 0; i < words; i++)
-			dest32[i] = value;
-	}
-}
-
-void Sys_ConsoleOutput(char *string)
-{
-	// Output to serial/debug
-	Sys_DebugPrintf("%s", string);
 }
 
 long long Sys_Microseconds(void)

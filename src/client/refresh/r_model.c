@@ -219,8 +219,11 @@ struct model_s *RE_RegisterModel(const char *name)
 			int i;
 			for (i = 0; i < mod->numtexinfo; i++)
 			{
-				if (mod->texinfo[i].image)
-					mod->texinfo[i].image->registration_sequence = registration_sequence;
+				image_t *img = mod->texinfo[i].image;
+				if (img && (img == r_notexture || (r_images && img >= r_images && img < r_images + MAX_RIMAGES)))
+				{
+					img->registration_sequence = registration_sequence;
+				}
 			}
 		}
 		else

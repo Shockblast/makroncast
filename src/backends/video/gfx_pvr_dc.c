@@ -2,8 +2,31 @@
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <GL/glkos.h>
+#include <GL/glext.h>
 #include <ramcast.h>
 #include <stdio.h>
+
+/* Hold the video state (from Yamagi Quake II) */
+typedef struct {
+	int height;
+	int width;
+} viddef_t;
+
+extern viddef_t viddef;
+
+#ifndef GL_SHARED_TEXTURE_PALETTE_8_KOS
+#define GL_SHARED_TEXTURE_PALETTE_8_KOS 0x8033
+#endif
+
+#ifndef GL_SHARED_TEXTURE_PALETTE_EXT
+#define GL_SHARED_TEXTURE_PALETTE_EXT GL_SHARED_TEXTURE_PALETTE_8_KOS
+#endif
+
+#ifndef GL_RGBA8
+#define GL_RGBA8 0x8058
+#endif
+
+extern void glColorTableEXT(GLenum target, GLenum internalFormat, GLsizei width, GLenum format, GLenum type, const GLvoid *table);
 
 /* 
  * Dreamcast GLDC implementation of the GFX Bridge 
@@ -172,10 +195,10 @@ void Bridge_GFX_EndScene(void) {
 void Bridge_GFX_SetPalette(const uint32_t *pal256) {
 	/* 
 	 * Update the hardware shared palette bank 0.
-	 * GLdc handles the PVR palette RAM upload via glColorTable.
-	 * We assume the palette is in ARGB8888 format (uint32_t).
+	 * GLdc handles the PVR palette RAM upload via glColorTableEXT.
+	 * We use GL_SHARED_TEXTURE_PALETTE_8_KOS to target the 256-color palette bank.
 	 */
-	glColorTable(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal256);
+	glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_8_KOS, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal256);
 }
 
 void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
