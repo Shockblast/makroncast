@@ -7,7 +7,7 @@
  */
 
 #include "../header/client.h"
-#include "header/local.h"
+#include "local.h"
 
 // Standard Quake 2 playback rate for natively compressed effects
 #define ADPCM_RATE 22050

@@ -26,6 +26,7 @@ void     Bridge_Snd_Submit(void);
 
 /* Stats and Capabilities */
 int      Bridge_Snd_GetSamples(void);
+void     Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume);
 
 /* Music / Streaming Interface */
 qboolean Bridge_Mus_Play(const char *filename, qboolean loop);

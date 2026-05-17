@@ -32,7 +32,7 @@
 #include <math.h>
 
 #include "../../r_local.h"
-#include "../../../backends/video/qgl.h"
+#include "../../../backends/video/header/qgl.h"
 
 #define REF_VERSION "Makroncast OpenGL Refresher"
 

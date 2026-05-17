@@ -164,7 +164,7 @@ LPALDELETEEFFECTS qalDeleteEffects;
  * Gives information over the OpenAL
  * implementation and it's state
  */
-void QAL_SoundInfo()
+void AL_SoundInfo()
 {
 	Com_Printf("OpenAL settings:\n");
 	Com_Printf("AL_VENDOR: %s\n", qalGetString(AL_VENDOR));
@@ -224,7 +224,7 @@ void QAL_SoundInfo()
  * amount of time...
  */
 qboolean
-QAL_RecoverLostDevice()
+AL_RecoverLostDevice()
 {
 #if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
 	static int discoCount = 0;
@@ -275,7 +275,7 @@ QAL_RecoverLostDevice()
  * device handles and unloads the shared lib.
  */
 void
-QAL_Shutdown()
+AL_Lib_Shutdown()
 {
 	if (context)
 	{
@@ -406,7 +406,7 @@ QAL_Shutdown()
  * a context and device handle.
  */
 qboolean
-QAL_Init()
+AL_Lib_Init()
 {
 	al_device = Cvar_Get("al_device", "", CVAR_ARCHIVE);
 
@@ -537,7 +537,7 @@ QAL_Init()
 	if(!device)
 	{
 		Com_DPrintf("failed\n");
-		QAL_Shutdown();
+		AL_Lib_Shutdown();
 		return false;
 	}
 
@@ -551,7 +551,7 @@ QAL_Init()
 	if(!context)
 	{
 		Com_DPrintf("failed\n");
-		QAL_Shutdown();
+		AL_Lib_Shutdown();
 		return false;
 	}
 
@@ -563,7 +563,7 @@ QAL_Init()
 	if (!qalcMakeContextCurrent(context))
 	{
 		Com_DPrintf("failed\n");
-		QAL_Shutdown();
+		AL_Lib_Shutdown();
 		return false;
 	}
 
@@ -599,7 +599,7 @@ QAL_Init()
 
 	/* Print OpenAL information */
 	Com_Printf("\n");
-	QAL_SoundInfo();
+	AL_SoundInfo();
 	Com_Printf("\n");
 
 	/*  Check extensions */

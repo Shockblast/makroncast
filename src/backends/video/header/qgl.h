@@ -52,10 +52,12 @@
 	#define GL_SHARED_TEXTURE_PALETTE_EXT     0x8033
 	#endif
 	
-	// Only stub if not provided by a modern GL loader
 	#ifndef glColorTableEXT
 	#define glColorTableEXT(...)              ((void)0)
 	#endif
 #endif
+
+void GL_Init(void);
+void GL_Shutdown(void);
 
 #endif // GFX_GL_LOCAL_H

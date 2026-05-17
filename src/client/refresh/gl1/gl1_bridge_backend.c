@@ -93,3 +93,17 @@ void Arch_InitConfig(void)
 	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
 }
+
+void GL_Init(void)
+{
+	/* 
+	 * Makroncast: Refresh-level GL initialization.
+	 * Dynamic binding (Quake2-style) is NOT used here as we link
+	 * directly to GL libraries on PC and Dreamcast.
+	 */
+}
+
+void GL_Shutdown(void)
+{
+	/* Shutdown handled by Bridge_GFX_Shutdown */
+}

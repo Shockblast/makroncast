@@ -110,7 +110,7 @@ typedef struct
 	int samplebits;
 	int speed;
 	unsigned char *buffer;
-	qboolean hardware_managed;
+	qboolean hardware_managed; /* [DC] PVR/AICA managed */
 } sound_t;
 
 /*
@@ -162,6 +162,8 @@ typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
 	SS_OK,      /* soundsystem started and active via Bridge */
+	SS_SDL,     /* soundsystem started, using SDL */
+	SS_OAL      /* soundsystem started, using OpenAL */
 } sndstarted_t;
 
 /*

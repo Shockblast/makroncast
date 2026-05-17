@@ -1,5 +1,5 @@
 #include "../bridge_sound.h"
-#include "header/local.h"
+#include "../../client/sound/header/local.h"
 
 /* Global sound state */
 sound_t sound;
@@ -45,6 +45,11 @@ void Backend_Snd_Update(void)
 {
 	Bridge_Snd_Update();
 	Bridge_Snd_Submit();
+}
+
+void Backend_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
+{
+	Bridge_Snd_RawSamples(samples, rate, width, channels, data, volume);
 }
 
 /* 

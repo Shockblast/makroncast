@@ -6,6 +6,11 @@
 viddef_t viddef;
 qboolean initSuccessful = false;
 
+/* Globals for linker compatibility */
+float glimp_refreshRate = 60.0f;
+int target_w = 640;
+int target_h = 480;
+
 /*
 ==============================================================================
 QUAKE II GLimp INTERFACE

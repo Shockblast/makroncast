@@ -11,8 +11,15 @@
 #define CAPTURE_SV_MAIN
 #include "header/server.h"
 
+// Virtual Forking: Rename original functions to allow overrides
+#define SV_Frame SV_Frame_Original
+#define SV_PrepWorldFrame SV_PrepWorldFrame_Original
+
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_main.c"
+
+#undef SV_Frame
+#undef SV_PrepWorldFrame
 
 /*
 =====================================================================

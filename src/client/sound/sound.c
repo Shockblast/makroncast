@@ -28,8 +28,8 @@
  * =======================================================================
  */
 
+#include "local.h"
 #include "../header/client.h"
-#include "header/local.h"
 #include "header/vorbis.h"
 
 /* During registration it is possible to have more sounds
@@ -1627,7 +1627,7 @@ S_SoundInfo_f(void)
 #if USE_OPENAL
 	if (sound.hardware_managed)
 	{
-		QAL_SoundInfo();
+		AL_SoundInfo();
 	}
 	else
 #endif

@@ -39,10 +39,10 @@
 #include "../header/client.h"
 #include "../../client/sound/header/local.h"
 #include "header/qal.h"
+#include "header/snd_openal_common.h"
 #include "header/vorbis.h"
 
 /* translates from AL coordinate system to quake */
-#define AL_UnpackVector(v) - v[1], v[2], -v[0]
 #define AL_CopyVector(a, b) ((b)[0] = -(a)[1], (b)[1] = (a)[2], (b)[2] = -(a)[0])
 
 // avg US male height / q2PlayerHeight = 1.764f / 56.0f = 0.0315f
@@ -63,7 +63,6 @@ int active_buffers;
 /* Locals */
 static qboolean streamPlaying;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
-static ALuint streamSource;
 static int s_framecount;
 static ALuint underwaterFilter = 0;
 static ALuint occlusionFilter = 0;
@@ -91,15 +90,15 @@ AL_StreamDie(void)
 	}
 
 	streamPlaying = false;
-	qalSourceStop(streamSource);
+	qalSourceStop(al_music_source);
 
 	/* Un-queue any buffers, and delete them */
-	qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &numBuffers);
+	qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 
 	while (numBuffers--)
 	{
 		ALuint buffer;
-		qalSourceUnqueueBuffers(streamSource, 1, &buffer);
+		qalSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		qalDeleteBuffers(1, &buffer);
 		active_buffers--;
 	}
@@ -115,13 +114,13 @@ AL_StreamUpdate(void)
 	int numBuffers;
 	ALint state;
 
-	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
+	qalGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 
 	if (state == AL_STOPPED)
 	{
 		streamPlaying = false;
 		/* If stopped, all buffers in the queue are processed/old. Purge them to prevent looping. */
-		qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &numBuffers);
+		qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 	}
 	else
 	{
@@ -130,23 +129,23 @@ AL_StreamUpdate(void)
 			streamPlaying = true;
 		}
 		/* Only un-queue actually finished buffers. */
-		qalGetSourcei(streamSource, AL_BUFFERS_PROCESSED, &numBuffers);
+		qalGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &numBuffers);
 	}
 
 	while (numBuffers--)
 	{
 		ALuint buffer;
-		qalSourceUnqueueBuffers(streamSource, 1, &buffer);
+		qalSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		qalDeleteBuffers(1, &buffer);
 		active_buffers--;
 	}
 
-	/* Start the streamSource playing if necessary */
-	qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &numBuffers);
+	/* Start the al_music_source playing if necessary */
+	qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 
 	if (!streamPlaying && numBuffers)
 	{
-		qalSourcePlay(streamSource);
+		qalSourcePlay(al_music_source);
 		streamPlaying = true;
 	}
 }
@@ -156,30 +155,7 @@ AL_StreamUpdate(void)
 static ALenum
 AL_GetFormat(int width, int channels)
 {
-	if (width == 1)
-	{
-		if (channels == 1)
-		{
-			return AL_FORMAT_MONO8;
-		}
-		else if (channels == 2)
-		{
-			return AL_FORMAT_STEREO8;
-		}
-	}
-	else if (width == 2)
-	{
-		if (channels == 1)
-		{
-			return AL_FORMAT_MONO16;
-		}
-		else if (channels == 2)
-		{
-			return AL_FORMAT_STEREO16;
-		}
-	}
-
-	return AL_FORMAT_MONO8;
+	return AL_Common_GetFormat(width, channels);
 }
 
 /*
@@ -1011,23 +987,28 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 		volume = 1.0f;
 	}
 
-	qalSourcef(streamSource, AL_GAIN, volume);
+	qalSourcef(al_music_source, AL_GAIN, volume);
 
-	/* Shove the data onto the streamSource */
-	qalSourceQueueBuffers(streamSource, 1, &buffer);
+	/* Shove the data onto the al_music_source */
+	qalSourceQueueBuffers(al_music_source, 1, &buffer);
 
 	/* Makroncast: Start playing immediately to move out of AL_STOPPED state.
 	   This prevents the update loop from purging the newly added buffer. */
 	ALint state;
-	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
+	qalGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 	if (state != AL_PLAYING)
 	{
-		qalSourcePlay(streamSource);
+		qalSourcePlay(al_music_source);
 		streamPlaying = true;
 	}
 
 	/* emulate behavior of S_RawSamples for s_rawend */
 	s_rawend += samples;
+}
+
+void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
+{
+	AL_RawSamples(samples, rate, width, channels, data, volume);
 }
 
 /*
@@ -1142,35 +1123,25 @@ AL_UpdateUnderwater()
  * performes all necessary calculations.
  */
 void
-AL_Update(void)
+AL_Platform_Update(void)
 {
 	int i;
 	channel_t *ch;
-	vec_t orientation[6];
 	vec3_t listener_velocity;
 
 	paintedtime = cls.realtime;
 
-	/* Do nothing if we aren't connected to a output device.
-	   This is called after increasing paintedtime, because
-	   the sound for the current frame needs to be skipped.
-	   Otherwise sound and game will become asynchronous and
-	   the paint buffer may overflow. */
-	if (!QAL_RecoverLostDevice()) {
+	/* Do nothing if we aren't connected to a output device. */
+	if (!AL_RecoverLostDevice()) {
 		return;
 	}
 
-	/* set listener (player) parameters */
-	AL_CopyVector(listener_forward, orientation);
-	AL_CopyVector(listener_up, orientation + 3);
-	qalDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
-	qalListener3f(AL_POSITION, AL_UnpackVector(listener_origin));
-	qalListenerfv(AL_ORIENTATION, orientation);
+	alDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
 
 	if (s_doppler->value) {
 		CL_GetViewVelocity(listener_velocity);
 		VectorScale(listener_velocity, AL_METER_OF_Q2_UNIT, listener_velocity);
-		qalListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
+		alListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
 	}
 
 	/* update spatialization for dynamic sounds */
@@ -1296,13 +1267,13 @@ AL_Overwater()
 static void
 AL_InitStreamSource()
 {
- 	qalSource3f(streamSource, AL_POSITION, 0.0, 0.0, 0.0);
-	qalSource3f(streamSource, AL_VELOCITY, 0.0, 0.0, 0.0);
-	qalSource3f(streamSource, AL_DIRECTION, 0.0, 0.0, 0.0);
-	qalSourcef(streamSource, AL_ROLLOFF_FACTOR, 0.0);
-	qalSourcei(streamSource, AL_BUFFER, 0);
-	qalSourcei(streamSource, AL_LOOPING, AL_FALSE);
-	qalSourcei(streamSource, AL_SOURCE_RELATIVE, AL_TRUE);
+ 	qalSource3f(al_music_source, AL_POSITION, 0.0, 0.0, 0.0);
+	qalSource3f(al_music_source, AL_VELOCITY, 0.0, 0.0, 0.0);
+	qalSource3f(al_music_source, AL_DIRECTION, 0.0, 0.0, 0.0);
+	qalSourcef(al_music_source, AL_ROLLOFF_FACTOR, 0.0);
+	qalSourcei(al_music_source, AL_BUFFER, 0);
+	qalSourcei(al_music_source, AL_LOOPING, AL_FALSE);
+	qalSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
 }
 
 static qboolean
@@ -1430,7 +1401,7 @@ AL_Init(void)
 {
 	int i;
 
-	if (!QAL_Init())
+	if (!AL_Lib_Init())
 	{
 		Com_Printf("ERROR: OpenAL failed to initialize.\n");
 		return false;
@@ -1440,18 +1411,18 @@ AL_Init(void)
 	if (!qalIsExtensionPresent("AL_EXT_LINEAR_DISTANCE"))
 	{
 		Com_Printf("ERROR: Required AL_EXT_LINEAR_DISTANCE extension is missing.\n");
-		QAL_Shutdown();
+		AL_Lib_Shutdown();
 		return false;
 	}
 
 	/* generate source names */
 	qalGetError();
-	qalGenSources(1, &streamSource);
+	qalGenSources(1, &al_music_source);
 
 	if (qalGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("ERROR: Couldn't get a single Source.\n");
-		QAL_Shutdown();
+		AL_Lib_Shutdown();
 		return false;
 	}
 	else
@@ -1471,7 +1442,7 @@ AL_Init(void)
 		{
 			Com_Printf("ERROR: Required at least %d sources, but got %d.\n",
 					MIN_CHANNELS, i + 1);
-			QAL_Shutdown();
+			AL_Lib_Shutdown();
 			return false;
 		}
 	}
@@ -1502,7 +1473,7 @@ AL_Shutdown(void)
 
 	AL_StopAllChannels();
 
-	qalDeleteSources(1, &streamSource);
+	qalDeleteSources(1, &al_music_source);
 #ifdef USE_QAL_EFX
 	qalDeleteFilters(1, &underwaterFilter);
 	qalDeleteFilters(1, &occlusionFilter);
@@ -1518,7 +1489,7 @@ AL_Shutdown(void)
 		s_numchannels = 0;
 	}
 
-	QAL_Shutdown();
+	AL_Lib_Shutdown();
 }
 
 /* 
@@ -1533,7 +1504,7 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 	if (!AL_Init())
 		return false;
 
-	info->speed = 44100;
+	info->speed = s_khz->value * 1000;
 	info->channels = 2;
 	info->samples = 1024;
 	info->submission_chunk = 512;
@@ -1547,108 +1518,8 @@ void Bridge_Snd_Shutdown(void)
 	AL_Shutdown();
 }
 
-void Bridge_Snd_Update(void)
-{
-	AL_Update();
-}
-
-void Bridge_Snd_Paint(void *buffer, int samples) {}
-void Bridge_Snd_Submit(void) {}
 int  Bridge_Snd_GetSamples(void) { return s_numchannels; }
 
 /* 
-==============================================================================
-MUSIC BRIDGE (PC)
-==============================================================================
-*/
-#define STB_VORBIS_HEADER_ONLY
-#include "header/stb_vorbis.h"
-
-static stb_vorbis *al_mus_file = NULL;
-static qboolean   al_mus_playing = false;
-static float      al_mus_volume = 1.0f;
-
-qboolean Bridge_Mus_Play(const char *filename, qboolean loop)
-{
-	int error;
-	
-	if (al_mus_file) {
-		stb_vorbis_close(al_mus_file);
-		al_mus_file = NULL;
-	}
-
-	al_mus_file = stb_vorbis_open_filename(filename, &error, NULL);
-	if (!al_mus_file) {
-		Com_Printf("Snd_OpenAL_PC: Failed to open music file %s\n", filename);
-		return false;
-	}
-
-	al_mus_playing = true;
-	qalSourcef(streamSource, AL_GAIN, al_mus_volume);
-	
-	/* The first update will fill the buffers and start playback */
-	return true;
-}
-
-void Bridge_Mus_Stop(void)
-{
-	AL_StreamDie();
-	if (al_mus_file) {
-		stb_vorbis_close(al_mus_file);
-		al_mus_file = NULL;
-	}
-	al_mus_playing = false;
-}
-
-void Bridge_Mus_Pause(qboolean pause)
-{
-	if (pause) qalSourcePause(streamSource);
-	else if (al_mus_playing) qalSourcePlay(streamSource);
-}
-
-void Bridge_Mus_SetVolume(float volume)
-{
-	al_mus_volume = volume;
-	qalSourcef(streamSource, AL_GAIN, al_mus_volume);
-}
-
-void Bridge_Mus_Update(void)
-{
-	if (!al_mus_playing || !al_mus_file) return;
-
-	int processed;
-	qalGetSourcei(streamSource, AL_BUFFERS_PROCESSED, &processed);
-
-	while (processed--) {
-		ALuint buffer;
-		qalSourceUnqueueBuffers(streamSource, 1, &buffer);
-		qalDeleteBuffers(1, &buffer);
-	}
-
-	int queued;
-	qalGetSourcei(streamSource, AL_BUFFERS_QUEUED, &queued);
-	
-	/* Keep at least 4 buffers queued (approx 1 second of audio) */
-	while (queued < 4) {
-		short pcm[16384];
-		int n = stb_vorbis_get_samples_short_interleaved(al_mus_file, al_mus_file->channels, pcm, 16384);
-		if (n <= 0) {
-			/* Loop logic */
-			stb_vorbis_seek_start(al_mus_file);
-			break;
-		}
-
-		ALuint buffer;
-		qalGenBuffers(1, &buffer);
-		qalBufferData(buffer, AL_GetFormat(2, al_mus_file->channels), pcm, n * 2 * al_mus_file->channels, al_mus_file->sample_rate);
-		qalSourceQueueBuffers(streamSource, 1, &buffer);
-		queued++;
-	}
-
-	ALint state;
-	qalGetSourcei(streamSource, AL_SOURCE_STATE, &state);
-	if (state != AL_PLAYING) qalSourcePlay(streamSource);
-}
-
 #endif /* USE_OPENAL */
 

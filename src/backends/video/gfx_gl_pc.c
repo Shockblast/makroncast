@@ -1,4 +1,8 @@
 #include "../bridge_gfx.h"
+#include "../bridge_video.h"
+#include "../../common/header/common.h"
+#include "../../yquake2/src/client/vid/header/vid.h"
+#include <SDL2/SDL.h>
 #include <GL/gl.h>
 #include <stdio.h>
 
@@ -271,4 +275,25 @@ void Bridge_GFX_DrawWorld(void *world_data) {
 
 void Bridge_GFX_DrawEntity(void *ent_data) {
 	/* To be implemented by the specific renderer call */
+}
+
+void Bridge_GFX_EndScene(void) {
+	/* No-op on PC OpenGL backend */
+}
+
+void qGL_ClearTextureMap(void) {
+	/* No-op on PC OpenGL backend */
+}
+
+void R_SetGL2D(void) {
+	/* 
+	 * Set up ortho projection for 2D blitting 
+	 * Yamagi-style 1:1 mapping
+	 */
+	glViewport(0, 0, viddef.width, viddef.height);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, viddef.width, viddef.height, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
 }

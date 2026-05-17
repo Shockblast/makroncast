@@ -43,7 +43,10 @@
 /* Generic alignment macros using ramcast standards */
 #define ALIGN_UP(x, align)			MEM_ALIGN_SIZE(x, align)
 #define ALIGN_CACHE(x)				MEM_ALIGN_SIZE(x, ARCH_CACHE_LINE)
+#define ALIGN_32(x)					MEM_ALIGN_32(x)
 #define ALIGN_4(x)					MEM_ALIGN_SIZE(x, 4)
 #define IS_ALIGNED(x, align)		MEM_IS_ALIGNED(x, align)
+
+void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
 
 #endif /* COMMON_ARCH_H */

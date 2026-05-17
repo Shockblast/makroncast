@@ -245,7 +245,7 @@ extern LPALDELETEEFFECTS qalDeleteEffects;
  * Gives information over the OpenAL
  * implementation and it's state
  */
-void QAL_SoundInfo(void);
+void AL_SoundInfo(void);
 
 /*
  * Checks if the output device is still connected. Returns true
@@ -259,19 +259,19 @@ void QAL_SoundInfo(void);
  * resolution changes and recreates it after an unspecified
  * amount of time...
  */
-qboolean QAL_RecoverLostDevice();
+qboolean AL_RecoverLostDevice();
 
 /*
  * Loads the OpenAL shared lib, creates
  * a context and device handle.
  */
-qboolean QAL_Init(void);
+qboolean AL_Lib_Init(void);
 
 /*
  * Shuts OpenAL down, frees all context and
  * device handles and unloads the shared lib.
  */
-void QAL_Shutdown(void);
+void AL_Lib_Shutdown(void);
 
 #endif /* _QAL_API_H_ */
 #endif /* USE_OPENAL */

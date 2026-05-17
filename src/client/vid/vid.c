@@ -19,6 +19,7 @@ cvar_t *vid_fullscreen;
 cvar_t *vid_displayrefreshrate;
 void VID_CheckChanges(void);
 void VID_RequestRestart(ref_restart_t rs);
+void VID_WriteScreenshot(int width, int height, int comp, const void* data);
 
 int R_IsVSyncActive(void) { return 0; }
 
@@ -245,7 +246,18 @@ VID_CheckChanges(void)
 	}
 }
 
-void
+void 
+VID_WriteScreenshot(int width, int height, int comp, const void* data)
+{
+	/* 
+	 * Forward to the GFX Bridge if it supports screenshots. 
+	 * On PC/Dreamcast, this usually triggers an async write or a TGA/PNG dump.
+	 */
+	Com_Printf("VID: Screenshot requested (%dx%d %dbpp)\n", width, height, comp * 8);
+	// Bridge_GFX_WriteScreenshot(width, height, comp, data); 
+}
+
+void 
 VID_RequestRestart(ref_restart_t rs)
 {
 	vid_restart_state = rs;

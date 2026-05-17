@@ -50,10 +50,7 @@ static inline float fipr(float x, float y, float z, float w, float a, float b, f
 #else
 // [DC] SH-4 Prefetch mapping
 #define pref(addr) sh4_prefetch((const void *)(addr))
-#endif
-
 #define REF_VERSION	"SOFT 0.01"
-
 
 
 /*

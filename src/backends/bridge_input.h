@@ -1,13 +1,23 @@
 #ifndef BRIDGE_INPUT_H
 #define BRIDGE_INPUT_H
 
+#include "../common/header/common.h"
+
 /*
- * Input Backend Interface (Bridge)
- * Implemented by in_dc.c, in_pc.c
+ * Mandatory Interface for Input Backends
  */
 
-void Bridge_In_Init(void);
-void Bridge_In_Shutdown(void);
-void Bridge_In_Update(void);
+typedef struct {
+	float mouse_dx;
+	float mouse_dy;
+	int   joy_x;
+	int   joy_y;
+	int   joy_buttons;
+} input_state_t;
+
+qboolean Bridge_In_Init(void);
+void     Bridge_In_Shutdown(void);
+void     Bridge_In_Update(void);
+void     Bridge_In_Read(input_state_t *state);
 
 #endif /* BRIDGE_INPUT_H */

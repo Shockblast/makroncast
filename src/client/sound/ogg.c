@@ -1,7 +1,10 @@
 #include <errno.h>
 #include "../header/client.h"
-#include "header/local.h"
+#include "local.h"
 #include "header/vorbis.h"
+
+#define STB_VORBIS_HEADER_ONLY
+#include "../../backends/sound/header/stb_vorbis.h"
 
 static cvar_t *ogg_enabled;
 static cvar_t *ogg_shuffle;
@@ -213,3 +216,28 @@ void OGG_Shutdown(void)
 void OGG_SaveState(void) {}
 void OGG_RecoverState(void) {}
 int OGG_Status(void) { return ogg_status; }
+
+void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
+{
+	int error;
+	stb_vorbis *v = stb_vorbis_open_filename(filename, &error, NULL);
+	if (!v) {
+		*buffer = NULL;
+		return;
+	}
+
+	stb_vorbis_info vinfo = stb_vorbis_get_info(v);
+	info->rate = vinfo.sample_rate;
+	info->width = 2; // stb_vorbis returns 16-bit
+	info->channels = vinfo.channels;
+	info->format = 0; // Standard PCM
+
+	int samples = stb_vorbis_stream_length_in_samples(v) * vinfo.channels;
+	*buffer = Z_Malloc(samples * 2);
+	if (*buffer) {
+		stb_vorbis_get_samples_short_interleaved(v, vinfo.channels, (short*)*buffer, samples);
+		info->samples = samples / vinfo.channels;
+	}
+
+	stb_vorbis_close(v);
+}

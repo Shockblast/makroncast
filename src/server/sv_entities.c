@@ -14,8 +14,15 @@
 #define CAPTURE_SV_ENTITIES
 #include "header/server.h"
 
+// Virtual Forking: Rename original functions to allow overrides
+#define SV_FatPVS SV_FatPVS_Original
+#define SV_BuildClientFrame SV_BuildClientFrame_Original
+
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_entities.c"
+
+#undef SV_FatPVS
+#undef SV_BuildClientFrame
 
 /*
 =====================================================================

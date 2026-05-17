@@ -23,6 +23,7 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/client \
 	-I$(MAKRONCAST_SRC)/client/header \
 	-I$(MAKRONCAST_SRC)/client/refresh \
+	-I$(MAKRONCAST_SRC)/client/sound \
 	-I$(MAKRONCAST_SRC)/client/sound/header \
 	-I$(MAKRONCAST_SRC)/client/vid \
 	-I$(MAKRONCAST_SRC)/client/vid/header \
@@ -35,6 +36,7 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/backends/video \
 	-I$(MAKRONCAST_SRC)/backends/input \
 	-I$(MAKRONCAST_SRC)/backends/sound \
+	-I$(MAKRONCAST_SRC)/backends/sound/header \
 	-I$(MAKRONCAST_SRC)/backends/net \
 	-I$(MAKRONCAST_SRC)/backends/os \
 	-I$(MAKRONCAST_SRC)/backends/cpu
@@ -89,6 +91,9 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_main.o \
 	$(YQUAKE2_SRC)/common/unzip/unzip.o \
 	$(YQUAKE2_SRC)/common/unzip/ioapi.o \
+	$(YQUAKE2_SRC)/common/unzip/miniz/miniz.o \
+	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tdef.o \
+	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tinfl.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
 	$(MAKRONCAST_SRC)/common/metrics.o \
 	$(YQUAKE2_SRC)/common/movemsg.o \
@@ -174,17 +179,18 @@ CLIENT_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
 	$(MAKRONCAST_SRC)/client/vid/vid.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_main.o
+	$(MAKRONCAST_SRC)/backends/video/vid_main.o \
+	$(MAKRONCAST_SRC)/backends/input/in_main.o
 
 # Client Platform Specific
 CLIENT_DC_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/input/in_dc.o \
+	$(MAKRONCAST_SRC)/backends/input/in_sdl.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/gfx_pvr_dc.o
 
 CLIENT_PC_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/input/in_pc.o \
+	$(MAKRONCAST_SRC)/backends/input/in_sdl.o \
 	$(YQUAKE2_SRC)/client/input/gyro.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_pc.o \
@@ -208,7 +214,10 @@ ifeq ($(WITH_SOUND), yes)
 	SOUND_COMMON_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
 		$(MAKRONCAST_SRC)/client/sound/ogg.o \
+		$(YQUAKE2_SRC)/client/sound/wave.o \
+		$(MAKRONCAST_SRC)/backends/sound/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_openal_common.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_adpcm.o
 
 	ifeq ($(PLATFORM), dreamcast)
