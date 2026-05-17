@@ -6,6 +6,8 @@
  * Common Input CVars 
  */
 static cvar_t *sensitivity;
+static cvar_t *windowed_mouse;
+static cvar_t *in_grab;
 
 static cvar_t *joy_sensitivity;
 static cvar_t *joy_yawspeed;
@@ -30,6 +32,8 @@ static int   joy_x, joy_y;
 void IN_Init(void)
 {
 	sensitivity = Cvar_Get("sensitivity", "3", CVAR_ARCHIVE);
+	windowed_mouse = Cvar_Get("windowed_mouse", "1", CVAR_USERINFO | CVAR_ARCHIVE);
+	in_grab = Cvar_Get("in_grab", "2", CVAR_ARCHIVE);
 	m_yaw = Cvar_Get("m_yaw", "0.022", CVAR_ARCHIVE);
 	m_pitch = Cvar_Get("m_pitch", "0.022", CVAR_ARCHIVE);
 	joy_sensitivity = Cvar_Get("joy_sensitivity", "1.0", CVAR_ARCHIVE);
@@ -52,6 +56,17 @@ void IN_Shutdown(void)
 void IN_Update(void)
 {
 	input_state_t state;
+	cvar_t *vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
+	qboolean want_grab;
+	extern void GLimp_GrabInput(qboolean grab);
+
+	if (in_grab->value == 3) {
+		want_grab = windowed_mouse->value ? true : false;
+	} else {
+		want_grab = (vid_fullscreen->value || in_grab->value == 1 ||
+			(in_grab->value == 2 && windowed_mouse->value)) ? true : false;
+	}
+	GLimp_GrabInput(want_grab);
 	
 	/* Poll bridge for raw hardware data */
 	Bridge_In_Update();
