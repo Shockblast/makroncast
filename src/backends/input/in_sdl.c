@@ -123,6 +123,7 @@ void Bridge_In_Update(void)
 {
 	SDL_Event event;
 	int key;
+	static qboolean ignore_next_textinput = false;
 	
 	/* Reset relative movement each frame */
 	current_state.mouse_dx = 0;
@@ -133,7 +134,9 @@ void Bridge_In_Update(void)
 			case SDL_TEXTINPUT:
 				{
 					int c = (unsigned char)event.text.text[0];
-					if (c >= ' ' && c <= '~') {
+					if (ignore_next_textinput) {
+						ignore_next_textinput = false;
+					} else if (c >= ' ' && c <= '~') {
 						Char_Event(c);
 					}
 				}
@@ -143,6 +146,7 @@ void Bridge_In_Update(void)
 					qboolean special = true;
 					if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
 						key = '`';
+						ignore_next_textinput = true;
 					} else {
 						key = Bridge_In_TranslateKey(event.key.keysym.sym);
 						special = Bridge_In_IsSpecialKey(event.key.keysym.sym);

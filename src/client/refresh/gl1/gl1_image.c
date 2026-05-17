@@ -1370,7 +1370,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 {
 	image_t *image;
 	int i;
-	Com_Printf("R_LoadPic: %s (%dx%d, %d bits)\n", name, width, height, bits);
+	//Com_Printf("R_LoadPic: %s (%dx%d, %d bits)\n", name, width, height, bits);
 
 	qboolean nolerp = false;
 	if (r_2D_unfiltered->value && type == it_pic)

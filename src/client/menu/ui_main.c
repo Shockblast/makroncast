@@ -781,9 +781,13 @@ void VID_MenuInit(void) {
 	// Ideally redundant now, but harmless and safe.
 	// UI_Init();
 
+	if (menu_depth > 0) {
+		uis.needs_capture = true;
+	}
+
 	// If the menu is currently active (e.g. we are in the Video menu),
 	// ensure the key destination is set to menu so input works immediately.
-	if (menu_stack[menu_depth]) {
+	if (menu_depth > 0 && menu_stack[menu_depth - 1]) {
 		cls.key_dest = key_menu;
 	}
 

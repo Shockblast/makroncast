@@ -1405,6 +1405,9 @@ RI_Shutdown(void)
 	R_ShutdownRendererImages(); /* GL implementation */
 	R_ShutdownImages();         /* Unified manager */
 
+	extern void RI_CaptureBackground_Cleanup(void);
+	RI_CaptureBackground_Cleanup();
+
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
 	RI_ShutdownContext();
 

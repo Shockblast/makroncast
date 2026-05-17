@@ -36,7 +36,32 @@ void Bridge_GFX_EndFrame(void) {
 		if (window) SDL_GL_SwapWindow(window);
 		return;
 	}
-	
+
+	// 1. SAVE ALL CURRENT OPENGL STATES to prevent corrupting the engine's internal state cacher
+	GLint prev_active_texture = GL_TEXTURE0;
+	GLint prev_client_active_texture = GL_TEXTURE0;
+	glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_active_texture);
+	glGetIntegerv(GL_CLIENT_ACTIVE_TEXTURE, &prev_client_active_texture);
+
+	glActiveTexture(GL_TEXTURE0);
+	GLint prev_tex0 = 0;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex0);
+	GLboolean prev_tex2d_enabled = glIsEnabled(GL_TEXTURE_2D);
+
+	GLint prev_viewport[4];
+	glGetIntegerv(GL_VIEWPORT, prev_viewport);
+
+	GLboolean prev_scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+
+	GLboolean prev_color_mask[4];
+	glGetBooleanv(GL_COLOR_WRITEMASK, prev_color_mask);
+
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+
+	// 2. APPLY OUR TEMPORARY POST-PROCESSING STATES
 	Bridge_SetGL2D(); // Ensure we are in ortho mode for the blit
 
 	if (window)
@@ -98,6 +123,34 @@ void Bridge_GFX_EndFrame(void) {
 		glTexCoord2f(su, tv); glVertex2f( scale_x,  scale_y);
 		glTexCoord2f(0,  tv); glVertex2f(-scale_x,  scale_y);
 	glEnd();
+
+	// 3. RESTORE ALL OPENGL STATES to their original values
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+
+	glViewport(prev_viewport[0], prev_viewport[1], prev_viewport[2], prev_viewport[3]);
+
+	if (prev_scissor_enabled) {
+		glEnable(GL_SCISSOR_TEST);
+	} else {
+		glDisable(GL_SCISSOR_TEST);
+	}
+
+	glColorMask(prev_color_mask[0], prev_color_mask[1], prev_color_mask[2], prev_color_mask[3]);
+
+	// Restore active textures and enable states
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, prev_tex0);
+	if (prev_tex2d_enabled) {
+		glEnable(GL_TEXTURE_2D);
+	} else {
+		glDisable(GL_TEXTURE_2D);
+	}
+
+	glActiveTexture(prev_active_texture);
+	glClientActiveTexture(prev_client_active_texture);
 
 	SDL_GL_SwapWindow(window);
 }

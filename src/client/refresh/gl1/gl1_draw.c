@@ -485,33 +485,57 @@ MAKRONCAST: BACKBUFFER CAPTURE AND RETRO EFFECTS
 ==============================================================================
 */
 
+qboolean capture_tex_init = false;
+
+static void R_InitCaptureTexture(void)
+{
+	if (capture_tex_init) return;
+
+	R_Bind(999998);
+
+	// Create a temporary black buffer to initialize the texture
+	byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
+	if (black) {
+		memset(black, 0, 1024 * 1024 * 3);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
+		Z_Free(black);
+	} else {
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+	}
+	
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	capture_tex_init = true;
+}
+
 void RI_CaptureBackground(void)
 {
-	extern qboolean capture_tex_init;
-
 	extern void glActiveTexture(GLenum texture);
 	extern void glClientActiveTexture(GLenum texture);
 	glActiveTexture(GL_TEXTURE0);
 	glClientActiveTexture(GL_TEXTURE0);
 
+	R_InitCaptureTexture(); // Ensure the texture is fully initialized before glCopyTexSubImage2D!
 	R_Bind(999998);
 	
 	if (viddef.width > 0 && viddef.height > 0)
 		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, viddef.width, viddef.height);
 }
 
-qboolean capture_tex_init = false;
-
 void RI_CaptureBackground_Cleanup(void)
 {
 	capture_tex_init = false;
+	extern qboolean dither_init;
+	dither_init = false;
 }
 
 static uint32_t dither_texnum = 0;
+qboolean dither_init = false;
 
 static void CreateDitherTexture(void)
 {
-	static qboolean dither_init = false;
 	if (dither_init) return;
 
 	dither_texnum = 999997;
@@ -549,30 +573,12 @@ void R_DrawLiveDitherOverlay(void)
 
 void R_DrawCapturedBackground(float alpha, qboolean dither)
 {
-	extern qboolean capture_tex_init;
 	R_ApplyGLBuffer();
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND); 
 	
+	R_InitCaptureTexture(); // Ensure the texture is fully initialized before drawing!
 	R_Bind(999998);
-
-	if (!capture_tex_init) {
-		// Create a temporary black buffer to initialize the texture
-		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
-		if (black) {
-			memset(black, 0, 1024 * 1024 * 3);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
-			Z_Free(black);
-		} else {
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-		}
-		
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		capture_tex_init = true;
-	}
 
 	glColor4f(alpha, alpha, alpha, 1.0f);
 	
