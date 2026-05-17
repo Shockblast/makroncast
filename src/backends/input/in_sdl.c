@@ -6,6 +6,48 @@
 static SDL_Joystick *joystick = NULL;
 static input_state_t current_state;
 
+static qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
+{
+	switch (keysym) {
+		case SDLK_TAB:
+		case SDLK_RETURN:
+		case SDLK_ESCAPE:
+		case SDLK_BACKSPACE:
+		case SDLK_UP:
+		case SDLK_DOWN:
+		case SDLK_LEFT:
+		case SDLK_RIGHT:
+		case SDLK_LALT:
+		case SDLK_RALT:
+		case SDLK_LCTRL:
+		case SDLK_RCTRL:
+		case SDLK_LSHIFT:
+		case SDLK_RSHIFT:
+		case SDLK_F1:
+		case SDLK_F2:
+		case SDLK_F3:
+		case SDLK_F4:
+		case SDLK_F5:
+		case SDLK_F6:
+		case SDLK_F7:
+		case SDLK_F8:
+		case SDLK_F9:
+		case SDLK_F10:
+		case SDLK_F11:
+		case SDLK_F12:
+		case SDLK_INSERT:
+		case SDLK_DELETE:
+		case SDLK_PAGEDOWN:
+		case SDLK_PAGEUP:
+		case SDLK_HOME:
+		case SDLK_END:
+		case SDLK_KP_ENTER:
+			return true;
+		default:
+			return false;
+	}
+}
+
 qboolean Bridge_In_Init(void)
 {
 	if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) < 0) {
@@ -18,11 +60,15 @@ qboolean Bridge_In_Init(void)
 	}
 
 	memset(&current_state, 0, sizeof(current_state));
+
+	SDL_StartTextInput(); // Enable SDL2 Text Input!
+
 	return true;
 }
 
 void Bridge_In_Shutdown(void)
 {
+	SDL_StopTextInput();
 	if (joystick) {
 		SDL_JoystickClose(joystick);
 		joystick = NULL;
@@ -84,23 +130,37 @@ void Bridge_In_Update(void)
 
 	while (SDL_PollEvent(&event)) {
 		switch (event.type) {
+			case SDL_TEXTINPUT:
+				{
+					int c = (unsigned char)event.text.text[0];
+					if (c >= ' ' && c <= '~') {
+						Char_Event(c);
+					}
+				}
+				break;
 			case SDL_KEYDOWN:
 				if (!event.key.repeat) {
+					qboolean special = true;
 					if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
 						key = '`';
 					} else {
 						key = Bridge_In_TranslateKey(event.key.keysym.sym);
+						special = Bridge_In_IsSpecialKey(event.key.keysym.sym);
 					}
-					if (key) Key_Event(key, true, Sys_Milliseconds());
+					if (key) Key_Event(key, true, special);
 				}
 				break;
 			case SDL_KEYUP:
-				if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
-					key = '`';
-				} else {
-					key = Bridge_In_TranslateKey(event.key.keysym.sym);
+				{
+					qboolean special = true;
+					if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
+						key = '`';
+					} else {
+						key = Bridge_In_TranslateKey(event.key.keysym.sym);
+						special = Bridge_In_IsSpecialKey(event.key.keysym.sym);
+					}
+					if (key) Key_Event(key, false, special);
 				}
-				if (key) Key_Event(key, false, Sys_Milliseconds());
 				break;
 			case SDL_MOUSEMOTION:
 				current_state.mouse_dx += event.motion.xrel;

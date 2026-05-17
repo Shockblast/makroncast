@@ -16,6 +16,7 @@ void RI_EndRegistration(void)
 
 void RI_EndFrame(void)
 {
+	R_ApplyGLBuffer();
 	Bridge_GFX_EndFrame();
 }
 

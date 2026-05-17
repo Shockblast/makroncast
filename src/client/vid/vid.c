@@ -152,17 +152,27 @@ VID MANAGEMENT
 */
 
 static qboolean
-VID_GetModeInfo(int *width, int *height)
+VID_GetModeInfo(int *width, int *height, int mode)
 {
-	if (viddef.width > 0 && viddef.height > 0) 
+	cvar_t *r_customwidth = Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
+	cvar_t *r_customheight = Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);
+
+	if (mode == -1 || mode == 3) // Custom resolution
 	{
-		*width = viddef.width;
-		*height = viddef.height;
-	} 
-	else 
+		*width = r_customwidth ? (int)r_customwidth->value : 640;
+		*height = r_customheight ? (int)r_customheight->value : 480;
+		return true;
+	}
+
+	if (mode == 1) // 480p (640x480)
 	{
 		*width = 640;
 		*height = 480;
+	}
+	else // 240p (320x240 - Default / mode 0)
+	{
+		*width = 320;
+		*height = 240;
 	}
 
 	return true;
