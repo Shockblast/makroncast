@@ -4,6 +4,9 @@
 
 include config.mk
 
+# Default fallback if not defined in config.mk
+HW_TYPE ?= hardware
+
 # ------------------------------------------------------ #
 # Variables (Internal)                                   #
 # ------------------------------------------------------ #

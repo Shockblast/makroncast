@@ -17,6 +17,9 @@ else
 	exit 1
 fi
 
+# Load Shared Constants
+source "$TASKS_DIR/constants.sh"
+
 # Load Task Modules
 source "$TASKS_DIR/task_assets.sh"
 source "$TASKS_DIR/task_build.sh"
@@ -49,24 +52,23 @@ function show_help {
 	echo "  build [type]      Full Dreamcast build (Binaries + Assets + CDI)"
 	echo "  dc [type]         Compile both Dreamcast binaries (GL & Soft)"
 	echo "  pc [type]         Compile both PC binaries (GL & Soft)"
-	echo "  run [type]        Launch Dreamcast emulator"
+	echo "  rundc [type] [rend] Launch Dreamcast emulator (default: debug, e.g. rundc gl)"
 	echo "  runpc [rend]      Run PC binary (default: gl)"
 	echo "  launcher          Compile only the Dreamcast boot loader"
 	echo "  clean [type]      Remove build artifacts"
 	echo "  sync-configs      Update only .cfg and .menu files"
 	echo ""
 	echo "Advanced / Development Commands:"
-	echo "  unpack [type]     Prepare asset work area (from baseq2 PAKs)"
-	echo "  cook [type]       Process assets (textures, sprites, etc)"
-	echo "  sync-assets [type] Populate gamedata/q2debug or q2release from cooked assets"
-	echo "  cdi [type]        Re-package CDI only (skips compilation)"
-	echo "  sync-bench        Sync benchmark maps (debug only)"
-	echo "  cook-videos       Transcode .cin videos to .roq (FFmpeg)"
-	echo "  strip-debug       Remove large assets for light debug CDI"
-	echo "  shell             Enter build container shell"
+	echo "  unpack [type]       Prepare asset work area (from baseq2 PAKs)"
+	echo "  cook [type]         Process assets (textures, sprites, etc)"
+	echo "  sync-assets [type]  Populate gamedata/q2debug or q2release from cooked assets"
+	echo "  cdi [type]          Re-package CDI only (skips compilation)"
+	echo "  sync-bench          Sync benchmark maps (debug only)"
+	echo "  cook-videos         Transcode .cin videos to .roq (FFmpeg)"
+	echo "  strip-debug         Remove large assets for light debug CDI"
+	echo "  shell               Enter build container shell"
 	echo "  gdbpc [type] [rend] Start GDB for PC binary (e.g. ./mkdc gdbpc debug soft)"
-	echo "  gdb emulator [gl] Start GDB for Dreamcast/Emulator (via gdb-multiarch)"
-	echo "  debug             Alias for gdb emulator soft"
+	echo "  gdbdc [rend]        Start GDB for Dreamcast/Emulator (default: soft)"
 	echo ""
 	echo "Options:"
 	echo "  -f, --force       Skip safety confirmations"
@@ -154,7 +156,7 @@ case "$CMD" in
 	shell)
 		task_shell "$@"
 		;;
-	run)
+	rundc)
 		task_run "$@"
 		;;
 	runpc)
@@ -163,17 +165,8 @@ case "$CMD" in
 	gdbpc)
 		task_gdb_pc "$@"
 		;;
-	gdb)
-		if [ "$1" == "emulator" ]; then
-			shift
-			task_debug "$@"
-		else
-			echo "Usage: ./mkdc gdb emulator [soft|gl]"
-			exit 1
-		fi
-		;;
-	debug)
-		task_debug "soft"
+	gdbdc)
+		task_debug "$@"
 		;;
 	help|*)
 		show_help

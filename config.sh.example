@@ -1,10 +1,9 @@
 #!/bin/bash
 
 # ==============================================================================
-# DREAMCAST DEVELOPMENT CONFIGURATION
+# DREAMCAST DEVELOPMENT CONFIGURATION (Shell)
 # ==============================================================================
-# This file centralizes all parameters for the development scripts.
-# Modify these values to match your environment.
+# This file centralizes all paths and parameters for the development and run scripts.
 
 # --- Podman / Docker Container Configuration ---
 # Name or ID of the container running the KOS toolchain
@@ -16,17 +15,15 @@ PROJECT_DIR="/opt/projects/makroncast"
 # Command to source the KOS environment inside the container
 SOURCE_ENV="source /opt/toolchains/dc/kos/environ.sh"
 
-# --- Build Configuration ---
-# Path to the generated CDI image (relative to project root)
-CDI_FILE="release/makroncast_debug.cdi"
-
-# Path to the generated ELF file (relative to project root)
-ELF_FILE="build/makroncast_debug.elf"
-
-# Path to the Flycast executable
-FLYCAST_BIN="stuff/dreamcast/bin/flycast"
-
 # --- Debug Configuration ---
-# Host and port for GDB connection to Flycast
+# Host and port for GDB connection to the emulator
 GDB_HOST="localhost"
 GDB_PORT="3263"
+
+# --- Emulator Executables & Parameters ---
+# Paths to Flycast and Nitrocast executables (relative to project root)
+FLYCAST_BIN="stuff/dreamcast/bin/flycast"
+NITROCAST_BIN="stuff/dreamcast/bin/nitrocast"
+
+# Parameters for Nitrocast (SH4 GDB Server on GDB_PORT, paused at startup)
+NITROCAST_PARAM="--gdb-sh4=${GDB_PORT} -n"

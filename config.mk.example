@@ -1,34 +1,21 @@
-# ======================================================
-# Makroncast Project Configuration
-# ======================================================
+# ==============================================================================
+# MAKRONCAST COMPILATION CONFIGURATION (Makefile)
+# ==============================================================================
+# Controls compiler targets, features, and target hardware optimization.
 
 # --- Target Selection ---
 # PLATFORM: dreamcast, pc
-PLATFORM        := pc
+PLATFORM := pc
 
-# HW_TYPE (Dreamcast only): hardware, emulator
-# 'hardware' enables SH-4 Store Queues and physical optimizations (only with dreamcast).
-HW_TYPE         := hardware
-
-
-# --- Miscellaneous ---
+# --- Features & Optimization ---
 # Enable Sound support
-WITH_SOUND      := no
-
-# Enable Performance Metrics Overlay
-WITH_METRICS    := yes
+WITH_SOUND := yes
 
 # --- PC Specifics ---
+#TODO:actualemnte no esta asignando memoria a PC
 # Memory pool size for PC simulation (in MB)
-PC_RAM_MB       := 64
-
-# --- Directories ---
-# Directory containing game data
-GAMEDATA_DIR    := gamedata
+PC_RAM_MB := 64
 
 # --- Build Paths ---
 # Internal build artifacts
-BUILD_DIR       := build
-
-# Final distribution folder (CDIs only)
-DIST_DIR        := release
+BUILD_DIR := build
