@@ -1211,7 +1211,7 @@ AL_Underwater()
 {
 	int i;
 
-	if (sound_started != SS_OAL || !snd_is_underwater_enabled)
+	if (sound_started == SS_NOT || !snd_is_underwater_enabled)
 	{
 		return;
 	}
@@ -1238,7 +1238,7 @@ AL_Overwater()
 {
 	int i;
 
-	if (sound_started != SS_OAL || !snd_is_underwater_enabled)
+	if (sound_started == SS_NOT || !snd_is_underwater_enabled)
 	{
 		return;
 	}

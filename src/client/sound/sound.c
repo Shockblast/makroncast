@@ -988,7 +988,7 @@ got_channel:
 	ch = &channels[first_to_die];
 
 #if USE_OPENAL
-	if ((sound_started == SS_OAL) && ch->sfx)
+	if (sound.hardware_managed && ch->sfx)
 	{
 		/* Make sure the channel is dead */
 		AL_StopChannel(ch);
@@ -1495,6 +1495,8 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 	{
 		return;
 	}
+
+	paintedtime = cls.realtime;
 
 	VectorCopy(origin, listener_origin);
 	VectorCopy(forward, listener_forward);
