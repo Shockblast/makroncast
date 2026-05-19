@@ -93,7 +93,7 @@ extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
 		qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette);
-qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap);
+qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type);
 
 /*
  * Dreamcast: Power of Two Helper
@@ -726,7 +726,7 @@ R_BuildPalettedTexture(unsigned char *paletted_texture, unsigned char *scaled,
 }
 
 static qboolean
-R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	// This is for GL 2.x so no palettes, no scaling, no messing around with the data here. :)
 	int samples;
@@ -741,7 +741,8 @@ R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
 	upload_width = width;
 	upload_height = height;
 
-	R_LightScaleTexture(data, upload_width, upload_height, !mipmap);
+	qboolean only_gamma = !mipmap || (type == it_sprite);
+	R_LightScaleTexture(data, upload_width, upload_height, only_gamma);
 
 	for (i = 0; i < c; i++, scan += 4)
 	{
@@ -762,7 +763,7 @@ R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
 
 
 static qboolean
-R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	int samples;
 	unsigned *scaled;
@@ -896,7 +897,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	}
 
 	Com_Printf(" - Applying LightScale\n");
-	R_LightScaleTexture(scaled, scaled_width, scaled_height, !mipmap);
+	qboolean only_gamma = !mipmap || (type == it_sprite);
+	R_LightScaleTexture(scaled, scaled_width, scaled_height, only_gamma);
 
 	if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 	{
@@ -961,17 +963,17 @@ done:
 }
 
 qboolean
-R_Upload32(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	qboolean res;
 
 	if (gl_config.npottextures)
 	{
-		res = R_Upload32Native(data, width, height, mipmap);
+		res = R_Upload32Native(data, width, height, mipmap, type);
 	}
 	else
 	{
-		res = R_Upload32Soft(data, width, height, mipmap);
+		res = R_Upload32Soft(data, width, height, mipmap, type);
 	}
 
 	if (mipmap)
@@ -1306,7 +1308,7 @@ paletted_path:
 			}
 		}
 
-		qboolean ret = R_Upload32(trans, width, height, mipmap);
+		qboolean ret = R_Upload32(trans, width, height, mipmap, type);
 		Z_Free(trans);
 		return ret;
 	}
@@ -1525,7 +1527,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 		else
 		{
 			image->transparent = R_Upload32((unsigned *)pic, width, height,
-						(image->type != it_pic && image->type != it_sky));
+						(image->type != it_pic && image->type != it_sky), image->type);
 		}
 
 		image->upload_width = upload_width; /* after power of 2 and scales */

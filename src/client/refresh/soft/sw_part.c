@@ -126,7 +126,9 @@ R_DrawParticle(particle_t *pparticle, int level)
 	{
 		int tmp_izi = izi;
 		zpixel_t izi_clamped = (tmp_izi > Z_MAX_VAL) ? Z_MAX_VAL : (zpixel_t)tmp_izi;
-		if ((pz[(vid_buffer_width * count / 2) + (count / 2)]) > izi_clamped)
+		int half_count = count / 2;
+
+		if (pz[(vid_buffer_width * half_count) + half_count] > izi_clamped)
 		{
 			// looks like under some object
 			return;

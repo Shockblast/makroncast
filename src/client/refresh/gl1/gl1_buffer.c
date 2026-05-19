@@ -129,6 +129,7 @@ R_ApplyGLBuffer(void)
 		if (gl_buf.flags & RF_TRANSLUCENT)
 		{
 			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		}
 
 		if (gl_buf.flags & (RF_SHELL_RED | RF_SHELL_GREEN |

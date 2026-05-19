@@ -111,6 +111,7 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (alpha != 1.0F)
 	{
 		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 
 	glColor4f(1, 1, 1, alpha);
@@ -395,6 +396,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	R_Bind(r_particletexture->texnum);
 	glDepthMask(GL_FALSE); /* no z buffering */
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	R_TexEnv(GL_MODULATE);
 
 	VectorScale( vup, 1.5, up );
@@ -526,6 +528,7 @@ R_DrawParticles(void)
 
 		glDepthMask(GL_FALSE);
 		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDisable(GL_TEXTURE_2D);
 
 		// assume the particle size looks good with window height 480px and scale according to real resolution
