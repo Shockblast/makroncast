@@ -13,7 +13,7 @@ CONTAINER_NAME="KOSAIO"
 PROJECT_DIR="/opt/projects/makroncast"
 
 # Command to source the KOS environment inside the container
-SOURCE_ENV="source /opt/toolchains/dc/kos/environ.sh"
+SOURCE_ENV="source /opt/toolchains/dc/kos/environ.sh && export PATH=\$PATH:$PROJECT_DIR/stuff/dreamcast/bin"
 
 # --- Debug Configuration ---
 # Host and port for GDB connection to the emulator
@@ -26,4 +26,4 @@ FLYCAST_BIN="stuff/dreamcast/bin/flycast"
 NITROCAST_BIN="stuff/dreamcast/bin/nitrocast"
 
 # Parameters for Nitrocast (SH4 GDB Server on GDB_PORT, paused at startup)
-NITROCAST_PARAM="--gdb-sh4=${GDB_PORT} -n"
+NITROCAST_PARAM="--gdb-sh4=${GDB_PORT} -n --ram-size=32"

@@ -209,8 +209,7 @@ config:
 
 # Conversion from ELF to BIN (Dreamcast only)
 $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
-	@echo "===> Stripping and converting $< to $@"
-	$(Q)$(if $(KOS_STRIP),$(KOS_STRIP),sh-elf-strip) $<
+	@echo "===> Converting $< to $@"
 	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@
 
 # Linking

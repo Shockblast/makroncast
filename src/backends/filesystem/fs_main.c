@@ -2238,9 +2238,17 @@ FS_InitFilesystem(void)
 	Cmd_AddCommand("dir", FS_Dir_f);
 
 	// register cvars
-	fs_basedir = Cvar_Get("basedir", ".", CVAR_NOSET);
+	char workdir[MAX_OSPATH];
+	Sys_GetWorkDir(workdir, sizeof(workdir));
+	fs_basedir = Cvar_Get("basedir", workdir, CVAR_NOSET);
+
 #ifndef PLATFORM_PC
-	fs_cddir = Cvar_Get("cddir", "/cd", CVAR_NOSET);
+	// On Dreamcast, if host filesystem (/pc) is active, do not access CD-ROM to avoid GD-ROM BIOS hang.
+	if (strcmp(workdir, "/pc") == 0) {
+		fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);
+	} else {
+		fs_cddir = Cvar_Get("cddir", "/cd", CVAR_NOSET);
+	}
 #else
 	fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);
 #endif

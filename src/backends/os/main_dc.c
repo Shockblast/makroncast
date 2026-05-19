@@ -115,9 +115,11 @@ int main(int argc, char **argv)
 	// Register stop function to prevent automatic restarts
 	atexit(halt_execution);
 
-	// Use "scif" for serial port output (visible in emulator log).
+	// Use "scif" for serial port output only if dc-load is not active (visible in emulator log).
 	dbgio_init();
-	dbgio_dev_select("scif");
+	if (!dcload_type) {
+		dbgio_dev_select("scif");
+	}
 
 	// Disable output buffer (stdout/stderr) so messages
 	// appear immediately in the SCIF console.
@@ -128,37 +130,37 @@ int main(int argc, char **argv)
 	size_t stack_size = MEM_MB(2);
 	size_t safety_margin = MEM_KB(512); // 512KB margin for KOS main thread safety.
 
-	// NEW: Reserve 2MB for KOS native heap before ramcast takes over.
-	// This ensures KOS has room for thread structs, file handles, etc.
-	void *kos_safe_heap = malloc(MEM_MB(2));
+	/* --- DYNAMIC RAM DETECTION (Fase 5: RAM Architecture) --- */
+	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
+	qboolean is_32mb = (total_ram > MEM_MB(16));
+
+	// Dynamic reservation size: 2MB in 32MB mode, 512KB in 16MB mode
+	size_t kos_safe_heap_size = is_32mb ? MEM_MB(2) : MEM_KB(512);
+	void *kos_safe_heap = malloc(kos_safe_heap_size);
 	if (kos_safe_heap) {
-		Sys_DebugPrintf("DEBUG: Reserved 2MB for KOS native heap at %p\n", kos_safe_heap);
+		Sys_DebugPrintf("DEBUG: Reserved %zu KB for KOS native heap at %p\n", kos_safe_heap_size / 1024, kos_safe_heap);
 	}
 
 	// Initialize ramcast memory system
 	Mem_SetStackSafetyMargin(safety_margin);
 	Mem_Init(0);
 
-	/* --- DYNAMIC RAM DETECTION (Fase 5: RAM Architecture) --- */
-	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
-	qboolean is_32mb = (total_ram > MEM_MB(16));
-
 	size_t sys_size, globals_size, heap_size, hunk_size;
 
 	if (is_32mb) {
 		Sys_DebugPrintf("RAMCAST: 32MB detected. Using 'High Detail' memory profile.\n");
 		sys_size     = MEM_KB(1024);
-		stack_size   = MEM_MB(2);
-		globals_size = MEM_MB(6);
-		heap_size    = MEM_MB(10);
-		hunk_size    = MEM_MB(10); // Initial hunk, can grow if sequential
+		stack_size   = 4096;
+		globals_size = MEM_MB(4);     // Optimized from 6MB
+		heap_size    = MEM_MB(8);     // Optimized from 10MB
+		hunk_size    = MEM_MB(8);     // Optimized from 10MB
 	} else {
 		Sys_DebugPrintf("RAMCAST: 16MB detected. Using 'Compatibility' memory profile.\n");
 		sys_size     = MEM_KB(256);
-		stack_size   = MEM_MB(1);
+		stack_size   = 4096;
 		globals_size = MEM_MB(2);
 		heap_size    = MEM_MB(3);
-		hunk_size    = MEM_MB(8);
+		hunk_size    = MEM_MB(5);     // Optimized from 8MB to fit perfectly in remaining pool
 	}
 
 	/* --- LAYER 1: CRITICAL SYSTEM --- */
@@ -231,30 +233,12 @@ int main(int argc, char **argv)
 
 	//timer_spin_sleep(100); // Safe pause (busy loop) to give the emulator time to show the log
 
-	// Create a thread with the managed stack
-	kthread_attr_t attr;
-	Sys_DebugPrintf("DEBUG: Setting up thread attributes...\n");
-	Mem_Set(&attr, 0, sizeof(attr)); 
-	
-	attr.prio = PRIO_DEFAULT;
-	attr.stack_size = stack_size;
-	attr.stack_ptr = thread_stack; // Pass BASE address to KOS (it calculates Top internally)
-	attr.label = "Quake2";
-
 	game_args_t args = { dc_argc, dc_argv };
 	
-	Sys_DebugPrintf("DEBUG: Calling thd_create_ex...\n");
-	kthread_t *thd = thd_create_ex(&attr, game_thread, &args);
+	Sys_DebugPrintf("DEBUG: Running Quake II directly on the main thread (100%% immune to print deadlocks)...\n");
+	game_thread(&args);
 
-	if (!thd) {
-		Sys_DebugPrintf("CRITICAL ERROR: Could not create game thread. Out of memory?\n");
-		return -1;
-	}
-
-	Sys_DebugPrintf("DEBUG: Thread created (%p). Waiting for termination with thd_join...\n", thd);
-	thd_join(thd, NULL);
-
-	Sys_DebugPrintf("DEBUG: Game thread finished correctly (thd_join). Main returning...\n");
+	Sys_DebugPrintf("DEBUG: Game loop returned. Main returning...\n");
 	return 0;
 }
 

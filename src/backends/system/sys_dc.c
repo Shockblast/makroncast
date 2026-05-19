@@ -68,7 +68,7 @@ void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
 
 	vsnprintf(buffer, sizeof(buffer), fmt, args);
 
-	dbgio_printf("%s", buffer);
+	dbgio_write_str(buffer);
 #endif
 }
 
@@ -83,9 +83,11 @@ void Bridge_Sys_Reboot(void)
 void Bridge_Sys_Error(const char *error_msg)
 {
 	// Brutal emergency output
-	dbgio_printf("\n\n*** FATAL ENGINE ERROR ***\n");
+	dbgio_write_str("\n\n*** FATAL ENGINE ERROR ***\n");
 
-	dbgio_printf("Error: %s\n", error_msg);
+	dbgio_write_str("Error: ");
+	dbgio_write_str(error_msg);
+	dbgio_write_str("\n");
 	dbgio_flush();
 	
 	// Infinite loop to freeze screen and read error
@@ -138,18 +140,9 @@ void Bridge_Sys_Init(void)
 	// Maple devices initialization
 	// IN_Init(); // Removed: Handled by client/input/maple.c 
 	
-	// Check for PC Filesystem (dcload-ip / lxdream)
-	DIR *d = opendir("/pc");
-	if (d) {
-		closedir(d);
-		Q_strlcpy(basedir, "/pc", sizeof(basedir));
-		Sys_DebugPrintf("Sys_Init: Host Filesystem (/pc) detected. Using it as root.\n");
-	}
-	else
-	{
-		Q_strlcpy(basedir, "/cd", sizeof(basedir));
-		Sys_DebugPrintf("Sys_Init: using CD Filesystem (/cd).\n");
-	}
+	char work[MAX_OSPATH];
+	Sys_GetWorkDir(work, sizeof(work));
+	Sys_DebugPrintf("Sys_Init: Using root directory: %s\n", work);
 
 	// No terminal/console colors in Dreamcast
 	color_active = false;
@@ -426,6 +419,17 @@ void *Sys_LoadLibrary(const char *path, const char *sym, void **handle)
 
 void Sys_GetWorkDir(char *buffer, size_t len)
 {
+	static qboolean detected = false;
+	if (!detected) {
+		DIR *d = opendir("/pc");
+		if (d) {
+			closedir(d);
+			Q_strlcpy(basedir, "/pc", sizeof(basedir));
+		} else {
+			Q_strlcpy(basedir, "/cd", sizeof(basedir));
+		}
+		detected = true;
+	}
 	Q_strlcpy(buffer, basedir, len);
 }
 
