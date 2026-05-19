@@ -504,9 +504,9 @@ Mod_BeginRegistrationImplementation(const char *model)
 {
 	/* CRITICAL: In Makroncast, we MUST NOT walk the surface cache 
 	   during registration because it may point to stale map data. 
-	   We just forget it here. */
-	extern surfcache_t *sc_base;
-	sc_base = NULL;
+	   We just reset it here. */
+	extern void D_ResetCaches(void);
+	D_ResetCaches();
 
 	R_NewMap ();
 }

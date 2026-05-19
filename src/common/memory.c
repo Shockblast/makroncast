@@ -66,6 +66,11 @@ void *Hunk_Alloc_f(size_t size) {
 		Com_Error(ERR_FATAL, "Hunk_Alloc: Failed to allocate %zu bytes (Used: %zu/%zu)",
 			size, Mem_GetIslandUsed(TAG_MAP), Mem_GetIslandCapacity(TAG_MAP));
 	}
+
+	if (ptr) {
+		memset(ptr, 0, aligned);
+	}
+
 	return ptr;
 }
 

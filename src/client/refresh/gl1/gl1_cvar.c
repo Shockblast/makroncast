@@ -82,6 +82,7 @@ cvar_t *gl_msaa_samples;
 
 cvar_t *vid_fullscreen;
 cvar_t *vid_gamma;
+cvar_t *vid_smooth;
 
 cvar_t *gl1_stereo;
 cvar_t *gl1_stereo_separation;
@@ -161,6 +162,7 @@ void R_Register(void)
 
 	vid_fullscreen = ri.Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma = ri.Cvar_Get("vid_gamma", "1.2", CVAR_ARCHIVE);
+	vid_smooth = ri.Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
 
 	r_customwidth = ri.Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
 	r_customheight = ri.Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);

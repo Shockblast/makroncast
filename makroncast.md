@@ -40,16 +40,10 @@ To keep the upstream `yquake2/` directory unmodified, we use a tiered system:
 - **Endianness**: Dreamcast is Little Endian (same as x86), so many `LittleLong` conversion loops can be bypassed.
 - **Stack Management**: Reducing large buffers on the stack to prevent overflows in KOS threads (L1 cache constraints).
 
-## Current Focus (from TODO)
-- [ ] Optimizing `models.c` (Tier 4) with prefetching and SQ.
-- [ ] Implementing `sh4zam` (Inline Assembly) for `DotProduct`.
-- [ ] Reducing `MAXPRINTMSG` in `common.c` to save stack space.
-- [ ] Fixing Z-buffer artifacts in `sw_polyset.c`.
-
 ## Build Instructions
 Run `make` to build for the target platform. The build uses `WRAP_CFLAGS` and `WRAP_LDFLAGS` to inject the overrides.
 
 ## Environment Constants
 - **OS**: Linux (Development) / KallistiOS (Target)
 - **Compiler**: sh-elf-gcc
-- **Libraries**: KOS, Raylib (PC Backend for testing)
+- **Libraries**: deps folder for references only

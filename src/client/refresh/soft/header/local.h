@@ -615,6 +615,7 @@ void R_NewMap (void);
 void Draw_InitLocal(void);
 void R_InitCaches(void);
 void D_FlushCaches(void);
+void D_ResetCaches(void);
 
 struct image_s	*RE_Draw_FindPic (const char *name);
 

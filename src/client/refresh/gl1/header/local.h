@@ -233,6 +233,7 @@ extern cvar_t *gl1_znear;
 extern cvar_t *gl1_waterwarp;
 extern cvar_t *vid_fullscreen;
 extern cvar_t *vid_gamma;
+extern cvar_t *vid_smooth;
 
 extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;

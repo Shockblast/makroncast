@@ -474,6 +474,7 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 		if (lcount > 0)
 		{
 			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
+			qboolean	zdamaged = false;
 
 			lpdest = d_viewbuffer + pos_shift;
 			lpz = d_pzbuffer + pos_shift;
@@ -498,6 +499,8 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 					{
 						int temp = vid_colormap[*lptex + R_ClampLight(llight0)];
 						*lpdest = vid_alphamap[temp + *lpdest*256];
+						*lpz = tmp_lzi;
+						zdamaged = true;
 					}
 					lpdest++;
 					lzi += r_zistepx;
@@ -527,6 +530,8 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 					{
 						int temp = R_ApplyLight(*lptex, llight);
 						*lpdest = vid_alphamap[temp + *lpdest*256];
+						*lpz = tmp_lzi;
+						zdamaged = true;
 					}
 					lpdest++;
 					lzi += r_zistepx;
@@ -547,6 +552,15 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 						ltfrac &= ST_MASK;
 					}
 				} while (--lcount);
+			}
+
+			if (zdamaged)
+			{
+				// damaged only current line
+				VID_DamageZBuffer(pspanpackage->u, pspanpackage->v);
+				VID_DamageZBuffer(
+					pspanpackage->u + d_aspancount - pspanpackage->count,
+					pspanpackage->v);
 			}
 		}
 
@@ -580,6 +594,7 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 		if (lcount > 0)
 		{
 			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
+			qboolean	zdamaged = false;
 
 			lpdest = d_viewbuffer + pos_shift;
 			lpz = d_pzbuffer + pos_shift;
@@ -592,11 +607,22 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 				if (tmp_lzi >= *lpz)
 				{
 					*lpdest = vid_alphamap[r_aliasblendcolor + *lpdest*256];
+					*lpz = tmp_lzi;
+					zdamaged = true;
 				}
 				lpdest++;
 				lzi += r_zistepx;
 				lpz++;
 			} while (--lcount);
+
+			if (zdamaged)
+			{
+				// damaged only current line
+				VID_DamageZBuffer(pspanpackage->u, pspanpackage->v);
+				VID_DamageZBuffer(
+					pspanpackage->u + d_aspancount - pspanpackage->count,
+					pspanpackage->v);
+			}
 		}
 
 		pspanpackage++;

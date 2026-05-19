@@ -330,13 +330,18 @@ R_InitCaches (void)
 	// round up to page size (8KB)
 	size = (size + (MEM_KB(8) - 1)) & ~(MEM_KB(8) - 1);
 
+	if (sc_base && sc_size >= size)
+	{
+		D_ResetCaches();
+		return;
+	}
+
 	Com_DPrintf("%lu surface cache.\n", size / MEM_KB(1));
 
 	sc_size = size;
-	/* Surface Cache: Use Hunk Island (transient) 
-	   or Zone if we want it to persist? 
-	   Actually, SW renderer flushes it often. Hunk is safer/faster reset. */
-	void *sc_base_unaligned = Mem_IslandAlloc(hunk_island, size + 64);
+	/* Surface Cache: Use GlobalPersist Island (persistent)
+	   to ensure it persists across map transitions. */
+	void *sc_base_unaligned = Mem_IslandAlloc(globals_island, size + 64);
 
 	if (!sc_base_unaligned)
 	{
@@ -376,6 +381,23 @@ D_FlushCaches (void)
 			c->owner = NULL;
 		}
 	}
+
+	sc_rover = sc_base;
+	sc_base->next = NULL;
+	sc_base->owner = NULL;
+	sc_base->size = sc_size;
+}
+
+/*
+==================
+D_ResetCaches
+==================
+*/
+void
+D_ResetCaches (void)
+{
+	if (!sc_base)
+		return;
 
 	sc_rover = sc_base;
 	sc_base->next = NULL;

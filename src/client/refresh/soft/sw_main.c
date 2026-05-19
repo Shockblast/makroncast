@@ -218,6 +218,7 @@ cvar_t			*r_fixsurfsky;
 
 static cvar_t	*vid_fullscreen;
 static cvar_t	*vid_gamma;
+cvar_t			*vid_smooth;
 
 static cvar_t	*r_lockpvs;
 static cvar_t	*r_palettedtexture;
@@ -474,6 +475,7 @@ R_RegisterVariables (void)
 
 	vid_fullscreen =		ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma =				ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE);
+	vid_smooth =			ri.Cvar_Get( "vid_smooth", "0", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand("modellist", Mod_Modellist_f);
 	ri.Cmd_AddCommand("screenshot", R_ScreenShot);
@@ -668,8 +670,9 @@ R_ClearMapBuffers (void)
 	/* CRITICAL: In Makroncast, if we are clearing map buffers, it's because 
 	   the map is gone or being replaced. We must NOT walk the surface cache 
 	   (D_FlushCaches) because it contains pointers to the old map's surfaces 
-	   which are now invalid. We just forget the cache. */
-	sc_base = NULL;
+	   which are now invalid. We call D_ResetCaches to safely reset the 
+	   headers without dereferencing old owners. */
+	D_ResetCaches();
 
 	/* Clean Slate: In Makroncast, we do NOT clear the hunk island here 
 	   because it contains the core map BSP data loaded by the engine. 
@@ -690,7 +693,6 @@ R_ClearMapBuffers (void)
 	finalverts = NULL;
 	triangle_spans = NULL;
 	edge_basespans = NULL;
-	sc_base = NULL;
 	surfaces = NULL;
 	blocklight_max = NULL;
 	edge_p = NULL;
@@ -1686,7 +1688,7 @@ R_InitGraphics( int width, int height )
 	}
 
 	// clear surface cache reference
-	sc_base = NULL;
+	// [Makroncast] Do NOT clear sc_base here. R_InitCaches will safely reuse/reset it.
 
 	R_InitCaches();
 	
@@ -2312,7 +2314,8 @@ void RE_FlushFrame(int vmin, int vmax)
 
 	/* Upload the 8bpp software buffer as a texture */
 	// Handle is not stored here as it's a transient upload for the blit
-	gfx_tex_handle_t frame_tex = Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, GFX_TEX_BILINEAR);
+	gfx_filter_t filter = (vid_smooth && vid_smooth->value != 0) ? GFX_TEX_BILINEAR : GFX_TEX_NEAREST;
+	gfx_tex_handle_t frame_tex = Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, filter);
 
 	/* Draw the software buffer to the screen */
 	// We use the full engine viewport scale

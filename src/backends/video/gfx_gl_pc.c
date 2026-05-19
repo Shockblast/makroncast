@@ -76,6 +76,11 @@ void Bridge_GFX_EndFrame(void) {
 
 	glBindTexture(GL_TEXTURE_2D, 999999); // Use reserved ID
 
+	extern cvar_t *vid_smooth;
+	GLint filter = (vid_smooth && vid_smooth->value != 0) ? GL_LINEAR : GL_NEAREST;
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+
 	if (!retro_tex_init) {
 		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
 		if (black) {
@@ -85,8 +90,6 @@ void Bridge_GFX_EndFrame(void) {
 		} else {
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
 		}
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		retro_tex_init = true;
 	}
 

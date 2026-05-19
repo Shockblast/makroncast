@@ -471,6 +471,14 @@ R_RenderBrushPoly(msurface_t *fa)
  * The BSP tree is waled front to back, so unwinding the chain
  * of alpha_surfaces will draw back to front, giving proper ordering.
  */
+typedef struct {
+	int texnum;
+	msurface_t *head;
+	msurface_t *tail;
+} alpha_bucket_t;
+
+#define MAX_ALPHA_BUCKETS 16
+
 void R_DrawAlphaSurfaces(void)
 {
 	if (!r_alpha_surfaces)
@@ -480,10 +488,50 @@ void R_DrawAlphaSurfaces(void)
 
 	Metrics_Begin("R_DrawAlphaSurfaces");
 	msurface_t *s;
-
+	msurface_t *next;
 	float alpha;
 
+	alpha_bucket_t buckets[MAX_ALPHA_BUCKETS];
+	int num_buckets = 0;
+	memset(buckets, 0, sizeof(buckets));
 
+	// Group transparent surfaces by texture in O(N) to minimize state changes
+	for (s = r_alpha_surfaces; s; s = next)
+	{
+		next = s->texturechain;
+		int texnum = s->texinfo->image->texnum;
+		int bucket_idx = -1;
+		int i;
+
+		for (i = 0; i < num_buckets; i++)
+		{
+			if (buckets[i].texnum == texnum)
+			{
+				bucket_idx = i;
+				break;
+			}
+		}
+
+		if (bucket_idx == -1 && num_buckets < MAX_ALPHA_BUCKETS)
+		{
+			bucket_idx = num_buckets++;
+			buckets[bucket_idx].texnum = texnum;
+		}
+
+		if (bucket_idx != -1)
+		{
+			s->texturechain = NULL;
+			if (!buckets[bucket_idx].head)
+			{
+				buckets[bucket_idx].head = s;
+			}
+			else
+			{
+				buckets[bucket_idx].tail->texturechain = s;
+			}
+			buckets[bucket_idx].tail = s;
+		}
+	}
 
 	/* go back to the world matrix */
 	glLoadMatrixf(r_world_matrix);
@@ -493,32 +541,36 @@ void R_DrawAlphaSurfaces(void)
 	glDepthMask(GL_TRUE); // Translucent world surfaces write depth to mask Pass 2 entities
 	R_TexEnv(GL_MODULATE);
 
-	for (s = r_alpha_surfaces; s; s = s->texturechain)
+	// Draw transparent surfaces grouped by texture
+	for (int b = 0; b < num_buckets; b++)
 	{
-		c_brush_polys++;
+		for (s = buckets[b].head; s; s = s->texturechain)
+		{
+			c_brush_polys++;
 
-		if (s->texinfo->flags & SURF_TRANS33)
-		{
-			alpha = 0.33f;
-		}
-		else if (s->texinfo->flags & SURF_TRANS66)
-		{
-			alpha = 0.66f;
-		}
-		else
-		{
-			alpha = 1.0f;
-		}
+			if (s->texinfo->flags & SURF_TRANS33)
+			{
+				alpha = 0.33f;
+			}
+			else if (s->texinfo->flags & SURF_TRANS66)
+			{
+				alpha = 0.66f;
+			}
+			else
+			{
+				alpha = 1.0f;
+			}
 
-		R_UpdateGLBuffer(buf_alpha, s->texinfo->image->texnum, 0, 0, alpha);
+			R_UpdateGLBuffer(buf_alpha, buckets[b].texnum, 0, 0, alpha);
 
-		if (s->flags & SURF_DRAWTURB)
-		{
-			R_EmitWaterPolys(s);
-		}
-		else
-		{
-			R_DrawGLPoly(s);
+			if (s->flags & SURF_DRAWTURB)
+			{
+				R_EmitWaterPolys(s);
+			}
+			else
+			{
+				R_DrawGLPoly(s);
+			}
 		}
 	}
 	R_ApplyGLBuffer();

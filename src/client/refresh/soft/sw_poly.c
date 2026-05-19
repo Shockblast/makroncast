@@ -80,7 +80,7 @@ R_DrawSpanletOpaque(const int *r_turb_turb)
 		btemp = *(s_spanletvars.pbase + (ts) + (tt) * cachewidth);
 		if (btemp != TRANSPARENT_COLOR)
 		{
-			zpixel_t izi_val = s_spanletvars.izi;
+			zpixel_t izi_val = s_spanletvars.izi >> 8;
 			if (*s_spanletvars.pz <= izi_val)
 			{
 				*s_spanletvars.pz    = izi_val;
@@ -325,6 +325,7 @@ R_DrawSpanlet33(const int *r_turb_turb)
 			int izi_val = s_spanletvars.izi >> 8;
 			if (*s_spanletvars.pz <= izi_val)
 			{
+				*s_spanletvars.pz = izi_val;
 				*s_spanletvars.pdest = vid_alphamap[btemp+*s_spanletvars.pdest*256];
 			}
 		}
@@ -375,6 +376,7 @@ R_DrawSpanlet66(const int *r_turb_turb)
 			int izi_val = s_spanletvars.izi >> 8;
 			if (*s_spanletvars.pz <= izi_val)
 			{
+				*s_spanletvars.pz = izi_val;
 				*s_spanletvars.pdest = vid_alphamap[btemp*256+*s_spanletvars.pdest];
 			}
 		}

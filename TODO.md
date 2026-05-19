@@ -31,6 +31,10 @@ El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/cli
 - [x] **Investigar Artefactos de Escenario BSP**: Validado. La precisión de 24 bits (`lzi >> 8`) es coherente con el mundo y no genera artefactos. Las superficies se renderizan correctamente sin colisiones de profundidad indebidas.
 - [x] **Test de Estrés de Precisión Z**: Validado. Se confirma que el factor de escala actual es el "punto dulce". Reducir más la precisión (ej. `>> 16`) introduciría *Z-fighting* visible, y aumentar la precisión arriesgaría *overflows* en enteros de 32 bits.
 
+### `sw_poly.c` & `sw_main.c` (Software Sprite Depth & Alpha Blending Fix)
+- [x] **Z-Buffer Precision Correction**: ¡Completado! Corregido el bug crítico en `R_DrawSpanletOpaque` en `sw_poly.c` donde se usaba `s_spanletvars.izi` directamente sin el desplazamiento por 8 bits (`>> 8`), lo cual provocaba que se guardaran valores de profundidad 256 veces mayores, canteando y rompiendo el depth-testing de cualquier superficie transparente/translúcida subsecuente.
+- [x] **Orden de Dibujo de Alpha Surfaces**: ¡Completado! Modificado `RE_RenderFrame` en `sw_main.c` para dibujar `R_DrawAlphaSurfaces` antes que `R_DrawEntitiesOnList` y `R_DrawParticles`. Esto permite que los sprites 2D y partículas translúcidas se dibujen correctamente por delante del agua u otras superficies alfa, solucionando el solapamiento visual incorrecto en escenarios mixtos.
+
 ### `sw_scan.c` (Low-Level Pixel Pipelines)
 - [x] **Validar Precisión Z en Scanlines**: Verificado. El desplazamiento `izi >> 8` es consistente en todos los módulos (`sw_scan`, `sw_polyset`, `sw_alias`), garantizando una oclusión perfecta entre modelos y arquitectura del nivel.
 - [x] **Optimización de Store Queues (SQ)**: Evaluar si el empaquetado de 32 bits en `D_DrawSpan` puede beneficiarse de un vaciado directo mediante registros SQ para evitar contaminar la caché L1 de datos con píxeles que van directo al framebuffer.
@@ -40,8 +44,8 @@ El puente base de Yamagi para impresiones de consola y errores (`yquake2/src/cli
 - [x] **Centralized CVARs**: Moved config to `gl_cvar.c`.
 - [x] **RAM Optimization**: Removed duplicate planes in `Mod_LoadPlanes`.
 - [ ] **CRITICAL: Fix Map Loading on Dreamcast**: Investigar posibles desbordamientos en el Hunk o fallos en la carga de texturas NPOT.
-- [ ] **Texture Sorting for Alpha Surfaces**: Implementar un ordenador de texturas dentro de `R_DrawAlphaSurfaces` para minimizar los cambios de estado en la lista de polígonos translúcidos de la PVR.
-- [ ] **PVR Transparency Optimization**: Evaluar el uso de `autosort_enabled = GL_TRUE` en GLdc frente al ordenamiento manual del BSP para maximizar la eficiencia del *tile-rendering*.
+- [x] **Texture Sorting for Alpha Surfaces**: Implementar un ordenador de texturas dentro de `R_DrawAlphaSurfaces` para minimizar los cambios de estado en la lista de polígonos translúcidos de la PVR.
+- [x] **PVR Transparency Optimization**: Evaluado. Mantener `autosort_enabled = GL_FALSE` es la mejor opción. El auto-sorting de la PVR interfiere con el depth-testing clásico de OpenGL de GLdc (rompiendo efectos) y añade sobrecarga a la GPU, ya que el motor ya ordena las transparencias eficientemente con su árbol BSP.
 - [ ] **Hardware Palette Support**: Investigar si el fondo blanco en `glClear` está relacionado con una inicialización incorrecta de la paleta de hardware de la PVR.
 - [ ] **SH-4 Vertex Loading**: Research Store Queues or SIMD for `Mod_LoadVertexes`.
 
