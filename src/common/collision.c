@@ -278,7 +278,7 @@ CM_ReadPortalState(fileHandle_t f)
  * is potentially visible
  */
 qboolean
-CM_HeadnodeVisible(int nodenum, byte *visbits)
+CM_HeadnodeVisible(int nodenum, const byte *visbits)
 {
 	const cnode_t *node;
 
@@ -414,7 +414,7 @@ CM_HeadnodeForBox(vec3_t mins, vec3_t maxs)
 }
 
 static int
-CM_PointLeafnum_r(vec3_t p, int num)
+CM_PointLeafnum_r(const vec3_t p, int num)
 {
 	float d;
 	cnode_t *node;
@@ -454,7 +454,7 @@ CM_PointLeafnum_r(vec3_t p, int num)
 }
 
 int
-CM_PointLeafnum(vec3_t p)
+CM_PointLeafnum(const vec3_t p)
 {
 	if (!numplanes)
 	{
@@ -545,7 +545,7 @@ CM_BoxLeafnums(vec3_t mins, vec3_t maxs, int *list, int listsize, int *topnode)
 }
 
 int
-CM_PointContents(vec3_t p, int headnode)
+CM_PointContents(const vec3_t p, int headnode)
 {
 	int l;
 
@@ -564,7 +564,7 @@ CM_PointContents(vec3_t p, int headnode)
  * rotating entities
  */
 int
-CM_TransformedPointContents(vec3_t p, int headnode,
+CM_TransformedPointContents(const vec3_t p, int headnode,
 		vec3_t origin, vec3_t angles)
 {
 	vec3_t p_l;
@@ -1709,7 +1709,7 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
  * Loads in the map and all submodels
  */
 cmodel_t *
-CM_LoadMap(char *name, qboolean clientload, unsigned *checksum)
+CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 {
 	unsigned *buf;
 	int i;

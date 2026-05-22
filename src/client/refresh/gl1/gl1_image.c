@@ -400,7 +400,6 @@ R_TextureMode(const char *string)
 	int i;
 	image_t *glt;
 
-	Sys_DebugPrintf("    Finding mode index...\n");
 	for (i = 0; i < NUM_GL_MODES; i++)
 	{
 		if (!Q_stricmp(modes[i].name, string))
@@ -418,7 +417,6 @@ R_TextureMode(const char *string)
 	gl_filter_min = modes[i].minimize;
 	gl_filter_max = modes[i].maximize;
 
-	Sys_DebugPrintf("    Clamping anisotropy...\n");
 	/* clamp selected anisotropy */
 	if (gl_config.anisotropic && gl_anisotropic)
 	{
@@ -429,16 +427,12 @@ R_TextureMode(const char *string)
 	}
 	else
 	{
-		Sys_DebugPrintf("      ri.Cvar_SetValue('r_anisotropic', 0.0)\n");
 		ri.Cvar_SetValue("r_anisotropic", 0.0);
 	}
 
-	Sys_DebugPrintf("    Accessing internal CVars...\n");
 	const char* nolerplist = (gl_nolerp_list) ? gl_nolerp_list->string : "";
 	const char* lerplist = (r_lerp_list) ? r_lerp_list->string : "";
 	qboolean unfiltered2D = (r_2D_unfiltered) ? (r_2D_unfiltered->value != 0) : false;
-
-	Sys_DebugPrintf("    Looping gltextures (%d total)...\n", numgltextures);
 
 	/* 
 	 * CRITICAL: if we are in R_SetDefaultState during startup, 
@@ -448,7 +442,6 @@ R_TextureMode(const char *string)
 	static qboolean first_time = true;
 	if (first_time)
 	{
-		Sys_DebugPrintf("    First time: Skipping texture loop safety.\n");
 		first_time = false;
 		return;
 	}
@@ -461,7 +454,6 @@ R_TextureMode(const char *string)
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
 	{
-		Sys_DebugPrintf("      - Texture %d: %s (ID: %d, Type: %d)\n", i, glt->name, glt->texnum, glt->type);
 		qboolean nolerp = false;
 
 		if (unfiltered2D && glt->type == it_pic)
@@ -473,14 +465,11 @@ R_TextureMode(const char *string)
 			nolerp = true;
 		}
 
-		Sys_DebugPrintf("        Binding...\n");
 		if ( !R_Bind(glt->texnum) )
 		{
-			Sys_DebugPrintf("        Already bound.\n");
 			continue;
 		}
 
-		Sys_DebugPrintf("        Setting parameters...\n");
 		if ((glt->type != it_pic) && (glt->type != it_sky)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
@@ -505,9 +494,7 @@ R_TextureMode(const char *string)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 			}
 		}
-		Sys_DebugPrintf("        Done.\n");
 	}
-	Sys_DebugPrintf("    Exiting R_TextureMode\n");
 }
 
 void

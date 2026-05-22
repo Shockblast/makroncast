@@ -96,7 +96,7 @@ else
 	DC_ONLY_LIBS_INT := -ldreamroq $(WRAP_LDFLAGS)
 	RAMCAST_LIB_NAME := $(if $(filter hardware,$(HW_TYPE)),ramcast,ramcast_emu)
 	
-	PLAT_CFLAGS := -DUSE_SDL2
+	PLAT_CFLAGS := -DUSE_SDL2 -D__dreamcast__
 	PLAT_INC := -I../ramcast/include \
 	            -I$(KOS_BASE)/include \
 	            -I$(KOS_BASE)/addons/include \

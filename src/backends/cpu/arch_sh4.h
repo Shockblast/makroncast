@@ -28,6 +28,7 @@
 #define VectorNegate(a, b)      (*(shz_vec3_t*)(b) = shz_vec3_neg(shz_vec3_deref(a)))
 #include <stdint.h>
 #include <string.h>
+#include <dc/sq.h>
 #include "../bridge_cpu.h"
 
 #define Sys_SetupFPU            Bridge_CPU_SetupFPU
@@ -52,11 +53,10 @@ char *Sys_FloatToString(float value, int precision);
  * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues hacia la memoria física.
  */
 static inline void Sys_SQFlush(const void *addr) {
-	shz_sq_flush(addr);
+	sq_flush((void *)addr);
 }
 
 /* Dreamcast SH-4 Hardware Optimizations */
-#include <dc/sq.h>
 #define sh4_sq_cpy(dest, src, size) sq_cpy(dest, src, size)
 #define sh4_prefetch(addr)          __builtin_prefetch(addr)
 

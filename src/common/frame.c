@@ -519,10 +519,6 @@ Qcommon_Frame(int usec)
 	{
 		usec = (int)fixedtime->value;
 	}
-	else if (timescale->value)
-	{
-		usec *= timescale->value;
-	}
 
 
 	if (showtrace->value)
@@ -618,8 +614,21 @@ Qcommon_Frame(int usec)
 	// Calculate timings.
 	packetdelta += usec;
 	renderdelta += usec;
-	clienttimedelta += usec;
-	servertimedelta += usec;
+
+	static double client_fractional = 0.0;
+	static double server_fractional = 0.0;
+
+	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
+
+	double client_scaled = usec * time_scale + client_fractional;
+	int client_usec = (int)client_scaled;
+	client_fractional = client_scaled - client_usec;
+	clienttimedelta += client_usec;
+
+	double server_scaled = usec * time_scale + server_fractional;
+	int server_usec = (int)server_scaled;
+	server_fractional = server_scaled - server_usec;
+	servertimedelta += server_usec;
 
 	if (!cl_timedemo->value)
 	{
@@ -769,10 +778,6 @@ Qcommon_Frame(int usec)
 	{
 		usec = (int)fixedtime->value;
 	}
-	else if (timescale->value)
-	{
-		usec *= timescale->value;
-	}
 
 
 	// Target framerate.
@@ -781,7 +786,13 @@ Qcommon_Frame(int usec)
 
 	// Calculate timings.
 	packetdelta += usec;
-	servertimedelta += usec;
+
+	static double server_fractional = 0.0;
+	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
+	double server_scaled = usec * time_scale + server_fractional;
+	int server_usec = (int)server_scaled;
+	server_fractional = server_scaled - server_usec;
+	servertimedelta += server_usec;
 
 
 	// Network frame time.

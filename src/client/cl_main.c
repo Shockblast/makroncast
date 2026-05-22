@@ -130,8 +130,11 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 
 	Metrics_Begin("CL_Frame");
 	
-	// Call original frame loop
-	CL_Frame_Original(packetdelta, renderdelta, timedelta, packetframe, renderframe);
+	extern cvar_t *timescale;
+	float time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0f;
+
+	// Call original frame loop with scaled deltas to adjust cls.nframetime and cls.rframetime
+	CL_Frame_Original((int)(packetdelta * time_scale), (int)(renderdelta * time_scale), timedelta, packetframe, renderframe);
 	
 	Metrics_End();
 

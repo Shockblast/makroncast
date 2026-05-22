@@ -1193,7 +1193,6 @@ static int
 SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 {
 	int physical_w, physical_h;
-	float target_aspect, current_aspect;
 
 	Com_Printf("Setting mode %d:", mode);
 
