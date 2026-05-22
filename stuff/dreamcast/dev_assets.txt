@@ -30,5 +30,6 @@ maps/bench_geo.bsp
 maps/bench_lights.bsp
 maps/bench_sound.bsp
 maps/bench_overdraw.bsp
+maps/bench_overlap.bsp
 maps/bench_npot.bsp
 maps/bench_fog.bsp
