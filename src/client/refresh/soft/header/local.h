@@ -629,6 +629,8 @@ void RE_CaptureBackground_Cleanup(void);
 void RE_DrawCapturedBackground(float level, qboolean dither);
 void RE_DrawLiveDitherOverlay(void);
 
+void	R_InitLUTs(void);
+void	R_FreeLUTs(void);
 void	R_InitLightingLUTs(void);
 void	R_InitAlphaMap(void);
 byte	*Get_BestImageSize(const image_t *image, int *req_width, int *req_height);
@@ -688,11 +690,32 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	if (idx_g > max_idx) idx_g = max_idx;
 	if (idx_b > max_idx) idx_b = max_idx;
 
-	i_c = vid_colormap_pre_r[idx_r] | 
-	      (vid_colormap_pre_g[idx_g] << 5) | 
-		  (vid_colormap_pre_b[idx_b] << 10);
-
-	res = d_32768to8table[i_c];
+	if (d_32768to8table)
+	{
+		/* 15-bit Dreamcast path */
+		i_c = vid_colormap_pre_r[idx_r] | 
+		      (vid_colormap_pre_g[idx_g] << 5) | 
+		      (vid_colormap_pre_b[idx_b] << 10);
+		res = d_32768to8table[i_c];
+	}
+	else if (d_16to8table)
+	{
+		/* 16-bit PC/Yamagi path */
+		int r5 = vid_colormap_pre_r[idx_r];
+		int g5 = vid_colormap_pre_g[idx_g];
+		int b5 = vid_colormap_pre_b[idx_b];
+		int g6 = (g5 << 1) | (g5 >> 4);
+		i_c = r5 | (g6 << 5) | (b5 << 11);
+		res = d_16to8table[i_c & 0xFFFF];
+	}
+	else
+	{
+		/* Safety fallback: if no LUT is ready, use the gray path fallback */
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		idx_r = pix + min_l;
+		if (idx_r > max_idx) idx_r = max_idx;
+		return vid_colormap[idx_r];
+	}
 
 	/* Safety: if the colored path produces black for a non-black source
 	 * pixel, the 5-bit precision was too low or the palette mapping failed 

@@ -573,12 +573,11 @@ RE_Init(void)
 
 		vid_num_grades = src_grades;
 		vid_alphamap = vid_colormap + colormap_size; // immediately after 16384 bytes
-		R_InitAlphaMap();
 		
 		Z_Free(temp_cmap);
 		if (temp_pal) Z_Free(temp_pal);
 	}
-	R_InitLightingLUTs();
+	R_InitLUTs();
 
 	/* set our "safe" mode */
 	sw_state.prev_mode = 4;
@@ -646,6 +645,7 @@ RE_Shutdown (void)
 
 	R_UnRegister ();
 	Mod_FreeAll ();
+	R_FreeLUTs ();
 	R_ShutdownImages ();         /* Unified manager */
 	R_ShutdownRendererImages (); /* Soft implementation */
 

@@ -32,11 +32,6 @@
 #include "header/local.h"
 
 /* image_t management moved to r_image.c */
-static int image_max = 0;
-
-byte *vid_colormap_pre_r = NULL, *vid_colormap_pre_g = NULL, *vid_colormap_pre_b = NULL;
-uint16_t *vid_colormap_combined = NULL; // [64][256] packed 15-bit RGB
-byte *vid_intensity_table = NULL; // Scalar intensity per light grade
 static void R_InitTextures (void);
 void R_InitImages (void);
 
@@ -588,84 +583,20 @@ R_RendererFreeUnusedImages (void)
 void
 R_InitRendererImages (void)
 {
-	unsigned char * table16to8;
-
 	size_t r_images_size = sizeof(image_t) * MAX_RIMAGES;
-	size_t pre_size = 81920;
-	size_t combined_size = 81920 * 2;
-	size_t intensity_size = 256;
 	
 	if (!r_images)
 	{
-		size_t total_size = r_images_size + (pre_size * 3) + combined_size + intensity_size;
-		byte *big_block = Mem_AllocTagged(total_size, TAG_RENDERER);
+		byte *big_block = Mem_AllocTagged(r_images_size, TAG_RENDERER);
 		if (!big_block)
-			Sys_Error("R_InitRendererImages: Failed to allocate global tables");
-		Mem_Zero(big_block, total_size);
+			Sys_Error("R_InitRendererImages: Failed to allocate global images block");
+		Mem_Zero(big_block, r_images_size);
 
 		r_images = (image_t *)big_block;
-		vid_colormap_pre_r = big_block + r_images_size;
-		vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
-		vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
-		vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
-		vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
-	}
-	else
-	{
-		/* r_images already allocated by unified manager, allocate tables separately */
-		size_t tables_size = (pre_size * 3) + combined_size + intensity_size;
-		byte *tables_block = Mem_AllocTagged(tables_size, TAG_RENDERER);
-		if (!tables_block)
-			Sys_Error("R_InitRendererImages: Failed to allocate colormap tables");
-		Mem_Zero(tables_block, tables_size);
-
-		vid_colormap_pre_r = tables_block;
-		vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
-		vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
-		vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
-		vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
 	}
 	
 	image_max = MAX_RIMAGES;
 	registration_sequence = 1;
-
-	if ( d_16to8table )
-		d_16to8table = NULL;
-
-	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
-	if ( !table16to8 )
-	{
-		Com_Printf("FATAL: pics/16to8.dat not found! Software renderer requires this for 32->8bit conversion.\n");
-		Sys_Error("Missing pics/16to8.dat");
-	}
-	else
-	{
-		d_16to8table = Mem_AllocTagged(0x10000, TAG_RENDERER);
-		if (!d_16to8table)
-			Sys_Error("Couldn't allocate d_16to8table from renderer_island");
-		Mem_Copy(d_16to8table, table16to8, 0x10000);
-		ri.FS_FreeFile(table16to8);
-	}
-
-	if ( d_32768to8table )
-		d_32768to8table = NULL;
-
-	d_32768to8table = Mem_AllocTagged(32768, TAG_RENDERER);
-	if (!d_32768to8table)
-		Sys_Error("Couldn't allocate d_32768to8table from renderer_island");
-
-	if (d_16to8table)
-	{
-		int i;
-		for (i = 0; i < 32768; i++) {
-			int r5 = i & 31;
-			int g5 = (i >> 5) & 31;
-			int b5 = (i >> 10) & 31;
-			int g6 = (g5 << 1) | (g5 >> 4);
-			int idx16 = r5 | (g6 << 5) | (b5 << 11);
-			d_32768to8table[i] = d_16to8table[idx16];
-		}
-	}
 
 	R_InitTextures ();
 }
@@ -710,12 +641,9 @@ R_FreeAllImages (void)
 		if (image->type == it_pic)
 			continue; // don't free pics
 		
-		// Z_Free (image->pixels[0]); // Island cleared
 		Mem_Zero(image, sizeof(*image));
 	}
 }
-
-
 
 static struct texture_buffer {
 	image_t	image;
@@ -746,10 +674,9 @@ R_InitNoTexture(void)
 			for (x=0 ; x< (16>>m) ; x++)
 			{
 				if (  (y< (8>>m) ) ^ (x< (8>>m) ) )
-
-					*dest++ = d_16to8table[0x0000];
+					*dest++ = Palette_FindBestMatch(0, 0, 0);
 				else
-					*dest++ = d_16to8table[0xFFFF];
+					*dest++ = Palette_FindBestMatch(255, 255, 255);
 			}
 	}
 }
@@ -766,15 +693,10 @@ R_InitWhiteTexture(void)
 	r_whitetexture_mip->pixels[0] = r_whitetexture_buffer.buffer;
 	R_RestoreImagePointers(r_whitetexture_mip, 0);
 
-	Mem_Set(r_whitetexture_buffer.buffer, d_16to8table[0xFFFF],
+	Mem_Set(r_whitetexture_buffer.buffer, Palette_FindBestMatch(255, 255, 255),
 		sizeof(r_whitetexture_buffer.buffer));
 }
 
-/*
-==================
-R_InitTextures
-==================
-*/
 static void
 R_InitTextures (void)
 {
@@ -783,11 +705,6 @@ R_InitTextures (void)
 	R_InitWhiteTexture();
 }
 
-/*
-===============
-R_ShutdownImages
-===============
-*/
 void
 R_ShutdownRendererImages (void)
 {
@@ -805,89 +722,4 @@ R_ShutdownRendererImages (void)
 
 		Mem_Zero(image, sizeof(*image));
 	}
-
-	if (d_16to8table)
-		Z_Free(d_16to8table);
-	if (d_32768to8table)
-		Z_Free(d_32768to8table);
-}
-
-
-void
-R_InitLightingLUTs(void)
-{
-	int i;
-	// [DC] Only initialize up to the actual loaded colormap size
-	int max_i = VID_GRADES * 256; // = 64 * 256 = 16384
-	for (i = 0; i < max_i; i++)
-	{
-		int pix_idx = i;
-		uint32_t color = pal_base[vid_colormap[pix_idx]];
-
-		vid_colormap_pre_r[i] = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-		vid_colormap_pre_g[i] = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-		vid_colormap_pre_b[i] = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
-
-		// Convert to 5-bit for the 15-bit LUT indexing
-		vid_colormap_pre_r[i] >>= 3;
-		vid_colormap_pre_g[i] >>= 3;
-		vid_colormap_pre_b[i] >>= 3;
-
-		vid_colormap_combined[i] = vid_colormap_pre_r[i] |
-		                           (vid_colormap_pre_g[i] << 5) |
-		                           (vid_colormap_pre_b[i] << 10);
-	}
-
-	for (i = 0; i < 256; i++)
-	{
-		int intensity = 255 - i;
-		if (intensity < 0) intensity = 0;
-		vid_intensity_table[i] = (byte)intensity;
-	}
-}
-
-void
-R_InitAlphaMap(void)
-{
-	// Keep alpha map logic or update it? 
-	// For now, alpha map is used for transparency, it uses d_16to8table usually.
-	// But let's leave it alone unless it's a performance issue. It's called once at startup.
-	int i, j;
-
-	if (!vid_alphamap || !d_16to8table)
-	{
-		Com_Printf("R_InitAlphaMap: vid_alphamap or d_16to8table not allocated!\n");
-		return;
-	}
-
-	for (i = 0; i < 256; i++)
-	{
-		for (j = 0; j < 256; j++)
-		{
-			uint32_t c1 = pal_base[i]; // Row (2 parts) - Dominant color
-			uint32_t c2 = pal_base[j]; // Col (1 part) - Minor color
-
-			// Extract RGB
-			int r1 = (c1 >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-			int g1 = (c1 >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-			int b1 = (c1 >> PAL_SHIFT_B) & PAL_COLOR_MASK;
-
-			int r2 = (c2 >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-			int g2 = (c2 >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-			int b2 = (c2 >> PAL_SHIFT_B) & PAL_COLOR_MASK;
-
-			// Blend: 66% c1, 33% c2
-			int r = (2 * r1 + r2) / 3;
-			int g = (2 * g1 + g2) / 3;
-			int b = (2 * b1 + b2) / 3;
-
-			// Convert to RGB565 for lookup
-			int c = ((r >> 3) & 31) | 
-					(((g >> 2) & 63) << 5) | 
-					(((b >> 3) & 31) << 11);
-
-			vid_alphamap[i * 256 + j] = d_16to8table[c];
-		}
-	}
-	// Sys_DebugPrintf("R_InitAlphaMap: Alpha map initialized.\n");
 }
