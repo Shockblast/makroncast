@@ -1,0 +1,17 @@
+# Breakpoints del Renderizador OpenGL (ref_gl)
+
+break R_Init
+commands
+  silent
+  printf ">> ref_gl R_Init inicializado!\n"
+  c
+end
+
+break Safe_glTexImage2D
+commands
+  silent
+  printf ">> Safe_glTexImage2D(target=%d, level=%d, internalFormat=%d, width=%d, height=%d)\n", $r4, $r5, $r6, $r7, *(int*)($sp+4)
+  c
+end
+
+printf ">> Cargado módulo gdb/gl. Breakpoints colocados en R_Init y Safe_glTexImage2D de ref_gl.\n"

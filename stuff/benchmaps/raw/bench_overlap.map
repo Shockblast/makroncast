@@ -1,5 +1,3 @@
-// Game: Quake 2
-// Format: Quake2
 // entity 0
 {
 "classname" "worldspawn"

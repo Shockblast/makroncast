@@ -1,0 +1,27 @@
+# Breakpoints comunes del motor Makroncast (Quake II DC)
+
+# Errores y terminación
+break Com_Error
+commands
+  silent
+  printf ">> Com_Error alcanzado! Parámetros: r4=%p, r5=%p\n", $r4, $r5
+  bt
+end
+
+break Sys_Error
+commands
+  silent
+  printf ">> Sys_Error alcanzado! Parámetros: r4=%p, r5=%p\n", $r4, $r5
+  bt
+end
+
+# Memory allocation
+break Z_Malloc
+commands
+  silent
+  printf ">> Z_Malloc(%d bytes)\n", $r4
+  bt 5
+  c
+end
+
+printf ">> Cargado módulo gdb/common. Breakpoints colocados en Com_Error, Sys_Error y Z_Malloc.\n"

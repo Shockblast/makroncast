@@ -1,0 +1,33 @@
+# Breakpoints de Sistema de Archivos (VFS y Bridge)
+
+# Localización en fs_main
+break FS_FOpenFile
+commands
+  silent
+  printf ">> FS_FOpenFile(rawname='%s')\n", $r4
+  c
+end
+
+# Bridge Nativo de KallistiOS
+break Bridge_FS_FOpen
+commands
+  silent
+  printf ">> Bridge_FS_FOpen(path='%s', mode='%s')\n", $r4, $r5
+  c
+end
+
+break Bridge_FS_FRead
+commands
+  silent
+  printf ">> Bridge_FS_FRead(size=%d, nmemb=%d)\n", $r5, $r6
+  c
+end
+
+break Bridge_FS_FClose
+commands
+  silent
+  printf ">> Bridge_FS_FClose(stream=%p)\n", $r4
+  c
+end
+
+printf ">> Cargado módulo gdb/filesystem. Breakpoints colocados en FS_FOpenFile y Bridge_FS_*.\n"
