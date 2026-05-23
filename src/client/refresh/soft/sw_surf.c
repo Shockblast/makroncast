@@ -67,7 +67,7 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 {
 	int i;
 
-	sh4_prefetch(psource);
+	pref(psource);
 
 	if (sw_lighting_quality->value <= 0)
 	{
