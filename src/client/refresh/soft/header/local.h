@@ -37,20 +37,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../../../../common/header/metrics.h"
 #include "../../../../common/header/memory.h"
 
-// [DC] Store Queue support
-#define SQ_ADDR(addr) (void *)(0xe0000000 | (((unsigned long)addr) & 0x03fffffc))
-// Use shared helper for flushing
-#define SQ_FLUSH(addr) sh4_sq_flush(SQ_ADDR(addr)) // Wrapper to maintain SQ_ADDR calculation
+#include "../../../../backends/bridge_cpu.h"
+#define pref(addr) Bridge_CPU_Prefetch(addr)
 
 #ifdef PLATFORM_PC
-#define pref(addr) ((void)0)
 static inline float fipr(float x, float y, float z, float w, float a, float b, float c, float d) {
     return x*a + y*b + z*c + w*d;
 }
 #define REF_VERSION	"SOFT 0.01"
 #else
-// [DC] SH-4 Prefetch mapping
-#define pref(addr) sh4_prefetch((const void *)(addr))
 #define REF_VERSION	"SOFT 0.01"
 #endif
 

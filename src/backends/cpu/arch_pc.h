@@ -33,10 +33,13 @@
 #define Q2_DLL_EXPORTED 
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 
-/* Dreamcast SH-4 Optimizations Stubs */
-#define sh4_sq_cpy(dest, src, size) memcpy(dest, src, size)
-#define sh4_prefetch(addr) ((void)(addr))
-
 void Sys_DebugPrintf(const char *format, ...) PRINTF_ATTR(1, 2);
+
+/**
+ * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues (No-op en PC).
+ */
+static inline void Sys_SQFlush(const void *addr) {
+	/* No-op en PC */
+}
 
 #endif /* ARCH_PC_H */

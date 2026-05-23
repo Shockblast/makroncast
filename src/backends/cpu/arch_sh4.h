@@ -45,9 +45,6 @@
  */
 void Sys_DebugPrintf(const char *fmt, ...);
 
-/* Architecture optimized utilities */
-void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
-char *Sys_FloatToString(float value, int precision);
 
 /**
  * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues hacia la memoria física.
@@ -55,9 +52,5 @@ char *Sys_FloatToString(float value, int precision);
 static inline void Sys_SQFlush(const void *addr) {
 	sq_flush((void *)addr);
 }
-
-/* Dreamcast SH-4 Hardware Optimizations */
-#define sh4_sq_cpy(dest, src, size) sq_cpy(dest, src, size)
-#define sh4_prefetch(addr)          __builtin_prefetch(addr)
 
 #endif /* ARCH_SH4_H */

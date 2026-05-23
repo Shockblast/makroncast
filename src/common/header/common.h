@@ -30,7 +30,7 @@
 #ifndef CO_COMMON_H
 #define CO_COMMON_H
 
-#if !defined(__dreamcast__)
+#if !defined(__dreamcast__) && !defined(PLATFORM_PC)
 #define __dreamcast__ 1
 #endif
 

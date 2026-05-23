@@ -28,13 +28,8 @@
 #define BACKFACE_EPSILON 0.15
 #define NEAR_CLIP		0.01
 
-/* Platform-specific optimizations */
-#ifdef PLATFORM_PC
-    #define pref(addr) ((void)0)
-#else
-    /* Dreamcast SH-4 Prefetch */
-    #define pref(addr) sh4_prefetch((const void *)(addr))
-#endif
+#include "../../backends/bridge_cpu.h"
+#define pref(addr) Bridge_CPU_Prefetch(addr)
 
 /*
 ====================================================

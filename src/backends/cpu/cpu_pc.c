@@ -41,13 +41,7 @@ void Bridge_CPU_FlushCache(void *addr, size_t size)
 	/* No-op on PC (managed by OS/HW) */
 }
 
-/*
- * Bridge_CPU_Prefetch
- */
-void Bridge_CPU_Prefetch(const void *addr)
-{
-	__builtin_prefetch(addr, 0, 3);
-}
+
 
 /*
  * Bridge_CPU_Memset

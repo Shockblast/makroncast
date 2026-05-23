@@ -150,14 +150,14 @@ int main(int argc, char **argv)
 	if (is_32mb) {
 		Sys_DebugPrintf("RAMCAST: 32MB detected. Using 'High Detail' memory profile.\n");
 		sys_size     = MEM_KB(1024);
-		stack_size   = 4096;
+		stack_size   = MEM_KB(4);
 		globals_size = MEM_MB(4);     // Optimized from 6MB
 		heap_size    = MEM_MB(8);     // Optimized from 10MB
 		hunk_size    = MEM_MB(8);     // Optimized from 10MB
 	} else {
 		Sys_DebugPrintf("RAMCAST: 16MB detected. Using 'Compatibility' memory profile.\n");
 		sys_size     = MEM_KB(256);
-		stack_size   = 4096;
+		stack_size   = MEM_KB(4);
 		globals_size = MEM_MB(2);
 		heap_size    = MEM_MB(3);
 		hunk_size    = MEM_MB(5);     // Optimized from 8MB to fit perfectly in remaining pool
@@ -179,7 +179,7 @@ int main(int argc, char **argv)
 	hunk_island = Mem_CreateSequentialIsland("HunkPool", hunk_size, TAG_MAP, ISL_TRANSIENT);
 
 	Sys_DebugPrintf("DEBUG: Memory Islands Adjusted for %d MB:\n", (int)(total_ram / MEM_MB(1)));
-	Sys_DebugPrintf("  SystemPool:    %p (%zu KB)\n", sys_island, sys_size / 1024);
+	Sys_DebugPrintf("  SystemPool:    %p (%zu KB)\n", sys_island, sys_size / MEM_KB(1));
 	Sys_DebugPrintf("  StackPool:     %p (%zu MB)\n", stack_island, stack_size / MEM_MB(1));
 	Sys_DebugPrintf("  GlobalPersist: %p (%zu MB)\n", globals_island, globals_size / MEM_MB(1));
 	Sys_DebugPrintf("  HunkPool:      %p (%zu MB)\n", hunk_island, hunk_size / MEM_MB(1));

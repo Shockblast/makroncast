@@ -357,7 +357,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		if (MEM_LIKELY(nodenum < 256)) {
 			/* Switch to next tree and prefetch its LUT as early as possible to hide memory latency */
 			unsigned short *next_lut = cin.huff_lut1 + (nodenum << 8);
-			sh4_prefetch(next_lut);
+			Bridge_CPU_Prefetch(next_lut);
 
 			/* Fast path: symbol decoded in <= 8 bits. Write directly to cached SDRAM */
 			*out_p++ = nodenum;
@@ -393,7 +393,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 			prev_sym = nodenum;
 			lut = cin.huff_lut1 + (prev_sym << 8);
-			sh4_prefetch(lut);
+			Bridge_CPU_Prefetch(lut);
 		}
 	}
 

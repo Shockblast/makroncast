@@ -52,5 +52,6 @@
 #define MEM_UNLIKELY(x)				__builtin_expect(!!(x), 0)
 
 void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
+char *Sys_FloatToString(float value, int precision);
 
 #endif /* COMMON_ARCH_H */

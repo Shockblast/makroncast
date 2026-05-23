@@ -21,6 +21,12 @@ void  Bridge_CPU_Memset32(void *dest, uint32_t value, size_t count);
 
 /* Cache Control */
 void Bridge_CPU_FlushCache(void *addr, size_t size);
-void Bridge_CPU_Prefetch(const void *addr);
+
+static inline void Bridge_CPU_Prefetch(const void *addr)
+{
+#if defined(__GNUC__) || defined(__clang__)
+	__builtin_prefetch(addr, 0, 3);
+#endif
+}
 
 #endif /* BRIDGE_CPU_H */
