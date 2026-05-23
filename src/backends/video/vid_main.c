@@ -21,8 +21,13 @@ They dispatch to the platform-specific Bridge.
 
 qboolean GLimp_Init(void)
 {
-	if (!Bridge_Vid_Init()) return false;
-	return Bridge_GFX_Init();
+	/* Makroncast: Only initialize the video/window subsystem here.
+	 * GFX/GLDC initialization (Bridge_GFX_Init / glKosInitEx) is deferred
+	 * until RI_InitContext(), which is called after SDL_CreateWindow().
+	 * Calling Bridge_GFX_Init() here would cause a double glKosInitEx() crash
+	 * on Dreamcast because SDL_CreateWindow with SDL_WINDOW_OPENGL already
+	 * triggers GLDC initialization internally via GPF-SDL2. */
+	return Bridge_Vid_Init();
 }
 
 void GLimp_Shutdown(void)

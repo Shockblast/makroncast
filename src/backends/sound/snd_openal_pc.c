@@ -1136,12 +1136,12 @@ AL_Platform_Update(void)
 		return;
 	}
 
-	alDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
+	qalDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
 
 	if (s_doppler->value) {
 		CL_GetViewVelocity(listener_velocity);
 		VectorScale(listener_velocity, AL_METER_OF_Q2_UNIT, listener_velocity);
-		alListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
+		qalListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
 	}
 
 	/* update spatialization for dynamic sounds */
