@@ -244,6 +244,7 @@ SOFT_REFRESH_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_edge.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_image.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_light.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_lut.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_main.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_misc.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_model.o \
