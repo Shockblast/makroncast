@@ -695,6 +695,7 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 	return pdest;
 }
 
+#if 0
 /*
 =============
 D_DrawSpanFiltered
@@ -731,6 +732,7 @@ D_DrawSpanFiltered(pixel_t *pdest, pixel_t *pbase, int s, int t, int sstep, int 
 
 	return pdest;
 }
+#endif
 
 /*
 =============

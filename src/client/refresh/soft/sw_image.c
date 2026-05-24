@@ -32,6 +32,7 @@
 #include "header/local.h"
 
 /* image_t management moved to r_image.c */
+static int image_max = 0;
 static void R_InitTextures (void);
 void R_InitImages (void);
 

@@ -14,6 +14,7 @@
 byte *vid_colormap_pre_r = NULL;
 byte *vid_colormap_pre_g = NULL;
 byte *vid_colormap_pre_b = NULL;
+byte *vid_colormap_pre_g6 = NULL;   /* 6-bit green for RGB565 PC/quality=1 path */
 uint16_t *vid_colormap_combined = NULL;
 byte *vid_intensity_table = NULL;
 
@@ -34,7 +35,8 @@ R_InitLUTs (void)
 	size_t pre_size = 81920;
 	size_t combined_size = 81920 * 2;
 	size_t intensity_size = 256;
-	size_t tables_size = (pre_size * 3) + combined_size + intensity_size;
+	/* pre_size * 4: r5, g5, b5 (15-bit) + g6 (16-bit RGB565 PC path) */
+	size_t tables_size = (pre_size * 4) + combined_size + intensity_size;
 
 	/* Allocate combined colormap table blocks */
 	tables_block = Mem_AllocTagged(tables_size, TAG_RENDERER);
@@ -45,7 +47,8 @@ R_InitLUTs (void)
 	vid_colormap_pre_r = tables_block;
 	vid_colormap_pre_g = vid_colormap_pre_r + pre_size;
 	vid_colormap_pre_b = vid_colormap_pre_g + pre_size;
-	vid_colormap_combined = (uint16_t *)(vid_colormap_pre_b + pre_size);
+	vid_colormap_pre_g6 = vid_colormap_pre_b + pre_size;   /* 6-bit green for RGB565 */
+	vid_colormap_combined = (uint16_t *)(vid_colormap_pre_g6 + pre_size);
 	vid_intensity_table = (byte *)(vid_colormap_combined) + combined_size;
 
 	/* Reset active LUT pointers */
@@ -122,6 +125,7 @@ R_FreeLUTs (void)
 		vid_colormap_pre_r = NULL;
 		vid_colormap_pre_g = NULL;
 		vid_colormap_pre_b = NULL;
+		vid_colormap_pre_g6 = NULL;
 		vid_colormap_combined = NULL;
 		vid_intensity_table = NULL;
 	}
@@ -158,6 +162,9 @@ R_InitLightingLUTs(void)
 		vid_colormap_pre_r[i] = (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
 		vid_colormap_pre_g[i] = (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
 		vid_colormap_pre_b[i] = (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+
+		/* 6-bit green for RGB565 PC/quality=1 path (before 5-bit reduction) */
+		vid_colormap_pre_g6[i] = vid_colormap_pre_g[i] >> 2;
 
 		/* Convert to 5-bit for 15-bit indexing */
 		vid_colormap_pre_r[i] >>= 3;

@@ -109,7 +109,25 @@ R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
 				        | (vid_colormap_pre_g[l1 + psource[i]] << 5)
 				        | (vid_colormap_pre_b[l2 + psource[i]] << 10);
 
-				pixel_t res = d_32768to8table[i_c];
+				pixel_t res;
+				if (d_32768to8table)
+				{
+					res = d_32768to8table[i_c];
+				}
+				else if (d_16to8table)
+				{
+					int r5 = i_c & 31;
+					int g5 = (i_c >> 5) & 31;
+					int b5 = (i_c >> 10) & 31;
+					int g6 = (g5 << 1) | (g5 >> 4);
+					int idx16 = r5 | (g6 << 5) | (b5 << 11);
+					res = d_16to8table[idx16 & 0xFFFF];
+				}
+				else
+				{
+					int min_l = l0 < l1 ? (l0 < l2 ? l0 : l2) : (l1 < l2 ? l1 : l2);
+					res = vid_colormap[psource[i] + min_l];
+				}
 
 				if (res == 0 && psource[i] != 0)
 				{

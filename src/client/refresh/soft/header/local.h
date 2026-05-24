@@ -111,6 +111,7 @@ extern pixel_t	*vid_alphamap;			// 256 * 256 translucency map
 extern byte		*d_16to8table;			// RGB565 to 8bit LUT
 extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
 extern byte *vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
+extern byte *vid_colormap_pre_g6; /* 6-bit green for RGB565 quality=1 path */
 extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
 extern byte *vid_intensity_table;
 extern light_t	vid_lightthreshold; // full light distance maximum
@@ -666,13 +667,13 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 
 	/* same light in all channels (or within 2 grades due to interpolation rounding)
 	 * → single fast lookup.
-	 * We check raw values with a 2-grade (512-unit) tolerance because
-	 * & LIGHTMASK can map adjacent values like 255 and 256 into
-	 * different grades (0 vs 256), causing spurious colored-path activation. */
+	 * For quality=1 (d_16to8table): exact comparison like Yamagi (tolerance = 0).
+	 * For quality=0 (d_32768to8table): 512-unit tolerance for DC optimization. */
 	{
 		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
 		int max_l = l_r > l_g ? (l_r > l_b ? l_r : l_b) : (l_g > l_b ? l_g : l_b);
-		if (max_l - min_l <= 512)
+		int tolerance = d_16to8table ? 0 : 512;
+		if (max_l - min_l <= tolerance)
 		{
 			/* close enough to grey — use brightest (lowest grade offset = less dark) */
 			idx_r = pix + min_l;
@@ -700,11 +701,11 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	}
 	else if (d_16to8table)
 	{
-		/* 16-bit PC/Yamagi path */
+		/* 16-bit PC/Yamagi path — use real 6-bit green (vid_colormap_pre_g6),
+		 * same precision as Yamagi's d_8to24table >> 2 approach. */
 		int r5 = vid_colormap_pre_r[idx_r];
-		int g5 = vid_colormap_pre_g[idx_g];
+		int g6 = vid_colormap_pre_g6[idx_g];  /* real 6 bits, no approximation */
 		int b5 = vid_colormap_pre_b[idx_b];
-		int g6 = (g5 << 1) | (g5 >> 4);
 		i_c = r5 | (g6 << 5) | (b5 << 11);
 		res = d_16to8table[i_c & 0xFFFF];
 	}
@@ -732,7 +733,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	return res;
 }
 
-void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
+void R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
 
 void R_InitSkyBox(model_t *loadmodel);
 void R_IMFlatShadedQuad( const vec3_t a, const vec3_t b, const vec3_t c, const vec3_t d, int color, float alpha );
