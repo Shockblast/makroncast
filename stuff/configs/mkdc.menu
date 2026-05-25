@@ -6,7 +6,7 @@
 space x 80
 space y 8
 item_h 2
-space char 7
+space char 8
 
 background checkerboard
 font conchars
@@ -79,14 +79,18 @@ begin video
     space char 6
     pairs "video mode" r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
     range "brightness" vid_gamma 0.1 2.0
+#ifndef RENDERER_GL
+    range "overbrightbits" sw_overbrightbits 1.0 4.0 0.1
+#endif
     range "field of view" fov 60 120 1
-    range "screen x offset" sw_viewport_x -50 50 1
-    range "screen y offset" sw_viewport_y -50 50 1
+    range "field of view weapon" r_gunfov 50 100 1
     values "ui scale" r_hudscale auto 1x 2x 3x 4x 5x 6x custom
     toggle "vertical sync" r_vsync
     values "aniso filtering" r_anisotropic off 2x 4x 8x 16x
     values "multisampling" r_msaa_samples off 2x 4x 8x 16x
+#ifdef RENDERER_GL
     values "texture filter" gl_texturemode "pixelated" "standard" "trilinear" "custom"
+#endif
     blank
     action "apply changes" "vid_restart"
 end
@@ -107,13 +111,16 @@ begin effects
     values "shadows" r_shadows "none" "simple" "stencil"
     toggle "screen blend" cl_blend
     range "blend alpha" cl_blend_alpha 0 1
+    toggle "dynamic lights" cl_lights 0 1
 #ifdef RENDERER_GL
+    title "OpenGL"
     toggle "polyblend" gl_polyblend
     range "znear" gl_znear 0.1 10
 #else
-    toggle "colored lights" sw_coloredlightmaps
-    toggle "dynamic lights" cl_lights
+    title "Software"
+    toggle "colored lights" sw_colorlight 0 1
     range "water warp" sw_waterwarp 0 1
+    toggle "stripple alpha" sw_stipplealpha 0 1
 #endif
 end
 

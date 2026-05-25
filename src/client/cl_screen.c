@@ -581,7 +581,7 @@ SCR_ExecuteLayoutString(char *s)
 	scale = SCR_GetHUDScale();
 	
 	// DEBUG: Remove later
-	Com_Printf("HUD: viddef=%dx%d scale=%f\n", viddef.width, viddef.height, scale);
+	//Com_Printf("HUD: viddef=%dx%d scale=%f\n", viddef.width, viddef.height, scale);
 
 	if ((cls.state != ca_active) || !cl.refresh_prepped)
 	{

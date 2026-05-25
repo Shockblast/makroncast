@@ -5,9 +5,9 @@
 
 // Global spacing configuration (Compact)
 space x 80
-space y 2
-item_h 10
-space char 7
+space y 8
+item_h 2
+space char 8
 
 background checkerboard
 font conchars
@@ -46,7 +46,7 @@ begin dev_maps
     action "7.  overdraw + entities"     "map bench_overdraw"
     action "8.  npot textures"           "map bench_npot"
     action "9.  fog test"                "map bench_fog"
-    action "10. transparency overlap"   "map bench_overlap"
+    action "10. transparency overlap"    "map bench_overlap"
 end
 
 begin diagnostics
@@ -111,12 +111,24 @@ end
 
 begin effects
     title "Effects Setup"
-    values "particles"           cl_particles "0-none" "1-std" "2-fancy" "3-ultra"
+    values "particles"           cl_particles "none" "standard" "fancy"
     toggle "draw gun"            cl_gun
     toggle "footsteps"           cl_footsteps
     values "shadows"             r_shadows "0-none" "1-blob" "2-stencil"
     toggle "screen blend"        cl_blend
-    range "blend alpha"          cl_blend_alpha 0 1 0.05
+    range  "blend alpha"         cl_blend_alpha 0 1 0.05
+    toggle "dynamic lights"      cl_lights 0 1
+
+#ifdef RENDERER_GL
+    title "OpenGL"
+    toggle "polyblend" gl_polyblend
+    range "znear" gl_znear 0.1 10
+#else
+    title "Software"
+    toggle "colored lights" sw_colorlight 0 1
+    range "water warp" sw_waterwarp 0 1
+    toggle "stripple alpha" sw_stipplealpha 0 1
+#endif
 end
 
 begin joy

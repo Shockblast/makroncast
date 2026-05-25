@@ -153,10 +153,8 @@ float		xscaleinv, yscaleinv;
 float		xscaleshrink, yscaleshrink;
 float		aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 
-cvar_t  *sw_viewport_x;
-cvar_t  *sw_viewport_y;
+
 cvar_t  *sw_scale;
-cvar_t  *sw_vram_pages;
 
 cplane_t	screenedge[4];
 
@@ -443,10 +441,7 @@ R_RegisterVariables (void)
 	sw_custom_particles =	ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
 	sw_texture_filtering =	ri.Cvar_Get("sw_texture_filtering", "0", CVAR_ARCHIVE);
 	sw_gunzposition =		ri.Cvar_Get("sw_gunzposition", "8", CVAR_ARCHIVE);
-	sw_vram_pages =			ri.Cvar_Get("sw_vram_pages", "1", CVAR_ARCHIVE);
 	sw_scale =				ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
-	sw_viewport_x =			ri.Cvar_Get("sw_viewport_x", "0", CVAR_ARCHIVE);
-	sw_viewport_y =			ri.Cvar_Get("sw_viewport_y", "0", CVAR_ARCHIVE);
 	r_colorlight =			ri.Cvar_Get("sw_colorlight", "0", CVAR_ARCHIVE);
 
 	r_lefthand =			ri.Cvar_Get("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE);
@@ -454,7 +449,7 @@ R_RegisterVariables (void)
 	r_scale8bittextures =	ri.Cvar_Get("r_scale8bittextures", "0", CVAR_ARCHIVE);
 	r_validation =			ri.Cvar_Get("r_validation", "0", CVAR_ARCHIVE);
 	r_mode =				ri.Cvar_Get("r_mode", "0", CVAR_ARCHIVE);
-	r_gunfov =				ri.Cvar_Get("r_gunfov", "80", CVAR_ARCHIVE);
+	r_gunfov =				ri.Cvar_Get("r_gunfov", "90", CVAR_ARCHIVE);
 	r_farsee =				ri.Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
 	r_lightmap =			ri.Cvar_Get("r_lightmap", "0", 0);
 	r_speeds =				ri.Cvar_Get("r_speeds", "0", 0);
@@ -467,10 +462,10 @@ R_RegisterVariables (void)
 	r_novis =				ri.Cvar_Get("r_novis", "0", 0);
 	r_modulate =			ri.Cvar_Get("r_modulate", "1", CVAR_ARCHIVE);
 	r_vsync =				ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
-	r_customwidth =			ri.Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
-	r_customheight =		ri.Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);
+	r_customwidth =			ri.Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
+	r_customheight =		ri.Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
 	r_fixsurfsky =			ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
-	r_palettedtexture =		ri.Cvar_Get("r_palettedtexture", "0", 0);
+	r_palettedtexture =		ri.Cvar_Get("r_palettedtextures", "1", 0);
 	r_cull =				ri.Cvar_Get("r_cull", "1", 0);
 
 	vid_fullscreen =		ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE);
