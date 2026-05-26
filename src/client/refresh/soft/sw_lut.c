@@ -23,11 +23,53 @@ byte *d_32768to8table = NULL;
 
 static byte *tables_block = NULL;
 
+static void
+R_Generate16to8Table (byte *table)
+{
+	int c;
+	Com_Printf("SW: pics/16to8.dat not found. Generating lookup table dynamically...\n");
+
+	for (c = 0; c < 65536; c++)
+	{
+		int r5 = c & 31;
+		int g6 = (c >> 5) & 63;
+		int b5 = (c >> 11) & 31;
+
+		int r8 = (r5 << 3) | (r5 >> 2);
+		int g8 = (g6 << 2) | (g6 >> 4);
+		int b8 = (b5 << 3) | (b5 >> 2);
+
+		int best_index = 0;
+		int min_dist = 999999;
+		int p;
+
+		for (p = 0; p < 256; p++)
+		{
+			uint32_t pal_color = pal_base[p];
+			int pr = (pal_color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+			int pg = (pal_color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+			int pb = (pal_color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+
+			int dr = r8 - pr;
+			int dg = g8 - pg;
+			int db = b8 - pb;
+			int dist = dr*dr + dg*dg + db*db;
+
+			if (dist < min_dist)
+			{
+				min_dist = dist;
+				best_index = p;
+			}
+		}
+		table[c] = best_index;
+	}
+}
+
 /*
 ==================
 R_InitLUTs
 ==================
-*/
+ */
 void
 R_InitLUTs (void)
 {
@@ -59,30 +101,37 @@ R_InitLUTs (void)
 	{
 		/* ------------------ PC/Yamagi 16-bit Quality Path ------------------ */
 		ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
-		if (!table16to8)
-		{
-			Com_Printf("FATAL: pics/16to8.dat not found! Quality Mode requires this file.\n");
-			Sys_Error("Missing pics/16to8.dat");
-		}
-
+		
 		d_16to8table = Mem_AllocTagged(0x10000, TAG_RENDERER);
 		if (!d_16to8table)
 			Sys_Error("R_InitLUTs: Couldn't allocate d_16to8table");
 
-		Mem_Copy(d_16to8table, table16to8, 0x10000);
-		ri.FS_FreeFile(table16to8);
-
-		Com_Printf("SW: Initialized 16-bit RGB565 quality lighting LUT (64KB).\n");
+		if (table16to8)
+		{
+			Mem_Copy(d_16to8table, table16to8, 0x10000);
+			ri.FS_FreeFile(table16to8);
+			Com_Printf("SW: Initialized 16-bit RGB565 quality lighting LUT (64KB) from file.\n");
+		}
+		else
+		{
+			R_Generate16to8Table(d_16to8table);
+			Com_Printf("SW: Initialized 16-bit RGB565 quality lighting LUT (64KB) dynamically.\n");
+		}
 	}
 	else
 	{
 		/* ------------------ Dreamcast 15-bit Optimized Path ------------------ */
 		/* Load 16-bit table into temporary TAG_TEMP memory for math conversion */
 		ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
+		
+		qboolean allocated_temp = false;
 		if (!table16to8)
 		{
-			Com_Printf("FATAL: pics/16to8.dat not found! Required for 15-bit compilation.\n");
-			Sys_Error("Missing pics/16to8.dat");
+			table16to8 = Mem_AllocTagged(0x10000, TAG_TEMP);
+			if (!table16to8)
+				Sys_Error("R_InitLUTs: Couldn't allocate temporary 16to8 table");
+			R_Generate16to8Table(table16to8);
+			allocated_temp = true;
 		}
 
 		d_32768to8table = Mem_AllocTagged(32768, TAG_RENDERER);
@@ -101,9 +150,16 @@ R_InitLUTs (void)
 		}
 
 		/* Free the temporary 64 KB table immediately to reclaim Dreamcast RAM */
-		ri.FS_FreeFile(table16to8);
-
-		Com_Printf("SW: Initialized 15-bit RGB555 optimized lighting LUT (32KB). Freed 64KB temporary RAM.\n");
+		if (allocated_temp)
+		{
+			Z_Free(table16to8);
+			Com_Printf("SW: Initialized 15-bit RGB555 optimized lighting LUT (32KB) dynamically.\n");
+		}
+		else
+		{
+			ri.FS_FreeFile(table16to8);
+			Com_Printf("SW: Initialized 15-bit RGB555 optimized lighting LUT (32KB) from file. Freed 64KB temporary RAM.\n");
+		}
 	}
 
 	R_InitLightingLUTs();
