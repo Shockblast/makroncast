@@ -314,6 +314,7 @@ void UI_ForceMenuOff(void);
 void Menu_Size(menuFrameWork_t *menu);
 
 // Widget Draw Functions
+void Separator_Draw(menuCommon_t *s);
 void Action_Draw(menuCommon_t *a);
 void Slider_Draw(menuCommon_t *s);
 void SpinControl_Draw(menuCommon_t *s);

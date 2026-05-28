@@ -103,6 +103,15 @@ static void Draw_String(int x, int y, const char *s, int char_w) {
 // WIDGET DRAWING
 // ========================================================================
 
+void Separator_Draw(menuCommon_t *item) {
+    if (!item->name) return;
+    float scale = SCR_GetMenuScale();
+    int cw = item->parent->spacing.char_w ? item->parent->spacing.char_w : uis.spacing.char_w;
+    int center_x = viddef.width / 2;
+    int len = strlen(item->name);
+    Draw_String(center_x - (len * cw * scale) / 2, item->y, item->name, cw);
+}
+
 void Action_Draw(menuCommon_t *item) {
 	menuAction_t *a = (menuAction_t *)item;
 	float scale = SCR_GetMenuScale();

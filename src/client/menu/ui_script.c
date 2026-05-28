@@ -111,6 +111,17 @@ static float Simple_ParseFloat(const char *str) {
 	return sign * result;
 }
 
+static int UI_SkipFlags(int start) {
+    int i = start;
+    const char *flagname;
+    while (i < Cmd_Argc() && (flagname = Cmd_Argv(i))[0] == '-' && flagname[1] == '-') {
+        i++;
+        if (i < Cmd_Argc() && !strcmp(flagname, "--width"))
+            i++;
+    }
+    return i;
+}
+
 static void Parse_Range(menuFrameWork_t *menu) {
 	int argc = Cmd_Argc();
 	if (argc < 4) return;
@@ -179,10 +190,12 @@ static void Parse_Toggle(menuFrameWork_t *menu) {
 
 static void Parse_Action(menuFrameWork_t *menu) {
 	if (Cmd_Argc() < 3) return;
+	int arg = UI_SkipFlags(1);
+	if (arg + 1 >= Cmd_Argc()) return;
 	menuAction_t *a = UI_Mallocz(sizeof(*a));
 	a->generic.type = MTYPE_ACTION;
-	a->generic.name = UI_CopyString(Cmd_Argv(1));
-	a->cmd = UI_CopyString(UI_ArgsFrom(2));
+	a->generic.name = UI_CopyString(Cmd_Argv(arg));
+	a->cmd = UI_CopyString(UI_ArgsFrom(arg + 1));
 	a->generic.draw = Action_Draw;
 	a->generic.keydown = Action_Keydown;
 	Menu_AddItem(menu, a);
@@ -231,10 +244,18 @@ static void Parse_SpinControl(menuFrameWork_t *menu) {
 
 static void Parse_Field(menuFrameWork_t *menu) {
 	if (Cmd_Argc() < 3) return;
+	int arg = UI_SkipFlags(1);
+	int remaining = Cmd_Argc() - arg;
+	if (remaining < 1) return;
 	menuField_t *f = UI_Mallocz(sizeof(*f));
 	f->generic.type = MTYPE_FIELD;
-	f->generic.name = UI_CopyString(Cmd_Argv(1));
-	f->cvarname = UI_CopyString(Cmd_Argv(2));
+	if (remaining >= 2) {
+		f->generic.name = UI_CopyString(Cmd_Argv(arg));
+		f->cvarname = UI_CopyString(Cmd_Argv(arg + 1));
+	} else {
+		f->generic.name = UI_CopyString("");
+		f->cvarname = UI_CopyString(Cmd_Argv(arg));
+	}
 	f->generic.draw = Field_Draw;
 	f->generic.keydown = Field_Keydown;
 	Menu_AddItem(menu, f);
@@ -297,55 +318,71 @@ static qboolean Parse_File(const char *path, int depth) {
 	// Simple line-by-line parser
 	data = raw;
 	qboolean in_comment = false;
+	int ifdef_depth = 0;
+	qboolean ifdef_skip = false;
 	while (*data) {
-		// Find end of line
 		p = strchr(data, '\n');
-		if (p) {
-			*p = 0; // Terminate line
-		}
+		if (p) *p = 0;
 
-		// Tokenize line
-		if (strncmp(data, "//", 2) == 0) {
-			 data = p ? p + 1 : NULL;
-			 if (!data) break; // Should loop handle it, but here we manually step
-			 continue; // Wait, data modified? No. p set end to 0.
-		}
-		// Handle Block comments crudely?
-		// Handle Block comments
 		if (in_comment) {
 			char *end = strstr(data, "*/");
 			if (end) {
 				in_comment = false;
 				data = end + 2;
 			} else {
-				 if (p) data = p + 1;
-				 continue; // Skip entire line
-			}
-		}
-		
-		char *start = strstr(data, "/*");
-		if (start) {
-			// Check if closed on same line
-			char *end = strstr(start + 2, "*/");
-			if (end) {
-				 // Clear comment part? Or just skip if it covers the command?
-				 // For mkdc.menu simplicity, assume comment starts line or block.
-				 // If command is before /*, we should parse it.
-				 // But mkdc.menu has headers.
-				 in_comment = false; // Closed
-				 // Hack: terminate string at start
-				 *start = 0; 
-			} else {
-				 in_comment = true;
-				 *start = 0; // Ignore rest of line
+				if (p) data = p + 1;
+				continue;
 			}
 		}
 
-		Cmd_TokenizeString(data, false); // false = no macro expansion here yet
+		if (!in_comment) {
+			char *slash_slash = strstr(data, "//");
+			if (slash_slash) *slash_slash = 0;
+
+			char *slash_star = strstr(data, "/*");
+			if (slash_star) {
+				char *end = strstr(slash_star + 2, "*/");
+				if (end) {
+					*slash_star = 0;
+				} else {
+					in_comment = true;
+					*slash_star = 0;
+				}
+			}
+		}
+
+		Cmd_TokenizeString(data, false);
 		
 		if (Cmd_Argc()) {
 			cmd = Cmd_Argv(0);
-			// Com_Printf("DEBUG: Token0='%s' in_menu='%s'\n", cmd, menu ? menu->name : "none");
+
+			if (cmd[0] == '#') {
+				if (!strcmp(cmd, "#ifdef") && Cmd_Argc() >= 2) {
+					ifdef_depth++;
+					cvar_t *c = Cvar_Get(Cmd_Argv(1), NULL, 0);
+					if (!c) ifdef_skip = true;
+				} else if (!strcmp(cmd, "#ifndef") && Cmd_Argc() >= 2) {
+					ifdef_depth++;
+					cvar_t *c = Cvar_Get(Cmd_Argv(1), NULL, 0);
+					if (c) ifdef_skip = true;
+				} else if (!strcmp(cmd, "#else")) {
+					if (ifdef_depth > 0) ifdef_skip = !ifdef_skip;
+				} else if (!strcmp(cmd, "#endif")) {
+					if (ifdef_depth > 0) {
+						ifdef_depth--;
+						if (!ifdef_depth) ifdef_skip = false;
+					}
+				}
+				if (!p) break;
+				data = p + 1;
+				continue;
+			}
+
+			if (ifdef_skip) {
+				if (!p) break;
+				data = p + 1;
+				continue;
+			}
 			
 			if (menu) {
 				// INSIDE MENU BLOCK
@@ -391,6 +428,15 @@ static qboolean Parse_File(const char *path, int depth) {
 					menuCommon_t *s = UI_Mallocz(sizeof(*s));
 					s->type = MTYPE_SEPARATOR;
 					Menu_AddItem(menu, s);
+				}
+				else if (!strcmp(cmd, "separator")) {
+					if (Cmd_Argc() >= 2) {
+						menuSeparator_t *s = UI_Mallocz(sizeof(*s));
+						s->generic.type = MTYPE_SEPARATOR;
+						s->generic.name = UI_CopyString(Cmd_Argv(1));
+						s->generic.draw = Separator_Draw;
+						Menu_AddItem(menu, &s->generic);
+					}
 				}
 				else if (!strcmp(cmd, "style")) {
 					if (Cmd_Argc() > 1 && !strcmp(Cmd_Argv(1), "--compact"))
