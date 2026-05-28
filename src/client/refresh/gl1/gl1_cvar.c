@@ -62,7 +62,7 @@ cvar_t *r_videos_unfiltered;
 
 extern void R_Strings(void);
 
-void R_Register(void)
+void R_RegisterGL(void)
 {
 	/* Register shared cvars + commands first */
 	R_RegisterShared();

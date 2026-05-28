@@ -154,8 +154,6 @@ float		xscaleshrink, yscaleshrink;
 float		aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 
 
-cvar_t  *sw_scale;
-
 cplane_t	screenedge[4];
 
 //
@@ -174,21 +172,6 @@ int		r_drawnpolycount;
 float	da_time1, da_time2, dp_time1, dp_time2, db_time1, db_time2, rw_time1, rw_time2;
 float	se_time1, se_time2, de_time1, de_time2;
 
-
-cvar_t			*r_colorlight;
-static cvar_t	*sw_aliasstats;
-cvar_t			*sw_clearcolor;
-cvar_t			*sw_drawflat;
-cvar_t			*sw_draworder;
-cvar_t  		*sw_stipplealpha;
-cvar_t			*sw_surfcacheoverride;
-cvar_t			*sw_waterwarp;
-static cvar_t	*sw_overbrightbits;
-cvar_t		*sw_lighting_quality; // 0: Classic, 1: Interpolated
-cvar_t			*sw_custom_particles;
-cvar_t			*sw_texture_filtering;
-cvar_t			*sw_gunzposition;
-static cvar_t	*r_dspeeds;
 
 // sw_vars.c
 
@@ -388,42 +371,6 @@ R_InitTurb (int width)
 	}
 }
 
-void R_ImageList_f(void);
-
-static void
-R_RegisterVariables (void)
-{
-	/* Register shared cvars + commands first */
-	R_RegisterShared ();
-
-	sw_aliasstats =			ri.Cvar_Get("sw_polymodelstats", "0", 0);
-	sw_clearcolor =			ri.Cvar_Get("sw_clearcolor", "2", 0);
-	sw_drawflat =			ri.Cvar_Get("sw_drawflat", "0", 0);
-	sw_draworder =			ri.Cvar_Get("sw_draworder", "0", 0);
-	sw_mipcap =				ri.Cvar_Get("sw_mipcap", "0", 0);
-	sw_mipscale =			ri.Cvar_Get("sw_mipscale", "1", 0);
-	sw_stipplealpha =		ri.Cvar_Get("sw_stipplealpha", "0", CVAR_ARCHIVE);
-	sw_surfcacheoverride =	ri.Cvar_Get("sw_surfcacheoverride", "0", 0);
-	sw_waterwarp =			ri.Cvar_Get("sw_waterwarp", "1", 0);
-	sw_overbrightbits =		ri.Cvar_Get("sw_overbrightbits", "1", CVAR_ARCHIVE);
-	sw_lighting_quality =	ri.Cvar_Get("sw_lighting_quality", "1", CVAR_ARCHIVE);
-	// sw_lighting_quality: 0 = Dreamcast/fast (monochrome, single colormap lookup)
-	//                      1 = PC/Yamagi (full color, authentic R/G/B per-channel)
-	sw_custom_particles =	ri.Cvar_Get("sw_custom_particles", "0", CVAR_ARCHIVE);
-	sw_texture_filtering =	ri.Cvar_Get("sw_texture_filtering", "0", CVAR_ARCHIVE);
-	sw_gunzposition =		ri.Cvar_Get("sw_gunzposition", "8", CVAR_ARCHIVE);
-	sw_scale =				ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
-	r_colorlight =			ri.Cvar_Get("sw_colorlight", "0", CVAR_ARCHIVE);
-
-	r_dspeeds =				ri.Cvar_Get("r_dspeeds", "0", 0);
-
-	// Default to Fast Blit (No Read-Back)
-
-	r_mode->modified = true; // force us to do mode specific stuff later
-	vid_gamma->modified = true; // force us to rebuild the gamma table later
-	sw_overbrightbits->modified = true; // force us to rebuild palette later
-}
-
 static void
 R_UnRegister (void)
 {
@@ -450,7 +397,7 @@ R_Init
 static qboolean
 RE_Init(void)
 {
-	R_RegisterVariables ();
+	R_RegisterSW();
 	R_InitImages ();         /* Unified manager */
 	R_InitRendererImages (); /* Soft implementation */
 	Mod_Init ();

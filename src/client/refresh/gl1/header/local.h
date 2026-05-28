@@ -64,7 +64,7 @@ void RI_SetVsync(void);
 qboolean RI_IsVSyncActive(void);
 int RI_GetFrameworkVersion(void);
 void Arch_InitConfig(void);
-void R_Register(void);
+void R_RegisterGL(void);
 
 /* Always declare these for the bridge implementation */
 #ifdef GL_NO_STUBS

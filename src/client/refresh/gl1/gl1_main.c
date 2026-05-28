@@ -1319,7 +1319,7 @@ RI_Init(void)
 
 	Palette_Init();
 
-	R_Register();
+	R_RegisterGL();
 
 	/* initialize our GL dynamic bindings */
 	GL_Init();

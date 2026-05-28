@@ -31,9 +31,6 @@
 
 #include "header/local.h"
 
-cvar_t	*sw_mipcap;
-cvar_t	*sw_mipscale;
-
 float		verticalFieldOfView;
 int		d_minmip;
 float		d_scalemip[NUM_MIPS-1];

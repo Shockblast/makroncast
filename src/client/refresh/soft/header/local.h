@@ -457,6 +457,11 @@ extern cvar_t	*sw_surfcacheoverride;
 extern cvar_t	*sw_waterwarp;
 extern cvar_t	*sw_gunzposition;
 extern cvar_t	*r_colorlight;
+extern cvar_t	*sw_aliasstats;
+extern cvar_t	*sw_overbrightbits;
+extern cvar_t	*r_dspeeds;
+
+void R_RegisterSW(void);
 
 extern clipplane_t	view_clipplanes[4];
 extern int		*pfrustum_indexes[4];
