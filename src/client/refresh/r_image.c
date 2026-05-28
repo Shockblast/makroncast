@@ -29,8 +29,16 @@ void R_InitImages(void)
 
 	Com_Printf("R_InitImages: Initializing unified resource manager (%d slots)\n", MAX_RIMAGES);
 	
-	r_images = (image_t *)Mem_AllocTagged(sizeof(image_t) * MAX_RIMAGES, TAG_RENDERER);
-	Mem_Zero(r_images, sizeof(image_t) * MAX_RIMAGES);
+	size_t alloc_size = sizeof(image_t) * MAX_RIMAGES;
+	
+	r_images = (image_t *)Mem_AllocTagged(alloc_size, TAG_RENDERER);
+	
+	if (!r_images) {
+		Com_Error(ERR_FATAL, "R_InitImages: Out of memory allocating %zu bytes", alloc_size);
+		return;
+	}
+
+	Mem_Zero(r_images, alloc_size);
 	
 	numr_images = 0;
 	registration_sequence = 1;

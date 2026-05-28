@@ -1816,6 +1816,26 @@ FS_GetNextRawPath(const char* lastRawPath)
 	return NULL;
 }
 
+/*
+ * Comparator for qsort: sorts pak file entries by their numeric index
+ * (e.g. pak0, pak1, ..., pak99) so that they load in the correct order.
+ */
+static int
+pak_sort_cmp(const void *a, const void *b)
+{
+	const char *fa = *(const char **)a;
+	const char *fb = *(const char **)b;
+	const char *pa, *pb;
+
+	pa = strrchr(fa, '/');
+	pa = (pa ? pa + 1 : fa) + 3; /* skip "pak" */
+
+	pb = strrchr(fb, '/');
+	pb = (pb ? pb + 1 : fb) + 3; /* skip "pak" */
+
+	return atoi(pa) - atoi(pb);
+}
+
 static void
 FS_AddDirToSearchPath(char *dir, qboolean create) {
 	char *file;
@@ -1826,7 +1846,6 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 	int nfiles;
 	fsPack_t *pack = NULL;
 	fsSearchPath_t *search;
-	qboolean nextpak;
 	size_t len = strlen(dir);
 
 	// The directory must not end with an /. It would
@@ -1854,47 +1873,85 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 	// Numbered paks contain the official game data, they
 	// need to be added first and are marked protected.
-	// Files from protected paks are never offered for
-	// download.
-	for (i = 0; i < ARRLEN(fs_packtypes); i++)
+	// Files from protected paks are never offered for download.
+	//
+	// Scan-first approach: discover which pak files actually exist on disk
+	// with a single opendir() per pak type, then only open the ones found.
+	// This avoids up to MAX_PAKS * num_packtypes blind fopen() probes, which
+	// is critical on Dreamcast where each failed probe over dcload/netfs costs
+	// a full network timeout. On PC it also reduces startup syscall overhead.
 	{
-		for (j = 0; j < MAX_PAKS; j++)
+		char **existing[ARRLEN(fs_packtypes)] = {0};
+		int    nexisting[ARRLEN(fs_packtypes)] = {0};
+
+		// Phase 1: scan directory once per pak extension.
+		for (i = 0; i < ARRLEN(fs_packtypes); i++)
 		{
-			Com_sprintf(path, sizeof(path), "%s/pak%d.%s", dir, j, fs_packtypes[i].suffix);
+			Com_sprintf(path, sizeof(path), "%s/*.%s", dir, fs_packtypes[i].suffix);
+			existing[i]  = FS_ListFiles(path, &nexisting[i], 0, 0);
+		}
 
-			switch (fs_packtypes[i].format)
-			{
-				case PAK:
-					pack = FS_LoadPAK(path);
-
-					if (pack)
-					{
-						pack->isProtectedPak = true;
-					}
-
-					break;
-				case PK3:
-					pack = FS_LoadPK3(path);
-
-					if (pack)
-					{
-						pack->isProtectedPak = false;
-					}
-
-					break;
-			}
-
-			if (pack == NULL)
+		// Phase 2: sort found files by pak number, then process only
+		// existing ones. Order must be preserved: pak1 overrides pak0, etc.
+		for (i = 0; i < ARRLEN(fs_packtypes); i++)
+		{
+			if (!existing[i])
 			{
 				continue;
 			}
 
-			FS_SortPack(pack);
+			qsort(existing[i], nexisting[i] - 1, sizeof(char *), pak_sort_cmp);
 
-			search = Z_Malloc(sizeof(fsSearchPath_t));
-			search->pack = pack;
-			search->next = fs_searchPaths;
-			fs_searchPaths = search;
+			for (k = 0; k < nexisting[i] - 1; k++)
+			{
+				const char *file_part = strrchr(existing[i][k], '/');
+				file_part = file_part ? file_part + 1 : existing[i][k];
+
+				Com_sprintf(path, sizeof(path), "%s/%s", dir, file_part);
+
+				switch (fs_packtypes[i].format)
+				{
+					case PAK:
+						pack = FS_LoadPAK(path);
+
+						if (pack)
+						{
+							pack->isProtectedPak = true;
+						}
+
+						break;
+					case PK3:
+						pack = FS_LoadPK3(path);
+
+						if (pack)
+						{
+							pack->isProtectedPak = false;
+						}
+
+						break;
+				}
+
+				if (pack == NULL)
+				{
+					continue;
+				}
+
+				FS_SortPack(pack);
+
+				search = Z_Malloc(sizeof(fsSearchPath_t));
+				search->pack = pack;
+				search->next = fs_searchPaths;
+				fs_searchPaths = search;
+			}
+		}
+
+		// Phase 3: release the scan lists.
+		for (i = 0; i < ARRLEN(fs_packtypes); i++)
+		{
+			if (existing[i])
+			{
+				FS_FreeList(existing[i], nexisting[i]);
+			}
 		}
 	}
 
@@ -1915,33 +1972,19 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 		for (j = 0; j < nfiles - 1; j++)
 		{
-			// Sort out numbered paks. This is as inefficient as
-			// it can be, but it doesn't matter. This is done only
-			// once at client or game startup.
-			nextpak = false;
+			// Skip numbered paks (already handled above).
+			char *file_part = strrchr(list[j], '/');
+			file_part = file_part ? file_part + 1 : list[j];
 
-			for (k = 0; k < MAX_PAKS; k++)
+			if (strncmp(file_part, "pak", 3) == 0)
 			{
-				// basename() may alter the given string.
-				// We need to work around that...
-				char *file_part = strrchr(list[j], '/');
-				if (file_part)
-					file_part++;
-				else
-					file_part = list[j];
-
-				Com_sprintf(path, sizeof(path), "pak%d.%s", k, fs_packtypes[i].suffix);
-
-				if (Q_strcasecmp(path, file_part) == 0)
+				const char *num_start = file_part + 3;
+				char *end;
+				long num = strtol(num_start, &end, 10);
+				if (end > num_start && *end == '.' && num >= 0 && num < MAX_PAKS)
 				{
-					nextpak = true;
-					break;
+					continue;
 				}
-			}
-
-			if (nextpak)
-			{
-				continue;
 			}
 
 			switch (fs_packtypes[i].format)
