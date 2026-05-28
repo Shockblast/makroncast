@@ -82,6 +82,8 @@ typedef struct
 
 	int			serverframe; /* if not current, this ent isn't in the frame */
 
+	int			serverframe_created; /* set any time the client ent is initialized */
+
 	int			trailcount;	 /* for diminishing grenade trails */
 	vec3_t		lerp_origin; /* for trails (variable hz) */
 
