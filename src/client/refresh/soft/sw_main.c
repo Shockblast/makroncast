@@ -175,16 +175,11 @@ float	da_time1, da_time2, dp_time1, dp_time2, db_time1, db_time2, rw_time1, rw_t
 float	se_time1, se_time2, de_time1, de_time2;
 
 
-cvar_t			*r_lefthand;
-cvar_t			*r_gunfov;
-cvar_t			*r_farsee;
-cvar_t			*r_lightmap;
 cvar_t			*r_colorlight;
 static cvar_t	*sw_aliasstats;
 cvar_t			*sw_clearcolor;
 cvar_t			*sw_drawflat;
 cvar_t			*sw_draworder;
-static cvar_t	*r_mode;
 cvar_t  		*sw_stipplealpha;
 cvar_t			*sw_surfcacheoverride;
 cvar_t			*sw_waterwarp;
@@ -192,35 +187,8 @@ static cvar_t	*sw_overbrightbits;
 cvar_t		*sw_lighting_quality; // 0: Classic, 1: Interpolated
 cvar_t			*sw_custom_particles;
 cvar_t			*sw_texture_filtering;
-
-cvar_t			*r_retexturing;
-cvar_t			*r_scale8bittextures;
 cvar_t			*sw_gunzposition;
-cvar_t			*r_validation;
-
-
-cvar_t			*r_drawworld;
-static cvar_t	*r_drawentities;
 static cvar_t	*r_dspeeds;
-cvar_t			*r_fullbright;
-cvar_t			*r_lerpmodels;
-static cvar_t	*r_novis;
-cvar_t			*r_modulate;
-static cvar_t	*r_vsync;
-static cvar_t	*r_customwidth;
-static cvar_t	*r_customheight;
-
-static cvar_t	*r_speeds;
-cvar_t			*r_lightlevel;	//FIXME HACK
-cvar_t			*r_fixsurfsky;
-
-static cvar_t	*vid_fullscreen;
-static cvar_t	*vid_gamma;
-cvar_t			*vid_smooth;
-
-static cvar_t	*r_lockpvs;
-static cvar_t	*r_palettedtexture;
-cvar_t			*r_cull;
 
 // sw_vars.c
 
@@ -425,6 +393,9 @@ void R_ImageList_f(void);
 static void
 R_RegisterVariables (void)
 {
+	/* Register shared cvars + commands first */
+	R_RegisterShared ();
+
 	sw_aliasstats =			ri.Cvar_Get("sw_polymodelstats", "0", 0);
 	sw_clearcolor =			ri.Cvar_Get("sw_clearcolor", "2", 0);
 	sw_drawflat =			ri.Cvar_Get("sw_drawflat", "0", 0);
@@ -444,45 +415,13 @@ R_RegisterVariables (void)
 	sw_scale =				ri.Cvar_Get("sw_scale", "0", CVAR_ARCHIVE); // 0 = auto
 	r_colorlight =			ri.Cvar_Get("sw_colorlight", "0", CVAR_ARCHIVE);
 
-	r_lefthand =			ri.Cvar_Get("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE);
-	r_retexturing =			ri.Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
-	r_scale8bittextures =	ri.Cvar_Get("r_scale8bittextures", "0", CVAR_ARCHIVE);
-	r_validation =			ri.Cvar_Get("r_validation", "0", CVAR_ARCHIVE);
-	r_mode =				ri.Cvar_Get("r_mode", "0", CVAR_ARCHIVE);
-	r_gunfov =				ri.Cvar_Get("r_gunfov", "90", CVAR_ARCHIVE);
-	r_farsee =				ri.Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
-	r_lightmap =			ri.Cvar_Get("r_lightmap", "0", 0);
-	r_speeds =				ri.Cvar_Get("r_speeds", "0", 0);
-	r_fullbright =			ri.Cvar_Get("r_fullbright", "0", 0);
-	r_drawentities =		ri.Cvar_Get("r_drawentities", "1", 0);
-	r_drawworld =			ri.Cvar_Get("r_drawworld", "1", 0);
 	r_dspeeds =				ri.Cvar_Get("r_dspeeds", "0", 0);
-	r_lightlevel =			ri.Cvar_Get("r_lightlevel", "0", 0);
-	r_lerpmodels =			ri.Cvar_Get("r_lerpmodels", "1", 0);
-	r_novis =				ri.Cvar_Get("r_novis", "0", 0);
-	r_modulate =			ri.Cvar_Get("r_modulate", "1", CVAR_ARCHIVE);
-	r_vsync =				ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
-	r_customwidth =			ri.Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
-	r_customheight =		ri.Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
-	r_fixsurfsky =			ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
-	r_palettedtexture =		ri.Cvar_Get("r_palettedtextures", "1", 0);
-	r_cull =				ri.Cvar_Get("r_cull", "1", 0);
-
-	vid_fullscreen =		ri.Cvar_Get( "vid_fullscreen", "0", CVAR_ARCHIVE);
-	vid_gamma =				ri.Cvar_Get( "vid_gamma", "1.0", CVAR_ARCHIVE);
-	vid_smooth =			ri.Cvar_Get( "vid_smooth", "0", CVAR_ARCHIVE);
-
-	ri.Cmd_AddCommand("modellist", Mod_Modellist_f);
-	ri.Cmd_AddCommand("screenshot", R_ScreenShot);
-	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
 
 	// Default to Fast Blit (No Read-Back)
 
 	r_mode->modified = true; // force us to do mode specific stuff later
 	vid_gamma->modified = true; // force us to rebuild the gamma table later
 	sw_overbrightbits->modified = true; // force us to rebuild palette later
-
-	r_lockpvs = ri.Cvar_Get ("r_lockpvs", "0", 0);
 }
 
 static void

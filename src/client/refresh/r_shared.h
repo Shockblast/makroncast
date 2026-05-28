@@ -426,6 +426,36 @@ extern int r_framecount;
 extern int r_visframecount;
 extern cvar_t *r_modulate;
 
+/* =========== Shared cvar declarations (r_cvar.c) =========== */
+
+extern cvar_t *r_lefthand;
+extern cvar_t *r_gunfov;
+extern cvar_t *r_farsee;
+extern cvar_t *r_fullbright;
+extern cvar_t *r_drawentities;
+extern cvar_t *r_drawworld;
+extern cvar_t *r_novis;
+extern cvar_t *r_lerpmodels;
+extern cvar_t *r_speeds;
+extern cvar_t *r_lightlevel;
+extern cvar_t *r_mode;
+extern cvar_t *r_lightmap;
+extern cvar_t *r_cull;
+extern cvar_t *r_fixsurfsky;
+extern cvar_t *r_retexturing;
+extern cvar_t *r_validation;
+extern cvar_t *r_scale8bittextures;
+extern cvar_t *r_vsync;
+extern cvar_t *r_customwidth;
+extern cvar_t *r_customheight;
+extern cvar_t *r_palettedtexture;
+extern cvar_t *vid_fullscreen;
+extern cvar_t *vid_gamma;
+extern cvar_t *vid_smooth;
+extern cvar_t *r_lockpvs;
+
+void R_RegisterShared(void);
+
 /* Shared sky logic */
 extern float skyrotate;
 extern vec3_t skyaxis;

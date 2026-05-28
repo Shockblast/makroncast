@@ -46,8 +46,6 @@ void Bridge_CPU_FlushCache(void *addr, size_t size)
 	dcache_flush_range((uint32_t)addr, size);
 }
 
-
-
 /*
  * Bridge_CPU_Memset (Optimized for SH4)
  */

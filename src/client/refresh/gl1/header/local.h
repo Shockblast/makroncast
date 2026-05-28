@@ -155,22 +155,15 @@ extern int gl_filter_min, gl_filter_max;
 
 extern qboolean IsHighDPIaware;
 
+/* GL-specific cvars */
 extern cvar_t *r_norefresh;
-extern cvar_t *gl_lefthand;
-extern cvar_t *r_gunfov;
-extern cvar_t *r_farsee;
-extern cvar_t *r_drawentities;
-extern cvar_t *r_drawworld;
-extern cvar_t *r_speeds;
-extern cvar_t *r_fullbright;
-extern cvar_t *r_novis;
-extern cvar_t *r_lerpmodels;
-extern cvar_t *r_fixsurfsky;
-
-extern cvar_t *r_lightlevel;
 extern cvar_t *gl1_overbrightbits;
 
-extern cvar_t *gl1_palettedtexture;
+/* Renamed shared cvars (defined as r_* in r_cvar.c) */
+#define gl_lefthand           r_lefthand
+#define gl_lightmap           r_lightmap
+#define gl1_palettedtexture   r_palettedtexture
+
 extern cvar_t *gl1_pointparameters;
 extern cvar_t *gl1_multitexture;
 extern cvar_t *gl1_lightmapcopies;
@@ -184,20 +177,11 @@ extern cvar_t *gl1_particle_att_b;
 extern cvar_t *gl1_particle_att_c;
 extern cvar_t *gl1_particle_square;
 
-extern cvar_t *r_mode;
-extern cvar_t *r_customwidth;
-extern cvar_t *r_customheight;
-
-extern cvar_t *r_retexturing;
-extern cvar_t *r_scale8bittextures;
-extern cvar_t *r_validation;
-
 extern cvar_t *gl_nolerp_list;
 extern cvar_t *r_lerp_list;
 extern cvar_t *r_2D_unfiltered;
 extern cvar_t *r_videos_unfiltered;
 
-extern cvar_t *gl_lightmap;
 extern cvar_t *gl_shadows;
 extern cvar_t *gl1_stencilshadow;
 extern cvar_t *gl1_dynamic;
@@ -210,20 +194,14 @@ extern cvar_t *gl_finish;
 extern cvar_t *gl1_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
-extern cvar_t *r_cull;
-extern cvar_t *r_cull_epsilon;      // Frustum culling epsilon
-extern cvar_t *r_backface_epsilon;  // Backface culling epsilon
 extern cvar_t *gl_polyblend;
 extern cvar_t *gl1_flashblend;
-extern cvar_t *r_modulate;
 extern cvar_t *gl_drawbuffer;
-extern cvar_t *r_vsync;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;
 extern cvar_t *gl1_texturealphamode;
 extern cvar_t *gl1_texturesolidmode;
 extern cvar_t *gl1_saturatelighting;
-extern cvar_t *r_lockpvs;
 extern cvar_t *gl_msaa_samples;
 extern cvar_t *gl1_stereo;
 extern cvar_t *gl1_stereo_separation;
@@ -231,9 +209,6 @@ extern cvar_t *gl1_stereo_anaglyph_colors;
 extern cvar_t *gl1_stereo_convergence;
 extern cvar_t *gl1_znear;
 extern cvar_t *gl1_waterwarp;
-extern cvar_t *vid_fullscreen;
-extern cvar_t *vid_gamma;
-extern cvar_t *vid_smooth;
 
 extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;

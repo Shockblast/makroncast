@@ -41,8 +41,6 @@ void Bridge_CPU_FlushCache(void *addr, size_t size)
 	/* No-op on PC (managed by OS/HW) */
 }
 
-
-
 /*
  * Bridge_CPU_Memset
  */

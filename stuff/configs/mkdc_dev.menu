@@ -61,10 +61,7 @@ begin diagnostics
     toggle "dynamic lights"      cl_lights
     toggle "draw particles"      cl_add_particles
     blank
-    separator "culling debug"
-    range "frustum epsilon"      r_cull_epsilon 0 0.1 0.01
-    range "backface epsilon"     r_backface_epsilon 0 0.1 0.01
-    blank
+
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
     action "restart video"       "vid_restart"
