@@ -240,6 +240,7 @@ SOFT_REFRESH_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_aclip.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_alias.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_bsp.o \
+	$(MAKRONCAST_SRC)/client/refresh/soft/sw_cvar.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_draw.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_edge.o \
 	$(MAKRONCAST_SRC)/client/refresh/soft/sw_image.o \

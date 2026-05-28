@@ -5,6 +5,7 @@
  * Provides shared BSP marking and light population logic for all renderers.
  */
 
+#include <math.h>
 #include "r_shared.h"
 
 int r_dlightframecount;
@@ -39,6 +40,40 @@ void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 
 		if ((surf->flags & SURF_PLANEBACK) != sidebit)
 			continue;
+
+		/* [Makroncast Optimization: Exact Range and Projection Culling]
+		 * 1. Perpendicular Distance Check:
+		 *    If the perpendicular distance is greater than the light's radius
+		 *    minus the DLIGHT_CUTOFF threshold, it cannot possibly illuminate it.
+		 */
+		float abs_dist = (dist < 0) ? -dist : dist;
+		if (abs_dist >= light->intensity - DLIGHT_CUTOFF)
+			continue;
+
+		/* 2. Texture-Space Bounding Box Overlap Check:
+		 *    Verify if the projection of the light's sphere onto the surface's
+		 *    plane actually intersects the physical boundaries of the surface texture.
+		 */
+		mtexinfo_t *tex = surf->texinfo;
+		if (tex)
+		{
+			vec3_t impact;
+			float local[2];
+			float minlight = sqrtf(light->intensity * light->intensity - abs_dist * abs_dist);
+
+			impact[0] = light->origin[0] - surf->plane->normal[0] * dist;
+			impact[1] = light->origin[1] - surf->plane->normal[1] * dist;
+			impact[2] = light->origin[2] - surf->plane->normal[2] * dist;
+
+			local[0] = DotProduct(impact, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
+			local[1] = DotProduct(impact, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
+
+			if (local[0] + minlight < 0 || local[0] - minlight > surf->extents[0] ||
+				local[1] + minlight < 0 || local[1] - minlight > surf->extents[1])
+			{
+				continue;
+			}
+		}
 
 		if (surf->dlightframe != lightframecount)
 		{
