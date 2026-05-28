@@ -1,9 +1,12 @@
 # Breakpoints del Renderizador OpenGL (ref_gl)
 
-break R_Init
+set pagination off
+set breakpoint pending on
+
+break RI_Init
 commands
   silent
-  printf ">> ref_gl R_Init inicializado!\n"
+  printf ">> ref_gl RI_Init inicializado!\n"
   c
 end
 
@@ -14,4 +17,4 @@ commands
   c
 end
 
-printf ">> Cargado módulo gdb/gl. Breakpoints colocados en R_Init y Safe_glTexImage2D de ref_gl.\n"
+printf ">> Cargado módulo gdb/gl. Breakpoints: RI_Init, Safe_glTexImage2D.\n"

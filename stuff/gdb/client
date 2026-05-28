@@ -1,5 +1,8 @@
 # Breakpoints de inicialización del Cliente de Quake II
 
+set pagination off
+set breakpoint pending on
+
 break CL_Init
 commands
   silent
@@ -14,4 +17,4 @@ commands
   c
 end
 
-printf ">> Cargado módulo gdb/client. Breakpoints colocados en CL_Init y SCR_Init.\n"
+printf ">> Cargado módulo gdb/client. Breakpoints: CL_Init, SCR_Init.\n"

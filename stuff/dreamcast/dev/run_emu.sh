@@ -42,6 +42,20 @@ if [[ -f "$FLYCAST_BIN" ]]; then
 fi
 sleep 1
 
+# Ensure GDB port is free before launching emulator (handles stale ports after crashes)
+if command -v fuser &> /dev/null; then
+    fuser -k -n tcp "$GDB_PORT" 2>/dev/null || true
+elif command -v lsof &> /dev/null; then
+    lsof -ti :"$GDB_PORT" | xargs -r kill -9 2>/dev/null || true
+fi
+# Wait up to 10s for the port to be released (handles TIME_WAIT state after SIGKILL)
+if command -v ss &> /dev/null; then
+    for i in $(seq 1 20); do
+        ss -Htan "sport = :$GDB_PORT" 2>/dev/null | grep -q . || break
+        sleep 0.5
+    done
+fi
+
 echo "==> [Host] Launching Emulator..."
     
 # Priority 1: Custom Nitrocast

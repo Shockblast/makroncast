@@ -1,0 +1,10 @@
+# Carga todos los módulos GDB de una vez
+
+source stuff/gdb/common
+source stuff/gdb/client
+source stuff/gdb/filesystem
+source stuff/gdb/gl
+source stuff/gdb/soft
+source stuff/gdb/network
+
+printf ">> Todos los módulos GDB cargados.\n"

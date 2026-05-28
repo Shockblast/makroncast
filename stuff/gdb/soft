@@ -1,9 +1,12 @@
 # Breakpoints del Renderizador por Software (ref_soft)
 
-break R_Init
+set pagination off
+set breakpoint pending on
+
+break RE_Init
 commands
   silent
-  printf ">> ref_soft R_Init inicializado!\n"
+  printf ">> ref_soft RE_Init inicializado!\n"
   c
 end
 
@@ -14,4 +17,4 @@ commands
   c
 end
 
-printf ">> Cargado módulo gdb/soft. Breakpoints colocados en R_Init y R_DrawParticles del Software Renderer.\n"
+printf ">> Cargado módulo gdb/soft. Breakpoints: RE_Init, R_DrawParticles.\n"
