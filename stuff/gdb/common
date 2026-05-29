@@ -39,7 +39,8 @@ break Z_Free
 commands
   silent
   printf ">> Z_Free(%p)\n", $r4
-  c
+  bt 8
+  # Pausa para inspeccionar el caller (info frame, info symbol, etc.)
 end
 
 # Hunk memory allocator

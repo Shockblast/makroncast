@@ -28,6 +28,7 @@ source "$TASKS_DIR/task_run.sh"
 
 # Global flags
 FORCE=0
+FLYCAST=0
 
 # Helper for dangerous operations
 function confirm() {
@@ -52,7 +53,7 @@ function show_help {
 	echo "  build [type]      Full Dreamcast build (Binaries + Assets + CDI)"
 	echo "  dc [type]         Compile both Dreamcast binaries (GL & Soft)"
 	echo "  pc [type]         Compile both PC binaries (GL & Soft)"
-	echo "  rundc [type] [rend] Launch Dreamcast emulator (default: debug, e.g. rundc gl)"
+	echo "  rundc [type] [rend] [--flycast] Launch Dreamcast emulator (default: nitrocast, e.g. rundc gl --flycast)"
 	echo "  runpc [rend]      Run PC binary (default: gl)"
 	echo "  launcher          Compile only the Dreamcast boot loader"
 	echo "  clean [type]      Remove build artifacts"
@@ -83,10 +84,16 @@ ARGS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 		-f|--force) FORCE=1 ;;
+		--flycast) FLYCAST=1 ;;
+		--no-gdb) NOGDB=1 ;;
 		*) ARGS+=("$1") ;;
 	esac
 	shift
 done
+
+# Export global flags for downstream scripts
+export FLYCAST
+export NOGDB
 
 # Set CMD and positional arguments from the filtered list
 CMD=${ARGS[0]}

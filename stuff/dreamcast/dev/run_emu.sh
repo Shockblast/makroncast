@@ -57,10 +57,22 @@ if command -v ss &> /dev/null; then
 fi
 
 echo "==> [Host] Launching Emulator..."
+
+# Priority 0: --no-gdb flag disables GDB server (for boot testing without GDB)
+NOGDB_PARAM=""
+if [ "$NOGDB" == "1" ]; then
+    echo "  --no-gdb flag set, disabling GDB server (CDI boot only, no dcload)."
+    NOGDB_PARAM="-p"  # start immediately, no GDB wait
+fi
+
+# Priority 0: --flycast flag skips Nitrocast and goes directly to Flycast
+if [ "$FLYCAST" == "1" ]; then
+    echo "  --flycast flag set, skipping Nitrocast."
+fi
     
-# Priority 1: Custom Nitrocast
-if [ -f "$NITROCAST_BIN" ] && [ -x "$NITROCAST_BIN" ]; then
-    if [ ! -z "$MKDC_RUN_REND" ]; then
+# Priority 1: Custom Nitrocast (skipped if --flycast is set)
+if [ "$FLYCAST" != "1" ] && [ -f "$NITROCAST_BIN" ] && [ -x "$NITROCAST_BIN" ]; then
+    if [ -z "$NOGDB" ] && [ ! -z "$MKDC_RUN_REND" ]; then
         ELF_FILE="$DIR_BUILD/makroncast_dc_${MKDC_RUN_REND}_${MKDC_RUN_TYPE}.elf"
         if [ -f "$ELF_FILE" ]; then
             # Resolve the absolute path of the PC assets staging directory dynamically
@@ -77,7 +89,11 @@ if [ -f "$NITROCAST_BIN" ] && [ -x "$NITROCAST_BIN" ]; then
         fi
     fi
     echo "Using custom nitrocast: $NITROCAST_BIN"
-    "$NITROCAST_BIN" $NITROCAST_PARAM "$CDI_FILE"
+    if [ "$NOGDB" == "1" ]; then
+        "$NITROCAST_BIN" -n --ram-size=32 "$CDI_FILE"
+    else
+        "$NITROCAST_BIN" $NITROCAST_PARAM "$CDI_FILE"
+    fi
     exit 0
 fi
 
