@@ -240,7 +240,7 @@ void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
 	}
 }
 
-#include <ramcast.h>
+#include "../bridge_ram.h"
 extern uint16_t pal_rgb565[256];
 
 gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
@@ -257,7 +257,7 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 		glBindTexture(GL_TEXTURE_2D, sw_tex);
 		
 		/* Use ramcast optimized conversion */
-		Mem_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
+		Bridge_RAM_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
 		
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, sw_rgb_buffer);
 		

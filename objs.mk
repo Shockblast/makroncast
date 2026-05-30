@@ -5,18 +5,6 @@
 YQUAKE2_SRC := yquake2/src
 MAKRONCAST_SRC := src
 
-# ----------
-# Ramcast PC Support
-# ----------
-RAMCAST_PC_OBJS_ := \
-	../ramcast/src/core.o \
-	../ramcast/src/island.o \
-	../ramcast/src/managed.o \
-	../ramcast/src/stats.o \
-	../ramcast/src/audit.o \
-	../ramcast/src/entity.o \
-	../ramcast/src/asset.o
-
 # Override Configuration for Makroncast
 # Makroncast optimized headers (Include these FIRST)
 WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
@@ -60,10 +48,10 @@ WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 
 # Global header override (forces all files to use our optimized common/shared definitions)
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
-	-DIOAPI_NO_64 -Dz_off64_t=off_t
+	-DIOAPI_NO_64
 
 # Linker flags for overrides
-WRAP_LDFLAGS :=
+WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
 
 
 # Backend / Dreamcast Specific
@@ -74,7 +62,8 @@ DREAMCAST_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/os/os_misc_dc.o \
 	$(MAKRONCAST_SRC)/backends/net/net_dc.o \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_dc.o \
-	$(MAKRONCAST_SRC)/backends/input/in_dc.o
+	$(MAKRONCAST_SRC)/backends/input/in_dc.o \
+	$(MAKRONCAST_SRC)/backends/ram/ram_dc.o
 
 # Common Jobs
 COMMON_OBJS_ := \
@@ -96,6 +85,8 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tdef.o \
 	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tinfl.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
+	$(MAKRONCAST_SRC)/backends/ram/ram_main.o \
+	$(MAKRONCAST_SRC)/common/wrappers.o \
 	$(MAKRONCAST_SRC)/common/metrics.o \
 	$(YQUAKE2_SRC)/common/movemsg.o \
 	$(YQUAKE2_SRC)/common/netchan.o \
@@ -221,15 +212,13 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/snd_openal_common.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o
 
-	ifeq ($(PLATFORM), dreamcast)
-		SOUND_PLATFORM_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o
-	else
-		SOUND_PLATFORM_OBJS_ := \
-			$(MAKRONCAST_SRC)/backends/sound/snd_openal_pc.o \
-			$(MAKRONCAST_SRC)/backends/sound/snd_qal.o
-	endif
+	SOUND_DC_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o
 
-	SOUND_OBJS_ := $(SOUND_COMMON_OBJS_) $(SOUND_PLATFORM_OBJS_)
+	SOUND_PC_OBJS_ := \
+		$(MAKRONCAST_SRC)/backends/sound/snd_openal_pc.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_qal.o
+
+	SOUND_OBJS_ = $(SOUND_COMMON_OBJS_) $(SOUND_PLATFORM_OBJS_)
 else
 	SOUND_OBJS_ := \
 		$(MAKRONCAST_SRC)/backends/sound/snd_null.o
@@ -264,7 +253,8 @@ LINUX_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_pc.o \
 	$(MAKRONCAST_SRC)/backends/net/net_pc.o \
 	$(MAKRONCAST_SRC)/backends/os/os_sig_pc.o \
-	$(MAKRONCAST_SRC)/backends/cpu/cpu_pc.o
+	$(MAKRONCAST_SRC)/backends/cpu/cpu_pc.o \
+	$(MAKRONCAST_SRC)/backends/ram/ram_pc.o
 
 GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \

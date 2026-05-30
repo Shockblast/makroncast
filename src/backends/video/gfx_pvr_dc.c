@@ -3,8 +3,10 @@
 #include <GL/glu.h>
 #include <GL/glkos.h>
 #include <GL/glext.h>
-#include <ramcast.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <stdio.h>
+#include "../bridge_ram.h"
 
 /* Hold the video state (from Yamagi Quake II) */
 typedef struct {
@@ -32,12 +34,11 @@ extern void glColorTableEXT(GLenum target, GLenum internalFormat, GLsizei width,
  * Dreamcast GLDC implementation of the GFX Bridge 
  */
 
-#include <dc/pvr.h>
-
 extern uint16_t pal_rgb565[256];
 static int pvr_tex_w, pvr_tex_h;
 static void *pvr_tex_ptr = NULL;
 static int pvr_pages_allocated = 0;
+static qboolean gl_initialized = false;
 
 void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
 	pvr_tex_w = 512; // Power of two
@@ -50,15 +51,20 @@ void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
 
 	pvr_pages_allocated = 1; // Double buffering managed by caller or bridge?
 	
-	if (pvr_tex_ptr) pvr_mem_free(pvr_tex_ptr);
+	if (pvr_tex_ptr) free(pvr_tex_ptr);
 	
-	pvr_tex_ptr = pvr_mem_malloc(pvr_tex_w * pvr_tex_h * 2 * pvr_pages_allocated);
+	// TODO: Allocate from PVR memory (via pvr_mem_malloc) to leverage SH-4 Store Queue
+	// optimization in Mem_Upload8to16. Currently blocked because GLdc's _glInitTextures()
+	// consumes all free PVR memory during glKosInitEx, leaving none for this staging buffer.
+	// Potential solutions: reserve PVR memory in SDL2 before glKosInitEx, or use ramcast to
+	// manage PVR allocations cooperatively with GLdc.
+	pvr_tex_ptr = malloc(pvr_tex_w * pvr_tex_h * 2 * pvr_pages_allocated);
 	return pvr_tex_ptr;
 }
 
 void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
 	if (pvr_tex_ptr) {
-		pvr_mem_free(pvr_tex_ptr);
+		free(pvr_tex_ptr);
 		pvr_tex_ptr = NULL;
 	}
 }
@@ -66,19 +72,17 @@ void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
 qboolean Bridge_GFX_Init(void) {
 	Sys_DebugPrintf("GFX: Initializing Dreamcast GLDC Backend...\n");
 	
-	GLdcConfig config;
-	glKosInitConfig(&config);
-
-	config.texture_twiddle = GL_FALSE;           // Disabled to fix UV scrambling
-	config.internal_palette_format = GL_RGBA8;   // Match engine data for consistency
-	config.autosort_enabled = GL_FALSE;          // We use standard GL depth sorting
-
-	glKosInitEx(&config);
+	// GLdc is already initialized and configured by SDL_GL_CreateContext
+	// with the correct options (autosort_enabled = GL_FALSE, internal_palette_format = GL_RGBA8).
+	// Re-initializing it here by shutting it down would crash SDL2's context!
+	
+	gl_initialized = true;
 	return true;
 }
 
 void Bridge_GFX_Shutdown(void) {
 	Sys_DebugPrintf("GFX: Shutting down GLDC Backend.\n");
+	gl_initialized = false;
 	glKosShutdown();
 }
 
@@ -155,12 +159,7 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 
 		glBindTexture(GL_TEXTURE_2D, sw_tex);
 		
-		/* 
-		 * SH-4 Store Queue Optimization:
-		 * We use ramcast to upload directly to the pre-allocated PVR buffer 
-		 * and then tell GLDC to use that pointer.
-		 */
-		Mem_Upload8to16(pvr_tex_ptr, data, w, h, pvr_tex_w, pal_rgb565);
+		Bridge_RAM_Upload8to16(pvr_tex_ptr, data, w, h, pvr_tex_w, pal_rgb565);
 		
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pvr_tex_ptr);
 		
@@ -198,6 +197,10 @@ void Bridge_GFX_SetPalette(const uint32_t *pal256) {
 	 * GLdc handles the PVR palette RAM upload via glColorTableEXT.
 	 * We use GL_SHARED_TEXTURE_PALETTE_8_KOS to target the 256-color palette bank.
 	 */
+	if (!gl_initialized) {
+		return;
+	}
+
 	glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_8_KOS, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal256);
 }
 

@@ -27,7 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#ifndef PLATFORM_PC
+
+#ifdef PLATFORM_DC
 #include <kos.h>
 #include <dc/fmath.h>
 #include <dc/matrix.h>

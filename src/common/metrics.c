@@ -7,7 +7,7 @@
  * Provides real-time instrumentation for frame profiling and resource usage.
  */
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 #include <kos.h>
 #endif
 
@@ -59,7 +59,7 @@ void Metrics_Init(void) {
 	stack_ptr = 0;
 	num_metrics_display = 0;
 
-	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "1", 0);
+	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "0", 0);
 	cl_stats_mem = Cvar_Get("cl_stats_mem", "0", 0);
 	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);

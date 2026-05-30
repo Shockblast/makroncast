@@ -425,9 +425,9 @@ R_DrawSpanlet33Stipple(const int *r_turb_turb)
 
 		while ( s_spanletvars.spancount > 0 )
 		{
-			unsigned btemp;
 			unsigned s = s_spanletvars.s >> SHIFT16XYZ;
 			unsigned t = s_spanletvars.t >> SHIFT16XYZ;
+			unsigned btemp = *( s_spanletvars.pbase + ( s ) + ( t * cachewidth ) );
 
 			if ( btemp != TRANSPARENT_COLOR )
 			{

@@ -7,12 +7,6 @@
 #include <stdio.h>
 #include "header/local.h"
 
-static cvar_t *Cvar_WeakGet(const char *name) {
-	cvar_t *c = Cvar_Get(name, NULL, 0);
-	if (!c) return Cvar_Get(name, "0", 0);
-	return c;
-}
-
 static char *UI_ArgsFrom(int start) {
 	static char buf[1024];
 	buf[0] = 0;

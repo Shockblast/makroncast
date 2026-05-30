@@ -33,7 +33,7 @@
 #include <dirent.h>
 #include <arch/arch.h>
 #include <arch/timer.h>
-#include <ramcast.h>
+#include "../bridge_ram.h"
 #include "../common/header/common.h"
 #include "../common/header/glob.h"
 #include "../common/header/memory.h"
@@ -114,12 +114,12 @@ void Bridge_Sys_Quit(void)
 
 static void Mem_DumpMap_f(void)
 {
-	Mem_DumpMap();
+	Bridge_RAM_DumpMap();
 }
 
 static void Mem_Stats_f(void)
 {
-	Mem_Stats();
+	Bridge_RAM_Stats();
 }
 
 void Bridge_Sys_Init(void)
@@ -130,7 +130,7 @@ void Bridge_Sys_Init(void)
 	Sys_SetupFPU();
 	
 	// Redirect ramcast logs to Com_Printf and add command
-	Mem_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
+	Bridge_RAM_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);

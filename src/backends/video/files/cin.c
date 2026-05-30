@@ -14,7 +14,7 @@
  * - Huffman tables in Globals Island to prevent heap fragmentation.
  */
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 #include <kos.h>
 #endif
 #include "client.h"
@@ -77,8 +77,6 @@ CINEMATIC MANAGEMENT
 void
 SCR_StopCinematic(void)
 {
-	int i;
-
 	// Sys_DebugPrintf("SCR_StopCinematic: Cleaning up (File: %p, Pic: %p)\n", cl.cinematic_file, cin.pic);
 
 	cl.cinematictime = 0; /* done */
@@ -150,7 +148,7 @@ SCR_StopCinematic(void)
 void
 SCR_FinishCinematic(void)
 {
-	char *s;
+	const char *s;
 
 	/* Dreamcast: Actually execute the nextserver command instead of just printing the cvar name.
 	   This is necessary for the cinematic loop to work. */
@@ -217,6 +215,8 @@ Huff1TableInit(void)
 	byte *tbl;
 	int numhnodes;
 
+	Metrics_Begin("Huff1TableInit");
+
 	if (!cin.hnodes1)
 	{
 		/* Use Globals island for persistent Huffman tables to avoid fragmentation (384KB total) */
@@ -227,6 +227,7 @@ Huff1TableInit(void)
 	if (!cin.hnodes1 || !cin.huff_lut1)
 	{
 		Com_Printf("CRITICAL ERROR: Huffman table allocation from Globals failed!\n");
+		Metrics_End();
 		return;
 	}
 
@@ -236,13 +237,14 @@ Huff1TableInit(void)
 
 	/* Read the entire 64k table at once to heap to avoid stack issues */
 	tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
-	if (!tbl) return;
+	if (!tbl) { Metrics_End(); return; }
 	
 	int r = FS_Read(tbl, 65536, cl.cinematic_file);
 	if (r < 65536)
 	{
 		Com_Printf("Huff1TableInit: Error reading Huffman table (read %d/65536)\n", r);
 		Z_Free(tbl);
+		Metrics_End();
 		return;
 	}
 
@@ -304,6 +306,7 @@ Huff1TableInit(void)
 	}
 
 	Z_Free(tbl);
+	Metrics_End();
 }
 
 static cblock_t
@@ -319,6 +322,8 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	short *hnodesbase;
 	unsigned short *lut;
 	int prev_sym = 0;
+
+	Metrics_Begin("Huff1Decompress");
 
 	/* get decompressed count */
 	count = in.data[0] + (in.data[1] << 8) + (in.data[2] << 16) + (in.data[3] << 24);
@@ -398,6 +403,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	}
 
 	out.count = out_p - out.data;
+	Metrics_End();
 	return out;
 }
 
@@ -429,11 +435,14 @@ SCR_ReadNextFrame(byte *target_buffer)
 	// Buffers reserved for CIN audio (16KB per buffer is enough for 1 frame)
 	samples = cin.samples_buffer + (buf_idx * 16384); 
 
+	Metrics_Begin("SCR_ReadNextFrame");
+
 	/* read the next frame header (command + size/palette_start) in one go */
 	int header[2];
 	r = FS_Read(header, 8, cl.cinematic_file);
 	if (r < 4)
 	{
+		Metrics_End();
 		return NULL;
 	}
 
@@ -441,6 +450,7 @@ SCR_ReadNextFrame(byte *target_buffer)
 
 	if (command == 2)
 	{
+		Metrics_End();
 		return NULL;  /* last frame marker */
 	}
 
@@ -487,9 +497,12 @@ SCR_ReadNextFrame(byte *target_buffer)
 	}
 
 	/* Read compressed data and sound samples in one go to reduce seeks */
+	Metrics_Begin("SCR_CIN_IO");
 	FS_Read(compressed, size + sound_size, cl.cinematic_file);
+	Metrics_End();
 	Mem_Copy(samples, compressed + size, sound_size);
 
+	Metrics_Begin("SCR_CIN_AudioProcess");
 	if (cin.s_width == 2)
 	{
 		for (r = 0; r < count * cin.s_channels; r++)
@@ -500,15 +513,19 @@ SCR_ReadNextFrame(byte *target_buffer)
 
 	S_RawSamples(count, cin.s_rate, cin.s_width, cin.s_channels,
 			samples, Cvar_VariableValue("s_volume"));
+	Metrics_End();
 
 	in.data = compressed;
 	in.count = size;
 
+	Metrics_Begin("SCR_CIN_HuffDecomp");
 	huf1 = Huff1Decompress(in, target_buffer, cin.width * cin.height);
+	Metrics_End();
 
 	pic = huf1.data;
 	cl.cinematicframe++;
 
+	Metrics_End();
 	return pic;
 }
 

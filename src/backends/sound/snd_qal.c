@@ -34,7 +34,7 @@
 
 #include <AL/al.h>
 #include <AL/alc.h>
-#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
+#if !defined(PLATFORM_DC) && !defined(NO_ALEXT)
 #include <AL/alext.h>
 #endif
 
@@ -226,7 +226,7 @@ void AL_SoundInfo()
 qboolean
 AL_RecoverLostDevice()
 {
-#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
+#if !defined(PLATFORM_DC) && !defined(NO_ALEXT)
 	static int discoCount = 0;
 
 	if (!hasAlcExtDisconnect)

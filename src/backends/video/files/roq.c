@@ -8,7 +8,7 @@
  * custom PVR and AICA integration.
  */
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 #include <kos.h>
 #include <dc/pvr.h>
 #include <dc/sq.h>
@@ -25,9 +25,13 @@
 extern cvar_t *vid_renderer;
 extern int abort_cinematic;
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 static pvr_ptr_t roq_textures[2] = {0, 0};
 #endif
+int roq_free_texture() { return 1; }
+int roq_free_audio() { return 1; }
+
+#ifdef PLATFORM_DC
 static int roq_current_frame = 0;
 static float roq_video_delay;
 static int roq_frame_count = 0;
@@ -42,7 +46,6 @@ static int cl_roq_quit_cb() {
 	IN_Update();
 	if (abort_cinematic < INT_MAX) return 1;
 
-#ifndef PLATFORM_PC
 	if (cls.key_dest == key_menu || cls.key_dest == key_console) {
 		extern void SCR_UpdateScreen(void);
 		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
@@ -53,15 +56,11 @@ static int cl_roq_quit_cb() {
 		}
 		roq_frame_count = 0;
 	}
-#endif
 	return 0;
 }
 
-int roq_free_texture() { return 1; }
-int roq_free_audio() { return 1; }
-
 static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stride, int tex_height) {
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	if (roq_frame_count == 0) {
 		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 	}
@@ -144,9 +143,10 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	}
 	return ROQ_SUCCESS;
 }
+#endif
 
 qboolean SCR_PlayRoq(const char *arg, const char *dot) {
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	char roq_name[MAX_OSPATH];
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);

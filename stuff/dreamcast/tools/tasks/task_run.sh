@@ -93,7 +93,6 @@ function task_debug {
 		-ex "set arch sh4" \
 		-ex "set endian little" \
 		-ex "set can-use-hw-watchpoints 0" \
-		-ex "source stuff/gdb/common" \
 		-ex "target remote $GDB_HOST:$GDB_PORT" \
 		"$ELF"
 }

@@ -548,37 +548,18 @@ AL_ApplyReverb(void)
 	average /= 5;
 
 	if (average < 100)
-	{
 		AL_SetReverb(41);
-	}
-
-	if (average >= 100 && average < 200)
-	{
+	else if (average < 200)
 		AL_SetReverb(26);
-	}
-
-	if (average >= 200 && average < 330)
-	{
+	else if (average < 330)
 		AL_SetReverb(5);
-	}
-
-	if (average >= 330 && average < 450)
-	{
+	else if (average < 450)
 		AL_SetReverb(12);
-	}
-
-	if (average >= 450 && average < 650)
-	{
+	else if (average < 650)
 		AL_SetReverb(18);
-	}
-
-	if (average >= 650)
-	{
+	else
 		AL_SetReverb(17);
-	}
 }
-#else
-static void AL_ApplyReverb(void) {}
 #endif
 
 /*
@@ -1276,10 +1257,10 @@ AL_InitStreamSource()
 	qalSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
 }
 
+#ifdef USE_QAL_EFX
 static qboolean
 AL_Efx_Enabled()
 {
-#ifdef USE_QAL_EFX
 	if (qalAuxiliaryEffectSloti &&
 		qalDeleteAuxiliaryEffectSlots &&
 		qalDeleteEffects &&
@@ -1292,9 +1273,9 @@ AL_Efx_Enabled()
 		qalGenEffects &&
 		qalGenFilters)
 		return true;
-#endif
 	return false;
 }
+#endif
 
 /*
  * Set up the underwater filter

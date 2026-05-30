@@ -5,6 +5,7 @@
 /* Internal SDL State */
 static SDL_Joystick *joystick = NULL;
 static input_state_t current_state;
+static Uint8 prev_hat_state[2] = {SDL_HAT_CENTERED, SDL_HAT_CENTERED};
 
 static qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 {
@@ -195,6 +196,28 @@ void Bridge_In_Update(void)
 			case SDL_JOYAXISMOTION:
 				if (event.jaxis.axis == 0) current_state.joy_x = event.jaxis.value / 256;
 				if (event.jaxis.axis == 1) current_state.joy_y = event.jaxis.value / 256;
+				break;
+			case SDL_JOYHATMOTION:
+				{
+					Uint8 hat = event.jhat.hat;
+					Uint8 new_state = event.jhat.value;
+					Uint8 changed;
+
+					if (hat >= 2) break;
+
+					changed = prev_hat_state[hat] ^ new_state;
+
+					if (changed & SDL_HAT_UP)
+						Key_Event(K_DPAD_UP, (new_state & SDL_HAT_UP) != 0, Sys_Milliseconds());
+					if (changed & SDL_HAT_DOWN)
+						Key_Event(K_DPAD_DOWN, (new_state & SDL_HAT_DOWN) != 0, Sys_Milliseconds());
+					if (changed & SDL_HAT_LEFT)
+						Key_Event(K_DPAD_LEFT, (new_state & SDL_HAT_LEFT) != 0, Sys_Milliseconds());
+					if (changed & SDL_HAT_RIGHT)
+						Key_Event(K_DPAD_RIGHT, (new_state & SDL_HAT_RIGHT) != 0, Sys_Milliseconds());
+
+					prev_hat_state[hat] = new_state;
+				}
 				break;
 			case SDL_JOYBUTTONDOWN:
 				Key_Event(K_JOY_FIRST_BTN + event.jbutton.button, true, Sys_Milliseconds());

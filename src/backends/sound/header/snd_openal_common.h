@@ -12,7 +12,7 @@
  * Macro Abstraction: AL vs QAL
  * This allows common code to use al* functions while PC uses qal* pointers.
  */
-#if !defined(__dreamcast__) && !defined(__sh__)
+#if !defined(PLATFORM_DC)
 	#include "qal.h"
 	#define alGenSources qalGenSources
 	#define alDeleteSources qalDeleteSources

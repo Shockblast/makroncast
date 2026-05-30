@@ -143,51 +143,22 @@ main(int argc, char **argv)
 			__func__, strerror(errno));
 	}
 
-	// Initialize ramcast memory system (Software/PC mode)
+	// Initialize bridge RAM backend (Software/PC mode)
 #ifndef PC_RAM_MB
 #define PC_RAM_MB 1024
 #endif
-	Mem_Init(MEM_MB(PC_RAM_MB));
-
+	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
-	size_t sys_size, globals_size, heap_size, hunk_size;
 
-	if (total_ram >= MEM_MB(512)) {
-		Sys_DebugPrintf("RAMCAST: PC Architecture detected. Using 'Ultra Detail' memory profile.\n");
-		sys_size = MEM_MB(4);
-		globals_size = MEM_MB(16);
-		heap_size = MEM_MB(128);
-		hunk_size = MEM_MB(256);
-	} else if (total_ram >= MEM_MB(256)) {
-		Sys_DebugPrintf("RAMCAST: PC Architecture detected. Using 'Medium Detail' memory profile.\n");
-		sys_size = MEM_MB(4);
-		globals_size = MEM_MB(16);
-		heap_size = MEM_MB(64);
-		hunk_size = MEM_MB(128);
-	} else {
-		Sys_DebugPrintf("RAMCAST: PC Architecture detected. Using 'Low Detail' memory profile.\n");
-		sys_size = MEM_MB(2);
-		globals_size = MEM_MB(8);
-		heap_size = MEM_MB(16);
-		hunk_size = MEM_MB(32);
+	if (Bridge_RAM_InitIslands(total_ram) != 0) {
+		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
+		return -1;
 	}
 
-	/* --- LAYER 1: CRITICAL SYSTEM --- */
-	sys_island = Mem_CreateIsland("SystemPool", sys_size, TAG_SYSTEM, ISL_STATIC);
-
-	/* --- LAYER 2: PERSISTENT GLOBALS --- */
-	globals_island = Mem_CreateIsland("GlobalPersist", globals_size, TAG_GLOBALS, ISL_STATIC);
-
-	/* --- LAYER 3: MANAGED HEAP (ZONE) --- */
-	Mem_InitManagedHeap(heap_size);
-
-	/* --- LAYER 4: THE HUNK (Level Data) --- */
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", hunk_size, TAG_MAP, ISL_TRANSIENT);
-
 	Sys_DebugPrintf("DEBUG: Memory Islands Initialized (PC):\n");
-	Sys_DebugPrintf("  SystemPool:    %p (%zu MB)\n", sys_island, sys_size / MEM_MB(1));
-	Sys_DebugPrintf("  GlobalPersist: %p (%zu MB)\n", globals_island, globals_size / MEM_MB(1));
-	Sys_DebugPrintf("  HunkPool:      %p (%zu MB)\n", hunk_island, hunk_size / MEM_MB(1));
+	Sys_DebugPrintf("  SystemPool:    %p\n", sys_island);
+	Sys_DebugPrintf("  GlobalPersist: %p\n", globals_island);
+	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
 
 	// Initialize the game.
 	// Never returns.

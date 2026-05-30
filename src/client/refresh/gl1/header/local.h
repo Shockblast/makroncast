@@ -54,6 +54,25 @@ void qGL_ClearTextureMap(void);
 #define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
 #endif
 
+#ifdef DC_GLDC
+#ifndef GL_TEXTURE_TWIDDLE_KOS
+#define GL_TEXTURE_TWIDDLE_KOS 0xEF51
+#endif
+static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels) {
+	if (level == 0) {
+		if (width != height) {
+			glDisable(GL_TEXTURE_TWIDDLE_KOS);
+		} else {
+			glEnable(GL_TEXTURE_TWIDDLE_KOS);
+		}
+	}
+
+	glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
+}
+#define glTexImage2D Safe_glTexImage2D
+#endif
+
+
 extern cvar_t *gl1_minlight;
 
 void RI_PlatformBeginFrame(void);

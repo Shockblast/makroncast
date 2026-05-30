@@ -34,12 +34,6 @@
 
 /* Global Memory Islands are now defined in common/memory.c */
 
-// [DC] Game Thread attributes
-typedef struct {
-	int argc;
-	char **argv;
-} game_args_t;
-
 void Sys_DebugPrintf(const char *fmt, ...);
 extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
@@ -79,7 +73,7 @@ extern uint32_t _arch_mem_top; /* From KOS arch.h */
     
     INIT_MAPLE_ALL     (All Maple Drivers)
     INIT_DEFAULT_ARCH  (INIT_MAPLE_ALL | INIT_CDROM)
-*/
+ */
 
 KOS_INIT_FLAGS(
 	INIT_IRQ |
@@ -89,156 +83,71 @@ KOS_INIT_FLAGS(
 	INIT_CONTROLLER
 );
 
-// Safety handler: executed whenever the program terminates (exit or return)
-void halt_execution(void) {
+static void halt_execution(void) {
 	Sys_DebugPrintf("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
 	while(1) { timer_spin_sleep(1000); }
 }
 
-static void *game_thread(void *param) {
-	game_args_t *args = (game_args_t *)param;
-
-	Sys_DebugPrintf("DEBUG: Starting game_thread. Calling Qcommon_Init...\n");
-	Sys_DebugPrintf("DEBUG: Address of Qcommon_Init: %p\n", Qcommon_Init);
-	
-	// Setup FPU for optimized performance on Dreamcast
-	Sys_SetupFPU();
-
-	// Initialize the game (never returns)
-	Qcommon_Init(args->argc, args->argv);
-	Sys_DebugPrintf("DEBUG: Qcommon_Init returned unexpectedly. The game has finished or crashed.\n");
-	return NULL;
-}
-
 int main(int argc, char **argv)
 {
-	// Register stop function to prevent automatic restarts
 	atexit(halt_execution);
 
-	// Use "scif" for serial port output only if dc-load is not active (visible in emulator log).
 	dbgio_init();
 	if (!dcload_type) {
 		dbgio_dev_select("scif");
 	}
-
-	// Disable output buffer (stdout/stderr) so messages
-	// appear immediately in the SCIF console.
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
 
-	/* 0. Protect Binary and Stack regions */
-	size_t stack_size = MEM_MB(2);
-	size_t safety_margin = MEM_KB(512); // 512KB margin for KOS main thread safety.
-
-	/* --- DYNAMIC RAM DETECTION (Fase 5: RAM Architecture) --- */
+	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
 	qboolean is_32mb = (total_ram > MEM_MB(16));
 
-	// Dynamic reservation size: 2MB in 32MB mode, 512KB in 16MB mode
-	size_t kos_safe_heap_size = is_32mb ? MEM_MB(2) : MEM_KB(512);
-	void *kos_safe_heap = malloc(kos_safe_heap_size);
+	/* Reserve KOS native heap for newlib (malloc/free).
+	 * Must use __real_malloc here because ramcast isn't initialized yet;
+	 * malloc via --wrap would trigger Mem_Init with the wrong stack margin
+	 * before Bridge_RAM_SetStackSafetyMargin has a chance to run. */
+	extern void *__real_malloc(size_t);
+	size_t kos_safe_heap_size = is_32mb ? MEM_KB(256) : MEM_KB(128);
+	void *kos_safe_heap = __real_malloc(kos_safe_heap_size);
 	if (kos_safe_heap) {
-		Sys_DebugPrintf("DEBUG: Reserved %zu KB for KOS native heap at %p\n", kos_safe_heap_size / 1024, kos_safe_heap);
+		Sys_DebugPrintf("DEBUG: Reserved %zu KB for KOS native heap at %p\n",
+				kos_safe_heap_size / 1024, kos_safe_heap);
 	}
 
-	// Initialize ramcast memory system
-	Mem_SetStackSafetyMargin(safety_margin);
-	Mem_Init(0);
+	/* Initialize bridge RAM backend */
+	Bridge_RAM_SetStackSafetyMargin(MEM_KB(512));
+	Bridge_RAM_Init(0);
 
-	size_t sys_size, globals_size, heap_size, hunk_size;
-
-	if (is_32mb) {
-		Sys_DebugPrintf("RAMCAST: 32MB detected. Using 'High Detail' memory profile.\n");
-		sys_size     = MEM_KB(1024);
-		stack_size   = MEM_KB(4);
-		globals_size = MEM_MB(4);     // Optimized from 6MB
-		heap_size    = MEM_MB(8);     // Optimized from 10MB
-		hunk_size    = MEM_MB(8);     // Optimized from 10MB
-	} else {
-		Sys_DebugPrintf("RAMCAST: 16MB detected. Using 'Compatibility' memory profile.\n");
-		sys_size     = MEM_KB(256);
-		stack_size   = MEM_KB(4);
-		globals_size = MEM_MB(2);
-		heap_size    = MEM_MB(3);
-		hunk_size    = MEM_MB(5);     // Optimized from 8MB to fit perfectly in remaining pool
-	}
-
-	/* --- LAYER 1: CRITICAL SYSTEM --- */
-	sys_island = Mem_CreateIsland("SystemPool", sys_size, TAG_SYSTEM, ISL_STATIC);
-
-	/* --- LAYER 2: PROTECTED STACK --- */
-	stack_island = Mem_CreateIsland("StackPool", stack_size, RC_TAG_SYSTEM, ISL_STATIC);
-
-	/* --- LAYER 3: PERSISTENT GLOBALS --- */
-	globals_island = Mem_CreateIsland("GlobalPersist", globals_size, TAG_GLOBALS, ISL_STATIC);
-
-	/* --- LAYER 4: MANAGED HEAP (ZONE) --- */
-	Mem_InitManagedHeap(heap_size);
-
-	/* --- LAYER 5: THE HUNK (Level Data) --- */
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", hunk_size, TAG_MAP, ISL_TRANSIENT);
-
-	Sys_DebugPrintf("DEBUG: Memory Islands Adjusted for %d MB:\n", (int)(total_ram / MEM_MB(1)));
-	Sys_DebugPrintf("  SystemPool:    %p (%zu KB)\n", sys_island, sys_size / MEM_KB(1));
-	Sys_DebugPrintf("  StackPool:     %p (%zu MB)\n", stack_island, stack_size / MEM_MB(1));
-	Sys_DebugPrintf("  GlobalPersist: %p (%zu MB)\n", globals_island, globals_size / MEM_MB(1));
-	Sys_DebugPrintf("  HunkPool:      %p (%zu MB)\n", hunk_island, hunk_size / MEM_MB(1));
-
-	Sys_DebugPrintf("Islands initialized: sys=%p, stack=%p, globals=%p, hunk=%p\n", 
-			 (void*)sys_island, (void*)stack_island, (void*)globals_island, (void*)hunk_island);
-
-	/* 
-	 * Safety Padding:
-	 * Many legacy Quake II systems (like the software renderer) use 1-based 
-	 * indexing by decrementing pointers (e.g., surfaces--). We allocate 
-	 * a small padding at the start of islands to ensure these decremented 
-	 * pointers still land within safe, allocated memory.
-	 */
-	Mem_IslandAlloc(sys_island, 256);
-	Mem_IslandAlloc(hunk_island, 256);
-	
-	if (!stack_island || !sys_island || !globals_island || !hunk_island) {
+	if (Bridge_RAM_InitIslands(total_ram) != 0) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
-	
-	/* 
-	 * Stack Pointer Allocation:
-	 * We now allocate the stack buffer directly from our monitored island.
-	 */
-	void *thread_stack = Mem_IslandAlloc(stack_island, stack_size);
-	if (!thread_stack) {
-		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate stack from StackPool.\n");
-		return -1;
-	}
 
-	/* FS Cache remains in SystemPool */
-	void *fs_cache = Mem_IslandAlloc(sys_island, MEM_KB(256));
+	Sys_DebugPrintf("DEBUG: Memory Islands for %d MB:\n", (int)(total_ram / MEM_MB(1)));
+	Sys_DebugPrintf("  SystemPool:    %p\n", sys_island);
+	Sys_DebugPrintf("  GlobalPersist: %p\n", globals_island);
+	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
+
+	/* Safety padding for legacy 1-based indexing (surfaces--, etc.) */
+	Bridge_RAM_IslandAlloc(sys_island, 256);
+	Bridge_RAM_IslandAlloc(hunk_island, 256);
+
+	/* FS Cache from SystemPool */
+	void *fs_cache = Bridge_RAM_IslandAlloc(sys_island, MEM_KB(256));
 	if (!fs_cache) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;
 	}
 
-	// Force arguments for Dreamcast.
-	char *dc_argv[] = {
-		"quake2",
-		NULL
-	};
-	
-	// Count arguments dynamically to avoid errors.
-	int dc_argc = 0;
-	while(dc_argv[dc_argc]) { dc_argc++; }
+	char *dc_argv[] = { "quake2", NULL };
+	int dc_argc = 1;
 
-	Sys_DebugPrintf("DEBUG: KallistiOS initialized. SCIF output active. Starting thread...\n");
+	Sys_DebugPrintf("DEBUG: Starting Quake II on KOS main thread...\n");
 
-	//timer_spin_sleep(100); // Safe pause (busy loop) to give the emulator time to show the log
+	Sys_SetupFPU();
+	Qcommon_Init(dc_argc, dc_argv);
 
-	game_args_t args = { dc_argc, dc_argv };
-	
-	Sys_DebugPrintf("DEBUG: Running Quake II directly on the main thread (100%% immune to print deadlocks)...\n");
-	game_thread(&args);
-
-	Sys_DebugPrintf("DEBUG: Game loop returned. Main returning...\n");
 	return 0;
 }
 

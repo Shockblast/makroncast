@@ -94,6 +94,17 @@ void AL_Platform_Update(void)
 void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
 {
 	/* Used for cinematics or direct streaming */
+
+	/* Unqueue processed buffers to keep the queue from growing
+	   and to avoid leaving the source in a stale STOPPED state */
+	ALint processed;
+	alGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &processed);
+	while (processed--) {
+		ALuint old_buffer;
+		alSourceUnqueueBuffers(al_music_source, 1, &old_buffer);
+		alDeleteBuffers(1, &old_buffer);
+	}
+
 	ALuint buffer;
 	alGenBuffers(1, &buffer);
 	alBufferData(buffer, AL_Common_GetFormat(width, channels), data, samples * width * channels, rate);

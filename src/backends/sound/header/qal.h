@@ -33,7 +33,7 @@
 
  #include <AL/al.h>
  #include <AL/alc.h>
-#if !defined(__dreamcast__) && !defined(__sh__) && !defined(NO_ALEXT)
+#if !defined(PLATFORM_DC) && !defined(NO_ALEXT)
  #include <AL/alext.h>
  #include <AL/efx.h>
  #include "AL/efx-presets.h"

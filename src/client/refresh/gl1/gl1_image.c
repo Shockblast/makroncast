@@ -952,6 +952,9 @@ done:
 qboolean
 R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
+#ifdef PLATFORM_DC
+	mipmap = false;
+#endif
 	qboolean res;
 
 	if (gl_config.npottextures)
@@ -989,6 +992,9 @@ R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t t
 qboolean
 R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette)
 {
+#ifdef PLATFORM_DC
+	mipmap = false;
+#endif
 	int s = width * height;
 	qboolean has_alpha = false;
 	int scaled_width = width;
@@ -1114,7 +1120,7 @@ paletted_path:
 			return false;
 		}
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 		// Dreamcast: Ensure a palette is ALWAYS set for paletted textures.
 		extern uint32_t pal_current_rgba[256];
 		const uint32_t *active_palette = palette ? palette : pal_current_rgba;

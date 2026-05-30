@@ -126,15 +126,6 @@ cvar_t *fs_cddir;
 cvar_t *fs_gamedirvar;
 cvar_t *fs_debug;
 
-static void FS_OptimizeFile(FILE *f)
-{
-	if (f)
-	{
-		// 32KB buffer to reduce syscall/read overhead significantly
-		// Critical for Dreamcast/Flycast performance
-		setvbuf(f, NULL, _IOFBF, 32768);
-	}
-}
 
 fsHandle_t *FS_GetFileByHandle(fileHandle_t f);
 
@@ -552,8 +543,6 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 					if (handle->file)
 					{
-						FS_OptimizeFile(handle->file);
-
 						if (Metrics_Enabled())
 						{
 							uint64_t start = Sys_Microseconds();
@@ -635,8 +624,6 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 			if (handle->file)
 			{
-				FS_OptimizeFile(handle->file);
-
 				if (fs_debug->value)
 				{
 					Com_Printf("%s: '%s' (found in '%s').\n",
@@ -1136,15 +1123,12 @@ FS_Path_f(void)
 
 	Com_Printf("\n");
 
-	if (fs_handles)
+	for (i = 0; i < MAX_HANDLES; i++)
 	{
-		for (i = 0; i < MAX_HANDLES; i++)
+		handle = &fs_handles[i];
+		if (handle->file != NULL || handle->zip != NULL)
 		{
-			handle = &fs_handles[i];
-			if (handle->file != NULL || handle->zip != NULL)
-			{
-				Com_Printf("Handle %i: '%s'.\n", i + 1, handle->name);
-			}
+			Com_Printf("Handle %i: '%s'.\n", i + 1, handle->name);
 		}
 	}
 
@@ -1816,32 +1800,10 @@ FS_GetNextRawPath(const char* lastRawPath)
 	return NULL;
 }
 
-/*
- * Comparator for qsort: sorts pak file entries by their numeric index
- * (e.g. pak0, pak1, ..., pak99) so that they load in the correct order.
- */
-static int
-pak_sort_cmp(const void *a, const void *b)
-{
-	const char *fa = *(const char **)a;
-	const char *fb = *(const char **)b;
-	const char *pa, *pb;
-
-	pa = strrchr(fa, '/');
-	pa = (pa ? pa + 1 : fa) + 3; /* skip "pak" */
-
-	pb = strrchr(fb, '/');
-	pb = (pb ? pb + 1 : fb) + 3; /* skip "pak" */
-
-	return atoi(pa) - atoi(pb);
-}
-
 static void
 FS_AddDirToSearchPath(char *dir, qboolean create) {
-	char *file;
 	char **list;
 	char path[MAX_OSPATH];
-	char *tmp;
 	int i, j, k;
 	int nfiles;
 	fsPack_t *pack = NULL;
@@ -1899,8 +1861,6 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 			{
 				continue;
 			}
-
-			qsort(existing[i], nexisting[i] - 1, sizeof(char *), pak_sort_cmp);
 
 			for (k = 0; k < nexisting[i] - 1; k++)
 			{
@@ -2028,7 +1988,6 @@ FS_BuildGenericSearchPath(void)
 
 	while (search != NULL) {
 		Com_sprintf(path, sizeof(path), "%s/%s", search->path, BASEDIRNAME);
-		Sys_DebugPrintf("FS_BuildGenericSearchPath: Adding dir: %s\n", path);
 		FS_AddDirToSearchPath(path, search->create);
 
 		search = search->next;
@@ -2097,14 +2056,11 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	fs_searchPaths = FS_FreeSearchPaths(fs_searchPaths, fs_baseSearchPaths);
 
 	/* Close open files for game dir. */
-	if (fs_handles)
+	for (i = 0; i < MAX_HANDLES; i++)
 	{
-		for (i = 0; i < MAX_HANDLES; i++)
+		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
 		{
-			if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
-			{
-				FS_FCloseFile(i + 1);
-			}
+			FS_FCloseFile(i + 1);
 		}
 	}
 
@@ -2259,7 +2215,7 @@ FS_BuildRawPath(void)
 	// read from the CD.
 	if (fs_cddir->string[0] != '\0') {
 		Sys_DebugPrintf("FS_BuildRawPath: Adding cddir: %s\n", fs_cddir->string);
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 		FS_AddDirToRawPath(fs_cddir->string, false, true);
 #else
 		FS_AddDirToRawPath(fs_cddir->string, false, false);
@@ -2285,7 +2241,7 @@ FS_InitFilesystem(void)
 	Sys_GetWorkDir(workdir, sizeof(workdir));
 	fs_basedir = Cvar_Get("basedir", workdir, CVAR_NOSET);
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	// On Dreamcast, if host filesystem (/pc) is active, do not access CD-ROM to avoid GD-ROM BIOS hang.
 	if (strcmp(workdir, "/pc") == 0) {
 		fs_cddir = Cvar_Get("cddir", "", CVAR_NOSET);

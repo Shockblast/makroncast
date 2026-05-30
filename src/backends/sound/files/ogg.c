@@ -86,19 +86,19 @@ void OGG_InitTrackList(void)
 
 			if(!Sys_IsDir(fullMusicPath)) continue;
 
-			char testFile[MAX_OSPATH];
-			snprintf(testFile, MAX_OSPATH, "%strack02.ogg", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, MAX_OSPATH, "%s02.ogg", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, MAX_OSPATH, "%sTrack02.ogg", fullMusicPath);
+			char testFile[MAX_OSPATH + 64];
+			snprintf(testFile, sizeof(testFile), "%strack02.ogg", fullMusicPath);
+			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s02.ogg", fullMusicPath);
+			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack02.ogg", fullMusicPath);
 
 			if(Sys_IsFile(testFile))
 			{
 				for(int i = 2; i < MAX_NUM_OGGTRACKS; ++i)
 				{
 					int gog = getMappedGOGtrack(i, gameType);
-					snprintf(testFile, MAX_OSPATH, "%strack%02i.ogg", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, MAX_OSPATH, "%s%02i.ogg", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, MAX_OSPATH, "%sTrack%02i.ogg", fullMusicPath, gog);
+				snprintf(testFile, sizeof(testFile), "%strack%02i.ogg", fullMusicPath, gog);
+				if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s%02i.ogg", fullMusicPath, gog);
+				if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack%02i.ogg", fullMusicPath, gog);
 
 					if(Sys_IsFile(testFile))
 					{

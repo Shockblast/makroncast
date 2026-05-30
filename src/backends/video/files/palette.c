@@ -68,10 +68,10 @@ void Palette_Init(void)
 	pal_base[255] &= LittleLong(0x00FFFFFF);
 
 	if (colormap) {
-		Z_Free(colormap);
-	}
-	if (pal) {
-		Z_Free(pal);
+		free(colormap);   /* allocated by PCX_Decode (malloc) */
+		free(pal);        /* allocated by PCX_Decode (malloc) */
+	} else if (pal) {
+		Z_Free(pal);      /* allocated by fallback (Z_TagMalloc) */
 	}
 	
 	/* Initialize format caches with a default gamma of 1.0f and 1.0f overbright */

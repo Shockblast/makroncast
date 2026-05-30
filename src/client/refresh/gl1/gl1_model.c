@@ -521,7 +521,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 void
 Mod_BeginRegistrationImplementation(const char *model)
 {
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
 	glDefragmentTextureMemory_KOS();
 #endif

@@ -558,7 +558,7 @@ SCR_DrawLayout(void)
 static qboolean SCR_IsValidPointer(const char *s)
 {
 	if (!s) return false;
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	// Dreamcast RAM range: 0x8c000000 - 0x8dffffff (32MB)
 	// We allow up to 0x8e000000 for safety.
 	if ((unsigned long)s < 0x8c000000 || (unsigned long)s > 0x8e000000) return false;

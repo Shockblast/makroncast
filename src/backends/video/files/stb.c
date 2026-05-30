@@ -438,7 +438,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 				((byte *)palette_rgba)[k * 4 + 2] = b;
 				((byte *)palette_rgba)[k * 4 + 3] = a;
 			}
-			Z_Free(palette_rgb);
+			free(palette_rgb);
 		}
 
 		image = load_image(name, pic, palette_rgba,
@@ -447,7 +447,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 			width * height, type, bitsPerPixel);
 
 		if (palette_rgba) Z_Free(palette_rgba);
-		Z_Free(pic);
+		free(pic);
 	}
 	else if (!strcmp(ext, "wal"))
 	{
@@ -534,7 +534,7 @@ R_FindPic(const char *name, findimage_t find_image)
 		return NULL;
 	}
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	// DC: Safety check for potentially corrupted string pointers from HUD
 	// Check if name is within valid RAM range (0x8c000000 - 0x8dffffff)
 	// or at least doesn't cause a crash on strlen

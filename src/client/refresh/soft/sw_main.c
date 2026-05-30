@@ -46,7 +46,6 @@
 pixel_t		*vid_buffer = NULL;
 static pixel_t	*swap_buffers = NULL;
 static pixel_t	*swap_frames[2] = {NULL, NULL};
-static int	swap_current = 0;
 espan_t		*vid_polygon_spans = NULL;
 pixel_t		*vid_colormap = NULL;
 pixel_t		*vid_alphamap = NULL;
@@ -455,8 +454,8 @@ RE_Init(void)
 		vid_num_grades = src_grades;
 		vid_alphamap = vid_colormap + colormap_size; // immediately after 16384 bytes
 		
-		Z_Free(temp_cmap);
-		if (temp_pal) Z_Free(temp_pal);
+		free(temp_cmap);
+		if (temp_pal) free(temp_pal);
 	}
 	R_InitLUTs();
 
@@ -515,7 +514,7 @@ RE_Shutdown (void)
 		r_warpbuffer = NULL;
 	}
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 	// Free PVR Memory
 	if (pvr_tex_ptr) {
 		pvr_mem_free(pvr_tex_ptr);
@@ -2204,7 +2203,7 @@ void RE_FlushFrame(int vmin, int vmax)
 	/* Upload the 8bpp software buffer as a texture */
 	// Handle is not stored here as it's a transient upload for the blit
 	gfx_filter_t filter = (vid_smooth && vid_smooth->value != 0) ? GFX_TEX_BILINEAR : GFX_TEX_NEAREST;
-	gfx_tex_handle_t frame_tex = Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, filter);
+	(void)Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, filter);
 
 	/* Draw the software buffer to the screen */
 	// We use the full engine viewport scale

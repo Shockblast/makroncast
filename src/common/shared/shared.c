@@ -8,7 +8,7 @@
  */
 
 #include <ctype.h>
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 #include <dc/fmath.h>
 #include <dc/matrix.h>
 #endif

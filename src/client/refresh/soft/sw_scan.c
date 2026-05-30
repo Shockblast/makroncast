@@ -55,8 +55,6 @@ D_WarpScreen (void)
 	int	w, h;
 	int	u,v;
 	pixel_t	*dest;
-	int	*turb;
-	byte	**row;
 
 	static int	cached_width, cached_height;
 
@@ -91,7 +89,6 @@ D_WarpScreen (void)
 	if (!intsintable || !r_warpbuffer || !vid_buffer || !warp_rowptr || !warp_column)
 		return;
 
-	turb = intsintable + ((int)(r_newrefdef.time*SPEED)&(CYCLE-1));
 	dest = vid_buffer + r_newrefdef.y * vid_buffer_width + r_newrefdef.x;
 
 	for (v=0 ; v<h ; v++, dest += vid_buffer_width)
@@ -525,16 +522,6 @@ NonTurbulentPow2 (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zis
 
 // Enable custom filtering
 extern cvar_t	*sw_texture_filtering;
-static const int filtering_kernel[2][2][2] = {
-	{
-		{0x1 << (SHIFT16XYZ-2), 0x0},
-		{0xC << (SHIFT16XYZ-4), 0x1 << (SHIFT16XYZ-1)}
-	},
-	{
-		{0x1 << (SHIFT16XYZ-1), 0xC << (SHIFT16XYZ-4)},
-		{0x0, 0x1 << (SHIFT16XYZ-2)}
-	}
-};
 
 /*
 =============
@@ -577,7 +564,7 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 			count--;
 		}
 
-#ifndef PLATFORM_PC
+#ifdef PLATFORM_DC
 		/* [DC] Optimized 32-pixel Store Queue Loop */
 		while (count >= 32)
 		{
@@ -747,15 +734,12 @@ D_DrawSpansPow2 (espan_t *pspan, float d_ziorigin, float d_zistepu, float d_zist
 	int	snext, tnext;
 	float	spancountminus1;
 	float	sdivzpow2stepu, tdivzpow2stepu, zipow2stepu;
-	int	texture_filtering;
 	int	spanstep_shift, spanstep_value;
 
 	spanstep_shift = D_DrawSpanGetStep(d_zistepu, d_zistepv);
 	spanstep_value = (1 << spanstep_shift);
 
 	pbase = (unsigned char *)cacheblock;
-
-	texture_filtering = (int)sw_texture_filtering->value;
 	sdivzpow2stepu = d_sdivzstepu * spanstep_value;
 	tdivzpow2stepu = d_tdivzstepu * spanstep_value;
 	zipow2stepu = d_zistepu * spanstep_value;

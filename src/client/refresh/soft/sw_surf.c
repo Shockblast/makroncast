@@ -354,7 +354,7 @@ R_InitCaches (void)
 		return;
 	}
 
-	Com_DPrintf("%u surface cache.\n", size / MEM_KB(1));
+	Com_DPrintf("%zu surface cache.\n", size / MEM_KB(1));
 
 	sc_size = size;
 	/* Surface Cache: Use GlobalPersist Island (persistent)

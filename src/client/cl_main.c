@@ -90,7 +90,6 @@ void CL_InitLocal(void)
 */
 void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe)
 {
-	static int cl_frame_count = 0;
 	if (renderframe) {
 		static qboolean last_prepped = false;
 		if (cl.refresh_prepped != last_prepped) {
@@ -98,12 +97,6 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 			last_prepped = cl.refresh_prepped;
 		}
 
-		void *sp;
-#ifndef PLATFORM_PC
-		__asm__ __volatile__("mov r15, %0" : "=r" (sp));
-#else
-		sp = 0;
-#endif
 		static int last_state_print = 0;
 		int now = Sys_Milliseconds();
 
@@ -125,11 +118,8 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 			last_state_print = now;
 		}
 
-		// Sys_DebugPrintf("CL_Frame: Start Frame %d (State: %d, SP: %p)\n", ++cl_frame_count, cls.state, sp);
 	}
-
 	Metrics_Begin("CL_Frame");
-	
 	extern cvar_t *timescale;
 	float time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0f;
 
@@ -137,14 +127,4 @@ void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetfr
 	CL_Frame_Original((int)(packetdelta * time_scale), (int)(renderdelta * time_scale), timedelta, packetframe, renderframe);
 	
 	Metrics_End();
-
-	if (renderframe) {
-		void *sp_end;
-#ifndef PLATFORM_PC
-		__asm__ __volatile__("mov r15, %0" : "=r" (sp_end));
-#else
-		sp_end = 0;
-#endif
-		// Sys_DebugPrintf("CL_Frame: Finished Frame %d (SP: %p)\n", cl_frame_count, sp_end);
-	}
 }
