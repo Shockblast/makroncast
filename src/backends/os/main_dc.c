@@ -96,26 +96,17 @@ int main(int argc, char **argv)
 	if (!dcload_type) {
 		dbgio_dev_select("scif");
 	}
+
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
 
 	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
-	qboolean is_32mb = (total_ram > MEM_MB(16));
 
-	/* Reserve KOS native heap for newlib (malloc/free).
-	 * Must use __real_malloc here because ramcast isn't initialized yet;
-	 * malloc via --wrap would trigger Mem_Init with the wrong stack margin
-	 * before Bridge_RAM_SetStackSafetyMargin has a chance to run. */
-	extern void *__real_malloc(size_t);
-	size_t kos_safe_heap_size = is_32mb ? MEM_KB(256) : MEM_KB(128);
-	void *kos_safe_heap = __real_malloc(kos_safe_heap_size);
-	if (kos_safe_heap) {
-		Sys_DebugPrintf("DEBUG: Reserved %zu KB for KOS native heap at %p\n",
-				kos_safe_heap_size / 1024, kos_safe_heap);
-	}
-
-	/* Initialize bridge RAM backend */
+	/* Initialize bridge RAM backend.
+	 * ramcast's ram_audit() now reserves the pool via sbrk(), so KOS can
+	 * never grow its heap into ramcast's territory. Stack margin is set
+	 * before Mem_Init so the pool ceiling leaves room for the stack. */
 	Bridge_RAM_SetStackSafetyMargin(MEM_KB(512));
 	Bridge_RAM_Init(0);
 
