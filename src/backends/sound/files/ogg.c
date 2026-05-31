@@ -178,14 +178,92 @@ static void OGG_TogglePlayback(void)
 	}
 }
 
+static void OGG_Info(void)
+{
+	Com_Printf("Tracks:\n");
+	for (int i = 2; i <= ogg_maxfileindex; i++)
+	{
+		if (ogg_tracks[i])
+			Com_Printf(" - %02d %s\n", i, ogg_tracks[i]);
+		else
+			Com_Printf(" - %02d <none>\n", i);
+	}
+
+	Com_Printf("Total: %d Ogg/Vorbis files.\n", ogg_maxfileindex + 1);
+
+	switch (ogg_status)
+	{
+		case PLAY:
+			Com_Printf("State: Playing file %d (%s)\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+			break;
+
+		case PAUSE:
+			Com_Printf("State: Paused file %d (%s)\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+			break;
+
+		case STOP:
+			if (ogg_curfile == -1)
+				Com_Printf("State: Stopped.\n");
+			else
+				Com_Printf("State: Stopped file %d (%s).\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+			break;
+	}
+}
+
+static void OGG_HelpMsg(void)
+{
+	Com_Printf("Unknown sub command %s\n\n", Cmd_Argv(1));
+	Com_Printf("Commands:\n");
+	Com_Printf(" - info: Print information about playback state and tracks\n");
+	Com_Printf(" - play <track>: Play track number <track>\n");
+	Com_Printf(" - skip: Skip to the next track\n");
+	Com_Printf(" - stop: Stop playback\n");
+	Com_Printf(" - toggle: Toggle pause\n");
+}
+
 static void OGG_Cmd(void)
 {
-	if (Cmd_Argc() < 2) return;
+	if (Cmd_Argc() < 2)
+	{
+		OGG_HelpMsg();
+		return;
+	}
+
 	const char *cmd = Cmd_Argv(1);
 
-	if (!Q_stricmp(cmd, "play")) OGG_PlayTrack(Cmd_Argv(2), false, true);
-	else if (!Q_stricmp(cmd, "stop")) OGG_Stop();
-	else if (!Q_stricmp(cmd, "toggle")) OGG_TogglePlayback();
+	if (!Q_stricmp(cmd, "info"))
+	{
+		OGG_Info();
+	}
+	else if (!Q_stricmp(cmd, "play"))
+	{
+		if (Cmd_Argc() != 3)
+		{
+			Com_Printf("ogg play <track> : Play <track>\n");
+			return;
+		}
+
+		OGG_PlayTrack(Cmd_Argv(2), false, true);
+	}
+	else if (!Q_stricmp(cmd, "skip"))
+	{
+		char curtrack[4];
+		snprintf(curtrack, sizeof(curtrack), "%i", ogg_curfile);
+		OGG_Stop();
+		OGG_PlayTrack(curtrack, false, false);
+	}
+	else if (!Q_stricmp(cmd, "stop"))
+	{
+		OGG_Stop();
+	}
+	else if (!Q_stricmp(cmd, "toggle"))
+	{
+		OGG_TogglePlayback();
+	}
+	else
+	{
+		OGG_HelpMsg();
+	}
 }
 
 void OGG_Init(void)
