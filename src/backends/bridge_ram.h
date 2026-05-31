@@ -71,15 +71,6 @@ typedef enum {
 #define ALIGN_4(x)              MEM_ALIGN_SIZE(x, 4)
 #define IS_ALIGNED(x, align)    MEM_IS_ALIGNED(x, align)
 
-/* ── Memory barriers ── */
-#define MEM_COMPILER_BARRIER() __asm__ __volatile__("" ::: "memory")
-
-#ifdef PLATFORM_DC
-#define MEM_BARRIER()  __asm__ __volatile__("synco" ::: "memory")
-#else
-#define MEM_BARRIER()  MEM_COMPILER_BARRIER()
-#endif
-
 /* ================================================================
  *  INITIALIZATION
  * ================================================================ */
@@ -110,7 +101,6 @@ size_t   Bridge_RAM_GetUsedByTag(int tag);
  *  ISLAND MANAGEMENT
  * ================================================================ */
 mem_island_t Bridge_RAM_CreateIsland(const char *name, size_t size, int tag, mem_type_t type);
-mem_island_t Bridge_RAM_CreateSequentialIsland(const char *name, size_t size, int tag, mem_type_t type);
 void *   Bridge_RAM_IslandAlloc(mem_island_t island, size_t size);
 void     Bridge_RAM_ClearIsland(mem_island_t island);
 void     Bridge_RAM_EraseIsland(mem_island_t island);

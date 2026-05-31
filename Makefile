@@ -4,9 +4,6 @@
 
 include config.mk
 
-# Default fallback if not defined in config.mk
-HW_TYPE ?= hardware
-
 # ------------------------------------------------------ #
 # Toolchain                                              #
 # ------------------------------------------------------ #
@@ -38,6 +35,8 @@ MAKRONCAST_CFLAGS := -include src/common/header/common.h
 # ------------------------------------------------------ #
 ifeq ($(PLATFORM), pc)
     PLATFORM_PC := 1
+else
+	PLATFORM_DC := 1
 endif
 
 # ------------------------------------------------------ #
@@ -60,7 +59,7 @@ ifeq ($(PLATFORM_PC), 1)
 	CLIENT_PLATFORM_OBJS_ := $(CLIENT_PC_OBJS_)
 	SOUND_PLATFORM_OBJS_ := $(SOUND_PC_OBJS_)
 
-	PLAT_CFLAGS := -DPLATFORM_PC -DRAMCAST_EMULATOR_MODE -DPC_RAM_MB=$(PC_RAM_MB)
+	PLAT_CFLAGS := -DPLATFORM_PC -DPC_RAM_MB=$(PC_RAM_MB)
 	PLAT_CFLAGS += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
 	PLAT_CFLAGS += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
 
@@ -77,8 +76,6 @@ else
 	CLIENT_PLATFORM_OBJS_ := $(CLIENT_DC_OBJS_)
 	SOUND_PLATFORM_OBJS_ := $(SOUND_DC_OBJS_)
 
-	RAMCAST_LIB_NAME := $(if $(filter hardware,$(HW_TYPE)),ramcast,ramcast_emu)
-
 	PLAT_CFLAGS := -DPLATFORM_DC -DUSE_SDL2
 	PLAT_INC := -I../ramcast/include \
 	            -I$(KOS_BASE)/include \
@@ -89,7 +86,7 @@ else
 	             -L$(KOS_PORTS)/lib \
 	             -L$(KOS_BASE)/addons/lib/dreamcast \
 	             -lSDL2 -lSDL2main -lGL -lm -lkosutils \
-	             -l$(RAMCAST_LIB_NAME) -lsh4zam \
+	             -lramcast -lsh4zam \
 	             -ldreamroq $(WRAP_LDFLAGS) -lz
 
 	PLAT_LDFLAGS := -Wl,--allow-multiple-definition

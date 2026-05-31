@@ -44,7 +44,6 @@
 #define Mem_GetUsedByTag            Bridge_RAM_GetUsedByTag
 
 #define Mem_CreateIsland            Bridge_RAM_CreateIsland
-#define Mem_CreateSequentialIsland  Bridge_RAM_CreateSequentialIsland
 #define Mem_IslandAlloc             Bridge_RAM_IslandAlloc
 #define Mem_ClearIsland             Bridge_RAM_ClearIsland
 #define Mem_EraseIsland             Bridge_RAM_EraseIsland

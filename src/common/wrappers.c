@@ -14,10 +14,16 @@
 /* ramcast globals — set during Mem_Init, needed for cross-heap detection */
 extern uint8_t *mem_pool;
 extern size_t mem_pool_total;
+extern void *fast_head;
 
 static inline qboolean ptr_in_ramcast(const void *ptr) {
 	return mem_pool && (const uint8_t *)ptr >= mem_pool
 		&& (const uint8_t *)ptr < mem_pool + mem_pool_total;
+}
+
+static inline qboolean ptr_in_island(const void *ptr) {
+	return fast_head && (const uint8_t *)ptr >= mem_pool
+		&& (const uint8_t *)ptr < (const uint8_t *)fast_head;
 }
 #endif
 
@@ -36,6 +42,10 @@ void __wrap_free(void *ptr) {
 	if (!ptr_in_ramcast(ptr)) {
 		extern void __real_free(void *);
 		__real_free(ptr);
+		return;
+	}
+	/* Island allocations use bump allocator — no per-block free. */
+	if (ptr_in_island(ptr)) {
 		return;
 	}
 #endif

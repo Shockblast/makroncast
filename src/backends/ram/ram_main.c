@@ -67,7 +67,7 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 	sys_island = Mem_CreateIsland("SystemPool", sys_size, RC_TAG_USER_BASE + 21, ISL_STATIC);
 	globals_island = Mem_CreateIsland("GlobalPersist", globals_size, RC_TAG_USER_BASE + 20, ISL_STATIC);
 	Mem_InitManagedHeap(heap_size);
-	hunk_island = Mem_CreateSequentialIsland("HunkPool", hunk_size, RC_TAG_USER_BASE + 3, ISL_TRANSIENT);
+	hunk_island = Mem_CreateIsland("HunkPool", hunk_size, RC_TAG_USER_BASE + 3, ISL_TRANSIENT);
 
 	if (!sys_island || !globals_island || !hunk_island)
 		return -1;

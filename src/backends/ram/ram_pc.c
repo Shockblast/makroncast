@@ -83,11 +83,6 @@ mem_island_t Bridge_RAM_CreateIsland(const char *name, size_t size, int tag, mem
 	return Mem_CreateIsland(name, size, tag, type);
 }
 
-mem_island_t Bridge_RAM_CreateSequentialIsland(const char *name, size_t size, int tag, mem_type_t type)
-{
-	return Mem_CreateSequentialIsland(name, size, tag, type);
-}
-
 void *Bridge_RAM_IslandAlloc(mem_island_t island, size_t size)
 {
 	return Mem_IslandAlloc(island, size);

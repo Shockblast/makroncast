@@ -31,7 +31,7 @@ static size_t hunk_size_at_end = 0;
 void *Hunk_Begin_f(size_t maxsize) {
 	if (!hunk_island) {
 		Com_Printf("Hunk_Begin: Warning, hunk_island not initialized. Creating emergency 4MB island.\n");
-		hunk_island = Bridge_RAM_CreateSequentialIsland("HunkEmergency",
+		hunk_island = Bridge_RAM_CreateIsland("HunkEmergency",
 		                      MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
 	}
 
