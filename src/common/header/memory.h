@@ -200,6 +200,7 @@ static inline void SZ_Init(sizebuf_t *buf, byte *data, int length) {
 
 static inline void SZ_Clear(sizebuf_t *buf) {
 	buf->cursize = 0;
+	buf->readcount = 0;
 	buf->overflowed = false;
 }
 
@@ -220,13 +221,12 @@ static inline void *SZ_GetSpace(sizebuf_t *buf, int length) {
 }
 
 static inline void SZ_Write(sizebuf_t *buf, const void *data, int length) {
-	if (buf->cursize + length > buf->maxsize) {
-		buf->overflowed = true;
-		return;
+	if (length > 0) {
+		void *space = SZ_GetSpace(buf, length);
+		if (space) {
+			Bridge_RAM_Copy(space, data, length);
+		}
 	}
-
-	Bridge_RAM_Copy(buf->data + buf->cursize, data, length);
-	buf->cursize += length;
 }
 
 static inline void SZ_Print(sizebuf_t *buf, const char *data) {
