@@ -244,9 +244,9 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 		// transform and project
 		VectorSubtract (world, modelorg, local);
 		
-		transformed[0] = fipr(local[0], local[1], local[2], 0, vright[0], vright[1], vright[2], 0);
-		transformed[1] = fipr(local[0], local[1], local[2], 0, vup[0],    vup[1],    vup[2],    0);
-		transformed[2] = fipr(local[0], local[1], local[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
+		transformed[0] = DotProduct(local, vright);
+		transformed[1] = DotProduct(local, vup);
+		transformed[2] = DotProduct(local, vpn);
 
 		if (transformed[2] < NEAR_CLIP)
 			transformed[2] = NEAR_CLIP;
@@ -276,9 +276,9 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 	// transform and project
 	VectorSubtract (world, modelorg, local);
 	
-	transformed[0] = fipr(local[0], local[1], local[2], 0, vright[0], vright[1], vright[2], 0);
-	transformed[1] = fipr(local[0], local[1], local[2], 0, vup[0],    vup[1],    vup[2],    0);
-	transformed[2] = fipr(local[0], local[1], local[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
+	transformed[0] = DotProduct(local, vright);
+	transformed[1] = DotProduct(local, vup);
+	transformed[2] = DotProduct(local, vpn);
 
 	if (transformed[2] < NEAR_CLIP)
 		transformed[2] = NEAR_CLIP;
@@ -746,9 +746,9 @@ R_RenderFace (entity_t *currententity, const model_t *currentmodel, msurface_t *
 	pplane = fa->plane;
 	// FIXME: cache this?
 	//TransformVector (pplane->normal, p_normal);
-	p_normal[0] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vright[0], vright[1], vright[2], 0);
-	p_normal[1] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vup[0],    vup[1],    vup[2],    0);
-	p_normal[2] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
+	p_normal[0] = DotProduct(pplane->normal, vright);
+	p_normal[1] = DotProduct(pplane->normal, vup);
+	p_normal[2] = DotProduct(pplane->normal, vpn);
 	// FIXME: cache this?
 	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 
@@ -872,9 +872,9 @@ R_RenderBmodelFace(entity_t *currententity, bedge_t *pedges, msurface_t *psurf, 
 	pplane = psurf->plane;
 	// FIXME: cache this?
 	//TransformVector (pplane->normal, p_normal);
-	p_normal[0] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vright[0], vright[1], vright[2], 0);
-	p_normal[1] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vup[0],    vup[1],    vup[2],    0);
-	p_normal[2] = fipr(pplane->normal[0], pplane->normal[1], pplane->normal[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
+	p_normal[0] = DotProduct(pplane->normal, vright);
+	p_normal[1] = DotProduct(pplane->normal, vup);
+	p_normal[2] = DotProduct(pplane->normal, vpn);
 	// FIXME: cache this?
 	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 

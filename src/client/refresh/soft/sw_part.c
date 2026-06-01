@@ -68,11 +68,9 @@ R_DrawParticle(particle_t *pparticle, int level)
 	*/
 	VectorSubtract (pparticle->origin, r_origin, local);
 
-	//TODO esta optimizacion se debera revisar despues con sh4zam, todo el archivo
-
-	transformed[0] = fipr(local[0], local[1], local[2], 0, r_pright[0], r_pright[1], r_pright[2], 0);
-	transformed[1] = fipr(local[0], local[1], local[2], 0, r_pup[0],    r_pup[1],    r_pup[2],    0);
-	transformed[2] = fipr(local[0], local[1], local[2], 0, r_ppn[0],    r_ppn[1],    r_ppn[2],    0);
+	transformed[0] = DotProduct(local, r_pright);
+	transformed[1] = DotProduct(local, r_pup);
+	transformed[2] = DotProduct(local, r_ppn);
 
 	if (transformed[2] < PARTICLE_Z_CLIP)
 		return;

@@ -21,6 +21,10 @@
 
 /* SH4ZAM Math Bridge */
 #define DotProduct(x, y)        shz_vec3_dot(shz_vec3_deref(x), shz_vec3_deref(y))
+
+/* Shadow libc math with SH4 hardware-accelerated versions */
+#define sqrtf(x)                shz_sqrtf(x)
+#define fabsf(x)                shz_fabsf(x)
 #define VectorSubtract(a, b, c)	(*(shz_vec3_t*)(c) = shz_vec3_sub(shz_vec3_deref(a), shz_vec3_deref(b)))
 #define VectorAdd(a, b, c)      (*(shz_vec3_t*)(c) = shz_vec3_add(shz_vec3_deref(a), shz_vec3_deref(b)))
 #define VectorCopy(a, b)        (*(shz_vec3_t*)(b) = shz_vec3_deref(a))

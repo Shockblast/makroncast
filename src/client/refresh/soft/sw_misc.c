@@ -177,9 +177,9 @@ TransformVector
 void
 TransformVector (const vec3_t in, vec3_t out)
 {
-	out[0] = fipr(in[0], in[1], in[2], 0, vright[0], vright[1], vright[2], 0);
-	out[1] = fipr(in[0], in[1], in[2], 0, vup[0],    vup[1],    vup[2],    0);
-	out[2] = fipr(in[0], in[1], in[2], 0, vpn[0],    vpn[1],    vpn[2],    0);
+	out[0] = DotProduct(in, vright);
+	out[1] = DotProduct(in, vup);
+	out[2] = DotProduct(in, vpn);
 }
 
 /*

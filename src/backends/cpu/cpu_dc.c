@@ -1,6 +1,5 @@
 #include "../bridge_cpu.h"
 #include <kos.h>
-#include <sh4zam/shz_sh4zam.h>
 
 /*
  * FPSCR bit definitions for SH4
@@ -34,8 +33,8 @@ void Bridge_CPU_SetupFPU(void)
  */
 void* Bridge_CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 {
-	// SH4ZAM's shz_sq_memcpy32 is highly optimized for 32-byte chunks
-	return shz_sq_memcpy32(dst, src, bytes);
+	Mem_CopySQ(dst, src, bytes);
+	return dst;
 }
 
 /*

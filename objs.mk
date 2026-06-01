@@ -93,7 +93,6 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/pmove.o \
 	$(MAKRONCAST_SRC)/common/shared/rand.o \
 	$(YQUAKE2_SRC)/common/shared/flash.o \
-	$(YQUAKE2_SRC)/common/shared/shared.o \
 	$(MAKRONCAST_SRC)/common/shared/shared.o
 
 # Game Code
