@@ -26,6 +26,7 @@
 
 #include "header/local.h"
 #include "../../../common/header/metrics.h"
+#include "../../../backends/bridge_gfx.h"
 
 
 #define NUM_BEAM_SEGS 6
@@ -1291,6 +1292,43 @@ R_SetMode(void)
 
 #define GLEXTENSION_NPOT	"GL_ARB_texture_non_power_of_two"
 
+static qboolean GL_CheckExtension(const char *ext)
+{
+	const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
+	if (!extensions || !ext)
+		return false;
+
+	return (strstr(extensions, ext) != NULL);
+}
+
+static void Arch_InitConfig(void)
+{
+	Com_Printf("\n\nConfiguring GFX Bridge (Unified GL1):\n");
+
+	gl_config.pointparameters = GL_CheckExtension("GL_ARB_point_parameters");
+	gl_config.palettedtexture = GL_CheckExtension("GL_EXT_paletted_texture") ||
+	                            GL_CheckExtension("GL_EXT_shared_texture_palette") ||
+	                            GL_CheckExtension("GL_SHARED_TEXTURE_PALETTE_EXT");
+
+	gl_config.anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic");
+
+	if (gl_config.anisotropic)
+	{
+		glGetFloatv(0x84FF, &gl_config.max_anisotropy);
+	}
+
+	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two") ||
+	                         GL_CheckExtension("GL_IMG_texture_npot");
+
+	gl_config.multitexture = gl1_multitexture->value ? true : false;
+
+	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
+	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
+	Com_Printf(" - Anisotropic: %s\n", gl_config.anisotropic ? "Enabled" : "Disabled");
+	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
+	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
+}
+
 qboolean
 RI_Init(void)
 {
@@ -1321,9 +1359,6 @@ RI_Init(void)
 
 	R_RegisterGL();
 
-	/* initialize our GL dynamic bindings */
-	GL_Init();
-
 	/* set our "safe" mode */
 	gl_state.prev_mode = 4;
 	gl_state.stereo_mode = gl1_stereo->value;
@@ -1331,7 +1366,6 @@ RI_Init(void)
 	/* create the window and set up the context */
 	if (!R_SetMode())
 	{
-		GL_Shutdown();
 		Com_Printf("ref_gl::%s - could not R_SetMode()\n", __func__);
 		return false;
 	}
@@ -1411,10 +1445,7 @@ RI_Shutdown(void)
 	RI_CaptureBackground_Cleanup();
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
-	RI_ShutdownContext();
-
-	/* shutdown our GL subsystem */
-	GL_Shutdown();
+	Bridge_GFX_Shutdown();
 }
 
 extern void RI_CaptureFrame(void);
@@ -1422,7 +1453,7 @@ extern void R_DrawRetroFrame(void);
 
 void RI_BeginFrame(float camera_separation)
 {
-	RI_PlatformBeginFrame();
+	Bridge_GFX_BeginFrame();
 	gl_state.camera_separation = camera_separation;
 
 	// Clear the entire window (including black bars)
@@ -1544,7 +1575,6 @@ void RI_BeginFrame(float camera_separation)
 	if (r_vsync->modified)
 	{
 		r_vsync->modified = false;
-		RI_SetVsync();
 	}
 
 	/* clear screen if desired */
@@ -1648,8 +1678,41 @@ R_DrawBeam(const entity_t *e)
 	glDepthMask(GL_TRUE);
 }
 
-extern int RI_PrepareForWindow(void);
-extern int RI_InitContext(void* win);
+int RI_PrepareForWindow(void)
+{
+	return 0;
+}
+
+int RI_InitContext(void* win)
+{
+	return Bridge_GFX_Init();
+}
+
+void RI_GetDrawableSize(int *width, int *height)
+{
+	Bridge_GFX_GetDrawableSize(width, height);
+}
+
+void RI_ShutdownContext(void)
+{
+	Bridge_GFX_Shutdown();
+}
+
+qboolean RI_IsVSyncActive(void)
+{
+	return true;
+}
+
+void RI_EndFrame(void)
+{
+	R_ApplyGLBuffer();
+	Bridge_GFX_EndFrame();
+}
+
+int RI_GetFrameworkVersion(void)
+{
+	return 1;
+}
 
 extern void RI_BeginRegistration(const char *model);
 extern struct model_s * RI_RegisterModel(const char *name);
@@ -1659,8 +1722,6 @@ extern void RI_SetSky(const char *name, float rotate, vec3_t axis);
 extern void RI_RenderFrame(refdef_t *fd);
 
 extern void RI_SetPalette(const unsigned char *palette);
-extern qboolean RI_IsVSyncActive(void);
-extern void RI_EndFrame(void);
 
 /*
 =====================
@@ -1688,7 +1749,7 @@ GetRefAPI(refimport_t imp)
 	ri = imp;
 
 	re.api_version = API_VERSION;
-	re.framework_version = RI_GetFrameworkVersion();
+	re.framework_version = 1;
 
 	re.Init = RI_Init;
 	re.Shutdown = RI_Shutdown;

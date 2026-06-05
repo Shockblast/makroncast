@@ -80,7 +80,8 @@ else
   PLAT_INC     :=
   PLAT_LDFLAGS := -Wl,--allow-multiple-definition
   PLAT_LIBS    := -lSDL2 -lSDL2main -lm \
-                  -lramcast -lsh4zam -ldreamroq $(WRAP_LDFLAGS) -lz
+                  -lramcast -lsh4zam -ldreamroq -lGL \
+                  $(WRAP_LDFLAGS) -lz
 
   TARGET_PREFIX := $(TARGET)_dc
   RENDER_LIBS   :=
@@ -105,10 +106,9 @@ endif
 # ------------------------------------------------------ #
 ifeq ($(BUILD_TYPE), gl)
   RENDER_CFLAGS := -DRENDERER_GL
-  RENDER_LIBS   += -lGL
   OBJS_LIST     := $(CORE_OBJS_LIST) $(GL1_REFRESH_OBJS_)
   TARGET_NAME   := $(TARGET_PREFIX)_gl_$(MODE)
-  ifneq ($(PLATFORM_PC), 1)
+  ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
   endif
 else ifeq ($(BUILD_TYPE), soft)

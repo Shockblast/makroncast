@@ -44,7 +44,7 @@
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 1024
 
-#if (defined(DC_GLDC) || defined(PLATFORM_PC)) && !defined(GL_NO_STUBS)
+#if defined(DC_GLDC) || defined(PLATFORM_PC)
 GLuint qGL_TextureID(int q2_id);
 void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
 void qGL_ClearTextureMap(void);
@@ -58,6 +58,7 @@ void qGL_ClearTextureMap(void);
 #ifndef GL_TEXTURE_TWIDDLE_KOS
 #define GL_TEXTURE_TWIDDLE_KOS 0xEF51
 #endif
+
 static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels) {
 	if (level == 0) {
 		if (width != height) {
@@ -75,21 +76,13 @@ static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalF
 
 extern cvar_t *gl1_minlight;
 
-void RI_PlatformBeginFrame(void);
 void RI_EndFrame(void);
 void RI_ShutdownContext(void);
 void RI_GetDrawableSize(int* width, int* height);
-void RI_SetVsync(void);
 qboolean RI_IsVSyncActive(void);
 int RI_GetFrameworkVersion(void);
-void Arch_InitConfig(void);
 void R_RegisterGL(void);
 
-/* Always declare these for the bridge implementation */
-#ifdef GL_NO_STUBS
-unsigned int qGL_TextureID(int q2_id);
-void qGL_DeleteTextures(int n, const unsigned int *q2_ids);
-#endif
 
 #define BLOCK_WIDTH 128
 #define BLOCK_HEIGHT 128
@@ -294,11 +287,12 @@ int Scrap_AllocBlock(int w, int h, int *x, int *y);
 
 void R_ApplyGLBuffer(void);
 void R_UpdateGLBuffer(buffered_draw_t type, int colortex, int lighttex, int flags, float alpha);
-void R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
-	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty);
+void R_Buffer2DQuad(
+	GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
+	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty
+);
+
 void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
-
-
 
 void R_DrawParticles2(int n,
 		const particle_t particles[],
@@ -376,22 +370,6 @@ extern glstate_t gl_state;
  */
 
 
-/*
- * Enables or disables the vsync.
- */
-void RI_SetVsync(void);
-
-/*
- * Shuts the GL context down.
- */
-void RI_ShutdownContext(void);
-
-/*
- * Returns the address of the GL function proc,
- * or NULL if the function is not found.
- */
-void *RI_GetProcAddress (const char* proc);
-
 void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, int out_height);
 
 /*
@@ -399,13 +377,7 @@ void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, i
  */
 extern int gl_raw_texnum;
 
-void RI_GetDrawableSize(int* width, int* height);
 int NextPOT(int v);
-
-/*
- * Returns the framework version.
- */
-int RI_GetFrameworkVersion();
 
 /* g11_draw */
 extern image_t * RDraw_FindPic(const char *name);

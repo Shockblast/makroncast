@@ -270,7 +270,7 @@ GL_COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o
 
-GL1_REFRESH_OBJS_ := $(GL_COMMON_OBJS_) $(MAKRONCAST_SRC)/client/refresh/gl1/gl1_bridge_backend.o
+GL1_REFRESH_OBJS_ := $(GL_COMMON_OBJS_)
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
