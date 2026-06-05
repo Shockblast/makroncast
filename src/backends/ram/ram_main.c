@@ -2,7 +2,7 @@
 #ifndef __always_inline
 #define __always_inline
 #endif
-#include <ramcast.h>
+#include <ramcast/ramcast.h>
 
 /*
  * RAM backend — shared island definitions and unified init.

@@ -87,6 +87,7 @@ void *   Bridge_RAM_Alloc(size_t size)             MEM_ATTR_MALLOC;
 void *   Bridge_RAM_Calloc(size_t n, size_t size)  MEM_ATTR_MALLOC;
 void *   Bridge_RAM_Realloc(void *ptr, size_t size) MEM_ATTR_MALLOC;
 void     Bridge_RAM_Free(void *ptr);
+size_t   Bridge_RAM_BlockSize(void *ptr);
 char *   Bridge_RAM_StrDup(const char *str)        MEM_ATTR_MALLOC;
 
 /* ================================================================

@@ -107,9 +107,6 @@ void IN_Move(usercmd_t *cmd)
 		cl.viewangles[PITCH] += jy * joy_pitchspeed->value * cls.rframetime;
 	}
 
-	/* Clamp pitch */
-	if (cl.viewangles[PITCH] > 89) cl.viewangles[PITCH] = 89;
-	if (cl.viewangles[PITCH] < -89) cl.viewangles[PITCH] = -89;
 }
 
 void In_FlushQueue(void) {}

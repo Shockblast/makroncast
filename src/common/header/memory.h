@@ -140,9 +140,12 @@ static inline void *Z_TagMalloc(size_t size, unsigned short tag) {
 	else if (tag == 766) tag = MK_TAG_LEVEL;
 	return Bridge_RAM_AllocTagged(size, (int)tag); 
 }
-static inline void *Z_Realloc(void *ptr, size_t size) { return Bridge_RAM_Realloc(ptr, size); }
+static inline void *Z_Realloc(void *ptr, size_t size) {
+	if (!ptr) return Bridge_RAM_Calloc(1, size);
+	return Bridge_RAM_Realloc(ptr, size);
+}
 static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return Bridge_RAM_Realloc(ptr, size); }
-static inline size_t Z_BlockSize(void *ptr) { (void)ptr; return 0; }
+static inline size_t Z_BlockSize(void *ptr) { return Bridge_RAM_BlockSize(ptr); }
 static inline void Z_Stats_f(void) { Bridge_RAM_Stats(); }
 
 /* Legacy / Compat macros */

@@ -5,153 +5,157 @@
 include config.mk
 
 # ------------------------------------------------------ #
-# Toolchain                                              #
+# Toolchain & sources                                     #
 # ------------------------------------------------------ #
 TARGET := makroncast
 
 ifdef KOS_BASE
-include $(KOS_BASE)/Makefile.rules
+  include $(KOS_BASE)/Makefile.rules
 endif
 
 ifdef VERBOSE
-Q :=
+  Q :=
 else
-Q := @
+  Q := @
 endif
 
-# ----------
-# OBJECTS & SOURCES
-# ----------
 include objs.mk
 
-# Base flags (Common to everything)
-BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv -fdiagnostics-color=always -fcommon -DIOAPI_NO_64
+# Common to all translation units
+BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
+               -fdiagnostics-color=always -fcommon -DIOAPI_NO_64
 
-# Makroncast specific flags (with global header include)
+# Address Sanitizer (use: make pc ASAN=1)
+
+ifeq ($(ASAN),1)
+  SAN_FLAGS := -fsanitize=address -fno-omit-frame-pointer
+  SAN_LDFLAGS := -fsanitize=address
+endif
+
+# Forced include on every .c compilation
 MAKRONCAST_CFLAGS := -include src/common/header/common.h
 
 # ------------------------------------------------------ #
-# Platform Detection                                     #
-# ------------------------------------------------------ #
-ifeq ($(PLATFORM), pc)
-    PLATFORM_PC := 1
-else
-	PLATFORM_DC := 1
-endif
-
-# ------------------------------------------------------ #
-# Build Mode                                             #
+# Build mode                                              #
 # ------------------------------------------------------ #
 ifeq ($(MODE), debug)
-	MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g
+  MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g
 else
-	MODE := release
-	MODE_CFLAGS := -O2
+  MODE := release
+  MODE_CFLAGS := -O2
 endif
 
 # ------------------------------------------------------ #
-# Platform-specific setup                                #
+# Platform (PC / Dreamcast)                               #
 # ------------------------------------------------------ #
-ifeq ($(PLATFORM_PC), 1)
-	# ---- PC ----
-	CC := gcc
-	PLATFORM_OBJS_ := $(LINUX_OBJS_)
-	CLIENT_PLATFORM_OBJS_ := $(CLIENT_PC_OBJS_)
-	SOUND_PLATFORM_OBJS_ := $(SOUND_PC_OBJS_)
+ifeq ($(PLATFORM), pc)
+  PLATFORM_PC := 1
 
-	PLAT_CFLAGS := -DPLATFORM_PC -DPC_RAM_MB=$(PC_RAM_MB)
-	PLAT_CFLAGS += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
-	PLAT_CFLAGS += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
+  CC                    := gcc
+  PLATFORM_OBJS_        := $(LINUX_OBJS_)
+  CLIENT_PLATFORM_OBJS_ := $(CLIENT_PC_OBJS_)
+  SOUND_PLATFORM_OBJS_  := $(SOUND_PC_OBJS_)
 
-	PLAT_INC := -I../ramcast/include \
-	            $(shell sdl2-config --cflags)
-	PLAT_LDFLAGS := -Wl,--allow-multiple-definition
-	PLAT_LIBS := -L../ramcast/lib -lramcast_pc -lz
+  PLAT_CFLAGS   := -DPLATFORM_PC -DPC_RAM_MB=$(PC_RAM_MB)
+  PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
+  PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
 
-	TARGET_PREFIX := $(TARGET)_pc
-	RENDER_LIBS := -lSDL2 -lSDL2main -lGL -lm -lpthread -ldl -lrt -lX11
+  PLAT_INC      := $(shell sdl2-config --cflags)
+  PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+  PLAT_LIBS     := -lSDL2 -lSDL2main -lm \
+                   -lpthread -ldl -lrt -lX11 \
+                   -lramcast -lz -lGL
+
+  TARGET_PREFIX := $(TARGET)_pc
+  RENDER_LIBS   :=
 else
-	# ---- Dreamcast ----
-	PLATFORM_OBJS_ := $(DREAMCAST_OBJS_)
-	CLIENT_PLATFORM_OBJS_ := $(CLIENT_DC_OBJS_)
-	SOUND_PLATFORM_OBJS_ := $(SOUND_DC_OBJS_)
+  PLATFORM_DC := 1
 
-	PLAT_CFLAGS := -DPLATFORM_DC -DUSE_SDL2
-	PLAT_INC := -I../ramcast/include \
-	            -I$(KOS_BASE)/include \
-	            -I$(KOS_BASE)/addons/include \
-	            -I$(KOS_PORTS)/include
-	PLAT_LIBS := -L../ramcast/lib \
-	             -L$(KOS_BASE)/lib/dreamcast \
-	             -L$(KOS_PORTS)/lib \
-	             -L$(KOS_BASE)/addons/lib/dreamcast \
-	             -lSDL2 -lSDL2main -lGL -lm -lkosutils \
-	             -lramcast -lsh4zam \
-	             -ldreamroq $(WRAP_LDFLAGS) -lz
+  # Compiler for DC is KOS
+  PLATFORM_OBJS_       := $(DREAMCAST_OBJS_)
+  CLIENT_PLATFORM_OBJS_ := $(CLIENT_DC_OBJS_)
+  SOUND_PLATFORM_OBJS_ := $(SOUND_DC_OBJS_)
 
-	PLAT_LDFLAGS := -Wl,--allow-multiple-definition
+  PLAT_CFLAGS  := -DPLATFORM_DC -DUSE_SDL2
+  PLAT_INC     :=
+  PLAT_LDFLAGS := -Wl,--allow-multiple-definition
+  PLAT_LIBS    := -lSDL2 -lSDL2main -lm \
+                  -lramcast -lsh4zam -ldreamroq $(WRAP_LDFLAGS) -lz
 
-	TARGET_PREFIX := $(TARGET)_dc
-	RENDER_LIBS :=
+  TARGET_PREFIX := $(TARGET)_dc
+  RENDER_LIBS   :=
 endif
 
 # ------------------------------------------------------ #
-# Sound setup                                            #
+# Sound (OpenAL + Vorbis)                                 #
 # ------------------------------------------------------ #
 ifeq ($(WITH_SOUND), yes)
-	BASE_CFLAGS += -DUSE_OPENAL -DUSE_VORBIS
-	ifeq ($(PLATFORM_PC), 1)
-		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
-	else
-		BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
-		PLAT_LIBS += -lAL -lpthread
-	endif
-	BASE_INC += -Ideps/aldc/include
+  BASE_CFLAGS += -DUSE_OPENAL -DUSE_VORBIS
+  ifeq ($(PLATFORM_PC), 1)
+    BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
+	# OpenAL loaded via OS
+  else
+    BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
+    PLAT_LIBS   += -lAL -lpthread
+  endif
 endif
 
 # ------------------------------------------------------ #
-# BUILD_TYPE resolution                                  #
+# Renderer / BUILD_TYPE                                   #
 # ------------------------------------------------------ #
 ifeq ($(BUILD_TYPE), gl)
-	RENDER_CFLAGS := -DRENDERER_GL
-	RENDER_LIBS += -lGL
-	OBJS_LIST := $(CORE_OBJS_LIST) $(GL1_REFRESH_OBJS_)
-	TARGET_NAME := $(TARGET_PREFIX)_gl_$(MODE)
-	ifneq ($(PLATFORM_PC), 1)
-		RENDER_CFLAGS += -DDC_GLDC
-	endif
+  RENDER_CFLAGS := -DRENDERER_GL
+  RENDER_LIBS   += -lGL
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(GL1_REFRESH_OBJS_)
+  TARGET_NAME   := $(TARGET_PREFIX)_gl_$(MODE)
+  ifneq ($(PLATFORM_PC), 1)
+    RENDER_CFLAGS += -DDC_GLDC
+  endif
 else ifeq ($(BUILD_TYPE), soft)
-	RENDER_CFLAGS := -DRENDERER_SOFT
-	OBJS_LIST := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
-	TARGET_NAME := $(TARGET_PREFIX)_soft_$(MODE)
+  RENDER_CFLAGS := -DRENDERER_SOFT
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
+  TARGET_NAME   := $(TARGET_PREFIX)_soft_$(MODE)
 else ifeq ($(BUILD_TYPE), launcher)
-	RENDER_CFLAGS :=
-	TARGET_NAME := launcher
-	OBJS_LIST := launcher/main.o
+  RENDER_CFLAGS :=
+  TARGET_NAME   := launcher
+  OBJS_LIST     := launcher/main.o
 endif
 
 # ------------------------------------------------------ #
-# Final variables for the current build                  #
+# Final flag assembly                                     #
 # ------------------------------------------------------ #
-FINAL_CFLAGS  = $(BASE_CFLAGS) $(MODE_CFLAGS) $(PLAT_CFLAGS) $(RENDER_CFLAGS)
+# Compile:
+#   $(KOS_CFLAGS)     KOS toolchain (arch, cpu, optimisation, -D, -I)
+#   $(FINAL_CFLAGS)   = $(BASE_CFLAGS)       (warnings, language)
+#                      + $(MODE_CFLAGS)      (-g / -O2)
+#                      + $(PLAT_CFLAGS)      (-DPLATFORM_DC / -DPLATFORM_PC)
+#                      + $(RENDER_CFLAGS)    (-DRENDERER_GL / SOFT)
+#   $(FINAL_INC)      project include paths (WRAP_INC, BASE_INC, PLAT_INC)
+#   $(KOS_INC_PATHS)  KOS include paths (after project -Is to prevent shadowing)
+#
+# Link:
+#   $(FINAL_LDFLAGS)  = $(PLAT_LDFLAGS) + $(KOS_LDFLAGS)
+#   $(FINAL_LIBS)     = $(RENDER_LIBS) + $(PLAT_LIBS) + $(KOS_LIBS)
+#
+FINAL_CFLAGS  = $(BASE_CFLAGS) $(MODE_CFLAGS) $(PLAT_CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS)
 FINAL_INC     = $(if $(filter launcher,$(BUILD_TYPE)),,$(WRAP_INC)) $(BASE_INC) $(PLAT_INC)
-FINAL_LIBS    = $(RENDER_LIBS) $(if $(filter launcher,$(BUILD_TYPE)),$(filter-out $(WRAP_LDFLAGS),$(PLAT_LIBS)),$(PLAT_LIBS)) $(if $(PLATFORM_PC),,$(KOS_LIBS))
-FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS))
+FINAL_LIBS    = $(RENDER_LIBS) \
+                $(if $(filter launcher,$(BUILD_TYPE)),$(filter-out $(WRAP_LDFLAGS),$(PLAT_LIBS)),$(PLAT_LIBS)) \
+                $(if $(PLATFORM_PC),,$(KOS_LIBS))
+FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
 
-# Final Objects Path
-OBJ_PLAT := $(if $(PLATFORM_PC),pc,dc)
-OBJ_DIR  := $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
+OBJ_PLAT   := $(if $(PLATFORM_PC),pc,dc)
+OBJ_DIR    := $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
 LOCAL_OBJS := $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 
-# Final Target Path logic
 ifeq ($(PLATFORM_PC), 1)
-    FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME)
+  FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME)
 else
-    FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME).bin
+  FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME).bin
 endif
 
 # ------------------------------------------------------ #
-# Build Rules                                            #
+# Build targets                                           #
 # ------------------------------------------------------ #
 
 .PHONY: pc soft gl debug.soft debug.gl launcher cleanall config do_build
@@ -200,26 +204,30 @@ config:
 	@echo "===> Building $(TARGET_NAME) [$(MODE)/$(BUILD_TYPE)]"
 	@echo "------------------------------------------------"
 
-# Conversion from ELF to BIN (Dreamcast only)
+# ------------------------------------------------------ #
+# Build rules                                             #
+# ------------------------------------------------------ #
 $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 	@echo "===> Converting $< to $@"
 	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@
 
-# Linking
 $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS)
 	@echo "Linking $@"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 
-# Compilation (unified rule)
 $(OBJ_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	@echo "===> $(if $(PLATFORM_PC),PC-CC,DC-CC) $<"
-	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_CFLAGS) $(MAKRONCAST_CFLAGS) $(FINAL_INC) $(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) -MMD -MP -o $@ $<
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c \
+		$(if $(PLATFORM_PC),,$(KOS_CFLAGS)) \
+		$(FINAL_CFLAGS) \
+		$(MAKRONCAST_CFLAGS) \
+		$(FINAL_INC) \
+		$(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) \
+		-MMD -MP -o $@ $<
 
-# Launcher doesn't need MAKRONCAST_CFLAGS
 $(OBJ_DIR)/launcher/%.o: MAKRONCAST_CFLAGS :=
 
-# RAM-backend files use ramcast.h directly, no -include common.h
 $(OBJ_DIR)/src/backends/ram/%.o: MAKRONCAST_CFLAGS :=
 
 -include $(LOCAL_OBJS:.o=.d)

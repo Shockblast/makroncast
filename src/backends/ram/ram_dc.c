@@ -1,7 +1,7 @@
 #ifndef __always_inline
 #define __always_inline
 #endif
-#include <ramcast.h>
+#include <ramcast/ramcast.h>
 
 /*
  * RAM backend — Dreamcast implementation.
@@ -50,6 +50,11 @@ void *Bridge_RAM_Realloc(void *ptr, size_t size)
 void Bridge_RAM_Free(void *ptr)
 {
 	Mem_Free(ptr);
+}
+
+size_t Bridge_RAM_BlockSize(void *ptr)
+{
+	return Mem_BlockSize(ptr);
 }
 
 char *Bridge_RAM_StrDup(const char *str)

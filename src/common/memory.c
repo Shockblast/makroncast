@@ -35,14 +35,18 @@ void *Hunk_Begin_f(size_t maxsize) {
 		                      MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
 	}
 
+	/* Return current bump position as a marker (0-byte alloc does not advance).
+	 * Hunk_End_f will measure how much was allocated from this point onward. */
 	return Bridge_RAM_IslandAlloc(hunk_island, 0);
 }
 
 void *Hunk_Alloc_f(size_t size) {
 	if (!hunk_island) return NULL;
+
 	/* Quake 2 expects 32-byte alignment for hunk blocks */
 	size_t aligned = ALIGN_UP(size, 32);
 	void *ptr = Bridge_RAM_IslandAlloc(hunk_island, aligned);
+
 	if (!ptr && size > 0) {
 		Com_Error(ERR_FATAL, "Hunk_Alloc: Failed to allocate %zu bytes (Used: %zu/%zu)",
 			size, Bridge_RAM_GetIslandUsed(TAG_MAP),
@@ -75,15 +79,18 @@ void Mem_Analyze_f(void) {
 	Com_Printf("Total Free Memory:   %s\n", Bridge_RAM_FormatSize(total_free));
 
 	Com_Printf("\n[Island Usage & Locations]\n");
-	if (hunk_island)
+
+	if (hunk_island) {
 		Com_Printf(" - Hunk (Level):     %s used / %s total\n",
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandUsed(TAG_MAP)),
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandCapacity(TAG_MAP)));
+	}
 
-	if (globals_island)
+	if (globals_island) {
 		Com_Printf(" - Globals:          %s used / %s total\n",
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandUsed(TAG_GLOBALS)),
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandCapacity(TAG_GLOBALS)));
+	}
 
 	Bridge_RAM_Stats();
 

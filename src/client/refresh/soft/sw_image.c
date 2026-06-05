@@ -143,9 +143,6 @@ Get_BestImageSize(const image_t *image, int *req_width, int *req_height)
 	}
 }
 
-byte *d_16to8table = NULL; // 16 to 8 bit conversion table
-byte *d_32768to8table = NULL; // 15 bit (RGB 555) to 8 bit conversion table (32KB)
-
 void
 R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size,
 	qboolean transparent)

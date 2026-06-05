@@ -15,6 +15,7 @@
 extern uint8_t *mem_pool;
 extern size_t mem_pool_total;
 extern void *fast_head;
+extern uint8_t *managed_heap_end;
 
 static inline qboolean ptr_in_ramcast(const void *ptr) {
 	return mem_pool && (const uint8_t *)ptr >= mem_pool
@@ -22,8 +23,14 @@ static inline qboolean ptr_in_ramcast(const void *ptr) {
 }
 
 static inline qboolean ptr_in_island(const void *ptr) {
-	return fast_head && (const uint8_t *)ptr >= mem_pool
-		&& (const uint8_t *)ptr < (const uint8_t *)fast_head;
+	if (!mem_pool || !fast_head || !managed_heap_end)
+		return false;
+	if (!ptr_in_ramcast(ptr))
+		return false;
+
+	/* ptr is in the ramcast pool but outside the managed heap → island */
+	return (const uint8_t *)ptr < (const uint8_t *)fast_head
+		|| (const uint8_t *)ptr >= managed_heap_end;
 }
 #endif
 

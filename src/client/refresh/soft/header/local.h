@@ -111,13 +111,13 @@ extern pixel_t	*vid_colormap;			// 256 * VID_GRADES size
 extern pixel_t	*vid_alphamap;			// 256 * 256 translucency map
 extern byte		*d_16to8table;			// RGB565 to 8bit LUT
 extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
-extern byte *vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
-extern byte *vid_colormap_pre_g6; /* 6-bit green for RGB565 quality=1 path */
+extern byte		*vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
+extern byte		*vid_colormap_pre_g6; /* 6-bit green for RGB565 quality=1 path */
 extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
-extern byte *vid_intensity_table;
+extern byte 	*vid_intensity_table;
 extern light_t	vid_lightthreshold; // full light distance maximum
-extern int	vid_num_grades;	// Number of valid lighting grades loaded
-extern char	shift_size;	// shift size in fixed-point
+extern int		vid_num_grades;	// Number of valid lighting grades loaded
+extern char		shift_size;	// shift size in fixed-point
 extern cvar_t	*sw_lighting_quality; // 0=Dreamcast monochrome, 1=PC/Yamagi color
 
 typedef struct
