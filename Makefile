@@ -19,7 +19,8 @@ else
   Q := @
 endif
 
-include objs.mk
+include objs_common.mk
+include objs_$(PLATFORM).mk
 
 # Common to all translation units
 BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
@@ -52,9 +53,6 @@ ifeq ($(PLATFORM), pc)
   PLATFORM_PC := 1
 
   CC                    := gcc
-  PLATFORM_OBJS_        := $(LINUX_OBJS_)
-  CLIENT_PLATFORM_OBJS_ := $(CLIENT_PC_OBJS_)
-  SOUND_PLATFORM_OBJS_  := $(SOUND_PC_OBJS_)
 
   PLAT_CFLAGS   := -DPLATFORM_PC -DPC_RAM_MB=$(PC_RAM_MB)
   PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
@@ -72,9 +70,6 @@ else
   PLATFORM_DC := 1
 
   # Compiler for DC is KOS
-  PLATFORM_OBJS_       := $(DREAMCAST_OBJS_)
-  CLIENT_PLATFORM_OBJS_ := $(CLIENT_DC_OBJS_)
-  SOUND_PLATFORM_OBJS_ := $(SOUND_DC_OBJS_)
 
   PLAT_CFLAGS  := -DPLATFORM_DC -DUSE_SDL2
   PLAT_INC     :=
@@ -106,7 +101,7 @@ endif
 # ------------------------------------------------------ #
 ifeq ($(BUILD_TYPE), gl)
   RENDER_CFLAGS := -DRENDERER_GL
-  OBJS_LIST     := $(CORE_OBJS_LIST) $(GL1_REFRESH_OBJS_)
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(GL_OBJS_)
   TARGET_NAME   := $(TARGET_PREFIX)_gl_$(MODE)
   ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
