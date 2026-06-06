@@ -2,12 +2,16 @@
 #include "../../client/header/client.h"
 #include <SDL2/SDL.h>
 
-/* Internal SDL State */
-static SDL_Joystick *joystick = NULL;
-static input_state_t current_state;
+/* Shared SDL input state (non-static so platform files can set joystick axes) */
+input_state_t current_state;
 static Uint8 prev_hat_state[2] = {SDL_HAT_CENTERED, SDL_HAT_CENTERED};
+static qboolean ignore_next_textinput = false;
 
-static qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
+/* Platform hook for joystick/controller events.
+ * Each platform (in_pc.c / in_dc.c) must implement this. */
+extern void Bridge_In_HandleJoystickEvent(SDL_Event *event);
+
+qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 {
 	switch (keysym) {
 		case SDLK_TAB:
@@ -49,35 +53,7 @@ static qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 	}
 }
 
-qboolean Bridge_In_Init(void)
-{
-	if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) < 0) {
-		return false;
-	}
-
-	/* Open the first available joystick */
-	if (SDL_NumJoysticks() > 0) {
-		joystick = SDL_JoystickOpen(0);
-	}
-
-	memset(&current_state, 0, sizeof(current_state));
-
-	SDL_StartTextInput(); // Enable SDL2 Text Input!
-
-	return true;
-}
-
-void Bridge_In_Shutdown(void)
-{
-	SDL_StopTextInput();
-	if (joystick) {
-		SDL_JoystickClose(joystick);
-		joystick = NULL;
-	}
-	SDL_QuitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS);
-}
-
-static int Bridge_In_TranslateKey(unsigned int keysym)
+int Bridge_In_TranslateKey(unsigned int keysym)
 {
 	switch (keysym) {
 		case SDLK_TAB: return K_TAB;
@@ -120,15 +96,19 @@ static int Bridge_In_TranslateKey(unsigned int keysym)
 	}
 }
 
-void Bridge_In_Update(void)
+void Bridge_In_Read(input_state_t *state)
+{
+	memcpy(state, &current_state, sizeof(input_state_t));
+}
+
+void Bridge_In_UpdateCommon(void)
 {
 	SDL_Event event;
 	int key;
-	static qboolean ignore_next_textinput = false;
-	
+
 	extern int sys_frame_time;
 	sys_frame_time = Sys_Milliseconds();
-	
+
 	/* Reset relative movement each frame */
 	current_state.mouse_dx = 0;
 	current_state.mouse_dy = 0;
@@ -145,6 +125,7 @@ void Bridge_In_Update(void)
 					}
 				}
 				break;
+
 			case SDL_KEYDOWN:
 				if (!event.key.repeat) {
 					qboolean special = true;
@@ -158,6 +139,7 @@ void Bridge_In_Update(void)
 					if (key) Key_Event(key, true, special);
 				}
 				break;
+
 			case SDL_KEYUP:
 				{
 					qboolean special = true;
@@ -170,10 +152,12 @@ void Bridge_In_Update(void)
 					if (key) Key_Event(key, false, special);
 				}
 				break;
+
 			case SDL_MOUSEMOTION:
 				current_state.mouse_dx += event.motion.xrel;
 				current_state.mouse_dy += event.motion.yrel;
 				break;
+
 			case SDL_MOUSEWHEEL:
 				if (event.wheel.y != 0) {
 					key = (event.wheel.y > 0) ? K_MWHEELUP : K_MWHEELDOWN;
@@ -181,6 +165,7 @@ void Bridge_In_Update(void)
 					Key_Event(key, false, Sys_Milliseconds());
 				}
 				break;
+
 			case SDL_MOUSEBUTTONDOWN:
 			case SDL_MOUSEBUTTONUP:
 				switch (event.button.button) {
@@ -193,10 +178,7 @@ void Bridge_In_Update(void)
 				}
 				if (key) Key_Event(key, (event.type == SDL_MOUSEBUTTONDOWN), Sys_Milliseconds());
 				break;
-			case SDL_JOYAXISMOTION:
-				if (event.jaxis.axis == 0) current_state.joy_x = event.jaxis.value / 256;
-				if (event.jaxis.axis == 1) current_state.joy_y = event.jaxis.value / 256;
-				break;
+
 			case SDL_JOYHATMOTION:
 				{
 					Uint8 hat = event.jhat.hat;
@@ -219,20 +201,20 @@ void Bridge_In_Update(void)
 					prev_hat_state[hat] = new_state;
 				}
 				break;
+
+			case SDL_JOYAXISMOTION:
+				if (event.jaxis.axis == 0) current_state.joy_x = event.jaxis.value / 256;
+				if (event.jaxis.axis == 1) current_state.joy_y = event.jaxis.value / 256;
+				break;
+
 			case SDL_JOYBUTTONDOWN:
-				Key_Event(K_JOY_FIRST_BTN + event.jbutton.button, true, Sys_Milliseconds());
-				break;
 			case SDL_JOYBUTTONUP:
-				Key_Event(K_JOY_FIRST_BTN + event.jbutton.button, false, Sys_Milliseconds());
+				Bridge_In_HandleJoystickEvent(&event);
 				break;
+
 			case SDL_QUIT:
 				Cbuf_AddText("quit\n");
 				break;
 		}
 	}
-}
-
-void Bridge_In_Read(input_state_t *state)
-{
-	memcpy(state, &current_state, sizeof(input_state_t));
 }

@@ -30,8 +30,6 @@ void Bridge_Vid_SwapBuffers(void)
 
 void Bridge_Vid_AppActivate(qboolean active) {}
 
-#ifdef PLATFORM_PC
-/* PC-specific input stubs moved from the input bridge */
+/* Input stubs referenced by cl_keyboard.c (used on both platforms) */
 int joy_current_lbls = 0;
 qboolean joy_altselector_pressed = false;
-#endif

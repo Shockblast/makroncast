@@ -20,4 +20,7 @@ void     Bridge_In_Shutdown(void);
 void     Bridge_In_Update(void);
 void     Bridge_In_Read(input_state_t *state);
 
+/* Shared SDL event loop (used by in_pc.c and in_dc.c) */
+void     Bridge_In_UpdateCommon(void);
+
 #endif /* BRIDGE_INPUT_H */
