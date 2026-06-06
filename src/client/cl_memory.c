@@ -48,6 +48,7 @@ void SCR_DrawMemoryOverlay(void)
 	// size_t hunk_used = Mem_GetHunkUsed(); // Unused
 
 	size_t total_managed = Mem_GetTotalUsed();
+
 #ifdef PLATFORM_DC
 	size_t sys_total = KOS_GetSystemUsedRam();
 #else

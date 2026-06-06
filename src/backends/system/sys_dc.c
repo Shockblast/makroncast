@@ -62,6 +62,9 @@ char cfgdir[MAX_OSPATH] = "/";
 static char basedir[MAX_OSPATH] = "/cd";
 extern FILE *logfile;
 
+// Global frame time
+int sys_frame_time;
+
 void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
 #ifdef DC_DEBUG
 	static char buffer[2048]; // Static to avoid consuming stack and prevent crash in debug

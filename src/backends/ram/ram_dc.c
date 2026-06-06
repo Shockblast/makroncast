@@ -3,13 +3,6 @@
 #endif
 #include <ramcast/ramcast.h>
 
-/*
- * RAM backend — Dreamcast implementation.
- * Thin wrappers that delegate every call to the ramcast library.
- * This file is compiled WITHOUT the -include common.h override
- * (see objs.mk) to avoid conflicts between bridge_ram.h and ramcast.h.
- */
-
 void Bridge_RAM_Init(size_t initial_size)
 {
 	Mem_Init(initial_size);
