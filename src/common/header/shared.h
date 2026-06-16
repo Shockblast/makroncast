@@ -59,24 +59,13 @@ typedef int32_t  int32;
  #define NULL ((void *)0)
 #endif
 
-/* Attributes and Static Assertions */
+/* Static Assertions */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 	#define YQ2_STATIC_ASSERT(C, M) _Static_assert((C), M)
-	#define YQ2_ATTR_NORETURN _Noreturn
 #elif defined(__GNUC__) || defined(__clang__)
 	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
-	#define YQ2_ATTR_NORETURN __attribute__((noreturn))
 #else
 	#define YQ2_STATIC_ASSERT(C, M) __build_assert(C)
-	#define YQ2_ATTR_NORETURN
-#endif
-
-#define YQ2_ATTR_NORETURN_FUNCPTR  __attribute__((noreturn))
-
-#if defined(__GNUC__) || defined(__clang__)
-	#define YQ2_ATTR_RETURNS_NONNULL __attribute__((returns_nonnull))
-#else
-	#define YQ2_ATTR_RETURNS_NONNULL
 #endif
 
 /* Calculate length of a static array
