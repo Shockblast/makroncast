@@ -169,10 +169,6 @@ The video subsystem is the most layered:
    - `GLimp_Init()` → `Bridge_Vid_Init()`
    - `GLimp_EndFrame()` → `Bridge_GFX_EndScene()` + `Bridge_Vid_SwapBuffers()`
 
-4. **`gl1_bridge_backend.c`** — Renderer-specific bridge: connects the GL1 renderer's `RI_*` interface to `Bridge_GFX_*`:
-   - `RI_InitContext()` → `Bridge_GFX_Init()`
-   - `RI_EndFrame()` → `R_ApplyGLBuffer()` + `Bridge_GFX_EndFrame()`
-
 #### Platform Selection
 
 The build system selects platform files via `objs.mk`:

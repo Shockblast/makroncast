@@ -1,0 +1,66 @@
+# GDB script: trace server message parsing to find desync
+# Usage: ./mkdc gdbpc debug gl -x stuff/gdb/gdb_trace_parse
+# Then: run +set game q2debug +map base1
+
+set pagination off
+set print pretty on
+
+set $baseline_num = 0
+
+# Track baseline bytes: break at entry (save readcount) and break after return
+break CL_ParseBaseline
+commands
+  silent
+  set $last_baseline_rc = net_message.readcount
+  set $baseline_num = $baseline_num + 1
+  # Set a temporary breakpoint one instruction after return
+  # We'll use the line after the callers (line 1467 in cl_parse.c)
+  # Instead, use finish approach: disable this bp, enable the "after" bp
+  enable $bp_after_baseline
+  continue
+end
+
+# Breakpoint at the return point (line after CL_ParseBaseline() call)
+# We set this as a disabled breakpoint and enable it from the entry bp
+set $bp_after_baseline = -1
+break cl_parse.c:1467
+commands
+  silent
+  set $consumed = net_message.readcount - $last_baseline_rc
+  printf "BASELINE #%d: consumed=%d bytes (readcount %d->%d)\n", $baseline_num, $consumed, $last_baseline_rc, net_message.readcount
+  disable $bp_after_baseline
+  continue
+end
+# Store the breakpoint number (it's the one just created)
+set $bp_after_baseline = $bpnum
+# Disable it initially
+disable $bp_after_baseline
+
+# Break at start of CL_ParseServerMessage
+break CL_ParseServerMessage
+commands
+  silent
+  printf "\n=== CL_ParseServerMessage (cursize=%d) ===\n", net_message.cursize
+  continue
+end
+
+# Break on CL_ParseConfigString to trace configstrings
+break CL_ParseConfigString
+commands
+  silent
+  printf "CONFIGSTRING at readcount=%d\n", net_message.readcount
+  continue
+end
+
+# Break at the default case (error)
+break cl_parse.c:1385
+commands
+  silent
+  printf "\n*** ERROR at readcount=%d cursize=%d ***\n", net_message.readcount, net_message.cursize
+  printf "Bytes at error (offset 252-283):\n"
+  x/32bx net_message.data + 252
+  printf "Baselines parsed: %d\n", $baseline_num
+  bt
+end
+
+printf "=== GDB parse tracer loaded ===\n"

@@ -145,8 +145,9 @@ main(int argc, char **argv)
 
 	// Initialize bridge RAM backend (Software/PC mode)
 #ifndef PC_RAM_MB
-#define PC_RAM_MB 1024
+#define PC_RAM_MB 512
 #endif
+
 	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
 

@@ -7,6 +7,14 @@ input_state_t current_state;
 static Uint8 prev_hat_state[2] = {SDL_HAT_CENTERED, SDL_HAT_CENTERED};
 static qboolean ignore_next_textinput = false;
 
+/* Trigger state tracking (Dreamcast: axis 2=rtrig, axis 3=ltrig).
+ * The DC driver maps released→+32767, fully pressed→-32513.
+ * We treat < -1000 as pressed and > 1000 as released (hysteresis). */
+#define TRIGGER_PRESSED  (-1000)
+#define TRIGGER_RELEASED (1000)
+static qboolean trig_left_pressed = false;
+static qboolean trig_right_pressed = false;
+
 /* Platform hook for joystick/controller events.
  * Each platform (in_pc.c / in_dc.c) must implement this. */
 extern void Bridge_In_HandleJoystickEvent(SDL_Event *event);
@@ -203,8 +211,33 @@ void Bridge_In_UpdateCommon(void)
 				break;
 
 			case SDL_JOYAXISMOTION:
-				if (event.jaxis.axis == 0) current_state.joy_x = event.jaxis.value / 256;
-				if (event.jaxis.axis == 1) current_state.joy_y = event.jaxis.value / 256;
+				{
+					Sint16 v = event.jaxis.value;
+					switch (event.jaxis.axis) {
+						case 0: current_state.joy_x = v / 256; break;
+						case 1: current_state.joy_y = v / 256; break;
+						case 2: /* Right trigger → K_TRIG_RIGHT */
+							if (v < TRIGGER_PRESSED && !trig_right_pressed) {
+								trig_right_pressed = true;
+								Key_Event(K_TRIG_RIGHT, true, Sys_Milliseconds());
+							} else if (v > TRIGGER_RELEASED && trig_right_pressed) {
+								trig_right_pressed = false;
+								Key_Event(K_TRIG_RIGHT, false, Sys_Milliseconds());
+							}
+							break;
+						case 3: /* Left trigger → K_TRIG_LEFT */
+							if (v < TRIGGER_PRESSED && !trig_left_pressed) {
+								trig_left_pressed = true;
+								Key_Event(K_TRIG_LEFT, true, Sys_Milliseconds());
+							} else if (v > TRIGGER_RELEASED && trig_left_pressed) {
+								trig_left_pressed = false;
+								Key_Event(K_TRIG_LEFT, false, Sys_Milliseconds());
+							}
+							break;
+						case 4: current_state.joy2_x = v / 256; break;
+						case 5: current_state.joy2_y = v / 256; break;
+					}
+				}
 				break;
 
 			case SDL_JOYBUTTONDOWN:

@@ -594,6 +594,8 @@ R_NewMap (void)
 	r_viewcluster = -1;
 	R_ReallocateMapBuffers();
 	R_InitCaches();
+	R_InitEdges();
+	R_InitBSP();
 }
 
 static void
@@ -1575,8 +1577,7 @@ R_InitGraphics( int width, int height )
 		d_pzbuffer = NULL;
 	}
 
-	// clear surface cache reference
-	// [Makroncast] Do NOT clear sc_base here. R_InitCaches will safely reuse/reset it.
+	// surface cache in hunk — R_InitCaches always allocates (stranded on vid restart, acceptable)
 
 	R_InitCaches();
 	

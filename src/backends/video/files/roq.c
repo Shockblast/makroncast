@@ -170,7 +170,6 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		cls.state = ca_active;
 		
 		roq_frame_count = 0; // reset syncer
-		extern int roq_play(char *, int, int (*)(), int (*)(), int (*)());
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
 		
 		void SCR_FinishCinematic(void);

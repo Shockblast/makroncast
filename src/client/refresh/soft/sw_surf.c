@@ -9,7 +9,7 @@
  * - "Fuzzy Grey" Fast-Path: Detects near-monochrome lighting to bypass expensive 15-bit RGB conversion.
  * - SH-4 Prefetching: Explicit `sh4_prefetch` injection to hide memory latency during light-mixing.
  * - Division Eradication: Replaced floating-point scaling with fixed-point shifts for mip-level intensity.
- * - Tier 4 Memory Alignment: Migrated surface cache to `hunk_island` with strict 32-byte alignment.
+ * - Tier 4 Memory Alignment: Surface cache in hunk, sized per-map, freed on map load.
  * - Hardware Coherency: Aligned memory structures to SH-4 cache lines for Store Queue compatibility.
  * 
  * Copyright (C) 1997-2001 Id Software, Inc.
@@ -330,12 +330,12 @@ R_InitCaches (void)
 
 	// calculate size to allocate
 	int pix;
-	// surface cache size at 320X240
-	size = MEM_MB(1);
+	// surface cache size at 320x240 — fixed 512KB, rover evicts LRU
+	size = MEM_KB(512);
 
-	pix = vid_buffer_width*vid_buffer_height;
+	pix = vid_buffer_width * vid_buffer_height;
 	if (pix > 64000)
-		size += (pix-64000)*3;
+		size += (pix - 64000) * 3;
 
 	if (r_farsee->value > 0)
 		size *= 2;
@@ -348,18 +348,11 @@ R_InitCaches (void)
 	// round up to page size (8KB)
 	size = (size + (MEM_KB(8) - 1)) & ~(MEM_KB(8) - 1);
 
-	if (sc_base && sc_size >= size)
-	{
-		D_ResetCaches();
-		return;
-	}
-
-	Com_DPrintf("%zu surface cache.\n", size / MEM_KB(1));
-
 	sc_size = size;
-	/* Surface Cache: Use GlobalPersist Island (persistent)
-	   to ensure it persists across map transitions. */
-	void *sc_base_unaligned = Mem_IslandAlloc(globals_island, size + 64);
+	/* Surface Cache: Allocate from Hunk (freed on each map load by CM_LoadMap).
+	   In the rare case R_InitCaches is called twice on the same map (vid_restart),
+	   the old allocation is stranded — acceptable for a one-time event. */
+	void *sc_base_unaligned = Mem_IslandAlloc(hunk_island, size + 64);
 
 	if (!sc_base_unaligned)
 	{

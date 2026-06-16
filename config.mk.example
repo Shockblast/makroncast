@@ -12,9 +12,8 @@ PLATFORM := pc
 WITH_SOUND := yes
 
 # --- PC Specifics ---
-#TODO:actualemnte no esta asignando memoria a PC
 # Memory pool size for PC simulation (in MB)
-PC_RAM_MB := 64
+PC_RAM_MB := 512
 
 # --- Build Paths ---
 # Internal build artifacts

@@ -647,15 +647,13 @@ R_RenderWorld (entity_t *currententity)
 void
 R_InitBSP(void)
 {
-	Sys_DebugPrintf("R_InitBSP: Allocating bverts/bedges from globals_island\n");
-	if (!bverts)
-		bverts = Mem_IslandAlloc(globals_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
-	if (!bedges)
-		bedges = Mem_IslandAlloc(globals_island, sizeof(bedge_t) * MAX_BMODEL_EDGES);
-	
+	Sys_DebugPrintf("R_InitBSP: Allocating bverts/bedges from hunk_island\n");
+	bverts = Mem_IslandAlloc(hunk_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
+	bedges = Mem_IslandAlloc(hunk_island, sizeof(bedge_t) * MAX_BMODEL_EDGES);
+
 	if (!bverts || !bedges)
 		Sys_Error("R_InitBSP: Failed to allocate collision buffers");
-		
+
 	Mem_Zero(bverts, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
 	Mem_Zero(bedges, sizeof(bedge_t) * MAX_BMODEL_EDGES);
 }

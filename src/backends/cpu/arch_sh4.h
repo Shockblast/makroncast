@@ -9,6 +9,9 @@
 #define YQ2ARCH "sh4"
 #endif
 
+/* Dreamcast (KOS) uses __noreturn, not __attribute__((noreturn)) */
+#define YQ2_ATTR_NORETURN __noreturn
+
 #define ARCH_CACHE_LINE 32
 
 /* Dreamcast is a static binary, no DLL export needed */

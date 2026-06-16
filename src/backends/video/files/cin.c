@@ -11,7 +11,7 @@
  * - SH-4 Prefetching for Look-Up Tables.
  * - Triple buffering for smooth frame delivery.
  * - Unified I/O (Video+Audio read) to minimize SD/GD-ROM latency.
- * - Huffman tables in Globals Island to prevent heap fragmentation.
+ * - Huffman tables in Zone Island.
  */
 
 #ifdef PLATFORM_DC
@@ -98,7 +98,17 @@ SCR_StopCinematic(void)
 		cl.cinematic_file = 0;
 	}
 
-	/* Huffman tables are persistent in Globals pool, no free needed here */
+	/* Huffman tables allocated from managed heap — free immediately */
+	if (cin.hnodes1)
+	{
+		Z_Free(cin.hnodes1);
+		cin.hnodes1 = NULL;
+	}
+	if (cin.huff_lut1)
+	{
+		Z_Free(cin.huff_lut1);
+		cin.huff_lut1 = NULL;
+	}
 
 	if (cin.buffers[0])
 	{
@@ -217,16 +227,13 @@ Huff1TableInit(void)
 
 	Metrics_Begin("Huff1TableInit");
 
-	if (!cin.hnodes1)
-	{
-		/* Use Globals island for persistent Huffman tables to avoid fragmentation (384KB total) */
-		cin.hnodes1 = Mem_IslandAlloc(globals_island, 256 * 256 * 2 * sizeof(short));
-		cin.huff_lut1 = Mem_IslandAlloc(globals_island, 256 * 256 * sizeof(unsigned short));
-	}
+	/* Allocate from managed heap (freed explicitly in SCR_StopCinematic). 384KB total. */
+	cin.hnodes1 = Z_TagMalloc(256 * 256 * 2 * sizeof(short), TAG_CINEMATIC);
+	cin.huff_lut1 = Z_TagMalloc(256 * 256 * sizeof(unsigned short), TAG_CINEMATIC);
 
 	if (!cin.hnodes1 || !cin.huff_lut1)
 	{
-		Com_Printf("CRITICAL ERROR: Huffman table allocation from Globals failed!\n");
+		Com_Printf("CRITICAL ERROR: Huffman table allocation from Hunk failed!\n");
 		Metrics_End();
 		return;
 	}

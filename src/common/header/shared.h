@@ -43,6 +43,8 @@
 typedef int qboolean;
 typedef unsigned char byte;
 
+#include "arch.h"
+
 /* Legacy integer type aliases (for stb_vorbis and other 3rd party libs) */
 #if !defined(_ARCH_TYPES_H) && !defined(__ARCH_TYPES_H)
 typedef uint8_t  uint8;
@@ -76,8 +78,6 @@ typedef int32_t  int32;
 #else
 	#define YQ2_ATTR_RETURNS_NONNULL
 #endif
-
-#include "arch.h"
 
 /* Calculate length of a static array
  * Example: for (i = 0; i < ARRLEN(arr); i++)

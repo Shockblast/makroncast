@@ -27,6 +27,8 @@ mem_island_t hunk_island    = NULL;
 int Bridge_RAM_InitIslands(size_t total_ram)
 {
 	size_t sys_size, globals_size, heap_size, hunk_size;
+	
+	globals_size = MEM_KB(512);
 
 	if (total_ram >= MEM_MB(256))
 	{
@@ -34,7 +36,6 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 		{
 			/* Ultra */
 			sys_size     = MEM_MB(4);
-			globals_size = MEM_MB(16);
 			heap_size    = MEM_MB(128);
 			hunk_size    = MEM_MB(256);
 		}
@@ -42,7 +43,6 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 		{
 			/* Medium */
 			sys_size     = MEM_MB(4);
-			globals_size = MEM_MB(16);
 			heap_size    = MEM_MB(64);
 			hunk_size    = MEM_MB(128);
 		}
@@ -51,15 +51,15 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 	{
 		/* DC 32 MB */
 		sys_size     = MEM_MB(1);
-		globals_size = MEM_MB(4);
 		heap_size    = MEM_MB(9);
 		hunk_size    = MEM_MB(9);
 	}
 	else
 	{
-		/* DC 16 MB */
-		sys_size     = MEM_KB(256);
-		globals_size = MEM_MB(2);
+		/* DC 16 MB
+	 * sys_size needs to hold: 256B safety padding + 256KB fs_cache
+	 * + headroom for Sys_* allocations.  512KB gives ~256KB margin. */
+		sys_size     = MEM_KB(512);
 		heap_size    = MEM_MB(3);
 		hunk_size    = MEM_MB(5);
 	}

@@ -1168,12 +1168,9 @@ R_InitEdges
 void
 R_InitEdges (void)
 {
-	Sys_DebugPrintf("R_InitEdges: Allocating sorted_surfaces from globals_island\n");
+	Sys_DebugPrintf("R_InitEdges: Allocating sorted_surfaces from hunk_island\n");
+	sorted_surfaces = Mem_IslandAlloc(hunk_island, sizeof(surf_t *) * MAX_SURFACES);
 	if (!sorted_surfaces)
-	{
-		sorted_surfaces = Mem_IslandAlloc(globals_island, sizeof(surf_t *) * MAX_SURFACES);
-		if (!sorted_surfaces)
-			Sys_Error("R_InitEdges: Failed to allocate sorted_surfaces from globals_island");
-		Mem_Zero(sorted_surfaces, sizeof(surf_t *) * MAX_SURFACES);
-	}
+		Sys_Error("R_InitEdges: Failed to allocate sorted_surfaces from hunk_island");
+	Mem_Zero(sorted_surfaces, sizeof(surf_t *) * MAX_SURFACES);
 }

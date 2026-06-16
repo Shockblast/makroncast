@@ -12,7 +12,8 @@ typedef struct {
 	float mouse_dy;
 	int   joy_x;
 	int   joy_y;
-	int   joy_buttons;
+	int   joy2_x;
+	int   joy2_y;
 } input_state_t;
 
 qboolean Bridge_In_Init(void);

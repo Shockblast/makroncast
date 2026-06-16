@@ -107,7 +107,7 @@ int main(int argc, char **argv)
 	 * ramcast's ram_audit() now reserves the pool via sbrk(), so KOS can
 	 * never grow its heap into ramcast's territory. Stack margin is set
 	 * before Mem_Init so the pool ceiling leaves room for the stack. */
-	Bridge_RAM_SetStackSafetyMargin(MEM_KB(512));
+	Bridge_RAM_SetStackSafetyMargin(THD_KERNEL_STACK_SIZE + 64);
 	Bridge_RAM_Init(0);
 
 	if (Bridge_RAM_InitIslands(total_ram) != 0) {

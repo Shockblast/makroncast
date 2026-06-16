@@ -15,7 +15,7 @@
 
 #include "../bridge_ram.h"
 
-/* Alignment and optimization attributes mapping */
+/* Attribute macros with arch-specific override support */
 #ifndef YQ2_ALIGNAS_SIZE
 #define YQ2_ALIGNAS_SIZE(SIZE)		MEM_ALIGNAS_SIZE(SIZE)
 #endif
@@ -25,7 +25,15 @@
 #endif
 
 #ifndef YQ2_ATTR_NORETURN
-#define YQ2_ATTR_NORETURN			__noreturn
+#define YQ2_ATTR_NORETURN			__attribute__((noreturn))
+#endif
+
+#ifndef YQ2_ATTR_NORETURN_FUNCPTR
+#define YQ2_ATTR_NORETURN_FUNCPTR	__attribute__((noreturn))
+#endif
+
+#ifndef YQ2_ATTR_RETURNS_NONNULL
+#define YQ2_ATTR_RETURNS_NONNULL	__attribute__((returns_nonnull))
 #endif
 
 #ifndef YQ2_ATTR_MALLOC
@@ -34,10 +42,6 @@
 
 #ifndef YQ2_ATTR_INLINE
 #define YQ2_ATTR_INLINE				MEM_ATTR_INLINE
-#endif
-
-#ifndef YQ2_ATTR_RETURNS_NONNULL
-#define YQ2_ATTR_RETURNS_NONNULL	MEM_ATTR_RETURNS_NONNULL
 #endif
 
 void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count);
