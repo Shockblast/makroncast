@@ -11,32 +11,40 @@
 #include "header/common.h"
 
 #ifdef PLATFORM_DC
-/* ramcast globals — set during Mem_Init, needed for cross-heap detection */
-extern uint8_t *mem_pool;
-extern size_t mem_pool_total;
-extern void *fast_head;
-extern uint8_t *managed_heap_end;
+/* ramcast globals — set during Mem_Init, needed for cross-heap detection.
+ * ramcast_block_t is forward-declared as an opaque type: we only use it
+ * as a pointer for address comparisons, never dereference it. The actual
+ * struct definition lives in ramcast's private internal/types.h. */
+struct ramcast_block_s;
+typedef struct ramcast_block_s ramcast_block_t;
+
+extern uint8_t            *ramcast_pool;
+extern size_t              ramcast_pool_total;
+extern ramcast_block_t    *ramcast_fast_head;
+extern uint8_t            *ramcast_managed_heap_end;
 
 static inline qboolean ptr_in_ramcast(const void *ptr) {
-	return mem_pool && (const uint8_t *)ptr >= mem_pool
-		&& (const uint8_t *)ptr < mem_pool + mem_pool_total;
+	return ramcast_pool && (const uint8_t *)ptr >= ramcast_pool
+		&& (const uint8_t *)ptr < ramcast_pool + ramcast_pool_total;
 }
 
 static inline qboolean ptr_in_island(const void *ptr) {
-	if (!mem_pool || !fast_head || !managed_heap_end)
+	if (!ramcast_pool || !ramcast_fast_head || !ramcast_managed_heap_end)
 		return false;
 	if (!ptr_in_ramcast(ptr))
 		return false;
 
-	/* ptr is in the ramcast pool but outside the managed heap → island */
-	return (const uint8_t *)ptr < (const uint8_t *)fast_head
-		|| (const uint8_t *)ptr >= managed_heap_end;
+	/* ptr is in the ramcast pool but outside the managed heap → island.
+	 * ramcast_fast_head is ramcast_block_t*; cast to uint8_t* for the
+	 * address comparison (the heap starts at the block descriptor address). */
+	return (const uint8_t *)ptr < (const uint8_t *)ramcast_fast_head
+		|| (const uint8_t *)ptr >= ramcast_managed_heap_end;
 }
 #endif
 
 void *__wrap_malloc(size_t size) {
 #ifdef PLATFORM_DC
-	if (!mem_pool) {
+	if (!ramcast_pool) {
 		extern void *__real_malloc(size_t);
 		return __real_malloc(size);
 	}
@@ -61,7 +69,7 @@ void __wrap_free(void *ptr) {
 
 void *__wrap_calloc(size_t nmemb, size_t size) {
 #ifdef PLATFORM_DC
-	if (!mem_pool) {
+	if (!ramcast_pool) {
 		extern void *__real_calloc(size_t, size_t);
 		return __real_calloc(nmemb, size);
 	}
@@ -73,13 +81,13 @@ void *__wrap_realloc(void *ptr, size_t size) {
 #ifdef PLATFORM_DC
 	if (!ptr) {
 		/* realloc(NULL, size) = malloc(size) */
-		if (!mem_pool) {
+		if (!ramcast_pool) {
 			extern void *__real_malloc(size_t);
 			return __real_malloc(size);
 		}
 		return Mem_Alloc(size);
 	}
-	if (!mem_pool || !ptr_in_ramcast(ptr)) {
+	if (!ramcast_pool || !ptr_in_ramcast(ptr)) {
 		extern void *__real_realloc(void *, size_t);
 		return __real_realloc(ptr, size);
 	}

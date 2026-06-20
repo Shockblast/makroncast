@@ -43,77 +43,68 @@ void SCR_DrawMemoryOverlay(void)
 	float scale = SCR_GetConsoleScale();
 	int x = 8, y = 8;
 
-	size_t maps_used = Mem_GetUsedByTag(TAG_MAP);
-	size_t tex_used = Mem_GetUsedByTag(TAG_TEXTURE);
-	// size_t hunk_used = Mem_GetHunkUsed(); // Unused
-
-	size_t total_managed = Mem_GetTotalUsed();
+	size_t total_pool_used  = Mem_GetTotalUsed();              // All islands + managed heap
+	size_t managed_used     = Mem_GetIslandUsed(RAM_TAG_NONE);  // Managed heap only (first-fit)
+	size_t managed_cap      = Mem_GetIslandCapacity(RAM_TAG_NONE);
 
 #ifdef PLATFORM_DC
-	size_t sys_total = KOS_GetSystemUsedRam();
-#else
-	size_t sys_total = total_managed;
+	size_t kos_used = KOS_GetSystemUsedRam();
+	size_t elf_overhead = (kos_used > managed_cap) ? (kos_used - managed_cap) : 0;
 #endif
-
-	// Calculate explicit sizes
-	size_t pool_capacity = Mem_GetIslandCapacity(RAM_TAG_NONE); // Total Managed capacity
-	size_t elf_overhead = 0;
-
-	if (sys_total > pool_capacity)
-	{
-		elf_overhead = sys_total - pool_capacity;
-	}
 
 	DrawStringScaled(x, y, "--- Memory Stats ---", scale);
 
-	// Individual text (KB for components)
-	DrawMemoryTextMB("Managed Used", x, y + 10, total_managed, scale);
-	DrawMemoryTextMB("Managed Cap ", x, y + 20, pool_capacity, scale);
+	// Managed heap (zone replacement — first‑fit allocator)
+	DrawMemoryTextMB("Managed Used", x, y + 10, managed_used, scale);
+	DrawMemoryTextMB("Managed Cap ", x, y + 20, managed_cap, scale);
 
+	// Per‑tag breakdown (from managed heap + islands)
 	DrawMemoryTextKB("- R-Static", x, y + 40, Mem_GetUsedByTag(TAG_RENDER_STATIC), scale);
 	DrawMemoryTextKB("- R-Vid-FB", x, y + 50, Mem_GetUsedByTag(TAG_FRAMEBUFFER), scale);
-	DrawMemoryTextKB("- Tex    ", x, y + 60, tex_used, scale);
-	DrawMemoryTextKB("- Mdl    ", x, y + 70, Mem_GetUsedByTag(TAG_MODEL), scale);
+	DrawMemoryTextKB("- Tex     ", x, y + 60, Mem_GetUsedByTag(TAG_TEXTURE), scale);
+	DrawMemoryTextKB("- Mdl     ", x, y + 70, Mem_GetUsedByTag(TAG_MODEL), scale);
 
-	DrawMemoryTextKB("- Maps   ", x, y + 80, maps_used, scale);
+	DrawMemoryTextKB("- Maps    ", x, y + 80, Mem_GetUsedByTag(TAG_MAP), scale);
 	DrawMemoryTextKB("- Snd-Cache", x, y + 90, Mem_GetUsedByTag(TAG_SOUND), scale);
-	DrawMemoryTextKB("- UI     ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
-	DrawMemoryTextKB("- FS     ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
+	DrawMemoryTextKB("- UI      ", x, y + 100, Mem_GetUsedByTag(TAG_UI), scale);
+	DrawMemoryTextKB("- FS      ", x, y + 110, Mem_GetUsedByTag(TAG_FILESYSTEM), scale);
 
-	DrawMemoryTextKB("- Client ", x, y + 120, Mem_GetUsedByTag(TAG_CLIENT), scale);
-	DrawMemoryTextKB("- Cin    ", x, y + 130, Mem_GetUsedByTag(TAG_CINEMATIC), scale);
-	DrawMemoryTextKB("- Libs   ", x, y + 140, Mem_GetUsedByTag(TAG_LIBS), scale);
-	DrawMemoryTextKB("- Cv/Cmd ", x, y + 150, Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD), scale);
+	DrawMemoryTextKB("- Client  ", x, y + 120, Mem_GetUsedByTag(TAG_CLIENT), scale);
+	DrawMemoryTextKB("- Cin     ", x, y + 130, Mem_GetUsedByTag(TAG_CINEMATIC), scale);
+	DrawMemoryTextKB("- Libs    ", x, y + 140, Mem_GetUsedByTag(TAG_LIBS), scale);
+	DrawMemoryTextKB("- Cv/Cmd  ", x, y + 150, Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD), scale);
 
-	DrawMemoryTextKB("Other Heap", x, y + 170, elf_overhead, scale);
+#ifdef PLATFORM_DC
+	// ELF / KOS overhead (memory used outside ramcast pool)
+	DrawMemoryTextKB("ELF+Bin  ", x, y + 170, elf_overhead, scale);
+	DrawMemoryTextKB("KOS Used ", x, y + 180, kos_used, scale);
+#endif
 
-	// Real world usage: what we use + what system uses outside our pool
-	size_t real_total = total_managed + elf_overhead;
-	DrawMemoryTextKB("Used (Real)", x, y + 180, real_total, scale);
-
-	// Total requested from hardware (heap wise)
-	DrawMemoryTextKB("Heap Total ", x, y + 190, sys_total, scale);
+	// Total pool usage across all islands
+	DrawMemoryTextKB("Pool Total", x, y + 190, total_pool_used, scale);
 
 	// Shift to right side to avoid ZFast stats
-	x = 160; 
+	x = 160;
 	y = 8 + 35 * scale; // Align with header
 
+#ifdef PLATFORM_DC
 	size_t snd_ram_free = S_GetSoundRamStats();
-	size_t snd_ram_total = 2 * 1024 * 1024; // 2MB
+	size_t snd_ram_total = MEM_MB(2); // 2MB AICA
 	size_t snd_ram_used = snd_ram_total - snd_ram_free;
-	
+
 	DrawStringScaled(x, y, "--- AICA Memory ---", scale);
 	DrawMemoryTextKB("Used     ", x, y + 10, snd_ram_used, scale);
 	DrawMemoryTextKB("Free     ", x, y + 20, snd_ram_free, scale);
+#endif
 
 	// PVR VRAM (Texture Memory) - only available when using GL renderer
 	#if defined(RENDERER_GL)
 	extern int R_GetVRAMStats(int *used, int *vram_free, int *free_contig);
 	int vram_used = 0, vram_free = 0, vram_free_contig = 0;
-	
+
 	if (R_GetVRAMStats(&vram_used, &vram_free, &vram_free_contig))
 	{
-		y += 40; // Space after AICA section
+		y += 40; // Space after AICA section (or from top if no AICA)
 		DrawStringScaled(x, y, "--- PVR VRAM ---", scale);
 		DrawMemoryTextKB("Used     ", x, y + 10, vram_used, scale);
 		DrawMemoryTextKB("Free     ", x, y + 20, vram_free, scale);

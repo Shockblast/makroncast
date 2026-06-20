@@ -148,8 +148,19 @@ main(int argc, char **argv)
 #define PC_RAM_MB 512
 #endif
 
+#ifdef PC_SIMULATE_DC
+	// Dreamcast 16MB memory simulation.
+	// Pool = ~12MB (what remains after binary + KOS + stack on 16MB DC).
+	// total_ram = 16MB (physical RAM), so island sizing uses the DC 16MB tier:
+	//   managed heap=3MB, hunk=5MB, sys=512KB, globals=512KB.
+	Bridge_RAM_Init(MEM_MB(12));
+	size_t total_ram = MEM_MB(16);
+
+	Sys_DebugPrintf("DC Memory Simulation: pool=12MB, islands sized for 16MB DC\n");
+#else
 	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
+#endif
 
 	if (Bridge_RAM_InitIslands(total_ram) != 0) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");

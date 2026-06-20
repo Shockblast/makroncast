@@ -245,6 +245,11 @@ R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba
 		}
 	}
 
+#ifdef PLATFORM_PC
+	// glColorTableEXT is a no-op on PC; need to silence "set but not used"
+	(void)temptable;
+#endif
+
 	glColorTableEXT(target, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
 }
 
@@ -1003,8 +1008,6 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 
 	uploaded_scale_u = 1.0f;
 	uploaded_scale_v = 1.0f;
-	extern uint32_t pal_current_rgba[256];
-
 	if (type == it_pic)
 	{
 		scaled_width = NextPOT(width);

@@ -52,17 +52,29 @@ endif
 ifeq ($(PLATFORM), pc)
   PLATFORM_PC := 1
 
-  CC                    := gcc
+  CC            := gcc
 
-  PLAT_CFLAGS   := -DPLATFORM_PC -DPC_RAM_MB=$(PC_RAM_MB)
+  PLAT_CFLAGS   := -DPLATFORM_PC -DPLATFORM_LINUX -DPC_RAM_MB=$(PC_RAM_MB)
   PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
-  PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\" -DYQ2ARCH=\"x86_64\"
-
-  PLAT_INC      := $(shell sdl2-config --cflags)
+  PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
-  PLAT_LIBS     := -lSDL2 -lSDL2main -lm \
+
+ifeq ($(PC_SIMULATE_DC), yes)
+  PLAT_CFLAGS   += -DPC_SIMULATE_DC -m32
+  PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
+  PLAT_LDFLAGS  += -m32
+  PLAT_RAMCAST  := -lramcast32
+else
+  PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
+  PLAT_RAMCAST  := -lramcast
+endif
+  # Lazy eval (=) so 'make clean' doesn't fail when SDL2 isn't installed.
+  # sdl2-config is provided by both the apt package and the kosaio custom
+  # 32-bit build (installed at /usr/local/bin/sdl2-config).
+  PLAT_INC      = $(shell sdl2-config --cflags)
+  PLAT_LIBS     := $(shell sdl2-config --libs) -lSDL2main -lm \
                    -lpthread -ldl -lrt -lX11 \
-                   -lramcast -lz -lGL
+                   $(PLAT_RAMCAST) -lz -lGL
 
   TARGET_PREFIX := $(TARGET)_pc
   RENDER_LIBS   :=

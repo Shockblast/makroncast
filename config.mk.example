@@ -15,6 +15,12 @@ WITH_SOUND := yes
 # Memory pool size for PC simulation (in MB)
 PC_RAM_MB := 512
 
+# Dreamcast memory simulation on PC (requires 32-bit toolchain).
+# When set to 'yes', compiles with -m32, pool is limited to ~12MB,
+# island sizes match DC 16MB (3MB managed heap, 5MB hunk, etc.),
+# and OOM conditions mirror real hardware. Overrides PC_RAM_MB for pool sizing.
+PC_SIMULATE_DC := no
+
 # --- Build Paths ---
 # Internal build artifacts
 BUILD_DIR := build

@@ -5,6 +5,19 @@
 #include <ramcast/ramcast.h>
 
 /*
+ * MEM_KB / MEM_MB used to live in ramcast/types.h; after the multiplatform
+ * refactor they are private to makroncast's bridge_ram.h. We don't include
+ * bridge_ram.h here (would conflict with ramcast.h on mem_island_t etc.),
+ * so define them locally with #ifndef guards.
+ */
+#ifndef MEM_KB
+#define MEM_KB(x) ((size_t)(x) * 1024)
+#endif
+#ifndef MEM_MB
+#define MEM_MB(x) ((size_t)(x) * 1024 * 1024)
+#endif
+
+/*
  * RAM backend — shared island definitions and unified init.
  * This file is compiled WITHOUT the -include common.h override
  * (see objs.mk) to avoid conflicts between bridge_ram.h and ramcast.h.

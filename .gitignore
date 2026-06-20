@@ -8,12 +8,9 @@
 # Game Data & Assets
 # Completely ignore gamedata as it contains proprietary or volatile files
 /gamedata/
-logo_ia*.png
 
 # External References & Repositories
 # Ignore all external libraries or reference clones
-/src_NEW/
-/external/
 /stuff/dreamcast/bin/
 /stuff/benchmaps/raw/autosave/
 /stuff/benchmaps/raw/compile/
@@ -37,8 +34,4 @@ __pycache__/
 *.swp
 *.swo
 .antigravityignore
-
-# Eclipse
-.cproject
-.project
-.settings
+.opencode
