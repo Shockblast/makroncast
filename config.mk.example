@@ -12,13 +12,16 @@ PLATFORM := pc
 WITH_SOUND := yes
 
 # --- PC Specifics ---
-# Memory pool size for PC simulation (in MB)
+# Memory pool size for PC native builds (in MB).
+# Ignored when PC_SIMULATE_DC is set to a numeric value.
 PC_RAM_MB := 512
 
 # Dreamcast memory simulation on PC (requires 32-bit toolchain).
-# When set to 'yes', compiles with -m32, pool is limited to ~12MB,
-# island sizes match DC 16MB (3MB managed heap, 5MB hunk, etc.),
-# and OOM conditions mirror real hardware. Overrides PC_RAM_MB for pool sizing.
+# Value selects the DC budget that the islands use:
+#   no  - native PC, no simulation (uses PC_RAM_MB)
+#   16  - simulate DC 16MB (pool 12MB, sys 512KB, hunk 5MB, managed 3MB)
+#   32  - simulate DC 32MB (pool 24MB, sys 1MB,   hunk 16MB, managed 6MB)
+# The pool is the DC-sized chunk; PC's real RAM is not consumed beyond it.
 PC_SIMULATE_DC := no
 
 # --- Build Paths ---

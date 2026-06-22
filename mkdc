@@ -52,9 +52,10 @@ function show_help {
 	echo "Essential Commands:"
 	echo "  build [type]      Full Dreamcast build (Binaries + Assets + CDI)"
 	echo "  dc [type]         Compile both Dreamcast binaries (GL & Soft)"
-	echo "  pc [type]         Compile both PC binaries (GL & Soft)"
+	echo "  pc [type]         Compile both PC binaries (GL & Soft) for the active arch"
+	echo "  pc-arch <16|32|64> [type]  Compile PC binaries (16/32 = DC sim, 64 = native)"
 	echo "  rundc [type] [rend] [--flycast] Launch Dreamcast emulator (default: nitrocast, e.g. rundc gl --flycast)"
-	echo "  runpc [rend]      Run PC binary (default: gl)"
+	echo "  runpc [type] [rend] [arch]  Run PC binary (default: debug gl 32)"
 	echo "  launcher          Compile only the Dreamcast boot loader"
 	echo "  clean [type]      Remove build artifacts"
 	echo "  sync-configs      Update only .cfg and .menu files"
@@ -138,6 +139,9 @@ case "$CMD" in
 		;;
 	pc)
 		task_pc "$@"
+		;;
+	pc-arch)
+		task_pc_arch "$1" "$2"
 		;;
 	launcher)
 		task_launcher "$@"

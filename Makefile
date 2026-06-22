@@ -59,36 +59,61 @@ ifeq ($(PLATFORM), pc)
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
-ifeq ($(PC_SIMULATE_DC), yes)
-  PLAT_CFLAGS   += -DPC_SIMULATE_DC -m32
+ifeq ($(PC_SIMULATE_DC), 16)
+  PLAT_CFLAGS   += -DPC_SIMULATE_DC=16 -m32
   PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
-  PLAT_RAMCAST  := -lramcast32
+  PLAT_RAMCAST  := -lramcast_pc32
+  # 32-bit (Dreamcast sim): SDL2 from kosaio .mk system.
+  # $(KOSAIO_MK) is set by kosaio shell-init.sh; defaults to /opt/kosaio/scripts/registry/mk.
+  include $(KOSAIO_MK)/sdl2-std32.mk
+  SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
+  SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
+else ifeq ($(PC_SIMULATE_DC), 32)
+  PLAT_CFLAGS   += -DPC_SIMULATE_DC=32 -m32
+  PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
+  PLAT_LDFLAGS  += -m32
+  PLAT_RAMCAST  := -lramcast_pc32
+  include $(KOSAIO_MK)/sdl2-std32.mk
+  SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
+  SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
 else
   PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
-  PLAT_RAMCAST  := -lramcast
+  PLAT_RAMCAST  := -lramcast_pc
+  # 64-bit (native PC): SDL2 from kosaio .mk system.
+  include $(KOSAIO_MK)/sdl2-std.mk
+  SDL2_CFLAGS   := $(SDL2_STD_CFLAGS)
+  SDL2_LDFLAGS  := $(SDL2_STD_LDFLAGS)
 endif
-  # Lazy eval (=) so 'make clean' doesn't fail when SDL2 isn't installed.
-  # sdl2-config is provided by both the apt package and the kosaio custom
-  # 32-bit build (installed at /usr/local/bin/sdl2-config).
-  PLAT_INC      = $(shell sdl2-config --cflags)
-  PLAT_LIBS     := $(shell sdl2-config --libs) -lSDL2main -lm \
-                   -lpthread -ldl -lrt -lX11 \
+
+  PLAT_INC      := $(SDL2_CFLAGS)
+  PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST) -lz -lGL
 
-  TARGET_PREFIX := $(TARGET)_pc
+ifeq ($(PC_SIMULATE_DC), 16)
+  TARGET_PREFIX = $(TARGET)_pc32
+else ifeq ($(PC_SIMULATE_DC), 32)
+  TARGET_PREFIX = $(TARGET)_pc32
+else
+  TARGET_PREFIX = $(TARGET)_pc64
+endif
   RENDER_LIBS   :=
 else
   PLATFORM_DC := 1
 
   # Compiler for DC is KOS
 
-  PLAT_CFLAGS  := -DPLATFORM_DC -DUSE_SDL2
-  PLAT_INC     :=
-  PLAT_LDFLAGS := -Wl,--allow-multiple-definition
-  PLAT_LIBS    := -lSDL2 -lSDL2main -lm \
-                  -lramcast -lsh4zam -ldreamroq -lGL \
-                  $(WRAP_LDFLAGS) -lz
+  PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST -DUSE_SDL2
+  PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+  # SDL2 for KOS from kosaio .mk system.
+  include $(KOSAIO_MK)/sdl2-dc.mk
+  SDL2_CFLAGS   := $(SDL2_DC_CFLAGS)
+  SDL2_LDFLAGS  := $(SDL2_DC_LDFLAGS)
+
+  PLAT_INC      := $(SDL2_CFLAGS)
+  PLAT_LIBS     := $(SDL2_LDFLAGS) \
+                   -lramcast_dc -lsh4zam -ldreamroq \
+                   $(WRAP_LDFLAGS) -lz
 
   TARGET_PREFIX := $(TARGET)_dc
   RENDER_LIBS   :=
@@ -151,9 +176,12 @@ FINAL_LIBS    = $(RENDER_LIBS) \
                 $(if $(PLATFORM_PC),,$(KOS_LIBS))
 FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
 
-OBJ_PLAT   := $(if $(PLATFORM_PC),pc,dc)
-OBJ_DIR    := $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
-LOCAL_OBJS := $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
+# Use recursive assignment (=) instead of immediate (:=) so that
+# command-line overrides like `make PC_SIMULATE_DC=no` take effect.
+# With :=, these variables would be frozen at parse time with config.mk values.
+OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 16 32,$(PC_SIMULATE_DC)),pc32,pc64),dc)
+OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
+LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 
 ifeq ($(PLATFORM_PC), 1)
   FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME)
@@ -165,9 +193,10 @@ endif
 # Build targets                                           #
 # ------------------------------------------------------ #
 
-.PHONY: pc soft gl debug.soft debug.gl launcher cleanall config do_build
+.PHONY: pc soft gl debug.soft debug.gl launcher clean cleanall config do_build
 .PHONY: pc.gl pc.soft pc.debug.gl pc.debug.soft
 .PHONY: binaries debug.binaries
+.PHONY: clean-pc32 clean-pc64 clean-dc
 
 binaries: soft gl
 debug.binaries: debug.soft debug.gl
@@ -241,3 +270,18 @@ $(OBJ_DIR)/src/backends/ram/%.o: MAKRONCAST_CFLAGS :=
 
 cleanall:
 	rm -rf $(BUILD_DIR)
+
+clean: clean-pc32 clean-pc64 clean-dc
+	@echo "Cleaned all build artifacts for pc32, pc64, dc"
+
+# Selective clean: removes only the build artifacts for a specific arch.
+# Usage: make clean-pc32 | make clean-pc64 | make clean-dc
+clean-pc32:
+	rm -rf $(BUILD_DIR)/pc32
+	rm -f $(BUILD_DIR)/$(TARGET)_pc32*
+clean-pc64:
+	rm -rf $(BUILD_DIR)/pc64
+	rm -f $(BUILD_DIR)/$(TARGET)_pc64*
+clean-dc:
+	rm -rf $(BUILD_DIR)/dc
+	rm -f $(BUILD_DIR)/$(TARGET)_dc* $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin

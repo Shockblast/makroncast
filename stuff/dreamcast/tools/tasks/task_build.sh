@@ -1,7 +1,13 @@
 #!/bin/bash
 
 function task_pc {
+	if [[ "$1" == "32" || "$1" == "64" ]]; then
+		task_pc_arch "$1" "${2:-debug}"
+		return
+	fi
 	TYPE=${1:-debug}
+	# PC_BIN_BASE is set by config.mk via PC_SIMULATE_DC (32-bit default, or 64-bit).
+	# Binaries are in build/pc32/ or build/pc64/ depending on the arch.
 	case "$TYPE" in
 		release)
 			echo "===> Compiling PC binaries (RELEASE: GL & Soft)..."
@@ -30,6 +36,51 @@ function task_pc {
 			cp $DIR_BUILD/${PC_BIN_BASE}_soft_debug $DIR_Q2DEBUG/${PC_BIN_BASE}_soft || true
 			;;
 	esac
+}
+
+# task_pc_arch <arch> <type>
+# Build a specific PC arch by setting PC_SIMULATE_DC.
+# arch: 16 (sim DC 16MB, 32-bit) | 32 (sim DC 32MB, 32-bit) | 64 (native, 64-bit)
+function task_pc_arch {
+	ARCH=${1:-16}
+	TYPE=${2:-debug}
+	case "$ARCH" in
+		16) PC_SIMULATE_DC_VAL=16 ;;
+		32) PC_SIMULATE_DC_VAL=32 ;;
+		64) PC_SIMULATE_DC_VAL=no ;;
+		*) echo "Error: arch must be 16, 32, or 64"; return 1 ;;
+	esac
+	case "$TYPE" in
+		release) MAKE_TARGETS="pc.gl pc.soft"; OUT_DIR=$DIR_Q2RELEASE ;;
+		debug)   MAKE_TARGETS="pc.debug.gl pc.debug.soft"; OUT_DIR=$DIR_Q2DEBUG ;;
+		all)     MAKE_TARGETS="pc"; OUT_DIR="" ;;
+		*) echo "Error: type must be debug|release|all"; return 1 ;;
+	esac
+	# arch=16|32 both produce 32-bit binaries (DC sim); arch=64 produces 64-bit.
+	if [ "$ARCH" = "64" ]; then
+		BIT_LABEL="64-bit"
+		BIN_BASE_VAR="PC64_BIN_BASE"
+	else
+		BIT_LABEL="32-bit"
+		BIN_BASE_VAR="PC32_BIN_BASE"
+	fi
+	BIN_BASE="${!BIN_BASE_VAR}"
+	echo "===> Compiling PC $BIT_LABEL binaries (DC sim=$ARCH, $TYPE)..."
+	"$DEV_DIR/enter_container.sh" "make PC_SIMULATE_DC=$PC_SIMULATE_DC_VAL $MAKE_TARGETS -j\$(nproc)"
+	if [ -n "$OUT_DIR" ]; then
+		echo "===> Syncing PC $BIT_LABEL binaries to mirror ($TYPE)..."
+		mkdir -p $OUT_DIR
+		MODE=$(echo "$TYPE" | sed 's/^all$//')
+		if [ "$TYPE" = "all" ]; then
+			cp $DIR_BUILD/${BIN_BASE}_gl_debug   $DIR_Q2DEBUG/${BIN_BASE}_gl   || true
+			cp $DIR_BUILD/${BIN_BASE}_soft_debug $DIR_Q2DEBUG/${BIN_BASE}_soft || true
+			cp $DIR_BUILD/${BIN_BASE}_gl_release   $DIR_Q2RELEASE/${BIN_BASE}_gl   || true
+			cp $DIR_BUILD/${BIN_BASE}_soft_release $DIR_Q2RELEASE/${BIN_BASE}_soft || true
+		else
+			cp $DIR_BUILD/${BIN_BASE}_gl_${TYPE}   $OUT_DIR/${BIN_BASE}_gl   || true
+			cp $DIR_BUILD/${BIN_BASE}_soft_${TYPE} $OUT_DIR/${BIN_BASE}_soft || true
+		fi
+	fi
 }
 
 function task_soft {
@@ -100,29 +151,45 @@ function task_clean {
 			"$DEV_DIR/enter_container.sh" "make cleanall"
 			rm -rf $DIR_BUILD/
 			rm -f $DIR_RELEASE/*.cdi
-			rm -f $DIR_Q2DEBUG/*.bin
-			rm -f $DIR_Q2RELEASE/*.bin
+			rm -f $DIR_Q2DEBUG/*.bin $DIR_Q2DEBUG/*.gl $DIR_Q2DEBUG/*.soft
+			rm -f $DIR_Q2RELEASE/*.bin $DIR_Q2RELEASE/*.gl $DIR_Q2RELEASE/*.soft
 			;;
 		debug)
 			echo "===> Cleaning DEBUG compiled objects..."
-			rm -rf $DIR_BUILD/debug
+			rm -rf $DIR_BUILD/pc32/debug $DIR_BUILD/pc64/debug $DIR_BUILD/dc/debug
 			rm -f $DIR_BUILD/*_debug.elf $DIR_BUILD/*_debug.bin
 			rm -f $CDI_DC_DEBUG
-			rm -f $DIR_Q2DEBUG/*.bin
+			rm -f $DIR_Q2DEBUG/*.bin $DIR_Q2DEBUG/*.gl $DIR_Q2DEBUG/*.soft
 			;;
 		release)
 			echo "===> Cleaning RELEASE compiled objects..."
-			rm -rf $DIR_BUILD/release
+			rm -rf $DIR_BUILD/pc32/release $DIR_BUILD/pc64/release $DIR_BUILD/dc/release
 			rm -f $DIR_BUILD/*_release.elf $DIR_BUILD/*_release.bin
 			rm -f $CDI_DC_RELEASE
-			rm -f $DIR_Q2RELEASE/*.bin
+			rm -f $DIR_Q2RELEASE/*.bin $DIR_Q2RELEASE/*.gl $DIR_Q2RELEASE/*.soft
+			;;
+		pc32)
+			echo "===> Cleaning PC 32-bit artifacts..."
+			rm -rf $DIR_BUILD/pc32
+			rm -f $DIR_Q2DEBUG/${PC32_BIN_BASE}_* $DIR_Q2RELEASE/${PC32_BIN_BASE}_*
+			;;
+		pc64)
+			echo "===> Cleaning PC 64-bit artifacts..."
+			rm -rf $DIR_BUILD/pc64
+			rm -f $DIR_Q2DEBUG/${PC64_BIN_BASE}_* $DIR_Q2RELEASE/${PC64_BIN_BASE}_*
+			;;
+		dc)
+			echo "===> Cleaning DC artifacts..."
+			rm -rf $DIR_BUILD/dc
+			rm -f $DIR_Q2DEBUG/*.bin $DIR_Q2RELEASE/*.bin
+			rm -f $CDI_DC_DEBUG $CDI_DC_RELEASE
 			;;
 		*)
 			echo "===> Cleaning ALL compilation artifacts..."
 			"$DEV_DIR/enter_container.sh" "make cleanall"
 			rm -rf $DIR_BUILD/
-			rm -f $DIR_Q2DEBUG/*.bin
-			rm -f $DIR_Q2RELEASE/*.bin
+			rm -f $DIR_Q2DEBUG/*.bin $DIR_Q2DEBUG/*.gl $DIR_Q2DEBUG/*.soft
+			rm -f $DIR_Q2RELEASE/*.bin $DIR_Q2RELEASE/*.gl $DIR_Q2RELEASE/*.soft
 			;;
 	esac
 }

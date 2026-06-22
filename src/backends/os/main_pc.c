@@ -148,16 +148,24 @@ main(int argc, char **argv)
 #define PC_RAM_MB 512
 #endif
 
-#ifdef PC_SIMULATE_DC
-	// Dreamcast 16MB memory simulation.
-	// Pool = ~12MB (what remains after binary + KOS + stack on 16MB DC).
-	// total_ram = 16MB (physical RAM), so island sizing uses the DC 16MB tier:
-	//   managed heap=3MB, hunk=5MB, sys=512KB, globals=512KB.
+#if defined(PC_SIMULATE_DC) && PC_SIMULATE_DC == 16
+	/* Dreamcast 16MB memory simulation.
+	 * Pool = 12MB (what remains after binary + KOS + stack on 16MB DC).
+	 * total_ram = 16MB so island sizing uses the DC 16MB tier. */
 	Bridge_RAM_Init(MEM_MB(12));
 	size_t total_ram = MEM_MB(16);
 
-	Sys_DebugPrintf("DC Memory Simulation: pool=12MB, islands sized for 16MB DC\n");
+	Sys_DebugPrintf("DC Memory Simulation: DC 16MB - pool=12MB, islands sized for 16MB DC\n");
+#elif defined(PC_SIMULATE_DC) && PC_SIMULATE_DC == 32
+	/* Dreamcast 32MB memory simulation.
+	 * Pool = 24MB (what fits in DC 32MB after ELF BSS + KOS stack).
+	 * total_ram = 32MB so island sizing uses the DC 32MB tier. */
+	Bridge_RAM_Init(MEM_MB(24));
+	size_t total_ram = MEM_MB(32);
+
+	Sys_DebugPrintf("DC Memory Simulation: DC 32MB - pool=24MB, islands sized for 32MB DC\n");
 #else
+	/* Native PC: pool + islands sized for the full PC RAM. */
 	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
 #endif

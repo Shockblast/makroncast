@@ -24,27 +24,34 @@ function task_run {
 function task_run_pc {
 	TYPE=${1:-debug}
 	RENDER=${2:-gl}
-	
+	ARCH=${3:-32}  # 32 (default) or 64
+
+	if [ "$ARCH" == "64" ]; then
+		BIN_NAME="${PC64_BIN_BASE}_$RENDER"
+	else
+		BIN_NAME="${PC32_BIN_BASE}_$RENDER"
+	fi
+
 	if [ "$TYPE" == "release" ]; then
 		DIR="$DIR_Q2RELEASE"
 	else
 		DIR="$DIR_Q2DEBUG"
 	fi
-	
-	BIN_NAME="${PC_BIN_BASE}_$RENDER"
+
 	BIN="$DIR/$BIN_NAME"
 
 	if [ ! -f "$BIN" ]; then
-		echo "Error: $BIN not found. Build it first with ./mkdc pc $TYPE"
+		echo "Error: $BIN not found. Build it first with ./mkdc pc $TYPE (or ./mkdc pc-arch 32|64 $TYPE)"
 		echo "Available in $DIR:"
-		ls -1 "$DIR"/${PC_BIN_BASE}_* 2>/dev/null || echo "  (none)"
+		ls -1 "$DIR"/makroncast_* 2>/dev/null || echo "  (none)"
 		exit 1
 	fi
 
-	echo "===> Running PC $RENDER binary ($TYPE)..."
+	echo "===> Running PC $ARCH-bit $RENDER binary ($TYPE)..."
 	cd "$DIR"
-	
-	# Shift the type and render arguments if they exist
+
+	# Shift the type, render, and arch arguments
+	[ $# -ge 1 ] && shift
 	[ $# -ge 1 ] && shift
 	[ $# -ge 1 ] && shift
 
@@ -54,17 +61,23 @@ function task_run_pc {
 function task_gdb_pc {
 	TYPE=${1:-debug}
 	RENDER=${2:-soft}
-	
-	# Shift the first two arguments (type and render)
-	[ $# -ge 2 ] && shift 2
+	ARCH=${3:-32}
+
+	# Shift the first three arguments (type, render, arch)
+	[ $# -ge 3 ] && shift 3
+
+	if [ "$ARCH" == "64" ]; then
+		BIN_NAME="${PC64_BIN_BASE}_$RENDER"
+	else
+		BIN_NAME="${PC32_BIN_BASE}_$RENDER"
+	fi
 
 	if [ "$TYPE" == "release" ]; then
 		DIR="$DIR_Q2RELEASE"
 	else
 		DIR="$DIR_Q2DEBUG"
 	fi
-	
-	BIN_NAME="${PC_BIN_BASE}_$RENDER"
+
 	BIN="./$DIR/$BIN_NAME"
 
 	if [ ! -f "$BIN" ]; then
@@ -72,7 +85,7 @@ function task_gdb_pc {
 		exit 1
 	fi
 
-	echo "===> Debugging PC $RENDER binary ($TYPE)..."
+	echo "===> Debugging PC $ARCH-bit $RENDER binary ($TYPE)..."
 	echo "GDB Args: +set basedir $DIR +set vid_ref $RENDER $@"
 	gdb --args "$BIN" +set basedir "$DIR" +set vid_ref "$RENDER" "$@"
 }
