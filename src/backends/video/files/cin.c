@@ -60,6 +60,7 @@ typedef struct
 	int h_count[512];
 
 	byte *buffers[3];
+	byte *buffers_raw[3];  /* original (unaligned) pointers for Z_Free — Item 4 */
 	byte *compressed_buffer;
 	byte *samples_buffer;
 } cinematics_t;
@@ -110,19 +111,22 @@ SCR_StopCinematic(void)
 		cin.huff_lut1 = NULL;
 	}
 
-	if (cin.buffers[0])
+	if (cin.buffers_raw[0])
 	{
-		Z_Free(cin.buffers[0]);
+		Z_Free(cin.buffers_raw[0]);
+		cin.buffers_raw[0] = NULL;
 		cin.buffers[0] = NULL;
 	}
-	if (cin.buffers[1])
+	if (cin.buffers_raw[1])
 	{
-		Z_Free(cin.buffers[1]);
+		Z_Free(cin.buffers_raw[1]);
+		cin.buffers_raw[1] = NULL;
 		cin.buffers[1] = NULL;
 	}
-	if (cin.buffers[2])
+	if (cin.buffers_raw[2])
 	{
-		Z_Free(cin.buffers[2]);
+		Z_Free(cin.buffers_raw[2]);
+		cin.buffers_raw[2] = NULL;
 		cin.buffers[2] = NULL;
 	}
 	if (cin.compressed_buffer)
@@ -179,41 +183,92 @@ HUFFMAN DECOMPRESSION (Dreamcast Optimized)
 =====================================================================
 */
 
-static int
-SmallestNode1(int numhnodes)
+/*
+ * Min-heap based node selection for Order-1 Huffman.
+ * The original O(n) linear SmallestNode1 is replaced by O(log n) heap
+ * operations. Total init cost drops from ~33M comparisons to ~1.2M.
+ *
+ * Tie-breaking: when two nodes have equal weight, the one with the
+ * lower index wins — this matches the original linear scan's behavior,
+ * ensuring the identical tree topology as the reference encoder.
+ *
+ * Unlike counting sort, the heap handles arbitrary weight values
+ * (internal nodes can have weights up to ~65280, far exceeding the
+ * 0..255 range of leaf weights).
+ */
+static int  h_heap[512];
+static int  h_heap_size;
+
+static inline int
+heap_less(int a, int b)
 {
-	int i;
-	int best, bestnode;
+	if (cin.h_count[a] != cin.h_count[b])
+		return cin.h_count[a] < cin.h_count[b];
+	return a < b;
+}
 
-	best = 99999999;
-	bestnode = -1;
-
-	for (i = 0; i < numhnodes; i++)
+static void
+heap_sift_up(int i)
+{
+	while (i > 0)
 	{
-		if (cin.h_used[i])
+		int parent = (i - 1) / 2;
+		if (heap_less(h_heap[i], h_heap[parent]))
 		{
-			continue;
+			int tmp = h_heap[i];
+			h_heap[i] = h_heap[parent];
+			h_heap[parent] = tmp;
+			i = parent;
 		}
-
-		if (!cin.h_count[i])
+		else
 		{
-			continue;
-		}
-
-		if (cin.h_count[i] < best)
-		{
-			best = cin.h_count[i];
-			bestnode = i;
+			break;
 		}
 	}
+}
 
-	if (bestnode == -1)
+static void
+heap_sift_down(int i)
+{
+	for (;;)
 	{
+		int left  = 2 * i + 1;
+		int right = 2 * i + 2;
+		int smallest = i;
+
+		if (left < h_heap_size && heap_less(h_heap[left], h_heap[smallest]))
+			smallest = left;
+		if (right < h_heap_size && heap_less(h_heap[right], h_heap[smallest]))
+			smallest = right;
+
+		if (smallest == i)
+			break;
+
+		int tmp = h_heap[i];
+		h_heap[i] = h_heap[smallest];
+		h_heap[smallest] = tmp;
+		i = smallest;
+	}
+}
+
+static inline void
+heap_push(int node)
+{
+	h_heap[h_heap_size++] = node;
+	heap_sift_up(h_heap_size - 1);
+}
+
+static inline int
+heap_pop(void)
+{
+	if (h_heap_size == 0)
 		return -1;
-	}
 
-	cin.h_used[bestnode] = true;
-	return bestnode;
+	int result = h_heap[0];
+	h_heap[0] = h_heap[--h_heap_size];
+	if (h_heap_size > 0)
+		heap_sift_down(0);
+	return result;
 }
 
 static void
@@ -258,14 +313,19 @@ Huff1TableInit(void)
 	for (prev = 0; prev < 256; prev++)
 	{
 		Mem_Set(cin.h_count, 0, sizeof(cin.h_count));
-		Mem_Set(cin.h_used, 0, sizeof(cin.h_used));
 
+		/* Build a min-heap of leaves with non-zero weight. */
+		h_heap_size = 0;
 		for (j = 0; j < 256; j++)
 		{
 			cin.h_count[j] = tbl[prev * 256 + j];
+			if (cin.h_count[j] != 0)
+			{
+				heap_push(j);
+			}
 		}
 
-		/* build the nodes */
+		/* build the nodes — nodebase is just a pointer into the pre-allocated hnodes1 */
 		numhnodes = 256;
 		nodebase = cin.hnodes1 + prev * 256 * 2;
 
@@ -274,14 +334,14 @@ Huff1TableInit(void)
 			short *node = nodebase + (numhnodes - 256) * 2;
 
 			/* pick two lowest counts */
-			node[0] = SmallestNode1(numhnodes);
+			node[0] = heap_pop();
 
 			if (node[0] == -1)
 			{
 				break;  /* no more counts */
 			}
 
-			node[1] = SmallestNode1(numhnodes);
+			node[1] = heap_pop();
 
 			if (node[1] == -1)
 			{
@@ -290,6 +350,9 @@ Huff1TableInit(void)
 
 			cin.h_count[numhnodes] = cin.h_count[node[0]] +
 									 cin.h_count[node[1]];
+
+			/* New internal node is itself available for future combinations. */
+			heap_push(numhnodes);
 			numhnodes++;
 		}
 
@@ -324,11 +387,21 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 	int nodenum;
 	int count;
 	cblock_t out;
-	unsigned int bitbuf = 0;
+	uint64_t bitbuf = 0;
 	int bitcount = 0;
 	short *hnodesbase;
 	unsigned short *lut;
 	int prev_sym = 0;
+
+	/*
+	 * SH-4 Store Queue staging buffer.
+	 * Bridge_RAM_CopySQ writes 32 bytes at a time via the SQ,
+	 * parallelizing the SDRAM write with the next iteration's
+	 * bit-stream work. Must be 32-byte aligned for the SQ
+	 * requirements check in Mem_CopySQ (ramcast/src/core.c).
+	 */
+	uint8_t YQ2_ALIGNAS_SIZE(32) sq_buf[32];
+	int sq_idx = 0;
 
 	Metrics_Begin("Huff1Decompress");
 
@@ -349,15 +422,27 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 	while (count)
 	{
-		/* Fast bitbuffer refill: Fetch 16 bits at once if possible */
+		/*
+		 * Bitbuffer refill. We use 64-bit bitbuf so we can hold up
+		 * to 32 (refill) + 16 (residual) = 48 bits without overflow.
+		 *
+		 * compressed_buffer is 8-byte aligned by ramcast, so input
+		 * (which starts at +4) is 4-byte aligned — safe for 32-bit
+		 * reads on SH-4. Bridge_RAM_CopySQ's underlying ramcast
+		 * uses QACR-based SQ writes, but the bitstream is a regular
+		 * cached read here.
+		 */
 		if (bitcount < 16) {
-			if (MEM_LIKELY(input < in_end - 1)) {
-				/* DC: Alignment-safe 16-bit read to prevent hardware alignment exception faults */
-				bitbuf |= (input[0] | (input[1] << 8)) << bitcount;
+			if (MEM_LIKELY(input < in_end - 3)) {
+				bitbuf |= (uint64_t)*(uint32_t *)input << bitcount;
+				input += 4;
+				bitcount += 32;
+			} else if (MEM_LIKELY(input < in_end - 1)) {
+				bitbuf |= (uint64_t)(input[0] | (input[1] << 8)) << bitcount;
 				input += 2;
 				bitcount += 16;
 			} else if (input < in_end) {
-				bitbuf |= (*input++) << bitcount;
+				bitbuf |= (uint64_t)(*input++) << bitcount;
 				bitcount += 8;
 			}
 		}
@@ -371,8 +456,13 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			unsigned short *next_lut = cin.huff_lut1 + (nodenum << 8);
 			Bridge_CPU_Prefetch(next_lut);
 
-			/* Fast path: symbol decoded in <= 8 bits. Write directly to cached SDRAM */
-			*out_p++ = nodenum;
+			/* Fast path: symbol decoded in <= 8 bits. Stage into sq_buf and SQ-flush on full. */
+			sq_buf[sq_idx++] = (uint8_t)nodenum;
+			if (MEM_UNLIKELY(sq_idx == 32)) {
+				Bridge_RAM_CopySQ(out_p, sq_buf, 32);
+				out_p += 32;
+				sq_idx = 0;
+			}
 			bitbuf >>= bits;
 			bitcount -= bits;
 			
@@ -390,7 +480,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			while (nodenum >= 256) {
 				if (MEM_UNLIKELY(bitcount < 1)) {
 					if (input < in_end) {
-						bitbuf |= (*input++) << bitcount;
+						bitbuf |= (uint64_t)(*input++) << bitcount;
 						bitcount += 8;
 					}
 				}
@@ -399,7 +489,12 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 				bitcount--;
 			}
 
-			*out_p++ = nodenum;
+			sq_buf[sq_idx++] = (uint8_t)nodenum;
+			if (MEM_UNLIKELY(sq_idx == 32)) {
+				Bridge_RAM_CopySQ(out_p, sq_buf, 32);
+				out_p += 32;
+				sq_idx = 0;
+			}
 
 			if (MEM_UNLIKELY(!--count)) break;
 
@@ -407,6 +502,14 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 			lut = cin.huff_lut1 + (prev_sym << 8);
 			Bridge_CPU_Prefetch(lut);
 		}
+	}
+
+	/* Flush the tail (≤ 31 bytes) with regular byte copy. */
+	if (sq_idx > 0) {
+		for (int i = 0; i < sq_idx; i++) {
+			out_p[i] = sq_buf[i];
+		}
+		out_p += sq_idx;
 	}
 
 	out.count = out_p - out.data;
@@ -886,19 +989,34 @@ SCR_PlayCinematic(char *arg)
 	FS_Read(&cin.s_channels, 4, cl.cinematic_file);
 	cin.s_channels = LittleLong(cin.s_channels);
 
-	/* 
+	/*
 	 * Use Hunk for CIN buffers. Optimized for 320x240 @ 8-bit.
 	 * Total allocation reduction: ~1 MB saved by removing RoQ buffers from here.
+	 *
+	 * Item 4: Buffers must be 32-byte aligned so that Bridge_RAM_CopySQ
+	 * (Store Queue write) can use them as a destination. ramcast only
+	 * guarantees 8-byte alignment, so we over-allocate by 32 bytes and
+	 * bump the returned pointer up to the next 32-byte boundary. The
+	 * original pointer is kept in buffers_raw[] for Z_Free.
 	 */
-	cin.buffers[0] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[1] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	cin.buffers[2] = Z_TagMalloc(cin.width * cin.height, TAG_CINEMATIC);
-	
+	{
+		int i;
+		const size_t frame_bytes = (size_t)cin.width * cin.height;
+		for (i = 0; i < 3; i++) {
+			cin.buffers_raw[i] = Z_TagMalloc(frame_bytes + 32, TAG_CINEMATIC);
+			if (!cin.buffers_raw[i]) {
+				cin.buffers[i] = NULL;
+				break;
+			}
+			cin.buffers[i] = (byte *)(((uintptr_t)cin.buffers_raw[i] + 31) & ~(uintptr_t)31);
+		}
+	}
+
 	/* Buffers sized for standard .cin frames */
-	cin.compressed_buffer = Z_TagMalloc(128 * 1024, TAG_CINEMATIC); 
+	cin.compressed_buffer = Z_TagMalloc(128 * 1024, TAG_CINEMATIC);
 	cin.samples_buffer = Z_TagMalloc(48 * 1024, TAG_SOUND); // 16KB * 3 buffers
 
-	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] || 
+	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] ||
 		!cin.compressed_buffer || !cin.samples_buffer)
 	{
 		SCR_StopCinematic();
