@@ -648,18 +648,6 @@ AL_Spatialize(channel_t *ch)
 			if (!snd_is_underwater)
 				qalSourcei(ch->srcnum, AL_DIRECT_FILTER, 0) ;
 
-			/* Auto reverb */
-			if(s_reverb_preset->value == -2)
-			{
-				AL_ApplyReverb();
-			}
-
-			/* Forsed reverb effect */
-			else if (s_reverb_preset->value >= 0)
-			{
-				AL_SetReverb(s_reverb_preset->value);
-			}
-
 			if(s_reverb_preset->value != -1) /* Non Disabled reverb */
 			{
 				/* Apply reverb effect */
@@ -1117,7 +1105,14 @@ AL_Platform_Update(void)
 		return;
 	}
 
-	qalDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
+	if (s_reverb_preset->value == -2)
+	{
+		AL_ApplyReverb();
+	}
+	else if (s_reverb_preset->value >= 0)
+	{
+		AL_SetReverb(s_reverb_preset->value);
+	}
 
 	if (s_doppler->value) {
 		CL_GetViewVelocity(listener_velocity);
@@ -1440,6 +1435,8 @@ AL_Init(void)
 	if (s_doppler->value) {
 		qalDopplerFactor(2.0f);
 	}
+
+	qalDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
 
 	return true;
 }

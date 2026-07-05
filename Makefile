@@ -127,7 +127,8 @@ ifeq ($(WITH_SOUND), yes)
   ifeq ($(PLATFORM_PC), 1)
     BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
 	# OpenAL loaded via OS
-  else
+  endif
+  ifeq ($(PLATFORM_DC), 1)
     BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
     PLAT_LIBS   += -lAL -lpthread
   endif

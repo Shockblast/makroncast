@@ -181,10 +181,11 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
-else
-	SOUND_OBJS_ := \
-		$(MAKRONCAST_SRC)/backends/sound/snd_null.o
-endif
+	else
+		SOUND_OBJS_ := \
+			$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
+			$(MAKRONCAST_SRC)/backends/sound/files/ogg_null.o
+	endif
 
 # Software Refresh
 SOFT_REFRESH_OBJS_ := \

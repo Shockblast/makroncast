@@ -37,10 +37,12 @@
 void Sys_DebugPrintf(const char *fmt, ...);
 extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
-// Initialize KallistiOS flags in global scope to be visible at startup
-// Removed INIT_DEFAULT to prevent potential implicit video initialization
-// We need IRQ, THD_PREEMPT (threading), and potentially NET.
-// We avoid INIT_VIDEO or things that might trigger pvr_init_defaults.
+// Initialize KallistiOS flags in global scope to be visible at startup.
+// We deliberately exclude INIT_NET: the BBA hardware detection that KOS runs
+// during arch_init_net/eth_init can hang or crash on emulators without
+// emulated broadband adapter, and our net_dc.c only uses loopback anyway.
+// Network IP sockets are lazily opened via NET_OpenIP() if the user
+// explicitly enables multiplayer.
 
 /*
     KOS Initialization Flags (Source: kos/init.h & arch/init_flags.h)
@@ -77,7 +79,7 @@ extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
 KOS_INIT_FLAGS(
 	INIT_IRQ |
-	INIT_NET |
+	//INIT_NET |
 	INIT_THD_PREEMPT |
 	INIT_CDROM |
 	INIT_CONTROLLER
@@ -85,20 +87,22 @@ KOS_INIT_FLAGS(
 
 static void halt_execution(void) {
 	Sys_DebugPrintf("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
-	while(1) { timer_spin_sleep(1000); }
+	while(1) { thd_sleep(1000); }
 }
 
 int main(int argc, char **argv)
 {
 	atexit(halt_execution);
 
-	dbgio_init();
-	if (!dcload_type) {
-		dbgio_dev_select("scif");
-	}
-
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
+
+	/* KOS does not connect stderr to dbgio by default. Redirect it manually
+	 * so that GLdc's gl_assert() failure messages (which go to stderr) are
+	 * captured in the log. Without this, we have no way to see which
+	 * assertion is failing in GLdc's release build. */
+	dbgio_dev_select("scif");
+	dbgio_set_write_mode(DBGIO_WRITE_AUTOMATIC, stderr);
 
 	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;

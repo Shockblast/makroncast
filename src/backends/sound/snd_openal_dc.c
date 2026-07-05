@@ -16,6 +16,7 @@
 static ALCdevice  *al_device = NULL;
 static ALCcontext *al_context = NULL;
 static ALuint     al_sources[MAX_CHANNELS];
+static ALsizei    al_source_count = 0; /* voices actually allocated by AICA */
 static qboolean   al_initialized = false;
 
 /* Music streaming state */
@@ -33,6 +34,9 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 
 	Com_Printf("Snd_OpenAL_DC: Initializing ALDC...\n");
 
+	/* Clear any stale error state before opening the device */
+	alGetError();
+
 	al_device = alcOpenDevice(NULL);
 	if (!al_device) {
 		Com_Printf("Snd_OpenAL_DC: Failed to open device.\n");
@@ -40,14 +44,57 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 	}
 
 	al_context = alcCreateContext(al_device, NULL);
+	if (!al_context) {
+		Com_Printf("Snd_OpenAL_DC: Failed to create context.\n");
+		alcCloseDevice(al_device);
+		al_device = NULL;
+		return false;
+	}
 	alcMakeContextCurrent(al_context);
+	alGetError(); /* clear post-context errors */
 
-	/* Generate sources for SFX */
-	alGenSources(MAX_CHANNELS, al_sources);
-	
-	/* Generate source for Music (Commonly used by snd_openal_common.c) */
+	/* Generate sources for SFX -- allocate one at a time so we can detect
+	 * exactly how many voices AICA actually has, instead of blindly trusting
+	 * MAX_CHANNELS and ending up with garbage handles that crash later. */
+	int generated_sources = 0;
+	for (int i = 0; i < MAX_CHANNELS; i++) {
+		ALuint src = AL_NONE;
+		alGetError();
+		alGenSources(1, &src);
+		if (alGetError() != AL_NO_ERROR || src == AL_NONE) {
+			Com_Printf("Snd_OpenAL_DC: AICA ran out of voices at %d/%d.\n",
+			           i, MAX_CHANNELS);
+			break;
+		}
+		al_sources[i] = src;
+		++generated_sources;
+	}
+
+	if (generated_sources == 0) {
+		Com_Printf("Snd_OpenAL_DC: Could not allocate any SFX source.\n");
+		alcMakeContextCurrent(NULL);
+		alcDestroyContext(al_context);
+		alcCloseDevice(al_device);
+		al_device = NULL;
+		al_context = NULL;
+		return false;
+	}
+	al_source_count = generated_sources;
+	Com_Printf("Snd_OpenAL_DC: %d/%d SFX sources allocated.\n",
+	           generated_sources, MAX_CHANNELS);
+
+	/* Generate source for Music (used by snd_openal_common.c) */
+	alGetError();
 	alGenSources(1, &al_music_source);
-	alGenBuffers(MUSIC_BUFFERS, al_music_buffers);
+	if (alGetError() != AL_NO_ERROR) {
+		Com_Printf("Snd_OpenAL_DC: Could not allocate music source.\n");
+		al_music_source = AL_NONE;
+	} else {
+		alGenBuffers(MUSIC_BUFFERS, al_music_buffers);
+		if (alGetError() != AL_NO_ERROR) {
+			Com_Printf("Snd_OpenAL_DC: Could not allocate music buffers.\n");
+		}
+	}
 
 	/* Setup default listener */
 	alListener3f(AL_POSITION, 0, 0, 0);
@@ -67,17 +114,27 @@ void Bridge_Snd_Shutdown(void)
 {
 	if (!al_initialized) return;
 
-	for (int i = 0; i < MAX_CHANNELS; i++)
+	for (int i = 0; i < al_source_count; i++)
 		alSourceStop(al_sources[i]);
 
-	alDeleteSources(MAX_CHANNELS, al_sources);
-	alDeleteSources(1, &al_music_source);
+	alDeleteSources(al_source_count, al_sources);
+	if (al_music_source != AL_NONE) {
+		alDeleteSources(1, &al_music_source);
+		al_music_source = AL_NONE;
+	}
+	/* Be defensive: ALDC may fail deletion silently if buffers are queued */
 	alDeleteBuffers(MUSIC_BUFFERS, al_music_buffers);
+
+	for (int i = 0; i < al_source_count; i++)
+		al_sources[i] = AL_NONE;
+	al_source_count = 0;
 
 	alcMakeContextCurrent(NULL);
 	alcDestroyContext(al_context);
 	alcCloseDevice(al_device);
 
+	al_device = NULL;
+	al_context = NULL;
 	al_initialized = false;
 }
 
@@ -94,6 +151,7 @@ void AL_Platform_Update(void)
 void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
 {
 	/* Used for cinematics or direct streaming */
+	if (!al_initialized || al_music_source == AL_NONE) return;
 
 	/* Unqueue processed buffers to keep the queue from growing
 	   and to avoid leaving the source in a stale STOPPED state */
@@ -109,7 +167,7 @@ void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const
 	alGenBuffers(1, &buffer);
 	alBufferData(buffer, AL_Common_GetFormat(width, channels), data, samples * width * channels, rate);
 	alSourceQueueBuffers(al_music_source, 1, &buffer);
-	
+
 	ALint state;
 	alGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 	if (state != AL_PLAYING) alSourcePlay(al_music_source);
@@ -133,7 +191,7 @@ void AL_UnqueueRawSamples(void)
 void AL_StopAllChannels(void)
 {
 	if (!al_initialized) return;
-	for (int i = 0; i < MAX_CHANNELS; i++) {
+	for (int i = 0; i < al_source_count; i++) {
 		alSourceStop(al_sources[i]);
 		alSourcei(al_sources[i], AL_BUFFER, AL_NONE);
 	}

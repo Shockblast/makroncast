@@ -3,12 +3,13 @@
  * Soporte solo para IPv4 y loopback
  */
 #include <kos/net.h>
-#include <kos/net.h>
 #include "../../common/header/common.h"
 #include "../../common/header/memory.h"
 #include <errno.h>
 #include <sys/time.h>
 #include <sys/select.h>
+#include <netinet/in.h>    /* struct sockaddr_in (KOS, POSIX layout) */
+#include <arpa/inet.h>     /* inet_addr, htonl, ntohl, htons, ntohs */
 
 #ifndef INADDR_LOOPBACK
 #define INADDR_LOOPBACK 0x7f000001
@@ -36,41 +37,32 @@ char *multicast_interface = NULL;
 char * NET_ErrorString(void);
 int NET_Socket(char *net_interface, int port, netsrc_t type);
 
-// Solo soporte IPv4 y loopback
-
-// Estructura compatible con el estándar de 16 bytes.
-// Dreamcast SH4: El alineamiento a 2-4 bytes es crítico.
-typedef struct {
-	uint8_t  sin_len;     // Offset 0 (KOS usa 1 byte para longitud)
-	uint8_t  sin_family;  // Offset 1 (KOS AF_INET es 1)
-	uint16_t sin_port;    // Offset 2-3 (ALINEADO)
-	uint32_t sin_addr;    // Offset 4-7 (ALINEADO)
-	char	 sin_zero[8]; // Offset 8-15
-} qsockaddr_in;
+// Solo soporte IPv4 y loopback.
+// Usamos el struct sockaddr_in nativo de KOS (netinet/in.h) cuyo layout es
+// {sin_family@0, sin_port@2, sin_addr@4, sin_zero[8]@8}.  No introducir un
+// sin_len propio: KOS no respetara el primer byte como "length" y lo leera
+// como familia, rompiendo bind()/sendto()/recvfrom().
 
 void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
-	qsockaddr_in *qs = (qsockaddr_in *)s;
-	Mem_Set(qs, 0, sizeof(*qs));
-	
-	qs->sin_len = sizeof(qsockaddr_in);
-	qs->sin_family = AF_INET;
-	qs->sin_port = a->port;
+	Mem_Set(s, 0, sizeof(*s));
+
+	s->sin_family = AF_INET;
+	s->sin_port = a->port;
 
 	if (a->type == NA_BROADCAST) {
-		qs->sin_addr = 0xffffffff;
+		s->sin_addr.s_addr = 0xffffffff;
 	} else if (a->type == NA_IP) {
-		Mem_Copy(&qs->sin_addr, a->ip, 4);
+		Mem_Copy(&s->sin_addr.s_addr, a->ip, 4);
 	} else if (a->type == NA_LOOPBACK) {
-		qs->sin_addr = htonl(INADDR_LOOPBACK);
+		s->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	}
 }
 
 void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
-	qsockaddr_in *qs = (qsockaddr_in *)s;
 	Mem_Set(a, 0, sizeof(*a));
 	a->type = NA_IP;
-	Mem_Copy(a->ip, &qs->sin_addr, 4);
-	a->port = qs->sin_port;
+	Mem_Copy(a->ip, &s->sin_addr.s_addr, 4);
+	a->port = s->sin_port;
 }
 
 void NET_Init() {
@@ -211,7 +203,7 @@ void NET_SendLoopPacket(netsrc_t sock, int length, void *data, netadr_t to) {
 
 qboolean NET_GetPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message) {
 	int ret;
-	qsockaddr_in from;
+	struct sockaddr_in from;
 	socklen_t fromlen;
 	int net_socket;
 	if (NET_GetLoopPacket(sock, net_from, net_message)) return true;
@@ -235,9 +227,9 @@ qboolean NET_GetPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message
 
 void NET_SendPacket(netsrc_t sock, int length, void *data, netadr_t to) {
 	int ret;
-	qsockaddr_in addr;
+	struct sockaddr_in addr;
 	int net_socket;
-	int addr_size = sizeof(qsockaddr_in);
+	int addr_size = sizeof(addr);
 	switch (to.type) {
 		case NA_LOOPBACK:
 			NET_SendLoopPacket(sock, length, data, to);
@@ -286,7 +278,7 @@ void NET_Config(qboolean multiplayer) {
 
 int NET_Socket(char *net_interface, int port, netsrc_t type) {
 	int newsocket = 0;
-	qsockaddr_in addr;
+	struct sockaddr_in addr;
 	int opt = 1;
 
 	Mem_Set(&addr, 0, sizeof(addr));
@@ -294,10 +286,10 @@ int NET_Socket(char *net_interface, int port, netsrc_t type) {
 	addr.sin_port = htons(port == PORT_ANY ? 0 : port);
 
 	if (!net_interface || !net_interface[0] || !Q_stricmp(net_interface, "localhost")) {
-		addr.sin_addr = INADDR_ANY;
+		addr.sin_addr.s_addr = htonl(INADDR_ANY);
 	} else {
-		addr.sin_addr = inet_addr(net_interface);
-		if (addr.sin_addr == INADDR_NONE) return 0;
+		addr.sin_addr.s_addr = inet_addr(net_interface);
+		if (addr.sin_addr.s_addr == INADDR_NONE) return 0;
 	}
 
 	newsocket = socket(AF_INET, SOCK_DGRAM, 0);
@@ -309,10 +301,10 @@ int NET_Socket(char *net_interface, int port, netsrc_t type) {
 	setsockopt(newsocket, SOL_SOCKET, SO_BROADCAST, &opt, sizeof(opt));
 	setsockopt(newsocket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-	Com_Printf("NET_Socket: binding to %s:%d (raw:%04X)\n", 
-			   net_interface ? net_interface : "ANY", port, addr.sin_port);
+	Com_Printf("NET_Socket: binding to %s:%d (raw:%04X)\n",
+			   net_interface ? net_interface : "ANY", port, ntohs(addr.sin_port));
 
-	if (bind(newsocket, (struct sockaddr *)&addr, sizeof(qsockaddr_in)) < 0) {
+	if (bind(newsocket, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
 		Com_Printf("NET_Socket: bind error on port %d: %s\n", port, NET_ErrorString());
 		close(newsocket);
 		return 0;

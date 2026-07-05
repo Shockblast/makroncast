@@ -4,8 +4,12 @@
 
 SDL_Window* window = NULL;
 
+extern void Bridge_Vid_DC_PreInit(void);
+
 qboolean Bridge_Vid_Init(void)
 {
+	Bridge_Vid_DC_PreInit();
+
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{
 		if (SDL_Init(SDL_INIT_VIDEO) == -1)

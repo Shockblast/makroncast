@@ -14,6 +14,18 @@ int8_t vid_check_cable(void)
 }
 #endif
 
+/* Called from vid_sdl_common.c::Bridge_Vid_Init() before SDL_Init(SDL_INIT_VIDEO).
+ * kosaio's SDL2-DC fork selects the video backend (OpenGL vs framebuffer) via
+ * this runtime hint. Without it, DREAMCAST_CreateDevice() chooses the
+ * software framebuffer path and GL_CreateContext stays NULL, making
+ * SDL_CreateWindow fail on SDL_WINDOW_OPENGL. */
+void Bridge_Vid_DC_PreInit(void)
+{
+#ifdef PLATFORM_DC
+	SDL_SetHint(SDL_HINT_DC_VIDEO_MODE, "SDL_DC_OPENGL_VIDEO");
+#endif
+}
+
 extern SDL_Window* window;
 static float vid_refreshRate = -1.0f;
 static SDL_GLContext gl_context = NULL;
