@@ -8,7 +8,11 @@ sprites/
 sound/
 textures/
 env/
-music/
+
+# Music: only one track to keep the dev build small. The engine looks for
+# trackNN.ogg, NN.ogg, or TrackNN.ogg in music/ (see ogg.c). track02 is the
+# first gameplay track; track01 is reserved for the title/intro.
+music/track02.ogg
 
 # Specific files
 video/idlog.cin
