@@ -26,7 +26,8 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/backends/sound/header \
 	-I$(MAKRONCAST_SRC)/backends/net \
 	-I$(MAKRONCAST_SRC)/backends/os \
-	-I$(MAKRONCAST_SRC)/backends/cpu
+	-I$(MAKRONCAST_SRC)/backends/cpu \
+	-I$(MAKRONCAST_SRC)/backends/metrics
 
 WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 	-I$(YQUAKE2_SRC)/server \
@@ -71,7 +72,6 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/memory.o \
 	$(MAKRONCAST_SRC)/backends/ram/ram_main.o \
 	$(MAKRONCAST_SRC)/common/wrappers.o \
-	$(MAKRONCAST_SRC)/common/metrics.o \
 	$(YQUAKE2_SRC)/common/movemsg.o \
 	$(YQUAKE2_SRC)/common/netchan.o \
 	$(YQUAKE2_SRC)/common/pmove.o \
@@ -247,10 +247,26 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/refresh/r_misc.o \
 	$(MAKRONCAST_SRC)/client/refresh/r_cvar.o
 
+# Bridge metrics (debug-only objects)
+ifeq ($(MODE),debug)
+	BRIDGE_METRICS_OBJS_ := \
+		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
+		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
+		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o
+else
+	BRIDGE_METRICS_OBJS_ :=
+endif
+
+# cvars_stub siempre-enlazado (los 100+ callsites referencian cl_stats_*)
+BRIDGE_METRICS_STUB_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/metrics/cvars_stub.o
+
 # Composite lists
 CORE_OBJS_LIST = \
 	$(PLATFORM_OBJS_) \
 	$(COMMON_OBJS_) \
+	$(BRIDGE_METRICS_OBJS_) \
+	$(BRIDGE_METRICS_STUB_OBJS_) \
 	$(CLIENT_OBJS_) \
 	$(CLIENT_PLATFORM_OBJS_) \
 	$(GAME_OBJS_) \

@@ -68,7 +68,7 @@ float SCR_GetHUDScale(void);
 float SCR_GetConsoleScale(void);
 float SCR_GetMenuScale(void);
 
-void SCR_DrawMemoryOverlay(void);
-void SCR_DrawMetricsOverlay(void);
+void SCR_DrawMemOverlay(void);
+void SCR_DrawProfilingOverlay(void);
 
 #endif

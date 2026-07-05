@@ -40,10 +40,10 @@ MAKRONCAST_CFLAGS := -include src/common/header/common.h
 # Build mode                                              #
 # ------------------------------------------------------ #
 ifeq ($(MODE), debug)
-  MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g
+  MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g -DENABLE_METRICS=1
 else
   MODE := release
-  MODE_CFLAGS := -O2
+  MODE_CFLAGS := -O2   # ENABLE_METRICS queda en 0 (default en metrics.h)
 endif
 
 # ------------------------------------------------------ #

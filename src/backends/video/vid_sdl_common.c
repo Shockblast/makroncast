@@ -2,13 +2,17 @@
 #include "header/ref.h"
 #include <SDL2/SDL.h>
 
-SDL_Window* window = NULL;
-
+#ifdef PLATFORM_DC
 extern void Bridge_Vid_DC_PreInit(void);
+#endif
+
+SDL_Window* window = NULL;
 
 qboolean Bridge_Vid_Init(void)
 {
+#ifdef PLATFORM_DC
 	Bridge_Vid_DC_PreInit();
+#endif
 
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{

@@ -330,15 +330,14 @@ extern  cvar_t  *cl_limitsparksounds;
 extern	cvar_t	*cl_laseralpha;
 extern	cvar_t	*cl_nodownload_list;
 extern	cvar_t	*cl_blendalpha;
-extern	cvar_t	*cl_stats_mem;
-extern	cvar_t	*cl_stats_metrics;
+extern	cvar_t	*cl_metrics_mem;
+extern	cvar_t	*cl_metrics_profiling;
+extern	cvar_t	*cl_metrics_ram;
 
-extern cvar_t *cl_stats_metrics;
-extern cvar_t *cl_stats_mem;
 extern cvar_t *cl_showfps;
 
-void SCR_DrawMemoryOverlay(void);
-void SCR_DrawMetricsOverlay(void);
+void SCR_DrawMemOverlay(void);
+void SCR_DrawProfilingOverlay(void);
 
 void R_ShutdownImages (void);
 void R_FreeAllImages (void);

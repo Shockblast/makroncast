@@ -61,11 +61,11 @@ SCR_DrawCrosshair(void)
 // Makroncast Optimized Implementations
 // =======================================================================
 
-extern void SCR_DrawMemoryOverlay(void);
-extern void SCR_DrawMetricsOverlay(void);
+extern void SCR_DrawMemOverlay(void);
+extern void SCR_DrawProfilingOverlay(void);
 
-extern cvar_t *cl_stats_mem;
-extern cvar_t *cl_stats_metrics;
+extern cvar_t *cl_metrics_mem;
+extern cvar_t *cl_metrics_profiling;
 
 void SCR_DrawLayout(void);
 
@@ -436,14 +436,14 @@ SCR_UpdateScreen(void)
 		}
 	}
 
-	if (cl_stats_mem && cl_stats_mem->value)
+	if (cl_metrics_mem && cl_metrics_mem->value)
 	{
-		SCR_DrawMemoryOverlay();
+		SCR_DrawMemOverlay();
 	}
 
-	if (cl_stats_metrics && cl_stats_metrics->value)
+	if (cl_metrics_profiling && cl_metrics_profiling->value)
 	{
-		SCR_DrawMetricsOverlay();
+		SCR_DrawProfilingOverlay();
 	}
 
 	SCR_Framecounter();

@@ -79,9 +79,6 @@ void CL_InitLocal(void)
 	// Call original initialization
 	CL_InitLocal_Original();
 
-	// Register Makroncast-specific cvars that Yamagi doesn't have
-	cl_stats_metrics = Cvar_Get("cl_stats_metrics", "1", CVAR_ARCHIVE);
-	cl_stats_mem = Cvar_Get("cl_stats_mem", "0", 0);
 }
 
 /*
