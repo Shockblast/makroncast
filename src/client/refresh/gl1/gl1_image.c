@@ -87,6 +87,7 @@ static byte intensitytable[256];
 static cvar_t *intensity;
 
 #include "../../../common/header/shared.h"
+#include "metrics_vram.h"
 
 extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
@@ -322,6 +323,9 @@ R_Bind(int texnum)
 {
 	extern image_t *draw_chars;
 
+	Com_Printf("R_Bind: enter texnum=%d gl_nobind=%p draw_chars=%p currenttmu=%d MAX_TEXTURE_UNITS=%d\n",
+	           texnum, (void*)gl_nobind, (void*)draw_chars, gl_state.currenttmu, MAX_TEXTURE_UNITS);
+
 	if (gl_nobind && gl_nobind->value && draw_chars) /* performance evaluation option */
 	{
 		texnum = draw_chars->texnum;
@@ -335,12 +339,18 @@ R_Bind(int texnum)
 
 	if (gl_state.currenttextures[gl_state.currenttmu] == texnum)
 	{
+		Com_Printf("R_Bind: same texnum, returning false\n");
 		return false;
 	}
 
+	Com_Printf("R_Bind: about to set currenttextures and call glBindTexture\n");
+	fflush(stdout);
+	fflush(stderr);
 	gl_state.currenttextures[gl_state.currenttmu] = texnum;
-	
+
 	glBindTexture(GL_TEXTURE_2D, texnum);
+	Com_Printf("R_Bind: glBindTexture returned\n");
+	fflush(stdout);
 	return true;
 }
 
@@ -1561,6 +1571,9 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 		}
 	}
 
+#if ENABLE_METRICS
+	Bridge_VRAM_Account(image);
+#endif
 	return image;
 }
 
@@ -1616,6 +1629,10 @@ R_RendererFreeUnusedImages(void)
 		}
 
 		/* free it */
+	#if ENABLE_METRICS
+		Bridge_VRAM_Disaccount(image);
+	#endif
+
 		glDeleteTextures(1, (GLuint *)&image->texnum);
 		Mem_Zero(image, sizeof(*image));
 	}
@@ -1628,6 +1645,8 @@ R_InitRendererImages(void)
 {
 	int i;
 	float m;
+
+	Com_Printf("R_InitRendererImages: entered\n");
 
 #ifdef GL1_GAMMATABLE
 	float	g = vid_gamma->value;
@@ -1650,19 +1669,29 @@ R_InitRendererImages(void)
 	gl_state.sw_gamma = g;
 	gl_state.inverse_intensity = g / intensity->value;
 
+	Com_Printf("R_InitRendererImages: about to load 16to8.dat (paletted=%d)\n", gl_config.palettedtexture);
 
 	if (gl_config.palettedtexture)
 	{
+		Com_Printf("R_InitRendererImages: calling FS_LoadFile\n");
 		ri.FS_LoadFile("pics/16to8.dat", (void **)&gl_state.d_16to8table);
+		Com_Printf("R_InitRendererImages: FS_LoadFile returned d_16to8table=%p\n", (void*)gl_state.d_16to8table);
 
 		if (!gl_state.d_16to8table)
 		{
-			Com_Error(ERR_FATAL, "%s: Couldn't load pics/16to8.pcx",
-				__func__);
+			/* pics/16to8.dat is a build-time generated asset (8->16 bit
+			 * color conversion table for paletted textures). It is not
+			 * fatal if missing -- the engine will run with the default
+			 * gamma ramp. We warn instead of ERR_FATAL so a CD missing
+			 * this file does not prevent the game from starting. */
+			Com_Printf("R_InitRendererImages: WARNING - pics/16to8.dat not found, "
+			           "paletted textures will use the default gamma ramp.\n");
+			gl_config.palettedtexture = 0;
 		}
 	}
 
 	Palette_UpdateGamma(g, 1.0f);
+	Com_Printf("R_InitRendererImages: after Palette_UpdateGamma\n");
 
 	for (i = 0; i < 256; i++)
 	{
@@ -1673,6 +1702,7 @@ R_InitRendererImages(void)
 
 		intensitytable[i] = j;
 	}
+	Com_Printf("R_InitRendererImages: after intensitytable loop\n");
 
 	// I know, minimum light level's calculation is much simpler than gamma.
 	// But will still need a vid_restart to apply its values to currently loaded
@@ -1696,17 +1726,37 @@ R_InitRendererImages(void)
 			minlight[i] = inf;
 		}
 	}
+	Com_Printf("R_InitRendererImages: after minlight loop\n");
 
-	glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
+	/* Only enable the shared palette extension if paletted textures are
+	 * actually in use. Enabling it unconditionally confuses the PVR when
+	 * the 16to8.dat lookup table is missing. */
+	if (gl_config.palettedtexture)
+	{
+		glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
+		Com_Printf("R_InitRendererImages: after glEnable (SHARED_PALETTE)\n");
+	}
+	else
+	{
+		Com_Printf("R_InitRendererImages: skipping GL_SHARED_TEXTURE_PALETTE_EXT (paletted disabled)\n");
+	}
 
 	glGenTextures(1, (GLuint *)&gl_raw_texnum);
+	Com_Printf("R_InitRendererImages: after glGenTextures (texnum=%u)\n", gl_raw_texnum);
 	glEnable(GL_TEXTURE_2D);
+	Com_Printf("R_InitRendererImages: after glEnable GL_TEXTURE_2D\n");
+	/* Force texture unit 0 before the first bind; multitexture state from
+	 * R_SetDefaultState may have left currenttarget on a different unit. */
+	R_SelectTexture(GL_TEXTURE0);
+	Com_Printf("R_InitRendererImages: after R_SelectTexture(GL_TEXTURE0)\n");
 	R_Bind(gl_raw_texnum);
-	
+	Com_Printf("R_InitRendererImages: after R_Bind\n");
+
 	if (gl_config.palettedtexture)
 	{
 		// Set the shared palette for raw texture (used by cinematics)
 		// We use glColorTableEXT directly because it's already gamma corrected
+		Com_Printf("R_InitRendererImages: about to glColorTableEXT\n");
 		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
 		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
 	}

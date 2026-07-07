@@ -1,4 +1,5 @@
 #include "r_shared.h"
+#include "metrics_vram.h"
 
 #define MAX_MOD_KNOWN 512
 
@@ -254,4 +255,8 @@ void RE_EndRegistration(void)
 	}
 
 	R_FreeUnusedImages();
+
+#if ENABLE_METRICS
+	Bridge_VRAM_Recompute();   /* Safety hook: detects counter drift */
+#endif
 }

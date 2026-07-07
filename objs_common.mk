@@ -141,7 +141,6 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_keyboard.o \
 	$(MAKRONCAST_SRC)/client/cl_lights.o \
 	$(MAKRONCAST_SRC)/client/cl_main.o \
-	$(MAKRONCAST_SRC)/client/cl_memory.o \
 	$(MAKRONCAST_SRC)/client/cl_metrics.o \
 	$(YQUAKE2_SRC)/client/cl_network.o \
 	$(YQUAKE2_SRC)/client/cl_parse.o \
@@ -252,7 +251,8 @@ ifeq ($(MODE),debug)
 	BRIDGE_METRICS_OBJS_ := \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
-		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o
+		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
+		$(MAKRONCAST_SRC)/backends/video/metrics_vram.o
 else
 	BRIDGE_METRICS_OBJS_ :=
 endif

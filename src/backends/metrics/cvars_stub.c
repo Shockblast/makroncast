@@ -24,7 +24,7 @@ cvar_t *cl_metrics_mem       = NULL;
 cvar_t *cl_metrics_threshold = NULL;
 cvar_t *cl_metrics_ram       = NULL;
 
-#ifdef ENABLE_METRICS
+#if ENABLE_METRICS
 #include "metrics_common.h"
 
 /* Distributed bridges: weak stubs so the debug build links even when a

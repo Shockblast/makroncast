@@ -28,7 +28,7 @@
 #include "metrics.h"   /* for metric_display_t, ENABLE_METRICS, cvar_t */
 
 /* === Emit a gauge (instantaneous value overwritten every frame) === */
-#ifdef ENABLE_METRICS
+#if ENABLE_METRICS
 void Metrics_SetGauge(const char *name, double value);
 #else
 #define Metrics_SetGauge(name, value) ((void)0)
@@ -38,7 +38,7 @@ void Metrics_SetGauge(const char *name, double value);
  * Calls each registered Bridge_X_PublishMetrics(). Each distributed
  * bridge implements its own. Hardcoded list in metrics_dispatcher.c.
  */
-#ifdef ENABLE_METRICS
+#if ENABLE_METRICS
 void Metrics_DispatchAll(void);
 #else
 #define Metrics_DispatchAll() ((void)0)
@@ -48,7 +48,7 @@ void Metrics_DispatchAll(void);
  * Registers the shared metrics cvars and delegates to each distributed
  * bridge (Bridge_VRAM_CvarsInit, etc.) so it can register its own.
  */
-#ifdef ENABLE_METRICS
+#if ENABLE_METRICS
 void Metrics_CvarsInit(void);
 #else
 #define Metrics_CvarsInit() ((void)0)

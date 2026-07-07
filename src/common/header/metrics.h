@@ -28,7 +28,7 @@ typedef struct {
 	qboolean is_gauge;        /* NEW: distinguishes gauges from timers/counters */
 } metric_display_t;
 
-#ifdef ENABLE_METRICS
+#if ENABLE_METRICS
 	/* Instrumentation functions (defined in backends/metrics/metrics.c) */
 	void _Metrics_Begin(const char *name);
 	void _Metrics_End(void);

@@ -16,7 +16,7 @@
  * Distributed bridges (backends/<bridge>/metrics_*.c) populate the storage
  * via Metrics_SetGauge. Each bridge is enabled by its cl_metrics_<topic> cvar.
  *
- * Memory overlay layout: 2 columns. Left = RAM_* gauges; right = AICA_*/PVR_*
+ * Memory overlay layout: 2 columns. Left = RAM_* gauges; right = AICA_*, VRAM_*
  * gauges. This preserves the visual layout of the original cl_memory.c.
  */
 
@@ -97,13 +97,13 @@ void SCR_DrawProfilingOverlay(void)
 
 typedef enum {
 	MEM_COL_LEFT  = 0,  /* RAM_*, RAM_KOS_*, RAM_ELF_* */
-	MEM_COL_RIGHT = 1   /* AICA_*, PVR_* */
+	MEM_COL_RIGHT = 1   /* AICA_*, VRAM_* */
 } mem_column_t;
 
 static mem_column_t MemColumnFor(const char *name)
 {
 	if (strncmp(name, "AICA_", 5) == 0) return MEM_COL_RIGHT;
-	if (strncmp(name, "PVR_", 4) == 0)  return MEM_COL_RIGHT;
+	if (strncmp(name, "VRAM_", 5) == 0) return MEM_COL_RIGHT;
 	return MEM_COL_LEFT;
 }
 
@@ -126,7 +126,7 @@ static qboolean ShouldDisplayMemGauge(const char *name, int mode)
 				strncmp(name, "RAM_ELF_", 8) == 0);
 	}
 	if (mode == 4) {
-		return (strncmp(name, "PVR_", 4) == 0);
+		return (strncmp(name, "VRAM_", 5) == 0);
 	}
 	if (mode == 5) {
 		return (strncmp(name, "AICA_", 5) == 0);
@@ -175,7 +175,7 @@ void SCR_DrawMemOverlay(void)
 	if (!any_gauges_for_mode) {
 		const char *hint = NULL;
 		if (mode == 3) hint = "(KOS gauges are DC-only)";
-		else if (mode == 4) hint = "(PVR bridge not loaded)";
+		else if (mode == 4) hint = "(VRAM bridge not loaded)";
 		else if (mode == 5) hint = "(AICA bridge not loaded)";
 		if (hint) {
 			DrawStringScaled(8, 8, hint, scale);
