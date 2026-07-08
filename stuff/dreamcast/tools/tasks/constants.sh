@@ -19,8 +19,6 @@ DIR_Q2RELEASE="$DIR_GAMEDATA/q2release"
 # --- PC Binary Base ---
 # 32-bit and 64-bit have separate binary names so they can
 # coexist in the same staging directory without overwriting.
-# PC32 is used when building with MEM_TIER=16 or 32 (DC sim).
-# The default native PC build produces PC64 binaries.
 PC32_BIN_BASE="makroncast_pc32"
 PC64_BIN_BASE="makroncast_pc64"
 PC_BIN_BASE="$PC64_BIN_BASE"

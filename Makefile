@@ -61,20 +61,8 @@ ifeq ($(PLATFORM), pc)
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
-ifeq ($(MEM_TIER), 16)
-  PLAT_CFLAGS   += -DMEM_TIER=16 -m32
-  PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
-  PLAT_LDFLAGS  += -m32
-  PLAT_RAMCAST  := -lramcast_pc32
-  # 32-bit: SDL2 from kosaio .mk system.
-  # $(KOSAIO_MK) is set by kosaio shell-init.sh; defaults to /opt/kosaio/scripts/registry/mk.
-  include $(KOSAIO_MK)/sdl2-std32.mk
-  SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
-  SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
-  TARGET_PREFIX = $(TARGET)_pc32
-else ifeq ($(MEM_TIER), 32)
-  PLAT_CFLAGS   += -DMEM_TIER=32 -m32
-  PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
+ifeq ($(PC_ARCH), 32)
+  PLAT_CFLAGS   += -m32 -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
   include $(KOSAIO_MK)/sdl2-std32.mk
@@ -176,8 +164,8 @@ FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLA
 
 # Use recursive assignment (=) instead of immediate (:=) so that
 # Use recursive assignment (=) so that command-line overrides like
-# `make MEM_TIER=16` take effect. With := these would be frozen at parse time.
-OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 16 32,$(MEM_TIER)),pc32,pc64),dc)
+# `make PC_ARCH=32` take effect. With := these would be frozen at parse time.
+OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 32,$(PC_ARCH)),pc32,pc64),dc)
 OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
 LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 

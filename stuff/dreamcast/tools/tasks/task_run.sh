@@ -24,7 +24,7 @@ function task_run {
 function task_run_pc {
 	TYPE=${1:-debug}
 	RENDER=${2:-gl}
-	ARCH=${3:-32}  # 32 (default) or 64
+	ARCH=${3:-64}  # 64 (default) or 32
 
 	if [ "$ARCH" == "64" ]; then
 		BIN_NAME="${PC64_BIN_BASE}_$RENDER"
@@ -61,16 +61,16 @@ function task_run_pc {
 function task_gdb_pc {
 	TYPE=${1:-debug}
 	RENDER=${2:-soft}
-	ARCH=${3:-32}
-
-	# Shift the first three arguments (type, render, arch)
-	[ $# -ge 3 ] && shift 3
+	ARCH=${3:-64}  # 64 (default) or 32
 
 	if [ "$ARCH" == "64" ]; then
 		BIN_NAME="${PC64_BIN_BASE}_$RENDER"
 	else
 		BIN_NAME="${PC32_BIN_BASE}_$RENDER"
 	fi
+
+	# Shift the first three arguments (type, render, arch)
+	[ $# -ge 3 ] && shift 3
 
 	if [ "$TYPE" == "release" ]; then
 		DIR="$DIR_Q2RELEASE"

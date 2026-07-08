@@ -6,8 +6,8 @@ function task_pc {
 		return
 	fi
 	TYPE=${1:-debug}
-	# PC_BIN_BASE is set by config.mk via architecture (64-bit default).
-	# Binaries are in build/pc32/ or build/pc64/ depending on MEM_TIER.
+	# Binaries are produced by the Makefile (64-bit native by default).
+	# Override with ./mkdc pc-arch 32 for 32-bit builds.
 	case "$TYPE" in
 		release)
 			echo "===> Compiling PC binaries (RELEASE: GL & Soft)..."
@@ -39,16 +39,14 @@ function task_pc {
 }
 
 # task_pc_arch <arch> <type>
-# Build a specific PC arch by setting MEM_TIER.
-# arch: 16 (DC 16MB sim, 32-bit) | 32 (DC 32MB sim, 32-bit) | 64 (native, 64-bit)
+# Build a specific PC architecture by setting PC_ARCH.
+# arch: 32 (32-bit) | 64 (64-bit native)
 function task_pc_arch {
-	ARCH=${1:-16}
+	ARCH=${1:-64}
 	TYPE=${2:-debug}
 	case "$ARCH" in
-		16) MEM_TIER_VAL=16 ;;
-		32) MEM_TIER_VAL=32 ;;
-		64) MEM_TIER_VAL= ;;
-		*) echo "Error: arch must be 16, 32, or 64"; return 1 ;;
+		32|64) ;;
+		*) echo "Error: arch must be 32 or 64"; return 1 ;;
 	esac
 	case "$TYPE" in
 		release) MAKE_TARGETS="pc.gl pc.soft"; OUT_DIR=$DIR_Q2RELEASE ;;
@@ -56,36 +54,29 @@ function task_pc_arch {
 		all)     MAKE_TARGETS="pc"; OUT_DIR="" ;;
 		*) echo "Error: type must be debug|release|all"; return 1 ;;
 	esac
-	# arch=16|32 both produce 32-bit binaries (DC sim); arch=64 produces 64-bit.
-	if [ "$ARCH" = "64" ]; then
-		BIT_LABEL="64-bit"
-		BIN_BASE_VAR="PC64_BIN_BASE"
-	else
-		BIT_LABEL="32-bit"
-		BIN_BASE_VAR="PC32_BIN_BASE"
-	fi
+	BIN_BASE_VAR="PC${ARCH}_BIN_BASE"
 	BIN_BASE="${!BIN_BASE_VAR}"
-	echo "===> Compiling PC $BIT_LABEL binaries (DC sim=$ARCH, $TYPE)..."
-	if [[ -n "$MEM_TIER_VAL" ]]; then
-		"$DEV_DIR/enter_container.sh" "make MEM_TIER=$MEM_TIER_VAL $MAKE_TARGETS -j\$(nproc)"
-	else
-		"$DEV_DIR/enter_container.sh" "make $MAKE_TARGETS -j\$(nproc)"
-	fi
+	echo "===> Compiling PC $ARCH-bit binaries ($TYPE)..."
+	"$DEV_DIR/enter_container.sh" "make PC_ARCH=$ARCH $MAKE_TARGETS -j\$(nproc)"
 	if [ -n "$OUT_DIR" ]; then
-		echo "===> Syncing PC $BIT_LABEL binaries to mirror ($TYPE)..."
+		echo "===> Syncing PC $ARCH-bit binaries to mirror ($TYPE)..."
 		mkdir -p $OUT_DIR
-		MODE=$(echo "$TYPE" | sed 's/^all$//')
-		if [ "$TYPE" = "all" ]; then
+		# Copy debug/release binaries as appropriate
+		if [ "$TYPE" = "release" ]; then
+			cp $DIR_BUILD/${BIN_BASE}_gl_release   $OUT_DIR/${BIN_BASE}_gl   || true
+			cp $DIR_BUILD/${BIN_BASE}_soft_release $OUT_DIR/${BIN_BASE}_soft || true
+		elif [ "$TYPE" = "debug" ]; then
+			cp $DIR_BUILD/${BIN_BASE}_gl_debug   $OUT_DIR/${BIN_BASE}_gl   || true
+			cp $DIR_BUILD/${BIN_BASE}_soft_debug $OUT_DIR/${BIN_BASE}_soft || true
+		else
 			cp $DIR_BUILD/${BIN_BASE}_gl_debug   $DIR_Q2DEBUG/${BIN_BASE}_gl   || true
 			cp $DIR_BUILD/${BIN_BASE}_soft_debug $DIR_Q2DEBUG/${BIN_BASE}_soft || true
 			cp $DIR_BUILD/${BIN_BASE}_gl_release   $DIR_Q2RELEASE/${BIN_BASE}_gl   || true
 			cp $DIR_BUILD/${BIN_BASE}_soft_release $DIR_Q2RELEASE/${BIN_BASE}_soft || true
-		else
-			cp $DIR_BUILD/${BIN_BASE}_gl_${TYPE}   $OUT_DIR/${BIN_BASE}_gl   || true
-			cp $DIR_BUILD/${BIN_BASE}_soft_${TYPE} $OUT_DIR/${BIN_BASE}_soft || true
 		fi
 	fi
 }
+
 
 function task_soft {
 	TYPE=${1:-debug}
