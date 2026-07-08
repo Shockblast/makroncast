@@ -510,6 +510,7 @@ AL_SetReverb(int reverb_effect)
 }
 #else
 static void AL_SetReverb(int reverb_effect) {}
+static void AL_ApplyReverb(void) {}
 #endif
 
 /*

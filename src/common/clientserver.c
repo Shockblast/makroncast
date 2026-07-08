@@ -386,6 +386,8 @@ StringList_Add(stringlist_t *sl, const char *s)
 		n = NextPow2gt(sl->cap);
 		sl->lst = Z_Realloc(sl->lst, n * sizeof(*sl->lst));
 
+		Mem_Zero(sl->lst + sl->cap, (n - sl->cap) * sizeof(*sl->lst));
+
 		cs = &sl->lst[sl->cap];
 
 		sl->cap = n;
