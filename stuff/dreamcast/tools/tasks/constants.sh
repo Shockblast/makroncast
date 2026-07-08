@@ -17,13 +17,13 @@ DIR_Q2DEBUG="$DIR_GAMEDATA/q2debug"
 DIR_Q2RELEASE="$DIR_GAMEDATA/q2release"
 
 # --- PC Binary Base ---
-# 32-bit (PC_SIMULATE_DC=16 or 32) and 64-bit (default) have separate binary names
-# so they can coexist in the same staging directory without overwriting.
+# 32-bit and 64-bit have separate binary names so they can
+# coexist in the same staging directory without overwriting.
+# PC32 is used when building with MEM_TIER=16 or 32 (DC sim).
+# The default native PC build produces PC64 binaries.
 PC32_BIN_BASE="makroncast_pc32"
 PC64_BIN_BASE="makroncast_pc64"
-# Default: 32-bit (matches config.mk: PC_SIMULATE_DC := no but the 32-bit build
-# path sets it to 16 or 32).
-PC_BIN_BASE="$PC32_BIN_BASE"
+PC_BIN_BASE="$PC64_BIN_BASE"
 
 # --- Host Tools & Utilities ---
 BIN_FFMPEG="$DIR_STUFF/dreamcast/bin/ffmpeg"

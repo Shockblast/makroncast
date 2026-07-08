@@ -6,8 +6,8 @@ function task_pc {
 		return
 	fi
 	TYPE=${1:-debug}
-	# PC_BIN_BASE is set by config.mk via PC_SIMULATE_DC (32-bit default, or 64-bit).
-	# Binaries are in build/pc32/ or build/pc64/ depending on the arch.
+	# PC_BIN_BASE is set by config.mk via architecture (64-bit default).
+	# Binaries are in build/pc32/ or build/pc64/ depending on MEM_TIER.
 	case "$TYPE" in
 		release)
 			echo "===> Compiling PC binaries (RELEASE: GL & Soft)..."
@@ -39,15 +39,15 @@ function task_pc {
 }
 
 # task_pc_arch <arch> <type>
-# Build a specific PC arch by setting PC_SIMULATE_DC.
-# arch: 16 (sim DC 16MB, 32-bit) | 32 (sim DC 32MB, 32-bit) | 64 (native, 64-bit)
+# Build a specific PC arch by setting MEM_TIER.
+# arch: 16 (DC 16MB sim, 32-bit) | 32 (DC 32MB sim, 32-bit) | 64 (native, 64-bit)
 function task_pc_arch {
 	ARCH=${1:-16}
 	TYPE=${2:-debug}
 	case "$ARCH" in
-		16) PC_SIMULATE_DC_VAL=16 ;;
-		32) PC_SIMULATE_DC_VAL=32 ;;
-		64) PC_SIMULATE_DC_VAL=no ;;
+		16) MEM_TIER_VAL=16 ;;
+		32) MEM_TIER_VAL=32 ;;
+		64) MEM_TIER_VAL= ;;
 		*) echo "Error: arch must be 16, 32, or 64"; return 1 ;;
 	esac
 	case "$TYPE" in
@@ -66,7 +66,11 @@ function task_pc_arch {
 	fi
 	BIN_BASE="${!BIN_BASE_VAR}"
 	echo "===> Compiling PC $BIT_LABEL binaries (DC sim=$ARCH, $TYPE)..."
-	"$DEV_DIR/enter_container.sh" "make PC_SIMULATE_DC=$PC_SIMULATE_DC_VAL $MAKE_TARGETS -j\$(nproc)"
+	if [[ -n "$MEM_TIER_VAL" ]]; then
+		"$DEV_DIR/enter_container.sh" "make MEM_TIER=$MEM_TIER_VAL $MAKE_TARGETS -j\$(nproc)"
+	else
+		"$DEV_DIR/enter_container.sh" "make $MAKE_TARGETS -j\$(nproc)"
+	fi
 	if [ -n "$OUT_DIR" ]; then
 		echo "===> Syncing PC $BIT_LABEL binaries to mirror ($TYPE)..."
 		mkdir -p $OUT_DIR

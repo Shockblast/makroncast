@@ -22,6 +22,8 @@ endif
 include objs_common.mk
 include objs_$(PLATFORM).mk
 
+BUILD_DIR := build
+
 # Common to all translation units
 BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
                -fdiagnostics-color=always -fcommon -DIOAPI_NO_64
@@ -59,24 +61,26 @@ ifeq ($(PLATFORM), pc)
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
-ifeq ($(PC_SIMULATE_DC), 16)
-  PLAT_CFLAGS   += -DPC_SIMULATE_DC=16 -m32
+ifeq ($(MEM_TIER), 16)
+  PLAT_CFLAGS   += -DMEM_TIER=16 -m32
   PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
-  # 32-bit (Dreamcast sim): SDL2 from kosaio .mk system.
+  # 32-bit: SDL2 from kosaio .mk system.
   # $(KOSAIO_MK) is set by kosaio shell-init.sh; defaults to /opt/kosaio/scripts/registry/mk.
   include $(KOSAIO_MK)/sdl2-std32.mk
   SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
   SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
-else ifeq ($(PC_SIMULATE_DC), 32)
-  PLAT_CFLAGS   += -DPC_SIMULATE_DC=32 -m32
+  TARGET_PREFIX = $(TARGET)_pc32
+else ifeq ($(MEM_TIER), 32)
+  PLAT_CFLAGS   += -DMEM_TIER=32 -m32
   PLAT_CFLAGS   += -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
   include $(KOSAIO_MK)/sdl2-std32.mk
   SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
   SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
+  TARGET_PREFIX = $(TARGET)_pc32
 else
   PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
   PLAT_RAMCAST  := -lramcast_pc
@@ -84,19 +88,12 @@ else
   include $(KOSAIO_MK)/sdl2-std.mk
   SDL2_CFLAGS   := $(SDL2_STD_CFLAGS)
   SDL2_LDFLAGS  := $(SDL2_STD_LDFLAGS)
+  TARGET_PREFIX = $(TARGET)_pc64
 endif
 
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST) -lz -lGL
-
-ifeq ($(PC_SIMULATE_DC), 16)
-  TARGET_PREFIX = $(TARGET)_pc32
-else ifeq ($(PC_SIMULATE_DC), 32)
-  TARGET_PREFIX = $(TARGET)_pc32
-else
-  TARGET_PREFIX = $(TARGET)_pc64
-endif
   RENDER_LIBS   :=
 else
   PLATFORM_DC := 1
@@ -178,9 +175,9 @@ FINAL_LIBS    = $(RENDER_LIBS) \
 FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
 
 # Use recursive assignment (=) instead of immediate (:=) so that
-# command-line overrides like `make PC_SIMULATE_DC=no` take effect.
-# With :=, these variables would be frozen at parse time with config.mk values.
-OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 16 32,$(PC_SIMULATE_DC)),pc32,pc64),dc)
+# Use recursive assignment (=) so that command-line overrides like
+# `make MEM_TIER=16` take effect. With := these would be frozen at parse time.
+OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 16 32,$(MEM_TIER)),pc32,pc64),dc)
 OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
 LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 

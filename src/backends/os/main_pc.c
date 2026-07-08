@@ -143,31 +143,25 @@ main(int argc, char **argv)
 			__func__, strerror(errno));
 	}
 
-	// Initialize bridge RAM backend (Software/PC mode)
+	// Initialize bridge RAM backend (PC mode)
 #ifndef PC_RAM_MB
 #define PC_RAM_MB 512
 #endif
 
-#if defined(PC_SIMULATE_DC) && PC_SIMULATE_DC == 16
-	/* Dreamcast 16MB memory simulation.
-	 * Pool = 12MB (what remains after binary + KOS + stack on 16MB DC).
-	 * total_ram = 16MB so island sizing uses the DC 16MB tier. */
+	/* Memory tier selection: 16 = DC 16MB sim, 32 = DC 32MB sim, default = PC native.
+	 * The tier controls how Bridge_RAM_InitIslands() sizes the islands (see ram_main.c). */
+#if defined(MEM_TIER) && MEM_TIER == 16
 	Bridge_RAM_Init(MEM_MB(12));
 	size_t total_ram = MEM_MB(16);
-
-	Sys_DebugPrintf("DC Memory Simulation: DC 16MB - pool=12MB, islands sized for 16MB DC\n");
-#elif defined(PC_SIMULATE_DC) && PC_SIMULATE_DC == 32
-	/* Dreamcast 32MB memory simulation.
-	 * Pool = 24MB (what fits in DC 32MB after ELF BSS + KOS stack).
-	 * total_ram = 32MB so island sizing uses the DC 32MB tier. */
+	Sys_DebugPrintf("Memory: DC 16MB sim - pool=12MB, islands sized for 16MB DC\n");
+#elif defined(MEM_TIER) && MEM_TIER == 32
 	Bridge_RAM_Init(MEM_MB(24));
 	size_t total_ram = MEM_MB(32);
-
-	Sys_DebugPrintf("DC Memory Simulation: DC 32MB - pool=24MB, islands sized for 32MB DC\n");
+	Sys_DebugPrintf("Memory: DC 32MB sim - pool=24MB, islands sized for 32MB DC\n");
 #else
-	/* Native PC: pool + islands sized for the full PC RAM. */
 	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
+	Sys_DebugPrintf("Memory: PC native - pool=%lu MB, islands sized for PC\n", (unsigned long)PC_RAM_MB);
 #endif
 
 	if (Bridge_RAM_InitIslands(total_ram) != 0) {

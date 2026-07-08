@@ -13,17 +13,15 @@ WITH_SOUND := yes
 
 # --- PC Specifics ---
 # Memory pool size for PC native builds (in MB).
-# Ignored when PC_SIMULATE_DC is set to a numeric value.
+# Ignored when MEM_TIER is set to a numeric value (16 or 32).
 PC_RAM_MB := 512
 
 # Dreamcast memory simulation on PC (requires 32-bit toolchain).
-# Value selects the DC budget that the islands use:
-#   no  - native PC, no simulation (uses PC_RAM_MB)
-#   16  - simulate DC 16MB (pool 12MB, sys 512KB, hunk 5MB, managed 3MB)
-#   32  - simulate DC 32MB (pool 24MB, sys 1MB,   hunk 16MB, managed 6MB)
+# Set MEM_TIER when building to select the DC budget:
+#   (unset) - native PC, no simulation (uses PC_RAM_MB)
+#   16      - simulate DC 16MB (pool 12MB, sys 512KB, hunk 5MB, managed 3MB)
+#   32      - simulate DC 32MB (pool 24MB, sys 1MB,   hunk 16MB, managed 6MB)
+# Example: make MEM_TIER=16 pc.debug.gl
 # The pool is the DC-sized chunk; PC's real RAM is not consumed beyond it.
-PC_SIMULATE_DC := no
+MEM_TIER :=
 
-# --- Build Paths ---
-# Internal build artifacts
-BUILD_DIR := build
