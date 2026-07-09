@@ -173,6 +173,7 @@ void R_ImageList_f(void)
 	int i, used = 0, texels = 0;
 	image_t *image;
 	const char *palstrings[2] = { "RGB", "PAL" };
+	const char *fmtstrings[4] = { "   ", " VQ", "DDS", "PAL" };
 
 	Com_Printf("------------------\n");
 	Com_Printf(" Unified Image List\n");
@@ -204,9 +205,10 @@ void R_ImageList_f(void)
 			default:        Com_Printf(" "); break;
 		}
 
-		/* Print Details: [upload_w upload_h] [PAL/RGB]: name (asset_w x asset_h) [*] */
-		Com_Printf(" %3i %3i %s: %s (%dx%d) %s\n",
+		/* Print Details: [upload_w upload_h] [PAL/RGB] [fmt]: name (asset_w x asset_h) [*] */
+		Com_Printf(" %3i %3i %s %s: %s (%dx%d) %s\n",
 			image->upload_width, image->upload_height,
+			fmtstrings[image->fmt > 3 ? 0 : image->fmt],
 			palstrings[image->paletted & 1], image->name,
 			image->width, image->height, in_use);
 	}

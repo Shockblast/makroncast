@@ -60,6 +60,13 @@ typedef enum
 	it_sky
 } imagetype_t;
 
+typedef enum {
+	FMT_NONE = 0,	/* Standard uncompressed */
+	FMT_VQ,		/* Dreamcast VQ (pvr.c) */
+	FMT_DDS,	/* PC DXT (dds.c) */
+	FMT_PAL		/* Paletted */
+} fmt_type_t;
+
 typedef struct image_s
 {
 	char name[MAX_QPATH];               /* game path, including extension */
@@ -75,6 +82,7 @@ typedef struct image_s
 	qboolean scrap;
 	float scale_u, scale_v;             /* Dreamcast: NPOT Padding Scale Factors */
 	qboolean paletted;
+	fmt_type_t fmt;                     /* compression format tag */
 
 	/* --- Software specific --- */
 	byte *pixels[4];                    /* mip levels (NUM_MIPS = 4) */
@@ -101,6 +109,15 @@ typedef struct image_s* (*loadimage_t)(const char *name, byte *pic, unsigned *pa
 extern struct image_s* LoadWal(const char *origname, imagetype_t type, loadimage_t load_image);
 extern struct image_s* LoadM8(const char *origname, imagetype_t type, loadimage_t load_image);
 extern struct image_s* LoadM32(const char *origname, imagetype_t type, loadimage_t load_image);
+
+#ifdef PLATFORM_DC
+extern struct image_s* LoadPVR(const char *name, const char* namewe, imagetype_t type);
+#endif
+
+#ifdef PLATFORM_PC
+extern struct image_s* LoadDDS(const char *name, const char* namewe, imagetype_t type);
+#endif
+
 extern void FixFileExt(const char *origname, const char *ext, char *filename, size_t size);
 extern void GetPCXPalette(byte **colormap, unsigned *d_8to24table);
 extern void LoadPCX(const char *origname, byte **pic, byte **palette, int *width, int *height,

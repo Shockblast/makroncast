@@ -66,6 +66,17 @@ FixFileExt(const char *origname, const char *ext, char *filename, size_t size)
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 #include "stb_image_resize.h"
 
+#ifdef PLATFORM_PC
+#define STBI_NO_LINEAR
+#define STBI_NO_HDR
+#define STBI_MALLOC(sz)    malloc(sz)
+#define STBI_REALLOC(p,sz) realloc(p,sz)
+#define STBI_FREE(p)       free(p)
+#define STBI_NO_THREAD_LOCALS
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#endif
+
 qboolean
 ResizeSTB(const byte *input_pixels, int input_width, int input_height,
 			  byte *output_pixels, int output_width, int output_height)
@@ -406,60 +417,191 @@ scale3x(const byte *src, byte *dst, int width, int height)
 	}
 }
 
+#ifdef PLATFORM_PC
+/*
+ * origname: the filename to be opened, might be without extension
+ * type: extension of the type we wanna open ("jpg", "png" or "tga")
+ * pic: pointer RGBA pixel data will be assigned to
+ */
+static qboolean
+LoadSTB(const char *origname, const char* type, byte **pic, int *width, int *height)
+{
+	char filename[256];
+
+	FixFileExt(origname, type, filename, sizeof(filename));
+
+	*pic = NULL;
+
+	byte* rawdata = NULL;
+	int rawsize = ri.FS_LoadFile(filename, (void **)&rawdata);
+	if (rawdata == NULL)
+	{
+		return false;
+	}
+
+	int w, h, bytesPerPixel;
+	byte* data = NULL;
+	data = stbi_load_from_memory(rawdata, rawsize, &w, &h, &bytesPerPixel, STBI_rgb_alpha);
+	if (data == NULL)
+	{
+		Com_Printf("%s couldn't load data from %s: %s!\n", __func__, filename, stbi_failure_reason());
+		ri.FS_FreeFile(rawdata);
+		return false;
+	}
+
+	ri.FS_FreeFile(rawdata);
+
+	Com_DPrintf("%s() loaded: %s\n", __func__, filename);
+
+	*pic = data;
+	*width = w;
+	*height = h;
+	return true;
+}
+
+static struct image_s *
+LoadHiColorImage(const char *name, const char* namewe, const char *ext,
+	imagetype_t type, loadimage_t load_image)
+{
+	int realwidth = 0, realheight = 0;
+	int width = 0, height = 0;
+	struct image_s	*image = NULL;
+	byte *pic = NULL;
+
+	/* Get size of the original texture */
+	if (strcmp(ext, "pcx") == 0)
+	{
+		GetPCXInfo(name, &realwidth, &realheight);
+	}
+	else if (strcmp(ext, "wal") == 0)
+	{
+		GetWalInfo(name, &realwidth, &realheight);
+	}
+	else if (strcmp(ext, "m8") == 0)
+	{
+		GetM8Info(name, &realwidth, &realheight);
+	}
+	else if (strcmp(ext, "m32") == 0)
+	{
+		GetM32Info(name, &realwidth, &realheight);
+	}
+
+	/* try to load a png, tga or jpg (in that order/priority) */
+	if (  LoadSTB(namewe, "png", &pic, &width, &height)
+	   || LoadSTB(namewe, "tga", &pic, &width, &height)
+	   || LoadSTB(namewe, "jpg", &pic, &width, &height) )
+	{
+		if (width >= realwidth && height >= realheight)
+		{
+			if (realheight == 0 || realwidth == 0)
+			{
+				realheight = height;
+				realwidth = width;
+			}
+
+			image = load_image(name, pic, NULL,
+				width, realwidth,
+				height, realheight,
+				width * height,
+				type, 32);
+		}
+	}
+
+	if (pic)
+	{
+		free(pic);
+	}
+
+	return image;
+}
+#endif
+
 struct image_s *
 R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t type,
 	qboolean r_retexturing, loadimage_t load_image)
 {
 	struct image_s	*image = NULL;
 
-	if (!strcmp(ext, "pcx"))
+#ifdef PLATFORM_PC
+	if (r_retexturing)
 	{
-		byte *pic = NULL;
-		byte *palette_rgb = NULL;
-		unsigned *palette_rgba = NULL;
-		int width = 0, height = 0, bitsPerPixel = 8;
-
-		LoadPCX (namewe, &pic, &palette_rgb, &width, &height, &bitsPerPixel);
-		if (!pic)
-			return NULL;
-
-		if (palette_rgb)
+		image = LoadDDS(name, namewe, type);
+		if (!image)
 		{
-			int k;
-			palette_rgba = (unsigned *)Z_Malloc(1024);
-			for (k = 0; k < 256; k++)
-			{
-				byte r = palette_rgb[k * 3 + 0];
-				byte g = palette_rgb[k * 3 + 1];
-				byte b = palette_rgb[k * 3 + 2];
-				byte a = (k == 255) ? 0 : 255;
-				((byte *)palette_rgba)[k * 4 + 0] = r;
-				((byte *)palette_rgba)[k * 4 + 1] = g;
-				((byte *)palette_rgba)[k * 4 + 2] = b;
-				((byte *)palette_rgba)[k * 4 + 3] = a;
-			}
-			free(palette_rgb);
+			image = LoadHiColorImage(name, namewe, ext, type, load_image);
 		}
+	}
+#endif
 
-		image = load_image(name, pic, palette_rgba,
-			width, 0,
-			height, 0,
-			width * height, type, bitsPerPixel);
+	if (!image)
+	{
+		if (!strcmp(ext, "pcx"))
+		{
+			byte *pic = NULL;
+			byte *palette_rgb = NULL;
+			unsigned *palette_rgba = NULL;
+			int width = 0, height = 0, bitsPerPixel = 8;
 
-		if (palette_rgba) Z_Free(palette_rgba);
-		free(pic);
-	}
-	else if (!strcmp(ext, "wal"))
-	{
-		image = LoadWal(namewe, type, load_image);
-	}
-	else if (!strcmp(ext, "m8"))
-	{
-		image = LoadM8(namewe, type, load_image);
-	}
-	else if (!strcmp(ext, "m32"))
-	{
-		image = LoadM32(namewe, type, load_image);
+			LoadPCX (namewe, &pic, &palette_rgb, &width, &height, &bitsPerPixel);
+			if (!pic)
+				return NULL;
+
+			if (palette_rgb)
+			{
+				int k;
+				palette_rgba = (unsigned *)Z_Malloc(1024);
+				for (k = 0; k < 256; k++)
+				{
+					byte r = palette_rgb[k * 3 + 0];
+					byte g = palette_rgb[k * 3 + 1];
+					byte b = palette_rgb[k * 3 + 2];
+					byte a = (k == 255) ? 0 : 255;
+					((byte *)palette_rgba)[k * 4 + 0] = r;
+					((byte *)palette_rgba)[k * 4 + 1] = g;
+					((byte *)palette_rgba)[k * 4 + 2] = b;
+					((byte *)palette_rgba)[k * 4 + 3] = a;
+				}
+				free(palette_rgb);
+			}
+
+			image = load_image(name, pic, palette_rgba,
+				width, 0,
+				height, 0,
+				width * height, type, bitsPerPixel);
+
+			if (palette_rgba) Z_Free(palette_rgba);
+			free(pic);
+		}
+		else if (!strcmp(ext, "wal"))
+		{
+		#ifdef PLATFORM_DC
+			if (r_retexturing)
+			{
+				char pvr_name[MAX_QPATH];
+				Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
+				Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
+				image = LoadPVR(pvr_name, namewe, type);
+				if (!image)
+				{
+					Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
+					Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
+					image = NULL; /* .dt loading not yet implemented */
+				}
+			}
+		#endif
+			if (!image)
+			{
+				image = LoadWal(namewe, type, load_image);
+			}
+		}
+		else if (!strcmp(ext, "m8"))
+		{
+			image = LoadM8(namewe, type, load_image);
+		}
+		else if (!strcmp(ext, "m32"))
+		{
+			image = LoadM32(namewe, type, load_image);
+		}
 	}
 
 	return image;

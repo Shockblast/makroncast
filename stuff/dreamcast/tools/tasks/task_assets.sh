@@ -34,6 +34,14 @@ function task_sync_configs {
 	fi
 }
 
+function task_sync_audio {
+	TYPE=${1:-debug}
+	TARGET="assets_$TYPE"
+	echo "  [AUDIO] Syncing audio assets in $TARGET..."
+	# Convert WAV to ADPCM if needed (delegates to process.py)
+	"$DEV_DIR/enter_container.sh" "python3 $PYTHON_SCRIPTS_DIR/process.py --gamedata $DIR_GAMEDATA --target $TARGET --steps audio"
+}
+
 function task_strip_debug {
 	TYPE=${1:-debug}
 	TARGET="assets_$TYPE"

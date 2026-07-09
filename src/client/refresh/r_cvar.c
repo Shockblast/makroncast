@@ -60,7 +60,7 @@ R_RegisterShared(void)
 	r_vsync = ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
 	r_customwidth = ri.Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
 	r_customheight = ri.Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
-	r_palettedtexture = ri.Cvar_Get("r_palettedtextures", "1", CVAR_ARCHIVE);
+	//r_palettedtexture = ri.Cvar_Get("r_palettedtextures", "1", CVAR_ARCHIVE);
 	vid_fullscreen = ri.Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma = ri.Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = ri.Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);

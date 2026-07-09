@@ -323,9 +323,6 @@ R_Bind(int texnum)
 {
 	extern image_t *draw_chars;
 
-	Com_Printf("R_Bind: enter texnum=%d gl_nobind=%p draw_chars=%p currenttmu=%d MAX_TEXTURE_UNITS=%d\n",
-	           texnum, (void*)gl_nobind, (void*)draw_chars, gl_state.currenttmu, MAX_TEXTURE_UNITS);
-
 	if (gl_nobind && gl_nobind->value && draw_chars) /* performance evaluation option */
 	{
 		texnum = draw_chars->texnum;
@@ -333,23 +330,19 @@ R_Bind(int texnum)
 
 	if (gl_state.currenttmu < 0 || gl_state.currenttmu >= MAX_TEXTURE_UNITS)
 	{
-		Sys_DebugPrintf("      R_Bind: ERROR currenttmu out of bounds (%d)\n", gl_state.currenttmu);
 		return false;
 	}
 
 	if (gl_state.currenttextures[gl_state.currenttmu] == texnum)
 	{
-		Com_Printf("R_Bind: same texnum, returning false\n");
 		return false;
 	}
 
-	Com_Printf("R_Bind: about to set currenttextures and call glBindTexture\n");
 	fflush(stdout);
 	fflush(stderr);
 	gl_state.currenttextures[gl_state.currenttmu] = texnum;
 
 	glBindTexture(GL_TEXTURE_2D, texnum);
-	Com_Printf("R_Bind: glBindTexture returned\n");
 	fflush(stdout);
 	return true;
 }

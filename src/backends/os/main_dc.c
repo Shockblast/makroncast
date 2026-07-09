@@ -102,7 +102,6 @@ int main(int argc, char **argv)
 	 * captured in the log. Without this, we have no way to see which
 	 * assertion is failing in GLdc's release build. */
 	dbgio_dev_select("scif");
-	dbgio_set_write_mode(DBGIO_WRITE_AUTOMATIC, stderr);
 
 	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;

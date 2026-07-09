@@ -17,6 +17,7 @@ CLIENT_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/input/in_sdl_common.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_dc.o \
-	$(MAKRONCAST_SRC)/backends/video/gfx_pvr_dc.o
+	$(MAKRONCAST_SRC)/backends/video/gfx_pvr_dc.o \
+	$(MAKRONCAST_SRC)/backends/video/files/pvr.o
 
 SOUND_PLATFORM_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o

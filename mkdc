@@ -63,7 +63,11 @@ function show_help {
 	echo "Advanced / Development Commands:"
 	echo "  unpack [type]       Prepare asset work area (from baseq2 PAKs)"
 	echo "  cook [type]         Process assets (textures, sprites, etc)"
-	echo "  sync-assets [type]  Populate gamedata/q2debug or q2release from cooked assets"
+	echo "  sync-tex [type]     Sync textures (aliases: sync-textures, sync-assets)"
+	echo "  sync-snd [type]     Sync audio (alias: sync-audio)"
+	echo "  sync-cfg [type]     Sync configs (alias: sync-configs)"
+	echo "  sync-bench [type]   Sync benchmark maps (alias: sync-benchmarks)"
+	echo "  sync-all [type]     Sync textures + audio + configs"
 	echo "  cdi [type]          Re-package CDI only (skips compilation)"
 	echo "  sync-bench          Sync benchmark maps (debug only)"
 	echo "  cook-videos         Transcode .cin videos to .roq (FFmpeg)"
@@ -110,11 +114,20 @@ case "$CMD" in
 	cook-videos)
 		task_cook "$1" "video"
 		;;
-	sync-configs)
+	sync-cfg|sync-configs)
 		task_sync_configs "$@"
 		;;
-	sync-bench)
+	sync-bench|sync-benchmarks)
 		task_sync_benchmaps "$@"
+		;;
+	sync-tex|sync-textures)
+		task_sync_assets "$@"
+		;;
+	sync-snd|sync-audio)
+		task_sync_audio "$@"
+		;;
+	sync-all)
+		task_sync_assets "$@" && task_sync_audio "$@" && task_sync_configs "$@"
 		;;
 	sync-assets)
 		task_sync_assets "$@"

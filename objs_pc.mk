@@ -18,7 +18,8 @@ CLIENT_PLATFORM_OBJS_ := \
 	$(YQUAKE2_SRC)/client/input/gyro.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
 	$(MAKRONCAST_SRC)/backends/video/vid_sdl_pc.o \
-	$(MAKRONCAST_SRC)/backends/video/gfx_gl_pc.o
+	$(MAKRONCAST_SRC)/backends/video/gfx_gl_pc.o \
+	$(MAKRONCAST_SRC)/backends/video/files/dds.o
 
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/snd_openal_pc.o \
