@@ -53,9 +53,7 @@ endif
 # ------------------------------------------------------ #
 ifeq ($(PLATFORM), pc)
   PLATFORM_PC := 1
-
   CC            := gcc
-
   PLAT_CFLAGS   := -DPLATFORM_PC -DPLATFORM_LINUX -DPC_RAM_MB=$(PC_RAM_MB)
   PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"

@@ -1,5 +1,8 @@
 # Makroncast Dev Asset Manifest
 # Essential files for minified dev builds
+#
+# Only game assets. Config files (mkdc.menu, mkq2.cfg, maps.lst)
+# are injected by: ./mkdc sync --cfg --type debug
 
 # Directories (copied entirely)
 models/
@@ -19,21 +22,5 @@ video/idlog.cin
 video/idlog.roq
 maps/base1.bsp
 
-# Essential configs
+# Game default config (from PAK, not build-specific)
 default.cfg
-maps.lst
-mkdc.menu
-mkq2.cfg
-
-# Maps (to be created/added)
-maps/bench_simple.bsp
-maps/bench_items.bsp
-maps/bench_enemies.bsp
-maps/bench_effects.bsp
-maps/bench_geo.bsp
-maps/bench_lights.bsp
-maps/bench_sound.bsp
-maps/bench_overdraw.bsp
-maps/bench_overlap.bsp
-maps/bench_npot.bsp
-maps/bench_fog.bsp

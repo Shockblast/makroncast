@@ -37,7 +37,7 @@ The build is split into three object-definition files, included by the `Makefile
 | `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories) |
 
 ### Configuration
-`config.mk` (included by `Makefile`) and `config.sh` (sourced by `mkdc`):
+`config.mk` (included by `Makefile`) and `config.py.example` (Python defaults):
 
 ```
 # config.mk
@@ -46,6 +46,8 @@ WITH_SOUND := yes        # Enable OpenAL + Vorbis
 PC_RAM_MB := 512         # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
 ```
+
+Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
 
 ### Build Commands
 
@@ -57,18 +59,35 @@ PC_ARCH := 64            # 64 (native) or 32
 - `make debug.soft` / `make debug.gl` — Dreamcast debug
 - `make launcher` — Dreamcast boot loader
 
-**Dev tool (`./mkdc`):**
-- `./mkdc pc [type]` — Compile PC binaries
-- `./mkdc pc-arch <32|64> [type]` — PC with specific arch
-- `./mkdc dc [type]` — Compile Dreamcast binaries
-- `./mkdc build [type]` — Full Dreamcast build (binaries + assets + CDI)
-- `./mkdc runpc [type] [rend] [arch]` — Run PC binary
-- `./mkdc rundc [rend] [--flycast]` — Launch Dreamcast emulator
-- `./mkdc cook [type]` — Process assets (textures, sprites)
-- `./mkdc cdi [type]` — Package CDI
-- `./mkdc gdbpc [type] [rend]` — Debug PC with GDB
-- `./mkdc gdbdc [rend]` — Debug Dreamcast
-- Types: `debug` (default), `release`
+**Dev tool (`./mkdc`)** — single entry point for all operations:
+```
+Usage: ./mkdc <command> [options]
+
+Build commands:
+  dc [--release] [--rend gl|soft]       Compile Dreamcast binaries
+  pc [--release] [--rend gl|soft]       Compile PC binaries
+  pc --arch 32                          Compile PC 32-bit (default: 64)
+  launcher                              Compile boot loader
+  clean [--debug] [--release] [...]     Remove build artifacts
+  build [--release] [--skip-assets]     Full Dreamcast build
+
+Run commands:
+  runpc [--debug|--release] [--rend soft|gl] [--arch 32|64] [--gdb]
+  rundc [--debug|--release] [--rend soft|gl] [--emulator flycast] [--gdb]
+  shell [<cmd>]
+
+Asset commands:
+  cook --tex [--png-conv] [--pvr] [--dxt]
+  cook --snd [--adpcm] [--sfx] [--ost]
+  cook --vid [--roq]
+  sync [--tex --q2/--png/--dxt] [--snd --q2/--adpcm] [--vid --q2/--roq]
+       [--cfg] [--bench] [--manifest P] [--lowercase]
+  unpack [--type debug|release]
+  cdi [--type debug|release]
+  strip [--type T] [--keep-png]
+```
+
+All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper sources `config.sh` for env vars and calls the Python dispatcher.
 
 ### Object Lists (per objs_common.mk)
 
@@ -432,16 +451,18 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - **`objs_pc.mk`**: PC-specific object lists.
 - **`objs_dreamcast.mk`**: Dreamcast-specific object lists.
 - **`config.mk`**: Build configuration (Platform, Features, RAM, Arch).
-- **`config.sh`**: Shell configuration (sourced by `mkdc`).
-- **`mkdc`**: Dev tool script with build/cook/run/debug commands.
-- **`stuff/dreamcast/tools/tasks/`**: Task modules for `mkdc` (build, assets, dist, run).
-- **`stuff/dreamcast/tools/python/`**: Python asset processing tools (palette ref, PNG→DDS, PNG→PVR).
+- **`config.py.example`**: Python defaults for tooling (paths, texture formats, container).
+- **`config.local.py`**: Local overrides (gitignored).
+- **`mkdc`**: Thin bash wrapper that calls the Python toolchain.
+- **`stuff/dreamcast/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs).
 
 ## Build Instructions
-- `./mkdc pc` or `./mkdc pc-arch <32|64>` — PC build
+- `./mkdc pc` or `./mkdc pc --arch 32` — PC build
 - `./mkdc dc` — Dreamcast build
 - `./mkdc build` — Full Dreamcast build (binaries + assets + CDI)
 - `make pc` or `make pc.gl` / `make pc.soft` — Direct Makefile targets
+- `./mkdc cook --tex --png-conv --pvr` — Full texture cook pipeline
+- `./mkdc sync --tex --q2` — Sync original textures to mirror
 
 The build uses `MAKRONCAST_CFLAGS` (`-include src/common/header/common.h`) and `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to inject overrides.
 
