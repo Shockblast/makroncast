@@ -58,16 +58,14 @@ function show_help {
 	echo "  runpc [type] [rend] [arch]  Run PC binary (default: debug gl 64)"
 	echo "  launcher          Compile only the Dreamcast boot loader"
 	echo "  clean [type]      Remove build artifacts"
-	echo "  sync-configs      Update only .cfg and .menu files"
+	echo "  sync-cfg [type]    Sync config files (.cfg, .menu)"
 	echo ""
 	echo "Advanced / Development Commands:"
 	echo "  unpack [type]       Prepare asset work area (from baseq2 PAKs)"
 	echo "  cook [type]         Process assets (textures, sprites, etc)"
 	echo "  sync-tex [type]     Sync textures (aliases: sync-textures, sync-assets)"
 	echo "  sync-snd [type]     Sync audio (alias: sync-audio)"
-	echo "  sync-cfg [type]     Sync configs (alias: sync-configs)"
 	echo "  sync-bench [type]   Sync benchmark maps (alias: sync-benchmarks)"
-	echo "  sync-all [type]     Sync textures + audio + configs"
 	echo "  cdi [type]          Re-package CDI only (skips compilation)"
 	echo "  sync-bench          Sync benchmark maps (debug only)"
 	echo "  cook-videos         Transcode .cin videos to .roq (FFmpeg)"
@@ -114,7 +112,7 @@ case "$CMD" in
 	cook-videos)
 		task_cook "$1" "video"
 		;;
-	sync-cfg|sync-configs)
+	sync-cfg)
 		task_sync_configs "$@"
 		;;
 	sync-bench|sync-benchmarks)
@@ -125,9 +123,6 @@ case "$CMD" in
 		;;
 	sync-snd|sync-audio)
 		task_sync_audio "$@"
-		;;
-	sync-all)
-		task_sync_assets "$@" && task_sync_audio "$@" && task_sync_configs "$@"
 		;;
 	sync-assets)
 		task_sync_assets "$@"
