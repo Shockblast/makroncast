@@ -80,36 +80,13 @@ def _delete_unused(staging_dir: str):
     staging_dir = str(staging_dir)
 
     def _matches(pattern: str, rel_path: str) -> bool:
-        """Check if rel_path matches the pattern."""
+        """Check if rel_path matches the glob pattern."""
+        import fnmatch
         rel_path = rel_path.replace("\\", "/")
         pat = pattern.replace("\\", "/")
-
-        # Directory pattern (ends with /)
         if pat.endswith("/"):
             return rel_path.startswith(pat) or rel_path == pat.rstrip("/")
-
-        # Split path and filename from pattern
-        pat_dir = os.path.dirname(pat)
-        pat_file = os.path.basename(pat)
-
-        # Check directory prefix if pattern has one
-        if pat_dir and pat_dir != ".":
-            if not rel_path.startswith(pat_dir + "/"):
-                return False
-
-        # Match filename portion
-        fname = os.path.basename(rel_path).lower()
-        pfile = pat_file.lower()
-
-        # Extension glob (*.ext)
-        if pfile.startswith("*."):
-            return fname.endswith(pfile[1:])
-        # Name+extension glob (prefix*.ext)
-        if "*." in pfile:
-            prefix, ext = pfile.split("*.")
-            return fname.startswith(prefix) and fname.endswith("." + ext)
-        # Exact file match
-        return rel_path == pat
+        return fnmatch.fnmatch(rel_path, pat)
 
     # Collect files/dirs to delete (exclusions override)
     to_delete = set()

@@ -1,47 +1,122 @@
 #!/usr/bin/env python3
-"""Sound pipeline: WAV→ADPCM, OGG→ADPCM."""
+"""Sound pipeline: WAV→ADPCM 4-bit, OGG→ADPCM 4-bit via ffmpeg."""
 
 import os
 import sys
 import subprocess
+import struct
 import multiprocessing
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import config
 
 
-def _run_wav2adpcm(wav_path: str, output_dir: str = None) -> bool:
-    """Convert a single WAV file to ADPCM in-place or in output_dir."""
-    if output_dir:
-        dest = os.path.join(output_dir, os.path.basename(wav_path))
-        if dest != wav_path:
-            import shutil
-            shutil.copy2(wav_path, dest)
-            wav_path = dest
+def _wav_info(path: str) -> dict:
+    """Get sample rate and channels from a WAV file header."""
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(44)
+        if hdr[:4] != b"RIFF" or hdr[8:12] != b"WAVE":
+            return {"rate": 22050, "channels": 1}
+        channels = struct.unpack("<H", hdr[22:24])[0]
+        rate = struct.unpack("<I", hdr[24:28])[0]
+        return {"rate": rate, "channels": channels}
+    except Exception:
+        return {"rate": 22050, "channels": 1}
+
+
+def _ogg_info(path: str) -> dict:
+    """Get sample rate and channels from an OGG Vorbis header."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1024)
+        # Find "vorbis" identification header
+        idx = data.find(b"vorbis")
+        if idx >= 0:
+            version = struct.unpack("<I", data[idx+6:idx+10])[0]
+            channels = data[idx+11]
+            rate = struct.unpack("<I", data[idx+12:idx+16])[0]
+            if 8000 <= rate <= 192000 and 1 <= channels <= 8:
+                return {"rate": rate, "channels": channels}
+    except Exception:
+        pass
+    return {"rate": 44100, "channels": 2}
+
+
+def _wav_extract_adpcm(wav_path: str, adpcm_path: str) -> bool:
+    """Extract raw ADPCM data from a WAV (skip header), save to .adpcm."""
+    with open(wav_path, "rb") as f:
+        data = f.read()
+    pos = 12
+    while pos + 8 <= len(data):
+        chunk_id = data[pos:pos+4]
+        chunk_size = struct.unpack("<I", data[pos+4:pos+8])[0]
+        if chunk_id == b"data":
+            raw = data[pos+8:pos+8+chunk_size]
+            with open(adpcm_path, "wb") as out:
+                out.write(raw)
+            return True
+        pos += 8 + ((chunk_size + 1) & ~1)  # pad to 2 bytes
+    return False
+
+
+def _ffmpeg_adpcm(source: str, dst_adpcm: str,
+                   rate: int, channels: int, normalize: bool) -> str:
+    """Convert audio file to ADPCM 4-bit using ffmpeg (temp file, no pipe)."""
+    ffmpeg = str(config.FFMPEG_PATH)
+    base = os.path.splitext(os.path.basename(source))[0]
+
+    # Write to temp WAV file (avoids buffering entire output in RAM via pipe)
+    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    tmp_path = tmp.name
+    tmp.close()
 
     try:
-        result = subprocess.run(
-            [config.WAV2ADPCM_PATH, "-t", wav_path, wav_path],
-            capture_output=True, text=True
+        subprocess.run(
+            [ffmpeg, "-y", "-i", source,
+             "-c:a", "adpcm_yamaha",
+             "-ar", str(rate),
+             "-ac", str(channels),
+             tmp_path],
+            capture_output=True, check=True, text=True
         )
-        if result.returncode == 0:
-            return True
-        print(f"  [FAIL] {os.path.basename(wav_path)}: {result.stderr.strip()}")
-        return False
-    except Exception as e:
-        print(f"  [ERROR] {os.path.basename(wav_path)}: {e}")
-        return False
+
+        # Extract raw ADPCM data from the WAV file
+        with open(tmp_path, "rb") as f:
+            data = f.read()
+        pos = 12
+        found = False
+        while pos + 8 <= len(data):
+            chunk_id = data[pos:pos+4]
+            chunk_size = struct.unpack("<I", data[pos+4:pos+8])[0]
+            if chunk_id == b"data":
+                os.makedirs(os.path.dirname(dst_adpcm), exist_ok=True)
+                with open(dst_adpcm, "wb") as out:
+                    out.write(data[pos+8:pos+8+chunk_size])
+                found = True
+                break
+            pos += 8 + ((chunk_size + 1) & ~1)
+        if found:
+            return f"[OK] {base}.adpcm ({rate}Hz, {channels}ch)"
+        else:
+            return f"[FAIL] {base}: no data chunk in WAV output"
+    except subprocess.CalledProcessError as e:
+        return f"[FAIL] {base}: {e.stderr[:120] if e.stderr else str(e)}"
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
-def _convert_wav_to_adpcm(sound_dir: str, workers: int):
-    """Convert all WAVs in sound_dir to ADPCM."""
+def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
+    """Convert all WAVs in sound_dir to ADPCM 4-bit."""
     if not os.path.isdir(sound_dir):
         return
 
     wavs = []
-    for root, dirs, files in os.walk(sound_dir):
+    for root, _, files in os.walk(sound_dir):
         for f in files:
             if f.lower().endswith(".wav"):
                 wavs.append(os.path.join(root, f))
@@ -49,69 +124,54 @@ def _convert_wav_to_adpcm(sound_dir: str, workers: int):
     if not wavs:
         return
 
-    print(f"  Found {len(wavs)} WAV files. Converting to ADPCM ({workers} workers)...")
-    success = 0
-    fail = 0
-    with multiprocessing.Pool(processes=workers) as pool:
-        results = pool.map(_run_wav2adpcm, wavs)
-        for r in results:
-            if r:
-                success += 1
-            else:
-                fail += 1
-    print(f"  ADPCM done: {success} OK, {fail} failed")
+    rate = config.SND_SFX_RATE or 0
+    mono = config.SND_SFX_MONO
+    print(f"  Found {len(wavs)} WAV files ({workers} workers)...")
+
+    def convert(wav_path: str) -> str:
+        info = _wav_info(wav_path)
+        r = rate if rate else info.get("rate", 22050)
+        ch = 1 if mono else info.get("channels", 1)
+        dst = os.path.splitext(wav_path)[0] + ".adpcm"
+        return _ffmpeg_adpcm(wav_path, dst, r, ch, config.SND_NORMALIZE)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(convert, w): w for w in wavs}
+        for f in as_completed(futures):
+            print(f"  {f.result()}")
 
 
-def _convert_ogg_to_adpcm(ogg_path: str, output_dir: str, workers: int):
-    """Convert a single OGG file to ADPCM via temp WAV."""
-    base = os.path.splitext(os.path.basename(ogg_path))[0]
-    adpcm_path = os.path.join(output_dir, base + ".adpcm")
-
-    if os.path.exists(adpcm_path):
-        return f"[SKIP] {base}.adpcm exists"
-
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_wav = os.path.join(tmp, base + ".wav")
-        try:
-            subprocess.run(
-                [str(config.FFMPEG_PATH), "-y", "-i", ogg_path,
-                 "-acodec", "pcm_s16le", "-ac", "1", tmp_wav],
-                capture_output=True, check=True, text=True
-            )
-            subprocess.run(
-                [config.WAV2ADPCM_PATH, "-t", tmp_wav, tmp_wav],
-                capture_output=True, check=True, text=True
-            )
-            os.rename(tmp_wav, adpcm_path)
-            return f"[OK] {base}.ogg → .adpcm"
-        except subprocess.CalledProcessError as e:
-            return f"[FAIL] {base}: {e.stderr[:100] if e.stderr else str(e)}"
-
-
-def _convert_ost_to_adpcm(staging_dir: str, workers: int):
-    """Convert OGG music tracks to ADPCM."""
+def _convert_ost_to_adpcm(staging_dir: str):
+    """Convert OGG music tracks to ADPCM 4-bit (sequential, one at a time)."""
     music_dir = os.path.join(staging_dir, "music")
     if not os.path.isdir(music_dir):
         return
 
     oggs = [os.path.join(music_dir, f) for f in os.listdir(music_dir)
             if f.lower().endswith(".ogg")]
-
     if not oggs:
         return
 
-    print(f"  Found {len(oggs)} OGG tracks. Converting to ADPCM ({workers} workers)...")
-    with multiprocessing.Pool(processes=workers) as pool:
-        results = pool.starmap(_convert_ogg_to_adpcm,
-                                 [(o, music_dir, workers) for o in oggs])
-        for r in results:
-            print(f"  {r}")
+    rate = config.SND_OST_RATE or 0
+    stereo = config.SND_OST_STEREO
+    print(f"  Found {len(oggs)} OGG tracks. Converting sequentially (avoid RAM spikes)...")
+
+    for ogg_path in oggs:
+        name = os.path.basename(ogg_path)
+        print(f"   [{oggs.index(ogg_path)+1}/{len(oggs)}] {name}...")
+        info = _ogg_info(ogg_path)
+        r = rate if rate else info.get("rate", 44100)
+        ch = 2 if stereo else 1
+        dst = os.path.join(music_dir,
+                           os.path.splitext(name)[0] + ".adpcm")
+        result = _ffmpeg_adpcm(ogg_path, dst, r, ch, config.SND_NORMALIZE)
+        print(f"    {result}")
 
 
 def cmd_cook_snd(flags: dict):
     """Run cook --snd with the given flags."""
     staging_dir = str(config.ASSETS_DIR)
-    workers = flags.get("jobs", multiprocessing.cpu_count())
+    workers = flags.get("jobs") or multiprocessing.cpu_count()
     adpcm = flags.get("adpcm", False)
     sfx = flags.get("sfx", False)
     ost = flags.get("ost", False)
@@ -120,17 +180,19 @@ def cmd_cook_snd(flags: dict):
         print(f"Error: staging directory '{staging_dir}' not found.")
         sys.exit(1)
 
-    # Determine which parts to run
-    do_sfx = adpcm and (sfx or not ost)  # sfx runs if --sfx or no --ost
-    do_ost = adpcm and (ost or not sfx)  # ost runs if --ost or no --sfx
+    do_sfx = adpcm and (sfx or not ost)
+    do_ost = adpcm and (ost or not sfx)
 
     if do_sfx:
-        print("[SND] Converting SFX (WAV → ADPCM)...")
-        _convert_wav_to_adpcm(os.path.join(staging_dir, "sound"), workers)
+        for sub in ("sound", "players"):
+            d = os.path.join(staging_dir, sub)
+            if os.path.isdir(d):
+                print(f"[SND] Converting SFX ({sub}/ → ADPCM)...")
+                _convert_sfx_to_adpcm(d, workers)
 
     if do_ost:
         print("[SND] Converting OST (OGG → ADPCM)...")
-        _convert_ost_to_adpcm(staging_dir, workers)
+        _convert_ost_to_adpcm(staging_dir)
 
     print("[SND] Done.")
 

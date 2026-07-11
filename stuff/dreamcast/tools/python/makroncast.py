@@ -106,7 +106,11 @@ def _cmd_cook(args: list[str]):
         cmd_cook_snd(flags)
     elif "--vid" in args:
         from assets_vid import cmd_cook_vid
-        cmd_cook_vid({"roq": "--roq" in args})
+        flags = {"roq": "--roq" in args}
+        name = _flag_value(args, "--name")
+        if name:
+            flags["name"] = name
+        cmd_cook_vid(flags)
     elif not has_format and not lower_case:
         print("Error: cook requires --tex, --snd, or --vid")
         print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")

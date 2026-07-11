@@ -11,17 +11,15 @@
 save/
 
 # UI textures never referenced
-pics/m_main.pcx
-pics/yn.pcx
+pics/m_main.*
+pics/yn.*
 
 # PCX skies (TGA format is higher quality and preferred by GL renderer)
 env/*.pcx
 
 # 2D explosion sprites (unused — Quake 2 uses 3D explosion models)
-sprites/s_explo*.pcx
-sprites/s_explo*.sp2
-sprites/s_flash*.pcx
-sprites/s_flash*.sp2
+sprites/s_explo*.*
+sprites/s_flash*.*
 
 # Unused player model
 players/crakhor/

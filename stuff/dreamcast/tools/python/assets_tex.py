@@ -194,7 +194,7 @@ def _mip_for_dir(path: str) -> bool:
 def cmd_cook_tex(flags: dict):
     """Run cook --tex with the given flags."""
     staging_dir = str(config.ASSETS_DIR)
-    jobs = flags.get("jobs", multiprocessing.cpu_count())
+    jobs = flags.get("jobs") or multiprocessing.cpu_count()
     png_conv = flags.get("png_conv", False)
     pvr = flags.get("pvr", False)
     dxt = flags.get("dxt", False)
