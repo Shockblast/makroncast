@@ -83,6 +83,6 @@ SND_OST_STEREO  = True   # Preserve stereo for OST
 SND_NORMALIZE   = True   # Normalize volume before encoding
 
 # --- Video conversion defaults ---
-VID_BRIGHTNESS  = 0.06    # Brightness for CIN→RoQ
-VID_CONTRAST    = 1.3     # Contrast for CIN→RoQ
+VID_BRIGHTNESS  = 0.12    # Brightness for CIN→RoQ
+VID_CONTRAST    = 1.0     # Contrast for CIN→RoQ
 VID_GAMMA       = 1.0     # Gamma (1.0 = no change)
