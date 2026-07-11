@@ -143,7 +143,6 @@ def main():
     parser.add_argument("--ost", action="store_true", help="Only music tracks")
     parser.add_argument("--jobs", "-j", type=int, default=None,
                         help=f"Parallel workers (default: all cores)")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"])
     args = parser.parse_args()
 
     if not args.adpcm:

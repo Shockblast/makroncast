@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import config
+from config import lowercase_tree
 from assets_cfg import cmd_sync_cfg
 
 
@@ -45,26 +46,6 @@ def _copy_file(src: str, dst: str):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copy2(src, dst)
 
-
-def _lowercase_tree(root: str):
-    """Recursively lowercase files and dirs."""
-    for parent, dirs, files in os.walk(root, topdown=False):
-        for name in files:
-            src = os.path.join(parent, name)
-            dst = os.path.join(parent, name.lower())
-            if src != dst:
-                if os.path.exists(dst):
-                    os.remove(src)
-                else:
-                    os.rename(src, dst)
-        for name in dirs:
-            src = os.path.join(parent, name)
-            dst = os.path.join(parent, name.lower())
-            if src != dst and not os.path.exists(dst):
-                os.rename(src, dst)
-
-
-# ── Manifest mode ──
 
 def _sync_from_manifest(staging_dir: str, out_dir: Path, manifest_path: str):
     """Copy files listed in manifest from staging to mirror."""
@@ -154,7 +135,7 @@ def cmd_sync(flags: dict):
         # Always inject configs
         cmd_sync_cfg({"type": type_})
         if flags.get("lowercase"):
-            _lowercase_tree(str(out_dir))
+            lowercase_tree(str(out_dir))
         return
 
     # ── Explicit mode ──
@@ -180,7 +161,7 @@ def cmd_sync(flags: dict):
         _sync_benchmarks(out_dir)
 
     if flags.get("lowercase"):
-        _lowercase_tree(str(out_dir))
+        lowercase_tree(str(out_dir))
 
     print("[SYNC] Done.")
 

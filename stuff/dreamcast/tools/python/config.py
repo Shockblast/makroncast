@@ -59,3 +59,21 @@ def enter_container(cmd: str, interactive: bool = False) -> subprocess.Completed
 def pc_bin_base(arch: int = 64) -> str:
     """Return the PC binary basename for the given arch."""
     return PC64_BIN_BASE if arch == 64 else PC32_BIN_BASE
+
+
+def lowercase_tree(root: str):
+    """Recursively lowercase all files and directories in the tree."""
+    for parent, dirs, files in os.walk(root, topdown=False):
+        for name in files:
+            src = os.path.join(parent, name)
+            dst = os.path.join(parent, name.lower())
+            if src != dst:
+                if os.path.exists(dst):
+                    os.remove(src)
+                else:
+                    os.rename(src, dst)
+        for name in dirs:
+            src = os.path.join(parent, name)
+            dst = os.path.join(parent, name.lower())
+            if src != dst and not os.path.exists(dst):
+                os.rename(src, dst)

@@ -19,7 +19,7 @@
 # Local Configuration (User specific paths)
 # We keep .example files in Git and ignore the active local configs
 config.mk
-config.sh
+config.local.py
 
 # Python artifacts
 __pycache__/

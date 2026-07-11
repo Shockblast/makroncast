@@ -49,7 +49,105 @@ def cmd_unpack(flags: dict):
     else:
         print("  [WARN] No PAK files found in baseq2/")
 
+    # Delete unused assets (from manifest)
+    if flags.get("delete_unused"):
+        _delete_unused(staging_dir)
+
     print("Done. Assets ready in", staging_dir)
+
+
+def _delete_unused(staging_dir: str):
+    """Remove assets listed in stuff/dreamcast/unused_assets.txt."""
+    manifest = config.STUFF_DIR / "dreamcast/unused_assets.txt"
+    if not manifest.exists():
+        print(f"  [PRUNE] Manifest not found: {manifest}")
+        return
+
+    print(f"  [PRUNE] Removing unused assets from {manifest.name}...")
+    lines = manifest.read_text().splitlines()
+
+    # Parse: track exclusions for glob patterns
+    patterns = []       # list of (pattern, is_exclude)
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("!"):
+            patterns.append((line[1:], True))
+        else:
+            patterns.append((line, False))
+
+    staging_dir = str(staging_dir)
+
+    def _matches(pattern: str, rel_path: str) -> bool:
+        """Check if rel_path matches the pattern."""
+        rel_path = rel_path.replace("\\", "/")
+        pat = pattern.replace("\\", "/")
+
+        # Directory pattern (ends with /)
+        if pat.endswith("/"):
+            return rel_path.startswith(pat) or rel_path == pat.rstrip("/")
+
+        # Split path and filename from pattern
+        pat_dir = os.path.dirname(pat)
+        pat_file = os.path.basename(pat)
+
+        # Check directory prefix if pattern has one
+        if pat_dir and pat_dir != ".":
+            if not rel_path.startswith(pat_dir + "/"):
+                return False
+
+        # Match filename portion
+        fname = os.path.basename(rel_path).lower()
+        pfile = pat_file.lower()
+
+        # Extension glob (*.ext)
+        if pfile.startswith("*."):
+            return fname.endswith(pfile[1:])
+        # Name+extension glob (prefix*.ext)
+        if "*." in pfile:
+            prefix, ext = pfile.split("*.")
+            return fname.startswith(prefix) and fname.endswith("." + ext)
+        # Exact file match
+        return rel_path == pat
+
+    # Collect files/dirs to delete (exclusions override)
+    to_delete = set()
+    excluded = set()
+
+    for root, dirs, files in os.walk(staging_dir):
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), staging_dir)
+            for pat, is_exclude in patterns:
+                if _matches(pat, rel):
+                    if is_exclude:
+                        excluded.add(rel)
+                    else:
+                        to_delete.add(rel)
+
+    # Directories
+    for pat, is_exclude in patterns:
+        if pat.endswith("/") and not is_exclude:
+            full = os.path.join(staging_dir, pat.rstrip("/"))
+            if os.path.isdir(full):
+                to_delete.add(pat.rstrip("/"))
+
+    # Apply (respect exclusions)
+    deleted = 0
+    for rel in sorted(to_delete):
+        if rel in excluded:
+            continue
+        full = os.path.join(staging_dir, rel)
+        if os.path.isdir(full):
+            shutil.rmtree(full)
+        elif os.path.isfile(full):
+            os.remove(full)
+        else:
+            continue
+        print(f"    [DEL] {rel}")
+        deleted += 1
+
+    print(f"  [PRUNE] Removed {deleted} items")
 
 
 def main():
@@ -57,6 +155,8 @@ def main():
     parser = argparse.ArgumentParser(description="Makroncast PAK Unpacker")
     parser.add_argument("--type", default="debug", choices=["debug", "release"],
                         help="Build type (unused with unified staging)")
+    parser.add_argument("--delete-unused", action="store_true",
+                        help="Remove unused assets (m_main.pcx, yn.pcx, cfg, s_explo*, env/*.pcx, crakhorn)")
     args = parser.parse_args()
     cmd_unpack(vars(args))
 

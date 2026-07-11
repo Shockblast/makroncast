@@ -76,8 +76,8 @@ def main():
         cmd_strip(flags)
     elif cmd == "unpack":
         from assets_unpack import cmd_unpack
-        type_, _ = _parse_type(args)
-        cmd_unpack({"type": type_})
+        type_, rest = _parse_type(args)
+        cmd_unpack({"type": type_, "delete_unused": "--delete-unused" in rest})
     else:
         print(f"Error: unknown command '{cmd}'")
         show_help()
@@ -85,18 +85,21 @@ def main():
 
 
 def _cmd_cook(args: list[str]):
+    import config as _cfg
+
+    has_format = any(f in args for f in ("--tex", "--snd", "--vid"))
+    lower_case = "--lower-case" in args
+
     if "--tex" in args:
         from assets_tex import cmd_cook_tex
-        flags = {"type": _flag_value(args, "--type") or "debug",
-                 "png_conv": "--png-conv" in args,
+        flags = {"png_conv": "--png-conv" in args,
                  "pvr": "--pvr" in args, "dxt": "--dxt" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
         cmd_cook_tex(flags)
     elif "--snd" in args:
         from assets_snd import cmd_cook_snd
-        flags = {"type": _flag_value(args, "--type") or "debug",
-                 "adpcm": "--adpcm" in args,
+        flags = {"adpcm": "--adpcm" in args,
                  "sfx": "--sfx" in args, "ost": "--ost" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
@@ -104,12 +107,18 @@ def _cmd_cook(args: list[str]):
     elif "--vid" in args:
         from assets_vid import cmd_cook_vid
         cmd_cook_vid({"roq": "--roq" in args})
-    else:
+    elif not has_format and not lower_case:
         print("Error: cook requires --tex, --snd, or --vid")
-        print("  cook --tex [--png-conv] [--pvr] [--dxt] [--type T] [--jobs N]")
-        print("  cook --snd [--adpcm] [--sfx] [--ost] [--type T] [--jobs N]")
+        print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
+        print("  cook --snd [--adpcm] [--sfx] [--ost] [--jobs N]")
         print("  cook --vid [--roq]")
+        print("  cook --lower-case              Lowercase staging only")
         sys.exit(1)
+
+    # Post-processing: lowercase staging (runs even without format flags)
+    if lower_case:
+        _cfg.lowercase_tree(str(_cfg.ASSETS_DIR))
+        print("[COOK] Lowercase applied to staging.")
 
 
 def _cmd_sync(args: list[str]):
@@ -165,9 +174,10 @@ def show_help():
     print("  shell [<cmd>]")
     print()
     print("Asset commands:")
-    print("  cook --tex [--png-conv] [--pvr] [--dxt] [--type T] [--jobs N]")
-    print("  cook --snd [--adpcm] [--sfx] [--ost] [--type T] [--jobs N]")
+    print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
+    print("  cook --snd [--adpcm] [--sfx] [--ost] [--jobs N]")
     print("  cook --vid [--roq]")
+    print("  cook --lower-case          Lowercase staging directory")
     print("  sync [--tex --q2/--png/--dxt] [--snd --q2/--adpcm] [--vid --q2/--roq]")
     print("       [--cfg] [--bench] [--manifest P] [--lowercase] [--type T]")
     print("  unpack [--type debug|release]")

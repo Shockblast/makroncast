@@ -3,14 +3,141 @@
 
 import os
 import sys
+import shutil
 import multiprocessing
 from pathlib import Path
 
-# Add project root for config imports
 sys.path.insert(0, str(Path(__file__).parent))
 import config
 from lib import wal2png, pcx2png, tga2png
 from lib.pvrconv import batch_convert as pvr_batch_convert
+
+
+def _to_container_path(host_path: str) -> str:
+    """Translate a host absolute path to the container path."""
+    host_root = str(config.PROJECT_ROOT)
+    if host_path.startswith(host_root):
+        rel = host_path[len(host_root):].lstrip("/")
+        return f"{config.PROJECT_DIR}/{rel}"
+    return host_path
+
+
+def _pvr_batch_convert(start_dir: str, output_fmt: str, **kw):
+    """Run pvrtex conversion, falling back to container if tool not on host."""
+    tool = kw.get("tool", "pvrtex")
+    if output_fmt == "dds":
+        _dds_convert(start_dir, kw)
+    elif shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK)):
+        pvr_batch_convert(start_dir, output_fmt, **kw)
+    else:
+        _pvr_convert_in_container(start_dir, output_fmt, kw)
+
+
+def _dds_convert(start_dir: str, kw: dict):
+    """Convert PNGs to DDS using ImageMagick (host)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import subprocess
+    import shutil
+
+    if not shutil.which("convert"):
+        print("  [FAIL] ImageMagick 'convert' not found. Install it or set TEX_PC_FMT=\"\" to disable DDS.")
+        return
+
+    pc_fmt = kw.get("pc_fmt", "dxt1")
+    if pc_fmt not in ("dxt1", "dxt5"):
+        print(f"  [SKIP] Unsupported DDS format: {pc_fmt}")
+        return
+
+    pngs = []
+    for root, _, files in os.walk(start_dir):
+        for f in files:
+            if f.lower().endswith(".png"):
+                pngs.append(os.path.join(root, f))
+    if not pngs:
+        return
+
+    workers = kw.get("workers", 4)
+    print(f"Converting {len(pngs)} PNGs to {pc_fmt.upper()} ({workers} workers)...")
+
+    def _convert_one(fullpath: str) -> str:
+        d = os.path.dirname(fullpath)
+        base = os.path.splitext(os.path.basename(fullpath))[0]
+        dst = os.path.join(d, base + ".dds")
+        try:
+            subprocess.run([
+                "convert", fullpath,
+                "-define", f"dds:compression={pc_fmt}",
+                dst
+            ], check=True, capture_output=True, text=True)
+            return f"[OK] {base}.dds ({pc_fmt.upper()})"
+        except subprocess.CalledProcessError as e:
+            return f"[FAIL] {fullpath}: {e.stderr[:100] if e.stderr else str(e)}"
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_convert_one, f): f for f in pngs}
+        for future in as_completed(futures):
+            print(f"  {future.result()}")
+
+
+def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
+    """Run pvrtex conversion inside the container, file by file, recursive."""
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    pvr_tool = kw.get("tool", "pvrtex")
+    workers = kw.get("workers", 4)
+
+    pngs = []
+    for root, _, files in os.walk(start_dir):
+        for f in files:
+            if f.lower().endswith(".png"):
+                pngs.append(os.path.join(root, f))
+    if not pngs:
+        return
+
+    print(f"Converting {len(pngs)} PNGs to {output_fmt.upper()} ({workers} workers, container)...")
+
+    def _convert_one(fullpath: str) -> str:
+        d = os.path.dirname(fullpath)
+        base = os.path.splitext(os.path.basename(fullpath))[0]
+        ctr_d = _to_container_path(d)
+        src = os.path.join(ctr_d, base + ".png")
+        dst = os.path.join(ctr_d, base + "." + output_fmt)
+
+        if output_fmt == "pvr":
+            tex_fmt = kw.get("fmt", "rgb565")
+            cb = kw.get("cb", "256")
+            cmd = f"{pvr_tool} -i {src} -o {dst} -f {tex_fmt}"
+            if cb == "small":
+                cmd += " -c small"
+            elif cb:
+                cmd += f" -c {cb}"
+            else:
+                cmd += " -c"
+            if kw.get("mip", True):
+                cmd += " -m"
+            if kw.get("dither", 0.0):
+                cmd += f" -d {kw['dither']}"
+            status = f"PVR fmt={tex_fmt} cb={cb}"
+        elif output_fmt == "dds":
+            pc_fmt = kw.get("pc_fmt", "dxt1")
+            cmd = f"{pvr_tool} -i {src} -o {dst} -f {pc_fmt.upper()}"
+            if kw.get("mip", True):
+                cmd += " -m"
+            status = f"DDS fmt={pc_fmt}"
+        else:
+            return f"[SKIP] {base}.png"
+
+        try:
+            config.enter_container(cmd)
+            return f"[OK] {base}.{output_fmt} ({status})"
+        except Exception as e:
+            return f"[FAIL] {base}.png: {e}"
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_convert_one, f): f for f in pngs}
+        for future in as_completed(futures):
+            print(f"  {future.result()}")
 
 
 # ── PNG conversion (wal2png, pcx2png, tga2png) ──
@@ -53,11 +180,19 @@ def _tex_fmt_for_dir(path: str) -> str:
         return config.TEX_FMT_TEXTURES
 
 
+def _mip_for_dir(path: str) -> bool:
+    """Return whether mipmaps should be generated for this directory."""
+    dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
+    # Skies, UI, and sprites don't need mipmaps
+    if dirname in ("env", "pics", "sprites"):
+        return False
+    return config.TEX_MIP
+
+
 # ── Main ──
 
 def cmd_cook_tex(flags: dict):
     """Run cook --tex with the given flags."""
-    type_ = flags.get("type", "debug")
     staging_dir = str(config.ASSETS_DIR)
     jobs = flags.get("jobs", multiprocessing.cpu_count())
     png_conv = flags.get("png_conv", False)
@@ -70,7 +205,7 @@ def cmd_cook_tex(flags: dict):
 
     # Step 1: --png-conv (WAL/PCX/TGA → PNG)
     if png_conv:
-        print(f"[TEX] Stage 1: PNG conversion ({type_})...")
+        print("[TEX] Converting WAL/PCX/TGA to PNG...")
         _convert_wal_to_png(staging_dir, jobs)
         _convert_pcx_to_png(staging_dir, jobs)
         _convert_tga_to_png(staging_dir, jobs)
@@ -81,28 +216,32 @@ def cmd_cook_tex(flags: dict):
         if not os.path.isdir(full):
             continue
         tex_fmt = _tex_fmt_for_dir(full)
+        mip = _mip_for_dir(full)
 
-        has_pngs = any(f.lower().endswith(".png") for f in os.listdir(full))
+        has_pngs = any(f.lower().endswith(".png")
+                       for root, _, files in os.walk(full)
+                       for f in files)
         if not has_pngs:
             continue
 
         if pvr:
             print(f"[TEX] PNG→PVR ({subdir}/, fmt={tex_fmt})...")
-            pvr_batch_convert(full, "pvr",
-                              tool=config.PVRTEX_PATH,
-                              fmt=tex_fmt,
-                              cb=config.TEX_CB,
-                              mip=config.TEX_MIP,
-                              dither=config.TEX_DITHER,
-                              workers=jobs)
+            _pvr_batch_convert(full, "pvr",
+                               tool=config.PVRTEX_PATH,
+                               fmt=tex_fmt,
+                               cb=config.TEX_CB,
+                               mip=mip,
+                               dither=config.TEX_DITHER,
+                               workers=jobs)
 
-        if dxt and config.TEX_PC_FMT:
-            print(f"[TEX] PNG→DDS ({subdir}/, fmt={config.TEX_PC_FMT})...")
-            pvr_batch_convert(full, "dds",
-                              tool=config.PVRTEX_PATH,
-                              pc_fmt=config.TEX_PC_FMT,
-                              mip=config.TEX_MIP,
-                              workers=jobs)
+        if dxt:
+            fmt = config.TEX_PC_FMT or "dxt1"
+            print(f"[TEX] PNG→DDS ({subdir}/, fmt={fmt})...")
+            _pvr_batch_convert(full, "dds",
+                               tool=config.PVRTEX_PATH,
+                               pc_fmt=fmt,
+                               mip=mip,
+                               workers=jobs)
 
     print("[TEX] Done.")
 
@@ -118,8 +257,6 @@ def main():
                         help="Convert PNG→DDS DXT (PC)")
     parser.add_argument("--jobs", "-j", type=int, default=None,
                         help=f"Parallel workers (default: all cores)")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"],
-                        help="Build type")
     args = parser.parse_args()
 
     if not any((args.png_conv, args.pvr, args.dxt)):

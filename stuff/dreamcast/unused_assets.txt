@@ -1,0 +1,34 @@
+# Makroncast Unused Assets
+# Files never referenced by the game.
+# Patterns:
+#   path/         → remove entire directory
+#   path/file     → remove specific file
+#   *.ext         → remove all files with extension
+#   prefix*.ext   → glob by name + extension
+#   !path         → exclude from removal (must come after the pattern)
+
+# Remove save folder
+save/
+
+# UI textures never referenced
+pics/m_main.pcx
+pics/yn.pcx
+
+# PCX skies (TGA format is higher quality and preferred by GL renderer)
+env/*.pcx
+
+# 2D explosion sprites (unused — Quake 2 uses 3D explosion models)
+sprites/s_explo*.pcx
+sprites/s_explo*.sp2
+sprites/s_flash*.pcx
+sprites/s_flash*.sp2
+
+# Unused player model
+players/crakhor/
+
+# Unused music from remaster?
+music/D_DDTBLU.ogg
+
+# Loose configs from PAKs (replaced by stuff/configs/ — see sync --cfg)
+*.cfg
+!default.cfg

@@ -2,10 +2,5 @@
 set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 
-# Source config for env vars needed by Python
-if [ -f "$SCRIPT_DIR/config.sh" ]; then
-	source "$SCRIPT_DIR/config.sh"
-fi
-
 export PYTHONPATH="$SCRIPT_DIR:$PYTHONPATH"
 exec python3 "$SCRIPT_DIR/stuff/dreamcast/tools/python/makroncast.py" "$@"
