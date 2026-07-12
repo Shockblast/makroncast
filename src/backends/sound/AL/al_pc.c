@@ -36,11 +36,12 @@
 
 #include <stdint.h>
 
-#include "../header/client.h"
+#include "client.h"
 #include "../../client/sound/header/local.h"
-#include "header/qal.h"
-#include "header/snd_openal_common.h"
-#include "header/vorbis.h"
+#include "qal.h"
+#include "al_common.h"
+
+extern void Music_Stream(void);
 
 /* translates from AL coordinate system to quake */
 #define AL_CopyVector(a, b) ((b)[0] = -(a)[1], (b)[1] = (a)[2], (b)[2] = -(a)[0])
@@ -148,90 +149,6 @@ AL_StreamUpdate(void)
 		qalSourcePlay(al_music_source);
 		streamPlaying = true;
 	}
-}
-
-/* ----------------------------------------------------------------- */
-
-static ALenum
-AL_GetFormat(int width, int channels)
-{
-	return AL_Common_GetFormat(width, channels);
-}
-
-/*
- * Uploads a sample to OpenAL and places
- * a dummy entry in the frontends cache.
- * This is not nice but necessary for the
- * frontend to work.
- */
-sfxcache_t *
-AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
-			 int begin_length, int  end_length,
-			 int attack_length, int fade_length)
-{
-	sfxcache_t *sc;
-	ALsizei size;
-	ALenum format;
-	ALuint name;
-
-	size = s_info->samples * s_info->width;
-
-	/* Work out format */
-	format = AL_GetFormat(s_info->width, s_info->channels);
-
-	if (!size)
-	{
-		return NULL;
-	}
-
-	qalGetError();
-	qalGenBuffers(1, &name);
-	qalBufferData(name, format, data, size, s_info->rate);
-	active_buffers++;
-
-	if (qalGetError() != AL_NO_ERROR)
-	{
-		return NULL;
-	}
-
-	/* allocate placeholder sfxcache */
-	sc = s->cache = Z_TagMalloc(sizeof(*sc), 0);
-	sc->length = ((uint64_t)s_info->samples * 1000) / s_info->rate;
-	sc->loopstart = s_info->loopstart;
-	sc->width = s_info->width;
-	sc->size = size;
-	sc->bufnum = name;
-	sc->stereo = s_info->channels - 1;
-	sc->volume = volume;
-	sc->begin = begin_length * 1000 / s_info->rate;
-	sc->end = end_length * 1000 / s_info->rate;
-	sc->fade = fade_length * 1000 / s_info->rate;
-	sc->attack = attack_length * 1000 / s_info->rate;
-
-	return sc;
-}
-
-/*
- * Deletes a sample from OpenALs internal
- * cache. The dummy entry in the frontends
- * cache is deleted by the frontend.
- */
-void
-AL_DeleteSfx(sfx_t *s)
-{
-	sfxcache_t *sc;
-	ALuint name;
-
-	sc = s->cache;
-
-	if (!sc)
-	{
-		return;
-	}
-
-	name = sc->bufnum;
-	qalDeleteBuffers(1, &name);
-	active_buffers--;
 }
 
 /* ----------------------------------------------------------------- */
@@ -932,56 +849,6 @@ AL_IssuePlaysounds(void)
 }
 
 /*
- * Queues raw samples for playback. Used
- * by the background music an cinematics.
- */
-void
-AL_RawSamples(int samples, int rate, int width, int channels,
-		const byte *data, float volume)
-{
-	ALuint buffer;
-	ALuint format = 0;
-
-	/* Work out format */
-	format = AL_GetFormat(width, channels);
-
-	/* Create a buffer, and stuff the data into it */
-	qalGenBuffers(1, &buffer);
-	qalBufferData(buffer, format, (ALvoid *)data,
-			(samples * width * channels), rate);
-	active_buffers++;
-
-	/* set volume */
-	if (volume > 1.0f)
-	{
-		volume = 1.0f;
-	}
-
-	qalSourcef(al_music_source, AL_GAIN, volume);
-
-	/* Shove the data onto the al_music_source */
-	qalSourceQueueBuffers(al_music_source, 1, &buffer);
-
-	/* Makroncast: Start playing immediately to move out of AL_STOPPED state.
-	   This prevents the update loop from purging the newly added buffer. */
-	ALint state;
-	qalGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
-	if (state != AL_PLAYING)
-	{
-		qalSourcePlay(al_music_source);
-		streamPlaying = true;
-	}
-
-	/* emulate behavior of S_RawSamples for s_rawend */
-	s_rawend += samples;
-}
-
-void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
-{
-	AL_RawSamples(samples, rate, width, channels, data, volume);
-}
-
-/*
  * Kills all raw samples still in flight.
  * This is used to stop music playback
  * when silence is triggered.
@@ -1169,7 +1036,7 @@ AL_Platform_Update(void)
 	AL_AddLoopSounds();
 
 	/* add music */
-	OGG_Stream();
+	Music_Stream();
 
 	AL_StreamUpdate();
 	AL_IssuePlaysounds();

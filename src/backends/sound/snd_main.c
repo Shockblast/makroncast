@@ -69,25 +69,25 @@ MUSIC DISPATCHER
 
 void Backend_Mus_Play(const char *name, qboolean loop)
 {
-	Bridge_Mus_Play(name, loop);
+	Bridge_Music_Play(name, loop);
 }
 
 void Backend_Mus_Stop(void)
 {
-	Bridge_Mus_Stop();
+	Bridge_Music_Stop();
 }
 
 void Backend_Mus_Pause(qboolean pause)
 {
-	Bridge_Mus_Pause(pause);
+	Bridge_Music_Pause(pause);
 }
 
 void Backend_Mus_SetVolume(float volume)
 {
-	Bridge_Mus_SetVolume(volume);
+	Bridge_Music_SetVolume(volume);
 }
 
 void Backend_Mus_Update(void)
 {
-	Bridge_Mus_Update();
+	Bridge_Music_Update();
 }

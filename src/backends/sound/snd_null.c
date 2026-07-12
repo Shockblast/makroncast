@@ -35,11 +35,11 @@ void Bridge_Snd_Update(void) {}
 void Bridge_Snd_Submit(void) {}
 int  Bridge_Snd_GetSamples(void) { return 0; }
 
-qboolean Bridge_Mus_Play(const char *filename, qboolean loop) { return true; }
-void     Bridge_Mus_Stop(void) {}
-void     Bridge_Mus_Pause(qboolean pause) {}
-void     Bridge_Mus_SetVolume(float volume) {}
-void     Bridge_Mus_Update(void) {}
+qboolean Bridge_Music_Play(const char *filename, qboolean loop) { return true; }
+void     Bridge_Music_Stop(void) {}
+void     Bridge_Music_Pause(qboolean pause) {}
+void     Bridge_Music_SetVolume(float volume) {}
+void     Bridge_Music_Update(void) {}
 
 /* --- Engine-level sound API (referenced by yquake2 client code) --- */
 

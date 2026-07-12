@@ -63,32 +63,50 @@ def _wav_extract_adpcm(wav_path: str, adpcm_path: str) -> bool:
     return False
 
 
-def _ffmpeg_adpcm(source: str, dst_adpcm: str,
-                   rate: int, channels: int, normalize: bool) -> str:
-    """Convert audio file to ADPCM 4-bit using ffmpeg (temp file, no pipe)."""
+def _wav2adpcm_convert(source: str, dst_adpcm: str,
+                        rate: int, channels: int, normalize: bool) -> str:
+    """Convert audio file to ADPCM 4-bit using KOS wav2adpcm tool.
+    
+    For OGG sources, a two-step process is used:
+    1. Decode OGG → WAV PCM with ffmpeg
+    2. Encode WAV PCM → ADPCM with wav2adpcm (has pre-filter & -8 for less noise)
+    """
     ffmpeg = str(config.FFMPEG_PATH)
+    wav2adpcm = str(config.WAV2ADPCM_PATH)
     base = os.path.splitext(os.path.basename(source))[0]
 
-    # Write to temp WAV file (avoids buffering entire output in RAM via pipe)
-    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    tmp_path = tmp.name
-    tmp.close()
-
+    # Step 1: Decode OGG to PCM WAV (or use source directly if already WAV)
+    src_is_ogg = source.lower().endswith(".ogg")
+    pcm_tmp = None
+    adpcm_tmp = None
     try:
+        if src_is_ogg:
+            pcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+            pcm_tmp.close()
+            subprocess.run(
+                [ffmpeg, "-y", "-i", source,
+                 "-acodec", "pcm_s16le",
+                 "-ar", str(rate),
+                 "-ac", str(channels),
+                 pcm_tmp.name],
+                capture_output=True, check=True, text=True
+            )
+            input_path = pcm_tmp.name
+        else:
+            input_path = source
+
+        # Step 2: Convert PCM WAV → ADPCM WAV with wav2adpcm (KOS tool)
+        adpcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        adpcm_tmp.close()
         subprocess.run(
-            [ffmpeg, "-y", "-i", source,
-             "-c:a", "adpcm_yamaha",
-             "-ar", str(rate),
-             "-ac", str(channels),
-             tmp_path],
+            [wav2adpcm, "-t", input_path, adpcm_tmp.name],
             capture_output=True, check=True, text=True
         )
 
-        # Extract raw ADPCM data from the WAV file
-        with open(tmp_path, "rb") as f:
+        # Step 3: Extract raw ADPCM data from the WAV output
+        with open(adpcm_tmp.name, "rb") as f:
             data = f.read()
         pos = 12
-        found = False
         while pos + 8 <= len(data):
             chunk_id = data[pos:pos+4]
             chunk_size = struct.unpack("<I", data[pos+4:pos+8])[0]
@@ -96,22 +114,21 @@ def _ffmpeg_adpcm(source: str, dst_adpcm: str,
                 os.makedirs(os.path.dirname(dst_adpcm), exist_ok=True)
                 with open(dst_adpcm, "wb") as out:
                     out.write(data[pos+8:pos+8+chunk_size])
-                found = True
-                break
+                return f"[OK] {base}.adpcm ({rate}Hz, {channels}ch) [KOS]"
             pos += 8 + ((chunk_size + 1) & ~1)
-        if found:
-            return f"[OK] {base}.adpcm ({rate}Hz, {channels}ch)"
-        else:
-            return f"[FAIL] {base}: no data chunk in WAV output"
+        return f"[FAIL] {base}: no data chunk in wav2adpcm output"
+
     except subprocess.CalledProcessError as e:
         return f"[FAIL] {base}: {e.stderr[:120] if e.stderr else str(e)}"
     finally:
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
+        if pcm_tmp and os.path.exists(pcm_tmp.name):
+            os.unlink(pcm_tmp.name)
+        if adpcm_tmp and os.path.exists(adpcm_tmp.name):
+            os.unlink(adpcm_tmp.name)
 
 
 def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
-    """Convert all WAVs in sound_dir to ADPCM 4-bit."""
+    """Convert all WAVs in sound_dir to ADPCM 4-bit using wav2adpcm."""
     if not os.path.isdir(sound_dir):
         return
 
@@ -133,7 +150,7 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
         r = rate if rate else info.get("rate", 22050)
         ch = 1 if mono else info.get("channels", 1)
         dst = os.path.splitext(wav_path)[0] + ".adpcm"
-        return _ffmpeg_adpcm(wav_path, dst, r, ch, config.SND_NORMALIZE)
+        return _wav2adpcm_convert(wav_path, dst, r, ch, config.SND_NORMALIZE)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(convert, w): w for w in wavs}
@@ -142,7 +159,7 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
 
 
 def _convert_ost_to_adpcm(staging_dir: str):
-    """Convert OGG music tracks to ADPCM 4-bit (sequential, one at a time)."""
+    """Convert OGG music tracks to ADPCM 4-bit using wav2adpcm (sequential)."""
     music_dir = os.path.join(staging_dir, "music")
     if not os.path.isdir(music_dir):
         return
@@ -164,7 +181,7 @@ def _convert_ost_to_adpcm(staging_dir: str):
         ch = 2 if stereo else 1
         dst = os.path.join(music_dir,
                            os.path.splitext(name)[0] + ".adpcm")
-        result = _ffmpeg_adpcm(ogg_path, dst, r, ch, config.SND_NORMALIZE)
+        result = _wav2adpcm_convert(ogg_path, dst, r, ch, config.SND_NORMALIZE)
         print(f"    {result}")
 
 

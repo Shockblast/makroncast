@@ -41,7 +41,7 @@
 
 #include "../../common/header/common.h"
 #include "../../client/sound/header/local.h"
-#include "header/qal.h"
+#include "qal.h"
 
 static ALCcontext *context;
 static ALCdevice *device;

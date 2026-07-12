@@ -30,7 +30,8 @@
 
 #include "local.h"
 #include "../header/client.h"
-#include "header/vorbis.h"
+#include "../backends/sound/deco/vorbis.h"
+#include "../backends/sound/music/music_main.h"
 
 /* During registration it is possible to have more sounds
    than could actually be referenced during gameplay,
@@ -61,20 +62,7 @@ static playsound_t s_playsounds[MAX_PLAYSOUNDS];
 static playsound_t s_freeplays;
 playsound_t s_pendingplays;
 
-cvar_t *s_volume;
 cvar_t *s_testsound;
-cvar_t *s_loadas8bit;
-cvar_t *s_khz;
-cvar_t *s_mixahead;
-cvar_t *s_show;
-cvar_t *s_ambient;
-cvar_t* s_underwater;
-cvar_t* s_underwater_gain_hf;
-cvar_t* s_doppler;
-cvar_t* s_occlusion_strength;
-cvar_t* s_reverb_preset;
-static cvar_t* s_ps_sorting;
-static cvar_t* s_feedback_kind;
 
 channel_t channels[MAX_CHANNELS];
 static int num_sfx;
@@ -485,7 +473,7 @@ S_LoadSound(sfx_t *s)
 
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
 	
-	if (!data)
+	if (!data && s_adpcm->value)
 	{
 		/* Native .adpcm load for pre-compressed AICA format */
 		char adpcm_name[MAX_QPATH];
@@ -1585,12 +1573,29 @@ S_SoundList(void)
 
 		if (sc)
 		{
-			size = sc->length * sc->width * (sc->stereo + 1);
+			char stripname[MAX_QPATH];
+			char codecbuf[16];
+			const char *srcfmt;
+
+			COM_StripExtension(sfx->name, stripname);
+			size = sc->size;
 			total += size;
-			Com_Printf("%s(%2db) %8i(%d ch) %s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
-					sc->loopstart != -1 ? "L" : " ",
-					sc->width * 8, size,
-					(sc->stereo + 1), sfx->name,
+
+			if (sc->format == ADPCM_FORMAT)
+			{
+				Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
+				srcfmt = "ADPCM";
+			}
+			else
+			{
+				Com_sprintf(codecbuf, sizeof(codecbuf), "PCM (%2db)", sc->width * 8);
+				srcfmt = "WAV";
+			}
+
+			Com_Printf("%c %s %8i(%d ch) %-40s %-5s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
+					sc->loopstart != -1 ? 'L' : ' ',
+					codecbuf, size,
+					(sc->stereo + 1), stripname, srcfmt,
 					10 * log10((float)sc->volume / (2 << 15)),
 					(float)sc->length / 1000 / (sc->stereo + 1),
 					(float)sc->begin / 1000,
@@ -1679,22 +1684,8 @@ S_Init(void)
 		return;
 	}
 
-	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
-	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
-	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
-	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
-	s_show = Cvar_Get("s_show", "0", 0);
+	S_Cvar_Init();
 	s_testsound = Cvar_Get("s_testsound", "0", 0);
-	s_ambient = Cvar_Get("s_ambient", "1", 0);
-	s_underwater = Cvar_Get("s_underwater", "1", CVAR_ARCHIVE);
-	s_underwater_gain_hf = Cvar_Get("s_underwater_gain_hf", "0.25", CVAR_ARCHIVE);
-	s_doppler = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE);
-	s_ps_sorting = Cvar_Get("s_ps_sorting", "1", CVAR_ARCHIVE);
-	/* Reverb and occlusion is fully disabled by default */
-	s_reverb_preset = Cvar_Get("s_reverb_preset", "-1", CVAR_ARCHIVE);
-	s_occlusion_strength = Cvar_Get("s_occlusion_strength", "0", CVAR_ARCHIVE);
-	/* Feedback kind: 0 - rumble, 1 - haptic */
-	s_feedback_kind = Cvar_Get("s_feedback_kind", "0", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("play", S_Play);
 	Cmd_AddCommand("stopsound", S_StopAllSounds);
@@ -1716,7 +1707,7 @@ S_Init(void)
 	sound_max = 0;
 	s_active = true;
 
-	OGG_Init();
+	Music_Init();
 
 	Com_Printf("Sound sampling rate: %i\n", sound.speed);
 	S_StopAllSounds();
@@ -1740,7 +1731,7 @@ S_Shutdown(void)
 	}
 
 	S_StopAllSounds();
-	OGG_Shutdown();
+	Music_Shutdown();
 
 	/* free all sounds */
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)

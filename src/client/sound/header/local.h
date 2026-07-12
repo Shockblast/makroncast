@@ -27,6 +27,8 @@
 #ifndef CL_SOUND_LOCAL_H
 #define CL_SOUND_LOCAL_H
 
+#define ADPCM_FORMAT 20 /* Yamaha/AICA 4-bit ADPCM format identifier */
+
 #define MAX_CHANNELS 64
 #define MAX_RAW_SAMPLES 8192
 
@@ -54,6 +56,7 @@ typedef struct
 	int bufnum;
 #endif
 	int stereo;
+	int format;	/* Makroncast: codec format (0=PCM/WAV, 20=Yamaha ADPCM) */
 	/* effect length */
 	/* begin<->attack..fade<->end */
 	int begin;
@@ -185,12 +188,27 @@ void     Backend_Mus_SetVolume(float volume);
 void     Backend_Mus_Update(void);
 
 /*
+ * Cvar registration (snd_cvar.c)
+ */
+void     S_Cvar_Init(void);
+void     S_Cvar_DeferredInit(void);
+
+/*
  * cvars
  */
 extern cvar_t *s_volume;
 extern cvar_t *s_nosound;
 extern cvar_t *s_loadas8bit;
 extern cvar_t *s_khz;
+extern cvar_t *s_adpcm;
+extern cvar_t *s_ps_sorting;
+extern cvar_t *s_feedback_kind;
+extern cvar_t *s_bsp_soundpos;
+extern cvar_t *s_music;
+extern cvar_t *s_music_shuffle;
+extern cvar_t *s_music_volume;
+extern cvar_t *s_music_ignoretrack0;
+extern cvar_t *s_music_pausewithgame;
 extern cvar_t *s_show;
 extern cvar_t *s_mixahead;
 extern cvar_t *s_testsound;

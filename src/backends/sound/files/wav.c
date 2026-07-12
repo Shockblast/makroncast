@@ -5,7 +5,7 @@
  */
 
 #include "client.h"
-#include "local.h"
+#include "../../client/sound/header/local.h"
 
 static byte *data_p;
 static byte *iff_end;

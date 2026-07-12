@@ -39,7 +39,7 @@
 #include "../common/header/glob.h"
 #include "unzip.h"
 
-#include "vorbis.h"
+#include "../backends/sound/deco/vorbis.h"
 
 /* Zlib & MiniZip Compatibility: Provided by miniz.h via unzip.h */
 

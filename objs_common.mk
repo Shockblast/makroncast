@@ -27,13 +27,13 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/backends/net \
 	-I$(MAKRONCAST_SRC)/backends/os \
 	-I$(MAKRONCAST_SRC)/backends/cpu \
-	-I$(MAKRONCAST_SRC)/backends/metrics
+	-I$(MAKRONCAST_SRC)/backends/metrics \
+	-I$(MAKRONCAST_SRC)/backends/sound/deco
 
 WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 	-I$(YQUAKE2_SRC)/server \
 	-I$(YQUAKE2_SRC)/client \
 	-I$(YQUAKE2_SRC)/client/header \
-	-I$(YQUAKE2_SRC)/client/sound/header \
 	-I$(YQUAKE2_SRC)/client/input/header \
 	-I$(YQUAKE2_SRC)/client/vid \
 	-I$(YQUAKE2_SRC)/client/vid/header \
@@ -172,18 +172,22 @@ SERVER_OBJS_ := \
 ifeq ($(WITH_SOUND), yes)
 	SOUND_CORE_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_cvar.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/ogg.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/wav.o \
-		$(MAKRONCAST_SRC)/backends/sound/stb_vorbis.o \
+		$(MAKRONCAST_SRC)/backends/sound/deco/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
-		$(MAKRONCAST_SRC)/backends/sound/snd_openal_common.o \
-		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o
+		$(MAKRONCAST_SRC)/backends/sound/sfx/sfx_main.o \
+		$(MAKRONCAST_SRC)/backends/sound/music/music_main.o \
+		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o \
+		$(MAKRONCAST_SRC)/backends/sound/deco/adpcm_sfx.o \
+		$(MAKRONCAST_SRC)/backends/sound/deco/adpcm_music.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
 	else
 		SOUND_OBJS_ := \
 			$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
-			$(MAKRONCAST_SRC)/backends/sound/files/ogg_null.o
+			$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
 	endif
 
 # Software Refresh

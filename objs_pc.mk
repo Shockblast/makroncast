@@ -22,5 +22,6 @@ CLIENT_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/files/dds.o
 
 SOUND_PLATFORM_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/sound/snd_openal_pc.o \
-	$(MAKRONCAST_SRC)/backends/sound/snd_qal.o
+	$(MAKRONCAST_SRC)/backends/sound/AL/al_pc.o \
+	$(MAKRONCAST_SRC)/backends/sound/AL/qal.o \
+	$(MAKRONCAST_SRC)/backends/sound/AL/al_main.o
