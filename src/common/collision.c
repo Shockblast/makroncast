@@ -422,6 +422,12 @@ CM_PointLeafnum_r(const vec3_t p, int num)
 
 	while (num >= 0)
 	{
+		if (num >= numnodes + 6)
+		{
+			Com_Printf("WARNING: CM_PointLeafnum_r: num=%d >= numnodes=%d. Stale collision ptr?\n",
+				num, numnodes);
+			return 0;
+		}
 		node = map_nodes + num;
 		plane = node->plane;
 
@@ -1224,6 +1230,13 @@ CMod_LoadSubmodels(const char *name, lump_t *l)
 		}
 
 		out->headnode = LittleLong(in->headnode);
+
+		if (out->headnode >= numnodes)
+		{
+			Com_Printf("NOTE: model %d headnode %d >= numnodes %d, clamping to %d\n",
+				i, out->headnode, numnodes, numnodes - 1);
+			out->headnode = numnodes - 1;
+		}
 	}
 }
 
@@ -1793,8 +1806,8 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	CMod_LoadPlanes(&header.lumps[LUMP_PLANES]);
 	CMod_LoadBrushes(name, &header.lumps[LUMP_BRUSHES]);
 	CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES]);
-	CMod_LoadSubmodels(name, &header.lumps[LUMP_MODELS]);
 	CMod_LoadNodes(name, &header.lumps[LUMP_NODES]);
+	CMod_LoadSubmodels(name, &header.lumps[LUMP_MODELS]);
 	CMod_LoadAreas(&header.lumps[LUMP_AREAS]);
 	CMod_LoadAreaPortals(&header.lumps[LUMP_AREAPORTALS]);
 	CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY]);

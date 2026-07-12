@@ -1006,7 +1006,7 @@ FS_LoadPAK(const char *packPath)
 	info = malloc(header.dirlen);
 	YQ2_COM_CHECK_OOM(info, "malloc()", header.dirlen)
 
-	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
+	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
 
 	Bridge_FS_FSeek(handle, header.dirofs, SEEK_SET);
 	Bridge_FS_FRead(info, 1, header.dirlen, handle);
@@ -1021,7 +1021,7 @@ FS_LoadPAK(const char *packPath)
 	}
 	free(info);
 
-	pack = Z_Malloc(sizeof(fsPack_t));
+	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = handle;
 	pack->pk3 = NULL;
@@ -1075,7 +1075,7 @@ FS_LoadPK3(const char *packPath)
 		return NULL;
 	}
 
-	files = Z_Malloc(numFiles * sizeof(fsPackFile_t));
+	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
 
 	/* Parse the directory. */
 	status = unzGoToFirstFile(handle);
@@ -1093,7 +1093,7 @@ FS_LoadPK3(const char *packPath)
 		status = unzGoToNextFile(handle);
 	}
 
-	pack = Z_Malloc(sizeof(fsPack_t));
+	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = NULL;
 	pack->pk3 = handle;
@@ -1817,7 +1817,7 @@ FS_AddPAKFromGamedir(const char *pak)
 			FS_SortPack(pakfile);
 
 			// Add it.
-			search = Z_Malloc(sizeof(fsSearchPath_t));
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 			search->pack = pakfile;
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
@@ -1879,7 +1879,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 	}
 
 	// Add the directory itself.
-	search = Z_Malloc(sizeof(fsSearchPath_t));
+	search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 	Q_strlcpy(search->path, dir, sizeof(search->path));
 	search->next = fs_searchPaths;
 	fs_searchPaths = search;
@@ -1949,7 +1949,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 				FS_SortPack(pack);
 
-				search = Z_Malloc(sizeof(fsSearchPath_t));
+				search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 				search->pack = pack;
 				search->next = fs_searchPaths;
 				fs_searchPaths = search;
@@ -2017,7 +2017,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 			pack->isProtectedPak = false;
 
-			search = Z_Malloc(sizeof(fsSearchPath_t));
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 			search->pack = pack;
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
@@ -2233,7 +2233,7 @@ static void FS_AddDirToRawPath (const char *rawdir, qboolean create, qboolean re
 	}
 
 	// Add the directory.
-	fsRawPath_t *search = Z_Malloc(sizeof(fsRawPath_t));
+	fsRawPath_t *search = Z_TagMalloc(sizeof(fsRawPath_t), TAG_FILESYSTEM);
 	Q_strlcpy(search->path, dir, sizeof(search->path));
 	search->create = create;
 	search->next = fs_rawPath;
