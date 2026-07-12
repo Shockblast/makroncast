@@ -247,9 +247,11 @@ def cmd_build(args: list[str]):
     from assets_sync import cmd_sync
     from assets_cdi import cmd_cdi
 
-    cmd_sync({"type": flags["type"], "manifest": None,
+    cmd_sync({"type": flags["type"],
               "lowercase": True, "tex": False, "snd": False,
               "vid": False, "cfg": False, "bench": False,
-              "q2": False, "png": False, "dxt": False,
-              "adpcm": False, "roq": False, "sfx": False, "ost": False})
+              "q2": False, "bsp": False, "png": False, "dxt": False,
+              "adpcm": False, "roq": False, "wav": False, "ogg": False,
+              "cin": False, "core": False, "wal": False, "pcx": False,
+              "tga": False, "md2": False})
     cmd_cdi({"type": flags["type"]})

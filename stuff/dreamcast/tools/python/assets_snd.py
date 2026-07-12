@@ -190,15 +190,15 @@ def cmd_cook_snd(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     workers = flags.get("jobs") or multiprocessing.cpu_count()
     adpcm = flags.get("adpcm", False)
-    sfx = flags.get("sfx", False)
-    ost = flags.get("ost", False)
+    wav = flags.get("wav", False)
+    ogg = flags.get("ogg", False)
 
     if not os.path.exists(staging_dir):
         print(f"Error: staging directory '{staging_dir}' not found.")
         sys.exit(1)
 
-    do_sfx = adpcm and (sfx or not ost)
-    do_ost = adpcm and (ost or not sfx)
+    do_sfx = adpcm and (wav or not ogg)
+    do_ost = adpcm and (ogg or not wav)
 
     if do_sfx:
         for sub in ("sound", "players"):
@@ -218,8 +218,8 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Sound Cooker")
     parser.add_argument("--adpcm", action="store_true", help="Convert to ADPCM 4-bit")
-    parser.add_argument("--sfx", action="store_true", help="Only sound effects")
-    parser.add_argument("--ost", action="store_true", help="Only music tracks")
+    parser.add_argument("--wav", action="store_true", help="Only sound effects")
+    parser.add_argument("--ogg", action="store_true", help="Only music tracks")
     parser.add_argument("--jobs", "-j", type=int, default=None,
                         help=f"Parallel workers (default: all cores)")
     args = parser.parse_args()

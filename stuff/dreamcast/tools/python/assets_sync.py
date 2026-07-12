@@ -4,6 +4,7 @@
 import os
 import sys
 import shutil
+import fnmatch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -15,8 +16,17 @@ from assets_cfg import cmd_sync_cfg
 # ── Extension maps ──
 
 EXTS_Q2   = {".wal", ".pcx", ".tga", ".bsp", ".md2", ".wav", ".ogg", ".cin"}
+EXTS_WAL  = {".wal"}
+EXTS_TGA  = {".tga"}
+EXTS_BSP  = {".bsp", ".ent"}
+EXTS_MD2  = {".md2"}
+EXTS_SFX  = {".wav"}
+EXTS_PCX  = {".pcx"}
+EXTS_OGG  = {".ogg"}
+EXTS_CIN  = {".cin"}
 EXTS_PNG  = {".png"}
 EXTS_DDS  = {".dds"}
+EXTS_MD2  = {".md2"}
 EXTS_ADPCM = {".adpcm"}
 EXTS_ROQ  = {".roq"}
 EXTS_CFG  = {".cfg", ".menu", ".lst"}
@@ -30,6 +40,18 @@ def _ext_set_for_flags(flags: dict) -> set:
     exts = set()
     if flags.get("q2"):
         exts |= EXTS_Q2
+    if flags.get("wal"):
+        exts |= EXTS_WAL
+    if flags.get("pcx"):
+        exts |= EXTS_PCX
+    if flags.get("tga"):
+        exts |= EXTS_TGA
+    if flags.get("wav"):
+        exts |= EXTS_SFX
+    if flags.get("ogg"):
+        exts |= EXTS_OGG
+    if flags.get("cin"):
+        exts |= EXTS_CIN
     if flags.get("png"):
         exts |= EXTS_PNG
     if flags.get("dxt"):
@@ -38,6 +60,10 @@ def _ext_set_for_flags(flags: dict) -> set:
         exts |= EXTS_ADPCM
     if flags.get("roq"):
         exts |= EXTS_ROQ
+    if flags.get("md2"):
+        exts |= EXTS_MD2
+    if flags.get("bsp"):
+        exts |= EXTS_BSP
     return exts
 
 
@@ -47,38 +73,92 @@ def _copy_file(src: str, dst: str):
     shutil.copy2(src, dst)
 
 
-def _sync_from_manifest(staging_dir: str, out_dir: Path, manifest_path: str):
-    """Copy files listed in manifest from staging to mirror."""
+# ── Core files ──
+
+CORE_FILES = [
+    "default.cfg",
+    "maps.lst",
+    "pics/colormap.pcx",
+    "pics/conchars.pcx",
+]
+
+def _core_files(out_dir: Path, action: str = "copy"):
+    """Copy or remove engine-critical files from staging to mirror."""
+    staging_dir = str(config.ASSETS_DIR)
     baseq2_dir = out_dir / "baseq2"
     baseq2_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[SYNC] Manifest: {manifest_path}")
-    with open(manifest_path) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
+    for rel in CORE_FILES:
+        src = os.path.join(staging_dir, rel)
+        dst = os.path.join(str(baseq2_dir), rel)
+        if action == "copy":
+            if os.path.exists(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+        elif action == "remove":
+            if os.path.exists(dst):
+                os.remove(dst)
+    tag = "CORE" if action == "copy" else "CORE-REMOVE"
+    print(f"  [{tag}] {'Copied' if action == 'copy' else 'Removed'} {len(CORE_FILES)} engine files")
 
-            src = os.path.join(staging_dir, line)
-            dst = os.path.join(str(baseq2_dir), line)
 
-            if line.endswith("/"):
-                if os.path.isdir(src):
-                    if os.path.exists(dst):
-                        shutil.rmtree(dst)
-                    shutil.copytree(src, dst)
-                    print(f"  [DIR]  {line}")
-                else:
-                    print(f"  [WARN] Directory {line} not found")
-            else:
-                if os.path.exists(src):
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(src, dst)
-                    print(f"  [FILE] {line}")
-                else:
-                    print(f"  [WARN] File {line} not found")
+# ── Remove mode ──
 
-    print("[SYNC] Manifest done.")
+# Files never removed by --remove (relative to baseq2/)
+PROTECTED_PATTERNS = [
+    "pics/colormap.pcx",
+    "pics/conchars.pcx",
+    "pics/pop.lmp",
+    "default.cfg",
+    "maps.lst",
+    "*8to16*",
+]
+
+def _is_protected(rel_path: str) -> bool:
+    """Check if a file path matches a protected pattern."""
+    rel_path = rel_path.replace("\\", "/")
+    for pat in PROTECTED_PATTERNS:
+        if fnmatch.fnmatch(rel_path, pat):
+            return True
+    return False
+
+
+def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None):
+    """Delete files matching exts from mirror (baseq2/), skipping protected."""
+    baseq2_dir = out_dir / "baseq2"
+    if not baseq2_dir.exists():
+        print(f"  [REMOVE] {baseq2_dir} not found, nothing to remove")
+        return
+
+    if subdirs:
+        dirs = [baseq2_dir / s for s in subdirs]
+    else:
+        dirs = [baseq2_dir]
+
+    count = 0
+    skipped = 0
+    for d in dirs:
+        if not d.exists():
+            continue
+        for root, _, files in os.walk(str(d)):
+            for f in files:
+                ext = os.path.splitext(f)[1].lower()
+                if ext not in exts:
+                    continue
+                full = os.path.join(root, f)
+                rel = os.path.relpath(full, str(baseq2_dir))
+                if _is_protected(rel):
+                    print(f"  [PROTECTED] {rel}")
+                    skipped += 1
+                    continue
+                os.remove(full)
+                count += 1
+
+    if skipped:
+        print(f"  Removed {count} files, skipped {skipped} protected")
+    else:
+        print(f"  Removed {count} files matching {exts}")
+    return count
 
 
 # ── Explicit mode (format flags) ──
@@ -122,43 +202,50 @@ def cmd_sync(flags: dict):
     type_ = flags.get("type", "debug")
     out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
     staging_dir = str(config.ASSETS_DIR)
+    is_remove = flags.get("remove", False)
 
-    # ── Manifest mode (no format flags) ──
-    has_format = any(flags.get(k) for k in ("tex", "snd", "vid", "cfg", "bench"))
-    if not has_format:
-        if flags.get("manifest"):
-            manifest = flags["manifest"]
-        else:
-            manifest = str(config.DEV_ASSETS_MANIFEST if type_ == "debug"
-                          else config.RELEASE_ASSETS_MANIFEST)
-        _sync_from_manifest(staging_dir, out_dir, manifest)
-        # Always inject configs
-        cmd_sync_cfg({"type": type_})
-        if flags.get("lowercase"):
-            lowercase_tree(str(out_dir))
-        return
+    # No format flags → show help pattern (same as cook)
+    has_any = any(flags.get(k) for k in ("tex", "snd", "vid", "cfg", "bench", "core", "wal", "tga", "bsp", "md2", "wav", "ogg", "cin", "png", "dxt", "adpcm", "roq"))
+    if not has_any:
+        print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
+        print("  sync --help          Show full flag reference")
+        sys.exit(1)
 
-    # ── Explicit mode ──
     if flags.get("tex"):
         exts = _ext_set_for_flags(flags)
         if exts:
-            _walk_and_copy(staging_dir, out_dir, exts)
+            if is_remove:
+                _remove_from_mirror(out_dir, exts)
+            else:
+                _walk_and_copy(staging_dir, out_dir, exts)
 
     if flags.get("snd"):
         exts = _ext_set_for_flags(flags)
         if exts:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs=["sound", "music"])
+            subdirs = ["sound", "music", "players"]
+            if is_remove:
+                _remove_from_mirror(out_dir, exts, subdirs)
+            else:
+                _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
     if flags.get("vid"):
         exts = _ext_set_for_flags(flags)
         if exts:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs=["video"])
+            subdirs = ["video"]
+            if is_remove:
+                _remove_from_mirror(out_dir, exts, subdirs)
+            else:
+                _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
     if flags.get("cfg"):
         cmd_sync_cfg({"type": type_})
 
     if flags.get("bench"):
         _sync_benchmarks(out_dir)
+
+    # Core files: auto-injected on copy, explicit on remove
+    if flags.get("core") or (not is_remove and not flags.get("cfg") and not flags.get("bench")):
+        _core_files(out_dir, "remove" if flags.get("core") and is_remove else "copy")
 
     if flags.get("lowercase"):
         lowercase_tree(str(out_dir))
@@ -186,23 +273,33 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Mirror Sync")
     # Mode
-    parser.add_argument("--manifest", help="Use custom manifest file")
     parser.add_argument("--lowercase", action="store_true")
+    parser.add_argument("--remove", action="store_true",
+                        help="Delete matching files from mirror instead of copying")
     parser.add_argument("--type", default="debug", choices=["debug", "release"])
-    # Asset types
-    parser.add_argument("--tex", action="store_true")
-    parser.add_argument("--snd", action="store_true")
-    parser.add_argument("--vid", action="store_true")
-    parser.add_argument("--cfg", action="store_true")
-    parser.add_argument("--bench", action="store_true")
-    # Format filters
-    parser.add_argument("--q2", action="store_true")
-    parser.add_argument("--png", action="store_true")
-    parser.add_argument("--dxt", action="store_true")
-    parser.add_argument("--adpcm", action="store_true")
-    parser.add_argument("--roq", action="store_true")
-    parser.add_argument("--sfx", action="store_true", help="(reserved)")
-    parser.add_argument("--ost", action="store_true", help="(reserved)")
+    # Asset types (kept for auto-mapping, hidden from help)
+    parser.add_argument("--tex", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--snd", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--vid", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--q2", action="store_true", help=argparse.SUPPRESS)
+    # Format flags
+    parser.add_argument("--wal", action="store_true", help="Copy/remove .wal textures")
+    parser.add_argument("--pcx", action="store_true", help="Copy/remove .pcx images")
+    parser.add_argument("--tga", action="store_true", help="Copy/remove .tga skies")
+    parser.add_argument("--bsp", action="store_true", help="Copy/remove .bsp maps + .ent fixes")
+    parser.add_argument("--md2", action="store_true", help="Copy/remove .md2 models")
+    parser.add_argument("--wav", action="store_true", help="Copy/remove .wav SFX")
+    parser.add_argument("--ogg", action="store_true", help="Copy/remove .ogg OST")
+    parser.add_argument("--cin", action="store_true", help="Copy/remove .cin videos")
+    parser.add_argument("--png", action="store_true", help="Copy/remove .png textures")
+    parser.add_argument("--dxt", action="store_true", help="Copy/remove .dds DXT")
+    parser.add_argument("--adpcm", action="store_true", help="Copy/remove .adpcm audio")
+    parser.add_argument("--roq", action="store_true", help="Copy/remove .roq videos")
+    parser.add_argument("--core", action="store_true",
+                        help="Engine-critical files (colormap, conchars, default.cfg, maps.lst)")
+    # Extra
+    parser.add_argument("--cfg", action="store_true", help="Inject configs from stuff/configs/")
+    parser.add_argument("--bench", action="store_true", help="Copy benchmark maps")
 
     args = parser.parse_args()
     cmd_sync(vars(args))

@@ -811,6 +811,27 @@ FS_LoadFile(const char *path, void **buffer)
 
 	if (size <= 0)
 	{
+		/* If a .wav file wasn't found and caller is just checking
+		   existence (buffer == NULL), try fallback to .adpcm */
+		if (buffer == NULL && size < 0)
+		{
+			int len = strlen(path);
+			if (len > 4 && strcmp(path + len - 4, ".wav") == 0)
+			{
+				char adpcm_path[MAX_OSPATH];
+				memcpy(adpcm_path, path, len - 3);   /* "sound/x.w" -> "sound/x." */
+				adpcm_path[len - 3] = 'a';            /* overwrite last '.'... */
+				memcpy(adpcm_path + len - 2, "dpcm", 5);  /* ...then append "dpcm\0" */
+				size = FS_FOpenFile(adpcm_path, &f, false);
+				if (size > 0)
+				{
+					FS_FCloseFile(f);
+					return size;
+				}
+				size = -1;
+			}
+		}
+
 		if (size == 0)
 		{
 			/* empty file, close before exit*/

@@ -100,7 +100,7 @@ def _cmd_cook(args: list[str]):
     elif "--snd" in args:
         from assets_snd import cmd_cook_snd
         flags = {"adpcm": "--adpcm" in args,
-                 "sfx": "--sfx" in args, "ost": "--ost" in args}
+                 "wav": "--wav" in args, "ogg": "--ogg" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
         cmd_cook_snd(flags)
@@ -114,7 +114,7 @@ def _cmd_cook(args: list[str]):
     elif not has_format and not lower_case:
         print("Error: cook requires --tex, --snd, or --vid")
         print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
-        print("  cook --snd [--adpcm] [--sfx] [--ost] [--jobs N]")
+        print("  cook --snd [--adpcm] [--wav] [--ogg] [--jobs N]")
         print("  cook --vid [--roq]")
         print("  cook --lower-case              Lowercase staging only")
         sys.exit(1)
@@ -127,34 +127,46 @@ def _cmd_cook(args: list[str]):
 
 def _cmd_sync(args: list[str]):
     from assets_sync import cmd_sync
-    import config
 
     type_ = _flag_value(args, "--type") or "debug"
-    manifest = _flag_value(args, "--manifest")
 
     flags = {
         "type": type_,
-        "manifest": manifest,
         "lowercase": "--lowercase" in args,
+        "remove": "--remove" in args,
         "tex": "--tex" in args,
         "snd": "--snd" in args,
         "vid": "--vid" in args,
+        "q2": "--q2" in args,
         "cfg": "--cfg" in args,
         "bench": "--bench" in args,
-        "q2": "--q2" in args,
+        "wal": "--wal" in args,
+        "pcx": "--pcx" in args,
+        "tga": "--tga" in args,
+        "bsp": "--bsp" in args,
+        "md2": "--md2" in args,
+        "wav": "--wav" in args,
+        "ogg": "--ogg" in args,
+        "cin": "--cin" in args,
         "png": "--png" in args,
         "dxt": "--dxt" in args,
         "adpcm": "--adpcm" in args,
         "roq": "--roq" in args,
-        "sfx": "--sfx" in args,
-        "ost": "--ost" in args,
+        "core": "--core" in args,
     }
 
-    if not any(flags.get(k) for k in ("tex", "snd", "vid", "cfg", "bench")):
-        if not manifest:
-            manifest = str(config.DEV_ASSETS_MANIFEST if type_ == "debug"
-                          else config.RELEASE_ASSETS_MANIFEST)
-        flags["manifest"] = manifest
+    # Auto-map format flags to subcommands
+    fmt_flags = ("q2", "wal", "pcx", "tga", "bsp", "png", "dxt", "adpcm", "roq", "md2", "wav", "ogg", "cin")
+    if any(flags.get(k) for k in fmt_flags):
+        tex_flags = ("q2", "wal", "pcx", "tga", "png", "dxt", "md2", "bsp")
+        snd_flags = ("q2", "adpcm", "wav", "ogg")
+        vid_flags = ("q2", "roq", "cin")
+        if any(flags.get(k) for k in tex_flags):
+            flags["tex"] = True
+        if any(flags.get(k) for k in snd_flags):
+            flags["snd"] = True
+        if any(flags.get(k) for k in vid_flags):
+            flags["vid"] = True
 
     cmd_sync(flags)
 
@@ -179,11 +191,15 @@ def show_help():
     print()
     print("Asset commands:")
     print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
-    print("  cook --snd [--adpcm] [--sfx] [--ost] [--jobs N]")
+    print("  cook --snd [--adpcm] [--wav] [--ogg] [--jobs N]")
     print("  cook --vid [--roq]")
-    print("  cook --lower-case          Lowercase staging directory")
-    print("  sync [--tex --q2/--png/--dxt] [--snd --q2/--adpcm] [--vid --q2/--roq]")
-    print("       [--cfg] [--bench] [--manifest P] [--lowercase] [--type T]")
+    print("  cook --lower-case          Lowercase staging only")
+    print("  sync --wal|--pcx|--tga|--bsp|--md2  Game assets")
+    print("  sync --wav|--ogg|--cin             Audio & video")
+    print("  sync --png|--dxt|--adpcm|--roq     Converted formats")
+    print("  sync --core|--cfg|--bench          Core, configs, bench")
+    print("  sync [flags] --remove              Remove instead of copy")
+    print("  sync --type debug|release          Target mirror")
     print("  unpack [--type debug|release]")
     print("  cdi [--type debug|release]")
     print("  strip [--type T] [--keep-png]")

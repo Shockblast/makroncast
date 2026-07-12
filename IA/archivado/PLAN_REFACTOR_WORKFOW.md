@@ -275,7 +275,6 @@ Q2RELEASE_DIR   = "q2release"       # release mirror
 # Tool paths
 FFMPEG_PATH     = "stuff/dreamcast/bin/ffmpeg"
 PVRTEX_PATH     = "pvrtex"          # in PATH or container
-WAV2ADPCM_PATH  = "wav2adpcm"       # in PATH or container
 
 # Manifests (relative to STUFF_DIR)
 DEV_ASSETS_MANIFEST = "dreamcast/dev_assets.txt"

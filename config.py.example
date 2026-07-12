@@ -25,8 +25,7 @@ PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", "pvrtex")
 WAV2ADPCM_PATH  = os.environ.get("MKDC_WAV2ADPCM", "wav2adpcm")
 
 # --- Manifests ---
-DEV_ASSETS_MANIFEST     = STUFF_DIR / "dreamcast/dev_assets.txt"
-RELEASE_ASSETS_MANIFEST = STUFF_DIR / "dreamcast/release_assets.txt"
+# --- Manifests (deprecated) ---
 
 # --- Config sources (injected by sync --cfg) ---
 CFG_MKDC_DEV    = STUFF_DIR / "configs/mkdc_dev.menu"
