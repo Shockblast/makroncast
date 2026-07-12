@@ -85,7 +85,10 @@ def _dds_convert(start_dir: str, kw: dict):
             if not dither:
                 cmd += ["-dither", "None"]
             cmd += ["-define", f"dds:compression={pc_fmt}",
-                    "-define", "dds:alpha_threshold=1", dst]
+                    "-define", "dds:alpha_threshold=1"]
+            if kw.get("mip", True):
+                cmd += ["-define", "dds:mipmaps=auto"]
+            cmd += [dst]
             subprocess.run(cmd, check=True, capture_output=True, text=True)
             return f"[OK] {base}.dds ({pc_fmt.upper()})"
         except subprocess.CalledProcessError as e:

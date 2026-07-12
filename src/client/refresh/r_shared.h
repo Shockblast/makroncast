@@ -424,6 +424,7 @@ qboolean Mod_HasFreeSpace(void);
 void RE_BeginRegistration(const char *model);
 struct model_s *RE_RegisterModel(const char *name);
 void RE_EndRegistration(void);
+void Mod_GetModelMemory(size_t *brush, size_t *alias, size_t *sprite);
 
 /* Unified Dynamic Lighting */
 extern int r_dlightframecount;

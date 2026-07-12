@@ -77,17 +77,21 @@ Run commands:
   shell [<cmd>]
 
 Asset commands:
-  cook --tex [--png-conv] [--pvr] [--dxt]
-  cook --snd [--adpcm] [--sfx] [--ost]
-  cook --vid [--roq]
-  sync [--tex --q2/--png/--dxt] [--snd --q2/--adpcm] [--vid --q2/--roq]
-       [--cfg] [--bench] [--manifest P] [--lowercase]
-  unpack [--type debug|release]
-  cdi [--type debug|release]
-  strip [--type T] [--keep-png]
+  cook --png-conv [--pvr] [--dxt] [--jobs N]  Textures
+  cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
+  cook --roq [--name NAME]                     Video
+  cook --lower-case                            Lowercase staging
+  sync --wal|--pcx|--tga|--bsp|--md2           Game assets
+  sync --wav|--ogg|--cin                       Audio & video
+  sync --png|--dxt|--adpcm|--roq               Converted formats
+  sync --core|--cfg|--bench                    Core files, configs, bench
+  sync [flags] --remove                        Remove instead of copy
+  unpack [--type debug|release]                Extract PAKs
+  cdi [--type debug|release]                   Package CDI
+  strip [--type T] [--keep-png]               Strip debug assets
 ```
 
-All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper sources `config.sh` for env vars and calls the Python dispatcher.
+All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
 
 ### Object Lists (per objs_common.mk)
 
@@ -451,9 +455,9 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - **`objs_pc.mk`**: PC-specific object lists.
 - **`objs_dreamcast.mk`**: Dreamcast-specific object lists.
 - **`config.mk`**: Build configuration (Platform, Features, RAM, Arch).
-- **`config.py.example`**: Python defaults for tooling (paths, texture formats, container).
+- **`config.py.example`**: Python defaults for tooling (paths, texture formats, container, sound, video).
 - **`config.local.py`**: Local overrides (gitignored).
-- **`mkdc`**: Thin bash wrapper that calls the Python toolchain.
+- **`mkdc`**: Thin bash wrapper (~5 lines) that calls the Python toolchain.
 - **`stuff/dreamcast/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs).
 
 ## Build Instructions
@@ -461,8 +465,8 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - `./mkdc dc` — Dreamcast build
 - `./mkdc build` — Full Dreamcast build (binaries + assets + CDI)
 - `make pc` or `make pc.gl` / `make pc.soft` — Direct Makefile targets
-- `./mkdc cook --tex --png-conv --pvr` — Full texture cook pipeline
-- `./mkdc sync --tex --q2` — Sync original textures to mirror
+- `./mkdc cook --png-conv --pvr` — Full texture cook pipeline (WAL→PNG→PVR)
+- `./mkdc sync --wal --bsp --md2` — Sync original assets to mirror
 
 The build uses `MAKRONCAST_CFLAGS` (`-include src/common/header/common.h`) and `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to inject overrides.
 

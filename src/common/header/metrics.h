@@ -101,7 +101,7 @@ extern cvar_t *cl_metrics_threshold;
  * (src/backends/ram/metrics_ram.c). When 0, the bridge early-returns and
  * no RAM_* gauges are published; the memory overlay shows nothing for the
  * RAM category. Pattern reused by cl_metrics_vram and cl_metrics_sram. */
-extern cvar_t *cl_metrics_ram;
+
 
 /* Always-safe check (macro, not function). NULL-safe. Works in debug and release. */
 #define Metrics_Enabled() (cl_metrics_profiling && cl_metrics_profiling->value != 0)

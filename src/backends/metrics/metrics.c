@@ -24,7 +24,7 @@
 
 #include "metrics_common.h"
 
-#define MAX_METRICS 32
+#define MAX_METRICS 64
 #define METRICS_FRAME_INTERVAL 60
 
 typedef struct {

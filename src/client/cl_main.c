@@ -10,6 +10,7 @@
  */
 
 #include "header/client.h"
+#include "sound/header/local.h"
 #include "input/header/input.h"
 #include "../common/header/metrics.h"
 #include "../common/header/memory.h"
@@ -53,7 +54,7 @@ void CL_ClearState(void)
 	/* Dreamcast: Aggressive memory cleanup */
 	SCR_StopCinematic(); /* Ensure cinematic/static image buffers are freed */
 	S_StopAllSounds();
-	// S_FreeAllSounds();   /* Safely free sound resources */
+	S_FreeAllSounds();   /* Safely free sound resources */
 	
 	extern void R_ClearMapBuffers(void);
 	extern void R_FreeAllImages(void);
@@ -88,12 +89,6 @@ void CL_InitLocal(void)
 void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe)
 {
 	if (renderframe) {
-		static qboolean last_prepped = false;
-		if (cl.refresh_prepped != last_prepped) {
-			Com_Printf("DEBUG: cl.refresh_prepped changed to %d (state=%d)\n", cl.refresh_prepped, cls.state);
-			last_prepped = cl.refresh_prepped;
-		}
-
 		static int last_state_print = 0;
 		int now = Sys_Milliseconds();
 

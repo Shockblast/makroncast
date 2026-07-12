@@ -32,6 +32,7 @@ int gl_raw_texnum;
 // Cinematic dimension trackers (must be globally declared inside file to reset across vid_restart)
 static int draw_last_8_w = 0, draw_last_8_h = 0;
 static int draw_last_16_w = 0, draw_last_16_h = 0;
+static byte *vid_buffer_indexed = NULL;
 
 void RDraw_ResetCinematicTrackers(void)
 {
@@ -39,6 +40,16 @@ void RDraw_ResetCinematicTrackers(void)
 	draw_last_8_h = 0;
 	draw_last_16_w = 0;
 	draw_last_16_h = 0;
+}
+
+void RDraw_FreeCinematicBuffer(void)
+{
+	if (vid_buffer_indexed)
+	{
+		Z_Free(vid_buffer_indexed);
+		vid_buffer_indexed = NULL;
+	}
+	RDraw_ResetCinematicTrackers();
 }
 
 extern qboolean scrap_dirty;
@@ -311,7 +322,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 {
 	static GLfloat tex[8];
 	static GLfloat vtx[8];
-	static byte *vid_buffer_indexed = NULL;
 	int sw, sh;
 
 	// Makroncast: Force 2D logical viewport context, since during early loading/intro 

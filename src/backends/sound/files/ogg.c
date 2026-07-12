@@ -23,7 +23,7 @@ void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 	info->format = 0;
 
 	int samples = stb_vorbis_stream_length_in_samples(v) * vinfo.channels;
-	*buffer = Z_Malloc(samples * 2);
+	*buffer = Z_TagMalloc(samples * 2, TAG_SOUND);
 	if (*buffer) {
 		stb_vorbis_get_samples_short_interleaved(v, vinfo.channels, (short*)*buffer, samples);
 		info->samples = samples / vinfo.channels;

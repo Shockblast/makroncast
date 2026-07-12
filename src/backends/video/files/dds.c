@@ -15,6 +15,12 @@
 #include <GL/gl.h>
 #include <GL/glext.h>
 
+/* Weak defaults for gl_filter_min/max — overridden by strong definitions
+   in gl1_image.c when linked with the GL renderer. On the soft renderer
+   these fall back (LoadDDS is never called there). */
+int gl_filter_min __attribute__((weak)) = GL_LINEAR_MIPMAP_NEAREST;
+int gl_filter_max __attribute__((weak)) = GL_LINEAR;
+
 /*
  * DDS header structures
  */
@@ -140,12 +146,11 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	GLuint texnum;
 	glGenTextures(1, &texnum);
 	glBindTexture(GL_TEXTURE_2D, texnum);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
 	if (mip_count > 1)
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 	else
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
 	int mw = w, mh = h;
 	byte *ptr = dxt_data;
@@ -174,6 +179,16 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 		if (mh > 1) mh >>= 1;
 	}
 
+	/* Safety check: if the mip chain is incomplete (truncated file or
+	   broken encoder), fall back to non-mipmapped filtering to avoid
+	   the "white texture" caused by an incomplete GL mip pyramid. */
+	if (level < mip_count)
+	{
+		mip_count = level;
+		if (mip_count <= 1)
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+	}
+
 	/* Create image_t entry */
 	struct image_s *image = R_FindFreeImage();
 	if (!image) {
@@ -195,6 +210,7 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	image->th = 1.0f;
 	image->scale_u = 1.0f;
 	image->scale_v = 1.0f;
+	image->mip_levels = mip_count;
 	image->transparent = (hdr->ddpf.dwFourCC != FOURCC_DXT1) ? 1 : 0;
 	image->registration_sequence = registration_sequence;
 

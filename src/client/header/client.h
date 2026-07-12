@@ -332,7 +332,6 @@ extern	cvar_t	*cl_nodownload_list;
 extern	cvar_t	*cl_blendalpha;
 extern	cvar_t	*cl_metrics_mem;
 extern	cvar_t	*cl_metrics_profiling;
-extern	cvar_t	*cl_metrics_ram;
 
 extern cvar_t *cl_showfps;
 

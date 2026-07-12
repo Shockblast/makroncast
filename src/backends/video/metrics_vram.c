@@ -53,24 +53,41 @@ static cvar_t *cl_metrics_vram_budget = NULL;
 int Bridge_VRAM_GetBpp(const image_t *img) {
 	if (!img) return 0;
 	if (img->paletted) return 1;            /* GL_COLOR_INDEX8_EXT */
+	switch (img->fmt) {
+	case FMT_DDS:
+		return img->transparent ? 1 : 0;    /* DXT3/5 = 8bpp, DXT1 = 4bpp (0.5 handled caller-side) */
+	case FMT_VQ:
+		return 2;                            /* VQ ~16bpp */
+	case FMT_PAL:
+		return 1;
+	default:
 #ifdef PLATFORM_DC
-	return 2;                                /* PVR quantizes to RGBA4/RGB565 */
+		return 2;                            /* PVR quantizes to RGBA4/RGB565 */
 #else
-	return 4;                                /* PC: RGBA8888 */
+		return 4;                            /* PC: RGBA8888 */
 #endif
+	}
 }
 
 size_t Bridge_VRAM_ComputeImageBytes(const image_t *img) {
 	if (!img || !img->upload_width || !img->upload_height) return 0;
-	int bpp = Bridge_VRAM_GetBpp(img);
-	if (!bpp) return 0;
 
 	if (img->scrap) {
 		int used_w = (int)((img->sh - img->sl) * img->upload_width);
 		int used_h = (int)((img->th - img->tl) * img->upload_height);
+		int bpp = Bridge_VRAM_GetBpp(img);
 		return (size_t)used_w * used_h * bpp;
 	}
-	size_t base = (size_t)img->upload_width * img->upload_height * bpp;
+
+	size_t base;
+	if (img->fmt == FMT_DDS && !img->transparent) {
+		/* DXT1: 4bpp = 0.5 bytes per pixel */
+		base = (size_t)img->upload_width * img->upload_height / 2;
+	} else {
+		int bpp = Bridge_VRAM_GetBpp(img);
+		base = (size_t)img->upload_width * img->upload_height * bpp;
+	}
+
 	if (img->type != it_pic && img->type != it_sky) {
 		base += base / 3;  /* full mipmap chain ≈ +33% */
 	}
@@ -166,12 +183,15 @@ void Bridge_VRAM_CvarsInit(void) {
 
 /* === Audit (hook in r_model.c::RE_EndRegistration + console vram_recompute) === */
 
+size_t Bridge_VRAM_GetUsed(void) {
+	return vram_bytes_used + lightmap_vram_bytes;
+}
+
 /* r_images and numr_images are declared in r_shared.h */
 void Bridge_VRAM_Recompute(void) {
 	if (!ENABLE_METRICS) return;
-	Com_DPrintf("VRAM: recomputing from r_images[]\n");
 	vram_bytes_used     = 0;
-	lightmap_vram_bytes = 0;   /* Caller may re-AccountLightmap if desired */
+	lightmap_vram_bytes = 0;
 
 	for (int i = 0; i < numr_images; i++) {
 		if (r_images[i].registration_sequence > 0) {
@@ -179,4 +199,11 @@ void Bridge_VRAM_Recompute(void) {
 		}
 	}
 	PushAllGauges();
+
+	size_t used   = vram_bytes_used + lightmap_vram_bytes;
+	size_t budget = ComputeBudget();
+	Com_Printf("VRAM recomputed: %.2f MB used (budget: %u MB, %.0f%%)\n",
+		used / 1048576.0,
+		(unsigned)(budget / 1048576),
+		budget ? (double)used * 100.0 / budget : 0.0);
 }

@@ -151,6 +151,9 @@ SCR_StopCinematic(void)
 	cin.pic_pending = NULL;
 	cin.pic_pending2 = NULL;
 
+	/* Free the GL renderer's cinematic upload buffer (leaked otherwise) */
+	RDraw_FreeCinematicBuffer();
+
 	/* switch back down to 11 khz sound if necessary */
 	if (cin.restart_sound)
 	{

@@ -149,6 +149,8 @@ const byte *Mod_ClusterPVS(int cluster, const model_t *model)
 void Mod_Modellist_f(void)
 {
 	int i, total, used;
+	int brush_total = 0, alias_total = 0, sprite_total = 0;
+	int brush_count = 0, alias_count = 0, sprite_count = 0;
 	model_t *mod;
 
 	total = 0;
@@ -159,6 +161,7 @@ void Mod_Modellist_f(void)
 	{
 		char *in_use = "";
 		int size = mod->extradatasize;
+		const char *tag = "";
 
 		if (mod->registration_sequence == registration_sequence)
 		{
@@ -168,15 +171,38 @@ void Mod_Modellist_f(void)
 
 		if (!mod->name[0]) continue;
 
+		switch (mod->type) {
+		case mod_brush:  tag = "B"; brush_total += size; brush_count++; break;
+		case mod_alias:  tag = "M"; alias_total += size; alias_count++; break;
+		case mod_sprite: tag = "S"; sprite_total += size; sprite_count++; break;
+		default:         tag = "?"; break;
+		}
+
 		if (size < 1024)
-			Com_Printf("   %4dB : %s %s\n", size, mod->name, in_use);
+			Com_Printf("  %s %4dB : %s %s\n", tag, size, mod->name, in_use);
 		else if (size < 1024 * 1024)
-			Com_Printf("   %4dK : %s %s\n", size / 1024, mod->name, in_use);
+			Com_Printf("  %s %4dK : %s %s\n", tag, size / 1024, mod->name, in_use);
 		else
-			Com_Printf("   %4dM : %s %s\n", size / (1024 * 1024), mod->name, in_use);
+			Com_Printf("  %s %4dM : %s %s\n", tag, size / (1024 * 1024), mod->name, in_use);
 
 		total += size;
 	}
+
+	if (brush_count)
+		Com_Printf("  BSP: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			brush_count, brush_total,
+			(float)brush_total / 1024,
+			(float)brush_total / (1024 * 1024));
+	if (alias_count)
+		Com_Printf("  MD2: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			alias_count, alias_total,
+			(float)alias_total / 1024,
+			(float)alias_total / (1024 * 1024));
+	if (sprite_count)
+		Com_Printf("  SPR: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			sprite_count, sprite_total,
+			(float)sprite_total / 1024,
+			(float)sprite_total / (1024 * 1024));
 
 	Com_Printf("Total resident: %d bytes (%.2f KB, %.2f MB)\n",
 		total,
@@ -269,4 +295,20 @@ void RE_EndRegistration(void)
 #if ENABLE_METRICS
 	Bridge_VRAM_Recompute();   /* Safety hook: detects counter drift */
 #endif
+}
+
+void Mod_GetModelMemory(size_t *brush, size_t *alias, size_t *sprite)
+{
+	*brush = *alias = *sprite = 0;
+	for (int i = 0; i < mod_numknown; i++)
+	{
+		if (!mod_known[i].name[0]) continue;
+		switch (mod_known[i].type)
+		{
+		case mod_brush:  *brush  += mod_known[i].extradatasize; break;
+		case mod_alias:  *alias  += mod_known[i].extradatasize; break;
+		case mod_sprite: *sprite += mod_known[i].extradatasize; break;
+		default: break;
+		}
+	}
 }

@@ -105,12 +105,11 @@ end
 
 begin effects
     title "Effects Setup"
-    values "particles" cl_particles "none" "standard" "fancy"
+    toggle "particles" cl_particles
     toggle "draw gun" cl_gun
     toggle "footsteps" cl_footsteps
     values "shadows" r_shadows "none" "simple" "stencil"
     toggle "screen blend" cl_blend
-    range "blend alpha" cl_blend_alpha 0 1
     toggle "dynamic lights" cl_lights 0 1
 #ifdef RENDERER_GL
     title "OpenGL"
@@ -240,9 +239,12 @@ begin debug
     toggle "test entities" cl_testentities
     toggle "test particles" cl_testparticles
     toggle "test blend" cl_testblend
-    toggle "show mem stats" cl_stats_mem
-    toggle "show perf stats" cl_stats_metrics
+    values "show mem stats" cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling" cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
     toggle "show fps" cl_showfps
+    blank
+    action "reset counters"      "metrics_reset"
+    action "recompute vram"      "vram_recompute"
 end
 
 begin loadgame

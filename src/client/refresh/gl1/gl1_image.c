@@ -442,21 +442,38 @@ R_TextureMode(const char *string)
 	const char* lerplist = (r_lerp_list) ? r_lerp_list->string : "";
 	qboolean unfiltered2D = (r_2D_unfiltered) ? (r_2D_unfiltered->value != 0) : false;
 
-	/* 
-	 * CRITICAL: if we are in R_SetDefaultState during startup, 
-	 * binding textures that haven't been fully initialized in the driver 
-	 * yet might crash GLdc. Let's skip this loop if we're just setting defaults.
-	 */
-	static qboolean first_time = true;
-	if (first_time)
-	{
-		first_time = false;
-		return;
-	}
-
 	if (numgltextures > MAX_GLTEXTURES) {
 		Sys_DebugPrintf("WARNING: R_TextureMode: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
 		numgltextures = MAX_GLTEXTURES;
+	}
+
+	/* Also update DDS textures loaded through LoadDDS (r_images[]) */
+	{
+		int ri;
+		for (ri = 0; ri < numr_images; ri++)
+		{
+			image_t *img = &r_images[ri];
+			if (img->registration_sequence <= 0) continue;
+			if (img->fmt != FMT_DDS) continue;
+			if (!R_Bind(img->texnum)) continue;
+
+			if (img->mip_levels > 1 && img->type != it_pic && img->type != it_sky)
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			}
+			else
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			}
+
+			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+						Q_max(gl_anisotropic->value, 1.f));
+			}
+		}
 	}
 
 	/* change all the existing mipmap texture objects */

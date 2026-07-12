@@ -52,18 +52,20 @@ end
 begin diagnostics
     title "Diagnostics & Metrics"
     values "show fps"            cl_showfps off fps fps+ms stats
-    toggle "show mem stats"      cl_stats_mem
-    values "show metrics"        cl_stats_metrics "off" "sys/game" "3d/world" "2d/ui" "sound" "all"
-    toggle "show network"        cl_stats_net
+    values "show mem stats"      cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling"      cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    toggle "show network"        cl_shownet
     blank
     separator "renderer stress"
     toggle "draw entities"       cl_entities
     toggle "dynamic lights"      cl_lights
-    toggle "draw particles"      cl_add_particles
+    toggle "draw particles"      cl_particles
     blank
 
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
+    action "reset counters"      "metrics_reset"
+    action "recompute vram"      "vram_recompute"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"
 end
@@ -91,7 +93,7 @@ end
 begin video
     title "Video Setup"
     pairs "video mode" r_mode "320x240" 0 "640x480" 1
-    pairs "vram buffers" sw_vram_pages "Single (Fast)" 1 "Double (Stable)" 2 "Triple (Safe)" 3
+    /* pairs "vram buffers" sw_vram_pages "Single (Fast)" 1 "Double (Stable)" 2 "Triple (Safe)" 3  -- cvar does not exist */
     pairs "scaling" sw_scale "Aspect Auto" 0 "Pixel 1x" 1 "Pixel 2x" 2
     range "brightness" vid_gamma 0.5 2.5 0.1
     toggle "vsync"     r_vsync
@@ -108,12 +110,11 @@ end
 
 begin effects
     title "Effects Setup"
-    values "particles"           cl_particles "none" "standard" "fancy"
+    toggle "particles"           cl_particles
     toggle "draw gun"            cl_gun
     toggle "footsteps"           cl_footsteps
     values "shadows"             r_shadows "0-none" "1-blob" "2-stencil"
     toggle "screen blend"        cl_blend
-    range  "blend alpha"         cl_blend_alpha 0 1 0.05
     toggle "dynamic lights"      cl_lights 0 1
 
 #ifdef RENDERER_GL

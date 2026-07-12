@@ -719,3 +719,8 @@ void RE_DrawLiveDitherOverlay(void)
 
 	sw_state.full_screen_update = true;
 }
+
+void RDraw_FreeCinematicBuffer(void)
+{
+	/* Software renderer has no vid_buffer_indexed; nothing to free. */
+}

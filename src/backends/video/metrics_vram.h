@@ -38,6 +38,9 @@ void Bridge_VRAM_ResetLightmaps(void);
 /* === Audit (hook in r_model.c::RE_EndRegistration + console vram_recompute) === */
 void Bridge_VRAM_Recompute(void);
 
+/* === Getter for current VRAM usage (used by RAM bridge tags) === */
+size_t Bridge_VRAM_GetUsed(void);
+
 /* NOTE: there is no Bridge_VRAM_PublishMetrics. Publishing is event-driven
  * (see §4.5): each Account/Disaccount/etc. pushes the 4 gauges via the
  * private PushAllGauges() helper in the .c. There is no per-frame dispatcher. */

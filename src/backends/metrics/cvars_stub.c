@@ -22,7 +22,6 @@
 cvar_t *cl_metrics_profiling = NULL;
 cvar_t *cl_metrics_mem       = NULL;
 cvar_t *cl_metrics_threshold = NULL;
-cvar_t *cl_metrics_ram       = NULL;
 
 #if ENABLE_METRICS
 #include "metrics_common.h"
@@ -59,7 +58,6 @@ void Metrics_CvarsInit(void) {
 	cl_metrics_profiling = Cvar_Get("cl_metrics_profiling", "0", 0);
 	cl_metrics_mem       = Cvar_Get("cl_metrics_mem",       "0", 0);
 	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
-	cl_metrics_ram       = Cvar_Get("cl_metrics_ram",       "0", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
 
 	/* Delegate to each bridge that owns cvars.

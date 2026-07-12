@@ -95,18 +95,6 @@ void SCR_DrawProfilingOverlay(void)
  * MEMORY OVERLAY (gauges)
  * ======================================================================== */
 
-typedef enum {
-	MEM_COL_LEFT  = 0,  /* RAM_*, RAM_KOS_*, RAM_ELF_* */
-	MEM_COL_RIGHT = 1   /* AICA_*, VRAM_* */
-} mem_column_t;
-
-static mem_column_t MemColumnFor(const char *name)
-{
-	if (strncmp(name, "AICA_", 5) == 0) return MEM_COL_RIGHT;
-	if (strncmp(name, "VRAM_", 5) == 0) return MEM_COL_RIGHT;
-	return MEM_COL_LEFT;
-}
-
 static qboolean ShouldDisplayMemGauge(const char *name, int mode)
 {
 	if (mode == 6) return true;  /* all */
@@ -143,14 +131,12 @@ void SCR_DrawMemOverlay(void)
 
 	float scale = SCR_GetConsoleScale();
 
-	/* 2-column layout matching the original cl_memory.c */
-	int y_left  = 8;
-	int y_right = 8 + (int)(35 * scale);
+	int y = 8;
 	int any_gauges_for_mode = 0;
 
 	for (int i = 0; i < count; i++) {
 		const metric_display_t *m = Metrics_GetDisplay(i);
-		if (!m || !m->is_gauge) continue;       /* mem shows gauges only */
+		if (!m || !m->is_gauge) continue;
 		if (!ShouldDisplayMemGauge(m->name, mode)) continue;
 
 		any_gauges_for_mode = 1;
@@ -163,13 +149,8 @@ void SCR_DrawMemOverlay(void)
 			snprintf(buf, sizeof(buf), "%-20s: %6.1f KB", m->name, bytes / 1024.0);
 		}
 
-		if (MemColumnFor(m->name) == MEM_COL_RIGHT) {
-			DrawStringScaled(160, y_right, buf, scale);
-			y_right += 10;
-		} else {
-			DrawStringScaled(8, y_left, buf, scale);
-			y_left += 10;
-		}
+		DrawStringScaled(8, y, buf, scale);
+		y += 10;
 	}
 
 	if (!any_gauges_for_mode) {

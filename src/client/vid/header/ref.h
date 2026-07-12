@@ -205,6 +205,7 @@ struct image_s *R_RegisterSkin(const char *name);
 void R_SetSky(const char *name, float rotate, vec3_t axis);
 void R_RenderFrame(refdef_t *fd);
 void R_SetPalette(const unsigned char *palette);
+void RDraw_FreeCinematicBuffer(void);
 void R_BeginFrame(float camera_separation);
 qboolean R_EndWorldRenderpass(void);
 void R_EndFrame(void);

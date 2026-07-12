@@ -849,32 +849,20 @@ S_EndRegistration(void)
 	int i;
 	sfx_t *sfx;
 
-	if (!S_HasFreeSpace())
+	/* free any sounds not from this registration sequence */
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
 	{
-		/* free any sounds not from this registration sequence */
-		for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+		if (!sfx->name[0])
+			continue;
+
+		if (sfx->registration_sequence != s_registration_sequence)
 		{
-			if (!sfx->name[0])
-			{
-				continue;
-			}
-
-			if (sfx->registration_sequence != s_registration_sequence)
-			{
-				/* it is possible to have a leftover */
-				if (sfx->cache)
-				{
-					Z_Free(sfx->cache); /* from a server that didn't finish loading */
-				}
-
-				if (sfx->truename)
-				{
-					Z_Free(sfx->truename);
-				}
-
-				sfx->cache = NULL;
-				sfx->name[0] = 0;
-			}
+			if (sfx->cache)
+				Z_Free(sfx->cache);
+			if (sfx->truename)
+				Z_Free(sfx->truename);
+			sfx->cache = NULL;
+			sfx->name[0] = 0;
 		}
 	}
 
@@ -1551,11 +1539,13 @@ S_SoundList(void)
 	sfxcache_t *sc;
 	int size, total, used;
 	int numsounds;
+	int adpcm_total;
 	qboolean freeup;
 
 	total = 0;
 	used = 0;
 	numsounds = 0;
+	adpcm_total = 0;
 
 	for (sfx = known_sfx, i = 0; i < num_sfx; i++, sfx++)
 	{
@@ -1580,6 +1570,8 @@ S_SoundList(void)
 			COM_StripExtension(sfx->name, stripname);
 			size = sc->size;
 			total += size;
+			if (sc->format == ADPCM_FORMAT)
+				adpcm_total += size / 4;
 
 			if (sc->format == ADPCM_FORMAT)
 			{
@@ -1620,6 +1612,9 @@ S_SoundList(void)
 
 	Com_Printf("Total resident: %i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
+	if (adpcm_total > 0)
+		Com_Printf("ADPCM compressed: %i bytes (%.2f MB)\n",
+			adpcm_total, (float)adpcm_total / 1024 / 1024);
 	freeup = S_HasFreeSpace();
 	Com_Printf("Used %d of %d sounds%s.\n", used, sound_max, freeup ? ", has free space" : "");
 }
@@ -1713,6 +1708,43 @@ S_Init(void)
 	S_StopAllSounds();
 
 	Com_Printf("------------------------------------\n\n");
+}
+
+/*
+ * Frees all sound resources.
+ * Called between maps via CL_ClearState().
+ */
+void
+S_FreeAllSounds(void)
+{
+	int i;
+	sfx_t *sfx;
+
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+	{
+		if (!sfx->name[0])
+			continue;
+
+#if USE_OPENAL
+		if (sound.hardware_managed)
+		{
+			AL_DeleteSfx(sfx);
+		}
+#endif
+
+		if (sfx->cache)
+		{
+			Z_Free(sfx->cache);
+			sfx->cache = NULL;
+		}
+		if (sfx->truename)
+		{
+			Z_Free(sfx->truename);
+			sfx->truename = NULL;
+		}
+		sfx->name[0] = 0;
+	}
+	num_sfx = 0;
 }
 
 /*
@@ -1856,7 +1888,14 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 
 size_t S_GetSoundRamStats(void)
 {
-	return 0;
+	size_t total = 0;
+	for (int i = 0; i < num_sfx; i++)
+	{
+		sfxcache_t *sc = known_sfx[i].cache;
+		if (sc)
+			total += sc->size;
+	}
+	return total;
 }
 
 /* SDL Backend Stubs (Removed) */
