@@ -27,6 +27,7 @@
  * Maps to ramcast Sequential Islands for O(1) allocation.
  */
 static size_t hunk_size_at_end = 0;
+static size_t hunk_begin_used = 0;
 
 void *Hunk_Begin_f(size_t maxsize) {
 	if (!hunk_island) {
@@ -35,8 +36,11 @@ void *Hunk_Begin_f(size_t maxsize) {
 		                      MEM_MB(4), TAG_MAP, ISL_TRANSIENT);
 	}
 
-	/* Return current bump position as a marker (0-byte alloc does not advance).
-	 * Hunk_End_f will measure how much was allocated from this point onward. */
+	/* Snapshot island usage so Hunk_End_f can compute the delta
+	   (only this model's allocations, not the entire pool). */
+	hunk_begin_used = Bridge_RAM_GetIslandUsed(TAG_MAP);
+
+	/* Return current bump position as a marker (0-byte alloc does not advance). */
 	return Bridge_RAM_IslandAlloc(hunk_island, 0);
 }
 
@@ -62,7 +66,8 @@ void *Hunk_Alloc_f(size_t size) {
 
 size_t Hunk_End_f(void) {
 	if (!hunk_island) return 0;
-	hunk_size_at_end = Bridge_RAM_GetIslandUsed(TAG_MAP);
+	size_t current = Bridge_RAM_GetIslandUsed(TAG_MAP);
+	hunk_size_at_end = current - hunk_begin_used;
 	return hunk_size_at_end;
 }
 

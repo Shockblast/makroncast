@@ -207,9 +207,13 @@ def _mip_for_dir(path: str) -> bool:
 
 
 def _dxt_fmt_for_dir(path: str) -> str:
-    """Return DDS format: DXT1 for all (1-bit alpha via preprocessing)."""
+    """Return DDS format per directory: DXT5 for pics/sprites (alpha), DXT1 otherwise."""
     if config.TEX_PC_FMT:
         return config.TEX_PC_FMT
+    rel = path.replace("\\", "/").rstrip("/")
+    dirname = os.path.basename(rel)
+    if dirname in ("pics", "sprites"):
+        return "dxt5"
     return "dxt1"
 
 

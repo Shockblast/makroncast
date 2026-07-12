@@ -830,6 +830,36 @@ FS_LoadFile(const char *path, void **buffer)
 				}
 				size = -1;
 			}
+			else if (len > 4 && strcmp(path + len - 4, ".pcx") == 0)
+			{
+				/* Existence check for .pcx: fallback to .dds so the
+				   download protocol doesn't request files that exist
+				   as cooked DDS textures. */
+				char dds_path[MAX_OSPATH];
+				memcpy(dds_path, path, len - 4);
+				memcpy(dds_path + len - 4, ".dds", 5);
+				size = FS_FOpenFile(dds_path, &f, false);
+				if (size > 0)
+				{
+					FS_FCloseFile(f);
+					return size;
+				}
+				size = -1;
+			}
+			else if (len > 4 && strcmp(path + len - 4, ".wal") == 0)
+			{
+				/* Same for .wal → .dds */
+				char dds_path[MAX_OSPATH];
+				memcpy(dds_path, path, len - 4);
+				memcpy(dds_path + len - 4, ".dds", 5);
+				size = FS_FOpenFile(dds_path, &f, false);
+				if (size > 0)
+				{
+					FS_FCloseFile(f);
+					return size;
+				}
+				size = -1;
+			}
 		}
 
 		if (size == 0)

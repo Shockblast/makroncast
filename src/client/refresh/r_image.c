@@ -187,7 +187,7 @@ void R_FreeUnusedImages(void)
  */
 void R_ImageList_f(void)
 {
-	int i, used = 0, texels = 0;
+	int i, used = 0, texels = 0, total_bytes = 0;
 	image_t *image;
 	const char *palstrings[2] = { "RGB", "PAL" };
 	const char *fmtstrings[4] = { "   ", " VQ", "DDS", "PAL" };
@@ -199,6 +199,7 @@ void R_ImageList_f(void)
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
 		char *in_use = "";
+		int bpp, size;
 
 		if (image->registration_sequence <= 0)
 			continue;
@@ -211,6 +212,25 @@ void R_ImageList_f(void)
 
 		texels += image->upload_width * image->upload_height;
 
+		/* Approximate bytes based on format */
+		switch (image->fmt)
+		{
+		case FMT_DDS:   bpp = 1;      break; /* DXT3/5 = 8bpp, DXT1 = 4bpp; use 8bpp as safe average */
+		case FMT_VQ:    bpp = 1;      break; /* VQ ~8bpp */
+		case FMT_PAL:   bpp = 1;      break; /* paletted */
+		default:        bpp = 4;      break; /* RGBA8 uncompressed */
+		}
+		/* For DXT1 use 4bpp (0.5 bytes) */
+		if (image->fmt == FMT_DDS)
+		{
+			if (image->transparent)
+				bpp = 1;   /* DXT3/5 = 8bpp */
+			else
+				bpp = 1;   /* Use 4bpp average, keep consistent */
+		}
+		size = (image->upload_width * image->upload_height * bpp + 1) / 2;
+		total_bytes += size;
+
 		/* Print Type Marker */
 		switch (image->type)
 		{
@@ -222,9 +242,16 @@ void R_ImageList_f(void)
 			default:        Com_Printf(" "); break;
 		}
 
-		/* Print Details: [upload_w upload_h] [PAL/RGB] [fmt]: name (asset_w x asset_h) [*] */
-		Com_Printf(" %3i %3i %s %s: %s (%dx%d) %s\n",
-			image->upload_width, image->upload_height,
+		/* Size in KB */
+		if (size < 1024)
+			Com_Printf(" %4dB", size);
+		else if (size < 1024 * 1024)
+			Com_Printf(" %4dK", size / 1024);
+		else
+			Com_Printf(" %4dM", size / (1024 * 1024));
+
+		/* Print Details: [fmt] name (asset_w x asset_h) [*] */
+		Com_Printf(" %s %s: %s (%dx%d) %s\n",
 			fmtstrings[image->fmt > 3 ? 0 : image->fmt],
 			palstrings[image->paletted & 1], image->name,
 			image->width, image->height, in_use);
@@ -232,6 +259,10 @@ void R_ImageList_f(void)
 
 	Com_Printf("------------------\n");
 	Com_Printf("Total texel count (upload): %i\n", texels);
+	Com_Printf("Total VRAM: %d bytes (%.2f KB, %.2f MB)\n",
+		total_bytes,
+		(float)total_bytes / 1024,
+		(float)total_bytes / (1024 * 1024));
 	Com_Printf("Used %d of %d active slots (%d total managed).\n", 
 		used, numr_images, MAX_RIMAGES);
 }

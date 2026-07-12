@@ -158,6 +158,7 @@ void Mod_Modellist_f(void)
 	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
 	{
 		char *in_use = "";
+		int size = mod->extradatasize;
 
 		if (mod->registration_sequence == registration_sequence)
 		{
@@ -167,11 +168,20 @@ void Mod_Modellist_f(void)
 
 		if (!mod->name[0]) continue;
 
-		Com_Printf("%8i : %s %s\n", mod->extradatasize, mod->name, in_use);
-		total += mod->extradatasize;
+		if (size < 1024)
+			Com_Printf("   %4dB : %s %s\n", size, mod->name, in_use);
+		else if (size < 1024 * 1024)
+			Com_Printf("   %4dK : %s %s\n", size / 1024, mod->name, in_use);
+		else
+			Com_Printf("   %4dM : %s %s\n", size / (1024 * 1024), mod->name, in_use);
+
+		total += size;
 	}
 
-	Com_Printf("Total resident: %i\n", total);
+	Com_Printf("Total resident: %d bytes (%.2f KB, %.2f MB)\n",
+		total,
+		(float)total / 1024,
+		(float)total / (1024 * 1024));
 	Com_Printf("Used %d models.\n", used);
 }
 

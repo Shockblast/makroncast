@@ -73,6 +73,34 @@ typedef struct {
 	uint32_t dwReserved2;
 } __attribute__((packed)) dds_header_t;
 
+static GLenum
+PickFormat(uint32_t fourcc)
+{
+	switch (fourcc) {
+	case FOURCC_DXT1:
+		/* DXT1 = opaque only (1-bit alpha is driver-inconsistent).
+		   Textures needing transparency use DXT5 at cook time. */
+		return GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+	case FOURCC_DXT3:
+		return GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
+	case FOURCC_DXT5:
+		return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+	default:
+		return GL_NONE;
+	}
+}
+
+static int
+BlockSize(uint32_t fourcc)
+{
+	switch (fourcc) {
+	case FOURCC_DXT1: return 8;
+	case FOURCC_DXT3:
+	case FOURCC_DXT5: return 16;
+	default:          return 0;
+	}
+}
+
 /*
  * LoadDDS
  *
@@ -98,32 +126,17 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	int w = hdr->dwWidth;
 	int h = hdr->dwHeight;
 
-	GLenum glfmt;
-	switch (hdr->ddpf.dwFourCC) {
-	case FOURCC_DXT1:
-		/* Use RGBA variant so DXT1's 1-bit alpha (transparent code
-		   when color0 <= color1) is respected, matching Quake 2's
-		   PCX palette-index transparency. */
-		glfmt = GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
-		break;
-	case FOURCC_DXT3:
-		glfmt = GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
-		break;
-	case FOURCC_DXT5:
-		glfmt = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
-		break;
-	default:
+	GLenum glfmt = PickFormat(hdr->ddpf.dwFourCC);
+	int bsize = BlockSize(hdr->ddpf.dwFourCC);
+	if (glfmt == GL_NONE || bsize == 0)
 		goto fail;
-	}
 
 	byte *dxt_data = (byte*)(hdr + 1);
 	int remaining = raw_size - (int)sizeof(dds_header_t);
 	int mip_count = (hdr->dwFlags & DDSD_MIPMAPCOUNT) ? hdr->dwMipMapCount : 1;
-
 	if (mip_count < 1)
 		mip_count = 1;
 
-	/* Upload DXT texture with all mip levels */
 	GLuint texnum;
 	glGenTextures(1, &texnum);
 	glBindTexture(GL_TEXTURE_2D, texnum);
@@ -141,13 +154,7 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	{
 		int bw = (mw + 3) / 4;
 		int bh = (mh + 3) / 4;
-		int level_size;
-		switch (hdr->ddpf.dwFourCC) {
-		case FOURCC_DXT1: level_size = bw * bh * 8;  break;
-		case FOURCC_DXT3: level_size = bw * bh * 16; break;
-		case FOURCC_DXT5: level_size = bw * bh * 16; break;
-		default: goto fail;
-		}
+		int level_size = bw * bh * bsize;
 
 		if (level_size > remaining)
 			break;
@@ -188,7 +195,7 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	image->th = 1.0f;
 	image->scale_u = 1.0f;
 	image->scale_v = 1.0f;
-	image->transparent = 1;
+	image->transparent = (hdr->ddpf.dwFourCC != FOURCC_DXT1) ? 1 : 0;
 	image->registration_sequence = registration_sequence;
 
 	ri.FS_FreeFile(raw);
