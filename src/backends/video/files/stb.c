@@ -525,7 +525,10 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 #ifdef PLATFORM_PC
 	if (r_retexturing)
 	{
-		image = LoadDDS(name, namewe, type);
+		char dds_name[MAX_QPATH];
+		Q_strlcpy(dds_name, namewe, sizeof(dds_name));
+		Q_strlcat(dds_name, ".dds", sizeof(dds_name));
+		image = LoadDDS(dds_name, namewe, type);
 		if (!image)
 		{
 			image = LoadHiColorImage(name, namewe, ext, type, load_image);

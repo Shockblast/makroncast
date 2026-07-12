@@ -195,6 +195,14 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
     return count
 
 
+# ── Format flag groups (used by cmd_sync) ──
+
+TEX_FORMATS = ("wal", "pcx", "tga", "bsp", "md2", "png", "dxt", "q2")
+SND_FORMATS = ("wav", "ogg", "adpcm", "q2")
+VID_FORMATS = ("cin", "roq", "q2")
+ALL_FORMATS = TEX_FORMATS + SND_FORMATS + VID_FORMATS
+
+
 # ── Main ──
 
 def cmd_sync(flags: dict):
@@ -204,14 +212,14 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    # No format flags → show help pattern (same as cook)
-    has_any = any(flags.get(k) for k in ("tex", "snd", "vid", "cfg", "bench", "core", "wal", "tga", "bsp", "md2", "wav", "ogg", "cin", "png", "dxt", "adpcm", "roq"))
-    if not has_any:
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core"))
+    if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         print("  sync --help          Show full flag reference")
         sys.exit(1)
 
-    if flags.get("tex"):
+    # Texture formats
+    if any(flags.get(k) for k in TEX_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
             if is_remove:
@@ -219,7 +227,8 @@ def cmd_sync(flags: dict):
             else:
                 _walk_and_copy(staging_dir, out_dir, exts)
 
-    if flags.get("snd"):
+    # Audio formats
+    if any(flags.get(k) for k in SND_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
             subdirs = ["sound", "music", "players"]
@@ -228,7 +237,8 @@ def cmd_sync(flags: dict):
             else:
                 _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
-    if flags.get("vid"):
+    # Video formats
+    if any(flags.get(k) for k in VID_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
             subdirs = ["video"]
@@ -277,10 +287,7 @@ def main():
     parser.add_argument("--remove", action="store_true",
                         help="Delete matching files from mirror instead of copying")
     parser.add_argument("--type", default="debug", choices=["debug", "release"])
-    # Asset types (kept for auto-mapping, hidden from help)
-    parser.add_argument("--tex", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--snd", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--vid", action="store_true", help=argparse.SUPPRESS)
+    # Hidden (kept for backward compatibility)
     parser.add_argument("--q2", action="store_true", help=argparse.SUPPRESS)
     # Format flags
     parser.add_argument("--wal", action="store_true", help="Copy/remove .wal textures")

@@ -97,9 +97,21 @@ image_t *R_FindFreeImage(void)
  * 
  * Unified entry point to find or load an image.
  */
+static void
+R_StripExt(const char *in, char *out, size_t outsize)
+{
+	const char *dot = strrchr(in, '.');
+	size_t len = dot ? (size_t)(dot - in) : strlen(in);
+	if (len >= outsize)
+		len = outsize - 1;
+	memcpy(out, in, len);
+	out[len] = '\0';
+}
+
 image_t *R_FindImage(const char *name, imagetype_t type)
 {
 	char clean_name[MAX_QPATH];
+	char lookup_name[MAX_QPATH];
 	image_t *image;
 	int i;
 
@@ -108,11 +120,16 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 
 	Q_strlcpy(clean_name, name, sizeof(clean_name));
 	Q_replacebackslash(clean_name);
+	R_StripExt(clean_name, lookup_name, sizeof(lookup_name));
 
-	/* 1. Search in the existing list */
+	/* 1. Search in the existing list (extension-agnostic) */
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
-		if (!strcmp(clean_name, image->name))
+		if (!image->name[0])
+			continue;
+		char extant_name[MAX_QPATH];
+		R_StripExt(image->name, extant_name, sizeof(extant_name));
+		if (!strcmp(lookup_name, extant_name))
 		{
 			image->registration_sequence = registration_sequence;
 			return image;

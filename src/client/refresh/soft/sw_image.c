@@ -269,28 +269,8 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 image_t *R_LoadPicBridge(const char *name, imagetype_t type)
 {
 	image_t *image;
-	int i;
 	char namewe[MAX_QPATH];
 	const char *ext;
-
-	/* search for the image in the global array */
-	for (i = 0, image = r_images; i < numr_images; i++, image++)
-	{
-		if (!image->name[0])
-			break;
-	}
-
-	if (i == numr_images)
-	{
-		if (numr_images == 1024) // MAX_RIMAGES
-			Com_Error(ERR_DROP, "R_LoadPic: MAX_RIMAGES exceeded");
-		numr_images++;
-	}
-
-	image = &r_images[i];
-	Mem_Zero(image, sizeof(*image));
-	Q_strlcpy(image->name, name, sizeof(image->name));
-	image->type = type;
 
 	ext = COM_FileExtension(name);
 	Q_strlcpy(namewe, name, sizeof(namewe));
@@ -300,10 +280,9 @@ image_t *R_LoadPicBridge(const char *name, imagetype_t type)
 	}
 
 	/* Use the shared loader from stb.c */
-	if (!R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic))
+	image = R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic);
+	if (!image)
 	{
-		/* failed to load */
-		Mem_Zero(image, sizeof(*image));
 		return NULL;
 	}
 

@@ -101,7 +101,10 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	GLenum glfmt;
 	switch (hdr->ddpf.dwFourCC) {
 	case FOURCC_DXT1:
-		glfmt = GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+		/* Use RGBA variant so DXT1's 1-bit alpha (transparent code
+		   when color0 <= color1) is respected, matching Quake 2's
+		   PCX palette-index transparency. */
+		glfmt = GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
 		break;
 	case FOURCC_DXT3:
 		glfmt = GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
@@ -179,6 +182,13 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	image->upload_height = h;
 	image->texnum = texnum;
 	image->fmt = FMT_DDS;
+	image->sl = 0;
+	image->sh = 1.0f;
+	image->tl = 0;
+	image->th = 1.0f;
+	image->scale_u = 1.0f;
+	image->scale_v = 1.0f;
+	image->transparent = 1;
 	image->registration_sequence = registration_sequence;
 
 	ri.FS_FreeFile(raw);

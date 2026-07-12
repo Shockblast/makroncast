@@ -87,35 +87,43 @@ def main():
 def _cmd_cook(args: list[str]):
     import config as _cfg
 
-    has_format = any(f in args for f in ("--tex", "--snd", "--vid"))
     lower_case = "--lower-case" in args
 
-    if "--tex" in args:
+    # Detect format flags directly (no --tex/--snd/--vid middleman)
+    tex_fmts = ("--png-conv", "--pvr", "--dxt")
+    snd_fmts = ("--adpcm", "--wav", "--ogg")
+    vid_fmts = ("--roq",)
+
+    is_tex = any(f in args for f in tex_fmts)
+    is_snd = any(f in args for f in snd_fmts)
+    is_vid = any(f in args for f in vid_fmts)
+
+    if is_tex:
         from assets_tex import cmd_cook_tex
         flags = {"png_conv": "--png-conv" in args,
                  "pvr": "--pvr" in args, "dxt": "--dxt" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
         cmd_cook_tex(flags)
-    elif "--snd" in args:
+    elif is_snd:
         from assets_snd import cmd_cook_snd
         flags = {"adpcm": "--adpcm" in args,
                  "wav": "--wav" in args, "ogg": "--ogg" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
         cmd_cook_snd(flags)
-    elif "--vid" in args:
+    elif is_vid:
         from assets_vid import cmd_cook_vid
         flags = {"roq": "--roq" in args}
         name = _flag_value(args, "--name")
         if name:
             flags["name"] = name
         cmd_cook_vid(flags)
-    elif not has_format and not lower_case:
-        print("Error: cook requires --tex, --snd, or --vid")
-        print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
-        print("  cook --snd [--adpcm] [--wav] [--ogg] [--jobs N]")
-        print("  cook --vid [--roq]")
+    elif not is_tex and not is_snd and not is_vid and not lower_case:
+        print("Error: cook requires a format flag (e.g. --pvr, --adpcm, --roq)")
+        print("  cook --png-conv [--pvr] [--dxt] [--jobs N]")
+        print("  cook --adpcm [--wav] [--ogg] [--jobs N]")
+        print("  cook --roq [--name NAME]")
         print("  cook --lower-case              Lowercase staging only")
         sys.exit(1)
 
@@ -134,9 +142,6 @@ def _cmd_sync(args: list[str]):
         "type": type_,
         "lowercase": "--lowercase" in args,
         "remove": "--remove" in args,
-        "tex": "--tex" in args,
-        "snd": "--snd" in args,
-        "vid": "--vid" in args,
         "q2": "--q2" in args,
         "cfg": "--cfg" in args,
         "bench": "--bench" in args,
@@ -154,19 +159,6 @@ def _cmd_sync(args: list[str]):
         "roq": "--roq" in args,
         "core": "--core" in args,
     }
-
-    # Auto-map format flags to subcommands
-    fmt_flags = ("q2", "wal", "pcx", "tga", "bsp", "png", "dxt", "adpcm", "roq", "md2", "wav", "ogg", "cin")
-    if any(flags.get(k) for k in fmt_flags):
-        tex_flags = ("q2", "wal", "pcx", "tga", "png", "dxt", "md2", "bsp")
-        snd_flags = ("q2", "adpcm", "wav", "ogg")
-        vid_flags = ("q2", "roq", "cin")
-        if any(flags.get(k) for k in tex_flags):
-            flags["tex"] = True
-        if any(flags.get(k) for k in snd_flags):
-            flags["snd"] = True
-        if any(flags.get(k) for k in vid_flags):
-            flags["vid"] = True
 
     cmd_sync(flags)
 
@@ -190,10 +182,10 @@ def show_help():
     print("  shell [<cmd>]")
     print()
     print("Asset commands:")
-    print("  cook --tex [--png-conv] [--pvr] [--dxt] [--jobs N]")
-    print("  cook --snd [--adpcm] [--wav] [--ogg] [--jobs N]")
-    print("  cook --vid [--roq]")
-    print("  cook --lower-case          Lowercase staging only")
+    print("  cook --png-conv [--pvr] [--dxt] [--jobs N]   Textures")
+    print("  cook --adpcm [--wav] [--ogg] [--jobs N]      Audio")
+    print("  cook --roq [--name NAME]                     Video")
+    print("  cook --lower-case                            Lowercase staging only")
     print("  sync --wal|--pcx|--tga|--bsp|--md2  Game assets")
     print("  sync --wav|--ogg|--cin             Audio & video")
     print("  sync --png|--dxt|--adpcm|--roq     Converted formats")

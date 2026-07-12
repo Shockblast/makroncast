@@ -64,11 +64,29 @@ def _dds_convert(start_dir: str, kw: dict):
         base = os.path.splitext(os.path.basename(fullpath))[0]
         dst = os.path.join(d, base + ".dds")
         try:
-            subprocess.run([
-                "convert", fullpath,
-                "-define", f"dds:compression={pc_fmt}",
-                dst
-            ], check=True, capture_output=True, text=True)
+            # Preprocess: set transparent pixels to black (prevents DXT color bleeding)
+            if pc_fmt in ("dxt1", "dxt5"):
+                from PIL import Image
+                _img = Image.open(fullpath).convert("RGBA")
+                _px = _img.load()
+                _w, _h = _img.size
+                _needs_fix = False
+                for _y in range(_h):
+                    for _x in range(_w):
+                        _r, _g, _b, _a = _px[_x, _y]
+                        if _a == 0 and (_r or _g or _b):
+                            _px[_x, _y] = (0, 0, 0, 0)
+                            _needs_fix = True
+                if _needs_fix:
+                    _img.save(fullpath)
+
+            cmd = ["convert", fullpath]
+            dither = config.TEX_DITHER
+            if not dither:
+                cmd += ["-dither", "None"]
+            cmd += ["-define", f"dds:compression={pc_fmt}",
+                    "-define", "dds:alpha_threshold=1", dst]
+            subprocess.run(cmd, check=True, capture_output=True, text=True)
             return f"[OK] {base}.dds ({pc_fmt.upper()})"
         except subprocess.CalledProcessError as e:
             return f"[FAIL] {fullpath}: {e.stderr[:100] if e.stderr else str(e)}"
@@ -183,10 +201,16 @@ def _tex_fmt_for_dir(path: str) -> str:
 def _mip_for_dir(path: str) -> bool:
     """Return whether mipmaps should be generated for this directory."""
     dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
-    # Skies, UI, and sprites don't need mipmaps
     if dirname in ("env", "pics", "sprites"):
         return False
     return config.TEX_MIP
+
+
+def _dxt_fmt_for_dir(path: str) -> str:
+    """Return DDS format: DXT1 for all (1-bit alpha via preprocessing)."""
+    if config.TEX_PC_FMT:
+        return config.TEX_PC_FMT
+    return "dxt1"
 
 
 # ── Main ──
@@ -235,7 +259,7 @@ def cmd_cook_tex(flags: dict):
                                workers=jobs)
 
         if dxt:
-            fmt = config.TEX_PC_FMT or "dxt1"
+            fmt = _dxt_fmt_for_dir(full)
             print(f"[TEX] PNG→DDS ({subdir}/, fmt={fmt})...")
             _pvr_batch_convert(full, "dds",
                                tool=config.PVRTEX_PATH,
