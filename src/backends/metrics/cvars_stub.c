@@ -59,6 +59,7 @@ void Metrics_CvarsInit(void) {
 	cl_metrics_mem       = Cvar_Get("cl_metrics_mem",       "0", 0);
 	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
+	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
 
 	/* Delegate to each bridge that owns cvars.
 	 * No guard needed: the weak stub guarantees the symbol always exists. */

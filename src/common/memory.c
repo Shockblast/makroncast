@@ -92,10 +92,14 @@ void Mem_Analyze_f(void) {
 	}
 
 	if (globals_island) {
-		Com_Printf(" - Globals:          %s used / %s total\n",
+		Com_Printf(" - StaticPool:       %s used / %s total\n",
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandUsed(TAG_GLOBALS)),
 			Bridge_RAM_FormatSize(Bridge_RAM_GetIslandCapacity(TAG_GLOBALS)));
 	}
+
+	Com_Printf(" - Managed Heap:     %s used / %s total\n",
+		Bridge_RAM_FormatSize(Mem_GetIslandUsed(RAM_TAG_NONE)),
+		Bridge_RAM_FormatSize(Mem_GetIslandCapacity(RAM_TAG_NONE)));
 
 	Bridge_RAM_Stats();
 

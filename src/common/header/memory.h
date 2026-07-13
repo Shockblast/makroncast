@@ -119,8 +119,7 @@
 /*
  * Global Memory Islands (Direct Access)
  */
-extern mem_island_t sys_island;				/* System/FS Cache */
-extern mem_island_t globals_island;			/* Persistent Globals (BSS Relocation) */
+extern mem_island_t globals_island;			/* StaticPool: globals + FS cache (fused) */
 extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
 
 /*

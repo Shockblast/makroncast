@@ -82,13 +82,16 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 	}
 }
 
+static void Cmd_MemSnapshot_f(void);
+
 void Bridge_RAM_PublishMetrics(void) {
 	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
 
-	/* Lazy cvar init */
+	/* Lazy cvar + command init */
 	if (!cl_metrics_hunk_budget) {
 		cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
 		cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
+		Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
 	}
 
 	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
@@ -118,7 +121,8 @@ void Bridge_RAM_PublishMetrics(void) {
 	Metrics_SetGauge("RAM_TAG_FS",         (double)Mem_GetUsedByTag(TAG_FILESYSTEM));
 	Metrics_SetGauge("RAM_TAG_Client",     (double)Mem_GetUsedByTag(TAG_CLIENT));
 	Metrics_SetGauge("RAM_TAG_Cv-Cmd",     (double)(Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD)));
-	Metrics_SetGauge("RAM_TAG_Game",       (double)(Mem_GetUsedByTag(MK_TAG_GAME) + Mem_GetUsedByTag(MK_TAG_LEVEL)));
+	Metrics_SetGauge("RAM_TAG_Game",       (double)Mem_GetUsedByTag(MK_TAG_GAME));
+	Metrics_SetGauge("RAM_TAG_Level",      (double)Mem_GetUsedByTag(MK_TAG_LEVEL));
 
 	/* Other = total heap minus all tagged blocks and their overhead
 	   (catches tag-0 Z_Malloc blocks + block header overhead). */
@@ -131,10 +135,12 @@ void Bridge_RAM_PublishMetrics(void) {
 		tagged_total += Mem_GetUsedByTag(TAG_FILESYSTEM);
 		tagged_total += Mem_GetUsedByTag(TAG_CLIENT);
 		tagged_total += Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD);
-		tagged_total += Mem_GetUsedByTag(MK_TAG_GAME) + Mem_GetUsedByTag(MK_TAG_LEVEL);
+		tagged_total += Mem_GetUsedByTag(MK_TAG_GAME);
+		tagged_total += Mem_GetUsedByTag(MK_TAG_LEVEL);
 		tagged_total += Mem_GetUsedByTag(TAG_SOUND);
 		tagged_total += Mem_GetUsedByTag(TAG_RENDER_STATIC);
 		tagged_total += Mem_GetUsedByTag(TAG_SURFACE_CACHE);
+		tagged_total += Mem_GetUsedByTag(TAG_RENDER_TEMP);
 
 		double other = (double)heap_used - (double)tagged_total;
 		if (other < 0) other = 0;
@@ -156,3 +162,88 @@ void Bridge_RAM_PublishMetrics(void) {
 	CheckIslandBudget("HEAP", heap_used,
 		ComputeBudget(cl_metrics_heap_budget, 3), &prev_heap_over);
 }
+
+/* ── mem_snapshot: diagnostic for tracking tag growth between maps ── */
+
+typedef size_t (*snap_source_fn_t)(void);
+
+static size_t snap_src_hunk(void) { return Mem_GetIslandUsed(TAG_MAP); }
+static size_t snap_src_heap(void) { return Mem_GetIslandUsed(RAM_TAG_NONE); }
+
+typedef struct {
+	const char *name;
+	int         tag1;
+	int         tag2;           /* 0 = single-tag */
+	snap_source_fn_t src_fn;    /* non-NULL overrides tag1/tag2 */
+} snap_entry_t;
+
+static const snap_entry_t snap_entries[] = {
+	{ "Hunk",      0, 0, snap_src_hunk },
+	{ "Managed",   0, 0, snap_src_heap },
+	{ "TAG_UI",    TAG_UI,         0, NULL },
+	{ "TAG_Temp",  TAG_TEMP,       0, NULL },
+	{ "TAG_Render", TAG_RENDERER,  0, NULL },
+	{ "TAG_Cin",   TAG_CINEMATIC,  0, NULL },
+	{ "TAG_FS",    TAG_FILESYSTEM, 0, NULL },
+	{ "TAG_Client", TAG_CLIENT,    0, NULL },
+	{ "TAG_Cv-Cmd", TAG_CVAR,      TAG_CMD, NULL },
+	{ "TAG_Game",  MK_TAG_GAME,    0, NULL },
+	{ "TAG_Level", MK_TAG_LEVEL,   0, NULL },
+	{ "TAG_Snd",   TAG_SOUND,      0, NULL },
+	{ "TAG_Other", 0, 0, NULL },
+};
+
+#define NUM_SNAP (sizeof(snap_entries) / sizeof(snap_entries[0]))
+static size_t snap_prev[NUM_SNAP];
+static int    snap_taken = 0;
+
+static size_t snap_value(const snap_entry_t *e)
+{
+	if (e->src_fn)
+		return e->src_fn();
+
+	if (e->tag2)
+		return Mem_GetUsedByTag(e->tag1) + Mem_GetUsedByTag(e->tag2);
+
+	if (e->tag1)
+		return Mem_GetUsedByTag(e->tag1);
+
+	/* TAG_Other: total heap minus sum of all tracked tags */
+	{
+		size_t heap = snap_src_heap();
+		size_t tracked = 0;
+		int track_tags[] = {
+			TAG_UI, TAG_TEMP, TAG_RENDERER, TAG_CINEMATIC,
+			TAG_FILESYSTEM, TAG_CLIENT, TAG_CVAR, TAG_CMD,
+			MK_TAG_GAME, MK_TAG_LEVEL, TAG_SOUND, TAG_RENDER_STATIC,
+			TAG_SURFACE_CACHE, TAG_RENDER_TEMP
+		};
+		for (int i = 0; i < (int)(sizeof(track_tags)/sizeof(track_tags[0])); i++)
+			tracked += Mem_GetUsedByTag(track_tags[i]);
+		return (heap > tracked) ? heap - tracked : 0;
+	}
+}
+
+static void Cmd_MemSnapshot_f(void)
+{
+	if (!snap_taken) {
+		for (int i = 0; i < NUM_SNAP; i++)
+			snap_prev[i] = snap_value(&snap_entries[i]);
+		snap_taken = 1;
+		Com_Printf("mem snapshot taken (call again after map change to see delta)\n");
+		return;
+	}
+
+	Com_Printf("=== mem delta ===\n");
+	for (int i = 0; i < NUM_SNAP; i++)
+	{
+		size_t cur = snap_value(&snap_entries[i]);
+		int delta = (int)(cur - snap_prev[i]);
+		Com_Printf("  %-14s %+6d\n", snap_entries[i].name, delta);
+		snap_prev[i] = cur;
+	}
+	Com_Printf("=== (snapshot reset) ===\n");
+	snap_taken = 0;
+}
+
+void Bridge_RAM_CvarsInit(void) {}

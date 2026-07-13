@@ -158,8 +158,7 @@ main(int argc, char **argv)
 	}
 
 	Sys_DebugPrintf("DEBUG: Memory Islands Initialized (PC):\n");
-	Sys_DebugPrintf("  SystemPool:    %p\n", sys_island);
-	Sys_DebugPrintf("  GlobalPersist: %p\n", globals_island);
+	Sys_DebugPrintf("  StaticPool:    %p\n", globals_island);
 	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
 
 	// Initialize the game.

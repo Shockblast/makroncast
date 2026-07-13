@@ -75,25 +75,21 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
     wav2adpcm = str(config.WAV2ADPCM_PATH)
     base = os.path.splitext(os.path.basename(source))[0]
 
-    # Step 1: Decode OGG to PCM WAV (or use source directly if already WAV)
-    src_is_ogg = source.lower().endswith(".ogg")
+    # Step 1: Convert source to PCM WAV at target rate/channels
     pcm_tmp = None
     adpcm_tmp = None
     try:
-        if src_is_ogg:
-            pcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-            pcm_tmp.close()
-            subprocess.run(
-                [ffmpeg, "-y", "-i", source,
-                 "-acodec", "pcm_s16le",
-                 "-ar", str(rate),
-                 "-ac", str(channels),
-                 pcm_tmp.name],
-                capture_output=True, check=True, text=True
-            )
-            input_path = pcm_tmp.name
-        else:
-            input_path = source
+        pcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        pcm_tmp.close()
+        subprocess.run(
+            [ffmpeg, "-y", "-i", source,
+             "-acodec", "pcm_s16le",
+             "-ar", str(rate),
+             "-ac", str(channels),
+             pcm_tmp.name],
+            capture_output=True, check=True, text=True
+        )
+        input_path = pcm_tmp.name
 
         # Step 2: Convert PCM WAV → ADPCM WAV with wav2adpcm (KOS tool)
         adpcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)

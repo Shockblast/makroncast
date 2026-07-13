@@ -72,6 +72,7 @@ TEX_PC_FMT   = ""            # "" | "dxt1" | "dxt5"
 
 # --- Sound conversion defaults ---
 # 0 = auto-detect from source file.
+# 11025 | 22050 | 44100
 # Bits: 4 = ADPCM 4-bit (Dreamcast format, expanded to 16-bit on PC)
 SND_SFX_RATE    = 0      # Sample rate for SFX (0 = auto)
 SND_OST_RATE    = 0      # Sample rate for OST (0 = auto)
@@ -79,7 +80,7 @@ SND_SFX_BITS    = 4      # 4 = ADPCM 4-bit
 SND_OST_BITS    = 4      # 4 = ADPCM 4-bit
 SND_SFX_MONO    = True   # Force mono for SFX
 SND_OST_STEREO  = True   # Preserve stereo for OST
-SND_NORMALIZE   = True   # Normalize volume before encoding
+SND_NORMALIZE   = False  # Normalize volume before encoding
 
 # --- Video conversion defaults ---
 VID_BRIGHTNESS  = 0.12    # Brightness for CIN→RoQ

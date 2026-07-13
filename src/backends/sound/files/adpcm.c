@@ -9,7 +9,8 @@
 #include "client.h"
 #include "../../client/sound/header/local.h"
 
-#define ADPCM_RATE 22050
+//#define ADPCM_RATE 22050
+#define ADPCM_RATE 11025
 #define ADPCM_CHANNELS 1
 
 void S_LoadADPCM(char *name, wavinfo_t *info, void **data)

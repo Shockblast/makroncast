@@ -119,16 +119,15 @@ int main(int argc, char **argv)
 	}
 
 	Sys_DebugPrintf("DEBUG: Memory Islands for %d MB:\n", (int)(total_ram / MEM_MB(1)));
-	Sys_DebugPrintf("  SystemPool:    %p\n", sys_island);
-	Sys_DebugPrintf("  GlobalPersist: %p\n", globals_island);
+	Sys_DebugPrintf("  StaticPool:    %p\n", globals_island);
 	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
 
 	/* Safety padding for legacy 1-based indexing (surfaces--, etc.) */
-	Bridge_RAM_IslandAlloc(sys_island, 256);
+	Bridge_RAM_IslandAlloc(globals_island, 256);
 	Bridge_RAM_IslandAlloc(hunk_island, 256);
 
-	/* FS Cache from SystemPool */
-	void *fs_cache = Bridge_RAM_IslandAlloc(sys_island, MEM_KB(256));
+	/* FS Cache (now from StaticPool, fused) */
+	void *fs_cache = Bridge_RAM_IslandAlloc(globals_island, MEM_KB(256));
 	if (!fs_cache) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;

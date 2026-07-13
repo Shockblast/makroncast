@@ -57,7 +57,7 @@ COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/cmdparser.o \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
-	$(YQUAKE2_SRC)/common/cvar.o \
+	$(MAKRONCAST_SRC)/common/cvar.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_main.o \
 	$(MAKRONCAST_SRC)/common/frame.o \
 	$(YQUAKE2_SRC)/common/glob.o \
@@ -161,7 +161,7 @@ SERVER_OBJS_ := \
 	$(YQUAKE2_SRC)/server/sv_conless.o \
 	$(MAKRONCAST_SRC)/server/sv_entities.o \
 	$(YQUAKE2_SRC)/server/sv_game.o \
-	$(YQUAKE2_SRC)/server/sv_init.o \
+	$(MAKRONCAST_SRC)/server/sv_init.o \
 	$(MAKRONCAST_SRC)/server/sv_main.o \
 	$(YQUAKE2_SRC)/server/sv_save.o \
 	$(YQUAKE2_SRC)/server/sv_send.o \
