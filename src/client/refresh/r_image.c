@@ -255,7 +255,7 @@ void R_ImageList_f(void)
 				else
 					bpp = 1;
 			}
-			size = (image->upload_width * image->upload_height * bpp + 1) / 2;
+			size = image->upload_width * image->upload_height * bpp;
 			total_bytes += size;
 		}
 
