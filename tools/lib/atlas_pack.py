@@ -12,8 +12,12 @@ import sys
 from PIL import Image
 
 
+_preset = "none"
+_atlas_size = 512
+_def_ext = ""
+
 EXCLUDED = frozenset({
-    "quit", "conback", "victory", "colormap", "inventory", "conchars",
+    "quit", "conback", "victory", "colormap", "inventory", "conchars", "help",
 })
 
 
@@ -115,21 +119,11 @@ class MaxRects:
 
 
 def pad_texture(img, border):
+    """Add transparent border around the texture (prevent bilinear bleed)."""
     w, h = img.size
     pw, ph = w + 2 * border, h + 2 * border
-    out = Image.new("RGBA", (pw, ph))
-    out.paste(img, (border, border))
-
-    if border > 0:
-        out.paste(img.crop((0, 0, w, 1)), (border, 0, border + w, border))
-        out.paste(img.crop((0, h - 1, w, h)), (border, border + h, border + w, ph))
-        out.paste(img.crop((0, 0, 1, h)), (0, border, border, border + h))
-        out.paste(img.crop((w - 1, 0, w, h)), (border + w, border, pw, border + h))
-        out.paste(img.crop((0, 0, 1, 1)), (0, 0, border, border))
-        out.paste(img.crop((w - 1, 0, w, 1)), (border + w, 0, pw, border))
-        out.paste(img.crop((0, h - 1, 1, h)), (0, border + h, border, ph))
-        out.paste(img.crop((w - 1, h - 1, w, h)), (border + w, border + h, pw, ph))
-
+    out = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+    out.paste(img.convert("RGBA"), (border, border))
     return out
 
 
@@ -137,6 +131,7 @@ def load_textures(input_dir):
     textures = []
     seen = set()
 
+    # Prefer PNG over PCX: the cooking pipeline already handles palette transparency
     for ext in ("*.pcx", "*.PCX", "*.png", "*.PNG"):
         for path in sorted(glob.glob(os.path.join(input_dir, ext))):
             base = os.path.splitext(os.path.basename(path))[0].lower()
@@ -144,11 +139,34 @@ def load_textures(input_dir):
             if name in EXCLUDED:
                 print(f"  [skip] {name}")
                 continue
+            if name.startswith("ui_atlas"):
+                continue
             if name in seen:
                 print(f"  [skip] {name} (duplicate)")
                 continue
             try:
+                # Prefer PNG over PCX (PNG already has correct alpha from pipeline)
+                if path.lower().endswith('.pcx'):
+                    png_path = os.path.splitext(path)[0] + '.png'
+                    if os.path.isfile(png_path):
+                        continue
+
                 img = Image.open(path).convert("RGBA")
+
+                # Fix Quake 2 palette transparency for PCX files
+                if path.lower().endswith('.pcx'):
+                    pixels = img.load()
+                    pal_img = Image.open(path)
+                    pal_img.load()
+                    pal = pal_img.getpalette()
+                    if pal and len(pal) >= 768:
+                        idx_255_rgb = (pal[765], pal[766], pal[767])
+                        for py in range(img.height):
+                            for px in range(img.width):
+                                rv, gv, bv, av = pixels[px, py]
+                                if (rv, gv, bv) == idx_255_rgb and av == 255:
+                                    pixels[px, py] = (rv, gv, bv, 0)
+
                 textures.append((name, img))
                 seen.add(name)
                 print(f"  [load] {name}: {img.size[0]}x{img.size[1]}")
@@ -210,7 +228,10 @@ def render_atlas(placed_rects, atlas_size, border):
 def make_def(atlases, atlas_size):
     lines = ["# Makroncast UI Atlas v1"]
     for aid, placed, _ in atlases:
-        lines.append(f"atlas ui_atlas_{aid}.png {atlas_size} {atlas_size}")
+        fname = f"ui_atlas_{aid}"
+        if _def_ext:
+            fname += "." + _def_ext
+        lines.append(f"atlas {fname} {atlas_size} {atlas_size}")
         for rect in placed:
             lines.append(f"{rect.name} {rect.x} {rect.y} {rect.w} {rect.h}")
     return "\n".join(lines) + "\n"
@@ -233,13 +254,34 @@ def print_stats(atlases, total_textures, atlas_size):
     print(f"  Overall efficiency: {te:.1f}%")
 
 
+def classify_texture(name):
+    """Return (group_name, atlas_size) for a texture name based on --preset."""
+    global _preset, _atlas_size
+    if _preset == "none":
+        return ("all", _atlas_size)
+    if _preset == "menu":
+        if (name.startswith("m_") or name.startswith("tag") or
+            name == "pause" or name == "loading" or
+            name == "backtile" or name == "areyousure"):
+            return ("menu", 512)
+        return ("icons", 256)
+    return ("all", _atlas_size)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Makroncast UI Atlas Packer")
     ap.add_argument("--input", required=True, help="Input directory with PCX/PNG textures")
     ap.add_argument("--output", required=True, help="Output directory for atlas files")
-    ap.add_argument("--atlas-size", type=int, default=512, help="Atlas width/height in pixels")
+    ap.add_argument("--atlas-size", type=int, default=512, help="Default atlas width/height")
     ap.add_argument("--border", type=int, default=2, help="Border padding per side in pixels")
+    ap.add_argument("--preset", default="none",
+                    choices=["none", "menu"],
+                    help="Group preset: 'menu' separates m_* (512) from others (256)")
     args = ap.parse_args()
+
+    global _preset, _atlas_size
+    _preset = args.preset
+    _atlas_size = args.atlas_size
 
     if not os.path.isdir(args.input):
         print(f"Error: '{args.input}' is not a directory", file=sys.stderr)
@@ -255,23 +297,78 @@ def main():
         sys.exit(0)
 
     print(f"\nLoaded {len(textures)} textures.")
-    print(f"Packing into {args.atlas_size}x{args.atlas_size} atlases (border={args.border}) ...")
 
-    atlases = pack_textures(textures, args.atlas_size, args.border)
+    # Group textures by classification
+    groups = {}  # group_name -> [(name, img), ...]
+    group_sizes = {}  # group_name -> atlas_size
+    for name, img in textures:
+        gname, gsize = classify_texture(name)
+        if gname not in groups:
+            groups[gname] = []
+            group_sizes[gname] = gsize
+        groups[gname].append((name, img))
+
+    print(f"Groups: {', '.join(f'{g} ({len(groups[g])} tex, {group_sizes[g]}px)' for g in groups)}")
+
+    # Pack each group
+    all_atlases = {}  # group_name -> [(atlas_id, placed, packer), ...]
+    for gname, gtex in groups.items():
+        gsize = group_sizes[gname]
+        print(f"\nPacking '{gname}' into {gsize}x{gsize} atlases (border={args.border}) ...")
+        atlases = pack_textures(gtex, gsize, args.border)
+        all_atlases[gname] = atlases
 
     print()
     print("Rendering ...")
-    for aid, placed, _ in atlases:
-        p = os.path.join(args.output, f"ui_atlas_{aid}.png")
-        print(f"  {p}")
-        render_atlas(placed, args.atlas_size, args.border).save(p, "PNG")
+    atlas_counter = 0
+    for gname in sorted(all_atlases.keys()):
+        for aid, placed, packer in all_atlases[gname]:
+            p = os.path.join(args.output, f"ui_atlas_{atlas_counter}.png")
+            print(f"  {p}")
+            gsize = group_sizes[gname]
+            render_atlas(placed, gsize, args.border).save(p, "PNG")
+            atlas_counter += 1
 
     dp = os.path.join(args.output, "ui_atlas.def")
     print(f"  {dp}")
     with open(dp, "w") as f:
-        f.write(make_def(atlases, args.atlas_size))
+        atlas_counter = 0
+        lines = ["# Makroncast UI Atlas v1"]
+        for gname in sorted(all_atlases.keys()):
+            gsize = group_sizes[gname]
+            for aid, placed, _ in all_atlases[gname]:
+                fname = f"ui_atlas_{atlas_counter}"
+                if _def_ext:
+                    fname += f".{_def_ext}"
+                lines.append(f"atlas {fname} {gsize} {gsize}")
+                for rect in placed:
+                    lines.append(f"{rect.name} {rect.x} {rect.y} {rect.w} {rect.h}")
+                atlas_counter += 1
+        f.write("\n".join(lines) + "\n")
 
-    print_stats(atlases, len(textures), args.atlas_size)
+    # Stats
+    print()
+    print("Packing Statistics:")
+    total_textures = sum(len(groups[g]) for g in groups)
+    print(f"  Textures: {total_textures}")
+    atlas_counter = 0
+    total_used = 0
+    total_cap = 0
+    for gname in sorted(all_atlases.keys()):
+        gsize = group_sizes[gname]
+        for aid, placed, _ in all_atlases[gname]:
+            au = sum(r.w * r.h for r in placed)
+            total_used += au
+            cap = gsize * gsize
+            total_cap += cap
+            pct = 100 * au / cap
+            fname = f"ui_atlas_{atlas_counter}"
+            if _def_ext:
+                fname += f".{_def_ext}"
+            print(f"  {fname} ({gname}): {len(placed)} textures, {au}/{cap} px ({pct:.1f}%)")
+            atlas_counter += 1
+    te = 100 * total_used / max(total_cap, 1)
+    print(f"  Overall efficiency: {te:.1f}%")
     print("Done.")
 
 

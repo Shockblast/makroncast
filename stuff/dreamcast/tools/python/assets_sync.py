@@ -218,7 +218,7 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core"))
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         print("  sync --help          Show full flag reference")
@@ -253,6 +253,11 @@ def cmd_sync(flags: dict):
             else:
                 _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
+    # ── Atlas UI sync (converts PNG to DDS/PVR automatically) ──
+    if flags.get("atlas"):
+        _sync_atlas(out_dir, staging_dir, type_)
+        has_flags = True
+
     if flags.get("cfg"):
         cmd_sync_cfg({"type": type_})
 
@@ -267,6 +272,59 @@ def cmd_sync(flags: dict):
         lowercase_tree(str(out_dir))
 
     print("[SYNC] Done.")
+
+
+def _sync_atlas(out_dir: Path, staging_dir: str, type_: str):
+    """Copy atlas .def + best available format to mirror."""
+    pics_src = os.path.join(staging_dir, "pics")
+    pics_dst = os.path.join(str(out_dir), "baseq2", "pics")
+    os.makedirs(pics_dst, exist_ok=True)
+
+    def_file = os.path.join(pics_src, "ui_atlas.def")
+    if not os.path.isfile(def_file):
+        print("  [ATLAS] No ui_atlas.def found — run cook --atlas first")
+        return
+
+    # Copy .def to mirror
+    shutil.copy2(def_file, pics_dst)
+    print(f"  [ATLAS] Copied ui_atlas.def")
+
+    # Parse .def to find atlas names
+    atlas_names = []
+    with open(def_file) as f:
+        for line in f:
+            if line.startswith("atlas "):
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    atlas_names.append(parts[1])
+
+    if not atlas_names:
+        print("  [ATLAS] No atlas entries found in .def")
+        return
+
+    # Priority order for formats (best first)
+    formats = [".dds", ".pvr", ".png", ".tga", ".pcx"]
+
+    copied = 0
+    for name in atlas_names:
+        best_src = None
+        best_ext = None
+        for ext in formats:
+            candidate = os.path.join(pics_src, name + ext)
+            if os.path.isfile(candidate):
+                best_src = candidate
+                best_ext = ext
+                break
+
+        if best_src and best_ext:
+            dst = os.path.join(pics_dst, name + best_ext)
+            shutil.copy2(best_src, dst)
+            copied += 1
+            print(f"  [ATLAS] {name}{best_ext}")
+        else:
+            print(f"  [ATLAS] No file found for '{name}' (tried {formats})")
+
+    print(f"  [ATLAS] Synced {copied} atlas textures")
 
 
 def _sync_benchmarks(out_dir: Path):
@@ -312,6 +370,8 @@ def main():
     parser.add_argument("--roq", action="store_true", help="Copy/remove .roq videos")
     parser.add_argument("--core", action="store_true",
                         help="Engine-critical files (colormap, conchars, default.cfg, maps.lst)")
+    parser.add_argument("--atlas", action="store_true",
+                        help="Sync UI atlas (convert PNG to DDS/PVR + copy .def)")
     # Extra
     parser.add_argument("--cfg", action="store_true", help="Inject configs from stuff/configs/")
     parser.add_argument("--bench", action="store_true", help="Copy benchmark maps")

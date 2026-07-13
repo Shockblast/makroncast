@@ -208,6 +208,7 @@ void R_ImageList_f(void)
 	{
 		char *in_use = "";
 		int bpp, size;
+		int is_atlas = 0;
 
 		if (image->registration_sequence <= 0)
 			continue;
@@ -218,26 +219,45 @@ void R_ImageList_f(void)
 			used++;
 		}
 
-		texels += image->upload_width * image->upload_height;
+		/* Check if this image is an atlas sub-entry */
+		if (r_atlas.initialized)
+		{
+			int a;
+			for (a = 0; a < r_atlas.num_entries; a++)
+			{
+				if (r_atlas.entries[a].image == image)
+				{
+					is_atlas = 1;
+					break;
+				}
+			}
+		}
 
-		/* Approximate bytes based on format */
-		switch (image->fmt)
+		if (is_atlas)
 		{
-		case FMT_DDS:   bpp = 1;      break; /* DXT3/5 = 8bpp, DXT1 = 4bpp; use 8bpp as safe average */
-		case FMT_VQ:    bpp = 1;      break; /* VQ ~8bpp */
-		case FMT_PAL:   bpp = 1;      break; /* paletted */
-		default:        bpp = 4;      break; /* RGBA8 uncompressed */
+			size = 0;
 		}
-		/* For DXT1 use 4bpp (0.5 bytes) */
-		if (image->fmt == FMT_DDS)
+		else
 		{
-			if (image->transparent)
-				bpp = 1;   /* DXT3/5 = 8bpp */
-			else
-				bpp = 1;   /* Use 4bpp average, keep consistent */
+			texels += image->upload_width * image->upload_height;
+
+			switch (image->fmt)
+			{
+			case FMT_DDS:   bpp = 1;      break;
+			case FMT_VQ:    bpp = 1;      break;
+			case FMT_PAL:   bpp = 1;      break;
+			default:        bpp = 4;      break;
+			}
+			if (image->fmt == FMT_DDS)
+			{
+				if (image->transparent)
+					bpp = 1;
+				else
+					bpp = 1;
+			}
+			size = (image->upload_width * image->upload_height * bpp + 1) / 2;
+			total_bytes += size;
 		}
-		size = (image->upload_width * image->upload_height * bpp + 1) / 2;
-		total_bytes += size;
 
 		/* Print Type Marker */
 		switch (image->type)
@@ -250,19 +270,26 @@ void R_ImageList_f(void)
 			default:        Com_Printf(" "); break;
 		}
 
-		/* Size in KB */
-		if (size < 1024)
+		/* Size in KB (0B for atlas entries) */
+		if (size == 0)
+			Com_Printf(" %4s", "0B");
+		else if (size < 1024)
 			Com_Printf(" %4dB", size);
 		else if (size < 1024 * 1024)
 			Com_Printf(" %4dK", size / 1024);
 		else
 			Com_Printf(" %4dM", size / (1024 * 1024));
 
-		/* Print Details: [fmt] name (asset_w x asset_h) [*] */
-		Com_Printf(" %s %s: %s (%dx%d) %s\n",
-			fmtstrings[image->fmt > 3 ? 0 : image->fmt],
-			palstrings[image->paletted & 1], image->name,
-			image->width, image->height, in_use);
+		/* Format string: "ATL" for atlas entries, normal fmt otherwise */
+		{
+			const char *atlas_fmt = "ATL";
+			const char *fmt = fmtstrings[image->fmt > 3 ? 0 : image->fmt];
+			fmt = is_atlas ? atlas_fmt : fmt;
+			Com_Printf(" %s %s: %s (%dx%d) %s\n",
+				fmt,
+				palstrings[image->paletted & 1], image->name,
+				image->width, image->height, in_use);
+		}
 	}
 
 	Com_Printf("------------------\n");
@@ -327,9 +354,14 @@ image_t *R_FindImageAtlas(const char *name)
 	if (!r_atlas.initialized || !name || !name[0])
 		return NULL;
 
+	/* Strip "pics/" prefix if present (R_FindPic always prepends it) */
+	const char *lookup = name;
+	if (strncmp(name, "pics/", 5) == 0)
+		lookup = name + 5;
+
 	for (i = 0; i < r_atlas.num_entries; i++)
 	{
-		if (!strcmp(r_atlas.entries[i].name, name))
+		if (!strcmp(r_atlas.entries[i].name, lookup))
 		{
 			r_atlas.entries[i].image->registration_sequence =
 				registration_sequence;

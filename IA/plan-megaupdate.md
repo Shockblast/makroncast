@@ -654,6 +654,7 @@ Estas texturas se cargan individualmente (no van al atlas):
 | `conback` | 320×240 | 18.5 KiB | Fullscreen, 1-2 binds/frame |
 | `victory` | 320×240 | 18.5 KiB | Fullscreen, 1-2 binds/frame |
 | `colormap` | 256×320 | 18.5 KiB | Datos de color, no se renderiza |
+| `help` | 256×192 | 16.5 KiB | Pantalla completa, 1 bind/frame |
 | `inventory` | 256×192 | 16.5 KiB | Pantalla completa, 1 bind |
 | `conchars` | 128×128 | 6.3 KiB | Ya excluida en plan original (§4.4) |
 | **Total** | | **~97 KiB** | |

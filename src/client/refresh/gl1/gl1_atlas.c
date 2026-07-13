@@ -113,19 +113,62 @@ void R_InitAtlas(const char *def_path)
 
 		line_count++;
 
-		if (line_count == 1)
 		{
-			char fmt_name[64];
-			int n = sscanf(line, "%63s %s %d %d",
-				       fmt_name, atlas_pvr, &atlas_w, &atlas_h);
-			if (n != 4 || strcmp(fmt_name, "atlas") != 0)
+			char first_word[64];
+			int n_first = sscanf(line, "%63s", first_word);
+
+			if (n_first == 1 && strcmp(first_word, "atlas") == 0)
 			{
-				Com_Printf("R_InitAtlas: Invalid atlas header: %s\n", line);
-				ri.FS_FreeFile(data);
-				return;
+				/* New atlas section header */
+				int n = sscanf(line, "%*s %s %d %d",
+					       atlas_pvr, &atlas_w, &atlas_h);
+				if (n != 3)
+				{
+					Com_Printf("R_InitAtlas: Invalid atlas header: %s\n", line);
+					continue;
+				}
+
+#ifdef PLATFORM_DC
+				// Try .pvr first, then .dt
+				{
+					char load_path[ATLAS_PVR_PATH_MAX];
+					Com_sprintf(load_path, sizeof(load_path), "%s%s.pvr", dir, atlas_pvr);
+					image_t *atlas_img = LoadPVR(load_path, "ui_atlas", it_pic);
+					if (!atlas_img)
+					{
+						Com_sprintf(load_path, sizeof(load_path), "%s%s.dt", dir, atlas_pvr);
+						atlas_img = LoadDT(load_path, "ui_atlas", it_pic);
+					}
+					if (!atlas_img)
+					{
+						Com_Printf("R_InitAtlas: Failed to load '%s'\n", atlas_pvr);
+						continue;
+					}
+					texnum = atlas_img->texnum;
+				}
+#else
+				// PC: R_FindImage resolves .dds, .png automatically
+				{
+					char load_path[ATLAS_PVR_PATH_MAX];
+					Com_sprintf(load_path, sizeof(load_path), "%s%s", dir, atlas_pvr);
+					image_t *atlas_img = R_FindImage(load_path, it_pic);
+					if (!atlas_img)
+					{
+						Com_Printf("R_InitAtlas: Failed to load atlas '%s' on PC\n",
+							   atlas_pvr);
+						continue;
+					}
+					texnum = atlas_img->texnum;
+				}
+#endif
+
+				Com_Printf("R_InitAtlas: Atlas texture %dx%d (texnum %d)\n",
+					   atlas_w, atlas_h, texnum);
+				continue;
 			}
 		}
-		else
+
+		/* Regular sprite entry */
 		{
 			char name[ATLAS_NAME_MAX];
 			int x, y, w, h;
@@ -141,27 +184,8 @@ void R_InitAtlas(const char *def_path)
 
 			if (texnum == 0)
 			{
-				Com_sprintf(pvr_path, sizeof(pvr_path), "%s%s", dir, atlas_pvr);
-
-#ifdef PLATFORM_DC
-				{
-					image_t *atlas_img = LoadPVR(pvr_path, "ui_atlas", it_pic);
-					if (!atlas_img)
-					{
-						Com_Printf("R_InitAtlas: Failed to load '%s'\n", pvr_path);
-						ri.FS_FreeFile(data);
-						return;
-					}
-					texnum = atlas_img->texnum;
-				}
-#else
-				Com_Printf("R_InitAtlas: PVR loading requires Dreamcast\n");
-				ri.FS_FreeFile(data);
-				return;
-#endif
-
-				Com_Printf("R_InitAtlas: Atlas texture %dx%d (texnum %d)\n",
-					   atlas_w, atlas_h, texnum);
+				Com_Printf("R_InitAtlas: Sprite entry before atlas header: %s\n", line);
+				continue;
 			}
 
 			if (r_atlas.num_entries >= MAX_ATLAS_ENTRIES)
@@ -182,15 +206,15 @@ void R_InitAtlas(const char *def_path)
 			image->texnum = texnum;
 			image->type = it_pic;
 			image->registration_sequence = registration_sequence;
-			image->width = w;
-			image->height = h;
+			image->width = w - 4;      /* actual content (remove 2px border each side) */
+			image->height = h - 4;
 			image->upload_width = w;
 			image->upload_height = h;
 
-			image->sl = (float)(x + 1) / (float)atlas_w;
-			image->tl = (float)(y + 1) / (float)atlas_h;
-			image->sh = (float)(x + w - 1) / (float)atlas_w;
-			image->th = (float)(y + h - 1) / (float)atlas_h;
+			image->sl = (float)(x + 2) / (float)atlas_w;
+			image->tl = (float)(y + 2) / (float)atlas_h;
+			image->sh = (float)(x + w - 2) / (float)atlas_w;
+			image->th = (float)(y + h - 2) / (float)atlas_h;
 
 			Q_strlcpy(r_atlas.entries[r_atlas.num_entries].name, name,
 				  sizeof(r_atlas.entries[0].name));
