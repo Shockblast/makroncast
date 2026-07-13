@@ -26,6 +26,8 @@ EXTS_OGG  = {".ogg"}
 EXTS_CIN  = {".cin"}
 EXTS_PNG  = {".png"}
 EXTS_DDS  = {".dds"}
+EXTS_PVR  = {".pvr"}
+EXTS_DT   = {".dt"}
 EXTS_MD2  = {".md2"}
 EXTS_ADPCM = {".adpcm"}
 EXTS_ROQ  = {".roq"}
@@ -56,6 +58,10 @@ def _ext_set_for_flags(flags: dict) -> set:
         exts |= EXTS_PNG
     if flags.get("dxt"):
         exts |= EXTS_DDS
+    if flags.get("pvr"):
+        exts |= EXTS_PVR
+    if flags.get("dt"):
+        exts |= EXTS_DT
     if flags.get("adpcm"):
         exts |= EXTS_ADPCM
     if flags.get("roq"):
@@ -197,7 +203,7 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
 
 # ── Format flag groups (used by cmd_sync) ──
 
-TEX_FORMATS = ("wal", "pcx", "tga", "bsp", "md2", "png", "dxt", "q2")
+TEX_FORMATS = ("wal", "pcx", "tga", "bsp", "md2", "png", "dxt", "pvr", "dt", "q2")
 SND_FORMATS = ("wav", "ogg", "adpcm", "q2")
 VID_FORMATS = ("cin", "roq", "q2")
 ALL_FORMATS = TEX_FORMATS + SND_FORMATS + VID_FORMATS
@@ -300,6 +306,8 @@ def main():
     parser.add_argument("--cin", action="store_true", help="Copy/remove .cin videos")
     parser.add_argument("--png", action="store_true", help="Copy/remove .png textures")
     parser.add_argument("--dxt", action="store_true", help="Copy/remove .dds DXT")
+    parser.add_argument("--pvr", action="store_true", help="Copy/remove .pvr VQ (Dreamcast)")
+    parser.add_argument("--dt", action="store_true", help="Copy/remove .dt stride (Dreamcast)")
     parser.add_argument("--adpcm", action="store_true", help="Copy/remove .adpcm audio")
     parser.add_argument("--roq", action="store_true", help="Copy/remove .roq videos")
     parser.add_argument("--core", action="store_true",

@@ -49,31 +49,55 @@ def _convert_single(file_info):
     pvr_tool = kw.get("tool", TOOL)
     cmd = [pvr_tool, "-i", filename, "-o"]
 
+    vq = kw.get("vq", True)
+    pad_pot = kw.get("pad_pot", False)
+
     if output_fmt == "pvr":
-        if not pot:
-            return f"[SKIP] {filename} (NPOT) | Use dt format"
         ext = ".pvr"
         tex_fmt = kw.get("fmt", "rgb565")
         cmd += [base_name + ext, "-f", tex_fmt]
-        cb = kw.get("cb", "256")
-        if cb == "small":
-            cmd.extend(["-c", "small"])
-        elif cb:
-            cmd.extend(["-c", str(cb)])
-        else:
-            cmd.append("-c")
+
+        if vq:
+            cb = kw.get("cb", "256")
+            if cb == "small":
+                cmd.extend(["-c", "small"])
+            elif cb:
+                cmd.extend(["-c", str(cb)])
+            else:
+                cmd.append("-c")
+        # Si vq=False: no pasar -c
+
         if kw.get("mip", True):
             cmd.append("-m")
         if kw.get("dither", 0.0):
             cmd.extend(["-d", str(kw["dither"])])
-        status = f"PVR fmt={tex_fmt} cb={cb}"
+
+        if not pot:
+            if pad_pot:
+                cmd.extend(["-r", "UP"])
+                # If resizing to POT would make it non-square, square it
+                # e.g. 100x60 → 128x64 → add -R X2 to get 128x128
+                pw = 1 << (w - 1).bit_length()
+                ph = 1 << (h - 1).bit_length()
+                if pw != ph:
+                    cmd.extend(["-R", "X2"])
+                status = f"PVR fmt={tex_fmt} VQ={'yes' if vq else 'no'} NPOT→POT"
+            else:
+                return f"[SKIP] {filename} (NPOT) | Use --pad-pot or dt format"
+        else:
+            status = f"PVR fmt={tex_fmt} VQ={'yes' if vq else 'no'}"
 
     elif output_fmt == "dt":
         ext = ".dt"
-        cmd += [base_name + ext, "-f", "AUTO"]
-        if not pot and w % 32 == 0:
+        fmt_dt = kw.get("fmt", "AUTO")
+        cmd += [base_name + ext, "-f", fmt_dt]
+        if not pot:
             cmd.append("-s")  # stride for NPOT
-        status = "DT stride" if not pot else "DT POT"
+        if kw.get("mip", False):
+            cmd.append("-m")
+        if kw.get("dither", 0.0):
+            cmd.extend(["-d", str(kw["dither"])])
+        status = f"DT fmt={fmt_dt} {'stride' if not pot else 'POT'}"
 
     elif output_fmt == "dds":
         ext = ".dds"
@@ -87,6 +111,9 @@ def _convert_single(file_info):
 
     else:
         return f"[SKIP] {filename} (unknown format: {output_fmt})"
+
+    if kw.get("verbose", False):
+        cmd.append("-v")
 
     try:
         result = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
@@ -104,11 +131,14 @@ def batch_convert(start_dir: str, output_fmt: str, **kwargs):
     output_fmt: 'pvr', 'dt', or 'dds'
     kwargs:
         tool: pvrtex path
-        fmt: texture format for PVR (rgb565, argb1555, argb4444)
-        cb: codebook size for PVR ("256", "small", or int)
+        fmt: texture format for PVR (rgb565, argb1555, argb4444) or dt (AUTO)
+        vq: bool, enable VQ compression (default: True, only for PVR)
+        cb: codebook size for VQ ("256", "small", or int)
+        pad_pot: bool, auto-pad NPOT to POT via -r UP (default: False)
         mip: bool, generate mipmaps
         dither: float, dither amount
         pc_fmt: dxt1 or dxt5 for DDS
+        verbose: bool, pass -v for debug output
         workers: int, parallel workers
     """
     tool_path = kwargs.get("tool", TOOL)
@@ -140,13 +170,17 @@ if __name__ == "__main__":
     parser.add_argument("--fmt", default="pvr", choices=["pvr", "dt", "dds"],
                         help="Output format")
     parser.add_argument("--tex-fmt", default="rgb565",
-                        choices=["rgb565", "argb1555", "argb4444"],
-                        help="Texture format (PVR only)")
+                        choices=["rgb565", "argb1555", "argb4444", "AUTO"],
+                        help="Texture format (PVR: rgb565/argb1555/argb4444, DT: AUTO)")
+    parser.add_argument("--no-vq", action="store_true", help="Disable VQ compression")
     parser.add_argument("--cb", default="256", help="Codebook size")
+    parser.add_argument("--pad-pot", action="store_true",
+                        help="Auto-pad NPOT to POT with -r UP")
     parser.add_argument("--no-mip", action="store_true", help="Disable mipmaps")
     parser.add_argument("--dither", type=float, default=0.0, help="Dither amount")
     parser.add_argument("--pc-fmt", default="dxt1", choices=["dxt1", "dxt5"],
                         help="DDS format (DDS only)")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
     parser.add_argument("--jobs", "-j", type=int, default=None, help="Workers")
     args = parser.parse_args()
 
@@ -155,9 +189,12 @@ if __name__ == "__main__":
         args.fmt,
         tool=TOOL,
         fmt=args.tex_fmt,
+        vq=not args.no_vq,
         cb=args.cb,
+        pad_pot=args.pad_pot,
         mip=not args.no_mip,
         dither=args.dither,
         pc_fmt=args.pc_fmt,
+        verbose=args.verbose,
         workers=args.jobs or multiprocessing.cpu_count(),
     )

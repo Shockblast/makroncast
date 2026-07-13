@@ -220,6 +220,79 @@ def _dxt_fmt_for_dir(path: str) -> str:
     return "dxt1"
 
 
+def _vq_for_dir(path: str) -> bool:
+    """Return whether VQ should be enabled for this subdirectory."""
+    dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
+    key = f"TEX_VQ_{dirname.upper()}"
+    return getattr(config, key, True)
+
+
+def _is_power_of_two(n: int) -> bool:
+    return n > 0 and (n & (n - 1)) == 0
+
+
+def _png_dimensions(path: str):
+    """Read PNG dimensions without PIL."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(16)
+            return (int.from_bytes(f.read(4), "big"), int.from_bytes(f.read(4), "big"))
+    except Exception:
+        return None
+
+
+def _split_pngs_by_pot(start_dir: str):
+    """Walk directory, classify PNGs by POT/NPOT. Returns (pot_pngs, npot_pngs) as
+    lists of (root, filename)."""
+    pot = []
+    npot_list = []
+    for root, _, files in os.walk(start_dir):
+        for f in files:
+            if not f.lower().endswith(".png"):
+                continue
+            path = os.path.join(root, f)
+            dims = _png_dimensions(path)
+            if dims:
+                w, h = dims
+                if _is_power_of_two(w) and _is_power_of_two(h):
+                    pot.append((root, f))
+                else:
+                    npot_list.append((root, f))
+    return pot, npot_list
+
+
+def _convert_png_group(png_list, start_dir, output_fmt, **kw):
+    """Convert a list of (root, filename) PNGs using pvr_batch_convert.
+    
+    Since pvr_batch_convert walks the directory internally, we place a
+    marker file to include only our group. We work around this by calling
+    the low-level _convert_single for each file directly.
+    """
+    from lib.pvrconv import _convert_single
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    if not png_list:
+        return
+
+    tool = kw.get("tool", "pvrtex")
+    workers = kw.get("workers", 4)
+
+    if output_fmt != "dds" and not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
+        # Fallback to container for the whole directory (mixed POT/NPOT handled per-file there)
+        _pvr_convert_in_container(start_dir, output_fmt, kw)
+        return
+
+    print(f"  Converting {len(png_list)} PNGs to {output_fmt.upper()} ({workers} workers)...")
+
+    tasks = [(f, root, output_fmt, kw) for root, f in png_list]
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_convert_single, t): t for t in tasks}
+        for future in as_completed(futures):
+            result = future.result()
+            print(f"    {result}")
+
+
 # ── Main ──
 
 def cmd_cook_tex(flags: dict):
@@ -256,14 +329,56 @@ def cmd_cook_tex(flags: dict):
             continue
 
         if pvr:
-            print(f"[TEX] PNG→PVR ({subdir}/, fmt={tex_fmt})...")
-            _pvr_batch_convert(full, "pvr",
-                               tool=config.PVRTEX_PATH,
-                               fmt=tex_fmt,
-                               cb=config.TEX_CB,
-                               mip=mip,
-                               dither=config.TEX_DITHER,
-                               workers=jobs)
+            vq = _vq_for_dir(full)
+            pot_pngs, npot_pngs = _split_pngs_by_pot(full)
+            total = len(pot_pngs) + len(npot_pngs)
+            if total == 0:
+                continue
+            print(f"[TEX] PNG→PVR ({subdir}/, fmt={tex_fmt}, VQ={'yes' if vq else 'no'}, "
+                  f"POT={len(pot_pngs)}, NPOT={len(npot_pngs)})")
+
+            # POT + VQ → PVR con VQ
+            if pot_pngs and vq:
+                _convert_png_group(pot_pngs, full, "pvr",
+                                   tool=config.PVRTEX_PATH,
+                                   fmt=tex_fmt,
+                                   vq=True,
+                                   cb=config.TEX_CB,
+                                   mip=mip,
+                                   dither=config.TEX_DITHER,
+                                   workers=jobs,
+                                   verbose=config.TEX_CB == "small")
+            # POT + no VQ → PVR sin comprimir
+            if pot_pngs and not vq:
+                _convert_png_group(pot_pngs, full, "pvr",
+                                   tool=config.PVRTEX_PATH,
+                                   fmt=tex_fmt,
+                                   vq=False,
+                                   mip=mip,
+                                   dither=config.TEX_DITHER,
+                                   workers=jobs)
+            # NPOT + VQ → PVR con pad a POT + VQ
+            if npot_pngs and vq:
+                _convert_png_group(npot_pngs, full, "pvr",
+                                   tool=config.PVRTEX_PATH,
+                                   fmt=tex_fmt,
+                                   vq=True,
+                                   cb=config.TEX_CB,
+                                   pad_pot=True,
+                                   mip=mip,
+                                   dither=config.TEX_DITHER,
+                                   workers=jobs,
+                                   verbose=config.TEX_CB == "small")
+            # NPOT + no VQ → PVR con pad a POT (sin -c)
+            if npot_pngs and not vq:
+                _convert_png_group(npot_pngs, full, "pvr",
+                                   tool=config.PVRTEX_PATH,
+                                   fmt=tex_fmt,
+                                   vq=False,
+                                   pad_pot=True,
+                                   mip=mip,
+                                   dither=config.TEX_DITHER,
+                                   workers=jobs)
 
         if dxt:
             fmt = _dxt_fmt_for_dir(full)

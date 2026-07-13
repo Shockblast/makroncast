@@ -64,8 +64,11 @@ TEX_FMT_TEXTURES  = "rgb565"     # textures/ — WALs opacos
 TEX_FMT_UI        = "argb1555"   # pics/, sprites/ — 1-bit alpha (index 255)
 TEX_FMT_MODELS    = "rgb565"     # models/, players/, env/ — skins opacas
 
-TEX_VQ       = True          # Vector Quantization (POT only)
-TEX_CB       = "256"         # Codebook size: 1-256, or "small"
+TEX_VQ       = True          # Vector Quantization (global, deprecated: use TEX_VQ_*)
+TEX_VQ_TEXTURES = True       # textures/ — VQ activo (world textures, máximo ahorro)
+TEX_VQ_UI       = False      # pics/, sprites/ — SIN VQ (texto nítido, decisión §3.7)
+TEX_VQ_MODELS   = True       # models/, players/, env/ — VQ activo (skins)
+TEX_CB       = "small"      # Codebook size: "small" (recomendado), 1-256, o "256"
 TEX_MIP      = True          # Generate mipmaps
 TEX_DITHER   = 0.0           # Dithering amount
 TEX_PC_FMT   = ""            # "" | "dxt1" | "dxt5"
@@ -74,7 +77,7 @@ TEX_PC_FMT   = ""            # "" | "dxt1" | "dxt5"
 # 0 = auto-detect from source file.
 # 11025 | 22050 | 44100
 # Bits: 4 = ADPCM 4-bit (Dreamcast format, expanded to 16-bit on PC)
-SND_SFX_RATE    = 0      # Sample rate for SFX (0 = auto)
+SND_SFX_RATE    = 11025  # Sample rate for SFX (0 = auto)
 SND_OST_RATE    = 0      # Sample rate for OST (0 = auto)
 SND_SFX_BITS    = 4      # 4 = ADPCM 4-bit
 SND_OST_BITS    = 4      # 4 = ADPCM 4-bit
