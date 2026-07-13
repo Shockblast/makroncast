@@ -59,6 +59,7 @@ cvar_t *gl_nolerp_list;
 cvar_t *r_lerp_list;
 cvar_t *r_2D_unfiltered;
 cvar_t *r_videos_unfiltered;
+cvar_t *r_ui_atlas;
 
 extern void R_Strings(void);
 
@@ -120,6 +121,8 @@ void R_RegisterGL(void)
 	r_2D_unfiltered = ri.Cvar_Get("r_2D_unfiltered", "0", CVAR_ARCHIVE);
 	/* don't bilerp videos */
 	r_videos_unfiltered = ri.Cvar_Get("r_videos_unfiltered", "0", CVAR_ARCHIVE);
+
+	r_ui_atlas = ri.Cvar_Get("r_ui_atlas", "1", CVAR_ARCHIVE);
 
 	gl1_stereo = ri.Cvar_Get("gl1_stereo", "0", CVAR_ARCHIVE);
 	gl1_stereo_separation = ri.Cvar_Get("gl1_stereo_separation", "-0.4", CVAR_ARCHIVE);

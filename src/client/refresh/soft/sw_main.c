@@ -515,11 +515,8 @@ RE_Shutdown (void)
 	}
 
 #ifdef PLATFORM_DC
-	// Free PVR Memory
-	if (pvr_tex_ptr) {
-		pvr_mem_free(pvr_tex_ptr);
-		pvr_tex_ptr = NULL;
-	}
+	// Free PVR staging buffer (handles both malloc and pvr_mem_malloc cases)
+	Bridge_GFX_ShutdownSoftwareBuffer(pvr_tex_ptr);
 	pvr_shutdown();
 #endif
 

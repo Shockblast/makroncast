@@ -112,6 +112,7 @@ extern struct image_s* LoadM32(const char *origname, imagetype_t type, loadimage
 
 #ifdef PLATFORM_DC
 extern struct image_s* LoadPVR(const char *name, const char* namewe, imagetype_t type);
+extern struct image_s* LoadDT(const char *name, const char* namewe, imagetype_t type);
 #endif
 
 #ifdef PLATFORM_PC
@@ -137,6 +138,22 @@ extern int registration_sequence;
 
 void R_InitImages(void);
 void R_ShutdownImages(void);
+void R_InitAtlas(const char *def_path);
+image_t *R_FindImageAtlas(const char *name);
+void R_ShutdownAtlas(void);
+
+/* Atlas state (shared between r_image.c and gl1_atlas.c) */
+#define MAX_ATLAS_ENTRIES 256
+#define ATLAS_NAME_MAX 64
+typedef struct {
+	qboolean initialized;
+	int num_entries;
+	struct {
+		char name[ATLAS_NAME_MAX];
+		image_t *image;
+	} entries[MAX_ATLAS_ENTRIES];
+} atlasState_t;
+extern atlasState_t r_atlas;
 void R_InitRendererImages(void);
 void R_ShutdownRendererImages(void);
 image_t *R_FindImage(const char *name, imagetype_t type);

@@ -75,6 +75,13 @@ void     Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, f
 void *Bridge_GFX_InitSoftwareBuffer(int width, int height);
 void  Bridge_GFX_ShutdownSoftwareBuffer(void *buffer);
 
+/* VRAM Pre-Reservation (Dreamcast two-phase init) */
+#ifdef PLATFORM_DC
+void *Bridge_GFX_ReserveVRAM(size_t size);
+void  Bridge_GFX_ReleaseVRAM(void);
+void *Bridge_GFX_GetReservedVRAM(void);
+#endif
+
 /* Submission of high-level polygon lists (The Quake II way) */
 void     Bridge_GFX_DrawWorld(void *world_data);
 void     Bridge_GFX_DrawEntity(void *ent_data);

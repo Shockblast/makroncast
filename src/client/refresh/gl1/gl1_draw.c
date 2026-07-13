@@ -65,6 +65,32 @@ Draw_InitLocal(void)
 		Com_Error(ERR_FATAL, "%s: Couldn't load pics/conchars.pcx",
 			__func__);
 	}
+
+	/* Initialize UI atlas (if enabled and available) */
+	R_CheckAtlasCvar();
+
+	if (r_ui_atlas && r_ui_atlas->value)
+	{
+		R_InitAtlas("pics/ui_atlas.def");
+	}
+}
+
+/*
+==================
+R_CheckAtlasCvar
+
+Prints a message when r_ui_atlas is toggled mid-game.
+Called every frame from RDraw_GetPicSize.
+==================
+*/
+void R_CheckAtlasCvar(void)
+{
+	if (r_ui_atlas && r_ui_atlas->modified)
+	{
+		Com_Printf("r_ui_atlas changed to %s — requires vid_restart to take effect.\n",
+			   r_ui_atlas->value ? "ON" : "OFF");
+		r_ui_atlas->modified = false;
+	}
 }
 
 /*
@@ -78,6 +104,7 @@ BARS AND BOXES
 image_t *
 RDraw_FindPic(const char *name)
 {
+	R_CheckAtlasCvar();
 	return R_FindPic(name, (findimage_t)R_FindImage);
 }
 
@@ -85,6 +112,8 @@ void
 RDraw_GetPicSize(int *w, int *h, const char *pic)
 {
 	const image_t *gl;
+
+	R_CheckAtlasCvar();
 
 	gl = R_FindPic(pic, (findimage_t)R_FindImage);
 

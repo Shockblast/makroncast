@@ -977,9 +977,6 @@ done:
 qboolean
 R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
-#ifdef PLATFORM_DC
-	mipmap = false;
-#endif
 	qboolean res;
 
 	if (gl_config.npottextures)
@@ -1017,9 +1014,6 @@ R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t t
 qboolean
 R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette)
 {
-#ifdef PLATFORM_DC
-	mipmap = false;
-#endif
 	int s = width * height;
 	qboolean has_alpha = false;
 	int scaled_width = width;

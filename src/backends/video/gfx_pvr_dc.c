@@ -39,33 +39,72 @@ static int pvr_tex_w, pvr_tex_h;
 static void *pvr_tex_ptr = NULL;
 static int pvr_pages_allocated = 0;
 static qboolean gl_initialized = false;
+static void *g_reserved_vram = NULL;
+static qboolean pvr_tex_is_vram = false;
+
+/* ── VRAM Pre-Reservation (two-phase init) ── */
+
+void *Bridge_GFX_ReserveVRAM(size_t size) {
+#ifdef PLATFORM_DC
+	if (!g_reserved_vram) {
+		g_reserved_vram = pvr_mem_malloc(size);
+		if (g_reserved_vram)
+			Sys_DebugPrintf("GFX: Reserved %zu bytes PVR VRAM\n", size);
+	}
+#endif
+	return g_reserved_vram;
+}
+
+void Bridge_GFX_ReleaseVRAM(void) {
+#ifdef PLATFORM_DC
+	if (g_reserved_vram) {
+		pvr_mem_free(g_reserved_vram);
+		g_reserved_vram = NULL;
+		Sys_DebugPrintf("GFX: Released reserved PVR VRAM\n");
+	}
+#endif
+}
+
+void *Bridge_GFX_GetReservedVRAM(void) {
+	return g_reserved_vram;
+}
 
 void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
-	pvr_tex_w = 512; // Power of two
-	pvr_tex_h = 256; 
+	pvr_tex_w = 512;
+	pvr_tex_h = 256;
 	
 	if (width > 512 || height > 256) {
 		pvr_tex_w = 1024;
 		pvr_tex_h = 512;
 	}
 
-	pvr_pages_allocated = 1; // Double buffering managed by caller or bridge?
+	pvr_pages_allocated = 1;
 	
 	if (pvr_tex_ptr) free(pvr_tex_ptr);
+	pvr_tex_is_vram = false;
 	
-	// TODO: Allocate from PVR memory (via pvr_mem_malloc) to leverage SH-4 Store Queue
-	// optimization in Mem_Upload8to16. Currently blocked because GLdc's _glInitTextures()
-	// consumes all free PVR memory during glKosInitEx, leaving none for this staging buffer.
-	// Potential solutions: reserve PVR memory in SDL2 before glKosInitEx, or use ramcast to
-	// manage PVR allocations cooperatively with GLdc.
-	pvr_tex_ptr = malloc(pvr_tex_w * pvr_tex_h * 2 * pvr_pages_allocated);
+	// Try pre-reserved VRAM first (two-phase init), fallback to malloc
+	pvr_tex_ptr = Bridge_GFX_GetReservedVRAM();
+	if (pvr_tex_ptr) {
+		// Take ownership
+		g_reserved_vram = NULL;
+		pvr_tex_is_vram = true;
+		Sys_DebugPrintf("GFX: Using pre-reserved PVR VRAM for staging buffer\n");
+	} else {
+		pvr_tex_ptr = malloc(pvr_tex_w * pvr_tex_h * 2 * pvr_pages_allocated);
+	}
 	return pvr_tex_ptr;
 }
 
 void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
 	if (pvr_tex_ptr) {
-		free(pvr_tex_ptr);
+		if (pvr_tex_is_vram) {
+			pvr_mem_free(pvr_tex_ptr);
+		} else {
+			free(pvr_tex_ptr);
+		}
 		pvr_tex_ptr = NULL;
+		pvr_tex_is_vram = false;
 	}
 }
 
@@ -73,7 +112,7 @@ qboolean Bridge_GFX_Init(void) {
 	Sys_DebugPrintf("GFX: Initializing Dreamcast GLDC Backend...\n");
 	
 	// GLdc is already initialized and configured by SDL_GL_CreateContext
-	// with the correct options (autosort_enabled = GL_FALSE, internal_palette_format = GL_RGBA8).
+	// with the correct options (autosort_enabled = GL_FALSE, internal_palette_format = GL_RGBA4).
 	// Re-initializing it here by shutting it down would crash SDL2's context!
 	
 	gl_initialized = true;
@@ -83,7 +122,8 @@ qboolean Bridge_GFX_Init(void) {
 void Bridge_GFX_Shutdown(void) {
 	Sys_DebugPrintf("GFX: Shutting down GLDC Backend.\n");
 	gl_initialized = false;
-	glKosShutdown();
+	// glKosShutdown is handled by SDL_GL_DeleteContext in vid_sdl_dc.c.
+	// Calling it here would double-shutdown the PVR driver.
 }
 
 void Bridge_GFX_BeginFrame(void) {

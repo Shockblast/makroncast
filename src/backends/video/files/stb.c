@@ -588,7 +588,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 				{
 					Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
 					Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
-					image = NULL; /* .dt loading not yet implemented */
+					image = LoadDT(pvr_name, namewe, type);
 				}
 			}
 		#endif

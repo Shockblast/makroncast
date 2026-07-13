@@ -4,6 +4,7 @@
 
 #ifdef PLATFORM_DC
 extern void Bridge_Vid_DC_PreInit(void);
+#include "../bridge_gfx.h"
 #endif
 
 SDL_Window* window = NULL;
@@ -12,6 +13,11 @@ qboolean Bridge_Vid_Init(void)
 {
 #ifdef PLATFORM_DC
 	Bridge_Vid_DC_PreInit();
+	
+	// Reserve 1MB of PVR VRAM for the soft renderer staging buffer.
+	// This must happen BEFORE glKosInitEx (triggered by SDL_GL_CreateContext).
+	// GLdc will see 1MB less available VRAM and adjust its pool accordingly.
+	Bridge_GFX_ReserveVRAM(1024 * 512 * 2);
 #endif
 
 	if (!SDL_WasInit(SDL_INIT_VIDEO))

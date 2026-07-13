@@ -136,6 +136,14 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 		}
 	}
 
+/* 2. Check UI atlas for it_pic textures */
+	if (type == it_pic)
+	{
+		image = R_FindImageAtlas(lookup_name);
+		if (image)
+			return image;
+	}
+
 	/* 
 	 * Note: Each renderer must implement its own R_LoadPicBridge which 
 	 * will eventually call R_LoadImage from stb.c and perform 
@@ -298,4 +306,36 @@ image_t *R_TextureAnimation(const entity_t *currententity, const mtexinfo_t *tex
 	}
 
 	return tex->image;
+}
+
+/* ── UI Atlas Support ── */
+
+atlasState_t r_atlas;
+
+/*
+==================
+R_FindImageAtlas
+
+Looks up a texture name in the atlas and returns an image_t*
+with correct UV coords.
+==================
+*/
+image_t *R_FindImageAtlas(const char *name)
+{
+	int i;
+
+	if (!r_atlas.initialized || !name || !name[0])
+		return NULL;
+
+	for (i = 0; i < r_atlas.num_entries; i++)
+	{
+		if (!strcmp(r_atlas.entries[i].name, name))
+		{
+			r_atlas.entries[i].image->registration_sequence =
+				registration_sequence;
+			return r_atlas.entries[i].image;
+		}
+	}
+
+	return NULL;
 }

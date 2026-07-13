@@ -214,6 +214,7 @@ SOFT_REFRESH_OBJS_ := \
 
 # GL Refresh
 GL_OBJS_ := \
+	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_atlas.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_cvar.o \
 	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_draw.o \

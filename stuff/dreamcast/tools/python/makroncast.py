@@ -90,7 +90,7 @@ def _cmd_cook(args: list[str]):
     lower_case = "--lower-case" in args
 
     # Detect format flags directly (no --tex/--snd/--vid middleman)
-    tex_fmts = ("--png-conv", "--pvr", "--dxt")
+    tex_fmts = ("--png-conv", "--pvr", "--dxt", "--dt")
     snd_fmts = ("--adpcm", "--wav", "--ogg")
     vid_fmts = ("--roq",)
 
@@ -101,7 +101,7 @@ def _cmd_cook(args: list[str]):
     if is_tex:
         from assets_tex import cmd_cook_tex
         flags = {"png_conv": "--png-conv" in args,
-                 "pvr": "--pvr" in args, "dxt": "--dxt" in args}
+                 "pvr": "--pvr" in args, "dxt": "--dxt" in args, "dt": "--dt" in args}
         j = _flag_value(args, "--jobs") or _flag_value(args, "-j")
         flags["jobs"] = int(j) if j else None
         cmd_cook_tex(flags)
@@ -155,6 +155,8 @@ def _cmd_sync(args: list[str]):
         "cin": "--cin" in args,
         "png": "--png" in args,
         "dxt": "--dxt" in args,
+        "pvr": "--pvr" in args,
+        "dt": "--dt" in args,
         "adpcm": "--adpcm" in args,
         "roq": "--roq" in args,
         "core": "--core" in args,
