@@ -39,6 +39,7 @@ void Mod_Free(model_t *mod)
 {
 	if (mod->extradata)
 		Hunk_Free(mod->extradata);
+	/* lightdata is in hunk — freed on map change via Mem_ClearIsland */
 	Mem_Zero(mod, sizeof(*mod));
 }
 
@@ -172,16 +173,30 @@ void Mod_Modellist_f(void)
 		if (!mod->name[0]) continue;
 
 		switch (mod->type) {
-		case mod_brush:  tag = "B"; brush_total += size; brush_count++; break;
+		case mod_brush:
+		{
+			int lm = mod->lightdata_filelen;
+			brush_total += size + lm;
+			brush_count++;
+			if (lm > 0 && (lm > 1024 || size > 0))
+			{
+				int total_size = size + lm;
+				Com_Printf("  B %4dK : %s %s\n",
+					total_size / 1024,
+					mod->name,
+					in_use);
+			}
+			continue;
+		}
 		case mod_alias:  tag = "M"; alias_total += size; alias_count++; break;
 		case mod_sprite: tag = "S"; sprite_total += size; sprite_count++; break;
 		default:         tag = "?"; break;
 		}
 
 		if (size < 1024)
-			Com_Printf("  %s %4dB : %s %s\n", tag, size, mod->name, in_use);
+			Com_Printf("  %s %4dB : %s %s\n", tag, size,                 mod->name, in_use);
 		else if (size < 1024 * 1024)
-			Com_Printf("  %s %4dK : %s %s\n", tag, size / 1024, mod->name, in_use);
+			Com_Printf("  %s %4dK : %s %s\n", tag, size / 1024,          mod->name, in_use);
 		else
 			Com_Printf("  %s %4dM : %s %s\n", tag, size / (1024 * 1024), mod->name, in_use);
 
@@ -189,10 +204,28 @@ void Mod_Modellist_f(void)
 	}
 
 	if (brush_count)
+	{
 		Com_Printf("  BSP: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			brush_count, brush_total,
 			(float)brush_total / 1024,
 			(float)brush_total / (1024 * 1024));
+
+		/* Show downsample stats if any BSP has it */
+		for (i = 0; i < mod_numknown; i++)
+		{
+			if (mod_known[i].type == mod_brush && mod_known[i].lightdata_downsampled)
+			{
+				int orig = mod_known[i].lightdata_orig_filelen;
+				int cur = mod_known[i].lightdata_filelen;
+				int factor = mod_known[i].lightdata_downsample_factor;
+				int saved = orig - cur;
+				int pct = saved * 100 / (orig > 0 ? orig : 1);
+				Com_Printf("  Lightmap: factor %d, %.1fK -> %.1fK (saves %d%%)\n",
+					factor, orig / 1024.0, cur / 1024.0, pct);
+				break;
+			}
+		}
+	}
 	if (alias_count)
 		Com_Printf("  MD2: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			alias_count, alias_total,
@@ -214,6 +247,143 @@ void Mod_Modellist_f(void)
 /*
  * Renderer Bridges
  */
+/*
+ * Downsample lightmap data in-place after loading, to reduce RAM usage.
+ * Called from RE_BeginRegistration after Mod_ForName loads the BSP.
+ * factor: 1 = no change, 2 = half resolution, 4 = quarter resolution.
+ */
+void Mod_DownsampleLightmaps(model_t *mod, int factor)
+{
+	int i, s;
+	msurface_t *surf;
+	int total_orig = 0, total_new = 0;
+	int num_lighted = 0;
+	byte *dst, *src;
+	int smax, tmax, num_styles, per_style, ds_w, ds_h, ds_per_style;
+	int new_offset;
+	byte *new_data;
+	int *face_offsets;
+	int num_faces;
+
+	if (!mod || !mod->lightdata || factor <= 1 || mod->lightdata_downsampled)
+		return;
+
+	num_faces = mod->numsurfaces;
+	face_offsets = Z_Malloc(num_faces * sizeof(int));
+
+	/* First pass: count and measure */
+	for (i = 0; i < num_faces; i++)
+	{
+		surf = &mod->surfaces[i];
+
+		/* Skip faces without lightmaps: these use texinfo flags
+		   SKY(0x04) WARP(0x08) TRANS33(0x10) TRANS66(0x20) NODRAW(0x80) */
+		if (!surf->samples || (surf->texinfo->flags & 0xBC))
+		{
+			face_offsets[i] = -1;
+			continue;
+		}
+
+		smax = (surf->extents[0] >> 4) + 1;
+		tmax = (surf->extents[1] >> 4) + 1;
+
+		num_styles = 0;
+		for (s = 0; s < MAXLIGHTMAPS && surf->styles[s] != 255; s++)
+			num_styles++;
+		if (num_styles == 0) num_styles = 1;
+
+		per_style = smax * tmax * 3;
+		ds_w = (smax + factor - 1) / factor;
+		ds_h = (tmax + factor - 1) / factor;
+		ds_per_style = ds_w * ds_h * 3;
+
+		total_orig += per_style * num_styles;
+		total_new += ds_per_style * num_styles;
+		face_offsets[i] = total_new - ds_per_style * num_styles;
+		num_lighted++;
+	}
+
+	if (num_lighted == 0)
+	{
+		Z_Free(face_offsets);
+		return;
+	}
+
+	/* Allocate new buffer in hunk (where lightmap data normally lives) */
+	new_data = Hunk_Alloc(total_new);
+
+	/* Second pass: downsample each face */
+	new_offset = 0;
+	for (i = 0; i < num_faces; i++)
+	{
+		surf = &mod->surfaces[i];
+
+		if (face_offsets[i] < 0)
+			continue;
+
+		smax = (surf->extents[0] >> 4) + 1;
+		tmax = (surf->extents[1] >> 4) + 1;
+
+		num_styles = 0;
+		for (s = 0; s < MAXLIGHTMAPS && surf->styles[s] != 255; s++)
+			num_styles++;
+		if (num_styles == 0) num_styles = 1;
+
+		per_style = smax * tmax * 3;
+		ds_w = (smax + factor - 1) / factor;
+		ds_h = (tmax + factor - 1) / factor;
+		ds_per_style = ds_w * ds_h * 3;
+
+		for (s = 0; s < num_styles; s++)
+		{
+			int tx, ty;
+			src = surf->samples + s * per_style;
+			dst = new_data + new_offset + s * ds_per_style;
+
+			for (ty = 0; ty < ds_h; ty++)
+			{
+				for (tx = 0; tx < ds_w; tx++)
+				{
+					int src_i = (ty * factor * smax + tx * factor) * 3;
+					int dst_i = (ty * ds_w + tx) * 3;
+					dst[dst_i + 0] = src[src_i + 0];
+					dst[dst_i + 1] = src[src_i + 1];
+					dst[dst_i + 2] = src[src_i + 2];
+				}
+			}
+		}
+
+		/* Update samples pointer */
+		surf->samples = new_data + new_offset;
+
+		/* Don't change extents — the stride in R_BuildLightMap handles
+		   nearest-neighbor expansion from ds_w/ds_h to smax/tmax. */
+
+		new_offset += ds_per_style * num_styles;
+	}
+
+	/* NULL samples for skipped faces (their pointers will dangle after free) */
+	for (i = 0; i < num_faces; i++)
+	{
+		if (face_offsets[i] < 0)
+			mod->surfaces[i].samples = NULL;
+	}
+
+	/* Free old data, swap in new */
+	mod->lightdata_orig_filelen = mod->lightdata_filelen;
+	Z_Free(mod->lightdata);
+	mod->lightdata = new_data;
+	mod->lightdata_filelen = total_new;
+	mod->lightdata_downsampled = true;
+	mod->lightdata_downsample_factor = factor;
+
+	Z_Free(face_offsets);
+
+	Com_Printf("[LIGHT] Downsampled %d faces (factor %d): %d -> %d bytes (saves %d%%)\n",
+		num_lighted, factor, total_orig, total_new,
+		(total_orig - total_new) * 100 / (total_orig > 0 ? total_orig : 1));
+}
+
 void RE_BeginRegistration(const char *model)
 {
 	char fullname[MAX_QPATH];
@@ -225,9 +395,9 @@ void RE_BeginRegistration(const char *model)
 	/* Call renderer specific prep (e.g. defrag VRAM) */
 	Mod_BeginRegistrationImplementation(model);
 
-	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
-
 	flushmap = ri.Cvar_Get("flushmap", "0", 0);
+
+	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 
 	/* Only free the world model if the name changed or flushmap is requested */
 	if (mod_numknown > 0)
@@ -305,7 +475,7 @@ void Mod_GetModelMemory(size_t *brush, size_t *alias, size_t *sprite)
 		if (!mod_known[i].name[0]) continue;
 		switch (mod_known[i].type)
 		{
-		case mod_brush:  *brush  += mod_known[i].extradatasize; break;
+		case mod_brush:  *brush  += mod_known[i].extradatasize + mod_known[i].lightdata_filelen; break;
 		case mod_alias:  *alias  += mod_known[i].extradatasize; break;
 		case mod_sprite: *sprite += mod_known[i].extradatasize; break;
 		default: break;

@@ -262,8 +262,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	loadmodel->surfaces = out;
 	loadmodel->numsurfaces = count;
 
-	LM_BeginBuildingLightmaps(loadmodel);
-
+	/* First pass: set all face properties and sample pointers BEFORE
+	   building the atlas, so Mod_DownsampleLightmaps can access them. */
 	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
 	{
 		out->firstedge = LittleLong(in->firstedge);
@@ -275,78 +275,61 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 		side = LittleShort(in->side);
 
 		if (side)
-		{
 			out->flags |= SURF_PLANEBACK;
-		}
 
 		if (planenum < 0 || planenum >= loadmodel->numplanes)
-		{
-			Com_Error(ERR_DROP, "%s: Incorrect %d planenum.",
-					__func__, planenum);
-		}
+			Com_Error(ERR_DROP, "%s: Incorrect %d planenum.", __func__, planenum);
 		out->plane = loadmodel->planes + planenum;
 
 		ti = LittleShort(in->texinfo);
-
 		if ((ti < 0) || (ti >= loadmodel->numtexinfo))
-		{
-			Com_Error(ERR_DROP, "%s: bad texinfo number",
-					__func__);
-		}
-
+			Com_Error(ERR_DROP, "%s: bad texinfo number", __func__);
 		out->texinfo = loadmodel->texinfo + ti;
 
 		Mod_CalcSurfaceExtents(loadmodel, out);
 
-		/* lighting info */
 		for (i = 0; i < MAXLIGHTMAPS; i++)
-		{
 			out->styles[i] = in->styles[i];
-		}
 
 		i = LittleLong(in->lightofs);
+		out->samples = (i == -1) ? NULL : loadmodel->lightdata + i;
 
-		if (i == -1)
-		{
-			out->samples = NULL;
-		}
-		else
-		{
-			out->samples = loadmodel->lightdata + i;
-		}
-
-		/* set the drawing flags */
 		if (out->texinfo->flags & SURF_WARP)
 		{
 			out->flags |= SURF_DRAWTURB;
-
-			for (i = 0; i < 2; i++)
-			{
-				out->extents[i] = 16384;
-				out->texturemins[i] = -8192;
-			}
-
-			R_SubdivideSurface(loadmodel, out); /* cut up polygon for warps */
+			out->extents[0] = 16384; out->extents[1] = 16384;
+			out->texturemins[0] = -8192; out->texturemins[1] = -8192;
+			R_SubdivideSurface(loadmodel, out);
 		}
 
-		if (r_fixsurfsky->value)
-		{
-			if (out->texinfo->flags & SURF_SKY)
-			{
-				out->flags |= SURF_DRAWSKY;
-			}
-		}
+		if (r_fixsurfsky->value && (out->texinfo->flags & SURF_SKY))
+			out->flags |= SURF_DRAWSKY;
+	}
 
-		/* create lightmaps and polygons */
+	/* Downsample lightmaps BEFORE building the atlas
+	   (samples are set, lightdata is loaded) */
+	{
+		int factor = (int)r_lightmap_downsample->value;
+		if (factor < 0) factor = 0;
+		if (factor > 2) factor = 2;
+		if (factor > 0) factor = 1 << factor;
+		else            factor = 1;
+		Mod_DownsampleLightmaps(loadmodel, factor);
+	}
+
+	/* Second pass: build the atlas using (possibly downsampled) data */
+	in = (void *)(mod_base + l->fileofs);
+	out = loadmodel->surfaces;
+
+	LM_BeginBuildingLightmaps(loadmodel);
+
+	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
+	{
 		if (!(out->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
-		{
 			LM_CreateSurfaceLightmap(out);
-		}
 
 		if (!(out->texinfo->flags & SURF_WARP))
-		{
 			LM_BuildPolygonFromSurface(loadmodel, out);
-		}
 	}
 
 	LM_EndBuildingLightmaps();
@@ -494,12 +477,37 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 1);
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
+	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
 	Mod_LoadLighting(&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
+
+	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
+	if (!mod->lightdata)
+	{
+		char lightpath[MAX_QPATH], *dot;
+		byte *lbuf;
+		int lsize;
+
+		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
+		dot = strrchr(lightpath, '.');
+		if (dot) {
+			memcpy(dot, ".light", 7);
+			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
+			if (lsize > 0 && lbuf)
+			{
+				/* Keep .light data in managed heap (FS_LoadFile buffer).
+				   Will be freed by Mod_DownsampleLightmaps or Mod_Free. */
+				mod->lightdata = lbuf;
+				mod->lightdata_filelen = lsize;
+			}
+		}
+	}
+
 	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
 		mod_base, &header->lumps[LUMP_PLANES], 0);
 	Mod_LoadTexinfo(mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture, 0);
+
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);

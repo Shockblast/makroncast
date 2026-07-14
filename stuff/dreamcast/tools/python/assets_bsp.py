@@ -220,10 +220,98 @@ def cmd_dump_extents(args):
     print(f"  Dumped {written} faces, {skipped} skipped -> {output_path}")
 
 
+def rebuild_bsplite(orig_data, lumps):
+    """Reconstruct a BSP with LUMP_LIGHTING emptied (filelen=0)."""
+    result = bytearray()
+    result.extend(orig_data[:SIZE_BSP_HEADER])
+
+    for lump_idx in range(HEADER_LUMPS):
+        if lump_idx == LUMP_LIGHTING:
+            lumps[LUMP_LIGHTING]['fileofs'] = 0
+            lumps[LUMP_LIGHTING]['filelen'] = 0
+            continue
+        lump_data = orig_data[lumps[lump_idx]['fileofs'] :
+                              lumps[lump_idx]['fileofs'] + lumps[lump_idx]['filelen']]
+        lumps[lump_idx]['fileofs'] = len(result)
+        result.extend(lump_data)
+
+    for i in range(HEADER_LUMPS):
+        struct.pack_into('<ii', result, 8 + i * 8,
+                         lumps[i]['fileofs'], lumps[i]['filelen'])
+    return result
+
+
+def cmd_bsplite(args):
+    """Generate .bsplite + .light from .bsp files.
+    
+    If --input is given, process that single file.
+    If --dir is given, process all .bsp in that directory.
+    If neither, process all .bsp in ASSETS_DIR/maps/.
+    """
+    parser = argparse.ArgumentParser(description='Generate BSPLite + .light')
+    parser.add_argument('--input', '-i', default=None, help='Input .bsp file')
+    parser.add_argument('--dir', default=None, help='Directory with .bsp files')
+    parser.add_argument('--output-dir', '-o', default=None,
+                        help='Output directory (default: same as input/dir)')
+    parsed = parser.parse_args(args)
+
+    if parsed.input:
+        _process_bsplite(parsed.input, parsed.output_dir)
+    elif parsed.dir:
+        for entry in sorted(os.listdir(parsed.dir)):
+            if entry.lower().endswith('.bsp'):
+                _process_bsplite(os.path.join(parsed.dir, entry), parsed.output_dir)
+    else:
+        # Default: process all .bsp in ASSETS_DIR/maps/
+        maps_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "gamedata" / "assets" / "maps"
+        if maps_dir.is_dir():
+            for entry in sorted(os.listdir(str(maps_dir))):
+                if entry.lower().endswith('.bsp'):
+                    _process_bsplite(str(maps_dir / entry), None)
+        else:
+            print("Error: no input file specified and default maps dir not found.")
+            print("  Use: python3 assets_bsp.py --bsplite -i input.bsp")
+
+
+def _process_bsplite(input_path, output_dir):
+    """Process a single .bsp file: generate .bsplite + .light."""
+    input_path = resolve_bsp_path(input_path)
+    if not os.path.exists(input_path):
+        print(f"  SKIP: {input_path} not found")
+        return
+    if not input_path.lower().endswith('.bsp'):
+        print(f"  SKIP: {input_path} is not a .bsp file")
+        return
+
+    base_no_ext, _ = os.path.splitext(input_path)
+    out_dir = output_dir or os.path.dirname(input_path)
+    mapname = os.path.basename(base_no_ext)
+
+    lumps, _, lighting_raw, data = read_bsp(input_path)
+    os.makedirs(out_dir, exist_ok=True)
+
+    # Write .light (raw copy of LUMP_LIGHTING)
+    light_size = len(lighting_raw)
+    light_path = os.path.join(out_dir, mapname + '.light')
+    with open(light_path, 'wb') as f:
+        f.write(lighting_raw)
+    print(f"  Lightmap: {light_size:,} bytes -> {light_path}")
+
+    # Write .bsplite (BSP with LUMP_LIGHTING emptied)
+    bsplite_data = rebuild_bsplite(data, lumps)
+    bsplite_path = os.path.join(out_dir, mapname + '.bsplite')
+    with open(bsplite_path, 'wb') as f:
+        f.write(bsplite_data)
+    print(f"  BSPLite: {len(bsplite_data):,} bytes -> {bsplite_path}")
+
+    pct = light_size * 100.0 / len(bsplite_data) if len(bsplite_data) > 0 else 0
+    print(f"  LUMP_LIGHTING removed: {light_size:,} bytes ({pct:.0f}% of bsplite)")
+
+
 def cmd_cook_bsp(args):
     """Entry point for 'mkdc cook --bsp'."""
     if not args:
-        print("Usage: python3 assets_bsp.py --info|--extract|--dump-extents -i input.bsp")
+        print("Usage: python3 assets_bsp.py --info|--extract|--dump-extents|--bsplite -i input.bsp")
         return
     if args[0] == '--info':
         cmd_info(args[1:])
@@ -231,9 +319,11 @@ def cmd_cook_bsp(args):
         cmd_extract_lightmap(args[1:])
     elif args[0] == '--dump-extents':
         cmd_dump_extents(args[1:])
+    elif args[0] == '--bsplite':
+        cmd_bsplite(args[1:])
     else:
         print(f"Unknown command: {args[0]}")
-        print("Usage: python3 assets_bsp.py --info|--extract|--dump-extents -i input.bsp")
+        print("Usage: python3 assets_bsp.py --info|--extract|--dump-extents|--bsplite -i input.bsp")
 
 
 if __name__ == '__main__':

@@ -471,12 +471,35 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 13);
 	Mod_LoadSurfedges (mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 24);
+	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
 	Mod_LoadLighting (&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
+
+	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
+	if (!mod->lightdata)
+	{
+		char lightpath[MAX_QPATH], *dot;
+		byte *lbuf;
+		int lsize;
+
+		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
+		dot = strrchr(lightpath, '.');
+		if (dot) {
+			memcpy(dot, ".light", 7);
+			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
+			if (lsize > 0 && lbuf)
+			{
+				mod->lightdata = lbuf;
+				mod->lightdata_filelen = lsize;
+			}
+		}
+	}
+
 	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
 		mod_base, &header->lumps[LUMP_PLANES], 6);
 	Mod_LoadTexinfo (mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture_mip, 6);
+
 	Mod_LoadFaces (mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces (mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);

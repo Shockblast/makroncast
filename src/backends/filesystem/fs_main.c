@@ -862,6 +862,36 @@ FS_LoadFile(const char *path, void **buffer)
 			}
 		}
 
+		/* BSP → BSPLITE fallback: if .bsp not found, try .bsplite
+		   (BSP with empty LUMP_LIGHTING + external .light file). */
+		if (size < 0)
+		{
+			int len = strlen(path);
+			if (len > 4 && strcmp(path + len - 4, ".bsp") == 0)
+			{
+				char bsplite_path[MAX_OSPATH];
+				memcpy(bsplite_path, path, len - 4);
+				memcpy(bsplite_path + len - 4, ".bsplite", 9);
+				int new_size = FS_FOpenFile(bsplite_path, &f, false);
+
+				if (new_size > 0)
+				{
+					size = new_size;
+
+					/* Existence check: return size without loading */
+					if (buffer == NULL)
+					{
+						FS_FCloseFile(f);
+						return size;
+					}
+
+					/* Actual load: fall through to load code below.
+					 * f is still open, size is set to .bsplite file size. */
+					goto load_file;
+				}
+			}
+		}
+
 		if (size == 0)
 		{
 			/* empty file, close before exit*/
@@ -881,6 +911,8 @@ FS_LoadFile(const char *path, void **buffer)
 		FS_FCloseFile(f);
 		return size;
 	}
+
+load_file:
 
 	buf = Z_Malloc(size);
 	*buffer = buf;

@@ -35,6 +35,7 @@ cvar_t *vid_fullscreen;
 cvar_t *vid_gamma;
 cvar_t *vid_smooth;
 cvar_t *r_lockpvs;
+cvar_t *r_lightmap_downsample;
 
 void
 R_RegisterShared(void)
@@ -65,6 +66,7 @@ R_RegisterShared(void)
 	vid_gamma = ri.Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = ri.Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
 	r_lockpvs = ri.Cvar_Get("r_lockpvs", "0", 0);
+	r_lightmap_downsample = ri.Cvar_Get("r_lightmap_downsample", "0", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
 	ri.Cmd_AddCommand("screenshot", R_ScreenShot);

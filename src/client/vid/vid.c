@@ -252,6 +252,20 @@ VID_CheckChanges(void)
 		cl.refresh_prepped = false;
 		cl.force_refdef = true;
 
+		// Clear hunk island and re-load collision data to prevent memory
+		// accumulation on each vid_restart (CM_LoadMap is the only place
+		// that clears the hunk, and vid_restart doesn't go through it).
+		if (hunk_island)
+		{
+			const char *bsp_path = cl.configstrings[CS_MODELS + 1];
+			if (bsp_path[0])
+			{
+				unsigned checksum;
+				Mem_ClearIsland(hunk_island);
+				CM_LoadMap(bsp_path, false, &checksum);
+			}
+		}
+
 		// Reset input states, pump SDL events and re-grab input focus
 		Key_MarkAllUp();
 		IN_Update();

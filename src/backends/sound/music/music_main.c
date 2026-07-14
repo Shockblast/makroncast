@@ -133,12 +133,12 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 	if (cdtrack) ogg_mapcdtrack = trackNo;
 	if (trackNo < 2 || trackNo > ogg_maxfileindex || !ogg_tracks[trackNo])
 	{
-		Com_Printf("MUS: Track %d not found.\n", trackNo);
+		Com_Printf("MUSIC: Track %d not found.\n", trackNo);
 		return;
 	}
 	if (ogg_status == PLAY && ogg_curfile == trackNo) return;
 	Music_Stop();
-	Com_Printf("MUS: Playing track %d (%s)\n", trackNo, ogg_tracks[trackNo]);
+	Com_Printf("MUSIC: Playing track %d (%s)\n", trackNo, ogg_tracks[trackNo]);
 	ogg_curfile = trackNo;
 	ogg_status = PLAY;
 	Backend_Mus_Play(ogg_tracks[trackNo], true);

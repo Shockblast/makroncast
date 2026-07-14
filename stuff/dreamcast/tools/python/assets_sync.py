@@ -18,7 +18,7 @@ from assets_cfg import cmd_sync_cfg
 EXTS_Q2   = {".wal", ".pcx", ".tga", ".bsp", ".md2", ".wav", ".ogg", ".cin"}
 EXTS_WAL  = {".wal"}
 EXTS_TGA  = {".tga"}
-EXTS_BSP  = {".bsp", ".ent"}
+EXTS_BSP  = {".bsp"}
 EXTS_MD2  = {".md2"}
 EXTS_SFX  = {".wav"}
 EXTS_PCX  = {".pcx"}
@@ -218,7 +218,7 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas"))
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "bsplite", "light", "ent"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         print("  sync --help          Show full flag reference")
@@ -252,6 +252,33 @@ def cmd_sync(flags: dict):
                 _remove_from_mirror(out_dir, exts, subdirs)
             else:
                 _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+
+    # ── Yamagi entity fixes (.ent) ──
+    if flags.get("ent"):
+        exts = {".ent"}
+        subdirs = ["maps"]
+        if is_remove:
+            _remove_from_mirror(out_dir, exts, subdirs)
+        else:
+            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+
+    # ── BSPLite (BSP sin LUMP_LIGHTING) ──
+    if flags.get("bsplite"):
+        exts = {".bsplite"}
+        subdirs = ["maps"]
+        if is_remove:
+            _remove_from_mirror(out_dir, exts, subdirs)
+        else:
+            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+
+    # ── External lightmaps (.light) ──
+    if flags.get("light"):
+        exts = {".light"}
+        subdirs = ["maps"]
+        if is_remove:
+            _remove_from_mirror(out_dir, exts, subdirs)
+        else:
+            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
     # ── Atlas UI sync (converts PNG to DDS/PVR automatically) ──
     if flags.get("atlas"):

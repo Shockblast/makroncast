@@ -94,12 +94,14 @@ def _cmd_cook(args: list[str]):
     tex_fmts = ("--png-conv", "--pvr", "--dxt", "--dt")
     snd_fmts = ("--adpcm", "--wav", "--ogg")
     vid_fmts = ("--roq",)
-    bsp_fmts = ("--bsp",)
+    bsp_fmts = ("--info", "--extract", "--dump-extents")
+    bsplite_fmts = ("--bsplite",)
 
     is_tex = any(f in args for f in tex_fmts)
     is_snd = any(f in args for f in snd_fmts)
     is_vid = any(f in args for f in vid_fmts)
     is_bsp = any(f in args for f in bsp_fmts)
+    is_bsplite = any(f in args for f in bsplite_fmts)
 
     if is_atlas:
         _cmd_cook_atlas(args)
@@ -107,6 +109,10 @@ def _cmd_cook(args: list[str]):
         from assets_bsp import cmd_cook_bsp
         flags = [a for a in args if a not in bsp_fmts]
         cmd_cook_bsp(flags)
+    elif is_bsplite:
+        from assets_bsp import cmd_bsplite
+        flags = [a for a in args if a not in bsplite_fmts]
+        cmd_bsplite(flags)
     elif is_tex:
         from assets_tex import cmd_cook_tex
         flags = {"png_conv": "--png-conv" in args,
@@ -128,12 +134,13 @@ def _cmd_cook(args: list[str]):
         if name:
             flags["name"] = name
         cmd_cook_vid(flags)
-    elif not is_tex and not is_snd and not is_vid and not is_bsp and not lower_case and not is_atlas:
+    elif not is_tex and not is_snd and not is_vid and not is_bsp and not is_bsplite and not lower_case and not is_atlas:
         print("Error: cook requires a format flag (e.g. --pvr, --adpcm, --roq, --atlas, --bsp)")
         print("  cook --png-conv [--pvr] [--dxt] [--jobs N]      Textures")
         print("  cook --adpcm [--wav] [--ogg] [--jobs N]         Audio")
         print("  cook --roq [--name NAME]                        Video")
-        print("  cook --bsp [--info|--extract|--dump-extents]     BSP analysis")
+        print("  cook --bsplite -i base1                        BSPLite + external .light")
+        print("  cook --bsp [--info|--extract|--dump-extents]   BSP analysis")
         print("  cook --atlas [--atlas-size N]                   UI atlas bin-packing")
         print("  cook --lower-case                               Lowercase staging only")
         sys.exit(1)
@@ -212,6 +219,9 @@ def _cmd_sync(args: list[str]):
         "pcx": "--pcx" in args,
         "tga": "--tga" in args,
         "bsp": "--bsp" in args,
+        "ent": "--ent" in args,
+        "bsplite": "--bsplite" in args,
+        "light": "--light" in args,
         "md2": "--md2" in args,
         "wav": "--wav" in args,
         "ogg": "--ogg" in args,
@@ -251,6 +261,7 @@ def show_help():
     print("  cook --png-conv [--pvr] [--dxt] [--jobs N]   Textures")
     print("  cook --adpcm [--wav] [--ogg] [--jobs N]      Audio")
     print("  cook --roq [--name NAME]                     Video")
+    print("  cook --bsplite -i base1                        BSPLite + external .light")
     print("  cook --bsp [--info|--extract|--dump-extents]   BSP analysis")
     print("  cook --atlas [--atlas-size N]                UI atlas bin-packing")
     print("  cook --atlas --remove                        Clean atlas files from staging")
@@ -258,6 +269,9 @@ def show_help():
     print("  sync --wal|--pcx|--tga|--bsp|--md2  Game assets")
     print("  sync --wav|--ogg|--cin             Audio & video")
     print("  sync --png|--dxt|--adpcm|--roq     Converted formats")
+    print("  sync --ent                         Yamagi entity fixes (.ent)")
+    print("  sync --bsplite                     BSPLite files (.bsplite)")
+    print("  sync --light                       External .light files")
     print("  sync --atlas                        UI atlas (convert + copy)")
     print("  sync --core|--cfg|--bench          Core, configs, bench")
     print("  sync [flags] --remove              Remove instead of copy")

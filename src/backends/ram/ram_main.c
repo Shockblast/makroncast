@@ -73,7 +73,7 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 		/* PC 512 MB+ */
 		globals_size = MEM_MB(4);      // Fused static + FS cache
 		heap_size = MEM_MB(128);
-		hunk_size = MEM_MB(256);
+		hunk_size = MEM_MB(32);
 	}
 
 	/* StaticPool: fuses former GlobalPersist + SystemPool into one island.

@@ -1737,13 +1737,17 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	{
 		*checksum = last_checksum;
 
-		if (!clientload)
+		if (clientload)
 		{
-			memset(portalopen, 0, sizeof(portalopen));
-			FloodAreaConnections();
+			return &map_cmodels[0]; /* still have the right version */
 		}
 
-		return &map_cmodels[0]; /* still have the right version */
+		/* Server-side same-map reload: clear the hunk and fall through
+		   to re-parse the BSP — map_nodes/map_planes/etc. live in the
+		   hunk and would be stale if we returned early. */
+		if (hunk_island) {
+			Mem_ClearIsland(hunk_island);
+		}
 	}
 
 	/* free old stuff */

@@ -348,6 +348,8 @@ typedef struct
 	enum stereo_modes stereo_mode;
 
 	qboolean stencil;
+	qboolean multitexture_active;
+	int texenv_lastmodes[MAX_TEXTURE_UNITS];
 } glstate_t;
 
 typedef struct

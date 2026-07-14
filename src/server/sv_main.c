@@ -14,12 +14,14 @@
 // Virtual Forking: Rename original functions to allow overrides
 #define SV_Frame SV_Frame_Original
 #define SV_PrepWorldFrame SV_PrepWorldFrame_Original
+#define SV_Shutdown SV_Shutdown_Original
 
 // Include the standard Yamagi implementation
 #include "../../yquake2/src/server/sv_main.c"
 
 #undef SV_Frame
 #undef SV_PrepWorldFrame
+#undef SV_Shutdown
 
 /*
 =====================================================================
@@ -53,4 +55,14 @@ SV_PrepWorldFrame(void)
 		ent->s.event = 0;
 		ent = (edict_t *)((byte *)ent + size);
 	}
+}
+
+void
+SV_Shutdown(char *finalmsg, qboolean reconnect)
+{
+	if (hunk_island) {
+		Mem_ClearIsland(hunk_island);
+	}
+
+	SV_Shutdown_Original(finalmsg, reconnect);
 }
