@@ -218,7 +218,7 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "xbsp"))
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         print("  sync --help          Show full flag reference")
@@ -252,15 +252,6 @@ def cmd_sync(flags: dict):
                 _remove_from_mirror(out_dir, exts, subdirs)
             else:
                 _walk_and_copy(staging_dir, out_dir, exts, subdirs)
-
-    # ── XBSP (downsampled lightmaps) ──
-    if flags.get("xbsp"):
-        exts = {".xbsp"}
-        subdirs = ["maps"]
-        if is_remove:
-            _remove_from_mirror(out_dir, exts, subdirs)
-        else:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
 
     # ── Atlas UI sync (converts PNG to DDS/PVR automatically) ──
     if flags.get("atlas"):

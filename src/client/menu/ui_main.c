@@ -811,7 +811,7 @@ void VID_MenuInit(void) {
 }
 
 qboolean menu_startdemoloop(void) {
-	return false
+	return false;
 }
 
 void CleanCachedMapsList(void) {

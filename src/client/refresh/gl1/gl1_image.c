@@ -309,12 +309,10 @@ R_SelectTexture(GLenum texture)
 void
 R_TexEnv(GLenum mode)
 {
-	static int lastmodes[2] = {-1, -1};
-
-	if (mode != lastmodes[gl_state.currenttmu])
+	if (mode != gl_state.texenv_lastmodes[gl_state.currenttmu])
 	{
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, mode);
-		lastmodes[gl_state.currenttmu] = mode;
+		gl_state.texenv_lastmodes[gl_state.currenttmu] = mode;
 	}
 }
 
@@ -368,17 +366,15 @@ R_MBind(GLenum target, int texnum)
 void
 R_EnableMultitexture(qboolean enable)
 {
-	static qboolean active;
-
-	if (!gl_config.multitexture || enable == active)
+	if (!gl_config.multitexture || enable == gl_state.multitexture_active)
 	{
 		return;	// current state is the right one
 	}
 
-	active = enable;
+	gl_state.multitexture_active = enable;
 	R_SelectTexture(GL_TEXTURE1);
 
-	if (active && !r_fullbright->value)
+	if (enable && !r_fullbright->value)
 	{
 		glEnable(GL_TEXTURE_2D);
 

@@ -2101,6 +2101,17 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 		return;
 	}
 
+	// Skip if the gamedir hasn't actually changed
+	if (fs_gamedir[0] != '\0')
+	{
+		char expected[MAX_OSPATH];
+		Com_sprintf(expected, sizeof(expected), "%s/%s", fs_rawPath->path, dir);
+		if (Q_stricmp(expected, fs_gamedir) == 0)
+		{
+			return;
+		}
+	}
+
 	// We may already have specialised directories in our search
 	// path. This can happen if the server changes the mod. Let's
 	// remove them.

@@ -94,18 +94,18 @@ def _cmd_cook(args: list[str]):
     tex_fmts = ("--png-conv", "--pvr", "--dxt", "--dt")
     snd_fmts = ("--adpcm", "--wav", "--ogg")
     vid_fmts = ("--roq",)
-    xbps_fmts = ("--xbsp",)
+    bsp_fmts = ("--bsp",)
 
     is_tex = any(f in args for f in tex_fmts)
     is_snd = any(f in args for f in snd_fmts)
     is_vid = any(f in args for f in vid_fmts)
-    is_xbps = any(f in args for f in xbps_fmts)
+    is_bsp = any(f in args for f in bsp_fmts)
 
     if is_atlas:
         _cmd_cook_atlas(args)
-    elif is_xbps:
-        from cook_bsp import cmd_cook_bsp
-        flags = [a for a in args if a not in xbps_fmts]
+    elif is_bsp:
+        from assets_bsp import cmd_cook_bsp
+        flags = [a for a in args if a not in bsp_fmts]
         cmd_cook_bsp(flags)
     elif is_tex:
         from assets_tex import cmd_cook_tex
@@ -128,13 +128,12 @@ def _cmd_cook(args: list[str]):
         if name:
             flags["name"] = name
         cmd_cook_vid(flags)
-    elif not is_tex and not is_snd and not is_vid and not is_xbps and not lower_case and not is_atlas:
-        print("Error: cook requires a format flag (e.g. --pvr, --adpcm, --roq, --atlas, --xbsp)")
+    elif not is_tex and not is_snd and not is_vid and not is_bsp and not lower_case and not is_atlas:
+        print("Error: cook requires a format flag (e.g. --pvr, --adpcm, --roq, --atlas, --bsp)")
         print("  cook --png-conv [--pvr] [--dxt] [--jobs N]      Textures")
         print("  cook --adpcm [--wav] [--ogg] [--jobs N]         Audio")
         print("  cook --roq [--name NAME]                        Video")
-        print("  cook --xbsp [--factor N] [--force]              BSP lightmap slim (all maps)")
-        print("  cook --xbsp --remove                             Remove all .xbsp from assets")
+        print("  cook --bsp [--info|--extract|--dump-extents]     BSP analysis")
         print("  cook --atlas [--atlas-size N]                   UI atlas bin-packing")
         print("  cook --lower-case                               Lowercase staging only")
         sys.exit(1)
@@ -153,7 +152,7 @@ def _cmd_cook_atlas(args: list[str]):
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.normpath(os.path.join(script_dir, "..", "..", "..", ".."))
-    atlas_path = os.path.join(project_root, "tools", "lib", "atlas_pack.py")
+    atlas_path = os.path.join(project_root, "stuff", "dreamcast", "others", "atlas_pack.py")
 
     if not os.path.isfile(atlas_path):
         print(f"Error: atlas_pack.py not found at {atlas_path}")
@@ -213,7 +212,6 @@ def _cmd_sync(args: list[str]):
         "pcx": "--pcx" in args,
         "tga": "--tga" in args,
         "bsp": "--bsp" in args,
-        "xbsp": "--xbsp" in args,
         "md2": "--md2" in args,
         "wav": "--wav" in args,
         "ogg": "--ogg" in args,
@@ -253,13 +251,11 @@ def show_help():
     print("  cook --png-conv [--pvr] [--dxt] [--jobs N]   Textures")
     print("  cook --adpcm [--wav] [--ogg] [--jobs N]      Audio")
     print("  cook --roq [--name NAME]                     Video")
-    print("  cook --xbsp [--factor N] [--force]           BSP lightmap slim (all maps)")
-    print("  cook --xbsp --remove                          Remove all .xbsp from assets")
+    print("  cook --bsp [--info|--extract|--dump-extents]   BSP analysis")
     print("  cook --atlas [--atlas-size N]                UI atlas bin-packing")
     print("  cook --atlas --remove                        Clean atlas files from staging")
     print("  cook --lower-case                            Lowercase staging only")
     print("  sync --wal|--pcx|--tga|--bsp|--md2  Game assets")
-    print("  sync --xbsp                        Downsampled lightmaps (.xbsp)")
     print("  sync --wav|--ogg|--cin             Audio & video")
     print("  sync --png|--dxt|--adpcm|--roq     Converted formats")
     print("  sync --atlas                        UI atlas (convert + copy)")
