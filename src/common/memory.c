@@ -29,6 +29,7 @@
 static size_t hunk_size_at_end = 0;
 static size_t hunk_begin_used = 0;
 
+
 void *Hunk_Begin_f(size_t maxsize) {
 	if (!hunk_island) {
 		Com_Printf("Hunk_Begin: Warning, hunk_island not initialized. Creating emergency 4MB island.\n");

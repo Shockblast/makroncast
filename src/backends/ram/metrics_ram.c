@@ -107,6 +107,7 @@ void Bridge_RAM_PublishMetrics(void) {
 		size_t bsp = 0, mdl = 0, spr = 0;
 		Mod_GetModelMemory(&bsp, &mdl, &spr);
 		Metrics_SetGauge("RAM_TAG_BSP",    (double)bsp);
+		Metrics_SetGauge("RAM_TAG_Lightmap", (double)(r_worldmodel ? r_worldmodel->lightdata_filelen : 0));
 		Metrics_SetGauge("RAM_TAG_Mdl",    (double)mdl);
 		Metrics_SetGauge("RAM_TAG_Spr",    (double)spr);
 	}

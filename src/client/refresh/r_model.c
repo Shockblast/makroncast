@@ -111,6 +111,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	}
 
 	/* call the appropriate loader */
+	mod->type = mod_brush;
 	switch (LittleLong(*(unsigned *)buf))
 	{
 	case IDALIASHEADER:

@@ -1732,21 +1732,13 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 
 	map_noareas = Cvar_Get("map_noareas", "0", 0);
 
-	if (strcmp(map_name, name) == 0
-		&& (clientload || !Cvar_VariableValue("flushmap")))
+	if (strcmp(map_name, name) == 0 && (clientload || !Cvar_VariableValue("flushmap")))
 	{
 		*checksum = last_checksum;
 
 		if (clientload)
 		{
 			return &map_cmodels[0]; /* still have the right version */
-		}
-
-		/* Server-side same-map reload: clear the hunk and fall through
-		   to re-parse the BSP — map_nodes/map_planes/etc. live in the
-		   hunk and would be stale if we returned early. */
-		if (hunk_island) {
-			Mem_ClearIsland(hunk_island);
 		}
 	}
 
@@ -1773,9 +1765,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 * CRITICAL: Clear the Hunk Island for the new level.
 	 * This must be done ONCE per map, before loading any server or client data.
 	 */
-	if (hunk_island) {
-		Mem_ClearIsland(hunk_island);
-	}
+	Mem_ClearIsland(hunk_island);
 
 	length = FS_LoadFile(name, (void **)&buf);
 

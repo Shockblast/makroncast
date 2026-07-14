@@ -17,6 +17,7 @@
 #define Mod_CalcLumpHunkSize Yamagi_Mod_CalcLumpHunkSize
 #define Mod_PointInLeaf Yamagi_Mod_PointInLeaf
 #define Mod_LoadVertexes Yamagi_Mod_LoadVertexes
+#define Mod_LoadTexinfo Yamagi_Mod_LoadTexinfo
 
 #include "../../../../yquake2/src/client/refresh/files/models.c"
 
@@ -27,6 +28,7 @@
 #undef Mod_CalcLumpHunkSize
 #undef Mod_PointInLeaf
 #undef Mod_LoadVertexes
+#undef Mod_LoadTexinfo
 
 // 2. Optimized Makroncast Implementation
 
@@ -288,4 +290,42 @@ Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	// dvertex_t and mvertex_t both have float position[3] as their first members.
 	// [Makroncast Optimization] Use Store Queues for fast bulk transfer.
 	Sys_SQCopy(out, in, count * sizeof(dvertex_t));
+}
+
+/*
+=================
+Mod_LoadTexinfo
+
+Makroncast Wrapper: Calls the original Yamagi loader, then validates
+all animation chain next-pointers to prevent out-of-bounds access.
+=================
+*/
+void
+Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
+    const byte *mod_base, const lump_t *l, findimage_t find_image,
+    struct image_s *notexture, int extra)
+{
+	Yamagi_Mod_LoadTexinfo(name, texinfo, numtexinfo, mod_base, l,
+		find_image, notexture, extra);
+
+	int count = *numtexinfo;
+	mtexinfo_t *base = *texinfo;
+
+	/* Validate next pointers and recompute numframes */
+	for (int i = 0; i < count; i++)
+	{
+		ptrdiff_t off = base[i].next ? (mtexinfo_t *)base[i].next - base : 0;
+		if (off < 0 || off >= count)
+		{
+			base[i].next = NULL;
+		}
+
+		/* Recompute numframes for this entry */
+		base[i].numframes = 1;
+		mtexinfo_t *step;
+		for (step = base[i].next; step && step != &base[i]; step = step->next)
+		{
+			base[i].numframes++;
+		}
+	}
 }
