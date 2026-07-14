@@ -1438,6 +1438,7 @@ RI_Shutdown(void)
 	LM_FreeLightmapBuffers();
 	Mod_FreeAll();
 
+	R_ShutdownAtlas();
 	R_ShutdownRendererImages(); /* GL implementation */
 	R_ShutdownImages();         /* Unified manager */
 

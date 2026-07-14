@@ -223,6 +223,21 @@ para vista previa aproximada de cómo se ve en DC. En DC solo se distribuye el .
                                               con nearest-neighbor en el atlas
 ```
 
+
+### 4.5 ⚠️ ADVERTENCIA: Fases 2 y 3 son un cambio atómico
+
+Las fases **2 y 3 deben aplicarse juntas**. No tiene sentido aplicar una sin la otra:
+
+| Fases aplicadas | Resultado |
+|----------------|-----------|
+| Solo Fase 2 (cargar .xbsp) | Engine lee `smax*tmax*3` bytes de datos que miden `(smax/2)*(tmax/2)*3` → **overrun de lectura, crash garantizado** |
+| Solo Fase 3 (stride en R_BuildLightMap) | Con `.bsp` original, stride=2 salta texels → luz se ve a la mitad de resolución sin ahorrar RAM |
+| **Fase 2 + 3 juntas** | ✅ .xbsp con datos chicos, engine lee stride correcto, ahorra RAM + VRAM |
+
+El script (Fase 1) es independiente: se puede ejecutar sin las fases 2 y 3,
+y los .xbsp generados son BSPs válidos. Pero para que el engine los cargue
+correctamente se necesitan las fases 2+3 como un solo cambio atómico.
+
 ---
 
 ## 5. Fase 1: Script cook_bsp.py
@@ -298,6 +313,79 @@ def generate_xbsp(input_bsp, output_xbsp, factor=2):
     rebuild_bsp(output_xbsp, data, lumps, new_faces, new_lighting)
 ```
 
+### 5.3 Reconstrucción del BSP (`rebuild_bsp`)
+
+Esta es la función más delicada del script. Re-ensambla el archivo .xbsp
+copiando lumps no modificados byte a byte y reubicando FACES y LIGHTING:
+
+```python
+def rebuild_bsp(output_path, orig_data, lumps, new_faces, new_lighting):
+    """Reconstruye el BSP con LUMP_FACES y LUMP_LIGHTING reemplazados,
+    compactando el archivo para eliminar huecos dejados por los lumps viejos."""
+
+    # Estrategia: copiar lumps no modificados tal cual, y al final
+    # colocar los dos lumps nuevos (FACES y LIGHTING).
+    # Luego actualizar todos los fileofs/filelen en la cabecera.
+
+    result = bytearray()
+
+    # --- 1. Copiar cabecera original (la iremos parchando al final) ---
+    result.extend(orig_data[0:160])  # dheader_t
+
+    # --- 2. Copiar lumps no modificados en orden (0-5, 8-18) ---
+    #    Saltamos LUMP_FACES (6) y LUMP_LIGHTING (7) que van a ser reemplazados
+    modified = {6, 7}
+
+    for lump_idx in range(19):
+        if lump_idx in modified:
+            continue
+
+        lump_data = orig_data[lumps[lump_idx]['fileofs']:
+                              lumps[lump_idx]['fileofs'] + lumps[lump_idx]['filelen']]
+        lumps[lump_idx]['fileofs'] = len(result)  # nueva posición
+        result.extend(lump_data)
+
+    # --- 3. Escribir LUMP_FACES actualizado ---
+    lumps[6]['fileofs'] = len(result)
+    lumps[6]['filelen'] = len(new_faces)
+    result.extend(new_faces)
+
+    # --- 4. Escribir LUMP_LIGHTING downsampled ---
+    lumps[7]['fileofs'] = len(result)
+    lumps[7]['filelen'] = len(new_lighting)
+    result.extend(new_lighting)
+
+    # --- 5. Parchar cabecera con los nuevos offsets ---
+    for i in range(19):
+        # lump_t: int fileofs, int filelen (8 bytes cada uno)
+        struct.pack_into('<ii', result, 8 + i * 8,
+                         lumps[i]['fileofs'], lumps[i]['filelen'])
+
+    # --- 6. Escribir archivo ---
+    with open(output_path, 'wb') as f:
+        f.write(result)
+```
+
+El orden de los lumps en el archivo final es:
+
+```
+[Cabecera 160B]
+[Lump 0: Entities]       (sin cambios)
+[Lump 1: Planes]         (sin cambios)
+[Lump 2: Vertexes]       (sin cambios)
+...
+[Lump 5: Texinfo]        (sin cambios)
+[Lump 6: FACES]          (¡NUEVO! lightofs actualizados)
+[Lump 7: LIGHTING]       (¡NUEVO! datos downsampled)
+[Lump 8: Leafs]          (sin cambios)
+...
+[Lump 18: Areaportals]   (sin cambios)
+```
+
+Nota: no es necesario preservar el orden numérico de lumps en el archivo,
+pero hacerlo facilita el debugging con herramientas como `bspinfo`.
+```
+
 ### 5.3 Box Filter
 
 ```python
@@ -326,47 +414,119 @@ def box_filter_downsample(rgb24_data, src_w, src_h, factor=2):
     return result
 ```
 
-### 5.4 Obtención de lightmap size por face
+### 5.4 Obtención de lightmap size por face — fórmula directa (UV projection)
 
-`dface_t` no almacena extents. Hay que calcularlos desde la geometría:
+El tamaño de cada lightmap se calcula proyectando los vértices de la face al
+espacio de textura usando `bsp_texinfo`, y aplicando la fórmula del grid de 16
+unidades. Esto está documentado en el [BSP spec de Max McGuire](../BSP.spec.md#lightmap-lump)
+y confirmado en la práctica por [GLToy (blogspot.txt)](../blogspot.txt) que
+implementa el mismo cálculo y advierte que en algunos mapas el tamaño puede
+exceder 16x16 (el máximo teórico del compilador).
+
+**Edge case importante:** aunque el compilador BSP (qrad) busca que las lightmaps
+no superen 16×16, en la práctica algunas faces pueden tener lightmaps más grandes
+(especialmente con texturas aplicadas en ángulos no alineados). El script debe
+manejar tamaños arbitrarios sin asumir 16×16 como tope.
 
 ```python
-def calc_lightmap_size(data, lumps, face_idx, face):
-    """Calcula smax, tmax para una face reconstruyendo extents desde geometría."""
-    v_lump = lumps[2]   # dvertex_t (12 bytes: float[3])
-    e_lump = lumps[11]  # dedge_t (4 bytes: ushort[2])
-    se_lump = lumps[12] # int[] — surfedges
-    ti_lump = lumps[5]  # texinfo_t (40 bytes)
+def calc_lightmap_size(data, lumps, face):
+    """Calcula smax, tmax para una face usando UV projection (BSP spec).
 
-    texinfo_idx = face[4]
-    vecs = struct.unpack('<8f', data[ti_lump['fileofs'] + texinfo_idx * 40 :
-                                     ti_lump['fileofs'] + texinfo_idx * 40 + 32])
+    Fórmula (sección Lightmap Lump):
+      lightmap_w = ceil(max_u / 16) - floor(min_u / 16) + 1
+      lightmap_h = ceil(max_v / 16) - floor(min_v / 16) + 1
 
-    min_s = min_t = float('inf')
-    max_s = max_t = float('-inf')
+    donde u, v se derivan del texinfo:
+      u = vx * u_axis.x + vy * u_axis.y + vz * u_axis.z + u_offset
+      v = vx * v_axis.x + vy * v_axis.y + vz * v_axis.z + v_offset
+    """
+    from math import ceil, floor
+
+    # Leer texinfo de la face (lump 5: bsp_texinfo = 76 bytes c/u)
+    ti_lump  = lumps[5]
+    ti_idx   = face[4]          # face.texture_info
+    ti_off   = ti_lump['fileofs'] + ti_idx * 76
+    # texinfo layout: u_axis(12) + u_off(4) + v_axis(12) + v_off(4) + ... = 76
+    ux, uy, uz, uo, vx, vy, vz, vo = struct.unpack('<8f', data[ti_off:ti_off+32])
+
+    # Leer vértices via surfedges + edges (lumps 12 y 11)
+    se_lump = lumps[12]   # int32[]
+    e_lump  = lumps[11]   # dedge_t: uint16[2]
+    v_lump  = lumps[2]    # dvertex_t: float[3]
 
     firstedge, numedges = face[2], face[3]
 
+    min_u = float('inf')
+    max_u = float('-inf')
+    min_v = float('inf')
+    max_v = float('-inf')
+
     for i in range(numedges):
         se_off = se_lump['fileofs'] + (firstedge + i) * 4
-        se_idx = struct.unpack('<i', data[se_off : se_off + 4])[0]
-        vert_idx = struct.unpack('<H', data[e_lump['fileofs'] +
-            (se_idx * 4 if se_idx >= 0 else (-se_idx) * 4 + 2) : ...])[0]
+        se_idx = struct.unpack('<i', data[se_off:se_off+4])[0]
+
+        e_abs  = abs(se_idx)
+        e_off  = e_lump['fileofs'] + e_abs * 4
+        v0, v1 = struct.unpack('<HH', data[e_off:e_off+4])
+        vert_idx = v0 if se_idx >= 0 else v1  # winding
 
         v_off = v_lump['fileofs'] + vert_idx * 12
-        v = struct.unpack('<fff', data[v_off : v_off + 12])
+        vx_, vy_, vz_ = struct.unpack('<fff', data[v_off:v_off+12])
 
-        s = v[0]*vecs[0] + v[1]*vecs[1] + v[2]*vecs[2] + vecs[3]
-        t = v[0]*vecs[4] + v[1]*vecs[5] + v[2]*vecs[6] + vecs[7]
-        min_s, max_s = min(min_s, s), max(max_s, s)
-        min_t, max_t = min(min_t, t), max(max_t, t)
+        u = vx_ * ux + vy_ * uy + vz_ * uz + uo
+        v = vx_ * vx + vy_ * vy + vz_ * vz + vo
 
-    ext_s = int((max_s - min_s + 15) // 16 * 16)
-    ext_t = int((max_t - min_t + 15) // 16 * 16)
-    return (ext_s >> 4) + 1, (ext_t >> 4) + 1
+        if u < min_u: min_u = u
+        if u > max_u: max_u = u
+        if v < min_v: min_v = v
+        if v > max_v: max_v = v
+
+    smax = int(ceil(max_u / 16.0) - floor(min_u / 16.0) + 1)
+    tmax = int(ceil(max_v / 16.0) - floor(min_v / 16.0) + 1)
+    return smax, tmax
 ```
 
-### 5.5 Interfaz CLI
+### 5.6 Incremental build: no regenerar si .xbsp está al día
+
+Para builds iterativos (test → modificar mapa → rebuild), el script debe
+saltar archivos que ya están procesados si el .xbsp es más nuevo que el .bsp:
+
+```python
+def needs_rebuild(bsp_path, xbsp_path):
+    """Devuelve True si el .xbsp debe regenerarse."""
+    if not os.path.exists(xbsp_path):
+        return True
+    bsp_mtime = os.path.getmtime(bsp_path)
+    xbsp_mtime = os.path.getmtime(xbsp_path)
+    return xbsp_mtime < bsp_mtime  # .xbsp es más viejo que .bsp
+```
+
+En la CLI:
+
+```bash
+./mkdc cook --bsp --dir staging/maps/   # salta .xbps que ya están al día
+./mkdc cook --bsp --dir staging/maps/ --force  # regenera todos
+```
+
+### 5.7 Nota sobre múltiples estilos de lightmap
+
+Quake 2 soporta hasta 4 estilos de luz por face (style-based animation como
+luces parpadeantes). Cada estilo es una lightmap independiente del mismo
+tamaño `smax × tmax`. En el BSP están empaquetadas contiguas:
+
+```
+lightofs → [style0: RGB...] [style1: RGB...] [style2: RGB...] [style3: RGB...]
+```
+
+El script downsamplea **cada estilo individualmente** y los empaqueta en el
+mismo orden. El engine parcheado (Fase 3) avanza entre estilos usando
+`size_read * 3` bytes en vez de `size * 3`.
+
+**Condición crítica:** el script y el engine deben usar el mismo `smax_read/tmax_read`.
+Si el script downsamplea con factor 2 y el engine lee con stride 2, funciona.
+Si hay discrepancia → corrupción.
+
+### 5.8 Interfaz CLI
 
 ```bash
 # Generar .xbsp para un solo mapa (factor 2 = lightmap a ½ res)
@@ -387,83 +547,106 @@ def calc_lightmap_size(data, lumps, face_idx, face):
 
 ---
 
-## 6. Fase 2: Engine — Carga de .xbsp
+## 6. Engine: Cambio combinado (Fases 2 + 3)
 
-### 6.1 Punto de inyección
+⚠️ **ATÓMICO**: Estos dos cambios deben aplicarse juntos.
+Ver sección 4.5.
 
-En `src/client/refresh/r_model.c:228`:
+### 6.1 Fase 2: Carga de .xbsp con fallback a .bsp
 
+**Archivo:** `src/client/refresh/r_model.c` (o donde esté `Mod_BeginRegistration`)
+
+**Punto de inyección** (línea 228 actual):
 ```c
 Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 ```
 
-### 6.2 Cambio
-
+**Código reemplazado:**
 ```c
-// maps.c  (dentro de Mod_BeginRegistration o Mod_ForName)
-char xbspname[MAX_QPATH];
-Com_sprintf(xbspname, sizeof(xbspname), "maps/%s.xbsp", model);
+// Intentar .xbsp primero (lightmaps optimizadas para DC/PC)
+// Nota: NO usar FS_LoadFile(name, NULL) para verificar existencia porque
+// algunas implementaciones intentan escribir en NULL y crashean.
+// En su lugar, usar FS_FOpenFile (si existe) o intentar FS_LoadFile directo.
+{
+    char xbspname[MAX_QPATH];
+    Com_sprintf(xbspname, sizeof(xbspname), "maps/%s.xbsp", model);
 
-// Intentar .xbsp primero (lightmaps optimizadas)
-if (FS_LoadFile(xbspname, NULL) != -1)  // ¿existe?
-    Com_sprintf(fullname, sizeof(fullname), "maps/%s.xbsp", model);
-else
-    Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
+    // FS_LoadFile devuelve -1 si el archivo no existe,
+    // o el tamaño si existe (cargándolo a la vez si passamos buffer!=NULL).
+    // Para solo verificar existencia sin cargar: intentar abrir con FS_FOpenFile.
+    int xbsp_found = FS_FOpenFile(xbspname, NULL);  // > 0 si existe, -1 si no
+
+    if (xbsp_found != -1) {
+        Com_sprintf(fullname, sizeof(fullname), "maps/%s.xbsp", model);
+    }
+}
 ```
 
-`FS_LoadFile` con `NULL` como segundo parámetro solo verifica existencia
-sin cargar el archivo a memoria.
+**Comportamiento resultante:**
 
-### 6.3 Comportamiento resultante
-
-| Escenario | .xbsp presente | .bsp presente | Archivo cargado |
-|-----------|----------------|---------------|-----------------|
+| Escenario | `.xbsp` presente | `.bsp` presente | Archivo cargado |
+|-----------|----------------|-----------------|-----------------|
 | PC dev | Sí | Sí | `.xbsp` (vista previa DC) |
 | PC dev | No | Sí | `.bsp` (calidad completa) |
-| DC build | Sí | No | `.xbsp` (ligero) |
-| DC build | No | Sí | `.bsp` (original, para debug) |
+| DC build | Sí | No (o sí) | `.xbsp` (ligero) |
+| DC build | No | Sí | `.bsp` (original, debug) |
 
 **Ambos son BSP IBSP v38 perfectamente válidos.** El engine los carga exactamente igual.
 
----
+### 6.2 Fase 3: R_BuildLightMap con stride
 
-## 7. Fase 3: Engine — R_BuildLightMap con stride
+**Archivos:** `src/client/refresh/gl1/gl1_light.c` y `src/client/refresh/soft/sw_light.c`
 
-### 7.1 El problema
+**Problema:** `R_BuildLightMap` lee `smax * tmax * 3` bytes del BSP.
+En `.xbsp` los datos son más chicos (ej: 8×8 en vez de 16×16).
+Hay que leer menos bytes y expandir al tamaño del atlas con nearest-neighbor.
 
-`R_BuildLightMap` en `gl1_light.c` lee `smax * tmax * 3` bytes del BSP.
-En el `.xbsp` los datos son más chicos (ej: 8×8 en vez de 16×16).
-Hay que leer menos bytes y expandir al tamaño del atlas.
+**Solución — detección por extensión del archivo cargado:**
 
-### 7.2 La solución
+En lugar de `#ifdef PLATFORM_DC` (que no funcionaría en PC con .xbsp),
+se detecta dinámicamente si el archivo cargado es `.xbsp`:
 
-Añadir un factor de escala global (cvar o define para DC):
+```c
+// Al inicio de la carga del modelo, guardar si es .xbsp
+// (esto se hace en Mod_LoadFaces o Mod_ForName)
+loadmodel->is_xbsp = (strstr(name, ".xbsp") != NULL);
+```
+
+Luego en `R_BuildLightMap`:
 
 ```c
 // gl1_light.c — R_BuildLightMap
 
-int lm_scale = 2;  // 1 = normal, 2 = half, 4 = quarter
-                    // En DC: fijo a 2. En PC: según cvar o 1.
+// factor de escala: 1 para .bsp original, 2 para .xbsp
+int lm_scale = 1;
+if (r_worldmodel && r_worldmodel->is_xbsp) {
+    lm_scale = 2;
+} else if (surf && surf->texinfo && surf->texinfo->image &&
+           strstr(surf->texinfo->image->name, ".xbsp")) {
+    lm_scale = 2;  // fallback por nombre de textura
+}
 
 smax = (surf->extents[0] >> 4) + 1;
 tmax = (surf->extents[1] >> 4) + 1;
 
+// Tamaño real de los datos en el .xbsp
 int smax_read = (smax + lm_scale - 1) / lm_scale;
 int tmax_read = (tmax + lm_scale - 1) / lm_scale;
 int size_read = smax_read * tmax_read;
 
-// ... (cálculo de scale desde lightstyles, igual que antes) ...
+// lightmap apunta a surf->samples (dentro de LUMP_LIGHTING)
+// size_read es la cantidad REAL de texels disponibles
 
-// Leer la lightmap downsampled del BSP
 if (lm_scale == 1) {
-    // Path original: leer uno a uno
+    // PATH ORIGINAL: sin cambios, un texel por iteración
     for (i = 0; i < size; i++, bl += 3) {
         bl[0] = lightmap[i * 3 + 0];
         bl[1] = lightmap[i * 3 + 1];
         bl[2] = lightmap[i * 3 + 2];
     }
 } else {
-    // Path downsampled: leer size_read texels y expandir con nearest-neighbor
+    // PATH XBSP: leer size_read texels, expandir con nearest-neighbor
+    // para llenar size texels en el atlas
     for (ty = 0; ty < tmax; ty++) {
         for (tx = 0; tx < smax; tx++) {
             int src_x = tx / lm_scale;
@@ -476,41 +659,37 @@ if (lm_scale == 1) {
         }
     }
 }
-```
 
-### 7.3 Misma lógica para Software Renderer
-
-En `sw_light.c`:
-
-```c
-// sw_light.c — R_BuildLightMap (software)
-
-int lm_scale = 2;
-
-if (lm_scale == 1) {
-    // Path original
-    for (i = 0; i < size; i++, lightmap += 3) {
-        *lightmap++ = ...; // lógica existente
-    }
-} else {
-    // Path downsampled con nearest-neighbor expand
-    // Misma estructura que GL1
+// Para estilos múltiples: avanzar lightmap por size_read * 3 bytes,
+// NO por size * 3 (que es lo que hace el código original).
+// Esto es crítico: cada estilo subsiguiente debe empezar donde terminó
+// el anterior en el .xbsp, no en el .bsp.
+// En el path xbsp, lightmap += size_read * 3; (se salta los datos reales)
+// En el path original, lightmap += size * 3; (sin cambio)
+if (lm_scale > 1) {
+    // Ajustar para el siguiente estilo (maps loop)
+    // La variable lightmap se usa en el loop de maps (múltiples estilos).
+    // En el código original, lightmap += size * 3 avanza al siguiente estilo.
+    // Con .xbsp, debe avanzar size_read * 3.
+    // Esto se maneja reemplazando el lightmap += size * 3 post-loop
+    // con: lightmap += (lm_scale > 1 ? size_read : size) * 3;
 }
 ```
 
-### 7.4 ¿Cvar o fixed?
+#### 6.2.1 Software Renderer
 
-Para simplificar:
+La `R_BuildLightMap` del software renderer (`sw_light.c`) tiene una firma
+diferente: recibe `drawsurf_t*` (no `msurface_t*`), y lee los lightmap samples
+directamente del drawsurf. La lógica de stride para expandir nearest-neighbor
+es la misma, pero hay que adaptarla a la estructura de `drawsurf_t`.
 
-| Plataforma | lm_scale | Cómo se define |
-|------------|----------|----------------|
-| Dreamcast | **2** (fijo) | `#ifdef PLATFORM_DC #define LM_SCALE 2` |
-| PC con .xbsp | **2** (desde script) | Se puede hardcodear o leer del nombre del archivo |
-| PC normal | **1** | `.bsp` original sin .xbsp presente |
+**El soft renderer es compatible con .xbsp** siempre que:
+1. `drawsurf->samples` apunte correctamente a los datos downsampled
+2. `drawsurf->smax` / `drawsurf->tmax` se usen como base para stride
+3. La expansión nearest-neighbor se aplique en el mismo bucle
 
-**No necesita cvar.** Si el engine cargó un `.xbsp`, el factor de escala se sabe
-porque el script siempre usa el mismo factor (2). Se puede dejar fijo o detectar
-por extensión.
+Si la implementación en soft es demasiado compleja, se puede dejar como
+**GL1-only** inicialmente y documentar el soft como no compatible con .xbsp.
 
 ---
 
@@ -601,6 +780,14 @@ Integrado en el dispatcher de `mkdc` como `cmd_cook_bsp`.
 | `src/client/refresh/soft/sw_light.c` | 233-270 | `R_BuildLightMap` software (Fase 3) |
 | `src/client/refresh/gl1/gl1_model.c` | 299-315 | `Mod_LoadFaces` — asigna `surf->samples` |
 
+### Especificaciones BSP
+
+| Archivo | Contenido |
+|---------|-----------|
+| `BSP.spec.md` (raíz) | BSP spec de Max McGuire (flipcode 2000): structs, tamaños, UV projection, lightmap size |
+| `blogspot.txt` (raíz) | Post de GLToy: implementación práctica del loader, edge cases en lightmap size (>16×16), UV adjustment con half-texel (+8) |
+| `yquake2/src/common/header/files.h:232-421` | Implementación de referencia en C (`dheader_t`, `dface_t`, `texinfo_t`) |
+
 ### Documentos relacionados
 
 | Archivo | Contenido |
@@ -611,7 +798,20 @@ Integrado en el dispatcher de `mkdc` como `cmd_cook_bsp`.
 
 ---
 
-## Apéndice A: Verificación
+## Apéndice A: Implementación paso a paso (orden recomendado)
+
+1. **Script primero**: implementar `cook_bsp.py` y generar .xbsp de prueba
+2. **Verificar .xbsp** con `bspinfo` o similar: cabecera IBSP v38, lightofs válidos, tamaños coherentes
+3. **Fase 2 en engine**: parche de carga de .xbsp en `r_model.c`
+4. **Fase 3 en engine GL1**: stride en `gl1_light.c`
+5. **Probar en PC**: que cargue .xbsp, que las luces se vean bien (nearest-neighbor visible?),
+   que sin .xbsp cargue .bsp original sin cambios
+6. **Fase 3 en engine Soft** (si aplica): stride en `sw_light.c`
+7. **Probar en DC**: .xbsp en CDI, que cargue y renderice en GLdc
+
+No intentar el paso 6 hasta que el paso 5 funcione en PC GL1.
+
+## Apéndice B: Verificación
 
 - [ ] Script genera `.xbsp` con cabecera IBSP v38 válida
 - [ ] `lightofs` en todas las faces apuntan dentro del nuevo `LUMP_LIGHTING`
@@ -621,16 +821,16 @@ Integrado en el dispatcher de `mkdc` como `cmd_cook_bsp`.
 - [ ] Sin `.xbsp`, el engine carga `.bsp` original sin cambios
 - [ ] CDI con solo `.xbsp` arranca y carga mapas
 
-## Apéndice B: Optimizaciones futuras (Post-MVP)
+## Apéndice C: Optimizaciones futuras (Post-MVP)
 
-### B.1 Paletización de lightmaps
+### C.1 Paletización de lightmaps
 RGB24 → 8-bit paleta (1 byte/pixel + LUT 256 colores). Requiere `r_palettedtexture 1`
 en engine y GLdc (`GL_SHARED_TEXTURE_PALETTE_8_KOS`). Ahorro adicional ~66%.
 
-### B.2 Cuantización de color
+### C.2 Cuantización de color
 RGB24 → RGB565 (2 bytes/pixel). Menos calidad, más ahorro. Útil si no se usa paletización.
 
-### B.3 Compresión VQ por plataforma
+### C.3 Compresión VQ por plataforma
 ```bash
 ./mkdc cook --bsp dc          # lightmaps → PVR VQ (GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS)
 ./mkdc cook --bsp pc          # lightmaps → DDS DXT (BC1/BC3)
@@ -638,6 +838,6 @@ RGB24 → RGB565 (2 bytes/pixel). Menos calidad, más ahorro. Útil si no se usa
 ⏳ Pendiente. Requiere modificar `Mod_LoadLighting` y `R_BuildLightMap` para
 detectar formato comprimido. Rompe compatibilidad con Software Renderer.
 
-### B.4 Detección automática de factor
+### C.4 Detección automática de factor
 Script que mida RAM disponible y elija el factor. No esencial para pre-bakeado offline
 (se generan .xbsp con factor fijo).

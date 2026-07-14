@@ -810,8 +810,8 @@ void VID_MenuInit(void) {
 	}
 }
 
-void menu_startdemoloop(void) {
-	// Stub
+qboolean menu_startdemoloop(void) {
+	return false
 }
 
 void CleanCachedMapsList(void) {

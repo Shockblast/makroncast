@@ -75,6 +75,7 @@ void Palette_Init(void)
 	}
 	
 	/* Initialize format caches with a default gamma of 1.0f and 1.0f overbright */
+	pal_custom_active = false;
 	Palette_UpdateGamma(1.0f, 1.0f);
 }
 

@@ -245,6 +245,9 @@ VID_CheckChanges(void)
 		VID_Shutdown();
 		VID_Init();
 
+		// Reset cinematic palette state after renderer restart
+		cl.cinematicpalette_active = false;
+
 		// Notify client that a re-prep is required for the new renderer instance
 		cl.refresh_prepped = false;
 		cl.force_refdef = true;

@@ -56,7 +56,6 @@ void R_InitAtlas(const char *def_path)
 	char dir[MAX_QPATH];
 	int atlas_w, atlas_h;
 	int line_count;
-	char pvr_path[ATLAS_PVR_PATH_MAX];
 	int texnum;
 
 	if (r_atlas.initialized)
