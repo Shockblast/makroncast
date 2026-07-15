@@ -19,7 +19,6 @@ EXTS_Q2   = {".wal", ".pcx", ".tga", ".bsp", ".md2", ".wav", ".ogg", ".cin"}
 EXTS_WAL  = {".wal"}
 EXTS_TGA  = {".tga"}
 EXTS_BSP  = {".bsp"}
-EXTS_MD2  = {".md2"}
 EXTS_SFX  = {".wav"}
 EXTS_PCX  = {".pcx"}
 EXTS_OGG  = {".ogg"}
@@ -29,6 +28,7 @@ EXTS_DDS  = {".dds"}
 EXTS_PVR  = {".pvr"}
 EXTS_DT   = {".dt"}
 EXTS_MD2  = {".md2"}
+EXTS_MD2LITE = {".md2lite"}
 EXTS_ADPCM = {".adpcm"}
 EXTS_ROQ  = {".roq"}
 EXTS_CFG  = {".cfg", ".menu", ".lst"}
@@ -68,6 +68,8 @@ def _ext_set_for_flags(flags: dict) -> set:
         exts |= EXTS_ROQ
     if flags.get("md2"):
         exts |= EXTS_MD2
+    if flags.get("md2lite"):
+        exts |= EXTS_MD2LITE
     if flags.get("bsp"):
         exts |= EXTS_BSP
     return exts
@@ -203,7 +205,7 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
 
 # ── Format flag groups (used by cmd_sync) ──
 
-TEX_FORMATS = ("wal", "pcx", "tga", "bsp", "md2", "png", "dxt", "pvr", "dt", "q2")
+TEX_FORMATS = ("wal", "pcx", "tga", "bsp", "md2", "md2lite", "png", "dxt", "pvr", "dt", "q2")
 SND_FORMATS = ("wav", "ogg", "adpcm", "q2")
 VID_FORMATS = ("cin", "roq", "q2")
 ALL_FORMATS = TEX_FORMATS + SND_FORMATS + VID_FORMATS
@@ -386,6 +388,7 @@ def main():
     parser.add_argument("--tga", action="store_true", help="Copy/remove .tga skies")
     parser.add_argument("--bsp", action="store_true", help="Copy/remove .bsp maps + .ent fixes")
     parser.add_argument("--md2", action="store_true", help="Copy/remove .md2 models")
+    parser.add_argument("--md2lite", action="store_true", help="Copy/remove .md2 models (md2lite)")
     parser.add_argument("--wav", action="store_true", help="Copy/remove .wav SFX")
     parser.add_argument("--ogg", action="store_true", help="Copy/remove .ogg OST")
     parser.add_argument("--cin", action="store_true", help="Copy/remove .cin videos")

@@ -100,8 +100,21 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
-	/* load the file */
-	modfilelen = ri.FS_LoadFile(mod->name, (void **)&buf);
+	/* load the file — prefer .md2lite over .md2 (original may be in PAK) */
+	buf = NULL;
+	{
+		char *dot = strrchr(mod->name, '.');
+		if (dot && !strcmp(dot, ".md2"))
+		{
+			char lite_name[MAX_QPATH];
+			Q_strlcpy(lite_name, mod->name, sizeof(lite_name));
+			memcpy(strrchr(lite_name, '.'), ".md2lite", 9);
+			modfilelen = ri.FS_LoadFile(lite_name, (void **)&buf);
+		}
+	}
+	if (!buf)
+		modfilelen = ri.FS_LoadFile(mod->name, (void **)&buf);
+
 	if (!buf)
 	{
 		if (crash)
@@ -112,12 +125,16 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	/* call the appropriate loader */
 	mod->type = mod_brush;
+	mod->anim_speed_scale = 1;
 	switch (LittleLong(*(unsigned *)buf))
 	{
 	case IDALIASHEADER:
+	case IDMD2LITE_HEADER:
 		mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
 			mod->mins, mod->maxs, (struct image_s **)mod->skins,
 			(findimage_t)R_FindImage, &(mod->type));
+		if (LittleLong(*(unsigned *)buf) == IDMD2LITE_HEADER)
+			mod->anim_speed_scale = 2;
 		break;
 	case IDSPRITEHEADER:
 		mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,

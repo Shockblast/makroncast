@@ -48,7 +48,7 @@ WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
 	-DIOAPI_NO_64
 
-WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
+WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=V_AddEntity
 
 # Common Jobs
 COMMON_OBJS_ := \
@@ -134,7 +134,7 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(YQUAKE2_SRC)/client/cl_download.o \
 	$(YQUAKE2_SRC)/client/cl_effects.o \
-	$(YQUAKE2_SRC)/client/cl_entities.o \
+	$(MAKRONCAST_SRC)/client/cl_entities.o \
 	$(YQUAKE2_SRC)/client/cl_image.o \
 	$(MAKRONCAST_SRC)/client/cl_input.o \
 	$(YQUAKE2_SRC)/client/cl_inventory.o \

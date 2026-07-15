@@ -245,16 +245,20 @@ def cmd_build(args: list[str]):
 
     # Import here to avoid circular imports at module level
     from assets_tex import cmd_cook_tex
+    from assets_md2 import cmd_cook_md2lite
     from assets_sync import cmd_sync
     from assets_cdi import cmd_cdi
 
     # 3. Cook Dreamcast textures (PNG → PVR)
     cmd_cook_tex({"png_conv": True, "pvr": True, "dxt": False, "jobs": None})
 
+    # 3b. Cook MD2 Lite
+    cmd_cook_md2lite([])
+
     # 4. Sync all assets to mirror
     cmd_sync({"type": flags["type"],
               "lowercase": True, "q2": True,
-              "wal": False, "pcx": False, "tga": False, "bsp": True, "md2": True,
+              "wal": False, "pcx": False, "tga": False, "bsp": True, "md2": True, "md2lite": True,
               "wav": True, "ogg": True, "cin": True,
               "png": False, "dxt": False, "pvr": True, "dt": False,
               "adpcm": True, "roq": True,

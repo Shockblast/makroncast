@@ -255,33 +255,56 @@ def cmd_bsplite(args):
                         help='Output directory (default: same as input/dir)')
     parsed = parser.parse_args(args)
 
+    total_maps = 0
+    total_light = 0
+    total_bsplite = 0
+    total_saved = 0
+
+    def accum(path, outd):
+        nonlocal total_maps, total_light, total_bsplite, total_saved
+        r = _process_bsplite(path, outd)
+        if r:
+            total_maps += 1
+            total_light += r[0]
+            total_bsplite += r[1]
+            total_saved += r[2]
+
     if parsed.input:
-        _process_bsplite(parsed.input, parsed.output_dir)
+        accum(parsed.input, parsed.output_dir)
     elif parsed.dir:
         for entry in sorted(os.listdir(parsed.dir)):
             if entry.lower().endswith('.bsp'):
-                _process_bsplite(os.path.join(parsed.dir, entry), parsed.output_dir)
+                accum(os.path.join(parsed.dir, entry), parsed.output_dir)
     else:
-        # Default: process all .bsp in ASSETS_DIR/maps/
         maps_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "gamedata" / "assets" / "maps"
         if maps_dir.is_dir():
             for entry in sorted(os.listdir(str(maps_dir))):
                 if entry.lower().endswith('.bsp'):
-                    _process_bsplite(str(maps_dir / entry), None)
+                    accum(str(maps_dir / entry), None)
         else:
             print("Error: no input file specified and default maps dir not found.")
             print("  Use: python3 assets_bsp.py --bsplite -i input.bsp")
+            return
+
+    if total_maps > 1:
+        orig_total = total_bsplite + total_saved
+        pct = total_saved * 100.0 / orig_total if orig_total > 0 else 0
+        print(f"\n  Total: {total_maps} maps, "
+              f"{total_light / 1048576:.1f} MB of lightmaps extracted, "
+              f"{total_saved / 1048576:.1f} MB saved ({pct:.0f}%)")
 
 
 def _process_bsplite(input_path, output_dir):
-    """Process a single .bsp file: generate .bsplite + .light."""
+    """Process a single .bsp file: generate .bsplite + .light.
+    Returns (light_size, bsplite_size, saved) or None if skipped.
+    """
     input_path = resolve_bsp_path(input_path)
     if not os.path.exists(input_path):
         print(f"  SKIP: {input_path} not found")
-        return
+        return None
     if not input_path.lower().endswith('.bsp'):
         print(f"  SKIP: {input_path} is not a .bsp file")
-        return
+        return None
 
     base_no_ext, _ = os.path.splitext(input_path)
     out_dir = output_dir or os.path.dirname(input_path)
@@ -295,17 +318,16 @@ def _process_bsplite(input_path, output_dir):
     light_path = os.path.join(out_dir, mapname + '.light')
     with open(light_path, 'wb') as f:
         f.write(lighting_raw)
-    print(f"  Lightmap: {light_size:,} bytes -> {light_path}")
+    print(f"  {mapname}: {light_size:,} bytes of light -> {mapname}.light")
 
     # Write .bsplite (BSP with LUMP_LIGHTING emptied)
     bsplite_data = rebuild_bsplite(data, lumps)
     bsplite_path = os.path.join(out_dir, mapname + '.bsplite')
     with open(bsplite_path, 'wb') as f:
         f.write(bsplite_data)
-    print(f"  BSPLite: {len(bsplite_data):,} bytes -> {bsplite_path}")
+    print(f"         {len(bsplite_data):,} bytes total -> {mapname}.bsplite (without light)")
 
-    pct = light_size * 100.0 / len(bsplite_data) if len(bsplite_data) > 0 else 0
-    print(f"  LUMP_LIGHTING removed: {light_size:,} bytes ({pct:.0f}% of bsplite)")
+    return (light_size, len(bsplite_data), light_size)
 
 
 def cmd_cook_bsp(args):

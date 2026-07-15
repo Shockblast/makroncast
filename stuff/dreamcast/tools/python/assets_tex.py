@@ -389,7 +389,14 @@ def cmd_cook_tex(flags: dict):
                                mip=mip,
                                workers=jobs)
 
-    print("[TEX] Done.")
+    # Summary
+    pvr_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.pvr'))
+    dds_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.dds'))
+    png_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.png'))
+    pvr_mb = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.pvr')) / 1048576
+    dds_mb = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.dds')) / 1048576
+    total_mb = pvr_mb + dds_mb
+    print(f"[TEX] Done. {pvr_count} PVR ({pvr_mb:.1f} MB), {dds_count} DDS ({dds_mb:.1f} MB), {png_count} PNG")
 
 
 def main():

@@ -811,85 +811,47 @@ FS_LoadFile(const char *path, void **buffer)
 
 	if (size <= 0)
 	{
-		/* If a .wav file wasn't found and caller is just checking
-		   existence (buffer == NULL), try fallback to .adpcm */
-		if (buffer == NULL && size < 0)
+		static const struct {
+			const char *from;
+			const char *to;
+			qboolean can_load;
+		} fallbacks[] = {
+			{".wav",  ".adpcm",  false},
+			{".pcx",  ".dds",    false},
+			{".wal",  ".dds",    false},
+			{".bsp",  ".bsplite", true},
+			{".md2",  ".md2lite", true},
+		};
+
+		int len = strlen(path);
+		for (int i = 0; i < (int)(sizeof(fallbacks) / sizeof(fallbacks[0])); i++)
 		{
-			int len = strlen(path);
-			if (len > 4 && strcmp(path + len - 4, ".wav") == 0)
-			{
-				char adpcm_path[MAX_OSPATH];
-				memcpy(adpcm_path, path, len - 3);   /* "sound/x.w" -> "sound/x." */
-				adpcm_path[len - 3] = 'a';            /* overwrite last '.'... */
-				memcpy(adpcm_path + len - 2, "dpcm", 5);  /* ...then append "dpcm\0" */
-				size = FS_FOpenFile(adpcm_path, &f, false);
-				if (size > 0)
-				{
-					FS_FCloseFile(f);
-					return size;
-				}
-				size = -1;
-			}
-			else if (len > 4 && strcmp(path + len - 4, ".pcx") == 0)
-			{
-				/* Existence check for .pcx: fallback to .dds so the
-				   download protocol doesn't request files that exist
-				   as cooked DDS textures. */
-				char dds_path[MAX_OSPATH];
-				memcpy(dds_path, path, len - 4);
-				memcpy(dds_path + len - 4, ".dds", 5);
-				size = FS_FOpenFile(dds_path, &f, false);
-				if (size > 0)
-				{
-					FS_FCloseFile(f);
-					return size;
-				}
-				size = -1;
-			}
-			else if (len > 4 && strcmp(path + len - 4, ".wal") == 0)
-			{
-				/* Same for .wal → .dds */
-				char dds_path[MAX_OSPATH];
-				memcpy(dds_path, path, len - 4);
-				memcpy(dds_path + len - 4, ".dds", 5);
-				size = FS_FOpenFile(dds_path, &f, false);
-				if (size > 0)
-				{
-					FS_FCloseFile(f);
-					return size;
-				}
-				size = -1;
-			}
-		}
+			int flen = strlen(fallbacks[i].from);
+			if (len <= flen || strcmp(path + len - flen, fallbacks[i].from) != 0)
+				continue;
 
-		/* BSP → BSPLITE fallback: if .bsp not found, try .bsplite
-		   (BSP with empty LUMP_LIGHTING + external .light file). */
-		if (size < 0)
-		{
-			int len = strlen(path);
-			if (len > 4 && strcmp(path + len - 4, ".bsp") == 0)
+			char alt_path[MAX_OSPATH];
+			memcpy(alt_path, path, len - flen);
+			memcpy(alt_path + len - flen, fallbacks[i].to, strlen(fallbacks[i].to) + 1);
+			int new_size = FS_FOpenFile(alt_path, &f, false);
+
+			if (new_size <= 0)
+				continue;
+
+			size = new_size;
+
+			if (buffer == NULL)
 			{
-				char bsplite_path[MAX_OSPATH];
-				memcpy(bsplite_path, path, len - 4);
-				memcpy(bsplite_path + len - 4, ".bsplite", 9);
-				int new_size = FS_FOpenFile(bsplite_path, &f, false);
-
-				if (new_size > 0)
-				{
-					size = new_size;
-
-					/* Existence check: return size without loading */
-					if (buffer == NULL)
-					{
-						FS_FCloseFile(f);
-						return size;
-					}
-
-					/* Actual load: fall through to load code below.
-					 * f is still open, size is set to .bsplite file size. */
-					goto load_file;
-				}
+				FS_FCloseFile(f);
+				return size;
 			}
+
+			if (fallbacks[i].can_load)
+				goto load_file;
+
+			FS_FCloseFile(f);
+			size = -1;
+			break;
 		}
 
 		if (size == 0)

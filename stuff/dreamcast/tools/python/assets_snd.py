@@ -207,7 +207,10 @@ def cmd_cook_snd(flags: dict):
         print("[SND] Converting OST (OGG → ADPCM)...")
         _convert_ost_to_adpcm(staging_dir)
 
-    print("[SND] Done.")
+    # Summary
+    adpcm_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.adpcm'))
+    adpcm_mb = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.adpcm')) / 1048576
+    print(f"[SND] Done. {adpcm_count} ADPCM files ({adpcm_mb:.1f} MB)")
 
 
 def main():
