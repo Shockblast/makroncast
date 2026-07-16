@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import config
 
-IDMD2LITE_HEADER = 0x32444C49  # "IDL2"
+IDMD2LITE_HEADER = 0x324C4449  # "IDL2"
 IDALIASHEADER    = 0x32504449  # "IDP2"
 
 HDR_FMT = '<17i'
@@ -98,26 +98,38 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
         print(f"{prefix}No frames removed, skipping")
         return None
 
-    # Calculate new size
-    old_frame_data_size = num_frames * framesize
-    new_frame_data_size = len(keep_indices) * framesize
-    new_ofs_end = ofs_end - (old_frame_data_size - new_frame_data_size)
+    # Calculate new layout
+    st_size = num_st * 4
+    tri_size = num_tris * 12
+    new_frame_size = len(keep_indices) * framesize
+    glcmd_size = num_glcmds * 4
+    skin_names_size = num_skins * 64
+
+    new_ofs_st = HDR_SIZE
+    new_ofs_tris = new_ofs_st + st_size
+    new_ofs_frames = new_ofs_tris + tri_size
+    new_ofs_glcmds = new_ofs_frames + new_frame_size
+    new_ofs_skins = new_ofs_glcmds + glcmd_size
+    new_ofs_end = new_ofs_skins + skin_names_size
 
     # Build header
     new_hdr = list(hdr)
     new_hdr[0] = IDMD2LITE_HEADER  # ident
     new_hdr[10] = len(keep_indices)  # num_frames
+    new_hdr[11] = new_ofs_skins
+    new_hdr[12] = new_ofs_st
+    new_hdr[13] = new_ofs_tris
+    new_hdr[14] = new_ofs_frames
+    new_hdr[15] = new_ofs_glcmds
     new_hdr[16] = new_ofs_end  # ofs_end
 
     # Write header
     result = bytearray(struct.pack(HDR_FMT, *new_hdr))
 
     # Copy ST vertices (unchanged)
-    st_size = num_st * 4
     result.extend(data[ofs_st:ofs_st + st_size])
 
     # Copy triangles (unchanged)
-    tri_size = num_tris * 12
     result.extend(data[ofs_tris:ofs_tris + tri_size])
 
     # Copy kept frames (re-indexed)
@@ -126,11 +138,9 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
         result.extend(data[src_off:src_off + framesize])
 
     # Copy GL commands (unchanged)
-    glcmd_size = num_glcmds * 4
     result.extend(data[ofs_glcmds:ofs_glcmds + glcmd_size])
 
     # Copy skin names (unchanged)
-    skin_names_size = num_skins * 64
     result.extend(data[ofs_skins:ofs_skins + skin_names_size])
 
     return bytes(result)
@@ -140,7 +150,17 @@ def cmd_cook_md2lite(args: list[str]):
     import glob
 
     force = "--force" in args
+    is_remove = "--remove" in args
     staging = config.ASSETS_DIR
+
+    if is_remove:
+        pattern = str(staging / "**" / "*.md2lite")
+        files = sorted(glob.glob(pattern, recursive=True))
+        for f in files:
+            os.remove(f)
+        print(f"[MD2LITE] Removed {len(files)} .md2lite files")
+        return
+
     pattern = str(staging / "**" / "*.md2")
     files = sorted(glob.glob(pattern, recursive=True))
 

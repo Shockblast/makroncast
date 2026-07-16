@@ -274,7 +274,7 @@ def show_help():
     print("  cook --atlas [--atlas-size N]                UI atlas bin-packing")
     print("  cook --atlas --remove                        Clean atlas files from staging")
     print("  cook --lower-case                            Lowercase staging only")
-    print("  sync --wal|--pcx|--tga|--bsp|--md2|--md2lite  Game assets")
+    print("  sync --wal|--pcx|--tga|--bsp|--md2 [--md2lite]  Game assets")
     print("  sync --wav|--ogg|--cin             Audio & video")
     print("  sync --png|--dxt|--adpcm|--roq     Converted formats")
     print("  sync --ent                         Yamagi entity fixes (.ent)")
