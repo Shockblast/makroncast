@@ -1794,6 +1794,31 @@ R_DrawBeam(const entity_t *e)
 	if ( VectorNormalize( normalized_direction ) == 0 )
 		return;
 
+	if (r_laser_2d->value)
+	{
+		vec3_t right, to_camera;
+		vec3_t p1, p2, p3, p4;
+
+		VectorSubtract(r_origin, origin, to_camera);
+		CrossProduct(to_camera, normalized_direction, right);
+		if (VectorNormalize(right) < 0.01f)
+		{
+			PerpendicularVector(right, normalized_direction);
+		}
+		VectorScale(right, e->frame / 2, right);
+
+		VectorSubtract(origin, right, p1);
+		VectorAdd(origin, right, p2);
+		VectorSubtract(oldorigin, right, p3);
+		VectorAdd(oldorigin, right, p4);
+
+		R_IMFlatShadedQuad(p1, p2, p4, p3,
+			e->skinnum & 0xFF,
+			e->alpha
+		);
+		return;
+	}
+
 	PerpendicularVector( perpvec, normalized_direction );
 	VectorScale( perpvec, e->frame / 2, perpvec );
 

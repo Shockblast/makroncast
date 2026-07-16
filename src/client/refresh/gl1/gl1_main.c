@@ -1623,6 +1623,51 @@ R_DrawBeam(const entity_t *e)
 		return;
 	}
 
+	if (r_laser_2d->value)
+	{
+		vec3_t right, to_camera;
+
+		VectorSubtract(r_origin, origin, to_camera);
+		CrossProduct(to_camera, normalized_direction, right);
+		if (VectorNormalize(right) < 0.01f)
+		{
+			PerpendicularVector(right, normalized_direction);
+		}
+		VectorScale(right, e->frame / 2, right);
+
+		R_EnableMultitexture(false);
+		glDisable(GL_TEXTURE_2D);
+		glEnable(GL_BLEND);
+		glDepthMask(GL_FALSE);
+
+		clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
+		clr[1] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
+		clr[2] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
+		clr[3] = e->alpha * 255;
+
+		glColor4ub(pal_gammatable[clr[0]], pal_gammatable[clr[1]],
+			pal_gammatable[clr[2]], clr[3]);
+
+		{
+			GLfloat quad[] = {
+				origin[0] - right[0], origin[1] - right[1], origin[2] - right[2],
+				origin[0] + right[0], origin[1] + right[1], origin[2] + right[2],
+				oldorigin[0] - right[0], oldorigin[1] - right[1], oldorigin[2] - right[2],
+				oldorigin[0] + right[0], oldorigin[1] + right[1], oldorigin[2] + right[2]
+			};
+
+			glEnableClientState(GL_VERTEX_ARRAY);
+			glVertexPointer(3, GL_FLOAT, 0, quad);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			glDisableClientState(GL_VERTEX_ARRAY);
+		}
+
+		glEnable(GL_TEXTURE_2D);
+		glDisable(GL_BLEND);
+		glDepthMask(GL_TRUE);
+		return;
+	}
+
 	PerpendicularVector(perpvec, normalized_direction);
 	VectorScale(perpvec, e->frame / 2, perpvec);
 
