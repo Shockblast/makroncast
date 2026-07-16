@@ -48,6 +48,9 @@ qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 		case SDLK_F10:
 		case SDLK_F11:
 		case SDLK_F12:
+		case SDLK_F13:
+		case SDLK_F14:
+		case SDLK_F15:
 		case SDLK_INSERT:
 		case SDLK_DELETE:
 		case SDLK_PAGEDOWN:
@@ -55,6 +58,31 @@ qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 		case SDLK_HOME:
 		case SDLK_END:
 		case SDLK_KP_ENTER:
+		case SDLK_PAUSE:
+		case SDLK_CAPSLOCK:
+		case SDLK_SCROLLLOCK:
+		case SDLK_PRINTSCREEN:
+		case SDLK_MENU:
+		case SDLK_APPLICATION:
+		case SDLK_MODE:
+		case SDLK_HELP:
+		case SDLK_NUMLOCKCLEAR:
+		case SDLK_KP_DIVIDE:
+		case SDLK_KP_MULTIPLY:
+		case SDLK_KP_MINUS:
+		case SDLK_KP_PLUS:
+		case SDLK_KP_PERIOD:
+		case SDLK_KP_EQUALS:
+		case SDLK_KP_0:
+		case SDLK_KP_1:
+		case SDLK_KP_2:
+		case SDLK_KP_3:
+		case SDLK_KP_4:
+		case SDLK_KP_5:
+		case SDLK_KP_6:
+		case SDLK_KP_7:
+		case SDLK_KP_8:
+		case SDLK_KP_9:
 			return true;
 		default:
 			return false;
@@ -97,6 +125,34 @@ int Bridge_In_TranslateKey(unsigned int keysym)
 		case SDLK_HOME: return K_HOME;
 		case SDLK_END: return K_END;
 		case SDLK_KP_ENTER: return K_KP_ENTER;
+		case SDLK_PAUSE: return K_PAUSE;
+		case SDLK_CAPSLOCK: return K_CAPSLOCK;
+		case SDLK_SCROLLLOCK: return K_SCROLLOCK;
+		case SDLK_PRINTSCREEN: return K_PRINT;
+		case SDLK_MENU: return K_MENU;
+		case SDLK_APPLICATION: return K_COMPOSE;
+		case SDLK_MODE: return K_MODE;
+		case SDLK_HELP: return K_HELP;
+		case SDLK_NUMLOCKCLEAR: return K_KP_NUMLOCK;
+		case SDLK_KP_DIVIDE: return K_KP_SLASH;
+		case SDLK_KP_MULTIPLY: return K_KP_STAR;
+		case SDLK_KP_MINUS: return K_KP_MINUS;
+		case SDLK_KP_PLUS: return K_KP_PLUS;
+		case SDLK_KP_PERIOD: return K_KP_DEL;
+		case SDLK_KP_EQUALS: return K_KP_EQUALS;
+		case SDLK_F13: return K_F13;
+		case SDLK_F14: return K_F14;
+		case SDLK_F15: return K_F15;
+		case SDLK_KP_7: return K_KP_HOME;
+		case SDLK_KP_8: return K_KP_UPARROW;
+		case SDLK_KP_9: return K_KP_PGUP;
+		case SDLK_KP_4: return K_KP_LEFTARROW;
+		case SDLK_KP_5: return K_KP_5;
+		case SDLK_KP_6: return K_KP_RIGHTARROW;
+		case SDLK_KP_1: return K_KP_END;
+		case SDLK_KP_2: return K_KP_DOWNARROW;
+		case SDLK_KP_3: return K_KP_PGDN;
+		case SDLK_KP_0: return K_KP_INS;
 		default:
 			if (keysym >= SDLK_SPACE && keysym < SDLK_DELETE)
 				return keysym;

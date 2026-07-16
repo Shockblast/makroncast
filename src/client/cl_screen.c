@@ -773,5 +773,68 @@ SCR_ExecuteLayoutString(char *s)
 			}
 			continue;
 		}
+
+		if (!strcmp(token, "picn"))
+		{
+			/* draw a pic from a name */
+			int w, h;
+			token = COM_Parse(&s);
+			Draw_GetPicSize(&w, &h, token);
+			SCR_AddDirtyPoint(x, y);
+			SCR_AddDirtyPoint(x + (w - 1) * scale, y + (h - 1) * scale);
+			Draw_PicScaled(x, y, token, scale);
+			continue;
+		}
+
+		if (!strcmp(token, "cstring"))
+		{
+			token = COM_Parse(&s);
+			DrawHUDStringScaled(token, x, y, 320, 0, scale);
+			continue;
+		}
+
+		if (!strcmp(token, "cstring2"))
+		{
+			token = COM_Parse(&s);
+			DrawHUDStringScaled(token, x, y, 320, 0x80, scale);
+			continue;
+		}
+
+		if (!strcmp(token, "string2"))
+		{
+			token = COM_Parse(&s);
+			DrawAltStringScaled(x, y, token, scale);
+			continue;
+		}
+
+		if (!strcmp(token, "if"))
+		{
+			int index, value;
+			token = COM_Parse(&s);
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				value = 0;
+			}
+			else
+			{
+				value = cl.frame.playerstate.stats[index];
+			}
+
+			if (!value)
+			{
+				while (s && strcmp(token, "endif"))
+				{
+					token = COM_Parse(&s);
+				}
+			}
+			continue;
+		}
+
+		if (!strcmp(token, "endif") || !token[0])
+		{
+			continue;
+		}
 	}
 }
