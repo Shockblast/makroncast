@@ -71,7 +71,7 @@ extern uint32_t _arch_mem_top; /* From KOS arch.h */
     INIT_PURUPURU      0x00080000  // Enable Puru Puru maple driver
     INIT_SIP           0x00100000  // Enable Sound input maple driver
     INIT_DREAMEYE      0x00200000  // Enable DreamEye maple driver
-    INIT_CDROM         0x00100000  // Enable CD-ROM support (fs_iso9660)
+    INIT_CDROM         0x01000000  // Enable CD-ROM support (fs_iso9660)
     
     INIT_MAPLE_ALL     (All Maple Drivers)
     INIT_DEFAULT_ARCH  (INIT_MAPLE_ALL | INIT_CDROM)
@@ -80,7 +80,6 @@ extern uint32_t _arch_mem_top; /* From KOS arch.h */
 KOS_INIT_FLAGS(
 	INIT_IRQ |
 	//INIT_NET |
-	INIT_THD_PREEMPT |
 	INIT_CDROM |
 	INIT_CONTROLLER
 );

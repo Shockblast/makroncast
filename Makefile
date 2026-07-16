@@ -80,7 +80,7 @@ endif
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST) \
-                   $(WRAP_LDFLAGS) -lz -lGL
+                   $(WRAP_LDFLAGS) -lz -lGL -lopenal
   RENDER_LIBS   :=
 else
   PLATFORM_DC := 1

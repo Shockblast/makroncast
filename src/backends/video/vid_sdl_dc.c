@@ -5,7 +5,6 @@
 
 #ifdef PLATFORM_DC
 #include <dc/video.h>
-#include <GL/glkos.h>
 extern void SDL_DC_ShowAskHz(SDL_bool value);
 extern void SDL_DC_Default60Hz(SDL_bool value);
 
@@ -65,21 +64,6 @@ qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 		Com_Printf("Bridge_Vid: Creating OpenGL Context failed: %s\n", SDL_GetError());
 		return false;
 	}
-
-#ifdef PLATFORM_DC
-	// Re-apply GLdc config explicitly for consistency.
-	// SDL2-DC may set different defaults (e.g. texture_twiddle=GL_FALSE).
-	// glKosInitEx is reentrant and safe to call multiple times.
-	{
-		GLdcConfig glcfg;
-		glKosInitConfig(&glcfg);
-		glcfg.autosort_enabled = GL_FALSE;
-		glcfg.fsaa_enabled = GL_FALSE;
-		glcfg.texture_twiddle = GL_TRUE;
-		glcfg.internal_palette_format = GL_RGBA4;
-		glKosInitEx(&glcfg);
-	}
-#endif
 
 	/* Initialize rendering context via renderer */
 	if (!re.InitContext(window))

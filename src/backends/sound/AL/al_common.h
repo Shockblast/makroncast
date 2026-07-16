@@ -8,37 +8,7 @@
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.h"
 
-/* 
- * Macro Abstraction: AL vs QAL
- * This allows common code to use al* functions while PC uses qal* pointers.
- */
-#if !defined(PLATFORM_DC)
-	#include "qal.h"
-	#define alGenSources qalGenSources
-	#define alDeleteSources qalDeleteSources
-	#define alSourcef qalSourcef
-	#define alSource3f qalSource3f
-	#define alSourcefv qalSourcefv
-	#define alSourcei qalSourcei
-	#define alSourcePlay qalSourcePlay
-	#define alSourceStop qalSourceStop
-	#define alSourcePause qalSourcePause
-	#define alSourceQueueBuffers qalSourceQueueBuffers
-	#define alSourceUnqueueBuffers qalSourceUnqueueBuffers
-	#define alGenBuffers qalGenBuffers
-	#define alDeleteBuffers qalDeleteBuffers
-	#define alBufferData qalBufferData
-	#define alListener3f qalListener3f
-	#define alListenerfv qalListenerfv
-	#define alGetSourcei qalGetSourcei
-	#define alGetError qalGetError
-	#define alcOpenDevice qalcOpenDevice
-	#define alcCloseDevice qalcCloseDevice
-	#define alcCreateContext qalcCreateContext
-	#define alcDestroyContext qalcDestroyContext
-	#define alcMakeContextCurrent qalcMakeContextCurrent
-	#define alDistanceModel qalDistanceModel
-#endif
+/* No QAL abstraction needed — OpenAL linked directly on both platforms */
 
 /* Shared OpenAL State */
 extern ALuint al_music_source;

@@ -858,9 +858,6 @@ R_Clear(void)
 	glDepthRange(gldepthmin, gldepthmax);
 	// Sys_DebugPrintf("    Exiting R_Clear\n");
 }
-extern void GLimp_EndFrame(void);
-
-
 void
 R_Flash(void)
 {

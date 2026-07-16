@@ -38,7 +38,6 @@
 
 #include "client.h"
 #include "../../client/sound/header/local.h"
-#include "qal.h"
 #include "al_common.h"
 
 extern void Music_Stream(void);
@@ -55,24 +54,32 @@ extern void Music_Stream(void);
    at least this number of sources */
 #define MIN_CHANNELS 16
 
-#define QAL_EFX_MAX 1
-#define QAL_REVERB_EFFECT 0
+#define AL_EFX_MAX 1
+#define AL_REVERB_SLOT 0
 
 /* Globals */
-int active_buffers;
+extern int active_buffers;
 
 /* Locals */
+static ALCdevice *al_device = NULL;
+static ALCcontext *al_context = NULL;
+static cvar_t *al_device_name;
 static qboolean streamPlaying;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
 static int s_framecount;
 static ALuint underwaterFilter = 0;
 static ALuint occlusionFilter = 0;
-#ifdef USE_QAL_EFX
-static ALuint ReverbEffect[QAL_EFX_MAX] = {0};
-static ALuint ReverbEffectSlot[QAL_EFX_MAX] = {0};
+#ifdef USE_AL_EFX
+static ALuint ReverbEffect[AL_EFX_MAX] = {0};
+static ALuint ReverbEffectSlot[AL_EFX_MAX] = {0};
 static int lastreverteffect = -1; /* just some invalid index value */
 #endif
 static qboolean snd_is_underwater_enabled = false;
+static qboolean hasAlcExtDisconnect = false;
+
+#ifndef ALC_CONNECTED
+#define ALC_CONNECTED 0x313
+#endif
 
 /* ----------------------------------------------------------------- */
 
@@ -85,22 +92,22 @@ AL_StreamDie(void)
 	int numBuffers;
 
 	/* openal might not be initialised yet */
-	if (!qalSourceStop)
+	if (!alSourceStop)
 	{
 		return;
 	}
 
 	streamPlaying = false;
-	qalSourceStop(al_music_source);
+	alSourceStop(al_music_source);
 
 	/* Un-queue any buffers, and delete them */
-	qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
+	alGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 
 	while (numBuffers--)
 	{
 		ALuint buffer;
-		qalSourceUnqueueBuffers(al_music_source, 1, &buffer);
-		qalDeleteBuffers(1, &buffer);
+		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
+		alDeleteBuffers(1, &buffer);
 		active_buffers--;
 	}
 }
@@ -115,13 +122,13 @@ AL_StreamUpdate(void)
 	int numBuffers;
 	ALint state;
 
-	qalGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
+	alGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 
 	if (state == AL_STOPPED)
 	{
 		streamPlaying = false;
 		/* If stopped, all buffers in the queue are processed/old. Purge them to prevent looping. */
-		qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
+		alGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 	}
 	else
 	{
@@ -130,30 +137,30 @@ AL_StreamUpdate(void)
 			streamPlaying = true;
 		}
 		/* Only un-queue actually finished buffers. */
-		qalGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &numBuffers);
+		alGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &numBuffers);
 	}
 
 	while (numBuffers--)
 	{
 		ALuint buffer;
-		qalSourceUnqueueBuffers(al_music_source, 1, &buffer);
-		qalDeleteBuffers(1, &buffer);
+		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
+		alDeleteBuffers(1, &buffer);
 		active_buffers--;
 	}
 
 	/* Start the al_music_source playing if necessary */
-	qalGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
+	alGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &numBuffers);
 
 	if (!streamPlaying && numBuffers)
 	{
-		qalSourcePlay(al_music_source);
+		alSourcePlay(al_music_source);
 		streamPlaying = true;
 	}
 }
 
 /* ----------------------------------------------------------------- */
 
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 static EFXEAXREVERBPROPERTIES ReverbPresets[] = {
 	EFX_REVERB_PRESET_GENERIC,
 	EFX_REVERB_PRESET_PADDEDCELL,
@@ -392,7 +399,7 @@ static char ReverbPresetsNames[][32] = {
 /*
  * Update reverb setting without apply
  */
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 static void
 AL_SetReverb(int reverb_effect)
 {
@@ -408,22 +415,22 @@ AL_SetReverb(int reverb_effect)
 	reverb = ReverbPresets[reverb_effect];
 	lastreverteffect = reverb_effect;
 
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_DENSITY, reverb.flDensity);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_DIFFUSION, reverb.flDiffusion);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_GAIN, reverb.flGain);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_GAINHF, reverb.flGainHF);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_DECAY_TIME, reverb.flDecayTime);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_DECAY_HFRATIO, reverb.flDecayHFRatio);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_REFLECTIONS_GAIN, reverb.flReflectionsGain);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_REFLECTIONS_DELAY, reverb.flReflectionsDelay);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_LATE_REVERB_GAIN, reverb.flLateReverbGain);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_LATE_REVERB_DELAY, reverb.flLateReverbDelay);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_AIR_ABSORPTION_GAINHF, reverb.flAirAbsorptionGainHF);
-	qalEffectf(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_ROOM_ROLLOFF_FACTOR, reverb.flRoomRolloffFactor);
-	qalEffecti(ReverbEffect[QAL_REVERB_EFFECT], AL_REVERB_DECAY_HFLIMIT, reverb.iDecayHFLimit);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_DENSITY, reverb.flDensity);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_DIFFUSION, reverb.flDiffusion);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_GAIN, reverb.flGain);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_GAINHF, reverb.flGainHF);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_DECAY_TIME, reverb.flDecayTime);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_DECAY_HFRATIO, reverb.flDecayHFRatio);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_REFLECTIONS_GAIN, reverb.flReflectionsGain);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_REFLECTIONS_DELAY, reverb.flReflectionsDelay);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_LATE_REVERB_GAIN, reverb.flLateReverbGain);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_LATE_REVERB_DELAY, reverb.flLateReverbDelay);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_AIR_ABSORPTION_GAINHF, reverb.flAirAbsorptionGainHF);
+	alEffectf(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_ROOM_ROLLOFF_FACTOR, reverb.flRoomRolloffFactor);
+	alEffecti(ReverbEffect[AL_REVERB_SLOT], AL_REVERB_DECAY_HFLIMIT, reverb.iDecayHFLimit);
 
-	qalAuxiliaryEffectSloti(ReverbEffectSlot[QAL_REVERB_EFFECT],
-		AL_EFFECTSLOT_EFFECT, ReverbEffect[QAL_REVERB_EFFECT]);
+	alAuxiliaryEffectSloti(ReverbEffectSlot[AL_REVERB_SLOT],
+		AL_EFFECTSLOT_EFFECT, ReverbEffect[AL_REVERB_SLOT]);
 }
 #else
 static void AL_SetReverb(int reverb_effect) {}
@@ -433,7 +440,7 @@ static void AL_ApplyReverb(void) {}
 /*
  * Apply Reverb effect
  */
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 static void
 AL_ApplyReverb(void)
 {
@@ -449,7 +456,7 @@ AL_ApplyReverb(void)
 	float average = 0;
 	int i;
 
-	if (ReverbEffect[QAL_REVERB_EFFECT] == 0)
+	if (ReverbEffect[AL_REVERB_SLOT] == 0)
 		return;
 
 	for (i=0; i < 6; i++)
@@ -502,26 +509,26 @@ AL_Spatialize(channel_t *ch)
 	else if (ch->fixed_origin)
 	{
 		VectorCopy(ch->origin, origin);
-		qalSource3f(ch->srcnum, AL_POSITION, AL_UnpackVector(origin));
+		alSource3f(ch->srcnum, AL_POSITION, AL_UnpackVector(origin));
 		return;
 	}
 	else
 	{
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 		qboolean source_occluded = false;
 		qboolean reverb_enabled = false;
 #endif
 
 		GetEntitySoundOrigin(ch->entnum, listener_origin, origin);
-		qalSource3f(ch->srcnum, AL_POSITION, AL_UnpackVector(origin));
+		alSource3f(ch->srcnum, AL_POSITION, AL_UnpackVector(origin));
 
 		if (s_doppler->value) {
 			CL_GetEntitySoundVelocity(ch->entnum, velocity);
 			VectorScale(velocity, AL_METER_OF_Q2_UNIT, velocity);
-			qalSource3f(ch->srcnum, AL_VELOCITY, AL_UnpackVector(velocity));
+			alSource3f(ch->srcnum, AL_VELOCITY, AL_UnpackVector(velocity));
 		}
 
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 		if (!snd_is_underwater &&
 			s_occlusion_strength->value &&
 			occlusionFilter != 0)
@@ -544,7 +551,7 @@ AL_Spatialize(channel_t *ch)
 
 				final = 1.0 - ((dist / 1000) * (1.0 - s_occlusion_strength->value));
 
-				qalSourcef(ch->srcnum, AL_GAIN, Q_min(Q_max(final, 0), 1));
+				alSourcef(ch->srcnum, AL_GAIN, Q_min(Q_max(final, 0), 1));
 
 				/* Scale high-frequency attenuation with distance.
 				   Preserve enough HF content for HRTF spatial cues */
@@ -552,9 +559,9 @@ AL_Spatialize(channel_t *ch)
 					Q_min(dist / 1000.0f, 1.0f));
 				gain_hf = Q_min(Q_max(gain_hf, AL_LOWPASS_MIN_GAINHF),
 					AL_LOWPASS_MAX_GAINHF);
-				qalFilterf(occlusionFilter, AL_LOWPASS_GAINHF, gain_hf);
+				alFilterf(occlusionFilter, AL_LOWPASS_GAINHF, gain_hf);
 
-				qalSourcei(ch->srcnum, AL_DIRECT_FILTER, occlusionFilter);
+				alSourcei(ch->srcnum, AL_DIRECT_FILTER, occlusionFilter);
 
 				source_occluded = true;
 			}
@@ -564,13 +571,13 @@ AL_Spatialize(channel_t *ch)
 		{
 			/* Remove filter */
 			if (!snd_is_underwater)
-				qalSourcei(ch->srcnum, AL_DIRECT_FILTER, 0) ;
+				alSourcei(ch->srcnum, AL_DIRECT_FILTER, 0) ;
 
 			if(s_reverb_preset->value != -1) /* Non Disabled reverb */
 			{
 				/* Apply reverb effect */
-				qalSource3i(ch->srcnum, AL_AUXILIARY_SEND_FILTER,
-					ReverbEffectSlot[QAL_REVERB_EFFECT], 0, AL_FILTER_NULL);
+				alSource3i(ch->srcnum, AL_AUXILIARY_SEND_FILTER,
+					ReverbEffectSlot[AL_REVERB_SLOT], 0, AL_FILTER_NULL);
 				reverb_enabled = true;
 			}
 		}
@@ -578,7 +585,7 @@ AL_Spatialize(channel_t *ch)
 		if (!reverb_enabled)
 		{
 			/* Disable filtering */
-			qalSource3i(ch->srcnum, AL_AUXILIARY_SEND_FILTER,
+			alSource3i(ch->srcnum, AL_AUXILIARY_SEND_FILTER,
 				0, 0, AL_FILTER_NULL);
 		}
 #endif
@@ -614,25 +621,25 @@ AL_PlayChannel(channel_t *ch)
 	sc = ch->sfx->cache;
 	ch->srcnum = s_srcnums[ch - channels];
 
-	qalGetError();
-	qalSourcef(ch->srcnum, AL_REFERENCE_DISTANCE, SOUND_FULLVOLUME);
-	qalSourcef(ch->srcnum, AL_MAX_DISTANCE, 8192);
-	qalSourcef(ch->srcnum, AL_ROLLOFF_FACTOR, ch->dist_mult * (8192 - SOUND_FULLVOLUME));
-	qalSourcef(ch->srcnum, AL_GAIN, vol);
- 	qalSourcei(ch->srcnum, AL_BUFFER, sc->bufnum);
-	qalSourcei(ch->srcnum, AL_LOOPING, ch->autosound ? AL_TRUE : AL_FALSE);
+	alGetError();
+	alSourcef(ch->srcnum, AL_REFERENCE_DISTANCE, SOUND_FULLVOLUME);
+	alSourcef(ch->srcnum, AL_MAX_DISTANCE, 8192);
+	alSourcef(ch->srcnum, AL_ROLLOFF_FACTOR, ch->dist_mult * (8192 - SOUND_FULLVOLUME));
+	alSourcef(ch->srcnum, AL_GAIN, vol);
+ 	alSourcei(ch->srcnum, AL_BUFFER, sc->bufnum);
+	alSourcei(ch->srcnum, AL_LOOPING, ch->autosound ? AL_TRUE : AL_FALSE);
 
 	if ((ch->entnum == -1) || (ch->entnum == cl.playernum + 1) || !ch->dist_mult)
 	{
 		/* anything coming from the view entity will always
 		 * be full volume and at the listeners position */
-		qalSource3f(ch->srcnum, AL_POSITION, 0.0f, 0.0f, 0.0f);
-		qalSourcei(ch->srcnum, AL_SOURCE_RELATIVE, AL_TRUE);
+		alSource3f(ch->srcnum, AL_POSITION, 0.0f, 0.0f, 0.0f);
+		alSourcei(ch->srcnum, AL_SOURCE_RELATIVE, AL_TRUE);
 	}
 	else
 	{
 		/* all other sources are *not* relative */
-		qalSourcei(ch->srcnum, AL_SOURCE_RELATIVE, AL_FALSE);
+		alSourcei(ch->srcnum, AL_SOURCE_RELATIVE, AL_FALSE);
 	}
 
 
@@ -640,10 +647,10 @@ AL_PlayChannel(channel_t *ch)
 	AL_Spatialize(ch);
 
 	/* Play it */
-	qalSourcePlay(ch->srcnum);
+	alSourcePlay(ch->srcnum);
 
 	/* Do not play broken channels */
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		AL_StopChannel(ch);
 	}
@@ -663,8 +670,8 @@ AL_StopChannel(channel_t *ch)
 	}
 
 	/* stop it */
-	qalSourceStop(ch->srcnum);
-	qalSourcei(ch->srcnum, AL_BUFFER, AL_NONE);
+	alSourceStop(ch->srcnum);
+	alSourcei(ch->srcnum, AL_BUFFER, AL_NONE);
 	memset(ch, 0, sizeof(*ch));
 }
 
@@ -862,7 +869,7 @@ AL_UnqueueRawSamples()
 static void
 AL_UpdateReverb()
 {
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 	int reverb_effect;
 
 	if (!s_reverb_preset->modified)
@@ -906,7 +913,7 @@ AL_UpdateReverb()
 static void
 AL_UpdateUnderwater()
 {
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 	int i;
 	float gain_hf;
 	qboolean update = false;
@@ -941,7 +948,7 @@ AL_UpdateUnderwater()
 		gain_hf = AL_LOWPASS_MAX_GAINHF;
 	}
 
-	qalFilterf(underwaterFilter, AL_LOWPASS_GAINHF, gain_hf);
+	alFilterf(underwaterFilter, AL_LOWPASS_GAINHF, gain_hf);
 
 	if (snd_is_underwater_enabled && snd_is_underwater) {
 		filter = underwaterFilter;
@@ -950,7 +957,7 @@ AL_UpdateUnderwater()
 	}
 
 	for (i = 0; i < s_numchannels; ++i) {
-		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, filter);
+		alSourcei(s_srcnums[i], AL_DIRECT_FILTER, filter);
 	}
 #endif
 }
@@ -985,7 +992,7 @@ AL_Platform_Update(void)
 	if (s_doppler->value) {
 		CL_GetViewVelocity(listener_velocity);
 		VectorScale(listener_velocity, AL_METER_OF_Q2_UNIT, listener_velocity);
-		qalListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
+		alListener3f(AL_VELOCITY, AL_UnpackVector(listener_velocity));
 	}
 
 	/* update spatialization for dynamic sounds */
@@ -1011,10 +1018,10 @@ AL_Platform_Update(void)
 		{
 			ALenum state;
 
-			qalGetError();
-			qalGetSourcei(ch->srcnum, AL_SOURCE_STATE, &state);
+			alGetError();
+			alGetSourcei(ch->srcnum, AL_SOURCE_STATE, &state);
 
-			if ((qalGetError() != AL_NO_ERROR) || (state == AL_STOPPED))
+			if ((alGetError() != AL_NO_ERROR) || (state == AL_STOPPED))
 			{
 				AL_StopChannel(ch);
 				continue;
@@ -1066,8 +1073,8 @@ AL_Underwater()
 	/* Apply to all sources */
 	for (i = 0; i < s_numchannels; i++)
 	{
-#ifdef USE_QAL_EFX
-		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, underwaterFilter);
+#ifdef USE_AL_EFX
+		alSourcei(s_srcnums[i], AL_DIRECT_FILTER, underwaterFilter);
 #endif
 	}
 
@@ -1095,8 +1102,8 @@ AL_Overwater()
 	/* Apply to all sources */
 	for (i = 0; i < s_numchannels; i++)
 	{
-#ifdef USE_QAL_EFX
-		qalSourcei(s_srcnums[i], AL_DIRECT_FILTER, AL_FILTER_NULL);
+#ifdef USE_AL_EFX
+		alSourcei(s_srcnums[i], AL_DIRECT_FILTER, AL_FILTER_NULL);
 #endif
 	}
 
@@ -1111,30 +1118,30 @@ AL_Overwater()
 static void
 AL_InitStreamSource()
 {
- 	qalSource3f(al_music_source, AL_POSITION, 0.0, 0.0, 0.0);
-	qalSource3f(al_music_source, AL_VELOCITY, 0.0, 0.0, 0.0);
-	qalSource3f(al_music_source, AL_DIRECTION, 0.0, 0.0, 0.0);
-	qalSourcef(al_music_source, AL_ROLLOFF_FACTOR, 0.0);
-	qalSourcei(al_music_source, AL_BUFFER, 0);
-	qalSourcei(al_music_source, AL_LOOPING, AL_FALSE);
-	qalSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
+ 	alSource3f(al_music_source, AL_POSITION, 0.0, 0.0, 0.0);
+	alSource3f(al_music_source, AL_VELOCITY, 0.0, 0.0, 0.0);
+	alSource3f(al_music_source, AL_DIRECTION, 0.0, 0.0, 0.0);
+	alSourcef(al_music_source, AL_ROLLOFF_FACTOR, 0.0);
+	alSourcei(al_music_source, AL_BUFFER, 0);
+	alSourcei(al_music_source, AL_LOOPING, AL_FALSE);
+	alSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
 }
 
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 static qboolean
 AL_Efx_Enabled()
 {
-	if (qalAuxiliaryEffectSloti &&
-		qalDeleteAuxiliaryEffectSlots &&
-		qalDeleteEffects &&
-		qalDeleteFilters &&
-		qalEffectf &&
-		qalEffecti &&
-		qalFilterf &&
-		qalFilteri &&
-		qalGenAuxiliaryEffectSlots &&
-		qalGenEffects &&
-		qalGenFilters)
+	if (alAuxiliaryEffectSloti &&
+		alDeleteAuxiliaryEffectSlots &&
+		alDeleteEffects &&
+		alDeleteFilters &&
+		alEffectf &&
+		alEffecti &&
+		alFilterf &&
+		alFilteri &&
+		alGenAuxiliaryEffectSlots &&
+		alGenEffects &&
+		alGenFilters)
 		return true;
 	return false;
 }
@@ -1148,29 +1155,29 @@ AL_InitUnderwaterFilter()
 {
 	underwaterFilter = 0;
 
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
 	/* Generate a filter */
-	qalGenFilters(1, &underwaterFilter);
+	alGenFilters(1, &underwaterFilter);
 
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Couldn't generate an OpenAL filter!\n");
 		return;
 	}
 
 	/* Low pass filter for underwater effect */
-	qalFilteri(underwaterFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
+	alFilteri(underwaterFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
 
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Low pass filter is not supported!\n");
 		return;
 	}
 
-	qalFilterf(underwaterFilter, AL_LOWPASS_GAIN, AL_LOWPASS_DEFAULT_GAIN);
+	alFilterf(underwaterFilter, AL_LOWPASS_GAIN, AL_LOWPASS_DEFAULT_GAIN);
 
 	s_underwater->modified = true;
 	s_underwater_gain_hf->modified = true;
@@ -1185,54 +1192,54 @@ AL_InitOcclusionFilter(void)
 {
 	occlusionFilter = 0;
 
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
-	qalGenFilters(1, &occlusionFilter);
+	alGenFilters(1, &occlusionFilter);
 
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Couldn't generate occlusion filter!\n");
 		return;
 	}
 
-	qalFilteri(occlusionFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
+	alFilteri(occlusionFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
 
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Low pass filter is not supported!\n");
 		occlusionFilter = 0;
 		return;
 	}
 
-	qalFilterf(occlusionFilter, AL_LOWPASS_GAIN, AL_LOWPASS_DEFAULT_GAIN);
-	qalFilterf(occlusionFilter, AL_LOWPASS_GAINHF, AL_LOWPASS_DEFAULT_GAINHF);
+	alFilterf(occlusionFilter, AL_LOWPASS_GAIN, AL_LOWPASS_DEFAULT_GAIN);
+	alFilterf(occlusionFilter, AL_LOWPASS_GAINHF, AL_LOWPASS_DEFAULT_GAINHF);
 #endif
 }
 
 static void
 AL_InitReverbEffect(void)
 {
-#ifdef USE_QAL_EFX
+#ifdef USE_AL_EFX
 	if (!AL_Efx_Enabled())
 		return;
 
-	qalGenEffects(QAL_EFX_MAX, ReverbEffect);
-	if (qalGetError() != AL_NO_ERROR)
+	alGenEffects(AL_EFX_MAX, ReverbEffect);
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Couldn't generate an OpenAL effect!\n");
 		return;
 	}
 
-	qalGenAuxiliaryEffectSlots(QAL_EFX_MAX, ReverbEffectSlot);
-	if (qalGetError() != AL_NO_ERROR)
+	alGenAuxiliaryEffectSlots(AL_EFX_MAX, ReverbEffectSlot);
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("Couldn't generate an OpenAL auxiliary effect slot!\n");
 		return;
 	}
 
-	qalEffecti(ReverbEffect[QAL_REVERB_EFFECT], AL_EFFECT_TYPE, AL_EFFECT_REVERB);
+	alEffecti(ReverbEffect[AL_REVERB_SLOT], AL_EFFECT_TYPE, AL_EFFECT_REVERB);
 	AL_SetReverb(s_reverb_preset->value);
 #endif
 }
@@ -1245,28 +1252,60 @@ AL_Init(void)
 {
 	int i;
 
-	if (!AL_Lib_Init())
+	/* Initialize OpenAL directly (no QAL) */
+	al_device_name = Cvar_Get("al_device", "", CVAR_ARCHIVE);
+
+	al_device = alcOpenDevice(al_device_name->string[0] ? al_device_name->string : NULL);
+	if (!al_device)
 	{
-		Com_Printf("ERROR: OpenAL failed to initialize.\n");
+		Com_Printf("ERROR: Could not open OpenAL device.\n");
 		return false;
 	}
 
+	al_context = alcCreateContext(al_device, NULL);
+	if (!al_context)
+	{
+		Com_Printf("ERROR: Could not create OpenAL context.\n");
+		alcCloseDevice(al_device);
+		al_device = NULL;
+		return false;
+	}
+
+	if (!alcMakeContextCurrent(al_context))
+	{
+		Com_Printf("ERROR: Could not make OpenAL context current.\n");
+		alcDestroyContext(al_context);
+		al_context = NULL;
+		alcCloseDevice(al_device);
+		al_device = NULL;
+		return false;
+	}
+
+	Com_Printf("OpenAL: device '%s' initialized.\n",
+		al_device_name->string[0] ? al_device_name->string : "(default)");
+
+	/* Check for disconnect extension */
+	hasAlcExtDisconnect = al_context && alcIsExtensionPresent(al_device, "ALC_EXT_disconnect");
+
 	/* check for linear distance extension */
-	if (!qalIsExtensionPresent("AL_EXT_LINEAR_DISTANCE"))
+	if (!alIsExtensionPresent("AL_EXT_LINEAR_DISTANCE"))
 	{
 		Com_Printf("ERROR: Required AL_EXT_LINEAR_DISTANCE extension is missing.\n");
-		AL_Lib_Shutdown();
+		alcMakeContextCurrent(NULL);
+		if (al_context) { alcDestroyContext(al_context); al_context = NULL; }
+		if (al_device) { alcCloseDevice(al_device); al_device = NULL; }
 		return false;
 	}
 
 	/* generate source names */
-	qalGetError();
-	qalGenSources(1, &al_music_source);
+	alGetError();
+	alGenSources(1, &al_music_source);
 
-	if (qalGetError() != AL_NO_ERROR)
+	if (alGetError() != AL_NO_ERROR)
 	{
 		Com_Printf("ERROR: Couldn't get a single Source.\n");
-		AL_Lib_Shutdown();
+		if (al_context) { alcDestroyContext(al_context); al_context = NULL; }
+		if (al_device) { alcCloseDevice(al_device); al_device = NULL; }
 		return false;
 	}
 	else
@@ -1274,9 +1313,9 @@ AL_Init(void)
 		/* -1 because we already got one channel for streaming */
 		for (i = 0; i < MAX_CHANNELS - 1; i++)
 		{
-			qalGenSources(1, &s_srcnums[i]);
+			alGenSources(1, &s_srcnums[i]);
 
-			if (qalGetError() != AL_NO_ERROR)
+			if (alGetError() != AL_NO_ERROR)
 			{
 				break;
 			}
@@ -1286,7 +1325,8 @@ AL_Init(void)
 		{
 			Com_Printf("ERROR: Required at least %d sources, but got %d.\n",
 					MIN_CHANNELS, i + 1);
-			AL_Lib_Shutdown();
+			if (al_context) { alcDestroyContext(al_context); al_context = NULL; }
+			if (al_device) { alcCloseDevice(al_device); al_device = NULL; }
 			return false;
 		}
 	}
@@ -1301,12 +1341,71 @@ AL_Init(void)
 
 	// exaggerate 2x because realistic is barely noticeable
 	if (s_doppler->value) {
-		qalDopplerFactor(2.0f);
+		alDopplerFactor(2.0f);
 	}
 
-	qalDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
+	alDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
 
 	return true;
+}
+
+/*
+ * Check if OpenAL device is still connected, attempt recovery if lost
+ */
+qboolean
+AL_RecoverLostDevice(void)
+{
+#ifndef PLATFORM_DC
+	static int discoCount = 0;
+
+	if (!hasAlcExtDisconnect)
+	{
+		return true;
+	}
+
+	if (discoCount == 0)
+	{
+		ALCint connected;
+		alcGetIntegerv(al_device, ALC_CONNECTED, 1, &connected);
+
+		if (!connected)
+		{
+			discoCount++;
+			return false;
+		}
+		else
+		{
+			return true;
+		}
+	}
+	else
+	{
+		if (discoCount < (int)(Cvar_VariableValue("cl_maxfps") * 2.5))
+		{
+			discoCount++;
+			return false;
+		}
+		else
+		{
+			Cbuf_AddText("snd_restart\n");
+			discoCount = 0;
+			return false;
+		}
+	}
+#else
+	return true;
+#endif
+}
+
+void AL_SoundInfo(void)
+{
+	Com_Printf("OpenAL Driver\n");
+	Com_Printf("  Device: %s\n", al_device_name ? al_device_name->string : "(default)");
+	Com_Printf("  Samples: %d\n", s_numchannels);
+	Com_Printf("  AL_EXT_LINEAR_DISTANCE: %s\n",
+		alIsExtensionPresent("AL_EXT_LINEAR_DISTANCE") ? "yes" : "no");
+	Com_Printf("  ALC_EXT_disconnect: %s\n",
+		hasAlcExtDisconnect ? "yes" : "no");
 }
 
 /*
@@ -1319,23 +1418,25 @@ AL_Shutdown(void)
 
 	AL_StopAllChannels();
 
-	qalDeleteSources(1, &al_music_source);
-#ifdef USE_QAL_EFX
-	qalDeleteFilters(1, &underwaterFilter);
-	qalDeleteFilters(1, &occlusionFilter);
-	qalDeleteAuxiliaryEffectSlots(QAL_EFX_MAX, ReverbEffectSlot);
-	qalDeleteEffects(QAL_EFX_MAX, ReverbEffect);
+	alDeleteSources(1, &al_music_source);
+#ifdef USE_AL_EFX
+	alDeleteFilters(1, &underwaterFilter);
+	alDeleteFilters(1, &occlusionFilter);
+	alDeleteAuxiliaryEffectSlots(AL_EFX_MAX, ReverbEffectSlot);
+	alDeleteEffects(AL_EFX_MAX, ReverbEffect);
 #endif
 
 	if (s_numchannels)
 	{
 		/* delete source names */
-		qalDeleteSources(s_numchannels, s_srcnums);
+		alDeleteSources(s_numchannels, s_srcnums);
 		memset(s_srcnums, 0, sizeof(s_srcnums));
 		s_numchannels = 0;
 	}
 
-	AL_Lib_Shutdown();
+	alcMakeContextCurrent(NULL);
+	if (al_context) { alcDestroyContext(al_context); al_context = NULL; }
+	if (al_device) { alcCloseDevice(al_device); al_device = NULL; }
 }
 
 /* 

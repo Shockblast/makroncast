@@ -8,15 +8,13 @@
  */
 FILE *Bridge_FS_FOpen(const char *path, const char *mode)
 {
-	static char safe_path[1024];
+	char safe_path[1024];
 	
-	if (!path)
+	if (!path || !mode)
 	{
 		return NULL;
 	}
 
-	// Copy the path to a static buffer in low safe RAM (0x8c1xxxxx)
-	// to prevent dcload/newlib stack reading exceptions above 16MB.
 	snprintf(safe_path, sizeof(safe_path), "%s", path);
 
 	int kos_mode = O_RDONLY;

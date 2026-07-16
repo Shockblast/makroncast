@@ -177,7 +177,6 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/files/wav.o \
 		$(MAKRONCAST_SRC)/backends/sound/deco/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
-		$(MAKRONCAST_SRC)/backends/sound/sfx/sfx_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/music/music_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o \
 		$(MAKRONCAST_SRC)/backends/sound/deco/adpcm_sfx.o \

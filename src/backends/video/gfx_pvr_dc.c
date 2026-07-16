@@ -1,4 +1,5 @@
 #include "../bridge_gfx.h"
+#include <dc/pvr.h>
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <GL/glkos.h>

@@ -20,4 +20,6 @@ CLIENT_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gfx_pvr_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/files/pvr.o
 
-SOUND_PLATFORM_OBJS_ := $(MAKRONCAST_SRC)/backends/sound/snd_openal_dc.o
+SOUND_PLATFORM_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
+	$(MAKRONCAST_SRC)/backends/sound/AL/al_main.o

@@ -64,12 +64,6 @@ void GLimp_ShutdownGraphics(void)
 	initSuccessful = false;
 }
 
-void GLimp_EndFrame(void)
-{
-	Bridge_GFX_EndScene();
-	Bridge_Vid_SwapBuffers();
-}
-
 float GLimp_GetRefreshRate(void)
 {
 	return Bridge_Vid_GetRefreshRate();
