@@ -41,6 +41,8 @@ glstate_t gl_state;
 image_t *r_notexture; /* use for bad textures */
 image_t *r_particletexture; /* little dot for particles */
 
+static int blob_texnum; /* blob shadow texture handle */
+
 
 int r_visframecount; /* bumped when going to a new PVS */
 int r_framecount; /* used for dlight push checking */
@@ -903,8 +905,85 @@ R_SetGL2D(void)
 }
 
 /*
- * r_newrefdef must be set before the first call
+ * R_DrawBlobShadowQuad
+ *
+ * Callback for R_DrawBlobShadows: draws a blob shadow quad as an immediate
+ * textured quad with alpha blending. We bypass the buffer system because
+ * each quad has a unique alpha and the buffer system doesn't handle blend
+ * state or per-quad alpha for buf_singletex.
  */
+static void
+R_DrawBlobShadowQuad(const blobshadow_t *shadow)
+{
+	float r = 24.0f, z = shadow->origin[2];
+	float x = shadow->origin[0], y = shadow->origin[1];
+	GLfloat verts[4][3], tex[4][2];
+
+	verts[0][0] = x - r; verts[0][1] = y - r; verts[0][2] = z;
+	verts[1][0] = x + r; verts[1][1] = y - r; verts[1][2] = z;
+	verts[2][0] = x + r; verts[2][1] = y + r; verts[2][2] = z;
+	verts[3][0] = x - r; verts[3][1] = y + r; verts[3][2] = z;
+
+	tex[0][0] = 0; tex[0][1] = 0;
+	tex[1][0] = 1; tex[1][1] = 0;
+	tex[2][0] = 1; tex[2][1] = 1;
+	tex[3][0] = 0; tex[3][1] = 1;
+
+	R_Bind(blob_texnum);
+	R_TexEnv(GL_MODULATE);
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -1.0f);
+	glColor4f(0, 0, 0, shadow->alpha);
+
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glVertexPointer(3, GL_FLOAT, 0, verts);
+	glTexCoordPointer(2, GL_FLOAT, 0, tex);
+	glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+	glDisableClientState(GL_VERTEX_ARRAY);
+
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glEnable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glDepthMask(GL_TRUE);
+	glColor4f(1, 1, 1, 1);
+	R_TexEnv(GL_REPLACE);
+}
+
+/*
+ * R_InitBlobShadow
+ *
+ * Generates the blob shadow texture and uploads it as GL_LUMINANCE_ALPHA.
+ */
+static void
+R_InitBlobShadow(void)
+{
+	byte *data;
+	int w, h;
+
+	if (blob_texnum)
+		glDeleteTextures(1, (GLuint *)&blob_texnum);
+
+	R_GenBlobShadowTexture(&data, &w, &h);
+
+	glGenTextures(1, (GLuint *)&blob_texnum);
+	R_Bind(blob_texnum);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE_ALPHA, w, h, 0,
+		GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, data);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	Z_Free(data);
+}
+
 static void
 R_RenderView(refdef_t *fd)
 {
@@ -1066,6 +1145,8 @@ R_RenderView(refdef_t *fd)
 	R_DrawWorld();
 
 	R_DrawEntitiesOnList(false); // Opaque entities
+
+	R_DrawBlobShadows(R_DrawBlobShadowQuad);
 
 	R_RenderDlights();
 
@@ -1419,6 +1500,8 @@ RI_Init(void)
 	Sys_DebugPrintf("Mod Init\n");
 	R_InitParticleTexture();
 	Sys_DebugPrintf("R Init Particle Texture\n");
+	R_InitBlobShadow();
+	Sys_DebugPrintf("R Init Blob Shadow\n");
 	Draw_InitLocal();
 	Sys_DebugPrintf("Draw Init Local\n");
 	R_ResetGLBuffer();

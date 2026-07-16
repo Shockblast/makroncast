@@ -370,6 +370,28 @@ R_InitTurb (int width)
 	}
 }
 
+/*
+ * R_DrawBlobShadowQuad
+ *
+ * Callback for R_DrawBlobShadows: draws a flat-shaded dark quad on the
+ * ground using the software renderer's polygon system.
+ */
+static void
+R_DrawBlobShadowQuad(const blobshadow_t *shadow)
+{
+	float r = 24.0f;
+	float z = shadow->origin[2] + 4.0f;
+	float x = shadow->origin[0], y = shadow->origin[1];
+	vec3_t a, b, c, d;
+
+	a[0] = x - r; a[1] = y - r; a[2] = z;
+	b[0] = x + r; b[1] = y - r; b[2] = z;
+	c[0] = x + r; c[1] = y + r; c[2] = z;
+	d[0] = x - r; d[1] = y + r; d[2] = z;
+
+	R_IMFlatShadedQuad(a, b, c, d, 0, shadow->alpha);
+}
+
 static void
 R_UnRegister (void)
 {
@@ -1486,6 +1508,8 @@ RE_RenderFrame(refdef_t *fd)
 	// Use Z-Buffer mostly in read mode only.
 	//Sys_DebugPrintf("RE_RenderFrame: R_DrawEntitiesOnList...\n");
 	anytranslucent = R_DrawEntitiesOnList(false);
+
+	R_DrawBlobShadows(R_DrawBlobShadowQuad);
 
 	if (r_dspeeds->value)
 	{
