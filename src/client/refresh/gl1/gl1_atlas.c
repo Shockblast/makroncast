@@ -207,6 +207,8 @@ void R_InitAtlas(const char *def_path)
 			image->registration_sequence = registration_sequence;
 			image->width = w - 4;      /* actual content (remove 2px border each side) */
 			image->height = h - 4;
+			image->asset_width = image->width;
+			image->asset_height = image->height;
 			image->upload_width = w;
 			image->upload_height = h;
 

@@ -421,6 +421,7 @@ RE_Init(void)
 	R_RegisterSW();
 	R_InitImages ();         /* Unified manager */
 	R_InitRendererImages (); /* Soft implementation */
+	Palette_Init();
 	Mod_Init ();
 	Draw_InitLocal ();
 	R_InitEdges ();
@@ -443,10 +444,7 @@ RE_Init(void)
 		byte *temp_pal = NULL;
 		int width, height, bpp;
 
-		/* Step 1: Initialize global palette format caches */
-		Palette_Init();
-
-		/* Step 2: Load colormap image */
+		/* Load colormap image */
 		LoadPCX("pics/colormap.pcx", &temp_cmap, &temp_pal, &width, &height, &bpp);
 
 		if (!temp_cmap)

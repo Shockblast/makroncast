@@ -117,6 +117,7 @@ extern struct image_s* LoadDT(const char *name, const char* namewe, imagetype_t 
 
 #ifdef PLATFORM_PC
 extern struct image_s* LoadDDS(const char *name, const char* namewe, imagetype_t type);
+extern struct image_s* LoadDDS_Decompress(const char *name, const char* namewe, imagetype_t type, loadimage_t load_image);
 #endif
 
 extern void FixFileExt(const char *origname, const char *ext, char *filename, size_t size);

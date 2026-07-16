@@ -204,6 +204,8 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 
 	image->width = width;
 	image->height = height;
+	image->upload_width = width;
+	image->upload_height = height;
 	image->asset_width = realwidth;
 	image->asset_height = realheight;
 	image->type = type;

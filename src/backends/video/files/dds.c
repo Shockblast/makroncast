@@ -42,6 +42,9 @@ int gl_filter_max __attribute__((weak)) = GL_LINEAR;
 #define DDPF_RGB        0x00000040
 
 #define FOURCC_DXT1 0x31545844 /* "DXT1" */
+
+/* 8-bit palette index for transparent pixels (matches soft renderer) */
+#define DDS_TRANSPARENT_INDEX 0xFF
 #define FOURCC_DXT3 0x33545844 /* "DXT3" */
 #define FOURCC_DXT5 0x35545844 /* "DXT5" */
 
@@ -105,6 +108,232 @@ BlockSize(uint32_t fourcc)
 	case FOURCC_DXT5: return 16;
 	default:          return 0;
 	}
+}
+
+/*
+ * DXT block decompression helpers (software path)
+ */
+static void
+UnpackRGB565(uint16_t c, byte *r, byte *g, byte *b)
+{
+	*r = (c >> 11) & 0x1f; *r = (*r << 3) | (*r >> 2);
+	*g = (c >> 5) & 0x3f;  *g = (*g << 2) | (*g >> 4);
+	*b = c & 0x1f;         *b = (*b << 3) | (*b >> 2);
+}
+
+static void
+LerpRGB(byte r0, byte g0, byte b0, byte r1, byte g1, byte b1,
+	byte *r, byte *g, byte *b, int num, int den)
+{
+	*r = (byte)(((int)r0 * (den - num) + (int)r1 * num) / den);
+	*g = (byte)(((int)g0 * (den - num) + (int)g1 * num) / den);
+	*b = (byte)(((int)b0 * (den - num) + (int)b1 * num) / den);
+}
+
+static void
+DecompressDXT1_Colors(const byte *block, byte *rgba, int stride, qboolean set_alpha)
+{
+	uint16_t c0 = block[0] | ((uint16_t)block[1] << 8);
+	uint16_t c1 = block[2] | ((uint16_t)block[3] << 8);
+	uint32_t indices = (uint32_t)block[4] | ((uint32_t)block[5] << 8)
+		| ((uint32_t)block[6] << 16) | ((uint32_t)block[7] << 24);
+
+	byte r[4], g[4], b[4];
+	UnpackRGB565(c0, &r[0], &g[0], &b[0]);
+	UnpackRGB565(c1, &r[1], &g[1], &b[1]);
+
+	if (c0 > c1)
+	{
+		LerpRGB(r[0], g[0], b[0], r[1], g[1], b[1], &r[2], &g[2], &b[2], 1, 3);
+		LerpRGB(r[0], g[0], b[0], r[1], g[1], b[1], &r[3], &g[3], &b[3], 2, 3);
+	}
+	else
+	{
+		LerpRGB(r[0], g[0], b[0], r[1], g[1], b[1], &r[2], &g[2], &b[2], 1, 2);
+		r[3] = g[3] = b[3] = 0;
+	}
+
+	int yy, xx;
+	for (yy = 0; yy < 4; yy++)
+	{
+		for (xx = 0; xx < 4; xx++)
+		{
+			int idx = (indices >> (2 * (yy * 4 + xx))) & 3;
+			byte *pix = rgba + yy * stride + xx * 4;
+			pix[0] = r[idx];
+			pix[1] = g[idx];
+			pix[2] = b[idx];
+			if (set_alpha)
+			{
+				if (c0 <= c1 && idx == 3)
+					pix[3] = 0;
+				else
+					pix[3] = 255;
+			}
+		}
+	}
+}
+
+static void
+DecompressDXT1(const byte *block, byte *rgba, int stride)
+{
+	DecompressDXT1_Colors(block, rgba, stride, true);
+}
+
+static void
+DecompressDXT3(const byte *block, byte *rgba, int stride)
+{
+	int yy, xx;
+	for (yy = 0; yy < 4; yy++)
+	{
+		for (xx = 0; xx < 4; xx++)
+		{
+			int a = (block[yy * 4 + xx / 2] >> (4 * (xx & 1))) & 0xf;
+			byte *pix = rgba + yy * stride + xx * 4;
+			pix[3] = (byte)(a | (a << 4));
+		}
+	}
+
+	DecompressDXT1_Colors(block + 8, rgba, stride, false);
+}
+
+static void
+DecompressDXT5(const byte *block, byte *rgba, int stride)
+{
+	byte a0 = block[0], a1 = block[1];
+	uint64_t bits = (uint64_t)block[2] | ((uint64_t)block[3] << 8)
+		| ((uint64_t)block[4] << 16) | ((uint64_t)block[5] << 24)
+		| ((uint64_t)block[6] << 32) | ((uint64_t)block[7] << 40);
+
+	byte a[8];
+	a[0] = a0;
+	a[1] = a1;
+	if (a0 > a1)
+	{
+		for (int i = 2; i < 8; i++)
+			a[i] = (byte)(((int)a0 * (8 - i) + (int)a1 * (i - 1)) / 7);
+	}
+	else
+	{
+		for (int i = 2; i < 6; i++)
+			a[i] = (byte)(((int)a0 * (6 - i) + (int)a1 * (i - 1)) / 5);
+		a[6] = 0;
+		a[7] = 255;
+	}
+
+	int yy, xx;
+	for (yy = 0; yy < 4; yy++)
+	{
+		for (xx = 0; xx < 4; xx++)
+		{
+			int idx = (int)((bits >> (3 * (yy * 4 + xx))) & 7);
+			byte *pix = rgba + yy * stride + xx * 4;
+			pix[3] = a[idx];
+		}
+	}
+
+	DecompressDXT1_Colors(block + 8, rgba, stride, false);
+}
+
+/*
+ * LoadDDS_Decompress
+ *
+ * Software DDS loader for the soft renderer. Loads a .dds file,
+ * decompresses DXT to 32-bit RGBA, then calls the load_image callback
+ * to convert to 8-bit paletted and create a proper image_t.
+ */
+struct image_s*
+LoadDDS_Decompress(const char *name, const char* namewe, imagetype_t type, loadimage_t load_image)
+{
+	byte *raw = NULL;
+	int raw_size = ri.FS_LoadFile(name, (void**)&raw);
+	if (!raw || raw_size <= 0)
+		return NULL;
+
+	if (raw_size < (int)sizeof(dds_header_t))
+		goto fail;
+
+	dds_header_t *hdr = (dds_header_t*)raw;
+	if (hdr->dwMagic != DDS_MAGIC)
+		goto fail;
+
+	int w = hdr->dwWidth;
+	int h = hdr->dwHeight;
+
+	int bsize = BlockSize(hdr->ddpf.dwFourCC);
+	uint32_t fourcc = hdr->ddpf.dwFourCC;
+	if (bsize == 0 || w <= 0 || h <= 0)
+		goto fail;
+
+	/* Decompress only the top mip level */
+	int bw = (w + 3) / 4;
+	int bh = (h + 3) / 4;
+	int dxt_size = bw * bh * bsize;
+
+	byte *dxt_data = (byte*)(hdr + 1);
+	int remaining = raw_size - (int)sizeof(dds_header_t);
+	if (dxt_size > remaining)
+		goto fail;
+
+	/* Allocate 8-bit paletted buffer directly (no RGBA intermediate) */
+	byte *pic8 = Z_Malloc((size_t)w * h);
+	if (!pic8)
+		goto fail;
+
+	/* Temporary 4x4 RGBA block buffer on stack */
+	byte block_rgba[64];
+
+	void (*decompress)(const byte*, byte*, int) = NULL;
+	switch (fourcc)
+	{
+	case FOURCC_DXT1: decompress = DecompressDXT1; break;
+	case FOURCC_DXT3: decompress = DecompressDXT3; break;
+	case FOURCC_DXT5: decompress = DecompressDXT5; break;
+	default:
+		Z_Free(pic8);
+		goto fail;
+	}
+
+	int by, bx, yy, xx;
+	for (by = 0; by < bh; by++)
+	{
+		for (bx = 0; bx < bw; bx++)
+		{
+			int block_idx = by * bw + bx;
+			const byte *block = dxt_data + block_idx * bsize;
+			decompress(block, block_rgba, 16);
+
+			for (yy = 0; yy < 4 && (by * 4 + yy) < h; yy++)
+			{
+				for (xx = 0; xx < 4 && (bx * 4 + xx) < w; xx++)
+				{
+					int src_idx = (yy * 4 + xx) * 4;
+					int dst_idx = (by * 4 + yy) * w + (bx * 4 + xx);
+					byte r = block_rgba[src_idx + 0];
+					byte g = block_rgba[src_idx + 1];
+					byte b = block_rgba[src_idx + 2];
+					byte a = block_rgba[src_idx + 3];
+					if (a > 128)
+						pic8[dst_idx] = (byte)Palette_FindBestMatch(r, g, b);
+					else
+						pic8[dst_idx] = DDS_TRANSPARENT_INDEX;
+				}
+			}
+		}
+	}
+
+	struct image_s *image = load_image(
+		name, pic8, NULL,
+		w, w, h, h,
+		(size_t)w * h, type, 8);
+
+	Z_Free(pic8);
+	ri.FS_FreeFile(raw);
+	return image;
+
+fail:
+	if (raw) ri.FS_FreeFile(raw);
+	return NULL;
 }
 
 /*
@@ -200,6 +429,8 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	image->type = type;
 	image->width = w;
 	image->height = h;
+	image->asset_width = w;
+	image->asset_height = h;
 	image->upload_width = w;
 	image->upload_height = h;
 	image->texnum = texnum;

@@ -87,6 +87,9 @@ RE_Draw_CharScaled(int x, int y, int c, float scale)
 	if (iscale < 1)
 		return;
 
+	if (!draw_chars->asset_width || !draw_chars->asset_height)
+		return;
+
 	c &= 255;
 
 	if ((c&127) == 32)
@@ -107,8 +110,10 @@ RE_Draw_CharScaled(int x, int y, int c, float scale)
 	width = draw_chars->asset_width * iscale;
 	height = draw_chars->asset_height * iscale;
 	pic_pixels = Get_BestImageSize(draw_chars, &width, &height);
+	if (!pic_pixels)
+		return;
 
-	sscale = width / draw_chars->asset_width;
+	sscale = iscale;
 	pic_pixels += ((row<<10) * sscale + (col<<3)) * sscale;
 
 	if (y < 0)
@@ -238,6 +243,9 @@ RE_Draw_StretchPicImplementation (int x, int y, int w, int h, const image_t *pic
 	pic_height = h;
 	pic_width = w;
 	pic_pixels = Get_BestImageSize(pic, &pic_width, &pic_height);
+
+	if (!pic_pixels)
+		return;
 
 	if (!pic->transparent)
 	{

@@ -528,7 +528,11 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		char dds_name[MAX_QPATH];
 		Q_strlcpy(dds_name, namewe, sizeof(dds_name));
 		Q_strlcat(dds_name, ".dds", sizeof(dds_name));
+#if defined(RENDERER_SOFT)
+		image = LoadDDS_Decompress(dds_name, namewe, type, load_image);
+#else
 		image = LoadDDS(dds_name, namewe, type);
+#endif
 		if (!image)
 		{
 			image = LoadHiColorImage(name, namewe, ext, type, load_image);

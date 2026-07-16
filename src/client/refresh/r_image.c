@@ -131,6 +131,12 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 		R_StripExt(image->name, extant_name, sizeof(extant_name));
 		if (!strcmp(lookup_name, extant_name))
 		{
+			if (!image->asset_width || !image->asset_height ||
+			    (!image->texnum && !image->pixels[0]))
+			{
+				Mem_Zero(image, sizeof(*image));
+				break;
+			}
 			image->registration_sequence = registration_sequence;
 			return image;
 		}
