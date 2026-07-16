@@ -29,4 +29,12 @@ static inline void Bridge_CPU_Prefetch(const void *addr)
 #endif
 }
 
+/* Matrix operations (XMTRX on SH4, software on others) */
+void Bridge_CPU_ConcatTransforms(const float in1[3][4],
+                                  const float in2[3][4],
+                                  float out[3][4]);
+
+void Bridge_CPU_LoadAliasTransform(const float aliastransform[3][4]);
+void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3]);
+
 #endif /* BRIDGE_CPU_H */

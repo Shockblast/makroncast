@@ -58,7 +58,51 @@ void Bridge_CPU_Memset32(void* dest, uint32_t value, size_t count)
 
 void Bridge_CPU_Memset16(void* dest, uint16_t value, size_t count)
 {
-	uint16_t *p = (uint16_t *)dest;
+	uint32_t *p = (uint32_t *)dest;
 	while (count--)
 		*p++ = value;
+}
+
+/*
+ * Bridge_CPU_ConcatTransforms
+ */
+void Bridge_CPU_ConcatTransforms(const float in1[3][4],
+                                  const float in2[3][4],
+                                  float out[3][4])
+{
+	for (int i = 0; i < 3; i++)
+		for (int j = 0; j < 4; j++)
+		{
+			out[i][j] = in1[i][0] * in2[0][j] +
+			            in1[i][1] * in2[1][j] +
+			            in1[i][2] * in2[2][j];
+		}
+}
+
+/*
+ * Bridge_CPU_LoadAliasTransform / TransformAliasVertex (PC fallback)
+ */
+static float saved_aliastransform[3][4];
+
+void Bridge_CPU_LoadAliasTransform(const float aliastransform[3][4])
+{
+	for (int i = 0; i < 3; i++)
+		for (int j = 0; j < 4; j++)
+			saved_aliastransform[i][j] = aliastransform[i][j];
+}
+
+void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3])
+{
+	out[0] = vert[0]*saved_aliastransform[0][0] +
+	         vert[1]*saved_aliastransform[0][1] +
+	         vert[2]*saved_aliastransform[0][2] +
+	         saved_aliastransform[0][3];
+	out[1] = vert[0]*saved_aliastransform[1][0] +
+	         vert[1]*saved_aliastransform[1][1] +
+	         vert[2]*saved_aliastransform[1][2] +
+	         saved_aliastransform[1][3];
+	out[2] = vert[0]*saved_aliastransform[2][0] +
+	         vert[1]*saved_aliastransform[2][1] +
+	         vert[2]*saved_aliastransform[2][2] +
+	         saved_aliastransform[2][3];
 }

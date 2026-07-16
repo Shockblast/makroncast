@@ -430,12 +430,7 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 {
 	int i;
 
-#ifdef PLATFORM_DC
-	/* Cargar la matriz de transformación en los registros XMTRX del SH-4 */
-	shz_xmtrx_load_rows_3x4((shz_vec4_t*)aliastransform[0], 
-	                        (shz_vec4_t*)aliastransform[1], 
-	                        (shz_vec4_t*)aliastransform[2]);
-#endif
+	Bridge_CPU_LoadAliasTransform(aliastransform);
 
 	for ( i = 0; i < numpoints; i++, fv++, oldv++, newv++ )
 	{
@@ -461,14 +456,7 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			lerped_vert[2] += plightnormal[2] * POWERSUIT_SCALE;
 		}
 
-#ifdef PLATFORM_DC
-		/* Transformación por hardware usando la instrucción FTRV */
-		shz_vec3_deref(fv->xyz) = shz_xmtrx_transform_point3(shz_vec3_deref(lerped_vert));
-#else
-		fv->xyz[0] = DotProduct(lerped_vert, aliastransform[0]) + aliastransform[0][3];
-		fv->xyz[1] = DotProduct(lerped_vert, aliastransform[1]) + aliastransform[1][3];
-		fv->xyz[2] = DotProduct(lerped_vert, aliastransform[2]) + aliastransform[2][3];
-#endif
+		Bridge_CPU_TransformAliasVertex(lerped_vert, fv->xyz);
 
 		fv->flags = 0;
 
