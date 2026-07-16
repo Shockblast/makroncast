@@ -494,10 +494,13 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
-				/* Keep .light data in managed heap (FS_LoadFile buffer).
-				   Will be freed by Mod_DownsampleLightmaps or Mod_Free. */
-				mod->lightdata = lbuf;
+				/* Copy to hunk immediately so lightdata is always
+				   in the tagged hunk pool, never in untagged Z_Malloc.
+				   The hunk is auto-cleared on map change. */
+				mod->lightdata = Hunk_Alloc(lsize);
+				memcpy(mod->lightdata, lbuf, lsize);
 				mod->lightdata_filelen = lsize;
+				ri.FS_FreeFile(lbuf);
 			}
 		}
 	}
@@ -508,6 +511,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture, 0);
 
+	r_worldmodel = mod;
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);

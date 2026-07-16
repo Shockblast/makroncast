@@ -10,5 +10,6 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate);
 void Music_Stop(void);
 int  Music_Status(void);
 void Music_InitTrackList(void);
+size_t Music_GetBufferSize(void);
 
 #endif /* MUS_MAIN_H */

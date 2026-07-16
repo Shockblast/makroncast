@@ -1342,7 +1342,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
  * system.
  */
 void
-S_StartLocalSound(char *sound)
+S_StartLocalSound(const char *sound)
 {
 	sfx_t *sfx;
 
@@ -1610,11 +1610,22 @@ S_SoundList(void)
 		numsounds++;
 	}
 
-	Com_Printf("Total resident: %i bytes (%.2f MB) in %d sounds\n", total,
+	Com_Printf("  SFX resident:      %8i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
 	if (adpcm_total > 0)
-		Com_Printf("ADPCM compressed: %i bytes (%.2f MB)\n",
+		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)\n",
 			adpcm_total, (float)adpcm_total / 1024 / 1024);
+	size_t music_size = Music_GetBufferSize();
+	if (music_size > 0)
+		Com_Printf("  Music stream:      %8zu bytes (%.2f MB)  (chunk buffer)\n",
+			music_size, (float)music_size / 1024 / 1024);
+	size_t al_total = AL_GetTotalBytes();
+	if (al_total > 0)
+		Com_Printf("  OpenAL total:      %8zu bytes (%.2f MB)  (AICA estimate)\n",
+			al_total, (float)al_total / 1024 / 1024);
+	Com_Printf("  ------------------------------\n");
+	Com_Printf("  Total sound memory: %8zu bytes (%.2f MB)\n",
+		total + music_size + al_total, (float)(total + music_size + al_total) / 1024 / 1024);
 	freeup = S_HasFreeSpace();
 	Com_Printf("Used %d of %d sounds%s.\n", used, sound_max, freeup ? ", has free space" : "");
 }

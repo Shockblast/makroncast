@@ -488,8 +488,10 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
-				mod->lightdata = lbuf;
+				mod->lightdata = Hunk_Alloc(lsize);
+				memcpy(mod->lightdata, lbuf, lsize);
 				mod->lightdata_filelen = lsize;
+				ri.FS_FreeFile(lbuf);
 			}
 		}
 	}

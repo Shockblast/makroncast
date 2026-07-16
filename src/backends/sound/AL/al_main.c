@@ -6,6 +6,37 @@
 int active_buffers;
 static qboolean streamPlaying;
 
+#define AL_MAX_BUFTRACK 512
+static struct { unsigned int buf; size_t size; } al_buftrack[AL_MAX_BUFTRACK];
+static int al_buftrack_count;
+
+static void al_track_add(unsigned int buf, size_t size)
+{
+	if (al_buftrack_count < AL_MAX_BUFTRACK) {
+		al_buftrack[al_buftrack_count].buf = buf;
+		al_buftrack[al_buftrack_count].size = size;
+		al_buftrack_count++;
+	}
+}
+
+static void al_track_remove(unsigned int buf)
+{
+	for (int i = 0; i < al_buftrack_count; i++) {
+		if (al_buftrack[i].buf == buf) {
+			al_buftrack[i] = al_buftrack[--al_buftrack_count];
+			return;
+		}
+	}
+}
+
+static size_t al_track_total(void)
+{
+	size_t total = 0;
+	for (int i = 0; i < al_buftrack_count; i++)
+		total += al_buftrack[i].size;
+	return total;
+}
+
 static ALenum
 AL_GetFormat(int width, int channels)
 {
@@ -34,6 +65,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		alGetError();
 		alGenBuffers(1, &name);
 		alBufferData(name, format, decoded, size, s_info->rate);
+		al_track_add(name, size);
 		Z_Free(decoded);
 	}
 	else
@@ -48,6 +80,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		alGetError();
 		alGenBuffers(1, &name);
 		alBufferData(name, format, data, size, s_info->rate);
+		al_track_add(name, size);
 	}
 
 	active_buffers++;
@@ -88,6 +121,7 @@ AL_DeleteSfx(sfx_t *s)
 	}
 
 	name = sc->bufnum;
+	al_track_remove(name);
 	alDeleteBuffers(1, &name);
 	active_buffers--;
 }
@@ -101,9 +135,10 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 
 	format = AL_GetFormat(width, channels);
 
+	size_t buf_size = samples * width * channels;
 	alGenBuffers(1, &buffer);
-	alBufferData(buffer, format, (ALvoid *)data,
-			(samples * width * channels), rate);
+	alBufferData(buffer, format, (ALvoid *)data, buf_size, rate);
+	al_track_add(buffer, buf_size);
 	active_buffers++;
 
 	if (volume > 1.0f)
@@ -150,4 +185,19 @@ void Bridge_Snd_Paint(void *buffer, int samples)
 
 void Bridge_Snd_Submit(void)
 {
+}
+
+void AL_TrackBuffer(unsigned int buf, size_t size)
+{
+	al_track_add(buf, size);
+}
+
+void AL_RemoveBuffer(unsigned int buf)
+{
+	al_track_remove(buf);
+}
+
+size_t AL_GetTotalBytes(void)
+{
+	return al_track_total();
 }

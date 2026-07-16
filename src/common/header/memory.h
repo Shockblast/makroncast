@@ -39,6 +39,7 @@
 #define Mem_StrDup                  Bridge_RAM_StrDup
 
 #define Mem_AllocTagged             Bridge_RAM_AllocTagged
+#define Mem_CallocTagged            Bridge_RAM_CallocTagged
 #define Mem_FreeTag                 Bridge_RAM_FreeTag
 #define Mem_EraseTag                Bridge_RAM_EraseTag
 #define Mem_GetUsedByTag            Bridge_RAM_GetUsedByTag
@@ -133,7 +134,9 @@ static inline void Z_FreeTags(unsigned short tag) {
 	else if (tag == 766) tag = MK_TAG_LEVEL;
 	Bridge_RAM_FreeTag((int)tag); 
 }
-static inline void *Z_Malloc(size_t size) { return Bridge_RAM_Calloc(1, size); }
+static inline void *Z_Malloc(size_t size) {
+	return Bridge_RAM_Calloc(1, size);
+}
 static inline void *Z_TagMalloc(size_t size, unsigned short tag) { 
 	if (tag == 765) tag = MK_TAG_GAME;
 	else if (tag == 766) tag = MK_TAG_LEVEL;
@@ -149,7 +152,7 @@ static inline void Z_Stats_f(void) { Bridge_RAM_Stats(); }
 
 /* Legacy / Compat macros */
 #define Z_Calloc(size)					Bridge_RAM_Calloc(1, size)
-#define Z_TagCalloc(size, tag)			Bridge_RAM_Calloc(1, size)
+#define Z_TagCalloc(size, tag)			Bridge_RAM_CallocTagged(1, (size), (tag))
 
 /*
  * Standard C memory functions are redirected to ramcast via

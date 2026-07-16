@@ -46,6 +46,8 @@ cvar_t *cl_metrics_threshold = NULL;
  *                                                  this file AND metrics_dispatcher.c
  */
 __attribute__((weak)) void Bridge_VRAM_CvarsInit(void) { /* Plan 2: override */ }
+                   void Bridge_RAM_CvarsInit(void); /* declared in metrics_ram.c */
+__attribute__((weak)) void Bridge_RAM_CvarsInit(void) { }
 /* __attribute__((weak)) void Bridge_Sound_CvarsInit(void) { } */  /* future */
 /* __attribute__((weak)) void Bridge_KOS_CvarsInit(void) { } */    /* future */
 
@@ -64,6 +66,7 @@ void Metrics_CvarsInit(void) {
 	/* Delegate to each bridge that owns cvars.
 	 * No guard needed: the weak stub guarantees the symbol always exists. */
 	Bridge_VRAM_CvarsInit();
+	Bridge_RAM_CvarsInit();
 	/* Bridge_Sound_CvarsInit(); */
 	/* Bridge_KOS_CvarsInit(); */
 }

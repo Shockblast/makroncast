@@ -66,6 +66,13 @@ void *Bridge_RAM_AllocTagged(size_t size, int tag)
 	return Mem_AllocTagged(size, tag);
 }
 
+void *Bridge_RAM_CallocTagged(size_t n, size_t size, int tag)
+{
+	void *ptr = Mem_AllocTagged(n * size, tag);
+	if (ptr) Mem_Zero(ptr, n * size);
+	return ptr;
+}
+
 void Bridge_RAM_FreeTag(int tag)
 {
 	Mem_FreeTag(tag);

@@ -2,8 +2,21 @@
 #define ADPCM_MUSIC_H
 
 #include <stdint.h>
+#include <stdio.h>
 
-int ADPCM_Music_Load(const char *filename, int channels, int rate,
-		     short **pcm_out, int *num_samples);
+typedef struct {
+	FILE   *file;
+	int     channels;
+	int     rate;
+	int     half;       /* stereo: mid-point = size/2 */
+	long    file_size;
+	int16_t history[2]; /* per-channel history */
+	int16_t step_size[2];
+} adpcm_stream_t;
+
+adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate);
+int  ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples);
+void ADPCM_Music_SeekStart(adpcm_stream_t *s);
+void ADPCM_Music_Close(adpcm_stream_t *s);
 
 #endif /* ADPCM_MUSIC_H */

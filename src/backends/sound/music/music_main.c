@@ -273,12 +273,21 @@ static stb_vorbis *al_music_file = NULL;
 static qboolean   al_music_playing = false;
 static float      al_music_volume = 1.0f;
 
-static short *adpcm_pcm_buf = NULL;
-static int    adpcm_pcm_total = 0;
-static int    adpcm_pcm_pos = 0;
+static adpcm_stream_t *adpcm_stream = NULL;
 static int    adpcm_rate = 0;
-static int    adpcm_channels = 0;
+static int adpcm_channels = 0;
 static qboolean adpcm_playing = false;
+
+#define MAX_MUSIC_CHUNK_SAMPLES (64 * 512) /* 64KB stack buffer (max: 64 KB) */
+#define MIN_MUSIC_CHUNK_SAMPLES (1 * 512)  /*  1KB minimum */
+
+static int music_chunk_samples(void)
+{
+	int kb = (int)s_music_buffersize->value;
+	if (kb < 1)  kb = 1;
+	if (kb > 64) kb = 64;
+	return kb * 512; /* KB * 1024 / sizeof(short) */
+}
 
 static void flush_buffers(void)
 {
@@ -296,10 +305,8 @@ static void flush_buffers(void)
 
 static void cleanup_adpcm(void)
 {
-	free(adpcm_pcm_buf);
-	adpcm_pcm_buf = NULL;
-	adpcm_pcm_total = 0;
-	adpcm_pcm_pos = 0;
+	ADPCM_Music_Close(adpcm_stream);
+	adpcm_stream = NULL;
 	adpcm_playing = false;
 }
 
@@ -320,18 +327,13 @@ qboolean Bridge_Music_Play(const char *filename, qboolean loop)
 
 	if (is_adpcm_file(filename))
 	{
-		short *pcm = NULL;
-		int num_samples = 0;
-
-		if (ADPCM_Music_Load(filename, 2, 44100, &pcm, &num_samples) != 0)
+		adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
+		if (!adpcm_stream)
 		{
-			Com_Printf("Bridge_Music: Failed to load ADPCM music %s\n", filename);
+			Com_Printf("Bridge_Music: Failed to open ADPCM music %s\n", filename);
 			return false;
 		}
 
-		adpcm_pcm_buf = pcm;
-		adpcm_pcm_total = num_samples;
-		adpcm_pcm_pos = 0;
 		adpcm_rate = 44100;
 		adpcm_channels = 2;
 		adpcm_playing = true;
@@ -394,29 +396,23 @@ void Bridge_Music_Update(void)
 
 	if (adpcm_playing)
 	{
-		while (queued < 4 && adpcm_pcm_buf)
+		while (queued < 4 && adpcm_stream)
 		{
-			short pcm[16384];
-			int frame_size = adpcm_channels;
-			int max_frames = 16384 / frame_size;
-			int frames_avail = (adpcm_pcm_total - adpcm_pcm_pos) / frame_size;
+			short pcm[MAX_MUSIC_CHUNK_SAMPLES];
+			int samples = ADPCM_Music_Read(adpcm_stream, pcm, music_chunk_samples());
 
-			if (frames_avail <= 0)
+			if (samples <= 0)
 			{
-				adpcm_pcm_pos = 0;
-				frames_avail = adpcm_pcm_total / frame_size;
-				if (frames_avail <= 0) break;
+				ADPCM_Music_SeekStart(adpcm_stream);
+				samples = ADPCM_Music_Read(adpcm_stream, pcm, 16384);
+				if (samples <= 0) break;
 			}
-
-			int frames = (frames_avail < max_frames) ? frames_avail : max_frames;
-			int samples = frames * frame_size;
-			memcpy(pcm, adpcm_pcm_buf + adpcm_pcm_pos, samples * sizeof(short));
-			adpcm_pcm_pos += samples;
 
 			ALuint buffer;
 			alGenBuffers(1, &buffer);
 			alBufferData(buffer, AL_Common_GetFormat(2, adpcm_channels),
 				     pcm, samples * sizeof(short), adpcm_rate);
+			AL_TrackBuffer(buffer, samples * sizeof(short));
 			alSourceQueueBuffers(al_music_source, 1, &buffer);
 			queued++;
 		}
@@ -424,9 +420,9 @@ void Bridge_Music_Update(void)
 	else if (al_music_file)
 	{
 		while (queued < 4) {
-			short pcm[16384];
+			short pcm[MAX_MUSIC_CHUNK_SAMPLES];
 			stb_vorbis_info info = stb_vorbis_get_info(al_music_file);
-			int n = stb_vorbis_get_samples_short_interleaved(al_music_file, info.channels, pcm, 16384);
+			int n = stb_vorbis_get_samples_short_interleaved(al_music_file, info.channels, pcm, music_chunk_samples());
 			if (n <= 0) {
 				stb_vorbis_seek_start(al_music_file);
 				break;
@@ -436,6 +432,7 @@ void Bridge_Music_Update(void)
 			alGenBuffers(1, &buffer);
 			alBufferData(buffer, AL_Common_GetFormat(2, info.channels),
 				     pcm, n * 2 * info.channels, info.sample_rate);
+			AL_TrackBuffer(buffer, n * 2 * info.channels);
 			alSourceQueueBuffers(al_music_source, 1, &buffer);
 			queued++;
 		}
@@ -455,3 +452,11 @@ void OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate) { Mu
 void OGG_Stop(void) { Music_Stop(); }
 int OGG_Status(void) { return Music_Status(); }
 void OGG_Stream(void) { Music_Stream(); }
+
+size_t Music_GetBufferSize(void)
+{
+	if (!adpcm_playing && !al_music_playing)
+		return 0;
+	/* Streaming chunk buffer (s_music_buffersize KB in stack per tick) */
+	return (size_t)s_music_buffersize->value * 1024;
+}

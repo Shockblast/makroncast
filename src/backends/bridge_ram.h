@@ -94,6 +94,7 @@ char *   Bridge_RAM_StrDup(const char *str)        MEM_ATTR_MALLOC;
  *  TAGGED ALLOCATION
  * ================================================================ */
 void *   Bridge_RAM_AllocTagged(size_t size, int tag) MEM_ATTR_MALLOC;
+void *   Bridge_RAM_CallocTagged(size_t n, size_t size, int tag) MEM_ATTR_MALLOC;
 void     Bridge_RAM_FreeTag(int tag);
 void     Bridge_RAM_EraseTag(int tag);
 size_t   Bridge_RAM_GetUsedByTag(int tag);

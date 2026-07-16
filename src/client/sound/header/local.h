@@ -209,6 +209,7 @@ extern cvar_t *s_music_shuffle;
 extern cvar_t *s_music_volume;
 extern cvar_t *s_music_ignoretrack0;
 extern cvar_t *s_music_pausewithgame;
+extern cvar_t *s_music_buffersize;
 extern cvar_t *s_show;
 extern cvar_t *s_mixahead;
 extern cvar_t *s_testsound;
@@ -363,6 +364,9 @@ sfxcache_t *AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
  * Deletes one sample from OpenAL
  */
 void AL_DeleteSfx(sfx_t *s);
+size_t AL_GetTotalBytes(void);
+void AL_TrackBuffer(unsigned int buf, size_t size);
+void AL_RemoveBuffer(unsigned int buf);
 
 /*
  * Stops playback of a channel

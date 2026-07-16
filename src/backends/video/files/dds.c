@@ -276,7 +276,7 @@ LoadDDS_Decompress(const char *name, const char* namewe, imagetype_t type, loadi
 		goto fail;
 
 	/* Allocate 8-bit paletted buffer directly (no RGBA intermediate) */
-	byte *pic8 = Z_Malloc((size_t)w * h);
+	byte *pic8 = Z_TagMalloc((size_t)w * h, TAG_TEMP);
 	if (!pic8)
 		goto fail;
 

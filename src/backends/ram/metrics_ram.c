@@ -41,6 +41,7 @@
 #include "../backends/video/metrics_vram.h"
 #include "../../client/refresh/r_shared.h"
 #include "../../client/sound/header/sound.h"
+extern size_t AL_GetTotalBytes(void);
 
 #ifdef PLATFORM_DC
 #include <kos.h>
@@ -84,15 +85,14 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 
 static void Cmd_MemSnapshot_f(void);
 
+void Bridge_RAM_CvarsInit(void) {
+	cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
+	cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
+	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
+}
+
 void Bridge_RAM_PublishMetrics(void) {
 	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
-
-	/* Lazy cvar + command init */
-	if (!cl_metrics_hunk_budget) {
-		cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
-		cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
-		Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
-	}
 
 	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
 	size_t heap_used = Mem_GetIslandUsed(RAM_TAG_NONE);
@@ -112,13 +112,15 @@ void Bridge_RAM_PublishMetrics(void) {
 		Metrics_SetGauge("RAM_TAG_Spr",    (double)spr);
 	}
 	Metrics_SetGauge("RAM_TAG_Tex",        (double)Bridge_VRAM_GetUsed());
-	Metrics_SetGauge("RAM_TAG_Snd",        (double)S_GetSoundRamStats());
+	Metrics_SetGauge("RAM_TAG_Snd",        (double)Mem_GetUsedByTag(TAG_SOUND));
+	Metrics_SetGauge("AICA_Used",          (double)AL_GetTotalBytes());
 	Metrics_SetGauge("RAM_TAG_UI",         (double)Mem_GetUsedByTag(TAG_UI));
 
 	/* Tags not previously tracked (added by investigation) */
 	Metrics_SetGauge("RAM_TAG_Temp",       (double)Mem_GetUsedByTag(TAG_TEMP));
 	Metrics_SetGauge("RAM_TAG_Render",     (double)Mem_GetUsedByTag(TAG_RENDERER));
 	Metrics_SetGauge("RAM_TAG_Cin",        (double)Mem_GetUsedByTag(TAG_CINEMATIC));
+	Metrics_SetGauge("RAM_TAG_FB",         (double)Mem_GetUsedByTag(TAG_FRAMEBUFFER));
 	Metrics_SetGauge("RAM_TAG_FS",         (double)Mem_GetUsedByTag(TAG_FILESYSTEM));
 	Metrics_SetGauge("RAM_TAG_Client",     (double)Mem_GetUsedByTag(TAG_CLIENT));
 	Metrics_SetGauge("RAM_TAG_Cv-Cmd",     (double)(Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD)));
@@ -142,6 +144,7 @@ void Bridge_RAM_PublishMetrics(void) {
 		tagged_total += Mem_GetUsedByTag(TAG_RENDER_STATIC);
 		tagged_total += Mem_GetUsedByTag(TAG_SURFACE_CACHE);
 		tagged_total += Mem_GetUsedByTag(TAG_RENDER_TEMP);
+		tagged_total += Mem_GetUsedByTag(TAG_FRAMEBUFFER);
 
 		double other = (double)heap_used - (double)tagged_total;
 		if (other < 0) other = 0;
@@ -191,6 +194,7 @@ static const snap_entry_t snap_entries[] = {
 	{ "TAG_Game",  MK_TAG_GAME,    0, NULL },
 	{ "TAG_Level", MK_TAG_LEVEL,   0, NULL },
 	{ "TAG_Snd",   TAG_SOUND,      0, NULL },
+	{ "TAG_FB",    TAG_FRAMEBUFFER,0, NULL },
 	{ "TAG_Other", 0, 0, NULL },
 };
 
@@ -217,7 +221,8 @@ static size_t snap_value(const snap_entry_t *e)
 			TAG_UI, TAG_TEMP, TAG_RENDERER, TAG_CINEMATIC,
 			TAG_FILESYSTEM, TAG_CLIENT, TAG_CVAR, TAG_CMD,
 			MK_TAG_GAME, MK_TAG_LEVEL, TAG_SOUND, TAG_RENDER_STATIC,
-			TAG_SURFACE_CACHE, TAG_RENDER_TEMP
+			TAG_SURFACE_CACHE, TAG_RENDER_TEMP,
+			TAG_FRAMEBUFFER
 		};
 		for (int i = 0; i < (int)(sizeof(track_tags)/sizeof(track_tags[0])); i++)
 			tracked += Mem_GetUsedByTag(track_tags[i]);
@@ -247,4 +252,4 @@ static void Cmd_MemSnapshot_f(void)
 	snap_taken = 0;
 }
 
-void Bridge_RAM_CvarsInit(void) {}
+
