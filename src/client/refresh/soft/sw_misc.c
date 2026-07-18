@@ -177,9 +177,7 @@ TransformVector
 void
 TransformVector (const vec3_t in, vec3_t out)
 {
-	out[0] = DotProduct(in, vright);
-	out[1] = DotProduct(in, vup);
-	out[2] = DotProduct(in, vpn);
+	Bridge_CPU_TransformVector(in, out);
 }
 
 /*
@@ -402,6 +400,8 @@ R_SetupFrame (void)
 	VectorCopy (vpn, base_vpn);
 	VectorCopy (vright, base_vright);
 	VectorCopy (vup, base_vup);
+
+	Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 
 	// clear frame counts
 	c_faceclip = 0;

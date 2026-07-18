@@ -103,3 +103,26 @@ void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3])
 {
 	shz_vec3_deref(out) = shz_xmtrx_transform_point3(shz_vec3_deref(vert));
 }
+
+/*
+ * Bridge_CPU_LoadViewBasis (SH4 XMTRX)
+ */
+void Bridge_CPU_LoadViewBasis(const float vright[3],
+                               const float vup[3],
+                               const float vpn[3])
+{
+	shz_vec4_t rows[3] = {
+		{vright[0], vright[1], vright[2], 0.0f},
+		{vup[0],    vup[1],    vup[2],    0.0f},
+		{vpn[0],    vpn[1],    vpn[2],    0.0f}
+	};
+	shz_xmtrx_load_rows_3x4(&rows[0], &rows[1], &rows[2]);
+}
+
+/*
+ * Bridge_CPU_TransformVector (SH4 XMTRX FTRV instruction)
+ */
+void Bridge_CPU_TransformVector(const float in[3], float out[3])
+{
+	shz_vec3_deref(out) = shz_xmtrx_transform_point3(shz_vec3_deref(in));
+}

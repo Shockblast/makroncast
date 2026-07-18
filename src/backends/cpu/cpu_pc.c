@@ -106,3 +106,26 @@ void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3])
 	         vert[2]*saved_aliastransform[2][2] +
 	         saved_aliastransform[2][3];
 }
+
+/*
+ * Bridge_CPU_LoadViewBasis / TransformVector (PC fallback)
+ */
+static float s_vright[3], s_vup[3], s_vpn[3];
+
+void Bridge_CPU_LoadViewBasis(const float vright[3],
+                               const float vup[3],
+                               const float vpn[3])
+{
+	for (int i = 0; i < 3; i++) {
+		s_vright[i] = vright[i];
+		s_vup[i]    = vup[i];
+		s_vpn[i]    = vpn[i];
+	}
+}
+
+void Bridge_CPU_TransformVector(const float in[3], float out[3])
+{
+	out[0] = in[0]*s_vright[0] + in[1]*s_vright[1] + in[2]*s_vright[2];
+	out[1] = in[0]*s_vup[0]    + in[1]*s_vup[1]    + in[2]*s_vup[2];
+	out[2] = in[0]*s_vpn[0]    + in[1]*s_vpn[1]    + in[2]*s_vpn[2];
+}

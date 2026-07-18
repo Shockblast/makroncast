@@ -37,4 +37,10 @@ void Bridge_CPU_ConcatTransforms(const float in1[3][4],
 void Bridge_CPU_LoadAliasTransform(const float aliastransform[3][4]);
 void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3]);
 
+/* View-basis transform (world-to-view rotation via vright/vup/vpn) */
+void Bridge_CPU_LoadViewBasis(const float vright[3],
+                               const float vup[3],
+                               const float vpn[3]);
+void Bridge_CPU_TransformVector(const float in[3], float out[3]);
+
 #endif /* BRIDGE_CPU_H */

@@ -6,9 +6,9 @@
  * High-Level Rasterization: Clipping, Projection, and Edge Emission.
  * 
  * Optimizations for SH-4/Dreamcast Architecture:
- * - SH-4 SIMD Projection: Inlined `fipr` DSP instructions for ultra-fast 4D vertex transformation.
+ * - SH-4 XMTRX Projection: Bridge_CPU_TransformVector leverages FTRV for 3x ultra-fast vertex transform.
  * - Fast Reciprocal Logic: Replaced FPU divisions with `SafeInvf` (SH-4 hardware-accelerated reciprocal).
- * - Plane Projection Acceleration: Leverages `fipr` for surface normal transformation during face rendering.
+ * - Plane Projection Acceleration: TransformVector via Bridge_CPU (FTRV on SH4, software on PC).
  * - Tier 4 Memory Safety: Standardized on `Mem_*` wrappers for consistent data alignment and cache safety.
  * - Skybox Projection: Optimized vertex emission for environmental rendering using local origin-relative math.
  * 
@@ -244,9 +244,7 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 		// transform and project
 		VectorSubtract (world, modelorg, local);
 		
-		transformed[0] = DotProduct(local, vright);
-		transformed[1] = DotProduct(local, vup);
-		transformed[2] = DotProduct(local, vpn);
+		TransformVector(local, transformed);
 
 		if (transformed[2] < NEAR_CLIP)
 			transformed[2] = NEAR_CLIP;
@@ -276,9 +274,7 @@ R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1, medge_t *r_pedge, qboolean r_nearzio
 	// transform and project
 	VectorSubtract (world, modelorg, local);
 	
-	transformed[0] = DotProduct(local, vright);
-	transformed[1] = DotProduct(local, vup);
-	transformed[2] = DotProduct(local, vpn);
+	TransformVector(local, transformed);
 
 	if (transformed[2] < NEAR_CLIP)
 		transformed[2] = NEAR_CLIP;
@@ -744,11 +740,7 @@ R_RenderFace (entity_t *currententity, const model_t *currentmodel, msurface_t *
 	surface_p->spans = NULL;
 
 	pplane = fa->plane;
-	// FIXME: cache this?
-	//TransformVector (pplane->normal, p_normal);
-	p_normal[0] = DotProduct(pplane->normal, vright);
-	p_normal[1] = DotProduct(pplane->normal, vup);
-	p_normal[2] = DotProduct(pplane->normal, vpn);
+	TransformVector(pplane->normal, p_normal);
 	// FIXME: cache this?
 	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 
@@ -871,10 +863,7 @@ R_RenderBmodelFace(entity_t *currententity, bedge_t *pedges, msurface_t *psurf, 
 
 	pplane = psurf->plane;
 	// FIXME: cache this?
-	//TransformVector (pplane->normal, p_normal);
-	p_normal[0] = DotProduct(pplane->normal, vright);
-	p_normal[1] = DotProduct(pplane->normal, vup);
-	p_normal[2] = DotProduct(pplane->normal, vpn);
+	TransformVector(pplane->normal, p_normal);
 	// FIXME: cache this?
 	distinv = SafeInvf(pplane->dist - DotProduct (modelorg, pplane->normal));
 

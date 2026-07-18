@@ -1229,6 +1229,7 @@ R_DrawBEntitiesOnList (void)
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
 		VectorCopy (oldorigin, modelorg);
+		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }
@@ -1463,6 +1464,8 @@ RE_RenderFrame(refdef_t *fd)
 	//Sys_DebugPrintf("RE_RenderFrame: R_SetFrustum...\n");
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
+
+	Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 
 	//Sys_DebugPrintf("RE_RenderFrame: R_MarkLeaves...\n");
 	// Using the current view cluster (r_viewcluster), retrieve and decompress
