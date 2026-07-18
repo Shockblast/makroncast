@@ -43,4 +43,20 @@ void Bridge_CPU_LoadViewBasis(const float vright[3],
                                const float vpn[3]);
 void Bridge_CPU_TransformVector(const float in[3], float out[3]);
 
+/* Euler rotation: build rotation from angles, transform vectors, store entity_rotation */
+void Bridge_CPU_RotateBmodel(const float angles[3],
+                              float modelorg[3],
+                              float vpn[3],
+                              float vright[3],
+                              float vup[3],
+                              float entity_rotation[3][3]);
+
+/* Build alias transform from entity angles + origin */
+void Bridge_CPU_BuildAliasTransform(const float angles[3],
+                                     const float origin[3],
+                                     const float r_origin[3],
+                                     const float oldorigin[3],
+                                     float aliasworldtransform[3][4],
+                                     float aliasoldworldtransform[3][4]);
+
 #endif /* BRIDGE_CPU_H */

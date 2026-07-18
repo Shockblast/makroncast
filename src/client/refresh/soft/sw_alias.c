@@ -359,28 +359,19 @@ R_AliasSetUpTransform(const entity_t *currententity)
 	// TODO: should really be stored with the entity instead of being reconstructed
 	// TODO: should use a look-up table
 	// TODO: could cache lazily, stored in the entity
-	//
-	// AngleVectors never change angles, we can convert from const
-	AngleVectors((float *)currententity->angles, s_alias_forward, s_alias_right, s_alias_up );
 
-	// TODO: can do this with simple matrix rearrangement
-	memset( aliasworldtransform, 0, sizeof( aliasworldtransform ) );
-	memset( aliasoldworldtransform, 0, sizeof( aliasworldtransform ) );
+	Bridge_CPU_BuildAliasTransform(currententity->angles,
+	                              currententity->origin, r_origin,
+	                              currententity->oldorigin,
+	                              aliasworldtransform,
+	                              aliasoldworldtransform);
 
-	for (i=0 ; i<3 ; i++)
+	for (i = 0; i < 3; i++)
 	{
-		aliasoldworldtransform[i][0] = aliasworldtransform[i][0] =  s_alias_forward[i];
-		aliasoldworldtransform[i][1] = aliasworldtransform[i][1] = -s_alias_right[i];
-		aliasoldworldtransform[i][2] = aliasworldtransform[i][2] =  s_alias_up[i];
+		s_alias_forward[i] = aliasworldtransform[i][0];
+		s_alias_right[i]   = -aliasworldtransform[i][1];
+		s_alias_up[i]      = aliasworldtransform[i][2];
 	}
-
-	aliasworldtransform[0][3] = currententity->origin[0]-r_origin[0];
-	aliasworldtransform[1][3] = currententity->origin[1]-r_origin[1];
-	aliasworldtransform[2][3] = currententity->origin[2]-r_origin[2];
-
-	aliasoldworldtransform[0][3] = currententity->oldorigin[0]-r_origin[0];
-	aliasoldworldtransform[1][3] = currententity->oldorigin[1]-r_origin[1];
-	aliasoldworldtransform[2][3] = currententity->oldorigin[2]-r_origin[2];
 
 	// FIXME: can do more efficiently than full concatenation
 	// memcpy( rotationmatrix, t2matrix, sizeof( rotationmatrix ) );

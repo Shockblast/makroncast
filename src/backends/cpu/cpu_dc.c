@@ -126,3 +126,72 @@ void Bridge_CPU_TransformVector(const float in[3], float out[3])
 {
 	shz_vec3_deref(out) = shz_xmtrx_transform_point3(shz_vec3_deref(in));
 }
+
+/*
+ * Bridge_CPU_RotateBmodel (SH4 XMTRX-accelerated)
+ */
+void Bridge_CPU_RotateBmodel(const float angles[3],
+                              float modelorg[3],
+                              float vpn[3],
+                              float vright[3],
+                              float vup[3],
+                              float entity_rotation[3][3])
+{
+	float yaw_rad = angles[1] * (M_PI * 2 / 360);
+	float pitch_rad = angles[0] * (M_PI * 2 / 360);
+	float roll_rad = angles[2] * (M_PI * 2 / 360);
+
+	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
+
+	shz_mat3x4_t tmp;
+	shz_xmtrx_store_3x4(&tmp);
+
+	entity_rotation[0][0] = tmp.elem2D[0][0];
+	entity_rotation[0][1] = tmp.elem2D[1][0];
+	entity_rotation[0][2] = tmp.elem2D[2][0];
+	entity_rotation[1][0] = tmp.elem2D[0][1];
+	entity_rotation[1][1] = tmp.elem2D[1][1];
+	entity_rotation[1][2] = tmp.elem2D[2][1];
+	entity_rotation[2][0] = tmp.elem2D[0][2];
+	entity_rotation[2][1] = tmp.elem2D[1][2];
+	entity_rotation[2][2] = tmp.elem2D[2][2];
+
+	shz_vec3_deref(modelorg) = shz_xmtrx_transform_point3(shz_vec3_deref(modelorg));
+	shz_vec3_deref(vpn)      = shz_xmtrx_transform_point3(shz_vec3_deref(vpn));
+	shz_vec3_deref(vright)   = shz_xmtrx_transform_point3(shz_vec3_deref(vright));
+	shz_vec3_deref(vup)      = shz_xmtrx_transform_point3(shz_vec3_deref(vup));
+}
+
+/*
+ * Bridge_CPU_BuildAliasTransform (SH4 XMTRX-accelerated)
+ */
+void Bridge_CPU_BuildAliasTransform(const float angles[3],
+                                     const float origin[3],
+                                     const float r_origin[3],
+                                     const float oldorigin[3],
+                                     float aliasworldtransform[3][4],
+                                     float aliasoldworldtransform[3][4])
+{
+	float yaw_rad = angles[1] * (M_PI * 2 / 360);
+	float pitch_rad = angles[0] * (M_PI * 2 / 360);
+	float roll_rad = angles[2] * (M_PI * 2 / 360);
+
+	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
+
+	shz_mat3x4_t tmp;
+	shz_xmtrx_store_3x4(&tmp);
+
+	for (int i = 0; i < 3; i++) {
+		aliasoldworldtransform[i][0] = aliasworldtransform[i][0] = tmp.elem2D[i][0];
+		aliasoldworldtransform[i][1] = aliasworldtransform[i][1] = tmp.elem2D[i][1];
+		aliasoldworldtransform[i][2] = aliasworldtransform[i][2] = tmp.elem2D[i][2];
+	}
+
+	aliasworldtransform[0][3] = origin[0] - r_origin[0];
+	aliasworldtransform[1][3] = origin[1] - r_origin[1];
+	aliasworldtransform[2][3] = origin[2] - r_origin[2];
+
+	aliasoldworldtransform[0][3] = oldorigin[0] - r_origin[0];
+	aliasoldworldtransform[1][3] = oldorigin[1] - r_origin[1];
+	aliasoldworldtransform[2][3] = oldorigin[2] - r_origin[2];
+}
