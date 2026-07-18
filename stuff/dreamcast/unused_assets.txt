@@ -7,8 +7,9 @@
 #   prefix*.ext   → glob by name + extension
 #   !path         → exclude from removal (must come after the pattern)
 
-# Remove save folder
+# Remove folders
 save/
+screenshot/
 
 # UI textures never referenced
 pics/m_main.*
@@ -17,12 +18,30 @@ pics/yn.*
 # PCX skies (TGA format is higher quality and preferred by GL renderer)
 env/*.pcx
 
-# 2D explosion sprites (unused — Quake 2 uses 3D explosion models)
+# Unused models
+models/weapons/g_disint
+models/weapons/v_disint
+models/weapons/g_flareg
+models/weapons/v_flareg
+models/weapons/v_chain/md5
+
+# 2D  sprites (unused — Quake 2 uses 3D explosion models)
 sprites/s_explo*.*
 sprites/s_flash*.*
+sprites/s_bubble*.*
 
 # Unused player model
 players/crakhor/
+
+# Remove unused sounds files
+sound/player/female
+sound/player/male/bump*.*
+sound/player/male/drown*.*
+sound/player/male/fall*.*
+sound/player/male/grump*.*
+sound/player/male/jump*.*
+sound/makron/*.pk
+sound/world/*.pk
 
 # Unused music from remaster?
 music/D_DDTBLU.ogg

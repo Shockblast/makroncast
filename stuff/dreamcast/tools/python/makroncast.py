@@ -81,7 +81,11 @@ def main():
     elif cmd == "unpack":
         from assets_unpack import cmd_unpack
         type_ = _flag_value(args, "--type")
-        cmd_unpack({"type": type_ or "debug"})
+        flags = {"type": type_ or "debug"}
+        flags["full_md2"] = "--full-md2" in args
+        flags["q2_n64"] = "--q2-n64" in args
+        flags["chaingun"] = "--chaingun" in args
+        cmd_unpack(flags)
     else:
         print(f"Error: unknown command '{cmd}'")
         show_help()
