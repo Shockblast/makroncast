@@ -65,6 +65,8 @@ def cmd_unpack(flags: dict):
                     pakextract.extract_pak(str(pak_path), staging_dir, pakextract.PAK_MODE_Q2)
                 else:
                     print(f"  [WARN] [{flag_name}] {pak_name} not found in {fullmd2_dir}")
+
+        _fix_pcx_palette_marker(staging_dir)
     else:
         if any(flags.get(k) for k in ("full_md2", "q2_n64", "chaingun")):
             print(f"  [WARN] fullmd2 directory not found at {fullmd2_dir}")
@@ -145,6 +147,35 @@ def _delete_unused(staging_dir: str):
         deleted += 1
 
     print(f"  [PRUNE] Removed {deleted} items")
+
+
+def _fix_pcx_palette_marker(staging_dir: str):
+    """Fix PCX files missing the 0x0C palette marker byte at len-769.
+
+    Without this marker, external PCX decoders (XnViewMP, file managers)
+    cannot detect the embedded 256-color palette and render the image as
+    grayscale.
+    """
+    fixed = 0
+    for root, _dirs, files in os.walk(staging_dir):
+        for f in files:
+            if not f.lower().endswith(".pcx"):
+                continue
+            path = os.path.join(root, f)
+            with open(path, "rb") as fh:
+                data = bytearray(fh.read())
+            if len(data) < 769:
+                continue
+            if data[-769] == 0x0C:
+                continue
+            data[-769] = 0x0C
+            with open(path, "wb") as fh:
+                fh.write(data)
+            fixed += 1
+            rel = os.path.relpath(path, staging_dir)
+            print(f"    [PCX] Fixed palette marker: {rel}")
+    if fixed:
+        print(f"  [PCX] Fixed {fixed} PCX file(s) — added missing 0x0C palette marker")
 
 
 def main():
