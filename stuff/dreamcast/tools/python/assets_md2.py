@@ -148,6 +148,7 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
 
 def cmd_cook_md2lite(args: list[str]):
     import glob
+    from lib import report
 
     force = "--force" in args
     is_remove = "--remove" in args
@@ -172,7 +173,6 @@ def cmd_cook_md2lite(args: list[str]):
     total_lite = 0
     total_count = 0
     skipped_count = 0
-    errors = []
 
     for src_path in files:
         rel = os.path.relpath(src_path, str(staging))
@@ -191,16 +191,14 @@ def cmd_cook_md2lite(args: list[str]):
         with open(dst_path, 'wb') as f:
             f.write(result)
 
-        savings = orig_size - len(result)
-        pct = (savings / orig_size) * 100
         total_orig += orig_size
         total_lite += len(result)
         total_count += 1
-        print(f"  [MD2LITE] {rel} -> {os.path.basename(dst_path)}: {orig_size/1024:.1f}K -> {len(result)/1024:.1f}K (saves {savings/1024:.1f}K, {pct:.1f}%)")
+        print(report.conv_line(rel, "MD2", orig_size, "MD2LITE", len(result)))
 
     print(f"[MD2LITE] Done. {total_count} converted{', '+str(skipped_count)+' skipped' if skipped_count else ''}.")
     if total_count > 0:
-        print(f"  Total: {total_orig/1024:.1f}K -> {total_lite/1024:.1f}K (saves {(total_orig-total_lite)/1024:.1f}K, {(total_orig-total_lite)/total_orig*100:.1f}%)")
+        print(f"  {report.conv_summary('MD2', 'MD2LITE', total_orig, total_lite, total_count)}")
 
 
 def main():

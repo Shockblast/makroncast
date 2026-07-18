@@ -250,7 +250,7 @@ def cmd_build(args: list[str]):
     from assets_cdi import cmd_cdi
 
     # 3. Cook Dreamcast textures (PNG → PVR)
-    cmd_cook_tex({"png_conv": True, "pvr": True, "dxt": False, "jobs": None})
+    cmd_cook_tex({"png": True, "pvr": True, "dxt": False, "jobs": None})
 
     # 3b. Cook MD2 Lite
     cmd_cook_md2lite([])

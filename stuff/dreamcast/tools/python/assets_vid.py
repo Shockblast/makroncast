@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-"""Video pipeline: CIN→RoQ transcoding (sequential, single or all)."""
-
 import os
 import sys
 import subprocess
@@ -8,57 +5,66 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import config
+from lib import report
 
 
-def _convert_cin_to_roq(cin_path: str, roq_path: str) -> str:
-    """Convert a single CIN file to RoQ using ffmpeg."""
-    base = os.path.splitext(os.path.basename(cin_path))[0]
+def _convert_cin_to_roq(cin_path: str, roq_path: str) -> dict:
+    rel = os.path.relpath(cin_path)
     try:
+        src_size = os.path.getsize(cin_path)
         subprocess.run(
             [str(config.FFMPEG_PATH), "-i", cin_path,
              "-vf", f"eq=brightness={config.VID_BRIGHTNESS}:contrast={config.VID_CONTRAST}:gamma={config.VID_GAMMA}",
              "-r", "14", "-ar", "22050", "-y", roq_path],
             check=True, capture_output=False
         )
-        return f"[OK] {base}.roq"
+        dst_size = os.path.getsize(roq_path) if os.path.exists(roq_path) else 0
+        return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
+                "src_ext": "CIN", "dst_ext": "ROQ"}
     except subprocess.CalledProcessError:
-        return f"[FAIL] {base}"
+        return {"ok": False, "rel": rel, "error": "ffmpeg conversion failed"}
 
 
 def cmd_cook_vid(flags: dict):
-    """Run cook --vid with the given flags."""
     staging_dir = str(config.ASSETS_DIR)
     roq = flags.get("roq", False)
     name_filter = flags.get("name", None)
 
     if not roq:
-        print("No format specified. Use --roq")
         return
 
     video_dir = os.path.join(staging_dir, "video")
     if not os.path.isdir(video_dir):
-        print(f"Video directory '{video_dir}' not found.")
+        print(f"[VID] Video directory '{video_dir}' not found.")
         return
 
-    cins = [f for f in os.listdir(video_dir)
-            if f.lower().endswith(".cin")]
+    cins = [f for f in os.listdir(video_dir) if f.lower().endswith(".cin")]
     if name_filter:
         cins = [f for f in cins if name_filter.lower() in f.lower()]
 
     if not cins:
-        print("No matching .cin files found.")
+        print("[VID] No matching .cin files found.")
         return
 
-    print(f"[VID] Converting {len(cins)} video(s) to RoQ (sequential)...")
-    print(f"      params: brightness={config.VID_BRIGHTNESS} contrast={config.VID_CONTRAST} gamma={config.VID_GAMMA}")
+    ok = fail = total_src = total_dst = 0
+
     for i, cin in enumerate(cins, 1):
         name = os.path.splitext(cin)[0]
-        print(f"  [{i}/{len(cins)}] {cin}...")
+        print(f"  [{i}/{len(cins)}] Converting {cin}...")
         src = os.path.join(video_dir, cin)
         dst = os.path.join(video_dir, name + ".roq")
-        result = _convert_cin_to_roq(src, dst)
-        print(f"    {result}")
+        r = _convert_cin_to_roq(src, dst)
+        if r["ok"]:
+            ok += 1
+            total_src += r["src_size"]
+            total_dst += r["dst_size"]
+            print(f"    {report.conv_line(r['rel'], r['src_ext'], r['src_size'], r['dst_ext'], r['dst_size'])}")
+        else:
+            fail += 1
+            print(f"    {report.conv_error(r['rel'], 'CIN', r.get('error', ''))}")
 
+    if ok:
+        print(f"  {report.conv_summary('CIN', 'ROQ', total_src, total_dst, ok)}")
     print("[VID] Done.")
 
 
@@ -67,7 +73,7 @@ def main():
     parser = argparse.ArgumentParser(description="Makroncast Video Cooker")
     parser.add_argument("--roq", action="store_true", help="Convert CIN→RoQ")
     parser.add_argument("--name", type=str, default=None,
-                        help="Convert only videos containing NAME (e.g. --name idlog)")
+                        help="Convert only videos containing NAME")
     args = parser.parse_args()
 
     if not args.roq:

@@ -287,25 +287,19 @@ def cmd_bsplite(args):
             return
 
     if total_maps > 1:
-        orig_total = total_bsplite + total_saved
-        pct = total_saved * 100.0 / orig_total if orig_total > 0 else 0
-        print(f"\n  Total: {total_maps} maps, "
-              f"{total_light / 1048576:.1f} MB of lightmaps extracted, "
-              f"{total_saved / 1048576:.1f} MB saved ({pct:.0f}%)")
+        from lib import report
+        print(f"  {report.conv_summary('BSP', 'BSPLITE', total_bsplite + total_saved, total_bsplite, total_maps)}")
+        print(f"    Lightmaps extracted: {report.human_size(total_light)}")
 
 
 def _process_bsplite(input_path, output_dir):
-    """Process a single .bsp file: generate .bsplite + .light.
-    Returns (light_size, bsplite_size, saved) or None if skipped.
-    """
     input_path = resolve_bsp_path(input_path)
     if not os.path.exists(input_path):
-        print(f"  SKIP: {input_path} not found")
         return None
     if not input_path.lower().endswith('.bsp'):
-        print(f"  SKIP: {input_path} is not a .bsp file")
         return None
 
+    from lib import report
     base_no_ext, _ = os.path.splitext(input_path)
     out_dir = output_dir or os.path.dirname(input_path)
     mapname = os.path.basename(base_no_ext)
@@ -313,19 +307,18 @@ def _process_bsplite(input_path, output_dir):
     lumps, _, lighting_raw, data = read_bsp(input_path)
     os.makedirs(out_dir, exist_ok=True)
 
-    # Write .light (raw copy of LUMP_LIGHTING)
     light_size = len(lighting_raw)
     light_path = os.path.join(out_dir, mapname + '.light')
     with open(light_path, 'wb') as f:
         f.write(lighting_raw)
-    print(f"  {mapname}: {light_size:,} bytes of light -> {mapname}.light")
 
-    # Write .bsplite (BSP with LUMP_LIGHTING emptied)
     bsplite_data = rebuild_bsplite(data, lumps)
     bsplite_path = os.path.join(out_dir, mapname + '.bsplite')
     with open(bsplite_path, 'wb') as f:
         f.write(bsplite_data)
-    print(f"         {len(bsplite_data):,} bytes total -> {mapname}.bsplite (without light)")
+
+    print(report.conv_line(mapname + ".bsp", "BSP", len(data), "BSPLITE", len(bsplite_data)))
+    print(f"    Lightmaps: {report.human_size(light_size)} → {mapname}.light")
 
     return (light_size, len(bsplite_data), light_size)
 

@@ -1,104 +1,91 @@
 import os
+import multiprocessing
 from PIL import Image
+from lib import report
 
 
-# Standard Quake Magenta (R=255, G=0, B=255)
-# Used if the image does not have an indexed palette
 COLOR_KEY_RGB = (255, 0, 255)
 
+
 def convert_pcx_to_png(src, dst):
-    # Open the image
     with Image.open(src) as img:
-        # Some Quake 2 PCX files have palettes that Pillow doesn't read well initially
-        # Force load and check mode
         img.load()
-
-        # --- CASE A: INDEXED IMAGE (Most common in Quake 2) ---
         if img.mode == "P":
-            # Extract pixel data (indices 0-255)
             pixels = list(img.getdata())
-
-            # Create Alpha channel:
-            # If index is 255 (Quake magenta), alpha = 0 (transparent)
-            # Otherwise, alpha = 255 (opaque)
-            alpha_channel = [0 if p == 255 else 255 for p in pixels]
-
-            # Convert base image to RGBA
-            rgba_img = img.convert("RGBA")
-
-            # Create a mask image for alpha
+            alpha = [0 if p == 255 else 255 for p in pixels]
+            rgba = img.convert("RGBA")
             mask = Image.new("L", img.size)
-            mask.putdata(alpha_channel)
-
-            # Apply the mask
-            rgba_img.putalpha(mask)
-            out = rgba_img
-
-        # --- CASE B: RGB/RGBA IMAGE (If already processed) ---
+            mask.putdata(alpha)
+            rgba.putalpha(mask)
+            out = rgba
         else:
             img = img.convert("RGBA")
             data = img.getdata()
-            new_data = []
-
-            for item in data:
-                # If color is pure magenta, make it transparent
-                if item[0] == 255 and item[1] == 0 and item[2] == 255:
-                    new_data.append((0, 0, 0, 0))
-                else:
-                    new_data.append(item)
-
+            new_data = [(0, 0, 0, 0) if (item[0] == 255 and item[1] == 0 and item[2] == 255) else item for item in data]
             img.putdata(new_data)
             out = img
-
-        # Ensure destination folder exists
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-
-        # Save as PNG
-        out.save(dst, "PNG")
+        out.save(dst, "PNG", compress_level=0)
 
 
-import multiprocessing
-
-def convert_single_pcx(args):
+def convert_single(args):
     src, dst = args
+    rel = os.path.relpath(src)
     try:
+        src_size = os.path.getsize(src)
         convert_pcx_to_png(src, dst)
-        return (True, os.path.relpath(src))
+        dst_size = os.path.getsize(dst)
+        return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
+                "src_ext": "PCX", "dst_ext": "PNG"}
     except Exception as e:
-        return (False, f"{os.path.relpath(src)} — {e}")
+        return {"ok": False, "rel": rel, "src_ext": "PCX", "error": str(e)}
+
 
 def batch_convert(input_folder, output_folder, workers=None):
     if not os.path.exists(input_folder):
-        print(f"The folder '{input_folder}' does not exist.")
-        return
+        return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}
 
     tasks = []
     for root, _, files in os.walk(input_folder):
         for f in files:
             if f.lower().endswith(".pcx"):
-                src_path = os.path.join(root, f)
-                rel_path = os.path.relpath(src_path, input_folder)
-                dst_path = os.path.join(output_folder, os.path.splitext(rel_path)[0] + ".png")
-                tasks.append((src_path, dst_path))
+                src = os.path.join(root, f)
+                rel = os.path.relpath(src, input_folder)
+                dst = os.path.join(output_folder, os.path.splitext(rel)[0] + ".png")
+                tasks.append((src, dst))
 
     if not tasks:
-        return
+        return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}
 
-    print(f"Converting {len(tasks)} PCX files using {workers or 'auto'} workers...")
-    
+    workers = workers or multiprocessing.cpu_count()
+    print(f"  [PCX] Converting {len(tasks)} PCX → PNG ({workers} workers)")
+
     with multiprocessing.Pool(processes=workers) as pool:
-        for success, msg in pool.imap_unordered(convert_single_pcx, tasks):
-            if success:
-                print(f"✔ Processed: {msg}")
-            else:
-                print(f"✘ Error in {msg}")
+        results = pool.map(convert_single, tasks)
+
+    ok = 0
+    fail = 0
+    total_src = 0
+    total_dst = 0
+    for r in results:
+        if r["ok"]:
+            total_src += r["src_size"]
+            total_dst += r["dst_size"]
+            ok += 1
+            print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
+        else:
+            fail += 1
+            print(report.conv_error(r["rel"], r["src_ext"], r.get("error", "")))
+
+    print(f"    {report.conv_summary('PCX', 'PNG', total_src, total_dst, ok)}")
+    return {"ok": ok, "fail": fail, "total_src": total_src, "total_dst": total_dst}
+
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Convert Quake2 PCX images to PNG.")
-    parser.add_argument("input_dir", help="Input directory")
-    parser.add_argument("output_dir", help="Output directory")
-    parser.add_argument("--jobs", "-j", type=int, default=None, help="Number of parallel jobs")
-    
+    parser.add_argument("input_dir")
+    parser.add_argument("output_dir")
+    parser.add_argument("--jobs", "-j", type=int, default=None)
     args = parser.parse_args()
     batch_convert(args.input_dir, args.output_dir, args.jobs)

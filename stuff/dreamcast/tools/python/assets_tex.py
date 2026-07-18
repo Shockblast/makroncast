@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import config
-from lib import wal2png, pcx2png, tga2png
+from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
 
 
@@ -34,13 +34,11 @@ def _pvr_batch_convert(start_dir: str, output_fmt: str, **kw):
 
 
 def _dds_convert(start_dir: str, kw: dict):
-    """Convert PNGs to DDS using ImageMagick (host)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import subprocess
-    import shutil
 
     if not shutil.which("convert"):
-        print("  [FAIL] ImageMagick 'convert' not found. Install it or set TEX_PC_FMT=\"\" to disable DDS.")
+        print("  [FAIL] ImageMagick 'convert' not found.")
         return
 
     pc_fmt = kw.get("pc_fmt", "dxt1")
@@ -48,23 +46,19 @@ def _dds_convert(start_dir: str, kw: dict):
         print(f"  [SKIP] Unsupported DDS format: {pc_fmt}")
         return
 
-    pngs = []
-    for root, _, files in os.walk(start_dir):
-        for f in files:
-            if f.lower().endswith(".png"):
-                pngs.append(os.path.join(root, f))
+    pngs = [(os.path.join(root, f), f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
     if not pngs:
         return
 
     workers = kw.get("workers", 4)
-    print(f"Converting {len(pngs)} PNGs to {pc_fmt.upper()} ({workers} workers)...")
 
-    def _convert_one(fullpath: str) -> str:
+    def _convert_one(fullpath: str, filename: str) -> dict:
         d = os.path.dirname(fullpath)
-        base = os.path.splitext(os.path.basename(fullpath))[0]
+        base = os.path.splitext(filename)[0]
         dst = os.path.join(d, base + ".dds")
+        rel = os.path.relpath(fullpath)
         try:
-            # Preprocess: set transparent pixels to black (prevents DXT color bleeding)
+            src_size = os.path.getsize(fullpath)
             if pc_fmt in ("dxt1", "dxt5"):
                 from PIL import Image
                 _img = Image.open(fullpath).convert("RGBA")
@@ -78,52 +72,62 @@ def _dds_convert(start_dir: str, kw: dict):
                             _px[_x, _y] = (0, 0, 0, 0)
                             _needs_fix = True
                 if _needs_fix:
-                    _img.save(fullpath)
+                    _img.save(fullpath, compress_level=0)
 
             cmd = ["convert", fullpath]
-            dither = config.TEX_DITHER
-            if not dither:
+            if not config.TEX_DITHER:
                 cmd += ["-dither", "None"]
-            cmd += ["-define", f"dds:compression={pc_fmt}",
-                    "-define", "dds:alpha_threshold=1"]
+            cmd += ["-define", f"dds:compression={pc_fmt}", "-define", "dds:alpha_threshold=1"]
             if kw.get("mip", True):
                 cmd += ["-define", "dds:mipmaps=auto"]
             cmd += [dst]
             subprocess.run(cmd, check=True, capture_output=True, text=True)
-            return f"[OK] {base}.dds ({pc_fmt.upper()})"
+            dst_size = os.path.getsize(dst) if os.path.exists(dst) else 0
+            return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
+                    "src_ext": "PNG", "dst_ext": "DDS"}
         except subprocess.CalledProcessError as e:
-            return f"[FAIL] {fullpath}: {e.stderr[:100] if e.stderr else str(e)}"
+            return {"ok": False, "rel": rel, "error": e.stderr[:100] if e.stderr else str(e)}
 
+    ok = fail = total_src = total_dst = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_convert_one, f): f for f in pngs}
+        futures = {pool.submit(_convert_one, fp, fn): (fp, fn) for fp, fn in pngs}
         for future in as_completed(futures):
-            print(f"  {future.result()}")
+            r = future.result()
+            if r["ok"]:
+                ok += 1
+                total_src += r["src_size"]
+                total_dst += r["dst_size"]
+                print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
+            else:
+                fail += 1
+                print(report.conv_error(r["rel"], "PNG", r.get("error", "")))
+
+    if ok:
+        print(f"    {report.conv_summary('PNG', 'DDS', total_src, total_dst, ok)}")
 
 
 def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
-    """Run pvrtex conversion inside the container, file by file, recursive."""
-    import subprocess
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     pvr_tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
 
-    pngs = []
-    for root, _, files in os.walk(start_dir):
-        for f in files:
-            if f.lower().endswith(".png"):
-                pngs.append(os.path.join(root, f))
+    pngs = [os.path.join(root, f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
     if not pngs:
         return
 
-    print(f"Converting {len(pngs)} PNGs to {output_fmt.upper()} ({workers} workers, container)...")
+    ok = fail = total_src = total_dst = 0
 
-    def _convert_one(fullpath: str) -> str:
+    def _convert_one(fullpath: str) -> dict:
         d = os.path.dirname(fullpath)
         base = os.path.splitext(os.path.basename(fullpath))[0]
+        rel = os.path.relpath(fullpath)
         ctr_d = _to_container_path(d)
         src = os.path.join(ctr_d, base + ".png")
         dst = os.path.join(ctr_d, base + "." + output_fmt)
+
+        src_size = os.path.getsize(fullpath)
+        dst_ext = output_fmt.upper()
 
         if output_fmt == "pvr":
             tex_fmt = kw.get("fmt", "rgb565")
@@ -139,26 +143,38 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
                 cmd += " -m"
             if kw.get("dither", 0.0):
                 cmd += f" -d {kw['dither']}"
-            status = f"PVR fmt={tex_fmt} cb={cb}"
         elif output_fmt == "dds":
             pc_fmt = kw.get("pc_fmt", "dxt1")
             cmd = f"{pvr_tool} -i {src} -o {dst} -f {pc_fmt.upper()}"
             if kw.get("mip", True):
                 cmd += " -m"
-            status = f"DDS fmt={pc_fmt}"
         else:
-            return f"[SKIP] {base}.png"
+            return {"ok": False, "rel": rel, "error": f"unknown format {output_fmt}"}
 
         try:
             config.enter_container(cmd)
-            return f"[OK] {base}.{output_fmt} ({status})"
+            host_dst = os.path.join(d, base + "." + output_fmt)
+            dst_size = os.path.getsize(host_dst) if os.path.exists(host_dst) else 0
+            return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
+                    "src_ext": "PNG", "dst_ext": dst_ext}
         except Exception as e:
-            return f"[FAIL] {base}.png: {e}"
+            return {"ok": False, "rel": rel, "error": str(e)}
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_convert_one, f): f for f in pngs}
         for future in as_completed(futures):
-            print(f"  {future.result()}")
+            r = future.result()
+            if r["ok"]:
+                ok += 1
+                total_src += r["src_size"]
+                total_dst += r["dst_size"]
+                print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
+            else:
+                fail += 1
+                print(report.conv_error(r["rel"], "PNG", r.get("error", "")))
+
+    if ok:
+        print(f"    {report.conv_summary('PNG', output_fmt.upper(), total_src, total_dst, ok)}")
 
 
 # ── PNG conversion (wal2png, pcx2png, tga2png) ──
@@ -189,8 +205,14 @@ def _convert_tga_to_png(staging_dir: str, jobs: int):
 
 # ── Determine format per directory ──
 
+def _is_blob_shadow(path: str) -> bool:
+    return "blob_shadow" in path.replace("\\", "/")
+
+
 def _tex_fmt_for_dir(path: str) -> str:
     """Return the pvrtex format for the given subdirectory."""
+    if _is_blob_shadow(path):
+        return config.TEX_FMT_UI
     rel = path.replace("\\", "/").rstrip("/")
     dirname = os.path.basename(rel)
     if dirname in ("pics", "sprites"):
@@ -203,6 +225,8 @@ def _tex_fmt_for_dir(path: str) -> str:
 
 def _mip_for_dir(path: str) -> bool:
     """Return whether mipmaps should be generated for this directory."""
+    if _is_blob_shadow(path):
+        return False
     dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
     if dirname in ("env", "pics", "sprites"):
         return False
@@ -210,9 +234,11 @@ def _mip_for_dir(path: str) -> bool:
 
 
 def _dxt_fmt_for_dir(path: str) -> str:
-    """Return DDS format per directory: DXT5 for pics/sprites (alpha), DXT1 otherwise."""
+    """Return DDS format per directory: DXT5 for alpha, DXT1 otherwise."""
     if config.TEX_PC_FMT:
         return config.TEX_PC_FMT
+    if _is_blob_shadow(path):
+        return "dxt1"
     rel = path.replace("\\", "/").rstrip("/")
     dirname = os.path.basename(rel)
     if dirname in ("pics", "sprites"):
@@ -262,14 +288,7 @@ def _split_pngs_by_pot(start_dir: str):
 
 
 def _convert_png_group(png_list, start_dir, output_fmt, **kw):
-    """Convert a list of (root, filename) PNGs using pvr_batch_convert.
-    
-    Since pvr_batch_convert walks the directory internally, we place a
-    marker file to include only our group. We work around this by calling
-    the low-level _convert_single for each file directly.
-    """
-    from lib.pvrconv import _convert_single
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from lib.pvrconv import convert_single as _convert_single
 
     if not png_list:
         return
@@ -277,21 +296,49 @@ def _convert_png_group(png_list, start_dir, output_fmt, **kw):
     tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
 
-    if output_fmt != "dds" and not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
-        # Fallback to container for the whole directory (mixed POT/NPOT handled per-file there)
+    if not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
         _pvr_convert_in_container(start_dir, output_fmt, kw)
         return
 
-    print(f"  Converting {len(png_list)} PNGs to {output_fmt.upper()} ({workers} workers)...")
-
     tasks = [(f, root, output_fmt, kw) for root, f in png_list]
+    print(f"  [PVR] Converting {len(png_list)} PNG → {output_fmt.upper()} ({workers} workers)")
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_convert_single, t): t for t in tasks}
-        for future in as_completed(futures):
-            result = future.result()
-            print(f"    {result}")
+    import multiprocessing
+    with multiprocessing.Pool(processes=workers) as pool:
+        results = pool.map(_convert_single, tasks)
 
+    ok = 0
+    fail = 0
+    total_src = 0
+    total_dst = 0
+    for r in results:
+        if r["ok"]:
+            total_src += r["src_size"]
+            total_dst += r["dst_size"]
+            ok += 1
+            print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
+        else:
+            fail += 1
+            print(report.conv_error(r["rel"], r["src_ext"], r.get("error", "")))
+
+    dst_label = output_fmt.upper()
+    print(f"    {report.conv_summary('PNG', dst_label, total_src, total_dst, ok)}")
+
+
+# ── Remove PNGs ──
+
+def _remove_pngs(staging_dir: str):
+    """Delete all .png files from staging (undo --png conversion)."""
+    count = 0
+    total = 0
+    for root, _, files in os.walk(staging_dir):
+        for f in files:
+            if f.lower().endswith(".png"):
+                path = os.path.join(root, f)
+                total += os.path.getsize(path)
+                os.remove(path)
+                count += 1
+    print(f"[TEX] Removed {count} PNG files ({total / 1048576:.1f} MB) from staging.")
 
 # ── Main ──
 
@@ -299,7 +346,8 @@ def cmd_cook_tex(flags: dict):
     """Run cook --tex with the given flags."""
     staging_dir = str(config.ASSETS_DIR)
     jobs = flags.get("jobs") or multiprocessing.cpu_count()
-    png_conv = flags.get("png_conv", False)
+    png = flags.get("png", False)
+    remove = flags.get("remove", False)
     pvr = flags.get("pvr", False)
     dxt = flags.get("dxt", False)
 
@@ -307,8 +355,13 @@ def cmd_cook_tex(flags: dict):
         print(f"Error: staging directory '{staging_dir}' not found. Run unpack first.")
         sys.exit(1)
 
-    # Step 1: --png-conv (WAL/PCX/TGA → PNG)
-    if png_conv:
+    # --png --remove: delete existing PNGs without converting
+    if png and remove:
+        _remove_pngs(staging_dir)
+        return
+
+    # Step 1: --png (WAL/PCX/TGA → PNG)
+    if png:
         print("[TEX] Converting WAL/PCX/TGA to PNG...")
         _convert_wal_to_png(staging_dir, jobs)
         _convert_pcx_to_png(staging_dir, jobs)
@@ -389,21 +442,16 @@ def cmd_cook_tex(flags: dict):
                                mip=mip,
                                workers=jobs)
 
-    # Summary
-    pvr_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.pvr'))
-    dds_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.dds'))
-    png_count = sum(1 for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.png'))
-    pvr_mb = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.pvr')) / 1048576
-    dds_mb = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(staging_dir) for f in files if f.lower().endswith('.dds')) / 1048576
-    total_mb = pvr_mb + dds_mb
-    print(f"[TEX] Done. {pvr_count} PVR ({pvr_mb:.1f} MB), {dds_count} DDS ({dds_mb:.1f} MB), {png_count} PNG")
+    print("[TEX] Done.")
 
 
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Texture Cooker")
-    parser.add_argument("--png-conv", action="store_true",
-                        help="Convert WAL/PCX/TGA→PNG first")
+    parser.add_argument("--png", action="store_true",
+                        help="Convert WAL/PCX/TGA→PNG")
+    parser.add_argument("--remove", action="store_true",
+                        help="Delete PNGs instead of converting")
     parser.add_argument("--pvr", action="store_true",
                         help="Convert PNG→PVR VQ (DC)")
     parser.add_argument("--dxt", action="store_true",
@@ -412,7 +460,7 @@ def main():
                         help=f"Parallel workers (default: all cores)")
     args = parser.parse_args()
 
-    if not any((args.png_conv, args.pvr, args.dxt)):
+    if not any((args.png, args.pvr, args.dxt)):
         parser.print_help()
         sys.exit(1)
 
