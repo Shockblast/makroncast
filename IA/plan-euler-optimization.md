@@ -47,34 +47,128 @@ void R_EntityRotate(vec3_t in) {
 }
 ```
 
-Matrix-major row-major (estándar C). `out = M * in`.
+Row-major (estándar C). `out = M * in`.
 
-### sh4zam matrix convention
+### sh4zam matrix convention: column-major
 
 sh4zam usa **column-major**: `col[0]=(c,s,0,0), col[1]=(-s,c,0,0)` para rotación Z.
 
 En row-major: `M_shz = [[c, -s, 0], [s, c, 0], [0, 0, 1]]`.
-
 Quake Z rotation row-major: `M_q = [[c, s, 0], [-s, c, 0], [0, 0, 1]]`.
 
-La relación es `M_q = M_shz^T` (transpose). Para rotaciones, la transpuesta es la inversa (rotación por -angle). Esto es intencional — Quake aplica la rotación a los vectores de cámara (world-to-model inverse), no a los modelos directamente.
+`M_q = M_shz^T` (transpose). Para rotaciones, la transpuesta es la inversa (rotación por -angle).
 
 ---
 
 ## Lo que sh4zam YA tiene
 
+### 3x4 XMTRX Functions (YA implementadas por Falco)
+
+Falco implementó todo lo que prometió en la issue. Las funciones existen y tienen assembly SH4 optimizado:
+
+| Función | Ubicación | Assembly SH4 |
+|---|---|---|
+| `shz_xmtrx_load_3x4(mat3x4*)` | `shz_xmtrx.inl.h:151` | `shz_xmtrx_sh4.inl.h:697` |
+| `shz_xmtrx_store_3x4(mat3x4*)` | `shz_xmtrx.inl.h:241` | `shz_xmtrx_sh4.inl.h:964` |
+| `shz_xmtrx_apply_3x4(mat3x4*)` | `shz_xmtrx.inl.h:528` | `shz_xmtrx_sh4.inl.h:1805` |
+| `shz_xmtrx_load_apply_store_3x4(out, m1, m2)` | `shz_xmtrx.inl.h:863` | `shz_xmtrx_sh4.inl.h:22` |
+
+`shz_xmtrx_load_apply_store_3x4` computa `out = m1 * m2` en una sola operación SH4:
+1. `load(m1)` → XMTRX
+2. `apply(m2)` → XMTRX = XMTRX * m2
+3. `store(out)` → memoria
+
+**Makroncast ya la usa** en `cpu_dc.c` para `Bridge_CPU_ConcatTransforms`.
+
+### `shz_xmtrx_load_rows_3x4` — carga directa row-major
+
+```c
+shz_xmtrx_load_rows_3x4(row0_vec4, row1_vec4, row2_vec4);
+```
+
+Carga 3 `vec4` como filas, internamente los transpone a columnas en el XMTRX. Ya usada por:
+- `Bridge_CPU_LoadAliasTransform` (row-major → column-major via cast a vec4*)
+- `Bridge_CPU_LoadViewBasis` (recién implementado)
+
+### Otras funciones relevantes ya existentes
+
 | Categoría | Función | Firma |
 |---|---|---|
 | **Rotación ZYX única** | `shz_mat4x4_init_rotation_zyx` | `(mat4, zAngle, yAngle, xAngle)` |
-| **Rotación XYZ única** | `shz_mat4x4_init_rotation_xyz` | `(mat4, xAngle, yAngle, zAngle)` |
-| **Rotación ZYX en XMTRX** | `shz_xmtrx_init_rotation_zyx` | `(z, y, x)` — en grados |
+| **Rotación ZYX en XMTRX** | `shz_xmtrx_init_rotation_zyx` | `(z, y, x)` |
 | **Rotación eje único** | `_rotation_x/y/z` | `(mat, angle)` |
 | **Transform vec3** | `shz_xmtrx_transform_point3` | `(vec3) → vec3` (FTRV) |
 | **Transform vec4** | `shz_mat4x4_transform_vec4` | `(mat*, vec4) → vec4` (optimizado SH4) |
-| **Mat 3×4** | `shz_mat3x4_t` | Tipo existe, **sin init_rotation** |
-| **Sin/Cos** | `shz_sincosf_deg` | `(deg) → shz_sincos_t` (usa FSCA en SH4) |
+| **Sin/Cos batch** | `shz_sincosf_deg` | `(deg) → shz_sincos_t` (usa FSCA en SH4) |
 | **LookAt** | `shz_mat4x4_init_lookat` | `(mat, eye, center, up)` |
-| **Quat from Euler** | `shz_quat_from_angles_xyz` | Solo XYZ, no ZYX |
+| **Mat 3×4 type** | `shz_mat3x4_t` | `elem2D[4][3]` column-major |
+| **Named fields 3×4** | `.left, .up, .forward, .pos` | Cada uno es `shz_vec3_t` |
+| **Quat from Euler** | `shz_quat_from_angles_xyz` | Solo orden X-Y-Z |
+| **Quat to Euler** | `shz_quat_to_angles_xyz` | Solo orden X-Y-Z |
+| **Batch dot2** | `shz_vec3_dot2`, `shz_vec3_dot3` | Optimizado SH4 FIPR |
+| **Quat transform** | `shz_quat_transform_vec3` | Optimizado SH4 |
+
+### Mecánica de `shz_xmtrx_apply_3x4` (por qué funciona en pipeline)
+
+El assembly SH4 intercala `fmov.s` (carga de memoria) con `ftrv` (multiplicación XMTRX):
+
+```asm
+fmov.s    @%[mat]+, fr4
+fmov.s    @%[mat]+, fr5
+ftrv      xmtrx, fv0       ; Mientras carga, ¡ya transforma!
+fmov.s    @%[mat]+, fr6
+```
+
+Esto es intencional — aprovecha el pipeline del SH4 para solapar carga y cómputo.
+`apply_3x4` computa: `XMTRX_new = XMTRX_old * mat` (post-multiply column-major).
+
+### Row-major ↔ Column-major: el workaround necesario
+
+Quake usa `float[3][4]` row-major. sh4zam usa `shz_mat3x4_t` = `float[4][3]` column-major.
+La multiplicación `out = in1 * in2` (row-major) se implementa como:
+
+```c
+// Transpone entrada: row-major → column-major
+for (c = 0; c < 4; c++)
+    for (r = 0; r < 3; r++) {
+        m1.elem2D[c][r] = in1[r][c];
+        m2.elem2D[c][r] = in2[r][c];
+    }
+
+// Multiplica en column-major (via XMTRX)
+shz_xmtrx_load_apply_store_3x4(&m3, &m1, &m2);
+
+// Transpone salida: column-major → row-major
+for (r = 0; r < 3; r++)
+    for (c = 0; c < 4; c++)
+        out[r][c] = m3.elem2D[c][r];
+```
+
+Esto produce `out = in1 * in2` correctamente. La demostración:
+- `m1 = in1^T`, `m2 = in2^T` (transposiciones)
+- `m3 = m1 * m2` (column-major) = `in1^T * in2^T`
+- `m3[c][r] = sum_k in1[r][k] * in2[k][c]`
+- `out[r][c] = m3[c][r] = sum_k in1[r][k] * in2[k][c]` ← definición de `in1 * in2` en row-major
+
+### Tipo `shz_mat3x4_t`: layout y named fields
+
+```c
+typedef struct shz_mat3x4 {
+    union {
+        float      elem2D[4][3];  // [col][row]
+        shz_vec3_t col[4];
+        struct {
+            shz_vec3_t left;      // columna 0
+            shz_vec3_t up;        // columna 1
+            shz_vec3_t forward;   // columna 2
+            shz_vec3_t pos;       // columna 3 (translation)
+        };
+    };
+} shz_mat3x4_t;
+```
+
+Notar: `.left/up/forward/pos` siguen la convención column-major de sh4zam,
+NO la convención row-major de Quake. No hay mapeo 1:1 directo.
 
 ---
 
@@ -191,7 +285,7 @@ static void R_AliasSetUpTransform(const entity_t *currententity) {
 
 **Costo**: `AngleVectors` (completo) + loop manual + setup view matrix + `R_ConcatTransforms`.
 
-Esta función ya está parcialmente acelerada: `R_ConcatTransforms` usa XMTRX via `Bridge_CPU_ConcatTransforms`. Pero la construcción de `aliasworldtransform` y `AngleVectors` siguen en C puro.
+`R_ConcatTransforms` ya usa XMTRX via `Bridge_CPU_ConcatTransforms`. Pero la construcción de `aliasworldtransform` y `AngleVectors` siguen en C puro.
 
 ---
 
@@ -236,37 +330,24 @@ Delegado a OpenGL fixed-function. No aplica optimización CPU.
 
 ---
 
-## Lo que falta en sh4zam
+## Lo que todavía falta en sh4zam (para Makroncast)
 
-### Tipo `shz_mat3x4_t` existe pero incompleto
+### Ya implementado por Falco ✅ — no pedir otra vez
 
-El tipo existe en sh4zam pero solo tiene:
-- `shz_mat3x4_transpose`
-- `shz_mat3x4_inverse`
-- `shz_mat3x4_inverse_unscaled`
-- `shz_mat3x4_scale`
-- `shz_mat3x4_transform_vec3`
+- `shz_xmtrx_load_3x4` — carga shz_mat3x4_t a XMTRX
+- `shz_xmtrx_apply_3x4` — post-multiply XMTRX por shz_mat3x4_t
+- `shz_xmtrx_store_3x4` — store XMTRX a shz_mat3x4_t
+- `shz_xmtrx_load_apply_store_3x4` — concat dos shz_mat3x4_t en XMTRX
 
-**No tiene**:
-- `shz_mat3x4_init_rotation_*`
-- `shz_mat3x4_apply_rotation_*`
-
-### Funciones Euler faltantes
+### Todavía no implementado
 
 | Función necesaria | Alternativa actual | Problema |
 |---|---|---|
-| `shz_mat3x4_init_rotation_zyx` | Usar `shz_mat4x4_init_rotation_zyx` + ignorar 4ª fila | Trabajo desperdiciado en 4ª fila |
-| `shz_angles_to_basis(angles, &fwd, &right, &up)` | Llamar `AngleVectors` manual | No usa XMTRX, sin/cos separados |
-| `shz_xmtrx_init_rotation_zyx_3x4` | Usar `shz_xmtrx_init_rotation_zyx` | Carga 4 filas cuando solo necesita 3 |
-| `shz_xmtrx_transform_point3_batch(vecs[], n)` | Llamar `shz_xmtrx_transform_point3` en loop | Overhead de llamada por vértice |
-
-### Quaternion: `shz_quat_from_angles_zyx` no existe
-
-sh4zam tiene:
-- `shz_quat_from_angles_xyz` — solo orden X-Y-Z
-- `shz_quat_to_angles_xyz` — solo orden X-Y-Z
-
-No tiene `_zyx` (yaw-pitch-roll) que es lo que Quake necesita.
+| `shz_euler_angles_to_basis(angles, &fwd, &right, &up)` | Llamar `AngleVectors` en C puro | No usa FSCA ni XMTRX |
+| `shz_mat3x4_init_rotation_zyx(mat3x4, z, y, x)` | Usar `shz_mat4x4_init_rotation_zyx` + copiar | Trabajo desperdiciado en 4ª fila |
+| `shz_quat_from_angles_zyx(z, y, x)` | Solo existe `_xyz` | Orden ZYX = yaw-pitch-roll |
+| `shz_quat_to_angles_zyx(q)` | Solo existe `_xyz` | Orden ZYX = yaw-pitch-roll |
+| `shz_xmtrx_transform_point3_batch(in[], out[], n)` | Llamar `_transform_point3` en loop | Overhead de llamada por vértice |
 
 ---
 
@@ -274,23 +355,7 @@ No tiene `_zyx` (yaw-pitch-roll) que es lo que Quake necesita.
 
 ### Prioridad Alta
 
-#### 1. `shz_mat3x4_init_rotation_zyx(mat3x4, zAngle, yAngle, xAngle)`
-
-**Propósito**: Construir matriz de rotación 3×4 directamente, sin desperdiciar la 4ª fila.
-
-```c
-void shz_mat3x4_init_rotation_zyx(shz_mat3x4_t* m, float z, float y, float x);
-```
-
-**Uso en Makroncast**: Reemplazar todo el bloque de construcción manual de matrices 3×3/3×4 en `R_RotateBmodel`, `R_AliasSetUpTransform`, etc.
-
-**Implementación SH4 sugerida**:
-1. Cargar los 3 ángulos en registros FP
-2. Usar `FSCA` para sin/cos de cada ángulo (3 pares FSCA)
-3. Cargar la matriz 3×4 resultante en XMTRX (3 rows de 4 floats)
-4. Storear a memoria con `shz_xmtrx_store_3x4`
-
-#### 2. `shz_euler_angles_to_basis(angles, &forward, &right, &up)`
+#### 1. `shz_euler_angles_to_basis(angles, &forward, &right, &up)`
 
 **Propósito**: Reemplazar `AngleVectors` completo con una sola llamada inline.
 
@@ -307,7 +372,19 @@ void shz_euler_angles_to_basis(shz_vec3_t angles,
 3. `right = shz_xmtrx_transform_point3(vec3(0,-1,0))` (negated per Quake convention)
 4. `up = shz_xmtrx_transform_point3(vec3(0,0,1))`
 
-Nota: Esto asume que sh4zam usa la misma convención de signos que Quake. Si no, se puede aplicar negación a los ángulos de entrada o a los vectores de salida.
+Nota: Quake tiene una convención de signos particular. Los ángulos de entrada o los vectores de salida pueden necesitar negación.
+
+#### 2. `shz_mat3x4_init_rotation_zyx(mat3x4, zAngle, yAngle, xAngle)`
+
+**Propósito**: Construir matriz de rotación 3×4 directamente, sin desperdiciar la 4ª fila.
+
+```c
+void shz_mat3x4_init_rotation_zyx(shz_mat3x4_t* m, float z, float y, float x);
+```
+
+**Uso en Makroncast**: Reemplazar construcción manual de matrices 3×3/3×4 en `R_RotateBmodel`, `R_AliasSetUpTransform`, etc.
+
+**Alternativa actual**: `shz_xmtrx_init_rotation_zyx` (carga 4×4 completa en XMTRX, más trabajo del necesario).
 
 ### Prioridad Media
 
@@ -320,7 +397,7 @@ shz_quat_t shz_quat_from_angles_zyx(float z, float y, float x);
 shz_vec3_t shz_quat_to_angles_zyx(shz_quat_t q);
 ```
 
-**Uso en Makroncast**: Si en el futuro se migra a quaternions para entity interpolation. También útil para `shz_mat4x4_to_quat` (que ya existe pero no tiene conversión a Euler ZYX).
+**Uso en Makroncast**: Si en el futuro se migra a quaternions para entity interpolation.
 
 #### 4. `shz_xmtrx_transform_point3_batch(vecs[], count, out[])`
 
@@ -334,9 +411,14 @@ void shz_xmtrx_transform_point3_batch(const shz_vec3_t* in, shz_vec3_t* out, siz
 
 ### Prioridad Baja
 
-#### 5. `shz_xmtrx_init_rotation_zyx_3x4(z, y, x)`
+#### 5. Variante row-major 3×4 directa
 
-Similar a la 1 pero opera directamente en XMTRX. Ya se puede hacer con `shz_xmtrx_init_rotation_zyx` cargando solo 3 rows, pero una variante explícita 3×4 evitaría trabajo con la 4ª fila.
+Falco preguntó si necesitábamos load/apply/store para row-major. Hoy hacemos la transposición en C. Una función que acepte `float[3][4]` row-major directamente ahorraría el loop de transposición:
+
+```c
+void shz_xmtrx_load_rowmajor_3x4(const float mat[3][4]);
+void shz_xmtrx_apply_rowmajor_3x4(const float mat[3][4]);
+```
 
 ---
 
@@ -349,18 +431,17 @@ Similar a la 1 pero opera directamente en XMTRX. Ya se puede hacer con `shz_xmtr
 - `TransformVector()` redirigido a usar la bridge
 - `LoadViewBasis` llamado en cada restore de view basis
 
-### Fase 2: Bridge CPU — Rotación desde Euler (depende de sh4zam)
-
-- Nueva bridge function o modificaciones a las existentes
-- `Bridge_CPU_LoadEntityRotation(entity_t*)` → carga rotación Euler en XMTRX
-- `Bridge_CPU_RotateVector(in, out)` → transforma un vector por la rotación cargada
-- Reemplazar `R_RotateBmodel` para usar XMTRX
-
-### Fase 3: AngleVectors acceleration (depende de sh4zam propuesta #2)
+### Fase 2: Bridge CPU — Rotación desde Euler (depende de Falco)
 
 - Si Falco agrega `shz_euler_angles_to_basis`:
-  - Reemplazar `AngleVectors` en Makroncast por la versión sh4zam
+  - Nueva bridge `Bridge_CPU_LoadEntityRotation(entity_t*)`
+  - Reemplazar `AngleVectors` en Makroncast
   - Mantener fallback C en `cpu_pc.c`
+
+### Fase 3: R_RotateBmodel vía XMTRX
+
+- Usar `shz_xmtrx_init_rotation_zyx` + `shz_xmtrx_transform_point3` para reemplazar toda la lógica manual
+- Reemplazar `R_EntityRotate` por llamadas XMTRX directas
 
 ### Fase 4: (Opcional) Quaternion entity rotation
 
@@ -372,14 +453,24 @@ Similar a la 1 pero opera directamente en XMTRX. Ya se puede hacer con `shz_xmtr
 
 ## Resumen de ganancias potenciales
 
-| Función | Estado actual (SH4) | Con sh4zam | Ganancia |
+| Función | Estado actual (SH4) | Potencial con sh4zam | Ganancia |
 |---|---|---|---|
-| `AngleVectors` | 6× sin/cos + 26 mul | 1× `_angles_to_basis` → FSCA + FTRV | ~10× |
-| `R_RotateBmodel` | 6× sin/cos + 30 mul + 4 EntityRotate | 1× `_init_rotation_zyx` + 4× FTRV | ~8× |
+| `AngleVectors` | 6× sin/cos + 26 mul | 1× `angles_to_basis` → FSCA + FTRV | ~10× |
+| `R_RotateBmodel` | 6× sin/cos + 30 mul + 4 EntityRotate | 1× `init_rotation_zyx` + 4× FTRV | ~8× |
 | `R_AliasSetUpTransform` | AngleVectors + loop + ConcatTransforms | angles_to_basis + XMTRX concat | ~5× |
 | `TransformVector` (BSP) | 3× FIPR (ya bridge) | 1× FTRV (ya bridge) | ✅ Hecho |
-| `R_ConcatTransforms` | XMTRX (ya bridge) | XMTRX (sin cambios) | ✅ Hecho |
+| `R_ConcatTransforms` | XMTRX (ya bridge) | XMTRX via `load_apply_store_3x4` | ✅ Hecho |
 | `Bridge_CPU_TransformAliasVertex` | XMTRX FTRV | XMTRX FTRV (sin cambios) | ✅ Hecho |
+
+---
+
+## Historial de contacto con Falco
+
+- **Fecha**: Conversación previa a la release de las funciones 3x4
+- **Pedido original**: `shz_xmtrx_load_3x4`, `shz_xmtrx_apply_3x4`, `shz_xmtrx_store_3x4`
+- **Respuesta de Falco**: "Interesting... I'll open a ticket and see if I can find some time to hand-roll you these ASM routines"
+- **Estado actual**: ✅ Implementado y disponible en sh4zam
+- **Bug reportado**: Valores corruptos con matrices row-major — resuelto (era inherente a la diferencia row-major vs column-major, no un bug de sh4zam)
 
 ---
 
@@ -387,11 +478,11 @@ Similar a la 1 pero opera directamente en XMTRX. Ya se puede hacer con `shz_xmtr
 
 Propuestas para **Falco Girgis** (autor de sh4zam):
 - GitHub: `gyrovorbis/sh4zam`
-- Las propuestas 1 y 2 son las más valiosas para Makroncast
-- La propuesta 4 (batch transform) es nice-to-have pero no crítica
-- Se puede coordinar vía issues en el repo de sh4zam o directo
+- Las propuestas 1 y 2 (`euler_angles_to_basis`, `mat3x4_init_rotation_zyx`) son las más valiosas para Makroncast
+- Issue tracker: https://github.com/gyrovorbis/sh4zam/issues
 
 ---
 
 *Documento generado el 2026-07-18*
+*Última actualización: 2026-07-18 — Agregado estado real de implementación de funciones 3x4 en sh4zam*
 *Investigación y análisis por el equipo de Makroncast*

@@ -77,7 +77,7 @@ Run commands:
   shell [<cmd>]
 
 Asset commands:
-  cook --png-conv [--pvr] [--dxt] [--jobs N]  Textures
+  cook --png [--pvr] [--dxt] [--jobs N]  Textures
   cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
   cook --roq [--name NAME]                     Video
   cook --lower-case                            Lowercase staging
@@ -465,7 +465,7 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - `./mkdc dc` — Dreamcast build
 - `./mkdc build` — Full Dreamcast build (binaries + assets + CDI)
 - `make pc` or `make pc.gl` / `make pc.soft` — Direct Makefile targets
-- `./mkdc cook --png-conv --pvr` — Full texture cook pipeline (WAL→PNG→PVR)
+- `./mkdc cook --png --pvr` — Full texture cook pipeline (WAL→PNG→PVR)
 - `./mkdc sync --wal --bsp --md2` — Sync original assets to mirror
 
 The build uses `MAKRONCAST_CFLAGS` (`-include src/common/header/common.h`) and `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to inject overrides.
