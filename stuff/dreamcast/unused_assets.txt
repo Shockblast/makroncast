@@ -14,16 +14,20 @@ screenshot/
 # UI textures never referenced
 pics/m_main.*
 pics/yn.*
+pics/areyousure.*
 
 # PCX skies (TGA format is higher quality and preferred by GL renderer)
 env/*.pcx
 
 # Unused models
-models/weapons/g_disint
-models/weapons/v_disint
-models/weapons/g_flareg
-models/weapons/v_flareg
-models/weapons/v_chain/md5
+models/weapons/g_disint/
+models/weapons/v_disint/
+models/weapons/g_flareg/
+models/weapons/v_flareg/
+models/weapons/v_chain/md5/
+models/items/ammo/mines/
+models/items/ammo/nuke/
+models/monsters/parasite/tip/
 
 # 2D  sprites (unused — Quake 2 uses 3D explosion models)
 sprites/s_explo*.*
@@ -32,6 +36,30 @@ sprites/s_bubble*.*
 
 # Unused player model
 players/crakhor/
+players/male/w_chainfist.*
+players/male/w_disrupt.*
+players/male/w_etfrifle.*
+players/male/w_phalanx.*
+players/male/w_plasma.*
+players/male/w_plauncher.*
+players/male/w_ripper.*
+players/male/w_grapple.*
+players/female/w_chainfist.*
+players/female/w_disrupt.*
+players/female/w_etfrifle.*
+players/female/w_phalanx.*
+players/female/w_plasma.*
+players/female/w_plauncher.*
+players/female/w_ripper.*
+players/female/w_grapple.*
+players/cyborg/w_chainfist.*
+players/cyborg/w_disrupt.*
+players/cyborg/w_etfrifle.*
+players/cyborg/w_phalanx.*
+players/cyborg/w_plasma.*
+players/cyborg/w_plauncher.*
+players/cyborg/w_ripper.*
+players/cyborg/w_grapple.*
 
 # Remove unused sounds files
 sound/player/female

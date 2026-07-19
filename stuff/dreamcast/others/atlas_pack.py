@@ -262,7 +262,7 @@ def classify_texture(name):
     if _preset == "menu":
         if (name.startswith("m_") or name.startswith("tag") or
             name == "pause" or name == "loading" or
-            name == "backtile" or name == "areyousure"):
+            name == "backtile"):
             return ("menu", 512)
         return ("icons", 256)
     return ("all", _atlas_size)
