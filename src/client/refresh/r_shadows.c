@@ -112,21 +112,4 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 			count++;
 		}
 	}
-
-	/*
-	 * Synthetic shadow for the local player (TEST: fixed position, no trace).
-	 * If shadow disappears at certain angles, problem is in the renderer.
-	 * If it stays visible, problem is in CM_BoxTrace.
-	 */
-	if (count < MAX_BLOB_SHADOWS)
-	{
-		shadow.valid = true;
-		shadow.origin[0] = r_newrefdef.vieworg[0];
-		shadow.origin[1] = r_newrefdef.vieworg[1];
-		shadow.origin[2] = r_newrefdef.vieworg[2] - 50.0f;
-		VectorSet(shadow.normal, 0, 0, 1);
-		shadow.alpha = 1.0f;
-		shadow.radius = 24.0f;
-		draw_quad(&shadow);
-	}
 }
