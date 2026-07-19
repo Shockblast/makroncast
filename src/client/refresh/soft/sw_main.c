@@ -2452,7 +2452,7 @@ SWimp_CreateRender(int width, int height)
 
 
 	/* Use nontransparent white as default value */
-	Mem_Set(pal_current_rgba, 255, sizeof(pal_current_rgba));
+	Mem_Set(pal_current_rgba, 255, 256 * sizeof(uint32_t));
 
 	R_GammaCorrectAndSetPalette( NULL );
 }

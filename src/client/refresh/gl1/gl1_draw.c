@@ -428,7 +428,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 		}
 
 		uint32_t *dst = (uint32_t *)vid_buffer_indexed;
-		extern uint32_t pal_current_rgba[256];
 
 		for (int y = 0; y < rows; y++)
 		{
@@ -463,7 +462,6 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			Mem_Copy(vid_buffer_indexed + y * sw, data + y * cols, cols);
 		}
 
-		extern uint32_t pal_current_rgba[256];
 		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_current_rgba);
 
 		if (sw == draw_last_8_w && sh == draw_last_8_h) {

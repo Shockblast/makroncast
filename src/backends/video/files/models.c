@@ -18,6 +18,7 @@
 #define Mod_PointInLeaf Yamagi_Mod_PointInLeaf
 #define Mod_LoadVertexes Yamagi_Mod_LoadVertexes
 #define Mod_LoadTexinfo Yamagi_Mod_LoadTexinfo
+#define Mod_LoadMD2 Yamagi_Mod_LoadMD2
 
 #include "../../../../yquake2/src/client/refresh/files/models.c"
 
@@ -29,6 +30,7 @@
 #undef Mod_PointInLeaf
 #undef Mod_LoadVertexes
 #undef Mod_LoadTexinfo
+#undef Mod_LoadMD2
 
 // 2. Optimized Makroncast Implementation
 
@@ -328,4 +330,161 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 			base[i].numframes++;
 		}
 	}
+}
+
+// 3. Wrapper: Mod_LoadMD2 with OOB fix for num_glcmds == 0
+
+void *
+Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
+	vec3_t mins, vec3_t maxs, struct image_s **skins, findimage_t find_image,
+	modtype_t *type)
+{
+	dmdl_t		*pinmodel, *pheader;
+	dtriangle_t	*pintri, *pouttri;
+	dstvert_t	*pinst, *poutst;
+	int		*pincmd, *poutcmd;
+	void	*extradata;
+	int		version;
+	int		ofs_end;
+	int		i, j;
+
+	pinmodel = (dmdl_t *)buffer;
+
+	version = LittleLong(pinmodel->version);
+	if (version != ALIAS_VERSION)
+	{
+		Com_Printf("%s: %s has wrong version number (%i should be %i)",
+			__func__, mod_name, version, ALIAS_VERSION);
+		return NULL;
+	}
+
+	ofs_end = LittleLong(pinmodel->ofs_end);
+	if (ofs_end < 0 || ofs_end > modfilelen)
+	{
+		Com_Printf("%s: model %s file size(%d) too small, should be %d",
+			__func__, mod_name, modfilelen, ofs_end);
+		return NULL;
+	}
+
+	extradata = Hunk_Begin(modfilelen);
+	pheader = Hunk_Alloc(ofs_end);
+
+	for (i = 0; i < (int)(sizeof(dmdl_t) / sizeof(int)); i++)
+		((int *)pheader)[i] = LittleLong(((int *)buffer)[i]);
+
+	if (pheader->skinheight > MAX_LBM_HEIGHT)
+	{
+		Com_Printf("%s: model %s has a skin taller than %d",
+			__func__, mod_name, MAX_LBM_HEIGHT);
+		return NULL;
+	}
+
+	if (pheader->num_xyz <= 0)
+	{
+		Com_Printf("%s: model %s has no vertices", __func__, mod_name);
+		return NULL;
+	}
+
+	if (pheader->num_xyz > MAX_VERTS)
+	{
+		Com_Printf("%s: model %s has too many vertices", __func__, mod_name);
+		return NULL;
+	}
+
+	if (pheader->num_st <= 0)
+	{
+		Com_Printf("%s: model %s has no st vertices", __func__, mod_name);
+		return NULL;
+	}
+
+	if (pheader->num_tris <= 0)
+	{
+		Com_Printf("%s: model %s has no triangles", __func__, mod_name);
+		return NULL;
+	}
+
+	if (pheader->num_frames <= 0)
+	{
+		Com_Printf("%s: model %s has no frames", __func__, mod_name);
+		return NULL;
+	}
+
+	if (pheader->num_skins > MAX_MD2SKINS)
+	{
+		Com_Printf("%s has too many skins (%i > %i), extra sprites will be ignored\n",
+			mod_name, pheader->num_skins, MAX_MD2SKINS);
+		pheader->num_skins = MAX_MD2SKINS;
+	}
+
+	pinst = (dstvert_t *)((byte *)pinmodel + pheader->ofs_st);
+	poutst = (dstvert_t *)((byte *)pheader + pheader->ofs_st);
+
+	for (i = 0; i < pheader->num_st; i++)
+	{
+		poutst[i].s = LittleShort(pinst[i].s);
+		poutst[i].t = LittleShort(pinst[i].t);
+	}
+
+	pintri = (dtriangle_t *)((byte *)pinmodel + pheader->ofs_tris);
+	pouttri = (dtriangle_t *)((byte *)pheader + pheader->ofs_tris);
+
+	for (i = 0; i < pheader->num_tris; i++)
+	{
+		for (j = 0; j < 3; j++)
+		{
+			pouttri[i].index_xyz[j] = LittleShort(pintri[i].index_xyz[j]);
+			pouttri[i].index_st[j] = LittleShort(pintri[i].index_st[j]);
+		}
+	}
+
+	for (i = 0; i < pheader->num_frames; i++)
+	{
+		daliasframe_t *pinframe, *poutframe;
+
+		pinframe = (daliasframe_t *)((byte *)pinmodel
+			+ pheader->ofs_frames + i * pheader->framesize);
+		poutframe = (daliasframe_t *)((byte *)pheader
+			+ pheader->ofs_frames + i * pheader->framesize);
+
+		memcpy(poutframe->name, pinframe->name, sizeof(poutframe->name));
+		for (j = 0; j < 3; j++)
+		{
+			poutframe->scale[j] = LittleFloat(pinframe->scale[j]);
+			poutframe->translate[j] = LittleFloat(pinframe->translate[j]);
+		}
+		memcpy(poutframe->verts, pinframe->verts,
+			pheader->num_xyz * sizeof(dtrivertx_t));
+	}
+
+	pincmd = (int *)((byte *)pinmodel + pheader->ofs_glcmds);
+	poutcmd = (int *)((byte *)pheader + pheader->ofs_glcmds);
+	for (i = 0; i < pheader->num_glcmds; i++)
+	{
+		poutcmd[i] = LittleLong(pincmd[i]);
+	}
+
+	if (pheader->num_glcmds > 0 && poutcmd[pheader->num_glcmds - 1] != 0)
+	{
+		Com_Printf("%s: Entity %s has possible last element issues with %d verts.\n",
+			__func__, mod_name, poutcmd[pheader->num_glcmds - 1]);
+	}
+
+	memcpy((char *)pheader + pheader->ofs_skins, (char *)pinmodel + pheader->ofs_skins,
+		pheader->num_skins * MAX_SKINNAME);
+	for (i = 0; i < pheader->num_skins; i++)
+	{
+		skins[i] = find_image((char *)pheader + pheader->ofs_skins + i * MAX_SKINNAME,
+			it_skin);
+	}
+
+	*type = mod_alias;
+
+	mins[0] = -32;
+	mins[1] = -32;
+	mins[2] = -32;
+	maxs[0] = 32;
+	maxs[1] = 32;
+	maxs[2] = 32;
+
+	return extradata;
 }

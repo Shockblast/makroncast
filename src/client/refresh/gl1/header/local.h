@@ -88,9 +88,30 @@ void R_RegisterGL(void);
 #define BLOCK_HEIGHT 128
 #define SCRAP_WIDTH (BLOCK_WIDTH * 2)
 #define SCRAP_HEIGHT (BLOCK_HEIGHT * 2)
-#define LIGHTMAP_BYTES 4
+#define LIGHTMAP_BYTES_MAX 4
 #define MAX_TEXTURE_UNITS 2
+
+/* Lightmap internal format for GPU storage (16-bit mode) */
+#ifdef DC_GLDC
+#define GL_LIGHTMAP_INTERNAL_16 GL_RGBA
+#define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
+	((((a) > 0 ? 1 : 0) << 15) | \
+	 (pal_quant5[pal_gammatable[r]] << 10) | \
+	 (pal_quant5[pal_gammatable[g]] << 5)  | \
+	 (pal_quant5[pal_gammatable[b]]))
+#else
+#define GL_LIGHTMAP_INTERNAL_16 GL_RGB5_A1
+#define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
+	((((a) > 0 ? 1 : 0) << 15) | \
+	 (pal_quant5[pal_gammatable[b]] << 10) | \
+	 (pal_quant5[pal_gammatable[g]] << 5)  | \
+	 (pal_quant5[pal_gammatable[r]]))
+#endif
+
 #define GL_LIGHTMAP_FORMAT GL_RGBA
+#define GL_LIGHTMAP_DATA_TYPE_16 GL_UNSIGNED_SHORT_1_5_5_5_REV
+
+extern int gl_lightmap_bytes;
 
 // GL buffer definitions
 #define MAX_VERTICES	16384

@@ -228,21 +228,7 @@ void Mod_Modellist_f(void)
 			(float)brush_total / 1024,
 			(float)brush_total / (1024 * 1024));
 
-		/* Show downsample stats if any BSP has it */
-		for (i = 0; i < mod_numknown; i++)
-		{
-			if (mod_known[i].type == mod_brush && mod_known[i].lightdata_downsampled)
-			{
-				int orig = mod_known[i].lightdata_orig_filelen;
-				int cur = mod_known[i].lightdata_filelen;
-				int factor = mod_known[i].lightdata_downsample_factor;
-				int saved = orig - cur;
-				int pct = saved * 100 / (orig > 0 ? orig : 1);
-				Com_Printf("  Lightmap: factor %d, %.1fK -> %.1fK (saves %d%%)\n",
-					factor, orig / 1024.0, cur / 1024.0, pct);
-				break;
-			}
-		}
+
 	}
 	if (alias_count)
 		Com_Printf("  MD2: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",

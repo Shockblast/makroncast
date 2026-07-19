@@ -176,12 +176,13 @@ qboolean R_ImageHasFreeSpace(void);
 #define YQ2_ALIGNAS_SIZE(x) __attribute__((aligned(x)))
 #endif
 
-extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_base[256];
-extern YQ2_ALIGNAS_SIZE(32) uint8_t pal_gammatable[256];
-extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_rgba[256];
-extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_rgb565[256];
-extern YQ2_ALIGNAS_SIZE(32) uint16_t pal_argb1555[256];
-extern YQ2_ALIGNAS_SIZE(32) uint32_t pal_current_rgba[256];
+extern uint32_t *pal_base;
+extern uint8_t *pal_gammatable;
+extern uint32_t *pal_rgba;
+extern uint16_t *pal_rgb565;
+extern uint16_t *pal_argb1555;
+extern uint32_t *pal_current_rgba;
+extern uint8_t *pal_quant5;
 extern qboolean pal_custom_active;
 
 #define PAL_SHIFT_R 0
@@ -497,6 +498,7 @@ extern cvar_t *vid_gamma;
 extern cvar_t *vid_smooth;
 extern cvar_t *r_lockpvs;
 extern cvar_t *r_lightmap_downsample;
+extern cvar_t *r_lightmap_format;
 void Mod_DownsampleLightmaps(model_t *mod, int factor);
 
 void R_RegisterShared(void);

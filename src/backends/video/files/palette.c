@@ -12,12 +12,13 @@
 
 /* Actual memory allocation for the palettes */
 
-YQ2_ALIGNAS_SIZE(32) uint32_t pal_base[256];
-YQ2_ALIGNAS_SIZE(32) uint8_t pal_gammatable[256];
-YQ2_ALIGNAS_SIZE(32) uint32_t pal_rgba[256];
-YQ2_ALIGNAS_SIZE(32) uint16_t pal_rgb565[256];
-YQ2_ALIGNAS_SIZE(32) uint16_t pal_argb1555[256];
-YQ2_ALIGNAS_SIZE(32) uint32_t pal_current_rgba[256];
+uint32_t *pal_base;
+uint8_t *pal_gammatable;
+uint32_t *pal_rgba;
+uint16_t *pal_rgb565;
+uint16_t *pal_argb1555;
+uint32_t *pal_current_rgba;
+uint8_t *pal_quant5;
 qboolean pal_custom_active = false;
 
 /**
@@ -25,11 +26,31 @@ qboolean pal_custom_active = false;
  * Loads the primary engine colormap/palette from disk, seeding pal_base.
  * Will replace `GetPCXPalette` currently in `pcx.c`.
  */
+static void *AlignedAlloc32(size_t bytes)
+{
+	void *raw = Mem_IslandAlloc(globals_island, bytes + 31);
+	return raw ? (void *)(((uintptr_t)raw + 31) & ~(uintptr_t)31) : NULL;
+}
+
 void Palette_Init(void)
 {
 	byte	*colormap = NULL;
 	byte	*pal = NULL;
 	int		i, bitsPerPixel;
+
+	pal_base = AlignedAlloc32(256 * sizeof(uint32_t));
+	pal_gammatable = AlignedAlloc32(256);
+	pal_rgba = AlignedAlloc32(256 * sizeof(uint32_t));
+	pal_rgb565 = AlignedAlloc32(256 * sizeof(uint16_t));
+	pal_argb1555 = AlignedAlloc32(256 * sizeof(uint16_t));
+	pal_current_rgba = AlignedAlloc32(256 * sizeof(uint32_t));
+	pal_quant5 = AlignedAlloc32(256);
+
+	if (!pal_base || !pal_gammatable || !pal_rgba || !pal_rgb565 ||
+		!pal_argb1555 || !pal_current_rgba || !pal_quant5)
+	{
+		ri.Sys_Error(ERR_FATAL, "%s: Out of memory for palette arrays", __func__);
+	}
 
 	/* get the palette and colormap. (Using shared LoadPCX which must be in scope from ref_shared / pcx.c) */
 	LoadPCX ("pics/colormap.pcx", &colormap, &pal, NULL, NULL, &bitsPerPixel);
@@ -201,10 +222,17 @@ static void Palette_BuildARGB1555(void)
  */
 void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 {
+	int i;
+
 	Palette_BuildGammaTable(gamma_intensity, overbright_intensity);
+
+	/* Precompute 8-bit to 5-bit quantization LUT for lightmap packing */
+	for (i = 0; i < 256; i++)
+		pal_quant5[i] = (i * 31 + 127) / 255;
+
 	Palette_BuildRGBA();
 	if (!pal_custom_active) {
-		memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
+		memcpy(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
 	}
 	Palette_Sync16();
 }
@@ -254,7 +282,7 @@ void Palette_SetCurrent(const byte *pal, int step)
  */
 void Palette_RestoreStandard(void)
 {
-	memcpy(pal_current_rgba, pal_rgba, sizeof(pal_current_rgba));
+	memcpy(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
 	
 	/* Synchronize 16-bit LUTs */
 	Palette_Sync16();

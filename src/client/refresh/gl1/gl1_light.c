@@ -403,7 +403,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 
 store:
 
-	stride -= (smax << 2);
+	stride -= (smax << (gl_lightmap_bytes == 2 ? 1 : 2));
 	bl = s_blocklights;
 
 	for (i = 0; i < tmax; i++, dest += stride)
@@ -470,13 +470,22 @@ store:
 				b = minlight[b];
 			}
 
-			dest[0] = pal_gammatable[r];
-			dest[1] = pal_gammatable[g];
-			dest[2] = pal_gammatable[b];
-			dest[3] = a;
+			if (gl_lightmap_bytes == 2)
+			{
+				*(unsigned short *)dest =
+					GL_LIGHTMAP_PACK_RGB1555(r, g, b, a);
+				dest += 2;
+			}
+			else
+			{
+				dest[0] = pal_gammatable[r];
+				dest[1] = pal_gammatable[g];
+				dest[2] = pal_gammatable[b];
+				dest[3] = a;
+				dest += 4;
+			}
 
 			bl += 3;
-			dest += 4;
 		}
 	}
 }

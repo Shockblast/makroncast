@@ -29,6 +29,8 @@
 
 extern gllightmapstate_t gl_lms;
 
+int gl_lightmap_bytes = 4;
+
 void R_SetCacheState(msurface_t *surf);
 void R_BuildLightMap(msurface_t *surf, byte *dest, int stride);
 
@@ -48,8 +50,8 @@ LM_FreeLightmapBuffers(void)
 static void
 LM_AllocLightmapBuffer(int buffer, qboolean clean)
 {
-	static const unsigned int lightmap_size =
-		BLOCK_WIDTH * BLOCK_HEIGHT * LIGHTMAP_BYTES;
+	const unsigned int lightmap_size =
+		BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes;
 
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
@@ -82,6 +84,8 @@ LM_UploadBlock(qboolean dynamic)
 {
 	const int texture = (dynamic)? 0 : gl_lms.current_lightmap_texture;
 	const int buffer = (gl_config.multitexture)? gl_lms.current_lightmap_texture : 0;
+	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
+	const GLenum data_type = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
 	int height = 0, i;
 
 	R_Bind(gl_state.lightmap_textures + texture);
@@ -99,14 +103,14 @@ LM_UploadBlock(qboolean dynamic)
 		}
 
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BLOCK_WIDTH,
-				height, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
+				height, GL_LIGHTMAP_FORMAT, data_type,
 				gl_lms.lightmap_buffer[buffer]);
 	}
 	else
 	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
+		glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt,
 				BLOCK_WIDTH, BLOCK_HEIGHT,
-				0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
+				0, GL_LIGHTMAP_FORMAT, data_type,
 				gl_lms.lightmap_buffer[buffer]);
 
 	#if ENABLE_METRICS
@@ -114,7 +118,7 @@ LM_UploadBlock(qboolean dynamic)
 		 * before accumulating the new one; if it's the first time, the reset
 		 * is a no-op. */
 		Bridge_VRAM_ResetLightmaps();
-		Bridge_VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * LIGHTMAP_BYTES);
+		Bridge_VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes);
 	#endif
 
 		if (gl_config.lightmapcopies && buffer != 0)
@@ -125,9 +129,9 @@ LM_UploadBlock(qboolean dynamic)
 				R_Bind(gl_state.lightmap_textures + (MAX_LIGHTMAPS * i) + texture);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-				glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT,
+				glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt,
 					BLOCK_WIDTH, BLOCK_HEIGHT,
-					0, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE,
+					0, GL_LIGHTMAP_FORMAT, data_type,
 					gl_lms.lightmap_buffer[buffer]);
 			}
 		}
@@ -287,10 +291,10 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	buffer = (gl_config.multitexture)? surf->lightmaptexturenum : 0;
 
 	base = gl_lms.lightmap_buffer[buffer];
-	base += (surf->light_t * BLOCK_WIDTH + surf->light_s) * LIGHTMAP_BYTES;
+	base += (surf->light_t * BLOCK_WIDTH + surf->light_s) * gl_lightmap_bytes;
 
 	R_SetCacheState(surf);
-	R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+	R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 }
 
 void
@@ -298,6 +302,8 @@ LM_BeginBuildingLightmaps(model_t *m)
 {
 	static lightstyle_t lightstyles[MAX_LIGHTSTYLES];
 	int i;
+
+	gl_lightmap_bytes = ((int)r_lightmap_format->value) ? 2 : 4;
 
 	Mem_Zero(gl_lms.allocated, sizeof(gl_lms.allocated));
 	LM_FreeLightmapBuffers();
@@ -342,11 +348,14 @@ LM_BeginBuildingLightmaps(model_t *m)
 void
 LM_UploadLightmap(int index)
 {
+	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
+	const GLenum data_type = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+
 	R_Bind(TEXNUM_LIGHTMAPS + index);
 
 	Com_Printf("LM_UploadLightmap: Uploading lightmap %d (%dx%d)\n", index, BLOCK_WIDTH, BLOCK_HEIGHT);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_FORMAT, BLOCK_WIDTH, BLOCK_HEIGHT,
-			0, GL_RGBA, GL_UNSIGNED_BYTE, gl_lms.lightmap_buffer[index]);
+	glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt, BLOCK_WIDTH, BLOCK_HEIGHT,
+			0, GL_LIGHTMAP_FORMAT, data_type, gl_lms.lightmap_buffer[index]);
 }
 
 void

@@ -36,6 +36,7 @@ cvar_t *vid_gamma;
 cvar_t *vid_smooth;
 cvar_t *r_lockpvs;
 cvar_t *r_lightmap_downsample;
+cvar_t *r_lightmap_format;
 cvar_t *r_shadows;   /* 0=none, 1=blob, 2=planar projection */
 cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
 
@@ -69,6 +70,7 @@ R_RegisterShared(void)
 	vid_smooth = ri.Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
 	r_lockpvs = ri.Cvar_Get("r_lockpvs", "0", 0);
 	r_lightmap_downsample = ri.Cvar_Get("r_lightmap_downsample", "0", CVAR_ARCHIVE);
+	r_lightmap_format = ri.Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 	r_shadows = ri.Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
 	r_laser_2d = ri.Cvar_Get("r_laser_2d", "0", CVAR_ARCHIVE);
 

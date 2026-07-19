@@ -306,6 +306,47 @@ void R_ImageList_f(void)
 		(float)total_bytes / (1024 * 1024));
 	Com_Printf("Used %d of %d active slots (%d total managed).\n", 
 		used, numr_images, MAX_RIMAGES);
+
+	/* Lightmap memory from BSP models */
+	{
+		int lm_total = 0, lm_orig = 0;
+		qboolean ds_any = false;
+		int ds_factor = 1;
+
+		for (i = 0; i < mod_numknown; i++)
+		{
+			if (mod_known[i].type == mod_brush)
+			{
+				int cur = mod_known[i].lightdata_filelen;
+				lm_total += cur;
+				if (mod_known[i].lightdata_downsampled)
+				{
+					ds_any = true;
+					ds_factor = mod_known[i].lightdata_downsample_factor;
+					lm_orig += mod_known[i].lightdata_orig_filelen;
+				}
+				else
+				{
+					lm_orig += cur;
+				}
+			}
+		}
+
+		if (lm_total > 0)
+		{
+			if (ds_any)
+			{
+				int saved = lm_orig - lm_total;
+				int pct = saved * 100 / (lm_orig > 0 ? lm_orig : 1);
+				Com_Printf("Lightmap BSP data: factor %d, %.1fK -> %.1fK (saves %d%%)\n",
+					ds_factor, lm_orig / 1024.0, lm_total / 1024.0, pct);
+			}
+			else
+			{
+				Com_Printf("Lightmap BSP data: %.1fK\n", lm_total / 1024.0);
+			}
+		}
+	}
 }
 
 qboolean R_ImageHasFreeSpace(void)

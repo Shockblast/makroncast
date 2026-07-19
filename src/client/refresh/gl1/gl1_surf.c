@@ -306,9 +306,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 			{
 				base = gl_lms.lightmap_buffer[0];
 				base += (surf->dlight_t * BLOCK_WIDTH +
-						surf->dlight_s) * LIGHTMAP_BYTES;
+						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 			}
 			else
 			{
@@ -348,9 +348,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 				base = gl_lms.lightmap_buffer[0];
 				base += (surf->dlight_t * BLOCK_WIDTH +
-						surf->dlight_s) * LIGHTMAP_BYTES;
+						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 			}
 		}
 
@@ -436,19 +436,22 @@ R_RenderBrushPoly(msurface_t *fa)
 			 (fa->styles[maps] == 0)) &&
 			  (fa->dlightframe != r_framecount))
 		{
-			unsigned temp[34 * 34];
+			unsigned char temp[34 * 34 * LIGHTMAP_BYTES_MAX];
 			int smax, tmax;
 
 			smax = (fa->extents[0] >> 4) + 1;
 			tmax = (fa->extents[1] >> 4) + 1;
 
-			R_BuildLightMap(fa, (void *)temp, smax * 4);
+			R_BuildLightMap(fa, (void *)temp, smax * gl_lightmap_bytes);
 			R_SetCacheState(fa);
 
 			R_Bind(gl_state.lightmap_textures + fa->lightmaptexturenum);
 
-			glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
-					smax, tmax, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, temp);
+			{
+				const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+				glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
+						smax, tmax, GL_LIGHTMAP_FORMAT, lm_dtype, temp);
+			}
 
 			fa->lightmapchain = gl_lms.lightmap_surfaces[fa->lightmaptexturenum];
 			gl_lms.lightmap_surfaces[fa->lightmaptexturenum] = fa;
@@ -722,9 +725,9 @@ dynamic_surf:
 			current.bottom = surf->light_t + (surf->extents[1] >> 4) + 1;	// + tmax
 
 			base = gl_lms.lightmap_buffer[i];
-			base += (current.top * BLOCK_WIDTH + current.left) * LIGHTMAP_BYTES;
+			base += (current.top * BLOCK_WIDTH + current.left) * gl_lightmap_bytes;
 
-			R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
 			if (!surf->dirty_lightmap || gl_config.lightmapcopies)
@@ -783,13 +786,16 @@ dynamic_surf:
 		// upload changes
 		base = gl_lms.lightmap_buffer[i];
 
-		base += (best.top * BLOCK_WIDTH + best.left) * LIGHTMAP_BYTES;
+		base += (best.top * BLOCK_WIDTH + best.left) * gl_lightmap_bytes;
 
 		R_Bind(gl_state.lightmap_textures + i + lmtex);
 
-		glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
-			best.right - best.left, best.bottom - best.top,
-			GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, base);
+		{
+			const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+			glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
+				best.right - best.left, best.bottom - best.top,
+				GL_LIGHTMAP_FORMAT, lm_dtype, base);
+		}
 	}
 
 	if (pixelstore_set)

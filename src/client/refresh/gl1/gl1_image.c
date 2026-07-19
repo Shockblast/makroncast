@@ -1135,7 +1135,6 @@ paletted_path:
 
 #ifdef PLATFORM_DC
 		// Dreamcast: Ensure a palette is ALWAYS set for paletted textures.
-		extern uint32_t pal_current_rgba[256];
 		const uint32_t *active_palette = palette ? palette : pal_current_rgba;
 		R_SetTexturePaletteInternal(GL_TEXTURE_2D, active_palette, true);
 #else

@@ -35,7 +35,7 @@ extern void glColorTableEXT(GLenum target, GLenum internalFormat, GLsizei width,
  * Dreamcast GLDC implementation of the GFX Bridge 
  */
 
-extern uint16_t pal_rgb565[256];
+extern uint16_t *pal_rgb565;
 static int pvr_tex_w, pvr_tex_h;
 static void *pvr_tex_ptr = NULL;
 static int pvr_pages_allocated = 0;

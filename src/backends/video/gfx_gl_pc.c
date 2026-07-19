@@ -241,7 +241,7 @@ void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
 }
 
 #include "../bridge_ram.h"
-extern uint16_t pal_rgb565[256];
+extern uint16_t *pal_rgb565;
 
 gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
 	static GLuint sw_tex = 0;
