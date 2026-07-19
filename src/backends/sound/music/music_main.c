@@ -298,6 +298,7 @@ static void flush_buffers(void)
 		ALuint buffer;
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
+		AL_RemoveBuffer(buffer);
 	}
 	alSourceStop(al_music_source);
 	alSource3f(al_music_source, AL_POSITION, 0.0f, 0.0f, 0.0f);
@@ -389,6 +390,7 @@ void Bridge_Music_Update(void)
 		ALuint buffer;
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
+		AL_RemoveBuffer(buffer);
 	}
 
 	int queued;

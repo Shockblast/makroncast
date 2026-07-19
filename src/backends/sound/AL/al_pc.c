@@ -108,6 +108,7 @@ AL_StreamDie(void)
 		ALuint buffer;
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
+		AL_RemoveBuffer(buffer);
 		active_buffers--;
 	}
 }
@@ -145,6 +146,7 @@ AL_StreamUpdate(void)
 		ALuint buffer;
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
+		AL_RemoveBuffer(buffer);
 		active_buffers--;
 	}
 
