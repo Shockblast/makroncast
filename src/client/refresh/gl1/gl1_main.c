@@ -41,7 +41,7 @@ glstate_t gl_state;
 image_t *r_notexture; /* use for bad textures */
 image_t *r_particletexture; /* little dot for particles */
 
-static int blob_texnum; /* blob shadow texture handle */
+static struct model_s *blob_shadow_model;
 
 
 int r_visframecount; /* bumped when going to a new PVS */
@@ -904,81 +904,53 @@ R_SetGL2D(void)
 /*
  * R_DrawBlobShadowQuad
  *
- * Callback for R_DrawBlobShadows: draws a blob shadow quad as an immediate
- * textured quad with alpha blending. We bypass the buffer system because
- * each quad has a unique alpha and the buffer system doesn't handle blend
- * state or per-quad alpha for buf_singletex.
+ * Callback for R_DrawBlobShadows: draws the blob shadow MD2 model.
  */
 static void
 R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 {
-	float r = 24.0f, z = shadow->origin[2];
-	float x = shadow->origin[0], y = shadow->origin[1];
-	GLfloat verts[4][3], tex[4][2];
+	entity_t ent;
 
-	verts[0][0] = x - r; verts[0][1] = y - r; verts[0][2] = z;
-	verts[1][0] = x + r; verts[1][1] = y - r; verts[1][2] = z;
-	verts[2][0] = x + r; verts[2][1] = y + r; verts[2][2] = z;
-	verts[3][0] = x - r; verts[3][1] = y + r; verts[3][2] = z;
+	if (!blob_shadow_model)
+	{
+		blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
+		if (!blob_shadow_model)
+		{
+			Com_Printf("[BLOB] R_RegisterModel returned NULL\n");
+			return;
+		}
+		if (blob_shadow_model->skins && blob_shadow_model->skins[0])
+			Com_Printf("[BLOB] MD2 loaded: skin='%s'\n",
+				blob_shadow_model->skins[0]->name);
+		else
+			Com_Printf("[BLOB] MD2 loaded (no skin)\n");
+	}
+	if (!blob_shadow_model->extradata || blob_shadow_model->type != mod_alias)
+		return;
 
-	tex[0][0] = 0; tex[0][1] = 0;
-	tex[1][0] = 1; tex[1][1] = 0;
-	tex[2][0] = 1; tex[2][1] = 1;
-	tex[3][0] = 0; tex[3][1] = 1;
+	memset(&ent, 0, sizeof(ent));
+	ent.model = blob_shadow_model;
+	VectorCopy(shadow->origin, ent.origin);
+	ent.origin[2] += 0.5f;
+	ent.alpha = shadow->alpha;
+	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
+	ent.frame = 0;
+	ent.oldframe = 0;
+	ent.backlerp = 0;
 
-	R_Bind(blob_texnum);
-	R_TexEnv(GL_MODULATE);
+	/* Scale: MD2 base is 2x2, radius is desired half-size */
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glScalef(shadow->radius, shadow->radius, 1.0f);
 
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glDepthMask(GL_FALSE);
-	glDisable(GL_CULL_FACE);
-	glEnable(GL_POLYGON_OFFSET_FILL);
-	glPolygonOffset(-1.0f, -1.0f);
-	glColor4f(0, 0, 0, shadow->alpha);
+	R_DrawAliasModel(&ent, blob_shadow_model);
 
-	glEnableClientState(GL_VERTEX_ARRAY);
-	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-	glVertexPointer(3, GL_FLOAT, 0, verts);
-	glTexCoordPointer(2, GL_FLOAT, 0, tex);
-	glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-	glDisableClientState(GL_VERTEX_ARRAY);
-
-	glDisable(GL_POLYGON_OFFSET_FILL);
-	glEnable(GL_CULL_FACE);
-	glDisable(GL_BLEND);
-	glDepthMask(GL_TRUE);
-	glColor4f(1, 1, 1, 1);
-	R_TexEnv(GL_REPLACE);
+	glPopMatrix();
 }
 
-/*
- * R_InitBlobShadow
- *
- * Generates the blob shadow texture and uploads it as GL_LUMINANCE_ALPHA.
- */
 static void
 R_InitBlobShadow(void)
 {
-	byte *data;
-	int w, h;
-
-	if (blob_texnum)
-		glDeleteTextures(1, (GLuint *)&blob_texnum);
-
-	R_GenBlobShadowTexture(&data, &w, &h);
-
-	glGenTextures(1, (GLuint *)&blob_texnum);
-	R_Bind(blob_texnum);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE_ALPHA, w, h, 0,
-		GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, data);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
-	Z_Free(data);
 }
 
 static void
@@ -1143,9 +1115,9 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawEntitiesOnList(false); // Opaque entities
 
-	R_DrawBlobShadows(R_DrawBlobShadowQuad);
-
 	R_RenderDlights();
+
+	R_DrawBlobShadows(R_DrawBlobShadowQuad);
 
 	/* 
 	 * Makroncast: Double-Pass Transparency Technique.
@@ -1384,9 +1356,17 @@ static void Arch_InitConfig(void)
 	Com_Printf("\n\nConfiguring GFX Bridge (Unified GL1):\n");
 
 	gl_config.pointparameters = GL_CheckExtension("GL_ARB_point_parameters");
+#ifdef PLATFORM_PC
+	/* Paletted textures rely on glColorTableEXT which is effectively a
+	 * no-op on modern PC OpenGL drivers. The software expansion path
+	 * (Path C in R_Upload8) correctly expands 8-bit data to 32-bit RGBA
+	 * using the per-texture palette and is always used on PC instead. */
+	gl_config.palettedtexture = false;
+#else
 	gl_config.palettedtexture = GL_CheckExtension("GL_EXT_paletted_texture") ||
 	                            GL_CheckExtension("GL_EXT_shared_texture_palette") ||
 	                            GL_CheckExtension("GL_SHARED_TEXTURE_PALETTE_EXT");
+#endif
 
 	gl_config.anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic");
 

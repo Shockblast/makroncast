@@ -563,16 +563,16 @@ extern cvar_t *r_laser_2d;
 typedef struct {
 	qboolean valid;
 	vec3_t   origin;
+	vec3_t   normal;
 	float    alpha;
 	float    angle;
+	float    radius;
 } blobshadow_t;
 
 typedef void (*shadow_draw_quad_fn)(const blobshadow_t *shadow);
 
 void R_DrawBlobShadows(shadow_draw_quad_fn draw_quad);
-float R_RecursiveShadowPoint(mnode_t *node, const vec3_t start, const vec3_t end);
-void R_GenBlobShadowTexture(byte **data, int *w, int *h);
-void R_RegisterShadowCvars(void);
+void R_CalcBlobShadow(const struct entity_s *ent, blobshadow_t *out);
 extern qboolean R_CullBox(vec3_t mins, vec3_t maxs, cplane_t *frustum);
 extern void R_SetFrustum(vec3_t vup, vec3_t vpn, vec3_t vright, vec3_t r_origin,
 	float fov_x, float fov_y, cplane_t *frustum);
