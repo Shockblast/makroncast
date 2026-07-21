@@ -29,6 +29,7 @@ def cmd_cook_vid(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     roq = flags.get("roq", False)
     name_filter = flags.get("name", None)
+    remove = flags.get("remove", False)
 
     if not roq:
         return
@@ -36,6 +37,10 @@ def cmd_cook_vid(flags: dict):
     video_dir = os.path.join(staging_dir, "video")
     if not os.path.isdir(video_dir):
         print(f"[VID] Video directory '{video_dir}' not found.")
+        return
+
+    if remove:
+        _remove_roq(video_dir)
         return
 
     cins = [f for f in os.listdir(video_dir) if f.lower().endswith(".cin")]
@@ -66,6 +71,19 @@ def cmd_cook_vid(flags: dict):
     if ok:
         print(f"  {report.conv_summary('CIN', 'ROQ', total_src, total_dst, ok)}")
     print("[VID] Done.")
+
+
+def _remove_roq(video_dir: str):
+    import os
+    count = 0
+    total = 0
+    for f in os.listdir(video_dir):
+        if f.lower().endswith(".roq"):
+            path = os.path.join(video_dir, f)
+            total += os.path.getsize(path)
+            os.remove(path)
+            count += 1
+    print(f"[VID] Removed {count} ROQ files ({total / 1048576:.1f} MB) from staging.")
 
 
 def main():

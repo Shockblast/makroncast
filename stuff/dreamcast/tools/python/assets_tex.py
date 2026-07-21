@@ -89,6 +89,7 @@ def _dds_convert(start_dir: str, kw: dict):
             return {"ok": False, "rel": rel, "error": e.stderr[:100] if e.stderr else str(e)}
 
     ok = fail = total_src = total_dst = 0
+    failed = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_convert_one, fp, fn): (fp, fn) for fp, fn in pngs}
         for future in as_completed(futures):
@@ -100,14 +101,20 @@ def _dds_convert(start_dir: str, kw: dict):
                 print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
             else:
                 fail += 1
+                failed.append(r["rel"])
                 print(report.conv_error(r["rel"], "PNG", r.get("error", "")))
 
     if ok:
         print(f"    {report.conv_summary('PNG', 'DDS', total_src, total_dst, ok)}")
-
+    if fail:
+        print(f"    Failures: {fail}")
+        for f in failed:
+            print(f"      {f}")
 
 def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
     from concurrent.futures import ThreadPoolExecutor, as_completed
+    from lib.pvrconv import get_png_dimensions, is_power_of_two
+    import subprocess
 
     pvr_tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
@@ -117,6 +124,31 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
         return
 
     ok = fail = total_src = total_dst = 0
+    failed = []
+    pad_pot = kw.get("pad_pot", False)
+
+    def _run_in_container(cmd: str) -> tuple[bool, str]:
+        """Run pvrtex in container, capture output, return (ok, error_msg)."""
+        if not shutil.which("podman"):
+            return False, "podman not found"
+        try:
+            result = subprocess.run(
+                ["podman", "inspect", "-f", "{{.State.Running}}", config.CONTAINER_NAME],
+                capture_output=True, text=True
+            )
+            if result.returncode != 0:
+                return False, f"Container '{config.CONTAINER_NAME}' not found"
+            if result.stdout.strip() != "true":
+                subprocess.run(["podman", "start", config.CONTAINER_NAME], check=True)
+            podman_args = ["podman", "exec", config.CONTAINER_NAME, "bash", "-c",
+                           f"cd {config.PROJECT_DIR} && {config.SOURCE_ENV} && {cmd}"]
+            r = subprocess.run(podman_args, capture_output=True, text=True)
+            if r.returncode == 0:
+                return True, ""
+            full = (r.stderr + "\n" + r.stdout).strip()
+            return False, full
+        except Exception as e:
+            return False, str(e)
 
     def _convert_one(fullpath: str) -> dict:
         d = os.path.dirname(fullpath)
@@ -132,13 +164,33 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
         if output_fmt == "pvr":
             tex_fmt = kw.get("fmt", "rgb565")
             cb = kw.get("cb", "256")
+            vq = kw.get("vq", True)
             cmd = f"{pvr_tool} -i {src} -o {dst} -f {tex_fmt}"
-            if cb == "small":
-                cmd += " -c small"
-            elif cb:
-                cmd += f" -c {cb}"
-            else:
-                cmd += " -c"
+
+            dims = get_png_dimensions(fullpath)
+            w, h = dims if dims else (0, 0)
+            pot = is_power_of_two(w) and is_power_of_two(h)
+
+            if vq:
+                if cb == "small" and (not pot or not pot):
+                    cmd += " -c"
+                elif cb == "small":
+                    cmd += " -c small"
+                elif cb:
+                    cmd += f" -c {cb}"
+                else:
+                    cmd += " -c"
+
+            if vq and w != h:
+                if not pot and pad_pot:
+                    cmd += " -r UP"
+                pw = 1 << (w - 1).bit_length()
+                ph = 1 << (h - 1).bit_length()
+                if pw != ph:
+                    cmd += " -R X2"
+            elif not pot and pad_pot:
+                cmd += " -r UP"
+
             if kw.get("mip", True):
                 cmd += " -m"
             if kw.get("dither", 0.0):
@@ -151,14 +203,23 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
         else:
             return {"ok": False, "rel": rel, "error": f"unknown format {output_fmt}"}
 
-        try:
-            config.enter_container(cmd)
+        success, err = _run_in_container(cmd)
+        if success:
             host_dst = os.path.join(d, base + "." + output_fmt)
             dst_size = os.path.getsize(host_dst) if os.path.exists(host_dst) else 0
             return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
                     "src_ext": "PNG", "dst_ext": dst_ext}
-        except Exception as e:
-            return {"ok": False, "rel": rel, "error": str(e)}
+        else:
+            lines = [l for l in err.split("\n") if l.strip()]
+            msg = "pvrtex failed"
+            for l in lines:
+                if l.startswith("Error:"):
+                    msg = l
+                    break
+            else:
+                if lines:
+                    msg = lines[-1]
+            return {"ok": False, "rel": rel, "error": msg}
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_convert_one, f): f for f in pngs}
@@ -171,10 +232,15 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
                 print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
             else:
                 fail += 1
+                failed.append(r["rel"])
                 print(report.conv_error(r["rel"], "PNG", r.get("error", "")))
 
     if ok:
         print(f"    {report.conv_summary('PNG', output_fmt.upper(), total_src, total_dst, ok)}")
+    if fail:
+        print(f"    Failures: {fail}")
+        for f in failed:
+            print(f"      {f}")
 
 
 # ── PNG conversion (wal2png, pcx2png, tga2png) ──
@@ -311,6 +377,7 @@ def _convert_png_group(png_list, start_dir, output_fmt, **kw):
     fail = 0
     total_src = 0
     total_dst = 0
+    failed = []
     for r in results:
         if r["ok"]:
             total_src += r["src_size"]
@@ -319,26 +386,32 @@ def _convert_png_group(png_list, start_dir, output_fmt, **kw):
             print(report.conv_line(r["rel"], r["src_ext"], r["src_size"], r["dst_ext"], r["dst_size"]))
         else:
             fail += 1
+            failed.append(r["rel"])
             print(report.conv_error(r["rel"], r["src_ext"], r.get("error", "")))
 
     dst_label = output_fmt.upper()
-    print(f"    {report.conv_summary('PNG', dst_label, total_src, total_dst, ok)}")
+    if ok:
+        print(f"    {report.conv_summary('PNG', dst_label, total_src, total_dst, ok)}")
+    if fail:
+        print(f"    Failures: {fail}")
+        for f in failed:
+            print(f"      {f}")
 
 
-# ── Remove PNGs ──
+# ── Remove files by extension ──
 
-def _remove_pngs(staging_dir: str):
-    """Delete all .png files from staging (undo --png conversion)."""
+def _remove_by_ext(staging_dir: str, exts: set, label: str = ""):
     count = 0
     total = 0
     for root, _, files in os.walk(staging_dir):
         for f in files:
-            if f.lower().endswith(".png"):
+            if any(f.lower().endswith(e) for e in exts):
                 path = os.path.join(root, f)
                 total += os.path.getsize(path)
                 os.remove(path)
                 count += 1
-    print(f"[TEX] Removed {count} PNG files ({total / 1048576:.1f} MB) from staging.")
+    tag = label or f"{'/'.join(exts)}"
+    print(f"[TEX] Removed {count} {tag} files ({total / 1048576:.1f} MB) from staging.")
 
 # ── Main ──
 
@@ -355,10 +428,19 @@ def cmd_cook_tex(flags: dict):
         print(f"Error: staging directory '{staging_dir}' not found. Run unpack first.")
         sys.exit(1)
 
-    # --png --remove: delete existing PNGs without converting
-    if png and remove:
-        _remove_pngs(staging_dir)
-        return
+    # --remove with any format flag: delete output files instead of converting
+    if remove:
+        targets = {}
+        if png:
+            targets["PNG"] = {".png"}
+        if pvr:
+            targets["PVR"] = {".pvr"}
+        if dxt:
+            targets["DDS"] = {".dds"}
+        if targets:
+            for label, exts in targets.items():
+                _remove_by_ext(staging_dir, exts, label)
+            return
 
     # Step 1: --png (WAL/PCX/TGA → PNG)
     if png:

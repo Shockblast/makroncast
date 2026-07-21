@@ -192,18 +192,36 @@ def _convert_ost_to_adpcm(staging_dir: str):
     return ok, fail, total_src, total_dst
 
 
+def _remove_adpcm(staging_dir: str):
+    count = 0
+    total = 0
+    for root, _, files in os.walk(staging_dir):
+        for f in files:
+            if f.lower().endswith(".adpcm"):
+                path = os.path.join(root, f)
+                total += os.path.getsize(path)
+                os.remove(path)
+                count += 1
+    print(f"[SND] Removed {count} ADPCM files ({total / 1048576:.1f} MB) from staging.")
+
+
 def cmd_cook_snd(flags: dict):
     staging_dir = str(config.ASSETS_DIR)
     workers = flags.get("jobs") or multiprocessing.cpu_count()
     adpcm = flags.get("adpcm", False)
     wav = flags.get("wav", False)
     ogg = flags.get("ogg", False)
+    remove = flags.get("remove", False)
 
     if not os.path.exists(staging_dir):
         print(f"Error: staging directory '{staging_dir}' not found.")
         sys.exit(1)
 
     from lib import report
+
+    if adpcm and remove:
+        _remove_adpcm(staging_dir)
+        return
 
     do_sfx = adpcm and (wav or not ogg)
     do_ost = adpcm and (ogg or not wav)

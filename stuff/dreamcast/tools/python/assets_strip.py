@@ -52,7 +52,7 @@ def cmd_strip(flags: dict):
         print(f"  [DEL] save/")
 
     # 5. Source textures (.wal, .pcx, .tga) — keep engine-required files
-    keep_files = {"conchars.pcx", "colormap.pcx"}
+    keep_files = {"colormap.pcx", "conchars.pcx", "victory.pcx"}
     for root, _, files in os.walk(str(baseq2)):
         for f in files:
             if f.lower() in keep_files:

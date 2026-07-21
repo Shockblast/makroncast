@@ -148,11 +148,12 @@ def _cmd_cook(args: list[str]):
             "wav": f["--wav"],
             "ogg": f["--ogg"],
             "jobs": int(f["--jobs"]) if f["--jobs"] else None,
+            "remove": f["--remove"],
         }
         cmd_cook_snd(flags)
     elif "vid" in groups:
         from assets_vid import cmd_cook_vid
-        flags = {"roq": f["--roq"], "name": f["--name"]}
+        flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"]}
         cmd_cook_vid(flags)
     elif not groups and not lower_case and not delete_unused:
         print()

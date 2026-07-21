@@ -132,11 +132,9 @@ def _is_protected(rel_path: str) -> bool:
 
 
 def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None):
-    """Delete files matching exts from mirror (baseq2/), skipping protected."""
     baseq2_dir = out_dir / "baseq2"
     if not baseq2_dir.exists():
-        print(f"  [REMOVE] {baseq2_dir} not found, nothing to remove")
-        return
+        return {"count": 0, "bytes": 0, "skipped": 0}
 
     if subdirs:
         dirs = [baseq2_dir / s for s in subdirs]
@@ -144,6 +142,7 @@ def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None):
         dirs = [baseq2_dir]
 
     count = 0
+    total_bytes = 0
     skipped = 0
     for d in dirs:
         if not d.exists():
@@ -156,17 +155,13 @@ def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None):
                 full = os.path.join(root, f)
                 rel = os.path.relpath(full, str(baseq2_dir))
                 if _is_protected(rel):
-                    print(f"  [PROTECTED] {rel}")
                     skipped += 1
                     continue
+                total_bytes += os.path.getsize(full)
                 os.remove(full)
                 count += 1
 
-    if skipped:
-        print(f"  Removed {count} files, skipped {skipped} protected")
-    else:
-        print(f"  Removed {count} files matching {exts}")
-    return count
+    return {"count": count, "bytes": total_bytes, "skipped": skipped}
 
 
 # ── Explicit mode (format flags) ──
@@ -214,88 +209,151 @@ ALL_FORMATS = TEX_FORMATS + SND_FORMATS + VID_FORMATS
 # ── Main ──
 
 def cmd_sync(flags: dict):
-    """Dispatch sync based on flags."""
+    from lib import report
+
     type_ = flags.get("type", "debug")
-    out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
     staging_dir = str(config.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
     has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "bsplite", "light", "ent"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
-        print("  sync --help          Show full flag reference")
         sys.exit(1)
+
+    if is_remove:
+        _cmd_sync_remove(flags, type_)
+    else:
+        _cmd_sync_copy(flags, type_)
+
+
+def _cmd_sync_remove(flags: dict, type_: str):
+    """Remove files from mirror(s). If no --type, clean both debug+release."""
+    from lib import report
+
+    if flags.get("type"):
+        targets = [flags["type"]]
+    else:
+        targets = ["debug", "release"]
+
+    total_all = {"count": 0, "bytes": 0, "skipped": 0}
+    exts = set()
+
+    for t in targets:
+        out_dir = config.Q2RELEASE_DIR if t == "release" else config.Q2DEBUG_DIR
+        r = _remove_one_mirror(flags, out_dir)
+        if r:
+            total_all["count"] += r["count"]
+            total_all["bytes"] += r["bytes"]
+            total_all["skipped"] += r["skipped"]
+
+    if total_all["count"]:
+        line = f"  Removed {total_all['count']} files"
+        if total_all["bytes"]:
+            line += f" ({report.human_size(total_all['bytes'])})"
+        if total_all["skipped"]:
+            line += f", {total_all['skipped']} skipped (protected)"
+        print(line)
+
+    if flags.get("lowercase"):
+        for t in targets:
+            out_dir = config.Q2RELEASE_DIR if t == "release" else config.Q2DEBUG_DIR
+            if out_dir.exists():
+                lowercase_tree(str(out_dir))
+
+    print("[SYNC] Done.")
+
+
+def _remove_one_mirror(flags: dict, out_dir: Path) -> dict | None:
+    """Remove files matching flags from a single mirror. Returns totals or None."""
+    if not out_dir.exists():
+        return None
+
+    staging_dir = str(config.ASSETS_DIR)
+    total = {"count": 0, "bytes": 0, "skipped": 0}
+
+    def _accum(r):
+        if r:
+            total["count"] += r["count"]
+            total["bytes"] += r["bytes"]
+            total["skipped"] += r["skipped"]
+
+    # Texture formats (walk full baseq2/)
+    if any(flags.get(k) for k in TEX_FORMATS):
+        exts = _ext_set_for_flags(flags)
+        if exts:
+            _accum(_remove_from_mirror(out_dir, exts))
+
+    # Audio formats (sound, music, players)
+    if any(flags.get(k) for k in SND_FORMATS):
+        exts = _ext_set_for_flags(flags)
+        if exts:
+            _accum(_remove_from_mirror(out_dir, exts, ["sound", "music", "players"]))
+
+    # Video formats (video/)
+    if any(flags.get(k) for k in VID_FORMATS):
+        exts = _ext_set_for_flags(flags)
+        if exts:
+            _accum(_remove_from_mirror(out_dir, exts, ["video"]))
+
+    # Other specific formats
+    for name, subdir in [("ent", ["maps"]), ("bsplite", ["maps"]), ("light", ["maps"])]:
+        if flags.get(name):
+            _accum(_remove_from_mirror(out_dir, {"." + name}, subdir))
+
+    # Core files
+    if flags.get("core"):
+        _core_files(out_dir, "remove")
+
+    if total["count"]:
+        print(f"  {out_dir.name}: removed {total['count']} files ({report.human_size(total['bytes'])}{', '+str(total['skipped'])+' skipped' if total['skipped'] else ''})")
+
+    return total
+
+
+def _cmd_sync_copy(flags: dict, type_: str):
+    """Copy files from staging to mirror (existing logic)."""
+    out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
+    staging_dir = str(config.ASSETS_DIR)
+    is_remove = False
 
     # Texture formats
     if any(flags.get(k) for k in TEX_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
-            if is_remove:
-                _remove_from_mirror(out_dir, exts)
-            else:
-                _walk_and_copy(staging_dir, out_dir, exts)
+            _walk_and_copy(staging_dir, out_dir, exts)
 
     # Audio formats
     if any(flags.get(k) for k in SND_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
-            subdirs = ["sound", "music", "players"]
-            if is_remove:
-                _remove_from_mirror(out_dir, exts, subdirs)
-            else:
-                _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+            _walk_and_copy(staging_dir, out_dir, exts, ["sound", "music", "players"])
 
     # Video formats
     if any(flags.get(k) for k in VID_FORMATS):
         exts = _ext_set_for_flags(flags)
         if exts:
-            subdirs = ["video"]
-            if is_remove:
-                _remove_from_mirror(out_dir, exts, subdirs)
-            else:
-                _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+            _walk_and_copy(staging_dir, out_dir, exts, ["video"])
 
-    # ── Yamagi entity fixes (.ent) ──
-    if flags.get("ent"):
-        exts = {".ent"}
-        subdirs = ["maps"]
-        if is_remove:
-            _remove_from_mirror(out_dir, exts, subdirs)
-        else:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
+    # Other specific formats
+    for name, subdir in [("ent", ["maps"]), ("bsplite", ["maps"]), ("light", ["maps"])]:
+        if flags.get(name):
+            _walk_and_copy(staging_dir, out_dir, {"." + name}, subdir)
 
-    # ── BSPLite (BSP sin LUMP_LIGHTING) ──
-    if flags.get("bsplite"):
-        exts = {".bsplite"}
-        subdirs = ["maps"]
-        if is_remove:
-            _remove_from_mirror(out_dir, exts, subdirs)
-        else:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
-
-    # ── External lightmaps (.light) ──
-    if flags.get("light"):
-        exts = {".light"}
-        subdirs = ["maps"]
-        if is_remove:
-            _remove_from_mirror(out_dir, exts, subdirs)
-        else:
-            _walk_and_copy(staging_dir, out_dir, exts, subdirs)
-
-    # ── Atlas UI sync (converts PNG to DDS/PVR automatically) ──
+    # Atlas
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir, type_)
-        has_flags = True
 
+    # Configs
     if flags.get("cfg"):
         cmd_sync_cfg({"type": type_})
 
+    # Benchmarks
     if flags.get("bench"):
         _sync_benchmarks(out_dir)
 
-    # Core files: auto-injected on copy, explicit on remove
-    if flags.get("core") or (not is_remove and not flags.get("cfg") and not flags.get("bench")):
-        _core_files(out_dir, "remove" if flags.get("core") and is_remove else "copy")
+    # Core files (auto-copied unless cfg or bench is the only flag)
+    if flags.get("core") or (not flags.get("cfg") and not flags.get("bench")):
+        _core_files(out_dir, "copy")
 
     if flags.get("lowercase"):
         lowercase_tree(str(out_dir))

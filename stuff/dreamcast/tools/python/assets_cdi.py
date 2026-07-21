@@ -11,6 +11,19 @@ sys.path.insert(0, str(Path(__file__).parent))
 import config
 
 
+def _find_mkdcdisc() -> str:
+    path = shutil.which("mkdcdisc")
+    if path:
+        return path
+    project_path = config.STUFF_DIR / "dreamcast/bin/mkdcdisc"
+    if project_path.exists():
+        return str(project_path)
+    print("Error: mkdcdisc not found")
+    print("  Tried: PATH and stuff/dreamcast/bin/mkdcdisc")
+    print("  If inside container, ensure SOURCE_ENV adds stuff/dreamcast/bin to PATH")
+    sys.exit(1)
+
+
 def cmd_cdi(flags: dict):
     """Package CDI from mirror directory."""
     type_ = flags.get("type", "debug")
@@ -27,19 +40,16 @@ def cmd_cdi(flags: dict):
 
     print(f"[CDI] Packaging {cdi_name}...")
 
+    mkdcdisc = _find_mkdcdisc()
+
     # mkdcdisc needs relative paths
     rel_launcher = os.path.relpath(str(launcher), os.getcwd())
     rel_out_dir = os.path.relpath(str(out_dir), os.getcwd())
     rel_cdi = os.path.relpath(cdi_name, os.getcwd())
 
-    if not shutil.which("mkdcdisc"):
-        print("Error: mkdcdisc not found in PATH")
-        print("If inside container, ensure $PATH includes stuff/dreamcast/bin")
-        sys.exit(1)
-
     try:
         subprocess.run([
-            "mkdcdisc",
+            mkdcdisc,
             "--elf", rel_launcher,
             "--directory-contents", rel_out_dir,
             "--output", rel_cdi,

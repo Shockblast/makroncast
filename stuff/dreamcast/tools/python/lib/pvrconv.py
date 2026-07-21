@@ -52,7 +52,9 @@ def convert_single(file_info):
 
         cmd = [pvr_tool, "-i", filename, "-o", base_name + ext, "-f", tex_fmt]
         if vq:
-            if cb == "small":
+            if cb == "small" and not pot:
+                cmd.append("-c")  # fallback to full codebook for NPOT
+            elif cb == "small":
                 cmd.extend(["-c", "small"])
             elif cb:
                 cmd.extend(["-c", str(cb)])
@@ -62,12 +64,15 @@ def convert_single(file_info):
             cmd.append("-m")
         if kw.get("dither", 0.0):
             cmd.extend(["-d", str(kw["dither"])])
-        if not pot and kw.get("pad_pot", False):
-            cmd.extend(["-r", "UP"])
+        if vq and w != h:
+            if not pot and kw.get("pad_pot", False):
+                cmd.extend(["-r", "UP"])
             pw = 1 << (w - 1).bit_length()
             ph = 1 << (h - 1).bit_length()
             if pw != ph:
                 cmd.extend(["-R", "X2"])
+        elif not pot and kw.get("pad_pot", False):
+            cmd.extend(["-r", "UP"])
         if kw.get("verbose", False):
             cmd.append("-v")
 
