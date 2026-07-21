@@ -25,6 +25,9 @@
 // SCR_PlayRoq is now implemented in cl_roq.c
 
 extern cvar_t *vid_renderer;
+#ifdef PLATFORM_PC
+extern qboolean DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, int *out_height);
+#endif
 
 cvar_t *cin_force43;
 int abort_cinematic;
@@ -916,15 +919,36 @@ SCR_PlayCinematic(char *arg)
 
 			if (!cin.pic)
 			{
-				cin.pic = SCR_LoadHiColor(namewe, "png", &cin.width, &cin.height,
+				cin.pic = SCR_LoadHiColor(namewe, "jpg", &cin.width, &cin.height,
 					&palette, &cin.color_bits);
 			}
 
 			if (!cin.pic)
 			{
-				cin.pic = SCR_LoadHiColor(namewe, "jpg", &cin.width, &cin.height,
+				cin.pic = SCR_LoadHiColor(namewe, "png", &cin.width, &cin.height,
 					&palette, &cin.color_bits);
 			}
+
+			#ifdef PLATFORM_PC
+			if (!cin.pic)
+			{
+				byte *dds_data = NULL;
+				int dds_w = 0, dds_h = 0;
+				char dds_name[256];
+				Q_strlcpy(dds_name, namewe, sizeof(dds_name));
+				Q_strlcat(dds_name, ".dds", sizeof(dds_name));
+				if (DDS_LoadRGBA(dds_name, &dds_data, &dds_w, &dds_h))
+				{
+					cin.width = dds_w;
+					cin.height = dds_h;
+					cin.color_bits = 32;
+					cin.pic = Mem_Alloc((size_t)dds_w * dds_h * 4);
+					if (cin.pic)
+						Mem_Copy(cin.pic, dds_data, (size_t)dds_w * dds_h * 4);
+					Z_Free(dds_data);
+				}
+			}
+			#endif
 		}
 
 		if (!cin.pic)

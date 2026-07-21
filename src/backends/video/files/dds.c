@@ -337,6 +337,94 @@ fail:
 }
 
 /*
+ * DDS_LoadRGBA
+ *
+ * Loads a .dds file and decompresses it to 32-bit RGBA pixels.
+ * Used by the CIN system to load DDS-replaced pics without going
+ * through stb_image (which lacks DDS support in this build).
+ * Returns false on failure, true on success with *out_data allocated.
+ * Caller must Z_Free(*out_data).
+ */
+qboolean
+DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, int *out_height)
+{
+	byte *raw = NULL;
+	int raw_size = ri.FS_LoadFile(name, (void**)&raw);
+	if (!raw || raw_size <= 0)
+		return false;
+
+	if (raw_size < (int)sizeof(dds_header_t))
+		goto fail;
+
+	dds_header_t *hdr = (dds_header_t*)raw;
+	if (hdr->dwMagic != DDS_MAGIC)
+		goto fail;
+
+	int w = hdr->dwWidth;
+	int h = hdr->dwHeight;
+
+	int bsize = BlockSize(hdr->ddpf.dwFourCC);
+	uint32_t fourcc = hdr->ddpf.dwFourCC;
+	if (bsize == 0 || w <= 0 || h <= 0)
+		goto fail;
+
+	int bw = (w + 3) / 4;
+	int bh = (h + 3) / 4;
+	int dxt_size = bw * bh * bsize;
+
+	byte *dxt_data = (byte*)(hdr + 1);
+	int remaining = raw_size - (int)sizeof(dds_header_t);
+	if (dxt_size > remaining)
+		goto fail;
+
+	void (*decompress)(const byte*, byte*, int) = NULL;
+	switch (fourcc)
+	{
+	case FOURCC_DXT1: decompress = DecompressDXT1; break;
+	case FOURCC_DXT3: decompress = DecompressDXT3; break;
+	case FOURCC_DXT5: decompress = DecompressDXT5; break;
+	default:
+		goto fail;
+	}
+
+	byte *rgba = Z_TagMalloc((size_t)w * h * 4, TAG_TEMP);
+	if (!rgba)
+		goto fail;
+
+	byte block_rgba[64];
+	int by, bx, yy, xx;
+	for (by = 0; by < bh; by++)
+	{
+		for (bx = 0; bx < bw; bx++)
+		{
+			int block_idx = by * bw + bx;
+			const byte *block = dxt_data + block_idx * bsize;
+			decompress(block, block_rgba, 16);
+
+			for (yy = 0; yy < 4 && (by * 4 + yy) < h; yy++)
+			{
+				for (xx = 0; xx < 4 && (bx * 4 + xx) < w; xx++)
+				{
+					int src_idx = (yy * 4 + xx) * 4;
+					int dst_idx = ((by * 4 + yy) * w + (bx * 4 + xx)) * 4;
+					memcpy(rgba + dst_idx, block_rgba + src_idx, 4);
+				}
+			}
+		}
+	}
+
+	ri.FS_FreeFile(raw);
+	*out_data = rgba;
+	*out_width = w;
+	*out_height = h;
+	return true;
+
+fail:
+	if (raw) ri.FS_FreeFile(raw);
+	return false;
+}
+
+/*
  * LoadDDS
  *
  * Reads a .dds file, parses the header, uploads the DXT compressed
