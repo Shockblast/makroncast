@@ -197,7 +197,7 @@ extern cvar_t *gl1_overbrightbits;
 #define gl_lightmap           r_lightmap
 #define gl1_palettedtexture   r_palettedtexture
 
-extern cvar_t *gl1_pointparameters;
+extern cvar_t *gl1_particle_method;
 extern cvar_t *gl1_multitexture;
 extern cvar_t *gl1_lightmapcopies;
 extern cvar_t *gl1_discardfb;

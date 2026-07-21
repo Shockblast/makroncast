@@ -19,7 +19,7 @@ cvar_t *gl1_particle_att_b;
 cvar_t *gl1_particle_att_c;
 cvar_t *gl1_particle_square;
 
-cvar_t *gl1_pointparameters;
+cvar_t *gl1_particle_method;
 cvar_t *gl1_multitexture;
 cvar_t *gl1_lightmapcopies;
 cvar_t *gl1_discardfb;
@@ -102,7 +102,7 @@ void R_RegisterGL(void)
 	gl1_texturesolidmode = ri.Cvar_Get("gl1_texturesolidmode", "default", CVAR_ARCHIVE);
 	gl_anisotropic = ri.Cvar_Get("r_anisotropic", "0", CVAR_ARCHIVE);
 
-	gl1_pointparameters = ri.Cvar_Get("gl1_pointparameters", "1", CVAR_ARCHIVE);
+	gl1_particle_method = ri.Cvar_Get("gl1_particle_method", "0", CVAR_ARCHIVE);
 	gl1_multitexture = ri.Cvar_Get("gl1_multitexture", "1", CVAR_ARCHIVE);
 	gl1_lightmapcopies = ri.Cvar_Get("gl1_lightmapcopies", "0", CVAR_ARCHIVE);
 	gl1_discardfb = ri.Cvar_Get("gl1_discardfb", "0", CVAR_ARCHIVE);

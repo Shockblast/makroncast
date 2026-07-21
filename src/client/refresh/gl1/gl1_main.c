@@ -402,8 +402,8 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	R_TexEnv(GL_MODULATE);
 
-	VectorScale( vup, 1.5, up );
-	VectorScale( vright, 1.5, right );
+	VectorScale( vup, gl1_particle_size->value * 0.0375f, up );
+	VectorScale( vright, gl1_particle_size->value * 0.0375f, right );
 
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
@@ -504,7 +504,8 @@ R_DrawParticles(void)
 	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
-	if (gl_config.pointparameters && !(stereo_split_tb || stereo_split_lr))
+	if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters
+		&& !(stereo_split_tb || stereo_split_lr))
 	{
 		int i;
 		YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
@@ -919,7 +920,7 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 			Com_Printf("[BLOB] R_RegisterModel returned NULL\n");
 			return;
 		}
-		if (blob_shadow_model->skins && blob_shadow_model->skins[0])
+		if (blob_shadow_model->skins[0])
 			Com_Printf("[BLOB] MD2 loaded: skin='%s'\n",
 				blob_shadow_model->skins[0]->name);
 		else
@@ -1385,6 +1386,13 @@ static void Arch_InitConfig(void)
 	Com_Printf(" - Anisotropic: %s\n", gl_config.anisotropic ? "Enabled" : "Disabled");
 	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
+
+
+	GLint stencil_bits = 0;
+	glGetIntegerv(GL_STENCIL_BITS, &stencil_bits);
+	gl_state.stencil = (stencil_bits >= 8);
+	Com_Printf(" - Stencil buffer: %s\n", gl_state.stencil ? "Enabled" : "Disabled");
+
 }
 
 qboolean
@@ -1564,12 +1572,8 @@ void RI_BeginFrame(float camera_separation)
 
 	if (gl1_particle_square->modified)
 	{
-		if (gl_config.pointparameters)
+		if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters)
 		{
-			/* GL_POINT_SMOOTH is not implemented by some OpenGL
-			   drivers, especially the crappy Mesa3D backends like
-			   i915.so. That the points are squares and not circles
-			   is not a problem by Quake II! */
 			if (gl1_particle_square->value)
 			{
 				glDisable(GL_POINT_SMOOTH);

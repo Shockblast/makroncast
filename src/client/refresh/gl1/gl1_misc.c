@@ -201,7 +201,7 @@ R_SetDefaultState(void)
 
 	R_TexEnv(GL_REPLACE);
 
-	if (gl_config.pointparameters)
+	if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters)
 	{
 		float attenuations[3];
 
@@ -214,10 +214,6 @@ R_SetDefaultState(void)
 		glPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
 		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
-		/* GL_POINT_SMOOTH is not implemented by some OpenGL
-		   drivers, especially the crappy Mesa3D backends like
-		   i915.so. That the points are squares and not circles
-		   is not a problem by Quake II! */
 		if (gl1_particle_square->value)
 		{
 			glDisable(GL_POINT_SMOOTH);
