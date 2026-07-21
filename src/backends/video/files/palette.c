@@ -208,8 +208,6 @@ static void Palette_BuildARGB1555(void)
 		int b5 = (b * 31 + 127) / 255;
 		int a1 = (a > 128) ? 1 : 0;
 		
-		if (i == 255) { a1 = 0; } // Forced transparency on index 255
-		
 		pal_argb1555[i] = (uint16_t)((a1 << 15) | (r5 << 10) | (g5 << 5) | b5);
 	}
 }
@@ -264,9 +262,6 @@ void Palette_SetCurrent(const byte *pal, int step)
 	}
 	
 	Palette_Copy(pal, step, (byte *)pal_current_rgba, 4);
-	
-	/* Index 255 is transparent by convention in Quake 2 */
-	pal_current_rgba[255] &= LittleLong(0x00FFFFFF);
 	
 	Palette_ApplyGamma((byte *)pal_current_rgba, 4);
 	

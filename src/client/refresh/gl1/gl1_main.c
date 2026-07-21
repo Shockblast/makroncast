@@ -397,6 +397,8 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	unsigned int j;
 
 	R_Bind(r_particletexture->texnum);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glDepthMask(GL_FALSE); /* no z buffering */
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -420,6 +422,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 
 		// Quad Construction (2 Triangles)
 		// Defined by vectors: Origin, Up, Right
+		// UVs with 1-pixel inset (1/16) for CLAMP_TO_EDGE
 		
 		// Triangle 1: Origin, Up, Right
 		
@@ -431,7 +434,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 		vtx[index_vtx++] = p->origin[2];
 
 		// Vertex 1: Origin + Up (1,0)
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
 		tex[index_tex++] = 0.0625f;
 		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
 		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
@@ -439,7 +442,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 
 		// Vertex 2: Origin + Right (0,1)
 		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
 		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
 		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
 		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
@@ -447,22 +450,22 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 		// Triangle 2: Up, Up+Right, Right
 		
 		// Vertex 3: Origin + Up (1,0) - (Same as V1)
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
 		tex[index_tex++] = 0.0625f;
 		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
 		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
 		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
 
 		// Vertex 4: Origin + Up + Right (1,1)
-		tex[index_tex++] = 1.0625f;
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
+		tex[index_tex++] = 0.9375f;
 		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]) * scale;
 		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]) * scale;
 		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]) * scale;
 
 		// Vertex 5: Origin + Right (0,1) - (Same as V2)
 		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
 		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
 		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
 		vtx[index_vtx++] = p->origin[2] + right[2] * scale;

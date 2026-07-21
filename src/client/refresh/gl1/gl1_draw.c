@@ -406,6 +406,7 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
+	glDisable(GL_ALPHA_TEST);
 
 	R_Bind(gl_raw_texnum);
 
@@ -612,7 +613,8 @@ void R_DrawCapturedBackground(float alpha, qboolean dither)
 {
 	R_ApplyGLBuffer();
 	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_BLEND); 
+	glDisable(GL_BLEND);
+	glDisable(GL_ALPHA_TEST);
 	
 	R_InitCaptureTexture(); // Ensure the texture is fully initialized before drawing!
 	R_Bind(999998);
