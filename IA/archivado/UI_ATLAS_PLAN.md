@@ -42,7 +42,7 @@ Candidatas concretas del `mkdc.menu`:
 | Banners | `m_banner_*` (11 archivos) | 275×32 |
 | Placa + logo | `m_main_plaque`, `m_main_logo` | 38×166, 36×42 |
 | Cursores | `m_cursor0`-`m_cursor14` | 22×29 c/u |
-| Prompts | `loading`, `pause`, `areyousure`, `yn` | ~65-182×25 |
+| Prompts | `loading`, `pause`, `yn` | ~65-182×25 |
 | backtile | `backtile` | 64×64 |
 
 Total: ~44 texturas, ~190,000 px fuente → cabe en 512×512 (262,144 px)
