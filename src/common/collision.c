@@ -69,22 +69,22 @@ typedef struct
 static byte *cmod_base;
 static byte *map_visibility;
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
-static YQ2_ALIGNAS_TYPE(int32_t) byte pvsrow[MAX_MAP_LEAFS / 8];
-static byte phsrow[MAX_MAP_LEAFS / 8];
-static carea_t	map_areas[MAX_MAP_AREAS];
-static cbrush_t map_brushes[MAX_MAP_BRUSHES];
-static cbrushside_t map_brushsides[MAX_MAP_BRUSHSIDES];
+static YQ2_ALIGNAS_TYPE(int32_t) byte *pvsrow;
+static byte *phsrow;
+static carea_t *map_areas;
+static cbrush_t *map_brushes;
+static cbrushside_t *map_brushsides;
 static char map_name[MAX_QPATH];
-static char map_entitystring[MAX_MAP_ENTSTRING];
+static char *map_entitystring;
 static cbrush_t *box_brush;
 static cleaf_t *box_leaf;
 static cleaf_t	*map_leafs;
-static cmodel_t map_cmodels[MAX_MAP_MODELS];
+static cmodel_t *map_cmodels;
 static cnode_t	*map_nodes; /* dynamically allocated, extra +6 for box hull */
 static cplane_t *box_planes;
 static cplane_t *map_planes; /* dynamically allocated, extra +12 for box hull */
 static cvar_t *map_noareas;
-static dareaportal_t map_areaportals[MAX_MAP_AREAPORTALS];
+static dareaportal_t *map_areaportals;
 static dvis_t *map_vis;
 static int box_headnode;
 static int checkcount;
@@ -110,10 +110,10 @@ static int numvisibility;
 static int trace_contents;
 mapsurface_t *map_surfaces;
 static mapsurface_t nullsurface;
-static qboolean portalopen[MAX_MAP_AREAPORTALS];
+static qboolean *portalopen;
 static qboolean trace_ispoint; /* optimized case */
 static trace_t trace_trace;
-static unsigned short map_leafbrushes[MAX_MAP_LEAFBRUSHES];
+static unsigned short *map_leafbrushes;
 static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
 static vec3_t trace_extents;
@@ -259,7 +259,7 @@ CM_WriteAreaBits(byte *buffer, int area)
 void
 CM_WritePortalState(FILE *f)
 {
-	fwrite(portalopen, sizeof(portalopen), 1, f);
+	fwrite(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean), 1, f);
 }
 
 /*
@@ -269,7 +269,7 @@ CM_WritePortalState(FILE *f)
 void
 CM_ReadPortalState(fileHandle_t f)
 {
-	FS_Read(portalopen, sizeof(portalopen), f);
+	FS_Read(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean), f);
 	FloodAreaConnections();
 }
 
@@ -1216,8 +1216,9 @@ CMod_LoadSubmodels(const char *name, lump_t *l)
 	}
 
 	numcmodels = count;
+	out = map_cmodels = Hunk_Alloc((count ? count : 1) * sizeof(cmodel_t));
 
-	for (i = 0; i < count; i++, in++, out++)
+	for (i = 0; i < count; i++, in++)
 	{
 		out = &map_cmodels[i];
 
@@ -1322,6 +1323,11 @@ CMod_LoadNodes(const char *name, lump_t *l)
 			out->children[j] = child;
 		}
 	}
+
+	if (count > 0) {
+		Com_Printf("CMod_LoadNodes: %d nodes. node[0].c={%d,%d} l=%d n=%d\n",
+			count, map_nodes[0].children[0], map_nodes[0].children[1], numleafs, numnodes);
+	}
 }
 
 static void
@@ -1345,7 +1351,7 @@ CMod_LoadBrushes(const char *name, lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many brushes");
 	}
 
-	out = map_brushes;
+	out = map_brushes = Hunk_Alloc((count + 1) * sizeof(cbrush_t));
 
 	numbrushes = count;
 
@@ -1509,7 +1515,7 @@ CMod_LoadLeafBrushes(const char *name, lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many leafbrushes");
 	}
 
-	out = map_leafbrushes;
+	out = map_leafbrushes = Hunk_Alloc((count + 1) * sizeof(unsigned short));
 	numleafbrushes = count;
 
 	for (i = 0; i < count; i++, in++, out++)
@@ -1542,7 +1548,7 @@ CMod_LoadBrushSides(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many planes");
 	}
 
-	out = map_brushsides;
+	out = map_brushsides = Hunk_Alloc((count + 6) * sizeof(cbrushside_t));
 	numbrushsides = count;
 
 	for (i = 0; i < count; i++, in++, out++)
@@ -1582,7 +1588,7 @@ CMod_LoadAreas(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many areas");
 	}
 
-	out = map_areas;
+	out = map_areas = Hunk_Alloc((count ? count : 1) * sizeof(carea_t));
 	numareas = count;
 
 	for (i = 0; i < count; i++, in++, out++)
@@ -1597,7 +1603,6 @@ CMod_LoadAreas(lump_t *l)
 static void
 CMod_LoadAreaPortals(lump_t *l)
 {
-	dareaportal_t *out;
 	dareaportal_t *in;
 	int count;
 
@@ -1615,10 +1620,10 @@ CMod_LoadAreaPortals(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many areas");
 	}
 
-	out = map_areaportals;
+	map_areaportals = Hunk_Alloc((count ? count : 1) * sizeof(dareaportal_t));
 	numareaportals = count;
 
-	memcpy(out, in, sizeof(dareaportal_t) * count);
+	memcpy(map_areaportals, in, sizeof(dareaportal_t) * count);
 }
 
 static void
@@ -1681,10 +1686,10 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 			}
 		}
 
-		if (buffer != NULL && bufLen > 1 && bufLen < sizeof(map_entitystring) - 1)
+		if (buffer != NULL && bufLen > 1 && bufLen < MAX_MAP_ENTSTRING - 1)
 		{
 			numentitychars = bufLen;
-
+			map_entitystring = Hunk_Alloc(bufLen + 1);
 			memcpy(map_entitystring, buffer, bufLen);
 			/* jit entity bug - null terminate the entity string! */
 			map_entitystring[bufLen] = 0;
@@ -1708,11 +1713,12 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 		Com_Error(ERR_DROP, "%s: Map %s has too small entity lump", __func__, name);
 	}
 
-	if (l->filelen >= sizeof(map_entitystring))
+	if (l->filelen >= MAX_MAP_ENTSTRING)
 	{
 		Com_Error(ERR_DROP, "%s: Map %s has too large entity lump", __func__, name);
 	}
 
+	map_entitystring = Hunk_Alloc(numentitychars + 1);
 	memcpy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
 	/* jit entity bug - null terminate the entity string! */
 	map_entitystring[numentitychars] = 0;
@@ -1749,7 +1755,6 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	numcmodels = 0;
 	numvisibility = 0;
 	numentitychars = 0;
-	map_entitystring[0] = 0;
 	map_name[0] = 0;
 
 	if (!name[0])
@@ -1758,6 +1763,14 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		numclusters = 1;
 		numareas = 1;
 		*checksum = 0;
+		map_cmodels = Hunk_Alloc(sizeof(cmodel_t));
+		memset(map_cmodels, 0, sizeof(cmodel_t));
+		map_entitystring = Hunk_Alloc(1);
+		map_entitystring[0] = 0;
+		pvsrow = Hunk_Alloc(1);
+		phsrow = Hunk_Alloc(1);
+		portalopen = Hunk_Alloc(1);
+		*portalopen = 0;
 		return &map_cmodels[0]; /* cinematic servers won't have anything at all */
 	}
 
@@ -1812,7 +1825,14 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 
 	CM_InitBoxHull();
 
-	memset(portalopen, 0, sizeof(portalopen));
+	{
+		int vis_row_size = (numclusters + 7) >> 3;
+		if (vis_row_size < 1) vis_row_size = 1;
+		pvsrow = Hunk_Alloc(vis_row_size);
+		phsrow = Hunk_Alloc(vis_row_size);
+	}
+	portalopen = Hunk_Alloc(MAX_MAP_AREAPORTALS * sizeof(qboolean));
+	memset(portalopen, 0, MAX_MAP_AREAPORTALS * sizeof(qboolean));
 	FloodAreaConnections();
 
 	strcpy(map_name, name);
