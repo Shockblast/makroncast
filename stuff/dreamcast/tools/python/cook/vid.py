@@ -29,6 +29,7 @@ def cmd_cook_vid(flags: dict):
     roq = flags.get("roq", False)
     name_filter = flags.get("name", None)
     remove = flags.get("remove", False)
+    force = flags.get("force", False)
 
     if not roq:
         return
@@ -42,9 +43,18 @@ def cmd_cook_vid(flags: dict):
         _remove_roq(video_dir)
         return
 
-    cins = [f for f in os.listdir(video_dir) if f.lower().endswith(".cin")]
-    if name_filter:
-        cins = [f for f in cins if name_filter.lower() in f.lower()]
+    cins = []
+    for f in os.listdir(video_dir):
+        if not f.lower().endswith(".cin"):
+            continue
+        name = os.path.splitext(f)[0]
+        src = os.path.join(video_dir, f)
+        dst = os.path.join(video_dir, name + ".roq")
+        if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+            continue
+        if name_filter and name_filter.lower() not in f.lower():
+            continue
+        cins.append(f)
 
     if not cins:
         print("[VID] No matching .cin files found.")

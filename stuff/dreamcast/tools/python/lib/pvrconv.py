@@ -113,16 +113,22 @@ def convert_single(file_info):
         return {"ok": False, "rel": rel, "src_ext": "PNG", "error": str(e)}
 
 
-def batch_convert(start_dir: str, output_fmt: str, **kwargs):
+def batch_convert(start_dir: str, output_fmt: str, force: bool = False, **kwargs):
     tool_path = kwargs.get("tool", TOOL)
     if not check_tool(tool_path):
         print(f"  [WARN] '{tool_path}' not found on host (may fail in container)")
 
     tasks = []
+    ext = "." + output_fmt
     for root, _, files in os.walk(start_dir):
         for f in files:
-            if f.lower().endswith(".png"):
-                tasks.append((f, root, output_fmt, kwargs))
+            if not f.lower().endswith(".png"):
+                continue
+            src = os.path.join(root, f)
+            dst = os.path.join(root, os.path.splitext(f)[0] + ext)
+            if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+                continue
+            tasks.append((f, root, output_fmt, kwargs))
 
     if not tasks:
         return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}

@@ -41,24 +41,31 @@ def convert_single(args):
         return {"ok": False, "rel": rel, "src_ext": "TGA", "error": str(e)}
 
 
-def batch_convert(input_folder, output_folder, workers=None):
+def batch_convert(input_folder, output_folder, workers=None, force=False):
     if not os.path.exists(input_folder):
         return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}
 
     tasks = []
+    skipped = 0
     for root, _, files in os.walk(input_folder):
         for f in files:
             if f.lower().endswith(".tga"):
                 src = os.path.join(root, f)
                 rel = os.path.relpath(src, input_folder)
                 dst = os.path.join(output_folder, os.path.splitext(rel)[0] + ".png")
+                if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+                    skipped += 1
+                    continue
                 tasks.append((src, dst))
 
     if not tasks:
         return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}
 
     workers = workers or multiprocessing.cpu_count()
-    print(f"  [TGA] Converting {len(tasks)} TGA → PNG ({workers} workers)")
+    if skipped:
+        print(f"  [TGA] {len(tasks)} to convert, {skipped} skipped (up to date)")
+    else:
+        print(f"  [TGA] Converting {len(tasks)} TGA → PNG ({workers} workers)")
 
     with multiprocessing.Pool(processes=workers) as pool:
         results = pool.map(convert_single, tasks)
@@ -77,7 +84,8 @@ def batch_convert(input_folder, output_folder, workers=None):
             fail += 1
             print(report.conv_error(r["rel"], r["src_ext"], r.get("error", "")))
 
-    print(f"    {report.conv_summary('TGA', 'PNG', total_src, total_dst, ok)}")
+    if ok:
+        print(f"    {report.conv_summary('TGA', 'PNG', total_src, total_dst, ok)}")
     return {"ok": ok, "fail": fail, "total_src": total_src, "total_dst": total_dst}
 
 

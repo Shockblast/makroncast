@@ -18,17 +18,17 @@ def _to_container_path(host_path: str) -> str:
     return host_path
 
 
-def _pvr_batch_convert(start_dir: str, output_fmt: str, **kw):
+def _pvr_batch_convert(start_dir: str, output_fmt: str, force: bool = False, **kw):
     tool = kw.get("tool", "pvrtex")
     if output_fmt == "dds":
-        _dds_convert(start_dir, kw)
+        _dds_convert(start_dir, kw, force=force)
     elif shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK)):
-        pvr_batch_convert(start_dir, output_fmt, **kw)
+        pvr_batch_convert(start_dir, output_fmt, force=force, **kw)
     else:
         _pvr_convert_in_container(start_dir, output_fmt, kw)
 
 
-def _dds_convert(start_dir: str, kw: dict):
+def _dds_convert(start_dir: str, kw: dict, force: bool = False):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import subprocess
 
@@ -39,7 +39,16 @@ def _dds_convert(start_dir: str, kw: dict):
     if pc_fmt not in ("dxt1", "dxt5"):
         return
 
-    pngs = [(os.path.join(root, f), f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
+    pngs = []
+    for root, _, files in os.walk(start_dir):
+        for f in files:
+            if not f.lower().endswith(".png"):
+                continue
+            full = os.path.join(root, f)
+            dst = os.path.join(root, os.path.splitext(f)[0] + ".dds")
+            if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(full):
+                continue
+            pngs.append((full, f))
     if not pngs:
         return
 
@@ -238,28 +247,25 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
 
 # ── PNG conversion (wal2png, pcx2png, tga2png) ──
 
-def _convert_wal_to_png(staging_dir: str, jobs: int):
+def _convert_wal_to_png(staging_dir: str, jobs: int, force: bool = False):
     tex_dir = os.path.join(staging_dir, "textures")
     palette = os.path.join(staging_dir, "pics", "colormap.pcx")
     if os.path.exists(tex_dir) and os.path.exists(palette):
-        print("Converting WAL → PNG...")
         pal_data = wal2png.load_palette_from_colormap_pcx(palette)
-        wal2png.batch_convert(tex_dir, tex_dir, pal_data, workers=jobs)
+        wal2png.batch_convert(tex_dir, tex_dir, pal_data, workers=jobs, force=force)
 
 
-def _convert_pcx_to_png(staging_dir: str, jobs: int):
+def _convert_pcx_to_png(staging_dir: str, jobs: int, force: bool = False):
     for sub in ("pics", "models", "players", "sprites"):
         d = os.path.join(staging_dir, sub)
         if os.path.exists(d):
-            print(f"Converting PCX → PNG in {sub}...")
-            pcx2png.batch_convert(d, d, workers=jobs)
+            pcx2png.batch_convert(d, d, workers=jobs, force=force)
 
 
-def _convert_tga_to_png(staging_dir: str, jobs: int):
+def _convert_tga_to_png(staging_dir: str, jobs: int, force: bool = False):
     env_dir = os.path.join(staging_dir, "env")
     if os.path.exists(env_dir):
-        print("Converting TGA → PNG in env...")
-        tga2png.batch_convert(env_dir, env_dir, workers=jobs)
+        tga2png.batch_convert(env_dir, env_dir, workers=jobs, force=force)
 
 
 # ── Determine format per directory ──
@@ -339,7 +345,7 @@ def _split_pngs_by_pot(start_dir: str):
     return pot, npot_list
 
 
-def _convert_png_group(png_list, start_dir, output_fmt, **kw):
+def _convert_png_group(png_list, start_dir, output_fmt, force: bool = False, **kw):
     from lib.pvrconv import convert_single as _convert_single
 
     if not png_list:
@@ -348,12 +354,30 @@ def _convert_png_group(png_list, start_dir, output_fmt, **kw):
     tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
 
-    if not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
-        _pvr_convert_in_container(start_dir, output_fmt, kw)
+    tasks = []
+    skipped = 0
+    ext = "." + output_fmt
+    for root, f in png_list:
+        src = os.path.join(root, f)
+        dst = os.path.join(root, os.path.splitext(f)[0] + ext)
+        if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+            skipped += 1
+            continue
+        tasks.append((f, root, output_fmt, kw))
+
+    if not tasks:
+        if skipped:
+            print(f"  [PVR] All {skipped} PNG → {output_fmt.upper()} up to date")
         return
 
-    tasks = [(f, root, output_fmt, kw) for root, f in png_list]
-    print(f"  [PVR] Converting {len(png_list)} PNG → {output_fmt.upper()} ({workers} workers)")
+    if not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
+        _pvr_convert_in_container(start_dir, output_fmt, kw, png_list=png_list)
+        return
+
+    if skipped:
+        print(f"  [PVR] {len(tasks)} to convert, {skipped} skipped (up to date)")
+    else:
+        print(f"  [PVR] Converting {len(tasks)} PNG → {output_fmt.upper()} ({workers} workers)")
 
     import multiprocessing
     with multiprocessing.Pool(processes=workers) as pool:
@@ -405,6 +429,7 @@ def cmd_cook_tex(flags: dict):
     remove = flags.get("remove", False)
     pvr = flags.get("pvr", False)
     dxt = flags.get("dxt", False)
+    force = flags.get("force", False)
 
     if not os.path.exists(staging_dir):
         print(f"Error: staging directory '{staging_dir}' not found. Run unpack first.")
@@ -424,10 +449,9 @@ def cmd_cook_tex(flags: dict):
             return
 
     if png:
-        print("[TEX] Converting WAL/PCX/TGA to PNG...")
-        _convert_wal_to_png(staging_dir, jobs)
-        _convert_pcx_to_png(staging_dir, jobs)
-        _convert_tga_to_png(staging_dir, jobs)
+        _convert_wal_to_png(staging_dir, jobs, force=force)
+        _convert_pcx_to_png(staging_dir, jobs, force=force)
+        _convert_tga_to_png(staging_dir, jobs, force=force)
 
     for subdir in TEX_COOK_SUBDIRS:
         full = os.path.join(staging_dir, subdir)
@@ -452,7 +476,7 @@ def cmd_cook_tex(flags: dict):
                   f"POT={len(pot_pngs)}, NPOT={len(npot_pngs)})")
 
             if pot_pngs and vq:
-                _convert_png_group(pot_pngs, full, "pvr",
+                _convert_png_group(pot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=True,
                                    cb=config.cfg.TEX_CB, mip=mip,
@@ -460,13 +484,13 @@ def cmd_cook_tex(flags: dict):
                                    workers=jobs,
                                    verbose=config.cfg.TEX_CB == "small")
             if pot_pngs and not vq:
-                _convert_png_group(pot_pngs, full, "pvr",
+                _convert_png_group(pot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False,
                                    mip=mip, dither=config.cfg.TEX_DITHER,
                                    workers=jobs)
             if npot_pngs and vq:
-                _convert_png_group(npot_pngs, full, "pvr",
+                _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=True,
                                    cb=config.cfg.TEX_CB, pad_pot=True,
@@ -474,7 +498,7 @@ def cmd_cook_tex(flags: dict):
                                    workers=jobs,
                                    verbose=config.cfg.TEX_CB == "small")
             if npot_pngs and not vq:
-                _convert_png_group(npot_pngs, full, "pvr",
+                _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False, pad_pot=True,
                                    mip=mip, dither=config.cfg.TEX_DITHER,
@@ -482,8 +506,7 @@ def cmd_cook_tex(flags: dict):
 
         if dxt:
             fmt = _dxt_fmt_for_dir(full)
-            print(f"[TEX] PNG→DDS ({subdir}/, fmt={fmt})...")
-            _pvr_batch_convert(full, "dds",
+            _pvr_batch_convert(full, "dds", force=force,
                                tool=config.cfg.PVRTEX_PATH,
                                pc_fmt=fmt, mip=mip, workers=jobs)
 

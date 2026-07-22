@@ -110,15 +110,20 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
                 os.unlink(tmp.name)
 
 
-def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
+def _convert_sfx_to_adpcm(sound_dir: str, workers: int, force: bool = False):
     if not os.path.isdir(sound_dir):
         return 0, 0, 0, 0
 
     wavs = []
     for root, _, files in os.walk(sound_dir):
         for f in files:
-            if f.lower().endswith(".wav"):
-                wavs.append(os.path.join(root, f))
+            if not f.lower().endswith(".wav"):
+                continue
+            src = os.path.join(root, f)
+            dst = os.path.splitext(src)[0] + ".adpcm"
+            if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+                continue
+            wavs.append(src)
 
     if not wavs:
         return 0, 0, 0, 0
@@ -150,12 +155,20 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
     return ok, fail, total_src, total_dst
 
 
-def _convert_ost_to_adpcm(staging_dir: str):
+def _convert_ost_to_adpcm(staging_dir: str, force: bool = False):
     music_dir = os.path.join(staging_dir, "music")
     if not os.path.isdir(music_dir):
         return 0, 0, 0, 0
 
-    oggs = [os.path.join(music_dir, f) for f in os.listdir(music_dir) if f.lower().endswith(".ogg")]
+    oggs = []
+    for f in os.listdir(music_dir):
+        if not f.lower().endswith(".ogg"):
+            continue
+        src = os.path.join(music_dir, f)
+        dst = os.path.join(music_dir, os.path.splitext(f)[0] + ".adpcm")
+        if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+            continue
+        oggs.append(src)
     if not oggs:
         return 0, 0, 0, 0
 
@@ -201,6 +214,7 @@ def cmd_cook_snd(flags: dict):
     wav = flags.get("wav", False)
     ogg = flags.get("ogg", False)
     remove = flags.get("remove", False)
+    force = flags.get("force", False)
 
     if not os.path.exists(staging_dir):
         print(f"Error: staging directory '{staging_dir}' not found.")
@@ -220,14 +234,14 @@ def cmd_cook_snd(flags: dict):
             d = os.path.join(staging_dir, sub)
             if os.path.isdir(d):
                 print(f"[SND] Converting {sub}/ (WAV → ADPCM)...")
-                ok, fail, src, dst = _convert_sfx_to_adpcm(d, workers)
+                ok, fail, src, dst = _convert_sfx_to_adpcm(d, workers, force=force)
                 total_ok += ok
                 total_fail += fail
                 total_src += src
                 total_dst += dst
 
     if do_ost:
-        ok, fail, src, dst = _convert_ost_to_adpcm(staging_dir)
+        ok, fail, src, dst = _convert_ost_to_adpcm(staging_dir, force=force)
         total_ok += ok
         total_fail += fail
         total_src += src

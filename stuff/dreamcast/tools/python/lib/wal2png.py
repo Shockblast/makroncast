@@ -78,8 +78,9 @@ def convert_single(args):
         return {"ok": False, "rel": rel, "src_ext": "WAL", "error": str(e)}
 
 
-def batch_convert(input_base, output_base, palette, workers=None):
+def batch_convert(input_base, output_base, palette, workers=None, force=False):
     tasks = []
+    skipped = 0
     for root, _, files in os.walk(input_base):
         for fname in files:
             if not fname.lower().endswith(".wal"):
@@ -87,14 +88,19 @@ def batch_convert(input_base, output_base, palette, workers=None):
             src = os.path.join(root, fname)
             rel = os.path.relpath(src, input_base)
             dst = os.path.join(output_base, os.path.splitext(rel)[0] + ".png")
+            if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+                skipped += 1
+                continue
             tasks.append((src, dst, palette))
 
     if not tasks:
         return {"ok": 0, "fail": 0, "total_src": 0, "total_dst": 0}
 
     workers = workers or multiprocessing.cpu_count()
-    header = f"Converting {len(tasks)} WAL → PNG ({workers} workers)"
-    print(f"  [WAL] {header}")
+    if skipped:
+        print(f"  [WAL] {len(tasks)} to convert, {skipped} skipped (up to date)")
+    else:
+        print(f"  [WAL] Converting {len(tasks)} WAL → PNG ({workers} workers)")
 
     with multiprocessing.Pool(processes=workers) as pool:
         results = pool.map(convert_single, tasks)
@@ -113,7 +119,8 @@ def batch_convert(input_base, output_base, palette, workers=None):
             fail += 1
             print(report.conv_error(r["rel"], r["src_ext"], r.get("error", "")))
 
-    print(f"    {report.conv_summary('WAL', 'PNG', total_src, total_dst, ok)}")
+    if ok:
+        print(f"    {report.conv_summary('WAL', 'PNG', total_src, total_dst, ok)}")
     return {"ok": ok, "fail": fail, "total_src": total_src, "total_dst": total_dst}
 
 

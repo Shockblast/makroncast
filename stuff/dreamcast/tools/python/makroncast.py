@@ -134,6 +134,7 @@ def _cmd_cook(args: list[str]):
             "dt": f["--dt"],
             "jobs": int(f["--jobs"]) if f["--jobs"] else None,
             "remove": f["--remove"],
+            "force": f["--force"],
         }
         AssetPipeline.cook_tex(flags)
     elif "snd" in groups:
@@ -143,10 +144,11 @@ def _cmd_cook(args: list[str]):
             "ogg": f["--ogg"],
             "jobs": int(f["--jobs"]) if f["--jobs"] else None,
             "remove": f["--remove"],
+            "force": f["--force"],
         }
         AssetPipeline.cook_snd(flags)
     elif "vid" in groups:
-        flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"]}
+        flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"], "force": f["--force"]}
         AssetPipeline.cook_vid(flags)
     elif not groups and not lower_case and not delete_unused:
         print()
