@@ -39,7 +39,7 @@ float r_avertexnormal_dots[SHADEDOT_QUANT][256] = {
 };
 
 typedef float vec4_t[4];
-static vec4_t s_lerped[MAX_VERTS];
+static vec4_t *s_lerped;
 vec3_t shadevector;
 float shadelight[3];
 float *shadedots = r_avertexnormal_dots[0];
@@ -52,6 +52,12 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v, dtrivertx_t *ov
 		dtrivertx_t *verts, float *lerp, float move[3],
 		float frontv[3], float backv[3])
 {
+	if (!s_lerped) {
+		s_lerped = Mem_IslandAlloc(globals_island,
+			(size_t)MAX_VERTS * sizeof(vec4_t));
+		memset(s_lerped, 0, (size_t)MAX_VERTS * sizeof(vec4_t));
+	}
+
 	int i;
 
 	if (currententity->flags &

@@ -228,7 +228,7 @@ extern int paintedtime;
 extern int s_numchannels;
 extern int s_rawend;
 extern playsound_t s_pendingplays;
-extern portable_samplepair_t s_rawsamples[MAX_RAW_SAMPLES];
+extern portable_samplepair_t *s_rawsamples;
 extern sndstarted_t sound_started;
 extern sound_t sound;
 extern vec3_t listener_origin;

@@ -71,8 +71,8 @@ int paintedtime;
 int s_numchannels;
 int s_rawend;
 static int s_registration_sequence = 0;
-portable_samplepair_t s_rawsamples[MAX_RAW_SAMPLES];
-static sfx_t known_sfx[MAX_SFX];
+portable_samplepair_t *s_rawsamples;
+static sfx_t *known_sfx;
 sndstarted_t sound_started = SS_NOT;
 sound_t sound;
 static qboolean s_registering;
@@ -1701,6 +1701,18 @@ S_Init(void)
 	if (Backend_Snd_Init())
 	{
 		sound_started = SS_OK;
+
+		if (!s_rawsamples) {
+			s_rawsamples = Mem_IslandAlloc(globals_island,
+				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
+			memset(s_rawsamples, 0,
+				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
+		}
+		if (!known_sfx) {
+			known_sfx = Mem_IslandAlloc(globals_island,
+				MAX_SFX * sizeof(sfx_t));
+			memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+		}
 	}
 	else
 	{
@@ -1802,7 +1814,7 @@ S_Shutdown(void)
 		}
 	}
 
-	memset(known_sfx, 0, sizeof(known_sfx));
+	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
 
 	Backend_Snd_Shutdown();
