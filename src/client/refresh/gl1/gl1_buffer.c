@@ -35,8 +35,47 @@ glbuffer_t gl_buf;	// our drawing buffer, used globally
 int cur_lm_copy;	// which lightmap copy to use (when lightmapcopies=on)
 
 static GLushort vtx_ptr, idx_ptr;	// pointers for array positions in gl_buf
+static GLushort vtx_peak, idx_peak;	// peak usage tracking
+static size_t   peak_count;			// frames tracked
+
+static const size_t GLBUF_CAPACITY = 8192;
 
 extern void R_SetPerspective(GLdouble fovy);
+
+void
+R_InitGLBuffer(void)
+{
+	gl_buf.vtx_capacity = GLBUF_CAPACITY;
+	gl_buf.idx_capacity = GLBUF_CAPACITY * 3;
+	if (!gl_buf.vtx) {
+		gl_buf.vtx = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
+		memset(gl_buf.vtx, 0, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
+	}
+	if (!gl_buf.tex[0]) {
+		gl_buf.tex[0] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+		memset(gl_buf.tex[0], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+	}
+	if (!gl_buf.tex[1]) {
+		gl_buf.tex[1] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+		memset(gl_buf.tex[1], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+	}
+	if (!gl_buf.clr) {
+		gl_buf.clr = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
+		memset(gl_buf.clr, 0, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
+	}
+	if (!gl_buf.idx) {
+		gl_buf.idx = Mem_IslandAlloc(globals_island, gl_buf.idx_capacity * sizeof(GLushort));
+		memset(gl_buf.idx, 0, gl_buf.idx_capacity * sizeof(GLushort));
+	}
+	GLBUFFER_RESET
+}
+
+void
+R_FreeGLBuffer(void)
+{
+	/* StaticPool is bump-allocated; no free needed.
+	   Pointers persist across vid_restart (reused by R_InitGLBuffer). */
+}
 
 void
 R_ResetGLBuffer(void)
@@ -283,7 +322,20 @@ R_ApplyGLBuffer(void)
 		}
 	}
 
+	/* track peak buffer usage */
+	peak_count++;
+	if (vtx_ptr > vtx_peak) vtx_peak = vtx_ptr;
+	if (idx_ptr > idx_peak) idx_peak = idx_ptr;
+
 	GLBUFFER_RESET
+}
+
+void R_ReportGLBufferUsage(void) {
+	if (peak_count == 0) return;
+	Com_Printf("[GL_BUF] Frames: %zu | Vtx peak: %u/%zu (%d%%) | Idx peak: %u/%zu (%d%%)\n",
+		peak_count,
+		vtx_peak, gl_buf.vtx_capacity, (int)(vtx_peak * 100 / gl_buf.vtx_capacity),
+		idx_peak, gl_buf.idx_capacity, (int)(idx_peak * 100 / gl_buf.idx_capacity));
 }
 
 /*
@@ -316,10 +368,7 @@ void
 R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
 	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty)
 {
-	static const GLushort idx_max = MAX_INDICES - 7;
-	static const GLushort vtx_max = MAX_VERTICES - 5;
-
-	if (idx_ptr > idx_max || vtx_ptr > vtx_max)
+	if (idx_ptr + 6 >= gl_buf.idx_capacity || vtx_ptr + 4 >= gl_buf.vtx_capacity)
 	{
 		R_ApplyGLBuffer();
 	}
@@ -369,8 +418,8 @@ R_SetBufferIndices(GLenum primitive, GLuint vertices_num)
 {
 	int i;
 
-	if ( vtx_ptr + vertices_num >= MAX_VERTICES ||
-		idx_ptr + ( (vertices_num - 2) * 3 ) >= MAX_INDICES )
+	if ( vtx_ptr + vertices_num >= gl_buf.vtx_capacity ||
+		idx_ptr + ( (vertices_num - 2) * 3 ) >= gl_buf.idx_capacity )
 	{
 		R_ApplyGLBuffer();
 	}

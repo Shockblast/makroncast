@@ -98,6 +98,8 @@ void Bridge_RAM_PublishMetrics(void) {
 	size_t heap_used = Mem_GetIslandUsed(RAM_TAG_NONE);
 
 	Metrics_SetGauge("RAM_Pool_Total",     (double)Mem_GetTotalUsed());
+	Metrics_SetGauge("RAM_Global_Used",    (double)Mem_GetIslandUsed(TAG_GLOBALS));
+	Metrics_SetGauge("RAM_Global_Cap",     (double)Mem_GetIslandCapacity(TAG_GLOBALS));
 	Metrics_SetGauge("RAM_Managed_Used",   (double)heap_used);
 	Metrics_SetGauge("RAM_Managed_Cap",    (double)Mem_GetIslandCapacity(RAM_TAG_NONE));
 	Metrics_SetGauge("RAM_Hunk_Used",      (double)hunk_used);
@@ -181,21 +183,24 @@ typedef struct {
 	snap_source_fn_t src_fn;    /* non-NULL overrides tag1/tag2 */
 } snap_entry_t;
 
+static size_t snap_src_global(void) { return Mem_GetIslandUsed(TAG_GLOBALS); }
+
 static const snap_entry_t snap_entries[] = {
-	{ "Hunk",      0, 0, snap_src_hunk },
-	{ "Managed",   0, 0, snap_src_heap },
-	{ "TAG_UI",    TAG_UI,         0, NULL },
-	{ "TAG_Temp",  TAG_TEMP,       0, NULL },
-	{ "TAG_Render", TAG_RENDERER,  0, NULL },
-	{ "TAG_Cin",   TAG_CINEMATIC,  0, NULL },
-	{ "TAG_FS",    TAG_FILESYSTEM, 0, NULL },
-	{ "TAG_Client", TAG_CLIENT,    0, NULL },
-	{ "TAG_Cv-Cmd", TAG_CVAR,      TAG_CMD, NULL },
-	{ "TAG_Game",  MK_TAG_GAME,    0, NULL },
-	{ "TAG_Level", MK_TAG_LEVEL,   0, NULL },
-	{ "TAG_Snd",   TAG_SOUND,      0, NULL },
-	{ "TAG_FB",    TAG_FRAMEBUFFER,0, NULL },
-	{ "TAG_Other", 0, 0, NULL },
+	{ "Hunk",       0,               0,       snap_src_hunk },
+	{ "Managed",    0,               0,       snap_src_heap },
+	{ "Global",     0,               0,       snap_src_global },
+	{ "TAG_UI",     TAG_UI,          0,       NULL },
+	{ "TAG_Temp",   TAG_TEMP,        0,       NULL },
+	{ "TAG_Render", TAG_RENDERER,    0,       NULL },
+	{ "TAG_Cin",    TAG_CINEMATIC,   0,       NULL },
+	{ "TAG_FS",     TAG_FILESYSTEM,  0,       NULL },
+	{ "TAG_Client", TAG_CLIENT,      0,       NULL },
+	{ "TAG_Cv-Cmd", TAG_CVAR,        TAG_CMD, NULL },
+	{ "TAG_Game",   MK_TAG_GAME,     0,       NULL },
+	{ "TAG_Level",  MK_TAG_LEVEL,    0,       NULL },
+	{ "TAG_Snd",    TAG_SOUND,       0,       NULL },
+	{ "TAG_FB",     TAG_FRAMEBUFFER, 0,       NULL },
+	{ "TAG_Other",  0,               0,       NULL },
 };
 
 #define NUM_SNAP (sizeof(snap_entries) / sizeof(snap_entries[0]))

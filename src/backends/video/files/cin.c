@@ -1041,7 +1041,7 @@ SCR_PlayCinematic(char *arg)
 
 	/* Buffers sized for standard .cin frames */
 	cin.compressed_buffer = Z_TagMalloc(128 * 1024, TAG_CINEMATIC);
-	cin.samples_buffer = Z_TagMalloc(48 * 1024, TAG_SOUND); // 16KB * 3 buffers
+	cin.samples_buffer = Z_TagMalloc(48 * 1024, TAG_SOUND); // 3 * 16KB
 
 	if (!cin.buffers[0] || !cin.buffers[1] || !cin.buffers[2] ||
 		!cin.compressed_buffer || !cin.samples_buffer)

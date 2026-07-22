@@ -1001,6 +1001,12 @@ FS_LoadPAK(const char *packPath)
 	YQ2_COM_CHECK_OOM(info, "malloc()", header.dirlen)
 
 	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
+	if (!files) {
+		free(info);
+		Bridge_FS_FClose(handle);
+		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
+		return NULL;
+	}
 
 	Bridge_FS_FSeek(handle, header.dirofs, SEEK_SET);
 	Bridge_FS_FRead(info, 1, header.dirlen, handle);
@@ -1016,6 +1022,12 @@ FS_LoadPAK(const char *packPath)
 	free(info);
 
 	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
+	if (!pack) {
+		Bridge_FS_FClose(handle);
+		Com_Printf("%s: out of memory for pack struct %s\n", __func__, packPath);
+		Z_Free(files);
+		return NULL;
+	}
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = handle;
 	pack->pk3 = NULL;
@@ -1070,6 +1082,11 @@ FS_LoadPK3(const char *packPath)
 	}
 
 	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
+	if (!files) {
+		unzClose(handle);
+		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
+		return NULL;
+	}
 
 	/* Parse the directory. */
 	status = unzGoToFirstFile(handle);
@@ -1088,6 +1105,12 @@ FS_LoadPK3(const char *packPath)
 	}
 
 	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
+	if (!pack) {
+		unzClose(handle);
+		Com_Printf("%s: out of memory for pack struct %s\n", __func__, packPath);
+		Z_Free(files);
+		return NULL;
+	}
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = NULL;
 	pack->pk3 = handle;

@@ -162,22 +162,21 @@ typedef enum
 	buf_shadow
 } buffered_draw_t;
 
-typedef struct	//	832k aprox.
+typedef struct
 {
 	buffered_draw_t	type;
 
-	GLfloat
-		vtx[MAX_VERTICES * 3],	// vertexes
-		tex[MAX_TEXTURE_UNITS][MAX_VERTICES * 2];	// texture coords
-
-	GLubyte	clr[MAX_VERTICES * 4];	// color components
-
-	GLushort idx[MAX_INDICES];	// indices for the draw call
+	GLfloat *vtx;		// vertexes [capacity * 3]
+	GLfloat *tex[2];	// texture coords [capacity * 2] each
+	GLubyte *clr;		// color components [capacity * 4]
+	GLushort *idx;		// indices
 
 	GLuint vt, tx, cl;	// indices for GLfloat arrays above
+	size_t vtx_capacity;	// capacity in vertices
+	size_t idx_capacity;	// capacity in indices
 
 	int	texture[MAX_TEXTURE_UNITS];
-	int	flags;	// entity flags
+	int	flags;
 	float	alpha;
 } glbuffer_t;
 
@@ -308,6 +307,7 @@ int Scrap_AllocBlock(int w, int h, int *x, int *y);
 
 
 void R_ApplyGLBuffer(void);
+//void R_ReportGLBufferUsage(void);
 void R_UpdateGLBuffer(buffered_draw_t type, int colortex, int lighttex, int flags, float alpha);
 void R_Buffer2DQuad(
 	GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,

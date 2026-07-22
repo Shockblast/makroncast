@@ -1613,7 +1613,7 @@ S_SoundList(void)
 	Com_Printf("  SFX resident:      %8i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
 	if (adpcm_total > 0)
-		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)\n",
+		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (AICA estimate)\n",
 			adpcm_total, (float)adpcm_total / 1024 / 1024);
 	size_t music_size = Music_GetBufferSize();
 	if (music_size > 0)
@@ -1621,7 +1621,7 @@ S_SoundList(void)
 			music_size, (float)music_size / 1024 / 1024);
 	size_t al_total = AL_GetTotalBytes();
 	if (al_total > 0)
-		Com_Printf("  OpenAL total:      %8zu bytes (%.2f MB)  (AICA estimate)\n",
+		Com_Printf("  OpenAL total:      %8zu bytes (%.2f MB)\n",
 			al_total, (float)al_total / 1024 / 1024);
 	Com_Printf("  ------------------------------\n");
 	Com_Printf("  Total sound memory: %8zu bytes (%.2f MB)\n",

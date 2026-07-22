@@ -71,18 +71,28 @@ int Bridge_RAM_InitIslands(size_t total_ram)
 	else
 	{
 		/* PC 512 MB+ */
-		globals_size = MEM_MB(4);      // Fused static + FS cache
-		heap_size = MEM_MB(128);
-		hunk_size = MEM_MB(32);
+		globals_size = MEM_MB(8);      // Fused static + FS cache
+		heap_size = MEM_MB(64);
+		hunk_size = MEM_MB(64);
 	}
 
 	/* StaticPool: fuses former GlobalPersist + SystemPool into one island.
 	   globals_island is the canonical handle; code that used sys_island
 	   now uses globals_island instead. */
-	globals_island = Mem_CreateIsland("StaticPool",
-		globals_size, RC_TAG_USER_BASE + 20, ISL_STATIC);
+	globals_island = Mem_CreateIsland(
+						"StaticPool",
+						globals_size,
+						RC_TAG_USER_BASE + 20,
+						ISL_STATIC
+					);
+
 	Mem_InitManagedHeap(heap_size);
-	hunk_island    = Mem_CreateIsland("HunkPool",      hunk_size,    RC_TAG_USER_BASE +  3, ISL_TRANSIENT);
+	hunk_island = Mem_CreateIsland(
+					"HunkPool",
+					hunk_size,
+					RC_TAG_USER_BASE +  3,
+					ISL_TRANSIENT
+				);
 
 	if (!globals_island || !hunk_island)
 		return -1;

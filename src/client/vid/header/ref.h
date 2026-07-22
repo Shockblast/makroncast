@@ -14,7 +14,7 @@
 
 #define	MAX_DLIGHTS		32
 #define	MAX_ENTITIES	128
-#define	MAX_PARTICLES	4096
+#define	MAX_PARTICLES		1024	/* StaticPool, 60KB cparticle_t + 20KB particle_t */
 #define	MAX_LIGHTSTYLES	256
 
 #define POWERSUIT_SCALE		4.0F

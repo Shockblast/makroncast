@@ -73,6 +73,8 @@ void Scrap_Init(void);
 
 extern void R_SetDefaultState(void);
 extern void R_ResetGLBuffer(void);
+extern void R_InitGLBuffer(void);
+extern void R_FreeGLBuffer(void);
 
 void
 R_RotateForEntity(entity_t *e)
@@ -1492,8 +1494,8 @@ RI_Init(void)
 	Sys_DebugPrintf("R Init Blob Shadow\n");
 	Draw_InitLocal();
 	Sys_DebugPrintf("Draw Init Local\n");
-	R_ResetGLBuffer();
-	Sys_DebugPrintf("R Reset GL Buffer\n");
+	R_InitGLBuffer();
+	Sys_DebugPrintf("R Init GL Buffer\n");
 
 	return true;
 }
@@ -1515,6 +1517,10 @@ RI_Shutdown(void)
 
 	extern void RI_CaptureBackground_Cleanup(void);
 	RI_CaptureBackground_Cleanup();
+
+	/* report peak gl_buf usage */
+	//R_ReportGLBufferUsage();
+	R_FreeGLBuffer();
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
 	Bridge_GFX_Shutdown();
