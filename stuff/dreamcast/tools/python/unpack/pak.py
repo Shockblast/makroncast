@@ -1,22 +1,18 @@
-#!/usr/bin/env python3
-"""PAK extraction and staging area setup."""
-
 import os
 import sys
 import shutil
 import glob
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
+from model.paths import get_resolver
 from lib import pakextract
 
 
 def cmd_unpack(flags: dict):
-    """Extract PAKs into staging area."""
-    staging_dir = str(config.ASSETS_DIR)
-    gamedata_dir = str(config.GAMEDATA_DIR)
-    baseq2_src = os.path.join(gamedata_dir, "baseq2")
+    staging_dir = str(config.cfg.ASSETS_DIR)
+    gamedata_dir = str(config.cfg.GAMEDATA_DIR)
+    baseq2_src = str(config.cfg.SOURCE_DIR)
 
     if not os.path.isdir(gamedata_dir):
         os.makedirs(gamedata_dir)
@@ -24,7 +20,6 @@ def cmd_unpack(flags: dict):
     print(f"===> Unpacking assets to {staging_dir}...")
     os.makedirs(staging_dir, exist_ok=True)
 
-    # Copy everything from gamedata/baseq2/ except PAKs and PC binaries
     if os.path.exists(baseq2_src):
         print("  [SYNC] Copying base files from baseq2...")
         for item in os.listdir(baseq2_src):
@@ -39,7 +34,6 @@ def cmd_unpack(flags: dict):
             else:
                 shutil.copy2(s, d)
 
-    # Extract PAKs
     paks = glob.glob(os.path.join(baseq2_src, "*.pak"))
     if paks:
         print("  [PAK] Extracting PAK files...")
@@ -49,8 +43,7 @@ def cmd_unpack(flags: dict):
     else:
         print("  [WARN] No PAK files found in baseq2/")
 
-    # Extract optional fullmd2 PAKs (overrides for weapon models)
-    fullmd2_dir = config.STUFF_DIR / "assets" / "fullmd2"
+    fullmd2_dir = config.cfg.FULLMD2_DIR
     if fullmd2_dir.exists():
         pak_map = [
             ("--full-md2", "main.pak"),
@@ -71,7 +64,6 @@ def cmd_unpack(flags: dict):
         if any(flags.get(k) for k in ("full_md2", "q2_n64", "chaingun")):
             print(f"  [WARN] fullmd2 directory not found at {fullmd2_dir}")
 
-    # Delete unused assets (from manifest)
     if flags.get("delete_unused"):
         _delete_unused(staging_dir)
 
@@ -79,8 +71,7 @@ def cmd_unpack(flags: dict):
 
 
 def _delete_unused(staging_dir: str):
-    """Remove assets listed in stuff/dreamcast/unused_assets.txt."""
-    manifest = config.STUFF_DIR / "dreamcast/unused_assets.txt"
+    manifest = get_resolver().unused_manifest()
     if not manifest.exists():
         print(f"  [PRUNE] Manifest not found: {manifest}")
         return
@@ -88,8 +79,7 @@ def _delete_unused(staging_dir: str):
     print(f"  [PRUNE] Removing unused assets from {manifest.name}...")
     lines = manifest.read_text().splitlines()
 
-    # Parse: track exclusions for glob patterns
-    patterns = []       # list of (pattern, is_exclude)
+    patterns = []
     for line in lines:
         line = line.strip()
         if not line or line.startswith("#"):
@@ -99,10 +89,7 @@ def _delete_unused(staging_dir: str):
         else:
             patterns.append((line, False))
 
-    staging_dir = str(staging_dir)
-
     def _matches(pattern: str, rel_path: str) -> bool:
-        """Check if rel_path matches the glob pattern."""
         import fnmatch
         rel_path = rel_path.replace("\\", "/")
         pat = pattern.replace("\\", "/")
@@ -110,7 +97,6 @@ def _delete_unused(staging_dir: str):
             return rel_path.startswith(pat) or rel_path == pat.rstrip("/")
         return fnmatch.fnmatch(rel_path, pat)
 
-    # Collect files/dirs to delete (exclusions override)
     to_delete = set()
     excluded = set()
 
@@ -124,14 +110,12 @@ def _delete_unused(staging_dir: str):
                     else:
                         to_delete.add(rel)
 
-    # Directories
     for pat, is_exclude in patterns:
         if pat.endswith("/") and not is_exclude:
             full = os.path.join(staging_dir, pat.rstrip("/"))
             if os.path.isdir(full):
                 to_delete.add(pat.rstrip("/"))
 
-    # Apply (respect exclusions)
     deleted = 0
     for rel in sorted(to_delete):
         if rel in excluded:
@@ -150,12 +134,6 @@ def _delete_unused(staging_dir: str):
 
 
 def _fix_pcx_palette_marker(staging_dir: str):
-    """Fix PCX files missing the 0x0C palette marker byte at len-769.
-
-    Without this marker, external PCX decoders (XnViewMP, file managers)
-    cannot detect the embedded 256-color palette and render the image as
-    grayscale.
-    """
     fixed = 0
     for root, _dirs, files in os.walk(staging_dir):
         for f in files:
@@ -181,10 +159,11 @@ def _fix_pcx_palette_marker(staging_dir: str):
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast PAK Unpacker")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"],
-                        help="Build type (unused with unified staging)")
-    parser.add_argument("--delete-unused", action="store_true",
-                        help="Remove unused assets (m_main.pcx, yn.pcx, cfg, s_explo*, env/*.pcx, crakhorn)")
+    parser.add_argument("--type", default="debug", choices=["debug", "release"], help="Build type")
+    parser.add_argument("--delete-unused", action="store_true", help="Remove unused assets")
+    parser.add_argument("--full-md2", action="store_true", help="Extract full MD2 models")
+    parser.add_argument("--q2-n64", action="store_true", help="Extract Q2 N64 assets")
+    parser.add_argument("--chaingun", action="store_true", help="Extract chaingun model")
     args = parser.parse_args()
     cmd_unpack(vars(args))
 

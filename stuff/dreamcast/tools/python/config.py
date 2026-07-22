@@ -1,68 +1,197 @@
-# Makroncast Runtime Configuration
-# =================================
-# Loads config.py.example for defaults, then applies local overrides
-# from config.local.py (if exists). All values overridable via MKDC_* env vars.
+from __future__ import annotations
 
-from pathlib import Path
 import os
 import subprocess
 import shutil
-
-# Project root is 5 levels up:
-#   config.py → tools → dreamcast → stuff → project root
-_PROJECT_ROOT = Path(__file__).parent.parent.parent.parent.parent
-
-# --- Load defaults from config.py.example at project root ---
-_cfg_defaults = _PROJECT_ROOT / "config.py.example"
-exec(compile(open(_cfg_defaults).read(), str(_cfg_defaults), "exec"))
-
-# --- Apply local overrides from config.local.py (if exists) ---
-_cfg_local = _PROJECT_ROOT / "config.local.py"
-if _cfg_local.exists():
-    exec(compile(open(_cfg_local).read(), str(_cfg_local), "exec"))
-
-# --- Apply MKDC_* environment overrides ---
-for _key, _val in os.environ.items():
-    if _key.startswith("MKDC_"):
-        _py_key = _key[5:]
-        if _py_key in dir():
-            globals()[_py_key] = _val
+from dataclasses import dataclass, fields
+from pathlib import Path
 
 
-# --- Container execution ---
+@dataclass(frozen=True)
+class Config:
+    # ── Resolved root ──
+    PROJECT_ROOT: Path
+
+    # ── Core directories ──
+    BUILD_DIR: Path
+    RELEASE_DIR: Path
+    GAMEDATA_DIR: Path
+    STUFF_DIR: Path
+
+    # ── Staging & mirrors ──
+    ASSETS_DIR: Path
+    Q2DEBUG_DIR: Path
+    Q2RELEASE_DIR: Path
+
+    # ── Derived data paths (NEW, fixes hardcoding) ──
+    SOURCE_DIR: Path
+    STUFF_ASSETS_DIR: Path
+    FULLMD2_DIR: Path
+    BLOB_SHADOW_DIR: Path
+    BENCHMAPS_DIR: Path
+    CONFIGS_DIR: Path
+    MANIFESTS_DIR: Path
+    BIN_DIR: Path
+    OTHERS_DIR: Path
+
+    # ── Tool paths ──
+    FFMPEG_PATH: Path
+    PVRTEX_PATH: str
+    WAV2ADPCM_PATH: Path
+
+    # ── Config sources ──
+    CFG_MKDC_DEV: Path
+    CFG_MKQ2_DEV: Path
+    CFG_MKDC_PROD: Path
+    CFG_MKQ2_PROD: Path
+
+    # ── PC binary names ──
+    PC32_BIN_BASE: str
+    PC64_BIN_BASE: str
+
+    # ── Build artifacts ──
+    ELF_DC_SOFT_DEBUG: Path
+    ELF_DC_GL_DEBUG: Path
+    CDI_DC_DEBUG: Path
+    CDI_DC_RELEASE: Path
+
+    # ── Container ──
+    CONTAINER_NAME: str
+    PROJECT_DIR: str
+    SOURCE_ENV: str
+
+    # ── Emulator ──
+    FLYCAST_BIN: Path
+    NITROCAST_BIN: Path
+    GDB_HOST: str
+    GDB_PORT: str
+    NITROCAST_PARAM: str
+
+    # ── Texture defaults ──
+    TEX_FMT_TEXTURES: str
+    TEX_FMT_UI: str
+    TEX_FMT_MODELS: str
+    TEX_VQ: bool
+    TEX_VQ_TEXTURES: bool
+    TEX_VQ_UI: bool
+    TEX_VQ_MODELS: bool
+    TEX_CB: str
+    TEX_MIP: bool
+    TEX_DITHER: float
+    TEX_PC_FMT: str
+
+    # ── Sound defaults ──
+    SND_SFX_RATE: int
+    SND_OST_RATE: int
+    SND_SFX_BITS: int
+    SND_OST_BITS: int
+    SND_SFX_MONO: bool
+    SND_OST_STEREO: bool
+    SND_NORMALIZE: bool
+
+    # ── Video defaults ──
+    VID_BRIGHTNESS: float
+    VID_CONTRAST: float
+    VID_GAMMA: float
+
+    # ── Methods ──
+    def mirror_for(self, type_: str) -> Path:
+        return self.Q2RELEASE_DIR if type_ == "release" else self.Q2DEBUG_DIR
+
+    def pc_bin_base(self, arch: int = 64) -> str:
+        return self.PC64_BIN_BASE if arch == 64 else self.PC32_BIN_BASE
+
+
+def _coerce(val: str, target_type: type) -> object:
+    if target_type is bool:
+        return val.lower() in ("1", "true", "yes")
+    if target_type is int:
+        return int(val)
+    if target_type is float:
+        return float(val)
+    if target_type is Path:
+        return Path(val)
+    return val
+
+
+def _load_config() -> Config:
+    project_root = Path(os.environ.get("MKDC_PROJECT_ROOT", Path.cwd()))
+
+    # ── 1. Load defaults from config.py.example ──
+    ns: dict = {"Path": Path, "os": os, "PROJECT_ROOT": project_root}
+    example = project_root / "config.py.example"
+    if example.exists():
+        exec(compile(open(example).read(), str(example), "exec"), ns)
+
+    # ── 2. Apply local overrides ──
+    local = project_root / "config.local.py"
+    if local.exists():
+        exec(compile(open(local).read(), str(local), "exec"), ns)
+
+    # ── 3. Apply MKDC_* env vars ──
+    valid_field_names = {f.name for f in fields(Config)}
+    for k, v in os.environ.items():
+        if k.startswith("MKDC_"):
+            py_key = k[5:]
+            if py_key in valid_field_names:
+                field_type = next(f.type for f in fields(Config) if f.name == py_key)
+                ns[py_key] = _coerce(v, field_type)
+
+    # ── 4. Build Config from namespace ──
+    kwargs = {}
+    for f in fields(Config):
+        if f.name in ns:
+            kwargs[f.name] = ns[f.name]
+
+    # ── 5. Compute derived paths if not already set ──
+    gamedata = kwargs.get("GAMEDATA_DIR", project_root / "gamedata")
+    stuff = kwargs.get("STUFF_DIR", project_root / "stuff")
+    kwargs.setdefault("SOURCE_DIR", gamedata / "baseq2")
+    kwargs.setdefault("STUFF_ASSETS_DIR", stuff / "assets")
+    kwargs.setdefault("FULLMD2_DIR", stuff / "assets" / "fullmd2")
+    kwargs.setdefault("BLOB_SHADOW_DIR", stuff / "assets" / "blob_shadow")
+    kwargs.setdefault("BENCHMAPS_DIR", stuff / "benchmaps" / "maps")
+    kwargs.setdefault("CONFIGS_DIR", stuff / "configs")
+    kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast")
+    kwargs.setdefault("BIN_DIR", stuff / "dreamcast" / "bin")
+    kwargs.setdefault("OTHERS_DIR", stuff / "dreamcast" / "others")
+
+    return Config(**kwargs)
+
+
+cfg = _load_config()
+
+
+# ── Legacy helpers (kept for compatibility) ──
+
 
 def enter_container(cmd: str, interactive: bool = False) -> subprocess.CompletedProcess:
-    """Run a command inside the KOS Podman container."""
     if not shutil.which("podman"):
         raise RuntimeError("podman not found on host")
 
     result = subprocess.run(
-        ["podman", "inspect", "-f", "{{.State.Running}}", CONTAINER_NAME],
+        ["podman", "inspect", "-f", "{{.State.Running}}", cfg.CONTAINER_NAME],
         capture_output=True, text=True
     )
     if result.returncode != 0:
-        raise RuntimeError(f"Container '{CONTAINER_NAME}' not found")
+        raise RuntimeError(f"Container '{cfg.CONTAINER_NAME}' not found")
     if result.stdout.strip() != "true":
-        subprocess.run(["podman", "start", CONTAINER_NAME], check=True)
+        subprocess.run(["podman", "start", cfg.CONTAINER_NAME], check=True)
 
     podman_args = ["podman", "exec"]
     if interactive:
         podman_args.append("-it")
-    podman_args += [CONTAINER_NAME, "bash", "-c",
-                    f"cd {PROJECT_DIR} && {SOURCE_ENV} && {cmd}"]
+    podman_args += [cfg.CONTAINER_NAME, "bash", "-c",
+                    f"cd {cfg.PROJECT_DIR} && {cfg.SOURCE_ENV} && {cmd}"]
 
     return subprocess.run(podman_args, check=True)
 
 
-# --- Helpers ---
-
 def pc_bin_base(arch: int = 64) -> str:
-    """Return the PC binary basename for the given arch."""
-    return PC64_BIN_BASE if arch == 64 else PC32_BIN_BASE
+    return cfg.PC64_BIN_BASE if arch == 64 else cfg.PC32_BIN_BASE
 
 
 def lowercase_tree(root: str):
-    """Recursively lowercase all files and directories in the tree."""
     for parent, dirs, files in os.walk(root, topdown=False):
         for name in files:
             src = os.path.join(parent, name)

@@ -1,27 +1,18 @@
-"""Run/debug commands: runpc, rundc, shell."""
-
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from config import (
-    PROJECT_ROOT, BUILD_DIR, Q2DEBUG_DIR, Q2RELEASE_DIR, CDI_DC_DEBUG, CDI_DC_RELEASE,
-    PC32_BIN_BASE, PC64_BIN_BASE, ELF_DC_SOFT_DEBUG, ELF_DC_GL_DEBUG,
-    FLYCAST_BIN, NITROCAST_BIN, GDB_HOST, GDB_PORT, NITROCAST_PARAM,
-    enter_container, pc_bin_base
-)
+from config import cfg, enter_container
 
-
-# ── argument helpers ──
 
 class RunFlags:
     def __init__(self, args: list[str]):
         self.type = "debug"
-        self.rend = None   # None = default for platform
+        self.rend = None
         self.arch = 64
         self.gdb = False
-        self.emulator = "nitrocast"  # for rundc
+        self.emulator = "nitrocast"
         self.extra = []
 
         i = 0
@@ -59,12 +50,9 @@ class RunFlags:
                 sys.exit(1)
             i += 1
 
-        # defaults
         if self.rend is None:
-            self.rend = "gl"  # default renderer
+            self.rend = "gl"
 
-
-# ── commands ──
 
 def cmd_runpc(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
@@ -79,8 +67,8 @@ def cmd_runpc(args: list[str]):
 
     flags = RunFlags(args)
 
-    dir_ = Q2RELEASE_DIR if flags.type == "release" else Q2DEBUG_DIR
-    base = pc_bin_base(flags.arch)
+    dir_ = cfg.mirror_for(flags.type)
+    base = cfg.pc_bin_base(flags.arch)
     bin_path = dir_ / f"{base}_{flags.rend}"
 
     if not bin_path.exists():
@@ -114,20 +102,18 @@ def cmd_rundc(args: list[str]):
 
     flags = RunFlags(args)
 
-    cdi = CDI_DC_RELEASE if flags.type == "release" else CDI_DC_DEBUG
+    cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
     if not cdi.exists():
         print(f"Error: {cdi} not found. Build it first.")
         sys.exit(1)
 
     if flags.emulator == "flycast":
-        flycast = PROJECT_ROOT / FLYCAST_BIN
+        flycast = cfg.FLYCAST_BIN
         print(f"===> Launching Flycast with {cdi.name}...")
         os.execv(str(flycast), [str(flycast), str(cdi)])
     else:
-        nitrocast = PROJECT_ROOT / NITROCAST_BIN
-        params = NITROCAST_PARAM
+        nitrocast = cfg.NITROCAST_BIN
         if flags.gdb:
-            params = NITROCAST_PARAM
             print(f"===> Launching Nitrocast with GDB ({flags.rend})...")
         else:
             print(f"===> Launching Nitrocast ({flags.rend})...")

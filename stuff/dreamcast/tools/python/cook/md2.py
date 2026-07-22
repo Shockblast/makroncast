@@ -1,23 +1,14 @@
-"""MD2 model tools: MD2 Lite frame reduction.
-
-Usage:
-    python assets_md2.py input.md2 output.md2
-
-Or via mkdc:
-    mkdc cook --md2lite
-"""
-
 import struct
 import os
 import sys
 import re
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
+from lib import report
 
-IDMD2LITE_HEADER = 0x324C4449  # "IDL2"
-IDALIASHEADER    = 0x32504449  # "IDP2"
+IDMD2LITE_HEADER = 0x324C4449
+IDALIASHEADER    = 0x32504449
 
 HDR_FMT = '<17i'
 HDR_SIZE = struct.calcsize(HDR_FMT)
@@ -74,17 +65,14 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
         print(f"{prefix}Only {num_frames} frames, no reduction needed")
         return None
 
-    # Read frame names for grouping
     frame_names = []
     for i in range(num_frames):
-        off = ofs_frames + i * framesize + 24  # scale(12) + translate(12)
+        off = ofs_frames + i * framesize + 24
         name = data[off:off+16].split(b'\x00')[0].decode('ascii', errors='replace')
         frame_names.append(name)
 
-    # Group frames by prefix
     groups = _group_frames(frame_names)
 
-    # Decide which frames to keep
     keep_indices = []
     for group in groups:
         if len(group) <= 2:
@@ -98,7 +86,6 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
         print(f"{prefix}No frames removed, skipping")
         return None
 
-    # Calculate new layout
     st_size = num_st * 4
     tri_size = num_tris * 12
     new_frame_size = len(keep_indices) * framesize
@@ -112,35 +99,23 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
     new_ofs_skins = new_ofs_glcmds + glcmd_size
     new_ofs_end = new_ofs_skins + skin_names_size
 
-    # Build header
     new_hdr = list(hdr)
-    new_hdr[0] = IDMD2LITE_HEADER  # ident
-    new_hdr[10] = len(keep_indices)  # num_frames
+    new_hdr[0] = IDMD2LITE_HEADER
+    new_hdr[10] = len(keep_indices)
     new_hdr[11] = new_ofs_skins
     new_hdr[12] = new_ofs_st
     new_hdr[13] = new_ofs_tris
     new_hdr[14] = new_ofs_frames
     new_hdr[15] = new_ofs_glcmds
-    new_hdr[16] = new_ofs_end  # ofs_end
+    new_hdr[16] = new_ofs_end
 
-    # Write header
     result = bytearray(struct.pack(HDR_FMT, *new_hdr))
-
-    # Copy ST vertices (unchanged)
     result.extend(data[ofs_st:ofs_st + st_size])
-
-    # Copy triangles (unchanged)
     result.extend(data[ofs_tris:ofs_tris + tri_size])
-
-    # Copy kept frames (re-indexed)
     for new_idx, old_idx in enumerate(keep_indices):
         src_off = ofs_frames + old_idx * framesize
         result.extend(data[src_off:src_off + framesize])
-
-    # Copy GL commands (unchanged)
     result.extend(data[ofs_glcmds:ofs_glcmds + glcmd_size])
-
-    # Copy skin names (unchanged)
     result.extend(data[ofs_skins:ofs_skins + skin_names_size])
 
     return bytes(result)
@@ -148,11 +123,10 @@ def cook_md2lite(data: bytes, force: bool = False, name: str = "") -> bytes | No
 
 def cmd_cook_md2lite(args: list[str]):
     import glob
-    from lib import report
 
     force = "--force" in args
     is_remove = "--remove" in args
-    staging = config.ASSETS_DIR
+    staging = config.cfg.ASSETS_DIR
 
     if is_remove:
         pattern = str(staging / "**" / "*.md2lite")

@@ -3,7 +3,6 @@ import sys
 import subprocess
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
 from lib import report
 
@@ -13,8 +12,8 @@ def _convert_cin_to_roq(cin_path: str, roq_path: str) -> dict:
     try:
         src_size = os.path.getsize(cin_path)
         subprocess.run(
-            [str(config.FFMPEG_PATH), "-i", cin_path,
-             "-vf", f"eq=brightness={config.VID_BRIGHTNESS}:contrast={config.VID_CONTRAST}:gamma={config.VID_GAMMA}",
+            [str(config.cfg.FFMPEG_PATH), "-i", cin_path,
+             "-vf", f"eq=brightness={config.cfg.VID_BRIGHTNESS}:contrast={config.cfg.VID_CONTRAST}:gamma={config.cfg.VID_GAMMA}",
              "-r", "14", "-ar", "22050", "-y", roq_path],
             check=True, capture_output=False
         )
@@ -26,7 +25,7 @@ def _convert_cin_to_roq(cin_path: str, roq_path: str) -> dict:
 
 
 def cmd_cook_vid(flags: dict):
-    staging_dir = str(config.ASSETS_DIR)
+    staging_dir = str(config.cfg.ASSETS_DIR)
     roq = flags.get("roq", False)
     name_filter = flags.get("name", None)
     remove = flags.get("remove", False)
@@ -74,7 +73,6 @@ def cmd_cook_vid(flags: dict):
 
 
 def _remove_roq(video_dir: str):
-    import os
     count = 0
     total = 0
     for f in os.listdir(video_dir):
@@ -90,14 +88,11 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Video Cooker")
     parser.add_argument("--roq", action="store_true", help="Convert CIN→RoQ")
-    parser.add_argument("--name", type=str, default=None,
-                        help="Convert only videos containing NAME")
+    parser.add_argument("--name", type=str, default=None, help="Convert only videos containing NAME")
     args = parser.parse_args()
-
     if not args.roq:
         parser.print_help()
         sys.exit(1)
-
     cmd_cook_vid(vars(args))
 
 

@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-"""Sound pipeline: WAV→ADPCM 4-bit, OGG→ADPCM 4-bit via ffmpeg."""
-
 import os
 import sys
 import subprocess
@@ -10,12 +7,12 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
+from model.formats import SND_COOK_SUBDIRS
+from lib import report
 
 
 def _wav_info(path: str) -> dict:
-    """Get sample rate and channels from a WAV file header."""
     try:
         with open(path, "rb") as f:
             hdr = f.read(44)
@@ -29,11 +26,9 @@ def _wav_info(path: str) -> dict:
 
 
 def _ogg_info(path: str) -> dict:
-    """Get sample rate and channels from an OGG Vorbis header."""
     try:
         with open(path, "rb") as f:
             data = f.read(1024)
-        # Find "vorbis" identification header
         idx = data.find(b"vorbis")
         if idx >= 0:
             version = struct.unpack("<I", data[idx+6:idx+10])[0]
@@ -47,7 +42,6 @@ def _ogg_info(path: str) -> dict:
 
 
 def _wav_extract_adpcm(wav_path: str, adpcm_path: str) -> bool:
-    """Extract raw ADPCM data from a WAV (skip header), save to .adpcm."""
     with open(wav_path, "rb") as f:
         data = f.read()
     pos = 12
@@ -59,17 +53,14 @@ def _wav_extract_adpcm(wav_path: str, adpcm_path: str) -> bool:
             with open(adpcm_path, "wb") as out:
                 out.write(raw)
             return True
-        pos += 8 + ((chunk_size + 1) & ~1)  # pad to 2 bytes
+        pos += 8 + ((chunk_size + 1) & ~1)
     return False
 
 
 def _wav2adpcm_convert(source: str, dst_adpcm: str,
                         rate: int, channels: int, normalize: bool) -> dict:
-    """Convert audio file to ADPCM 4-bit using KOS wav2adpcm tool.
-    Returns dict with 'ok', 'rel', 'src_size', 'dst_size', 'src_ext', 'dst_ext'.
-    """
-    ffmpeg = str(config.FFMPEG_PATH)
-    wav2adpcm = str(config.WAV2ADPCM_PATH)
+    ffmpeg = str(config.cfg.FFMPEG_PATH)
+    wav2adpcm = str(config.cfg.WAV2ADPCM_PATH)
     rel = os.path.relpath(source)
 
     pcm_tmp = None
@@ -132,9 +123,8 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
     if not wavs:
         return 0, 0, 0, 0
 
-    rate = config.SND_SFX_RATE or 0
-    mono = config.SND_SFX_MONO
-    from lib import report
+    rate = config.cfg.SND_SFX_RATE or 0
+    mono = config.cfg.SND_SFX_MONO
     ok = fail = total_src = total_dst = 0
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -144,7 +134,7 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int):
             r = rate if rate else info.get("rate", 22050)
             ch = 1 if mono else info.get("channels", 1)
             dst = os.path.splitext(wav_path)[0] + ".adpcm"
-            futures[pool.submit(_wav2adpcm_convert, wav_path, dst, r, ch, config.SND_NORMALIZE)] = wav_path
+            futures[pool.submit(_wav2adpcm_convert, wav_path, dst, r, ch, config.cfg.SND_NORMALIZE)] = wav_path
 
         for future in as_completed(futures):
             r = future.result()
@@ -169,9 +159,8 @@ def _convert_ost_to_adpcm(staging_dir: str):
     if not oggs:
         return 0, 0, 0, 0
 
-    rate = config.SND_OST_RATE or 0
-    stereo = config.SND_OST_STEREO
-    from lib import report
+    rate = config.cfg.SND_OST_RATE or 0
+    stereo = config.cfg.SND_OST_STEREO
     ok = fail = total_src = total_dst = 0
 
     for ogg_path in oggs:
@@ -179,7 +168,7 @@ def _convert_ost_to_adpcm(staging_dir: str):
         r = rate if rate else info.get("rate", 44100)
         ch = 2 if stereo else 1
         dst = os.path.join(music_dir, os.path.splitext(os.path.basename(ogg_path))[0] + ".adpcm")
-        result = _wav2adpcm_convert(ogg_path, dst, r, ch, config.SND_NORMALIZE)
+        result = _wav2adpcm_convert(ogg_path, dst, r, ch, config.cfg.SND_NORMALIZE)
         if result["ok"]:
             ok += 1
             total_src += result["src_size"]
@@ -206,7 +195,7 @@ def _remove_adpcm(staging_dir: str):
 
 
 def cmd_cook_snd(flags: dict):
-    staging_dir = str(config.ASSETS_DIR)
+    staging_dir = str(config.cfg.ASSETS_DIR)
     workers = flags.get("jobs") or multiprocessing.cpu_count()
     adpcm = flags.get("adpcm", False)
     wav = flags.get("wav", False)
@@ -216,8 +205,6 @@ def cmd_cook_snd(flags: dict):
     if not os.path.exists(staging_dir):
         print(f"Error: staging directory '{staging_dir}' not found.")
         sys.exit(1)
-
-    from lib import report
 
     if adpcm and remove:
         _remove_adpcm(staging_dir)
@@ -229,7 +216,7 @@ def cmd_cook_snd(flags: dict):
     total_ok = total_fail = total_src = total_dst = 0
 
     if do_sfx:
-        for sub in ("sound", "players"):
+        for sub in SND_COOK_SUBDIRS:
             d = os.path.join(staging_dir, sub)
             if os.path.isdir(d):
                 print(f"[SND] Converting {sub}/ (WAV → ADPCM)...")
@@ -258,14 +245,11 @@ def main():
     parser.add_argument("--adpcm", action="store_true", help="Convert to ADPCM 4-bit")
     parser.add_argument("--wav", action="store_true", help="Only sound effects")
     parser.add_argument("--ogg", action="store_true", help="Only music tracks")
-    parser.add_argument("--jobs", "-j", type=int, default=None,
-                        help=f"Parallel workers (default: all cores)")
+    parser.add_argument("--jobs", "-j", type=int, default=None, help="Parallel workers (default: all cores)")
     args = parser.parse_args()
-
     if not args.adpcm:
         parser.print_help()
         sys.exit(1)
-
     cmd_cook_snd(vars(args))
 
 

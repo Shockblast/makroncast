@@ -1,39 +1,32 @@
-#!/usr/bin/env python3
-"""Config injection: copy build-specific configs from stuff/configs/ to mirror."""
-
 import sys
 import shutil
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
+from model.paths import get_resolver
 
 
 def cmd_sync_cfg(flags: dict):
-    """Inject config files into mirror from stuff/configs/."""
     type_ = flags.get("type", "debug")
-    out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
+    out_dir = config.cfg.mirror_for(type_)
     baseq2_dir = out_dir / "baseq2"
     baseq2_dir.mkdir(parents=True, exist_ok=True)
 
     is_debug = type_ == "debug"
     print(f"[CFG] Injecting {'debug' if is_debug else 'release'} configs into {out_dir}...")
 
-    # Map source files
-    configs = []
     if is_debug:
         configs = [
-            (config.CFG_MKDC_DEV, "mkdc.menu"),
-            (config.CFG_MKQ2_DEV, "mkq2.cfg"),
+            (config.cfg.CFG_MKDC_DEV, "mkdc.menu"),
+            (config.cfg.CFG_MKQ2_DEV, "mkq2.cfg"),
         ]
     else:
         configs = [
-            (config.CFG_MKDC_PROD, "mkdc.menu"),
-            (config.CFG_MKQ2_PROD, "mkq2.cfg"),
+            (config.cfg.CFG_MKDC_PROD, "mkdc.menu"),
+            (config.cfg.CFG_MKQ2_PROD, "mkq2.cfg"),
         ]
 
-    for src_rel, dst_name in configs:
-        src_path = config.STUFF_DIR / src_rel
+    for src_path, dst_name in configs:
         if src_path.exists():
             dst = baseq2_dir / dst_name
             shutil.copy2(str(src_path), str(dst))
@@ -41,16 +34,14 @@ def cmd_sync_cfg(flags: dict):
         else:
             print(f"  [WARN] {src_path} not found")
 
-    # maps.lst for debug
     if is_debug:
-        maps_lst = config.STUFF_DIR / "maps.lst"
+        maps_lst = config.cfg.STUFF_DIR / "maps.lst"
         if maps_lst.exists():
             shutil.copy2(str(maps_lst), str(baseq2_dir / "maps.lst"))
             print(f"  [CFG] maps.lst → {baseq2_dir}")
 
-    # Ensure default.cfg exists
-    assets_default = config.ASSETS_DIR / "default.cfg"
-    mirror_default = baseq2_dir / "default.cfg"
+    assets_default = get_resolver().default_cfg()
+    mirror_default = get_resolver().mirror_default_cfg(type_)
     if assets_default.exists() and not mirror_default.exists():
         shutil.copy2(str(assets_default), str(mirror_default))
         print(f"  [CFG] default.cfg (from assets)")

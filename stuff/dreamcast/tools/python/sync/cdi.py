@@ -1,21 +1,18 @@
-#!/usr/bin/env python3
-"""CDI packaging: call mkdcdisc to create CDI from mirror."""
-
 import os
 import sys
 import subprocess
 import shutil
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
+from model.paths import get_resolver
 
 
 def _find_mkdcdisc() -> str:
     path = shutil.which("mkdcdisc")
     if path:
         return path
-    project_path = config.STUFF_DIR / "dreamcast/bin/mkdcdisc"
+    project_path = config.cfg.BIN_DIR / "mkdcdisc"
     if project_path.exists():
         return str(project_path)
     print("Error: mkdcdisc not found")
@@ -25,24 +22,22 @@ def _find_mkdcdisc() -> str:
 
 
 def cmd_cdi(flags: dict):
-    """Package CDI from mirror directory."""
     type_ = flags.get("type", "debug")
-    out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
-    cdi_path = config.CDI_DC_RELEASE if type_ == "release" else config.CDI_DC_DEBUG
-    launcher = config.BUILD_DIR / "launcher.elf"
+    out_dir = config.cfg.mirror_for(type_)
+    cdi_path = config.cfg.CDI_DC_RELEASE if type_ == "release" else config.cfg.CDI_DC_DEBUG
+    launcher = get_resolver().launcher_elf()
 
     if not launcher.exists():
         print(f"Error: launcher not found at {launcher}. Run ./mkdc launcher first.")
         sys.exit(1)
 
-    os.makedirs(config.RELEASE_DIR, exist_ok=True)
+    os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
     cdi_name = str(cdi_path)
 
     print(f"[CDI] Packaging {cdi_name}...")
 
     mkdcdisc = _find_mkdcdisc()
 
-    # mkdcdisc needs relative paths
     rel_launcher = os.path.relpath(str(launcher), os.getcwd())
     rel_out_dir = os.path.relpath(str(out_dir), os.getcwd())
     rel_cdi = os.path.relpath(cdi_name, os.getcwd())

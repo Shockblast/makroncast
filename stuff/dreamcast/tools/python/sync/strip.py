@@ -1,19 +1,18 @@
-#!/usr/bin/env python3
-"""Strip debug-heavy assets from mirror."""
-
 import os
 import sys
 import shutil
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
 
 
+KEEP_FILES = {"colormap.pcx", "conchars.pcx", "victory.pcx"}
+SOURCE_TEX_EXTS = {".wal", ".pcx", ".tga"}
+
+
 def cmd_strip(flags: dict):
-    """Remove debug-heavy assets from mirror."""
     type_ = flags.get("type", "debug")
-    out_dir = config.Q2RELEASE_DIR if type_ == "release" else config.Q2DEBUG_DIR
+    out_dir = config.cfg.mirror_for(type_)
     baseq2 = out_dir / "baseq2"
     keep_png = flags.get("keep_png", False)
 
@@ -23,7 +22,6 @@ def cmd_strip(flags: dict):
 
     print(f"[STRIP] Removing debug-heavy assets from {baseq2}...")
 
-    # 1. Cinematic videos (keep only idlog)
     video_dir = baseq2 / "video"
     if video_dir.exists():
         for f in video_dir.iterdir():
@@ -31,7 +29,6 @@ def cmd_strip(flags: dict):
                 f.unlink()
                 print(f"  [DEL] video/{f.name}")
 
-    # 2. Benchmark maps
     maps_dir = baseq2 / "maps"
     if maps_dir.exists():
         for f in maps_dir.iterdir():
@@ -39,29 +36,24 @@ def cmd_strip(flags: dict):
                 f.unlink()
                 print(f"  [DEL] maps/{f.name}")
 
-    # 3. Demo files
     demos_dir = baseq2 / "demos"
     if demos_dir.exists():
         shutil.rmtree(str(demos_dir))
         print(f"  [DEL] demos/")
 
-    # 4. Save files
     save_dir = baseq2 / "save"
     if save_dir.exists():
         shutil.rmtree(str(save_dir))
         print(f"  [DEL] save/")
 
-    # 5. Source textures (.wal, .pcx, .tga) — keep engine-required files
-    keep_files = {"colormap.pcx", "conchars.pcx", "victory.pcx"}
     for root, _, files in os.walk(str(baseq2)):
         for f in files:
-            if f.lower() in keep_files:
+            if f.lower() in KEEP_FILES:
                 continue
             ext = os.path.splitext(f)[1].lower()
-            if ext in (".wal", ".pcx", ".tga"):
+            if ext in SOURCE_TEX_EXTS:
                 os.remove(os.path.join(root, f))
 
-    # 6. Intermediate PNGs (optional)
     if not keep_png:
         for root, _, files in os.walk(str(baseq2)):
             for f in files:

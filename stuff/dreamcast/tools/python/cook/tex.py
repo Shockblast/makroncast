@@ -1,29 +1,24 @@
-#!/usr/bin/env python3
-"""Texture pipeline: WAL→PNG, PCX→PNG, TGA→PNG, PNG→PVR/DT/DDS."""
-
 import os
 import sys
 import shutil
 import multiprocessing
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import config
 from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
+from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS
 
 
 def _to_container_path(host_path: str) -> str:
-    """Translate a host absolute path to the container path."""
-    host_root = str(config.PROJECT_ROOT)
+    host_root = str(config.cfg.PROJECT_ROOT)
     if host_path.startswith(host_root):
         rel = host_path[len(host_root):].lstrip("/")
-        return f"{config.PROJECT_DIR}/{rel}"
+        return f"{config.cfg.PROJECT_DIR}/{rel}"
     return host_path
 
 
 def _pvr_batch_convert(start_dir: str, output_fmt: str, **kw):
-    """Run pvrtex conversion, falling back to container if tool not on host."""
     tool = kw.get("tool", "pvrtex")
     if output_fmt == "dds":
         _dds_convert(start_dir, kw)
@@ -38,12 +33,10 @@ def _dds_convert(start_dir: str, kw: dict):
     import subprocess
 
     if not shutil.which("convert"):
-        print("  [FAIL] ImageMagick 'convert' not found.")
         return
 
     pc_fmt = kw.get("pc_fmt", "dxt1")
     if pc_fmt not in ("dxt1", "dxt5"):
-        print(f"  [SKIP] Unsupported DDS format: {pc_fmt}")
         return
 
     pngs = [(os.path.join(root, f), f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
@@ -75,7 +68,7 @@ def _dds_convert(start_dir: str, kw: dict):
                     _img.save(fullpath, compress_level=0)
 
             cmd = ["convert", fullpath]
-            if not config.TEX_DITHER:
+            if not config.cfg.TEX_DITHER:
                 cmd += ["-dither", "None"]
             cmd += ["-define", f"dds:compression={pc_fmt}", "-define", "dds:alpha_threshold=1"]
             if kw.get("mip", True):
@@ -111,6 +104,7 @@ def _dds_convert(start_dir: str, kw: dict):
         for f in failed:
             print(f"      {f}")
 
+
 def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from lib.pvrconv import get_png_dimensions, is_power_of_two
@@ -128,20 +122,19 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
     pad_pot = kw.get("pad_pot", False)
 
     def _run_in_container(cmd: str) -> tuple[bool, str]:
-        """Run pvrtex in container, capture output, return (ok, error_msg)."""
         if not shutil.which("podman"):
             return False, "podman not found"
         try:
             result = subprocess.run(
-                ["podman", "inspect", "-f", "{{.State.Running}}", config.CONTAINER_NAME],
+                ["podman", "inspect", "-f", "{{.State.Running}}", config.cfg.CONTAINER_NAME],
                 capture_output=True, text=True
             )
             if result.returncode != 0:
-                return False, f"Container '{config.CONTAINER_NAME}' not found"
+                return False, f"Container '{config.cfg.CONTAINER_NAME}' not found"
             if result.stdout.strip() != "true":
-                subprocess.run(["podman", "start", config.CONTAINER_NAME], check=True)
-            podman_args = ["podman", "exec", config.CONTAINER_NAME, "bash", "-c",
-                           f"cd {config.PROJECT_DIR} && {config.SOURCE_ENV} && {cmd}"]
+                subprocess.run(["podman", "start", config.cfg.CONTAINER_NAME], check=True)
+            podman_args = ["podman", "exec", config.cfg.CONTAINER_NAME, "bash", "-c",
+                           f"cd {config.cfg.PROJECT_DIR} && {config.cfg.SOURCE_ENV} && {cmd}"]
             r = subprocess.run(podman_args, capture_output=True, text=True)
             if r.returncode == 0:
                 return True, ""
@@ -272,37 +265,34 @@ def _convert_tga_to_png(staging_dir: str, jobs: int):
 # ── Determine format per directory ──
 
 def _is_blob_shadow(path: str) -> bool:
-    return "blob_shadow" in path.replace("\\", "/")
+    return any(sd in path.replace("\\", "/") for sd in BLOB_SHADOW_SUBDIRS)
 
 
 def _tex_fmt_for_dir(path: str) -> str:
-    """Return the pvrtex format for the given subdirectory."""
     if _is_blob_shadow(path):
-        return config.TEX_FMT_UI
+        return config.cfg.TEX_FMT_UI
     rel = path.replace("\\", "/").rstrip("/")
     dirname = os.path.basename(rel)
     if dirname in ("pics", "sprites"):
-        return config.TEX_FMT_UI
+        return config.cfg.TEX_FMT_UI
     elif dirname in ("models", "players", "env"):
-        return config.TEX_FMT_MODELS
+        return config.cfg.TEX_FMT_MODELS
     else:
-        return config.TEX_FMT_TEXTURES
+        return config.cfg.TEX_FMT_TEXTURES
 
 
 def _mip_for_dir(path: str) -> bool:
-    """Return whether mipmaps should be generated for this directory."""
     if _is_blob_shadow(path):
         return False
     dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
     if dirname in ("env", "pics", "sprites"):
         return False
-    return config.TEX_MIP
+    return config.cfg.TEX_MIP
 
 
 def _dxt_fmt_for_dir(path: str) -> str:
-    """Return DDS format per directory: DXT5 for alpha, DXT1 otherwise."""
-    if config.TEX_PC_FMT:
-        return config.TEX_PC_FMT
+    if config.cfg.TEX_PC_FMT:
+        return config.cfg.TEX_PC_FMT
     if _is_blob_shadow(path):
         return "dxt1"
     rel = path.replace("\\", "/").rstrip("/")
@@ -313,10 +303,9 @@ def _dxt_fmt_for_dir(path: str) -> str:
 
 
 def _vq_for_dir(path: str) -> bool:
-    """Return whether VQ should be enabled for this subdirectory."""
     dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
     key = f"TEX_VQ_{dirname.upper()}"
-    return getattr(config, key, True)
+    return getattr(config.cfg, key, True)
 
 
 def _is_power_of_two(n: int) -> bool:
@@ -324,7 +313,6 @@ def _is_power_of_two(n: int) -> bool:
 
 
 def _png_dimensions(path: str):
-    """Read PNG dimensions without PIL."""
     try:
         with open(path, "rb") as f:
             f.seek(16)
@@ -334,8 +322,6 @@ def _png_dimensions(path: str):
 
 
 def _split_pngs_by_pot(start_dir: str):
-    """Walk directory, classify PNGs by POT/NPOT. Returns (pot_pngs, npot_pngs) as
-    lists of (root, filename)."""
     pot = []
     npot_list = []
     for root, _, files in os.walk(start_dir):
@@ -398,8 +384,6 @@ def _convert_png_group(png_list, start_dir, output_fmt, **kw):
             print(f"      {f}")
 
 
-# ── Remove files by extension ──
-
 def _remove_by_ext(staging_dir: str, exts: set, label: str = ""):
     count = 0
     total = 0
@@ -413,11 +397,9 @@ def _remove_by_ext(staging_dir: str, exts: set, label: str = ""):
     tag = label or f"{'/'.join(exts)}"
     print(f"[TEX] Removed {count} {tag} files ({total / 1048576:.1f} MB) from staging.")
 
-# ── Main ──
 
 def cmd_cook_tex(flags: dict):
-    """Run cook --tex with the given flags."""
-    staging_dir = str(config.ASSETS_DIR)
+    staging_dir = str(config.cfg.ASSETS_DIR)
     jobs = flags.get("jobs") or multiprocessing.cpu_count()
     png = flags.get("png", False)
     remove = flags.get("remove", False)
@@ -428,7 +410,6 @@ def cmd_cook_tex(flags: dict):
         print(f"Error: staging directory '{staging_dir}' not found. Run unpack first.")
         sys.exit(1)
 
-    # --remove with any format flag: delete output files instead of converting
     if remove:
         targets = {}
         if png:
@@ -442,15 +423,13 @@ def cmd_cook_tex(flags: dict):
                 _remove_by_ext(staging_dir, exts, label)
             return
 
-    # Step 1: --png (WAL/PCX/TGA → PNG)
     if png:
         print("[TEX] Converting WAL/PCX/TGA to PNG...")
         _convert_wal_to_png(staging_dir, jobs)
         _convert_pcx_to_png(staging_dir, jobs)
         _convert_tga_to_png(staging_dir, jobs)
 
-    # Step 2: PNG → target formats
-    for subdir in ("textures", "pics", "sprites", "models", "players", "env"):
+    for subdir in TEX_COOK_SUBDIRS:
         full = os.path.join(staging_dir, subdir)
         if not os.path.isdir(full):
             continue
@@ -472,57 +451,41 @@ def cmd_cook_tex(flags: dict):
             print(f"[TEX] PNG→PVR ({subdir}/, fmt={tex_fmt}, VQ={'yes' if vq else 'no'}, "
                   f"POT={len(pot_pngs)}, NPOT={len(npot_pngs)})")
 
-            # POT + VQ → PVR con VQ
             if pot_pngs and vq:
                 _convert_png_group(pot_pngs, full, "pvr",
-                                   tool=config.PVRTEX_PATH,
-                                   fmt=tex_fmt,
-                                   vq=True,
-                                   cb=config.TEX_CB,
-                                   mip=mip,
-                                   dither=config.TEX_DITHER,
+                                   tool=config.cfg.PVRTEX_PATH,
+                                   fmt=tex_fmt, vq=True,
+                                   cb=config.cfg.TEX_CB, mip=mip,
+                                   dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
-                                   verbose=config.TEX_CB == "small")
-            # POT + no VQ → PVR sin comprimir
+                                   verbose=config.cfg.TEX_CB == "small")
             if pot_pngs and not vq:
                 _convert_png_group(pot_pngs, full, "pvr",
-                                   tool=config.PVRTEX_PATH,
-                                   fmt=tex_fmt,
-                                   vq=False,
-                                   mip=mip,
-                                   dither=config.TEX_DITHER,
+                                   tool=config.cfg.PVRTEX_PATH,
+                                   fmt=tex_fmt, vq=False,
+                                   mip=mip, dither=config.cfg.TEX_DITHER,
                                    workers=jobs)
-            # NPOT + VQ → PVR con pad a POT + VQ
             if npot_pngs and vq:
                 _convert_png_group(npot_pngs, full, "pvr",
-                                   tool=config.PVRTEX_PATH,
-                                   fmt=tex_fmt,
-                                   vq=True,
-                                   cb=config.TEX_CB,
-                                   pad_pot=True,
-                                   mip=mip,
-                                   dither=config.TEX_DITHER,
+                                   tool=config.cfg.PVRTEX_PATH,
+                                   fmt=tex_fmt, vq=True,
+                                   cb=config.cfg.TEX_CB, pad_pot=True,
+                                   mip=mip, dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
-                                   verbose=config.TEX_CB == "small")
-            # NPOT + no VQ → PVR con pad a POT (sin -c)
+                                   verbose=config.cfg.TEX_CB == "small")
             if npot_pngs and not vq:
                 _convert_png_group(npot_pngs, full, "pvr",
-                                   tool=config.PVRTEX_PATH,
-                                   fmt=tex_fmt,
-                                   vq=False,
-                                   pad_pot=True,
-                                   mip=mip,
-                                   dither=config.TEX_DITHER,
+                                   tool=config.cfg.PVRTEX_PATH,
+                                   fmt=tex_fmt, vq=False, pad_pot=True,
+                                   mip=mip, dither=config.cfg.TEX_DITHER,
                                    workers=jobs)
 
         if dxt:
             fmt = _dxt_fmt_for_dir(full)
             print(f"[TEX] PNG→DDS ({subdir}/, fmt={fmt})...")
             _pvr_batch_convert(full, "dds",
-                               tool=config.PVRTEX_PATH,
-                               pc_fmt=fmt,
-                               mip=mip,
-                               workers=jobs)
+                               tool=config.cfg.PVRTEX_PATH,
+                               pc_fmt=fmt, mip=mip, workers=jobs)
 
     print("[TEX] Done.")
 
@@ -530,22 +493,15 @@ def cmd_cook_tex(flags: dict):
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Texture Cooker")
-    parser.add_argument("--png", action="store_true",
-                        help="Convert WAL/PCX/TGA→PNG")
-    parser.add_argument("--remove", action="store_true",
-                        help="Delete PNGs instead of converting")
-    parser.add_argument("--pvr", action="store_true",
-                        help="Convert PNG→PVR VQ (DC)")
-    parser.add_argument("--dxt", action="store_true",
-                        help="Convert PNG→DDS DXT (PC)")
-    parser.add_argument("--jobs", "-j", type=int, default=None,
-                        help=f"Parallel workers (default: all cores)")
+    parser.add_argument("--png", action="store_true", help="Convert WAL/PCX/TGA→PNG")
+    parser.add_argument("--remove", action="store_true", help="Delete PNGs instead of converting")
+    parser.add_argument("--pvr", action="store_true", help="Convert PNG→PVR VQ (DC)")
+    parser.add_argument("--dxt", action="store_true", help="Convert PNG→DDS DXT (PC)")
+    parser.add_argument("--jobs", "-j", type=int, default=None, help="Parallel workers (default: all cores)")
     args = parser.parse_args()
-
     if not any((args.png, args.pvr, args.dxt)):
         parser.print_help()
         sys.exit(1)
-
     cmd_cook_tex(vars(args))
 
 
