@@ -220,12 +220,33 @@ def rebuild_bsplite(orig_data, lumps):
     return result
 
 
-def cmd_bsplite(args):
+def _remove_bsplite(maps_dir: str):
+    count = 0
+    total = 0
+    for ext in (".bsplite", ".light"):
+        for root, _, files in os.walk(maps_dir):
+            for f in files:
+                if f.lower().endswith(ext):
+                    path = os.path.join(root, f)
+                    total += os.path.getsize(path)
+                    os.remove(path)
+                    count += 1
+    print(f"[BSPLITE] Removed {count} files ({total / 1048576:.1f} MB) from staging.")
+
+
+def cmd_bsplite(args, remove=False):
     parser = argparse.ArgumentParser(description='Generate BSPLite + .light')
     parser.add_argument('--input', '-i', default=None, help='Input .bsp file')
     parser.add_argument('--dir', default=None, help='Directory with .bsp files')
     parser.add_argument('--output-dir', '-o', default=None, help='Output directory (default: same as input/dir)')
     parsed = parser.parse_args(args)
+
+    if remove:
+        if parsed.dir:
+            _remove_bsplite(parsed.dir)
+        else:
+            _remove_bsplite(str(get_resolver().staging_maps()))
+        return
 
     total_maps = 0
     total_light = 0

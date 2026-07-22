@@ -209,9 +209,10 @@ def _remove_one_mirror(flags: dict, out_dir: Path) -> dict | None:
         if exts:
             _accum(_remove_from_mirror(out_dir, exts, list(MIRROR_VIDEO_SUBDIRS)))
 
-    for name, subdir in [("ent", list(MIRROR_MAP_SUBDIRS)), ("bsplite", list(MIRROR_MAP_SUBDIRS)), ("light", list(MIRROR_MAP_SUBDIRS))]:
-        if flags.get(name):
-            _accum(_remove_from_mirror(out_dir, {"." + name}, subdir))
+    if flags.get("ent"):
+        _accum(_remove_from_mirror(out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS)))
+    if flags.get("bsplite"):
+        _accum(_remove_from_mirror(out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS)))
 
     if flags.get("core"):
         _core_files(out_dir, "remove")
@@ -244,9 +245,10 @@ def _cmd_sync_copy(flags: dict, type_: str):
         if exts:
             _walk_and_copy(staging_dir, out_dir, exts, list(MIRROR_VIDEO_SUBDIRS))
 
-    for name, subdir in [("ent", list(MIRROR_MAP_SUBDIRS)), ("bsplite", list(MIRROR_MAP_SUBDIRS)), ("light", list(MIRROR_MAP_SUBDIRS))]:
-        if flags.get(name):
-            _walk_and_copy(staging_dir, out_dir, {"." + name}, subdir)
+    if flags.get("ent"):
+        _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS))
+    if flags.get("bsplite"):
+        _walk_and_copy(staging_dir, out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS))
 
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir, type_)
