@@ -81,7 +81,7 @@ void qGL_ClearTextureMap(void)
 }
 
 extern qboolean scrap_dirty;
-extern byte scrap_texels[MAX_SCRAPS][SCRAP_WIDTH * SCRAP_HEIGHT];
+extern byte *scrap_texels;
 
 static byte intensitytable[256];
 static cvar_t *intensity;
@@ -1445,7 +1445,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 
 			for (j = 0; j < image->width; j++, k++)
 			{
-				scrap_texels[texnum][(y + i) * SCRAP_WIDTH + x + j] = pic[k];
+				scrap_texels[(texnum * SCRAP_WIDTH * SCRAP_HEIGHT) + (y + i) * SCRAP_WIDTH + x + j] = pic[k];
 			}
 		}
 

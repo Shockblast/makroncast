@@ -144,11 +144,11 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_metrics.o \
 	$(YQUAKE2_SRC)/client/cl_network.o \
 	$(YQUAKE2_SRC)/client/cl_parse.o \
-	$(YQUAKE2_SRC)/client/cl_particles.o \
+	$(MAKRONCAST_SRC)/client/cl_particles.o \
 	$(YQUAKE2_SRC)/client/cl_prediction.o \
 	$(MAKRONCAST_SRC)/client/cl_screen.o \
 	$(YQUAKE2_SRC)/client/cl_tempentities.o \
-	$(YQUAKE2_SRC)/client/cl_view.o \
+	$(MAKRONCAST_SRC)/client/cl_view.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
 	$(MAKRONCAST_SRC)/client/vid/vid.o \
