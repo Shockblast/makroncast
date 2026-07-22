@@ -8,6 +8,10 @@
 # Game Data & Assets
 # Completely ignore gamedata as it contains proprietary or volatile files
 /gamedata/
+/data/
+*.zon
+*.bak
+*.ini
 
 # External References & Repositories
 # Ignore all external libraries or reference clones

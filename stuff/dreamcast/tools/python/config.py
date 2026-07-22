@@ -63,6 +63,9 @@ class Config:
     # ── Emulator ──
     FLYCAST_BIN: Path
     NITROCAST_BIN: Path
+    DEE_BIN: Path
+    DC_TOOL_SER: Path
+    DCLOAD_CDI: Path
     GDB_HOST: str
     GDB_PORT: str
     NITROCAST_PARAM: str
@@ -154,6 +157,9 @@ def _load_config() -> Config:
     kwargs.setdefault("CONFIGS_DIR", stuff / "configs")
     kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast")
     kwargs.setdefault("BIN_DIR", stuff / "dreamcast" / "bin")
+    kwargs.setdefault("DEE_BIN", stuff / "dreamcast" / "bin" / "deecy")
+    kwargs.setdefault("DC_TOOL_SER", stuff / "dreamcast" / "bin" / "dc-tool-ser")
+    kwargs.setdefault("DCLOAD_CDI", stuff / "dreamcast" / "bin" / "dcload-serial.cdi")
     kwargs.setdefault("OTHERS_DIR", stuff / "dreamcast" / "others")
 
     return Config(**kwargs)

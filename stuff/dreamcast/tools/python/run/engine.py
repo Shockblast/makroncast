@@ -1,5 +1,4 @@
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -12,6 +11,10 @@ class RunFlags:
         self.rend = None
         self.arch = 64
         self.gdb = False
+        self.headless = False
+        self.scif = False
+        self.dcload = False
+        self.cdi = False
         self.emulator = "nitrocast"
         self.extra = []
 
@@ -36,11 +39,19 @@ class RunFlags:
                     sys.exit(1)
             elif a in ("--gdb",):
                 self.gdb = True
+            elif a in ("--headless",):
+                self.headless = True
+            elif a in ("--scif",):
+                self.scif = True
+            elif a in ("--dcload",):
+                self.dcload = True
+            elif a in ("--cdi",):
+                self.cdi = True
             elif a in ("--emulator",) and i + 1 < len(args):
                 i += 1
                 self.emulator = args[i]
-                if self.emulator not in ("nitrocast", "flycast"):
-                    print("Error: --emulator must be nitrocast or flycast")
+                if self.emulator not in ("nitrocast", "flycast", "deecy"):
+                    print("Error: --emulator must be nitrocast, flycast, or deecy")
                     sys.exit(1)
             elif a == "--":
                 self.extra = args[i + 1:]
@@ -93,32 +104,125 @@ def cmd_runpc(args: list[str]):
 def cmd_rundc(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
         print("Usage: ./mkdc rundc [flags]")
-        print("  --debug              Launch debug CDI (default)")
-        print("  --release            Launch release CDI")
-        print("  --rend gl|soft       Renderer (nitrocast only, default: soft)")
-        print("  --emulator flycast   Use Flycast (ignores --rend)")
-        print("  --gdb                Launch with GDB (nitrocast only)")
+        print("  --debug              Launch debug binary from q2debug/ (default)")
+        print("  --release            Launch release binary from q2release/")
+        print("  --rend gl|soft       Game renderer (gl or soft, default: gl)")
+        print("  --emulator flycast   Flycast with CDI")
+        print("  --emulator nitrocast Nitrocast with --execute (default)")
+        print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
+        print("  --scif              [Deecy T1] Start Deecy with dcload CDI + --scif")
+        print("  --cdi               Force CDI mode (nitrocast loads disc image instead of --execute)")
+        print("  --dcload            [Nitrocast] Enable dcload chroot (--chroot mirror + --unsafe)")
+        print("                      [Deecy T2] dc-tool-ser: loads .bin from mirror + chroot /pc/")
+        print("  --gdb               [Nitrocast] GDB server on port 3263")
+        print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
+        print("  --headless           Run without video (nitrocast)")
         return
 
     flags = RunFlags(args)
 
-    cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
-    if not cdi.exists():
-        print(f"Error: {cdi} not found. Build it first.")
-        sys.exit(1)
-
     if flags.emulator == "flycast":
+        cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+        if not cdi.exists():
+            print(f"Error: {cdi} not found. Build it first.")
+            sys.exit(1)
         flycast = cfg.FLYCAST_BIN
         print(f"===> Launching Flycast with {cdi.name}...")
         os.execv(str(flycast), [str(flycast), str(cdi)])
+
+    elif flags.emulator == "deecy":
+        if flags.dcload:
+            # Terminal 2: dc-tool-ser (loads .bin from mirror + chroot)
+            dc_tool = cfg.DC_TOOL_SER
+            if not dc_tool.exists():
+                print(f"Error: {dc_tool} not found.")
+                sys.exit(1)
+
+            mirror = cfg.mirror_for(flags.type)
+            bin_path = mirror / f"makroncast_dc_{flags.rend}.bin"
+            if not bin_path.exists():
+                print(f"Error: {bin_path} not found. Sync binaries first.")
+                sys.exit(1)
+
+            elf_path = cfg.BUILD_DIR / f"makroncast_dc_{flags.rend}_debug.elf"
+
+            scif_path = "/tmp/deecy/scif"
+            dc_args = [str(dc_tool), "-t", scif_path, "-x", str(bin_path), "-c", str(mirror)]
+            if flags.gdb:
+                dc_args += ["-g"]
+                print(f"===> dc-tool-ser (GDB server)")
+                if elf_path.exists():
+                    print(f"      gdb-multiarch {elf_path}")
+                    print(f"      (gdb) target remote localhost:<port>  # see port above in dc-tool output")
+            else:
+                print(f"===> dc-tool-ser – loading {bin_path.name} with /pc/ -> {mirror}")
+            # Chroot (-c) requires root; use sudo
+            os.execvp("sudo", ["sudo"] + dc_args)
+
+        elif flags.scif:
+            # Terminal 1: Deecy with dcload CDI + --scif (and optionally --stop)
+            dcload_cdi = cfg.DCLOAD_CDI
+            if not dcload_cdi.exists():
+                print(f"Error: {dcload_cdi} not found.")
+                sys.exit(1)
+            if flags.gdb:
+                print(f"===> Deecy (paused, waiting for dcload)")
+                deecy_args = [str(cfg.DEE_BIN), "-g", str(dcload_cdi), "--scif", "--stop"]
+            else:
+                print(f"===> Deecy (dcload-serial)")
+                deecy_args = [str(cfg.DEE_BIN), "-g", str(dcload_cdi), "--scif"]
+            os.execv(str(cfg.DEE_BIN), deecy_args)
+
+        else:
+            if flags.gdb:
+                print("Error: Deecy has no GDB stub. Use --scif + --dcload for debugging.")
+                sys.exit(1)
+            # CDI mode (normal)
+            cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+            if not cdi.exists():
+                print(f"Error: {cdi} not found. Build it first.")
+                sys.exit(1)
+            print(f"===> Deecy with CDI {cdi.name}")
+            os.execv(str(cfg.DEE_BIN), [str(cfg.DEE_BIN), "-g", str(cdi)])
+
     else:
         nitrocast = cfg.NITROCAST_BIN
-        if flags.gdb:
-            print(f"===> Launching Nitrocast with GDB ({flags.rend})...")
+
+        if flags.cdi:
+            # CDI mode (full disc image, launcher + PAK files)
+            cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+            if not cdi.exists():
+                print(f"Error: {cdi} not found. Build it first.")
+                sys.exit(1)
+            print(f"===> Nitrocast with CDI {cdi.name}")
+            nitro_args = [str(nitrocast), "-r", "32", str(cdi)]
         else:
-            print(f"===> Launching Nitrocast ({flags.rend})...")
-        rend_flag = f"--rend={flags.rend}"
-        os.execv(str(nitrocast), [str(nitrocast), rend_flag, str(cdi)])
+            # --execute mode (direct binary, optional dcload)
+            mirror = cfg.mirror_for(flags.type)
+            bin_path = mirror / f"makroncast_dc_{flags.rend}.bin"
+            if not bin_path.exists():
+                print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {flags.rend}")
+                sys.exit(1)
+
+            nitro_args = [str(nitrocast), "-r", "32", "-b", "--execute", str(bin_path)]
+
+            if flags.gdb:
+                print(f"===> Nitrocast GDB server on port {cfg.GDB_PORT}...")
+                elf_path = cfg.BUILD_DIR / f"makroncast_dc_{flags.rend}_debug.elf"
+                if elf_path.exists():
+                    print(f"      GDB: gdb-multiarch {elf_path}")
+                print(f"      (gdb) target remote localhost:{cfg.GDB_PORT}")
+                nitro_args += ["-g", cfg.GDB_PORT, "-n"]
+
+            if flags.dcload:
+                print(f"      dcload chroot: /pc/ -> {mirror}")
+                nitro_args += ["--chroot", str(mirror), "--unsafe"]
+
+        if flags.headless:
+            nitro_args += ["-H"]
+
+        print(f"  CMD: {' '.join(str(a) for a in nitro_args)}")
+        os.execv(str(nitrocast), nitro_args)
 
 
 def cmd_shell(args: list[str]):
