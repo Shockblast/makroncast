@@ -114,7 +114,7 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
             print(f"      {f}")
 
 
-def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
+def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: list = None):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from lib.pvrconv import get_png_dimensions, is_power_of_two
     import subprocess
@@ -122,7 +122,10 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict):
     pvr_tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
 
-    pngs = [os.path.join(root, f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
+    if files:
+        pngs = files
+    else:
+        pngs = [os.path.join(root, f) for root, _, files in os.walk(start_dir) for f in files if f.lower().endswith(".png")]
     if not pngs:
         return
 
@@ -371,7 +374,8 @@ def _convert_png_group(png_list, start_dir, output_fmt, force: bool = False, **k
         return
 
     if not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
-        _pvr_convert_in_container(start_dir, output_fmt, kw, png_list=png_list)
+        container_list = [os.path.join(root, f) for f, root, *_ in tasks]
+        _pvr_convert_in_container(start_dir, output_fmt, kw, files=container_list)
         return
 
     if skipped:
