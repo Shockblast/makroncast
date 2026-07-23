@@ -19,7 +19,7 @@
 #define pvr_ptr_t void*
 #endif
 
-#include "client.h"
+#include "../../../client/header/client.h"
 #include "../../../client/input/header/input.h"
 
 extern cvar_t *vid_renderer;

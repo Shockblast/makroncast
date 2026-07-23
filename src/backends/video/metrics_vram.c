@@ -36,7 +36,7 @@
  */
 
 #include "../metrics/metrics_common.h"           /* Metrics_SetGauge, ENABLE_METRICS */
-#include "memory.h"                              /* MEM_MB */
+#include "../../common/header/memory.h"                              /* MEM_MB */
 #include "../../client/refresh/r_shared.h"       /* image_t, r_images, numr_images, it_pic, it_sky */
 #include "metrics_vram.h"                        /* Own API */
 
@@ -50,7 +50,7 @@ static cvar_t *cl_metrics_vram_budget = NULL;
 
 /* === Byte calculation === */
 
-int Bridge_VRAM_GetBpp(const image_t *img) {
+int VRAM_GetBpp(const image_t *img) {
 	if (!img) return 0;
 	if (img->paletted) return 1;            /* GL_COLOR_INDEX8_EXT */
 	switch (img->fmt) {
@@ -69,13 +69,13 @@ int Bridge_VRAM_GetBpp(const image_t *img) {
 	}
 }
 
-size_t Bridge_VRAM_ComputeImageBytes(const image_t *img) {
+size_t VRAM_ComputeImageBytes(const image_t *img) {
 	if (!img || !img->upload_width || !img->upload_height) return 0;
 
 	if (img->scrap) {
 		int used_w = (int)((img->sh - img->sl) * img->upload_width);
 		int used_h = (int)((img->th - img->tl) * img->upload_height);
-		int bpp = Bridge_VRAM_GetBpp(img);
+		int bpp = VRAM_GetBpp(img);
 		return (size_t)used_w * used_h * bpp;
 	}
 
@@ -84,7 +84,7 @@ size_t Bridge_VRAM_ComputeImageBytes(const image_t *img) {
 		/* DXT1: 4bpp = 0.5 bytes per pixel */
 		base = (size_t)img->upload_width * img->upload_height / 2;
 	} else {
-		int bpp = Bridge_VRAM_GetBpp(img);
+		int bpp = VRAM_GetBpp(img);
 		base = (size_t)img->upload_width * img->upload_height * bpp;
 	}
 
@@ -145,29 +145,29 @@ static void PushAllGauges(void) {
 
 /* === Renderer hooks (called from gl1_image.c, gl1_lightmap.c) === */
 
-void Bridge_VRAM_Account(const image_t *img) {
+void VRAM_Account(const image_t *img) {
 	if (!ENABLE_METRICS) return;
-	vram_bytes_used += Bridge_VRAM_ComputeImageBytes(img);
+	vram_bytes_used += VRAM_ComputeImageBytes(img);
 	PushAllGauges();
 }
 
-void Bridge_VRAM_Disaccount(const image_t *img) {
+void VRAM_Disaccount(const image_t *img) {
 	if (!ENABLE_METRICS) return;
 	size_t before = vram_bytes_used;
-	vram_bytes_used -= Bridge_VRAM_ComputeImageBytes(img);
+	vram_bytes_used -= VRAM_ComputeImageBytes(img);
 	/* Portable underflow detection: if we subtracted and the result is
 	 * greater than before, there was wrap-around. Saturate to 0. */
 	if (vram_bytes_used > before) vram_bytes_used = 0;
 	PushAllGauges();
 }
 
-void Bridge_VRAM_AccountLightmap(size_t bytes) {
+void VRAM_AccountLightmap(size_t bytes) {
 	if (!ENABLE_METRICS) return;
 	lightmap_vram_bytes += bytes;
 	PushAllGauges();
 }
 
-void Bridge_VRAM_ResetLightmaps(void) {
+void VRAM_ResetLightmaps(void) {
 	if (!ENABLE_METRICS) return;
 	lightmap_vram_bytes = 0;
 	PushAllGauges();
@@ -175,27 +175,27 @@ void Bridge_VRAM_ResetLightmaps(void) {
 
 /* === Cvars and console command === */
 
-void Bridge_VRAM_CvarsInit(void) {
+void VRAM_CvarsInit(void) {
 	if (!ENABLE_METRICS) return;
 	cl_metrics_vram_budget = Cvar_Get("cl_metrics_vram_budget", "8", CVAR_ARCHIVE);
-	Cmd_AddCommand("vram_recompute", Bridge_VRAM_Recompute);
+	Cmd_AddCommand("vram_recompute", VRAM_Recompute);
 }
 
 /* === Audit (hook in r_model.c::RE_EndRegistration + console vram_recompute) === */
 
-size_t Bridge_VRAM_GetUsed(void) {
+size_t VRAM_GetUsed(void) {
 	return vram_bytes_used + lightmap_vram_bytes;
 }
 
 /* r_images and numr_images are declared in r_shared.h */
-void Bridge_VRAM_Recompute(void) {
+void VRAM_Recompute(void) {
 	if (!ENABLE_METRICS) return;
 	vram_bytes_used     = 0;
 	lightmap_vram_bytes = 0;
 
 	for (int i = 0; i < numr_images; i++) {
 		if (r_images[i].registration_sequence > 0) {
-			vram_bytes_used += Bridge_VRAM_ComputeImageBytes(&r_images[i]);
+			vram_bytes_used += VRAM_ComputeImageBytes(&r_images[i]);
 		}
 	}
 	PushAllGauges();

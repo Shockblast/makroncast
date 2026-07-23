@@ -109,8 +109,8 @@ void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 	 * Pull both BSP children into the operand cache before evaluating the
 	 * FPU load/math. Hides memory latency through spatial evaluation.
 	 */
-	Bridge_CPU_Prefetch(node->children[0]);
-	Bridge_CPU_Prefetch(node->children[1]);
+	CPU_Prefetch(node->children[0]);
+	CPU_Prefetch(node->children[1]);
 
 	dist = DotProduct(light->origin, splitplane->normal) - splitplane->dist;
 	intensity = light->intensity;
@@ -206,7 +206,7 @@ static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3
 	mid[2] = start[2] + (end[2] - start[2]) * frac;
 
 	/* [Makroncast Optimization: SH-4 Prefetch] */
-	Bridge_CPU_Prefetch(node->children[side]);
+	CPU_Prefetch(node->children[side]);
 
 	/* go down front side */
 	r = R_RecursiveLightPoint(node->children[side], start, mid, out_color);
@@ -224,7 +224,7 @@ static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3
 	for (i = 0; i < node->numsurfaces; i++, surf++)
 	{
 		/* [Makroncast Optimization: SH-4 Prefetch] */
-		Bridge_CPU_Prefetch(surf + 1);
+		CPU_Prefetch(surf + 1);
 
 		if (surf->flags & (SURF_DRAWTURB | SURF_DRAWSKY))
 			continue;	// no lightmaps

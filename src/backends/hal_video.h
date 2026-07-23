@@ -1,7 +1,7 @@
 #ifndef BACKENDS_BRIDGE_VIDEO_H
 #define BACKENDS_BRIDGE_VIDEO_H
 
-#include "../../common/header/common.h"
+#include "../common/header/common.h"
 
 /**
  * Bridge_Video: Hardware Abstraction Layer for Makroncast Video Backend.
@@ -19,20 +19,20 @@ typedef struct {
 } vid_config_t;
 
 /* Mandatory Bridge Interface */
-qboolean Bridge_Vid_Init(void);
-void     Bridge_Vid_Shutdown(void);
+qboolean Display_Init(void);
+void     Display_Shutdown(void);
 
 /* Graphics Lifecycle */
-qboolean Bridge_Vid_InitGraphics(vid_config_t *config);
-void     Bridge_Vid_ShutdownGraphics(void);
-void     Bridge_Vid_SwapBuffers(void);
+qboolean Display_InitGraphics(vid_config_t *config);
+void     Display_ShutdownGraphics(void);
+void     Display_SwapBuffers(void);
 
 /* Capabilities */
-float    Bridge_Vid_GetRefreshRate(void);
-qboolean Bridge_Vid_GetDesktopMode(int *pwidth, int *pheight);
+float    Display_GetRefreshRate(void);
+qboolean Display_GetDesktopMode(int *pwidth, int *pheight);
 
 /* App State */
-void     Bridge_Vid_AppActivate(qboolean active);
-void     Bridge_Vid_GrabInput(qboolean grab);
+void     Display_AppActivate(qboolean active);
+void     Display_GrabInput(qboolean grab);
 
 #endif /* BACKENDS_BRIDGE_VIDEO_H */

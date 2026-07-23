@@ -24,7 +24,7 @@
  * =======================================================================
  */
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 
 // Fix Jennell Jaquays' name in the Quitscreen
 // this is 98x11 pixels, each value an index

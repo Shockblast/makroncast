@@ -9,7 +9,7 @@
 
 #include "al_common.h"
 #include "../../client/sound/header/local.h"
-#include "../../backends/bridge_sound.h"
+#include "../../backends/hal_sound.h"
 
 /* Internal state */
 static ALCdevice  *al_device = NULL;
@@ -25,7 +25,7 @@ static ALuint     al_music_buffers[MUSIC_BUFFERS];
 
 /* ----------------------------------------------------------------- */
 
-qboolean Bridge_Snd_Init(snd_info_t *info)
+qboolean SND_Init(snd_info_t *info)
 {
 	if (al_initialized) return true;
 
@@ -101,7 +101,7 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 	return true;
 }
 
-void Bridge_Snd_Shutdown(void)
+void SND_Shutdown(void)
 {
 	if (!al_initialized) return;
 
@@ -128,7 +128,7 @@ void Bridge_Snd_Shutdown(void)
 	al_initialized = false;
 }
 
-int Bridge_Snd_GetSamples(void)
+int SND_GetSamples(void)
 {
 	return 0;
 }

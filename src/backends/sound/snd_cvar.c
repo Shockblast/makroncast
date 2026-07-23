@@ -3,7 +3,7 @@
  *
  * Central registration for all sound cvars (s_* and s_music_*).
  */
-#include "client.h"
+#include "../../client/header/client.h"
 #include "../../client/sound/header/local.h"
 
 cvar_t *s_volume;

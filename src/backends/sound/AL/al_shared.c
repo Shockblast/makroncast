@@ -1,6 +1,6 @@
 #include "al_common.h"
-#include "../../backends/bridge_sound.h"
-#include "../../client/sound/header/local.h"
+#include "../../hal_sound.h"
+#include "../../../client/sound/header/local.h"
 #include "../deco/adpcm_sfx.h"
 
 int active_buffers;
@@ -161,12 +161,12 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 	s_rawend += samples;
 }
 
-void Bridge_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
+void SND_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
 {
 	AL_RawSamples(samples, rate, width, channels, data, volume);
 }
 
-void Bridge_Snd_Update(void)
+void SND_Update(void)
 {
 	alListener3f(AL_POSITION, AL_UnpackVector(listener_origin));
 
@@ -179,11 +179,11 @@ void Bridge_Snd_Update(void)
 	AL_Platform_Update();
 }
 
-void Bridge_Snd_Paint(void *buffer, int samples)
+void SND_Paint(void *buffer, int samples)
 {
 }
 
-void Bridge_Snd_Submit(void)
+void SND_Submit(void)
 {
 }
 

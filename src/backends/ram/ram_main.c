@@ -6,8 +6,8 @@
 
 /*
  * MEM_KB / MEM_MB used to live in ramcast/types.h; after the multiplatform
- * refactor they are private to makroncast's bridge_ram.h. We don't include
- * bridge_ram.h here (would conflict with ramcast.h on mem_island_t etc.),
+ * refactor they are private to makroncast's hal_ram.h. We don't include
+ * hal_ram.h here (would conflict with ramcast.h on mem_island_t etc.),
  * so define them locally with #ifndef guards.
  */
 #ifndef MEM_KB
@@ -20,7 +20,7 @@
 /*
  * RAM backend — shared island definitions and unified init.
  * This file is compiled WITHOUT the -include common.h override
- * (see objs.mk) to avoid conflicts between bridge_ram.h and ramcast.h.
+ * (see objs.mk) to avoid conflicts between hal_ram.h and ramcast.h.
  */
 
 /* Global memory islands (declared extern in memory.h) */
@@ -28,10 +28,10 @@ mem_island_t globals_island = NULL;
 mem_island_t hunk_island    = NULL;
 
 /*
- *  Bridge_RAM_InitIslands
+ *  MEM_InitIslands
  *
  *  Creates the three standard memory islands based on total physical RAM.
- *  Platform code must call Bridge_RAM_Init / Bridge_RAM_SetStackSafetyMargin
+ *  Platform code must call MEM_Init / MEM_SetStackSafetyMargin
  *  before this.
  *
  *  RAM distribution tiers:
@@ -50,7 +50,7 @@ mem_island_t hunk_island    = NULL;
  *
  *  Returns 0 on success, -1 on failure.
  */
-int Bridge_RAM_InitIslands(size_t total_ram)
+int MEM_InitIslands(size_t total_ram)
 {
 	size_t globals_size, heap_size, hunk_size;
 

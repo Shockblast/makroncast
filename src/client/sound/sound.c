@@ -28,10 +28,10 @@
  * =======================================================================
  */
 
-#include "local.h"
+#include "header/local.h"
 #include "../header/client.h"
-#include "../backends/sound/deco/vorbis.h"
-#include "../backends/sound/music/music_main.h"
+#include "../../backends/sound/deco/vorbis.h"
+#include "../../backends/sound/music/music_main.h"
 
 /* During registration it is possible to have more sounds
    than could actually be referenced during gameplay,

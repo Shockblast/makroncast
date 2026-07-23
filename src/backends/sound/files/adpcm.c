@@ -4,8 +4,8 @@
  * Native ADPCM loader for Dreamcast.
  */
 
-#include "client.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/header/client.h"
+#include "../../../client/sound/header/local.h"
 
 //#define ADPCM_RATE 22050
 #define ADPCM_RATE 11025

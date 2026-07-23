@@ -29,7 +29,7 @@
 #include <ctype.h>
 
 #include "header/common.h"
-#include "../backends/bridge_ram.h"
+#include "../backends/hal_ram.h"
 
 #define CMD_BUF_SIZE 8192
 

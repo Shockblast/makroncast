@@ -148,11 +148,11 @@ main(int argc, char **argv)
 #define PC_RAM_MB 512
 #endif
 
-	Bridge_RAM_Init(MEM_MB(PC_RAM_MB));
+	MEM_Init(MEM_MB(PC_RAM_MB));
 	size_t total_ram = MEM_MB(PC_RAM_MB);
 	Sys_DebugPrintf("Memory: PC native - pool=%lu MB, islands sized for PC\n", (unsigned long)PC_RAM_MB);
 
-	if (Bridge_RAM_InitIslands(total_ram) != 0) {
+	if (MEM_InitIslands(total_ram) != 0) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}

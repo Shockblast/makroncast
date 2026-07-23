@@ -6,7 +6,7 @@
 #include <AL/alc.h>
 
 #define STB_VORBIS_HEADER_ONLY
-#include "stb_vorbis.h"
+#include "../deco/stb_vorbis.h"
 
 /* No QAL abstraction needed — OpenAL linked directly on both platforms */
 

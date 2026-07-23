@@ -26,7 +26,7 @@
 
 #include "header/local.h"
 #include "../../../common/header/metrics.h"
-#include "../../../backends/bridge_gfx.h"
+#include "../../../backends/hal_gfx.h"
 
 
 #define NUM_BEAM_SEGS 6
@@ -1523,7 +1523,7 @@ RI_Shutdown(void)
 	R_FreeGLBuffer();
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
-	Bridge_GFX_Shutdown();
+	GFX_Shutdown();
 }
 
 extern void RI_CaptureFrame(void);
@@ -1531,7 +1531,7 @@ extern void R_DrawRetroFrame(void);
 
 void RI_BeginFrame(float camera_separation)
 {
-	Bridge_GFX_BeginFrame();
+	GFX_BeginFrame();
 	gl_state.camera_separation = camera_separation;
 
 	// Clear the entire window (including black bars)
@@ -1804,17 +1804,17 @@ int RI_PrepareForWindow(void)
 
 int RI_InitContext(void* win)
 {
-	return Bridge_GFX_Init();
+	return GFX_Init();
 }
 
 void RI_GetDrawableSize(int *width, int *height)
 {
-	Bridge_GFX_GetDrawableSize(width, height);
+	GFX_GetDrawableSize(width, height);
 }
 
 void RI_ShutdownContext(void)
 {
-	Bridge_GFX_Shutdown();
+	GFX_Shutdown();
 }
 
 qboolean RI_IsVSyncActive(void)
@@ -1825,7 +1825,7 @@ qboolean RI_IsVSyncActive(void)
 void RI_EndFrame(void)
 {
 	R_ApplyGLBuffer();
-	Bridge_GFX_EndFrame();
+	GFX_EndFrame();
 }
 
 int RI_GetFrameworkVersion(void)

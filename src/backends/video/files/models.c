@@ -24,7 +24,7 @@
  * =======================================================================
  */
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 #include "../../../common/header/memory.h"
 
 /*
@@ -484,28 +484,28 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
     const byte *mod_base, const lump_t *l, findimage_t find_image,
     struct image_s *notexture, int extra)
 {
-	Yamagi_Mod_LoadTexinfo(name, texinfo, numtexinfo, mod_base, l,
-		find_image, notexture, extra);
+	int count = l->filelen / sizeof(mtexinfo_t);
 
-	int count = *numtexinfo;
+	if (l->filelen % sizeof(mtexinfo_t))
+		Com_Error(ERR_DROP, "%s: funny lump size in %s", __func__, name);
+
+	*texinfo = Hunk_Alloc(l->filelen);
+	*numtexinfo = count;
+	memcpy(*texinfo, mod_base + l->fileofs, l->filelen);
+
 	mtexinfo_t *base = *texinfo;
 
 	/* Validate next pointers and recompute numframes */
 	for (int i = 0; i < count; i++)
 	{
-		ptrdiff_t off = base[i].next ? (mtexinfo_t *)base[i].next - base : 0;
+		ptrdiff_t off = base[i].next ? base[i].next - base : 0;
 		if (off < 0 || off >= count)
-		{
 			base[i].next = NULL;
-		}
 
-		/* Recompute numframes for this entry */
 		base[i].numframes = 1;
 		mtexinfo_t *step;
 		for (step = base[i].next; step && step != &base[i]; step = step->next)
-		{
 			base[i].numframes++;
-		}
 	}
 }
 
@@ -670,34 +670,6 @@ Mod_PointInLeaf(const vec3_t p, mnode_t *node)
 	}
 
 	return NULL; /* never reached */
-}
-Yamagi_Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
-    const byte *mod_base, const lump_t *l, findimage_t find_image,
-    struct image_s *notexture, int extra)
-{
-	Yamagi_Mod_LoadTexinfo(name, texinfo, numtexinfo, mod_base, l,
-		find_image, notexture, extra);
-
-	int count = *numtexinfo;
-	mtexinfo_t *base = *texinfo;
-
-	/* Validate next pointers and recompute numframes */
-	for (int i = 0; i < count; i++)
-	{
-		ptrdiff_t off = base[i].next ? (mtexinfo_t *)base[i].next - base : 0;
-		if (off < 0 || off >= count)
-		{
-			base[i].next = NULL;
-		}
-
-		/* Recompute numframes for this entry */
-		base[i].numframes = 1;
-		mtexinfo_t *step;
-		for (step = base[i].next; step && step != &base[i]; step = step->next)
-		{
-			base[i].numframes++;
-		}
-	}
 }
 
 

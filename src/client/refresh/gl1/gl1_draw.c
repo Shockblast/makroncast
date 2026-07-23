@@ -366,9 +366,9 @@ RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	// Makroncast: Cinematic Direct-to-Screen Bypass
 	// We skip the Retro Upscaler and draw the cinematic directly scaled to the physical window bounds,
 	// while retaining exact internal aspect-ratio proportionality (Pillarbox/Letterbox).
-	extern void Bridge_GFX_GetPhysicalSize(int *width, int *height);
+	extern void GFX_GetPhysicalSize(int *width, int *height);
 	int win_w = 640, win_h = 480;
-	Bridge_GFX_GetPhysicalSize(&win_w, &win_h);
+	GFX_GetPhysicalSize(&win_w, &win_h);
 
 	float target_aspect = (float)viddef.width / (float)viddef.height;
 	float win_aspect = (float)win_w / (float)win_h;

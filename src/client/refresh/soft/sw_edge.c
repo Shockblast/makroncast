@@ -944,7 +944,7 @@ D_TurbulentSurf(surf_t *s)
 		VectorCopy (base_vpn, vpn);
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
-		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
+		CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }
@@ -1034,7 +1034,7 @@ D_SolidSurf (entity_t *currententity, surf_t *s)
 		VectorCopy (base_vpn, vpn);
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
-		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
+		CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }

@@ -16,10 +16,10 @@
 #ifdef PLATFORM_DC
 #include <kos.h>
 #endif
-#include "client.h"
+#include "../../../client/header/client.h"
 #include "../../../client/input/header/input.h"
-#include "metrics.h"
-#include "ref.h"
+#include "../../../common/header/metrics.h"
+#include "../../../client/vid/header/ref.h"
 
 // SCR_PlayRoq is now implemented in cl_roq.c
 
@@ -400,7 +400,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 	/*
 	 * SH-4 Store Queue staging buffer.
-	 * Bridge_RAM_CopySQ writes 32 bytes at a time via the SQ,
+	 * MEM_CopySQ writes 32 bytes at a time via the SQ,
 	 * parallelizing the SDRAM write with the next iteration's
 	 * bit-stream work. Must be 32-byte aligned for the SQ
 	 * requirements check in Mem_CopySQ (ramcast/src/core.c).
@@ -433,7 +433,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		 *
 		 * compressed_buffer is 8-byte aligned by ramcast, so input
 		 * (which starts at +4) is 4-byte aligned — safe for 32-bit
-		 * reads on SH-4. Bridge_RAM_CopySQ's underlying ramcast
+		 * reads on SH-4. MEM_CopySQ's underlying ramcast
 		 * uses QACR-based SQ writes, but the bitstream is a regular
 		 * cached read here.
 		 */
@@ -459,12 +459,12 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 		if (MEM_LIKELY(nodenum < 256)) {
 			/* Switch to next tree and prefetch its LUT as early as possible to hide memory latency */
 			unsigned short *next_lut = cin.huff_lut1 + (nodenum << 8);
-			Bridge_CPU_Prefetch(next_lut);
+			CPU_Prefetch(next_lut);
 
 			/* Fast path: symbol decoded in <= 8 bits. Stage into sq_buf and SQ-flush on full. */
 			sq_buf[sq_idx++] = (uint8_t)nodenum;
 			if (MEM_UNLIKELY(sq_idx == 32)) {
-				Bridge_RAM_CopySQ(out_p, sq_buf, 32);
+				MEM_CopySQ(out_p, sq_buf, 32);
 				out_p += 32;
 				sq_idx = 0;
 			}
@@ -496,7 +496,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 			sq_buf[sq_idx++] = (uint8_t)nodenum;
 			if (MEM_UNLIKELY(sq_idx == 32)) {
-				Bridge_RAM_CopySQ(out_p, sq_buf, 32);
+				MEM_CopySQ(out_p, sq_buf, 32);
 				out_p += 32;
 				sq_idx = 0;
 			}
@@ -505,7 +505,7 @@ Huff1Decompress(cblock_t in, byte *out_buffer, int max_out)
 
 			prev_sym = nodenum;
 			lut = cin.huff_lut1 + (prev_sym << 8);
-			Bridge_CPU_Prefetch(lut);
+			CPU_Prefetch(lut);
 		}
 	}
 
@@ -1019,7 +1019,7 @@ SCR_PlayCinematic(char *arg)
 	 * Use Hunk for CIN buffers. Optimized for 320x240 @ 8-bit.
 	 * Total allocation reduction: ~1 MB saved by removing RoQ buffers from here.
 	 *
-	 * Item 4: Buffers must be 32-byte aligned so that Bridge_RAM_CopySQ
+	 * Item 4: Buffers must be 32-byte aligned so that MEM_CopySQ
 	 * (Store Queue write) can use them as a destination. ramcast only
 	 * guarantees 8-byte alignment, so we over-allocate by 32 bytes and
 	 * bump the returned pointer up to the next 32-byte boundary. The

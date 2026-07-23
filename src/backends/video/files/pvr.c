@@ -8,7 +8,7 @@
  * path since VQ data is not raw pixel data.
  */
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 
 #ifdef PLATFORM_DC
 

@@ -1,12 +1,13 @@
-#include "../bridge_fs.h"
+#include "../../common/header/common.h"
+#include "../hal_fs.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdint.h>
 
 /*
- * Bridge_FS_FOpen (Dreamcast Native VFS)
+ * IO_FOpen (Dreamcast Native VFS)
  */
-FILE *Bridge_FS_FOpen(const char *path, const char *mode)
+FILE *IO_FOpen(const char *path, const char *mode)
 {
 	char safe_path[1024];
 	
@@ -45,9 +46,9 @@ FILE *Bridge_FS_FOpen(const char *path, const char *mode)
 }
 
 /*
- * Bridge_FS_FRead (Dreamcast Native VFS)
+ * IO_FRead (Dreamcast Native VFS)
  */
-size_t Bridge_FS_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
+size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
 	if (!stream || size == 0 || nmemb == 0)
 	{
@@ -67,9 +68,9 @@ size_t Bridge_FS_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 }
 
 /*
- * Bridge_FS_FSeek (Dreamcast Native VFS)
+ * IO_FSeek (Dreamcast Native VFS)
  */
-int Bridge_FS_FSeek(FILE *stream, long offset, int whence)
+int IO_FSeek(FILE *stream, long offset, int whence)
 {
 	if (!stream)
 	{
@@ -93,9 +94,9 @@ int Bridge_FS_FSeek(FILE *stream, long offset, int whence)
 }
 
 /*
- * Bridge_FS_FTell (Dreamcast Native VFS)
+ * IO_FTell (Dreamcast Native VFS)
  */
-long Bridge_FS_FTell(FILE *stream)
+long IO_FTell(FILE *stream)
 {
 	if (!stream)
 	{
@@ -108,9 +109,9 @@ long Bridge_FS_FTell(FILE *stream)
 }
 
 /*
- * Bridge_FS_FClose (Dreamcast Native VFS)
+ * IO_FClose (Dreamcast Native VFS)
  */
-int Bridge_FS_FClose(FILE *stream)
+int IO_FClose(FILE *stream)
 {
 	if (!stream)
 	{
@@ -127,5 +128,5 @@ int Bridge_FS_FClose(FILE *stream)
  */
 FILE *Q_fopen(const char *file, const char *mode)
 {
-	return Bridge_FS_FOpen(file, mode);
+	return IO_FOpen(file, mode);
 }

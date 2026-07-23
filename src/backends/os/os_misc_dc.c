@@ -24,6 +24,7 @@
  * =======================================================================
  */
 
+#include "../../common/header/common.h"
 #include <kos.h>
 #include <stdio.h>
 #include <string.h>

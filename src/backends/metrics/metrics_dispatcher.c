@@ -9,17 +9,14 @@
  * No #ifdef ENABLE_METRICS inside the functions -- the whole file
  * is debug-only.
  *
- * NOTE on includes: the forced include in Makefile:37 brings in common.h
- * (and transitively metrics.h). We do NOT include "header/common.h" here
- * because the path breaks when located under backends/metrics/.
- *
  * KEEP IN SYNC:
  *   - cvars_stub.c::Metrics_CvarsInit   <- registers cvars of each bridge
- *   - backends/ram/metrics_ram.c        <- defines Bridge_RAM_PublishMetrics
- *   - backends/video/metrics_vram.c     <- event-driven, no Bridge_VRAM_PublishMetrics
+ *   - backends/ram/metrics_ram.c        <- defines MEM_PublishMetrics
+ *   - backends/video/metrics_vram.c     <- event-driven, no VRAM_PublishMetrics
  *   - Any future metrics_*.c              <- must appear here AND in cvars_stub.c
  */
 
+#include "../../common/header/common.h"
 #include "metrics_common.h"
 
 /* Distributed bridges that publish metrics per-frame.
@@ -29,17 +26,17 @@
  *
  * NOTE: as of PLAN_VRAM_TRACKING, the VRAM bridge is event-driven
  * (publishes via PushAllGauges() from Account/Disaccount/etc.) and does
- * NOT need a per-frame publisher. The Bridge_VRAM_PublishMetrics weak
+ * NOT need a per-frame publisher. The VRAM_PublishMetrics weak
  * stub that Plan 1 left in place was removed by PLAN_VRAM_TRACKING
  * as a retroactive cleanup (no legacy code).
  */
-__attribute__((weak)) void Bridge_RAM_PublishMetrics(void);   /* metrics_ram.c */
-/* __attribute__((weak)) void Bridge_Sound_PublishMetrics(void); */  /* future */
+__attribute__((weak)) void MEM_PublishMetrics(void);   /* metrics_ram.c */
+/* __attribute__((weak)) void SNDMetrics_PublishMetrics(void); */  /* future */
 /* __attribute__((weak)) void Bridge_KOS_PublishMetrics(void); */    /* future */
 
 void Metrics_DispatchAll(void) {
-	if (Bridge_RAM_PublishMetrics)  Bridge_RAM_PublishMetrics();
-	/* if (Bridge_Sound_PublishMetrics) Bridge_Sound_PublishMetrics(); */
+	if (MEM_PublishMetrics)  MEM_PublishMetrics();
+	/* if (SNDMetrics_PublishMetrics) SNDMetrics_PublishMetrics(); */
 	/* if (Bridge_KOS_PublishMetrics) Bridge_KOS_PublishMetrics(); */
 }
 

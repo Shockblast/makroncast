@@ -1,5 +1,5 @@
 /*
- * Makroncast - ogg_null.c
+ * Makroncast - music_null.c
  *
  * Null OGG music backend. Compiled when WITH_SOUND=no.
  *
@@ -9,7 +9,8 @@
  * happy.
  */
 
-#include "vorbis.h"
+#include "../../../common/header/common.h"
+#include "../deco/vorbis.h"
 #include "../../client/sound/header/local.h"
 
 void OGG_Init(void) {}

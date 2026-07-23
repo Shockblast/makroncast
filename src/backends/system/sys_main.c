@@ -1,4 +1,5 @@
-#include "../bridge_system.h"
+#include "../../common/header/common.h"
+#include "../hal_system.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -8,7 +9,7 @@
  */
 void Sys_Init(void)
 {
-	Bridge_Sys_Init();
+	OS_Init();
 }
 
 /*
@@ -16,7 +17,7 @@ void Sys_Init(void)
  */
 int Sys_Milliseconds(void)
 {
-	return Bridge_Sys_Milliseconds();
+	return OS_Milliseconds();
 }
 
 /*
@@ -26,7 +27,7 @@ void Sys_DebugPrintf(const char *fmt, ...)
 {
 	va_list args;
 	va_start(args, fmt);
-	Bridge_Sys_DebugPrintf(fmt, args);
+	OS_DebugPrintf(fmt, args);
 	va_end(args);
 }
 
@@ -42,7 +43,7 @@ void Sys_Error(const char *error, ...)
 	vsnprintf(string, 1024, error, argptr);
 	va_end(argptr);
 
-	Bridge_Sys_Error(string);
+	OS_Error(string);
 	abort();
 }
 
@@ -51,7 +52,7 @@ void Sys_Error(const char *error, ...)
  */
 void Sys_Quit(void)
 {
-	Bridge_Sys_Quit();
+	OS_Quit();
 	exit(0);
 }
 
@@ -60,7 +61,7 @@ void Sys_Quit(void)
  */
 void Sys_Reboot(void)
 {
-	Bridge_Sys_Reboot();
+	OS_Reboot();
 }
 
 /*

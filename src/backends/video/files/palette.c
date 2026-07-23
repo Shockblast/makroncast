@@ -7,8 +7,8 @@
  * Handles gamma Correction and conversion into ARGB1555/RGB565 formats.
  */
 
-#include "r_shared.h"
-#include "client.h"
+#include "../../../client/refresh/r_shared.h"
+#include "../../../client/header/client.h"
 
 /* Actual memory allocation for the palettes */
 
@@ -239,7 +239,7 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
  * Palette_Sync16
  * Synchronizes the 16-bit LUTs with the current pal_current_rgba.
  */
-#include "../../bridge_gfx.h"
+#include "../../hal_gfx.h"
 
 void Palette_Sync16(void)
 {
@@ -247,7 +247,7 @@ void Palette_Sync16(void)
 	Palette_BuildARGB1555();
 	
 	/* Notify hardware of the new 32-bit palette */
-	Bridge_GFX_SetPalette(pal_current_rgba);
+	GFX_SetPalette(pal_current_rgba);
 }
 
 /**

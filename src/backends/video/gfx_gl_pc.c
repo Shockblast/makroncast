@@ -1,5 +1,5 @@
-#include "../bridge_gfx.h"
-#include "../bridge_video.h"
+#include "../hal_gfx.h"
+#include "../hal_video.h"
 #include "../../common/header/common.h"
 #include "../../client/vid/header/vid.h"
 #include <SDL2/SDL.h>
@@ -10,7 +10,7 @@
  * PC OpenGL implementation of the GFX Bridge 
  */
 
-qboolean Bridge_GFX_Init(void) {
+qboolean GFX_Init(void) {
 	Sys_DebugPrintf("GFX: Initializing OpenGL PC Backend...\n");
 	return true;
 }
@@ -19,14 +19,14 @@ static qboolean retro_tex_init = false;
 extern void qGL_ClearTextureMap(void);
 static void Bridge_SetGL2D(void);
 
-void Bridge_GFX_BeginFrame(void) {
+void GFX_BeginFrame(void) {
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 qboolean r_skip_upscaler_this_frame = false;
 
-void Bridge_GFX_EndFrame(void) {
+void GFX_EndFrame(void) {
 	/* MAKRONCAST RETRO UPSCALING (PC ONLY) */
 	int win_w, win_h;
 	extern SDL_Window* window;
@@ -158,7 +158,7 @@ void Bridge_GFX_EndFrame(void) {
 	SDL_GL_SwapWindow(window);
 }
 
-void Bridge_GFX_GetDrawableSize(int *width, int *height) {
+void GFX_GetDrawableSize(int *width, int *height) {
 	extern int target_w, target_h;
 	extern SDL_Window* window;
 	int win_w = 640, win_h = 480;
@@ -176,7 +176,7 @@ void Bridge_GFX_GetDrawableSize(int *width, int *height) {
 	}
 }
 
-void Bridge_GFX_GetPhysicalSize(int *w, int *h) {
+void GFX_GetPhysicalSize(int *w, int *h) {
 	extern SDL_Window* window;
 	if (window) {
 		SDL_GL_GetDrawableSize(window, w, h);
@@ -186,13 +186,13 @@ void Bridge_GFX_GetPhysicalSize(int *w, int *h) {
 	}
 }
 
-void Bridge_GFX_Shutdown(void) {
+void GFX_Shutdown(void) {
 	retro_tex_init = false;
 	qGL_ClearTextureMap();
 	Sys_DebugPrintf("GFX: Shutting down PC OpenGL Backend.\n");
 }
 
-void Bridge_GFX_SetBlend(gfx_blend_t mode) {
+void GFX_SetBlend(gfx_blend_t mode) {
 	switch (mode) {
 		case GFX_BLEND_NONE:
 			glDisable(GL_BLEND);
@@ -217,7 +217,7 @@ void Bridge_GFX_SetBlend(gfx_blend_t mode) {
 	}
 }
 
-void Bridge_GFX_SetCull(gfx_cull_t mode) {
+void GFX_SetCull(gfx_cull_t mode) {
 	if (mode == GFX_CULL_NONE) {
 		glDisable(GL_CULL_FACE);
 	} else {
@@ -226,12 +226,12 @@ void Bridge_GFX_SetCull(gfx_cull_t mode) {
 	}
 }
 
-void Bridge_GFX_SetDepth(qboolean test, qboolean write) {
+void GFX_SetDepth(qboolean test, qboolean write) {
 	if (test) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
 	glDepthMask(write ? GL_TRUE : GL_FALSE);
 }
 
-void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
+void GFX_SetScissor(int x, int y, int w, int h) {
 	if (w > 0 && h > 0) {
 		glEnable(GL_SCISSOR_TEST);
 		glScissor(x, y, w, h);
@@ -240,10 +240,10 @@ void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
 	}
 }
 
-#include "../bridge_ram.h"
+#include "../hal_ram.h"
 extern uint16_t *pal_rgb565;
 
-gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
+gfx_tex_handle_t GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
 	static GLuint sw_tex = 0;
 	static uint16_t *sw_rgb_buffer = NULL;
 
@@ -257,7 +257,7 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 		glBindTexture(GL_TEXTURE_2D, sw_tex);
 		
 		/* Use ramcast optimized conversion */
-		Bridge_RAM_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
+		MEM_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
 		
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, sw_rgb_buffer);
 		
@@ -284,16 +284,16 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 	return (gfx_tex_handle_t)tex;
 }
 
-void Bridge_GFX_Tex_Bind(gfx_tex_handle_t tex) {
+void GFX_Tex_Bind(gfx_tex_handle_t tex) {
 	glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
 }
 
-void Bridge_GFX_Tex_Free(gfx_tex_handle_t tex) {
+void GFX_Tex_Free(gfx_tex_handle_t tex) {
 	GLuint gl_tex = (GLuint)tex;
 	glDeleteTextures(1, &gl_tex);
 }
 
-void Bridge_GFX_BeginScene(void) {
+void GFX_BeginScene(void) {
 	/* 
 	 * For Software Renderer support on PC: 
 	 * We don't necessarily clear here if the software renderer 
@@ -302,14 +302,14 @@ void Bridge_GFX_BeginScene(void) {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Bridge_GFX_SetPalette(const uint32_t *pal256) {
+void GFX_SetPalette(const uint32_t *pal256) {
 	/* 
 	 * On PC, we mostly use this to update internal caches 
 	 * or if we had a palette-based shader.
 	 */
 }
 
-void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
+void GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
 	int win_w, win_h;
 	extern SDL_Window* window;
 
@@ -358,25 +358,25 @@ void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float
 	glEnable(GL_DEPTH_TEST);
 }
 
-void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
+void *GFX_InitSoftwareBuffer(int width, int height) {
 	/* On PC, the software renderer uses its own RAM buffers normally */
 	return NULL; 
 }
 
-void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
+void GFX_ShutdownSoftwareBuffer(void *buffer) {
 	/* No-op on PC */
 }
 
-void Bridge_GFX_DrawWorld(void *world_data) {
+void GFX_DrawWorld(void *world_data) {
 	/* To be implemented by the specific renderer call */
 }
 
-void Bridge_GFX_DrawEntity(void *ent_data) {
+void GFX_DrawEntity(void *ent_data) {
 	/* To be implemented by the specific renderer call */
 }
 
-void Bridge_GFX_EndScene(void) {
-	/* On PC, the software renderer calls Bridge_GFX_EndScene after drawing the 2D quad,
+void GFX_EndScene(void) {
+	/* On PC, the software renderer calls GFX_EndScene after drawing the 2D quad,
 	 * so we swap the buffers here to display it. */
 	extern SDL_Window* window;
 	if (window) {

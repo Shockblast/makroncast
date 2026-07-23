@@ -1,4 +1,4 @@
-#include "../bridge_gfx.h"
+#include "../hal_gfx.h"
 #include <dc/pvr.h>
 #include <GL/gl.h>
 #include <GL/glu.h>
@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include "../bridge_ram.h"
+#include "../hal_ram.h"
 
 /* Hold the video state (from Yamagi Quake II) */
 typedef struct {
@@ -45,7 +45,7 @@ static qboolean pvr_tex_is_vram = false;
 
 /* ── VRAM Pre-Reservation (two-phase init) ── */
 
-void *Bridge_GFX_ReserveVRAM(size_t size) {
+void *GFX_ReserveVRAM(size_t size) {
 #ifdef PLATFORM_DC
 	if (!g_reserved_vram) {
 		g_reserved_vram = pvr_mem_malloc(size);
@@ -56,7 +56,7 @@ void *Bridge_GFX_ReserveVRAM(size_t size) {
 	return g_reserved_vram;
 }
 
-void Bridge_GFX_ReleaseVRAM(void) {
+void GFX_ReleaseVRAM(void) {
 #ifdef PLATFORM_DC
 	if (g_reserved_vram) {
 		pvr_mem_free(g_reserved_vram);
@@ -66,11 +66,11 @@ void Bridge_GFX_ReleaseVRAM(void) {
 #endif
 }
 
-void *Bridge_GFX_GetReservedVRAM(void) {
+void *GFX_GetReservedVRAM(void) {
 	return g_reserved_vram;
 }
 
-void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
+void *GFX_InitSoftwareBuffer(int width, int height) {
 	pvr_tex_w = 512;
 	pvr_tex_h = 256;
 	
@@ -85,7 +85,7 @@ void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
 	pvr_tex_is_vram = false;
 	
 	// Try pre-reserved VRAM first (two-phase init), fallback to malloc
-	pvr_tex_ptr = Bridge_GFX_GetReservedVRAM();
+	pvr_tex_ptr = GFX_GetReservedVRAM();
 	if (pvr_tex_ptr) {
 		// Take ownership
 		g_reserved_vram = NULL;
@@ -97,7 +97,7 @@ void *Bridge_GFX_InitSoftwareBuffer(int width, int height) {
 	return pvr_tex_ptr;
 }
 
-void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
+void GFX_ShutdownSoftwareBuffer(void *buffer) {
 	if (pvr_tex_ptr) {
 		if (pvr_tex_is_vram) {
 			pvr_mem_free(pvr_tex_ptr);
@@ -109,7 +109,7 @@ void Bridge_GFX_ShutdownSoftwareBuffer(void *buffer) {
 	}
 }
 
-qboolean Bridge_GFX_Init(void) {
+qboolean GFX_Init(void) {
 	Sys_DebugPrintf("GFX: Initializing Dreamcast GLDC Backend...\n");
 	
 	// GLdc is already initialized and configured by SDL_GL_CreateContext
@@ -120,30 +120,30 @@ qboolean Bridge_GFX_Init(void) {
 	return true;
 }
 
-void Bridge_GFX_Shutdown(void) {
+void GFX_Shutdown(void) {
 	Sys_DebugPrintf("GFX: Shutting down GLDC Backend.\n");
 	gl_initialized = false;
 	// glKosShutdown is handled by SDL_GL_DeleteContext in vid_sdl_dc.c.
 	// Calling it here would double-shutdown the PVR driver.
 }
 
-void Bridge_GFX_BeginFrame(void) {
+void GFX_BeginFrame(void) {
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Bridge_GFX_EndFrame(void) {
+void GFX_EndFrame(void) {
 	extern void R_ApplyGLBuffer(void);
 	R_ApplyGLBuffer(); // Ensure all 2D/UI elements are drawn before swapping
 	glKosSwapBuffers();
 }
 
-void Bridge_GFX_GetDrawableSize(int *width, int *height) {
+void GFX_GetDrawableSize(int *width, int *height) {
 	*width = viddef.width;
 	*height = viddef.height;
 }
 
-void Bridge_GFX_SetBlend(gfx_blend_t mode) {
+void GFX_SetBlend(gfx_blend_t mode) {
 	switch (mode) {
 		case GFX_BLEND_NONE:
 			glDisable(GL_BLEND);
@@ -168,7 +168,7 @@ void Bridge_GFX_SetBlend(gfx_blend_t mode) {
 	}
 }
 
-void Bridge_GFX_SetCull(gfx_cull_t mode) {
+void GFX_SetCull(gfx_cull_t mode) {
 	if (mode == GFX_CULL_NONE) {
 		glDisable(GL_CULL_FACE);
 	} else {
@@ -177,12 +177,12 @@ void Bridge_GFX_SetCull(gfx_cull_t mode) {
 	}
 }
 
-void Bridge_GFX_SetDepth(qboolean test, qboolean write) {
+void GFX_SetDepth(qboolean test, qboolean write) {
 	if (test) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
 	glDepthMask(write ? GL_TRUE : GL_FALSE);
 }
 
-void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
+void GFX_SetScissor(int x, int y, int w, int h) {
 	if (w > 0 && h > 0) {
 		glEnable(GL_SCISSOR_TEST);
 		glScissor(x, y, w, h);
@@ -191,7 +191,7 @@ void Bridge_GFX_SetScissor(int x, int y, int w, int h) {
 	}
 }
 
-gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
+gfx_tex_handle_t GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
 	static GLuint sw_tex = 0;
 
 	if (bytes_per_pixel == 1) {
@@ -200,7 +200,7 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 
 		glBindTexture(GL_TEXTURE_2D, sw_tex);
 		
-		Bridge_RAM_Upload8to16(pvr_tex_ptr, data, w, h, pvr_tex_w, pal_rgb565);
+		MEM_Upload8to16(pvr_tex_ptr, data, w, h, pvr_tex_w, pal_rgb565);
 		
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pvr_tex_ptr);
 		
@@ -214,25 +214,25 @@ gfx_tex_handle_t Bridge_GFX_Tex_Upload(void *data, int w, int h, int bytes_per_p
 	return 0;
 }
 
-void Bridge_GFX_Tex_Bind(gfx_tex_handle_t tex) {
+void GFX_Tex_Bind(gfx_tex_handle_t tex) {
 	glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
 }
 
-void Bridge_GFX_Tex_Free(gfx_tex_handle_t tex) {
+void GFX_Tex_Free(gfx_tex_handle_t tex) {
 	GLuint gl_tex = (GLuint)tex;
 	glDeleteTextures(1, &gl_tex);
 }
 
-void Bridge_GFX_BeginScene(void) {
+void GFX_BeginScene(void) {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Bridge_GFX_EndScene(void) {
+void GFX_EndScene(void) {
 	/* GLdc optimized swap */
 	glKosSwapBuffers();
 }
 
-void Bridge_GFX_SetPalette(const uint32_t *pal256) {
+void GFX_SetPalette(const uint32_t *pal256) {
 	/* 
 	 * Update the hardware shared palette bank 0.
 	 * GLdc handles the PVR palette RAM upload via glColorTableEXT.
@@ -245,7 +245,7 @@ void Bridge_GFX_SetPalette(const uint32_t *pal256) {
 	glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_8_KOS, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal256);
 }
 
-void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
+void GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
 	/* Standard GL 2D Projection for GLDC */
 	glDisable(GL_DEPTH_TEST);
 	glMatrixMode(GL_PROJECTION);
@@ -271,10 +271,10 @@ void Bridge_GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float
 	glEnable(GL_DEPTH_TEST);
 }
 
-void Bridge_GFX_DrawWorld(void *world_data) {
+void GFX_DrawWorld(void *world_data) {
 	/* Native SH-4 vertex transformation goes here */
 }
 
-void Bridge_GFX_DrawEntity(void *ent_data) {
+void GFX_DrawEntity(void *ent_data) {
 	/* Model rendering using GLDC */
 }

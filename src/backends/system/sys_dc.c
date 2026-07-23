@@ -24,7 +24,7 @@
  * =======================================================================
  */
 
-#include "../bridge_system.h"
+#include "../hal_system.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -33,7 +33,7 @@
 #include <dirent.h>
 #include <arch/arch.h>
 #include <arch/timer.h>
-#include "../bridge_ram.h"
+#include "../hal_ram.h"
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 #include "../../common/header/memory.h"
@@ -65,7 +65,7 @@ extern FILE *logfile;
 // Global frame time
 int sys_frame_time;
 
-void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
+void OS_DebugPrintf(const char *fmt, va_list args) {
 #ifdef DC_DEBUG
 	/* Format to static buffer and write to fd 1 directly.
 	   Avoids printf/vprintf (which triggers __sinit → malloc → crash
@@ -76,7 +76,7 @@ void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
 #endif
 }
 
-void Bridge_Sys_Reboot(void)
+void OS_Reboot(void)
 {
 	CL_Shutdown();
 	Qcommon_Shutdown();
@@ -84,7 +84,7 @@ void Bridge_Sys_Reboot(void)
 	arch_reboot();
 }
 
-void Bridge_Sys_Error(const char *error_msg)
+void OS_Error(const char *error_msg)
 {
 	/* Use write(1,...) — safe at any init stage, no malloc. */
 	write(1, "\n\n*** FATAL ENGINE ERROR ***\n", 29);
@@ -98,7 +98,7 @@ void Bridge_Sys_Error(const char *error_msg)
 	}
 }
 
-void Bridge_Sys_Quit(void)
+void OS_Quit(void)
 {
 	CL_Shutdown();
 
@@ -116,15 +116,15 @@ void Bridge_Sys_Quit(void)
 
 static void Mem_DumpMap_f(void)
 {
-	Bridge_RAM_DumpMap();
+	MEM_DumpMap();
 }
 
 static void Mem_Stats_f(void)
 {
-	Bridge_RAM_Stats();
+	MEM_Stats();
 }
 
-void Bridge_Sys_Init(void)
+void OS_Init(void)
 {
 	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
 
@@ -132,12 +132,12 @@ void Bridge_Sys_Init(void)
 	Sys_SetupFPU();
 	
 	// Redirect ramcast logs to Com_Printf and add command
-	Bridge_RAM_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
+	MEM_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
 
-	Cmd_AddCommand("reboot", Bridge_Sys_Reboot);
+	Cmd_AddCommand("reboot", OS_Reboot);
 
 	// Maple devices initialization
 	// IN_Init(); // Removed: Handled by client/input/maple.c 
@@ -169,7 +169,7 @@ long long Sys_Microseconds(void)
 	return (long long)timer_us_gettime64();
 }
 
-int Bridge_Sys_Milliseconds(void)
+int OS_Milliseconds(void)
 {
 	return (int)timer_ms_gettime64();
 }

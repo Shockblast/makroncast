@@ -38,8 +38,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../../../../common/header/metrics.h"
 #include "../../../../common/header/memory.h"
 
-#include "../../../../backends/bridge_cpu.h"
-#define pref(addr) Bridge_CPU_Prefetch(addr)
+#include "../../../../backends/hal_cpu.h"
+#define pref(addr) CPU_Prefetch(addr)
 
 #ifdef PLATFORM_PC
 static inline float fipr(float x, float y, float z, float w, float a, float b, float c, float d) {

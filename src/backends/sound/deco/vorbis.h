@@ -25,7 +25,7 @@
 #ifndef CL_SOUND_VORBIS_H
 #define CL_SOUND_VORBIS_H
 
-#include "local.h"
+#include "../../../client/sound/header/local.h"
 
 typedef enum
 {

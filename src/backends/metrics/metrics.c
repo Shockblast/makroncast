@@ -13,10 +13,9 @@
  * (see BRIDGE_METRICS_OBJS_ in objs_common.mk). The #ifdef ENABLE_METRICS
  * that wrapped the instrumentation functions has been removed.
  *
- * NOTE on includes: do NOT include "header/common.h" or "header/metrics.h"
- * directly. The forced include in Makefile:37 brings them in transitively.
- * "metrics_common.h" IS included by name to get the runtime API.
  */
+
+#include "../../common/header/common.h"
 
 #ifdef PLATFORM_DC
 #include <kos.h>

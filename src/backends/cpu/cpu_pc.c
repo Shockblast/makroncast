@@ -1,4 +1,5 @@
-#include "../bridge_cpu.h"
+#include "../../common/header/common.h"
+#include "../hal_cpu.h"
 #include <string.h>
 #include <math.h>
 
@@ -7,9 +8,9 @@
 #endif
 
 /*
- * Bridge_CPU_SetupFPU
+ * CPU_SetupFPU
  */
-void Bridge_CPU_SetupFPU(void)
+void CPU_SetupFPU(void)
 {
 #if defined (__GNUC__) && (__i386 || __x86_64__)
 	// Get current x87 control word
@@ -31,37 +32,37 @@ void Bridge_CPU_SetupFPU(void)
 }
 
 /*
- * Bridge_CPU_Memcpy32 (Standard memcpy on PC)
+ * CPU_Memcpy32 (Standard memcpy on PC)
  */
-void* Bridge_CPU_Memcpy32(void *dst, const void *src, size_t bytes)
+void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 {
 	return memcpy(dst, src, bytes);
 }
 
 /*
- * Bridge_CPU_FlushCache
+ * CPU_FlushCache
  */
-void Bridge_CPU_FlushCache(void *addr, size_t size)
+void CPU_FlushCache(void *addr, size_t size)
 {
 	/* No-op on PC (managed by OS/HW) */
 }
 
 /*
- * Bridge_CPU_Memset
+ * CPU_Memset
  */
-void Bridge_CPU_Memset(void* dest, int value, size_t count)
+void CPU_Memset(void* dest, int value, size_t count)
 {
 	memset(dest, value, count);
 }
 
-void Bridge_CPU_Memset32(void* dest, uint32_t value, size_t count)
+void CPU_Memset32(void* dest, uint32_t value, size_t count)
 {
 	uint32_t *p = (uint32_t *)dest;
 	while (count--)
 		*p++ = value;
 }
 
-void Bridge_CPU_Memset16(void* dest, uint16_t value, size_t count)
+void CPU_Memset16(void* dest, uint16_t value, size_t count)
 {
 	uint32_t *p = (uint32_t *)dest;
 	while (count--)
@@ -69,9 +70,9 @@ void Bridge_CPU_Memset16(void* dest, uint16_t value, size_t count)
 }
 
 /*
- * Bridge_CPU_ConcatTransforms
+ * CPU_ConcatTransforms
  */
-void Bridge_CPU_ConcatTransforms(const float in1[3][4],
+void CPU_ConcatTransforms(const float in1[3][4],
                                   const float in2[3][4],
                                   float out[3][4])
 {
@@ -85,18 +86,18 @@ void Bridge_CPU_ConcatTransforms(const float in1[3][4],
 }
 
 /*
- * Bridge_CPU_LoadAliasTransform / TransformAliasVertex (PC fallback)
+ * CPU_LoadAliasTransform / TransformAliasVertex (PC fallback)
  */
 static float saved_aliastransform[3][4];
 
-void Bridge_CPU_LoadAliasTransform(const float aliastransform[3][4])
+void CPU_LoadAliasTransform(const float aliastransform[3][4])
 {
 	for (int i = 0; i < 3; i++)
 		for (int j = 0; j < 4; j++)
 			saved_aliastransform[i][j] = aliastransform[i][j];
 }
 
-void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3])
+void CPU_TransformAliasVertex(const float vert[3], float out[3])
 {
 	out[0] = vert[0]*saved_aliastransform[0][0] +
 	         vert[1]*saved_aliastransform[0][1] +
@@ -113,11 +114,11 @@ void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3])
 }
 
 /*
- * Bridge_CPU_LoadViewBasis / TransformVector (PC fallback)
+ * CPU_LoadViewBasis / TransformVector (PC fallback)
  */
 static float s_vright[3], s_vup[3], s_vpn[3];
 
-void Bridge_CPU_LoadViewBasis(const float vright[3],
+void CPU_LoadViewBasis(const float vright[3],
                                const float vup[3],
                                const float vpn[3])
 {
@@ -128,7 +129,7 @@ void Bridge_CPU_LoadViewBasis(const float vright[3],
 	}
 }
 
-void Bridge_CPU_TransformVector(const float in[3], float out[3])
+void CPU_TransformVector(const float in[3], float out[3])
 {
 	out[0] = in[0]*s_vright[0] + in[1]*s_vright[1] + in[2]*s_vright[2];
 	out[1] = in[0]*s_vup[0]    + in[1]*s_vup[1]    + in[2]*s_vup[2];
@@ -136,9 +137,9 @@ void Bridge_CPU_TransformVector(const float in[3], float out[3])
 }
 
 /*
- * Bridge_CPU_RotateBmodel (PC fallback)
+ * CPU_RotateBmodel (PC fallback)
  */
-void Bridge_CPU_RotateBmodel(const float angles[3],
+void CPU_RotateBmodel(const float angles[3],
                               float modelorg[3],
                               float vpn[3],
                               float vright[3],
@@ -188,7 +189,7 @@ void Bridge_CPU_RotateBmodel(const float angles[3],
 }
 
 /*
- * Bridge_CPU_BuildAliasTransform (PC fallback)
+ * CPU_BuildAliasTransform (PC fallback)
  */
 static void pc_AngleVectors(const float angles[3], float forward[3], float right[3], float up[3])
 {
@@ -212,7 +213,7 @@ static void pc_AngleVectors(const float angles[3], float forward[3], float right
 	up[2] = cr*cp;
 }
 
-void Bridge_CPU_BuildAliasTransform(const float angles[3],
+void CPU_BuildAliasTransform(const float angles[3],
                                      const float origin[3],
                                      const float r_origin[3],
                                      const float oldorigin[3],
@@ -237,4 +238,9 @@ void Bridge_CPU_BuildAliasTransform(const float angles[3],
 	aliasoldworldtransform[0][3] = oldorigin[0] - r_origin[0];
 	aliasoldworldtransform[1][3] = oldorigin[1] - r_origin[1];
 	aliasoldworldtransform[2][3] = oldorigin[2] - r_origin[2];
+}
+
+void Sys_InitCPU(void)
+{
+	CPU_SetupFPU();
 }

@@ -5,7 +5,7 @@
  * Com_Error and Com_DPrintf.
  */
 
-#include "header/ref.h"
+#include "../../../client/vid/header/ref.h"
 
 refdef_t r_newrefdef;
 // viddef_t vid; // Makroncast: Removed to unify with Yamagi's viddef global

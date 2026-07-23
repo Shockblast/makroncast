@@ -13,13 +13,13 @@
  * For the OGG music counterpart see ogg_null.c.
  */
 
-#include "../../backends/bridge_sound.h"
+#include "../../backends/hal_sound.h"
 #include "../../client/sound/header/sound.h"
 #include "../../client/sound/header/local.h"
 
 /* --- Bridge interface (hardware abstraction layer) --- */
 
-qboolean Bridge_Snd_Init(snd_info_t *info)
+qboolean SND_Init(snd_info_t *info)
 {
 	info->speed = 22050;
 	info->channels = 2;
@@ -29,17 +29,17 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 	return true;
 }
 
-void Bridge_Snd_Shutdown(void) {}
-void Bridge_Snd_Paint(void *buffer, int samples) {}
-void Bridge_Snd_Update(void) {}
-void Bridge_Snd_Submit(void) {}
-int  Bridge_Snd_GetSamples(void) { return 0; }
+void SND_Shutdown(void) {}
+void SND_Paint(void *buffer, int samples) {}
+void SND_Update(void) {}
+void SND_Submit(void) {}
+int  SND_GetSamples(void) { return 0; }
 
-qboolean Bridge_Music_Play(const char *filename, qboolean loop) { return true; }
-void     Bridge_Music_Stop(void) {}
-void     Bridge_Music_Pause(qboolean pause) {}
-void     Bridge_Music_SetVolume(float volume) {}
-void     Bridge_Music_Update(void) {}
+qboolean MUS_Play(const char *filename, qboolean loop) { return true; }
+void     MUS_Stop(void) {}
+void     MUS_Pause(qboolean pause) {}
+void     MUS_SetVolume(float volume) {}
+void     MUS_Update(void) {}
 
 /* --- Engine-level sound API (referenced by yquake2 client code) --- */
 

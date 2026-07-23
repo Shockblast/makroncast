@@ -1,7 +1,7 @@
 #ifndef BRIDGE_INPUT_H
 #define BRIDGE_INPUT_H
 
-#include "../../common/header/common.h"
+#include "../common/header/common.h"
 
 /*
  * Mandatory Interface for Input Backends
@@ -16,12 +16,12 @@ typedef struct {
 	int   joy2_y;
 } input_state_t;
 
-qboolean Bridge_In_Init(void);
-void     Bridge_In_Shutdown(void);
-void     Bridge_In_Update(void);
-void     Bridge_In_Read(input_state_t *state);
+qboolean HID_Init(void);
+void     HID_Shutdown(void);
+void     HID_Update(void);
+void     HID_Read(input_state_t *state);
 
 /* Shared SDL event loop (used by in_pc.c and in_dc.c) */
-void     Bridge_In_UpdateCommon(void);
+void     HID_UpdateCommon(void);
 
 #endif /* BRIDGE_INPUT_H */

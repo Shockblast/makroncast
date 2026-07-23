@@ -1,42 +1,43 @@
-#include "../bridge_fs.h"
+#include "../../common/header/common.h"
+#include "../hal_fs.h"
 #include <stdio.h>
 
 /*
- * Bridge_FS_FOpen (Standard POSIX)
+ * IO_FOpen (Standard POSIX)
  */
-FILE *Bridge_FS_FOpen(const char *path, const char *mode)
+FILE *IO_FOpen(const char *path, const char *mode)
 {
 	return fopen(path, mode);
 }
 
 /*
- * Bridge_FS_FRead
+ * IO_FRead
  */
-size_t Bridge_FS_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
+size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 {
 	return fread(ptr, size, nmemb, stream);
 }
 
 /*
- * Bridge_FS_FSeek
+ * IO_FSeek
  */
-int Bridge_FS_FSeek(FILE *stream, long offset, int whence)
+int IO_FSeek(FILE *stream, long offset, int whence)
 {
 	return fseek(stream, offset, whence);
 }
 
 /*
- * Bridge_FS_FTell
+ * IO_FTell
  */
-long Bridge_FS_FTell(FILE *stream)
+long IO_FTell(FILE *stream)
 {
 	return ftell(stream);
 }
 
 /*
- * Bridge_FS_FClose
+ * IO_FClose
  */
-int Bridge_FS_FClose(FILE *stream)
+int IO_FClose(FILE *stream)
 {
 	return fclose(stream);
 }
@@ -46,5 +47,5 @@ int Bridge_FS_FClose(FILE *stream)
  */
 FILE *Q_fopen(const char *file, const char *mode)
 {
-	return Bridge_FS_FOpen(file, mode);
+	return IO_FOpen(file, mode);
 }

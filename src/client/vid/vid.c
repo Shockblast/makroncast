@@ -5,7 +5,7 @@
  * Video API layer between the engine and the renderer.
  */
 
-#include "header/client.h"
+#include "../header/client.h"
 #include "header/vid.h"
 #include "header/ref.h"
 #include <errno.h>
@@ -281,7 +281,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	 * On PC/Dreamcast, this usually triggers an async write or a TGA/PNG dump.
 	 */
 	Com_Printf("VID: Screenshot requested (%dx%d %dbpp)\n", width, height, comp * 8);
-	// Bridge_GFX_WriteScreenshot(width, height, comp, data); 
+	// GFX_WriteScreenshot(width, height, comp, data); 
 }
 
 void 

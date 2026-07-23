@@ -27,21 +27,21 @@ struct image_s;
 typedef struct image_s image_t;
 
 /* === Cvars and registration (called from cvars_stub.c) === */
-void Bridge_VRAM_CvarsInit(void);
+void VRAM_CvarsInit(void);
 
 /* === Renderer hooks (called from gl1_image.c, gl1_lightmap.c) === */
-void Bridge_VRAM_Account(const image_t *img);
-void Bridge_VRAM_Disaccount(const image_t *img);
-void Bridge_VRAM_AccountLightmap(size_t bytes);
-void Bridge_VRAM_ResetLightmaps(void);
+void VRAM_Account(const image_t *img);
+void VRAM_Disaccount(const image_t *img);
+void VRAM_AccountLightmap(size_t bytes);
+void VRAM_ResetLightmaps(void);
 
 /* === Audit (hook in r_model.c::RE_EndRegistration + console vram_recompute) === */
-void Bridge_VRAM_Recompute(void);
+void VRAM_Recompute(void);
 
 /* === Getter for current VRAM usage (used by RAM bridge tags) === */
-size_t Bridge_VRAM_GetUsed(void);
+size_t VRAM_GetUsed(void);
 
-/* NOTE: there is no Bridge_VRAM_PublishMetrics. Publishing is event-driven
+/* NOTE: there is no VRAM_PublishMetrics. Publishing is event-driven
  * (see §4.5): each Account/Disaccount/etc. pushes the 4 gauges via the
  * private PushAllGauges() helper in the .c. There is no per-frame dispatcher. */
 

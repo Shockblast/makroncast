@@ -13,7 +13,7 @@
 	#include "limits_dc.h"
 #endif
 
-#include "../bridge_ram.h"
+#include "../hal_ram.h"
 
 /* Attribute macros with arch-specific override support */
 #ifndef YQ2_ALIGNAS_SIZE

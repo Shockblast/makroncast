@@ -36,7 +36,7 @@
 #ifndef SRC_CLIENT_REFRESH_REF_SHARED_H_
 #define SRC_CLIENT_REFRESH_REF_SHARED_H_
 
-#include "ref.h"
+#include "../vid/header/ref.h"
 
 #define YQ2_VLA(TYPE, VARNAME, NUMELEMS) TYPE VARNAME[NUMELEMS]
 #define YQ2_VLAFREE(VARNAME)

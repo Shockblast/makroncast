@@ -7,7 +7,7 @@
  * simulating the VRAM savings that VQ provides on Dreamcast.
  */
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 
 #ifdef PLATFORM_PC
 

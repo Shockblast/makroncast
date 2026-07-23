@@ -87,7 +87,7 @@ static byte intensitytable[256];
 static cvar_t *intensity;
 
 #include "../../../common/header/shared.h"
-#include "metrics_vram.h"
+#include "../../../backends/video/metrics_vram.h"
 
 extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
@@ -1550,7 +1550,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 	}
 
 #if ENABLE_METRICS
-	Bridge_VRAM_Account(image);
+	VRAM_Account(image);
 #endif
 	return image;
 }
@@ -1608,7 +1608,7 @@ R_RendererFreeUnusedImages(void)
 
 		/* free it */
 	#if ENABLE_METRICS
-		Bridge_VRAM_Disaccount(image);
+		VRAM_Disaccount(image);
 	#endif
 
 		glDeleteTextures(1, (GLuint *)&image->texnum);

@@ -1,6 +1,6 @@
 #include <errno.h>
-#include "client.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/header/client.h"
+#include "../../../client/sound/header/local.h"
 #include "../deco/vorbis.h"
 #include "../deco/stb_vorbis.h"
 

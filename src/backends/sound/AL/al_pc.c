@@ -36,8 +36,8 @@
 
 #include <stdint.h>
 
-#include "client.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/header/client.h"
+#include "../../../client/sound/header/local.h"
 #include "al_common.h"
 
 extern void Music_Stream(void);
@@ -1446,9 +1446,9 @@ AL_Shutdown(void)
 BRIDGE INTERFACE (PC)
 ==============================================================================
 */
-#include "../../backends/bridge_sound.h"
+#include "../../hal_sound.h"
 
-qboolean Bridge_Snd_Init(snd_info_t *info)
+qboolean SND_Init(snd_info_t *info)
 {
 	if (!AL_Init())
 		return false;
@@ -1462,12 +1462,12 @@ qboolean Bridge_Snd_Init(snd_info_t *info)
 	return true;
 }
 
-void Bridge_Snd_Shutdown(void)
+void SND_Shutdown(void)
 {
 	AL_Shutdown();
 }
 
-int  Bridge_Snd_GetSamples(void) { return s_numchannels; }
+int  SND_GetSamples(void) { return s_numchannels; }
 
 #endif /* USE_OPENAL */
 

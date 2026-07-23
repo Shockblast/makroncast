@@ -1,4 +1,4 @@
-#include "../bridge_input.h"
+#include "../hal_input.h"
 #include "../../client/header/client.h"
 #include "../../client/input/header/input.h"
 
@@ -43,14 +43,14 @@ void IN_Init(void)
 	joy_left_expo = Cvar_Get("joy_left_expo", "1.5", CVAR_ARCHIVE);
 	joy_haptic_magnitude = Cvar_Get("joy_haptic_magnitude", "1.0", CVAR_ARCHIVE);
 
-	if (!Bridge_In_Init()) {
+	if (!HID_Init()) {
 		Com_Printf("Input: Bridge initialization failed.\n");
 	}
 }
 
 void IN_Shutdown(void)
 {
-	Bridge_In_Shutdown();
+	HID_Shutdown();
 }
 
 void IN_Update(void)
@@ -69,8 +69,8 @@ void IN_Update(void)
 	GLimp_GrabInput(want_grab);
 	
 	/* Poll bridge for raw hardware data */
-	Bridge_In_Update();
-	Bridge_In_Read(&state);
+	HID_Update();
+	HID_Read(&state);
 
 	/* Accumulate deltas */
 	mouse_dx += state.mouse_dx;

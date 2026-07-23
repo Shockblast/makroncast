@@ -26,7 +26,7 @@
  */
 
 #include "header/local.h"
-#include "../backends/bridge_ram.h"
+#include "../../../backends/hal_ram.h"
 
 static int *scrap_allocated;
 byte *scrap_texels;

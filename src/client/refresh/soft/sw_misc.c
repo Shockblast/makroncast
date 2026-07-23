@@ -166,7 +166,7 @@ TransformVector
 void
 TransformVector (const vec3_t in, vec3_t out)
 {
-	Bridge_CPU_TransformVector(in, out);
+	CPU_TransformVector(in, out);
 }
 
 /*
@@ -390,7 +390,7 @@ R_SetupFrame (void)
 	VectorCopy (vright, base_vright);
 	VectorCopy (vup, base_vup);
 
-	Bridge_CPU_LoadViewBasis(vright, vup, vpn);
+	CPU_LoadViewBasis(vright, vup, vpn);
 
 	// clear frame counts
 	c_faceclip = 0;

@@ -97,7 +97,7 @@ extern cvar_t *cl_metrics_mem;
  * Only applies to is_timer entries, NOT to gauges. 0 = disabled. */
 extern cvar_t *cl_metrics_threshold;
 
-/* Per-bridge enable flag for Bridge_RAM_PublishMetrics
+/* Per-bridge enable flag for MEM_PublishMetrics
  * (src/backends/ram/metrics_ram.c). When 0, the bridge early-returns and
  * no RAM_* gauges are published; the memory overlay shows nothing for the
  * RAM category. Pattern reused by cl_metrics_vram and cl_metrics_sram. */

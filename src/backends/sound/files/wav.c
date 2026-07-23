@@ -4,8 +4,8 @@
  * Implements a subset of the WAVE audio file format.
  */
 
-#include "client.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/header/client.h"
+#include "../../../client/sound/header/local.h"
 
 static byte *data_p;
 static byte *iff_end;

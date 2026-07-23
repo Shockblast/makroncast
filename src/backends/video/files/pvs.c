@@ -5,7 +5,7 @@
  * PVS decompression buffer allocated from StaticPool instead of BSS.
  */
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 
 static byte *decompressed;
 

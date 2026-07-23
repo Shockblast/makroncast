@@ -27,6 +27,8 @@
 #ifndef CL_SOUND_LOCAL_H
 #define CL_SOUND_LOCAL_H
 
+#include "../../../common/header/common.h"
+
 #define ADPCM_FORMAT 20 /* Yamaha/AICA 4-bit ADPCM format identifier */
 
 #define MAX_CHANNELS 64

@@ -252,7 +252,7 @@ Cvar_AddToList(const char *var_name, const char *var_value, int flags)
 	cvar_t **pos;
 
 	var = Z_TagMalloc(sizeof(*var), TAG_CVAR);
-	if (var) Bridge_RAM_Zero(var, sizeof(*var));
+	if (var) MEM_Zero(var, sizeof(*var));
 
 	var->name = CopyString(var_name);
 	var->string = CopyString(var_value);

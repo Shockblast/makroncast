@@ -11,11 +11,9 @@
  * Always-linked: this .c lives in COMMON_OBJS_ unconditionally.
  *   Reason: the 100+ callsites reference cl_metrics_* as `extern`.
  *   If this .c is not linked, link error.
- *
- * NOTE on includes: the forced include in Makefile:37 brings in common.h
- * (and transitively metrics.h). We do NOT include "header/common.h" here
- * because the path breaks when located under backends/metrics/.
  */
+
+#include "../../common/header/common.h"
 
 /* Cvar pointers. Always-linked so 100+ callsites can reference them as
  * `extern` even in release. See metrics.h for the full documentation. */
@@ -45,10 +43,10 @@ cvar_t *cl_metrics_threshold = NULL;
  *   - Any future metrics_*.c                    <- must appear in BOTH
  *                                                  this file AND metrics_dispatcher.c
  */
-__attribute__((weak)) void Bridge_VRAM_CvarsInit(void) { /* Plan 2: override */ }
-                   void Bridge_RAM_CvarsInit(void); /* declared in metrics_ram.c */
-__attribute__((weak)) void Bridge_RAM_CvarsInit(void) { }
-/* __attribute__((weak)) void Bridge_Sound_CvarsInit(void) { } */  /* future */
+__attribute__((weak)) void VRAM_CvarsInit(void) { /* Plan 2: override */ }
+                   void MEM_CvarsInit(void); /* declared in metrics_ram.c */
+__attribute__((weak)) void MEM_CvarsInit(void) { }
+/* __attribute__((weak)) void SNDMetrics_CvarsInit(void) { } */  /* future */
 /* __attribute__((weak)) void Bridge_KOS_CvarsInit(void) { } */    /* future */
 
 /* Forward declaration of Metrics_Reset_f (defined in metrics.c) */
@@ -65,9 +63,9 @@ void Metrics_CvarsInit(void) {
 
 	/* Delegate to each bridge that owns cvars.
 	 * No guard needed: the weak stub guarantees the symbol always exists. */
-	Bridge_VRAM_CvarsInit();
-	Bridge_RAM_CvarsInit();
-	/* Bridge_Sound_CvarsInit(); */
+	VRAM_CvarsInit();
+	MEM_CvarsInit();
+	/* SNDMetrics_CvarsInit(); */
 	/* Bridge_KOS_CvarsInit(); */
 }
 #endif

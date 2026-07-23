@@ -40,15 +40,15 @@
 #include <stdint.h>
 #include <string.h>
 #include <dc/sq.h>
-#include "../bridge_cpu.h"
+#include "../hal_cpu.h"
 
-#define Sys_SetupFPU            Bridge_CPU_SetupFPU
-#define Sys_Prefetch            Bridge_CPU_Prefetch
-#define Sys_SQCopy              Bridge_CPU_Memcpy32
-#define Sys_Memset              Bridge_CPU_Memset
-#define Sys_Memset16            Bridge_CPU_Memset16
-#define Sys_Memset32            Bridge_CPU_Memset32
-#define Sys_Memcpy              Bridge_CPU_Memcpy32
+#define Sys_SetupFPU            CPU_SetupFPU
+#define Sys_Prefetch            CPU_Prefetch
+#define Sys_SQCopy              CPU_Memcpy32
+#define Sys_Memset              CPU_Memset
+#define Sys_Memset16            CPU_Memset16
+#define Sys_Memset32            CPU_Memset32
+#define Sys_Memcpy              CPU_Memcpy32
 
 /**
  * Sys_DebugPrintf: Universal low-level debug logging.

@@ -2,16 +2,16 @@
  * Makroncast - in_pc.c
  *
  * PC input backend using SDL2 raw joystick API.
- * Implements Bridge_In_* via shared in_sdl_common.c.
+ * Implements HID_* via shared in_sdl_common.c.
  */
 
-#include "../bridge_input.h"
+#include "../hal_input.h"
 #include "../../client/header/client.h"
 #include <SDL2/SDL.h>
 
 static SDL_Joystick *joystick = NULL;
 
-void Bridge_In_HandleJoystickEvent(SDL_Event *event)
+void HID_HandleJoystickEvent(SDL_Event *event)
 {
 	Uint8 btn = event->jbutton.button;
 
@@ -26,7 +26,7 @@ void Bridge_In_HandleJoystickEvent(SDL_Event *event)
 	}
 }
 
-qboolean Bridge_In_Init(void)
+qboolean HID_Init(void)
 {
 	if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) < 0) {
 		return false;
@@ -41,7 +41,7 @@ qboolean Bridge_In_Init(void)
 	return true;
 }
 
-void Bridge_In_Shutdown(void)
+void HID_Shutdown(void)
 {
 	SDL_StopTextInput();
 	if (joystick) {
@@ -51,7 +51,7 @@ void Bridge_In_Shutdown(void)
 	SDL_QuitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS);
 }
 
-void Bridge_In_Update(void)
+void HID_Update(void)
 {
-	Bridge_In_UpdateCommon();
+	HID_UpdateCommon();
 }

@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <limits.h>
 #include "header/local.h"
-#include "../../../backends/bridge_gfx.h"
+#include "../../../backends/hal_gfx.h"
 
 
 
@@ -534,7 +534,7 @@ RE_Shutdown (void)
 
 #ifdef PLATFORM_DC
 	// Free PVR staging buffer (handles both malloc and pvr_mem_malloc cases)
-	Bridge_GFX_ShutdownSoftwareBuffer(pvr_tex_ptr);
+	GFX_ShutdownSoftwareBuffer(pvr_tex_ptr);
 	pvr_shutdown();
 #endif
 
@@ -1227,7 +1227,7 @@ R_DrawBEntitiesOnList (void)
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
 		VectorCopy (oldorigin, modelorg);
-		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
+		CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }
@@ -1463,7 +1463,7 @@ RE_RenderFrame(refdef_t *fd)
 	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
 		frustum);
 
-	Bridge_CPU_LoadViewBasis(vright, vup, vpn);
+	CPU_LoadViewBasis(vright, vup, vpn);
 
 	//Sys_DebugPrintf("RE_RenderFrame: R_MarkLeaves...\n");
 	// Using the current view cluster (r_viewcluster), retrieve and decompress
@@ -2228,7 +2228,7 @@ RE_CleanFrame(void)
 	VID_NoDamageBuffer();
 }
 
-#include "../../../backends/bridge_gfx.h"
+#include "../../../backends/hal_gfx.h"
 
 void RE_FlushFrame(int vmin, int vmax)
 {
@@ -2244,18 +2244,18 @@ void RE_FlushFrame(int vmin, int vmax)
 	 * All platform-specific blitting (SDL_UpdateTexture or PVR Upload) 
 	 * is now handled inside the Bridge backends.
 	 */
-	Bridge_GFX_BeginScene();
+	GFX_BeginScene();
 
 	/* Upload the 8bpp software buffer as a texture */
 	// Handle is not stored here as it's a transient upload for the blit
 	gfx_filter_t filter = (vid_smooth && vid_smooth->value != 0) ? GFX_TEX_BILINEAR : GFX_TEX_NEAREST;
-	(void)Bridge_GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, filter);
+	(void)GFX_Tex_Upload(vid_buffer, vid_buffer_width, vid_buffer_height, 1, filter);
 
 	/* Draw the software buffer to the screen */
 	// We use the full engine viewport scale
-	Bridge_GFX_DrawQuad2D(0, 0, viddef.width, viddef.height, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
+	GFX_DrawQuad2D(0, 0, viddef.width, viddef.height, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
 
-	Bridge_GFX_EndScene();
+	GFX_EndScene();
 
 	VID_NoDamageBuffer();
 	Metrics_End();
@@ -2376,7 +2376,7 @@ SWimp_CreateRender(int width, int height)
 	 * Request hardware-optimized buffer for software rendering.
 	 * On DC, this prepares PVR VRAM. On PC, it prepares the GL texture.
 	 */
-	Bridge_GFX_InitSoftwareBuffer(width, height);
+	GFX_InitSoftwareBuffer(width, height);
 
 	// swap_current = 0; // Already reset in common path if needed
 	// FIX: Use dedicated TAG_FRAMEBUFFER for persistent-ish but resolution-dependent buffers

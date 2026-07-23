@@ -70,7 +70,7 @@ R_RotateBmodel(const entity_t *currententity)
 	// TODO: could cache lazily, stored in the entity
 	// TODO: share work with R_SetUpAliasTransform
 
-	Bridge_CPU_RotateBmodel(currententity->angles,
+	CPU_RotateBmodel(currententity->angles,
 	                        modelorg, vpn, vright, vup,
 	                        entity_rotation);
 

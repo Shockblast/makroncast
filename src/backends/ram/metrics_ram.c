@@ -21,13 +21,6 @@
  * MODE=debug). The cl_metrics_ram cvar pointer lives in cvars_stub.c and
  * is always linked, so the early-return is safe in release too.
  *
- * NOTE on includes: the forced-include rule in Makefile:37 is overridden
- * for backends/ram/ (Makefile:268), so we include common.h explicitly here.
- * Include path is just "common.h" (not "header/common.h") because
- * WRAP_INC in objs_common.mk:9 already adds -I$(MAKRONCAST_SRC)/common/header.
- * No need to include bridge_ram.h: header/memory.h already includes it
- * transitively.
- *
  * NOTE: RAM_TAG_Cv-Cmd preserves the behaviour of the original
  * cl_memory.c:75 (sum of TAG_CVAR + TAG_CMD into a single gauge). The
  * wart is pre-existing; this implementation does not introduce it.
@@ -35,10 +28,10 @@
  * for follow-up.
  */
 
-#include "common.h"
-#include "../backends/metrics/metrics_common.h"
-#include "memory.h"
-#include "../backends/video/metrics_vram.h"
+#include "../../common/header/common.h"
+#include "../../backends/metrics/metrics_common.h"
+#include "../../common/header/memory.h"
+#include "../../backends/video/metrics_vram.h"
 #include "../../client/refresh/r_shared.h"
 #include "../../client/sound/header/sound.h"
 extern size_t AL_GetTotalBytes(void);
@@ -48,7 +41,7 @@ extern size_t AL_GetTotalBytes(void);
 extern size_t KOS_GetSystemUsedRam(void);
 #endif
 
-/* === Budget cvars (lazy-inited in Bridge_RAM_PublishMetrics) === */
+/* === Budget cvars (lazy-inited in MEM_PublishMetrics) === */
 static cvar_t *cl_metrics_hunk_budget = NULL;
 static cvar_t *cl_metrics_heap_budget = NULL;
 static int     prev_hunk_over = 0;
@@ -85,13 +78,13 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 
 static void Cmd_MemSnapshot_f(void);
 
-void Bridge_RAM_CvarsInit(void) {
+void MEM_CvarsInit(void) {
 	cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
 	cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
 	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
 }
 
-void Bridge_RAM_PublishMetrics(void) {
+void MEM_PublishMetrics(void) {
 	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
 
 	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
@@ -113,7 +106,7 @@ void Bridge_RAM_PublishMetrics(void) {
 		Metrics_SetGauge("RAM_TAG_Mdl",    (double)mdl);
 		Metrics_SetGauge("RAM_TAG_Spr",    (double)spr);
 	}
-	Metrics_SetGauge("RAM_TAG_Tex",        (double)Bridge_VRAM_GetUsed());
+	Metrics_SetGauge("RAM_TAG_Tex",        (double)VRAM_GetUsed());
 	Metrics_SetGauge("RAM_TAG_Snd",        (double)Mem_GetUsedByTag(TAG_SOUND));
 	Metrics_SetGauge("AICA_Used",          (double)AL_GetTotalBytes());
 	Metrics_SetGauge("RAM_TAG_UI",         (double)Mem_GetUsedByTag(TAG_UI));

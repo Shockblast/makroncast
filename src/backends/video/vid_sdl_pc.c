@@ -1,12 +1,12 @@
-#include "../bridge_video.h"
-#include "header/ref.h"
+#include "../hal_video.h"
+#include "../../client/vid/header/ref.h"
 #include <SDL2/SDL.h>
 
 extern SDL_Window* window;
 
 static SDL_GLContext gl_context = NULL;
 
-qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
+qboolean Display_InitGraphics(vid_config_t *config)
 {
 	int flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL;
 
@@ -56,7 +56,7 @@ qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 	return true;
 }
 
-void Bridge_Vid_ShutdownGraphics(void)
+void Display_ShutdownGraphics(void)
 {
 	if (window)
 	{
@@ -71,7 +71,7 @@ void Bridge_Vid_ShutdownGraphics(void)
 	}
 }
 
-qboolean Bridge_Vid_GetDesktopMode(int *pwidth, int *pheight)
+qboolean Display_GetDesktopMode(int *pwidth, int *pheight)
 {
 	SDL_DisplayMode mode;
 
@@ -87,11 +87,11 @@ qboolean Bridge_Vid_GetDesktopMode(int *pwidth, int *pheight)
 	return false;
 }
 
-void Bridge_Vid_GrabInput(qboolean grab) {
+void Display_GrabInput(qboolean grab) {
 	if (window) {
 		SDL_SetWindowGrab(window, grab ? SDL_TRUE : SDL_FALSE);
 		SDL_SetRelativeMouseMode(grab ? SDL_TRUE : SDL_FALSE);
 	}
 }
 
-float Bridge_Vid_GetRefreshRate(void) { return 60.0f; }
+float Display_GetRefreshRate(void) { return 60.0f; }

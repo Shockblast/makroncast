@@ -1,6 +1,6 @@
 #include <errno.h>
-#include "client.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/header/client.h"
+#include "../../../client/sound/header/local.h"
 #include "../deco/adpcm_music.h"
 #include "../AL/al_common.h"
 #include "../deco/stb_vorbis.h"
@@ -317,7 +317,7 @@ static qboolean is_adpcm_file(const char *filename)
 	return (len > 6 && (strcmp(filename + len - 6, ".adpcm") == 0));
 }
 
-qboolean Bridge_Music_Play(const char *filename, qboolean loop)
+qboolean MUS_Play(const char *filename, qboolean loop)
 {
 	if (al_music_file) {
 		stb_vorbis_close(al_music_file);
@@ -357,7 +357,7 @@ qboolean Bridge_Music_Play(const char *filename, qboolean loop)
 	return true;
 }
 
-void Bridge_Music_Stop(void)
+void MUS_Stop(void)
 {
 	flush_buffers();
 	if (al_music_file) {
@@ -368,19 +368,19 @@ void Bridge_Music_Stop(void)
 	al_music_playing = false;
 }
 
-void Bridge_Music_Pause(qboolean pause)
+void MUS_Pause(qboolean pause)
 {
 	if (pause) alSourcePause(al_music_source);
 	else if (al_music_playing) alSourcePlay(al_music_source);
 }
 
-void Bridge_Music_SetVolume(float volume)
+void MUS_SetVolume(float volume)
 {
 	al_music_volume = volume;
 	alSourcef(al_music_source, AL_GAIN, al_music_volume);
 }
 
-void Bridge_Music_Update(void)
+void MUS_Update(void)
 {
 	if (!al_music_playing || !al_music_source) return;
 

@@ -31,7 +31,7 @@
 #endif
 
 #include "../header/shared.h"
-#include "../backends/bridge_cpu.h"
+#include "../../backends/hal_cpu.h"
 
 #define DEG2RAD(a) (a * M_PI) / 180.0F
 
@@ -267,7 +267,7 @@ R_ConcatRotations(const float in1[3][3], const float in2[3][3], float out[3][3])
 void
 R_ConcatTransforms(const float in1[3][4], const float in2[3][4], float out[3][4])
 {
-	Bridge_CPU_ConcatTransforms(in1, in2, out);
+	CPU_ConcatTransforms(in1, in2, out);
 }
 
 /* ============================================================================ */

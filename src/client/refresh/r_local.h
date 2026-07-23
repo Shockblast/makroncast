@@ -28,8 +28,8 @@
 #define BACKFACE_EPSILON 0.15
 #define NEAR_CLIP		0.01
 
-#include "../../backends/bridge_cpu.h"
-#define pref(addr) Bridge_CPU_Prefetch(addr)
+#include "../../backends/hal_cpu.h"
+#define pref(addr) CPU_Prefetch(addr)
 
 /*
 ====================================================

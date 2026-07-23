@@ -41,7 +41,7 @@
 #endif
 
 
-#include "../bridge_system.h"
+#include "../hal_system.h"
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 
@@ -79,7 +79,7 @@ void setCustomCfgDir(const char* dir)
 	user_cfgdir = true;
 }
 
-void Bridge_Sys_Error(const char *string)
+void OS_Error(const char *string)
 {
 	/* change stdin to blocking */
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(0, F_GETFL, 0) & ~FNDELAY))
@@ -99,7 +99,7 @@ void Bridge_Sys_Error(const char *string)
 	exit(1);
 }
 
-void Bridge_Sys_Quit(void)
+void OS_Quit(void)
 {
 #ifndef DEDICATED_ONLY
 	CL_Shutdown();
@@ -123,7 +123,7 @@ void Bridge_Sys_Quit(void)
 	exit(0);
 }
 
-void Bridge_Sys_Init(void)
+void OS_Init(void)
 {
 	char *envvar;
 
@@ -152,12 +152,12 @@ void Bridge_Sys_Init(void)
 	}
 }
 
-void Bridge_Sys_DebugPrintf(const char *fmt, va_list argptr) {
+void OS_DebugPrintf(const char *fmt, va_list argptr) {
 	vfprintf(stdout, fmt, argptr);
 	fflush(stdout);
 }
 
-void Bridge_Sys_Reboot(void) {
+void OS_Reboot(void) {
 	exit(0);
 }
 
@@ -321,7 +321,7 @@ Sys_Microseconds(void)
 	return sec*1000000ll + nsec/1000ll;
 }
 
-int Bridge_Sys_Milliseconds(void)
+int OS_Milliseconds(void)
 {
 	return (int)(Sys_Microseconds()/1000ll);
 }

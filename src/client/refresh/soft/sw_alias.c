@@ -58,7 +58,7 @@ static vec3_t	s_alias_forward, s_alias_right, s_alias_up;
 #define NUMVERTEXNORMALS	162
 
 static const float	r_avertexnormals[NUMVERTEXNORMALS][3] = {
-#include "anorms.h"
+#include "../constants/anorms.h"
 };
 
 
@@ -350,7 +350,7 @@ R_AliasSetUpTransform(const entity_t *currententity)
 	// TODO: should use a look-up table
 	// TODO: could cache lazily, stored in the entity
 
-	Bridge_CPU_BuildAliasTransform(currententity->angles,
+	CPU_BuildAliasTransform(currententity->angles,
 	                              currententity->origin, r_origin,
 	                              currententity->oldorigin,
 	                              aliasworldtransform,
@@ -411,7 +411,7 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 {
 	int i;
 
-	Bridge_CPU_LoadAliasTransform(aliastransform);
+	CPU_LoadAliasTransform(aliastransform);
 
 	for ( i = 0; i < numpoints; i++, fv++, oldv++, newv++ )
 	{
@@ -437,7 +437,7 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			lerped_vert[2] += plightnormal[2] * POWERSUIT_SCALE;
 		}
 
-		Bridge_CPU_TransformAliasVertex(lerped_vert, fv->xyz);
+		CPU_TransformAliasVertex(lerped_vert, fv->xyz);
 
 		fv->flags = 0;
 

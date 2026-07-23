@@ -25,7 +25,7 @@
  * - "metrics.h" IS included by name: WRAP_INC already has
  *   `-I$(MAKRONCAST_SRC)/common/header`, so it resolves from anywhere.
  */
-#include "metrics.h"   /* for metric_display_t, ENABLE_METRICS, cvar_t */
+#include "../../common/header/metrics.h"   /* for metric_display_t, ENABLE_METRICS, cvar_t */
 
 /* === Emit a gauge (instantaneous value overwritten every frame) === */
 #if ENABLE_METRICS
@@ -46,7 +46,7 @@ void Metrics_DispatchAll(void);
 
 /* === Cvars: invoked from Metrics_Init ===
  * Registers the shared metrics cvars and delegates to each distributed
- * bridge (Bridge_VRAM_CvarsInit, etc.) so it can register its own.
+ * bridge (VRAM_CvarsInit, etc.) so it can register its own.
  */
 #if ENABLE_METRICS
 void Metrics_CvarsInit(void);

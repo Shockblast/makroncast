@@ -25,7 +25,7 @@
  */
 
 #include "header/local.h"
-#include "metrics_vram.h"
+#include "../../../backends/video/metrics_vram.h"
 
 extern gllightmapstate_t gl_lms;
 
@@ -117,8 +117,8 @@ LM_UploadBlock(qboolean dynamic)
 		/* If the atlas is recreated (map change), reset the previous counter
 		 * before accumulating the new one; if it's the first time, the reset
 		 * is a no-op. */
-		Bridge_VRAM_ResetLightmaps();
-		Bridge_VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes);
+		VRAM_ResetLightmaps();
+		VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes);
 	#endif
 
 		if (gl_config.lightmapcopies && buffer != 0)

@@ -116,20 +116,20 @@ int main(int argc, char **argv)
 
 	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
-	early_puts("--- Bridge_RAM_Init begin ---\n");
+	early_puts("--- MEM_Init begin ---\n");
 
-	Bridge_RAM_SetStackSafetyMargin(THD_KERNEL_STACK_SIZE + 64);
-	early_puts("--- Bridge_RAM_Init(0) ... ---\n");
+	MEM_SetStackSafetyMargin(THD_KERNEL_STACK_SIZE + 64);
+	early_puts("--- MEM_Init(0) ... ---\n");
 
-	Bridge_RAM_Init(0);
-	early_puts("--- Bridge_RAM_Init OK ---\n");
+	MEM_Init(0);
+	early_puts("--- MEM_Init OK ---\n");
 
-	early_puts("--- Bridge_RAM_InitIslands ... ---\n");
-	if (Bridge_RAM_InitIslands(total_ram) != 0) {
+	early_puts("--- MEM_InitIslands ... ---\n");
+	if (MEM_InitIslands(total_ram) != 0) {
 		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
-	early_puts("--- Bridge_RAM_InitIslands OK ---\n");
+	early_puts("--- MEM_InitIslands OK ---\n");
 
 	/* See whether the managed heap came up */
 	early_puts("--- checking ramcast_fast_head ... ---\n");
@@ -140,11 +140,11 @@ int main(int argc, char **argv)
 	early_puts("--- Managed heap OK ---\n");
 
 	/* Safety padding for legacy 1-based indexing */
-	Bridge_RAM_IslandAlloc(globals_island, 256);
-	Bridge_RAM_IslandAlloc(hunk_island, 256);
+	MEM_IslandAlloc(globals_island, 256);
+	MEM_IslandAlloc(hunk_island, 256);
 
 	/* FS Cache (from StaticPool) */
-	void *fs_cache = Bridge_RAM_IslandAlloc(globals_island, MEM_KB(256));
+	void *fs_cache = MEM_IslandAlloc(globals_island, MEM_KB(256));
 	if (!fs_cache) {
 		early_puts("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;

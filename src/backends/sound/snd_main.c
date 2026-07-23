@@ -1,4 +1,4 @@
-#include "../bridge_sound.h"
+#include "../hal_sound.h"
 #include "../../client/sound/header/local.h"
 
 /* Global sound state */
@@ -20,7 +20,7 @@ qboolean Backend_Snd_Init(void)
 	
 	Com_Printf("Sound Backend: Initializing Bridge...\n");
 
-	if (!Bridge_Snd_Init(&info))
+	if (!SND_Init(&info))
 	{
 		Com_Printf("Sound Backend: Bridge initialization failed.\n");
 		return false;
@@ -38,18 +38,18 @@ qboolean Backend_Snd_Init(void)
 
 void Backend_Snd_Shutdown(void)
 {
-	Bridge_Snd_Shutdown();
+	SND_Shutdown();
 }
 
 void Backend_Snd_Update(void)
 {
-	Bridge_Snd_Update();
-	Bridge_Snd_Submit();
+	SND_Update();
+	SND_Submit();
 }
 
 void Backend_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
 {
-	Bridge_Snd_RawSamples(samples, rate, width, channels, data, volume);
+	SND_RawSamples(samples, rate, width, channels, data, volume);
 }
 
 /* 
@@ -58,7 +58,7 @@ void Backend_Snd_RawSamples(int samples, int rate, int width, int channels, cons
  */
 void Backend_Snd_Paint(void *buffer, int samples)
 {
-	Bridge_Snd_Paint(buffer, samples);
+	SND_Paint(buffer, samples);
 }
 
 /* 
@@ -69,25 +69,25 @@ MUSIC DISPATCHER
 
 void Backend_Mus_Play(const char *name, qboolean loop)
 {
-	Bridge_Music_Play(name, loop);
+	MUS_Play(name, loop);
 }
 
 void Backend_Mus_Stop(void)
 {
-	Bridge_Music_Stop();
+	MUS_Stop();
 }
 
 void Backend_Mus_Pause(qboolean pause)
 {
-	Bridge_Music_Pause(pause);
+	MUS_Pause(pause);
 }
 
 void Backend_Mus_SetVolume(float volume)
 {
-	Bridge_Music_SetVolume(volume);
+	MUS_SetVolume(volume);
 }
 
 void Backend_Mus_Update(void)
 {
-	Bridge_Music_Update();
+	MUS_Update();
 }

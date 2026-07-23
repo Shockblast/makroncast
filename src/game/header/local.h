@@ -31,6 +31,7 @@
 #define Sys_Error   Yamagi_Game_Sys_Error
 
 #include "../../common/header/shared.h"
+#include "../../common/header/common.h"
 
 /* define GAME_INCLUDE so that game.h does not define the
    short, server-visible gclient_t and edict_t structures,

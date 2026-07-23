@@ -8,7 +8,7 @@
  * RAM/Memory Backend Interface (Bridge)
  * Implemented by ram_pc.c, ram_dc.c
  *
- * All functions use the Bridge_RAM_ prefix to avoid naming
+ * All functions use the MEM_ prefix to avoid naming
  * conflicts with the underlying library (ramcast).
  * The memory.h header provides Mem_* inline wrappers.
  */
@@ -74,81 +74,81 @@ typedef enum {
 /* ================================================================
  *  INITIALIZATION
  * ================================================================ */
-void     Bridge_RAM_Init(size_t initial_size);
-void     Bridge_RAM_InitManagedHeap(size_t size);
-void     Bridge_RAM_SetStackSafetyMargin(size_t size);
-size_t   Bridge_RAM_GetTotalRAM(void);
-int      Bridge_RAM_InitIslands(size_t total_ram);
+void     MEM_Init(size_t initial_size);
+void     MEM_InitManagedHeap(size_t size);
+void     MEM_SetStackSafetyMargin(size_t size);
+size_t   MEM_GetTotalRAM(void);
+int      MEM_InitIslands(size_t total_ram);
 
 /* ================================================================
  *  CORE ALLOCATION
  * ================================================================ */
-void *   Bridge_RAM_Alloc(size_t size)             MEM_ATTR_MALLOC;
-void *   Bridge_RAM_Calloc(size_t n, size_t size)  MEM_ATTR_MALLOC;
-void *   Bridge_RAM_Realloc(void *ptr, size_t size) MEM_ATTR_MALLOC;
-void     Bridge_RAM_Free(void *ptr);
-size_t   Bridge_RAM_BlockSize(void *ptr);
-char *   Bridge_RAM_StrDup(const char *str)        MEM_ATTR_MALLOC;
+void *   MEM_Alloc(size_t size)             MEM_ATTR_MALLOC;
+void *   MEM_Calloc(size_t n, size_t size)  MEM_ATTR_MALLOC;
+void *   MEM_Realloc(void *ptr, size_t size) MEM_ATTR_MALLOC;
+void     MEM_Free(void *ptr);
+size_t   MEM_BlockSize(void *ptr);
+char *   MEM_StrDup(const char *str)        MEM_ATTR_MALLOC;
 
 /* ================================================================
  *  TAGGED ALLOCATION
  * ================================================================ */
-void *   Bridge_RAM_AllocTagged(size_t size, int tag) MEM_ATTR_MALLOC;
-void *   Bridge_RAM_CallocTagged(size_t n, size_t size, int tag) MEM_ATTR_MALLOC;
-void     Bridge_RAM_FreeTag(int tag);
-void     Bridge_RAM_EraseTag(int tag);
-size_t   Bridge_RAM_GetUsedByTag(int tag);
+void *   MEM_AllocTagged(size_t size, int tag) MEM_ATTR_MALLOC;
+void *   MEM_CallocTagged(size_t n, size_t size, int tag) MEM_ATTR_MALLOC;
+void     MEM_FreeTag(int tag);
+void     MEM_EraseTag(int tag);
+size_t   MEM_GetUsedByTag(int tag);
 
 /* ================================================================
  *  ISLAND MANAGEMENT
  * ================================================================ */
-mem_island_t Bridge_RAM_CreateIsland(const char *name, size_t size, int tag, mem_type_t type);
-void *   Bridge_RAM_IslandAlloc(mem_island_t island, size_t size);
-void     Bridge_RAM_ClearIsland(mem_island_t island);
-void     Bridge_RAM_EraseIsland(mem_island_t island);
-void     Bridge_RAM_DestroyIsland(mem_island_t island);
-void     Bridge_RAM_SetFallback(mem_island_t primary, mem_island_t fallback);
+mem_island_t MEM_CreateIsland(const char *name, size_t size, int tag, mem_type_t type);
+void *   MEM_IslandAlloc(mem_island_t island, size_t size);
+void     MEM_ClearIsland(mem_island_t island);
+void     MEM_EraseIsland(mem_island_t island);
+void     MEM_DestroyIsland(mem_island_t island);
+void     MEM_SetFallback(mem_island_t primary, mem_island_t fallback);
 
-size_t   Bridge_RAM_GetIslandUsed(int tag);
-size_t   Bridge_RAM_GetIslandCapacity(int tag);
-size_t   Bridge_RAM_GetIslandFree(int tag);
-size_t   Bridge_RAM_GetTotalUsed(void);
+size_t   MEM_GetIslandUsed(int tag);
+size_t   MEM_GetIslandCapacity(int tag);
+size_t   MEM_GetIslandFree(int tag);
+size_t   MEM_GetTotalUsed(void);
 
 /* ================================================================
  *  ADAPTIVE / PROTECTION
  * ================================================================ */
-void *   Bridge_RAM_AllocAdaptive(size_t size, int primary_tag, int fallback_tag);
-int      Bridge_RAM_CheckGuards(mem_island_t island);
-int      Bridge_RAM_CheckAllGuards(void);
-void     Bridge_RAM_Check(const char *msg);
-int      Bridge_RAM_AnalyzeFragmentation(size_t *largest_free_block, size_t *total_free_bytes);
+void *   MEM_AllocAdaptive(size_t size, int primary_tag, int fallback_tag);
+int      MEM_CheckGuards(mem_island_t island);
+int      MEM_CheckAllGuards(void);
+void     MEM_Check(const char *msg);
+int      MEM_AnalyzeFragmentation(size_t *largest_free_block, size_t *total_free_bytes);
 
 /* ================================================================
  *  OPTIMIZED MEMORY OPERATIONS
  * ================================================================ */
-void *   Bridge_RAM_Set(void *dest, int val, size_t count);
-void *   Bridge_RAM_Set8(void *dest, uint8_t val, size_t count);
-void *   Bridge_RAM_Set16(void *dest, uint16_t val, size_t count);
-void *   Bridge_RAM_Set32(void *dest, uint32_t val, size_t count);
-void *   Bridge_RAM_Copy(void *dest, const void *src, size_t count);
-void *   Bridge_RAM_Move(void *dest, const void *src, size_t count);
-void     Bridge_RAM_Zero(void *dest, size_t size);
+void *   MEM_Set(void *dest, int val, size_t count);
+void *   MEM_Set8(void *dest, uint8_t val, size_t count);
+void *   MEM_Set16(void *dest, uint16_t val, size_t count);
+void *   MEM_Set32(void *dest, uint32_t val, size_t count);
+void *   MEM_Copy(void *dest, const void *src, size_t count);
+void *   MEM_Move(void *dest, const void *src, size_t count);
+void     MEM_Zero(void *dest, size_t size);
 
 /* SH-4 Store Queue acceleration (no-op on PC) */
-void     Bridge_RAM_ZeroSQ(void *dest, size_t size);
-void     Bridge_RAM_CopySQ(void *dest, const void *src, size_t size);
-void     Bridge_RAM_CopyVRAM(void *dest, const void *src, size_t size);
-void     Bridge_RAM_Upload8to16(void *vram_dest, const void *src_8bpp,
+void     MEM_ZeroSQ(void *dest, size_t size);
+void     MEM_CopySQ(void *dest, const void *src, size_t size);
+void     MEM_CopyVRAM(void *dest, const void *src, size_t size);
+void     MEM_Upload8to16(void *vram_dest, const void *src_8bpp,
                                 int width, int height, int dest_stride,
                                 const uint16_t *lut_rgb565);
 
 /* ================================================================
  *  STATISTICS & DEBUG
  * ================================================================ */
-void          Bridge_RAM_Stats(void);
-void          Bridge_RAM_DumpMap(void);
-void          Bridge_RAM_DumpTag(int tag, size_t min_size);
-const char *  Bridge_RAM_FormatSize(size_t bytes);
-void          Bridge_RAM_SetPrintFunc(void (*func)(const char *, ...));
+void          MEM_Stats(void);
+void          MEM_DumpMap(void);
+void          MEM_DumpTag(int tag, size_t min_size);
+const char *  MEM_FormatSize(size_t bytes);
+void          MEM_SetPrintFunc(void (*func)(const char *, ...));
 
 #endif /* BRIDGE_RAM_H */

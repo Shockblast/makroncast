@@ -17,7 +17,7 @@
 #define CO_ZONE_H
 
 #include "shared.h"
-#include "../../backends/bridge_ram.h"
+#include "../../backends/hal_ram.h"
 #include <stdbool.h>
 #include <string.h>
 #include <stdint.h>
@@ -26,58 +26,58 @@
  * Forwarding macros — route all legacy Mem_* calls through the bridge.
  * Only the backend implementation files (ram/ram_*.c) link directly to ramcast.
  */
-#define Mem_Init                    Bridge_RAM_Init
-#define Mem_InitManagedHeap         Bridge_RAM_InitManagedHeap
-#define Mem_SetStackSafetyMargin    Bridge_RAM_SetStackSafetyMargin
-#define Mem_GetTotalRAM             Bridge_RAM_GetTotalRAM
-#define Mem_InitIslands             Bridge_RAM_InitIslands
+#define Mem_Init                    MEM_Init
+#define Mem_InitManagedHeap         MEM_InitManagedHeap
+#define Mem_SetStackSafetyMargin    MEM_SetStackSafetyMargin
+#define Mem_GetTotalRAM             MEM_GetTotalRAM
+#define Mem_InitIslands             MEM_InitIslands
 
-#define Mem_Alloc                   Bridge_RAM_Alloc
-#define Mem_Calloc                  Bridge_RAM_Calloc
-#define Mem_Realloc                 Bridge_RAM_Realloc
-#define Mem_Free                    Bridge_RAM_Free
-#define Mem_StrDup                  Bridge_RAM_StrDup
+#define Mem_Alloc                   MEM_Alloc
+#define Mem_Calloc                  MEM_Calloc
+#define Mem_Realloc                 MEM_Realloc
+#define Mem_Free                    MEM_Free
+#define Mem_StrDup                  MEM_StrDup
 
-#define Mem_AllocTagged             Bridge_RAM_AllocTagged
-#define Mem_CallocTagged            Bridge_RAM_CallocTagged
-#define Mem_FreeTag                 Bridge_RAM_FreeTag
-#define Mem_EraseTag                Bridge_RAM_EraseTag
-#define Mem_GetUsedByTag            Bridge_RAM_GetUsedByTag
+#define Mem_AllocTagged             MEM_AllocTagged
+#define Mem_CallocTagged            MEM_CallocTagged
+#define Mem_FreeTag                 MEM_FreeTag
+#define Mem_EraseTag                MEM_EraseTag
+#define Mem_GetUsedByTag            MEM_GetUsedByTag
 
-#define Mem_CreateIsland            Bridge_RAM_CreateIsland
-#define Mem_IslandAlloc             Bridge_RAM_IslandAlloc
-#define Mem_ClearIsland             Bridge_RAM_ClearIsland
-#define Mem_EraseIsland             Bridge_RAM_EraseIsland
-#define Mem_DestroyIsland           Bridge_RAM_DestroyIsland
-#define Mem_SetFallback             Bridge_RAM_SetFallback
+#define Mem_CreateIsland            MEM_CreateIsland
+#define Mem_IslandAlloc             MEM_IslandAlloc
+#define Mem_ClearIsland             MEM_ClearIsland
+#define Mem_EraseIsland             MEM_EraseIsland
+#define Mem_DestroyIsland           MEM_DestroyIsland
+#define Mem_SetFallback             MEM_SetFallback
 
-#define Mem_GetIslandUsed           Bridge_RAM_GetIslandUsed
-#define Mem_GetIslandCapacity       Bridge_RAM_GetIslandCapacity
-#define Mem_GetIslandFree           Bridge_RAM_GetIslandFree
-#define Mem_GetTotalUsed            Bridge_RAM_GetTotalUsed
+#define Mem_GetIslandUsed           MEM_GetIslandUsed
+#define Mem_GetIslandCapacity       MEM_GetIslandCapacity
+#define Mem_GetIslandFree           MEM_GetIslandFree
+#define Mem_GetTotalUsed            MEM_GetTotalUsed
 
-#define Mem_AllocAdaptive           Bridge_RAM_AllocAdaptive
-#define Mem_CheckGuards             Bridge_RAM_CheckGuards
-#define Mem_CheckAllGuards          Bridge_RAM_CheckAllGuards
-#define Mem_AnalyzeFragmentation    Bridge_RAM_AnalyzeFragmentation
+#define Mem_AllocAdaptive           MEM_AllocAdaptive
+#define Mem_CheckGuards             MEM_CheckGuards
+#define Mem_CheckAllGuards          MEM_CheckAllGuards
+#define Mem_AnalyzeFragmentation    MEM_AnalyzeFragmentation
 
-#define Mem_Set                     Bridge_RAM_Set
-#define Mem_Set8                    Bridge_RAM_Set8
-#define Mem_Set16                   Bridge_RAM_Set16
-#define Mem_Set32                   Bridge_RAM_Set32
-#define Mem_Copy                    Bridge_RAM_Copy
-#define Mem_Move                    Bridge_RAM_Move
-#define Mem_Zero                    Bridge_RAM_Zero
-#define Mem_ZeroSQ                  Bridge_RAM_ZeroSQ
-#define Mem_CopySQ                  Bridge_RAM_CopySQ
-#define Mem_CopyVRAM                Bridge_RAM_CopyVRAM
-#define Mem_Upload8to16             Bridge_RAM_Upload8to16
+#define Mem_Set                     MEM_Set
+#define Mem_Set8                    MEM_Set8
+#define Mem_Set16                   MEM_Set16
+#define Mem_Set32                   MEM_Set32
+#define Mem_Copy                    MEM_Copy
+#define Mem_Move                    MEM_Move
+#define Mem_Zero                    MEM_Zero
+#define Mem_ZeroSQ                  MEM_ZeroSQ
+#define Mem_CopySQ                  MEM_CopySQ
+#define Mem_CopyVRAM                MEM_CopyVRAM
+#define Mem_Upload8to16             MEM_Upload8to16
 
-#define Mem_Stats                   Bridge_RAM_Stats
-#define Mem_DumpMap                 Bridge_RAM_DumpMap
-#define Mem_DumpTag                 Bridge_RAM_DumpTag
-#define mem_format_size             Bridge_RAM_FormatSize
-#define Mem_SetPrintFunc            Bridge_RAM_SetPrintFunc
+#define Mem_Stats                   MEM_Stats
+#define Mem_DumpMap                 MEM_DumpMap
+#define Mem_DumpTag                 MEM_DumpTag
+#define mem_format_size             MEM_FormatSize
+#define Mem_SetPrintFunc            MEM_SetPrintFunc
 
 /*
  * Memory Tags (Quake II Specific)
@@ -128,31 +128,31 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
  * Direct mapping to bridge backend managed heap.
  */
 static inline void Z_Init(void) { }
-static inline void Z_Free(void *ptr) { Bridge_RAM_Free(ptr); }
+static inline void Z_Free(void *ptr) { MEM_Free(ptr); }
 static inline void Z_FreeTags(unsigned short tag) { 
 	if (tag == 765) tag = MK_TAG_GAME;
 	else if (tag == 766) tag = MK_TAG_LEVEL;
-	Bridge_RAM_FreeTag((int)tag); 
+	MEM_FreeTag((int)tag); 
 }
 static inline void *Z_Malloc(size_t size) {
-	return Bridge_RAM_Calloc(1, size);
+	return MEM_Calloc(1, size);
 }
 static inline void *Z_TagMalloc(size_t size, unsigned short tag) { 
 	if (tag == 765) tag = MK_TAG_GAME;
 	else if (tag == 766) tag = MK_TAG_LEVEL;
-	return Bridge_RAM_AllocTagged(size, (int)tag); 
+	return MEM_AllocTagged(size, (int)tag); 
 }
 static inline void *Z_Realloc(void *ptr, size_t size) {
-	if (!ptr) return Bridge_RAM_Calloc(1, size);
-	return Bridge_RAM_Realloc(ptr, size);
+	if (!ptr) return MEM_Calloc(1, size);
+	return MEM_Realloc(ptr, size);
 }
-static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return Bridge_RAM_Realloc(ptr, size); }
-static inline size_t Z_BlockSize(void *ptr) { return Bridge_RAM_BlockSize(ptr); }
-static inline void Z_Stats_f(void) { Bridge_RAM_Stats(); }
+static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return MEM_Realloc(ptr, size); }
+static inline size_t Z_BlockSize(void *ptr) { return MEM_BlockSize(ptr); }
+static inline void Z_Stats_f(void) { MEM_Stats(); }
 
 /* Legacy / Compat macros */
-#define Z_Calloc(size)					Bridge_RAM_Calloc(1, size)
-#define Z_TagCalloc(size, tag)			Bridge_RAM_CallocTagged(1, (size), (tag))
+#define Z_Calloc(size)					MEM_Calloc(1, size)
+#define Z_TagCalloc(size, tag)			MEM_CallocTagged(1, (size), (tag))
 
 /*
  * Standard C memory functions are redirected to ramcast via
@@ -182,7 +182,7 @@ size_t Hunk_End_f(void);
 /*
  * Statistics
  */
-#define Mem_Check   Bridge_RAM_Check
+#define Mem_Check   MEM_Check
 void Mem_Analyze_f(void);
 
 /*
@@ -198,7 +198,7 @@ typedef struct sizebuf_s {
 } sizebuf_t;
 
 static inline void SZ_Init(sizebuf_t *buf, byte *data, int length) {
-	Bridge_RAM_Zero(buf, sizeof(*buf));
+	MEM_Zero(buf, sizeof(*buf));
 	buf->data = data;
 	buf->maxsize = length;
 }
@@ -229,7 +229,7 @@ static inline void SZ_Write(sizebuf_t *buf, const void *data, int length) {
 	if (length > 0) {
 		void *space = SZ_GetSpace(buf, length);
 		if (space) {
-			Bridge_RAM_Copy(space, data, length);
+			MEM_Copy(space, data, length);
 		}
 	}
 }
@@ -246,7 +246,7 @@ static inline void SZ_Print(sizebuf_t *buf, const char *data) {
 		return;
 	}
 
-	Bridge_RAM_Copy(buf->data + buf->cursize, data, len + 1);
+	MEM_Copy(buf->data + buf->cursize, data, len + 1);
 	buf->cursize += len + 1;
 }
 

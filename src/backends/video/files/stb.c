@@ -30,7 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "r_shared.h"
+#include "../../../client/refresh/r_shared.h"
 #include "../../../common/header/memory.h"
 
 /*
@@ -54,7 +54,7 @@ FixFileExt(const char *origname, const char *ext, char *filename, size_t size)
 #define STBIR_MEMSET(ptr,val,size) Mem_Set(ptr,val,size)
 
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "refresh/files/stb_image_resize.h"
+#include "../../../client/refresh/files/stb_image_resize.h"
 
 #ifdef PLATFORM_PC
 #define STBI_NO_LINEAR
@@ -64,7 +64,7 @@ FixFileExt(const char *origname, const char *ext, char *filename, size_t size)
 #define STBI_FREE(p)       free(p)
 #define STBI_NO_THREAD_LOCALS
 #define STB_IMAGE_IMPLEMENTATION
-#include "refresh/files/stb_image.h"
+#include "../../../client/refresh/files/stb_image.h"
 #endif
 
 qboolean

@@ -1,5 +1,5 @@
-#include "../bridge_video.h"
-#include "header/ref.h"
+#include "../hal_video.h"
+#include "../../client/vid/header/ref.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_video.h>
 
@@ -14,12 +14,12 @@ int8_t vid_check_cable(void)
 }
 #endif
 
-/* Called from vid_sdl_common.c::Bridge_Vid_Init() before SDL_Init(SDL_INIT_VIDEO).
+/* Called from vid_sdl_common.c::Display_Init() before SDL_Init(SDL_INIT_VIDEO).
  * kosaio's SDL2-DC fork selects the video backend (OpenGL vs framebuffer) via
  * this runtime hint. Without it, DREAMCAST_CreateDevice() chooses the
  * software framebuffer path and GL_CreateContext stays NULL, making
  * SDL_CreateWindow fail on SDL_WINDOW_OPENGL. */
-void Bridge_Vid_DC_PreInit(void)
+void Display_DC_PreInit(void)
 {
 #ifdef PLATFORM_DC
 	SDL_SetHint(SDL_HINT_DC_VIDEO_MODE, "SDL_DC_OPENGL_VIDEO");
@@ -30,7 +30,7 @@ extern SDL_Window* window;
 static float vid_refreshRate = -1.0f;
 static SDL_GLContext gl_context = NULL;
 
-qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
+qboolean Display_InitGraphics(vid_config_t *config)
 {
 #ifdef PLATFORM_DC
 	SDL_DC_ShowAskHz(SDL_FALSE);
@@ -75,7 +75,7 @@ qboolean Bridge_Vid_InitGraphics(vid_config_t *config)
 	return true;
 }
 
-void Bridge_Vid_ShutdownGraphics(void)
+void Display_ShutdownGraphics(void)
 {
 	if (window)
 	{
@@ -92,7 +92,7 @@ void Bridge_Vid_ShutdownGraphics(void)
 	vid_refreshRate = -1.0f;
 }
 
-float Bridge_Vid_GetRefreshRate(void)
+float Display_GetRefreshRate(void)
 {
 	extern cvar_t *vid_displayrefreshrate;
 	if (vid_displayrefreshrate && (vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified))
@@ -108,11 +108,11 @@ float Bridge_Vid_GetRefreshRate(void)
 	return vid_refreshRate;
 }
 
-qboolean Bridge_Vid_GetDesktopMode(int *pwidth, int *pheight)
+qboolean Display_GetDesktopMode(int *pwidth, int *pheight)
 {
 	*pwidth = 640;
 	*pheight = 480;
 	return true;
 }
 
-void Bridge_Vid_GrabInput(qboolean grab) {}
+void Display_GrabInput(qboolean grab) {}

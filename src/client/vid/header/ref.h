@@ -8,7 +8,7 @@
 #ifndef CL_REF_H
 #define CL_REF_H
 
-#include "common.h"
+#include "../../../common/header/common.h"
 #include "vid.h"
 
 #define	MAX_DLIGHTS		32

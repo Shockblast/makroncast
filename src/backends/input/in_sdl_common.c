@@ -1,4 +1,4 @@
-#include "../bridge_input.h"
+#include "../hal_input.h"
 #include "../../client/header/client.h"
 #include <SDL2/SDL.h>
 
@@ -17,9 +17,9 @@ static qboolean trig_right_pressed = false;
 
 /* Platform hook for joystick/controller events.
  * Each platform (in_pc.c / in_dc.c) must implement this. */
-extern void Bridge_In_HandleJoystickEvent(SDL_Event *event);
+extern void HID_HandleJoystickEvent(SDL_Event *event);
 
-qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
+qboolean HID_IsSpecialKey(unsigned int keysym)
 {
 	switch (keysym) {
 		case SDLK_TAB:
@@ -89,7 +89,7 @@ qboolean Bridge_In_IsSpecialKey(unsigned int keysym)
 	}
 }
 
-int Bridge_In_TranslateKey(unsigned int keysym)
+int HID_TranslateKey(unsigned int keysym)
 {
 	switch (keysym) {
 		case SDLK_TAB: return K_TAB;
@@ -160,12 +160,12 @@ int Bridge_In_TranslateKey(unsigned int keysym)
 	}
 }
 
-void Bridge_In_Read(input_state_t *state)
+void HID_Read(input_state_t *state)
 {
 	memcpy(state, &current_state, sizeof(input_state_t));
 }
 
-void Bridge_In_UpdateCommon(void)
+void HID_UpdateCommon(void)
 {
 	SDL_Event event;
 	int key;
@@ -197,8 +197,8 @@ void Bridge_In_UpdateCommon(void)
 						key = '`';
 						ignore_next_textinput = true;
 					} else {
-						key = Bridge_In_TranslateKey(event.key.keysym.sym);
-						special = Bridge_In_IsSpecialKey(event.key.keysym.sym);
+						key = HID_TranslateKey(event.key.keysym.sym);
+						special = HID_IsSpecialKey(event.key.keysym.sym);
 					}
 					if (key) Key_Event(key, true, special);
 				}
@@ -210,8 +210,8 @@ void Bridge_In_UpdateCommon(void)
 					if (event.key.keysym.scancode == SDL_SCANCODE_GRAVE) {
 						key = '`';
 					} else {
-						key = Bridge_In_TranslateKey(event.key.keysym.sym);
-						special = Bridge_In_IsSpecialKey(event.key.keysym.sym);
+						key = HID_TranslateKey(event.key.keysym.sym);
+						special = HID_IsSpecialKey(event.key.keysym.sym);
 					}
 					if (key) Key_Event(key, false, special);
 				}
@@ -298,7 +298,7 @@ void Bridge_In_UpdateCommon(void)
 
 			case SDL_JOYBUTTONDOWN:
 			case SDL_JOYBUTTONUP:
-				Bridge_In_HandleJoystickEvent(&event);
+				HID_HandleJoystickEvent(&event);
 				break;
 
 			case SDL_QUIT:
