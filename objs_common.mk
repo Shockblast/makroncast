@@ -33,17 +33,12 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 	-I$(YQUAKE2_SRC)/server \
 	-I$(YQUAKE2_SRC)/client \
-	-I$(YQUAKE2_SRC)/client/header \
-	-I$(YQUAKE2_SRC)/client/input/header \
-	-I$(YQUAKE2_SRC)/client/vid \
-	-I$(YQUAKE2_SRC)/client/vid/header \
-	-I$(YQUAKE2_SRC)/client/curl/header \
 	-I$(YQUAKE2_SRC)/common/unzip \
+	-I$(YQUAKE2_SRC)/game \
+	-I$(YQUAKE2_SRC)/game/header \
 	-I$(MAKRONCAST_SRC)/client/refresh/soft/header \
-	-I$(YQUAKE2_SRC)/client/refresh/soft/header \
 	-I$(YQUAKE2_SRC)/client/refresh/files \
-	-I$(YQUAKE2_SRC)/client/refresh/constants \
-	-I$(YQUAKE2_SRC)/qcommon
+	-I$(YQUAKE2_SRC)/client/refresh/constants
 
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
 	-DIOAPI_NO_64
@@ -52,31 +47,31 @@ WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=r
 
 # Common Jobs
 COMMON_OBJS_ := \
-	$(YQUAKE2_SRC)/common/argproc.o \
+	$(MAKRONCAST_SRC)/common/argproc.o \
 	$(MAKRONCAST_SRC)/common/clientserver.o \
 	$(MAKRONCAST_SRC)/common/cmdparser.o \
 	$(MAKRONCAST_SRC)/common/collision.o \
-	$(YQUAKE2_SRC)/common/crc.o \
+	$(MAKRONCAST_SRC)/common/crc.o \
 	$(MAKRONCAST_SRC)/common/cvar.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_main.o \
 	$(MAKRONCAST_SRC)/common/frame.o \
-	$(YQUAKE2_SRC)/common/glob.o \
-	$(YQUAKE2_SRC)/common/md4.o \
+	$(MAKRONCAST_SRC)/common/glob.o \
+	$(MAKRONCAST_SRC)/common/md4.o \
 	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_main.o \
-	$(YQUAKE2_SRC)/common/unzip/unzip.o \
-	$(YQUAKE2_SRC)/common/unzip/ioapi.o \
-	$(YQUAKE2_SRC)/common/unzip/miniz/miniz.o \
-	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tdef.o \
-	$(YQUAKE2_SRC)/common/unzip/miniz/miniz_tinfl.o \
+	$(MAKRONCAST_SRC)/common/unzip/unzip.o \
+	$(MAKRONCAST_SRC)/common/unzip/ioapi.o \
+	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz.o \
+	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz_tdef.o \
+	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz_tinfl.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
 	$(MAKRONCAST_SRC)/backends/ram/ram_main.o \
 	$(MAKRONCAST_SRC)/common/wrappers.o \
-	$(YQUAKE2_SRC)/common/movemsg.o \
-	$(YQUAKE2_SRC)/common/netchan.o \
-	$(YQUAKE2_SRC)/common/pmove.o \
+	$(MAKRONCAST_SRC)/common/movemsg.o \
+	$(MAKRONCAST_SRC)/common/netchan.o \
+	$(MAKRONCAST_SRC)/common/pmove.o \
 	$(MAKRONCAST_SRC)/common/shared/rand.o \
-	$(YQUAKE2_SRC)/common/shared/flash.o \
+	$(MAKRONCAST_SRC)/common/shared/flash.o \
 	$(MAKRONCAST_SRC)/common/shared/shared.o
 
 # Game Code
