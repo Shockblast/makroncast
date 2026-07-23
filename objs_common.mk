@@ -54,7 +54,7 @@ WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=r
 COMMON_OBJS_ := \
 	$(YQUAKE2_SRC)/common/argproc.o \
 	$(MAKRONCAST_SRC)/common/clientserver.o \
-	$(YQUAKE2_SRC)/common/cmdparser.o \
+	$(MAKRONCAST_SRC)/common/cmdparser.o \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(YQUAKE2_SRC)/common/crc.o \
 	$(MAKRONCAST_SRC)/common/cvar.o \
@@ -235,7 +235,7 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/files/models.o \
 	$(MAKRONCAST_SRC)/backends/video/files/pcx.o \
 	$(MAKRONCAST_SRC)/backends/video/files/wal.o \
-	$(YQUAKE2_SRC)/client/refresh/files/pvs.o \
+	$(MAKRONCAST_SRC)/backends/video/files/pvs.o \
 	$(MAKRONCAST_SRC)/backends/video/files/stb.o \
 	$(MAKRONCAST_SRC)/backends/video/files/particles.o
 

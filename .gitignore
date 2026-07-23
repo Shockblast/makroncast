@@ -9,6 +9,7 @@
 # Completely ignore gamedata as it contains proprietary or volatile files
 /gamedata/
 /data/
+/userdata/
 *.zon
 *.bak
 *.ini
