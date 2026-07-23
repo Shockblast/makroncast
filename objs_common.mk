@@ -48,7 +48,7 @@ WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
 	-DIOAPI_NO_64
 
-WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=V_AddEntity
+WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
 
 # Common Jobs
 COMMON_OBJS_ := \

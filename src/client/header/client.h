@@ -364,7 +364,7 @@ extern	int			cl_numentities;
 centity_t *CL_AllocEntity(int entnum);
 void CL_ClearEntities(void);
 
-extern	entity_state_t	cl_parse_entities[MAX_PARSE_ENTITIES];
+extern	entity_state_t	*cl_parse_entities;
 
 extern	netadr_t	net_from;
 extern	sizebuf_t	net_message;
