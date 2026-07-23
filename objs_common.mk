@@ -2,7 +2,6 @@
 # Makroncast Common Object Definitions
 # ----------
 
-YQUAKE2_SRC := yquake2/src
 MAKRONCAST_SRC := src
 
 # Override Configuration for Makroncast
@@ -30,15 +29,8 @@ WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
 	-I$(MAKRONCAST_SRC)/backends/metrics \
 	-I$(MAKRONCAST_SRC)/backends/sound/deco
 
-WRAP_INC += -I$(YQUAKE2_SRC)/common/header \
-	-I$(YQUAKE2_SRC)/server \
-	-I$(YQUAKE2_SRC)/client \
-	-I$(YQUAKE2_SRC)/common/unzip \
-	-I$(YQUAKE2_SRC)/game \
-	-I$(YQUAKE2_SRC)/game/header \
-	-I$(MAKRONCAST_SRC)/client/refresh/soft/header \
-	-I$(YQUAKE2_SRC)/client/refresh/files \
-	-I$(YQUAKE2_SRC)/client/refresh/constants
+WRAP_INC += -I$(MAKRONCAST_SRC)/client/refresh/soft/header \
+	-I$(MAKRONCAST_SRC)/common/unzip
 
 WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
 	-DIOAPI_NO_64

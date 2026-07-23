@@ -6,7 +6,7 @@
  * PVS decompression buffer allocated from StaticPool instead of BSS.
  */
 
-#include "../ref_shared.h"
+#include "r_shared.h"
 
 static byte *decompressed;
 
