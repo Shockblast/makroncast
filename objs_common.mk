@@ -4,37 +4,6 @@
 
 MAKRONCAST_SRC := src
 
-# Override Configuration for Makroncast
-WRAP_INC := -I$(MAKRONCAST_SRC)/common/header \
-	-I$(MAKRONCAST_SRC)/client \
-	-I$(MAKRONCAST_SRC)/client/header \
-	-I$(MAKRONCAST_SRC)/client/refresh \
-	-I$(MAKRONCAST_SRC)/client/sound \
-	-I$(MAKRONCAST_SRC)/client/sound/header \
-	-I$(MAKRONCAST_SRC)/client/vid \
-	-I$(MAKRONCAST_SRC)/client/vid/header \
-	-I$(MAKRONCAST_SRC)/client/input \
-	-I$(MAKRONCAST_SRC)/client/menu \
-	-I$(MAKRONCAST_SRC)/game/header \
-	-I$(MAKRONCAST_SRC)/server \
-	-I$(MAKRONCAST_SRC)/backends/system \
-	-I$(MAKRONCAST_SRC)/backends/filesystem \
-	-I$(MAKRONCAST_SRC)/backends/video \
-	-I$(MAKRONCAST_SRC)/backends/input \
-	-I$(MAKRONCAST_SRC)/backends/sound \
-	-I$(MAKRONCAST_SRC)/backends/sound/header \
-	-I$(MAKRONCAST_SRC)/backends/net \
-	-I$(MAKRONCAST_SRC)/backends/os \
-	-I$(MAKRONCAST_SRC)/backends/cpu \
-	-I$(MAKRONCAST_SRC)/backends/metrics \
-	-I$(MAKRONCAST_SRC)/backends/sound/deco
-
-WRAP_INC += -I$(MAKRONCAST_SRC)/client/refresh/soft/header \
-	-I$(MAKRONCAST_SRC)/common/unzip
-
-WRAP_CFLAGS := -include $(MAKRONCAST_SRC)/common/header/common.h \
-	-DIOAPI_NO_64
-
 WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
 
 # Common Jobs
@@ -50,7 +19,6 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/glob.o \
 	$(MAKRONCAST_SRC)/common/md4.o \
 	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
-	$(MAKRONCAST_SRC)/backends/cpu/cpu_main.o \
 	$(MAKRONCAST_SRC)/common/unzip/unzip.o \
 	$(MAKRONCAST_SRC)/common/unzip/ioapi.o \
 	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz.o \
@@ -240,25 +208,25 @@ REFRESH_MANAGER_OBJS_ := \
 
 # Bridge metrics (debug-only objects)
 ifeq ($(MODE),debug)
-	BRIDGE_METRICS_OBJS_ := \
+	METRICS_OBJS_ := \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
 		$(MAKRONCAST_SRC)/backends/video/metrics_vram.o
 else
-	BRIDGE_METRICS_OBJS_ :=
+	METRICS_OBJS_ :=
 endif
 
 # cvars_stub siempre-enlazado (los 100+ callsites referencian cl_stats_*)
-BRIDGE_METRICS_STUB_OBJS_ := \
+METRICS_STUB_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/metrics/cvars_stub.o
 
 # Composite lists
 CORE_OBJS_LIST = \
 	$(PLATFORM_OBJS_) \
 	$(COMMON_OBJS_) \
-	$(BRIDGE_METRICS_OBJS_) \
-	$(BRIDGE_METRICS_STUB_OBJS_) \
+	$(METRICS_OBJS_) \
+	$(METRICS_STUB_OBJS_) \
 	$(CLIENT_OBJS_) \
 	$(CLIENT_PLATFORM_OBJS_) \
 	$(GAME_OBJS_) \

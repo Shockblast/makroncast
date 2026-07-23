@@ -35,9 +35,6 @@ ifeq ($(ASAN),1)
   SAN_LDFLAGS := -fsanitize=address
 endif
 
-# Forced include on every .c compilation
-MAKRONCAST_CFLAGS := -include src/common/header/common.h
-
 # ------------------------------------------------------ #
 # Build mode                                              #
 # ------------------------------------------------------ #
@@ -147,7 +144,7 @@ endif
 #                      + $(MODE_CFLAGS)      (-g / -O2)
 #                      + $(PLAT_CFLAGS)      (-DPLATFORM_DC / -DPLATFORM_PC)
 #                      + $(RENDER_CFLAGS)    (-DRENDERER_GL / SOFT)
-#   $(FINAL_INC)      project include paths (WRAP_INC, BASE_INC, PLAT_INC)
+#   $(FINAL_INC)      project include paths (PLAT_INC)
 #   $(KOS_INC_PATHS)  KOS include paths (after project -Is to prevent shadowing)
 #
 # Link:
@@ -155,7 +152,7 @@ endif
 #   $(FINAL_LIBS)     = $(RENDER_LIBS) + $(PLAT_LIBS) + $(KOS_LIBS)
 #
 FINAL_CFLAGS  = $(BASE_CFLAGS) $(MODE_CFLAGS) $(PLAT_CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS)
-FINAL_INC     = $(if $(filter launcher,$(BUILD_TYPE)),,$(WRAP_INC)) $(BASE_INC) $(PLAT_INC)
+FINAL_INC     = $(PLAT_INC)
 FINAL_LIBS    = $(RENDER_LIBS) \
                 $(if $(filter launcher,$(BUILD_TYPE)),$(filter-out $(WRAP_LDFLAGS),$(PLAT_LIBS)),$(PLAT_LIBS)) \
                 $(if $(PLATFORM_PC),,$(KOS_LIBS))
@@ -242,14 +239,9 @@ $(OBJ_DIR)/%.o: %.c
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c \
 		$(if $(PLATFORM_PC),,$(KOS_CFLAGS)) \
 		$(FINAL_CFLAGS) \
-		$(MAKRONCAST_CFLAGS) \
 		$(FINAL_INC) \
 		$(if $(PLATFORM_PC),,$(KOS_INC_PATHS)) \
 		-MMD -MP -o $@ $<
-
-$(OBJ_DIR)/launcher/%.o: MAKRONCAST_CFLAGS :=
-
-$(OBJ_DIR)/src/backends/ram/%.o: MAKRONCAST_CFLAGS :=
 
 -include $(LOCAL_OBJS:.o=.d)
 

@@ -22,4 +22,4 @@ CLIENT_PLATFORM_OBJS_ := \
 
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
-	$(MAKRONCAST_SRC)/backends/sound/AL/al_main.o
+	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o
