@@ -480,28 +480,51 @@ Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l)
 
 
 
+void
 Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
     const byte *mod_base, const lump_t *l, findimage_t find_image,
     struct image_s *notexture, int extra)
 {
-	int count = l->filelen / sizeof(mtexinfo_t);
+	texinfo_t *in = (texinfo_t *)(mod_base + l->fileofs);
+	int count = l->filelen / sizeof(*in);
 
-	if (l->filelen % sizeof(mtexinfo_t))
+	if (l->filelen % sizeof(*in))
 		Com_Error(ERR_DROP, "%s: funny lump size in %s", __func__, name);
 
-	*texinfo = Hunk_Alloc(l->filelen);
+	mtexinfo_t *out = Hunk_Alloc((count + extra) * sizeof(*out));
+	*texinfo = out;
 	*numtexinfo = count;
-	memcpy(*texinfo, mod_base + l->fileofs, l->filelen);
+
+	for (int i = 0; i < count; i++, in++, out++)
+	{
+		for (int j = 0; j < 4; j++)
+		{
+			out->vecs[0][j] = LittleFloat(in->vecs[0][j]);
+			out->vecs[1][j] = LittleFloat(in->vecs[1][j]);
+		}
+
+		out->flags = LittleLong(in->flags);
+
+		int next = LittleLong(in->nexttexinfo);
+		if (next > 0)
+			out->next = *texinfo + next;
+		else
+			out->next = NULL;
+
+		struct image_s *image = GetTexImage(in->texture, find_image);
+		if (!image)
+		{
+			Com_Printf("%s: Couldn't load %s\n", __func__, in->texture);
+			image = notexture;
+		}
+
+		out->image = image;
+	}
 
 	mtexinfo_t *base = *texinfo;
 
-	/* Validate next pointers and recompute numframes */
 	for (int i = 0; i < count; i++)
 	{
-		ptrdiff_t off = base[i].next ? base[i].next - base : 0;
-		if (off < 0 || off >= count)
-			base[i].next = NULL;
-
 		base[i].numframes = 1;
 		mtexinfo_t *step;
 		for (step = base[i].next; step && step != &base[i]; step = step->next)
