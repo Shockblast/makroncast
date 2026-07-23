@@ -43,7 +43,7 @@
 typedef int qboolean;
 typedef unsigned char byte;
 
-#include "arch.h"
+#include "../../backends/cpu/arch.h"
 
 /* Legacy integer type aliases (for stb_vorbis and other 3rd party libs) */
 #if !defined(_ARCH_TYPES_H) && !defined(__ARCH_TYPES_H)

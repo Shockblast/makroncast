@@ -1,7 +1,7 @@
 #ifndef BACKENDS_BRIDGE_VIDEO_H
 #define BACKENDS_BRIDGE_VIDEO_H
 
-#include "../common/header/common.h"
+#include "../../common/header/common.h"
 
 /**
  * Bridge_Video: Hardware Abstraction Layer for Makroncast Video Backend.

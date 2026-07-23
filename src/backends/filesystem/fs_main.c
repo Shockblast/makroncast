@@ -29,8 +29,8 @@
  */
 
 #include "../bridge_fs.h"
-#include "../common/header/common.h"
-#include "../common/header/glob.h"
+#include "../../common/header/common.h"
+#include "../../common/header/glob.h"
 #include "unzip.h"
 
 #include "../backends/sound/deco/vorbis.h"

@@ -34,9 +34,9 @@
 #include <arch/arch.h>
 #include <arch/timer.h>
 #include "../bridge_ram.h"
-#include "../common/header/common.h"
-#include "../common/header/glob.h"
-#include "../common/header/memory.h"
+#include "../../common/header/common.h"
+#include "../../common/header/glob.h"
+#include "../../common/header/memory.h"
 #include "../game/header/game.h"
 
 // Manual declarations for heartbeat log to avoid header hell

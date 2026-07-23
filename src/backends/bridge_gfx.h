@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "../common/header/common.h"
+#include "../../common/header/common.h"
 
 /* 
  * GFX State Enums 

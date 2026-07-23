@@ -42,8 +42,8 @@
 
 
 #include "../bridge_system.h"
-#include "../common/header/common.h"
-#include "../common/header/glob.h"
+#include "../../common/header/common.h"
+#include "../../common/header/glob.h"
 
 // Pointer to game library
 static void *game_library;

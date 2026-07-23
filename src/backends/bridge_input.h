@@ -1,7 +1,7 @@
 #ifndef BRIDGE_INPUT_H
 #define BRIDGE_INPUT_H
 
-#include "../common/header/common.h"
+#include "../../common/header/common.h"
 
 /*
  * Mandatory Interface for Input Backends

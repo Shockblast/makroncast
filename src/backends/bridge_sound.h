@@ -1,7 +1,7 @@
 #ifndef BACKENDS_BRIDGE_SOUND_H
 #define BACKENDS_BRIDGE_SOUND_H
 
-#include "../common/header/common.h"
+#include "../../common/header/common.h"
 
 /**
  * Bridge_Sound: Hardware Abstraction Layer for Makroncast Audio Backend.
