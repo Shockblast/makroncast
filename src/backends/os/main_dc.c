@@ -27,6 +27,7 @@
 
 #include <kos.h>
 #include <kos/dbgio.h>
+#include <dc/scif.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,7 +36,14 @@
 /* Global Memory Islands are now defined in common/memory.c */
 
 void Sys_DebugPrintf(const char *fmt, ...);
-extern uint32_t _arch_mem_top; /* From KOS arch.h */
+extern uint32_t _arch_mem_top;
+
+/* ramcast internals for managed-heap verification (Step 3) */
+struct                         ramcast_block_s;
+extern uint8_t                *ramcast_pool;
+extern size_t                  ramcast_pool_total;
+extern struct ramcast_block_s *ramcast_fast_head;
+extern uint8_t                *ramcast_managed_heap_end;
 
 // Initialize KallistiOS flags in global scope to be visible at startup.
 // We deliberately exclude INIT_NET: the BBA hardware detection that KOS runs
@@ -79,7 +87,7 @@ extern uint32_t _arch_mem_top; /* From KOS arch.h */
 
 KOS_INIT_FLAGS(
 	INIT_IRQ |
-	//INIT_NET |
+	INIT_FS_ALL |
 	INIT_CDROM |
 	INIT_CONTROLLER
 );
@@ -89,56 +97,68 @@ static void halt_execution(void) {
 	while(1) { thd_sleep(1000); }
 }
 
+/* Debug output via write(1,...) — avoids newlib stdout init (which calls
+   malloc, crashing when dlmalloc's BSS was zeroed after arch_exec). */
+static void early_puts(const char *s) {
+	write(1, s, strlen(s));
+}
+
 int main(int argc, char **argv)
 {
-	atexit(halt_execution);
-
-	setbuf(stdout, NULL);
-	setbuf(stderr, NULL);
-
-	/* KOS does not connect stderr to dbgio by default. Redirect it manually
-	 * so that GLdc's gl_assert() failure messages (which go to stderr) are
-	 * captured in the log. Without this, we have no way to see which
-	 * assertion is failing in GLdc's release build. */
+	/* Select SCIF FIRST — before any output. The default dbgio handler
+	 * is the framebuffer (added by arch_auto_init), but the launcher
+	 * shut down the PVR via vid_shutdown(), so any write to the
+	 * framebuffer handler may crash or silently disappear. */
 	dbgio_dev_select("scif");
+	early_puts("=== Makroncast main() START ===\n");
+
+	atexit(halt_execution);
 
 	/* --- DYNAMIC RAM DETECTION --- */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
+	early_puts("--- Bridge_RAM_Init begin ---\n");
 
-	/* Initialize bridge RAM backend.
-	 * ramcast's ram_audit() now reserves the pool via sbrk(), so KOS can
-	 * never grow its heap into ramcast's territory. Stack margin is set
-	 * before Mem_Init so the pool ceiling leaves room for the stack. */
 	Bridge_RAM_SetStackSafetyMargin(THD_KERNEL_STACK_SIZE + 64);
-	Bridge_RAM_Init(0);
+	early_puts("--- Bridge_RAM_Init(0) ... ---\n");
 
+	Bridge_RAM_Init(0);
+	early_puts("--- Bridge_RAM_Init OK ---\n");
+
+	early_puts("--- Bridge_RAM_InitIslands ... ---\n");
 	if (Bridge_RAM_InitIslands(total_ram) != 0) {
-		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
+		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
+	early_puts("--- Bridge_RAM_InitIslands OK ---\n");
 
-	Sys_DebugPrintf("DEBUG: Memory Islands for %d MB:\n", (int)(total_ram / MEM_MB(1)));
-	Sys_DebugPrintf("  StaticPool:    %p\n", globals_island);
-	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
+	/* See whether the managed heap came up */
+	early_puts("--- checking ramcast_fast_head ... ---\n");
+	if (!ramcast_fast_head) {
+		early_puts("CRITICAL ERROR: Managed heap not initialized!\n");
+		return -1;
+	}
+	early_puts("--- Managed heap OK ---\n");
 
-	/* Safety padding for legacy 1-based indexing (surfaces--, etc.) */
+	/* Safety padding for legacy 1-based indexing */
 	Bridge_RAM_IslandAlloc(globals_island, 256);
 	Bridge_RAM_IslandAlloc(hunk_island, 256);
 
-	/* FS Cache (now from StaticPool, fused) */
+	/* FS Cache (from StaticPool) */
 	void *fs_cache = Bridge_RAM_IslandAlloc(globals_island, MEM_KB(256));
 	if (!fs_cache) {
-		Sys_DebugPrintf("CRITICAL ERROR: Could not allocate FS Cache.\n");
+		early_puts("CRITICAL ERROR: Could not allocate FS Cache.\n");
 		return -1;
 	}
+	early_puts("--- calling Qcommon_Init ... ---\n");
 
 	char *dc_argv[] = { "quake2", NULL };
 	int dc_argc = 1;
-
-	Sys_DebugPrintf("DEBUG: Starting Quake II on KOS main thread...\n");
-
+	setbuf(stdout, NULL);
+	setbuf(stderr, NULL);
 	Sys_SetupFPU();
 	Qcommon_Init(dc_argc, dc_argv);
+
+	early_puts("=== main() returned (UNEXPECTED) ===\n");
 
 	return 0;
 }

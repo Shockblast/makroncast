@@ -67,11 +67,12 @@ int sys_frame_time;
 
 void Bridge_Sys_DebugPrintf(const char *fmt, va_list args) {
 #ifdef DC_DEBUG
-	static char buffer[2048]; // Static to avoid consuming stack and prevent crash in debug
-
+	/* Format to static buffer and write to fd 1 directly.
+	   Avoids printf/vprintf (which triggers __sinit → malloc → crash
+	   when dlmalloc state was zeroed by BSS clearing after arch_exec). */
+	static char buffer[2048];
 	vsnprintf(buffer, sizeof(buffer), fmt, args);
-
-	dbgio_write_str(buffer);
+	write(1, buffer, strlen(buffer));
 #endif
 }
 
@@ -85,13 +86,11 @@ void Bridge_Sys_Reboot(void)
 
 void Bridge_Sys_Error(const char *error_msg)
 {
-	// Brutal emergency output
-	dbgio_write_str("\n\n*** FATAL ENGINE ERROR ***\n");
-
-	dbgio_write_str("Error: ");
-	dbgio_write_str(error_msg);
-	dbgio_write_str("\n");
-	dbgio_flush();
+	/* Use write(1,...) — safe at any init stage, no malloc. */
+	write(1, "\n\n*** FATAL ENGINE ERROR ***\n", 29);
+	write(1, "Error: ", 7);
+	write(1, error_msg, strlen(error_msg));
+	write(1, "\n", 1);
 	
 	// Infinite loop to freeze screen and read error
 	while(1) {
@@ -146,6 +145,11 @@ void Bridge_Sys_Init(void)
 	char work[MAX_OSPATH];
 	Sys_GetWorkDir(work, sizeof(work));
 	Sys_DebugPrintf("Sys_Init: Using root directory: %s\n", work);
+
+	/* Force basedir to /pc/ (dcload chroot) or /cd/ (ISO9660).
+	   FS_InitFilesystem already created the "basedir" cvar with "."
+	   as default; we override it here before any game-data access. */
+	Cvar_Set("basedir", work);
 
 	// No terminal/console colors in Dreamcast
 	color_active = false;

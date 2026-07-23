@@ -45,9 +45,6 @@ void launch_game(const char *path) {
 
 	fs_close(f);
 	
-	// Shutdown video to release PVR resources before the game starts
-	vid_shutdown();
-
 	printf("Executing binary at %p...\n", ptr);
 	arch_exec(ptr, size);
 }
