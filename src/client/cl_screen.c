@@ -1702,9 +1702,7 @@ SCR_UpdateScreen(void)
 			// Draw HUD only when not frozen (frozen uses the baked capture)
 			if (hud_visible)
 			{
-				// Draw crosshair in 2D mode. The upstream call in V_RenderView
-				// is suppressed by our SCR_DrawCrosshair no-op override above.
-				// DrawCrosshair moved to SCR_UpdateScreen
+				SCR_DrawGameCrosshair();
 
 				SCR_DrawStats();
 				SCR_DrawSpeed();
@@ -1901,13 +1899,47 @@ static qboolean SCR_IsValidPointer(const char *s)
 	return true;
 }
 
-
-
-
-SCR_DrawCrosshair(void)
+void
+SCR_DrawGameCrosshair(void)
 {
+	float scale;
+
+	if (!crosshair->value)
+	{
+		return;
+	}
+
+	if (crosshair->modified)
+	{
+		crosshair->modified = false;
+		SCR_TouchPics();
+	}
+
+	if (!crosshair_pic[0])
+	{
+		return;
+	}
+
+	if (crosshair_scale->value < 0)
+	{
+		scale = SCR_GetDefaultScale();
+	}
+	else
+	{
+		scale = SCR_ClampScale(crosshair_scale->value);
+	}
+
+	float color[3];
+	color[0] = crosshair_color_r->value;
+	color[1] = crosshair_color_g->value;
+	color[2] = crosshair_color_b->value;
+
+	Draw_PicScaledCol(scr_vrect.x + (scr_vrect.width - crosshair_width * scale) / 2,
+			scr_vrect.y + (scr_vrect.height - crosshair_height * scale) / 2,
+			crosshair_pic, scale, color);
 }
 
+void
 SCR_DrawSpeed(void)
 {
 	if (cl_showspeed->value < 1)  //Disabled, do nothing
@@ -1959,6 +1991,7 @@ SCR_DrawSpeed(void)
 	}
 }
 
+void
 SCR_Framecounter(void)
 {
 	long long newtime;

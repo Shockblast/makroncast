@@ -62,12 +62,11 @@ void SCR_RunCinematic(void);
 void SCR_StopCinematic(void);
 void SCR_FinishCinematic(void);
 
-void SCR_DrawCrosshair(void);
-
 float SCR_GetHUDScale(void);
 float SCR_GetConsoleScale(void);
 float SCR_GetMenuScale(void);
 
+void SCR_DrawGameCrosshair(void);
 void SCR_DrawMemOverlay(void);
 void SCR_DrawProfilingOverlay(void);
 

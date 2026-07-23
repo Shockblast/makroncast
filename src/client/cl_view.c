@@ -628,8 +628,6 @@ V_RenderView(float stereo_separation)
 	SCR_AddDirtyPoint(scr_vrect.x, scr_vrect.y);
 	SCR_AddDirtyPoint(scr_vrect.x + scr_vrect.width - 1,
 			scr_vrect.y + scr_vrect.height - 1);
-
-	SCR_DrawCrosshair();
 }
 
 static void
