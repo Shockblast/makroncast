@@ -1,0 +1,73 @@
+/*
+ * Makroncast - cvars_stub.c
+ *
+ * Defines the cvar_t *cl_metrics_* pointers always as NULL.
+ * In release they stay NULL; in debug Metrics_CvarsInit() assigns them.
+ *
+ * Also serves as the extension point where each distributed bridge
+ * (backends/<bridge>/metrics_*.c) can register its own cvars via
+ * a strong Bridge_X_CvarsInit that overrides the weak stub below.
+ *
+ * Always-linked: this .c lives in COMMON_OBJS_ unconditionally.
+ *   Reason: the 100+ callsites reference cl_metrics_* as `extern`.
+ *   If this .c is not linked, link error.
+ *
+ * NOTE on includes: the forced include in Makefile:37 brings in common.h
+ * (and transitively metrics.h). We do NOT include "header/common.h" here
+ * because the path breaks when located under backends/metrics/.
+ */
+
+/* Cvar pointers. Always-linked so 100+ callsites can reference them as
+ * `extern` even in release. See metrics.h for the full documentation. */
+cvar_t *cl_metrics_profiling = NULL;
+cvar_t *cl_metrics_mem       = NULL;
+cvar_t *cl_metrics_threshold = NULL;
+
+#if ENABLE_METRICS
+#include "metrics_common.h"
+
+/* Distributed bridges: weak stubs so the debug build links even when a
+ * specific bridge's metrics_*.c is not present. When a bridge defines the
+ * strong version (no weak) in its metrics_*.c, it overrides the weak stub
+ * without conflict. Same pattern as metrics_dispatcher.c.
+ *
+ * To add a new bridge:
+ *   1. Add a strong Bridge_X_CvarsInit in the bridge's metrics_*.c
+ *   2. (Optional) Add a weak stub here to keep the build linkable when
+ *      the bridge's metrics_*.c is not present (e.g. before its PR lands)
+ *   3. Update metrics_dispatcher.c to call the bridge's PublishMetrics
+ *   4. Update metrics.h if the bridge introduces new cl_metrics_<bridge>
+ *      per-bridge enable cvars
+ *
+ * KEEP IN SYNC:
+ *   - metrics_dispatcher.c::Metrics_DispatchAll  <- calls Bridge_X_PublishMetrics
+ *   - metrics.h                                  <- extern cl_metrics_<bridge>
+ *   - Any future metrics_*.c                    <- must appear in BOTH
+ *                                                  this file AND metrics_dispatcher.c
+ */
+__attribute__((weak)) void Bridge_VRAM_CvarsInit(void) { /* Plan 2: override */ }
+                   void Bridge_RAM_CvarsInit(void); /* declared in metrics_ram.c */
+__attribute__((weak)) void Bridge_RAM_CvarsInit(void) { }
+/* __attribute__((weak)) void Bridge_Sound_CvarsInit(void) { } */  /* future */
+/* __attribute__((weak)) void Bridge_KOS_CvarsInit(void) { } */    /* future */
+
+/* Forward declaration of Metrics_Reset_f (defined in metrics.c) */
+extern void Metrics_Reset_f(void);
+
+void Metrics_CvarsInit(void) {
+	/* Shared cvars of the metrics subsystem.
+	 * See metrics.h for per-cvar documentation. */
+	cl_metrics_profiling = Cvar_Get("cl_metrics_profiling", "0", 0);
+	cl_metrics_mem       = Cvar_Get("cl_metrics_mem",       "0", 0);
+	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
+	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
+	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
+
+	/* Delegate to each bridge that owns cvars.
+	 * No guard needed: the weak stub guarantees the symbol always exists. */
+	Bridge_VRAM_CvarsInit();
+	Bridge_RAM_CvarsInit();
+	/* Bridge_Sound_CvarsInit(); */
+	/* Bridge_KOS_CvarsInit(); */
+}
+#endif

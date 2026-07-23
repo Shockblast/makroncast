@@ -8,20 +8,23 @@
 # Game Data & Assets
 # Completely ignore gamedata as it contains proprietary or volatile files
 /gamedata/
-logo_ia*.png
+/data/
+/userdata/
+*.zon
+*.bak
+*.ini
 
 # External References & Repositories
 # Ignore all external libraries or reference clones
-/src_NEW/
-/external/
 /stuff/dreamcast/bin/
 /stuff/benchmaps/raw/autosave/
 /stuff/benchmaps/raw/compile/
+/baseq2/
 
 # Local Configuration (User specific paths)
 # We keep .example files in Git and ignore the active local configs
 config.mk
-config.sh
+config.local.py
 
 # Python artifacts
 __pycache__/
@@ -36,3 +39,4 @@ __pycache__/
 *.swp
 *.swo
 .antigravityignore
+.opencode

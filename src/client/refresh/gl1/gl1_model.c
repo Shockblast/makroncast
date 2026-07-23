@@ -26,16 +26,10 @@
 
 #include "header/local.h"
 
-#define MAX_MOD_KNOWN 512
-
+/* model_t management moved to r_model.c */
 int modfilelen;
-YQ2_ALIGNAS_TYPE(int) byte mod_novis[MAX_MAP_LEAFS / 8];
-static model_t mod_known[MAX_MOD_KNOWN];
-static int mod_numknown;
-static int mod_max = 0;
-int registration_sequence;
 
-static void Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen);
+
 void LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa);
 void LM_CreateSurfaceLightmap(msurface_t *surf);
 void LM_EndBuildingLightmaps(void);
@@ -43,215 +37,14 @@ void LM_BeginBuildingLightmaps(model_t *m);
 
 //===============================================================================
 
-static qboolean
-Mod_HasFreeSpace(void)
-{
-	int		i, used;
-	model_t	*mod;
+/* Mod management moved to r_model.c */
 
-	used = 0;
-
-	for (i=0, mod=mod_known ; i < mod_numknown ; i++, mod++)
-	{
-		if (!mod->name[0])
-			continue;
-		if (mod->registration_sequence == registration_sequence)
-		{
-			used ++;
-		}
-	}
-
-	if (mod_max < used)
-	{
-		mod_max = used;
-	}
-
-	// should same size of free slots as currently used
-	return (mod_numknown + mod_max) < MAX_MOD_KNOWN;
-}
-
-const byte *
-Mod_ClusterPVS(int cluster, const model_t *model)
-{
-	if ((cluster == -1) || !model->vis)
-	{
-		return mod_novis;
-	}
-
-	return Mod_DecompressVis((byte *)model->vis +
-			model->vis->bitofs[cluster][DVIS_PVS],
-			(model->vis->numclusters + 7) >> 3);
-}
-
-void
-Mod_Modellist_f(void)
-{
-	int i, total, used;
-	model_t *mod;
-	qboolean freeup;
-
-	total = 0;
-	used = 0;
-	Com_Printf("Loaded models:\n");
-
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-	{
-		char *in_use = "";
-
-		if (mod->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used ++;
-		}
-
-		if (!mod->name[0])
-		{
-			continue;
-		}
-
-		Com_Printf("%8i : %s %s\n",
-			mod->extradatasize, mod->name, in_use);
-		total += mod->extradatasize;
-	}
-
-	Com_Printf("Total resident: %i\n", total);
-	// update statistics
-	freeup = Mod_HasFreeSpace();
-	Com_Printf("Used %d of %d models%s.\n", used, mod_max, freeup ? ", has free space" : "");
-}
-
-void
-Mod_Init(void)
-{
-	mod_max = 0;
-	memset(mod_novis, 0xff, sizeof(mod_novis));
-}
+/* Mod_Init moved to r_model.c */
 
 /*
  * Loads in a model for the given name
  */
-static model_t *
-Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
-{
-	model_t *mod;
-	void *buf;
-	int i;
-
-	if (!name[0])
-	{
-		Com_Error(ERR_DROP, "%s: NULL name", __func__);
-	}
-
-	/* inline models are grabbed only from worldmodel */
-	if (name[0] == '*' && parent_model)
-	{
-		i = (int)strtol(name + 1, (char **)NULL, 10);
-
-		if (i < 1 || i >= parent_model->numsubmodels)
-		{
-			Com_Error(ERR_DROP, "%s: bad inline model number",
-					__func__);
-		}
-
-		return &parent_model->submodels[i];
-	}
-
-	/* search the currently loaded models */
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-	{
-		if (!mod->name[0])
-		{
-			continue;
-		}
-
-		if (!strcmp(mod->name, name))
-		{
-			return mod;
-		}
-	}
-
-	/* find a free model slot spot */
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-	{
-		if (!mod->name[0])
-		{
-			break; /* free spot */
-		}
-	}
-
-	if (i == mod_numknown)
-	{
-		if (mod_numknown == MAX_MOD_KNOWN)
-		{
-			Com_Error(ERR_DROP, "%s: mod_numknown == MAX_MOD_KNOWN", __func__);
-		}
-
-		mod_numknown++;
-	}
-
-	strcpy(mod->name, name);
-
-	/* load the file */
-	modfilelen = ri.FS_LoadFile(mod->name, (void **)&buf);
-
-	if (!buf)
-	{
-		if (crash)
-		{
-			Com_Error(ERR_DROP, "%s: %s not found",
-					__func__, mod->name);
-		}
-
-		memset(mod->name, 0, sizeof(mod->name));
-		return NULL;
-	}
-
-	/* call the apropriate loader */
-	switch (LittleLong(*(unsigned *)buf))
-	{
-		case IDALIASHEADER:
-			{
-				mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
-					mod->mins, mod->maxs,
-					(struct image_s **)mod->skins, (findimage_t)R_FindImage,
-					&(mod->type));
-				if (!mod->extradata)
-				{
-					Com_Error(ERR_DROP, "%s: Failed to load %s",
-						__func__, mod->name);
-				}
-			};
-			break;
-
-		case IDSPRITEHEADER:
-			{
-				mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
-					(struct image_s **)mod->skins, (findimage_t)R_FindImage,
-					&(mod->type));
-				if (!mod->extradata)
-				{
-					Com_Error(ERR_DROP, "%s: Failed to load %s",
-						__func__, mod->name);
-				}
-			}
-			break;
-
-		case IDBSPHEADER:
-			Mod_LoadBrushModel(mod, buf, modfilelen);
-			break;
-
-		default:
-			Com_Error(ERR_DROP, "%s: unknown fileid for %s",
-					__func__, mod->name);
-			break;
-	}
-
-	mod->extradatasize = Hunk_End();
-
-	ri.FS_FreeFile(buf);
-
-	return mod;
-}
+/* Mod_ForName moved to r_model.c */
 
 static void
 Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
@@ -279,12 +72,12 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 		if (i == 0)
 		{
 			/* copy parent as template for first model */
-			memcpy(out, loadmodel, sizeof(*out));
+			Mem_Copy(out, loadmodel, sizeof(*out));
 		}
 		else
 		{
 			/* copy first as template for model */
-			memmove(out, loadmodel->submodels, sizeof(*out));
+			Mem_Move(out, loadmodel->submodels, sizeof(*out));
 		}
 
 		Com_sprintf (out->name, sizeof(out->name), "*%d", i);
@@ -390,11 +183,11 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	{
 		// out = Hunk_Alloc(count * sizeof(*out));
 		int baseSize = face_count * sizeof(msurface_t);
-		baseSize = (baseSize + 31) & ~31;
+		baseSize = HUNK_ALIGN_SIZE(baseSize);
 		ret += baseSize;
 
 		int ti_size = texinfo_count * sizeof(mtexinfo_t);
-		ti_size = (ti_size + 31) & ~31;
+		ti_size = HUNK_ALIGN_SIZE(ti_size);
 		ret += ti_size;
 	}
 
@@ -432,7 +225,7 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 			// LM_BuildPolygonFromSurface(out);
 			// => poly = Hunk_Alloc(sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float));
 			int polySize = sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float);
-			polySize = (polySize + 31) & ~31;
+			polySize = HUNK_ALIGN_SIZE(polySize);
 			ret += polySize;
 		}
 	}
@@ -440,8 +233,8 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	// yeah, this is a bit hacky, but it looks like for each warped face
 	// 256-55000 bytes are allocated (usually on the lower end),
 	// so just assume 48k per face to be safe
-	ret += numWarpFaces * 49152;
-	ret += 5000000; // and 5MB extra just in case
+	ret += numWarpFaces * MEM_KB(48);
+	ret += MEM_KB(256); // and 256KB extra just in case (REDUCED from 5MB)
 
 	return ret;
 }
@@ -469,8 +262,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	loadmodel->surfaces = out;
 	loadmodel->numsurfaces = count;
 
-	LM_BeginBuildingLightmaps(loadmodel);
-
+	/* First pass: set all face properties and sample pointers BEFORE
+	   building the atlas, so Mod_DownsampleLightmaps can access them. */
 	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
 	{
 		out->firstedge = LittleLong(in->firstedge);
@@ -482,78 +275,61 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 		side = LittleShort(in->side);
 
 		if (side)
-		{
 			out->flags |= SURF_PLANEBACK;
-		}
 
 		if (planenum < 0 || planenum >= loadmodel->numplanes)
-		{
-			Com_Error(ERR_DROP, "%s: Incorrect %d planenum.",
-					__func__, planenum);
-		}
+			Com_Error(ERR_DROP, "%s: Incorrect %d planenum.", __func__, planenum);
 		out->plane = loadmodel->planes + planenum;
 
 		ti = LittleShort(in->texinfo);
-
 		if ((ti < 0) || (ti >= loadmodel->numtexinfo))
-		{
-			Com_Error(ERR_DROP, "%s: bad texinfo number",
-					__func__);
-		}
-
+			Com_Error(ERR_DROP, "%s: bad texinfo number", __func__);
 		out->texinfo = loadmodel->texinfo + ti;
 
 		Mod_CalcSurfaceExtents(loadmodel, out);
 
-		/* lighting info */
 		for (i = 0; i < MAXLIGHTMAPS; i++)
-		{
 			out->styles[i] = in->styles[i];
-		}
 
 		i = LittleLong(in->lightofs);
+		out->samples = (i == -1) ? NULL : loadmodel->lightdata + i;
 
-		if (i == -1)
-		{
-			out->samples = NULL;
-		}
-		else
-		{
-			out->samples = loadmodel->lightdata + i;
-		}
-
-		/* set the drawing flags */
 		if (out->texinfo->flags & SURF_WARP)
 		{
 			out->flags |= SURF_DRAWTURB;
-
-			for (i = 0; i < 2; i++)
-			{
-				out->extents[i] = 16384;
-				out->texturemins[i] = -8192;
-			}
-
-			R_SubdivideSurface(loadmodel, out); /* cut up polygon for warps */
+			out->extents[0] = 16384; out->extents[1] = 16384;
+			out->texturemins[0] = -8192; out->texturemins[1] = -8192;
+			R_SubdivideSurface(loadmodel, out);
 		}
 
-		if (r_fixsurfsky->value)
-		{
-			if (out->texinfo->flags & SURF_SKY)
-			{
-				out->flags |= SURF_DRAWSKY;
-			}
-		}
+		if (r_fixsurfsky->value && (out->texinfo->flags & SURF_SKY))
+			out->flags |= SURF_DRAWSKY;
+	}
 
-		/* create lightmaps and polygons */
+	/* Downsample lightmaps BEFORE building the atlas
+	   (samples are set, lightdata is loaded) */
+	{
+		int factor = (int)r_lightmap_downsample->value;
+		if (factor < 0) factor = 0;
+		if (factor > 2) factor = 2;
+		if (factor > 0) factor = 1 << factor;
+		else            factor = 1;
+		Mod_DownsampleLightmaps(loadmodel, factor);
+	}
+
+	/* Second pass: build the atlas using (possibly downsampled) data */
+	in = (void *)(mod_base + l->fileofs);
+	out = loadmodel->surfaces;
+
+	LM_BeginBuildingLightmaps(loadmodel);
+
+	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
+	{
 		if (!(out->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
-		{
 			LM_CreateSurfaceLightmap(out);
-		}
 
 		if (!(out->texinfo->flags & SURF_WARP))
-		{
 			LM_BuildPolygonFromSurface(loadmodel, out);
-		}
 	}
 
 	LM_EndBuildingLightmaps();
@@ -644,8 +420,8 @@ Mod_LoadMarksurfaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	}
 }
 
-static void
-Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
+void
+Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 {
 	int i;
 	dheader_t *header;
@@ -683,7 +459,7 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	if(surfEdgeCount < MAX_MAP_SURFEDGES) // else it errors out later anyway
 		hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_SURFEDGES], sizeof(int), sizeof(int), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LIGHTING], 1, 1, 0);
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_PLANES], sizeof(dplane_t), sizeof(cplane_t)*2, 0);
+	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_PLANES], sizeof(dplane_t), sizeof(cplane_t), 0);
 	hunkSize += calcTexinfoAndFacesSize(mod_base, &header->lumps[LUMP_FACES], &header->lumps[LUMP_TEXINFO]);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFFACES], sizeof(short), sizeof(msurface_t *), 0); // yes, out is indeed a pointer!
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VISIBILITY], 1, 1, 0);
@@ -701,12 +477,41 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 1);
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
+	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
 	Mod_LoadLighting(&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
+
+	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
+	if (!mod->lightdata)
+	{
+		char lightpath[MAX_QPATH], *dot;
+		byte *lbuf;
+		int lsize;
+
+		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
+		dot = strrchr(lightpath, '.');
+		if (dot) {
+			memcpy(dot, ".light", 7);
+			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
+			if (lsize > 0 && lbuf)
+			{
+				/* Copy to hunk immediately so lightdata is always
+				   in the tagged hunk pool, never in untagged Z_Malloc.
+				   The hunk is auto-cleared on map change. */
+				mod->lightdata = Hunk_Alloc(lsize);
+				memcpy(mod->lightdata, lbuf, lsize);
+				mod->lightdata_filelen = lsize;
+				ri.FS_FreeFile(lbuf);
+			}
+		}
+	}
+
 	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
 		mod_base, &header->lumps[LUMP_PLANES], 0);
 	Mod_LoadTexinfo(mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture, 0);
+
+	r_worldmodel = mod;
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);
@@ -718,115 +523,20 @@ Mod_LoadBrushModel(model_t *mod, void *buffer, int modfilelen)
 	mod->numframes = 2; /* regular and alternate animation */
 }
 
-void
-Mod_Free(model_t *mod)
-{
-	Hunk_Free(mod->extradata);
-	memset(mod, 0, sizeof(*mod));
-}
 
-void
-Mod_FreeAll(void)
-{
-	int i;
 
-	for (i = 0; i < mod_numknown; i++)
-	{
-		if (mod_known[i].extradatasize)
-		{
-			Mod_Free(&mod_known[i]);
-		}
-	}
-}
+/* Mod_FreeAll moved to r_model.c */
 
 /*
  * Specifies the model that will be used as the world
  */
 void
-RI_BeginRegistration(const char *model)
+Mod_BeginRegistrationImplementation(const char *model)
 {
-	char fullname[MAX_QPATH];
-	cvar_t *flushmap;
-
-	registration_sequence++;
-	r_oldviewcluster = -1; /* force markleafs */
-
-	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
-
-	/* explicitly free the old map if different
-	   this guarantees that mod_known[0] is the
-	   world map */
-	flushmap = ri.Cvar_Get("flushmap", "0", 0);
-
-	if (strcmp(mod_known[0].name, fullname) || flushmap->value)
-	{
-		Mod_Free(&mod_known[0]);
-	}
-
-	r_worldmodel = Mod_ForName(fullname, NULL, true);
-
-	r_viewcluster = -1;
+#ifdef PLATFORM_DC
+	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
+	glDefragmentTextureMemory_KOS();
+#endif
 }
 
-struct model_s *
-RI_RegisterModel(const char *name)
-{
-	model_t *mod;
-
-	mod = Mod_ForName(name, r_worldmodel, false);
-
-	if (mod)
-	{
-		mod->registration_sequence = registration_sequence;
-
-		/* register any images used by the models */
-		if (mod->type == mod_brush)
-		{
-			int i;
-
-			for (i = 0; i < mod->numtexinfo; i++)
-			{
-				mod->texinfo[i].image->registration_sequence =
-					registration_sequence;
-			}
-		}
-		else
-		{
-			/* numframes is unused for SP2 but lets set it also  */
-			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
-				(findimage_t)R_FindImage, mod->extradata, mod->type);
-		}
-	}
-
-	return mod;
-}
-
-void
-RI_EndRegistration(void)
-{
-	int i;
-	model_t *mod;
-
-	if (Mod_HasFreeSpace() && R_ImageHasFreeSpace())
-	{
-		// should be enough space for load next maps
-		return;
-	}
-
-	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
-	{
-		if (!mod->name[0])
-		{
-			continue;
-		}
-
-		if (mod->registration_sequence != registration_sequence)
-		{
-			/* don't need this model */
-			Mod_Free(mod);
-		}
-	}
-
-	R_FreeUnusedImages();
-}
-
+/* RI_RegisterModel moved to r_model.c */

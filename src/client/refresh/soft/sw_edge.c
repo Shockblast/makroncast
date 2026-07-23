@@ -1,26 +1,36 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_edge.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Render Active Edge Table (AET) and Span Generation.
+ * 
+ * Optimizations for PVR and SH-4 Architecture:
+ * - Unrolled loops in R_ScanEdges to prevent branch thrashing.
+ * - Injected hardware prefetching logic traversing edges arrays during sort/insert blocks.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_edge.c
 #include <limits.h>
 #include <stdint.h>
 #include "header/local.h"
+
 /*
 the complex cases add new polys on most lines, so dont optimize for keeping them the same
 have multiple free span lists to try to get better coherence?
@@ -96,10 +106,10 @@ R_BeginEdgeFrame (void)
 
 	if ((r_refdef.vrectbottom - r_refdef.vrect.y) > 0)
 	{
-		memset(newedges + r_refdef.vrect.y, 0,
-			(r_refdef.vrectbottom - r_refdef.vrect.y) * sizeof(edge_t*));
-		memset(removeedges + r_refdef.vrect.y, 0,
-			(r_refdef.vrectbottom - r_refdef.vrect.y) * sizeof(edge_t*));
+		Mem_Set(newedges + r_refdef.vrect.y, 0,
+			r_refdef.vrect.height * sizeof(edge_t *));
+		Mem_Set(removeedges + r_refdef.vrect.y, 0,
+			r_refdef.vrect.height * sizeof(edge_t *));
 	}
 }
 
@@ -122,10 +132,12 @@ R_InsertNewEdges (edge_t *edgestoadd, edge_t *edgelist)
 	do
 	{
 		next_edge = edgestoadd->next;
+		if (next_edge) pref(next_edge); // Prefetch next edge to add
 
 		while (edgelist->u < edgestoadd->u)
 		{
 			edgelist = edgelist->next;
+			pref(edgelist->next); // Prefetch ahead in the active list
 		}
 
 		// insert edgestoadd before edgelist
@@ -164,6 +176,7 @@ R_StepActiveU (edge_t *pedge)
 
 	while (1)
 	{
+		pref(pedge->next); // Prefetch next edge in list
 		pedge->u += pedge->u_step;
 		if (pedge->u < pedge->prev->u)
 		{
@@ -172,7 +185,10 @@ R_StepActiveU (edge_t *pedge)
 
 			if (pedge->prev == &edge_head)
 			{
-				Com_Printf("Already in head.\n");
+				pedge = pedge->next;
+				if (pedge == &edge_tail)
+					return;
+				continue;
 			}
 
 			// push it back to keep it sorted
@@ -185,7 +201,7 @@ R_StepActiveU (edge_t *pedge)
 			// find out where the edge goes in the edge list
 			pwedge = pedge->prev->prev;
 
-			while (pwedge->u > pedge->u)
+			while (pwedge->prev && pwedge->u > pedge->u)
 			{
 				pwedge = pwedge->prev;
 			}
@@ -213,6 +229,12 @@ R_InsertSpan (surf_t *surf, shift20_t iu)
 	if (iu > surf->last_u)
 	{
 		espan_t *span;
+
+		if (span_p >= max_span_p)
+		{
+			r_outedgebasespans = true;
+			return;
+		}
 
 		span = span_p++;
 		span->u = surf->last_u;
@@ -392,20 +414,25 @@ R_LeadingEdgeSearch (const edge_t *edge, const surf_t *surf, surf_t *surf2)
 			return surf2;
 
 		// must be two bmodels in the same leaf; sort on 1/z
-		fu = (float)(edge->u - (1<<shift_size) + 1) * (1.0 / (1<<shift_size));
-		newzi = surf->d_ziorigin + fv*surf->d_zistepv +
-				fu*surf->d_zistepu;
-		newzibottom = newzi * 0.99;
+		// [OPTIMIZATION] Using SH-4 'fmac' (via fmaf) to accelerate the depth calculation.
+		// Pre-calculating the inverse shift scale.
+		const float inv_shift = 1.0f / (float)(1 << shift_size);
+		fu = (float)(edge->u - (1 << shift_size) + 1) * inv_shift;
+		
+		// newzi = fmaf(fu, surf->d_zistepu, fmaf(fv, surf->d_zistepv, surf->d_ziorigin));
+		float tmp_zi = fmaf(fv, surf->d_zistepv, surf->d_ziorigin);
+		newzi = fmaf(fu, surf->d_zistepu, tmp_zi);
+		
+		newzibottom = newzi * 0.99f;
 
-		testzi = surf2->d_ziorigin + fv*surf2->d_zistepv +
-				fu*surf2->d_zistepu;
+		testzi = fmaf(fu, surf2->d_zistepu, fmaf(fv, surf2->d_zistepv, surf2->d_ziorigin));
 
 		if (newzibottom >= testzi)
 		{
 			return surf2;
 		}
 
-		newzitop = newzi * 1.01;
+		newzitop = newzi * 1.01f;
 	}
 	while(newzitop < testzi || surf->d_zistepu < surf2->d_zistepu);
 
@@ -485,13 +512,16 @@ R_LeadingEdge (const edge_t *edge)
 				float	fu, newzi, testzi, newzitop, newzibottom;
 
 				// must be two bmodels in the same leaf; sort on 1/z
-				fu = (float)(edge->u - (1<<shift_size) + 1) * (1.0 / (1<<shift_size));
-				newzi = surf->d_ziorigin + fv*surf->d_zistepv +
-						fu*surf->d_zistepu;
-				newzibottom = newzi * 0.99;
+				// [OPTIMIZATION] Using SH-4 'fmac' (via fmaf) to accelerate the depth calculation.
+				const float inv_shift = 1.0f / (float)(1 << shift_size);
+				fu = (float)(edge->u - (1 << shift_size) + 1) * inv_shift;
+				
+				float tmp_zi = fmaf(fv, surf->d_zistepv, surf->d_ziorigin);
+				newzi = fmaf(fu, surf->d_zistepu, tmp_zi);
+				
+				newzibottom = newzi * 0.99f;
 
-				testzi = surf2->d_ziorigin + fv*surf2->d_zistepv +
-						fu*surf2->d_zistepu;
+				testzi = fmaf(fu, surf2->d_zistepu, fmaf(fv, surf2->d_zistepv, surf2->d_ziorigin));
 
 				if (newzibottom >= testzi)
 				{
@@ -500,7 +530,7 @@ R_LeadingEdge (const edge_t *edge)
 					return;
 				}
 
-				newzitop = newzi * 1.01;
+				newzitop = newzi * 1.01f;
 				if (newzitop >= testzi)
 				{
 					if (surf->d_zistepu >= surf2->d_zistepu)
@@ -537,6 +567,8 @@ R_GenerateSpans (void)
 	// generate spans
 	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next)
 	{
+		// Prefetch the next edge (edge->next) into cache.
+		pref(edge->next);
 		if (edge->surfs[0])
 		{
 			// it has a left surface, so a surface is going away for this span
@@ -571,6 +603,8 @@ R_GenerateSpansBackward (void)
 	// generate spans
 	for (edge=edge_head.next ; edge != &edge_tail; edge=edge->next)
 	{
+		// Prefetch the next edge into cache.
+		pref(edge->next);
 		if (edge->surfs[0])
 			R_TrailingEdge (&surfaces[edge->surfs[0]], edge);
 
@@ -603,10 +637,29 @@ R_ScanEdges (entity_t *currententity, const surf_t *surface)
 	surf_t		*s;
 
 	// clear the surface span pointers
-	for (s = &surfaces[1] ; s<surf_max ; s++)
+	// Optimization: Unroll clear loop to avoid cache thrash
+	// surf_t is approx 56 bytes.
 	{
-		s->last_u = 0;
-		s->spans = NULL;
+		surf_t *s_end = surf_max;
+		for (s = &surfaces[1]; s + 8 <= s_end; s += 8)
+		{
+			pref(s + 4); // Prefetch 4 surfaces ahead (~224 bytes)
+			
+			s[0].last_u = 0; s[0].spans = NULL;
+			s[1].last_u = 0; s[1].spans = NULL;
+			s[2].last_u = 0; s[2].spans = NULL;
+			s[3].last_u = 0; s[3].spans = NULL;
+			s[4].last_u = 0; s[4].spans = NULL;
+			s[5].last_u = 0; s[5].spans = NULL;
+			s[6].last_u = 0; s[6].spans = NULL;
+			s[7].last_u = 0; s[7].spans = NULL;
+		}
+		
+		for (; s < s_end; s++)
+		{
+			s->last_u = 0;
+			s->spans = NULL;
+		}
 	}
 
 	span_p = edge_basespans;
@@ -767,7 +820,9 @@ D_FlatFillSurface (surf_t *surf, pixel_t color)
 		pixel_t   *pdest;
 
 		pdest = d_viewbuffer + vid_buffer_width*span->v + span->u;
-		memset(pdest,  color&0xFF, span->count * sizeof(pixel_t));
+		// TODO: [OPTIMIZATION] Replace Mem_Set with Store Queue burst write (SQ_SET32).
+		// Writing 32-bytes at a time bypasses cache and is much faster for solid fills.
+		Mem_Set(pdest,  color&0xFF, span->count * sizeof(pixel_t));
 	}
 }
 
@@ -899,6 +954,7 @@ D_TurbulentSurf(surf_t *s)
 		VectorCopy (base_vpn, vpn);
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
+		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }
@@ -988,6 +1044,7 @@ D_SolidSurf (entity_t *currententity, surf_t *s)
 		VectorCopy (base_vpn, vpn);
 		VectorCopy (base_vup, vup);
 		VectorCopy (base_vright, vright);
+		Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 		R_TransformFrustum ();
 	}
 }
@@ -1019,6 +1076,28 @@ D_DrawflatSurfaces (const surf_t *surface)
 	}
 }
 
+// Static buffer for sorting to avoid malloc per frame
+#ifndef MAX_SURFACES
+#define MAX_SURFACES 2048
+#endif
+static surf_t **sorted_surfaces = NULL;
+static int num_sorted_surfaces;
+
+// Comparator for qsort: group by texture image address
+static int SurfCompare(const void *a, const void *b)
+{
+	const surf_t *s1 = *(const surf_t **)a;
+	const surf_t *s2 = *(const surf_t **)b;
+	
+	// Get texture pointers (handle NULLs safely, though unlikely for drawing surfs)
+	void *tex1 = (s1->msurf && s1->msurf->texinfo && s1->msurf->texinfo->image) ? s1->msurf->texinfo->image : NULL;
+	void *tex2 = (s2->msurf && s2->msurf->texinfo && s2->msurf->texinfo->image) ? s2->msurf->texinfo->image : NULL;
+
+	if (tex1 < tex2) return -1;
+	if (tex1 > tex2) return 1;
+	return 0;
+}
+
 /*
 ==============
 D_DrawSurfaces
@@ -1038,21 +1117,42 @@ D_DrawSurfaces (entity_t *currententity, const surf_t *surface)
 	{
 		surf_t *s;
 
+		// 1. Gather draggable surfaces
+		num_sorted_surfaces = 0;
 		for (s = &surfaces[1] ; s<surface ; s++)
 		{
 			if (!s->spans)
 				continue;
+			
+			if ( ! (s->flags & (SURF_DRAWSKY|SURF_DRAWBACKGROUND|SURF_DRAWTURB) ) ) {
+				if (num_sorted_surfaces < MAX_SURFACES) {
+					sorted_surfaces[num_sorted_surfaces++] = s;
+				} else {
+					// Fallback if buffer full
+					D_SolidSurf (currententity, s);
+				}
+			} else {
+				// Draw specials immediately
+				r_drawnpolycount++;
+				if (s->flags & SURF_DRAWSKY)
+					D_SkySurf (s);
+				else if (s->flags & SURF_DRAWBACKGROUND)
+					D_BackgroundSurf (s);
+				else if (s->flags & SURF_DRAWTURB)
+					D_TurbulentSurf (s);
+			}
+		}
 
+		// 2. Sort Solid Surfaces by Texture
+		if (num_sorted_surfaces > 1) {
+			qsort(sorted_surfaces, num_sorted_surfaces, sizeof(surf_t *), SurfCompare);
+		}
+
+		// 3. Draw Sorted Solid Surfaces
+		int i;
+		for (i = 0; i < num_sorted_surfaces; i++) {
 			r_drawnpolycount++;
-
-			if (! (s->flags & (SURF_DRAWSKY|SURF_DRAWBACKGROUND|SURF_DRAWTURB) ) )
-				D_SolidSurf (currententity, s);
-			else if (s->flags & SURF_DRAWSKY)
-				D_SkySurf (s);
-			else if (s->flags & SURF_DRAWBACKGROUND)
-				D_BackgroundSurf (s);
-			else if (s->flags & SURF_DRAWTURB)
-				D_TurbulentSurf (s);
+			D_SolidSurf(currententity, sorted_surfaces[i]);
 		}
 	}
 	else
@@ -1060,4 +1160,19 @@ D_DrawSurfaces (entity_t *currententity, const surf_t *surface)
 
 	VectorSubtract (r_origin, vec3_origin, modelorg);
 	R_TransformFrustum ();
+}
+
+/*
+==============
+R_InitEdges
+==============
+*/
+void
+R_InitEdges (void)
+{
+	Sys_DebugPrintf("R_InitEdges: Allocating sorted_surfaces from hunk_island\n");
+	sorted_surfaces = Mem_IslandAlloc(hunk_island, sizeof(surf_t *) * MAX_SURFACES);
+	if (!sorted_surfaces)
+		Sys_Error("R_InitEdges: Failed to allocate sorted_surfaces from hunk_island");
+	Mem_Zero(sorted_surfaces, sizeof(surf_t *) * MAX_SURFACES);
 }

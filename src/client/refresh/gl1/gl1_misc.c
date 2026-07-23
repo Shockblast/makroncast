@@ -75,6 +75,7 @@ void
 R_InitParticleTexture(void)
 {
 	int x, y;
+	Com_Printf("Entering R_InitParticleTexture\n");
 	byte partData[16][16][4];
 	byte notexData[8][8][4];
 
@@ -98,7 +99,7 @@ R_InitParticleTexture(void)
 		}
 	}
 
-	r_particletexture = R_LoadPic("***particle***", (byte *)partData,
+	r_particletexture = R_LoadPic("***particle***", (byte *)partData, NULL,
 	                              16, 0, 16, 0, 16 * 16, it_sprite, 32);
 
 	/* also use this for bad textures, but without alpha */
@@ -113,48 +114,38 @@ R_InitParticleTexture(void)
 		}
 	}
 
-	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData,
+	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData, NULL,
 	                        8, 0, 8, 0, 8 * 8, it_wall, 32);
+	Com_Printf("Exiting R_InitParticleTexture\n");
 }
 
 void
-R_ScreenShot(void)
+R_GetScreenPixels(byte *buffer, int w, int h)
 {
-	int w=vid.width, h=vid.height;
-	byte *buffer = malloc(w*h*3);
-
-	if (!buffer)
-	{
-		Com_Printf("%s: Couldn't malloc %d bytes\n", __func__, w*h*3);
-		return;
-	}
-
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, buffer);
 
-	// the pixels are now row-wise left to right, bottom to top,
-	// but we need them row-wise left to right, top to bottom.
-	// so swap bottom rows with top rows
+	/* 
+	 * The pixels are now row-wise left to right, bottom to top,
+	 * but we need them row-wise left to right, top to bottom.
+	 * So swap bottom rows with top rows.
+	 */
 	{
-		size_t bytesPerRow = 3*w;
+		size_t bytesPerRow = 3 * w;
 		YQ2_VLA(byte, rowBuffer, bytesPerRow);
 		byte *curRowL = buffer; // first byte of first row
-		byte *curRowH = buffer + bytesPerRow*(h-1); // first byte of last row
-		while(curRowL < curRowH)
+		byte *curRowH = buffer + bytesPerRow * (h - 1); // first byte of last row
+		while (curRowL < curRowH)
 		{
-			memcpy(rowBuffer, curRowL, bytesPerRow);
-			memcpy(curRowL, curRowH, bytesPerRow);
-			memcpy(curRowH, rowBuffer, bytesPerRow);
+			Mem_Copy(rowBuffer, curRowL, bytesPerRow);
+			Mem_Copy(curRowL, curRowH, bytesPerRow);
+			Mem_Copy(curRowH, rowBuffer, bytesPerRow);
 
 			curRowL += bytesPerRow;
 			curRowH -= bytesPerRow;
 		}
 		YQ2_VLAFREE(rowBuffer);
 	}
-
-	ri.Vid_WriteScreenshot(w, h, 3, buffer);
-
-	free(buffer);
 }
 
 void
@@ -183,11 +174,22 @@ R_SetDefaultState(void)
 	glColor4f(1, 1, 1, 1);
 
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-	glShadeModel(GL_FLAT);
+	glShadeModel(GL_SMOOTH);
 
-	R_TextureMode(gl_texturemode->string);
-	R_TextureAlphaMode(gl1_texturealphamode->string);
-	R_TextureSolidMode(gl1_texturesolidmode->string);
+	if (gl_texturemode)
+	{
+		R_TextureMode(gl_texturemode->string);
+	}
+
+	if (gl1_texturealphamode)
+	{
+		R_TextureAlphaMode(gl1_texturealphamode->string);
+	}
+
+	if (gl1_texturesolidmode)
+	{
+		R_TextureSolidMode(gl1_texturesolidmode->string);
+	}
 
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
@@ -199,7 +201,7 @@ R_SetDefaultState(void)
 
 	R_TexEnv(GL_REPLACE);
 
-	if (gl_config.pointparameters)
+	if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters)
 	{
 		float attenuations[3];
 
@@ -207,14 +209,11 @@ R_SetDefaultState(void)
 		attenuations[1] = gl1_particle_att_b->value;
 		attenuations[2] = gl1_particle_att_c->value;
 
-		qglPointParameterf(GL_POINT_SIZE_MIN, gl1_particle_min_size->value);
-		qglPointParameterf(GL_POINT_SIZE_MAX, gl1_particle_max_size->value);
-		qglPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
+		glPointParameterf(GL_POINT_SIZE_MIN, gl1_particle_min_size->value);
+		glPointParameterf(GL_POINT_SIZE_MAX, gl1_particle_max_size->value);
+		glPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
+		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
-		/* GL_POINT_SMOOTH is not implemented by some OpenGL
-		   drivers, especially the crappy Mesa3D backends like
-		   i915.so. That the points are squares and not circles
-		   is not a problem by Quake II! */
 		if (gl1_particle_square->value)
 		{
 			glDisable(GL_POINT_SMOOTH);
@@ -228,7 +227,7 @@ R_SetDefaultState(void)
 	if (gl_config.palettedtexture)
 	{
 		glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
-		R_SetTexturePalette(d_8to24table);
+		R_SetTexturePalette(pal_rgba);
 	}
 
 	if (gl_msaa_samples->value)
@@ -237,3 +236,42 @@ R_SetDefaultState(void)
 		glHint(GL_MULTISAMPLE_FILTER_HINT_NV, GL_NICEST);
 	}
 }
+
+/*
+ * R_GetVRAMStats
+ * 
+ * Query PVR texture memory statistics using GLdc's GL_KOS extensions.
+ * Returns 1 on success, 0 if not available (non-GLdc renderer).
+ */
+int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
+{
+#ifdef PLATFORM_PC
+	*used = 0;
+	*vram_free = 0;
+	*free_contig = 0;
+	return 0;
+#else
+	// GLdc-specific extensions for querying PVR VRAM
+	// These constants are defined in GL/glkos.h
+	#define GL_FREE_TEXTURE_MEMORY_KOS          0xEF3D
+	#define GL_USED_TEXTURE_MEMORY_KOS          0xEF3E
+	#define GL_FREE_CONTIGUOUS_TEXTURE_MEMORY_KOS 0xEF3F
+	
+	GLint vram_stats[4];
+	
+	// Query used texture memory
+	glGetIntegerv(GL_USED_TEXTURE_MEMORY_KOS, vram_stats);
+	*used = vram_stats[0];
+	
+	// Query free texture memory
+	glGetIntegerv(GL_FREE_TEXTURE_MEMORY_KOS, vram_stats);
+	*vram_free = vram_stats[0];
+	
+	// Query free contiguous texture memory
+	glGetIntegerv(GL_FREE_CONTIGUOUS_TEXTURE_MEMORY_KOS, vram_stats);
+	*free_contig = vram_stats[0];
+	
+	return 1; // Success
+#endif
+}
+

@@ -1,4 +1,13 @@
 /*
+ * Makroncast - rand.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Modified version of the KISS PRNG, originally from Yamagi Quake II.
+ * Optimized for Dreamcast/SH-4 memory layout and usage.
+ * 
+ * =======================================================================
+ * 
  * KISS PRNG (c) 2011 Shinobu
  *
  * This file was optained from zuttobenkyou.wordpress.com
@@ -15,7 +24,7 @@
 
 #include <stdint.h>
 
-#define QSIZE 0x200000
+#define QSIZE 0x40 // 512b (64 * 8 bytes)
 #define CNG (cng = 6906969069ULL * cng + 13579)
 #define XS (xs ^= (xs << 13), xs ^= (xs >> 17), xs ^= (xs << 43))
 #define KISS (B64MWC() + CNG + XS)
@@ -61,7 +70,7 @@ randk(void)
 float
 frandk(void)
 {
-	return (randk()&32767)* (1.0/32767);
+	return (randk() & 32767) * (1.0f / 32767.0f);
 }
 
 /* Generate a pseudorandom
@@ -70,7 +79,7 @@ frandk(void)
 float
 crandk(void)
 {
-	return (randk()&32767)* (2.0/32767) - 1;
+	return (randk() & 32767) * (2.0f / 32767.0f) - 1.0f;
 }
 
 /*
@@ -80,6 +89,9 @@ void
 randk_seed(void)
 {
 	uint64_t i;
+
+	/* Initialize xs to a non-zero value (Marsaglia default) */
+	xs = 1;
 
 	/* Seed QARY[] with CNG+XS: */
 	for (i = 0; i < QSIZE; i++)

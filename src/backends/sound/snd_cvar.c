@@ -1,0 +1,54 @@
+/*
+ * Makroncast - snd_cvar.c
+ *
+ * Central registration for all sound cvars (s_* and s_music_*).
+ */
+#include "client.h"
+#include "../../client/sound/header/local.h"
+
+cvar_t *s_volume;
+cvar_t *s_khz;
+cvar_t *s_loadas8bit;
+cvar_t *s_mixahead;
+cvar_t *s_show;
+cvar_t *s_ambient;
+cvar_t *s_underwater;
+cvar_t *s_underwater_gain_hf;
+cvar_t *s_doppler;
+cvar_t *s_ps_sorting;
+cvar_t *s_reverb_preset;
+cvar_t *s_occlusion_strength;
+cvar_t *s_feedback_kind;
+cvar_t *s_bsp_soundpos;
+cvar_t *s_adpcm;
+cvar_t *s_music;
+cvar_t *s_music_shuffle;
+cvar_t *s_music_volume;
+cvar_t *s_music_ignoretrack0;
+cvar_t *s_music_pausewithgame;
+cvar_t *s_music_buffersize;
+
+void S_Cvar_Init(void)
+{
+	s_volume            = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
+	s_khz               = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
+	s_loadas8bit        = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
+	s_mixahead          = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
+	s_show              = Cvar_Get("s_show", "0", 0);
+	s_ambient           = Cvar_Get("s_ambient", "1", 0);
+	s_underwater        = Cvar_Get("s_underwater", "1", CVAR_ARCHIVE);
+	s_underwater_gain_hf = Cvar_Get("s_underwater_gain_hf", "0.25", CVAR_ARCHIVE);
+	s_doppler           = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE);
+	s_ps_sorting        = Cvar_Get("s_ps_sorting", "1", CVAR_ARCHIVE);
+	s_reverb_preset     = Cvar_Get("s_reverb_preset", "-1", CVAR_ARCHIVE);
+	s_occlusion_strength = Cvar_Get("s_occlusion_strength", "0", CVAR_ARCHIVE);
+	s_feedback_kind     = Cvar_Get("s_feedback_kind", "0", CVAR_ARCHIVE);
+	s_bsp_soundpos      = Cvar_Get("s_bsp_soundpos", "1", CVAR_ARCHIVE);
+	s_adpcm             = Cvar_Get("s_adpcm", "1", CVAR_ARCHIVE);
+	s_music               = Cvar_Get("s_music", "1", CVAR_ARCHIVE);
+	s_music_shuffle       = Cvar_Get("s_music_shuffle", "0", CVAR_ARCHIVE);
+	s_music_volume        = Cvar_Get("s_music_volume", "0.7", CVAR_ARCHIVE);
+	s_music_ignoretrack0  = Cvar_Get("s_music_ignoretrack0", "0", CVAR_ARCHIVE);
+	s_music_pausewithgame = Cvar_Get("s_music_pausewithgame", "0", CVAR_ARCHIVE);
+	s_music_buffersize    = Cvar_Get("s_music_buffersize", "16", CVAR_ARCHIVE);
+}

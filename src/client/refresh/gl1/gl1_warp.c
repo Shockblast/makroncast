@@ -32,9 +32,6 @@
 #define MAX_CLIP_VERTS 64
 #define MAX_SUBDIVIDE_VERTS 60
 
-float skyrotate;
-vec3_t skyaxis;
-image_t *sky_images[6];
 msurface_t *warpface;
 int skytexorder[6] = {0, 2, 1, 3, 4, 5};
 
@@ -44,11 +41,8 @@ unsigned int index_vtx = 0;
 unsigned int index_tex = 0;
 
 /* 3dstudio environment map names */
-char *suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
 
-float r_turbsin[] = {
-#include "../constants/warpsin.h"
-};
+/* r_turbsin is now provided by r_warp.c */
 
 vec3_t skyclip[6] = {
 	{1, 1, 0},
@@ -83,7 +77,6 @@ int vec_to_st[6][3] = {
 };
 
 float skymins[2][6], skymaxs[2][6];
-float sky_min, sky_max;
 
 void
 R_BoundPoly(int numverts, float *verts, vec3_t mins, vec3_t maxs)
@@ -233,7 +226,7 @@ R_SubdividePolygon(int numverts, float *verts)
 	poly->verts[0][4] = total_t / numverts;
 
 	/* copy first vertex to last */
-	memcpy(poly->verts[i + 1], poly->verts[1], sizeof(poly->verts[0]));
+	Mem_Copy(poly->verts[i + 1], poly->verts[1], sizeof(poly->verts[0]));
 }
 
 /*
@@ -633,12 +626,12 @@ R_MakeSkyVec(float s, float t, int axis)
 
 	t = 1.0 - t;
 
-    tex_sky[index_tex++] = s;
-    tex_sky[index_tex++] = t;
+	tex_sky[index_tex++] = s;
+	tex_sky[index_tex++] = t;
 
-    vtx_sky[index_vtx++] = v[ 0 ];
-    vtx_sky[index_vtx++] = v[ 1 ];
-    vtx_sky[index_vtx++] = v[ 2 ];
+	vtx_sky[index_vtx++] = v[ 0 ];
+	vtx_sky[index_vtx++] = v[ 1 ];
+	vtx_sky[index_vtx++] = v[ 2 ];
 }
 
 void
@@ -650,7 +643,7 @@ R_DrawSkyBox(void)
 	{   /* check for no sky at all */
 		for (i = 0; i < 6; i++)
 		{
-			if ((skymins[0][i] < skymaxs[0][i]) &&
+			if (sky_images[i] && (skymins[0][i] < skymaxs[0][i]) &&
 				(skymins[1][i] < skymaxs[1][i]))
 			{
 				break;
@@ -667,10 +660,47 @@ R_DrawSkyBox(void)
 	glTranslatef(r_origin[0], r_origin[1], r_origin[2]);
 	glRotatef(r_newrefdef.time * skyrotate, skyaxis[0], skyaxis[1], skyaxis[2]);
 
+	glEnableClientState( GL_VERTEX_ARRAY );
+	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+
 	for (i = 0; i < 6; i++)
 	{
+		if (!sky_images[skytexorder[i]])
+		{
+			continue;
+		}
+
 		if (skyrotate)
 		{
+			/* 
+			 * Makroncast Optimization: Per-face culling for rotating skies.
+			 * We check if the face is pointing towards the camera.
+			 */
+			vec3_t face_normal;
+			float dot;
+			
+			/* Base face normals in Quake 2 axial order */
+			static vec3_t base_normals[6] = {
+				{1, 0, 0},  /* Face 0: Front (+X) */
+				{-1, 0, 0}, /* Face 1: Back (-X) */
+				{0, 1, 0},  /* Face 2: Left (+Y) */
+				{0, -1, 0}, /* Face 3: Right (-Y) */
+				{0, 0, 1},  /* Face 4: Up (+Z) */
+				{0, 0, -1}  /* Face 5: Down (-Z) */
+			};
+
+			/* Rotate the normal to match current sky rotation */
+			RotatePointAroundVector(face_normal, skyaxis, base_normals[i], r_newrefdef.time * skyrotate);
+			
+			/* Dot product with view forward vector. 
+			 * Threshold of -0.3 allows for some peripheral visibility (approx FOV 90+).
+			 */
+			dot = DotProduct(face_normal, vpn);
+			if (dot < -0.3f)
+			{
+				continue;
+			}
+
 			skymins[0][i] = -1;
 			skymins[1][i] = -1;
 			skymaxs[0][i] = 1;
@@ -685,57 +715,23 @@ R_DrawSkyBox(void)
 
 		R_Bind(sky_images[skytexorder[i]]->texnum);
 
-        glEnableClientState( GL_VERTEX_ARRAY );
-        glEnableClientState( GL_TEXTURE_COORD_ARRAY );
-
-
-        index_vtx = 0;
-        index_tex = 0;
+		index_vtx = 0;
+		index_tex = 0;
 
 		R_MakeSkyVec( skymins [ 0 ] [ i ], skymins [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymins [ 0 ] [ i ], skymaxs [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymaxs [ 0 ] [ i ], skymaxs [ 1 ] [ i ], i );
 		R_MakeSkyVec( skymaxs [ 0 ] [ i ], skymins [ 1 ] [ i ], i );
 
-        glVertexPointer( 3, GL_FLOAT, 0, vtx_sky );
-        glTexCoordPointer( 2, GL_FLOAT, 0, tex_sky );
-        glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
-
-        glDisableClientState( GL_VERTEX_ARRAY );
-        glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+		glVertexPointer( 3, GL_FLOAT, 0, vtx_sky );
+		glTexCoordPointer( 2, GL_FLOAT, 0, tex_sky );
+		glDrawArrays( GL_TRIANGLE_FAN, 0, 4 );
 	}
+
+	glDisableClientState( GL_VERTEX_ARRAY );
+	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 
 	glPopMatrix();
 }
 
-void
-RI_SetSky(const char *name, float rotate, vec3_t axis)
-{
-	char	skyname[MAX_QPATH];
-	int		i;
-
-	Q_strlcpy(skyname, name, sizeof(skyname));
-	skyrotate = rotate;
-	VectorCopy(axis, skyaxis);
-
-	for (i = 0; i < 6; i++)
-	{
-		image_t	*image;
-
-		image = (image_t *)GetSkyImage(skyname, suf[i],
-			gl_config.palettedtexture, (findimage_t)R_FindImage);
-
-		if (!image)
-		{
-			Com_Printf("%s: can't load %s:%s sky\n",
-				__func__, skyname, suf[i]);
-			image = r_notexture;
-		}
-
-		sky_images[i] = image;
-	}
-
-	sky_min = 1.0 / 512;
-	sky_max = 511.0 / 512;
-}
 

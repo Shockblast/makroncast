@@ -1,27 +1,20 @@
-# ------------------------------------------------------ #
-# Makefile Configuration for Makroncast                    #
-# ------------------------------------------------------ #
+# ==============================================================================
+# MAKRONCAST COMPILATION CONFIGURATION (Makefile)
+# ==============================================================================
+# Controls compiler targets, features, and target hardware optimization.
 
-# --- General System Options ---
+# --- Target Selection ---
+# PLATFORM: dreamcast, pc
+PLATFORM := pc
 
-# Enable 32MB RAM modification support.
-# Set to 'no' for standard 16MB consoles.
-WITH_32MB_RAM   := yes
-
+# --- Features & Optimization ---
 # Enable Sound support
-WITH_SOUND      := yes
+WITH_SOUND := yes
 
-# Enable Performance Metrics Overlay
-WITH_METRICS    := yes
+# --- PC Specifics ---
+# Memory pool size for PC builds (in MB).
+PC_RAM_MB := 512
 
-# --- Directories ---
+# Target architecture: 64 (native) or 32 (32-bit compat).
+PC_ARCH := 64
 
-# Directory containing game data
-GAMEDATA_DIR    := gamedata
-
-# --- Build Paths ---
-# Internal build artifacts
-BUILD_DIR       := build
-
-# Final distribution folder (CDIs only)
-DIST_DIR        := release

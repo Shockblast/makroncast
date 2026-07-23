@@ -39,7 +39,7 @@ float r_avertexnormal_dots[SHADEDOT_QUANT][256] = {
 };
 
 typedef float vec4_t[4];
-static vec4_t s_lerped[MAX_VERTS];
+static vec4_t *s_lerped;
 vec3_t shadevector;
 float shadelight[3];
 float *shadedots = r_avertexnormal_dots[0];
@@ -63,12 +63,18 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v, dtrivertx_t *ov
 		{
 			float *normal = r_avertexnormals[verts[i].lightnormalindex];
 
-			lerp[0] = move[0] + ov->v[0] * backv[0] + v->v[0] * frontv[0] +
-					  normal[0] * POWERSUIT_SCALE;
-			lerp[1] = move[1] + ov->v[1] * backv[1] + v->v[1] * frontv[1] +
-					  normal[1] * POWERSUIT_SCALE;
-			lerp[2] = move[2] + ov->v[2] * backv[2] + v->v[2] * frontv[2] +
-					  normal[2] * POWERSUIT_SCALE;
+			lerp[0] = move[0] +
+					ov->v[0] * backv[0] +
+					v->v[0] * frontv[0] +
+					normal[0] * POWERSUIT_SCALE;
+			lerp[1] = move[1] +
+					ov->v[1] * backv[1] +
+					v->v[1] * frontv[1] +
+					normal[1] * POWERSUIT_SCALE;
+			lerp[2] = move[2] +
+					ov->v[2] * backv[2] +
+					v->v[2] * frontv[2] +
+					normal[2] * POWERSUIT_SCALE;
 		}
 	}
 	else
@@ -139,6 +145,11 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
+	if (!s_lerped) {
+		s_lerped = Mem_IslandAlloc(globals_island,
+			(size_t)MAX_VERTS * sizeof(vec4_t));
+		Mem_Set(s_lerped, 0, (size_t)MAX_VERTS * sizeof(vec4_t));
+	}
 	lerp = s_lerped[0];
 
 	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, lerp, move, frontv, backv);
@@ -284,7 +295,7 @@ R_DrawAliasShadow(entity_t *currententity, dmdl_t *paliashdr, int posenum)
 		do
 		{
 			/* normals and vertexes come from the frame list */
-			memcpy(point, s_lerped[order[2]], sizeof(point));
+			Mem_Copy(point, s_lerped[order[2]], sizeof(point));
 
 			point[0] -= shadevector[0] * (point[2] + lheight);
 			point[1] -= shadevector[1] * (point[2] + lheight);
@@ -529,7 +540,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 	else
 	{
-		R_LightPoint(currententity, currententity->origin, shadelight);
+		RE_LightPoint(currententity, currententity->origin, shadelight);
 
 		/* player lighting hack for communication back to server */
 		if (currententity->flags & RF_WEAPONMODEL)
@@ -663,6 +674,15 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		skin = r_notexture; /* fallback... */
 	}
 
+	// Dreamcast: UV Trick for NPOT Padded Skins
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glScalef(skin->scale_u, skin->scale_v, 1.0f);
+		glMatrixMode(GL_MODELVIEW);
+	}
+
 	if ((currententity->frame >= paliashdr->num_frames) ||
 		(currententity->frame < 0))
 	{
@@ -690,6 +710,14 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp);
 	R_ApplyGLBuffer();
 
+	// Dreamcast: Reset Texture Matrix if it was modified
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);
+	}
+
 	R_TexEnv(GL_REPLACE);
 	glShadeModel(GL_FLAT);
 
@@ -711,8 +739,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glEnable(GL_CULL_FACE);
 	}
 
-	if (gl_shadows->value &&
-		!(currententity->flags & (RF_TRANSLUCENT | RF_WEAPONMODEL | RF_NOSHADOW)))
+	if (gl_shadows->value >= 2 && !(currententity->flags & (RF_TRANSLUCENT | RF_WEAPONMODEL | RF_NOSHADOW)))
 	{
 		glPushMatrix();
 

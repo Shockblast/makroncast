@@ -1,0 +1,420 @@
+/*
+ * Makroncast - r_image.c
+ * 
+ * [Unified Image & Texture Resource Manager]
+ * 
+ * This module centralizes the management of all image_t resources,
+ * ensuring visual consistency and memory efficiency across both 
+ * OpenGL and Software renderers.
+ */
+
+#include "r_shared.h"
+
+#define MAX_RIMAGES 1024
+
+image_t *r_images = NULL;
+int numr_images = 0;
+int registration_sequence = 1;
+
+/*
+ * R_InitImages
+ * 
+ * Allocates the global image array. 
+ * Shared between GL and Soft renderers.
+ */
+void R_InitImages(void)
+{
+	if (r_images)
+		return;
+
+	Com_Printf("R_InitImages: Initializing unified resource manager (%d slots)\n", MAX_RIMAGES);
+	
+	size_t alloc_size = sizeof(image_t) * MAX_RIMAGES;
+	
+	r_images = (image_t *)Mem_AllocTagged(alloc_size, TAG_RENDERER);
+	
+	if (!r_images) {
+		Com_Error(ERR_FATAL, "R_InitImages: Out of memory allocating %zu bytes", alloc_size);
+		return;
+	}
+
+	Mem_Zero(r_images, alloc_size);
+	
+	numr_images = 0;
+	registration_sequence = 1;
+}
+
+/*
+ * R_ShutdownImages
+ * 
+ * Cleans up the global image array.
+ */
+void R_ShutdownImages(void)
+{
+	if (!r_images)
+		return;
+
+	Com_Printf("R_ShutdownImages: Releasing unified resource manager\n");
+	
+	/* Makroncast: Actually free the array to avoid leaks on vid_restart */
+	Z_Free(r_images);
+	
+	r_images = NULL;
+	numr_images = 0;
+}
+
+/*
+ * R_FindFreeImage
+ * 
+ * Returns a pointer to an unused image_t slot.
+ */
+image_t *R_FindFreeImage(void)
+{
+	image_t *image;
+	int i;
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!image->registration_sequence)
+			break;
+	}
+
+	if (i == numr_images)
+	{
+		if (numr_images == MAX_RIMAGES)
+			Com_Error(ERR_DROP, "R_FindFreeImage: MAX_RIMAGES exceeded");
+		numr_images++;
+	}
+
+	image = &r_images[i];
+	Mem_Zero(image, sizeof(*image));
+
+	return image;
+}
+
+/*
+ * R_FindImage
+ * 
+ * Unified entry point to find or load an image.
+ */
+static void
+R_StripExt(const char *in, char *out, size_t outsize)
+{
+	const char *dot = strrchr(in, '.');
+	size_t len = dot ? (size_t)(dot - in) : strlen(in);
+	if (len >= outsize)
+		len = outsize - 1;
+	memcpy(out, in, len);
+	out[len] = '\0';
+}
+
+image_t *R_FindImage(const char *name, imagetype_t type)
+{
+	char clean_name[MAX_QPATH];
+	char lookup_name[MAX_QPATH];
+	image_t *image;
+	int i;
+
+	if (!name || !name[0])
+		return NULL;
+
+	Q_strlcpy(clean_name, name, sizeof(clean_name));
+	Q_replacebackslash(clean_name);
+	R_StripExt(clean_name, lookup_name, sizeof(lookup_name));
+
+	/* 1. Search in the existing list (extension-agnostic) */
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (!image->name[0])
+			continue;
+		char extant_name[MAX_QPATH];
+		R_StripExt(image->name, extant_name, sizeof(extant_name));
+		if (!strcmp(lookup_name, extant_name))
+		{
+			if (!image->asset_width || !image->asset_height ||
+			    (!image->texnum && !image->pixels[0]))
+			{
+				Mem_Zero(image, sizeof(*image));
+				break;
+			}
+			image->registration_sequence = registration_sequence;
+			return image;
+		}
+	}
+
+/* 2. Check UI atlas for it_pic textures */
+	if (type == it_pic)
+	{
+		image = R_FindImageAtlas(lookup_name);
+		if (image)
+			return image;
+	}
+
+	/* 
+	 * Note: Each renderer must implement its own R_LoadPicBridge which 
+	 * will eventually call R_LoadImage from stb.c and perform 
+	 * the final hardware/buffer upload.
+	 */
+	image = R_LoadPicBridge(clean_name, type);
+
+	return image;
+}
+
+/*
+ * R_FreeUnusedImages
+ * 
+ * Purges images not touched in the current registration sequence.
+ */
+void R_FreeUnusedImages(void)
+{
+	int i;
+	image_t *image;
+
+	Com_DPrintf("R_FreeUnusedImages: Purging unused image resources\n");
+
+	/* 1. Call renderer-specific cleanup (e.g. glDeleteTextures) FIRST 
+	   while the image metadata is still intact. */
+	R_RendererFreeUnusedImages();
+
+	/* 2. Now clear the management slots for images not used in this sequence */
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		if (image->registration_sequence == registration_sequence)
+			continue;
+
+		if (!image->registration_sequence)
+			continue;
+
+		/* Don't free UI elements */
+		if (image->type == it_pic)
+			continue;
+
+		/* Clear the slot */
+		Mem_Zero(image, sizeof(*image));
+	}
+}
+
+/*
+ * R_ImageList_f
+ * 
+ * Console command to list all loaded images.
+ */
+void R_ImageList_f(void)
+{
+	int i, used = 0, texels = 0, total_bytes = 0;
+	image_t *image;
+	const char *palstrings[2] = { "RGB", "PAL" };
+	const char *fmtstrings[4] = { "   ", " VQ", "DDS", "PAL" };
+
+	Com_Printf("------------------\n");
+	Com_Printf(" Unified Image List\n");
+	Com_Printf("------------------\n");
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	{
+		char *in_use = "";
+		int bpp, size;
+		int is_atlas = 0;
+
+		if (image->registration_sequence <= 0)
+			continue;
+
+		if (image->registration_sequence == registration_sequence)
+		{
+			in_use = "*";
+			used++;
+		}
+
+		/* Check if this image is an atlas sub-entry */
+		if (r_atlas.initialized)
+		{
+			int a;
+			for (a = 0; a < r_atlas.num_entries; a++)
+			{
+				if (r_atlas.entries[a].image == image)
+				{
+					is_atlas = 1;
+					break;
+				}
+			}
+		}
+
+		if (is_atlas)
+		{
+			size = 0;
+		}
+		else
+		{
+			texels += image->upload_width * image->upload_height;
+
+			switch (image->fmt)
+			{
+			case FMT_DDS:   bpp = 1;      break;
+			case FMT_VQ:    bpp = 1;      break;
+			case FMT_PAL:   bpp = 1;      break;
+			default:        bpp = 4;      break;
+			}
+			if (image->fmt == FMT_DDS)
+			{
+				if (image->transparent)
+					bpp = 1;
+				else
+					bpp = 1;
+			}
+			size = image->upload_width * image->upload_height * bpp;
+			total_bytes += size;
+		}
+
+		/* Print Type Marker */
+		switch (image->type)
+		{
+			case it_skin:   Com_Printf("M"); break;
+			case it_sprite: Com_Printf("S"); break;
+			case it_wall:   Com_Printf("W"); break;
+			case it_pic:    Com_Printf("P"); break;
+			case it_sky:    Com_Printf("K"); break;
+			default:        Com_Printf(" "); break;
+		}
+
+		/* Size in KB (0B for atlas entries) */
+		if (size == 0)
+			Com_Printf(" %4s", "0B");
+		else if (size < 1024)
+			Com_Printf(" %4dB", size);
+		else if (size < 1024 * 1024)
+			Com_Printf(" %4dK", size / 1024);
+		else
+			Com_Printf(" %4dM", size / (1024 * 1024));
+
+		/* Format string: "ATL" for atlas entries, normal fmt otherwise */
+		{
+			const char *atlas_fmt = "ATL";
+			const char *fmt = fmtstrings[image->fmt > 3 ? 0 : image->fmt];
+			fmt = is_atlas ? atlas_fmt : fmt;
+			Com_Printf(" %s %s: %s (%dx%d) %s\n",
+				fmt,
+				palstrings[image->paletted & 1], image->name,
+				image->width, image->height, in_use);
+		}
+	}
+
+	Com_Printf("------------------\n");
+	Com_Printf("Total texel count (upload): %i\n", texels);
+	Com_Printf("Total VRAM: %d bytes (%.2f KB, %.2f MB)\n",
+		total_bytes,
+		(float)total_bytes / 1024,
+		(float)total_bytes / (1024 * 1024));
+	Com_Printf("Used %d of %d active slots (%d total managed).\n", 
+		used, numr_images, MAX_RIMAGES);
+
+	/* Lightmap memory from BSP models */
+	{
+		int lm_total = 0, lm_orig = 0;
+		qboolean ds_any = false;
+		int ds_factor = 1;
+
+		for (i = 0; i < mod_numknown; i++)
+		{
+			if (mod_known[i].type == mod_brush)
+			{
+				int cur = mod_known[i].lightdata_filelen;
+				lm_total += cur;
+				if (mod_known[i].lightdata_downsampled)
+				{
+					ds_any = true;
+					ds_factor = mod_known[i].lightdata_downsample_factor;
+					lm_orig += mod_known[i].lightdata_orig_filelen;
+				}
+				else
+				{
+					lm_orig += cur;
+				}
+			}
+		}
+
+		if (lm_total > 0)
+		{
+			if (ds_any)
+			{
+				int saved = lm_orig - lm_total;
+				int pct = saved * 100 / (lm_orig > 0 ? lm_orig : 1);
+				Com_Printf("Lightmap BSP data: factor %d, %.1fK -> %.1fK (saves %d%%)\n",
+					ds_factor, lm_orig / 1024.0, lm_total / 1024.0, pct);
+			}
+			else
+			{
+				Com_Printf("Lightmap BSP data: %.1fK\n", lm_total / 1024.0);
+			}
+		}
+	}
+}
+
+qboolean R_ImageHasFreeSpace(void)
+{
+	return numr_images < MAX_RIMAGES;
+}
+
+/*
+===============
+R_TextureAnimation
+
+Returns the proper texture for a given time and base texture.
+Unified version used for animated surfaces.
+===============
+*/
+image_t *R_TextureAnimation(const entity_t *currententity, const mtexinfo_t *tex)
+{
+	int c;
+
+	if (!tex->next)
+		return tex->image;
+
+	if (!currententity)
+		return tex->image;
+
+	c = currententity->frame % tex->numframes;
+	while (c && tex)
+	{
+		tex = tex->next;
+		c--;
+	}
+
+	return tex->image;
+}
+
+/* ── UI Atlas Support ── */
+
+atlasState_t r_atlas;
+
+/*
+==================
+R_FindImageAtlas
+
+Looks up a texture name in the atlas and returns an image_t*
+with correct UV coords.
+==================
+*/
+image_t *R_FindImageAtlas(const char *name)
+{
+	int i;
+
+	if (!r_atlas.initialized || !name || !name[0])
+		return NULL;
+
+	/* Strip "pics/" prefix if present (R_FindPic always prepends it) */
+	const char *lookup = name;
+	if (strncmp(name, "pics/", 5) == 0)
+		lookup = name + 5;
+
+	for (i = 0; i < r_atlas.num_entries; i++)
+	{
+		if (!strcmp(r_atlas.entries[i].name, lookup))
+		{
+			r_atlas.entries[i].image->registration_sequence =
+				registration_sequence;
+			return r_atlas.entries[i].image;
+		}
+	}
+
+	return NULL;
+}

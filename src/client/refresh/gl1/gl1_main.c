@@ -25,6 +25,9 @@
  */
 
 #include "header/local.h"
+#include "../../../common/header/metrics.h"
+#include "../../../backends/bridge_gfx.h"
+
 
 #define NUM_BEAM_SEGS 6
 
@@ -38,7 +41,8 @@ glstate_t gl_state;
 image_t *r_notexture; /* use for bad textures */
 image_t *r_particletexture; /* little dot for particles */
 
-cplane_t frustum[4];
+static struct model_s *blob_shadow_model;
+
 
 int r_visframecount; /* bumped when going to a new PVS */
 int r_framecount; /* used for dlight push checking */
@@ -60,89 +64,7 @@ float r_base_world_matrix[16];
 
 /* screen size info */
 int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
-unsigned r_rawpalette[256];
 
-cvar_t *r_norefresh;
-cvar_t *r_drawentities;
-cvar_t *r_drawworld;
-cvar_t *r_speeds;
-cvar_t *r_fullbright;
-cvar_t *r_novis;
-cvar_t *r_lerpmodels;
-cvar_t *gl_lefthand;
-cvar_t *r_gunfov;
-cvar_t *r_farsee;
-cvar_t *r_validation;
-
-cvar_t *r_lightlevel;
-cvar_t *gl1_overbrightbits;
-
-cvar_t *gl1_particle_min_size;
-cvar_t *gl1_particle_max_size;
-cvar_t *gl1_particle_size;
-cvar_t *gl1_particle_att_a;
-cvar_t *gl1_particle_att_b;
-cvar_t *gl1_particle_att_c;
-cvar_t *gl1_particle_square;
-
-cvar_t *gl1_palettedtexture;
-cvar_t *gl1_pointparameters;
-cvar_t *gl1_multitexture;
-cvar_t *gl1_lightmapcopies;
-cvar_t *gl1_discardfb;
-
-cvar_t *gl_drawbuffer;
-cvar_t *gl_lightmap;
-cvar_t *gl_shadows;
-cvar_t *gl1_stencilshadow;
-cvar_t *r_mode;
-cvar_t *r_fixsurfsky;
-cvar_t *gl1_minlight;
-
-cvar_t *r_customwidth;
-cvar_t *r_customheight;
-
-cvar_t *r_retexturing;
-cvar_t *r_scale8bittextures;
-
-cvar_t *gl_nolerp_list;
-cvar_t *r_lerp_list;
-cvar_t *r_2D_unfiltered;
-cvar_t *r_videos_unfiltered;
-
-cvar_t *gl1_dynamic;
-cvar_t *r_modulate;
-cvar_t *gl_nobind;
-cvar_t *gl1_round_down;
-cvar_t *gl1_picmip;
-cvar_t *gl_showtris;
-cvar_t *gl_showbbox;
-cvar_t *gl1_ztrick;
-cvar_t *gl_zfix;
-cvar_t *gl_finish;
-cvar_t *r_clear;
-cvar_t *r_cull;
-cvar_t *gl_polyblend;
-cvar_t *gl1_flashblend;
-cvar_t *gl1_saturatelighting;
-cvar_t *r_vsync;
-cvar_t *gl_texturemode;
-cvar_t *gl1_texturealphamode;
-cvar_t *gl1_texturesolidmode;
-cvar_t *gl_anisotropic;
-cvar_t *r_lockpvs;
-cvar_t *gl_msaa_samples;
-
-cvar_t *vid_fullscreen;
-cvar_t *vid_gamma;
-
-cvar_t *gl1_stereo;
-cvar_t *gl1_stereo_separation;
-cvar_t *gl1_stereo_anaglyph_colors;
-cvar_t *gl1_stereo_convergence;
-
-static cvar_t *gl_znear;
-static cvar_t *gl1_waterwarp;
 
 refimport_t ri;
 
@@ -151,6 +73,8 @@ void Scrap_Init(void);
 
 extern void R_SetDefaultState(void);
 extern void R_ResetGLBuffer(void);
+extern void R_InitGLBuffer(void);
+extern void R_FreeGLBuffer(void);
 
 void
 R_RotateForEntity(entity_t *e)
@@ -192,6 +116,7 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (alpha != 1.0F)
 	{
 		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 
 	glColor4f(1, 1, 1, alpha);
@@ -203,6 +128,15 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	R_Bind(skin->texnum);
+
+	// Dreamcast: UV Trick for NPOT Padded Sprites
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glScalef(skin->scale_u, skin->scale_v, 1.0f);
+		glMatrixMode(GL_MODELVIEW);
+	}
 
 	R_TexEnv(GL_MODULATE);
 
@@ -244,6 +178,14 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 
+	// Dreamcast: Reset Texture Matrix if it was modified
+	if (skin->scale_u != 1.0f || skin->scale_v != 1.0f)
+	{
+		glMatrixMode(GL_TEXTURE);
+		glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);
+	}
+
 	glDisable(GL_ALPHA_TEST);
 	R_TexEnv(GL_REPLACE);
 
@@ -266,7 +208,7 @@ R_DrawNullModel(entity_t *currententity)
 	}
 	else
 	{
-		R_LightPoint(currententity, currententity->origin, shadelight);
+		RE_LightPoint(currententity, currententity->origin, shadelight);
 	}
 
 	R_EnableMultitexture(false);
@@ -313,8 +255,7 @@ R_DrawNullModel(entity_t *currententity)
 	glEnable(GL_TEXTURE_2D);
 }
 
-void
-R_DrawEntitiesOnList(void)
+void R_DrawEntitiesOnList(qboolean translucent)
 {
 	int i;
 
@@ -323,101 +264,112 @@ R_DrawEntitiesOnList(void)
 		return;
 	}
 
-	/* draw non-transparent first */
-	for (i = 0; i < r_newrefdef.num_entities; i++)
+	Metrics_Begin(translucent ? "R_DrawEntitiesOnList(T)" : "R_DrawEntitiesOnList(O)");
+
+
+	if (!translucent)
 	{
-		entity_t *currententity = &r_newrefdef.entities[i];
-
-		if (currententity->flags & RF_TRANSLUCENT)
+		/* draw non-transparent first */
+		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
-			continue; /* solid */
-		}
+			entity_t *currententity = &r_newrefdef.entities[i];
 
-		if (currententity->flags & RF_BEAM)
-		{
-			R_DrawBeam(currententity);
-		}
-		else
-		{
-			const model_t *currentmodel = currententity->model;
-
-			if (!currentmodel)
+			if (currententity->flags & RF_TRANSLUCENT)
 			{
-				R_DrawNullModel(currententity);
-				continue;
+				continue; /* solid */
 			}
 
-			switch (currentmodel->type)
+			if (currententity->flags & RF_BEAM)
 			{
-				case mod_alias:
-					R_DrawAliasModel(currententity, currentmodel);
-					break;
-				case mod_brush:
-					R_DrawBrushModel(currententity, currentmodel);
-					break;
-				case mod_sprite:
-					R_DrawSpriteModel(currententity, currentmodel);
-					break;
-				default:
-					Com_Error(ERR_DROP, "Bad modeltype");
-					break;
+				R_DrawBeam(currententity);
+			}
+			else
+			{
+				const model_t *currentmodel = currententity->model;
+
+				if (!currentmodel)
+				{
+					R_DrawNullModel(currententity);
+					continue;
+				}
+
+				switch (currentmodel->type)
+				{
+					case mod_alias:
+						R_DrawAliasModel(currententity, currentmodel);
+						break;
+					case mod_brush:
+						R_DrawBrushModel(currententity, currentmodel);
+						break;
+					case mod_sprite:
+						R_DrawSpriteModel(currententity, currentmodel);
+						break;
+					default:
+						Com_Error(ERR_DROP, "Bad modeltype");
+						break;
+				}
 			}
 		}
 	}
-
-	/* draw transparent entities
-	   we could sort these if it ever
-	   becomes a problem... */
-	glDepthMask(GL_FALSE);
-
-	for (i = 0; i < r_newrefdef.num_entities; i++)
+	else
 	{
-		entity_t *currententity = &r_newrefdef.entities[i];
+		/* draw transparent entities
+		   we could sort these if it ever
+		   becomes a problem... */
+		glDepthMask(GL_FALSE);
 
-		if (!(currententity->flags & RF_TRANSLUCENT))
+		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
-			continue; /* solid */
-		}
+			entity_t *currententity = &r_newrefdef.entities[i];
 
-		if (currententity->flags & RF_BEAM)
-		{
-			R_DrawBeam(currententity);
-		}
-		else
-		{
-			const model_t *currentmodel = currententity->model;
-
-			if (!currentmodel)
+			if (!(currententity->flags & RF_TRANSLUCENT))
 			{
-				R_DrawNullModel(currententity);
-				continue;
+				continue; /* solid */
 			}
 
-			switch (currentmodel->type)
+			if (currententity->flags & RF_BEAM)
 			{
-				case mod_alias:
-					R_DrawAliasModel(currententity, currentmodel);
-					break;
-				case mod_brush:
-					R_DrawBrushModel(currententity, currentmodel);
-					break;
-				case mod_sprite:
-					R_DrawSpriteModel(currententity, currentmodel);
-					break;
-				default:
-					Com_Error(ERR_DROP, "Bad modeltype");
-					break;
+				R_DrawBeam(currententity);
+			}
+			else
+			{
+				const model_t *currentmodel = currententity->model;
+
+				if (!currentmodel)
+				{
+					R_DrawNullModel(currententity);
+					continue;
+				}
+
+				switch (currentmodel->type)
+				{
+					case mod_alias:
+						R_DrawAliasModel(currententity, currentmodel);
+						break;
+					case mod_brush:
+						R_DrawBrushModel(currententity, currentmodel);
+						break;
+					case mod_sprite:
+						R_DrawSpriteModel(currententity, currentmodel);
+						break;
+					default:
+						Com_Error(ERR_DROP, "Bad modeltype");
+						break;
+				}
 			}
 		}
+
+		glDepthMask(GL_TRUE); /* back to writing */
+		R_EnableMultitexture(false);
 	}
 
-	glDepthMask(GL_TRUE); /* back to writing */
-	R_EnableMultitexture(false);
+	Metrics_End();
 }
+
 
 void
 R_DrawParticles2(int num_particles, const particle_t particles[],
-		const unsigned *colortable)
+		const uint32_t *colortable)
 {
 	const particle_t *p;
 	int i;
@@ -425,9 +377,21 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	float scale;
 	YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 
-	YQ2_VLA(GLfloat, vtx, 3 * num_particles * 3);
-	YQ2_VLA(GLfloat, tex, 2 * num_particles * 3);
-	YQ2_VLA(GLubyte, clr, 4 * num_particles * 3);
+	GLfloat *vtx, *tex;
+	GLubyte *clr;
+
+	/* DC: Replaced VLA with safe heap allocation to prevent stack overflow */
+	vtx = Mem_AllocTagged(3 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
+	tex = Mem_AllocTagged(2 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
+	clr = Mem_AllocTagged(4 * num_particles * 6 * sizeof(GLubyte), TAG_RENDER_TEMP);
+
+	if (!vtx || !tex || !clr)
+	{
+		if (vtx) Z_Free(vtx);
+		if (tex) Z_Free(tex);
+		if (clr) Z_Free(clr);
+		return;
+	}
 
 	unsigned int index_vtx = 0;
 	unsigned int index_tex = 0;
@@ -435,62 +399,78 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	unsigned int j;
 
 	R_Bind(r_particletexture->texnum);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glDepthMask(GL_FALSE); /* no z buffering */
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	R_TexEnv(GL_MODULATE);
 
-	VectorScale( vup, 1.5, up );
-	VectorScale( vright, 1.5, right );
+	VectorScale( vup, gl1_particle_size->value * 0.0375f, up );
+	VectorScale( vright, gl1_particle_size->value * 0.0375f, right );
 
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
-		/* hack a scale up to keep particles from disapearing */
-		scale = ( p->origin [ 0 ] - r_origin [ 0 ] ) * vpn [ 0 ] +
-			( p->origin [ 1 ] - r_origin [ 1 ] ) * vpn [ 1 ] +
-			( p->origin [ 2 ] - r_origin [ 2 ] ) * vpn [ 2 ];
+		scale = R_GetParticleScale(p);
+		R_GetParticleColorRGBA(p, color);
 
-		if ( scale < 20 )
+		for (j=0; j<6; j++) // Copy the color for 6 vertices
 		{
-			scale = 1;
-		}
-		else
-		{
-			scale = 1 + scale * 0.004;
+			clr[index_clr++] = pal_gammatable[color[0]];
+			clr[index_clr++] = pal_gammatable[color[1]];
+			clr[index_clr++] = pal_gammatable[color[2]];
+			clr[index_clr++] = color[3];
 		}
 
-		*(unsigned *) color = colortable [ p->color ];
-
-		for (j=0; j<3; j++) // Copy the color for each point
-		{
-			clr[index_clr++] = gammatable[color[0]];
-			clr[index_clr++] = gammatable[color[1]];
-			clr[index_clr++] = gammatable[color[2]];
-			clr[index_clr++] = p->alpha * 255;
-		}
-
-		// point 0
+		// Quad Construction (2 Triangles)
+		// Defined by vectors: Origin, Up, Right
+		// UVs with 1-pixel inset (1/16) for CLAMP_TO_EDGE
+		
+		// Triangle 1: Origin, Up, Right
+		
+		// Vertex 0: Origin (0,0)
 		tex[index_tex++] = 0.0625f;
 		tex[index_tex++] = 0.0625f;
-
 		vtx[index_vtx++] = p->origin[0];
 		vtx[index_vtx++] = p->origin[1];
 		vtx[index_vtx++] = p->origin[2];
 
-		// point 1
-		tex[index_tex++] = 1.0625f;
+		// Vertex 1: Origin + Up (1,0)
+		tex[index_tex++] = 0.9375f;
 		tex[index_tex++] = 0.0625f;
+		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
 
-		vtx[index_vtx++] = p->origin [ 0 ] + up [ 0 ] * scale;
-		vtx[index_vtx++] = p->origin [ 1 ] + up [ 1 ] * scale;
-		vtx[index_vtx++] = p->origin [ 2 ] + up [ 2 ] * scale;
-
-		// point 2
+		// Vertex 2: Origin + Right (0,1)
 		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 1.0625f;
+		tex[index_tex++] = 0.9375f;
+		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
 
-		vtx[index_vtx++] = p->origin [ 0 ] + right [ 0 ] * scale;
-		vtx[index_vtx++] = p->origin [ 1 ] + right [ 1 ] * scale;
-		vtx[index_vtx++] = p->origin [ 2 ] + right [ 2 ] * scale;
+		// Triangle 2: Up, Up+Right, Right
+		
+		// Vertex 3: Origin + Up (1,0) - (Same as V1)
+		tex[index_tex++] = 0.9375f;
+		tex[index_tex++] = 0.0625f;
+		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
+
+		// Vertex 4: Origin + Up + Right (1,1)
+		tex[index_tex++] = 0.9375f;
+		tex[index_tex++] = 0.9375f;
+		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]) * scale;
+		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]) * scale;
+		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]) * scale;
+
+		// Vertex 5: Origin + Right (0,1) - (Same as V2)
+		tex[index_tex++] = 0.0625f;
+		tex[index_tex++] = 0.9375f;
+		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
+		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
+		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
 	}
 
 	glEnableClientState( GL_VERTEX_ARRAY );
@@ -500,7 +480,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glVertexPointer( 3, GL_FLOAT, 0, vtx );
 	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
 	glColorPointer( 4, GL_UNSIGNED_BYTE, 0, clr );
-	glDrawArrays( GL_TRIANGLES, 0, num_particles*3 );
+	glDrawArrays( GL_TRIANGLES, 0, num_particles*6 );
 
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
@@ -511,36 +491,53 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glDepthMask(GL_TRUE); /* back to normal Z buffering */
 	R_TexEnv(GL_REPLACE);
 
-	YQ2_VLAFREE(vtx);
-	YQ2_VLAFREE(tex);
-	YQ2_VLAFREE(clr);
+	Z_Free(vtx);
+	Z_Free(tex);
+	Z_Free(clr);
 }
 
 void
 R_DrawParticles(void)
 {
-	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
-	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
-
 	if (r_newrefdef.num_particles <= 0) /* avoiding VLA with no size and vertexes built on it */
 	{
 		return;
 	}
 
-	if (gl_config.pointparameters && !(stereo_split_tb || stereo_split_lr))
+	Metrics_Begin("R_DrawParticles");
+
+	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
+	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
+
+	if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters
+		&& !(stereo_split_tb || stereo_split_lr))
 	{
 		int i;
 		YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 		const particle_t *p;
 
-		YQ2_VLA(GLfloat, vtx, 3 * r_newrefdef.num_particles);
-		YQ2_VLA(GLubyte, clr, 4 * r_newrefdef.num_particles);
+		GLfloat *vtx;
+		GLubyte *clr;
+
+		/* DC: Safe heap allocation for point-based particles */
+		vtx = Mem_AllocTagged(3 * r_newrefdef.num_particles * sizeof(GLfloat), TAG_RENDER_TEMP);
+		clr = Mem_AllocTagged(4 * r_newrefdef.num_particles * sizeof(GLubyte), TAG_RENDER_TEMP);
+
+		if (!vtx || !clr)
+		{
+			if (vtx) Z_Free(vtx);
+			if (clr) Z_Free(clr);
+			glDepthMask(GL_TRUE);
+			Metrics_End();
+			return;
+		}
 
 		unsigned int index_vtx = 0;
 		unsigned int index_clr = 0;
 
 		glDepthMask(GL_FALSE);
 		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDisable(GL_TEXTURE_2D);
 
 		// assume the particle size looks good with window height 480px and scale according to real resolution
@@ -548,10 +545,10 @@ R_DrawParticles(void)
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{
-			*(int *) color = d_8to24table [ p->color & 0xFF ];
-			clr[index_clr++] = gammatable[color[0]];
-			clr[index_clr++] = gammatable[color[1]];
-			clr[index_clr++] = gammatable[color[2]];
+			*(int *) color = pal_base [ p->color & 0xFF ];
+			clr[index_clr++] = pal_gammatable[color[0]];
+			clr[index_clr++] = pal_gammatable[color[1]];
+			clr[index_clr++] = pal_gammatable[color[2]];
 			clr[index_clr++] = p->alpha * 255;
 
 			vtx[index_vtx++] = p->origin[0];
@@ -574,15 +571,17 @@ R_DrawParticles(void)
 		glDepthMask(GL_TRUE);
 		glEnable(GL_TEXTURE_2D);
 
-		YQ2_VLAFREE(vtx);
-		YQ2_VLAFREE(clr);
+		Z_Free(vtx);
+		Z_Free(clr);
 	}
 	else
 	{
 		R_DrawParticles2(r_newrefdef.num_particles,
-				r_newrefdef.particles, d_8to24table);
+				r_newrefdef.particles, pal_base);
 	}
+	Metrics_End();
 }
+
 
 void
 R_PolyBlend(void)
@@ -636,10 +635,6 @@ R_ResetClearColor(void)
 	if (gl1_discardfb->value == 1 && !r_clear->value)
 	{
 		glClearColor(0, 0, 0, 0.5);
-	}
-	else
-	{
-		glClearColor(1, 0, 0.5, 0.5);
 	}
 }
 
@@ -716,9 +711,9 @@ R_SetupFrame(void)
 	if (r_newrefdef.rdflags & RDF_NOWORLDMODEL)
 	{
 		glEnable(GL_SCISSOR_TEST);
-		glClearColor(0.3, 0.3, 0.3, 1);
+		glClearColor(0.0, 0.0, 0.0, 1);
 		glScissor(r_newrefdef.x,
-				vid.height - r_newrefdef.height - r_newrefdef.y,
+				viddef.height - r_newrefdef.height - r_newrefdef.y,
 				r_newrefdef.width, r_newrefdef.height);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		R_ResetClearColor();
@@ -730,7 +725,7 @@ void
 R_SetPerspective(GLdouble fovy)
 {
 	// gluPerspective style parameters
-	const GLdouble zNear = Q_max(gl_znear->value, 0.1f);
+	const GLdouble zNear = Q_max(gl1_znear->value, 0.1f);
 	const GLdouble zFar = (r_farsee->value) ? 8192.0f : 4096.0f;
 	const GLdouble aspectratio = (GLdouble)r_newrefdef.width / r_newrefdef.height;
 
@@ -760,17 +755,17 @@ R_SetPerspective(GLdouble fovy)
 	glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
 }
 
+
 void
 R_SetupGL(void)
 {
 	int x, x2, y2, y, w, h;
 
 	/* set up viewport */
-	x = floor(r_newrefdef.x * vid.width / (float)vid.width);
-	x2 = ceil((r_newrefdef.x + r_newrefdef.width) * vid.width / (float)vid.width);
-	y = floor(vid.height - r_newrefdef.y * vid.height / (float)vid.height);
-	y2 = ceil(vid.height -
-			  (r_newrefdef.y + r_newrefdef.height) * vid.height / (float)vid.height);
+	x = r_newrefdef.x;
+	x2 = r_newrefdef.x + r_newrefdef.width;
+	y = (viddef.height - r_newrefdef.y);
+	y2 = (viddef.height - (r_newrefdef.y + r_newrefdef.height));
 
 	w = x2 - x;
 	h = y - y2;
@@ -781,12 +776,12 @@ R_SetupGL(void)
 
 	if(stereo_split_lr) {
 		w = w / 2;
-		x = drawing_left_eye ? (x / 2) : (x + vid.width) / 2;
+		x = drawing_left_eye ? (x / 2) : (x + viddef.width) / 2;
 	}
 
 	if(stereo_split_tb) {
 		h = h / 2;
-		y2 = drawing_left_eye ? (y2 + vid.height) / 2 : (y2 / 2);
+		y2 = drawing_left_eye ? (y2 + viddef.height) / 2 : (y2 / 2);
 	}
 
 	glViewport(x, y2, w, h);
@@ -830,17 +825,16 @@ R_SetupGL(void)
 void
 R_Clear(void)
 {
+	// Sys_DebugPrintf("    Entering R_Clear\n");
 	// Define which buffers need clearing
 	GLbitfield clearFlags = 0;
 	GLenum depthFunc = GL_LEQUAL;
 
-	// This breaks stereo modes, but we'll leave that responsibility to the user
 	if (r_clear->value)
 	{
 		clearFlags |= GL_COLOR_BUFFER_BIT;
 	}
 
-	// No stencil shadows allowed when using certain stereo modes, otherwise "wallhack" happens
 	if (gl_state.stereo_mode >= STEREO_MODE_ROW_INTERLEAVED && gl_state.stereo_mode <= STEREO_MODE_PIXEL_INTERLEAVED)
 	{
 		glClearStencil(0);
@@ -852,67 +846,24 @@ R_Clear(void)
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
 
-	if (gl1_ztrick->value)
-	{
-		static int trickframe;
-
-		trickframe++;
-
-		if (trickframe & 1)
-		{
-			gldepthmin = 0;
-			gldepthmax = 0.49999;
-		}
-		else
-		{
-			gldepthmin = 1;
-			gldepthmax = 0.5;
-			depthFunc = GL_GEQUAL;
-		}
-	}
-	else
-	{
-		clearFlags |= GL_DEPTH_BUFFER_BIT;
-
-		gldepthmin = 0;
-		gldepthmax = 1;
-	}
-
-	switch ((int)gl1_discardfb->value)
-	{
-		case 1:
-			if (gl_state.stereo_mode == STEREO_MODE_NONE)
-			{
-				clearFlags |= GL_COLOR_BUFFER_BIT;
-			}
-			/* fall through */
-		case 2:
-			clearFlags |= GL_STENCIL_BUFFER_BIT;
-			/* fall through */
-		default:
-			break;
-	}
+	// Dreamcast: Always clear depth buffer and disable Z-trick logic
+	// The PVR architecture requires clean depth state per frame.
+	clearFlags |= GL_DEPTH_BUFFER_BIT;
+	gldepthmin = 0;
+	gldepthmax = 1;
+	depthFunc = GL_LEQUAL;
 
 	if (clearFlags)
 	{
+		glClearColor(0, 0, 0, 1);
 		glClear(clearFlags);
 	}
+	// Sys_DebugPrintf("      - Setting DepthFunc...\n");
 	glDepthFunc(depthFunc);
+	// Sys_DebugPrintf("      - Setting DepthRange...\n");
 	glDepthRange(gldepthmin, gldepthmax);
-
-	if (gl_zfix->value)
-	{
-		if (gldepthmax > gldepthmin)
-		{
-			glPolygonOffset(0.05, 1);
-		}
-		else
-		{
-			glPolygonOffset(-0.05, -1);
-		}
-	}
+	// Sys_DebugPrintf("    Exiting R_Clear\n");
 }
-
 void
 R_Flash(void)
 {
@@ -929,9 +880,9 @@ R_SetGL2D(void)
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
 	x = 0;
-	w = vid.width;
+	w = viddef.width;
 	y = 0;
-	h = vid.height;
+	h = viddef.height;
 
 	if(stereo_split_lr) {
 		w =  w / 2;
@@ -946,7 +897,7 @@ R_SetGL2D(void)
 	glViewport(x, y, w, h);
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
+	glOrtho(0, viddef.width, viddef.height, 0, -99999, 99999);
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
 	glDisable(GL_DEPTH_TEST);
@@ -957,11 +908,61 @@ R_SetGL2D(void)
 }
 
 /*
- * r_newrefdef must be set before the first call
+ * R_DrawBlobShadowQuad
+ *
+ * Callback for R_DrawBlobShadows: draws the blob shadow MD2 model.
  */
+static void
+R_DrawBlobShadowQuad(const blobshadow_t *shadow)
+{
+	entity_t ent;
+
+	if (!blob_shadow_model)
+	{
+		blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
+		if (!blob_shadow_model)
+		{
+			Com_Printf("[BLOB] R_RegisterModel returned NULL\n");
+			return;
+		}
+		if (blob_shadow_model->skins[0])
+			Com_Printf("[BLOB] MD2 loaded: skin='%s'\n",
+				blob_shadow_model->skins[0]->name);
+		else
+			Com_Printf("[BLOB] MD2 loaded (no skin)\n");
+	}
+	if (!blob_shadow_model->extradata || blob_shadow_model->type != mod_alias)
+		return;
+
+	memset(&ent, 0, sizeof(ent));
+	ent.model = blob_shadow_model;
+	VectorCopy(shadow->origin, ent.origin);
+	ent.origin[2] += 0.5f;
+	ent.alpha = shadow->alpha;
+	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
+	ent.frame = 0;
+	ent.oldframe = 0;
+	ent.backlerp = 0;
+
+	/* Scale: MD2 base is 2x2, radius is desired half-size */
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glScalef(shadow->radius, shadow->radius, 1.0f);
+
+	R_DrawAliasModel(&ent, blob_shadow_model);
+
+	glPopMatrix();
+}
+
+static void
+R_InitBlobShadow(void)
+{
+}
+
 static void
 R_RenderView(refdef_t *fd)
 {
+
 	if ((gl_state.stereo_mode != STEREO_MODE_NONE) && gl_state.camera_separation) {
 
 		qboolean drawing_left_eye = gl_state.camera_separation < 0;
@@ -1013,9 +1014,9 @@ R_RenderView(refdef_t *fd)
 
 					GLshort screen[] = {
 						0, 0,
-						(GLshort)vid.width, 0,
-						(GLshort)vid.width, (GLshort)vid.height,
-						0, (GLshort)vid.height
+						(GLshort)viddef.width, 0,
+						(GLshort)viddef.width, (GLshort)viddef.height,
+						0, (GLshort)viddef.height
 					};
 
 					//GLimp_GetClientAreaOffset(&client_x, &client_y);
@@ -1041,11 +1042,11 @@ R_RenderView(refdef_t *fd)
 
 					if (gl_state.stereo_mode == STEREO_MODE_ROW_INTERLEAVED || gl_state.stereo_mode == STEREO_MODE_PIXEL_INTERLEAVED)
 					{
-						for (int y = 0; y <= vid.height; y += 2)
+						for (int y = 0; y <= viddef.height; y += 2)
 						{
 							gl_buf.vtx[gl_buf.vt    ] = 0;
 							gl_buf.vtx[gl_buf.vt + 1] = y - 0.5f;
-							gl_buf.vtx[gl_buf.vt + 2] = vid.width;
+							gl_buf.vtx[gl_buf.vt + 2] = viddef.width;
 							gl_buf.vtx[gl_buf.vt + 3] = y - 0.5f;
 							gl_buf.vt += 4;
 						}
@@ -1054,12 +1055,12 @@ R_RenderView(refdef_t *fd)
 
 					if (gl_state.stereo_mode == STEREO_MODE_COLUMN_INTERLEAVED || gl_state.stereo_mode == STEREO_MODE_PIXEL_INTERLEAVED)
 					{
-						for (int x = 0; x <= vid.width; x += 2)
+						for (int x = 0; x <= viddef.width; x += 2)
 						{
 							gl_buf.vtx[gl_buf.vt    ] = x - 0.5f;
 							gl_buf.vtx[gl_buf.vt + 1] = 0;
 							gl_buf.vtx[gl_buf.vt + 2] = x - 0.5f;
-							gl_buf.vtx[gl_buf.vt + 3] = vid.height;
+							gl_buf.vtx[gl_buf.vt + 3] = viddef.height;
 							gl_buf.vt += 4;
 						}
 						flip_eyes ^= (client_x & 1);
@@ -1088,7 +1089,9 @@ R_RenderView(refdef_t *fd)
 		return;
 	}
 
+	Metrics_Begin("R_RenderView");
 	r_newrefdef = *fd;
+
 
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 	{
@@ -1101,7 +1104,6 @@ R_RenderView(refdef_t *fd)
 		c_alias_polys = 0;
 	}
 
-	R_PushDlights();
 
 	if (gl_finish->value)
 	{
@@ -1109,23 +1111,33 @@ R_RenderView(refdef_t *fd)
 	}
 
 	R_SetupFrame();
-
-	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y,
-		frustum);
-
 	R_SetupGL();
+	R_SetFrustum(vup, vpn, vright, r_origin, r_newrefdef.fov_x, r_newrefdef.fov_y, frustum);
+	RE_PushDlights(r_worldmodel);
 
 	R_MarkLeaves(); /* done here so we know if we're in water */
 
 	R_DrawWorld();
 
-	R_DrawEntitiesOnList();
+	R_DrawEntitiesOnList(false); // Opaque entities
 
 	R_RenderDlights();
 
-	R_DrawParticles();
+	R_DrawBlobShadows(R_DrawBlobShadowQuad);
 
-	R_DrawAlphaSurfaces();
+	/* 
+	 * Makroncast: Double-Pass Transparency Technique.
+	 * Pass 1: Render underwater effects (no depth write).
+	 * Water: Render water surface (writes depth).
+	 * Pass 2: Render above-water effects (depth test handles occlusion).
+	 */
+	R_DrawParticles();          // Pass 1: Underwater
+	R_DrawEntitiesOnList(true); // Pass 1: Underwater Sprites
+
+	R_DrawAlphaSurfaces();      // Translucent world (Water/Windows) - Writes depth!
+
+	R_DrawEntitiesOnList(true); // Pass 2: Above water Sprites
+	R_DrawParticles();          // Pass 2: Above water
 
 	R_Flash();
 
@@ -1150,7 +1162,9 @@ R_RenderView(refdef_t *fd)
 		default:
 			break;
 	}
+	Metrics_End();
 }
+
 
 enum opengl_special_buffer_modes
 GL_GetSpecialBufferModeForStereoMode(enum stereo_modes stereo_mode) {
@@ -1181,7 +1195,7 @@ R_SetLightLevel(entity_t *currententity)
 	}
 
 	/* save off light value for server to look at */
-	R_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
+	RE_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
 
 	/* pick the greatest component, which should be the
 	 * same as the mono value returned by software */
@@ -1209,119 +1223,25 @@ R_SetLightLevel(entity_t *currententity)
 	}
 }
 
+
+
+
 static void
 RI_RenderFrame(refdef_t *fd)
 {
+	Metrics_Begin("RI_RenderFrame");
+	
 	R_ApplyGLBuffer();	// menu rendering when needed
 	R_RenderView(fd);
+
 	R_SetLightLevel (NULL);
-	R_SetGL2D();
+
+	Metrics_End();
 }
 
-#ifdef YQ2_GL1_GLES
-#define GLES1_ENABLED_ONLY	"1"
-#else
-#define GLES1_ENABLED_ONLY	"0"
-#endif
-
-void
-R_Register(void)
-{
-	gl_lefthand = ri.Cvar_Get("hand", "0", CVAR_USERINFO | CVAR_ARCHIVE);
-	r_gunfov = ri.Cvar_Get("r_gunfov", "80", CVAR_ARCHIVE);
-	r_farsee = ri.Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
-	r_norefresh = ri.Cvar_Get("r_norefresh", "0", 0);
-	r_fullbright = ri.Cvar_Get("r_fullbright", "0", 0);
-	r_drawentities = ri.Cvar_Get("r_drawentities", "1", 0);
-	r_drawworld = ri.Cvar_Get("r_drawworld", "1", 0);
-	r_novis = ri.Cvar_Get("r_novis", "0", 0);
-	r_lerpmodels = ri.Cvar_Get("r_lerpmodels", "1", 0);
-	r_speeds = ri.Cvar_Get("r_speeds", "0", 0);
-
-	r_lightlevel = ri.Cvar_Get("r_lightlevel", "0", 0);
-	gl1_overbrightbits = ri.Cvar_Get("gl1_overbrightbits", "0", CVAR_ARCHIVE);
-
-	gl1_particle_min_size = ri.Cvar_Get("gl1_particle_min_size", "2", CVAR_ARCHIVE);
-	gl1_particle_max_size = ri.Cvar_Get("gl1_particle_max_size", "40", CVAR_ARCHIVE);
-	gl1_particle_size = ri.Cvar_Get("gl1_particle_size", "40", CVAR_ARCHIVE);
-	gl1_particle_att_a = ri.Cvar_Get("gl1_particle_att_a", "0.01", CVAR_ARCHIVE);
-	gl1_particle_att_b = ri.Cvar_Get("gl1_particle_att_b", "0.0", CVAR_ARCHIVE);
-	gl1_particle_att_c = ri.Cvar_Get("gl1_particle_att_c", "0.01", CVAR_ARCHIVE);
-	gl1_particle_square = ri.Cvar_Get("gl1_particle_square", "0", CVAR_ARCHIVE);
-
-	r_modulate = ri.Cvar_Get("r_modulate", "1", CVAR_ARCHIVE);
-	r_mode = ri.Cvar_Get("r_mode", "4", CVAR_ARCHIVE);
-	gl_lightmap = ri.Cvar_Get("r_lightmap", "0", 0);
-	gl_shadows = ri.Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
-	gl1_stencilshadow = ri.Cvar_Get("gl1_stencilshadow", "0", CVAR_ARCHIVE);
-	gl1_dynamic = ri.Cvar_Get("gl1_dynamic", "1", 0);
-	gl_nobind = ri.Cvar_Get("gl_nobind", "0", 0);
-	gl1_round_down = ri.Cvar_Get("gl1_round_down", "1", 0);
-	gl1_picmip = ri.Cvar_Get("gl1_picmip", "0", 0);
-	gl_showtris = ri.Cvar_Get("gl_showtris", "0", 0);
-	gl_showbbox = ri.Cvar_Get("gl_showbbox", "0", 0);
-	gl1_ztrick = ri.Cvar_Get("gl1_ztrick", "0", 0);
-	gl_zfix = ri.Cvar_Get("gl_zfix", "0", 0);
-	gl_finish = ri.Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
-	r_clear = ri.Cvar_Get("r_clear", "0", 0);
-	r_cull = ri.Cvar_Get("r_cull", "1", 0);
-	gl_polyblend = ri.Cvar_Get("gl_polyblend", "1", 0);
-	gl1_flashblend = ri.Cvar_Get("gl1_flashblend", "0", 0);
-	r_fixsurfsky = ri.Cvar_Get("r_fixsurfsky", "0", CVAR_ARCHIVE);
-	gl_znear = ri.Cvar_Get("gl_znear", "4", CVAR_ARCHIVE);
-	gl1_minlight = ri.Cvar_Get("gl1_minlight", "0", CVAR_ARCHIVE);
-
-	gl_texturemode = ri.Cvar_Get("gl_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
-	gl1_texturealphamode = ri.Cvar_Get("gl1_texturealphamode", "default", CVAR_ARCHIVE);
-	gl1_texturesolidmode = ri.Cvar_Get("gl1_texturesolidmode", "default", CVAR_ARCHIVE);
-	gl_anisotropic = ri.Cvar_Get("r_anisotropic", "0", CVAR_ARCHIVE);
-	r_lockpvs = ri.Cvar_Get("r_lockpvs", "0", 0);
-
-	gl1_palettedtexture = ri.Cvar_Get("r_palettedtextures", "0", CVAR_ARCHIVE);
-	gl1_pointparameters = ri.Cvar_Get("gl1_pointparameters", "1", CVAR_ARCHIVE);
-	gl1_multitexture = ri.Cvar_Get("gl1_multitexture", "1", CVAR_ARCHIVE);
-	gl1_lightmapcopies = ri.Cvar_Get("gl1_lightmapcopies", GLES1_ENABLED_ONLY, CVAR_ARCHIVE);
-	gl1_discardfb = ri.Cvar_Get("gl1_discardfb", GLES1_ENABLED_ONLY, CVAR_ARCHIVE);
-
-	gl_drawbuffer = ri.Cvar_Get("gl_drawbuffer", "GL_BACK", 0);
-	r_vsync = ri.Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
-
-	gl1_saturatelighting = ri.Cvar_Get("gl1_saturatelighting", "0", 0);
-
-	vid_fullscreen = ri.Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
-	vid_gamma = ri.Cvar_Get("vid_gamma", "1.2", CVAR_ARCHIVE);
-
-	r_customwidth = ri.Cvar_Get("r_customwidth", "1024", CVAR_ARCHIVE);
-	r_customheight = ri.Cvar_Get("r_customheight", "768", CVAR_ARCHIVE);
-	gl_msaa_samples = ri.Cvar_Get ( "r_msaa_samples", "0", CVAR_ARCHIVE );
-
-	r_retexturing = ri.Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
-	r_validation = ri.Cvar_Get("r_validation", "0", CVAR_ARCHIVE);
-	r_scale8bittextures = ri.Cvar_Get("r_scale8bittextures", "0", CVAR_ARCHIVE);
-
-	/* don't bilerp characters and crosshairs */
-	gl_nolerp_list = ri.Cvar_Get("r_nolerp_list", "pics/conchars.pcx pics/ch1.pcx pics/ch2.pcx pics/ch3.pcx", CVAR_ARCHIVE);
-	/* textures that should always be filtered, even if r_2D_unfiltered or an unfiltered gl mode is used */
-	r_lerp_list = ri.Cvar_Get("r_lerp_list", "", CVAR_ARCHIVE);
-	/* don't bilerp any 2D elements */
-	r_2D_unfiltered = ri.Cvar_Get("r_2D_unfiltered", "0", CVAR_ARCHIVE);
-	/* don't bilerp videos */
-	r_videos_unfiltered = ri.Cvar_Get("r_videos_unfiltered", "0", CVAR_ARCHIVE);
-
-	gl1_stereo = ri.Cvar_Get( "gl1_stereo", "0", CVAR_ARCHIVE );
-	gl1_stereo_separation = ri.Cvar_Get( "gl1_stereo_separation", "-0.4", CVAR_ARCHIVE );
-	gl1_stereo_anaglyph_colors = ri.Cvar_Get( "gl1_stereo_anaglyph_colors", "rc", CVAR_ARCHIVE );
-	gl1_stereo_convergence = ri.Cvar_Get( "gl1_stereo_convergence", "1", CVAR_ARCHIVE );
-
-	gl1_waterwarp = ri.Cvar_Get( "gl1_waterwarp", "1.0", CVAR_ARCHIVE );
-
-	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
-	ri.Cmd_AddCommand("screenshot", R_ScreenShot);
-	ri.Cmd_AddCommand("modellist", Mod_Modellist_f);
-	ri.Cmd_AddCommand("gl_strings", R_Strings);
-}
-
-#undef GLES1_ENABLED_ONLY
+// MAKRONCAST: Global retro resolution tracking
+extern int target_w;
+extern int target_h;
 
 /*
  * Changes the video mode
@@ -1329,74 +1249,37 @@ R_Register(void)
 static int
 SetMode_impl(int *pwidth, int *pheight, int mode, int fullscreen)
 {
+	int physical_w, physical_h;
+
 	Com_Printf("Setting mode %d:", mode);
 
-	/* mode -1 is not in the vid mode table - so we keep the values in pwidth
-	   and pheight and don't even try to look up the mode info */
-	if ((mode >= 0) && !ri.Vid_GetModeInfo(pwidth, pheight, mode))
-	{
-		Com_Printf(" invalid mode\n");
+	// Get the actual intended physical resolution from the engine
+	ri.Vid_GetModeInfo(&physical_w, &physical_h, mode);
+	
+	// Determine logical retro resolution HEIGHT
+	if (mode <= 0) {
+		target_h = 240;
+	} else {
+		target_h = 480;
+	}
+
+	// Calculate target_w based on the physical aspect ratio to support Widescreen!
+	float aspect = (float)physical_w / (float)physical_h;
+	target_w = (int)(target_h * aspect);
+
+	// Initialize graphics with physical resolution
+	*pwidth = physical_w;
+	*pheight = physical_h;
+
+	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight)) {
 		return rserr_invalid_mode;
 	}
 
-	/* We trying to get resolution from desktop */
-	if (mode == -2)
-	{
-		if(!ri.GLimp_GetDesktopMode(pwidth, pheight))
-		{
-			Com_Printf(" can't detect mode\n" );
-			return rserr_invalid_mode;
-		}
-	}
-
-	Com_Printf(" %dx%d (vid_fullscreen %i)\n", *pwidth, *pheight, fullscreen);
-
-	if (!ri.GLimp_InitGraphics(fullscreen, pwidth, pheight))
-	{
-		return rserr_invalid_mode;
-	}
-
-	/* This is totaly obscure: For some strange reasons the renderer
-	   maintains two(!) repesentations of the resolution. One comes
-	   from the client and is saved in r_newrefdef. The other one
-	   is determined here and saved in vid. Several calculations take
-	   both representations into account.
-
-	   The values will always be the same. The GLimp_InitGraphics()
-	   call above communicates the requested resolution to the client
-	   where it ends up in the vid subsystem and the vid system writes
-	   it into r_newrefdef.
-
-	   We can't avoid the client roundtrip, because we can get the
-	   real size of the drawable (which can differ from the resolution
-	   due to high dpi awareness) only after the render context was
-	   created by GLimp_InitGraphics() and need to communicate it
-	   somehow to the client. So we just overwrite the values saved
-	   in vid with a call to RI_GetDrawableSize(), just like the
-	   client does. This makes sure that both values are the same
-	   and everything is okay.
-
-	   We also need to take the special case fullscreen window into
-	   account. With the fullscreen windows we cannot use the
-	   drawable size, it would scale all cases to the size of the
-	   window. Instead use the drawable size when the user wants
-	   native resolution (the fullscreen window fills the screen)
-	   and use the requested resolution in all other cases. */
-	if (IsHighDPIaware)
-	{
-		if (vid_fullscreen->value != 2)
-		{
-			RI_GetDrawableSize(pwidth, pheight);
-		}
-		else
-		{
-			if (r_mode->value == -2)
-			{
-				/* User requested native resolution. */
-				RI_GetDrawableSize(pwidth, pheight);
-			}
-		}
-	}
+	// MAKRONCAST: Force engine logic to Retro Resolution!
+	*pwidth = target_w;
+	*pheight = target_h;
+	viddef.width = target_w;
+	viddef.height = target_h;
 
 	return rserr_ok;
 }
@@ -1411,10 +1294,10 @@ R_SetMode(void)
 
 	/* a bit hackish approach to enable custom resolutions:
 	   Glimp_SetMode needs these values set for mode -1 */
-	vid.width = r_customwidth->value;
-	vid.height = r_customheight->value;
+	viddef.width = r_customwidth->value;
+	viddef.height = r_customheight->value;
 
-	if ((err = SetMode_impl(&vid.width, &vid.height, r_mode->value,
+	if ((err = SetMode_impl(&viddef.width, &viddef.height, r_mode->value,
 					 fullscreen)) == rserr_ok)
 	{
 		if (r_mode->value == -1)
@@ -1437,7 +1320,7 @@ R_SetMode(void)
 				ri.Cvar_SetValue("r_msaa_samples", 0.0f);
 				gl_msaa_samples->modified = false;
 
-				if ((err = SetMode_impl(&vid.width, &vid.height, r_mode->value, 0)) == rserr_ok)
+				if ((err = SetMode_impl(&viddef.width, &viddef.height, r_mode->value, 0)) == rserr_ok)
 				{
 					return true;
 				}
@@ -1453,7 +1336,7 @@ R_SetMode(void)
 		}
 
 		/* try setting it back to something safe */
-		if ((err = SetMode_impl(&vid.width, &vid.height, gl_state.prev_mode, 0)) != rserr_ok)
+		if ((err = SetMode_impl(&viddef.width, &viddef.height, gl_state.prev_mode, 0)) != rserr_ok)
 		{
 			Com_Printf("ref_gl::R_SetMode() - could not revert to safe mode\n");
 			return false;
@@ -1463,49 +1346,89 @@ R_SetMode(void)
 	return true;
 }
 
-// just to avoid too many preprocessor directives in RI_Init()
-typedef enum
+#define GLEXTENSION_NPOT	"GL_ARB_texture_non_power_of_two"
+
+static qboolean GL_CheckExtension(const char *ext)
 {
-	rf_opengl14,
-	rf_opengles10
-} refresher_t;
+	const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
+	if (!extensions || !ext)
+		return false;
+
+	return (strstr(extensions, ext) != NULL);
+}
+
+static void Arch_InitConfig(void)
+{
+	Com_Printf("\n\nConfiguring GFX Bridge (Unified GL1):\n");
+
+	gl_config.pointparameters = GL_CheckExtension("GL_ARB_point_parameters");
+#ifdef PLATFORM_PC
+	/* Paletted textures rely on glColorTableEXT which is effectively a
+	 * no-op on modern PC OpenGL drivers. The software expansion path
+	 * (Path C in R_Upload8) correctly expands 8-bit data to 32-bit RGBA
+	 * using the per-texture palette and is always used on PC instead. */
+	gl_config.palettedtexture = false;
+#else
+	gl_config.palettedtexture = GL_CheckExtension("GL_EXT_paletted_texture") ||
+	                            GL_CheckExtension("GL_EXT_shared_texture_palette") ||
+	                            GL_CheckExtension("GL_SHARED_TEXTURE_PALETTE_EXT");
+#endif
+
+	gl_config.anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic");
+
+	if (gl_config.anisotropic)
+	{
+		glGetFloatv(0x84FF, &gl_config.max_anisotropy);
+	}
+
+	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two") ||
+	                         GL_CheckExtension("GL_IMG_texture_npot");
+
+	gl_config.multitexture = gl1_multitexture->value ? true : false;
+
+	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
+	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
+	Com_Printf(" - Anisotropic: %s\n", gl_config.anisotropic ? "Enabled" : "Disabled");
+	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
+	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
+
+
+	GLint stencil_bits = 0;
+	glGetIntegerv(GL_STENCIL_BITS, &stencil_bits);
+	gl_state.stencil = (stencil_bits >= 8);
+	Com_Printf(" - Stencil buffer: %s\n", gl_state.stencil ? "Enabled" : "Disabled");
+
+}
 
 qboolean
 RI_Init(void)
 {
 	int j;
-	byte *colormap;
 	extern float r_turbsin[256];
 
-#ifdef YQ2_GL1_GLES
-#define GLEXTENSION_NPOT	"GL_OES_texture_npot"
-	static const refresher_t refresher = rf_opengles10;
-#else
-#define GLEXTENSION_NPOT	"GL_ARB_texture_non_power_of_two"
-	static const refresher_t refresher = rf_opengl14;
-#endif
-
 	Swap_Init();
+	Mem_Zero(&gl_state, sizeof(gl_state));
+	Mem_Zero(&gl_config, sizeof(gl_config));
+	gl_state.prev_mode = 4;
+	
+	RDraw_ResetCinematicTrackers();
 
+	R_InitWarpTables();
 	for (j = 0; j < 256; j++)
 	{
-		r_turbsin[j] *= 0.5;
+		r_turbsin[j] *= 4.0f;
 	}
 
 	Com_Printf("Refresh: " REF_VERSION "\n");
 	Com_Printf("Client: " YQ2VERSION "\n\n");
 
 #ifdef DEBUG
-	Com_Printf("ref_gl1::%s - DEBUG mode enabled\n", __func__);
+	Com_Printf("ref_gl::%s - DEBUG mode enabled\n", __func__);
 #endif
 
-	GetPCXPalette (&colormap, d_8to24table);
-	free(colormap);
+	Palette_Init();
 
-	R_Register();
-
-	/* initialize our QGL dynamic bindings */
-	QGL_Init();
+	R_RegisterGL();
 
 	/* set our "safe" mode */
 	gl_state.prev_mode = 4;
@@ -1514,8 +1437,7 @@ RI_Init(void)
 	/* create the window and set up the context */
 	if (!R_SetMode())
 	{
-		QGL_Shutdown();
-		Com_Printf("ref_gl1::%s - could not R_SetMode()\n", __func__);
+		Com_Printf("ref_gl::%s - could not R_SetMode()\n", __func__);
 		return false;
 	}
 
@@ -1540,237 +1462,40 @@ RI_Init(void)
 
 	sscanf(gl_config.version_string, "%d.%d", &gl_config.major_version, &gl_config.minor_version);
 
-	if (refresher == rf_opengl14 && gl_config.major_version == 1)
+	/* Dreamcast/GLdc reports 1.2, but we've patched it to work.
+	   Relaxing this check to allow initialization. */
+	if (gl_config.major_version == 1)
 	{
 		if (gl_config.minor_version < 4)
 		{
-			QGL_Shutdown();
-			Com_Printf("Support for OpenGL 1.4 is not available\n");
-
-			return false;
+			Com_Printf("GLdc/GL1.2 detected: ignoring version requirement.\n");
 		}
 	}
 
-	Com_Printf("\n\nProbing for OpenGL extensions:\n");
-
-	// ----
-
-	/* Point parameters */
-	Com_Printf(" - Point parameters: ");
-
-	if ( refresher == rf_opengles10 ||
-		strstr(gl_config.extensions_string, "GL_ARB_point_parameters") ||
-		strstr(gl_config.extensions_string, "GL_EXT_point_parameters") )	// should exist for all OGL 1.4 hw...
-	{
-		qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterf" );
-		qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfv" );
-
-		if (!qglPointParameterf || !qglPointParameterfv)
-		{
-			qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterfARB" );
-			qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfvARB" );
-		}
-		if (!qglPointParameterf || !qglPointParameterfv)
-		{
-			qglPointParameterf = (void (APIENTRY *)(GLenum, GLfloat))RI_GetProcAddress ( "glPointParameterfEXT" );
-			qglPointParameterfv = (void (APIENTRY *)(GLenum, const GLfloat *))RI_GetProcAddress ( "glPointParameterfvEXT" );
-		}
-	}
-
-	gl_config.pointparameters = false;
-
-	if (gl1_pointparameters->value)
-	{
-		if (qglPointParameterf && qglPointParameterfv)
-		{
-			gl_config.pointparameters = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// ----
-
-	/* Paletted texture */
-	Com_Printf(" - Paletted texture: ");
-
-	if (strstr(gl_config.extensions_string, "GL_EXT_paletted_texture") &&
-		strstr(gl_config.extensions_string, "GL_EXT_shared_texture_palette"))
-	{
-			qglColorTableEXT = (void (APIENTRY *)(GLenum, GLenum, GLsizei, GLenum, GLenum, const GLvoid * ))
-					RI_GetProcAddress ("glColorTableEXT");
-	}
-
-	gl_config.palettedtexture = false;
-
-	if (gl1_palettedtexture->value)
-	{
-		if (qglColorTableEXT)
-		{
-			gl_config.palettedtexture = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// --------
-
-	/* Anisotropic */
-	Com_Printf(" - Anisotropic: ");
-
-	if (strstr(gl_config.extensions_string, "GL_EXT_texture_filter_anisotropic"))
-	{
-		gl_config.anisotropic = true;
-		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &gl_config.max_anisotropy);
-
-		Com_Printf("%ux\n", (int)gl_config.max_anisotropy);
-	}
-	else
-	{
-		gl_config.anisotropic = false;
-		gl_config.max_anisotropy = 0.0;
-
-		Com_Printf("Failed\n");
-	}
-
-	// ----
-
-	/* Non power of two textures */
-	Com_Printf(" - Non power of two textures: ");
-
-	if (strstr(gl_config.extensions_string, GLEXTENSION_NPOT))
-	{
-		gl_config.npottextures = true;
-		Com_Printf("Okay\n");
-	}
-	else
-	{
-		gl_config.npottextures = false;
-		Com_Printf("Failed\n");
-	}
-
-#undef GLEXTENSION_NPOT
-
-	// ----
-
-	/* Multitexturing */
-	gl_config.multitexture = false;
-
-	Com_Printf(" - Multitexturing: ");
-
-	if ( refresher == rf_opengles10 || strstr(gl_config.extensions_string, "GL_ARB_multitexture") )
-	{
-		qglActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glActiveTexture");
-		qglClientActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glClientActiveTexture");
-
-		if (!qglActiveTexture || !qglClientActiveTexture)
-		{
-			qglActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glActiveTextureARB");
-			qglClientActiveTexture = (void (APIENTRY *)(GLenum))RI_GetProcAddress ("glClientActiveTextureARB");
-		}
-	}
-
-	if (gl1_multitexture->value)
-	{
-		if (qglActiveTexture && qglClientActiveTexture)
-		{
-			gl_config.multitexture = true;
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// ----
-
-	/* Lightmap copies: keep multiple copies of "the same" lightmap on video memory.
-	 * All of them are actually different, because they are affected by different dynamic lighting,
-	 * in different frames. This is not meant for Immediate-Mode Rendering systems (desktop),
-	 * but for Tile-Based / Deferred Rendering ones (embedded / mobile), since active manipulation
-	 * of textures already being used in the last few frames can cause slowdown on these systems.
-	 * Needless to say, GPU memory usage is highly increased, so watch out in low memory situations.
-	 */
-
-	Com_Printf(" - Lightmap copies: ");
-	gl_config.lightmapcopies = false;
-	if (gl_config.multitexture && gl1_lightmapcopies->value)
-	{
-		gl_config.lightmapcopies = true;
-		Com_Printf("Okay\n");
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-
-	// ----
-
-	/* Discard framebuffer: Enables the use of a "performance hint" to the graphic
-	 * driver in GLES1, to get rid of the contents of the different framebuffers.
-	 * Useful for some GPUs that may attempt to keep them and/or write them back to
-	 * external/uniform memory, actions that are useless for Quake 2 rendering path.
-	 * https://registry.khronos.org/OpenGL/extensions/EXT/EXT_discard_framebuffer.txt
-	 * This extension is used by 'gl1_discardfb', and regardless of its existence,
-	 * that cvar will enable glClear at the start of each frame, helping mobile GPUs.
-	 */
-
-#ifdef YQ2_GL1_GLES
-	Com_Printf(" - Discard framebuffer: ");
-
-	if (strstr(gl_config.extensions_string, "GL_EXT_discard_framebuffer"))
-	{
-		qglDiscardFramebufferEXT = (void (APIENTRY *)(GLenum, GLsizei, const GLenum *))
-				RI_GetProcAddress ("glDiscardFramebufferEXT");
-	}
-
-	if (gl1_discardfb->value)
-	{
-		if (qglDiscardFramebufferEXT)	// enough to verify availability
-		{
-			Com_Printf("Okay\n");
-		}
-		else
-		{
-			Com_Printf("Failed\n");
-		}
-	}
-	else
-	{
-		Com_Printf("Disabled\n");
-	}
-#endif
+	Arch_InitConfig();
 
 	// ----
 
 	R_ResetClearColor();
+	Sys_DebugPrintf("Reset Clear Color\n");
 	R_SetDefaultState();
-
+	Sys_DebugPrintf("Set Default State\n");
+	
 	Scrap_Init();
-	R_InitImages();
+	Sys_DebugPrintf("Scrap Init\n");
+	R_InitImages();         /* Unified manager */
+	R_InitRendererImages(); /* GL implementation */
+	Sys_DebugPrintf("R Init Images\n");
 	Mod_Init();
+	Sys_DebugPrintf("Mod Init\n");
 	R_InitParticleTexture();
+	Sys_DebugPrintf("R Init Particle Texture\n");
+	R_InitBlobShadow();
+	Sys_DebugPrintf("R Init Blob Shadow\n");
 	Draw_InitLocal();
-	R_ResetGLBuffer();
+	Sys_DebugPrintf("Draw Init Local\n");
+	R_InitGLBuffer();
+	Sys_DebugPrintf("R Init GL Buffer\n");
 
 	return true;
 }
@@ -1786,19 +1511,34 @@ RI_Shutdown(void)
 	LM_FreeLightmapBuffers();
 	Mod_FreeAll();
 
-	R_ShutdownImages();
+	R_ShutdownAtlas();
+	R_ShutdownRendererImages(); /* GL implementation */
+	R_ShutdownImages();         /* Unified manager */
+
+	extern void RI_CaptureBackground_Cleanup(void);
+	RI_CaptureBackground_Cleanup();
+
+	/* report peak gl_buf usage */
+	//R_ReportGLBufferUsage();
+	R_FreeGLBuffer();
 
 	/* shutdown OS specific OpenGL stuff like contexts, etc.  */
-	RI_ShutdownContext();
-
-	/* shutdown our QGL subsystem */
-	QGL_Shutdown();
+	Bridge_GFX_Shutdown();
 }
 
-void
-RI_BeginFrame(float camera_separation)
+extern void RI_CaptureFrame(void);
+extern void R_DrawRetroFrame(void);
+
+void RI_BeginFrame(float camera_separation)
 {
+	Bridge_GFX_BeginFrame();
 	gl_state.camera_separation = camera_separation;
+
+	// Clear the entire window (including black bars)
+	glViewport(0, 0, viddef.width, viddef.height);
+	glDisable(GL_SCISSOR_TEST); // Ensure we clear EVERYTHING
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
 
 	// force a vid_restart if gl1_stereo has been modified.
 	if ( gl_state.stereo_mode != gl1_stereo->value )
@@ -1818,7 +1558,7 @@ RI_BeginFrame(float camera_separation)
 	if (vid_gamma->modified)
 	{
 		vid_gamma->modified = false;
-		RI_UpdateGamma();
+		Palette_UpdateGamma(vid_gamma->value, 1.0f);
 	}
 
 	// Clamp overbrightbits
@@ -1837,49 +1577,12 @@ RI_BeginFrame(float camera_separation)
 	}
 
 	/* go into 2D mode */
-
-	// FIXME: just call R_SetGL2D();
-
-	int x, w, y, h;
-	qboolean drawing_left_eye = gl_state.camera_separation < 0;
-	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
-	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
-
-	x = 0;
-	w = vid.width;
-	y = 0;
-	h = vid.height;
-
-	if(stereo_split_lr) {
-		w =  w / 2;
-		x = drawing_left_eye ? 0 : w;
-	}
-
-	if(stereo_split_tb) {
-		h =  h / 2;
-		y = drawing_left_eye ? h : 0;
-	}
-
-	glViewport(x, y, w, h);
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(0, vid.width, vid.height, 0, -99999, 99999);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_BLEND);
-	glEnable(GL_ALPHA_TEST);
-	glColor4f(1, 1, 1, 1);
+	R_SetGL2D();
 
 	if (gl1_particle_square->modified)
 	{
-		if (gl_config.pointparameters)
+		if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters)
 		{
-			/* GL_POINT_SMOOTH is not implemented by some OpenGL
-			   drivers, especially the crappy Mesa3D backends like
-			   i915.so. That the points are squares and not circles
-			   is not a problem by Quake II! */
 			if (gl1_particle_square->value)
 			{
 				glDisable(GL_POINT_SMOOTH);
@@ -1904,7 +1607,6 @@ RI_BeginFrame(float camera_separation)
 	{
 		gl_drawbuffer->modified = false;
 
-#ifndef YQ2_GL1_GLES
 		if ((gl_state.camera_separation == 0) || gl_state.stereo_mode != STEREO_MODE_OPENGL)
 		{
 			if (Q_stricmp(gl_drawbuffer->string, "GL_FRONT") == 0)
@@ -1916,7 +1618,6 @@ RI_BeginFrame(float camera_separation)
 				glDrawBuffer(GL_BACK);
 			}
 		}
-#endif
 	}
 
 	/* texturemode stuff */
@@ -1948,51 +1649,24 @@ RI_BeginFrame(float camera_separation)
 	if (r_vsync->modified)
 	{
 		r_vsync->modified = false;
-		RI_SetVsync();
 	}
 
 	/* clear screen if desired */
 	R_Clear();
+	// Sys_DebugPrintf("  Exiting RI_BeginFrame\n");
 }
 
 void
 RI_SetPalette(const unsigned char *palette)
 {
-	int i;
-
-	byte *rp = (byte *)r_rawpalette;
-
-	if (palette)
-	{
-		for (i = 0; i < 256; i++)
-		{
-			rp[i * 4 + 0] = gammatable[palette[i * 3 + 0]];
-			rp[i * 4 + 1] = gammatable[palette[i * 3 + 1]];
-			rp[i * 4 + 2] = gammatable[palette[i * 3 + 2]];
-			rp[i * 4 + 3] = 0xff;
-		}
-	}
-	else
-	{
-		for (i = 0; i < 256; i++)
-		{
-			rp[i * 4 + 0] = LittleLong(d_8to24table[i]) & 0xff;
-			rp[i * 4 + 1] = (LittleLong(d_8to24table[i]) >> 8) & 0xff;
-			rp[i * 4 + 2] = (LittleLong(d_8to24table[i]) >> 16) & 0xff;
-			rp[i * 4 + 3] = 0xff;
-		}
-	}
-
-	R_SetTexturePalette(r_rawpalette);
-
-	glClearColor(0, 0, 0, 0);
-	glClear(GL_COLOR_BUFFER_BIT);
-	R_ResetClearColor();
+	int step = (palette && palette[3] == 255 && palette[7] == 255 && palette[11] == 255) ? 4 : 3;
+	Palette_SetCurrent(palette, step);
+	R_SetTexturePalette(pal_current_rgba);
 }
 
 /* R_DrawBeam */
 void
-R_DrawBeam(entity_t *e)
+R_DrawBeam(const entity_t *e)
 {
 	int i, clr[4];
 
@@ -2022,6 +1696,51 @@ R_DrawBeam(entity_t *e)
 		return;
 	}
 
+	if (r_laser_2d->value)
+	{
+		vec3_t right, to_camera;
+
+		VectorSubtract(r_origin, origin, to_camera);
+		CrossProduct(to_camera, normalized_direction, right);
+		if (VectorNormalize(right) < 0.01f)
+		{
+			PerpendicularVector(right, normalized_direction);
+		}
+		VectorScale(right, e->frame / 2, right);
+
+		R_EnableMultitexture(false);
+		glDisable(GL_TEXTURE_2D);
+		glEnable(GL_BLEND);
+		glDepthMask(GL_FALSE);
+
+		clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
+		clr[1] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
+		clr[2] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
+		clr[3] = e->alpha * 255;
+
+		glColor4ub(pal_gammatable[clr[0]], pal_gammatable[clr[1]],
+			pal_gammatable[clr[2]], clr[3]);
+
+		{
+			GLfloat quad[] = {
+				origin[0] - right[0], origin[1] - right[1], origin[2] - right[2],
+				origin[0] + right[0], origin[1] + right[1], origin[2] + right[2],
+				oldorigin[0] - right[0], oldorigin[1] - right[1], oldorigin[2] - right[2],
+				oldorigin[0] + right[0], oldorigin[1] + right[1], oldorigin[2] + right[2]
+			};
+
+			glEnableClientState(GL_VERTEX_ARRAY);
+			glVertexPointer(3, GL_FLOAT, 0, quad);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			glDisableClientState(GL_VERTEX_ARRAY);
+		}
+
+		glEnable(GL_TEXTURE_2D);
+		glDisable(GL_BLEND);
+		glDepthMask(GL_TRUE);
+		return;
+	}
+
 	PerpendicularVector(perpvec, normalized_direction);
 	VectorScale(perpvec, e->frame / 2, perpvec);
 
@@ -2038,13 +1757,13 @@ R_DrawBeam(entity_t *e)
 	glEnable(GL_BLEND);
 	glDepthMask(GL_FALSE);
 
-	clr[0] = (LittleLong(d_8to24table[e->skinnum & 0xFF])) & 0xFF;
-	clr[1] = (LittleLong(d_8to24table[e->skinnum & 0xFF]) >> 8) & 0xFF;
-	clr[2] = (LittleLong(d_8to24table[e->skinnum & 0xFF]) >> 16) & 0xFF;
+	clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
+	clr[1] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
+	clr[2] = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
 	clr[3] = e->alpha * 255;
 
-	glColor4ub(gammatable[clr[0]], gammatable[clr[1]],
-		gammatable[clr[2]], clr[3]);
+	glColor4ub(pal_gammatable[clr[0]], pal_gammatable[clr[1]],
+		pal_gammatable[clr[2]], clr[3]);
 
 	for ( i = 0; i < NUM_BEAM_SEGS; i++ )
 	{
@@ -2078,21 +1797,50 @@ R_DrawBeam(entity_t *e)
 	glDepthMask(GL_TRUE);
 }
 
-extern int RI_PrepareForWindow(void);
-extern int RI_InitContext(void* win);
+int RI_PrepareForWindow(void)
+{
+	return 0;
+}
+
+int RI_InitContext(void* win)
+{
+	return Bridge_GFX_Init();
+}
+
+void RI_GetDrawableSize(int *width, int *height)
+{
+	Bridge_GFX_GetDrawableSize(width, height);
+}
+
+void RI_ShutdownContext(void)
+{
+	Bridge_GFX_Shutdown();
+}
+
+qboolean RI_IsVSyncActive(void)
+{
+	return true;
+}
+
+void RI_EndFrame(void)
+{
+	R_ApplyGLBuffer();
+	Bridge_GFX_EndFrame();
+}
+
+int RI_GetFrameworkVersion(void)
+{
+	return 1;
+}
 
 extern void RI_BeginRegistration(const char *model);
 extern struct model_s * RI_RegisterModel(const char *name);
 extern struct image_s * RI_RegisterSkin(const char *name);
 
 extern void RI_SetSky(const char *name, float rotate, vec3_t axis);
-extern void RI_EndRegistration(void);
-
 extern void RI_RenderFrame(refdef_t *fd);
 
 extern void RI_SetPalette(const unsigned char *palette);
-extern qboolean RI_IsVSyncActive(void);
-extern void RI_EndFrame(void);
 
 /*
 =====================
@@ -2102,6 +1850,13 @@ RI_EndWorldRenderpass
 static qboolean
 RI_EndWorldRenderpass( void )
 {
+	/* MAKRONCAST: Restore 2D ortho mode after the 3D world pass.
+	 * R_SetupGL() leaves the GL state with a perspective frustum
+	 * and a 3D viewport active. Without this reset, HUD elements
+	 * drawn afterwards (SCR_DrawStats, SCR_DrawLayout, SCR_DrawConsole)
+	 * get projected into world space and appear at map origin (0,0,0).
+	 */
+	R_SetGL2D();
 	return true;
 }
 
@@ -2113,7 +1868,7 @@ GetRefAPI(refimport_t imp)
 	ri = imp;
 
 	re.api_version = API_VERSION;
-	re.framework_version = RI_GetSDLVersion();
+	re.framework_version = 1;
 
 	re.Init = RI_Init;
 	re.Shutdown = RI_Shutdown;
@@ -2122,12 +1877,12 @@ GetRefAPI(refimport_t imp)
 	re.GetDrawableSize = RI_GetDrawableSize;
 	re.ShutdownContext = RI_ShutdownContext;
 	re.IsVSyncActive = RI_IsVSyncActive;
-	re.BeginRegistration = RI_BeginRegistration;
-	re.RegisterModel = RI_RegisterModel;
+	re.BeginRegistration = RE_BeginRegistration;
+	re.RegisterModel = RE_RegisterModel;
 	re.RegisterSkin = RI_RegisterSkin;
 
-	re.SetSky = RI_SetSky;
-	re.EndRegistration = RI_EndRegistration;
+	re.SetSky = RE_SetSky;
+	re.EndRegistration = RE_EndRegistration;
 
 	re.RenderFrame = RI_RenderFrame;
 
@@ -2149,6 +1904,17 @@ GetRefAPI(refimport_t imp)
 	re.BeginFrame = RI_BeginFrame;
 	re.EndWorldRenderpass = RI_EndWorldRenderpass;
 	re.EndFrame = RI_EndFrame;
+	
+	/* Makroncast Native Extensions */
+	extern void R_DrawCapturedBackground(float alpha, qboolean blur);
+	extern void R_DrawLiveDitherOverlay(void);
+	extern void RI_CaptureBackground(void);
+	extern void RI_CaptureBackground_Cleanup(void);
+
+	re.DrawCapturedBackground = R_DrawCapturedBackground;
+	re.DrawLiveDitherOverlay = R_DrawLiveDitherOverlay;
+	re.CaptureBackground = RI_CaptureBackground;
+	re.CaptureBackground_Cleanup = RI_CaptureBackground_Cleanup;
 
     // Tell the client that we're unsing the
 	// new renderer restart API.
@@ -2185,3 +1951,23 @@ glCheckError_(const char *file, const char *function, int line)
 
 }
 #endif
+
+void R_FreeAllImages(void)
+{
+	/* GLDC/GL1 handles this via ShutdownImages or internal management */
+}
+
+void R_ClearMapBuffers(void)
+{
+	/* GL1 doesn't use the same software-specific buffers */
+}
+
+/*
+ * Implementation Bridges
+ */
+void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
+{
+	R_MarkSurfaceLights(light, bit, node, lightframecount);
+}
+
+

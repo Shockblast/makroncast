@@ -1,0 +1,20 @@
+# Breakpoints del Renderizador por Software (ref_soft)
+
+set pagination off
+set breakpoint pending on
+
+break RE_Init
+commands
+  silent
+  printf ">> ref_soft RE_Init inicializado!\n"
+  c
+end
+
+break R_DrawParticles
+commands
+  silent
+  printf ">> ref_soft R_DrawParticles invocado.\n"
+  c
+end
+
+printf ">> Cargado módulo gdb/soft. Breakpoints: RE_Init, R_DrawParticles.\n"

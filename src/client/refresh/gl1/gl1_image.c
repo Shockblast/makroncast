@@ -26,39 +26,98 @@
 
 #include "header/local.h"
 
-image_t gltextures[MAX_GLTEXTURES];
-int numgltextures;
+/* image_t management moved to r_image.c */
 static int image_max = 0;
+
+/* Low-level GL texture ID mapping */
+static GLuint tex_map[MAX_GLTEXTURES];
+static int tex_map_count = 0;
+
+GLuint qGL_TextureID(int q2id)
+{
+	if (q2id >= 0 && q2id < MAX_GLTEXTURES)
+	{
+		if (tex_map[q2id] == 0)
+		{
+			glGenTextures(1, &tex_map[q2id]);
+			tex_map_count++;
+		}
+
+		return tex_map[q2id];
+	}
+
+	return 0;
+}
+
+void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids)
+{
+	for (int i = 0; i < (int)n; i++)
+	{
+		int q2id = (int)q2_ids[i];
+		if (q2id >= 0 && q2id < MAX_GLTEXTURES)
+		{
+			if (tex_map[q2id] != 0)
+			{
+				(glDeleteTextures)(1, &tex_map[q2id]);
+				tex_map[q2id] = 0;
+				tex_map_count--;
+			}
+		}
+	}
+}
+
+void qGL_ClearTextureMap(void)
+{
+	Com_Printf("qGL_ClearTextureMap: Cleaning up %d textures\n", tex_map_count);
+	for (int i = 0; i < MAX_GLTEXTURES; i++)
+	{
+		if (tex_map[i] != 0)
+		{
+			(glDeleteTextures)(1, &tex_map[i]);
+			tex_map[i] = 0;
+		}
+	}
+	tex_map_count = 0;
+}
+
 extern qboolean scrap_dirty;
-extern byte scrap_texels[MAX_SCRAPS][SCRAP_WIDTH * SCRAP_HEIGHT];
+extern byte *scrap_texels;
 
 static byte intensitytable[256];
-unsigned char gammatable[256];
-
 static cvar_t *intensity;
 
-unsigned d_8to24table[256];
+#include "../../../common/header/shared.h"
+#include "metrics_vram.h"
 
 extern cvar_t *gl1_minlight;
 extern unsigned char minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
-		qboolean mipmap, qboolean is_sky);
-qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap);
+		qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette);
+qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type);
+
+/*
+ * Dreamcast: Power of Two Helper
+ */
+int NextPOT(int v) {
+	if (v <= 0) return 1;
+	v--;
+	v |= v >> 1; v |= v >> 2; v |= v >> 4; v |= v >> 8; v |= v >> 16;
+	v++;
+	return v;
+}
 
 #define Q2_GL_SOLID_FORMAT GL_RGB
 #define Q2_GL_ALPHA_FORMAT GL_RGBA
 
-#ifdef YQ2_GL1_GLES
-#define DEFAULT_SOLID_FORMAT GL_RGBA
-#else
 #define DEFAULT_SOLID_FORMAT GL_RGB
-#endif
 
+#ifdef DC_GLDC
+int gl_tex_solid_format = GL_RGBA;
+#else
 int gl_tex_solid_format = DEFAULT_SOLID_FORMAT;
+#endif
 int gl_tex_alpha_format = GL_RGBA;
-
-#undef DEFAULT_SOLID_FORMAT
 
 int gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
 int gl_filter_max = GL_LINEAR;
@@ -86,20 +145,6 @@ typedef struct
 	int mode;
 } gltmode_t;
 
-#ifdef YQ2_GL1_GLES
-
-gltmode_t gl_alpha_modes[] = {
-	{"default", GL_RGBA},
-	{"GL_RGBA", GL_RGBA},
-};
-
-gltmode_t gl_solid_modes[] = {
-	{"default", GL_RGBA},
-	{"GL_RGBA", GL_RGBA},
-};
-
-#else
-
 gltmode_t gl_alpha_modes[] = {
 	{"default", GL_RGBA},
 	{"GL_RGBA", GL_RGBA},
@@ -110,7 +155,7 @@ gltmode_t gl_alpha_modes[] = {
 };
 
 gltmode_t gl_solid_modes[] = {
-	{"default", GL_RGB},
+	{"default", DEFAULT_SOLID_FORMAT},
 	{"GL_RGB", GL_RGB},
 	{"GL_RGB8", GL_RGB8},
 	{"GL_RGB5", GL_RGB5},
@@ -118,7 +163,7 @@ gltmode_t gl_solid_modes[] = {
 	{"GL_R3_G3_B2", GL_R3_G3_B2},
 };
 
-#endif
+#undef DEFAULT_SOLID_FORMAT
 
 #define NUM_GL_ALPHA_MODES ARRLEN(gl_alpha_modes)
 #define NUM_GL_SOLID_MODES ARRLEN(gl_solid_modes)
@@ -148,24 +193,101 @@ typedef struct
 
 static int upload_width, upload_height;
 static qboolean uploaded_paletted;
+static float uploaded_scale_u, uploaded_scale_v;
+int gl_raw_texnum;
 
 void
-R_SetTexturePalette(const unsigned palette[256])
+R_SetTexturePalette(const uint32_t *palette)
 {
-	if (gl_config.palettedtexture)
+	if (gl_config.palettedtexture && palette)
 	{
-		unsigned char temptable[768];
-		int i;
+		glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGBA8,
+				256, GL_RGBA, GL_UNSIGNED_BYTE, palette);
+	}
+}
 
+/**
+ * Used for custom (e.g. WAL local) palettes that need gamma application 
+ * before being sent to GL.
+ */
+void
+R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba)
+{
+	if (!gl_config.palettedtexture || !palette)
+		return;
+
+	uint32_t temptable[256];
+	int i;
+
+	if (is_rgba)
+	{
+		const byte *rgba = (const byte *)palette;
 		for (i = 0; i < 256; i++)
 		{
-			temptable[i * 3 + 0] = (palette[i] >> 0) & 0xff;
-			temptable[i * 3 + 1] = (palette[i] >> 8) & 0xff;
-			temptable[i * 3 + 2] = (palette[i] >> 16) & 0xff;
-		}
+			byte r = pal_gammatable[rgba[i * 4 + 0]];
+			byte g = pal_gammatable[rgba[i * 4 + 1]];
+			byte b = pal_gammatable[rgba[i * 4 + 2]];
+			byte a = rgba[i * 4 + 3];
 
-		qglColorTableEXT(GL_SHARED_TEXTURE_PALETTE_EXT, GL_RGB,
-				256, GL_RGB, GL_UNSIGNED_BYTE, temptable);
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
+		}
+	}
+	else
+	{
+		const byte *rgb = (const byte *)palette;
+		for (i = 0; i < 256; i++)
+		{
+			byte r = pal_gammatable[rgb[i * 3 + 0]];
+			byte g = pal_gammatable[rgb[i * 3 + 1]];
+			byte b = pal_gammatable[rgb[i * 3 + 2]];
+			byte a = (i == 255) ? 0 : 255;
+
+			temptable[i] = (uint32_t)((a << 24) | (b << 16) | (g << 8) | r);
+		}
+	}
+
+#ifdef PLATFORM_PC
+	// glColorTableEXT is a no-op on PC; need to silence "set but not used"
+	(void)temptable;
+#endif
+
+	glColorTableEXT(target, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, temptable);
+}
+
+void
+R_Scale8(const byte *in, int width, int height, byte *out, int out_width, int out_height)
+{
+	for (int y = 0; y < out_height; y++)
+	{
+		int src_y = y * height / out_height;
+		for (int x = 0; x < out_width; x++)
+		{
+			int src_x = x * width / out_width;
+			out[y * out_width + x] = in[src_y * width + src_x];
+		}
+	}
+}
+
+static void
+R_MipMap8(byte *in, int width, int height)
+{
+	int i, j;
+	byte *out = in;
+	int w_steps = width / 2;
+	int h_steps = height / 2;
+	
+	if (w_steps < 1) w_steps = 1;
+	if (h_steps < 1) h_steps = 1;
+
+	for (i = 0; i < h_steps; i++)
+	{
+		for (j = 0; j < w_steps; j++)
+		{
+			// Pick one pixel. For 1D textures, indices must be clamped.
+			int src_y = (height > 1) ? i * 2 : 0;
+			int src_x = (width > 1) ? j * 2 : 0;
+			out[i * w_steps + j] = in[src_y * width + src_x];
+		}
 	}
 }
 
@@ -180,19 +302,17 @@ R_SelectTexture(GLenum texture)
 	gl_state.currenttmu = texture - GL_TEXTURE0;
 	gl_state.currenttarget = texture;
 
-	qglActiveTexture(texture);
-	qglClientActiveTexture(texture);
+	glActiveTexture(texture);
+	glClientActiveTexture(texture);
 }
 
 void
 R_TexEnv(GLenum mode)
 {
-	static int lastmodes[2] = {-1, -1};
-
-	if (mode != lastmodes[gl_state.currenttmu])
+	if (mode != gl_state.texenv_lastmodes[gl_state.currenttmu])
 	{
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, mode);
-		lastmodes[gl_state.currenttmu] = mode;
+		gl_state.texenv_lastmodes[gl_state.currenttmu] = mode;
 	}
 }
 
@@ -201,9 +321,14 @@ R_Bind(int texnum)
 {
 	extern image_t *draw_chars;
 
-	if (gl_nobind->value && draw_chars) /* performance evaluation option */
+	if (gl_nobind && gl_nobind->value && draw_chars) /* performance evaluation option */
 	{
 		texnum = draw_chars->texnum;
+	}
+
+	if (gl_state.currenttmu < 0 || gl_state.currenttmu >= MAX_TEXTURE_UNITS)
+	{
+		return false;
 	}
 
 	if (gl_state.currenttextures[gl_state.currenttmu] == texnum)
@@ -211,8 +336,12 @@ R_Bind(int texnum)
 		return false;
 	}
 
+	fflush(stdout);
+	fflush(stderr);
 	gl_state.currenttextures[gl_state.currenttmu] = texnum;
+
 	glBindTexture(GL_TEXTURE_2D, texnum);
+	fflush(stdout);
 	return true;
 }
 
@@ -237,17 +366,15 @@ R_MBind(GLenum target, int texnum)
 void
 R_EnableMultitexture(qboolean enable)
 {
-	static qboolean active;
-
-	if (!gl_config.multitexture || enable == active)
+	if (!gl_config.multitexture || enable == gl_state.multitexture_active)
 	{
 		return;	// current state is the right one
 	}
 
-	active = enable;
+	gl_state.multitexture_active = enable;
 	R_SelectTexture(GL_TEXTURE1);
 
-	if (active && !r_fullbright->value)
+	if (enable && !r_fullbright->value)
 	{
 		glEnable(GL_TEXTURE_2D);
 
@@ -269,6 +396,7 @@ R_EnableMultitexture(qboolean enable)
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_REPLACE);
 }
+
 
 void
 R_TextureMode(const char *string)
@@ -294,7 +422,7 @@ R_TextureMode(const char *string)
 	gl_filter_max = modes[i].maximize;
 
 	/* clamp selected anisotropy */
-	if (gl_config.anisotropic)
+	if (gl_config.anisotropic && gl_anisotropic)
 	{
 		if (gl_anisotropic->value > gl_config.max_anisotropy)
 		{
@@ -306,28 +434,61 @@ R_TextureMode(const char *string)
 		ri.Cvar_SetValue("r_anisotropic", 0.0);
 	}
 
-	const char* nolerplist = gl_nolerp_list->string;
-	const char* lerplist = r_lerp_list->string;
-	qboolean unfiltered2D = r_2D_unfiltered->value != 0;
+	const char* nolerplist = (gl_nolerp_list) ? gl_nolerp_list->string : "";
+	const char* lerplist = (r_lerp_list) ? r_lerp_list->string : "";
+	qboolean unfiltered2D = (r_2D_unfiltered) ? (r_2D_unfiltered->value != 0) : false;
+
+	if (numgltextures > MAX_GLTEXTURES) {
+		Sys_DebugPrintf("WARNING: R_TextureMode: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		numgltextures = MAX_GLTEXTURES;
+	}
+
+	/* Also update DDS textures loaded through LoadDDS (r_images[]) */
+	{
+		int ri;
+		for (ri = 0; ri < numr_images; ri++)
+		{
+			image_t *img = &r_images[ri];
+			if (img->registration_sequence <= 0) continue;
+			if (img->fmt != FMT_DDS) continue;
+			if (!R_Bind(img->texnum)) continue;
+
+			if (img->mip_levels > 1 && img->type != it_pic && img->type != it_sky)
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			}
+			else
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+			}
+
+			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+						Q_max(gl_anisotropic->value, 1.f));
+			}
+		}
+	}
 
 	/* change all the existing mipmap texture objects */
 	for (i = 0, glt = gltextures; i < numgltextures; i++, glt++)
 	{
 		qboolean nolerp = false;
-		/* r_2D_unfiltered and r_nolerp_list allow rendering stuff unfiltered even if gl_filter_* is filtered */
+
 		if (unfiltered2D && glt->type == it_pic)
 		{
-			// exception to that exception: stuff on the r_lerp_list
-			nolerp = (lerplist== NULL) || (strstr(lerplist, glt->name) == NULL);
+			nolerp = (lerplist == NULL) || (strstr(lerplist, glt->name) == NULL);
 		}
-		else if(nolerplist != NULL && strstr(nolerplist, glt->name) != NULL)
+		else if(nolerplist != NULL && glt->name[0] != 0 && strstr(nolerplist, glt->name) != NULL)
 		{
 			nolerp = true;
 		}
 
 		if ( !R_Bind(glt->texnum) )
 		{
-			continue;	// don't bother changing anything if texture was already set
+			continue;
 		}
 
 		if ((glt->type != it_pic) && (glt->type != it_sky)) /* mipmapped texture */
@@ -335,8 +496,7 @@ R_TextureMode(const char *string)
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
-			/* Set anisotropic filter if supported and enabled */
-			if (gl_config.anisotropic && gl_anisotropic->value)
+			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
 						Q_max(gl_anisotropic->value, 1.f));
@@ -346,14 +506,11 @@ R_TextureMode(const char *string)
 		{
 			if (nolerp)
 			{
-				// this texture shouldn't be filtered at all (no gl_nolerp_list or r_2D_unfiltered case)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 			}
 			else
 			{
-				// we can't use gl_filter_min which might be GL_*_MIPMAP_*
-				// also, there's no anisotropic filtering for textures w/o mipmaps
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 			}
@@ -405,68 +562,7 @@ R_TextureSolidMode(const char *string)
 	gl_tex_solid_format = gl_solid_modes[i].mode;
 }
 
-void
-R_ImageList_f(void)
-{
-	int i, used, texels;
-	image_t *image;
-	qboolean	freeup;
-	const char *palstrings[2] = {
-		"RGB",
-		"PAL"
-	};
-
-	Com_Printf("------------------\n");
-	texels = 0;
-	used = 0;
-
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		char *in_use = "";
-
-		if (image->texnum <= 0)
-		{
-			continue;
-		}
-
-		if (image->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used++;
-		}
-
-		texels += image->upload_width * image->upload_height;
-
-		switch (image->type)
-		{
-			case it_skin:
-				Com_Printf("M");
-				break;
-			case it_sprite:
-				Com_Printf("S");
-				break;
-			case it_wall:
-				Com_Printf("W");
-				break;
-			case it_pic:
-				Com_Printf("P");
-				break;
-			default:
-				Com_Printf(" ");
-				break;
-		}
-
-		Com_Printf(" %3i %3i %s: %s (%dx%d) %s\n",
-				image->upload_width, image->upload_height,
-				palstrings[image->paletted], image->name,
-				image->width, image->height, in_use);
-	}
-
-	Com_Printf("Total texel count (not counting mipmaps): %i\n",
-			texels);
-	freeup = R_ImageHasFreeSpace();
-	Com_Printf("Used %d of %d images%s.\n", used, image_max, freeup ? ", has free space" : "");
-}
+/* R_ImageList_f is now provided by r_image.c */
 
 /*
  * Fill background pixels so mipmapping doesn't have haloes
@@ -484,7 +580,7 @@ R_FloodFillSkin(byte *skin, int skinwidth, int skinheight)
 	/* attempt to find opaque black */
 	for (i = 0; i < 256; ++i)
 	{
-		if (LittleLong(d_8to24table[i]) == (255 << 0)) /* alpha 1.0 */
+		if (LittleLong(pal_base[i]) == (255 << 0)) /* alpha 1.0 */
 		{
 			filledcolor = i;
 			break;
@@ -541,6 +637,12 @@ static void
 R_LightScaleTexture(unsigned *in, int inwidth,
 		int inheight, qboolean only_gamma)
 {
+	static int log_count = 0;
+	if (log_count < 10) {
+		Com_Printf("R_LightScaleTexture: size %dx%d, only_gamma=%d\n", inwidth, inheight, only_gamma);
+		log_count++;
+	}
+
 	if (only_gamma)
 	{
 		int i, c;
@@ -552,9 +654,9 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 
 		for (i = 0; i < c; i++, p += 4)
 		{
-			p[0] = gammatable[p[0]];
-			p[1] = gammatable[p[1]];
-			p[2] = gammatable[p[2]];
+			p[0] = pal_gammatable[p[0]];
+			p[1] = pal_gammatable[p[1]];
+			p[2] = pal_gammatable[p[2]];
 		}
 	}
 	else
@@ -568,9 +670,9 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 
 		for (i = 0; i < c; i++, p += 4)
 		{
-			p[0] = gammatable[intensitytable[p[0]]];
-			p[1] = gammatable[intensitytable[p[1]]];
-			p[2] = gammatable[intensitytable[p[2]]];
+			p[0] = pal_gammatable[intensitytable[p[0]]];
+			p[1] = pal_gammatable[intensitytable[p[1]]];
+			p[2] = pal_gammatable[intensitytable[p[2]]];
 		}
 	}
 }
@@ -608,6 +710,12 @@ R_BuildPalettedTexture(unsigned char *paletted_texture, unsigned char *scaled,
 		int scaled_width, int scaled_height)
 {
 	int i;
+	static int log_count = 0;
+
+	if (log_count < 10) {
+		Com_Printf("R_BuildPalettedTexture: scaled_width=%d, scaled_height=%d\n", scaled_width, scaled_height);
+		log_count++;
+	}
 
 	for (i = 0; i < scaled_width * scaled_height; i++)
 	{
@@ -626,7 +734,7 @@ R_BuildPalettedTexture(unsigned char *paletted_texture, unsigned char *scaled,
 }
 
 static qboolean
-R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	// This is for GL 2.x so no palettes, no scaling, no messing around with the data here. :)
 	int samples;
@@ -641,7 +749,8 @@ R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
 	upload_width = width;
 	upload_height = height;
 
-	R_LightScaleTexture(data, upload_width, upload_height, !mipmap);
+	qboolean only_gamma = !mipmap || (type == it_sprite);
+	R_LightScaleTexture(data, upload_width, upload_height, only_gamma);
 
 	for (i = 0; i < c; i++, scan += 4)
 	{
@@ -662,18 +771,33 @@ R_Upload32Native(unsigned *data, int width, int height, qboolean mipmap)
 
 
 static qboolean
-R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	int samples;
-	unsigned scaled[256 * 256];
-	unsigned char paletted_texture[256 * 256];
+	unsigned *scaled;
+	unsigned char *paletted_texture;
 	int scaled_width, scaled_height;
 	int i, c;
 	byte *scan;
 	int comp;
+	samples = 0;
+
+	Com_Printf(" - Allocating scaled and paletted buffers (512K/128K)\n");
+	scaled = Z_TagMalloc(MEM_KB(512), TAG_RENDER_TEMP);
+	if (!scaled) { Com_Printf("ERROR: Failed to alloc scaled buffer\n"); return false; }
+	paletted_texture = Z_TagMalloc(MEM_KB(128), TAG_RENDER_TEMP);
+	if (!paletted_texture) { Com_Printf("ERROR: Failed to alloc paletted_texture buffer\n"); Z_Free(scaled); return false; }
 
 	uploaded_paletted = false;
 
+	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl1_round_down, gl1_picmip, gl1_palettedtexture);
+	if (!gl1_round_down || !gl1_picmip || !gl1_palettedtexture)
+	{
+		Com_Printf("ERROR: R_Upload32Soft: CVars not initialized!\n");
+		goto done;
+	}
+
+	Com_Printf(" - Calculating dimensions\n");
 	scaled_width = NextPow2(width);
 
 	if (gl1_round_down->value && (scaled_width > width) && mipmap)
@@ -719,7 +843,9 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	upload_width = scaled_width;
 	upload_height = scaled_height;
 
-	if (scaled_width * scaled_height > sizeof(scaled) / 4)
+	Com_Printf("R_Upload32Soft: Original %dx%d, Internal %dx%d (mipmap: %d)\n", width, height, scaled_width, scaled_height, mipmap);
+
+	if (scaled_width * scaled_height > MEM_KB(64))
 	{
 		// this can't really happen (because they're clamped to 256 above), but whatever
 		Com_Error(ERR_DROP, "%s: too big", __func__);
@@ -731,6 +857,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 	samples = Q2_GL_SOLID_FORMAT;
 	comp = gl_tex_solid_format;
 
+	Com_Printf(" - Scanning for alpha (c=%d, p=%p)\n", c, data);
 	for (i = 0; i < c; i++, scan += 4)
 	{
 		if (*scan != 255)
@@ -740,23 +867,25 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 			break;
 		}
 	}
+	Com_Printf(" - Alpha scan result: %d (comp=0x%x)\n", samples, comp);
 
 	if ((scaled_width == width) && (scaled_height == height))
 	{
 		if (!mipmap)
 		{
-			if (qglColorTableEXT && gl1_palettedtexture->value &&
-				(samples == Q2_GL_SOLID_FORMAT))
+			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 			{
 				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)data,
 						scaled_width, scaled_height);
+				Com_Printf(" - glTexImage2D (8-bit, non-mipmap)\n");
 				glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
 						scaled_width, scaled_height, 0, GL_COLOR_INDEX,
 						GL_UNSIGNED_BYTE, paletted_texture);
 			}
 			else
 			{
+				Com_Printf(" - glTexImage2D (32-bit, non-mipmap)\n");
 				glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width,
 						scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 						data);
@@ -765,61 +894,59 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 			goto done;
 		}
 
-		memcpy(scaled, data, width * height * 4);
+		Com_Printf(" - Copying to scaled buffer\n");
+		Mem_Copy(scaled, data, width * height * 4);
 	}
 	else
 	{
+		Com_Printf(" - Calling ResizeSTB\n");
 		ResizeSTB((byte *)data, width, height,
 				  (byte *)scaled, scaled_width, scaled_height);
 	}
 
-	R_LightScaleTexture(scaled, scaled_width, scaled_height, !mipmap);
+	Com_Printf(" - Applying LightScale\n");
+	qboolean only_gamma = !mipmap || (type == it_sprite);
+	R_LightScaleTexture(scaled, scaled_width, scaled_height, only_gamma);
 
-	if (qglColorTableEXT && gl1_palettedtexture->value &&
-		(samples == Q2_GL_SOLID_FORMAT))
+	if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 	{
 		uploaded_paletted = true;
+		Com_Printf(" - Building Paletted Texture\n");
 		R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
 				scaled_width, scaled_height);
+		Com_Printf(" - glTexImage2D (8-bit)\n");
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
 				scaled_width, scaled_height, 0, GL_COLOR_INDEX,
 				GL_UNSIGNED_BYTE, paletted_texture);
 	}
 	else
 	{
+		Com_Printf(" - START glTexImage2D (miplevel 0, %dx%d)\n", scaled_width, scaled_height);
+		if (samples == Q2_GL_SOLID_FORMAT) {
+			byte *p = (byte *)scaled;
+			Com_Printf("   Sample pixels [0]: %02x %02x %02x %02x\n", p[0], p[1], p[2], p[3]);
+		}
 		glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width,
 				scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 				scaled);
+		Com_Printf(" - END glTexImage2D (miplevel 0)\n");
 	}
 
 	if (mipmap)
 	{
-		int miplevel;
-
-		miplevel = 0;
-
+		int miplevel = 0;
 		while (scaled_width > 1 || scaled_height > 1)
 		{
 			R_MipMap((byte *)scaled, scaled_width, scaled_height);
 			scaled_width >>= 1;
 			scaled_height >>= 1;
 
-			if (scaled_width < 1)
-			{
-				scaled_width = 1;
-			}
-
-			if (scaled_height < 1)
-			{
-				scaled_height = 1;
-			}
-
+			if (scaled_width < 1) scaled_width = 1;
+			if (scaled_height < 1) scaled_height = 1;
 			miplevel++;
 
-			if (qglColorTableEXT && gl1_palettedtexture->value &&
-				(samples == Q2_GL_SOLID_FORMAT))
+			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 			{
-				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
 						scaled_width, scaled_height);
 				glTexImage2D(GL_TEXTURE_2D, miplevel, GL_COLOR_INDEX8_EXT,
@@ -829,28 +956,32 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap)
 			else
 			{
 				glTexImage2D(GL_TEXTURE_2D, miplevel, comp, scaled_width,
-						scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaled);
+						scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+						scaled);
 			}
 		}
 	}
 
 done:
 
+	Z_Free(scaled);
+	Z_Free(paletted_texture);
+
 	return samples == Q2_GL_ALPHA_FORMAT;
 }
 
 qboolean
-R_Upload32(unsigned *data, int width, int height, qboolean mipmap)
+R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	qboolean res;
 
 	if (gl_config.npottextures)
 	{
-		res = R_Upload32Native(data, width, height, mipmap);
+		res = R_Upload32Native(data, width, height, mipmap, type);
 	}
 	else
 	{
-		res = R_Upload32Soft(data, width, height, mipmap);
+		res = R_Upload32Soft(data, width, height, mipmap, type);
 	}
 
 	if (mipmap)
@@ -877,29 +1008,261 @@ R_Upload32(unsigned *data, int width, int height, qboolean mipmap)
  * Returns has_alpha
  */
 qboolean
-R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
+R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette)
 {
 	int s = width * height;
+	qboolean has_alpha = false;
+	int scaled_width = width;
+	int scaled_height = height;
+	byte *temp_data = NULL;
 
-	if (gl_config.palettedtexture && is_sky)
+	uploaded_scale_u = 1.0f;
+	uploaded_scale_v = 1.0f;
+	if (type == it_pic)
 	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
-				width, height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
-				data);
+		scaled_width = NextPOT(width);
+		scaled_height = NextPOT(height);
 
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+#ifdef PLATFORM_PC
+		// -----------------------------------------------------------------
+		// PC PATH: High-quality RGBA8888
+		// -----------------------------------------------------------------
+		uint32_t *rgba8888 = (uint32_t *)Z_TagMalloc(scaled_width * scaled_height * 4, TAG_TEMP);
+		if (!rgba8888) {
+			goto paletted_path;
+		}
 
-		return false; /* SBF: FIXME - what is the correct return value? */
+		for (int y = 0; y < height; y++)
+		{
+			for (int x = 0; x < width; x++)
+			{
+				int idx = data[y * width + x];
+				uint32_t color;
+				if (palette) color = palette[idx];
+				else color = pal_base[idx];
+				
+				byte r = (idx == 255) ? 0 : (color >> 0) & 0xFF;
+				byte g = (idx == 255) ? 0 : (color >> 8) & 0xFF;
+				byte b = (idx == 255) ? 0 : (color >> 16) & 0xFF;
+				byte a = (idx == 255) ? 0 : 255;
+
+				if (a == 0) has_alpha = true;
+				rgba8888[y * scaled_width + x] = (a << 24) | (b << 16) | (g << 8) | r;
+			}
+		}
+
+		uploaded_scale_u = (float)width / (float)scaled_width;
+		uploaded_scale_v = (float)height / (float)scaled_height;
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = false;
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba8888);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+		Z_Free(rgba8888);
+		return has_alpha;
+#else
+		// -----------------------------------------------------------------
+		// DREAMCAST PATH: Safe RGBA8888 (Standard)
+		// Highest compatibility, uses more VRAM but ensures correct colors.
+		// -----------------------------------------------------------------
+		// DREAMCAST PATH: RGBA4444 (As seen in recovery branch)
+		// -----------------------------------------------------------------
+		unsigned short *rgba4444 = (unsigned short *)Z_TagMalloc(scaled_width * scaled_height * 2, TAG_TEMP);
+		if (!rgba4444) {
+			return false;
+		}
+
+		// UV scaling for padded textures
+		if (width == scaled_width && height == scaled_height) {
+			uploaded_scale_u = 1.0f;
+			uploaded_scale_v = 1.0f;
+		} else {
+			uploaded_scale_u = (float)width / (float)scaled_width;
+			uploaded_scale_v = (float)height / (float)scaled_height;
+		}
+
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = false;
+
+		for (int y = 0; y < height; y++)
+		{
+			for (int x = 0; x < width; x++)
+			{
+				int idx = data[y * width + x];
+				uint32_t color;
+				if (palette) color = palette[idx];
+				else if (pal_current_rgba[1] != 0 || pal_current_rgba[255] != 0) color = pal_current_rgba[idx];
+				else color = pal_base[idx];
+				
+				byte r = (color >> 0) & 0xFF;
+				byte g = (color >> 8) & 0xFF;
+				byte b = (color >> 16) & 0xFF;
+				byte a = (idx == 255) ? 0 : 255;
+
+				if (a == 0) has_alpha = true;
+
+				// RGBA4444 (Standard GL order)
+				rgba4444[y * scaled_width + x] = 
+					((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4);
+			}
+		}
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA4, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, rgba4444);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+		Z_Free(rgba4444);
+		return has_alpha;
+#endif
+	}
+
+
+#ifdef PLATFORM_PC
+paletted_path:
+#endif
+
+	if (gl_config.palettedtexture)
+	{
+		if (!data)
+		{
+			Com_Printf("%s: NULL data\n", __func__);
+			return false;
+		}
+
+#ifdef PLATFORM_DC
+		// Dreamcast: Ensure a palette is ALWAYS set for paletted textures.
+		const uint32_t *active_palette = palette ? palette : pal_current_rgba;
+		R_SetTexturePaletteInternal(GL_TEXTURE_2D, active_palette, true);
+#else
+		if (palette)
+		{
+			R_SetTexturePaletteInternal(GL_TEXTURE_2D, palette, true);
+		}
+#endif
+
+		// determine if it has alpha (index 255 is transparent in Quake 2)
+		for (int i = 0; i < s; i++)
+		{
+			if (data[i] == 255)
+			{
+				has_alpha = true;
+				break;
+			}
+		}
+
+		if (!gl_config.npottextures)
+		{
+			scaled_width = NextPOT(width);
+			scaled_height = NextPOT(height);
+		}
+
+		if (scaled_width != width || scaled_height != height)
+		{
+			temp_data = (byte *)Z_TagMalloc(scaled_width * scaled_height, TAG_TEMP);
+
+			if (type == it_skin)
+			{
+				// -------------------------------------------------------------
+				// SKIN PATH: Paletted + Padding + UV Trick
+				// Best for Models: save 50% VRAM and maintain nitidez.
+				// -------------------------------------------------------------
+				Com_Printf(" - Upload8 PADDING: %dx%d -> %dx%d (it_skin)\n", width, height, scaled_width, scaled_height);
+				Mem_Set(temp_data, 0, scaled_width * scaled_height);
+				for (int y = 0; y < height; y++)
+				{
+					Mem_Copy(temp_data + (y * scaled_width), data + (y * width), width);
+				}
+				uploaded_scale_u = (float)width / (float)scaled_width;
+				uploaded_scale_v = (float)height / (float)scaled_height;
+			}
+			else
+			{
+				// -------------------------------------------------------------
+				// WORLD/SKY PATH: Paletted + Scaling
+				// Best for Walls: maintains perfect tiling.
+				// -------------------------------------------------------------
+				Com_Printf(" - Upload8 SCALING: %dx%d -> %dx%d (type=%d)\n", width, height, scaled_width, scaled_height, type);
+				R_Scale8(data, width, height, temp_data, scaled_width, scaled_height);
+			}
+
+			data = temp_data;
+			s = scaled_width * scaled_height;
+		}
+
+		upload_width = scaled_width;
+		upload_height = scaled_height;
+		uploaded_paletted = true;
+
+		if (mipmap)
+		{
+			int m_width = scaled_width;
+			int m_height = scaled_height;
+			int m_level = 0;
+			byte *m_data = (byte *)Z_TagMalloc(s, TAG_TEMP);
+			Mem_Copy(m_data, data, s);
+
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
+					m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
+					m_data);
+
+			while (m_width > 1 || m_height > 1)
+			{
+				R_MipMap8(m_data, m_width, m_height);
+				m_width >>= 1;
+				m_height >>= 1;
+				if (m_width < 1) m_width = 1;
+				if (m_height < 1) m_height = 1;
+				m_level++;
+
+				glTexImage2D(GL_TEXTURE_2D, m_level, GL_COLOR_INDEX8_EXT,
+						m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
+						m_data);
+				
+				if (m_level >= 10) break; // Safety
+			}
+			Z_Free(m_data);
+
+			GLint min_filter = gl_filter_min;
+			GLint mag_filter = gl_filter_max;
+
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
+
+			if (is_sky)
+			{
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+		}
+		else
+		{
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
+					scaled_width, scaled_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
+					data);
+
+			GLint mag_filter = gl_filter_max;
+
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mag_filter);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
+		}
+
+		if (temp_data)
+			Z_Free(temp_data);
+
+
+		return has_alpha;
 	}
 	else
 	{
-		unsigned *trans = malloc(s * sizeof(unsigned));
+		unsigned *trans = Z_TagMalloc(s * sizeof(unsigned), TAG_TEMP);
 
 		for (int i = 0; i < s; i++)
 		{
 			int p = data[i];
-			trans[i] = d_8to24table[p];
 
 			/* transparent, so scan around for
 			   another color to avoid alpha fringes */
@@ -927,14 +1290,31 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 				}
 
 				/* copy rgb components */
-				((byte *)&trans[i])[0] = ((byte *)&d_8to24table[p])[0];
-				((byte *)&trans[i])[1] = ((byte *)&d_8to24table[p])[1];
-				((byte *)&trans[i])[2] = ((byte *)&d_8to24table[p])[2];
+				if (palette)
+				{
+					trans[i] = palette[p] & 0x00FFFFFF;
+				}
+				else
+				{
+					trans[i] = pal_base[p] & 0x00FFFFFF;
+				}
+			}
+			else
+			{
+				/* copy rgb components */
+				if (palette)
+				{
+					trans[i] = palette[p] | 0xFF000000;
+				}
+				else
+				{
+					trans[i] = pal_base[p] | 0xFF000000;
+				}
 			}
 		}
 
-		qboolean ret = R_Upload32(trans, width, height, mipmap);
-		free(trans);
+		qboolean ret = R_Upload32(trans, width, height, mipmap, type);
+		Z_Free(trans);
 		return ret;
 	}
 }
@@ -942,12 +1322,41 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky)
 /*
  * This is also used as an entry point for the generated r_notexture
  */
-image_t *
-R_LoadPic(const char *name, byte *pic, int width, int realwidth,
+/*
+ * R_LoadPic
+ * 
+ * Bridge for the unified r_image manager.
+ */
+image_t *R_LoadPicBridge(const char *name, imagetype_t type)
+{
+	image_t *image;
+	char namewe[MAX_QPATH];
+	const char *ext;
+
+	ext = COM_FileExtension(name);
+	Q_strlcpy(namewe, name, sizeof(namewe));
+	if (ext[0])
+	{
+		namewe[ext - name - 1] = 0;
+	}
+
+	/* Use the shared loader from stb.c */
+	image = R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic);
+	if (!image)
+	{
+		return NULL;
+	}
+
+	image->registration_sequence = registration_sequence;
+	return image;
+}
+
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth,
 		int height, int realheight, size_t data_size, imagetype_t type, int bits)
 {
 	image_t *image;
 	int i;
+	//Com_Printf("R_LoadPic: %s (%dx%d, %d bits)\n", name, width, height, bits);
 
 	qboolean nolerp = false;
 	if (r_2D_unfiltered->value && type == it_pic)
@@ -961,33 +1370,44 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 		nolerp = strstr(gl_nolerp_list->string, name) != NULL;
 	}
 
-	/* find a free image_t */
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
+	// Find the image slot we were working on in R_LoadPic
+	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
-		if (!image->texnum)
-		{
+		if (!image->name[0])
+			continue;
+		if (!strcmp(image->name, name))
 			break;
-		}
 	}
 
-	if (i == numgltextures)
+	if (i == numr_images)
 	{
-		if (numgltextures == MAX_GLTEXTURES)
+		/* Allocate a new slot for generated textures (***particle***, etc) */
+		for (i = 0, image = r_images; i < numr_images; i++, image++)
 		{
-			Com_Error(ERR_DROP, "%s: MAX_GLTEXTURES", __func__);
+			if (!image->name[0])
+				break;
 		}
 
-		numgltextures++;
+		if (i == numr_images)
+		{
+			if (numr_images == MAX_RIMAGES)
+				Com_Error(ERR_DROP, "R_LoadPic: MAX_RIMAGES exceeded");
+			numr_images++;
+		}
+		image = &r_images[i];
+		Mem_Zero(image, sizeof(*image));
 	}
-
-	image = &gltextures[i];
+	else
+	{
+		image = &r_images[i];
+	}
 
 	if (strlen(name) >= sizeof(image->name))
 	{
 		Com_Error(ERR_DROP, "%s: \"%s\" is too long", __func__, name);
 	}
 
-	strcpy(image->name, name);
+	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->registration_sequence = registration_sequence;
 
 	image->width = width;
@@ -1025,13 +1445,13 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 
 			for (j = 0; j < image->width; j++, k++)
 			{
-				scrap_texels[texnum][(y + i) * SCRAP_WIDTH + x + j] = pic[k];
+				scrap_texels[(texnum * SCRAP_WIDTH * SCRAP_HEIGHT) + (y + i) * SCRAP_WIDTH + x + j] = pic[k];
 			}
 		}
 
 		image->texnum = TEXNUM_SCRAPS + texnum;
 		image->scrap = true;
-		image->has_alpha = true;
+		image->transparent = true;
 		image->sl = (float)x / SCRAP_WIDTH;
 		image->sh = (float)(x + image->width) / SCRAP_WIDTH;
 		image->tl = (float)y / SCRAP_HEIGHT;
@@ -1046,6 +1466,14 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 
 		if (bits == 8)
 		{
+			// World textures (no local palette) use Hardware Shared Palette (or explicit r_rawpalette attach via R_Upload8 logic)
+			// But we must NOT attach it here if we defer to R_Upload8 which now handles it.
+			// Actually R_Upload8 handles attaching if we pass through.
+			// But wait, R_Upload8 falls back to R_Upload32 software expansion if we pass a palette!
+			// We want WALs to use Hardware Path.
+			// My R_Upload8 logic change above forces Hardware path for ALL 8-bit if palettedtexture is on.
+			// So we can just call R_Upload8.
+			
 			// resize 8bit images only when we forced such logic
 			if (r_scale8bittextures->value)
 			{
@@ -1053,10 +1481,10 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 				int scale = 2;
 
 				// scale 3 times if lerp image
-				if (!nolerp && (vid.height >= 240 * 3))
+				if (!nolerp && (viddef.height >= 240 * 3))
 					scale = 3;
 
-				image_converted = malloc(width * height * scale * scale);
+				image_converted = Z_TagMalloc(width * height * scale * scale, TAG_TEMP);
 				if (!image_converted)
 					return NULL;
 
@@ -1066,27 +1494,33 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 					scale2x(pic, image_converted, width, height);
 				}
 
-				image->has_alpha = R_Upload8(image_converted, width * scale, height * scale,
-							(image->type != it_pic && image->type != it_sky),
-							image->type == it_sky);
-				free(image_converted);
+				qboolean is_sky = (image->type == it_sky);
+				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
+				image->transparent = R_Upload8(image_converted, width * scale, height * scale,
+						mipmap, is_sky, type, palette);
+				Z_Free(image_converted);
 			}
 			else
 			{
-				image->has_alpha = R_Upload8(pic, width, height,
-							(image->type != it_pic && image->type != it_sky),
-							image->type == it_sky);
+				qboolean is_sky = (image->type == it_sky);
+				qboolean mipmap = (image->type != it_pic && image->type != it_sky);
+				image->transparent = R_Upload8(pic, width, height,
+						mipmap, is_sky, type, palette);
 			}
 		}
 		else
 		{
-			image->has_alpha = R_Upload32((unsigned *)pic, width, height,
-						(image->type != it_pic && image->type != it_sky));
+			image->transparent = R_Upload32((unsigned *)pic, width, height,
+						(image->type != it_pic && image->type != it_sky), image->type);
 		}
 
 		image->upload_width = upload_width; /* after power of 2 and scales */
 		image->upload_height = upload_height;
 		image->paletted = uploaded_paletted;
+		
+		// Dreamcast: Store NPOT Padding Scale Factors
+		image->scale_u = uploaded_scale_u;
+		image->scale_v = uploaded_scale_v;
 
 		if (realwidth && realheight)
 		{
@@ -1104,9 +1538,9 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 		}
 
 		image->sl = 0;
-		image->sh = 1;
+		image->sh = uploaded_scale_u;
 		image->tl = 0;
-		image->th = 1;
+		image->th = uploaded_scale_v;
 
 		if (nolerp)
 		{
@@ -1115,72 +1549,16 @@ R_LoadPic(const char *name, byte *pic, int width, int realwidth,
 		}
 	}
 
+#if ENABLE_METRICS
+	Bridge_VRAM_Account(image);
+#endif
 	return image;
 }
 
 /*
  * Finds or loads the given image or null
  */
-image_t *
-R_FindImage(const char *originname, imagetype_t type)
-{
-	char namewe[256], name[256] = {0};
-	const char* ext;
-	image_t *image;
-	size_t len;
-	int i;
-
-	if (!originname)
-	{
-		return NULL;
-	}
-
-	Q_strlcpy(name, originname, sizeof(name));
-
-	/* fix backslashes */
-	Q_replacebackslash(name);
-
-	ext = COM_FileExtension(name);
-	if (!ext[0])
-	{
-		/* file has no extension */
-		return NULL;
-	}
-
-	/* Remove the extension */
-	len = (ext - name) - 1;
-	if ((len < 1) || (len > sizeof(namewe) - 1))
-	{
-		Com_DPrintf("%s: Bad filename %s\n", __func__, name);
-		return NULL;
-	}
-
-	memcpy(namewe, name, len);
-	namewe[len] = 0;
-
-	/* look for it */
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		if (!strcmp(name, image->name))
-		{
-			image->registration_sequence = registration_sequence;
-			return image;
-		}
-	}
-
-	//
-	// load the pic from disk
-	//
-	image = (image_t *)R_LoadImage(name, namewe, ext, type,
-		r_retexturing->value, (loadimage_t)R_LoadPic);
-
-	if (!image && r_validation->value)
-	{
-		Com_Printf("%s: can't load %s\n", __func__, name);
-	}
-
-	return image;
-}
+/* R_FindImage moved to r_image.c */
 
 struct image_s *
 RI_RegisterSkin(const char *name)
@@ -1194,14 +1572,22 @@ RI_RegisterSkin(const char *name)
  * will be freed.
  */
 void
-R_FreeUnusedImages(void)
+R_RendererFreeUnusedImages(void)
 {
 	int i;
 	image_t *image;
 
 	/* never free r_notexture or particle texture */
-	r_notexture->registration_sequence = registration_sequence;
-	r_particletexture->registration_sequence = registration_sequence;
+	/* R_InitImages moved to r_image.c */
+	if (r_notexture)
+		r_notexture->registration_sequence = registration_sequence;
+	if (r_particletexture)
+		r_particletexture->registration_sequence = registration_sequence;
+
+	if (numgltextures > MAX_GLTEXTURES) {
+		Sys_DebugPrintf("WARNING: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);
+		numgltextures = MAX_GLTEXTURES;
+	}
 
 	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
 	{
@@ -1221,44 +1607,24 @@ R_FreeUnusedImages(void)
 		}
 
 		/* free it */
+	#if ENABLE_METRICS
+		Bridge_VRAM_Disaccount(image);
+	#endif
+
 		glDeleteTextures(1, (GLuint *)&image->texnum);
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 
-qboolean
-R_ImageHasFreeSpace(void)
-{
-	int		i, used;
-	image_t	*image;
 
-	used = 0;
-
-	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
-	{
-		if (!image->name[0])
-			continue;
-		if (image->registration_sequence == registration_sequence)
-		{
-			used ++;
-		}
-	}
-
-	if (image_max < used)
-	{
-		image_max = used;
-	}
-
-	// should same size of free slots as currently used
-	return (numgltextures + used) < MAX_GLTEXTURES;
-}
 
 void
-R_InitImages(void)
+R_InitRendererImages(void)
 {
-	byte *colormap;
 	int i;
 	float m;
+
+	Com_Printf("R_InitRendererImages: entered\n");
 
 #ifdef GL1_GAMMATABLE
 	float	g = vid_gamma->value;
@@ -1271,52 +1637,39 @@ R_InitImages(void)
 	image_max = 0;
 
 	/* init intensity conversions */
-	intensity = ri.Cvar_Get("gl1_intensity", "2", CVAR_ARCHIVE);
+	intensity = ri.Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	if (intensity->value <= 1)
 	{
-		ri.Cvar_Set("gl1_intensity", "1");
+		ri.Cvar_Set("gl_intensity", "1");
 	}
 
 	gl_state.sw_gamma = g;
 	gl_state.inverse_intensity = g / intensity->value;
 
-	// FIXME: I think this is redundant - RI_Init() already calls that!
-	GetPCXPalette (&colormap, d_8to24table);
-	free(colormap);
+	Com_Printf("R_InitRendererImages: about to load 16to8.dat (paletted=%d)\n", gl_config.palettedtexture);
 
 	if (gl_config.palettedtexture)
 	{
+		Com_Printf("R_InitRendererImages: calling FS_LoadFile\n");
 		ri.FS_LoadFile("pics/16to8.dat", (void **)&gl_state.d_16to8table);
+		Com_Printf("R_InitRendererImages: FS_LoadFile returned d_16to8table=%p\n", (void*)gl_state.d_16to8table);
 
 		if (!gl_state.d_16to8table)
 		{
-			Com_Error(ERR_FATAL, "%s: Couldn't load pics/16to8.pcx",
-				__func__);
+			/* pics/16to8.dat is a build-time generated asset (8->16 bit
+			 * color conversion table for paletted textures). It is not
+			 * fatal if missing -- the engine will run with the default
+			 * gamma ramp. We warn instead of ERR_FATAL so a CD missing
+			 * this file does not prevent the game from starting. */
+			Com_Printf("R_InitRendererImages: WARNING - pics/16to8.dat not found, "
+			           "paletted textures will use the default gamma ramp.\n");
+			gl_config.palettedtexture = 0;
 		}
 	}
 
-	if (g == 1)
-	{
-		for (i = 0; i < 256; i++)
-		{
-			gammatable[i] = i;
-		}
-	}
-	else
-	{
-		g = 1.0f / g;
-
-		for (i = 0; i < 256; i++)
-		{
-			float inf;
-
-			inf = pow ( (float)(i + 0.5f) / 255.5f , g ) * 255.0f + 0.5f;
-			inf = Q_clamp(inf, 0, 255);
-
-			gammatable[i] = inf;
-		}
-	}
+	Palette_UpdateGamma(g, 1.0f);
+	Com_Printf("R_InitRendererImages: after Palette_UpdateGamma\n");
 
 	for (i = 0; i < 256; i++)
 	{
@@ -1327,6 +1680,7 @@ R_InitImages(void)
 
 		intensitytable[i] = j;
 	}
+	Com_Printf("R_InitRendererImages: after intensitytable loop\n");
 
 	// I know, minimum light level's calculation is much simpler than gamma.
 	// But will still need a vid_restart to apply its values to currently loaded
@@ -1350,13 +1704,58 @@ R_InitImages(void)
 			minlight[i] = inf;
 		}
 	}
+	Com_Printf("R_InitRendererImages: after minlight loop\n");
+
+	/* Only enable the shared palette extension if paletted textures are
+	 * actually in use. Enabling it unconditionally confuses the PVR when
+	 * the 16to8.dat lookup table is missing. */
+	if (gl_config.palettedtexture)
+	{
+		glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
+		Com_Printf("R_InitRendererImages: after glEnable (SHARED_PALETTE)\n");
+	}
+	else
+	{
+		Com_Printf("R_InitRendererImages: skipping GL_SHARED_TEXTURE_PALETTE_EXT (paletted disabled)\n");
+	}
+
+	glGenTextures(1, (GLuint *)&gl_raw_texnum);
+	Com_Printf("R_InitRendererImages: after glGenTextures (texnum=%u)\n", gl_raw_texnum);
+	glEnable(GL_TEXTURE_2D);
+	Com_Printf("R_InitRendererImages: after glEnable GL_TEXTURE_2D\n");
+	/* Force texture unit 0 before the first bind; multitexture state from
+	 * R_SetDefaultState may have left currenttarget on a different unit. */
+	R_SelectTexture(GL_TEXTURE0);
+	Com_Printf("R_InitRendererImages: after R_SelectTexture(GL_TEXTURE0)\n");
+	R_Bind(gl_raw_texnum);
+	Com_Printf("R_InitRendererImages: after R_Bind\n");
+
+	if (gl_config.palettedtexture)
+	{
+		// Set the shared palette for raw texture (used by cinematics)
+		// We use glColorTableEXT directly because it's already gamma corrected
+		Com_Printf("R_InitRendererImages: about to glColorTableEXT\n");
+		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
+		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
+	}
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	Com_Printf("R_InitImages: gl_raw_texnum = %d\n", gl_raw_texnum);
 }
 
 void
-R_ShutdownImages(void)
+R_ShutdownRendererImages(void)
 {
 	int i;
 	image_t *image;
+
+	if (gl_raw_texnum)
+	{
+		glDeleteTextures(1, (GLuint *)&gl_raw_texnum);
+		gl_raw_texnum = 0;
+	}
 
 	for (i = 0, image = gltextures; i < numgltextures; i++, image++)
 	{
@@ -1367,7 +1766,7 @@ R_ShutdownImages(void)
 
 		/* free it */
 		glDeleteTextures(1, (GLuint *)&image->texnum);
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 

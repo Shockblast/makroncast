@@ -27,6 +27,8 @@
 #include <assert.h>
 
 #include "header/local.h"
+#include "../../../common/header/metrics.h"
+
 
 typedef struct
 {
@@ -109,23 +111,23 @@ R_DrawTriangleOutlines(void)
 			{
 				for (j = 2; j < p->numverts; j++)
 				{
-                    GLfloat vtx[12];
-                    unsigned int k;
+					GLfloat vtx[12];
+					unsigned int k;
 
-                    for (k=0; k<3; k++)
-                    {
-                        vtx[0+k] = p->verts [ 0 ][ k ];
-                        vtx[3+k] = p->verts [ j - 1 ][ k ];
-                        vtx[6+k] = p->verts [ j ][ k ];
-                        vtx[9+k] = p->verts [ 0 ][ k ];
-                    }
+					for (k=0; k<3; k++)
+					{
+						vtx[0+k] = p->verts [ 0 ][ k ];
+						vtx[3+k] = p->verts [ j - 1 ][ k ];
+						vtx[6+k] = p->verts [ j ][ k ];
+						vtx[9+k] = p->verts [ 0 ][ k ];
+					}
 
-                    glEnableClientState( GL_VERTEX_ARRAY );
+					glEnableClientState( GL_VERTEX_ARRAY );
 
-                    glVertexPointer( 3, GL_FLOAT, 0, vtx );
-                    glDrawArrays( GL_LINE_STRIP, 0, 4 );
+					glVertexPointer( 3, GL_FLOAT, 0, vtx );
+					glDrawArrays( GL_LINE_STRIP, 0, 4 );
 
-                    glDisableClientState( GL_VERTEX_ARRAY );
+					glDisableClientState( GL_VERTEX_ARRAY );
 				}
 			}
 		}
@@ -146,15 +148,15 @@ R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
 
 			v = p->verts[0];
 
-            glEnableClientState( GL_VERTEX_ARRAY );
-            glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+			glEnableClientState( GL_VERTEX_ARRAY );
+			glEnableClientState( GL_TEXTURE_COORD_ARRAY );
 
-            glVertexPointer( 3, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v );
-            glTexCoordPointer( 2, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v+5 );
-            glDrawArrays( GL_TRIANGLE_FAN, 0, p->numverts );
+			glVertexPointer( 3, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v );
+			glTexCoordPointer( 2, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v+5 );
+			glDrawArrays( GL_TRIANGLE_FAN, 0, p->numverts );
 
-            glDisableClientState( GL_VERTEX_ARRAY );
-            glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+			glDisableClientState( GL_VERTEX_ARRAY );
+			glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 		}
 	}
 	else
@@ -178,28 +180,28 @@ R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
 
 			v = p->verts[0];
 #ifndef _MSC_VER // we have real VLAs, so it's safe to use one in this loop
-            YQ2_VLA(GLfloat, tex, 2*p->numverts);
+			YQ2_VLA(GLfloat, tex, 2*p->numverts);
 #endif
 
-            unsigned int index_tex = 0;
+			unsigned int index_tex = 0;
 
 			for ( j = 0; j < p->numverts; j++, v += VERTEXSIZE )
 			{
-			    tex[index_tex++] = v [ 5 ] - soffset;
-			    tex[index_tex++] = v [ 6 ] - toffset;
+				tex[index_tex++] = v [ 5 ] - soffset;
+				tex[index_tex++] = v [ 6 ] - toffset;
 			}
 
 			v = p->verts [ 0 ];
 
-            glEnableClientState( GL_VERTEX_ARRAY );
-            glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+			glEnableClientState( GL_VERTEX_ARRAY );
+			glEnableClientState( GL_TEXTURE_COORD_ARRAY );
 
-            glVertexPointer( 3, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v );
-            glTexCoordPointer( 2, GL_FLOAT, 0, tex );
-            glDrawArrays( GL_TRIANGLE_FAN, 0, p->numverts );
+			glVertexPointer( 3, GL_FLOAT, VERTEXSIZE*sizeof(GLfloat), v );
+			glTexCoordPointer( 2, GL_FLOAT, 0, tex );
+			glDrawArrays( GL_TRIANGLE_FAN, 0, p->numverts );
 
-            glDisableClientState( GL_VERTEX_ARRAY );
-            glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+			glDisableClientState( GL_VERTEX_ARRAY );
+			glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 		}
 
 		YQ2_VLAFREE( tex );
@@ -213,14 +215,17 @@ R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
 static void
 R_BlendLightmaps(const model_t *currentmodel)
 {
-	int i;
-	msurface_t *surf, *newdrawsurf = 0;
-
 	/* don't bother if we're set to fullbright or multitexture is enabled */
 	if (gl_config.multitexture || r_fullbright->value || !r_worldmodel->lightdata)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_BlendLightmaps");
+	int i;
+
+	msurface_t *surf, *newdrawsurf = 0;
+
 
 	/* don't bother writing Z */
 	glDepthMask(GL_FALSE);
@@ -264,12 +269,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 			{
 				if (surf->polys)
 				{
-					// Apply overbright bits to the static lightmaps
-					if (gl1_overbrightbits->value)
-					{
-						R_TexEnv(GL_COMBINE);
-						glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-					}
+					// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+					R_TexEnv(GL_MODULATE);
 
 					R_DrawGLPolyChain(surf->polys, 0, 0);
 				}
@@ -305,9 +306,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 			{
 				base = gl_lms.lightmap_buffer[0];
 				base += (surf->dlight_t * BLOCK_WIDTH +
-						surf->dlight_s) * LIGHTMAP_BYTES;
+						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 			}
 			else
 			{
@@ -323,12 +324,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 				{
 					if (drawsurf->polys)
 					{
-						// Apply overbright bits to the dynamic lightmaps
-						if (gl1_overbrightbits->value)
-						{
-							R_TexEnv(GL_COMBINE);
-							glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-						}
+						// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+						R_TexEnv(GL_MODULATE);
 
 						R_DrawGLPolyChain(drawsurf->polys,
 								(drawsurf->light_s - drawsurf->dlight_s) * (float)(1.0 / BLOCK_WIDTH),
@@ -351,9 +348,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 				base = gl_lms.lightmap_buffer[0];
 				base += (surf->dlight_t * BLOCK_WIDTH +
-						surf->dlight_s) * LIGHTMAP_BYTES;
+						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 			}
 		}
 
@@ -367,12 +364,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 		{
 			if (surf->polys)
 			{
-				// Apply overbright bits to the remainder lightmaps
-				if (gl1_overbrightbits->value)
-				{
-					R_TexEnv(GL_COMBINE);
-					glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl1_overbrightbits->value);
-				}
+				// GL_COMBINE is not supported on GLdc, use GL_MODULATE
+				R_TexEnv(GL_MODULATE);
 
 				R_DrawGLPolyChain(surf->polys,
 						(surf->light_s - surf->dlight_s) * (float)(1.0 / BLOCK_WIDTH),
@@ -385,7 +378,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 	glDisable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDepthMask(GL_TRUE);
+	Metrics_End();
 }
+
 
 static void
 R_RenderBrushPoly(msurface_t *fa)
@@ -441,19 +436,22 @@ R_RenderBrushPoly(msurface_t *fa)
 			 (fa->styles[maps] == 0)) &&
 			  (fa->dlightframe != r_framecount))
 		{
-			unsigned temp[34 * 34];
+			unsigned char temp[34 * 34 * LIGHTMAP_BYTES_MAX];
 			int smax, tmax;
 
 			smax = (fa->extents[0] >> 4) + 1;
 			tmax = (fa->extents[1] >> 4) + 1;
 
-			R_BuildLightMap(fa, (void *)temp, smax * 4);
+			R_BuildLightMap(fa, (void *)temp, smax * gl_lightmap_bytes);
 			R_SetCacheState(fa);
 
 			R_Bind(gl_state.lightmap_textures + fa->lightmaptexturenum);
 
-			glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
-					smax, tmax, GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, temp);
+			{
+				const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+				glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
+						smax, tmax, GL_LIGHTMAP_FORMAT, lm_dtype, temp);
+			}
 
 			fa->lightmapchain = gl_lms.lightmap_surfaces[fa->lightmaptexturenum];
 			gl_lms.lightmap_surfaces[fa->lightmaptexturenum] = fa;
@@ -476,54 +474,119 @@ R_RenderBrushPoly(msurface_t *fa)
  * The BSP tree is waled front to back, so unwinding the chain
  * of alpha_surfaces will draw back to front, giving proper ordering.
  */
-void
-R_DrawAlphaSurfaces(void)
+typedef struct {
+	int texnum;
+	msurface_t *head;
+	msurface_t *tail;
+} alpha_bucket_t;
+
+#define MAX_ALPHA_BUCKETS 16
+
+void R_DrawAlphaSurfaces(void)
 {
+	if (!r_alpha_surfaces)
+	{
+		return;
+	}
+
+	Metrics_Begin("R_DrawAlphaSurfaces");
 	msurface_t *s;
+	msurface_t *next;
 	float alpha;
+
+	alpha_bucket_t buckets[MAX_ALPHA_BUCKETS];
+	int num_buckets = 0;
+	memset(buckets, 0, sizeof(buckets));
+
+	// Group transparent surfaces by texture in O(N) to minimize state changes
+	for (s = r_alpha_surfaces; s; s = next)
+	{
+		next = s->texturechain;
+		int texnum = s->texinfo->image->texnum;
+		int bucket_idx = -1;
+		int i;
+
+		for (i = 0; i < num_buckets; i++)
+		{
+			if (buckets[i].texnum == texnum)
+			{
+				bucket_idx = i;
+				break;
+			}
+		}
+
+		if (bucket_idx == -1 && num_buckets < MAX_ALPHA_BUCKETS)
+		{
+			bucket_idx = num_buckets++;
+			buckets[bucket_idx].texnum = texnum;
+		}
+
+		if (bucket_idx != -1)
+		{
+			s->texturechain = NULL;
+			if (!buckets[bucket_idx].head)
+			{
+				buckets[bucket_idx].head = s;
+			}
+			else
+			{
+				buckets[bucket_idx].tail->texturechain = s;
+			}
+			buckets[bucket_idx].tail = s;
+		}
+	}
 
 	/* go back to the world matrix */
 	glLoadMatrixf(r_world_matrix);
 
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_TRUE); // Translucent world surfaces write depth to mask Pass 2 entities
 	R_TexEnv(GL_MODULATE);
 
-	for (s = r_alpha_surfaces; s; s = s->texturechain)
+	// Draw transparent surfaces grouped by texture
+	for (int b = 0; b < num_buckets; b++)
 	{
-		c_brush_polys++;
+		for (s = buckets[b].head; s; s = s->texturechain)
+		{
+			c_brush_polys++;
 
-		if (s->texinfo->flags & SURF_TRANS33)
-		{
-			alpha = 0.33f;
-		}
-		else if (s->texinfo->flags & SURF_TRANS66)
-		{
-			alpha = 0.66f;
-		}
-		else
-		{
-			alpha = 1.0f;
-		}
+			if (s->texinfo->flags & SURF_TRANS33)
+			{
+				alpha = 0.33f;
+			}
+			else if (s->texinfo->flags & SURF_TRANS66)
+			{
+				alpha = 0.66f;
+			}
+			else
+			{
+				alpha = 1.0f;
+			}
 
-		R_UpdateGLBuffer(buf_alpha, s->texinfo->image->texnum, 0, 0, alpha);
+			R_UpdateGLBuffer(buf_alpha, buckets[b].texnum, 0, 0, alpha);
 
-		if (s->flags & SURF_DRAWTURB)
-		{
-			R_EmitWaterPolys(s);
-		}
-		else
-		{
-			R_DrawGLPoly(s);
+			if (s->flags & SURF_DRAWTURB)
+			{
+				R_EmitWaterPolys(s);
+			}
+			else
+			{
+				R_DrawGLPoly(s);
+			}
 		}
 	}
-	R_ApplyGLBuffer();	// Flush the last batched array
+	R_ApplyGLBuffer();
 
+	// Cleanup state
 	R_TexEnv(GL_REPLACE);
 	glColor4f(1, 1, 1, 1);
 	glDisable(GL_BLEND);
 
+	Metrics_End();
 	r_alpha_surfaces = NULL;
 }
+
 
 static void
 R_RenderLightmappedPoly(msurface_t *surf)
@@ -585,18 +648,20 @@ R_JoinAreas(lmrect_t *adding, lmrect_t *obj)
 static void
 R_RegenAllLightmaps()
 {
-	static lmrect_t lmchange[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
-	static qboolean altered[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
-
-	int i, lmtex;
-#ifndef YQ2_GL1_GLES
-	qboolean pixelstore_set = false;
-#endif
-
 	if ( !gl_config.multitexture || r_fullbright->value || !gl1_dynamic->value )
 	{
 		return;
 	}
+
+	Metrics_Begin("R_RegenAllLightmaps");
+
+
+	static lmrect_t lmchange[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
+
+	static qboolean altered[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
+
+	int i, lmtex;
+	qboolean pixelstore_set = false;
 
 	if (gl_config.lightmapcopies)
 	{
@@ -660,9 +725,9 @@ dynamic_surf:
 			current.bottom = surf->light_t + (surf->extents[1] >> 4) + 1;	// + tmax
 
 			base = gl_lms.lightmap_buffer[i];
-			base += (current.top * BLOCK_WIDTH + current.left) * LIGHTMAP_BYTES;
+			base += (current.top * BLOCK_WIDTH + current.left) * gl_lightmap_bytes;
 
-			R_BuildLightMap(surf, base, BLOCK_WIDTH * LIGHTMAP_BYTES);
+			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
 			if (!surf->dirty_lightmap || gl_config.lightmapcopies)
@@ -712,48 +777,41 @@ dynamic_surf:
 			}
 		}
 
-#ifndef YQ2_GL1_GLES
 		if (!pixelstore_set)
 		{
 			glPixelStorei(GL_UNPACK_ROW_LENGTH, BLOCK_WIDTH);
 			pixelstore_set = true;
 		}
-#endif
 
 		// upload changes
 		base = gl_lms.lightmap_buffer[i];
 
-#ifdef YQ2_GL1_GLES
-		base += (best.top * BLOCK_WIDTH) * LIGHTMAP_BYTES;
+		base += (best.top * BLOCK_WIDTH + best.left) * gl_lightmap_bytes;
 
 		R_Bind(gl_state.lightmap_textures + i + lmtex);
 
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, best.top,
-			BLOCK_WIDTH, best.bottom - best.top,
-			GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, base);
-#else
-		base += (best.top * BLOCK_WIDTH + best.left) * LIGHTMAP_BYTES;
-
-		R_Bind(gl_state.lightmap_textures + i + lmtex);
-
-		glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
-			best.right - best.left, best.bottom - best.top,
-			GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE, base);
-#endif
+		{
+			const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+			glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
+				best.right - best.left, best.bottom - best.top,
+				GL_LIGHTMAP_FORMAT, lm_dtype, base);
+		}
 	}
 
-#ifndef YQ2_GL1_GLES
 	if (pixelstore_set)
 	{
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	}
-#endif
+	Metrics_End();
 }
+
 
 static void
 R_DrawTextureChains(void)
 {
+	Metrics_Begin("R_DrawTextureChains");
 	int i;
+
 	msurface_t *s;
 	image_t *image;
 
@@ -957,7 +1015,7 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	glColor4f(1, 1, 1, 1);
-	memset(gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
+	Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
 
 	VectorSubtract(r_newrefdef.vieworg, currententity->origin, modelorg);
 
@@ -1223,8 +1281,6 @@ R_GetBrushesLighting(void)
 void
 R_DrawWorld(void)
 {
-	entity_t ent;
-
 	if (!r_drawworld->value)
 	{
 		return;
@@ -1235,16 +1291,21 @@ R_DrawWorld(void)
 		return;
 	}
 
+	Metrics_Begin("R_DrawWorld");
+	entity_t ent;
+
+
+
 	VectorCopy(r_newrefdef.vieworg, modelorg);
 
 	/* auto cycle the world frame for texture animation */
-	memset(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 	ent.frame = (int)(r_newrefdef.time * 2);
 
 	gl_state.currenttextures[0] = gl_state.currenttextures[1] = -1;
 
 	glColor4f(1, 1, 1, 1);
-	memset(gl_lms.lightmap_surfaces, 0, sizeof(gl_lms.lightmap_surfaces));
+	Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
 
 	R_ClearSkyBox();
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
@@ -1254,7 +1315,9 @@ R_DrawWorld(void)
 	R_BlendLightmaps(r_worldmodel);
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
+	Metrics_End();
 }
+
 
 /*
  * Mark the leaves and nodes that are
@@ -1263,13 +1326,6 @@ R_DrawWorld(void)
 void
 R_MarkLeaves(void)
 {
-	const byte *vis;
-	YQ2_ALIGNAS_TYPE(int) byte fatvis[MAX_MAP_LEAFS / 8];
-	mnode_t *node;
-	int i, c;
-	mleaf_t *leaf;
-	int cluster;
-
 	if ((r_oldviewcluster == r_viewcluster) &&
 		(r_oldviewcluster2 == r_viewcluster2) &&
 		!r_novis->value &&
@@ -1284,6 +1340,16 @@ R_MarkLeaves(void)
 	{
 		return;
 	}
+
+	Metrics_Begin("R_MarkLeaves");
+	const byte *vis;
+	YQ2_ALIGNAS_TYPE(int) byte fatvis[MAX_MAP_LEAFS / 8];
+	mnode_t *node;
+	int i, c;
+	mleaf_t *leaf;
+	int cluster;
+
+
 
 	r_visframecount++;
 	r_oldviewcluster = r_viewcluster;
@@ -1310,9 +1376,9 @@ R_MarkLeaves(void)
 	/* may have to combine two clusters because of solid water boundaries */
 	if (r_viewcluster2 != r_viewcluster)
 	{
-		memcpy(fatvis, vis, (r_worldmodel->numleafs + 7) / 8);
+		Mem_Copy(fatvis, vis, (r_worldmodel->vis->numclusters + 7) / 8);
 		vis = Mod_ClusterPVS(r_viewcluster2, r_worldmodel);
-		c = (r_worldmodel->numleafs + 31) / 32;
+		c = (r_worldmodel->vis->numclusters + 31) / 32;
 
 		for (i = 0; i < c; i++)
 		{
@@ -1350,4 +1416,6 @@ R_MarkLeaves(void)
 			while (node);
 		}
 	}
+	Metrics_End();
 }
+

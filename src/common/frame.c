@@ -1,4 +1,13 @@
 /*
+ * Makroncast - frame.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Platform independent initialization, main loop and frame handling.
+ * Modified for Dreamcast specific initialization and timing logic.
+ * 
+ * =======================================================================
+ * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -25,7 +34,6 @@
  */
 
 #include "header/common.h"
-#include "header/zone.h"
 #include <setjmp.h>
 
 cvar_t *developer;
@@ -81,33 +89,6 @@ char userGivenGame[MAX_QPATH];
 // Hack for the signal handlers.
 qboolean quitnextframe;
 
-#ifndef DEDICATED_ONLY
-#ifdef SDL_CPUPauseInstruction
-#  define Sys_CpuPause() SDL_CPUPauseInstruction()
-#else
-static YQ2_ATTR_INLINE void Sys_CpuPause(void)
-{
-#if defined(__GNUC__)
-#if (__i386 || __x86_64__)
-	asm volatile("pause");
-#elif defined(__aarch64__) || (defined(__ARM_ARCH) && __ARM_ARCH >= 7) || defined(__ARM_ARCH_6K__)
-	asm volatile("yield");
-#elif defined(__powerpc__) || defined(__powerpc64__)
-	asm volatile("or 27,27,27");
-#elif defined(__riscv) && __riscv_xlen == 64
-	asm volatile(".insn i 0x0F, 0, x0, x0, 0x010");
-#endif
-#elif defined(_MSC_VER)
-#if defined(_M_IX86) || defined(_M_X64)
-	_mm_pause();
-#elif defined(_M_ARM) || defined(_M_ARM64)
-	__yield();
-#endif
-#endif
-}
-#endif
-#endif
-
 static void Qcommon_Frame(int usec);
 
 // ----
@@ -117,15 +98,14 @@ Qcommon_Buildstring(void)
 {
 	int i;
 	size_t verLen;
-	const char* versionString;
 
+	// Simplified to avoid using va(), which could be unstable.
+	const char *title = "Makroncast Quake II Dreamcast v" YQ2VERSION;
+	verLen = strlen(title);
 
-	versionString = va("Yamagi Quake II v%s", YQ2VERSION);
-	verLen = strlen(versionString);
+	printf("\n%s\n", title);
 
-	printf("\n%s\n", versionString);
-
-	for( i = 0; i < verLen; ++i)
+	for (i = 0; i < verLen; ++i)
 	{
 		printf("=");
 	}
@@ -143,9 +123,23 @@ Qcommon_Buildstring(void)
 #endif
 
 #ifdef USE_OPENAL
-	printf(" + OpenAL audio\n");
+#ifdef __SH4__
+	printf(" + ALDC audio (Sega Dreamcast)\n");
+#else
+	printf(" + OpenAL audio (Native PC)\n");
+#endif
 #else
 	printf(" - OpenAL audio\n");
+#endif
+
+#ifdef RENDERER_GL
+#ifdef DC_GLDC
+	printf(" * Video Render GLDC (GL 1.2 wrapper)\n");
+#else
+	printf(" * Video Render OpenGL (Native)\n");
+#endif
+#else
+	printf(" * Video Render SOFTWARE\n");
 #endif
 
 #ifdef SYSTEMWIDE
@@ -160,6 +154,15 @@ Qcommon_Buildstring(void)
 #else
 	printf(" - XDG directory support\n");
 #endif
+
+
+	// Detect RAM size at runtime
+	size_t total_ram = Mem_GetTotalRAM();
+	if (total_ram > MEM_MB(16)) {
+		printf(" * 32MB RAM mode (Modded Dreamcast / Emulator) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+	} else {
+		printf(" * 16MB RAM mode (Default) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+	}
 
 	printf("Platform: %s\n", YQ2OSTYPE);
 	printf("Architecture: %s\n", YQ2ARCH);
@@ -180,22 +183,9 @@ Qcommon_Mainloop(void)
 			// Throttle the game a little bit.
 			if (busywait->value)
 			{
-				long long spintime = Sys_Microseconds();
-
-				while (1)
-				{
-					/* Give the CPU a hint that this is a very tight
-					   spinloop. One PAUSE instruction each loop is
-					   enough to reduce power consumption and head
-					   dispersion a lot, it's 95°C against 67°C on
-					   a Kaby Lake laptop. */
-					Sys_CpuPause();
-
-					if (Sys_Microseconds() - spintime >= 5)
-					{
-						break;
-					}
-				}
+				// Sys_CpuPause() uses hardware timer (timer_spin_delay_us)
+				// for precise 5μs delay on Dreamcast
+				Sys_CpuPause();
 			}
 			else
 			{
@@ -219,7 +209,7 @@ Qcommon_Mainloop(void)
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
 	Cbuf_AddText("exec default.cfg\n");
-	Cbuf_AddText("exec yq2.cfg\n");
+	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
 	Cbuf_AddText("exec autoexec.cfg\n");
 
@@ -245,7 +235,7 @@ static qboolean checkForHelp(int argc, char **argv)
 		{
 			if (Q_stricmp(arg, helpArgs[h]) == 0)
 			{
-				printf("Yamagi Quake II v%s\n", YQ2VERSION);
+				printf("Makroncast Quake II Dreamcast v%s\n", YQ2VERSION);
 				printf("Most interesting commandline arguments:\n");
 				printf("-h or --help: Show this help\n");
 				printf("-cfgdir <path>\n");
@@ -275,8 +265,7 @@ static qboolean checkForHelp(int argc, char **argv)
 				printf("  width/height of your custom resolution\n");
 				printf("+set vid_renderer <renderer>\n");
 				printf("  Selects the render backend. Currently available:\n");
-				printf("    'gl1'  (the OpenGL 1.x renderer),\n");
-				printf("    'gl3'  (the OpenGL 3.2 renderer),\n");
+				printf("    'gl'  (the OpenGL 1.x renderer),\n");
 				printf("    'soft' (the software renderer)\n");
 #endif // DEDICATED_ONLY
 				printf("\nSee https://github.com/yquake2/yquake2/blob/master/doc/04_cvarlist.md\nfor some more cvars\n");
@@ -324,6 +313,8 @@ Qcommon_Init(int argc, char **argv)
 #ifndef DEDICATED_ONLY
 	Key_Init();
 #endif
+
+	Metrics_Init();
 
 	/* we need to add the early commands twice, because
 	   a basedir or cddir needs to be set before execing
@@ -423,8 +414,8 @@ Qcommon_Init(int argc, char **argv)
 	}
 #endif
 
-	Com_Printf("==== Yamagi Quake II Initialized ====\n\n");
-	Com_Printf("*************************************\n\n");
+	Com_Printf("==== Makroncast Quake II for Dreamcast Initialized ====\n\n");
+	Com_Printf("***********************************************\n\n");
 
 	// Call the main loop
 	Qcommon_Mainloop();
@@ -434,7 +425,9 @@ Qcommon_Init(int argc, char **argv)
 static void
 Qcommon_Frame(int usec)
 {
+	Metrics_StartFrame();
 	// Used for the dedicated server console.
+
 	char *s;
 
 	// Statistics.
@@ -525,10 +518,6 @@ Qcommon_Frame(int usec)
 	if (fixedtime->value)
 	{
 		usec = (int)fixedtime->value;
-	}
-	else if (timescale->value)
-	{
-		usec *= timescale->value;
 	}
 
 
@@ -625,8 +614,21 @@ Qcommon_Frame(int usec)
 	// Calculate timings.
 	packetdelta += usec;
 	renderdelta += usec;
-	clienttimedelta += usec;
-	servertimedelta += usec;
+
+	static double client_fractional = 0.0;
+	static double server_fractional = 0.0;
+
+	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
+
+	double client_scaled = usec * time_scale + client_fractional;
+	int client_usec = (int)client_scaled;
+	client_fractional = client_scaled - client_usec;
+	clienttimedelta += client_usec;
+
+	double server_scaled = usec * time_scale + server_fractional;
+	int server_usec = (int)server_scaled;
+	server_fractional = server_scaled - server_usec;
+	servertimedelta += server_usec;
 
 	if (!cl_timedemo->value)
 	{
@@ -724,12 +726,16 @@ Qcommon_Frame(int usec)
 	if (renderframe) {
 		renderdelta = 0;
 	}
+	Metrics_EndFrame();
 }
+
 #else
 static void
 Qcommon_Frame(int usec)
 {
+	Metrics_StartFrame();
 	// For the dedicated server terminal console.
+
 	char *s;
 
 	// Target packetframerate.
@@ -772,10 +778,6 @@ Qcommon_Frame(int usec)
 	{
 		usec = (int)fixedtime->value;
 	}
-	else if (timescale->value)
-	{
-		usec *= timescale->value;
-	}
 
 
 	// Target framerate.
@@ -784,7 +786,13 @@ Qcommon_Frame(int usec)
 
 	// Calculate timings.
 	packetdelta += usec;
-	servertimedelta += usec;
+
+	static double server_fractional = 0.0;
+	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
+	double server_scaled = usec * time_scale + server_fractional;
+	int server_usec = (int)server_scaled;
+	server_fractional = server_scaled - server_usec;
+	servertimedelta += server_usec;
 
 
 	// Network frame time.

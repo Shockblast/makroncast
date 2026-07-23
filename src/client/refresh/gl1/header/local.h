@@ -31,19 +31,10 @@
 #include <ctype.h>
 #include <math.h>
 
-#include "../../ref_shared.h"
-#include "qgl.h"
+#include "../../r_local.h"
+#include "../../../backends/video/header/qgl.h"
 
-#ifdef YQ2_GL1_GLES
-#define REF_VERSION "Yamagi Quake II OpenGL ES1 Refresher"
-#define GL_COLOR_INDEX	GL_RGBA
-#define GL_COLOR_INDEX8_EXT	GL_RGBA
-#else
-#define REF_VERSION "Yamagi Quake II OpenGL Refresher"
-#ifndef GL_COLOR_INDEX8_EXT
-#define GL_COLOR_INDEX8_EXT	GL_COLOR_INDEX
-#endif
-#endif
+#define REF_VERSION "Makroncast OpenGL Refresher"
 
 #define MAX_LIGHTMAPS 128
 #define MAX_LIGHTMAP_COPIES 3	// Meant for tile / deferred rendering platforms
@@ -52,32 +43,83 @@
 #define TEXNUM_SCRAPS (TEXNUM_LIGHTMAPS + MAX_LIGHTMAPS * MAX_LIGHTMAP_COPIES)
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 1024
+
+#if defined(DC_GLDC) || defined(PLATFORM_PC)
+GLuint qGL_TextureID(int q2_id);
+void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
+void qGL_ClearTextureMap(void);
+#ifdef DC_GLDC
+#define glBindTexture(target, name) (glBindTexture)(target, qGL_TextureID(name))
+#endif
+#define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
+#endif
+
+#ifdef DC_GLDC
+#ifndef GL_TEXTURE_TWIDDLE_KOS
+#define GL_TEXTURE_TWIDDLE_KOS 0xEF51
+#endif
+
+static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels) {
+	if (level == 0) {
+		if (width != height) {
+			glDisable(GL_TEXTURE_TWIDDLE_KOS);
+		} else {
+			glEnable(GL_TEXTURE_TWIDDLE_KOS);
+		}
+	}
+
+	glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
+}
+#define glTexImage2D Safe_glTexImage2D
+#endif
+
+
+extern cvar_t *gl1_minlight;
+
+void RI_EndFrame(void);
+void RI_ShutdownContext(void);
+void RI_GetDrawableSize(int* width, int* height);
+qboolean RI_IsVSyncActive(void);
+int RI_GetFrameworkVersion(void);
+void R_RegisterGL(void);
+
+
 #define BLOCK_WIDTH 128
 #define BLOCK_HEIGHT 128
 #define SCRAP_WIDTH (BLOCK_WIDTH * 2)
 #define SCRAP_HEIGHT (BLOCK_HEIGHT * 2)
-#define BACKFACE_EPSILON 0.01
-#define LIGHTMAP_BYTES 4
+#define LIGHTMAP_BYTES_MAX 4
 #define MAX_TEXTURE_UNITS 2
+
+/* Lightmap internal format for GPU storage (16-bit mode) */
+#ifdef DC_GLDC
+#define GL_LIGHTMAP_INTERNAL_16 GL_RGBA
+#define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
+	((((a) > 0 ? 1 : 0) << 15) | \
+	 (pal_quant5[pal_gammatable[r]] << 10) | \
+	 (pal_quant5[pal_gammatable[g]] << 5)  | \
+	 (pal_quant5[pal_gammatable[b]]))
+#else
+#define GL_LIGHTMAP_INTERNAL_16 GL_RGB5_A1
+#define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
+	((((a) > 0 ? 1 : 0) << 15) | \
+	 (pal_quant5[pal_gammatable[b]] << 10) | \
+	 (pal_quant5[pal_gammatable[g]] << 5)  | \
+	 (pal_quant5[pal_gammatable[r]]))
+#endif
+
 #define GL_LIGHTMAP_FORMAT GL_RGBA
+#define GL_LIGHTMAP_DATA_TYPE_16 GL_UNSIGNED_SHORT_1_5_5_5_REV
+
+extern int gl_lightmap_bytes;
 
 // GL buffer definitions
 #define MAX_VERTICES	16384
 #define MAX_INDICES 	(MAX_VERTICES * 4)
 
-/* up / down */
-#define PITCH 0
 
-/* left / right */
-#define YAW 1
-
-/* fall over */
-#define ROLL 2
-
-#if defined(USE_SDL3) || defined(YQ2_GL1_GLES)
 // Use internal lookup table instead of SDL2 hw gamma funcs for GL1/GLES1
 #define GL1_GAMMATABLE
-#endif
 
 enum stereo_modes {
 	STEREO_MODE_NONE,
@@ -96,21 +138,9 @@ enum opengl_special_buffer_modes {
 	OPENGL_SPECIAL_BUFFER_MODE_STENCIL,
 };
 
-typedef struct image_s
-{
-	char name[MAX_QPATH];               /* game path, including extension */
-	imagetype_t type;
-	int width, height;                  /* source image */
-	int upload_width, upload_height;    /* after power of two and picmip */
-	int registration_sequence;          /* 0 = free */
-	struct msurface_s *texturechain;    /* for sort-by-texture world drawing */
-	int texnum;                         /* gl texture binding */
-	float sl, tl, sh, th;               /* 0,0 - 1,1 unless part of the scrap */
-	qboolean scrap;
-	qboolean has_alpha;
-
-	qboolean paletted;
-} image_t;
+/* image_t is now defined in r_shared.h */
+#define gltextures r_images
+#define numgltextures numr_images
 
 typedef enum
 {
@@ -132,70 +162,44 @@ typedef enum
 	buf_shadow
 } buffered_draw_t;
 
-typedef struct	//	832k aprox.
+typedef struct
 {
 	buffered_draw_t	type;
 
-	GLfloat
-		vtx[MAX_VERTICES * 3],	// vertexes
-		tex[MAX_TEXTURE_UNITS][MAX_VERTICES * 2];	// texture coords
-
-	GLubyte	clr[MAX_VERTICES * 4];	// color components
-
-	GLushort idx[MAX_INDICES];	// indices for the draw call
+	GLfloat *vtx;		// vertexes [capacity * 3]
+	GLfloat *tex[2];	// texture coords [capacity * 2] each
+	GLubyte *clr;		// color components [capacity * 4]
+	GLushort *idx;		// indices
 
 	GLuint vt, tx, cl;	// indices for GLfloat arrays above
+	size_t vtx_capacity;	// capacity in vertices
+	size_t idx_capacity;	// capacity in indices
 
 	int	texture[MAX_TEXTURE_UNITS];
-	int	flags;	// entity flags
+	int	flags;
 	float	alpha;
 } glbuffer_t;
-
-#include "model.h"
 
 extern glbuffer_t gl_buf;
 extern float gldepthmin, gldepthmax;
 
-extern image_t gltextures[MAX_GLTEXTURES];
-extern int numgltextures;
-
-extern image_t *r_notexture;
-extern image_t *r_particletexture;
-extern int r_visframecount;
-extern int r_framecount;
-extern cplane_t frustum[4];
-extern int c_brush_polys, c_alias_polys;
 extern int gl_filter_min, gl_filter_max;
-
-/* view origin */
-extern vec3_t vup;
-extern vec3_t vpn;
-extern vec3_t vright;
-extern vec3_t r_origin;
-
-/* screen size info */
-extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 
 extern qboolean IsHighDPIaware;
 
+/* GL-specific cvars */
 extern cvar_t *r_norefresh;
-extern cvar_t *gl_lefthand;
-extern cvar_t *r_gunfov;
-extern cvar_t *r_farsee;
-extern cvar_t *r_drawentities;
-extern cvar_t *r_drawworld;
-extern cvar_t *r_speeds;
-extern cvar_t *r_fullbright;
-extern cvar_t *r_novis;
-extern cvar_t *r_lerpmodels;
-extern cvar_t *r_fixsurfsky;
-
-extern cvar_t *r_lightlevel;
 extern cvar_t *gl1_overbrightbits;
 
-extern cvar_t *gl1_palettedtexture;
-extern cvar_t *gl1_pointparameters;
+/* Renamed shared cvars (defined as r_* in r_cvar.c) */
+#define gl_lefthand           r_lefthand
+#define gl_lightmap           r_lightmap
+#define gl1_palettedtexture   r_palettedtexture
+
+extern cvar_t *gl1_particle_method;
 extern cvar_t *gl1_multitexture;
+extern cvar_t *gl1_lightmapcopies;
+extern cvar_t *gl1_discardfb;
 
 extern cvar_t *gl1_particle_min_size;
 extern cvar_t *gl1_particle_max_size;
@@ -205,20 +209,12 @@ extern cvar_t *gl1_particle_att_b;
 extern cvar_t *gl1_particle_att_c;
 extern cvar_t *gl1_particle_square;
 
-extern cvar_t *r_mode;
-extern cvar_t *r_customwidth;
-extern cvar_t *r_customheight;
-
-extern cvar_t *r_retexturing;
-extern cvar_t *r_scale8bittextures;
-extern cvar_t *r_validation;
-
 extern cvar_t *gl_nolerp_list;
 extern cvar_t *r_lerp_list;
 extern cvar_t *r_2D_unfiltered;
 extern cvar_t *r_videos_unfiltered;
+extern cvar_t *r_ui_atlas;
 
-extern cvar_t *gl_lightmap;
 extern cvar_t *gl_shadows;
 extern cvar_t *gl1_stencilshadow;
 extern cvar_t *gl1_dynamic;
@@ -231,22 +227,21 @@ extern cvar_t *gl_finish;
 extern cvar_t *gl1_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
-extern cvar_t *r_cull;
-extern cvar_t *gl1_polyblend;
+extern cvar_t *gl_polyblend;
 extern cvar_t *gl1_flashblend;
-extern cvar_t *r_modulate;
 extern cvar_t *gl_drawbuffer;
-extern cvar_t *r_vsync;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;
 extern cvar_t *gl1_texturealphamode;
 extern cvar_t *gl1_texturesolidmode;
 extern cvar_t *gl1_saturatelighting;
-extern cvar_t *r_lockpvs;
 extern cvar_t *gl_msaa_samples;
-
-extern cvar_t *vid_fullscreen;
-extern cvar_t *vid_gamma;
+extern cvar_t *gl1_stereo;
+extern cvar_t *gl1_stereo_separation;
+extern cvar_t *gl1_stereo_anaglyph_colors;
+extern cvar_t *gl1_stereo_convergence;
+extern cvar_t *gl1_znear;
+extern cvar_t *gl1_waterwarp;
 
 extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;
@@ -255,8 +250,9 @@ extern int c_visible_lightmaps;
 extern int c_visible_textures;
 
 extern float r_world_matrix[16];
+extern vec3_t vpn;
 
-extern unsigned char gammatable[256];
+
 
 qboolean R_Bind(int texnum);
 
@@ -265,23 +261,14 @@ void R_SelectTexture(GLenum);
 void R_MBind(GLenum target, int texnum);
 void R_EnableMultitexture(qboolean enable);
 
-void R_LightPoint(entity_t *currententity, vec3_t p, vec3_t color);
 void R_PushDlights(void);
 
 extern model_t *r_worldmodel;
-extern unsigned d_8to24table[256];
+
 extern int registration_sequence;
 
-void R_ScreenShot(void);
-void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel);
-void R_DrawBeam(entity_t *e);
-void R_DrawWorld(void);
 void R_RenderDlights(void);
 void R_DrawAlphaSurfaces(void);
-void R_InitParticleTexture(void);
-void Draw_InitLocal(void);
 void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa);
 void R_RotateForEntity(entity_t *e);
 void R_MarkLeaves(void);
@@ -291,22 +278,11 @@ void R_EmitWaterPolys(msurface_t *fa);
 void R_AddSkySurface(msurface_t *fa);
 void R_ClearSkyBox(void);
 void R_DrawSkyBox(void);
-void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node,
-	int lightframecount);
 
-image_t *R_LoadPic(const char *name, byte *pic, int width, int realwidth,
-		int height, int realheight, size_t data_size, imagetype_t type, int bits);
-image_t *R_FindImage(const char *name, imagetype_t type);
 void R_TextureMode(const char *string);
-void R_ImageList_f(void);
 
-void R_SetTexturePalette(const unsigned palette[256]);
+void R_SetTexturePalette(const uint32_t *palette);
 
-void R_InitImages(void);
-void R_ShutdownImages(void);
-
-void R_FreeUnusedImages(void);
-qboolean R_ImageHasFreeSpace(void);
 
 void R_TextureAlphaMode(const char *string);
 void R_TextureSolidMode(const char *string);
@@ -326,76 +302,23 @@ int Scrap_AllocBlock(int w, int h, int *x, int *y);
 	gl_buf.tex[1][gl_buf.tx] = LS; gl_buf.tex[1][gl_buf.tx+1] = LT; gl_buf.tx += 2;
 
 #define GLBUFFER_COLOR(R, G, B, A) \
-	gl_buf.clr[gl_buf.cl] = gammatable[R]; gl_buf.clr[gl_buf.cl+1] = gammatable[G]; \
-	gl_buf.clr[gl_buf.cl+2] = gammatable[B]; gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
+	gl_buf.clr[gl_buf.cl] = pal_gammatable[R]; gl_buf.clr[gl_buf.cl+1] = pal_gammatable[G]; \
+	gl_buf.clr[gl_buf.cl+2] = pal_gammatable[B]; gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
+
 
 void R_ApplyGLBuffer(void);
+//void R_ReportGLBufferUsage(void);
 void R_UpdateGLBuffer(buffered_draw_t type, int colortex, int lighttex, int flags, float alpha);
-void R_Buffer2DQuad(GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
-	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty);
+void R_Buffer2DQuad(
+	GLfloat ul_vx, GLfloat ul_vy, GLfloat dr_vx, GLfloat dr_vy,
+	GLfloat ul_tx, GLfloat ul_ty, GLfloat dr_tx, GLfloat dr_ty
+);
+
 void R_SetBufferIndices(GLenum primitive, GLuint vertices_num);
 
-#ifdef YQ2_GL1_GLES
-#define glPolygonMode(...)
-#define glFrustum(...) glFrustumf(__VA_ARGS__)
-#define glDepthRange(...) glDepthRangef(__VA_ARGS__)
-#define glOrtho(...) glOrthof(__VA_ARGS__)
-#else
-#ifdef DEBUG
-void glCheckError_(const char *file, const char *function, int line);
-// Ideally, the following list should contain all OpenGL calls.
-// Either way, errors are caught, since error flags are persisted until the next glGetError() call.
-// So they show, even if the location of the error is inaccurate.
-#define glDrawArrays(...) glDrawArrays(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDrawElements(...) glDrawElements(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexImage2D(...) glTexImage2D(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexSubImage2D(...) glTexSubImage2D(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexEnvf(...) glTexEnvf(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexEnvi(...) glTexEnvi(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glVertexPointer(...) glVertexPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexCoordPointer(...) glTexCoordPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glColorPointer(...) glColorPointer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTexParameteri(...) glTexParameteri(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBindTexture(...) glBindTexture(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glFrustum(...) glFrustum(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glTranslatef(...) glTranslatef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glRotatef(...) glRotatef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glScalef(...) glScalef(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glScissor(...) glScissor(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBlendFunc(...) glBlendFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthFunc(...) glDepthFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthMask(...) glDepthMask(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDepthRange(...) glDepthRange(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnable(...) glEnable(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDisable(...) glDisable(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnableClientState(...) glEnableClientState(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDisableClientState(...) glDisableClientState(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glPushMatrix(...) glPushMatrix(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glPopMatrix(...) glPopMatrix(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glMatrixMode(...) glMatrixMode(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glOrtho(...) glOrtho(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glColorMask(...) glColorMask(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glStencilOp(...) glStencilOp(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glStencilFunc(...) glStencilFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDrawBuffer(...) glDrawBuffer(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glReadPixels(...) glReadPixels(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClear(...) glClear(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClearColor(...) glClearColor(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glClearStencil(...) glClearStencil(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glDeleteTextures(...) glDeleteTextures(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glFinish() glFinish(); glCheckError_(__FILE__, __func__, __LINE__)
-#define glAlphaFunc(...) glAlphaFunc(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glHint(...) glHint(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glLoadIdentity() glLoadIdentity(); glCheckError_(__FILE__, __func__, __LINE__)
-#define glBegin(...) glBegin(__VA_ARGS__); glCheckError_(__FILE__, __func__, __LINE__)
-#define glEnd() glEnd(); glCheckError_(__FILE__, __func__, __LINE__)
-#endif
-#endif
-
-/* GL extension emulation functions */
 void R_DrawParticles2(int n,
 		const particle_t particles[],
-		const unsigned *colortable);
+		const uint32_t *colortable);
 
 /*
  * GL config stuff
@@ -428,7 +351,7 @@ typedef struct
 typedef struct
 {
 	float inverse_intensity;
-	float sw_gamma;	// always 1 if using SDL2 hw gamma
+	float sw_gamma;	// Software gamma value
 	qboolean minlight_set;	// is gl1_minlight > 0 ?
 	qboolean fullscreen;
 
@@ -446,6 +369,8 @@ typedef struct
 	enum stereo_modes stereo_mode;
 
 	qboolean stencil;
+	qboolean multitexture_active;
+	int texenv_lastmodes[MAX_TEXTURE_UNITS];
 } glstate_t;
 
 typedef struct
@@ -465,41 +390,23 @@ extern glconfig_t gl_config;
 extern glstate_t gl_state;
 
 /*
- * Updates the gamma ramp (SDL2 only).
+ * Updates the gamma ramp.
  */
-void RI_UpdateGamma(void);
 
-/*
- * Enables or disables the vsync.
- */
-void RI_SetVsync(void);
 
-/*
- * Shuts the GL context down.
- */
-void RI_ShutdownContext(void);
-
-/*
- * Returns the address of the GL function proc,
- * or NULL if the function is not found.
- */
-void *RI_GetProcAddress (const char* proc);
+void R_Scale8(const byte *in, int width, int height, byte *out, int out_width, int out_height);
 
 /*
  * Fills the actual size of the drawable into width and height.
  */
-void RI_GetDrawableSize(int* width, int* height);
+extern int gl_raw_texnum;
 
-/*
- * Returns the SDL major version. Implemented
- * here to not polute gl1_main.c with the SDL
- * headers.
- */
-int RI_GetSDLVersion();
+int NextPOT(int v);
 
 /* g11_draw */
 extern image_t * RDraw_FindPic(const char *name);
 extern void RDraw_GetPicSize(int *w, int *h, const char *pic);
+extern void R_CheckAtlasCvar(void);
 extern void RDraw_PicScaled(int x, int y, const char *pic, float factor);
 extern void RDraw_StretchPic(int x, int y, int w, int h, const char *pic);
 extern void RDraw_CharScaled(int x, int y, int num, float scale);
@@ -507,5 +414,6 @@ extern void RDraw_TileClear(int x, int y, int w, int h, const char *pic);
 extern void RDraw_Fill(int x, int y, int w, int h, int c);
 extern void RDraw_FadeScreen(void);
 extern void RDraw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
+extern void RDraw_ResetCinematicTrackers(void);
 
 #endif

@@ -28,10 +28,10 @@
  * =======================================================================
  */
 
+#include "local.h"
 #include "../header/client.h"
-#include "header/local.h"
-#include "header/qal.h"
-#include "header/vorbis.h"
+#include "../backends/sound/deco/vorbis.h"
+#include "../backends/sound/music/music_main.h"
 
 /* During registration it is possible to have more sounds
    than could actually be referenced during gameplay,
@@ -62,20 +62,7 @@ static playsound_t s_playsounds[MAX_PLAYSOUNDS];
 static playsound_t s_freeplays;
 playsound_t s_pendingplays;
 
-cvar_t *s_volume;
 cvar_t *s_testsound;
-cvar_t *s_loadas8bit;
-cvar_t *s_khz;
-cvar_t *s_mixahead;
-cvar_t *s_show;
-cvar_t *s_ambient;
-cvar_t* s_underwater;
-cvar_t* s_underwater_gain_hf;
-cvar_t* s_doppler;
-cvar_t* s_occlusion_strength;
-cvar_t* s_reverb_preset;
-static cvar_t* s_ps_sorting;
-static cvar_t* s_feedback_kind;
 
 channel_t channels[MAX_CHANNELS];
 static int num_sfx;
@@ -84,8 +71,8 @@ int paintedtime;
 int s_numchannels;
 int s_rawend;
 static int s_registration_sequence = 0;
-portable_samplepair_t s_rawsamples[MAX_RAW_SAMPLES];
-static sfx_t known_sfx[MAX_SFX];
+portable_samplepair_t *s_rawsamples;
+static sfx_t *known_sfx;
 sndstarted_t sound_started = SS_NOT;
 sound_t sound;
 static qboolean s_registering;
@@ -485,8 +472,17 @@ S_LoadSound(sfx_t *s)
 	}
 
 	S_LoadVorbis(namebuffer, &info, (void **)&data);
-
-	// can't load ogg file
+	
+	if (!data && s_adpcm->value)
+	{
+		/* Native .adpcm load for pre-compressed AICA format */
+		char adpcm_name[MAX_QPATH];
+		COM_StripExtension(namebuffer, adpcm_name);
+		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
+		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+	}
+	
+	// can't load ogg or adpcm file
 	if (!data)
 	{
 		int size = FS_LoadFile(namebuffer, (void **)&data);
@@ -529,7 +525,7 @@ S_LoadSound(sfx_t *s)
 		&attack_length, &fade_length);
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
@@ -538,7 +534,7 @@ S_LoadSound(sfx_t *s)
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			if (!SDL_Cache(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
@@ -629,7 +625,7 @@ S_FindOrCreateSfx(const char *name)
 	}
 
 	sfx->truename = NULL;
-	strcpy(sfx->name, name);
+	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
 
@@ -663,7 +659,8 @@ S_AliasName(const char *aliasname, const char *truename)
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
-	strcpy(sfx->truename, truename);
+	if (sfx->truename)
+		strcpy(sfx->truename, truename);
 
 	return sfx;
 }
@@ -852,32 +849,20 @@ S_EndRegistration(void)
 	int i;
 	sfx_t *sfx;
 
-	if (!S_HasFreeSpace())
+	/* free any sounds not from this registration sequence */
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
 	{
-		/* free any sounds not from this registration sequence */
-		for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+		if (!sfx->name[0])
+			continue;
+
+		if (sfx->registration_sequence != s_registration_sequence)
 		{
-			if (!sfx->name[0])
-			{
-				continue;
-			}
-
-			if (sfx->registration_sequence != s_registration_sequence)
-			{
-				/* it is possible to have a leftover */
-				if (sfx->cache)
-				{
-					Z_Free(sfx->cache); /* from a server that didn't finish loading */
-				}
-
-				if (sfx->truename)
-				{
-					Z_Free(sfx->truename);
-				}
-
-				sfx->cache = NULL;
-				sfx->name[0] = 0;
-			}
+			if (sfx->cache)
+				Z_Free(sfx->cache);
+			if (sfx->truename)
+				Z_Free(sfx->truename);
+			sfx->cache = NULL;
+			sfx->name[0] = 0;
 		}
 	}
 
@@ -907,39 +892,67 @@ S_PickChannel(int entnum, int entchannel)
 	int first_to_die;
 	int life_left;
 	channel_t *ch;
+	const int plnum = cl.playernum + 1;
 
 	if (entchannel < 0)
 	{
 		Com_Error(ERR_DROP, "%s: entchannel<0", __func__);
 	}
 
-	/* Check for replacement sound, or find the best one to replace */
+	// 1. Check if the same entity/channel is already playing, if so, override it
+	if (entchannel != 0) {
+		for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+			if (channels[ch_idx].entnum == entnum && channels[ch_idx].entchannel == entchannel) {
+				first_to_die = ch_idx;
+				goto got_channel;
+			}
+		}
+	}
+
+	// 2. Find a free channel (one that has finished playing)
+	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+		if (channels[ch_idx].end <= paintedtime) {
+			first_to_die = ch_idx;
+			goto got_channel;
+		}
+	}
+
+	// 3. No free channels, kick based on priority
+	// Tiers: 
+	// 0: CHAN_WEAPON(1), CHAN_VOICE(3) (Highest)
+	// 1: CHAN_ITEM(2), CHAN_BODY(4)
+	// 2: CHAN_AUTO(0), CHAN_STATIC(5) (Lowest)
+	
+	int best_tier = -1;
 	first_to_die = -1;
 	life_left = 0x7fffffff;
 
-	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++)
-	{
-		/* channel 0 never overrides */
-		if ((entchannel != 0) &&
-			(channels[ch_idx].entnum == entnum) &&
-			(channels[ch_idx].entchannel == entchannel))
-		{
-			/* always override sound from same entity */
-			first_to_die = ch_idx;
-			break;
-		}
+	for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
+		int tier;
+		
+		/* Determine tier of currently playing sound */
+		if (channels[ch_idx].entchannel == 1 || channels[ch_idx].entchannel == 3) tier = 0; // Weapon/Voice
+		else if (channels[ch_idx].entchannel == 2 || channels[ch_idx].entchannel == 4) tier = 1; // Item/Body
+		else tier = 2; // Auto/Static
 
-		/* don't let monster sounds override player sounds */
-		if ((channels[ch_idx].entnum == cl.playernum + 1) &&
-			(entnum != cl.playernum + 1) && channels[ch_idx].sfx)
-		{
-			continue;
-		}
+		/* Logic: 
+		   - Only steal from equal or lower tiers.
+		   - Never steal from local player (unless it's the same channel).
+		   - Respect start_time (anti-stealing grace period).
+		*/
+		if (channels[ch_idx].entnum == plnum && entnum != plnum) continue;
+		
+		if (paintedtime - channels[ch_idx].start_time < 200) continue; // 200ms grace period
 
-		if (channels[ch_idx].end - paintedtime < life_left)
-		{
+		if (tier > best_tier) {
+			best_tier = tier;
 			life_left = channels[ch_idx].end - paintedtime;
 			first_to_die = ch_idx;
+		} else if (tier == best_tier) {
+			if (channels[ch_idx].end - paintedtime < life_left) {
+				life_left = channels[ch_idx].end - paintedtime;
+				first_to_die = ch_idx;
+			}
 		}
 	}
 
@@ -948,10 +961,11 @@ S_PickChannel(int entnum, int entchannel)
 		return NULL;
 	}
 
+got_channel:
 	ch = &channels[first_to_die];
 
 #if USE_OPENAL
-	if ((sound_started == SS_OAL) && ch->sfx)
+	if (sound.hardware_managed && ch->sfx)
 	{
 		/* Make sure the channel is dead */
 		AL_StopChannel(ch);
@@ -1064,9 +1078,10 @@ S_IssuePlaysound(playsound_t *ps)
 	ch->sfx = ps->sfx;
 	VectorCopy(ps->origin, ch->origin);
 	ch->fixed_origin = ps->fixed_origin;
+	ch->start_time = paintedtime;
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		/* This is clamped to 1.0 in AL_PlayChannel() */
 		ch->oal_vol = ps->volume * (s_volume->value);
@@ -1075,7 +1090,7 @@ S_IssuePlaysound(playsound_t *ps)
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			ch->master_vol = (int)ps->volume;
 			SDL_Spatialize(ch);
@@ -1111,7 +1126,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	   backend is not active and the game is not paused */
 	if (s_active == false)
 	{
-	    return;
+		return;
 	}
 
 	if (!sfx)
@@ -1245,7 +1260,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 			// The following may be ugly: cache length in SDL is much, much bigger
 			// than the one in OpenAL, so much that it's definitely not in ms.
 			// If that changes in the future, this must be removed.
-			if (sound_started == SS_SDL)
+			if (!sound.hardware_managed)
 			{
 				effect_duration /= 45;
 			}
@@ -1263,7 +1278,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	ps->sfx = sfx;
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		ps->begin = paintedtime + timeofs * 1000;
 		ps->volume = fvol;
@@ -1271,14 +1286,19 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			ps->begin = SDL_DriftBeginofs(timeofs);
 			ps->volume = fvol * 255;
 		}
 	}
 
-	cvar_t *game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
+	static const cvar_t *game = NULL;
+
+	if (game == NULL)
+	{
+		game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
+	}
 
 	const qboolean is_mission_pack =
 		(strcmp(game->string, "") == 0) ||
@@ -1322,7 +1342,7 @@ S_StartSound(vec3_t origin, int entnum, int entchannel, sfx_t *sfx,
  * system.
  */
 void
-S_StartLocalSound(char *sound)
+S_StartLocalSound(const char *sound)
 {
 	sfx_t *sfx;
 
@@ -1369,14 +1389,14 @@ S_StopAllSounds(void)
 	}
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
 		AL_StopAllChannels();
 	}
 	else
 #endif
 	{
-		if (sound_started == SS_SDL)
+		if (!sound.hardware_managed)
 		{
 			SDL_ClearBuffer();
 		}
@@ -1393,6 +1413,8 @@ void
 S_BuildSoundList(int *sounds)
 {
 	int i;
+	const float ambient = s_ambient->value;
+	const int plnum = cl.playernum + 1;
 
 	for (i = 0; i < cl.frame.num_entities && i <= MAX_CL_ENTNUM; i++)
 	{
@@ -1402,11 +1424,11 @@ S_BuildSoundList(int *sounds)
 		num = (cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
 		ent = &cl_parse_entities[num];
 
-		if ((s_ambient->value == 2) && !ent->modelindex)
+		if ((ambient == 2) && !ent->modelindex)
 		{
 			sounds[i] = 0;
 		}
-		else if ((s_ambient->value == 3) && (ent->number != cl.playernum + 1))
+		else if ((ambient == 3) && (ent->number != plnum))
 		{
 			sounds[i] = 0;
 		}
@@ -1436,19 +1458,7 @@ S_RawSamples(int samples, int rate, int width,
 		s_rawend = paintedtime;
 	}
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_RawSamples(samples, rate, width, channels, data, volume);
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_RawSamples(samples, rate, width, channels, data, volume);
-		}
-	}
+	Backend_Snd_RawSamples(samples, rate, width, channels, data, volume);
 }
 
 /*
@@ -1467,27 +1477,17 @@ S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up)
 
 	if (s_active == false)
 	{
-	    return;
+		return;
 	}
+
+	paintedtime = cls.realtime;
 
 	VectorCopy(origin, listener_origin);
 	VectorCopy(forward, listener_forward);
 	VectorCopy(right, listener_right);
 	VectorCopy(up, listener_up);
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_Update();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_Update();
-		}
-	}
+	Backend_Snd_Update();
 }
 
 /*
@@ -1539,11 +1539,13 @@ S_SoundList(void)
 	sfxcache_t *sc;
 	int size, total, used;
 	int numsounds;
+	int adpcm_total;
 	qboolean freeup;
 
 	total = 0;
 	used = 0;
 	numsounds = 0;
+	adpcm_total = 0;
 
 	for (sfx = known_sfx, i = 0; i < num_sfx; i++, sfx++)
 	{
@@ -1561,12 +1563,31 @@ S_SoundList(void)
 
 		if (sc)
 		{
-			size = sc->length * sc->width * (sc->stereo + 1);
+			char stripname[MAX_QPATH];
+			char codecbuf[16];
+			const char *srcfmt;
+
+			COM_StripExtension(sfx->name, stripname);
+			size = sc->size;
 			total += size;
-			Com_Printf("%s(%2db) %8i(%d ch) %s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
-					sc->loopstart != -1 ? "L" : " ",
-					sc->width * 8, size,
-					(sc->stereo + 1), sfx->name,
+			if (sc->format == ADPCM_FORMAT)
+				adpcm_total += size / 4;
+
+			if (sc->format == ADPCM_FORMAT)
+			{
+				Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
+				srcfmt = "ADPCM";
+			}
+			else
+			{
+				Com_sprintf(codecbuf, sizeof(codecbuf), "PCM (%2db)", sc->width * 8);
+				srcfmt = "WAV";
+			}
+
+			Com_Printf("%c %s %8i(%d ch) %-40s %-5s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
+					sc->loopstart != -1 ? 'L' : ' ',
+					codecbuf, size,
+					(sc->stereo + 1), stripname, srcfmt,
 					10 * log10((float)sc->volume / (2 << 15)),
 					(float)sc->length / 1000 / (sc->stereo + 1),
 					(float)sc->begin / 1000,
@@ -1589,8 +1610,22 @@ S_SoundList(void)
 		numsounds++;
 	}
 
-	Com_Printf("Total resident: %i bytes (%.2f MB) in %d sounds\n", total,
+	Com_Printf("  SFX resident:      %8i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
+	if (adpcm_total > 0)
+		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (AICA estimate)\n",
+			adpcm_total, (float)adpcm_total / 1024 / 1024);
+	size_t music_size = Music_GetBufferSize();
+	if (music_size > 0)
+		Com_Printf("  Music stream:      %8zu bytes (%.2f MB)  (chunk buffer)\n",
+			music_size, (float)music_size / 1024 / 1024);
+	size_t al_total = AL_GetTotalBytes();
+	if (al_total > 0)
+		Com_Printf("  OpenAL total:      %8zu bytes (%.2f MB)\n",
+			al_total, (float)al_total / 1024 / 1024);
+	Com_Printf("  ------------------------------\n");
+	Com_Printf("  Total sound memory: %8zu bytes (%.2f MB)\n",
+		total + music_size + al_total, (float)(total + music_size + al_total) / 1024 / 1024);
 	freeup = S_HasFreeSpace();
 	Com_Printf("Used %d of %d sounds%s.\n", used, sound_max, freeup ? ", has free space" : "");
 }
@@ -1611,9 +1646,9 @@ S_SoundInfo_f(void)
 	}
 
 #if USE_OPENAL
-	if (sound_started == SS_OAL)
+	if (sound.hardware_managed)
 	{
-		QAL_SoundInfo();
+		AL_SoundInfo();
 	}
 	else
 #endif
@@ -1631,7 +1666,7 @@ void S_Activate(qboolean active)
 
 	if (active == false)
 	{
-	    S_StopAllSounds();
+		S_StopAllSounds();
 	}
 }
 
@@ -1655,47 +1690,34 @@ S_Init(void)
 		return;
 	}
 
-	s_volume = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
-	s_khz = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
-	s_loadas8bit = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
-	s_mixahead = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
-	s_show = Cvar_Get("s_show", "0", 0);
+	S_Cvar_Init();
 	s_testsound = Cvar_Get("s_testsound", "0", 0);
-	s_ambient = Cvar_Get("s_ambient", "1", 0);
-	s_underwater = Cvar_Get("s_underwater", "1", CVAR_ARCHIVE);
-	s_underwater_gain_hf = Cvar_Get("s_underwater_gain_hf", "0.25", CVAR_ARCHIVE);
-	s_doppler = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE);
-	s_ps_sorting = Cvar_Get("s_ps_sorting", "1", CVAR_ARCHIVE);
-	/* Reverb and occlusion is fully disabled by default */
-	s_reverb_preset = Cvar_Get("s_reverb_preset", "-1", CVAR_ARCHIVE);
-	s_occlusion_strength = Cvar_Get("s_occlusion_strength", "0", CVAR_ARCHIVE);
-	/* Feedback kind: 0 - rumble, 1 - haptic */
-	s_feedback_kind = Cvar_Get("s_feedback_kind", "0", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("play", S_Play);
 	Cmd_AddCommand("stopsound", S_StopAllSounds);
 	Cmd_AddCommand("soundlist", S_SoundList);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 
-#if USE_OPENAL
-	cv = Cvar_Get("s_openal", "1", CVAR_ARCHIVE);
-
-	if (cv->value && AL_Init())
+	if (Backend_Snd_Init())
 	{
-		sound_started = SS_OAL;
+		sound_started = SS_OK;
+
+		if (!s_rawsamples) {
+			s_rawsamples = Mem_IslandAlloc(globals_island,
+				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
+			memset(s_rawsamples, 0,
+				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
+		}
+		if (!known_sfx) {
+			known_sfx = Mem_IslandAlloc(globals_island,
+				MAX_SFX * sizeof(sfx_t));
+			memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+		}
 	}
 	else
-#endif
 	{
-		if (SDL_BackendInit())
-		{
-			sound_started = SS_SDL;
-		}
-		else
-		{
-			sound_started = SS_NOT;
-			return;
-		}
+		sound_started = SS_NOT;
+		return;
 	}
 
 	num_sfx = 0;
@@ -1703,12 +1725,49 @@ S_Init(void)
 	sound_max = 0;
 	s_active = true;
 
-	OGG_Init();
+	Music_Init();
 
 	Com_Printf("Sound sampling rate: %i\n", sound.speed);
 	S_StopAllSounds();
 
 	Com_Printf("------------------------------------\n\n");
+}
+
+/*
+ * Frees all sound resources.
+ * Called between maps via CL_ClearState().
+ */
+void
+S_FreeAllSounds(void)
+{
+	int i;
+	sfx_t *sfx;
+
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+	{
+		if (!sfx->name[0])
+			continue;
+
+#if USE_OPENAL
+		if (sound.hardware_managed)
+		{
+			AL_DeleteSfx(sfx);
+		}
+#endif
+
+		if (sfx->cache)
+		{
+			Z_Free(sfx->cache);
+			sfx->cache = NULL;
+		}
+		if (sfx->truename)
+		{
+			Z_Free(sfx->truename);
+			sfx->truename = NULL;
+		}
+		sfx->name[0] = 0;
+	}
+	num_sfx = 0;
 }
 
 /*
@@ -1727,7 +1786,7 @@ S_Shutdown(void)
 	}
 
 	S_StopAllSounds();
-	OGG_Shutdown();
+	Music_Shutdown();
 
 	/* free all sounds */
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
@@ -1738,7 +1797,7 @@ S_Shutdown(void)
 		}
 
 #if USE_OPENAL
-		if (sound_started == SS_OAL)
+		if (sound.hardware_managed)
 		{
 			AL_DeleteSfx(sfx);
 		}
@@ -1755,22 +1814,10 @@ S_Shutdown(void)
 		}
 	}
 
-	memset(known_sfx, 0, sizeof(known_sfx));
+	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
 
-#if USE_OPENAL
-	if (sound_started == SS_OAL)
-	{
-		AL_Shutdown();
-	}
-	else
-#endif
-	{
-		if (sound_started == SS_SDL)
-		{
-			SDL_BackendShutdown();
-		}
-	}
+	Backend_Snd_Shutdown();
 
 	sound_started = SS_NOT;
 	s_numchannels = 0;
@@ -1861,3 +1908,26 @@ GetEntitySoundOrigin(int ent, const vec3_t listener_org, vec3_t org)
 	}
 }
 
+
+size_t S_GetSoundRamStats(void)
+{
+	size_t total = 0;
+	for (int i = 0; i < num_sfx; i++)
+	{
+		sfxcache_t *sc = known_sfx[i].cache;
+		if (sc)
+			total += sc->size;
+	}
+	return total;
+}
+
+/* SDL Backend Stubs (Removed) */
+qboolean SDL_BackendInit(void) { return false; }
+void SDL_BackendShutdown(void) { }
+void SDL_Update(void) { }
+void SDL_Spatialize(channel_t *ch) { (void)ch; }
+void SDL_ClearBuffer(void) { }
+void SDL_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume) { (void)samples; (void)rate; (void)width; (void)channels; (void)data; (void)volume; }
+void SDL_SoundInfo(void) { }
+int  SDL_DriftBeginofs(float f) { (void)f; return 0; }
+qboolean SDL_Cache(sfx_t *sfx, wavinfo_t *info, byte *data, short volume, int begin_length, int end_length, int attack_length, int fade_length) { (void)sfx; (void)info; (void)data; (void)volume; (void)begin_length; (void)end_length; (void)attack_length; (void)fade_length; return false; }

@@ -130,19 +130,19 @@ SV_FindIndex(const char *name, int start, int max, qboolean create)
 }
 
 int
-SV_ModelIndex(char *name)
+SV_ModelIndex(const char *name)
 {
 	return SV_FindIndex(name, CS_MODELS, MAX_MODELS, true);
 }
 
 int
-SV_SoundIndex(char *name)
+SV_SoundIndex(const char *name)
 {
 	return SV_FindIndex(name, CS_SOUNDS, MAX_SOUNDS, true);
 }
 
 int
-SV_ImageIndex(char *name)
+SV_ImageIndex(const char *name)
 {
 	return SV_FindIndex(name, CS_IMAGES, MAX_IMAGES, true);
 }
@@ -493,9 +493,13 @@ SV_InitGame(void)
 
 	svs.gamemode = gamemode;
 	svs.spawncount = randk();
-	svs.clients = Z_Malloc(sizeof(client_t) * maxclients->value);
-	svs.num_client_entities = maxclients->value * UPDATE_BACKUP * 64;
-	svs.client_entities = Z_Malloc( sizeof(entity_state_t) * svs.num_client_entities);
+	svs.clients = Z_TagMalloc(sizeof(client_t) * (int)maxclients->value, TAG_CLIENT);
+	if (svs.clients)
+		Bridge_RAM_Zero(svs.clients, sizeof(client_t) * (int)maxclients->value);
+	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
+	svs.client_entities = Z_TagMalloc(sizeof(entity_state_t) * svs.num_client_entities, TAG_CLIENT);
+	if (svs.client_entities)
+		Bridge_RAM_Zero(svs.client_entities, sizeof(entity_state_t) * svs.num_client_entities);
 
 	/* init network stuff */
 	if (dedicated->value)

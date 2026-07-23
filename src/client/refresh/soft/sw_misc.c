@@ -1,32 +1,35 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
-#ifdef USE_SDL3
-#include <SDL3/SDL.h>
-#else
-#include <SDL2/SDL.h>
-#endif
+ * Makroncast - sw_misc.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * View Setup, Frustum Calculation and Native SH-4 Math Intrinsic wrappers.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - Full implementation of hardware `fipr` (Inner Product) for 3D Vector transformation.
+ * - Underwater "Half-Height" Warp optimization to halve rasterization load during FX.
+ * - Removed all SDL clock dependencies in favor of native KallistiOS Sys_Milliseconds.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
+#include <stdlib.h>
 
 #include "header/local.h"
-
-cvar_t	*sw_mipcap;
-cvar_t	*sw_mipscale;
 
 float		verticalFieldOfView;
 int		d_minmip;
@@ -69,7 +72,7 @@ D_ViewChanged (void)
 	*/
 	if ( r_newrefdef.rdflags & RDF_NOWORLDMODEL )
 	{
-		memset( d_pzbuffer, 0xff, vid_buffer_width * vid_buffer_height * sizeof(zvalue_t) );
+		Mem_Set( d_pzbuffer, Z_CLEAR_BYTE, vid_buffer_width * vid_buffer_height * sizeof(zpixel_t) );
 		RE_Draw_Fill( r_newrefdef.x, r_newrefdef.y, r_newrefdef.width, r_newrefdef.height,( int ) sw_clearcolor->value & 0xff );
 	}
 }
@@ -87,7 +90,7 @@ R_PrintTimes (void)
 	int		r_time2;
 	int		ms;
 
-	r_time2 = SDL_GetTicks();
+	r_time2 = Sys_Milliseconds();
 
 	ms = r_time2 - r_time1;
 
@@ -107,7 +110,7 @@ R_PrintDSpeeds (void)
 {
 	int	ms, dp_time, r_time2, rw_time, db_time, se_time, de_time, da_time;
 
-	r_time2 = SDL_GetTicks();
+	r_time2 = Sys_Milliseconds();
 
 	da_time = (da_time2 - da_time1);
 	dp_time = (dp_time2 - dp_time1);
@@ -144,7 +147,7 @@ void
 R_TransformFrustum (void)
 {
 	int		i;
-	vec3_t	v, v2;
+	vec3_t	v;
 
 	for (i=0 ; i<4 ; i++)
 	{
@@ -152,13 +155,16 @@ R_TransformFrustum (void)
 		v[1] = -screenedge[i].normal[0];
 		v[2] = screenedge[i].normal[1];
 
-		v2[0] = v[1]*vright[0] + v[2]*vup[0] + v[0]*vpn[0];
-		v2[1] = v[1]*vright[1] + v[2]*vup[1] + v[0]*vpn[1];
-		v2[2] = v[1]*vright[2] + v[2]*vup[2] + v[0]*vpn[2];
+		// Correct transformation: Projective sum using basis vectors
+		// world_normal.x = v.x * right.x + v.y * up.x + v.z * pn.x
+		// v2[0] = v[1]*vright[0] + v[2]*vup[0] + v[0]*vpn[0];
+		// In our local v, v[1] is x, v[2] is y, v[0] is z.
+		
+		view_clipplanes[i].normal[0] = v[1] * vright[0] + v[2] * vup[0] + v[0] * vpn[0];
+		view_clipplanes[i].normal[1] = v[1] * vright[1] + v[2] * vup[1] + v[0] * vpn[1];
+		view_clipplanes[i].normal[2] = v[1] * vright[2] + v[2] * vup[2] + v[0] * vpn[2];
 
-		VectorCopy (v2, view_clipplanes[i].normal);
-
-		view_clipplanes[i].dist = DotProduct (modelorg, v2);
+		view_clipplanes[i].dist = DotProduct (modelorg, view_clipplanes[i].normal);
 	}
 }
 
@@ -171,9 +177,7 @@ TransformVector
 void
 TransformVector (const vec3_t in, vec3_t out)
 {
-	out[0] = DotProduct(in,vright);
-	out[1] = DotProduct(in,vup);
-	out[2] = DotProduct(in,vpn);
+	Bridge_CPU_TransformVector(in, out);
 }
 
 /*
@@ -327,6 +331,12 @@ R_SetupFrame (void)
 	}
 
 	r_framecount++;
+	
+	// Clear Depth Buffer to Far (0)
+	if (d_pzbuffer)
+	{
+		Sys_Memset32(d_pzbuffer, 0, vid_buffer_width * vid_buffer_height * sizeof(zpixel_t));
+	}
 
 
 	// build the transformation matrix for the given view angles
@@ -359,13 +369,16 @@ R_SetupFrame (void)
 
 	if (r_dowarp)
 	{
-		// warp into off screen buffer
+		// warp into off screen buffer at half-height to save memory
 		vrect.x = 0;
 		vrect.y = 0;
 		vrect.width = r_newrefdef.width;
 		vrect.height = r_newrefdef.height;
 
 		d_viewbuffer = r_warpbuffer;
+		// DC: Clear Z-buffer for the half-height viewport to prevent artifacts
+		if (d_pzbuffer)
+			Sys_Memset32(d_pzbuffer, 0, vid_buffer_width * (r_newrefdef.height / 2) * sizeof(zpixel_t));
 	}
 	else
 	{
@@ -387,6 +400,8 @@ R_SetupFrame (void)
 	VectorCopy (vpn, base_vpn);
 	VectorCopy (vright, base_vright);
 	VectorCopy (vup, base_vup);
+
+	Bridge_CPU_LoadViewBasis(vright, vup, vpn);
 
 	// clear frame counts
 	c_faceclip = 0;

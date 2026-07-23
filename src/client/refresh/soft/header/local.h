@@ -24,23 +24,31 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <stdio.h>
 #include <ctype.h>
 #include <math.h>
-
-#include "../../ref_shared.h"
-
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 
+#ifdef PLATFORM_DC
+#include <kos.h>
+#include <dc/fmath.h>
+#include <dc/matrix.h>
+#endif
+
+#include "../../r_local.h"
+#include "../../../../common/header/metrics.h"
+#include "../../../../common/header/memory.h"
+
+#include "../../../../backends/bridge_cpu.h"
+#define pref(addr) Bridge_CPU_Prefetch(addr)
+
+#ifdef PLATFORM_PC
+static inline float fipr(float x, float y, float z, float w, float a, float b, float c, float d) {
+    return x*a + y*b + z*c + w*d;
+}
 #define REF_VERSION	"SOFT 0.01"
-
-// up / down
-#define PITCH	0
-
-// left / right
-#define YAW	1
-
-// fall over
-#define ROLL	2
+#else
+#define REF_VERSION	"SOFT 0.01"
+#endif
 
 
 /*
@@ -58,30 +66,33 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #define NUM_MIPS	4
 
-typedef struct image_s
-{
-	char		name[MAX_QPATH];	// game path, including extension
-	imagetype_t	type;
-	int		width, height;
-	int		asset_width, asset_height;	// asset texture size
-	qboolean	transparent;		// true if any 255 pixels in image
-	int		registration_sequence;  // 0 = free
-	byte		*pixels[NUM_MIPS];	// mip levels
-	int		mip_levels; // count of mip levels
-} image_t;
+/* image_t is now defined in r_shared.h */
 
 
 //===================================================================
 
 typedef unsigned char pixel_t;
 typedef int	shift20_t;
-typedef int	zvalue_t;
-typedef unsigned int	light_t;
+typedef int   	zvalue_t;
+typedef int	zstep_t;
+typedef zvalue_t zpixel_t;
+typedef int	light_t;
 typedef int	light3_t[3];
 
 // xyz-prescale to 16.16 fixed-point
 #define SHIFT16XYZ 16
 #define SHIFT16XYZ_MULT (1 << SHIFT16XYZ)
+
+// Z-Buffer constants
+#define Z_MAX_VAL		0x7FFFFFFF
+#define Z_PREC_BITS		14
+#define Z_PREC_VAL		(1 << Z_PREC_BITS)
+#define Z_PREC_ENTITIES 0x8000  // [DC] Explicit 15-bit precision for stable entities
+#define Z_CLEAR_BYTE	0x00
+#define Z_MAX_ZVALUE	0x7FFFFFFF
+
+#define ST_MASK			0xFFFF
+#define ST_CARRY		0x10000
 
 typedef enum
 {
@@ -92,14 +103,36 @@ typedef enum
 	rserr_unknown
 } rserr_t;
 
-/* 64 light grades available */
-#define LIGHTMASK		0xFF00
+/* 64 light grades (64 * 256 = 16384 bytes) */
+#define LIGHTMASK		0x3F00
 
-extern pixel_t	*vid_buffer;	// invisible buffer
-extern pixel_t	*vid_colormap;	// 256 * VID_GRADES size
-extern pixel_t	*vid_alphamap;	// 256 * 256 translucency map
+extern pixel_t	*vid_buffer;			// invisible buffer
+extern pixel_t	*vid_colormap;			// 256 * VID_GRADES size
+extern pixel_t	*vid_alphamap;			// 256 * 256 translucency map
+extern byte		*d_16to8table;			// RGB565 to 8bit LUT
+extern byte		*d_32768to8table;		// RGB555 to 8bit LUT (32KB) (15-bit)
+extern byte		*vid_colormap_pre_r, *vid_colormap_pre_g, *vid_colormap_pre_b;
+extern byte		*vid_colormap_pre_g6; /* 6-bit green for RGB565 quality=1 path */
+extern uint16_t *vid_colormap_combined; // [64][256] packed into 15-bit
+extern byte 	*vid_intensity_table;
 extern light_t	vid_lightthreshold; // full light distance maximum
-extern char	shift_size;	// shift size in fixed-point
+extern int		vid_num_grades;	// Number of valid lighting grades loaded
+extern char		shift_size;	// shift size in fixed-point
+extern cvar_t	*sw_lighting_quality; // 0=Dreamcast monochrome, 1=PC/Yamagi color
+
+typedef struct
+{
+	int prev_mode; /* last valid SW mode */
+
+	unsigned char gamma_palette_rgba[1024];
+	qboolean full_screen_update;
+	int black_index;
+	qboolean is_standard_palette;
+	byte base_palette_rgb[768];
+} swstate_t;
+
+extern swstate_t sw_state;
+
 
 typedef struct
 {
@@ -130,7 +163,7 @@ typedef struct
 
 extern oldrefdef_t	r_refdef;
 
-#include "model.h"
+/* model_t now integrated into r_shared.h */
 
 /*
 ====================================================
@@ -141,7 +174,7 @@ extern oldrefdef_t	r_refdef;
 */
 
 #define VID_CBITS	6
-#define VID_GRADES	(1 << VID_CBITS)
+#define VID_GRADES	(1 << VID_CBITS)	// = 64
 
 
 // sw_local.h: general refresh-related stuff shared between the refresh and the
@@ -156,7 +189,7 @@ extern oldrefdef_t	r_refdef;
 
 #define TRANSPARENT_COLOR	0xFF
 
-#define CYCLE			128 // turbulent cycle size
+#define CYCLE			256 // turbulent cycle size (Matched to WARP_CYCLE)
 
 // flags in finalvert_t.flags
 #define ALIAS_LEFT_CLIP		0x0001
@@ -172,9 +205,6 @@ extern oldrefdef_t	r_refdef;
 #define XCENTERING	(1.0 / 2.0)
 #define YCENTERING	(1.0 / 2.0)
 
-#define BACKFACE_EPSILON	0.01
-
-#define NEAR_CLIP	0.01
 
 #define ALIAS_Z_CLIP_PLANE	4
 
@@ -264,7 +294,8 @@ typedef struct surfcache_s
 	unsigned		height; // DEBUG only needed for debug
 	float			mipscale;
 	image_t			*image;
-	byte			data[4]; // width*height elements
+	int			pad[4];  // [DC] Padding to make header 64 bytes
+	byte			data[]; // [DC] Flexible array member (Pixel data)
 } surfcache_t;
 
 typedef struct espan_s
@@ -371,7 +402,7 @@ extern int	d_vrectx, d_vrecty, d_vrectright_particle, d_vrectbottom_particle;
 extern int	d_pix_min, d_pix_max, d_pix_mul;
 
 extern pixel_t	*d_viewbuffer;
-extern zvalue_t	*d_pzbuffer;
+extern zpixel_t	*d_pzbuffer;
 
 extern int	d_minmip;
 extern float	d_scalemip[NUM_MIPS-1];
@@ -413,6 +444,7 @@ extern float	xscaleinv, yscaleinv;
 extern float	xscaleshrink, yscaleshrink;
 
 extern void TransformVector(const vec3_t in, vec3_t out);
+extern void R_LoadViewMatrix(void);
 
 //===========================================================================
 
@@ -425,23 +457,12 @@ extern cvar_t	*sw_stipplealpha;
 extern cvar_t	*sw_surfcacheoverride;
 extern cvar_t	*sw_waterwarp;
 extern cvar_t	*sw_gunzposition;
-extern cvar_t	*r_validation;
-extern cvar_t	*r_retexturing;
-extern cvar_t	*r_scale8bittextures;
-
-extern cvar_t	*r_fullbright;
-extern cvar_t	*r_lefthand;
-extern cvar_t	*r_gunfov;
-extern cvar_t	*r_farsee;
-extern cvar_t	*r_lightmap;
 extern cvar_t	*r_colorlight;
-extern cvar_t	*r_drawworld;
-extern cvar_t	*r_lerpmodels;
-extern cvar_t	*r_lightlevel;
-extern cvar_t	*r_modulate;
-extern cvar_t	*r_fixsurfsky;
-extern cvar_t	*r_cull;
+extern cvar_t	*sw_aliasstats;
+extern cvar_t	*sw_overbrightbits;
+extern cvar_t	*r_dspeeds;
 
+void R_RegisterSW(void);
 
 extern clipplane_t	view_clipplanes[4];
 extern int		*pfrustum_indexes[4];
@@ -463,6 +484,8 @@ extern vec3_t	r_entorigin;
 
 extern  int	r_visframecount;
 
+#define BACKFACE_EPSILON 0.15
+
 extern msurface_t	*r_alpha_surfaces;
 
 //=============================================================================
@@ -483,7 +506,9 @@ void R_DrawSolidClippedSubmodelPolygons(entity_t *currententity, const model_t *
 
 void R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel);
 void R_BeginEdgeFrame(void);
+void R_InitEdges(void);
 void R_ScanEdges(entity_t *currententity, const surf_t *surface);
+void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
 void R_PushDlights(const model_t *model);
 void R_RotateBmodel(const entity_t *currententity);
 
@@ -529,6 +554,12 @@ extern	int	r_aliasblendcolor;
 
 extern float	aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 
+extern int	r_numallocatededges;
+extern int	r_numallocatedverts;
+extern int	r_numallocatedtriangles;
+extern int	r_numallocatedlights;
+extern int	r_numallocatededgebasespans;
+
 extern qboolean	r_outofsurfaces;
 extern qboolean	r_outofedges;
 extern qboolean	r_outofverts;
@@ -550,13 +581,12 @@ extern int r_viewcluster, r_oldviewcluster;
 
 extern int r_clipflags;
 
-extern image_t		 *r_notexture_mip;
+extern image_t		 *r_notexture;
+#define r_notexture_mip r_notexture
+extern image_t		 *r_whitetexture_mip;
 extern model_t		 *r_worldmodel;
 
-void R_PrintAliasStats (void);
-void R_PrintTimes (void);
-void R_PrintDSpeeds (void);
-void R_LightPoint (const entity_t *currententity, vec3_t p, vec3_t color);
+void R_DrawAlphaSurfaces(const entity_t *currententity);
 void R_SetupFrame (void);
 
 extern  surfcache_t	*sc_base;
@@ -569,15 +599,13 @@ void R_NewMap (void);
 void Draw_InitLocal(void);
 void R_InitCaches(void);
 void D_FlushCaches(void);
-
-void	RE_BeginRegistration (const char *model);
-struct model_s	*RE_RegisterModel (const char *name);
-void	RE_EndRegistration (void);
+void D_ResetCaches(void);
 
 struct image_s	*RE_Draw_FindPic (const char *name);
 
 void	RE_Draw_GetPicSize (int *w, int *h, const char *name);
 void	RE_Draw_PicScaled (int x, int y, const char *name, float scale);
+void	RE_Draw_PicScaledCol (int x, int y, const char *name, float scale, const float color[3]);
 void	RE_Draw_StretchPic (int x, int y, int w, int h, const char *name);
 void	RE_Draw_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
 void	RE_Draw_CharScaled (int x, int y, int c, float scale);
@@ -585,15 +613,115 @@ void	RE_Draw_TileClear (int x, int y, int w, int h, const char *name);
 void	RE_Draw_Fill (int x, int y, int w, int h, int c);
 void	RE_Draw_FadeScreen (void);
 
-extern byte d_8to24table[256 * 4];
-void	R_InitImages(void);
-void	R_ShutdownImages(void);
-image_t	*R_FindImage(const char *name, imagetype_t type);
+void RE_CaptureBackground(void);
+void RE_CaptureBackground_Cleanup(void);
+void RE_DrawCapturedBackground(float level, qboolean dither);
+void RE_DrawLiveDitherOverlay(void);
+
+void	R_InitLUTs(void);
+void	R_FreeLUTs(void);
+void	R_InitLightingLUTs(void);
+void	R_InitAlphaMap(void);
 byte	*Get_BestImageSize(const image_t *image, int *req_width, int *req_height);
-void	R_FreeUnusedImages(void);
-qboolean R_ImageHasFreeSpace(void);
-pixel_t	R_ApplyLight(pixel_t pix, const light3_t light);
-void	R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
+static YQ2_ATTR_INLINE int
+R_ClampLight(int l)
+{
+	// Clamp to the valid colormap range [0, 0x3F00] = [grade 0, grade 63]
+	if (l < 0) return 0;
+	if (l > LIGHTMASK) return LIGHTMASK;
+	return l & 0xFF00; // align to row boundary
+}
+
+static YQ2_ATTR_INLINE float
+SafeInvf(float x)
+{
+	if (x == 0.0f) return 1.0f;
+	return 1.0f / x;
+}
+
+static YQ2_ATTR_INLINE pixel_t
+R_ApplyLight(pixel_t pix, const light3_t light)
+{
+	int l_r, l_g, l_b;
+	int idx_r, idx_g, idx_b;
+	int i_c;
+	pixel_t res;
+	// Max safe index for a 64-grade colormap: grade 63 = 63*256=16128, + pixel 255 = 16383
+	const int max_idx = (VID_GRADES - 1) * 256 + 255;
+
+	l_r = light[0] & LIGHTMASK;
+	l_g = light[1] & LIGHTMASK;
+	l_b = light[2] & LIGHTMASK;
+
+	/* same light in all channels (or within 2 grades due to interpolation rounding)
+	 * → single fast lookup.
+	 * For quality=1 (d_16to8table): exact comparison like Yamagi (tolerance = 0).
+	 * For quality=0 (d_32768to8table): 512-unit tolerance for DC optimization. */
+	{
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		int max_l = l_r > l_g ? (l_r > l_b ? l_r : l_b) : (l_g > l_b ? l_g : l_b);
+		int tolerance = d_16to8table ? 0 : 512;
+		if (max_l - min_l <= tolerance)
+		{
+			/* close enough to grey — use brightest (lowest grade offset = less dark) */
+			idx_r = pix + min_l;
+			if (idx_r > max_idx) idx_r = max_idx;
+			return vid_colormap[idx_r];
+		}
+	}
+
+	/* genuinely colored light → split-channel lookup + palette quantize */
+	idx_r = l_r + pix;
+	idx_g = l_g + pix;
+	idx_b = l_b + pix;
+
+	if (idx_r > max_idx) idx_r = max_idx;
+	if (idx_g > max_idx) idx_g = max_idx;
+	if (idx_b > max_idx) idx_b = max_idx;
+
+	if (d_32768to8table)
+	{
+		/* 15-bit Dreamcast path */
+		i_c = vid_colormap_pre_r[idx_r] | 
+		      (vid_colormap_pre_g[idx_g] << 5) | 
+		      (vid_colormap_pre_b[idx_b] << 10);
+		res = d_32768to8table[i_c];
+	}
+	else if (d_16to8table)
+	{
+		/* 16-bit PC/Yamagi path — use real 6-bit green (vid_colormap_pre_g6),
+		 * same precision as Yamagi's d_8to24table >> 2 approach. */
+		int r5 = vid_colormap_pre_r[idx_r];
+		int g6 = vid_colormap_pre_g6[idx_g];  /* real 6 bits, no approximation */
+		int b5 = vid_colormap_pre_b[idx_b];
+		i_c = r5 | (g6 << 5) | (b5 << 11);
+		res = d_16to8table[i_c & 0xFFFF];
+	}
+	else
+	{
+		/* Safety fallback: if no LUT is ready, use the gray path fallback */
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		idx_r = pix + min_l;
+		if (idx_r > max_idx) idx_r = max_idx;
+		return vid_colormap[idx_r];
+	}
+
+	/* Safety: if the colored path produces black for a non-black source
+	 * pixel, the 5-bit precision was too low or the palette mapping failed 
+	 * — fall back to grey path using the brightest channel (min_l, 
+	 * already LIGHTMASK-aligned to a valid 256-byte colormap row boundary). */
+	if (res == 0 && pix != 0)
+	{
+		int min_l = l_r < l_g ? (l_r < l_b ? l_r : l_b) : (l_g < l_b ? l_g : l_b);
+		idx_r = pix + min_l;
+		if (idx_r > max_idx) idx_r = max_idx;
+		return vid_colormap[idx_r];
+	}
+
+	return res;
+}
+
+void R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size, qboolean transparent);
 
 void R_InitSkyBox(model_t *loadmodel);
 void R_IMFlatShadedQuad( const vec3_t a, const vec3_t b, const vec3_t c, const vec3_t d, int color, float alpha );

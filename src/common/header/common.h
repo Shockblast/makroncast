@@ -1,4 +1,13 @@
 /*
+ * Makroncast - common.h
+ * 
+ * [Tier 1 Override: Global Configuration]
+ * 
+ * Primary game API and shared prototypes.
+ * Forced-included globally to establish Dreamcast system definitions.
+ * 
+ * =======================================================================
+ * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -16,14 +25,6 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
- *
- * =======================================================================
- *
- * Prototypes witch are shared between the client, the server and the
- * game. This is the main game API, changes here will most likely
- * requiere changes to the game ddl.
- *
- * =======================================================================
  */
 
 #ifndef CO_COMMON_H
@@ -31,77 +32,21 @@
 
 #include "shared.h"
 #include "crc.h"
+#include "memory.h"
+#include "metrics.h"
+#include "zone.h"
 
-#define YQ2VERSION "8.61pre"
+#define YQ2VERSION "8.70"
 #define BASEDIRNAME "baseq2"
-
-#ifndef YQ2OSTYPE
-#error YQ2OSTYPE should be defined by the build system
-#endif
 
 #ifndef BUILD_DATE
 #define BUILD_DATE __DATE__
 #endif
 
-#define CFGDIRNAME_SHORT "yq2"
-
-#if defined(USE_XDG) || defined(_WIN32)
-    #define CFGDIRNAME "YamagiQ2"
-#else
-    #ifdef __HAIKU__
-        #define CFGDIRNAME CFGDIRNAME_SHORT
-    #else
-        #define CFGDIRNAME "." CFGDIRNAME_SHORT
-    #endif
-#endif
-
-#ifndef YQ2ARCH
-  #ifdef _MSC_VER
-    // Setting YQ2ARCH for VisualC++ from CMake doesn't work when using VS integrated CMake
-    // so set it in code instead
-    #ifdef YQ2ARCH
-      #undef YQ2ARCH
-    #endif
-    #ifdef _M_X64
-      // this matches AMD64 and ARM64EC (but not regular ARM64), but they're supposed to be binary-compatible somehow, so whatever
-      #define YQ2ARCH "x86_64"
-    #elif defined(_M_ARM64)
-      #define YQ2ARCH "arm64"
-    #elif defined(_M_ARM)
-      #define YQ2ARCH "arm"
-    #elif defined(_M_IX86)
-      #define YQ2ARCH "x86"
-    #else
-      // if you're not targeting one of the aforementioned architectures,
-      // check https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros
-      // to find out how to detect yours and add it here - and please send a patch :)
-      #error "Unknown CPU architecture!"
-      // (for a quick and dirty solution, comment out the previous line, but keep in mind
-      //  that savegames may not be compatible with other builds of Yamagi Quake II)
-      #define YQ2ARCH "UNKNOWN"
-    #endif // _M_X64 etc
-  #else // other compilers than MSVC
-    #error YQ2ARCH should be defined by the build system
-  #endif // _MSC_VER
-#endif // YQ2ARCH
+#define CFGDIR "yq2"
 
 /* ================================================================== */
 
-typedef struct sizebuf_s
-{
-	qboolean allowoverflow;     /* if false, do a Com_Error */
-	qboolean overflowed;        /* set to true if the buffer size failed */
-	byte *data;
-	int maxsize;
-	int cursize;
-	int readcount;
-} sizebuf_t;
-
-void SZ_Init(sizebuf_t *buf, byte *data, int length);
-void SZ_Clear(sizebuf_t *buf);
-void *SZ_GetSpace(sizebuf_t *buf, int length);
-void SZ_Write(sizebuf_t *buf, const void *data, int length);
-void SZ_Print(sizebuf_t *buf, const char *data);  /* strcats onto the sizebuf */
 
 /* ================================================================== */
 
@@ -119,7 +64,7 @@ void MSG_WriteLong(sizebuf_t *sb, int c);
 void MSG_WriteFloat(sizebuf_t *sb, float f);
 void MSG_WriteString(sizebuf_t *sb, const char *s);
 void MSG_WriteCoord(sizebuf_t *sb, float f);
-void MSG_WritePos(sizebuf_t *sb, vec3_t pos);
+void MSG_WritePos(sizebuf_t *sb, const vec3_t pos);
 void MSG_WriteAngle(sizebuf_t *sb, float f);
 void MSG_WriteAngle16(sizebuf_t *sb, float f);
 void MSG_WriteConfigString(sizebuf_t *sb, short index, const char *s);
@@ -344,7 +289,7 @@ void Cbuf_Init(void);
 
 /* allocates an initial text buffer that will grow as needed */
 
-void Cbuf_AddText(char *text);
+void Cbuf_AddText(const char *text);
 
 /* as new commands are generated from the console or keybindings, */
 /* the text is added to the end of the command buffer. */
@@ -465,7 +410,7 @@ cvar_t *Cvar_Set(const char *var_name, const char *value);
 
 /* will create the variable if it doesn't exist */
 
-cvar_t *Cvar_ForceSet(const char *var_name, char *value);
+cvar_t *Cvar_ForceSet(const char *var_name, const char *value);
 
 /* will set the variable even if NOSET or LATCH */
 
@@ -622,7 +567,10 @@ qboolean Netchan_CanReliable(netchan_t *chan);
 
 #include "files.h"
 
-cmodel_t *CM_LoadMap(char *name, qboolean clientload, unsigned *checksum);
+/* md2lite: reduced-frame MD2 format */
+#define IDMD2LITE_HEADER (('2' << 24) + ('L' << 16) + ('D' << 8) + 'I')
+
+cmodel_t *CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum);
 cmodel_t *CM_InlineModel(const char *name);       /* *1, *2, etc */
 
 int CM_NumClusters(void);
@@ -633,8 +581,8 @@ char *CM_EntityString(void);
 int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs);
 
 /* returns an ORed contents mask */
-int CM_PointContents(vec3_t p, int headnode);
-int CM_TransformedPointContents(vec3_t p, int headnode,
+int CM_PointContents(const vec3_t p, int headnode);
+int CM_TransformedPointContents(const vec3_t p, int headnode,
 		vec3_t origin, vec3_t angles);
 
 trace_t CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins,
@@ -646,7 +594,7 @@ trace_t CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 byte *CM_ClusterPVS(int cluster);
 byte *CM_ClusterPHS(int cluster);
 
-int CM_PointLeafnum(vec3_t p);
+int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */
 /* set to the first node that splits the box */
@@ -661,7 +609,7 @@ void CM_SetAreaPortalState(int portalnum, qboolean open);
 qboolean CM_AreasConnected(int area1, int area2);
 
 int CM_WriteAreaBits(byte *buffer, int area);
-qboolean CM_HeadnodeVisible(int headnode, byte *visbits);
+qboolean CM_HeadnodeVisible(int headnode, const byte *visbits);
 
 void CM_WritePortalState(FILE *f);
 
@@ -775,7 +723,7 @@ YQ2_ATTR_NORETURN void Com_Quit(void);
 int Com_ServerState(void);              /* this should have just been a cvar... */
 void Com_SetServerState(int state);
 
-unsigned Com_BlockChecksum(const void *buffer, int length);
+unsigned Com_BlockChecksum(void *buffer, int length);
 byte COM_BlockSequenceCRCByte(const byte *base, int length, int sequence);
 
 extern cvar_t *developer;
@@ -809,13 +757,7 @@ extern int time_after_game;
 extern int time_before_ref;
 extern int time_after_ref;
 
-void Z_Init(void);
-void Z_Free(void *ptr);
-void *Z_Malloc(int size);           /* returns 0 filled memory */
-void *Z_TagMalloc(int size, int tag);
-void *Z_Realloc(void *ptr, int size);
-void *Z_TagRealloc(void *ptr, int size, int tag);
-void Z_FreeTags(int tag);
+#include "zone.h"
 
 void Qcommon_Init(int argc, char **argv);
 void Qcommon_ExecConfigs(qboolean addEarlyCmds);

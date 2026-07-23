@@ -27,7 +27,9 @@
 #ifndef CL_SOUND_LOCAL_H
 #define CL_SOUND_LOCAL_H
 
-#define MAX_CHANNELS 32
+#define ADPCM_FORMAT 20 /* Yamaha/AICA 4-bit ADPCM format identifier */
+
+#define MAX_CHANNELS 64
 #define MAX_RAW_SAMPLES 8192
 
 /*
@@ -54,6 +56,7 @@ typedef struct
 	int bufnum;
 #endif
 	int stereo;
+	int format;	/* Makroncast: codec format (0=PCM/WAV, 20=Yamaha ADPCM) */
 	/* effect length */
 	/* begin<->attack..fade<->end */
 	int begin;
@@ -110,6 +113,7 @@ typedef struct
 	int samplebits;
 	int speed;
 	unsigned char *buffer;
+	qboolean hardware_managed; /* [DC] PVR/AICA managed */
 } sound_t;
 
 /*
@@ -131,6 +135,7 @@ typedef struct
 	int master_vol;             /* 0-255 master volume */
 	qboolean fixed_origin;      /* use origin instead of fetching entnum's origin */
 	qboolean autosound;         /* from an entity->sound, cleared each frame */
+	int start_time;             /* [DC] to prevent premature stealing */
 #if USE_OPENAL
 	int autoframe;
 	float oal_vol;
@@ -150,6 +155,7 @@ typedef struct
 	int loopstart;
 	int samples;
 	int dataofs; /* chunk starts this many bytes from file start */
+	int format;  /* Makroncast override: Internal format identifier for Yamaha/AICA ADPCM */
 } wavinfo_t;
 
 /*
@@ -158,9 +164,34 @@ typedef struct
 typedef enum
 {
 	SS_NOT = 0, /* soundsystem not started */
+	SS_OK,      /* soundsystem started and active via Bridge */
 	SS_SDL,     /* soundsystem started, using SDL */
 	SS_OAL      /* soundsystem started, using OpenAL */
 } sndstarted_t;
+
+/*
+==============================================================================
+SOUND BACKEND DISPATCHER
+==============================================================================
+*/
+qboolean Backend_Snd_Init(void);
+void     Backend_Snd_Shutdown(void);
+void     Backend_Snd_Update(void);
+void     Backend_Snd_Paint(void *buffer, int samples);
+void     Backend_Snd_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume);
+
+/* Music Backend Dispatcher */
+void     Backend_Mus_Play(const char *name, qboolean loop);
+void     Backend_Mus_Stop(void);
+void     Backend_Mus_Pause(qboolean pause);
+void     Backend_Mus_SetVolume(float volume);
+void     Backend_Mus_Update(void);
+
+/*
+ * Cvar registration (snd_cvar.c)
+ */
+void     S_Cvar_Init(void);
+void     S_Cvar_DeferredInit(void);
 
 /*
  * cvars
@@ -169,6 +200,16 @@ extern cvar_t *s_volume;
 extern cvar_t *s_nosound;
 extern cvar_t *s_loadas8bit;
 extern cvar_t *s_khz;
+extern cvar_t *s_adpcm;
+extern cvar_t *s_ps_sorting;
+extern cvar_t *s_feedback_kind;
+extern cvar_t *s_bsp_soundpos;
+extern cvar_t *s_music;
+extern cvar_t *s_music_shuffle;
+extern cvar_t *s_music_volume;
+extern cvar_t *s_music_ignoretrack0;
+extern cvar_t *s_music_pausewithgame;
+extern cvar_t *s_music_buffersize;
 extern cvar_t *s_show;
 extern cvar_t *s_mixahead;
 extern cvar_t *s_testsound;
@@ -187,7 +228,7 @@ extern int paintedtime;
 extern int s_numchannels;
 extern int s_rawend;
 extern playsound_t s_pendingplays;
-extern portable_samplepair_t s_rawsamples[MAX_RAW_SAMPLES];
+extern portable_samplepair_t *s_rawsamples;
 extern sndstarted_t sound_started;
 extern sound_t sound;
 extern vec3_t listener_origin;
@@ -202,6 +243,8 @@ extern qboolean snd_is_underwater;
  * of a wave file
  */
 wavinfo_t GetWavinfo(char *name, byte *wav, int wavlength);
+void S_FreeAllSounds(void);
+void S_LoadADPCM(char *name, wavinfo_t *info, void **data);
 
 /*
  * Loads one sample into
@@ -321,6 +364,9 @@ sfxcache_t *AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
  * Deletes one sample from OpenAL
  */
 void AL_DeleteSfx(sfx_t *s);
+size_t AL_GetTotalBytes(void);
+void AL_TrackBuffer(unsigned int buf, size_t size);
+void AL_RemoveBuffer(unsigned int buf);
 
 /*
  * Stops playback of a channel

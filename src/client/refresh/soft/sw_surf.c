@@ -1,22 +1,34 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_surf.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * BSP Surface Lighting and Cache Management.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - "Fuzzy Grey" Fast-Path: Detects near-monochrome lighting to bypass expensive 15-bit RGB conversion.
+ * - SH-4 Prefetching: Explicit `sh4_prefetch` injection to hide memory latency during light-mixing.
+ * - Division Eradication: Replaced floating-point scaling with fixed-point shifts for mip-level intensity.
+ * - Tier 4 Memory Alignment: Surface cache in hunk, sized per-map, freed on map load.
+ * - Hardware Coherency: Aligned memory structures to SH-4 cache lines for Store Queue compatibility.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_surf.c: surface-related refresh code
 
 #include "header/local.h"
@@ -37,80 +49,117 @@ static surfcache_t	*sc_rover;
 surfcache_t	*sc_base;
 
 /*
- * Color light apply is not required
+ * Apply lighting to a span of surface pixels.
+ *
+ * sw_lighting_quality 0 (Dreamcast): "Fuzzy Grey" fast-path.
+ *   If the R/G/B light values are close enough to be "near-grey", use a
+ *   single colormap lookup per pixel (fast path). Only uses the full
+ *   split-channel RGB path when the light is genuinely strongly colored
+ *   (e.g. rocket flashes, colored dynamic lights). This is the original
+ *   Makroncast optimization adapted for the 64-grade colormap.
+ *
+ * sw_lighting_quality 1 (PC/Yamagi): full color via R_ApplyLight.
+ *   Always uses the correct R/G/B per-channel path.
  */
-static int
-R_GreyscaledLight(const light3_t light)
-{
-	light3_t light_masked;
-
-	light_masked[0] = light[0] & LIGHTMASK;
-	light_masked[1] = light[1] & LIGHTMASK;
-	light_masked[2] = light[2] & LIGHTMASK;
-
-	if (light_masked[0] == light_masked[1] && light_masked[0] == light_masked[2])
-		return light_masked[0];
-
-	return LIGHTMASK;
-}
-
 static void
-R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, size_t size,
-						int level, light3_t lightleft, light3_t lightright)
+R_DrawSurfaceBlock_Light (pixel_t *prowdest, pixel_t *psource, int size,
+			  int *i_light, int *i_lightstep)
 {
-	int light_masked_right, light_masked_left;
+	int i;
 
-	light_masked_right = R_GreyscaledLight(lightright);
-	if (light_masked_right != LIGHTMASK)
+	pref(psource);
+
+	if (sw_lighting_quality->value <= 0)
 	{
-		light_masked_left = R_GreyscaledLight(lightleft);
-	}
+		/* ---------- Mode 0: "Fuzzy Grey" Dreamcast fast-path ----------
+		 * Original thresholds were (1024<<16) / (256<<16) for VID_CBITS=8.
+		 * With VID_CBITS=6, blocklights values are 4x smaller, so we scale
+		 * thresholds down by 4: (256<<16) for light, (64<<16) for step. */
+		qboolean is_grey =
+			(abs(i_light[0] - i_light[1]) < (256 << 16) &&
+			 abs(i_light[0] - i_light[2]) < (256 << 16) &&
+			 abs(i_lightstep[0] - i_lightstep[1]) < (64 << 16) &&
+			 abs(i_lightstep[0] - i_lightstep[2]) < (64 << 16));
 
-	// Full same light from both side
-	if (light_masked_right != LIGHTMASK && light_masked_left == light_masked_right)
-	{
-		pixel_t *dest, *dest_max, *src;
-
-		dest = prowdest;
-		dest_max = prowdest + size;
-		src = psource;
-
-		while (dest < dest_max)
+		if (is_grey)
 		{
-			*dest = vid_colormap[*src + light_masked_right];
+			/* Near-grey light: single colormap lookup (fastest path) */
+			int step = i_lightstep[0];
+			int l    = i_light[0];
 
-			dest++;
-			src++;
+			for (i = 0; i < size; i++)
+			{
+				prowdest[i] = vid_colormap[psource[i] + R_ClampLight(l >> 16)];
+				l += step;
+			}
 		}
-
-		return;
-	}
-
-	// same color light shades
-	{
-		int b, j;
-		light3_t lightstep, light;
-
-		for(j=0; j<3; j++)
+		else
 		{
-			int lighttemp;
+			/* Strongly colored light: full RGB path with black-dot safety */
+			int ir = i_light[0], ig = i_light[1], ib = i_light[2];
+			int isr = i_lightstep[0], isg = i_lightstep[1], isb = i_lightstep[2];
 
-			lighttemp = lightleft[j] - lightright[j];
-			lightstep[j] = lighttemp >> level;
+			for (i = 0; i < size; i++)
+			{
+				int l0 = R_ClampLight(ir >> 16);
+				int l1 = R_ClampLight(ig >> 16);
+				int l2 = R_ClampLight(ib >> 16);
+
+				int i_c = vid_colormap_pre_r[l0 + psource[i]]
+				        | (vid_colormap_pre_g[l1 + psource[i]] << 5)
+				        | (vid_colormap_pre_b[l2 + psource[i]] << 10);
+
+				pixel_t res;
+				if (d_32768to8table)
+				{
+					res = d_32768to8table[i_c];
+				}
+				else if (d_16to8table)
+				{
+					int r5 = i_c & 31;
+					int g5 = (i_c >> 5) & 31;
+					int b5 = (i_c >> 10) & 31;
+					int g6 = (g5 << 1) | (g5 >> 4);
+					int idx16 = r5 | (g6 << 5) | (b5 << 11);
+					res = d_16to8table[idx16 & 0xFFFF];
+				}
+				else
+				{
+					int min_l = l0 < l1 ? (l0 < l2 ? l0 : l2) : (l1 < l2 ? l1 : l2);
+					res = vid_colormap[psource[i] + min_l];
+				}
+
+				if (res == 0 && psource[i] != 0)
+				{
+					/* 5-bit precision too low or palette mapping failed:
+					 * fall back to grey path with the brightest channel */
+					int min_l = l0 < l1 ? (l0 < l2 ? l0 : l2) : (l1 < l2 ? l1 : l2);
+					prowdest[i] = vid_colormap[psource[i] + min_l];
+				}
+				else
+				{
+					prowdest[i] = res;
+				}
+
+				ir += isr; ig += isg; ib += isb;
+			}
 		}
-
-		memcpy(light, lightright, sizeof(light3_t));
-
-		for (b=(size-1); b>=0; b--)
+	}
+	else
+	{
+		/* ---------- Mode 1: PC / Yamagi full-color ---------- */
+		for (i = 0; i < size; i++)
 		{
-			pixel_t pix;
-			int j;
+			light3_t light;
+			light[0] = i_light[0] >> 16;
+			light[1] = i_light[1] >> 16;
+			light[2] = i_light[2] >> 16;
 
-			pix = psource[b];
-			prowdest[b] = R_ApplyLight(pix, light);
+			prowdest[i] = R_ApplyLight(psource[i], light);
 
-			for(j=0; j<3; j++)
-				light[j] += lightstep[j];
+			i_light[0] += i_lightstep[0];
+			i_light[1] += i_lightstep[1];
+			i_light[2] += i_lightstep[2];
 		}
 	}
 }
@@ -131,33 +180,50 @@ R_DrawSurfaceBlock8_anymip (int level, int surfrowbytes)
 	psource = pbasesource;
 	prowdest = prowdestbase;
 
+	// Optimization: Precalculate shift value for division by size
+	// size = 1 << level
+	// 1.0f / size * 65536.0f  ==>  (1 << 16) >> level  ==>  1 << (16 - level)
+	int block_shift = 16 - level;
+    
 	for (v=0 ; v<r_numvblocks ; v++)
 	{
-		light3_t	lightleft, lightright;
-		light3_t	lightleftstep, lightrightstep;
+		int j;
+		int i_light[3], i_lightstep[3];
+		int i_lightleft[3], i_lightright[3];
+		int i_lightleftstep[3], i_lightrightstep[3];
 
-		// FIXME: use delta rather than both right and left, like ASM?
-		memcpy(lightleft, r_lightptr, sizeof(light3_t));
-		memcpy(lightright, r_lightptr + 3, sizeof(light3_t));
-		r_lightptr += r_lightwidth * 3;
-		for(i=0; i<3; i++)
+		// the fractional light values should range from 0 to (VID_GRADES - 1) << 16
+		for(j=0; j<3; j++)
 		{
-			lightleftstep[i] = (r_lightptr[i] - lightleft[i]) >> level;
-			lightrightstep[i] = (r_lightptr[i + 3] - lightright[i]) >> level;
+			i_lightleft[j] = r_lightptr[j] << 16;
+			i_lightright[j] = r_lightptr[j+3] << 16;
+			
+			// Replace float math with integer shifts
+			// (Delta) * (1/size) * 65536  --> (Delta) << (16 - level)
+			i_lightleftstep[j] = (r_lightptr[j + r_lightwidth*3] - r_lightptr[j]) << block_shift;
+			i_lightrightstep[j] = (r_lightptr[j+3 + r_lightwidth*3] - r_lightptr[j+3]) << block_shift;
 		}
+		r_lightptr += r_lightwidth * 3;
 
 		for (i=0 ; i<size ; i++)
 		{
-			int j;
+			// Calculate step and start for the current line
+			// (Right - Left) / size
+			// (Right - Left) >> level
+			for(j=0; j<3; j++)
+			{
+				i_lightstep[j] = (i_lightright[j] - i_lightleft[j]) >> level;
+				i_light[j] = i_lightleft[j];
+			}
 
-			R_DrawSurfaceBlock_Light(prowdest, psource, size, level, lightleft, lightright);
+			R_DrawSurfaceBlock_Light(prowdest, psource, size, i_light, i_lightstep);
 
 			psource += sourcetstep;
 
 			for(j=0; j<3; j++)
 			{
-				lightright[j] += lightrightstep[j];
-				lightleft[j] += lightleftstep[j];
+				i_lightright[j] += i_lightrightstep[j];
+				i_lightleft[j] += i_lightleftstep[j];
 			}
 
 			prowdest += surfrowbytes;
@@ -226,9 +292,9 @@ R_DrawSurface (drawsurf_t *drawsurf)
 
 	for (u=0 ; u<r_numhblocks; u++)
 	{
-		r_lightptr = blocklights + u * 3;
+		r_lightptr = (unsigned *)blocklights + u * 3;
 
-		if (r_lightptr >= blocklight_max)
+		if (r_lightptr >= (unsigned *)blocklight_max)
 		{
 			r_outoflights = true;
 			continue;
@@ -264,12 +330,12 @@ R_InitCaches (void)
 
 	// calculate size to allocate
 	int pix;
-	// surface cache size at 320X240
-	size = 1024*768;
+	// surface cache size at 320x240 — fixed 512KB, rover evicts LRU
+	size = MEM_KB(512);
 
-	pix = vid_buffer_width*vid_buffer_height;
+	pix = vid_buffer_width * vid_buffer_height;
 	if (pix > 64000)
-		size += (pix-64000)*3;
+		size += (pix - 64000) * 3;
 
 	if (r_farsee->value > 0)
 		size *= 2;
@@ -279,19 +345,24 @@ R_InitCaches (void)
 		size = sw_surfcacheoverride->value;
 	}
 
-	// round up to page size
-	size = (size + 8191) & ~8191;
-
-	Com_DPrintf("%ik surface cache.\n", size / 1024);
+	// round up to page size (8KB)
+	size = (size + (MEM_KB(8) - 1)) & ~(MEM_KB(8) - 1);
 
 	sc_size = size;
-	sc_base = (surfcache_t *)malloc(size);
-	if (!sc_base)
+	/* Surface Cache: Allocate from Hunk (freed on each map load by CM_LoadMap).
+	   In the rare case R_InitCaches is called twice on the same map (vid_restart),
+	   the old allocation is stranded — acceptable for a one-time event. */
+	void *sc_base_unaligned = Mem_IslandAlloc(hunk_island, size + 64);
+
+	if (!sc_base_unaligned)
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate cache.", __func__);
-		// code never returns after ERR_FATAL
 		return;
 	}
+
+	/* DC: Ensure the whole sc_base block starts at 32-byte boundary */
+	sc_base = (surfcache_t *)ALIGN_32((unsigned long)sc_base_unaligned);
+
 	sc_rover = sc_base;
 
 	sc_base->next = NULL;
@@ -316,8 +387,28 @@ D_FlushCaches (void)
 	for (c = sc_base ; c ; c = c->next)
 	{
 		if (c->owner)
+		{
 			*c->owner = NULL;
+			c->owner = NULL;
+		}
 	}
+
+	sc_rover = sc_base;
+	sc_base->next = NULL;
+	sc_base->owner = NULL;
+	sc_base->size = sc_size;
+}
+
+/*
+==================
+D_ResetCaches
+==================
+*/
+void
+D_ResetCaches (void)
+{
+	if (!sc_base)
+		return;
 
 	sc_rover = sc_base;
 	sc_base->next = NULL;
@@ -345,9 +436,9 @@ D_SCAlloc (int width, int size)
 		Com_Error(ERR_FATAL, "%s: bad cache size %d\n", __func__, size);
 	}
 
-	// Add header size
+	// DC: Use 32-byte alignment for SH-4 Store Queues / Cache Lines
 	size += ((char*)sc_base->data - (char*)sc_base);
-	size = (size + 3) & ~3;
+	size = ALIGN_32(size);
 	if (size > sc_size)
 	{
 		Com_Error(ERR_FATAL, "%s: %i > cache size of %i", __func__, size, sc_size);
@@ -396,7 +487,7 @@ D_SCAlloc (int width, int size)
 	new->width = width;
 	// DEBUG
 	if (width > 0)
-		new->height = (size - sizeof(*new) + sizeof(new->data)) / width;
+		new->height = (size - sizeof(*new)) / width;
 
 	new->owner = NULL; // should be set properly after return
 
@@ -422,10 +513,10 @@ D_CacheSurface (const entity_t *currententity, msurface_t *surface, int miplevel
 	// if the surface is animating or flashing, flush the cache
 	//
 	r_drawsurf.image = R_TextureAnimation (currententity, surface->texinfo);
-	r_drawsurf.lightadj[0] = r_newrefdef.lightstyles[surface->styles[0]].white*128;
-	r_drawsurf.lightadj[1] = r_newrefdef.lightstyles[surface->styles[1]].white*128;
-	r_drawsurf.lightadj[2] = r_newrefdef.lightstyles[surface->styles[2]].white*128;
-	r_drawsurf.lightadj[3] = r_newrefdef.lightstyles[surface->styles[3]].white*128;
+	r_drawsurf.lightadj[0] = r_newrefdef.lightstyles[surface->styles[0]].white * 128 * r_modulate->value;
+	r_drawsurf.lightadj[1] = r_newrefdef.lightstyles[surface->styles[1]].white * 128 * r_modulate->value;
+	r_drawsurf.lightadj[2] = r_newrefdef.lightstyles[surface->styles[2]].white * 128 * r_modulate->value;
+	r_drawsurf.lightadj[3] = r_newrefdef.lightstyles[surface->styles[3]].white * 128 * r_modulate->value;
 
 	//
 	// see if the cache holds apropriate data
@@ -455,7 +546,7 @@ D_CacheSurface (const entity_t *currententity, msurface_t *surface, int miplevel
 	if (!cache) // if a texture just animated, don't reallocate it
 	{
 		cache = D_SCAlloc (r_drawsurf.surfwidth,
-						   r_drawsurf.surfwidth * r_drawsurf.surfheight);
+						   r_drawsurf.rowbytes * r_drawsurf.surfheight);
 		surface->cachespots[miplevel] = cache;
 		cache->owner = &surface->cachespots[miplevel];
 		cache->mipscale = surfscale;

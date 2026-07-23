@@ -55,6 +55,7 @@ void SCR_DirtyScreen(void);
 
 void SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 	int *width, int *height, int *bitsPerPixel);
+qboolean SCR_PlayRoq(const char *arg, const char *dot);
 void SCR_PlayCinematic(char *name);
 qboolean SCR_DrawCinematic(void);
 void SCR_RunCinematic(void);
@@ -66,5 +67,8 @@ void SCR_DrawCrosshair(void);
 float SCR_GetHUDScale(void);
 float SCR_GetConsoleScale(void);
 float SCR_GetMenuScale(void);
+
+void SCR_DrawMemOverlay(void);
+void SCR_DrawProfilingOverlay(void);
 
 #endif

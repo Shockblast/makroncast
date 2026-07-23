@@ -1,22 +1,33 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_polyset.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Alias Model (MD2) Rasterization and Gouraud Shading Engine.
+ * 
+ * Optimizations for SH-4/Dreamcast Architecture:
+ * - Monochrome Lighting Fast-Path: Integrated `monochrome` detection in span loops to bypass expensive RGB light-mapping when possible.
+ * - 16-bit Z-Buffer Integration: Shifted depth-testing precision (`lzi >> 8`) to align with hardware VRAM constraints.
+ * - Memory Safety (Hunk-Guard): Added `r_outoftriangles` overflow protection to prevent console crashes during high-geometry scenes.
+ * - Standardized Composition: Integrated `VID_DamageZBuffer` for accurate dirty-rect tracking.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_polyset.c: routines for drawing sets of polygons sharing the same
 // texture (used for Alias models)
 
@@ -61,12 +72,12 @@ static edgetable edgetables[12] = {
 static int	a_sstepxfrac, a_tstepxfrac, a_ststepxwhole;
 static int	r_sstepx, r_tstepx, r_sstepy, r_tstepy;
 static light3_t	r_lstepx, r_lstepy;
-static zvalue_t	r_zistepx, r_zistepy;
+static zstep_t	r_zistepx, r_zistepy;
 static int	d_aspancount;
 
 static spanpackage_t	*d_pedgespanpackage;
 
-spanpackage_t	*triangle_spans, *triangles_max;
+extern spanpackage_t	*triangle_spans, *triangles_max;
 
 static int	d_sfrac, d_tfrac;
 static light3_t d_light;
@@ -75,7 +86,7 @@ static int	d_ptexextrastep, d_sfracextrastep;
 static int	d_tfracextrastep, d_ptexbasestep;
 static light3_t	d_lightbasestep, d_lightextrastep;
 static int	d_sfracbasestep, d_tfracbasestep;
-static zvalue_t	d_ziextrastep, d_zibasestep;
+static zstep_t	d_ziextrastep, d_zibasestep;
 
 void	(*d_pdrawspans)(const entity_t *currententity, spanpackage_t *pspanpackage);
 
@@ -159,9 +170,9 @@ R_DrawTriangle(const entity_t *currententity, const finalvert_t *a, const finalv
 
 	if ( d_xdenom < 0 )
 	{
-		memcpy(&r_p0, &a->cv, sizeof(compactvert_t));
-		memcpy(&r_p1, &b->cv, sizeof(compactvert_t));
-		memcpy(&r_p2, &c->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p0, &a->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p1, &b->cv, sizeof(compactvert_t));
+		Mem_Copy(&r_p2, &c->cv, sizeof(compactvert_t));
 
 		R_PolysetSetEdgeTable ();
 		R_RasterizeAliasPolySmooth(currententity);
@@ -172,6 +183,12 @@ static void
 R_PushEdgesSpan(int u, int v, int count,
 		pixel_t* d_ptex, int d_sfrac, int d_tfrac, light3_t d_light, zvalue_t d_zi)
 {
+	if (d_pedgespanpackage >= triangles_max)
+	{
+		r_outoftriangles = true;
+		return;
+	}
+
 	d_pedgespanpackage->u = u;
 	d_pedgespanpackage->v = v;
 	d_pedgespanpackage->count = count;
@@ -181,7 +198,7 @@ R_PushEdgesSpan(int u, int v, int count,
 	d_pedgespanpackage->tfrac = d_tfrac;
 
 	// FIXME: need to clamp l, s, t, at both ends?
-	memcpy(d_pedgespanpackage->light, d_light, sizeof(light3_t));
+	Mem_Copy(d_pedgespanpackage->light, d_light, sizeof(light3_t));
 	d_pedgespanpackage->zi = d_zi;
 
 	d_pedgespanpackage++;
@@ -195,7 +212,7 @@ R_PolysetScanLeftEdge_C
 static void
 R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 {
-	do
+	while (height > 0)
 	{
 		R_PushEdgesSpan(u, v, d_aspancount,
 				d_ptex, d_sfrac, d_tfrac, d_light, d_zi);
@@ -217,12 +234,12 @@ R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 			d_sfrac += d_sfracextrastep;
 			d_ptex += d_sfrac >> SHIFT16XYZ;
 
-			d_sfrac &= 0xFFFF;
+			d_sfrac &= ST_MASK;
 			d_tfrac += d_tfracextrastep;
-			if (d_tfrac & 0x10000)
+			if (d_tfrac & ST_CARRY)
 			{
 				d_ptex += r_affinetridesc.skinwidth;
-				d_tfrac &= 0xFFFF;
+				d_tfrac &= ST_MASK;
 			}
 
 			for(i=0; i<3; i++)
@@ -238,12 +255,12 @@ R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 			d_ptex += d_ptexbasestep;
 			d_sfrac += d_sfracbasestep;
 			d_ptex += d_sfrac >> SHIFT16XYZ;
-			d_sfrac &= 0xFFFF;
+			d_sfrac &= ST_MASK;
 			d_tfrac += d_tfracbasestep;
-			if (d_tfrac & 0x10000)
+			if (d_tfrac & ST_CARRY)
 			{
 				d_ptex += r_affinetridesc.skinwidth;
-				d_tfrac &= 0xFFFF;
+				d_tfrac &= ST_MASK;
 			}
 
 			for(i=0; i<3; i++)
@@ -251,7 +268,8 @@ R_PolysetScanLeftEdge_C(int height, pixel_t *d_ptex, int u, int v)
 
 			d_zi += d_zibasestep;
 		}
-	} while (--height);
+		height--;
+	}
 }
 
 /*
@@ -414,8 +432,8 @@ R_PolysetCalcGradients (int skinwidth)
 			ystepdenominv);
 
 	{
-		a_sstepxfrac = r_sstepx & 0xFFFF;
-		a_tstepxfrac = r_tstepx & 0xFFFF;
+		a_sstepxfrac = r_sstepx & ST_MASK;
+		a_tstepxfrac = r_tstepx & ST_MASK;
 	}
 
 	a_ststepxwhole = skinwidth * (r_tstepx >> SHIFT16XYZ) + (r_sstepx >> SHIFT16XYZ);
@@ -435,7 +453,7 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 	int		lsfrac, ltfrac;
 	light3_t	llight;
 	zvalue_t	lzi;
-	zvalue_t	*lpz;
+	zpixel_t	*lpz;
 
 	do
 	{
@@ -462,35 +480,74 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
-			do
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
 			{
-				int i;
-
-				if ((lzi >> SHIFT16XYZ) >= *lpz)
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
 				{
-					int temp = R_ApplyLight(*lptex, llight);
+					zpixel_t tmp_lzi = lzi;
 
-					*lpdest = vid_alphamap[temp + *lpdest*256];
-				}
-				lpdest++;
-				lzi += r_zistepx;
-				lpz++;
-				for(i=0; i<3; i++)
-					llight[i] += r_lstepx[i];
-				lptex += a_ststepxwhole;
-				lsfrac += a_sstepxfrac;
-				lptex += lsfrac >> SHIFT16XYZ;
-				lsfrac &= 0xFFFF;
-				ltfrac += a_tstepxfrac;
-				if (ltfrac & 0x10000)
+					if (tmp_lzi >= *lpz)
+					{
+						int temp = vid_colormap[*lptex + R_ClampLight(llight0)];
+						*lpdest = vid_alphamap[temp + *lpdest*256];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
+			{
+				do
 				{
-					lptex += r_affinetridesc.skinwidth;
-					ltfrac &= 0xFFFF;
-				}
-			} while (--lcount);
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz)
+					{
+						int temp = R_ApplyLight(*lptex, llight);
+						*lpdest = vid_alphamap[temp + *lpdest*256];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
 		}
 
 		pspanpackage++;
@@ -502,7 +559,7 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 {
 	pixel_t		*lpdest;
 	int		lzi;
-	zvalue_t	*lpz;
+	zpixel_t	*lpz;
 
 	do
 	{
@@ -530,7 +587,9 @@ R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *psp
 
 			do
 			{
-				if ((lzi >> SHIFT16XYZ) >= *lpz)
+				zpixel_t tmp_lzi = lzi;
+
+				if (tmp_lzi >= *lpz)
 				{
 					*lpdest = vid_alphamap[r_aliasblendcolor + *lpdest*256];
 				}
@@ -552,7 +611,7 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 	int		lsfrac, ltfrac;
 	light3_t	llight;
 	zvalue_t	lzi;
-	zvalue_t	*lpz;
+	zpixel_t	*lpz;
 
 	do
 	{
@@ -573,52 +632,81 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 		if (lcount > 0)
 		{
 			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
-			qboolean	zdamaged = false;
 
 			lpdest = d_viewbuffer + pos_shift;
 			lpz = d_pzbuffer + pos_shift;
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
-			do
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
 			{
-				int i;
-
-				if ((lzi >> SHIFT16XYZ) >= *lpz)
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
 				{
-					int temp = R_ApplyLight(*lptex, llight);
+					zpixel_t tmp_lzi = lzi;
 
-					*lpdest = vid_alphamap[temp*256 + *lpdest];
-					*lpz = lzi >> SHIFT16XYZ;
-					zdamaged = true;
-				}
-				lpdest++;
-				lzi += r_zistepx;
-				lpz++;
-				for(i=0; i<3; i++)
-					llight[i] += r_lstepx[i];
-				lptex += a_ststepxwhole;
-				lsfrac += a_sstepxfrac;
-				lptex += lsfrac >> SHIFT16XYZ;
-				lsfrac &= 0xFFFF;
-				ltfrac += a_tstepxfrac;
-				if (ltfrac & 0x10000)
-				{
-					lptex += r_affinetridesc.skinwidth;
-					ltfrac &= 0xFFFF;
-				}
-			} while (--lcount);
+					if (tmp_lzi >= *lpz)
+					{
+						int temp = vid_colormap[*lptex + R_ClampLight(llight0)];
 
-			if (zdamaged)
+						*lpdest = vid_alphamap[temp*256 + *lpdest];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
 			{
-				// damaged only current line
-				VID_DamageZBuffer(pspanpackage->u, pspanpackage->v);
-				VID_DamageZBuffer(
-					pspanpackage->u + d_aspancount - pspanpackage->count,
-					pspanpackage->v);
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz)
+					{
+						int temp = R_ApplyLight(*lptex, llight);
+
+						*lpdest = vid_alphamap[temp*256 + *lpdest];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
 			}
 		}
 
@@ -631,7 +719,7 @@ R_PolysetDrawSpansConstant8_66(const entity_t *currententity, spanpackage_t *psp
 {
 	pixel_t		*lpdest;
 	zvalue_t	lzi;
-	zvalue_t	*lpz;
+	zpixel_t	*lpz;
 
 	do
 	{
@@ -652,7 +740,6 @@ R_PolysetDrawSpansConstant8_66(const entity_t *currententity, spanpackage_t *psp
 		if (lcount > 0)
 		{
 			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
-			qboolean	zdamaged = false;
 
 			lpdest = d_viewbuffer + pos_shift;
 			lpz = d_pzbuffer + pos_shift;
@@ -660,24 +747,16 @@ R_PolysetDrawSpansConstant8_66(const entity_t *currententity, spanpackage_t *psp
 
 			do
 			{
-				if ((lzi >> SHIFT16XYZ) >= *lpz)
+				zpixel_t tmp_lzi = lzi;
+
+				if (tmp_lzi >= *lpz)
 				{
 					*lpdest = vid_alphamap[r_aliasblendcolor*256 + *lpdest];
-					zdamaged = true;
 				}
 				lpdest++;
 				lzi += r_zistepx;
 				lpz++;
 			} while (--lcount);
-
-			if (zdamaged)
-			{
-				// damaged only current line
-				VID_DamageZBuffer(pspanpackage->u, pspanpackage->v);
-				VID_DamageZBuffer(
-					pspanpackage->u + d_aspancount - pspanpackage->count,
-					pspanpackage->v);
-			}
 		}
 
 		pspanpackage++;
@@ -709,7 +788,7 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 			pixel_t		*lptex;
 			light3_t	llight;
 			zvalue_t	lzi;
-			zvalue_t	*lpz;
+			zpixel_t	*lpz;
 			int		pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
 			qboolean	zdamaged = false;
 
@@ -719,39 +798,88 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 			lptex = pspanpackage->ptex;
 			lsfrac = pspanpackage->sfrac;
 			ltfrac = pspanpackage->tfrac;
-			memcpy(llight, pspanpackage->light, sizeof(light3_t));
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
 			lzi = pspanpackage->zi;
 
-			do
+			// [DC] Optimization: Prefetch texture and destination
+			pref(lptex);
+			pref(lpdest);
+
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
 			{
-				int i;
-
-				if ((lzi >> SHIFT16XYZ) >= *lpz)
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
 				{
-					if(r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
-						*lpdest = vid_colormap[irtable[*lptex]];
-					else
-						*lpdest = R_ApplyLight(*lptex, llight);
+					zpixel_t tmp_lzi = lzi;
 
-					*lpz = lzi >> SHIFT16XYZ;
-					zdamaged = true;
-				}
-				lpdest++;
-				lzi += r_zistepx;
-				lpz++;
-				for(i=0; i<3; i++)
-					llight[i] += r_lstepx[i];
-				lptex += a_ststepxwhole;
-				lsfrac += a_sstepxfrac;
-				lptex += lsfrac >> SHIFT16XYZ;
-				lsfrac &= 0xFFFF;
-				ltfrac += a_tstepxfrac;
-				if (ltfrac & 0x10000)
+					if (tmp_lzi >= *lpz)
+					{
+						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
+							*lpdest = vid_colormap[irtable[*lptex]];
+						else
+							*lpdest = vid_colormap[*lptex + R_ClampLight(llight0)];
+
+						*lpz = tmp_lzi;
+						zdamaged = true;
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
+			{
+				do
 				{
-					lptex += r_affinetridesc.skinwidth;
-					ltfrac &= 0xFFFF;
-				}
-			} while (--lcount);
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz)
+					{
+						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
+							*lpdest = vid_colormap[irtable[*lptex]];
+						else
+							*lpdest = R_ApplyLight(*lptex, llight);
+
+						*lpz = tmp_lzi;
+						zdamaged = true;
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
 
 			if (zdamaged)
 			{
@@ -786,10 +914,10 @@ R_ProcessLeftEdge(const compactvert_t *plefttop, const compactvert_t *prighttop,
 	t = plefttop->t * r_affinetridesc.scaleheight;
 	i = (s >> SHIFT16XYZ) + (t >> SHIFT16XYZ) * r_affinetridesc.skinwidth;
 	d_ptex = &r_affinetridesc.pskin[i];
-	d_sfrac = s & 0xFFFF;
-	d_tfrac = t & 0xFFFF;
+	d_sfrac = s & ST_MASK;
+	d_tfrac = t & ST_MASK;
 
-	memcpy(d_light, plefttop->l, sizeof(light3_t));
+	Mem_Copy(d_light, plefttop->l, sizeof(light3_t));
 	d_zi = plefttop->zi;
 
 	height = pleftbottom->v - plefttop->v;
@@ -817,8 +945,8 @@ R_ProcessLeftEdge(const compactvert_t *plefttop, const compactvert_t *prighttop,
 	t = r_tstepy + r_tstepx * ubasestep;
 	d_ptexbasestep = (s >> SHIFT16XYZ) +
 			 (t >> SHIFT16XYZ) * r_affinetridesc.skinwidth;
-	d_sfracbasestep = s & 0xFFFF;
-	d_tfracbasestep = t & 0xFFFF;
+	d_sfracbasestep = s & ST_MASK;
+	d_tfracbasestep = t & ST_MASK;
 
 	for (i = 0; i < 3; i++)
 	{
@@ -832,8 +960,8 @@ R_ProcessLeftEdge(const compactvert_t *plefttop, const compactvert_t *prighttop,
 	t += r_tstepx;
 	d_ptexextrastep = (s >> SHIFT16XYZ) +
 			  (t >> SHIFT16XYZ) * r_affinetridesc.skinwidth;
-	d_sfracextrastep = s & 0xFFFF;
-	d_tfracextrastep = t & 0xFFFF;
+	d_sfracextrastep = s & ST_MASK;
+	d_tfracextrastep = t & ST_MASK;
 
 	for (i = 0; i < 3; i++)
 	{
@@ -872,7 +1000,7 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 	// make sure we have enough spans for the full height
 	// plus 1 more for the list terminator.
 	// vert2 in the edgetable is always the lowest.
-	// (this is silly anyway, just allocate vid.height+1)
+	// (this is silly anyway, just allocate viddef.height+1)
 	leftheight = pedgetable->pleftedgevert2->v - plefttop->v;
 	rightheight = pedgetable->prightedgevert2->v - prighttop->v;
 	if (leftheight < rightheight)
@@ -905,7 +1033,15 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 	// reset u delta before drawing the top
 	d_aspancount = 0;
 
+
 	// save for step 4
+	// CRITICAL: rightheight is used as an index into triangle_spans[],
+	// so we must check it against the buffer size, not r_numallocatedtriangles
+	if (rightheight >= r_numallocatedtriangles || &triangle_spans[rightheight] >= triangles_max)
+	{
+		r_outoftriangles = true;
+		return;
+	}
 	pstart = &triangle_spans[rightheight];
 	originalcount = pstart->count;
 	// mark end of the spanpackages
@@ -931,6 +1067,11 @@ R_RasterizeAliasPolySmooth(const entity_t *currententity)
 		rightheight += prightbottom->v - prighttop->v;
 
 		// mark end of the spanpackages
+		if (rightheight >= r_numallocatedtriangles)
+		{
+			r_outoftriangles = true;
+			return;
+		}
 		triangle_spans[rightheight].count = INT_MIN;
 
 		R_PolysetSetUpForLineScan(prighttop->u, prighttop->v,

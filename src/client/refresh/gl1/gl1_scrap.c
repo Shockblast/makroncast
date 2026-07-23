@@ -26,16 +26,19 @@
  */
 
 #include "header/local.h"
+#include "../backends/bridge_ram.h"
 
-static int scrap_allocated[MAX_SCRAPS][SCRAP_WIDTH];
-byte scrap_texels[MAX_SCRAPS][SCRAP_WIDTH * SCRAP_HEIGHT];
+static int *scrap_allocated;
+byte *scrap_texels;
 qboolean scrap_dirty;
 
 qboolean R_Upload8(byte *data,
 		int width,
 		int height,
 		qboolean mipmap,
-		qboolean is_sky);
+		qboolean is_sky,
+		imagetype_t type,
+		const unsigned *palette);
 
 /* returns a texture number and the position inside it */
 int
@@ -49,6 +52,7 @@ Scrap_AllocBlock(int w, int h, int *x, int *y)
 
 	for (texnum = 0; texnum < MAX_SCRAPS; texnum++)
 	{
+		int *alloc = &scrap_allocated[texnum * SCRAP_WIDTH];
 		best = SCRAP_HEIGHT;
 
 		for (i = 0; i < SCRAP_WIDTH - w; i++)
@@ -57,14 +61,14 @@ Scrap_AllocBlock(int w, int h, int *x, int *y)
 
 			for (j = 0; j < w; j++)
 			{
-				if (scrap_allocated[texnum][i + j] >= best)
+				if (alloc[i + j] >= best)
 				{
 					break;
 				}
 
-				if (scrap_allocated[texnum][i + j] > best2)
+				if (alloc[i + j] > best2)
 				{
-					best2 = scrap_allocated[texnum][i + j];
+					best2 = alloc[i + j];
 				}
 			}
 
@@ -82,7 +86,7 @@ Scrap_AllocBlock(int w, int h, int *x, int *y)
 
 		for (i = 0; i < w; i++)
 		{
-			scrap_allocated[texnum][*x + i] = best + h;
+			alloc[*x + i] = best + h;
 		}
 		(*x)++;	// jump the border
 		(*y)++;
@@ -97,14 +101,23 @@ void
 Scrap_Upload(void)
 {
 	R_Bind(TEXNUM_SCRAPS);
-	R_Upload8(scrap_texels[0], SCRAP_WIDTH, SCRAP_HEIGHT, false, false);
+	R_Upload8(scrap_texels, SCRAP_WIDTH, SCRAP_HEIGHT, false, false, it_pic, NULL);
 	scrap_dirty = false;
 }
 
 void
 Scrap_Init(void)
 {
-	memset (scrap_allocated, 0, sizeof(scrap_allocated));	// empty
-	memset (scrap_texels, 255, sizeof(scrap_texels));	// transparent
+	if (!scrap_texels) {
+		scrap_texels = Mem_IslandAlloc(globals_island,
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
+	}
+	if (!scrap_allocated) {
+		scrap_allocated = Mem_IslandAlloc(globals_island,
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
+	}
+	memset(scrap_texels, 255, (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
+	memset(scrap_allocated, 0, (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
+	scrap_dirty = true;
 }
 

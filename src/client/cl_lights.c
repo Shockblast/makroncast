@@ -1,4 +1,13 @@
 /*
+ * Makroncast - cl_lights.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Client-side lighting implementation for Makroncast.
+ * Synchronized with Yamagi Quake II features but optimized for Dreamcast 
+ * with Round-Robin Dlight allocation and globals_island memory management.
+ */
+/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -25,6 +34,7 @@
  */
 
 #include "header/client.h"
+#include "../common/header/memory.h"
 
 typedef struct
 {
@@ -33,13 +43,36 @@ typedef struct
 	float map[MAX_QPATH];
 } clightstyle_t;
 
-clightstyle_t cl_lightstyle[MAX_LIGHTSTYLES];
+/* 
+ * Dreamcast: Located in globals_island to prevent heap fragmentation 
+ * and support persistent state.
+ */
+clightstyle_t *cl_lightstyle = NULL;
 int lastofs;
+
+cdlight_t cl_dlights[MAX_DLIGHTS];
+
+/*
+=====================================================================
+
+LIGHT STYLES
+
+=====================================================================
+*/
 
 void
 CL_ClearLightStyles(void)
 {
-	memset(cl_lightstyle, 0, sizeof(cl_lightstyle));
+	if (!cl_lightstyle)
+	{
+		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
+				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
+		cl_lightstyle = Mem_IslandAlloc(globals_island, MAX_LIGHTSTYLES * sizeof(clightstyle_t));
+		if (!cl_lightstyle)
+			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
+	}
+
+	memset(cl_lightstyle, 0, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
 	lastofs = -1;
 }
 
@@ -49,6 +82,9 @@ CL_RunLightStyles(void)
 	int ofs;
 	int i;
 	clightstyle_t *ls;
+
+	if (!cl_lightstyle)
+		return;
 
 	ofs = cl.time / 100;
 
@@ -85,6 +121,9 @@ CL_SetLightstyle(int i)
 	char *s;
 	int j, k;
 
+	if (!cl_lightstyle || i < 0 || i >= MAX_LIGHTSTYLES)
+		return;
+
 	s = cl.configstrings[i + CS_LIGHTS];
 
 	j = (int)strlen(s);
@@ -102,13 +141,22 @@ CL_AddLightStyles(void)
 	int i;
 	clightstyle_t *ls;
 
+	if (!cl_lightstyle)
+		return;
+
 	for (i = 0, ls = cl_lightstyle; i < MAX_LIGHTSTYLES; i++, ls++)
 	{
 		V_AddLightStyle(i, ls->value[0], ls->value[1], ls->value[2]);
 	}
 }
 
-cdlight_t cl_dlights[MAX_DLIGHTS];
+/*
+=====================================================================
+
+DYNAMIC LIGHTS
+
+=====================================================================
+*/
 
 void
 CL_ClearDlights(void)
@@ -116,6 +164,11 @@ CL_ClearDlights(void)
 	memset(cl_dlights, 0, sizeof(cl_dlights));
 }
 
+/*
+** CL_AllocDlight
+** Optimized for Dreamcast: Uses Round Robin fallback to prevent 
+** accidental overwriting of slot 0 (Player light) when full.
+*/
 cdlight_t *
 CL_AllocDlight(int key)
 {
@@ -143,13 +196,27 @@ CL_AllocDlight(int key)
 	{
 		if (dl->die < cl.time)
 		{
+			memset(dl, 0, sizeof(*dl));
 			dl->key = key;
 			return dl;
 		}
 	}
 
-	dl = &cl_dlights[0];
+	/* Buffer is full: use Round Robin to avoid killing slot 0 (Player) */
+	static int last_alloc = 1;
+
+	if (last_alloc >= MAX_DLIGHTS)
+	{
+		last_alloc = 1;
+	}
+
+	dl = &cl_dlights[last_alloc];
+	last_alloc++;
+
+	/* Clean the structure to avoid inheriting stale color/decay values */
+	memset(dl, 0, sizeof(*dl));
 	dl->key = key;
+
 	return dl;
 }
 
@@ -163,7 +230,7 @@ CL_NewDlight(int key, float x, float y, float z, float radius, float time)
 	dl->origin[1] = y;
 	dl->origin[2] = z;
 	dl->radius = radius;
-	dl->die = cl.time + time;
+	dl->die = (int)cl.time + (int)time;
 }
 
 void
@@ -181,13 +248,10 @@ CL_RunDLights(void)
 			continue;
 		}
 
-		/* Vanilla Quake II had just cl.time. This worked in 1997
-		   when computers were slow and the game reached ~30 FPS
-		   on beefy hardware. Nowadays with 1000 FPS the dlights
-		   are often rendered just a fraction of a frame. Work
-		   around that by adding 32 ms, e.g. each dlight is shown
-		   for at least 32 ms. */
-		if (dl->die < cl.time - 32)
+		/* Vanilla Quake II behavior: expire as soon as die time is reached.
+		   On Dreamcast, we cannot afford to keep lights alive longer than 
+		   necessary due to fillrate and CPU overhead. */
+		if (dl->die < cl.time)
 		{
 			dl->radius = 0;
 			continue;
@@ -220,4 +284,3 @@ CL_AddDLights(void)
 		V_AddLight(dl->origin, dl->radius, dl->color[0], dl->color[1], dl->color[2]);
 	}
 }
-

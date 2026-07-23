@@ -1,22 +1,31 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_alias.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Render Alias Model Setup Logic.
+ * 
+ * Optimizations for PVR and SH-4 Architecture:
+ * - SH-4 Prefetch implementations inside critical vert loops (R_AliasTransformFinalVerts).
+ * - Streamlined Memory constraints via native memory tags.
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_alias.c: routines for setting up to draw alias models
 
 /*
@@ -39,6 +48,11 @@ static light3_t	r_ambientlight;
 int		r_aliasblendcolor;
 static vec3_t		r_shadelight;
 
+typedef struct {
+	int l[3];
+} lightcache_t;
+
+static lightcache_t r_lightcache[NUMVERTEXNORMALS];
 
 static daliasframe_t	*r_thisframe, *r_lastframe;
 static dmdl_t	*s_pmdl;
@@ -54,7 +68,7 @@ static vec3_t	s_alias_forward, s_alias_right, s_alias_up;
 #define NUMVERTEXNORMALS	162
 
 static const float	r_avertexnormals[NUMVERTEXNORMALS][3] = {
-#include "../constants/anorms.h"
+#include "anorms.h"
 };
 
 
@@ -345,28 +359,19 @@ R_AliasSetUpTransform(const entity_t *currententity)
 	// TODO: should really be stored with the entity instead of being reconstructed
 	// TODO: should use a look-up table
 	// TODO: could cache lazily, stored in the entity
-	//
-	// AngleVectors never change angles, we can convert from const
-	AngleVectors((float *)currententity->angles, s_alias_forward, s_alias_right, s_alias_up );
 
-	// TODO: can do this with simple matrix rearrangement
-	memset( aliasworldtransform, 0, sizeof( aliasworldtransform ) );
-	memset( aliasoldworldtransform, 0, sizeof( aliasworldtransform ) );
+	Bridge_CPU_BuildAliasTransform(currententity->angles,
+	                              currententity->origin, r_origin,
+	                              currententity->oldorigin,
+	                              aliasworldtransform,
+	                              aliasoldworldtransform);
 
-	for (i=0 ; i<3 ; i++)
+	for (i = 0; i < 3; i++)
 	{
-		aliasoldworldtransform[i][0] = aliasworldtransform[i][0] =  s_alias_forward[i];
-		aliasoldworldtransform[i][1] = aliasworldtransform[i][1] = -s_alias_right[i];
-		aliasoldworldtransform[i][2] = aliasworldtransform[i][2] =  s_alias_up[i];
+		s_alias_forward[i] = aliasworldtransform[i][0];
+		s_alias_right[i]   = -aliasworldtransform[i][1];
+		s_alias_up[i]      = aliasworldtransform[i][2];
 	}
-
-	aliasworldtransform[0][3] = currententity->origin[0]-r_origin[0];
-	aliasworldtransform[1][3] = currententity->origin[1]-r_origin[1];
-	aliasworldtransform[2][3] = currententity->origin[2]-r_origin[2];
-
-	aliasoldworldtransform[0][3] = currententity->oldorigin[0]-r_origin[0];
-	aliasoldworldtransform[1][3] = currententity->oldorigin[1]-r_origin[1];
-	aliasoldworldtransform[2][3] = currententity->oldorigin[2]-r_origin[2];
 
 	// FIXME: can do more efficiently than full concatenation
 	// memcpy( rotationmatrix, t2matrix, sizeof( rotationmatrix ) );
@@ -416,11 +421,17 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 {
 	int i;
 
+	Bridge_CPU_LoadAliasTransform(aliastransform);
+
 	for ( i = 0; i < numpoints; i++, fv++, oldv++, newv++ )
 	{
-		float	lightcos;
 		const float	*plightnormal;
 		vec3_t  lerped_vert;
+
+		// Prefetch next vertex data for architecture-specific cache optimization
+		Sys_Prefetch(fv + 1);
+		Sys_Prefetch(oldv + 1);
+		Sys_Prefetch(newv + 1);
 
 		lerped_vert[0] = r_lerp_move[0] + oldv->v[0]*r_lerp_backv[0] + newv->v[0]*r_lerp_frontv[0];
 		lerped_vert[1] = r_lerp_move[1] + oldv->v[1]*r_lerp_backv[1] + newv->v[1]*r_lerp_frontv[1];
@@ -436,37 +447,17 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			lerped_vert[2] += plightnormal[2] * POWERSUIT_SCALE;
 		}
 
-		fv->xyz[0] = DotProduct(lerped_vert, aliastransform[0]) + aliastransform[0][3];
-		fv->xyz[1] = DotProduct(lerped_vert, aliastransform[1]) + aliastransform[1][3];
-		fv->xyz[2] = DotProduct(lerped_vert, aliastransform[2]) + aliastransform[2][3];
+		Bridge_CPU_TransformAliasVertex(lerped_vert, fv->xyz);
 
 		fv->flags = 0;
 
-		// lighting
-		lightcos = DotProduct (plightnormal, r_plightvec);
-
-		if (lightcos < 0)
+		// lighting lookup
 		{
-			int		j;
-
-			for(j=0; j<3; j++)
-			{
-				int temp;
-
-				temp = r_ambientlight[j];
-
-				temp += (r_shadelight[j] * lightcos);
-
-				// clamp; because we limited the minimum ambient and shading light, we
-				// don't have to clamp low light, just bright
-				if (temp < 0)
-					temp = 0;
-
-				fv->cv.l[j] = temp;
-			}
+			lightcache_t *lc = &r_lightcache[newv->lightnormalindex];
+			fv->cv.l[0] = lc->l[0];
+			fv->cv.l[1] = lc->l[1];
+			fv->cv.l[2] = lc->l[2];
 		}
-		else
-			memcpy(fv->cv.l, r_ambientlight, sizeof(light3_t));
 
 		if ( fv->xyz[2] < ALIAS_Z_CLIP_PLANE )
 		{
@@ -477,7 +468,6 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 			R_AliasProjectAndClipTestFinalVert( fv );
 		}
 	}
-
 }
 
 /*
@@ -553,6 +543,42 @@ R_AliasSetupSkin(const entity_t *currententity, const model_t *currentmodel)
 	return true;
 }
 
+/*
+==================
+R_AliasSetupLightCache
+==================
+*/
+static void
+R_AliasSetupLightCache(void)
+{
+	int i;
+	float lightcos;
+	const float *plightnormal;
+
+	for (i = 0; i < NUMVERTEXNORMALS; i++)
+	{
+		plightnormal = r_avertexnormals[i];
+		lightcos = DotProduct(plightnormal, r_plightvec);
+
+		if (lightcos < 0)
+		{
+			int j;
+			for (j = 0; j < 3; j++)
+			{
+				int temp = r_ambientlight[j] + (r_shadelight[j] * lightcos);
+				if (temp < 0)
+					temp = 0;
+				r_lightcache[i].l[j] = temp;
+			}
+		}
+		else
+		{
+			r_lightcache[i].l[0] = r_ambientlight[0];
+			r_lightcache[i].l[1] = r_ambientlight[1];
+			r_lightcache[i].l[2] = r_ambientlight[2];
+		}
+	}
+}
 
 /*
 ================
@@ -576,7 +602,7 @@ R_AliasSetupLighting(entity_t *currententity)
 	}
 	else
 	{
-		R_LightPoint (currententity, currententity->origin, light);
+		RE_LightPoint (currententity, currententity->origin, light);
 	}
 
 	// save off light value for server to look at (BIG HACK!)
@@ -639,13 +665,16 @@ R_AliasSetupLighting(entity_t *currententity)
 		if (r_shadelight[i] < 0)
 			r_shadelight[i] = 0;
 
-		r_shadelight[i] *= VID_GRADES;
+		r_shadelight[i] *= vid_num_grades;
 	}
 
 	// rotate the lighting vector into the model's frame of reference
 	r_plightvec[0] =  DotProduct( lightvec, s_alias_forward );
 	r_plightvec[1] = -DotProduct( lightvec, s_alias_right );
 	r_plightvec[2] =  DotProduct( lightvec, s_alias_up );
+
+	// Precalculate lighting for all normal directions
+	R_AliasSetupLightCache();
 }
 
 
@@ -726,7 +755,7 @@ R_AliasSetUpLerpData(entity_t *currententity, dmdl_t *pmdl, float backlerp)
 	}
 }
 
-finalvert_t *finalverts = NULL, *finalverts_max = NULL;
+extern finalvert_t *finalverts, *finalverts_max;
 
 extern void (*d_pdrawspans)(const entity_t *currententity, spanpackage_t *pspanpackage);
 void R_PolysetDrawSpans8_Opaque(const entity_t *currententity, spanpackage_t *pspanpackage);
@@ -769,6 +798,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 			aliasxscale = -aliasxscale;
 	}
 
+	Metrics_Begin("R_DrawAliasModel-P1");
 	/*
 	** we have to set our frame pointers and transformations before
 	** doing any real work
@@ -801,6 +831,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	r_amodels_drawn++;
 	R_AliasSetupLighting(currententity);
 
+	Metrics_End();
 	/*
 	** select the proper span routine based on translucency
 	*/
@@ -853,15 +884,17 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		d_pdrawspans = R_PolysetDrawSpans8_Opaque;
 	}
 
+	Metrics_Begin("R_DrawAliasModel-P2");
+
 	/*
 	** compute this_frame and old_frame addresses
 	*/
 	R_AliasSetUpLerpData(currententity, s_pmdl, currententity->backlerp);
 
 	if (currententity->flags & RF_DEPTHHACK)
-		s_ziscale = (float)0x8000 * (float)SHIFT16XYZ_MULT * 3.0;
+		s_ziscale = ((float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT / 256.0) * 3.0;
 	else
-		s_ziscale = (float)0x8000 * (float)SHIFT16XYZ_MULT;
+		s_ziscale = (float)Z_PREC_VAL * (float)SHIFT16XYZ_MULT / 256.0;
 
 	R_AliasPreparePoints(currententity, finalverts, finalverts_max);
 
@@ -870,4 +903,5 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		aliasxscale = oldAliasxscale;
 		aliasyscale = oldAliasyscale;
 	}
+	Metrics_End();
 }

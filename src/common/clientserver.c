@@ -1,34 +1,23 @@
 /*
+ * Makroncast - clientserver.c (Engine Implementation)
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * This file replaces the original Yamagi clientserver.c to apply 
+ * stack-critical optimizations for the Dreamcast.
+ * 
+ * Optimization: Reduced MAXPRINTMSG from 4096 to 1024 to prevent 
+ * stack overflows in KOS threads (which have very limited stack space).
+ * 
  * Copyright (C) 1997-2001 Id Software, Inc.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
- * your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *
- * See the GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
- * 02111-1307, USA.
- *
- * =======================================================================
- *
- * Client / Server interactions
- *
- * =======================================================================
  */
 
 #include "header/common.h"
 #include <stdlib.h>
 #include <setjmp.h>
 
-#define MAXPRINTMSG 4096
+// [DC] Reduced to 1024 to save stack space on Dreamcast
+#define MAXPRINTMSG 1024
 
 FILE *logfile;
 cvar_t *logfile_active;  /* 1 = buffer log, 2 = flush after each print */
@@ -374,7 +363,7 @@ StringList_Find(const stringlist_t *sl, const char *s)
 	return sl->cap + 1;
 }
 
-qboolean
+int
 StringList_IsInList(const stringlist_t *sl, const char *s)
 {
 	return (StringList_Find(sl, s) < sl->cap) ? true : false;
@@ -397,6 +386,8 @@ StringList_Add(stringlist_t *sl, const char *s)
 		n = NextPow2gt(sl->cap);
 		sl->lst = Z_Realloc(sl->lst, n * sizeof(*sl->lst));
 
+		Mem_Zero(sl->lst + sl->cap, (n - sl->cap) * sizeof(*sl->lst));
+
 		cs = &sl->lst[sl->cap];
 
 		sl->cap = n;
@@ -407,4 +398,3 @@ StringList_Add(stringlist_t *sl, const char *s)
 	*cs = Z_Malloc(strlen(s) + 1);
 	strcpy(*cs, s);
 }
-

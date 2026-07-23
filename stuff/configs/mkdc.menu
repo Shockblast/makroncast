@@ -1,0 +1,326 @@
+/*
+ * Makroncast DC Menu Definition
+ */
+
+// Global spacing configuration
+space x 80
+space y 8
+item_h 2
+space char 8
+
+background checkerboard
+font conchars
+cursor m_cursor0
+weapon w_railgun.md2
+
+color normal #0f90eb64
+color active #0f90ff64
+color selection #0f90eb64
+color disabled #7f7f7f
+
+begin main
+    plaque m_main_plaque m_main_logo
+    bitmap m_main_game pushmenu singleplayer
+    bitmap m_main_multiplayer pushmenu multiplayer
+    bitmap m_main_options pushmenu options
+    bitmap m_main_video pushmenu video
+    bitmap m_main_quit quit
+end
+
+begin game
+    background #0000ff20
+    style --compact
+    action "browse q2servers.com" pushmenu servers "+http://q2servers.com/?raw=2"
+    action "browse address book" pushmenu servers "favorites://" "file:///servers.lst" "broadcast://"
+    action "browse demos" pushmenu demos
+    action "single player" pushmenu singleplayer
+    action "options" pushmenu options
+    action "disconnect" disconnect
+    action "quit" quit
+end
+
+begin singleplayer
+    banner m_banner_game
+    action easy "skill 0; deathmatch 0; coop 0; maxclients 1; newgame"
+    action medium "skill 1; deathmatch 0; coop 0; maxclients 1; newgame"
+    action hard "skill 2; deathmatch 0; coop 0; maxclients 1; newgame"
+    action nightmare "skill 3; deathmatch 0; coop 0; maxclients 1; newgame"
+    blank
+    action "load game..." pushmenu loadgame
+    action "save game..." pushmenu savegame
+end
+
+begin multiplayer
+    banner m_banner_multiplayer
+    action "join network server" pushmenu joinserver
+    action "start network server" pushmenu startserver
+    action "player setup" pushmenu players
+    action "customize controls" pushmenu multiplayer_keys
+end
+
+begin options
+    banner m_banner_options
+    action "customize controls" pushmenu keys
+    action "gamepad setup" pushmenu joy
+    action "video setup" pushmenu video
+    action "sound setup" pushmenu sound
+    action "effects setup" pushmenu effects
+    action "debug options" pushmenu debug
+    blank
+    action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
+    action "console" "forcemenuoff; toggleconsole"
+end
+
+begin video
+    banner m_banner_video
+    // Override for video menu to be tighter
+    item_h 10
+    space y 2
+    space char 6
+    pairs "video mode" r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
+    range "brightness" vid_gamma 0.1 2.0
+#ifndef RENDERER_GL
+    range "overbrightbits" sw_overbrightbits 1.0 4.0 0.1
+#endif
+    range "field of view" fov 60 120 1
+    range "field of view weapon" r_gunfov 50 100 1
+    values "ui scale" r_hudscale auto 1x 2x 3x 4x 5x 6x custom
+    toggle "vertical sync" r_vsync
+    values "aniso filtering" r_anisotropic off 2x 4x 8x 16x
+    values "multisampling" r_msaa_samples off 2x 4x 8x 16x
+#ifdef RENDERER_GL
+    values "texture filter" gl_texturemode "pixelated" "standard" "trilinear" "custom"
+#endif
+    blank
+    action "apply changes" "vid_restart"
+end
+
+begin sound
+    title "Sound Setup"
+    range "sfx volume" s_volume 0 1
+    range "music volume" ogg_volume 0 1
+    toggle "enable music" ogg_enable
+    toggle "shuffle tracks" ogg_shuffle
+end
+
+begin effects
+    title "Effects Setup"
+    toggle "particles" cl_particles
+    toggle "draw gun" cl_gun
+    toggle "footsteps" cl_footsteps
+    values "shadows" r_shadows "none" "simple" "stencil"
+    toggle "screen blend" cl_blend
+    toggle "dynamic lights" cl_lights 0 1
+#ifdef RENDERER_GL
+    title "OpenGL"
+    toggle "polyblend" gl_polyblend
+    range "znear" gl_znear 0.1 10
+#else
+    title "Software"
+    toggle "colored lights" sw_colorlight 0 1
+    range "water warp" sw_waterwarp 0 1
+    toggle "stripple alpha" sw_stipplealpha 0 1
+#endif
+end
+
+begin joy
+    title "Gamepad Setup"
+    range "look sensitivity" joy_sensitivity 0 8 1
+    toggle "show advanced" joy_advanced
+    toggle "invert pitch" joy_invertpitch
+    range "rumble intensity" joy_haptic_magnitude 0 2
+    blank
+    action "sticks config" pushmenu sticks
+    action "customize buttons" pushmenu controller_buttons
+    action "custom. alt buttons" pushmenu controller_alt_buttons
+end
+
+begin sticks
+    title "Sticks Configuration"
+    values "layout" joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
+    blank
+    separator "left stick"
+    range "expo" joy_left_expo 1 5
+    range "snap to axis" joy_left_snapaxis 0 0.5 0.01
+    range "deadzone" joy_left_deadzone 0 0.5 0.01
+    blank
+    separator "right stick"
+    range "expo" joy_right_expo 1 5
+    range "snap to axis" joy_right_snapaxis 0 0.5 0.01
+    range "deadzone" joy_right_deadzone 0 0.5 0.01
+    blank
+    separator "both sticks"
+    range "outer thresh" joy_outer_threshold 0 0.3 0.01
+end
+
+begin controller_buttons
+    title "Customize Buttons"
+    bind "attack" "+attack"
+    bind "up / jump" "+moveup"
+    bind "down / crouch" "+movedown"
+    bind "next weapon" "weapnext"
+    bind "previous weapon" "weapprev"
+    bind "quickswitch 1" "cycleweap weapon_plasmabeam weapon_boomer weapon_chaingun weapon_etf_rifle weapon_machinegun weapon_blaster"
+    bind "quickswitch 2" "cycleweap weapon_supershotgun weapon_shotgun weapon_chainfist"
+    bind "quickswitch 3" "cycleweap weapon_phalanx weapon_rocketlauncher weapon_proxlauncher weapon_grenadelauncher ammo_grenades"
+    bind "quickswitch 4" "cycleweap weapon_bfg weapon_railgun weapon_hyperblaster ammo_tesla ammo_trap"
+    bind "best safe weapon" "prefweap weapon_railgun weapon_plasmabeam weapon_boomer weapon_hyperblaster weapon_chaingun weapon_supershotgun weapon_etf_rifle weapon_machinegun weapon_shotgun weapon_blaster"
+    bind "best unsafe weapon" "prefweap weapon_bfg weapon_phalanx weapon_railgun weapon_rocketlauncher weapon_plasmabeam weapon_boomer weapon_hyperblaster weapon_grenadelauncher weapon_chaingun weapon_proxlauncher ammo_grenades weapon_supershotgun"
+    bind "center view" "centerview"
+    bind "inventory" "inven"
+    bind "use item" "invuse"
+    bind "drop item" "invdrop"
+    bind "prev item" "invprev"
+    bind "next item" "invnext"
+    bind "help computer" "cmd help"
+    bind "alt modifier" "+joyaltselector"
+end
+
+begin controller_alt_buttons
+    title "Custom. Alt Buttons"
+    bind "next weapon" "weapnext"
+    bind "previous weapon" "weapprev"
+    bind "inventory" "inven"
+    bind "use item" "invuse"
+    bind "use invuln." "use invulnerability"
+    bind "use rebreath." "use rebreather"
+    bind "use env suit" "use environment suit"
+    bind "use power shld" "use power shield"
+    bind "use quad" "use quad damage"
+end
+
+begin keys
+    title "Key Bindings"
+    bind "attack" +attack
+    bind "next weapon" weapnext
+    bind "previous weapon" weapprev
+    bind "walk forward" +forward
+    bind "backpedal" +back
+    bind "turn left" +left
+    bind "turn right" +right
+    bind "run" +speed
+    bind "step left" +moveleft
+    bind "step right" +moveright
+    bind "sidestep" +strafe
+    bind "look up" +lookup
+    bind "look down" +lookdown
+    bind "center view" centerview
+    bind "mouse look" +mlook
+    bind "keyboard look" +klook
+    bind "up / jump" +moveup
+    bind "down / crouch" +movedown
+    bind "inventory" inven
+    bind "use item" invuse
+    bind "drop item" invdrop
+    bind "prev item" invprev
+    bind "next item" invnext
+    bind "help computer" "cmd help"
+end
+
+begin multiplayer_keys
+    title "Multiplayer Bindings"
+    bind "score" score
+    bind "chat" messagemode
+    bind "team chat" messagemode2
+    bind "wave 1" "wave 1"
+    bind "wave 2" "wave 2"
+    bind "wave 3" "wave 3"
+    bind "wave 4" "wave 4"
+end
+
+begin debug
+    title "Debug Options"
+    toggle "fullbright" r_fullbright
+    toggle "draw entities" r_drawentities
+    toggle "flash blend" r_flashblend
+    range "timescale" timescale 0.1 10
+    action "timedemo" "timedemo 1; demo demo1"
+    toggle "test lights" cl_testlights
+    toggle "test entities" cl_testentities
+    toggle "test particles" cl_testparticles
+    toggle "test blend" cl_testblend
+    values "show mem stats" cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling" cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    toggle "show fps" cl_showfps
+    blank
+    action "reset counters"      "metrics_reset"
+    action "recompute vram"      "vram_recompute"
+end
+
+begin loadgame
+    banner m_banner_load_game
+    loadgame save0
+    blank
+    loadgame save1
+    loadgame save2
+    loadgame save3
+    loadgame save4
+    loadgame save5
+    loadgame save6
+    loadgame save7
+    loadgame save8
+    loadgame save9
+    loadgame save10
+    loadgame save11
+    loadgame save12
+    loadgame save13
+    loadgame save14
+    loadgame save15
+end
+
+begin savegame
+    banner m_banner_save_game
+    savegame save1
+    savegame save2
+    savegame save3
+    savegame save4
+    savegame save5
+    savegame save6
+    savegame save7
+    savegame save8
+    savegame save9
+    savegame save10
+    savegame save11
+    savegame save12
+    savegame save13
+    savegame save14
+    savegame save15
+end
+
+begin addressbook
+    banner m_banner_addressbook
+    field --width 32 --center adr0
+    field --width 32 --center adr1
+    field --width 32 --center adr2
+    field --width 32 --center adr3
+    field --width 32 --center adr4
+    field --width 32 --center adr5
+    field --width 32 --center adr6
+    field --width 32 --center adr7
+    field --width 32 --center adr8
+    field --width 32 --center adr9
+    field --width 32 --center adr10
+    field --width 32 --center adr11
+    field --width 32 --center adr12
+    field --width 32 --center adr13
+    field --width 32 --center adr14
+    field --width 32 --center adr15
+end
+
+begin joinserver
+    banner m_banner_multiplayer
+    action "address book" pushmenu addressbook
+    action "refresh" "refresh"
+end
+
+begin startserver
+    banner m_banner_start_server
+    strings "initial map" _ui_nextserver $$com_maplist
+    values "rules" coop deathmatch cooperative
+    field --integer --width 3 "time limit" timelimit
+    field --integer --width 3 "frag limit" fraglimit
+    field --integer --width 3 "max players" maxclients
+    field --width 16 "host name" hostname
+    blank
+    action --align "begin game!" "forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; map $_ui_nextserver force"
+end

@@ -1,30 +1,40 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_image.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Software Render Texture and Image Memory Manager.
+ * 
+ * Optimizations and Features for PVR/SH-4 Architecture:
+ * - Dynamic Heap Migration: Shifted arbitrary texture allocations from BSS/malloc to Hunk_Alloc and Mem_AllocTagged to eliminate 16MB memory fragmentation.
+ * - Hardware `sw_mipcap` software PicMip downsampling scaling implementation.
+ * - Added ultra-low geometry 1x1 fast-average flattening proxy routine for texture dumps (`mip >= 3`).
+ * - Included memory-aligned 15-bit RGB fast-caching lookups (`d_32768to8table`).
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 
 #include "header/local.h"
 
-#define	MAX_RIMAGES	1024
-static image_t		*r_whitetexture_mip = NULL;
-static image_t		r_images[MAX_RIMAGES];
-static int		numr_images;
-static int		image_max = 0;
+/* image_t management moved to r_image.c */
+static int image_max = 0;
+static void R_InitTextures (void);
+void R_InitImages (void);
 
 
 /*
@@ -32,85 +42,11 @@ static int		image_max = 0;
 R_ImageList_f
 ===============
 */
-void
-R_ImageList_f (void)
-{
-	int		i, used, texels;
-	image_t	*image;
-	qboolean	freeup;
-
-	Com_Printf("------------------\n");
-	texels = 0;
-	used = 0;
-
-	for (i=0, image=r_images ; i<numr_images ; i++, image++)
-	{
-		char *in_use = "";
-
-		if (image->registration_sequence == registration_sequence)
-		{
-			in_use = "*";
-			used++;
-		}
-
-		if (image->registration_sequence <= 0)
-			continue;
-		texels += image->width*image->height;
-		switch (image->type)
-		{
-		case it_skin:
-			Com_Printf("M");
-			break;
-		case it_sprite:
-			Com_Printf("S");
-			break;
-		case it_wall:
-			Com_Printf("W");
-			break;
-		case it_pic:
-			Com_Printf("P");
-			break;
-		default:
-			Com_Printf(" ");
-			break;
-		}
-
-		Com_Printf(" %3i %3i : %s (%dx%d) %s\n",
-			image->asset_width, image->asset_height, image->name,
-			image->width, image->height, in_use);
-	}
-	Com_Printf("Total texel count: %i\n", texels);
-	freeup = R_ImageHasFreeSpace();
-	Com_Printf("Used %d of %d images%s.\n", used, image_max, freeup ? ", has free space" : "");
-}
+/* R_ImageList_f is now provided by r_image.c */
 
 //=======================================================
 
-static image_t *
-R_FindFreeImage (void)
-{
-	image_t		*image;
-	int			i;
-
-	// find a free image_t
-	for (i=0, image=r_images ; i<numr_images ; i++,image++)
-	{
-		if (!image->registration_sequence)
-		{
-			break;
-		}
-	}
-
-	if (i == numr_images)
-	{
-		if (numr_images == MAX_RIMAGES)
-			Com_Error(ERR_DROP, "%s: Max images", __func__);
-		numr_images++;
-	}
-	image = &r_images[i];
-
-	return image;
-}
+/* R_FindFreeImage is now provided by r_image.c or handled via R_FindImage */
 
 static void
 R_ImageShrink(const unsigned char* src, unsigned char *dst, int width, int realwidth, int height, int realheight)
@@ -207,8 +143,6 @@ Get_BestImageSize(const image_t *image, int *req_width, int *req_height)
 	}
 }
 
-static byte *d_16to8table = NULL; // 16 to 8 bit conversion table
-
 void
 R_Convert32To8bit(const unsigned char* pic_in, pixel_t* pic_out, size_t size,
 	qboolean transparent)
@@ -265,17 +199,28 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	image = R_FindFreeImage();
 	if (strlen(name) >= sizeof(image->name))
 		Com_Error(ERR_DROP, "%s: '%s' is too long", __func__, name);
-	strcpy (image->name, name);
+	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->registration_sequence = registration_sequence;
 
 	image->width = width;
 	image->height = height;
+	image->upload_width = width;
+	image->upload_height = height;
 	image->asset_width = realwidth;
 	image->asset_height = realheight;
 	image->type = type;
 
 	full_size = R_GetImageMipsSize(size);
-	image->pixels[0] = malloc(full_size);
+	
+	// Fix: Distinguish between UI (TAG_UI) and Level (TAG_TEXTURE)
+	// This was present in makroncast_old and lost in refactor.
+	/* type == it_pic ? TAG_UI : TAG_TEXTURE */
+	
+	if (type == it_pic)
+		image->pixels[0] = Mem_AllocTagged(full_size, TAG_UI); // Persistent UI
+	else
+		image->pixels[0] = Hunk_Alloc(full_size); // Map Texture (Transient)
+
 	if (!image->pixels[0])
 	{
 		Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
@@ -290,7 +235,7 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	}
 
 	image->transparent = false;
-	memcpy(image->pixels[0], pic, data_size);
+	Mem_Copy(image->pixels[0], pic, data_size);
 
 	if (type != it_wall)
 	{
@@ -318,8 +263,36 @@ R_LoadPic8(const char *name, const byte *pic, int width, int realwidth, int heig
 	return image;
 }
 
-static image_t *
-R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int height, int realheight,
+/*
+ * R_LoadPic
+ * 
+ * Bridge for the unified r_image manager.
+ */
+image_t *R_LoadPicBridge(const char *name, imagetype_t type)
+{
+	image_t *image;
+	char namewe[MAX_QPATH];
+	const char *ext;
+
+	ext = COM_FileExtension(name);
+	Q_strlcpy(namewe, name, sizeof(namewe));
+	if (ext[0])
+	{
+		namewe[ext - name - 1] = 0;
+	}
+
+	/* Use the shared loader from stb.c */
+	image = R_LoadImage(name, namewe, ext, type, r_retexturing->value, (loadimage_t)R_LoadPic);
+	if (!image)
+	{
+		return NULL;
+	}
+
+	image->registration_sequence = registration_sequence;
+	return image;
+}
+
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, int realwidth, int height, int realheight,
 	size_t data_size, imagetype_t type, int bits)
 {
 	if (!realwidth || !realheight)
@@ -339,10 +312,11 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 		image_t	*image = NULL;
 		byte	*pic8;
 
-		pic8 = malloc(data_size);
+		// Use TAG_TEMP for transient conversion buffers
+		pic8 = Mem_AllocTagged(data_size, TAG_TEMP);
 		if (!pic8)
 		{
-			Com_Error(ERR_FATAL, "%s: Can't allocate image.", __func__);
+			Com_Error(ERR_FATAL, "%s: Can't allocate image from temp_island.", __func__);
 			// code never returns after ERR_FATAL
 			return NULL;
 		}
@@ -380,7 +354,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			}
 
 			// resize image
-			pic32 = malloc(uploadwidth * uploadheight * 4);
+			pic32 = Mem_AllocTagged(uploadwidth * uploadheight * 4, TAG_TEMP);
 			if (ResizeSTB(pic, width, height, pic32, uploadwidth, uploadheight))
 			{
 				R_Convert32To8bit(pic32, pic8, uploadwidth * uploadheight, type != it_wall);
@@ -397,7 +371,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 						height, realheight,
 						data_size, type);
 			}
-			free(pic32);
+			Z_Free(pic32);
 		}
 		else
 		{
@@ -407,7 +381,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 				height, realheight,
 				data_size, type);
 		}
-		free(pic8);
+		Z_Free(pic8);
 
 		return image;
 	}
@@ -419,7 +393,7 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 			byte *scaled = NULL;
 			image_t	*image;
 
-			scaled = malloc(width * height * 4);
+			scaled = Mem_AllocTagged(width * height * 4, TAG_TEMP);
 			if (!scaled)
 				return NULL;
 
@@ -431,8 +405,108 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 							width, realwidth,
 							height, realheight,
 							width * height, type);
-			free(scaled);
+			Z_Free(scaled);
 
+			return image;
+		}
+		else if (sw_mipcap && sw_mipcap->value > 0 && type != it_pic && type != it_sprite)
+		{
+			// Implementation of "picmip" for software mode.
+			// We reduce the texture before loading it to save RAM.
+			int mip = (int)sw_mipcap->value;
+
+			int new_width = width >> mip;
+			int new_height = height >> mip;
+			byte *scaled;
+			image_t *image;
+			int x, y;
+
+			// Do not reduce too much
+			if (new_width < 1) new_width = 1;
+			if (new_height < 1) new_height = 1;
+
+			// If reduction results in the same size (e.g. very small texture), load normally
+			if (new_width == width && new_height == height)
+			{
+				return R_LoadPic8(name, pic, width, realwidth, height, realheight, data_size, type);
+			}
+
+			// Com_Printf("Applying mip reduction (level %d) to %s\n", mip, name);
+			/* type == it_pic ? TAG_UI : TAG_TEXTURE */
+
+			if (type == it_pic)
+				scaled = Mem_AllocTagged(new_width * new_height, TAG_UI);
+			else
+				scaled = Hunk_Alloc(new_width * new_height);
+
+			if (!scaled) return NULL;
+
+			// Special Debug Mode: Solid Color (Average)
+			if (mip >= 3)
+			{
+				unsigned int sum_r = 0, sum_g = 0, sum_b = 0;
+				int total_pixels = width * height;
+				int i;
+
+				// Force 1x1
+				new_width = 1;
+				new_height = 1;
+				
+				// Calculate average color
+				// Note: Stride optimization could be used for huge textures, but safety first.
+				for (i = 0; i < total_pixels; i++)
+				{
+					uint32_t color = pal_base[pic[i]];
+					sum_r += (color >> PAL_SHIFT_R) & PAL_COLOR_MASK;
+					sum_g += (color >> PAL_SHIFT_G) & PAL_COLOR_MASK;
+					sum_b += (color >> PAL_SHIFT_B) & PAL_COLOR_MASK;
+				}
+
+				sum_r /= total_pixels;
+				sum_g /= total_pixels;
+				sum_b /= total_pixels;
+
+				// Convert to RGB565 for lookup
+				// R(5) | G(6) | B(5)
+				int r5 = (sum_r >> 3) & 31;
+				int g6 = (sum_g >> 2) & 63;
+				int b5 = (sum_b >> 3) & 31;
+				
+				int c = r5 | (g6 << 5) | (b5 << 11);
+
+				scaled[0] = d_16to8table[c & 0xFFFF];
+			}
+			else
+			{
+				// Downsampling simple (Nearest Neighbor)
+				for (y = 0; y < new_height; y++)
+				{
+					for (x = 0; x < new_width; x++)
+					{
+						scaled[y * new_width + x] = pic[(y << mip) * width + (x << mip)];
+					}
+				}
+			}
+
+			// The treatment of the reduced image is different for skins and map textures.
+			if (type == it_skin)
+			{
+				// For skins, we load the reduced texture (new_width) but inform the
+				// engine of the original asset dimensions (realwidth). The model
+				// renderer will use image->width (the reduced size) to scale UVs.
+				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
+			}
+			else
+			{
+				// For Maps and UIs, we lie about the size to maintain alignment,
+				// or we trust Quake 2 to handle the scaled textcoords (it usually doesn't for World).
+				// BUT in Software Renderer, poly drawing uses pixel coordinates directly from image->width.
+				// If we reduce image->width, the texture repeats or stretches weirdly if untiled.
+				// However, standard Q2 allows picmip. Let's send the reduced dimensions.
+				image = R_LoadPic8(name, scaled, new_width, realwidth, new_height, realheight, new_width * new_height, type);
+			}
+
+			Z_Free(scaled);
 			return image;
 		}
 		else
@@ -446,119 +520,14 @@ R_LoadPic(const char *name, const byte *pic, int width, int realwidth, int heigh
 }
 
 /*
- * Apply color light to texture pixel
- *
- * TODO: -22% fps lost
- */
-pixel_t
-R_ApplyLight(pixel_t pix, const light3_t light)
-{
-	light3_t light_masked;
-	pixel_t i_r, i_g, i_b;
-	byte b_r, b_g, b_b;
-	int i_c;
-
-	light_masked[0] = light[0] & LIGHTMASK;
-	light_masked[1] = light[1] & LIGHTMASK;
-	light_masked[2] = light[2] & LIGHTMASK;
-
-	/* same light or colorlight == 0 */
-	if (light_masked[0] == light_masked[1] && light_masked[0] == light_masked[2])
-		return vid_colormap[pix + light_masked[0]];
-
-	/* get index of color component of each component */
-	i_r = vid_colormap[light_masked[0] + pix];
-	i_g = vid_colormap[light_masked[1] + pix];
-	i_b = vid_colormap[light_masked[2] + pix];
-
-	/* get color component for each component */
-	b_r = d_8to24table[i_r * 4 + 0];
-	b_g = d_8to24table[i_g * 4 + 1];
-	b_b = d_8to24table[i_b * 4 + 2];
-
-	/* convert back to indexed color */
-	b_r = ( b_r >> 3 ) & 31;
-	b_g = ( b_g >> 2 ) & 63;
-	b_b = ( b_b >> 3 ) & 31;
-
-	i_c = b_r | ( b_g << 5 ) | ( b_b << 11 );
-
-	return d_16to8table[i_c & 0xFFFF];
-}
-
-/*
 ===============
 R_FindImage
+
 
 Finds or loads the given image or NULL
 ===============
 */
-image_t	*
-R_FindImage(const char *originname, imagetype_t type)
-{
-	char namewe[256], name[256] = {0};
-	const char* ext;
-	image_t *image;
-	size_t len;
-	int i;
-
-	if (!originname)
-	{
-		return NULL;
-	}
-
-	Q_strlcpy(name, originname, sizeof(name));
-
-	/* just return white image if show lightmap only */
-	if ((type == it_wall || type == it_skin) && r_lightmap->value)
-	{
-		return r_whitetexture_mip;
-	}
-
-	/* fix backslashes */
-	Q_replacebackslash(name);
-
-	ext = COM_FileExtension(name);
-	if (!ext[0])
-	{
-		/* file has no extension */
-		return NULL;
-	}
-
-	/* Remove the extension */
-	len = (ext - name) - 1;
-	if ((len < 1) || (len > sizeof(namewe) - 1))
-	{
-		Com_DPrintf("%s: Bad filename %s\n", __func__, name);
-		return NULL;
-	}
-
-	memcpy(namewe, name, len);
-	namewe[len] = 0;
-
-	// look for it
-	for (i=0, image=r_images ; i<numr_images ; i++,image++)
-	{
-		if (!strcmp(name, image->name))
-		{
-			image->registration_sequence = registration_sequence;
-			return image;
-		}
-	}
-
-	//
-	// load the pic from disk
-	//
-	image = (image_t *)R_LoadImage(name, namewe, ext, type,
-		r_retexturing->value, (loadimage_t)R_LoadPic);
-
-	if (!image && r_validation->value)
-	{
-		Com_Printf("%s: can't load %s\n", __func__, name);
-	}
-
-	return image;
-}
+/* R_FindImage moved to r_image.c */
 
 /*
 ================
@@ -569,7 +538,7 @@ will be freed.
 ================
 */
 void
-R_FreeUnusedImages (void)
+R_RendererFreeUnusedImages (void)
 {
 	int		i;
 	image_t	*image;
@@ -584,37 +553,75 @@ R_FreeUnusedImages (void)
 			continue; // free texture
 		if (image->type == it_pic)
 			continue; // don't free pics
-		// free it
-		free (image->pixels[0]); // the other mip levels just follow
-		memset(image, 0, sizeof(*image));
+		
+		// Z_Free (image->pixels[0]); // No longer needed, island is cleared per map
+		Mem_Zero(image, sizeof(*image));
 	}
 }
 
-qboolean
-R_ImageHasFreeSpace(void)
+void
+R_InitRendererImages (void)
 {
-	int		i, used;
-	image_t	*image;
-
-	used = 0;
-
-	for (i = 0, image = r_images; i < numr_images; i++, image++)
+	size_t r_images_size = sizeof(image_t) * MAX_RIMAGES;
+	
+	if (!r_images)
 	{
-		if (!image->name[0])
-			continue;
-		if (image->registration_sequence == registration_sequence)
+		byte *big_block = Mem_AllocTagged(r_images_size, TAG_RENDERER);
+		if (!big_block)
+			Sys_Error("R_InitRendererImages: Failed to allocate global images block");
+		Mem_Zero(big_block, r_images_size);
+
+		r_images = (image_t *)big_block;
+	}
+	
+	image_max = MAX_RIMAGES;
+	registration_sequence = 1;
+
+	R_InitTextures ();
+}
+
+void
+R_ClearImagesLocal (void)
+{
+	int i, j = 0;
+	
+	if (!r_images)
+		R_InitImages();
+
+	Sys_DebugPrintf("%s: Filtering %d images to keep only PICS.\n", __func__, numr_images);
+	
+	for (i = 0; i < numr_images; i++)
+	{
+		if (r_images[i].type == it_pic)
 		{
-			used ++;
+			if (i != j)
+				Mem_Copy(&r_images[j], &r_images[i], sizeof(image_t));
+			j++;
 		}
 	}
+	
+	numr_images = j;
+	if (numr_images < MAX_RIMAGES)
+		Mem_Zero(&r_images[numr_images], sizeof(image_t) * (MAX_RIMAGES - numr_images));
+		
+	Sys_DebugPrintf("%s: Done. %d PICS preserved.\n", __func__, numr_images);
+}
 
-	if (image_max < used)
+void
+R_FreeAllImages (void)
+{
+	int		i;
+	image_t	*image;
+
+	for (i=0, image=r_images ; i<numr_images ; i++, image++)
 	{
-		image_max = used;
+		if (!image->registration_sequence)
+			continue; // free texture
+		if (image->type == it_pic)
+			continue; // don't free pics
+		
+		Mem_Zero(image, sizeof(*image));
 	}
-
-	// should same size of free slots as currently used
-	return (numr_images + used) < MAX_RIMAGES;
 }
 
 static struct texture_buffer {
@@ -646,10 +653,9 @@ R_InitNoTexture(void)
 			for (x=0 ; x< (16>>m) ; x++)
 			{
 				if (  (y< (8>>m) ) ^ (x< (8>>m) ) )
-
-					*dest++ = d_16to8table[0x0000];
+					*dest++ = Palette_FindBestMatch(0, 0, 0);
 				else
-					*dest++ = d_16to8table[0xFFFF];
+					*dest++ = Palette_FindBestMatch(255, 255, 255);
 			}
 	}
 }
@@ -666,15 +672,10 @@ R_InitWhiteTexture(void)
 	r_whitetexture_mip->pixels[0] = r_whitetexture_buffer.buffer;
 	R_RestoreImagePointers(r_whitetexture_mip, 0);
 
-	memset(r_whitetexture_buffer.buffer, d_16to8table[0xFFFF],
+	Mem_Set(r_whitetexture_buffer.buffer, Palette_FindBestMatch(255, 255, 255),
 		sizeof(r_whitetexture_buffer.buffer));
 }
 
-/*
-==================
-R_InitTextures
-==================
-*/
 static void
 R_InitTextures (void)
 {
@@ -683,48 +684,8 @@ R_InitTextures (void)
 	R_InitWhiteTexture();
 }
 
-/*
-===============
-R_InitImages
-===============
-*/
 void
-R_InitImages (void)
-{
-	unsigned char * table16to8;
-	registration_sequence = 1;
-	image_max = 0;
-
-	d_16to8table = NULL;
-	ri.FS_LoadFile("pics/16to8.dat", (void **)&table16to8);
-
-	if ( !table16to8 )
-	{
-		Com_Error(ERR_FATAL, "%s: Couldn't load pics/16to8.dat", __func__);
-		// code never returns after ERR_FATAL
-		return;
-	}
-
-	d_16to8table = malloc(0x10000);
-	if ( !d_16to8table )
-	{
-		Com_Error(ERR_FATAL, "%s: Couldn't allocate memory for d_16to8table", __func__);
-		// code never returns after ERR_FATAL
-		return;
-	}
-	memcpy(d_16to8table, table16to8, 0x10000);
-	ri.FS_FreeFile((void *)table16to8);
-
-	R_InitTextures ();
-}
-
-/*
-===============
-R_ShutdownImages
-===============
-*/
-void
-R_ShutdownImages (void)
+R_ShutdownRendererImages (void)
 {
 	int	i;
 	image_t	*image;
@@ -736,11 +697,8 @@ R_ShutdownImages (void)
 
 		// free it
 		if (image->pixels[0])
-			free(image->pixels[0]); // the other mip levels just follow
+			Z_Free(image->pixels[0]); // the other mip levels just follow
 
-		memset(image, 0, sizeof(*image));
+		Mem_Zero(image, sizeof(*image));
 	}
-
-	if (d_16to8table)
-		free(d_16to8table);
 }

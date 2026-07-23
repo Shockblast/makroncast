@@ -39,6 +39,9 @@
 #define	PARTICLE_GRAVITY 40
 #define INSTANT_PARTICLE -10000.0
 
+// Number of entries in server addressbook.
+#define NUM_ADDRESSBOOK_ENTRIES 9
+
 #include <math.h>
 #include <string.h>
 #include <stdarg.h>
@@ -49,11 +52,11 @@
 
 #include "../../common/header/common.h"
 
-#include "../curl/header/download.h"
-#include "../sound/header/sound.h"
-#include "../sound/header/vorbis.h"
-#include "../vid/header/ref.h"
-#include "../vid/header/vid.h"
+#include "download.h"
+#include "sound.h"
+#include "vorbis.h"
+#include "ref.h"
+#include "vid.h"
 
 #include "screen.h"
 #include "keyboard.h"
@@ -78,6 +81,8 @@ typedef struct
 	entity_state_t	prev; /* will always be valid, but might just be a copy of current */
 
 	int			serverframe; /* if not current, this ent isn't in the frame */
+
+	int			serverframe_created; /* set any time the client ent is initialized */
 
 	int			trailcount;	 /* for diminishing grenade trails */
 	vec3_t		lerp_origin; /* for trails (variable hz) */
@@ -181,6 +186,14 @@ typedef struct
 	clientinfo_t	baseclientinfo;
 } client_state_t;
 
+typedef struct
+{
+	int			down[2]; /* key nums holding it down */
+	unsigned	downtime; /* msec timestamp */
+	unsigned	msec; /* msec down this frame */
+	int			state;
+} kbutton_t;
+
 extern	client_state_t	cl;
 
 /* the client_static_t structure is persistant through
@@ -261,11 +274,6 @@ typedef struct
 
 extern client_static_t	cls;
 
-/* Evil hack against too many power screen and power
-   shield impact sounds. For example if the player
-   fires his shotgun onto a Brain. */
-extern int num_power_sounds;
-
 /* Even more evil hack against spurious cinematic
    aborts caused by an unspeakable evil hack right
    out of the deeps of hell... Aeh... KeyEvent(). */
@@ -300,6 +308,10 @@ extern	cvar_t	*m_pitch;
 extern	cvar_t	*m_yaw;
 extern	cvar_t	*m_forward;
 extern	cvar_t	*m_side;
+extern	cvar_t	*m_up;
+
+extern kbutton_t in_strafe;
+
 extern	cvar_t	*freelook;
 extern	cvar_t	*cl_lightlevel;
 extern	cvar_t	*cl_paused;
@@ -317,6 +329,18 @@ extern  cvar_t  *cl_r1q2_lightstyle;
 extern  cvar_t  *cl_limitsparksounds;
 extern	cvar_t	*cl_laseralpha;
 extern	cvar_t	*cl_nodownload_list;
+extern	cvar_t	*cl_blendalpha;
+extern	cvar_t	*cl_metrics_mem;
+extern	cvar_t	*cl_metrics_profiling;
+
+extern cvar_t *cl_showfps;
+
+void SCR_DrawMemOverlay(void);
+void SCR_DrawProfilingOverlay(void);
+
+void R_ShutdownImages (void);
+void R_FreeAllImages (void);
+void Mod_FreeAll (void);
 
 typedef struct
 {
@@ -458,15 +482,6 @@ void CL_Snd_Restart_f (void);
 void CL_RequestNextDownload (void);
 void CL_ResetPrecacheCheck (void);	// unused
 
-typedef struct
-{
-	int			down[2]; /* key nums holding it down */
-	unsigned	downtime; /* msec timestamp */
-	unsigned	msec; /* msec down this frame */
-	int			state;
-} kbutton_t;
-
-extern 	kbutton_t 	in_strafe;
 
 void CL_InitInput (void);
 void CL_RefreshCmd(void);
@@ -490,6 +505,8 @@ typedef enum
 
 char *Key_KeynumToString (int keynum);
 char *Key_KeynumToString_Joy (int key);
+int  Key_EnumBindings(int start, char *binding);
+void Key_SetBinding(int keynum, char *binding);
 
 int CL_MaxClients(void);
 void CL_WriteDemoMessage (void);

@@ -1,22 +1,31 @@
 /*
-Copyright (C) 1997-2001 Id Software, Inc.
-
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
+ * Makroncast - sw_bsp.c
+ * 
+ * [Tier 4 Override: Full Module Replacement]
+ * 
+ * Hardware-tuned BSP Traverser and Polygon Clipper for the Dreamcast Software Renderer.
+ * 
+ * Optimizations for PVR and SH-4 Architecture:
+ * - Dynamic allocation of monolithic collision arrays (bverts/bedges) within managed memory tags (Mem_IslandAlloc) substituting static BSS sections.
+ * - SH-4 Floating Point strictness accommodation via adjusted frustum epsilon culling logic (0.1f bounds).
+ * 
+ * Copyright (C) 1997-2001 Id Software, Inc.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 // sw_bsp.c
 
 #include "header/local.h"
@@ -37,8 +46,8 @@ typedef enum {touchessolid, drawnode, nodrawnode} solidstate_t;
 #define MAX_BMODEL_EDGES	1000	// 12K
 
 static int		numbverts, numbedges;
-static mvertex_t	bverts[MAX_BMODEL_VERTS];
-static bedge_t		bedges[MAX_BMODEL_EDGES];
+static mvertex_t	*bverts = NULL;
+static bedge_t		*bedges = NULL;
 
 //===========================================================================
 
@@ -66,73 +75,14 @@ R_RotateBmodel
 void
 R_RotateBmodel(const entity_t *currententity)
 {
-	float	angle, s, c, temp1[3][3], temp2[3][3], temp3[3][3];
-
 	// TODO: should use a look-up table
 	// TODO: should really be stored with the entity instead of being reconstructed
 	// TODO: could cache lazily, stored in the entity
 	// TODO: share work with R_SetUpAliasTransform
 
-	// yaw
-	angle = currententity->angles[YAW];
-	angle = angle * M_PI*2 / 360;
-	s = sin(angle);
-	c = cos(angle);
-
-	temp1[0][0] = c;
-	temp1[0][1] = s;
-	temp1[0][2] = 0;
-	temp1[1][0] = -s;
-	temp1[1][1] = c;
-	temp1[1][2] = 0;
-	temp1[2][0] = 0;
-	temp1[2][1] = 0;
-	temp1[2][2] = 1;
-
-
-	// pitch
-	angle = currententity->angles[PITCH];
-	angle = angle * M_PI*2 / 360;
-	s = sin(angle);
-	c = cos(angle);
-
-	temp2[0][0] = c;
-	temp2[0][1] = 0;
-	temp2[0][2] = -s;
-	temp2[1][0] = 0;
-	temp2[1][1] = 1;
-	temp2[1][2] = 0;
-	temp2[2][0] = s;
-	temp2[2][1] = 0;
-	temp2[2][2] = c;
-
-	R_ConcatRotations (temp2, temp1, temp3);
-
-	// roll
-	angle = currententity->angles[ROLL];
-	angle = angle * M_PI*2 / 360;
-	s = sin(angle);
-	c = cos(angle);
-
-	temp1[0][0] = 1;
-	temp1[0][1] = 0;
-	temp1[0][2] = 0;
-	temp1[1][0] = 0;
-	temp1[1][1] = c;
-	temp1[1][2] = s;
-	temp1[2][0] = 0;
-	temp1[2][1] = -s;
-	temp1[2][2] = c;
-
-	R_ConcatRotations (temp1, temp3, entity_rotation);
-
-	//
-	// rotate modelorg and the transformation matrix
-	//
-	R_EntityRotate (modelorg);
-	R_EntityRotate (vpn);
-	R_EntityRotate (vright);
-	R_EntityRotate (vup);
+	Bridge_CPU_RotateBmodel(currententity->angles,
+	                        modelorg, vpn, vright, vup,
+	                        entity_rotation);
 
 	R_TransformFrustum ();
 }
@@ -172,6 +122,7 @@ R_RecursiveClipBPoly(entity_t *currententity, bedge_t *pedges, mnode_t *pnode, m
 		bedge_t *ptedge;
 
 		pnextedge = pedges->pnext;
+		if (pnextedge) Sys_Prefetch(pnextedge);
 
 		// set the status for the last point as the previous point
 		// FIXME: cache this stuff somehow?
@@ -395,7 +346,12 @@ All in one leaf
 ================
 */
 void
-R_DrawSubmodelPolygons(entity_t *currententity, const model_t *currentmodel, int clipflags, mnode_t *topnode)
+R_DrawSubmodelPolygons(
+	entity_t *currententity,
+	const model_t *currentmodel,
+	int clipflags,
+	mnode_t *topnode
+)
 {
 	int			i;
 	msurface_t	*psurf;
@@ -433,8 +389,13 @@ R_RecursiveWorldNode
 ================
 */
 static void
-R_RecursiveWorldNode (entity_t *currententity, const model_t *currentmodel, mnode_t *node,
-	int clipflags, qboolean insubmodel)
+R_RecursiveWorldNode (
+	entity_t *currententity,
+	const model_t *currentmodel,
+	mnode_t *node,
+	int clipflags,
+	qboolean insubmodel
+)
 {
 	int c;
 	vec3_t acceptpt, rejectpt;
@@ -480,7 +441,7 @@ R_RecursiveWorldNode (entity_t *currententity, const model_t *currentmodel, mnod
 
 			d = DotProduct (rejectpt, view_clipplanes[i].normal);
 			d -= view_clipplanes[i].dist;
-			if (d <= 0)
+			if (d < -0.1f)
 				return;
 			acceptpt[0] = node->minmaxs[pindex[3+0]];
 			acceptpt[1] = node->minmaxs[pindex[3+1]];
@@ -489,7 +450,7 @@ R_RecursiveWorldNode (entity_t *currententity, const model_t *currentmodel, mnod
 			d = DotProduct (acceptpt, view_clipplanes[i].normal);
 			d -= view_clipplanes[i].dist;
 
-			if (d >= 0)
+			if (d >= 0.1f)
 				clipflags &= ~(1<<i);	// node is entirely on screen
 		}
 	}
@@ -550,6 +511,9 @@ R_RecursiveWorldNode (entity_t *currententity, const model_t *currentmodel, mnod
 			side = 1;
 
 		// recurse down the children, front side first
+		if (node->children[side]) Sys_Prefetch(node->children[side]);
+		if (node->children[!side]) Sys_Prefetch(node->children[!side]);
+
 		R_RecursiveWorldNode (currententity, currentmodel, node->children[side], clipflags, insubmodel);
 
 		// draw stuff
@@ -619,4 +583,18 @@ R_RenderWorld (entity_t *currententity)
 	r_pcurrentvertbase = currentmodel->vertexes;
 
 	R_RecursiveWorldNode (currententity, currentmodel, currentmodel->nodes, ALIAS_XY_CLIP_MASK, false);
+}
+
+void
+R_InitBSP(void)
+{
+	Sys_DebugPrintf("R_InitBSP: Allocating bverts/bedges from hunk_island\n");
+	bverts = Mem_IslandAlloc(hunk_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
+	bedges = Mem_IslandAlloc(hunk_island, sizeof(bedge_t) * MAX_BMODEL_EDGES);
+
+	if (!bverts || !bedges)
+		Sys_Error("R_InitBSP: Failed to allocate collision buffers");
+
+	Mem_Zero(bverts, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
+	Mem_Zero(bedges, sizeof(bedge_t) * MAX_BMODEL_EDGES);
 }
