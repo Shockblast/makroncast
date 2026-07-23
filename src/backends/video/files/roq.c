@@ -20,7 +20,7 @@
 #endif
 
 #include "client.h"
-#include "input.h"
+#include "../../../client/input/header/input.h"
 
 extern cvar_t *vid_renderer;
 extern int abort_cinematic;

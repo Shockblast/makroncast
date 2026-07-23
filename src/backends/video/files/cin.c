@@ -18,7 +18,7 @@
 #include <kos.h>
 #endif
 #include "client.h"
-#include "input.h"
+#include "../../../client/input/header/input.h"
 #include "metrics.h"
 #include "ref.h"
 

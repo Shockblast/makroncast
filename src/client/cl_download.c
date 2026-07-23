@@ -436,6 +436,7 @@ CL_RequestNextDownload(void)
 		precache_check = ENV_CNT + 1;
 	}
 
+	memset(cl.model_clip, 0, sizeof(cl.model_clip));
 	CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
 
 	if (map_checksum != (int)strtol(cl.configstrings[CS_MAPCHECKSUM], (char **)NULL, 10))

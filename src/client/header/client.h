@@ -52,11 +52,11 @@
 
 #include "../../common/header/common.h"
 
-#include "download.h"
-#include "sound.h"
-#include "vorbis.h"
-#include "ref.h"
-#include "vid.h"
+#include "../../backends/filesystem/curl/header/download.h"
+#include "../sound/header/sound.h"
+#include "../../backends/sound/deco/vorbis.h"
+#include "../vid/header/ref.h"
+#include "../vid/header/vid.h"
 
 #include "screen.h"
 #include "keyboard.h"

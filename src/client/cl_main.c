@@ -544,6 +544,11 @@ CL_Precache_f(void)
 	{
 		unsigned map_checksum;    /* for detecting cheater maps */
 
+		/* Clear cached clipmodel pointers. CM_LoadMap allocates new
+		   map_cmodels from the hunk island (Hunk_Alloc), which changes
+		   address after Hunk_Clear(). Without this, model_clip entries
+		   from the previous map become dangling pointers. */
+		memset(cl.model_clip, 0, sizeof(cl.model_clip));
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
 		CL_RegisterSounds();
 		CL_PrepRefresh();

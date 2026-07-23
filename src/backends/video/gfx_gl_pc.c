@@ -1,7 +1,7 @@
 #include "../bridge_gfx.h"
 #include "../bridge_video.h"
 #include "../../common/header/common.h"
-#include "../../yquake2/src/client/vid/header/vid.h"
+#include "../../client/vid/header/vid.h"
 #include <SDL2/SDL.h>
 #include <GL/gl.h>
 #include <stdio.h>

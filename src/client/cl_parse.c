@@ -1190,7 +1190,11 @@ CL_ParseConfigString(void)
 
 			if (cl.configstrings[i][0] == '*')
 			{
-				cl.model_clip[i - CS_MODELS] = CM_InlineModel(cl.configstrings[i]);
+				int model_num = (int)strtol(cl.configstrings[i] + 1, NULL, 10);
+				if (model_num > 0 && model_num < CM_NumInlineModels())
+					cl.model_clip[i - CS_MODELS] = CM_InlineModel(cl.configstrings[i]);
+				else
+					cl.model_clip[i - CS_MODELS] = NULL;
 			}
 
 			else
