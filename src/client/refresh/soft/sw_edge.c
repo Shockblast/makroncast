@@ -1,14 +1,4 @@
 /*
- * Makroncast - sw_edge.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Render Active Edge Table (AET) and Span Generation.
- * 
- * Optimizations for PVR and SH-4 Architecture:
- * - Unrolled loops in R_ScanEdges to prevent branch thrashing.
- * - Injected hardware prefetching logic traversing edges arrays during sort/insert blocks.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

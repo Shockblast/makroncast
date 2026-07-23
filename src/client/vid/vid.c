@@ -1,7 +1,6 @@
 /*
  * Makroncast - vid.c
  * 
- * [Tier 4 Override: Full Module Replacement]
  * 
  * Video API layer between the engine and the renderer.
  */

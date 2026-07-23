@@ -1,17 +1,4 @@
 /*
- * Makroncast - sw_scan.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Low-Level Scanline Rasterization and Screen Warping.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - 32-bit Pixel Packing: Aggregates 4 pixels into single `uint32_t` writes to maximize bus bandwidth utilization.
- * - Aggressive Loop Unrolling: 16-pixel per iteration unroll in `D_DrawSpan` with ahead-of-time `pref` instructions.
- * - Hardware Memory Fast-Path: Integrated `Mem_Copy` for 1:1 scale texture mapping (Store Queue eligible).
- * - 16-bit Z-Buffer Logic: Standardized depth processing (`izi >> 8`) for Dreamcast VRAM efficiency.
- * - Damage-Aware Rasterization: Integrated `VID_CheckDamageZBuffer` to bypass redundant scanline processing.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

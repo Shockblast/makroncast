@@ -1,7 +1,6 @@
 /*
  * Makroncast - dds.c
  * 
- * [Tier 4 Override: Full Module Replacement]
  * 
  * DDS texture loader for PC simulation. Parses DDS header and loads
  * DXT1/DXT5 compressed textures via glCompressedTexImage2D(),

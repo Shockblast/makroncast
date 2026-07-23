@@ -1,14 +1,4 @@
 /*
- * Makroncast - sw_alias.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Render Alias Model Setup Logic.
- * 
- * Optimizations for PVR and SH-4 Architecture:
- * - SH-4 Prefetch implementations inside critical vert loops (R_AliasTransformFinalVerts).
- * - Streamlined Memory constraints via native memory tags.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

@@ -1,7 +1,6 @@
 /*
  * Makroncast - cin.c
  * 
- * [Tier 4 Override: Full Module Replacement]
  * 
  * Cinematic playback (.cin) and static image loading (.pcx, .tga).
  * 

@@ -1,16 +1,4 @@
 /*
- * Makroncast - sw_model.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Model loading, BSP resource management and Visibility (PVS) interface.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - Dynamic Resource Migration: Shifted all monolithic BSS model databases to `globals_island` heap to optimize executable footprint and alignment.
- * - Hunk-Precision Loading: Refined lump hunk-size calculations for exact hardware-aligned memory usage during level transitions.
- * - Stability Hardening: Injected strict bounds-checking for Surface and Edge ranges to prevent memory corruption on low-RAM environments.
- * - Standardized Makroncast memory intrinsics (`Mem_Set`, `Mem_Copy`).
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

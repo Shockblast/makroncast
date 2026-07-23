@@ -1,7 +1,6 @@
 /*
  * Makroncast - pvr.c
  * 
- * [Tier 4 Override: Full Module Replacement]
  * 
  * PVR texture loader for Dreamcast. Parses PVRT header and loads
  * VQ-compressed textures directly into PVR VRAM via

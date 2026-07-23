@@ -1,7 +1,6 @@
 /*
  * Makroncast - pvs.c
  *
- * [Tier 4 Override: Full Module Replacement]
  *
  * PVS decompression buffer allocated from StaticPool instead of BSS.
  */

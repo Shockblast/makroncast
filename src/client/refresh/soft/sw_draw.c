@@ -1,16 +1,4 @@
 /*
- * Makroncast - sw_draw.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * 2D Drawing Output, Console Logic and Dithering Overlay Interface.
- * 
- * Optimizations and Feature Set for PVR/SH-4 Architecture:
- * - Unrolled 8-pixel loop Fast-Paths for 1:1 scale text rendering to conquer CPU bottlenecks.
- * - Hardware compliant memory-tag enforcement for internal frame allocations.
- * - Included Background capture mapping and console-style interlaced Dither Overlay.
- * - Added custom Luminance Tint scaling algorithm for native HUD sprites.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

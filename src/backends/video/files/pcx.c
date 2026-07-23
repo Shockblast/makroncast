@@ -1,14 +1,4 @@
 /*
- * Makroncast - pcx.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * PCX file structural parser and decoder.
- * 
- * Optimizations for Dreamcast:
- * - Removed redundant GetPCXPalette (now handled by the Makroncast Palette Interface).
- * - Endian-safe generic routines targeting downstream PVR-ready outputs.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify

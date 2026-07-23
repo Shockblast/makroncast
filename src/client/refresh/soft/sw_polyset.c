@@ -1,16 +1,4 @@
 /*
- * Makroncast - sw_polyset.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Alias Model (MD2) Rasterization and Gouraud Shading Engine.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - Monochrome Lighting Fast-Path: Integrated `monochrome` detection in span loops to bypass expensive RGB light-mapping when possible.
- * - 16-bit Z-Buffer Integration: Shifted depth-testing precision (`lzi >> 8`) to align with hardware VRAM constraints.
- * - Memory Safety (Hunk-Guard): Added `r_outoftriangles` overflow protection to prevent console crashes during high-geometry scenes.
- * - Standardized Composition: Integrated `VID_DamageZBuffer` for accurate dirty-rect tracking.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

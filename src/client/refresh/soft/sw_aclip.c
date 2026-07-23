@@ -1,15 +1,4 @@
 /*
- * Makroncast - sw_aclip.c
- * 
- * [Tier 4 Override: Ported - Pending Adaptation]
- * 
- * Alias Model Clipping Routines.
- * 
- * TODO for Tier 4:
- * - Replace software clipping with SH-4 SIMD (fipr) where possible.
- * - Ensure consistency with optimized Z-buffer precision (SHIFT16XYZ).
- * - Align vertex clipping buffers to 32-byte cache lines.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

@@ -1,16 +1,4 @@
 /*
- * Makroncast - sw_poly.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Polygon Rasterization, Clipping, and Spanlet Engine.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - 16-bit Z-Buffer Safety: Implemented strict clamping (`izi_clamped`) to prevent depth overflows in low-precision environments.
- * - Tier 4 Data Types: Refactored spanlet variables to use `zvalue_t` and `zstep_t` for optimal SH-4 register utilization.
- * - Burst-Memory Integration: Standardized on `Mem_Copy`/`Mem_Move` for hardware-aligned vertex clipping.
- * - Composition Tracking: Integrated `VID_DamageZBuffer` for optimized frame reconstruction.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

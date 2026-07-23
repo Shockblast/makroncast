@@ -1,14 +1,4 @@
 /*
- * Makroncast - sw_bsp.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Hardware-tuned BSP Traverser and Polygon Clipper for the Dreamcast Software Renderer.
- * 
- * Optimizations for PVR and SH-4 Architecture:
- * - Dynamic allocation of monolithic collision arrays (bverts/bedges) within managed memory tags (Mem_IslandAlloc) substituting static BSS sections.
- * - SH-4 Floating Point strictness accommodation via adjusted frustum epsilon culling logic (0.1f bounds).
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

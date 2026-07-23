@@ -1,15 +1,4 @@
 /*
- * Makroncast - sw_sprite.c
- * 
- * [Tier 4 Override: Ported - Pending Adaptation]
- * 
- * Software Sprite Rendering.
- * 
- * TODO for Tier 4:
- * - Implement SH-4 Store Queues for sprite blitting.
- * - Use Hunk Island for transient sprite data.
- * - Optimized 16-bit translucency path for Dreamcast.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

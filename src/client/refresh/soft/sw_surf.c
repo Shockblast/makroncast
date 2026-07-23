@@ -1,17 +1,4 @@
 /*
- * Makroncast - sw_surf.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * BSP Surface Lighting and Cache Management.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - "Fuzzy Grey" Fast-Path: Detects near-monochrome lighting to bypass expensive 15-bit RGB conversion.
- * - SH-4 Prefetching: Explicit `sh4_prefetch` injection to hide memory latency during light-mixing.
- * - Division Eradication: Replaced floating-point scaling with fixed-point shifts for mip-level intensity.
- * - Tier 4 Memory Alignment: Surface cache in hunk, sized per-map, freed on map load.
- * - Hardware Coherency: Aligned memory structures to SH-4 cache lines for Store Queue compatibility.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

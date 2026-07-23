@@ -1,17 +1,4 @@
 /*
- * Makroncast - sw_rast.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * High-Level Rasterization: Clipping, Projection, and Edge Emission.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - SH-4 XMTRX Projection: Bridge_CPU_TransformVector leverages FTRV for 3x ultra-fast vertex transform.
- * - Fast Reciprocal Logic: Replaced FPU divisions with `SafeInvf` (SH-4 hardware-accelerated reciprocal).
- * - Plane Projection Acceleration: TransformVector via Bridge_CPU (FTRV on SH4, software on PC).
- * - Tier 4 Memory Safety: Standardized on `Mem_*` wrappers for consistent data alignment and cache safety.
- * - Skybox Projection: Optimized vertex emission for environmental rendering using local origin-relative math.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

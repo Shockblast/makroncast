@@ -1,34 +1,22 @@
 /*
- * Makroncast - sw_light.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Render Dynamic Lighting Module.
- * 
- * Optimizations for PVR and SH-4 Architecture:
- * - Injected SH-4 Prefetching into BSP transversals to hide latency (RecursiveLightPoint).
- * - Fast floating-point standard library alternatives (fabs bypass).
- * - Implemented direct Frustum Box Culling checks during light population.
- * - Standardized contiguous heap commands onto memory tags API (Mem_Set).
- * 
-Copyright (C) 1997-2001 Id Software, Inc.
+ *Copyright (C) 1997-2001 Id Software, Inc. 
+ *
+ *This program is free software; you can redistribute it and/or
+ *modify it under the terms of the GNU General Public License
+ *as published by the Free Software Foundation; either version 2
+ *of the License, or (at your option) any later version. 
+ *
+ *This program is distributed in the hope that it will be useful,
+ *but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. 
+ *
+ *See the GNU General Public License for more details. 
+ *
+ *You should have received a copy of the GNU General Public License
+ *along with this program; if not, write to the Free Software
+ *Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-
-*/
 // sw_light.c
 
 #include "header/local.h"

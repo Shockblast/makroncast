@@ -1,18 +1,4 @@
 /*
- * Makroncast - sw_main.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Central State & Control for the Dreamcast Software Renderer.
- * 
- * Optimizations for PVR and SH-4 Architecture:
- * - Stripped SDL Context dependencies in favor of raw KOS/PVR hardware logic.
- * - RAM Conservation: Truncated polygon limits (1024 edges / 512 surfaces) for 16MB Main RAM.
- * - Memory Locality: Replaced scattered mallocs with contiguous Hunk Allocator islands.
- * - State Management: Discrete cache flush logic to prevent fragmentation during map changes.
- * - Native Color: Synchronized palette caches for 16-bit PVR RGB565 output.
- * - KOS Stability: Disabled unsafe Cmd_RemoveCommand to prevent memory corruption.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

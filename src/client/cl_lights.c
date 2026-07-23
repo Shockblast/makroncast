@@ -1,13 +1,4 @@
 /*
- * Makroncast - cl_lights.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Client-side lighting implementation for Makroncast.
- * Synchronized with Yamagi Quake II features but optimized for Dreamcast 
- * with Round-Robin Dlight allocation and globals_island memory management.
- */
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify

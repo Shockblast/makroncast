@@ -1,16 +1,4 @@
 /*
- * Makroncast - sw_image.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Render Texture and Image Memory Manager.
- * 
- * Optimizations and Features for PVR/SH-4 Architecture:
- * - Dynamic Heap Migration: Shifted arbitrary texture allocations from BSS/malloc to Hunk_Alloc and Mem_AllocTagged to eliminate 16MB memory fragmentation.
- * - Hardware `sw_mipcap` software PicMip downsampling scaling implementation.
- * - Added ultra-low geometry 1x1 fast-average flattening proxy routine for texture dumps (`mip >= 3`).
- * - Included memory-aligned 15-bit RGB fast-caching lookups (`d_32768to8table`).
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

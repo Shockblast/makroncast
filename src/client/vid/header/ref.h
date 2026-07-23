@@ -1,7 +1,6 @@
 /*
  * Makroncast - ref.h
  * 
- * [Tier 4 Override: Virtual ABI extension]
  * 
  * Based on Yamagi Quake II ref.h with native Dreamcast extensions.
  */

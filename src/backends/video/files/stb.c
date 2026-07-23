@@ -1,14 +1,4 @@
 /*
- * Makroncast - stb.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Primary image loading dispatcher and texture processing utilities.
- * Handles PCX/WAL/M8/M32 formats and includes specialized 
- * pixel-art scaling algorithms for the Dreamcast renderer.
- */
-
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  * Copyright (C) 2015 Daniel Gibson
  *

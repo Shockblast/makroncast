@@ -1,15 +1,4 @@
 /*
- * Makroncast - sw_misc.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * View Setup, Frustum Calculation and Native SH-4 Math Intrinsic wrappers.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - Full implementation of hardware `fipr` (Inner Product) for 3D Vector transformation.
- * - Underwater "Half-Height" Warp optimization to halve rasterization load during FX.
- * - Removed all SDL clock dependencies in favor of native KallistiOS Sys_Milliseconds.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or

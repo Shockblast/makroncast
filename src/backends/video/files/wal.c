@@ -1,13 +1,4 @@
 /*
- * Makroncast - wal.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * WAL/M8/M32 Texture loader optimized for Dreamcast.
- * Updated to support the Makroncast Palette Interface.
- */
-
-/*
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify

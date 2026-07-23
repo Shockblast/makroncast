@@ -1,17 +1,4 @@
 /*
- * Makroncast - sw_part.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Software Particle Engine and Rasterization.
- * 
- * Optimizations for SH-4/Dreamcast Architecture:
- * - SH-4 Hardware Projection: Replaced `DotProduct` with native `fipr` assembly intrinsics for particle transformation.
- * - Cache Latency Hiding: Injected `pref` (prefetch) instructions into pixel loops to mitigate VRAM/Z-Buffer access stalls.
- * - Loop Unrolling: 4-way unrolled opaque particle fill for improved pipeline utilization.
- * - Depth Clamping: Implemented `izi_clamped` logic to prevent 16-bit Z-buffer overflows.
- * - Damage Tracking: Integrated `VID_DamageZBuffer` for optimized buffer clearing/dirty-rect management.
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or
