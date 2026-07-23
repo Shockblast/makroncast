@@ -107,6 +107,7 @@ typedef struct
 
 extern char cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
 extern int num_cl_weaponmodels;
+extern int num_power_sounds;
 
 /* the client_state_t structure is wiped
    completely at every server map change */

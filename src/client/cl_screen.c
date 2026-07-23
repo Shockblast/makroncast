@@ -580,7 +580,6 @@ SCR_DrawConsole(void)
 }
 
 
-}
 
 static void
 SCR_Loading_f(void)
@@ -1429,20 +1428,16 @@ SCR_DrawStats(void)
 
 #define STAT_LAYOUTS 13
 
-}
 
 // ----
 
-}
 
-}
 
 // ----
 /*
  * This is called every frame, and can also be called
  * explicitly to flush text to the screen.
  */
-}
 
 static float
 SCR_ClampScale(float scale)
@@ -1487,7 +1482,6 @@ SCR_GetDefaultScale(void)
 	return i;
 }
 
-}
 
 float
 SCR_GetHUDScale(void)
@@ -1554,8 +1548,6 @@ SCR_GetMenuScale(void)
 	}
 
 	return scale;
-}
-
 }
 
 void
@@ -1712,7 +1704,7 @@ SCR_UpdateScreen(void)
 			{
 				// Draw crosshair in 2D mode. The upstream call in V_RenderView
 				// is suppressed by our SCR_DrawCrosshair no-op override above.
-				Yamagi_SCR_DrawCrosshair();
+				// DrawCrosshair moved to SCR_UpdateScreen
 
 				SCR_DrawStats();
 				SCR_DrawSpeed();
@@ -1908,4 +1900,156 @@ static qboolean SCR_IsValidPointer(const char *s)
 #endif
 	return true;
 }
+
+
+
+
+SCR_DrawCrosshair(void)
+{
+}
+
+SCR_DrawSpeed(void)
+{
+	if (cl_showspeed->value < 1)  //Disabled, do nothing
+		return;
+
+	char spd_str[32];
+	float speed, speedxy;
+	float scale = SCR_GetConsoleScale();
+	int str_len, xPos, yPos = 0;
+
+	GetPlayerSpeed(&speed, &speedxy);
+	snprintf(spd_str, sizeof(spd_str), "%6.2f (%6.2f) QU/s", speed, speedxy);
+	str_len = scale * (strlen(spd_str) * CHAR_SIZE + 2);
+
+	if (cl_showspeed->value == 1) //Draw speed and xy speed at top right
+	{
+		int num_fps_lines = 0;
+		xPos = viddef.width - str_len;
+
+		if (cl_showfps->value == 1)
+			num_fps_lines = 1;
+		else if (cl_showfps->value == 2)
+			num_fps_lines = 3;
+		else if (cl_showfps->value >= 3)
+			num_fps_lines = 6;
+
+		yPos = scale * (num_fps_lines * 10);
+
+		DrawStringScaled(xPos, yPos, spd_str, scale);
+		SCR_AddDirtyPoint(xPos, yPos);
+		SCR_AddDirtyPoint(viddef.width, yPos + scale * 10);
+	}
+
+	else if (cl_showspeed->value > 1) //Draw only xy speed under the crosshair
+	{
+		if (scale != 1)  // Check if low resolution
+		{
+			scale -= 1;
+		}
+
+		snprintf(spd_str, sizeof(spd_str), "%6.2f", speedxy);
+		str_len = scale * (strlen(spd_str) * CHAR_SIZE + 2);
+		yPos = scr_vrect.y + (scr_vrect.height / 2) + (scale * 10);
+		xPos = scr_vrect.x + (scr_vrect.width / 2) - (str_len / 2);
+		
+		DrawStringScaled(xPos, yPos, spd_str, scale);
+		SCR_AddDirtyPoint(xPos, yPos);
+		SCR_AddDirtyPoint(xPos + str_len, yPos);
+	}
+}
+
+SCR_Framecounter(void)
+{
+	long long newtime;
+	static int frame;
+	static int frametimes[60] = {0};
+	static long long oldtime;
+	static char fps_strings[6][64];
+	static int num_lines = 0;
+	static float last_fps_value = -1;
+
+	/* skip statistics without show fps */
+	if (cl_showfps->value < 1)
+	{
+		return;
+	}
+
+	newtime = Sys_Microseconds();
+	if (oldtime > 0)
+	{
+		frametimes[frame] = (int)(newtime - oldtime);
+	}
+	oldtime = newtime;
+	frame = (frame + 1) % 60;
+
+	float scale = SCR_GetConsoleScale();
+	int line_height = scale * 10;
+
+	// Update strings every 30 frames or when cl_showfps changes
+	if (frame % 30 == 0 || cl_showfps->value != last_fps_value)
+	{
+		last_fps_value = cl_showfps->value;
+
+		int avg = 0;
+		int num = 0;
+		int min = 1000000;
+		int max = 0;
+
+		for (int i = 0; i < 60; i++)
+		{
+			if (frametimes[i] > 0)
+			{
+				avg += frametimes[i];
+				if (frametimes[i] < min)
+					min = frametimes[i];
+				if (frametimes[i] > max)
+					max = frametimes[i];
+				num++;
+			}
+		}
+
+		if (num > 0)
+		{
+			float avg_ms = (float)avg / num;
+			float avg_fps = (1000000.0f) / avg_ms;
+			float min_fps = (1000000.0f) / max;
+			float max_fps = (1000000.0f) / min;
+
+			if (cl_showfps->value == 1)
+			{
+				snprintf(fps_strings[0], sizeof(fps_strings[0]), "%3.2ffps", avg_fps);
+				num_lines = 1;
+			}
+			else if (cl_showfps->value == 2)
+			{
+				snprintf(fps_strings[0], sizeof(fps_strings[0]), "Avg: %7.2ffps", avg_fps);
+				snprintf(fps_strings[1], sizeof(fps_strings[1]), "Min: %7.2ffps", min_fps);
+				snprintf(fps_strings[2], sizeof(fps_strings[2]), "Max: %7.2ffps", max_fps);
+				num_lines = 3;
+			}
+			else
+			{
+				snprintf(fps_strings[0], sizeof(fps_strings[0]), "Avg: %7.2ffps", avg_fps);
+				snprintf(fps_strings[1], sizeof(fps_strings[1]), "Min: %7.2ffps", min_fps);
+				snprintf(fps_strings[2], sizeof(fps_strings[2]), "Max: %7.2ffps", max_fps);
+				snprintf(fps_strings[3], sizeof(fps_strings[3]), "Avg: %7.2fms ", avg_ms * 0.001f);
+				snprintf(fps_strings[4], sizeof(fps_strings[4]), "Min: %7.2fms ", min * 0.001f);
+				snprintf(fps_strings[5], sizeof(fps_strings[5]), "Max: %7.2fms ", max * 0.001f);
+				num_lines = 6;
+			}
+		}
+	}
+
+	// Draw lines
+	for (int i = 0; i < num_lines; i++)
+	{
+		int y = i * line_height;
+		int x = viddef.width - scale * (strlen(fps_strings[i]) * CHAR_SIZE);
+		DrawStringScaled(x, y, fps_strings[i], scale);
+		SCR_AddDirtyPoint(x, y);
+		SCR_AddDirtyPoint(viddef.width, y + line_height);
+	}
+}
+
 

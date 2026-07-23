@@ -132,22 +132,22 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/files/cin.o \
 	$(MAKRONCAST_SRC)/backends/video/files/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
-	$(YQUAKE2_SRC)/client/cl_download.o \
-	$(YQUAKE2_SRC)/client/cl_effects.o \
+	$(MAKRONCAST_SRC)/client/cl_download.o \
+	$(MAKRONCAST_SRC)/client/cl_effects.o \
 	$(MAKRONCAST_SRC)/client/cl_entities.o \
-	$(YQUAKE2_SRC)/client/cl_image.o \
+	$(MAKRONCAST_SRC)/client/cl_image.o \
 	$(MAKRONCAST_SRC)/client/cl_input.o \
-	$(YQUAKE2_SRC)/client/cl_inventory.o \
+	$(MAKRONCAST_SRC)/client/cl_inventory.o \
 	$(MAKRONCAST_SRC)/client/cl_keyboard.o \
 	$(MAKRONCAST_SRC)/client/cl_lights.o \
 	$(MAKRONCAST_SRC)/client/cl_main.o \
 	$(MAKRONCAST_SRC)/client/cl_metrics.o \
-	$(YQUAKE2_SRC)/client/cl_network.o \
-	$(YQUAKE2_SRC)/client/cl_parse.o \
+	$(MAKRONCAST_SRC)/client/cl_network.o \
+	$(MAKRONCAST_SRC)/client/cl_parse.o \
 	$(MAKRONCAST_SRC)/client/cl_particles.o \
-	$(YQUAKE2_SRC)/client/cl_prediction.o \
+	$(MAKRONCAST_SRC)/client/cl_prediction.o \
 	$(MAKRONCAST_SRC)/client/cl_screen.o \
-	$(YQUAKE2_SRC)/client/cl_tempentities.o \
+	$(MAKRONCAST_SRC)/client/cl_tempentities.o \
 	$(MAKRONCAST_SRC)/client/cl_view.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
