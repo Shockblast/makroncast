@@ -1759,7 +1759,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	numleafs = 0;
 	numcmodels = 0;
 	numvisibility = 0;
-	box_headnode = 0;
+	box_headnode = -1;  /* -1 = invalid, guards redirect to world node (0) */
 	numentitychars = 0;
 	map_name[0] = 0;
 

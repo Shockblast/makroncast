@@ -1,13 +1,4 @@
 /*
- * Makroncast - frame.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Platform independent initialization, main loop and frame handling.
- * Modified for Dreamcast specific initialization and timing logic.
- * 
- * =======================================================================
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
