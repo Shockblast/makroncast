@@ -8,7 +8,7 @@ int mod_numknown = 0;
 model_t *r_worldmodel = NULL;
 static int mod_max = 0;
 
-YQ2_ALIGNAS_TYPE(int) byte mod_novis[MAX_MAP_LEAFS / 8];
+static byte *mod_novis;
 
 /* Internal loaders implemented in renderers */
 extern void Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen);
@@ -29,7 +29,12 @@ void Mod_Init(void)
 	}
 
 	Mem_Set(mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
-	Mem_Set(mod_novis, 0xff, sizeof(mod_novis));
+
+	if (!mod_novis) {
+		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);
+	}
+
+	Mem_Set(mod_novis, 0xff, MAX_MAP_LEAFS / 8);
 	
 	mod_numknown = 0;
 	mod_max = 0;

@@ -1037,9 +1037,14 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 	trace_trace.fraction = 1;
 	trace_trace.surface = &(nullsurface.c);
 
-	if (!numnodes)  /* map not loaded */
+	if (!numnodes || !map_nodes)  /* map not loaded */
 	{
 		return trace_trace;
+	}
+
+	if (headnode < 0 || headnode >= numnodes + 6)  /* stale box_headnode? */
+	{
+		headnode = 0;
 	}
 
 	trace_contents = brushmask;
@@ -1754,6 +1759,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	numleafs = 0;
 	numcmodels = 0;
 	numvisibility = 0;
+	box_headnode = 0;
 	numentitychars = 0;
 	map_name[0] = 0;
 

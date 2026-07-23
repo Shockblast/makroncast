@@ -52,12 +52,6 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v, dtrivertx_t *ov
 		dtrivertx_t *verts, float *lerp, float move[3],
 		float frontv[3], float backv[3])
 {
-	if (!s_lerped) {
-		s_lerped = Mem_IslandAlloc(globals_island,
-			(size_t)MAX_VERTS * sizeof(vec4_t));
-		memset(s_lerped, 0, (size_t)MAX_VERTS * sizeof(vec4_t));
-	}
-
 	int i;
 
 	if (currententity->flags &
@@ -151,6 +145,11 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
+	if (!s_lerped) {
+		s_lerped = Mem_IslandAlloc(globals_island,
+			(size_t)MAX_VERTS * sizeof(vec4_t));
+		Mem_Set(s_lerped, 0, (size_t)MAX_VERTS * sizeof(vec4_t));
+	}
 	lerp = s_lerped[0];
 
 	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, lerp, move, frontv, backv);
