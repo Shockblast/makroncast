@@ -494,10 +494,13 @@ SV_InitGame(void)
 	svs.gamemode = gamemode;
 	svs.spawncount = randk();
 	svs.clients = Z_TagMalloc(sizeof(client_t) * (int)maxclients->value, TAG_CLIENT);
+
 	if (svs.clients)
 		Bridge_RAM_Zero(svs.clients, sizeof(client_t) * (int)maxclients->value);
+
 	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
 	svs.client_entities = Z_TagMalloc(sizeof(entity_state_t) * svs.num_client_entities, TAG_CLIENT);
+
 	if (svs.client_entities)
 		Bridge_RAM_Zero(svs.client_entities, sizeof(entity_state_t) * svs.num_client_entities);
 
