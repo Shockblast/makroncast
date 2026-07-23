@@ -157,16 +157,16 @@ CLIENT_OBJS_ := \
 
 # Server Jobs
 SERVER_OBJS_ := \
-	$(YQUAKE2_SRC)/server/sv_cmd.o \
-	$(YQUAKE2_SRC)/server/sv_conless.o \
+	$(MAKRONCAST_SRC)/server/sv_cmd.o \
+	$(MAKRONCAST_SRC)/server/sv_conless.o \
 	$(MAKRONCAST_SRC)/server/sv_entities.o \
-	$(YQUAKE2_SRC)/server/sv_game.o \
+	$(MAKRONCAST_SRC)/server/sv_game.o \
 	$(MAKRONCAST_SRC)/server/sv_init.o \
 	$(MAKRONCAST_SRC)/server/sv_main.o \
-	$(YQUAKE2_SRC)/server/sv_save.o \
-	$(YQUAKE2_SRC)/server/sv_send.o \
-	$(YQUAKE2_SRC)/server/sv_user.o \
-	$(YQUAKE2_SRC)/server/sv_world.o
+	$(MAKRONCAST_SRC)/server/sv_save.o \
+	$(MAKRONCAST_SRC)/server/sv_send.o \
+	$(MAKRONCAST_SRC)/server/sv_user.o \
+	$(MAKRONCAST_SRC)/server/sv_world.o
 
 # Sound
 ifeq ($(WITH_SOUND), yes)
