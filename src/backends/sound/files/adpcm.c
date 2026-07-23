@@ -1,8 +1,6 @@
 /*
  * Makroncast - adpcm.c
  * 
- * [Tier 4 Override: Full Module Replacement]
- * 
  * Native ADPCM loader for Dreamcast.
  */
 

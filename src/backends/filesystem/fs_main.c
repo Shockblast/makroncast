@@ -1,10 +1,4 @@
 /*
- * Makroncast - filesystem.c
- * 
- * [Tier 4 Override: Full Module Replacement]
- * 
- * Filesystem implementation for Makroncast.
- * Customized to handle Dreamcast-specific pathing and I/O constraints.
  * 
  * =======================================================================
  * 

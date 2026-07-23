@@ -1,7 +1,6 @@
 /*
  * Makroncast - arch_pc.h
  * 
- * [Tier 3 Override: PC Emulation Layer]
  * 
  * This file provides PC/Linux specific fallbacks for the architecture bridge.
  */

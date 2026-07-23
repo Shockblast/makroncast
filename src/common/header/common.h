@@ -1,13 +1,4 @@
 /*
- * Makroncast - common.h
- * 
- * [Tier 1 Override: Global Configuration]
- * 
- * Primary game API and shared prototypes.
- * Forced-included globally to establish Dreamcast system definitions.
- * 
- * =======================================================================
- * 
  * Copyright (C) 1997-2001 Id Software, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
@@ -25,6 +16,14 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
+ *
+ * =======================================================================
+ *
+ * Prototypes witch are shared between the client, the server and the
+ * game. This is the main game API, changes here will most likely
+ * requiere changes to the game ddl.
+ *
+ * =======================================================================
  */
 
 #ifndef CO_COMMON_H
@@ -36,7 +35,7 @@
 #include "metrics.h"
 #include "zone.h"
 
-#define YQ2VERSION "8.70"
+#define YQ2VERSION "0.1"
 #define BASEDIRNAME "baseq2"
 
 #ifndef BUILD_DATE
