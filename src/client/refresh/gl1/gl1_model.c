@@ -490,7 +490,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
 		dot = strrchr(lightpath, '.');
 		if (dot) {
-			memcpy(dot, ".light", 7);
+			CPU_Memcpy32(dot, ".light", 7);
 			lsize = ri.FS_LoadFile(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
@@ -498,7 +498,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 				   in the tagged hunk pool, never in untagged Z_Malloc.
 				   The hunk is auto-cleared on map change. */
 				mod->lightdata = Hunk_Alloc(lsize);
-				memcpy(mod->lightdata, lbuf, lsize);
+				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
 				mod->lightdata_filelen = lsize;
 				ri.FS_FreeFile(lbuf);
 			}

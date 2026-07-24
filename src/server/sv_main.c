@@ -738,7 +738,7 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 
 	StringList_Free(&sv.configstrings_overflow);
 	SV_ClearBaselines();
-	memset(&sv, 0, sizeof(sv));
+	CPU_Memset(&sv, 0, sizeof(sv));
 	Com_SetServerState(sv.state);
 
 	/* free server static data */
@@ -761,5 +761,5 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		Mem_ClearIsland(hunk_island);
 	}
 
-	memset(&svs, 0, sizeof(svs));
+	CPU_Memset(&svs, 0, sizeof(svs));
 }

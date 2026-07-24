@@ -162,7 +162,7 @@ int HID_TranslateKey(unsigned int keysym)
 
 void HID_Read(input_state_t *state)
 {
-	memcpy(state, &current_state, sizeof(input_state_t));
+	CPU_Memcpy32(state, &current_state, sizeof(input_state_t));
 }
 
 void HID_UpdateCommon(void)

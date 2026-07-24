@@ -181,7 +181,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		/* clean image alpha */
-		memset(pix, 255, full_size);
+		CPU_Memset(pix, 255, full_size);
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
 		line = malloc(linesize);
@@ -220,7 +220,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 				return;
 			}
 
-			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
+			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
 		line = malloc(bytes_per_line * pcx->color_planes);
@@ -267,7 +267,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 			if (len > 768)
 			{
-				memcpy(*palette, (byte *)pcx + len - 768, 768);
+				CPU_Memcpy32(*palette, (byte *)pcx + len - 768, 768);
 
 				if ((((byte *)pcx)[len - 769] != 0x0C))
 				{
@@ -294,7 +294,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 				data, (byte *)pcx + len,
 				bytes_per_line, &image_issues);
 			/* copy only visible part */
-			memcpy(pix, line, pcx_width + 1);
+			CPU_Memcpy32(pix, line, pcx_width + 1);
 		}
 		free(line);
 	}
@@ -316,7 +316,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 				return;
 			}
 
-			memcpy(*palette, pcx->palette, sizeof(pcx->palette));
+			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
 		line = malloc(bytes_per_line);

@@ -116,8 +116,8 @@ Scrap_Init(void)
 		scrap_allocated = Mem_IslandAlloc(globals_island,
 			(size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
 	}
-	memset(scrap_texels, 255, (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
-	memset(scrap_allocated, 0, (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
+	CPU_Memset(scrap_texels, 255, (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
+	CPU_Memset(scrap_allocated, 0, (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
 	scrap_dirty = true;
 }
 

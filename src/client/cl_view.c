@@ -186,7 +186,7 @@ V_TestEntities(void)
 	entity_t *ent;
 
 	r_numentities = 32;
-	memset(r_entities, 0, sizeof(r_entities));
+	CPU_Memset(r_entities, 0, sizeof(r_entities));
 
 	for (i = 0; i < r_numentities; i++)
 	{
@@ -215,7 +215,7 @@ V_TestLights(void)
 	int i;
 
 	r_numdlights = 32;
-	memset(r_dlights, 0, sizeof(r_dlights));
+	CPU_Memset(r_dlights, 0, sizeof(r_dlights));
 
 	for (i = 0; i < r_numdlights; i++)
 	{
@@ -664,7 +664,7 @@ V_Init(void)
 	if (!r_particles) {
 		r_particles = Mem_IslandAlloc(globals_island,
 			MAX_PARTICLES * sizeof(particle_t));
-		memset(r_particles, 0,
+		CPU_Memset(r_particles, 0,
 			MAX_PARTICLES * sizeof(particle_t));
 	}
 }

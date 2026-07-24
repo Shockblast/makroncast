@@ -910,7 +910,8 @@ R_SetGL2D(void)
 /*
  * R_DrawBlobShadowQuad
  *
- * Callback for R_DrawBlobShadows: draws the blob shadow MD2 model.
+ * Callback for R_DrawBlobShadows: draws the blob shadow MD2 model
+ * oriented to the surface normal (same technique as crosshair_3d).
  */
 static void
 R_DrawBlobShadowQuad(const blobshadow_t *shadow)
@@ -925,33 +926,23 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 			Com_Printf("[BLOB] R_RegisterModel returned NULL\n");
 			return;
 		}
-		if (blob_shadow_model->skins[0])
-			Com_Printf("[BLOB] MD2 loaded: skin='%s'\n",
-				blob_shadow_model->skins[0]->name);
-		else
-			Com_Printf("[BLOB] MD2 loaded (no skin)\n");
 	}
 	if (!blob_shadow_model->extradata || blob_shadow_model->type != mod_alias)
 		return;
 
-	memset(&ent, 0, sizeof(ent));
+	CPU_Memset(&ent, 0, sizeof(ent));
 	ent.model = blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;
 	ent.alpha = shadow->alpha;
-	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
+	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW | RF_DEPTHHACK;
 	ent.frame = 0;
 	ent.oldframe = 0;
 	ent.backlerp = 0;
 
-	/* Scale: MD2 base is 2x2, radius is desired half-size */
-	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
-	glScalef(shadow->radius, shadow->radius, 1.0f);
+	AngleVectors2(shadow->normal, ent.angles);
 
 	R_DrawAliasModel(&ent, blob_shadow_model);
-
-	glPopMatrix();
 }
 
 static void

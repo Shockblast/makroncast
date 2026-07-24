@@ -79,13 +79,13 @@ Cbuf_Init(void)
 {
 	if (!cmd_text.data) {
 		cmd_text.data = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
-		memset(cmd_text.data, 0, CMD_BUF_SIZE);
+		CPU_Memset(cmd_text.data, 0, CMD_BUF_SIZE);
 		cmd_text.maxsize = CMD_BUF_SIZE;
 		cmd_text.cursize = 0;
 	}
 	if (!defer_text_buf) {
 		defer_text_buf = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
-		memset(defer_text_buf, 0, CMD_BUF_SIZE);
+		CPU_Memset(defer_text_buf, 0, CMD_BUF_SIZE);
 	}
 	defer_text_buf[0] = 0;
 }
@@ -125,7 +125,7 @@ Cbuf_InsertText(char *text)
 	if (templen)
 	{
 		temp = Z_Malloc(templen);
-		memcpy(temp, cmd_text.data, templen);
+		CPU_Memcpy32(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
 	else
@@ -147,7 +147,7 @@ Cbuf_InsertText(char *text)
 void
 Cbuf_CopyToDefer(void)
 {
-	memcpy(defer_text_buf, cmd_text.data, cmd_text.cursize);
+	CPU_Memcpy32(defer_text_buf, cmd_text.data, cmd_text.cursize);
 	defer_text_buf[cmd_text.cursize] = 0;
 	cmd_text.cursize = 0;
 }
@@ -226,12 +226,12 @@ Cbuf_Execute(void)
 
 		if (i > sizeof(line) - 1)
 		{
-			memcpy(line, text, sizeof(line) - 1);
+			CPU_Memcpy32(line, text, sizeof(line) - 1);
 			line[sizeof(line) - 1] = 0;
 		}
 		else
 		{
-			memcpy(line, text, i);
+			CPU_Memcpy32(line, text, i);
 			line[i] = 0;
 		}
 
@@ -246,7 +246,7 @@ Cbuf_Execute(void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			memmove(text, text + i, cmd_text.cursize);
+			CPU_Memmove(text, text + i, cmd_text.cursize);
 		}
 
 		/* execute the command line */
@@ -398,7 +398,7 @@ Cmd_Exec_f(void)
 	/* the file doesn't have a trailing 0, so we need to copy it off */
 	/* we also add a newline */
 	f2 = Z_Malloc(len + 2);
-	memcpy(f2, f, len);
+	CPU_Memcpy32(f2, f, len);
 	f2[len] = '\n'; // make sure last line has a newline
 	f2[len+1] = '\0';
 
@@ -602,8 +602,8 @@ Cmd_MacroExpandString(char *text)
 			return NULL;
 		}
 
-		memcpy(temporary, scan, i);
-		memcpy(temporary + i, token, j);
+		CPU_Memcpy32(temporary, scan, i);
+		CPU_Memcpy32(temporary + i, token, j);
 		strcpy(temporary + i + j, start);
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));
@@ -860,7 +860,7 @@ Cmd_CompleteCommand(const char *partial)
 		return NULL;
 	}
 
-	memset(pmatch, 0, i * sizeof(char *));
+	CPU_Memset(pmatch, 0, i * sizeof(char *));
 
 	i = 0;
 
@@ -963,7 +963,7 @@ Cmd_CompleteMapCommand(const char *partial)
 
 		len = strlen(partial);
 		nbMatches = 0;
-		memset(retval, 0, sizeof(retval));
+		CPU_Memset(retval, 0, sizeof(retval));
 
 		pmatch = malloc(nMaps * sizeof(char*));
 		YQ2_COM_CHECK_OOM(pmatch, "malloc()", nMaps * sizeof(char*))

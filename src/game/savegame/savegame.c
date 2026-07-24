@@ -388,7 +388,7 @@ InitGame(void)
 	g_quick_weap = gi.cvar("g_quick_weap", "1", CVAR_ARCHIVE);
 	g_swap_speed = gi.cvar("g_swap_speed", "1", CVAR_ARCHIVE);
 
-	memset(&game, 0, sizeof(game));
+	CPU_Memset(&game, 0, sizeof(game));
 
 	InitItems();
 
@@ -977,7 +977,7 @@ WriteSaveHeader(FILE *f)
 {
 	savegameHeader_t sv;
 
-	memset(&sv, 0, sizeof(sv));
+	CPU_Memset(&sv, 0, sizeof(sv));
 
 	Q_strlcpy(sv.ver, SAVEGAMEVER, sizeof(sv.ver) - 1);
 	Q_strlcpy(sv.game, GAMEVERSION, sizeof(sv.game) - 1);
@@ -1334,7 +1334,7 @@ ReadLevel(const char *filename)
 	gi.FreeTags(TAG_LEVEL);
 
 	/* wipe all the entities */
-	memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
+	CPU_Memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
 	globals.num_edicts = maxclients->value + 1;
 
 	/* check edict size */
@@ -1385,7 +1385,7 @@ ReadLevel(const char *filename)
 		}
 
 		/* let the server rebuild world links for this ent */
-		memset(&ent->area, 0, sizeof(ent->area));
+		CPU_Memset(&ent->area, 0, sizeof(ent->area));
 		gi.linkentity(ent);
 	}
 

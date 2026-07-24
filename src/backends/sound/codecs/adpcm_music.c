@@ -62,7 +62,7 @@ adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
 	adpcm_stream_t *s = (adpcm_stream_t *)Z_TagMalloc(sizeof(*s), TAG_SOUND);
 	if (!s) return NULL;
 
-	memset(s, 0, sizeof(*s));
+	CPU_Memset(s, 0, sizeof(*s));
 	s->channels = channels;
 	s->rate = rate;
 	s->history[0] = 0;
@@ -148,7 +148,7 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 	else
 	{
 		int copy = (dec_count < max_samples) ? dec_count : max_samples;
-		memcpy(pcm, dec, copy * sizeof(short));
+		CPU_Memcpy32(pcm, dec, copy * sizeof(short));
 		return copy;
 	}
 }
@@ -167,6 +167,6 @@ void ADPCM_Music_Close(adpcm_stream_t *s)
 {
 	if (!s) return;
 	if (s->file) fclose(s->file);
-	memset(s, 0, sizeof(*s));
+	CPU_Memset(s, 0, sizeof(*s));
 	Z_Free(s);
 }

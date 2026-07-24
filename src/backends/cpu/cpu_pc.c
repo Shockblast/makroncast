@@ -32,11 +32,16 @@ void CPU_SetupFPU(void)
 }
 
 /*
- * CPU_Memcpy32 (Standard memcpy on PC)
+ * CPU_Memcpy32 (Standard CPU_Memcpy32 on PC)
  */
 void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 {
-	return memcpy(dst, src, bytes);
+	return CPU_Memcpy32(dst, src, bytes);
+}
+
+void* CPU_Memmove(void *dest, const void *src, size_t count)
+{
+	return CPU_Memmove(dest, src, count);
 }
 
 /*
@@ -52,7 +57,7 @@ void CPU_FlushCache(void *addr, size_t size)
  */
 void CPU_Memset(void* dest, int value, size_t count)
 {
-	memset(dest, value, count);
+	CPU_Memset(dest, value, count);
 }
 
 void CPU_Memset32(void* dest, uint32_t value, size_t count)
@@ -72,16 +77,17 @@ void CPU_Memset16(void* dest, uint16_t value, size_t count)
 /*
  * CPU_ConcatTransforms
  */
-void CPU_ConcatTransforms(const float in1[3][4],
-                                  const float in2[3][4],
-                                  float out[3][4])
-{
+void CPU_ConcatTransforms(
+					const float in1[3][4],
+					const float in2[3][4],
+					float out[3][4]
+) {
 	for (int i = 0; i < 3; i++)
 		for (int j = 0; j < 4; j++)
 		{
 			out[i][j] = in1[i][0] * in2[0][j] +
-			            in1[i][1] * in2[1][j] +
-			            in1[i][2] * in2[2][j];
+						in1[i][1] * in2[1][j] +
+						in1[i][2] * in2[2][j];
 		}
 }
 
@@ -100,17 +106,17 @@ void CPU_LoadAliasTransform(const float aliastransform[3][4])
 void CPU_TransformAliasVertex(const float vert[3], float out[3])
 {
 	out[0] = vert[0]*saved_aliastransform[0][0] +
-	         vert[1]*saved_aliastransform[0][1] +
-	         vert[2]*saved_aliastransform[0][2] +
-	         saved_aliastransform[0][3];
+			 vert[1]*saved_aliastransform[0][1] +
+			 vert[2]*saved_aliastransform[0][2] +
+			 saved_aliastransform[0][3];
 	out[1] = vert[0]*saved_aliastransform[1][0] +
-	         vert[1]*saved_aliastransform[1][1] +
-	         vert[2]*saved_aliastransform[1][2] +
-	         saved_aliastransform[1][3];
+			 vert[1]*saved_aliastransform[1][1] +
+			 vert[2]*saved_aliastransform[1][2] +
+			 saved_aliastransform[1][3];
 	out[2] = vert[0]*saved_aliastransform[2][0] +
-	         vert[1]*saved_aliastransform[2][1] +
-	         vert[2]*saved_aliastransform[2][2] +
-	         saved_aliastransform[2][3];
+			 vert[1]*saved_aliastransform[2][1] +
+			 vert[2]*saved_aliastransform[2][2] +
+			 saved_aliastransform[2][3];
 }
 
 /*
@@ -118,10 +124,11 @@ void CPU_TransformAliasVertex(const float vert[3], float out[3])
  */
 static float s_vright[3], s_vup[3], s_vpn[3];
 
-void CPU_LoadViewBasis(const float vright[3],
-                               const float vup[3],
-                               const float vpn[3])
-{
+void CPU_LoadViewBasis(
+					const float vright[3],
+					const float vup[3],
+					const float vpn[3]
+) {
 	for (int i = 0; i < 3; i++) {
 		s_vright[i] = vright[i];
 		s_vup[i]    = vup[i];
@@ -139,13 +146,14 @@ void CPU_TransformVector(const float in[3], float out[3])
 /*
  * CPU_RotateBmodel (PC fallback)
  */
-void CPU_RotateBmodel(const float angles[3],
-                              float modelorg[3],
-                              float vpn[3],
-                              float vright[3],
-                              float vup[3],
-                              float entity_rotation[3][3])
-{
+void CPU_RotateBmodel(
+				const float angles[3],
+				float modelorg[3],
+				float vpn[3],
+				float vright[3],
+				float vup[3],
+				float entity_rotation[3][3]
+) {
 	float sy = sinf(angles[1] * (M_PI*2/360));
 	float cy = cosf(angles[1] * (M_PI*2/360));
 	float sp = sinf(angles[0] * (M_PI*2/360));
@@ -213,13 +221,14 @@ static void pc_AngleVectors(const float angles[3], float forward[3], float right
 	up[2] = cr*cp;
 }
 
-void CPU_BuildAliasTransform(const float angles[3],
-                                     const float origin[3],
-                                     const float r_origin[3],
-                                     const float oldorigin[3],
-                                     float aliasworldtransform[3][4],
-                                     float aliasoldworldtransform[3][4])
-{
+void CPU_BuildAliasTransform(
+						const float angles[3],
+						const float origin[3],
+						const float r_origin[3],
+						const float oldorigin[3],
+						float aliasworldtransform[3][4],
+						float aliasoldworldtransform[3][4]
+) {
 	float forward[3], right[3], up[3];
 	int i;
 

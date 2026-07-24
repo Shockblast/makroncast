@@ -12,7 +12,7 @@
 
 // Makroncast / Yamagi compatibility layer
 #define UI_Malloc(s) Z_TagMalloc(s, TAG_UI)
-// #define UI_Mallocz(s) Z_TagMalloc(s, TAG_GAME); memset(s, 0, sizeof(*s)) // INVALID MACRO
+// #define UI_Mallocz(s) Z_TagMalloc(s, TAG_GAME); CPU_Memset(s, 0, sizeof(*s)) // INVALID MACRO
 static inline void *UI_Mallocz(size_t size) {
 	void *ptr = Z_TagMalloc(size, TAG_UI);
 	if (ptr) Mem_Set(ptr, 0, size);

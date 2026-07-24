@@ -620,7 +620,7 @@ G_CheckChaseStats(const edict_t *ent)
 			continue;
 		}
 
-		memcpy(cl->ps.stats, ent->client->ps.stats, sizeof(cl->ps.stats));
+		CPU_Memcpy32(cl->ps.stats, ent->client->ps.stats, sizeof(cl->ps.stats));
 		G_SetSpectatorStats(g_edicts + i);
 	}
 }

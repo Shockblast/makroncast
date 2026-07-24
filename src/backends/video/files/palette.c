@@ -230,7 +230,7 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 
 	Palette_BuildRGBA();
 	if (!pal_custom_active) {
-		memcpy(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
+		CPU_Memcpy32(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
 	}
 	Palette_Sync16();
 }
@@ -277,7 +277,7 @@ void Palette_SetCurrent(const byte *pal, int step)
  */
 void Palette_RestoreStandard(void)
 {
-	memcpy(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
+	CPU_Memcpy32(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
 	
 	/* Synchronize 16-bit LUTs */
 	Palette_Sync16();

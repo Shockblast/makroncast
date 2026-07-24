@@ -30,7 +30,7 @@ static void DirForPath(const char *in, char *out, size_t outsize)
 		size_t len = (size_t)(sep - in + 1);
 		if (len >= outsize)
 			len = outsize - 1;
-		memcpy(out, in, len);
+		CPU_Memcpy32(out, in, len);
 		out[len] = '\0';
 	}
 	else
@@ -96,7 +96,7 @@ void R_InitAtlas(const char *def_path)
 		if (len > sizeof(line) - 1)
 			len = sizeof(line) - 1;
 
-		memcpy(line, data_p, len);
+		CPU_Memcpy32(line, data_p, len);
 		line[len] = '\0';
 
 		if (len > 0 && line[len - 1] == '\r')

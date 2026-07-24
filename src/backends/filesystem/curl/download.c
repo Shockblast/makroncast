@@ -115,7 +115,7 @@ static size_t CL_HTTP_Recv(void *ptr, size_t size, size_t nmemb, void *stream)
 		dl->tempBuffer = tempBuffer;
 	}
 
-	memcpy (dl->tempBuffer + dl->position, ptr, bytes);
+	CPU_Memcpy32 (dl->tempBuffer + dl->position, ptr, bytes);
 	dl->position += bytes;
 	dl->tempBuffer[dl->position] = 0;
 
@@ -185,7 +185,7 @@ static void CL_EscapeHTTPPath(const char *filePath, char *escaped)
 
 	while ((p = strstr (p, "./")))
 	{
-		memmove (p, p+2, len - (p - escaped) - 1);
+		CPU_Memmove (p, p+2, len - (p - escaped) - 1);
 		len -= 2;
 	}
 }
@@ -1018,7 +1018,7 @@ void CL_SetHTTPServer (const char *URL)
 		last = NULL;
 	}
 
-	memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
+	CPU_Memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
 
 	// Cleanup internal state.
 	abortDownloads = HTTPDL_ABORT_NONE;

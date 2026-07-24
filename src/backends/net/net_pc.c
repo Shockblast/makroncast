@@ -70,7 +70,7 @@ NetadrToSockadr(netadr_t *a, struct sockaddr_storage *s)
 {
 	struct sockaddr_in6 *s6;
 
-	memset(s, 0, sizeof(*s));
+	CPU_Memset(s, 0, sizeof(*s));
 
 	switch (a->type)
 	{
@@ -116,7 +116,7 @@ NetadrToSockadr(netadr_t *a, struct sockaddr_storage *s)
 				s->ss_len = sizeof(struct sockaddr_in);
 #endif
 				s->ss_family = AF_INET;
-				memcpy(&((struct sockaddr_in *)s)->sin_addr,
+				CPU_Memcpy32(&((struct sockaddr_in *)s)->sin_addr,
 						&((struct in6_addr *)a->ip)->s6_addr[12],
 						sizeof(struct in_addr));
 				((struct sockaddr_in *)s)->sin_port = a->port;
@@ -126,7 +126,7 @@ NetadrToSockadr(netadr_t *a, struct sockaddr_storage *s)
 				s6 = (struct sockaddr_in6 *)s;
 
 				s6->sin6_family = AF_INET6;
-				memcpy(&s6->sin6_addr, a->ip, sizeof(s6->sin6_addr));
+				CPU_Memcpy32(&s6->sin6_addr, a->ip, sizeof(s6->sin6_addr));
 				s6->sin6_port = a->port;
 #ifdef SIN6_LEN
 				s6->sin6_len = sizeof(struct sockaddr_in6);
@@ -163,14 +163,14 @@ SockadrToNetadr(struct sockaddr_storage *s, netadr_t *a)
 
 		if (IN6_IS_ADDR_V4MAPPED((struct in6_addr *)&s6->sin6_addr))
 		{
-			memcpy(a->ip, (struct in_addr *)&s6->sin6_addr.s6_addr[12],
+			CPU_Memcpy32(a->ip, (struct in_addr *)&s6->sin6_addr.s6_addr[12],
 					sizeof(struct in_addr));
 			a->port = ((struct sockaddr_in *)s)->sin_port;
 			a->type = NA_IP;
 		}
 		else
 		{
-			memcpy(a->ip, &s6->sin6_addr, sizeof(a->ip));
+			CPU_Memcpy32(a->ip, &s6->sin6_addr, sizeof(a->ip));
 			a->port = s6->sin6_port;
 			a->type = NA_IP6;
 			a->scope_id = s6->sin6_scope_id;
@@ -287,7 +287,7 @@ NET_BaseAdrToString(netadr_t a)
 
 		case NA_IP6:
 		case NA_MULTICAST6:
-			memset(&ss, 0, sizeof(ss));
+			CPU_Memset(&ss, 0, sizeof(ss));
 			s6 = (struct sockaddr_in6 *)&ss;
 
 			if (IN6_IS_ADDR_V4MAPPED((struct in6_addr *)a.ip))
@@ -296,7 +296,7 @@ NET_BaseAdrToString(netadr_t a)
 				ss.ss_len = sizeof(struct sockaddr_in);
 #endif
 				ss.ss_family = AF_INET;
-				memcpy(&((struct sockaddr_in *)&ss)->sin_addr,
+				CPU_Memcpy32(&((struct sockaddr_in *)&ss)->sin_addr,
 						&((struct in6_addr *)a.ip)->s6_addr[12],
 						sizeof(struct in_addr));
 			}
@@ -307,7 +307,7 @@ NET_BaseAdrToString(netadr_t a)
 #endif
 				s6->sin6_scope_id = a.scope_id;
 				s6->sin6_family = AF_INET6;
-				memcpy(&s6->sin6_addr, a.ip, sizeof(struct in6_addr));
+				CPU_Memcpy32(&s6->sin6_addr, a.ip, sizeof(struct in6_addr));
 			}
 
 #ifdef SIN6_LEN
@@ -337,7 +337,7 @@ NET_BaseAdrToString(netadr_t a)
 					   server. */
 					Com_sprintf(tmp, sizeof(tmp), "%s%%%d", s,
 							s6->sin6_scope_id);
-					memcpy(s, tmp, sizeof(s));
+					CPU_Memcpy32(s, tmp, sizeof(s));
 				}
 			}
 
@@ -373,7 +373,7 @@ NET_StringToSockaddr(const char *s, struct sockaddr_storage *sadr)
 	struct addrinfo hints;
 	struct addrinfo *resultp;
 
-	memset(&hints, 0, sizeof(hints));
+	CPU_Memset(&hints, 0, sizeof(hints));
 	hints.ai_socktype = SOCK_DGRAM;
 	hints.ai_family = PF_UNSPEC;
 
@@ -419,8 +419,8 @@ NET_StringToSockaddr(const char *s, struct sockaddr_storage *sadr)
 		case AF_INET:
 		case AF_INET6:
 			/* convert to ipv4/ipv6 addr */
-			memset(sadr, 0, sizeof(struct sockaddr_storage));
-			memcpy(sadr, resultp->ai_addr, resultp->ai_addrlen);
+			CPU_Memset(sadr, 0, sizeof(struct sockaddr_storage));
+			CPU_Memcpy32(sadr, resultp->ai_addr, resultp->ai_addrlen);
 			break;
 
 		default:
@@ -440,7 +440,7 @@ NET_StringToAdr(const char *s, netadr_t *a)
 {
 	struct sockaddr_storage sadr;
 
-	memset(a, 0, sizeof(*a));
+	CPU_Memset(a, 0, sizeof(*a));
 
 	if (!strcmp(s, "localhost"))
 	{
@@ -485,7 +485,7 @@ NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message)
 	i = loop->get & (MAX_LOOPBACK - 1);
 	loop->get++;
 
-	memcpy(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
+	CPU_Memcpy32(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
 	net_message->cursize = loop->msgs[i].datalen;
 	*net_from = net_local_adr;
 	return true;
@@ -502,7 +502,7 @@ NET_SendLoopPacket(netsrc_t sock, int length, void *data, netadr_t to)
 	i = loop->send & (MAX_LOOPBACK - 1);
 	loop->send++;
 
-	memcpy(loop->msgs[i].data, data, length);
+	CPU_Memcpy32(loop->msgs[i].data, data, length);
 	loop->msgs[i].datalen = length;
 }
 
@@ -687,7 +687,7 @@ NET_SendPacket(netsrc_t sock, int length, void *data, netadr_t to)
 						multicast_interface);
 				Com_sprintf(mcast_port, sizeof(mcast_port), "%d",
 						ntohs(s6->sin6_port));
-				memset(&hints, 0, sizeof(hints));
+				CPU_Memset(&hints, 0, sizeof(hints));
 				hints.ai_family = AF_INET6;
 				hints.ai_socktype = SOCK_DGRAM;
 				hints.ai_flags = AI_NUMERICHOST;
@@ -702,7 +702,7 @@ NET_SendPacket(netsrc_t sock, int length, void *data, netadr_t to)
 				}
 
 				/* sockaddr_in6 should now have a valid scope_id. */
-				memcpy(s6, res->ai_addr, res->ai_addrlen);
+				CPU_Memcpy32(s6, res->ai_addr, res->ai_addrlen);
 				freeaddrinfo(res);
 			}
 			else
@@ -816,7 +816,7 @@ NET_Socket(char *net_interface, int port, netsrc_t type, int family)
 	struct ipv6_mreq mreq;
 	cvar_t *mcast;
 
-	memset(&hints, 0, sizeof(hints));
+	CPU_Memset(&hints, 0, sizeof(hints));
 	hints.ai_family = family;
 	hints.ai_socktype = SOCK_DGRAM;
 	hints.ai_protocol = IPPROTO_UDP;
@@ -897,7 +897,7 @@ NET_Socket(char *net_interface, int port, netsrc_t type, int family)
 		}
 		else
 		{
-			memcpy(&ss, ai->ai_addr, ai->ai_addrlen);
+			CPU_Memcpy32(&ss, ai->ai_addr, ai->ai_addrlen);
 			break;
 		}
 	}

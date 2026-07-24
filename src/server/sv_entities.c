@@ -159,7 +159,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 
 	if (!from)
 	{
-		memset(&dummy, 0, sizeof(dummy));
+		CPU_Memset(&dummy, 0, sizeof(dummy));
 		ops = &dummy;
 	}
 	else
@@ -388,7 +388,7 @@ SV_FatPVS(vec3_t org)
 
 	if (!fatpvs) {
 		fatpvs = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);
-		memset(fatpvs, 0, MAX_MAP_LEAFS / 8);
+		CPU_Memset(fatpvs, 0, MAX_MAP_LEAFS / 8);
 	}
 
 	for (i = 0; i < 3; i++)
@@ -411,7 +411,7 @@ SV_FatPVS(vec3_t org)
 		leafs[i] = CM_LeafCluster(leafs[i]);
 	}
 
-	memcpy(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
+	CPU_Memcpy32(fatpvs, CM_ClusterPVS(leafs[0]), numInt32s << 2);
 
 	for (i = 1; i < count; i++)
 	{
@@ -569,7 +569,7 @@ SV_RecordDemoMessage(void)
 		return;
 	}
 
-	memset(&nostate, 0, sizeof(nostate));
+	CPU_Memset(&nostate, 0, sizeof(nostate));
 	SZ_Init(&buf, buf_data, sizeof(buf_data));
 
 	MSG_WriteByte(&buf, svc_frame);

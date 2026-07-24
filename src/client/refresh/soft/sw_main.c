@@ -377,15 +377,17 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	if (sw_blob_shadow_model->type != mod_alias)
 		return;
 
-	memset(&ent, 0, sizeof(ent));
+	CPU_Memset(&ent, 0, sizeof(ent));
 	ent.model = sw_blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
-	ent.origin[2] += 4.0f;
+	ent.origin[2] += 0.5f;
 	ent.alpha = shadow->alpha;
-	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
+	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW | RF_DEPTHHACK;
 	ent.frame = 0;
 	ent.oldframe = 0;
 	ent.backlerp = 0;
+
+	AngleVectors2(shadow->normal, ent.angles);
 
 	R_DrawAliasModel(&ent, sw_blob_shadow_model);
 }
@@ -1660,7 +1662,7 @@ RE_BeginFrame(float camera_separation)
 	}
 
 	if (vid_buffer) {
-		memset(vid_buffer, sw_state.black_index, vid_buffer_width * vid_buffer_height * sizeof(pixel_t));
+		CPU_Memset(vid_buffer, sw_state.black_index, vid_buffer_width * vid_buffer_height * sizeof(pixel_t));
 	}
 
 	// No drawing initialization needed here for SDL2

@@ -1541,7 +1541,7 @@ PrecacheItem(const gitem_t *it)
 			return;
 		}
 
-		memcpy(data, start, len);
+		CPU_Memcpy32(data, start, len);
 		data[len] = 0;
 
 		if (*s)
@@ -2698,8 +2698,8 @@ InitItems(void)
 		return;
 	}
 
-	memset(itemlist, 0, sizeof(itemlist));
-	memcpy(itemlist, gameitemlist, sizeof(gameitemlist));
+	CPU_Memset(itemlist, 0, sizeof(itemlist));
+	CPU_Memcpy32(itemlist, gameitemlist, sizeof(gameitemlist));
 }
 
 /*

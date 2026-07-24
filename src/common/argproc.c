@@ -171,7 +171,7 @@ Info_Print(char *s)
 
 		if (l < 20)
 		{
-			memset(o, ' ', 20 - l);
+			CPU_Memset(o, ' ', 20 - l);
 			key[20] = 0;
 		}
 

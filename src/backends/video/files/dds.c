@@ -406,7 +406,7 @@ DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, int *out_height)
 				{
 					int src_idx = (yy * 4 + xx) * 4;
 					int dst_idx = ((by * 4 + yy) * w + (bx * 4 + xx)) * 4;
-					memcpy(rgba + dst_idx, block_rgba + src_idx, 4);
+					CPU_Memcpy32(rgba + dst_idx, block_rgba + src_idx, 4);
 				}
 			}
 		}

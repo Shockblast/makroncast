@@ -267,7 +267,7 @@ CL_PredictMovement(void)
 	}
 
 	/* copy current state to pmove */
-	memset (&pm, 0, sizeof(pm));
+	CPU_Memset (&pm, 0, sizeof(pm));
 	pm.trace = CL_PMTrace;
 	pm.pointcontents = CL_PMpointcontents;
 	pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);

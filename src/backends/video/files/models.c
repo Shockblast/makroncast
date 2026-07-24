@@ -145,13 +145,13 @@ Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
 		poutframe = (daliasframe_t *)((byte *)pheader
 			+ pheader->ofs_frames + i * pheader->framesize);
 
-		memcpy(poutframe->name, pinframe->name, sizeof(poutframe->name));
+		CPU_Memcpy32(poutframe->name, pinframe->name, sizeof(poutframe->name));
 		for (j = 0; j < 3; j++)
 		{
 			poutframe->scale[j] = LittleFloat(pinframe->scale[j]);
 			poutframe->translate[j] = LittleFloat(pinframe->translate[j]);
 		}
-		memcpy(poutframe->verts, pinframe->verts,
+		CPU_Memcpy32(poutframe->verts, pinframe->verts,
 			pheader->num_xyz * sizeof(dtrivertx_t));
 	}
 
@@ -168,7 +168,7 @@ Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
 			__func__, mod_name, poutcmd[pheader->num_glcmds - 1]);
 	}
 
-	memcpy((char *)pheader + pheader->ofs_skins, (char *)pinmodel + pheader->ofs_skins,
+	CPU_Memcpy32((char *)pheader + pheader->ofs_skins, (char *)pinmodel + pheader->ofs_skins,
 		pheader->num_skins * MAX_SKINNAME);
 	for (i = 0; i < pheader->num_skins; i++)
 	{
@@ -241,7 +241,7 @@ Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
 		sprout->frames[i].height = LittleLong(sprin->frames[i].height);
 		sprout->frames[i].origin_x = LittleLong(sprin->frames[i].origin_x);
 		sprout->frames[i].origin_y = LittleLong(sprin->frames[i].origin_y);
-		memcpy(sprout->frames[i].name, sprin->frames[i].name, MAX_SKINNAME);
+		CPU_Memcpy32(sprout->frames[i].name, sprin->frames[i].name, MAX_SKINNAME);
 
 		skins[i] = find_image((char *)sprout->frames[i].name, it_sprite);
 	}
@@ -414,7 +414,7 @@ Mod_LoadVisibility (dvis_t **vis, const byte *mod_base, const lump_t *l)
 
 	out = Hunk_Alloc(l->filelen);
 	*vis = out;
-	memcpy(out, mod_base + l->fileofs, l->filelen);
+	CPU_Memcpy32(out, mod_base + l->fileofs, l->filelen);
 
 	out->numclusters = LittleLong(out->numclusters);
 
@@ -444,8 +444,8 @@ void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	count = l->filelen / sizeof(*in);
 	out = Hunk_Alloc((count + extra) * sizeof(*out));
 
-	// DC: Use memset/memcpy to bypass endian loops
-	memset(out, 0, (count + extra) * sizeof(*out));
+	// DC: Use CPU_Memset/CPU_Memcpy32 to bypass endian loops
+	CPU_Memset(out, 0, (count + extra) * sizeof(*out));
 
 	*vertexes = out;
 	*numvertexes = count;
@@ -475,7 +475,7 @@ Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l)
 
 	size = l->filelen;
 	*lightdata = Hunk_Alloc(size);
-	memcpy(*lightdata, mod_base + l->fileofs, size);
+	CPU_Memcpy32(*lightdata, mod_base + l->fileofs, size);
 }
 
 

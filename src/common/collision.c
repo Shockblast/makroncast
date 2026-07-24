@@ -230,14 +230,14 @@ CM_WriteAreaBits(byte *buffer, int area)
 	if (map_noareas->value)
 	{
 		/* for debugging, send everything */
-		memset(buffer, 255, bytes);
+		CPU_Memset(buffer, 255, bytes);
 	}
 
 	else
 	{
 		int floodnum, i;
 
-		memset(buffer, 0, bytes);
+		CPU_Memset(buffer, 0, bytes);
 
 		floodnum = map_areas[area].floodnum;
 
@@ -1033,7 +1033,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 #endif
 
 	/* fill in a default trace */
-	memset(&trace_trace, 0, sizeof(trace_trace));
+	CPU_Memset(&trace_trace, 0, sizeof(trace_trace));
 	trace_trace.fraction = 1;
 	trace_trace.surface = &(nullsurface.c);
 
@@ -1628,7 +1628,7 @@ CMod_LoadAreaPortals(lump_t *l)
 	map_areaportals = Hunk_Alloc((count ? count : 1) * sizeof(dareaportal_t));
 	numareaportals = count;
 
-	memcpy(map_areaportals, in, sizeof(dareaportal_t) * count);
+	CPU_Memcpy32(map_areaportals, in, sizeof(dareaportal_t) * count);
 }
 
 static void
@@ -1642,7 +1642,7 @@ CMod_LoadVisibility(lump_t *l)
 	}
 
 	map_visibility = Hunk_Alloc(l->filelen);
-	memcpy(map_visibility, cmod_base + l->fileofs, l->filelen);
+	CPU_Memcpy32(map_visibility, cmod_base + l->fileofs, l->filelen);
 
 	map_vis = (dvis_t *)map_visibility;
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
@@ -1672,8 +1672,8 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 				crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
 			}
 
-			memset(namewe, 0, sizeof(namewe));
-			memcpy(namewe, name, nameLen - 4);
+			CPU_Memset(namewe, 0, sizeof(namewe));
+			CPU_Memcpy32(namewe, name, nameLen - 4);
 
 			snprintf(entname, sizeof(entname) -1, "%s@%04x.ent", namewe, crc);
 
@@ -1695,7 +1695,7 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 		{
 			numentitychars = bufLen;
 			map_entitystring = Hunk_Alloc(bufLen + 1);
-			memcpy(map_entitystring, buffer, bufLen);
+			CPU_Memcpy32(map_entitystring, buffer, bufLen);
 			/* jit entity bug - null terminate the entity string! */
 			map_entitystring[bufLen] = 0;
 			FS_FreeFile(buffer);
@@ -1724,7 +1724,7 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 	}
 
 	map_entitystring = Hunk_Alloc(numentitychars + 1);
-	memcpy(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
+	CPU_Memcpy32(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
 	/* jit entity bug - null terminate the entity string! */
 	map_entitystring[numentitychars] = 0;
 }
@@ -1770,7 +1770,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		numareas = 1;
 		*checksum = 0;
 		map_cmodels = Hunk_Alloc(sizeof(cmodel_t));
-		memset(map_cmodels, 0, sizeof(cmodel_t));
+		CPU_Memset(map_cmodels, 0, sizeof(cmodel_t));
 		map_entitystring = Hunk_Alloc(1);
 		map_entitystring[0] = 0;
 		pvsrow = Hunk_Alloc(1);
@@ -1838,7 +1838,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		phsrow = Hunk_Alloc(vis_row_size);
 	}
 	portalopen = Hunk_Alloc(MAX_MAP_AREAPORTALS * sizeof(qboolean));
-	memset(portalopen, 0, MAX_MAP_AREAPORTALS * sizeof(qboolean));
+	CPU_Memset(portalopen, 0, MAX_MAP_AREAPORTALS * sizeof(qboolean));
 	FloodAreaConnections();
 
 	strcpy(map_name, name);
@@ -1970,7 +1970,7 @@ CM_ClusterPVS(int cluster)
 {
 	if (cluster == -1)
 	{
-		memset(pvsrow, 0, (numclusters + 7) >> 3);
+		CPU_Memset(pvsrow, 0, (numclusters + 7) >> 3);
 	}
 	else
 	{
@@ -1986,7 +1986,7 @@ CM_ClusterPHS(int cluster)
 {
 	if (cluster == -1)
 	{
-		memset(phsrow, 0, (numclusters + 7) >> 3);
+		CPU_Memset(phsrow, 0, (numclusters + 7) >> 3);
 	}
 
 	else

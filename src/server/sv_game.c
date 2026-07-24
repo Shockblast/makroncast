@@ -225,7 +225,7 @@ PF_Configstring(int index, const char *val)
 			return;
 		}
 
-		memcpy(cs, val, len + 1);
+		CPU_Memcpy32(cs, val, len + 1);
 	}
 	else
 	{

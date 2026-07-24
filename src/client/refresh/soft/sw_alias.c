@@ -364,7 +364,7 @@ R_AliasSetUpTransform(const entity_t *currententity)
 	}
 
 	// FIXME: can do more efficiently than full concatenation
-	// memcpy( rotationmatrix, t2matrix, sizeof( rotationmatrix ) );
+	// CPU_Memcpy32( rotationmatrix, t2matrix, sizeof( rotationmatrix ) );
 
 	// R_ConcatTransforms (t2matrix, tmatrix, rotationmatrix);
 
@@ -387,7 +387,7 @@ R_AliasSetUpTransform(const entity_t *currententity)
 		viewmatrix[2][3] = 0;
 	}
 
-	// memcpy( aliasworldtransform, rotationmatrix, sizeof( aliastransform ) );
+	// CPU_Memcpy32( aliasworldtransform, rotationmatrix, sizeof( aliastransform ) );
 
 	R_ConcatTransforms (viewmatrix, aliasworldtransform, aliastransform);
 

@@ -113,7 +113,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		{
 			char lite_name[MAX_QPATH];
 			Q_strlcpy(lite_name, mod->name, sizeof(lite_name));
-			memcpy(strrchr(lite_name, '.'), ".md2lite", 9);
+			CPU_Memcpy32(strrchr(lite_name, '.'), ".md2lite", 9);
 			modfilelen = ri.FS_LoadFile(lite_name, (void **)&buf);
 		}
 	}

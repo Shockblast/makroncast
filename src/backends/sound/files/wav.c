@@ -83,7 +83,7 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 	int format;
 	int samples;
 
-	memset(&info, 0, sizeof(info));
+	CPU_Memset(&info, 0, sizeof(info));
 
 	if (!wav)
 	{

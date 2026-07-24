@@ -409,7 +409,7 @@ CL_ClearState(void)
 	Mod_FreeAll();
 
 	/* wipe the entire cl structure */
-	memset(&cl, 0, sizeof(cl));
+	CPU_Memset(&cl, 0, sizeof(cl));
 	CL_ClearEntities();
 
 	SZ_Clear(&cls.netchan.message);
@@ -548,7 +548,7 @@ CL_Precache_f(void)
 		   map_cmodels from the hunk island (Hunk_Alloc), which changes
 		   address after Hunk_Clear(). Without this, model_clip entries
 		   from the previous map become dangling pointers. */
-		memset(cl.model_clip, 0, sizeof(cl.model_clip));
+		CPU_Memset(cl.model_clip, 0, sizeof(cl.model_clip));
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
 		CL_RegisterSounds();
 		CL_PrepRefresh();
@@ -576,7 +576,7 @@ CL_InitLocal(void)
 	if (!cl_parse_entities) {
 		cl_parse_entities = Mem_IslandAlloc(globals_island,
 			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-		memset(cl_parse_entities, 0,
+		CPU_Memset(cl_parse_entities, 0,
 			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
 	}
 

@@ -260,7 +260,7 @@ VID_CheckChanges(void)
 			if (bsp_path[0])
 			{
 				unsigned checksum;
-				memset(cl.model_clip, 0, sizeof(cl.model_clip));
+				CPU_Memset(cl.model_clip, 0, sizeof(cl.model_clip));
 				Mem_ClearIsland(hunk_island);
 				CM_LoadMap(bsp_path, false, &checksum);
 			}

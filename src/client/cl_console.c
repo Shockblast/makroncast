@@ -155,7 +155,7 @@ Con_ToggleChat_f(void)
 void
 Con_Clear_f(void)
 {
-	memset(con.text, ' ', CON_TEXTSIZE);
+	CPU_Memset(con.text, ' ', CON_TEXTSIZE);
 }
 
 /*
@@ -219,7 +219,7 @@ Con_Dump_f(void)
 	for ( ; l <= con.current; l++)
 	{
 		line = con.text + (l % con.totallines) * con.linewidth;
-		memcpy(buffer, line, con.linewidth);
+		CPU_Memcpy32(buffer, line, con.linewidth);
 
 		for (x = con.linewidth - 1; x >= 0; x--)
 		{
@@ -300,7 +300,7 @@ Con_CheckResize(void)
 		width = 38;
 		con.linewidth = width;
 		con.totallines = CON_TEXTSIZE / con.linewidth;
-		memset(con.text, ' ', CON_TEXTSIZE);
+		CPU_Memset(con.text, ' ', CON_TEXTSIZE);
 	}
 	else
 	{
@@ -322,8 +322,8 @@ Con_CheckResize(void)
 			numchars = con.linewidth;
 		}
 
-		memcpy(tbuf, con.text, CON_TEXTSIZE);
-		memset(con.text, ' ', CON_TEXTSIZE);
+		CPU_Memcpy32(tbuf, con.text, CON_TEXTSIZE);
+		CPU_Memset(con.text, ' ', CON_TEXTSIZE);
 
 		for (i = 0; i < numlines; i++)
 		{
@@ -374,7 +374,7 @@ Con_Linefeed(void)
 	}
 
 	con.current++;
-	memset(&con.text[(con.current % con.totallines) * con.linewidth],
+	CPU_Memset(&con.text[(con.current % con.totallines) * con.linewidth],
 			' ', con.linewidth);
 }
 
@@ -754,7 +754,7 @@ Con_DrawConsole(float frac)
 		if (strlen(text) > i)
 		{
 			y = x - i - 11;
-			memcpy(dlbar, text, i);
+			CPU_Memcpy32(dlbar, text, i);
 			dlbar[i] = 0;
 			strcat(dlbar, "...");
 		}

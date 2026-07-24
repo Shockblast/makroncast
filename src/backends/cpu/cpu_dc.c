@@ -34,8 +34,15 @@ void CPU_SetupFPU(void)
  */
 void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 {
+	if (bytes < 64)
+		return memcpy(dst, src, bytes);
 	Mem_CopySQ(dst, src, bytes);
 	return dst;
+}
+
+void* CPU_Memmove(void *dest, const void *src, size_t count)
+{
+	return Mem_Copy(dest, src, count);
 }
 
 /*
@@ -67,10 +74,11 @@ void CPU_Memset16(void* dest, uint16_t value, size_t count)
 /*
  * CPU_ConcatTransforms (SH4 XMTRX-accelerated)
  */
-void CPU_ConcatTransforms(const float in1[3][4],
-                                  const float in2[3][4],
-                                  float out[3][4])
-{
+void CPU_ConcatTransforms(
+					const float in1[3][4],
+					const float in2[3][4],
+					float out[3][4]
+) {
 	int r, c;
 	shz_mat3x4_t m1, m2, m3;
 
@@ -92,9 +100,11 @@ void CPU_ConcatTransforms(const float in1[3][4],
  */
 void CPU_LoadAliasTransform(const float aliastransform[3][4])
 {
-	shz_xmtrx_load_rows_3x4((shz_vec4_t*)aliastransform[0],
-	                        (shz_vec4_t*)aliastransform[1],
-	                        (shz_vec4_t*)aliastransform[2]);
+	shz_xmtrx_load_rows_3x4(
+		(shz_vec4_t*)aliastransform[0],
+		(shz_vec4_t*)aliastransform[1],
+		(shz_vec4_t*)aliastransform[2]
+	);
 }
 
 /*
@@ -108,10 +118,11 @@ void CPU_TransformAliasVertex(const float vert[3], float out[3])
 /*
  * CPU_LoadViewBasis (SH4 XMTRX)
  */
-void CPU_LoadViewBasis(const float vright[3],
-                               const float vup[3],
-                               const float vpn[3])
-{
+void CPU_LoadViewBasis(
+				const float vright[3],
+				const float vup[3],
+				const float vpn[3]
+) {
 	shz_vec4_t rows[3] = {
 		{vright[0], vright[1], vright[2], 0.0f},
 		{vup[0],    vup[1],    vup[2],    0.0f},
@@ -131,13 +142,14 @@ void CPU_TransformVector(const float in[3], float out[3])
 /*
  * CPU_RotateBmodel (SH4 XMTRX-accelerated)
  */
-void CPU_RotateBmodel(const float angles[3],
-                              float modelorg[3],
-                              float vpn[3],
-                              float vright[3],
-                              float vup[3],
-                              float entity_rotation[3][3])
-{
+void CPU_RotateBmodel(
+				const float angles[3],
+				float modelorg[3],
+				float vpn[3],
+				float vright[3],
+				float vup[3],
+				float entity_rotation[3][3]
+) {
 	float yaw_rad = angles[1] * (M_PI * 2 / 360);
 	float pitch_rad = angles[0] * (M_PI * 2 / 360);
 	float roll_rad = angles[2] * (M_PI * 2 / 360);
@@ -166,13 +178,14 @@ void CPU_RotateBmodel(const float angles[3],
 /*
  * CPU_BuildAliasTransform (SH4 XMTRX-accelerated)
  */
-void CPU_BuildAliasTransform(const float angles[3],
-                                     const float origin[3],
-                                     const float r_origin[3],
-                                     const float oldorigin[3],
-                                     float aliasworldtransform[3][4],
-                                     float aliasoldworldtransform[3][4])
-{
+void CPU_BuildAliasTransform(
+						const float angles[3],
+						const float origin[3],
+						const float r_origin[3],
+						const float oldorigin[3],
+						float aliasworldtransform[3][4],
+						float aliasoldworldtransform[3][4]
+) {
 	float yaw_rad = angles[1] * (M_PI * 2 / 360);
 	float pitch_rad = angles[0] * (M_PI * 2 / 360);
 	float roll_rad = angles[2] * (M_PI * 2 / 360);

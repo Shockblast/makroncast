@@ -115,7 +115,7 @@ CL_SendConnectPacket(void)
 	netadr_t adr;
 	int port;
 
-	memset(&adr, 0, sizeof(adr));
+	CPU_Memset(&adr, 0, sizeof(adr));
 
 	if (!NET_StringToAdr(cls.servername, &adr))
 	{
@@ -231,7 +231,7 @@ CL_Rcon_f(void)
 		return;
 	}
 
-	memset(&to, 0, sizeof(to));
+	CPU_Memset(&to, 0, sizeof(to));
 
 	message[0] = (char)255;
 	message[1] = (char)255;
@@ -514,7 +514,7 @@ CL_PingServers_f(void)
 	cvar_t *noudp;
 	cvar_t *noipx;
 
-	memset(&adr, 0, sizeof(adr));
+	CPU_Memset(&adr, 0, sizeof(adr));
 	NET_Config(true);  /* allow remote but do we even need lokal pings? */
 
 	/* send a broadcast packet */

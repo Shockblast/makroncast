@@ -49,23 +49,23 @@ R_InitGLBuffer(void)
 	gl_buf.idx_capacity = GLBUF_CAPACITY * 3;
 	if (!gl_buf.vtx) {
 		gl_buf.vtx = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
-		memset(gl_buf.vtx, 0, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
+		CPU_Memset(gl_buf.vtx, 0, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
 	}
 	if (!gl_buf.tex[0]) {
 		gl_buf.tex[0] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
-		memset(gl_buf.tex[0], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+		CPU_Memset(gl_buf.tex[0], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
 	if (!gl_buf.tex[1]) {
 		gl_buf.tex[1] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
-		memset(gl_buf.tex[1], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+		CPU_Memset(gl_buf.tex[1], 0, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
 	if (!gl_buf.clr) {
 		gl_buf.clr = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
-		memset(gl_buf.clr, 0, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
+		CPU_Memset(gl_buf.clr, 0, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
 	}
 	if (!gl_buf.idx) {
 		gl_buf.idx = Mem_IslandAlloc(globals_island, gl_buf.idx_capacity * sizeof(GLushort));
-		memset(gl_buf.idx, 0, gl_buf.idx_capacity * sizeof(GLushort));
+		CPU_Memset(gl_buf.idx, 0, gl_buf.idx_capacity * sizeof(GLushort));
 	}
 	GLBUFFER_RESET
 }

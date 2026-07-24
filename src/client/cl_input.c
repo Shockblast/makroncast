@@ -481,7 +481,7 @@ CL_BaseMove(usercmd_t *cmd)
 {
 	CL_AdjustAngles();
 
-	memset(cmd, 0, sizeof(*cmd));
+	CPU_Memset(cmd, 0, sizeof(*cmd));
 
 	VectorCopy(cl.viewangles, cmd->angles);
 
@@ -738,7 +738,7 @@ CL_SendCmd(void)
 	usercmd_t nullcmd;
 	int checksumIndex;
 
-	memset(&buf, 0, sizeof(buf));
+	CPU_Memset(&buf, 0, sizeof(buf));
 
 	/* save this command off for prediction */
 	i = cls.netchan.outgoing_sequence & (CMD_BACKUP - 1);
@@ -806,7 +806,7 @@ CL_SendCmd(void)
 	   if the last packet was dropped, it can be recovered */
 	i = (cls.netchan.outgoing_sequence - 2) & (CMD_BACKUP - 1);
 	cmd = &cl.cmds[i];
-	memset(&nullcmd, 0, sizeof(nullcmd));
+	CPU_Memset(&nullcmd, 0, sizeof(nullcmd));
 	MSG_WriteDeltaUsercmd(&buf, &nullcmd, cmd);
 	oldcmd = cmd;
 
@@ -829,6 +829,6 @@ CL_SendCmd(void)
 
 	/* Reinit the current cmd buffer */
 	cmd = &cl.cmds[cls.netchan.outgoing_sequence & (CMD_BACKUP - 1)];
-	memset(cmd, 0, sizeof(*cmd));
+	CPU_Memset(cmd, 0, sizeof(*cmd));
 }
 

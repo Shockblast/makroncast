@@ -104,7 +104,7 @@ R_StripExt(const char *in, char *out, size_t outsize)
 	size_t len = dot ? (size_t)(dot - in) : strlen(in);
 	if (len >= outsize)
 		len = outsize - 1;
-	memcpy(out, in, len);
+	CPU_Memcpy32(out, in, len);
 	out[len] = '\0';
 }
 

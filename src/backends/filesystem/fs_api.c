@@ -263,11 +263,11 @@ FS_FCloseFile(fileHandle_t f)
 	}
 	else
 	{
-		memset(handle, 0, sizeof(*handle));
+		CPU_Memset(handle, 0, sizeof(*handle));
 		return;
 	}
 
-	memset(handle, 0, sizeof(*handle));
+	CPU_Memset(handle, 0, sizeof(*handle));
 }
 
 static int
@@ -558,7 +558,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	}
 
 	/* Couldn't open, so free the handle. */
-	memset(handle, 0, sizeof(*handle));
+	CPU_Memset(handle, 0, sizeof(*handle));
 	*f = 0;
 	return -1;
 }
@@ -749,8 +749,8 @@ FS_LoadFile(const char *path, void **buffer)
 				continue;
 
 			char alt_path[MAX_OSPATH];
-			memcpy(alt_path, path, len - flen);
-			memcpy(alt_path + len - flen, fallbacks[i].to, strlen(fallbacks[i].to) + 1);
+			CPU_Memcpy32(alt_path, path, len - flen);
+			CPU_Memcpy32(alt_path + len - flen, fallbacks[i].to, strlen(fallbacks[i].to) + 1);
 			int new_size = FS_FOpenFile(alt_path, &f, false);
 
 			if (new_size <= 0)
@@ -1347,7 +1347,7 @@ FS_ListMods(int *nummods)
 
 	modnames = malloc((MAX_QPATH + 1) * (MAX_MODS + 1));
 	YQ2_COM_CHECK_OOM(modnames, "malloc()", (MAX_QPATH + 1) * (MAX_MODS + 1))
-	memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
+	CPU_Memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
 
 	// iterate over all Raw paths
 	for (fsRawPath_t *search = fs_rawPath; search; search = search->next)

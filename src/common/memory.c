@@ -59,7 +59,7 @@ void *Hunk_Alloc_f(size_t size) {
 	}
 
 	if (ptr) {
-		memset(ptr, 0, aligned);
+		CPU_Memset(ptr, 0, aligned);
 	}
 
 	return ptr;

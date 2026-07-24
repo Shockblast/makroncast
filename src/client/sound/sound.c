@@ -225,10 +225,10 @@ S_LoadVorbis(const char *path, wavinfo_t *info, void **buffer)
 	}
 
 	/* copy base path */
-	memcpy(filename, path, len);
+	CPU_Memcpy32(filename, path, len);
 
 	/* Add the extension */
-	memcpy(filename + len, ogg_ext, sizeof(ogg_ext));
+	CPU_Memcpy32(filename + len, ogg_ext, sizeof(ogg_ext));
 
 	Music_LoadAsWav(filename, info, buffer);
 }
@@ -972,7 +972,7 @@ got_channel:
 	}
 #endif
 
-	memset(ch, 0, sizeof(*ch));
+	CPU_Memset(ch, 0, sizeof(*ch));
 	return ch;
 }
 
@@ -1376,7 +1376,7 @@ S_StopAllSounds(void)
 	}
 
 	/* clear all the playsounds */
-	memset(s_playsounds, 0, sizeof(s_playsounds));
+	CPU_Memset(s_playsounds, 0, sizeof(s_playsounds));
 	s_freeplays.next = s_freeplays.prev = &s_freeplays;
 	s_pendingplays.next = s_pendingplays.prev = &s_pendingplays;
 
@@ -1403,7 +1403,7 @@ S_StopAllSounds(void)
 	}
 
 	/* clear all the channels */
-	memset(channels, 0, sizeof(channels));
+	CPU_Memset(channels, 0, sizeof(channels));
 }
 
 /*
@@ -1705,13 +1705,13 @@ S_Init(void)
 		if (!s_rawsamples) {
 			s_rawsamples = Mem_IslandAlloc(globals_island,
 				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
-			memset(s_rawsamples, 0,
+			CPU_Memset(s_rawsamples, 0,
 				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
 		}
 		if (!known_sfx) {
 			known_sfx = Mem_IslandAlloc(globals_island,
 				MAX_SFX * sizeof(sfx_t));
-			memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+			CPU_Memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
 		}
 	}
 	else
@@ -1814,7 +1814,7 @@ S_Shutdown(void)
 		}
 	}
 
-	memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+	CPU_Memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
 
 	Backend_Snd_Shutdown();
