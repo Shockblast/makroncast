@@ -420,8 +420,8 @@ RE_Init(void)
 {
 	R_RegisterSW();
 	R_InitImages ();         /* Unified manager */
-	R_InitRendererImages (); /* Soft implementation */
 	Palette_Init();
+	R_InitRendererImages (); /* Soft implementation */
 	Mod_Init ();
 	Draw_InitLocal ();
 	R_InitEdges ();
