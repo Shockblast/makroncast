@@ -84,6 +84,8 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
                     _img.save(fullpath, compress_level=0)
 
             cmd = [str(cmpcli_path), "-fd", pc_fmt.upper(), "-noprogress", "-silent"]
+            if pc_fmt == "dxt1":
+                cmd += ["-AlphaThreshold", "1"]
             if kw.get("mip", True):
                 cmd += ["-miplevels", "20"]
             cmd += [fullpath, dst]
