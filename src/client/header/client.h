@@ -368,6 +368,30 @@ extern cvar_t *crosshair_3d_glow_g;
 extern cvar_t *crosshair_3d_glow_b;
 
 void CL_Cvar_Init(void);
+
+/* screen cvars */
+extern cvar_t *scr_viewsize;
+extern cvar_t *scr_conspeed;
+extern cvar_t *scr_centertime;
+extern cvar_t *scr_showturtle;
+extern cvar_t *scr_showpause;
+extern cvar_t *scr_netgraph;
+extern cvar_t *scr_timegraph;
+extern cvar_t *scr_debuggraph;
+extern cvar_t *scr_graphheight;
+extern cvar_t *scr_graphscale;
+extern cvar_t *scr_graphshift;
+extern cvar_t *scr_drawall;
+extern cvar_t *r_hudscale;
+extern cvar_t *r_consolescale;
+extern cvar_t *r_menuscale;
+
+/* console cvars */
+extern cvar_t *con_notifytime;
+
+/* keyboard cvars */
+extern cvar_t *cfg_unbindall;
+
 void SCR_DrawMemOverlay(void);
 void SCR_DrawProfilingOverlay(void);
 

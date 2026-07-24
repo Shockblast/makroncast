@@ -39,6 +39,7 @@ cvar_t *r_lightmap_downsample;
 cvar_t *r_lightmap_format;
 cvar_t *r_shadows;   /* 0=none, 1=blob, 2=planar projection */
 cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
+cvar_t *flushmap;
 
 void
 R_RegisterShared(void)
@@ -73,6 +74,7 @@ R_RegisterShared(void)
 	r_lightmap_format = ri.Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 	r_shadows = ri.Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
 	r_laser_2d = ri.Cvar_Get("r_laser_2d", "0", CVAR_ARCHIVE);
+	flushmap = ri.Cvar_Get("flushmap", "0", 0);
 
 	ri.Cmd_AddCommand("imagelist", R_ImageList_f);
 	ri.Cmd_AddCommand("screenshot", R_ScreenShot);

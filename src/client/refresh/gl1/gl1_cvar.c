@@ -54,6 +54,7 @@ cvar_t *gl1_stereo_convergence;
 cvar_t *gl1_znear;
 cvar_t *gl1_minlight;
 cvar_t *gl1_waterwarp;
+cvar_t *intensity;
 
 cvar_t *gl_nolerp_list;
 cvar_t *r_lerp_list;
@@ -130,6 +131,7 @@ void R_RegisterGL(void)
 	gl1_stereo_convergence = ri.Cvar_Get("gl1_stereo_convergence", "1", CVAR_ARCHIVE);
 
 	gl1_waterwarp = ri.Cvar_Get("gl1_waterwarp", "1.0", CVAR_ARCHIVE);
+	intensity = ri.Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand("gl_strings", R_Strings);
 }

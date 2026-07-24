@@ -47,7 +47,7 @@ void Key_ClearTyping(void);
 void IN_GetClipboardText(char *out, size_t n);
 int IN_SetClipboardText(const char *s);
 
-static cvar_t *cfg_unbindall;
+extern cvar_t *cfg_unbindall;
 
 /*
  * key up events are sent even if in console mode
@@ -1285,9 +1285,6 @@ Key_Init(void)
 	{
 		menubound[K_F1 + i] = true;
 	}
-
-	/* register our variables */
-	cfg_unbindall = Cvar_Get("cfg_unbindall", "1", CVAR_ARCHIVE);
 
 	/* register our functions */
 	Cmd_AddCommand("bind", Key_Bind_f);

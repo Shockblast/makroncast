@@ -29,8 +29,8 @@
 #include <time.h>
 
 console_t con;
-cvar_t *con_notifytime;
 
+extern cvar_t *con_notifytime;
 extern char key_lines[NUM_KEY_LINES][MAXCMDLINE];
 extern int edit_line;
 extern int key_linepos;
@@ -352,8 +352,6 @@ Con_Init(void)
 	Com_Printf("Console initialized.\n");
 
 	/* register our commands */
-	con_notifytime = Cvar_Get("con_notifytime", "3", 0);
-
 	Cmd_AddCommand("toggleconsole", Con_ToggleConsole_f);
 	Cmd_AddCommand("togglechat", Con_ToggleChat_f);
 	Cmd_AddCommand("messagemode", Con_MessageMode_f);

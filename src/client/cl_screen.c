@@ -41,24 +41,6 @@ static int scr_draw_loading;
 
 vrect_t scr_vrect; /* position of render window on screen */
 
-cvar_t *scr_viewsize;
-cvar_t *scr_conspeed;
-cvar_t *scr_centertime;
-cvar_t *scr_showturtle;
-cvar_t *scr_showpause;
-
-cvar_t *scr_netgraph;
-cvar_t *scr_timegraph;
-cvar_t *scr_debuggraph;
-cvar_t *scr_graphheight;
-cvar_t *scr_graphscale;
-cvar_t *scr_graphshift;
-cvar_t *scr_drawall;
-
-cvar_t *r_hudscale; /* named for consistency with R1Q2 */
-cvar_t *r_consolescale;
-cvar_t *r_menuscale;
-
 typedef struct
 {
 	int x1, y1, x2, y2;
@@ -432,22 +414,6 @@ SCR_Sky_f(void)
 void
 SCR_Init(void)
 {
-	scr_viewsize = Cvar_Get("viewsize", "100", CVAR_ARCHIVE);
-	scr_conspeed = Cvar_Get("scr_conspeed", "3", 0);
-	scr_centertime = Cvar_Get("scr_centertime", "2.5", 0);
-	scr_showturtle = Cvar_Get("scr_showturtle", "0", 0);
-	scr_showpause = Cvar_Get("scr_showpause", "1", 0);
-	scr_netgraph = Cvar_Get("netgraph", "0", 0);
-	scr_timegraph = Cvar_Get("timegraph", "0", 0);
-	scr_debuggraph = Cvar_Get("debuggraph", "0", 0);
-	scr_graphheight = Cvar_Get("graphheight", "32", 0);
-	scr_graphscale = Cvar_Get("graphscale", "1", 0);
-	scr_graphshift = Cvar_Get("graphshift", "0", 0);
-	scr_drawall = Cvar_Get("scr_drawall", "0", 0);
-	r_hudscale = Cvar_Get("r_hudscale", "-1", CVAR_ARCHIVE);
-	r_consolescale = Cvar_Get("r_consolescale", "-1", CVAR_ARCHIVE);
-	r_menuscale = Cvar_Get("r_menuscale", "-1", CVAR_ARCHIVE);
-
 	/* register our commands */
 	Cmd_AddCommand("timerefresh", SCR_TimeRefresh_f);
 	Cmd_AddCommand("loading", SCR_Loading_f);

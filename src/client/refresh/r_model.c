@@ -393,18 +393,17 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 		(total_orig - total_new) * 100 / (total_orig > 0 ? total_orig : 1));
 }
 
+extern cvar_t *flushmap;
+
 void RE_BeginRegistration(const char *model)
 {
 	char fullname[MAX_QPATH];
-	cvar_t *flushmap;
 
 	registration_sequence++;
 	r_oldviewcluster = -1; /* force markleafs */
 
 	/* Call renderer specific prep (e.g. defrag VRAM) */
 	Mod_BeginRegistrationImplementation(model);
-
-	flushmap = ri.Cvar_Get("flushmap", "0", 0);
 
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 

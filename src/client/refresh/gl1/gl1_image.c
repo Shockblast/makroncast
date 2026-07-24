@@ -84,7 +84,7 @@ extern qboolean scrap_dirty;
 extern byte *scrap_texels;
 
 static byte intensitytable[256];
-static cvar_t *intensity;
+extern cvar_t *intensity;
 
 #include "../../../common/header/shared.h"
 #include "../../../backends/video/metrics_vram.h"
@@ -1637,8 +1637,6 @@ R_InitRendererImages(void)
 	image_max = 0;
 
 	/* init intensity conversions */
-	intensity = ri.Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
-
 	if (intensity->value <= 1)
 	{
 		ri.Cvar_Set("gl_intensity", "1");
