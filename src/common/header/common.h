@@ -757,7 +757,7 @@ void Sys_SetHighDPIMode(void);
 
 // misc.c
 const char *Sys_GetBinaryDir(void);
-void Sys_SetupFPU(void);
+void CPU_SetupFPU(void);
 
 /* ======================================================================= */
 

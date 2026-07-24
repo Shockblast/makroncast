@@ -167,8 +167,6 @@ const char *Sys_GetBinaryDir(void) {
 	return binary_dir;
 }
 
-void Sys_SetupFPU(void) {}
-
 /* ================================================================ *//*
 ** Sys_BitwiseOr (Standard)
 */

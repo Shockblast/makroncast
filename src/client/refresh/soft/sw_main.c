@@ -1447,8 +1447,8 @@ RE_RenderFrame(refdef_t *fd)
 	}
 
 	// Reset FPU state to avoid exceptions during vector math
-	extern void Sys_SetupFPU(void);
-	Sys_SetupFPU();
+	extern void CPU_SetupFPU(void);
+	CPU_SetupFPU();
 
 	//Sys_DebugPrintf("RE_RenderFrame: Copying vectors...\n");
 	// save position for next check

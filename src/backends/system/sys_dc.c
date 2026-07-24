@@ -129,7 +129,7 @@ void OS_Init(void)
 	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
 
 	// Configure SH-4 FPU for Quake 2
-	Sys_SetupFPU();
+	CPU_SetupFPU();
 	
 	// Redirect ramcast logs to Com_Printf and add command
 	MEM_SetPrintFunc((void (*)(const char *, ...))Com_Printf);

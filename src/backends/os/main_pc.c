@@ -46,7 +46,7 @@ main(int argc, char **argv)
 	registerHandler();
 
 	// Setup FPU if necessary
-	Sys_SetupFPU();
+	CPU_SetupFPU();
 
 	// Implement command line options that the rather
 	// crappy argument parser can't parse.

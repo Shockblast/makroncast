@@ -155,7 +155,7 @@ int main(int argc, char **argv)
 	int dc_argc = 1;
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
-	Sys_SetupFPU();
+	CPU_SetupFPU();
 	Qcommon_Init(dc_argc, dc_argv);
 
 	early_puts("=== main() returned (UNEXPECTED) ===\n");

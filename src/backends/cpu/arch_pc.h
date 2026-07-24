@@ -21,7 +21,6 @@
 
 #include "../hal_cpu.h"
 
-#define Sys_SetupFPU            CPU_SetupFPU
 #define Sys_Prefetch            CPU_Prefetch
 #define Sys_SQCopy              CPU_Memcpy32
 #define Sys_Memset              CPU_Memset
