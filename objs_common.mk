@@ -27,6 +27,7 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(MAKRONCAST_SRC)/common/crc.o \
 	$(MAKRONCAST_SRC)/common/cvar.o \
+	$(MAKRONCAST_SRC)/common/engine_cvar.o \
 	$(MAKRONCAST_SRC)/common/frame.o \
 	$(MAKRONCAST_SRC)/common/glob.o \
 	$(MAKRONCAST_SRC)/common/md4.o \
@@ -92,6 +93,7 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/files/cin.o \
 	$(MAKRONCAST_SRC)/backends/video/files/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
+	$(MAKRONCAST_SRC)/client/cl_cvar.o \
 	$(MAKRONCAST_SRC)/client/cl_download.o \
 	$(MAKRONCAST_SRC)/client/cl_effects.o \
 	$(MAKRONCAST_SRC)/client/cl_entities.o \

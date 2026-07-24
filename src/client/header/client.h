@@ -335,7 +335,39 @@ extern	cvar_t	*cl_metrics_mem;
 extern	cvar_t	*cl_metrics_profiling;
 
 extern cvar_t *cl_showfps;
+extern cvar_t *cl_showspeed;
+extern cvar_t *cl_timeout;
+extern cvar_t *rcon_client_password;
+extern cvar_t *rcon_address;
+extern cvar_t *cl_nodelta;
+extern cvar_t *cl_centertime;
+extern cvar_t *cl_testparticles;
+extern cvar_t *cl_testentities;
+extern cvar_t *cl_testlights;
+extern cvar_t *cl_testblend;
+extern cvar_t *cl_stats;
 
+extern cvar_t *name;
+extern cvar_t *skin;
+extern cvar_t *rate;
+extern cvar_t *fov;
+extern cvar_t *windowed_mouse;
+extern cvar_t *hand;
+extern cvar_t *gender;
+extern cvar_t *gender_auto;
+
+extern cvar_t *crosshair;
+extern cvar_t *crosshair_3d;
+extern cvar_t *crosshair_3d_glow;
+extern cvar_t *crosshair_scale;
+extern cvar_t *crosshair_color_r;
+extern cvar_t *crosshair_color_g;
+extern cvar_t *crosshair_color_b;
+extern cvar_t *crosshair_3d_glow_r;
+extern cvar_t *crosshair_3d_glow_g;
+extern cvar_t *crosshair_3d_glow_b;
+
+void CL_Cvar_Init(void);
 void SCR_DrawMemOverlay(void);
 void SCR_DrawProfilingOverlay(void);
 

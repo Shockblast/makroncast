@@ -700,6 +700,7 @@ extern int time_after_ref;
 
 #include "zone.h"
 
+void Engine_Cvar_Init(void);
 void Qcommon_Init(int argc, char **argv);
 void Qcommon_ExecConfigs(qboolean addEarlyCmds);
 const char* Qcommon_GetInitialGame(void);

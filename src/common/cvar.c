@@ -29,94 +29,6 @@
 cvar_t *cvar_vars;
 
 
-typedef struct
-{
-	char *old;
-	char *new;
-} replacement_t;
-
-/* An ugly hack to rewrite CVARs loaded from config.cfg */
-static const replacement_t replacements[] = {
-	{"cd_shuffle", "ogg_shuffle"},
-	{"cl_anglekicks", "cl_kickangles"},
-	{"cl_drawfps", "cl_showfps"},
-	{"gl_drawentities", "r_drawentities"},
-	{"gl_drawworld", "r_drawworld"},
-	{"gl_fullbright", "r_fullbright"},
-	{"gl_lerpmodels", "r_lerpmodels"},
-	{"gl_lightlevel", "r_lightlevel"},
-	{"gl_norefresh", "r_norefresh"},
-	{"gl_novis", "r_novis"},
-	{"gl_speeds", "r_speeds"},
-	{"gl_clear", "r_clear"},
-	{"gl_consolescale", "r_consolescale"},
-	{"gl_hudscale", "r_hudscale"},
-	{"gl_menuscale", "r_scale"},
-	{"gl_customheight", "r_customheight"},
-	{"gl_customwidth", "r_customheight"},
-	{"gl_dynamic", "gl1_dynamic"},
-	{"gl_farsee", "r_farsee"},
-	{"gl_flashblend", "gl1_flashblend"},
-	{"gl_lockpvs", "r_lockpvs"},
-	{"gl_maxfps", "vid_maxfps"},
-	{"gl_mode", "r_mode"},
-	{"gl_modulate", "r_modulate"},
-	{"gl_overbrightbits", "gl1_overbrightbits"},
-	{"gl_palettedtextures", "r_palettedtextures"},
-	{"gl1_palettedtextures", "r_palettedtextures"},
-	{"gl_particle_min_size", "gl1_particle_min_size"},
-	{"gl_particle_max_size", "gl1_particle_max_size"},
-	{"gl_particle_size", "gl1_particle_size"},
-	{"gl_particle_att_a", "gl1_particle_att_a"},
-	{"gl_particle_att_b", "gl1_particle_att_b"},
-	{"gl_particle_att_c", "gl1_particle_att_c"},
-	{"gl_picmip", "gl1_picmip"},
-	{"gl_pointparameters", "gl1_particle_method"},
-	{"gl1_pointparameters", "gl1_particle_method"},
-	{"gl_round_down", "gl1_round_down"},
-	{"gl_saturatelightning", "gl1_saturatelightning"},
-	{"gl_stencilshadows", "gl1_stencilshadows"},
-	{"gl_stereo", "gl1_stereo"},
-	{"gl_stereo_separation", "gl1_stereo_separation"},
-	{"gl_stereo_anaglyph_colors", "gl1_stereo_anaglyph_colors"},
-	{"gl_stereo_convergence", "gl1_stereo_convergence"},
-	{"gl_swapinterval", "r_vsync"},
-	{"gl_texturealphamode", "gl1_texturealphamode"},
-	{"gl_texturesolidmode", "gl1_texturesolidmode"},
-	{"gl_ztrick", "gl1_ztrick"},
-	{"gl_msaa_samples", "r_msaa_samples"},
-	{"gl_nolerp_list", "r_nolerp_list"},
-	{"gl_retexturing", "r_retexturing"},
-	{"gl_shadows", "r_shadows"},
-	{"gl_anisotropic", "r_anisotropic"},
-	{"gl_lightmap", "r_lightmap"},
-	{"gl1_polyblend", "gl_polyblend"},
-	{"gl_cull", "r_cull"},
-	{"intensity", "gl1_intensity"}
-};
-
-/* An ugly hack to rewrite changed CVARs */
-static const char *
-Cvar_CheckReplacement(const char *var_name, qboolean msg)
-{
-	const replacement_t *r;
-
-	for (r = replacements; r < ARREND(replacements); r++)
-	{
-		if (!strcmp(var_name, r->old))
-		{
-			if (msg)
-			{
-				Com_Printf("cvar %s is deprecated, use %s instead\n",
-					r->old, r->new);
-			}
-
-			return r->new;
-		}
-	}
-
-	return var_name;
-}
 
 static char *
 Cvar_CopyString(char *old_str, const char *new_value)
@@ -221,7 +133,7 @@ Cvar_VariableValue(const char *var_name)
 {
 	const cvar_t *var;
 
-	var = Cvar_FindVar(Cvar_CheckReplacement(var_name, true));
+	var = Cvar_FindVar(var_name);
 
 	if (!var)
 	{
@@ -236,7 +148,7 @@ Cvar_VariableString(const char *var_name)
 {
 	const cvar_t *var;
 
-	var = Cvar_FindVar(Cvar_CheckReplacement(var_name, true));
+	var = Cvar_FindVar(var_name);
 
 	return var ? var->string : "";
 }
@@ -331,8 +243,6 @@ Cvar_Get(const char *var_name, const char *var_value, int flags)
 			return NULL;
 		}
 	}
-
-	var_name = Cvar_CheckReplacement(var_name, true);
 
 	// if $game is the default one ("baseq2"), then use "" instead because
 	// other code assumes this behavior (e.g. FS_BuildGameSpecificSearchPath())
@@ -452,7 +362,6 @@ Cvar_Set2(const char *var_name, const char *value, qboolean force)
 {
 	cvar_t *var;
 
-	var_name = Cvar_CheckReplacement(var_name, true);
 	var = Cvar_FindVar(var_name);
 
 	return (!var) ?
@@ -477,7 +386,6 @@ Cvar_FullSet(const char *var_name, const char *value, int flags)
 {
 	cvar_t *var;
 
-	var_name = Cvar_CheckReplacement(var_name, true);
 	var = Cvar_FindVar(var_name);
 
 	if (!var)
@@ -560,7 +468,7 @@ Cvar_Command(void)
 	cvar_t *v;
 
 	/* check variables */
-	v = Cvar_FindVar(Cvar_CheckReplacement(Cmd_Argv(0), true));
+	v = Cvar_FindVar(Cmd_Argv(0));
 
 	if (!v)
 	{
@@ -603,7 +511,7 @@ Cvar_Set_f(void)
 		return;
 	}
 
-	firstarg = Cvar_CheckReplacement(Cmd_Argv(1), false);
+	firstarg = Cmd_Argv(1);
 
 	if (c == 4)
 	{
@@ -773,7 +681,7 @@ Cvar_Inc_f(void)
 		return;
 	}
 
-	var_name = Cvar_CheckReplacement(Cmd_Argv(1), true);
+	var_name = Cmd_Argv(1);
 	var = Cvar_FindVar(var_name);
 
 	if (!var)
@@ -819,7 +727,7 @@ Cvar_Reset_f(void)
 		return;
 	}
 
-	var_name = Cvar_CheckReplacement(Cmd_Argv(1), true);
+	var_name = Cmd_Argv(1);
 	var = Cvar_FindVar(var_name);
 
 	if (!var)
@@ -872,7 +780,7 @@ Cvar_Toggle_f(void)
 		return;
 	}
 
-	var_name = Cvar_CheckReplacement(Cmd_Argv(1), true);
+	var_name = Cmd_Argv(1);
 	var = Cvar_FindVar(var_name);
 
 	if (!var)

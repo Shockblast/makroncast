@@ -32,24 +32,6 @@
 int gun_frame;
 struct model_s *gun_model;
 
-cvar_t *crosshair;
-cvar_t *crosshair_3d;
-cvar_t *crosshair_3d_glow;
-
-cvar_t *crosshair_scale;
-cvar_t *crosshair_color_r;
-cvar_t *crosshair_color_g;
-cvar_t *crosshair_color_b;
-cvar_t *cl_testparticles;
-cvar_t *cl_testentities;
-cvar_t *cl_testlights;
-cvar_t *cl_testblend;
-cvar_t *crosshair_3d_glow_r;
-cvar_t *crosshair_3d_glow_g;
-cvar_t *crosshair_3d_glow_b;
-
-cvar_t *cl_stats;
-
 static int r_numdlights;
 static dlight_t r_dlights[MAX_DLIGHTS];
 
@@ -430,19 +412,11 @@ V_Render3dCrosshair(void)
 	trace_t crosshair_trace;
 	vec3_t end;
 
-	crosshair_3d = Cvar_Get("crosshair_3d", "0", CVAR_ARCHIVE);
-	crosshair_3d_glow = Cvar_Get("crosshair_3d_glow", "0", CVAR_ARCHIVE);
-
-
 	if(crosshair_3d->value || crosshair_3d_glow->value){
 		VectorMA(cl.refdef.vieworg, 8192, cl.v_forward,end);
 		crosshair_trace = CL_PMTrace(cl.refdef.vieworg, vec3_origin, vec3_origin, end);
 
 		if(crosshair_3d_glow->value){
-			crosshair_3d_glow_r = Cvar_Get("crosshair_3d_glow_r", "5", CVAR_ARCHIVE);
-			crosshair_3d_glow_g = Cvar_Get("crosshair_3d_glow_g", "1", CVAR_ARCHIVE);
-			crosshair_3d_glow_b = Cvar_Get("crosshair_3d_glow_b", "4", CVAR_ARCHIVE);
-
 			V_AddLight(
 				crosshair_trace.endpos,
 				crosshair_3d_glow->value,
@@ -648,18 +622,6 @@ V_Init(void)
 	Cmd_AddCommand("gun_model", V_Gun_Model_f);
 
 	Cmd_AddCommand("viewpos", V_Viewpos_f);
-
-	crosshair = Cvar_Get("crosshair", "0", CVAR_ARCHIVE);
-	crosshair_scale = Cvar_Get("crosshair_scale", "-1", CVAR_ARCHIVE);
-	crosshair_color_r = Cvar_Get("crosshair_color_r", "1", CVAR_ARCHIVE);
-	crosshair_color_g = Cvar_Get("crosshair_color_g", "1", CVAR_ARCHIVE);
-	crosshair_color_b = Cvar_Get("crosshair_color_b", "1", CVAR_ARCHIVE);
-	cl_testblend = Cvar_Get("cl_testblend", "0", 0);
-	cl_testparticles = Cvar_Get("cl_testparticles", "0", 0);
-	cl_testentities = Cvar_Get("cl_testentities", "0", 0);
-	cl_testlights = Cvar_Get("cl_testlights", "0", 0);
-
-	cl_stats = Cvar_Get("cl_stats", "0", 0);
 
 	if (!r_particles) {
 		r_particles = Mem_IslandAlloc(globals_island,

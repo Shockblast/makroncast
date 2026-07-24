@@ -28,9 +28,6 @@
 #include "header/client.h"
 #include "input/header/input.h"
 
-static cvar_t *cl_nodelta;
-static cvar_t *cl_centertime;
-
 static unsigned frame_msec;
 static unsigned old_sys_frame_time;
 
@@ -406,14 +403,6 @@ CL_KeyState(kbutton_t *key)
 	return val;
 }
 
-cvar_t *cl_upspeed;
-cvar_t *cl_forwardspeed;
-cvar_t *cl_sidespeed;
-cvar_t *cl_yawspeed;
-cvar_t *cl_pitchspeed;
-cvar_t *cl_run;
-cvar_t *cl_anglespeedkey;
-
 /*
  * Moves the local angle positions
  */
@@ -606,9 +595,6 @@ CL_InitInput(void)
 	Cmd_AddCommand("impulse", IN_Impulse);
 	Cmd_AddCommand("+klook", IN_KLookDown);
 	Cmd_AddCommand("-klook", IN_KLookUp);
-
-	cl_nodelta = Cvar_Get("cl_nodelta", "0", 0);
-	cl_centertime = Cvar_Get("cl_centertime", "180", CVAR_ARCHIVE);
 }
 
 void

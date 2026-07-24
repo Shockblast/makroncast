@@ -6,7 +6,6 @@
  * Common Input CVars 
  */
 static cvar_t *sensitivity;
-static cvar_t *windowed_mouse;
 extern cvar_t *vid_fullscreen;
 static cvar_t *in_grab;
 
@@ -33,7 +32,6 @@ static int   joy_x, joy_y;
 void IN_Init(void)
 {
 	sensitivity = Cvar_Get("sensitivity", "3", CVAR_ARCHIVE);
-	windowed_mouse = Cvar_Get("windowed_mouse", "1", CVAR_USERINFO | CVAR_ARCHIVE);
 	in_grab = Cvar_Get("in_grab", "2", CVAR_ARCHIVE);
 	m_yaw = Cvar_Get("m_yaw", "0.022", CVAR_ARCHIVE);
 	m_pitch = Cvar_Get("m_pitch", "0.022", CVAR_ARCHIVE);

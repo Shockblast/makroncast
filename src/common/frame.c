@@ -27,12 +27,15 @@
 #include "header/common.h"
 #include <setjmp.h>
 
-cvar_t *developer;
-cvar_t *modder;
-cvar_t *timescale;
-cvar_t *fixedtime;
-cvar_t *cl_maxfps;
-cvar_t *dedicated;
+extern cvar_t *developer;
+extern cvar_t *modder;
+extern cvar_t *timescale;
+extern cvar_t *fixedtime;
+extern cvar_t *dedicated;
+
+extern cvar_t *cl_maxfps;
+extern cvar_t *cl_async;
+extern cvar_t *cl_timedemo;
 
 extern cvar_t *color_terminal;
 extern cvar_t *logfile_active;
@@ -40,13 +43,11 @@ extern jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 
 #ifndef DEDICATED_ONLY
 FILE *log_stats_file;
-cvar_t *busywait;
-cvar_t *cl_async;
-cvar_t *cl_timedemo;
-cvar_t *vid_maxfps;
-cvar_t *host_speeds;
-cvar_t *log_stats;
-cvar_t *showtrace;
+extern cvar_t *busywait;
+extern cvar_t *vid_maxfps;
+extern cvar_t *host_speeds;
+extern cvar_t *log_stats;
+extern cvar_t *showtrace;
 #endif
 
 // Forward declarations
@@ -337,33 +338,7 @@ Qcommon_Init(int argc, char **argv)
 	Cmd_AddCommand("z_stats", Z_Stats_f);
 
 	// cvars
-
-	cl_maxfps = Cvar_Get("cl_maxfps", "-1", CVAR_ARCHIVE);
-
-	developer = Cvar_Get("developer", "0", 0);
-	fixedtime = Cvar_Get("fixedtime", "0", 0);
-
-	color_terminal = Cvar_Get("colorterminal", "1", CVAR_ARCHIVE);
-	logfile_active = Cvar_Get("logfile", "1", CVAR_ARCHIVE);
-	modder = Cvar_Get("modder", "0", 0);
-	timescale = Cvar_Get("timescale", "1", 0);
-
-	char *s;
-	s = va("%s %s %s %s", YQ2VERSION, YQ2ARCH, BUILD_DATE, YQ2OSTYPE);
-	Cvar_Get("version", s, CVAR_SERVERINFO | CVAR_NOSET);
-
-#ifndef DEDICATED_ONLY
-	busywait = Cvar_Get("busywait", "1", CVAR_ARCHIVE);
-	cl_async = Cvar_Get("cl_async", "1", CVAR_ARCHIVE);
-	cl_timedemo = Cvar_Get("timedemo", "0", 0);
-	dedicated = Cvar_Get("dedicated", "0", CVAR_NOSET);
-	vid_maxfps = Cvar_Get("vid_maxfps", "300", CVAR_ARCHIVE);
-	host_speeds = Cvar_Get("host_speeds", "0", 0);
-	log_stats = Cvar_Get("log_stats", "0", 0);
-	showtrace = Cvar_Get("showtrace", "0", 0);
-#else
-	dedicated = Cvar_Get("dedicated", "1", CVAR_NOSET);
-#endif
+	Engine_Cvar_Init();
 
 	// We can't use the clients "quit" command when running dedicated.
 	if (dedicated->value)

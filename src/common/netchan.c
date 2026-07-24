@@ -83,9 +83,9 @@
  * something in the unacknowledged reliable
  */
 
-cvar_t *showpackets;
-cvar_t *showdrop;
-cvar_t *qport;
+extern cvar_t *showpackets;
+extern cvar_t *showdrop;
+extern cvar_t *qport;
 
 netadr_t net_from;
 sizebuf_t net_message;
@@ -117,10 +117,6 @@ Netchan_Init(void)
 	   that needs to fixed somewhere else with some kind of fallback
 	   logic. */
 	port = time(NULL) & 0xffff;
-
-	showpackets = Cvar_Get("showpackets", "0", 0);
-	showdrop = Cvar_Get("showdrop", "0", 0);
-	qport = Cvar_Get("qport", va("%i", port), CVAR_NOSET);
 }
 
 /*

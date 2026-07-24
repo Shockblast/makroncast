@@ -83,7 +83,7 @@ static cmodel_t *map_cmodels;
 static cnode_t	*map_nodes; /* dynamically allocated, extra +6 for box hull */
 static cplane_t *box_planes;
 static cplane_t *map_planes; /* dynamically allocated, extra +12 for box hull */
-static cvar_t *map_noareas;
+extern cvar_t *map_noareas;
 static dareaportal_t *map_areaportals;
 static dvis_t *map_vis;
 static int box_headnode;
@@ -1740,8 +1740,6 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	dheader_t header;
 	int length;
 	static unsigned last_checksum;
-
-	map_noareas = Cvar_Get("map_noareas", "0", 0);
 
 	if (strcmp(map_name, name) == 0 && (clientload || !Cvar_VariableValue("flushmap")))
 	{
