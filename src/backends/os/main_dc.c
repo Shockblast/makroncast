@@ -118,14 +118,8 @@ int main(int argc, char **argv)
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
 	early_puts("--- MEM_Init begin ---\n");
 
-	MEM_SetStackSafetyMargin(THD_KERNEL_STACK_SIZE + 64);
-	early_puts("--- MEM_Init(0) ... ---\n");
-
-	MEM_Init(0);
-	early_puts("--- MEM_Init OK ---\n");
-
 	early_puts("--- MEM_InitIslands ... ---\n");
-	if (MEM_InitIslands(total_ram) != 0) {
+	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64) != 0) {
 		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}

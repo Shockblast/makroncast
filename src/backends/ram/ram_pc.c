@@ -7,21 +7,6 @@
  * (see objs.mk) to avoid conflicts between hal_ram.h and ramcast.h.
  */
 
-void MEM_Init(size_t initial_size)
-{
-	Mem_Init(initial_size);
-}
-
-void MEM_InitManagedHeap(size_t size)
-{
-	Mem_InitManagedHeap(size);
-}
-
-void MEM_SetStackSafetyMargin(size_t size)
-{
-	Mem_SetStackSafetyMargin(size);
-}
-
 size_t MEM_GetTotalRAM(void)
 {
 	return Mem_GetTotalRAM();
@@ -85,7 +70,14 @@ void MEM_EraseTag(int tag)
 
 size_t MEM_GetUsedByTag(int tag)
 {
-	return Mem_GetUsedByTag(tag);
+	MemStats stats;
+	Mem_GetTagStats(&stats, tag);
+	return stats.total_used;
+}
+
+void MEM_GetTagStats(MemStats *stats, int tag)
+{
+	Mem_GetTagStats(stats, tag);
 }
 
 /* ---- Islands ---- */
@@ -122,22 +114,25 @@ void MEM_SetFallback(mem_island_t primary, mem_island_t fallback)
 
 size_t MEM_GetIslandUsed(int tag)
 {
-	return Mem_GetIslandUsed(tag);
+	(void)tag;
+	return 0;
 }
 
 size_t MEM_GetIslandCapacity(int tag)
 {
-	return Mem_GetIslandCapacity(tag);
+	(void)tag;
+	return 0;
 }
 
 size_t MEM_GetIslandFree(int tag)
 {
-	return Mem_GetIslandFree(tag);
+	(void)tag;
+	return 0;
 }
 
 size_t MEM_GetTotalUsed(void)
 {
-	return Mem_GetTotalUsed();
+	return 0;
 }
 
 /* ---- Adaptive / protection ---- */
@@ -165,7 +160,9 @@ void MEM_Check(const char *msg)
 
 int MEM_AnalyzeFragmentation(size_t *largest_free_block, size_t *total_free_bytes)
 {
-	return Mem_AnalyzeFragmentation(largest_free_block, total_free_bytes);
+	if (largest_free_block) *largest_free_block = 0;
+	if (total_free_bytes)   *total_free_bytes = 0;
+	return 0;
 }
 
 /* ---- Optimized memory ops ---- */
@@ -217,22 +214,27 @@ void MEM_CopySQ(void *dest, const void *src, size_t size)
 
 void MEM_CopyVRAM(void *dest, const void *src, size_t size)
 {
-	Mem_CopyVRAM(dest, src, size);
+	memcpy(dest, src, size);
 }
 
 void MEM_Upload8to16(void *vram_dest, const void *src_8bpp,
                             int width, int height, int dest_stride,
                             const uint16_t *lut_rgb565)
 {
-	Mem_Upload8to16(vram_dest, src_8bpp, width, height,
-	                dest_stride, lut_rgb565);
+	for (int y = 0; y < height; y++)
+	{
+		const uint8_t *src = (const uint8_t *)src_8bpp + y * width;
+		uint16_t *dst = (uint16_t *)vram_dest + y * dest_stride;
+		for (int x = 0; x < width; x++)
+			dst[x] = lut_rgb565[src[x]];
+	}
 }
 
 /* ---- Statistics / debug ---- */
 
 void MEM_Stats(void)
 {
-	Mem_Stats();
+	Mem_Stats(NULL, 0);
 }
 
 void MEM_DumpMap(void)
@@ -252,5 +254,5 @@ const char *MEM_FormatSize(size_t bytes)
 
 void MEM_SetPrintFunc(void (*func)(const char *, ...))
 {
-	Mem_SetPrintFunc(func);
+	(void)func;
 }

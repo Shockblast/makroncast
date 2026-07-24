@@ -26,9 +26,6 @@
  * Forwarding macros — route all legacy Mem_* calls through the bridge.
  * Only the backend implementation files (ram/ram_*.c) link directly to ramcast.
  */
-#define Mem_Init                    MEM_Init
-#define Mem_InitManagedHeap         MEM_InitManagedHeap
-#define Mem_SetStackSafetyMargin    MEM_SetStackSafetyMargin
 #define Mem_GetTotalRAM             MEM_GetTotalRAM
 #define Mem_InitIslands             MEM_InitIslands
 

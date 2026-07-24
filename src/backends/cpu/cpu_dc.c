@@ -42,7 +42,7 @@ void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 
 void* CPU_Memmove(void *dest, const void *src, size_t count)
 {
-	return Mem_Copy(dest, src, count);
+	return Mem_Move(dest, src, count);
 }
 
 /*

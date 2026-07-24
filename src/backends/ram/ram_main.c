@@ -31,8 +31,7 @@ mem_island_t hunk_island    = NULL;
  *  MEM_InitIslands
  *
  *  Creates the three standard memory islands based on total physical RAM.
- *  Platform code must call MEM_Init / MEM_SetStackSafetyMargin
- *  before this.
+ *  Must be called after Mem_Init.
  *
  *  RAM distribution tiers:
  *
@@ -50,35 +49,38 @@ mem_island_t hunk_island    = NULL;
  *
  *  Returns 0 on success, -1 on failure.
  */
-int MEM_InitIslands(size_t total_ram)
+int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 {
-	size_t globals_size, heap_size, hunk_size;
+	size_t globals_size, hunk_size;
 
 	if (total_ram <= MEM_MB(16))
 	{
 		/* DC 16 MB */
 		globals_size = MEM_KB(1024);   // Fused static + FS cache
-		heap_size = MEM_MB(3);
 		hunk_size = MEM_MB(5);
 	}
 	else if (total_ram <= MEM_MB(32))
 	{
 		/* DC 32 MB */
 		globals_size = MEM_MB(2);      // Fused static + FS cache
-		heap_size = MEM_MB(6);
 		hunk_size = MEM_MB(16);
 	}
 	else
 	{
 		/* PC 512 MB+ */
 		globals_size = MEM_MB(8);      // Fused static + FS cache
-		heap_size = MEM_MB(64);
 		hunk_size = MEM_MB(64);
 	}
 
-	/* StaticPool: fuses former GlobalPersist + SystemPool into one island.
-	   globals_island is the canonical handle; code that used sys_island
-	   now uses globals_island instead. */
+	MemConfig config = {
+		.pool_addr    = NULL,
+		.pool_size    = total_ram,
+		.heap_size    = heap_size,
+		.stack_margin = stack_margin,
+	};
+	Mem_Init(&config);
+
+	/* StaticPool: fuses former GlobalPersist + SystemPool into one island */
 	globals_island = Mem_CreateIsland(
 						"StaticPool",
 						globals_size,
@@ -86,11 +88,10 @@ int MEM_InitIslands(size_t total_ram)
 						ISL_STATIC
 					);
 
-	Mem_InitManagedHeap(heap_size);
 	hunk_island = Mem_CreateIsland(
 					"HunkPool",
 					hunk_size,
-					RC_TAG_USER_BASE +  3,
+					RC_TAG_USER_BASE + 3,
 					ISL_TRANSIENT
 				);
 

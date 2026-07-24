@@ -4,6 +4,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Memory statistics struct (mirrors ramcast MemStats) */
+typedef struct {
+	size_t total_ram;
+	size_t total_used;
+	size_t total_free;
+	size_t total_islands;
+	size_t managed_used;
+	size_t managed_free;
+	int    fragmentation_score;
+} MemStats;
+
 /*
  * RAM/Memory Backend Interface (Bridge)
  * Implemented by ram_pc.c, ram_dc.c
@@ -74,11 +85,8 @@ typedef enum {
 /* ================================================================
  *  INITIALIZATION
  * ================================================================ */
-void     MEM_Init(size_t initial_size);
-void     MEM_InitManagedHeap(size_t size);
-void     MEM_SetStackSafetyMargin(size_t size);
 size_t   MEM_GetTotalRAM(void);
-int      MEM_InitIslands(size_t total_ram);
+int      MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin);
 
 /* ================================================================
  *  CORE ALLOCATION
@@ -98,6 +106,7 @@ void *   MEM_CallocTagged(size_t n, size_t size, int tag) MEM_ATTR_MALLOC;
 void     MEM_FreeTag(int tag);
 void     MEM_EraseTag(int tag);
 size_t   MEM_GetUsedByTag(int tag);
+void     MEM_GetTagStats(MemStats *stats, int tag);
 
 /* ================================================================
  *  ISLAND MANAGEMENT
