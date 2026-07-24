@@ -36,6 +36,7 @@ class Config:
 
     # ── Tool paths ──
     FFMPEG_PATH: Path
+    CMPCLI_PATH: Path
     PVRTEX_PATH: str
     WAV2ADPCM_PATH: Path
 

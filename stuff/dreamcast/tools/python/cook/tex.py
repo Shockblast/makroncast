@@ -32,7 +32,8 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import subprocess
 
-    if not shutil.which("convert"):
+    cmpcli_path = config.cfg.CMPCLI_PATH
+    if not os.path.exists(str(cmpcli_path)):
         return
 
     pc_fmt = kw.get("pc_fmt", "dxt1")
@@ -53,6 +54,12 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
         return
 
     workers = kw.get("workers", 4)
+
+    _env = os.environ.copy()
+    _cmpcli_dir = os.path.dirname(str(cmpcli_path))
+    _pkglibs = os.path.join(_cmpcli_dir, "pkglibs")
+    if os.path.isdir(_pkglibs):
+        _env["LD_LIBRARY_PATH"] = f"{_pkglibs}:{_env.get('LD_LIBRARY_PATH', '')}"
 
     def _convert_one(fullpath: str, filename: str) -> dict:
         d = os.path.dirname(fullpath)
@@ -76,14 +83,11 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
                 if _needs_fix:
                     _img.save(fullpath, compress_level=0)
 
-            cmd = ["convert", fullpath]
-            if not config.cfg.TEX_DITHER:
-                cmd += ["-dither", "None"]
-            cmd += ["-define", f"dds:compression={pc_fmt}", "-define", "dds:alpha_threshold=1"]
+            cmd = [str(cmpcli_path), "-fd", pc_fmt.upper(), "-noprogress", "-silent"]
             if kw.get("mip", True):
-                cmd += ["-define", "dds:mipmaps=auto"]
-            cmd += [dst]
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
+                cmd += ["-miplevels", "20"]
+            cmd += [fullpath, dst]
+            subprocess.run(cmd, check=True, capture_output=True, text=True, env=_env)
             dst_size = os.path.getsize(dst) if os.path.exists(dst) else 0
             return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
                     "src_ext": "PNG", "dst_ext": "DDS"}

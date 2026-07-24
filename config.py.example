@@ -21,6 +21,7 @@ Q2RELEASE_DIR   = GAMEDATA_DIR / "q2release"    # release mirror
 
 # --- Tool paths ---
 FFMPEG_PATH     = STUFF_DIR / "dreamcast/bin/ffmpeg"
+CMPCLI_PATH     = STUFF_DIR / "dreamcast/bin/compressonatorcli/compressonatorcli-bin"
 PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", "pvrtex")
 WAV2ADPCM_PATH  = os.environ.get("MKDC_WAV2ADPCM", "wav2adpcm")
 
