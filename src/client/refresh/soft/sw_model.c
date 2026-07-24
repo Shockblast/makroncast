@@ -501,6 +501,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 
 	R_InitSkyBox (mod);
 	Mem_Check("SW Mod_LoadBrushModel: SkyBox");
+
 }
 
 //=============================================================================

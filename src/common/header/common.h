@@ -570,6 +570,7 @@ qboolean Netchan_CanReliable(netchan_t *chan);
 #define IDMD2LITE_HEADER (('2' << 24) + ('L' << 16) + ('D' << 8) + 'I')
 
 cmodel_t *CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum);
+
 cmodel_t *CM_InlineModel(const char *name);       /* *1, *2, etc */
 
 int CM_NumClusters(void);
