@@ -372,12 +372,12 @@ CL_Pause_f(void)
 	Cvar_SetValue("paused", !cl_paused->value);
 
 	if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
-	    OGG_Status() == PAUSE && cl_paused->value == 0)			/* play music */
+	    Music_Status() == PAUSE && cl_paused->value == 0)			/* play music */
 	{
 	    Cbuf_AddText("ogg toggle\n");
 	}
 	else if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
-	    OGG_Status() == PLAY && cl_paused->value == 1)			/* pause music */
+	    Music_Status() == PLAY && cl_paused->value == 1)			/* pause music */
 	{
 	    Cbuf_AddText("ogg toggle\n");
 	}
@@ -508,15 +508,15 @@ CL_Userinfo_f(void)
 void
 CL_Snd_Restart_f(void)
 {
-	OGG_SaveState();
+	Music_SaveState();
 
 	S_Shutdown();
 	S_Init();
 
 	CL_RegisterSounds();
 
-	OGG_InitTrackList();
-	OGG_RecoverState();
+	Music_InitTrackList();
+	Music_RecoverState();
 }
 
 int precache_check;
@@ -1067,7 +1067,7 @@ CL_Shutdown(void)
 
 	Key_WriteConsoleHistory();
 
-	OGG_Stop();
+	Music_Stop();
 
 	S_Shutdown();
 	IN_Shutdown();

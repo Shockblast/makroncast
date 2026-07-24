@@ -6,6 +6,19 @@ MAKRONCAST_SRC := src
 
 WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
 
+# Backend infrastructure (always-linked)
+BACKEND_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_api.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/files/pak.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/files/pk3.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/unzip.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/ioapi.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tdef.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tinfl.o \
+	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
+	$(MAKRONCAST_SRC)/backends/ram/ram_main.o
+
 # Common Jobs
 COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/argproc.o \
@@ -14,18 +27,10 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/collision.o \
 	$(MAKRONCAST_SRC)/common/crc.o \
 	$(MAKRONCAST_SRC)/common/cvar.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/fs_main.o \
 	$(MAKRONCAST_SRC)/common/frame.o \
 	$(MAKRONCAST_SRC)/common/glob.o \
 	$(MAKRONCAST_SRC)/common/md4.o \
-	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
-	$(MAKRONCAST_SRC)/common/unzip/unzip.o \
-	$(MAKRONCAST_SRC)/common/unzip/ioapi.o \
-	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz.o \
-	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz_tdef.o \
-	$(MAKRONCAST_SRC)/common/unzip/miniz/miniz_tinfl.o \
 	$(MAKRONCAST_SRC)/common/memory.o \
-	$(MAKRONCAST_SRC)/backends/ram/ram_main.o \
 	$(MAKRONCAST_SRC)/common/wrappers.o \
 	$(MAKRONCAST_SRC)/common/movemsg.o \
 	$(MAKRONCAST_SRC)/common/netchan.o \
@@ -130,12 +135,12 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/snd_cvar.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/ogg.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/wav.o \
-		$(MAKRONCAST_SRC)/backends/sound/deco/stb_vorbis.o \
+		$(MAKRONCAST_SRC)/backends/sound/codecs/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/music/music_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o \
-		$(MAKRONCAST_SRC)/backends/sound/deco/adpcm_sfx.o \
-		$(MAKRONCAST_SRC)/backends/sound/deco/adpcm_music.o
+		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_sfx.o \
+		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_music.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
 	else
@@ -224,6 +229,7 @@ METRICS_STUB_OBJS_ := \
 # Composite lists
 CORE_OBJS_LIST = \
 	$(PLATFORM_OBJS_) \
+	$(BACKEND_OBJS_) \
 	$(COMMON_OBJS_) \
 	$(METRICS_OBJS_) \
 	$(METRICS_STUB_OBJS_) \

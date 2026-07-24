@@ -1799,7 +1799,7 @@ SCR_BeginLoadingPlaque(void)
 	S_StopAllSounds();
 	cl.sound_prepped = false; /* don't play ambients */
 
-	OGG_Stop();
+	Music_Stop();
 
 	if (cls.disable_screen)
 	{

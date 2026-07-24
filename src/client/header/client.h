@@ -54,7 +54,7 @@
 
 #include "../../backends/filesystem/curl/header/download.h"
 #include "../sound/header/sound.h"
-#include "../../backends/sound/deco/vorbis.h"
+#include "../../backends/sound/music/music_main.h"
 #include "../vid/header/ref.h"
 #include "../vid/header/vid.h"
 

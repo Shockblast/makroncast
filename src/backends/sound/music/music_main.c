@@ -1,16 +1,16 @@
 #include <errno.h>
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
-#include "../deco/adpcm_music.h"
+#include "../codecs/adpcm_music.h"
 #include "../AL/al_common.h"
-#include "../deco/stb_vorbis.h"
+#include "../codecs/stb_vorbis.h"
 
 #define STB_VORBIS_HEADER_ONLY
-#include "../deco/stb_vorbis.h"
+#include "../codecs/stb_vorbis.h"
 
 static int ogg_curfile = -1;
 static int ogg_mapcdtrack = 0;
-static ogg_status_t ogg_status = STOP;
+static music_status_t ogg_status = STOP;
 static qboolean ogg_started = false;
 
 enum { MAX_NUM_OGGTRACKS = 128 };
@@ -19,7 +19,7 @@ static int ogg_maxfileindex = 0;
 
 enum GameType { other, xatrix, rogue };
 
-static void Music_Stop(void);
+void Music_Stop(void);
 
 static int getMappedGOGtrack(int track, enum GameType gameType)
 {
@@ -448,12 +448,8 @@ void MUS_Update(void)
 	}
 }
 
-/* OGG_* compatibility wrappers — callers use these names */
-void OGG_InitTrackList(void) { Music_InitTrackList(); }
-void OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate) { Music_PlayTrack(track, cdtrack, immediate); }
-void OGG_Stop(void) { Music_Stop(); }
-int OGG_Status(void) { return Music_Status(); }
-void OGG_Stream(void) { Music_Stream(); }
+void Music_SaveState(void) {}
+void Music_RecoverState(void) {}
 
 size_t Music_GetBufferSize(void)
 {

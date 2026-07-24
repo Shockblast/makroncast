@@ -1,33 +1,31 @@
 /*
  * Makroncast - music_null.c
  *
- * Null OGG music backend. Compiled when WITH_SOUND=no.
+ * Null music backend. Compiled when WITH_SOUND=no.
  *
- * The real implementation lives in backends/sound/files/ogg.c and is
- * only built when WITH_SOUND=yes. This file provides the OGG_* symbols
- * that yquake2's client code calls unconditionally so the linker is
- * happy.
+ * The real implementation lives in music_main.c and files/ogg.c.
+ * This file provides the Music_* stubs so the linker is happy.
  */
 
 #include "../../../common/header/common.h"
-#include "../deco/vorbis.h"
+#include "music_main.h"
 #include "../../client/sound/header/local.h"
 
-void OGG_Init(void) {}
-void OGG_Shutdown(void) {}
-void OGG_InitTrackList(void) {}
-void OGG_Stream(void) {}
+void Music_Init(void) {}
+void Music_Shutdown(void) {}
+void Music_InitTrackList(void) {}
+void Music_Stream(void) {}
 
-void OGG_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate) {}
+void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate) {}
 
-void OGG_Stop(void) {}
+void Music_Stop(void) {}
 
-void OGG_SaveState(void) {}
-void OGG_RecoverState(void) {}
+void Music_SaveState(void) {}
+void Music_RecoverState(void) {}
 
-int OGG_Status(void) { return 0; }
+int Music_Status(void) { return 0; }
 
-void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
+void Music_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 {
 	if (buffer) *buffer = NULL;
 }

@@ -1179,7 +1179,7 @@ CL_ParseConfigString(void)
 	{
 		if (cl.refresh_prepped)
 		{
-			OGG_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
+			Music_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
 		}
 	}
 	else if ((i >= CS_MODELS) && (i < CS_MODELS + MAX_MODELS))

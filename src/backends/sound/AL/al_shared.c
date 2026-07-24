@@ -1,7 +1,7 @@
 #include "al_common.h"
 #include "../../hal_sound.h"
 #include "../../../client/sound/header/local.h"
-#include "../deco/adpcm_sfx.h"
+#include "../codecs/adpcm_sfx.h"
 
 int active_buffers;
 static qboolean streamPlaying;

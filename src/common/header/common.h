@@ -620,65 +620,7 @@ void Pmove(pmove_t *pmove);
 
 /* FILESYSTEM */
 
-#define SFF_INPACK 0x20
-
-typedef int fileHandle_t;
-
-typedef enum
-{
-	FS_READ,
-	FS_WRITE,
-	FS_APPEND
-} fsMode_t;
-
-typedef enum
-{
-	FS_SEEK_CUR,
-	FS_SEEK_SET,
-	FS_SEEK_END
-} fsOrigin_t;
-
-typedef enum
-{
-	FS_SEARCH_PATH_EXTENSION,
-	FS_SEARCH_BY_FILTER,
-	FS_SEARCH_FULL_PATH
-} fsSearchType_t;
-
-void FS_DPrintf(const char *format, ...);
-int FS_FOpenFile(const char *name, fileHandle_t *f, qboolean gamedir_only);
-void FS_FCloseFile(fileHandle_t f);
-int FS_Read(void *buffer, int size, fileHandle_t f);
-int FS_FRead(void *buffer, int size, int count, fileHandle_t f);
-
-// returns the filename used to open f, but (if opened from pack) in correct case
-// returns NULL if f is no valid handle
-const char* FS_GetFilenameForHandle(fileHandle_t f);
-
-char **FS_ListFiles(const char *findname, int *numfiles,
-		unsigned musthave, unsigned canthave);
-char **FS_ListFiles2(const char *findname, int *numfiles,
-		unsigned musthave, unsigned canthave);
-void FS_FreeList(char **list, int nfiles);
-
-void FS_InitFilesystem(void);
-void FS_ShutdownFilesystem(void);
-void FS_BuildGameSpecificSearchPath(const char *dir);
-const char *FS_Gamedir(void);
-const char *FS_NextPath(const char *prevpath);
-int FS_LoadFile(const char *path, void **buffer);
-qboolean FS_FileInGamedir(const char *file);
-qboolean FS_AddPAKFromGamedir(const char *pak);
-const char* FS_GetNextRawPath(const char* lastRawPath);
-char **FS_ListMods(int *nummods);
-
-/* a null buffer will just return the file length without loading */
-/* a -1 length is not present */
-
-/* properly handles partial reads */
-
-void FS_FreeFile(void *buffer);
-void FS_CreatePath(const char *path);
+#include "../../backends/filesystem/header/filesystem.h"
 
 /* MISC */
 

@@ -115,6 +115,14 @@ ifeq ($(WITH_SOUND), yes)
   endif
 endif
 
+# HTTP downloads via libcurl (PC only)
+ifeq ($(USE_CURL), yes)
+  BASE_CFLAGS += -DUSE_CURL
+  ifeq ($(PLATFORM_PC), 1)
+    PLAT_LIBS += -lcurl
+  endif
+endif
+
 # ------------------------------------------------------ #
 # Renderer / BUILD_TYPE                                   #
 # ------------------------------------------------------ #

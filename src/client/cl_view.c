@@ -350,7 +350,7 @@ CL_PrepRefresh(void)
 	cl.force_refdef = true; /* make sure we have a valid refdef */
 
 	/* start the cd track */
-	OGG_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
+	Music_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
 }
 
 float

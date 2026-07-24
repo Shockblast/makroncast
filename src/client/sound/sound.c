@@ -30,7 +30,7 @@
 
 #include "header/local.h"
 #include "../header/client.h"
-#include "../../backends/sound/deco/vorbis.h"
+#include "../../backends/sound/music/music_main.h"
 #include "../../backends/sound/music/music_main.h"
 
 /* During registration it is possible to have more sounds
@@ -230,7 +230,7 @@ S_LoadVorbis(const char *path, wavinfo_t *info, void **buffer)
 	/* Add the extension */
 	memcpy(filename + len, ogg_ext, sizeof(ogg_ext));
 
-	OGG_LoadAsWav(filename, info, buffer);
+	Music_LoadAsWav(filename, info, buffer);
 }
 
 static void

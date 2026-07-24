@@ -1,13 +1,12 @@
 #include <errno.h>
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
-#include "../deco/vorbis.h"
-#include "../deco/stb_vorbis.h"
+#include "../codecs/stb_vorbis.h"
 
-void OGG_SaveState(void) {}
-void OGG_RecoverState(void) {}
+void Music_SaveState(void) {}
+void Music_RecoverState(void) {}
 
-void OGG_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
+void Music_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
 {
 	int error;
 	stb_vorbis *v = stb_vorbis_open_filename(filename, &error, NULL);

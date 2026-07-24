@@ -23,3 +23,8 @@ CLIENT_PLATFORM_OBJS_ := \
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_pc.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o
+
+# HTTP downloads via libcurl (PC-only, guarded by #ifdef USE_CURL)
+CLIENT_PLATFORM_OBJS_ += \
+	$(MAKRONCAST_SRC)/backends/filesystem/curl/qcurl.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/curl/download.o

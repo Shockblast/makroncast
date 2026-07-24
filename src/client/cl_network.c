@@ -320,7 +320,7 @@ CL_Disconnect(void)
 
 	SCR_StopCinematic();
 
-	OGG_Stop();
+	Music_Stop();
 
 	if (cls.demorecording)
 	{

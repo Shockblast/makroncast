@@ -28,81 +28,16 @@
  * =======================================================================
  */
 
-#include "../hal_fs.h"
-#include "../../common/header/common.h"
+#include "header/local.h"
+#include "header/filesystem.h"
 #include "../../common/header/glob.h"
-#include "../../common/unzip/unzip.h"
-
-#include "../sound/deco/vorbis.h"
-
-/* Zlib & MiniZip Compatibility: Provided by miniz.h via unzip.h */
-
-#define MAX_HANDLES 512
-#define MAX_MODS 32
-#define MAX_PAKS 100
-
-#define IDPAKHEADER (('K' << 24) + ('C' << 16) + ('A' << 8) + 'P')
-#define MAX_FILES_IN_PACK 4096
-
-
-typedef struct
-{
-	char name[MAX_QPATH];
-	fsMode_t mode;
-	FILE *file;           /* Only one will be used. */
-	unzFile *zip;        /* (file or zip) */
-} fsHandle_t;
-
-typedef struct fsLink_s
-{
-	char *from;
-	char *to;
-	int length;
-	struct fsLink_s *next;
-} fsLink_t;
-
-typedef struct
-{
-	char name[MAX_QPATH];
-	int size;
-	int offset;     /* Ignored in PK3 files. */
-} fsPackFile_t;
-
-typedef struct
-{
-	char name[MAX_OSPATH];
-	int numFiles;
-	FILE *pak;
-	unzFile *pk3;
-	qboolean isProtectedPak;
-	fsPackFile_t *files;
-} fsPack_t;
-
-typedef struct fsSearchPath_s
-{
-	char path[MAX_OSPATH]; /* Only one used. */
-	fsPack_t *pack; /* (path or pack) */
-	struct fsSearchPath_s *next;
-} fsSearchPath_t;
-
-typedef enum
-{
-	PAK,
-	PK3
-} fsPackFormat_t;
-
-typedef struct
-{
-	char *suffix;
-	fsPackFormat_t format;
-} fsPackTypes_t;
+#include "../sound/music/music_main.h"
 
 fsHandle_t fs_handles[MAX_HANDLES];
 fsLink_t *fs_links = NULL;
 fsSearchPath_t *fs_searchPaths = NULL;
 fsSearchPath_t *fs_baseSearchPaths = NULL;
 
-/* Pack formats / suffixes. */
 fsPackTypes_t fs_packtypes[] = {
 	{"pak", PAK},
 	{"pk2", PK3},
@@ -119,17 +54,6 @@ cvar_t *fs_basedir;
 cvar_t *fs_cddir;
 cvar_t *fs_gamedirvar;
 cvar_t *fs_debug;
-
-
-fsHandle_t *FS_GetFileByHandle(fileHandle_t f);
-
-// Raw search path, the actual search
-// bath is build from this one.
-typedef struct fsRawPath_s {
-	char path[MAX_OSPATH];
-	qboolean create;
-	struct fsRawPath_s *next;
-} fsRawPath_t;
 
 fsRawPath_t *fs_rawPath;
 
@@ -945,176 +869,7 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
  * Loads the header and directory, adding the files at the beginning of the
  * list so they override previous pack files.
  */
-static fsPack_t *
-FS_LoadPAK(const char *packPath)
-{
-	int i; /* Loop counter. */
-	int numFiles; /* Number of files in PAK. */
-	FILE *handle; /* File handle. */
-	fsPackFile_t *files; /* List of files in PAK. */
-	fsPack_t *pack; /* PAK file. */
-	dpackheader_t header; /* PAK file header. */
-	dpackfile_t *info = NULL; /* PAK info. */
 
-	handle = IO_FOpen(packPath, "rb");
-
-	if (handle == NULL)
-	{
-		return NULL;
-	}
-
-	IO_FRead(&header, 1, sizeof(dpackheader_t), handle);
-
-	if (LittleLong(header.ident) != IDPAKHEADER)
-	{
-		IO_FClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is not a pack file", __func__, packPath);
-		return NULL;
-	}
-
-	header.dirofs = LittleLong(header.dirofs);
-	header.dirlen = LittleLong(header.dirlen);
-
-	numFiles = header.dirlen / sizeof(dpackfile_t);
-
-	if ((numFiles == 0) || (header.dirlen < 0) || (header.dirofs < 0))
-	{
-		IO_FClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is too short.",
-			__func__, packPath);
-		return NULL;
-	}
-
-	if (numFiles > MAX_FILES_IN_PACK)
-	{
-		Com_Printf("%s: '%s' has %i > %i files\n",
-			__func__, packPath, numFiles, MAX_FILES_IN_PACK);
-	}
-
-	info = malloc(header.dirlen);
-	YQ2_COM_CHECK_OOM(info, "malloc()", header.dirlen)
-
-	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
-	if (!files) {
-		free(info);
-		IO_FClose(handle);
-		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
-		return NULL;
-	}
-
-	IO_FSeek(handle, header.dirofs, SEEK_SET);
-	IO_FRead(info, 1, header.dirlen, handle);
-
-	/* Parse the directory. */
-	for (i = 0; i < numFiles; i++)
-	{
-		Q_strlcpy(files[i].name, info[i].name,
-			Q_min(sizeof(files[i].name), sizeof(files[i].name)));
-		files[i].offset = LittleLong(info[i].filepos);
-		files[i].size = LittleLong(info[i].filelen);
-	}
-	free(info);
-
-	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
-	if (!pack) {
-		IO_FClose(handle);
-		Com_Printf("%s: out of memory for pack struct %s\n", __func__, packPath);
-		Z_Free(files);
-		return NULL;
-	}
-	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
-	pack->pak = handle;
-	pack->pk3 = NULL;
-	pack->numFiles = numFiles;
-	pack->files = files;
-
-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
-
-	return pack;
-}
-
-/*
- * Takes an explicit (not game tree related) path to a pack file.
- *
- * Loads the header and directory, adding the files at the beginning of the list
- * so they override previous pack files.
- */
-static fsPack_t *
-FS_LoadPK3(const char *packPath)
-{
-	int i = 0; /* Loop counter. */
-	int numFiles; /* Number of files in PK3. */
-	int status; /* Error indicator. */
-	fsPackFile_t *files; /* List of files in PK3. */
-	fsPack_t *pack; /* PK3 file. */
-	unzFile *handle; /* Zip file handle. */
-	unz_file_info info; /* Zip file info. */
-	unz_global_info global; /* Zip file global info. */
-
-	handle = unzOpen(packPath);
-
-	if (handle == NULL)
-	{
-		return NULL;
-	}
-
-	if (unzGetGlobalInfo(handle, &global) != UNZ_OK)
-	{
-		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is not a pack file", __func__, packPath);
-		return NULL;
-	}
-
-	numFiles = global.number_entry;
-
-	if (numFiles <= 0)
-	{
-		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' has %i files",
-				__func__, packPath, numFiles);
-		return NULL;
-	}
-
-	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
-	if (!files) {
-		unzClose(handle);
-		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
-		return NULL;
-	}
-
-	/* Parse the directory. */
-	status = unzGoToFirstFile(handle);
-
-	while (status == UNZ_OK)
-	{
-		char fileName[MAX_QPATH] = {0}; /* File name. */
-
-		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
-				NULL, 0, NULL, 0);
-		Q_strlcpy(files[i].name, fileName, sizeof(files[i].name));
-		files[i].offset = -1; /* Not used in ZIP files */
-		files[i].size = info.uncompressed_size;
-		i++;
-		status = unzGoToNextFile(handle);
-	}
-
-	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
-	if (!pack) {
-		unzClose(handle);
-		Com_Printf("%s: out of memory for pack struct %s\n", __func__, packPath);
-		Z_Free(files);
-		return NULL;
-	}
-	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
-	pack->pak = NULL;
-	pack->pk3 = handle;
-	pack->numFiles = numFiles;
-	pack->files = files;
-
-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
-
-	return pack;
-}
 
 /*
  * Allows enumerating all of the directories in the search path.
@@ -2180,7 +1935,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	// the player wants to switch to another mod. In that case the
 	// list of music tracks needs to be loaded again (=> tracks
 	// are possibly from the new mod dir)
-	OGG_InitTrackList();
+	Music_InitTrackList();
 
 	// ...and the current list of maps in the "start network server" menu is
 	// cleared so that it will be re-initialized when the menu is accessed

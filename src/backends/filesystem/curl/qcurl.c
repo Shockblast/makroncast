@@ -31,7 +31,7 @@
 #include <curl/curl.h>
 
 #include "header/qcurl.h"
-#include "../../common/header/common.h"
+#include "../../../common/header/common.h"
 
 // --------
 

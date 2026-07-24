@@ -888,7 +888,7 @@ SCR_PlayCinematic(char *arg)
 	SCR_StopCinematic();
 
 	/* make sure background music is not playing */
-	OGG_Stop();
+	Music_Stop();
 
 	cl.cinematicframe = 0;
 	dot = strstr(arg, ".");

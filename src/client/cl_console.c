@@ -106,7 +106,7 @@ Con_ToggleConsole_f(void)
 
 		/* play music */
 		if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
-		    OGG_Status() == PAUSE)
+		    Music_Status() == PAUSE)
 		{
 		    Cbuf_AddText("ogg toggle\n");
 		}
@@ -123,7 +123,7 @@ Con_ToggleConsole_f(void)
 
 			/* pause music */
 			if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
-			    OGG_Status() == PLAY)
+			    Music_Status() == PLAY)
 			{
 			    Cbuf_AddText("ogg toggle\n");
 			}
