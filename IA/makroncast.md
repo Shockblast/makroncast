@@ -5,25 +5,23 @@
 **Makroncast** is a high-performance fork of **Yamagi Quake II** targetted at the **Sega Dreamcast**.
 The core objective is to optimize the software renderer and engine for the **SH-4 CPU** architecture using **KallistiOS (KOS)**.
 
-## Architecture: The 4-Tier Adaptation Strategy
-To keep the upstream `yquake2/` directory unmodified, we use a tiered system:
+## Architecture: Standalone Codebase
 
-1. **Tier 1: Global Overrides**
-   - **Mechanism:** `-include src/common/header/common.h` via `MAKRONCAST_CFLAGS`.
-   - **Purpose:** Redefine constants, block Yamagi headers (e.g., `#define CO_ZONE_H` to prevent `zone.h`), force architecture-specific math globally, and inject the memory/metrics systems.
-   - **Exception:** `launcher/` and `src/backends/ram/*.c` are compiled **without** the forced include.
+Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strategy to keep `yquake2/` unmodified. Over time, **all code was migrated to standalone Makroncast files** — the Tier system is no longer used.
 
-2. **Tier 2: Linker Wrappers (`--wrap`)**
-   - **Mechanism:** Use `-Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc` in `WRAP_LDFLAGS`.
-   - **Purpose:** Route all `malloc`/`free`/`calloc`/`realloc` calls (from minizip, unzip, Quake, KOS) through the ramcast memory system for unified allocation tracking.
+### What remains from the original architecture:
 
-3. **Tier 3: Proxy Includes (Virtual Forking)**
-   - **Mechanism:** Create a new `.c` file in `src/`, `#define` original names, `#include` the Yamagi file, then `#undef` and implement new logic.
-   - **Purpose:** Override internal behaviors in complex files while keeping the rest of the logic.
+| Mechanism | Current Status | Purpose |
+|---|---|---|
+| `--wrap=malloc/free/calloc/realloc` | ✅ Active | Routes heap allocations through ramcast for unified tracking |
+| Tier 3: Proxy Includes (`#define` + `#include` + `#undef`) | ❌ Eliminated | All previous proxies converted to standalone files |
+| Tier 4: Full Module Replacement | ❌ Obsolete | All files are now native Makroncast; no replacements needed |
 
-4. **Tier 4: Full Module Replacement**
-   - **Mechanism:** Replace the object file in `objs_*.mk` with a custom version from `src/`.
-   - **Purpose:** Complete rewrite of performance-critical modules (Renderer, Sound, Input, Memory).
+### Current file structure
+
+**All source code lives in `src/`.** No objects are compiled from `yquake2/src/`. The yquake2 submodule remains only for:
+- Reference headers (included via `-I` paths for compatibility)
+- Tooling references (documentation, build scripts, game assets)
 
 ## Build System
 
@@ -103,12 +101,12 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
 | `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) — only if `WITH_SOUND=yes` |
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
-| `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, dds/pvr, palette, particles, models, pvs) |
+| `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, palette, particles, models, pvs, common) |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (image, model, light, cull, sky, warp, misc, cvar) |
-| `GL_OBJS_` | GL1 renderer (buffer, draw, image, light, lightmap, mesh, model, scrap, surf, warp) |
-| `SOFT_REFRESH_OBJS_` | Software renderer (aclip, alias, bsp, draw, edge, image, light, lut, poly, rast, scan, surf) |
-| `BRIDGE_METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
-| `BRIDGE_METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
+| `GL_OBJS_` | GL1 renderer (atlas, buffer, cvar, draw, image, light, lightmap, main, mesh, misc, model, scrap, surf, warp) |
+| `SOFT_REFRESH_OBJS_` | Software renderer (aclip, alias, bsp, cvar, draw, edge, image, light, lut, main, misc, model, part, poly, polyset, rast, scan, sprite, surf) |
+| `METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
+| `METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
 | `CORE_OBJS_LIST` | Aggregate of all the above (used as base for both render targets) |
 
 ### Platform Object Selection
@@ -116,8 +114,8 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | List | PC (`objs_pc.mk`) | Dreamcast (`objs_dreamcast.mk`) |
 |------|-------------------|--------------------------------|
 | `PLATFORM_OBJS_` | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ram_pc.o` | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ram_dc.o` |
-| `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `gyro.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_dc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_dc.o`, `gfx_pvr_dc.o`, `pvr.o` |
-| `SOUND_PLATFORM_OBJS_` | `snd_openal_pc.o`, `snd_qal.o` | `snd_openal_dc.o` |
+| `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_dc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_dc.o`, `gfx_pvr_dc.o`, `pvr.o` |
+| `SOUND_PLATFORM_OBJS_` | `al_pc.o`, `al_shared.o` | `al_dc.o`, `al_shared.o` |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
 - `GL_OBJS_` linked when `BUILD_TYPE=gl`, `SOFT_REFRESH_OBJS_` when `BUILD_TYPE=soft` — mutually exclusive.
@@ -147,24 +145,25 @@ At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`lim
 The refresh (renderer) system has three layers, selected at link time:
 
 ```
-                          ┌──────────────────────────────┐
-                          │  r_shared.h / r_local.h       │  Shared types & decls
-                          │  r_cvar.c / r_image.c         │  Shared implementations
-                          │  r_model.c / r_cull.c         │
-                          │  r_light.c / r_sky.c          │
-                          │  r_warp.c / r_misc.c          │
-                          └──────────────────────────────┘
-                                      │
-                 ┌────────────────────┴────────────────────┐
-                 │                                         │
-    ┌────────────────────────┐            ┌────────────────────────┐
-    │  gl1/  (OpenGL)        │            │  soft/  (Software)     │
-    │  gl1_cvar.c            │            │  sw_cvar.c             │
-    │  gl1_main.c            │            │  sw_main.c             │
-    │  gl1_image.c, ...      │            │  sw_image.c, ...       │
-    │  header/local.h        │            │  header/local.h        │
-    │  gl1_bridge_backend.c  │            │                        │
-    └────────────────────────┘            └────────────────────────┘
+                           ┌──────────────────────────────┐
+                           │  r_shared.h / r_local.h       │  Shared types & decls
+                           │  r_cvar.c / r_image.c         │  Shared implementations
+                           │  r_model.c / r_cull.c         │
+                           │  r_light.c / r_sky.c          │
+                           │  r_warp.c / r_misc.c          │
+                           │  r_shadows.c                  │
+                           └──────────────────────────────┘
+                                       │
+                  ┌────────────────────┴────────────────────┐
+                  │                                         │
+     ┌────────────────────────┐            ┌────────────────────────┐
+     │  gl1/  (OpenGL)        │            │  soft/  (Software)     │
+     │  gl1_cvar.c            │            │  sw_cvar.c             │
+     │  gl1_main.c            │            │  sw_main.c             │
+     │  gl1_image.c, ...      │            │  sw_image.c, ...       │
+     │  header/local.h        │            │  header/local.h        │
+     │  gl1_atlas.c           │            │                        │
+     └────────────────────────┘            └────────────────────────┘
 ```
 
 - **Shared layer** (`src/client/refresh/r_*.c`): Always linked (via `REFRESH_MANAGER_OBJS_` in `CORE_OBJS_LIST`).
@@ -236,6 +235,7 @@ Located in `src/client/refresh/gl1/`:
 |------|---------|
 | `gl1_main.c` | Entry point, `ri` interface, `R_RegisterGL()` |
 | `gl1_cvar.c` | GL-specific cvars |
+| `gl1_atlas.c` | Texture atlas packing / lightmap atlas |
 | `gl1_image.c` | Texture upload, binding, lighting |
 | `gl1_lightmap.c` | Lightmap management |
 | `gl1_model.c` | Model drawing (alias, brush, sprite) |
@@ -247,11 +247,10 @@ Located in `src/client/refresh/gl1/`:
 | `gl1_misc.c` | Miscellaneous GL state, gamma |
 | `gl1_scrap.c` | Scrap texture atlas allocation |
 | `gl1_buffer.c` | Vertex buffer management |
-| `gl1_bridge_backend.c` | Bridges `RI_*` calls to `Bridge_GFX_*`; detects GL extensions |
 
 ### Software Renderer Files
 
-Located in `src/client/refresh/soft/` (20 files):
+Located in `src/client/refresh/soft/` (19 files):
 
 ```
 sw_aclip.c  sw_alias.c  sw_bsp.c   sw_cvar.c   sw_draw.c
@@ -262,28 +261,28 @@ sw_rast.c   sw_scan.c   sw_sprite.c sw_surf.c
 
 ---
 
-## Backend Architecture (Bridge Pattern)
+## Backend Architecture (HAL Pattern)
 
-Platform-specific code is isolated behind **bridge interfaces**. Each bridge header (`src/backends/bridge_*.h`) defines a pure API contract implemented separately for PC and Dreamcast.
+Platform-specific code is isolated behind **HAL (Hardware Abstraction Layer) interfaces**. Each HAL header (`src/backends/hal_*.h`) defines a pure API contract implemented separately for PC and Dreamcast.
 
 ```
-Engine code  →  *_main.c dispatcher  →  Bridge_*() calls  →  *_pc.c / *_dc.c
+Engine code  →  *_main.c dispatcher  →  HAL_*() calls  →  *_pc.c / *_dc.c
 ```
 
 ### Bridge Headers
 
 | Bridge Header | Purpose | Key Functions |
 |---|---|---|
-| `bridge_cpu.h` | CPU intrinsics, memory ops | `Bridge_CPU_SetupFPU()`, `Bridge_CPU_Memcpy32()`, `Bridge_CPU_FlushCache()` |
-| `bridge_fs.h` | Low-level file I/O | `Bridge_FS_FOpen/FRead/FSeek/FTell/FClose()` |
-| `bridge_gfx.h` | Graphics HAL (2D/3D) | Textures, state (blend/cull/depth), frame lifecycle, palette, world/entity draw |
-| `bridge_input.h` | Input polling | `Bridge_In_Init/Shutdown/Update/Read()` — returns `input_state_t` (mouse, joystick) |
-| `bridge_ram.h` | Memory allocation system | `Bridge_RAM_Alloc/Calloc/Realloc/Free()`, island management, tagged alloc, optimized SH-4 ops (Store Queue), stats |
-| `bridge_sound.h` | Audio HAL | `Bridge_Snd_Init/Paint/Update/Submit/GetSamples()` + music streaming |
-| `bridge_system.h` | OS services | `Bridge_Sys_Milliseconds/DebugPrintf/Error/Quit/Reboot()` |
-| `bridge_video.h` | Windowing, context | `Bridge_Vid_Init/InitGraphics/SwapBuffers/GetDesktopMode()` |
+| `hal_cpu.h` | CPU intrinsics, memory ops | `CPU_SetupFPU()`, `CPU_Memcpy32()`, `CPU_FlushCache()` |
+| `hal_fs.h` | Low-level file I/O | `IO_FOpen/FRead/FSeek/FTell/FClose()` |
+| `hal_gfx.h` | Graphics HAL (2D/3D) | Textures, state (blend/cull/depth), frame lifecycle, palette, world/entity draw |
+| `hal_input.h` | Input polling | `HID_Init/Shutdown/Update/Read()` — returns `input_state_t` (mouse, joystick) |
+| `hal_ram.h` | Memory allocation system | `MEM_Alloc/Calloc/Realloc/Free()`, island management, tagged alloc, optimized SH-4 ops (Store Queue), stats |
+| `hal_sound.h` | Audio HAL | `SND_Init/Paint/Update/Submit/GetSamples()` + music streaming |
+| `hal_system.h` | OS services | `OS_Milliseconds/DebugPrintf/Error/Quit/Reboot()` |
+| `hal_video.h` | Windowing, context | `Display_Init/InitGraphics/SwapBuffers/GetDesktopMode()` |
 
-**Notable exception**: Networking (`net/`) has no bridge header — `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time (Tier 4).
+**Notable exception**: Networking (`net/`) has no bridge header — `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time.
 
 ### Backend Directory Layout
 
@@ -294,14 +293,14 @@ Each `src/backends/<subsystem>/` follows this pattern:
 - **`*_dc.c`** — Dreamcast/KOS implementation of the bridge interface.
 
 | Subsystem | Files | PC Implementation | Dreamcast Implementation |
-|---|---|---|---|
-| `cpu/` | `cpu_main.c`, `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h` | standard memcpy, x87 FPU | SH-4 Store Queues, FPSCR tuning |
+|---|---|---|---|---|
+| `cpu/` | `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h` | standard memcpy, x87 FPU | SH-4 Store Queues, FPSCR tuning |
 | `filesystem/` | `fs_main.c`, `fs_pc.c`, `fs_dc.c` | stdio wrappers | KOS native fs_* calls |
 | `input/` | `in_main.c`, `in_pc.c`, `in_dc.c`, `in_sdl_common.c` | SDL2 joystick + shared event loop | Maple bus polling + shared event loop |
 | `net/` | `net_pc.c`, `net_dc.c` (no bridge, direct API) | BSD sockets (IPv4+6) | Minimal KOS UDP |
 | `os/` | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c` | Entry + ramcast init + signal handling | KOS entry + tight memory islands + misc OS utils |
 | `ram/` | `ram_main.c`, `ram_pc.c`, `ram_dc.c`, `metrics_ram.c` | ramcast library wrappers | ramcast library wrappers |
-| `sound/` | `snd_main.c`, `snd_openal_common.c`, `snd_openal_pc.c`, `snd_openal_dc.c`, `snd_qal.c`, `snd_null.c`, `stb_vorbis.c`, `files/ogg.c`, `files/wav.c`, `files/adpcm.c`, `files/ogg_null.c` | OpenAL output | OpenAL output (both use OpenAL, not native KOS audio) |
+| `sound/` | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `music/music_main.c`, `music/music_null.c`, `codecs/stb_vorbis.c`, `codecs/stb_vorbis.h`, `codecs/adpcm_sfx.c`, `codecs/adpcm_music.c`, `files/ogg.c`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c) | OpenAL output via ALDC (AL/al_dc.c + AL/al_shared.c) |
 | `system/` | `sys_main.c`, `sys_pc.c`, `sys_dc.c` | XDG, dlopen, dir listing | KOS timing, serial debug |
 | `video/` | `vid_main.c`, `vid_sdl_common.c`, `vid_sdl_pc.c`, `vid_sdl_dc.c`, `gfx_gl_pc.c`, `gfx_pvr_dc.c`, `files/*` (see below) | GL + SDL | PVR + SDL |
 
@@ -309,13 +308,13 @@ Each `src/backends/<subsystem>/` follows this pattern:
 
 The video subsystem has multiple layers:
 
-1. **`bridge_video.h`** — Windowing layer: `Bridge_Vid_Init/InitGraphics/SwapBuffers()`. Implemented by `vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c`.
+1. **`hal_video.h`** — Windowing layer: `Display_Init/InitGraphics/SwapBuffers()`. Implemented by `vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c`.
 
-2. **`bridge_gfx.h`** — Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `gfx_gl_pc.c` (OpenGL) / `gfx_pvr_dc.c` (PVR via GLdc).
+2. **`hal_gfx.h`** — Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `gfx_gl_pc.c` (OpenGL) / `gfx_pvr_dc.c` (PVR via GLdc).
 
 3. **`vid_main.c`** — Glue layer connecting the engine's `GLimp_*` interface to the bridges:
-   - `GLimp_Init()` → `Bridge_Vid_Init()`
-   - `GLimp_EndFrame()` → `Bridge_GFX_EndScene()` + `Bridge_Vid_SwapBuffers()`
+   - `GLimp_Init()` → `Display_Init()`
+   - `GLimp_EndFrame()` → `GFX_EndScene()` + `Display_SwapBuffers()`
 
 ### Video File Decoders
 
@@ -332,20 +331,21 @@ Located in `src/backends/video/files/`:
 | `roq.c` | RoQ cinematics (Dreamcast) | Dreamcast only |
 | `palette.c` | Palette loading + gamma tables | Both |
 | `models.c` | MD2 model loader | Both |
+| `pvs.c` | PVS (Potentially Visible Set) data | Both |
 | `particles.c` | Particle texture management | Both |
 | `common.c` | Shared file I/O utilities | Both |
 
 ### Input Subsystem
 
-`in_main.c` is the shared dispatcher. It handles CVAR setup, calls `Bridge_In_Init/Shutdown/Update/Read()`, and accumulates mouse/joystick deltas for `IN_Move()`.
+`in_main.c` is the shared dispatcher. It handles CVAR setup, calls `HID_Init/Shutdown/Update/Read()`, and accumulates mouse/joystick deltas for `IN_Move()`.
 
-`in_sdl_common.c` contains `Bridge_In_UpdateCommon()` — the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by both `in_pc.c` and `in_dc.c`.
+`in_sdl_common.c` contains `HID_UpdateCommon()` — the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by both `in_pc.c` and `in_dc.c`.
 
 | Input File | Role |
 |---|---|
 | `in_main.c` | Shared: input CVARs, init/shutdown, move logic, exponential joystick curve |
-| `in_pc.c` | PC: SDL2 joystick init, button mapping, delegates to `Bridge_In_UpdateCommon()` |
-| `in_dc.c` | DC: Maple device init, Dreamcast button mapping, delegates to `Bridge_In_UpdateCommon()` |
+| `in_pc.c` | PC: SDL2 joystick init, button mapping, delegates to `HID_UpdateCommon()` |
+| `in_dc.c` | DC: Maple device init, Dreamcast button mapping, delegates to `HID_UpdateCommon()` |
 | `in_sdl_common.c` | Shared: SDL event loop (keyboard, mouse, joystick, hat, trigger) |
 
 ### Sound Subsystem
@@ -354,17 +354,21 @@ Both platforms use **OpenAL** for audio output. No native KOS audio backend exis
 
 | Sound File | Role |
 |---|---|
-| `snd_main.c` | Core sound engine: mixer, spatial audio, volume, streaming |
-| `snd_openal_common.c` | Shared OpenAL buffer/queue management |
-| `snd_openal_pc.c` | PC OpenAL device init + playback |
-| `snd_openal_dc.c` | Dreamcast OpenAL device init + playback |
-| `snd_qal.c` | QAL (Quake Audio Layer) abstraction — OpenAL function pointer dispatch |
-| `stb_vorbis.c` | Ogg Vorbis decoder (stb_vorbis) |
-| `snd_null.c` | No-op sound backend (when `WITH_SOUND=no`) |
-| `files/ogg.c` | Ogg stream source |
-| `files/ogg_null.c` | Ogg stream stub (when `WITH_SOUND=no`) |
+| `client/sound/sound.c` | Engine-level sound API: `S_Init`, `S_StartSound`, `S_Update`, spatial audio |
+| `snd_main.c` | Backend dispatcher: `Backend_Snd_*` / `Backend_Mus_*` wrappers |
+| `snd_cvar.c` | Sound/music CVAR registration |
+| `AL/al_shared.c` | Shared OpenAL logic: buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
+| `AL/al_pc.c` | PC OpenAL device init + `SND_*` implementation |
+| `AL/al_dc.c` | Dreamcast OpenAL device init + `SND_*` implementation |
+| `AL/al_common.h` | Shared OpenAL header (format helpers) |
+| `music/music_main.c` | Music streaming: track list, OGG/ADPCM decode, `MUS_*` implementation |
+| `music/music_null.c` | Music stubs (when `WITH_SOUND=no`) |
+| `codecs/stb_vorbis.c` / `.h` | Ogg Vorbis decoder (stb_vorbis, bundled single-file library) |
+| `codecs/adpcm_sfx.c` / `adpcm_music.c` | IMA ADPCM SFX/music decoders |
+| `files/ogg.c` | OGG-to-WAV bulk decoder (`Music_LoadAsWav`) |
 | `files/wav.c` | WAV file loader |
-| `files/adpcm.c` | IMA ADPCM decoder |
+| `files/adpcm.c` | IMA ADPCM file loader |
+| `snd_null.c` | No-op sound backend + engine API stubs (when `WITH_SOUND=no`) |
 
 ### Metrics Subsystem (Debug-only)
 
@@ -374,7 +378,7 @@ Debug-only performance instrumentation, linked when `MODE=debug` (`-DENABLE_METR
 |---|---|
 | `metrics.c` | Core: timer/gauge registration, `Metrics_Begin/End`, `Metrics_StartFrame/EndFrame`, `Metrics_SetGauge` |
 | `metrics_common.h` | Runtime API: gauges, dispatch, cvar init |
-| `metrics_dispatcher.c` | Per-frame publisher: calls `Bridge_RAM_PublishMetrics()` via weak stubs |
+| `metrics_dispatcher.c` | Per-frame publisher: calls `MEM_PublishMetrics()` via weak stubs |
 | `cvars_stub.c` | Always-linked: `cl_metrics_profiling`, `cl_metrics_mem`, `cl_metrics_threshold`, `cl_metrics_ram` |
 
 Additional metrics modules:
@@ -391,10 +395,10 @@ Makroncast **completely replaces** Yamagi's zone.c memory system with the **ramc
 
 | File | Role |
 |---|---|
-| `src/common/header/memory.h` | Tier-1 header. Blocks `zone.h` via `#define CO_ZONE_H`. Provides `Z_Malloc`/`Z_TagMalloc`/`Z_Free` as inline wrappers around `Bridge_RAM_*`. Defines memory tags (`TAG_MODEL`, `TAG_TEXTURE`, etc.). Overrides `malloc/free/calloc/realloc` via linker `--wrap`. |
+| `src/common/header/memory.h` | Memory abstraction layer. Blocks `zone.h` via `#define CO_ZONE_H`. Provides `Z_Malloc`/`Z_TagMalloc`/`Z_Free` as inline wrappers around `MEM_*`. Defines memory tags (`TAG_MODEL`, `TAG_TEXTURE`, etc.). Overrides `malloc/free/calloc/realloc` via linker `--wrap`. |
 | `src/common/memory.c` | Native module: Hunk wrappers, `Mem_Analyze_f()`, `Hunk_Begin_f/Alloc_f/End_f()` |
-| `src/backends/bridge_ram.h` | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats |
-| `src/backends/ram/ram_main.c` | Shared island definitions + `Bridge_RAM_InitIslands()` with tiered RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts. |
+| `src/backends/hal_ram.h` | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats |
+| `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts. |
 | `src/backends/ram/ram_pc.c` | PC: thin wrappers — delegates to ramcast library |
 | `src/backends/ram/ram_dc.c` | Dreamcast: thin wrappers — delegates to ramcast library |
 
@@ -429,10 +433,10 @@ Legacy Yamagi tags `TAG_GAME` (765) and `TAG_LEVEL` (766) are intercepted in `Z_
 
 ### SH-4 Optimized Operations
 
-`bridge_ram.h` exposes SH-4 Store Queue accelerated operations (no-op on PC):
-- `Bridge_RAM_ZeroSQ()` / `Bridge_RAM_CopySQ()`
-- `Bridge_RAM_CopyVRAM()` — VRAM-to-RAM copy
-- `Bridge_RAM_Upload8to16()` — Palette-expanded texture upload (8-to-16-bit with RGB565 LUT)
+`hal_ram.h` exposes SH-4 Store Queue accelerated operations (no-op on PC):
+- `MEM_ZeroSQ()` / `MEM_CopySQ()`
+- `MEM_CopyVRAM()` — VRAM-to-RAM copy
+- `MEM_Upload8to16()` — Palette-expanded texture upload (8-to-16-bit with RGB565 LUT)
 
 ---
 
@@ -449,8 +453,8 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 ---
 
 ## Key Components & Files
-- **`yquake2/`**: Upstream source (submodule, should remain unmodified).
-- **`src/`**: Dreamcast-specific code and overrides.
+- **`yquake2/`**: Upstream source (submodule, no longer compiled). Kept for reference headers, tooling, and game assets.
+- **`src/`**: All Makroncast source code (client, server, game, common, backends).
 - **`objs_common.mk`**: Shared source-to-object mapping.
 - **`objs_pc.mk`**: PC-specific object lists.
 - **`objs_dreamcast.mk`**: Dreamcast-specific object lists.
@@ -468,7 +472,7 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - `./mkdc cook --png --pvr` — Full texture cook pipeline (WAL→PNG→PVR)
 - `./mkdc sync --wal --bsp --md2` — Sync original assets to mirror
 
-The build uses `MAKRONCAST_CFLAGS` (`-include src/common/header/common.h`) and `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to inject overrides.
+The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to route heap allocations through ramcast.
 
 ## Environment Constants
 - **OS**: Linux (Development) / KallistiOS (Target)
