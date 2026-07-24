@@ -292,7 +292,7 @@ Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image, void *extradata,
 
 
 
-Mod_SetParent(mnode_t *node, mnode_t *parent)
+void Mod_SetParent(mnode_t *node, mnode_t *parent)
 {
 	node->parent = parent;
 	if (node->contents != CONTENTS_NODE)
@@ -304,7 +304,7 @@ Mod_SetParent(mnode_t *node, mnode_t *parent)
 
 
 
-Mod_NumberLeafs(mleaf_t *leafs, mnode_t *node, int *r_leaftovis, int *r_vistoleaf,
+void Mod_NumberLeafs(mleaf_t *leafs, mnode_t *node, int *r_leaftovis, int *r_vistoleaf,
 	int *numvisleafs)
 {
 	if (node->contents != CONTENTS_NODE)
@@ -334,7 +334,7 @@ Mod_NumberLeafs(mleaf_t *leafs, mnode_t *node, int *r_leaftovis, int *r_vistolea
 
 
 
-Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
+void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 	int numleafs, mnode_t **nodes, int *numnodes, const byte *mod_base,
 	const lump_t *l)
 {
@@ -427,7 +427,7 @@ Mod_LoadVisibility (dvis_t **vis, const byte *mod_base, const lump_t *l)
 
 
 
-Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
+void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	const byte *mod_base, const lump_t *l, int extra)
 {
 	dvertex_t	*in;
@@ -570,7 +570,7 @@ Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
 
 
 
-Mod_LoadPlanes(const char *name, cplane_t **planes, int *numplanes,
+void Mod_LoadPlanes(const char *name, cplane_t **planes, int *numplanes,
 	const byte *mod_base, const lump_t *l, int extra)
 {
 	int i;
@@ -637,7 +637,7 @@ Mod_LoadSurfedges(const char *name, int **surfedges, int *numsurfedges,
 
 
 
-Mod_CalcLumpHunkSize(const lump_t *l, int inSize, int outSize, int extra)
+int Mod_CalcLumpHunkSize(const lump_t *l, int inSize, int outSize, int extra)
 {
 	if (l->filelen % inSize)
 	{

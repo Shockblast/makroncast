@@ -1160,6 +1160,9 @@ typedef enum
  * All muzzle flashes really should be converted to events... */
 typedef enum
 {
+#ifdef EV_NONE
+#undef EV_NONE
+#endif
 	EV_NONE,
 	EV_ITEM_RESPAWN,
 	EV_FOOTSTEP,

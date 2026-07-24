@@ -27,7 +27,10 @@
 
 #include "header/client.h"
 #include "menu/header/local.h"
-#include "menu/header/local.h"
+
+extern void SCR_DrawSpeed(void);
+extern void SCR_DrawLayout(void);
+extern void SCR_Framecounter(void);
 
 static float scr_con_current; /* aproaches scr_conlines at scr_conspeed */
 static float scr_conlines; /* 0.0 to 1.0 lines of console to display */
@@ -1871,8 +1874,6 @@ float SCR_GetConsoleHeight(void) {
 // =======================================================================
 // Secure HUD Parser Override
 // =======================================================================
-
-extern void SCR_ExecuteLayoutString(char *s);
 
 void
 SCR_DrawLayout(void)

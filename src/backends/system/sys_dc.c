@@ -37,7 +37,7 @@
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 #include "../../common/header/memory.h"
-#include "../game/header/game.h"
+#include "../../game/header/game.h"
 
 // Manual declarations for heartbeat log to avoid header hell
 typedef enum {

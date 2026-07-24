@@ -8,8 +8,8 @@
  */
 
 #include "al_common.h"
-#include "../../client/sound/header/local.h"
-#include "../../backends/hal_sound.h"
+#include "../../../client/sound/header/local.h"
+#include "../../hal_sound.h"
 
 /* Internal state */
 static ALCdevice  *al_device = NULL;
