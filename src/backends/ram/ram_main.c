@@ -56,7 +56,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	if (total_ram <= MEM_MB(16))
 	{
 		/* DC 16 MB */
-		globals_size = MEM_KB(1024);   // Fused static + FS cache
+		globals_size = MEM_MB(1) + MEM_KB(64);   // Fused static + FS cache
 		hunk_size = MEM_MB(5);
 	}
 	else if (total_ram <= MEM_MB(32))
@@ -89,11 +89,11 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 					);
 
 	hunk_island = Mem_CreateIsland(
-					"HunkPool",
-					hunk_size,
-					RC_TAG_USER_BASE + 3,
-					ISL_TRANSIENT
-				);
+						"HunkPool",
+						hunk_size,
+						RC_TAG_USER_BASE + 3,
+						ISL_TRANSIENT
+					);
 
 	if (!globals_island || !hunk_island)
 		return -1;

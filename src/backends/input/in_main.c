@@ -7,6 +7,7 @@
  */
 static cvar_t *sensitivity;
 static cvar_t *windowed_mouse;
+extern cvar_t *vid_fullscreen;
 static cvar_t *in_grab;
 
 static cvar_t *joy_sensitivity;
@@ -56,7 +57,6 @@ void IN_Shutdown(void)
 void IN_Update(void)
 {
 	input_state_t state;
-	cvar_t *vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	qboolean want_grab;
 	extern void GLimp_GrabInput(qboolean grab);
 

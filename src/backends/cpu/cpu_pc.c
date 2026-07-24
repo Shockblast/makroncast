@@ -36,12 +36,12 @@ void CPU_SetupFPU(void)
  */
 void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 {
-	return CPU_Memcpy32(dst, src, bytes);
+	return memcpy(dst, src, bytes);
 }
 
 void* CPU_Memmove(void *dest, const void *src, size_t count)
 {
-	return CPU_Memmove(dest, src, count);
+	return memmove(dest, src, count);
 }
 
 /*
@@ -57,7 +57,7 @@ void CPU_FlushCache(void *addr, size_t size)
  */
 void CPU_Memset(void* dest, int value, size_t count)
 {
-	CPU_Memset(dest, value, count);
+	memset(dest, value, count);
 }
 
 void CPU_Memset32(void* dest, uint32_t value, size_t count)

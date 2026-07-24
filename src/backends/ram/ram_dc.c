@@ -110,25 +110,30 @@ void MEM_SetFallback(mem_island_t primary, mem_island_t fallback)
 
 size_t MEM_GetIslandUsed(int tag)
 {
-	(void)tag;
-	return 0;
+	MemStats stats;
+	Mem_GetTagStats(&stats, tag);
+	return stats.total_used;
 }
 
 size_t MEM_GetIslandCapacity(int tag)
 {
-	(void)tag;
-	return 0;
+	MemStats stats;
+	Mem_GetTagStats(&stats, tag);
+	return stats.total_ram;
 }
 
 size_t MEM_GetIslandFree(int tag)
 {
-	(void)tag;
-	return 0;
+	MemStats stats;
+	Mem_GetTagStats(&stats, tag);
+	return stats.total_free;
 }
 
 size_t MEM_GetTotalUsed(void)
 {
-	return 0;
+	MemStats stats;
+	Mem_GetStats(&stats);
+	return stats.total_used;
 }
 
 /* ---- Adaptive / protection ---- */

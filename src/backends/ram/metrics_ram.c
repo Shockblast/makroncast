@@ -46,6 +46,9 @@ static cvar_t *cl_metrics_hunk_budget = NULL;
 static cvar_t *cl_metrics_heap_budget = NULL;
 static int     prev_hunk_over = 0;
 static int     prev_heap_over = 0;
+static size_t  peak_managed = 0;
+static size_t  peak_hunk    = 0;
+static size_t  peak_global  = 0;
 
 static size_t ComputeBudget(cvar_t *cvar, size_t default_mb) {
 	if (!cvar || cvar->value <= 0) return MEM_MB(default_mb);
@@ -77,11 +80,13 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 }
 
 static void Cmd_MemSnapshot_f(void);
+static void Cmd_MemPeaks_f(void);
 
 void MEM_CvarsInit(void) {
 	cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
 	cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
 	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
+	Cmd_AddCommand("mem_peaks", Cmd_MemPeaks_f);
 }
 
 void MEM_PublishMetrics(void) {
@@ -89,6 +94,13 @@ void MEM_PublishMetrics(void) {
 
 	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
 	size_t heap_used = Mem_GetIslandUsed(RAM_TAG_NONE);
+
+	if (heap_used > peak_managed) peak_managed = heap_used;
+	if (hunk_used > peak_hunk)    peak_hunk    = hunk_used;
+	{
+		size_t g = Mem_GetIslandUsed(TAG_GLOBALS);
+		if (g > peak_global) peak_global = g;
+	}
 
 	Metrics_SetGauge("RAM_Pool_Total",     (double)Mem_GetTotalUsed());
 	Metrics_SetGauge("RAM_Global_Used",    (double)Mem_GetIslandUsed(TAG_GLOBALS));
@@ -248,6 +260,21 @@ static void Cmd_MemSnapshot_f(void)
 	}
 	Com_Printf("=== (snapshot reset) ===\n");
 	snap_taken = 0;
+}
+
+extern void MEM_PrintPeaks(void);
+
+static void Cmd_MemPeaks_f(void) {
+	MEM_PrintPeaks();
+}
+
+void MEM_PrintPeaks(void) {
+	Com_Printf("[RAM] Peak Hunk:   %zu KB / %zu KB\n",
+		peak_hunk    / 1024, Mem_GetIslandCapacity(TAG_MAP)      / 1024);
+	Com_Printf("[RAM] Peak Managed: %zu KB / %zu KB\n",
+		peak_managed / 1024, Mem_GetIslandCapacity(RAM_TAG_NONE) / 1024);
+	Com_Printf("[RAM] Peak Global: %zu KB / %zu KB\n",
+		peak_global  / 1024, Mem_GetIslandCapacity(TAG_GLOBALS)  / 1024);
 }
 
 
