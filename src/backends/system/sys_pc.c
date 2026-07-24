@@ -167,22 +167,6 @@ const char *Sys_GetBinaryDir(void) {
 	return binary_dir;
 }
 
-/* ================================================================ *//*
-** Sys_BitwiseOr (Standard)
-*/
-void Sys_Memset(void* dest, int value, size_t count)
-{
-    memset(dest, value, count);
-}
-
-void Sys_Memset32(void* dest, uint32_t value, size_t count)
-{
-    uint32_t *dest32 = (uint32_t *)dest;
-    size_t words = count >> 2;
-    for (size_t i = 0; i < words; i++)
-        dest32[i] = value;
-}
-
 void Sys_BitwiseOr(int32_t *dest, const int32_t *src, int count) {
 	for (int i = 0; i < count; i++) {
 		dest[i] |= src[i];

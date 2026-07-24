@@ -112,7 +112,7 @@ R_RecursiveClipBPoly(entity_t *currententity, bedge_t *pedges, mnode_t *pnode, m
 		bedge_t *ptedge;
 
 		pnextedge = pedges->pnext;
-		if (pnextedge) Sys_Prefetch(pnextedge);
+		if (pnextedge) CPU_Prefetch(pnextedge);
 
 		// set the status for the last point as the previous point
 		// FIXME: cache this stuff somehow?
@@ -501,8 +501,8 @@ R_RecursiveWorldNode (
 			side = 1;
 
 		// recurse down the children, front side first
-		if (node->children[side]) Sys_Prefetch(node->children[side]);
-		if (node->children[!side]) Sys_Prefetch(node->children[!side]);
+		if (node->children[side]) CPU_Prefetch(node->children[side]);
+		if (node->children[!side]) CPU_Prefetch(node->children[!side]);
 
 		R_RecursiveWorldNode (currententity, currentmodel, node->children[side], clipflags, insubmodel);
 

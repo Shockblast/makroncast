@@ -419,9 +419,9 @@ R_AliasTransformFinalVerts(const entity_t *currententity, int numpoints, finalve
 		vec3_t  lerped_vert;
 
 		// Prefetch next vertex data for architecture-specific cache optimization
-		Sys_Prefetch(fv + 1);
-		Sys_Prefetch(oldv + 1);
-		Sys_Prefetch(newv + 1);
+		CPU_Prefetch(fv + 1);
+		CPU_Prefetch(oldv + 1);
+		CPU_Prefetch(newv + 1);
 
 		lerped_vert[0] = r_lerp_move[0] + oldv->v[0]*r_lerp_backv[0] + newv->v[0]*r_lerp_frontv[0];
 		lerped_vert[1] = r_lerp_move[1] + oldv->v[1]*r_lerp_backv[1] + newv->v[1]*r_lerp_frontv[1];

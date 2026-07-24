@@ -21,13 +21,6 @@
 
 #include "../hal_cpu.h"
 
-#define Sys_Prefetch            CPU_Prefetch
-#define Sys_SQCopy              CPU_Memcpy32
-#define Sys_Memset              CPU_Memset
-#define Sys_Memset16            CPU_Memset16
-#define Sys_Memset32            CPU_Memset32
-#define Sys_Memcpy              CPU_Memcpy32
-
 #define Q2_DLL_EXPORTED 
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 

@@ -453,7 +453,7 @@ void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	// Since Dreamcast is Little Endian, we can bulk copy the vertex positions
 	// dvertex_t and mvertex_t both have float position[3] as their first members.
 	// [Makroncast Optimization] Use Store Queues for fast bulk transfer.
-	Sys_SQCopy(out, in, count * sizeof(dvertex_t));
+	CPU_Memcpy32(out, in, count * sizeof(dvertex_t));
 }
 
 
@@ -676,8 +676,8 @@ Mod_PointInLeaf(const vec3_t p, mnode_t *node)
 		// [Makroncast Optimization]
 		// Prefetch children nodes while the FPU is busy calculating the DotProduct.
 		// This hides memory latency for the next hop in the BSP tree.
-		Sys_Prefetch(node->children[0]);
-		Sys_Prefetch(node->children[1]);
+		CPU_Prefetch(node->children[0]);
+		CPU_Prefetch(node->children[1]);
 
 		plane = node->plane;
 		d = DotProduct(p, plane->normal) - plane->dist;

@@ -536,9 +536,9 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 		// [DC] Optimization: Prefetch texture data
 		{
 			const byte *src_prefetch = tbase + (s >> SHIFT16XYZ);
-			Sys_Prefetch(src_prefetch);
-			if (spancount > 32) Sys_Prefetch(src_prefetch + 32);
-			if (spancount > 64) Sys_Prefetch(src_prefetch + 64);
+			CPU_Prefetch(src_prefetch);
+			if (spancount > 32) CPU_Prefetch(src_prefetch + 32);
+			if (spancount > 64) CPU_Prefetch(src_prefetch + 64);
 		}
 
 		int count = spancount;
@@ -556,7 +556,7 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 		while (count >= 32)
 		{
 			// Prefetch texture ahead
-			Sys_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
+			CPU_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
 
 			// Use the SH-4 Store Queue 0 memory area (0xe0000000)
 			uint32_t *sq = (uint32_t *)(0xe0000000 | (((uintptr_t)pdest) & 0x03ffffe0));
@@ -582,7 +582,7 @@ D_DrawSpan(pixel_t *pdest, const pixel_t *pbase, int s, int t, int sstep, int ts
 		while (count >= 16)
 		{
 			// Prefetch ahead
-			Sys_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
+			CPU_Prefetch(tbase + ((s + (sstep << 5)) >> SHIFT16XYZ));
 
 			uint32_t p0, p1, p2, p3;
 			uint32_t out0, out1, out2, out3;
