@@ -349,7 +349,6 @@ Qcommon_Init(int argc, char **argv)
 	// Start late subsystem.
 	Sys_Init();
 	NET_Init();
-	Netchan_Init();
 	SV_Init();
 #ifndef DEDICATED_ONLY
 	CL_Init();
