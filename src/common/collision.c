@@ -397,6 +397,14 @@ CM_InitBoxHull(void)
 int
 CM_HeadnodeForBox(vec3_t mins, vec3_t maxs)
 {
+	/* Guard: avoid writing to box_planes if the box hull has not been
+	   initialized yet (box_headnode == -1 during map transitions).
+	   In that case, return 0 (world node) as safe fallback. */
+	if (box_headnode < 0 || !box_planes || !map_planes)
+	{
+		return 0;
+	}
+
 	box_planes[0].dist = maxs[0];
 	box_planes[1].dist = -maxs[0];
 	box_planes[2].dist = mins[0];

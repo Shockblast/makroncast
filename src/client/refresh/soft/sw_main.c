@@ -541,7 +541,13 @@ RE_Shutdown (void)
 #endif
 
 	R_UnRegister ();
-	Mod_FreeAll ();
+
+	/* Do not free models during vid_restart. mod_known[] is in
+	   globals_island (persistent) and the hunk holds valid BSP data.
+	   CL_PrepRefresh finds cached models by name without reloading.
+	   RE_EndRegistration handles stale model cleanup on actual map changes. */
+	/* Mod_FreeAll (); */
+
 	R_FreeLUTs ();
 	R_ShutdownImages ();         /* Unified manager */
 	R_ShutdownRendererImages (); /* Soft implementation */

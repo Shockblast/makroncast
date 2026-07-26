@@ -1494,13 +1494,21 @@ RI_Init(void)
 void
 RI_Shutdown(void)
 {
-	ri.Cmd_RemoveCommand("modellist");
-	ri.Cmd_RemoveCommand("screenshot");
-	ri.Cmd_RemoveCommand("imagelist");
-	ri.Cmd_RemoveCommand("gl_strings");
+	/* Do not remove commands during renderer restart.
+	   Cmd_RemoveCommand frees memory nodes in the command list,
+	   which can cause corruption. Cmd_AddCommand handles duplicates
+	   safely by ignoring them, so removal is unnecessary. */
+	/* ri.Cmd_RemoveCommand("modellist"); */
+	/* ri.Cmd_RemoveCommand("screenshot"); */
+	/* ri.Cmd_RemoveCommand("imagelist"); */
+	/* ri.Cmd_RemoveCommand("gl_strings"); */
 
 	LM_FreeLightmapBuffers();
-	Mod_FreeAll();
+
+	/* Do not free models during vid_restart. mod_known[] is in
+	   globals_island (persistent) and the hunk holds valid BSP data.
+	   CL_PrepRefresh finds cached models by name without reloading. */
+	/* Mod_FreeAll(); */
 
 	R_ShutdownAtlas();
 	R_ShutdownRendererImages(); /* GL implementation */
