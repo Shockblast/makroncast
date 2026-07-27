@@ -31,8 +31,8 @@
 #include "../../common/header/common.h"
 #include "../../backends/metrics/metrics_common.h"
 #include "../../common/header/memory.h"
-#include "../../backends/video/metrics_vram.h"
-#include "../../client/refresh/r_shared.h"
+#include "../../backends/video/display/metrics_vram.h"
+#include "../../backends/video/refresh/r_shared.h"
 #include "../../client/sound/header/sound.h"
 extern size_t AL_GetTotalBytes(void);
 

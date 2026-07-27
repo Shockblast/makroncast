@@ -3,7 +3,6 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
-extern void MEM_PrintPeaks(void);
 
 /*
  * Sys_Init
@@ -53,7 +52,10 @@ void Sys_Error(const char *error, ...)
  */
 void Sys_Quit(void)
 {
+#ifdef DEBUG_BUILD
+	extern void MEM_PrintPeaks(void);
 	MEM_PrintPeaks();
+#endif
 	OS_Quit();
 	exit(0);
 }

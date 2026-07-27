@@ -95,7 +95,7 @@ static void Draw_String(int x, int y, const char *s, int char_w) {
 	float scale = SCR_GetMenuScale();
 	int i;
 	for (i = 0; s[i]; i++) {
-		re.DrawCharScaled(x + (i * char_w * scale), y, s[i], scale);
+		R_DrawCharScaled(x + (i * char_w * scale), y, s[i], scale);
 	}
 }
 
@@ -198,10 +198,10 @@ void Bitmap_Draw(menuCommon_t *item) {
 	int center_x = viddef.width / 2;
 
 	if (b->picName) {
-		re.DrawGetPicSize(&pic_w, &pic_h, b->picName);
+		R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
 		if (pic_w > 0) {
 			int bx = (viddef.width - pic_w * scale) / 2;
-			re.DrawPicScaled(bx, b->generic.y, b->picName, scale);
+			R_DrawPicScaled(bx, b->generic.y, b->picName, scale);
 		} else {
 			int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
 			Draw_String(center_x, b->generic.y, b->picName, cw);
@@ -390,7 +390,7 @@ void UI_DrawBackground(void) {
 
 	// PRIORITY 1: Explicit "black" background (Solid Black)
 	if (bg && !strcmp(bg, "black")) {
-		re.DrawFill(0, 0, viddef.width, viddef.height, 0);
+		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 		return;
 	}
 
@@ -410,7 +410,7 @@ void UI_DrawBackground(void) {
 		if (cls.state != ca_active) {
 			// No map loaded: no valid capture exists — draw solid black.
 			// This fixes residual frames in soft renderer and console ghost in GL.
-			re.DrawFill(0, 0, viddef.width, viddef.height, 0);
+			R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 		}
 		// Map loaded (SP/freeze): SCR_UpdateScreen already drew the captured
 		// frame + dither before the HUD. Just return so the menu draws on top.
@@ -418,23 +418,21 @@ void UI_DrawBackground(void) {
 	} else {
 		// Live Multiplayer State: apply dither overlay on top of live frame + HUD.
 		// R_ApplyGLBuffer() in SCR_UpdateScreen already flushed buffered HUD text.
-		if (re.DrawLiveDitherOverlay) {
-			re.DrawLiveDitherOverlay();
-		}
+		R_DrawLiveDitherOverlay();
 		return;
 	}
 
 	// FALLBACK / EXPLICIT DRAWING
 	if (bg) {
 		if (is_image) {
-			re.DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
+			R_DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
 		} else if (!is_cinematic && !is_multiplayer && !is_checkerboard) {
 			// Only draw tile if we have no capture and it's not a special state
-			re.DrawTileClear(0, 0, viddef.width, viddef.height, bg);
+			R_DrawTileClear(0, 0, viddef.width, viddef.height, bg);
 		}
 	} else {
 		// No background specified, draw black as default
-		re.DrawFill(0, 0, viddef.width, viddef.height, 0);
+		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 	}
 }
 
@@ -446,7 +444,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 	int y = 20 * scale;
 	if (menu->bannerName) {
 		int w = 0, h = 0;
-		re.DrawGetPicSize(&w, &h, menu->bannerName);
+		R_DrawGetPicSize(&w, &h, menu->bannerName);
 		if (w > 0) {
 			y += (h * scale) + (8 * scale);
 		}
@@ -470,7 +468,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 			menuBitmap_t *b = (menuBitmap_t *)item;
 			int pic_w = 0, pic_h = 0;
 			if (b->picName) {
-				re.DrawGetPicSize(&pic_w, &pic_h, b->picName);
+				R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
 				if (pic_h > 0) item_h = (pic_h * scale);
 				else item_h = (ih + 6) * scale;
 			}
@@ -497,9 +495,9 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	int y = 20 * scale;
 	if (menu->bannerName) {
 		int w = 0, h = 0;
-		re.DrawGetPicSize(&w, &h, menu->bannerName);
+		R_DrawGetPicSize(&w, &h, menu->bannerName);
 		if (w > 0) {
-			re.DrawPicScaled((viddef.width - w * scale) / 2, y, menu->bannerName, scale);
+			R_DrawPicScaled((viddef.width - w * scale) / 2, y, menu->bannerName, scale);
 		}
 	} else if (menu->title) {
 		Draw_String((viddef.width - strlen(menu->title) * cw * scale) / 2, y, menu->title, cw);
@@ -508,9 +506,9 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	// 2. Plaque
 	if (menu->plaqueName) {
 		int w = 0, h = 0;
-		re.DrawGetPicSize(&w, &h, menu->plaqueName);
+		R_DrawGetPicSize(&w, &h, menu->plaqueName);
 		if (w > 0) {
-			re.DrawPicScaled((viddef.width - w * scale) / 2, (viddef.height - h * scale) / 2, menu->plaqueName, scale);
+			R_DrawPicScaled((viddef.width - w * scale) / 2, (viddef.height - h * scale) / 2, menu->plaqueName, scale);
 		}
 	}
 
@@ -527,16 +525,16 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			char cursorName[64];
 			sprintf(cursorName, "m_cursor%d", frame);
 
-			re.DrawGetPicSize(&cursor_w, &ch, cursorName);
+			R_DrawGetPicSize(&cursor_w, &ch, cursorName);
 			if (cursor_w <= 0 && frame > 0) {
-				re.DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
+				R_DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
 				if (cursor_w > 0) Q_strlcpy(cursorName, "m_cursor0", sizeof(cursorName));
 			}
 
 			int cursor_x;
 			if (item->type == MTYPE_BITMAP) {
 				int pic_w = 0, pic_h = 0;
-				re.DrawGetPicSize(&pic_w, &pic_h, ((menuBitmap_t *)item)->picName);
+				R_DrawGetPicSize(&pic_w, &pic_h, ((menuBitmap_t *)item)->picName);
 				cursor_x = (viddef.width / 2) - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
 			} else {
 				int text_len = strlen(item->name);
@@ -546,7 +544,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			if (cursor_x < 0) cursor_x = 4 * scale;
 
 			if (cursor_w > 0) {
-				re.DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * scale) / 2, cursorName, scale);
+				R_DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * scale) / 2, cursorName, scale);
 			} else {
 				Draw_String(cursor_x, item->y, uis.cursorText, cw);
 			}
@@ -638,7 +636,7 @@ static void UI_Precache(void) {
 	for (int i = 0; i < 15; i++) {
 		char name[32];
 		sprintf(name, "m_cursor%i", i);
-		re.DrawGetPicSize(&w, &h, name);
+		R_DrawGetPicSize(&w, &h, name);
 	}
 }
 
