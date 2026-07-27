@@ -90,8 +90,8 @@ GAME_OBJS_ := \
 
 # Client
 CLIENT_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/files/cin.o \
-	$(MAKRONCAST_SRC)/backends/video/files/roq.o \
+	$(MAKRONCAST_SRC)/backends/video/cin/cin.o \
+	$(MAKRONCAST_SRC)/backends/video/cin/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(MAKRONCAST_SRC)/client/cl_cvar.o \
 	$(MAKRONCAST_SRC)/client/cl_download.o \
@@ -113,8 +113,8 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_view.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_main.o \
 	$(MAKRONCAST_SRC)/client/menu/ui_script.o \
-	$(MAKRONCAST_SRC)/client/vid/vid.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_main.o \
+	$(MAKRONCAST_SRC)/backends/video/vid.o \
+	$(MAKRONCAST_SRC)/backends/video/display/vid_main.o \
 	$(MAKRONCAST_SRC)/backends/input/in_main.o
 
 # Server Jobs
@@ -153,65 +153,65 @@ ifeq ($(WITH_SOUND), yes)
 
 # Software Refresh
 SOFT_REFRESH_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_aclip.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_alias.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_bsp.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_cvar.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_draw.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_edge.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_light.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_lut.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_main.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_misc.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_model.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_part.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_poly.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_polyset.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_rast.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_scan.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_sprite.o \
-	$(MAKRONCAST_SRC)/client/refresh/soft/sw_surf.o
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_aclip.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_alias.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_bsp.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_draw.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_edge.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_image.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_light.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_lut.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_main.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_misc.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_model.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_part.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_poly.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_polyset.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_rast.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_scan.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_sprite.o \
+	$(MAKRONCAST_SRC)/backends/video/soft/sw_surf.o
 
 # GL Refresh
 GL_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_atlas.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_buffer.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_cvar.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_draw.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_light.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_lightmap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_main.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_mesh.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_misc.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_model.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_scrap.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_surf.o \
-	$(MAKRONCAST_SRC)/client/refresh/gl1/gl1_warp.o
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_atlas.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_buffer.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_draw.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_image.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_light.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_lightmap.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_main.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_mesh.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_misc.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_model.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_scrap.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_surf.o \
+	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_warp.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/files/common.o \
-	$(MAKRONCAST_SRC)/backends/video/files/palette.o \
-	$(MAKRONCAST_SRC)/backends/video/files/models.o \
-	$(MAKRONCAST_SRC)/backends/video/files/pcx.o \
-	$(MAKRONCAST_SRC)/backends/video/files/wal.o \
-	$(MAKRONCAST_SRC)/backends/video/files/pvs.o \
-	$(MAKRONCAST_SRC)/backends/video/files/stb.o \
-	$(MAKRONCAST_SRC)/backends/video/files/particles.o
+	$(MAKRONCAST_SRC)/backends/video/utils/common.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/palette.o \
+	$(MAKRONCAST_SRC)/backends/video/models/models.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
+	$(MAKRONCAST_SRC)/backends/video/models/pvs.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/stb.o \
+	$(MAKRONCAST_SRC)/backends/video/models/particles.o
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \
-	$(MAKRONCAST_SRC)/client/refresh/r_image.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_model.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_light.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_cull.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_sky.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_warp.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_misc.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_cvar.o \
-	$(MAKRONCAST_SRC)/client/refresh/r_shadows.o
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_image.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_model.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_light.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_cull.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_sky.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_warp.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_misc.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_shadows.o
 
 # Bridge metrics (debug-only objects)
 ifeq ($(MODE),debug)
@@ -219,7 +219,7 @@ ifeq ($(MODE),debug)
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
-		$(MAKRONCAST_SRC)/backends/video/metrics_vram.o
+		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o
 else
 	METRICS_OBJS_ :=
 endif
