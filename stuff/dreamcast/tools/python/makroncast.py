@@ -148,7 +148,8 @@ def _cmd_cook(args: list[str]):
         }
         AssetPipeline.cook_snd(flags)
     elif "vid" in groups:
-        flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"], "force": f["--force"]}
+        flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"], "force": f["--force"],
+                 "jobs": int(f["--jobs"]) if f["--jobs"] else None}
         AssetPipeline.cook_vid(flags)
     elif not groups and not lower_case and not delete_unused:
         print()

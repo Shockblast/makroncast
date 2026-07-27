@@ -1,6 +1,7 @@
 import os
 import sys
 import subprocess
+import multiprocessing
 from pathlib import Path
 
 import config
@@ -30,6 +31,7 @@ def cmd_cook_vid(flags: dict):
     name_filter = flags.get("name", None)
     remove = flags.get("remove", False)
     force = flags.get("force", False)
+    workers = flags.get("jobs", None) or multiprocessing.cpu_count()
 
     if not roq:
         return
@@ -60,14 +62,14 @@ def cmd_cook_vid(flags: dict):
         print("[VID] No matching .cin files found.")
         return
 
-    ok = fail = total_src = total_dst = 0
+    tasks = [(os.path.join(video_dir, c), os.path.join(video_dir, os.path.splitext(c)[0] + ".roq")) for c in cins]
 
-    for i, cin in enumerate(cins, 1):
-        name = os.path.splitext(cin)[0]
-        print(f"  [{i}/{len(cins)}] Converting {cin}...")
-        src = os.path.join(video_dir, cin)
-        dst = os.path.join(video_dir, name + ".roq")
-        r = _convert_cin_to_roq(src, dst)
+    print(f"  [VID] Converting {len(tasks)} CIN → RoQ ({workers} workers)")
+    with multiprocessing.Pool(processes=workers) as pool:
+        results = pool.starmap(_convert_cin_to_roq, tasks)
+
+    ok = fail = total_src = total_dst = 0
+    for r in results:
         if r["ok"]:
             ok += 1
             total_src += r["src_size"]
