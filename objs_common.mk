@@ -91,6 +91,8 @@ GAME_OBJS_ := \
 # Client
 CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/cin/cin.o \
+	$(MAKRONCAST_SRC)/backends/video/cin/format_cin.o \
+	$(MAKRONCAST_SRC)/backends/video/cin/roq_software.o \
 	$(MAKRONCAST_SRC)/backends/video/cin/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(MAKRONCAST_SRC)/client/cl_cvar.o \
