@@ -43,12 +43,12 @@ TGA_HEADER_SIZE = 18
 
 # Per-class config (matches cooking pipeline)
 CLASS_CONFIG = {
-    "textures": {"ext": ".wal",  "fmt": "rgb565",   "vq": True,  "mip": True,  "atlasable": False},
-    "pics":     {"ext": ".pcx",  "fmt": "argb1555",  "vq": True,  "mip": False, "atlasable": True},
-    "sprites":  {"ext": ".pcx",  "fmt": "argb1555",  "vq": True,  "mip": False, "atlasable": True},
-    "models":   {"ext": ".pcx",  "fmt": "rgb565",   "vq": True,  "mip": True,  "atlasable": False},
-    "players":  {"ext": ".pcx",  "fmt": "rgb565",   "vq": True,  "mip": True,  "atlasable": False},
-    "env":      {"ext": ".tga",  "fmt": "rgb565",   "vq": True,  "mip": False, "atlasable": False},
+    "textures": {"ext": ".wal",  "fmt": "rgb565",    "vq": True,   "mip": True,   "atlasable": False},
+    "pics":     {"ext": ".pcx",  "fmt": "argb1555",  "vq": True,   "mip": False,  "atlasable": True},
+    "sprites":  {"ext": ".pcx",  "fmt": "argb1555",  "vq": True,   "mip": False,  "atlasable": True},
+    "models":   {"ext": ".pcx",  "fmt": "rgb565",    "vq": True,   "mip": True,   "atlasable": False},
+    "players":  {"ext": ".pcx",  "fmt": "rgb565",    "vq": True,   "mip": True,   "atlasable": False},
+    "env":      {"ext": ".tga",  "fmt": "rgb565",    "vq": True,   "mip": False,  "atlasable": False},
 }
 
 # ── Header parsers ────────────────────────────────────────────────

@@ -26,7 +26,7 @@
 
 #include "header/client.h"
 #include "input/header/input.h"
-#include "refresh/r_shared.h"
+#include "../backends/video/refresh/r_shared.h"
 
 /* development tools for weapons */
 int gun_frame;

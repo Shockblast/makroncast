@@ -15,10 +15,10 @@ PLATFORM_OBJS_ := \
 CLIENT_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/input/in_pc.o \
 	$(MAKRONCAST_SRC)/backends/input/in_sdl_common.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_sdl_common.o \
-	$(MAKRONCAST_SRC)/backends/video/vid_sdl_pc.o \
-	$(MAKRONCAST_SRC)/backends/video/gfx_gl_pc.o \
-	$(MAKRONCAST_SRC)/backends/video/files/dds.o
+	$(MAKRONCAST_SRC)/backends/video/display/vid_sdl_common.o \
+	$(MAKRONCAST_SRC)/backends/video/display/vid_sdl_pc.o \
+	$(MAKRONCAST_SRC)/backends/video/display/gfx_gl_pc.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/dds.o
 
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_pc.o \

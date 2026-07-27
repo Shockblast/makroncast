@@ -334,7 +334,6 @@ void Sys_UnloadGame(void)
 }
 
 extern void *GetGameAPI(void *import);
-extern void *GetRefAPI(void *import);
 
 void *Sys_GetGameAPI(void *parms)
 {
@@ -401,8 +400,6 @@ qboolean Sys_Realpath(const char *in, char *out, size_t size)
 
 void *Sys_GetProcAddress(void *handle, const char *sym)
 {
-	if (strcmp(sym, "GetRefAPI") == 0)
-		return (void *)GetRefAPI;
 	if (strcmp(sym, "GetGameAPI") == 0)
 		return (void *)GetGameAPI;
 

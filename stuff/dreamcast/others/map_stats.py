@@ -139,4 +139,5 @@ def main(bsp_root, wal_root, db_path="textures.db"):
     print(f"\nSummary: {total_maps} BSP processed, {total_rows} rows inserted into {db_path}")
 
 if __name__ == "__main__":
-    main("baseq2dc/maps", "baseq2dc/textures", "textures.db")
+    gamedata = "/home/daniel/Documents/projects/makroncast/gamedata"
+    main(gamedata + "/assets/maps", gamedata + "/assets/textures", "textures.db")

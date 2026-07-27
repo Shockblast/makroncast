@@ -39,7 +39,7 @@
 #define STBI_NO_THREAD_LOCALS
 // include implementation part of stb_image into this file
 #define STB_IMAGE_IMPLEMENTATION
-#include "refresh/files/stb_image.h"
+#include "../backends/video/textures/stb_image.h"
 
 static const byte *
 PCX_RLE_Decode(byte *pix, byte *pix_max, const byte *raw, const byte *raw_max,
