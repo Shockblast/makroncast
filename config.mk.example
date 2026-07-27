@@ -13,6 +13,7 @@ WITH_SOUND := yes
 
 # Enable HTTP downloads via libcurl (PC only, requires libcurl-dev and libcurl-dev:i386 for 32bits)
 USE_CURL := yes
+USE_ROQ  := yes
 
 # --- PC Specifics ---
 # Memory pool size for PC builds (in MB).

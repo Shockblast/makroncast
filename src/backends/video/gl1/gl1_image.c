@@ -1259,6 +1259,7 @@ paletted_path:
 	else
 	{
 		unsigned *trans = Z_TagMalloc(s * sizeof(unsigned), TAG_TEMP);
+		//if (!trans) return false;
 
 		for (int i = 0; i < s; i++)
 		{

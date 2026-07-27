@@ -97,6 +97,7 @@ class Config:
     VID_BRIGHTNESS: float
     VID_CONTRAST: float
     VID_GAMMA: float
+    VID_GPU: str
 
     # ── Methods ──
     def mirror_for(self, type_: str) -> Path:

@@ -369,14 +369,30 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	byte *image_scaled = NULL;
 	image_t pic = {0};
 
-
-	// we have only one image size
 	pic.mip_levels = 1;
 
 	if (bits == 32)
 	{
 		image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
 		R_Convert32To8bit(data, image_scaled, cols * rows, false);
+	}
+	else if (bits == 16)
+	{
+		if (d_16to8table)
+		{
+			int i;
+			unsigned short *src = (unsigned short *)data;
+
+			image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
+			for (i = 0; i < cols * rows; i++)
+			{
+				image_scaled[i] = d_16to8table[src[i]];
+			}
+		}
+		else
+		{
+			image_scaled = (byte *)data;
+		}
 	}
 	else
 	{
@@ -389,9 +405,9 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	pic.asset_width = cols;
 	pic.asset_height = rows;
 
-	R_DrawStretchPicImplementation (x, y, w, h, &pic);
+	R_DrawStretchPicImplementation(x, y, w, h, &pic);
 
-	if (bits == 32)
+	if (image_scaled != data)
 	{
 		Z_Free(image_scaled);
 	}

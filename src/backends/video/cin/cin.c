@@ -1,278 +1,206 @@
+#include "../../../common/header/common.h"
 #include "../../../client/header/client.h"
-#include "../../../client/input/header/input.h"
-#include "../../../common/header/metrics.h"
 #include "../ref.h"
-#include "cin_decoder.h"
+#include "header/local.h"
 
-extern cvar_t *vid_renderer;
-#ifdef PLATFORM_PC
-extern qboolean DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, int *out_height);
-#endif
+static void cin_close(void);
 
-cvar_t *cin_force43;
-int abort_cinematic;
-static qboolean cin_restart_sound;
+static fileHandle_t fh;
+static short *hnodes1;
+static unsigned short *huff_lut1;
+static int numhnodes1[256];
+static int h_count[512];
+static byte *comp_buf;
+static byte *snd_buf;
 
-static cin_decoder_t *decoder;
-static byte *buffers[3], *buffers_raw[3];
-static byte *pic, *pic_pending, *pic_pending2;
-static int static_w, static_h, static_bits;
+static int heap[512], heap_sz;
+static inline int h_less(int a, int b) { return h_count[a]!=h_count[b] ? h_count[a]<h_count[b] : a<b; }
 
-static void alloc_buffers(int frame_bytes) {
-	for (int i = 0; i < 3; i++) {
-		buffers_raw[i] = Z_TagMalloc(frame_bytes + 32, TAG_CINEMATIC);
-		if (buffers_raw[i])
-			buffers[i] = (byte *)(((uintptr_t)buffers_raw[i] + 31) & ~(uintptr_t)31);
+static inline void heap_up(int i) {
+	while (i>0) {int p=(i-1)/2;
+		if (h_less(heap[i], heap[p]))
+		 { 
+			int t=heap[i];
+			heap[i]=heap[p];
+			heap[p]=t;
+			i=p;
+		} 
+		else break;
 	}
 }
 
-static void free_buffers(void) {
-	for (int i = 0; i < 3; i++) {
-		if (buffers_raw[i]) { Z_Free(buffers_raw[i]); buffers_raw[i] = NULL; buffers[i] = NULL; }
+static inline void heap_down(int i) {
+	for (;;) {
+		int l=i*2+1,r=i*2+2,s=i;
+
+		if (l<heap_sz&&h_less(heap[l],heap[s])) s=l;
+		if (r<heap_sz&&h_less(heap[r],heap[s])) s=r;
+
+		if(s==i) break;
+
+		int t=heap[i];
+		heap[i]=heap[s];
+		heap[s]=t;
+		i=s;
 	}
 }
 
-void SCR_StopCinematic(void) {
-	cl.cinematictime = 0;
-	pic = pic_pending = pic_pending2 = NULL;
-	static_w = static_h = static_bits = 0;
-
-	if (cl.cinematicpalette_active) {
-		R_SetPalette(NULL);
-		cl.cinematicpalette_active = false;
-	}
-
-	if (decoder) {
-		decoder->close();
-		decoder = NULL;
-	}
-
-	if (cl.cinematic_file) {
-		FS_FCloseFile(cl.cinematic_file);
-		cl.cinematic_file = 0;
-	}
-
-	free_buffers();
-
-	R_DrawFreeCinematicBuffer();
-
-	if (cin_restart_sound) {
-		cin_restart_sound = false;
-		CL_Snd_Restart_f();
-	}
+static inline void hp(int n) {
+	heap[heap_sz++] = n;
+	heap_up(heap_sz-1);
 }
 
-void SCR_FinishCinematic(void) {
-	const char *s = Cvar_VariableString("nextserver");
-	if (s && s[0]) {
-		Cbuf_AddText(s); Cbuf_AddText("\n");
-		Cvar_Set("nextserver", "");
-	}
+static inline int pp(void) {
+	if(!heap_sz) return -1;
+	int r = heap[0];
+	heap[0] = heap[--heap_sz];
+	if(heap_sz>0) heap_down(0);
+	return r;
 }
 
-static byte *read_next_frame(byte *target) {
-	if (decoder) {
-		byte *result = decoder->read_frame(target);
-		cl.cinematicframe++;
-		return result;
-	}
-	return NULL;
-}
+static qboolean huff_init(void) {
+	byte *tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
+	int r = FS_Read(tbl, 65536, fh);
 
-void SCR_RunCinematic(void) {
-	if (cl.cinematictime <= 0 || cl.cinematicframe == -1) return;
-
-	if (cls.key_dest != key_game) {
-		cl.cinematictime = cls.realtime - cl.cinematicframe * 1000 / 14;
-		return;
+	if (r < 65536) {
+		Z_Free(tbl);
+		return false;
 	}
 
-	int frame = (cls.realtime - cl.cinematictime) * 14.0 / 1000;
-	if (frame <= cl.cinematicframe) return;
-	if (frame > cl.cinematicframe + 1)
-		cl.cinematictime = cls.realtime - cl.cinematicframe * 1000 / 14;
+	for (int p = 0; p < 256; p++) {
+		Mem_Set(h_count, 0, sizeof(h_count));
+		heap_sz = 0;
 
-	pic = NULL;
-	if (pic_pending) {
-		pic = pic_pending;
-		pic_pending = pic_pending2;
-		pic_pending2 = NULL;
+		for (int j = 0; j < 256; j++) {
+			h_count[j] = tbl[p*256+j];
+			if (h_count[j]) hp(j);
+		}
+
+		int nn = 256; short *nb = hnodes1 + p*256*2;
+
+		while (nn != 511) {
+			short *n = nb + (nn-256)*2;
+			if ((n[0]=pp())==-1 || (n[1]=pp())==-1) break;
+			h_count[nn] = h_count[n[0]] + h_count[n[1]]; hp(nn); nn++;
+		}
+
+		numhnodes1[p] = nn-1;
+		unsigned short *lut = huff_lut1 + (p<<8);
+		short *ht = hnodes1 + (p<<9) - 512;
+
+		for (int i = 0; i < 256; i++) {
+			int node = numhnodes1[p], temp = i, bits = 0;
+
+			while (bits < 8) { node = ht[node*2+(temp&1)];
+				temp>>=1;
+				bits++;
+				if (node<256) break;
+			}
+
+			lut[i] = (unsigned short)((bits<<12)|node);
+		}
 	}
 
-	byte *free_buf = NULL;
-	for (int i = 0; i < 3; i++)
-		if (buffers[i] != pic && buffers[i] != pic_pending) { free_buf = buffers[i]; break; }
+	Z_Free(tbl);
 
-	pic_pending2 = read_next_frame(free_buf);
-
-	if (!pic && !pic_pending) {
-		SCR_FinishCinematic();
-		cl.cinematictime = -1;
-		SCR_BeginLoadingPlaque();
-		if (cl.cinematictime == -1) SCR_StopCinematic();
-	}
-}
-
-static int minimal_color(void) {
-	int min_c = 255*3, min_i = 0;
-	for (int i = 0; i < 255; i++) {
-		int c = cl.cinematicpalette[i*3] + cl.cinematicpalette[i*3+1] + cl.cinematicpalette[i*3+2];
-		if (c < min_c) { min_c = c; min_i = i; }
-	}
-	return min_i;
-}
-
-qboolean SCR_DrawCinematic(void) {
-	if (cl.cinematictime <= 0) return false;
-	if (cls.key_dest == key_menu) {
-		R_SetPalette(NULL); cl.cinematicpalette_active = false;
-		return true;
-	}
-
-	if (!cl.cinematicpalette_active && decoder && decoder->color_bits == 8) {
-		R_SetPalette(cl.cinematicpalette);
-		cl.cinematicpalette_active = true;
-	}
-
-	if (!pic) return true;
-
-	int cw = decoder ? decoder->width : static_w;
-	int ch = decoder ? decoder->height : static_h;
-	int cb = decoder ? decoder->color_bits : static_bits;
-	int x=0,y=0,w=viddef.width,h=viddef.height;
-
-	if (cin_force43 && cin_force43->value && ch) {
-		w = viddef.height * cw / ch;
-		if (w > viddef.width) w = viddef.width;
-		w &= ~3;
-		h = w * ch / cw;
-		x = (viddef.width - w) / 2;
-		y = (viddef.height - h) / 2;
-	}
-
-	int color = 0;
-	if (vid_renderer && Q_stricmp(vid_renderer->string, "soft") == 0) {
-		color = minimal_color();
-		if (cb == 32) R_SetPalette(NULL);
-	}
-
-	if (x > 0) Draw_Fill(0,0,x,viddef.height,color);
-	if (x+w < viddef.width) Draw_Fill(x+w,0,viddef.width-(x+w),viddef.height,color);
-	if (y > 0) Draw_Fill(x,0,w,y,color);
-	if (y+h < viddef.height) Draw_Fill(x,y+h,w,viddef.height-(y+h),color);
-
-	Draw_StretchRaw(x,y,w,h,cw,ch,pic,cb);
 	return true;
 }
 
-static byte *load_hicolor(const char *namewe, const char *ext, int *w, int *h, byte **pal, int *bpp) {
-	byte *data = NULL, *pal_in = NULL;
-	char fn[256];
-	Q_strlcpy(fn, namewe, sizeof(fn)); Q_strlcat(fn, ".", sizeof(fn)); Q_strlcat(fn, ext, sizeof(fn));
-	SCR_LoadImageWithPalette(fn, &data, &pal_in, w, h, bpp);
-	if (!data) return NULL;
-	if (pal_in) { *pal = Z_Malloc(768); Z_Free(pal_in); }
-	byte *pixels = Mem_Alloc((*h) * (*w) * (*bpp) / 8);
-	Mem_Copy(pixels, data, (*h) * (*w) * (*bpp) / 8);
-	Z_Free(data);
-	return pixels;
-}
-
-void SCR_PlayCinematic(char *arg) {
-	byte *palette = NULL;
-	char name[MAX_OSPATH], *dot;
-
-	In_FlushQueue(); abort_cinematic = INT_MAX;
-	SCR_StopCinematic();
-	Music_Stop();
-	cl.cinematicframe = 0;
-	dot = strstr(arg, ".");
-
-	if (dot && (!strcmp(dot, ".pcx") || !strcmp(dot, ".tga") ||
-		!strcmp(dot, ".jpg") || !strcmp(dot, ".png"))) {
-		cvar_t *r_retexturing = Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
-		char namewe[256];
-		Com_sprintf(name, sizeof(name), "pics/%s", arg);
-		Mem_Set(namewe, 0, 256);
-		Mem_Copy(namewe, name, strlen(name) - strlen(dot));
-
-		if (r_retexturing->value) {
-			int w=0,h=0,bpp=32;
-			pic = load_hicolor(namewe, "tga", &w, &h, &palette, &bpp);
-			if (!pic) pic = load_hicolor(namewe, "jpg", &w, &h, &palette, &bpp);
-			if (!pic) pic = load_hicolor(namewe, "png", &w, &h, &palette, &bpp);
-#ifdef PLATFORM_PC
-			if (!pic) {
-				byte *d = NULL; int dw=0,dh=0;
-				char dn[256]; Q_strlcpy(dn, namewe, sizeof(dn)); Q_strlcat(dn, ".dds", sizeof(dn));
-				if (DDS_LoadRGBA(dn, &d, &dw, &dh)) {
-					bpp=32; w=dw; h=dh;
-					pic = Mem_Alloc(dw*dh*4);
-					if (pic) Mem_Copy(pic, d, dw*dh*4);
-					Z_Free(d);
-				}
+static void decompress(byte *in, int in_len, byte *out, int max_out) {
+	byte *ip = in+4, *ie = in+in_len, *op = out;
+	int count = in[0]|(in[1]<<8)|(in[2]<<16)|(in[3]<<24);
+	if (count > max_out) count = max_out;
+	short *hb = hnodes1-512;
+	unsigned short *lut = huff_lut1;
+	int prev = 0; uint64_t bb = 0; int bc = 0;
+	while (count) {
+		if (bc < 16) {
+			if (ip < ie-3) { bb |= (uint64_t)*(uint32_t*)ip<<bc; ip+=4; bc+=32; }
+			else if (ip < ie-1) { bb |= (uint64_t)(ip[0]|(ip[1]<<8))<<bc; ip+=2; bc+=16; }
+			else if (ip < ie) { bb |= (uint64_t)(*ip++)<<bc; bc+=8; }
+		}
+		unsigned short e = lut[bb&0xFF];
+		int bi = e>>12, nd = e&0xFFF;
+		if (nd < 256) {
+			*op++ = (byte)nd; bb>>=bi; bc-=bi;
+			prev = nd; lut = huff_lut1+(prev<<8);
+			if (!--count) break;
+		} else {
+			bb>>=8; bc-=8;
+			short *hn = hb+(prev<<9);
+			while (nd >= 256) {
+				if (bc<1 && ip<ie) { bb|=(uint64_t)(*ip++)<<bc; bc+=8; }
+				nd = hn[nd*2+(bb&1)]; bb>>=1; bc--;
 			}
-#endif
-			if (pic) { static_w=w; static_h=h; static_bits=bpp; }
+			*op++ = (byte)nd; prev = nd;
+			lut = huff_lut1+(prev<<8);
+			if (!--count) break;
 		}
-
-		if (!pic) {
-			pic = load_hicolor(namewe, dot+1, &static_w, &static_h, &palette, &static_bits);
-		}
-
-		if (palette) R_SetPalette(palette);
-		cl.cinematicframe = -1; cl.cinematictime = Sys_Milliseconds();
-		SCR_EndLoadingPlaque(); cls.state = ca_active;
-		if (!pic) { cl.cinematictime = 0; }
-		else {
-			cls.key_dest = key_game;
-			if (palette) { Mem_Copy(cl.cinematicpalette, palette, 768); Z_Free(palette); }
-		}
-		return;
 	}
-
-	if (SCR_PlayRoq(arg, dot)) return;
-
-	/* Try ROQ decoder for .roq files */
-	if (dot && !Q_stricmp(dot, ".roq")) {
-		Com_sprintf(name, sizeof(name), "video/%s", arg);
-		decoder = &cin_decoder_roq;
-		if (decoder->open(name)) {
-			SCR_EndLoadingPlaque();
-			cls.state = ca_active;
-			goto start_video;
-		}
-		decoder = NULL;
-		SCR_FinishCinematic(); cl.cinematictime = 0; return;
-	}
-
-	Com_sprintf(name, sizeof(name), "video/%s", arg);
-	FS_FOpenFile(name, &cl.cinematic_file, false);
-	if (!cl.cinematic_file) { SCR_FinishCinematic(); cl.cinematictime = 0; return; }
-
-	SCR_EndLoadingPlaque();
-	cls.state = ca_active;
-
-	decoder = &cin_decoder_cin;
-	if (!decoder->open(name)) {
-		decoder = NULL;
-		FS_FCloseFile(cl.cinematic_file); cl.cinematic_file = 0;
-		SCR_FinishCinematic(); cl.cinematictime = 0;
-		return;
-	}
-
-start_video:
-	alloc_buffers(decoder->width * decoder->height);
-	if (!buffers[0] || !buffers[1] || !buffers[2]) {
-		SCR_StopCinematic(); SCR_FinishCinematic(); return;
-	}
-
-	cl.cinematicframe = 0;
-	pic = read_next_frame(buffers[0]);
-	pic_pending = read_next_frame(buffers[1]);
-	pic_pending2 = read_next_frame(buffers[2]);
-	if (!pic) { SCR_StopCinematic(); SCR_FinishCinematic(); return; }
-
-	cl.cinematictime = Sys_Milliseconds();
-	cls.key_dest = key_game;
 }
+
+static qboolean cin_open(const char *name) {
+	int w, h;
+	FS_FOpenFile(name, &fh, false);
+	if (!fh) return false;
+	FS_Read(&w,4,fh); FS_Read(&h,4,fh);
+	cin_decoder_cin.width = LittleLong(w);
+	cin_decoder_cin.height = LittleLong(h);
+	FS_Read(&cin_decoder_cin.s_rate,4,fh); cin_decoder_cin.s_rate = LittleLong(cin_decoder_cin.s_rate);
+	FS_Read(&cin_decoder_cin.s_width,4,fh); cin_decoder_cin.s_width = LittleLong(cin_decoder_cin.s_width);
+	FS_Read(&cin_decoder_cin.s_channels,4,fh); cin_decoder_cin.s_channels = LittleLong(cin_decoder_cin.s_channels);
+	hnodes1 = Z_TagMalloc(256*256*2*sizeof(short), TAG_CINEMATIC);
+	huff_lut1 = Z_TagMalloc(256*256*sizeof(unsigned short), TAG_CINEMATIC);
+	comp_buf = Z_TagMalloc(128*1024, TAG_CINEMATIC);
+	snd_buf = Z_TagMalloc(48*1024, TAG_SOUND);
+	if (!hnodes1||!huff_lut1||!comp_buf||!snd_buf) { cin_close(); return false; }
+	if (!huff_init()) { cin_close(); return false; }
+	return true;
+}
+
+static void cin_close(void) {
+	if (hnodes1) { Z_Free(hnodes1); hnodes1=NULL; }
+	if (huff_lut1) { Z_Free(huff_lut1); huff_lut1=NULL; }
+	if (comp_buf) { Z_Free(comp_buf); comp_buf=NULL; }
+	if (snd_buf) { Z_Free(snd_buf); snd_buf=NULL; }
+	if (fh) { FS_FCloseFile(fh); fh=0; }
+}
+
+static byte *cin_read_frame(byte *target) {
+	int hdr[2], r=FS_Read(hdr,8,fh);
+	if (r<4) return NULL;
+	int cmd = LittleLong(hdr[0]);
+	if (cmd==2) return NULL;
+	int sz;
+	if (cmd==1) {
+		if (r>=8) Mem_Copy(cl.cinematicpalette, &hdr[1], 4);
+		FS_Read(cl.cinematicpalette+((r>=8)?4:0), 768-((r>=8)?4:0), fh);
+		cl.cinematicpalette_active=0;
+		FS_Read(&sz,4,fh); sz=LittleLong(sz);
+	} else {
+		sz = (r<8) ? ({FS_Read(&sz,4,fh);LittleLong(sz);}) : LittleLong(hdr[1]);
+	}
+	int st = cl.cinematicframe*cin_decoder_cin.s_rate/14;
+	int en = (cl.cinematicframe+1)*cin_decoder_cin.s_rate/14;
+	int cnt = en-st;
+	int ss = cnt*cin_decoder_cin.s_width*cin_decoder_cin.s_channels;
+	if ((size_t)sz > 128*1024-(size_t)ss || sz<1) return NULL;
+	FS_Read(comp_buf, sz+ss, fh);
+	Mem_Copy(snd_buf, comp_buf+sz, ss);
+	if (cin_decoder_cin.s_width==2)
+		for (int i=0;i<cnt*cin_decoder_cin.s_channels;i++) ((short*)snd_buf)[i]=LittleShort(((short*)snd_buf)[i]);
+	S_RawSamples(cnt, cin_decoder_cin.s_rate, cin_decoder_cin.s_width,
+		cin_decoder_cin.s_channels, snd_buf, Cvar_VariableValue("s_volume"));
+	decompress(comp_buf, sz, target, cin_decoder_cin.width*cin_decoder_cin.height);
+	return target;
+}
+
+static qboolean cin_has_audio(void) { return true; }
+static int cin_read_audio(short *buf, int max) { return 0; }
+
+cin_decoder_t cin_decoder_cin = {
+	"cin", "Quake 2 CIN",
+	cin_open, cin_close,
+	cin_read_frame, cin_has_audio, cin_read_audio,
+	0,0,8, 22050,2,2, 14, 0
+};

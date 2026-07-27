@@ -1,7 +1,7 @@
 #ifndef CIN_DECODER_H
 #define CIN_DECODER_H
 
-#include "../../../common/header/common.h"
+#include "../../../../common/header/common.h"
 
 typedef struct {
 	const char *extension;

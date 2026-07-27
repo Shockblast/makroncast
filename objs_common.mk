@@ -90,10 +90,8 @@ GAME_OBJS_ := \
 
 # Client
 CLIENT_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/cin/player.o \
 	$(MAKRONCAST_SRC)/backends/video/cin/cin.o \
-	$(MAKRONCAST_SRC)/backends/video/cin/format_cin.o \
-	$(MAKRONCAST_SRC)/backends/video/cin/roq_software.o \
-	$(MAKRONCAST_SRC)/backends/video/cin/roq.o \
 	$(MAKRONCAST_SRC)/client/cl_console.o \
 	$(MAKRONCAST_SRC)/client/cl_cvar.o \
 	$(MAKRONCAST_SRC)/client/cl_download.o \
@@ -194,14 +192,14 @@ GL_OBJS_ := \
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/utils/common.o \
-	$(MAKRONCAST_SRC)/backends/video/textures/palette.o \
 	$(MAKRONCAST_SRC)/backends/video/models/models.o \
-	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
-	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
+	$(MAKRONCAST_SRC)/backends/video/models/particles.o \
 	$(MAKRONCAST_SRC)/backends/video/models/pvs.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/palette.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/stb.o \
-	$(MAKRONCAST_SRC)/backends/video/models/particles.o
+	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
+	$(MAKRONCAST_SRC)/backends/video/utils/common.o \
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \

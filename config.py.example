@@ -87,6 +87,17 @@ SND_OST_STEREO  = True   # Preserve stereo for OST
 SND_NORMALIZE   = False  # Normalize volume before encoding
 
 # --- Video conversion defaults ---
-VID_BRIGHTNESS  = 0.12    # Brightness for CIN→RoQ
+VID_BRIGHTNESS  = 0.06    # Brightness for CIN→RoQ
 VID_CONTRAST    = 1.0     # Contrast for CIN→RoQ
 VID_GAMMA       = 1.0     # Gamma (1.0 = no change)
+
+# --- GPU acceleration for FFmpeg ---
+# Hardware-accelerated decoding. Values:
+#   ""     = disabled (default, pure CPU)
+#   "auto" = let FFmpeg pick the best available GPU
+#   "cuda" = NVIDIA GPU (NVENC/NVDEC)
+#   "vaapi" = AMD/Intel via VA-API (Linux)
+#   "qsv"  = Intel Quick Sync Video
+#   "amf"  = AMD Advanced Media Framework
+# Note: speeds up decoding; RoQ encoding itself is always CPU-side.
+VID_GPU         = "auto"

@@ -20,6 +20,12 @@ CLIENT_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/display/gfx_gl_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/pvr.o
 
+ifeq ($(USE_ROQ), yes)
+CLIENT_PLATFORM_OBJS_ += $(MAKRONCAST_SRC)/backends/video/cin/roq_dc.o
+else
+CLIENT_PLATFORM_OBJS_ += $(MAKRONCAST_SRC)/backends/video/cin/roq_null.o
+endif
+
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o
