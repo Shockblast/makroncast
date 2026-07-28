@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 
 from config import cfg, enter_container
-from model.paths import get_resolver
 
 
 def _parse_build_flags(args: list[str]) -> dict:
@@ -38,31 +37,29 @@ def _make(platform: str, target: str):
     enter_container(f"make PLATFORM={platform} {target} -j$(nproc)")
 
 
-def _sync_dc_binaries(out_dir: Path, release: bool = False):
-    suffix = "_release" if release else "_debug"
+def _sync_dc_binaries(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     for rend in ("soft", "gl"):
-        src = cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
-        dst = out_dir / f"makroncast_dc_{rend}.bin"
-        if src.exists():
-            shutil.copy2(src, dst)
-            print(f"  [BIN] {src.name} -> {dst.name}")
-        else:
-            print(f"  [WARN] {src} not found")
+        for variant in ("debug", "release"):
+            suffix = f"_{variant}"
+            src = cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
+            dst = out_dir / f"makroncast_dc_{rend}{suffix}.bin"
+            if src.exists():
+                shutil.copy2(src, dst)
+                print(f"  [BIN] {src.name} -> {dst.name}")
 
 
-def _sync_pc_binaries(arch: int, type_: str, out_dir: Path):
+def _sync_pc_binaries(arch: int, out_dir: Path):
     base = cfg.pc_bin_base(arch)
-    suffix = "_debug" if type_ == "debug" else "_release"
     out_dir.mkdir(parents=True, exist_ok=True)
     for rend in ("gl", "soft"):
-        src = cfg.BUILD_DIR / f"{base}_{rend}{suffix}"
-        dst = out_dir / f"{base}_{rend}"
-        if src.exists():
-            shutil.copy2(src, dst)
-            print(f"  [BIN] {src.name} -> {dst.name}")
-        else:
-            print(f"  [WARN] {src} not found")
+        for variant in ("debug", "release"):
+            suffix = f"_{variant}"
+            src = cfg.BUILD_DIR / f"{base}_{rend}{suffix}"
+            dst = out_dir / f"{base}_{rend}{suffix}"
+            if src.exists():
+                shutil.copy2(src, dst)
+                print(f"  [BIN] {src.name} -> {dst.name}")
 
 
 # ── commands ──
@@ -81,8 +78,7 @@ def cmd_dc(args: list[str]):
         print("Error: invalid combination of flags")
         sys.exit(1)
     _make("dreamcast", make_target)
-    out = cfg.mirror_for(flags["type"])
-    _sync_dc_binaries(out, release=flags["type"] == "release")
+    _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
 def cmd_pc(args: list[str]):
@@ -104,26 +100,22 @@ def cmd_pc(args: list[str]):
     else:
         _make("pc", make_targets)
 
-    out = cfg.mirror_for(flags["type"])
-    _sync_pc_binaries(flags["arch"], flags["type"], out)
+    _sync_pc_binaries(flags["arch"], cfg.QUAKE2_DIR)
 
 
 def cmd_launcher(args: list[str]):
     _make("dreamcast", "launcher")
-    _sync_dc_binaries(cfg.Q2DEBUG_DIR)
-    _sync_dc_binaries(cfg.Q2RELEASE_DIR, release=True)
+    _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
 def cmd_clean(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
         print("Usage: ./mkdc clean [flags]")
-        print("  --debug          Objects + binaries (debug)")
-        print("  --release        Objects + binaries (release)")
-        print("  --compiled       All binaries, keep assets")
-        print("  --assets         Asset staging + mirrors, keep binaries")
-        print("  --debug --compiled     Debug binaries only")
-        print("  --release --compiled   Release binaries only")
-        print("  --debug --assets       Debug objects + assets")
+        print("  --debug          Debug objects, keep release objects")
+        print("  --release        Release objects, keep debug objects")
+        print("  --compiled       Compiled binaries from mirror, keep assets")
+        print("  --assets         Asset staging + quake2 mirror, keep compiled binaries")
+        print("  --all            Everything (default)")
         return
 
     clean_debug = False
@@ -136,26 +128,25 @@ def cmd_clean(args: list[str]):
         elif a == "--release": clean_release = True
         elif a == "--compiled": clean_compiled = True
         elif a == "--assets": clean_assets = True
+        elif a == "--all": clean_debug = clean_release = True
         else:
             print(f"Error: unknown flag '{a}'")
             sys.exit(1)
 
     if not any((clean_debug, clean_release, clean_compiled, clean_assets)):
-        clean_debug = True
-        clean_release = True
+        clean_debug = clean_release = True
 
     if clean_assets:
-        _clean_assets(clean_debug, clean_release)
+        _clean_assets()
 
     if clean_compiled or (clean_debug and clean_release and not clean_assets):
         enter_container("make cleanall")
         _rmtree(cfg.BUILD_DIR)
-        release_clean = clean_release or not (clean_debug or clean_release)
-        _clean_mirror_bins(release_clean)
+        _clean_mirror_bins()
     elif clean_debug and clean_release and not clean_compiled:
         _clean_objects("debug")
         _clean_objects("release")
-        _clean_mirror_bins(False)
+        _clean_mirror_bins()
     elif clean_debug and not clean_release:
         _clean_objects("debug")
     elif clean_release and not clean_debug:
@@ -174,28 +165,21 @@ def _clean_objects(type_: str):
         print(f"  [CLEAN] {d}")
 
 
-def _clean_mirror_bins(release_only: bool):
-    if not release_only and cfg.Q2DEBUG_DIR.exists():
-        for f in cfg.Q2DEBUG_DIR.iterdir():
-            if f.suffix in (".bin", ".elf", "") and not f.is_dir():
-                f.unlink()
-    if cfg.Q2RELEASE_DIR.exists():
-        for f in cfg.Q2RELEASE_DIR.iterdir():
+def _clean_mirror_bins():
+    if cfg.QUAKE2_DIR.exists():
+        for f in cfg.QUAKE2_DIR.iterdir():
             if f.suffix in (".bin", ".elf", "") and not f.is_dir():
                 f.unlink()
 
 
-def _clean_assets(clean_debug: bool, clean_release: bool):
+def _clean_assets():
     assets_dir = cfg.GAMEDATA_DIR / "assets"
     if assets_dir.exists():
         shutil.rmtree(assets_dir)
         print(f"  [CLEAN] {assets_dir}")
-    if clean_debug and cfg.Q2DEBUG_DIR.exists():
-        shutil.rmtree(cfg.Q2DEBUG_DIR)
-        print(f"  [CLEAN] {cfg.Q2DEBUG_DIR}")
-    if clean_release and cfg.Q2RELEASE_DIR.exists():
-        shutil.rmtree(cfg.Q2RELEASE_DIR)
-        print(f"  [CLEAN] {cfg.Q2RELEASE_DIR}")
+    if cfg.QUAKE2_DIR.exists():
+        shutil.rmtree(cfg.QUAKE2_DIR)
+        print(f"  [CLEAN] {cfg.QUAKE2_DIR}")
 
 
 def _rmtree(p: Path):
@@ -213,8 +197,7 @@ def cmd_build(args: list[str]):
     _make("dreamcast", make_target)
     enter_container("make PLATFORM=dreamcast launcher")
 
-    out = cfg.mirror_for(flags["type"])
-    _sync_dc_binaries(out, release=release)
+    _sync_dc_binaries(cfg.QUAKE2_DIR)
 
     if skip_assets:
         return
@@ -227,11 +210,10 @@ def cmd_build(args: list[str]):
     cmd_cook_tex({"png": True, "pvr": True, "dxt": False, "jobs": None})
     cmd_cook_md2lite([])
 
-    cmd_sync({"type": flags["type"],
-              "lowercase": True, "q2": True,
+    cmd_sync({"lowercase": True, "q2": True,
               "wal": False, "pcx": False, "tga": False, "bsp": True, "md2": True, "md2lite": True,
               "wav": True, "ogg": True, "cin": True,
               "png": False, "dxt": False, "pvr": True, "dt": False,
               "adpcm": True, "roq": True,
               "core": True, "cfg": True, "bench": False})
-    cmd_cdi({"type": flags["type"]})
+    cmd_cdi({})

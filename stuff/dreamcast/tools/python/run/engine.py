@@ -65,6 +65,17 @@ class RunFlags:
             self.rend = "gl"
 
 
+def _binary_suffix(type_: str) -> str:
+    return f"_{type_}"
+
+def _pc_bin_name(arch: int, rend: str, type_: str) -> str:
+    base = cfg.pc_bin_base(arch)
+    return f"{base}_{rend}{_binary_suffix(type_)}"
+
+def _dc_bin_name(rend: str, type_: str) -> str:
+    return f"makroncast_dc_{rend}{_binary_suffix(type_)}.bin"
+
+
 def cmd_runpc(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
         print("Usage: ./mkdc runpc [flags]")
@@ -78,12 +89,12 @@ def cmd_runpc(args: list[str]):
 
     flags = RunFlags(args)
 
-    dir_ = cfg.mirror_for(flags.type)
-    base = cfg.pc_bin_base(flags.arch)
-    bin_path = dir_ / f"{base}_{flags.rend}"
+    dir_ = cfg.QUAKE2_DIR
+    bin_name = _pc_bin_name(flags.arch, flags.rend, flags.type)
+    bin_path = dir_ / bin_name
 
     if not bin_path.exists():
-        print(f"Error: {bin_path} not found. Build it first with ./mkdc pc {flags.type}")
+        print(f"Error: {bin_path} not found. Build it first with ./mkdc pc")
         sys.exit(1)
 
     game_args = [
@@ -108,8 +119,8 @@ def cmd_runpc(args: list[str]):
 def cmd_rundc(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
         print("Usage: ./mkdc rundc [flags]")
-        print("  --debug              Launch debug binary from q2debug/ (default)")
-        print("  --release            Launch release binary from q2release/")
+        print("  --debug              Launch debug binary (default)")
+        print("  --release            Launch release binary")
         print("  --rend gl|soft       Game renderer (gl or soft, default: gl)")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
@@ -126,7 +137,7 @@ def cmd_rundc(args: list[str]):
     flags = RunFlags(args)
 
     if flags.emulator == "flycast":
-        cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+        cdi = cfg.CDI_DC
         if not cdi.exists():
             print(f"Error: {cdi} not found. Build it first.")
             sys.exit(1)
@@ -142,8 +153,9 @@ def cmd_rundc(args: list[str]):
                 print(f"Error: {dc_tool} not found.")
                 sys.exit(1)
 
-            mirror = cfg.mirror_for(flags.type)
-            bin_path = mirror / f"makroncast_dc_{flags.rend}.bin"
+            mirror = cfg.QUAKE2_DIR
+            bin_name = _dc_bin_name(flags.rend, flags.type)
+            bin_path = mirror / bin_name
             if not bin_path.exists():
                 print(f"Error: {bin_path} not found. Sync binaries first.")
                 sys.exit(1)
@@ -182,7 +194,7 @@ def cmd_rundc(args: list[str]):
                 print("Error: Deecy has no GDB stub. Use --scif + --dcload for debugging.")
                 sys.exit(1)
             # CDI mode (normal)
-            cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+            cdi = cfg.CDI_DC
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")
                 sys.exit(1)
@@ -194,7 +206,7 @@ def cmd_rundc(args: list[str]):
 
         if flags.cdi:
             # CDI mode (full disc image, launcher + PAK files)
-            cdi = cfg.CDI_DC_RELEASE if flags.type == "release" else cfg.CDI_DC_DEBUG
+            cdi = cfg.CDI_DC
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")
                 sys.exit(1)
@@ -202,8 +214,9 @@ def cmd_rundc(args: list[str]):
             nitro_args = [str(nitrocast), "-r", "32", str(cdi)]
         else:
             # --execute mode (direct binary, optional dcload)
-            mirror = cfg.mirror_for(flags.type)
-            bin_path = mirror / f"makroncast_dc_{flags.rend}.bin"
+            mirror = cfg.QUAKE2_DIR
+            bin_name = _dc_bin_name(flags.rend, flags.type)
+            bin_path = mirror / bin_name
             if not bin_path.exists():
                 print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {flags.rend}")
                 sys.exit(1)

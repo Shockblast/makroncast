@@ -37,31 +37,28 @@ class PathResolver:
     def default_cfg(self) -> Path:
         return self._cfg.ASSETS_DIR / "default.cfg"
 
-    def mirror_default_cfg(self, type_: str) -> Path:
-        return self._cfg.mirror_for(type_) / "baseq2" / "default.cfg"
-
-    def baseq2_dir(self, type_: str) -> Path:
-        return self._cfg.mirror_for(type_) / "baseq2"
+    def baseq2_dir(self) -> Path:
+        return self._cfg.QUAKE2_DIR / "baseq2"
 
     def elf_dc(self, rend: str, type_: str) -> Path:
-        suffix = "_release" if type_ == "release" else "_debug"
+        suffix = f"_{type_}"
         return self._cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.elf"
 
     def bin_dc(self, rend: str, type_: str) -> Path:
-        suffix = "_release" if type_ == "release" else "_debug"
+        suffix = f"_{type_}"
         return self._cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
 
     def pc_binary(self, arch: int, rend: str, type_: str) -> Path:
         base = self._cfg.pc_bin_base(arch)
-        suffix = "_debug" if type_ == "debug" else "_release"
+        suffix = f"_{type_}"
         return self._cfg.BUILD_DIR / f"{base}_{rend}{suffix}"
 
     def mirror_pc_binary(self, arch: int, rend: str, type_: str) -> Path:
         base = self._cfg.pc_bin_base(arch)
-        return self._cfg.mirror_for(type_) / f"{base}_{rend}"
+        return self._cfg.QUAKE2_DIR / f"{base}_{rend}_{type_}"
 
     def mirror_dc_binary(self, rend: str, type_: str) -> Path:
-        return self._cfg.mirror_for(type_) / f"makroncast_dc_{rend}.bin"
+        return self._cfg.QUAKE2_DIR / f"makroncast_dc_{rend}_{type_}.bin"
 
     def launcher_elf(self) -> Path:
         return self._cfg.BUILD_DIR / "launcher.elf"

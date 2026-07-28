@@ -32,7 +32,6 @@ sync_cmd.group("sync_fmt", [
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2",
 ])
-sync_cmd.flag("--type",      type="value", desc="debug|release")
 sync_cmd.flag("--remove",    type="bool",  desc="Remove instead of copy")
 sync_cmd.flag("--lowercase", type="bool",  desc="Lowercase all paths")
 
@@ -74,16 +73,13 @@ def main():
     elif cmd == "sync":
         _cmd_sync(args)
     elif cmd == "cdi":
-        type_ = _flag_value(args, "--type")
-        AssetPipeline.cdi({"type": type_ or "debug"})
+        AssetPipeline.cdi()
     elif cmd == "strip":
-        type_ = _flag_value(args, "--type")
-        AssetPipeline.strip({"type": type_ or "debug", "keep_png": "--keep-png" in args})
+        AssetPipeline.strip({"keep_png": "--keep-png" in args})
     elif cmd == "unpack":
-        flags = {"type": _flag_value(args, "--type") or "debug"}
-        flags["full_md2"] = "--full-md2" in args
-        flags["q2_n64"] = "--q2-n64" in args
-        flags["chaingun"] = "--chaingun" in args
+        flags = {"full_md2": "--full-md2" in args,
+                 "q2_n64": "--q2-n64" in args,
+                 "chaingun": "--chaingun" in args}
         AssetPipeline.unpack(flags)
     else:
         print(f"Error: unknown command '{cmd}'")
@@ -176,7 +172,6 @@ def _cmd_sync(args: list[str]):
 
     f = parsed.flags
     flags = {
-        "type": f["--type"] or "debug",
         "lowercase": f["--lowercase"],
         "remove": f["--remove"],
         "q2": f["--q2"],

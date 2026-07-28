@@ -21,10 +21,9 @@ def _find_mkdcdisc() -> str:
     sys.exit(1)
 
 
-def cmd_cdi(flags: dict):
-    type_ = flags.get("type", "debug")
-    out_dir = config.cfg.mirror_for(type_)
-    cdi_path = config.cfg.CDI_DC_RELEASE if type_ == "release" else config.cfg.CDI_DC_DEBUG
+def cmd_cdi(flags: dict = {}):
+    out_dir = config.cfg.QUAKE2_DIR
+    cdi_path = config.cfg.CDI_DC
     launcher = get_resolver().launcher_elf()
 
     if not launcher.exists():
@@ -59,9 +58,8 @@ def cmd_cdi(flags: dict):
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast CDI Packager")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"])
-    args = parser.parse_args()
-    cmd_cdi(vars(args))
+    parser.parse_args()
+    cmd_cdi()
 
 
 if __name__ == "__main__":

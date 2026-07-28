@@ -18,10 +18,9 @@ class Config:
     GAMEDATA_DIR: Path
     STUFF_DIR: Path
 
-    # ── Staging & mirrors ──
+    # ── Staging & mirror ──
     ASSETS_DIR: Path
-    Q2DEBUG_DIR: Path
-    Q2RELEASE_DIR: Path
+    QUAKE2_DIR: Path
 
     # ── Derived data paths (NEW, fixes hardcoding) ──
     SOURCE_DIR: Path
@@ -53,8 +52,7 @@ class Config:
     # ── Build artifacts ──
     ELF_DC_SOFT_DEBUG: Path
     ELF_DC_GL_DEBUG: Path
-    CDI_DC_DEBUG: Path
-    CDI_DC_RELEASE: Path
+    CDI_DC: Path
 
     # ── Container ──
     CONTAINER_NAME: str
@@ -100,8 +98,8 @@ class Config:
     VID_GPU: str
 
     # ── Methods ──
-    def mirror_for(self, type_: str) -> Path:
-        return self.Q2RELEASE_DIR if type_ == "release" else self.Q2DEBUG_DIR
+    def mirror_for(self, type_: str | None = None) -> Path:
+        return self.QUAKE2_DIR
 
     def pc_bin_base(self, arch: int = 64) -> str:
         return self.PC64_BIN_BASE if arch == 64 else self.PC32_BIN_BASE

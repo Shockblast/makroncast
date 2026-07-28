@@ -131,7 +131,6 @@ ALL_FORMATS = tuple(FLAG_TO_FORMAT.keys())
 
 
 def cmd_sync(flags: dict):
-    type_ = flags.get("type", "debug")
     staging_dir = str(config.cfg.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
@@ -141,42 +140,28 @@ def cmd_sync(flags: dict):
         sys.exit(1)
 
     if is_remove:
-        _cmd_sync_remove(flags, type_)
+        _cmd_sync_remove(flags)
     else:
-        _cmd_sync_copy(flags, type_)
-
-
-def _cmd_sync_remove(flags: dict, type_: str):
-    if flags.get("type"):
-        targets = [flags["type"]]
-    else:
-        targets = ["debug", "release"]
-
-    total_all = {"count": 0, "bytes": 0, "skipped": 0}
-
-    for t in targets:
-        out_dir = config.cfg.mirror_for(t)
-        r = _remove_one_mirror(flags, out_dir)
-        if r:
-            total_all["count"] += r["count"]
-            total_all["bytes"] += r["bytes"]
-            total_all["skipped"] += r["skipped"]
-
-    if total_all["count"]:
-        line = f"  Removed {total_all['count']} files"
-        if total_all["bytes"]:
-            line += f" ({report.human_size(total_all['bytes'])})"
-        if total_all["skipped"]:
-            line += f", {total_all['skipped']} skipped (protected)"
-        print(line)
+        _cmd_sync_copy(flags)
 
     if flags.get("lowercase"):
-        for t in targets:
-            out_dir = config.cfg.mirror_for(t)
-            if out_dir.exists():
-                lowercase_tree(str(out_dir))
+        if config.cfg.QUAKE2_DIR.exists():
+            lowercase_tree(str(config.cfg.QUAKE2_DIR))
+            print("[SYNC] Lowercase applied.")
 
     print("[SYNC] Done.")
+
+
+def _cmd_sync_remove(flags: dict):
+    out_dir = config.cfg.QUAKE2_DIR
+    r = _remove_one_mirror(flags, out_dir)
+    if r and r["count"]:
+        line = f"  Removed {r['count']} files"
+        if r["bytes"]:
+            line += f" ({report.human_size(r['bytes'])})"
+        if r["skipped"]:
+            line += f", {r['skipped']} skipped (protected)"
+        print(line)
 
 
 def _remove_one_mirror(flags: dict, out_dir: Path) -> dict | None:
@@ -223,8 +208,8 @@ def _remove_one_mirror(flags: dict, out_dir: Path) -> dict | None:
     return total
 
 
-def _cmd_sync_copy(flags: dict, type_: str):
-    out_dir = config.cfg.mirror_for(type_)
+def _cmd_sync_copy(flags: dict):
+    out_dir = config.cfg.QUAKE2_DIR
     staging_dir = str(config.cfg.ASSETS_DIR)
 
     tex_keys = [g.name for g in TEX_FORMAT_GROUPS if g.name != "q2"]
@@ -251,10 +236,10 @@ def _cmd_sync_copy(flags: dict, type_: str):
         _walk_and_copy(staging_dir, out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS))
 
     if flags.get("atlas"):
-        _sync_atlas(out_dir, staging_dir, type_)
+        _sync_atlas(out_dir, staging_dir)
 
     if flags.get("cfg"):
-        cmd_sync_cfg({"type": type_})
+        cmd_sync_cfg()
 
     if flags.get("bench"):
         _sync_benchmarks(out_dir)
@@ -262,13 +247,8 @@ def _cmd_sync_copy(flags: dict, type_: str):
     if flags.get("core") or (not flags.get("cfg") and not flags.get("bench")):
         _core_files(out_dir, "copy")
 
-    if flags.get("lowercase"):
-        lowercase_tree(str(out_dir))
 
-    print("[SYNC] Done.")
-
-
-def _sync_atlas(out_dir: Path, staging_dir: str, type_: str):
+def _sync_atlas(out_dir: Path, staging_dir: str):
     pics_src = os.path.join(staging_dir, "pics")
     pics_dst = os.path.join(str(out_dir), "baseq2", "pics")
     os.makedirs(pics_dst, exist_ok=True)
@@ -335,7 +315,6 @@ def main():
     parser = argparse.ArgumentParser(description="Makroncast Mirror Sync")
     parser.add_argument("--lowercase", action="store_true")
     parser.add_argument("--remove", action="store_true", help="Delete matching files from mirror instead of copying")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"])
     parser.add_argument("--q2", action="store_true", help=argparse.SUPPRESS)
     for name in ALL_FORMATS:
         if name == "q2":

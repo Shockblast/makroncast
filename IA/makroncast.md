@@ -23,6 +23,10 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 - Reference headers (included via `-I` paths for compatibility)
 - Tooling references (documentation, build scripts, game assets)
 
+### Mirror Layout
+
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft_debug.bin`). Assets are stored once — no more duplication across `q2debug/` and `q2release/`.
+
 ## Build System
 
 ### File Structure
@@ -47,11 +51,17 @@ PC_ARCH := 64            # 64 (native) or 32
 
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
 
+Key directories:
+- `ASSETS_DIR` — unified staging for cooked assets
+- `QUAKE2_DIR` — single mirror with both binaries (suffixed `_debug`/`_release`) and all assets
+
 Key video/tooling config options:
 - `VID_GPU` — FFmpeg GPU acceleration: `""` (off), `"auto"`, `"cuda"`, `"vaapi"`, `"qsv"`, `"amf"`
 - `VID_BRIGHTNESS` / `VID_CONTRAST` / `VID_GAMMA` — CIN→RoQ conversion filters
 
 ### Build Commands
+
+All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and release binaries coexist with `_debug`/`_release` suffixes.
 
 **Makefile targets:**
 - `make pc` — Build PC debug+release binaries (GL + Soft)
@@ -66,8 +76,8 @@ Key video/tooling config options:
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gl|soft]       Compile Dreamcast binaries
-  pc [--release] [--rend gl|soft]       Compile PC binaries
+  dc [--release] [--rend gl|soft]       Compile Dreamcast binaries → quake2/
+  pc [--release] [--rend gl|soft]       Compile PC binaries → quake2/
   pc --arch 32                          Compile PC 32-bit (default: 64)
   launcher                              Compile boot loader
   clean [--debug] [--release] [...]     Remove build artifacts
@@ -83,14 +93,14 @@ Asset commands:
   cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
   cook --roq [--name NAME]                     Video
   cook --lower-case                            Lowercase staging
-  sync --wal|--pcx|--tga|--bsp|--md2           Game assets
-  sync --wav|--ogg|--cin                       Audio & video
-  sync --png|--dxt|--adpcm|--roq               Converted formats
+  sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
+  sync --wav|--ogg|--cin                       Audio & video → quake2/
+  sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
   sync --core|--cfg|--bench                    Core files, configs, bench
   sync [flags] --remove                        Remove instead of copy
-  unpack [--type debug|release]                Extract PAKs
-  cdi [--type debug|release]                   Package CDI
-  strip [--type T] [--keep-png]               Strip debug assets
+  unpack                                      Extract PAKs
+  cdi                                         Package CDI from quake2/
+  strip [--keep-png]                          Strip debug assets from quake2/
 ```
 
 All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
@@ -128,8 +138,9 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
 
 ### Build Modes
-- **`debug`**: `-g -DDC_DEBUG -DDEBUG_BUILD -DENABLE_METRICS=1`
-- **`release`**: `-O2` (metrics default to 0 via `metrics.h`)
+Both modes compile into the same `quake2/` mirror with suffixed names:
+- **`debug`** (suffix `_debug`): `-g -DDC_DEBUG -DDEBUG_BUILD -DENABLE_METRICS=1`
+- **`release`** (suffix `_release`): `-O2` (metrics default to 0 via `metrics.h`)
 
 ### External Libraries
 | Library | PC | Dreamcast |

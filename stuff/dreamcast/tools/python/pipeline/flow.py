@@ -6,19 +6,19 @@ class AssetPipeline:
     """Orchestrates the full asset pipeline: unpack → cook → sync → cdi."""
 
     @staticmethod
-    def full_build(type_: str = "debug", skip_assets: bool = False):
-        build_type = "release" if type_ == "release" else "debug"
-        release = build_type == "release"
+    def full_build(skip_assets: bool = False):
+        from build.engine import cmd_dc, cmd_launcher
 
-        # 1. Compile
-        make_target = "debug.binaries" if not release else "binaries"
-        enter_container(f"make PLATFORM=dreamcast {make_target} -j$(nproc)")
+        # 1. Compile both debug and release
+        for target in ("debug.binaries", "binaries"):
+            from config import enter_container
+            enter_container(f"make PLATFORM=dreamcast {target} -j$(nproc)")
+        from config import enter_container
         enter_container("make PLATFORM=dreamcast launcher")
 
-        # 2. Sync binaries to mirror
+        # 2. Sync all binaries to mirror
         from build.engine import _sync_dc_binaries
-        out = cfg.mirror_for(build_type)
-        _sync_dc_binaries(out, release=release)
+        _sync_dc_binaries(cfg.QUAKE2_DIR)
 
         if skip_assets:
             return
@@ -33,8 +33,7 @@ class AssetPipeline:
         cmd_cook_md2lite([])
 
         # 4. Sync all assets to mirror
-        cmd_sync({"type": build_type,
-                  "lowercase": True, "q2": True,
+        cmd_sync({"lowercase": True, "q2": True,
                   "wal": False, "pcx": False, "tga": False,
                   "bsp": True, "md2": True, "md2lite": True,
                   "wav": True, "ogg": True, "cin": True,
@@ -43,7 +42,7 @@ class AssetPipeline:
                   "core": True, "cfg": True, "bench": False})
 
         # 5. Package CDI
-        cmd_cdi({"type": build_type})
+        cmd_cdi({})
 
     @staticmethod
     def unpack(flags: dict):
@@ -101,12 +100,12 @@ class AssetPipeline:
         cmd_sync(flags)
 
     @staticmethod
-    def cdi(flags: dict):
+    def cdi(flags: dict = {}):
         from sync.cdi import cmd_cdi
         cmd_cdi(flags)
 
     @staticmethod
-    def strip(flags: dict):
+    def strip(flags: dict = {}):
         from sync.strip import cmd_strip
         cmd_strip(flags)
 

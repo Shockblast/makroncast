@@ -14,10 +14,9 @@ RELEASE_DIR     = PROJECT_ROOT / "release"
 GAMEDATA_DIR    = PROJECT_ROOT / "gamedata"
 STUFF_DIR       = PROJECT_ROOT / "stuff"
 
-# --- Staging & mirrors ---
+# --- Staging & mirror ---
 ASSETS_DIR      = GAMEDATA_DIR / "assets"       # unified staging (cook writes here)
-Q2DEBUG_DIR     = GAMEDATA_DIR / "q2debug"      # debug mirror
-Q2RELEASE_DIR   = GAMEDATA_DIR / "q2release"    # release mirror
+QUAKE2_DIR      = GAMEDATA_DIR / "quake2"       # single mirror (binaries + assets)
 
 # --- Tool paths ---
 FFMPEG_PATH     = STUFF_DIR / "dreamcast/bin/ffmpeg"
@@ -42,8 +41,7 @@ PC64_BIN_BASE   = "makroncast_pc64"
 # --- Dreamcast ELF & CDI paths ---
 ELF_DC_SOFT_DEBUG   = BUILD_DIR / "makroncast_dc_soft_debug.elf"
 ELF_DC_GL_DEBUG     = BUILD_DIR / "makroncast_dc_gl_debug.elf"
-CDI_DC_DEBUG         = RELEASE_DIR / "makroncast_dc_debug.cdi"
-CDI_DC_RELEASE       = RELEASE_DIR / "makroncast_dc_release.cdi"
+CDI_DC              = RELEASE_DIR / "makroncast_dc.cdi"
 
 # --- Container ---
 CONTAINER_NAME  = os.environ.get("MKDC_CONTAINER", "KOSAIO")

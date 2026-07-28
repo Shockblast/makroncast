@@ -10,9 +10,8 @@ KEEP_FILES = {"colormap.pcx", "conchars.pcx", "victory.pcx"}
 SOURCE_TEX_EXTS = {".wal", ".pcx", ".tga"}
 
 
-def cmd_strip(flags: dict):
-    type_ = flags.get("type", "debug")
-    out_dir = config.cfg.mirror_for(type_)
+def cmd_strip(flags: dict = {}):
+    out_dir = config.cfg.QUAKE2_DIR
     baseq2 = out_dir / "baseq2"
     keep_png = flags.get("keep_png", False)
 
@@ -66,7 +65,6 @@ def cmd_strip(flags: dict):
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Makroncast Strip Tool")
-    parser.add_argument("--type", default="debug", choices=["debug", "release"])
     parser.add_argument("--keep-png", action="store_true", help="Keep intermediate PNGs")
     args = parser.parse_args()
     cmd_strip(vars(args))
