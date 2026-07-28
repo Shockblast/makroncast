@@ -15,10 +15,6 @@ void CPU_SetupFPU(void);
 
 /* Fast Memory Operations (Store Queues / SIMD) */
 void* CPU_Memcpy32(void *dst, const void *src, size_t bytes);
-void* CPU_Memmove(void *dest, const void *src, size_t count);
-void  CPU_Memset(void *dest, int value, size_t count);
-void  CPU_Memset16(void *dest, uint16_t value, size_t count);
-void  CPU_Memset32(void *dest, uint32_t value, size_t count);
 
 /* Cache Control */
 void CPU_FlushCache(void *addr, size_t size);

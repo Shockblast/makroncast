@@ -324,7 +324,7 @@ R_SetupFrame (void)
 	// Clear Depth Buffer to Far (0)
 	if (d_pzbuffer)
 	{
-		CPU_Memset32(d_pzbuffer, 0, vid_buffer_width * vid_buffer_height * sizeof(zpixel_t));
+		Mem_Zero(d_pzbuffer, vid_buffer_width * vid_buffer_height * sizeof(zpixel_t));
 	}
 
 
@@ -367,7 +367,7 @@ R_SetupFrame (void)
 		d_viewbuffer = r_warpbuffer;
 		// DC: Clear Z-buffer for the half-height viewport to prevent artifacts
 		if (d_pzbuffer)
-			CPU_Memset32(d_pzbuffer, 0, vid_buffer_width * (r_newrefdef.height / 2) * sizeof(zpixel_t));
+			Mem_Zero(d_pzbuffer, vid_buffer_width * (r_newrefdef.height / 2) * sizeof(zpixel_t));
 	}
 	else
 	{

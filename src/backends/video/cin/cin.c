@@ -68,7 +68,7 @@ static qboolean huff_init(void) {
 	}
 
 	for (int p = 0; p < 256; p++) {
-		Mem_Set(h_count, 0, sizeof(h_count));
+		Mem_Zero(h_count, sizeof(h_count));
 		heap_sz = 0;
 
 		for (int j = 0; j < 256; j++) {

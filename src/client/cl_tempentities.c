@@ -206,7 +206,7 @@ CL_AllocExplosion(void)
 	{
 		if (cl_explosions[i].type == ex_free)
 		{
-			CPU_Memset(&cl_explosions[i], 0, sizeof(cl_explosions[i]));
+			Mem_Zero(&cl_explosions[i], sizeof(cl_explosions[i]));
 			return &cl_explosions[i];
 		}
 	}
@@ -224,7 +224,7 @@ CL_AllocExplosion(void)
 		}
 	}
 
-	CPU_Memset(&cl_explosions[index], 0, sizeof(cl_explosions[index]));
+	Mem_Zero(&cl_explosions[index], sizeof(cl_explosions[index]));
 	return &cl_explosions[index];
 }
 
@@ -346,12 +346,12 @@ CL_ClearTEntModelVars(void)
 void
 CL_ClearTEnts(void)
 {
-	CPU_Memset(cl_beams, 0, sizeof(cl_beams));
-	CPU_Memset(cl_explosions, 0, sizeof(cl_explosions));
-	CPU_Memset(cl_lasers, 0, sizeof(cl_lasers));
+	Mem_Zero(cl_beams, sizeof(cl_beams));
+	Mem_Zero(cl_explosions, sizeof(cl_explosions));
+	Mem_Zero(cl_lasers, sizeof(cl_lasers));
 
-	CPU_Memset(cl_heatbeams, 0, sizeof(cl_heatbeams));
-	CPU_Memset(cl_sustains, 0, sizeof(cl_sustains));
+	Mem_Zero(cl_heatbeams, sizeof(cl_heatbeams));
+	Mem_Zero(cl_sustains, sizeof(cl_sustains));
 
 	CL_ClearTEntModelVars();
 	CL_ClearTEntSoundVars();
@@ -360,10 +360,10 @@ CL_ClearTEnts(void)
 void
 CL_ClearTEntModels(void)
 {
-	CPU_Memset(cl_explosions, 0, sizeof(cl_explosions));
+	Mem_Zero(cl_explosions, sizeof(cl_explosions));
 
-	CPU_Memset(cl_beams, 0, sizeof(cl_beams));
-	CPU_Memset(cl_heatbeams, 0, sizeof(cl_heatbeams));
+	Mem_Zero(cl_beams, sizeof(cl_beams));
+	Mem_Zero(cl_heatbeams, sizeof(cl_heatbeams));
 
 	CL_ClearTEntModelVars();
 }
@@ -1401,7 +1401,7 @@ CL_AddBeams(void)
 		steps = (float)ceil(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
-		CPU_Memset(&ent, 0, sizeof(ent));
+		Mem_Zero(&ent, sizeof(ent));
 
 		/* special case for lightning model .. if the real length
 		   is shorter than the model, flip it around & draw it
@@ -1594,7 +1594,7 @@ CL_AddHeatBeams(void)
 		steps = ceil(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
-		CPU_Memset(&ent, 0, sizeof(ent));
+		Mem_Zero(&ent, sizeof(ent));
 
 		ent.model = b->model;
 		ent.flags = RF_FULLBRIGHT;
@@ -1631,7 +1631,7 @@ CL_AddExplosions(void)
 	float frac;
 	int f;
 
-	CPU_Memset(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 
 	for (i = 0, ex = cl_explosions; i < MAX_EXPLOSIONS; i++, ex++)
 	{

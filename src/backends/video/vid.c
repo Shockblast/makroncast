@@ -186,7 +186,7 @@ VID_CheckChanges(void)
 		   and re-register their textures without reloading from disk.
 		   Clearing the hunk here would create corruption windows where
 		   CM_HeadnodeForBox writes into reused memory during reload. */
-		CPU_Memset(cl.model_clip, 0, sizeof(cl.model_clip));
+		Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
 
 		// Reset input states, pump SDL events and re-grab input focus
 		Key_MarkAllUp();

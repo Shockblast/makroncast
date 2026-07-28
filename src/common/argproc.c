@@ -139,8 +139,25 @@ char *
 CopyString(const char *in)
 {
 	char *out;
+	size_t len;
 
-	out = Z_Malloc((int)strlen(in) + 1);
+	if (!in)
+	{
+		Com_Error(ERR_FATAL, "CopyString: NULL input");
+	}
+
+	len = strlen(in);
+	if (len >= 0x7FFFFFFF)
+	{
+		Com_Error(ERR_FATAL, "CopyString: string too long (%zu bytes)", len);
+	}
+
+	out = Z_Malloc(len + 1);
+	if (!out)
+	{
+		Com_Error(ERR_FATAL, "CopyString: Z_Malloc(%zu) returned NULL", len + 1);
+	}
+
 	strcpy(out, in);
 	return out;
 }
@@ -171,7 +188,7 @@ Info_Print(char *s)
 
 		if (l < 20)
 		{
-			CPU_Memset(o, ' ', 20 - l);
+			Mem_Set(o, ' ', 20 - l);
 			key[20] = 0;
 		}
 

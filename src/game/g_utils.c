@@ -603,7 +603,7 @@ G_FreeEdict(edict_t *ed)
 		}
 	}
 
-	CPU_Memset(ed, 0, sizeof(*ed));
+	Mem_Zero(ed, sizeof(*ed));
 	ed->classname = "freed";
 	ed->freetime = level.time;
 	ed->inuse = false;

@@ -79,13 +79,13 @@ Cbuf_Init(void)
 {
 	if (!cmd_text.data) {
 		cmd_text.data = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
-		CPU_Memset(cmd_text.data, 0, CMD_BUF_SIZE);
+		Mem_Zero(cmd_text.data, CMD_BUF_SIZE);
 		cmd_text.maxsize = CMD_BUF_SIZE;
 		cmd_text.cursize = 0;
 	}
 	if (!defer_text_buf) {
 		defer_text_buf = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
-		CPU_Memset(defer_text_buf, 0, CMD_BUF_SIZE);
+		Mem_Zero(defer_text_buf, CMD_BUF_SIZE);
 	}
 	defer_text_buf[0] = 0;
 }
@@ -246,7 +246,7 @@ Cbuf_Execute(void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			CPU_Memmove(text, text + i, cmd_text.cursize);
+			Mem_Move(text, text + i, cmd_text.cursize);
 		}
 
 		/* execute the command line */
@@ -752,6 +752,18 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 	*pos = cmd;
 }
 
+#ifdef DEBUG_BUILD
+#define CMD_PTR_SANITY(ptr, label, ctx) \
+	do { \
+		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xF0000000UL) { \
+			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s — skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
+			return; \
+		} \
+	} while(0)
+#else
+#define CMD_PTR_SANITY(ptr, label, ctx) ((void)0)
+#endif
+
 void
 Cmd_RemoveCommand(const char *cmd_name)
 {
@@ -769,6 +781,9 @@ Cmd_RemoveCommand(const char *cmd_name)
 			return;
 		}
 
+		CMD_PTR_SANITY(cmd, "cmd pointer", "Cmd_RemoveCommand");
+		CMD_PTR_SANITY(cmd->name, "cmd->name", "Cmd_RemoveCommand");
+
 		if (!strcmp(cmd_name, cmd->name))
 		{
 			*back = cmd->next;
@@ -780,6 +795,35 @@ Cmd_RemoveCommand(const char *cmd_name)
 	}
 }
 
+#ifdef DEBUG_BUILD
+void
+Cmd_CheckIntegrity(void)
+{
+	cmd_function_t *cmd;
+	int count = 0;
+
+	for (cmd = cmd_functions; cmd; cmd = cmd->next)
+	{
+		if ((uintptr_t)cmd < 0x1000 || (uintptr_t)cmd > 0xF0000000UL)
+		{
+			Com_Error(ERR_FATAL, "Cmd_CheckIntegrity: corrupt cmd pointer 0x%08x at node #%d",
+				(uint32_t)(uintptr_t)cmd, count);
+		}
+		if (!cmd->name || (uintptr_t)cmd->name < 0x1000 || (uintptr_t)cmd->name > 0xF0000000UL)
+		{
+			Com_Error(ERR_FATAL, "Cmd_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
+				(uint32_t)(uintptr_t)cmd->name, count);
+		}
+		if (cmd == cmd->next)
+		{
+			Com_Error(ERR_FATAL, "Cmd_CheckIntegrity: self-referencing next at node #%d (name=%s)",
+				count, cmd->name);
+		}
+		count++;
+	}
+}
+#endif
+
 qboolean
 Cmd_Exists(const char *cmd_name)
 {
@@ -787,6 +831,9 @@ Cmd_Exists(const char *cmd_name)
 
 	for (cmd = cmd_functions; cmd; cmd = cmd->next)
 	{
+		CMD_PTR_SANITY(cmd, "cmd pointer", "Cmd_Exists");
+		CMD_PTR_SANITY(cmd->name, "cmd->name", "Cmd_Exists");
+
 		if (!strcmp(cmd_name, cmd->name))
 		{
 			return true;
@@ -837,6 +884,10 @@ Cmd_CompleteCommand(const char *partial)
 		i++;
 	}
 
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
+
 	for (cvar = cvar_vars; cvar; cvar = cvar->next)
 	{
 		if (!strcmp(partial, cvar->name))
@@ -860,7 +911,7 @@ Cmd_CompleteCommand(const char *partial)
 		return NULL;
 	}
 
-	CPU_Memset(pmatch, 0, i * sizeof(char *));
+	Mem_Zero(pmatch, i * sizeof(char *));
 
 	i = 0;
 
@@ -882,6 +933,10 @@ Cmd_CompleteCommand(const char *partial)
 			i++;
 		}
 	}
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
 
 	for (cvar = cvar_vars; cvar; cvar = cvar->next)
 	{
@@ -963,7 +1018,7 @@ Cmd_CompleteMapCommand(const char *partial)
 
 		len = strlen(partial);
 		nbMatches = 0;
-		CPU_Memset(retval, 0, sizeof(retval));
+		Mem_Zero(retval, sizeof(retval));
 
 		pmatch = malloc(nMaps * sizeof(char*));
 		YQ2_COM_CHECK_OOM(pmatch, "malloc()", nMaps * sizeof(char*))
@@ -1071,6 +1126,10 @@ Cmd_IsComplete(const char *command)
 			return true;
 		}
 	}
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
 
 	for (cvar = cvar_vars; cvar; cvar = cvar->next)
 	{
@@ -1187,13 +1246,21 @@ Cmd_Init(void)
 void
 Cmd_Shutdown(void)
 {
-	cmdalias_t *next;
+	cmdalias_t *alias_next;
+	cmd_function_t *cmd_next;
 
 	while (cmd_alias != NULL)
 	{
-		next = cmd_alias->next;
+		alias_next = cmd_alias->next;
 		Z_Free(cmd_alias->value);
 		Z_Free(cmd_alias);
-		cmd_alias = next;
+		cmd_alias = alias_next;
+	}
+
+	while (cmd_functions != NULL)
+	{
+		cmd_next = cmd_functions->next;
+		Z_Free(cmd_functions);
+		cmd_functions = cmd_next;
 	}
 }

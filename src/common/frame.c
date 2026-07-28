@@ -27,6 +27,10 @@
 #include "header/common.h"
 #include <setjmp.h>
 
+#ifdef DEBUG_BUILD
+#include <ramcast/ramcast_debug.h>
+#endif
+
 extern cvar_t *developer;
 extern cvar_t *modder;
 extern cvar_t *timescale;
@@ -800,4 +804,9 @@ Qcommon_Shutdown(void)
 #endif
 
 	Cmd_Shutdown();
+
+#ifdef DEBUG_BUILD
+	Mem_DebugLeakReport();
+	Mem_DebugCrashDump();
+#endif
 }

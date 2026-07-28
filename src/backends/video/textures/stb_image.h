@@ -1145,7 +1145,7 @@ STBIDEF void stbi_set_flip_vertically_on_load_thread(int flag_true_if_should_fli
 
 static void *stbi__load_main(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri, int bpc)
 {
-   CPU_Memset(ri, 0, sizeof(*ri)); // make sure it's initialized if we add new fields
+   Mem_Zero(ri, sizeof(*ri)); // make sure it's initialized if we add new fields
    ri->bits_per_channel = 8; // default is 8 so most paths don't have to be changed
    ri->channel_order = STBI_ORDER_RGB; // all current input & output are this, but this is here so we can add BGR order
    ri->num_channels = 0;
@@ -2063,7 +2063,7 @@ static int stbi__build_huffman(stbi__huffman *h, int *count)
    h->maxcode[j] = 0xffffffff;
 
    // build non-spec acceleration table; 255 is flag for not-accelerated
-   CPU_Memset(h->fast, 255, 1 << FAST_BITS);
+   Mem_Set(h->fast, 255, 1 << FAST_BITS);
    for (i=0; i < k; ++i) {
       int s = h->size[i];
       if (s <= FAST_BITS) {
@@ -2249,7 +2249,7 @@ static int stbi__jpeg_decode_block(stbi__jpeg *j, short data[64], stbi__huffman 
    if (t < 0 || t > 15) return stbi__err("bad huffman code","Corrupt JPEG");
 
    // 0 all the ac values now so we can do it 32-bits at a time
-   CPU_Memset(data,0,64*sizeof(data[0]));
+   Mem_Zero(data,64*sizeof(data[0]));
 
    diff = t ? stbi__extend_receive(j, t) : 0;
    if (!stbi__addints_valid(j->img_comp[b].dc_pred, diff)) return stbi__err("bad delta","Corrupt JPEG");
@@ -2304,7 +2304,7 @@ static int stbi__jpeg_decode_block_prog_dc(stbi__jpeg *j, short data[64], stbi__
 
    if (j->succ_high == 0) {
       // first scan for DC coefficient, must be first
-      CPU_Memset(data,0,64*sizeof(data[0])); // 0 all the ac values now
+      Mem_Zero(data,64*sizeof(data[0])); // 0 all the ac values now
       t = stbi__jpeg_huff_decode(j, hdc);
       if (t < 0 || t > 15) return stbi__err("can't merge dc and ac", "Corrupt JPEG");
       diff = t ? stbi__extend_receive(j, t) : 0;
@@ -4062,7 +4062,7 @@ static void *stbi__jpeg_load(stbi__context *s, int *x, int *y, int *comp, int re
    unsigned char* result;
    stbi__jpeg* j = (stbi__jpeg*) stbi__malloc(sizeof(stbi__jpeg));
    if (!j) return stbi__errpuc("outofmem", "Out of memory");
-   CPU_Memset(j, 0, sizeof(stbi__jpeg));
+   Mem_Zero(j, sizeof(stbi__jpeg));
    STBI_NOTUSED(ri);
    j->s = s;
    stbi__setup_jpeg(j);
@@ -4076,7 +4076,7 @@ static int stbi__jpeg_test(stbi__context *s)
    int r;
    stbi__jpeg* j = (stbi__jpeg*)stbi__malloc(sizeof(stbi__jpeg));
    if (!j) return stbi__err("outofmem", "Out of memory");
-   CPU_Memset(j, 0, sizeof(stbi__jpeg));
+   Mem_Zero(j, sizeof(stbi__jpeg));
    j->s = s;
    stbi__setup_jpeg(j);
    r = stbi__decode_jpeg_header(j, STBI__SCAN_type);
@@ -4102,7 +4102,7 @@ static int stbi__jpeg_info(stbi__context *s, int *x, int *y, int *comp)
    int result;
    stbi__jpeg* j = (stbi__jpeg*) (stbi__malloc(sizeof(stbi__jpeg)));
    if (!j) return stbi__err("outofmem", "Out of memory");
-   CPU_Memset(j, 0, sizeof(stbi__jpeg));
+   Mem_Zero(j, sizeof(stbi__jpeg));
    j->s = s;
    result = stbi__jpeg_info_raw(j, x, y, comp);
    STBI_FREE(j);
@@ -4159,8 +4159,8 @@ static int stbi__zbuild_huffman(stbi__zhuffman *z, const stbi_uc *sizelist, int 
    int code, next_code[16], sizes[17];
 
    // DEFLATE spec for generating codes
-   CPU_Memset(sizes, 0, sizeof(sizes));
-   CPU_Memset(z->fast, 0, sizeof(z->fast));
+   Mem_Zero(sizes, sizeof(sizes));
+   Mem_Zero(z->fast, sizeof(z->fast));
    for (i=0; i < num; ++i)
       ++sizes[sizelist[i]];
    sizes[0] = 0;
@@ -4401,7 +4401,7 @@ static int stbi__compute_huffman_codes(stbi__zbuf *a)
    int hclen = stbi__zreceive(a,4) + 4;
    int ntot  = hlit + hdist;
 
-   CPU_Memset(codelength_sizes, 0, sizeof(codelength_sizes));
+   Mem_Zero(codelength_sizes, sizeof(codelength_sizes));
    for (i=0; i < hclen; ++i) {
       int s = stbi__zreceive(a,3);
       codelength_sizes[length_dezigzag[i]] = (stbi_uc) s;
@@ -4428,7 +4428,7 @@ static int stbi__compute_huffman_codes(stbi__zbuf *a)
             return stbi__err("bad codelengths", "Corrupt PNG");
          }
          if (ntot - n < c) return stbi__err("bad codelengths", "Corrupt PNG");
-         CPU_Memset(lencodes+n, fill, c);
+         Mem_Set(lencodes+n, fill, c);
          n += c;
       }
    }
@@ -6242,7 +6242,7 @@ static void *stbi__psd_load(stbi__context *s, int *x, int *y, int *comp, int req
    pixelCount = w*h;
 
    // Initialize the data to zero.
-   //CPU_Memset( out, 0, pixelCount * 4 );
+   //Mem_Zero( out, pixelCount * 4 );
 
    // Finally, the image data.
    if (compression) {
@@ -6559,7 +6559,7 @@ static void *stbi__pic_load(stbi__context *s,int *px,int *py,int *comp,int req_c
    // intermediate buffer is RGBA
    result = (stbi_uc *) stbi__malloc_mad3(x, y, 4, 0);
    if (!result) return stbi__errpuc("outofmem", "Out of memory");
-   CPU_Memset(result, 0xff, x*y*4);
+   Mem_Set(result, 0xff, x*y*4);
 
    if (!stbi__pic_load_core(s,x,y,comp, result)) {
       STBI_FREE(result);
@@ -6834,9 +6834,9 @@ static stbi_uc *stbi__gif_load_next(stbi__context *s, stbi__gif *g, int *comp, i
       // image is treated as "transparent" at the start - ie, nothing overwrites the current background;
       // background colour is only used for pixels that are not rendered first frame, after that "background"
       // color refers to the color that was there the previous frame.
-      CPU_Memset(g->out, 0x00, 4 * pcount);
-      CPU_Memset(g->background, 0x00, 4 * pcount); // state of the background (starts transparent)
-      CPU_Memset(g->history, 0x00, pcount);        // pixels that were affected previous frame
+      Mem_Zero(g->out, 4 * pcount);
+      Mem_Zero(g->background, 4 * pcount); // state of the background (starts transparent)
+      Mem_Zero(g->history, pcount);        // pixels that were affected previous frame
       first_frame = 1;
    } else {
       // second frame - how do we dispose of the previous one?
@@ -6872,7 +6872,7 @@ static stbi_uc *stbi__gif_load_next(stbi__context *s, stbi__gif *g, int *comp, i
    }
 
    // clear my history;
-   CPU_Memset( g->history, 0x00, g->w * g->h );        // pixels that were affected previous frame
+   Mem_Zero( g->history, g->w * g->h );        // pixels that were affected previous frame
 
    for (;;) {
       int tag = stbi__get8(s);
@@ -7010,7 +7010,7 @@ static void *stbi__load_gif_main(stbi__context *s, int **delays, int *x, int *y,
       STBI_NOTUSED(out_size);
       STBI_NOTUSED(delays_size);
 
-      CPU_Memset(&g, 0, sizeof(g));
+      Mem_Zero(&g, sizeof(g));
       if (delays) {
          *delays = 0;
       }
@@ -7102,7 +7102,7 @@ static void *stbi__gif_load(stbi__context *s, int *x, int *y, int *comp, int req
 {
    stbi_uc *u = 0;
    stbi__gif g;
-   CPU_Memset(&g, 0, sizeof(g));
+   Mem_Zero(&g, sizeof(g));
    STBI_NOTUSED(ri);
 
    u = stbi__gif_load_next(s, &g, comp, req_comp, 0);

@@ -928,7 +928,7 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	if (!blob_shadow_model->extradata || blob_shadow_model->type != mod_alias)
 		return;
 
-	CPU_Memset(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 	ent.model = blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;

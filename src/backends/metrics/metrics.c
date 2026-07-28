@@ -61,7 +61,7 @@ void Metrics_Reset_f(void) {
 }
 
 void Metrics_Init(void) {
-	Mem_Set(metrics, 0, sizeof(metrics));
+	Mem_Zero(metrics, sizeof(metrics));
 	num_metrics = 0;
 	stack_ptr = 0;
 	num_metrics_display = 0;

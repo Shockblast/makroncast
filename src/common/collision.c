@@ -230,14 +230,14 @@ CM_WriteAreaBits(byte *buffer, int area)
 	if (map_noareas->value)
 	{
 		/* for debugging, send everything */
-		CPU_Memset(buffer, 255, bytes);
+		Mem_Set(buffer, 255, bytes);
 	}
 
 	else
 	{
 		int floodnum, i;
 
-		CPU_Memset(buffer, 0, bytes);
+		Mem_Zero(buffer, bytes);
 
 		floodnum = map_areas[area].floodnum;
 
@@ -1041,7 +1041,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 #endif
 
 	/* fill in a default trace */
-	CPU_Memset(&trace_trace, 0, sizeof(trace_trace));
+	Mem_Zero(&trace_trace, sizeof(trace_trace));
 	trace_trace.fraction = 1;
 	trace_trace.surface = &(nullsurface.c);
 
@@ -1680,7 +1680,7 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 				crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
 			}
 
-			CPU_Memset(namewe, 0, sizeof(namewe));
+			Mem_Zero(namewe, sizeof(namewe));
 			CPU_Memcpy32(namewe, name, nameLen - 4);
 
 			snprintf(entname, sizeof(entname) -1, "%s@%04x.ent", namewe, crc);
@@ -1776,7 +1776,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		numareas = 1;
 		*checksum = 0;
 		map_cmodels = Hunk_Alloc(sizeof(cmodel_t));
-		CPU_Memset(map_cmodels, 0, sizeof(cmodel_t));
+		Mem_Zero(map_cmodels, sizeof(cmodel_t));
 		map_entitystring = Hunk_Alloc(1);
 		map_entitystring[0] = 0;
 		pvsrow = Hunk_Alloc(1);
@@ -1844,7 +1844,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		phsrow = Hunk_Alloc(vis_row_size);
 	}
 	portalopen = Hunk_Alloc(MAX_MAP_AREAPORTALS * sizeof(qboolean));
-	CPU_Memset(portalopen, 0, MAX_MAP_AREAPORTALS * sizeof(qboolean));
+	Mem_Zero(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean));
 	FloodAreaConnections();
 
 	strcpy(map_name, name);
@@ -1976,7 +1976,7 @@ CM_ClusterPVS(int cluster)
 {
 	if (cluster == -1)
 	{
-		CPU_Memset(pvsrow, 0, (numclusters + 7) >> 3);
+		Mem_Zero(pvsrow, (numclusters + 7) >> 3);
 	}
 	else
 	{
@@ -1992,7 +1992,7 @@ CM_ClusterPHS(int cluster)
 {
 	if (cluster == -1)
 	{
-		CPU_Memset(phsrow, 0, (numclusters + 7) >> 3);
+		Mem_Zero(phsrow, (numclusters + 7) >> 3);
 	}
 
 	else

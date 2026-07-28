@@ -15,7 +15,7 @@ void S_LoadADPCM(char *name, wavinfo_t *info, void **data)
 {
 	int size;
 
-	CPU_Memset(info, 0, sizeof(*info));
+	Mem_Zero(info, sizeof(*info));
 	*data = NULL;
 
 	size = FS_LoadFile(name, data);

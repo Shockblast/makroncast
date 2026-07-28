@@ -40,35 +40,12 @@ void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 	return dst;
 }
 
-void* CPU_Memmove(void *dest, const void *src, size_t count)
-{
-	return Mem_Move(dest, src, count);
-}
-
 /*
  * CPU_FlushCache
  */
 void CPU_FlushCache(void *addr, size_t size)
 {
 	dcache_flush_range((uint32_t)addr, size);
-}
-
-/*
- * CPU_Memset (Optimized for SH4)
- */
-void CPU_Memset(void* dest, int value, size_t count)
-{
-	Mem_Set8(dest, (uint8_t)value, count);
-}
-
-void CPU_Memset32(void* dest, uint32_t value, size_t count)
-{
-	Mem_Set32(dest, value, count);
-}
-
-void CPU_Memset16(void* dest, uint16_t value, size_t count)
-{
-	Mem_Set16(dest, value, count);
 }
 
 /*

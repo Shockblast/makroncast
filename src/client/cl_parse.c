@@ -297,7 +297,7 @@ CL_DeltaEntity(frame_t *frame, int newnum, const entity_state_t *old, int bits)
 	ent = CL_AllocEntity(newnum);
 	if (!ent)
 	{
-		CPU_Memset(&dummy, 0, sizeof(dummy));
+		Mem_Zero(&dummy, sizeof(dummy));
 		ent = &dummy;
 	}
 
@@ -559,7 +559,7 @@ CL_ParsePlayerstate(frame_t *oldframe, frame_t *newframe)
 
 	else
 	{
-		CPU_Memset(state, 0, sizeof(*state));
+		Mem_Zero(state, sizeof(*state));
 	}
 
 	flags = MSG_ReadShort(&net_message);
@@ -742,7 +742,7 @@ CL_ParseFrame(void)
 	int len;
 	frame_t *old;
 
-	CPU_Memset(&cl.frame, 0, sizeof(cl.frame));
+	Mem_Zero(&cl.frame, sizeof(cl.frame));
 
 	cl.frame.serverframe = MSG_ReadLong(&net_message);
 	cl.frame.deltaframe = MSG_ReadLong(&net_message);
@@ -895,6 +895,11 @@ CL_ParseServerData(void)
 
 	Com_DPrintf("Serverdata packet received.\n");
 
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+	Mem_CheckAllGuards();
+#endif
+
 	/* wipe the client_state_t struct */
 	CL_ClearState();
 	cls.state = ca_connected;
@@ -950,6 +955,11 @@ CL_ParseServerData(void)
 		/* need to prep refresh at next oportunity */
 		cl.refresh_prepped = false;
 	}
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+	Mem_CheckAllGuards();
+#endif
 }
 
 static void
@@ -996,7 +1006,7 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 		strcpy(skin_filename, "players/male/grunt.pcx");
 		strcpy(ci->iconname, "/players/male/grunt_i.pcx");
 		ci->model = R_RegisterModel(model_filename);
-		CPU_Memset(ci->weaponmodel, 0, sizeof(ci->weaponmodel));
+		Mem_Zero(ci->weaponmodel, sizeof(ci->weaponmodel));
 		ci->weaponmodel[0] = R_RegisterModel(weapon_filename);
 		ci->skin = R_RegisterSkin(skin_filename);
 		ci->icon = Draw_FindPic(ci->iconname);

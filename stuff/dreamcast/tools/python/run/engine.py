@@ -87,17 +87,21 @@ def cmd_runpc(args: list[str]):
         sys.exit(1)
 
     game_args = [
-        str(bin_path),
+        str(bin_path.name),
         "+set", "basedir", str(dir_),
         "+set", "vid_ref", flags.rend,
     ] + flags.extra
 
+    os.chdir(str(dir_))
+
     if flags.gdb:
         print(f"===> Debugging PC {flags.arch}-bit {flags.rend} binary ({flags.type})...")
+        print(f"      cwd: {dir_}")
         gdb_args = ["gdb", "--args"] + game_args
         os.execvp("gdb", gdb_args)
     else:
         print(f"===> Running PC {flags.arch}-bit {flags.rend} binary ({flags.type})...")
+        print(f"      cwd: {dir_}")
         os.execv(str(bin_path), game_args)
 
 

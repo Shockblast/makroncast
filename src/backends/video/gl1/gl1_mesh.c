@@ -148,7 +148,7 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 	if (!s_lerped) {
 		s_lerped = Mem_IslandAlloc(globals_island,
 			(size_t)MAX_VERTS * sizeof(vec4_t));
-		Mem_Set(s_lerped, 0, (size_t)MAX_VERTS * sizeof(vec4_t));
+		Mem_Zero(s_lerped, (size_t)MAX_VERTS * sizeof(vec4_t));
 	}
 	lerp = s_lerped[0];
 

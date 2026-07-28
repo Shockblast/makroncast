@@ -48,7 +48,7 @@ SV_SetMaster_f(void)
 
 	for (i = 1; i < MAX_MASTERS; i++)
 	{
-		CPU_Memset(&master_adr[i], 0, sizeof(master_adr[i]));
+		Mem_Zero(&master_adr[i], sizeof(master_adr[i]));
 	}
 
 	slot = 1; /* slot 0 will always contain the id master */
@@ -214,7 +214,7 @@ SV_GameMap_f(void)
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
 			   at spawn points instead of occupying body shells */
-			CPU_Memset(savedInuse, 0, sizeof(savedInuse));
+			Mem_Zero(savedInuse, sizeof(savedInuse));
 
 			for (i = 0; i < maxclients->value; i++)
 			{

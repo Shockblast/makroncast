@@ -84,7 +84,7 @@ void GFX_EndFrame(void) {
 	if (!retro_tex_init) {
 		byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
 		if (black) {
-			CPU_Memset(black, 0, 1024 * 1024 * 3);
+			Mem_Zero(black, 1024 * 1024 * 3);
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
 			Z_Free(black);
 		} else {

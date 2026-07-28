@@ -368,30 +368,45 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 {
 	byte *image_scaled = NULL;
 	image_t pic = {0};
+	int total = cols * rows;
 
 	pic.mip_levels = 1;
 
 	if (bits == 32)
 	{
-		image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
-		R_Convert32To8bit(data, image_scaled, cols * rows, false);
+		image_scaled = Z_TagMalloc(total, TAG_TEMP);
+		R_Convert32To8bit(data, image_scaled, total, false);
 	}
 	else if (bits == 16)
 	{
+		int i;
+		unsigned short *src = (unsigned short *)data;
+
+		image_scaled = Z_TagMalloc(total, TAG_TEMP);
+
 		if (d_16to8table)
 		{
-			int i;
-			unsigned short *src = (unsigned short *)data;
-
-			image_scaled = Z_TagMalloc(cols * rows, TAG_TEMP);
-			for (i = 0; i < cols * rows; i++)
+			for (i = 0; i < total; i++)
 			{
 				image_scaled[i] = d_16to8table[src[i]];
 			}
 		}
+		else if (d_32768to8table)
+		{
+			for (i = 0; i < total; i++)
+			{
+				unsigned short p = src[i];
+				int r5 = (p >> 11) & 0x1F;
+				int g5 = (p >> 6) & 0x1F;
+				int b5 = p & 0x1F;
+				int idx15 = r5 | (g5 << 5) | (b5 << 10);
+				image_scaled[i] = d_32768to8table[idx15];
+			}
+		}
 		else
 		{
-			image_scaled = (byte *)data;
+			Z_Free(image_scaled);
+			return;
 		}
 	}
 	else

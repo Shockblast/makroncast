@@ -44,7 +44,7 @@ int NET_Socket(char *net_interface, int port, netsrc_t type);
 // como familia, rompiendo bind()/sendto()/recvfrom().
 
 void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
-	Mem_Set(s, 0, sizeof(*s));
+	Mem_Zero(s, sizeof(*s));
 
 	s->sin_family = AF_INET;
 	s->sin_port = a->port;
@@ -59,7 +59,7 @@ void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
 }
 
 void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
-	Mem_Set(a, 0, sizeof(*a));
+	Mem_Zero(a, sizeof(*a));
 	a->type = NA_IP;
 	Mem_Copy(a->ip, &s->sin_addr.s_addr, 4);
 	a->port = s->sin_port;
@@ -76,7 +76,7 @@ void NET_Init() {
 	}
 
 	/* Initialize local address as Loopback */
-	Mem_Set(&net_local_adr, 0, sizeof(net_local_adr));
+	Mem_Zero(&net_local_adr, sizeof(net_local_adr));
 	net_local_adr.type = NA_LOOPBACK;
 	net_local_adr.port = htons(PORT_SERVER);
 }
@@ -139,7 +139,7 @@ qboolean NET_StringToSockaddr(const char *s, struct sockaddr_in *sadr) {
 		ports = colon + 1;
 		port = atoi(ports);
 	}
-	Mem_Set(sadr, 0, sizeof(*sadr));
+	Mem_Zero(sadr, sizeof(*sadr));
 	sadr->sin_family = AF_INET;
 	if (!strcmp(addrs, "localhost")) {
 		sadr->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -153,7 +153,7 @@ qboolean NET_StringToSockaddr(const char *s, struct sockaddr_in *sadr) {
 
 qboolean NET_StringToAdr(const char *s, netadr_t *a) {
 	struct sockaddr_in sadr;
-	Mem_Set(a, 0, sizeof(*a));
+	Mem_Zero(a, sizeof(*a));
 	if (!strcmp(s, "localhost")) {
 		a->type = NA_LOOPBACK;
 		return true;
@@ -186,7 +186,7 @@ qboolean NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_mes
 	Mem_Copy(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
 	net_message->cursize = loop->msgs[i].datalen;
 	
-	Mem_Set(net_from, 0, sizeof(*net_from));
+	Mem_Zero(net_from, sizeof(*net_from));
 	net_from->type = NA_LOOPBACK;
 	
 	return true;
@@ -281,7 +281,7 @@ int NET_Socket(char *net_interface, int port, netsrc_t type) {
 	struct sockaddr_in addr;
 	int opt = 1;
 
-	Mem_Set(&addr, 0, sizeof(addr));
+	Mem_Zero(&addr, sizeof(addr));
 	addr.sin_family = AF_INET;
 	addr.sin_port = htons(port == PORT_ANY ? 0 : port);
 

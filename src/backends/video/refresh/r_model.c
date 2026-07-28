@@ -28,7 +28,7 @@ void Mod_Init(void)
 			Sys_Error("Mod_Init: Failed to allocate mod_known");
 	}
 
-	Mem_Set(mod_known, 0, sizeof(model_t) * MAX_MOD_KNOWN);
+	Mem_Zero(mod_known, sizeof(model_t) * MAX_MOD_KNOWN);
 
 	if (!mod_novis) {
 		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);

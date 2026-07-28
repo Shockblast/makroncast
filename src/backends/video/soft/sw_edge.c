@@ -96,9 +96,9 @@ R_BeginEdgeFrame (void)
 
 	if ((r_refdef.vrectbottom - r_refdef.vrect.y) > 0)
 	{
-		Mem_Set(newedges + r_refdef.vrect.y, 0,
+		Mem_Zero(newedges + r_refdef.vrect.y,
 			r_refdef.vrect.height * sizeof(edge_t *));
-		Mem_Set(removeedges + r_refdef.vrect.y, 0,
+		Mem_Zero(removeedges + r_refdef.vrect.y,
 			r_refdef.vrect.height * sizeof(edge_t *));
 	}
 }

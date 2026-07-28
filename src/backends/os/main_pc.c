@@ -160,6 +160,38 @@ main(int argc, char **argv)
 	Sys_DebugPrintf("  StaticPool:    %p\n", globals_island);
 	Sys_DebugPrintf("  HunkPool:      %p\n", hunk_island);
 
+	/* Verify allocations land in valid user-space */
+	{
+		void *test_malloc  = MEM_Alloc(64);
+		void *test_ctagged = MEM_AllocTagged(64, TAG_CVAR);
+		void *test_hunk    = MEM_IslandAlloc(hunk_island, 64);
+		void *test_global  = MEM_IslandAlloc(globals_island, 64);
+
+		Sys_DebugPrintf("DEBUG: Alloc probes -> heap:%p cvar:%p hunk:%p glob:%p\n",
+			test_malloc, test_ctagged, test_hunk, test_global);
+
+		MEM_Free(test_malloc);
+		MEM_Free(test_ctagged);
+
+		/* Dump /proc/self/maps on 32-bit for memory layout visibility */
+#ifndef __x86_64__
+		{
+			FILE *f = fopen("/proc/self/maps", "r");
+			if (f)
+			{
+				char line[256];
+				Sys_DebugPrintf("--- /proc/self/maps (32-bit process) ---\n");
+				while (fgets(line, sizeof(line), f))
+				{
+					Sys_DebugPrintf("  %s", line);
+				}
+				fclose(f);
+				Sys_DebugPrintf("--- end /proc/self/maps ---\n");
+			}
+		}
+#endif
+	}
+
 	// Initialize the game.
 	// Never returns.
 	Qcommon_Init(argc, argv);

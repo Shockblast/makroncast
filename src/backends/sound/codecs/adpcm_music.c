@@ -62,7 +62,7 @@ adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
 	adpcm_stream_t *s = (adpcm_stream_t *)Z_TagMalloc(sizeof(*s), TAG_SOUND);
 	if (!s) return NULL;
 
-	CPU_Memset(s, 0, sizeof(*s));
+	Mem_Zero(s, sizeof(*s));
 	s->channels = channels;
 	s->rate = rate;
 	s->history[0] = 0;
@@ -167,6 +167,6 @@ void ADPCM_Music_Close(adpcm_stream_t *s)
 {
 	if (!s) return;
 	if (s->file) fclose(s->file);
-	CPU_Memset(s, 0, sizeof(*s));
+	Mem_Zero(s, sizeof(*s));
 	Z_Free(s);
 }

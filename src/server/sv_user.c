@@ -102,7 +102,7 @@ SV_New_f(void)
 	{
 		/* set up the entity for the client */
 		CLNUM_EDICT(playernum)->s.number = playernum + 1;
-		CPU_Memset(&sv_client->lastcmd, 0, sizeof(sv_client->lastcmd));
+		Mem_Zero(&sv_client->lastcmd, sizeof(sv_client->lastcmd));
 
 		/* begin fetching configstrings */
 		MSG_WriteByte(&sv_client->netchan.message, svc_stufftext);
@@ -696,7 +696,7 @@ SV_ExecuteClientMessage(client_t *cl)
 					}
 				}
 
-				CPU_Memset(&nullcmd, 0, sizeof(nullcmd));
+				Mem_Zero(&nullcmd, sizeof(nullcmd));
 				MSG_ReadDeltaUsercmd(&net_message, &nullcmd, &oldest);
 				MSG_ReadDeltaUsercmd(&net_message, &oldest, &oldcmd);
 				MSG_ReadDeltaUsercmd(&net_message, &oldcmd, &newcmd);

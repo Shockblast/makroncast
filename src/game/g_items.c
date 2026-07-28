@@ -2698,7 +2698,7 @@ InitItems(void)
 		return;
 	}
 
-	CPU_Memset(itemlist, 0, sizeof(itemlist));
+	Mem_Zero(itemlist, sizeof(itemlist));
 	CPU_Memcpy32(itemlist, gameitemlist, sizeof(gameitemlist));
 }
 

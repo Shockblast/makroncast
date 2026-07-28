@@ -876,7 +876,7 @@ InitClientPersistant(gclient_t *client)
 		return;
 	}
 
-	CPU_Memset(&client->pers, 0, sizeof(client->pers));
+	Mem_Zero(&client->pers, sizeof(client->pers));
 
 	item = FindItem("Blaster");
 	client->pers.selected_item = ITEM_INDEX(item);
@@ -905,7 +905,7 @@ InitClientResp(gclient_t *client)
 		return;
 	}
 
-	CPU_Memset(&client->resp, 0, sizeof(client->resp));
+	Mem_Zero(&client->resp, sizeof(client->resp));
 	client->resp.enterframe = level.framenum;
 	client->resp.coop_respawn = client->pers;
 }
@@ -1582,7 +1582,7 @@ PutClientInServer(edict_t *ent)
 	}
 	else
 	{
-		CPU_Memset(&resp, 0, sizeof(resp));
+		Mem_Zero(&resp, sizeof(resp));
 	}
 
 	CPU_Memcpy32(userinfo, client->pers.userinfo, sizeof(userinfo));
@@ -1590,7 +1590,7 @@ PutClientInServer(edict_t *ent)
 
 	/* clear everything but the persistant data */
 	saved = client->pers;
-	CPU_Memset(client, 0, sizeof(*client));
+	Mem_Zero(client, sizeof(*client));
 	client->pers = saved;
 
 	if (client->pers.health <= 0)
@@ -1629,7 +1629,7 @@ PutClientInServer(edict_t *ent)
 	VectorClear(ent->velocity);
 
 	/* clear playerstate values */
-	CPU_Memset(&ent->client->ps, 0, sizeof(client->ps));
+	Mem_Zero(&ent->client->ps, sizeof(client->ps));
 
 	client->ps.pmove.origin[0] = spawn_origin[0] * 8;
 	client->ps.pmove.origin[1] = spawn_origin[1] * 8;

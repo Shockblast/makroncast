@@ -449,6 +449,11 @@ void Cvar_WriteVariables(const char *path);
 
 void Cvar_Init(void);
 
+#ifdef DEBUG_BUILD
+void Cvar_CheckIntegrity(void);
+void Cmd_CheckIntegrity(void);
+#endif
+
 void Cvar_Fini(void);
 
 char *Cvar_Userinfo(void);

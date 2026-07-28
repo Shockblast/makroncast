@@ -277,7 +277,7 @@ SV_WriteServerFile(qboolean autosave)
 	}
 
 	/* write the comment field */
-	CPU_Memset(comment, 0, sizeof(comment));
+	Mem_Zero(comment, sizeof(comment));
 
 	if (!autosave)
 	{
@@ -319,7 +319,7 @@ SV_WriteServerFile(qboolean autosave)
 			continue;
 		}
 
-		CPU_Memset(string, 0, sizeof(string));
+		Mem_Zero(string, sizeof(string));
 		strcpy(cvarname, var->name);
 		strcpy(string, var->string);
 		fwrite(cvarname, 1, sizeof(cvarname), f);

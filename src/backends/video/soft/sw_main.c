@@ -376,7 +376,7 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	if (sw_blob_shadow_model->type != mod_alias)
 		return;
 
-	CPU_Memset(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 	ent.model = sw_blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;
@@ -1486,7 +1486,7 @@ R_RenderFrame(refdef_t *fd)
 
 	// TODO: rearrange code same as in GL*_DrawWorld?
 	/* auto cycle the world frame for texture animation */
-	Mem_Set(&ent, 0, sizeof(ent));
+	Mem_Zero(&ent, sizeof(ent));
 	ent.frame = (int)(r_newrefdef.time * 2);
 
 	// Build the Global Edge Table and render it via the Active Edge Table
@@ -1670,7 +1670,7 @@ R_BeginFrame(float camera_separation)
 	}
 
 	if (vid_buffer) {
-		CPU_Memset(vid_buffer, sw_state.black_index, vid_buffer_width * vid_buffer_height * sizeof(pixel_t));
+		Mem_Set(vid_buffer, sw_state.black_index, vid_buffer_width * vid_buffer_height * sizeof(pixel_t));
 	}
 
 	// No drawing initialization needed here for SDL2

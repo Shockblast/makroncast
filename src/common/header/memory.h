@@ -132,15 +132,15 @@ static inline void Z_FreeTags(unsigned short tag) {
 	MEM_FreeTag((int)tag); 
 }
 static inline void *Z_Malloc(size_t size) {
-	return MEM_Calloc(1, size);
+	return MEM_CallocTagged(1, size, TAG_VAR);
 }
 static inline void *Z_TagMalloc(size_t size, unsigned short tag) { 
 	if (tag == 765) tag = MK_TAG_GAME;
 	else if (tag == 766) tag = MK_TAG_LEVEL;
-	return MEM_AllocTagged(size, (int)tag); 
+	return MEM_CallocTagged(1, size, (int)tag); 
 }
 static inline void *Z_Realloc(void *ptr, size_t size) {
-	if (!ptr) return MEM_Calloc(1, size);
+	if (!ptr) return MEM_CallocTagged(1, size, TAG_VAR);
 	return MEM_Realloc(ptr, size);
 }
 static inline void *Z_TagRealloc(void *ptr, size_t size, unsigned short tag) { return MEM_Realloc(ptr, size); }
@@ -148,7 +148,7 @@ static inline size_t Z_BlockSize(void *ptr) { return MEM_BlockSize(ptr); }
 static inline void Z_Stats_f(void) { MEM_Stats(); }
 
 /* Legacy / Compat macros */
-#define Z_Calloc(size)					MEM_Calloc(1, size)
+#define Z_Calloc(size)					MEM_CallocTagged(1, (size), TAG_VAR)
 #define Z_TagCalloc(size, tag)			MEM_CallocTagged(1, (size), (tag))
 
 /*

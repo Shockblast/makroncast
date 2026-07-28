@@ -37,7 +37,7 @@ CL_ClearParticles(void)
 		cl_numparticles = MAX_PARTICLES;
 		particles = Mem_IslandAlloc(globals_island,
 			(size_t)cl_numparticles * sizeof(cparticle_t));
-		CPU_Memset(particles, 0,
+		Mem_Zero(particles,
 			(size_t)cl_numparticles * sizeof(cparticle_t));
 	}
 

@@ -267,7 +267,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	/* wipe the entire per-level structure */
 	SV_ClearBaselines();
-	CPU_Memset(&sv, 0, sizeof(sv));
+	Mem_Zero(&sv, sizeof(sv));
 	svs.realtime = 0;
 	sv.loadgame = loadgame;
 	sv.attractloop = attractloop;
@@ -532,7 +532,7 @@ SV_InitGame(void)
 	for (i = 0; i < maxclients->value; i++)
 	{
 		CLNUM_EDICT(i)->s.number = i + 1;
-		CPU_Memset(&svs.clients[i].lastcmd, 0, sizeof(svs.clients[i].lastcmd));
+		Mem_Zero(&svs.clients[i].lastcmd, sizeof(svs.clients[i].lastcmd));
 	}
 }
 
@@ -607,7 +607,7 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 
 	if (level[0] == '*')
 	{
-		CPU_Memmove(level, level + 1, l);
+		Mem_Move(level, level + 1, l);
 		--l;
 	}
 

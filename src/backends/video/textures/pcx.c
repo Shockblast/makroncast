@@ -256,7 +256,7 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		}
 
 		/* clean image alpha */
-		CPU_Memset(pix, 255, full_size);
+		Mem_Set(pix, 255, full_size);
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
 		line = malloc(linesize);

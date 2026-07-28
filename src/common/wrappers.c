@@ -49,7 +49,7 @@ void *__wrap_malloc(size_t size) {
 		return __real_malloc(size);
 	}
 #endif
-	return Mem_Alloc(size);
+	return Mem_AllocTagged(size, TAG_LIBS);
 }
 
 void __wrap_free(void *ptr) {
@@ -74,7 +74,7 @@ void *__wrap_calloc(size_t nmemb, size_t size) {
 		return __real_calloc(nmemb, size);
 	}
 #endif
-	return Mem_Calloc(nmemb, size);
+	return Mem_CallocTagged(nmemb, size, TAG_LIBS);
 }
 
 void *__wrap_realloc(void *ptr, size_t size) {
@@ -85,7 +85,7 @@ void *__wrap_realloc(void *ptr, size_t size) {
 			extern void *__real_malloc(size_t);
 			return __real_malloc(size);
 		}
-		return Mem_Alloc(size);
+		return Mem_AllocTagged(size, TAG_LIBS);
 	}
 	if (!ramcast_pool || !ptr_in_ramcast(ptr)) {
 		extern void *__real_realloc(void *, size_t);

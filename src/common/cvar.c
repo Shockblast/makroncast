@@ -26,6 +26,8 @@
 
 #include "header/common.h"
 
+#include <stddef.h>
+
 cvar_t *cvar_vars;
 
 
@@ -79,21 +81,93 @@ Cvar_InfoValidate(const char *s)
 	return true;
 }
 
+#ifdef DEBUG_BUILD
+#define CVAR_PTR_SANITY(ptr, label, index) \
+	do { \
+		if ((uintptr_t)(ptr) < 0x1000) { \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (uint32_t)(uintptr_t)(ptr)); \
+		} \
+		if ((uintptr_t)(ptr) > 0xF0000000UL) { \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (uint32_t)(uintptr_t)(ptr)); \
+		} \
+	} while(0)
+
+#define CVAR_CANARY_PRE  0xCA1ACADE
+#define CVAR_CANARY_POST 0xDEADCA1A
+
+typedef struct {
+	uint32_t canary_pre;
+	cvar_t   cvar;
+	uint32_t canary_post;
+} cvar_guarded_t;
+#else
+#define CVAR_PTR_SANITY(ptr, label, index) ((void)0)
+#endif
+
 static cvar_t *
 Cvar_FindVar(const char *var_name)
 {
 	cvar_t *var;
+	int count = 0;
 
 	for (var = cvar_vars; var; var = var->next)
 	{
+		CVAR_PTR_SANITY(var, "var pointer", count);
+		CVAR_PTR_SANITY(var->name, "var->name", count);
+
 		if (!strcmp(var_name, var->name))
 		{
 			return var;
 		}
+		count++;
 	}
 
 	return NULL;
 }
+
+#ifdef DEBUG_BUILD
+void
+Cvar_CheckIntegrity(void)
+{
+	cvar_t *var;
+	int count = 0;
+
+	for (var = cvar_vars; var; var = var->next)
+	{
+		if ((uintptr_t)var < 0x1000 || (uintptr_t)var > 0xF0000000UL)
+		{
+			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt var pointer 0x%08x at node #%d",
+				(uint32_t)(uintptr_t)var, count);
+		}
+		if (!var->name || (uintptr_t)var->name < 0x1000 || (uintptr_t)var->name > 0xF0000000UL)
+		{
+			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
+				(uint32_t)(uintptr_t)var->name, count);
+		}
+		if (var == var->next)
+		{
+			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: self-referencing next at node #%d (name=%s)",
+				count, var->name);
+		}
+
+		cvar_guarded_t *g = (cvar_guarded_t *)((char *)var - offsetof(cvar_guarded_t, cvar));
+		if (g->canary_pre != CVAR_CANARY_PRE)
+		{
+			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: pre-canary overwritten at node #%d (name=%s) "
+				"expected=0x%08x got=0x%08x",
+				count, var->name, CVAR_CANARY_PRE, g->canary_pre);
+		}
+		if (g->canary_post != CVAR_CANARY_POST)
+		{
+			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: post-canary overwritten at node #%d (name=%s) "
+				"expected=0x%08x got=0x%08x",
+				count, var->name, CVAR_CANARY_POST, g->canary_post);
+		}
+
+		count++;
+	}
+}
+#endif
 
 static qboolean
 Cvar_IsFloat(const char *s)
@@ -163,8 +237,23 @@ Cvar_AddToList(const char *var_name, const char *var_value, int flags)
 	cvar_t *var;
 	cvar_t **pos;
 
+#ifdef DEBUG_BUILD
+	cvar_guarded_t *g = Z_TagMalloc(sizeof(cvar_guarded_t), TAG_CVAR);
+	if (g)
+	{
+		MEM_Zero(g, sizeof(cvar_guarded_t));
+		g->canary_pre = CVAR_CANARY_PRE;
+		g->canary_post = CVAR_CANARY_POST;
+		var = &g->cvar;
+	}
+	else
+	{
+		var = NULL;
+	}
+#else
 	var = Z_TagMalloc(sizeof(*var), TAG_CVAR);
 	if (var) MEM_Zero(var, sizeof(*var));
+#endif
 
 	var->name = CopyString(var_name);
 	var->string = CopyString(var_value);
@@ -172,6 +261,10 @@ Cvar_AddToList(const char *var_name, const char *var_value, int flags)
 	var->flags = flags;
 	var->modified = true;
 	var->value = strtod(var_value, (char **)NULL);
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
 
 	pos = &cvar_vars;
 
@@ -182,6 +275,10 @@ Cvar_AddToList(const char *var_name, const char *var_value, int flags)
 
 	var->next = *pos;
 	*pos = var;
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
 
 	return var;
 }
@@ -362,7 +459,15 @@ Cvar_Set2(const char *var_name, const char *value, qboolean force)
 {
 	cvar_t *var;
 
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
+
 	var = Cvar_FindVar(var_name);
+
+#ifdef DEBUG_BUILD
+	Cvar_CheckIntegrity();
+#endif
 
 	return (!var) ?
 		Cvar_GetNew(var_name, value, 0) :
@@ -856,7 +961,16 @@ Cvar_FreeList(void)
 		Z_Free(var->latched_string);
 
 		next = var->next;
+
+#ifdef DEBUG_BUILD
+		{
+			cvar_guarded_t *g = (cvar_guarded_t *)((char *)var - offsetof(cvar_guarded_t, cvar));
+			Z_Free(g);
+		}
+#else
 		Z_Free(var);
+#endif
+
 		var = next;
 	}
 

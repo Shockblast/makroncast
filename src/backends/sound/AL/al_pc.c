@@ -674,7 +674,7 @@ AL_StopChannel(channel_t *ch)
 	/* stop it */
 	alSourceStop(ch->srcnum);
 	alSourcei(ch->srcnum, AL_BUFFER, AL_NONE);
-	CPU_Memset(ch, 0, sizeof(*ch));
+	Mem_Zero(ch, sizeof(*ch));
 }
 
 /*
@@ -763,7 +763,7 @@ AL_AddLoopSounds(void)
 		return;
 	}
 
-	CPU_Memset(&sounds, 0, sizeof(int) * MAX_EDICTS);
+	Mem_Zero(&sounds, sizeof(int) * MAX_EDICTS);
 	S_BuildSoundList(sounds);
 
 	for (i = 0; i < cl.frame.num_entities; i++)
@@ -1432,7 +1432,7 @@ AL_Shutdown(void)
 	{
 		/* delete source names */
 		alDeleteSources(s_numchannels, s_srcnums);
-		CPU_Memset(s_srcnums, 0, sizeof(s_srcnums));
+		Mem_Zero(s_srcnums, sizeof(s_srcnums));
 		s_numchannels = 0;
 	}
 

@@ -17,6 +17,9 @@ static fileHandle_t fh;
 static int file_size;
 static short sqrTable[260];
 
+static byte roq_chunk_data[MAX_BUF_SIZE];
+static short roq_audio_buf[65536 * 2];
+
 static int unpack_quad_codebook(byte *buf, int size, int arg) {
 	int y[4], yp, u, v, r, g, b;
 	int c2 = (arg >> 8) & 0xFF;
@@ -172,20 +175,19 @@ static qboolean roq_open(const char *filename) {
 		int csize = chunk[2] | (chunk[3] << 8) | (chunk[4] << 16);
 		if (csize > MAX_BUF_SIZE) { FS_FCloseFile(fh); return false; }
 
-		byte data[MAX_BUF_SIZE];
-		if (FS_Read(data, csize, fh) != csize) { FS_FCloseFile(fh); return false; }
+		if (FS_Read(roq_chunk_data, csize, fh) != csize) { FS_FCloseFile(fh); return false; }
 
 		if (cid == 0x1001) {
-			roq_width = data[0] | (data[1] << 8);
-			roq_height = data[2] | (data[3] << 8);
+			roq_width = roq_chunk_data[0] | (roq_chunk_data[1] << 8);
+			roq_height = roq_chunk_data[2] | (roq_chunk_data[3] << 8);
 			if ((roq_width & 0xF) || (roq_height & 0xF)) { FS_FCloseFile(fh); return false; }
 			roq_stride = 8; while (roq_stride < roq_width) roq_stride <<= 1;
 			roq_tex_h = 8; while (roq_tex_h < roq_height) roq_tex_h <<= 1;
 			frame[0] = (unsigned short*)Z_TagMalloc(roq_tex_h * roq_stride * 2, TAG_CINEMATIC);
 			frame[1] = (unsigned short*)Z_TagMalloc(roq_tex_h * roq_stride * 2, TAG_CINEMATIC);
 			if (!frame[0] || !frame[1]) { FS_FCloseFile(fh); return false; }
-			Mem_Set(frame[0], 0, roq_tex_h * roq_stride * 2);
-			Mem_Set(frame[1], 0, roq_tex_h * roq_stride * 2);
+			Mem_Zero(frame[0], roq_tex_h * roq_stride * 2);
+			Mem_Zero(frame[1], roq_tex_h * roq_stride * 2);
 			cur_frame = 0;
 			cin_decoder_roq.width = roq_width;
 			cin_decoder_roq.height = roq_height;
@@ -215,15 +217,14 @@ static byte *roq_read_frame(byte *target) {
 		int carg = chunk[6] | (chunk[7] << 8);
 		if (csize > MAX_BUF_SIZE) return NULL;
 
-		byte data[MAX_BUF_SIZE];
-		if (FS_Read(data, csize, fh) != csize) return NULL;
+		if (FS_Read(roq_chunk_data, csize, fh) != csize) return NULL;
 
 		switch (cid) {
 		case 0x1002:
-			if (unpack_quad_codebook(data, csize, carg)) return NULL;
+			if (unpack_quad_codebook(roq_chunk_data, csize, carg)) return NULL;
 			break;
 		case 0x1011:
-			if (unpack_vq(data, csize, (carg>>8)&0xFF, carg&0xFF)) return NULL;
+			if (unpack_vq(roq_chunk_data, csize, (carg>>8)&0xFF, carg&0xFF)) return NULL;
 			{
 				unsigned short *src = frame[cur_frame];
 				unsigned short *dst = (unsigned short*)target;
@@ -232,26 +233,24 @@ static byte *roq_read_frame(byte *target) {
 			}
 			return target;
 		case 0x1020: {
-			short sbuf[32767];
 			long prev = (carg & 0xFF);
 			for (int i = 0; i < csize; i++) {
-				prev += sqrTable[data[i]];
-				sbuf[i*2] = sbuf[i*2+1] = (short)prev;
+				prev += sqrTable[roq_chunk_data[i]];
+				roq_audio_buf[i*2] = roq_audio_buf[i*2+1] = (short)prev;
 			}
-			S_RawSamples(csize, 22050, 2, 2, (const byte*)sbuf, 1.0f);
+			S_RawSamples(csize, 22050, 2, 2, (const byte*)roq_audio_buf, Cvar_VariableValue("s_volume"));
 			break;
 		}
 		case 0x1021: {
-			short sbuf[32767];
 			long prevL = (carg & 0xFF00);
 			long prevR = (carg & 0x00FF) << 8;
 			for (int i = 0; i < csize; i += 2) {
-				prevL += sqrTable[data[i]];
-				prevR += sqrTable[data[i+1]];
-				sbuf[i] = (short)prevL;
-				sbuf[i+1] = (short)prevR;
+				prevL += sqrTable[roq_chunk_data[i]];
+				prevR += sqrTable[roq_chunk_data[i+1]];
+				roq_audio_buf[i] = (short)prevL;
+				roq_audio_buf[i+1] = (short)prevR;
 			}
-			S_RawSamples(csize/2, 22050, 2, 2, (const byte*)sbuf, 1.0f);
+			S_RawSamples(csize/2, 22050, 2, 2, (const byte*)roq_audio_buf, Cvar_VariableValue("s_volume"));
 			break;
 		}
 		default:

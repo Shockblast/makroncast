@@ -173,7 +173,7 @@ ED_ParseField(const char *key, const char *value, edict_t *ent)
 			vec = b;
 			if (sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]) != 3)
 			{
-				CPU_Memset(vec, 0, sizeof(vec3_t));
+				Mem_Zero(vec, sizeof(vec3_t));
 				gi.dprintf("%s: entity %d: incomplete '%s' field\n",
 					__func__, ent->s.number, f->name);
 			}
@@ -213,7 +213,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 	}
 
 	init = false;
-	CPU_Memset(&st, 0, sizeof(st));
+	Mem_Zero(&st, sizeof(st));
 
 	/* go through all the dictionary pairs */
 	while (1)
@@ -267,7 +267,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 
 	if (!init)
 	{
-		CPU_Memset(ent, 0, sizeof(*ent));
+		Mem_Zero(ent, sizeof(*ent));
 	}
 
 	return data;
@@ -381,8 +381,8 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	gi.FreeTags(TAG_LEVEL);
 
-	CPU_Memset(&level, 0, sizeof(level));
-	CPU_Memset(g_edicts, 0, game.maxentities * sizeof(g_edicts[0]));
+	Mem_Zero(&level, sizeof(level));
+	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
 
 	Q_strlcpy(level.mapname, mapname, sizeof(level.mapname));
 	Q_strlcpy(game.spawnpoint, spawnpoint, sizeof(game.spawnpoint));
@@ -472,7 +472,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	}
 
 	/* in case the last entity in the entstring has spawntemp fields */
-	CPU_Memset(&st, 0, sizeof(st));
+	Mem_Zero(&st, sizeof(st));
 
 	gi.dprintf("%i entities inhibited.\n", inhibit);
 

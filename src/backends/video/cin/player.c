@@ -194,7 +194,7 @@ void SCR_PlayCinematic(char *arg) {
 		cvar_t *r_retexturing = Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
 		char namewe[256];
 		Com_sprintf(name, sizeof(name), "pics/%s", arg);
-		Mem_Set(namewe, 0, 256);
+		Mem_Zero(namewe, 256);
 		Mem_Copy(namewe, name, strlen(name) - strlen(dot));
 
 		if (r_retexturing->value) {

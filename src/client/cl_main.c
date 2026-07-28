@@ -361,7 +361,7 @@ CL_ClearState(void)
 	Mod_FreeAll();
 
 	/* wipe the entire cl structure */
-	CPU_Memset(&cl, 0, sizeof(cl));
+	Mem_Zero(&cl, sizeof(cl));
 	CL_ClearEntities();
 
 	SZ_Clear(&cls.netchan.message);
@@ -500,7 +500,7 @@ CL_Precache_f(void)
 		   map_cmodels from the hunk island (Hunk_Alloc), which changes
 		   address after Hunk_Clear(). Without this, model_clip entries
 		   from the previous map become dangling pointers. */
-		CPU_Memset(cl.model_clip, 0, sizeof(cl.model_clip));
+		Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
 		CL_RegisterSounds();
 		CL_PrepRefresh();
@@ -528,7 +528,7 @@ CL_InitLocal(void)
 	if (!cl_parse_entities) {
 		cl_parse_entities = Mem_IslandAlloc(globals_island,
 			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-		CPU_Memset(cl_parse_entities, 0,
+		Mem_Zero(cl_parse_entities,
 			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
 	}
 
@@ -827,6 +827,11 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 			CL_PrepRefresh();
 		}
 
+#ifdef DEBUG_BUILD
+		Cvar_CheckIntegrity();
+		Cmd_CheckIntegrity();
+#endif
+
 		/* update the screen */
 		if (host_speeds->value)
 		{
@@ -834,6 +839,11 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		}
 
 		SCR_UpdateScreen();
+
+#ifdef DEBUG_BUILD
+		Cvar_CheckIntegrity();
+		Cmd_CheckIntegrity();
+#endif
 
 		if (host_speeds->value)
 		{
@@ -847,6 +857,13 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		CL_RunDLights();
 		CL_RunLightStyles();
 		SCR_RunCinematic();
+
+#ifdef DEBUG_BUILD
+		Cvar_CheckIntegrity();
+		Cmd_CheckIntegrity();
+		Mem_CheckAllGuards();
+#endif
+
 		SCR_RunConsole();
 
 		/* Update framecounter */

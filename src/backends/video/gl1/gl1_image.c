@@ -1171,7 +1171,7 @@ paletted_path:
 				// Best for Models: save 50% VRAM and maintain nitidez.
 				// -------------------------------------------------------------
 				Com_Printf(" - Upload8 PADDING: %dx%d -> %dx%d (it_skin)\n", width, height, scaled_width, scaled_height);
-				Mem_Set(temp_data, 0, scaled_width * scaled_height);
+				Mem_Zero(temp_data, scaled_width * scaled_height);
 				for (int y = 0; y < height; y++)
 				{
 					Mem_Copy(temp_data + (y * scaled_width), data + (y * width), width);

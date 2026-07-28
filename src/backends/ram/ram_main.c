@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdio.h>
 #ifndef __always_inline
 #define __always_inline
 #endif
@@ -80,6 +81,10 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	};
 	Mem_Init(&config);
 
+	/* Allocate debug probes to discover address ranges */
+	void *heap_probe  = Mem_Alloc(1);
+	void *heap_probe2 = Mem_Alloc(1);
+
 	/* StaticPool: fuses former GlobalPersist + SystemPool into one island */
 	globals_island = Mem_CreateIsland(
 						"StaticPool",
@@ -94,6 +99,25 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 						RC_TAG_USER_BASE + 3,
 						ISL_TRANSIENT
 					);
+
+	void *stat_probe = globals_island ? Mem_IslandAlloc(globals_island, 1) : NULL;
+	void *hunk_probe = hunk_island    ? Mem_IslandAlloc(hunk_island, 1)    : NULL;
+
+	/* Dump layout to stderr (ram_main has no access to Com_Printf) */
+	fprintf(stderr, "\n=== RAMCAST MEMORY LAYOUT (ram_main) ===\n");
+	fprintf(stderr, "Mem_Init done. pool_size=%zu MB heap_size=%zu MB\n",
+		total_ram / (1024*1024), heap_size / (1024*1024));
+	fprintf(stderr, "ManagedHeap probes: %p / %p\n", heap_probe, heap_probe2);
+	fprintf(stderr, "StaticPool:  %p (probe=%p) size=%zu KB\n",
+		(void*)globals_island, stat_probe, globals_size / 1024);
+	fprintf(stderr, "HunkPool:    %p (probe=%p) size=%zu KB\n",
+		(void*)hunk_island, hunk_probe, hunk_size / 1024);
+	fprintf(stderr, "sizeof(size_t)=%zu sizeof(void*)=%zu\n",
+		sizeof(size_t), sizeof(void*));
+	fprintf(stderr, "=========================================\n\n");
+
+	Mem_Free(heap_probe);
+	Mem_Free(heap_probe2);
 
 	if (!globals_island || !hunk_island)
 		return -1;

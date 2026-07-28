@@ -263,11 +263,11 @@ FS_FCloseFile(fileHandle_t f)
 	}
 	else
 	{
-		CPU_Memset(handle, 0, sizeof(*handle));
+		Mem_Zero(handle, sizeof(*handle));
 		return;
 	}
 
-	CPU_Memset(handle, 0, sizeof(*handle));
+	Mem_Zero(handle, sizeof(*handle));
 }
 
 static int
@@ -558,7 +558,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	}
 
 	/* Couldn't open, so free the handle. */
-	CPU_Memset(handle, 0, sizeof(*handle));
+	Mem_Zero(handle, sizeof(*handle));
 	*f = 0;
 	return -1;
 }
@@ -1354,7 +1354,7 @@ FS_ListMods(int *nummods)
 
 	modnames = malloc((MAX_QPATH + 1) * (MAX_MODS + 1));
 	YQ2_COM_CHECK_OOM(modnames, "malloc()", (MAX_QPATH + 1) * (MAX_MODS + 1))
-	CPU_Memset(modnames, 0, (MAX_QPATH + 1) * (MAX_MODS + 1));
+	Mem_Zero(modnames, (MAX_QPATH + 1) * (MAX_MODS + 1));
 
 	// iterate over all Raw paths
 	for (fsRawPath_t *search = fs_rawPath; search; search = search->next)
@@ -1654,6 +1654,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 	// Add the directory itself.
 	search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
 	Q_strlcpy(search->path, dir, sizeof(search->path));
+	search->pack = NULL;
 	search->next = fs_searchPaths;
 	fs_searchPaths = search;
 

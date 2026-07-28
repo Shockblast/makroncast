@@ -220,7 +220,7 @@ SVC_DirectConnect(void)
 	}
 
 	newcl = &temp;
-	CPU_Memset(newcl, 0, sizeof(client_t));
+	Mem_Zero(newcl, sizeof(client_t));
 
 	/* if there is already a slot for this ip, reuse it */
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)

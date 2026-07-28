@@ -60,6 +60,9 @@ ifeq ($(PC_ARCH), 32)
   PLAT_CFLAGS   += -m32 -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
+  ifeq ($(MODE), debug)
+    PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc32 -Wl,--no-whole-archive
+  endif
   include $(KOSAIO_MK)/sdl2-std32.mk
   SDL2_CFLAGS   := $(SDL2_STD32_CFLAGS)
   SDL2_LDFLAGS  := $(SDL2_STD32_LDFLAGS)
@@ -67,6 +70,9 @@ ifeq ($(PC_ARCH), 32)
 else
   PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
   PLAT_RAMCAST  := -lramcast_pc
+  ifeq ($(MODE), debug)
+    PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc -Wl,--no-whole-archive
+  endif
   # 64-bit (native PC): SDL2 from kosaio .mk system.
   include $(KOSAIO_MK)/sdl2-std.mk
   SDL2_CFLAGS   := $(SDL2_STD_CFLAGS)
@@ -76,6 +82,7 @@ endif
 
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
+                   $(PLAT_RAMCAST_DEBUG) \
                    $(PLAT_RAMCAST) \
                    $(WRAP_LDFLAGS) -lz -lGL -lopenal
   RENDER_LIBS   :=

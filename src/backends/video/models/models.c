@@ -38,14 +38,14 @@ Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins, findimage_t find_image,
 	modtype_t *type)
 {
-	dmdl_t		*pinmodel, *pheader;
-	dtriangle_t	*pintri, *pouttri;
-	dstvert_t	*pinst, *poutst;
-	int		*pincmd, *poutcmd;
-	void	*extradata;
-	int		version;
-	int		ofs_end;
-	int		i, j;
+	dmdl_t *pinmodel, *pheader;
+	dtriangle_t *pintri, *pouttri;
+	dstvert_t *pinst, *poutst;
+	int *pincmd, *poutcmd;
+	void *extradata;
+	int version;
+	int ofs_end;
+	int i, j;
 
 	pinmodel = (dmdl_t *)buffer;
 
@@ -445,7 +445,7 @@ void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	out = Hunk_Alloc((count + extra) * sizeof(*out));
 
 	// DC: Use CPU_Memset/CPU_Memcpy32 to bypass endian loops
-	CPU_Memset(out, 0, (count + extra) * sizeof(*out));
+	Mem_Zero(out, (count + extra) * sizeof(*out));
 
 	*vertexes = out;
 	*numvertexes = count;

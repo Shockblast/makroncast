@@ -31,39 +31,12 @@ void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
 	return memcpy(dst, src, bytes);
 }
 
-void* CPU_Memmove(void *dest, const void *src, size_t count)
-{
-	return memmove(dest, src, count);
-}
-
 /*
  * CPU_FlushCache
  */
 void CPU_FlushCache(void *addr, size_t size)
 {
 	/* No-op on PC (managed by OS/HW) */
-}
-
-/*
- * CPU_Memset
- */
-void CPU_Memset(void* dest, int value, size_t count)
-{
-	memset(dest, value, count);
-}
-
-void CPU_Memset32(void* dest, uint32_t value, size_t count)
-{
-	uint32_t *p = (uint32_t *)dest;
-	while (count--)
-		*p++ = value;
-}
-
-void CPU_Memset16(void* dest, uint16_t value, size_t count)
-{
-	uint32_t *p = (uint32_t *)dest;
-	while (count--)
-		*p++ = value;
 }
 
 /*

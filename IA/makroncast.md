@@ -47,6 +47,10 @@ PC_ARCH := 64            # 64 (native) or 32
 
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
 
+Key video/tooling config options:
+- `VID_GPU` — FFmpeg GPU acceleration: `""` (off), `"auto"`, `"cuda"`, `"vaapi"`, `"qsv"`, `"amf"`
+- `VID_BRIGHTNESS` / `VID_CONTRAST` / `VID_GAMMA` — CIN→RoQ conversion filters
+
 ### Build Commands
 
 **Makefile targets:**

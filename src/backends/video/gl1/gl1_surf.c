@@ -496,7 +496,7 @@ void R_DrawAlphaSurfaces(void)
 
 	alpha_bucket_t buckets[MAX_ALPHA_BUCKETS];
 	int num_buckets = 0;
-	CPU_Memset(buckets, 0, sizeof(buckets));
+	Mem_Zero(buckets, sizeof(buckets));
 
 	// Group transparent surfaces by texture in O(N) to minimize state changes
 	for (s = r_alpha_surfaces; s; s = next)

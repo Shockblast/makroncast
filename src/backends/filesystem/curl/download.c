@@ -185,7 +185,7 @@ static void CL_EscapeHTTPPath(const char *filePath, char *escaped)
 
 	while ((p = strstr (p, "./")))
 	{
-		CPU_Memmove (p, p+2, len - (p - escaped) - 1);
+		Mem_Move(p, p+2, len - (p - escaped) - 1);
 		len -= 2;
 	}
 }
@@ -1018,7 +1018,7 @@ void CL_SetHTTPServer (const char *URL)
 		last = NULL;
 	}
 
-	CPU_Memset (&cls.downloadQueue, 0, sizeof(cls.downloadQueue));
+	Mem_Zero(&cls.downloadQueue, sizeof(cls.downloadQueue));
 
 	// Cleanup internal state.
 	abortDownloads = HTTPDL_ABORT_NONE;

@@ -63,7 +63,7 @@ CL_ClearLightStyles(void)
 			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
 	}
 
-	CPU_Memset(cl_lightstyle, 0, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
+	Mem_Zero(cl_lightstyle, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);
 	lastofs = -1;
 }
 
@@ -152,7 +152,7 @@ DYNAMIC LIGHTS
 void
 CL_ClearDlights(void)
 {
-	CPU_Memset(cl_dlights, 0, sizeof(cl_dlights));
+	Mem_Zero(cl_dlights, sizeof(cl_dlights));
 }
 
 /*
@@ -187,7 +187,7 @@ CL_AllocDlight(int key)
 	{
 		if (dl->die < cl.time)
 		{
-			CPU_Memset(dl, 0, sizeof(*dl));
+			Mem_Zero(dl, sizeof(*dl));
 			dl->key = key;
 			return dl;
 		}
@@ -205,7 +205,7 @@ CL_AllocDlight(int key)
 	last_alloc++;
 
 	/* Clean the structure to avoid inheriting stale color/decay values */
-	CPU_Memset(dl, 0, sizeof(*dl));
+	Mem_Zero(dl, sizeof(*dl));
 	dl->key = key;
 
 	return dl;

@@ -29,6 +29,10 @@
  */
 
 #include "header/local.h"
+
+#ifdef DEBUG_BUILD
+#include <ramcast/ramcast_debug.h>
+#endif
 #include "../header/client.h"
 #include "../../backends/sound/music/music_main.h"
 #include "../../backends/sound/music/music_main.h"
@@ -972,7 +976,7 @@ got_channel:
 	}
 #endif
 
-	CPU_Memset(ch, 0, sizeof(*ch));
+	Mem_Zero(ch, sizeof(*ch));
 	return ch;
 }
 
@@ -1376,7 +1380,7 @@ S_StopAllSounds(void)
 	}
 
 	/* clear all the playsounds */
-	CPU_Memset(s_playsounds, 0, sizeof(s_playsounds));
+	Mem_Zero(s_playsounds, sizeof(s_playsounds));
 	s_freeplays.next = s_freeplays.prev = &s_freeplays;
 	s_pendingplays.next = s_pendingplays.prev = &s_pendingplays;
 
@@ -1403,7 +1407,7 @@ S_StopAllSounds(void)
 	}
 
 	/* clear all the channels */
-	CPU_Memset(channels, 0, sizeof(channels));
+	Mem_Zero(channels, sizeof(channels));
 }
 
 /*
@@ -1705,13 +1709,13 @@ S_Init(void)
 		if (!s_rawsamples) {
 			s_rawsamples = Mem_IslandAlloc(globals_island,
 				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
-			CPU_Memset(s_rawsamples, 0,
+			Mem_Zero(s_rawsamples,
 				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
 		}
 		if (!known_sfx) {
 			known_sfx = Mem_IslandAlloc(globals_island,
 				MAX_SFX * sizeof(sfx_t));
-			CPU_Memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+			Mem_Zero(known_sfx, MAX_SFX * sizeof(sfx_t));
 		}
 	}
 	else
@@ -1814,13 +1818,19 @@ S_Shutdown(void)
 		}
 	}
 
-	CPU_Memset(known_sfx, 0, MAX_SFX * sizeof(sfx_t));
+	Mem_Zero(known_sfx, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
 
 	Backend_Snd_Shutdown();
 
 	sound_started = SS_NOT;
 	s_numchannels = 0;
+
+#ifdef DEBUG_BUILD
+	Mem_DebugCheck();
+	Mem_DebugCanaryReport();
+	Cmd_CheckIntegrity();
+#endif
 
 	Cmd_RemoveCommand("soundlist");
 	Cmd_RemoveCommand("soundinfo");

@@ -247,7 +247,7 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 	}
 
 	// clear to no light
-	Mem_Set(blocklights, 0, size * sizeof(light_t));
+	Mem_Zero(blocklights, size * sizeof(light_t));
 
 	if (r_fullbright->value || !r_worldmodel->lightdata)
 	{

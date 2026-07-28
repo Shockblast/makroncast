@@ -12,10 +12,10 @@
 
 // Makroncast / Yamagi compatibility layer
 #define UI_Malloc(s) Z_TagMalloc(s, TAG_UI)
-// #define UI_Mallocz(s) Z_TagMalloc(s, TAG_GAME); CPU_Memset(s, 0, sizeof(*s)) // INVALID MACRO
+// #define UI_Mallocz(s) Z_TagMalloc(s, TAG_GAME); Mem_Zero(s, sizeof(*s)) // INVALID MACRO
 static inline void *UI_Mallocz(size_t size) {
 	void *ptr = Z_TagMalloc(size, TAG_UI);
-	if (ptr) Mem_Set(ptr, 0, size);
+	if (ptr) Mem_Zero(ptr, size);
 	return ptr;
 }
 #define UI_CopyString(s) CopyString(s) // Use Yamagi's CopyString or implement a wrapper

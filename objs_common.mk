@@ -4,7 +4,11 @@
 
 MAKRONCAST_SRC := src
 
+ifeq ($(WITH_RAMCAST_WRAP), yes)
 WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
+else
+WRAP_LDFLAGS :=
+endif
 
 # Backend infrastructure (always-linked)
 BACKEND_OBJS_ := \

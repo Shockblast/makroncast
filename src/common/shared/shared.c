@@ -79,7 +79,7 @@ RotatePointAroundVector(vec3_t dst, const vec3_t dir,
 	im[2][0] = m[0][2];
 	im[2][1] = m[1][2];
 
-	CPU_Memset(zrot, 0, sizeof(zrot));
+	memset(zrot, 0, sizeof(zrot));
 	zrot[2][2] = 1.0F;
 
 	zrot[0][0] = (float)cos(DEG2RAD(degrees));
@@ -1312,7 +1312,7 @@ Q_strdel(char *s, size_t i, size_t n)
 		return;
 	}
 
-	CPU_Memmove(s + i, s + i + n, len - i);
+	memmove(s + i, s + i + n, len - i);
 	s[len - n] = '\0';
 }
 
@@ -1335,7 +1335,7 @@ Q_strins(char *dest, const char *src, size_t i, size_t n)
 		return 0;
 	}
 
-	CPU_Memmove(dest + i + slen, dest + i, dlen - i + 1);
+	memmove(dest + i + slen, dest + i, dlen - i + 1);
 	CPU_Memcpy32(dest + i, src, slen);
 
 	return slen;
@@ -1550,7 +1550,7 @@ Info_RemoveKey(char *s, const char *key)
 		if (!strncmp(kstart, key, klen) &&
 			(kstart[klen] == '\\' || kstart[klen] == '\0'))
 		{
-			CPU_Memmove(start, s, strlen(s) + 1);
+			memmove(start, s, strlen(s) + 1);
 			return;
 		}
 	}

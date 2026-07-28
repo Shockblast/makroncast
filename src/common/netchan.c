@@ -132,7 +132,7 @@ Netchan_OutOfBandPrint(int net_socket, netadr_t adr, char *format, ...)
 void
 Netchan_Setup(netsrc_t sock, netchan_t *chan, netadr_t adr, int qport)
 {
-	CPU_Memset(chan, 0, sizeof(*chan));
+	Mem_Zero(chan, sizeof(*chan));
 
 	chan->sock = sock;
 	chan->remote_address = adr;
