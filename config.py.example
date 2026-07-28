@@ -28,11 +28,11 @@ WAV2ADPCM_PATH  = os.environ.get("MKDC_WAV2ADPCM", "wav2adpcm")
 # --- Manifests (deprecated) ---
 
 # --- Config sources (injected by sync --cfg) ---
-CFG_MKDC_DEV    = STUFF_DIR / "configs/mkdc_dev.menu"
-CFG_MKQ2_DEV    = STUFF_DIR / "configs/mkq2_dev.cfg"
-CFG_MKDC_PROD   = STUFF_DIR / "configs/mkdc.menu"
-CFG_MKQ2_PROD   = STUFF_DIR / "configs/mkq2.cfg"
-BENCHMAPS_DIR   = STUFF_DIR / "benchmaps/maps"
+CFG_MKDC_DEV    = STUFF_DIR / "q2stuff/configs/mk_dev.menu"
+CFG_MKQ2_DEV    = STUFF_DIR / "q2stuff/configs/mkq2_dev.cfg"
+CFG_MKDC_PROD   = STUFF_DIR / "q2stuff/configs/mk.menu"
+CFG_MKQ2_PROD   = STUFF_DIR / "q2stuff/configs/mkq2.cfg"
+BENCHMAPS_DIR   = STUFF_DIR / "q2stuff/benchmaps/maps"
 
 # --- PC binary names ---
 PC32_BIN_BASE   = "makroncast_pc32"

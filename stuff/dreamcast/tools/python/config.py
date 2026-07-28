@@ -149,12 +149,13 @@ def _load_config() -> Config:
     # ── 5. Compute derived paths if not already set ──
     gamedata = kwargs.get("GAMEDATA_DIR", project_root / "gamedata")
     stuff = kwargs.get("STUFF_DIR", project_root / "stuff")
+    q2stuff = stuff / "q2stuff"
     kwargs.setdefault("SOURCE_DIR", gamedata / "baseq2")
-    kwargs.setdefault("STUFF_ASSETS_DIR", stuff / "assets")
-    kwargs.setdefault("FULLMD2_DIR", stuff / "assets" / "fullmd2")
-    kwargs.setdefault("BLOB_SHADOW_DIR", stuff / "assets" / "blob_shadow")
-    kwargs.setdefault("BENCHMAPS_DIR", stuff / "benchmaps" / "maps")
-    kwargs.setdefault("CONFIGS_DIR", stuff / "configs")
+    kwargs.setdefault("STUFF_ASSETS_DIR", q2stuff)
+    kwargs.setdefault("FULLMD2_DIR", q2stuff / "fullmd2")
+    kwargs.setdefault("BLOB_SHADOW_DIR", q2stuff / "blob_shadow")
+    kwargs.setdefault("BENCHMAPS_DIR", q2stuff / "benchmaps" / "maps")
+    kwargs.setdefault("CONFIGS_DIR", q2stuff / "configs")
     kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast")
     kwargs.setdefault("BIN_DIR", stuff / "dreamcast" / "bin")
     kwargs.setdefault("DEE_BIN", stuff / "dreamcast" / "bin" / "deecy")
