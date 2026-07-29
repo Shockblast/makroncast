@@ -25,17 +25,16 @@ class AssetPipeline:
 
         # 3. Cook assets
         from cook.tex import cmd_cook_tex
-        from cook.md2 import cmd_cook_md2lite, cmd_cook_md2stripped
+        from cook.md2 import cmd_cook_md2stripped
         from sync.engine import cmd_sync
         from sync.cdi import cmd_cdi
 
         cmd_cook_tex({"png": True, "pvr": True, "dxt": False, "jobs": None})
-        cmd_cook_md2lite([])
 
         # 4. Sync all assets to mirror
         cmd_sync({"lowercase": True, "q2": True,
                   "wal": False, "pcx": False, "tga": False,
-                  "bsp": True, "md2": True, "md2lite": True,
+                  "bsp": True, "md2": True,
                   "wav": True, "ogg": True, "cin": True,
                   "png": False, "dxt": False, "pvr": True, "dt": False,
                   "adpcm": True, "roq": True,
@@ -73,11 +72,6 @@ class AssetPipeline:
     def cook_bsplite(args: list[str], remove: bool = False):
         from cook.bsp import cmd_bsplite
         cmd_bsplite(args, remove=remove)
-
-    @staticmethod
-    def cook_md2lite(args: list):
-        from cook.md2 import cmd_cook_md2lite
-        cmd_cook_md2lite(args)
 
     @staticmethod
     def cook_md2stripped(args: list):

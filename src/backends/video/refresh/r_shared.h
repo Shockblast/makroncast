@@ -421,8 +421,6 @@ typedef struct model_s
 	int extradatasize;
 	void *extradata;
 
-	int anim_speed_scale;  /* 1 = normal MD2, 2 = md2lite */
-
 	// submodules
 	vec3_t origin;  // for sounds or lights
 } model_t;

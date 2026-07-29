@@ -65,13 +65,6 @@ V_AddEntity(entity_t *ent)
 		return;
 	}
 
-	if (ent->model && ent->model->type == mod_alias && ent->model->anim_speed_scale > 1)
-	{
-		int scale = ent->model->anim_speed_scale;
-		ent->frame /= scale;
-		ent->oldframe /= scale;
-	}
-
 	r_entities[r_numentities++] = *ent;
 }
 

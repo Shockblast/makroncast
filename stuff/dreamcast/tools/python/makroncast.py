@@ -14,7 +14,6 @@ cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("bsplite",     ["--bsplite"])
-cook_cmd.group("md2lite",     ["--md2lite"])
 cook_cmd.group("md2stripped", ["--md2stripped"])
 cook_cmd.group("blob",        ["--blob-shadows"])
 cook_cmd.group("atlas",       ["--atlas"])
@@ -27,7 +26,7 @@ cook_cmd.flag("--atlas-size", type="value",               desc="Atlas size (defa
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--md2", "--md2lite", "--ent", "--bsplite",
+    "--wal", "--pcx", "--tga", "--bsp", "--md2", "--ent", "--bsplite",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2",
@@ -116,8 +115,6 @@ def _cmd_cook(args: list[str]):
         AssetPipeline.cook_bsp(rest)
     elif "bsplite" in groups:
         AssetPipeline.cook_bsplite(rest, remove=f.get("--remove", False))
-    elif "md2lite" in groups:
-        AssetPipeline.cook_md2lite(rest)
     elif "md2stripped" in groups:
         AssetPipeline.cook_md2stripped(rest)
     elif "blob" in groups:
@@ -184,7 +181,6 @@ def _cmd_sync(args: list[str]):
         "ent": f["--ent"],
         "bsplite": f["--bsplite"],
         "md2": f["--md2"],
-        "md2lite": f["--md2lite"],
         "wav": f["--wav"],
         "ogg": f["--ogg"],
         "cin": f["--cin"],

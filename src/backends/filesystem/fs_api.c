@@ -738,7 +738,7 @@ FS_LoadFile(const char *path, void **buffer)
 			{".pcx",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".bsplite", true},
-			{".md2",  ".md2lite", true},
+
 		};
 
 		int len = strlen(path);
