@@ -199,7 +199,6 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/models/models.o \
 	$(MAKRONCAST_SRC)/backends/video/models/particles.o \
 	$(MAKRONCAST_SRC)/backends/video/models/pvs.o \
-	$(MAKRONCAST_SRC)/backends/video/textures/palette.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/stb.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
@@ -207,6 +206,7 @@ REFRESH_FILES_OBJS_ := \
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_palette.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_image.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_model.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_light.o \
