@@ -33,11 +33,14 @@ static int unpack_quad_codebook(byte *buf, int size, int arg) {
 		for (int j = 0; j < 4; j++) {
 			yp = (int)((y[j] - 16) * 1.164f);
 			r = (yp + (int)(1.596f * (v - 128))) / 8;
+			if (r < 0) r = 0;
+			if (r > 31) r = 31;
 			g = (yp - (int)(0.813f * (v - 128)) - (int)(0.391f * (u - 128))) / 4;
+			if (g < 0) g = 0;
+			if (g > 63) g = 63;
 			b = (yp + (int)(2.018f * (u - 128))) / 8;
-			if (r < 0) r = 0; if (r > 31) r = 31;
-			if (g < 0) g = 0; if (g > 63) g = 63;
-			if (b < 0) b = 0; if (b > 31) b = 31;
+			if (b < 0) b = 0;
+			if (b > 31) b = 31;
 			cb2x2[i][j] = (unsigned short)((r << 11) | (g << 5) | b);
 		}
 	}

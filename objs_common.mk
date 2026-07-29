@@ -198,7 +198,7 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/models/particles.o \
 	$(MAKRONCAST_SRC)/backends/video/models/pvs.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
-	$(MAKRONCAST_SRC)/backends/video/textures/stb.o \
+	$(MAKRONCAST_SRC)/backends/video/textures/loader.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
 	$(MAKRONCAST_SRC)/backends/video/utils/resize.o \
 	$(MAKRONCAST_SRC)/backends/video/utils/common.o \

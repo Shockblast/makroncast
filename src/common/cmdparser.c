@@ -760,8 +760,16 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 			return; \
 		} \
 	} while(0)
+#define CMD_PTR_SANITY_RET(ptr, label, ctx, ret) \
+	do { \
+		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xF0000000UL) { \
+			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s — skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
+			return ret; \
+		} \
+	} while(0)
 #else
 #define CMD_PTR_SANITY(ptr, label, ctx) ((void)0)
+#define CMD_PTR_SANITY_RET(ptr, label, ctx, ret) ((void)0)
 #endif
 
 void
@@ -831,8 +839,8 @@ Cmd_Exists(const char *cmd_name)
 
 	for (cmd = cmd_functions; cmd; cmd = cmd->next)
 	{
-		CMD_PTR_SANITY(cmd, "cmd pointer", "Cmd_Exists");
-		CMD_PTR_SANITY(cmd->name, "cmd->name", "Cmd_Exists");
+		CMD_PTR_SANITY_RET(cmd, "cmd pointer", "Cmd_Exists", false);
+		CMD_PTR_SANITY_RET(cmd->name, "cmd->name", "Cmd_Exists", false);
 
 		if (!strcmp(cmd_name, cmd->name))
 		{

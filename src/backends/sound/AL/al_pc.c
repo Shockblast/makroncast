@@ -67,6 +67,7 @@ static cvar_t *al_device_name;
 static qboolean streamPlaying;
 static ALuint s_srcnums[MAX_CHANNELS - 1];
 static int s_framecount;
+static qboolean AL_RecoverLostDevice(void);
 static ALuint underwaterFilter = 0;
 static ALuint occlusionFilter = 0;
 #ifdef USE_AL_EFX
@@ -92,7 +93,7 @@ AL_StreamDie(void)
 	int numBuffers;
 
 	/* openal might not be initialised yet */
-	if (!alSourceStop)
+	if (!al_device)
 	{
 		return;
 	}

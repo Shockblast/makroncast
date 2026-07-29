@@ -202,7 +202,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	 * Forward to the GFX Bridge if it supports screenshots. 
 	 * On PC/Dreamcast, this usually triggers an async write or a TGA/PNG dump.
 	 */
-	Com_Printf("VID: Screenshot requested (%dx%d %dbpp)\n", width, comp * 8);
+	Com_Printf("VID: Screenshot requested (%dx%d %dbpp)\n", width, height, comp * 8);
 	// GFX_WriteScreenshot(width, height, comp, data); 
 }
 
