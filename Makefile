@@ -111,7 +111,7 @@ endif
 # Sound (OpenAL + Vorbis)                                 #
 # ------------------------------------------------------ #
 ifeq ($(WITH_SOUND), yes)
-  BASE_CFLAGS += -DUSE_OPENAL -DUSE_VORBIS
+  BASE_CFLAGS += -DUSE_OPENAL
   ifeq ($(PLATFORM_PC), 1)
     BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
 	# OpenAL loaded via OS

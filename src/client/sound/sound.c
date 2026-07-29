@@ -201,43 +201,6 @@ S_IsSilencedMuzzleFlash(const wavinfo_t* info, const void* raw_data, const char*
 }
 
 static void
-S_LoadVorbis(const char *path, wavinfo_t *info, void **buffer)
-{
-	const char ogg_ext[] = ".ogg";
-	char filename[MAX_QPATH];
-	const char* ext;
-	int	len;
-
-	if (!path)
-	{
-		return;
-	}
-
-	ext = COM_FileExtension(path);
-	if (!ext[0])
-	{
-		/* file has no extension */
-		return;
-	}
-
-	/* Remove the extension */
-	len = (ext - path) - 1;
-	if ((len < 1) || (len > sizeof(filename) - 5))
-	{
-		Com_DPrintf("%s: Bad filename %s\n", __func__, path);
-		return;
-	}
-
-	/* copy base path */
-	CPU_Memcpy32(filename, path, len);
-
-	/* Add the extension */
-	CPU_Memcpy32(filename + len, ogg_ext, sizeof(ogg_ext));
-
-	Music_LoadAsWav(filename, info, buffer);
-}
-
-static void
 S_GetVolume(const byte *data, int sound_length, int width, double *sound_volume)
 {
 	/* update sound volume */
@@ -475,8 +438,6 @@ S_LoadSound(sfx_t *s)
 		Com_sprintf(namebuffer, sizeof(namebuffer), "sound/%s", name);
 	}
 
-	S_LoadVorbis(namebuffer, &info, (void **)&data);
-	
 	if (!data && s_adpcm->value)
 	{
 		/* Native .adpcm load for pre-compressed AICA format */

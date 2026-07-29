@@ -11,9 +11,17 @@ PLATFORM := pc
 # Enable Sound support
 WITH_SOUND := yes
 
-# Enable HTTP downloads via libcurl (PC only, requires libcurl-dev and libcurl-dev:i386 for 32bits)
+# Enable ROQ video playback
+USE_ROQ := yes
+
+# Enable STB image loading (JPG, TGA, PNG) for textures. Disable for PC-only builds.
+WITH_STB := yes
+
+# Enable OGG Vorbis audio support (requires stb_vorbis). Disable to use only WAV + ADPCM.
+WITH_VORBIS := yes
+
+# Enable HTTP downloads via libcurl (PC only, requires libcurl-dev)
 USE_CURL := yes
-USE_ROQ  := yes
 
 # --- PC Specifics ---
 # Memory pool size for PC builds (in MB).
@@ -22,3 +30,13 @@ PC_RAM_MB := 512
 # Target architecture: 64 (native) or 32 (32-bit compat).
 PC_ARCH := 64
 
+# --- Memory Wrapping ---
+# Route third-party malloc/free through ramcast for unified memory metrics.
+# Set to 'no' for Valgrind/ASAN compatibility (libraries use system malloc).
+WITH_RAMCAST_WRAP := yes
+
+# --- Ramcast Debug Companion ---
+# Build and link libramcast_debug_pc{32,}.a for heap canaries, leak
+# detection, and crash dumps in debug mode. Requires ramcast repo
+# built with './ramcast pc32' or './ramcast pc'.
+WITH_RAMCAST_DEBUG := yes

@@ -812,9 +812,9 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 	}
 	else
 	{
-		Com_Printf(" - Calling ResizeSTB\n");
-		ResizeSTB((byte *)data, width, height,
-				  (byte *)scaled, scaled_width, scaled_height);
+		Com_Printf(" - Calling R_GenericResize\n");
+		R_GenericResize((byte *)data, width, height,
+				  (byte *)scaled, scaled_width, scaled_height, 4);
 	}
 
 	Com_Printf(" - Applying LightScale\n");

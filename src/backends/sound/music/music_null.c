@@ -3,7 +3,7 @@
  *
  * Null music backend. Compiled when WITH_SOUND=no.
  *
- * The real implementation lives in music_main.c and files/ogg.c.
+ * The real implementation lives in music_main.c.
  * This file provides the Music_* stubs so the linker is happy.
  */
 
@@ -25,7 +25,5 @@ void Music_RecoverState(void) {}
 
 int Music_Status(void) { return 0; }
 
-void Music_LoadAsWav(char *filename, wavinfo_t *info, void **buffer)
-{
-	if (buffer) *buffer = NULL;
-}
+void Music_SaveState(void) {}
+void Music_RecoverState(void) {}

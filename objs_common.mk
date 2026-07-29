@@ -139,9 +139,7 @@ ifeq ($(WITH_SOUND), yes)
 	SOUND_CORE_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_cvar.o \
-		$(MAKRONCAST_SRC)/backends/sound/files/ogg.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/wav.o \
-		$(MAKRONCAST_SRC)/backends/sound/codecs/stb_vorbis.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/music/music_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o \
@@ -149,11 +147,11 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_music.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
-	else
-		SOUND_OBJS_ := \
-			$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
-			$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
-	endif
+else
+	SOUND_OBJS_ := \
+		$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
+		$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
+endif
 
 # Software Refresh
 SOFT_REFRESH_OBJS_ := \
@@ -202,6 +200,7 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/stb.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
+	$(MAKRONCAST_SRC)/backends/video/utils/resize.o \
 	$(MAKRONCAST_SRC)/backends/video/utils/common.o \
 
 # Refresh Managers (Common to both)

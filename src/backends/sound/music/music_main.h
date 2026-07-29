@@ -19,7 +19,6 @@ int  Music_Status(void);
 void Music_InitTrackList(void);
 void Music_SaveState(void);
 void Music_RecoverState(void);
-void Music_LoadAsWav(char *filename, wavinfo_t *info, void **buffer);
 size_t Music_GetBufferSize(void);
 
 #endif /* MUS_MAIN_H */

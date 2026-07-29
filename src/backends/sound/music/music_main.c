@@ -3,10 +3,6 @@
 #include "../../../client/sound/header/local.h"
 #include "../codecs/adpcm_music.h"
 #include "../AL/al_common.h"
-#include "../codecs/stb_vorbis.h"
-
-#define STB_VORBIS_HEADER_ONLY
-#include "../codecs/stb_vorbis.h"
 
 static int ogg_curfile = -1;
 static int ogg_mapcdtrack = 0;
@@ -269,7 +265,6 @@ int Music_Status(void) { return ogg_status; }
  */
 
 ALuint al_music_source = 0;
-static stb_vorbis *al_music_file = NULL;
 static qboolean   al_music_playing = false;
 static float      al_music_volume = 1.0f;
 
@@ -319,10 +314,6 @@ static qboolean is_adpcm_file(const char *filename)
 
 qboolean MUS_Play(const char *filename, qboolean loop)
 {
-	if (al_music_file) {
-		stb_vorbis_close(al_music_file);
-		al_music_file = NULL;
-	}
 	cleanup_adpcm();
 	flush_buffers();
 
@@ -344,26 +335,13 @@ qboolean MUS_Play(const char *filename, qboolean loop)
 		return true;
 	}
 
-	int error;
-	al_music_file = stb_vorbis_open_filename(filename, &error, NULL);
-	if (!al_music_file) {
-		Com_Printf("Bridge_Music: Failed to open music file %s\n", filename);
-		return false;
-	}
-
-	al_music_playing = true;
-	alSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
-	alSourcef(al_music_source, AL_GAIN, al_music_volume);
-	return true;
+	Com_Printf("Bridge_Music: Unsupported format %s (only ADPCM available)\n", filename);
+	return false;
 }
 
 void MUS_Stop(void)
 {
 	flush_buffers();
-	if (al_music_file) {
-		stb_vorbis_close(al_music_file);
-		al_music_file = NULL;
-	}
 	cleanup_adpcm();
 	al_music_playing = false;
 }
@@ -415,26 +393,6 @@ void MUS_Update(void)
 			alBufferData(buffer, AL_Common_GetFormat(2, adpcm_channels),
 				     pcm, samples * sizeof(short), adpcm_rate);
 			AL_TrackBuffer(buffer, samples * sizeof(short));
-			alSourceQueueBuffers(al_music_source, 1, &buffer);
-			queued++;
-		}
-	}
-	else if (al_music_file)
-	{
-		while (queued < 4) {
-			short pcm[MAX_MUSIC_CHUNK_SAMPLES];
-			stb_vorbis_info info = stb_vorbis_get_info(al_music_file);
-			int n = stb_vorbis_get_samples_short_interleaved(al_music_file, info.channels, pcm, music_chunk_samples());
-			if (n <= 0) {
-				stb_vorbis_seek_start(al_music_file);
-				break;
-			}
-
-			ALuint buffer;
-			alGenBuffers(1, &buffer);
-			alBufferData(buffer, AL_Common_GetFormat(2, info.channels),
-				     pcm, n * 2 * info.channels, info.sample_rate);
-			AL_TrackBuffer(buffer, n * 2 * info.channels);
 			alSourceQueueBuffers(al_music_source, 1, &buffer);
 			queued++;
 		}

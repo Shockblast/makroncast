@@ -70,7 +70,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	{
 		/* PC 512 MB+ */
 		globals_size = MEM_MB(8);      // Fused static + FS cache
-		hunk_size = MEM_MB(64);
+		hunk_size = MEM_MB(32);
 	}
 
 	MemConfig config = {

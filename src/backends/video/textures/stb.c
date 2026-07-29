@@ -20,8 +20,8 @@
  *
  * =======================================================================
  *
- * File formats supported by stb_image, for now only tga, png, jpg
- * See also https://github.com/nothings/stb
+ * Shared image utilities: scaling, palette conversion, pixel-art upscaling,
+ * image search helpers, and the centralized R_LoadImage dispatch.
  *
  * =======================================================================
  */
@@ -29,6 +29,7 @@
 #define MEMORY_IMPLEMENTATION
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 
 #include "../refresh/r_shared.h"
 #include "../../../common/header/memory.h"
@@ -47,42 +48,6 @@ FixFileExt(const char *origname, const char *ext, char *filename, size_t size)
 		Q_strlcat(filename, ".", size);
 		Q_strlcat(filename, ext, size);
 	}
-}
-
-#define STBIR_MALLOC(size,c) ((void)(c), Mem_Alloc(size))
-#define STBIR_FREE(ptr,c)    ((void)(c), Mem_Free(ptr))
-#define STBIR_MEMSET(ptr,val,size) Mem_Set(ptr,val,size)
-
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "stb_image_resize.h"
-
-#ifdef PLATFORM_PC
-#define STBI_NO_LINEAR
-#define STBI_NO_HDR
-#define STBI_MALLOC(sz)    malloc(sz)
-#define STBI_REALLOC(p,sz) realloc(p,sz)
-#define STBI_FREE(p)       free(p)
-#define STBI_NO_THREAD_LOCALS
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
-#endif
-
-qboolean
-ResizeSTB(const byte *input_pixels, int input_width, int input_height,
-			  byte *output_pixels, int output_width, int output_height)
-{
-	if (!input_pixels || !output_pixels || !input_width || !input_height || !output_width || !output_height)
-		return false;
-
-	// Note: We assume 4 channels (RGBA) as that's what's used in the refreshers for this function.
-	Com_Printf("ResizeSTB: %dx%d -> %dx%d\n", input_width, input_height, output_width, output_height);
-	if (stbir_resize_uint8(input_pixels, input_width, input_height, 0,
-						  output_pixels, output_width, output_height, 0, 4))
-	{
-		return true;
-	}
-
-	return false;
 }
 
 /* 8 looks good for smoothed textures with whole width as rstep */
@@ -415,105 +380,6 @@ scale3x(const byte *src, byte *dst, int width, int height)
 	}
 }
 
-#ifdef PLATFORM_PC
-/*
- * origname: the filename to be opened, might be without extension
- * type: extension of the type we wanna open ("jpg", "png" or "tga")
- * pic: pointer RGBA pixel data will be assigned to
- */
-static qboolean
-LoadSTB(const char *origname, const char* type, byte **pic, int *width, int *height)
-{
-	char filename[256];
-
-	FixFileExt(origname, type, filename, sizeof(filename));
-
-	*pic = NULL;
-
-	byte* rawdata = NULL;
-	int rawsize = FS_LoadFile(filename, (void **)&rawdata);
-	if (rawdata == NULL)
-	{
-		return false;
-	}
-
-	int w, h, bytesPerPixel;
-	byte* data = NULL;
-	data = stbi_load_from_memory(rawdata, rawsize, &w, &h, &bytesPerPixel, STBI_rgb_alpha);
-	if (data == NULL)
-	{
-		Com_Printf("%s couldn't load data from %s: %s!\n", __func__, filename, stbi_failure_reason());
-		FS_FreeFile(rawdata);
-		return false;
-	}
-
-	FS_FreeFile(rawdata);
-
-	Com_DPrintf("%s() loaded: %s\n", __func__, filename);
-
-	*pic = data;
-	*width = w;
-	*height = h;
-	return true;
-}
-
-static struct image_s *
-LoadHiColorImage(const char *name, const char* namewe, const char *ext,
-	imagetype_t type, loadimage_t load_image)
-{
-	int realwidth = 0, realheight = 0;
-	int width = 0, height = 0;
-	struct image_s	*image = NULL;
-	byte *pic = NULL;
-
-	/* Get size of the original texture */
-	if (strcmp(ext, "pcx") == 0)
-	{
-		GetPCXInfo(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "wal") == 0)
-	{
-		GetWalInfo(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "m8") == 0)
-	{
-		GetM8Info(name, &realwidth, &realheight);
-	}
-	else if (strcmp(ext, "m32") == 0)
-	{
-		GetM32Info(name, &realwidth, &realheight);
-	}
-
-	/* try to load a png, tga or jpg (in that order/priority) */
-	if (  LoadSTB(namewe, "png", &pic, &width, &height)
-	   || LoadSTB(namewe, "tga", &pic, &width, &height)
-	   || LoadSTB(namewe, "jpg", &pic, &width, &height) )
-	{
-		if (width >= realwidth && height >= realheight)
-		{
-			if (realheight == 0 || realwidth == 0)
-			{
-				realheight = height;
-				realwidth = width;
-			}
-
-			image = load_image(name, pic, NULL,
-				width, realwidth,
-				height, realheight,
-				width * height,
-				type, 32);
-		}
-	}
-
-	if (pic)
-	{
-		free(pic);
-	}
-
-	return image;
-}
-#endif
-
 struct image_s *
 R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t type,
 	qboolean r_retexturing, loadimage_t load_image)
@@ -531,10 +397,6 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 #else
 		image = LoadDDS(dds_name, namewe, type);
 #endif
-		if (!image)
-		{
-			image = LoadHiColorImage(name, namewe, ext, type, load_image);
-		}
 	}
 #endif
 

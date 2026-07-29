@@ -343,7 +343,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 
 			// resize image
 			pic32 = Mem_AllocTagged(uploadwidth * uploadheight * 4, TAG_TEMP);
-			if (ResizeSTB(pic, width, height, pic32, uploadwidth, uploadheight))
+			if (R_GenericResize(pic, width, height, pic32, uploadwidth, uploadheight, 4))
 			{
 				R_Convert32To8bit(pic32, pic8, uploadwidth * uploadheight, type != it_wall);
 				image = R_LoadPic8(name, pic8,

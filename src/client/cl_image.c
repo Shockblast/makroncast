@@ -28,19 +28,6 @@
 
 #define PCX_IDENT ((0x05 << 8) + 0x0a)
 
-// don't need HDR stuff
-#define STBI_NO_LINEAR
-#define STBI_NO_HDR
-// make sure STB_image uses standard malloc(), as we'll use standard free() to deallocate
-#define STBI_MALLOC(sz)    malloc(sz)
-#define STBI_REALLOC(p,sz) realloc(p,sz)
-#define STBI_FREE(p)       free(p)
-// Switch of the thread local stuff. Breaks mingw under Windows.
-#define STBI_NO_THREAD_LOCALS
-// include implementation part of stb_image into this file
-#define STB_IMAGE_IMPLEMENTATION
-#include "../backends/video/textures/stb_image.h"
-
 static const byte *
 PCX_RLE_Decode(byte *pix, byte *pix_max, const byte *raw, const byte *raw_max,
 	int bytes_per_line, qboolean *image_issues)
@@ -410,24 +397,12 @@ SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 	}
 	else
 	{
-		int sourcebitsPerPixel = 0;
-
-		/* other formats does not have palette directly */
+		/* Without STB, only PCX is supported */
 		if (palette)
 		{
 			*palette = NULL;
 		}
-
-		*pic = stbi_load_from_memory(raw, len, width, height,
-			&sourcebitsPerPixel, STBI_rgb_alpha);
-
-		if (*pic == NULL)
-		{
-			Com_DPrintf("%s couldn't load data from %s: %s!\n",
-				__func__, filename, stbi_failure_reason());
-		}
-
-		*bitsPerPixel = 32;
+		*pic = NULL;
 	}
 
 	FS_FreeFile(raw);

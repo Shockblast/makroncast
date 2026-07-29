@@ -1934,19 +1934,6 @@ R_EndWorldRenderpass( void )
 	return true;
 }
 
-static void
-R_DrawStretchRawColor(int x, int y, int w, int h, int cols, int rows,
-	const byte *data, int bits)
-{
-	if (!cols || !rows || !data)
-	{
-		return;
-	}
-
-	/* Copy to original buffers */
-	R_DrawStretchRaw(x, y, w, h, cols, rows, data, bits);
-}
-
 
 int vid_buffer_height = 0;
 int vid_buffer_width = 0;
