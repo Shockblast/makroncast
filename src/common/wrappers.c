@@ -94,3 +94,14 @@ void *__wrap_realloc(void *ptr, size_t size) {
 #endif
 	return Mem_Realloc(ptr, size);
 }
+
+/*
+ * Weak stubs for ramcast debug companion functions.
+ * Overridden by libramcast_debug_*.a when linked with --whole-archive.
+ */
+__attribute__((weak)) void Mem_DebugCheck(void) {}
+__attribute__((weak)) void Mem_DebugCanaryReport(void) {}
+__attribute__((weak)) void Mem_DebugLeakReport(void) {}
+__attribute__((weak)) void Mem_DebugCrashDump(void) {}
+
+__attribute__((weak)) void Cmd_CheckIntegrity(void) {}

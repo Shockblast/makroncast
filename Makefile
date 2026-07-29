@@ -60,7 +60,7 @@ ifeq ($(PC_ARCH), 32)
   PLAT_CFLAGS   += -m32 -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
-  ifeq ($(MODE), debug)
+  ifeq ($(WITH_RAMCAST_DEBUG), yes)
     PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc32 -Wl,--no-whole-archive
   endif
   include $(KOSAIO_MK)/sdl2-std32.mk
@@ -70,7 +70,7 @@ ifeq ($(PC_ARCH), 32)
 else
   PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
   PLAT_RAMCAST  := -lramcast_pc
-  ifeq ($(MODE), debug)
+  ifeq ($(WITH_RAMCAST_DEBUG), yes)
     PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc -Wl,--no-whole-archive
   endif
   # 64-bit (native PC): SDL2 from kosaio .mk system.
