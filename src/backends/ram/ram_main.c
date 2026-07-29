@@ -56,22 +56,33 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	if (total_ram <= MEM_MB(16))
 	{
-		/* DC 16 MB */
-		globals_size = MEM_MB(1) + MEM_KB(64);   // Fused static + FS cache
-		hunk_size = MEM_MB(5);
+		globals_size = MEM_MB(1) + MEM_KB(64);
+		if (heap_size == 0)
+			heap_size = MEM_MB(4);
 	}
 	else if (total_ram <= MEM_MB(32))
 	{
-		/* DC 32 MB */
-		globals_size = MEM_MB(2);      // Fused static + FS cache
-		hunk_size = MEM_MB(16);
+		globals_size = MEM_MB(2);
+		if (heap_size == 0)
+			heap_size = MEM_MB(6);
 	}
 	else
 	{
-		/* PC 512 MB+ */
-		globals_size = MEM_MB(8);      // Fused static + FS cache
-		hunk_size = MEM_MB(32);
+		globals_size = MEM_MB(4);
+		if (heap_size == 0)
+			heap_size = MEM_MB(12);
 	}
+
+	if (total_ram < globals_size + heap_size)
+		hunk_size = 0;
+	else
+		hunk_size = total_ram - globals_size - heap_size;
+
+	/* Leave a small margin for ramcast internal metadata */
+	if (hunk_size > MEM_KB(64))
+		hunk_size -= MEM_KB(64);
+	else
+		hunk_size = 0;
 
 	MemConfig config = {
 		.pool_addr    = NULL,

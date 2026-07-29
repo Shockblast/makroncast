@@ -151,7 +151,7 @@ main(int argc, char **argv)
 	size_t total_ram = MEM_MB(PC_RAM_MB);
 	Sys_DebugPrintf("Memory: PC native - pool=%lu MB, islands sized for PC\n", (unsigned long)PC_RAM_MB);
 
-	if (MEM_InitIslands(total_ram, MEM_MB(128), 0) != 0) {
+	if (MEM_InitIslands(total_ram, 0, 0) != 0) {
 		Sys_DebugPrintf("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
