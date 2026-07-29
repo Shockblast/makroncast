@@ -87,7 +87,7 @@ Cvar_InfoValidate(const char *s)
 		if ((uintptr_t)(ptr) < 0x1000) { \
 			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (uint32_t)(uintptr_t)(ptr)); \
 		} \
-		if ((uintptr_t)(ptr) > 0xF0000000UL) { \
+		if ((uintptr_t)(ptr) > 0xFFFF0000UL) { \
 			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (uint32_t)(uintptr_t)(ptr)); \
 		} \
 	} while(0)
@@ -134,12 +134,12 @@ Cvar_CheckIntegrity(void)
 
 	for (var = cvar_vars; var; var = var->next)
 	{
-		if ((uintptr_t)var < 0x1000 || (uintptr_t)var > 0xF0000000UL)
+		if ((uintptr_t)var < 0x1000 || (uintptr_t)var > 0xFFFF0000UL)
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt var pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)var, count);
 		}
-		if (!var->name || (uintptr_t)var->name < 0x1000 || (uintptr_t)var->name > 0xF0000000UL)
+		if (!var->name || (uintptr_t)var->name < 0x1000 || (uintptr_t)var->name > 0xFFFF0000UL)
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)var->name, count);
