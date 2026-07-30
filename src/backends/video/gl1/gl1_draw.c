@@ -407,8 +407,6 @@ R_DrawDitherScreen(void)
 	glDepthMask(GL_TRUE);
 }
 
-extern qboolean r_skip_upscaler_this_frame;
-
 void
 R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
@@ -416,57 +414,8 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	static GLfloat vtx[8];
 	int sw, sh;
 
-	// Makroncast: Force 2D logical viewport context, since during early loading/intro 
-	// cinematics, the 3D world is disabled and R_SetGL2D isn't automatically called,
-	// leaving the GL state polluted by the physical window scale of the Retro Upscaler.
-	extern void R_SetGL2D(void);
-	R_SetGL2D();
-
-	// Makroncast: Flush the batched 2D UI buffer before we override the quad matrix
-	R_ApplyGLBuffer();
-
-#ifdef PLATFORM_PC
-	// Makroncast: Cinematic Direct-to-Screen Bypass
-	// We skip the Retro Upscaler and draw the cinematic directly scaled to the physical window bounds,
-	// while retaining exact internal aspect-ratio proportionality (Pillarbox/Letterbox).
-	extern void GFX_GetPhysicalSize(int *width, int *height);
-	int win_w = 640, win_h = 480;
-	GFX_GetPhysicalSize(&win_w, &win_h);
-
-	float target_aspect = (float)viddef.width / (float)viddef.height;
-	float win_aspect = (float)win_w / (float)win_h;
-	float scale_x = 1.0f, scale_y = 1.0f;
-
-	if (win_aspect > target_aspect) scale_x = target_aspect / win_aspect;
-	else scale_y = win_aspect / target_aspect;
-
-	// Let the engine think it's drawing the raw quad natively to 4:3
-	x = 0;
-	y = 0;
-	w = viddef.width;
-	h = viddef.height;
-	
-	// Temporarily hijack OpenGL to the physical window bounds, and center the Ortho camera
-	glViewport(0, 0, win_w, win_h);
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-
-	float ortho_w = (float)viddef.width / scale_x;
-	float ortho_h = (float)viddef.height / scale_y;
-	glOrtho(0, ortho_w, ortho_h, 0, -99999, 99999);
-	
-	// Translate the camera to center the cinematic in the screen
-	glTranslatef((ortho_w - viddef.width) / 2.0f, (ortho_h - viddef.height) / 2.0f, 0);
-
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-
-	// Alert the Retro Upscaler to NOT process this frame
-	r_skip_upscaler_this_frame = true;
-#endif
-
 	if (!data) return;
-	
+
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 	glDisable(GL_ALPHA_TEST);
@@ -577,5 +526,3 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 	glEnable(GL_DEPTH_TEST);
 }
-
-extern qboolean r_skip_upscaler_this_frame;
