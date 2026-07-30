@@ -352,6 +352,7 @@ R_DrawFadeScreen(void)
 	glColor4f(1, 1, 1, 1);
 	glDepthMask(GL_TRUE);
 	glEnable(GL_TEXTURE_2D);
+	glEnable(GL_ALPHA_TEST);
 	glDisable(GL_BLEND);
 }
 
@@ -404,7 +405,10 @@ R_DrawDitherScreen(void)
 	glEnd();
 
 	glDisable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_ALPHA_TEST);
 	glDepthMask(GL_TRUE);
+	R_Bind(0);
 }
 
 void
