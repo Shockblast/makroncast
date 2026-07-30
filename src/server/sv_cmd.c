@@ -554,7 +554,8 @@ static void
 SV_ServerRecord_f(void)
 {
 	char name[MAX_OSPATH];
-	byte buf_data[32768];
+	static mem_buffer_t rec_hdr_buf_handle = NULL;
+	byte *buf_data;
 	sizebuf_t buf;
 	int len;
 	int i;
@@ -602,8 +603,12 @@ SV_ServerRecord_f(void)
 	SZ_Init(&svs.demo_multicast, svs.demo_multicast_buf,
 			sizeof(svs.demo_multicast_buf));
 
+	if (!rec_hdr_buf_handle)
+		rec_hdr_buf_handle = Mem_BufferCreateDynamic("sv_rec_hdr", 32768, 0, TAG_TEMP);
+	buf_data = Mem_BufferData(rec_hdr_buf_handle);
+
 	/* write a single giant fake message with all the startup info */
-	SZ_Init(&buf, buf_data, sizeof(buf_data));
+	SZ_Init(&buf, buf_data, 32768);
 
 	/* serverdata needs to go over for all types of servers
 	   to make sure the protocol is right, and to set the gamedir */

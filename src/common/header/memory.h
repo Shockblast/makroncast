@@ -204,6 +204,8 @@ size_t Hunk_End_f(void);
  */
 #define Mem_Check   MEM_Check
 void Mem_Analyze_f(void);
+void Mem_Buffers_f(void);
+void Mem_BufferFind_f(void);
 
 /*
  * Sizebuf Logic (Game Side)

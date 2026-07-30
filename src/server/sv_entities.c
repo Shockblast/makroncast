@@ -563,16 +563,20 @@ SV_RecordDemoMessage(void)
 	edict_t *ent;
 	entity_state_t nostate;
 	sizebuf_t buf;
-	byte buf_data[32768];
 	int len;
+	static mem_buffer_t demo_msg_buf_handle = NULL;
 
 	if (!svs.demofile)
 	{
 		return;
 	}
 
+	if (!demo_msg_buf_handle)
+		demo_msg_buf_handle = Mem_BufferCreateDynamic("sv_demo_msg", 32768, 0, TAG_TEMP);
+	byte *buf_data = Mem_BufferData(demo_msg_buf_handle);
+
 	Mem_Zero(&nostate, sizeof(nostate));
-	SZ_Init(&buf, buf_data, sizeof(buf_data));
+	SZ_Init(&buf, buf_data, 32768);
 
 	MSG_WriteByte(&buf, svc_frame);
 	MSG_WriteLong(&buf, sv.framenum);

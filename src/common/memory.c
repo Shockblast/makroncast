@@ -106,3 +106,52 @@ void Mem_Analyze_f(void) {
 
 	Com_Printf("=====================================\n");
 }
+
+void Mem_Buffers_f(void)
+{
+	if (Cmd_Argc() > 1)
+	{
+		const char *name = Cmd_Argv(1);
+		if (!Q_stricmp(name, "static") || !Q_stricmp(name, "globals"))
+			Mem_DumpBuffers(globals_island);
+		else if (!Q_stricmp(name, "hunk"))
+			Mem_DumpBuffers(hunk_island);
+		else
+			Com_Printf("Unknown island: %s (use: static, hunk, or no arg for all)\n", name);
+	}
+	else
+	{
+		Mem_DumpAllBuffers();
+	}
+}
+
+void Mem_BufferFind_f(void)
+{
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("Usage: mem_buffer_find <name>\n");
+		return;
+	}
+
+	const char *name = Cmd_Argv(1);
+	mem_buffer_t found = NULL;
+
+	found = Mem_BufferFind(globals_island, name);
+	if (!found && hunk_island)
+		found = Mem_BufferFind(hunk_island, name);
+
+	if (found)
+	{
+		Com_Printf("Buffer '%s': data=%p size=%zu capacity=%zu tag=%d type=%s\n",
+			Mem_BufferName(found),
+			Mem_BufferData(found),
+			Mem_BufferSize(found),
+			Mem_BufferCapacity(found),
+			Mem_BufferTag(found),
+			Mem_BufferType(found) == BUF_STATIC ? "STATIC" : "DYNAMIC");
+	}
+	else
+	{
+		Com_Printf("Buffer '%s' not found.\n", name);
+	}
+}

@@ -76,7 +76,11 @@ CopyFile(char *src, char *dst)
 {
 	FILE *f1, *f2;
 	size_t l;
-	byte buffer[65536];
+	static mem_buffer_t copy_buf_handle = NULL;
+
+	if (!copy_buf_handle)
+		copy_buf_handle = Mem_BufferCreateDynamic("sv_copyfile", 65536, 0, TAG_TEMP);
+	byte *buffer = Mem_BufferData(copy_buf_handle);
 
 	Com_DPrintf("CopyFile (%s, %s)\n", src, dst);
 

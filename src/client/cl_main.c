@@ -731,6 +731,8 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		return;
 	}
 
+	Mem_IslandLock(globals_island);
+
 	if (renderframe) {
 		for (int i = 0; i < 3; i++) {
 			if (cl.viewangles[i] != cl.viewangles[i]) {
@@ -899,6 +901,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	}
 
 	Metrics_End();
+	Mem_IslandUnlock(globals_island);
 }
 	}
 }

@@ -134,6 +134,8 @@ void OS_Init(void)
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
+	Cmd_AddCommand("mem_buffers", Mem_Buffers_f);
+	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
 
 	Cmd_AddCommand("reboot", OS_Reboot);
 
