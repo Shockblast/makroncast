@@ -34,13 +34,13 @@ mem_island_t hunk_island    = NULL;
  *  Creates the three standard memory islands based on total physical RAM.
  *  Must be called after Mem_Init.
  *
- *  RAM distribution tiers:
+ *  RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
  *
- *   total_ram         static   managed  hunk     notes
- *   ---------------   -------  -------  -------   ------------------------
- *   <= 16 MB          1024 KB  3 MB     5 MB     DC stock (static fused)
- *   <= 32 MB          2 MB     6 MB     16 MB    DC mod 32 MB
- *   > 32 MB           4 MB     128 MB   256 MB   PC 512+
+ *   total_ram         globals   heap     hunk       notes
+ *   ---------------   -------   -------  -------    ------------------------
+ *   <= 16 MB          1088 KB   4 MB     resto      DC stock (static fused)
+ *   <= 32 MB          2 MB      6 MB     resto      DC mod 32 MB
+ *   > 32 MB           4 MB      12 MB    resto      PC (heap_size=0 = default)
  *
  *  Former GlobalPersist (512 KB) and SystemPool (512 KB on DC) are fused
  *  into a single StaticPool island (globals_island).

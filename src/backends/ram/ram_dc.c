@@ -253,7 +253,116 @@ const char *MEM_FormatSize(size_t bytes)
 	return mem_format_size(bytes);
 }
 
-void MEM_SetPrintFunc(void (*func)(const char *, ...))
+/* ---- Buffer API ---- */
+
+void *MEM_BufferCreate(mem_island_t island, const char *name, size_t size, int tag)
 {
-	(void)func;
+	return (void *)Mem_BufferCreate((ramcast_island_t)island, name, size, tag);
 }
+
+void *MEM_BufferCreateDynamic(const char *name, size_t initial_size, size_t max_size, int tag)
+{
+	return (void *)Mem_BufferCreateDynamic(name, initial_size, max_size, tag);
+}
+
+void *MEM_BufferData(void *buf)
+{
+	return Mem_BufferData((ramcast_buffer_t)buf);
+}
+
+const char *MEM_BufferName(void *buf)
+{
+	return Mem_BufferName((ramcast_buffer_t)buf);
+}
+
+size_t MEM_BufferSize(void *buf)
+{
+	return Mem_BufferSize((ramcast_buffer_t)buf);
+}
+
+size_t MEM_BufferCapacity(void *buf)
+{
+	return Mem_BufferCapacity((ramcast_buffer_t)buf);
+}
+
+int MEM_BufferTag(void *buf)
+{
+	return Mem_BufferTag((ramcast_buffer_t)buf);
+}
+
+int MEM_BufferType(void *buf)
+{
+	return (int)Mem_BufferType((ramcast_buffer_t)buf);
+}
+
+mem_island_t MEM_BufferIsland(void *buf)
+{
+	return (mem_island_t)Mem_BufferIsland((ramcast_buffer_t)buf);
+}
+
+void MEM_BufferLoad(void *buf, const void *data, size_t size)
+{
+	Mem_BufferLoad((ramcast_buffer_t)buf, data, size);
+}
+
+void MEM_BufferZero(void *buf)
+{
+	Mem_BufferZero((ramcast_buffer_t)buf);
+}
+
+void MEM_BufferFill(void *buf, uint8_t val)
+{
+	Mem_BufferFill((ramcast_buffer_t)buf, val);
+}
+
+int MEM_BufferResize(void *buf, size_t new_size)
+{
+	return Mem_BufferResize((ramcast_buffer_t)buf, new_size);
+}
+
+void MEM_BufferDestroy(void *buf)
+{
+	Mem_BufferDestroy((ramcast_buffer_t)buf);
+}
+
+void *MEM_BufferFind(mem_island_t island, const char *name)
+{
+	return (void *)Mem_BufferFind((ramcast_island_t)island, name);
+}
+
+void *MEM_BufferFirst(mem_island_t island)
+{
+	return (void *)Mem_BufferFirst((ramcast_island_t)island);
+}
+
+void *MEM_BufferNext(void *buf)
+{
+	return (void *)Mem_BufferNext((ramcast_buffer_t)buf);
+}
+
+int MEM_BufferCount(mem_island_t island)
+{
+	return Mem_BufferCount((ramcast_island_t)island);
+}
+
+void MEM_DumpBuffers(mem_island_t island)
+{
+	Mem_DumpBuffers((ramcast_island_t)island);
+}
+
+void MEM_DumpAllBuffers(void)
+{
+	Mem_DumpAllBuffers();
+}
+
+void MEM_IslandLock(mem_island_t island)
+{
+	Mem_IslandLock((ramcast_island_t)island);
+}
+
+void MEM_IslandUnlock(mem_island_t island)
+{
+	Mem_IslandUnlock((ramcast_island_t)island);
+}
+
+

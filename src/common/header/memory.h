@@ -74,8 +74,6 @@
 #define Mem_DumpMap                 MEM_DumpMap
 #define Mem_DumpTag                 MEM_DumpTag
 #define mem_format_size             MEM_FormatSize
-#define Mem_SetPrintFunc            MEM_SetPrintFunc
-
 /*
  * Memory Tags (Quake II Specific)
  * These are shifted to avoid collision with ramcast internal tags (0-1024).

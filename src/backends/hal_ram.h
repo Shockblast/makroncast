@@ -27,11 +27,20 @@ typedef struct {
 /* ── Opaque island handle ── */
 typedef void *mem_island_t;
 
+/* ── Opaque buffer handle ── */
+typedef void *mem_buffer_t;
+
 /* ── Island type ── */
 typedef enum {
 	ISL_STATIC    = 0,
 	ISL_TRANSIENT = 1
 } mem_type_t;
+
+/* ── Buffer type ── */
+typedef enum {
+	BUF_STATIC  = 0,
+	BUF_DYNAMIC = 1
+} mem_buf_type_t;
 
 /* ── Tag constants ── */
 #define RAM_TAG_NONE       0
@@ -158,6 +167,43 @@ void          MEM_Stats(void);
 void          MEM_DumpMap(void);
 void          MEM_DumpTag(int tag, size_t min_size);
 const char *  MEM_FormatSize(size_t bytes);
-void          MEM_SetPrintFunc(void (*func)(const char *, ...));
+
+/* ================================================================
+ *  BUFFER API (named, taggable buffers within islands)
+ * ================================================================ */
+
+/* Creation */
+mem_buffer_t MEM_BufferCreate(mem_island_t island, const char *name, size_t size, int tag);
+mem_buffer_t MEM_BufferCreateDynamic(const char *name, size_t initial_size, size_t max_size, int tag);
+
+/* Accessors */
+void            *MEM_BufferData(mem_buffer_t buf);
+const char      *MEM_BufferName(mem_buffer_t buf);
+size_t           MEM_BufferSize(mem_buffer_t buf);
+size_t           MEM_BufferCapacity(mem_buffer_t buf);
+int              MEM_BufferTag(mem_buffer_t buf);
+mem_buf_type_t   MEM_BufferType(mem_buffer_t buf);
+mem_island_t     MEM_BufferIsland(mem_buffer_t buf);
+
+/* Operations */
+void  MEM_BufferLoad(mem_buffer_t buf, const void *data, size_t size);
+void  MEM_BufferZero(mem_buffer_t buf);
+void  MEM_BufferFill(mem_buffer_t buf, uint8_t val);
+int   MEM_BufferResize(mem_buffer_t buf, size_t new_size);
+void  MEM_BufferDestroy(mem_buffer_t buf);
+
+/* Navigation */
+mem_buffer_t MEM_BufferFind(mem_island_t island, const char *name);
+mem_buffer_t MEM_BufferFirst(mem_island_t island);
+mem_buffer_t MEM_BufferNext(mem_buffer_t buf);
+int          MEM_BufferCount(mem_island_t island);
+
+/* Dump */
+void MEM_DumpBuffers(mem_island_t island);
+void MEM_DumpAllBuffers(void);
+
+/* Island Lock */
+void MEM_IslandLock(mem_island_t island);
+void MEM_IslandUnlock(mem_island_t island);
 
 #endif /* BRIDGE_RAM_H */

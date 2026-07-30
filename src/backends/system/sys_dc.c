@@ -131,8 +131,6 @@ void OS_Init(void)
 	// Configure SH-4 FPU for Quake 2
 	CPU_SetupFPU();
 	
-	// Redirect ramcast logs to Com_Printf and add command
-	MEM_SetPrintFunc((void (*)(const char *, ...))Com_Printf);
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
