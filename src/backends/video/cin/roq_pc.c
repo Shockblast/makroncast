@@ -140,10 +140,10 @@ static int unpack_vq(byte *buf, int size, int mx, int my) {
 							unsigned short *p = this_f + sb_off;
 							for (int i = 0; i < 4; i++) {
 								unsigned short *v = cb2x2[buf[idx++]];
-								p[(i/2)*roq_stride + (i%2)*2 + 0] = v[0];
-								p[(i/2)*roq_stride + (i%2)*2 + 1] = v[1];
-								p[(i/2)*roq_stride + (i%2)*2 + roq_stride+0] = v[2];
-								p[(i/2)*roq_stride + (i%2)*2 + roq_stride+1] = v[3];
+								p[(i/2)*2*roq_stride + (i%2)*2 + 0] = v[0];
+								p[(i/2)*2*roq_stride + (i%2)*2 + 1] = v[1];
+								p[(i/2)*2*roq_stride + (i%2)*2 + roq_stride+0] = v[2];
+								p[(i/2)*2*roq_stride + (i%2)*2 + roq_stride+1] = v[3];
 							}
 							break;
 						}
