@@ -401,8 +401,6 @@ SV_Frame(int usec)
 		return;
 	}
 
-	Mem_IslandLock(globals_island);
-
 	svs.realtime += usec / 1000;
 
 	/* keep the random time dependent */
@@ -470,7 +468,6 @@ SV_Frame(int usec)
 	SV_PrepWorldFrame();
 
 	Metrics_End();
-	Mem_IslandUnlock(globals_island);
 }
 
 /*
