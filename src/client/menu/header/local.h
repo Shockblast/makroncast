@@ -287,8 +287,6 @@ typedef struct {
 	} spacing;
 
 	char cursorText[16];
-	qboolean needs_capture;
-	qboolean needs_cleanup;
 } uiStatic_t;
 
 extern uiStatic_t uis;

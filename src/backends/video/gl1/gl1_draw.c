@@ -326,8 +326,12 @@ R_DrawFill(int x, int y, int w, int h, int c)
 void
 R_DrawFadeScreen(void)
 {
-	R_ApplyGLBuffer();	// draw what needs to be hidden
+	R_ApplyGLBuffer();
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_ALPHA_TEST);
+	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDisable(GL_TEXTURE_2D);
 	glColor4f(0, 0, 0, 0.8);
 
@@ -346,8 +350,61 @@ R_DrawFadeScreen(void)
 	glDisableClientState( GL_VERTEX_ARRAY );
 
 	glColor4f(1, 1, 1, 1);
+	glDepthMask(GL_TRUE);
 	glEnable(GL_TEXTURE_2D);
 	glDisable(GL_BLEND);
+}
+
+void
+R_DrawDitherScreen(void)
+{
+	static GLuint dither_tex = 0;
+	static qboolean dither_init = false;
+
+	R_ApplyGLBuffer();
+
+	if (!dither_init)
+	{
+		byte pattern[4 * 4];
+
+		for (int i = 0; i < 16; i++)
+		{
+			pattern[i] = ((i + i / 4) % 2 == 0) ? 255 : 0;
+		}
+
+		glGenTextures(1, &dither_tex);
+		glBindTexture(GL_TEXTURE_2D, dither_tex);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 4, 4, 0,
+				GL_LUMINANCE, GL_UNSIGNED_BYTE, pattern);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		dither_init = true;
+	}
+	else
+	{
+		glBindTexture(GL_TEXTURE_2D, dither_tex);
+	}
+
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_ALPHA_TEST);
+	glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+
+	float tc_w = (float)viddef.width / 4.0f;
+	float tc_h = (float)viddef.height / 4.0f;
+
+	glBegin(GL_QUADS);
+	glTexCoord2f(0, 0); glVertex2f(0, 0);
+	glTexCoord2f(tc_w, 0); glVertex2f(viddef.width, 0);
+	glTexCoord2f(tc_w, tc_h); glVertex2f(viddef.width, viddef.height);
+	glTexCoord2f(0, tc_h); glVertex2f(0, viddef.height);
+	glEnd();
+
+	glDisable(GL_BLEND);
+	glDepthMask(GL_TRUE);
 }
 
 extern qboolean r_skip_upscaler_this_frame;
@@ -521,124 +578,4 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	glEnable(GL_DEPTH_TEST);
 }
 
-/*
-==============================================================================
-
-MAKRONCAST: BACKBUFFER CAPTURE AND RETRO EFFECTS
-
-==============================================================================
-*/
-
-qboolean capture_tex_init = false;
-
-static void R_InitCaptureTexture(void)
-{
-	if (capture_tex_init) return;
-
-	R_Bind(999998);
-
-	// Create a temporary black buffer to initialize the texture
-	byte *black = (byte *)Z_TagMalloc(1024 * 1024 * 3, TAG_RENDERER);
-	if (black) {
-		Mem_Zero(black, 1024 * 1024 * 3);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, black);
-		Z_Free(black);
-	} else {
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1024, 1024, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-	}
-	
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	capture_tex_init = true;
-}
-
-void R_CaptureBackground(void)
-{
-	extern void glActiveTexture(GLenum texture);
-	extern void glClientActiveTexture(GLenum texture);
-	glActiveTexture(GL_TEXTURE0);
-	glClientActiveTexture(GL_TEXTURE0);
-
-	R_InitCaptureTexture(); // Ensure the texture is fully initialized before glCopyTexSubImage2D!
-	R_Bind(999998);
-	
-	if (viddef.width > 0 && viddef.height > 0)
-		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, viddef.width, viddef.height);
-}
-
-void R_CaptureBackground_Cleanup(void)
-{
-	capture_tex_init = false;
-	extern qboolean dither_init;
-	dither_init = false;
-}
-
-static uint32_t dither_texnum = 0;
-qboolean dither_init = false;
-
-static void CreateDitherTexture(void)
-{
-	if (dither_init) return;
-
-	dither_texnum = 999997;
-	R_Bind(dither_texnum);
-
-	byte data[4*4];
-	for(int i=0; i<16; i++) data[i] = ( (i+i/4)%2 == 0 ) ? 255 : 200;
-
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 4, 4, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, data);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	dither_init = true;
-}
-
-void R_DrawLiveDitherOverlay(void)
-{
-	CreateDitherTexture();
-	R_Bind(dither_texnum);
-	glDisable(GL_DEPTH_TEST); // must ignore depth: weapon geometry leaves values in depth buffer
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_ZERO, GL_SRC_COLOR); 
-
-	float tc_w = (float)viddef.width / 4.0f;
-	float tc_h = (float)viddef.height / 4.0f;
-
-	glBegin(GL_QUADS);
-	glTexCoord2f(0, 0); glVertex2f(0, 0);
-	glTexCoord2f(tc_w, 0); glVertex2f(viddef.width, 0);
-	glTexCoord2f(tc_w, tc_h); glVertex2f(viddef.width, viddef.height);
-	glTexCoord2f(0, tc_h); glVertex2f(0, viddef.height);
-	glEnd();
-
-	glDisable(GL_BLEND);
-}
-
-void R_DrawCapturedBackground(float alpha, qboolean dither)
-{
-	R_ApplyGLBuffer();
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_BLEND);
-	glDisable(GL_ALPHA_TEST);
-	
-	R_InitCaptureTexture(); // Ensure the texture is fully initialized before drawing!
-	R_Bind(999998);
-
-	glColor4f(alpha, alpha, alpha, 1.0f);
-	
-	float su = (float)viddef.width / 1024.0f;
-	float sv = (float)viddef.height / 1024.0f;
-
-	glBegin(GL_QUADS);
-	glTexCoord2f(0, sv); glVertex2f(0, 0);
-	glTexCoord2f(su, sv); glVertex2f(viddef.width, 0);
-	glTexCoord2f(su, 0); glVertex2f(viddef.width, viddef.height);
-	glTexCoord2f(0, 0); glVertex2f(0, viddef.height);
-	glEnd();
-
-	if (dither) R_DrawLiveDitherOverlay();
-
-	glColor4f(1, 1, 1, 1);
-	glEnable(GL_DEPTH_TEST);
-}
+extern qboolean r_skip_upscaler_this_frame;

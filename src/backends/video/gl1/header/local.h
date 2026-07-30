@@ -413,6 +413,7 @@ extern void R_DrawCharScaled(int x, int y, int num, float scale);
 extern void R_DrawTileClear(int x, int y, int w, int h, const char *pic);
 extern void R_DrawFill(int x, int y, int w, int h, int c);
 extern void R_DrawFadeScreen(void);
+extern void R_DrawDitherScreen(void);
 extern void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
 extern void R_DrawResetCinematicTrackers(void);
 

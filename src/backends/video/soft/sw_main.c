@@ -2097,7 +2097,6 @@ R_ShutdownContext(void)
 	}
 #endif
 
-	R_CaptureBackground_Cleanup();
 }
 
 /*

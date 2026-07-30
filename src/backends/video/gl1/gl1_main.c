@@ -1513,9 +1513,6 @@ R_Shutdown(void)
 	R_ShutdownRendererImages(); /* GL implementation */
 	R_ShutdownImages();         /* Unified manager */
 
-	extern void R_CaptureBackground_Cleanup(void);
-	R_CaptureBackground_Cleanup();
-
 	/* report peak gl_buf usage */
 	//R_ReportGLBufferUsage();
 	R_FreeGLBuffer();
@@ -1854,6 +1851,7 @@ R_EndWorldRenderpass( void )
 	 * drawn afterwards (SCR_DrawStats, SCR_DrawLayout, SCR_DrawConsole)
 	 * get projected into world space and appear at map origin (0,0,0).
 	 */
+	R_ApplyGLBuffer();
 	R_SetGL2D();
 	return true;
 }

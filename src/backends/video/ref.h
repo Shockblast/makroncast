@@ -142,6 +142,7 @@ void     R_DrawCharScaled(int x, int y, int num, float scale);
 void     R_DrawTileClear(int x, int y, int w, int h, const char *name);
 void     R_DrawFill(int x, int y, int w, int h, int c);
 void     R_DrawFadeScreen(void);
+void     R_DrawDitherScreen(void);
 void     R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
 
 /* Frame Management */
@@ -150,11 +151,6 @@ void     R_BeginFrame(float camera_separation);
 qboolean R_EndWorldRenderpass(void);
 void     R_EndFrame(void);
 
-/* Makroncast Extensions */
-void     R_DrawCapturedBackground(float alpha, qboolean blur);
-void     R_DrawLiveDitherOverlay(void);
-void     R_CaptureBackground(void);
-void     R_CaptureBackground_Cleanup(void);
 void     R_DrawFreeCinematicBuffer(void);
 
 /* Drawable Size */
@@ -172,11 +168,8 @@ void Draw_CharScaled(int x, int y, int num, float scale);
 void Draw_TileClear(int x, int y, int w, int h, const char *name);
 void Draw_Fill(int x, int y, int w, int h, int c);
 void Draw_FadeScreen(void);
+void Draw_DitherScreen(void);
 void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits);
 void Draw_NumScaled(int x, int y, int value, int width, float scale);
-void Draw_CapturedBackground(float alpha, qboolean blur);
-void Draw_LiveDitherOverlay(void);
-void CaptureBackground(void);
-void CaptureBackground_Cleanup(void);
 
 #endif

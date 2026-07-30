@@ -70,6 +70,11 @@ void Draw_FadeScreen(void)
 	R_DrawFadeScreen();
 }
 
+void Draw_DitherScreen(void)
+{
+	R_DrawDitherScreen();
+}
+
 void Draw_StretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
 	R_DrawStretchRaw(x, y, w, h, cols, rows, data, bits);
@@ -86,26 +91,6 @@ void Draw_NumScaled(int x, int y, int value, int width, float scale)
 	snprintf(format, sizeof(format), "%%%di", width);
 	snprintf(str, sizeof(str), format, value);
 	DrawStringScaled(x, y, str, scale);
-}
-
-void Draw_CapturedBackground(float alpha, qboolean blur)
-{
-	R_DrawCapturedBackground(alpha, blur);
-}
-
-void Draw_LiveDitherOverlay(void)
-{
-	R_DrawLiveDitherOverlay();
-}
-
-void CaptureBackground(void)
-{
-	R_CaptureBackground();
-}
-
-void CaptureBackground_Cleanup(void)
-{
-	R_CaptureBackground_Cleanup();
 }
 
 /*

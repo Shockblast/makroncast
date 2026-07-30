@@ -612,11 +612,7 @@ void	R_DrawCharScaled (int x, int y, int c, float scale);
 void	R_DrawTileClear (int x, int y, int w, int h, const char *name);
 void	R_DrawFill (int x, int y, int w, int h, int c);
 void	R_DrawFadeScreen (void);
-
-void R_CaptureBackground(void);
-void R_CaptureBackground_Cleanup(void);
-void R_DrawCapturedBackground(float level, qboolean dither);
-void R_DrawLiveDitherOverlay(void);
+void	R_DrawDitherScreen (void);
 
 void	R_InitLUTs(void);
 void	R_FreeLUTs(void);

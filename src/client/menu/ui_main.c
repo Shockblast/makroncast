@@ -21,7 +21,6 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 	
 	// If opening first menu, switch key dest
 	if (menu_depth == 0) {
-		uis.needs_capture = true;
 		cls.key_dest = key_menu;
 
 		// Pause if single player
@@ -65,9 +64,6 @@ void UI_PopMenu(void) {
 	
 	if (menu_depth == 0) {
 		cls.key_dest = key_game;
-		
-		// Request cleanup from the renderer flow
-		uis.needs_cleanup = true;
 
 		// Unpause
 		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
@@ -416,23 +412,16 @@ void UI_DrawBackground(void) {
 	char *bg = menu->bgName ? menu->bgName : uis.fallbackBgName;
 
 	if (!bg || !strcmp(bg, "black")) {
-		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
+		if (!bg)
+			R_DrawFadeScreen();
+		else
+			R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 		return;
 	}
 
-	if (!strcmp(bg, "checkerboard")) {
-		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
-		qboolean is_multiplayer = (maxclients && maxclients->value > 1);
-
-		if (!is_multiplayer) {
-			if (cls.state != ca_active) {
-				R_DrawFill(0, 0, viddef.width, viddef.height, 0);
-			}
-			return;
-		} else {
-			R_DrawLiveDitherOverlay();
-			return;
-		}
+	if (!strcmp(bg, "dither")) {
+		R_DrawDitherScreen();
+		return;
 	}
 
 	if (bg[0] == '#') {
@@ -802,12 +791,6 @@ void VID_MenuInit(void) {
 	// Ideally redundant now, but harmless and safe.
 	// UI_Init();
 
-	if (menu_depth > 0) {
-		uis.needs_capture = true;
-	}
-
-	// If the menu is currently active (e.g. we are in the Video menu),
-	// ensure the key destination is set to menu so input works immediately.
 	if (menu_depth > 0 && menu_stack[menu_depth - 1]) {
 		cls.key_dest = key_menu;
 	}
