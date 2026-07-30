@@ -388,7 +388,10 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 		{
 			for (i = 0; i < total; i++)
 			{
-				image_scaled[i] = d_16to8table[src[i]];
+				unsigned short p = src[i];
+
+				p = ((p & 0xF800) >> 11) | (p & 0x07E0) | ((p & 0x001F) << 11);
+				image_scaled[i] = d_16to8table[p];
 			}
 		}
 		else if (d_32768to8table)
