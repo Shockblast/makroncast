@@ -108,7 +108,7 @@ berserk_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &berserk_move_stand;
+	MI(self)->currentmove = &berserk_move_stand;
 }
 
 static mframe_t berserk_frames_stand_fidget[] = {
@@ -155,7 +155,7 @@ berserk_fidget(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		return;
 	}
@@ -165,7 +165,7 @@ berserk_fidget(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &berserk_move_stand_fidget;
+	MI(self)->currentmove = &berserk_move_stand_fidget;
 	gi.sound(self, CHAN_WEAPON, sound_idle, 1, ATTN_IDLE, 0);
 }
 
@@ -200,7 +200,7 @@ berserk_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &berserk_move_walk;
+	MI(self)->currentmove = &berserk_move_walk;
 }
 
 static mframe_t berserk_frames_run1[] = {
@@ -228,13 +228,13 @@ berserk_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &berserk_move_stand;
+		MI(self)->currentmove = &berserk_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &berserk_move_run1;
+		MI(self)->currentmove = &berserk_move_run1;
 	}
 }
 
@@ -360,11 +360,11 @@ berserk_melee(edict_t *self)
 
 	if ((randk() % 2) == 0)
 	{
-		self->monsterinfo.currentmove = &berserk_move_attack_spike;
+		MI(self)->currentmove = &berserk_move_attack_spike;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &berserk_move_attack_club;
+		MI(self)->currentmove = &berserk_move_attack_club;
 	}
 }
 
@@ -442,11 +442,11 @@ berserk_pain(edict_t *self, edict_t *other /* unused */,
 
 	if ((damage < 20) || (random() < 0.5))
 	{
-		self->monsterinfo.currentmove = &berserk_move_pain1;
+		MI(self)->currentmove = &berserk_move_pain1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &berserk_move_pain2;
+		MI(self)->currentmove = &berserk_move_pain2;
 	}
 }
 
@@ -552,11 +552,11 @@ berserk_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 
 	if (damage >= 50)
 	{
-		self->monsterinfo.currentmove = &berserk_move_death1;
+		MI(self)->currentmove = &berserk_move_death1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &berserk_move_death2;
+		MI(self)->currentmove = &berserk_move_death2;
 	}
 }
 
@@ -571,6 +571,8 @@ SP_monster_berserk(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -603,17 +605,17 @@ SP_monster_berserk(edict_t *self)
 	self->pain = berserk_pain;
 	self->die = berserk_die;
 
-	self->monsterinfo.stand = berserk_stand;
-	self->monsterinfo.walk = berserk_walk;
-	self->monsterinfo.run = berserk_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = NULL;
-	self->monsterinfo.melee = berserk_melee;
-	self->monsterinfo.sight = berserk_sight;
-	self->monsterinfo.search = berserk_search;
+	MI(self)->stand = berserk_stand;
+	MI(self)->walk = berserk_walk;
+	MI(self)->run = berserk_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = NULL;
+	MI(self)->melee = berserk_melee;
+	MI(self)->sight = berserk_sight;
+	MI(self)->search = berserk_search;
 
-	self->monsterinfo.currentmove = &berserk_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &berserk_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	gi.linkentity(self);
 

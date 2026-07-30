@@ -144,7 +144,7 @@ tank_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &tank_move_stand;
+	MI(self)->currentmove = &tank_move_stand;
 }
 
 void tank_walk(edict_t *self);
@@ -215,7 +215,7 @@ tank_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &tank_move_walk;
+	MI(self)->currentmove = &tank_move_walk;
 }
 
 void tank_run(edict_t *self);
@@ -288,27 +288,27 @@ tank_run(edict_t *self)
 
 	if (self->enemy && self->enemy->client)
 	{
-		self->monsterinfo.aiflags |= AI_BRUTAL;
+		MI(self)->aiflags |= AI_BRUTAL;
 	}
 	else
 	{
-		self->monsterinfo.aiflags &= ~AI_BRUTAL;
+		MI(self)->aiflags &= ~AI_BRUTAL;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &tank_move_stand;
+		MI(self)->currentmove = &tank_move_stand;
 		return;
 	}
 
-	if ((self->monsterinfo.currentmove == &tank_move_walk) ||
-		(self->monsterinfo.currentmove == &tank_move_start_run))
+	if ((MI(self)->currentmove == &tank_move_walk) ||
+		(MI(self)->currentmove == &tank_move_start_run))
 	{
-		self->monsterinfo.currentmove = &tank_move_run;
+		MI(self)->currentmove = &tank_move_run;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &tank_move_start_run;
+		MI(self)->currentmove = &tank_move_start_run;
 	}
 }
 
@@ -428,15 +428,15 @@ tank_pain(edict_t *self, edict_t *other /* other */,
 
 	if (damage <= 30)
 	{
-		self->monsterinfo.currentmove = &tank_move_pain1;
+		MI(self)->currentmove = &tank_move_pain1;
 	}
 	else if (damage <= 60)
 	{
-		self->monsterinfo.currentmove = &tank_move_pain2;
+		MI(self)->currentmove = &tank_move_pain2;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &tank_move_pain3;
+		MI(self)->currentmove = &tank_move_pain3;
 	}
 }
 
@@ -651,14 +651,14 @@ tank_reattack_blaster(edict_t *self)
 			{
 				if (random() <= 0.6)
 				{
-					self->monsterinfo.currentmove = &tank_move_reattack_blast;
+					MI(self)->currentmove = &tank_move_reattack_blast;
 					return;
 				}
 			}
 		}
 	}
 
-	self->monsterinfo.currentmove = &tank_move_attack_post_blast;
+	MI(self)->currentmove = &tank_move_attack_post_blast;
 }
 
 void
@@ -869,7 +869,7 @@ tank_refire_rocket(edict_t *self)
 			{
 				if (random() <= 0.4)
 				{
-					self->monsterinfo.currentmove =
+					MI(self)->currentmove =
 						&tank_move_attack_fire_rocket;
 					return;
 				}
@@ -877,7 +877,7 @@ tank_refire_rocket(edict_t *self)
 		}
 	}
 
-	self->monsterinfo.currentmove = &tank_move_attack_post_rocket;
+	MI(self)->currentmove = &tank_move_attack_post_rocket;
 }
 
 void
@@ -888,7 +888,7 @@ tank_doattack_rocket(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &tank_move_attack_fire_rocket;
+	MI(self)->currentmove = &tank_move_attack_fire_rocket;
 }
 
 void
@@ -905,8 +905,8 @@ tank_attack(edict_t *self)
 
 	if (self->enemy->health < 0)
 	{
-		self->monsterinfo.currentmove = &tank_move_attack_strike;
-		self->monsterinfo.aiflags &= ~AI_BRUTAL;
+		MI(self)->currentmove = &tank_move_attack_strike;
+		MI(self)->aiflags &= ~AI_BRUTAL;
 		return;
 	}
 
@@ -919,38 +919,38 @@ tank_attack(edict_t *self)
 	{
 		if (r < 0.4)
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_chain;
+			MI(self)->currentmove = &tank_move_attack_chain;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_blast;
+			MI(self)->currentmove = &tank_move_attack_blast;
 		}
 	}
 	else if (range <= 250)
 	{
 		if (r < 0.5)
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_chain;
+			MI(self)->currentmove = &tank_move_attack_chain;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_blast;
+			MI(self)->currentmove = &tank_move_attack_blast;
 		}
 	}
 	else
 	{
 		if (r < 0.33)
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_chain;
+			MI(self)->currentmove = &tank_move_attack_chain;
 		}
 		else if (r < 0.66)
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_pre_rocket;
+			MI(self)->currentmove = &tank_move_attack_pre_rocket;
 			self->pain_debounce_time = level.time + 5.0;    /* no pain for a while */
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &tank_move_attack_blast;
+			MI(self)->currentmove = &tank_move_attack_blast;
 		}
 	}
 }
@@ -1058,7 +1058,7 @@ tank_die(edict_t *self, edict_t *inflictor /* unused */,
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
-	self->monsterinfo.currentmove = &tank_move_death;
+	MI(self)->currentmove = &tank_move_death;
 }
 
 /*
@@ -1074,6 +1074,8 @@ SP_monster_tank(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -1118,19 +1120,19 @@ SP_monster_tank(edict_t *self)
 
 	self->pain = tank_pain;
 	self->die = tank_die;
-	self->monsterinfo.stand = tank_stand;
-	self->monsterinfo.walk = tank_walk;
-	self->monsterinfo.run = tank_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = tank_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = tank_sight;
-	self->monsterinfo.idle = tank_idle;
+	MI(self)->stand = tank_stand;
+	MI(self)->walk = tank_walk;
+	MI(self)->run = tank_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = tank_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = tank_sight;
+	MI(self)->idle = tank_idle;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &tank_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &tank_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 

@@ -198,7 +198,7 @@ jorg_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &jorg_move_stand;
+	MI(self)->currentmove = &jorg_move_stand;
 }
 
 static mframe_t jorg_frames_run[] = {
@@ -292,7 +292,7 @@ jorg_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &jorg_move_walk;
+	MI(self)->currentmove = &jorg_move_walk;
 }
 
 void
@@ -303,13 +303,13 @@ jorg_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &jorg_move_stand;
+		MI(self)->currentmove = &jorg_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &jorg_move_run;
+		MI(self)->currentmove = &jorg_move_run;
 	}
 }
 
@@ -525,18 +525,18 @@ jorg_reattack1(edict_t *self)
 	{
 		if (random() < 0.9)
 		{
-			self->monsterinfo.currentmove = &jorg_move_attack1;
+			MI(self)->currentmove = &jorg_move_attack1;
 		}
 		else
 		{
 			self->s.sound = 0;
-			self->monsterinfo.currentmove = &jorg_move_end_attack1;
+			MI(self)->currentmove = &jorg_move_end_attack1;
 		}
 	}
 	else
 	{
 		self->s.sound = 0;
-		self->monsterinfo.currentmove = &jorg_move_end_attack1;
+		MI(self)->currentmove = &jorg_move_end_attack1;
 	}
 }
 
@@ -548,7 +548,7 @@ jorg_attack1(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &jorg_move_attack1;
+	MI(self)->currentmove = &jorg_move_attack1;
 }
 
 void
@@ -618,19 +618,19 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 	if (damage <= 50)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &jorg_move_pain1;
+		MI(self)->currentmove = &jorg_move_pain1;
 	}
 	else if (damage <= 100)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &jorg_move_pain2;
+		MI(self)->currentmove = &jorg_move_pain2;
 	}
 	else
 	{
 		if (random() <= 0.3)
 		{
 			gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
-			self->monsterinfo.currentmove = &jorg_move_pain3;
+			MI(self)->currentmove = &jorg_move_pain3;
 		}
 	}
 }
@@ -734,12 +734,12 @@ jorg_attack(edict_t *self)
 	{
 		gi.sound(self, CHAN_VOICE, sound_attack1, 1, ATTN_NORM, 0);
 		self->s.sound = gi.soundindex("boss3/w_loop.wav");
-		self->monsterinfo.currentmove = &jorg_move_start_attack1;
+		MI(self)->currentmove = &jorg_move_start_attack1;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_attack2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &jorg_move_attack2;
+		MI(self)->currentmove = &jorg_move_attack2;
 	}
 }
 
@@ -763,7 +763,7 @@ jorg_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* un
 	self->takedamage = DAMAGE_NO;
 	self->s.sound = 0;
 	self->count = 0;
-	self->monsterinfo.currentmove = &jorg_move_death;
+	MI(self)->currentmove = &jorg_move_death;
 }
 
 qboolean
@@ -809,25 +809,25 @@ Jorg_CheckAttack(edict_t *self)
 	/* melee attack */
 	if (enemy_range == RANGE_MELEE)
 	{
-		if (self->monsterinfo.melee)
+		if (MI(self)->melee)
 		{
-			self->monsterinfo.attack_state = AS_MELEE;
+			MI(self)->attack_state = AS_MELEE;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_MISSILE;
+			MI(self)->attack_state = AS_MISSILE;
 		}
 
 		return true;
 	}
 
 	/* missile attack */
-	if (!self->monsterinfo.attack)
+	if (!MI(self)->attack)
 	{
 		return false;
 	}
 
-	if (level.time < self->monsterinfo.attack_finished)
+	if (level.time < MI(self)->attack_finished)
 	{
 		return false;
 	}
@@ -837,7 +837,7 @@ Jorg_CheckAttack(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		chance = 0.4;
 	}
@@ -856,8 +856,8 @@ Jorg_CheckAttack(edict_t *self)
 
 	if (random() < chance)
 	{
-		self->monsterinfo.attack_state = AS_MISSILE;
-		self->monsterinfo.attack_finished = level.time + 2 * random();
+		MI(self)->attack_state = AS_MISSILE;
+		MI(self)->attack_finished = level.time + 2 * random();
 		return true;
 	}
 
@@ -865,11 +865,11 @@ Jorg_CheckAttack(edict_t *self)
 	{
 		if (random() < 0.3)
 		{
-			self->monsterinfo.attack_state = AS_SLIDING;
+			MI(self)->attack_state = AS_SLIDING;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 
@@ -889,6 +889,8 @@ SP_monster_jorg(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -925,19 +927,19 @@ SP_monster_jorg(edict_t *self)
 
 	self->pain = jorg_pain;
 	self->die = jorg_die;
-	self->monsterinfo.stand = jorg_stand;
-	self->monsterinfo.walk = jorg_walk;
-	self->monsterinfo.run = jorg_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = jorg_attack;
-	self->monsterinfo.search = jorg_search;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = NULL;
-	self->monsterinfo.checkattack = Jorg_CheckAttack;
+	MI(self)->stand = jorg_stand;
+	MI(self)->walk = jorg_walk;
+	MI(self)->run = jorg_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = jorg_attack;
+	MI(self)->search = jorg_search;
+	MI(self)->melee = NULL;
+	MI(self)->sight = NULL;
+	MI(self)->checkattack = Jorg_CheckAttack;
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &jorg_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &jorg_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

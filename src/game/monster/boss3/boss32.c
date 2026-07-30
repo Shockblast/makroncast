@@ -155,7 +155,7 @@ makron_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &makron_move_stand;
+	MI(self)->currentmove = &makron_move_stand;
 }
 
 static mframe_t makron_frames_run[] = {
@@ -274,7 +274,7 @@ makron_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &makron_move_walk;
+	MI(self)->currentmove = &makron_move_walk;
 }
 
 void
@@ -285,13 +285,13 @@ makron_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &makron_move_stand;
+		MI(self)->currentmove = &makron_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &makron_move_run;
+		MI(self)->currentmove = &makron_move_run;
 	}
 }
 
@@ -755,12 +755,12 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 	if (damage <= 40)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain4, 1, ATTN_NONE, 0);
-		self->monsterinfo.currentmove = &makron_move_pain4;
+		MI(self)->currentmove = &makron_move_pain4;
 	}
 	else if (damage <= 110)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain5, 1, ATTN_NONE, 0);
-		self->monsterinfo.currentmove = &makron_move_pain5;
+		MI(self)->currentmove = &makron_move_pain5;
 	}
 	else
 	{
@@ -769,7 +769,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 			if (random() <= 0.45)
 			{
 				gi.sound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
-				self->monsterinfo.currentmove = &makron_move_pain6;
+				MI(self)->currentmove = &makron_move_pain6;
 			}
 		}
 		else
@@ -777,7 +777,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 			if (random() <= 0.35)
 			{
 				gi.sound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
-				self->monsterinfo.currentmove = &makron_move_pain6;
+				MI(self)->currentmove = &makron_move_pain6;
 			}
 		}
 	}
@@ -802,15 +802,15 @@ makron_attack(edict_t *self)
 
 	if (r <= 0.3)
 	{
-		self->monsterinfo.currentmove = &makron_move_attack3;
+		MI(self)->currentmove = &makron_move_attack3;
 	}
 	else if (r <= 0.6)
 	{
-		self->monsterinfo.currentmove = &makron_move_attack4;
+		MI(self)->currentmove = &makron_move_attack4;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &makron_move_attack5;
+		MI(self)->currentmove = &makron_move_attack5;
 	}
 }
 
@@ -991,7 +991,7 @@ makron_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* 
 	self->maxs[2] = 64;
 	gi.linkentity (self);
 
-	self->monsterinfo.currentmove = &makron_move_death2;
+	MI(self)->currentmove = &makron_move_death2;
 }
 
 qboolean
@@ -1037,25 +1037,25 @@ Makron_CheckAttack(edict_t *self)
 	/* melee attack */
 	if (enemy_range == RANGE_MELEE)
 	{
-		if (self->monsterinfo.melee)
+		if (MI(self)->melee)
 		{
-			self->monsterinfo.attack_state = AS_MELEE;
+			MI(self)->attack_state = AS_MELEE;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_MISSILE;
+			MI(self)->attack_state = AS_MISSILE;
 		}
 
 		return true;
 	}
 
 	/* missile attack */
-	if (!self->monsterinfo.attack)
+	if (!MI(self)->attack)
 	{
 		return false;
 	}
 
-	if (level.time < self->monsterinfo.attack_finished)
+	if (level.time < MI(self)->attack_finished)
 	{
 		return false;
 	}
@@ -1065,7 +1065,7 @@ Makron_CheckAttack(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		chance = 0.4;
 	}
@@ -1084,8 +1084,8 @@ Makron_CheckAttack(edict_t *self)
 
 	if (random() < chance)
 	{
-		self->monsterinfo.attack_state = AS_MISSILE;
-		self->monsterinfo.attack_finished = level.time + 2 * random();
+		MI(self)->attack_state = AS_MISSILE;
+		MI(self)->attack_finished = level.time + 2 * random();
 		return true;
 	}
 
@@ -1093,11 +1093,11 @@ Makron_CheckAttack(edict_t *self)
 	{
 		if (random() < 0.3)
 		{
-			self->monsterinfo.attack_state = AS_SLIDING;
+			MI(self)->attack_state = AS_SLIDING;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 
@@ -1136,6 +1136,8 @@ SP_monster_makron(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -1156,19 +1158,19 @@ SP_monster_makron(edict_t *self)
 
 	self->pain = makron_pain;
 	self->die = makron_die;
-	self->monsterinfo.stand = makron_stand;
-	self->monsterinfo.walk = makron_walk;
-	self->monsterinfo.run = makron_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = makron_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = NULL;
-	self->monsterinfo.checkattack = Makron_CheckAttack;
+	MI(self)->stand = makron_stand;
+	MI(self)->walk = makron_walk;
+	MI(self)->run = makron_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = makron_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = NULL;
+	MI(self)->checkattack = Makron_CheckAttack;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &makron_move_sight;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &makron_move_sight;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }
@@ -1220,7 +1222,7 @@ MakronSpawn(edict_t *self)
 	if (enemy)
 	{
 		FoundTarget(self);
-		VectorCopy(self->pos1, self->monsterinfo.last_sighting);
+		VectorCopy(self->pos1, MI(self)->last_sighting);
 	}
 
 	if (enemy && visible(self, enemy))
@@ -1244,7 +1246,7 @@ MakronSpawn(edict_t *self)
 
 	self->pain_debounce_time = level.time + 1;
 
-	self->monsterinfo.currentmove = &makron_move_sight;
+	MI(self)->currentmove = &makron_move_sight;
 }
 
 /*
@@ -1267,7 +1269,7 @@ MakronToss(edict_t *self)
 	ent->target = self->target;
 	VectorCopy(self->s.origin, ent->s.origin);
 	VectorCopy(self->s.angles, ent->s.angles);
-	VectorCopy(self->monsterinfo.last_sighting, ent->pos1);
+	VectorCopy(MI(self)->last_sighting, ent->pos1);
 
 	ent->enemy = self->enemy;
 	ent->oldenemy = self->oldenemy;

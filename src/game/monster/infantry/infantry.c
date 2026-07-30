@@ -110,7 +110,7 @@ infantry_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &infantry_move_stand;
+	MI(self)->currentmove = &infantry_move_stand;
 }
 
 static mframe_t infantry_frames_fidget[] = {
@@ -181,7 +181,7 @@ infantry_fidget(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &infantry_move_fidget;
+	MI(self)->currentmove = &infantry_move_fidget;
 	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
@@ -227,7 +227,7 @@ infantry_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &infantry_move_walk;
+	MI(self)->currentmove = &infantry_move_walk;
 }
 
 static mframe_t infantry_frames_run[] = {
@@ -252,13 +252,13 @@ mmove_t infantry_move_run =
 void
 infantry_run(edict_t *self)
 {
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &infantry_move_stand;
+		MI(self)->currentmove = &infantry_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &infantry_move_run;
+		MI(self)->currentmove = &infantry_move_run;
 	}
 }
 
@@ -332,12 +332,12 @@ infantry_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (randk() % 2 == 0)
 	{
-		self->monsterinfo.currentmove = &infantry_move_pain1;
+		MI(self)->currentmove = &infantry_move_pain1;
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &infantry_move_pain2;
+		MI(self)->currentmove = &infantry_move_pain2;
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 }
@@ -572,17 +572,17 @@ infantry_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (n == 0)
 	{
-		self->monsterinfo.currentmove = &infantry_move_death1;
+		MI(self)->currentmove = &infantry_move_death1;
 		gi.sound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
 	}
 	else if (n == 1)
 	{
-		self->monsterinfo.currentmove = &infantry_move_death2;
+		MI(self)->currentmove = &infantry_move_death2;
 		gi.sound(self, CHAN_VOICE, sound_die1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &infantry_move_death3;
+		MI(self)->currentmove = &infantry_move_death3;
 		gi.sound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
 	}
 }
@@ -595,15 +595,15 @@ infantry_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.pausetime = level.time + 1;
+	MI(self)->pausetime = level.time + 1;
 	gi.linkentity(self);
 }
 
@@ -615,13 +615,13 @@ infantry_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -633,7 +633,7 @@ infantry_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -674,7 +674,7 @@ infantry_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		FoundTarget(self);
 	}
 
-	self->monsterinfo.currentmove = &infantry_move_duck;
+	MI(self)->currentmove = &infantry_move_duck;
 }
 
 void
@@ -689,7 +689,7 @@ infantry_cock_gun(edict_t *self)
 
 	gi.sound(self, CHAN_WEAPON, sound_weapon_cock, 1, ATTN_NORM, 0);
 	n = (randk() & 15) + 3 + 7;
-	self->monsterinfo.pausetime = level.time + n * FRAMETIME;
+	MI(self)->pausetime = level.time + n * FRAMETIME;
 }
 
 void
@@ -702,13 +702,13 @@ infantry_fire(edict_t *self)
 
 	InfantryMachineGun(self);
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -796,11 +796,11 @@ infantry_attack(edict_t *self)
 
 	if (ai_range(self, self->enemy) == RANGE_MELEE)
 	{
-		self->monsterinfo.currentmove = &infantry_move_attack2;
+		MI(self)->currentmove = &infantry_move_attack2;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &infantry_move_attack1;
+		MI(self)->currentmove = &infantry_move_attack1;
 	}
 }
 
@@ -815,6 +815,8 @@ SP_monster_infantry(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -853,20 +855,20 @@ SP_monster_infantry(edict_t *self)
 	self->pain = infantry_pain;
 	self->die = infantry_die;
 
-	self->monsterinfo.stand = infantry_stand;
-	self->monsterinfo.walk = infantry_walk;
-	self->monsterinfo.run = infantry_run;
-	self->monsterinfo.dodge = infantry_dodge;
-	self->monsterinfo.attack = infantry_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = infantry_sight;
-	self->monsterinfo.idle = infantry_fidget;
-	self->monsterinfo.search = infantry_search;
+	MI(self)->stand = infantry_stand;
+	MI(self)->walk = infantry_walk;
+	MI(self)->run = infantry_run;
+	MI(self)->dodge = infantry_dodge;
+	MI(self)->attack = infantry_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = infantry_sight;
+	MI(self)->idle = infantry_fidget;
+	MI(self)->search = infantry_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &infantry_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &infantry_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

@@ -625,11 +625,11 @@ insane_cross(edict_t *self)
 
 	if (random() < 0.8)
 	{
-		self->monsterinfo.currentmove = &insane_move_cross;
+		MI(self)->currentmove = &insane_move_cross;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &insane_move_struggle_cross;
+		MI(self)->currentmove = &insane_move_struggle_cross;
 	}
 }
 
@@ -645,23 +645,23 @@ insane_walk(edict_t *self)
 	{
 		if (self->s.frame == FRAME_cr_pain10)
 		{
-			self->monsterinfo.currentmove = &insane_move_down;
+			MI(self)->currentmove = &insane_move_down;
 			return;
 		}
 	}
 
 	if (self->spawnflags & 4)
 	{
-		self->monsterinfo.currentmove = &insane_move_crawl;
+		MI(self)->currentmove = &insane_move_crawl;
 	}
 	else
 	if (random() <= 0.5)
 	{
-		self->monsterinfo.currentmove = &insane_move_walk_normal;
+		MI(self)->currentmove = &insane_move_walk_normal;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &insane_move_walk_insane;
+		MI(self)->currentmove = &insane_move_walk_insane;
 	}
 }
 
@@ -677,22 +677,22 @@ insane_run(edict_t *self)
 	{
 		if (self->s.frame == FRAME_cr_pain10)
 		{
-			self->monsterinfo.currentmove = &insane_move_down;
+			MI(self)->currentmove = &insane_move_down;
 			return;
 		}
 	}
 
 	if (self->spawnflags & 4)
 	{
-		self->monsterinfo.currentmove = &insane_move_runcrawl;
+		MI(self)->currentmove = &insane_move_runcrawl;
 	}
 	else if (frandk() <= 0.5) /* Else, mix it up */
 	{
-		self->monsterinfo.currentmove = &insane_move_run_normal;
+		MI(self)->currentmove = &insane_move_run_normal;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &insane_move_run_insane;
+		MI(self)->currentmove = &insane_move_run_insane;
 	}
 }
 
@@ -747,7 +747,7 @@ insane_pain(edict_t *self, edict_t *other /* unused */,
 	/* Don't go into pain frames if crucified. */
 	if (self->spawnflags & SPAWNFLAG_CRUSIFIED)
 	{
-		self->monsterinfo.currentmove = &insane_move_struggle_cross;
+		MI(self)->currentmove = &insane_move_struggle_cross;
 		return;
 	}
 
@@ -756,11 +756,11 @@ insane_pain(edict_t *self, edict_t *other /* unused */,
 		((self->s.frame >= FRAME_stand99) &&
 		 (self->s.frame <= FRAME_stand160)))
 	{
-		self->monsterinfo.currentmove = &insane_move_crawl_pain;
+		MI(self)->currentmove = &insane_move_crawl_pain;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &insane_move_stand_pain;
+		MI(self)->currentmove = &insane_move_stand_pain;
 	}
 }
 
@@ -772,7 +772,7 @@ insane_onground(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &insane_move_down;
+	MI(self)->currentmove = &insane_move_down;
 }
 
 void
@@ -792,11 +792,11 @@ insane_checkdown(edict_t *self)
 	{
 		if (random() < 0.5)
 		{
-			self->monsterinfo.currentmove = &insane_move_uptodown;
+			MI(self)->currentmove = &insane_move_uptodown;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &insane_move_jumpdown;
+			MI(self)->currentmove = &insane_move_jumpdown;
 		}
 	}
 }
@@ -817,7 +817,7 @@ insane_checkup(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &insane_move_downtoup;
+		MI(self)->currentmove = &insane_move_downtoup;
 	}
 }
 
@@ -831,22 +831,22 @@ insane_stand(edict_t *self)
 
 	if (self->spawnflags & SPAWNFLAG_CRUSIFIED) /* If crucified */
 	{
-		self->monsterinfo.currentmove = &insane_move_cross;
-		self->monsterinfo.aiflags |= AI_STAND_GROUND;
+		MI(self)->currentmove = &insane_move_cross;
+		MI(self)->aiflags |= AI_STAND_GROUND;
 	}
 	/* If Hold_Ground and Crawl are set */
 	else if ((self->spawnflags & 4) && (self->spawnflags & 16))
 	{
-		self->monsterinfo.currentmove = &insane_move_down;
+		MI(self)->currentmove = &insane_move_down;
 	}
 	else
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &insane_move_stand_normal;
+		MI(self)->currentmove = &insane_move_stand_normal;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &insane_move_stand_insane;
+		MI(self)->currentmove = &insane_move_stand_insane;
 	}
 }
 
@@ -930,11 +930,11 @@ insane_die(edict_t *self, edict_t *inflictor /* unused */,
 			((self->s.frame >= FRAME_stand99) &&
 			 (self->s.frame <= FRAME_stand160)))
 		{
-			self->monsterinfo.currentmove = &insane_move_crawl_death;
+			MI(self)->currentmove = &insane_move_crawl_death;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &insane_move_stand_death;
+			MI(self)->currentmove = &insane_move_stand_death;
 		}
 	}
 }
@@ -955,6 +955,7 @@ SP_misc_insane(edict_t *self)
 		G_FreeEdict(self);
 		return;
 	}
+	G_AllocMonsterinfo(self);
 
 	// Force recaching at next footstep to ensure
 	// that the sound indices are correct.
@@ -989,25 +990,25 @@ SP_misc_insane(edict_t *self)
 	self->pain = insane_pain;
 	self->die = insane_die;
 
-	self->monsterinfo.stand = insane_stand;
-	self->monsterinfo.walk = insane_walk;
-	self->monsterinfo.run = insane_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = NULL;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = NULL;
-	self->monsterinfo.aiflags |= AI_GOOD_GUY;
+	MI(self)->stand = insane_stand;
+	MI(self)->walk = insane_walk;
+	MI(self)->run = insane_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = NULL;
+	MI(self)->melee = NULL;
+	MI(self)->sight = NULL;
+	MI(self)->aiflags |= AI_GOOD_GUY;
 
 	gi.linkentity(self);
 
 	if (self->spawnflags & 16) /* Stand Ground */
 	{
-		self->monsterinfo.aiflags |= AI_STAND_GROUND;
+		MI(self)->aiflags |= AI_STAND_GROUND;
 	}
 
-	self->monsterinfo.currentmove = &insane_move_stand_normal;
+	MI(self)->currentmove = &insane_move_stand_normal;
 
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->scale = MODEL_SCALE;
 
 	if (self->spawnflags & SPAWNFLAG_CRUSIFIED) /* Crucified ? */
 	{

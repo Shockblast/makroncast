@@ -56,6 +56,8 @@ SP_func_areaportal(edict_t *ent)
 		return;
 	}
 
+	
+	G_AllocMoveinfo(ent);
 	ent->use = Use_Areaportal;
 	ent->count = 0; /* always start closed; */
 }
@@ -519,15 +521,15 @@ path_corner_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unused
 
 	if (self->wait)
 	{
-		other->monsterinfo.pausetime = level.time + self->wait;
-		other->monsterinfo.stand(other);
+		MI(other)->pausetime = level.time + self->wait;
+		MI(other)->stand(other);
 		return;
 	}
 
 	if (!other->movetarget)
 	{
-		other->monsterinfo.pausetime = level.time + 100000000;
-		other->monsterinfo.stand(other);
+		MI(other)->pausetime = level.time + 100000000;
+		MI(other)->stand(other);
 	}
 	else
 	{
@@ -610,9 +612,9 @@ point_combat_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unuse
 	}
 	else if ((self->spawnflags & 1) && !(other->flags & (FL_SWIM | FL_FLY)))
 	{
-		other->monsterinfo.pausetime = level.time + 100000000;
-		other->monsterinfo.aiflags |= AI_STAND_GROUND;
-		other->monsterinfo.stand(other);
+		MI(other)->pausetime = level.time + 100000000;
+		MI(other)->aiflags |= AI_STAND_GROUND;
+		MI(other)->stand(other);
 	}
 
 	if (other->movetarget == self)
@@ -620,7 +622,7 @@ point_combat_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unuse
 		other->target = NULL;
 		other->movetarget = NULL;
 		other->goalentity = other->enemy;
-		other->monsterinfo.aiflags &= ~AI_COMBAT_POINT;
+		MI(other)->aiflags &= ~AI_COMBAT_POINT;
 	}
 
 	if (self->pathtarget)
@@ -1352,6 +1354,7 @@ SP_misc_explobox(edict_t *self)
 		G_FreeEdict(self);
 		return;
 	}
+	G_AllocMonsterinfo(self);
 
 	gi.modelindex("models/objects/debris1/tris.md2");
 	gi.modelindex("models/objects/debris2/tris.md2");
@@ -1382,7 +1385,7 @@ SP_misc_explobox(edict_t *self)
 
 	self->die = barrel_delay;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.aiflags = AI_NOSTEP;
+	MI(self)->aiflags = AI_NOSTEP;
 
 	self->touch = barrel_touch;
 
@@ -1678,6 +1681,8 @@ SP_monster_commander_body(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	self->movetype = MOVETYPE_NONE;
 	self->solid = SOLID_BBOX;
 	self->model = "models/monsters/commandr/tris.md2";
@@ -1794,6 +1799,7 @@ SP_misc_deadsoldier(edict_t *ent)
 		G_FreeEdict(ent);
 		return;
 	}
+	G_AllocMonsterinfo(ent);
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_BBOX;
@@ -1831,7 +1837,7 @@ SP_misc_deadsoldier(edict_t *ent)
 	ent->takedamage = DAMAGE_YES;
 	ent->svflags |= SVF_MONSTER | SVF_DEADMONSTER;
 	ent->die = misc_deadsoldier_die;
-	ent->monsterinfo.aiflags |= AI_GOOD_GUY;
+	MI(ent)->aiflags |= AI_GOOD_GUY;
 
 	gi.linkentity(ent);
 }
@@ -1870,6 +1876,7 @@ SP_misc_viper(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	if (!ent->target)
 	{
@@ -1893,7 +1900,7 @@ SP_misc_viper(edict_t *ent)
 	ent->nextthink = level.time + FRAMETIME;
 	ent->use = misc_viper_use;
 	ent->svflags |= SVF_NOCLIENT;
-	ent->moveinfo.accel = ent->moveinfo.decel = ent->moveinfo.speed =
+	MV(ent)->accel = MV(ent)->decel = MV(ent)->speed =
 													ent->speed;
 
 	gi.linkentity(ent);
@@ -1958,7 +1965,7 @@ misc_viper_bomb_prethink(edict_t *self)
 		diff = -1.0;
 	}
 
-	VectorScale(self->moveinfo.dir, 1.0 + diff, v);
+	VectorScale(MV(self)->dir, 1.0 + diff, v);
 	v[2] = diff;
 
 	diff = self->s.angles[2];
@@ -1986,10 +1993,10 @@ misc_viper_bomb_use(edict_t *self, edict_t *other /* unused */, edict_t *activat
 	self->activator = activator;
 
 	viper = G_Find(NULL, FOFS(classname), "misc_viper");
-	VectorScale(viper->moveinfo.dir, viper->moveinfo.speed, self->velocity);
+	VectorScale(MV(viper)->dir, MV(viper)->speed, self->velocity);
 
 	self->timestamp = level.time;
-	VectorCopy(viper->moveinfo.dir, self->moveinfo.dir);
+	VectorCopy(MV(viper)->dir, MV(self)->dir);
 }
 
 void
@@ -2052,6 +2059,7 @@ SP_misc_strogg_ship(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	if (!ent->target)
 	{
@@ -2076,8 +2084,8 @@ SP_misc_strogg_ship(edict_t *ent)
 	ent->nextthink = level.time + FRAMETIME;
 	ent->use = misc_strogg_ship_use;
 	ent->svflags |= SVF_NOCLIENT;
-	ent->moveinfo.accel = ent->moveinfo.decel =
-		ent->moveinfo.speed = ent->speed;
+	MV(ent)->accel = MV(ent)->decel =
+		MV(ent)->speed = ent->speed;
 
 	gi.linkentity(ent);
 }

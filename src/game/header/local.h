@@ -652,6 +652,9 @@ void G_UseTargets(edict_t *ent, edict_t *activator);
 void G_SetMovedir(vec3_t angles, vec3_t movedir);
 
 void G_InitEdict(edict_t *e);
+void G_ResetFreeLists(void);
+void G_AllocMonsterinfo(edict_t *ent);
+void G_AllocMoveinfo(edict_t *ent);
 edict_t *G_SpawnOptional(void);
 edict_t *G_Spawn(void);
 void G_FreeEdict(edict_t *e);
@@ -877,8 +880,8 @@ typedef struct
 
 	/* values saved and restored
 	   from edicts when changing levels */
-	int health;
-	int max_health;
+	short health;
+	short max_health;
 	int savedFlags;
 
 	int selected_item;
@@ -1043,7 +1046,7 @@ struct edict_s
 	const char *classname;
 	int spawnflags;
 
-	float timestamp;
+	short timestamp;
 
 	float angle; /* set in qe3, -1 = up, -2 = down */
 	char *target;
@@ -1061,15 +1064,15 @@ struct edict_s
 
 	vec3_t velocity;
 	vec3_t avelocity;
-	int mass;
+	short mass;
 	float air_finished;
 	float gravity; /* per entity gravity multiplier (1.0 is normal)
 				      use for lowgrav artifact, flares */
 
 	edict_t *goalentity;
 	edict_t *movetarget;
-	float yaw_speed;
-	float ideal_yaw;
+	short yaw_speed;
+	short ideal_yaw;
 
 	float nextthink;
 	void (*prethink)(edict_t *ent);
@@ -1088,23 +1091,23 @@ struct edict_s
 	float fly_sound_debounce_time;	/* now also used by insane marines to store pain sound timeout */
 	float last_move_time;
 
-	int health;
-	int max_health;
-	int gib_health;
-	int deadflag;
+	short health;
+	short max_health;
+	short gib_health;
+	byte deadflag;
 
-	float show_hostile;
+	byte show_hostile;
 	float powerarmor_time;
 
 	const char *map;                  /* target_changelevel */
 
-	int viewheight; /* height above origin where eyesight is determined */
-	int takedamage;
-	int dmg;
-	int radius_dmg;
+	short viewheight; /* height above origin where eyesight is determined */
+	byte takedamage;
+	short dmg;
+	short radius_dmg;
 	float dmg_radius;
-	int sounds; /* now also used for player death sound aggregation */
-	int count;
+	byte sounds; /* now also used for player death sound aggregation */
+	short count;
 
 	edict_t *chain;
 	edict_t *enemy;
@@ -1130,22 +1133,22 @@ struct edict_s
 
 	float last_sound_time;
 
-	int watertype;
-	int waterlevel;
+	short watertype;
+	byte waterlevel;
 
 	vec3_t move_origin;
 	vec3_t move_angles;
 
 	/* move this to clientinfo? */
-	int light_level;
 
-	int style; /* also used as areaportal number */
+
+	byte style; /* also used as areaportal number */
 
 	const gitem_t *item;              /* for bonus items */
 
 	/* common data blocks */
-	moveinfo_t moveinfo;
-	monsterinfo_t monsterinfo;
+	void *move_data;
+	void *ai_data;
 };
 
 /*
@@ -1158,5 +1161,17 @@ struct edict_s
 #include "../savegame/tables/gamefunc_decs.h"
 #include "../savegame/tables/spawnfunc_decs.h"
 #endif
+
+static inline monsterinfo_t *
+MI(edict_t *ent)
+{
+	return (monsterinfo_t *)ent->ai_data;
+}
+
+static inline moveinfo_t *
+MV(edict_t *ent)
+{
+	return (moveinfo_t *)ent->move_data;
+}
 
 #endif /* GAME_LOCAL_H */

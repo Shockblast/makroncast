@@ -169,7 +169,7 @@ mutant_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_stand;
+	MI(self)->currentmove = &mutant_move_stand;
 }
 
 void
@@ -182,7 +182,7 @@ mutant_idle_loop(edict_t *self)
 
 	if (random() < 0.75)
 	{
-		self->monsterinfo.nextframe = FRAME_stand155;
+		MI(self)->nextframe = FRAME_stand155;
 	}
 }
 
@@ -218,7 +218,7 @@ mutant_idle(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_idle;
+	MI(self)->currentmove = &mutant_move_idle;
 	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
@@ -255,7 +255,7 @@ mutant_walk_loop(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_walk;
+	MI(self)->currentmove = &mutant_move_walk;
 }
 
 static mframe_t mutant_frames_start_walk[] = {
@@ -281,7 +281,7 @@ mutant_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_start_walk;
+	MI(self)->currentmove = &mutant_move_start_walk;
 }
 
 static mframe_t mutant_frames_run[] = {
@@ -309,13 +309,13 @@ mutant_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &mutant_move_stand;
+		MI(self)->currentmove = &mutant_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &mutant_move_run;
+		MI(self)->currentmove = &mutant_move_run;
 	}
 }
 
@@ -379,7 +379,7 @@ mutant_check_refire(edict_t *self)
 	if (((skill->value == SKILL_HARDPLUS) &&
 		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
-		self->monsterinfo.nextframe = FRAME_attack09;
+		MI(self)->nextframe = FRAME_attack09;
 	}
 }
 
@@ -409,7 +409,7 @@ mutant_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_attack;
+	MI(self)->currentmove = &mutant_move_attack;
 }
 
 void
@@ -448,7 +448,7 @@ mutant_jump_touch(edict_t *self, edict_t *other,
 	{
 		if (self->groundentity)
 		{
-			self->monsterinfo.nextframe = FRAME_attack02;
+			MI(self)->nextframe = FRAME_attack02;
 			self->touch = NULL;
 		}
 
@@ -474,8 +474,8 @@ mutant_jump_takeoff(edict_t *self)
 	VectorScale(forward, 600, self->velocity);
 	self->velocity[2] = 250;
 	self->groundentity = NULL;
-	self->monsterinfo.aiflags |= AI_DUCKED;
-	self->monsterinfo.attack_finished = level.time + 3;
+	MI(self)->aiflags |= AI_DUCKED;
+	MI(self)->attack_finished = level.time + 3;
 	self->touch = mutant_jump_touch;
 }
 
@@ -490,18 +490,18 @@ mutant_check_landing(edict_t *self)
 	if (self->groundentity)
 	{
 		gi.sound(self, CHAN_WEAPON, sound_thud, 1, ATTN_NORM, 0);
-		self->monsterinfo.attack_finished = 0;
-		self->monsterinfo.aiflags &= ~AI_DUCKED;
+		MI(self)->attack_finished = 0;
+		MI(self)->aiflags &= ~AI_DUCKED;
 		return;
 	}
 
-	if (level.time > self->monsterinfo.attack_finished)
+	if (level.time > MI(self)->attack_finished)
 	{
-		self->monsterinfo.nextframe = FRAME_attack02;
+		MI(self)->nextframe = FRAME_attack02;
 	}
 	else
 	{
-		self->monsterinfo.nextframe = FRAME_attack05;
+		MI(self)->nextframe = FRAME_attack05;
 	}
 }
 
@@ -532,7 +532,7 @@ mutant_jump(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &mutant_move_jump;
+	MI(self)->currentmove = &mutant_move_jump;
 }
 
 qboolean
@@ -608,13 +608,13 @@ mutant_checkattack(edict_t *self)
 
 	if (mutant_check_melee(self))
 	{
-		self->monsterinfo.attack_state = AS_MELEE;
+		MI(self)->attack_state = AS_MELEE;
 		return true;
 	}
 
 	if (mutant_check_jump(self))
 	{
-		self->monsterinfo.attack_state = AS_MISSILE;
+		MI(self)->attack_state = AS_MISSILE;
 		return true;
 	}
 
@@ -704,17 +704,17 @@ mutant_pain(edict_t *self, edict_t *other /* unused */,
 	if (r < 0.33)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &mutant_move_pain1;
+		MI(self)->currentmove = &mutant_move_pain1;
 	}
 	else if (r < 0.66)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &mutant_move_pain2;
+		MI(self)->currentmove = &mutant_move_pain2;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &mutant_move_pain3;
+		MI(self)->currentmove = &mutant_move_pain3;
 	}
 }
 
@@ -822,11 +822,11 @@ mutant_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &mutant_move_death1;
+		MI(self)->currentmove = &mutant_move_death1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &mutant_move_death2;
+		MI(self)->currentmove = &mutant_move_death2;
 	}
 }
 
@@ -841,6 +841,8 @@ SP_monster_mutant(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -874,21 +876,21 @@ SP_monster_mutant(edict_t *self)
 	self->pain = mutant_pain;
 	self->die = mutant_die;
 
-	self->monsterinfo.stand = mutant_stand;
-	self->monsterinfo.walk = mutant_walk;
-	self->monsterinfo.run = mutant_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = mutant_jump;
-	self->monsterinfo.melee = mutant_melee;
-	self->monsterinfo.sight = mutant_sight;
-	self->monsterinfo.search = mutant_search;
-	self->monsterinfo.idle = mutant_idle;
-	self->monsterinfo.checkattack = mutant_checkattack;
+	MI(self)->stand = mutant_stand;
+	MI(self)->walk = mutant_walk;
+	MI(self)->run = mutant_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = mutant_jump;
+	MI(self)->melee = mutant_melee;
+	MI(self)->sight = mutant_sight;
+	MI(self)->search = mutant_search;
+	MI(self)->idle = mutant_idle;
+	MI(self)->checkattack = mutant_checkattack;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &mutant_move_stand;
+	MI(self)->currentmove = &mutant_move_stand;
 
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->scale = MODEL_SCALE;
 	walkmonster_start(self);
 }

@@ -40,7 +40,7 @@
 #define SVF_DEADMONSTER 0x00000002 /* treat as CONTENTS_DEADMONSTER for collision */
 #define SVF_MONSTER 0x00000004 /* treat as CONTENTS_MONSTER for collision */
 
-#define MAX_ENT_CLUSTERS 16
+#define MAX_ENT_CLUSTERS 8
 
 typedef enum
 {

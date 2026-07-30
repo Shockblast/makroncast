@@ -151,7 +151,7 @@ supertank_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &supertank_move_stand;
+	MI(self)->currentmove = &supertank_move_stand;
 }
 
 static mframe_t supertank_frames_run[] = {
@@ -220,7 +220,7 @@ supertank_forward(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &supertank_move_forward;
+	MI(self)->currentmove = &supertank_move_forward;
 }
 
 void
@@ -231,7 +231,7 @@ supertank_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &supertank_move_forward;
+	MI(self)->currentmove = &supertank_move_forward;
 }
 
 void
@@ -242,13 +242,13 @@ supertank_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &supertank_move_stand;
+		MI(self)->currentmove = &supertank_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &supertank_move_run;
+		MI(self)->currentmove = &supertank_move_run;
 	}
 }
 
@@ -566,16 +566,16 @@ supertank_reattack1(edict_t *self)
 	{
 		if (random() < 0.9)
 		{
-			self->monsterinfo.currentmove = &supertank_move_attack1;
+			MI(self)->currentmove = &supertank_move_attack1;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &supertank_move_end_attack1;
+			MI(self)->currentmove = &supertank_move_end_attack1;
 		}
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &supertank_move_end_attack1;
+		MI(self)->currentmove = &supertank_move_end_attack1;
 	}
 }
 
@@ -627,17 +627,17 @@ supertank_pain(edict_t *self, edict_t *other /* unused */,
 	if (damage <= 10)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &supertank_move_pain1;
+		MI(self)->currentmove = &supertank_move_pain1;
 	}
 	else if (damage <= 25)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &supertank_move_pain2;
+		MI(self)->currentmove = &supertank_move_pain2;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &supertank_move_pain3;
+		MI(self)->currentmove = &supertank_move_pain3;
 	}
 }
 
@@ -734,18 +734,18 @@ supertank_attack(edict_t *self)
 
 	if (range <= 160)
 	{
-		self->monsterinfo.currentmove = &supertank_move_attack1;
+		MI(self)->currentmove = &supertank_move_attack1;
 	}
 	else
 	{
 		/* fire rockets more often at distance */
 		if (random() < 0.3)
 		{
-			self->monsterinfo.currentmove = &supertank_move_attack1;
+			MI(self)->currentmove = &supertank_move_attack1;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &supertank_move_attack2;
+			MI(self)->currentmove = &supertank_move_attack2;
 		}
 	}
 }
@@ -860,7 +860,7 @@ supertank_die(edict_t *self, edict_t *inflictor /* unused */,
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_NO;
 	self->count = 0;
-	self->monsterinfo.currentmove = &supertank_move_death;
+	MI(self)->currentmove = &supertank_move_death;
 }
 
 /*
@@ -874,6 +874,8 @@ SP_monster_supertank(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -901,19 +903,19 @@ SP_monster_supertank(edict_t *self)
 
 	self->pain = supertank_pain;
 	self->die = supertank_die;
-	self->monsterinfo.stand = supertank_stand;
-	self->monsterinfo.walk = supertank_walk;
-	self->monsterinfo.run = supertank_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = supertank_attack;
-	self->monsterinfo.search = supertank_search;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = NULL;
+	MI(self)->stand = supertank_stand;
+	MI(self)->walk = supertank_walk;
+	MI(self)->run = supertank_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = supertank_attack;
+	MI(self)->search = supertank_search;
+	MI(self)->melee = NULL;
+	MI(self)->sight = NULL;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &supertank_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &supertank_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

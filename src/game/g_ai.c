@@ -121,7 +121,7 @@ ai_stand(edict_t *self, float dist)
 		M_walkmove(self, self->s.angles[YAW], dist);
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		if (self->enemy)
 		{
@@ -129,11 +129,11 @@ ai_stand(edict_t *self, float dist)
 			self->ideal_yaw = vectoyaw(v);
 
 			if ((self->s.angles[YAW] != self->ideal_yaw) &&
-				self->monsterinfo.aiflags & AI_TEMP_STAND_GROUND)
+				MI(self)->aiflags & AI_TEMP_STAND_GROUND)
 			{
-				self->monsterinfo.aiflags &=
+				MI(self)->aiflags &=
 					~(AI_STAND_GROUND | AI_TEMP_STAND_GROUND);
-				self->monsterinfo.run(self);
+				MI(self)->run(self);
 			}
 
 			M_ChangeYaw(self);
@@ -152,23 +152,23 @@ ai_stand(edict_t *self, float dist)
 		return;
 	}
 
-	if (level.time > self->monsterinfo.pausetime)
+	if (level.time > MI(self)->pausetime)
 	{
-		self->monsterinfo.walk(self);
+		MI(self)->walk(self);
 		return;
 	}
 
-	if (!(self->spawnflags & 1) && (self->monsterinfo.idle) &&
-		(level.time > self->monsterinfo.idle_time))
+	if (!(self->spawnflags & 1) && (MI(self)->idle) &&
+		(level.time > MI(self)->idle_time))
 	{
-		if (self->monsterinfo.idle_time)
+		if (MI(self)->idle_time)
 		{
-			self->monsterinfo.idle(self);
-			self->monsterinfo.idle_time = level.time + 15 + random() * 15;
+			MI(self)->idle(self);
+			MI(self)->idle_time = level.time + 15 + random() * 15;
 		}
 		else
 		{
-			self->monsterinfo.idle_time = level.time + random() * 15;
+			MI(self)->idle_time = level.time + random() * 15;
 		}
 	}
 }
@@ -192,16 +192,16 @@ ai_walk(edict_t *self, float dist)
 		return;
 	}
 
-	if ((self->monsterinfo.search) && (level.time > self->monsterinfo.idle_time))
+	if ((MI(self)->search) && (level.time > MI(self)->idle_time))
 	{
-		if (self->monsterinfo.idle_time)
+		if (MI(self)->idle_time)
 		{
-			self->monsterinfo.search(self);
-			self->monsterinfo.idle_time = level.time + 15 + random() * 15;
+			MI(self)->search(self);
+			MI(self)->idle_time = level.time + 15 + random() * 15;
 		}
 		else
 		{
-			self->monsterinfo.idle_time = level.time + random() * 15;
+			MI(self)->idle_time = level.time + random() * 15;
 		}
 	}
 }
@@ -403,13 +403,13 @@ HuntTarget(edict_t *self)
 
 	self->goalentity = self->enemy;
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.stand(self);
+		MI(self)->stand(self);
 	}
 	else
 	{
-		self->monsterinfo.run(self);
+		MI(self)->run(self);
 	}
 
 	if(visible(self, self->enemy))
@@ -424,7 +424,7 @@ HuntTarget(edict_t *self)
 	self->ideal_yaw = vectoyaw(vec);
 
 	/* wait a while before first attack */
-	if (!(self->monsterinfo.aiflags & AI_STAND_GROUND))
+	if (!(MI(self)->aiflags & AI_STAND_GROUND))
 	{
 		AttackFinished(self, 1);
 	}
@@ -446,13 +446,12 @@ FoundTarget(edict_t *self)
 	{
 		level.sight_entity = self;
 		level.sight_entity_framenum = level.framenum;
-		level.sight_entity->light_level = 128;
 	}
 
 	self->show_hostile = level.time + 1; /* wake up other monsters */
 
-	VectorCopy(self->enemy->s.origin, self->monsterinfo.last_sighting);
-	self->monsterinfo.trail_time = level.time;
+	VectorCopy(self->enemy->s.origin, MI(self)->last_sighting);
+	MI(self)->trail_time = level.time;
 
 	if (!self->combattarget)
 	{
@@ -478,15 +477,15 @@ FoundTarget(edict_t *self)
 
 	/* clear out our combattarget, these are a one shot deal */
 	self->combattarget = NULL;
-	self->monsterinfo.aiflags |= AI_COMBAT_POINT;
-	self->monsterinfo.pausetime = 0;
+	MI(self)->aiflags |= AI_COMBAT_POINT;
+	MI(self)->pausetime = 0;
 
 	/* clear the targetname, that point is ours! */
 	combatpoint->targetname = NULL;
 	self->goalentity = self->movetarget = combatpoint;
 
 	/* run for it */
-	self->monsterinfo.run(self);
+	MI(self)->run(self);
 }
 
 /*
@@ -518,13 +517,13 @@ FindTarget(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_GOOD_GUY)
+	if (MI(self)->aiflags & AI_GOOD_GUY)
 	{
 		return false;
 	}
 
 	/* if we're going to a combat point, just proceed */
-	if (self->monsterinfo.aiflags & AI_COMBAT_POINT)
+	if (MI(self)->aiflags & AI_COMBAT_POINT)
 	{
 		return false;
 	}
@@ -615,12 +614,6 @@ FindTarget(edict_t *self)
 			return false;
 		}
 
-		/* is client in an spot too dark to be seen? */
-		if (client->light_level <= 5)
-		{
-			return false;
-		}
-
 		if (!visible(self, client))
 		{
 			return false;
@@ -645,7 +638,7 @@ FindTarget(edict_t *self)
 
 		if (strcmp(self->enemy->classname, "player_noise") != 0)
 		{
-			self->monsterinfo.aiflags &= ~AI_SOUND_TARGET;
+			MI(self)->aiflags &= ~AI_SOUND_TARGET;
 
 			if (!self->enemy->client)
 			{
@@ -699,16 +692,16 @@ FindTarget(edict_t *self)
 		M_ChangeYaw(self);
 
 		/* hunt the sound for a bit; hopefully find the real player */
-		self->monsterinfo.aiflags |= AI_SOUND_TARGET;
+		MI(self)->aiflags |= AI_SOUND_TARGET;
 		self->enemy = client;
 	}
 
 	FoundTarget(self);
 
-	if (!(self->monsterinfo.aiflags & AI_SOUND_TARGET) &&
-		(self->monsterinfo.sight))
+	if (!(MI(self)->aiflags & AI_SOUND_TARGET) &&
+		(MI(self)->sight))
 	{
-		self->monsterinfo.sight(self, self->enemy);
+		MI(self)->sight(self, self->enemy);
 	}
 
 	return true;
@@ -778,25 +771,25 @@ M_CheckAttack(edict_t *self)
 			return false;
 		}
 
-		if (self->monsterinfo.melee)
+		if (MI(self)->melee)
 		{
-			self->monsterinfo.attack_state = AS_MELEE;
+			MI(self)->attack_state = AS_MELEE;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_MISSILE;
+			MI(self)->attack_state = AS_MISSILE;
 		}
 
 		return true;
 	}
 
 	/* missile attack */
-	if (!self->monsterinfo.attack)
+	if (!MI(self)->attack)
 	{
 		return false;
 	}
 
-	if (level.time < self->monsterinfo.attack_finished)
+	if (level.time < MI(self)->attack_finished)
 	{
 		return false;
 	}
@@ -806,7 +799,7 @@ M_CheckAttack(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		chance = 0.4;
 	}
@@ -834,8 +827,8 @@ M_CheckAttack(edict_t *self)
 
 	if (random() < chance)
 	{
-		self->monsterinfo.attack_state = AS_MISSILE;
-		self->monsterinfo.attack_finished = level.time + 2 * random();
+		MI(self)->attack_state = AS_MISSILE;
+		MI(self)->attack_finished = level.time + 2 * random();
 		return true;
 	}
 
@@ -843,11 +836,11 @@ M_CheckAttack(edict_t *self)
 	{
 		if (random() < 0.3)
 		{
-			self->monsterinfo.attack_state = AS_SLIDING;
+			MI(self)->attack_state = AS_SLIDING;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 
@@ -871,9 +864,9 @@ ai_run_melee(edict_t *self)
 
 	if (FacingIdeal(self))
 	{
-		if (self->monsterinfo.melee) {
-			self->monsterinfo.melee(self);
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+		if (MI(self)->melee) {
+			MI(self)->melee(self);
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 }
@@ -895,9 +888,9 @@ ai_run_missile(edict_t *self)
 
 	if (FacingIdeal(self))
 	{
-		if (self->monsterinfo.attack) {
-			self->monsterinfo.attack(self);
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+		if (MI(self)->attack) {
+			MI(self)->attack(self);
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 }
@@ -919,7 +912,7 @@ ai_run_slide(edict_t *self, float distance)
 	self->ideal_yaw = enemy_yaw;
 	M_ChangeYaw(self);
 
-	if (self->monsterinfo.lefty)
+	if (MI(self)->lefty)
 	{
 		ofs = 90;
 	}
@@ -933,7 +926,7 @@ ai_run_slide(edict_t *self, float distance)
 		return;
 	}
 
-	self->monsterinfo.lefty = 1 - self->monsterinfo.lefty;
+	MI(self)->lefty = 1 - MI(self)->lefty;
 	M_walkmove(self, self->ideal_yaw - ofs, distance);
 }
 
@@ -952,7 +945,7 @@ hesDeadJim(const edict_t *self)
 		return true;
 	}
 
-	if (self->monsterinfo.aiflags & AI_MEDIC)
+	if (MI(self)->aiflags & AI_MEDIC)
 	{
 		return (enemy->health > 0);
 	}
@@ -962,7 +955,7 @@ hesDeadJim(const edict_t *self)
 		return true;
 	}
 
-	if (self->monsterinfo.aiflags & AI_BRUTAL)
+	if (MI(self)->aiflags & AI_BRUTAL)
 	{
 		return (enemy->health <= -80);
 	}
@@ -986,12 +979,12 @@ ai_checkattack(edict_t *self)
 	   to the combat point w/o firing */
 	if (self->goalentity)
 	{
-		if (self->monsterinfo.aiflags & AI_COMBAT_POINT)
+		if (MI(self)->aiflags & AI_COMBAT_POINT)
 		{
 			return false;
 		}
 
-		if ((self->monsterinfo.aiflags & AI_SOUND_TARGET) && !visible(self, self->goalentity))
+		if ((MI(self)->aiflags & AI_SOUND_TARGET) && !visible(self, self->goalentity))
 		{
 			if ((level.time - self->enemy->last_sound_time) > 5.0)
 			{
@@ -1007,11 +1000,11 @@ ai_checkattack(edict_t *self)
 					}
 				}
 
-				self->monsterinfo.aiflags &= ~AI_SOUND_TARGET;
+				MI(self)->aiflags &= ~AI_SOUND_TARGET;
 
-				if (self->monsterinfo.aiflags & AI_TEMP_STAND_GROUND)
+				if (MI(self)->aiflags & AI_TEMP_STAND_GROUND)
 				{
-					self->monsterinfo.aiflags &=
+					MI(self)->aiflags &=
 							~(AI_STAND_GROUND | AI_TEMP_STAND_GROUND);
 				}
 			}
@@ -1029,7 +1022,7 @@ ai_checkattack(edict_t *self)
 	if (hesDeadJim(self))
 	{
 		self->enemy = NULL;
-		self->monsterinfo.aiflags &= ~AI_MEDIC;
+		MI(self)->aiflags &= ~AI_MEDIC;
 
 		if (self->oldenemy && (self->oldenemy->health > 0))
 		{
@@ -1042,7 +1035,7 @@ ai_checkattack(edict_t *self)
 			if (self->movetarget)
 			{
 				self->goalentity = self->movetarget;
-				self->monsterinfo.walk(self);
+				MI(self)->walk(self);
 			}
 			else
 			{
@@ -1050,8 +1043,8 @@ ai_checkattack(edict_t *self)
 				   will just revert to walking with no target and
 				   the monsters will wonder around aimlessly trying
 				   to hunt the world entity */
-				self->monsterinfo.pausetime = level.time + 100000000;
-				self->monsterinfo.stand(self);
+				MI(self)->pausetime = level.time + 100000000;
+				MI(self)->stand(self);
 			}
 
 			return true;
@@ -1066,12 +1059,12 @@ ai_checkattack(edict_t *self)
 
 	if (enemy_vis)
 	{
-		self->monsterinfo.search_time = level.time + 5;
-		VectorCopy(self->enemy->s.origin, self->monsterinfo.last_sighting);
+		MI(self)->search_time = level.time + 5;
+		VectorCopy(self->enemy->s.origin, MI(self)->last_sighting);
 	}
 
 	/* look for other coop players here */
-	if (coop->value && (self->monsterinfo.search_time < level.time))
+	if (coop->value && (MI(self)->search_time < level.time))
 	{
 		if (FindTarget(self))
 		{
@@ -1087,13 +1080,13 @@ ai_checkattack(edict_t *self)
 		enemy_yaw = vectoyaw(temp);
 	}
 
-	if (self->monsterinfo.attack_state == AS_MISSILE)
+	if (MI(self)->attack_state == AS_MISSILE)
 	{
 		ai_run_missile(self);
 		return true;
 	}
 
-	if (self->monsterinfo.attack_state == AS_MELEE)
+	if (MI(self)->attack_state == AS_MELEE)
 	{
 		ai_run_melee(self);
 		return true;
@@ -1106,7 +1099,7 @@ ai_checkattack(edict_t *self)
 		return false;
 	}
 
-	return self->monsterinfo.checkattack(self);
+	return MI(self)->checkattack(self);
 }
 
 /*
@@ -1133,13 +1126,13 @@ ai_run(edict_t *self, float dist)
 	}
 
 	/* if we're going to a combat point, just proceed */
-	if (self->monsterinfo.aiflags & AI_COMBAT_POINT)
+	if (MI(self)->aiflags & AI_COMBAT_POINT)
 	{
 		M_MoveToGoal(self, dist);
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_SOUND_TARGET)
+	if (MI(self)->aiflags & AI_SOUND_TARGET)
 	{
 		/* Special case: Some projectiles like grenades or rockets are
 		   classified as an enemy. When they explode they generate a
@@ -1154,8 +1147,8 @@ ai_run(edict_t *self, float dist)
 
 			if (VectorLength(v) < 64)
 			{
-				self->monsterinfo.aiflags |= (AI_STAND_GROUND | AI_TEMP_STAND_GROUND);
-				self->monsterinfo.stand(self);
+				MI(self)->aiflags |= (AI_STAND_GROUND | AI_TEMP_STAND_GROUND);
+				MI(self)->stand(self);
 				return;
 			}
 		}
@@ -1173,7 +1166,7 @@ ai_run(edict_t *self, float dist)
 		return;
 	}
 
-	if (self->monsterinfo.attack_state == AS_SLIDING)
+	if (MI(self)->attack_state == AS_SLIDING)
 	{
 		ai_run_slide(self, dist);
 		return;
@@ -1182,17 +1175,17 @@ ai_run(edict_t *self, float dist)
 	if (enemy_vis)
 	{
 		M_MoveToGoal(self, dist);
-		self->monsterinfo.aiflags &= ~AI_LOST_SIGHT;
-		VectorCopy(self->enemy->s.origin, self->monsterinfo.last_sighting);
-		self->monsterinfo.trail_time = level.time;
+		MI(self)->aiflags &= ~AI_LOST_SIGHT;
+		VectorCopy(self->enemy->s.origin, MI(self)->last_sighting);
+		MI(self)->trail_time = level.time;
 		return;
 	}
 
-	if ((self->monsterinfo.search_time) &&
-		(level.time > (self->monsterinfo.search_time + 20)))
+	if ((MI(self)->search_time) &&
+		(level.time > (MI(self)->search_time + 20)))
 	{
 		M_MoveToGoal(self, dist);
-		self->monsterinfo.search_time = 0;
+		MI(self)->search_time = 0;
 		return;
 	}
 
@@ -1209,32 +1202,32 @@ ai_run(edict_t *self, float dist)
 
 	new = false;
 
-	if (!(self->monsterinfo.aiflags & AI_LOST_SIGHT))
+	if (!(MI(self)->aiflags & AI_LOST_SIGHT))
 	{
 		/* just lost sight of the player, decide where to go first */
-		self->monsterinfo.aiflags |= (AI_LOST_SIGHT | AI_PURSUIT_LAST_SEEN);
-		self->monsterinfo.aiflags &= ~(AI_PURSUE_NEXT | AI_PURSUE_TEMP);
+		MI(self)->aiflags |= (AI_LOST_SIGHT | AI_PURSUIT_LAST_SEEN);
+		MI(self)->aiflags &= ~(AI_PURSUE_NEXT | AI_PURSUE_TEMP);
 		new = true;
 	}
 
-	if (self->monsterinfo.aiflags & AI_PURSUE_NEXT)
+	if (MI(self)->aiflags & AI_PURSUE_NEXT)
 	{
-		self->monsterinfo.aiflags &= ~AI_PURSUE_NEXT;
+		MI(self)->aiflags &= ~AI_PURSUE_NEXT;
 
 		/* give ourself more time since we got this far */
-		self->monsterinfo.search_time = level.time + 5;
+		MI(self)->search_time = level.time + 5;
 
-		if (self->monsterinfo.aiflags & AI_PURSUE_TEMP)
+		if (MI(self)->aiflags & AI_PURSUE_TEMP)
 		{
-			self->monsterinfo.aiflags &= ~AI_PURSUE_TEMP;
+			MI(self)->aiflags &= ~AI_PURSUE_TEMP;
 			marker = NULL;
-			VectorCopy(self->monsterinfo.saved_goal,
-					self->monsterinfo.last_sighting);
+			VectorCopy(MI(self)->saved_goal,
+					MI(self)->last_sighting);
 			new = true;
 		}
-		else if (self->monsterinfo.aiflags & AI_PURSUIT_LAST_SEEN)
+		else if (MI(self)->aiflags & AI_PURSUIT_LAST_SEEN)
 		{
-			self->monsterinfo.aiflags &= ~AI_PURSUIT_LAST_SEEN;
+			MI(self)->aiflags &= ~AI_PURSUIT_LAST_SEEN;
 			marker = PlayerTrail_PickFirst(self);
 		}
 		else
@@ -1244,28 +1237,28 @@ ai_run(edict_t *self, float dist)
 
 		if (marker)
 		{
-			VectorCopy(marker->s.origin, self->monsterinfo.last_sighting);
-			self->monsterinfo.trail_time = marker->timestamp;
+			VectorCopy(marker->s.origin, MI(self)->last_sighting);
+			MI(self)->trail_time = marker->timestamp;
 			self->s.angles[YAW] = self->ideal_yaw = marker->s.angles[YAW];
 			new = true;
 		}
 	}
 
-	VectorSubtract(self->s.origin, self->monsterinfo.last_sighting, v);
+	VectorSubtract(self->s.origin, MI(self)->last_sighting, v);
 	d1 = VectorLength(v);
 
 	if (d1 <= dist)
 	{
-		self->monsterinfo.aiflags |= AI_PURSUE_NEXT;
+		MI(self)->aiflags |= AI_PURSUE_NEXT;
 		dist = d1;
 	}
 
-	VectorCopy(self->monsterinfo.last_sighting, self->goalentity->s.origin);
+	VectorCopy(MI(self)->last_sighting, self->goalentity->s.origin);
 
 	if (new)
 	{
 		tr = gi.trace(self->s.origin, self->mins, self->maxs,
-				self->monsterinfo.last_sighting, self,
+				MI(self)->last_sighting, self,
 				MASK_PLAYERSOLID);
 
 		if (tr.fraction < 1)
@@ -1300,11 +1293,11 @@ ai_run(edict_t *self, float dist)
 							v_right, left_target);
 				}
 
-				VectorCopy(self->monsterinfo.last_sighting,
-						self->monsterinfo.saved_goal);
-				self->monsterinfo.aiflags |= AI_PURSUE_TEMP;
+				VectorCopy(MI(self)->last_sighting,
+						MI(self)->saved_goal);
+				MI(self)->aiflags |= AI_PURSUE_TEMP;
 				VectorCopy(left_target, self->goalentity->s.origin);
-				VectorCopy(left_target, self->monsterinfo.last_sighting);
+				VectorCopy(left_target, MI(self)->last_sighting);
 				VectorSubtract(self->goalentity->s.origin, self->s.origin, v);
 				self->s.angles[YAW] = self->ideal_yaw = vectoyaw(v);
 			}
@@ -1317,11 +1310,11 @@ ai_run(edict_t *self, float dist)
 							right_target);
 				}
 
-				VectorCopy(self->monsterinfo.last_sighting,
-						self->monsterinfo.saved_goal);
-				self->monsterinfo.aiflags |= AI_PURSUE_TEMP;
+				VectorCopy(MI(self)->last_sighting,
+						MI(self)->saved_goal);
+				MI(self)->aiflags |= AI_PURSUE_TEMP;
 				VectorCopy(right_target, self->goalentity->s.origin);
-				VectorCopy(right_target, self->monsterinfo.last_sighting);
+				VectorCopy(right_target, MI(self)->last_sighting);
 				VectorSubtract(self->goalentity->s.origin, self->s.origin, v);
 				self->s.angles[YAW] = self->ideal_yaw = vectoyaw(v);
 			}

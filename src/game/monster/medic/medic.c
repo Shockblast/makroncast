@@ -88,7 +88,7 @@ medic_FindDeadMonster(edict_t *self)
 			continue;
 		}
 
-		if (ent->monsterinfo.aiflags & AI_GOOD_GUY)
+		if (MI(ent)->aiflags & AI_GOOD_GUY)
 		{
 			continue;
 		}
@@ -148,7 +148,7 @@ medic_idle(edict_t *self)
 	{
 		self->enemy = ent;
 		self->enemy->owner = self;
-		self->monsterinfo.aiflags |= AI_MEDIC;
+		MI(self)->aiflags |= AI_MEDIC;
 		FoundTarget(self);
 	}
 }
@@ -174,7 +174,7 @@ medic_search(edict_t *self)
 			self->oldenemy = self->enemy;
 			self->enemy = ent;
 			self->enemy->owner = self;
-			self->monsterinfo.aiflags |= AI_MEDIC;
+			MI(self)->aiflags |= AI_MEDIC;
 			FoundTarget(self);
 		}
 	}
@@ -300,7 +300,7 @@ medic_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &medic_move_stand;
+	MI(self)->currentmove = &medic_move_stand;
 }
 
 static mframe_t medic_frames_walk[] = {
@@ -334,7 +334,7 @@ medic_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &medic_move_walk;
+	MI(self)->currentmove = &medic_move_walk;
 }
 
 static mframe_t medic_frames_run[] = {
@@ -362,7 +362,7 @@ medic_run(edict_t *self)
 		return;
 	}
 
-	if (!(self->monsterinfo.aiflags & AI_MEDIC))
+	if (!(MI(self)->aiflags & AI_MEDIC))
 	{
 		edict_t *ent;
 
@@ -373,19 +373,19 @@ medic_run(edict_t *self)
 			self->oldenemy = self->enemy;
 			self->enemy = ent;
 			self->enemy->owner = self;
-			self->monsterinfo.aiflags |= AI_MEDIC;
+			MI(self)->aiflags |= AI_MEDIC;
 			FoundTarget(self);
 			return;
 		}
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &medic_move_stand;
+		MI(self)->currentmove = &medic_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &medic_move_run;
+		MI(self)->currentmove = &medic_move_run;
 	}
 }
 
@@ -462,12 +462,12 @@ medic_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &medic_move_pain1;
+		MI(self)->currentmove = &medic_move_pain1;
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &medic_move_pain2;
+		MI(self)->currentmove = &medic_move_pain2;
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 }
@@ -621,7 +621,7 @@ medic_die(edict_t *self, edict_t *inflictor /* unused */,
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
-	self->monsterinfo.currentmove = &medic_move_death;
+	MI(self)->currentmove = &medic_move_death;
 }
 
 void
@@ -632,15 +632,15 @@ medic_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.pausetime = level.time + 1;
+	MI(self)->pausetime = level.time + 1;
 	gi.linkentity(self);
 }
 
@@ -652,13 +652,13 @@ medic_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -670,7 +670,7 @@ medic_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -722,7 +722,7 @@ medic_dodge(edict_t *self, edict_t *attacker, float eta)
 		FoundTarget(self);
 	}
 
-	self->monsterinfo.currentmove = &medic_move_duck;
+	MI(self)->currentmove = &medic_move_duck;
 }
 
 static mframe_t medic_frames_attackHyperBlaster[] = {
@@ -764,7 +764,7 @@ medic_continue(edict_t *self)
 	{
 		if (random() <= 0.95)
 		{
-			self->monsterinfo.currentmove = &medic_move_attackHyperBlaster;
+			MI(self)->currentmove = &medic_move_attackHyperBlaster;
 		}
 	}
 }
@@ -866,12 +866,12 @@ medic_cable_attack(edict_t *self)
 	if (self->s.frame == FRAME_attack43)
 	{
 		gi.sound(self->enemy, CHAN_AUTO, sound_hook_hit, 1, ATTN_NORM, 0);
-		self->enemy->monsterinfo.aiflags |= AI_RESURRECTING;
+		MI(self->enemy)->aiflags |= AI_RESURRECTING;
 	}
 	else if (self->s.frame == FRAME_attack50)
 	{
 		self->enemy->spawnflags = 0;
-		self->enemy->monsterinfo.aiflags = 0;
+		MI(self->enemy)->aiflags = 0;
 		self->enemy->target = NULL;
 		self->enemy->targetname = NULL;
 		self->enemy->combattarget = NULL;
@@ -886,7 +886,7 @@ medic_cable_attack(edict_t *self)
 			self->enemy->think(self->enemy);
 		}
 
-		self->enemy->monsterinfo.aiflags |= AI_RESURRECTING;
+		MI(self->enemy)->aiflags |= AI_RESURRECTING;
 
 		if (self->oldenemy && self->oldenemy->client)
 		{
@@ -926,7 +926,7 @@ medic_hook_retract(edict_t *self)
 	}
 
 	gi.sound(self, CHAN_WEAPON, sound_hook_retract, 1, ATTN_NORM, 0);
-	self->enemy->monsterinfo.aiflags &= ~AI_RESURRECTING;
+	MI(self->enemy)->aiflags &= ~AI_RESURRECTING;
 }
 
 static mframe_t medic_frames_attackCable[] = {
@@ -976,13 +976,13 @@ medic_attack(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_MEDIC)
+	if (MI(self)->aiflags & AI_MEDIC)
 	{
-		self->monsterinfo.currentmove = &medic_move_attackCable;
+		MI(self)->currentmove = &medic_move_attackCable;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &medic_move_attackBlaster;
+		MI(self)->currentmove = &medic_move_attackBlaster;
 	}
 }
 
@@ -994,7 +994,7 @@ medic_checkattack(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_MEDIC)
+	if (MI(self)->aiflags & AI_MEDIC)
 	{
 		medic_attack(self);
 		return true;
@@ -1014,6 +1014,8 @@ SP_monster_medic(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -1051,21 +1053,21 @@ SP_monster_medic(edict_t *self)
 	self->pain = medic_pain;
 	self->die = medic_die;
 
-	self->monsterinfo.stand = medic_stand;
-	self->monsterinfo.walk = medic_walk;
-	self->monsterinfo.run = medic_run;
-	self->monsterinfo.dodge = medic_dodge;
-	self->monsterinfo.attack = medic_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = medic_sight;
-	self->monsterinfo.idle = medic_idle;
-	self->monsterinfo.search = medic_search;
-	self->monsterinfo.checkattack = medic_checkattack;
+	MI(self)->stand = medic_stand;
+	MI(self)->walk = medic_walk;
+	MI(self)->run = medic_run;
+	MI(self)->dodge = medic_dodge;
+	MI(self)->attack = medic_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = medic_sight;
+	MI(self)->idle = medic_idle;
+	MI(self)->search = medic_search;
+	MI(self)->checkattack = medic_checkattack;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &medic_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &medic_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

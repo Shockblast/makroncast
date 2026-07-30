@@ -182,7 +182,7 @@ parasite_end_fidget(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_end_fidget;
+	MI(self)->currentmove = &parasite_move_end_fidget;
 }
 
 void
@@ -193,7 +193,7 @@ parasite_do_fidget(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_fidget;
+	MI(self)->currentmove = &parasite_move_fidget;
 }
 
 void
@@ -206,11 +206,11 @@ parasite_refidget(edict_t *self)
 
 	if (random() <= 0.8)
 	{
-		self->monsterinfo.currentmove = &parasite_move_fidget;
+		MI(self)->currentmove = &parasite_move_fidget;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &parasite_move_end_fidget;
+		MI(self)->currentmove = &parasite_move_end_fidget;
 	}
 }
 
@@ -222,7 +222,7 @@ parasite_idle(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_start_fidget;
+	MI(self)->currentmove = &parasite_move_start_fidget;
 }
 
 static mframe_t parasite_frames_stand[] = {
@@ -261,7 +261,7 @@ parasite_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_stand;
+	MI(self)->currentmove = &parasite_move_stand;
 }
 
 static mframe_t parasite_frames_run[] = {
@@ -320,13 +320,13 @@ parasite_start_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &parasite_move_stand;
+		MI(self)->currentmove = &parasite_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &parasite_move_start_run;
+		MI(self)->currentmove = &parasite_move_start_run;
 	}
 }
 
@@ -338,13 +338,13 @@ parasite_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &parasite_move_stand;
+		MI(self)->currentmove = &parasite_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &parasite_move_run;
+		MI(self)->currentmove = &parasite_move_run;
 	}
 }
 
@@ -404,7 +404,7 @@ parasite_start_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_start_walk;
+	MI(self)->currentmove = &parasite_move_start_walk;
 }
 
 void
@@ -415,7 +415,7 @@ parasite_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_walk;
+	MI(self)->currentmove = &parasite_move_walk;
 }
 
 static mframe_t parasite_frames_pain1[] = {
@@ -475,7 +475,7 @@ parasite_pain(edict_t *self, edict_t *other /* unused */,
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_pain1;
+	MI(self)->currentmove = &parasite_move_pain1;
 }
 
 qboolean
@@ -656,7 +656,7 @@ parasite_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &parasite_move_drain;
+	MI(self)->currentmove = &parasite_move_drain;
 }
 
 void
@@ -732,7 +732,7 @@ parasite_die(edict_t *self, edict_t *inflictor /* unused */,
 	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.currentmove = &parasite_move_death;
+	MI(self)->currentmove = &parasite_move_death;
 }
 
 /*
@@ -746,6 +746,8 @@ SP_monster_parasite(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -778,18 +780,18 @@ SP_monster_parasite(edict_t *self)
 	self->pain = parasite_pain;
 	self->die = parasite_die;
 
-	self->monsterinfo.stand = parasite_stand;
-	self->monsterinfo.walk = parasite_start_walk;
-	self->monsterinfo.run = parasite_start_run;
-	self->monsterinfo.attack = parasite_attack;
-	self->monsterinfo.sight = parasite_sight;
-	self->monsterinfo.idle = parasite_idle;
-	self->monsterinfo.search = parasite_search;
+	MI(self)->stand = parasite_stand;
+	MI(self)->walk = parasite_start_walk;
+	MI(self)->run = parasite_start_run;
+	MI(self)->attack = parasite_attack;
+	MI(self)->sight = parasite_sight;
+	MI(self)->idle = parasite_idle;
+	MI(self)->search = parasite_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &parasite_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &parasite_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

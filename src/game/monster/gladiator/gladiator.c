@@ -134,7 +134,7 @@ gladiator_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gladiator_move_stand;
+	MI(self)->currentmove = &gladiator_move_stand;
 }
 
 static mframe_t gladiator_frames_walk[] = {
@@ -172,7 +172,7 @@ gladiator_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gladiator_move_walk;
+	MI(self)->currentmove = &gladiator_move_walk;
 }
 
 static mframe_t gladiator_frames_run[] = {
@@ -200,13 +200,13 @@ gladiator_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &gladiator_move_stand;
+		MI(self)->currentmove = &gladiator_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &gladiator_move_run;
+		MI(self)->currentmove = &gladiator_move_run;
 	}
 }
 
@@ -268,7 +268,7 @@ gladiator_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gladiator_move_attack_melee;
+	MI(self)->currentmove = &gladiator_move_attack_melee;
 }
 
 void
@@ -329,7 +329,7 @@ gladiator_attack(edict_t *self)
 	   but not for stand-ground ones since players can
 	   abuse it by standing still inside this range
 	*/
-	if (!(self->monsterinfo.aiflags & AI_STAND_GROUND))
+	if (!(MI(self)->aiflags & AI_STAND_GROUND))
 	{
 		VectorSubtract(self->s.origin, self->enemy->s.origin, v);
 		range = VectorLength(v);
@@ -344,7 +344,7 @@ gladiator_attack(edict_t *self)
 	gi.sound(self, CHAN_WEAPON, sound_gun, 1, ATTN_NORM, 0);
 	VectorCopy(self->enemy->s.origin, self->pos1); /* save for aiming the shot */
 	self->pos1[2] += self->enemy->viewheight;
-	self->monsterinfo.currentmove = &gladiator_move_attack_gun;
+	MI(self)->currentmove = &gladiator_move_attack_gun;
 }
 
 static mframe_t gladiator_frames_pain[] = {
@@ -399,9 +399,9 @@ gladiator_pain(edict_t *self, edict_t *other /* unused */,
 	if (level.time < self->pain_debounce_time)
 	{
 		if ((self->velocity[2] > 100) &&
-			(self->monsterinfo.currentmove == &gladiator_move_pain))
+			(MI(self)->currentmove == &gladiator_move_pain))
 		{
-			self->monsterinfo.currentmove = &gladiator_move_pain_air;
+			MI(self)->currentmove = &gladiator_move_pain_air;
 		}
 
 		return;
@@ -425,11 +425,11 @@ gladiator_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (self->velocity[2] > 100)
 	{
-		self->monsterinfo.currentmove = &gladiator_move_pain_air;
+		MI(self)->currentmove = &gladiator_move_pain_air;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &gladiator_move_pain;
+		MI(self)->currentmove = &gladiator_move_pain;
 	}
 }
 
@@ -527,7 +527,7 @@ gladiator_die(edict_t *self, edict_t *inflictor /* unused */,
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
-	self->monsterinfo.currentmove = &gladiator_move_death;
+	MI(self)->currentmove = &gladiator_move_death;
 }
 
 /*
@@ -541,6 +541,8 @@ SP_monster_gladiator(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -576,19 +578,19 @@ SP_monster_gladiator(edict_t *self)
 	self->pain = gladiator_pain;
 	self->die = gladiator_die;
 
-	self->monsterinfo.stand = gladiator_stand;
-	self->monsterinfo.walk = gladiator_walk;
-	self->monsterinfo.run = gladiator_run;
-	self->monsterinfo.dodge = NULL;
-	self->monsterinfo.attack = gladiator_attack;
-	self->monsterinfo.melee = gladiator_melee;
-	self->monsterinfo.sight = gladiator_sight;
-	self->monsterinfo.idle = gladiator_idle;
-	self->monsterinfo.search = gladiator_search;
+	MI(self)->stand = gladiator_stand;
+	MI(self)->walk = gladiator_walk;
+	MI(self)->run = gladiator_run;
+	MI(self)->dodge = NULL;
+	MI(self)->attack = gladiator_attack;
+	MI(self)->melee = gladiator_melee;
+	MI(self)->sight = gladiator_sight;
+	MI(self)->idle = gladiator_idle;
+	MI(self)->search = gladiator_search;
 
 	gi.linkentity(self);
-	self->monsterinfo.currentmove = &gladiator_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &gladiator_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

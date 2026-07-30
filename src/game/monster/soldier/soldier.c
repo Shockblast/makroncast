@@ -220,14 +220,14 @@ soldier_stand(edict_t *self)
 		return;
 	}
 
-	if ((self->monsterinfo.currentmove == &soldier_move_stand3) ||
+	if ((MI(self)->currentmove == &soldier_move_stand3) ||
 		(random() < 0.8))
 	{
-		self->monsterinfo.currentmove = &soldier_move_stand1;
+		MI(self)->currentmove = &soldier_move_stand1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_stand3;
+		MI(self)->currentmove = &soldier_move_stand3;
 	}
 }
 
@@ -241,7 +241,7 @@ soldier_walk1_random(edict_t *self)
 
 	if (random() > 0.1)
 	{
-		self->monsterinfo.nextframe = FRAME_walk101;
+		MI(self)->nextframe = FRAME_walk101;
 	}
 }
 
@@ -320,11 +320,11 @@ soldier_walk(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &soldier_move_walk1;
+		MI(self)->currentmove = &soldier_move_walk1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_walk2;
+		MI(self)->currentmove = &soldier_move_walk2;
 	}
 }
 
@@ -368,21 +368,21 @@ soldier_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &soldier_move_stand1;
+		MI(self)->currentmove = &soldier_move_stand1;
 		return;
 	}
 
-	if ((self->monsterinfo.currentmove == &soldier_move_walk1) ||
-		(self->monsterinfo.currentmove == &soldier_move_walk2) ||
-		(self->monsterinfo.currentmove == &soldier_move_start_run))
+	if ((MI(self)->currentmove == &soldier_move_walk1) ||
+		(MI(self)->currentmove == &soldier_move_walk2) ||
+		(MI(self)->currentmove == &soldier_move_start_run))
 	{
-		self->monsterinfo.currentmove = &soldier_move_run;
+		MI(self)->currentmove = &soldier_move_run;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_start_run;
+		MI(self)->currentmove = &soldier_move_start_run;
 	}
 }
 
@@ -497,11 +497,11 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 	if (level.time < self->pain_debounce_time)
 	{
 		if ((self->velocity[2] > 100) &&
-			((self->monsterinfo.currentmove == &soldier_move_pain1) ||
-			 (self->monsterinfo.currentmove == &soldier_move_pain2) ||
-			 (self->monsterinfo.currentmove == &soldier_move_pain3)))
+			((MI(self)->currentmove == &soldier_move_pain1) ||
+			 (MI(self)->currentmove == &soldier_move_pain2) ||
+			 (MI(self)->currentmove == &soldier_move_pain3)))
 		{
-			self->monsterinfo.currentmove = &soldier_move_pain4;
+			MI(self)->currentmove = &soldier_move_pain4;
 		}
 
 		return;
@@ -526,7 +526,7 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (self->velocity[2] > 100)
 	{
-		self->monsterinfo.currentmove = &soldier_move_pain4;
+		MI(self)->currentmove = &soldier_move_pain4;
 		return;
 	}
 
@@ -539,15 +539,15 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (r < 0.33)
 	{
-		self->monsterinfo.currentmove = &soldier_move_pain1;
+		MI(self)->currentmove = &soldier_move_pain1;
 	}
 	else if (r < 0.66)
 	{
-		self->monsterinfo.currentmove = &soldier_move_pain2;
+		MI(self)->currentmove = &soldier_move_pain2;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_pain3;
+		MI(self)->currentmove = &soldier_move_pain3;
 	}
 }
 
@@ -654,22 +654,22 @@ soldier_fire(edict_t *self, int flash_number)
 	}
 	else
 	{
-		if (!(self->monsterinfo.aiflags & AI_HOLD_FRAME))
+		if (!(MI(self)->aiflags & AI_HOLD_FRAME))
 		{
-			self->monsterinfo.pausetime = level.time + (3 + randk() % 8) * FRAMETIME;
+			MI(self)->pausetime = level.time + (3 + randk() % 8) * FRAMETIME;
 		}
 
 		monster_fire_bullet(self, start, aim, 2, 4,
 				DEFAULT_BULLET_HSPREAD, DEFAULT_BULLET_VSPREAD,
 				flash_index);
 
-		if (level.time >= self->monsterinfo.pausetime)
+		if (level.time >= MI(self)->pausetime)
 		{
-			self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+			MI(self)->aiflags &= ~AI_HOLD_FRAME;
 		}
 		else
 		{
-			self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+			MI(self)->aiflags |= AI_HOLD_FRAME;
 		}
 	}
 }
@@ -707,11 +707,11 @@ soldier_attack1_refire1(edict_t *self)
 	if (((skill->value == SKILL_HARDPLUS) &&
 		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
-		self->monsterinfo.nextframe = FRAME_attak102;
+		MI(self)->nextframe = FRAME_attak102;
 	}
 	else
 	{
-		self->monsterinfo.nextframe = FRAME_attak110;
+		MI(self)->nextframe = FRAME_attak110;
 	}
 }
 
@@ -736,7 +736,7 @@ soldier_attack1_refire2(edict_t *self)
 	if (((skill->value == SKILL_HARDPLUS) &&
 		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
-		self->monsterinfo.nextframe = FRAME_attak102;
+		MI(self)->nextframe = FRAME_attak102;
 	}
 }
 
@@ -796,11 +796,11 @@ soldier_attack2_refire1(edict_t *self)
 	if (((skill->value == SKILL_HARDPLUS) &&
 		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
-		self->monsterinfo.nextframe = FRAME_attak204;
+		MI(self)->nextframe = FRAME_attak204;
 	}
 	else
 	{
-		self->monsterinfo.nextframe = FRAME_attak216;
+		MI(self)->nextframe = FRAME_attak216;
 	}
 }
 
@@ -825,7 +825,7 @@ soldier_attack2_refire2(edict_t *self)
 	if (((skill->value == SKILL_HARDPLUS) &&
 		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
-		self->monsterinfo.nextframe = FRAME_attak204;
+		MI(self)->nextframe = FRAME_attak204;
 	}
 }
 
@@ -867,15 +867,15 @@ soldier_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.pausetime = level.time + 1;
+	MI(self)->pausetime = level.time + 1;
 	gi.linkentity(self);
 }
 
@@ -887,7 +887,7 @@ soldier_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -913,9 +913,9 @@ soldier_attack3_refire(edict_t *self)
 		return;
 	}
 
-	if ((level.time + 0.4) < self->monsterinfo.pausetime)
+	if ((level.time + 0.4) < MI(self)->pausetime)
 	{
-		self->monsterinfo.nextframe = FRAME_attak303;
+		MI(self)->nextframe = FRAME_attak303;
 	}
 }
 
@@ -1000,7 +1000,7 @@ soldier_attack6_refire(edict_t *self)
 
 	if (skill->value == SKILL_HARDPLUS)
 	{
-		self->monsterinfo.nextframe = FRAME_runs03;
+		MI(self)->nextframe = FRAME_runs03;
 	}
 }
 
@@ -1041,16 +1041,16 @@ soldier_attack(edict_t *self)
 	{
 		if (random() < 0.5)
 		{
-			self->monsterinfo.currentmove = &soldier_move_attack1;
+			MI(self)->currentmove = &soldier_move_attack1;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &soldier_move_attack2;
+			MI(self)->currentmove = &soldier_move_attack2;
 		}
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_attack4;
+		MI(self)->currentmove = &soldier_move_attack4;
 	}
 }
 
@@ -1075,7 +1075,7 @@ soldier_sight(edict_t *self, edict_t *other /* unused */)
 	{
 		if (random() > 0.5)
 		{
-			self->monsterinfo.currentmove = &soldier_move_attack6;
+			MI(self)->currentmove = &soldier_move_attack6;
 		}
 	}
 }
@@ -1088,13 +1088,13 @@ soldier_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -1139,22 +1139,22 @@ soldier_dodge(edict_t *self, edict_t *attacker, float eta)
 
 	if (skill->value == SKILL_EASY)
 	{
-		self->monsterinfo.currentmove = &soldier_move_duck;
+		MI(self)->currentmove = &soldier_move_duck;
 		return;
 	}
 
-	self->monsterinfo.pausetime = level.time + eta + 0.3;
+	MI(self)->pausetime = level.time + eta + 0.3;
 	r = random();
 
 	if (skill->value == SKILL_MEDIUM)
 	{
 		if (r > 0.33)
 		{
-			self->monsterinfo.currentmove = &soldier_move_duck;
+			MI(self)->currentmove = &soldier_move_duck;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &soldier_move_attack3;
+			MI(self)->currentmove = &soldier_move_attack3;
 		}
 
 		return;
@@ -1164,17 +1164,17 @@ soldier_dodge(edict_t *self, edict_t *attacker, float eta)
 	{
 		if (r > 0.66)
 		{
-			self->monsterinfo.currentmove = &soldier_move_duck;
+			MI(self)->currentmove = &soldier_move_duck;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &soldier_move_attack3;
+			MI(self)->currentmove = &soldier_move_attack3;
 		}
 
 		return;
 	}
 
-	self->monsterinfo.currentmove = &soldier_move_attack3;
+	MI(self)->currentmove = &soldier_move_attack3;
 }
 
 void
@@ -1553,7 +1553,7 @@ soldier_die(edict_t *self, edict_t *inflictor /* unused */,
 	if (fabs((self->s.origin[2] + self->viewheight) - point[2]) <= 4)
 	{
 		/* head shot */
-		self->monsterinfo.currentmove = &soldier_move_death3;
+		MI(self)->currentmove = &soldier_move_death3;
 		return;
 	}
 
@@ -1561,23 +1561,23 @@ soldier_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (n == 0)
 	{
-		self->monsterinfo.currentmove = &soldier_move_death1;
+		MI(self)->currentmove = &soldier_move_death1;
 	}
 	else if (n == 1)
 	{
-		self->monsterinfo.currentmove = &soldier_move_death2;
+		MI(self)->currentmove = &soldier_move_death2;
 	}
 	else if (n == 2)
 	{
-		self->monsterinfo.currentmove = &soldier_move_death4;
+		MI(self)->currentmove = &soldier_move_death4;
 	}
 	else if (n == 3)
 	{
-		self->monsterinfo.currentmove = &soldier_move_death5;
+		MI(self)->currentmove = &soldier_move_death5;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &soldier_move_death6;
+		MI(self)->currentmove = &soldier_move_death6;
 	}
 }
 
@@ -1589,6 +1589,8 @@ SP_monster_soldier_x(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	// Force recaching at next footstep to ensure
 	// that the sound indices are correct.
 	sound_step = 0;
@@ -1597,7 +1599,7 @@ SP_monster_soldier_x(edict_t *self)
 	sound_step4 = 0;
 
 	self->s.modelindex = gi.modelindex("models/monsters/soldier/tris.md2");
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->scale = MODEL_SCALE;
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 	self->movetype = MOVETYPE_STEP;
@@ -1613,17 +1615,17 @@ SP_monster_soldier_x(edict_t *self)
 	self->pain = soldier_pain;
 	self->die = soldier_die;
 
-	self->monsterinfo.stand = soldier_stand;
-	self->monsterinfo.walk = soldier_walk;
-	self->monsterinfo.run = soldier_run;
-	self->monsterinfo.dodge = soldier_dodge;
-	self->monsterinfo.attack = soldier_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = soldier_sight;
+	MI(self)->stand = soldier_stand;
+	MI(self)->walk = soldier_walk;
+	MI(self)->run = soldier_run;
+	MI(self)->dodge = soldier_dodge;
+	MI(self)->attack = soldier_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = soldier_sight;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.stand(self);
+	MI(self)->stand(self);
 
 	walkmonster_start(self);
 }

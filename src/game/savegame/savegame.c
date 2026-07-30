@@ -73,7 +73,7 @@
  * load older savegames. This should be bumped if the files
  * in tables/ are changed, otherwise strange things may happen.
  */
-#define SAVEGAMEVER "YQ2-5"
+#define SAVEGAMEVER "YQ2-6"
 
 #ifndef BUILD_DATE
 #define BUILD_DATE __DATE__
@@ -174,21 +174,37 @@ static const fplist_entry_t fpentries_ent[] =
 	{FOFS(touch), &fnlist_touch},
 	{FOFS(use), &fnlist_use},
 	{FOFS(blocked), &fnlist_blocked},
-	{FOFS(monsterinfo.sight), &fnlist_mi_sight},
-	{FOFS(monsterinfo.search), &fnlist_mi_search},
-	{FOFS(monsterinfo.stand), &fnlist_mi_stand},
-	{FOFS(monsterinfo.idle), &fnlist_mi_idle},
-	{FOFS(monsterinfo.walk), &fnlist_mi_walk},
-	{FOFS(monsterinfo.run), &fnlist_mi_run},
-	{FOFS(monsterinfo.melee), &fnlist_mi_melee},
-	{FOFS(monsterinfo.attack), &fnlist_mi_attack},
-	{FOFS(monsterinfo.checkattack), &fnlist_mi_checkattack},
-	{FOFS(monsterinfo.dodge), &fnlist_mi_dodge},
-	{FOFS(moveinfo.endfunc), &fnlist_mv_end}
 };
 static const fptrList_t fplist_ent =
 {
 	fpentries_ent, ARREND(fpentries_ent)
+};
+
+static const fplist_entry_t fpentries_mi[] =
+{
+	{offsetof(monsterinfo_t, sight), &fnlist_mi_sight},
+	{offsetof(monsterinfo_t, search), &fnlist_mi_search},
+	{offsetof(monsterinfo_t, stand), &fnlist_mi_stand},
+	{offsetof(monsterinfo_t, idle), &fnlist_mi_idle},
+	{offsetof(monsterinfo_t, walk), &fnlist_mi_walk},
+	{offsetof(monsterinfo_t, run), &fnlist_mi_run},
+	{offsetof(monsterinfo_t, melee), &fnlist_mi_melee},
+	{offsetof(monsterinfo_t, attack), &fnlist_mi_attack},
+	{offsetof(monsterinfo_t, checkattack), &fnlist_mi_checkattack},
+	{offsetof(monsterinfo_t, dodge), &fnlist_mi_dodge},
+};
+static const fptrList_t fplist_mi =
+{
+	fpentries_mi, ARREND(fpentries_mi)
+};
+
+static const fplist_entry_t fpentries_mv[] =
+{
+	{offsetof(moveinfo_t, endfunc), &fnlist_mv_end},
+};
+static const fptrList_t fplist_mv =
+{
+	fpentries_mv, ARREND(fpentries_mv)
 };
 
 static const field_t entfields[] = {
@@ -1052,6 +1068,7 @@ GetSaveVersion(const char *ver)
 		{"YQ2-3", 3},
 		{"YQ2-4", 4},
 		{"YQ2-5", 5},
+		{"YQ2-6", 6},
 	};
 
 	for (i=0; i < ARRLEN(version_mappings); ++i)
@@ -1197,6 +1214,81 @@ ReadGame(const char *filename)
 /* ========================================================== */
 
 /*
+ * Helper: serialize a function-pointer-bearing substruct.
+ * Writes the struct as raw bytes with function pointers replaced
+ * by their name lengths, then writes the function/ mmove names afterward.
+ */
+static void
+WriteSubStruct(
+	FILE *f,
+	const void *original,
+	const void *temp,
+	size_t size,
+	const fptrList_t *fpl,
+	int mmove_offset)
+{
+	const fplist_entry_t *fpe;
+	int save_int;
+
+	/* Pass 1: convert function/ mmove pointers to lengths in temp */
+	for (fpe = fpl->start; fpe < fpl->end; fpe++)
+	{
+		const void **fpp = (const void **)((const byte *)temp + fpe->ofs);
+		save_int = GetFuncLength((const byte *)*fpp, fpe->fnlist);
+		*(int *)((byte *)temp + fpe->ofs) = save_int;
+	}
+
+	if (mmove_offset >= 0)
+	{
+		mmove_t *const *mmpp = (mmove_t *const *)((const byte *)temp + mmove_offset);
+		save_int = GetMmoveLength(*mmpp);
+		*(int *)((byte *)temp + mmove_offset) = save_int;
+	}
+
+	sg_fwrite(temp, size, f);
+
+	/* Pass 2: write function / mmove names from the original */
+	for (fpe = fpl->start; fpe < fpl->end; fpe++)
+	{
+		const byte *fn = *(const byte **)((const byte *)original + fpe->ofs);
+		WriteFunction(f, fn, fpe->fnlist);
+	}
+
+	if (mmove_offset >= 0)
+	{
+		const mmove_t *mm = *(const mmove_t **)((const byte *)original + mmove_offset);
+		WriteMmove(f, mm);
+	}
+}
+
+static void
+ReadSubStruct(
+	FILE *f,
+	void *dest,
+	size_t size,
+	const fptrList_t *fpl,
+	int mmove_offset)
+{
+	const fplist_entry_t *fpe;
+
+	sg_fread(dest, size, f);
+
+	for (fpe = fpl->start; fpe < fpl->end; fpe++)
+	{
+		void **fpp = (void **)((byte *)dest + fpe->ofs);
+		int len = *(int *)((byte *)dest + fpe->ofs);
+		*fpp = ReadFunction(f, len, fpe->fnlist);
+	}
+
+	if (mmove_offset >= 0)
+	{
+		mmove_t **mmpp = (mmove_t **)((byte *)dest + mmove_offset);
+		int len = *(int *)((byte *)dest + mmove_offset);
+		*mmpp = ReadMmove(f, len);
+	}
+}
+
+/*
  * Helper function to write the
  * edict into a file. Called by
  * WriteLevel.
@@ -1205,12 +1297,78 @@ static void
 WriteEdict(FILE *f, const edict_t *ent)
 {
 	edict_t temp;
+	monsterinfo_t mi;
+	moveinfo_t mv;
+	uint8_t has_ai, has_move;
 
-	/* all of the ints, floats, and vectors stay as they are */
+	/* base struct: zero out monsterinfo/moveinfo in temp so WriteStruct
+	   writes clean bytes; we serialize them manually afterward */
 	temp = *ent;
 	temp.client = NULL;
+	temp.ai_data = NULL;
+	temp.move_data = NULL;
 
 	WriteStruct(f, ent, &temp, &sd_ent);
+
+	/* serializar monsterinfo si algun function pointer != NULL */
+	has_ai = (ent->ai_data != NULL) ? 1 : 0;
+	sg_fwrite(&has_ai, 1, f);
+
+	if (has_ai)
+	{
+		mi = *(monsterinfo_t *)ent->ai_data;
+		WriteSubStruct(f, ent->ai_data, &mi, sizeof(mi),
+			&fplist_mi, offsetof (monsterinfo_t, currentmove));
+	}
+
+	/* serializar moveinfo si endfunc != NULL */
+	has_move = (ent->move_data != NULL) ? 1 : 0;
+	sg_fwrite(&has_move, 1, f);
+
+	if (has_move)
+	{
+		mv = *(moveinfo_t *)ent->move_data;
+		WriteSubStruct(f, ent->move_data, &mv, sizeof(mv),
+			&fplist_mv, -1);
+	}
+}
+
+/*
+ * Helper function to read an
+ * edict from a file. Called by
+ * ReadLevel.
+ */
+static void
+ReadEdict(FILE *f, edict_t *ent)
+{
+	/* base struct */
+	ReadStruct(f, ent, &sd_ent, 0);
+
+	/* monsterinfo */
+	{
+		uint8_t has_ai;
+		sg_fread(&has_ai, 1, f);
+
+		if (has_ai)
+		{
+			ent->ai_data = gi.TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
+			ReadSubStruct(f, ent->ai_data, sizeof(monsterinfo_t),
+				&fplist_mi, offsetof(monsterinfo_t, currentmove));
+		}
+	}
+
+	/* moveinfo */
+	{
+		uint8_t has_move;
+		sg_fread(&has_move, 1, f);
+
+		if (has_move)
+		{
+			ent->move_data = gi.TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
+			ReadSubStruct(f, ent->move_data, sizeof(moveinfo_t),
+				&fplist_mv, -1);
+		}
+	}
 }
 
 /*
@@ -1335,6 +1493,7 @@ ReadLevel(const char *filename)
 
 	/* wipe all the entities */
 	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
+	G_ResetFreeLists();
 	globals.num_edicts = maxclients->value + 1;
 
 	/* check edict size */
@@ -1372,7 +1531,7 @@ ReadLevel(const char *filename)
 		}
 
 		ent = &g_edicts[entnum];
-		ReadStruct(f, ent, &sd_ent, 0);
+		ReadEdict(f, ent);
 
 		/* sanitize certain field values */
 		ent->client = NULL;

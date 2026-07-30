@@ -497,7 +497,7 @@ boss2_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &boss2_move_stand;
+	MI(self)->currentmove = &boss2_move_stand;
 }
 
 void
@@ -508,13 +508,13 @@ boss2_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &boss2_move_stand;
+		MI(self)->currentmove = &boss2_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &boss2_move_run;
+		MI(self)->currentmove = &boss2_move_run;
 	}
 }
 
@@ -526,7 +526,7 @@ boss2_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &boss2_move_walk;
+	MI(self)->currentmove = &boss2_move_walk;
 }
 
 void
@@ -545,17 +545,17 @@ boss2_attack(edict_t *self)
 
 	if (range <= 125)
 	{
-		self->monsterinfo.currentmove = &boss2_move_attack_pre_mg;
+		MI(self)->currentmove = &boss2_move_attack_pre_mg;
 	}
 	else
 	{
 		if (random() <= 0.6)
 		{
-			self->monsterinfo.currentmove = &boss2_move_attack_pre_mg;
+			MI(self)->currentmove = &boss2_move_attack_pre_mg;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &boss2_move_attack_rocket;
+			MI(self)->currentmove = &boss2_move_attack_rocket;
 		}
 	}
 }
@@ -568,7 +568,7 @@ boss2_attack_mg(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &boss2_move_attack_mg;
+	MI(self)->currentmove = &boss2_move_attack_mg;
 }
 
 void
@@ -583,16 +583,16 @@ boss2_reattack_mg(edict_t *self)
 	{
 		if (random() <= 0.7)
 		{
-			self->monsterinfo.currentmove = &boss2_move_attack_mg;
+			MI(self)->currentmove = &boss2_move_attack_mg;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &boss2_move_attack_post_mg;
+			MI(self)->currentmove = &boss2_move_attack_post_mg;
 		}
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &boss2_move_attack_post_mg;
+		MI(self)->currentmove = &boss2_move_attack_post_mg;
 	}
 }
 
@@ -621,17 +621,17 @@ boss2_pain(edict_t *self, edict_t *other /* unused */,
 	if (damage < 10)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NONE, 0);
-		self->monsterinfo.currentmove = &boss2_move_pain_light;
+		MI(self)->currentmove = &boss2_move_pain_light;
 	}
 	else if (damage < 30)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NONE, 0);
-		self->monsterinfo.currentmove = &boss2_move_pain_light;
+		MI(self)->currentmove = &boss2_move_pain_light;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NONE, 0);
-		self->monsterinfo.currentmove = &boss2_move_pain_heavy;
+		MI(self)->currentmove = &boss2_move_pain_heavy;
 	}
 }
 
@@ -664,7 +664,7 @@ boss2_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_NO;
 	self->count = 0;
-	self->monsterinfo.currentmove = &boss2_move_death;
+	MI(self)->currentmove = &boss2_move_death;
 }
 
 qboolean
@@ -710,25 +710,25 @@ Boss2_CheckAttack(edict_t *self)
 	/* melee attack */
 	if (enemy_range == RANGE_MELEE)
 	{
-		if (self->monsterinfo.melee)
+		if (MI(self)->melee)
 		{
-			self->monsterinfo.attack_state = AS_MELEE;
+			MI(self)->attack_state = AS_MELEE;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_MISSILE;
+			MI(self)->attack_state = AS_MISSILE;
 		}
 
 		return true;
 	}
 
 	/* missile attack */
-	if (!self->monsterinfo.attack)
+	if (!MI(self)->attack)
 	{
 		return false;
 	}
 
-	if (level.time < self->monsterinfo.attack_finished)
+	if (level.time < MI(self)->attack_finished)
 	{
 		return false;
 	}
@@ -738,7 +738,7 @@ Boss2_CheckAttack(edict_t *self)
 		return false;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		chance = 0.4;
 	}
@@ -757,8 +757,8 @@ Boss2_CheckAttack(edict_t *self)
 
 	if (random() < chance)
 	{
-		self->monsterinfo.attack_state = AS_MISSILE;
-		self->monsterinfo.attack_finished = level.time + 2 * random();
+		MI(self)->attack_state = AS_MISSILE;
+		MI(self)->attack_finished = level.time + 2 * random();
 		return true;
 	}
 
@@ -766,11 +766,11 @@ Boss2_CheckAttack(edict_t *self)
 	{
 		if (random() < 0.3)
 		{
-			self->monsterinfo.attack_state = AS_SLIDING;
+			MI(self)->attack_state = AS_SLIDING;
 		}
 		else
 		{
-			self->monsterinfo.attack_state = AS_STRAIGHT;
+			MI(self)->attack_state = AS_STRAIGHT;
 		}
 	}
 
@@ -788,6 +788,8 @@ SP_monster_boss2(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -817,16 +819,16 @@ SP_monster_boss2(edict_t *self)
 	self->pain = boss2_pain;
 	self->die = boss2_die;
 
-	self->monsterinfo.stand = boss2_stand;
-	self->monsterinfo.walk = boss2_walk;
-	self->monsterinfo.run = boss2_run;
-	self->monsterinfo.attack = boss2_attack;
-	self->monsterinfo.search = boss2_search;
-	self->monsterinfo.checkattack = Boss2_CheckAttack;
+	MI(self)->stand = boss2_stand;
+	MI(self)->walk = boss2_walk;
+	MI(self)->run = boss2_run;
+	MI(self)->attack = boss2_attack;
+	MI(self)->search = boss2_search;
+	MI(self)->checkattack = Boss2_CheckAttack;
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &boss2_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &boss2_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	flymonster_start(self);
 }

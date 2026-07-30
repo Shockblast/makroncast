@@ -216,7 +216,7 @@ AttackFinished(edict_t *self, float time)
 		return;
 	}
 
-	self->monsterinfo.attack_finished = level.time + time;
+	MI(self)->attack_finished = level.time + time;
 }
 
 void
@@ -479,7 +479,7 @@ M_SetEffects(edict_t *ent)
 	ent->s.effects &= ~(EF_COLOR_SHELL | EF_POWERSCREEN);
 	ent->s.renderfx &= ~(RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE);
 
-	if (ent->monsterinfo.aiflags & AI_RESURRECTING)
+	if (MI(ent)->aiflags & AI_RESURRECTING)
 	{
 		ent->s.effects |= EF_COLOR_SHELL;
 		ent->s.renderfx |= RF_SHELL_RED;
@@ -492,11 +492,11 @@ M_SetEffects(edict_t *ent)
 
 	if (ent->powerarmor_time > level.time)
 	{
-		if (ent->monsterinfo.power_armor_type == POWER_ARMOR_SCREEN)
+		if (MI(ent)->power_armor_type == POWER_ARMOR_SCREEN)
 		{
 			ent->s.effects |= EF_POWERSCREEN;
 		}
-		else if (ent->monsterinfo.power_armor_type == POWER_ARMOR_SHIELD)
+		else if (MI(ent)->power_armor_type == POWER_ARMOR_SHIELD)
 		{
 			ent->s.effects |= EF_COLOR_SHELL;
 			ent->s.renderfx |= RF_SHELL_GREEN;
@@ -515,7 +515,7 @@ M_MoveFrame(edict_t *self)
 		return;
 	}
 
-	move = self->monsterinfo.currentmove;
+	move = MI(self)->currentmove;
 	self->nextthink = level.time + FRAMETIME;
 
 	if (!move)
@@ -523,22 +523,22 @@ M_MoveFrame(edict_t *self)
 		return;
 	}
 
-	if ((self->monsterinfo.nextframe) &&
-		(self->monsterinfo.nextframe >= move->firstframe) &&
-		(self->monsterinfo.nextframe <= move->lastframe))
+	if ((MI(self)->nextframe) &&
+		(MI(self)->nextframe >= move->firstframe) &&
+		(MI(self)->nextframe <= move->lastframe))
 	{
-		if (self->s.frame != self->monsterinfo.nextframe)
+		if (self->s.frame != MI(self)->nextframe)
 		{
-			self->s.frame = self->monsterinfo.nextframe;
-			self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+			self->s.frame = MI(self)->nextframe;
+			MI(self)->aiflags &= ~AI_HOLD_FRAME;
 		}
 
-		self->monsterinfo.nextframe = 0;
+		MI(self)->nextframe = 0;
 	}
 	else
 	{
 		/* prevent nextframe from leaking into a future move */
-		self->monsterinfo.nextframe = 0;
+		MI(self)->nextframe = 0;
 
 		if (self->s.frame == move->lastframe)
 		{
@@ -547,7 +547,7 @@ M_MoveFrame(edict_t *self)
 				move->endfunc(self);
 
 				/* regrab move, endfunc is very likely to change it */
-				move = self->monsterinfo.currentmove;
+				move = MI(self)->currentmove;
 
 				/* check for death */
 				if (self->svflags & SVF_DEADMONSTER)
@@ -560,12 +560,12 @@ M_MoveFrame(edict_t *self)
 		if ((self->s.frame < move->firstframe) ||
 			(self->s.frame > move->lastframe))
 		{
-			self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+			MI(self)->aiflags &= ~AI_HOLD_FRAME;
 			self->s.frame = move->firstframe;
 		}
 		else
 		{
-			if (!(self->monsterinfo.aiflags & AI_HOLD_FRAME))
+			if (!(MI(self)->aiflags & AI_HOLD_FRAME))
 			{
 				self->s.frame++;
 
@@ -581,10 +581,10 @@ M_MoveFrame(edict_t *self)
 
 	if (move->frame[index].aifunc)
 	{
-		if (!(self->monsterinfo.aiflags & AI_HOLD_FRAME))
+		if (!(MI(self)->aiflags & AI_HOLD_FRAME))
 		{
 			move->frame[index].aifunc(self,
-					move->frame[index].dist * self->monsterinfo.scale);
+					move->frame[index].dist * MI(self)->scale);
 		}
 		else
 		{
@@ -608,9 +608,9 @@ monster_think(edict_t *self)
 
 	M_MoveFrame(self);
 
-	if (self->linkcount != self->monsterinfo.linkcount)
+	if (self->linkcount != MI(self)->linkcount)
 	{
-		self->monsterinfo.linkcount = self->linkcount;
+		MI(self)->linkcount = self->linkcount;
 		M_CheckGround(self);
 	}
 
@@ -646,7 +646,7 @@ monster_use(edict_t *self, edict_t *other /* unused */, edict_t *activator)
 		return;
 	}
 
-	if (!(activator->client) && !(activator->monsterinfo.aiflags & AI_GOOD_GUY))
+	if (!(activator->client) && !(MI(activator)->aiflags & AI_GOOD_GUY))
 	{
 		return;
 	}
@@ -736,7 +736,7 @@ monster_death_use(edict_t *self)
 	}
 
 	self->flags &= ~(FL_FLY | FL_SWIM);
-	self->monsterinfo.aiflags &= AI_GOOD_GUY;
+	MI(self)->aiflags &= AI_GOOD_GUY;
 
 	if (self->item)
 	{
@@ -773,7 +773,7 @@ monster_start(edict_t *self)
 		return false;
 	}
 
-	if ((self->spawnflags & 4) && !(self->monsterinfo.aiflags & AI_GOOD_GUY))
+	if ((self->spawnflags & 4) && !(MI(self)->aiflags & AI_GOOD_GUY))
 	{
 		self->spawnflags &= ~4;
 		self->spawnflags |= 1;
@@ -789,7 +789,7 @@ monster_start(edict_t *self)
 		gi.dprintf ("triggered %s at %s has no targetname\n", self->classname, vtos (self->s.origin));
 	}
 
-	if (!(self->monsterinfo.aiflags & AI_GOOD_GUY))
+	if (!(MI(self)->aiflags & AI_GOOD_GUY))
 	{
 		level.total_monsters++;
 	}
@@ -812,9 +812,9 @@ monster_start(edict_t *self)
 	self->deadflag = DEAD_NO;
 	self->svflags &= ~SVF_DEADMONSTER;
 
-	if (!self->monsterinfo.checkattack)
+	if (!MI(self)->checkattack)
 	{
-		self->monsterinfo.checkattack = M_CheckAttack;
+		MI(self)->checkattack = M_CheckAttack;
 	}
 
 	VectorCopy(self->s.origin, self->s.old_origin);
@@ -831,11 +831,11 @@ monster_start(edict_t *self)
 	}
 
 	/* randomize what frame they start on */
-	if (self->monsterinfo.currentmove)
+	if (MI(self)->currentmove)
 	{
-		self->s.frame = self->monsterinfo.currentmove->firstframe +
-			(randk() % (self->monsterinfo.currentmove->lastframe -
-					   self->monsterinfo.currentmove->firstframe + 1));
+		self->s.frame = MI(self)->currentmove->firstframe +
+			(randk() % (MI(self)->currentmove->lastframe -
+					   MI(self)->currentmove->firstframe + 1));
 	}
 
 	return true;
@@ -922,27 +922,27 @@ monster_start_go(edict_t *self)
 			gi.dprintf("%s can't find target %s at %s\n", self->classname,
 					self->target, vtos(self->s.origin));
 			self->target = NULL;
-			self->monsterinfo.pausetime = 100000000;
-			self->monsterinfo.stand(self);
+			MI(self)->pausetime = 100000000;
+			MI(self)->stand(self);
 		}
 		else if (strcmp(self->movetarget->classname, "path_corner") == 0)
 		{
 			VectorSubtract(self->goalentity->s.origin, self->s.origin, v);
 			self->ideal_yaw = self->s.angles[YAW] = vectoyaw(v);
-			self->monsterinfo.walk(self);
+			MI(self)->walk(self);
 			self->target = NULL;
 		}
 		else
 		{
 			self->goalentity = self->movetarget = NULL;
-			self->monsterinfo.pausetime = 100000000;
-			self->monsterinfo.stand(self);
+			MI(self)->pausetime = 100000000;
+			MI(self)->stand(self);
 		}
 	}
 	else
 	{
-		self->monsterinfo.pausetime = 100000000;
-		self->monsterinfo.stand(self);
+		MI(self)->pausetime = 100000000;
+		MI(self)->stand(self);
 	}
 
 	self->think = monster_think;

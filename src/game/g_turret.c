@@ -464,22 +464,22 @@ turret_driver_think(edict_t *self)
 			return;
 		}
 
-		self->monsterinfo.trail_time = level.time;
-		self->monsterinfo.aiflags &= ~AI_LOST_SIGHT;
+		MI(self)->trail_time = level.time;
+		MI(self)->aiflags &= ~AI_LOST_SIGHT;
 	}
 	else
 	{
 		if (visible(self, self->enemy))
 		{
-			if (self->monsterinfo.aiflags & AI_LOST_SIGHT)
+			if (MI(self)->aiflags & AI_LOST_SIGHT)
 			{
-				self->monsterinfo.trail_time = level.time;
-				self->monsterinfo.aiflags &= ~AI_LOST_SIGHT;
+				MI(self)->trail_time = level.time;
+				MI(self)->aiflags &= ~AI_LOST_SIGHT;
 			}
 		}
 		else
 		{
-			self->monsterinfo.aiflags |= AI_LOST_SIGHT;
+			MI(self)->aiflags |= AI_LOST_SIGHT;
 			return;
 		}
 	}
@@ -491,19 +491,19 @@ turret_driver_think(edict_t *self)
 	vectoangles(dir, self->target_ent->move_angles);
 
 	/* decide if we should shoot */
-	if (level.time < self->monsterinfo.attack_finished)
+	if (level.time < MI(self)->attack_finished)
 	{
 		return;
 	}
 
 	reaction_time = (3 - skill->value) * 1.0;
 
-	if ((level.time - self->monsterinfo.trail_time) < reaction_time)
+	if ((level.time - MI(self)->trail_time) < reaction_time)
 	{
 		return;
 	}
 
-	self->monsterinfo.attack_finished = level.time + reaction_time + 1.0;
+	MI(self)->attack_finished = level.time + reaction_time + 1.0;
 	self->target_ent->spawnflags |= 65536;
 }
 
@@ -563,6 +563,7 @@ SP_turret_driver(edict_t *self)
 		G_FreeEdict(self);
 		return;
 	}
+	G_AllocMonsterinfo(self);
 
 	self->movetype = MOVETYPE_PUSH;
 	self->solid = SOLID_BBOX;
@@ -576,7 +577,7 @@ SP_turret_driver(edict_t *self)
 	self->viewheight = 24;
 
 	self->die = turret_driver_die;
-	self->monsterinfo.stand = infantry_stand;
+	MI(self)->stand = infantry_stand;
 
 	self->flags |= FL_NO_KNOCKBACK;
 
@@ -588,7 +589,7 @@ SP_turret_driver(edict_t *self)
 	self->use = monster_use;
 	self->clipmask = MASK_MONSTERSOLID;
 	VectorCopy(self->s.origin, self->s.old_origin);
-	self->monsterinfo.aiflags |= AI_STAND_GROUND | AI_DUCKED;
+	MI(self)->aiflags |= AI_STAND_GROUND | AI_DUCKED;
 
 	if (st.item)
 	{

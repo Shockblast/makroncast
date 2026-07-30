@@ -383,6 +383,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	Mem_Zero(&level, sizeof(level));
 	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
+	G_ResetFreeLists();
 
 	Q_strlcpy(level.mapname, mapname, sizeof(level.mapname));
 	Q_strlcpy(game.spawnpoint, spawnpoint, sizeof(game.spawnpoint));

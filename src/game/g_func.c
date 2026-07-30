@@ -90,9 +90,9 @@ Move_Done(edict_t *ent)
 
 	VectorClear(ent->velocity);
 
-	if (ent->moveinfo.endfunc)
+	if (MV(ent)->endfunc)
 	{
-		ent->moveinfo.endfunc(ent);
+		MV(ent)->endfunc(ent);
 	}
 }
 
@@ -104,14 +104,14 @@ Move_Final(edict_t *ent)
 		return;
 	}
 
-	if (ent->moveinfo.remaining_distance == 0)
+	if (MV(ent)->remaining_distance == 0)
 	{
 		Move_Done(ent);
 		return;
 	}
 
-	VectorScale(ent->moveinfo.dir,
-			ent->moveinfo.remaining_distance / FRAMETIME,
+	VectorScale(MV(ent)->dir,
+			MV(ent)->remaining_distance / FRAMETIME,
 			ent->velocity);
 
 	ent->think = Move_Done;
@@ -128,17 +128,17 @@ Move_Begin(edict_t *ent)
 		return;
 	}
 
-	if ((ent->moveinfo.speed * FRAMETIME) >= ent->moveinfo.remaining_distance)
+	if ((MV(ent)->speed * FRAMETIME) >= MV(ent)->remaining_distance)
 	{
 		Move_Final(ent);
 		return;
 	}
 
-	VectorScale(ent->moveinfo.dir, ent->moveinfo.speed, ent->velocity);
+	VectorScale(MV(ent)->dir, MV(ent)->speed, ent->velocity);
 	frames = floor(
-			(ent->moveinfo.remaining_distance /
-			 ent->moveinfo.speed) / FRAMETIME);
-	ent->moveinfo.remaining_distance -= frames * ent->moveinfo.speed *
+			(MV(ent)->remaining_distance /
+			 MV(ent)->speed) / FRAMETIME);
+	MV(ent)->remaining_distance -= frames * MV(ent)->speed *
 										FRAMETIME;
 	ent->nextthink = level.time + (frames * FRAMETIME);
 	ent->think = Move_Final;
@@ -153,12 +153,12 @@ Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *))
 	}
 
 	VectorClear(ent->velocity);
-	VectorSubtract(dest, ent->s.origin, ent->moveinfo.dir);
-	ent->moveinfo.remaining_distance = VectorNormalize(ent->moveinfo.dir);
-	ent->moveinfo.endfunc = func;
+	VectorSubtract(dest, ent->s.origin, MV(ent)->dir);
+	MV(ent)->remaining_distance = VectorNormalize(MV(ent)->dir);
+	MV(ent)->endfunc = func;
 
-	if ((ent->moveinfo.speed == ent->moveinfo.accel) &&
-		(ent->moveinfo.speed == ent->moveinfo.decel))
+	if ((MV(ent)->speed == MV(ent)->accel) &&
+		(MV(ent)->speed == MV(ent)->decel))
 	{
 		if (level.current_entity ==
 			((ent->flags & FL_TEAMSLAVE) ? ent->teammaster : ent))
@@ -174,7 +174,7 @@ Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *))
 	else
 	{
 		/* accelerative */
-		ent->moveinfo.current_speed = 0;
+		MV(ent)->current_speed = 0;
 		ent->think = Think_AccelMove;
 		ent->nextthink = level.time + FRAMETIME;
 	}
@@ -192,9 +192,9 @@ AngleMove_Done(edict_t *ent)
 
 	VectorClear(ent->avelocity);
 
-	if (ent->moveinfo.endfunc)
+	if (MV(ent)->endfunc)
 	{
-		ent->moveinfo.endfunc(ent);
+		MV(ent)->endfunc(ent);
 	}
 }
 
@@ -208,13 +208,13 @@ AngleMove_Final(edict_t *ent)
 		return;
 	}
 
-	if (ent->moveinfo.state == STATE_UP)
+	if (MV(ent)->state == STATE_UP)
 	{
-		VectorSubtract(ent->moveinfo.end_angles, ent->s.angles, move);
+		VectorSubtract(MV(ent)->end_angles, ent->s.angles, move);
 	}
 	else
 	{
-		VectorSubtract(ent->moveinfo.start_angles, ent->s.angles, move);
+		VectorSubtract(MV(ent)->start_angles, ent->s.angles, move);
 	}
 
 	if (VectorCompare(move, vec3_origin))
@@ -243,20 +243,20 @@ AngleMove_Begin(edict_t *ent)
 	}
 
 	/* set destdelta to the vector needed to move */
-	if (ent->moveinfo.state == STATE_UP)
+	if (MV(ent)->state == STATE_UP)
 	{
-		VectorSubtract(ent->moveinfo.end_angles, ent->s.angles, destdelta);
+		VectorSubtract(MV(ent)->end_angles, ent->s.angles, destdelta);
 	}
 	else
 	{
-		VectorSubtract(ent->moveinfo.start_angles, ent->s.angles, destdelta);
+		VectorSubtract(MV(ent)->start_angles, ent->s.angles, destdelta);
 	}
 
 	/* calculate length of vector */
 	len = VectorLength(destdelta);
 
 	/* divide by speed to get time to reach dest */
-	traveltime = len / ent->moveinfo.speed;
+	traveltime = len / MV(ent)->speed;
 
 	if (traveltime < FRAMETIME)
 	{
@@ -283,7 +283,7 @@ AngleMove_Calc(edict_t *ent, void (*func)(edict_t *))
 	}
 
 	VectorClear(ent->avelocity);
-	ent->moveinfo.endfunc = func;
+	MV(ent)->endfunc = func;
 
 	if (level.current_entity ==
 		((ent->flags & FL_TEAMSLAVE) ? ent->teammaster : ent))
@@ -456,23 +456,23 @@ Think_AccelMove(edict_t *ent)
 		return;
 	}
 
-	ent->moveinfo.remaining_distance -= ent->moveinfo.current_speed;
+	MV(ent)->remaining_distance -= MV(ent)->current_speed;
 
-	if (ent->moveinfo.current_speed == 0) /* starting or blocked */
+	if (MV(ent)->current_speed == 0) /* starting or blocked */
 	{
-		plat_CalcAcceleratedMove(&ent->moveinfo);
+		plat_CalcAcceleratedMove(MV(ent));
 	}
 
-	plat_Accelerate(&ent->moveinfo);
+	plat_Accelerate(MV(ent));
 
 	/* will the entire move complete on next frame? */
-	if (ent->moveinfo.remaining_distance <= ent->moveinfo.current_speed)
+	if (MV(ent)->remaining_distance <= MV(ent)->current_speed)
 	{
 		Move_Final(ent);
 		return;
 	}
 
-	VectorScale(ent->moveinfo.dir, ent->moveinfo.current_speed * 10,
+	VectorScale(MV(ent)->dir, MV(ent)->current_speed * 10,
 			ent->velocity);
 	ent->nextthink = level.time + FRAMETIME;
 	ent->think = Think_AccelMove;
@@ -489,16 +489,16 @@ plat_hit_top(edict_t *ent)
 
 	if (!(ent->flags & FL_TEAMSLAVE))
 	{
-		if (ent->moveinfo.sound_end)
+		if (MV(ent)->sound_end)
 		{
 			gi.sound(ent, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					ent->moveinfo.sound_end, 1, ATTN_STATIC, 0);
+					MV(ent)->sound_end, 1, ATTN_STATIC, 0);
 		}
 
 		ent->s.sound = 0;
 	}
 
-	ent->moveinfo.state = STATE_TOP;
+	MV(ent)->state = STATE_TOP;
 
 	ent->think = plat_go_down;
 	ent->nextthink = level.time + 3;
@@ -515,16 +515,16 @@ plat_hit_bottom(edict_t *ent)
 
 	if (!(ent->flags & FL_TEAMSLAVE))
 	{
-		if (ent->moveinfo.sound_end)
+		if (MV(ent)->sound_end)
 		{
 			gi.sound(ent, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					ent->moveinfo.sound_end, 1, ATTN_STATIC, 0);
+					MV(ent)->sound_end, 1, ATTN_STATIC, 0);
 		}
 
 		ent->s.sound = 0;
 	}
 
-	ent->moveinfo.state = STATE_BOTTOM;
+	MV(ent)->state = STATE_BOTTOM;
 }
 
 void
@@ -537,17 +537,17 @@ plat_go_down(edict_t *ent)
 
 	if (!(ent->flags & FL_TEAMSLAVE))
 	{
-		if (ent->moveinfo.sound_start)
+		if (MV(ent)->sound_start)
 		{
 			gi.sound(ent, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					ent->moveinfo.sound_start, 1, ATTN_STATIC, 0);
+					MV(ent)->sound_start, 1, ATTN_STATIC, 0);
 		}
 
-		ent->s.sound = ent->moveinfo.sound_middle;
+		ent->s.sound = MV(ent)->sound_middle;
 	}
 
-	ent->moveinfo.state = STATE_DOWN;
-	Move_Calc(ent, ent->moveinfo.end_origin, plat_hit_bottom);
+	MV(ent)->state = STATE_DOWN;
+	Move_Calc(ent, MV(ent)->end_origin, plat_hit_bottom);
 }
 
 void
@@ -560,17 +560,17 @@ plat_go_up(edict_t *ent)
 
 	if (!(ent->flags & FL_TEAMSLAVE))
 	{
-		if (ent->moveinfo.sound_start)
+		if (MV(ent)->sound_start)
 		{
 			gi.sound(ent, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					ent->moveinfo.sound_start, 1, ATTN_STATIC, 0);
+					MV(ent)->sound_start, 1, ATTN_STATIC, 0);
 		}
 
-		ent->s.sound = ent->moveinfo.sound_middle;
+		ent->s.sound = MV(ent)->sound_middle;
 	}
 
-	ent->moveinfo.state = STATE_UP;
-	Move_Calc(ent, ent->moveinfo.start_origin, plat_hit_top);
+	MV(ent)->state = STATE_UP;
+	Move_Calc(ent, MV(ent)->start_origin, plat_hit_top);
 }
 
 void
@@ -601,11 +601,11 @@ plat_blocked(edict_t *self, edict_t *other)
 	T_Damage(other, self, self, vec3_origin, other->s.origin,
 			vec3_origin, self->dmg, 1, 0, MOD_CRUSH);
 
-	if (self->moveinfo.state == STATE_UP)
+	if (MV(self)->state == STATE_UP)
 	{
 		plat_go_down(self);
 	}
-	else if (self->moveinfo.state == STATE_DOWN)
+	else if (MV(self)->state == STATE_DOWN)
 	{
 		plat_go_up(self);
 	}
@@ -630,8 +630,8 @@ Use_Plat(edict_t *ent, edict_t *other /* unused */, edict_t *activator /* unused
 void
 wait_and_change_think(edict_t* ent)
 {
-	void (*afterwaitfunc)(edict_t *) = ent->moveinfo.endfunc;
-	ent->moveinfo.endfunc = NULL;
+	void (*afterwaitfunc)(edict_t *) = MV(ent)->endfunc;
+	MV(ent)->endfunc = NULL;
 
 	if (afterwaitfunc)
 	{
@@ -653,7 +653,7 @@ wait_and_change(edict_t* ent, void (*afterwaitfunc)(edict_t *))
 	{
 		if(ent->nextthink == 0)
 		{
-			ent->moveinfo.endfunc = afterwaitfunc;
+			MV(ent)->endfunc = afterwaitfunc;
 			ent->think = wait_and_change_think;
 			ent->nextthink = level.time + waittime;
 		}
@@ -685,11 +685,11 @@ Touch_Plat_Center(edict_t *ent, edict_t *other, const cplane_t *plane /* unused 
 
 	ent = ent->enemy; /* now point at the plat, not the trigger */
 
-	if (ent->moveinfo.state == STATE_BOTTOM)
+	if (MV(ent)->state == STATE_BOTTOM)
 	{
 		wait_and_change(ent, plat_go_up);
 	}
-	else if (ent->moveinfo.state == STATE_TOP)
+	else if (MV(ent)->state == STATE_TOP)
 	{
 		/* the player is still on the plat, so delay going down */
 		ent->nextthink = level.time + 1;
@@ -778,6 +778,7 @@ SP_func_plat(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	VectorClear(ent->s.angles);
 	ent->solid = SOLID_BSP;
@@ -843,27 +844,27 @@ SP_func_plat(edict_t *ent)
 
 	if (ent->targetname)
 	{
-		ent->moveinfo.state = STATE_UP;
+		MV(ent)->state = STATE_UP;
 	}
 	else
 	{
 		VectorCopy(ent->pos2, ent->s.origin);
 		gi.linkentity(ent);
-		ent->moveinfo.state = STATE_BOTTOM;
+		MV(ent)->state = STATE_BOTTOM;
 	}
 
-	ent->moveinfo.speed = ent->speed;
-	ent->moveinfo.accel = ent->accel;
-	ent->moveinfo.decel = ent->decel;
-	ent->moveinfo.wait = ent->wait;
-	VectorCopy(ent->pos1, ent->moveinfo.start_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.start_angles);
-	VectorCopy(ent->pos2, ent->moveinfo.end_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.end_angles);
+	MV(ent)->speed = ent->speed;
+	MV(ent)->accel = ent->accel;
+	MV(ent)->decel = ent->decel;
+	MV(ent)->wait = ent->wait;
+	VectorCopy(ent->pos1, MV(ent)->start_origin);
+	VectorCopy(ent->s.angles, MV(ent)->start_angles);
+	VectorCopy(ent->pos2, MV(ent)->end_origin);
+	VectorCopy(ent->s.angles, MV(ent)->end_angles);
 
-	ent->moveinfo.sound_start = gi.soundindex("plats/pt1_strt.wav");
-	ent->moveinfo.sound_middle = gi.soundindex("plats/pt1_mid.wav");
-	ent->moveinfo.sound_end = gi.soundindex("plats/pt1_end.wav");
+	MV(ent)->sound_start = gi.soundindex("plats/pt1_strt.wav");
+	MV(ent)->sound_middle = gi.soundindex("plats/pt1_mid.wav");
+	MV(ent)->sound_end = gi.soundindex("plats/pt1_end.wav");
 }
 
 /* ==================================================================== */
@@ -926,7 +927,7 @@ rotating_use(edict_t *self, edict_t *other /* unused */, edict_t *activator /* u
 	}
 	else
 	{
-		self->s.sound = self->moveinfo.sound_middle;
+		self->s.sound = MV(self)->sound_middle;
 		VectorScale(self->movedir, self->speed, self->avelocity);
 
 		if (self->spawnflags & 16)
@@ -943,6 +944,7 @@ SP_func_rotating(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	ent->solid = SOLID_BSP;
 
@@ -1043,7 +1045,7 @@ button_done(edict_t *self)
 		return;
 	}
 
-	self->moveinfo.state = STATE_BOTTOM;
+	MV(self)->state = STATE_BOTTOM;
 	self->s.effects &= ~EF_ANIM23;
 	self->s.effects |= EF_ANIM01;
 }
@@ -1056,9 +1058,9 @@ button_return(edict_t *self)
 		return;
 	}
 
-	self->moveinfo.state = STATE_DOWN;
+	MV(self)->state = STATE_DOWN;
 
-	Move_Calc(self, self->moveinfo.start_origin, button_done);
+	Move_Calc(self, MV(self)->start_origin, button_done);
 
 	self->s.frame = 0;
 
@@ -1077,16 +1079,16 @@ button_wait(edict_t *self)
 		return;
 	}
 
-	self->moveinfo.state = STATE_TOP;
+	MV(self)->state = STATE_TOP;
 	self->s.effects &= ~EF_ANIM01;
 	self->s.effects |= EF_ANIM23;
 
 	G_UseTargets(self, self->activator);
 	self->s.frame = 1;
 
-	if (self->moveinfo.wait >= 0)
+	if (MV(self)->wait >= 0)
 	{
-		self->nextthink = level.time + self->moveinfo.wait;
+		self->nextthink = level.time + MV(self)->wait;
 		self->think = button_return;
 	}
 }
@@ -1099,22 +1101,22 @@ button_fire(edict_t *self)
 		return;
 	}
 
-	if ((self->moveinfo.state == STATE_UP) ||
-		(self->moveinfo.state == STATE_TOP))
+	if ((MV(self)->state == STATE_UP) ||
+		(MV(self)->state == STATE_TOP))
 	{
 		return;
 	}
 
-	self->moveinfo.state = STATE_UP;
+	MV(self)->state = STATE_UP;
 
-	if (self->moveinfo.sound_start && !(self->flags & FL_TEAMSLAVE))
+	if (MV(self)->sound_start && !(self->flags & FL_TEAMSLAVE))
 	{
 		gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-				self->moveinfo.sound_start, 1, ATTN_STATIC,
+				MV(self)->sound_start, 1, ATTN_STATIC,
 				0);
 	}
 
-	Move_Calc(self, self->moveinfo.end_origin, button_wait);
+	Move_Calc(self, MV(self)->end_origin, button_wait);
 }
 
 void
@@ -1176,6 +1178,7 @@ SP_func_button(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	G_SetMovedir(ent->s.angles, ent->movedir);
 	ent->movetype = MOVETYPE_STOP;
@@ -1184,7 +1187,7 @@ SP_func_button(edict_t *ent)
 
 	if (ent->sounds != 1)
 	{
-		ent->moveinfo.sound_start = gi.soundindex("switches/butn2.wav");
+		MV(ent)->sound_start = gi.soundindex("switches/butn2.wav");
 	}
 
 	if (!ent->speed)
@@ -1234,16 +1237,16 @@ SP_func_button(edict_t *ent)
 		ent->touch = button_touch;
 	}
 
-	ent->moveinfo.state = STATE_BOTTOM;
+	MV(ent)->state = STATE_BOTTOM;
 
-	ent->moveinfo.speed = ent->speed;
-	ent->moveinfo.accel = ent->accel;
-	ent->moveinfo.decel = ent->decel;
-	ent->moveinfo.wait = ent->wait;
-	VectorCopy(ent->pos1, ent->moveinfo.start_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.start_angles);
-	VectorCopy(ent->pos2, ent->moveinfo.end_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.end_angles);
+	MV(ent)->speed = ent->speed;
+	MV(ent)->accel = ent->accel;
+	MV(ent)->decel = ent->decel;
+	MV(ent)->wait = ent->wait;
+	VectorCopy(ent->pos1, MV(ent)->start_origin);
+	VectorCopy(ent->s.angles, MV(ent)->start_angles);
+	VectorCopy(ent->pos2, MV(ent)->end_origin);
+	VectorCopy(ent->s.angles, MV(ent)->end_angles);
 
 	gi.linkentity(ent);
 }
@@ -1318,26 +1321,26 @@ door_hit_top(edict_t *self)
 
 	if (!(self->flags & FL_TEAMSLAVE))
 	{
-		if (self->moveinfo.sound_end)
+		if (MV(self)->sound_end)
 		{
-			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE, self->moveinfo.sound_end,
+			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE, MV(self)->sound_end,
 					1, ATTN_STATIC, 0);
 		}
 
 		self->s.sound = 0;
 	}
 
-	self->moveinfo.state = STATE_TOP;
+	MV(self)->state = STATE_TOP;
 
 	if (self->spawnflags & DOOR_TOGGLE)
 	{
 		return;
 	}
 
-	if (self->moveinfo.wait >= 0)
+	if (MV(self)->wait >= 0)
 	{
 		self->think = door_go_down;
-		self->nextthink = level.time + self->moveinfo.wait;
+		self->nextthink = level.time + MV(self)->wait;
 	}
 }
 
@@ -1352,17 +1355,17 @@ door_hit_bottom(edict_t *self)
 
 	if (!(self->flags & FL_TEAMSLAVE))
 	{
-		if (self->moveinfo.sound_end)
+		if (MV(self)->sound_end)
 		{
 			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					self->moveinfo.sound_end, 1,
+					MV(self)->sound_end, 1,
 					ATTN_STATIC, 0);
 		}
 
 		self->s.sound = 0;
 	}
 
-	self->moveinfo.state = STATE_BOTTOM;
+	MV(self)->state = STATE_BOTTOM;
 	door_use_areaportals(self, false);
 }
 
@@ -1376,14 +1379,14 @@ door_go_down(edict_t *self)
 
 	if (!(self->flags & FL_TEAMSLAVE))
 	{
-		if (self->moveinfo.sound_start)
+		if (MV(self)->sound_start)
 		{
 			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					self->moveinfo.sound_start, 1,
+					MV(self)->sound_start, 1,
 					ATTN_STATIC, 0);
 		}
 
-		self->s.sound = self->moveinfo.sound_middle;
+		self->s.sound = MV(self)->sound_middle;
 	}
 
 	if (self->max_health)
@@ -1392,11 +1395,11 @@ door_go_down(edict_t *self)
 		self->health = self->max_health;
 	}
 
-	self->moveinfo.state = STATE_DOWN;
+	MV(self)->state = STATE_DOWN;
 
 	if (strcmp(self->classname, "func_door") == 0)
 	{
-		Move_Calc(self, self->moveinfo.start_origin, door_hit_bottom);
+		Move_Calc(self, MV(self)->start_origin, door_hit_bottom);
 	}
 	else if (strcmp(self->classname, "func_door_rotating") == 0)
 	{
@@ -1412,17 +1415,17 @@ door_go_up(edict_t *self, edict_t *activator)
 		return;
 	}
 
-	if (self->moveinfo.state == STATE_UP)
+	if (MV(self)->state == STATE_UP)
 	{
 		return; /* already going up */
 	}
 
-	if (self->moveinfo.state == STATE_TOP)
+	if (MV(self)->state == STATE_TOP)
 	{
 		/* reset top wait time */
-		if (self->moveinfo.wait >= 0)
+		if (MV(self)->wait >= 0)
 		{
-			self->nextthink = level.time + self->moveinfo.wait;
+			self->nextthink = level.time + MV(self)->wait;
 		}
 
 		return;
@@ -1430,21 +1433,21 @@ door_go_up(edict_t *self, edict_t *activator)
 
 	if (!(self->flags & FL_TEAMSLAVE))
 	{
-		if (self->moveinfo.sound_start)
+		if (MV(self)->sound_start)
 		{
 			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					self->moveinfo.sound_start, 1,
+					MV(self)->sound_start, 1,
 					ATTN_STATIC, 0);
 		}
 
-		self->s.sound = self->moveinfo.sound_middle;
+		self->s.sound = MV(self)->sound_middle;
 	}
 
-	self->moveinfo.state = STATE_UP;
+	MV(self)->state = STATE_UP;
 
 	if (strcmp(self->classname, "func_door") == 0)
 	{
-		Move_Calc(self, self->moveinfo.end_origin, door_hit_top);
+		Move_Calc(self, MV(self)->end_origin, door_hit_top);
 	}
 	else if (strcmp(self->classname, "func_door_rotating") == 0)
 	{
@@ -1472,8 +1475,8 @@ door_use(edict_t *self, edict_t *other /* unused */, edict_t *activator)
 
 	if (self->spawnflags & DOOR_TOGGLE)
 	{
-		if ((self->moveinfo.state == STATE_UP) ||
-			(self->moveinfo.state == STATE_TOP))
+		if ((MV(self)->state == STATE_UP) ||
+			(MV(self)->state == STATE_TOP))
 		{
 			/* trigger all paired doors */
 			for (ent = self; ent; ent = ent->teamchain)
@@ -1552,11 +1555,11 @@ Think_CalcMoveSpeed(edict_t *self)
 	}
 
 	/* find the smallest distance any member of the team will be moving */
-	min = fabs(self->moveinfo.distance);
+	min = fabs(MV(self)->distance);
 
 	for (ent = self->teamchain; ent; ent = ent->teamchain)
 	{
-		dist = fabs(ent->moveinfo.distance);
+		dist = fabs(MV(ent)->distance);
 
 		if (dist < min)
 		{
@@ -1564,33 +1567,33 @@ Think_CalcMoveSpeed(edict_t *self)
 		}
 	}
 
-	time = min / self->moveinfo.speed;
+	time = min / MV(self)->speed;
 
 	/* adjust speeds so they will all complete at the same time */
 	for (ent = self; ent; ent = ent->teamchain)
 	{
-		newspeed = fabs(ent->moveinfo.distance) / time;
-		ratio = newspeed / ent->moveinfo.speed;
+		newspeed = fabs(MV(ent)->distance) / time;
+		ratio = newspeed / MV(ent)->speed;
 
-		if (ent->moveinfo.accel == ent->moveinfo.speed)
+		if (MV(ent)->accel == MV(ent)->speed)
 		{
-			ent->moveinfo.accel = newspeed;
+			MV(ent)->accel = newspeed;
 		}
 		else
 		{
-			ent->moveinfo.accel *= ratio;
+			MV(ent)->accel *= ratio;
 		}
 
-		if (ent->moveinfo.decel == ent->moveinfo.speed)
+		if (MV(ent)->decel == MV(ent)->speed)
 		{
-			ent->moveinfo.decel = newspeed;
+			MV(ent)->decel = newspeed;
 		}
 		else
 		{
-			ent->moveinfo.decel *= ratio;
+			MV(ent)->decel *= ratio;
 		}
 
-		ent->moveinfo.speed = newspeed;
+		MV(ent)->speed = newspeed;
 	}
 }
 
@@ -1679,9 +1682,9 @@ door_blocked(edict_t *self, edict_t *other)
 
 	/* if a door has a negative wait, it would never come back if blocked,
 	   so let it just squash the object to death real fast */
-	if (self->moveinfo.wait >= 0)
+	if (MV(self)->wait >= 0)
 	{
-		if (self->moveinfo.state == STATE_DOWN)
+		if (MV(self)->state == STATE_DOWN)
 		{
 			for (ent = self->teammaster; ent; ent = ent->teamchain)
 			{
@@ -1751,12 +1754,13 @@ SP_func_door(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	if (ent->sounds != 1)
 	{
-		ent->moveinfo.sound_start = gi.soundindex("doors/dr1_strt.wav");
-		ent->moveinfo.sound_middle = gi.soundindex("doors/dr1_mid.wav");
-		ent->moveinfo.sound_end = gi.soundindex("doors/dr1_end.wav");
+		MV(ent)->sound_start = gi.soundindex("doors/dr1_strt.wav");
+		MV(ent)->sound_middle = gi.soundindex("doors/dr1_mid.wav");
+		MV(ent)->sound_end = gi.soundindex("doors/dr1_end.wav");
 	}
 
 	G_SetMovedir(ent->s.angles, ent->movedir);
@@ -1807,10 +1811,10 @@ SP_func_door(edict_t *ent)
 	abs_movedir[0] = fabs(ent->movedir[0]);
 	abs_movedir[1] = fabs(ent->movedir[1]);
 	abs_movedir[2] = fabs(ent->movedir[2]);
-	ent->moveinfo.distance = abs_movedir[0] * ent->size[0] + abs_movedir[1] *
+	MV(ent)->distance = abs_movedir[0] * ent->size[0] + abs_movedir[1] *
 							 ent->size[1] + abs_movedir[2] * ent->size[2] -
 							 st.lip;
-	VectorMA(ent->pos1, ent->moveinfo.distance, ent->movedir, ent->pos2);
+	VectorMA(ent->pos1, MV(ent)->distance, ent->movedir, ent->pos2);
 
 	/* if it starts open, switch the positions */
 	if (ent->spawnflags & DOOR_START_OPEN)
@@ -1820,7 +1824,7 @@ SP_func_door(edict_t *ent)
 		VectorCopy(ent->s.origin, ent->pos1);
 	}
 
-	ent->moveinfo.state = STATE_BOTTOM;
+	MV(ent)->state = STATE_BOTTOM;
 
 	if (ent->health)
 	{
@@ -1834,14 +1838,14 @@ SP_func_door(edict_t *ent)
 		ent->touch = door_touch;
 	}
 
-	ent->moveinfo.speed = ent->speed;
-	ent->moveinfo.accel = ent->accel;
-	ent->moveinfo.decel = ent->decel;
-	ent->moveinfo.wait = ent->wait;
-	VectorCopy(ent->pos1, ent->moveinfo.start_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.start_angles);
-	VectorCopy(ent->pos2, ent->moveinfo.end_origin);
-	VectorCopy(ent->s.angles, ent->moveinfo.end_angles);
+	MV(ent)->speed = ent->speed;
+	MV(ent)->accel = ent->accel;
+	MV(ent)->decel = ent->decel;
+	MV(ent)->wait = ent->wait;
+	VectorCopy(ent->pos1, MV(ent)->start_origin);
+	VectorCopy(ent->s.angles, MV(ent)->start_angles);
+	VectorCopy(ent->pos2, MV(ent)->end_origin);
+	VectorCopy(ent->s.angles, MV(ent)->end_angles);
 
 	if (ent->spawnflags & 16)
 	{
@@ -1912,6 +1916,7 @@ SP_func_door_rotating(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	VectorClear(ent->s.angles);
 
@@ -1946,7 +1951,7 @@ SP_func_door_rotating(edict_t *ent)
 
 	VectorCopy(ent->s.angles, ent->pos1);
 	VectorMA(ent->s.angles, st.distance, ent->movedir, ent->pos2);
-	ent->moveinfo.distance = st.distance;
+	MV(ent)->distance = st.distance;
 
 	ent->movetype = MOVETYPE_PUSH;
 	ent->solid = SOLID_BSP;
@@ -1982,9 +1987,9 @@ SP_func_door_rotating(edict_t *ent)
 
 	if (ent->sounds != 1)
 	{
-		ent->moveinfo.sound_start = gi.soundindex("doors/dr1_strt.wav");
-		ent->moveinfo.sound_middle = gi.soundindex("doors/dr1_mid.wav");
-		ent->moveinfo.sound_end = gi.soundindex("doors/dr1_end.wav");
+		MV(ent)->sound_start = gi.soundindex("doors/dr1_strt.wav");
+		MV(ent)->sound_middle = gi.soundindex("doors/dr1_mid.wav");
+		MV(ent)->sound_end = gi.soundindex("doors/dr1_end.wav");
 	}
 
 	/* if it starts open, switch the positions */
@@ -2009,15 +2014,15 @@ SP_func_door_rotating(edict_t *ent)
 		ent->touch = door_touch;
 	}
 
-	ent->moveinfo.state = STATE_BOTTOM;
-	ent->moveinfo.speed = ent->speed;
-	ent->moveinfo.accel = ent->accel;
-	ent->moveinfo.decel = ent->decel;
-	ent->moveinfo.wait = ent->wait;
-	VectorCopy(ent->s.origin, ent->moveinfo.start_origin);
-	VectorCopy(ent->pos1, ent->moveinfo.start_angles);
-	VectorCopy(ent->s.origin, ent->moveinfo.end_origin);
-	VectorCopy(ent->pos2, ent->moveinfo.end_angles);
+	MV(ent)->state = STATE_BOTTOM;
+	MV(ent)->speed = ent->speed;
+	MV(ent)->accel = ent->accel;
+	MV(ent)->decel = ent->decel;
+	MV(ent)->wait = ent->wait;
+	VectorCopy(ent->s.origin, MV(ent)->start_origin);
+	VectorCopy(ent->pos1, MV(ent)->start_angles);
+	VectorCopy(ent->s.origin, MV(ent)->end_origin);
+	VectorCopy(ent->pos2, MV(ent)->end_angles);
 
 	if (ent->spawnflags & 16)
 	{
@@ -2073,6 +2078,7 @@ SP_func_water(edict_t *self)
 	{
 		return;
 	}
+	G_AllocMoveinfo(self);
 
 	G_SetMovedir(self->s.angles, self->movedir);
 	self->movetype = MOVETYPE_PUSH;
@@ -2086,8 +2092,8 @@ SP_func_water(edict_t *self)
 
 		case 1: /* water */
 		case 2: /* lava */
-			self->moveinfo.sound_start = gi.soundindex("world/mov_watr.wav");
-			self->moveinfo.sound_end = gi.soundindex("world/stp_watr.wav");
+			MV(self)->sound_start = gi.soundindex("world/mov_watr.wav");
+			MV(self)->sound_end = gi.soundindex("world/stp_watr.wav");
 			break;
 	}
 
@@ -2096,10 +2102,10 @@ SP_func_water(edict_t *self)
 	abs_movedir[0] = fabs(self->movedir[0]);
 	abs_movedir[1] = fabs(self->movedir[1]);
 	abs_movedir[2] = fabs(self->movedir[2]);
-	self->moveinfo.distance = abs_movedir[0] * self->size[0] + abs_movedir[1] *
+	MV(self)->distance = abs_movedir[0] * self->size[0] + abs_movedir[1] *
 							  self->size[1] + abs_movedir[2] * self->size[2] -
 							  st.lip;
-	VectorMA(self->pos1, self->moveinfo.distance, self->movedir, self->pos2);
+	VectorMA(self->pos1, MV(self)->distance, self->movedir, self->pos2);
 
 	/* if it starts open, switch the positions */
 	if (self->spawnflags & DOOR_START_OPEN)
@@ -2109,27 +2115,27 @@ SP_func_water(edict_t *self)
 		VectorCopy(self->s.origin, self->pos1);
 	}
 
-	VectorCopy(self->pos1, self->moveinfo.start_origin);
-	VectorCopy(self->s.angles, self->moveinfo.start_angles);
-	VectorCopy(self->pos2, self->moveinfo.end_origin);
-	VectorCopy(self->s.angles, self->moveinfo.end_angles);
+	VectorCopy(self->pos1, MV(self)->start_origin);
+	VectorCopy(self->s.angles, MV(self)->start_angles);
+	VectorCopy(self->pos2, MV(self)->end_origin);
+	VectorCopy(self->s.angles, MV(self)->end_angles);
 
-	self->moveinfo.state = STATE_BOTTOM;
+	MV(self)->state = STATE_BOTTOM;
 
 	if (!self->speed)
 	{
 		self->speed = 25;
 	}
 
-	self->moveinfo.accel = self->moveinfo.decel =
-	   	self->moveinfo.speed = self->speed;
+	MV(self)->accel = MV(self)->decel =
+	   	MV(self)->speed = self->speed;
 
 	if (!self->wait)
 	{
 		self->wait = -1;
 	}
 
-	self->moveinfo.wait = self->wait;
+	MV(self)->wait = self->wait;
 
 	self->use = door_use;
 
@@ -2232,11 +2238,11 @@ train_wait(edict_t *self)
 		}
 	}
 
-	if (self->moveinfo.wait)
+	if (MV(self)->wait)
 	{
-		if (self->moveinfo.wait > 0)
+		if (MV(self)->wait > 0)
 		{
-			self->nextthink = level.time + self->moveinfo.wait;
+			self->nextthink = level.time + MV(self)->wait;
 			self->think = train_next;
 		}
 		else if (self->spawnflags & TRAIN_TOGGLE)
@@ -2249,10 +2255,10 @@ train_wait(edict_t *self)
 
 		if (!(self->flags & FL_TEAMSLAVE))
 		{
-			if (self->moveinfo.sound_end)
+			if (MV(self)->sound_end)
 			{
 				gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-						self->moveinfo.sound_end, 1,
+						MV(self)->sound_end, 1,
 						ATTN_STATIC, 0);
 			}
 
@@ -2314,25 +2320,25 @@ again:
 		goto again;
 	}
 
-	self->moveinfo.wait = ent->wait;
+	MV(self)->wait = ent->wait;
 	self->target_ent = ent;
 
 	if (!(self->flags & FL_TEAMSLAVE))
 	{
-		if (self->moveinfo.sound_start)
+		if (MV(self)->sound_start)
 		{
 			gi.sound(self, CHAN_NO_PHS_ADD + CHAN_VOICE,
-					self->moveinfo.sound_start, 1,
+					MV(self)->sound_start, 1,
 					ATTN_STATIC, 0);
 		}
 
-		self->s.sound = self->moveinfo.sound_middle;
+		self->s.sound = MV(self)->sound_middle;
 	}
 
 	VectorSubtract(ent->s.origin, self->mins, dest);
-	self->moveinfo.state = STATE_TOP;
-	VectorCopy(self->s.origin, self->moveinfo.start_origin);
-	VectorCopy(dest, self->moveinfo.end_origin);
+	MV(self)->state = STATE_TOP;
+	VectorCopy(self->s.origin, MV(self)->start_origin);
+	VectorCopy(dest, MV(self)->end_origin);
 	Move_Calc(self, dest, train_wait);
 	self->spawnflags |= TRAIN_START_ON;
 }
@@ -2351,9 +2357,9 @@ train_resume(edict_t *self)
 	ent = self->target_ent;
 
 	VectorSubtract(ent->s.origin, self->mins, dest);
-	self->moveinfo.state = STATE_TOP;
-	VectorCopy(self->s.origin, self->moveinfo.start_origin);
-	VectorCopy(dest, self->moveinfo.end_origin);
+	MV(self)->state = STATE_TOP;
+	VectorCopy(self->s.origin, MV(self)->start_origin);
+	VectorCopy(dest, MV(self)->end_origin);
 	Move_Calc(self, dest, train_wait);
 	self->spawnflags |= TRAIN_START_ON;
 }
@@ -2442,6 +2448,7 @@ SP_func_train(edict_t *self)
 	{
 		return;
 	}
+	G_AllocMoveinfo(self);
 
 	self->movetype = MOVETYPE_PUSH;
 
@@ -2465,7 +2472,7 @@ SP_func_train(edict_t *self)
 
 	if (st.noise)
 	{
-		self->moveinfo.sound_middle = gi.soundindex(st.noise);
+		MV(self)->sound_middle = gi.soundindex(st.noise);
 	}
 
 	if (!self->speed)
@@ -2473,8 +2480,8 @@ SP_func_train(edict_t *self)
 		self->speed = 100;
 	}
 
-	self->moveinfo.speed = self->speed;
-	self->moveinfo.accel = self->moveinfo.decel = self->moveinfo.speed;
+	MV(self)->speed = self->speed;
+	MV(self)->accel = MV(self)->decel = MV(self)->speed;
 
 	self->use = train_use;
 
@@ -2648,6 +2655,7 @@ SP_func_timer(edict_t *self)
 	{
 		return;
 	}
+	G_AllocMoveinfo(self);
 
 	if (!self->wait)
 	{
@@ -2716,6 +2724,7 @@ SP_func_conveyor(edict_t *self)
 	{
 		return;
 	}
+	G_AllocMoveinfo(self);
 
 	if (!self->speed)
 	{
@@ -2937,10 +2946,11 @@ SP_func_door_secret(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
-	ent->moveinfo.sound_start = gi.soundindex("doors/dr1_strt.wav");
-	ent->moveinfo.sound_middle = gi.soundindex("doors/dr1_mid.wav");
-	ent->moveinfo.sound_end = gi.soundindex("doors/dr1_end.wav");
+	MV(ent)->sound_start = gi.soundindex("doors/dr1_strt.wav");
+	MV(ent)->sound_middle = gi.soundindex("doors/dr1_mid.wav");
+	MV(ent)->sound_end = gi.soundindex("doors/dr1_end.wav");
 
 	ent->movetype = MOVETYPE_PUSH;
 	ent->solid = SOLID_BSP;
@@ -2966,8 +2976,8 @@ SP_func_door_secret(edict_t *ent)
 		ent->wait = 5;
 	}
 
-	ent->moveinfo.accel = ent->moveinfo.decel =
-		ent->moveinfo.speed = 50;
+	MV(ent)->accel = MV(ent)->decel =
+		MV(ent)->speed = 50;
 
 	/* calculate positions */
 	AngleVectors(ent->s.angles, forward, right, up);
@@ -3048,6 +3058,7 @@ SP_func_killbox(edict_t *ent)
 	{
 		return;
 	}
+	G_AllocMoveinfo(ent);
 
 	gi.setmodel(ent, ent->model);
 	ent->use = use_killbox;

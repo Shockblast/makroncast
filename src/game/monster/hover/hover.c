@@ -534,13 +534,13 @@ hover_reattack(edict_t *self)
 		{
 			if (random() <= 0.6)
 			{
-				self->monsterinfo.currentmove = &hover_move_attack1;
+				MI(self)->currentmove = &hover_move_attack1;
 				return;
 			}
 		}
 	}
 
-	self->monsterinfo.currentmove = &hover_move_end_attack;
+	MI(self)->currentmove = &hover_move_end_attack;
 }
 
 void
@@ -585,7 +585,7 @@ hover_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &hover_move_stand;
+	MI(self)->currentmove = &hover_move_stand;
 }
 
 void
@@ -596,13 +596,13 @@ hover_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &hover_move_stand;
+		MI(self)->currentmove = &hover_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &hover_move_run;
+		MI(self)->currentmove = &hover_move_run;
 	}
 }
 
@@ -614,7 +614,7 @@ hover_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &hover_move_walk;
+	MI(self)->currentmove = &hover_move_walk;
 }
 
 void
@@ -625,7 +625,7 @@ hover_start_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &hover_move_start_attack;
+	MI(self)->currentmove = &hover_move_start_attack;
 }
 
 void
@@ -636,7 +636,7 @@ hover_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &hover_move_attack1;
+	MI(self)->currentmove = &hover_move_attack1;
 }
 
 void
@@ -670,18 +670,18 @@ hover_pain(edict_t *self, edict_t *other /* unused */,
 		if (random() < 0.5)
 		{
 			gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-			self->monsterinfo.currentmove = &hover_move_pain3;
+			MI(self)->currentmove = &hover_move_pain3;
 		}
 		else
 		{
 			gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-			self->monsterinfo.currentmove = &hover_move_pain2;
+			MI(self)->currentmove = &hover_move_pain2;
 		}
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &hover_move_pain1;
+		MI(self)->currentmove = &hover_move_pain1;
 	}
 }
 
@@ -778,7 +778,7 @@ hover_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.currentmove = &hover_move_death1;
+	MI(self)->currentmove = &hover_move_death1;
 }
 
 /*
@@ -792,6 +792,8 @@ SP_monster_hover(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -823,17 +825,17 @@ SP_monster_hover(edict_t *self)
 	self->pain = hover_pain;
 	self->die = hover_die;
 
-	self->monsterinfo.stand = hover_stand;
-	self->monsterinfo.walk = hover_walk;
-	self->monsterinfo.run = hover_run;
-	self->monsterinfo.attack = hover_start_attack;
-	self->monsterinfo.sight = hover_sight;
-	self->monsterinfo.search = hover_search;
+	MI(self)->stand = hover_stand;
+	MI(self)->walk = hover_walk;
+	MI(self)->run = hover_run;
+	MI(self)->attack = hover_start_attack;
+	MI(self)->sight = hover_sight;
+	MI(self)->search = hover_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &hover_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &hover_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	flymonster_start(self);
 }

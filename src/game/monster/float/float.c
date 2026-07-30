@@ -234,11 +234,11 @@ floater_stand(edict_t *self)
 
 	if (random() <= 0.5)
 	{
-		self->monsterinfo.currentmove = &floater_move_stand1;
+		MI(self)->currentmove = &floater_move_stand1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &floater_move_stand2;
+		MI(self)->currentmove = &floater_move_stand2;
 	}
 }
 
@@ -606,13 +606,13 @@ floater_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &floater_move_stand1;
+		MI(self)->currentmove = &floater_move_stand1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &floater_move_run;
+		MI(self)->currentmove = &floater_move_run;
 	}
 }
 
@@ -624,7 +624,7 @@ floater_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &floater_move_walk;
+	MI(self)->currentmove = &floater_move_walk;
 }
 
 void
@@ -682,7 +682,7 @@ floater_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &floater_move_attack1;
+	MI(self)->currentmove = &floater_move_attack1;
 }
 
 void
@@ -695,11 +695,11 @@ floater_melee(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		self->monsterinfo.currentmove = &floater_move_attack3;
+		MI(self)->currentmove = &floater_move_attack3;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &floater_move_attack2;
+		MI(self)->currentmove = &floater_move_attack2;
 	}
 }
 
@@ -736,12 +736,12 @@ floater_pain(edict_t *self, edict_t *other /* unused */,
 	if (n == 0)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &floater_move_pain1;
+		MI(self)->currentmove = &floater_move_pain1;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &floater_move_pain2;
+		MI(self)->currentmove = &floater_move_pain2;
 	}
 }
 
@@ -785,6 +785,8 @@ SP_monster_floater(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -816,26 +818,26 @@ SP_monster_floater(edict_t *self)
 	self->pain = floater_pain;
 	self->die = floater_die;
 
-	self->monsterinfo.stand = floater_stand;
-	self->monsterinfo.walk = floater_walk;
-	self->monsterinfo.run = floater_run;
-	self->monsterinfo.attack = floater_attack;
-	self->monsterinfo.melee = floater_melee;
-	self->monsterinfo.sight = floater_sight;
-	self->monsterinfo.idle = floater_idle;
+	MI(self)->stand = floater_stand;
+	MI(self)->walk = floater_walk;
+	MI(self)->run = floater_run;
+	MI(self)->attack = floater_attack;
+	MI(self)->melee = floater_melee;
+	MI(self)->sight = floater_sight;
+	MI(self)->idle = floater_idle;
 
 	gi.linkentity(self);
 
 	if (random() <= 0.5)
 	{
-		self->monsterinfo.currentmove = &floater_move_stand1;
+		MI(self)->currentmove = &floater_move_stand1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &floater_move_stand2;
+		MI(self)->currentmove = &floater_move_stand2;
 	}
 
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->scale = MODEL_SCALE;
 
 	flymonster_start(self);
 }

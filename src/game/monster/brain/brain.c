@@ -145,7 +145,7 @@ brain_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &brain_move_stand;
+	MI(self)->currentmove = &brain_move_stand;
 }
 
 static mframe_t brain_frames_idle[] = {
@@ -205,7 +205,7 @@ brain_idle(edict_t *self)
 
 	if (n <= 1)
 	{
-		self->monsterinfo.currentmove = &brain_move_idle;
+		MI(self)->currentmove = &brain_move_idle;
 		gi.sound(self, CHAN_AUTO, sound_idle3, 1, ATTN_IDLE, 0);
 	}
 	else
@@ -245,7 +245,7 @@ brain_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &brain_move_walk1;
+	MI(self)->currentmove = &brain_move_walk1;
 }
 
 static mframe_t brain_frames_defense[] = {
@@ -344,12 +344,12 @@ brain_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
 	gi.linkentity(self);
@@ -363,13 +363,13 @@ brain_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -381,7 +381,7 @@ brain_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -425,8 +425,8 @@ brain_dodge(edict_t *self, edict_t *attacker, float eta)
 		FoundTarget(self);
 	}
 
-	self->monsterinfo.pausetime = level.time + eta + 0.5;
-	self->monsterinfo.currentmove = &brain_move_duck;
+	MI(self)->pausetime = level.time + eta + 0.5;
+	MI(self)->currentmove = &brain_move_duck;
 }
 
 static mframe_t brain_frames_death2[] = {
@@ -570,7 +570,7 @@ brain_chest_open(edict_t *self)
 	}
 
 	self->spawnflags &= ~65536;
-	self->monsterinfo.power_armor_type = POWER_ARMOR_NONE;
+	MI(self)->power_armor_type = POWER_ARMOR_NONE;
 	gi.sound(self, CHAN_BODY, sound_chest_open, 1, ATTN_NORM, 0);
 }
 
@@ -602,12 +602,12 @@ brain_chest_closed(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.power_armor_type = POWER_ARMOR_SCREEN;
+	MI(self)->power_armor_type = POWER_ARMOR_SCREEN;
 
 	if (self->spawnflags & 65536)
 	{
 		self->spawnflags &= ~65536;
-		self->monsterinfo.currentmove = &brain_move_attack1;
+		MI(self)->currentmove = &brain_move_attack1;
 	}
 }
 
@@ -649,11 +649,11 @@ brain_melee(edict_t *self)
 
 	if (random() <= 0.5)
 	{
-		self->monsterinfo.currentmove = &brain_move_attack1;
+		MI(self)->currentmove = &brain_move_attack1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &brain_move_attack2;
+		MI(self)->currentmove = &brain_move_attack2;
 	}
 }
 
@@ -687,15 +687,15 @@ brain_run(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.power_armor_type = POWER_ARMOR_SCREEN;
+	MI(self)->power_armor_type = POWER_ARMOR_SCREEN;
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &brain_move_stand;
+		MI(self)->currentmove = &brain_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &brain_move_run;
+		MI(self)->currentmove = &brain_move_run;
 	}
 }
 
@@ -732,17 +732,17 @@ brain_pain(edict_t *self, edict_t *other /* unused */,
 	if (r < 0.33)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &brain_move_pain1;
+		MI(self)->currentmove = &brain_move_pain1;
 	}
 	else if (r < 0.66)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &brain_move_pain2;
+		MI(self)->currentmove = &brain_move_pain2;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &brain_move_pain3;
+		MI(self)->currentmove = &brain_move_pain3;
 	}
 }
 
@@ -774,7 +774,7 @@ brain_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 	}
 
 	self->s.effects = 0;
-	self->monsterinfo.power_armor_type = POWER_ARMOR_NONE;
+	MI(self)->power_armor_type = POWER_ARMOR_NONE;
 
 	/* check for gib */
 	if (self->health <= self->gib_health)
@@ -811,11 +811,11 @@ brain_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 
 	if (random() <= 0.5)
 	{
-		self->monsterinfo.currentmove = &brain_move_death1;
+		MI(self)->currentmove = &brain_move_death1;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &brain_move_death2;
+		MI(self)->currentmove = &brain_move_death2;
 	}
 }
 
@@ -830,6 +830,8 @@ SP_monster_brain(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -869,22 +871,22 @@ SP_monster_brain(edict_t *self)
 	self->pain = brain_pain;
 	self->die = brain_die;
 
-	self->monsterinfo.stand = brain_stand;
-	self->monsterinfo.walk = brain_walk;
-	self->monsterinfo.run = brain_run;
-	self->monsterinfo.dodge = brain_dodge;
-	self->monsterinfo.melee = brain_melee;
-	self->monsterinfo.sight = brain_sight;
-	self->monsterinfo.search = brain_search;
-	self->monsterinfo.idle = brain_idle;
+	MI(self)->stand = brain_stand;
+	MI(self)->walk = brain_walk;
+	MI(self)->run = brain_run;
+	MI(self)->dodge = brain_dodge;
+	MI(self)->melee = brain_melee;
+	MI(self)->sight = brain_sight;
+	MI(self)->search = brain_search;
+	MI(self)->idle = brain_idle;
 
-	self->monsterinfo.power_armor_type = POWER_ARMOR_SCREEN;
-	self->monsterinfo.power_armor_power = 100;
+	MI(self)->power_armor_type = POWER_ARMOR_SCREEN;
+	MI(self)->power_armor_power = 100;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &brain_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &brain_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

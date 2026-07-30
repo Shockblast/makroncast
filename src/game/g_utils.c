@@ -507,33 +507,93 @@ G_InitEdict(edict_t *e)
 	e->classname = "noclass";
 	e->gravity = 1.0;
 	e->s.number = e - g_edicts;
+	e->ai_data = NULL;
+	e->move_data = NULL;
 }
 
 /*
  * Either finds a free edict, or allocates a
- * new one.  Try to avoid reusing an entity
- * that was recently freed, because it can
- * cause the client to think the entity
- * morphed into something else instead of
- * being removed and recreated, which can
- * cause interpolated angles and bad trails.
+ * new one. Uses a free-list with two queues
+ * to prevent reusing recently-freed entities:
+ *   hot  — freed < 0.5s ago (cooldown)
+ *   cold — available for reuse
  */
-#define POLICY_DEFAULT		0
-#define POLICY_DESPERATE	1
+#define POLICY_DEFAULT     0
+#define POLICY_DESPERATE   1
+
+static edict_t *free_edict_list_hot;
+static edict_t *free_edict_list_cold;
+
+void
+G_ResetFreeLists(void)
+{
+	free_edict_list_hot = NULL;
+	free_edict_list_cold = NULL;
+}
+
+void
+G_AllocMonsterinfo(edict_t *ent)
+{
+	ent->ai_data = gi.TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
+	memset(ent->ai_data, 0, sizeof(monsterinfo_t));
+}
+
+void
+G_AllocMoveinfo(edict_t *ent)
+{
+	ent->move_data = gi.TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
+	memset(ent->move_data, 0, sizeof(moveinfo_t));
+}
+
+static void
+FreeList_Recirculate(void)
+{
+	edict_t **prev = &free_edict_list_hot;
+	edict_t *e = free_edict_list_hot;
+
+	while (e)
+	{
+		if ((level.time - e->freetime) > 0.5f)
+		{
+			*prev = e->chain;
+			e->chain = free_edict_list_cold;
+			free_edict_list_cold = e;
+			e = *prev;
+		}
+		else
+		{
+			prev = &e->chain;
+			e = e->chain;
+		}
+	}
+}
 
 static edict_t *
 G_FindFreeEdict(int policy)
 {
 	edict_t *e;
 
-	for (e = g_edicts + game.maxclients + 1 ; e < &g_edicts[globals.num_edicts] ; e++)
+	FreeList_Recirculate();
+
+	e = free_edict_list_cold;
+
+	if (e)
 	{
-		/* the first couple seconds of server time can involve a lot of
-		   freeing and allocating, so relax the replacement policy
-		*/
-		if (!e->inuse && (policy == POLICY_DESPERATE || e->freetime < 2.0f || (level.time - e->freetime) > 0.5f))
+		free_edict_list_cold = e->chain;
+		e->chain = NULL;
+		G_InitEdict(e);
+		return e;
+	}
+
+	if (policy == POLICY_DESPERATE)
+	{
+		e = free_edict_list_hot;
+
+		if (e)
 		{
-			G_InitEdict (e);
+			free_edict_list_hot = e->chain;
+			e->chain = NULL;
+			G_InitEdict(e);
 			return e;
 		}
 	}
@@ -603,10 +663,26 @@ G_FreeEdict(edict_t *ed)
 		}
 	}
 
+	if (ed->ai_data)
+	{
+		gi.TagFree(ed->ai_data);
+		ed->ai_data = NULL;
+	}
+
+	if (ed->move_data)
+	{
+		gi.TagFree(ed->move_data);
+		ed->move_data = NULL;
+	}
+
 	Mem_Zero(ed, sizeof(*ed));
 	ed->classname = "freed";
 	ed->freetime = level.time;
 	ed->inuse = false;
+
+	/* push onto hot queue (will migrate to cold after 0.5s) */
+	ed->chain = free_edict_list_hot;
+	free_edict_list_hot = ed;
 }
 
 void

@@ -262,7 +262,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 	}
 
 	/* push down from a step height above the wished position */
-	if (!(ent->monsterinfo.aiflags & AI_NOSTEP))
+	if (!(MI(ent)->aiflags & AI_NOSTEP))
 	{
 		stepsize = STEPSIZE;
 	}

@@ -179,14 +179,14 @@ gunner_fidget(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		return;
 	}
 
 	if (random() <= 0.05)
 	{
-		self->monsterinfo.currentmove = &gunner_move_fidget;
+		MI(self)->currentmove = &gunner_move_fidget;
 	}
 }
 
@@ -241,7 +241,7 @@ gunner_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_stand;
+	MI(self)->currentmove = &gunner_move_stand;
 }
 
 static mframe_t gunner_frames_walk[] = {
@@ -276,7 +276,7 @@ gunner_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_walk;
+	MI(self)->currentmove = &gunner_move_walk;
 }
 
 static mframe_t gunner_frames_run[] = {
@@ -306,13 +306,13 @@ gunner_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &gunner_move_stand;
+		MI(self)->currentmove = &gunner_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &gunner_move_run;
+		MI(self)->currentmove = &gunner_move_run;
 	}
 }
 
@@ -341,7 +341,7 @@ gunner_runandshoot(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_runandshoot;
+	MI(self)->currentmove = &gunner_move_runandshoot;
 }
 
 static mframe_t gunner_frames_pain3[] = {
@@ -445,15 +445,15 @@ gunner_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 10)
 	{
-		self->monsterinfo.currentmove = &gunner_move_pain3;
+		MI(self)->currentmove = &gunner_move_pain3;
 	}
 	else if (damage <= 25)
 	{
-		self->monsterinfo.currentmove = &gunner_move_pain2;
+		MI(self)->currentmove = &gunner_move_pain2;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &gunner_move_pain1;
+		MI(self)->currentmove = &gunner_move_pain1;
 	}
 }
 
@@ -541,7 +541,7 @@ gunner_die(edict_t *self, edict_t *inflictor /* unused */,
 	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.currentmove = &gunner_move_death;
+	MI(self)->currentmove = &gunner_move_death;
 }
 
 void
@@ -552,12 +552,12 @@ gunner_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 
 	if (skill->value >= SKILL_HARD)
 	{
@@ -569,7 +569,7 @@ gunner_duck_down(edict_t *self)
 
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.pausetime = level.time + 1;
+	MI(self)->pausetime = level.time + 1;
 	gi.linkentity(self);
 }
 
@@ -581,13 +581,13 @@ gunner_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -599,7 +599,7 @@ gunner_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -643,7 +643,7 @@ gunner_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		FoundTarget(self);
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_duck;
+	MI(self)->currentmove = &gunner_move_duck;
 }
 
 void
@@ -825,17 +825,17 @@ gunner_attack(edict_t *self)
 
 	if (ai_range(self, self->enemy) == RANGE_MELEE)
 	{
-		self->monsterinfo.currentmove = &gunner_move_attack_chain;
+		MI(self)->currentmove = &gunner_move_attack_chain;
 	}
 	else
 	{
 		if (random() <= 0.5)
 		{
-			self->monsterinfo.currentmove = &gunner_move_attack_grenade;
+			MI(self)->currentmove = &gunner_move_attack_grenade;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &gunner_move_attack_chain;
+			MI(self)->currentmove = &gunner_move_attack_chain;
 		}
 	}
 }
@@ -848,7 +848,7 @@ gunner_fire_chain(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_fire_chain;
+	MI(self)->currentmove = &gunner_move_fire_chain;
 }
 
 void
@@ -865,13 +865,13 @@ gunner_refire_chain(edict_t *self)
 		{
 			if (random() <= 0.5)
 			{
-				self->monsterinfo.currentmove = &gunner_move_fire_chain;
+				MI(self)->currentmove = &gunner_move_fire_chain;
 				return;
 			}
 		}
 	}
 
-	self->monsterinfo.currentmove = &gunner_move_endfire_chain;
+	MI(self)->currentmove = &gunner_move_endfire_chain;
 }
 
 /*
@@ -885,6 +885,8 @@ SP_monster_gunner(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -920,19 +922,19 @@ SP_monster_gunner(edict_t *self)
 	self->pain = gunner_pain;
 	self->die = gunner_die;
 
-	self->monsterinfo.stand = gunner_stand;
-	self->monsterinfo.walk = gunner_walk;
-	self->monsterinfo.run = gunner_run;
-	self->monsterinfo.dodge = gunner_dodge;
-	self->monsterinfo.attack = gunner_attack;
-	self->monsterinfo.melee = NULL;
-	self->monsterinfo.sight = gunner_sight;
-	self->monsterinfo.search = gunner_search;
+	MI(self)->stand = gunner_stand;
+	MI(self)->walk = gunner_walk;
+	MI(self)->run = gunner_run;
+	MI(self)->dodge = gunner_dodge;
+	MI(self)->attack = gunner_attack;
+	MI(self)->melee = NULL;
+	MI(self)->sight = gunner_sight;
+	MI(self)->search = gunner_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &gunner_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &gunner_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }

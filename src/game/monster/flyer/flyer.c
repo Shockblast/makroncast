@@ -253,13 +253,13 @@ flyer_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &flyer_move_stand;
+		MI(self)->currentmove = &flyer_move_stand;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &flyer_move_run;
+		MI(self)->currentmove = &flyer_move_run;
 	}
 }
 
@@ -271,7 +271,7 @@ flyer_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_walk;
+	MI(self)->currentmove = &flyer_move_walk;
 }
 
 void
@@ -282,7 +282,7 @@ flyer_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_stand;
+	MI(self)->currentmove = &flyer_move_stand;
 }
 
 static mframe_t flyer_frames_start[] = {
@@ -328,7 +328,7 @@ flyer_stop(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_stop;
+	MI(self)->currentmove = &flyer_move_stop;
 }
 
 void
@@ -339,7 +339,7 @@ flyer_start(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_start;
+	MI(self)->currentmove = &flyer_move_start;
 }
 
 static mframe_t flyer_frames_rollright[] = {
@@ -663,7 +663,7 @@ flyer_loop_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_loop_melee;
+	MI(self)->currentmove = &flyer_move_loop_melee;
 }
 
 void
@@ -674,7 +674,7 @@ flyer_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_attack2;
+	MI(self)->currentmove = &flyer_move_attack2;
 }
 
 void
@@ -686,7 +686,7 @@ flyer_setstart(edict_t *self)
 	}
 
 	nextmove = ACTION_run;
-	self->monsterinfo.currentmove = &flyer_move_start;
+	MI(self)->currentmove = &flyer_move_start;
 }
 
 void
@@ -699,15 +699,15 @@ flyer_nextmove(edict_t *self)
 
 	if (nextmove == ACTION_attack1)
 	{
-		self->monsterinfo.currentmove = &flyer_move_start_melee;
+		MI(self)->currentmove = &flyer_move_start_melee;
 	}
 	else if (nextmove == ACTION_attack2)
 	{
-		self->monsterinfo.currentmove = &flyer_move_attack2;
+		MI(self)->currentmove = &flyer_move_attack2;
 	}
 	else if (nextmove == ACTION_run)
 	{
-		self->monsterinfo.currentmove = &flyer_move_run;
+		MI(self)->currentmove = &flyer_move_run;
 	}
 }
 
@@ -719,7 +719,7 @@ flyer_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flyer_move_start_melee;
+	MI(self)->currentmove = &flyer_move_start_melee;
 }
 
 void
@@ -734,16 +734,16 @@ flyer_check_melee(edict_t *self)
 	{
 		if (random() <= 0.8)
 		{
-			self->monsterinfo.currentmove = &flyer_move_loop_melee;
+			MI(self)->currentmove = &flyer_move_loop_melee;
 		}
 		else
 		{
-			self->monsterinfo.currentmove = &flyer_move_end_melee;
+			MI(self)->currentmove = &flyer_move_end_melee;
 		}
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &flyer_move_end_melee;
+		MI(self)->currentmove = &flyer_move_end_melee;
 	}
 }
 
@@ -780,17 +780,17 @@ flyer_pain(edict_t *self, edict_t *other /* unused */,
 	if (n == 0)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &flyer_move_pain1;
+		MI(self)->currentmove = &flyer_move_pain1;
 	}
 	else if (n == 1)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &flyer_move_pain2;
+		MI(self)->currentmove = &flyer_move_pain2;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &flyer_move_pain3;
+		MI(self)->currentmove = &flyer_move_pain3;
 	}
 }
 
@@ -819,6 +819,8 @@ SP_monster_flyer(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -856,18 +858,18 @@ SP_monster_flyer(edict_t *self)
 	self->pain = flyer_pain;
 	self->die = flyer_die;
 
-	self->monsterinfo.stand = flyer_stand;
-	self->monsterinfo.walk = flyer_walk;
-	self->monsterinfo.run = flyer_run;
-	self->monsterinfo.attack = flyer_attack;
-	self->monsterinfo.melee = flyer_melee;
-	self->monsterinfo.sight = flyer_sight;
-	self->monsterinfo.idle = flyer_idle;
+	MI(self)->stand = flyer_stand;
+	MI(self)->walk = flyer_walk;
+	MI(self)->run = flyer_run;
+	MI(self)->attack = flyer_attack;
+	MI(self)->melee = flyer_melee;
+	MI(self)->sight = flyer_sight;
+	MI(self)->idle = flyer_idle;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &flyer_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &flyer_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	flymonster_start(self);
 }

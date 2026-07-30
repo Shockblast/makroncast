@@ -71,7 +71,7 @@ flipper_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_stand;
+	MI(self)->currentmove = &flipper_move_stand;
 }
 
 static mframe_t flipper_frames_run[] = {
@@ -119,7 +119,7 @@ flipper_run_loop(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_run_loop;
+	MI(self)->currentmove = &flipper_move_run_loop;
 }
 
 static mframe_t flipper_frames_run_start[] = {
@@ -147,7 +147,7 @@ flipper_run(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_run_start;
+	MI(self)->currentmove = &flipper_move_run_start;
 }
 
 void
@@ -205,7 +205,7 @@ flipper_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_walk;
+	MI(self)->currentmove = &flipper_move_walk;
 }
 
 static mframe_t flipper_frames_start_run[] = {
@@ -232,7 +232,7 @@ flipper_start_run(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_start_run;
+	MI(self)->currentmove = &flipper_move_start_run;
 }
 
 static mframe_t flipper_frames_pain2[] = {
@@ -330,7 +330,7 @@ flipper_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &flipper_move_attack;
+	MI(self)->currentmove = &flipper_move_attack;
 }
 
 void
@@ -366,12 +366,12 @@ flipper_pain(edict_t *self, edict_t *other /* unused */,
 	if (n == 0)
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &flipper_move_pain1;
+		MI(self)->currentmove = &flipper_move_pain1;
 	}
 	else
 	{
 		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
-		self->monsterinfo.currentmove = &flipper_move_pain2;
+		MI(self)->currentmove = &flipper_move_pain2;
 	}
 }
 
@@ -528,7 +528,7 @@ flipper_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.currentmove = &flipper_move_death;
+	MI(self)->currentmove = &flipper_move_death;
 }
 
 /*
@@ -542,6 +542,8 @@ SP_monster_flipper(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -570,18 +572,18 @@ SP_monster_flipper(edict_t *self)
 	self->pain = flipper_pain;
 	self->die = flipper_die;
 
-	self->monsterinfo.stand = flipper_stand;
-	self->monsterinfo.walk = flipper_walk;
-	self->monsterinfo.run = flipper_start_run;
-	self->monsterinfo.melee = flipper_melee;
-	self->monsterinfo.sight = flipper_sight;
-	self->monsterinfo.idle = flipper_idle;
-	self->monsterinfo.search = flipper_search;
+	MI(self)->stand = flipper_stand;
+	MI(self)->walk = flipper_walk;
+	MI(self)->run = flipper_start_run;
+	MI(self)->melee = flipper_melee;
+	MI(self)->sight = flipper_sight;
+	MI(self)->idle = flipper_idle;
+	MI(self)->search = flipper_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &flipper_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &flipper_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	swimmonster_start(self);
 }

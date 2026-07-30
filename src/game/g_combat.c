@@ -131,7 +131,7 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 
 	if ((targ->svflags & SVF_MONSTER) && (targ->deadflag != DEAD_DEAD))
 	{
-		if (!(targ->monsterinfo.aiflags & AI_GOOD_GUY))
+		if (!(MI(targ)->aiflags & AI_GOOD_GUY))
 		{
 			level.killed_monsters++;
 
@@ -240,8 +240,8 @@ CheckPowerArmor(edict_t *ent, const vec3_t point, const vec3_t normal,
 	}
 	else if (ent->svflags & SVF_MONSTER)
 	{
-		power_armor_type = ent->monsterinfo.power_armor_type;
-		power = ent->monsterinfo.power_armor_power;
+		power_armor_type = MI(ent)->power_armor_type;
+		power = MI(ent)->power_armor_power;
 		index = 0;
 	}
 	else
@@ -310,7 +310,7 @@ CheckPowerArmor(edict_t *ent, const vec3_t point, const vec3_t normal,
 	}
 	else
 	{
-		ent->monsterinfo.power_armor_power -= power_used;
+		MI(ent)->power_armor_power -= power_used;
 	}
 
 	return save;
@@ -406,9 +406,9 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 
 	/* if we are a good guy monster and our attacker is a player
 	   or another good guy, do not get mad at them */
-	if (targ->monsterinfo.aiflags & AI_GOOD_GUY)
+	if (MI(targ)->aiflags & AI_GOOD_GUY)
 	{
-		if (attacker->client || (attacker->monsterinfo.aiflags & AI_GOOD_GUY))
+		if (attacker->client || (MI(attacker)->aiflags & AI_GOOD_GUY))
 		{
 			return;
 		}
@@ -418,7 +418,7 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 	   them because he's good and we're not */
 	if (attacker->client)
 	{
-		targ->monsterinfo.aiflags &= ~AI_SOUND_TARGET;
+		MI(targ)->aiflags &= ~AI_SOUND_TARGET;
 
 		/* this can only happen in coop (both new and old
 		   enemies are clients)  only switch if can't see
@@ -436,7 +436,7 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 
 		targ->enemy = attacker;
 
-		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+		if (!(MI(targ)->aiflags & AI_DUCKED))
 		{
 			FoundTarget(targ);
 		}
@@ -462,7 +462,7 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 
 		targ->enemy = attacker;
 
-		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+		if (!(MI(targ)->aiflags & AI_DUCKED))
 		{
 			FoundTarget(targ);
 		}
@@ -477,7 +477,7 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 
 		targ->enemy = attacker;
 
-		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+		if (!(MI(targ)->aiflags & AI_DUCKED))
 		{
 			FoundTarget(targ);
 		}
@@ -493,7 +493,7 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 
 		targ->enemy = attacker->enemy;
 
-		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+		if (!(MI(targ)->aiflags & AI_DUCKED))
 		{
 			FoundTarget(targ);
 		}
@@ -672,7 +672,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	{
 		M_ReactToDamage(targ, attacker);
 
-		if (!(targ->monsterinfo.aiflags & AI_DUCKED) && (take))
+		if (!(MI(targ)->aiflags & AI_DUCKED) && (take))
 		{
 			targ->pain(targ, attacker, knockback, take);
 

@@ -144,14 +144,14 @@ chick_fidget(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
 		return;
 	}
 
 	if (random() <= 0.3)
 	{
-		self->monsterinfo.currentmove = &chick_move_fidget;
+		MI(self)->currentmove = &chick_move_fidget;
 	}
 }
 
@@ -204,7 +204,7 @@ chick_stand(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_stand;
+	MI(self)->currentmove = &chick_move_stand;
 }
 
 static mframe_t chick_frames_start_run[] = {
@@ -289,7 +289,7 @@ chick_walk(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_walk;
+	MI(self)->currentmove = &chick_move_walk;
 }
 
 void
@@ -300,20 +300,20 @@ chick_run(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_STAND_GROUND)
+	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		self->monsterinfo.currentmove = &chick_move_stand;
+		MI(self)->currentmove = &chick_move_stand;
 		return;
 	}
 
-	if ((self->monsterinfo.currentmove == &chick_move_walk) ||
-		(self->monsterinfo.currentmove == &chick_move_start_run))
+	if ((MI(self)->currentmove == &chick_move_walk) ||
+		(MI(self)->currentmove == &chick_move_start_run))
 	{
-		self->monsterinfo.currentmove = &chick_move_run;
+		MI(self)->currentmove = &chick_move_run;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &chick_move_start_run;
+		MI(self)->currentmove = &chick_move_start_run;
 	}
 }
 
@@ -426,15 +426,15 @@ chick_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 10)
 	{
-		self->monsterinfo.currentmove = &chick_move_pain1;
+		MI(self)->currentmove = &chick_move_pain1;
 	}
 	else if (damage <= 25)
 	{
-		self->monsterinfo.currentmove = &chick_move_pain2;
+		MI(self)->currentmove = &chick_move_pain2;
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &chick_move_pain3;
+		MI(self)->currentmove = &chick_move_pain3;
 	}
 }
 
@@ -569,12 +569,12 @@ chick_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (randk() % 2 == 0)
 	{
-		self->monsterinfo.currentmove = &chick_move_death1;
+		MI(self)->currentmove = &chick_move_death1;
 		gi.sound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		self->monsterinfo.currentmove = &chick_move_death2;
+		MI(self)->currentmove = &chick_move_death2;
 		gi.sound(self, CHAN_VOICE, sound_death2, 1, ATTN_NORM, 0);
 	}
 }
@@ -587,15 +587,15 @@ chick_duck_down(edict_t *self)
 		return;
 	}
 
-	if (self->monsterinfo.aiflags & AI_DUCKED)
+	if (MI(self)->aiflags & AI_DUCKED)
 	{
 		return;
 	}
 
-	self->monsterinfo.aiflags |= AI_DUCKED;
+	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	self->monsterinfo.pausetime = level.time + 1;
+	MI(self)->pausetime = level.time + 1;
 	gi.linkentity(self);
 }
 
@@ -607,13 +607,13 @@ chick_duck_hold(edict_t *self)
 		return;
 	}
 
-	if (level.time >= self->monsterinfo.pausetime)
+	if (level.time >= MI(self)->pausetime)
 	{
-		self->monsterinfo.aiflags &= ~AI_HOLD_FRAME;
+		MI(self)->aiflags &= ~AI_HOLD_FRAME;
 	}
 	else
 	{
-		self->monsterinfo.aiflags |= AI_HOLD_FRAME;
+		MI(self)->aiflags |= AI_HOLD_FRAME;
 	}
 }
 
@@ -625,7 +625,7 @@ chick_duck_up(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.aiflags &= ~AI_DUCKED;
+	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
 	gi.linkentity(self);
@@ -668,7 +668,7 @@ chick_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		FoundTarget(self);
 	}
 
-	self->monsterinfo.currentmove = &chick_move_duck;
+	MI(self)->currentmove = &chick_move_duck;
 }
 
 void
@@ -813,14 +813,14 @@ chick_rerocket(edict_t *self)
 			{
 				if (random() <= 0.6)
 				{
-					self->monsterinfo.currentmove = &chick_move_attack1;
+					MI(self)->currentmove = &chick_move_attack1;
 					return;
 				}
 			}
 		}
 	}
 
-	self->monsterinfo.currentmove = &chick_move_end_attack1;
+	MI(self)->currentmove = &chick_move_end_attack1;
 }
 
 void
@@ -831,7 +831,7 @@ chick_attack1(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_attack1;
+	MI(self)->currentmove = &chick_move_attack1;
 }
 
 static mframe_t chick_frames_slash[] = {
@@ -883,18 +883,18 @@ chick_reslash(edict_t *self)
 		{
 			if (random() <= 0.9)
 			{
-				self->monsterinfo.currentmove = &chick_move_slash;
+				MI(self)->currentmove = &chick_move_slash;
 				return;
 			}
 			else
 			{
-				self->monsterinfo.currentmove = &chick_move_end_slash;
+				MI(self)->currentmove = &chick_move_end_slash;
 				return;
 			}
 		}
 	}
 
-	self->monsterinfo.currentmove = &chick_move_end_slash;
+	MI(self)->currentmove = &chick_move_end_slash;
 }
 
 void
@@ -905,7 +905,7 @@ chick_slash(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_slash;
+	MI(self)->currentmove = &chick_move_slash;
 }
 
 static mframe_t chick_frames_start_slash[] = {
@@ -930,7 +930,7 @@ chick_melee(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_start_slash;
+	MI(self)->currentmove = &chick_move_start_slash;
 }
 
 void
@@ -941,7 +941,7 @@ chick_attack(edict_t *self)
 		return;
 	}
 
-	self->monsterinfo.currentmove = &chick_move_start_attack1;
+	MI(self)->currentmove = &chick_move_start_attack1;
 }
 
 void
@@ -966,6 +966,8 @@ SP_monster_chick(edict_t *self)
 		return;
 	}
 
+	
+	G_AllocMonsterinfo(self);
 	if (deathmatch->value)
 	{
 		G_FreeEdict(self);
@@ -1006,19 +1008,19 @@ SP_monster_chick(edict_t *self)
 	self->pain = chick_pain;
 	self->die = chick_die;
 
-	self->monsterinfo.stand = chick_stand;
-	self->monsterinfo.walk = chick_walk;
-	self->monsterinfo.run = chick_run;
-	self->monsterinfo.dodge = chick_dodge;
-	self->monsterinfo.attack = chick_attack;
-	self->monsterinfo.melee = chick_melee;
-	self->monsterinfo.sight = chick_sight;
-	self->monsterinfo.search = chick_search;
+	MI(self)->stand = chick_stand;
+	MI(self)->walk = chick_walk;
+	MI(self)->run = chick_run;
+	MI(self)->dodge = chick_dodge;
+	MI(self)->attack = chick_attack;
+	MI(self)->melee = chick_melee;
+	MI(self)->sight = chick_sight;
+	MI(self)->search = chick_search;
 
 	gi.linkentity(self);
 
-	self->monsterinfo.currentmove = &chick_move_stand;
-	self->monsterinfo.scale = MODEL_SCALE;
+	MI(self)->currentmove = &chick_move_stand;
+	MI(self)->scale = MODEL_SCALE;
 
 	walkmonster_start(self);
 }
