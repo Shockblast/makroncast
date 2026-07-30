@@ -40,6 +40,7 @@ static entity_t r_entities[MAX_ENTITIES];
 
 static int r_numparticles;
 static particle_t *r_particles;
+static mem_buffer_t r_particles_buf = NULL;
 
 static lightstyle_t r_lightstyles[MAX_LIGHTSTYLES];
 
@@ -616,9 +617,15 @@ V_Init(void)
 
 	Cmd_AddCommand("viewpos", V_Viewpos_f);
 
-	if (!r_particles) {
-		r_particles = Mem_IslandAlloc(globals_island,
-			MAX_PARTICLES * sizeof(particle_t));
+	if (!r_particles_buf) {
+		r_particles_buf = Mem_BufferCreate(
+									globals_island,
+									"r_particles",
+									MAX_PARTICLES * sizeof(particle_t),
+									TAG_CLIENT
+								);
+
+		r_particles = Mem_BufferData(r_particles_buf);
 		Mem_Zero(r_particles,
 			MAX_PARTICLES * sizeof(particle_t));
 	}

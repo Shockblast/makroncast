@@ -32,6 +32,7 @@
 #include "header/server.h"
 
 static byte *fatpvs;
+static mem_buffer_t fatpvs_buf = NULL;
 
 static void SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg);
 static void SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to, sizebuf_t *msg);
@@ -386,8 +387,9 @@ SV_FatPVS(vec3_t org)
 	byte *src;
 	vec3_t mins, maxs;
 
-	if (!fatpvs) {
-		fatpvs = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);
+	if (!fatpvs_buf) {
+		fatpvs_buf = Mem_BufferCreate(globals_island, "fatpvs", MAX_MAP_LEAFS / 8, TAG_MAP);
+		fatpvs = Mem_BufferData(fatpvs_buf);
 		Mem_Zero(fatpvs, MAX_MAP_LEAFS / 8);
 	}
 

@@ -40,6 +40,7 @@ float r_avertexnormal_dots[SHADEDOT_QUANT][256] = {
 
 typedef float vec4_t[4];
 static vec4_t *s_lerped;
+static mem_buffer_t s_lerped_buf = NULL;
 vec3_t shadevector;
 float shadelight[3];
 float *shadedots = r_avertexnormal_dots[0];
@@ -145,9 +146,10 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
-	if (!s_lerped) {
-		s_lerped = Mem_IslandAlloc(globals_island,
-			(size_t)MAX_VERTS * sizeof(vec4_t));
+	if (!s_lerped_buf) {
+		s_lerped_buf = Mem_BufferCreate(globals_island,
+			"gl_s_lerped", (size_t)MAX_VERTS * sizeof(vec4_t), TAG_RENDERER);
+		s_lerped = Mem_BufferData(s_lerped_buf);
 		Mem_Zero(s_lerped, (size_t)MAX_VERTS * sizeof(vec4_t));
 	}
 	lerp = s_lerped[0];

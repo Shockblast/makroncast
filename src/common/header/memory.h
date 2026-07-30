@@ -74,6 +74,31 @@
 #define Mem_DumpMap                 MEM_DumpMap
 #define Mem_DumpTag                 MEM_DumpTag
 #define mem_format_size             MEM_FormatSize
+
+/* Buffer API */
+#define Mem_BufferCreate            MEM_BufferCreate
+#define Mem_BufferCreateDynamic     MEM_BufferCreateDynamic
+#define Mem_BufferData              MEM_BufferData
+#define Mem_BufferName              MEM_BufferName
+#define Mem_BufferSize              MEM_BufferSize
+#define Mem_BufferCapacity          MEM_BufferCapacity
+#define Mem_BufferTag               MEM_BufferTag
+#define Mem_BufferType              MEM_BufferType
+#define Mem_BufferIsland            MEM_BufferIsland
+#define Mem_BufferLoad              MEM_BufferLoad
+#define Mem_BufferZero              MEM_BufferZero
+#define Mem_BufferFill              MEM_BufferFill
+#define Mem_BufferResize            MEM_BufferResize
+#define Mem_BufferDestroy           MEM_BufferDestroy
+#define Mem_BufferFind              MEM_BufferFind
+#define Mem_BufferFirst             MEM_BufferFirst
+#define Mem_BufferNext              MEM_BufferNext
+#define Mem_BufferCount             MEM_BufferCount
+#define Mem_DumpBuffers             MEM_DumpBuffers
+#define Mem_DumpAllBuffers          MEM_DumpAllBuffers
+#define Mem_IslandLock              MEM_IslandLock
+#define Mem_IslandUnlock            MEM_IslandUnlock
+
 /*
  * Memory Tags (Quake II Specific)
  * These are shifted to avoid collision with ramcast internal tags (0-1024).

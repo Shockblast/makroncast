@@ -76,7 +76,9 @@ int s_numchannels;
 int s_rawend;
 static int s_registration_sequence = 0;
 portable_samplepair_t *s_rawsamples;
+static mem_buffer_t s_rawsamples_buf = NULL;
 static sfx_t *known_sfx;
+static mem_buffer_t known_sfx_buf = NULL;
 sndstarted_t sound_started = SS_NOT;
 sound_t sound;
 static qboolean s_registering;
@@ -1667,15 +1669,17 @@ S_Init(void)
 	{
 		sound_started = SS_OK;
 
-		if (!s_rawsamples) {
-			s_rawsamples = Mem_IslandAlloc(globals_island,
-				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
+		if (!s_rawsamples_buf) {
+			s_rawsamples_buf = Mem_BufferCreate(globals_island,
+				"audio_mix", MAX_RAW_SAMPLES * sizeof(portable_samplepair_t), TAG_SOUND);
+			s_rawsamples = Mem_BufferData(s_rawsamples_buf);
 			Mem_Zero(s_rawsamples,
 				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
 		}
-		if (!known_sfx) {
-			known_sfx = Mem_IslandAlloc(globals_island,
-				MAX_SFX * sizeof(sfx_t));
+		if (!known_sfx_buf) {
+			known_sfx_buf = Mem_BufferCreate(globals_island,
+				"sfx_registry", MAX_SFX * sizeof(sfx_t), TAG_SOUND);
+			known_sfx = Mem_BufferData(known_sfx_buf);
 			Mem_Zero(known_sfx, MAX_SFX * sizeof(sfx_t));
 		}
 	}

@@ -47,6 +47,7 @@ centity_t *cl_entities;
 int cl_numentities;
 
 entity_state_t *cl_parse_entities;
+static mem_buffer_t cl_parse_entities_buf = NULL;
 
 /*Evil hack against too many power screen and power
   shield impact sounds. For example if the player
@@ -525,9 +526,10 @@ CL_CurrentMap_f(void)
 static void
 CL_InitLocal(void)
 {
-	if (!cl_parse_entities) {
-		cl_parse_entities = Mem_IslandAlloc(globals_island,
-			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+	if (!cl_parse_entities_buf) {
+		cl_parse_entities_buf = Mem_BufferCreate(globals_island,
+			"cls_parse_entities", MAX_PARSE_ENTITIES * sizeof(entity_state_t), TAG_CLIENT);
+		cl_parse_entities = Mem_BufferData(cl_parse_entities_buf);
 		Mem_Zero(cl_parse_entities,
 			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
 	}

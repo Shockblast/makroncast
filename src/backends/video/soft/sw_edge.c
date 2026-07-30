@@ -1071,6 +1071,7 @@ D_DrawflatSurfaces (const surf_t *surface)
 #define MAX_SURFACES 2048
 #endif
 static surf_t **sorted_surfaces = NULL;
+static mem_buffer_t sorted_surfaces_buf = NULL;
 static int num_sorted_surfaces;
 
 // Comparator for qsort: group by texture image address
@@ -1161,8 +1162,9 @@ void
 R_InitEdges (void)
 {
 	Sys_DebugPrintf("R_InitEdges: Allocating sorted_surfaces from hunk_island\n");
-	sorted_surfaces = Mem_IslandAlloc(hunk_island, sizeof(surf_t *) * MAX_SURFACES);
-	if (!sorted_surfaces)
+	sorted_surfaces_buf = Mem_BufferCreate(hunk_island, "sw_sorted_surfaces", sizeof(surf_t *) * MAX_SURFACES, TAG_RENDERER);
+	if (!sorted_surfaces_buf)
 		Sys_Error("R_InitEdges: Failed to allocate sorted_surfaces from hunk_island");
+	sorted_surfaces = Mem_BufferData(sorted_surfaces_buf);
 	Mem_Zero(sorted_surfaces, sizeof(surf_t *) * MAX_SURFACES);
 }

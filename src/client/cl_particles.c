@@ -28,15 +28,17 @@
 
 cparticle_t *active_particles, *free_particles;
 cparticle_t *particles;
+static mem_buffer_t particles_buf = NULL;
 int cl_numparticles;
 
 void
 CL_ClearParticles(void)
 {
-	if (!particles) {
+	if (!particles_buf) {
 		cl_numparticles = MAX_PARTICLES;
-		particles = Mem_IslandAlloc(globals_island,
-			(size_t)cl_numparticles * sizeof(cparticle_t));
+		particles_buf = Mem_BufferCreate(globals_island,
+			"cls_particles", (size_t)cl_numparticles * sizeof(cparticle_t), TAG_CLIENT);
+		particles = Mem_BufferData(particles_buf);
 		Mem_Zero(particles,
 			(size_t)cl_numparticles * sizeof(cparticle_t));
 	}

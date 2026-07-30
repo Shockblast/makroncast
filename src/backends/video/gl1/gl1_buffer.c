@@ -32,6 +32,11 @@
 #define GLBUFFER_RESET	vtx_ptr = idx_ptr = 0; gl_buf.vt = gl_buf.tx = gl_buf.cl = 0;
 
 glbuffer_t gl_buf;	// our drawing buffer, used globally
+static mem_buffer_t gl_buf_vtx_handle = NULL;
+static mem_buffer_t gl_buf_tex0_handle = NULL;
+static mem_buffer_t gl_buf_tex1_handle = NULL;
+static mem_buffer_t gl_buf_clr_handle = NULL;
+static mem_buffer_t gl_buf_idx_handle = NULL;
 int cur_lm_copy;	// which lightmap copy to use (when lightmapcopies=on)
 
 static GLushort vtx_ptr, idx_ptr;	// pointers for array positions in gl_buf
@@ -47,24 +52,34 @@ R_InitGLBuffer(void)
 {
 	gl_buf.vtx_capacity = GLBUF_CAPACITY;
 	gl_buf.idx_capacity = GLBUF_CAPACITY * 3;
-	if (!gl_buf.vtx) {
-		gl_buf.vtx = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
+	if (!gl_buf_vtx_handle) {
+		gl_buf_vtx_handle = Mem_BufferCreate(globals_island,
+			"gl_vtx", gl_buf.vtx_capacity * 3 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf.vtx = Mem_BufferData(gl_buf_vtx_handle);
 		Mem_Zero(gl_buf.vtx, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
 	}
-	if (!gl_buf.tex[0]) {
-		gl_buf.tex[0] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+	if (!gl_buf_tex0_handle) {
+		gl_buf_tex0_handle = Mem_BufferCreate(globals_island,
+			"gl_tex0", gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf.tex[0] = Mem_BufferData(gl_buf_tex0_handle);
 		Mem_Zero(gl_buf.tex[0], gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
-	if (!gl_buf.tex[1]) {
-		gl_buf.tex[1] = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
+	if (!gl_buf_tex1_handle) {
+		gl_buf_tex1_handle = Mem_BufferCreate(globals_island,
+			"gl_tex1", gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf.tex[1] = Mem_BufferData(gl_buf_tex1_handle);
 		Mem_Zero(gl_buf.tex[1], gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
-	if (!gl_buf.clr) {
-		gl_buf.clr = Mem_IslandAlloc(globals_island, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
+	if (!gl_buf_clr_handle) {
+		gl_buf_clr_handle = Mem_BufferCreate(globals_island,
+			"gl_clr", gl_buf.vtx_capacity * 4 * sizeof(GLubyte), TAG_RENDERER);
+		gl_buf.clr = Mem_BufferData(gl_buf_clr_handle);
 		Mem_Zero(gl_buf.clr, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
 	}
-	if (!gl_buf.idx) {
-		gl_buf.idx = Mem_IslandAlloc(globals_island, gl_buf.idx_capacity * sizeof(GLushort));
+	if (!gl_buf_idx_handle) {
+		gl_buf_idx_handle = Mem_BufferCreate(globals_island,
+			"gl_idx", gl_buf.idx_capacity * sizeof(GLushort), TAG_RENDERER);
+		gl_buf.idx = Mem_BufferData(gl_buf_idx_handle);
 		Mem_Zero(gl_buf.idx, gl_buf.idx_capacity * sizeof(GLushort));
 	}
 	GLBUFFER_RESET

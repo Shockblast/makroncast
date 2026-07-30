@@ -61,7 +61,9 @@ static char *cmd_argv[MAX_STRING_TOKENS];
 static char *cmd_null_string = "";
 static char cmd_args[MAX_STRING_CHARS];
 sizebuf_t cmd_text;
+static mem_buffer_t cmd_text_buf = NULL;
 char *defer_text_buf;
+static mem_buffer_t defer_text_buf_handle = NULL;
 
 /*
  * Causes execution of the remainder of the command buffer to be delayed
@@ -77,14 +79,16 @@ Cmd_Wait_f(void)
 void
 Cbuf_Init(void)
 {
-	if (!cmd_text.data) {
-		cmd_text.data = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
+	if (!cmd_text_buf) {
+		cmd_text_buf = Mem_BufferCreate(globals_island, "cmd_text", CMD_BUF_SIZE, TAG_UI);
+		cmd_text.data = Mem_BufferData(cmd_text_buf);
 		Mem_Zero(cmd_text.data, CMD_BUF_SIZE);
 		cmd_text.maxsize = CMD_BUF_SIZE;
 		cmd_text.cursize = 0;
 	}
-	if (!defer_text_buf) {
-		defer_text_buf = Mem_IslandAlloc(globals_island, CMD_BUF_SIZE);
+	if (!defer_text_buf_handle) {
+		defer_text_buf_handle = Mem_BufferCreate(globals_island, "cmd_defer", CMD_BUF_SIZE, TAG_UI);
+		defer_text_buf = Mem_BufferData(defer_text_buf_handle);
 		Mem_Zero(defer_text_buf, CMD_BUF_SIZE);
 	}
 	defer_text_buf[0] = 0;

@@ -37,7 +37,9 @@ typedef enum {touchessolid, drawnode, nodrawnode} solidstate_t;
 
 static int		numbverts, numbedges;
 static mvertex_t	*bverts = NULL;
+static mem_buffer_t bverts_buf = NULL;
 static bedge_t		*bedges = NULL;
+static mem_buffer_t bedges_buf = NULL;
 
 //===========================================================================
 
@@ -564,8 +566,10 @@ void
 R_InitBSP(void)
 {
 	Sys_DebugPrintf("R_InitBSP: Allocating bverts/bedges from hunk_island\n");
-	bverts = Mem_IslandAlloc(hunk_island, sizeof(mvertex_t) * MAX_BMODEL_VERTS);
-	bedges = Mem_IslandAlloc(hunk_island, sizeof(bedge_t) * MAX_BMODEL_EDGES);
+	bverts_buf = Mem_BufferCreate(hunk_island, "sw_bverts", sizeof(mvertex_t) * MAX_BMODEL_VERTS, TAG_RENDERER);
+	bedges_buf = Mem_BufferCreate(hunk_island, "sw_bedges", sizeof(bedge_t) * MAX_BMODEL_EDGES, TAG_RENDERER);
+	bverts = bverts_buf ? Mem_BufferData(bverts_buf) : NULL;
+	bedges = bedges_buf ? Mem_BufferData(bedges_buf) : NULL;
 
 	if (!bverts || !bedges)
 		Sys_Error("R_InitBSP: Failed to allocate collision buffers");

@@ -34,6 +34,7 @@ void R_BuildLightMap (drawsurf_t *drawsurf);
 static int	sc_size;
 static surfcache_t	*sc_rover;
 surfcache_t	*sc_base;
+static mem_buffer_t sc_base_buf = NULL;
 
 /*
  * Apply lighting to a span of surface pixels.
@@ -339,7 +340,8 @@ R_InitCaches (void)
 	/* Surface Cache: Allocate from Hunk (freed on each map load by CM_LoadMap).
 	   In the rare case R_InitCaches is called twice on the same map (vid_restart),
 	   the old allocation is stranded — acceptable for a one-time event. */
-	void *sc_base_unaligned = Mem_IslandAlloc(hunk_island, size + 64);
+	sc_base_buf = Mem_BufferCreate(hunk_island, "sw_surface_cache", sc_size + 64, TAG_SURFACE_CACHE);
+	void *sc_base_unaligned = sc_base_buf ? Mem_BufferData(sc_base_buf) : NULL;
 
 	if (!sc_base_unaligned)
 	{

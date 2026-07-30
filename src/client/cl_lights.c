@@ -39,6 +39,7 @@ typedef struct
  * and support persistent state.
  */
 clightstyle_t *cl_lightstyle = NULL;
+static mem_buffer_t cl_lightstyle_buf = NULL;
 int lastofs;
 
 cdlight_t cl_dlights[MAX_DLIGHTS];
@@ -54,13 +55,14 @@ LIGHT STYLES
 void
 CL_ClearLightStyles(void)
 {
-	if (!cl_lightstyle)
+	if (!cl_lightstyle_buf)
 	{
 		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
 				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
-		cl_lightstyle = Mem_IslandAlloc(globals_island, MAX_LIGHTSTYLES * sizeof(clightstyle_t));
-		if (!cl_lightstyle)
+		cl_lightstyle_buf = Mem_BufferCreate(globals_island, "cl_lightstyle", MAX_LIGHTSTYLES * sizeof(clightstyle_t), TAG_CLIENT);
+		if (!cl_lightstyle_buf)
 			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
+		cl_lightstyle = Mem_BufferData(cl_lightstyle_buf);
 	}
 
 	Mem_Zero(cl_lightstyle, sizeof(clightstyle_t) * MAX_LIGHTSTYLES);

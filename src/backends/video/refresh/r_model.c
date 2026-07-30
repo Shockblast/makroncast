@@ -4,11 +4,13 @@
 #define MAX_MOD_KNOWN 512
 
 model_t *mod_known = NULL;
+static mem_buffer_t mod_known_buf = NULL;
 int mod_numknown = 0;
 model_t *r_worldmodel = NULL;
 static int mod_max = 0;
 
 static byte *mod_novis;
+static mem_buffer_t mod_novis_buf = NULL;
 
 /* Internal loaders implemented in renderers */
 extern void Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen);
@@ -21,17 +23,19 @@ qboolean Mod_HasFreeSpace(void)
 
 void Mod_Init(void)
 {
-	if (!mod_known)
+	if (!mod_known_buf)
 	{
-		mod_known = Mem_IslandAlloc(globals_island, MAX_MOD_KNOWN * sizeof(model_t));
-		if (!mod_known)
+		mod_known_buf = Mem_BufferCreate(globals_island, "model_registry", MAX_MOD_KNOWN * sizeof(model_t), TAG_MODEL);
+		if (!mod_known_buf)
 			Sys_Error("Mod_Init: Failed to allocate mod_known");
+		mod_known = Mem_BufferData(mod_known_buf);
 	}
 
 	Mem_Zero(mod_known, sizeof(model_t) * MAX_MOD_KNOWN);
 
-	if (!mod_novis) {
-		mod_novis = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);
+	if (!mod_novis_buf) {
+		mod_novis_buf = Mem_BufferCreate(globals_island, "mod_novis", MAX_MAP_LEAFS / 8, TAG_MODEL);
+		mod_novis = Mem_BufferData(mod_novis_buf);
 	}
 
 	Mem_Set(mod_novis, 0xff, MAX_MAP_LEAFS / 8);

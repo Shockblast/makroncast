@@ -29,7 +29,9 @@
 #include "../../../backends/hal_ram.h"
 
 static int *scrap_allocated;
+static mem_buffer_t scrap_allocated_buf = NULL;
 byte *scrap_texels;
+static mem_buffer_t scrap_texels_buf = NULL;
 qboolean scrap_dirty;
 
 qboolean R_Upload8(byte *data,
@@ -108,13 +110,15 @@ Scrap_Upload(void)
 void
 Scrap_Init(void)
 {
-	if (!scrap_texels) {
-		scrap_texels = Mem_IslandAlloc(globals_island,
-			(size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
+	if (!scrap_texels_buf) {
+		scrap_texels_buf = Mem_BufferCreate(globals_island,
+			"gl_scrap_texels", (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT, TAG_RENDERER);
+		scrap_texels = Mem_BufferData(scrap_texels_buf);
 	}
-	if (!scrap_allocated) {
-		scrap_allocated = Mem_IslandAlloc(globals_island,
-			(size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));
+	if (!scrap_allocated_buf) {
+		scrap_allocated_buf = Mem_BufferCreate(globals_island,
+			"gl_scrap_alloc", (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int), TAG_RENDERER);
+		scrap_allocated = Mem_BufferData(scrap_allocated_buf);
 	}
 	Mem_Set(scrap_texels, 255, (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);
 	Mem_Zero(scrap_allocated, (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int));

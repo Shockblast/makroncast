@@ -32,6 +32,7 @@ typedef struct {
 } loopback_t;
 
 loopback_t *loopbacks = NULL;
+static mem_buffer_t loopback_buf = NULL;
 int ip_sockets[2];
 char *multicast_interface = NULL;
 char * NET_ErrorString(void);
@@ -66,12 +67,13 @@ void SockadrToNetadr(struct sockaddr_in *s, netadr_t *a) {
 }
 
 void NET_Init() {
-	if (!loopbacks)
+	if (!loopback_buf)
 	{
 		Sys_DebugPrintf("%s: Allocating loopbacks (%d KB) from globals_island\n", __func__, (int)(sizeof(loopback_t) * 2 / 1024));
-		loopbacks = Mem_IslandAlloc(globals_island, sizeof(loopback_t) * 2);
-		if (!loopbacks)
+		loopback_buf = Mem_BufferCreate(globals_island, "loopbacks", sizeof(loopback_t) * 2, TAG_CLIENT);
+		if (!loopback_buf)
 			Sys_Error("NET_Init: Failed to allocate loopbacks from globals_island");
+		loopbacks = Mem_BufferData(loopback_buf);
 		Mem_Zero(loopbacks, sizeof(loopback_t) * 2);
 	}
 

@@ -8,6 +8,7 @@
 #include "../refresh/r_shared.h"
 
 static byte *decompressed;
+static mem_buffer_t decompressed_buf = NULL;
 
 const byte *
 Mod_DecompressVis(const byte *in, int row)
@@ -15,8 +16,9 @@ Mod_DecompressVis(const byte *in, int row)
 	int c;
 	byte *out;
 
-	if (!decompressed) {
-		decompressed = Mem_IslandAlloc(globals_island, MAX_MAP_LEAFS / 8);
+	if (!decompressed_buf) {
+		decompressed_buf = Mem_BufferCreate(globals_island, "pvs_decompressed", MAX_MAP_LEAFS / 8, TAG_MAP);
+		decompressed = Mem_BufferData(decompressed_buf);
 	}
 
 	out = decompressed;
