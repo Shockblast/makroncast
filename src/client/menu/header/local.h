@@ -322,6 +322,8 @@ void Field_Draw(menuCommon_t *f);
 void Bitmap_Draw(menuCommon_t *b);
 void Keybind_Draw(menuCommon_t *k);
 
+color_t UI_ParseColor(const char *s);
+
 // Widget Keydown Functions
 menuSound_t Action_Keydown(menuCommon_t *item, int key);
 menuSound_t Slider_Keydown(menuCommon_t *item, int key);

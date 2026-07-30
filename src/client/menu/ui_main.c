@@ -375,65 +375,79 @@ menuSound_t Keybind_Keydown(menuCommon_t *item, int key) {
 	return QMS_NOTHANDLED;
 }
 
+static int UI_FindPaletteColor(uint8_t r, uint8_t g, uint8_t b)
+{
+	extern uint32_t *pal_base;
+
+	if (!pal_base)
+		return 0;
+
+	int best_idx = 0;
+	int best_dist = 999999999;
+
+	for (int i = 0; i < 255; i++)
+	{
+		uint32_t v = LittleLong(pal_base[i]);
+		int pr = (v >> 0) & 0xFF;
+		int pg = (v >> 8) & 0xFF;
+		int pb = (v >> 16) & 0xFF;
+		int dr = (int)r - pr;
+		int dg = (int)g - pg;
+		int db = (int)b - pb;
+		int dist = dr * dr + dg * dg + db * db;
+
+		if (dist < best_dist)
+		{
+			best_dist = dist;
+			best_idx = i;
+		}
+	}
+
+	return best_idx;
+}
+
 void UI_DrawBackground(void) {
 	if (menu_depth <= 0) return;
-	
-	// Makroncast: If console is open OR we are in a connecting/loading state (full screen console),
-	// don't draw menu background to avoid covering the console background/output.
+
 	extern float SCR_GetConsoleHeight(void);
 	if (cls.key_dest == key_console || SCR_GetConsoleHeight() > 0 || cls.state == ca_connecting) return;
 
 	menuFrameWork_t *menu = menu_stack[menu_depth - 1];
-
-	// 1. Background Selection from script
 	char *bg = menu->bgName ? menu->bgName : uis.fallbackBgName;
 
-	// PRIORITY 1: Explicit "black" background (Solid Black)
-	if (bg && !strcmp(bg, "black")) {
+	if (!bg || !strcmp(bg, "black")) {
 		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 		return;
 	}
 
-	// PRIORITY 2: Explicit "checkerboard" background (Capture/Dither)
-	qboolean is_checkerboard = bg && !strcmp(bg, "checkerboard");
+	if (!strcmp(bg, "checkerboard")) {
+		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
+		qboolean is_multiplayer = (maxclients && maxclients->value > 1);
 
-	// Check for image override (e.g. "pics/menu_bg.pcx")
-	qboolean is_image = bg && (strchr(bg, '/') || strstr(bg, ".pcx"));
-
-	// Determine state
-	cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
-	qboolean is_multiplayer = (maxclients && maxclients->value > 1);
-	qboolean is_cinematic = (cl.cinematictime > 0);
-
-	// PRIORITY LOGIC
-	if (!is_multiplayer) {
-		if (cls.state != ca_active) {
-			// No map loaded: no valid capture exists — draw solid black.
-			// This fixes residual frames in soft renderer and console ghost in GL.
-			R_DrawFill(0, 0, viddef.width, viddef.height, 0);
+		if (!is_multiplayer) {
+			if (cls.state != ca_active) {
+				R_DrawFill(0, 0, viddef.width, viddef.height, 0);
+			}
+			return;
+		} else {
+			R_DrawLiveDitherOverlay();
+			return;
 		}
-		// Map loaded (SP/freeze): SCR_UpdateScreen already drew the captured
-		// frame + dither before the HUD. Just return so the menu draws on top.
-		return;
-	} else {
-		// Live Multiplayer State: apply dither overlay on top of live frame + HUD.
-		// R_ApplyGLBuffer() in SCR_UpdateScreen already flushed buffered HUD text.
-		R_DrawLiveDitherOverlay();
+	}
+
+	if (bg[0] == '#') {
+		color_t c = UI_ParseColor(bg);
+		int idx = UI_FindPaletteColor(c.r, c.g, c.b);
+		R_DrawFill(0, 0, viddef.width, viddef.height, idx);
 		return;
 	}
 
-	// FALLBACK / EXPLICIT DRAWING
-	if (bg) {
-		if (is_image) {
-			R_DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
-		} else if (!is_cinematic && !is_multiplayer && !is_checkerboard) {
-			// Only draw tile if we have no capture and it's not a special state
-			R_DrawTileClear(0, 0, viddef.width, viddef.height, bg);
-		}
-	} else {
-		// No background specified, draw black as default
-		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
+	if (strchr(bg, '/') || strstr(bg, ".pcx") || strstr(bg, ".dds")) {
+		R_DrawStretchPic(0, 0, viddef.width, viddef.height, bg);
+		return;
 	}
+
+	R_DrawTileClear(0, 0, viddef.width, viddef.height, bg);
 }
 
 void Menu_Size(menuFrameWork_t *menu) {

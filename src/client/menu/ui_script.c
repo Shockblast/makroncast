@@ -30,7 +30,7 @@ menuFrameWork_t *UI_FindMenu(const char *name) {
 	return NULL;
 }
 
-static color_t UI_ParseColor(const char *s) {
+color_t UI_ParseColor(const char *s) {
 	color_t c = { .u32 = 0xFFFFFFFF }; // Default White
 	if (!s) return c;
 	if (s[0] == '#') s++;
