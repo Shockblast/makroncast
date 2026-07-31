@@ -82,7 +82,9 @@ static int FindMetric(const char *name, qboolean persistent, qboolean is_timer, 
 		metrics[num_metrics].persistent = persistent;
 		metrics[num_metrics].is_timer = is_timer;
 		metrics[num_metrics].is_gauge = is_gauge;
-		Com_Printf("Metrics: Registered '%s' (id=%d)\n", name, num_metrics);
+		
+		//Com_Printf("Metrics: Registered '%s' (id=%d)\n", name, num_metrics);
+		
 		return num_metrics++;
 	}
 

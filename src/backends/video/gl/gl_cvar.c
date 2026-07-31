@@ -101,7 +101,7 @@ void R_RegisterGL(void)
 	gl_texturemode = Cvar_Get("gl_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
 	gl_texturealphamode = Cvar_Get("gl_texturealphamode", "default", CVAR_ARCHIVE);
 	gl_texturesolidmode = Cvar_Get("gl_texturesolidmode", "default", CVAR_ARCHIVE);
-	gl_anisotropic = Cvar_Get("r_anisotropic", "0", CVAR_ARCHIVE);
+	gl_anisotropic = Cvar_Get("r_anisotropic", "16", CVAR_ARCHIVE);
 
 	gl_particle_method = Cvar_Get("gl_particle_method", "0", CVAR_ARCHIVE);
 	gl_multitexture = Cvar_Get("gl_multitexture", "1", CVAR_ARCHIVE);
