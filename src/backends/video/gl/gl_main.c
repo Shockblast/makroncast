@@ -404,8 +404,8 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	R_TexEnv(GL_MODULATE);
 
-	VectorScale( vup, gl1_particle_size->value * 0.0375f, up );
-	VectorScale( vright, gl1_particle_size->value * 0.0375f, right );
+	VectorScale( vup, gl_particle_size->value * 0.0375f, up );
+	VectorScale( vright, gl_particle_size->value * 0.0375f, right );
 
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
@@ -507,7 +507,7 @@ R_DrawParticles(void)
 	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
-	if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters
+	if ((int)gl_particle_method->value == 0 && gl_config.pointparameters
 		&& !(stereo_split_tb || stereo_split_lr))
 	{
 		int i;
@@ -539,7 +539,7 @@ R_DrawParticles(void)
 		glDisable(GL_TEXTURE_2D);
 
 		// assume the particle size looks good with window height 480px and scale according to real resolution
-		glPointSize(gl1_particle_size->value * (float)r_newrefdef.height/480.0f);
+		glPointSize(gl_particle_size->value * (float)r_newrefdef.height/480.0f);
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{
@@ -630,7 +630,7 @@ R_PolyBlend(void)
 static void
 R_ResetClearColor(void)
 {
-	if (gl1_discardfb->value == 1 && !r_clear->value)
+	if (gl_discardfb->value == 1 && !r_clear->value)
 	{
 		glClearColor(0, 0, 0, 0.5);
 	}
@@ -723,7 +723,7 @@ void
 R_SetPerspective(GLdouble fovy)
 {
 	// gluPerspective style parameters
-	const GLdouble zNear = Q_max(gl1_znear->value, 0.1f);
+	const GLdouble zNear = Q_max(gl_znear->value, 0.1f);
 	const GLdouble zFar = (r_farsee->value) ? 8192.0f : 4096.0f;
 	const GLdouble aspectratio = (GLdouble)r_newrefdef.width / r_newrefdef.height;
 
@@ -733,9 +733,9 @@ R_SetPerspective(GLdouble fovy)
 	ymax = zNear * tan(fovy * M_PI / 360.0);
 	xmax = ymax * aspectratio;
 
-	if ((r_newrefdef.rdflags & RDF_UNDERWATER) && gl1_waterwarp->value)
+	if ((r_newrefdef.rdflags & RDF_UNDERWATER) && gl_waterwarp->value)
 	{
-		const GLdouble warp = sin(r_newrefdef.time * 1.5) * 0.03 * gl1_waterwarp->value;
+		const GLdouble warp = sin(r_newrefdef.time * 1.5) * 0.03 * gl_waterwarp->value;
 		ymax *= 1.0 - warp;
 		xmax *= 1.0 + warp;
 	}
@@ -745,7 +745,7 @@ R_SetPerspective(GLdouble fovy)
 
 	if (gl_state.camera_separation)
 	{
-		const GLdouble separation = - gl1_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
+		const GLdouble separation = - gl_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
 		xmin += separation;
 		xmax += separation;
 	}
@@ -838,7 +838,7 @@ R_Clear(void)
 		glClearStencil(0);
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
-	else if (gl_shadows->value && gl_state.stencil && gl1_stencilshadow->value)
+	else if (gl_shadows->value && gl_state.stencil && gl_stencilshadow->value)
 	{
 		glClearStencil(1);
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
@@ -962,12 +962,12 @@ R_RenderView(refdef_t *fd)
 					// Work out the colour for each eye.
 					int anaglyph_colours[] = { 0x4, 0x3 }; // Left = red, right = cyan.
 
-					if (strlen(gl1_stereo_anaglyph_colors->string) == 2) {
+					if (strlen(gl_stereo_anaglyph_colors->string) == 2) {
 						int eye, colour, missing_bits;
 						// Decode the colour name from its character.
 						for (eye = 0; eye < 2; ++eye) {
 							colour = 0;
-							switch (toupper((unsigned char)gl1_stereo_anaglyph_colors->string[eye])) {
+							switch (toupper((unsigned char)gl_stereo_anaglyph_colors->string[eye])) {
 								case 'B': ++colour; // 001 Blue
 								case 'G': ++colour; // 010 Green
 								case 'C': ++colour; // 011 Cyan
@@ -1373,7 +1373,7 @@ static void Arch_InitConfig(void)
 	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two") ||
 	                         GL_CheckExtension("GL_IMG_texture_npot");
 
-	gl_config.multitexture = gl1_multitexture->value ? true : false;
+	gl_config.multitexture = gl_multitexture->value ? true : false;
 
 	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
 	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
@@ -1422,7 +1422,7 @@ R_Init(void)
 
 	/* set our "safe" mode */
 	gl_state.prev_mode = 4;
-	gl_state.stereo_mode = gl1_stereo->value;
+	gl_state.stereo_mode = gl_stereo->value;
 
 	/* create the window and set up the context */
 	if (!R_SetMode())
@@ -1535,13 +1535,13 @@ void R_BeginFrame(float camera_separation)
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
 
-	// force a vid_restart if gl1_stereo has been modified.
-	if ( gl_state.stereo_mode != gl1_stereo->value )
+	// force a vid_restart if gl_stereo has been modified.
+	if ( gl_state.stereo_mode != gl_stereo->value )
 	{
 		// If we've gone from one mode to another with the same special buffer requirements there's no need to restart.
-		if ( GL_GetSpecialBufferModeForStereoMode( gl_state.stereo_mode ) == GL_GetSpecialBufferModeForStereoMode( gl1_stereo->value ) )
+		if ( GL_GetSpecialBufferModeForStereoMode( gl_state.stereo_mode ) == GL_GetSpecialBufferModeForStereoMode( gl_stereo->value ) )
 		{
-			gl_state.stereo_mode = gl1_stereo->value;
+			gl_state.stereo_mode = gl_stereo->value;
 		}
 		else
 		{
@@ -1557,9 +1557,9 @@ void R_BeginFrame(float camera_separation)
 	}
 
 	// Clamp overbrightbits
-	if (gl1_overbrightbits->modified)
+	if (gl_overbrightbits->modified)
 	{
-		int obb_val = (int)gl1_overbrightbits->value;
+		int obb_val = (int)gl_overbrightbits->value;
 
 		obb_val = Q_clamp(obb_val, 0, 4);
 		if (obb_val == 3)	// allowed values: 0,1,2,4
@@ -1567,18 +1567,18 @@ void R_BeginFrame(float camera_separation)
 			obb_val = 2;
 		}
 
-		Cvar_SetValue("gl1_overbrightbits", obb_val);
-		gl1_overbrightbits->modified = false;
+		Cvar_SetValue("gl_overbrightbits", obb_val);
+		gl_overbrightbits->modified = false;
 	}
 
 	/* go into 2D mode */
 	R_SetGL2D();
 
-	if (gl1_particle_square->modified)
+	if (gl_particle_square->modified)
 	{
-		if ((int)gl1_particle_method->value == 0 && gl_config.pointparameters)
+		if ((int)gl_particle_method->value == 0 && gl_config.pointparameters)
 		{
-			if (gl1_particle_square->value)
+			if (gl_particle_square->value)
 			{
 				glDisable(GL_POINT_SMOOTH);
 			}
@@ -1594,7 +1594,7 @@ void R_BeginFrame(float camera_separation)
 			R_InitParticleTexture();
 		}
 
-		gl1_particle_square->modified = false;
+		gl_particle_square->modified = false;
 	}
 
 	/* draw buffer stuff */
@@ -1629,16 +1629,16 @@ void R_BeginFrame(float camera_separation)
 		r_videos_unfiltered->modified = false;
 	}
 
-	if (gl1_texturealphamode->modified)
+	if (gl_texturealphamode->modified)
 	{
-		R_TextureAlphaMode(gl1_texturealphamode->string);
-		gl1_texturealphamode->modified = false;
+		R_TextureAlphaMode(gl_texturealphamode->string);
+		gl_texturealphamode->modified = false;
 	}
 
-	if (gl1_texturesolidmode->modified)
+	if (gl_texturesolidmode->modified)
 	{
-		R_TextureSolidMode(gl1_texturesolidmode->string);
-		gl1_texturesolidmode->modified = false;
+		R_TextureSolidMode(gl_texturesolidmode->string);
+		gl_texturesolidmode->modified = false;
 	}
 
 	if (r_vsync->modified)

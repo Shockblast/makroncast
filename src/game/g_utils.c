@@ -604,7 +604,7 @@ G_FindFreeEdict(int policy)
 edict_t *
 G_SpawnOptional(void)
 {
-	edict_t	*e = G_FindFreeEdict (POLICY_DEFAULT);
+	edict_t	*e = G_FindFreeEdict(POLICY_DEFAULT);
 
 	if (e)
 	{
@@ -613,11 +613,11 @@ G_SpawnOptional(void)
 
 	if (globals.num_edicts >= game.maxentities)
 	{
-		return G_FindFreeEdict (POLICY_DESPERATE);
+		return G_FindFreeEdict(POLICY_DESPERATE);
 	}
 
 	e = &g_edicts[globals.num_edicts++];
-	G_InitEdict (e);
+	G_InitEdict(e);
 
 	return e;
 }

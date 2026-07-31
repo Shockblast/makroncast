@@ -71,7 +71,7 @@ R_RenderDlights(void)
 	int i;
 	dlight_t *l;
 
-	if (!gl1_flashblend->value)
+	if (!gl_flashblend->value)
 	{
 		return;
 	}

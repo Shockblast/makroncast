@@ -251,7 +251,7 @@ static void
 R_DrawAliasShadow(entity_t *currententity, dmdl_t *paliashdr, int posenum)
 {
 	// Don't do stencil test on unsupported stereo modes
-	const qboolean stencilt = ( gl_state.stencil && gl1_stencilshadow->value &&
+	const qboolean stencilt = ( gl_state.stencil && gl_stencilshadow->value &&
 		( gl_state.stereo_mode < STEREO_MODE_ROW_INTERLEAVED
 		|| gl_state.stereo_mode > STEREO_MODE_PIXEL_INTERLEAVED ) );
 
@@ -613,12 +613,12 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 
-    // Apply gl1_overbrightbits to the mesh. If we don't do this they will appear slightly dimmer relative to walls.
-    if (gl1_overbrightbits->value)
+    // Apply gl_overbrightbits to the mesh. If we don't do this they will appear slightly dimmer relative to walls.
+    if (gl_overbrightbits->value)
     {
         for (i = 0; i < 3; ++i)
         {
-            shadelight[i] *= gl1_overbrightbits->value;
+            shadelight[i] *= gl_overbrightbits->value;
         }
     }
 

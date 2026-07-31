@@ -29,7 +29,7 @@ typedef struct image_s image_t;
 /* === Cvars and registration (called from cvars_stub.c) === */
 void VRAM_CvarsInit(void);
 
-/* === Renderer hooks (called from gl1_image.c, gl1_lightmap.c) === */
+/* === Renderer hooks (called from gl_image.c, gl_lightmap.c) === */
 void VRAM_Account(const image_t *img);
 void VRAM_Disaccount(const image_t *img);
 void VRAM_AccountLightmap(size_t bytes);

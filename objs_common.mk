@@ -177,20 +177,20 @@ SOFT_REFRESH_OBJS_ := \
 
 # GL Refresh
 GL_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_atlas.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_buffer.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_cvar.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_draw.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_image.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_light.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_lightmap.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_main.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_mesh.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_misc.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_model.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_scrap.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_surf.o \
-	$(MAKRONCAST_SRC)/backends/video/gl1/gl1_warp.o
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_atlas.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_buffer.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_draw.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_image.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_light.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_lightmap.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_main.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_mesh.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_misc.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_model.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_scrap.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_surf.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_warp.o
 
 # Refresh files (Common to both)
 REFRESH_FILES_OBJS_ := \

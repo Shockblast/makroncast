@@ -288,10 +288,10 @@ extern	struct model_s	*gun_model;
 
 /* =========== Cvar externs =========== */
 
-/* GL stereo (defined in gl1_cvar.c) */
-extern cvar_t *gl1_stereo;
-extern cvar_t *gl1_stereo_separation;
-extern cvar_t *gl1_stereo_convergence;
+/* GL stereo (defined in gl_cvar.c) */
+extern cvar_t *gl_stereo;
+extern cvar_t *gl_stereo_separation;
+extern cvar_t *gl_stereo_convergence;
 
 /* Client cvars (defined in cl_cvar.c) */
 extern cvar_t *cl_add_blend;

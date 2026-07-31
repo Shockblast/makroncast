@@ -25,7 +25,7 @@ USE_CURL := yes
 
 # --- PC Specifics ---
 # Memory pool size for PC builds (in MB).
-PC_RAM_MB := 512
+PC_RAM_MB := 64
 
 # Target architecture: 64 (native) or 32 (32-bit compat).
 PC_ARCH := 64

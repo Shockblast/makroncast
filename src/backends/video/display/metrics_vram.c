@@ -143,7 +143,7 @@ static void PushAllGauges(void) {
 	}
 }
 
-/* === Renderer hooks (called from gl1_image.c, gl1_lightmap.c) === */
+/* === Renderer hooks (called from gl_image.c, gl_lightmap.c) === */
 
 void VRAM_Account(const image_t *img) {
 	if (!ENABLE_METRICS) return;

@@ -143,7 +143,7 @@ void R_InitAtlas(const char *def_path);
 image_t *R_FindImageAtlas(const char *name);
 void R_ShutdownAtlas(void);
 
-/* Atlas state (shared between r_image.c and gl1_atlas.c) */
+/* Atlas state (shared between r_image.c and gl_atlas.c) */
 #define MAX_ATLAS_ENTRIES 256
 #define ATLAS_NAME_MAX 64
 typedef struct {

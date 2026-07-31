@@ -236,7 +236,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 	{
 		glEnable(GL_BLEND);
 
-		if (gl1_saturatelighting->value)
+		if (gl_saturatelighting->value)
 		{
 			glBlendFunc(GL_ONE, GL_ONE);
 		}
@@ -279,7 +279,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 	}
 
 	/* render dynamic lightmaps */
-	if (gl1_dynamic->value)
+	if (gl_dynamic->value)
 	{
 		LM_InitBlock();
 
@@ -418,7 +418,7 @@ R_RenderBrushPoly(msurface_t *fa)
 	{
 	dynamic:
 
-		if (gl1_dynamic->value)
+		if (gl_dynamic->value)
 		{
 			if (!(fa->texinfo->flags &
 				  (SURF_SKY | SURF_TRANS33 |
@@ -648,7 +648,7 @@ R_JoinAreas(lmrect_t *adding, lmrect_t *obj)
 static void
 R_RegenAllLightmaps()
 {
-	if ( !gl_config.multitexture || r_fullbright->value || !gl1_dynamic->value )
+	if ( !gl_config.multitexture || r_fullbright->value || !gl_dynamic->value )
 	{
 		return;
 	}
@@ -902,7 +902,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 	image_t *image;
 
 	/* calculate dynamic lighting for bmodel */
-	if (!gl_config.multitexture && !gl1_flashblend->value)
+	if (!gl_config.multitexture && !gl_flashblend->value)
 	{
 		lt = r_newrefdef.dlights;
 
@@ -1202,7 +1202,7 @@ R_GetBrushesLighting(void)
 	dlight_t *lt;
 	float dot;
 
-	if (!gl_config.multitexture || !r_drawentities->value || gl1_flashblend->value)
+	if (!gl_config.multitexture || !r_drawentities->value || gl_flashblend->value)
 	{
 		return;
 	}

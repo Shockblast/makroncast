@@ -64,10 +64,10 @@ cvar_t *cl_centertime;
 cvar_t *rcon_client_password;
 cvar_t *rcon_address;
 
-/* gl1_stereo (always defined so client files like cl_view.c/cl_screen.c can use them) */
-cvar_t *gl1_stereo;
-cvar_t *gl1_stereo_separation;
-cvar_t *gl1_stereo_convergence;
+/* gl_stereo (always defined so client files like cl_view.c/cl_screen.c can use them) */
+cvar_t *gl_stereo;
+cvar_t *gl_stereo_separation;
+cvar_t *gl_stereo_convergence;
 
 /* cl_view cvars */
 cvar_t *crosshair;
@@ -162,9 +162,9 @@ CL_Cvar_Init(void)
 
 	cl_vwep = Cvar_Get("cl_vwep", "1", CVAR_ARCHIVE);
 
-	gl1_stereo = Cvar_Get("gl1_stereo", "0", CVAR_ARCHIVE);
-	gl1_stereo_separation = Cvar_Get("gl1_stereo_separation", "1", CVAR_ARCHIVE);
-	gl1_stereo_convergence = Cvar_Get("gl1_stereo_convergence", "1.4", CVAR_ARCHIVE);
+	gl_stereo = Cvar_Get("gl_stereo", "0", CVAR_ARCHIVE);
+	gl_stereo_separation = Cvar_Get("gl_stereo_separation", "1", CVAR_ARCHIVE);
+	gl_stereo_convergence = Cvar_Get("gl_stereo_convergence", "1.4", CVAR_ARCHIVE);
 
 	/* cl_input */
 	cl_nodelta = Cvar_Get("cl_nodelta", "0", 0);

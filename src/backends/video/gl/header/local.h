@@ -74,7 +74,7 @@ static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalF
 #endif
 
 
-extern cvar_t *gl1_minlight;
+extern cvar_t *gl_minlight;
 
 void R_EndFrame(void);
 void R_ShutdownContext(void);
@@ -119,7 +119,7 @@ extern int gl_lightmap_bytes;
 
 
 // Use internal lookup table instead of SDL2 hw gamma funcs for GL1/GLES1
-#define GL1_GAMMATABLE
+#define GL_GAMMATABLE
 
 enum stereo_modes {
 	STEREO_MODE_NONE,
@@ -189,25 +189,25 @@ extern qboolean IsHighDPIaware;
 
 /* GL-specific cvars */
 extern cvar_t *r_norefresh;
-extern cvar_t *gl1_overbrightbits;
+extern cvar_t *gl_overbrightbits;
 
 /* Renamed shared cvars (defined as r_* in r_cvar.c) */
 #define gl_lefthand           r_lefthand
 #define gl_lightmap           r_lightmap
-#define gl1_palettedtexture   r_palettedtexture
+#define gl_palettedtexture   r_palettedtexture
 
-extern cvar_t *gl1_particle_method;
-extern cvar_t *gl1_multitexture;
-extern cvar_t *gl1_lightmapcopies;
-extern cvar_t *gl1_discardfb;
+extern cvar_t *gl_particle_method;
+extern cvar_t *gl_multitexture;
+extern cvar_t *gl_lightmapcopies;
+extern cvar_t *gl_discardfb;
 
-extern cvar_t *gl1_particle_min_size;
-extern cvar_t *gl1_particle_max_size;
-extern cvar_t *gl1_particle_size;
-extern cvar_t *gl1_particle_att_a;
-extern cvar_t *gl1_particle_att_b;
-extern cvar_t *gl1_particle_att_c;
-extern cvar_t *gl1_particle_square;
+extern cvar_t *gl_particle_min_size;
+extern cvar_t *gl_particle_max_size;
+extern cvar_t *gl_particle_size;
+extern cvar_t *gl_particle_att_a;
+extern cvar_t *gl_particle_att_b;
+extern cvar_t *gl_particle_att_c;
+extern cvar_t *gl_particle_square;
 
 extern cvar_t *gl_nolerp_list;
 extern cvar_t *r_lerp_list;
@@ -216,32 +216,32 @@ extern cvar_t *r_videos_unfiltered;
 extern cvar_t *r_ui_atlas;
 
 extern cvar_t *gl_shadows;
-extern cvar_t *gl1_stencilshadow;
-extern cvar_t *gl1_dynamic;
+extern cvar_t *gl_stencilshadow;
+extern cvar_t *gl_dynamic;
 extern cvar_t *gl_nobind;
-extern cvar_t *gl1_round_down;
-extern cvar_t *gl1_picmip;
+extern cvar_t *gl_round_down;
+extern cvar_t *gl_picmip;
 extern cvar_t *gl_showtris;
 extern cvar_t *gl_showbbox;
 extern cvar_t *gl_finish;
-extern cvar_t *gl1_ztrick;
+extern cvar_t *gl_ztrick;
 extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
 extern cvar_t *gl_polyblend;
-extern cvar_t *gl1_flashblend;
+extern cvar_t *gl_flashblend;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;
-extern cvar_t *gl1_texturealphamode;
-extern cvar_t *gl1_texturesolidmode;
-extern cvar_t *gl1_saturatelighting;
+extern cvar_t *gl_texturealphamode;
+extern cvar_t *gl_texturesolidmode;
+extern cvar_t *gl_saturatelighting;
 extern cvar_t *gl_msaa_samples;
-extern cvar_t *gl1_stereo;
-extern cvar_t *gl1_stereo_separation;
-extern cvar_t *gl1_stereo_anaglyph_colors;
-extern cvar_t *gl1_stereo_convergence;
-extern cvar_t *gl1_znear;
-extern cvar_t *gl1_waterwarp;
+extern cvar_t *gl_stereo;
+extern cvar_t *gl_stereo_separation;
+extern cvar_t *gl_stereo_anaglyph_colors;
+extern cvar_t *gl_stereo_convergence;
+extern cvar_t *gl_znear;
+extern cvar_t *gl_waterwarp;
 
 extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;
@@ -352,7 +352,7 @@ typedef struct
 {
 	float inverse_intensity;
 	float sw_gamma;	// Software gamma value
-	qboolean minlight_set;	// is gl1_minlight > 0 ?
+	qboolean minlight_set;	// is gl_minlight > 0 ?
 	qboolean fullscreen;
 
 	int prev_mode;

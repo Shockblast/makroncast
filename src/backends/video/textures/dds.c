@@ -15,7 +15,7 @@
 #include <GL/glext.h>
 
 /* Weak defaults for gl_filter_min/max — overridden by strong definitions
-   in gl1_image.c when linked with the GL renderer. On the soft renderer
+   in gl_image.c when linked with the GL renderer. On the soft renderer
    these fall back (LoadDDS is never called there). */
 int gl_filter_min __attribute__((weak)) = GL_LINEAR_MIPMAP_NEAREST;
 int gl_filter_max __attribute__((weak)) = GL_LINEAR;

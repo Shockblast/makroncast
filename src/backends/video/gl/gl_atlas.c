@@ -1,5 +1,5 @@
 /*
- * Makroncast - gl1_atlas.c
+ * Makroncast - gl_atlas.c
  *
  * [Runtime Atlas Loader]
  *
