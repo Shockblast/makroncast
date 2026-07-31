@@ -27,6 +27,10 @@
 #include "header/server.h"
 #include <limits.h>
 
+#ifndef DEDICATED_ONLY
+extern void CL_InvalidateClipModels(void);
+#endif
+
 /* initialize the entities array to at least this many entities */
 #define ALLOC_ENTITIES_MIN 32
 #define MAX_SV_ENTNUM SHRT_MAX
@@ -306,6 +310,13 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	strcpy(sv.name, server);
 	strcpy(sv.configstrings[CS_NAME], server);
+
+#ifndef DEDICATED_ONLY
+	/* The listen client shares our hunk island: CM_LoadMap below clears
+	   it, invalidating the client's cached model_clip pointers. Drop them
+	   before the island is cleared so prediction skips brush models. */
+	CL_InvalidateClipModels();
+#endif
 
 	if (serverstate != ss_game)
 	{

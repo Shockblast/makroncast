@@ -445,6 +445,9 @@ CL_Changing_f(void)
 	SCR_BeginLoadingPlaque();
 	cls.state = ca_connected; /* not active anymore, but not disconnected */
 
+	/* drop cached clipmodel pointers in case the map data is being replaced */
+	Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
+
 	/* reset this to 0 just in case it didn't get a chance to settle normally
 		this became a problem with the faster client connection changes
 		but is a good idea to do this regardless

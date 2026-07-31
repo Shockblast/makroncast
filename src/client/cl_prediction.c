@@ -108,6 +108,11 @@ CL_ClipMoveToEntities(vec3_t start, vec3_t mins, vec3_t maxs,
 		if (ent->solid == 31)
 		{
 			/* special value for bmodel */
+			if ((unsigned)ent->modelindex >= MAX_MODELS)
+			{
+				continue;
+			}
+
 			cmodel = cl.model_clip[ent->modelindex];
 
 			if (!cmodel)
@@ -196,20 +201,23 @@ CL_PMpointcontents(const vec3_t point)
 		num = (cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
 		ent = &cl_parse_entities[num];
 
-		if (ent->solid != 31) /* special value for bmodel */
+		if (ent->solid == 31) /* special value for bmodel */
 		{
-			continue;
+			if ((unsigned)ent->modelindex >= MAX_MODELS)
+			{
+				continue;
+			}
+
+			cmodel = cl.model_clip[ent->modelindex];
+
+			if (!cmodel)
+			{
+				continue;
+			}
+
+			contents |= CM_TransformedPointContents(point, cmodel->headnode,
+					ent->origin, ent->angles);
 		}
-
-		cmodel = cl.model_clip[ent->modelindex];
-
-		if (!cmodel)
-		{
-			continue;
-		}
-
-		contents |= CM_TransformedPointContents(point, cmodel->headnode,
-				ent->origin, ent->angles);
 	}
 
 	return contents;

@@ -240,6 +240,11 @@ CheckPowerArmor(edict_t *ent, const vec3_t point, const vec3_t normal,
 	}
 	else if (ent->svflags & SVF_MONSTER)
 	{
+		if (!MI(ent))
+		{
+			return 0;
+		}
+
 		power_armor_type = MI(ent)->power_armor_type;
 		power = MI(ent)->power_armor_power;
 		index = 0;

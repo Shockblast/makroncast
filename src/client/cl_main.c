@@ -486,6 +486,22 @@ void CL_ResetPrecacheCheck (void)
 }
 
 /*
+ * Drop all cached clipmodel pointers.
+ *
+ * map_cmodels is allocated from the hunk island, which is cleared by
+ * CM_LoadMap. In a listen server the server and client share the same
+ * island, so when the server loads a new level the client's model_clip
+ * entries become dangling pointers before it processes the "changing"
+ * broadcast. Called from the server path (SV_SpawnServer) right before
+ * the island is cleared, so prediction safely skips brush models.
+ */
+void
+CL_InvalidateClipModels(void)
+{
+	Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
+}
+
+/*
  * The server will send this command right
  * before allowing the client into the server
  */
