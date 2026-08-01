@@ -44,7 +44,7 @@ qboolean Display_InitGraphics(vid_config_t *config)
 	if (render_flags != -1)
 		flags |= render_flags;
 
-	Com_Printf("Bridge_Vid: Creating DC Window (%ix%i)\n", config->width, config->height);
+	Com_Printf("Video-Backend: Creating DC Window (%ix%i)\n", config->width, config->height);
 
 	window = SDL_CreateWindow("Makroncast", 
                              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 
@@ -52,7 +52,7 @@ qboolean Display_InitGraphics(vid_config_t *config)
 
 	if (!window)
 	{
-		Com_Printf("Bridge_Vid: Creating window failed: %s\n", SDL_GetError());
+		Com_Printf("Video-Backend: Creating window failed: %s\n", SDL_GetError());
 		return false;
 	}
 
@@ -61,14 +61,14 @@ qboolean Display_InitGraphics(vid_config_t *config)
 
 	if (!gl_context)
 	{
-		Com_Printf("Bridge_Vid: Creating OpenGL Context failed: %s\n", SDL_GetError());
+		Com_Printf("Video-Backend: Creating OpenGL Context failed: %s\n", SDL_GetError());
 		return false;
 	}
 
 	/* Initialize rendering context via renderer */
 	if (!R_InitContext(window))
 	{
-		Com_Printf("Bridge_Vid: Renderer InitContext failed.\n");
+		Com_Printf("Video-Backend: Renderer InitContext failed.\n");
 		return false;
 	}
 

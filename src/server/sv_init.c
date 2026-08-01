@@ -29,6 +29,7 @@
 
 #ifndef DEDICATED_ONLY
 extern void CL_InvalidateClipModels(void);
+extern void CL_InvalidateDrawModels(void);
 #endif
 
 /* initialize the entities array to at least this many entities */
@@ -316,6 +317,10 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	   it, invalidating the client's cached model_clip pointers. Drop them
 	   before the island is cleared so prediction skips brush models. */
 	CL_InvalidateClipModels();
+	/* Same hazard for the renderer: model_draw entries become dangling
+	   when the island is cleared. Drop them too so transition frames
+	   never draw a stale model_t with dangling extradata. */
+	CL_InvalidateDrawModels();
 #endif
 
 	if (serverstate != ss_game)

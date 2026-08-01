@@ -1,10 +1,10 @@
-#ifndef BACKENDS_BRIDGE_VIDEO_H
-#define BACKENDS_BRIDGE_VIDEO_H
+#ifndef BACKENDS_VIDEO_H
+#define BACKENDS_VIDEO_H
 
 #include "../../../../common/header/common.h"
 
 /**
- * Bridge_Video: Hardware Abstraction Layer for Makroncast Video Backend.
+ * Hardware Abstraction Layer for Makroncast Video Backend.
  * 
  * This interface decouples the Quake II renderer requirements (GLimp) from 
  * the platform-specific windowing and context management (SDL, KOS, etc).
@@ -35,4 +35,4 @@ qboolean Display_GetDesktopMode(int *pwidth, int *pheight);
 void     Display_AppActivate(qboolean active);
 void     Display_GrabInput(qboolean grab);
 
-#endif /* BACKENDS_BRIDGE_VIDEO_H */
+#endif /* BACKENDS_VIDEO_H */

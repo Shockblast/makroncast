@@ -1363,11 +1363,25 @@ static void Arch_InitConfig(void)
 	                            GL_CheckExtension("GL_SHARED_TEXTURE_PALETTE_EXT");
 #endif
 
+	/* Anisotropic filtering is core functionality on modern GL, but some
+	 * drivers don't advertise GL_EXT_texture_filter_anisotropic (and core
+	 * profiles return NULL from glGetString(GL_EXTENSIONS)). Detect support
+	 * by querying the max anisotropy directly: if the driver exposes a max
+	 * > 1x, the feature works regardless of the extension string. */
+	gl_config.max_anisotropy = 0;
 	gl_config.anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic");
 
 	if (gl_config.anisotropic)
 	{
 		glGetFloatv(0x84FF, &gl_config.max_anisotropy);
+	}
+	else
+	{
+		glGetFloatv(0x84FF, &gl_config.max_anisotropy);
+		if (gl_config.max_anisotropy > 1.0f)
+		{
+			gl_config.anisotropic = true;
+		}
 	}
 
 	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two") ||
@@ -1377,7 +1391,15 @@ static void Arch_InitConfig(void)
 
 	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
 	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
-	Com_Printf(" - Anisotropic: %s\n", gl_config.anisotropic ? "Enabled" : "Disabled");
+	if (gl_config.anisotropic)
+	{
+		Com_Printf(" - Anisotropic: Enabled (max %0.0fx)\n",
+			gl_config.max_anisotropy);
+	}
+	else
+	{
+		Com_Printf(" - Anisotropic: Disabled\n");
+	}
 	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
 

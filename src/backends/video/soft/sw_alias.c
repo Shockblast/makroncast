@@ -47,6 +47,64 @@ static lightcache_t r_lightcache[NUMVERTEXNORMALS];
 static daliasframe_t	*r_thisframe, *r_lastframe;
 static dmdl_t	*s_pmdl;
 
+/*
+ * Validate an alias model header before drawing.
+ *
+ * The hunk island that backs model extradata is cleared and reused when the
+ * server loads a new level. During the transition a model_t can still be
+ * intact (type mod_alias) while its extradata holds unrelated data. Recheck
+ * the fields R_AliasSetupFrames trusts so a corrupt model is skipped and
+ * logged instead of crashing. See gl_mesh.c (Mod_AliasHeaderValid).
+ */
+static qboolean
+Mod_AliasHeaderValid(const dmdl_t *paliashdr)
+{
+	if (!paliashdr)
+		return false;
+
+	if (paliashdr->ident != IDALIASHEADER)
+		return false;
+
+	if (paliashdr->num_frames <= 0 || paliashdr->num_frames > 1024)
+		return false;
+
+	if (paliashdr->framesize <= 0 || paliashdr->framesize > (1 << 24))
+		return false;
+
+	if (paliashdr->ofs_frames < (int)sizeof(dmdl_t)
+		|| paliashdr->ofs_frames > (1 << 24))
+		return false;
+
+	if (paliashdr->num_xyz <= 0 || paliashdr->num_xyz > MAX_VERTS)
+		return false;
+
+	if (paliashdr->num_glcmds <= 0 || paliashdr->num_glcmds > (1 << 20))
+		return false;
+
+	return true;
+}
+
+static void
+Mod_LogCorruptAlias(const char *name, const dmdl_t *paliashdr)
+{
+	static int warn_count;
+
+	if (warn_count++ < 5)
+	{
+		Com_Printf("WARNING: corrupt alias model '%s' extradata=%p "
+			"ident=0x%x num_frames=%d framesize=%d ofs_frames=%d "
+			"num_xyz=%d num_glcmds=%d - skipping draw\n",
+			name ? name : "?",
+			(const void *)paliashdr,
+			paliashdr ? paliashdr->ident : 0,
+			paliashdr ? paliashdr->num_frames : 0,
+			paliashdr ? paliashdr->framesize : 0,
+			paliashdr ? paliashdr->ofs_frames : 0,
+			paliashdr ? paliashdr->num_xyz : 0,
+			paliashdr ? paliashdr->num_glcmds : 0);
+	}
+}
+
 static float	aliastransform[3][4];
 static float	aliasworldtransform[3][4];
 static float	aliasoldworldtransform[3][4];
@@ -763,6 +821,14 @@ void
 R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 {
 	s_pmdl = (dmdl_t *)currentmodel->extradata;
+
+	/* extradata can be corrupt during map transitions (island reused
+	   before cl.model_draw is refreshed); skip instead of crashing */
+	if (!Mod_AliasHeaderValid(s_pmdl))
+	{
+		Mod_LogCorruptAlias(currentmodel->name, s_pmdl);
+		return;
+	}
 
 	if ( r_lerpmodels->value == 0 )
 		currententity->backlerp = 0;

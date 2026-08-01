@@ -825,8 +825,12 @@ medic_cable_attack(edict_t *self)
 		return;
 	}
 
-	if (!self->enemy->inuse)
+	if (!self->enemy || !self->enemy->inuse || !self->enemy->ai_data)
 	{
+		Com_Printf("%s: medic %d has invalid enemy (inuse=%d ai_data=%p) "
+			"- aborting cable attack\n", __func__, self - g_edicts,
+			self->enemy ? self->enemy->inuse : 0,
+			self->enemy ? (void *)self->enemy->ai_data : NULL);
 		return;
 	}
 
@@ -886,6 +890,16 @@ medic_cable_attack(edict_t *self)
 			self->enemy->think(self->enemy);
 		}
 
+		/* the enemy's think may kill and free it; re-validate before use */
+		if (!self->enemy->inuse || !self->enemy->ai_data)
+		{
+			Com_Printf("%s: medic %d enemy died during respawn think "
+				"(inuse=%d ai_data=%p) - aborting\n", __func__,
+				self - g_edicts, self->enemy->inuse,
+				(void *)self->enemy->ai_data);
+			return;
+		}
+
 		MI(self->enemy)->aiflags |= AI_RESURRECTING;
 
 		if (self->oldenemy && self->oldenemy->client)
@@ -926,6 +940,16 @@ medic_hook_retract(edict_t *self)
 	}
 
 	GAME_StartSound(self, CHAN_WEAPON, sound_hook_retract, 1, ATTN_NORM, 0);
+
+	if (!self->enemy || !self->enemy->inuse || !self->enemy->ai_data)
+	{
+		Com_Printf("%s: medic %d has invalid enemy (inuse=%d ai_data=%p) "
+			"- skipping retract\n", __func__, self - g_edicts,
+			self->enemy ? self->enemy->inuse : 0,
+			self->enemy ? (void *)self->enemy->ai_data : NULL);
+		return;
+	}
+
 	MI(self->enemy)->aiflags &= ~AI_RESURRECTING;
 }
 

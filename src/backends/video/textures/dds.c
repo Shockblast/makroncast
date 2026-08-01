@@ -468,6 +468,26 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
 
+	/* Apply anisotropic filtering at upload time, mirroring the regular
+	   R_Upload8/32 path. The driver's max anisotropy is queried directly
+	   so this also works when the extension string is not advertised. */
+	if (mip_count > 1)
+	{
+		GLfloat max_aniso = 0.0f;
+		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_aniso);
+		if (max_aniso > 1.0f)
+		{
+			float aniso = Cvar_VariableValue("r_anisotropic");
+			if (aniso > 0.0f)
+			{
+				if (aniso > max_aniso)
+					aniso = max_aniso;
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+						(GLint)aniso);
+			}
+		}
+	}
+
 	int mw = w, mh = h;
 	byte *ptr = dxt_data;
 	int level;

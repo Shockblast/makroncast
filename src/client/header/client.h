@@ -277,6 +277,7 @@ extern	netadr_t		net_from;
 extern	sizebuf_t		net_message;
 
 void CL_InvalidateClipModels(void);
+void CL_InvalidateDrawModels(void);
 
 extern	char	cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
 extern	int		num_cl_weaponmodels;

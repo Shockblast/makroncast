@@ -48,6 +48,66 @@ extern vec3_t lightspot;
 
 extern unsigned char minlight[256];
 
+/*
+ * Validate an alias model header before drawing.
+ *
+ * Mod_LoadMD2 validates the header at load time, but the hunk island that
+ * backs model extradata is cleared and reused when the server loads a new
+ * level. During the transition a model_t can still be intact (type
+ * mod_alias, cached in cl.model_draw) while its extradata holds unrelated
+ * data, producing garbage ofs_frames/framesize and out-of-range frame
+ * pointers. Re-validate the fields R_DrawAliasFrameLerp trusts so a
+ * corrupt model is skipped and logged instead of crashing.
+ */
+static qboolean
+Mod_AliasHeaderValid(const dmdl_t *paliashdr)
+{
+	if (!paliashdr)
+		return false;
+
+	if (paliashdr->ident != IDALIASHEADER)
+		return false;
+
+	if (paliashdr->num_frames <= 0 || paliashdr->num_frames > 1024)
+		return false;
+
+	if (paliashdr->framesize <= 0 || paliashdr->framesize > (1 << 24))
+		return false;
+
+	if (paliashdr->ofs_frames < (int)sizeof(dmdl_t)
+		|| paliashdr->ofs_frames > (1 << 24))
+		return false;
+
+	if (paliashdr->num_xyz <= 0 || paliashdr->num_xyz > MAX_VERTS)
+		return false;
+
+	if (paliashdr->num_glcmds <= 0 || paliashdr->num_glcmds > (1 << 20))
+		return false;
+
+	return true;
+}
+
+static void
+Mod_LogCorruptAlias(const char *name, const dmdl_t *paliashdr)
+{
+	static int warn_count;
+
+	if (warn_count++ < 5)
+	{
+		Com_Printf("WARNING: corrupt alias model '%s' extradata=%p "
+			"ident=0x%x num_frames=%d framesize=%d ofs_frames=%d "
+			"num_xyz=%d num_glcmds=%d - skipping draw\n",
+			name ? name : "?",
+			(const void *)paliashdr,
+			paliashdr ? paliashdr->ident : 0,
+			paliashdr ? paliashdr->num_frames : 0,
+			paliashdr ? paliashdr->framesize : 0,
+			paliashdr ? paliashdr->ofs_frames : 0,
+			paliashdr ? paliashdr->num_xyz : 0,
+			paliashdr ? paliashdr->num_glcmds : 0);
+	}
+}
+
 static void
 R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v, dtrivertx_t *ov,
 		dtrivertx_t *verts, float *lerp, float move[3],
@@ -332,6 +392,12 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
 
+	if (!Mod_AliasHeaderValid(paliashdr))
+	{
+		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
+		return true; /* cull the corrupt model */
+	}
+
 	if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
 	{
 		Com_DPrintf("%s %s: no such frame %d\n", __func__,
@@ -497,6 +563,14 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
+
+	/* extradata can be corrupt during map transitions (island reused
+	   before cl.model_draw is refreshed); skip instead of crashing */
+	if (!Mod_AliasHeaderValid(paliashdr))
+	{
+		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
+		return;
+	}
 
 	/* get lighting information */
 	if (currententity->flags &

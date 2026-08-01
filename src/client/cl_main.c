@@ -502,6 +502,24 @@ CL_InvalidateClipModels(void)
 }
 
 /*
+ * Drop all cached renderer model pointers.
+ *
+ * Renderer model data is allocated from the hunk island, which is cleared
+ * by CM_LoadMap. In a listen server the server and client share the same
+ * island, so when the server loads a new level the client's model_draw
+ * entries become dangling pointers before it processes the "changing"
+ * broadcast. Drawing an entity with such a model_t (intact type, stale
+ * extradata) can read garbage alias/brush headers and crash. Called from
+ * the server path (SV_SpawnServer) right before the island is cleared,
+ * so transition frames draw stale entities as NULL models instead.
+ */
+void
+CL_InvalidateDrawModels(void)
+{
+	Mem_Zero(cl.model_draw, sizeof(cl.model_draw));
+}
+
+/*
  * The server will send this command right
  * before allowing the client into the server
  */

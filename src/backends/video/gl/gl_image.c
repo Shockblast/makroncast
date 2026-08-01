@@ -398,17 +398,16 @@ R_TextureMode(const char *string)
 	gl_filter_min = modes[i].minimize;
 	gl_filter_max = modes[i].maximize;
 
-	/* clamp selected anisotropy */
-	if (gl_config.anisotropic && gl_anisotropic)
+	/* Clamp anisotropy to the driver's maximum, but never force the cvar
+	   to 0. Anisotropic support is checked where textures are uploaded
+	   (R_Upload8/32), so zeroing r_anisotropic here just because the
+	   extension check or the cvar is momentarily unavailable would
+	   silently reset the user's archived setting on vid_restart. */
+	if (gl_config.anisotropic && gl_anisotropic
+		&& gl_config.max_anisotropy > 0
+		&& gl_anisotropic->value > gl_config.max_anisotropy)
 	{
-		if (gl_anisotropic->value > gl_config.max_anisotropy)
-		{
-			Cvar_SetValue("r_anisotropic", gl_config.max_anisotropy);
-		}
-	}
-	else
-	{
-		Cvar_SetValue("r_anisotropic", 0.0);
+		Cvar_SetValue("r_anisotropic", gl_config.max_anisotropy);
 	}
 
 	const char* nolerplist = (gl_nolerp_list) ? gl_nolerp_list->string : "";
@@ -446,6 +445,13 @@ R_TextureMode(const char *string)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
 						Q_max(gl_anisotropic->value, 1.f));
 			}
+			else
+			{
+				/* Explicitly reset to 1 so lowering r_anisotropic to 0
+				   takes effect immediately (the GL state is not undone
+				   on its own). */
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1);
+			}
 		}
 	}
 
@@ -477,6 +483,13 @@ R_TextureMode(const char *string)
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
 						Q_max(gl_anisotropic->value, 1.f));
+			}
+			else
+			{
+				/* Explicitly reset to 1 so lowering r_anisotropic to 0
+				   takes effect immediately (the GL state is not undone
+				   on its own). */
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1);
 			}
 		}
 		else /* texture has no mipmaps */

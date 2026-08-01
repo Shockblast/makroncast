@@ -25,7 +25,7 @@ qboolean Display_InitGraphics(vid_config_t *config)
 
 	if (!window)
 	{
-		Com_Printf("Bridge_Vid: Creating window failed: %s\n", SDL_GetError());
+		Com_Printf("Video-Backend: Creating window failed: %s\n", SDL_GetError());
 		return false;
 	}
 
@@ -33,25 +33,25 @@ qboolean Display_InitGraphics(vid_config_t *config)
 	gl_context = SDL_GL_CreateContext(window);
 	if (!gl_context)
 	{
-		Com_Printf("Bridge_Vid: Creating OpenGL Context failed: %s\n", SDL_GetError());
+		Com_Printf("Video-Backend: Creating OpenGL Context failed: %s\n", SDL_GetError());
 		return false;
 	}
 
 	if (SDL_GL_MakeCurrent(window, gl_context) < 0)
 	{
-		Com_Printf("Bridge_Vid: Making OpenGL Context current failed: %s\n", SDL_GetError());
+		Com_Printf("Video-Backend: Making OpenGL Context current failed: %s\n", SDL_GetError());
 		return false;
 	}
 
 	if (!R_InitContext(window))
 	{
-		Com_Printf("Bridge_Vid: Renderer InitContext failed.\n");
+		Com_Printf("Video-Backend: Renderer InitContext failed.\n");
 		return false;
 	}
 
 	int drawable_w, drawable_h;
 	SDL_GL_GetDrawableSize(window, &drawable_w, &drawable_h);
-	Com_Printf("Bridge_Vid: Window Size: %dx%d | Drawable Size: %dx%d\n", config->width, config->height, drawable_w, drawable_h);
+	Com_Printf("Video-Backend: Window Size: %dx%d | Drawable Size: %dx%d\n", config->width, config->height, drawable_w, drawable_h);
 
 	return true;
 }

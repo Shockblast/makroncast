@@ -24,7 +24,7 @@ qboolean Display_Init(void)
 	{
 		if (SDL_Init(SDL_INIT_VIDEO) == -1)
 		{
-			Com_Printf("Bridge_Vid: Couldn't init SDL video: %s.\n", SDL_GetError());
+			Com_Printf("Video-Backend: Couldn't init SDL video: %s.\n", SDL_GetError());
 			return false;
 		}
 	}
