@@ -197,7 +197,7 @@ SV_WriteLevelFile(void)
 	}
 
 	Com_sprintf(name, sizeof(name), "%s.sav", sv.name);
-	ge->WriteLevel(name);
+	WriteLevel(name);
 
 	Sys_SetWorkDir(workdir);
 }
@@ -253,7 +253,7 @@ SV_ReadLevelFile(void)
 	}
 
 	Com_sprintf(name, sizeof(name), "%s.sav", sv.name);
-	ge->ReadLevel(name);
+	ReadLevel(name);
 
 	Sys_SetWorkDir(workdir);
 }
@@ -344,7 +344,7 @@ SV_WriteServerFile(qboolean autosave)
 		return;
 	}
 
-	ge->WriteGame("game.ssv", autosave);
+	WriteGame("game.ssv", autosave);
 
 	Sys_SetWorkDir(workdir);
 }
@@ -409,7 +409,7 @@ SV_ReadServerFile(void)
 		return;
 	}
 
-	ge->ReadGame("game.ssv");
+	ReadGame("game.ssv");
 
 	Sys_SetWorkDir(workdir);
 }

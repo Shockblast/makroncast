@@ -37,7 +37,6 @@
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 #include "../../common/header/memory.h"
-#include "../../game/header/game.h"
 
 // Manual declarations for heartbeat log to avoid header hell
 typedef enum {
@@ -329,18 +328,6 @@ void Sys_FindClose(void)
 	}
 }
 
-void Sys_UnloadGame(void)
-{
-}
-
-extern void *GetGameAPI(void *import);
-
-void *Sys_GetGameAPI(void *parms)
-{
-	// No dynamic library support
-	return GetGameAPI(parms);
-}
-
 void Sys_Mkdir(const char *path)
 {
 	fs_mkdir(path);
@@ -400,9 +387,7 @@ qboolean Sys_Realpath(const char *in, char *out, size_t size)
 
 void *Sys_GetProcAddress(void *handle, const char *sym)
 {
-	if (strcmp(sym, "GetGameAPI") == 0)
-		return (void *)GetGameAPI;
-
+	// No dynamic library support
 	return NULL;
 }
 

@@ -46,17 +46,17 @@ berserk_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("berserk/step1.wav");
-		sound_step2 = gi.soundindex("berserk/step2.wav");
+		sound_step = SV_SoundIndex("berserk/step1.wav");
+		sound_step2 = SV_SoundIndex("berserk/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -69,7 +69,7 @@ berserk_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -80,7 +80,7 @@ berserk_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 void berserk_fidget(edict_t *self);
@@ -166,7 +166,7 @@ berserk_fidget(edict_t *self)
 	}
 
 	MI(self)->currentmove = &berserk_move_stand_fidget;
-	gi.sound(self, CHAN_WEAPON, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 static mframe_t berserk_frames_walk[] = {
@@ -259,7 +259,7 @@ berserk_swing(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_punch, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_punch, 1, ATTN_NORM, 0);
 }
 
 static mframe_t berserk_frames_attack_spike[] = {
@@ -433,7 +433,7 @@ berserk_pain(edict_t *self, edict_t *other /* unused */,
 	}
 
 	self->pain_debounce_time = level.time + 3;
-	gi.sound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
 
 	if (skill->value == SKILL_HARDPLUS)
 	{
@@ -463,7 +463,7 @@ berserk_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t berserk_frames_death1[] = {
@@ -521,7 +521,7 @@ berserk_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -546,7 +546,7 @@ berserk_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -585,14 +585,14 @@ SP_monster_berserk(edict_t *self)
 	sound_step2 = 0;
 
 	/* pre-caches */
-	sound_pain = gi.soundindex("berserk/berpain2.wav");
-	sound_die = gi.soundindex("berserk/berdeth2.wav");
-	sound_idle = gi.soundindex("berserk/beridle1.wav");
-	sound_punch = gi.soundindex("berserk/attack.wav");
-	sound_search = gi.soundindex("berserk/bersrch1.wav");
-	sound_sight = gi.soundindex("berserk/sight.wav");
+	sound_pain = SV_SoundIndex("berserk/berpain2.wav");
+	sound_die = SV_SoundIndex("berserk/berdeth2.wav");
+	sound_idle = SV_SoundIndex("berserk/beridle1.wav");
+	sound_punch = SV_SoundIndex("berserk/attack.wav");
+	sound_search = SV_SoundIndex("berserk/bersrch1.wav");
+	sound_sight = SV_SoundIndex("berserk/sight.wav");
 
-	self->s.modelindex = gi.modelindex("models/monsters/berserk/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/berserk/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 	self->movetype = MOVETYPE_STEP;
@@ -617,7 +617,7 @@ SP_monster_berserk(edict_t *self)
 	MI(self)->currentmove = &berserk_move_stand;
 	MI(self)->scale = MODEL_SCALE;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	walkmonster_start(self);
 }

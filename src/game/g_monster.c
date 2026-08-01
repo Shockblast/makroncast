@@ -41,10 +41,10 @@ monster_fire_bullet(edict_t *self, vec3_t start, vec3_t dir, int damage,
 
 	fire_bullet(self, start, dir, damage, kick, hspread, vspread, MOD_UNKNOWN);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -59,10 +59,10 @@ monster_fire_shotgun(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	fire_shotgun(self, start, aimdir, damage, kick, hspread,
 			vspread, count, MOD_UNKNOWN);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -76,10 +76,10 @@ monster_fire_blaster(edict_t *self, vec3_t start, vec3_t dir, int damage,
 
 	fire_blaster(self, start, dir, damage, speed, effect, false);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -93,10 +93,10 @@ monster_fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir,
 
 	fire_grenade(self, start, aimdir, damage, speed, 2.5, damage + 40);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -110,10 +110,10 @@ monster_fire_rocket(edict_t *self, vec3_t start, vec3_t dir,
 
 	fire_rocket(self, start, dir, damage, speed, damage + 20, damage);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -127,10 +127,10 @@ monster_fire_railgun(edict_t *self, vec3_t start, vec3_t aimdir,
 
 	fire_rail(self, start, aimdir, damage, kick);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 void
@@ -145,10 +145,10 @@ monster_fire_bfg(edict_t *self, vec3_t start, vec3_t aimdir,
 
 	fire_bfg(self, start, aimdir, damage, speed, damage_radius);
 
-	gi.WriteByte(svc_muzzleflash2);
-	gi.WriteShort(self - g_edicts);
-	gi.WriteByte(flashtype);
-	gi.multicast(start, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash2);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WriteByte(flashtype);
+	SV_Multicast(start, MULTICAST_PVS);
 }
 
 /* ================================================================== */
@@ -181,7 +181,7 @@ M_FliesOn(edict_t *self)
 	}
 
 	self->s.effects |= EF_FLIES;
-	self->s.sound = gi.soundindex("infantry/inflies1.wav");
+	self->s.sound = SV_SoundIndex("infantry/inflies1.wav");
 	self->think = M_FliesOff;
 	self->nextthink = level.time + 60;
 }
@@ -247,7 +247,7 @@ M_CheckGround(edict_t *ent)
 	point[1] = ent->s.origin[1];
 	point[2] = ent->s.origin[2] - 0.25;
 
-	trace = gi.trace(ent->s.origin, ent->mins, ent->maxs, point,
+	trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs, point,
 			ent, MASK_MONSTERSOLID);
 
 	/* check steepness */
@@ -281,7 +281,7 @@ M_CatagorizePosition(edict_t *ent)
 	point[0] = (ent->absmax[0] + ent->absmin[0])/2;
 	point[1] = (ent->absmax[1] + ent->absmin[1])/2;
 	point[2] = ent->absmin[2] + 2;
-	cont = gi.pointcontents(point);
+	cont = SV_PointContents(point);
 
 	if (!(cont & MASK_WATER))
 	{
@@ -293,7 +293,7 @@ M_CatagorizePosition(edict_t *ent)
 	ent->watertype = cont;
 	ent->waterlevel = 1;
 	point[2] += 26;
-	cont = gi.pointcontents(point);
+	cont = SV_PointContents(point);
 
 	if (!(cont & MASK_WATER))
 	{
@@ -302,7 +302,7 @@ M_CatagorizePosition(edict_t *ent)
 
 	ent->waterlevel = 2;
 	point[2] += 22;
-	cont = gi.pointcontents(point);
+	cont = SV_PointContents(point);
 
 	if (cont & MASK_WATER)
 	{
@@ -376,7 +376,7 @@ M_WorldEffects(edict_t *ent)
 	{
 		if (ent->flags & FL_INWATER)
 		{
-			gi.sound(ent, CHAN_BODY, gi.soundindex(
+			GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 							"player/watr_out.wav"), 1, ATTN_NORM, 0);
 			ent->flags &= ~FL_INWATER;
 		}
@@ -412,23 +412,23 @@ M_WorldEffects(edict_t *ent)
 			{
 				if (random() <= 0.5)
 				{
-					gi.sound(ent, CHAN_BODY, gi.soundindex(
+					GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 									"player/lava1.wav"), 1, ATTN_NORM, 0);
 				}
 				else
 				{
-					gi.sound(ent, CHAN_BODY, gi.soundindex(
+					GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 									"player/lava2.wav"), 1, ATTN_NORM, 0);
 				}
 			}
 			else if (ent->watertype & CONTENTS_SLIME)
 			{
-				gi.sound(ent, CHAN_BODY, gi.soundindex(
+				GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 								"player/watr_in.wav"), 1, ATTN_NORM, 0);
 			}
 			else if (ent->watertype & CONTENTS_WATER)
 			{
-				gi.sound(ent, CHAN_BODY, gi.soundindex(
+				GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 								"player/watr_in.wav"), 1, ATTN_NORM, 0);
 			}
 		}
@@ -453,7 +453,7 @@ M_droptofloor(edict_t *ent)
 	VectorCopy(ent->s.origin, end);
 	end[2] -= 256;
 
-	trace = gi.trace(ent->s.origin, ent->mins, ent->maxs, end,
+	trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs, end,
 			ent, MASK_MONSTERSOLID);
 
 	if ((trace.fraction == 1) || trace.allsolid)
@@ -463,7 +463,7 @@ M_droptofloor(edict_t *ent)
 
 	VectorCopy(trace.endpos, ent->s.origin);
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 	M_CheckGround(ent);
 	M_CatagorizePosition(ent);
 }
@@ -672,7 +672,7 @@ monster_triggered_spawn(edict_t *self)
 	self->movetype = MOVETYPE_STEP;
 	self->svflags &= ~SVF_NOCLIENT;
 	self->air_finished = level.time + 12;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	monster_start_go(self);
 
@@ -786,7 +786,7 @@ monster_start(edict_t *self)
 			self->spawnflags &= ~2;
 		}
 
-		gi.dprintf ("triggered %s at %s has no targetname\n", self->classname, vtos (self->s.origin));
+		Com_Printf ("triggered %s at %s has no targetname\n", self->classname, vtos (self->s.origin));
 	}
 
 	if (!(MI(self)->aiflags & AI_GOOD_GUY))
@@ -825,7 +825,7 @@ monster_start(edict_t *self)
 
 		if (!self->item)
 		{
-			gi.dprintf("%s at %s has bad item: %s\n", self->classname,
+			Com_Printf("%s at %s has bad item: %s\n", self->classname,
 					vtos(self->s.origin), st.item);
 		}
 	}
@@ -882,7 +882,7 @@ monster_start_go(edict_t *self)
 
 		if (notcombat && self->combattarget)
 		{
-			gi.dprintf("%s at %s has target with mixed types\n",
+			Com_Printf("%s at %s has target with mixed types\n",
 					self->classname, vtos(self->s.origin));
 		}
 
@@ -904,7 +904,7 @@ monster_start_go(edict_t *self)
 		{
 			if (strcmp(target->classname, "point_combat") != 0)
 			{
-				gi.dprintf( "%s at (%i %i %i) has a bad combattarget %s : %s at (%i %i %i)\n",
+				Com_Printf( "%s at (%i %i %i) has a bad combattarget %s : %s at (%i %i %i)\n",
 						self->classname, (int)self->s.origin[0], (int)self->s.origin[1],
 						(int)self->s.origin[2], self->combattarget, target->classname,
 						(int)target->s.origin[0], (int)target->s.origin[1],
@@ -919,7 +919,7 @@ monster_start_go(edict_t *self)
 
 		if (!self->movetarget)
 		{
-			gi.dprintf("%s can't find target %s at %s\n", self->classname,
+			Com_Printf("%s can't find target %s at %s\n", self->classname,
 					self->target, vtos(self->s.origin));
 			self->target = NULL;
 			MI(self)->pausetime = 100000000;
@@ -965,7 +965,7 @@ walkmonster_start_go(edict_t *self)
 		{
 			if (!M_walkmove(self, 0, 0))
 			{
-				gi.dprintf("%s in solid at %s\n", self->classname,
+				Com_Printf("%s in solid at %s\n", self->classname,
 						vtos(self->s.origin));
 			}
 		}
@@ -1013,7 +1013,7 @@ flymonster_start_go(edict_t *self)
 
 	if (!M_walkmove(self, 0, 0))
 	{
-		gi.dprintf("%s in solid at %s\n", self->classname, vtos(self->s.origin));
+		Com_Printf("%s in solid at %s\n", self->classname, vtos(self->s.origin));
 	}
 
 	if (!self->yaw_speed)

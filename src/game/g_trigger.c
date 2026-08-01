@@ -45,7 +45,7 @@ InitTrigger(edict_t *self)
 
 	self->solid = SOLID_TRIGGER;
 	self->movetype = MOVETYPE_NONE;
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 	self->svflags = SVF_NOCLIENT;
 }
 
@@ -187,7 +187,7 @@ trigger_enable(edict_t *self, edict_t *other /* unused */,
 
 	self->solid = SOLID_TRIGGER;
 	self->use = Use_Multi;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -200,15 +200,15 @@ SP_trigger_multiple(edict_t *ent)
 
 	if (ent->sounds == 1)
 	{
-		ent->noise_index = gi.soundindex("misc/secret.wav");
+		ent->noise_index = SV_SoundIndex("misc/secret.wav");
 	}
 	else if (ent->sounds == 2)
 	{
-		ent->noise_index = gi.soundindex("misc/talk.wav");
+		ent->noise_index = SV_SoundIndex("misc/talk.wav");
 	}
 	else if (ent->sounds == 3)
 	{
-		ent->noise_index = gi.soundindex ("misc/trigger1.wav");
+		ent->noise_index = SV_SoundIndex ("misc/trigger1.wav");
 	}
 
 	if (!ent->wait)
@@ -236,8 +236,8 @@ SP_trigger_multiple(edict_t *ent)
 		G_SetMovedir(ent->s.angles, ent->movedir);
 	}
 
-	gi.setmodel(ent, ent->model);
-	gi.linkentity(ent);
+	GAME_setmodel(ent, ent->model);
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -276,7 +276,7 @@ SP_trigger_once(edict_t *ent)
 		VectorMA(ent->mins, 0.5, ent->size, v);
 		ent->spawnflags &= ~1;
 		ent->spawnflags |= 4;
-		gi.dprintf("fixed TRIGGERED flag on %s at %s\n", ent->classname, vtos(v));
+		Com_Printf("fixed TRIGGERED flag on %s at %s\n", ent->classname, vtos(v));
 	}
 
 	ent->wait = -1;
@@ -348,12 +348,12 @@ trigger_key_use(edict_t *self, edict_t *other /* unused */,
 		}
 
 		self->touch_debounce_time = level.time + 5.0;
-		gi.centerprintf(activator, "You need the %s", self->item->pickup_name);
-		gi.sound(activator, CHAN_AUTO, gi.soundindex( "misc/keytry.wav"), 1, ATTN_NORM, 0);
+		GAME_Centerprintf(activator, "You need the %s", self->item->pickup_name);
+		GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex( "misc/keytry.wav"), 1, ATTN_NORM, 0);
 		return;
 	}
 
-	gi.sound(activator, CHAN_AUTO, gi.soundindex( "misc/keyuse.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex( "misc/keyuse.wav"), 1, ATTN_NORM, 0);
 
 	if (coop->value)
 	{
@@ -433,7 +433,7 @@ SP_trigger_key(edict_t *self)
 
 	if (!st.item)
 	{
-		gi.dprintf("no key item for trigger_key at %s\n", vtos(self->s.origin));
+		Com_Printf("no key item for trigger_key at %s\n", vtos(self->s.origin));
 		return;
 	}
 
@@ -441,20 +441,20 @@ SP_trigger_key(edict_t *self)
 
 	if (!self->item)
 	{
-		gi.dprintf("item %s not found for trigger_key at %s\n", st.item,
+		Com_Printf("item %s not found for trigger_key at %s\n", st.item,
 				vtos(self->s.origin));
 		return;
 	}
 
 	if (!self->target)
 	{
-		gi.dprintf("%s at %s has no target\n", self->classname,
+		Com_Printf("%s at %s has no target\n", self->classname,
 				vtos(self->s.origin));
 		return;
 	}
 
-	gi.soundindex("misc/keytry.wav");
-	gi.soundindex("misc/keyuse.wav");
+	SV_SoundIndex("misc/keytry.wav");
+	SV_SoundIndex("misc/keyuse.wav");
 
 	self->use = trigger_key_use;
 }
@@ -489,8 +489,8 @@ trigger_counter_use(edict_t *self, edict_t *other /* unused */,
 	{
 		if (!(self->spawnflags & 1))
 		{
-			gi.centerprintf(activator, "%i more to go...", self->count);
-			gi.sound(activator, CHAN_AUTO, gi.soundindex(
+			GAME_Centerprintf(activator, "%i more to go...", self->count);
+			GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex(
 						"misc/talk1.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -499,8 +499,8 @@ trigger_counter_use(edict_t *self, edict_t *other /* unused */,
 
 	if (!(self->spawnflags & 1))
 	{
-		gi.centerprintf(activator, "Sequence completed!");
-		gi.sound(activator, CHAN_AUTO, gi.soundindex(
+		GAME_Centerprintf(activator, "Sequence completed!");
+		GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex(
 					"misc/talk1.wav"), 1, ATTN_NORM, 0);
 	}
 
@@ -574,7 +574,7 @@ trigger_push_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unuse
 			if (other->fly_sound_debounce_time < level.time)
 			{
 				other->fly_sound_debounce_time = level.time + 1.5;
-				gi.sound(other, CHAN_AUTO, windsound, 1, ATTN_NORM, 0);
+				GAME_StartSound(other, CHAN_AUTO, windsound, 1, ATTN_NORM, 0);
 			}
 		}
 	}
@@ -600,7 +600,7 @@ SP_trigger_push(edict_t *self)
 	}
 
 	InitTrigger(self);
-	windsound = gi.soundindex("misc/windfly.wav");
+	windsound = SV_SoundIndex("misc/windfly.wav");
 	self->touch = trigger_push_touch;
 
 	if (!self->speed)
@@ -608,7 +608,7 @@ SP_trigger_push(edict_t *self)
 		self->speed = 1000;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /*
@@ -658,7 +658,7 @@ hurt_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unused */,
 	{
 		if ((level.framenum % 10) == 0)
 		{
-			gi.sound(other, CHAN_AUTO, self->noise_index, 1, ATTN_NORM, 0);
+			GAME_StartSound(other, CHAN_AUTO, self->noise_index, 1, ATTN_NORM, 0);
 		}
 	}
 
@@ -690,7 +690,7 @@ hurt_use(edict_t *self, edict_t *other /* unused */,
 		edict_t	*touch[MAX_EDICTS], *hurtme;
 
 		self->solid = SOLID_TRIGGER;
-		num = gi.BoxEdicts (self->absmin, self->absmax,
+		num = SV_AreaEdicts (self->absmin, self->absmax,
 			   	touch, MAX_EDICTS, AREA_SOLID);
 
 		/* Check for idle monsters in
@@ -706,7 +706,7 @@ hurt_use(edict_t *self, edict_t *other /* unused */,
 		self->solid = SOLID_NOT;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	if (!(self->spawnflags & 2))
 	{
@@ -724,7 +724,7 @@ SP_trigger_hurt(edict_t *self)
 
 	InitTrigger(self);
 
-	self->noise_index = gi.soundindex("world/electro.wav");
+	self->noise_index = SV_SoundIndex("world/electro.wav");
 	self->touch = hurt_touch;
 
 	if (!self->dmg)
@@ -746,7 +746,7 @@ SP_trigger_hurt(edict_t *self)
 		self->use = hurt_use;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /*
@@ -778,7 +778,7 @@ SP_trigger_gravity(edict_t *self)
 
 	if (st.gravity == 0)
 	{
-		gi.dprintf("trigger_gravity without gravity set at %s\n",
+		Com_Printf("trigger_gravity without gravity set at %s\n",
 				vtos(self->s.origin));
 		G_FreeEdict(self);
 		return;

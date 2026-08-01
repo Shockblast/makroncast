@@ -84,7 +84,7 @@ UpdateChaseCam(edict_t *ent)
 		o[2] += 16;
 	}
 
-	trace = gi.trace(ownerv, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = SV_Trace(ownerv, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
 
 	VectorCopy(trace.endpos, goal);
 
@@ -93,7 +93,7 @@ UpdateChaseCam(edict_t *ent)
 	/* pad for floors and ceilings */
 	VectorCopy(goal, o);
 	o[2] += 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = SV_Trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
 
 	if (trace.fraction < 1)
 	{
@@ -103,7 +103,7 @@ UpdateChaseCam(edict_t *ent)
 
 	VectorCopy(goal, o);
 	o[2] -= 6;
-	trace = gi.trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
+	trace = SV_Trace(goal, vec3_origin, vec3_origin, o, targ, MASK_SOLID);
 
 	if (trace.fraction < 1)
 	{
@@ -142,7 +142,7 @@ UpdateChaseCam(edict_t *ent)
 
 	ent->viewheight = 0;
 	ent->client->ps.pmove.pm_flags |= PMF_NO_PREDICTION;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 void
@@ -259,5 +259,5 @@ GetChaseTarget(edict_t *ent)
 		}
 	}
 
-	gi.centerprintf(ent, "No other players to chase.");
+	GAME_Centerprintf(ent, "No other players to chase.");
 }

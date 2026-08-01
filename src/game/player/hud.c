@@ -66,13 +66,13 @@ MoveClientToIntermission(edict_t *ent)
 	ent->s.sound = 0;
 	ent->solid = SOLID_NOT;
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	/* add the layout */
 	if (deathmatch->value || coop->value)
 	{
 		DeathmatchScoreboardMessage(ent, NULL);
-		gi.unicast(ent, true);
+		GAME_Unicast(ent, true);
 	}
 }
 
@@ -335,8 +335,8 @@ DeathmatchScoreboardMessage(edict_t *ent, edict_t *killer)
 		stringlength += j;
 	}
 
-	gi.WriteByte(svc_layout);
-	gi.WriteString(string);
+	GAME_WriteByte(svc_layout);
+	GAME_WriteString(string);
 }
 
 void
@@ -384,8 +384,8 @@ HelpComputerMessage(edict_t *ent)
 			level.found_goals, level.total_goals,
 			level.found_secrets, level.total_secrets);
 
-	gi.WriteByte(svc_layout);
-	gi.WriteString(string);
+	GAME_WriteByte(svc_layout);
+	GAME_WriteString(string);
 }
 
 void
@@ -398,11 +398,11 @@ InventoryMessage(edict_t *ent)
                 return;
         }
 
-        gi.WriteByte(svc_inventory);
+        GAME_WriteByte(svc_inventory);
 
         for (i = 0; i < MAX_ITEMS; i++)
         {
-                gi.WriteShort(ent->client->pers.inventory[i]);
+                GAME_WriteShort(ent->client->pers.inventory[i]);
         }
 }
 
@@ -425,7 +425,7 @@ G_SetStats_SelectedItem(gclient_t *cl)
 
 	cl->ps.stats[STAT_SELECTED_ITEM] = si;
 	cl->ps.stats[STAT_SELECTED_ICON] = (it && it->icon) ?
-		gi.imageindex(it->icon) : 0;
+		SV_ImageIndex(it->icon) : 0;
 }
 
 void
@@ -453,7 +453,7 @@ G_SetStats(edict_t *ent)
 	else
 	{
 		item = &itemlist[ent->client->ammo_index];
-		ent->client->ps.stats[STAT_AMMO_ICON] = gi.imageindex(item->icon);
+		ent->client->ps.stats[STAT_AMMO_ICON] = SV_ImageIndex(item->icon);
 		ent->client->ps.stats[STAT_AMMO] =
 			ent->client->pers.inventory[ent->client->ammo_index];
 	}
@@ -469,7 +469,7 @@ G_SetStats(edict_t *ent)
 		{
 			/* ran out of cells for power armor */
 			ent->flags &= ~FL_POWER_ARMOR;
-			gi.sound(ent, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 							"misc/power2.wav"), 1, ATTN_NORM, 0);
 			power_armor_type = 0;
 		}
@@ -480,13 +480,13 @@ G_SetStats(edict_t *ent)
 	if (power_armor_type && (!index || (level.framenum & 8)))
 	{
 		/* flash between power armor and other armor icon */
-		ent->client->ps.stats[STAT_ARMOR_ICON] = gi.imageindex("i_powershield");
+		ent->client->ps.stats[STAT_ARMOR_ICON] = SV_ImageIndex("i_powershield");
 		ent->client->ps.stats[STAT_ARMOR] = cells;
 	}
 	else if (index)
 	{
 		item = GetItemByIndex(index);
-		ent->client->ps.stats[STAT_ARMOR_ICON] = gi.imageindex(item->icon);
+		ent->client->ps.stats[STAT_ARMOR_ICON] = SV_ImageIndex(item->icon);
 		ent->client->ps.stats[STAT_ARMOR] = ent->client->pers.inventory[index];
 	}
 	else
@@ -505,26 +505,26 @@ G_SetStats(edict_t *ent)
 	/* timers */
 	if (ent->client->quad_framenum > level.framenum)
 	{
-		ent->client->ps.stats[STAT_TIMER_ICON] = gi.imageindex("p_quad");
+		ent->client->ps.stats[STAT_TIMER_ICON] = SV_ImageIndex("p_quad");
 		ent->client->ps.stats[STAT_TIMER] =
 			(ent->client->quad_framenum - level.framenum) / 10;
 	}
 	else if (ent->client->invincible_framenum > level.framenum)
 	{
-		ent->client->ps.stats[STAT_TIMER_ICON] = gi.imageindex(
+		ent->client->ps.stats[STAT_TIMER_ICON] = SV_ImageIndex(
 				"p_invulnerability");
 		ent->client->ps.stats[STAT_TIMER] =
 			(ent->client->invincible_framenum - level.framenum) / 10;
 	}
 	else if (ent->client->enviro_framenum > level.framenum)
 	{
-		ent->client->ps.stats[STAT_TIMER_ICON] = gi.imageindex("p_envirosuit");
+		ent->client->ps.stats[STAT_TIMER_ICON] = SV_ImageIndex("p_envirosuit");
 		ent->client->ps.stats[STAT_TIMER] =
 			(ent->client->enviro_framenum - level.framenum) / 10;
 	}
 	else if (ent->client->breather_framenum > level.framenum)
 	{
-		ent->client->ps.stats[STAT_TIMER_ICON] = gi.imageindex("p_rebreather");
+		ent->client->ps.stats[STAT_TIMER_ICON] = SV_ImageIndex("p_rebreather");
 		ent->client->ps.stats[STAT_TIMER] =
 			(ent->client->breather_framenum - level.framenum) / 10;
 	}
@@ -572,18 +572,18 @@ G_SetStats(edict_t *ent)
 	/* help icon / current weapon if not shown */
 	if (ent->client->pers.helpchanged && (level.framenum & 8))
 	{
-		ent->client->ps.stats[STAT_HELPICON] = gi.imageindex("i_help");
+		ent->client->ps.stats[STAT_HELPICON] = SV_ImageIndex("i_help");
 	}
 	else if (((ent->client->pers.hand == CENTER_HANDED) ||
 			  (ent->client->ps.fov > 91)) &&
 			 ent->client->pers.weapon)
 	{
 		cvar_t *gun;
-		gun = gi.cvar("cl_gun", "2", 0);
+		gun = Cvar_Get("cl_gun", "2", 0);
 
 		if (gun->value != 2)
 		{
-			ent->client->ps.stats[STAT_HELPICON] = gi.imageindex(
+			ent->client->ps.stats[STAT_HELPICON] = SV_ImageIndex(
 					ent->client->pers.weapon->icon);
 		}
 		else

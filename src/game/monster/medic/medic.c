@@ -50,17 +50,17 @@ medic_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("medic/step1.wav");
-		sound_step2 = gi.soundindex("medic/step2.wav");
+		sound_step = SV_SoundIndex("medic/step1.wav");
+		sound_step2 = SV_SoundIndex("medic/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -140,7 +140,7 @@ medic_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle1, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle1, 1, ATTN_IDLE, 0);
 
 	ent = medic_FindDeadMonster(self);
 
@@ -163,7 +163,7 @@ medic_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_IDLE, 0);
 
 	if (!self->oldenemy)
 	{
@@ -188,7 +188,7 @@ medic_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 static mframe_t medic_frames_stand[] = {
@@ -463,12 +463,12 @@ medic_pain(edict_t *self, edict_t *other /* unused */,
 	if (random() < 0.5)
 	{
 		MI(self)->currentmove = &medic_move_pain1;
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
 		MI(self)->currentmove = &medic_move_pain2;
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -526,7 +526,7 @@ medic_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t medic_frames_death[] = {
@@ -591,7 +591,7 @@ medic_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -617,7 +617,7 @@ medic_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -641,7 +641,7 @@ medic_duck_down(edict_t *self)
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->pausetime = level.time + 1;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -673,7 +673,7 @@ medic_duck_up(edict_t *self)
 	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t medic_frames_duck[] = {
@@ -796,7 +796,7 @@ medic_hook_launch(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_hook_launch, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_hook_launch, 1, ATTN_NORM, 0);
 }
 
 static vec3_t medic_cable_offsets[] = {
@@ -856,7 +856,7 @@ medic_cable_attack(edict_t *self)
 		return;
 	}
 
-	tr = gi.trace(start, NULL, NULL, self->enemy->s.origin, self, MASK_SHOT);
+	tr = SV_Trace(start, NULL, NULL, self->enemy->s.origin, self, MASK_SHOT);
 
 	if ((tr.fraction != 1.0) && (tr.ent != self->enemy))
 	{
@@ -865,7 +865,7 @@ medic_cable_attack(edict_t *self)
 
 	if (self->s.frame == FRAME_attack43)
 	{
-		gi.sound(self->enemy, CHAN_AUTO, sound_hook_hit, 1, ATTN_NORM, 0);
+		GAME_StartSound(self->enemy, CHAN_AUTO, sound_hook_hit, 1, ATTN_NORM, 0);
 		MI(self->enemy)->aiflags |= AI_RESURRECTING;
 	}
 	else if (self->s.frame == FRAME_attack50)
@@ -898,7 +898,7 @@ medic_cable_attack(edict_t *self)
 	{
 		if (self->s.frame == FRAME_attack44)
 		{
-			gi.sound(self, CHAN_WEAPON, sound_hook_heal, 1, ATTN_NORM, 0);
+			GAME_StartSound(self, CHAN_WEAPON, sound_hook_heal, 1, ATTN_NORM, 0);
 		}
 	}
 
@@ -909,12 +909,12 @@ medic_cable_attack(edict_t *self)
 	VectorCopy(self->enemy->s.origin, end);
 	end[2] = self->enemy->absmin[2] + self->enemy->size[2] / 2;
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_MEDIC_CABLE_ATTACK);
-	gi.WriteShort(self - g_edicts);
-	gi.WritePosition(start);
-	gi.WritePosition(end);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_MEDIC_CABLE_ATTACK);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WritePos(start);
+	GAME_WritePos(end);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 }
 
 void
@@ -925,7 +925,7 @@ medic_hook_retract(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_hook_retract, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_hook_retract, 1, ATTN_NORM, 0);
 	MI(self->enemy)->aiflags &= ~AI_RESURRECTING;
 }
 
@@ -1027,22 +1027,22 @@ SP_monster_medic(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_idle1 = gi.soundindex("medic/idle.wav");
-	sound_pain1 = gi.soundindex("medic/medpain1.wav");
-	sound_pain2 = gi.soundindex("medic/medpain2.wav");
-	sound_die = gi.soundindex("medic/meddeth1.wav");
-	sound_sight = gi.soundindex("medic/medsght1.wav");
-	sound_search = gi.soundindex("medic/medsrch1.wav");
-	sound_hook_launch = gi.soundindex("medic/medatck2.wav");
-	sound_hook_hit = gi.soundindex("medic/medatck3.wav");
-	sound_hook_heal = gi.soundindex("medic/medatck4.wav");
-	sound_hook_retract = gi.soundindex("medic/medatck5.wav");
+	sound_idle1 = SV_SoundIndex("medic/idle.wav");
+	sound_pain1 = SV_SoundIndex("medic/medpain1.wav");
+	sound_pain2 = SV_SoundIndex("medic/medpain2.wav");
+	sound_die = SV_SoundIndex("medic/meddeth1.wav");
+	sound_sight = SV_SoundIndex("medic/medsght1.wav");
+	sound_search = SV_SoundIndex("medic/medsrch1.wav");
+	sound_hook_launch = SV_SoundIndex("medic/medatck2.wav");
+	sound_hook_hit = SV_SoundIndex("medic/medatck3.wav");
+	sound_hook_heal = SV_SoundIndex("medic/medatck4.wav");
+	sound_hook_retract = SV_SoundIndex("medic/medatck5.wav");
 
-	gi.soundindex("medic/medatck1.wav");
+	SV_SoundIndex("medic/medatck1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/medic/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/medic/tris.md2");
 	VectorSet(self->mins, -24, -24, -24);
 	VectorSet(self->maxs, 24, 24, 32);
 
@@ -1064,7 +1064,7 @@ SP_monster_medic(edict_t *self)
 	MI(self)->search = medic_search;
 	MI(self)->checkattack = medic_checkattack;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &medic_move_stand;
 	MI(self)->scale = MODEL_SCALE;

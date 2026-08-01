@@ -45,9 +45,6 @@
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
 
-// Pointer to game library
-static void *game_library;
-
 // Evil hack to determine if stdin is available
 qboolean stdin_active = true;
 
@@ -409,110 +406,6 @@ Sys_FindClose(void)
 	}
 
 	fdir = NULL;
-}
-
-/* ================================================================ */
-
-void
-Sys_UnloadGame(void)
-{
-	if (game_library)
-	{
-		dlclose(game_library);
-	}
-
-	game_library = NULL;
-}
-
-void *
-Sys_GetGameAPI(void *parms)
-{
-	typedef void *(*fnAPI)(void *);
-	fnAPI pfnGetGameAPI;
-
-	char name[MAX_OSPATH];
-	const char *path, *str_p;
-	const char *gamename = "game.so";
-
-	extern void *GetGameAPI(void *import);
-	return GetGameAPI(parms);
-
-	if (game_library)
-	{
-		Com_Error(ERR_FATAL, "%s without Sys_UnloadingGame", __func__);
-		return NULL;
-	}
-
-	Com_Printf("Loading library: %s\n", gamename);
-
-	/* now run through the search paths */
-	path = NULL;
-
-	while (1)
-	{
-		FILE *fp;
-
-		path = FS_NextPath(path);
-
-		if (!path)
-		{
-			return NULL;     /* couldn't find one anywhere */
-		}
-
-		snprintf(name, MAX_OSPATH, "%s/%s", path, gamename);
-
-		/* skip it if it just doesn't exist */
-		fp = fopen(name, "rb");
-
-		if (fp == NULL)
-		{
-			continue;
-		}
-
-		fclose(fp);
-
-#ifdef USE_SANITIZER
-		game_library = dlopen(name, RTLD_NOW | RTLD_NODELETE);
-#else
-		game_library = dlopen(name, RTLD_NOW);
-#endif
-
-		if (game_library)
-		{
-			Com_MDPrintf("Loading library: %s\n", name);
-			break;
-		}
-		else
-		{
-			Com_Printf("Loading library: %s\n: ", name);
-
-			path = (char *)dlerror();
-			str_p = strchr(path, ':');   /* skip the path (already shown) */
-
-			if (str_p == NULL)
-			{
-				str_p = path;
-			}
-			else
-			{
-				str_p++;
-			}
-
-			Com_Printf("%s\n", str_p);
-
-			return NULL;
-		}
-	}
-
-	pfnGetGameAPI = (fnAPI)dlsym(game_library, "GetGameAPI");
-
-	if (!pfnGetGameAPI)
-	{
-		Sys_UnloadGame();
-		return NULL;
-	}
-
-	return pfnGetGameAPI(parms);
 }
 
 /* ================================================================ */

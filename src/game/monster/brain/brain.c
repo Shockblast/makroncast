@@ -54,17 +54,17 @@ brain_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("brain/step1.wav");
-		sound_step2 = gi.soundindex("brain/step2.wav");
+		sound_step = SV_SoundIndex("brain/step1.wav");
+		sound_step2 = SV_SoundIndex("brain/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -77,7 +77,7 @@ brain_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -88,7 +88,7 @@ brain_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 void brain_run(edict_t *self);
@@ -206,11 +206,11 @@ brain_idle(edict_t *self)
 	if (n <= 1)
 	{
 		MI(self)->currentmove = &brain_move_idle;
-		gi.sound(self, CHAN_AUTO, sound_idle3, 1, ATTN_IDLE, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_idle3, 1, ATTN_IDLE, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE,
+		GAME_StartSound(self, CHAN_VOICE,
 			(n == 2) ? sound_idle1 : sound_idle2, 1, ATTN_IDLE, 0);
 	}
 }
@@ -352,7 +352,7 @@ brain_duck_down(edict_t *self)
 	MI(self)->aiflags |= AI_DUCKED;
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -384,7 +384,7 @@ brain_duck_up(edict_t *self)
 	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t brain_frames_duck[] = {
@@ -482,7 +482,7 @@ brain_swing_right(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_melee1, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_melee1, 1, ATTN_NORM, 0);
 }
 
 void
@@ -499,7 +499,7 @@ brain_hit_right(edict_t *self)
 
 	if (fire_hit(self, aim, (15 + (randk() % 5)), 40))
 	{
-		gi.sound(self, CHAN_WEAPON, sound_melee3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_melee3, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -511,7 +511,7 @@ brain_swing_left(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_melee2, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_melee2, 1, ATTN_NORM, 0);
 }
 
 void
@@ -528,7 +528,7 @@ brain_hit_left(edict_t *self)
 
 	if (fire_hit(self, aim, (15 + (randk() % 5)), 40))
 	{
-		gi.sound(self, CHAN_WEAPON, sound_melee3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_melee3, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -571,7 +571,7 @@ brain_chest_open(edict_t *self)
 
 	self->spawnflags &= ~65536;
 	MI(self)->power_armor_type = POWER_ARMOR_NONE;
-	gi.sound(self, CHAN_BODY, sound_chest_open, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_chest_open, 1, ATTN_NORM, 0);
 }
 
 void
@@ -591,7 +591,7 @@ brain_tentacle_attack(edict_t *self)
 		self->spawnflags |= 65536;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_tentacles_retract, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_tentacles_retract, 1, ATTN_NORM, 0);
 }
 
 void
@@ -731,17 +731,17 @@ brain_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (r < 0.33)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &brain_move_pain1;
 	}
 	else if (r < 0.66)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &brain_move_pain2;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &brain_move_pain3;
 	}
 }
@@ -759,7 +759,7 @@ brain_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -779,7 +779,7 @@ brain_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -805,7 +805,7 @@ brain_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -843,24 +843,24 @@ SP_monster_brain(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_chest_open = gi.soundindex("brain/brnatck1.wav");
-	sound_tentacles_extend = gi.soundindex("brain/brnatck2.wav");
-	sound_tentacles_retract = gi.soundindex("brain/brnatck3.wav");
-	sound_death = gi.soundindex("brain/brndeth1.wav");
-	sound_idle1 = gi.soundindex("brain/brnidle1.wav");
-	sound_idle2 = gi.soundindex("brain/brnidle2.wav");
-	sound_idle3 = gi.soundindex("brain/brnlens1.wav");
-	sound_pain1 = gi.soundindex("brain/brnpain1.wav");
-	sound_pain2 = gi.soundindex("brain/brnpain2.wav");
-	sound_sight = gi.soundindex("brain/brnsght1.wav");
-	sound_search = gi.soundindex("brain/brnsrch1.wav");
-	sound_melee1 = gi.soundindex("brain/melee1.wav");
-	sound_melee2 = gi.soundindex("brain/melee2.wav");
-	sound_melee3 = gi.soundindex("brain/melee3.wav");
+	sound_chest_open = SV_SoundIndex("brain/brnatck1.wav");
+	sound_tentacles_extend = SV_SoundIndex("brain/brnatck2.wav");
+	sound_tentacles_retract = SV_SoundIndex("brain/brnatck3.wav");
+	sound_death = SV_SoundIndex("brain/brndeth1.wav");
+	sound_idle1 = SV_SoundIndex("brain/brnidle1.wav");
+	sound_idle2 = SV_SoundIndex("brain/brnidle2.wav");
+	sound_idle3 = SV_SoundIndex("brain/brnlens1.wav");
+	sound_pain1 = SV_SoundIndex("brain/brnpain1.wav");
+	sound_pain2 = SV_SoundIndex("brain/brnpain2.wav");
+	sound_sight = SV_SoundIndex("brain/brnsght1.wav");
+	sound_search = SV_SoundIndex("brain/brnsrch1.wav");
+	sound_melee1 = SV_SoundIndex("brain/melee1.wav");
+	sound_melee2 = SV_SoundIndex("brain/melee2.wav");
+	sound_melee3 = SV_SoundIndex("brain/melee3.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/brain/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/brain/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 
@@ -883,7 +883,7 @@ SP_monster_brain(edict_t *self)
 	MI(self)->power_armor_type = POWER_ARMOR_SCREEN;
 	MI(self)->power_armor_power = 100;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &brain_move_stand;
 	MI(self)->scale = MODEL_SCALE;

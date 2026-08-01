@@ -56,7 +56,7 @@ parasite_launch(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_launch, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_launch, 1, ATTN_NORM, 0);
 }
 
 void
@@ -67,7 +67,7 @@ parasite_reel_in(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_reelin, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_reelin, 1, ATTN_NORM, 0);
 }
 
 void
@@ -78,7 +78,7 @@ parasite_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -89,7 +89,7 @@ parasite_tap(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_tap, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_tap, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -109,7 +109,7 @@ parasite_scratch(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_scratch, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_scratch, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -120,7 +120,7 @@ parasite_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 static mframe_t parasite_frames_start_fidget[] = {
@@ -468,11 +468,11 @@ parasite_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 
 	MI(self)->currentmove = &parasite_move_pain1;
@@ -542,7 +542,7 @@ parasite_drain_attack(edict_t *self)
 
 	VectorCopy(self->enemy->s.origin, end);
 
-	tr = gi.trace(start, NULL, NULL, end, self, MASK_SHOT);
+	tr = SV_Trace(start, NULL, NULL, end, self, MASK_SHOT);
 
 	if (tr.ent != self->enemy)
 	{
@@ -552,24 +552,24 @@ parasite_drain_attack(edict_t *self)
 	if (self->s.frame == FRAME_drain03)
 	{
 		damage = 5;
-		gi.sound(self->enemy, CHAN_AUTO, sound_impact, 1, ATTN_NORM, 0);
+		GAME_StartSound(self->enemy, CHAN_AUTO, sound_impact, 1, ATTN_NORM, 0);
 	}
 	else
 	{
 		if (self->s.frame == FRAME_drain04)
 		{
-			gi.sound(self, CHAN_WEAPON, sound_suck, 1, ATTN_NORM, 0);
+			GAME_StartSound(self, CHAN_WEAPON, sound_suck, 1, ATTN_NORM, 0);
 		}
 
 		damage = 2;
 	}
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_PARASITE_ATTACK);
-	gi.WriteShort(self - g_edicts);
-	gi.WritePosition(start);
-	gi.WritePosition(end);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_PARASITE_ATTACK);
+	GAME_WriteShort(self - g_edicts);
+	GAME_WritePos(start);
+	GAME_WritePos(end);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 
 	VectorSubtract(start, end, dir);
 	T_Damage(self->enemy, self, self, dir, self->enemy->s.origin,
@@ -672,7 +672,7 @@ parasite_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t parasite_frames_death[] = {
@@ -703,7 +703,7 @@ parasite_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex("misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex("misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -729,7 +729,7 @@ parasite_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->currentmove = &parasite_move_death;
@@ -754,19 +754,19 @@ SP_monster_parasite(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("parasite/parpain1.wav");
-	sound_pain2 = gi.soundindex("parasite/parpain2.wav");
-	sound_die = gi.soundindex("parasite/pardeth1.wav");
-	sound_launch = gi.soundindex("parasite/paratck1.wav");
-	sound_impact = gi.soundindex("parasite/paratck2.wav");
-	sound_suck = gi.soundindex("parasite/paratck3.wav");
-	sound_reelin = gi.soundindex("parasite/paratck4.wav");
-	sound_sight = gi.soundindex("parasite/parsght1.wav");
-	sound_tap = gi.soundindex("parasite/paridle1.wav");
-	sound_scratch = gi.soundindex("parasite/paridle2.wav");
-	sound_search = gi.soundindex("parasite/parsrch1.wav");
+	sound_pain1 = SV_SoundIndex("parasite/parpain1.wav");
+	sound_pain2 = SV_SoundIndex("parasite/parpain2.wav");
+	sound_die = SV_SoundIndex("parasite/pardeth1.wav");
+	sound_launch = SV_SoundIndex("parasite/paratck1.wav");
+	sound_impact = SV_SoundIndex("parasite/paratck2.wav");
+	sound_suck = SV_SoundIndex("parasite/paratck3.wav");
+	sound_reelin = SV_SoundIndex("parasite/paratck4.wav");
+	sound_sight = SV_SoundIndex("parasite/parsght1.wav");
+	sound_tap = SV_SoundIndex("parasite/paridle1.wav");
+	sound_scratch = SV_SoundIndex("parasite/paridle2.wav");
+	sound_search = SV_SoundIndex("parasite/parsrch1.wav");
 
-	self->s.modelindex = gi.modelindex("models/monsters/parasite/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/parasite/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 24);
 	self->movetype = MOVETYPE_STEP;
@@ -788,7 +788,7 @@ SP_monster_parasite(edict_t *self)
 	MI(self)->idle = parasite_idle;
 	MI(self)->search = parasite_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &parasite_move_stand;
 	MI(self)->scale = MODEL_SCALE;

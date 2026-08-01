@@ -261,7 +261,7 @@ sg_fread(void *dest, size_t n, FILE *f)
 	if (fread(dest, n, 1, f) != 1)
 	{
 		fclose(f);
-		gi.error("Error reading " YQ2_COM_PRIdS " bytes from save file", n);
+		GAME_Error("Error reading " YQ2_COM_PRIdS " bytes from save file", n);
 	}
 }
 
@@ -271,7 +271,7 @@ sg_fwrite(const void *src, size_t n, FILE *f)
 	if (fwrite(src, n, 1, f) != 1)
 	{
 		fclose(f);
-		gi.error("Error writing " YQ2_COM_PRIdS " bytes to save file", n);
+		GAME_Error("Error writing " YQ2_COM_PRIdS " bytes to save file", n);
 	}
 }
 
@@ -316,23 +316,23 @@ InitAllocations(void)
 	if (num_c < 1)
 	{
 		num_c = 1;
-		gi.cvar_forceset("maxclients", "1");
+		Cvar_ForceSet("maxclients", "1");
 	}
 
 	if (num_e < (num_c + 1))
 	{
 		num_e = num_c + 1;
-		gi.cvar_forceset("maxentities", va("%d", num_c + 1));
+		Cvar_ForceSet("maxentities", va("%d", num_c + 1));
 	}
 
-	g_edicts = gi.TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
+	g_edicts = GAME_TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
 	game.maxentities = num_e;
 
-	globals.edicts = g_edicts;
-	globals.num_edicts = num_c + 1;
-	globals.max_edicts = num_e;
+	g_edicts = g_edicts;
+	num_edicts = num_c + 1;
+	max_edicts = num_e;
 
-	game.clients = gi.TagMalloc (num_c * sizeof(game.clients[0]), TAG_GAME);
+	game.clients = GAME_TagMalloc (num_c * sizeof(game.clients[0]), TAG_GAME);
 	game.maxclients = num_c;
 }
 
@@ -344,65 +344,67 @@ InitAllocations(void)
 void
 InitGame(void)
 {
-	gi.dprintf("Game is starting up.\n");
-	gi.dprintf("Game is %s built on %s.\n", GAMEVERSION, BUILD_DATE);
+	edict_size = sizeof(edict_t);
 
-	gun_x = gi.cvar("gun_x", "0", 0);
-	gun_y = gi.cvar("gun_y", "0", 0);
-	gun_z = gi.cvar("gun_z", "0", 0);
-	sv_rollspeed = gi.cvar("sv_rollspeed", "200", 0);
-	sv_rollangle = gi.cvar("sv_rollangle", "2", 0);
-	sv_maxvelocity = gi.cvar("sv_maxvelocity", "2000", 0);
-	sv_gravity = gi.cvar("sv_gravity", "800", 0);
+	Com_Printf("Game is starting up.\n");
+	Com_Printf("Game is %s built on %s.\n", GAMEVERSION, BUILD_DATE);
+
+	gun_x = Cvar_Get("gun_x", "0", 0);
+	gun_y = Cvar_Get("gun_y", "0", 0);
+	gun_z = Cvar_Get("gun_z", "0", 0);
+	sv_rollspeed = Cvar_Get("sv_rollspeed", "200", 0);
+	sv_rollangle = Cvar_Get("sv_rollangle", "2", 0);
+	sv_maxvelocity = Cvar_Get("sv_maxvelocity", "2000", 0);
+	sv_gravity = Cvar_Get("sv_gravity", "800", 0);
 
 	/* noset vars */
-	dedicated = gi.cvar("dedicated", "0", CVAR_NOSET);
+	dedicated = Cvar_Get("dedicated", "0", CVAR_NOSET);
 
 	/* latched vars */
-	sv_cheats = gi.cvar("cheats", "0", CVAR_SERVERINFO | CVAR_LATCH);
-	gi.cvar("gamename", GAMEVERSION, CVAR_SERVERINFO | CVAR_LATCH);
-	gi.cvar("gamedate", BUILD_DATE, CVAR_SERVERINFO | CVAR_LATCH);
-	maxclients = gi.cvar("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
-	maxspectators = gi.cvar("maxspectators", "4", CVAR_SERVERINFO);
-	deathmatch = gi.cvar("deathmatch", "0", CVAR_LATCH);
-	coop = gi.cvar("coop", "0", CVAR_LATCH);
-	coop_pickup_weapons = gi.cvar("coop_pickup_weapons", "1", CVAR_ARCHIVE);
-	coop_elevator_delay = gi.cvar("coop_elevator_delay", "1.0", CVAR_ARCHIVE);
-	skill = gi.cvar("skill", "1", CVAR_LATCH);
-	maxentities = gi.cvar("maxentities", "1024", CVAR_LATCH);
-	g_footsteps = gi.cvar("g_footsteps", "1", CVAR_ARCHIVE);
-	g_monsterfootsteps = gi.cvar("g_monsterfootsteps", "0", CVAR_ARCHIVE);
-	g_fix_triggered = gi.cvar ("g_fix_triggered", "0", 0);
-	g_commanderbody_nogod = gi.cvar("g_commanderbody_nogod", "0", CVAR_ARCHIVE);
+	sv_cheats = Cvar_Get("cheats", "0", CVAR_SERVERINFO | CVAR_LATCH);
+	Cvar_Get("gamename", GAMEVERSION, CVAR_SERVERINFO | CVAR_LATCH);
+	Cvar_Get("gamedate", BUILD_DATE, CVAR_SERVERINFO | CVAR_LATCH);
+	maxclients = Cvar_Get("maxclients", "4", CVAR_SERVERINFO | CVAR_LATCH);
+	maxspectators = Cvar_Get("maxspectators", "4", CVAR_SERVERINFO);
+	deathmatch = Cvar_Get("deathmatch", "0", CVAR_LATCH);
+	coop = Cvar_Get("coop", "0", CVAR_LATCH);
+	coop_pickup_weapons = Cvar_Get("coop_pickup_weapons", "1", CVAR_ARCHIVE);
+	coop_elevator_delay = Cvar_Get("coop_elevator_delay", "1.0", CVAR_ARCHIVE);
+	skill = Cvar_Get("skill", "1", CVAR_LATCH);
+	maxentities = Cvar_Get("maxentities", "1024", CVAR_LATCH);
+	g_footsteps = Cvar_Get("g_footsteps", "1", CVAR_ARCHIVE);
+	g_monsterfootsteps = Cvar_Get("g_monsterfootsteps", "0", CVAR_ARCHIVE);
+	g_fix_triggered = Cvar_Get ("g_fix_triggered", "0", 0);
+	g_commanderbody_nogod = Cvar_Get("g_commanderbody_nogod", "0", CVAR_ARCHIVE);
 
 	/* change anytime vars */
-	dmflags = gi.cvar("dmflags", "0", CVAR_SERVERINFO);
-	fraglimit = gi.cvar("fraglimit", "0", CVAR_SERVERINFO);
-	timelimit = gi.cvar("timelimit", "0", CVAR_SERVERINFO);
-	password = gi.cvar("password", "", CVAR_USERINFO);
-	spectator_password = gi.cvar("spectator_password", "", CVAR_USERINFO);
-	needpass = gi.cvar("needpass", "0", CVAR_SERVERINFO);
-	filterban = gi.cvar("filterban", "1", 0);
-	g_select_empty = gi.cvar("g_select_empty", "0", CVAR_ARCHIVE);
-	run_pitch = gi.cvar("run_pitch", "0.002", 0);
-	run_roll = gi.cvar("run_roll", "0.005", 0);
-	bob_up = gi.cvar("bob_up", "0.005", 0);
-	bob_pitch = gi.cvar("bob_pitch", "0.002", 0);
-	bob_roll = gi.cvar("bob_roll", "0.002", 0);
+	dmflags = Cvar_Get("dmflags", "0", CVAR_SERVERINFO);
+	fraglimit = Cvar_Get("fraglimit", "0", CVAR_SERVERINFO);
+	timelimit = Cvar_Get("timelimit", "0", CVAR_SERVERINFO);
+	password = Cvar_Get("password", "", CVAR_USERINFO);
+	spectator_password = Cvar_Get("spectator_password", "", CVAR_USERINFO);
+	needpass = Cvar_Get("needpass", "0", CVAR_SERVERINFO);
+	filterban = Cvar_Get("filterban", "1", 0);
+	g_select_empty = Cvar_Get("g_select_empty", "0", CVAR_ARCHIVE);
+	run_pitch = Cvar_Get("run_pitch", "0.002", 0);
+	run_roll = Cvar_Get("run_roll", "0.005", 0);
+	bob_up = Cvar_Get("bob_up", "0.005", 0);
+	bob_pitch = Cvar_Get("bob_pitch", "0.002", 0);
+	bob_roll = Cvar_Get("bob_roll", "0.002", 0);
 
 	/* flood control */
-	flood_msgs = gi.cvar("flood_msgs", "4", 0);
-	flood_persecond = gi.cvar("flood_persecond", "4", 0);
-	flood_waitdelay = gi.cvar("flood_waitdelay", "10", 0);
+	flood_msgs = Cvar_Get("flood_msgs", "4", 0);
+	flood_persecond = Cvar_Get("flood_persecond", "4", 0);
+	flood_waitdelay = Cvar_Get("flood_waitdelay", "10", 0);
 
 	/* dm map list */
-	sv_maplist = gi.cvar("sv_maplist", "", 0);
+	sv_maplist = Cvar_Get("sv_maplist", "", 0);
 
 	/* others */
-	aimfix = gi.cvar("aimfix", "0", CVAR_ARCHIVE);
-	g_machinegun_norecoil = gi.cvar("g_machinegun_norecoil", "0", CVAR_ARCHIVE);
-	g_quick_weap = gi.cvar("g_quick_weap", "1", CVAR_ARCHIVE);
-	g_swap_speed = gi.cvar("g_swap_speed", "1", CVAR_ARCHIVE);
+	aimfix = Cvar_Get("aimfix", "0", CVAR_ARCHIVE);
+	g_machinegun_norecoil = Cvar_Get("g_machinegun_norecoil", "0", CVAR_ARCHIVE);
+	g_quick_weap = Cvar_Get("g_quick_weap", "1", CVAR_ARCHIVE);
+	g_swap_speed = Cvar_Get("g_swap_speed", "1", CVAR_ARCHIVE);
 
 	Mem_Zero(&game, sizeof(game));
 
@@ -550,7 +552,7 @@ GetFuncLength(const byte *fn, const functionList_t *fnl)
 
 	if (!fne)
 	{
-		gi.dprintf("%s: function at address %p not found in %s\n",
+		Com_Printf("%s: function at address %p not found in %s\n",
 			__func__, fn, fnl ? fnl->name : "unknown list");
 
 		return 0;
@@ -573,7 +575,7 @@ GetMmoveLength(const mmove_t *mm)
 
 	if (!mmove)
 	{
-		gi.dprintf("%s: mmove at address %p not found\n",
+		Com_Printf("%s: mmove at address %p not found\n",
 			__func__, mm);
 		return 0;
 	}
@@ -652,7 +654,7 @@ WriteField1(FILE *f, const field_t *field, void *base, const fptrList_t *fpl)
 			break;
 		default:
 			fclose(f);
-			gi.error("%s: unknown field type", __func__);
+			GAME_Error("%s: unknown field type", __func__);
 	}
 }
 
@@ -759,14 +761,14 @@ ReadStringToBuf(FILE *f, int len, char *out, size_t out_sz)
 	if (len < 0)
 	{
 		fclose(f);
-		gi.error("%s: string length < 0", __func__);
+		GAME_Error("%s: string length < 0", __func__);
 		return;
 	}
 
 	if (len >= (int)out_sz)
 	{
 		fclose(f);
-		gi.error("%s: string is too long for buffer: %i > %i ",
+		GAME_Error("%s: string is too long for buffer: %i > %i ",
 				__func__, len, (int)out_sz);
 		return;
 	}
@@ -789,15 +791,15 @@ ReadString(FILE *f, int len, int tag)
 	if (len < 0)
 	{
 		fclose(f);
-		gi.error("%s: string length < 0", __func__);
+		GAME_Error("%s: string length < 0", __func__);
 		return NULL;
 	}
 
-	s = gi.TagMalloc(len + 1, tag);
+	s = GAME_TagMalloc(len + 1, tag);
 	if (!s)
 	{
 		fclose(f);
-		gi.error("%s: can't allocate memory for string", __func__);
+		GAME_Error("%s: can't allocate memory for string", __func__);
 		return NULL;
 	}
 
@@ -823,7 +825,7 @@ ReadFunction(FILE *f, int len, const functionList_t *fnl)
 	fn = FindFunctionByName(funcStr, fnl);
 	if (!fn)
 	{
-		gi.dprintf("%s: function %s not found in %s\n",
+		Com_Printf("%s: function %s not found in %s\n",
 			__func__, funcStr, fnl ? fnl->name : "unknown list");
 	}
 
@@ -846,7 +848,7 @@ ReadMmove(FILE *f, int len)
 	mm = FindMmoveByName(mmoveStr);
 	if (!mm)
 	{
-		gi.dprintf("%s: mmove %s not found\n",
+		Com_Printf("%s: mmove %s not found\n",
 			__func__, mmoveStr);
 	}
 
@@ -907,7 +909,7 @@ ReadField(FILE *f, const field_t *field, void *base, const fptrList_t *fpl)
 			break;
 		default:
 			fclose(f);
-			gi.error("%s: unknown field type", __func__);
+			GAME_Error("%s: unknown field type", __func__);
 	}
 }
 
@@ -1034,7 +1036,7 @@ WriteGame(const char *filename, qboolean autosave)
 
 	if (!f)
 	{
-		gi.error("%s: Couldn't open %s", __func__, filename);
+		GAME_Error("%s: Couldn't open %s", __func__, filename);
 		return;
 	}
 
@@ -1171,13 +1173,13 @@ ReadGame(const char *filename)
 	const char *errmsg;
 	short save_ver;
 
-	gi.FreeTags(TAG_GAME);
+	GAME_FreeTags(TAG_GAME);
 
 	f = Q_fopen(filename, "rb");
 
 	if (!f)
 	{
-		gi.error("%s: Couldn't open %s", __func__, filename);
+		GAME_Error("%s: Couldn't open %s", __func__, filename);
 		return;
 	}
 
@@ -1193,7 +1195,7 @@ ReadGame(const char *filename)
 	if (errmsg)
 	{
 		fclose(f);
-		gi.error("%s", errmsg);
+		GAME_Error("%s", errmsg);
 		return;
 	}
 
@@ -1351,7 +1353,7 @@ ReadEdict(FILE *f, edict_t *ent)
 
 		if (has_ai)
 		{
-			ent->ai_data = gi.TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
+			ent->ai_data = GAME_TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
 			ReadSubStruct(f, ent->ai_data, sizeof(monsterinfo_t),
 				&fplist_mi, offsetof(monsterinfo_t, currentmove));
 		}
@@ -1364,7 +1366,7 @@ ReadEdict(FILE *f, edict_t *ent)
 
 		if (has_move)
 		{
-			ent->move_data = gi.TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
+			ent->move_data = GAME_TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
 			ReadSubStruct(f, ent->move_data, sizeof(moveinfo_t),
 				&fplist_mv, -1);
 		}
@@ -1401,7 +1403,7 @@ WriteLevel(const char *filename)
 
 	if (!f)
 	{
-		gi.error("%s: Couldn't open %s", __func__, filename);
+		GAME_Error("%s: Couldn't open %s", __func__, filename);
 		return;
 	}
 
@@ -1413,7 +1415,7 @@ WriteLevel(const char *filename)
 	WriteLevelLocals(f);
 
 	/* write out all the entities */
-	for (i = 0; i < globals.num_edicts; i++)
+	for (i = 0; i < num_edicts; i++)
 	{
 		edict_t *ent;
 
@@ -1450,7 +1452,7 @@ SanitizeLevelStruct(void)
 	level.mapname[sizeof(level.mapname) - 1] = 0;
 	level.nextmap[sizeof(level.nextmap) - 1] = 0;
 
-	level.pic_health = gi.imageindex("i_health");
+	level.pic_health = SV_ImageIndex("i_health");
 
 	level.body_que %= BODY_QUEUE_SIZE;
 }
@@ -1483,18 +1485,18 @@ ReadLevel(const char *filename)
 
 	if (!f)
 	{
-		gi.error("%s: Couldn't open %s", __func__, filename);
+		GAME_Error("%s: Couldn't open %s", __func__, filename);
 		return;
 	}
 
 	/* free any dynamic memory allocated by
 	   loading the level  base state */
-	gi.FreeTags(TAG_LEVEL);
+	GAME_FreeTags(TAG_LEVEL);
 
 	/* wipe all the entities */
 	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
 	G_ResetFreeLists();
-	globals.num_edicts = maxclients->value + 1;
+	num_edicts = maxclients->value + 1;
 
 	/* check edict size */
 	sg_fread(&i, sizeof(i), f);
@@ -1502,7 +1504,7 @@ ReadLevel(const char *filename)
 	if (i != sizeof(edict_t))
 	{
 		fclose(f);
-		gi.error("%s: mismatched edict size", __func__);
+		GAME_Error("%s: mismatched edict size", __func__);
 		return;
 	}
 
@@ -1517,7 +1519,7 @@ ReadLevel(const char *filename)
 		if ((entnum < -1) || (entnum >= game.maxentities))
 		{
 			fclose(f);
-			gi.error("%s: entnum out of bounds: %d", __func__, entnum);
+			GAME_Error("%s: entnum out of bounds: %d", __func__, entnum);
 		}
 
 		if (entnum == -1)
@@ -1525,9 +1527,9 @@ ReadLevel(const char *filename)
 			break;
 		}
 
-		if (entnum >= globals.num_edicts)
+		if (entnum >= num_edicts)
 		{
-			globals.num_edicts = entnum + 1;
+			num_edicts = entnum + 1;
 		}
 
 		ent = &g_edicts[entnum];
@@ -1545,7 +1547,7 @@ ReadLevel(const char *filename)
 
 		/* let the server rebuild world links for this ent */
 		Mem_Zero(&ent->area, sizeof(ent->area));
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 	}
 
 	fclose(f);
@@ -1559,7 +1561,7 @@ ReadLevel(const char *filename)
 	}
 
 	/* do any load time things at this point */
-	for (i = 0; i < globals.num_edicts; i++)
+	for (i = 0; i < num_edicts; i++)
 	{
 		ent = &g_edicts[i];
 

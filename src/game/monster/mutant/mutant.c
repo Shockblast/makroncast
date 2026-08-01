@@ -55,15 +55,15 @@ mutant_step(edict_t *self)
 
 	if (n == 0)
 	{
-		gi.sound(self, CHAN_VOICE, sound_step1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_step1, 1, ATTN_NORM, 0);
 	}
 	else if (n == 1)
 	{
-		gi.sound(self, CHAN_VOICE, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_step2, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_step3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_step3, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -75,13 +75,13 @@ mutant_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
 mutant_search(edict_t *self)
 {
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 void
@@ -92,7 +92,7 @@ mutant_swing(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_swing, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_swing, 1, ATTN_NORM, 0);
 }
 
 static mframe_t mutant_frames_stand[] = {
@@ -219,7 +219,7 @@ mutant_idle(edict_t *self)
 	}
 
 	MI(self)->currentmove = &mutant_move_idle;
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 void mutant_walk(edict_t *self);
@@ -333,11 +333,11 @@ mutant_hit_left(edict_t *self)
 
 	if (fire_hit(self, aim, (10 + (randk() % 5)), 100))
 	{
-		gi.sound(self, CHAN_WEAPON, sound_hit, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_hit, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_WEAPON, sound_swing, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_swing, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -355,11 +355,11 @@ mutant_hit_right(edict_t *self)
 
 	if (fire_hit(self, aim, (10 + (randk() % 5)), 100))
 	{
-		gi.sound(self, CHAN_WEAPON, sound_hit2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_hit2, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_WEAPON, sound_swing, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_swing, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -468,7 +468,7 @@ mutant_jump_takeoff(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 	AngleVectors(self->s.angles, forward, NULL, NULL);
 	self->s.origin[2] += 1;
 	VectorScale(forward, 600, self->velocity);
@@ -489,7 +489,7 @@ mutant_check_landing(edict_t *self)
 
 	if (self->groundentity)
 	{
-		gi.sound(self, CHAN_WEAPON, sound_thud, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_thud, 1, ATTN_NORM, 0);
 		MI(self)->attack_finished = 0;
 		MI(self)->aiflags &= ~AI_DUCKED;
 		return;
@@ -703,17 +703,17 @@ mutant_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (r < 0.33)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &mutant_move_pain1;
 	}
 	else if (r < 0.66)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &mutant_move_pain2;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &mutant_move_pain3;
 	}
 }
@@ -730,7 +730,7 @@ mutant_dead(edict_t *self)
 	VectorSet(self->maxs, 16, 16, -8);
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	M_FlyCheck(self);
 }
@@ -790,7 +790,7 @@ mutant_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -815,7 +815,7 @@ mutant_die(edict_t *self, edict_t *inflictor /* unused */,
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 	self->s.skinnum = 1;
@@ -849,23 +849,23 @@ SP_monster_mutant(edict_t *self)
 		return;
 	}
 
-	sound_swing = gi.soundindex("mutant/mutatck1.wav");
-	sound_hit = gi.soundindex("mutant/mutatck2.wav");
-	sound_hit2 = gi.soundindex("mutant/mutatck3.wav");
-	sound_death = gi.soundindex("mutant/mutdeth1.wav");
-	sound_idle = gi.soundindex("mutant/mutidle1.wav");
-	sound_pain1 = gi.soundindex("mutant/mutpain1.wav");
-	sound_pain2 = gi.soundindex("mutant/mutpain2.wav");
-	sound_sight = gi.soundindex("mutant/mutsght1.wav");
-	sound_search = gi.soundindex("mutant/mutsrch1.wav");
-	sound_step1 = gi.soundindex("mutant/step1.wav");
-	sound_step2 = gi.soundindex("mutant/step2.wav");
-	sound_step3 = gi.soundindex("mutant/step3.wav");
-	sound_thud = gi.soundindex("mutant/thud1.wav");
+	sound_swing = SV_SoundIndex("mutant/mutatck1.wav");
+	sound_hit = SV_SoundIndex("mutant/mutatck2.wav");
+	sound_hit2 = SV_SoundIndex("mutant/mutatck3.wav");
+	sound_death = SV_SoundIndex("mutant/mutdeth1.wav");
+	sound_idle = SV_SoundIndex("mutant/mutidle1.wav");
+	sound_pain1 = SV_SoundIndex("mutant/mutpain1.wav");
+	sound_pain2 = SV_SoundIndex("mutant/mutpain2.wav");
+	sound_sight = SV_SoundIndex("mutant/mutsght1.wav");
+	sound_search = SV_SoundIndex("mutant/mutsrch1.wav");
+	sound_step1 = SV_SoundIndex("mutant/step1.wav");
+	sound_step2 = SV_SoundIndex("mutant/step2.wav");
+	sound_step3 = SV_SoundIndex("mutant/step3.wav");
+	sound_thud = SV_SoundIndex("mutant/thud1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/mutant/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/mutant/tris.md2");
 	VectorSet(self->mins, -32, -32, -24);
 	VectorSet(self->maxs, 32, 32, 48);
 
@@ -887,7 +887,7 @@ SP_monster_mutant(edict_t *self)
 	MI(self)->idle = mutant_idle;
 	MI(self)->checkattack = mutant_checkattack;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &mutant_move_stand;
 

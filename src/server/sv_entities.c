@@ -475,7 +475,7 @@ SV_BuildClientFrame(client_t *client)
 	frame->num_entities = 0;
 	frame->first_entity = svs.next_client_entities;
 
-	for (e = 1; e < ge->num_edicts; e++)
+	for (e = 1; e < num_edicts; e++)
 	{
 		ent = EDICT_NUM(e);
 
@@ -586,7 +586,7 @@ SV_RecordDemoMessage(void)
 	e = 1;
 	ent = EDICT_NUM(e);
 
-	while (e < ge->num_edicts)
+	while (e < num_edicts)
 	{
 		if (ent->inuse && ent->s.number &&
 			(ent->s.modelindex || ent->s.effects ||

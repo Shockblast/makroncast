@@ -21,23 +21,21 @@
  *
  * Interface between the server and the game module.
  *
+ * The game module is compiled into the same binary as the server, so the
+ * game calls the engine directly. The GAME_* functions below are the
+ * server side of that direct link.
+ *
  * =======================================================================
  */
 
 #include "header/server.h"
 #include <limits.h>
 
-#ifndef DEDICATED_ONLY
-void SCR_DebugGraph(float value, int color);
-#endif
-
-game_export_t *ge;
-
 /*
  * Sends the contents of the mutlicast buffer to a single client
  */
-static void
-PF_Unicast(const edict_t *ent, qboolean reliable)
+void
+GAME_Unicast(const edict_t *ent, qboolean reliable)
 {
 	int p;
 	client_t *client;
@@ -70,26 +68,10 @@ PF_Unicast(const edict_t *ent, qboolean reliable)
 }
 
 /*
- * Debug print to server console
- */
-static void
-PF_dprintf(const char *fmt, ...)
-{
-	char msg[1024];
-	va_list argptr;
-
-	va_start(argptr, fmt);
-	vsnprintf(msg, sizeof(msg), fmt, argptr);
-	va_end(argptr);
-
-	Com_Printf("%s", msg);
-}
-
-/*
  * Print to a single client
  */
-static void
-PF_cprintf(const edict_t *ent, int level, const char *fmt, ...)
+void
+GAME_cprintf(const edict_t *ent, int level, const char *fmt, ...)
 {
 	char msg[1024];
 	va_list argptr;
@@ -124,8 +106,8 @@ PF_cprintf(const edict_t *ent, int level, const char *fmt, ...)
 /*
  * centerprint to a single client
  */
-static void
-PF_centerprintf(const edict_t *ent, const char *fmt, ...)
+void
+GAME_Centerprintf(const edict_t *ent, const char *fmt, ...)
 {
 	char msg[1024];
 	va_list argptr;
@@ -144,14 +126,14 @@ PF_centerprintf(const edict_t *ent, const char *fmt, ...)
 
 	MSG_WriteByte(&sv.multicast, svc_centerprint);
 	MSG_WriteString(&sv.multicast, msg);
-	PF_Unicast(ent, true);
+	GAME_Unicast(ent, true);
 }
 
 /*
  * Abort the server with a game error
  */
-YQ2_ATTR_NORETURN_FUNCPTR static void
-PF_error(const char *fmt, ...)
+YQ2_ATTR_NORETURN void
+GAME_Error(const char *fmt, ...)
 {
 	char msg[1024];
 	va_list argptr;
@@ -166,8 +148,8 @@ PF_error(const char *fmt, ...)
 /*
  * Also sets mins and maxs for inline bmodels
  */
-static void
-PF_setmodel(edict_t *ent, const char *name)
+void
+GAME_setmodel(edict_t *ent, const char *name)
 {
 	int i;
 
@@ -193,8 +175,8 @@ PF_setmodel(edict_t *ent, const char *name)
 	}
 }
 
-static void
-PF_Configstring(int index, const char *val)
+void
+GAME_Configstring(int index, const char *val)
 {
 	size_t len, space;
 	char *cs;
@@ -252,56 +234,56 @@ PF_Configstring(int index, const char *val)
 	}
 }
 
-static void
-PF_WriteChar(int c)
+void
+GAME_WriteChar(int c)
 {
 	MSG_WriteChar(&sv.multicast, c);
 }
 
-static void
-PF_WriteByte(int c)
+void
+GAME_WriteByte(int c)
 {
 	MSG_WriteByte(&sv.multicast, c);
 }
 
-static void
-PF_WriteShort(int c)
+void
+GAME_WriteShort(int c)
 {
 	MSG_WriteShort(&sv.multicast, c);
 }
 
-static void
-PF_WriteLong(int c)
+void
+GAME_WriteLong(int c)
 {
 	MSG_WriteLong(&sv.multicast, c);
 }
 
-static void
-PF_WriteFloat(float f)
+void
+GAME_WriteFloat(float f)
 {
 	MSG_WriteFloat(&sv.multicast, f);
 }
 
-static void
-PF_WriteString(const char *s)
+void
+GAME_WriteString(const char *s)
 {
 	MSG_WriteString(&sv.multicast, s);
 }
 
-static void
-PF_WritePos(const vec3_t pos)
+void
+GAME_WritePos(const vec3_t pos)
 {
 	MSG_WritePos(&sv.multicast, pos);
 }
 
-static void
-PF_WriteDir(const vec3_t dir)
+void
+GAME_WriteDir(const vec3_t dir)
 {
 	MSG_WriteDir(&sv.multicast, dir);
 }
 
-static void
-PF_WriteAngle(float f)
+void
+GAME_WriteAngle(float f)
 {
 	MSG_WriteAngle(&sv.multicast, f);
 }
@@ -309,8 +291,8 @@ PF_WriteAngle(float f)
 /*
  * Also checks portalareas so that doors block sight
  */
-static qboolean
-PF_inPVS(vec3_t p1, vec3_t p2)
+qboolean
+GAME_inPVS(vec3_t p1, vec3_t p2)
 {
 	int leafnum;
 	int cluster;
@@ -345,8 +327,8 @@ PF_inPVS(vec3_t p1, vec3_t p2)
 /*
  * Also checks portalareas so that doors block sound
  */
-static qboolean
-PF_inPHS(vec3_t p1, vec3_t p2)
+qboolean
+GAME_inPHS(vec3_t p1, vec3_t p2)
 {
 	int leafnum;
 	int cluster;
@@ -378,8 +360,8 @@ PF_inPHS(vec3_t p1, vec3_t p2)
 	return true;
 }
 
-static void
-PF_StartSound(const edict_t *entity, int channel, int sound_num,
+void
+GAME_StartSound(const edict_t *entity, int channel, int sound_num,
 		float volume, float attenuation, float timeofs)
 {
 	if (!entity)
@@ -395,24 +377,31 @@ PF_StartSound(const edict_t *entity, int channel, int sound_num,
  * Called when either the entire server is being killed, or
  * it is changing to a different game directory.
  */
+static qboolean game_initialized;
+
+qboolean
+SV_GameIsLoaded(void)
+{
+	return game_initialized;
+}
+
 void
 SV_ShutdownGameProgs(void)
 {
-	if (!ge)
+	if (!game_initialized)
 	{
 		return;
 	}
 
-	ge->Shutdown();
-	Sys_UnloadGame();
-	ge = NULL;
+	ShutdownGame();
+	game_initialized = false;
 }
 
 /*
  * Init the game subsystem for a new map
  */
-static void *
-GI_TagMalloc(int size, int tag)
+void *
+GAME_TagMalloc(int size, int tag)
 {
 	if (size < 0)
 	{
@@ -432,8 +421,8 @@ GI_TagMalloc(int size, int tag)
 	return Z_TagMalloc(size, (unsigned short)tag);
 }
 
-static void
-GI_FreeTags(int tag)
+void
+GAME_FreeTags(int tag)
 {
 	if ((tag > USHRT_MAX) || (tag <= 0))
 	{
@@ -449,88 +438,16 @@ GI_FreeTags(int tag)
 void
 SV_InitGameProgs(void)
 {
-	game_import_t import;
-
 	/* unload anything we have now */
-	if (ge)
+	if (game_initialized)
 	{
 		SV_ShutdownGameProgs();
 	}
 
 	Com_Printf("-------- game initialization -------\n");
 
-	/* load a new game dll */
-	import.multicast = SV_Multicast;
-	import.unicast = PF_Unicast;
-	import.bprintf = SV_BroadcastPrintf;
-	import.dprintf = PF_dprintf;
-	import.cprintf = PF_cprintf;
-	import.centerprintf = PF_centerprintf;
-	import.error = PF_error;
-
-	import.linkentity = SV_LinkEdict;
-	import.unlinkentity = SV_UnlinkEdict;
-	import.BoxEdicts = SV_AreaEdicts;
-	import.trace = SV_Trace;
-	import.pointcontents = SV_PointContents;
-	import.setmodel = PF_setmodel;
-	import.inPVS = PF_inPVS;
-	import.inPHS = PF_inPHS;
-	import.Pmove = Pmove;
-
-	import.modelindex = SV_ModelIndex;
-	import.soundindex = SV_SoundIndex;
-	import.imageindex = SV_ImageIndex;
-
-	import.configstring = PF_Configstring;
-	import.sound = PF_StartSound;
-	import.positioned_sound = SV_StartSound;
-
-	import.WriteChar = PF_WriteChar;
-	import.WriteByte = PF_WriteByte;
-	import.WriteShort = PF_WriteShort;
-	import.WriteLong = PF_WriteLong;
-	import.WriteFloat = PF_WriteFloat;
-	import.WriteString = PF_WriteString;
-	import.WritePosition = PF_WritePos;
-	import.WriteDir = PF_WriteDir;
-	import.WriteAngle = PF_WriteAngle;
-
-	import.TagMalloc = GI_TagMalloc;
-	import.TagFree = Z_Free;
-	import.FreeTags = GI_FreeTags;
-
-	import.cvar = Cvar_Get;
-	import.cvar_set = Cvar_Set;
-	import.cvar_forceset = Cvar_ForceSet;
-
-	import.argc = Cmd_Argc;
-	import.argv = Cmd_Argv;
-	import.args = Cmd_Args;
-	import.AddCommandString = Cbuf_AddText;
-
-#ifndef DEDICATED_ONLY
-	import.DebugGraph = SCR_DebugGraph;
-#endif
-
-	import.SetAreaPortalState = CM_SetAreaPortalState;
-	import.AreasConnected = CM_AreasConnected;
-
-	ge = (game_export_t *)Sys_GetGameAPI(&import);
-
-	if (!ge)
-	{
-		Com_Error(ERR_DROP, "failed to load game DLL");
-	}
-
-	if (ge->apiversion != GAME_API_VERSION)
-	{
-		Com_Error(ERR_DROP, "game is version %i, not %i", ge->apiversion,
-				GAME_API_VERSION);
-	}
-
-	ge->Init();
+	InitGame();
+	game_initialized = true;
 
 	Com_Printf("------------------------------------\n\n");
 }
-

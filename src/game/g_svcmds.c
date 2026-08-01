@@ -31,7 +31,7 @@
 void
 Svcmd_Test_f(void)
 {
-	gi.cprintf(NULL, PRINT_HIGH, "Svcmd_Test_f()\n");
+	GAME_cprintf(NULL, PRINT_HIGH, "Svcmd_Test_f()\n");
 }
 
 /*
@@ -103,7 +103,7 @@ StringToFilter(char *s, ipfilter_t *f)
 	{
 		if ((*s < '0') || (*s > '9'))
 		{
-			gi.cprintf(NULL, PRINT_HIGH, "Bad filter address: %s\n", s);
+			GAME_cprintf(NULL, PRINT_HIGH, "Bad filter address: %s\n", s);
 			return false;
 		}
 
@@ -188,9 +188,9 @@ SVCmd_AddIP_f(void)
 {
 	int i;
 
-	if (gi.argc() < 3)
+	if (Cmd_Argc() < 3)
 	{
-		gi.cprintf(NULL, PRINT_HIGH, "Usage:  addip <ip-mask>\n");
+		GAME_cprintf(NULL, PRINT_HIGH, "Usage:  addip <ip-mask>\n");
 		return;
 	}
 
@@ -206,14 +206,14 @@ SVCmd_AddIP_f(void)
 	{
 		if (numipfilters == MAX_IPFILTERS)
 		{
-			gi.cprintf(NULL, PRINT_HIGH, "IP filter list is full\n");
+			GAME_cprintf(NULL, PRINT_HIGH, "IP filter list is full\n");
 			return;
 		}
 
 		numipfilters++;
 	}
 
-	if (!StringToFilter(gi.argv(2), &ipfilters[i]))
+	if (!StringToFilter(Cmd_Argv(2), &ipfilters[i]))
 	{
 		ipfilters[i].compare = 0xffffffff;
 	}
@@ -225,13 +225,13 @@ SVCmd_RemoveIP_f(void)
 	ipfilter_t f;
 	int i, j;
 
-	if (gi.argc() < 3)
+	if (Cmd_Argc() < 3)
 	{
-		gi.cprintf(NULL, PRINT_HIGH, "Usage:  sv removeip <ip-mask>\n");
+		GAME_cprintf(NULL, PRINT_HIGH, "Usage:  sv removeip <ip-mask>\n");
 		return;
 	}
 
-	if (!StringToFilter(gi.argv(2), &f))
+	if (!StringToFilter(Cmd_Argv(2), &f))
 	{
 		return;
 	}
@@ -247,12 +247,12 @@ SVCmd_RemoveIP_f(void)
 			}
 
 			numipfilters--;
-			gi.cprintf(NULL, PRINT_HIGH, "Removed.\n");
+			GAME_cprintf(NULL, PRINT_HIGH, "Removed.\n");
 			return;
 		}
 	}
 
-	gi.cprintf(NULL, PRINT_HIGH, "Didn't find %s.\n", gi.argv(2));
+	GAME_cprintf(NULL, PRINT_HIGH, "Didn't find %s.\n", Cmd_Argv(2));
 }
 
 void
@@ -261,12 +261,12 @@ SVCmd_ListIP_f(void)
 	int i;
 	YQ2_ALIGNAS_TYPE(unsigned) byte b[4];
 
-	gi.cprintf(NULL, PRINT_HIGH, "Filter list:\n");
+	GAME_cprintf(NULL, PRINT_HIGH, "Filter list:\n");
 
 	for (i = 0; i < numipfilters; i++)
 	{
 		*(unsigned *)b = ipfilters[i].compare;
-		gi.cprintf(NULL, PRINT_HIGH, "%3i.%3i.%3i.%3i\n", b[0],
+		GAME_cprintf(NULL, PRINT_HIGH, "%3i.%3i.%3i.%3i\n", b[0],
 				b[1], b[2], b[3]);
 	}
 }
@@ -280,7 +280,7 @@ SVCmd_WriteIP_f(void)
 	int i;
 	cvar_t *game;
 
-	game = gi.cvar("game", "", 0);
+	game = Cvar_Get("game", "", 0);
 
 	if (!*game->string)
 	{
@@ -291,13 +291,13 @@ SVCmd_WriteIP_f(void)
 		sprintf(name, "%s/listip.cfg", game->string);
 	}
 
-	gi.cprintf(NULL, PRINT_HIGH, "Writing %s.\n", name);
+	GAME_cprintf(NULL, PRINT_HIGH, "Writing %s.\n", name);
 
 	f = Q_fopen(name, "wb");
 
 	if (!f)
 	{
-		gi.cprintf(NULL, PRINT_HIGH, "Couldn't open %s\n", name);
+		GAME_cprintf(NULL, PRINT_HIGH, "Couldn't open %s\n", name);
 		return;
 	}
 
@@ -314,7 +314,7 @@ SVCmd_WriteIP_f(void)
 
 /*
  * ServerCommand will be called when an "sv" command is issued.
- * The game can issue gi.argc() / gi.argv() commands to get the rest
+ * The game can issue Cmd_Argc() / Cmd_Argv() commands to get the rest
  * of the parameters
  */
 void
@@ -322,7 +322,7 @@ ServerCommand(void)
 {
 	char *cmd;
 
-	cmd = gi.argv(1);
+	cmd = Cmd_Argv(1);
 
 	if (Q_stricmp(cmd, "test") == 0)
 	{
@@ -346,6 +346,6 @@ ServerCommand(void)
 	}
 	else
 	{
-		gi.cprintf(NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);
+		GAME_cprintf(NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);
 	}
 }

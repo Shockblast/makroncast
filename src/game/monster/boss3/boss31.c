@@ -61,15 +61,15 @@ jorg_search(edict_t *self)
 
 	if (r <= 0.3)
 	{
-		gi.sound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
 	else if (r <= 0.6)
 	{
-		gi.sound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_search3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search3, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -154,7 +154,7 @@ jorg_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_NORM, 0);
 }
 
 void
@@ -165,7 +165,7 @@ jorg_death_hit(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_death_hit, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_death_hit, 1, ATTN_NORM, 0);
 }
 
 void
@@ -176,7 +176,7 @@ jorg_step_left(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_step_left, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_step_left, 1, ATTN_NORM, 0);
 }
 
 void
@@ -187,7 +187,7 @@ jorg_step_right(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_step_right, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_step_right, 1, ATTN_NORM, 0);
 }
 
 void
@@ -617,19 +617,19 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 50)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &jorg_move_pain1;
 	}
 	else if (damage <= 100)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &jorg_move_pain2;
 	}
 	else
 	{
 		if (random() <= 0.3)
 		{
-			gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
+			GAME_StartSound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
 			MI(self)->currentmove = &jorg_move_pain3;
 		}
 	}
@@ -656,7 +656,7 @@ jorgBFG(edict_t *self)
 	vec[2] += self->enemy->viewheight;
 	VectorSubtract(vec, start, dir);
 	VectorNormalize(dir);
-	gi.sound(self, CHAN_VOICE, sound_attack2, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_attack2, 1, ATTN_NORM, 0);
 	monster_fire_bfg(self, start, dir, 50, 300, 100, 200, MZ2_JORG_BFG_1);
 }
 
@@ -732,13 +732,13 @@ jorg_attack(edict_t *self)
 
 	if (random() <= 0.75)
 	{
-		gi.sound(self, CHAN_VOICE, sound_attack1, 1, ATTN_NORM, 0);
-		self->s.sound = gi.soundindex("boss3/w_loop.wav");
+		GAME_StartSound(self, CHAN_VOICE, sound_attack1, 1, ATTN_NORM, 0);
+		self->s.sound = SV_SoundIndex("boss3/w_loop.wav");
 		MI(self)->currentmove = &jorg_move_start_attack1;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_attack2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_attack2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &jorg_move_attack2;
 	}
 }
@@ -758,7 +758,7 @@ jorg_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* un
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_NO;
 	self->s.sound = 0;
@@ -789,7 +789,7 @@ Jorg_CheckAttack(edict_t *self)
 		VectorCopy(self->enemy->s.origin, spot2);
 		spot2[2] += self->enemy->viewheight;
 
-		tr = gi.trace( spot1, NULL, NULL, spot2, self,
+		tr = SV_Trace( spot1, NULL, NULL, spot2, self,
 				CONTENTS_SOLID | CONTENTS_MONSTER | CONTENTS_SLIME |
 				CONTENTS_LAVA);
 
@@ -897,27 +897,27 @@ SP_monster_jorg(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("boss3/bs3pain1.wav");
-	sound_pain2 = gi.soundindex("boss3/bs3pain2.wav");
-	sound_pain3 = gi.soundindex("boss3/bs3pain3.wav");
-	sound_death = gi.soundindex("boss3/bs3deth1.wav");
-	sound_attack1 = gi.soundindex("boss3/bs3atck1.wav");
-	sound_attack2 = gi.soundindex("boss3/bs3atck2.wav");
-	sound_search1 = gi.soundindex("boss3/bs3srch1.wav");
-	sound_search2 = gi.soundindex("boss3/bs3srch2.wav");
-	sound_search3 = gi.soundindex("boss3/bs3srch3.wav");
-	sound_idle = gi.soundindex("boss3/bs3idle1.wav");
-	sound_step_left = gi.soundindex("boss3/step1.wav");
-	sound_step_right = gi.soundindex("boss3/step2.wav");
-	sound_firegun = gi.soundindex("boss3/xfire.wav");
-	sound_death_hit = gi.soundindex("boss3/d_hit.wav");
+	sound_pain1 = SV_SoundIndex("boss3/bs3pain1.wav");
+	sound_pain2 = SV_SoundIndex("boss3/bs3pain2.wav");
+	sound_pain3 = SV_SoundIndex("boss3/bs3pain3.wav");
+	sound_death = SV_SoundIndex("boss3/bs3deth1.wav");
+	sound_attack1 = SV_SoundIndex("boss3/bs3atck1.wav");
+	sound_attack2 = SV_SoundIndex("boss3/bs3atck2.wav");
+	sound_search1 = SV_SoundIndex("boss3/bs3srch1.wav");
+	sound_search2 = SV_SoundIndex("boss3/bs3srch2.wav");
+	sound_search3 = SV_SoundIndex("boss3/bs3srch3.wav");
+	sound_idle = SV_SoundIndex("boss3/bs3idle1.wav");
+	sound_step_left = SV_SoundIndex("boss3/step1.wav");
+	sound_step_right = SV_SoundIndex("boss3/step2.wav");
+	sound_firegun = SV_SoundIndex("boss3/xfire.wav");
+	sound_death_hit = SV_SoundIndex("boss3/d_hit.wav");
 
 	MakronPrecache();
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/boss3/jorg/tris.md2");
-	self->s.modelindex2 = gi.modelindex("models/monsters/boss3/rider/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/boss3/jorg/tris.md2");
+	self->s.modelindex2 = SV_ModelIndex("models/monsters/boss3/rider/tris.md2");
 	VectorSet(self->mins, -80, -80, 0);
 	VectorSet(self->maxs, 80, 80, 140);
 
@@ -936,7 +936,7 @@ SP_monster_jorg(edict_t *self)
 	MI(self)->melee = NULL;
 	MI(self)->sight = NULL;
 	MI(self)->checkattack = Jorg_CheckAttack;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &jorg_move_stand;
 	MI(self)->scale = MODEL_SCALE;

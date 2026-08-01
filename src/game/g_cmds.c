@@ -239,12 +239,12 @@ Cmd_Give_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 				"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
-	name = gi.args();
+	name = Cmd_Args();
 
 	if (Q_stricmp(name, "all") == 0)
 	{
@@ -255,11 +255,11 @@ Cmd_Give_f(edict_t *ent)
 		give_all = false;
 	}
 
-	if (give_all || (Q_stricmp(gi.argv(1), "health") == 0))
+	if (give_all || (Q_stricmp(Cmd_Argv(1), "health") == 0))
 	{
-		if (gi.argc() == 3)
+		if (Cmd_Argc() == 3)
 		{
-			ent->health = (int)strtol(gi.argv(2), (char **)NULL, 10);
+			ent->health = (int)strtol(Cmd_Argv(2), (char **)NULL, 10);
 			ent->health = ent->health < 1 ? 1 : ent->health;
 		}
 		else
@@ -400,19 +400,19 @@ Cmd_Give_f(edict_t *ent)
 
 	if (!it)
 	{
-		name = gi.argv(1);
+		name = Cmd_Argv(1);
 		it = FindItem(name);
 
 		if (!it)
 		{
-			gi.cprintf(ent, PRINT_HIGH, "unknown item\n");
+			GAME_cprintf(ent, PRINT_HIGH, "unknown item\n");
 			return;
 		}
 	}
 
 	if (!it->pickup)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "non-pickup item\n");
+		GAME_cprintf(ent, PRINT_HIGH, "non-pickup item\n");
 		return;
 	}
 
@@ -420,9 +420,9 @@ Cmd_Give_f(edict_t *ent)
 
 	if (it->flags & IT_AMMO)
 	{
-		if (gi.argc() == 3)
+		if (Cmd_Argc() == 3)
 		{
-			ent->client->pers.inventory[index] = (int)strtol(gi.argv(2), (char **)NULL, 10);
+			ent->client->pers.inventory[index] = (int)strtol(Cmd_Argv(2), (char **)NULL, 10);
 		}
 		else
 		{
@@ -458,7 +458,7 @@ Cmd_God_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 				"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
@@ -474,7 +474,7 @@ Cmd_God_f(edict_t *ent)
 		msg = "godmode ON\n";
 	}
 
-	gi.cprintf(ent, PRINT_HIGH, msg);
+	GAME_cprintf(ent, PRINT_HIGH, msg);
 }
 
 /*
@@ -492,7 +492,7 @@ Cmd_Notarget_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 				"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
@@ -508,7 +508,7 @@ Cmd_Notarget_f(edict_t *ent)
 		msg = "notarget ON\n";
 	}
 
-	gi.cprintf(ent, PRINT_HIGH, msg);
+	GAME_cprintf(ent, PRINT_HIGH, msg);
 }
 
 /*
@@ -526,7 +526,7 @@ Cmd_Noclip_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 				"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
@@ -542,7 +542,7 @@ Cmd_Noclip_f(edict_t *ent)
 		msg = "noclip ON\n";
 	}
 
-	gi.cprintf(ent, PRINT_HIGH, msg);
+	GAME_cprintf(ent, PRINT_HIGH, msg);
 }
 
 /*
@@ -560,18 +560,18 @@ Cmd_Use_f(edict_t *ent)
 		return;
 	}
 
-	s = gi.args();
+	s = Cmd_Args();
 	it = FindItem(s);
 
 	if (!it)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "unknown item: %s\n", s);
+		GAME_cprintf(ent, PRINT_HIGH, "unknown item: %s\n", s);
 		return;
 	}
 
 	if (!it->use)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Item is not usable.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Item is not usable.\n");
 		return;
 	}
 
@@ -579,7 +579,7 @@ Cmd_Use_f(edict_t *ent)
 
 	if (!ent->client->pers.inventory[index])
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Out of item: %s\n", s);
+		GAME_cprintf(ent, PRINT_HIGH, "Out of item: %s\n", s);
 		return;
 	}
 
@@ -601,18 +601,18 @@ Cmd_Drop_f(edict_t *ent)
 		return;
 	}
 
-	s = gi.args();
+	s = Cmd_Args();
 	it = FindItem(s);
 
 	if (!it)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "unknown item: %s\n", s);
+		GAME_cprintf(ent, PRINT_HIGH, "unknown item: %s\n", s);
 		return;
 	}
 
 	if (!it->drop)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Item is not dropable.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Item is not dropable.\n");
 		return;
 	}
 
@@ -620,7 +620,7 @@ Cmd_Drop_f(edict_t *ent)
 
 	if (!ent->client->pers.inventory[index])
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Out of item: %s\n", s);
+		GAME_cprintf(ent, PRINT_HIGH, "Out of item: %s\n", s);
 		return;
 	}
 
@@ -654,7 +654,7 @@ Cmd_Score_f(edict_t *ent)
 
 	ent->client->showscores = true;
 	DeathmatchScoreboardMessage(ent, ent->enemy);
-	gi.unicast(ent, true);
+	GAME_Unicast(ent, true);
 }
 
 /*
@@ -687,7 +687,7 @@ Cmd_Help_f(edict_t *ent)
 	ent->client->showhelp = true;
 	ent->client->pers.helpchanged = 0;
 	HelpComputerMessage(ent);
-	gi.unicast(ent, true);
+	GAME_Unicast(ent, true);
 }
 
 static void
@@ -714,7 +714,7 @@ Cmd_Inven_f(edict_t *ent)
 	cl->showinventory = true;
 
 	InventoryMessage(ent);
-	gi.unicast(ent, true);
+	GAME_Unicast(ent, true);
 }
 
 static void
@@ -731,7 +731,7 @@ Cmd_InvUse_f(edict_t *ent)
 
 	if (ent->client->pers.selected_item == -1)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "No item to use.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "No item to use.\n");
 		return;
 	}
 
@@ -739,7 +739,7 @@ Cmd_InvUse_f(edict_t *ent)
 
 	if (!it->use)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Item is not usable.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Item is not usable.\n");
 		return;
 	}
 
@@ -801,7 +801,7 @@ Cmd_WeapPrev_f(edict_t *ent)
 		{
 			if (g_quick_weap->value)
 			{
-				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(cl->newweapon->icon);
+				cl->ps.stats[STAT_PICKUP_ICON] = SV_ImageIndex(cl->newweapon->icon);
 				cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(cl->newweapon);
 				cl->pickup_msg_time = level.time + 0.9f;
 			}
@@ -865,7 +865,7 @@ Cmd_WeapNext_f(edict_t *ent)
 		{
 			if (g_quick_weap->value)
 			{
-				cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(cl->newweapon->icon);
+				cl->ps.stats[STAT_PICKUP_ICON] = SV_ImageIndex(cl->newweapon->icon);
 				cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(cl->newweapon);
 				cl->pickup_msg_time = level.time + 0.9f;
 			}
@@ -929,7 +929,7 @@ Cmd_InvDrop_f(edict_t *ent)
 
 	if (ent->client->pers.selected_item == -1)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "No item to drop.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "No item to drop.\n");
 		return;
 	}
 
@@ -937,7 +937,7 @@ Cmd_InvDrop_f(edict_t *ent)
 
 	if (!it->drop)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Item is not dropable.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Item is not dropable.\n");
 		return;
 	}
 
@@ -1053,7 +1053,7 @@ Cmd_Players_f(edict_t *ent)
 		Q_strlcat(large, small, sizeof(large));
 	}
 
-	gi.cprintf(ent, PRINT_HIGH, "%s\n%i players\n", large, count);
+	GAME_cprintf(ent, PRINT_HIGH, "%s\n%i players\n", large, count);
 }
 
 static void
@@ -1066,7 +1066,7 @@ Cmd_Wave_f(edict_t *ent)
 		return;
 	}
 
-	i = (int)strtol(gi.argv(1), (char **)NULL, 10);
+	i = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
 
 	/* can't wave when ducked */
 	if (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
@@ -1084,28 +1084,28 @@ Cmd_Wave_f(edict_t *ent)
 	switch (i)
 	{
 		case 0:
-			gi.cprintf(ent, PRINT_HIGH, "flipoff\n");
+			GAME_cprintf(ent, PRINT_HIGH, "flipoff\n");
 			ent->s.frame = FRAME_flip01 - 1;
 			ent->client->anim_end = FRAME_flip12;
 			break;
 		case 1:
-			gi.cprintf(ent, PRINT_HIGH, "salute\n");
+			GAME_cprintf(ent, PRINT_HIGH, "salute\n");
 			ent->s.frame = FRAME_salute01 - 1;
 			ent->client->anim_end = FRAME_salute11;
 			break;
 		case 2:
-			gi.cprintf(ent, PRINT_HIGH, "taunt\n");
+			GAME_cprintf(ent, PRINT_HIGH, "taunt\n");
 			ent->s.frame = FRAME_taunt01 - 1;
 			ent->client->anim_end = FRAME_taunt17;
 			break;
 		case 3:
-			gi.cprintf(ent, PRINT_HIGH, "wave\n");
+			GAME_cprintf(ent, PRINT_HIGH, "wave\n");
 			ent->s.frame = FRAME_wave01 - 1;
 			ent->client->anim_end = FRAME_wave11;
 			break;
 		case 4:
 		default:
-			gi.cprintf(ent, PRINT_HIGH, "point\n");
+			GAME_cprintf(ent, PRINT_HIGH, "point\n");
 			ent->s.frame = FRAME_point01 - 1;
 			ent->client->anim_end = FRAME_point12;
 			break;
@@ -1141,15 +1141,15 @@ flooded(edict_t *ent)
 
 	if (num_msgs > mx)
 	{
-		gi.dprintf("flood_msgs lowered to max: 10\n");
+		Com_Printf("flood_msgs lowered to max: 10\n");
 
 		num_msgs = mx;
-		gi.cvar_forceset("flood_msgs", "10");
+		Cvar_ForceSet("flood_msgs", "10");
 	}
 
 	if (level.time < cl->flood_locktill)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "You can't talk for %d more seconds\n",
+		GAME_cprintf(ent, PRINT_HIGH, "You can't talk for %d more seconds\n",
 			(int)(cl->flood_locktill - level.time));
 
 		return true;
@@ -1167,7 +1167,7 @@ flooded(edict_t *ent)
 	{
 		cl->flood_locktill = level.time + flood_waitdelay->value;
 
-		gi.cprintf(ent, PRINT_CHAT,
+		GAME_cprintf(ent, PRINT_CHAT,
 			"Flood protection: You can't talk for %d seconds.\n",
 			(int)flood_waitdelay->value);
 
@@ -1192,7 +1192,7 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 		return;
 	}
 
-	if ((gi.argc() < 2) && !arg0)
+	if ((Cmd_Argc() < 2) && !arg0)
 	{
 		return;
 	}
@@ -1218,13 +1218,13 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 
 	if (arg0)
 	{
-		Q_strlcat(text, gi.argv(0), sizeof(text));
+		Q_strlcat(text, Cmd_Argv(0), sizeof(text));
 		Q_strlcat(text, " ", sizeof(text));
-		Q_strlcat(text, gi.args(), sizeof(text));
+		Q_strlcat(text, Cmd_Args(), sizeof(text));
 	}
 	else
 	{
-		p = gi.args();
+		p = Cmd_Args();
 
 		if (*p == '"')
 		{
@@ -1245,7 +1245,7 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 
 	if (dedicated->value)
 	{
-		gi.cprintf(NULL, PRINT_CHAT, "%s", text);
+		GAME_cprintf(NULL, PRINT_CHAT, "%s", text);
 	}
 
 	for (j = 1; j <= game.maxclients; j++)
@@ -1272,7 +1272,7 @@ Cmd_Say_f(edict_t *ent, qboolean team, qboolean arg0)
 			}
 		}
 
-		gi.cprintf(other, PRINT_CHAT, "%s", text);
+		GAME_cprintf(other, PRINT_CHAT, "%s", text);
 	}
 }
 
@@ -1314,14 +1314,14 @@ Cmd_PlayerList_f(edict_t *ent)
 		if ((text_len + strlen(st_text)) > (sizeof(text) - 50))
 		{
 			snprintf(text + text_len, sizeof(text) - text_len, "And more...\n");
-			gi.cprintf(ent, PRINT_HIGH, "%s", text);
+			GAME_cprintf(ent, PRINT_HIGH, "%s", text);
 			return;
 		}
 
 		Q_strlcat(text, st_text, sizeof(text));
 	}
 
-	gi.cprintf(ent, PRINT_HIGH, "%s", text);
+	GAME_cprintf(ent, PRINT_HIGH, "%s", text);
 }
 
 static void
@@ -1334,13 +1334,13 @@ Cmd_Teleport_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
-	if (gi.argc() != 4)
+	if (Cmd_Argc() != 4)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Usage: teleport x y z\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Usage: teleport x y z\n");
 		return;
 	}
 
@@ -1348,12 +1348,12 @@ Cmd_Teleport_f(edict_t *ent)
 	   other entities. This works because linkentity()
 	   uses the first available slot and the player is
 	   always at postion 0. */
-	gi.unlinkentity(ent);
+	SV_UnlinkEdict(ent);
 
 	/* Set new position */
-	ent->s.origin[0] = atof(gi.argv(1));
-	ent->s.origin[1] = atof(gi.argv(2));
-	ent->s.origin[2] = atof(gi.argv(3)) + 10.0;
+	ent->s.origin[0] = atof(Cmd_Argv(1));
+	ent->s.origin[1] = atof(Cmd_Argv(2));
+	ent->s.origin[2] = atof(Cmd_Argv(3)) + 10.0;
 
 	/* Remove velocity and keep the entity briefly in place
 	   to give the server and clients time to catch up. */
@@ -1371,7 +1371,7 @@ Cmd_Teleport_f(edict_t *ent)
 	KillBox(ent);
 
 	/* And link it back in. */
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 static void
@@ -1384,14 +1384,14 @@ Cmd_SpawnEntity_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 			"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
-	if (gi.argc() < 5 || gi.argc() > 9)
+	if (Cmd_Argc() < 5 || Cmd_Argc() > 9)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 			"Usage: spawnentity classname x y z <angle_x angle_y angle_z> <flags>\n");
 		return;
 	}
@@ -1399,23 +1399,23 @@ Cmd_SpawnEntity_f(edict_t *ent)
 	ent = G_Spawn();
 
 	// set position
-	ent->s.origin[0] = atof(gi.argv(2));
-	ent->s.origin[1] = atof(gi.argv(3));
-	ent->s.origin[2] = atof(gi.argv(4));
+	ent->s.origin[0] = atof(Cmd_Argv(2));
+	ent->s.origin[1] = atof(Cmd_Argv(3));
+	ent->s.origin[2] = atof(Cmd_Argv(4));
 	// angles
-	if (gi.argc() >= 8)
+	if (Cmd_Argc() >= 8)
 	{
-		ent->s.angles[0] = atof(gi.argv(5));
-		ent->s.angles[1] = atof(gi.argv(6));
-		ent->s.angles[2] = atof(gi.argv(7));
+		ent->s.angles[0] = atof(Cmd_Argv(5));
+		ent->s.angles[1] = atof(Cmd_Argv(6));
+		ent->s.angles[2] = atof(Cmd_Argv(7));
 	}
 	// flags
-	if (gi.argc() >= 9)
+	if (Cmd_Argc() >= 9)
 	{
-		ent->spawnflags = atoi(gi.argv(8));
+		ent->spawnflags = atoi(Cmd_Argv(8));
 	}
 
-	ent->classname = G_CopyString(gi.argv(1));
+	ent->classname = G_CopyString(Cmd_Argv(1));
 
 	ED_CallSpawn(ent);
 }
@@ -1434,7 +1434,7 @@ Cmd_SpawnOnStartByClass(const char *classname, const vec3_t origin)
 
 	ED_CallSpawn(opponent);
 
-	gi.dprintf("Spawned entity at %f %f %f\n",
+	Com_Printf("Spawned entity at %f %f %f\n",
 		origin[0], origin[1], origin[2]);
 }
 
@@ -1450,33 +1450,33 @@ Cmd_SpawnOnStart_f(edict_t *ent)
 
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH,
+		GAME_cprintf(ent, PRINT_HIGH,
 			"You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
-	if (gi.argc() != 2)
+	if (Cmd_Argc() != 2)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Usage: spawnonstart classname\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Usage: spawnonstart classname\n");
 		return;
 	}
 
 	while ((cur = G_Find(cur, FOFS(classname),
 		"info_player_deathmatch")) != NULL)
 	{
-		Cmd_SpawnOnStartByClass(gi.argv(1), cur->s.origin);
+		Cmd_SpawnOnStartByClass(Cmd_Argv(1), cur->s.origin);
 	}
 
 	while ((cur = G_Find(cur, FOFS(classname),
 		"info_player_coop")) != NULL)
 	{
-		Cmd_SpawnOnStartByClass(gi.argv(1), cur->s.origin);
+		Cmd_SpawnOnStartByClass(Cmd_Argv(1), cur->s.origin);
 	}
 
 	while ((cur = G_Find(cur, FOFS(classname),
 		"info_player_start")) != NULL)
 	{
-		Cmd_SpawnOnStartByClass(gi.argv(1), cur->s.origin);
+		Cmd_SpawnOnStartByClass(Cmd_Argv(1), cur->s.origin);
 	}
 }
 
@@ -1485,13 +1485,13 @@ Cmd_ListEntities_f(edict_t *ent)
 {
 	if ((deathmatch->value || coop->value) && !sv_cheats->value)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		GAME_cprintf(ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
 		return;
 	}
 
-	if (gi.argc() < 2)
+	if (Cmd_Argc() < 2)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Usage: listentities <all|ammo|items|keys|monsters|weapons>\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Usage: listentities <all|ammo|items|keys|monsters|weapons>\n");
 		return;
 	}
 
@@ -1503,9 +1503,9 @@ Cmd_ListEntities_f(edict_t *ent)
 	qboolean monsters = false;
 	qboolean weapons = false;
 
-	for (int i = 1; i < gi.argc(); i++)
+	for (int i = 1; i < Cmd_Argc(); i++)
 	{
-		const char *arg = gi.argv(i);
+		const char *arg = Cmd_Argv(i);
 
 		if (Q_stricmp(arg, "all") == 0)
 		{
@@ -1533,12 +1533,12 @@ Cmd_ListEntities_f(edict_t *ent)
 		}
 		else
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Usage: listentities <all|ammo|items|keys|monsters|weapons>\n");
+			GAME_cprintf(ent, PRINT_HIGH, "Usage: listentities <all|ammo|items|keys|monsters|weapons>\n");
 		}
 	}
 
 	/* Print what's requested. */
-	for (int i = 0; i < globals.num_edicts; i++)
+	for (int i = 0; i < num_edicts; i++)
 	{
 		edict_t *cur = &g_edicts[i];
 		qboolean print = false;
@@ -1599,7 +1599,7 @@ Cmd_ListEntities_f(edict_t *ent)
 		if (print)
 		{
 			/* We use dprintf() because cprintf() may flood the server... */
-			gi.dprintf("%s: %f %f %f\n", cur->classname, cur->s.origin[0], cur->s.origin[1], cur->s.origin[2]);
+			Com_Printf("%s: %f %f %f\n", cur->classname, cur->s.origin[0], cur->s.origin[1], cur->s.origin[2]);
 		}
 	}
 }
@@ -1646,7 +1646,7 @@ cycle_weapon(edict_t *ent)
 		return NULL;
 	}
 
-	num_weaps = gi.argc();
+	num_weaps = Cmd_Argc();
 
 	/* find where we want to start the search for the next eligible weapon */
 	if (cl->newweapon)
@@ -1662,7 +1662,7 @@ cycle_weapon(edict_t *ent)
 	{
 		for (i = 1; i < num_weaps; i++)
 		{
-			if (Q_stricmp(weapname, gi.argv(i)) == 0)
+			if (Q_stricmp(weapname, Cmd_Argv(i)) == 0)
 			{
 				break;
 			}
@@ -1689,7 +1689,7 @@ cycle_weapon(edict_t *ent)
 	{
 		gitem_t *weap;
 
-		weap = FindItemByClassname(gi.argv(i));
+		weap = FindItemByClassname(Cmd_Argv(i));
 
 		if (weap && weap != cl->pers.weapon && (weap->flags & IT_WEAPON) && weap->use)
 		{
@@ -1756,10 +1756,10 @@ Cmd_CycleWeap_f(edict_t *ent)
 		return;
 	}
 
-	num_weaps = gi.argc();
+	num_weaps = Cmd_Argc();
 	if (num_weaps <= 1)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Usage: cycleweap classname1 classname2 .. classnameN\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Usage: cycleweap classname1 classname2 .. classnameN\n");
 		return;
 	}
 
@@ -1769,14 +1769,14 @@ Cmd_CycleWeap_f(edict_t *ent)
 	cl = ent->client;
 	if (cl->pers.inventory[ITEM_INDEX(weap)] <= 0)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Out of item: %s\n", weap->pickup_name);
+		GAME_cprintf(ent, PRINT_HIGH, "Out of item: %s\n", weap->pickup_name);
 		return;
 	}
 
 	weap->use(ent, weap);
 	if (num_weaps > 3 && cl->newweapon == weap)
 	{
-		cl->ps.stats[STAT_PICKUP_ICON] = gi.imageindex(weap->icon);
+		cl->ps.stats[STAT_PICKUP_ICON] = SV_ImageIndex(weap->icon);
 		cl->ps.stats[STAT_PICKUP_STRING] = CS_ITEMS + ITEM_INDEX(weap);
 		cl->pickup_msg_time = level.time + 0.7f;
 	}
@@ -1803,7 +1803,7 @@ preferred_weapon(const edict_t *ent)
 		return NULL;
 	}
 
-	num_weaps = gi.argc();
+	num_weaps = Cmd_Argc();
 	noammo_fallback = NULL;
 	noweap_fallback = NULL;
 
@@ -1812,7 +1812,7 @@ preferred_weapon(const edict_t *ent)
 	{
 		gitem_t *weap;
 
-		weap = FindItemByClassname(gi.argv(i));
+		weap = FindItemByClassname(Cmd_Argv(i));
 
 		if (weap && (weap->flags & IT_WEAPON) && weap->use)
 		{
@@ -1870,9 +1870,9 @@ Cmd_PrefWeap_f(edict_t *ent)
 		return;
 	}
 
-	if (gi.argc() <= 1)
+	if (Cmd_Argc() <= 1)
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Usage: prefweap classname1 classname2 .. classnameN\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Usage: prefweap classname1 classname2 .. classnameN\n");
 		return;
 	}
 
@@ -1881,7 +1881,7 @@ Cmd_PrefWeap_f(edict_t *ent)
 	{
 		if (ent->client->pers.inventory[ITEM_INDEX(weap)] <= 0)
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Out of item: %s\n", weap->pickup_name);
+			GAME_cprintf(ent, PRINT_HIGH, "Out of item: %s\n", weap->pickup_name);
 		}
 		else
 		{
@@ -1905,7 +1905,7 @@ ClientCommand(edict_t *ent)
 		return; /* not fully in game yet */
 	}
 
-	cmd = gi.argv(0);
+	cmd = Cmd_Argv(0);
 
 	if (Q_stricmp(cmd, "players") == 0)
 	{

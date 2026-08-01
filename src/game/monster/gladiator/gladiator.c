@@ -50,17 +50,17 @@ gladiator_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("gladiator/step1.wav");
-		sound_step2 = gi.soundindex("gladiator/step2.wav");
+		sound_step = SV_SoundIndex("gladiator/step1.wav");
+		sound_step2 = SV_SoundIndex("gladiator/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -73,7 +73,7 @@ gladiator_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -84,7 +84,7 @@ gladiator_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -95,7 +95,7 @@ gladiator_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 void
@@ -106,7 +106,7 @@ gladiator_cleaver_swing(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_cleaver_swing, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_cleaver_swing, 1, ATTN_NORM, 0);
 }
 
 static mframe_t gladiator_frames_stand[] = {
@@ -224,11 +224,11 @@ GaldiatorMelee(edict_t *self)
 
 	if (fire_hit(self, aim, (20 + (randk() % 5)), 300))
 	{
-		gi.sound(self, CHAN_AUTO, sound_cleaver_hit, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_cleaver_hit, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_AUTO, sound_cleaver_miss, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_cleaver_miss, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -341,7 +341,7 @@ gladiator_attack(edict_t *self)
 	}
 
 	/* charge up the railgun */
-	gi.sound(self, CHAN_WEAPON, sound_gun, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_gun, 1, ATTN_NORM, 0);
 	VectorCopy(self->enemy->s.origin, self->pos1); /* save for aiming the shot */
 	self->pos1[2] += self->enemy->viewheight;
 	MI(self)->currentmove = &gladiator_move_attack_gun;
@@ -411,11 +411,11 @@ gladiator_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 
 	if (skill->value == SKILL_HARDPLUS)
@@ -446,7 +446,7 @@ gladiator_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t gladiator_frames_death[] = {
@@ -497,7 +497,7 @@ gladiator_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -523,7 +523,7 @@ gladiator_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -554,20 +554,20 @@ SP_monster_gladiator(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_pain1 = gi.soundindex("gladiator/pain.wav");
-	sound_pain2 = gi.soundindex("gladiator/gldpain2.wav");
-	sound_die = gi.soundindex("gladiator/glddeth2.wav");
-	sound_gun = gi.soundindex("gladiator/railgun.wav");
-	sound_cleaver_swing = gi.soundindex("gladiator/melee1.wav");
-	sound_cleaver_hit = gi.soundindex("gladiator/melee2.wav");
-	sound_cleaver_miss = gi.soundindex("gladiator/melee3.wav");
-	sound_idle = gi.soundindex("gladiator/gldidle1.wav");
-	sound_search = gi.soundindex("gladiator/gldsrch1.wav");
-	sound_sight = gi.soundindex("gladiator/sight.wav");
+	sound_pain1 = SV_SoundIndex("gladiator/pain.wav");
+	sound_pain2 = SV_SoundIndex("gladiator/gldpain2.wav");
+	sound_die = SV_SoundIndex("gladiator/glddeth2.wav");
+	sound_gun = SV_SoundIndex("gladiator/railgun.wav");
+	sound_cleaver_swing = SV_SoundIndex("gladiator/melee1.wav");
+	sound_cleaver_hit = SV_SoundIndex("gladiator/melee2.wav");
+	sound_cleaver_miss = SV_SoundIndex("gladiator/melee3.wav");
+	sound_idle = SV_SoundIndex("gladiator/gldidle1.wav");
+	sound_search = SV_SoundIndex("gladiator/gldsrch1.wav");
+	sound_sight = SV_SoundIndex("gladiator/sight.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/gladiatr/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/gladiatr/tris.md2");
 	VectorSet(self->mins, -32, -32, -24);
 	VectorSet(self->maxs, 32, 32, 64);
 
@@ -588,7 +588,7 @@ SP_monster_gladiator(edict_t *self)
 	MI(self)->idle = gladiator_idle;
 	MI(self)->search = gladiator_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 	MI(self)->currentmove = &gladiator_move_stand;
 	MI(self)->scale = MODEL_SCALE;
 

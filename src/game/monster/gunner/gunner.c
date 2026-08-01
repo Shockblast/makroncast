@@ -47,17 +47,17 @@ gunner_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("gunner/step1.wav");
-		sound_step2 = gi.soundindex("gunner/step2.wav");
+		sound_step = SV_SoundIndex("gunner/step1.wav");
+		sound_step2 = SV_SoundIndex("gunner/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -70,7 +70,7 @@ gunner_idlesound(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -81,7 +81,7 @@ gunner_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -92,7 +92,7 @@ gunner_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 void GunnerGrenade(edict_t *self);
@@ -431,11 +431,11 @@ gunner_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (randk() & 1)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 
 	if (skill->value == SKILL_HARDPLUS)
@@ -470,7 +470,7 @@ gunner_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t gunner_frames_death[] = {
@@ -512,7 +512,7 @@ gunner_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -538,7 +538,7 @@ gunner_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->currentmove = &gunner_move_death;
@@ -570,7 +570,7 @@ gunner_duck_down(edict_t *self)
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->pausetime = level.time + 1;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -602,7 +602,7 @@ gunner_duck_up(edict_t *self)
 	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t gunner_frames_duck[] = {
@@ -654,7 +654,7 @@ gunner_opengun(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_open, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_open, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -898,20 +898,20 @@ SP_monster_gunner(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_death = gi.soundindex("gunner/death1.wav");
-	sound_pain = gi.soundindex("gunner/gunpain2.wav");
-	sound_pain2 = gi.soundindex("gunner/gunpain1.wav");
-	sound_idle = gi.soundindex("gunner/gunidle1.wav");
-	sound_open = gi.soundindex("gunner/gunatck1.wav");
-	sound_search = gi.soundindex("gunner/gunsrch1.wav");
-	sound_sight = gi.soundindex("gunner/sight1.wav");
+	sound_death = SV_SoundIndex("gunner/death1.wav");
+	sound_pain = SV_SoundIndex("gunner/gunpain2.wav");
+	sound_pain2 = SV_SoundIndex("gunner/gunpain1.wav");
+	sound_idle = SV_SoundIndex("gunner/gunidle1.wav");
+	sound_open = SV_SoundIndex("gunner/gunatck1.wav");
+	sound_search = SV_SoundIndex("gunner/gunsrch1.wav");
+	sound_sight = SV_SoundIndex("gunner/sight1.wav");
 
-	gi.soundindex("gunner/gunatck2.wav");
-	gi.soundindex("gunner/gunatck3.wav");
+	SV_SoundIndex("gunner/gunatck2.wav");
+	SV_SoundIndex("gunner/gunatck3.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/gunner/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/gunner/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 
@@ -931,7 +931,7 @@ SP_monster_gunner(edict_t *self)
 	MI(self)->sight = gunner_sight;
 	MI(self)->search = gunner_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &gunner_move_stand;
 	MI(self)->scale = MODEL_SCALE;

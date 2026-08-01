@@ -46,7 +46,7 @@ TreadSound(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, tread_sound, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, tread_sound, 1, ATTN_NORM, 0);
 }
 
 void
@@ -59,11 +59,11 @@ supertank_search(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -626,17 +626,17 @@ supertank_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 10)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &supertank_move_pain1;
 	}
 	else if (damage <= 25)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &supertank_move_pain2;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &supertank_move_pain3;
 	}
 }
@@ -763,7 +763,7 @@ supertank_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -838,10 +838,10 @@ BossExplode(edict_t *self)
 			return;
 	}
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_EXPLOSION1);
-	gi.WritePosition(org);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_EXPLOSION1);
+	GAME_WritePos(org);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 
 	self->nextthink = level.time + 0.1;
 }
@@ -856,7 +856,7 @@ supertank_die(edict_t *self, edict_t *inflictor /* unused */,
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_NO;
 	self->count = 0;
@@ -882,18 +882,18 @@ SP_monster_supertank(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("bosstank/btkpain1.wav");
-	sound_pain2 = gi.soundindex("bosstank/btkpain2.wav");
-	sound_pain3 = gi.soundindex("bosstank/btkpain3.wav");
-	sound_death = gi.soundindex("bosstank/btkdeth1.wav");
-	sound_search1 = gi.soundindex("bosstank/btkunqv1.wav");
-	sound_search2 = gi.soundindex("bosstank/btkunqv2.wav");
+	sound_pain1 = SV_SoundIndex("bosstank/btkpain1.wav");
+	sound_pain2 = SV_SoundIndex("bosstank/btkpain2.wav");
+	sound_pain3 = SV_SoundIndex("bosstank/btkpain3.wav");
+	sound_death = SV_SoundIndex("bosstank/btkdeth1.wav");
+	sound_search1 = SV_SoundIndex("bosstank/btkunqv1.wav");
+	sound_search2 = SV_SoundIndex("bosstank/btkunqv2.wav");
 
-	tread_sound = gi.soundindex("bosstank/btkengn1.wav");
+	tread_sound = SV_SoundIndex("bosstank/btkengn1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/boss1/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/boss1/tris.md2");
 	VectorSet(self->mins, -64, -64, 0);
 	VectorSet(self->maxs, 64, 64, 112);
 
@@ -912,7 +912,7 @@ SP_monster_supertank(edict_t *self)
 	MI(self)->melee = NULL;
 	MI(self)->sight = NULL;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &supertank_move_stand;
 	MI(self)->scale = MODEL_SCALE;

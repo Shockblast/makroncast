@@ -39,10 +39,10 @@
 #define MAX_SAVE_TOKEN_CHARS 128
 
 #define SV_OUTPUTBUF_LENGTH (MAX_MSGLEN - 16)
-#define EDICT_NUM(n) ((edict_t *)((byte *)ge->edicts + ge->edict_size * (n)))
+#define EDICT_NUM(n) ((edict_t *)((byte *)g_edicts + edict_size * (n)))
 #define CL_EDICT(cl) EDICT_NUM(1 + ((cl) - svs.clients))
 #define CLNUM_EDICT(i) EDICT_NUM(i + 1)
-#define NUM_FOR_EDICT(e) (((byte *)(e) - (byte *)ge->edicts) / ge->edict_size)
+#define NUM_FOR_EDICT(e) (((byte *)(e) - (byte *)g_edicts) / edict_size)
 
 typedef enum
 {
@@ -197,9 +197,9 @@ void SV_ReadLevelFile(void);
 void SV_WriteFrameToClient(client_t *client, sizebuf_t *msg);
 void SV_RecordDemoMessage(void);
 void SV_BuildClientFrame(client_t *client);
-extern game_export_t *ge;
 void SV_InitGameProgs(void);
 void SV_ShutdownGameProgs(void);
+qboolean SV_GameIsLoaded(void);
 void SV_InitEdict(edict_t *e);
 void SV_WipeSavegame(char *savename);
 void SV_CopySaveGame(char *src, char *dst);

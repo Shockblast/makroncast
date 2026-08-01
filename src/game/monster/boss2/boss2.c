@@ -47,7 +47,7 @@ boss2_search(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_search1, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NONE, 0);
 	}
 }
 
@@ -620,17 +620,17 @@ boss2_pain(edict_t *self, edict_t *other /* unused */,
 	/* American wanted these at no attenuation */
 	if (damage < 10)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NONE, 0);
 		MI(self)->currentmove = &boss2_move_pain_light;
 	}
 	else if (damage < 30)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NONE, 0);
 		MI(self)->currentmove = &boss2_move_pain_light;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NONE, 0);
 		MI(self)->currentmove = &boss2_move_pain_heavy;
 	}
 }
@@ -648,7 +648,7 @@ boss2_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -660,7 +660,7 @@ boss2_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NONE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NONE, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_NO;
 	self->count = 0;
@@ -690,7 +690,7 @@ Boss2_CheckAttack(edict_t *self)
 		VectorCopy(self->enemy->s.origin, spot2);
 		spot2[2] += self->enemy->viewheight;
 
-		tr = gi.trace( spot1, NULL, NULL, spot2, self,
+		tr = SV_Trace( spot1, NULL, NULL, spot2, self,
 				CONTENTS_SOLID | CONTENTS_MONSTER | CONTENTS_SLIME |
 				CONTENTS_LAVA);
 
@@ -796,17 +796,17 @@ SP_monster_boss2(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("bosshovr/bhvpain1.wav");
-	sound_pain2 = gi.soundindex("bosshovr/bhvpain2.wav");
-	sound_pain3 = gi.soundindex("bosshovr/bhvpain3.wav");
-	sound_death = gi.soundindex("bosshovr/bhvdeth1.wav");
-	sound_search1 = gi.soundindex("bosshovr/bhvunqv1.wav");
+	sound_pain1 = SV_SoundIndex("bosshovr/bhvpain1.wav");
+	sound_pain2 = SV_SoundIndex("bosshovr/bhvpain2.wav");
+	sound_pain3 = SV_SoundIndex("bosshovr/bhvpain3.wav");
+	sound_death = SV_SoundIndex("bosshovr/bhvdeth1.wav");
+	sound_search1 = SV_SoundIndex("bosshovr/bhvunqv1.wav");
 
-	self->s.sound = gi.soundindex("bosshovr/bhvengn1.wav");
+	self->s.sound = SV_SoundIndex("bosshovr/bhvengn1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/boss2/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/boss2/tris.md2");
 	VectorSet(self->mins, -56, -56, 0);
 	VectorSet(self->maxs, 56, 56, 80);
 
@@ -825,7 +825,7 @@ SP_monster_boss2(edict_t *self)
 	MI(self)->attack = boss2_attack;
 	MI(self)->search = boss2_search;
 	MI(self)->checkattack = Boss2_CheckAttack;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &boss2_move_stand;
 	MI(self)->scale = MODEL_SCALE;

@@ -348,7 +348,7 @@ visible(const edict_t *self, const edict_t *other)
 	spot1[2] += self->viewheight;
 	VectorCopy(other->s.origin, spot2);
 	spot2[2] += other->viewheight;
-	trace = gi.trace(spot1, vec3_origin, vec3_origin, spot2, self, MASK_OPAQUE);
+	trace = SV_Trace(spot1, vec3_origin, vec3_origin, spot2, self, MASK_OPAQUE);
 
 	if (trace.fraction == 1.0)
 	{
@@ -463,7 +463,7 @@ FoundTarget(edict_t *self)
 
 	if (!combatpoint)
 	{
-		gi.dprintf("%s at %s, combattarget %s not found\n",
+		Com_Printf("%s at %s, combattarget %s not found\n",
 				self->classname,
 				vtos(self->s.origin),
 				self->combattarget);
@@ -665,7 +665,7 @@ FindTarget(edict_t *self)
 		}
 		else
 		{
-			if (!gi.inPHS(self->s.origin, client->s.origin))
+			if (!GAME_inPHS(self->s.origin, client->s.origin))
 			{
 				return false;
 			}
@@ -682,7 +682,7 @@ FindTarget(edict_t *self)
 		   and not connected then we can't hear it */
 		if (client->areanum != self->areanum)
 		{
-			if (!gi.AreasConnected(self->areanum, client->areanum))
+			if (!CM_AreasConnected(self->areanum, client->areanum))
 			{
 				return false;
 			}
@@ -751,7 +751,7 @@ M_CheckAttack(edict_t *self)
 		VectorCopy(self->enemy->s.origin, spot2);
 		spot2[2] += self->enemy->viewheight;
 
-		tr = gi.trace(spot1, NULL, NULL, spot2, self,
+		tr = SV_Trace(spot1, NULL, NULL, spot2, self,
 				CONTENTS_SOLID | CONTENTS_MONSTER | CONTENTS_SLIME |
 				CONTENTS_LAVA | CONTENTS_WINDOW);
 
@@ -1257,7 +1257,7 @@ ai_run(edict_t *self, float dist)
 
 	if (new)
 	{
-		tr = gi.trace(self->s.origin, self->mins, self->maxs,
+		tr = SV_Trace(self->s.origin, self->mins, self->maxs,
 				MI(self)->last_sighting, self,
 				MASK_PLAYERSOLID);
 
@@ -1272,13 +1272,13 @@ ai_run(edict_t *self, float dist)
 
 			VectorSet(v, d2, -16, 0);
 			G_ProjectSource(self->s.origin, v, v_forward, v_right, left_target);
-			tr = gi.trace(self->s.origin, self->mins, self->maxs, left_target,
+			tr = SV_Trace(self->s.origin, self->mins, self->maxs, left_target,
 					self, MASK_PLAYERSOLID);
 			left = tr.fraction;
 
 			VectorSet(v, d2, 16, 0);
 			G_ProjectSource(self->s.origin, v, v_forward, v_right, right_target);
-			tr = gi.trace(self->s.origin, self->mins, self->maxs, right_target,
+			tr = SV_Trace(self->s.origin, self->mins, self->maxs, right_target,
 					self, MASK_PLAYERSOLID);
 			right = tr.fraction;
 

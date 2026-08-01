@@ -43,7 +43,7 @@ floater_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -54,7 +54,7 @@ floater_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 void floater_dead(edict_t *self);
@@ -632,7 +632,7 @@ floater_wham(edict_t *self)
 {
 	static vec3_t aim = {MELEE_DISTANCE, 0, 0};
 
-	gi.sound(self, CHAN_WEAPON, sound_attack3, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_attack3, 1, ATTN_NORM, 0);
 	fire_hit(self, aim, 5 + randk() % 6, -50);
 }
 
@@ -655,15 +655,15 @@ floater_zap(edict_t *self)
 	VectorSet(offset, 18.5, -0.9, 10);
 	G_ProjectSource(self->s.origin, offset, forward, right, origin);
 
-	gi.sound(self, CHAN_WEAPON, sound_attack2, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_attack2, 1, ATTN_NORM, 0);
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_SPLASH);
-	gi.WriteByte(32);
-	gi.WritePosition(origin);
-	gi.WriteDir(dir);
-	gi.WriteByte(1); /* sparks */
-	gi.multicast(origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_SPLASH);
+	GAME_WriteByte(32);
+	GAME_WritePos(origin);
+	GAME_WriteDir(dir);
+	GAME_WriteByte(1); /* sparks */
+	SV_Multicast(origin, MULTICAST_PVS);
 
 	if (ai_range(self, self->enemy) == RANGE_MELEE && infront(self, self->enemy) &&
 			visible(self, self->enemy))
@@ -735,12 +735,12 @@ floater_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (n == 0)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &floater_move_pain1;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &floater_move_pain2;
 	}
 }
@@ -758,7 +758,7 @@ floater_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -770,7 +770,7 @@ floater_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
 	BecomeExplosion1(self);
 }
 
@@ -793,21 +793,21 @@ SP_monster_floater(edict_t *self)
 		return;
 	}
 
-	sound_attack2 = gi.soundindex("floater/fltatck2.wav");
-	sound_attack3 = gi.soundindex("floater/fltatck3.wav");
-	sound_death1 = gi.soundindex("floater/fltdeth1.wav");
-	sound_idle = gi.soundindex("floater/fltidle1.wav");
-	sound_pain1 = gi.soundindex("floater/fltpain1.wav");
-	sound_pain2 = gi.soundindex("floater/fltpain2.wav");
-	sound_sight = gi.soundindex("floater/fltsght1.wav");
+	sound_attack2 = SV_SoundIndex("floater/fltatck2.wav");
+	sound_attack3 = SV_SoundIndex("floater/fltatck3.wav");
+	sound_death1 = SV_SoundIndex("floater/fltdeth1.wav");
+	sound_idle = SV_SoundIndex("floater/fltidle1.wav");
+	sound_pain1 = SV_SoundIndex("floater/fltpain1.wav");
+	sound_pain2 = SV_SoundIndex("floater/fltpain2.wav");
+	sound_sight = SV_SoundIndex("floater/fltsght1.wav");
 
-	gi.soundindex("floater/fltatck1.wav");
+	SV_SoundIndex("floater/fltatck1.wav");
 
-	self->s.sound = gi.soundindex("floater/fltsrch1.wav");
+	self->s.sound = SV_SoundIndex("floater/fltsrch1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/float/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/float/tris.md2");
 	VectorSet(self->mins, -24, -24, -24);
 	VectorSet(self->maxs, 24, 24, 32);
 
@@ -826,7 +826,7 @@ SP_monster_floater(edict_t *self)
 	MI(self)->sight = floater_sight;
 	MI(self)->idle = floater_idle;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	if (random() <= 0.5)
 	{

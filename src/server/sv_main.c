@@ -72,7 +72,7 @@ SV_DropClient(client_t *drop)
 	{
 		/* call the prog function for removing a client
 		   this will remove the body, among other things */
-		ge->ClientDisconnect(CL_EDICT(drop));
+		ClientDisconnect(CL_EDICT(drop));
 	}
 
 	if (drop->download)
@@ -314,11 +314,11 @@ SV_CheckTimeouts(void)
 void
 SV_PrepWorldFrame(void)
 {
-	edict_t *ent = ge->edicts;
+	edict_t *ent = g_edicts;
 	int i;
-	int size = ge->edict_size;
+	int size = edict_size;
 
-	for (i = 0; i < ge->num_edicts; i++)
+	for (i = 0; i < num_edicts; i++)
 	{
 		ent->s.event = 0;
 		ent = (edict_t *)((byte *)ent + size);
@@ -345,7 +345,7 @@ SV_RunGameFrame(void)
 	/* don't run if paused */
 	if (!sv_paused->value || (maxclients->value > 1))
 	{
-		ge->RunFrame();
+		G_RunFrame();
 
 		/* never get more than one tic behind */
 		if (sv.time < svs.realtime)
@@ -564,7 +564,7 @@ SV_UserinfoChanged(client_t *cl)
 	int i;
 
 	/* call prog code to allow overrides */
-	ge->ClientUserinfoChanged(CL_EDICT(cl), cl->userinfo);
+	ClientUserinfoChanged(CL_EDICT(cl), cl->userinfo);
 
 	/* name for C code */
 	Q_strlcpy(cl->name, Info_ValueForKey(cl->userinfo, "name"), sizeof(cl->name));

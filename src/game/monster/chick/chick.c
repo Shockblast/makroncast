@@ -62,17 +62,17 @@ chick_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("bitch/step1.wav");
-		sound_step2 = gi.soundindex("bitch/step2.wav");
+		sound_step = SV_SoundIndex("bitch/step1.wav");
+		sound_step2 = SV_SoundIndex("bitch/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -87,11 +87,11 @@ ChickMoan(edict_t *self)
 
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_idle1, 1, ATTN_IDLE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_idle1, 1, ATTN_IDLE, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_idle2, 1, ATTN_IDLE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_idle2, 1, ATTN_IDLE, 0);
 	}
 }
 
@@ -257,7 +257,7 @@ chick_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 static mframe_t chick_frames_walk[] = {
@@ -408,15 +408,15 @@ chick_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (r < 0.33)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else if (r < 0.66)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
 	}
 
 	if (skill->value == SKILL_HARDPLUS)
@@ -451,7 +451,7 @@ chick_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static void
@@ -463,7 +463,7 @@ chick_fall_down(edict_t *self)
 	}
 
 	/* CHAN_VOICE so gibbing the body cancels this sound */
-	gi.sound(self, CHAN_VOICE, sound_fall_down, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_fall_down, 1, ATTN_NORM, 0);
 }
 
 static mframe_t chick_frames_death2[] = {
@@ -538,7 +538,7 @@ chick_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -570,12 +570,12 @@ chick_die(edict_t *self, edict_t *inflictor /* unused */,
 	if (randk() % 2 == 0)
 	{
 		MI(self)->currentmove = &chick_move_death1;
-		gi.sound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
 		MI(self)->currentmove = &chick_move_death2;
-		gi.sound(self, CHAN_VOICE, sound_death2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_death2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -596,7 +596,7 @@ chick_duck_down(edict_t *self)
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->pausetime = level.time + 1;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static void
@@ -628,7 +628,7 @@ chick_duck_up(edict_t *self)
 	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t chick_frames_duck[] = {
@@ -682,7 +682,7 @@ ChickSlash(edict_t *self)
 	}
 
 	VectorSet(aim, MELEE_DISTANCE, self->mins[0], 10);
-	gi.sound(self, CHAN_WEAPON, sound_melee_swing, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_melee_swing, 1, ATTN_NORM, 0);
 	fire_hit(self, aim, (10 + (randk() % 6)), 100);
 }
 
@@ -719,7 +719,7 @@ Chick_PreAttack1(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_missile_prelaunch, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_missile_prelaunch, 1, ATTN_NORM, 0);
 }
 
 void
@@ -730,7 +730,7 @@ ChickReload(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_missile_reload, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_missile_reload, 1, ATTN_NORM, 0);
 }
 
 static mframe_t chick_frames_start_attack1[] = {
@@ -952,7 +952,7 @@ chick_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 /*
@@ -979,25 +979,25 @@ SP_monster_chick(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_missile_prelaunch = gi.soundindex("chick/chkatck1.wav");
-	sound_missile_launch = gi.soundindex("chick/chkatck2.wav");
-	sound_melee_swing = gi.soundindex("chick/chkatck3.wav");
-	sound_melee_hit = gi.soundindex("chick/chkatck4.wav");
-	sound_missile_reload = gi.soundindex("chick/chkatck5.wav");
-	sound_death1 = gi.soundindex("chick/chkdeth1.wav");
-	sound_death2 = gi.soundindex("chick/chkdeth2.wav");
-	sound_fall_down = gi.soundindex("chick/chkfall1.wav");
-	sound_idle1 = gi.soundindex("chick/chkidle1.wav");
-	sound_idle2 = gi.soundindex("chick/chkidle2.wav");
-	sound_pain1 = gi.soundindex("chick/chkpain1.wav");
-	sound_pain2 = gi.soundindex("chick/chkpain2.wav");
-	sound_pain3 = gi.soundindex("chick/chkpain3.wav");
-	sound_sight = gi.soundindex("chick/chksght1.wav");
-	sound_search = gi.soundindex("chick/chksrch1.wav");
+	sound_missile_prelaunch = SV_SoundIndex("chick/chkatck1.wav");
+	sound_missile_launch = SV_SoundIndex("chick/chkatck2.wav");
+	sound_melee_swing = SV_SoundIndex("chick/chkatck3.wav");
+	sound_melee_hit = SV_SoundIndex("chick/chkatck4.wav");
+	sound_missile_reload = SV_SoundIndex("chick/chkatck5.wav");
+	sound_death1 = SV_SoundIndex("chick/chkdeth1.wav");
+	sound_death2 = SV_SoundIndex("chick/chkdeth2.wav");
+	sound_fall_down = SV_SoundIndex("chick/chkfall1.wav");
+	sound_idle1 = SV_SoundIndex("chick/chkidle1.wav");
+	sound_idle2 = SV_SoundIndex("chick/chkidle2.wav");
+	sound_pain1 = SV_SoundIndex("chick/chkpain1.wav");
+	sound_pain2 = SV_SoundIndex("chick/chkpain2.wav");
+	sound_pain3 = SV_SoundIndex("chick/chkpain3.wav");
+	sound_sight = SV_SoundIndex("chick/chksght1.wav");
+	sound_search = SV_SoundIndex("chick/chksrch1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/bitch/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/bitch/tris.md2");
 	VectorSet(self->mins, -16, -16, 0);
 	VectorSet(self->maxs, 16, 16, 56);
 
@@ -1017,7 +1017,7 @@ SP_monster_chick(edict_t *self)
 	MI(self)->sight = chick_sight;
 	MI(self)->search = chick_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &chick_move_stand;
 	MI(self)->scale = MODEL_SCALE;

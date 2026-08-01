@@ -364,7 +364,7 @@ SV_Begin_f(void)
 	sv_client->state = cs_spawned;
 
 	/* call the game begin function */
-	ge->ClientBegin(sv_player);
+	ClientBegin(sv_player);
 
 	Cbuf_InsertFromDefer();
 }
@@ -599,7 +599,7 @@ SV_ExecuteUserCommand(char *s)
 
 	if (!u->name && (sv.state == ss_game))
 	{
-		ge->ClientCommand(sv_player);
+		ClientCommand(sv_player);
 	}
 }
 
@@ -614,7 +614,7 @@ SV_ClientThink(client_t *cl, usercmd_t *cmd)
 		return;
 	}
 
-	ge->ClientThink(CL_EDICT(cl), cmd);
+	ClientThink(CL_EDICT(cl), cmd);
 }
 
 /*

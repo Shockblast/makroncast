@@ -55,7 +55,7 @@ ED_CallSpawn(edict_t *ent)
 
 	if (!ent->classname)
 	{
-		gi.dprintf("%s: NULL classname\n", __func__);
+		Com_Printf("%s: NULL classname\n", __func__);
 		G_FreeEdict(ent);
 		return;
 	}
@@ -87,7 +87,7 @@ ED_CallSpawn(edict_t *ent)
 		}
 	}
 
-	gi.dprintf("%s doesn't have a spawn function\n", ent->classname);
+	Com_Printf("%s doesn't have a spawn function\n", ent->classname);
 }
 
 char *
@@ -103,7 +103,7 @@ ED_NewString(const char *string)
 
 	l = strlen(string) + 1;
 
-	newb = gi.TagMalloc(l, TAG_LEVEL);
+	newb = GAME_TagMalloc(l, TAG_LEVEL);
 
 	new_p = newb;
 
@@ -157,7 +157,7 @@ ED_ParseField(const char *key, const char *value, edict_t *ent)
 		f = FindSpawnfield(key);
 		if (!f)
 		{
-			gi.dprintf("'%s' is not a field. Value is '%s'\n", key, value);
+			Com_Printf("'%s' is not a field. Value is '%s'\n", key, value);
 			return;
 		}
 
@@ -174,7 +174,7 @@ ED_ParseField(const char *key, const char *value, edict_t *ent)
 			if (sscanf(value, "%f %f %f", &vec[0], &vec[1], &vec[2]) != 3)
 			{
 				Mem_Zero(vec, sizeof(vec3_t));
-				gi.dprintf("%s: entity %d: incomplete '%s' field\n",
+				Com_Printf("%s: entity %d: incomplete '%s' field\n",
 					__func__, ent->s.number, f->name);
 			}
 			break;
@@ -231,7 +231,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 
 		if (!data)
 		{
-			gi.error("ED_ParseEntity: EOF without closing brace");
+			GAME_Error("ED_ParseEntity: EOF without closing brace");
 			break;
 		}
 
@@ -242,13 +242,13 @@ ED_ParseEdict(char *data, edict_t *ent)
 
 		if (!data)
 		{
-			gi.error("%s: EOF without closing brace", __func__);
+			GAME_Error("%s: EOF without closing brace", __func__);
 			break;
 		}
 
 		if (com_token[0] == '}')
 		{
-			gi.error("%s: closing brace without data", __func__);
+			GAME_Error("%s: closing brace without data", __func__);
 			break;
 		}
 
@@ -289,7 +289,7 @@ G_FindTeams(void)
 	c = 0;
 	c2 = 0;
 
-	for (i = 1, e = g_edicts + i; i < globals.num_edicts; i++, e++)
+	for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
 	{
 		if (!e->inuse)
 		{
@@ -311,7 +311,7 @@ G_FindTeams(void)
 		c++;
 		c2++;
 
-		for (j = i + 1, e2 = e + 1; j < globals.num_edicts; j++, e2++)
+		for (j = i + 1, e2 = e + 1; j < num_edicts; j++, e2++)
 		{
 			if (!e2->inuse)
 			{
@@ -339,7 +339,7 @@ G_FindTeams(void)
 		}
 	}
 
-	gi.dprintf("%i teams with %i entities.\n", c, c2);
+	Com_Printf("%i teams with %i entities.\n", c, c2);
 }
 
 /*
@@ -374,17 +374,17 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	if (skill->value != skill_level)
 	{
-		gi.cvar_forceset("skill", va("%f", skill_level));
+		Cvar_ForceSet("skill", va("%f", skill_level));
 	}
 
 	SaveClientData();
 
-	gi.FreeTags(TAG_LEVEL);
+	GAME_FreeTags(TAG_LEVEL);
 
 	Mem_Zero(&level, sizeof(level));
 	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
 	G_ResetFreeLists();
-	globals.num_edicts = maxclients->value + 1;
+	num_edicts = maxclients->value + 1;
 
 	Q_strlcpy(level.mapname, mapname, sizeof(level.mapname));
 	Q_strlcpy(game.spawnpoint, spawnpoint, sizeof(game.spawnpoint));
@@ -411,7 +411,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 		if (com_token[0] != '{')
 		{
-			gi.error("%s: found %s when expecting {", __func__, com_token);
+			GAME_Error("%s: found %s when expecting {", __func__, com_token);
 			break;
 		}
 
@@ -476,7 +476,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	/* in case the last entity in the entstring has spawntemp fields */
 	Mem_Zero(&st, sizeof(st));
 
-	gi.dprintf("%i entities inhibited.\n", inhibit);
+	Com_Printf("%i entities inhibited.\n", inhibit);
 
 	G_FindTeams();
 
@@ -662,7 +662,7 @@ SP_worldspawn(edict_t *ent)
 	/* make some data visible to the server */
 	if (ent->message && ent->message[0])
 	{
-		gi.configstring(CS_NAME, ent->message);
+		GAME_Configstring(CS_NAME, ent->message);
 		Q_strlcpy(level.level_name, ent->message, sizeof(level.level_name));
 	}
 	else
@@ -672,181 +672,181 @@ SP_worldspawn(edict_t *ent)
 
 	if (st.sky && st.sky[0])
 	{
-		gi.configstring(CS_SKY, st.sky);
+		GAME_Configstring(CS_SKY, st.sky);
 	}
 	else
 	{
-		gi.configstring(CS_SKY, "unit1_");
+		GAME_Configstring(CS_SKY, "unit1_");
 	}
 
-	gi.configstring(CS_SKYROTATE, va("%f", st.skyrotate));
+	GAME_Configstring(CS_SKYROTATE, va("%f", st.skyrotate));
 
-	gi.configstring(CS_SKYAXIS, va("%f %f %f",
+	GAME_Configstring(CS_SKYAXIS, va("%f %f %f",
 				st.skyaxis[0], st.skyaxis[1], st.skyaxis[2]));
 
 	if (st.music && st.music[0])
 	{
-		gi.configstring(CS_CDTRACK, st.music);
+		GAME_Configstring(CS_CDTRACK, st.music);
 	}
 	else
 	{
-		gi.configstring(CS_CDTRACK, va("%i", ent->sounds));
+		GAME_Configstring(CS_CDTRACK, va("%i", ent->sounds));
 	}
 
-	gi.configstring(CS_MAXCLIENTS, va("%i", (int)(maxclients->value)));
+	GAME_Configstring(CS_MAXCLIENTS, va("%i", (int)(maxclients->value)));
 
 	/* status bar program */
 	if (deathmatch->value)
 	{
-		gi.configstring(CS_STATUSBAR, dm_statusbar);
+		GAME_Configstring(CS_STATUSBAR, dm_statusbar);
 	}
 	else
 	{
-		gi.configstring(CS_STATUSBAR, single_statusbar);
+		GAME_Configstring(CS_STATUSBAR, single_statusbar);
 	}
 
 	/* --------------- */
 
 	/* help icon for statusbar */
-	gi.imageindex("i_help");
-	level.pic_health = gi.imageindex("i_health");
-	gi.imageindex("help");
-	gi.imageindex("field_3");
+	SV_ImageIndex("i_help");
+	level.pic_health = SV_ImageIndex("i_health");
+	SV_ImageIndex("help");
+	SV_ImageIndex("field_3");
 
 	if (!st.gravity)
 	{
-		gi.cvar_set("sv_gravity", "800");
+		Cvar_Set("sv_gravity", "800");
 	}
 	else
 	{
-		gi.cvar_set("sv_gravity", st.gravity);
+		Cvar_Set("sv_gravity", st.gravity);
 	}
 
-	snd_fry = gi.soundindex("player/fry.wav"); /* standing in lava / slime */
+	snd_fry = SV_SoundIndex("player/fry.wav"); /* standing in lava / slime */
 
 	PrecacheItem(FindItem("Blaster"));
 
-	gi.soundindex("player/lava1.wav");
-	gi.soundindex("player/lava2.wav");
+	SV_SoundIndex("player/lava1.wav");
+	SV_SoundIndex("player/lava2.wav");
 
-	gi.soundindex("misc/pc_up.wav");
-	gi.soundindex("misc/talk1.wav");
+	SV_SoundIndex("misc/pc_up.wav");
+	SV_SoundIndex("misc/talk1.wav");
 
-	gi.soundindex("misc/udeath.wav");
+	SV_SoundIndex("misc/udeath.wav");
 
 	/* gibs */
-	gi.soundindex("items/respawn1.wav");
+	SV_SoundIndex("items/respawn1.wav");
 
 	/* sexed sounds */
-	gi.soundindex("*death1.wav");
-	gi.soundindex("*death2.wav");
-	gi.soundindex("*death3.wav");
-	gi.soundindex("*death4.wav");
-	gi.soundindex("*fall1.wav");
-	gi.soundindex("*fall2.wav");
-	gi.soundindex("*gurp1.wav"); /* drowning damage */
-	gi.soundindex("*gurp2.wav");
-	gi.soundindex("*jump1.wav"); /* player jump */
-	gi.soundindex("*pain25_1.wav");
-	gi.soundindex("*pain25_2.wav");
-	gi.soundindex("*pain50_1.wav");
-	gi.soundindex("*pain50_2.wav");
-	gi.soundindex("*pain75_1.wav");
-	gi.soundindex("*pain75_2.wav");
-	gi.soundindex("*pain100_1.wav");
-	gi.soundindex("*pain100_2.wav");
+	SV_SoundIndex("*death1.wav");
+	SV_SoundIndex("*death2.wav");
+	SV_SoundIndex("*death3.wav");
+	SV_SoundIndex("*death4.wav");
+	SV_SoundIndex("*fall1.wav");
+	SV_SoundIndex("*fall2.wav");
+	SV_SoundIndex("*gurp1.wav"); /* drowning damage */
+	SV_SoundIndex("*gurp2.wav");
+	SV_SoundIndex("*jump1.wav"); /* player jump */
+	SV_SoundIndex("*pain25_1.wav");
+	SV_SoundIndex("*pain25_2.wav");
+	SV_SoundIndex("*pain50_1.wav");
+	SV_SoundIndex("*pain50_2.wav");
+	SV_SoundIndex("*pain75_1.wav");
+	SV_SoundIndex("*pain75_2.wav");
+	SV_SoundIndex("*pain100_1.wav");
+	SV_SoundIndex("*pain100_2.wav");
 
 	/* sexed models: THIS ORDER MUST MATCH THE DEFINES IN g_local.h
 	   you can add more, max 19 (pete change)these models are only
 	   loaded in coop or deathmatch. not singleplayer. */
 	if (coop->value || deathmatch->value)
 	{
-		gi.modelindex("#w_blaster.md2");
-		gi.modelindex("#w_shotgun.md2");
-		gi.modelindex("#w_sshotgun.md2");
-		gi.modelindex("#w_machinegun.md2");
-		gi.modelindex("#w_chaingun.md2");
-		gi.modelindex("#a_grenades.md2");
-		gi.modelindex("#w_glauncher.md2");
-		gi.modelindex("#w_rlauncher.md2");
-		gi.modelindex("#w_hyperblaster.md2");
-		gi.modelindex("#w_railgun.md2");
-		gi.modelindex("#w_bfg.md2");
+		SV_ModelIndex("#w_blaster.md2");
+		SV_ModelIndex("#w_shotgun.md2");
+		SV_ModelIndex("#w_sshotgun.md2");
+		SV_ModelIndex("#w_machinegun.md2");
+		SV_ModelIndex("#w_chaingun.md2");
+		SV_ModelIndex("#a_grenades.md2");
+		SV_ModelIndex("#w_glauncher.md2");
+		SV_ModelIndex("#w_rlauncher.md2");
+		SV_ModelIndex("#w_hyperblaster.md2");
+		SV_ModelIndex("#w_railgun.md2");
+		SV_ModelIndex("#w_bfg.md2");
 	}
 
 	/* ------------------- */
 
-	gi.soundindex("player/gasp1.wav"); /* gasping for air */
-	gi.soundindex("player/gasp2.wav"); /* head breaking surface, not gasping */
+	SV_SoundIndex("player/gasp1.wav"); /* gasping for air */
+	SV_SoundIndex("player/gasp2.wav"); /* head breaking surface, not gasping */
 
-	gi.soundindex("player/watr_in.wav"); /* feet hitting water */
-	gi.soundindex("player/watr_out.wav"); /* feet leaving water */
+	SV_SoundIndex("player/watr_in.wav"); /* feet hitting water */
+	SV_SoundIndex("player/watr_out.wav"); /* feet leaving water */
 
-	gi.soundindex("player/watr_un.wav"); /* head going underwater */
+	SV_SoundIndex("player/watr_un.wav"); /* head going underwater */
 
-	gi.soundindex("player/u_breath1.wav");
-	gi.soundindex("player/u_breath2.wav");
+	SV_SoundIndex("player/u_breath1.wav");
+	SV_SoundIndex("player/u_breath2.wav");
 
-	gi.soundindex("items/pkup.wav"); /* bonus item pickup */
-	gi.soundindex("world/land.wav"); /* landing thud */
-	gi.soundindex("misc/h2ohit1.wav"); /* landing splash */
+	SV_SoundIndex("items/pkup.wav"); /* bonus item pickup */
+	SV_SoundIndex("world/land.wav"); /* landing thud */
+	SV_SoundIndex("misc/h2ohit1.wav"); /* landing splash */
 
-	gi.soundindex("items/damage.wav");
-	gi.soundindex("items/protect.wav");
-	gi.soundindex("items/protect4.wav");
-	gi.soundindex("weapons/noammo.wav");
+	SV_SoundIndex("items/damage.wav");
+	SV_SoundIndex("items/protect.wav");
+	SV_SoundIndex("items/protect4.wav");
+	SV_SoundIndex("weapons/noammo.wav");
 
-	gi.soundindex("infantry/inflies1.wav");
+	SV_SoundIndex("infantry/inflies1.wav");
 
-	sm_meat_index = gi.modelindex("models/objects/gibs/sm_meat/tris.md2");
-	gi.modelindex("models/objects/gibs/arm/tris.md2");
-	gi.modelindex("models/objects/gibs/bone/tris.md2");
-	gi.modelindex("models/objects/gibs/bone2/tris.md2");
-	gi.modelindex("models/objects/gibs/chest/tris.md2");
-	gi.modelindex("models/objects/gibs/skull/tris.md2");
-	gi.modelindex("models/objects/gibs/head2/tris.md2");
+	sm_meat_index = SV_ModelIndex("models/objects/gibs/sm_meat/tris.md2");
+	SV_ModelIndex("models/objects/gibs/arm/tris.md2");
+	SV_ModelIndex("models/objects/gibs/bone/tris.md2");
+	SV_ModelIndex("models/objects/gibs/bone2/tris.md2");
+	SV_ModelIndex("models/objects/gibs/chest/tris.md2");
+	SV_ModelIndex("models/objects/gibs/skull/tris.md2");
+	SV_ModelIndex("models/objects/gibs/head2/tris.md2");
 
 	/* Setup light animation tables. 'a'
 	   is total darkness, 'z' is doublebright. */
 
 	/* 0 normal */
-	gi.configstring(CS_LIGHTS + 0, "m");
+	GAME_Configstring(CS_LIGHTS + 0, "m");
 
 	/* 1 FLICKER (first variety) */
-	gi.configstring(CS_LIGHTS + 1, "mmnmmommommnonmmonqnmmo");
+	GAME_Configstring(CS_LIGHTS + 1, "mmnmmommommnonmmonqnmmo");
 
 	/* 2 SLOW STRONG PULSE */
-	gi.configstring(CS_LIGHTS + 2, "abcdefghijklmnopqrstuvwxyzyxwvutsrqponmlkjihgfedcba");
+	GAME_Configstring(CS_LIGHTS + 2, "abcdefghijklmnopqrstuvwxyzyxwvutsrqponmlkjihgfedcba");
 
 	/* 3 CANDLE (first variety) */
-	gi.configstring(CS_LIGHTS + 3, "mmmmmaaaaammmmmaaaaaabcdefgabcdefg");
+	GAME_Configstring(CS_LIGHTS + 3, "mmmmmaaaaammmmmaaaaaabcdefgabcdefg");
 
 	/* 4 FAST STROBE */
-	gi.configstring(CS_LIGHTS + 4, "mamamamamama");
+	GAME_Configstring(CS_LIGHTS + 4, "mamamamamama");
 
 	/* 5 GENTLE PULSE 1 */
-	gi.configstring(CS_LIGHTS + 5, "jklmnopqrstuvwxyzyxwvutsrqponmlkj");
+	GAME_Configstring(CS_LIGHTS + 5, "jklmnopqrstuvwxyzyxwvutsrqponmlkj");
 
 	/* 6 FLICKER (second variety) */
-	gi.configstring(CS_LIGHTS + 6, "nmonqnmomnmomomno");
+	GAME_Configstring(CS_LIGHTS + 6, "nmonqnmomnmomomno");
 
 	/* 7 CANDLE (second variety) */
-	gi.configstring(CS_LIGHTS + 7, "mmmaaaabcdefgmmmmaaaammmaamm");
+	GAME_Configstring(CS_LIGHTS + 7, "mmmaaaabcdefgmmmmaaaammmaamm");
 
 	/* 8 CANDLE (third variety) */
-	gi.configstring(CS_LIGHTS + 8, "mmmaaammmaaammmabcdefaaaammmmabcdefmmmaaaa");
+	GAME_Configstring(CS_LIGHTS + 8, "mmmaaammmaaammmabcdefaaaammmmabcdefmmmaaaa");
 
 	/* 9 SLOW STROBE (fourth variety) */
-	gi.configstring(CS_LIGHTS + 9, "aaaaaaaazzzzzzzz");
+	GAME_Configstring(CS_LIGHTS + 9, "aaaaaaaazzzzzzzz");
 
 	/* 10 FLUORESCENT FLICKER */
-	gi.configstring(CS_LIGHTS + 10, "mmamammmmammamamaaamammma");
+	GAME_Configstring(CS_LIGHTS + 10, "mmamammmmammamamaaamammma");
 
 	/* 11 SLOW PULSE NOT FADE TO BLACK */
-	gi.configstring(CS_LIGHTS + 11, "abcdefghijklmnopqrrqponmlkjihgfedcba");
+	GAME_Configstring(CS_LIGHTS + 11, "abcdefghijklmnopqrrqponmlkjihgfedcba");
 
 	/* styles 32-62 are assigned by the light program for switchable lights */
 
 	/* 63 testing */
-	gi.configstring(CS_LIGHTS + 63, "a");
+	GAME_Configstring(CS_LIGHTS + 63, "a");
 }

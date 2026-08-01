@@ -48,7 +48,7 @@ tank_sight(edict_t *self, edict_t *other)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -59,7 +59,7 @@ tank_footstep(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 }
 
 void
@@ -70,7 +70,7 @@ tank_thud(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_thud, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_thud, 1, ATTN_NORM, 0);
 }
 
 void
@@ -81,7 +81,7 @@ tank_windup(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_windup, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_windup, 1, ATTN_NORM, 0);
 }
 
 void
@@ -92,7 +92,7 @@ tank_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 static mframe_t tank_frames_stand[] = {
@@ -419,7 +419,7 @@ tank_pain(edict_t *self, edict_t *other /* other */,
 	}
 
 	self->pain_debounce_time = level.time + 3;
-	gi.sound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_pain, 1, ATTN_NORM, 0);
 
 	if (skill->value == SKILL_HARDPLUS)
 	{
@@ -481,7 +481,7 @@ TankBlaster(edict_t *self)
 void
 TankStrike(edict_t *self)
 {
-	gi.sound(self, CHAN_WEAPON, sound_strike, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_strike, 1, ATTN_NORM, 0);
 }
 
 void
@@ -968,7 +968,7 @@ tank_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t tank_frames_death1[] = {
@@ -1029,7 +1029,7 @@ tank_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex("misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex("misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		ThrowGib(self, "models/objects/gibs/sm_meat/tris.md2",
 				damage, GIB_ORGANIC);
@@ -1054,7 +1054,7 @@ tank_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_die, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -1082,28 +1082,28 @@ SP_monster_tank(edict_t *self)
 		return;
 	}
 
-	self->s.modelindex = gi.modelindex("models/monsters/tank/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/tank/tris.md2");
 	VectorSet(self->mins, -32, -32, -16);
 	VectorSet(self->maxs, 32, 32, 72);
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
 
-	sound_pain = gi.soundindex("tank/tnkpain2.wav");
-	sound_thud = gi.soundindex("tank/tnkdeth2.wav");
-	sound_idle = gi.soundindex("tank/tnkidle1.wav");
-	sound_die = gi.soundindex("tank/death.wav");
-	sound_step = gi.soundindex("tank/step.wav");
-	sound_windup = gi.soundindex("tank/tnkatck4.wav");
-	sound_strike = gi.soundindex("tank/tnkatck5.wav");
-	sound_sight = gi.soundindex("tank/sight1.wav");
+	sound_pain = SV_SoundIndex("tank/tnkpain2.wav");
+	sound_thud = SV_SoundIndex("tank/tnkdeth2.wav");
+	sound_idle = SV_SoundIndex("tank/tnkidle1.wav");
+	sound_die = SV_SoundIndex("tank/death.wav");
+	sound_step = SV_SoundIndex("tank/step.wav");
+	sound_windup = SV_SoundIndex("tank/tnkatck4.wav");
+	sound_strike = SV_SoundIndex("tank/tnkatck5.wav");
+	sound_sight = SV_SoundIndex("tank/sight1.wav");
 
-	gi.soundindex("tank/tnkatck1.wav");
-	gi.soundindex("tank/tnkatk2a.wav");
-	gi.soundindex("tank/tnkatk2b.wav");
-	gi.soundindex("tank/tnkatk2c.wav");
-	gi.soundindex("tank/tnkatk2d.wav");
-	gi.soundindex("tank/tnkatk2e.wav");
-	gi.soundindex("tank/tnkatck3.wav");
+	SV_SoundIndex("tank/tnkatck1.wav");
+	SV_SoundIndex("tank/tnkatk2a.wav");
+	SV_SoundIndex("tank/tnkatk2b.wav");
+	SV_SoundIndex("tank/tnkatk2c.wav");
+	SV_SoundIndex("tank/tnkatk2d.wav");
+	SV_SoundIndex("tank/tnkatk2e.wav");
+	SV_SoundIndex("tank/tnkatck3.wav");
 
 	if (strcmp(self->classname, "monster_tank_commander") == 0)
 	{
@@ -1129,7 +1129,7 @@ SP_monster_tank(edict_t *self)
 	MI(self)->sight = tank_sight;
 	MI(self)->idle = tank_idle;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &tank_move_stand;
 	MI(self)->scale = MODEL_SCALE;

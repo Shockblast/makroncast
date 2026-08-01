@@ -135,8 +135,8 @@ turret_breach_fire(edict_t *self)
 	damage = 100 + random() * 50;
 	speed = 550 + 50 * skill->value;
 	fire_rocket(self->teammaster->owner, start, f, damage, speed, 150, damage);
-	gi.positioned_sound(start, self, CHAN_WEAPON,
-			gi.soundindex("weapons/rocklf1a.wav"), 1, ATTN_NORM, 0);
+	SV_StartSound(start, self, CHAN_WEAPON,
+			SV_SoundIndex("weapons/rocklf1a.wav"), 1, ATTN_NORM, 0);
 }
 
 void
@@ -313,7 +313,7 @@ turret_breach_finish_init(edict_t *self)
 	/* get and save info for muzzle location */
 	if (!self->target)
 	{
-		gi.dprintf("%s at %s needs a target\n", self->classname,
+		Com_Printf("%s at %s needs a target\n", self->classname,
 				vtos(self->s.origin));
 	}
 	else
@@ -339,7 +339,7 @@ SP_turret_breach(edict_t *self)
 
 	self->solid = SOLID_BSP;
 	self->movetype = MOVETYPE_PUSH;
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 
 	if (!self->speed)
 	{
@@ -378,7 +378,7 @@ SP_turret_breach(edict_t *self)
 
 	self->think = turret_breach_finish_init;
 	self->nextthink = level.time + FRAMETIME;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /*
@@ -397,9 +397,9 @@ SP_turret_base(edict_t *self)
 
 	self->solid = SOLID_BSP;
 	self->movetype = MOVETYPE_PUSH;
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 	self->blocked = turret_blocked;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /*
@@ -567,7 +567,7 @@ SP_turret_driver(edict_t *self)
 
 	self->movetype = MOVETYPE_PUSH;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/infantry/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/infantry/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 
@@ -597,7 +597,7 @@ SP_turret_driver(edict_t *self)
 
 		if (!self->item)
 		{
-			gi.dprintf("%s at %s has bad item: %s\n", self->classname,
+			Com_Printf("%s at %s has bad item: %s\n", self->classname,
 					vtos(self->s.origin), st.item);
 		}
 	}
@@ -605,5 +605,5 @@ SP_turret_driver(edict_t *self)
 	self->think = turret_driver_link;
 	self->nextthink = level.time + FRAMETIME;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }

@@ -492,7 +492,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 
 		if (message)
 		{
-			gi.bprintf(PRINT_MEDIUM, "%s %s.\n",
+			SV_BroadcastPrintf(PRINT_MEDIUM, "%s %s.\n",
 					self->client->pers.netname,
 					message);
 
@@ -583,7 +583,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 
 			if (message)
 			{
-				gi.bprintf(PRINT_MEDIUM, "%s %s %s%s\n",
+				SV_BroadcastPrintf(PRINT_MEDIUM, "%s %s %s%s\n",
 						self->client->pers.netname,
 						message, attacker->client->pers.netname,
 						message2);
@@ -605,7 +605,7 @@ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
 		}
 	}
 
-	gi.bprintf(PRINT_MEDIUM, "%s died.\n", self->client->pers.netname);
+	SV_BroadcastPrintf(PRINT_MEDIUM, "%s died.\n", self->client->pers.netname);
 
 	if (deathmatch->value)
 	{
@@ -797,7 +797,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	if (self->health < -40)
 	{
 		/* gib (sound is played at end of server frame) */
-		self->sounds = gi.soundindex("misc/udeath.wav");
+		self->sounds = SV_SoundIndex("misc/udeath.wav");
 
 		for (n = 0; n < 4; n++)
 		{
@@ -848,7 +848,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 			/* sound is played at end of server frame */
 			if (!self->sounds)
 			{
-				self->sounds = gi.soundindex(va("*death%i.wav",
+				self->sounds = SV_SoundIndex(va("*death%i.wav",
 								(randk() % 4) + 1));
 			}
 		}
@@ -856,7 +856,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 
 	self->deadflag = DEAD_DEAD;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ======================================================================= */
@@ -1243,7 +1243,7 @@ SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles)
 
 			if (!spot)
 			{
-				gi.error("Couldn't find spawn point %s\n", game.spawnpoint);
+				GAME_Error("Couldn't find spawn point %s\n", game.spawnpoint);
 				return;
 			}
 		}
@@ -1333,7 +1333,7 @@ body_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (self->health < -40)
 	{
-		gi.sound(self, CHAN_BODY, gi.soundindex(
+		GAME_StartSound(self, CHAN_BODY, SV_SoundIndex(
 						"misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 4; n++)
@@ -1362,8 +1362,8 @@ CopyToBodyQue(edict_t *ent)
 	body = &g_edicts[(int)maxclients->value + level.body_que + 1];
 	level.body_que = (level.body_que + 1) % BODY_QUEUE_SIZE;
 
-	gi.unlinkentity(ent);
-	gi.unlinkentity(body);
+	SV_UnlinkEdict(ent);
+	SV_UnlinkEdict(body);
 	body->s = ent->s;
 	body->s.number = body - g_edicts;
 
@@ -1381,7 +1381,7 @@ CopyToBodyQue(edict_t *ent)
 	body->die = body_die;
 	body->takedamage = DAMAGE_YES;
 
-	gi.linkentity(body);
+	SV_LinkEdict(body);
 }
 
 void
@@ -1416,7 +1416,7 @@ respawn(edict_t *self)
 	}
 
 	/* restart the entire server */
-	gi.AddCommandString("menu_loadgame\n");
+	Cbuf_AddText("menu_loadgame\n");
 }
 
 /*
@@ -1444,11 +1444,11 @@ spectator_respawn(edict_t *ent)
 			strcmp(spectator_password->string, "none") &&
 			strcmp(spectator_password->string, value))
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Spectator password incorrect.\n");
+			GAME_cprintf(ent, PRINT_HIGH, "Spectator password incorrect.\n");
 			ent->client->pers.spectator = false;
-			gi.WriteByte(svc_stufftext);
-			gi.WriteString("spectator 0\n");
-			gi.unicast(ent, true);
+			GAME_WriteByte(svc_stufftext);
+			GAME_WriteString("spectator 0\n");
+			GAME_Unicast(ent, true);
 			return;
 		}
 
@@ -1463,13 +1463,13 @@ spectator_respawn(edict_t *ent)
 
 		if (numspec >= maxspectators->value)
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Server spectator limit is full.");
+			GAME_cprintf(ent, PRINT_HIGH, "Server spectator limit is full.");
 			ent->client->pers.spectator = false;
 
 			/* reset his spectator var */
-			gi.WriteByte(svc_stufftext);
-			gi.WriteString("spectator 0\n");
-			gi.unicast(ent, true);
+			GAME_WriteByte(svc_stufftext);
+			GAME_WriteString("spectator 0\n");
+			GAME_Unicast(ent, true);
 			return;
 		}
 	}
@@ -1482,11 +1482,11 @@ spectator_respawn(edict_t *ent)
 		if (*password->string && strcmp(password->string, "none") &&
 			strcmp(password->string, value))
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Password incorrect.\n");
+			GAME_cprintf(ent, PRINT_HIGH, "Password incorrect.\n");
 			ent->client->pers.spectator = true;
-			gi.WriteByte(svc_stufftext);
-			gi.WriteString("spectator 1\n");
-			gi.unicast(ent, true);
+			GAME_WriteByte(svc_stufftext);
+			GAME_WriteString("spectator 1\n");
+			GAME_Unicast(ent, true);
 			return;
 		}
 	}
@@ -1501,10 +1501,10 @@ spectator_respawn(edict_t *ent)
 	if (!ent->client->pers.spectator)
 	{
 		/* send effect */
-		gi.WriteByte(svc_muzzleflash);
-		gi.WriteShort(ent - g_edicts);
-		gi.WriteByte(MZ_LOGIN);
-		gi.multicast(ent->s.origin, MULTICAST_PVS);
+		GAME_WriteByte(svc_muzzleflash);
+		GAME_WriteShort(ent - g_edicts);
+		GAME_WriteByte(MZ_LOGIN);
+		SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 		/* hold in place briefly */
 		ent->client->ps.pmove.pm_flags = PMF_TIME_TELEPORT;
@@ -1515,12 +1515,12 @@ spectator_respawn(edict_t *ent)
 
 	if (ent->client->pers.spectator)
 	{
-		gi.bprintf(PRINT_HIGH, "%s has moved to the sidelines\n",
+		SV_BroadcastPrintf(PRINT_HIGH, "%s has moved to the sidelines\n",
 				ent->client->pers.netname);
 	}
 	else
 	{
-		gi.bprintf(PRINT_HIGH, "%s joined the game\n",
+		SV_BroadcastPrintf(PRINT_HIGH, "%s joined the game\n",
 				ent->client->pers.netname);
 	}
 }
@@ -1653,7 +1653,7 @@ PutClientInServer(edict_t *ent)
 		}
 	}
 
-	client->ps.gunindex = gi.modelindex(client->pers.weapon->view_model);
+	client->ps.gunindex = SV_ModelIndex(client->pers.weapon->view_model);
 
 	/* clear entity state values */
 	ent->s.effects = 0;
@@ -1693,7 +1693,7 @@ PutClientInServer(edict_t *ent)
 		ent->solid = SOLID_NOT;
 		ent->svflags |= SVF_NOCLIENT;
 		ent->client->ps.gunindex = 0;
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 		return;
 	}
 	else
@@ -1706,7 +1706,7 @@ PutClientInServer(edict_t *ent)
 		/* could't spawn in? */
 	}
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	/* force the current weapon up */
 	client->newweapon = client->pers.weapon;
@@ -1740,13 +1740,13 @@ ClientBeginDeathmatch(edict_t *ent)
 	else
 	{
 		/* send effect */
-		gi.WriteByte(svc_muzzleflash);
-		gi.WriteShort(ent - g_edicts);
-		gi.WriteByte(MZ_LOGIN);
-		gi.multicast(ent->s.origin, MULTICAST_PVS);
+		GAME_WriteByte(svc_muzzleflash);
+		GAME_WriteShort(ent - g_edicts);
+		GAME_WriteByte(MZ_LOGIN);
+		SV_Multicast(ent->s.origin, MULTICAST_PVS);
 	}
 
-	gi.bprintf(PRINT_HIGH, "%s entered the game\n", ent->client->pers.netname);
+	SV_BroadcastPrintf(PRINT_HIGH, "%s entered the game\n", ent->client->pers.netname);
 
 	/* make sure all view stuff is valid */
 	ClientEndServerFrame(ent);
@@ -1808,12 +1808,12 @@ ClientBegin(edict_t *ent)
 		/* send effect if in a multiplayer game */
 		if (game.maxclients > 1)
 		{
-			gi.WriteByte(svc_muzzleflash);
-			gi.WriteShort(ent - g_edicts);
-			gi.WriteByte(MZ_LOGIN);
-			gi.multicast(ent->s.origin, MULTICAST_PVS);
+			GAME_WriteByte(svc_muzzleflash);
+			GAME_WriteShort(ent - g_edicts);
+			GAME_WriteByte(MZ_LOGIN);
+			SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
-			gi.bprintf(PRINT_HIGH, "%s entered the game\n",
+			SV_BroadcastPrintf(PRINT_HIGH, "%s entered the game\n",
 					ent->client->pers.netname);
 		}
 	}
@@ -1867,7 +1867,7 @@ ClientUserinfoChanged(edict_t *ent, char *userinfo)
 	playernum = ent - g_edicts - 1;
 
 	/* combine name and skin into a configstring */
-	gi.configstring(CS_PLAYERSKINS + playernum,
+	GAME_Configstring(CS_PLAYERSKINS + playernum,
 			va("%s\\%s", ent->client->pers.netname, s));
 
 	/* fov */
@@ -1993,7 +1993,7 @@ ClientConnect(edict_t *ent, char *userinfo)
 
 	if (game.maxclients > 1)
 	{
-		gi.dprintf("%s connected\n", ent->client->pers.netname);
+		Com_Printf("%s connected\n", ent->client->pers.netname);
 	}
 
 	ent->svflags = 0; /* make sure we start with known default */
@@ -2020,15 +2020,15 @@ ClientDisconnect(edict_t *ent)
 		return;
 	}
 
-	gi.bprintf(PRINT_HIGH, "%s disconnected\n", ent->client->pers.netname);
+	SV_BroadcastPrintf(PRINT_HIGH, "%s disconnected\n", ent->client->pers.netname);
 
 	/* send effect */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_LOGOUT);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_LOGOUT);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
-	gi.unlinkentity(ent);
+	SV_UnlinkEdict(ent);
 	ent->s.modelindex = 0;
 	ent->solid = SOLID_NOT;
 	ent->inuse = false;
@@ -2036,7 +2036,7 @@ ClientDisconnect(edict_t *ent)
 	ent->client->pers.connected = false;
 
 	playernum = ent - g_edicts - 1;
-	gi.configstring(CS_PLAYERSKINS + playernum, "");
+	GAME_Configstring(CS_PLAYERSKINS + playernum, "");
 }
 
 /* ============================================================== */
@@ -2052,11 +2052,11 @@ PM_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 {
 	if (pm_passent->health > 0)
 	{
-		return gi.trace(start, mins, maxs, end, pm_passent, MASK_PLAYERSOLID);
+		return SV_Trace(start, mins, maxs, end, pm_passent, MASK_PLAYERSOLID);
 	}
 	else
 	{
-		return gi.trace(start, mins, maxs, end, pm_passent, MASK_DEADSOLID);
+		return SV_Trace(start, mins, maxs, end, pm_passent, MASK_DEADSOLID);
 	}
 }
 
@@ -2092,7 +2092,7 @@ PrintPmove(pmove_t *pm)
 
 	c1 = CheckBlock(&pm->s, sizeof(pm->s));
 	c2 = CheckBlock(&pm->cmd, sizeof(pm->cmd));
-	gi.dprintf("sv %3i:%i %i\n", pm->cmd.impulse, c1, c2);
+	Com_Printf("sv %3i:%i %i\n", pm->cmd.impulse, c1, c2);
 }
 
 /*
@@ -2178,10 +2178,10 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		pm.cmd = *ucmd;
 
 		pm.trace = PM_trace; /* adds default parms */
-		pm.pointcontents = gi.pointcontents;
+		pm.pointcontents = SV_PointContents;
 
 		/* perform a pmove */
-		gi.Pmove(&pm);
+		Pmove(&pm);
 
 		/* save results of pmove */
 		client->ps.pmove = pm.s;
@@ -2203,7 +2203,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		if (ent->groundentity && !pm.groundentity && (pm.cmd.upmove >= 10) &&
 			(pm.waterlevel == 0))
 		{
-			gi.sound(ent, CHAN_VOICE, gi.soundindex(
+			GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 							"*jump1.wav"), 1, ATTN_NORM, 0);
 			PlayerNoise(ent, ent->s.origin, PNOISE_SELF);
 		}
@@ -2230,7 +2230,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 			VectorCopy(pm.viewangles, client->ps.viewangles);
 		}
 
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 
 		if (ent->movetype != MOVETYPE_NOCLIP)
 		{

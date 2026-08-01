@@ -686,13 +686,13 @@ SV_KillServer_f(void)
 static void
 SV_ServerCommand_f(void)
 {
-	if (!ge)
+	if (!SV_GameIsLoaded())
 	{
 		Com_Printf("No game loaded.\n");
 		return;
 	}
 
-	ge->ServerCommand();
+	ServerCommand();
 }
 
 static void

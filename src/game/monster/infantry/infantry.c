@@ -54,17 +54,17 @@ infantry_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0)
 	{
-		sound_step = gi.soundindex("infantry/step1.wav");
-		sound_step2 = gi.soundindex("infantry/step2.wav");
+		sound_step = SV_SoundIndex("infantry/step1.wav");
+		sound_step2 = SV_SoundIndex("infantry/step2.wav");
 	}
 
 	if (randk() % 2 == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -182,7 +182,7 @@ infantry_fidget(edict_t *self)
 	}
 
 	MI(self)->currentmove = &infantry_move_fidget;
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -193,7 +193,7 @@ infantry_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 static mframe_t infantry_frames_walk[] = {
@@ -333,12 +333,12 @@ infantry_pain(edict_t *self, edict_t *other /* unused */,
 	if (randk() % 2 == 0)
 	{
 		MI(self)->currentmove = &infantry_move_pain1;
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
 		MI(self)->currentmove = &infantry_move_pain2;
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -415,7 +415,7 @@ infantry_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -430,7 +430,7 @@ infantry_dead(edict_t *self)
 	VectorSet(self->maxs, 16, 16, -8);
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	M_FlyCheck(self);
 }
@@ -538,7 +538,7 @@ infantry_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -573,17 +573,17 @@ infantry_die(edict_t *self, edict_t *inflictor /* unused */,
 	if (n == 0)
 	{
 		MI(self)->currentmove = &infantry_move_death1;
-		gi.sound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
 	}
 	else if (n == 1)
 	{
 		MI(self)->currentmove = &infantry_move_death2;
-		gi.sound(self, CHAN_VOICE, sound_die1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_die1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
 		MI(self)->currentmove = &infantry_move_death3;
-		gi.sound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_die2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -604,7 +604,7 @@ infantry_duck_down(edict_t *self)
 	self->maxs[2] -= 32;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->pausetime = level.time + 1;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -636,7 +636,7 @@ infantry_duck_up(edict_t *self)
 	MI(self)->aiflags &= ~AI_DUCKED;
 	self->maxs[2] += 32;
 	self->takedamage = DAMAGE_AIM;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t infantry_frames_duck[] = {
@@ -687,7 +687,7 @@ infantry_cock_gun(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_weapon_cock, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_weapon_cock, 1, ATTN_NORM, 0);
 	n = (randk() & 15) + 3 + 7;
 	MI(self)->pausetime = level.time + n * FRAMETIME;
 }
@@ -746,7 +746,7 @@ infantry_swing(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_punch_swing, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_punch_swing, 1, ATTN_NORM, 0);
 }
 
 void
@@ -763,7 +763,7 @@ infantry_smack(edict_t *self)
 
 	if (fire_hit(self, aim, (5 + (randk() % 5)), 50))
 	{
-		gi.sound(self, CHAN_WEAPON, sound_punch_hit, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_WEAPON, sound_punch_hit, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -828,23 +828,23 @@ SP_monster_infantry(edict_t *self)
 	sound_step = 0;
 	sound_step2 = 0;
 
-	sound_pain1 = gi.soundindex("infantry/infpain1.wav");
-	sound_pain2 = gi.soundindex("infantry/infpain2.wav");
-	sound_die1 = gi.soundindex("infantry/infdeth1.wav");
-	sound_die2 = gi.soundindex("infantry/infdeth2.wav");
+	sound_pain1 = SV_SoundIndex("infantry/infpain1.wav");
+	sound_pain2 = SV_SoundIndex("infantry/infpain2.wav");
+	sound_die1 = SV_SoundIndex("infantry/infdeth1.wav");
+	sound_die2 = SV_SoundIndex("infantry/infdeth2.wav");
 
-	sound_gunshot = gi.soundindex("infantry/infatck1.wav");
-	sound_weapon_cock = gi.soundindex("infantry/infatck3.wav");
-	sound_punch_swing = gi.soundindex("infantry/infatck2.wav");
-	sound_punch_hit = gi.soundindex("infantry/melee2.wav");
+	sound_gunshot = SV_SoundIndex("infantry/infatck1.wav");
+	sound_weapon_cock = SV_SoundIndex("infantry/infatck3.wav");
+	sound_punch_swing = SV_SoundIndex("infantry/infatck2.wav");
+	sound_punch_hit = SV_SoundIndex("infantry/melee2.wav");
 
-	sound_sight = gi.soundindex("infantry/infsght1.wav");
-	sound_search = gi.soundindex("infantry/infsrch1.wav");
-	sound_idle = gi.soundindex("infantry/infidle1.wav");
+	sound_sight = SV_SoundIndex("infantry/infsght1.wav");
+	sound_search = SV_SoundIndex("infantry/infsrch1.wav");
+	sound_idle = SV_SoundIndex("infantry/infidle1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/infantry/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/infantry/tris.md2");
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
 
@@ -865,7 +865,7 @@ SP_monster_infantry(edict_t *self)
 	MI(self)->idle = infantry_fidget;
 	MI(self)->search = infantry_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &infantry_move_stand;
 	MI(self)->scale = MODEL_SCALE;

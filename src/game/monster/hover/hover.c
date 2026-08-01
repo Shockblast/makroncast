@@ -43,7 +43,7 @@ hover_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -52,11 +52,11 @@ hover_search(edict_t *self)
 {
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
 	}
 }
 
@@ -669,18 +669,18 @@ hover_pain(edict_t *self, edict_t *other /* unused */,
 	{
 		if (random() < 0.5)
 		{
-			gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+			GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 			MI(self)->currentmove = &hover_move_pain3;
 		}
 		else
 		{
-			gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+			GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 			MI(self)->currentmove = &hover_move_pain2;
 		}
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &hover_move_pain1;
 	}
 }
@@ -716,7 +716,7 @@ hover_dead(edict_t *self)
 	self->think = hover_deadthink;
 	self->nextthink = level.time + FRAMETIME;
 	self->timestamp = level.time + 15;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -734,7 +734,7 @@ hover_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex(
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex(
 						"misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
@@ -769,11 +769,11 @@ hover_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* regular death */
 	if (random() < 0.5)
 	{
-		gi.sound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_death2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_death2, 1, ATTN_NORM, 0);
 	}
 
 	self->deadflag = DEAD_DEAD;
@@ -800,21 +800,21 @@ SP_monster_hover(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("hover/hovpain1.wav");
-	sound_pain2 = gi.soundindex("hover/hovpain2.wav");
-	sound_death1 = gi.soundindex("hover/hovdeth1.wav");
-	sound_death2 = gi.soundindex("hover/hovdeth2.wav");
-	sound_sight = gi.soundindex("hover/hovsght1.wav");
-	sound_search1 = gi.soundindex("hover/hovsrch1.wav");
-	sound_search2 = gi.soundindex("hover/hovsrch2.wav");
+	sound_pain1 = SV_SoundIndex("hover/hovpain1.wav");
+	sound_pain2 = SV_SoundIndex("hover/hovpain2.wav");
+	sound_death1 = SV_SoundIndex("hover/hovdeth1.wav");
+	sound_death2 = SV_SoundIndex("hover/hovdeth2.wav");
+	sound_sight = SV_SoundIndex("hover/hovsght1.wav");
+	sound_search1 = SV_SoundIndex("hover/hovsrch1.wav");
+	sound_search2 = SV_SoundIndex("hover/hovsrch2.wav");
 
-	gi.soundindex("hover/hovatck1.wav");
+	SV_SoundIndex("hover/hovatck1.wav");
 
-	self->s.sound = gi.soundindex("hover/hovidle1.wav");
+	self->s.sound = SV_SoundIndex("hover/hovidle1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/hover/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/hover/tris.md2");
 	VectorSet(self->mins, -24, -24, -24);
 	VectorSet(self->maxs, 24, 24, 32);
 
@@ -832,7 +832,7 @@ SP_monster_hover(edict_t *self)
 	MI(self)->sight = hover_sight;
 	MI(self)->search = hover_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &hover_move_stand;
 	MI(self)->scale = MODEL_SCALE;

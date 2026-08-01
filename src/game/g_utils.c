@@ -66,7 +66,7 @@ G_Find(edict_t *from, int fieldofs, const char *match)
 		from++;
 	}
 
-	for ( ; from < &g_edicts[globals.num_edicts]; from++)
+	for ( ; from < &g_edicts[num_edicts]; from++)
 	{
 		if (!from->inuse)
 		{
@@ -108,7 +108,7 @@ findradius(edict_t *from, const vec3_t org, float rad)
 		from++;
 	}
 
-	for ( ; from < &g_edicts[globals.num_edicts]; from++)
+	for ( ; from < &g_edicts[num_edicts]; from++)
 	{
 		if (!from->inuse)
 		{
@@ -156,7 +156,7 @@ G_PickTarget(char *targetname)
 
 	if (!targetname)
 	{
-		gi.dprintf("G_PickTarget called with NULL targetname\n");
+		Com_Printf("G_PickTarget called with NULL targetname\n");
 		return NULL;
 	}
 
@@ -179,7 +179,7 @@ G_PickTarget(char *targetname)
 
 	if (!num_choices)
 	{
-		gi.dprintf("G_PickTarget: target %s not found\n", targetname);
+		Com_Printf("G_PickTarget: target %s not found\n", targetname);
 		return NULL;
 	}
 
@@ -233,7 +233,7 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 
 		if (!activator)
 		{
-			gi.dprintf("Think_Delay with no activator\n");
+			Com_Printf("Think_Delay with no activator\n");
 		}
 
 		t->message = ent->message;
@@ -245,15 +245,15 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 	/* print the message */
 	if (activator && (ent->message) && !(activator->svflags & SVF_MONSTER))
 	{
-		gi.centerprintf(activator, "%s", ent->message);
+		GAME_Centerprintf(activator, "%s", ent->message);
 
 		if (ent->noise_index)
 		{
-			gi.sound(activator, CHAN_AUTO, ent->noise_index, 1, ATTN_NORM, 0);
+			GAME_StartSound(activator, CHAN_AUTO, ent->noise_index, 1, ATTN_NORM, 0);
 		}
 		else
 		{
-			gi.sound(activator, CHAN_AUTO, gi.soundindex(
+			GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex(
 							"misc/talk1.wav"), 1, ATTN_NORM, 0);
 		}
 	}
@@ -278,7 +278,7 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 
 				if (level.found_goals >= level.total_goals)
 				{
-					gi.configstring (CS_CDTRACK, "0");
+					GAME_Configstring (CS_CDTRACK, "0");
 				}
 			}
 
@@ -286,7 +286,7 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 
 			if (!ent->inuse)
 			{
-				gi.dprintf("entity was removed while using killtargets\n");
+				Com_Printf("entity was removed while using killtargets\n");
 				return;
 			}
 		}
@@ -309,7 +309,7 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 
 			if (t == ent)
 			{
-				gi.dprintf("WARNING: %s used itself.\n", t->classname);
+				Com_Printf("WARNING: %s used itself.\n", t->classname);
 			}
 			else
 			{
@@ -321,7 +321,7 @@ G_UseTargets(edict_t *ent, edict_t *activator)
 
 			if (!ent->inuse)
 			{
-				gi.dprintf("entity was removed while using targets\n");
+				Com_Printf("entity was removed while using targets\n");
 				return;
 			}
 		}
@@ -490,7 +490,7 @@ G_CopyString(const char *in)
 		return NULL;
 	}
 
-	out = gi.TagMalloc(strlen(in) + 1, TAG_LEVEL);
+	out = GAME_TagMalloc(strlen(in) + 1, TAG_LEVEL);
 	strcpy(out, in);
 	return out;
 }
@@ -534,14 +534,14 @@ G_ResetFreeLists(void)
 void
 G_AllocMonsterinfo(edict_t *ent)
 {
-	ent->ai_data = gi.TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
+	ent->ai_data = GAME_TagMalloc(sizeof(monsterinfo_t), TAG_LEVEL);
 	memset(ent->ai_data, 0, sizeof(monsterinfo_t));
 }
 
 void
 G_AllocMoveinfo(edict_t *ent)
 {
-	ent->move_data = gi.TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
+	ent->move_data = GAME_TagMalloc(sizeof(moveinfo_t), TAG_LEVEL);
 	memset(ent->move_data, 0, sizeof(moveinfo_t));
 }
 
@@ -611,12 +611,12 @@ G_SpawnOptional(void)
 		return e;
 	}
 
-	if (globals.num_edicts >= game.maxentities)
+	if (num_edicts >= game.maxentities)
 	{
 		return G_FindFreeEdict(POLICY_DESPERATE);
 	}
 
-	e = &g_edicts[globals.num_edicts++];
+	e = &g_edicts[num_edicts++];
 	G_InitEdict(e);
 
 	return e;
@@ -629,7 +629,7 @@ G_Spawn(void)
 
 	if (!e)
 	{
-		gi.error("%s: no free edicts", __func__);
+		GAME_Error("%s: no free edicts", __func__);
 	}
 
 	return e;
@@ -646,7 +646,7 @@ G_FreeEdict(edict_t *ed)
 		return;
 	}
 
-	gi.unlinkentity(ed); /* unlink from world */
+	SV_UnlinkEdict(ed); /* unlink from world */
 
 	if (deathmatch->value || coop->value)
 	{
@@ -665,13 +665,13 @@ G_FreeEdict(edict_t *ed)
 
 	if (ed->ai_data)
 	{
-		gi.TagFree(ed->ai_data);
+		Z_Free(ed->ai_data);
 		ed->ai_data = NULL;
 	}
 
 	if (ed->move_data)
 	{
-		gi.TagFree(ed->move_data);
+		Z_Free(ed->move_data);
 		ed->move_data = NULL;
 	}
 
@@ -702,7 +702,7 @@ G_TouchTriggers(edict_t *ent)
 		return;
 	}
 
-	num = gi.BoxEdicts(ent->absmin, ent->absmax, touch,
+	num = SV_AreaEdicts(ent->absmin, ent->absmax, touch,
 			MAX_EDICTS, AREA_TRIGGERS);
 
 	/* be careful, it is possible to have an entity in this
@@ -742,7 +742,7 @@ G_TouchSolids(edict_t *ent)
 		return;
 	}
 
-	num = gi.BoxEdicts(ent->absmin, ent->absmax, touch,
+	num = SV_AreaEdicts(ent->absmin, ent->absmax, touch,
 			MAX_EDICTS, AREA_SOLID);
 
 	/* be careful, it is possible to have an entity in this
@@ -785,7 +785,7 @@ KillBox(edict_t *ent)
 
 	while (1)
 	{
-		tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, ent->s.origin,
+		tr = SV_Trace(ent->s.origin, ent->mins, ent->maxs, ent->s.origin,
 				NULL, MASK_PLAYERSOLID);
 
 		if (!tr.ent)

@@ -54,7 +54,7 @@ check_dodge(edict_t *self, vec3_t start, vec3_t dir, int speed)
 	}
 
 	VectorMA(start, 8192, dir, end);
-	tr = gi.trace(start, NULL, NULL, end, self, MASK_SHOT);
+	tr = SV_Trace(start, NULL, NULL, end, self, MASK_SHOT);
 
 	if ((tr.ent) && (tr.ent->svflags & SVF_MONSTER) && (tr.ent->health > 0) &&
 		(MI(tr.ent)->dodge) && infront(tr.ent, self))
@@ -120,7 +120,7 @@ fire_hit(edict_t *self, vec3_t aim, int damage, int kick)
 
 	VectorMA(self->s.origin, range, dir, point);
 
-	tr = gi.trace(self->s.origin, NULL, NULL, point, self, MASK_SHOT);
+	tr = SV_Trace(self->s.origin, NULL, NULL, point, self, MASK_SHOT);
 
 	if (tr.fraction < 1)
 	{
@@ -189,7 +189,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		return;
 	}
 
-	tr = gi.trace(self->s.origin, NULL, NULL, start, self, MASK_SHOT);
+	tr = SV_Trace(self->s.origin, NULL, NULL, start, self, MASK_SHOT);
 
 	if (!(tr.fraction < 1.0))
 	{
@@ -202,14 +202,14 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		VectorMA(end, r, right, end);
 		VectorMA(end, u, up, end);
 
-		if (gi.pointcontents(start) & MASK_WATER)
+		if (SV_PointContents(start) & MASK_WATER)
 		{
 			water = true;
 			VectorCopy(start, water_start);
 			content_mask &= ~MASK_WATER;
 		}
 
-		tr = gi.trace(start, NULL, NULL, end, self, content_mask);
+		tr = SV_Trace(start, NULL, NULL, end, self, content_mask);
 
 		/* see if we hit water */
 		if (tr.contents & MASK_WATER)
@@ -247,13 +247,13 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 
 				if (color != SPLASH_UNKNOWN)
 				{
-					gi.WriteByte(svc_temp_entity);
-					gi.WriteByte(TE_SPLASH);
-					gi.WriteByte(8);
-					gi.WritePosition(tr.endpos);
-					gi.WriteDir(tr.plane.normal);
-					gi.WriteByte(color);
-					gi.multicast(tr.endpos, MULTICAST_PVS);
+					GAME_WriteByte(svc_temp_entity);
+					GAME_WriteByte(TE_SPLASH);
+					GAME_WriteByte(8);
+					GAME_WritePos(tr.endpos);
+					GAME_WriteDir(tr.plane.normal);
+					GAME_WriteByte(color);
+					SV_Multicast(tr.endpos, MULTICAST_PVS);
 				}
 
 				/* change bullet's course when it enters water */
@@ -268,7 +268,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 			}
 
 			/* re-trace ignoring water this time */
-			tr = gi.trace(water_start, NULL, NULL, end, self, MASK_SHOT);
+			tr = SV_Trace(water_start, NULL, NULL, end, self, MASK_SHOT);
 		}
 	}
 
@@ -286,11 +286,11 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 			{
 				if (tr.surface && strncmp(tr.surface->name, "sky", 3) != 0)
 				{
-					gi.WriteByte(svc_temp_entity);
-					gi.WriteByte(te_impact);
-					gi.WritePosition(tr.endpos);
-					gi.WriteDir(tr.plane.normal);
-					gi.multicast(tr.endpos, MULTICAST_PVS);
+					GAME_WriteByte(svc_temp_entity);
+					GAME_WriteByte(te_impact);
+					GAME_WritePos(tr.endpos);
+					GAME_WriteDir(tr.plane.normal);
+					SV_Multicast(tr.endpos, MULTICAST_PVS);
 
 					if (self->client)
 					{
@@ -311,23 +311,23 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		VectorNormalize(dir);
 		VectorMA(tr.endpos, -2, dir, pos);
 
-		if (gi.pointcontents(pos) & MASK_WATER)
+		if (SV_PointContents(pos) & MASK_WATER)
 		{
 			VectorCopy(pos, tr.endpos);
 		}
 		else
 		{
-			tr = gi.trace(pos, NULL, NULL, water_start, tr.ent, MASK_WATER);
+			tr = SV_Trace(pos, NULL, NULL, water_start, tr.ent, MASK_WATER);
 		}
 
 		VectorAdd(water_start, tr.endpos, pos);
 		VectorScale(pos, 0.5, pos);
 
-		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_BUBBLETRAIL);
-		gi.WritePosition(water_start);
-		gi.WritePosition(tr.endpos);
-		gi.multicast(pos, MULTICAST_PVS);
+		GAME_WriteByte(svc_temp_entity);
+		GAME_WriteByte(TE_BUBBLETRAIL);
+		GAME_WritePos(water_start);
+		GAME_WritePos(tr.endpos);
+		SV_Multicast(pos, MULTICAST_PVS);
 	}
 }
 
@@ -425,20 +425,20 @@ blaster_touch(edict_t *self, edict_t *other, const cplane_t *plane, const csurfa
 	}
 	else
 	{
-		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_BLASTER);
-		gi.WritePosition(self->s.origin);
+		GAME_WriteByte(svc_temp_entity);
+		GAME_WriteByte(TE_BLASTER);
+		GAME_WritePos(self->s.origin);
 
 		if (!plane)
 		{
-			gi.WriteDir(vec3_origin);
+			GAME_WriteDir(vec3_origin);
 		}
 		else
 		{
-			gi.WriteDir(plane->normal);
+			GAME_WriteDir(plane->normal);
 		}
 
-		gi.multicast(self->s.origin, MULTICAST_PVS);
+		SV_Multicast(self->s.origin, MULTICAST_PVS);
 	}
 
 	G_FreeEdict(self);
@@ -477,8 +477,8 @@ fire_blaster(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	bolt->s.renderfx |= RF_NOSHADOW;
 	VectorClear(bolt->mins);
 	VectorClear(bolt->maxs);
-	bolt->s.modelindex = gi.modelindex("models/objects/laser/tris.md2");
-	bolt->s.sound = gi.soundindex("misc/lasfly.wav");
+	bolt->s.modelindex = SV_ModelIndex("models/objects/laser/tris.md2");
+	bolt->s.sound = SV_SoundIndex("misc/lasfly.wav");
 	bolt->owner = self;
 	bolt->touch = blaster_touch;
 	bolt->nextthink = level.time + 2;
@@ -491,14 +491,14 @@ fire_blaster(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		bolt->spawnflags = 1;
 	}
 
-	gi.linkentity(bolt);
+	SV_LinkEdict(bolt);
 
 	if (self->client)
 	{
 		check_dodge(self, bolt->s.origin, dir, speed);
 	}
 
-	tr = gi.trace(self->s.origin, NULL, NULL, bolt->s.origin, bolt, MASK_SHOT);
+	tr = SV_Trace(self->s.origin, NULL, NULL, bolt->s.origin, bolt, MASK_SHOT);
 
 	if (tr.fraction < 1.0)
 	{
@@ -564,33 +564,33 @@ Grenade_Explode(edict_t *ent)
 	T_RadiusDamage(ent, ent->owner, ent->dmg, ent->enemy, ent->dmg_radius, mod);
 
 	VectorMA(ent->s.origin, -0.02, ent->velocity, origin);
-	gi.WriteByte(svc_temp_entity);
+	GAME_WriteByte(svc_temp_entity);
 
 	if (ent->waterlevel)
 	{
 		if (ent->groundentity)
 		{
-			gi.WriteByte(TE_GRENADE_EXPLOSION_WATER);
+			GAME_WriteByte(TE_GRENADE_EXPLOSION_WATER);
 		}
 		else
 		{
-			gi.WriteByte(TE_ROCKET_EXPLOSION_WATER);
+			GAME_WriteByte(TE_ROCKET_EXPLOSION_WATER);
 		}
 	}
 	else
 	{
 		if (ent->groundentity)
 		{
-			gi.WriteByte(TE_GRENADE_EXPLOSION);
+			GAME_WriteByte(TE_GRENADE_EXPLOSION);
 		}
 		else
 		{
-			gi.WriteByte(TE_ROCKET_EXPLOSION);
+			GAME_WriteByte(TE_ROCKET_EXPLOSION);
 		}
 	}
 
-	gi.WritePosition(origin);
-	gi.multicast(ent->s.origin, MULTICAST_PHS);
+	GAME_WritePos(origin);
+	SV_Multicast(ent->s.origin, MULTICAST_PHS);
 
 	G_FreeEdict(ent);
 }
@@ -621,18 +621,18 @@ Grenade_Touch(edict_t *ent, edict_t *other, const cplane_t *plane /* unused */, 
 		{
 			if (random() > 0.5)
 			{
-				gi.sound(ent, CHAN_VOICE, gi.soundindex(
+				GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 								"weapons/hgrenb1a.wav"), 1, ATTN_NORM, 0);
 			}
 			else
 			{
-				gi.sound(ent, CHAN_VOICE, gi.soundindex(
+				GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 								"weapons/hgrenb2a.wav"), 1, ATTN_NORM, 0);
 			}
 		}
 		else
 		{
-			gi.sound(ent, CHAN_VOICE, gi.soundindex(
+			GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 							"weapons/grenlb1b.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -671,7 +671,7 @@ fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 	grenade->s.effects |= EF_GRENADE;
 	VectorClear(grenade->mins);
 	VectorClear(grenade->maxs);
-	grenade->s.modelindex = gi.modelindex("models/objects/grenade/tris.md2");
+	grenade->s.modelindex = SV_ModelIndex("models/objects/grenade/tris.md2");
 	grenade->owner = self;
 	grenade->touch = Grenade_Touch;
 	grenade->nextthink = level.time + timer;
@@ -680,7 +680,7 @@ fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 	grenade->dmg_radius = damage_radius;
 	grenade->classname = "grenade";
 
-	gi.linkentity(grenade);
+	SV_LinkEdict(grenade);
 }
 
 void
@@ -711,7 +711,7 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	grenade->s.effects |= EF_GRENADE;
 	VectorClear(grenade->mins);
 	VectorClear(grenade->maxs);
-	grenade->s.modelindex = gi.modelindex("models/objects/grenade2/tris.md2");
+	grenade->s.modelindex = SV_ModelIndex("models/objects/grenade2/tris.md2");
 	grenade->owner = self;
 	grenade->touch = Grenade_Touch;
 	grenade->nextthink = level.time + timer;
@@ -729,7 +729,7 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 		grenade->spawnflags = 1;
 	}
 
-	grenade->s.sound = gi.soundindex("weapons/hgrenc1b.wav");
+	grenade->s.sound = SV_SoundIndex("weapons/hgrenc1b.wav");
 
 	if (timer <= 0.0)
 	{
@@ -737,9 +737,9 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	}
 	else
 	{
-		gi.sound(self, CHAN_WEAPON, gi.soundindex(
+		GAME_StartSound(self, CHAN_WEAPON, SV_SoundIndex(
 						"weapons/hgrent1a.wav"), 1, ATTN_NORM, 0);
-		gi.linkentity(grenade);
+		SV_LinkEdict(grenade);
 	}
 }
 
@@ -809,19 +809,19 @@ rocket_touch(edict_t *ent, edict_t *other, const cplane_t *plane, const csurface
 	T_RadiusDamage(ent, ent->owner, ent->radius_dmg, other, ent->dmg_radius,
 			MOD_R_SPLASH);
 
-	gi.WriteByte(svc_temp_entity);
+	GAME_WriteByte(svc_temp_entity);
 
 	if (ent->waterlevel)
 	{
-		gi.WriteByte(TE_ROCKET_EXPLOSION_WATER);
+		GAME_WriteByte(TE_ROCKET_EXPLOSION_WATER);
 	}
 	else
 	{
-		gi.WriteByte(TE_ROCKET_EXPLOSION);
+		GAME_WriteByte(TE_ROCKET_EXPLOSION);
 	}
 
-	gi.WritePosition(origin);
-	gi.multicast(ent->s.origin, MULTICAST_PHS);
+	GAME_WritePos(origin);
+	SV_Multicast(ent->s.origin, MULTICAST_PHS);
 
 	G_FreeEdict(ent);
 }
@@ -848,7 +848,7 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	rocket->s.effects |= EF_ROCKET;
 	VectorClear(rocket->mins);
 	VectorClear(rocket->maxs);
-	rocket->s.modelindex = gi.modelindex("models/objects/rocket/tris.md2");
+	rocket->s.modelindex = SV_ModelIndex("models/objects/rocket/tris.md2");
 	rocket->owner = self;
 	rocket->touch = rocket_touch;
 	rocket->nextthink = level.time + 8000 / speed;
@@ -856,7 +856,7 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	rocket->dmg = damage;
 	rocket->radius_dmg = radius_damage;
 	rocket->dmg_radius = damage_radius;
-	rocket->s.sound = gi.soundindex("weapons/rockfly.wav");
+	rocket->s.sound = SV_SoundIndex("weapons/rockfly.wav");
 	rocket->classname = "rocket";
 
 	if (self->client)
@@ -864,7 +864,7 @@ fire_rocket(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		check_dodge(self, rocket->s.origin, dir, speed);
 	}
 
-	gi.linkentity(rocket);
+	SV_LinkEdict(rocket);
 }
 
 void
@@ -890,7 +890,7 @@ fire_rail(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick)
 
 	while (ignore)
 	{
-		tr = gi.trace(from, NULL, NULL, end, ignore, mask);
+		tr = SV_Trace(from, NULL, NULL, end, ignore, mask);
 
 		if (tr.contents & (CONTENTS_SLIME | CONTENTS_LAVA))
 		{
@@ -924,19 +924,19 @@ fire_rail(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick)
 	}
 
 	/* send gun puff / flash */
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_RAILTRAIL);
-	gi.WritePosition(start);
-	gi.WritePosition(tr.endpos);
-	gi.multicast(self->s.origin, MULTICAST_PHS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_RAILTRAIL);
+	GAME_WritePos(start);
+	GAME_WritePos(tr.endpos);
+	SV_Multicast(self->s.origin, MULTICAST_PHS);
 
 	if (water)
 	{
-		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_RAILTRAIL);
-		gi.WritePosition(start);
-		gi.WritePosition(tr.endpos);
-		gi.multicast(tr.endpos, MULTICAST_PHS);
+		GAME_WriteByte(svc_temp_entity);
+		GAME_WriteByte(TE_RAILTRAIL);
+		GAME_WritePos(start);
+		GAME_WritePos(tr.endpos);
+		SV_Multicast(tr.endpos, MULTICAST_PHS);
 	}
 
 	if (self->client)
@@ -996,10 +996,10 @@ bfg_explode(edict_t *self)
 				points = points * 0.5;
 			}
 
-			gi.WriteByte(svc_temp_entity);
-			gi.WriteByte(TE_BFG_EXPLOSION);
-			gi.WritePosition(ent->s.origin);
-			gi.multicast(ent->s.origin, MULTICAST_PHS);
+			GAME_WriteByte(svc_temp_entity);
+			GAME_WriteByte(TE_BFG_EXPLOSION);
+			GAME_WritePos(ent->s.origin);
+			SV_Multicast(ent->s.origin, MULTICAST_PHS);
 			T_Damage(ent, self, self->owner, self->velocity, ent->s.origin, vec3_origin,
 					(int)points, 0, DAMAGE_ENERGY, MOD_BFG_EFFECT);
 		}
@@ -1049,7 +1049,7 @@ bfg_touch(edict_t *self, edict_t *other, const cplane_t *plane, const csurface_t
 
 	T_RadiusDamage(self, self->owner, 200, other, 100, MOD_BFG_BLAST);
 
-	gi.sound(self, CHAN_VOICE, gi.soundindex(
+	GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex(
 					"weapons/bfg__x1b.wav"), 1, ATTN_NORM, 0);
 
 	self->solid = SOLID_NOT;
@@ -1064,7 +1064,7 @@ bfg_touch(edict_t *self, edict_t *other, const cplane_t *plane, const csurface_t
 
 	VectorClear(self->velocity);
 
-	self->s.modelindex = gi.modelindex("sprites/s_bfg3.sp2");
+	self->s.modelindex = SV_ModelIndex("sprites/s_bfg3.sp2");
 	self->s.frame = 0;
 	self->s.sound = 0;
 	self->s.effects &= ~EF_ANIM_ALLFAST;
@@ -1072,12 +1072,12 @@ bfg_touch(edict_t *self, edict_t *other, const cplane_t *plane, const csurface_t
 	self->nextthink = level.time + FRAMETIME;
 	self->enemy = other;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_BFG_BIGEXPLOSION);
-	gi.WritePosition(self->s.origin);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_BFG_BIGEXPLOSION);
+	GAME_WritePos(self->s.origin);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 }
 
 void
@@ -1142,7 +1142,7 @@ bfg_think(edict_t *self)
 
 		while (1)
 		{
-			tr = gi.trace(start, NULL, NULL, end, ignore,
+			tr = SV_Trace(start, NULL, NULL, end, ignore,
 					CONTENTS_SOLID | CONTENTS_MONSTER | CONTENTS_DEADMONSTER);
 
 			if (!tr.ent)
@@ -1161,13 +1161,13 @@ bfg_think(edict_t *self)
 			/* if we hit something that's not a monster or player we're done */
 			if (!(tr.ent->svflags & SVF_MONSTER) && (!tr.ent->client))
 			{
-				gi.WriteByte(svc_temp_entity);
-				gi.WriteByte(TE_LASER_SPARKS);
-				gi.WriteByte(4);
-				gi.WritePosition(tr.endpos);
-				gi.WriteDir(tr.plane.normal);
-				gi.WriteByte(self->s.skinnum);
-				gi.multicast(tr.endpos, MULTICAST_PVS);
+				GAME_WriteByte(svc_temp_entity);
+				GAME_WriteByte(TE_LASER_SPARKS);
+				GAME_WriteByte(4);
+				GAME_WritePos(tr.endpos);
+				GAME_WriteDir(tr.plane.normal);
+				GAME_WriteByte(self->s.skinnum);
+				SV_Multicast(tr.endpos, MULTICAST_PVS);
 				break;
 			}
 
@@ -1175,11 +1175,11 @@ bfg_think(edict_t *self)
 			VectorCopy(tr.endpos, start);
 		}
 
-		gi.WriteByte(svc_temp_entity);
-		gi.WriteByte(TE_BFG_LASER);
-		gi.WritePosition(self->s.origin);
-		gi.WritePosition(tr.endpos);
-		gi.multicast(self->s.origin, MULTICAST_PHS);
+		GAME_WriteByte(svc_temp_entity);
+		GAME_WriteByte(TE_BFG_LASER);
+		GAME_WritePos(self->s.origin);
+		GAME_WritePos(tr.endpos);
+		SV_Multicast(self->s.origin, MULTICAST_PHS);
 	}
 
 	self->nextthink = level.time + FRAMETIME;
@@ -1207,7 +1207,7 @@ fire_bfg(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	bfg->s.effects |= EF_BFG | EF_ANIM_ALLFAST;
 	VectorClear(bfg->mins);
 	VectorClear(bfg->maxs);
-	bfg->s.modelindex = gi.modelindex("sprites/s_bfg1.sp2");
+	bfg->s.modelindex = SV_ModelIndex("sprites/s_bfg1.sp2");
 	bfg->owner = self;
 	bfg->touch = bfg_touch;
 	bfg->nextthink = level.time + 8000 / speed;
@@ -1215,7 +1215,7 @@ fire_bfg(edict_t *self, vec3_t start, vec3_t dir, int damage,
 	bfg->radius_dmg = damage;
 	bfg->dmg_radius = damage_radius;
 	bfg->classname = "bfg blast";
-	bfg->s.sound = gi.soundindex("weapons/bfg__l1a.wav");
+	bfg->s.sound = SV_SoundIndex("weapons/bfg__l1a.wav");
 
 	bfg->think = bfg_think;
 	bfg->nextthink = level.time + FRAMETIME;
@@ -1227,5 +1227,5 @@ fire_bfg(edict_t *self, vec3_t start, vec3_t dir, int damage,
 		check_dodge(self, bfg->s.origin, dir, speed);
 	}
 
-	gi.linkentity(bfg);
+	SV_LinkEdict(bfg);
 }

@@ -38,7 +38,7 @@ Use_Areaportal(edict_t *ent, edict_t *other /* unused */, edict_t *activator /* 
 	}
 
 	ent->count ^= 1; /* toggle state */
-	gi.SetAreaPortalState(ent->style, ent->count);
+	CM_SetAreaPortalState(ent->style, ent->count);
 }
 
 /*
@@ -156,7 +156,7 @@ gib_touch(edict_t *self, edict_t *other /* unused */, const cplane_t *plane, con
 
 	if (plane)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex(
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex(
 						"misc/fhit3.wav"), 1, ATTN_NORM, 0);
 
 		vectoangles(plane->normal, normal_angles);
@@ -218,7 +218,7 @@ ThrowGib(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	gib->s.origin[1] = origin[1] + crandom() * size[1];
 	gib->s.origin[2] = origin[2] + crandom() * size[2];
 
-	gi.setmodel(gib, gibname);
+	GAME_setmodel(gib, gibname);
 	gib->solid = SOLID_BBOX;
 	gib->svflags = SVF_DEADMONSTER;
 	gib->s.effects |= EF_GIB;
@@ -249,7 +249,7 @@ ThrowGib(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	gib->think = G_FreeEdict;
 	gib->nextthink = level.time + 10 + random() * 10;
 
-	gi.linkentity(gib);
+	SV_LinkEdict(gib);
 }
 
 void
@@ -269,7 +269,7 @@ ThrowHead(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	VectorClear(self->maxs);
 
 	self->s.modelindex2 = 0;
-	gi.setmodel(self, gibname);
+	GAME_setmodel(self, gibname);
 	self->solid = SOLID_BBOX;
 	self->s.effects |= EF_GIB;
 	self->s.effects &= ~EF_FLIES;
@@ -306,7 +306,7 @@ ThrowHead(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	self->think = G_FreeEdict;
 	self->nextthink = level.time + 10 + random() * 10;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -333,7 +333,7 @@ ThrowClientHead(edict_t *self, int damage)
 
 	self->s.origin[2] += 32;
 	self->s.frame = 0;
-	gi.setmodel(self, gibname);
+	GAME_setmodel(self, gibname);
 	VectorSet(self->mins, -16, -16, 0);
 	VectorSet(self->maxs, 16, 16, 16);
 
@@ -363,7 +363,7 @@ ThrowClientHead(edict_t *self, int damage)
 		self->nextthink = 0;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -406,7 +406,7 @@ ThrowDebris(edict_t *self, char *modelname, float speed, vec3_t origin)
 	debristhisframe++;
 
 	VectorCopy(origin, chunk->s.origin);
-	gi.setmodel(chunk, modelname);
+	GAME_setmodel(chunk, modelname);
 	v[0] = 100 * crandom();
 	v[1] = 100 * crandom();
 	v[2] = 100 + 100 * crandom();
@@ -424,7 +424,7 @@ ThrowDebris(edict_t *self, char *modelname, float speed, vec3_t origin)
 	chunk->takedamage = DAMAGE_YES;
 	chunk->die = debris_die;
 	chunk->health = 250;
-	gi.linkentity(chunk);
+	SV_LinkEdict(chunk);
 }
 
 void
@@ -435,10 +435,10 @@ BecomeExplosion1(edict_t *self)
 		return;
 	}
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_EXPLOSION1);
-	gi.WritePosition(self->s.origin);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_EXPLOSION1);
+	GAME_WritePos(self->s.origin);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 
 	G_FreeEdict(self);
 }
@@ -451,10 +451,10 @@ BecomeExplosion2(edict_t *self)
 		return;
 	}
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_EXPLOSION2);
-	gi.WritePosition(self->s.origin);
-	gi.multicast(self->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_EXPLOSION2);
+	GAME_WritePos(self->s.origin);
+	SV_Multicast(self->s.origin, MULTICAST_PVS);
 
 	G_FreeEdict(self);
 }
@@ -548,7 +548,7 @@ SP_path_corner(edict_t *self)
 
 	if (!self->targetname)
 	{
-		gi.dprintf("path_corner with no targetname at %s\n",
+		Com_Printf("path_corner with no targetname at %s\n",
 				vtos(self->s.origin));
 		G_FreeEdict(self);
 		return;
@@ -559,7 +559,7 @@ SP_path_corner(edict_t *self)
 	VectorSet(self->mins, -8, -8, -8);
 	VectorSet(self->maxs, 8, 8, 8);
 	self->svflags |= SVF_NOCLIENT;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -600,7 +600,7 @@ point_combat_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unuse
 		}
 		else
 		{
-			gi.dprintf("%s at %s target %s does not exist\n",
+			Com_Printf("%s at %s target %s does not exist\n",
 					self->classname,
 					vtos(self->s.origin),
 					self->target);
@@ -673,7 +673,7 @@ SP_point_combat(edict_t *self)
 	VectorSet(self->mins, -8, -8, -16);
 	VectorSet(self->maxs, 8, 8, 16);
 	self->svflags = SVF_NOCLIENT;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -702,15 +702,15 @@ SP_viewthing(edict_t *ent)
 		return;
 	}
 
-	gi.dprintf("viewthing spawned\n");
+	Com_Printf("viewthing spawned\n");
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_BBOX;
 	ent->s.renderfx = RF_FRAMELERP;
 	VectorSet(ent->mins, -16, -16, -24);
 	VectorSet(ent->maxs, 16, 16, 32);
-	ent->s.modelindex = gi.modelindex("models/objects/banner/tris.md2");
-	gi.linkentity(ent);
+	ent->s.modelindex = SV_ModelIndex("models/objects/banner/tris.md2");
+	SV_LinkEdict(ent);
 	ent->nextthink = level.time + 0.5;
 	ent->think = TH_viewthing;
 	return;
@@ -769,12 +769,12 @@ light_use(edict_t *self, edict_t *other /* unused */, edict_t *activator /* unus
 
 	if (self->spawnflags & START_OFF)
 	{
-		gi.configstring(CS_LIGHTS + self->style, "m");
+		GAME_Configstring(CS_LIGHTS + self->style, "m");
 		self->spawnflags &= ~START_OFF;
 	}
 	else
 	{
-		gi.configstring(CS_LIGHTS + self->style, "a");
+		GAME_Configstring(CS_LIGHTS + self->style, "a");
 		self->spawnflags |= START_OFF;
 	}
 }
@@ -800,11 +800,11 @@ SP_light(edict_t *self)
 
 		if (self->spawnflags & START_OFF)
 		{
-			gi.configstring(CS_LIGHTS + self->style, "a");
+			GAME_Configstring(CS_LIGHTS + self->style, "a");
 		}
 		else
 		{
-			gi.configstring(CS_LIGHTS + self->style, "m");
+			GAME_Configstring(CS_LIGHTS + self->style, "m");
 		}
 	}
 }
@@ -845,7 +845,7 @@ func_wall_use(edict_t *self, edict_t *other /* unused */, edict_t *activator /* 
 		self->svflags |= SVF_NOCLIENT;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	if (!(self->spawnflags & 2))
 	{
@@ -862,7 +862,7 @@ SP_func_wall(edict_t *self)
 	}
 
 	self->movetype = MOVETYPE_PUSH;
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 
 	if (self->spawnflags & 8)
 	{
@@ -878,7 +878,7 @@ SP_func_wall(edict_t *self)
 	if ((self->spawnflags & 7) == 0)
 	{
 		self->solid = SOLID_BSP;
-		gi.linkentity(self);
+		SV_LinkEdict(self);
 		return;
 	}
 
@@ -893,7 +893,7 @@ SP_func_wall(edict_t *self)
 	{
 		if (!(self->spawnflags & 2))
 		{
-			gi.dprintf("func_wall START_ON without TOGGLE\n");
+			Com_Printf("func_wall START_ON without TOGGLE\n");
 			self->spawnflags |= 2;
 		}
 	}
@@ -910,7 +910,7 @@ SP_func_wall(edict_t *self)
 		self->svflags |= SVF_NOCLIENT;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -979,7 +979,7 @@ SP_func_object(edict_t *self)
 		return;
 	}
 
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 
 	self->mins[0] += 1;
 	self->mins[1] += 1;
@@ -1020,7 +1020,7 @@ SP_func_object(edict_t *self)
 
 	self->clipmask = MASK_MONSTERSOLID;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -1141,7 +1141,7 @@ func_explosive_spawn(edict_t *self, edict_t *other, edict_t *activator)
 	self->svflags &= ~SVF_NOCLIENT;
 	self->use = NULL;
 	KillBox(self);
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -1161,10 +1161,10 @@ SP_func_explosive(edict_t *self)
 
 	self->movetype = MOVETYPE_PUSH;
 
-	gi.modelindex("models/objects/debris1/tris.md2");
-	gi.modelindex("models/objects/debris2/tris.md2");
+	SV_ModelIndex("models/objects/debris1/tris.md2");
+	SV_ModelIndex("models/objects/debris2/tris.md2");
 
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 
 	if (self->spawnflags & 1)
 	{
@@ -1203,7 +1203,7 @@ SP_func_explosive(edict_t *self)
 		self->takedamage = DAMAGE_YES;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -1356,15 +1356,15 @@ SP_misc_explobox(edict_t *self)
 	}
 	G_AllocMonsterinfo(self);
 
-	gi.modelindex("models/objects/debris1/tris.md2");
-	gi.modelindex("models/objects/debris2/tris.md2");
-	gi.modelindex("models/objects/debris3/tris.md2");
+	SV_ModelIndex("models/objects/debris1/tris.md2");
+	SV_ModelIndex("models/objects/debris2/tris.md2");
+	SV_ModelIndex("models/objects/debris3/tris.md2");
 
 	self->solid = SOLID_BBOX;
 	self->movetype = MOVETYPE_STEP;
 
 	self->model = "models/objects/barrels/tris.md2";
-	self->s.modelindex = gi.modelindex(self->model);
+	self->s.modelindex = SV_ModelIndex(self->model);
 	VectorSet(self->mins, -16, -16, 0);
 	VectorSet(self->maxs, 16, 16, 40);
 
@@ -1392,7 +1392,7 @@ SP_misc_explobox(edict_t *self)
 	self->think = M_droptofloor;
 	self->nextthink = level.time + 2 * FRAMETIME;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 
@@ -1435,7 +1435,7 @@ void misc_blackhole_transparent (edict_t *ent)
 {
 	ent->s.renderfx = RF_TRANSLUCENT|RF_NOSHADOW;
 	ent->prethink = NULL;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 void
@@ -1450,13 +1450,13 @@ SP_misc_blackhole(edict_t *ent)
 	ent->solid = SOLID_NOT;
 	VectorSet(ent->mins, -64, -64, 0);
 	VectorSet(ent->maxs, 64, 64, 8);
-	ent->s.modelindex = gi.modelindex("models/objects/black/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/objects/black/tris.md2");
 	ent->s.renderfx = RF_TRANSLUCENT;
 	ent->use = misc_blackhole_use;
 	ent->think = misc_blackhole_think;
     ent->prethink = misc_blackhole_transparent;
 	ent->nextthink = level.time + 2 * FRAMETIME;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -1495,11 +1495,11 @@ SP_misc_eastertank(edict_t *ent)
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -32, -32, -16);
 	VectorSet(ent->maxs, 32, 32, 32);
-	ent->s.modelindex = gi.modelindex("models/monsters/tank/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/monsters/tank/tris.md2");
 	ent->s.frame = 254;
 	ent->think = misc_eastertank_think;
 	ent->nextthink = level.time + 2 * FRAMETIME;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -1538,11 +1538,11 @@ SP_misc_easterchick(edict_t *ent)
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -32, -32, 0);
 	VectorSet(ent->maxs, 32, 32, 32);
-	ent->s.modelindex = gi.modelindex("models/monsters/bitch/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/monsters/bitch/tris.md2");
 	ent->s.frame = 208;
 	ent->think = misc_easterchick_think;
 	ent->nextthink = level.time + 2 * FRAMETIME;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -1579,11 +1579,11 @@ SP_misc_easterchick2(edict_t *ent)
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -32, -32, 0);
 	VectorSet(ent->maxs, 32, 32, 32);
-	ent->s.modelindex = gi.modelindex("models/monsters/bitch/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/monsters/bitch/tris.md2");
 	ent->s.frame = 248;
 	ent->think = misc_easterchick2_think;
 	ent->nextthink = level.time + 2 * FRAMETIME;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -1612,7 +1612,7 @@ commander_body_think(edict_t *self)
 
 	if (self->s.frame == 22)
 	{
-		gi.sound(self, CHAN_BODY, gi.soundindex(
+		GAME_StartSound(self, CHAN_BODY, SV_SoundIndex(
 						"tank/thud.wav"), 1, ATTN_NORM, 0);
 	}
 }
@@ -1627,7 +1627,7 @@ commander_body_use(edict_t *self, edict_t *other /* unused */, edict_t *activato
 
 	self->think = commander_body_think;
 	self->nextthink = level.time + FRAMETIME;
-	gi.sound(self, CHAN_BODY, gi.soundindex("tank/pain.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, SV_SoundIndex("tank/pain.wav"), 1, ATTN_NORM, 0);
 }
 
 void
@@ -1656,7 +1656,7 @@ commander_body_die(edict_t *self, edict_t *inflictor /* unused */,
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_BODY, gi.soundindex("tank/pain.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, SV_SoundIndex("tank/pain.wav"), 1, ATTN_NORM, 0);
 
 		ThrowGib(self, "models/objects/gibs/sm_meat/tris.md2", damage, GIB_ORGANIC);
 
@@ -1686,7 +1686,7 @@ SP_monster_commander_body(edict_t *self)
 	self->movetype = MOVETYPE_NONE;
 	self->solid = SOLID_BBOX;
 	self->model = "models/monsters/commandr/tris.md2";
-	self->s.modelindex = gi.modelindex(self->model);
+	self->s.modelindex = SV_ModelIndex(self->model);
 	VectorSet(self->mins, -32, -32, 0);
 	VectorSet(self->maxs, 32, 32, 48);
 	self->use = commander_body_use;
@@ -1704,10 +1704,10 @@ SP_monster_commander_body(edict_t *self)
 		self->flags = FL_GODMODE;
 	}
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
-	gi.soundindex("tank/thud.wav");
-	gi.soundindex("tank/pain.wav");
+	SV_SoundIndex("tank/thud.wav");
+	SV_SoundIndex("tank/pain.wav");
 
 	self->think = commander_body_drop;
 	self->nextthink = level.time + 5 * FRAMETIME;
@@ -1742,9 +1742,9 @@ SP_misc_banner(edict_t *ent)
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_NOT;
-	ent->s.modelindex = gi.modelindex("models/objects/banner/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/objects/banner/tris.md2");
 	ent->s.frame = randk() % 16;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	ent->think = misc_banner_think;
 	ent->nextthink = level.time + FRAMETIME;
@@ -1772,7 +1772,7 @@ misc_deadsoldier_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *at
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, gi.soundindex("misc/udeath.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, SV_SoundIndex("misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 	for (n = 0; n < 4; n++)
 	{
@@ -1803,7 +1803,7 @@ SP_misc_deadsoldier(edict_t *ent)
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_BBOX;
-	ent->s.modelindex = gi.modelindex("models/deadbods/dude/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/deadbods/dude/tris.md2");
 
 	/* Defaults to frame 0 */
 	if (ent->spawnflags & 2)
@@ -1839,7 +1839,7 @@ SP_misc_deadsoldier(edict_t *ent)
 	ent->die = misc_deadsoldier_die;
 	MI(ent)->aiflags |= AI_GOOD_GUY;
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -1880,7 +1880,7 @@ SP_misc_viper(edict_t *ent)
 
 	if (!ent->target)
 	{
-		gi.dprintf("misc_viper without a target at %s\n", vtos(ent->absmin));
+		Com_Printf("misc_viper without a target at %s\n", vtos(ent->absmin));
 		G_FreeEdict(ent);
 		return;
 	}
@@ -1892,7 +1892,7 @@ SP_misc_viper(edict_t *ent)
 
 	ent->movetype = MOVETYPE_PUSH;
 	ent->solid = SOLID_NOT;
-	ent->s.modelindex = gi.modelindex("models/ships/viper/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/ships/viper/tris.md2");
 	VectorSet(ent->mins, -16, -16, 0);
 	VectorSet(ent->maxs, 16, 16, 32);
 
@@ -1903,7 +1903,7 @@ SP_misc_viper(edict_t *ent)
 	MV(ent)->accel = MV(ent)->decel = MV(ent)->speed =
 													ent->speed;
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -1919,8 +1919,8 @@ SP_misc_bigviper(edict_t *ent)
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -176, -120, -24);
 	VectorSet(ent->maxs, 176, 120, 72);
-	ent->s.modelindex = gi.modelindex("models/ships/bigviper/tris.md2");
-	gi.linkentity(ent);
+	ent->s.modelindex = SV_ModelIndex("models/ships/bigviper/tris.md2");
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -2012,7 +2012,7 @@ SP_misc_viper_bomb(edict_t *self)
 	VectorSet(self->mins, -8, -8, -8);
 	VectorSet(self->maxs, 8, 8, 8);
 
-	self->s.modelindex = gi.modelindex("models/objects/bomb/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/objects/bomb/tris.md2");
 
 	if (!self->dmg)
 	{
@@ -2022,7 +2022,7 @@ SP_misc_viper_bomb(edict_t *self)
 	self->use = misc_viper_bomb_use;
 	self->svflags |= SVF_NOCLIENT;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -2063,7 +2063,7 @@ SP_misc_strogg_ship(edict_t *ent)
 
 	if (!ent->target)
 	{
-		gi.dprintf("%s without a target at %s\n", ent->classname,
+		Com_Printf("%s without a target at %s\n", ent->classname,
 				vtos(ent->absmin));
 		G_FreeEdict(ent);
 		return;
@@ -2076,7 +2076,7 @@ SP_misc_strogg_ship(edict_t *ent)
 
 	ent->movetype = MOVETYPE_PUSH;
 	ent->solid = SOLID_NOT;
-	ent->s.modelindex = gi.modelindex("models/ships/strogg1/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/ships/strogg1/tris.md2");
 	VectorSet(ent->mins, -16, -16, 0);
 	VectorSet(ent->maxs, 16, 16, 32);
 
@@ -2087,7 +2087,7 @@ SP_misc_strogg_ship(edict_t *ent)
 	MV(ent)->accel = MV(ent)->decel =
 		MV(ent)->speed = ent->speed;
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -2136,9 +2136,9 @@ SP_misc_satellite_dish(edict_t *ent)
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -64, -64, 0);
 	VectorSet(ent->maxs, 64, 64, 128);
-	ent->s.modelindex = gi.modelindex("models/objects/satellite/tris.md2");
+	ent->s.modelindex = SV_ModelIndex("models/objects/satellite/tris.md2");
 	ent->use = misc_satellite_dish_use;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -2156,8 +2156,8 @@ SP_light_mine1(edict_t *ent)
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_BBOX;
-	ent->s.modelindex = gi.modelindex("models/objects/minelite/light1/tris.md2");
-	gi.linkentity(ent);
+	ent->s.modelindex = SV_ModelIndex("models/objects/minelite/light1/tris.md2");
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -2173,8 +2173,8 @@ SP_light_mine2(edict_t *ent)
 
 	ent->movetype = MOVETYPE_NONE;
 	ent->solid = SOLID_BBOX;
-	ent->s.modelindex = gi.modelindex("models/objects/minelite/light2/tris.md2");
-	gi.linkentity(ent);
+	ent->s.modelindex = SV_ModelIndex("models/objects/minelite/light2/tris.md2");
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -2191,7 +2191,7 @@ SP_misc_gib_arm(edict_t *ent)
 		return;
 	}
 
-	gi.setmodel(ent, "models/objects/gibs/arm/tris.md2");
+	GAME_setmodel(ent, "models/objects/gibs/arm/tris.md2");
 	ent->solid = SOLID_BBOX;
 	ent->s.effects |= EF_GIB;
 	ent->takedamage = DAMAGE_YES;
@@ -2205,7 +2205,7 @@ SP_misc_gib_arm(edict_t *ent)
 	ent->avelocity[2] = random() * 200;
 	ent->think = G_FreeEdict;
 	ent->nextthink = level.time + 30;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -2220,7 +2220,7 @@ SP_misc_gib_leg(edict_t *ent)
 		return;
 	}
 
-	gi.setmodel(ent, "models/objects/gibs/leg/tris.md2");
+	GAME_setmodel(ent, "models/objects/gibs/leg/tris.md2");
 	ent->solid = SOLID_BBOX;
 	ent->s.effects |= EF_GIB;
 	ent->takedamage = DAMAGE_YES;
@@ -2234,7 +2234,7 @@ SP_misc_gib_leg(edict_t *ent)
 	ent->avelocity[2] = random() * 200;
 	ent->think = G_FreeEdict;
 	ent->nextthink = level.time + 30;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -2249,7 +2249,7 @@ SP_misc_gib_head(edict_t *ent)
 		return;
 	}
 
-	gi.setmodel(ent, "models/objects/gibs/head/tris.md2");
+	GAME_setmodel(ent, "models/objects/gibs/head/tris.md2");
 	ent->solid = SOLID_BBOX;
 	ent->s.effects |= EF_GIB;
 	ent->takedamage = DAMAGE_YES;
@@ -2263,7 +2263,7 @@ SP_misc_gib_head(edict_t *ent)
 	ent->avelocity[2] = random() * 200;
 	ent->think = G_FreeEdict;
 	ent->nextthink = level.time + 30;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ===================================================== */
@@ -2307,10 +2307,10 @@ SP_target_character(edict_t *self)
 	}
 
 	self->movetype = MOVETYPE_PUSH;
-	gi.setmodel(self, self->model);
+	GAME_setmodel(self, self->model);
 	self->solid = SOLID_BSP;
 	self->s.frame = TARGET_CHAR_BLANK;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 /* ===================================================== */
@@ -2573,7 +2573,7 @@ SP_func_clock(edict_t *self)
 
 	if (!self->target)
 	{
-		gi.dprintf("%s with no target at %s\n", self->classname,
+		Com_Printf("%s with no target at %s\n", self->classname,
 				vtos(self->s.origin));
 
 		G_FreeEdict(self);
@@ -2583,7 +2583,7 @@ SP_func_clock(edict_t *self)
 	if ((self->spawnflags & FUNC_CLOCK_SF_DOWN) &&
 		(self->count <= 0))
 	{
-		gi.dprintf("%s with no count at %s\n", self->classname,
+		Com_Printf("%s with no count at %s\n", self->classname,
 				vtos(self->s.origin));
 
 		G_FreeEdict(self);
@@ -2633,12 +2633,12 @@ teleporter_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unused 
 
 	if (!dest)
 	{
-		gi.dprintf("Couldn't find destination\n");
+		Com_Printf("Couldn't find destination\n");
 		return;
 	}
 
 	/* unlink to make sure it can't possibly interfere with KillBox */
-	gi.unlinkentity(other);
+	SV_UnlinkEdict(other);
 
 	VectorCopy(dest->s.origin, other->s.origin);
 	VectorCopy(dest->s.origin, other->s.old_origin);
@@ -2667,7 +2667,7 @@ teleporter_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unused 
 	/* kill anything at the destination */
 	KillBox(other);
 
-	gi.linkentity(other);
+	SV_LinkEdict(other);
 }
 
 /*
@@ -2686,20 +2686,20 @@ SP_misc_teleporter(edict_t *ent)
 
 	if (!ent->target)
 	{
-		gi.dprintf("teleporter without a target.\n");
+		Com_Printf("teleporter without a target.\n");
 		G_FreeEdict(ent);
 		return;
 	}
 
-	gi.setmodel(ent, "models/objects/dmspot/tris.md2");
+	GAME_setmodel(ent, "models/objects/dmspot/tris.md2");
 	ent->s.skinnum = 1;
 	ent->s.effects = EF_TELEPORTER;
-	ent->s.sound = gi.soundindex("world/amb10.wav");
+	ent->s.sound = SV_SoundIndex("world/amb10.wav");
 	ent->solid = SOLID_BBOX;
 
 	VectorSet(ent->mins, -32, -32, -24);
 	VectorSet(ent->maxs, 32, 32, -16);
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	trig = G_Spawn();
 	trig->touch = teleporter_touch;
@@ -2709,7 +2709,7 @@ SP_misc_teleporter(edict_t *ent)
 	VectorCopy(ent->s.origin, trig->s.origin);
 	VectorSet(trig->mins, -8, -8, 8);
 	VectorSet(trig->maxs, 8, 8, 24);
-	gi.linkentity(trig);
+	SV_LinkEdict(trig);
 }
 
 /*
@@ -2724,10 +2724,10 @@ SP_misc_teleporter_dest(edict_t *ent)
 		return;
 	}
 
-	gi.setmodel(ent, "models/objects/dmspot/tris.md2");
+	GAME_setmodel(ent, "models/objects/dmspot/tris.md2");
 	ent->s.skinnum = 0;
 	ent->solid = SOLID_BBOX;
 	VectorSet(ent->mins, -32, -32, -24);
 	VectorSet(ent->maxs, 32, 32, -16);
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }

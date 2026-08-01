@@ -159,7 +159,7 @@ SV_LinkEdict(edict_t *ent)
 		SV_UnlinkEdict(ent); /* unlink from old position */
 	}
 
-	if (ent == ge->edicts)
+	if (ent == g_edicts)
 	{
 		return; /* don't add the world */
 	}
@@ -694,7 +694,7 @@ SV_Trace(const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t 
 
 	/* clip to world */
 	clip.trace = CM_BoxTrace(start, end, mins, maxs, 0, contentmask);
-	clip.trace.ent = ge->edicts;
+	clip.trace.ent = g_edicts;
 
 	if (clip.trace.fraction == 0)
 	{

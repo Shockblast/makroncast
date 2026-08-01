@@ -28,8 +28,6 @@
 
 game_locals_t game;
 level_locals_t level;
-game_import_t gi;
-game_export_t globals;
 spawn_temp_t st;
 
 int sm_meat_index;
@@ -37,6 +35,9 @@ int snd_fry;
 int meansOfDeath;
 
 edict_t *g_edicts;
+int edict_size;
+int num_edicts;
+int max_edicts;
 
 cvar_t *deathmatch;
 cvar_t *coop;
@@ -91,86 +92,15 @@ cvar_t *g_machinegun_norecoil;
 cvar_t *g_quick_weap;
 cvar_t *g_swap_speed;
 
-static void G_RunFrame(void);
-
 /* =================================================================== */
 
-static void
+void
 ShutdownGame(void)
 {
-	gi.dprintf("==== ShutdownGame ====\n");
+	Com_Printf("==== ShutdownGame ====\n");
 
-	gi.FreeTags(TAG_LEVEL);
-	gi.FreeTags(TAG_GAME);
-}
-
-/*
- * Returns a pointer to the structure
- * with all entry points and global
- * variables
- */
-Q2_DLL_EXPORTED game_export_t *
-GetGameAPI(const game_import_t *import)
-{
-	gi = *import;
-
-	globals.apiversion = GAME_API_VERSION;
-	globals.Init = InitGame;
-	globals.Shutdown = ShutdownGame;
-	globals.SpawnEntities = SpawnEntities;
-
-	globals.WriteGame = WriteGame;
-	globals.ReadGame = ReadGame;
-	globals.WriteLevel = WriteLevel;
-	globals.ReadLevel = ReadLevel;
-
-	globals.ClientThink = ClientThink;
-	globals.ClientConnect = ClientConnect;
-	globals.ClientUserinfoChanged = ClientUserinfoChanged;
-	globals.ClientDisconnect = ClientDisconnect;
-	globals.ClientBegin = ClientBegin;
-	globals.ClientCommand = ClientCommand;
-
-	globals.RunFrame = G_RunFrame;
-
-	globals.ServerCommand = ServerCommand;
-
-	globals.edict_size = sizeof(edict_t);
-
-	/* Initalize the PRNG */
-	randk_seed();
-
-	return &globals;
-}
-
-/*
- * this is only here so the functions
- * in shared source files can link
- */
-void
-Sys_Error(const char *error, ...)
-{
-	va_list argptr;
-	char text[1024];
-
-	va_start(argptr, error);
-	vsnprintf(text, sizeof(text), error, argptr);
-	va_end(argptr);
-
-	gi.error("%s", text);
-}
-
-void
-Com_Printf(const char *msg, ...)
-{
-	va_list argptr;
-	char text[1024];
-
-	va_start(argptr, msg);
-	vsnprintf(text, sizeof(text), msg, argptr);
-	va_end(argptr);
-
-	gi.dprintf("%s", text);
+	GAME_FreeTags(TAG_LEVEL);
+	GAME_FreeTags(TAG_GAME);
 }
 
 /* ====================================================================== */
@@ -325,7 +255,7 @@ CheckNeedPass(void)
 			need |= 2;
 		}
 
-		gi.cvar_set("needpass", va("%d", need));
+		Cvar_Set("needpass", va("%d", need));
 	}
 }
 
@@ -346,7 +276,7 @@ CheckDMRules(void)
 	{
 		if (level.time >= timelimit->value * 60)
 		{
-			gi.bprintf(PRINT_HIGH, "Timelimit hit.\n");
+			SV_BroadcastPrintf(PRINT_HIGH, "Timelimit hit.\n");
 			EndDMLevel();
 			return;
 		}
@@ -369,7 +299,7 @@ CheckDMRules(void)
 
 			if (cl->resp.score >= fraglimit->value)
 			{
-				gi.bprintf(PRINT_HIGH, "Fraglimit hit.\n");
+				SV_BroadcastPrintf(PRINT_HIGH, "Fraglimit hit.\n");
 				EndDMLevel();
 				return;
 			}
@@ -385,7 +315,7 @@ ExitLevel(void)
 	char command[256];
 
 	Com_sprintf(command, sizeof(command), "gamemap \"%s\"\n", level.changemap);
-	gi.AddCommandString(command);
+	Cbuf_AddText(command);
 	level.changemap = NULL;
 	level.exitintermission = 0;
 	level.intermissiontime = 0;
@@ -414,7 +344,7 @@ ExitLevel(void)
 /*
  * Advances the world by 0.1 seconds
  */
-static void
+void
 G_RunFrame(void)
 {
 	int i;
@@ -441,7 +371,7 @@ G_RunFrame(void)
 	   to think */
 	ent = &g_edicts[0];
 
-	for (i = 0; i < globals.num_edicts; i++, ent++)
+	for (i = 0; i < num_edicts; i++, ent++)
 	{
 		if (!ent->inuse)
 		{

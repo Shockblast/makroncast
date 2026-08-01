@@ -27,9 +27,6 @@
 #ifndef MAKRONCAST_G_LOCAL_H
 #define MAKRONCAST_G_LOCAL_H
 
-#define Com_Printf  Yamagi_Game_Com_Printf
-#define Sys_Error   Yamagi_Game_Sys_Error
-
 #include "../../common/header/shared.h"
 #include "../../common/header/common.h"
 
@@ -38,6 +35,7 @@
    because we define the full size ones in this file */
 #define GAME_INCLUDE
 #include "game.h"
+#include "game_links.h"
 
 /* the "gameversion" client command will print this plus compile date */
 #define GAMEVERSION "baseq2"
@@ -450,8 +448,6 @@ typedef struct
 
 extern game_locals_t game;
 extern level_locals_t level;
-extern game_import_t gi;
-extern game_export_t globals;
 extern spawn_temp_t st;
 
 extern int sm_meat_index;
@@ -1163,13 +1159,13 @@ struct edict_s
 #endif
 
 static inline monsterinfo_t *
-MI(edict_t *ent)
+MI(const edict_t *ent)
 {
 	return (monsterinfo_t *)ent->ai_data;
 }
 
 static inline moveinfo_t *
-MV(edict_t *ent)
+MV(const edict_t *ent)
 {
 	return (moveinfo_t *)ent->move_data;
 }

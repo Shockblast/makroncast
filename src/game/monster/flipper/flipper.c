@@ -48,7 +48,7 @@ flipper_idle(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 }
 
 static mframe_t flipper_frames_stand[] = {
@@ -158,7 +158,7 @@ flipper_search(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
 /* Standard Swimming */
@@ -288,7 +288,7 @@ flipper_preattack(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_chomp, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_chomp, 1, ATTN_NORM, 0);
 }
 
 static mframe_t flipper_frames_attack[] = {
@@ -365,12 +365,12 @@ flipper_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (n == 0)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &flipper_move_pain1;
 	}
 	else
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &flipper_move_pain2;
 	}
 }
@@ -392,14 +392,14 @@ flipper_dead(edict_t *self)
 	p[1] = self->s.origin[1];
 	p[2] = self->s.origin[2] - 8;
 
-	tr = gi.trace(self->s.origin, self->mins, self->maxs, p, self, self->clipmask);
+	tr = SV_Trace(self->s.origin, self->mins, self->maxs, p, self, self->clipmask);
 
 	self->mins[2] = tr.endpos[2] - self->s.origin[2];
 
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 static mframe_t flipper_frames_death[] = {
@@ -482,7 +482,7 @@ flipper_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_sight, 1, ATTN_NORM, 0);
 }
 
 void
@@ -499,7 +499,7 @@ flipper_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -525,7 +525,7 @@ flipper_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /*
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NORM, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 	MI(self)->currentmove = &flipper_move_death;
@@ -550,18 +550,18 @@ SP_monster_flipper(edict_t *self)
 		return;
 	}
 
-	sound_pain1 = gi.soundindex("flipper/flppain1.wav");
-	sound_pain2 = gi.soundindex("flipper/flppain2.wav");
-	sound_death = gi.soundindex("flipper/flpdeth1.wav");
-	sound_chomp = gi.soundindex("flipper/flpatck1.wav");
-	sound_attack = gi.soundindex("flipper/flpatck2.wav");
-	sound_idle = gi.soundindex("flipper/flpidle1.wav");
-	sound_search = gi.soundindex("flipper/flpsrch1.wav");
-	sound_sight = gi.soundindex("flipper/flpsght1.wav");
+	sound_pain1 = SV_SoundIndex("flipper/flppain1.wav");
+	sound_pain2 = SV_SoundIndex("flipper/flppain2.wav");
+	sound_death = SV_SoundIndex("flipper/flpdeth1.wav");
+	sound_chomp = SV_SoundIndex("flipper/flpatck1.wav");
+	sound_attack = SV_SoundIndex("flipper/flpatck2.wav");
+	sound_idle = SV_SoundIndex("flipper/flpidle1.wav");
+	sound_search = SV_SoundIndex("flipper/flpsrch1.wav");
+	sound_sight = SV_SoundIndex("flipper/flpsght1.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/flipper/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/flipper/tris.md2");
 	VectorSet(self->mins, -16, -16, 0);
 	VectorSet(self->maxs, 16, 16, 32);
 
@@ -580,7 +580,7 @@ SP_monster_flipper(edict_t *self)
 	MI(self)->idle = flipper_idle;
 	MI(self)->search = flipper_search;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &flipper_move_stand;
 	MI(self)->scale = MODEL_SCALE;

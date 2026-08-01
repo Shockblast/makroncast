@@ -74,7 +74,7 @@ SV_TestEntityPosition(edict_t *ent)
 		mask = MASK_SOLID;
 	}
 
-	trace = gi.trace(ent->s.origin, ent->mins, ent->maxs,
+	trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs,
 			ent->s.origin, ent, mask);
 
 	if (trace.startsolid)
@@ -252,7 +252,7 @@ SV_FlyMove(edict_t *ent, float time, int mask)
 			end[i] = ent->s.origin[i] + time_left * ent->velocity[i];
 		}
 
-		trace = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, mask);
+		trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs, end, ent, mask);
 
 		if (trace.allsolid)
 		{
@@ -525,7 +525,7 @@ retry:
 		mask = MASK_SOLID;
 	}
 
-	trace = gi.trace(start, ent->mins, ent->maxs, end, ent, mask);
+	trace = SV_Trace(start, ent->mins, ent->maxs, end, ent, mask);
 
 	/* startsolid treats different-content volumes
 	   as continuous, like the bbox of a monster/player
@@ -535,11 +535,11 @@ retry:
 	*/
 	if (trace.startsolid && (mask & ~MASK_SOLID))
 	{
-		trace = gi.trace (start, ent->mins, ent->maxs, end, ent, MASK_SOLID);
+		trace = SV_Trace (start, ent->mins, ent->maxs, end, ent, MASK_SOLID);
 	}
 
 	VectorCopy(trace.endpos, ent->s.origin);
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	/* Push slightly away from non-horizontal surfaces,
 	   prevent origin stuck in the plane which causes
@@ -567,7 +567,7 @@ retry:
 		{
 			/* move the pusher back and try again */
 			VectorCopy(start, ent->s.origin);
-			gi.linkentity(ent);
+			SV_LinkEdict(ent);
 			goto retry;
 		}
 	}
@@ -636,7 +636,7 @@ Pushed_Undo(void)
 		VectorCopy(p->origin, p->ent->s.origin);
 		VectorCopy(p->angles, p->ent->s.angles);
 
-		gi.linkentity(p->ent);
+		SV_LinkEdict(p->ent);
 	}
 
 	pushed_p = pushed;
@@ -700,7 +700,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 	VectorAdd(pusher->s.origin, move, pusher->s.origin);
 	VectorAdd(pusher->s.angles, amove, pusher->s.angles);
-	gi.linkentity(pusher);
+	SV_LinkEdict(pusher);
 
 	/* Create a real bounding box for
 	   rotating brush models. */
@@ -708,7 +708,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 	/* see if any solid entities
 	   are inside the final position */
-	for (check = g_edicts + 1; check < &g_edicts[globals.num_edicts]; check++)
+	for (check = g_edicts + 1; check < &g_edicts[num_edicts]; check++)
 	{
 		if (!check->inuse)
 		{
@@ -780,7 +780,7 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 
 			if (!SV_TestEntityPosition(check))
 			{
-				gi.linkentity(check);
+				SV_LinkEdict(check);
 				continue;
 			}
 
@@ -914,7 +914,7 @@ SV_Physics_Noclip(edict_t *ent)
 	VectorMA(ent->s.angles, FRAMETIME, ent->avelocity, ent->s.angles);
 	VectorMA(ent->s.origin, FRAMETIME, ent->velocity, ent->s.origin);
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ================================================================== */
@@ -1027,7 +1027,7 @@ SV_Physics_Toss(edict_t *ent)
 
 	/* check for water transition */
 	wasinwater = (ent->watertype & MASK_WATER);
-	ent->watertype = gi.pointcontents(ent->s.origin);
+	ent->watertype = SV_PointContents(ent->s.origin);
 	isinwater = ent->watertype & MASK_WATER;
 
 	if (isinwater)
@@ -1044,21 +1044,21 @@ SV_Physics_Toss(edict_t *ent)
 		/* don't play splash sound for entities already in water on level start */
 		if (level.framenum > 3)
 		{
-			gi.positioned_sound(old_origin, g_edicts, CHAN_AUTO,
-					gi.soundindex("misc/h2ohit1.wav"), 1, 1, 0);
+			SV_StartSound(old_origin, g_edicts, CHAN_AUTO,
+					SV_SoundIndex("misc/h2ohit1.wav"), 1, 1, 0);
 		}
 	}
 	else if (wasinwater && !isinwater)
 	{
-		gi.positioned_sound(ent->s.origin, g_edicts, CHAN_AUTO,
-				gi.soundindex("misc/h2ohit1.wav"), 1, 1, 0);
+		SV_StartSound(ent->s.origin, g_edicts, CHAN_AUTO,
+				SV_SoundIndex("misc/h2ohit1.wav"), 1, 1, 0);
 	}
 
 	/* move teamslaves */
 	for (slave = ent->teamchain; slave; slave = slave->teamchain)
 	{
 		VectorCopy(ent->s.origin, slave->s.origin);
-		gi.linkentity(slave);
+		SV_LinkEdict(slave);
 	}
 }
 
@@ -1259,7 +1259,7 @@ SV_Physics_Step(edict_t *ent)
 		   move. */
 		if (!VectorCompare(ent->s.origin, oldorig))
 		{
-			tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, ent->s.origin, ent, mask);
+			tr = SV_Trace(ent->s.origin, ent->mins, ent->maxs, ent->s.origin, ent, mask);
 
 			if (tr.startsolid)
 			{
@@ -1267,7 +1267,7 @@ SV_Physics_Step(edict_t *ent)
 			}
 		}
 
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 		G_TouchTriggers(ent);
 
 		if (!ent->inuse)
@@ -1281,7 +1281,7 @@ SV_Physics_Step(edict_t *ent)
 			{
 				if (hitsound)
 				{
-					gi.sound(ent, 0, gi.soundindex("world/land.wav"), 1, 1, 0);
+					GAME_StartSound(ent, 0, SV_SoundIndex("world/land.wav"), 1, 1, 0);
 				}
 			}
 		}
@@ -1327,7 +1327,7 @@ G_RunEntity(edict_t *ent)
 			SV_Physics_Toss(ent);
 			break;
 		default:
-			gi.dprintf("%s:%d has bad movetype: %d\n",
+			Com_Printf("%s:%d has bad movetype: %d\n",
 				ent->classname, ent->s.number, ent->movetype);
 			ent->movetype = MOVETYPE_NONE;
 			SV_Physics_None(ent);

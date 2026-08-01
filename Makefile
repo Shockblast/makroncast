@@ -93,6 +93,7 @@ else
 
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST -DUSE_SDL2
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+
   # SDL2 for KOS from kosaio .mk system.
   include $(KOSAIO_MK)/sdl2-dc.mk
   SDL2_CFLAGS   := $(SDL2_DC_CFLAGS)

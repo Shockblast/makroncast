@@ -77,7 +77,7 @@ P_ProjectSource(edict_t *ent, vec3_t distance,
 		VectorSet(start, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2] + ent->viewheight);
 		VectorMA(start, 8192, forward, end);
 
-		trace_t	tr = gi.trace(start, NULL, NULL, end, ent, MASK_SHOT);
+		trace_t	tr = SV_Trace(start, NULL, NULL, end, ent, MASK_SHOT);
 		if (tr.fraction < 1)
 		{
 			VectorSubtract(tr.endpos, result, forward);
@@ -150,7 +150,7 @@ PlayerNoise_Verify(edict_t *who)
 		return;
 	}
 
-	for (e = g_edicts + 1 + game.maxclients; e < &g_edicts[globals.num_edicts]; e++)
+	for (e = g_edicts + 1 + game.maxclients; e < &g_edicts[num_edicts]; e++)
 	{
 		if (!e->inuse || strcmp(e->classname, "player_noise") != 0)
 		{
@@ -261,7 +261,7 @@ PlayerNoise(edict_t *who, vec3_t where, int type)
 	VectorSubtract(where, noise->maxs, noise->absmin);
 	VectorAdd(where, noise->maxs, noise->absmax);
 	noise->last_sound_time = level.time;
-	gi.linkentity(noise);
+	SV_LinkEdict(noise);
 }
 
 qboolean
@@ -388,7 +388,7 @@ ChangeWeapon(edict_t *ent)
 
 	ent->client->weaponstate = WEAPON_ACTIVATING;
 	ent->client->ps.gunframe = 0;
-	ent->client->ps.gunindex = gi.modelindex(
+	ent->client->ps.gunindex = SV_ModelIndex(
 			ent->client->pers.weapon->view_model);
 
 	ent->client->anim_priority = ANIM_PAIN;
@@ -516,14 +516,14 @@ Use_Weapon(edict_t *ent, const gitem_t *item)
 
 		if (!ent->client->pers.inventory[ammo_index])
 		{
-			gi.cprintf(ent, PRINT_HIGH, "No %s for %s.\n",
+			GAME_cprintf(ent, PRINT_HIGH, "No %s for %s.\n",
 					ammo_item->pickup_name, item->pickup_name);
 			return;
 		}
 
 		if (ent->client->pers.inventory[ammo_index] < item->quantity)
 		{
-			gi.cprintf(ent, PRINT_HIGH, "Not enough %s for %s.\n",
+			GAME_cprintf(ent, PRINT_HIGH, "Not enough %s for %s.\n",
 					ammo_item->pickup_name, item->pickup_name);
 			return;
 		}
@@ -555,7 +555,7 @@ Drop_Weapon(edict_t *ent, const gitem_t *item)
 		 (item == ent->client->newweapon)) &&
 		(ent->client->pers.inventory[index] == 1))
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Can't drop current weapon\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Can't drop current weapon\n");
 		return;
 	}
 
@@ -692,7 +692,7 @@ Weapon_Generic(edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 			{
 				if (level.time >= ent->pain_debounce_time)
 				{
-					gi.sound(ent, CHAN_VOICE, gi.soundindex(
+					GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 								"weapons/noammo.wav"), 1, ATTN_NORM, 0);
 					ent->pain_debounce_time = level.time + 1;
 				}
@@ -735,7 +735,7 @@ Weapon_Generic(edict_t *ent, int FRAME_ACTIVATE_LAST, int FRAME_FIRE_LAST,
 			{
 				if (ent->client->quad_framenum > level.framenum)
 				{
-					gi.sound(ent, CHAN_ITEM, gi.soundindex(
+					GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 								"items/damage3.wav"), 1, ATTN_NORM, 0);
 				}
 
@@ -782,7 +782,7 @@ weapon_grenade_fire(edict_t *ent, qboolean held)
 	{
 		damage *= 4;
 
-		gi.sound(ent, CHAN_ITEM, gi.soundindex(
+		GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 				"items/damage3.wav"), 1, ATTN_NORM, 0);
 	}
 
@@ -864,7 +864,7 @@ Weapon_Grenade(edict_t *ent)
 			{
 				if (level.time >= ent->pain_debounce_time)
 				{
-					gi.sound(ent, CHAN_VOICE, gi.soundindex(
+					GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 								"weapons/noammo.wav"), 1, ATTN_NORM, 0);
 					ent->pain_debounce_time = level.time + 1;
 				}
@@ -898,7 +898,7 @@ Weapon_Grenade(edict_t *ent)
 	{
 		if (ent->client->ps.gunframe == 5)
 		{
-			gi.sound(ent, CHAN_WEAPON, gi.soundindex(
+			GAME_StartSound(ent, CHAN_WEAPON, SV_SoundIndex(
 							"weapons/hgrena1b.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -907,7 +907,7 @@ Weapon_Grenade(edict_t *ent)
 			if (!ent->client->grenade_time)
 			{
 				ent->client->grenade_time = level.time + GRENADE_TIMER + 0.2;
-				ent->client->weapon_sound = gi.soundindex(
+				ent->client->weapon_sound = SV_SoundIndex(
 						"weapons/hgrenc1b.wav");
 			}
 
@@ -995,10 +995,10 @@ weapon_grenadelauncher_fire(edict_t *ent)
 
 	fire_grenade(ent, start, forward, damage, 600, 2.5, radius);
 
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_GRENADE | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_GRENADE | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	ent->client->ps.gunframe++;
 
@@ -1058,10 +1058,10 @@ Weapon_RocketLauncher_Fire(edict_t *ent)
 	fire_rocket(ent, start, forward, damage, 650, damage_radius, radius_damage);
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_ROCKET | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_ROCKET | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	ent->client->ps.gunframe++;
 
@@ -1116,19 +1116,19 @@ Blaster_Fire(edict_t *ent, vec3_t g_offset, int damage,
 	fire_blaster(ent, start, forward, damage, 1000, effect, hyper);
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
 
 	if (hyper)
 	{
-		gi.WriteByte(MZ_HYPERBLASTER | is_silenced);
+		GAME_WriteByte(MZ_HYPERBLASTER | is_silenced);
 	}
 	else
 	{
-		gi.WriteByte(MZ_BLASTER | is_silenced);
+		GAME_WriteByte(MZ_BLASTER | is_silenced);
 	}
 
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	PlayerNoise(ent, start, PNOISE_WEAPON);
 }
@@ -1184,7 +1184,7 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 		return;
 	}
 
-	ent->client->weapon_sound = gi.soundindex("weapons/hyprbl1a.wav");
+	ent->client->weapon_sound = SV_SoundIndex("weapons/hyprbl1a.wav");
 
 	if (!(ent->client->buttons & BUTTON_ATTACK))
 	{
@@ -1196,7 +1196,7 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 		{
 			if (level.time >= ent->pain_debounce_time)
 			{
-				gi.sound(ent, CHAN_VOICE, gi.soundindex(
+				GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 							"weapons/noammo.wav"), 1, ATTN_NORM, 0);
 				ent->pain_debounce_time = level.time + 1;
 			}
@@ -1261,7 +1261,7 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 
 	if (ent->client->ps.gunframe == 12)
 	{
-		gi.sound(ent, CHAN_AUTO, gi.soundindex(
+		GAME_StartSound(ent, CHAN_AUTO, SV_SoundIndex(
 						"weapons/hyprbd1a.wav"), 1, ATTN_NORM, 0);
 		ent->client->weapon_sound = 0;
 	}
@@ -1324,7 +1324,7 @@ Machinegun_Fire(edict_t *ent)
 
 		if (level.time >= ent->pain_debounce_time)
 		{
-			gi.sound(ent, CHAN_VOICE, gi.soundindex(
+			GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 						"weapons/noammo.wav"), 1, ATTN_NORM, 0);
 			ent->pain_debounce_time = level.time + 1;
 		}
@@ -1367,10 +1367,10 @@ Machinegun_Fire(edict_t *ent)
 	fire_bullet(ent, start, forward, damage, kick, DEFAULT_BULLET_HSPREAD,
 			DEFAULT_BULLET_VSPREAD, MOD_MACHINEGUN);
 
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_MACHINEGUN | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_MACHINEGUN | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	PlayerNoise(ent, start, PNOISE_WEAPON);
 
@@ -1436,7 +1436,7 @@ Chaingun_Fire(edict_t *ent)
 
 	if (ent->client->ps.gunframe == 5)
 	{
-		gi.sound(ent, CHAN_AUTO, gi.soundindex(
+		GAME_StartSound(ent, CHAN_AUTO, SV_SoundIndex(
 					"weapons/chngnu1a.wav"), 1, ATTN_IDLE, 0);
 	}
 
@@ -1461,12 +1461,12 @@ Chaingun_Fire(edict_t *ent)
 	if (ent->client->ps.gunframe == 22)
 	{
 		ent->client->weapon_sound = 0;
-		gi.sound(ent, CHAN_AUTO, gi.soundindex(
+		GAME_StartSound(ent, CHAN_AUTO, SV_SoundIndex(
 					"weapons/chngnd1a.wav"), 1, ATTN_IDLE, 0);
 	}
 	else
 	{
-		ent->client->weapon_sound = gi.soundindex("weapons/chngnl1a.wav");
+		ent->client->weapon_sound = SV_SoundIndex("weapons/chngnl1a.wav");
 	}
 
 	ent->client->anim_priority = ANIM_ATTACK;
@@ -1511,7 +1511,7 @@ Chaingun_Fire(edict_t *ent)
 	{
 		if (level.time >= ent->pain_debounce_time)
 		{
-			gi.sound(ent, CHAN_VOICE, gi.soundindex(
+			GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 							"weapons/noammo.wav"), 1, ATTN_NORM, 0);
 			ent->pain_debounce_time = level.time + 1;
 		}
@@ -1548,10 +1548,10 @@ Chaingun_Fire(edict_t *ent)
 	}
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte((MZ_CHAINGUN1 + shots - 1) | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte((MZ_CHAINGUN1 + shots - 1) | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	PlayerNoise(ent, start, PNOISE_WEAPON);
 
@@ -1627,10 +1627,10 @@ weapon_shotgun_fire(edict_t *ent)
 	}
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_SHOTGUN | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_SHOTGUN | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	ent->client->ps.gunframe++;
 	PlayerNoise(ent, start, PNOISE_WEAPON);
@@ -1724,10 +1724,10 @@ weapon_supershotgun_fire(edict_t *ent)
 			DEFAULT_SSHOTGUN_COUNT / 2, MOD_SSHOTGUN);
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_SSHOTGUN | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_SSHOTGUN | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	ent->client->ps.gunframe++;
 	PlayerNoise(ent, start, PNOISE_WEAPON);
@@ -1799,10 +1799,10 @@ weapon_railgun_fire(edict_t *ent)
 	fire_rail(ent, start, forward, damage, kick);
 
 	/* send muzzle flash */
-	gi.WriteByte(svc_muzzleflash);
-	gi.WriteShort(ent - g_edicts);
-	gi.WriteByte(MZ_RAILGUN | is_silenced);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_muzzleflash);
+	GAME_WriteShort(ent - g_edicts);
+	GAME_WriteByte(MZ_RAILGUN | is_silenced);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 	ent->client->ps.gunframe++;
 	PlayerNoise(ent, start, PNOISE_WEAPON);
@@ -1861,10 +1861,10 @@ weapon_bfg_fire(edict_t *ent)
 		P_ProjectSource(ent, offset, forward, right, start);
 
 		/* send muzzle flash */
-		gi.WriteByte(svc_muzzleflash);
-		gi.WriteShort(ent - g_edicts);
-		gi.WriteByte(MZ_BFG | is_silenced);
-		gi.multicast(ent->s.origin, MULTICAST_PVS);
+		GAME_WriteByte(svc_muzzleflash);
+		GAME_WriteShort(ent - g_edicts);
+		GAME_WriteByte(MZ_BFG | is_silenced);
+		SV_Multicast(ent->s.origin, MULTICAST_PVS);
 
 		ent->client->ps.gunframe++;
 

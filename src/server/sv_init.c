@@ -163,7 +163,7 @@ SV_CreateBaseline(void)
 	edict_t *svent;
 	int entnum;
 
-	for (entnum = 1; entnum < ge->num_edicts; entnum++)
+	for (entnum = 1; entnum < num_edicts; entnum++)
 	{
 		svent = EDICT_NUM(entnum);
 
@@ -234,7 +234,7 @@ SV_CheckForSavegame(qboolean isautosave)
 
 		for (i = 0; i < 100; i++)
 		{
-			ge->RunFrame();
+			G_RunFrame();
 		}
 
 		sv.state = previousState;
@@ -337,7 +337,13 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	/* clear physics interaction links */
 	SV_ClearWorld();
 
-	for (i = 1; i < CM_NumInlineModels(); i++)
+	if (CM_NumInlineModels() > MAX_MODELS)
+	{
+		Com_Printf("SV_SpawnServer: map has %i inline models, only %i supported\n",
+				CM_NumInlineModels(), MAX_MODELS);
+	}
+
+	for (i = 1; i < CM_NumInlineModels() && i < MAX_MODELS - 1; i++)
 	{
 		Com_sprintf(sv.configstrings[CS_MODELS + 1 + i],
 				sizeof(sv.configstrings[CS_MODELS + 1 + i]),
@@ -350,11 +356,11 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	Com_SetServerState(sv.state);
 
 	/* load and spawn all other entities */
-	ge->SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
+	SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
 
 	/* run two frames to allow everything to settle */
-	ge->RunFrame();
-	ge->RunFrame();
+	G_RunFrame();
+	G_RunFrame();
 
 	/* verify game didn't clobber important stuff */
 	if ((int)checksum !=

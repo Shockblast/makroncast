@@ -48,10 +48,10 @@ insane_footstep(edict_t *self)
 	// Lazy loading for savegame compatibility.
 	if (sound_step == 0 || sound_step2 == 0 || sound_step3 == 0 || sound_step4 == 0)
 	{
-		sound_step = gi.soundindex("player/step1.wav");
-		sound_step2 = gi.soundindex("player/step2.wav");
-		sound_step3 = gi.soundindex("player/step3.wav");
-		sound_step4 = gi.soundindex("player/step4.wav");
+		sound_step = SV_SoundIndex("player/step1.wav");
+		sound_step2 = SV_SoundIndex("player/step2.wav");
+		sound_step3 = SV_SoundIndex("player/step3.wav");
+		sound_step4 = SV_SoundIndex("player/step4.wav");
 	}
 
 	int     i;
@@ -59,19 +59,19 @@ insane_footstep(edict_t *self)
 
 	if (i == 0)
 	{
-		gi.sound(self, CHAN_BODY, sound_step, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 0.7, ATTN_NORM, 0);
 	}
 	else if (i == 1)
 	{
-		gi.sound(self, CHAN_BODY, sound_step2, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 0.7, ATTN_NORM, 0);
 	}
 	else if (i == 2)
 	{
-		gi.sound(self, CHAN_BODY, sound_step3, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step3, 0.7, ATTN_NORM, 0);
 	}
 	else if (i == 3)
 	{
-		gi.sound(self, CHAN_BODY, sound_step4, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step4, 0.7, ATTN_NORM, 0);
 	}
 }
 
@@ -84,7 +84,7 @@ insane_fist(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_fist, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_fist, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -95,7 +95,7 @@ insane_shake(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_shake, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_shake, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -112,7 +112,7 @@ insane_moan(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_moan, 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_moan, 1, ATTN_IDLE, 0);
 }
 
 void
@@ -129,7 +129,7 @@ insane_scream(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_scream[randk() % 8], 1, ATTN_IDLE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_scream[randk() % 8], 1, ATTN_IDLE, 0);
 }
 
 void insane_stand(edict_t *self);
@@ -733,7 +733,7 @@ insane_pain(edict_t *self, edict_t *other /* unused */,
 		l = 100;
 	}
 
-	gi.sound(self, CHAN_VOICE, gi.soundindex(va("player/male/pain%i_%i.wav",
+	GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex(va("player/male/pain%i_%i.wav",
 							l, r)), 1, ATTN_IDLE, 0);
 
 	/* suppress screaming and moaning for 1 second so pain sound plays */
@@ -871,7 +871,7 @@ insane_dead(edict_t *self)
 
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -888,7 +888,7 @@ insane_die(edict_t *self, edict_t *inflictor /* unused */,
 
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_IDLE, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_IDLE, 0);
 
 		for (n = 0; n < 2; n++)
 		{
@@ -913,7 +913,7 @@ insane_die(edict_t *self, edict_t *inflictor /* unused */,
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, gi.soundindex(va("player/male/death%i.wav",
+	GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex(va("player/male/death%i.wav",
 							(randk() % 4) + 1)), 1, ATTN_IDLE, 0);
 
 	self->deadflag = DEAD_DEAD;
@@ -964,21 +964,21 @@ SP_misc_insane(edict_t *self)
 	sound_step3 = 0;
 	sound_step4 = 0;
 
-	sound_fist = gi.soundindex("insane/insane11.wav");
-	sound_shake = gi.soundindex("insane/insane5.wav");
-	sound_moan = gi.soundindex("insane/insane7.wav");
-	sound_scream[0] = gi.soundindex("insane/insane1.wav");
-	sound_scream[1] = gi.soundindex("insane/insane2.wav");
-	sound_scream[2] = gi.soundindex("insane/insane3.wav");
-	sound_scream[3] = gi.soundindex("insane/insane4.wav");
-	sound_scream[4] = gi.soundindex("insane/insane6.wav");
-	sound_scream[5] = gi.soundindex("insane/insane8.wav");
-	sound_scream[6] = gi.soundindex("insane/insane9.wav");
-	sound_scream[7] = gi.soundindex("insane/insane10.wav");
+	sound_fist = SV_SoundIndex("insane/insane11.wav");
+	sound_shake = SV_SoundIndex("insane/insane5.wav");
+	sound_moan = SV_SoundIndex("insane/insane7.wav");
+	sound_scream[0] = SV_SoundIndex("insane/insane1.wav");
+	sound_scream[1] = SV_SoundIndex("insane/insane2.wav");
+	sound_scream[2] = SV_SoundIndex("insane/insane3.wav");
+	sound_scream[3] = SV_SoundIndex("insane/insane4.wav");
+	sound_scream[4] = SV_SoundIndex("insane/insane6.wav");
+	sound_scream[5] = SV_SoundIndex("insane/insane8.wav");
+	sound_scream[6] = SV_SoundIndex("insane/insane9.wav");
+	sound_scream[7] = SV_SoundIndex("insane/insane10.wav");
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/insane/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/insane/tris.md2");
 
 	VectorSet(self->mins, -16, -16, -24);
 	VectorSet(self->maxs, 16, 16, 32);
@@ -999,7 +999,7 @@ SP_misc_insane(edict_t *self)
 	MI(self)->sight = NULL;
 	MI(self)->aiflags |= AI_GOOD_GUY;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	if (self->spawnflags & 16) /* Stand Ground */
 	{

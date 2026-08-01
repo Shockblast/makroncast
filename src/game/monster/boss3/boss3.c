@@ -35,10 +35,10 @@ Use_Boss3(edict_t *ent, edict_t *other /* unused */, edict_t *activator /* unuse
 		return;
 	}
 
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(TE_BOSSTPORT);
-	gi.WritePosition(ent->s.origin);
-	gi.multicast(ent->s.origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(TE_BOSSTPORT);
+	GAME_WritePos(ent->s.origin);
+	SV_Multicast(ent->s.origin, MULTICAST_PVS);
 	G_FreeEdict(ent);
 }
 
@@ -86,10 +86,10 @@ SP_monster_boss3_stand(edict_t *self)
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
 	self->model = "models/monsters/boss3/rider/tris.md2";
-	self->s.modelindex = gi.modelindex(self->model);
+	self->s.modelindex = SV_ModelIndex(self->model);
 	self->s.frame = FRAME_stand201;
 
-	gi.soundindex("misc/bigtele.wav");
+	SV_SoundIndex("misc/bigtele.wav");
 
 	VectorSet(self->mins, -32, -32, 0);
 	VectorSet(self->maxs, 32, 32, 90);
@@ -97,5 +97,5 @@ SP_monster_boss3_stand(edict_t *self)
 	self->use = Use_Boss3;
 	self->think = Think_Boss3Stand;
 	self->nextthink = level.time + FRAMETIME;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }

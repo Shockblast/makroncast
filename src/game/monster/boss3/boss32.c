@@ -64,15 +64,15 @@ makron_taunt(edict_t *self)
 
 	if (r <= 0.3)
 	{
-		gi.sound(self, CHAN_AUTO, sound_taunt1, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_taunt1, 1, ATTN_NONE, 0);
 	}
 	else if (r <= 0.6)
 	{
-		gi.sound(self, CHAN_AUTO, sound_taunt2, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_taunt2, 1, ATTN_NONE, 0);
 	}
 	else
 	{
-		gi.sound(self, CHAN_AUTO, sound_taunt3, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_AUTO, sound_taunt3, 1, ATTN_NONE, 0);
 	}
 }
 
@@ -187,7 +187,7 @@ makron_hit(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_AUTO, sound_hit, 1, ATTN_NONE, 0);
+	GAME_StartSound(self, CHAN_AUTO, sound_hit, 1, ATTN_NONE, 0);
 }
 
 void
@@ -198,7 +198,7 @@ makron_popup(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_popup, 1, ATTN_NONE, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_popup, 1, ATTN_NONE, 0);
 }
 
 void
@@ -209,7 +209,7 @@ makron_step_left(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_step_left, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_step_left, 1, ATTN_NORM, 0);
 }
 
 void
@@ -220,7 +220,7 @@ makron_step_right(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_BODY, sound_step_right, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_BODY, sound_step_right, 1, ATTN_NORM, 0);
 }
 
 void
@@ -231,7 +231,7 @@ makron_brainsplorch(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, sound_brainsplorch, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_brainsplorch, 1, ATTN_NORM, 0);
 }
 
 void
@@ -242,7 +242,7 @@ makron_prerailgun(edict_t *self)
 		return;
 	}
 
-	gi.sound(self, CHAN_WEAPON, sound_prerailgun, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_WEAPON, sound_prerailgun, 1, ATTN_NORM, 0);
 }
 
 static mframe_t makron_frames_walk[] = {
@@ -545,7 +545,7 @@ makronBFG(edict_t *self)
 	vec[2] += self->enemy->viewheight;
 	VectorSubtract(vec, start, dir);
 	VectorNormalize(dir);
-	gi.sound(self, CHAN_VOICE, sound_attack_bfg, 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_attack_bfg, 1, ATTN_NORM, 0);
 	monster_fire_bfg(self, start, dir, 50, 300, 100, 300, MZ2_MAKRON_BFG);
 }
 
@@ -754,12 +754,12 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 40)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain4, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain4, 1, ATTN_NONE, 0);
 		MI(self)->currentmove = &makron_move_pain4;
 	}
 	else if (damage <= 110)
 	{
-		gi.sound(self, CHAN_VOICE, sound_pain5, 1, ATTN_NONE, 0);
+		GAME_StartSound(self, CHAN_VOICE, sound_pain5, 1, ATTN_NONE, 0);
 		MI(self)->currentmove = &makron_move_pain5;
 	}
 	else
@@ -768,7 +768,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 		{
 			if (random() <= 0.45)
 			{
-				gi.sound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
+				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
 			}
 		}
@@ -776,7 +776,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 		{
 			if (random() <= 0.35)
 			{
-				gi.sound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
+				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
 			}
 		}
@@ -855,7 +855,7 @@ makron_torso_origin(edict_t *self, edict_t *torso)
 	AngleVectors(self->s.angles, v, NULL, NULL);
 	VectorMA(self->s.origin, -84.0f, v, v);
 
-	tr = gi.trace(self->s.origin, torso->mins, torso->maxs, v, self, MASK_SOLID);
+	tr = SV_Trace(self->s.origin, torso->mins, torso->maxs, v, self, MASK_SOLID);
 
 	VectorCopy (tr.endpos, torso->s.origin);
 }
@@ -871,7 +871,7 @@ makron_torso_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attack
 		return;
 	}
 
-	gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 	ThrowGib(self, "models/objects/gibs/sm_meat/tris.md2",
 			damage, GIB_ORGANIC);
@@ -918,12 +918,12 @@ makron_torso(edict_t *self)
 	torso->svflags = SVF_MONSTER|SVF_DEADMONSTER;
 	torso->clipmask = MASK_MONSTERSOLID;
 	torso->s.frame = FRAME_death301;
-	torso->s.modelindex = gi.modelindex("models/monsters/boss3/rider/tris.md2");
+	torso->s.modelindex = SV_ModelIndex("models/monsters/boss3/rider/tris.md2");
 	torso->think = makron_torso_think;
 	torso->nextthink = level.time + 2 * FRAMETIME;
-	torso->s.sound = gi.soundindex("makron/spine.wav");
+	torso->s.sound = SV_SoundIndex("makron/spine.wav");
 
-	gi.linkentity(torso);
+	SV_LinkEdict(torso);
 }
 
 void
@@ -939,7 +939,7 @@ makron_dead(edict_t *self)
 	self->movetype = MOVETYPE_TOSS;
 	self->svflags |= SVF_DEADMONSTER;
 	self->nextthink = 0;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 }
 
 void
@@ -958,7 +958,7 @@ makron_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* 
 	/* check for gib */
 	if (self->health <= self->gib_health)
 	{
-		gi.sound(self, CHAN_VOICE, gi.soundindex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_VOICE, SV_SoundIndex( "misc/udeath.wav"), 1, ATTN_NORM, 0);
 
 		ThrowGib(self, "models/objects/gibs/sm_meat/tris.md2",
 				damage, GIB_ORGANIC);
@@ -981,7 +981,7 @@ makron_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* 
 	}
 
 	/* regular death */
-	gi.sound(self, CHAN_VOICE, sound_death, 1, ATTN_NONE, 0);
+	GAME_StartSound(self, CHAN_VOICE, sound_death, 1, ATTN_NONE, 0);
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
@@ -989,7 +989,7 @@ makron_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* 
 
 	/* lower bbox since the torso is gone */
 	self->maxs[2] = 64;
-	gi.linkentity (self);
+	SV_LinkEdict (self);
 
 	MI(self)->currentmove = &makron_move_death2;
 }
@@ -1017,7 +1017,7 @@ Makron_CheckAttack(edict_t *self)
 		VectorCopy(self->enemy->s.origin, spot2);
 		spot2[2] += self->enemy->viewheight;
 
-		tr = gi.trace( spot1, NULL, NULL, spot2, self,
+		tr = SV_Trace( spot1, NULL, NULL, spot2, self,
 				CONTENTS_SOLID | CONTENTS_MONSTER | CONTENTS_SLIME |
 				CONTENTS_LAVA);
 
@@ -1107,22 +1107,22 @@ Makron_CheckAttack(edict_t *self)
 void
 MakronPrecache(void)
 {
-	sound_pain4 = gi.soundindex("makron/pain3.wav");
-	sound_pain5 = gi.soundindex("makron/pain2.wav");
-	sound_pain6 = gi.soundindex("makron/pain1.wav");
-	sound_death = gi.soundindex("makron/death.wav");
-	sound_step_left = gi.soundindex("makron/step1.wav");
-	sound_step_right = gi.soundindex("makron/step2.wav");
-	sound_attack_bfg = gi.soundindex("makron/bfg_fire.wav");
-	sound_brainsplorch = gi.soundindex("makron/brain1.wav");
-	sound_prerailgun = gi.soundindex("makron/rail_up.wav");
-	sound_popup = gi.soundindex("makron/popup.wav");
-	sound_taunt1 = gi.soundindex("makron/voice4.wav");
-	sound_taunt2 = gi.soundindex("makron/voice3.wav");
-	sound_taunt3 = gi.soundindex("makron/voice.wav");
-	sound_hit = gi.soundindex("makron/bhit.wav");
+	sound_pain4 = SV_SoundIndex("makron/pain3.wav");
+	sound_pain5 = SV_SoundIndex("makron/pain2.wav");
+	sound_pain6 = SV_SoundIndex("makron/pain1.wav");
+	sound_death = SV_SoundIndex("makron/death.wav");
+	sound_step_left = SV_SoundIndex("makron/step1.wav");
+	sound_step_right = SV_SoundIndex("makron/step2.wav");
+	sound_attack_bfg = SV_SoundIndex("makron/bfg_fire.wav");
+	sound_brainsplorch = SV_SoundIndex("makron/brain1.wav");
+	sound_prerailgun = SV_SoundIndex("makron/rail_up.wav");
+	sound_popup = SV_SoundIndex("makron/popup.wav");
+	sound_taunt1 = SV_SoundIndex("makron/voice4.wav");
+	sound_taunt2 = SV_SoundIndex("makron/voice3.wav");
+	sound_taunt3 = SV_SoundIndex("makron/voice.wav");
+	sound_hit = SV_SoundIndex("makron/bhit.wav");
 
-	gi.modelindex("models/monsters/boss3/rider/tris.md2");
+	SV_ModelIndex("models/monsters/boss3/rider/tris.md2");
 }
 
 /*
@@ -1148,7 +1148,7 @@ SP_monster_makron(edict_t *self)
 
 	self->movetype = MOVETYPE_STEP;
 	self->solid = SOLID_BBOX;
-	self->s.modelindex = gi.modelindex("models/monsters/boss3/rider/tris.md2");
+	self->s.modelindex = SV_ModelIndex("models/monsters/boss3/rider/tris.md2");
 	VectorSet(self->mins, -30, -30, 0);
 	VectorSet(self->maxs, 30, 30, 90);
 
@@ -1167,7 +1167,7 @@ SP_monster_makron(edict_t *self)
 	MI(self)->sight = NULL;
 	MI(self)->checkattack = Makron_CheckAttack;
 
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	MI(self)->currentmove = &makron_move_sight;
 	MI(self)->scale = MODEL_SCALE;
@@ -1242,7 +1242,7 @@ MakronSpawn(edict_t *self)
 
 	self->groundentity = NULL;
 	self->s.origin[2] += 1;
-	gi.linkentity(self);
+	SV_LinkEdict(self);
 
 	self->pain_debounce_time = level.time + 1;
 

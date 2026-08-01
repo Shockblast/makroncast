@@ -64,7 +64,7 @@ M_CheckBottom(edict_t *ent)
 			start[0] = x ? maxs[0] : mins[0];
 			start[1] = y ? maxs[1] : mins[1];
 
-			if (gi.pointcontents(start) != CONTENTS_SOLID)
+			if (SV_PointContents(start) != CONTENTS_SOLID)
 			{
 				goto realcheck;
 			}
@@ -84,7 +84,7 @@ realcheck:
 	start[0] = stop[0] = (mins[0] + maxs[0]) * 0.5;
 	start[1] = stop[1] = (mins[1] + maxs[1]) * 0.5;
 	stop[2] = start[2] - 2 * STEPSIZE;
-	trace = gi.trace(start, vec3_origin, vec3_origin,
+	trace = SV_Trace(start, vec3_origin, vec3_origin,
 			stop, ent, MASK_MONSTERSOLID);
 
 	if (trace.fraction == 1.0)
@@ -102,7 +102,7 @@ realcheck:
 			start[0] = stop[0] = x ? maxs[0] : mins[0];
 			start[1] = stop[1] = y ? maxs[1] : mins[1];
 
-			trace = gi.trace(start, vec3_origin, vec3_origin,
+			trace = SV_Trace(start, vec3_origin, vec3_origin,
 					stop, ent, MASK_MONSTERSOLID);
 
 			if ((trace.fraction != 1.0) && (trace.endpos[2] > bottom))
@@ -202,7 +202,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 				}
 			}
 
-			trace = gi.trace(ent->s.origin, ent->mins, ent->maxs,
+			trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs,
 					neworg, ent, MASK_MONSTERSOLID);
 
 			/* fly monsters don't enter water voluntarily */
@@ -213,7 +213,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 					test[0] = trace.endpos[0];
 					test[1] = trace.endpos[1];
 					test[2] = trace.endpos[2] + ent->mins[2] + 1;
-					contents = gi.pointcontents(test);
+					contents = SV_PointContents(test);
 
 					if (contents & MASK_WATER)
 					{
@@ -230,7 +230,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 					test[0] = trace.endpos[0];
 					test[1] = trace.endpos[1];
 					test[2] = trace.endpos[2] + ent->mins[2] + 1;
-					contents = gi.pointcontents(test);
+					contents = SV_PointContents(test);
 
 					if (!(contents & MASK_WATER))
 					{
@@ -245,7 +245,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 
 				if (relink)
 				{
-					gi.linkentity(ent);
+					SV_LinkEdict(ent);
 					G_TouchTriggers(ent);
 				}
 
@@ -275,7 +275,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 	VectorCopy(neworg, end);
 	end[2] -= stepsize * 2;
 
-	trace = gi.trace(neworg, ent->mins, ent->maxs, end, ent, MASK_MONSTERSOLID);
+	trace = SV_Trace(neworg, ent->mins, ent->maxs, end, ent, MASK_MONSTERSOLID);
 
 	if (trace.allsolid)
 	{
@@ -285,7 +285,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 	if (trace.startsolid)
 	{
 		neworg[2] -= stepsize;
-		trace = gi.trace(neworg, ent->mins, ent->maxs,
+		trace = SV_Trace(neworg, ent->mins, ent->maxs,
 				end, ent, MASK_MONSTERSOLID);
 
 		if (trace.allsolid || trace.startsolid)
@@ -300,7 +300,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 		test[0] = trace.endpos[0];
 		test[1] = trace.endpos[1];
 		test[2] = trace.endpos[2] + ent->mins[2] + 1;
-		contents = gi.pointcontents(test);
+		contents = SV_PointContents(test);
 
 		if (contents & MASK_WATER)
 		{
@@ -317,7 +317,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 
 			if (relink)
 			{
-				gi.linkentity(ent);
+				SV_LinkEdict(ent);
 				G_TouchTriggers(ent);
 			}
 
@@ -339,7 +339,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 			   correct */
 			if (relink)
 			{
-				gi.linkentity(ent);
+				SV_LinkEdict(ent);
 				G_TouchTriggers(ent);
 			}
 
@@ -361,7 +361,7 @@ SV_movestep(edict_t *ent, vec3_t move, qboolean relink)
 	/* the move is ok */
 	if (relink)
 	{
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 		G_TouchTriggers(ent);
 	}
 
@@ -462,12 +462,12 @@ SV_StepDirection(edict_t *ent, float yaw, float dist)
 			VectorCopy(oldorigin, ent->s.origin);
 		}
 
-		gi.linkentity(ent);
+		SV_LinkEdict(ent);
 		G_TouchTriggers(ent);
 		return true;
 	}
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 	G_TouchTriggers(ent);
 	return false;
 }

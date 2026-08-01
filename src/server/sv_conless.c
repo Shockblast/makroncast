@@ -276,7 +276,7 @@ gotnewcl:
 	newcl->challenge = challenge; /* save challenge for checksumming */
 
 	/* get the game a chance to reject this connection or modify the userinfo */
-	if (!(ge->ClientConnect(ent, userinfo)))
+	if (!(ClientConnect(ent, userinfo)))
 	{
 		if (*Info_ValueForKey(userinfo, "rejmsg"))
 		{

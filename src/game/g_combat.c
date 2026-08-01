@@ -47,7 +47,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	{
 		VectorAdd(targ->absmin, targ->absmax, dest);
 		VectorScale(dest, 0.5, dest);
-		trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+		trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 				dest, inflictor, MASK_SOLID);
 
 		if (trace.fraction == 1.0)
@@ -63,7 +63,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 		return false;
 	}
 
-	trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			targ->s.origin, inflictor, MASK_SOLID);
 
 	if (trace.fraction == 1.0)
@@ -74,7 +74,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	VectorCopy(targ->s.origin, dest);
 	dest[0] += 15.0;
 	dest[1] += 15.0;
-	trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
 	if (trace.fraction == 1.0)
@@ -85,7 +85,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	VectorCopy(targ->s.origin, dest);
 	dest[0] += 15.0;
 	dest[1] -= 15.0;
-	trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
 	if (trace.fraction == 1.0)
@@ -96,7 +96,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	VectorCopy(targ->s.origin, dest);
 	dest[0] -= 15.0;
 	dest[1] += 15.0;
-	trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
 	if (trace.fraction == 1.0)
@@ -107,7 +107,7 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	VectorCopy(targ->s.origin, dest);
 	dest[0] -= 15.0;
 	dest[1] -= 15.0;
-	trace = gi.trace(inflictor->s.origin, vec3_origin, vec3_origin,
+	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
 	if (trace.fraction == 1.0)
@@ -169,11 +169,11 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 static void
 SpawnDamage(int type, const vec3_t origin, const vec3_t normal)
 {
-	gi.WriteByte(svc_temp_entity);
-	gi.WriteByte(type);
-	gi.WritePosition(origin);
-	gi.WriteDir(normal);
-	gi.multicast(origin, MULTICAST_PVS);
+	GAME_WriteByte(svc_temp_entity);
+	GAME_WriteByte(type);
+	GAME_WritePos(origin);
+	GAME_WriteDir(normal);
+	SV_Multicast(origin, MULTICAST_PVS);
 }
 
 /*
@@ -629,7 +629,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	{
 		if (targ->pain_debounce_time < level.time)
 		{
-			gi.sound(targ, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(targ, CHAN_ITEM, SV_SoundIndex(
 						"items/protect4.wav"), 1, ATTN_NORM, 0);
 			targ->pain_debounce_time = level.time + 2;
 		}

@@ -164,7 +164,7 @@ DoRespawn(edict_t *ent)
 
 	ent->svflags &= ~SVF_NOCLIENT;
 	ent->solid = SOLID_TRIGGER;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 
 	/* send an effect */
 	ent->s.event = EV_ITEM_RESPAWN;
@@ -183,7 +183,7 @@ SetRespawn(edict_t *ent, float delay)
 	ent->solid = SOLID_NOT;
 	ent->nextthink = level.time + delay;
 	ent->think = DoRespawn;
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ====================================================================== */
@@ -525,7 +525,7 @@ Use_Quad(edict_t *ent, const gitem_t *item)
 		ent->client->quad_framenum = level.framenum + timeout;
 	}
 
-	gi.sound(ent, CHAN_ITEM, gi.soundindex("items/damage.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex("items/damage.wav"), 1, ATTN_NORM, 0);
 }
 
 /* ====================================================================== */
@@ -596,7 +596,7 @@ Use_Invulnerability(edict_t *ent, const gitem_t *item)
 		ent->client->invincible_framenum = level.framenum + 300;
 	}
 
-	gi.sound(ent, CHAN_ITEM, gi.soundindex( "items/protect.wav"), 1, ATTN_NORM, 0);
+	GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex( "items/protect.wav"), 1, ATTN_NORM, 0);
 }
 
 /* ====================================================================== */
@@ -795,7 +795,7 @@ Drop_Ammo(edict_t *ent, const gitem_t *item)
 		(item->tag == AMMO_GRENADES) &&
 		(ent->client->pers.inventory[index] - dropped->count <= 0))
 	{
-		gi.cprintf(ent, PRINT_HIGH, "Can't drop current weapon\n");
+		GAME_cprintf(ent, PRINT_HIGH, "Can't drop current weapon\n");
 		G_FreeEdict(dropped);
 		return;
 	}
@@ -1053,7 +1053,7 @@ Use_PowerArmor(edict_t *ent, const gitem_t *item)
 	if (ent->flags & FL_POWER_ARMOR)
 	{
 		ent->flags &= ~FL_POWER_ARMOR;
-		gi.sound(ent, CHAN_AUTO, gi.soundindex(
+		GAME_StartSound(ent, CHAN_AUTO, SV_SoundIndex(
 						"misc/power2.wav"), 1, ATTN_NORM, 0);
 	}
 	else
@@ -1064,12 +1064,12 @@ Use_PowerArmor(edict_t *ent, const gitem_t *item)
 
 		if (!ent->client->pers.inventory[index])
 		{
-			gi.cprintf(ent, PRINT_HIGH, "No cells for power armor.\n");
+			GAME_cprintf(ent, PRINT_HIGH, "No cells for power armor.\n");
 			return;
 		}
 
 		ent->flags |= FL_POWER_ARMOR;
-		gi.sound(ent, CHAN_AUTO, gi.soundindex(
+		GAME_StartSound(ent, CHAN_AUTO, SV_SoundIndex(
 						"misc/power1.wav"), 1, ATTN_NORM, 0);
 	}
 }
@@ -1159,7 +1159,7 @@ Touch_Item(edict_t *ent, edict_t *other, const cplane_t *plane /* unused */,
 
 		/* show icon and name on status bar */
 		other->client->ps.stats[STAT_PICKUP_ICON] =
-			gi.imageindex(ent->item->icon);
+			SV_ImageIndex(ent->item->icon);
 		other->client->ps.stats[STAT_PICKUP_STRING] =
 			CS_ITEMS + ITEM_INDEX(ent->item);
 		other->client->pickup_msg_time = level.time + 3.0;
@@ -1176,28 +1176,28 @@ Touch_Item(edict_t *ent, edict_t *other, const cplane_t *plane /* unused */,
 		{
 			if (ent->count == 2)
 			{
-				gi.sound(other, CHAN_ITEM, gi.soundindex(
+				GAME_StartSound(other, CHAN_ITEM, SV_SoundIndex(
 								"items/s_health.wav"), 1, ATTN_NORM, 0);
 			}
 			else if (ent->count == 10)
 			{
-				gi.sound(other, CHAN_ITEM, gi.soundindex(
+				GAME_StartSound(other, CHAN_ITEM, SV_SoundIndex(
 								"items/n_health.wav"), 1, ATTN_NORM, 0);
 			}
 			else if (ent->count == 25)
 			{
-				gi.sound(other, CHAN_ITEM, gi.soundindex(
+				GAME_StartSound(other, CHAN_ITEM, SV_SoundIndex(
 								"items/l_health.wav"), 1, ATTN_NORM, 0);
 			}
 			else /* (ent->count == 100) */
 			{
-				gi.sound(other, CHAN_ITEM, gi.soundindex(
+				GAME_StartSound(other, CHAN_ITEM, SV_SoundIndex(
 								"items/m_health.wav"), 1, ATTN_NORM, 0);
 			}
 		}
 		else if (ent->item->pickup_sound)
 		{
-			gi.sound(other, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(other, CHAN_ITEM, SV_SoundIndex(
 							ent->item->pickup_sound), 1, ATTN_NORM, 0);
 		}
 
@@ -1320,7 +1320,7 @@ Drop_Item(edict_t *ent, const gitem_t *item)
 
 	VectorSet(dropped->mins, -16, -16, -16);
 	VectorSet(dropped->maxs, 16, 16, 16);
-	gi.setmodel(dropped, dropped->item->world_model);
+	GAME_setmodel(dropped, dropped->item->world_model);
 	dropped->solid = SOLID_TRIGGER;
 	dropped->movetype = MOVETYPE_TOSS;
 	dropped->touch = drop_temp_touch;
@@ -1335,7 +1335,7 @@ Drop_Item(edict_t *ent, const gitem_t *item)
 		VectorSet(offset, 24, 0, -16);
 		G_ProjectSource(ent->s.origin, offset, forward, right,
 				dropped->s.origin);
-		trace = gi.trace(ent->s.origin, dropped->mins, dropped->maxs,
+		trace = SV_Trace(ent->s.origin, dropped->mins, dropped->maxs,
 				dropped->s.origin, ent, CONTENTS_SOLID);
 		VectorCopy(trace.endpos, dropped->s.origin);
 	}
@@ -1351,7 +1351,7 @@ Drop_Item(edict_t *ent, const gitem_t *item)
 	dropped->think = drop_make_touchable;
 	dropped->nextthink = level.time + 1;
 
-	gi.linkentity(dropped);
+	SV_LinkEdict(dropped);
 
 	return dropped;
 }
@@ -1378,7 +1378,7 @@ Use_Item(edict_t *ent, edict_t *other /* unused */, edict_t *activator /* unused
 		ent->touch = Touch_Item;
 	}
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /* ====================================================================== */
@@ -1402,11 +1402,11 @@ droptofloor(edict_t *ent)
 
 	if (ent->model)
 	{
-		gi.setmodel(ent, ent->model);
+		GAME_setmodel(ent, ent->model);
 	}
 	else
 	{
-		gi.setmodel(ent, ent->item->world_model);
+		GAME_setmodel(ent, ent->item->world_model);
 	}
 
 	ent->solid = SOLID_TRIGGER;
@@ -1416,11 +1416,11 @@ droptofloor(edict_t *ent)
 	v = tv(0, 0, -128);
 	VectorAdd(ent->s.origin, v, dest);
 
-	tr = gi.trace(ent->s.origin, ent->mins, ent->maxs, dest, ent, MASK_SOLID);
+	tr = SV_Trace(ent->s.origin, ent->mins, ent->maxs, dest, ent, MASK_SOLID);
 
 	if (tr.startsolid)
 	{
-		gi.dprintf("%s: %s startsolid at %s\n",
+		Com_Printf("%s: %s startsolid at %s\n",
 				__func__,
 				ent->classname,
 				vtos(ent->s.origin));
@@ -1461,7 +1461,7 @@ droptofloor(edict_t *ent)
 		ent->use = Use_Item;
 	}
 
-	gi.linkentity(ent);
+	SV_LinkEdict(ent);
 }
 
 /*
@@ -1482,22 +1482,22 @@ PrecacheItem(const gitem_t *it)
 
 	if (it->pickup_sound)
 	{
-		gi.soundindex(it->pickup_sound);
+		SV_SoundIndex(it->pickup_sound);
 	}
 
 	if (it->world_model)
 	{
-		gi.modelindex(it->world_model);
+		SV_ModelIndex(it->world_model);
 	}
 
 	if (it->view_model)
 	{
-		gi.modelindex(it->view_model);
+		SV_ModelIndex(it->view_model);
 	}
 
 	if (it->icon)
 	{
-		gi.imageindex(it->icon);
+		SV_ImageIndex(it->icon);
 	}
 
 	/* parse everything for its ammo */
@@ -1537,7 +1537,7 @@ PrecacheItem(const gitem_t *it)
 
 		if ((len >= MAX_QPATH) || (len < 5))
 		{
-			gi.error("PrecacheItem: %s has bad precache string", it->classname);
+			GAME_Error("PrecacheItem: %s has bad precache string", it->classname);
 			return;
 		}
 
@@ -1552,20 +1552,20 @@ PrecacheItem(const gitem_t *it)
 		/* determine type based on extension */
 		if (!strcmp(data + len - 3, "md2"))
 		{
-			gi.modelindex(data);
+			SV_ModelIndex(data);
 		}
 		else if (!strcmp(data + len - 3, "sp2"))
 		{
-			gi.modelindex(data);
+			SV_ModelIndex(data);
 		}
 		else if (!strcmp(data + len - 3, "wav"))
 		{
-			gi.soundindex(data);
+			SV_SoundIndex(data);
 		}
 
 		if (!strcmp(data + len - 3, "pcx"))
 		{
-			gi.imageindex(data);
+			SV_ImageIndex(data);
 		}
 	}
 }
@@ -1595,7 +1595,7 @@ SpawnItem(edict_t *ent, gitem_t *item)
 		if (strcmp(ent->classname, "key_power_cube") != 0)
 		{
 			ent->spawnflags = 0;
-			gi.dprintf("%s at %s has invalid spawnflags set\n",
+			Com_Printf("%s at %s has invalid spawnflags set\n",
 					ent->classname, vtos(ent->s.origin));
 		}
 	}
@@ -1664,7 +1664,7 @@ SpawnItem(edict_t *ent, gitem_t *item)
 
 	if (ent->model)
 	{
-		gi.modelindex(ent->model);
+		SV_ModelIndex(ent->model);
 	}
 }
 
@@ -2615,7 +2615,7 @@ SP_item_health(edict_t *self)
 	self->model = "models/items/healing/medium/tris.md2";
 	self->count = 10;
 	SpawnItem(self, FindItem("Health"));
-	gi.soundindex("items/n_health.wav");
+	SV_SoundIndex("items/n_health.wav");
 }
 
 /*
@@ -2639,7 +2639,7 @@ SP_item_health_small(edict_t *self)
 	self->count = 2;
 	SpawnItem(self, FindItem("Health"));
 	self->style = HEALTH_IGNORE_MAX;
-	gi.soundindex("items/s_health.wav");
+	SV_SoundIndex("items/s_health.wav");
 }
 
 /*
@@ -2662,7 +2662,7 @@ SP_item_health_large(edict_t *self)
 	self->model = "models/items/healing/large/tris.md2";
 	self->count = 25;
 	SpawnItem(self, FindItem("Health"));
-	gi.soundindex("items/l_health.wav");
+	SV_SoundIndex("items/l_health.wav");
 }
 
 /*
@@ -2685,7 +2685,7 @@ SP_item_health_mega(edict_t *self)
 	self->model = "models/items/mega_h/tris.md2";
 	self->count = 100;
 	SpawnItem(self, FindItem("Health"));
-	gi.soundindex("items/m_health.wav");
+	SV_SoundIndex("items/m_health.wav");
 	self->style = HEALTH_IGNORE_MAX | HEALTH_TIMED;
 }
 
@@ -2694,7 +2694,7 @@ InitItems(void)
 {
 	if (sizeof(gameitemlist) > sizeof(itemlist))
 	{
-		gi.error("Defined items more than %d\n", MAX_ITEMS);
+		GAME_Error("Defined items more than %d\n", MAX_ITEMS);
 		return;
 	}
 
@@ -2714,7 +2714,7 @@ SetItemNames(void)
 	for (i = 0; i < itemlist_len; i++)
 	{
 		it = &itemlist[i];
-		gi.configstring(CS_ITEMS + i, it->pickup_name);
+		GAME_Configstring(CS_ITEMS + i, it->pickup_name);
 	}
 
 	jacket_armor_index = ITEM_INDEX(FindItem("Jacket Armor"));

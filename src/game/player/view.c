@@ -85,7 +85,7 @@ P_DamageFeedback(edict_t *player)
 	/* death/gib sound is now aggregated and played here */
 	if (player->sounds)
 	{
-		gi.sound (player, CHAN_VOICE, player->sounds, 1, ATTN_NORM, 0);
+		GAME_StartSound (player, CHAN_VOICE, player->sounds, 1, ATTN_NORM, 0);
 		player->sounds = 0;
 	}
 
@@ -181,7 +181,7 @@ P_DamageFeedback(edict_t *player)
 			l = 100;
 		}
 
-		gi.sound(player, CHAN_VOICE, gi.soundindex(va("*pain%i_%i.wav",
+		GAME_StartSound(player, CHAN_VOICE, SV_SoundIndex(va("*pain%i_%i.wav",
 								l, r)), 1, ATTN_NORM, 0);
 	}
 
@@ -520,7 +520,7 @@ SV_CalcBlend(edict_t *ent)
 
 	/* add for contents */
 	VectorAdd(ent->s.origin, ent->client->ps.viewoffset, vieworg);
-	contents = gi.pointcontents(vieworg);
+	contents = SV_PointContents(vieworg);
 
 	if (contents & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_WATER))
 	{
@@ -551,7 +551,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if (remaining == 30) /* beginning to fade */
 		{
-			gi.sound(ent, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 							"items/damage2.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -566,7 +566,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if (remaining == 30) /* beginning to fade */
 		{
-			gi.sound(ent, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 							"items/protect2.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -581,7 +581,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if (remaining == 30) /* beginning to fade */
 		{
-			gi.sound(ent, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 							"items/airout.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -596,7 +596,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if (remaining == 30) /* beginning to fade */
 		{
-			gi.sound(ent, CHAN_ITEM, gi.soundindex(
+			GAME_StartSound(ent, CHAN_ITEM, SV_SoundIndex(
 							"items/airout.wav"), 1, ATTN_NORM, 0);
 		}
 
@@ -778,18 +778,18 @@ P_WorldEffects(void)
 
 		if (current_player->watertype & CONTENTS_LAVA)
 		{
-			gi.sound(current_player, CHAN_BODY,
-					gi.soundindex("player/lava_in.wav"), 1, ATTN_NORM, 0);
+			GAME_StartSound(current_player, CHAN_BODY,
+					SV_SoundIndex("player/lava_in.wav"), 1, ATTN_NORM, 0);
 		}
 		else if (current_player->watertype & CONTENTS_SLIME)
 		{
-			gi.sound(current_player, CHAN_BODY,
-					gi.soundindex("player/watr_in.wav"), 1, ATTN_NORM, 0);
+			GAME_StartSound(current_player, CHAN_BODY,
+					SV_SoundIndex("player/watr_in.wav"), 1, ATTN_NORM, 0);
 		}
 		else if (current_player->watertype & CONTENTS_WATER)
 		{
-			gi.sound(current_player, CHAN_BODY,
-					gi.soundindex("player/watr_in.wav"), 1, ATTN_NORM, 0);
+			GAME_StartSound(current_player, CHAN_BODY,
+					SV_SoundIndex("player/watr_in.wav"), 1, ATTN_NORM, 0);
 		}
 
 		current_player->flags |= FL_INWATER;
@@ -802,7 +802,7 @@ P_WorldEffects(void)
 	if (old_waterlevel && !waterlevel)
 	{
 		PlayerNoise(current_player, current_player->s.origin, PNOISE_SELF);
-		gi.sound(current_player, CHAN_BODY, gi.soundindex(
+		GAME_StartSound(current_player, CHAN_BODY, SV_SoundIndex(
 						"player/watr_out.wav"), 1, ATTN_NORM, 0);
 		current_player->flags &= ~FL_INWATER;
 	}
@@ -810,7 +810,7 @@ P_WorldEffects(void)
 	/* check for head just going under moove^^water */
 	if ((old_waterlevel != 3) && (waterlevel == 3))
 	{
-		gi.sound(current_player, CHAN_BODY, gi.soundindex(
+		GAME_StartSound(current_player, CHAN_BODY, SV_SoundIndex(
 						"player/watr_un.wav"), 1, ATTN_NORM, 0);
 	}
 
@@ -820,15 +820,15 @@ P_WorldEffects(void)
 		if (current_player->air_finished < level.time)
 		{
 			/* gasp for air */
-			gi.sound(current_player, CHAN_VOICE,
-					gi.soundindex("player/gasp1.wav"), 1, ATTN_NORM, 0);
+			GAME_StartSound(current_player, CHAN_VOICE,
+					SV_SoundIndex("player/gasp1.wav"), 1, ATTN_NORM, 0);
 			PlayerNoise(current_player, current_player->s.origin, PNOISE_SELF);
 		}
 		else if (current_player->air_finished < level.time + 11)
 		{
 			/* just break surface */
-			gi.sound(current_player, CHAN_VOICE,
-					gi.soundindex("player/gasp2.wav"), 1, ATTN_NORM, 0);
+			GAME_StartSound(current_player, CHAN_VOICE,
+					SV_SoundIndex("player/gasp2.wav"), 1, ATTN_NORM, 0);
 		}
 	}
 
@@ -845,13 +845,13 @@ P_WorldEffects(void)
 			{
 				if (!current_client->breather_sound)
 				{
-					gi.sound(current_player, CHAN_AUTO,
-							gi.soundindex("player/u_breath1.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_AUTO,
+							SV_SoundIndex("player/u_breath1.wav"), 1, ATTN_NORM, 0);
 				}
 				else
 				{
-					gi.sound(current_player, CHAN_AUTO,
-							gi.soundindex("player/u_breath2.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_AUTO,
+							SV_SoundIndex("player/u_breath2.wav"), 1, ATTN_NORM, 0);
 				}
 
 				current_client->breather_sound ^= 1;
@@ -880,18 +880,18 @@ P_WorldEffects(void)
 				/* play a gurp sound instead of a normal pain sound */
 				if (current_player->health <= current_player->dmg)
 				{
-					gi.sound(current_player, CHAN_VOICE,
-							gi.soundindex("player/drown1.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_VOICE,
+							SV_SoundIndex("player/drown1.wav"), 1, ATTN_NORM, 0);
 				}
 				else if (randk() & 1)
 				{
-					gi.sound(current_player, CHAN_VOICE,
-							gi.soundindex("*gurp1.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_VOICE,
+							SV_SoundIndex("*gurp1.wav"), 1, ATTN_NORM, 0);
 				}
 				else
 				{
-					gi.sound(current_player, CHAN_VOICE,
-							gi.soundindex("*gurp2.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_VOICE,
+							SV_SoundIndex("*gurp2.wav"), 1, ATTN_NORM, 0);
 				}
 
 				current_player->pain_debounce_time = level.time;
@@ -921,13 +921,13 @@ P_WorldEffects(void)
 			{
 				if (randk() & 1)
 				{
-					gi.sound(current_player, CHAN_VOICE,
-							gi.soundindex("player/burn1.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_VOICE,
+							SV_SoundIndex("player/burn1.wav"), 1, ATTN_NORM, 0);
 				}
 				else
 				{
-					gi.sound(current_player, CHAN_VOICE,
-							gi.soundindex("player/burn2.wav"), 1, ATTN_NORM, 0);
+					GAME_StartSound(current_player, CHAN_VOICE,
+							SV_SoundIndex("player/burn2.wav"), 1, ATTN_NORM, 0);
 				}
 
 				current_player->pain_debounce_time = level.time + 1;
@@ -1090,7 +1090,7 @@ G_SetClientSound(edict_t *ent)
 		(ent->client->pers.helpchanged <= 3) && !(level.framenum & 63))
 	{
 		ent->client->pers.helpchanged++;
-		gi.sound(ent, CHAN_VOICE, gi.soundindex(
+		GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 						"misc/pc_up.wav"), 1, ATTN_STATIC, 0);
 	}
 
@@ -1109,11 +1109,11 @@ G_SetClientSound(edict_t *ent)
 	}
 	else if (strcmp(weap, "weapon_railgun") == 0)
 	{
-		ent->s.sound = gi.soundindex("weapons/rg_hum.wav");
+		ent->s.sound = SV_SoundIndex("weapons/rg_hum.wav");
 	}
 	else if (strcmp(weap, "weapon_bfg") == 0)
 	{
-		ent->s.sound = gi.soundindex("weapons/bfg_hum.wav");
+		ent->s.sound = SV_SoundIndex("weapons/bfg_hum.wav");
 	}
 	else if (ent->client->weapon_sound)
 	{
@@ -1405,7 +1405,7 @@ ClientEndServerFrame(edict_t *ent)
 		if (ent->client->showscores)
 		{
 			DeathmatchScoreboardMessage(ent, ent->enemy);
-			gi.unicast(ent, false);
+			GAME_Unicast(ent, false);
 		}
 
 		/* if the help computer is up, update it */
@@ -1413,7 +1413,7 @@ ClientEndServerFrame(edict_t *ent)
 		{
 			ent->client->pers.helpchanged = 0;
 			HelpComputerMessage(ent);
-			gi.unicast(ent, false);
+			GAME_Unicast(ent, false);
 		}
 	}
 
@@ -1421,6 +1421,6 @@ ClientEndServerFrame(edict_t *ent)
 	if (ent->client->showinventory)
 	{
 		InventoryMessage(ent);
-		gi.unicast(ent, false);
+		GAME_Unicast(ent, false);
 	}
 }
