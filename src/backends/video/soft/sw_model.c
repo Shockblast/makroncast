@@ -252,6 +252,10 @@ Mod_LoadFaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 		{
 			out->samples = NULL;
 		}
+		else if (loadmodel->lightdata_collapsed)
+		{
+			out->samples = loadmodel->lightdata + i / 3;
+		}
 		else
 		{
 			out->samples = loadmodel->lightdata + i;
@@ -459,8 +463,8 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 13);
 	Mod_LoadSurfedges (mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 24);
-	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
-	Mod_LoadLighting (&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
+	Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING],
+		r_colorlight->value == 0);
 
 	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
 	if (!mod->lightdata)
@@ -476,9 +480,14 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 			lsize = FS_LoadFile(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
-				mod->lightdata = Hunk_Alloc(lsize);
-				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
-				mod->lightdata_filelen = lsize;
+				if (r_colorlight->value == 0)
+					Mod_CollapseLighting(mod, lbuf, lsize);
+				else
+				{
+					mod->lightdata = Hunk_Alloc(lsize);
+					CPU_Memcpy32(mod->lightdata, lbuf, lsize);
+					mod->lightdata_filelen = lsize;
+				}
 				FS_FreeFile(lbuf);
 			}
 		}

@@ -414,6 +414,7 @@ typedef struct model_s
 	int lightdata_orig_filelen; /* size before downsample (for stats) */
 	qboolean lightdata_downsampled; /* TRUE if Mod_DownsampleLightmaps was applied */
 	int lightdata_downsample_factor; /* 1, 2, 4 — stride divisor */
+	qboolean lightdata_collapsed; /* TRUE if 24-bit lightmaps collapsed to 8-bit (1 B/texel) */
 
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];
@@ -534,7 +535,9 @@ extern void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes,
 extern void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadVisibility(dvis_t **vis, const byte *mod_base, const lump_t *l);
-extern void Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l);
+extern void Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
+	qboolean collapse);
+extern void Mod_CollapseLighting(model_t *mod, const byte *src, int src_len);
 extern void Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	const byte *mod_base, const lump_t *l, findimage_t find_image,
 	struct image_s *notexture, int extra);

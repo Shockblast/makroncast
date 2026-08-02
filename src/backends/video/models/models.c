@@ -459,23 +459,78 @@ void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 
 /*
 =================
+Mod_CollapseLighting
+
+Collapse 24-bit lightmap data to 8-bit: keep the brightest channel per texel
+(original id soft design, quake2-og r_model.c:295-317). Allocates in the hunk.
+=================
+*/
+void
+Mod_CollapseLighting(model_t *mod, const byte *src, int src_len)
+{
+	int	i, size;
+	byte	*out;
+
+	if (!src || src_len <= 0)
+	{
+		mod->lightdata = NULL;
+		return;
+	}
+
+	size = src_len / 3;	// floor: id soft dropped the remainder
+	out = Hunk_Alloc(size);
+	mod->lightdata = out;
+
+	for (i = 0; i < size; i++)
+	{
+		byte r = src[i * 3 + 0];
+		byte g = src[i * 3 + 1];
+		byte b = src[i * 3 + 2];
+		byte m = r;
+
+		if (g > m)
+			m = g;
+		if (b > m)
+			m = b;
+
+		out[i] = m;
+	}
+
+	mod->lightdata_collapsed = true;
+	mod->lightdata_filelen = size;
+}
+
+
+/*
+=================
 Mod_LoadLighting
 =================
 */
 void
-Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l)
+Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
+    qboolean collapse)
 {
 	int	size;
 
+	mod->lightdata_collapsed = false;
+
 	if (!l->filelen)
 	{
-		*lightdata = NULL;
+		mod->lightdata = NULL;
+		mod->lightdata_filelen = 0;
+		return;
+	}
+
+	if (collapse)
+	{
+		Mod_CollapseLighting(mod, mod_base + l->fileofs, l->filelen);
 		return;
 	}
 
 	size = l->filelen;
-	*lightdata = Hunk_Alloc(size);
-	CPU_Memcpy32(*lightdata, mod_base + l->fileofs, size);
+	mod->lightdata = Hunk_Alloc(size);
+	CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
+	mod->lightdata_filelen = size;
 }
 
 

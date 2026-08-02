@@ -477,8 +477,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 1);
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
-	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
-	Mod_LoadLighting(&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
+	Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING], false);
 
 	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
 	if (!mod->lightdata)

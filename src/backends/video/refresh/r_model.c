@@ -262,7 +262,8 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 	int *face_offsets;
 	int num_faces;
 
-	if (!mod || !mod->lightdata || factor <= 1 || mod->lightdata_downsampled)
+	if (!mod || !mod->lightdata || factor <= 1 || mod->lightdata_downsampled
+		|| mod->lightdata_collapsed)
 		return;
 
 	num_faces = mod->numsurfaces;

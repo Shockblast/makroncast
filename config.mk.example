@@ -14,12 +14,6 @@ WITH_SOUND := yes
 # Enable ROQ video playback
 USE_ROQ := yes
 
-# Enable STB image loading (JPG, TGA, PNG) for textures. Disable for PC-only builds.
-WITH_STB := yes
-
-# Enable OGG Vorbis audio support (requires stb_vorbis). Disable to use only WAV + ADPCM.
-WITH_VORBIS := yes
-
 # Enable HTTP downloads via libcurl (PC only, requires libcurl-dev)
 USE_CURL := yes
 
