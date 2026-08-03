@@ -105,6 +105,15 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
 					__func__, i);
 		}
+
+		if (out->firstmodelsurface < 0 ||
+			out->firstmodelsurface + out->nummodelsurfaces > loadmodel->numsurfaces)
+		{
+			Com_Error(ERR_DROP, "%s: Inline model %i has bad surface range "
+				"%d + %d (numsurfaces=%d)",
+				__func__, i, out->firstmodelsurface, out->nummodelsurfaces,
+				loadmodel->numsurfaces);
+		}
 	}
 }
 
@@ -247,6 +256,18 @@ Mod_LoadFaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 		}
 
 		i = LittleLong(in->lightofs);
+
+		if (i != -1 && loadmodel->lightdata)
+		{
+			int lofs = loadmodel->lightdata_collapsed ? i / 3 : i;
+
+			if (lofs < 0 || lofs >= loadmodel->lightdata_filelen)
+			{
+				Com_Error(ERR_DROP, "%s: Surface %d has bad light offset %d "
+					"(lightdata %d bytes)",
+					__func__, surfnum, i, loadmodel->lightdata_filelen);
+			}
+		}
 
 		if (i == -1)
 		{
@@ -463,7 +484,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadVertexes (mod->name, &mod->vertexes, &mod->numvertexes, mod_base,
 		&header->lumps[LUMP_VERTEXES], 8);
 	Mod_LoadEdges (mod->name, &mod->edges, &mod->numedges,
-		mod_base, &header->lumps[LUMP_EDGES], 13);
+		mod_base, &header->lumps[LUMP_EDGES], 13, mod->numvertexes);
 	Mod_LoadSurfedges (mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 24);
 	if (r_fullbright->value)

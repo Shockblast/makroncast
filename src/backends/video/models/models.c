@@ -370,6 +370,9 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		out->minmaxs[4] = in->maxs[1];
 		out->minmaxs[5] = in->maxs[2];
 
+		if (in->planenum < 0 || in->planenum >= numplanes)
+			Com_Error(ERR_DROP, "%s: node %i in %s has bad planenum %i (max %i)",
+				__func__, i, name, in->planenum, numplanes);
 		out->plane = planes + in->planenum;
 		out->firstsurface = in->firstface;
 		out->numsurfaces = in->numfaces;
@@ -378,6 +381,10 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		for (int j=0 ; j<2 ; j++)
 		{
 			int v = in->children[j];
+			if (v >= *numnodes || v < -numleafs)
+				Com_Error(ERR_DROP, "%s: node %i in %s has bad child %i "
+					"(numnodes %i, numleafs %i)",
+					__func__, i, name, v, *numnodes, numleafs);
 			if (v >= 0)
 				out->children[j] = *nodes + v;
 			else
@@ -597,7 +604,7 @@ extra is used for skybox, which adds 6 surfaces
 */
 void
 Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
-	const byte *mod_base, const lump_t *l, int extra)
+	const byte *mod_base, const lump_t *l, int extra, int numvertexes)
 {
 	dedge_t *in;
 	medge_t *out;
@@ -618,8 +625,16 @@ Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
 
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
-		out->v[0] = (unsigned short)LittleShort(in->v[0]);
-		out->v[1] = (unsigned short)LittleShort(in->v[1]);
+		int v0 = LittleShort(in->v[0]);
+		int v1 = LittleShort(in->v[1]);
+
+		if (v0 < 0 || v0 >= numvertexes || v1 < 0 || v1 >= numvertexes)
+			Com_Error(ERR_DROP, "%s: edge %i in %s has bad vertex "
+				"(%i, %i) with only %i vertexes",
+				__func__, i, name, v0, v1, numvertexes);
+
+		out->v[0] = (unsigned short)v0;
+		out->v[1] = (unsigned short)v1;
 	}
 }
 

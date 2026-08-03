@@ -102,6 +102,15 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
 					__func__, i);
 		}
+
+		if (out->firstmodelsurface < 0 ||
+			out->firstmodelsurface + out->nummodelsurfaces > loadmodel->numsurfaces)
+		{
+			Com_Error(ERR_DROP, "%s: Inline model %i has bad surface range "
+				"%d + %d (numsurfaces=%d)",
+				__func__, i, out->firstmodelsurface, out->nummodelsurfaces,
+				loadmodel->numsurfaces);
+		}
 	}
 }
 
@@ -268,6 +277,14 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	{
 		out->firstedge = LittleLong(in->firstedge);
 		out->numedges = LittleShort(in->numedges);
+
+		if (out->firstedge < 0 || out->firstedge + out->numedges > loadmodel->numsurfedges)
+		{
+			Com_Error(ERR_DROP, "%s: Surface %d has bad edge range %d + %d (numsurfedges=%d)",
+					__func__, surfnum, out->firstedge, out->numedges,
+					loadmodel->numsurfedges);
+		}
+
 		out->flags = 0;
 		out->polys = NULL;
 
@@ -292,6 +309,19 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			out->styles[i] = in->styles[i];
 
 		i = LittleLong(in->lightofs);
+
+		if (i != -1 && loadmodel->lightdata)
+		{
+			int lofs = loadmodel->lightdata_collapsed ? i / 3 : i;
+
+			if (lofs < 0 || lofs >= loadmodel->lightdata_filelen)
+			{
+				Com_Error(ERR_DROP, "%s: Surface %d has bad light offset %d "
+					"(lightdata %d bytes)",
+					__func__, surfnum, i, loadmodel->lightdata_filelen);
+			}
+		}
+
 		out->samples = (i == -1 || !loadmodel->lightdata) ? NULL : loadmodel->lightdata + i;
 
 		if (out->texinfo->flags & SURF_WARP)
@@ -472,7 +502,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadVertexes(mod->name, &mod->vertexes, &mod->numvertexes, mod_base,
 		&header->lumps[LUMP_VERTEXES], 0);
 	Mod_LoadEdges(mod->name, &mod->edges, &mod->numedges,
-		mod_base, &header->lumps[LUMP_EDGES], 1);
+		mod_base, &header->lumps[LUMP_EDGES], 1, mod->numvertexes);
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
 	if (r_fullbright->value)

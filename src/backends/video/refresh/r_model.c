@@ -150,7 +150,8 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 const byte *Mod_ClusterPVS(int cluster, const model_t *model)
 {
-	if ((cluster == -1) || !model->vis)
+	if ((cluster == -1) || !model->vis ||
+		cluster >= model->vis->numclusters)
 		return mod_novis;
 
 	return Mod_DecompressVis((byte *)model->vis +

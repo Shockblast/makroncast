@@ -570,6 +570,11 @@ CM_PointContents(const vec3_t p, int headnode)
 
 	l = CM_PointLeafnum_r(p, headnode);
 
+	if (l < 0 || l >= numleafs)
+	{
+		return CONTENTS_SOLID;
+	}
+
 	return map_leafs[l].contents;
 }
 
@@ -602,6 +607,11 @@ CM_TransformedPointContents(const vec3_t p, int headnode,
 	}
 
 	l = CM_PointLeafnum_r(p_l, headnode);
+
+	if (l < 0 || l >= numleafs)
+	{
+		return CONTENTS_SOLID;
+	}
 
 	return map_leafs[l].contents;
 }
@@ -1328,11 +1338,27 @@ CMod_LoadNodes(const char *name, lump_t *l)
 
 	for (i = 0; i < count; i++, out++, in++)
 	{
-		out->plane = map_planes + LittleLong(in->planenum);
+		int planenum = LittleLong(in->planenum);
+
+		if (planenum < 0 || planenum >= numplanes)
+		{
+			Com_Error(ERR_DROP, "%s: Map %s has a node with bad planenum %d "
+					"(max %d)", __func__, name, planenum, numplanes);
+		}
+
+		out->plane = map_planes + planenum;
 
 		for (j = 0; j < 2; j++)
 		{
 			child = LittleLong(in->children[j]);
+
+			if (child >= numnodes || child < -numleafs)
+			{
+				Com_Error(ERR_DROP, "%s: Map %s has a node with bad child %d "
+						"(numnodes %d, numleafs %d)",
+						__func__, name, child, numnodes, numleafs);
+			}
+
 			out->children[j] = child;
 		}
 	}
@@ -1567,6 +1593,13 @@ CMod_LoadBrushSides(lump_t *l)
 	for (i = 0; i < count; i++, in++, out++)
 	{
 		num = LittleShort(in->planenum);
+
+		if (num < 0 || num >= numplanes)
+		{
+			Com_Error(ERR_DROP, "Bad brushside planenum %d (max %d)",
+					num, numplanes);
+		}
+
 		out->plane = &map_planes[num];
 		j = LittleShort(in->texinfo);
 
@@ -1989,9 +2022,11 @@ CM_DecompressVis(byte *in, byte *out)
 byte *
 CM_ClusterPVS(int cluster)
 {
-	if (cluster == -1)
+	int row = (numclusters + 7) >> 3;
+
+	if (cluster < 0 || !map_vis || cluster >= map_vis->numclusters)
 	{
-		Mem_Zero(pvsrow, (numclusters + 7) >> 3);
+		Mem_Zero(pvsrow, row);
 	}
 	else
 	{
@@ -2005,11 +2040,12 @@ CM_ClusterPVS(int cluster)
 byte *
 CM_ClusterPHS(int cluster)
 {
-	if (cluster == -1)
-	{
-		Mem_Zero(phsrow, (numclusters + 7) >> 3);
-	}
+	int row = (numclusters + 7) >> 3;
 
+	if (cluster < 0 || !map_vis || cluster >= map_vis->numclusters)
+	{
+		Mem_Zero(phsrow, row);
+	}
 	else
 	{
 		CM_DecompressVis(map_visibility +
