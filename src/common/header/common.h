@@ -595,6 +595,9 @@ trace_t CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 byte *CM_ClusterPVS(int cluster);
 byte *CM_ClusterPHS(int cluster);
 
+cplane_t *CM_GetMapPlanes(int *numplanes_out);
+dvis_t *CM_GetMapVisibility(void);
+
 int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */

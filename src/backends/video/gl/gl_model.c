@@ -292,7 +292,7 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			out->styles[i] = in->styles[i];
 
 		i = LittleLong(in->lightofs);
-		out->samples = (i == -1) ? NULL : loadmodel->lightdata + i;
+		out->samples = (i == -1 || !loadmodel->lightdata) ? NULL : loadmodel->lightdata + i;
 
 		if (out->texinfo->flags & SURF_WARP)
 		{
@@ -459,10 +459,8 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	if(surfEdgeCount < MAX_MAP_SURFEDGES) // else it errors out later anyway
 		hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_SURFEDGES], sizeof(int), sizeof(int), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LIGHTING], 1, 1, 0);
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_PLANES], sizeof(dplane_t), sizeof(cplane_t), 0);
 	hunkSize += calcTexinfoAndFacesSize(mod_base, &header->lumps[LUMP_FACES], &header->lumps[LUMP_TEXINFO]);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFFACES], sizeof(short), sizeof(msurface_t *), 0); // yes, out is indeed a pointer!
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VISIBILITY], 1, 1, 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFS], sizeof(dleaf_t), sizeof(mleaf_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), sizeof(model_t), 0);
@@ -477,35 +475,49 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_EDGES], 1);
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
-	Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING], false);
-
-	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
-	if (!mod->lightdata)
+	if (r_fullbright->value)
 	{
-		char lightpath[MAX_QPATH], *dot;
-		byte *lbuf;
-		int lsize;
+		mod->lightdata = NULL;
+		mod->lightdata_filelen = 0;
+		mod->lightdata_collapsed = false;
+	}
+	else
+	{
+		Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING], false);
 
-		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
-		dot = strrchr(lightpath, '.');
-		if (dot) {
-			CPU_Memcpy32(dot, ".light", 7);
-			lsize = FS_LoadFile(lightpath, (void **)&lbuf);
-			if (lsize > 0 && lbuf)
-			{
-				/* Copy to hunk immediately so lightdata is always
-				   in the tagged hunk pool, never in untagged Z_Malloc.
-				   The hunk is auto-cleared on map change. */
-				mod->lightdata = Hunk_Alloc(lsize);
-				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
-				mod->lightdata_filelen = lsize;
-				FS_FreeFile(lbuf);
+		/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
+		if (!mod->lightdata)
+		{
+			char lightpath[MAX_QPATH], *dot;
+			byte *lbuf;
+			int lsize;
+
+			Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
+			dot = strrchr(lightpath, '.');
+			if (dot) {
+				CPU_Memcpy32(dot, ".light", 7);
+				lsize = FS_LoadFile(lightpath, (void **)&lbuf);
+				if (lsize > 0 && lbuf)
+				{
+					/* Copy to hunk immediately so lightdata is always
+					   in the tagged hunk pool, never in untagged Z_Malloc.
+					   The hunk is auto-cleared on map change. */
+					mod->lightdata = Hunk_Alloc(lsize);
+					CPU_Memcpy32(mod->lightdata, lbuf, lsize);
+					mod->lightdata_filelen = lsize;
+					FS_FreeFile(lbuf);
+				}
 			}
 		}
 	}
 
-	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
-		mod_base, &header->lumps[LUMP_PLANES], 0);
+	/* Planes and vis are shared with the collision module: CM_LoadMap runs
+	   before this loader (CL_Precache -> CL_PrepRefresh), produces identical
+	   cplane_t/dvis_t arrays (same endian convention), and allocates from the
+	   same hunk island that stays alive for the whole map. Reusing them
+	   avoids parsing LUMP_PLANES/LUMP_VISIBILITY a second time (~313 KB on
+	   boss1 in 32-bit builds). */
+	mod->planes = CM_GetMapPlanes(&mod->numplanes);
 	Mod_LoadTexinfo(mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture, 0);
@@ -513,7 +525,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	r_worldmodel = mod;
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
-	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);
+	mod->vis = CM_GetMapVisibility();
 	Mod_LoadLeafs(mod, mod_base, &header->lumps[LUMP_LEAFS]);
 	Mod_LoadNodes(mod->name, mod->planes, mod->numplanes, mod->leafs,
 		mod->numleafs, &mod->nodes, &mod->numnodes, mod_base,

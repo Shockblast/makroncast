@@ -1642,6 +1642,8 @@ CMod_LoadAreaPortals(lump_t *l)
 static void
 CMod_LoadVisibility(lump_t *l)
 {
+	int i;
+
 	numvisibility = l->filelen;
 
 	if (l->filelen > MAX_MAP_VISIBILITY)
@@ -1649,11 +1651,24 @@ CMod_LoadVisibility(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too large visibility lump");
 	}
 
+	if (!l->filelen)
+	{
+		map_visibility = NULL;
+		map_vis = NULL;
+		return;
+	}
+
 	map_visibility = Hunk_Alloc(l->filelen);
 	CPU_Memcpy32(map_visibility, cmod_base + l->fileofs, l->filelen);
 
 	map_vis = (dvis_t *)map_visibility;
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
+
+	for (i = 0; i < map_vis->numclusters; i++)
+	{
+		map_vis->bitofs[i][0] = LittleLong(map_vis->bitofs[i][0]);
+		map_vis->bitofs[i][1] = LittleLong(map_vis->bitofs[i][1]);
+	}
 }
 
 static void
@@ -1981,7 +1996,7 @@ CM_ClusterPVS(int cluster)
 	else
 	{
 		CM_DecompressVis(map_visibility +
-				LittleLong(map_vis->bitofs[cluster][DVIS_PVS]), pvsrow);
+				map_vis->bitofs[cluster][DVIS_PVS], pvsrow);
 	}
 
 	return pvsrow;
@@ -1998,9 +2013,43 @@ CM_ClusterPHS(int cluster)
 	else
 	{
 		CM_DecompressVis(map_visibility +
-				LittleLong(map_vis->bitofs[cluster][DVIS_PHS]), phsrow);
+				map_vis->bitofs[cluster][DVIS_PHS], phsrow);
 	}
 
 	return phsrow;
+}
+
+/*
+=================
+CM_GetMapPlanes
+
+Returns the collision planes array (shared with the renderer to avoid
+parsing LUMP_PLANES twice). Valid only after CM_LoadMap.
+=================
+*/
+cplane_t *
+CM_GetMapPlanes(int *numplanes_out)
+{
+	if (numplanes_out)
+	{
+		*numplanes_out = numplanes;
+	}
+
+	return map_planes;
+}
+
+/*
+=================
+CM_GetMapVisibility
+
+Returns the collision visibility data (dvis_t, already endian-swapped),
+shared with the renderer to avoid parsing LUMP_VISIBILITY twice.
+Valid only after CM_LoadMap. Returns NULL if the map has no vis.
+=================
+*/
+dvis_t *
+CM_GetMapVisibility(void)
+{
+	return map_vis;
 }
 
