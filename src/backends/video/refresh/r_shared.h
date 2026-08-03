@@ -267,6 +267,45 @@ typedef struct mtexinfo_s
 } mtexinfo_t;
 
 #define	CONTENTS_NODE	-1
+
+#ifdef RENDERER_SOFT
+typedef struct mnode_s
+{
+	/* common with leaf */
+	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
+	int		visframe;	/* node needs to be traversed if current */
+
+	short		minmaxs[6];	/* for bounding box culling */
+
+	struct mnode_s	*parent;
+
+	/* node specific */
+	cplane_t	*plane;
+	struct mnode_s	*children[2];
+
+	unsigned short	firstsurface;
+	unsigned short	numsurfaces;
+} mnode_t;
+
+typedef struct mleaf_s
+{
+	/* common with node */
+	int		contents;	/* will be something other than CONTENTS_NODE */
+	int		visframe;	/* node needs to be traversed if current */
+
+	short		minmaxs[6];	/* for bounding box culling */
+
+	struct mnode_s	*parent;
+
+	/* leaf specific */
+	int		cluster;
+	int		area;
+
+	struct msurface_s	**firstmarksurface;
+	unsigned int nummarksurfaces;
+	int		key;	/* BSP sequence number for leaf's contents */
+} mleaf_t;
+#else
 typedef struct YQ2_ALIGNAS_SIZE(32) mnode_s
 {
 	/* common with leaf */
@@ -303,6 +342,7 @@ typedef struct YQ2_ALIGNAS_SIZE(32) mleaf_s
 	unsigned int nummarksurfaces;
 	int		key;	/* BSP sequence number for leaf's contents */
 } mleaf_t;
+#endif
 
 typedef struct glpoly_s
 {
@@ -313,6 +353,35 @@ typedef struct glpoly_s
 	float verts[4][VERTEXSIZE]; /* xyz s1t1 s2t2 */
 } glpoly_t;
 
+#ifdef RENDERER_SOFT
+typedef struct msurface_s
+{
+	int visframe; /* should be drawn when node is crossed */
+
+	int dlightframe;
+	int dlightbits;
+
+	cplane_t *plane;
+	int flags;
+
+	int firstedge;          /* look up in model->surfedges[], negative numbers */
+	int numedges;           /* are backwards edges */
+
+	/* surface generation data */
+	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
+
+	short texturemins[2];
+	short extents[2];
+
+	mtexinfo_t *texinfo;
+
+	/* lighting info */
+	byte styles[MAXLIGHTMAPS];
+	byte *samples;                          /* [numstyles*surfsize] */
+
+	struct msurface_s *nextalphasurface;
+} msurface_t;
+#else
 typedef struct msurface_s
 {
 	int visframe; /* should be drawn when node is crossed */
@@ -351,6 +420,7 @@ typedef struct msurface_s
 	struct msurface_s *nextalphasurface;
 	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
 } msurface_t;
+#endif
 
 typedef struct model_s
 {
