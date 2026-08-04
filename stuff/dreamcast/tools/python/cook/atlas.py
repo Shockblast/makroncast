@@ -27,14 +27,11 @@ def cmd_cook_atlas(flags: dict):
         print(f"Error: directory '{output_dir}' not found. Run unpack + cook --png first.")
         sys.exit(1)
 
-    atlas_size = int(flags["--atlas-size"]) if flags["--atlas-size"] else 512
-
     cmd = [sys.executable, str(atlas_path),
            "--input", output_dir,
            "--output", output_dir,
-           "--atlas-size", str(atlas_size),
            "--preset", "menu"]
-    print(f"[ATLAS] Running atlas_pack (size={atlas_size})...")
+    print("[ATLAS] Running atlas_pack...")
     result = subprocess.run(cmd)
     if result.returncode != 0:
         sys.exit(result.returncode)

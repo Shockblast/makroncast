@@ -21,7 +21,6 @@ cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers
 cook_cmd.flag("--remove",     type="bool",                desc="Remove output instead of converting")
 cook_cmd.flag("--force",      type="bool",                desc="Force reprocess")
 cook_cmd.flag("--name",       type="value",               desc="Filter by name")
-cook_cmd.flag("--atlas-size", type="value",               desc="Atlas size (default: 512)")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [

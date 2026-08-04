@@ -201,12 +201,13 @@ def pack_textures(textures, atlas_size, border):
                 remaining.append(r)
 
         if not placed:
+            oversized = remaining.pop(0)
             print(
-                f"  [error] '{remaining[0].name}' ({remaining[0].w}x{remaining[0].h})"
-                f" exceeds atlas {atlas_size}x{atlas_size}",
+                f"  [error] '{oversized.name}' ({oversized.w}x{oversized.h})"
+                f" exceeds atlas {atlas_size}x{atlas_size} — dropped",
                 file=sys.stderr,
             )
-            remaining.pop(0)
+            rects = remaining
             continue
 
         atlases.append((atlas_id, placed, packer))
@@ -272,16 +273,14 @@ def main():
     ap = argparse.ArgumentParser(description="Makroncast UI Atlas Packer")
     ap.add_argument("--input", required=True, help="Input directory with PCX/PNG textures")
     ap.add_argument("--output", required=True, help="Output directory for atlas files")
-    ap.add_argument("--atlas-size", type=int, default=512, help="Default atlas width/height")
     ap.add_argument("--border", type=int, default=2, help="Border padding per side in pixels")
     ap.add_argument("--preset", default="none",
                     choices=["none", "menu"],
                     help="Group preset: 'menu' separates m_* (512) from others (256)")
     args = ap.parse_args()
 
-    global _preset, _atlas_size
+    global _preset
     _preset = args.preset
-    _atlas_size = args.atlas_size
 
     if not os.path.isdir(args.input):
         print(f"Error: '{args.input}' is not a directory", file=sys.stderr)
