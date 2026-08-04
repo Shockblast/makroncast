@@ -1358,7 +1358,7 @@ AL_Init(void)
 qboolean
 AL_RecoverLostDevice(void)
 {
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	static int discoCount = 0;
 
 	if (!hasAlcExtDisconnect)
