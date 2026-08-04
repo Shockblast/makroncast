@@ -25,7 +25,6 @@ class AssetPipeline:
 
         # 3. Cook assets
         from cook.tex import cmd_cook_tex
-        from cook.md2 import cmd_cook_md2stripped
         from sync.engine import cmd_sync
         from sync.cdi import cmd_cdi
 
@@ -72,11 +71,6 @@ class AssetPipeline:
     def cook_bsplite(args: list[str], remove: bool = False):
         from cook.bsp import cmd_bsplite
         cmd_bsplite(args, remove=remove)
-
-    @staticmethod
-    def cook_md2stripped(args: list):
-        from cook.md2 import cmd_cook_md2stripped
-        cmd_cook_md2stripped(args)
 
     @staticmethod
     def cook_atlas(flags: dict):
