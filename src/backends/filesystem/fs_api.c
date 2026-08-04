@@ -448,6 +448,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						file_from_protected_pak = true;
 					}
 
+					handle->base = pack->files[i].offset;
 					if (Metrics_Enabled())
 					{
 						uint64_t start = Sys_Microseconds();
@@ -483,6 +484,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						file_from_protected_pak = true;
 					}
 
+					handle->base = -1; /* zip streams can't be seeked this way */
 #ifdef _WIN32
 					handle->zip = unzOpen2(pack->name, &zlib_file_api);
 #else
@@ -542,6 +544,8 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 			if (handle->file)
 			{
+				handle->base = 0; /* plain file, offsets are absolute */
+
 				if (fs_debug->value)
 				{
 					Com_Printf("%s: '%s' (found in '%s').\n",
@@ -640,6 +644,39 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	}
 
 	return size - remaining;
+}
+
+/*
+ * Seeks within an open file. Offsets are relative to the start of the
+ * file (FS_SEEK_SET) or the current position (FS_SEEK_CUR), independent
+ * of the base offset of the file inside its pack. Returns 0 on success,
+ * -1 on failure (unsupported for zip streams).
+ */
+int
+FS_Seek(fileHandle_t f, long offset, fsOrigin_t origin)
+{
+	fsHandle_t *handle = FS_GetFileByHandle(f);
+
+	if (!handle || !handle->file || handle->base < 0)
+	{
+		return -1;
+	}
+
+	int whence;
+	switch (origin)
+	{
+	case FS_SEEK_SET:
+		whence = SEEK_SET;
+		offset += handle->base;
+		break;
+	case FS_SEEK_CUR:
+		whence = SEEK_CUR;
+		break;
+	default:
+		return -1;
+	}
+
+	return IO_FSeek(handle->file, offset, whence);
 }
 
 /*

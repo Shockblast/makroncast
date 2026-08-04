@@ -513,7 +513,13 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	}
 	else
 	{
-		Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING], false);
+		/* When r_lightmap_downsample is on, Mod_LoadFaces calls
+		   Mod_DownsampleLightmaps which replaces the buffer and Z_Free's the
+		   old one. The hunk can't reclaim, so load the old lightdata from the
+		   managed heap (freeable) instead of the hunk. */
+		qboolean downsample = r_lightmap_downsample->value > 0;
+		Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING],
+			false, downsample);
 
 		/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
 		if (!mod->lightdata)
@@ -531,8 +537,13 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 				{
 					/* Copy to hunk immediately so lightdata is always
 					   in the tagged hunk pool, never in untagged Z_Malloc.
-					   The hunk is auto-cleared on map change. */
-					mod->lightdata = Hunk_Alloc(lsize);
+					   The hunk is auto-cleared on map change.
+					   (With downsample on, use the heap so the downsample
+					   can Z_Free it.) */
+					if (downsample)
+						mod->lightdata = Z_Malloc(lsize);
+					else
+						mod->lightdata = Hunk_Alloc(lsize);
 					CPU_Memcpy32(mod->lightdata, lbuf, lsize);
 					mod->lightdata_filelen = lsize;
 					FS_FreeFile(lbuf);

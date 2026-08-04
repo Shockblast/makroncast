@@ -67,6 +67,42 @@ void Mod_FreeAll(void)
 	mod_numknown = 0;
 }
 
+/* BSP maps are loaded whole into a transient HUNK island buffer instead
+   of FS_LoadFile's Z_Malloc. On a fragmented managed heap (6 MB PC / 4 MB
+   DC) Z_Malloc(map size) can fail when the same map is reloaded
+   (`+map x +map x`); the hunk is a bump allocator, so it can't fragment.
+   The buffer is allocated BEFORE the loader's Hunk_Begin, so Hunk_End's
+   delta (= extradatasize) excludes it, and it lives until the island is
+   cleared on the next map load. */
+static qboolean
+Mod_IsBspName(const char *name)
+{
+	size_t len = strlen(name);
+	return len > 4 && !strcmp(name + len - 4, ".bsp");
+}
+
+static int
+Mod_LoadBspToHunk(const char *name, void **buffer)
+{
+	fileHandle_t f;
+	int length = CM_OpenMapFile(name, &f);
+
+	*buffer = NULL;
+	if (length <= 0)
+		return length;
+
+	*buffer = Hunk_Alloc(length);
+	if (!*buffer)
+	{
+		FS_FCloseFile(f);
+		return -1;
+	}
+
+	FS_Read(*buffer, length, f);
+	FS_FCloseFile(f);
+	return length;
+}
+
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 {
 	model_t *mod;
@@ -109,41 +145,60 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
-	buf = NULL;
-	modfilelen = FS_LoadFile(mod->name, (void **)&buf);
-
-	if (!buf)
 	{
-		if (crash)
-			Com_Error(ERR_DROP, "Mod_ForName: %s not found", mod->name);
-		Mem_Zero(mod->name, sizeof(mod->name));
-		return NULL;
-	}
+		qboolean bsp = Mod_IsBspName(mod->name);
 
-	/* call the appropriate loader */
-	mod->type = mod_brush;
-	switch (LittleLong(*(unsigned *)buf))
-	{
-	case IDALIASHEADER:
-		mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
-			mod->mins, mod->maxs, (struct image_s **)mod->skins,
-			(findimage_t)R_FindImage, &(mod->type));
-		break;
-	case IDSPRITEHEADER:
-		mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
-			(struct image_s **)mod->skins, (findimage_t)R_FindImage,
-			&(mod->type));
-		break;
-	case IDBSPHEADER:
-		Mod_LoadBrushModelImplementation(mod, buf, modfilelen);
-		break;
-	default:
-		Com_Error(ERR_DROP, "Mod_ForName: unknown fileid for %s", mod->name);
-		break;
-	}
+		buf = NULL;
+		if (bsp)
+		{
+			modfilelen = Mod_LoadBspToHunk(mod->name, &buf);
+		}
+		else
+		{
+			modfilelen = FS_LoadFile(mod->name, (void **)&buf);
+		}
 
-	mod->extradatasize = Hunk_End();
-	FS_FreeFile(buf);
+		if (!buf)
+		{
+			if (crash)
+				Com_Error(ERR_DROP, "Mod_ForName: %s not found", mod->name);
+			Mem_Zero(mod->name, sizeof(mod->name));
+			return NULL;
+		}
+
+		/* call the appropriate loader */
+		mod->type = mod_brush;
+		if (bsp)
+		{
+			Mod_LoadBrushModelImplementation(mod, buf, modfilelen);
+		}
+		else
+		{
+			switch (LittleLong(*(unsigned *)buf))
+			{
+			case IDALIASHEADER:
+				mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
+					mod->mins, mod->maxs, (struct image_s **)mod->skins,
+					(findimage_t)R_FindImage, &(mod->type));
+				break;
+			case IDSPRITEHEADER:
+				mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
+					(struct image_s **)mod->skins, (findimage_t)R_FindImage,
+					&(mod->type));
+				break;
+			case IDBSPHEADER:
+				Mod_LoadBrushModelImplementation(mod, buf, modfilelen);
+				break;
+			default:
+				Com_Error(ERR_DROP, "Mod_ForName: unknown fileid for %s", mod->name);
+				break;
+			}
+		}
+
+		mod->extradatasize = Hunk_End();
+		if (!bsp)
+			FS_FreeFile(buf);
+	}
 
 	return mod;
 }

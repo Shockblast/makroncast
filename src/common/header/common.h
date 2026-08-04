@@ -627,6 +627,9 @@ void Pmove(pmove_t *pmove);
 
 #include "../../backends/filesystem/header/filesystem.h"
 
+/* Opens a map file with the .bsplite fallback; returns length or <= 0 */
+int CM_OpenMapFile(const char *name, fileHandle_t *f);
+
 /* MISC */
 
 #define ERR_FATAL 0         /* exit the entire game with a popup window */

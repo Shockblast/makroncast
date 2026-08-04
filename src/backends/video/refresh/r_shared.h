@@ -606,7 +606,7 @@ extern void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numver
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadVisibility(dvis_t **vis, const byte *mod_base, const lump_t *l);
 extern void Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
-	qboolean collapse);
+	qboolean collapse, qboolean freeable);
 extern void Mod_CollapseLighting(model_t *mod, const byte *src, int src_len);
 extern void Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	const byte *mod_base, const lump_t *l, findimage_t find_image,

@@ -515,7 +515,7 @@ Mod_LoadLighting
 */
 void
 Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
-    qboolean collapse)
+    qboolean collapse, qboolean freeable)
 {
 	int	size;
 
@@ -535,8 +535,21 @@ Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
 	}
 
 	size = l->filelen;
-	mod->lightdata = Hunk_Alloc(size);
-	CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
+
+	/* Mod_DownsampleLightmaps replaces the buffer and frees the old one
+	   (r_lightmap_downsample > 1). The hunk is a bump allocator: the old
+	   lightdata could never be reclaimed in place, so load it from the
+	   managed heap in that case and let the downsample Z_Free it. */
+	if (freeable)
+	{
+		mod->lightdata = Z_Malloc(size);
+		CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
+	}
+	else
+	{
+		mod->lightdata = Hunk_Alloc(size);
+		CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
+	}
 	mod->lightdata_filelen = size;
 }
 

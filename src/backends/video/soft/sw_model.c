@@ -496,7 +496,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	else
 	{
 		Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING],
-			r_colorlight->value == 0);
+			r_colorlight->value == 0, false);
 
 		/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
 		if (!mod->lightdata)
