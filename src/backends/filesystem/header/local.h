@@ -17,7 +17,6 @@ typedef struct
 	fsMode_t mode;
 	FILE *file;
 	unzFile *zip;
-	long base; /* offset of the file inside its pack (0 for plain dir files) */
 } fsHandle_t;
 
 typedef struct fsLink_s

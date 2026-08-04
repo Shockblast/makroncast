@@ -31,7 +31,6 @@ int FS_FOpenFile(const char *name, fileHandle_t *f, qboolean gamedir_only);
 void FS_FCloseFile(fileHandle_t f);
 int FS_Read(void *buffer, int size, fileHandle_t f);
 int FS_FRead(void *buffer, int size, int count, fileHandle_t f);
-int FS_Seek(fileHandle_t f, long offset, fsOrigin_t origin);
 
 const char* FS_GetFilenameForHandle(fileHandle_t f);
 

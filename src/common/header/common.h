@@ -595,9 +595,6 @@ trace_t CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 byte *CM_ClusterPVS(int cluster);
 byte *CM_ClusterPHS(int cluster);
 
-cplane_t *CM_GetMapPlanes(int *numplanes_out);
-dvis_t *CM_GetMapVisibility(void);
-
 int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */
@@ -626,9 +623,6 @@ void Pmove(pmove_t *pmove);
 /* FILESYSTEM */
 
 #include "../../backends/filesystem/header/filesystem.h"
-
-/* Opens a map file with the .bsplite fallback; returns length or <= 0 */
-int CM_OpenMapFile(const char *name, fileHandle_t *f);
 
 /* MISC */
 

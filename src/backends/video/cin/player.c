@@ -234,8 +234,8 @@ void SCR_PlayCinematic(char *arg) {
 
 	if (SCR_PlayRoq(arg, dot)) return;
 
-#ifdef PLATFORM_PC
 	/* Try software ROQ decoder (PC path) */
+	
 	char roq_name[MAX_OSPATH];
 	int base_len = dot ? (int)(dot - arg) : (int)strlen(arg);
 
@@ -249,7 +249,6 @@ void SCR_PlayCinematic(char *arg) {
 	}
 
 	decoder = NULL;
-#endif
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);

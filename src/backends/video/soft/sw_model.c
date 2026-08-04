@@ -105,15 +105,6 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
 					__func__, i);
 		}
-
-		if (out->firstmodelsurface < 0 ||
-			out->firstmodelsurface + out->nummodelsurfaces > loadmodel->numsurfaces)
-		{
-			Com_Error(ERR_DROP, "%s: Inline model %i has bad surface range "
-				"%d + %d (numsurfaces=%d)",
-				__func__, i, out->firstmodelsurface, out->nummodelsurfaces,
-				loadmodel->numsurfaces);
-		}
 	}
 }
 
@@ -257,33 +248,13 @@ Mod_LoadFaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 
 		i = LittleLong(in->lightofs);
 
-		if (i != -1 && loadmodel->lightdata)
-		{
-			int lofs = loadmodel->lightdata_collapsed ? i / 3 : i;
-
-			if (lofs < 0 || lofs >= loadmodel->lightdata_filelen)
-			{
-				Com_Error(ERR_DROP, "%s: Surface %d has bad light offset %d "
-					"(lightdata %d bytes)",
-					__func__, surfnum, i, loadmodel->lightdata_filelen);
-			}
-		}
-
 		if (i == -1)
 		{
 			out->samples = NULL;
 		}
-		else if (loadmodel->lightdata_collapsed)
-		{
-			out->samples = loadmodel->lightdata + i / 3;
-		}
-		else if (loadmodel->lightdata)
-		{
-			out->samples = loadmodel->lightdata + i;
-		}
 		else
 		{
-			out->samples = NULL;
+			out->samples = loadmodel->lightdata + i;
 		}
 
 		// set the drawing flags flag
@@ -470,6 +441,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_TEXINFO], sizeof(texinfo_t), sizeof(mtexinfo_t), 6);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_FACES], sizeof(dface_t), sizeof(msurface_t), 6);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFFACES], sizeof(short), sizeof(msurface_t *), 0); // yes, out is indeed a pointer!
+	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VISIBILITY], 1, 1, 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFS], sizeof(dleaf_t), sizeof(mleaf_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), sizeof(model_t), 0);
@@ -484,62 +456,43 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadVertexes (mod->name, &mod->vertexes, &mod->numvertexes, mod_base,
 		&header->lumps[LUMP_VERTEXES], 8);
 	Mod_LoadEdges (mod->name, &mod->edges, &mod->numedges,
-		mod_base, &header->lumps[LUMP_EDGES], 13, mod->numvertexes);
+		mod_base, &header->lumps[LUMP_EDGES], 13);
 	Mod_LoadSurfedges (mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 24);
-	if (r_fullbright->value)
-	{
-		mod->lightdata = NULL;
-		mod->lightdata_filelen = 0;
-		mod->lightdata_collapsed = false;
-	}
-	else
-	{
-		Mod_LoadLighting(mod, mod_base, &header->lumps[LUMP_LIGHTING],
-			r_colorlight->value == 0, false);
+	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
+	Mod_LoadLighting (&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
 
-		/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
-		if (!mod->lightdata)
-		{
-			char lightpath[MAX_QPATH], *dot;
-			byte *lbuf;
-			int lsize;
+	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
+	if (!mod->lightdata)
+	{
+		char lightpath[MAX_QPATH], *dot;
+		byte *lbuf;
+		int lsize;
 
-			Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
-			dot = strrchr(lightpath, '.');
-			if (dot) {
-				CPU_Memcpy32(dot, ".light", 7);
-				lsize = FS_LoadFile(lightpath, (void **)&lbuf);
-				if (lsize > 0 && lbuf)
-				{
-					if (r_colorlight->value == 0)
-						Mod_CollapseLighting(mod, lbuf, lsize);
-					else
-					{
-						mod->lightdata = Hunk_Alloc(lsize);
-						CPU_Memcpy32(mod->lightdata, lbuf, lsize);
-						mod->lightdata_filelen = lsize;
-					}
-					FS_FreeFile(lbuf);
-				}
+		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
+		dot = strrchr(lightpath, '.');
+		if (dot) {
+			CPU_Memcpy32(dot, ".light", 7);
+			lsize = FS_LoadFile(lightpath, (void **)&lbuf);
+			if (lsize > 0 && lbuf)
+			{
+				mod->lightdata = Hunk_Alloc(lsize);
+				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
+				mod->lightdata_filelen = lsize;
+				FS_FreeFile(lbuf);
 			}
 		}
 	}
 
-	/* Planes and vis are shared with the collision module: CM_LoadMap runs
-	   before this loader (CL_Precache -> CL_PrepRefresh), produces identical
-	   cplane_t/dvis_t arrays (same endian convention), and allocates from the
-	   same hunk island that stays alive for the whole map. Reusing them
-	   avoids parsing LUMP_PLANES/LUMP_VISIBILITY a second time (~313 KB on
-	   boss1 in 32-bit builds). */
-	mod->planes = CM_GetMapPlanes(&mod->numplanes);
+	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
+		mod_base, &header->lumps[LUMP_PLANES], 6);
 	Mod_LoadTexinfo (mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture_mip, 6);
 
 	Mod_LoadFaces (mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces (mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
-	mod->vis = CM_GetMapVisibility();
+	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);
 	Mod_LoadLeafs (mod, mod_base, &header->lumps[LUMP_LEAFS]);
 	Mod_LoadNodes (mod->name, mod->planes, mod->numplanes, mod->leafs,
 		mod->numleafs, &mod->nodes, &mod->numnodes, mod_base,

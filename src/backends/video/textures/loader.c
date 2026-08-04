@@ -619,7 +619,7 @@ typedef struct
 	}
 
 void
-R_FloodFillSkin(byte *skin, int skinwidth, int skinheight, const uint32_t *table_8to24)
+R_FloodFillSkin(byte *skin, int skinwidth, int skinheight, const unsigned *table_8to24)
 {
 	byte fillcolor = *skin;
 	static floodfill_t fifo[FLOODFILL_FIFO_SIZE];

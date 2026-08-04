@@ -388,15 +388,9 @@ R_RecursiveWorldNode (
 		return;
 	}
 
-	if (r_cull->value)
+	if (r_cull->value && R_CullBox(node->minmaxs, node->minmaxs + 3, frustum))
 	{
-		float cullmins[6];
-		int k;
-
-		for (k = 0; k < 6; k++)
-			cullmins[k] = node->minmaxs[k];
-		if (R_CullBox(cullmins, cullmins + 3, frustum))
-			return;
+		return;
 	}
 
 	// cull the clipping planes if not trivial accept

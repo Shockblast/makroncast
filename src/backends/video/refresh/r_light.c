@@ -252,37 +252,17 @@ static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3
 		lightmap = surf->samples;
 		VectorCopy(vec3_origin, out_color);
 
-		if (r_worldmodel->lightdata_collapsed)
+		lightmap += 3 * (dt * ((surf->extents[0] >> 4) + 1) + ds);
+
+		for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
 		{
-			/* static light is grayscale, 1 byte per texel */
-			lightmap += dt * ((surf->extents[0] >> 4) + 1) + ds;
+			const float *rgb = r_newrefdef.lightstyles[surf->styles[maps]].rgb;
+			float scale = r_modulate->value / 255.0f;
 
-			for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
-			{
-				const float *rgb = r_newrefdef.lightstyles[surf->styles[maps]].rgb;
-				float scale = r_modulate->value / 255.0f;
-				float samp = *lightmap * scale;
+			for (j = 0; j < 3; j++)
+				out_color[j] += lightmap[j] * rgb[j] * scale;
 
-				for (j = 0; j < 3; j++)
-					out_color[j] += samp * rgb[j];
-
-				lightmap += ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
-			}
-		}
-		else
-		{
-			lightmap += 3 * (dt * ((surf->extents[0] >> 4) + 1) + ds);
-
-			for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
-			{
-				const float *rgb = r_newrefdef.lightstyles[surf->styles[maps]].rgb;
-				float scale = r_modulate->value / 255.0f;
-
-				for (j = 0; j < 3; j++)
-					out_color[j] += lightmap[j] * rgb[j] * scale;
-
-				lightmap += 3 * ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
-			}
+			lightmap += 3 * ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
 		}
 
 		return 1;

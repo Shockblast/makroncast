@@ -370,9 +370,6 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		out->minmaxs[4] = in->maxs[1];
 		out->minmaxs[5] = in->maxs[2];
 
-		if (in->planenum < 0 || in->planenum >= numplanes)
-			Com_Error(ERR_DROP, "%s: node %i in %s has bad planenum %i (max %i)",
-				__func__, i, name, in->planenum, numplanes);
 		out->plane = planes + in->planenum;
 		out->firstsurface = in->firstface;
 		out->numsurfaces = in->numfaces;
@@ -381,10 +378,6 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		for (int j=0 ; j<2 ; j++)
 		{
 			int v = in->children[j];
-			if (v >= *numnodes || v < -numleafs)
-				Com_Error(ERR_DROP, "%s: node %i in %s has bad child %i "
-					"(numnodes %i, numleafs %i)",
-					__func__, i, name, v, *numnodes, numleafs);
 			if (v >= 0)
 				out->children[j] = *nodes + v;
 			else
@@ -466,91 +459,23 @@ void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 
 /*
 =================
-Mod_CollapseLighting
-
-Collapse 24-bit lightmap data to 8-bit: keep the brightest channel per texel
-(original id soft design, quake2-og r_model.c:295-317). Allocates in the hunk.
-=================
-*/
-void
-Mod_CollapseLighting(model_t *mod, const byte *src, int src_len)
-{
-	int	i, size;
-	byte	*out;
-
-	if (!src || src_len <= 0)
-	{
-		mod->lightdata = NULL;
-		return;
-	}
-
-	size = src_len / 3;	// floor: id soft dropped the remainder
-	out = Hunk_Alloc(size);
-	mod->lightdata = out;
-
-	for (i = 0; i < size; i++)
-	{
-		byte r = src[i * 3 + 0];
-		byte g = src[i * 3 + 1];
-		byte b = src[i * 3 + 2];
-		byte m = r;
-
-		if (g > m)
-			m = g;
-		if (b > m)
-			m = b;
-
-		out[i] = m;
-	}
-
-	mod->lightdata_collapsed = true;
-	mod->lightdata_filelen = size;
-}
-
-
-/*
-=================
 Mod_LoadLighting
 =================
 */
 void
-Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
-    qboolean collapse, qboolean freeable)
+Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l)
 {
 	int	size;
 
-	mod->lightdata_collapsed = false;
-
 	if (!l->filelen)
 	{
-		mod->lightdata = NULL;
-		mod->lightdata_filelen = 0;
-		return;
-	}
-
-	if (collapse)
-	{
-		Mod_CollapseLighting(mod, mod_base + l->fileofs, l->filelen);
+		*lightdata = NULL;
 		return;
 	}
 
 	size = l->filelen;
-
-	/* Mod_DownsampleLightmaps replaces the buffer and frees the old one
-	   (r_lightmap_downsample > 1). The hunk is a bump allocator: the old
-	   lightdata could never be reclaimed in place, so load it from the
-	   managed heap in that case and let the downsample Z_Free it. */
-	if (freeable)
-	{
-		mod->lightdata = Z_Malloc(size);
-		CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
-	}
-	else
-	{
-		mod->lightdata = Hunk_Alloc(size);
-		CPU_Memcpy32(mod->lightdata, mod_base + l->fileofs, size);
-	}
-	mod->lightdata_filelen = size;
+	*lightdata = Hunk_Alloc(size);
+	CPU_Memcpy32(*lightdata, mod_base + l->fileofs, size);
 }
 
 
@@ -617,7 +542,7 @@ extra is used for skybox, which adds 6 surfaces
 */
 void
 Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
-	const byte *mod_base, const lump_t *l, int extra, int numvertexes)
+	const byte *mod_base, const lump_t *l, int extra)
 {
 	dedge_t *in;
 	medge_t *out;
@@ -638,16 +563,8 @@ Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
 
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
-		int v0 = LittleShort(in->v[0]);
-		int v1 = LittleShort(in->v[1]);
-
-		if (v0 < 0 || v0 >= numvertexes || v1 < 0 || v1 >= numvertexes)
-			Com_Error(ERR_DROP, "%s: edge %i in %s has bad vertex "
-				"(%i, %i) with only %i vertexes",
-				__func__, i, name, v0, v1, numvertexes);
-
-		out->v[0] = (unsigned short)v0;
-		out->v[1] = (unsigned short)v1;
+		out->v[0] = (unsigned short)LittleShort(in->v[0]);
+		out->v[1] = (unsigned short)LittleShort(in->v[1]);
 	}
 }
 

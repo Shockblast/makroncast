@@ -267,45 +267,6 @@ typedef struct mtexinfo_s
 } mtexinfo_t;
 
 #define	CONTENTS_NODE	-1
-
-#ifdef RENDERER_SOFT
-typedef struct mnode_s
-{
-	/* common with leaf */
-	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
-	int		visframe;	/* node needs to be traversed if current */
-
-	short		minmaxs[6];	/* for bounding box culling */
-
-	struct mnode_s	*parent;
-
-	/* node specific */
-	cplane_t	*plane;
-	struct mnode_s	*children[2];
-
-	unsigned short	firstsurface;
-	unsigned short	numsurfaces;
-} mnode_t;
-
-typedef struct mleaf_s
-{
-	/* common with node */
-	int		contents;	/* will be something other than CONTENTS_NODE */
-	int		visframe;	/* node needs to be traversed if current */
-
-	short		minmaxs[6];	/* for bounding box culling */
-
-	struct mnode_s	*parent;
-
-	/* leaf specific */
-	int		cluster;
-	int		area;
-
-	struct msurface_s	**firstmarksurface;
-	unsigned int nummarksurfaces;
-	int		key;	/* BSP sequence number for leaf's contents */
-} mleaf_t;
-#else
 typedef struct YQ2_ALIGNAS_SIZE(32) mnode_s
 {
 	/* common with leaf */
@@ -342,7 +303,6 @@ typedef struct YQ2_ALIGNAS_SIZE(32) mleaf_s
 	unsigned int nummarksurfaces;
 	int		key;	/* BSP sequence number for leaf's contents */
 } mleaf_t;
-#endif
 
 typedef struct glpoly_s
 {
@@ -353,35 +313,6 @@ typedef struct glpoly_s
 	float verts[4][VERTEXSIZE]; /* xyz s1t1 s2t2 */
 } glpoly_t;
 
-#ifdef RENDERER_SOFT
-typedef struct msurface_s
-{
-	int visframe; /* should be drawn when node is crossed */
-
-	int dlightframe;
-	int dlightbits;
-
-	cplane_t *plane;
-	int flags;
-
-	int firstedge;          /* look up in model->surfedges[], negative numbers */
-	int numedges;           /* are backwards edges */
-
-	/* surface generation data */
-	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
-
-	short texturemins[2];
-	short extents[2];
-
-	mtexinfo_t *texinfo;
-
-	/* lighting info */
-	byte styles[MAXLIGHTMAPS];
-	byte *samples;                          /* [numstyles*surfsize] */
-
-	struct msurface_s *nextalphasurface;
-} msurface_t;
-#else
 typedef struct msurface_s
 {
 	int visframe; /* should be drawn when node is crossed */
@@ -420,7 +351,6 @@ typedef struct msurface_s
 	struct msurface_s *nextalphasurface;
 	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
 } msurface_t;
-#endif
 
 typedef struct model_s
 {
@@ -484,7 +414,6 @@ typedef struct model_s
 	int lightdata_orig_filelen; /* size before downsample (for stats) */
 	qboolean lightdata_downsampled; /* TRUE if Mod_DownsampleLightmaps was applied */
 	int lightdata_downsample_factor; /* 1, 2, 4 — stride divisor */
-	qboolean lightdata_collapsed; /* TRUE if 24-bit lightmaps collapsed to 8-bit (1 B/texel) */
 
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];
@@ -595,7 +524,7 @@ extern struct image_s *GetSkyImage(const char *skyname, const char* surfname,
 	qboolean palettedtexture, findimage_t find_image);
 extern struct image_s *GetTexImage(const char *name, findimage_t find_image);
 extern struct image_s *R_FindPic(const char *name, findimage_t find_image);
-extern void R_FloodFillSkin(byte *skin, int skinwidth, int skinheight, const uint32_t *table_8to24);
+extern void R_FloodFillSkin(byte *skin, int skinwidth, int skinheight, const unsigned *table_8to24);
 extern unsigned *R_Convert8to32(const byte *data, size_t width, size_t height, const unsigned *table_8to24);
 extern struct image_s* R_LoadImage(const char *name, const char* namewe, const char *ext,
 	imagetype_t type, qboolean r_retexturing, loadimage_t load_image);
@@ -605,14 +534,12 @@ extern void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes,
 extern void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadVisibility(dvis_t **vis, const byte *mod_base, const lump_t *l);
-extern void Mod_LoadLighting(model_t *mod, const byte *mod_base, const lump_t *l,
-	qboolean collapse, qboolean freeable);
-extern void Mod_CollapseLighting(model_t *mod, const byte *src, int src_len);
+extern void Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l);
 extern void Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	const byte *mod_base, const lump_t *l, findimage_t find_image,
 	struct image_s *notexture, int extra);
 extern void Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
-	const byte *mod_base, const lump_t *l, int extra, int numvertexes);
+	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadPlanes (const char *name, cplane_t **planes, int *numplanes,
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadSurfedges (const char *name, int **surfedges, int *numsurfedges,

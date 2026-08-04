@@ -271,28 +271,7 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 
 			scale = drawsurf->lightadj[maps];	// 8.8 fraction
 
-			if (r_worldmodel->lightdata_collapsed)
-			{
-				/* static light is already grayscale (collapsed to 1 B/texel
-				   at load); stride is 1 byte per texel */
-				do
-				{
-					light_t light;
-
-					light = *lightmap;
-					lightmap++;
-					light *= scale;
-
-					*curr_light += light;
-					curr_light++;
-					*curr_light += light;
-					curr_light++;
-					*curr_light += light;
-					curr_light++;
-				}
-				while(curr_light < max_light);
-			}
-			else if(r_colorlight->value == 0)
+			if(r_colorlight->value == 0)
 			{
 				do
 				{

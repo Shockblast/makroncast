@@ -66,6 +66,7 @@ typedef struct
 	int		floodvalid;
 } carea_t;
 
+static byte *cmod_base;
 static byte *map_visibility;
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
 static YQ2_ALIGNAS_TYPE(int32_t) byte *pvsrow;
@@ -569,11 +570,6 @@ CM_PointContents(const vec3_t p, int headnode)
 
 	l = CM_PointLeafnum_r(p, headnode);
 
-	if (l < 0 || l >= numleafs)
-	{
-		return CONTENTS_SOLID;
-	}
-
 	return map_leafs[l].contents;
 }
 
@@ -606,11 +602,6 @@ CM_TransformedPointContents(const vec3_t p, int headnode,
 	}
 
 	l = CM_PointLeafnum_r(p_l, headnode);
-
-	if (l < 0 || l >= numleafs)
-	{
-		return CONTENTS_SOLID;
-	}
 
 	return map_leafs[l].contents;
 }
@@ -1212,20 +1203,20 @@ CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 }
 
 static void
-CMod_LoadSubmodels(const byte *data, int filelen, const char *name)
+CMod_LoadSubmodels(const char *name, lump_t *l)
 {
 	dmodel_t *in;
 	cmodel_t *out;
 	int i, j, count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: Map %s has funny lump size", __func__, name);
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1264,20 +1255,20 @@ CMod_LoadSubmodels(const byte *data, int filelen, const char *name)
 }
 
 static void
-CMod_LoadSurfaces(const byte *data, int filelen)
+CMod_LoadSurfaces(lump_t *l)
 {
 	texinfo_t *in;
 	mapsurface_t *out;
 	int i, count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: funny lump size", __func__);
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1303,22 +1294,22 @@ CMod_LoadSurfaces(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadNodes(const byte *data, int filelen, const char *name)
+CMod_LoadNodes(const char *name, lump_t *l)
 {
 	dnode_t *in;
 	int child;
 	cnode_t *out;
 	int i, j, count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: Map %s funny lump size " YQ2_COM_PRIdS,
 			__func__, name, sizeof(*in));
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1337,27 +1328,11 @@ CMod_LoadNodes(const byte *data, int filelen, const char *name)
 
 	for (i = 0; i < count; i++, out++, in++)
 	{
-		int planenum = LittleLong(in->planenum);
-
-		if (planenum < 0 || planenum >= numplanes)
-		{
-			Com_Error(ERR_DROP, "%s: Map %s has a node with bad planenum %d "
-					"(max %d)", __func__, name, planenum, numplanes);
-		}
-
-		out->plane = map_planes + planenum;
+		out->plane = map_planes + LittleLong(in->planenum);
 
 		for (j = 0; j < 2; j++)
 		{
 			child = LittleLong(in->children[j]);
-
-			if (child >= numnodes || child < -numleafs)
-			{
-				Com_Error(ERR_DROP, "%s: Map %s has a node with bad child %d "
-						"(numnodes %d, numleafs %d)",
-						__func__, name, child, numnodes, numleafs);
-			}
-
 			out->children[j] = child;
 		}
 	}
@@ -1369,20 +1344,20 @@ CMod_LoadNodes(const byte *data, int filelen, const char *name)
 }
 
 static void
-CMod_LoadBrushes(const byte *data, int filelen, const char *name)
+CMod_LoadBrushes(const char *name, lump_t *l)
 {
 	dbrush_t *in;
 	cbrush_t *out;
 	int i, count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: Map %s funny lump size", __func__, name);
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count > MAX_MAP_BRUSHES)
 	{
@@ -1402,21 +1377,21 @@ CMod_LoadBrushes(const byte *data, int filelen, const char *name)
 }
 
 static void
-CMod_LoadLeafs(const byte *data, int filelen)
+CMod_LoadLeafs(lump_t *l)
 {
 	int i;
 	cleaf_t *out;
 	dleaf_t *in;
 	int count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: funny lump size", __func__);
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1472,21 +1447,21 @@ CMod_LoadLeafs(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadPlanes(const byte *data, int filelen)
+CMod_LoadPlanes(lump_t *l)
 {
 	int i, j;
 	cplane_t *out;
 	dplane_t *in;
 	int count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "Mod_LoadPlanes: funny lump size");
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1526,21 +1501,21 @@ CMod_LoadPlanes(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadLeafBrushes(const byte *data, int filelen, const char *name)
+CMod_LoadLeafBrushes(const char *name, lump_t *l)
 {
 	int i;
 	unsigned short *out;
 	unsigned short *in;
 	int count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "%s: Map %s funny lump size", __func__, name);
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count < 1)
 	{
@@ -1563,7 +1538,7 @@ CMod_LoadLeafBrushes(const byte *data, int filelen, const char *name)
 }
 
 void
-CMod_LoadBrushSides(const byte *data, int filelen)
+CMod_LoadBrushSides(lump_t *l)
 {
 	int i, j;
 	cbrushside_t *out;
@@ -1571,14 +1546,14 @@ CMod_LoadBrushSides(const byte *data, int filelen)
 	int count;
 	int num;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "Mod_LoadBrushSides: funny lump size");
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	/* need to save space for box planes */
 	if (count > MAX_MAP_BRUSHSIDES)
@@ -1592,13 +1567,6 @@ CMod_LoadBrushSides(const byte *data, int filelen)
 	for (i = 0; i < count; i++, in++, out++)
 	{
 		num = LittleShort(in->planenum);
-
-		if (num < 0 || num >= numplanes)
-		{
-			Com_Error(ERR_DROP, "Bad brushside planenum %d (max %d)",
-					num, numplanes);
-		}
-
 		out->plane = &map_planes[num];
 		j = LittleShort(in->texinfo);
 
@@ -1612,21 +1580,21 @@ CMod_LoadBrushSides(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadAreas(const byte *data, int filelen)
+CMod_LoadAreas(lump_t *l)
 {
 	int i;
 	carea_t *out;
 	darea_t *in;
 	int count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "Mod_LoadAreas: funny lump size");
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count > MAX_MAP_AREAS)
 	{
@@ -1646,19 +1614,19 @@ CMod_LoadAreas(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadAreaPortals(const byte *data, int filelen)
+CMod_LoadAreaPortals(lump_t *l)
 {
 	dareaportal_t *in;
 	int count;
 
-	in = (void *)data;
+	in = (void *)(cmod_base + l->fileofs);
 
-	if (filelen % sizeof(*in))
+	if (l->filelen % sizeof(*in))
 	{
 		Com_Error(ERR_DROP, "Mod_LoadAreaPortals: funny lump size");
 	}
 
-	count = filelen / sizeof(*in);
+	count = l->filelen / sizeof(*in);
 
 	if (count > MAX_MAP_AREAS)
 	{
@@ -1672,39 +1640,24 @@ CMod_LoadAreaPortals(const byte *data, int filelen)
 }
 
 static void
-CMod_LoadVisibility(const byte *data, int filelen)
+CMod_LoadVisibility(lump_t *l)
 {
-	int i;
+	numvisibility = l->filelen;
 
-	numvisibility = filelen;
-
-	if (filelen > MAX_MAP_VISIBILITY)
+	if (l->filelen > MAX_MAP_VISIBILITY)
 	{
 		Com_Error(ERR_DROP, "Map has too large visibility lump");
 	}
 
-	if (!filelen)
-	{
-		map_visibility = NULL;
-		map_vis = NULL;
-		return;
-	}
-
-	map_visibility = Hunk_Alloc(filelen);
-	CPU_Memcpy32(map_visibility, data, filelen);
+	map_visibility = Hunk_Alloc(l->filelen);
+	CPU_Memcpy32(map_visibility, cmod_base + l->fileofs, l->filelen);
 
 	map_vis = (dvis_t *)map_visibility;
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
-
-	for (i = 0; i < map_vis->numclusters; i++)
-	{
-		map_vis->bitofs[i][0] = LittleLong(map_vis->bitofs[i][0]);
-		map_vis->bitofs[i][1] = LittleLong(map_vis->bitofs[i][1]);
-	}
 }
 
 static void
-CMod_LoadEntityString(const byte *data, int filelen, const char *name)
+CMod_LoadEntityString(const lump_t *l, const char *name)
 {
 	if (sv_entfile->value)
 	{
@@ -1723,8 +1676,8 @@ CMod_LoadEntityString(const byte *data, int filelen, const char *name)
 
 			int crc = 0;
 
-			if (filelen > 0) {
-				crc = CRC_Block(data, filelen - 1);
+			if (l->filelen > 0) {
+				crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
 			}
 
 			Mem_Zero(namewe, sizeof(namewe));
@@ -1766,51 +1719,22 @@ CMod_LoadEntityString(const byte *data, int filelen, const char *name)
 		}
 	}
 
-	numentitychars = filelen;
+	numentitychars = l->filelen;
 
-	if (filelen < 0)
+	if (l->filelen < 0)
 	{
 		Com_Error(ERR_DROP, "%s: Map %s has too small entity lump", __func__, name);
 	}
 
-	if (filelen >= MAX_MAP_ENTSTRING)
+	if (l->filelen >= MAX_MAP_ENTSTRING)
 	{
 		Com_Error(ERR_DROP, "%s: Map %s has too large entity lump", __func__, name);
 	}
 
 	map_entitystring = Hunk_Alloc(numentitychars + 1);
-	if (data)
-		CPU_Memcpy32(map_entitystring, data, numentitychars);
+	CPU_Memcpy32(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
 	/* jit entity bug - null terminate the entity string! */
 	map_entitystring[numentitychars] = 0;
-}
-
-/*
- * Opens a map file, trying the .bsplite fallback like FS_LoadFile does.
- * Returns the file length or <= 0 on failure.
- * Non-static so the renderer (Mod_ForName) can reuse it for its own
- * hunk-backed BSP read.
- */
-int
-CM_OpenMapFile(const char *name, fileHandle_t *f)
-{
-	int length = FS_FOpenFile(name, f, false);
-
-	if (length > 0)
-	{
-		return length;
-	}
-
-	size_t len = strlen(name);
-	if (len > 4 && !strcmp(name + len - 4, ".bsp"))
-	{
-		char alt[MAX_OSPATH];
-		CPU_Memcpy32(alt, name, len - 4);
-		CPU_Memcpy32(alt + len - 4, ".bsplite", 9);
-		length = FS_FOpenFile(alt, f, false);
-	}
-
-	return length;
 }
 
 /*
@@ -1819,6 +1743,7 @@ CM_OpenMapFile(const char *name, fileHandle_t *f)
 cmodel_t *
 CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 {
+	unsigned *buf;
 	int i;
 	dheader_t header;
 	int length;
@@ -1867,90 +1792,48 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 */
 	Mem_ClearIsland(hunk_island);
 
-	/* Read the map one lump at a time into a single transient scratch
-	 * buffer instead of loading the whole file into memory at once. The
-	 * map can be ~2 MB and the managed heap (6 MB PC / 4 MB DC) also
-	 * holds the client's per-level data, so a full-file heap buffer can
-	 * fail under fragmentation when reloading a level. Each lump is
-	 * copied into the hunk island by its loader and the scratch is
-	 * reused, so peak transient memory is just the largest lump. */
-	fileHandle_t f;
-	length = CM_OpenMapFile(name, &f);
+	length = FS_LoadFile(name, (void **)&buf);
 
-	if (length <= 0)
+	if (!buf)
 	{
 		Com_Error(ERR_DROP, "Couldn't load %s", name);
 	}
 
-	FS_Read(&header, sizeof(header), f);
+	last_checksum = LittleLong(Com_BlockChecksum(buf, length));
+	*checksum = last_checksum;
 
-	for (i = 0; i < (int)(sizeof(dheader_t) / 4); i++)
+	header = *(dheader_t *)buf;
+
+	for (i = 0; i < sizeof(dheader_t) / 4; i++)
 	{
 		((int *)&header)[i] = LittleLong(((int *)&header)[i]);
 	}
 
 	if (header.version != BSPVERSION)
 	{
-		FS_FCloseFile(f);
 		Com_Error(ERR_DROP,
 				"CMod_LoadBrushModel: %s has wrong version number (%i should be %i)",
 				name, header.version, BSPVERSION);
 	}
 
-	{
-		int maxlump = 0;
-		for (i = 0; i < (int)(sizeof(header.lumps) / sizeof(header.lumps[0])); i++)
-		{
-			if (header.lumps[i].filelen > maxlump)
-				maxlump = header.lumps[i].filelen;
-		}
+	cmod_base = (byte *)buf;
 
-		byte *scratch = maxlump ? (byte *)Z_Malloc(maxlump) : NULL;
+	/* load into heap */
+	CMod_LoadSurfaces(&header.lumps[LUMP_TEXINFO]);
+	CMod_LoadLeafs(&header.lumps[LUMP_LEAFS]);
+	CMod_LoadLeafBrushes(name, &header.lumps[LUMP_LEAFBRUSHES]);
+	CMod_LoadPlanes(&header.lumps[LUMP_PLANES]);
+	CMod_LoadBrushes(name, &header.lumps[LUMP_BRUSHES]);
+	CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES]);
+	CMod_LoadNodes(name, &header.lumps[LUMP_NODES]);
+	CMod_LoadSubmodels(name, &header.lumps[LUMP_MODELS]);
+	CMod_LoadAreas(&header.lumps[LUMP_AREAS]);
+	CMod_LoadAreaPortals(&header.lumps[LUMP_AREAPORTALS]);
+	CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY]);
+	/* From kmquake2: adding an extra parameter for .ent support. */
+	CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], name);
 
-		last_checksum = 0;
-
-#define CM_LOAD_LUMP(lumpnum, loader, ...) \
-	do { \
-		lump_t *l = &header.lumps[lumpnum]; \
-		const byte *d = NULL; \
-		if (l->filelen > 0) \
-		{ \
-			if (FS_Seek(f, l->fileofs, FS_SEEK_SET) != 0) \
-			{ \
-				FS_FCloseFile(f); \
-				Z_Free(scratch); \
-				Com_Error(ERR_DROP, "%s: seek failed for lump %d of %s", \
-						__func__, lumpnum, name); \
-			} \
-			FS_Read(scratch, l->filelen, f); \
-			d = scratch; \
-			last_checksum ^= Com_BlockChecksum((void *)d, l->filelen); \
-		} \
-		loader(d, l->filelen, ##__VA_ARGS__); \
-	} while (0)
-
-		/* Load the lumps in dependency order. */
-		CM_LOAD_LUMP(LUMP_TEXINFO, CMod_LoadSurfaces);
-		CM_LOAD_LUMP(LUMP_LEAFS, CMod_LoadLeafs);
-		CM_LOAD_LUMP(LUMP_LEAFBRUSHES, CMod_LoadLeafBrushes, name);
-		CM_LOAD_LUMP(LUMP_PLANES, CMod_LoadPlanes);
-		CM_LOAD_LUMP(LUMP_BRUSHES, CMod_LoadBrushes, name);
-		CM_LOAD_LUMP(LUMP_BRUSHSIDES, CMod_LoadBrushSides);
-		CM_LOAD_LUMP(LUMP_NODES, CMod_LoadNodes, name);
-		CM_LOAD_LUMP(LUMP_MODELS, CMod_LoadSubmodels, name);
-		CM_LOAD_LUMP(LUMP_AREAS, CMod_LoadAreas);
-		CM_LOAD_LUMP(LUMP_AREAPORTALS, CMod_LoadAreaPortals);
-		CM_LOAD_LUMP(LUMP_VISIBILITY, CMod_LoadVisibility);
-		/* From kmquake2: adding an extra parameter for .ent support. */
-		CM_LOAD_LUMP(LUMP_ENTITIES, CMod_LoadEntityString, name);
-
-#undef CM_LOAD_LUMP
-
-		Z_Free(scratch);
-	}
-
-	FS_FCloseFile(f);
-	*checksum = last_checksum;
+	FS_FreeFile(buf);
 
 	CM_InitBoxHull();
 
@@ -2091,16 +1974,14 @@ CM_DecompressVis(byte *in, byte *out)
 byte *
 CM_ClusterPVS(int cluster)
 {
-	int row = (numclusters + 7) >> 3;
-
-	if (cluster < 0 || !map_vis || cluster >= map_vis->numclusters)
+	if (cluster == -1)
 	{
-		Mem_Zero(pvsrow, row);
+		Mem_Zero(pvsrow, (numclusters + 7) >> 3);
 	}
 	else
 	{
 		CM_DecompressVis(map_visibility +
-				map_vis->bitofs[cluster][DVIS_PVS], pvsrow);
+				LittleLong(map_vis->bitofs[cluster][DVIS_PVS]), pvsrow);
 	}
 
 	return pvsrow;
@@ -2109,52 +1990,17 @@ CM_ClusterPVS(int cluster)
 byte *
 CM_ClusterPHS(int cluster)
 {
-	int row = (numclusters + 7) >> 3;
-
-	if (cluster < 0 || !map_vis || cluster >= map_vis->numclusters)
+	if (cluster == -1)
 	{
-		Mem_Zero(phsrow, row);
+		Mem_Zero(phsrow, (numclusters + 7) >> 3);
 	}
+
 	else
 	{
 		CM_DecompressVis(map_visibility +
-				map_vis->bitofs[cluster][DVIS_PHS], phsrow);
+				LittleLong(map_vis->bitofs[cluster][DVIS_PHS]), phsrow);
 	}
 
 	return phsrow;
-}
-
-/*
-=================
-CM_GetMapPlanes
-
-Returns the collision planes array (shared with the renderer to avoid
-parsing LUMP_PLANES twice). Valid only after CM_LoadMap.
-=================
-*/
-cplane_t *
-CM_GetMapPlanes(int *numplanes_out)
-{
-	if (numplanes_out)
-	{
-		*numplanes_out = numplanes;
-	}
-
-	return map_planes;
-}
-
-/*
-=================
-CM_GetMapVisibility
-
-Returns the collision visibility data (dvis_t, already endian-swapped),
-shared with the renderer to avoid parsing LUMP_VISIBILITY twice.
-Valid only after CM_LoadMap. Returns NULL if the map has no vis.
-=================
-*/
-dvis_t *
-CM_GetMapVisibility(void)
-{
-	return map_vis;
 }
 
