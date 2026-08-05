@@ -127,6 +127,30 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
     return count
 
 
+def _sync_blob(out_dir: Path):
+    from model.paths import get_resolver
+
+    src = get_resolver().blob_shadow_src()
+    dst = get_resolver().blob_shadow_dst()
+
+    if not src.exists():
+        print(f"  [BLOB] blob shadow assets not found at {src}")
+        return
+
+    count = 0
+    for f in src.iterdir():
+        if not f.is_file():
+            continue
+        if f.suffix.lower() in SKIP_EXTS:
+            continue
+        dst_dir = dst / f.name
+        os.makedirs(dst, exist_ok=True)
+        shutil.copy2(str(f), str(dst_dir))
+        count += 1
+
+    print(f"  [BLOB] Copied {count} files -> {dst}")
+
+
 ALL_FORMATS = tuple(FLAG_TO_FORMAT.keys())
 
 
@@ -134,7 +158,7 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.cfg.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas"))
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "blob"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         sys.exit(1)
@@ -238,6 +262,9 @@ def _cmd_sync_copy(flags: dict):
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir)
 
+    if flags.get("blob"):
+        _sync_blob(out_dir)
+
     if flags.get("cfg"):
         cmd_sync_cfg()
 
@@ -324,6 +351,7 @@ def main():
     parser.add_argument("--atlas", action="store_true", help="Sync UI atlas")
     parser.add_argument("--cfg", action="store_true", help="Inject configs")
     parser.add_argument("--bench", action="store_true", help="Copy benchmark maps")
+    parser.add_argument("--blob-shadows", action="store_true", help="Copy blob shadow assets directly from q2stuff")
     args = parser.parse_args()
     cmd_sync(vars(args))
 

@@ -62,6 +62,7 @@ PROTECTED_PATTERNS = [
     "default.cfg",
     "maps.lst",
     "*8to16*",
+    "models/objects/blob_shadow/*",
 ]
 
 ATLAS_FORMAT_PRIORITY = [".dds", ".pvr", ".png", ".tga", ".pcx"]

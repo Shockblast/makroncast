@@ -37,7 +37,8 @@ class AssetPipeline:
                   "wav": True, "ogg": True, "cin": True,
                   "png": False, "dxt": False, "pvr": True, "dt": False,
                   "adpcm": True, "roq": True,
-                  "core": True, "cfg": True, "bench": False})
+                  "core": True, "cfg": True, "bench": False,
+                  "blob": True})
 
         # 5. Package CDI
         cmd_cdi({})
@@ -76,11 +77,6 @@ class AssetPipeline:
     def cook_atlas(flags: dict):
         from cook.atlas import cmd_cook_atlas
         cmd_cook_atlas(flags)
-
-    @staticmethod
-    def cook_blob():
-        from cook.blob import cmd_cook_blob
-        cmd_cook_blob()
 
     @staticmethod
     def sync(flags: dict):

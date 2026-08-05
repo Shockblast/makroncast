@@ -252,6 +252,7 @@ typedef struct
 	int	skinheight;
 	float	scalewidth;
 	float	scaleheight;
+	qboolean	pskin_transparent; // skin has index-255 transparent pixels
 } affinetridesc_t;
 
 typedef struct
@@ -541,6 +542,9 @@ extern spanpackage_t	*triangle_spans, *triangles_max;
 void R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackage);
 void R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackage);
 void R_PolysetDrawSpans8_Opaque(const entity_t *currententity, spanpackage_t *pspanpackage);
+void R_PolysetDrawSpans8_33_Trans(const entity_t *currententity, spanpackage_t *pspanpackage);
+void R_PolysetDrawSpans8_66_Trans(const entity_t *currententity, spanpackage_t *pspanpackage);
+void R_PolysetDrawSpans8_Opaque_Trans(const entity_t *currententity, spanpackage_t *pspanpackage);
 
 extern byte	**warp_rowptr;
 extern int	*warp_column;

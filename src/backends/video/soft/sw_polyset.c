@@ -542,6 +542,120 @@ R_PolysetDrawSpans8_33(const entity_t *currententity, spanpackage_t *pspanpackag
 	} while (pspanpackage->count != INT_MIN);
 }
 
+/*
+ * Transparent-skin variant of R_PolysetDrawSpans8_33: skips pixels whose
+ * palette index is TRANSPARENT_COLOR (255), so model skins can use the
+ * same transparency key as sprites and UI pics.
+ */
+void
+R_PolysetDrawSpans8_33_Trans(const entity_t *currententity, spanpackage_t *pspanpackage)
+{
+	pixel_t		*lpdest;
+	pixel_t		*lptex;
+	int		lsfrac, ltfrac;
+	light3_t	llight;
+	zvalue_t	lzi;
+	zpixel_t	*lpz;
+
+	do
+	{
+		int lcount;
+
+		lcount = d_aspancount - pspanpackage->count;
+
+		errorterm += erroradjustup;
+		d_aspancount += ubasestep;
+
+		if (errorterm >= 0)
+		{
+			// addtional step for compensate error
+			d_aspancount ++;
+			errorterm -= erroradjustdown;
+		}
+
+		if (lcount > 0)
+		{
+			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
+
+			lpdest = d_viewbuffer + pos_shift;
+			lpz = d_pzbuffer + pos_shift;
+			lptex = pspanpackage->ptex;
+			lsfrac = pspanpackage->sfrac;
+			ltfrac = pspanpackage->tfrac;
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
+			lzi = pspanpackage->zi;
+
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
+			{
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
+					{
+						int temp = vid_colormap[*lptex + R_ClampLight(llight0)];
+						*lpdest = vid_alphamap[temp + *lpdest*256];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
+			{
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
+					{
+						int temp = R_ApplyLight(*lptex, llight);
+						*lpdest = vid_alphamap[temp + *lpdest*256];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+		}
+
+		pspanpackage++;
+	} while (pspanpackage->count != INT_MIN);
+}
+
 void
 R_PolysetDrawSpansConstant8_33(const entity_t *currententity, spanpackage_t *pspanpackage)
 {
@@ -671,6 +785,121 @@ R_PolysetDrawSpans8_66(const entity_t *currententity, spanpackage_t *pspanpackag
 					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
+					{
+						int temp = R_ApplyLight(*lptex, llight);
+
+						*lpdest = vid_alphamap[temp*256 + *lpdest];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+		}
+
+		pspanpackage++;
+	} while (pspanpackage->count != INT_MIN);
+}
+
+/*
+ * Transparent-skin variant of R_PolysetDrawSpans8_66: skips pixels whose
+ * palette index is TRANSPARENT_COLOR (255).
+ */
+void
+R_PolysetDrawSpans8_66_Trans(const entity_t *currententity, spanpackage_t *pspanpackage)
+{
+	pixel_t		*lpdest;
+	pixel_t		*lptex;
+	int		lsfrac, ltfrac;
+	light3_t	llight;
+	zvalue_t	lzi;
+	zpixel_t	*lpz;
+
+	do
+	{
+		int lcount;
+
+		lcount = d_aspancount - pspanpackage->count;
+
+		errorterm += erroradjustup;
+		d_aspancount += ubasestep;
+
+		if (errorterm >= 0)
+		{
+			// addtional step for compensate error
+			d_aspancount ++;
+			errorterm -= erroradjustdown;
+		}
+
+		if (lcount > 0)
+		{
+			int	pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
+
+			lpdest = d_viewbuffer + pos_shift;
+			lpz = d_pzbuffer + pos_shift;
+			lptex = pspanpackage->ptex;
+			lsfrac = pspanpackage->sfrac;
+			ltfrac = pspanpackage->tfrac;
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
+			lzi = pspanpackage->zi;
+
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
+			{
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
+					{
+						int temp = vid_colormap[*lptex + R_ClampLight(llight0)];
+
+						*lpdest = vid_alphamap[temp*256 + *lpdest];
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
+			{
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
 					{
 						int temp = R_ApplyLight(*lptex, llight);
 
@@ -839,6 +1068,139 @@ R_PolysetDrawSpans8_Opaque (const entity_t *currententity, spanpackage_t *pspanp
 					zpixel_t tmp_lzi = lzi;
 
 					if (tmp_lzi >= *lpz)
+					{
+						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
+							*lpdest = vid_colormap[irtable[*lptex]];
+						else
+							*lpdest = R_ApplyLight(*lptex, llight);
+
+						*lpz = tmp_lzi;
+						zdamaged = true;
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight[0] += r_lstepx[0];
+					llight[1] += r_lstepx[1];
+					llight[2] += r_lstepx[2];
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+
+			if (zdamaged)
+			{
+				// damaged only current line
+				VID_DamageZBuffer(pspanpackage->u, pspanpackage->v);
+				VID_DamageZBuffer(
+					pspanpackage->u + d_aspancount - pspanpackage->count,
+					pspanpackage->v);
+			}
+		}
+
+		pspanpackage++;
+	} while (pspanpackage->count != INT_MIN);
+}
+
+/*
+ * Transparent-skin variant of R_PolysetDrawSpans8_Opaque: skips pixels
+ * whose palette index is TRANSPARENT_COLOR (255). Transparent pixels
+ * neither write color nor depth.
+ */
+void
+R_PolysetDrawSpans8_Opaque_Trans (const entity_t *currententity, spanpackage_t *pspanpackage)
+{
+	do
+	{
+		int lcount;
+
+		lcount = d_aspancount - pspanpackage->count;
+		errorterm += erroradjustup;
+		d_aspancount += ubasestep;
+
+		if (errorterm >= 0)
+		{
+			// addtional step for compensate error
+			d_aspancount ++;
+			errorterm -= erroradjustdown;
+		}
+
+		if (lcount > 0)
+		{
+			int		lsfrac, ltfrac;
+			pixel_t		*lpdest;
+			pixel_t		*lptex;
+			light3_t	llight;
+			zvalue_t	lzi;
+			zpixel_t	*lpz;
+			int		pos_shift = (pspanpackage->v * vid_buffer_width) + pspanpackage->u;
+			qboolean	zdamaged = false;
+
+			lpdest = d_viewbuffer + pos_shift;
+			lpz = d_pzbuffer + pos_shift;
+
+			lptex = pspanpackage->ptex;
+			lsfrac = pspanpackage->sfrac;
+			ltfrac = pspanpackage->tfrac;
+			Mem_Copy(llight, pspanpackage->light, sizeof(light3_t));
+			lzi = pspanpackage->zi;
+
+			qboolean monochrome = (r_lstepx[0] == r_lstepx[1] && r_lstepx[1] == r_lstepx[2] &&
+								   llight[0] == llight[1] && llight[1] == llight[2]);
+
+			if (monochrome)
+			{
+				int llight0 = llight[0];
+				int r_lstepx0 = r_lstepx[0];
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
+					{
+						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
+							*lpdest = vid_colormap[irtable[*lptex]];
+						else
+							*lpdest = vid_colormap[*lptex + R_ClampLight(llight0)];
+
+						*lpz = tmp_lzi;
+						zdamaged = true;
+					}
+					lpdest++;
+					lzi += r_zistepx;
+					lpz++;
+					
+					llight0 += r_lstepx0;
+					
+					lptex += a_ststepxwhole;
+					lsfrac += a_sstepxfrac;
+					lptex += lsfrac >> SHIFT16XYZ;
+					lsfrac &= ST_MASK;
+					ltfrac += a_tstepxfrac;
+					if (ltfrac & ST_CARRY)
+					{
+						lptex += r_affinetridesc.skinwidth;
+						ltfrac &= ST_MASK;
+					}
+				} while (--lcount);
+			}
+			else
+			{
+				do
+				{
+					zpixel_t tmp_lzi = lzi;
+
+					if (tmp_lzi >= *lpz && *lptex != TRANSPARENT_COLOR)
 					{
 						if (r_newrefdef.rdflags & RDF_IRGOGGLES && currententity->flags & RF_IR_VISIBLE)
 							*lpdest = vid_colormap[irtable[*lptex]];

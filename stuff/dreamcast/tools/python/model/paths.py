@@ -23,7 +23,7 @@ class PathResolver:
         return self._cfg.BLOB_SHADOW_DIR
 
     def blob_shadow_dst(self) -> Path:
-        return self._cfg.ASSETS_DIR / "models" / "objects" / "blob_shadow"
+        return self._cfg.QUAKE2_DIR / "baseq2" / "models" / "objects" / "blob_shadow"
 
     def fullmd2_pak(self, name: str) -> Path:
         return self._cfg.FULLMD2_DIR / name

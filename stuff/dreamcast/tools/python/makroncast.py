@@ -14,7 +14,6 @@ cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("bsplite",     ["--bsplite"])
-cook_cmd.group("blob",        ["--blob-shadows"])
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
 cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers")
@@ -27,7 +26,7 @@ sync_cmd.group("sync_fmt", [
     "--wal", "--pcx", "--tga", "--bsp", "--md2", "--ent", "--bsplite",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
-    "--atlas", "--core", "--cfg", "--bench", "--q2",
+    "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
 ])
 sync_cmd.flag("--remove",    type="bool",  desc="Remove instead of copy")
 sync_cmd.flag("--lowercase", type="bool",  desc="Lowercase all paths")
@@ -113,8 +112,6 @@ def _cmd_cook(args: list[str]):
         AssetPipeline.cook_bsp(rest)
     elif "bsplite" in groups:
         AssetPipeline.cook_bsplite(rest, remove=f.get("--remove", False))
-    elif "blob" in groups:
-        AssetPipeline.cook_blob()
     elif "tex" in groups:
         flags = {
             "png": f["--png"],
@@ -188,6 +185,7 @@ def _cmd_sync(args: list[str]):
         "roq": f["--roq"],
         "atlas": f["--atlas"],
         "core": f["--core"],
+        "blob": f["--blob-shadows"],
     }
 
     cmd_sync(flags)

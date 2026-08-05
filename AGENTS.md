@@ -97,6 +97,7 @@ Asset commands:
   sync --wav|--ogg|--cin                       Audio & video → quake2/
   sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
   sync --core|--cfg|--bench                    Core files, configs, bench
+  sync --blob-shadows                          Blob shadow assets → quake2/ (copy from q2stuff, direct)
   sync [flags] --remove                        Remove instead of copy
   unpack                                      Extract PAKs
   cdi                                         Package CDI from quake2/

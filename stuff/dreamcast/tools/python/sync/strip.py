@@ -8,6 +8,7 @@ import config
 
 KEEP_FILES = {"colormap.pcx", "conchars.pcx", "victory.pcx"}
 SOURCE_TEX_EXTS = {".wal", ".pcx", ".tga"}
+PROTECTED_SUBDIR = "models/objects/blob_shadow"
 
 
 def cmd_strip(flags: dict = {}):
@@ -49,6 +50,8 @@ def cmd_strip(flags: dict = {}):
         for f in files:
             if f.lower() in KEEP_FILES:
                 continue
+            if PROTECTED_SUBDIR in os.path.relpath(os.path.join(root, f), str(baseq2)).replace("\\", "/"):
+                continue
             ext = os.path.splitext(f)[1].lower()
             if ext in SOURCE_TEX_EXTS:
                 os.remove(os.path.join(root, f))
@@ -57,6 +60,8 @@ def cmd_strip(flags: dict = {}):
         for root, _, files in os.walk(str(baseq2)):
             for f in files:
                 if f.lower().endswith(".png"):
+                    if PROTECTED_SUBDIR in os.path.relpath(os.path.join(root, f), str(baseq2)).replace("\\", "/"):
+                        continue
                     os.remove(os.path.join(root, f))
 
     print("[STRIP] Done.")
