@@ -723,6 +723,12 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	R_RotateForEntity(currententity);
 	currententity->angles[PITCH] = -currententity->angles[PITCH];
 
+	if (currententity->scale != 0.0f)
+	{
+		glScalef(currententity->scale, currententity->scale,
+			currententity->scale);
+	}
+
 	/* select skin */
 	if (currententity->skin)
 	{
@@ -815,7 +821,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glEnable(GL_CULL_FACE);
 	}
 
-	if (gl_shadows->value >= 2 && !(currententity->flags & (RF_TRANSLUCENT | RF_WEAPONMODEL | RF_NOSHADOW)))
+	if (gl_shadows->value == 1.0f && !(currententity->flags & (RF_TRANSLUCENT | RF_WEAPONMODEL | RF_NOSHADOW)))
 	{
 		glPushMatrix();
 

@@ -559,9 +559,10 @@ extern struct image_s *R_TextureAnimation(const entity_t *currententity,
 extern qboolean R_AreaVisible(const byte *areabits, mleaf_t *pleaf);
 
 extern cvar_t *r_shadows;
+extern cvar_t *r_shadowalpha;
 extern cvar_t *r_laser_2d;
 
-/* Blob Shadows (r_shadows == 1) */
+/* Blob Shadows (r_shadows == 2) */
 typedef struct {
 	qboolean valid;
 	vec3_t   origin;

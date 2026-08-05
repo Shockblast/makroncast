@@ -421,6 +421,22 @@ R_AliasSetUpTransform(const entity_t *currententity)
 		s_alias_up[i]      = aliasworldtransform[i][2];
 	}
 
+	/* Uniform entity scale (blob shadows): scale the rotation columns so
+	   the model grows about its local origin (which maps to ent->origin).
+	   0.0f means identity. The translation column is left untouched. */
+	if (currententity->scale != 0.0f)
+	{
+		for (i = 0; i < 3; i++)
+		{
+			aliasworldtransform[i][0] *= currententity->scale;
+			aliasworldtransform[i][1] *= currententity->scale;
+			aliasworldtransform[i][2] *= currententity->scale;
+			aliasoldworldtransform[i][0] *= currententity->scale;
+			aliasoldworldtransform[i][1] *= currententity->scale;
+			aliasoldworldtransform[i][2] *= currententity->scale;
+		}
+	}
+
 	// FIXME: can do more efficiently than full concatenation
 	// CPU_Memcpy32( rotationmatrix, t2matrix, sizeof( rotationmatrix ) );
 

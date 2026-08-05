@@ -380,6 +380,7 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;
 	ent.alpha = shadow->alpha;
+	ent.scale = shadow->radius / 20.0f;
 	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
 	ent.frame = 0;
 	ent.oldframe = 0;
@@ -904,6 +905,11 @@ R_DrawEntitiesOnList (qboolean translucent)
 		{
 			entity_t *currententity = &r_newrefdef.entities[i];
 
+			if (currententity->flags & RF_VIEWERMODEL)
+			{
+				continue; /* viewer body: shadow only, never drawn */
+			}
+
 			if (currententity->flags & RF_TRANSLUCENT)
 			{
 				anytranslucent = true;
@@ -955,6 +961,11 @@ R_DrawEntitiesOnList (qboolean translucent)
 		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
 			entity_t *currententity = &r_newrefdef.entities[i];
+
+			if (currententity->flags & RF_VIEWERMODEL)
+			{
+				continue; /* viewer body: shadow only, never drawn */
+			}
 
 			if (!(currententity->flags & RF_TRANSLUCENT))
 			{

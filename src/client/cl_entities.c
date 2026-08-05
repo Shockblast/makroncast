@@ -301,6 +301,14 @@ CL_AddPacketEntities(frame_t *frame)
 				V_AddLight(ent.origin, 225, -1.0f, -1.0f, -1.0f);
 			}
 
+			/* Add the viewer body to the entity list so blob shadows can
+			   trace under it, but skip rendering the body itself (handled
+			   via RF_VIEWERMODEL in the renderers). */
+			if (ent.model)
+			{
+				V_AddEntity(&ent);
+			}
+
 			continue;
 		}
 

@@ -1,7 +1,7 @@
 /*
  * Makroncast - r_shadows.c
  *
- * Blob Shadows (r_shadows == 1): simple circular shadows projected onto
+ * Blob Shadows (r_shadows == 2): simple circular shadows projected onto
  * the ground, inspired by Quake 3's cg_shadows == 1.
  *
  * Uses CM_BoxTrace (collision system, available in common.h) to find the
@@ -52,7 +52,19 @@ R_CalcBlobShadow(const entity_t *ent, blobshadow_t *out)
 	out->valid = true;
 	VectorCopy(trace.endpos, out->origin);
 	VectorCopy(trace.plane.normal, out->normal);
-	out->alpha = 1.0f - trace.fraction;
+
+	/* Opacity: r_shadowalpha at ground level, fading to 0.1 as the
+	   entity gets higher (trace.fraction grows with height). */
+	if (r_shadowalpha)
+	{
+		out->alpha = r_shadowalpha->value
+			- (r_shadowalpha->value - 0.1f) * trace.fraction;
+	}
+	else
+	{
+		out->alpha = 0.75f - 0.25f * trace.fraction;
+	}
+
 	out->angle = ent->angles[1];
 
 	/* Scale shadow radius by model width + padding */
@@ -83,7 +95,7 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 	entity_t *ent;
 	blobshadow_t shadow;
 
-	if (!r_shadows || r_shadows->value != 1.0f)
+	if (!r_shadows || r_shadows->value != 2.0f)
 		return;
 	if (!r_worldmodel)
 		return;
