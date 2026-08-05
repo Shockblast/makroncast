@@ -1336,11 +1336,6 @@ CMod_LoadNodes(const char *name, lump_t *l)
 			out->children[j] = child;
 		}
 	}
-
-	if (count > 0) {
-		Com_Printf("CMod_LoadNodes: %d nodes. node[0].c={%d,%d} l=%d n=%d\n",
-			count, map_nodes[0].children[0], map_nodes[0].children[1], numleafs, numnodes);
-	}
 }
 
 static void
