@@ -587,6 +587,7 @@ R_AliasSetupSkin(const entity_t *currententity, const model_t *currentmodel)
 	r_affinetridesc.skinheight = pskindesc->asset_height;
 	r_affinetridesc.scalewidth = (float)pskindesc->asset_width / s_pmdl->skinwidth;
 	r_affinetridesc.scaleheight =  (float)pskindesc->asset_height / s_pmdl->skinheight;
+	r_affinetridesc.pskin_transparent = pskindesc->transparent;
 
 	return true;
 }
@@ -929,15 +930,19 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	else if ( currententity->flags & RF_TRANSLUCENT )
 	{
 		if ( currententity->alpha > 0.66 )
-			d_pdrawspans = R_PolysetDrawSpans8_Opaque;
+			d_pdrawspans = r_affinetridesc.pskin_transparent
+				? R_PolysetDrawSpans8_Opaque_Trans : R_PolysetDrawSpans8_Opaque;
 		else if ( currententity->alpha > 0.33 )
-			d_pdrawspans = R_PolysetDrawSpans8_66;
+			d_pdrawspans = r_affinetridesc.pskin_transparent
+				? R_PolysetDrawSpans8_66_Trans : R_PolysetDrawSpans8_66;
 		else
-			d_pdrawspans = R_PolysetDrawSpans8_33;
+			d_pdrawspans = r_affinetridesc.pskin_transparent
+				? R_PolysetDrawSpans8_33_Trans : R_PolysetDrawSpans8_33;
 	}
 	else
 	{
-		d_pdrawspans = R_PolysetDrawSpans8_Opaque;
+		d_pdrawspans = r_affinetridesc.pskin_transparent
+			? R_PolysetDrawSpans8_Opaque_Trans : R_PolysetDrawSpans8_Opaque;
 	}
 
 	Metrics_Begin("R_DrawAliasModel-P2");

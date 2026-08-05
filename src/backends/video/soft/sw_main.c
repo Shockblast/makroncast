@@ -365,28 +365,28 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 {
 	entity_t ent;
 
-	if (!sw_blob_shadow_model)
+	if (!sw_blob_shadow_model ||
+		strcmp(sw_blob_shadow_model->name, "models/objects/blob_shadow/tris.md2") ||
+		!sw_blob_shadow_model->extradata ||
+		sw_blob_shadow_model->type != mod_alias)
 	{
 		sw_blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
 		if (!sw_blob_shadow_model)
 			return;
 	}
-	if (!sw_blob_shadow_model->extradata)
-		return;
-	if (sw_blob_shadow_model->type != mod_alias)
-		return;
 
 	Mem_Zero(&ent, sizeof(ent));
 	ent.model = sw_blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;
 	ent.alpha = shadow->alpha;
-	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW | RF_DEPTHHACK;
+	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
 	ent.frame = 0;
 	ent.oldframe = 0;
 	ent.backlerp = 0;
 
 	AngleVectors2(shadow->normal, ent.angles);
+	ent.angles[PITCH] += 90;
 
 	R_DrawAliasModel(&ent, sw_blob_shadow_model);
 }
