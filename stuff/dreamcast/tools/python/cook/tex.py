@@ -300,7 +300,7 @@ def _mip_for_dir(path: str) -> bool:
     if _is_blob_shadow(path):
         return False
     dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
-    if dirname in ("env", "pics", "sprites"):
+    if dirname in ("env", "pics"):
         return False
     return config.cfg.TEX_MIP
 
