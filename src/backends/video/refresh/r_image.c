@@ -14,6 +14,16 @@
 
 image_t *r_images = NULL;
 int numr_images = 0;
+
+/* Monotonic counter bumped whenever the image array is torn down and
+   re-created (vid_restart). Models use it to detect stale texinfo image
+   pointers and re-resolve them from the raw BSP. */
+static int r_image_generation = 0;
+
+int R_GetImageGeneration(void)
+{
+	return r_image_generation;
+}
 int registration_sequence = 1;
 
 /*
@@ -61,6 +71,7 @@ void R_ShutdownImages(void)
 	
 	r_images = NULL;
 	numr_images = 0;
+	r_image_generation++;
 }
 
 /*

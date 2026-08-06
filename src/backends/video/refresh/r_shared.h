@@ -139,6 +139,7 @@ extern int registration_sequence;
 
 void R_InitImages(void);
 void R_ShutdownImages(void);
+int R_GetImageGeneration(void);
 void R_InitAtlas(const char *def_path);
 image_t *R_FindImageAtlas(const char *name);
 void R_ShutdownAtlas(void);
@@ -421,6 +422,16 @@ typedef struct model_s
 	int extradatasize;
 	void *extradata;
 
+	/* Raw file buffer, kept so brush texture names can be re-resolved after a
+	   vid_restart (the parsed mtexinfo_t only keeps an image ptr, not a name).
+	   Lives in the hunk; cleared when the model is unloaded. */
+	byte *raw_buffer;
+	int raw_buffer_len;
+
+	/* Monotonic r_image generation at which this model's texinfo images were
+	   last (re)resolved. Bumped on vid_restart image teardown. */
+	int texgen_resolved;
+
 	// submodules
 	vec3_t origin;  // for sounds or lights
 } model_t;
@@ -449,6 +460,7 @@ void R_BeginRegistration(const char *model);
 struct model_s *R_RegisterModel(const char *name);
 void R_EndRegistration(void);
 void Mod_GetModelMemory(size_t *brush, size_t *alias, size_t *sprite);
+void R_RebuildWorldLightmaps(struct model_s *mod);
 
 /* Unified Dynamic Lighting */
 extern int r_dlightframecount;

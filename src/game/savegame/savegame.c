@@ -325,6 +325,16 @@ InitAllocations(void)
 		Cvar_ForceSet("maxentities", va("%d", num_c + 1));
 	}
 
+	/* Keep game.maxentities within the compile-time MAX_EDICTS so the
+	   edict array never exceeds the static touch[MAX_EDICTS] buffers in
+	   SV_AreaEdicts etc. The cvar default (1024) would otherwise overflow
+	   MAX_EDICTS on Dreamcast (768). */
+	if (num_e > MAX_EDICTS)
+	{
+		num_e = MAX_EDICTS;
+		Cvar_ForceSet("maxentities", va("%d", MAX_EDICTS));
+	}
+
 	g_edicts = GAME_TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
 	game.maxentities = num_e;
 

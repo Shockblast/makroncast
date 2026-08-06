@@ -60,7 +60,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	if (total_ram <= MEM_MB(16))
 	{
-		globals_size = MEM_MB(1) + MEM_KB(64);
+		globals_size = MEM_MB(1) + MEM_KB(128);
 		if (heap_size == 0)
 			heap_size = MEM_MB(1);
 	}

@@ -338,9 +338,22 @@ R_InitCaches (void)
 
 	sc_size = size;
 	/* Surface Cache: Allocate from Hunk (freed on each map load by CM_LoadMap).
-	   In the rare case R_InitCaches is called twice on the same map (vid_restart),
-	   the old allocation is stranded — acceptable for a one-time event. */
-	sc_base_buf = Mem_BufferCreate(hunk_island, "sw_surface_cache", sc_size + 64, TAG_SURFACE_CACHE);
+	   R_InitCaches is re-entered on vid_restart — reuse the existing buffer
+	   (it survives because the hunk is only cleared on map change) instead of
+	   stranding a fresh 512KB allocation each restart. */
+	sc_base_buf = Mem_BufferFind(hunk_island, "sw_surface_cache");
+	if (sc_base_buf)
+	{
+		size_t cap = Mem_BufferCapacity(sc_base_buf);
+		if (cap > 64 && size > (int)(cap - 64))
+			size = cap - 64;
+	}
+	else
+	{
+		sc_base_buf = Mem_BufferCreate(hunk_island, "sw_surface_cache", sc_size + 64, TAG_SURFACE_CACHE);
+	}
+	sc_size = size;
+
 	void *sc_base_unaligned = sc_base_buf ? Mem_BufferData(sc_base_buf) : NULL;
 
 	if (!sc_base_unaligned)
@@ -357,6 +370,19 @@ R_InitCaches (void)
 	sc_base->next = NULL;
 	sc_base->owner = NULL;
 	sc_base->size = sc_size;
+}
+
+/*
+ * R_RebuildWorldLightmaps
+ *
+ * Software renderer keeps its per-surface lightmap data in the surface cache,
+ * which survives vid_restart (see R_InitCaches). Nothing GL-context-bound needs
+ * rebuilding, so this is a no-op.
+ */
+void
+R_RebuildWorldLightmaps(model_t *mod)
+{
+	(void)mod;
 }
 
 

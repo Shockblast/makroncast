@@ -21,8 +21,21 @@ qboolean Mod_HasFreeSpace(void)
 	return mod_numknown < MAX_MOD_KNOWN;
 }
 
+static qboolean mod_inited = false;
+
 void Mod_Init(void)
 {
+	/* The registry and its models live in globals_island, which survives a
+	   vid_restart. On re-init we must NOT wipe mod_known: the world model is
+	   still resident (its geometry + lightdata sit in the hunk), and clearing
+	   the registry forces Mod_ForName to re-parse the BSP into fresh hunk
+	   memory every vid_restart without freeing the old copy — the memory leak
+	   this subsystem is known for. */
+	if (mod_inited)
+		return;
+
+	mod_inited = true;
+
 	if (!mod_known_buf)
 	{
 		mod_known_buf = Mem_BufferCreate(globals_island, "model_registry", MAX_MOD_KNOWN * sizeof(model_t), TAG_MODEL);
@@ -49,6 +62,8 @@ void Mod_Free(model_t *mod)
 	if (mod->extradata)
 		Hunk_Free(mod->extradata);
 	/* lightdata is in hunk — freed on map change via Mem_ClearIsland */
+	mod->raw_buffer = NULL;
+	mod->raw_buffer_len = 0;
 	Mem_Zero(mod, sizeof(*mod));
 }
 
@@ -119,6 +134,12 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		Mem_Zero(mod->name, sizeof(mod->name));
 		return NULL;
 	}
+
+	/* Keep the raw file buffer so brush texinfo image names stay re-resolvable
+	   across vid_restart. It lives in the hunk (FS_LoadFileHunk) and is only
+	   reclaimed when this model slot is reused/cleared. */
+	mod->raw_buffer = (byte *)buf;
+	mod->raw_buffer_len = modfilelen;
 
 	/* call the appropriate loader */
 	mod->type = mod_brush;
@@ -385,6 +406,56 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 
 extern cvar_t *flushmap;
 
+/*
+ * R_ResolveBrushTextures
+ *
+ * The parsed mtexinfo_t entries only keep an image pointer, not the texture
+ * name. After a vid_restart the image array is rebuilt, so those pointers are
+ * stale. Re-resolve each texinfo from the raw BSP texinfo lump and rebuild the
+ * image via the same GetTexImage path used at load time. Runs at most once per
+ * image generation (i.e. once per vid_restart).
+ */
+static void
+R_ResolveBrushTextures(model_t *mod)
+{
+	dheader_t *hdr;
+	texinfo_t *in;
+	int i;
+
+	if (mod->texgen_resolved == R_GetImageGeneration())
+		return;
+
+	mod->texgen_resolved = R_GetImageGeneration();
+
+	if (!mod->raw_buffer || mod->numtexinfo < 1)
+		return;
+
+	hdr = (dheader_t *)mod->raw_buffer;
+	if (LittleLong(hdr->ident) != IDBSPHEADER)
+		return;
+
+	if (hdr->lumps[LUMP_TEXINFO].filelen < (int)(mod->numtexinfo * (int)sizeof(texinfo_t)))
+		return;
+
+	in = (texinfo_t *)(mod->raw_buffer + hdr->lumps[LUMP_TEXINFO].fileofs);
+
+	for (i = 0; i < mod->numtexinfo; i++)
+	{
+		image_t *image = NULL;
+		if (in[i].texture[0])
+		{
+			image = GetTexImage(in[i].texture, (findimage_t)R_FindImage);
+		}
+		if (!image)
+		{
+			Com_DPrintf("%s: Couldn't reload %s\n", __func__, in[i].texture);
+			image = r_notexture;
+		}
+		image->registration_sequence = registration_sequence;
+		mod->texinfo[i].image = image;
+	}
+}
+
 void R_BeginRegistration(const char *model)
 {
 	char fullname[MAX_QPATH];
@@ -408,6 +479,11 @@ void R_BeginRegistration(const char *model)
 
 	r_worldmodel = Mod_ForName(fullname, NULL, true);
 	r_viewcluster = -1;
+
+	/* If the world was preserved across a vid_restart, the renderer must
+	   rebuild anything tied to GL context state that was torn down (lightmap
+	   atlas). The hook self-guards: it is a no-op for fresh loads. */
+	R_RebuildWorldLightmaps(r_worldmodel);
 }
 
 struct model_s *R_RegisterModel(const char *name)
@@ -421,15 +497,7 @@ struct model_s *R_RegisterModel(const char *name)
 
 		if (mod->type == mod_brush)
 		{
-			int i;
-			for (i = 0; i < mod->numtexinfo; i++)
-			{
-				image_t *img = mod->texinfo[i].image;
-				if (img && (img == r_notexture || (r_images && img >= r_images && img < r_images + MAX_RIMAGES)))
-				{
-					img->registration_sequence = registration_sequence;
-				}
-			}
+			R_ResolveBrushTextures(mod);
 		}
 		else
 		{

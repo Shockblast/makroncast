@@ -513,22 +513,22 @@ G_InitEdict(edict_t *e)
 
 /*
  * Either finds a free edict, or allocates a
- * new one. Uses a free-list with two queues
- * to prevent reusing recently-freed entities:
- *   hot  — freed < 0.5s ago (cooldown)
- *   cold — available for reuse
+ * new one.  Try to avoid reusing an entity
+ * that was recently freed, because it can
+ * cause the client to think the entity
+ * morphed into something else instead of
+ * being removed and recreated, which can
+ * cause interpolated angles and bad trails.
  */
-#define POLICY_DEFAULT     0
-#define POLICY_DESPERATE   1
-
-static edict_t *free_edict_list_hot;
-static edict_t *free_edict_list_cold;
+#define POLICY_DEFAULT		0
+#define POLICY_DESPERATE	1
 
 void
 G_ResetFreeLists(void)
 {
-	free_edict_list_hot = NULL;
-	free_edict_list_cold = NULL;
+	/* Kept for API compatibility. Edicts are handed out by a linear scan
+	   over the active range (vanilla behaviour); no free lists exist, so
+	   there is nothing to reset. */
 }
 
 void
@@ -545,54 +545,18 @@ G_AllocMoveinfo(edict_t *ent)
 	memset(ent->move_data, 0, sizeof(moveinfo_t));
 }
 
-static void
-FreeList_Recirculate(void)
-{
-	edict_t **prev = &free_edict_list_hot;
-	edict_t *e = free_edict_list_hot;
-
-	while (e)
-	{
-		if ((level.time - e->freetime) > 0.5f)
-		{
-			*prev = e->chain;
-			e->chain = free_edict_list_cold;
-			free_edict_list_cold = e;
-			e = *prev;
-		}
-		else
-		{
-			prev = &e->chain;
-			e = e->chain;
-		}
-	}
-}
-
 static edict_t *
 G_FindFreeEdict(int policy)
 {
 	edict_t *e;
 
-	FreeList_Recirculate();
-
-	e = free_edict_list_cold;
-
-	if (e)
+	for (e = g_edicts + game.maxclients + 1; e < &g_edicts[num_edicts]; e++)
 	{
-		free_edict_list_cold = e->chain;
-		e->chain = NULL;
-		G_InitEdict(e);
-		return e;
-	}
-
-	if (policy == POLICY_DESPERATE)
-	{
-		e = free_edict_list_hot;
-
-		if (e)
+		/* the first couple seconds of server time can involve a lot of
+		   freeing and allocating, so relax the replacement policy */
+		if (!e->inuse && (policy == POLICY_DESPERATE ||
+			e->freetime < 2.0f || (level.time - e->freetime) > 0.5f))
 		{
-			free_edict_list_hot = e->chain;
-			e->chain = NULL;
 			G_InitEdict(e);
 			return e;
 		}
@@ -604,7 +568,9 @@ G_FindFreeEdict(int policy)
 edict_t *
 G_SpawnOptional(void)
 {
-	edict_t	*e = G_FindFreeEdict(POLICY_DEFAULT);
+	edict_t	*e;
+
+	e = G_FindFreeEdict(POLICY_DEFAULT);
 
 	if (e)
 	{
@@ -679,10 +645,6 @@ G_FreeEdict(edict_t *ed)
 	ed->classname = "freed";
 	ed->freetime = level.time;
 	ed->inuse = false;
-
-	/* push onto hot queue (will migrate to cold after 0.5s) */
-	ed->chain = free_edict_list_hot;
-	free_edict_list_hot = ed;
 }
 
 void

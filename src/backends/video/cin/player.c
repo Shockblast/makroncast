@@ -173,7 +173,7 @@ static byte *load_hicolor(const char *namewe, const char *ext, int *w, int *h, b
 	SCR_LoadImageWithPalette(fn, &data, &pal_in, w, h, bpp);
 	if (!data) return NULL;
 	if (pal_in) { *pal = Z_Malloc(768); Z_Free(pal_in); }
-	byte *pixels = Mem_Alloc((*h) * (*w) * (*bpp) / 8);
+	byte *pixels = Mem_AllocTagged((*h) * (*w) * (*bpp) / 8, TAG_CINEMATIC);
 	Mem_Copy(pixels, data, (*h) * (*w) * (*bpp) / 8);
 	Z_Free(data);
 	return pixels;
@@ -208,7 +208,7 @@ void SCR_PlayCinematic(char *arg) {
 				char dn[256]; Q_strlcpy(dn, namewe, sizeof(dn)); Q_strlcat(dn, ".dds", sizeof(dn));
 				if (DDS_LoadRGBA(dn, &d, &dw, &dh)) {
 					bpp=32; w=dw; h=dh;
-					pic = Mem_Alloc(dw*dh*4);
+					pic = Mem_AllocTagged(dw*dh*4, TAG_CINEMATIC);
 					if (pic) Mem_Copy(pic, d, dw*dh*4);
 					Z_Free(d);
 				}

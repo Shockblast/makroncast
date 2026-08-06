@@ -136,12 +136,18 @@ void MEM_PublishMetrics(void) {
 	Metrics_SetGauge("RAM_TAG_Game",       (double)Mem_GetUsedByTag(MK_TAG_GAME));
 	Metrics_SetGauge("RAM_TAG_Level",      (double)Mem_GetUsedByTag(MK_TAG_LEVEL));
 
-	/* Other = total heap minus all tagged blocks and their overhead
-	   (catches tag-0 Z_Malloc blocks + block header overhead). */
+	/* Other = total heap minus all tagged blocks and their overhead. This
+	   catches genuinely untagged blocks (Mem_Alloc) + block header overhead.
+	   TAG_VAR (Z_Malloc/Z_Calloc) and the remaining registered tags must be
+	   subtracted too, otherwise the engine's generic allocations inflate
+	   "Other" and it stops meaning "untagged + overhead". */
 	{
 		size_t tagged_total = 1;  /* start at 1 to avoid div-by-zero below */
+		tagged_total += Mem_GetUsedByTag(TAG_VAR);
 		tagged_total += Mem_GetUsedByTag(TAG_UI);
 		tagged_total += Mem_GetUsedByTag(TAG_TEMP);
+		tagged_total += Mem_GetUsedByTag(TAG_MODEL);
+		tagged_total += Mem_GetUsedByTag(TAG_TEXTURE);
 		tagged_total += Mem_GetUsedByTag(TAG_RENDERER);
 		tagged_total += Mem_GetUsedByTag(TAG_CINEMATIC);
 		tagged_total += Mem_GetUsedByTag(TAG_FILESYSTEM);
@@ -154,6 +160,8 @@ void MEM_PublishMetrics(void) {
 		tagged_total += Mem_GetUsedByTag(TAG_SURFACE_CACHE);
 		tagged_total += Mem_GetUsedByTag(TAG_RENDER_TEMP);
 		tagged_total += Mem_GetUsedByTag(TAG_FRAMEBUFFER);
+		tagged_total += Mem_GetUsedByTag(TAG_GLOBALS);
+		tagged_total += Mem_GetUsedByTag(TAG_SYSTEM);
 
 		double other = (double)heap_used - (double)tagged_total;
 		if (other < 0) other = 0;
@@ -207,6 +215,9 @@ static const snap_entry_t snap_entries[] = {
 	{ "TAG_Level",  MK_TAG_LEVEL,    0,       NULL },
 	{ "TAG_Snd",    TAG_SOUND,       0,       NULL },
 	{ "TAG_FB",     TAG_FRAMEBUFFER, 0,       NULL },
+	{ "TAG_VAR",    TAG_VAR,         0,       NULL },
+	{ "TAG_Model",  TAG_MODEL,       0,       NULL },
+	{ "TAG_Tex",    TAG_TEXTURE,     0,       NULL },
 	{ "TAG_Other",  0,               0,       NULL },
 };
 
@@ -230,11 +241,12 @@ static size_t snap_value(const snap_entry_t *e)
 		size_t heap = snap_src_heap();
 		size_t tracked = 0;
 		int track_tags[] = {
-			TAG_UI, TAG_TEMP, TAG_RENDERER, TAG_CINEMATIC,
-			TAG_FILESYSTEM, TAG_CLIENT, TAG_CVAR, TAG_CMD,
+			TAG_VAR, TAG_UI, TAG_TEMP, TAG_MODEL, TAG_TEXTURE,
+			TAG_RENDERER, TAG_CINEMATIC, TAG_FILESYSTEM, TAG_CLIENT,
+			TAG_CVAR, TAG_CMD,
 			MK_TAG_GAME, MK_TAG_LEVEL, TAG_SOUND, TAG_RENDER_STATIC,
 			TAG_SURFACE_CACHE, TAG_RENDER_TEMP,
-			TAG_FRAMEBUFFER
+			TAG_FRAMEBUFFER, TAG_GLOBALS, TAG_SYSTEM
 		};
 		for (int i = 0; i < (int)(sizeof(track_tags)/sizeof(track_tags[0])); i++)
 			tracked += Mem_GetUsedByTag(track_tags[i]);

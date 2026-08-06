@@ -55,7 +55,7 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
-		gl_lms.lightmap_buffer[buffer] = Mem_Alloc (lightmap_size);
+		gl_lms.lightmap_buffer[buffer] = Mem_AllocTagged (lightmap_size, TAG_RENDERER);
 	}
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
@@ -362,5 +362,41 @@ void
 LM_EndBuildingLightmaps(void)
 {
 	LM_UploadBlock(false);
+}
+
+/*
+ * R_RebuildWorldLightmaps
+ *
+ * When the world model is preserved across a vid_restart, Mod_LoadFaces is not
+ * re-run, so the lightmap atlas was never rebuilt after R_Shutdown tore down
+ * the GL context state (LM_FreeLightmapBuffers). Replay the atlas construction
+ * pass that Mod_LoadFaces performs. Self-guards: a fresh load has buffers
+ * allocated already and this becomes a no-op. The raw light data is untouched
+ * (it lives in the preserved hunk), so only the GL-side upload is redone.
+ */
+void
+R_RebuildWorldLightmaps(model_t *mod)
+{
+	int i;
+
+	if (!mod || mod->type != mod_brush)
+		return;
+
+	/* Fresh Mod_LoadFaces already (re)allocated the buffers — nothing to do. */
+	if (gl_lms.lightmap_buffer[0] || gl_lms.lightmap_buffer[1])
+		return;
+
+	LM_BeginBuildingLightmaps(mod);
+
+	for (i = 0; i < mod->numsurfaces; i++)
+	{
+		msurface_t *surf = mod->surfaces + i;
+		if (surf->texinfo->flags &
+			(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+			continue;
+		LM_CreateSurfaceLightmap(surf);
+	}
+
+	LM_EndBuildingLightmaps();
 }
 
