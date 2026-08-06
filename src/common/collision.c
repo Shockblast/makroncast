@@ -1787,7 +1787,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 */
 	Mem_ClearIsland(hunk_island);
 
-	length = FS_LoadFile(name, (void **)&buf);
+	length = FS_LoadFileHunk(name, (void **)&buf);
 
 	if (!buf)
 	{
@@ -1828,8 +1828,8 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	/* From kmquake2: adding an extra parameter for .ent support. */
 	CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], name);
 
-	FS_FreeFile(buf);
-
+	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
+	   by the next map load's Mem_ClearIsland — do not FS_FreeFile it. */
 	CM_InitBoxHull();
 
 	{

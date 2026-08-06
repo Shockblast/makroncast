@@ -132,6 +132,10 @@ size_t   MEM_GetIslandCapacity(int tag);
 size_t   MEM_GetIslandFree(int tag);
 size_t   MEM_GetTotalUsed(void);
 
+/* Managed heap (default Mem_Alloc pool, not a tagged island) */
+size_t   MEM_GetManagedUsed(void);
+size_t   MEM_GetManagedCapacity(void);
+
 /* ================================================================
  *  ADAPTIVE / PROTECTION
  * ================================================================ */

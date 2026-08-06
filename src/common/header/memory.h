@@ -51,6 +51,8 @@
 #define Mem_GetIslandUsed           MEM_GetIslandUsed
 #define Mem_GetIslandCapacity       MEM_GetIslandCapacity
 #define Mem_GetIslandFree           MEM_GetIslandFree
+#define Mem_GetManagedUsed          MEM_GetManagedUsed
+#define Mem_GetManagedCapacity      MEM_GetManagedCapacity
 #define Mem_GetTotalUsed            MEM_GetTotalUsed
 
 #define Mem_AllocAdaptive           MEM_AllocAdaptive

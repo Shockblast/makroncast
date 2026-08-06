@@ -717,8 +717,8 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
  * Filename are reletive to the quake search path. A null buffer will just
  * return the file length without loading.
  */
-int
-FS_LoadFile(const char *path, void **buffer)
+static int
+FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk)
 {
 	byte *buf; /* Buffer. */
 	int size; /* File size. */
@@ -736,6 +736,7 @@ FS_LoadFile(const char *path, void **buffer)
 		} fallbacks[] = {
 			{".wav",  ".adpcm",  false},
 			{".pcx",  ".dds",    false},
+			{".tga",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".bsplite", true},
 
@@ -794,7 +795,13 @@ FS_LoadFile(const char *path, void **buffer)
 
 load_file:
 
-	buf = Z_Malloc(size);
+	/* use_hunk: allocate from the per-map hunk island so large map/model
+	   file buffers do not fragment the small managed heap. The buffer is
+	   reclaimed on the next hunk clear (map change); do NOT FS_FreeFile it. */
+	if (use_hunk)
+		buf = Hunk_Alloc(size);
+	else
+		buf = Z_Malloc(size);
 
 	if (!buf) {
 		FS_FCloseFile(f);
@@ -808,6 +815,18 @@ load_file:
 	FS_FCloseFile(f);
 
 	return size;
+}
+
+int
+FS_LoadFile(const char *path, void **buffer)
+{
+	return FS_LoadFileInternal(path, buffer, false);
+}
+
+int
+FS_LoadFileHunk(const char *path, void **buffer)
+{
+	return FS_LoadFileInternal(path, buffer, true);
 }
 
 void

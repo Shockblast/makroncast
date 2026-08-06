@@ -34,13 +34,17 @@ mem_island_t hunk_island    = NULL;
  *  Creates the three standard memory islands based on total physical RAM.
  *  Must be called after Mem_Init.
  *
- *  RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
+*   RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
  *
  *   total_ram         globals   heap     hunk       notes
  *   ---------------   -------   -------  -------    ------------------------
- *   <= 16 MB          1088 KB   4 MB     resto      DC stock (static fused)
- *   <= 32 MB          2 MB      6 MB     resto      DC mod 32 MB
- *   > 32 MB           4 MB      12 MB    resto      PC (heap_size=0 = default)
+ *   <= 16 MB          1088 KB   1 MB     resto      DC (static fused)
+ *   <= 32 MB          2 MB      4 MB     resto      DC mod 32 MB / PC 32 MB
+ *   > 32 MB           4 MB      4 MB     resto      PC (heap_size=0 = default)
+ *
+ *   NOTE: heap is momentarily 4 MB for peak-usage measurement (PC
+ *   RAM-limited to 32 MB in config.mk). TODO: settle final heap size
+ *   after measuring the real session peak with 'mem_peaks'.
  *
  *  Former GlobalPersist (512 KB) and SystemPool (512 KB on DC) are fused
  *  into a single StaticPool island (globals_island).
@@ -58,19 +62,19 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	{
 		globals_size = MEM_MB(1) + MEM_KB(64);
 		if (heap_size == 0)
-			heap_size = MEM_MB(4);
+			heap_size = MEM_MB(1);
 	}
 	else if (total_ram <= MEM_MB(32))
 	{
 		globals_size = MEM_MB(2);
 		if (heap_size == 0)
-			heap_size = MEM_MB(6);
+			heap_size = MEM_MB(4);
 	}
 	else
 	{
 		globals_size = MEM_MB(4);
 		if (heap_size == 0)
-			heap_size = MEM_MB(12);
+			heap_size = MEM_MB(4);
 	}
 
 	if (total_ram < globals_size + heap_size)

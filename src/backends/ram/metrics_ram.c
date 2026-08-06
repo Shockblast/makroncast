@@ -90,11 +90,11 @@ void MEM_CvarsInit(void) {
 }
 
 void MEM_PublishMetrics(void) {
-	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
-
 	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
-	size_t heap_used = Mem_GetIslandUsed(RAM_TAG_NONE);
+	size_t heap_used = Mem_GetManagedUsed();
 
+	/* Peak tracking is always recorded (even with cl_metrics_mem off) so
+	   'mem_peaks' reports the real session peak after running the menu/maps. */
 	if (heap_used > peak_managed) peak_managed = heap_used;
 	if (hunk_used > peak_hunk)    peak_hunk    = hunk_used;
 	{
@@ -102,11 +102,13 @@ void MEM_PublishMetrics(void) {
 		if (g > peak_global) peak_global = g;
 	}
 
+	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
+
 	Metrics_SetGauge("RAM_Pool_Total",     (double)Mem_GetTotalUsed());
 	Metrics_SetGauge("RAM_Global_Used",    (double)Mem_GetIslandUsed(TAG_GLOBALS));
 	Metrics_SetGauge("RAM_Global_Cap",     (double)Mem_GetIslandCapacity(TAG_GLOBALS));
 	Metrics_SetGauge("RAM_Managed_Used",   (double)heap_used);
-	Metrics_SetGauge("RAM_Managed_Cap",    (double)Mem_GetIslandCapacity(RAM_TAG_NONE));
+	Metrics_SetGauge("RAM_Managed_Cap",    (double)Mem_GetManagedCapacity());
 	Metrics_SetGauge("RAM_Hunk_Used",      (double)hunk_used);
 	Metrics_SetGauge("RAM_Hunk_Cap",       (double)Mem_GetIslandCapacity(TAG_MAP));
 
@@ -161,7 +163,7 @@ void MEM_PublishMetrics(void) {
 #ifdef PLATFORM_DC
 	{
 		size_t kos = KOS_GetSystemUsedRam();
-		size_t managed_cap = Mem_GetIslandCapacity(RAM_TAG_NONE);
+		size_t managed_cap = Mem_GetManagedCapacity();
 		Metrics_SetGauge("RAM_KOS_Used",     (double)kos);
 		Metrics_SetGauge("RAM_ELF_Overhead", (double)(kos > managed_cap ? kos - managed_cap : 0));
 	}
@@ -179,7 +181,7 @@ void MEM_PublishMetrics(void) {
 typedef size_t (*snap_source_fn_t)(void);
 
 static size_t snap_src_hunk(void) { return Mem_GetIslandUsed(TAG_MAP); }
-static size_t snap_src_heap(void) { return Mem_GetIslandUsed(RAM_TAG_NONE); }
+static size_t snap_src_heap(void) { return Mem_GetManagedUsed(); }
 
 typedef struct {
 	const char *name;
@@ -272,7 +274,7 @@ void MEM_PrintPeaks(void) {
 	Com_Printf("[RAM] Peak Hunk:   %zu KB / %zu KB\n",
 		peak_hunk    / 1024, Mem_GetIslandCapacity(TAG_MAP)      / 1024);
 	Com_Printf("[RAM] Peak Managed: %zu KB / %zu KB\n",
-		peak_managed / 1024, Mem_GetIslandCapacity(RAM_TAG_NONE) / 1024);
+		peak_managed / 1024, Mem_GetManagedCapacity() / 1024);
 	Com_Printf("[RAM] Peak Global: %zu KB / %zu KB\n",
 		peak_global  / 1024, Mem_GetIslandCapacity(TAG_GLOBALS)  / 1024);
 }

@@ -110,7 +110,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
 	buf = NULL;
-	modfilelen = FS_LoadFile(mod->name, (void **)&buf);
+	modfilelen = FS_LoadFileHunk(mod->name, (void **)&buf);
 
 	if (!buf)
 	{
@@ -143,7 +143,9 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	}
 
 	mod->extradatasize = Hunk_End();
-	FS_FreeFile(buf);
+
+	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
+	   on the next map clear — do not FS_FreeFile it. */
 
 	return mod;
 }

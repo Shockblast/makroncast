@@ -99,8 +99,8 @@ void Mem_Analyze_f(void) {
 	}
 
 	Com_Printf(" - Managed Heap:     %s used / %s total\n",
-		MEM_FormatSize(Mem_GetIslandUsed(RAM_TAG_NONE)),
-		MEM_FormatSize(Mem_GetIslandCapacity(RAM_TAG_NONE)));
+		MEM_FormatSize(Mem_GetManagedUsed()),
+		MEM_FormatSize(Mem_GetManagedCapacity()));
 
 	MEM_Stats();
 

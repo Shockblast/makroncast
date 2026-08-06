@@ -136,6 +136,20 @@ size_t MEM_GetTotalUsed(void)
 	return stats.total_used;
 }
 
+size_t MEM_GetManagedUsed(void)
+{
+	MemStats stats;
+	Mem_GetStats(&stats);
+	return stats.managed_used;
+}
+
+size_t MEM_GetManagedCapacity(void)
+{
+	MemStats stats;
+	Mem_GetStats(&stats);
+	return stats.managed_used + stats.managed_free;
+}
+
 /* ---- Adaptive / protection ---- */
 
 void *MEM_AllocAdaptive(size_t size, int primary_tag, int fallback_tag)
