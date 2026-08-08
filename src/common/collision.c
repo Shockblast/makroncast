@@ -1885,6 +1885,38 @@ CM_EntityString(void)
 	return map_entitystring;
 }
 
+size_t
+CM_GetHunkBytes(void)
+{
+	size_t total = 0;
+	int vis_row_size = (numclusters + 7) >> 3;
+
+	if (vis_row_size < 1)
+	{
+		vis_row_size = 1;
+	}
+
+	/* Parsed collision arrays on the hunk island. Intentionally excludes
+	   the raw BSP file (cmod_base) and the software surface cache, which
+	   the renderer tracks separately (models + TAG_SURFACE_CACHE). */
+	total += (numcmodels       ?  numcmodels           : 1) * sizeof(cmodel_t);
+	total += (numtexinfo)          * sizeof(mapsurface_t);
+	total += (numleafbrushes + 1)  * sizeof(unsigned short);
+	total += (numbrushsides + 6)   * sizeof(cbrushside_t);
+	total += (numbrushes + 1)      * sizeof(cbrush_t);
+	total += (numleafs + 1)        * sizeof(cleaf_t);
+	total += (numplanes + 12)      * sizeof(cplane_t);
+	total += (numnodes + 6)        * sizeof(cnode_t);
+	total += (numareas       ?  numareas           : 1) * sizeof(carea_t);
+	total += (numareaportals ?  numareaportals     : 1) * sizeof(dareaportal_t);
+	total += (size_t)numvisibility;          /* raw chunk bytes */
+	total += (size_t)numentitychars + 1;     /* map_entitystring */
+	total += (size_t)vis_row_size * 2;       /* pvsrow + phsrow */
+	total += MAX_MAP_AREAPORTALS * sizeof(qboolean);  /* portalopen */
+
+	return total;
+}
+
 int
 CM_LeafContents(int leafnum)
 {

@@ -619,15 +619,14 @@ V_Init(void)
 
 	if (!r_particles_buf) {
 		r_particles_buf = Mem_BufferCreate(
-									globals_island,
-									"r_particles",
-									MAX_PARTICLES * sizeof(particle_t),
-									TAG_CLIENT
-								);
+							globals_island,
+							"r_particles",
+							MAX_PARTICLES * sizeof(particle_t),
+							TAG_CLIENT
+						);
 
 		r_particles = Mem_BufferData(r_particles_buf);
-		Mem_Zero(r_particles,
-			MAX_PARTICLES * sizeof(particle_t));
+		Mem_Zero(r_particles, MAX_PARTICLES * sizeof(particle_t));
 	}
 }
 

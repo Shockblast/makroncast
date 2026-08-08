@@ -578,6 +578,10 @@ int CM_NumClusters(void);
 int CM_NumInlineModels(void);
 char *CM_EntityString(void);
 
+/* Bytes the collision model allocated on the hunk island (parsed arrays
+   only; excludes the raw BSP file which lives in the renderer model). */
+size_t CM_GetHunkBytes(void);
+
 /* creates a clipping hull for an arbitrary box */
 int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs);
 

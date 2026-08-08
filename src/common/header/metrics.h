@@ -81,12 +81,12 @@ typedef struct {
  *   4=Sound (S_*), 5=All, 6=alias of 5 (symmetry with cl_metrics_mem). */
 extern cvar_t *cl_metrics_profiling;
 
-/* Overlay toggle for instantaneous gauges (RAM, KOS, VRAM, AICA) published
+/* Overlay toggle for instantaneous gauges (RAM, KOS, VRAM, SRAM) published
  * by distributed bridges via Metrics_SetGauge. Mode filters by name prefix
  * in SCR_DrawMemOverlay:
- *   0=off, 1=Pool+islands (RAM_Pool_*,RAM_Managed_*,RAM_Sys_*,RAM_Hunk_*,RAM_Global_*),
+ *   0=off, 1=Pool+islands (RAM_Pool_*,RAM_Zone_*,RAM_Sys_*,RAM_Hunk_*,RAM_Global_*),
  *   2=Tags (RAM_TAG_*), 3=KOS+ELF (DC only, RAM_KOS_*,RAM_ELF_*),
- *   4=VRAM (PVR_*, future bridge), 5=AICA (AICA_*, future bridge), 6=All.
+ *   4=VRAM (VRAM_*), 5=SRAM (SRAM_*), 6=All.
  * Gauges are still published to storage even when this is 0; this only hides
  * the on-screen rendering. */
 extern cvar_t *cl_metrics_mem;

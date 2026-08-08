@@ -561,11 +561,15 @@ static void
 CL_InitLocal(void)
 {
 	if (!cl_parse_entities_buf) {
-		cl_parse_entities_buf = Mem_BufferCreate(globals_island,
-			"cls_parse_entities", MAX_PARSE_ENTITIES * sizeof(entity_state_t), TAG_CLIENT);
+		cl_parse_entities_buf = Mem_BufferCreate(
+									globals_island,
+									"cls_parse_entities",
+									MAX_PARSE_ENTITIES * sizeof(entity_state_t),
+									TAG_CLIENT
+								);
+
 		cl_parse_entities = Mem_BufferData(cl_parse_entities_buf);
-		Mem_Zero(cl_parse_entities,
-			MAX_PARSE_ENTITIES * sizeof(entity_state_t));
+		Mem_Zero(cl_parse_entities, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
 	}
 
 	cls.state = ca_disconnected;

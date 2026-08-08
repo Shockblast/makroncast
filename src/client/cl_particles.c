@@ -36,11 +36,15 @@ CL_ClearParticles(void)
 {
 	if (!particles_buf) {
 		cl_numparticles = MAX_PARTICLES;
-		particles_buf = Mem_BufferCreate(globals_island,
-			"cls_particles", (size_t)cl_numparticles * sizeof(cparticle_t), TAG_CLIENT);
+		particles_buf = Mem_BufferCreate(
+							globals_island,
+							"cls_particles",
+							(size_t)cl_numparticles * sizeof(cparticle_t),
+							TAG_CLIENT
+						);
+
 		particles = Mem_BufferData(particles_buf);
-		Mem_Zero(particles,
-			(size_t)cl_numparticles * sizeof(cparticle_t));
+		Mem_Zero(particles, (size_t)cl_numparticles * sizeof(cparticle_t));
 	}
 
 	if (cl_numparticles == 0)

@@ -6,32 +6,67 @@
  * RAM bridge: publishes memory gauges through the metrics subsystem.
  * Invoked once per frame from Metrics_DispatchAll (metrics_dispatcher.c).
  *
- * Gauge naming convention: <TOPIC>_<Sub>_<Detail>
+ * Gauge naming convention: <TOPIC>_<Category>_<Detail>
  *   RAM_Pool_Total       total bytes used across all islands + managed heap
- *   RAM_Managed_Used     bytes used by the first-fit managed heap
- *   RAM_Managed_Cap      capacity of the managed heap
- *   RAM_TAG_<Tag>        bytes used by a specific allocation tag
- *   RAM_KOS_Used         (DC only) KOS-reported system RAM used
+ *   RAM_Global_*         globals island (persistent globals + static buffers)
+ *   RAM_Zone_*           the managed heap = Quake's classic "zone" allocator
+ *   RAM_Hunk_*           hunk island (map data, models, collision, vis)
+ *   RAM_TAG_<Tag>        per-tag breakdown of the zone (managed heap)
+ *   SRAM_*               sound memory (AICA SRAM on DC; budget cvar on PC)
+ *   RAM_KOS_*            (DC only) KOS-reported system RAM
  *   RAM_ELF_Overhead     (DC only) KOS RAM minus managed capacity
  *
- * Per-bridge enable: cl_metrics_ram (0/1). When 0, no gauges are published
+ * Every island reports the uniform triad Used / Cap / Free so the overlay
+ * does not need to remember where each pool lives.
+ *
+ * Per-bridge enable: cl_metrics_mem (0/1). When 0, no gauges are published
  * and the memory overlay shows nothing for the RAM category.
  *
  * NOTE: this file is debug-only (linked via BRIDGE_METRICS_OBJS_ when
- * MODE=debug). The cl_metrics_ram cvar pointer lives in cvars_stub.c and
+ * MODE=debug). The cl_metrics_mem cvar pointer lives in cvars_stub.c and
  * is always linked, so the early-return is safe in release too.
  *
- * NOTE: RAM_TAG_Cv-Cmd preserves the behaviour of the original
- * cl_memory.c:75 (sum of TAG_CVAR + TAG_CMD into a single gauge). The
- * wart is pre-existing; this implementation does not introduce it.
- * Splitting into two separate gauges (RAM_TAG_Cv + RAM_TAG_Cmd) is left
- * for follow-up.
+ * ── Tag -> pool residency ────────────────────────────────────────────
+ * Islands are keyed by tag (ramcast Mem_BufferCreate(island, ..., tag)),
+ * so Mem_GetIslandUsed(TAG_X) == Mem_GetUsedByTag(TAG_X) for any tag that
+ * has a dedicated island. Where each tag's bytes actually live:
+ *
+ *   Hunk island (TAG_MAP):            everything from Hunk_Alloc /
+ *                                     FS_LoadFileHunk — renderer model
+ *                                     extradata (raw BSP/MD2/SPR files +
+ *                                     parsed lumps + lightmaps), parsed
+ *                                     collision arrays (CM_GetHunkBytes),
+ *                                     vis/PVS rows, per-map scratch.
+ *                                     Reported by RAM_Hunk_* gauges.
+ *   Hunk island (TAG_SURFACE_CACHE):  software surface cache buffer
+ *                                     (sw_surf.c). NOT included in
+ *                                     Mem_GetIslandUsed(TAG_MAP) — its tag
+ *                                     differs from the island tag, so read
+ *                                     it with Mem_GetUsedByTag().
+ *   Globals island (TAG_GLOBALS):     persistent globals BSS + static
+ *                                     buffers: model_registry/mod_novis
+ *                                     (TAG_MODEL), fs cache, cmd_text.
+ *                                     Reported by RAM_Global_* gauges.
+ *   Managed heap / zone (rest):       TAG_VAR (Z_Malloc/Z_Calloc/Z_Realloc),
+ *                                     TAG_UI, TAG_TEMP, TAG_TEXTURE,
+ *                                     TAG_RENDERER, TAG_CINEMATIC,
+ *                                     TAG_FILESYSTEM, TAG_CLIENT, TAG_CVAR,
+ *                                     TAG_CMD, MK_TAG_GAME, MK_TAG_LEVEL,
+ *                                     TAG_SOUND, TAG_RENDER_STATIC,
+ *                                     TAG_RENDER_TEMP, TAG_FRAMEBUFFER,
+ *                                     TAG_SYSTEM, TAG_LIBS (wrappers.c).
+ *                                     Reported by RAM_TAG_* gauges.
+ *
+ * RAM_TAG_Other = zone (managed heap) minus ONLY the zone-resident tags,
+ * listed in mem_tags[] below. Island-resident tags (TAG_MODEL, TAG_GLOBALS,
+ * TAG_SURFACE_CACHE, TAG_MAP) are excluded so "Other" keeps meaning
+ * "untagged heap blocks + allocator overhead" instead of being clamped to
+ * zero by cross-pool double counting.
  */
 
 #include "../../common/header/common.h"
 #include "../../backends/metrics/metrics_common.h"
 #include "../../common/header/memory.h"
-#include "../../backends/video/display/metrics_vram.h"
 #include "../../backends/video/refresh/r_shared.h"
 #include "../../client/sound/header/sound.h"
 extern size_t AL_GetTotalBytes(void);
@@ -41,18 +76,24 @@ extern size_t AL_GetTotalBytes(void);
 extern size_t KOS_GetSystemUsedRam(void);
 #endif
 
-/* === Budget cvars (lazy-inited in MEM_PublishMetrics) === */
+/* === Budget cvars (lazy-inited in MEM_CvarsInit) === */
 static cvar_t *cl_metrics_hunk_budget = NULL;
 static cvar_t *cl_metrics_heap_budget = NULL;
+static cvar_t *cl_metrics_sram_budget = NULL;
 static int     prev_hunk_over = 0;
-static int     prev_heap_over = 0;
-static size_t  peak_managed = 0;
-static size_t  peak_hunk    = 0;
-static size_t  peak_global  = 0;
+static int     prev_zone_over = 0;
+static int     prev_sram_over = 0;
+static size_t  peak_zone   = 0;
+static size_t  peak_hunk   = 0;
+static size_t  peak_global = 0;
 
 static size_t ComputeBudget(cvar_t *cvar, size_t default_mb) {
 	if (!cvar || cvar->value <= 0) return MEM_MB(default_mb);
 	return MEM_MB((size_t)cvar->value);
+}
+
+static size_t ComputeFree(size_t cap, size_t used) {
+	return cap > used ? cap - used : 0;
 }
 
 static void CheckIslandBudget(const char *name, size_t used, size_t budget, int *prev_over)
@@ -79,186 +120,196 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 	}
 }
 
+/* ── Single source of truth for zone tags ─────────────────────────────
+ * Drives: (1) RAM_TAG_* gauge publication, (2) RAM_TAG_Other computation,
+ * and (3) the per-tag rows of mem_snapshot. Adding a tag touches only this
+ * table — nothing else needs to be kept in sync. */
+typedef struct {
+	const char *gauge;    /* full gauge name: "RAM_TAG_<Label>" */
+	const char *label;    /* short label used by mem_snapshot */
+	int         tag;
+	int         tag2;     /* 0 = single tag, otherwise summed */
+} mem_tag_t;
+
+static const mem_tag_t mem_tags[] = {
+	{ "RAM_TAG_UI",      "UI",      TAG_UI,            0 },
+	{ "RAM_TAG_Temp",    "Temp",    TAG_TEMP,          0 },
+	{ "RAM_TAG_Render",  "Render",  TAG_RENDERER,      0 },
+	{ "RAM_TAG_RStatic", "RStatic", TAG_RENDER_STATIC, 0 },
+	{ "RAM_TAG_RTemp",   "RTemp",   TAG_RENDER_TEMP,   0 },
+	{ "RAM_TAG_Cin",     "Cin",     TAG_CINEMATIC,     0 },
+	{ "RAM_TAG_FB",      "FB",      TAG_FRAMEBUFFER,   0 },
+	{ "RAM_TAG_FS",      "FS",      TAG_FILESYSTEM,    0 },
+	{ "RAM_TAG_Client",  "Client",  TAG_CLIENT,        0 },
+	{ "RAM_TAG_Cv",      "Cv",      TAG_CVAR,          0 },
+	{ "RAM_TAG_Cmd",     "Cmd",     TAG_CMD,           0 },
+	{ "RAM_TAG_Game",    "Game",    MK_TAG_GAME,       0 },
+	{ "RAM_TAG_Level",   "Level",   MK_TAG_LEVEL,      0 },
+	{ "RAM_TAG_Snd",     "Snd",     TAG_SOUND,         0 },
+	{ "RAM_TAG_Var",     "Var",     TAG_VAR,           0 },
+	{ "RAM_TAG_Tex",     "Tex",     TAG_TEXTURE,       0 },
+	{ "RAM_TAG_Libs",    "Libs",    TAG_LIBS,          0 },
+	{ "RAM_TAG_Sys",     "Sys",     TAG_SYSTEM,        0 },
+};
+#define NUM_TAGS ((int)(sizeof(mem_tags) / sizeof(mem_tags[0])))
+
+static size_t MemTagUsed(int i) {
+	return Mem_GetUsedByTag(mem_tags[i].tag)
+		+ (mem_tags[i].tag2 ? Mem_GetUsedByTag(mem_tags[i].tag2) : 0);
+}
+
 static void Cmd_MemSnapshot_f(void);
 static void Cmd_MemPeaks_f(void);
 
 void MEM_CvarsInit(void) {
 	cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
 	cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
+	cl_metrics_sram_budget = Cvar_Get("cl_metrics_sram_budget", "2",   CVAR_ARCHIVE);
 	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
 	Cmd_AddCommand("mem_peaks", Cmd_MemPeaks_f);
 }
 
 void MEM_PublishMetrics(void) {
-	size_t hunk_used = Mem_GetIslandUsed(TAG_MAP);
-	size_t heap_used = Mem_GetManagedUsed();
+	size_t global_used = Mem_GetIslandUsed(TAG_GLOBALS);
+	size_t global_cap  = Mem_GetIslandCapacity(TAG_GLOBALS);
+	size_t zone_used   = Mem_GetManagedUsed();
+	size_t zone_cap    = Mem_GetManagedCapacity();
+	size_t hunk_used   = Mem_GetIslandUsed(TAG_MAP);
+	size_t hunk_cap    = Mem_GetIslandCapacity(TAG_MAP);
 
 	/* Peak tracking is always recorded (even with cl_metrics_mem off) so
 	   'mem_peaks' reports the real session peak after running the menu/maps. */
-	if (heap_used > peak_managed) peak_managed = heap_used;
-	if (hunk_used > peak_hunk)    peak_hunk    = hunk_used;
-	{
-		size_t g = Mem_GetIslandUsed(TAG_GLOBALS);
-		if (g > peak_global) peak_global = g;
-	}
+	if (zone_used   > peak_zone)   peak_zone   = zone_used;
+	if (hunk_used   > peak_hunk)   peak_hunk   = hunk_used;
+	if (global_used > peak_global) peak_global = global_used;
 
 	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
 
-	Metrics_SetGauge("RAM_Pool_Total",     (double)Mem_GetTotalUsed());
-	Metrics_SetGauge("RAM_Global_Used",    (double)Mem_GetIslandUsed(TAG_GLOBALS));
-	Metrics_SetGauge("RAM_Global_Cap",     (double)Mem_GetIslandCapacity(TAG_GLOBALS));
-	Metrics_SetGauge("RAM_Managed_Used",   (double)heap_used);
-	Metrics_SetGauge("RAM_Managed_Cap",    (double)Mem_GetManagedCapacity());
-	Metrics_SetGauge("RAM_Hunk_Used",      (double)hunk_used);
-	Metrics_SetGauge("RAM_Hunk_Cap",       (double)Mem_GetIslandCapacity(TAG_MAP));
+	/* Pools — uniform triad Used / Cap / Free per island */
+	Metrics_SetGauge("RAM_Pool_Total",    (double)Mem_GetTotalUsed());
+	Metrics_SetGauge("RAM_Global_Used",   (double)global_used);
+	Metrics_SetGauge("RAM_Global_Cap",    (double)global_cap);
+	Metrics_SetGauge("RAM_Global_Free",   (double)ComputeFree(global_cap, global_used));
+	Metrics_SetGauge("RAM_Zone_Used",     (double)zone_used);
+	Metrics_SetGauge("RAM_Zone_Cap",      (double)zone_cap);
+	Metrics_SetGauge("RAM_Zone_Free",     (double)ComputeFree(zone_cap, zone_used));
+	Metrics_SetGauge("RAM_Hunk_Used",     (double)hunk_used);
+	Metrics_SetGauge("RAM_Hunk_Cap",      (double)hunk_cap);
+	Metrics_SetGauge("RAM_Hunk_Free",     (double)ComputeFree(hunk_cap, hunk_used));
 
+	/* Global persistent buffers — single total, not itemized */
+	Metrics_SetGauge("RAM_Global_Buf",    (double)Mem_GetUsedByTag(TAG_MODEL));
+
+	/* Hunk detail — the critical breakdown. Explains why hunk usage exceeds
+	   just the model memory: collision + surface cache + raw buffers sit on
+	   the same island as the renderer model extradata. */
 	{
 		size_t bsp = 0, mdl = 0, spr = 0;
+		size_t col, scache, models;
+
 		Mod_GetModelMemory(&bsp, &mdl, &spr);
-		Metrics_SetGauge("RAM_TAG_BSP",    (double)bsp);
-		Metrics_SetGauge("RAM_TAG_Lightmap", (double)(r_worldmodel ? r_worldmodel->lightdata_filelen : 0));
-		Metrics_SetGauge("RAM_TAG_Mdl",    (double)mdl);
-		Metrics_SetGauge("RAM_TAG_Spr",    (double)spr);
+		models = bsp + mdl + spr;
+		col    = CM_GetHunkBytes();
+		scache = Mem_GetUsedByTag(TAG_SURFACE_CACHE); /* separate tag */
+
+		Metrics_SetGauge("RAM_Hunk_BSP",      (double)bsp);
+		Metrics_SetGauge("RAM_Hunk_Mdl",      (double)(mdl + spr));
+		Metrics_SetGauge("RAM_Hunk_Lightmap", (double)(r_worldmodel ? r_worldmodel->lightdata_filelen : 0));
+		Metrics_SetGauge("RAM_Hunk_Colmap",   (double)col);
+		Metrics_SetGauge("RAM_Hunk_SCache",   (double)scache);
+		/* Everything else under TAG_MAP (raw buffers, vis, per-map scratch). */
+		Metrics_SetGauge("RAM_Hunk_Extra",
+			(double)(hunk_used > models + col ? hunk_used - (models + col) : 0));
 	}
-	Metrics_SetGauge("RAM_TAG_Tex",        (double)VRAM_GetUsed());
-	Metrics_SetGauge("RAM_TAG_Snd",        (double)Mem_GetUsedByTag(TAG_SOUND));
-	Metrics_SetGauge("AICA_Used",          (double)AL_GetTotalBytes());
-	Metrics_SetGauge("RAM_TAG_UI",         (double)Mem_GetUsedByTag(TAG_UI));
 
-	/* Tags not previously tracked (added by investigation) */
-	Metrics_SetGauge("RAM_TAG_Temp",       (double)Mem_GetUsedByTag(TAG_TEMP));
-	Metrics_SetGauge("RAM_TAG_Render",     (double)Mem_GetUsedByTag(TAG_RENDERER));
-	Metrics_SetGauge("RAM_TAG_Cin",        (double)Mem_GetUsedByTag(TAG_CINEMATIC));
-	Metrics_SetGauge("RAM_TAG_FB",         (double)Mem_GetUsedByTag(TAG_FRAMEBUFFER));
-	Metrics_SetGauge("RAM_TAG_FS",         (double)Mem_GetUsedByTag(TAG_FILESYSTEM));
-	Metrics_SetGauge("RAM_TAG_Client",     (double)Mem_GetUsedByTag(TAG_CLIENT));
-	Metrics_SetGauge("RAM_TAG_Cv-Cmd",     (double)(Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD)));
-	Metrics_SetGauge("RAM_TAG_Game",       (double)Mem_GetUsedByTag(MK_TAG_GAME));
-	Metrics_SetGauge("RAM_TAG_Level",      (double)Mem_GetUsedByTag(MK_TAG_LEVEL));
-
-	/* Other = total heap minus all tagged blocks and their overhead. This
-	   catches genuinely untagged blocks (Mem_Alloc) + block header overhead.
-	   TAG_VAR (Z_Malloc/Z_Calloc) and the remaining registered tags must be
-	   subtracted too, otherwise the engine's generic allocations inflate
-	   "Other" and it stops meaning "untagged + overhead". */
+	/* Zone tags + Other — driven entirely by mem_tags[] */
 	{
-		size_t tagged_total = 1;  /* start at 1 to avoid div-by-zero below */
-		tagged_total += Mem_GetUsedByTag(TAG_VAR);
-		tagged_total += Mem_GetUsedByTag(TAG_UI);
-		tagged_total += Mem_GetUsedByTag(TAG_TEMP);
-		tagged_total += Mem_GetUsedByTag(TAG_MODEL);
-		tagged_total += Mem_GetUsedByTag(TAG_TEXTURE);
-		tagged_total += Mem_GetUsedByTag(TAG_RENDERER);
-		tagged_total += Mem_GetUsedByTag(TAG_CINEMATIC);
-		tagged_total += Mem_GetUsedByTag(TAG_FILESYSTEM);
-		tagged_total += Mem_GetUsedByTag(TAG_CLIENT);
-		tagged_total += Mem_GetUsedByTag(TAG_CVAR) + Mem_GetUsedByTag(TAG_CMD);
-		tagged_total += Mem_GetUsedByTag(MK_TAG_GAME);
-		tagged_total += Mem_GetUsedByTag(MK_TAG_LEVEL);
-		tagged_total += Mem_GetUsedByTag(TAG_SOUND);
-		tagged_total += Mem_GetUsedByTag(TAG_RENDER_STATIC);
-		tagged_total += Mem_GetUsedByTag(TAG_SURFACE_CACHE);
-		tagged_total += Mem_GetUsedByTag(TAG_RENDER_TEMP);
-		tagged_total += Mem_GetUsedByTag(TAG_FRAMEBUFFER);
-		tagged_total += Mem_GetUsedByTag(TAG_GLOBALS);
-		tagged_total += Mem_GetUsedByTag(TAG_SYSTEM);
-
-		double other = (double)heap_used - (double)tagged_total;
+		size_t tagged = 0;
+		for (int i = 0; i < NUM_TAGS; i++) {
+			size_t u = MemTagUsed(i);
+			tagged += u;
+			Metrics_SetGauge(mem_tags[i].gauge, (double)u);
+		}
+		/* Other = zone minus all zone-resident tags (untagged blocks +
+		   allocator overhead). Island tags are NOT subtracted. */
+		double other = (double)zone_used - (double)tagged;
 		if (other < 0) other = 0;
 		Metrics_SetGauge("RAM_TAG_Other", other);
+	}
+
+	/* Sound SRAM: used comes from the AL buffer tracker; cap/free derive
+	   from the budget cvar (real 2 MB AICA SRAM on DC, synthetic on PC). */
+	{
+		size_t cap  = ComputeBudget(cl_metrics_sram_budget, 2);
+		size_t used = AL_GetTotalBytes();
+		Metrics_SetGauge("SRAM_Used", (double)used);
+		Metrics_SetGauge("SRAM_Cap",  (double)cap);
+		Metrics_SetGauge("SRAM_Free", (double)ComputeFree(cap, used));
 	}
 
 #ifdef PLATFORM_DC
 	{
 		size_t kos = KOS_GetSystemUsedRam();
-		size_t managed_cap = Mem_GetManagedCapacity();
 		Metrics_SetGauge("RAM_KOS_Used",     (double)kos);
-		Metrics_SetGauge("RAM_ELF_Overhead", (double)(kos > managed_cap ? kos - managed_cap : 0));
+		Metrics_SetGauge("RAM_ELF_Overhead", (double)(kos > zone_cap ? kos - zone_cap : 0));
 	}
 #endif
 
 	/* Budget warnings (one-shot on crossing) */
+	CheckIslandBudget("ZONE", zone_used,
+		ComputeBudget(cl_metrics_heap_budget, 3), &prev_zone_over);
 	CheckIslandBudget("HUNK", hunk_used,
 		ComputeBudget(cl_metrics_hunk_budget, 5), &prev_hunk_over);
-	CheckIslandBudget("HEAP", heap_used,
-		ComputeBudget(cl_metrics_heap_budget, 3), &prev_heap_over);
+	CheckIslandBudget("SRAM", AL_GetTotalBytes(),
+		ComputeBudget(cl_metrics_sram_budget, 2), &prev_sram_over);
 }
 
 /* ── mem_snapshot: diagnostic for tracking tag growth between maps ── */
 
-typedef size_t (*snap_source_fn_t)(void);
-
-static size_t snap_src_hunk(void) { return Mem_GetIslandUsed(TAG_MAP); }
-static size_t snap_src_heap(void) { return Mem_GetManagedUsed(); }
-
-typedef struct {
-	const char *name;
-	int         tag1;
-	int         tag2;           /* 0 = single-tag */
-	snap_source_fn_t src_fn;    /* non-NULL overrides tag1/tag2 */
-} snap_entry_t;
-
-static size_t snap_src_global(void) { return Mem_GetIslandUsed(TAG_GLOBALS); }
-
-static const snap_entry_t snap_entries[] = {
-	{ "Hunk",       0,               0,       snap_src_hunk },
-	{ "Managed",    0,               0,       snap_src_heap },
-	{ "Global",     0,               0,       snap_src_global },
-	{ "TAG_UI",     TAG_UI,          0,       NULL },
-	{ "TAG_Temp",   TAG_TEMP,        0,       NULL },
-	{ "TAG_Render", TAG_RENDERER,    0,       NULL },
-	{ "TAG_Cin",    TAG_CINEMATIC,   0,       NULL },
-	{ "TAG_FS",     TAG_FILESYSTEM,  0,       NULL },
-	{ "TAG_Client", TAG_CLIENT,      0,       NULL },
-	{ "TAG_Cv-Cmd", TAG_CVAR,        TAG_CMD, NULL },
-	{ "TAG_Game",   MK_TAG_GAME,     0,       NULL },
-	{ "TAG_Level",  MK_TAG_LEVEL,    0,       NULL },
-	{ "TAG_Snd",    TAG_SOUND,       0,       NULL },
-	{ "TAG_FB",     TAG_FRAMEBUFFER, 0,       NULL },
-	{ "TAG_VAR",    TAG_VAR,         0,       NULL },
-	{ "TAG_Model",  TAG_MODEL,       0,       NULL },
-	{ "TAG_Tex",    TAG_TEXTURE,     0,       NULL },
-	{ "TAG_Other",  0,               0,       NULL },
+enum {
+	SNAP_HUNK = 0,
+	SNAP_ZONE,
+	SNAP_GLOBAL,
+	SNAP_TAGS_BEGIN,
+	SNAP_OTHER = SNAP_TAGS_BEGIN + NUM_TAGS,
+	NUM_SNAP
 };
 
-#define NUM_SNAP (sizeof(snap_entries) / sizeof(snap_entries[0]))
 static size_t snap_prev[NUM_SNAP];
 static int    snap_taken = 0;
 
-static size_t snap_value(const snap_entry_t *e)
+static size_t snap_value(int i)
 {
-	if (e->src_fn)
-		return e->src_fn();
+	if (i == SNAP_HUNK)   return Mem_GetIslandUsed(TAG_MAP);
+	if (i == SNAP_ZONE)   return Mem_GetManagedUsed();
+	if (i == SNAP_GLOBAL) return Mem_GetIslandUsed(TAG_GLOBALS);
+	if (i >= SNAP_TAGS_BEGIN && i < SNAP_OTHER)
+		return MemTagUsed(i - SNAP_TAGS_BEGIN);
 
-	if (e->tag2)
-		return Mem_GetUsedByTag(e->tag1) + Mem_GetUsedByTag(e->tag2);
-
-	if (e->tag1)
-		return Mem_GetUsedByTag(e->tag1);
-
-	/* TAG_Other: total heap minus sum of all tracked tags */
+	/* RAM_TAG_Other: zone minus sum of all zone-resident tags */
 	{
-		size_t heap = snap_src_heap();
-		size_t tracked = 0;
-		int track_tags[] = {
-			TAG_VAR, TAG_UI, TAG_TEMP, TAG_MODEL, TAG_TEXTURE,
-			TAG_RENDERER, TAG_CINEMATIC, TAG_FILESYSTEM, TAG_CLIENT,
-			TAG_CVAR, TAG_CMD,
-			MK_TAG_GAME, MK_TAG_LEVEL, TAG_SOUND, TAG_RENDER_STATIC,
-			TAG_SURFACE_CACHE, TAG_RENDER_TEMP,
-			TAG_FRAMEBUFFER, TAG_GLOBALS, TAG_SYSTEM
-		};
-		for (int i = 0; i < (int)(sizeof(track_tags)/sizeof(track_tags[0])); i++)
-			tracked += Mem_GetUsedByTag(track_tags[i]);
-		return (heap > tracked) ? heap - tracked : 0;
+		size_t zone   = Mem_GetManagedUsed();
+		size_t tagged = 0;
+		for (int t = 0; t < NUM_TAGS; t++)
+			tagged += MemTagUsed(t);
+		return zone > tagged ? zone - tagged : 0;
 	}
+}
+
+static const char *snap_name(int i)
+{
+	if (i == SNAP_HUNK)   return "Hunk";
+	if (i == SNAP_ZONE)   return "Zone";
+	if (i == SNAP_GLOBAL) return "Global";
+	if (i == SNAP_OTHER)  return "Other";
+	return mem_tags[i - SNAP_TAGS_BEGIN].label;
 }
 
 static void Cmd_MemSnapshot_f(void)
 {
 	if (!snap_taken) {
 		for (int i = 0; i < NUM_SNAP; i++)
-			snap_prev[i] = snap_value(&snap_entries[i]);
+			snap_prev[i] = snap_value(i);
 		snap_taken = 1;
 		Com_Printf("mem snapshot taken (call again after map change to see delta)\n");
 		return;
@@ -267,9 +318,9 @@ static void Cmd_MemSnapshot_f(void)
 	Com_Printf("=== mem delta ===\n");
 	for (int i = 0; i < NUM_SNAP; i++)
 	{
-		size_t cur = snap_value(&snap_entries[i]);
+		size_t cur = snap_value(i);
 		int delta = (int)(cur - snap_prev[i]);
-		Com_Printf("  %-14s %+6d\n", snap_entries[i].name, delta);
+		Com_Printf("  %-14s %+6d\n", snap_name(i), delta);
 		snap_prev[i] = cur;
 	}
 	Com_Printf("=== (snapshot reset) ===\n");
@@ -283,12 +334,10 @@ static void Cmd_MemPeaks_f(void) {
 }
 
 void MEM_PrintPeaks(void) {
+	Com_Printf("[RAM] Peak Zone:   %zu KB / %zu KB\n",
+		peak_zone   / 1024, Mem_GetManagedCapacity()      / 1024);
 	Com_Printf("[RAM] Peak Hunk:   %zu KB / %zu KB\n",
-		peak_hunk    / 1024, Mem_GetIslandCapacity(TAG_MAP)      / 1024);
-	Com_Printf("[RAM] Peak Managed: %zu KB / %zu KB\n",
-		peak_managed / 1024, Mem_GetManagedCapacity() / 1024);
+		peak_hunk   / 1024, Mem_GetIslandCapacity(TAG_MAP) / 1024);
 	Com_Printf("[RAM] Peak Global: %zu KB / %zu KB\n",
-		peak_global  / 1024, Mem_GetIslandCapacity(TAG_GLOBALS)  / 1024);
+		peak_global / 1024, Mem_GetIslandCapacity(TAG_GLOBALS) / 1024);
 }
-
-
