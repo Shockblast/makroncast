@@ -25,7 +25,7 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 ### Mirror Layout
 
-All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft_debug.bin`). Assets are stored once — no more duplication across `q2debug/` and `q2release/`.
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft.bin`). Assets are stored once — no more duplication across `q2debug/` and `q2release/`.
 
 ## Build System
 
