@@ -1,0 +1,910 @@
+// Game: Quake 2
+// Format: Quake2
+// entity 0
+{
+"classname" "worldspawn"
+// brush 0
+{
+( -368 320 -16 ) ( -368 -432 -16 ) ( -368 -432 -32 ) e1u1/c_met8_2 0 0 0 1 1
+( -368 -880 -16 ) ( 384 -880 -16 ) ( 384 -880 -32 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 -432 -32 ) ( 384 320 -32 ) ( -368 320 -32 ) e1u1/c_met8_2 0 0 0 1 1
+( -368 320 -16 ) ( 384 320 -16 ) ( 384 -432 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 320 -32 ) ( 384 320 -16 ) ( -368 320 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 -432 -16 ) ( 1008 320 -16 ) ( 1008 320 -32 ) e1u1/c_met8_2 0 0 0 1 1
+}
+// brush 1
+{
+( -368 -432 -16 ) ( -368 -431 -16 ) ( -368 -432 -15 ) e1u1/c_met8_2 0 0 0 1 1
+( -480 -880 -16 ) ( -480 -880 -15 ) ( -479 -880 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( -480 -432 -16 ) ( -479 -432 -16 ) ( -480 -431 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( -352 -128 432 ) ( -352 -127 432 ) ( -351 -128 432 ) e1u1/c_met8_2 0 0 0 1 1
+( -352 320 0 ) ( -351 320 0 ) ( -352 320 1 ) e1u1/c_met8_2 0 0 0 1 1
+( -352 -128 0 ) ( -352 -128 1 ) ( -352 -127 0 ) e1u1/c_met8_2 0 0 0 1 1
+}
+// brush 2
+{
+( 992 -432 -16 ) ( 992 -431 -16 ) ( 992 -432 -15 ) e1u1/c_met8_2 0 0 0 1 1
+( 880 -880 -16 ) ( 880 -880 -15 ) ( 881 -880 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 880 -432 -16 ) ( 881 -432 -16 ) ( 880 -431 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 -128 432 ) ( 1008 -127 432 ) ( 1009 -128 432 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 320 0 ) ( 1009 320 0 ) ( 1008 320 1 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 -128 0 ) ( 1008 -128 1 ) ( 1008 -127 0 ) e1u1/c_met8_2 0 0 0 1 1
+}
+// brush 3
+{
+( -368 336 0 ) ( -368 337 0 ) ( -368 336 1 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 320 -16 ) ( 383 320 -16 ) ( 384 320 -15 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 208 -16 ) ( 384 209 -16 ) ( 383 208 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 80 336 432 ) ( 79 336 432 ) ( 80 337 432 ) e1u1/c_met8_2 0 0 0 1 1
+( 80 336 0 ) ( 80 336 1 ) ( 79 336 0 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 208 -16 ) ( 1008 208 -15 ) ( 1008 209 -16 ) e1u1/c_met8_2 0 0 0 1 1
+}
+// brush 4
+{
+( -368 -768 -16 ) ( -368 -768 -15 ) ( -368 -769 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 -896 0 ) ( 384 -896 1 ) ( 385 -896 0 ) e1u1/c_met8_2 0 0 0 1 1
+( 80 -768 -16 ) ( 80 -769 -16 ) ( 81 -768 -16 ) e1u1/c_met8_2 0 0 0 1 1
+( 384 -896 432 ) ( 385 -896 432 ) ( 384 -897 432 ) e1u1/c_met8_2 0 0 0 1 1
+( 80 -880 -16 ) ( 81 -880 -16 ) ( 80 -880 -15 ) e1u1/c_met8_2 0 0 0 1 1
+( 1008 -896 0 ) ( 1008 -897 0 ) ( 1008 -896 1 ) e1u1/c_met8_2 0 0 0 1 1
+}
+}
+// entity 1
+{
+"classname" "misc_banner"
+"origin" "-196 316 74"
+"angle" "90"
+}
+// entity 2
+{
+"classname" "misc_banner"
+"origin" "-36 316 74"
+"angle" "90"
+}
+// entity 3
+{
+"classname" "misc_satellite_dish"
+"origin" "928 256 -16"
+"angle" "225"
+}
+// entity 4
+{
+"classname" "misc_explobox"
+"origin" "-32 192 -16"
+}
+// entity 5
+{
+"classname" "misc_explobox"
+"origin" "-32 160 -16"
+}
+// entity 6
+{
+"classname" "misc_explobox"
+"origin" "-32 128 32"
+}
+// entity 7
+{
+"classname" "misc_explobox"
+"origin" "-32 192 32"
+}
+// entity 8
+{
+"classname" "misc_explobox"
+"origin" "-32 160 32"
+}
+// entity 9
+{
+"classname" "misc_bigviper"
+"origin" "560 168 8"
+"angle" "180"
+}
+// entity 10
+{
+"classname" "misc_blackhole"
+"origin" "536 104 264"
+}
+// entity 11
+{
+"classname" "misc_deadsoldier"
+"origin" "-304 -368 -16"
+}
+// entity 12
+{
+"classname" "misc_easterchick"
+"origin" "-224 -384 -16"
+}
+// entity 13
+{
+"classname" "misc_eastertank"
+"origin" "-304 -448 0"
+}
+// entity 14
+{
+"classname" "misc_easterchick2"
+"origin" "-240 -464 -16"
+}
+// entity 15
+{
+"classname" "misc_gib_leg"
+"origin" "-120 -392 40"
+}
+// entity 16
+{
+"classname" "misc_gib_head"
+"origin" "-120 -408 40"
+}
+// entity 17
+{
+"classname" "misc_gib_arm"
+"origin" "-120 -408 104"
+}
+// entity 18
+{
+"classname" "misc_insane"
+"origin" "-144 -464 8"
+}
+// entity 19
+{
+"classname" "misc_insane"
+"origin" "-144 -512 8"
+}
+// entity 20
+{
+"classname" "misc_viper_bomb"
+"origin" "-120 -424 184"
+}
+// entity 21
+{
+"classname" "misc_strogg_ship"
+"origin" "512 -64 48"
+"angle" "180"
+}
+// entity 22
+{
+"classname" "monster_boss3_stand"
+"origin" "928 -800 -16"
+}
+// entity 23
+{
+"classname" "monster_boss2"
+"origin" "920 -632 -16"
+}
+// entity 24
+{
+"classname" "monster_commander_body"
+"origin" "928 -496 -16"
+}
+// entity 25
+{
+"classname" "monster_flipper"
+"origin" "912 -400 8"
+}
+// entity 26
+{
+"classname" "monster_floater"
+"origin" "928 -336 8"
+}
+// entity 27
+{
+"classname" "monster_flyer"
+"origin" "896 -240 8"
+}
+// entity 28
+{
+"classname" "monster_gladiator"
+"origin" "800 -720 8"
+}
+// entity 29
+{
+"classname" "monster_gunner"
+"origin" "800 -624 8"
+}
+// entity 30
+{
+"classname" "monster_hover"
+"origin" "800 -544 8"
+}
+// entity 31
+{
+"classname" "monster_chick"
+"origin" "800 -480 8"
+}
+// entity 32
+{
+"classname" "monster_brain"
+"origin" "816 -416 8"
+}
+// entity 33
+{
+"classname" "monster_infantry"
+"origin" "800 -368 8"
+}
+// entity 34
+{
+"classname" "monster_jorg"
+"origin" "656 -714 -16"
+}
+// entity 35
+{
+"classname" "monster_makron"
+"origin" "640 -496 -16"
+}
+// entity 36
+{
+"classname" "monster_medic"
+"origin" "656 -416 8"
+}
+// entity 37
+{
+"classname" "monster_mutant"
+"origin" "656 -352 8"
+}
+// entity 38
+{
+"classname" "monster_parasite"
+"origin" "736 -272 8"
+}
+// entity 39
+{
+"classname" "monster_tank"
+"origin" "560 -544 0"
+}
+// entity 40
+{
+"classname" "monster_tank_commander"
+"origin" "544 -448 0"
+}
+// entity 41
+{
+"classname" "monster_supertank"
+"origin" "816 -144 -16"
+}
+// entity 42
+{
+"classname" "monster_soldier_ss"
+"origin" "656 -256 8"
+}
+// entity 43
+{
+"classname" "monster_soldier"
+"origin" "656 -144 8"
+}
+// entity 44
+{
+"classname" "monster_soldier_light"
+"origin" "656 -192 8"
+}
+// entity 45
+{
+"classname" "func_group"
+"_tb_type" "_tb_layer"
+"_tb_name" "lights"
+"_tb_id" "1"
+"_tb_layer_sort_index" "0"
+}
+// entity 46
+{
+"classname" "light"
+"origin" "0 304 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 47
+{
+"classname" "light"
+"origin" "0 -400 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 48
+{
+"classname" "light"
+"origin" "352 -16 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 49
+{
+"classname" "light"
+"origin" "-336 -16 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 50
+{
+"classname" "light"
+"origin" "0 0 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 51
+{
+"classname" "light"
+"origin" "352 -608 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 52
+{
+"classname" "light"
+"origin" "704 -592 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 53
+{
+"classname" "light"
+"origin" "704 0 150"
+"_cone" "30"
+"light" "400"
+"_tb_layer" "1"
+}
+// entity 54
+{
+"classname" "func_group"
+"_tb_type" "_tb_layer"
+"_tb_name" "Objs"
+"_tb_id" "2"
+"_tb_layer_sort_index" "1"
+// brush 0
+{
+( -368 320 448 ) ( -368 -432 448 ) ( -368 -432 432 ) e1u1/c_met5_1 0 0 0 1 1
+( -368 -912 448 ) ( 384 -912 448 ) ( 384 -912 432 ) e1u1/c_met5_1 0 0 0 1 1
+( 384 -432 432 ) ( 384 320 432 ) ( -368 320 432 ) e1u1/c_met5_1 0 0 0 1 1
+( -368 320 448 ) ( 384 320 448 ) ( 384 -432 448 ) e1u1/c_met5_1 0 0 0 1 1
+( 384 320 432 ) ( 384 320 448 ) ( -368 320 448 ) e1u1/c_met5_1 0 0 0 1 1
+( 1008 -432 448 ) ( 1008 320 448 ) ( 1008 320 432 ) e1u1/c_met5_1 0 0 0 1 1
+}
+}
+// entity 55
+{
+"classname" "info_player_start"
+"origin" "-272 16 40"
+"_tb_layer" "2"
+}
+// entity 56
+{
+"classname" "func_group"
+"_tb_type" "_tb_layer"
+"_tb_name" "Items"
+"_tb_id" "4"
+"_tb_layer_sort_index" "2"
+}
+// entity 57
+{
+"classname" "weapon_supershotgun"
+"origin" "192 -304 0"
+"_tb_layer" "4"
+}
+// entity 58
+{
+"classname" "weapon_shotgun"
+"origin" "256 -304 0"
+"_tb_layer" "4"
+}
+// entity 59
+{
+"classname" "weapon_machinegun"
+"origin" "128 -304 0"
+"_tb_layer" "4"
+}
+// entity 60
+{
+"classname" "weapon_chaingun"
+"origin" "64 -304 0"
+"_tb_layer" "4"
+}
+// entity 61
+{
+"classname" "weapon_grenadelauncher"
+"origin" "256 -128 0"
+"_tb_layer" "4"
+}
+// entity 62
+{
+"classname" "weapon_rocketlauncher"
+"origin" "128 -128 0"
+"_tb_layer" "4"
+}
+// entity 63
+{
+"classname" "weapon_hyperblaster"
+"origin" "256 32 0"
+"_tb_layer" "4"
+}
+// entity 64
+{
+"classname" "weapon_railgun"
+"origin" "128 32 0"
+"_tb_layer" "4"
+}
+// entity 65
+{
+"classname" "weapon_bfg"
+"origin" "192 32 0"
+"_tb_layer" "4"
+}
+// entity 66
+{
+"classname" "ammo_shells"
+"origin" "256 -240 0"
+"_tb_layer" "4"
+}
+// entity 67
+{
+"classname" "ammo_shells"
+"origin" "224 -240 0"
+"_tb_layer" "4"
+}
+// entity 68
+{
+"classname" "ammo_shells"
+"origin" "256 -192 0"
+"_tb_layer" "4"
+}
+// entity 69
+{
+"classname" "ammo_shells"
+"origin" "224 -192 0"
+"_tb_layer" "4"
+}
+// entity 70
+{
+"classname" "ammo_shells"
+"origin" "192 -240 0"
+"_tb_layer" "4"
+}
+// entity 71
+{
+"classname" "ammo_bullets"
+"origin" "128 -240 0"
+"_tb_layer" "4"
+}
+// entity 72
+{
+"classname" "ammo_bullets"
+"origin" "96 -240 0"
+"_tb_layer" "4"
+}
+// entity 73
+{
+"classname" "ammo_bullets"
+"origin" "64 -240 0"
+"_tb_layer" "4"
+}
+// entity 74
+{
+"classname" "ammo_bullets"
+"origin" "128 -192 0"
+"_tb_layer" "4"
+}
+// entity 75
+{
+"classname" "ammo_bullets"
+"origin" "96 -192 0"
+"_tb_layer" "4"
+}
+// entity 76
+{
+"classname" "ammo_shells"
+"origin" "192 -192 0"
+"_tb_layer" "4"
+}
+// entity 77
+{
+"classname" "ammo_bullets"
+"origin" "64 -192 0"
+"_tb_layer" "4"
+}
+// entity 78
+{
+"classname" "ammo_grenades"
+"origin" "256 -64 0"
+"_tb_layer" "4"
+}
+// entity 79
+{
+"classname" "ammo_grenades"
+"origin" "224 -64 0"
+"_tb_layer" "4"
+}
+// entity 80
+{
+"classname" "ammo_grenades"
+"origin" "256 -32 0"
+"_tb_layer" "4"
+}
+// entity 81
+{
+"classname" "ammo_grenades"
+"origin" "224 -32 0"
+"_tb_layer" "4"
+}
+// entity 82
+{
+"classname" "ammo_rockets"
+"origin" "128 -32 0"
+"_tb_layer" "4"
+}
+// entity 83
+{
+"classname" "ammo_rockets"
+"origin" "128 -64 0"
+"_tb_layer" "4"
+}
+// entity 84
+{
+"classname" "ammo_rockets"
+"origin" "96 -32 0"
+"_tb_layer" "4"
+}
+// entity 85
+{
+"classname" "ammo_rockets"
+"origin" "96 -64 0"
+"_tb_layer" "4"
+}
+// entity 86
+{
+"classname" "ammo_rockets"
+"origin" "64 -32 0"
+"_tb_layer" "4"
+}
+// entity 87
+{
+"classname" "ammo_rockets"
+"origin" "64 -64 0"
+"_tb_layer" "4"
+}
+// entity 88
+{
+"classname" "ammo_grenades"
+"origin" "192 -32 0"
+"_tb_layer" "4"
+}
+// entity 89
+{
+"classname" "ammo_grenades"
+"origin" "192 -64 0"
+"_tb_layer" "4"
+}
+// entity 90
+{
+"classname" "ammo_cells"
+"origin" "256 96 0"
+"_tb_layer" "4"
+}
+// entity 91
+{
+"classname" "ammo_cells"
+"origin" "256 128 0"
+"_tb_layer" "4"
+}
+// entity 92
+{
+"classname" "ammo_cells"
+"origin" "224 96 0"
+"_tb_layer" "4"
+}
+// entity 93
+{
+"classname" "ammo_cells"
+"origin" "224 128 0"
+"_tb_layer" "4"
+}
+// entity 94
+{
+"classname" "ammo_cells"
+"origin" "192 96 0"
+"_tb_layer" "4"
+}
+// entity 95
+{
+"classname" "ammo_cells"
+"origin" "192 128 0"
+"_tb_layer" "4"
+}
+// entity 96
+{
+"classname" "ammo_slugs"
+"origin" "128 96 0"
+"_tb_layer" "4"
+}
+// entity 97
+{
+"classname" "ammo_slugs"
+"origin" "128 128 0"
+"_tb_layer" "4"
+}
+// entity 98
+{
+"classname" "ammo_slugs"
+"origin" "96 96 0"
+"_tb_layer" "4"
+}
+// entity 99
+{
+"classname" "ammo_slugs"
+"origin" "96 128 0"
+"_tb_layer" "4"
+}
+// entity 100
+{
+"classname" "ammo_slugs"
+"origin" "64 96 0"
+"_tb_layer" "4"
+}
+// entity 101
+{
+"classname" "ammo_slugs"
+"origin" "64 128 0"
+"_tb_layer" "4"
+}
+// entity 102
+{
+"classname" "item_adrenaline"
+"origin" "0 -288 0"
+"_tb_layer" "4"
+}
+// entity 103
+{
+"classname" "item_ancient_head"
+"origin" "-32 -288 0"
+"_tb_layer" "4"
+}
+// entity 104
+{
+"classname" "item_armor_shard"
+"origin" "0 -224 0"
+"_tb_layer" "4"
+}
+// entity 105
+{
+"classname" "item_bandolier"
+"origin" "-64 -288 0"
+"_tb_layer" "4"
+}
+// entity 106
+{
+"classname" "item_breather"
+"origin" "-96 -288 0"
+"_tb_layer" "4"
+}
+// entity 107
+{
+"classname" "item_enviro"
+"origin" "-128 -288 0"
+"_tb_layer" "4"
+}
+// entity 108
+{
+"classname" "item_health"
+"origin" "-160 -288 0"
+"_tb_layer" "4"
+}
+// entity 109
+{
+"classname" "item_health_large"
+"origin" "-192 -288 0"
+"_tb_layer" "4"
+}
+// entity 110
+{
+"classname" "item_health_mega"
+"origin" "-224 -288 0"
+"_tb_layer" "4"
+}
+// entity 111
+{
+"classname" "item_health_small"
+"origin" "0 -192 0"
+"_tb_layer" "4"
+}
+// entity 112
+{
+"classname" "item_pack"
+"origin" "0 -256 0"
+"_tb_layer" "4"
+}
+// entity 113
+{
+"classname" "item_power_screen"
+"origin" "-32 -256 0"
+"_tb_layer" "4"
+}
+// entity 114
+{
+"classname" "item_power_shield"
+"origin" "-64 -256 0"
+"_tb_layer" "4"
+}
+// entity 115
+{
+"classname" "item_quad"
+"origin" "-96 -256 0"
+"_tb_layer" "4"
+}
+// entity 116
+{
+"classname" "item_invulnerability"
+"origin" "-128 -256 0"
+"_tb_layer" "4"
+}
+// entity 117
+{
+"classname" "item_silencer"
+"origin" "-160 -256 0"
+"_tb_layer" "4"
+}
+// entity 118
+{
+"classname" "item_armor_shard"
+"origin" "-32 -224 0"
+"_tb_layer" "4"
+}
+// entity 119
+{
+"classname" "item_health_small"
+"origin" "-32 -192 0"
+"_tb_layer" "4"
+}
+// entity 120
+{
+"classname" "item_health_small"
+"origin" "-64 -192 0"
+"_tb_layer" "4"
+}
+// entity 121
+{
+"classname" "item_health_small"
+"origin" "-96 -192 0"
+"_tb_layer" "4"
+}
+// entity 122
+{
+"classname" "item_health_small"
+"origin" "-128 -192 0"
+"_tb_layer" "4"
+}
+// entity 123
+{
+"classname" "item_armor_shard"
+"origin" "-64 -224 0"
+"_tb_layer" "4"
+}
+// entity 124
+{
+"classname" "item_armor_shard"
+"origin" "-96 -224 0"
+"_tb_layer" "4"
+}
+// entity 125
+{
+"classname" "item_armor_shard"
+"origin" "-128 -224 0"
+"_tb_layer" "4"
+}
+// entity 126
+{
+"classname" "item_armor_body"
+"origin" "-240 -272 0"
+"_tb_layer" "4"
+}
+// entity 127
+{
+"classname" "item_armor_combat"
+"origin" "-192 -256 0"
+"_tb_layer" "4"
+}
+// entity 128
+{
+"classname" "item_armor_jacket"
+"origin" "-224 -256 0"
+"_tb_layer" "4"
+}
+// entity 129
+{
+"classname" "misc_teleporter_dest"
+"origin" "-256 288 8"
+"targetname" "prueba1"
+"angle" "135"
+"_tb_layer" "4"
+}
+// entity 130
+{
+"classname" "misc_teleporter"
+"origin" "-320 288 16"
+"target" "prueba1"
+"_tb_layer" "4"
+}
+// entity 131
+{
+"classname" "key_airstrike_target"
+"origin" "0 -128 0"
+"_tb_layer" "4"
+}
+// entity 132
+{
+"classname" "key_blue_key"
+"origin" "-32 -128 0"
+"_tb_layer" "4"
+}
+// entity 133
+{
+"classname" "key_commander_head"
+"origin" "-64 -128 0"
+"_tb_layer" "4"
+}
+// entity 134
+{
+"classname" "key_data_cd"
+"origin" "-96 -128 0"
+"_tb_layer" "4"
+}
+// entity 135
+{
+"classname" "key_data_spinner"
+"origin" "-128 -128 0"
+"_tb_layer" "4"
+}
+// entity 136
+{
+"classname" "key_pass"
+"origin" "-32 -96 0"
+"_tb_layer" "4"
+}
+// entity 137
+{
+"classname" "key_power_cube"
+"origin" "-160 -128 0"
+"_tb_layer" "4"
+}
+// entity 138
+{
+"classname" "key_power_cube"
+"origin" "-192 -128 0"
+"_tb_layer" "4"
+}
+// entity 139
+{
+"classname" "key_power_cube"
+"origin" "-160 -96 0"
+"_tb_layer" "4"
+}
+// entity 140
+{
+"classname" "key_power_cube"
+"origin" "-192 -96 0"
+"_tb_layer" "4"
+}
+// entity 141
+{
+"classname" "key_pyramid"
+"origin" "-128 -96 0"
+"_tb_layer" "4"
+}
+// entity 142
+{
+"classname" "key_red_key"
+"origin" "-32 -64 0"
+"_tb_layer" "4"
+}
+// entity 143
+{
+"classname" "light_mine1"
+"origin" "-350 286 68"
+"_tb_layer" "4"
+}
+// entity 144
+{
+"classname" "light_mine2"
+"origin" "-322 318 68"
+"_tb_layer" "4"
+}
