@@ -303,9 +303,16 @@ CL_AddPacketEntities(frame_t *frame)
 
 			/* Add the viewer body to the entity list so blob shadows can
 			   trace under it, but skip rendering the body itself (handled
-			   via RF_VIEWERMODEL in the renderers). */
+			   via RF_VIEWERMODEL in the renderers). Use the predicted
+			   position so the local shadow tracks the player instead of
+			   lagging the interpolated server entity. */
 			if (ent.model)
 			{
+				if ((cl_predict->value) && !(cl.frame.playerstate.pmove.pm_flags & PMF_NO_PREDICTION))
+				{
+					VectorCopy(cl.predicted_origin, ent.origin);
+				}
+
 				V_AddEntity(&ent);
 			}
 

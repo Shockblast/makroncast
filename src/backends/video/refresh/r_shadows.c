@@ -9,9 +9,52 @@
  */
 
 #include "r_shared.h"
+#include "../../../common/header/memory.h"
 
 #define SHADOW_DISTANCE 128
-#define MAX_BLOB_SHADOWS 24
+#define MAX_BLOB_SHADOWS 64
+
+/* Priority of an entity for shadow reservation: the local player always
+   keeps a shadow even when the pool is full (explosions spawn many temp
+   entities that used to push it out). Order: me > other players >
+   monsters > items > everything else. Lower numbers = higher priority
+   in the replacement sort below. */
+static int
+R_BlobPriority(const entity_t *ent)
+{
+	const char *n = ent->model->name;
+
+	if (ent->flags & RF_VIEWERMODEL) return 4;
+	if (!strncmp(n, "players/", 8)) return 3;
+	if (!strncmp(n, "models/monsters/", 16)) return 2;
+	if (!strncmp(n, "models/items/", 13)) return 1;
+	return 0;
+}
+
+/*
+ * Blob shadow selection pool. Stored as a named buffer in the zone
+ * (managed heap) via the ram backend, persisting across vid_restart.
+ * Holds up to MAX_BLOB_SHADOWS shadows plus their priorities.
+ */
+typedef struct {
+	blobshadow_t items[MAX_BLOB_SHADOWS];
+	int priority[MAX_BLOB_SHADOWS];
+} blobpool_t;
+
+static mem_buffer_t blob_pool_buf;
+static blobpool_t *blob_pool;
+
+static blobpool_t *
+R_BlobPool(void)
+{
+	if (!blob_pool_buf)
+	{
+		blob_pool_buf = Mem_BufferCreateDynamic("r_blob_shadows",
+			sizeof(blobpool_t), sizeof(blobpool_t), TAG_RENDERER);
+		blob_pool = Mem_BufferData(blob_pool_buf);
+	}
+	return blob_pool;
+}
 
 /*
  * R_CalcBlobShadow
@@ -87,20 +130,40 @@ R_CalcBlobShadow(const entity_t *ent, blobshadow_t *out)
  *
  * Shared dispatcher: iterates entities, filters, calculates shadow data,
  * and calls the renderer-specific draw_quad callback for each valid shadow.
+ *
+ * When more than r_max_blob_shadows shadows are valid, higher-priority
+ * entities (player, other players, monsters, items) displace lower-priority
+ * ones so the local player never loses its shadow during heavy scenes.
  */
 void
 R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 {
-	int i, count = 0;
+	int i, count, cap, j;
 	entity_t *ent;
 	blobshadow_t shadow;
+	int prio;
+	blobpool_t *pool;
 
 	if (!r_shadows || r_shadows->value != 2.0f)
 		return;
 	if (!r_worldmodel)
 		return;
+	if (!r_max_blob_shadows)
+		return;
 
-	for (i = 0; i < r_newrefdef.num_entities && count < MAX_BLOB_SHADOWS; i++)
+	cap = (int)r_max_blob_shadows->value;
+	if (cap < 1)
+		cap = 1;
+	if (cap > MAX_BLOB_SHADOWS)
+		cap = MAX_BLOB_SHADOWS;
+
+	pool = R_BlobPool();
+	if (!pool)
+		return;
+
+	count = 0;
+
+	for (i = 0; i < r_newrefdef.num_entities; i++)
 	{
 		ent = &r_newrefdef.entities[i];
 
@@ -118,10 +181,36 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 
 		R_CalcBlobShadow(ent, &shadow);
 
-		if (shadow.valid)
+		if (!shadow.valid)
+			continue;
+
+		prio = R_BlobPriority(ent);
+
+		if (count < cap)
 		{
-			draw_quad(&shadow);
+			pool->items[count] = shadow;
+			pool->priority[count] = prio;
 			count++;
 		}
+		else
+		{
+			/* pool full: replace the lowest-priority slot if this one wins */
+			int minj = 0;
+			for (j = 1; j < cap; j++)
+			{
+				if (pool->priority[j] < pool->priority[minj])
+					minj = j;
+			}
+			if (prio > pool->priority[minj])
+			{
+				pool->items[minj] = shadow;
+				pool->priority[minj] = prio;
+			}
+		}
+	}
+
+	for (i = 0; i < count; i++)
+	{
+		draw_quad(&pool->items[i]);
 	}
 }

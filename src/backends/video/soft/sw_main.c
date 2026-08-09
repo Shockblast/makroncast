@@ -359,20 +359,26 @@ R_InitTurb (int width)
  * R_DrawBlobShadowQuad
  */
 static struct model_s *sw_blob_shadow_model;
+static int sw_blob_shadow_model_generation = -1;
 
 static void
 R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 {
 	entity_t ent;
 
+	/* Force re-registration after vid_restart: the image array is rebuilt
+	   (R_GetImageGeneration increments), so the cached model's skin
+	   pointers go stale. Re-registering reloads them via Mod_ReLoadSkins. */
 	if (!sw_blob_shadow_model ||
 		strcmp(sw_blob_shadow_model->name, "models/objects/blob_shadow/tris.md2") ||
 		!sw_blob_shadow_model->extradata ||
-		sw_blob_shadow_model->type != mod_alias)
+		sw_blob_shadow_model->type != mod_alias ||
+		sw_blob_shadow_model_generation != R_GetImageGeneration())
 	{
 		sw_blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
 		if (!sw_blob_shadow_model)
 			return;
+		sw_blob_shadow_model_generation = R_GetImageGeneration();
 	}
 
 	Mem_Zero(&ent, sizeof(ent));

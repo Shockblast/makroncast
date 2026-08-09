@@ -42,6 +42,7 @@ image_t *r_notexture; /* use for bad textures */
 image_t *r_particletexture; /* little dot for particles */
 
 static struct model_s *blob_shadow_model;
+static int blob_shadow_model_generation = -1;
 
 
 int r_visframecount; /* bumped when going to a new PVS */
@@ -929,7 +930,8 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	if (!blob_shadow_model ||
 		strcmp(blob_shadow_model->name, "models/objects/blob_shadow/tris.md2") ||
 		!blob_shadow_model->extradata ||
-		blob_shadow_model->type != mod_alias)
+		blob_shadow_model->type != mod_alias ||
+		blob_shadow_model_generation != R_GetImageGeneration())
 	{
 		blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
 		if (!blob_shadow_model)
@@ -937,6 +939,7 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 			Com_Printf("[BLOB] R_RegisterModel returned NULL\n");
 			return;
 		}
+		blob_shadow_model_generation = R_GetImageGeneration();
 	}
 
 	Mem_Zero(&ent, sizeof(ent));
@@ -953,7 +956,12 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	AngleVectors2(shadow->normal, ent.angles);
 	ent.angles[PITCH] += 90;
 
+	/* Don't write depth for blob shadows: the disc is nearly coplanar with
+	   the ground, so two overlapping shadows cause z-fighting. Read-only
+	   depth keeps them blending correctly (GL_SRC_ALPHA). */
+	glDepthMask(GL_FALSE);
 	R_DrawAliasModel(&ent, blob_shadow_model);
+	glDepthMask(GL_TRUE);
 }
 
 static void
