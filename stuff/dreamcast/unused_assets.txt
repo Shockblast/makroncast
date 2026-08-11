@@ -29,7 +29,7 @@ models/items/ammo/mines/
 models/items/ammo/nuke/
 models/monsters/parasite/tip/
 
-# 2D  sprites (unused — Quake 2 uses 3D explosion models)
+# 2D  sprites (unused - Quake 2 uses 3D explosion models)
 sprites/s_explo*.*
 sprites/s_flash*.*
 sprites/s_bubble*.*
@@ -74,6 +74,6 @@ sound/world/*.pk
 # Unused music from remaster?
 music/D_DDTBLU.ogg
 
-# Loose configs from PAKs (replaced by stuff/configs/ — see sync --cfg)
+# Loose configs from PAKs (replaced by stuff/configs/ - see sync --cfg)
 *.cfg
 !default.cfg

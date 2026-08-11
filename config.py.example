@@ -59,14 +59,14 @@ NITROCAST_PARAM = "--gdb-sh4=3263 -n --ram-size=32"
 
 # --- Texture conversion defaults (per directory type) ---
 # Formats: rgb565 (opaque), argb1555 (1-bit alpha), argb4444 (4-bit alpha)
-TEX_FMT_TEXTURES  = "rgb565"     # textures/ — WALs opacos
-TEX_FMT_UI        = "argb1555"   # pics/, sprites/ — 1-bit alpha (index 255)
-TEX_FMT_MODELS    = "rgb565"     # models/, players/, env/ — skins opacas
+TEX_FMT_TEXTURES  = "rgb565"     # textures/ - WALs opacos
+TEX_FMT_UI        = "argb1555"   # pics/, sprites/ - 1-bit alpha (index 255)
+TEX_FMT_MODELS    = "rgb565"     # models/, players/, env/ - skins opacas
 
 TEX_VQ       = True          # Vector Quantization (global, deprecated: use TEX_VQ_*)
-TEX_VQ_TEXTURES = True       # textures/ — VQ activo (world textures, máximo ahorro)
-TEX_VQ_UI       = False      # pics/, sprites/ — SIN VQ (texto nítido, decisión §3.7)
-TEX_VQ_MODELS   = True       # models/, players/, env/ — VQ activo (skins)
+TEX_VQ_TEXTURES = True       # textures/ - VQ activo (world textures, máximo ahorro)
+TEX_VQ_UI       = False      # pics/, sprites/ - SIN VQ (texto nítido, decisión §3.7)
+TEX_VQ_MODELS   = True       # models/, players/, env/ - VQ activo (skins)
 TEX_CB       = "small"      # Codebook size: "small" (recomendado), 1-256, o "256"
 TEX_MIP      = True          # Generate mipmaps
 TEX_DITHER   = 0.0           # Dithering amount

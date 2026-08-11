@@ -153,7 +153,7 @@ def _fix_pcx_palette_marker(staging_dir: str):
             rel = os.path.relpath(path, staging_dir)
             print(f"    [PCX] Fixed palette marker: {rel}")
     if fixed:
-        print(f"  [PCX] Fixed {fixed} PCX file(s) — added missing 0x0C palette marker")
+        print(f"  [PCX] Fixed {fixed} PCX file(s) - added missing 0x0C palette marker")
 
 
 def main():

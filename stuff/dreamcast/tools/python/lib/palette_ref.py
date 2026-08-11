@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Palette Reference Tool — replicates RGB565/ARGB1555 formulas from palette.c.
+Palette Reference Tool - replicates RGB565/ARGB1555 formulas from palette.c.
 
 Formulas:
   RGB565:   r5 = (r * 31 + 127) / 255

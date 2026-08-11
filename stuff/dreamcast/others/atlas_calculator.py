@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Makroncast — Atlas Memory Calculator
+Makroncast - Atlas Memory Calculator
 
 Scans game texture directories (WAL, PCX, TGA, PNG), estimates individual
 VQ sizes vs. atlas-packed VQ sizes, and recommends optimal atlas strategy.
@@ -137,12 +137,12 @@ def estimate_vq_file_size(w, h, has_mip=False):
 
 def estimate_vram_footprint(w, h, fmt, vq_enabled, has_mip=False):
     """
-    VRAM footprint (conservative — matches metrics_vram.c):
+    VRAM footprint (conservative - matches metrics_vram.c):
     - VQ: tracked as 2 BPP (decompressed size) per metrics_vram.c
     - Non-VQ: actual bpp of format (2 for rgb565/argb1555, 4 for argb8888)
     """
     if vq_enabled:
-        bpp = 2  # metrics_vram.c reports VQ as 16bpp (2 bytes/px) — overestimate
+        bpp = 2  # metrics_vram.c reports VQ as 16bpp (2 bytes/px) - overestimate
     else:
         if fmt in ("rgb565", "argb1555", "argb4444"):
             bpp = 2
@@ -170,7 +170,7 @@ def estimate_vram_compressed(w, h, vq_enabled, has_mip=False):
             size += size // 3
         return size
     else:
-        # No hardware compression — use actual pixel bpp
+        # No hardware compression - use actual pixel bpp
         return estimate_vram_footprint(w, h, "rgb565", False, has_mip)
 
 
@@ -355,7 +355,7 @@ def fmt_bytes(n):
 
 def fmt_pct(part, total):
     if total == 0:
-        return "—"
+        return "-"
     return f"{part / total * 100:.1f}%"
 
 
@@ -606,7 +606,7 @@ def main():
                   f"VRAM: {fmt_bytes(total_vram_real)} → {green( fmt_bytes(atlas_vram_real))}, "
                   f"binds: {total_n} → {na} ({green( f'-{bind_red}')})")
         else:
-            print(f"  ❌ {red( f'{cls}/:')} {total_n} textures — "
+            print(f"  ❌ {red( f'{cls}/:')} {total_n} textures - "
                   f"DOES NOT FIT in {args.atlas_size}×{args.atlas_size}")
             if args.atlas_size < 1024:
                 print(f"     Try --atlas-size 1024")
@@ -619,7 +619,7 @@ def main():
         if not tex:
             continue
         reason = "uses GL_REPEAT" if cls == "textures" else "dynamic per-model load"
-        print(f"  ⚠️  {yellow( f'{cls}/:')} {len(tex)} textures — not atlasable ({reason})")
+        print(f"  ⚠️  {yellow( f'{cls}/:')} {len(tex)} textures - not atlasable ({reason})")
 
     print()
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makroncast — unified dev tool CLI."""
+"""Makroncast - unified dev tool CLI."""
 
 import sys
 import config

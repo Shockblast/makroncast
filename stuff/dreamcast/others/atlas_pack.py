@@ -204,7 +204,7 @@ def pack_textures(textures, atlas_size, border):
             oversized = remaining.pop(0)
             print(
                 f"  [error] '{oversized.name}' ({oversized.w}x{oversized.h})"
-                f" exceeds atlas {atlas_size}x{atlas_size} — dropped",
+                f" exceeds atlas {atlas_size}x{atlas_size} - dropped",
                 file=sys.stderr,
             )
             rects = remaining

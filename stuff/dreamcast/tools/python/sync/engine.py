@@ -282,7 +282,7 @@ def _sync_atlas(out_dir: Path, staging_dir: str):
 
     def_file = os.path.join(pics_src, "ui_atlas.def")
     if not os.path.isfile(def_file):
-        print("  [ATLAS] No ui_atlas.def found — run cook --atlas first")
+        print("  [ATLAS] No ui_atlas.def found - run cook --atlas first")
         return
 
     shutil.copy2(def_file, pics_dst)
