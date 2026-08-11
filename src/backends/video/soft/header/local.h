@@ -663,7 +663,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 		int tolerance = d_16to8table ? 0 : 512;
 		if (max_l - min_l <= tolerance)
 		{
-			/* close enough to grey — use brightest (lowest grade offset = less dark) */
+			/* close enough to grey - use brightest (lowest grade offset = less dark) */
 			idx_r = pix + min_l;
 			if (idx_r > max_idx) idx_r = max_idx;
 			return vid_colormap[idx_r];
@@ -689,7 +689,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 	}
 	else if (d_16to8table)
 	{
-		/* 16-bit PC/Yamagi path — use real 6-bit green (vid_colormap_pre_g6),
+		/* 16-bit PC/Yamagi path - use real 6-bit green (vid_colormap_pre_g6),
 		 * same precision as Yamagi's d_8to24table >> 2 approach. */
 		int r5 = vid_colormap_pre_r[idx_r];
 		int g6 = vid_colormap_pre_g6[idx_g];  /* real 6 bits, no approximation */
@@ -708,7 +708,7 @@ R_ApplyLight(pixel_t pix, const light3_t light)
 
 	/* Safety: if the colored path produces black for a non-black source
 	 * pixel, the 5-bit precision was too low or the palette mapping failed 
-	 * — fall back to grey path using the brightest channel (min_l, 
+	 * - fall back to grey path using the brightest channel (min_l, 
 	 * already LIGHTMASK-aligned to a valid 256-byte colormap row boundary). */
 	if (res == 0 && pix != 0)
 	{

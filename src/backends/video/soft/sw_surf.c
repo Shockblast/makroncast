@@ -318,7 +318,7 @@ R_InitCaches (void)
 
 	// calculate size to allocate
 	int pix;
-	// surface cache size at 320x240 — fixed 512KB, rover evicts LRU
+	// surface cache size at 320x240 - fixed 512KB, rover evicts LRU
 	size = MEM_KB(512);
 
 	pix = vid_buffer_width * vid_buffer_height;
@@ -338,7 +338,7 @@ R_InitCaches (void)
 
 	sc_size = size;
 	/* Surface Cache: Allocate from Hunk (freed on each map load by CM_LoadMap).
-	   R_InitCaches is re-entered on vid_restart — reuse the existing buffer
+	   R_InitCaches is re-entered on vid_restart - reuse the existing buffer
 	   (it survives because the hunk is only cleared on map change) instead of
 	   stranding a fresh 512KB allocation each restart. */
 	sc_base_buf = Mem_BufferFind(hunk_island, "sw_surface_cache");

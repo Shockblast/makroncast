@@ -85,7 +85,7 @@ void OS_Reboot(void)
 
 void OS_Error(const char *error_msg)
 {
-	/* Use write(1,...) — safe at any init stage, no malloc. */
+	/* Use write(1,...) - safe at any init stage, no malloc. */
 	write(1, "\n\n*** FATAL ENGINE ERROR ***\n", 29);
 	write(1, "Error: ", 7);
 	write(1, error_msg, strlen(error_msg));

@@ -344,7 +344,7 @@ extern cvar_t *cl_timedemo;
 extern cvar_t *cl_metrics_mem;
 extern cvar_t *cl_metrics_profiling;
 
-/* Dangling — referenced by client.h but not yet defined anywhere */
+/* Dangling - referenced by client.h but not yet defined anywhere */
 extern cvar_t *cl_blendalpha;
 
 /* Userinfo cvars (defined in cl_cvar.c) */

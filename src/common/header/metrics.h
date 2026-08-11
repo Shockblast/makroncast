@@ -85,7 +85,8 @@ extern cvar_t *cl_metrics_profiling;
  * by distributed bridges via Metrics_SetGauge. Mode filters by name prefix
  * in SCR_DrawMemOverlay:
  *   0=off, 1=Pool+islands (RAM_Pool_*,RAM_Zone_*,RAM_Sys_*,RAM_Hunk_*,RAM_Global_*),
- *   2=Tags (RAM_TAG_*), 3=KOS+ELF (DC only, RAM_KOS_*,RAM_ELF_*),
+ *   2=(reserved; per-tag granularity moved to ramcast's RAMView),
+ *   3=KOS+ELF (DC only, RAM_KOS_*,RAM_ELF_*),
  *   4=VRAM (VRAM_*), 5=SRAM (SRAM_*), 6=All.
  * Gauges are still published to storage even when this is 0; this only hides
  * the on-screen rendering. */

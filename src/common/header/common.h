@@ -712,6 +712,11 @@ void Qcommon_ExecConfigs(qboolean addEarlyCmds);
 const char* Qcommon_GetInitialGame(void);
 void Qcommon_Shutdown(void);
 
+/* RAMView debug companion (PC-only; no-ops elsewhere). */
+void RAMView_Init(void);
+void RAMView_Poll(void);
+void RAMView_Shutdown(void);
+
 #define NUMVERTEXNORMALS 162
 extern vec3_t bytedirs[NUMVERTEXNORMALS];
 

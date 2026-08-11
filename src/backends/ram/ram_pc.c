@@ -1,7 +1,7 @@
 #include <ramcast/ramcast.h>
 
 /*
- * RAM backend — PC implementation.
+ * RAM backend - PC implementation.
  * Thin wrappers that delegate every call to the ramcast library.
  * This file is compiled WITHOUT the -include common.h override
  * (see objs.mk) to avoid conflicts between hal_ram.h and ramcast.h.
@@ -381,6 +381,58 @@ void MEM_IslandLock(mem_island_t island)
 void MEM_IslandUnlock(mem_island_t island)
 {
 	Mem_IslandUnlock((ramcast_island_t)island);
+}
+
+/* ---- Named Region API ---- */
+
+mem_region_t MEM_RegionCreate(mem_island_t island, const char *name, void *base, size_t size, int tag)
+{
+	return (mem_region_t)Mem_RegionCreate((ramcast_island_t)island, name, base, size, tag);
+}
+
+void MEM_RegionDestroy(mem_region_t region)
+{
+	Mem_RegionDestroy((ramcast_region_t)region);
+}
+
+void MEM_RegionClear(mem_island_t island)
+{
+	Mem_RegionClear((ramcast_island_t)island);
+}
+
+mem_region_t MEM_RegionCommit(void *ptr, size_t bytes)
+{
+	return (mem_region_t)Mem_RegionCommit(ptr, bytes);
+}
+
+void MEM_RegionReset(mem_region_t region)
+{
+	Mem_RegionReset((ramcast_region_t)region);
+}
+
+size_t MEM_RegionUsed(mem_region_t region)
+{
+	return Mem_RegionUsed((ramcast_region_t)region);
+}
+
+size_t MEM_RegionSize(mem_region_t region)
+{
+	return Mem_RegionSize((ramcast_region_t)region);
+}
+
+const char *MEM_RegionName(mem_region_t region)
+{
+	return Mem_RegionName((ramcast_region_t)region);
+}
+
+mem_region_t MEM_RegionFirst(mem_island_t island)
+{
+	return (mem_region_t)Mem_RegionFirst((ramcast_island_t)island);
+}
+
+mem_region_t MEM_RegionNext(mem_region_t region)
+{
+	return (mem_region_t)Mem_RegionNext((ramcast_region_t)region);
 }
 
 

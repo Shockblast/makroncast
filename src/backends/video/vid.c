@@ -164,7 +164,7 @@ VID_CheckChanges(void)
 		cl.force_refdef = true;
 
 		/* vid_restart: Preserve hunk and mod_known[].
-		   The map did not change — collision data and BSP model data
+		   The map did not change - collision data and BSP model data
 		   in the hunk are still valid. Only the GL context was destroyed
 		   and recreated. CL_PrepRefresh will find all models cached in
 		   mod_known[] (in globals_island, which survives the restart)

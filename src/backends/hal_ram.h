@@ -30,6 +30,9 @@ typedef void *mem_island_t;
 /* ── Opaque buffer handle ── */
 typedef void *mem_buffer_t;
 
+/* ── Opaque named-region handle (sub-range inside an island) ── */
+typedef void *mem_region_t;
+
 /* ── Island type ── */
 typedef enum {
 	ISL_STATIC    = 0,
@@ -209,5 +212,29 @@ void MEM_DumpAllBuffers(void);
 /* Island Lock */
 void MEM_IslandLock(mem_island_t island);
 void MEM_IslandUnlock(mem_island_t island);
+
+/* ================================================================
+ *  NAMED REGION API (hierarchical sub-range tagging inside an island)
+ *  Zero-cost if unused. Fed to the RAMView mem-tree on PC/debug.
+ * ================================================================ */
+
+/* Create a named region over [base, base+size) inside `island`. */
+mem_region_t MEM_RegionCreate(mem_island_t island, const char *name,
+                              void *base, size_t size, int tag);
+void         MEM_RegionDestroy(mem_region_t region);
+void         MEM_RegionClear(mem_island_t island);
+
+/* Report `bytes` of the region's range as in use. Returns the region
+ * that contains `ptr`, or NULL. */
+mem_region_t MEM_RegionCommit(void *ptr, size_t bytes);
+void         MEM_RegionReset(mem_region_t region);      /* used = 0 */
+
+size_t       MEM_RegionUsed(mem_region_t region);
+size_t       MEM_RegionSize(mem_region_t region);
+const char  *MEM_RegionName(mem_region_t region);
+
+/* Navigation within an island */
+mem_region_t MEM_RegionFirst(mem_island_t island);
+mem_region_t MEM_RegionNext(mem_region_t region);
 
 #endif /* BRIDGE_RAM_H */

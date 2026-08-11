@@ -19,7 +19,7 @@
 #endif
 
 /*
- * RAM backend — shared island definitions and unified init.
+ * RAM backend - shared island definitions and unified init.
  * This file is compiled WITHOUT the -include common.h override
  * (see objs.mk) to avoid conflicts between hal_ram.h and ramcast.h.
  */

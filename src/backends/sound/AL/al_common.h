@@ -5,7 +5,7 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 
-/* No QAL abstraction needed — OpenAL linked directly on both platforms */
+/* No QAL abstraction needed - OpenAL linked directly on both platforms */
 
 /* Shared OpenAL State */
 extern ALuint al_music_source;

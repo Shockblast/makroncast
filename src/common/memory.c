@@ -155,3 +155,38 @@ void Mem_BufferFind_f(void)
 		Com_Printf("Buffer '%s' not found.\n", name);
 	}
 }
+
+static void DumpRegions(mem_island_t island, const char *label)
+{
+	mem_region_t r = Mem_RegionFirst(island);
+	if (!r) return;
+
+	Com_Printf("[%s regions]\n", label);
+	for (; r; r = Mem_RegionNext(r))
+	{
+		const char *name = Mem_RegionName(r);
+		Com_Printf(" - %-16s %s used / %s size\n",
+			name ? name : "(?)",
+			MEM_FormatSize(Mem_RegionUsed(r)),
+			MEM_FormatSize(Mem_RegionSize(r)));
+	}
+}
+
+void Mem_Regions_f(void)
+{
+	if (Cmd_Argc() > 1)
+	{
+		const char *name = Cmd_Argv(1);
+		if (!Q_stricmp(name, "static") || !Q_stricmp(name, "globals"))
+			DumpRegions(globals_island, "globals");
+		else if (!Q_stricmp(name, "hunk"))
+			DumpRegions(hunk_island, "hunk");
+		else
+			Com_Printf("Unknown island: %s (use: static, hunk, or no arg for all)\n", name);
+		return;
+	}
+
+	DumpRegions(globals_island, "globals");
+	if (hunk_island)
+		DumpRegions(hunk_island, "hunk");
+}

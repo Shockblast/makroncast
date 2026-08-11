@@ -264,7 +264,7 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	}
 	else
 	{
-		/* Raw RGB — use glTexImage2D */
+		/* Raw RGB - use glTexImage2D */
 		GLenum glfmt, gltype;
 		switch (fmt_byte) {
 		case 0:

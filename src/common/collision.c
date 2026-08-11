@@ -1787,6 +1787,12 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 */
 	Mem_ClearIsland(hunk_island);
 
+#ifdef PLATFORM_PC
+	/* Drop stale named regions from the previous map (they pointed into the
+	   old hunk). RAMView debug-only; no-op otherwise. */
+	Mem_RegionClear(hunk_island);
+#endif
+
 	length = FS_LoadFileHunk(name, (void **)&buf);
 
 	if (!buf)
@@ -1829,7 +1835,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], name);
 
 	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
-	   by the next map load's Mem_ClearIsland — do not FS_FreeFile it. */
+	   by the next map load's Mem_ClearIsland - do not FS_FreeFile it. */
 	CM_InitBoxHull();
 
 	{
@@ -1843,6 +1849,14 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	FloodAreaConnections();
 
 	strcpy(map_name, name);
+
+#ifdef PLATFORM_PC
+	/* Named region covering the parsed collision arrays on the hunk island
+	   (used = CM_GetHunkBytes). Feeds the RAMView mem-tree on PC. */
+	if (map_cmodels)
+		Mem_RegionCreate(hunk_island, "collision", (void *)map_cmodels,
+			CM_GetHunkBytes(), TAG_MAP);
+#endif
 
 	return &map_cmodels[0];
 }

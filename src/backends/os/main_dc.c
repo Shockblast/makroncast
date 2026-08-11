@@ -97,7 +97,7 @@ static void halt_execution(void) {
 	while(1) { thd_sleep(1000); }
 }
 
-/* Debug output via write(1,...) — avoids newlib stdout init (which calls
+/* Debug output via write(1,...) - avoids newlib stdout init (which calls
    malloc, crashing when dlmalloc's BSS was zeroed after arch_exec). */
 static void early_puts(const char *s) {
 	write(1, s, strlen(s));
@@ -105,7 +105,7 @@ static void early_puts(const char *s) {
 
 int main(int argc, char **argv)
 {
-	/* Select SCIF FIRST — before any output. The default dbgio handler
+	/* Select SCIF FIRST - before any output. The default dbgio handler
 	 * is the framebuffer (added by arch_auto_init), but the launcher
 	 * shut down the PVR via vid_shutdown(), so any write to the
 	 * framebuffer handler may crash or silently disappear. */

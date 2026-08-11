@@ -382,7 +382,7 @@ R_RebuildWorldLightmaps(model_t *mod)
 	if (!mod || mod->type != mod_brush)
 		return;
 
-	/* Fresh Mod_LoadFaces already (re)allocated the buffers — nothing to do. */
+	/* Fresh Mod_LoadFaces already (re)allocated the buffers - nothing to do. */
 	if (gl_lms.lightmap_buffer[0] || gl_lms.lightmap_buffer[1])
 		return;
 

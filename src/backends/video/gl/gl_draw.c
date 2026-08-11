@@ -87,8 +87,7 @@ void R_CheckAtlasCvar(void)
 {
 	if (r_ui_atlas && r_ui_atlas->modified)
 	{
-		Com_Printf("r_ui_atlas changed to %s — requires vid_restart to take effect.\n",
-			   r_ui_atlas->value ? "ON" : "OFF");
+		Com_Printf("r_ui_atlas changed to %s - requires vid_restart to take effect.\n", r_ui_atlas->value ? "ON" : "OFF");
 		r_ui_atlas->modified = false;
 	}
 }

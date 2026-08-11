@@ -21,7 +21,7 @@ cvar_t *showtrace;
 extern cvar_t *color_terminal;
 extern cvar_t *logfile_active;
 
-/* From cl_cvar.c (moved here — cl_ prefixed but engine-owned) */
+/* From cl_cvar.c (moved here - cl_ prefixed but engine-owned) */
 cvar_t *cl_maxfps;
 cvar_t *cl_async;
 cvar_t *cl_timedemo;

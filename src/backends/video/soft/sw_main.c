@@ -1624,7 +1624,7 @@ R_InitGraphics( int width, int height )
 		d_pzbuffer = NULL;
 	}
 
-	// surface cache in hunk — R_InitCaches always allocates (stranded on vid restart, acceptable)
+	// surface cache in hunk - R_InitCaches always allocates (stranded on vid restart, acceptable)
 
 	R_InitCaches();
 	

@@ -29,7 +29,7 @@ void Mod_Init(void)
 	   vid_restart. On re-init we must NOT wipe mod_known: the world model is
 	   still resident (its geometry + lightdata sit in the hunk), and clearing
 	   the registry forces Mod_ForName to re-parse the BSP into fresh hunk
-	   memory every vid_restart without freeing the old copy — the memory leak
+	   memory every vid_restart without freeing the old copy - the memory leak
 	   this subsystem is known for. */
 	if (mod_inited)
 		return;
@@ -61,7 +61,7 @@ void Mod_Free(model_t *mod)
 {
 	if (mod->extradata)
 		Hunk_Free(mod->extradata);
-	/* lightdata is in hunk — freed on map change via Mem_ClearIsland */
+	/* lightdata is in hunk - freed on map change via Mem_ClearIsland */
 	mod->raw_buffer = NULL;
 	mod->raw_buffer_len = 0;
 	Mem_Zero(mod, sizeof(*mod));
@@ -165,8 +165,16 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	mod->extradatasize = Hunk_End();
 
+#ifdef PLATFORM_PC
+	/* Named region for the world brush model's lightdata on the hunk island.
+	   RAMView debug-only; cleared on the next map's Mem_ClearIsland. */
+	if (mod->type == mod_brush && mod->lightdata && mod->lightdata_filelen > 0)
+		Mem_RegionCreate(hunk_island, "lightmap", mod->lightdata,
+			(size_t)mod->lightdata_filelen, TAG_MAP);
+#endif
+
 	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
-	   on the next map clear — do not FS_FreeFile it. */
+	   on the next map clear - do not FS_FreeFile it. */
 
 	return mod;
 }
@@ -376,7 +384,7 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 		/* Update samples pointer */
 		surf->samples = new_data + new_offset;
 
-		/* Don't change extents — the stride in R_BuildLightMap handles
+		/* Don't change extents - the stride in R_BuildLightMap handles
 		   nearest-neighbor expansion from ds_w/ds_h to smax/tmax. */
 
 		new_offset += ds_per_style * num_styles;

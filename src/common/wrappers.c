@@ -11,7 +11,7 @@
 #include "header/common.h"
 
 #ifdef PLATFORM_DC
-/* ramcast globals — set during Mem_Init, needed for cross-heap detection.
+/* ramcast globals - set during Mem_Init, needed for cross-heap detection.
  * ramcast_block_t is forward-declared as an opaque type: we only use it
  * as a pointer for address comparisons, never dereference it. The actual
  * struct definition lives in ramcast's private internal/types.h. */
@@ -59,7 +59,7 @@ void __wrap_free(void *ptr) {
 		__real_free(ptr);
 		return;
 	}
-	/* Island allocations use bump allocator — no per-block free. */
+	/* Island allocations use bump allocator - no per-block free. */
 	if (ptr_in_island(ptr)) {
 		return;
 	}

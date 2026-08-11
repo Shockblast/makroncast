@@ -109,7 +109,7 @@ typedef enum {
 #define	API_VERSION		8
 
 /*
- * Renderer Interface — Direct Function Declarations
+ * Renderer Interface - Direct Function Declarations
  *
  * These replace the old refexport_t vtable. Only one renderer (GL1 or Software)
  * is linked at a time, so there are no symbol conflicts.

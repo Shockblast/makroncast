@@ -5,7 +5,7 @@
  * the ground, inspired by Quake 3's cg_shadows == 1.
  *
  * Uses CM_BoxTrace (collision system, available in common.h) to find the
- * ground below each entity — same approach Q3 uses via trap_CM_BoxTrace.
+ * ground below each entity - same approach Q3 uses via trap_CM_BoxTrace.
  */
 
 #include "r_shared.h"

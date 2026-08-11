@@ -760,14 +760,14 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 #define CMD_PTR_SANITY(ptr, label, ctx) \
 	do { \
 		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xFFFF0000UL) { \
-			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s — skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
+			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s - skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
 			return; \
 		} \
 	} while(0)
 #define CMD_PTR_SANITY_RET(ptr, label, ctx, ret) \
 	do { \
 		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xFFFF0000UL) { \
-			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s — skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
+			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s - skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
 			return ret; \
 		} \
 	} while(0)

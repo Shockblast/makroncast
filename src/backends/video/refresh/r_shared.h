@@ -414,7 +414,7 @@ typedef struct model_s
 	int lightdata_filelen;      /* current size of lightdata */
 	int lightdata_orig_filelen; /* size before downsample (for stats) */
 	qboolean lightdata_downsampled; /* TRUE if Mod_DownsampleLightmaps was applied */
-	int lightdata_downsample_factor; /* 1, 2, 4 — stride divisor */
+	int lightdata_downsample_factor; /* 1, 2, 4 - stride divisor */
 
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];

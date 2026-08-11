@@ -79,8 +79,7 @@ void CL_BFGExplosionParticles(vec3_t org);
 void CL_BlueBlasterParticles(vec3_t org, vec3_t dir);
 
 void CL_ExplosionParticles(vec3_t org);
-void CL_Explosion_Particle(vec3_t org, float size,
-		qboolean large, qboolean rocket);
+void CL_Explosion_Particle(vec3_t org, float size, qboolean large, qboolean rocket);
 
 extern cvar_t *hand;
 
@@ -276,19 +275,7 @@ CL_RegisterTEntModels(void)
 	cl_mod_bfg_explo = R_RegisterModel("sprites/s_bfg2.sp2");
 	cl_mod_powerscreen = R_RegisterModel("models/items/armor/effect/tris.md2");
 
-	R_RegisterModel("models/objects/laser/tris.md2");
-	R_RegisterModel("models/objects/grenade2/tris.md2");
-	R_RegisterModel("models/weapons/v_machn/tris.md2");
-	R_RegisterModel("models/weapons/v_handgr/tris.md2");
-	R_RegisterModel("models/weapons/v_shotg2/tris.md2");
-	R_RegisterModel("models/objects/gibs/bone/tris.md2");
-	R_RegisterModel("models/objects/gibs/sm_meat/tris.md2");
-	R_RegisterModel("models/objects/gibs/bone2/tris.md2");
 
-	Draw_FindPic("w_machinegun");
-	Draw_FindPic("a_bullets");
-	Draw_FindPic("i_health");
-	Draw_FindPic("a_grenades");
 
 	cl_mod_explo4_big = R_RegisterModel("models/objects/r_explode2/tris.md2");
 	cl_mod_lightning = R_RegisterModel("models/proj/lightning/tris.md2");

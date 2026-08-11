@@ -23,7 +23,7 @@
 #include <stdint.h>
 
 /*
- * Forwarding macros — route all legacy Mem_* calls through the bridge.
+ * Forwarding macros - route all legacy Mem_* calls through the bridge.
  * Only the backend implementation files (ram/ram_*.c) link directly to ramcast.
  */
 #define Mem_GetTotalRAM             MEM_GetTotalRAM
@@ -100,6 +100,18 @@
 #define Mem_DumpAllBuffers          MEM_DumpAllBuffers
 #define Mem_IslandLock              MEM_IslandLock
 #define Mem_IslandUnlock            MEM_IslandUnlock
+
+/* Named Region API */
+#define Mem_RegionCreate            MEM_RegionCreate
+#define Mem_RegionDestroy           MEM_RegionDestroy
+#define Mem_RegionClear             MEM_RegionClear
+#define Mem_RegionCommit            MEM_RegionCommit
+#define Mem_RegionReset             MEM_RegionReset
+#define Mem_RegionUsed              MEM_RegionUsed
+#define Mem_RegionSize              MEM_RegionSize
+#define Mem_RegionName              MEM_RegionName
+#define Mem_RegionFirst             MEM_RegionFirst
+#define Mem_RegionNext              MEM_RegionNext
 
 /*
  * Memory Tags (Quake II Specific)
@@ -208,6 +220,7 @@ size_t Hunk_End_f(void);
 void Mem_Analyze_f(void);
 void Mem_Buffers_f(void);
 void Mem_BufferFind_f(void);
+void Mem_Regions_f(void);
 
 /*
  * Sizebuf Logic (Game Side)

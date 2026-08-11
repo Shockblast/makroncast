@@ -11,10 +11,15 @@
  *   RAM_Global_*         globals island (persistent globals + static buffers)
  *   RAM_Zone_*           the managed heap = Quake's classic "zone" allocator
  *   RAM_Hunk_*           hunk island (map data, models, collision, vis)
- *   RAM_TAG_<Tag>        per-tag breakdown of the zone (managed heap)
  *   SRAM_*               sound memory (AICA SRAM on DC; budget cvar on PC)
  *   RAM_KOS_*            (DC only) KOS-reported system RAM
  *   RAM_ELF_Overhead     (DC only) KOS RAM minus managed capacity
+ *
+ * NOTE: the finer per-tag (RAM_TAG_*) and hunk sub-breakdown gauges were
+ * removed - that granularity now lives natively in ramcast's RAMView
+ * (named regions/buffers + per-tag stats over the IPC tree). The mem_tags[]
+ * table below is retained ONLY so `mem_snapshot` / `mem_peaks` can report
+ * tag growth between maps.
  *
  * Every island reports the uniform triad Used / Cap / Free so the overlay
  * does not need to remember where each pool lives.
@@ -32,7 +37,7 @@
  * has a dedicated island. Where each tag's bytes actually live:
  *
  *   Hunk island (TAG_MAP):            everything from Hunk_Alloc /
- *                                     FS_LoadFileHunk — renderer model
+ *                                     FS_LoadFileHunk - renderer model
  *                                     extradata (raw BSP/MD2/SPR files +
  *                                     parsed lumps + lightmaps), parsed
  *                                     collision arrays (CM_GetHunkBytes),
@@ -40,7 +45,7 @@
  *                                     Reported by RAM_Hunk_* gauges.
  *   Hunk island (TAG_SURFACE_CACHE):  software surface cache buffer
  *                                     (sw_surf.c). NOT included in
- *                                     Mem_GetIslandUsed(TAG_MAP) — its tag
+ *                                     Mem_GetIslandUsed(TAG_MAP) - its tag
  *                                     differs from the island tag, so read
  *                                     it with Mem_GetUsedByTag().
  *   Globals island (TAG_GLOBALS):     persistent globals BSS + static
@@ -123,7 +128,7 @@ static void CheckIslandBudget(const char *name, size_t used, size_t budget, int 
 /* ── Single source of truth for zone tags ─────────────────────────────
  * Drives: (1) RAM_TAG_* gauge publication, (2) RAM_TAG_Other computation,
  * and (3) the per-tag rows of mem_snapshot. Adding a tag touches only this
- * table — nothing else needs to be kept in sync. */
+ * table - nothing else needs to be kept in sync. */
 typedef struct {
 	const char *gauge;    /* full gauge name: "RAM_TAG_<Label>" */
 	const char *label;    /* short label used by mem_snapshot */
@@ -185,7 +190,7 @@ void MEM_PublishMetrics(void) {
 
 	if (!cl_metrics_mem || !cl_metrics_mem->value) return;
 
-	/* Pools — uniform triad Used / Cap / Free per island */
+	/* Pools - uniform triad Used / Cap / Free per island */
 	Metrics_SetGauge("RAM_Pool_Total",    (double)Mem_GetTotalUsed());
 	Metrics_SetGauge("RAM_Global_Used",   (double)global_used);
 	Metrics_SetGauge("RAM_Global_Cap",    (double)global_cap);
@@ -197,45 +202,14 @@ void MEM_PublishMetrics(void) {
 	Metrics_SetGauge("RAM_Hunk_Cap",      (double)hunk_cap);
 	Metrics_SetGauge("RAM_Hunk_Free",     (double)ComputeFree(hunk_cap, hunk_used));
 
-	/* Global persistent buffers — single total, not itemized */
+	/* Global persistent buffers - single total, not itemized */
 	Metrics_SetGauge("RAM_Global_Buf",    (double)Mem_GetUsedByTag(TAG_MODEL));
 
-	/* Hunk detail — the critical breakdown. Explains why hunk usage exceeds
-	   just the model memory: collision + surface cache + raw buffers sit on
-	   the same island as the renderer model extradata. */
-	{
-		size_t bsp = 0, mdl = 0, spr = 0;
-		size_t col, scache, models;
-
-		Mod_GetModelMemory(&bsp, &mdl, &spr);
-		models = bsp + mdl + spr;
-		col    = CM_GetHunkBytes();
-		scache = Mem_GetUsedByTag(TAG_SURFACE_CACHE); /* separate tag */
-
-		Metrics_SetGauge("RAM_Hunk_BSP",      (double)bsp);
-		Metrics_SetGauge("RAM_Hunk_Mdl",      (double)(mdl + spr));
-		Metrics_SetGauge("RAM_Hunk_Lightmap", (double)(r_worldmodel ? r_worldmodel->lightdata_filelen : 0));
-		Metrics_SetGauge("RAM_Hunk_Colmap",   (double)col);
-		Metrics_SetGauge("RAM_Hunk_SCache",   (double)scache);
-		/* Everything else under TAG_MAP (raw buffers, vis, per-map scratch). */
-		Metrics_SetGauge("RAM_Hunk_Extra",
-			(double)(hunk_used > models + col ? hunk_used - (models + col) : 0));
-	}
-
-	/* Zone tags + Other — driven entirely by mem_tags[] */
-	{
-		size_t tagged = 0;
-		for (int i = 0; i < NUM_TAGS; i++) {
-			size_t u = MemTagUsed(i);
-			tagged += u;
-			Metrics_SetGauge(mem_tags[i].gauge, (double)u);
-		}
-		/* Other = zone minus all zone-resident tags (untagged blocks +
-		   allocator overhead). Island tags are NOT subtracted. */
-		double other = (double)zone_used - (double)tagged;
-		if (other < 0) other = 0;
-		Metrics_SetGauge("RAM_TAG_Other", other);
-	}
+	/* Zone tags + Other are NOT published as gauges anymore - that granular
+	   breakdown now lives natively in ramcast's RAMView mem-tree (named
+	   regions/buffers + per-tag stats). mem_tags[] below is only kept so
+	   `mem_snapshot` / `mem_peaks` can still report tag growth between maps.
+	 */
 
 	/* Sound SRAM: used comes from the AL buffer tracker; cap/free derive
 	   from the budget cvar (real 2 MB AICA SRAM on DC, synthetic on PC). */

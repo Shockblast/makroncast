@@ -62,6 +62,7 @@ void Metrics_CvarsInit(void) {
 	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
 	Cmd_AddCommand("mem_buffers",   Mem_Buffers_f);
 	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
+	Cmd_AddCommand("mem_regions",   Mem_Regions_f);
 
 	/* Delegate to each bridge that owns cvars.
 	 * No guard needed: the weak stub guarantees the symbol always exists. */
