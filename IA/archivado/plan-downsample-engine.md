@@ -27,13 +27,13 @@ RE_BeginRegistration("base1")
 
 ## Código
 
-### r_shared.h — nuevo campo en model_t
+### r_shared.h - nuevo campo en model_t
 
 ```c
 qboolean lightdata_downsampled;  /* TRUE si se aplicó downsample */
 ```
 
-### r_model.c — función nueva
+### r_model.c - función nueva
 
 ```c
 typedef struct {
@@ -158,7 +158,7 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 }
 ```
 
-### r_model.c — llamada en RE_BeginRegistration
+### r_model.c - llamada en RE_BeginRegistration
 
 ```c
 void RE_BeginRegistration(const char *model)

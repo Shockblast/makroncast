@@ -1,6 +1,6 @@
 # Plan: Integración del Buffer API de Ramcast en Makroncast
 
-> Actualizado: 2026-07-30 — tras revisar cambios recientes en ramcast y makroncast.
+> Actualizado: 2026-07-30 - tras revisar cambios recientes en ramcast y makroncast.
 
 ---
 
@@ -11,7 +11,7 @@
 | Cambio | Detalle |
 |---|---|
 | **Buffer API** | Nuevo: `Mem_BufferCreate/CreateDynamic`, accessors, `Mem_BufferLoad/Zero/Fill/Resize/Destroy`, navegación (`Find/First/Next/Count`), dump (`DumpBuffers/DumpAllBuffers`) |
-| **Island Lock** | `Mem_IslandLock/Unlock` — bloquea creación/destrucción de buffers en runtime |
+| **Island Lock** | `Mem_IslandLock/Unlock` - bloquea creación/destrucción de buffers en runtime |
 | **Internal Island** | Pool separado de 1MB para headers DYNAMIC y debug companion |
 | **SQ refactor** | `Mem_ZeroSQ/CopySQ/Set32` → platform dispatch (`platform_mem_*_sq`). Transparente. |
 | **`Mem_SetPrintFunc` removido** | `RAMCAST_LOG` ahora usa `RAMCAST_PRINTF` directo (printf/dbgio_printf). Ya no hay function pointer. |
@@ -43,7 +43,7 @@ Ramcast eliminó `Mem_SetPrintFunc`. Makroncast ya lo tiene como no-op, pero es 
 | `ram_dc.c:256-259` | Eliminar implementación no-op |
 | `sys_dc.c:135` | Eliminar llamada `MEM_SetPrintFunc((void(*)(...))Com_Printf)` |
 
-En DC, `RAMCAST_LOG` ahora va a `dbgio_printf()` (serial) automáticamente. No se pierde funcionalidad — los logs de ramcast en early init iban al serial igual.
+En DC, `RAMCAST_LOG` ahora va a `dbgio_printf()` (serial) automáticamente. No se pierde funcionalidad - los logs de ramcast en early init iban al serial igual.
 
 ### 0.2 Actualizar comentario de tiers en `ram_main.c`
 
@@ -69,7 +69,7 @@ Y en PC se pasa `heap_size=0` → el default es 12MB, no 128MB.
 
 Añadir declaraciones `MEM_Buffer*` + implementaciones 1:1 en el puente. Sin tocar código existente.
 
-### 1.1 `hal_ram.h` — nuevas declaraciones
+### 1.1 `hal_ram.h` - nuevas declaraciones
 
 Al final del archivo, nueva sección:
 
@@ -122,7 +122,7 @@ void MEM_IslandLock(mem_island_t island);
 void MEM_IslandUnlock(mem_island_t island);
 ```
 
-### 1.2 `ram_pc.c` + `ram_dc.c` — wrappers
+### 1.2 `ram_pc.c` + `ram_dc.c` - wrappers
 
 Implementar cada función como delegación directa, ej:
 
@@ -138,7 +138,7 @@ Los casts `mem_island_t` ↔ `ramcast_island_t` son necesarios porque `hal_ram.h
 
 ## Fase 2: Reemplazar allocs internos por buffers con nombre (riesgo: medio)
 
-### 2.1 `ram_main.c` — Island probes → buffers
+### 2.1 `ram_main.c` - Island probes → buffers
 
 Los probes actuales en `MEM_InitIslands()` (líneas 96-97, 114-115) son candidatos obvios:
 
@@ -156,7 +156,7 @@ MEM_BufferDestroy(stat_probe_buf);
 MEM_BufferDestroy(hunk_probe_buf);
 ```
 
-### 2.2 `globals_island` — 23 allocs candidatos
+### 2.2 `globals_island` - 23 allocs candidatos
 
 Ver inventario completo en `IA/inventario-buffers-makroncast.md` §1.1. Prioridad alta:
 
@@ -170,7 +170,7 @@ Ver inventario completo en `IA/inventario-buffers-makroncast.md` §1.1. Priorida
 | `s_rawsamples` | `"audio_mix"` | Audio crítico |
 | `known_sfx` | `"sfx_registry"` | Audio |
 
-### 2.3 `hunk_island` — buffers nombrados para el surface cache
+### 2.3 `hunk_island` - buffers nombrados para el surface cache
 
 La surface cache (`sw_surf.c:342`) asigna `sc_base` con `Mem_IslandAlloc(hunk_island, size + 64)`. Con buffer nombrado:
 
@@ -200,7 +200,7 @@ Los 4 críticos en stack (65KB, 32KB×2, 16KB) deben moverse a heap **ya**, incl
 
 ### 3.2 `sizebuf_t` inline en structs → sin cambio (por ahora)
 
-Los `sizebuf_t` embebidos en `server_t`, `client_t`, `netchan_t` (`message`, `datagram`, `multicast`) son arrays fijos inline. Migrarlos requeriría cambiar las structs — alto riesgo, bajo beneficio inmediato.
+Los `sizebuf_t` embebidos en `server_t`, `client_t`, `netchan_t` (`message`, `datagram`, `multicast`) son arrays fijos inline. Migrarlos requeriría cambiar las structs - alto riesgo, bajo beneficio inmediato.
 
 ### 3.3 `cmd_text` → buffer nombrado
 
@@ -251,7 +251,7 @@ Añadir en `memory.c`:
 
 | Fase | Descripción | Riesgo | Esfuerzo | Depende de |
 |---|---|---|---|---|
-| **0** | Limpiar `MEM_SetPrintFunc` + comentario tiers | Bajo | 30min | — |
+| **0** | Limpiar `MEM_SetPrintFunc` + comentario tiers | Bajo | 30min | - |
 | **1** | Wrappers `MEM_Buffer*` en puente | Bajo | 1h | Fase 0 |
 | **2** | Reemplazar allocs en islas por buffers | Medio | 2-3h | Fase 1 |
 | **3** | Stack arrays → `MEM_BufferCreateDynamic` | Alto | 2h | Fase 1 |

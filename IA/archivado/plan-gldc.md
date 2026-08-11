@@ -1,4 +1,4 @@
-# Plan GLdc — Análisis de Implementación y Mejoras
+# Plan GLdc - Análisis de Implementación y Mejoras
 
 Documento para consolidar el trabajo entre sesiones de IA.
 Basado en revisión cruzada de: Makroncast (`src/`), GLdc (`reference/GLdc/`), SDL2-DC (`reference/SDL2-DC/`).
@@ -35,7 +35,7 @@ Bridge_GFX_*  (src/backends/bridge_gfx.h → gfx_pvr_dc.c)
   ├──► GLdc (libGLdc.a)
   │      glKosInitEx, glKosSwapBuffers, glColorTableEXT, ...
   │      ▼
-  │     PVR (PowerVR) — hardware real
+  │     PVR (PowerVR) - hardware real
   │
   └──► SDL2-DC (kosaio fork)
          SDL_GL_CreateContext → DREAMCAST_GL_Initialize → glKosInitEx
@@ -117,7 +117,7 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 
 | ID | Problema | Archivo | Línea | Detalle |
 |----|----------|---------|-------|---------|
-| **P1** | `texture_twiddle` inconsistente | SDL2-DC vs `local.h:57-73` | — | SDL2-DC inicia GLdc con `texture_twiddle=GL_FALSE`. Makroncast luego llama `glEnable/glDisable(GL_TEXTURE_TWIDDLE_KOS)` por textura. Si GLdc se inicializó sin twiddle, los enables pueden no tener efecto. Las texturas cuadradas se almacenan no-twiddleadas → peor rendimiento cache PVR. |
+| **P1** | `texture_twiddle` inconsistente | SDL2-DC vs `local.h:57-73` | - | SDL2-DC inicia GLdc con `texture_twiddle=GL_FALSE`. Makroncast luego llama `glEnable/glDisable(GL_TEXTURE_TWIDDLE_KOS)` por textura. Si GLdc se inicializó sin twiddle, los enables pueden no tener efecto. Las texturas cuadradas se almacenan no-twiddleadas → peor rendimiento cache PVR. |
 | **P2** | `glKosInit()` residual en MakeCurrent | SDL2-DC `SDL_dreamcastopengl.c:262` | 173 | `DREAMCAST_GL_MakeCurrent` llama `glKosInit()` (defaults: twiddle=GL_TRUE, autosort=GL_TRUE). Es no-op por el `_initialized` guard, pero el código es engañoso y sugiere que la config se puede pisar. |
 | **P3** | `SDL_GL_MakeCurrent` redundante | `vid_sdl_dc.c:65-71` | 65-71 | `SDL_GL_CreateContext` ya deja el contexto current. La llamada extra solo dispara P2. |
 | **P4** | Double `glKosShutdown` | `gfx_pvr_dc.c:86` + SDL2 | 86 | `Bridge_GFX_Shutdown` llama `glKosShutdown()` y SDL2 también lo llama en `SDL_GL_DeleteContext`. Produce duplicado en logs. |
@@ -132,14 +132,14 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 | **P8** | Mipmaps deshabilitados en DC | `gl1_image.c:1020-1022, 980-982` | 1020 | Forzado a `false` para `PLATFORM_DC`. Posible mejora de calidad. |
 | **P9** | Stencil shadows rotos | `qgl.h:42-43` | 42-43 | `glClearStencil`, `glStencilMask` son no-ops. `glStencilFunc`, `glStencilOp` también. |
 | **P10** | `.dt` (stride) loader no implementado | `stb.c:588` | 588 | Stub: `image = NULL; /* .dt loading not yet implemented */`. No se pueden cargar texturas NPOT stride nativas. |
-| **P11** | Falta `gl1_bridge_backend.c` | — | — | Documentado en `IA/makroncast.md` pero nunca creado. La lógica de bridge está dispersa en `gl1_main.c`. |
+| **P11** | Falta `gl1_bridge_backend.c` | - | - | Documentado en `IA/makroncast.md` pero nunca creado. La lógica de bridge está dispersa en `gl1_main.c`. |
 
 ### 🟢 MENORES (cosmética / limpieza)
 
 | ID | Problema | Archivo | Línea | Detalle |
 |----|----------|---------|-------|---------|
 | **P12** | Prints de debug temporales activos | `frame.c`, `r_image.c`, `gl1_image.c` | varios | Prints granulares para debug del crash R_Bind. Decidir cuáles dejar. |
-| **P13** | Falta regenerar `pics/16to8.dat` | — | — | Necesario para builds con paletted textures. |
+| **P13** | Falta regenerar `pics/16to8.dat` | - | - | Necesario para builds con paletted textures. |
 | **P14** | Los stubs de `qgl.h` no están documentados | `qgl.h:34-43` | 34-43 | `glPolygonMode`, `glAlphaFunc`, `glPixelStorei`, `glPointSize`, `glHint`, `glPointParameterf/v`, `glClearStencil`, `glStencilMask` son no-ops sin advertencia. |
 
 ---
@@ -200,7 +200,7 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 
 ### 5.2 🔴 Cambios de Inicialización (Prioridad Alta)
 
-#### **A — Eliminar `SDL_GL_MakeCurrent` redundante**
+#### **A - Eliminar `SDL_GL_MakeCurrent` redundante**
 - **Archivo**: `src/backends/video/vid_sdl_dc.c`
 - **Líneas**: 65-71
 - **Acción**: Eliminar el bloque:
@@ -214,7 +214,7 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 - **Razón**: `SDL_GL_CreateContext` ya deja el contexto current. La llamada extra dispara el bug del kosaio fork (`glKosInit()` sin config).
 - **Riesgo**: Bajo.
 
-#### **B — Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`**
+#### **B - Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`**
 - **Archivo**: `src/backends/video/vid_sdl_dc.c`
 - **Acción**: Añadir tras `SDL_GL_CreateContext`:
   ```c
@@ -231,12 +231,12 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 - **Razón**: Defensa en profundidad. La config de SDL2-DC podría ser distinta.
 - **Riesgo**: Medio. `glKosInitEx` tiene guard `_initialized`, es reentrante seguro.
 
-#### **C — Corregir comentario engañoso en `gfx_pvr_dc.c`**
+#### **C - Corregir comentario engañoso en `gfx_pvr_dc.c`**
 - **Archivo**: `src/backends/video/gfx_pvr_dc.c`
 - **Línea**: 75-77
 - **Cambio**: `GL_RGBA8` → `GL_RGBA4`
 
-#### **D — Eliminar `glKosShutdown` duplicado**
+#### **D - Eliminar `glKosShutdown` duplicado**
 - **Archivo**: `src/backends/video/gfx_pvr_dc.c`
 - **Línea**: 86
 - **Acción**: Comentar `glKosShutdown()`. Dejar que SDL2 lo maneje en `SDL_GL_DeleteContext`.
@@ -244,41 +244,41 @@ R_Init()... R_InitRendererImages()... R_Bind()...            │
 
 ### 5.3 🟡 Mejoras de Renderizado (Prioridad Media)
 
-#### **E — Investigar `texture_twiddle`**
+#### **E - Investigar `texture_twiddle`**
 - **Archivo**: `src/client/refresh/gl1/header/local.h:57-73`
 - **Acción**: Verificar que `Safe_glTexImage2D` funciona correctamente cuando GLdc se inicia con `texture_twiddle=GL_FALSE` (control manual por textura). Si no funciona, cambiar a `texture_twiddle=GL_TRUE` en el Cambio B.
 - **Prueba**: Buildear DC debug y verificar que texturas se ven correctamente.
 
-#### **F — Evaluar `internal_palette_format = GL_RGBA8`**
+#### **F - Evaluar `internal_palette_format = GL_RGBA8`**
 - **Archivo**: SDL2-DC (`config.internal_palette_format`)
 - **Acción**: Probar con `GL_RGBA8` para mejor calidad de color en paletas.
 - **Trade-off**: Más lento pero para Quake 2 puede ser aceptable.
 
-#### **G — Habilitar mipmaps condicionalmente**
+#### **G - Habilitar mipmaps condicionalmente**
 - **Archivo**: `src/client/refresh/gl1/gl1_image.c:1020-1022`
 - **Acción**: Investigar si GLdc soporta mipmaps con texturas no-comprimidas. Si sí, habilitar para texturas que no sean VQ.
 - **Riesgo**: GLdc tiene bugs con mipmaps en VQ comprimido (FIXME en `texture.c`).
 
-#### **H — Implementar `.dt` stride loader**
+#### **H - Implementar `.dt` stride loader**
 - **Archivo**: `src/backends/video/files/stb.c:588`
 - **Acción**: Implementar loader para texturas NPOT stride (formato `.dt`) usando `GL_KOS_texture_non_power_of_two`.
 - **Beneficio**: Evita el UV trick y overhead de texture matrix.
 
 ### 5.4 🟢 Limpieza y Documentación (Prioridad Baja)
 
-#### **I — Limpiar prints de debug**
+#### **I - Limpiar prints de debug**
 - **Archivos**: `src/common/frame.c`, `src/client/refresh/r_image.c`, `src/client/refresh/gl1/gl1_image.c`
 - **Acción**: Evaluar cuáles dejar (diagnóstico futuro) y cuáles quitar.
 
-#### **J — Regenerar `pics/16to8.dat`**
+#### **J - Regenerar `pics/16to8.dat`**
 - **Acción**: Usar herramienta q2 para regenerar desde `pics/16to8.pcx`. Añadir a `stuff/dreamcast/dev_assets.txt`.
 
-#### **K — Documentar stubs de `qgl.h`**
+#### **K - Documentar stubs de `qgl.h`**
 - **Acción**: Añadir comentario en `qgl.h` explicando qué funcionalidad se pierde con cada stub.
 
-#### **L — Considerar crear `gl1_bridge_backend.c`**
+#### **L - Considerar crear `gl1_bridge_backend.c`**
 - **Acción**: Si se quiere la arquitectura documentada, extraer la lógica de bridge de `gl1_main.c` a un archivo dedicado.
-- **Prioridad**: Muy baja — la separación actual funciona.
+- **Prioridad**: Muy baja - la separación actual funciona.
 
 ---
 

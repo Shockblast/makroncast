@@ -1,11 +1,11 @@
-# Plan: SH4ZAM — Abstraer XMTRX y asegurar macros
+# Plan: SH4ZAM - Abstraer XMTRX y asegurar macros
 
 ## Alcance
 
 SH4ZAM se usa en dos niveles: macros vectoriales (ya abstraídas via `shared.h`)
 y llamadas XMTRX directas (con `#ifdef PLATFORM_DC` esparcidos).
 
-Este plan **no toca** las macros (`DotProduct`, `VectorSubtract`, etc.) — ya
+Este plan **no toca** las macros (`DotProduct`, `VectorSubtract`, etc.) - ya
 están correctamente abstraídas via `#ifndef` entre `shared.h` y `arch_sh4.h`.
 Solo se aborda XMTRX y los `#ifndef` faltantes.
 
@@ -35,7 +35,7 @@ Alinea con el patrón de `DotProduct`/`VectorSubtract` en `shared.h`.
 
 ## Fase 2: Bridge para XMTRX
 
-### 2.1 `bridge_cpu.h` — Declarar funciones
+### 2.1 `bridge_cpu.h` - Declarar funciones
 
 ```c
 void Bridge_CPU_ConcatTransforms(const float in1[3][4],
@@ -46,7 +46,7 @@ void Bridge_CPU_LoadAliasTransform(const float aliastransform[3][4]);
 void Bridge_CPU_TransformAliasVertex(const float vert[3], float out[3]);
 ```
 
-### 2.2 `cpu_main.c` — Implementación PC
+### 2.2 `cpu_main.c` - Implementación PC
 
 ```c
 void Bridge_CPU_ConcatTransforms(const float in1[3][4],
@@ -75,7 +75,7 @@ void Bridge_CPU_ConcatTransforms(const float in1[3][4],
 }
 ```
 
-### 2.3 `cpu_dc.c` — Dependencia SH4ZAM explícita
+### 2.3 `cpu_dc.c` - Dependencia SH4ZAM explícita
 
 ```c
 void Bridge_CPU_ConcatTransforms(...) {
@@ -92,10 +92,10 @@ void Bridge_CPU_TransformAliasVertex(...) {
 ```
 
 Nota: `cpu_dc.c` ya incluye `../bridge_cpu.h`. No necesita incluir sh4zam
-directamente — `arch_sh4.h` (incluido vía `common.h`) ya provee los tipos
+directamente - `arch_sh4.h` (incluido vía `common.h`) ya provee los tipos
 y funciones de SH4ZAM a toda la unidad de compilación.
 
-### 2.4 `shared.c` — Simplificar
+### 2.4 `shared.c` - Simplificar
 
 Reemplazar:
 
@@ -116,7 +116,7 @@ Bridge_CPU_ConcatTransforms(in1, in2, out);
 Eliminar el Tier 3 override (`#define R_ConcatTransforms ...`). El archivo
 vuelve a ser un include directo de yquake2 sin overrides.
 
-### 2.5 `sw_alias.c` — Simplificar
+### 2.5 `sw_alias.c` - Simplificar
 
 Reemplazar:
 
@@ -168,5 +168,5 @@ Engine code → DotProduct(x,y)
 
 No necesitan bridge porque el `#ifndef` en `shared.h` ya permite que cada
 plataforma defina su versión. La única razón para bridgearlas sería si
-quisieramos que PC también usara `shz_vec3_dot` (no queremos — el SW fallback
+quisieramos que PC también usara `shz_vec3_dot` (no queremos - el SW fallback
 tiene edge cases problemáticos). Se mantienen como están.

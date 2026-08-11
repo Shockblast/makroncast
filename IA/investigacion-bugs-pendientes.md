@@ -10,9 +10,9 @@
 |-----|--------|--------|
 | 1 | Blob shadows z-fight entre sí | Abierto (fix propuesto) |
 | 2 | Blob shadow transparencia delante del agua | Abierto (fix propuesto) |
-| 3 | Blob shadows no escalan por tamaño de entidad | Dudoso — ambos renderers aplican `scale` |
+| 3 | Blob shadows no escalan por tamaño de entidad | Dudoso - ambos renderers aplican `scale` |
 | 4 | `G_Spawn: no free edicts` | **PRIORIDAD ALTA** |
-| 5 | Crash al cargar `space` (gdblog1) | **= bug 8** — probablemente resuelto por fixes previos, endurecer guard |
+| 5 | Crash al cargar `space` (gdblog1) | **= bug 8** - probablemente resuelto por fixes previos, endurecer guard |
 | 6 | Downloads `.tga` (busca tga, hay pcx/dds/pvr) | Resuelto (`fs_api.c` fallback `.tga→.dds`) |
 | 7 | Ruta de textura con caracteres al azar | Resuelto (`cl_download.c:488` `map_surfaces` ** vs lista-corrupta) |
 | 8 | Crash al cargar `space` (gdblog2) | **= 5** (mismos logs) |
@@ -20,7 +20,7 @@
 
 ---
 
-## Bugs 5 y 8 — crash al cargar `maps/space` (SON EL MISMO BUG)
+## Bugs 5 y 8 - crash al cargar `maps/space` (SON EL MISMO BUG)
 
 `gdblog1.txt` y `gdblog2.txt` son byte a byte el mismo crash:
 
@@ -77,7 +77,7 @@ Ese guard (`|| !loadmodel->lightdata`) es exactamente lo que evita `NULL + light
 
 ---
 
-## Bug 1 — z-fighting entre blob shadows
+## Bug 1 - z-fighting entre blob shadows
 
 - La sombra se dibuja con `R_DrawAliasModel` (blob `tris.md2` disco ~20u).
 - En GL el buffer del alias translúcido (`gl_buffer.c:183-187`) hace blend pero **NO**
@@ -91,7 +91,7 @@ El dark soft ya tiene `ent.origin[2] += 0.5`.
 
 ---
 
-## Bug 2 — la sombra delante del agua
+## Bug 2 - la sombra delante del agua
 
 **Orden en GL `R_RenderView` (`gl_main.c:1122-1142`):**
 ```
@@ -120,7 +120,7 @@ Eso arregla a la vez bug 1 (z-fight) y bug 2 (agua).
 
 ---
 
-## Bug 3 — la sombra no escala por tamaño de la entidad (dudoso)
+## Bug 3 - la sombra no escala por tamaño de la entidad (dudoso)
 
 De facto ambos renderers **sí aplican** `ent.scale`:
 
@@ -138,16 +138,16 @@ Pendiente de verificación empírica (entidades de tamaños distintos, e.g. tank
 
 ---
 
-## Bug 4 — "G_Spawn: no free edicts" (PRIORIDAD ALTA)
+## Bug 4 - "G_Spawn: no free edicts" (PRIORIDAD ALTA)
 
 ### Ciclo de vida de edicts entre mapas (NO es fuga de mapa a mapa)
 
 - `savegame.c:310-337` `InitAllocations` → `g_edicts = GAME_TagMalloc(num_e*sizeof(edict_t), TAG_GAME)`,
   `game.maxentities = num_e`, `num_edicts`.
-- `savegame.c:374`: `maxentities = Cvar_Get("maxentities", "1024", CVAR_LATCH)` — **default 1024
+- `savegame.c:374`: `maxentities = Cvar_Get("maxentities", "1024", CVAR_LATCH)` - **default 1024
   en ambas plataformas**; pero `MAX_EDICTS` = 1024 (PC) y **768 (DC, `limits_dc.h:10`)**.
 - Cada carga de mapa `SpawnEntities()` (`g_spawn.c:349-484`):
-  - `g_spawn.c:385` `Mem_Zero(g_edicts, ...)` — **borra TODO el array**.
+  - `g_spawn.c:385` `Mem_Zero(g_edicts, ...)` - **borra TODO el array**.
   - `g_spawn.c:386` `G_ResetFreeLists()`, `g_spawn.c:387` `num_edicts = maxclients+1`.
 
 ⇒ **No existe acumulación de slots entre mapas.** El problema es **dentro de un mapa**.
@@ -174,7 +174,7 @@ spawn (granadas/rockets/BFG, débris, drops) `num_edicts` trepó al tope y se ll
 
 ---
 
-## Bug 9 — memory leak con `vid_restart` (PRIORIDAD ALTA)
+## Bug 9 - memory leak con `vid_restart` (PRIORIDAD ALTA)
 
 ### Flujo
 
@@ -215,7 +215,7 @@ Lo sí se libera: `R_ShutdownImages()` (`r_image.c:52-64`) libera el array `r_im
 
 ## Referencias de código
 
-- `src/backends/video/refresh/r_shadows.c` — dispatcher de sombras.
+- `src/backends/video/refresh/r_shadows.c` - dispatcher de sombras.
 - `src/backends/video/gl/gl_main.c:915-957` (`R_DrawBlobShadowQuad`), `gl_main.c:1112-1142` (orden de dibujo).
 - `src/backends/video/soft/sw_main.c:355-393`, `sw_main.c:1512-153` (orden).
 - `src/backends/video/gl/gl_buffer.c:183-187`, `gl_mesh.c:726-730`.

@@ -1,4 +1,4 @@
-# Plan BSPLite v2 — External Lightmaps
+# Plan BSPLite v2 - External Lightmaps
 
 ## Estrategia
 
@@ -8,11 +8,11 @@ Separar el `LUMP_LIGHTING` del BSP en un archivo externo `.light`. El `.bsplite`
 
 ## Formato de archivos
 
-### `.bsplite` — BSP sin luz
+### `.bsplite` - BSP sin luz
 
 Es un `.bsp` IBSP v38 estándar con `lumps[LUMP_LIGHTING].filelen = 0`. El resto de los lumps intactos (incluyendo `LUMP_FACES` con los `lightofs` originales).
 
-### `.light` — datos de luz
+### `.light` - datos de luz
 
 **Copia exacta del `LUMP_LIGHTING`.** Sin cabecera, sin metadatos. Es el mismo raw RGB24 secuencial que el engine espera:
 
@@ -47,7 +47,7 @@ Es un `.bsp` IBSP v38 estándar con `lumps[LUMP_LIGHTING].filelen = 0`. El resto
 
 ---
 
-## Engine — Carga
+## Engine - Carga
 
 ### Orden de carga
 

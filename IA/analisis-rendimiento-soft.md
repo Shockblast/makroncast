@@ -7,10 +7,10 @@ identificando funciones críticas por frecuencia de llamada, costo por llamada,
 y cuello de botella arquitectural en SH-4.
 
 Convenciones:
-- **Tier 1**: Per-Pixel — loops más internos, millones de llamadas/frame
-- **Tier 2**: Per-Scanline — miles de llamadas/frame
-- **Tier 3**: Per-Vertex / Per-Surface — cientos-miles de llamadas/frame
-- **Tier 4**: Cache / Memoria — bottleneck de ancho de banda
+- **Tier 1**: Per-Pixel - loops más internos, millones de llamadas/frame
+- **Tier 2**: Per-Scanline - miles de llamadas/frame
+- **Tier 3**: Per-Vertex / Per-Surface - cientos-miles de llamadas/frame
+- **Tier 4**: Cache / Memoria - bottleneck de ancho de banda
 
 Ver también: [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) para
 funciones compartidas (math, collision, aceleración SH4).
@@ -22,7 +22,7 @@ funciones compartidas (math, collision, aceleración SH4).
 Estos son los loops más internos del renderer. Cada píxel en pantalla pasa por
 al menos uno de ellos.
 
-### 1.1 `R_ApplyLight()` — `sw_image.c:454`
+### 1.1 `R_ApplyLight()` - `sw_image.c:454`
 
 | Campo | Detalle |
 |-------|---------|
@@ -42,7 +42,7 @@ aquí. Se puede reemplazar con una lookup table 8→8bit indexada por
 
 ---
 
-### 1.2 `D_DrawSpan()` — `sw_scan.c:507`
+### 1.2 `D_DrawSpan()` - `sw_scan.c:507`
 
 | Campo | Detalle |
 |-------|---------|
@@ -58,7 +58,7 @@ framebuffer write es a VRAM lenta.
 
 ---
 
-### 1.3 `R_PolysetDrawSpans8_Opaque()` / `_33` / `_66` — `sw_polyset.c:431-688`
+### 1.3 `R_PolysetDrawSpans8_Opaque()` / `_33` / `_66` - `sw_polyset.c:431-688`
 
 | Campo | Detalle |
 |-------|---------|
@@ -73,7 +73,7 @@ Además hace `memcpy` de datos de light por span.
 
 ---
 
-### 1.4 `D_DrawZSpans()` — `sw_scan.c:745`
+### 1.4 `D_DrawZSpans()` - `sw_scan.c:745`
 
 | Campo | Detalle |
 |-------|---------|
@@ -88,7 +88,7 @@ Puramente escalar, pero escribe a memoria para cada píxel.
 
 ---
 
-### 1.5 `R_DrawSpanletOpaque()` / `_33` / `_66` — `sw_poly.c:58-338`
+### 1.5 `R_DrawSpanletOpaque()` / `_33` / `_66` - `sw_poly.c:58-338`
 
 | Campo | Detalle |
 |-------|---------|
@@ -103,7 +103,7 @@ además del path normal.
 
 ---
 
-### 1.6 `R_DrawSurfaceBlock_Light()` — `sw_surf.c:58`
+### 1.6 `R_DrawSurfaceBlock_Light()` - `sw_surf.c:58`
 
 | Campo | Detalle |
 |-------|---------|
@@ -120,7 +120,7 @@ La tabla `vid_colormap` es de 64KB, puede causar cache misses.
 
 ## Tier 2: Per-Scanline (miles de llamadas/frame)
 
-### 2.1 `R_GenerateSpans()` / `R_GenerateSpansBackward()` — `sw_edge.c:528`
+### 2.1 `R_GenerateSpans()` / `R_GenerateSpansBackward()` - `sw_edge.c:528`
 
 | Campo | Detalle |
 |-------|---------|
@@ -135,7 +135,7 @@ superficie activa. El acceso a linked list es cache-hostil en SH-4
 
 ---
 
-### 2.2 `R_LeadingEdge()` — `sw_edge.c:456`
+### 2.2 `R_LeadingEdge()` - `sw_edge.c:456`
 
 | Campo | Detalle |
 |-------|---------|
@@ -145,12 +145,12 @@ superficie activa. El acceso a linked list es cache-hostil en SH-4
 | **Archivo** | `yquake2/src/client/refresh/soft/sw_edge.c` |
 
 **Por qué es cara**: Por edge entrante computa 1/z y ordena superficies.
-Cálculo: `d_ziorigin + fv*d_zistepv + fu*d_zistepu` — 3 FMULs + 2 FADDs.
+Cálculo: `d_ziorigin + fv*d_zistepv + fu*d_zistepu` - 3 FMULs + 2 FADDs.
 El sorting es O(n²) con n = superficies activas (~5-20).
 
 ---
 
-### 2.3 `R_TrailingEdge()` — `sw_edge.c:330`
+### 2.3 `R_TrailingEdge()` - `sw_edge.c:330`
 
 | Campo | Detalle |
 |-------|---------|
@@ -163,7 +163,7 @@ Menos pesada que LeadingEdge pero misma frecuencia.
 
 ---
 
-### 2.4 `R_StepActiveU()` — `sw_edge.c:161`
+### 2.4 `R_StepActiveU()` - `sw_edge.c:161`
 
 | Campo | Detalle |
 |-------|---------|
@@ -176,7 +176,7 @@ El re-sort por `u` inserta edges desordenados de vuelta.
 
 ---
 
-### 2.5 `R_InsertNewEdges()` — `sw_edge.c:118`
+### 2.5 `R_InsertNewEdges()` - `sw_edge.c:118`
 
 | Campo | Detalle |
 |-------|---------|
@@ -189,7 +189,7 @@ El acceso a memoria es aleatorio siguiendo punteros.
 
 ---
 
-### 2.6 `R_PolysetScanLeftEdge_C()` — `sw_polyset.c:196`
+### 2.6 `R_PolysetScanLeftEdge_C()` - `sw_polyset.c:196`
 
 | Campo | Detalle |
 |-------|---------|
@@ -204,7 +204,7 @@ push a memoria (struct de 4+ campos por span).
 
 ---
 
-### 2.7 `D_CalcGradients()` — `sw_edge.c:781`
+### 2.7 `D_CalcGradients()` - `sw_edge.c:781`
 
 | Campo | Detalle |
 |-------|---------|
@@ -217,7 +217,7 @@ Usa `TransformVector` (ya acelerado vía bridge) pero sigue siendo FPU-heavy.
 
 ---
 
-### 2.8 `D_SolidSurf()` — `sw_edge.c:938`
+### 2.8 `D_SolidSurf()` - `sw_edge.c:938`
 
 | Campo | Detalle |
 |-------|---------|
@@ -233,7 +233,7 @@ dispara (Tier 1 + 2).
 
 ## Tier 3: Per-Vertex / Per-Surface (cientos-miles de llamadas/frame)
 
-### 3.1 `R_AliasTransformFinalVerts()` — `sw_alias.c:415`
+### 3.1 `R_AliasTransformFinalVerts()` - `sw_alias.c:415`
 
 | Campo | Detalle |
 |-------|---------|
@@ -247,7 +247,7 @@ Por vértice: interpola entre dos frames (lerp), transforma por view matrix
 
 ---
 
-### 3.2 `R_EmitEdge()` — `sw_rast.c:210`
+### 3.2 `R_EmitEdge()` - `sw_rast.c:210`
 
 | Campo | Detalle |
 |-------|---------|
@@ -261,7 +261,7 @@ Por vértice: interpola entre dos frames (lerp), transforma por view matrix
 
 ---
 
-### 3.3 `R_ClipEdge()` — `sw_rast.c:392`
+### 3.3 `R_ClipEdge()` - `sw_rast.c:392`
 
 | Campo | Detalle |
 |-------|---------|
@@ -274,7 +274,7 @@ La división `d0/(d0-d1)` es el cuello de botella principal.
 
 ---
 
-### 3.4 `R_RenderFace()` / `R_RenderBmodelFace()` — `sw_rast.c:524-750`
+### 3.4 `R_RenderFace()` / `R_RenderBmodelFace()` - `sw_rast.c:524-750`
 
 | Campo | Detalle |
 |-------|---------|
@@ -287,7 +287,7 @@ Llama a `R_ClipEdge` y `R_EmitEdge` por cada edge de la superficie.
 
 ---
 
-### 3.5 `R_RecursiveWorldNode()` — `sw_bsp.c:436`
+### 3.5 `R_RecursiveWorldNode()` - `sw_bsp.c:436`
 
 | Campo | Detalle |
 |-------|---------|
@@ -300,7 +300,7 @@ visibles. `R_CullBox` + `BoxOnPlaneSide` por nodo.
 
 ---
 
-### 3.6 `R_RecursiveClipBPoly()` — `sw_bsp.c:148`
+### 3.6 `R_RecursiveClipBPoly()` - `sw_bsp.c:148`
 
 | Campo | Detalle |
 |-------|---------|
@@ -313,7 +313,7 @@ planos BSP. Similar a `R_ClipEdge` pero para polígonos completos.
 
 ---
 
-### 3.7 `R_Alias_clip_z()` / `R_Alias_clip_scale()` — `sw_aclip.c:34-56`
+### 3.7 `R_Alias_clip_z()` / `R_Alias_clip_scale()` - `sw_aclip.c:34-56`
 
 | Campo | Detalle |
 |-------|---------|
@@ -325,7 +325,7 @@ planos BSP. Similar a `R_ClipEdge` pero para polígonos completos.
 
 ---
 
-### 3.8 `R_DrawParticle()` — `sw_part.c:43`
+### 3.8 `R_DrawParticle()` - `sw_part.c:43`
 
 | Campo | Detalle |
 |-------|---------|
@@ -341,7 +341,7 @@ Con cientos de partículas visibles, es significativo.
 
 ## Tier 4: Cache / Memoria (ancho de banda, misses)
 
-### 4.1 Surface Cache — `sw_surf.c`
+### 4.1 Surface Cache - `sw_surf.c`
 
 | Función | Costo |
 |---------|-------|
@@ -355,7 +355,7 @@ sin reemplazo LRU sofisticado.
 
 ---
 
-### 4.2 Lightmap Build — `sw_light.c`
+### 4.2 Lightmap Build - `sw_light.c`
 
 | Función | Costo |
 |---------|-------|
@@ -443,11 +443,11 @@ el renderer completo.
 
 ## Documentos Relacionados
 
-- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) — Core engine compartido (math, collision, SH4 acceleration)
-- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) — GL1 code compartido PC+DC
-- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) — GLdc / PVR Dreamcast
-- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) — Optimización PC
-- [`plan-euler-optimization.md`](plan-euler-optimization.md) — Optimización de rotaciones Euler vía XMTRX
+- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) - Core engine compartido (math, collision, SH4 acceleration)
+- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) - GL1 code compartido PC+DC
+- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) - GLdc / PVR Dreamcast
+- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) - Optimización PC
+- [`plan-euler-optimization.md`](plan-euler-optimization.md) - Optimización de rotaciones Euler vía XMTRX
 
 ---
 

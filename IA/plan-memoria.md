@@ -2,7 +2,7 @@
 
 ## Estado Actual
 
-Crash en 32-bit durante shutdown, en `Cmd_RemoveCommand("soundlist")` dentro de `S_Shutdown`, despues de `AL_Shutdown` completar exitosamente. El `strcmp(cmd_name, cmd->name)` truena porque la lista enlazada `cmd_functions` esta corrupta — mismo patron que el crash original en `Cvar_FindVar`.
+Crash en 32-bit durante shutdown, en `Cmd_RemoveCommand("soundlist")` dentro de `S_Shutdown`, despues de `AL_Shutdown` completar exitosamente. El `strcmp(cmd_name, cmd->name)` truena porque la lista enlazada `cmd_functions` esta corrupta - mismo patron que el crash original en `Cvar_FindVar`.
 
 Ambas listas (`cvar_vars` y `cmd_functions`) usan `Z_TagMalloc`/`Z_Malloc` → `Mem_AllocTagged` → **managed heap de ramcast**. La corrupcion afecta a las dos, lo que apunta a un bug en el allocador de ramcast en 32-bit.
 
@@ -18,7 +18,7 @@ Ambas listas (`cvar_vars` y `cmd_functions`) usan `Z_TagMalloc`/`Z_Malloc` → `
 
 ## Plan de Accion
 
-### Fase A — Build del Debug Companion de Ramcast
+### Fase A - Build del Debug Companion de Ramcast
 
 ```bash
 cd /home/daniel/Documents/projects/ramcast
@@ -26,15 +26,15 @@ cd /home/daniel/Documents/projects/ramcast
 ```
 
 Genera:
-- `lib/libramcast_pc32.a` — base
-- `lib/libramcast_debug_pc32.a` — NUEVO companion con:
+- `lib/libramcast_pc32.a` - base
+- `lib/libramcast_debug_pc32.a` - NUEVO companion con:
   - Heap canaries (`0xDEADCAFE`) en cada alloc → detecta overflow al liberar
   - Fill patterns (`0xCD` init, `0xFA` dead) → detecta use-after-free
   - Alloc tracking (hash table 1024 slots) → leak detection
   - Crash dump automatico en corrupcion
   - Logging estructurado (ERROR/WARN/INFO/TRACE)
 
-### Fase B — Integrar en Build System de Makroncast
+### Fase B - Integrar en Build System de Makroncast
 
 **Archivo**: `Makefile`
 
@@ -49,7 +49,7 @@ PLAT_LIBS := $(SDL2_LDFLAGS) \
 
 `--whole-archive` fuerza el override de los weak stubs. El companion se auto-activa en `Mem_Init()`.
 
-### Fase C — Checks Estrategicos Antes del Shutdown
+### Fase C - Checks Estrategicos Antes del Shutdown
 
 ```c
 // En S_Shutdown(), ANTES de Cmd_RemoveCommand:
@@ -67,9 +67,9 @@ Mem_DebugCrashDump();       // vuelca estado completo del pool
 #endif
 ```
 
-### Fase D — Eliminar `--wrap` en PC
+### Fase D - Eliminar `--wrap` en PC
 
-**Problema**: `--wrap=malloc` intercepta TODAS las llamadas a `malloc`/`free` en TODO el binario (SDL2, OpenAL, miniz, stb_vorbis). Todo va al managed heap de ramcast con `RC_TAG_NONE` — el mismo free-list que cvars y comandos. Si cualquier biblioteca tiene un overflow, corrompe estructuras del motor.
+**Problema**: `--wrap=malloc` intercepta TODAS las llamadas a `malloc`/`free` en TODO el binario (SDL2, OpenAL, miniz, stb_vorbis). Todo va al managed heap de ramcast con `RC_TAG_NONE` - el mismo free-list que cvars y comandos. Si cualquier biblioteca tiene un overflow, corrompe estructuras del motor.
 
 **Solucion**: Quitar `--wrap` solo en PC, mantenerlo en DC (necesario para init temprano de KOS).
 
@@ -80,9 +80,9 @@ Mem_DebugCrashDump();       // vuelca estado completo del pool
 
 **Archivos a modificar**:
 
-1. `objs_common.mk` — mover `WRAP_LDFLAGS` a `objs_dreamcast.mk`
-2. `Makefile` — quitar `$(WRAP_LDFLAGS)` de `PLAT_LIBS` en el path de PC
-3. `src/common/wrappers.c` — encapsular con `#ifdef PLATFORM_DC` (ya es 95% DC)
+1. `objs_common.mk` - mover `WRAP_LDFLAGS` a `objs_dreamcast.mk`
+2. `Makefile` - quitar `$(WRAP_LDFLAGS)` de `PLAT_LIBS` en el path de PC
+3. `src/common/wrappers.c` - encapsular con `#ifdef PLATFORM_DC` (ya es 95% DC)
 4. Convertir `malloc`/`free` raw en codigo del motor (~14 archivos) a `Z_Malloc`/`Z_Free`:
    - `src/common/cmdparser.c`
    - `src/backends/filesystem/fs_api.c`
@@ -96,20 +96,20 @@ Mem_DebugCrashDump();       // vuelca estado completo del pool
    - `src/backends/video/soft/sw_main.c`
    - `src/backends/video/display/gfx_gl_pc.c`
 
-5. Terceros (miniz, stb_vorbis, stb_image) usan system malloc — ya tienen sus propios `#define` y al quitar `--wrap`, `malloc()` realmente va a libc.
+5. Terceros (miniz, stb_vorbis, stb_image) usan system malloc - ya tienen sus propios `#define` y al quitar `--wrap`, `malloc()` realmente va a libc.
 
-### Fase E — Limpieza de Diagnostico Temporal
+### Fase E - Limpieza de Diagnostico Temporal
 
 - Quitar `Com_Printf("[SHUTDOWN] ...")` temporales agregados durante la investigacion
 - Mantener `Cvar_CheckIntegrity()` y `Cmd_CheckIntegrity()` (defensivos, solo en DEBUG_BUILD)
 - Mantener validacion de punteros en `Cvar_FindVar` (solo en DEBUG_BUILD)
 - Mantener canarios de `cvar_t` (solo en DEBUG_BUILD)
 
-### Fase F — Ejecutar Test y Analizar
+### Fase F - Ejecutar Test y Analizar
 
 Correr el build debug 32-bit con el debug companion. Posibles resultados:
 
-**A) El canario atrapa la corrupcion** — El companion detecta overflow en un `Mem_Free` o `Mem_Check`. Output:
+**A) El canario atrapa la corrupcion** - El companion detecta overflow en un `Mem_Free` o `Mem_Check`. Output:
 ```
 [CANARY DEAD] Buffer overflow at 0x........ (Tag: XX)
 Crash dump:
@@ -119,11 +119,11 @@ Crash dump:
 ```
  → Tag y direccion exacta del bloque victima.
 
-**B) El crash persiste sin deteccion** — `Mem_DebugCheck()` forzado en `S_Shutdown` lo atrapa antes del `Cmd_RemoveCommand`.
+**B) El crash persiste sin deteccion** - `Mem_DebugCheck()` forzado en `S_Shutdown` lo atrapa antes del `Cmd_RemoveCommand`.
 
 ---
 
-## Hallazgo A — Stack Buffers en RoQ Decoder (RESUELTO)
+## Hallazgo A - Stack Buffers en RoQ Decoder (RESUELTO)
 
 ### Problema
 
@@ -141,8 +141,8 @@ El `sbuf` adicionalmente tenia **under-size**: para chunks mono con `csize=65535
 
 Movidos a **static BSS** (fuera del stack):
 
-- `static byte roq_chunk_data[MAX_BUF_SIZE]` — 64KB compartido entre `roq_open` y `roq_read_frame`
-- `static short roq_audio_buf[65536 * 2]` — 256KB dimensionado para `csize` maximo
+- `static byte roq_chunk_data[MAX_BUF_SIZE]` - 64KB compartido entre `roq_open` y `roq_read_frame`
+- `static short roq_audio_buf[65536 * 2]` - 256KB dimensionado para `csize` maximo
 
 Ahorro neto de stack: **192KB** → 0KB.
 
@@ -155,7 +155,7 @@ Ahorro neto de stack: **192KB** → 0KB.
 - VLC reproduce los archivos correctamente → archivos validos, el decoder es correcto
 
 
-## Hallazgo B — TAG_LIBS Sin Uso: Plan de Categorizacion de Memoria
+## Hallazgo B - TAG_LIBS Sin Uso: Plan de Categorizacion de Memoria
 
 ### Estado Actual
 
@@ -180,7 +180,7 @@ Ahorro neto de stack: **192KB** → 0KB.
 
 ### Opcion Complementaria a Fase D (--wrap en PC)
 
-**D2 — `--wrap` condicional con `TAG_LIBS` activo**
+**D2 - `--wrap` condicional con `TAG_LIBS` activo**
 
 ```makefile
 # config.mk

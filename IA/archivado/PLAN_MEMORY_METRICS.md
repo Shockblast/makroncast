@@ -8,17 +8,17 @@ Add a new `Bridge_RAM_PublishMetrics` that emits RAM-related gauges (`RAM_Pool_T
 
 Before starting, read these files in this order:
 
-1. `PLAN_REFACTOR_METRICS.md` — the previous plan that set up the infrastructure this plan builds on.
-2. `src/backends/metrics/metrics.c` — especially `Metrics_SetGauge` (line 159) and the `is_gauge` handling in `Metrics_EndFrame` (line 137).
-3. `src/backends/metrics/metrics_common.h` — the runtime API for bridges.
-4. `src/backends/metrics/cvars_stub.c` — the weak stubs for VRAM (will mirror for RAM via the dispatcher).
-5. `src/backends/metrics/metrics_dispatcher.c` — the hardcoded list of publishers to extend.
-6. `src/client/cl_metrics.c` — the profiling overlay that will absorb the memory overlay.
-7. `src/client/cl_memory.c` — the file to delete after merge.
-8. `src/backends/ram/ram_main.c` — to confirm the `Mem_*` API surface available for gauges.
-9. `src/common/header/memory.h` — the `Mem_GetTotalUsed`, `Mem_GetIslandUsed`, `Mem_GetUsedByTag` declarations and tag enum.
-10. `objs_common.mk:250-275` — to understand `BRIDGE_METRICS_OBJS_` (debug-only).
-11. `Makefile:37,268` — the forced-include mechanism and the `backends/ram/` override.
+1. `PLAN_REFACTOR_METRICS.md` - the previous plan that set up the infrastructure this plan builds on.
+2. `src/backends/metrics/metrics.c` - especially `Metrics_SetGauge` (line 159) and the `is_gauge` handling in `Metrics_EndFrame` (line 137).
+3. `src/backends/metrics/metrics_common.h` - the runtime API for bridges.
+4. `src/backends/metrics/cvars_stub.c` - the weak stubs for VRAM (will mirror for RAM via the dispatcher).
+5. `src/backends/metrics/metrics_dispatcher.c` - the hardcoded list of publishers to extend.
+6. `src/client/cl_metrics.c` - the profiling overlay that will absorb the memory overlay.
+7. `src/client/cl_memory.c` - the file to delete after merge.
+8. `src/backends/ram/ram_main.c` - to confirm the `Mem_*` API surface available for gauges.
+9. `src/common/header/memory.h` - the `Mem_GetTotalUsed`, `Mem_GetIslandUsed`, `Mem_GetUsedByTag` declarations and tag enum.
+10. `objs_common.mk:250-275` - to understand `BRIDGE_METRICS_OBJS_` (debug-only).
+11. `Makefile:37,268` - the forced-include mechanism and the `backends/ram/` override.
 
 ## 0.2 Definition of Done (DoD)
 
@@ -74,7 +74,7 @@ Plan 1 (`PLAN_REFACTOR_METRICS.md`) refactored the metrics subsystem to support 
 | Cvar memory overlay | `cl_stats_mem` → **`cl_metrics_mem`** (mode 0=off, 1=Pool+islands, 2=Tags, 3=KOS+ELF, 4=VRAM, 5=AICA, 6=All) |
 | Per-bridge enable cvar | `cl_metrics_ram` (NEW, 0/1) controls whether `Bridge_RAM_PublishMetrics` is invoked. Pattern reused by `cl_metrics_vram` (next PR) and `cl_metrics_sram` (future). |
 | Memory overlay file | `src/client/cl_memory.c` **deleted**; content absorbed into `src/client/cl_metrics.c`. |
-| Memory bridge file | `src/backends/ram/metrics_ram.c` (NEW) — defines only `Bridge_RAM_PublishMetrics`. **No `Bridge_RAM_CvarsInit`** (no extra per-bridge cvar yet; will be added when RAM needs one, mirroring the VRAM pattern). |
+| Memory bridge file | `src/backends/ram/metrics_ram.c` (NEW) - defines only `Bridge_RAM_PublishMetrics`. **No `Bridge_RAM_CvarsInit`** (no extra per-bridge cvar yet; will be added when RAM needs one, mirroring the VRAM pattern). |
 | `cl_metrics_profiling 6` | Alias of 5: a single `if (mode == 6) mode = 5;` in `ShouldDisplayTimer`. **Motivation**: numerical symmetry with `cl_metrics_mem` which has modes 1-6, and to leave room for a future "min/max only" mode without renumbering. |
 | Layout | **2 columns preserved from `cl_memory.c`**: `RAM_*` gauges go to the left column, `AICA_*`/`PVR_*` gauges go to the right column. Routing by name prefix. |
 | Missing bridges | If a mode references a bridge that does not exist (e.g. `cl_metrics_mem 4` before Plan 2 cont. lands), no gauges appear for that category. `SCR_DrawMemOverlay` shows a single hint line `(PVR bridge not loaded)` so the user knows the cvar is valid but the publisher is missing. |
@@ -437,7 +437,7 @@ void SCR_DrawMemOverlay(void)
 
 ### 4.5 `src/client/cl_memory.c` (DELETE)
 
-After the merge, this file is removed. The 114 lines of `SCR_DrawMemoryOverlay` are replaced by `SCR_DrawMemOverlay` in `cl_metrics.c`. The old direct calls to `S_GetSoundRamStats` and `R_GetVRAMStats` are **dropped** in this implementation — they will return in their respective distributed bridges (`Bridge_Sound_PublishMetrics` future, `Bridge_VRAM_PublishMetrics` next).
+After the merge, this file is removed. The 114 lines of `SCR_DrawMemoryOverlay` are replaced by `SCR_DrawMemOverlay` in `cl_metrics.c`. The old direct calls to `S_GetSoundRamStats` and `R_GetVRAMStats` are **dropped** in this implementation - they will return in their respective distributed bridges (`Bridge_Sound_PublishMetrics` future, `Bridge_VRAM_PublishMetrics` next).
 
 ### 4.6 `src/client/cl_screen.c` (callsite update)
 
@@ -471,7 +471,7 @@ endif
 
 **No Makefile changes** (the forced-include exception in `Makefile:268` already applies; `metrics_ram.c` includes `header/common.h` explicitly per §4.2).
 
-**No changes to `cvars_stub.c` link placement** (`BRIDGE_METRICS_STUB_OBJS_` stays as-is — `cl_metrics_ram` is registered there and the pointer is always available, even in release, for `metrics_ram.c` to early-return on `value == 0`).
+**No changes to `cvars_stub.c` link placement** (`BRIDGE_METRICS_STUB_OBJS_` stays as-is - `cl_metrics_ram` is registered there and the pointer is always available, even in release, for `metrics_ram.c` to early-return on `value == 0`).
 
 ### 4.8 Flow diagram
 
@@ -574,7 +574,7 @@ make clean
 ls -l build/makroncast_pc32_gl_release
 ```
 
-1. Compare size with debug — must be **smaller** (the new `metrics_ram.o` is debug-only).
+1. Compare size with debug - must be **smaller** (the new `metrics_ram.o` is debug-only).
 2. `nm build/makroncast_pc32_gl_release | grep Bridge_RAM_PublishMetrics` → must return empty.
 3. `nm build/makroncast_pc32_gl_release | grep Metrics_EndFrame` → must return empty (the entire metrics subsystem is debug-only).
 4. Run, open console.
@@ -626,7 +626,7 @@ The last grep is the release-build no-op check: confirms `frame.c`'s call to `Me
 | Per-bridge cvar (`cl_metrics_ram`) registered centrally, not in a `Bridge_RAM_CvarsInit` | Low | By design: the per-bridge cvar lives in `cvars_stub.c::Metrics_CvarsInit`. No `Bridge_RAM_CvarsInit` exists yet because RAM has no extra cvars beyond the enable flag. If RAM later needs a cvar specific to itself, add a strong `Bridge_RAM_CvarsInit` in `metrics_ram.c` and a corresponding weak stub in `cvars_stub.c` (mirror the VRAM pattern). |
 | Memory overlay shows gauges from previous frames (gauges are persistent) | Low | By design: gauges represent the current value, overwritten every frame. The overlay always shows the latest. No "stale" issue. |
 | `Metrics_GetCount` returns non-zero in release because `cl_stats_metrics` etc. are 0 but the storage is empty | None | `Metrics_GetCount` returns `num_metrics_display` (count of entries in `metrics_display[]`). In release, the array is empty (no publishers), so count is 0. The overlay returns early. |
-| Hint line `(PVR bridge not loaded)` shown when user actually has the cvar but no gauges published | Low | This happens when `cl_metrics_vram 0` (the per-bridge enable) or when the bridge is genuinely absent. The hint is informative in both cases — the user knows the data is not flowing. |
+| Hint line `(PVR bridge not loaded)` shown when user actually has the cvar but no gauges published | Low | This happens when `cl_metrics_vram 0` (the per-bridge enable) or when the bridge is genuinely absent. The hint is informative in both cases - the user knows the data is not flowing. |
 | `RAM_TAG_Cv-Cmd` pre-existing wart (sum of TAG_CVAR + TAG_CMD) | Low | **Preserved** explicitly in `metrics_ram.c` with a code comment. Not introduced by this plan. Split into two gauges left for follow-up. |
 
 ## 8. Out of scope
@@ -640,14 +640,14 @@ The last grep is the release-build no-op check: confirms `frame.c`'s call to `Me
 
 ## 9. Implementation order
 
-**Phase 1 — Renames (no behaviour change)**
+**Phase 1 - Renames (no behaviour change)**
 
 1. Rename `cl_stats_metrics` → `cl_metrics_profiling` everywhere.
 2. Rename `cl_stats_mem` → `cl_metrics_mem` everywhere.
 3. Rename `SCR_DrawMetricsOverlay` → `SCR_DrawProfilingOverlay` everywhere.
 4. Verify build (debug + release) still works. No behaviour change.
 
-**Phase 2 — Bridge + per-bridge cvar**
+**Phase 2 - Bridge + per-bridge cvar**
 
 5. Add `cl_metrics_ram` extern in `metrics.h` and registration in `cvars_stub.c::Metrics_CvarsInit`.
 6. Add `Bridge_RAM_PublishMetrics` weak stub + call in `metrics_dispatcher.c::Metrics_DispatchAll`.
@@ -655,7 +655,7 @@ The last grep is the release-build no-op check: confirms `frame.c`'s call to `Me
 8. Add `metrics_ram.o` to `BRIDGE_METRICS_OBJS_` in `objs_common.mk`.
 9. Verify build (debug + release) compiles. The metrics storage now has `RAM_*` gauges published, but the overlay is still profiling-only (no `SCR_DrawMemOverlay` yet). Verify the array is populated via the log `Metrics: Registered 'RAM_*' (id=N)` already emitted by `FindMetric` in `metrics.c:86`.
 
-**Phase 3 — Overlay merge**
+**Phase 3 - Overlay merge**
 
 10. Add `SCR_DrawMemOverlay` (with 2-column routing via `MemColumnFor`, hint line for empty modes) + `ShouldDisplayMemGauge` to `cl_metrics.c`.
 11. Add `cl_metrics_profiling 6` alias in `ShouldDisplayTimer`.
@@ -665,7 +665,7 @@ The last grep is the release-build no-op check: confirms `frame.c`'s call to `Me
 15. Build debug + release; verify all 4 overlay modes (1-6 of `cl_metrics_mem`, 1-5 of `cl_metrics_profiling`).
 16. Final grep checks (DoD §0.2).
 
-**Phase 4 — DC verification**
+**Phase 4 - DC verification**
 
 17. Build `debug.gl` and `gl` (DC).
 18. Runtime: load a level, `cl_metrics_mem 3`, confirm `RAM_KOS_Used` and `RAM_ELF_Overhead` show non-zero values.
@@ -725,7 +725,7 @@ And `cvars_stub.c` includes `metrics.h` transitively (via `common.h` forced incl
 **Fix**:
 1. `cl_metrics_ram 1` in console.
 2. Verify the cvar is registered: `cvarlist | grep cl_metrics`.
-3. If cvar is missing, check `cvars_stub.c::Metrics_CvarsInit` and ensure it runs (i.e. `Metrics_Init` is called — which happens in `Qcommon_Init`).
+3. If cvar is missing, check `cvars_stub.c::Metrics_CvarsInit` and ensure it runs (i.e. `Metrics_Init` is called - which happens in `Qcommon_Init`).
 
 ### `cl_metrics_mem 3` shows nothing on DC (and no hint either)
 
@@ -738,7 +738,7 @@ And `cvars_stub.c` includes `metrics.h` transitively (via `common.h` forced incl
 
 ### Memory overlay shows old values from previous frames
 
-**Cause**: gauges are persistent by design, but if `Bridge_RAM_PublishMetrics` stops being called (e.g. `cl_metrics_ram 0`), the values stay at the last published state. This is **expected behaviour** — the overlay reflects the last published value. To force a reset, set `cl_metrics_ram 0` (publishing stops) or restart the engine.
+**Cause**: gauges are persistent by design, but if `Bridge_RAM_PublishMetrics` stops being called (e.g. `cl_metrics_ram 0`), the values stay at the last published state. This is **expected behaviour** - the overlay reflects the last published value. To force a reset, set `cl_metrics_ram 0` (publishing stops) or restart the engine.
 
 ### Hint `(PVR bridge not loaded)` appears when it shouldn't
 

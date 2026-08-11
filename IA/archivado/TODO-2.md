@@ -35,5 +35,5 @@
 
 ## Notes
 - The `r_retexturing` cvar chain is already functional on PC (DDS→PNG→WAL) and partial on DC (PVR→stubbed→WAL)
-- `adpcm.o` is already in `objs_common.mk` — just needs the decode logic
+- `adpcm.o` is already in `objs_common.mk` - just needs the decode logic
 - Reference decoder in KOS: `utils/wav2adpcm/wav2adpcm.c:65` (`ymz_step()` function)

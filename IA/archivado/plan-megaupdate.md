@@ -34,7 +34,7 @@ vid_buffer (8bpp RAM)
 `pvr_tex_ptr` se aloca con `malloc()` en `Bridge_GFX_InitSoftwareBuffer()`
 (`gfx_pvr_dc.c:61`), tamaño 1024×512×2 = 1 MB.
 
-**Referencia plan-gldc: P5** — problema documentado como "Staging buffer no usa PVR VRAM".
+**Referencia plan-gldc: P5** - problema documentado como "Staging buffer no usa PVR VRAM".
 
 ### 1.2 Bug Existente
 
@@ -201,7 +201,7 @@ qboolean Bridge_GFX_Init(void) {
 - `Bridge_GFX_Init()` libera la reserva con `pvr_mem_free()`.
 - Ese 1MB vuelve al pool PVR pero GLdc ya no lo ve (ya alocó su pool antes).
 - **Desperdicio**: 1MB de VRAM inaccesible para GLdc. Soluciones:
-  a. Aceptarlo (1MB de 8MB total = 12.5% — aceptable)
+  a. Aceptarlo (1MB de 8MB total = 12.5% - aceptable)
   b. Solo reservar si se detecta soft renderer en `Bridge_Vid_Init()` (ideal
      pero requiere saber el renderer antes de tiempo)
 
@@ -210,7 +210,7 @@ qboolean Bridge_GFX_Init(void) {
 Con `pvr_tex_ptr` en VRAM (via two-phase init), `Bridge_RAM_Upload8to16()`
 (`ram_dc.c:216`) usa `Mem_Upload8to16` que internamente llama `Mem_CopySQ`
 (Store Queue). Store Queue escribe a 64-bytes por burst directo a VRAM sin
-pasar por caché — muchísimo más rápido que `memcpy` + `glTexImage2D`.
+pasar por caché - muchísimo más rápido que `memcpy` + `glTexImage2D`.
 
 Si el buffer está en VRAM, se puede **eliminar `glTexImage2D`** y mostrar
 el frame directamente via raw PVR API (como hace `roq.c`):
@@ -244,7 +244,7 @@ directo a VRAM via Store Queue, y `glTexImage2D` lee de VRAM en vez de RAM
 #### Cambio 3: Fix bug en sw_main.c
 
 ```c
-// sw_main.c:520 — cambiar pvr_mem_free → free (si sigue siendo malloc)
+// sw_main.c:520 - cambiar pvr_mem_free → free (si sigue siendo malloc)
 if (pvr_tex_ptr) {
     free(pvr_tex_ptr);
     pvr_tex_ptr = NULL;
@@ -353,9 +353,9 @@ ruteo automático según si la textura es POT o NPOT:
 
 ```python
 # Nuevas variables en config.py
-TEX_VQ_TEXTURES  = True    # textures/ — VQ activo
-TEX_VQ_UI        = False   # pics/, sprites/ — SIN VQ (texto nítido)
-TEX_VQ_MODELS    = True    # models/, players/, env/ — VQ activo
+TEX_VQ_TEXTURES  = True    # textures/ - VQ activo
+TEX_VQ_UI        = False   # pics/, sprites/ - SIN VQ (texto nítido)
+TEX_VQ_MODELS    = True    # models/, players/, env/ - VQ activo
 ```
 
 **Lógica de ruteo por textura:**
@@ -444,7 +444,7 @@ for png_file in pngs:
    lógica de decisión
 
 ```python
-# pvrconv.py — lógica modificada
+# pvrconv.py - lógica modificada
 def _convert_single(file_info):
     ...
     if output_fmt == "pvr":
@@ -490,7 +490,7 @@ parser.add_argument("--dt", action="store_true", help="Sync DT stride textures")
 `build.py` debe invocar `cook --png-conv --pvr` como parte del build DC:
 
 ```python
-# build.py — dentro de cmd_build
+# build.py - dentro de cmd_build
 if platform == "dreamcast":
     # Generar texturas DC
     cmd_cook_tex(png_conv=True, pvr=True, ...)
@@ -500,7 +500,7 @@ if platform == "dreamcast":
 ### 2.6 Impacto VRAM Estimado
 
 > VRAM real (comprimido). Los números de VRAM son los tamaños reales
-> que ocupan en VRAM — VQ se almacena comprimido, RGB565 sin comprimir.
+> que ocupan en VRAM - VQ se almacena comprimido, RGB565 sin comprimir.
 
 | Escenario | Texturas | VRAM real |
 |-----------|----------|:---------:|
@@ -515,9 +515,9 @@ En runtime solo se carga un subconjunto (mapa actual + modelos visibles
 
 Con ~5 MB de VRAM libre (de los 8 MB totales), desactivar VQ en UI
 es viable (las ~44 texturas UI pesan ~498 KB en VQ, pasarían a ~2 MB
-en RGB565 sin VQ — un extra de ~1.5 MB que cabe en los 5 MB libres).
+en RGB565 sin VQ - un extra de ~1.5 MB que cabe en los 5 MB libres).
 
-### 2.7 Formato ARGB4444 con VQ — Descartado
+### 2.7 Formato ARGB4444 con VQ - Descartado
 
 **Decisión:** NO se implementa.
 
@@ -526,7 +526,7 @@ por entrada, el mismo tamaño que RGB565) pero **pierde calidad de color**:
 - RGB565: R5 G6 B5 (32-64 niveles por canal, más precisión en verde)
 - ARGB4444: A4 R4 G4 B4 (16 niveles por canal, peor en degradados)
 
-Las texturas world no necesitan alpha — la transparencia se maneja por paleta
+Las texturas world no necesitan alpha - la transparencia se maneja por paleta
 (index 255) o flags de superficie (SURF_ALPHA, SURF_TRANS), no por formato de
 texel. RGB565 es superior para texturas world VQ.
 
@@ -568,7 +568,7 @@ correctamente. Si hay artefactos, cambiar el Cambio B de Init Cleanup
 ### 2.10 Mipmaps en Dreamcast (plan-gldc P8)
 
 **Estado real:** hoy están forzados a `false` en `gl1_image.c:1020-1022`.
-Esto es incorrecto — las texturas world ya se cocinan con mipmaps
+Esto es incorrecto - las texturas world ya se cocinan con mipmaps
 (`TEX_MIP = True` para textures/, models/, players/) pero el runtime
 los descarta.
 
@@ -578,7 +578,7 @@ los descarta.
 - **Texturas VQ con mipmaps:** ⚠️ GLdc **fuerza mipmaps ON** automáticamente.
   Hay un FIXME en `texture.c` que impide desactivarlos (si se apagan, el
   hardware lee la dirección incorrecta del codebook VQ). En la práctica
-  esto es benigno — las texturas world renderizan con filtrado trilinear,
+  esto es benigno - las texturas world renderizan con filtrado trilinear,
   que es justo lo que queremos.
 
 **Plan:**
@@ -601,11 +601,11 @@ a `.dt` automáticamente por el pipeline de decisión (§2.5).
 **Estado actual:**
 | Componente | Estado |
 |------------|--------|
-| `pvrconv.py` — conversion a `.dt` | ✅ Implementado (`-f AUTO -s`) |
-| `assets_tex.py` — conexión al pipeline | ❌ No conectado |
-| `stb.c:588` — runtime loader | ❌ Stub (`.dt` loading not implemented) |
-| `sync` — copia a mirrors | ❌ No existe `--dt` |
-| `./mkdc cook` — flag CLI | ❌ No existe `--dt` |
+| `pvrconv.py` - conversion a `.dt` | ✅ Implementado (`-f AUTO -s`) |
+| `assets_tex.py` - conexión al pipeline | ❌ No conectado |
+| `stb.c:588` - runtime loader | ❌ Stub (`.dt` loading not implemented) |
+| `sync` - copia a mirrors | ❌ No existe `--dt` |
+| `./mkdc cook` - flag CLI | ❌ No existe `--dt` |
 
 **Acciones:**
 1. Conectar `dt` en `assets_tex.py` como salida para NPOT + no VQ
@@ -739,7 +739,7 @@ python3 stuff/dreamcast/others/atlas_calculator.py --atlas-size 1024 --csv
 | Objs list | `objs_dreamcast.mk` | Sin gl1_atlas.o |
 | Calculator tool | `stuff/dreamcast/others/atlas_calculator.py` | ✅ Creado |
 
-**Nota:** `sprites/` (14 texturas) NO se atlasean — la calculadora mostró que
+**Nota:** `sprites/` (14 texturas) NO se atlasean - la calculadora mostró que
 empeora VRAM y VQ (130.1 KiB → 396.0 KiB, +204%). Se dejan como PVR individuales.
 
 ### 3.7 Decisión: Atlas sin VQ (por ahora)
@@ -748,8 +748,8 @@ empeora VRAM y VQ (130.1 KiB → 396.0 KiB, +204%). Se dejan como PVR individual
 
 | Opción | VRAM | Calidad | Estado |
 |--------|:----:|:-------:|:------:|
-| A — Con VQ | 198 KiB | Bloqueo 2×2 posible | Descartado por ahora |
-| **B — Sin VQ** | **1.5 MiB** | **Píxel perfecto** | ✅ **Seleccionado** |
+| A - Con VQ | 198 KiB | Bloqueo 2×2 posible | Descartado por ahora |
+| **B - Sin VQ** | **1.5 MiB** | **Píxel perfecto** | ✅ **Seleccionado** |
 
 Razón: el texto del menú, crosshairs, números y bordes de 1px son los más
 propensos a artefactos de VQ (bloqueo 2×2). Como tenemos ~5 MB de VRAM
@@ -847,7 +847,7 @@ Con VRAM libre, se podrían usar **lightmaps de mayor resolución**:
 | Bloque 16×16 → 32×32 | +100% resolución (4× texels) | +300% |
 | Atlas 128×128 → 256×256 | Menos atlases, más texels cada uno | +300% |
 
-Pero esto **no se controla en runtime** — la resolución de lightmaps
+Pero esto **no se controla en runtime** - la resolución de lightmaps
 está hardcodeada en el BSP compiler (Q2 tools `qrad`).
 
 **Conclusión:** Los lightmaps ya están optimizados. No hay grasa en RAM.
@@ -875,7 +875,7 @@ SDL2-DC (`reference/SDL2-DC/`).
 
 | ID | Problema | Archivo | Línea | Detalle |
 |----|----------|---------|-------|---------|
-| **P1** | `texture_twiddle` inconsistente | SDL2-DC vs `local.h:57-73` | — | SDL2-DC inicia GLdc con `texture_twiddle=GL_FALSE`. Makroncast luego llama `glEnable/glDisable(GL_TEXTURE_TWIDDLE_KOS)` por textura. Si GLdc se inicializó sin twiddle, los enables pueden no tener efecto. |
+| **P1** | `texture_twiddle` inconsistente | SDL2-DC vs `local.h:57-73` | - | SDL2-DC inicia GLdc con `texture_twiddle=GL_FALSE`. Makroncast luego llama `glEnable/glDisable(GL_TEXTURE_TWIDDLE_KOS)` por textura. Si GLdc se inicializó sin twiddle, los enables pueden no tener efecto. |
 | **P2** | `glKosInit()` residual en MakeCurrent | SDL2-DC `SDL_dreamcastopengl.c:262` | 173 | `DREAMCAST_GL_MakeCurrent` llama `glKosInit()` (defaults: twiddle=GL_TRUE, autosort=GL_TRUE). Es no-op por el `_initialized` guard, pero el código es engañoso. |
 | **P3** | `SDL_GL_MakeCurrent` redundante | `vid_sdl_dc.c:65-71` | 65-71 | `SDL_GL_CreateContext` ya deja el contexto current. La llamada extra solo dispara P2. |
 | **P4** | Double `glKosShutdown` | `gfx_pvr_dc.c:86` + SDL2 | 86 | `Bridge_GFX_Shutdown` llama `glKosShutdown()` y SDL2 también lo llama en `SDL_GL_DeleteContext`. |
@@ -889,11 +889,11 @@ SDL2-DC (`reference/SDL2-DC/`).
 | **P7** | `GL_COMBINE` no soportado (lightmaps) | `gl1_surf.c:272,327,367` | 272+ |
 | **P8** | Mipmaps deshabilitados en DC | `gl1_image.c:1020-1022` | 1020 |
 | **P10** | `.dt` (stride) loader no implementado | `stb.c:588` | 588 |
-| **P11** | Falta `gl1_bridge_backend.c` | — | — |
+| **P11** | Falta `gl1_bridge_backend.c` | - | - |
 
 ### 5.3 Cambios de Inicialización
 
-#### A — Eliminar `SDL_GL_MakeCurrent` redundante
+#### A - Eliminar `SDL_GL_MakeCurrent` redundante
 
 **Archivo**: `src/backends/video/vid_sdl_dc.c`, líneas 65-71
 
@@ -911,7 +911,7 @@ extra dispara `glKosInit()` sin config en el kosaio fork.
 
 **Riesgo**: Bajo. Verificar que SDL2-DC efectivamente deja el contexto current.
 
-#### B — Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`
+#### B - Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`
 
 **Archivo**: `src/backends/video/vid_sdl_dc.c`
 
@@ -935,13 +935,13 @@ reentrante y seguro llamarlo múltiples veces.
 **Riesgo**: Medio. Verificar en Flycast + lxdream que `glKosInitEx`
 reentrante no crashea.
 
-#### C — Corregir comentario engañoso en `gfx_pvr_dc.c`
+#### C - Corregir comentario engañoso en `gfx_pvr_dc.c`
 
 **Archivo**: `src/backends/video/gfx_pvr_dc.c`, línea 76
 
 **Cambio**: `GL_RGBA8` → `GL_RGBA4` en el comentario.
 
-#### D — Eliminar `glKosShutdown` duplicado
+#### D - Eliminar `glKosShutdown` duplicado
 
 **Archivo**: `src/backends/video/gfx_pvr_dc.c`, línea 86
 
@@ -950,7 +950,7 @@ reentrante no crashea.
 
 **Razón**: Double shutdown puede corromper estado del driver PVR.
 
-#### E — Decisión: `texture_twiddle = GL_TRUE`
+#### E - Decisión: `texture_twiddle = GL_TRUE`
 
 **Decisión**: mantenemos `GL_TRUE` en Cambio B.
 
@@ -963,27 +963,27 @@ lo anulan.
 **Verificar**: al probar en emulador, confirmar que texturas NPOT
 (pics, sprites) se ven correctamente.
 
-#### F — Decisión: `internal_palette_format` fijo en GL_RGBA4
+#### F - Decisión: `internal_palette_format` fijo en GL_RGBA4
 
 **Decisión**: NO se implementa como cvar. Fijo en `GL_RGBA4`.
 
 Razones:
 - Diferencia de rendimiento entre RGBA4 y RGBA8 es **inexistente**
   (paleta de 256 entradas cabe en un solo acceso de Store Queue,
-  son 512 vs 1024 bytes — insignificante en 8 MB de VRAM)
+  son 512 vs 1024 bytes - insignificante en 8 MB de VRAM)
 - El formato se setea en `glKosInitEx()` durante init, no se puede
   cambiar sin reiniciar GLdc (requeriría CVAR_LATCH)
 - Si hay bandas de color visibles en texturas paletizadas, se cambia
   el valor en código, no como cvar
 
-#### G — Decisión: Mipmaps para no-VQ
+#### G - Decisión: Mipmaps para no-VQ
 
 **Decisión**: probar mipmaps solo para texturas **no comprimidas**
 (UI atlas, pics sin VQ). No habilitar para texturas VQ.
 
 Según GLdc (`texture.c`):
 - Mipmaps en texturas sin comprimir: ✅ funcionan (Mitchell-Netravalli)
-- Mipmaps en VQ comprimido: ❌ FIXME conocido — corrupción en niveles
+- Mipmaps en VQ comprimido: ❌ FIXME conocido - corrupción en niveles
   pequeños del mip chain
 
 **Plan**: habilitar `glTexParameteri(GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)`
@@ -1008,7 +1008,7 @@ A (SDL_GL_MakeCurrent) ─► B (re-aplicar config) ─► C (corregir comentari
 |--------|-------------|---------|----------|
 | `glKosInitEx` reentrante | Baja | Crash | Probar en emulador |
 | `texture_twiddle=GL_TRUE` rompe NPOT | **Baja** | Texturas corruptas | `Safe_glTexImage2D` ya protege NPOT. Verificar en pruebas |
-| `GL_RGBA8` reduce FPS | **No aplica** | — | Mantenemos RGBA4. No implementar como cvar |
+| `GL_RGBA8` reduce FPS | **No aplica** | - | Mantenemos RGBA4. No implementar como cvar |
 | Mipmaps en VQ causan corrupción | Alta | Artefactos | No habilitar para VQ. Probar solo en no-VQ |
 
 ### 5.6 Archivos a Modificar
@@ -1020,56 +1020,56 @@ A (SDL_GL_MakeCurrent) ─► B (re-aplicar config) ─► C (corregir comentari
 
 ## 6. Orden de Implementación
 
-### Fase 1 — Init Cleanup (sin riesgo, desbloquea el resto)
+### Fase 1 - Init Cleanup (sin riesgo, desbloquea el resto)
 
 | # | Cambio | Sección | Tiempo estimado |
 |:-:|--------|:-------:|:---------------:|
-| 1 | A — Eliminar MakeCurrent redundante | §5.3 | 15 min |
-| 2 | C — Corregir comentario GL_RGBA8→RGBA4 | §5.3 | 5 min |
-| 3 | D — Eliminar glKosShutdown duplicado | §5.3 | 5 min |
-| 4 | B — Re-aplicar config GLdc (texture_twiddle=GL_TRUE, RGBA4) | §5.3 | 15 min |
+| 1 | A - Eliminar MakeCurrent redundante | §5.3 | 15 min |
+| 2 | C - Corregir comentario GL_RGBA8→RGBA4 | §5.3 | 5 min |
+| 3 | D - Eliminar glKosShutdown duplicado | §5.3 | 5 min |
+| 4 | B - Re-aplicar config GLdc (texture_twiddle=GL_TRUE, RGBA4) | §5.3 | 15 min |
 
 **Verificar:** build DC, arranca en Flycast y muestra menú.
 
-### Fase 2 — Staging Buffer VRAM (soft renderer)
+### Fase 2 - Staging Buffer VRAM (soft renderer)
 
 | # | Cambio | Sección | Tiempo estimado |
 |:-:|--------|:-------:|:---------------:|
-| 5 | `bridge_gfx.h` — declarar ReserveVRAM/ReleaseVRAM | §1.4 | 10 min |
-| 6 | `vid_sdl_common.c` — Bridge_GFX_ReserveVRAM en Bridge_Vid_Init | §1.4 | 15 min |
-| 7 | `gfx_pvr_dc.c` — InitSoftwareBuffer usa buffer pre-reservado | §1.4 | 15 min |
-| 8 | `sw_main.c:520` — fix pvr_mem_free→free | §1.4 | 5 min |
+| 5 | `bridge_gfx.h` - declarar ReserveVRAM/ReleaseVRAM | §1.4 | 10 min |
+| 6 | `vid_sdl_common.c` - Bridge_GFX_ReserveVRAM en Bridge_Vid_Init | §1.4 | 15 min |
+| 7 | `gfx_pvr_dc.c` - InitSoftwareBuffer usa buffer pre-reservado | §1.4 | 15 min |
+| 8 | `sw_main.c:520` - fix pvr_mem_free→free | §1.4 | 5 min |
 
 **Verificar:** build DC, soft renderer funciona, staging buffer en VRAM.
 
-### Fase 3 — Pipeline VQ (cooking)
+### Fase 3 - Pipeline VQ (cooking)
 
 | # | Cambio | Sección | Tiempo estimado |
 |:-:|--------|:-------:|:---------------:|
-| 9 | `config.py.example` / `config.local.py` — TEX_VQ_*, TEX_CB=small | §2.12 | 5 min |
-| 10 | `pvrconv.py` — vq=True/False, pad_pot=True (✅ ya hecho) | §2.5 | 0 min |
-| 11 | `assets_tex.py` — leer TEX_VQ_*, ruteo POT/NPOT (✅ ya hecho) | §2.5 | 0 min |
-| 12 | `assets_sync.py` — --pvr, --dt flags | §2.5 | 15 min |
-| 13 | `build.py` — cook --pvr en build DC | §2.5 | 10 min |
-| 14 | `gl1_image.c:1020-1022` — habilitar mipmaps runtime | §2.10 | 10 min |
+| 9 | `config.py.example` / `config.local.py` - TEX_VQ_*, TEX_CB=small | §2.12 | 5 min |
+| 10 | `pvrconv.py` - vq=True/False, pad_pot=True (✅ ya hecho) | §2.5 | 0 min |
+| 11 | `assets_tex.py` - leer TEX_VQ_*, ruteo POT/NPOT (✅ ya hecho) | §2.5 | 0 min |
+| 12 | `assets_sync.py` - --pvr, --dt flags | §2.5 | 15 min |
+| 13 | `build.py` - cook --pvr en build DC | §2.5 | 10 min |
+| 14 | `gl1_image.c:1020-1022` - habilitar mipmaps runtime | §2.10 | 10 min |
 
 **Verificar:** `./mkdc cook --png-conv --pvr` genera .pvr con/sin VQ según TEX_VQ_UI.
 
-### Fase 4 — Atlas UI (post-pipeline)
+### Fase 4 - Atlas UI (post-pipeline)
 
 | # | Cambio | Sección | Tiempo estimado |
 |:-:|--------|:-------:|:---------------:|
-| 15 | `tools/lib/pcx2atlas.py` — bin-packing offline | §3.6 | 2-3h |
-| 16 | `src/client/refresh/gl1/gl1_atlas.c` — runtime loader | §3.6 | 3-4h |
+| 15 | `tools/lib/pcx2atlas.py` - bin-packing offline | §3.6 | 2-3h |
+| 16 | `src/client/refresh/gl1/gl1_atlas.c` - runtime loader | §3.6 | 3-4h |
 | 17 | Hook en R_FindImage, cvar, init Draw_InitLocal, objs | §3.6 | 2h |
 
 **Verificar:** 3 atlases 512×512 sin VQ. Binds 117→3.
 
-### Fase 5 — .dt loader (opcional, baja prioridad)
+### Fase 5 - .dt loader (opcional, baja prioridad)
 
 | # | Cambio | Sección |
 |:-:|--------|:-------:|
-| 18 | `stb.c:588` — implementar loader .dt | §2.11 |
+| 18 | `stb.c:588` - implementar loader .dt | §2.11 |
 | 19 | Conectar `--dt` en makroncast.py CLI | §2.11 |
 
 ## 7. Apéndice A: Cross-Referencia GLdc
@@ -1096,7 +1096,7 @@ GL_SHARED_TEXTURE_PALETTE_8_KOS     → Palette upload
 | Extensión | API | Potencial uso |
 |-----------|-----|---------------|
 | `GL_KOS_multiple_shared_palette` | `GL_SHARED_TEXTURE_PALETTE_0_KOS` a `_63_KOS` | Múltiples paletas simultáneas |
-| `GL_IMG_texture_npot` | — | NPOT nativo sin padding |
+| `GL_IMG_texture_npot` | - | NPOT nativo sin padding |
 | `gluBuild2DMipmaps` | GLU | Generación de mipmaps |
 | `GL_ARB_framebuffer_object` | FBOs | Post-processing |
 | `GL_ATI_meminfo` | `GL_VBO_FREE_MEMORY_ATI` | Más info de memoria |
@@ -1132,7 +1132,7 @@ GL_SHARED_TEXTURE_PALETTE_8_KOS     → Palette upload
 ---
 
 > **Documentos relacionados:**
-> - `IA/plan-gldc.md` — Plan original de integración GLdc (reemplazado parcialmente por este documento)
-> - `IA/archivado/UI_ATLAS_PLAN.md` — Plan atlas UI (referencia de diseño)
-> - `IA/archivado/TODO-1.md` — Histórico bugs GLdc, crash R_Bind
-> - `IA/archivado/TODO-2.md` — `.dt` loader, formatos textura
+> - `IA/plan-gldc.md` - Plan original de integración GLdc (reemplazado parcialmente por este documento)
+> - `IA/archivado/UI_ATLAS_PLAN.md` - Plan atlas UI (referencia de diseño)
+> - `IA/archivado/TODO-1.md` - Histórico bugs GLdc, crash R_Bind
+> - `IA/archivado/TODO-2.md` - `.dt` loader, formatos textura

@@ -38,7 +38,7 @@ arbitrario (8×8, 16×16, etc.) estos UVs están **equivocados**.
 ### 2. Software renderer no usa texturas para partículas
 
 `sw_part.c` dibuja partículas como cuadrados de color indexado directamente
-en el framebuffer — no usa `r_particletexture`. El cvar sería **no-op** en
+en el framebuffer - no usa `r_particletexture`. El cvar sería **no-op** en
 modo software. No hay crash, simplemente se ignora.
 
 ### 3. PCX alpha es 1-bit
@@ -75,7 +75,7 @@ cvar_t *r_particlesprite;
 r_particlesprite = ri.Cvar_Get("r_particlesprite", "0", CVAR_ARCHIVE);
 ```
 
-### 3. `src/client/refresh/gl1/gl1_misc.c` — `R_InitParticleTexture()`
+### 3. `src/client/refresh/gl1/gl1_misc.c` - `R_InitParticleTexture()`
 
 Modificar la función para que según el cvar cargue un PCX o genere el
 procedural:
@@ -95,10 +95,10 @@ r_particlesprite == 2:
     → si image == NULL: fallback a procedural (log warning)
 ```
 
-`R_FindImage` ya hace caching — si el archivo ya fue cargado antes
+`R_FindImage` ya hace caching - si el archivo ya fue cargado antes
 devuelve la misma textura. Si no existe, devuelve NULL.
 
-### 4. `src/client/refresh/gl1/gl1_main.c` — `R_DrawParticles2()`
+### 4. `src/client/refresh/gl1/gl1_main.c` - `R_DrawParticles2()`
 
 Cambiar los UV de `0.0625f`/`1.0625f` a `0.0f`/`1.0f` cuando se usa
 sprite cargado.
@@ -110,7 +110,7 @@ Opción C: calcular según `r_particletexture->width` (si != 16, usar 0.0/1.0)
 **Recomendación**: Opción A o B. La C es frágil si alguien crea un PCX
 16×16 sin borde.
 
-### 5. `src/client/refresh/gl1/gl1_main.c` — `RI_BeginFrame()`
+### 5. `src/client/refresh/gl1/gl1_main.c` - `RI_BeginFrame()`
 
 Agregar `r_particlesprite->modified` al bloque existente:
 
@@ -139,8 +139,8 @@ if (gl1_particle_square->modified || r_particlesprite->modified)
 ## Archivos a crear
 
 ```
-pics/particle8.pcx   — 8×8, 8-bit paletizado, fondo index 255 (transparente)
-pics/particle16.pcx  — 16×16, idem
+pics/particle8.pcx   - 8×8, 8-bit paletizado, fondo index 255 (transparente)
+pics/particle16.pcx  - 16×16, idem
 ```
 
 Van dentro del `.pak` o como archivos sueltos en `baseq2/pics/`.

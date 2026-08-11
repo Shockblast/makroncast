@@ -31,7 +31,7 @@
 
 ---
 
-## 3. Create `lib/report.py` — Unified Conversion Reporting
+## 3. Create `lib/report.py` - Unified Conversion Reporting
 
 Standard format for all conversion output:
 
@@ -83,7 +83,7 @@ def batch_convert(input_dir, output_dir, **kwargs) -> dict:
 | `lib/pcx2png.py` | Same |
 | `lib/tga2png.py` | Same |
 | `lib/pvrconv.py` | Same (already has structured return, update format) |
-| `lib/wav2adpcm.py` | **DELETE** — dead code, fully replaced by `assets_snd.py` |
+| `lib/wav2adpcm.py` | **DELETE** - dead code, fully replaced by `assets_snd.py` |
 
 ### Remove `multiprocessing.Pool.imap_unordered` from libs
 
@@ -105,7 +105,7 @@ Update each `assets_*.py` to aggregate stats from the libraries and call `report
 
 ---
 
-## 6. Create `lib/batch_flags.py` — Declarative Flag Parser
+## 6. Create `lib/batch_flags.py` - Declarative Flag Parser
 
 Centralize all flag definitions and parsing logic into a single module.
 
@@ -153,7 +153,7 @@ parsed = batch_flags.parse("cook", args)
 
 | File | Change |
 |------|--------|
-| `lib/batch_flags.py` | **New** — declarative flag parser + definitions |
+| `lib/batch_flags.py` | **New** - declarative flag parser + definitions |
 | `makroncast.py` | `_cmd_cook()`, `_cmd_sync()` simplified |
 | `build.py` | Could use for flag parsing |
 | `run.py` | Could use for flag parsing |
@@ -163,29 +163,29 @@ parsed = batch_flags.parse("cook", args)
 ## Implementation Order
 
 ```
-Phase 1 — Foundation (no external impact)
+Phase 1 - Foundation (no external impact)
   1a. lib/report.py        (new)
   1b. lib/batch_flags.py   (new)
 
-Phase 2 — Library Standardization (lib/*.py)
+Phase 2 - Library Standardization (lib/*.py)
   2a. lib/wal2png.py
   2b. lib/pcx2png.py
   2c. lib/tga2png.py
   2d. lib/pvrconv.py
   2e. lib/wav2adpcm.py     (DELETE)
 
-Phase 3 — Orchestrator Updates (assets_*.py)
+Phase 3 - Orchestrator Updates (assets_*.py)
   3a. assets_tex.py        (rename --png, add --remove, unify reports)
   3b. assets_snd.py        (unify reports)
   3c. assets_vid.py        (unify reports)
   3d. assets_md2.py        (unify reports)
   3e. assets_bsp.py        (unify reports)
 
-Phase 4 — CLI + Build
+Phase 4 - CLI + Build
   4a. makroncast.py        (use batch_flags, rename --png, wire --remove)
   4b. build.py             (rename --png)
 
-Phase 5 — Cleanup
+Phase 5 - Cleanup
   5a. Update IA/makroncast.md if needed
   5b. Test all conversion commands
 ```

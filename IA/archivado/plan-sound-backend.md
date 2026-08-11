@@ -3,10 +3,10 @@
 ## Objetivo
 
 Separar responsabilidades mezcladas en el backend de sonido, organizando por dominio:
-- `sfx/` — reproducción de efectos
-- `mus/` — música
-- `files/` — loaders de formatos
-- `AL/` — OpenAL común (PC + DC)
+- `sfx/` - reproducción de efectos
+- `mus/` - música
+- `files/` - loaders de formatos
+- `AL/` - OpenAL común (PC + DC)
 
 ---
 
@@ -119,8 +119,8 @@ src/backends/sound/
 
 ## Notas
 
-- **No modificar** `yquake2/src/` — solo se tocan archivos en `src/backends/sound/` y `src/client/sound/`
+- **No modificar** `yquake2/src/` - solo se tocan archivos en `src/backends/sound/` y `src/client/sound/`
 - Los includes relativos (`"../header/client.h"`, etc.) se actualizan según nueva profundidad
 - `local.h` sigue siendo el header compartido de tipos (sfxcache_t, externs)
-- El frontend (`src/client/sound/sound.c`) no se toca — llama a `S_LoadADPCM`, `AL_UploadSfx`, `Bridge_*`
+- El frontend (`src/client/sound/sound.c`) no se toca - llama a `S_LoadADPCM`, `AL_UploadSfx`, `Bridge_*`
 - `snd_main.c` y `snd_null.c` quedan en la raíz de `sound/` (entry point del engine)

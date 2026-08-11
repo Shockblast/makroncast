@@ -36,7 +36,7 @@ Con ARGB1555 el alpha es 1 bit. Esto no afecta visualmente porque:
   del lightmap no contribuye al resultado final.
 - **Classic path**: segunda pasada con `GL_MODULATE`. Igual, alpha no participa.
 
-### 2. GLdc (Dreamcast) — Restricciones de formato
+### 2. GLdc (Dreamcast) - Restricciones de formato
 
 Fuente: `reference/GLdc/include/GL/gl.h:623-649`
 
@@ -47,7 +47,7 @@ Sin embargo, GLdc acepta `GL_UNSIGNED_SHORT_1_5_5_5` como `type` cuando el
 `internalFormat` es `GL_RGBA`. El PVR almacena esto nativamente como ARGB1555
 (2 bytes/pixel).
 
-### 3. PC (Desktop GL) — Sin restricciones
+### 3. PC (Desktop GL) - Sin restricciones
 
 `GL_RGB5_A1` como `internalFormat` con datos `GL_RGBA`/`GL_UNSIGNED_BYTE` funciona.
 El driver convierte. Para datos pre-empaquetados, usar `GL_UNSIGNED_SHORT_1_5_5_5_REV`.
@@ -55,7 +55,7 @@ El driver convierte. Para datos pre-empaquetados, usar `GL_UNSIGNED_SHORT_1_5_5_
 ### 4. `glTexSubImage2D` en GLdc
 
 GLdc hace conversión de formato completa en cada `glTexSubImage2D`. No hay
-penalidad extra por usar 16-bit — la conversión ya ocurre hoy con RGBA8.
+penalidad extra por usar 16-bit - la conversión ya ocurre hoy con RGBA8.
 
 ### 5. Referencia: palette.c
 
@@ -97,7 +97,7 @@ pero `pal_quant5[]` es análogo y extensión natural de `palette.c`.
 
 ### Archivos a modificar
 
-#### 1. `gl1/header/local.h` — Defines de plataforma + externs
+#### 1. `gl1/header/local.h` - Defines de plataforma + externs
 
 ```c
 /* Eliminar LIGHTMAP_BYTES y GL_LIGHTMAP_FORMAT */
@@ -117,14 +117,14 @@ pero `pal_quant5[]` es análogo y extensión natural de `palette.c`.
 extern int gl_lightmap_bytes;   /* 2 o 4, seteado en LM_BeginBuildingLightmaps */
 ```
 
-#### 2. `r_shared.h` — Externs de palette + cvar
+#### 2. `r_shared.h` - Externs de palette + cvar
 
 ```c
 extern uint8_t pal_quant5[256];       /* lookup 8-bit → 5-bit cuantizado */
 extern cvar_t *r_lightmap_format;
 ```
 
-#### 3. `src/backends/video/files/palette.c` — LUT pal_quant5
+#### 3. `src/backends/video/files/palette.c` - LUT pal_quant5
 
 ```c
 /* Nuevo array público (junto a pal_rgb565, pal_argb1555, etc.) */
@@ -135,7 +135,7 @@ for (i = 0; i < 256; i++)
     pal_quant5[i] = (i * 31 + 127) / 255;
 ```
 
-#### 4. `r_cvar.c` — Nuevo cvar `r_lightmap_format`
+#### 4. `r_cvar.c` - Nuevo cvar `r_lightmap_format`
 
 ```c
 cvar_t *r_lightmap_format;
@@ -147,7 +147,7 @@ r_lightmap_format = ri.Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 - `0` = RGBA8 (calidad, default PC)
 - `1` = ARGB1555 (ahorro, default Dreamcast mediante config)
 
-#### 5. `gl1/gl1_lightmap.c` — Variable global + buffer allocation
+#### 5. `gl1/gl1_lightmap.c` - Variable global + buffer allocation
 
 `gl_lightmap_bytes` definida aquí (o en gl1_main.c):
 
@@ -155,7 +155,7 @@ r_lightmap_format = ri.Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 int gl_lightmap_bytes = 4;   /* default segurero */
 ```
 
-`LM_BeginBuildingLightmaps()` — leer cvar al inicio:
+`LM_BeginBuildingLightmaps()` - leer cvar al inicio:
 
 ```c
 void LM_BeginBuildingLightmaps(model_t *m)
@@ -167,7 +167,7 @@ void LM_BeginBuildingLightmaps(model_t *m)
 }
 ```
 
-`LM_AllocLightmapBuffer()` — usar variable en vez de static const:
+`LM_AllocLightmapBuffer()` - usar variable en vez de static const:
 
 ```c
 static void LM_AllocLightmapBuffer(int buffer, qboolean clean)
@@ -181,7 +181,7 @@ static void LM_AllocLightmapBuffer(int buffer, qboolean clean)
 }
 ```
 
-`LM_UploadBlock()` — cambiar `GL_UNSIGNED_BYTE` por `GL_LIGHTMAP_DATA_TYPE`:
+`LM_UploadBlock()` - cambiar `GL_UNSIGNED_BYTE` por `GL_LIGHTMAP_DATA_TYPE`:
 
 | Línea actual | Cambio |
 |---|---|
@@ -190,7 +190,7 @@ static void LM_AllocLightmapBuffer(int buffer, qboolean clean)
 | 109: `GL_LIGHTMAP_FORMAT, GL_UNSIGNED_BYTE` | → `GL_LIGHTMAP_FORMAT, GL_LIGHTMAP_DATA_TYPE` |
 | 117: `LIGHTMAP_BYTES` | → `gl_lightmap_bytes` |
 
-`LM_CreateSurfaceLightmap()` — `LIGHTMAP_BYTES` → `gl_lightmap_bytes`:
+`LM_CreateSurfaceLightmap()` - `LIGHTMAP_BYTES` → `gl_lightmap_bytes`:
 
 ```c
 /* línea 290 */
@@ -208,7 +208,7 @@ glTexImage2D(GL_TEXTURE_2D, 0, GL_LIGHTMAP_INTERNAL, BLOCK_WIDTH, BLOCK_HEIGHT,
         0, GL_LIGHTMAP_FORMAT, GL_LIGHTMAP_DATA_TYPE, gl_lms.lightmap_buffer[index]);
 ```
 
-#### 6. `gl1/gl1_light.c:R_BuildLightMap()` — Store loop con branching
+#### 6. `gl1/gl1_light.c:R_BuildLightMap()` - Store loop con branching
 
 Store loop actual (`gl1_light.c:404-481`):
 
@@ -254,7 +254,7 @@ else
 bl += 3;  /* siempre avanza 3 floats en s_blocklights */
 ```
 
-#### 7. `gl1/gl1_surf.c` — Todos los uploads con 16-bit
+#### 7. `gl1/gl1_surf.c` - Todos los uploads con 16-bit
 
 | Línea | Cambio |
 |---|---|
@@ -269,7 +269,7 @@ El buffer `temp` se cambia de `unsigned[1156]` (4.6 KB, tipo fijo 32-bit) a
 `unsigned char[4624]` (4.6 KB, agnóstico al formato) porque el stride depende
 de `gl_lightmap_bytes` y el mismo buffer debe servir para ambos modos.
 
-#### 8. `gl1/gl1_surf.c:R_RegenAllLightmaps()` — Upload parcial
+#### 8. `gl1/gl1_surf.c:R_RegenAllLightmaps()` - Upload parcial
 
 ```c
 /* línea 788-792 */
@@ -338,7 +338,7 @@ surf->samples (RGB888)
 5. Definir constantes de plataforma en `gl1/header/local.h` + extern `gl_lightmap_bytes`
 6. Modificar `LM_BeginBuildingLightmaps()` para leer cvar y setear `gl_lightmap_bytes`
 7. Modificar `LM_AllocLightmapBuffer()` para usar variable runtime
-8. Modificar `R_BuildLightMap()` — branching en store loop
+8. Modificar `R_BuildLightMap()` - branching en store loop
 9. Modificar upload calls en `gl1_lightmap.c` (3 lugares)
 10. Modificar temp buffer + uploads en `gl1_surf.c` (6 lugares)
 11. Compilar PC con ambos valores del cvar, verificar sin warnings

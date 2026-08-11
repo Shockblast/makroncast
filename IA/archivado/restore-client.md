@@ -18,7 +18,7 @@ En vez de copiar y modificar (Tier 4 tradicional), el flujo es:
 7. Compilar y probar
 ```
 
-**No se restaura yquake2 después del cp** — los cambios se quedan en yquake2 mientras validamos. Una vez estable, se decide si restaurar o no.
+**No se restaura yquake2 después del cp** - los cambios se quedan en yquake2 mientras validamos. Una vez estable, se decide si restaurar o no.
 
 ## Archivos involucrados
 
@@ -32,7 +32,7 @@ En vez de copiar y modificar (Tier 4 tradicional), el flujo es:
 | `cl_screen.c` | SCR_UpdateScreen, SCR_DrawSpeed, etc. (8 funciones) | Aplicar ~840 líneas de overrides DC |
 | `cl_console.c` | Con_ToggleConsole_f | Fix de cierre de consola |
 | `cl_entities.c` | `__wrap_V_AddEntity` | md2lite frame adjust (aplicar directo) |
-| `cl_input.c` | CL_BaseMove, CL_RefreshCmd, CL_SendCmd (vacíos) | **Descartar** — los overrides están vacíos |
+| `cl_input.c` | CL_BaseMove, CL_RefreshCmd, CL_SendCmd (vacíos) | **Descartar** - los overrides están vacíos |
 | `cl_keyboard.c` | Key_Event, Key_SetBinding | Fix de teclado español/LatAm |
 
 ### Archivos que NO se copian (sistemas independientes)

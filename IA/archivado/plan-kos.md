@@ -60,7 +60,7 @@ Eliminar todo el bloque `#if !defined(PLATFORM_DC)` que mapea `al*` → `qal*`:
 #include <AL/alc.h>
 ```
 
-También eliminar `#include "qal.h"` del `#include` — el header deja de existir.
+También eliminar `#include "qal.h"` del `#include` - el header deja de existir.
 
 ---
 
@@ -85,10 +85,10 @@ Restaurar desde git (commit `079c3e73^`) con adaptaciones:
 ### 1.4 Fusionar `sfx/sfx_main.c` en `al_main.c`
 
 **Archivo:** `src/backends/sound/sfx/sfx_main.c` → **ELIMINAR**
-**Archivo:** `src/backends/sound/AL/al_main.c` — agregar contenido de sfx_main.c
+**Archivo:** `src/backends/sound/AL/al_main.c` - agregar contenido de sfx_main.c
 
 `sfx/sfx_main.c` solo contiene operaciones OpenAL (UploadSfx, DeleteSfx, RawSamples).
-No es un módulo genérico — depende completamente de `al_common.h`. Tiene más sentido
+No es un módulo genérico - depende completamente de `al_common.h`. Tiene más sentido
 como parte de `al_main.c`.
 
 Pasos:
@@ -97,7 +97,7 @@ Pasos:
 3. Eliminar `#include "../AL/qal.h"` (QAL ya no existe)
 4. Eliminar `src/backends/sound/sfx/sfx_main.c`
 5. Eliminar `src/backends/sound/sfx/` si queda vacío
-6. Actualizar `objs_common.mk` — remover `sfx/sfx_main.o` de `SOUND_CORE_OBJS_`
+6. Actualizar `objs_common.mk` - remover `sfx/sfx_main.o` de `SOUND_CORE_OBJS_`
 
 ### 1.5 Simplificar `al_pc.c` (eliminar QAL)
 
@@ -245,7 +245,7 @@ y eliminar todo el bloque `glKosInitConfig`/`glKosInitEx` de `Bridge_Vid_InitGra
 
 **Archivo:** `src/backends/video/vid_main.c:67-71`
 
-`GLimp_EndFrame` nunca es llamado — ni GL ni Soft renderer lo usan.
+`GLimp_EndFrame` nunca es llamado - ni GL ni Soft renderer lo usan.
 GL usa `RI_EndFrame` → `Bridge_GFX_EndFrame`. Soft usa `RE_EndFrame` → `Bridge_GFX_EndScene`.
 Eliminar la función y su `extern` en `gl1_main.c:861`.
 
@@ -319,30 +319,30 @@ La callback de audio usa 22050Hz fijo. Cambiar a usar la frecuencia del sistema 
 
 ## Checklist de Archivos a Modificar
 
-- [ ] `objs_dreamcast.mk` — `snd_openal_dc.o` → `AL/al_dc.o` + `AL/al_main.o`
-- [ ] `objs_pc.mk` — eliminar `AL/qal.o`
-- [ ] `Makefile` — añadir `-lAL` en PC
-- [ ] `src/backends/sound/AL/qal.c` — **ELIMINAR**
-- [ ] `src/backends/sound/AL/qal.h` — **ELIMINAR**
-- [ ] `src/backends/sound/AL/al_common.h` — simplificar (eliminar mapeo `al*`→`qal*`)
-- [ ] `src/backends/sound/AL/al_dc.c` — **CREAR** (restaurar desde git adaptado)
-- [ ] `src/backends/sound/AL/al_pc.c` — cambiar `qal*` → `al*`
-- [ ] `src/backends/sound/sfx/sfx_main.c` — **ELIMINAR** (fusionado en al_main.c)
-- [ ] `src/backends/sound/sfx/` — **ELIMINAR** (directorio vacío)
-- [ ] `objs_common.mk` — remover `sfx/sfx_main.o`
-- [ ] `src/backends/sound/AL/al_main.c` — agregar UploadSfx/DeleteSfx/RawSamples desde sfx_main.c + implementar Paint/Submit si necesario
-- [ ] `src/backends/video/vid_sdl_dc.c` — eliminar bloque muerto `glKosInitConfig`/`glKosInitEx`
-- [ ] `src/backends/video/vid_main.c` — eliminar `GLimp_EndFrame` (dead code)
-- [ ] `src/client/refresh/gl1/gl1_main.c` — eliminar `extern GLimp_EndFrame` (dead code)
-- [ ] `src/backends/filesystem/fs_dc.c` — eliminar static buffer
-- [ ] `src/backends/os/main_dc.c` — corregir documentación y flags
-- [ ] `src/backends/video/files/roq.c` — corregir sample rate (opcional)
+- [ ] `objs_dreamcast.mk` - `snd_openal_dc.o` → `AL/al_dc.o` + `AL/al_main.o`
+- [ ] `objs_pc.mk` - eliminar `AL/qal.o`
+- [ ] `Makefile` - añadir `-lAL` en PC
+- [ ] `src/backends/sound/AL/qal.c` - **ELIMINAR**
+- [ ] `src/backends/sound/AL/qal.h` - **ELIMINAR**
+- [ ] `src/backends/sound/AL/al_common.h` - simplificar (eliminar mapeo `al*`→`qal*`)
+- [ ] `src/backends/sound/AL/al_dc.c` - **CREAR** (restaurar desde git adaptado)
+- [ ] `src/backends/sound/AL/al_pc.c` - cambiar `qal*` → `al*`
+- [ ] `src/backends/sound/sfx/sfx_main.c` - **ELIMINAR** (fusionado en al_main.c)
+- [ ] `src/backends/sound/sfx/` - **ELIMINAR** (directorio vacío)
+- [ ] `objs_common.mk` - remover `sfx/sfx_main.o`
+- [ ] `src/backends/sound/AL/al_main.c` - agregar UploadSfx/DeleteSfx/RawSamples desde sfx_main.c + implementar Paint/Submit si necesario
+- [ ] `src/backends/video/vid_sdl_dc.c` - eliminar bloque muerto `glKosInitConfig`/`glKosInitEx`
+- [ ] `src/backends/video/vid_main.c` - eliminar `GLimp_EndFrame` (dead code)
+- [ ] `src/client/refresh/gl1/gl1_main.c` - eliminar `extern GLimp_EndFrame` (dead code)
+- [ ] `src/backends/filesystem/fs_dc.c` - eliminar static buffer
+- [ ] `src/backends/os/main_dc.c` - corregir documentación y flags
+- [ ] `src/backends/video/files/roq.c` - corregir sample rate (opcional)
 
 ---
 
 ## Notas Técnicas
 
-### QAL — Eliminado (antes vs después)
+### QAL - Eliminado (antes vs después)
 
 | Aspecto | Antes (QAL) | Después (sin QAL) |
 |---------|-------------|-------------------|

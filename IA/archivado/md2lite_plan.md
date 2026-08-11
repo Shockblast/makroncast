@@ -1,4 +1,4 @@
-# MD2 Lite — Plan de Implementación
+# MD2 Lite - Plan de Implementación
 
 ## Objetivo
 Reducir el peso en RAM de los modelos MD2 eliminando frames impares dentro de cada grupo de animación y compensando la duración en el engine.

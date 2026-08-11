@@ -4,9 +4,9 @@
 
 Remove the `Bridge_*` naming convention, eliminate compiler-magic includes, simplify the backend architecture for cleaner Quake 2 integration, and consolidate bundled library code.
 
-**Context**: The original 4-Tier adaptation strategy (proxy includes, module replacement) has been eliminated — all code is now native Makroncast under `src/`. This refactoring completes the transition by removing the last compiler-magic mechanisms (forced include, magic include paths) and the "bridge" abstraction naming, then simplifying the dispatcher layer.
+**Context**: The original 4-Tier adaptation strategy (proxy includes, module replacement) has been eliminated - all code is now native Makroncast under `src/`. This refactoring completes the transition by removing the last compiler-magic mechanisms (forced include, magic include paths) and the "bridge" abstraction naming, then simplifying the dispatcher layer.
 
-> **Note**: This plan assumes a target of `solo` mode (single engine) — not dual-mode (`solo` is the default, as there is no yquake2 code to dual-link with).
+> **Note**: This plan assumes a target of `solo` mode (single engine) - not dual-mode (`solo` is the default, as there is no yquake2 code to dual-link with).
 
 ---
 
@@ -88,8 +88,8 @@ Remove the two remaining compiler-magic mechanisms: the forced `-include common.
 | `src/client/refresh/r_model.c:2` | `"metrics_vram.h"` | `"../../backends/video/metrics_vram.h"` |
 
 **C. Files that need NO changes:**
-- `src/backends/sound/deco/stb_vorbis.c` — standalone library (2 lines, no Quake dependencies)
-- All `launcher/` files — already compile with their own minimal includes
+- `src/backends/sound/deco/stb_vorbis.c` - standalone library (2 lines, no Quake dependencies)
+- All `launcher/` files - already compile with their own minimal includes
 
 ### 0.3 Verification
 
@@ -153,14 +153,14 @@ Build all four PC variants before touching Dreamcast.
 Several `*_main.c` files are trivial wrappers that add no logic:
 
 ```c
-// sys_main.c — 73 lines of 1:1 wrappers
+// sys_main.c - 73 lines of 1:1 wrappers
 void Sys_Init(void) { Bridge_Sys_Init(); }   // → OS_Init()
 int  Sys_Milliseconds(void) { return Bridge_Sys_Milliseconds(); }  // → OS_Milliseconds()
 
-// cpu_main.c — 11 lines total
+// cpu_main.c - 11 lines total
 void Sys_InitCPU(void) { Bridge_CPU_SetupFPU(); }  // → CPU_SetupFPU()
 
-// snd_main.c — 93 lines of 1:1 wrappers
+// snd_main.c - 93 lines of 1:1 wrappers
 void Backend_Snd_Init(void) { Bridge_Snd_Init(&info); }  // → SND_Init()
 ```
 
@@ -221,8 +221,8 @@ For complex subsystems (Input, Video, Filesystem, Memory):
 **Current**:
 - `src/backends/sound/deco/stb_vorbis.h` (5681 lines, bundled)
 - `src/backends/sound/deco/stb_vorbis.c` (implementation stub)
-- `src/backends/sound/deco/vorbis.h` — `OGG_*` API that duplicates `Music_*` API
-- `src/backends/sound/deco/` — unclear name ("deco"? decoders?)
+- `src/backends/sound/deco/vorbis.h` - `OGG_*` API that duplicates `Music_*` API
+- `src/backends/sound/deco/` - unclear name ("deco"? decoders?)
 
 **Plan**:
 - Rename `deco/` → `codecs/` (descriptive: "audio codecs")
@@ -243,7 +243,7 @@ The `AL/` directory name is fine (OpenAL), but `al_main.c` is misleading: it imp
 **Plan**:
 - Rename `al_main.c` → `al_shared.c` (shared OpenAL logic: buffer tracking, upload, RawSamples)
 - Keep `al_pc.c` and `al_dc.c` as-is (platform init/shutdown + `SND_*` implementation)
-- Remove `#include "stb_vorbis.h"` from `al_common.h` — it is only needed in `music_main.c` and `files/ogg.c`
+- Remove `#include "stb_vorbis.h"` from `al_common.h` - it is only needed in `music_main.c` and `files/ogg.c`
 
 ### 3.4 music_null.c header comment
 
@@ -254,7 +254,7 @@ The `AL/` directory name is fine (OpenAL), but `al_main.c` is misleading: it imp
 
 ## Phase 4: Split `fs_main.c`
 
-**Current**: `src/backends/filesystem/fs_main.c` — 2353 lines mixing:
+**Current**: `src/backends/filesystem/fs_main.c` - 2353 lines mixing:
 - PAK file handling
 - PK3 (ZIP) file handling  
 - Search path management
@@ -292,7 +292,7 @@ Total estimate: **2-4 days** for a careful implementation with testing.
 Phase 0 → Phase 1 → Phase 2 → Phase 3 → Phase 4
 ```
 
-Phase 0 MUST go first — explicit includes are a prerequisite for renaming Bridge_* headers (Phase 1) and for safely touching any file. Phase 2 and 3 can be done in parallel after Phase 1. Phase 4 depends on Phase 3 (PK3 API).
+Phase 0 MUST go first - explicit includes are a prerequisite for renaming Bridge_* headers (Phase 1) and for safely touching any file. Phase 2 and 3 can be done in parallel after Phase 1. Phase 4 depends on Phase 3 (PK3 API).
 
 ---
 
@@ -316,7 +316,7 @@ Bridge_CPU_RotateBmodel            → CPU_RotateBmodel
 Bridge_CPU_BuildAliasTransform     → CPU_BuildAliasTransform
 ```
 
-Then remove the `#define Sys_SetupFPU Bridge_CPU_SetupFPU` macros in `arch_*.h` — they become direct `CPU_SetupFPU()` calls.
+Then remove the `#define Sys_SetupFPU Bridge_CPU_SetupFPU` macros in `arch_*.h` - they become direct `CPU_SetupFPU()` calls.
 
 ### Filesystem I/O (`bridge_fs.h` → `hal_io.h`)
 ```

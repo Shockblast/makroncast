@@ -1,6 +1,6 @@
 # Diagnóstico y Plan de Acción BSS
 
-## Estado final — BSS 772,384 bytes (75.6% reducido)
+## Estado final - BSS 772,384 bytes (75.6% reducido)
 
 Original: **3,169,972 bytes** → Actual: **772,384 bytes**
 
@@ -30,13 +30,13 @@ Original: **3,169,972 bytes** → Actual: **772,384 bytes**
 
 ## Mapa de Islas
 
-### StaticPool (Global) — bump, persistente (~900 KB usado de 2 MB)
+### StaticPool (Global) - bump, persistente (~900 KB usado de 2 MB)
 | Buffer | Tamaño real | Origen BSS |
 |---|---|---|
 | `gl_buf` (vtx/tex/clr/idx) | ~304 KB | ~~640 KB~~ |
 | `particles[1024]` (simulación) | ~60 KB | ~~240 KB~~ |
 | `r_particles[1024]` (render) | ~20 KB | ~~80 KB~~ |
-| `pal_*` (paletas) | ~3 KB | — |
+| `pal_*` (paletas) | ~3 KB | - |
 | `s_rawsamples[8192]` | 64 KB | ~~64 KB~~ |
 | `known_sfx[512]` | 40 KB | ~~40 KB~~ |
 | `scrap_texels[256x256]` | 65 KB | ~~65 KB~~ |
@@ -45,9 +45,9 @@ Original: **3,169,972 bytes** → Actual: **772,384 bytes**
 | `fatpvs` | 8 KB | ~~8 KB~~ |
 | `decompressed` | 8 KB | ~~8 KB~~ |
 | `cmd_text` + `defer_text` | 8 KB | ~~64 KB~~ (64 KB dead code en proxy) |
-| Lightstyles + otros | ~272 KB | — |
+| Lightstyles + otros | ~272 KB | - |
 
-### HunkPool — bump, por mapa (~1.1 MB)
+### HunkPool - bump, por mapa (~1.1 MB)
 | Buffer | Tamaño real | Origen BSS |
 |---|---|---|
 | Collision arrays | ~1.1 MB | ~~1,092 KB~~ |

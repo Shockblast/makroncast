@@ -1,4 +1,4 @@
-# Plan BSPLite — External Lightmap System
+# Plan BSPLite - External Lightmap System
 
 ## Motivación
 
@@ -6,10 +6,10 @@ El enfoque `.xbsp` fracasó por el mismatch entre `calc_lightmap_size` en Python
 
 El nuevo enfoque: **eliminar `LUMP_LIGHTING` del `.bsp`** y meter la luz en un archivo externo `.light` con cabecera explícita. Esto:
 
-1. **Libera RAM** — tras construir el atlas GL, el `.light` se libera (no como el `.bsp` que retiene el lump)
-2. **Elimina el mismatch** — `smax`/`tmax` se almacenan explícitamente, no se calculan
-3. **Elimina el stride** — se lee la cantidad exacta de datos, sin expansión
-4. **Reduce tamaño del `.bsp`** — sin LUMP_LIGHTING, el archivo pesa ~50-80% menos
+1. **Libera RAM** - tras construir el atlas GL, el `.light` se libera (no como el `.bsp` que retiene el lump)
+2. **Elimina el mismatch** - `smax`/`tmax` se almacenan explícitamente, no se calculan
+3. **Elimina el stride** - se lee la cantidad exacta de datos, sin expansión
+4. **Reduce tamaño del `.bsp`** - sin LUMP_LIGHTING, el archivo pesa ~50-80% menos
 
 ---
 
@@ -113,7 +113,7 @@ python3 assets_bsp.py --extract -i base1.bsp
    - `num_styles, styles` del primer miembro
    - `data` = raw RGB24 o downsample si factor > 1
 4. Escribir cabecera + entradas
-5. Almacenar `smax,tmax` explícitos — **el engine los usará en vez de calcularlos**
+5. Almacenar `smax,tmax` explícitos - **el engine los usará en vez de calcularlos**
 
 ### Algoritmo de `--bsplite`
 
@@ -226,7 +226,7 @@ void LM_EndBuildingLightmaps(void)
 
 ### 4.2 Impacto en luces dinámicas
 
-Las luces dinámicas modifican `lightmap_buffer[]` directamente y suben con `glTexSubImage2D`. No necesitan el `lightdata` original. Solo para estilo animado se necesitaría releer — pero en motores Quake 2 modernos, el estilo animado es raro y puede desactivarse en DC.
+Las luces dinámicas modifican `lightmap_buffer[]` directamente y suben con `glTexSubImage2D`. No necesitan el `lightdata` original. Solo para estilo animado se necesitaría releer - pero en motores Quake 2 modernos, el estilo animado es raro y puede desactivarse en DC.
 
 ---
 

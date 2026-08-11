@@ -8,7 +8,7 @@ Estas funciones se ejecutan independientemente del backend gráfico.
 
 ---
 
-## 1. Core Math Functions — `shared.c`
+## 1. Core Math Functions - `shared.c`
 
 Todas en `yquake2/src/common/shared/shared.c`. Se llaman desde ambos renderers,
 collision, server, y game code.
@@ -24,7 +24,7 @@ collision, server, y game code.
 | **`VectorLength()`** | 620 | sqrtf() | 100s/frame |
 | **`DotProduct()`** | 574 | 3 FMULs + 2 FADDs (macro) | **10,000+/frame** |
 
-### 1.1 `AngleVectors()` — el bottleneck de math más grande
+### 1.1 `AngleVectors()` - el bottleneck de math más grande
 
 **Costo**: 6 sin/cos + ~26 FMULs por llamada.
 **SH-4**: No tiene sin/cos en hardware nativo. sh4zam provee `shz_sincosf_deg`
@@ -34,7 +34,7 @@ collision, server, y game code.
 
 | Archivo | Línea | Uso |
 |---------|-------|-----|
-| `sw_main.c` | 1144 | RotatedBBox — AABB de bmodel rotado |
+| `sw_main.c` | 1144 | RotatedBBox - AABB de bmodel rotado |
 | `sw_misc.c` | 346 | Cámara soft renderer |
 | `sw_alias.c` | 364 | Basis de entidad alias |
 | `sw_alias.c` | 739 | Vertex lerping MD2 |
@@ -74,7 +74,7 @@ FIPR (dot product 4D, ~7 ciclos). En C puro serían ~21 ciclos (3 FMUL + 2 FADD)
 
 ---
 
-## 2. Collision Detection — `collision.c`
+## 2. Collision Detection - `collision.c`
 
 Archivo: `yquake2/src/common/collision.c`
 
@@ -184,11 +184,11 @@ la versión acelerada y no la genérica.
 
 ## Documentos Relacionados
 
-- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) — Software renderer (per-pixel, scanline, surface cache)
-- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) — GL1 code compartido PC+DC (buffer, texture, mesh, surf)
-- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) — GLdc / PVR Dreamcast (internals, cost model, prioridades DC)
-- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) — Optimización PC (draw calls, VBO, PGO, compiler flags)
-- [`plan-euler-optimization.md`](plan-euler-optimization.md) — Optimización de rotaciones Euler vía XMTRX
+- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) - Software renderer (per-pixel, scanline, surface cache)
+- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) - GL1 code compartido PC+DC (buffer, texture, mesh, surf)
+- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) - GLdc / PVR Dreamcast (internals, cost model, prioridades DC)
+- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) - Optimización PC (draw calls, VBO, PGO, compiler flags)
+- [`plan-euler-optimization.md`](plan-euler-optimization.md) - Optimización de rotaciones Euler vía XMTRX
 
 ---
 

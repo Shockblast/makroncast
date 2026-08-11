@@ -1,4 +1,4 @@
-# Plan: Eliminar `--wrap malloc/free` — Migración a ramcast puro
+# Plan: Eliminar `--wrap malloc/free` - Migración a ramcast puro
 
 ## Objetivo
 
@@ -14,7 +14,7 @@ Fases 1-3 del [diagnóstico de contaminación](./diagnostico-contaminacion-memor
 
 ## Archivos a migrar
 
-### Grupo 1 — Trivial (buffers temporales locales)
+### Grupo 1 - Trivial (buffers temporales locales)
 
 Archivos donde `malloc`/`free` son pares emparejados en el mismo scope. Migración mecánica.
 
@@ -30,7 +30,7 @@ Archivos donde `malloc`/`free` son pares emparejados en el mismo scope. Migraci�
 
 ---
 
-### Grupo 2 — PCX_Decode (crítico, afecta a múltiples callers)
+### Grupo 2 - PCX_Decode (crítico, afecta a múltiples callers)
 
 `PCX_Decode` está **duplicado** en dos archivos. Ambos deben migrarse.
 
@@ -39,7 +39,7 @@ Archivos donde `malloc`/`free` son pares emparejados en el mismo scope. Migraci�
 | 8 | `src/backends/video/files/pcx.c` | `PCX_Decode()` | `malloc` → `Z_Malloc`, `free` → `Z_Free` en todas las líneas: 226, 262, 280, 289, 301, 325, 334, 365, 374, 385, 397, 426, 432, 447 |
 | 9 | `src/client/cl_image.c` | `PCX_Decode()` | Idéntico a pcx.c. Líneas: 151, 187, 205, 214, 226, 250, 259, 290, 299, 310, 322, 351, 357, 371 |
 
-**Callers de PCX_Decode — verificar consistencia post-migración**:
+**Callers de PCX_Decode - verificar consistencia post-migración**:
 
 | Caller | Archivo | Actualmente | Post-migración | ¿OK? |
 |--------|---------|-------------|----------------|------|
@@ -59,7 +59,7 @@ Archivos donde `malloc`/`free` son pares emparejados en el mismo scope. Migraci�
 
 ---
 
-### Grupo 3 — stb_image (PC)
+### Grupo 3 - stb_image (PC)
 
 Actualmente `STBI_MALLOC=malloc` depende de `--wrap` para rutear a ramcast. Hacerlo explícito.
 
@@ -72,7 +72,7 @@ Actualmente `STBI_MALLOC=malloc` depende de `--wrap` para rutear a ramcast. Hace
 
 ---
 
-### Grupo 4 — Filesystem (FS_ListFiles / FS_FreeList)
+### Grupo 4 - Filesystem (FS_ListFiles / FS_FreeList)
 
 La API de filesystem usa `calloc`/`strdup`/`malloc`/`free`. Migrar manteniendo la interfaz.
 
@@ -83,13 +83,13 @@ La API de filesystem usa `calloc`/`strdup`/`malloc`/`free`. Migrar manteniendo l
 | 17 | `src/backends/filesystem/fs_api.c` | `FS_FreeList()` | `free` → `Z_Free` |
 | 18 | `src/backends/filesystem/fs_api.c` | `FS_ListMods()` | `malloc`/`strdup` → `Z_Malloc`/`Mem_StrDup`. Crear `FS_FreeModList()` o documentar dependencia en caller. |
 
-**Callers de FS_FreeList — verificar que no haya `free` crudo**:
+**Callers de FS_FreeList - verificar que no haya `free` crudo**:
 
 Buscar todos los `FS_FreeList` y verificar que el caller no haga `free` adicional. Si `FS_FreeList` ya usa `Z_Free`, el caller no debe volver a liberar.
 
 ---
 
-### Grupo 5 — Download y red
+### Grupo 5 - Download y red
 
 | # | Archivo | Líneas | Cambio |
 |---|---------|--------|--------|
@@ -100,7 +100,7 @@ Buscar todos los `FS_FreeList` y verificar que el caller no haga `free` adiciona
 
 ---
 
-### Grupo 6 — Audio
+### Grupo 6 - Audio
 
 | # | Archivo | Líneas | Cambio |
 |---|---------|--------|--------|
@@ -109,7 +109,7 @@ Buscar todos los `FS_FreeList` y verificar que el caller no haga `free` adiciona
 
 ---
 
-### Grupo 7 — Gráficos (buffers persistentes)
+### Grupo 7 - Gráficos (buffers persistentes)
 
 | # | Archivo | Línea | Cambio |
 |---|---------|-------|--------|
@@ -119,9 +119,9 @@ Buscar todos los `FS_FreeList` y verificar que el caller no haga `free` adiciona
 
 ---
 
-### Grupo 8 — Terceros (evaluar)
+### Grupo 8 - Terceros (evaluar)
 
-Estos archivos son librerías vendored. Sus `malloc`/`free` internos no se tocan — se configuran vía macros.
+Estos archivos son librerías vendored. Sus `malloc`/`free` internos no se tocan - se configuran vía macros.
 
 | Archivo | Estrategia |
 |---------|-----------|
@@ -189,11 +189,11 @@ nm build/pc/debug/gl/makroncast | grep -E '\bmalloc\b|\bfree\b|\bcalloc\b|\breal
 
 ## Orden de aplicación
 
-1. **Grupo 1** (triviales) — bajo riesgo, se pueden hacer todos juntos
-2. **Grupo 2 + callers** (PCX_Decode) — crítico, requiere cambios coordinados en 5 archivos
-3. **Grupo 3** (stb_image) — trivial
-4. **Grupo 4** (filesystem) — medio, verificar callers de FS_FreeList
-5. **Grupos 5-7** (resto) — bajo riesgo
-6. **Grupo 8** (terceros) — verificación solamente
-7. **Eliminar `--wrap` + `wrappers.c`** — paso final
+1. **Grupo 1** (triviales) - bajo riesgo, se pueden hacer todos juntos
+2. **Grupo 2 + callers** (PCX_Decode) - crítico, requiere cambios coordinados en 5 archivos
+3. **Grupo 3** (stb_image) - trivial
+4. **Grupo 4** (filesystem) - medio, verificar callers de FS_FreeList
+5. **Grupos 5-7** (resto) - bajo riesgo
+6. **Grupo 8** (terceros) - verificación solamente
+7. **Eliminar `--wrap` + `wrappers.c`** - paso final
 8. **Verificación completa**

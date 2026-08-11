@@ -1,6 +1,6 @@
 # PLAN: Refactorización del Módulo Video/Rendering
 # =================================================
-# Estado: BORRADOR — Esperando revisión
+# Estado: BORRADOR - Esperando revisión
 # Fecha: 2026-07-26
 
 ## Resumen Ejecutivo
@@ -27,7 +27,7 @@ src/
 │   │       └── ref.h              (refexport_t 31 ptrs, refimport_t 19 ptrs, GetRefAPI)
 │   │
 │   ├── refresh/                 ← Renderers (dispersos)
-│   │   ├── r_shared.h              (image_t, msurface_t, model_t — tipos compartidos)
+│   │   ├── r_shared.h              (image_t, msurface_t, model_t - tipos compartidos)
 │   │   ├── r_local.h               (includes hal_cpu.h)
 │   │   ├── r_image.c               (image manager unificado)
 │   │   ├── r_model.c               (model manager unificado)
@@ -35,10 +35,10 @@ src/
 │   │   ├── r_misc.c, r_sky.c, r_cull.c, r_light.c, r_warp.c, r_shadows.c
 │   │   ├── constants/              (warpsin.h, anormtab.h, anorms.h)
 │   │   ├── files/                  (stb_image.h, stb_image_resize.h)
-│   │   ├── gl1/                    (14 files — OpenGL renderer)
+│   │   ├── gl1/                    (14 files - OpenGL renderer)
 │   │   │   ├── header/local.h      (glconfig_t, glstate_t, glbuffer_t)
 │   │   │   └── gl1_*.c
-│   │   └── soft/                   (19 files — Software renderer)
+│   │   └── soft/                   (19 files - Software renderer)
 │   │       ├── header/local.h      (swstate_t, surfcache_t, edge_t)
 │   │       └── sw_*.c
 │   │
@@ -56,21 +56,21 @@ src/
         ├── vid_sdl_common.c        (SDL init compartido)
         ├── vid_sdl_pc.c / _dc.c    (SDL platform)
         ├── gfx_gl_pc.c             (OpenGL GFX impl)
-        ├── gfx_pvr_dc.c           (PVR GFX impl — renombrar a gfx_gl_dc.c)
+        ├── gfx_pvr_dc.c           (PVR GFX impl - renombrar a gfx_gl_dc.c)
         ├── header/qgl.h            (GL dispatcher)
         ├── metrics_vram.c/h        (VRAM tracking)
-        └── files/                  (DUMPING GROUND — 12 archivos mezclados)
-            ├── cin.c                 (video playback — 1076 lines)
-            ├── roq.c                 (RoQ playback — DC only)
+        └── files/                  (DUMPING GROUND - 12 archivos mezclados)
+            ├── cin.c                 (video playback - 1076 lines)
+            ├── roq.c                 (RoQ playback - DC only)
             ├── stb.c                 (image dispatch + stb_image + upscalers)
             ├── pcx.c, wal.c          (texture decoders)
-            ├── dds.c                 (DDS decoder — PC only)
-            ├── pvr.c                 (PVR decoder — DC only)
+            ├── dds.c                 (DDS decoder - PC only)
+            ├── pvr.c                 (PVR decoder - DC only)
             ├── palette.c             (palette/gamma/LUTs)
             ├── models.c              (BSP/MD2 model loading)
             ├── pvs.c                 (PVS decompression)
             ├── particles.c           (particle scaling/color)
-            └── common.c              (r_newrefdef global + R_Printf wrapper — 19 lines)
+            └── common.c              (r_newrefdef global + R_Printf wrapper - 19 lines)
 ```
 
 ### Problemas identificados
@@ -119,7 +119,7 @@ src/
 │   │   ├── header/
 │   │   │   ├── r_shared.h         (image_t, msurface_t, model_t)
 │   │   │   ├── r_local.h          (funciones compartidas del renderer)
-│   │   │   └── r_render.h         (decl directas — reemplaza refexport_t)
+│   │   │   └── r_render.h         (decl directas - reemplaza refexport_t)
 │   │   ├── r_image.c              (image manager)
 │   │   ├── r_model.c              (model manager)
 │   │   ├── r_cvar.c               (shared cvars)
@@ -189,7 +189,7 @@ Razones:
 - Solo un renderer se linka a la vez (GL1 o Software, nunca ambos),
   así que no hay conflicto de símbolos
 - Las funciones compartidas (`r_image.c`, `r_model.c`) ya usan `R_`
-- Limpio y consistente — sin ambigüedad de `RI_` vs `RE_`
+- Limpio y consistente - sin ambigüedad de `RI_` vs `RE_`
 
 **Archivo de referencia:**
 ```
@@ -221,8 +221,8 @@ Software (ANTES → DESPUÉS):
 | Video playback | `backends/video/files/` | `video/cin/` |
 | Model loading | `backends/video/files/` | `video/models/` |
 | VID wrappers | `client/vid/vid.c` | `video/vid.c` (simplificado) |
-| refexport_t vtable | 31 function pointers | Eliminado — llamadas directas |
-| refimport_t vtable | 19 function pointers | Eliminado — includes/externs directos |
+| refexport_t vtable | 31 function pointers | Eliminado - llamadas directas |
+| refimport_t vtable | 19 function pointers | Eliminado - includes/externs directos |
 
 ---
 
@@ -231,7 +231,7 @@ Software (ANTES → DESPUÉS):
 ### 3.1 Situación actual
 
 ```
-refexport_t (31 function pointers — renderer → engine):
+refexport_t (31 function pointers - renderer → engine):
   Init, Shutdown, PrepareForWindow, InitContext, GetDrawableSize,
   ShutdownContext, IsVSyncActive, BeginRegistration, RegisterModel,
   RegisterSkin, SetSky, EndRegistration, RenderFrame, DrawFindPic,
@@ -241,7 +241,7 @@ refexport_t (31 function pointers — renderer → engine):
   DrawPicScaledCol, DrawCapturedBackground, DrawLiveDitherOverlay,
   CaptureBackground, CaptureBackground_Cleanup
 
-refimport_t (19 function pointers — engine → renderer):
+refimport_t (19 function pointers - engine → renderer):
   Sys_Error, Cmd_AddCommand, Cmd_RemoveCommand, Cmd_Argc, Cmd_Argv,
   Cmd_ExecuteText, Com_VPrintf, FS_LoadFile, FS_FreeFile, FS_Gamedir,
   Cvar_Get, Cvar_Set, Cvar_SetValue, Vid_GetModeInfo, Vid_MenuInit,
@@ -310,11 +310,11 @@ en un header compartido (ej. `video/vid.h` o `video/refresh/r_shared.h`).
 **Fase 3: Eliminar refexport_t, refimport_t, GetRefAPI**
 
 ```c
-// ref.h simplificado — solo tipos:
+// ref.h simplificado - solo tipos:
 typedef struct { /* refdef_t fields */ } refdef_t;
-// refexport_t — ELIMINADO
-// refimport_t — ELIMINADO
-// GetRefAPI() — ELIMINADO
+// refexport_t - ELIMINADO
+// refimport_t - ELIMINADO
+// GetRefAPI() - ELIMINADO
 ```
 
 ### 3.3 Archivos afectados por la eliminación del vtable
@@ -622,21 +622,21 @@ vid_restart → VID_CheckChanges() → VID_Shutdown() → VID_Init()
 
 ### Fase 6: Crear nuevos archivos
 
-**6a: `video/textures/tex_main.c`** — Dispatcher de texturas
+**6a: `video/textures/tex_main.c`** - Dispatcher de texturas
 ```c
 // Patrón similar a snd_main.c
 qboolean Backend_Tex_Init(void) { /* ... */ }
 void     Backend_Tex_Shutdown(void) { /* ... */ }
 ```
 
-**6b: `video/textures/tex_null.c`** — Null backend para builds sin texturas
+**6b: `video/textures/tex_null.c`** - Null backend para builds sin texturas
 ```c
 // Stub functions que satisfacen el linker
 qboolean Backend_Tex_Init(void) { return true; }
 void     Backend_Tex_Shutdown(void) { }
 ```
 
-**6c: `video/textures/tex_cvar.c`** — Cvars de texturas
+**6c: `video/textures/tex_cvar.c`** - Cvars de texturas
 ```c
 void Tex_Cvar_Init(void) {
     tex_max_size = Cvar_Get("tex_max_size", "0", CVAR_ARCHIVE);
@@ -709,10 +709,10 @@ void Tex_Cvar_Init(void) {
 | `backends/video/files/particles.c` | `video/models/particles.c` |
 | `backends/video/files/common.c` | `video/utils/common.c` |
 | **NUEVOS** | |
-| — | `video/textures/tex_main.c` |
-| — | `video/textures/tex_null.c` |
-| — | `video/textures/tex_cvar.c` |
-| — | `video/refresh/header/r_render.h` |
+| - | `video/textures/tex_main.c` |
+| - | `video/textures/tex_null.c` |
+| - | `video/textures/tex_cvar.c` |
+| - | `video/refresh/header/r_render.h` |
 
 ---
 
@@ -723,13 +723,13 @@ void Tex_Cvar_Init(void) {
 | Romper paths de include | Alta | Medio | Grep exhaustivo post-mover, build incremental |
 | `ui_main.c` usa `re.*` directo | Confirmado | Bajo | Cambiar a llamadas directas en Fase 4b |
 | Dependencias circulares entre headers | Media | Alto | Verificar include graph antes de mover |
-| `stb.c` contiene `R_LoadImage()` (renderer-level) | Confirmado | Bajo | Dejar en `textures/` — es el dispatch maestro |
+| `stb.c` contiene `R_LoadImage()` (renderer-level) | Confirmado | Bajo | Dejar en `textures/` - es el dispatch maestro |
 | `cin.c` depende de `stb.c` | Confirmado | Bajo | Include relativo: `../textures/stb.c` o header compartido |
 | Dreamcast build rompe por paths KOS | Media | Alto | Testear DC build después de cada fase |
 | `Q2_DLL_EXPORTED` usado en otros sitios | Baja | Bajo | Verificar que solo estaba en GetRefAPI |
 | Rename RI_*/RE_* → R_* rompe links | Media | Medio | Hacer rename en Fase 4e, verificar build inmediatamente |
 | `sys_dc.c` stub de GetRefAPI | Confirmado | Bajo | Limpiar en Fase 4c |
-| EXPORT/IMPORT macros usadas por game DLL | Baja | Bajo | Verificar antes de eliminar — game.dll no las usa |
+| EXPORT/IMPORT macros usadas por game DLL | Baja | Bajo | Verificar antes de eliminar - game.dll no las usa |
 
 ---
 

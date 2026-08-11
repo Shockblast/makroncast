@@ -7,9 +7,9 @@ Makroncast (Yamagi Quake II). Se asume hardware moderno (CPU x86-64 con al menos
 2 cores, GPU con OpenGL 3.3+, RAM 4GB+).
 
 Para el código compartido entre plataformas, ver:
-- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) — Core engine
-- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) — Renderer GL1 (shared)
-- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) — Software renderer
+- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) - Core engine
+- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) - Renderer GL1 (shared)
+- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) - Software renderer
 
 ---
 
@@ -19,10 +19,10 @@ En PC moderno, Quake 2 (incluso Yamagi Q2) es **CPU-bound** en la mayoría de
 los casos. Un GPU moderno puede renderizar Quake 2 a miles de FPS si el CPU
 pudiera alimentarlo. Los bottlenecks son:
 
-1. **Single-threaded CPU** — el engine legacy no escala con múltiples cores
-2. **Driver overhead** — draw calls pequeños y state changes frecuentes
-3. **OpenGL 1.x legacy path** — vertex arrays client-side, sin VBO/VAO
-4. **CPU-side geometry processing** — transform, lighting, lerp en CPU
+1. **Single-threaded CPU** - el engine legacy no escala con múltiples cores
+2. **Driver overhead** - draw calls pequeños y state changes frecuentes
+3. **OpenGL 1.x legacy path** - vertex arrays client-side, sin VBO/VAO
+4. **CPU-side geometry processing** - transform, lighting, lerp en CPU
 
 ---
 
@@ -81,7 +81,7 @@ En PC moderno con OpenGL 3.x+, se puede delegar al GPU via shaders:
 ### 2.2 Alternativa: optimizar CPU T&L
 
 Si no se migra a shaders:
-- Pre-calcular LUT lighting (propuesto en gl.md) — aplica igual en PC
+- Pre-calcular LUT lighting (propuesto en gl.md) - aplica igual en PC
 - SSE/AVX math para vector operations (DotProduct, CrossProduct, etc.)
 - Usar `-march=native` para auto-vectorización del compilador
 
@@ -100,7 +100,7 @@ aplican: `R_ApplyLight()` (-22% FPS), `D_DrawSpan()`, surface cache, etc.
 En x86-64, los loops per-pixel del soft renderer se pueden acelerar con:
 - **SSE2/AVX2** para `D_DrawSpan()` (8-16 píxeles por iteración)
 - **SSSE3/SSE4.1** para `R_ApplyLight()` (shuffle + blend)
-- `pal_gammatable` cabe en L1 cache (64KB — justo, pero cabe)
+- `pal_gammatable` cabe en L1 cache (64KB - justo, pero cabe)
 
 ---
 
@@ -203,11 +203,11 @@ instrumentación sin el overhead de debug symbols.
 
 ## Documentos Relacionados
 
-- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) — GL1 code compartido PC+DC
-- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) — GLdc / PVR Dreamcast
-- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) — Core engine (math, collision)
-- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) — Software renderer
-- [`makroncast.md`](makroncast.md) — Project overview
+- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) - GL1 code compartido PC+DC
+- [`analisis-rendimiento-gl-dc.md`](analisis-rendimiento-gl-dc.md) - GLdc / PVR Dreamcast
+- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) - Core engine (math, collision)
+- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) - Software renderer
+- [`makroncast.md`](makroncast.md) - Project overview
 
 ---
 

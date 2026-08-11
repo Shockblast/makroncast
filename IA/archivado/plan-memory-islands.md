@@ -51,7 +51,7 @@ static inline void *Sound_Alloc(size_t size) {
 | `src/backends/sound/files/adpcm.c` | Buscar `Z_Malloc`/`Z_TagMalloc` y cambiar |
 
 ### Nota
-Los +86 KB/mapa de `TAG_Other` NO son sonido — son filesystem + server.
+Los +86 KB/mapa de `TAG_Other` NO son sonido - son filesystem + server.
 La sound_island los aisla pero no los elimina.
 
 ---
@@ -71,13 +71,13 @@ Asignaciones tag-0 (Z_Malloc sin tag) que no se liberan entre mapas:
 Override Tier 4 de `sv_init.c` en `src/server/sv_init.c`.
 
 #### Archivos a crear:
-- `src/server/sv_init.c` — copia de `yquake2/src/server/sv_init.c`
+- `src/server/sv_init.c` - copia de `yquake2/src/server/sv_init.c`
   con `Z_Malloc` → `Z_TagMalloc(..., TAG_CLIENT)`
 
 #### Archivos a modificar:
-- `objs_pc.mk` / `objs_dreamcast.mk` — reemplazar `yquake2/.../sv_init.o`
+- `objs_pc.mk` / `objs_dreamcast.mk` - reemplazar `yquake2/.../sv_init.o`
   por `src/server/sv_init.o`
-- `objs_common.mk` — agregar `src/server/sv_init.o` con la plataforma
+- `objs_common.mk` - agregar `src/server/sv_init.o` con la plataforma
   correspondiente
 
 ### Beneficio esperado

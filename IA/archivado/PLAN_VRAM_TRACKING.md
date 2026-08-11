@@ -1,28 +1,28 @@
 # Plan 2: Tracking de VRAM estilo Dreamcast (PVR2)
 
-**Plan 2 de 2** — depende de [`PLAN_REFACTOR_METRICS.md`](./PLAN_REFACTOR_METRICS.md) (refactor de `metrics` al bridge con compilación condicional + dispatcher).
+**Plan 2 de 2** - depende de [`PLAN_REFACTOR_METRICS.md`](./PLAN_REFACTOR_METRICS.md) (refactor de `metrics` al bridge con compilación condicional + dispatcher).
 
 ## 0. TL;DR
 
 Crear `src/backends/video/metrics_vram.c` y `metrics_vram.h` como **bridge distributed** que calcula bytes consumidos por texturas (DC=2bpp, PC=4bpp). Sumar al subir, restar al liberar. **Publicación event-driven**: los 5 gauges (`VRAM_Used`, `VRAM_Budget`, `VRAM_Free`, `VRAM_Pct`, `VRAM_Over`) se empujan a `Metrics_SetGauge()` **solo cuando el dato cambia** (en `Account`, `Disaccount`, `AccountLightmap`, `ResetLightmaps`, `Recompute`), no cada frame. Sin `Bridge_VRAM_PublishMetrics`. El display ya existe en `cl_metrics_mem 4` (preparado por Plan 2, `SCR_DrawMemOverlay` con 2-column routing). 3 hooks de renderer GL1 + 1 de lightmaps + 1 hook de **recompute de seguridad** en `RE_EndRegistration` (camina `r_images[]` y re-sincroniza el contador para corregir drift). `Bridge_VRAM_Recompute` también queda como **herramienta manual** vía consola `vram_recompute` (mismo código, llamada distinta). El software renderer **no** engancha aquí: sus texturas se cuentan en el bridge RAM vía `TAG_TEXTURE`.
 
-**Warning mechanism (A+B)**: cuando `VRAM_Used > cl_metrics_vram_budget` (cruce de threshold), `PushAllGauges` (1) publica el gauge `VRAM_Over = 1` y (2) emite un log one-shot en consola con el overage explícito en KB (con MB entre paréntesis para contexto). Al volver a bajo budget, log simétrico "VRAM OK". Sin spam entre eventos. El juego **nunca colapsa** — es observabilidad pura.
+**Warning mechanism (A+B)**: cuando `VRAM_Used > cl_metrics_vram_budget` (cruce de threshold), `PushAllGauges` (1) publica el gauge `VRAM_Over = 1` y (2) emite un log one-shot en consola con el overage explícito en KB (con MB entre paréntesis para contexto). Al volver a bajo budget, log simétrico "VRAM OK". Sin spam entre eventos. El juego **nunca colapsa** - es observabilidad pura.
 
 **Naming extensible**: el cvar `cl_metrics_vram_budget` sigue el patrón `cl_metrics_<topic>_budget` que se reutilizará para `cl_metrics_ram_budget`, `cl_metrics_sram_budget`, `cl_metrics_managed_budget`, `cl_metrics_hunk_budget` en planes futuros. Por ahora solo VRAM.
 
-**Filosofía**: el budget es un **denominador para `VRAM_Pct` y un threshold para el warning**, no un límite real. No hay `r_vrambudget_lock` (rechazo de texturas). El juego **nunca colapsa** por exceder el budget — solo avisa.
+**Filosofía**: el budget es un **denominador para `VRAM_Pct` y un threshold para el warning**, no un límite real. No hay `r_vrambudget_lock` (rechazo de texturas). El juego **nunca colapsa** por exceder el budget - solo avisa.
 
 ## 0.1 Files to read first
 
 Antes de empezar, lee estos archivos en este orden:
 
-1. `PLAN_REFACTOR_METRICS.md` (completo) — infraestructura base (ya aplicada)
-2. `PLAN_MEMORY_METRICS.md` (completo) — display de gauges vía `cl_metrics_mem 4`, ya aplicada; el `SCR_DrawMemOverlay` con 2-column routing y hint `(VRAM bridge not loaded)` ya están en su sitio. **Este plan renombra el prefijo `PVR_*` → `VRAM_*` (más genérico, ambos plataformas)**, lo que requiere editar 3 líneas en `cl_metrics.c` (§4.8).
-3. `src/backends/video/gl1_image.c` (líneas 1560-1630) — para ver dónde van los hooks de Account/Disaccount
-4. `src/client/refresh/r_shared.h` (líneas 63-85) — para ver la struct `image_t` y sus campos `upload_width`, `upload_height`, `scrap`, `paletted`, `sl`/`sh`/`tl`/`th`
-5. `src/client/refresh/gl1/gl1_lightmap.c` (línea ~339) — para ver dónde está el atlas de lightmaps y dónde se libera/recrea
-6. `src/backends/metrics/cvars_stub.c` — para ver dónde añadir la llamada a `Bridge_VRAM_CvarsInit()` y el stub débil ya existente
-7. `src/backends/metrics/metrics_dispatcher.c` — para ver la lista hardcodeada de publishers (este plan elimina el weak stub de `Bridge_VRAM_PublishMetrics` introducido en Plan 1; cleanup retroactivo, ver §4.5)
+1. `PLAN_REFACTOR_METRICS.md` (completo) - infraestructura base (ya aplicada)
+2. `PLAN_MEMORY_METRICS.md` (completo) - display de gauges vía `cl_metrics_mem 4`, ya aplicada; el `SCR_DrawMemOverlay` con 2-column routing y hint `(VRAM bridge not loaded)` ya están en su sitio. **Este plan renombra el prefijo `PVR_*` → `VRAM_*` (más genérico, ambos plataformas)**, lo que requiere editar 3 líneas en `cl_metrics.c` (§4.8).
+3. `src/backends/video/gl1_image.c` (líneas 1560-1630) - para ver dónde van los hooks de Account/Disaccount
+4. `src/client/refresh/r_shared.h` (líneas 63-85) - para ver la struct `image_t` y sus campos `upload_width`, `upload_height`, `scrap`, `paletted`, `sl`/`sh`/`tl`/`th`
+5. `src/client/refresh/gl1/gl1_lightmap.c` (línea ~339) - para ver dónde está el atlas de lightmaps y dónde se libera/recrea
+6. `src/backends/metrics/cvars_stub.c` - para ver dónde añadir la llamada a `Bridge_VRAM_CvarsInit()` y el stub débil ya existente
+7. `src/backends/metrics/metrics_dispatcher.c` - para ver la lista hardcodeada de publishers (este plan elimina el weak stub de `Bridge_VRAM_PublishMetrics` introducido en Plan 1; cleanup retroactivo, ver §4.5)
 
 ## 0.2 Definition of Done (DoD)
 
@@ -68,7 +68,7 @@ Este plan asume que **Plan 1 (`PLAN_REFACTOR_METRICS.md`) y Plan 2 (`PLAN_MEMORY
 
 **De Plan 1** (infraestructura central en `src/backends/metrics/`):
 - `metrics_common.h` expone **solo** la API runtime de bridges: `Metrics_SetGauge()`, `Metrics_DispatchAll()`, `Metrics_CvarsInit()`
-- `metrics.h` (Tier-1, en `common/header/`) tiene macros inline, `metric_display_t` con `is_gauge`, extern `cl_stats_*`, y la macro `Metrics_Enabled()`. **NO** se incluyen runtime functions aquí para bridges — solo lo que tocan 100+ callsites.
+- `metrics.h` (Tier-1, en `common/header/`) tiene macros inline, `metric_display_t` con `is_gauge`, extern `cl_stats_*`, y la macro `Metrics_Enabled()`. **NO** se incluyen runtime functions aquí para bridges - solo lo que tocan 100+ callsites.
 - `cvars_stub.c` define `Metrics_CvarsInit()` (extensible, llama a `Bridge_VRAM_CvarsInit()`) y los punteros `cl_stats_*` (siempre-enlazado)
 - `metrics_dispatcher.c` define `Metrics_DispatchAll()` (lista hardcodeada de publishers). **Este plan elimina retroactivamente la weak stub de `Bridge_VRAM_PublishMetrics` que Plan 1 introdujo**: el bridge VRAM ahora es event-driven y no necesita que el dispatcher lo llame por frame (ver §4.5).
 - `metrics.c` (movido) tiene el storage y las definiciones de funciones. Sin `#ifdef ENABLE_METRICS` redundantes (el archivo entero es debug-only).
@@ -127,7 +127,7 @@ src/backends/video/                    ← bridge de video (NUEVO en este plan)
 ```
 
 **Razón de la co-localización:**
-- El cálculo de bytes depende de la plataforma (DC=2bpp, PC=4bpp) — es lógica de video.
+- El cálculo de bytes depende de la plataforma (DC=2bpp, PC=4bpp) - es lógica de video.
 - Si en el futuro se migra AICA → `backends/sound/metrics_aica.c`; KOS RAM → `backends/ram/metrics_kos.c`. Cada métrica cerca de su bridge.
 - `metrics_dispatcher.c` ya **no** necesita línea para el bridge VRAM (diseño event-driven). El bridge se auto-publica cuando hay cambios reales en texturas/lightmaps (ver §4.5).
 
@@ -240,9 +240,9 @@ void Bridge_VRAM_ResetLightmaps(void) {
 }
 ```
 
-**Por qué event-driven**: el contador cambia cuando algo carga/libera texturas. Publicar el gauge en cada Account/Disaccount garantiza que el overlay siempre muestra el valor real del momento del último cambio. Si el frame está quieto, no hay trabajo. Si hay 50 Accounted en un frame, hay 50 pushes — pero solo cuando realmente ocurren. Sin overhead cuando no hay cambios (que es lo común).
+**Por qué event-driven**: el contador cambia cuando algo carga/libera texturas. Publicar el gauge en cada Account/Disaccount garantiza que el overlay siempre muestra el valor real del momento del último cambio. Si el frame está quieto, no hay trabajo. Si hay 50 Accounted en un frame, hay 50 pushes - pero solo cuando realmente ocurren. Sin overhead cuando no hay cambios (que es lo común).
 
-**Por qué el warning es one-shot con `prev_over`**: si en cada `PushAllGauges` se logueara el estado, habría spam — cargar 50 texturas sobre el budget dispararía 50 logs idénticos. Con `prev_over`, solo se loguea cuando el flag **cambia** (0→1 al cruzar el threshold, 1→0 al volver). Cero spam, máxima información en el momento del cruce.
+**Por qué el warning es one-shot con `prev_over`**: si en cada `PushAllGauges` se logueara el estado, habría spam - cargar 50 texturas sobre el budget dispararía 50 logs idénticos. Con `prev_over`, solo se loguea cuando el flag **cambia** (0→1 al cruzar el threshold, 1→0 al volver). Cero spam, máxima información en el momento del cruce.
 
 `PushAllGauges` es `static` (privado al `.c`); la API pública del bridge son las 4 funciones de Account/Disaccount/etc. + `Recompute`. **No hay `Bridge_VRAM_PublishMetrics`**: el dispatcher no necesita llamarnos por frame.
 
@@ -319,11 +319,11 @@ void Bridge_VRAM_Recompute(void) {
 }
 ```
 
-**Limitación**: el walk sobre `r_images[]` solo cuenta texturas, **no** lightmaps (el atlas de lightmaps no está en `r_images`). Si el caller quiere un recompute total (texturas + lightmaps), debe invocar después `Bridge_VRAM_ResetLightmaps()` + `Bridge_VRAM_AccountLightmap(<bytes del atlas actual>)` manualmente. **El hook en `RE_EndRegistration` no hace esto** — el lightmap se mantiene en su propio contador event-driven. Queda como trabajo futuro leer el tamaño del atlas activo en `gl1_lightmap.c` para hacer un recompute completo.
+**Limitación**: el walk sobre `r_images[]` solo cuenta texturas, **no** lightmaps (el atlas de lightmaps no está en `r_images`). Si el caller quiere un recompute total (texturas + lightmaps), debe invocar después `Bridge_VRAM_ResetLightmaps()` + `Bridge_VRAM_AccountLightmap(<bytes del atlas actual>)` manualmente. **El hook en `RE_EndRegistration` no hace esto** - el lightmap se mantiene en su propio contador event-driven. Queda como trabajo futuro leer el tamaño del atlas activo en `gl1_lightmap.c` para hacer un recompute completo.
 
 ### 4.7 Hooks en los renderers
 
-**`src/client/refresh/gl1/gl1_image.c`** — en `R_LoadPic` (línea ~1571, antes del `return image;`):
+**`src/client/refresh/gl1/gl1_image.c`** - en `R_LoadPic` (línea ~1571, antes del `return image;`):
 
 ```c
 #ifdef ENABLE_METRICS
@@ -331,7 +331,7 @@ Bridge_VRAM_Account(image);
 #endif
 ```
 
-**`src/client/refresh/gl1/gl1_image.c`** — en `R_RendererFreeUnusedImages` (línea ~1627, antes de `Mem_Zero`):
+**`src/client/refresh/gl1/gl1_image.c`** - en `R_RendererFreeUnusedImages` (línea ~1627, antes de `Mem_Zero`):
 
 ```c
 #ifdef ENABLE_METRICS
@@ -339,7 +339,7 @@ Bridge_VRAM_Disaccount(image);
 #endif
 ```
 
-**`src/client/refresh/gl1/gl1_lightmap.c`** — el atlas de lightmaps se cuenta aparte. En la creación del atlas (línea ~339, después de `glTexImage2D`) sumar; **antes de re-acumular** (cuando el atlas se recrea por mapa) resetear:
+**`src/client/refresh/gl1/gl1_lightmap.c`** - el atlas de lightmaps se cuenta aparte. En la creación del atlas (línea ~339, después de `glTexImage2D`) sumar; **antes de re-acumular** (cuando el atlas se recrea por mapa) resetear:
 
 ```c
 #ifdef ENABLE_METRICS
@@ -349,7 +349,7 @@ Bridge_VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * LIGHTMAP_BYTES);
 #endif
 ```
 
-**`src/client/refresh/r_model.c`** — en `RE_EndRegistration` (después de `R_FreeUnusedImages`), hook de **recompute de seguridad** que resincroniza el contador caminando `r_images[]`:
+**`src/client/refresh/r_model.c`** - en `RE_EndRegistration` (después de `R_FreeUnusedImages`), hook de **recompute de seguridad** que resincroniza el contador caminando `r_images[]`:
 
 ```c
 void RE_EndRegistration(void)
@@ -363,9 +363,9 @@ void RE_EndRegistration(void)
 }
 ```
 
-**`sw_image.c` (software renderer) — NO se engancha**. Las texturas del soft renderer se almacenan en RAM del sistema (no en VRAM) y ya se cuentan en el bridge RAM vía `TAG_TEXTURE` (`RAM_TAG_Tex`). Enganchar aquí duplicaría el conteo y mezclaría dominios (VRAM vs RAM) con semánticas distintas.
+**`sw_image.c` (software renderer) - NO se engancha**. Las texturas del soft renderer se almacenan en RAM del sistema (no en VRAM) y ya se cuentan en el bridge RAM vía `TAG_TEXTURE` (`RAM_TAG_Tex`). Enganchar aquí duplicaría el conteo y mezclaría dominios (VRAM vs RAM) con semánticas distintas.
 
-**`gl1_model.c` y `vid_restart` — NO se enganchan**. `gl1_model.c` no es el lugar natural para recompute (su flujo es carga de modelos, no fin de registro). `vid_restart` se descartó porque actualiza el renderer y dispararía recomputes innecesarios en escenarios donde el contador ya está bien (Account/Disaccount sigue funcionando). El recompute vive en `RE_EndRegistration` que es el punto donde el flujo de "libera viejas, carga nuevas" necesariamente pasa.
+**`gl1_model.c` y `vid_restart` - NO se enganchan**. `gl1_model.c` no es el lugar natural para recompute (su flujo es carga de modelos, no fin de registro). `vid_restart` se descartó porque actualiza el renderer y dispararía recomputes innecesarios en escenarios donde el contador ya está bien (Account/Disaccount sigue funcionando). El recompute vive en `RE_EndRegistration` que es el punto donde el flujo de "libera viejas, carga nuevas" necesariamente pasa.
 
 ### 4.8 Display (3 ediciones en `cl_metrics.c` por rename del prefijo)
 
@@ -630,7 +630,7 @@ Para los 4 hooks del renderer GL1, aquí está el código exacto a aplicar:
 
 #### 4.10.1 `src/client/refresh/gl1/gl1_image.c`
 
-**Hook 1 — `R_LoadPic`** (justo antes del `return image;` en la línea ~1571):
+**Hook 1 - `R_LoadPic`** (justo antes del `return image;` en la línea ~1571):
 
 ```c
 // ANTES (línea ~1570):
@@ -651,7 +651,7 @@ Para los 4 hooks del renderer GL1, aquí está el código exacto a aplicar:
     return image;
 ```
 
-**Hook 2 — `R_RendererFreeUnusedImages`** (justo antes de `Mem_Zero(image, sizeof(*image));` en la línea ~1627):
+**Hook 2 - `R_RendererFreeUnusedImages`** (justo antes de `Mem_Zero(image, sizeof(*image));` en la línea ~1627):
 
 ```c
 // ANTES (línea ~1627):
@@ -674,7 +674,7 @@ Para los 4 hooks del renderer GL1, aquí está el código exacto a aplicar:
 
 #### 4.10.2 `src/client/refresh/gl1/gl1_lightmap.c`
 
-**Hook 3 — creación / re-creación del atlas de lightmaps** (línea ~339, después de `glTexImage2D`):
+**Hook 3 - creación / re-creación del atlas de lightmaps** (línea ~339, después de `glTexImage2D`):
 
 ```c
 // ANTES (línea ~339):
@@ -694,7 +694,7 @@ Para los 4 hooks del renderer GL1, aquí está el código exacto a aplicar:
 
 #### 4.10.3 `src/client/refresh/r_model.c`
 
-**Hook 4 — `RE_EndRegistration`** (después de `R_FreeUnusedImages`):
+**Hook 4 - `RE_EndRegistration`** (después de `R_FreeUnusedImages`):
 
 ```c
 // ANTES (línea ~256):
@@ -718,7 +718,7 @@ void RE_EndRegistration(void)
 
 #### 4.10.4 `objs_common.mk`
 
-Añadir `metrics_vram.o` a `BRIDGE_METRICS_OBJS_` (opción A — condicional debug):
+Añadir `metrics_vram.o` a `BRIDGE_METRICS_OBJS_` (opción A - condicional debug):
 
 ```makefile
 ifeq ($(MODE),debug)
@@ -733,7 +733,7 @@ else
 endif
 ```
 
-**CLEANUP de Plan 1 (en este plan):** el dispatcher `src/backends/metrics/metrics_dispatcher.c` ya NO referencia `Bridge_VRAM_PublishMetrics`. Eliminar la weak stub declaration y la llamada en `Metrics_DispatchAll`. La weak stub se introdujo en Plan 1 anticipando que este plan la usaría; al no usarse (diseño event-driven), se limpia para evitar código muerto. **Este es un cambio retroactivo sobre Plan 1 — documentar en commit.**
+**CLEANUP de Plan 1 (en este plan):** el dispatcher `src/backends/metrics/metrics_dispatcher.c` ya NO referencia `Bridge_VRAM_PublishMetrics`. Eliminar la weak stub declaration y la llamada en `Metrics_DispatchAll`. La weak stub se introdujo en Plan 1 anticipando que este plan la usaría; al no usarse (diseño event-driven), se limpia para evitar código muerto. **Este es un cambio retroactivo sobre Plan 1 - documentar en commit.**
 
 **Opción A (recomendada)**: el `.o` solo se enlaza en debug. En release el binario es estrictamente más pequeño (verificable con `ls -l build/makroncast_pc64_gl_*`).
 
@@ -755,14 +755,14 @@ make pc.debug.gl
 
 Continuando con el mismo binario, `base1` cargado:
 
-1. `cl_metrics_vram_budget 1` — el budget baja a 1 MB. `VRAM_Used` (~5-6 MB) supera el budget.
+1. `cl_metrics_vram_budget 1` - el budget baja a 1 MB. `VRAM_Used` (~5-6 MB) supera el budget.
    - En el overlay: `VRAM_Over = 1`.
    - En consola: aparece **una sola vez** el log:
      ```
      VRAM WARNING: 5.4 MB / 1.0 MB (540%, +4506 KB (+4.4 MB) over)
      ```
 2. Cargar más texturas (cambiar a `boss2` o similar) → `VRAM_Used` sube, `VRAM_Over` sigue en 1, **NO** aparece más el log (one-shot).
-3. `cl_metrics_vram_budget 16` — el budget sube a 16 MB. `VRAM_Used` (~5-6 MB) ya está bajo.
+3. `cl_metrics_vram_budget 16` - el budget sube a 16 MB. `VRAM_Used` (~5-6 MB) ya está bajo.
    - En consola: aparece **una sola vez** el log:
      ```
      VRAM OK: 5.4 MB (33%, under budget by 11059 KB (10.8 MB))
@@ -791,7 +791,7 @@ El hook `Bridge_VRAM_Recompute()` en `RE_EndRegistration` se dispara **automáti
 2. Cambiar a mapa B. Esperar a que el cambio termine (un par de frames).
 3. `VRAM_Used` debe reflejar el estado del nuevo mapa (Disaccount de A + Account de B + Recompute valida). El log `VRAM: recomputing from r_images[]` aparece una vez por cambio de registro.
 
-Si el log no aparece, el hook no se está disparando — verificar la posición de la línea en `r_model.c` (debe ser **después** de `R_FreeUnusedImages`).
+Si el log no aparece, el hook no se está disparando - verificar la posición de la línea en `r_model.c` (debe ser **después** de `R_FreeUnusedImages`).
 
 
 ### 5.3 Modo release
@@ -826,7 +826,7 @@ make debug.gl
 
 1. Cargar un mapa (preferiblemente uno pesado como `boss2`).
 2. `cl_metrics_mem 4` debe mostrar los gauges `VRAM_*` igual que en PC.
-3. El BPP de PC es 4, en DC es 2 — el `VRAM_Used` en DC será ~la mitad que en PC para el mismo mapa. Esto es **esperado** (PVR cuantiza a RGBA4/RGB565).
+3. El BPP de PC es 4, en DC es 2 - el `VRAM_Used` en DC será ~la mitad que en PC para el mismo mapa. Esto es **esperado** (PVR cuantiza a RGBA4/RGB565).
 4. No hay comparación automática contra `R_GetVRAMStats` en este plan (sería trabajo extra de instrumentación que añadir más adelante si se necesita).
 
 ## 6. Archivos a tocar
@@ -859,7 +859,7 @@ make debug.gl
 | Drift entre eventos (sin Recompute) | Baja | Aceptable. El hook en `RE_EndRegistration` lo captura. El usuario puede forzar `vram_recompute` si necesita ground truth inmediato. |
 | PushAllGauges llamado muchas veces en un frame (ej. lightmap: ResetLightmaps + AccountLightmap = 2 pushes) | Baja | Cada push son 5 `Metrics_SetGauge` calls; costo despreciable. Si en el futuro se vuelve problemático, se puede introducir un "batch mode" que evita el push y deja que el caller lo haga explícitamente. |
 | Warning log aparece múltiples veces cuando se cruza el threshold múltiples veces | Baja (resuelto) | El log es one-shot vía `prev_over`: solo se emite cuando el flag `over` CAMBIA (0→1 o 1→0). N cambios consecutivos en el mismo estado no disparan logs. Sin spam. |
-| `prev_over` se desincroniza del estado real tras `vid_restart` | Baja | `vid_restart` no resetea `prev_over`; al primer push post-restart, si el estado es consistente, no se loguea. Si tras restart el estado del contador es igual al `prev_over`, no hay log. Si difiere (drift del prev_over), puede haber un log espurio — aceptable, es solo un mensaje informativo. Si se vuelve molesto, `Bridge_VRAM_Recompute` puede resetear `prev_over` al valor actual. |
+| `prev_over` se desincroniza del estado real tras `vid_restart` | Baja | `vid_restart` no resetea `prev_over`; al primer push post-restart, si el estado es consistente, no se loguea. Si tras restart el estado del contador es igual al `prev_over`, no hay log. Si difiere (drift del prev_over), puede haber un log espurio - aceptable, es solo un mensaje informativo. Si se vuelve molesto, `Bridge_VRAM_Recompute` puede resetear `prev_over` al valor actual. |
 | Usuario baja `cl_metrics_vram_budget` a 0 → `ComputePercent` retorna 0 (guard), pero `VRAM_Over` retorna 1 (porque `used > 0` siempre que haya texturas), disparando el warning falsamente | Baja (resuelto) | `PushAllGauges` trata `budget == 0` como "warning deshabilitado": `int over = (budget > 0 && used > budget) ? 1 : 0;`. Si el usuario quiere apagar el warning, pone `cl_metrics_vram_budget 0` y el gauge `VRAM_Over` se queda en 0 sin disparar el log. |
 | `metrics_vram.c` no se excluye en release | Baja | Va en `BRIDGE_METRICS_OBJS_` con `ifeq ($(MODE),debug)` (opción A). En release la lista es vacía y el `.o` no se enlaza. Verificable con `nm`. |
 | Cleanup retroactivo de `metrics_dispatcher.c` (eliminar weak stub) introduce conflicto con otros planes que asuman el stub presente | Baja | El weak stub no se referencia desde ningún otro lugar del codebase. El cleanup es atómico. Si en el futuro se quiere reintroducir un bridge con dispatcher por frame, se vuelve a añadir. |
@@ -885,7 +885,7 @@ make debug.gl
 | Cvar / comando | Default | Archivo | Efecto |
 |---|---|---|---|
 | `cl_metrics_vram_budget` | `8` | `metrics_vram.c` | Denominador para `VRAM_Pct` y threshold para el warning (en MB). **Si se pone `0`, el warning se desactiva** (gauge `VRAM_Over` queda en 0, no se loguea). NO es un límite real. Pattern `cl_metrics_<topic>_budget` extensible a `cl_metrics_ram_budget`, `cl_metrics_sram_budget`, `cl_metrics_managed_budget`, `cl_metrics_hunk_budget` en planes futuros. |
-| `vram_recompute` (comando consola) | — | `metrics_vram.c` | Invoca `Bridge_VRAM_Recompute()` manualmente. Recorre `r_images[]` y resincroniza el contador de texturas. NO toca lightmaps. Útil cuando se sospecha drift entre `vid_restart`. |
+| `vram_recompute` (comando consola) | - | `metrics_vram.c` | Invoca `Bridge_VRAM_Recompute()` manualmente. Recorre `r_images[]` y resincroniza el contador de texturas. NO toca lightmaps. Útil cuando se sospecha drift entre `vid_restart`. |
 
 **Gauge `VRAM_Over`** (publicado por el bridge, no es cvar):
 - `0` = bajo budget (o budget=0 = warning deshabilitado).
@@ -903,32 +903,32 @@ Aparece **una vez** por cruce, sin spam entre eventos.
 
 > Todas las decisiones de diseño están cerradas. Esta sección queda como **histórico** de las preguntas que motivaron las elecciones del plan. Si reaparecen en una revisión, referirse aquí.
 
-1. **`r_vrambudget_lock=1` (rechazo de texturas) — ¿este plan o v2?**
+1. **`r_vrambudget_lock=1` (rechazo de texturas) - ¿este plan o v2?**
    - **Cerrada**: v2. El budget es solo denominador para `VRAM_Pct`, no límite. El juego nunca colapsa. Cvar no se registra.
 
-2. **Sección "PVR VRAM" duplicada de `cl_memory.c` — ¿se elimina?**
+2. **Sección "PVR VRAM" duplicada de `cl_memory.c` - ¿se elimina?**
    - **Cerrada**: ya eliminada por Plan 2 (`cl_memory.c` borrado en su totalidad, no queda nada que limpiar aquí).
 
 3. **Lightmaps: ¿en `VRAM_Used` o en gauge aparte (`VRAM_Lightmaps`)?**
    - **Cerrada**: en el mismo `VRAM_Used` (sumados vía `lightmap_vram_bytes`). Coincide con la realidad del PVR (no distingue lightmaps de texturas). Si en el futuro se quiere diagnóstico separado, exponer `Bridge_VRAM_GetLightmapBytes()`.
 
-4. **`Bridge_VRAM_Recompute` — ¿auto en `RE_EndRegistration` o manual?**
+4. **`Bridge_VRAM_Recompute` - ¿auto en `RE_EndRegistration` o manual?**
    - **Cerrada**: **ambos**. Auto-hook en `RE_EndRegistration` (después de `R_FreeUnusedImages`) para detectar drift; comando consola `vram_recompute` para diagnóstico manual. Mismo código, dos puntos de invocación. La razón del hook: `RE_EndRegistration` es el punto donde el flujo de "libera viejas, carga nuevas" necesariamente pasa, así que ahí es donde Recompute tiene valor real.
 
-5. **Comando consola `vram_recompute` — ¿se añade?**
+5. **Comando consola `vram_recompute` - ¿se añade?**
    - **Cerrada**: sí. `Cmd_AddCommand("vram_recompute", Bridge_VRAM_Recompute)` en `Bridge_VRAM_CvarsInit`, dentro del `#ifdef ENABLE_METRICS`. Útil para diagnosticar drift manualmente.
 
-6. **Build system — `BRIDGE_METRICS_OBJS_` vs `CLIENT_PLATFORM_OBJS_`?**
+6. **Build system - `BRIDGE_METRICS_OBJS_` vs `CLIENT_PLATFORM_OBJS_`?**
    - **Cerrada**: opción A (`BRIDGE_METRICS_OBJS_` condicional en `objs_common.mk`). El `.o` solo se enlaza en debug. Consistencia con Plan 1 y Plan 2 (`metrics.o`, `metrics_dispatcher.o`, `cvars_stub.o`, `metrics_ram.o` ya están en esa lista).
 
-7. **Publicación del gauge — ¿per-frame vía dispatcher, o event-driven?**
-   - **Cerrada**: **event-driven**. Un gauge no es un timer; re-publicar el mismo valor cada frame es trabajo desperdiciado. La publicación ocurre cuando el dato cambia (Account/Disaccount/etc.), vía helper privado `PushAllGauges()`. Sin `Bridge_VRAM_PublishMetrics` ni llamada en el dispatcher — el contador mismo es la fuente de verdad y empuja el gauge solo cuando se modifica.
+7. **Publicación del gauge - ¿per-frame vía dispatcher, o event-driven?**
+   - **Cerrada**: **event-driven**. Un gauge no es un timer; re-publicar el mismo valor cada frame es trabajo desperdiciado. La publicación ocurre cuando el dato cambia (Account/Disaccount/etc.), vía helper privado `PushAllGauges()`. Sin `Bridge_VRAM_PublishMetrics` ni llamada en el dispatcher - el contador mismo es la fuente de verdad y empuja el gauge solo cuando se modifica.
 
 8. **¿`Bridge_VRAM_PublishMetrics` se elimina o se queda como alias?**
    - **Cerrada**: **eliminado**. Sin legacy code. El cleanup retroactivo en `metrics_dispatcher.c` (eliminar el weak stub de Plan 1) es la primera intervención sobre código de un plan anterior aprobada por este plan.
 
-9. **Warning mechanism — ¿cuál usar?**
-   - **Cerrada**: **A+B**. (A) Gauge `VRAM_Over` binario (0/1) para visibilidad en el overlay. (B) Log one-shot en consola al cruzar el threshold, con overage explícito en KB y MB entre paréntesis. Sin spam entre eventos (estado `prev_over` para detectar cambios). `cl_metrics_vram_budget 0` desactiva el warning. El juego nunca colapsa — es observabilidad pura, no enforcement.
+9. **Warning mechanism - ¿cuál usar?**
+   - **Cerrada**: **A+B**. (A) Gauge `VRAM_Over` binario (0/1) para visibilidad en el overlay. (B) Log one-shot en consola al cruzar el threshold, con overage explícito en KB y MB entre paréntesis. Sin spam entre eventos (estado `prev_over` para detectar cambios). `cl_metrics_vram_budget 0` desactiva el warning. El juego nunca colapsa - es observabilidad pura, no enforcement.
 
 ## 11. Troubleshooting FAQ
 
@@ -943,18 +943,18 @@ Si encuentras un error durante la implementación, busca aquí primero.
 2. **¿`Bridge_VRAM_Account` se está llamando?** Poner un breakpoint al final de la función. Si no entra, el hook en `R_LoadPic` no se ejecuta. Recordar: la publicación es **event-driven**, así que solo se empujan los gauges cuando algo Account/Discount/etc. Si el mapa no carga texturas, no hay pushes.
 3. **¿`Metrics_SetGauge` recibe los valores?** Poner un breakpoint en `Metrics_SetGauge` y verificar que llega con `"VRAM_Used"`, `"VRAM_Budget"`, etc. (lo hace `PushAllGauges` al final de cada Account/Disaccount/etc).
 4. **¿Tienes un mapa cargado?** Sin texturas, `VRAM_Used = 0` y el gauge existe pero muestra 0. Carga `base1` o `boss2` para ver valores reales.
-5. **¿El hint `(VRAM bridge not loaded)` aparece en el overlay?** Si sí, ningún gauge `VRAM_*` se está publicando — volver al paso 2.
+5. **¿El hint `(VRAM bridge not loaded)` aparece en el overlay?** Si sí, ningún gauge `VRAM_*` se está publicando - volver al paso 2.
 6. **¿Aparece el hint `(KOS gauges are DC-only)` en su lugar?** Modo equivocado: pusiste `cl_metrics_mem 3` en vez de `4`.
 7. **¿`Bridge_VRAM_Recompute` se ejecuta al cambiar mapa?** Si el log `VRAM: recomputing from r_images[]` no aparece al cambiar de mapa, el hook en `RE_EndRegistration` no está bien colocado (debe ser **después** de `R_FreeUnusedImages`).
 
-**Nota**: a diferencia de los gauges de timer (que se publican cada frame por el dispatcher), los gauges `VRAM_*` solo se actualizan cuando hay cambios reales. Si no estás en `cl_metrics_mem 4` mientras cargas texturas, no verás pushes — eso es por diseño.
+**Nota**: a diferencia de los gauges de timer (que se publican cada frame por el dispatcher), los gauges `VRAM_*` solo se actualizan cuando hay cambios reales. Si no estás en `cl_metrics_mem 4` mientras cargas texturas, no verás pushes - eso es por diseño.
 
 ### El log `VRAM WARNING` no aparece cuando excedo el budget
 
 **Causa:** el flag `prev_over` ya estaba en 1 desde un estado anterior, o `cl_metrics_vram_budget 0` desactivó el warning, o el cambio de budget no fue lo suficientemente grande para cruzar el threshold.
 
 **Debug:**
-1. Verificar el valor actual: `cvarlist | grep cl_metrics_vram_budget`. Si es `0`, el warning está desactivado — poner un valor positivo.
+1. Verificar el valor actual: `cvarlist | grep cl_metrics_vram_budget`. Si es `0`, el warning está desactivado - poner un valor positivo.
 2. Verificar el estado del contador: `cl_metrics_mem 4` → `VRAM_Used` debe ser mayor que `VRAM_Budget` para que el warning dispare.
 3. Si acabas de cambiar `cl_metrics_vram_budget` y `VRAM_Used` ya estaba sobre el nuevo budget **desde antes**, no hay log (porque `prev_over` ya estaba en 1). Solución: cambiar el budget a un valor MUY alto (ej. `100`) para forzar `prev_over=0`, luego volver a uno bajo.
 4. Si persiste, poner un breakpoint en `PushAllGauges` (al lado del `if (over != prev_over)`) y verificar que el cambio se detecta.
@@ -991,7 +991,7 @@ if (over != prev_over) {
 
 **Debug:**
 1. Cargar un mapa (`map base1` en consola).
-2. Verificar que `R_LoadPic` se está llamando — poner un breakpoint ahí.
+2. Verificar que `R_LoadPic` se está llamando - poner un breakpoint ahí.
 3. Verificar que la línea `Bridge_VRAM_Account(image);` está dentro del `#ifdef ENABLE_METRICS` que está activo.
 4. Verificar que `image->upload_width` y `image->upload_height` no son 0 (en cuyo caso `ComputeImageBytes` retorna 0).
 5. Llamar `vram_recompute` en consola para forzar el walk sobre `r_images[]` y ver el ground truth.
@@ -1001,7 +1001,7 @@ if (over != prev_over) {
 **Causa:** contador desincronizado. Algún hook se ejecutó más veces de la cuenta, o no se llamó el Disaccount correspondiente.
 
 **Debug:**
-1. **Esperar al próximo cambio de mapa** — el hook `Bridge_VRAM_Recompute` en `RE_EndRegistration` resincronizará el contador. Si el log `VRAM: recomputing from r_images[]` no aparece, el hook no está bien colocado.
+1. **Esperar al próximo cambio de mapa** - el hook `Bridge_VRAM_Recompute` en `RE_EndRegistration` resincronizará el contador. Si el log `VRAM: recomputing from r_images[]` no aparece, el hook no está bien colocado.
 2. **Forzar manualmente**: `vram_recompute` en consola. El log confirma que se ejecutó. Comparar el valor con el actual.
 3. Si el recompute da un valor mucho menor, hay Account/Disaccount perdido. Verificar que cada `Bridge_VRAM_Account` en `R_LoadPic` tiene su contraparte `Bridge_VRAM_Disaccount` en `R_FreeUnusedImages`.
 4. Si el recompute da el mismo valor (también enorme), el problema está en `Bridge_VRAM_ComputeImageBytes` (quizás un campo de `image_t` mal leído).

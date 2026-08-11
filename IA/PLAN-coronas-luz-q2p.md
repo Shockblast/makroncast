@@ -10,7 +10,7 @@ del mapa (superficies BSP con `SURF_LIGHT` y `value > 100`).
 
 ## 1. Estructuras de Datos y Constantes
 
-### 1.1. `flare_t` — `src/client/vid/header/ref.h`
+### 1.1. `flare_t` - `src/client/vid/header/ref.h`
 
 Añadir antes de `refdef_t`:
 
@@ -25,7 +25,7 @@ typedef struct {
 } flare_t;
 ```
 
-### 1.2. `refdef_t` — mismo archivo
+### 1.2. `refdef_t` - mismo archivo
 
 Agregar al final del struct, antes del `}`:
 
@@ -34,7 +34,7 @@ Agregar al final del struct, antes del `}`:
     flare_t *flares;
 ```
 
-### 1.3. `mtexinfo_t` — `src/client/refresh/r_shared.h`
+### 1.3. `mtexinfo_t` - `src/client/refresh/r_shared.h`
 
 Agregar el campo `value` que falta (intensidad de luz del BSP):
 
@@ -52,7 +52,7 @@ typedef struct mtexinfo_s {
 Nota: Respetar la posición `flags → value → numframes` no es crítico, pero es
 más legible ponerlo entre flags y numframes.
 
-### 1.4. `SURF_LIGHT` — `src/client/refresh/r_shared.h`
+### 1.4. `SURF_LIGHT` - `src/client/refresh/r_shared.h`
 
 Definir si no existe (buscar primero en `yquake2/src/game/q_shared.h`):
 
@@ -62,7 +62,7 @@ Definir si no existe (buscar primero en `yquake2/src/game/q_shared.h`):
 
 ---
 
-## 2. Shared Layer — `src/client/refresh/r_flare.c` (NUEVO)
+## 2. Shared Layer - `src/client/refresh/r_flare.c` (NUEVO)
 
 Módulo compartido de gestión de coronas. Compilado en `REFRESH_MANAGER_OBJS_`.
 
@@ -175,7 +175,7 @@ En `R_InitImages()` o `R_BeginRegistration()`, llamar `R_LoadFlareTextures()`.
 
 ---
 
-## 3. GL1 Renderer — `src/client/refresh/gl1/`
+## 3. GL1 Renderer - `src/client/refresh/gl1/`
 
 ### 3.1. `gl1_flare.c` (NUEVO)
 
@@ -253,7 +253,7 @@ void R_RenderFlares(void) {
 }
 ```
 
-### 3.2. `gl1_main.c` — Inserción en Pipeline
+### 3.2. `gl1_main.c` - Inserción en Pipeline
 
 En `R_RenderView()` (`gl1_main.c:956`), justo después de `R_DrawWorld()` (línea 1114)
 y ANTES de `R_DrawEntitiesOnList(false)` (línea 1116):
@@ -267,7 +267,7 @@ R_RenderFlares();           // <-- NUEVO
 Esto sigue el orden de q2p: mundo → flares → entidades opacas → dlights →
 partículas → entidades translúcidas → alpha surfaces.
 
-### 3.3. `gl1/header/local.h` — Declaraciones
+### 3.3. `gl1/header/local.h` - Declaraciones
 
 Añadir:
 
@@ -279,7 +279,7 @@ extern struct image_s *r_flare_textures[MAX_FLARE_TEXTURES];
 
 ---
 
-## 4. Software Renderer — `src/client/refresh/soft/`
+## 4. Software Renderer - `src/client/refresh/soft/`
 
 ### 4.1. `sw_flare.c` (NUEVO)
 
@@ -308,7 +308,7 @@ Dibujar billboard con blending aditivo en framebuffer 8-bit paletizado:
 región del billboard, hacer blend en 32-bit, luego cuantizar a 8-bit al
 escribir de vuelta. Esto evita expandir todo el framebuffer.
 
-### 4.2. `sw_main.c` — Inserción en Pipeline
+### 4.2. `sw_main.c` - Inserción en Pipeline
 
 En `RE_RenderFrame()` (`sw_main.c:1424`), después de `R_EdgeDrawing()` (línea 1499)
 y antes de `R_DrawEntitiesOnList(false)` (línea 1523):
@@ -319,7 +319,7 @@ R_RenderSoftwareFlares();   // <-- NUEVO
 // Línea 1523: R_DrawEntitiesOnList(false);
 ```
 
-### 4.3. `soft/header/local.h` — Declaraciones
+### 4.3. `soft/header/local.h` - Declaraciones
 
 Añadir:
 
@@ -331,7 +331,7 @@ void R_RenderSoftwareFlares(void);
 
 ---
 
-## 5. CVARs — `src/client/refresh/r_cvar.c`
+## 5. CVARs - `src/client/refresh/r_cvar.c`
 
 Añadir al archivo existente:
 
@@ -394,18 +394,18 @@ En función compartida `R_DrawLensFlare2D(flare_t *flare)`:
 7. **Dibujar elementos** con blending aditivo:
 
 ```
-// 1 — Spot en el centro (sobre la luz)
+// 1 - Spot en el centro (sobre la luz)
 alpha = 1.0 * edge
 draw_texture_2D(lens_spot, sx, sy, size*0.3, size*0.3, color*alpha)
 
-// 2 — Anillo a 0.6× de distancia hacia el centro
+// 2 - Anillo a 0.6× de distancia hacia el centro
 dist2 = d * 0.6
 ax = screen_cx - nx * dist2
 ay = screen_cy - ny * dist2
 alpha = 0.5 * edge
 draw_texture_2D(lens_ring, ax, ay, size*0.2, size*0.2, color*alpha)
 
-// 3 — Raya a 0.3× de distancia (perpendicular al eje)
+// 3 - Raya a 0.3× de distancia (perpendicular al eje)
 dist3 = d * 0.3
 bx = screen_cx - nx * dist3
 by = screen_cy - ny * dist3
@@ -431,7 +431,7 @@ R_DrawEntitiesOnList(false)
 En `r_cvar.c`:
 
 ```c
-cvar_t *r_lensflare_elements;  // 0/1 — toggle elementos 2D
+cvar_t *r_lensflare_elements;  // 0/1 - toggle elementos 2D
 ```
 
 Registro:
@@ -478,7 +478,7 @@ Pantalla completa:
   │        ← centro pantalla     │
   └──────────────────────────────┘
 
-  Eje: [centro pantalla] ———●——○——╱—— [posición del flare]
+  Eje: [centro pantalla] ---●--○--╱-- [posición del flare]
 ```
 
 ### 6.1. `gl1_model.c:Mod_LoadFaces`
@@ -505,7 +505,7 @@ R_AddFlareSurface(out);
 
 ---
 
-## 7. BSP Loading — Integración en Mod_LoadFaces
+## 7. BSP Loading - Integración en Mod_LoadFaces
 
 ### 7.1. `gl1_model.c:Mod_LoadFaces`
 
@@ -531,7 +531,7 @@ R_AddFlareSurface(out);
 
 ---
 
-## 8. Assets — Texturas de Flare
+## 8. Assets - Texturas de Flare
 
 ### 8.1. Lista de texturas
 

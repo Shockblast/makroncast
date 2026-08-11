@@ -1,4 +1,4 @@
-# Makroncast — TODO de investigación KOS / KOS-port / GLdc
+# Makroncast - TODO de investigación KOS / KOS-port / GLdc
 
 Documento vivo. Se actualiza a medida que se cierra cada punto.
 Última actualización: tras localizar el crash en `glBindTexture` (R_InitRendererImages).
@@ -167,7 +167,7 @@ config.texture_twiddle = GL_FALSE;            // NO twiddle
 glKosInitEx(&config);
 ```
 
-**`DREAMCAST_GL_MakeCurrent`** (línea 260) — **BUG**:
+**`DREAMCAST_GL_MakeCurrent`** (línea 260) - **BUG**:
 ```c
 int DREAMCAST_GL_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context) {
     glKosInit();  // <-- re-inicializa con defaults, pisa la config
@@ -177,9 +177,9 @@ int DREAMCAST_GL_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context) {
 
 ### 4.2 Secuencia sospechosa
 
-1. `SDL_CreateWindow` — no toca GLdc.
+1. `SDL_CreateWindow` - no toca GLdc.
 2. `SDL_GL_CreateContext` → `DREAMCAST_GL_CreateContext` → `DREAMCAST_GL_Initialize` → `glKosInitEx(&config)` (config correcta).
-3. `SDL_GL_MakeCurrent` → `DREAMCAST_GL_MakeCurrent` → `glKosInit()` (DEFAULTS) — pisa `texture_twiddle=GL_TRUE`, `autosort_enabled=GL_TRUE`.
+3. `SDL_GL_MakeCurrent` → `DREAMCAST_GL_MakeCurrent` → `glKosInit()` (DEFAULTS) - pisa `texture_twiddle=GL_TRUE`, `autosort_enabled=GL_TRUE`.
 4. `R_SetDefaultState` configura varios `glEnable/glDisable` con estado inconsistente.
 5. `R_Bind` → `glBindTexture(GL_TEXTURE_2D, 1)` → crash (PVR en estado inválido).
 
@@ -194,13 +194,13 @@ int DREAMCAST_GL_MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context) {
 
 Pendiente de ejecutar. El usuario decidirá si ir paso a paso o todo de una.
 
-### Cambio A — Eliminar `SDL_GL_MakeCurrent` redundante
+### Cambio A - Eliminar `SDL_GL_MakeCurrent` redundante
 - **Archivo**: `src/backends/video/vid_sdl_dc.c::Bridge_Vid_InitGraphics`
 - **Acción**: borrar las 4 líneas que llaman `SDL_GL_MakeCurrent` + su bloque if.
 - **Razón**: `SDL_GL_CreateContext` ya hace el contexto current. La llamada explícita dispara el bug del kosaio fork (`glKosInit()` sin config).
 - **Riesgo**: bajo.
 
-### Cambio B — Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`
+### Cambio B - Re-aplicar config GLdc explícitamente tras `SDL_GL_CreateContext`
 - **Archivo**: `src/backends/video/vid_sdl_dc.c::Bridge_Vid_InitGraphics`
 - **Acción**: añadir tras `SDL_GL_CreateContext`:
   ```c
@@ -216,18 +216,18 @@ Pendiente de ejecutar. El usuario decidirá si ir paso a paso o todo de una.
 - **Riesgo**: medio. `glKosInitEx` puede no ser seguro de re-llamar sobre un contexto ya creado. Si falla, probar sólo `glKosInitConfig` (que sólo setea defaults en la struct) o una versión que sólo cambie el subset afectado.
 - **Requisito**: añadir `#include <GL/glkos.h>` (probablemente ya viene transitivamente).
 
-### Cambio C — Corregir comentario engañoso en `gfx_pvr_dc.c`
+### Cambio C - Corregir comentario engañoso en `gfx_pvr_dc.c`
 - **Archivo**: `src/backends/video/gfx_pvr_dc.c::Bridge_GFX_Init`
 - **Acción**: actualizar el comentario para reflejar la config real (RGBA4, texture_twiddle=TRUE, kosaio fork).
 - **Riesgo**: ninguno. Sólo docs.
 
-### Cambio D — Eliminar `glKosShutdown` duplicado en `Bridge_GFX_Shutdown`
+### Cambio D - Eliminar `glKosShutdown` duplicado en `Bridge_GFX_Shutdown`
 - **Archivo**: `src/backends/video/gfx_pvr_dc.c::Bridge_GFX_Shutdown`
 - **Acción**: comentar la línea `glKosShutdown()`; dejar que SDL2 lo maneje.
 - **Razón**: doble shutdown es lo que produce el "Shutting down GLDC Backend." duplicado y puede corromper estado.
 - **Riesgo**: bajo.
 
-### Cambio E — Confirmar `texture_twiddle` (parte del Cambio B)
+### Cambio E - Confirmar `texture_twiddle` (parte del Cambio B)
 - Si tras el Cambio B + A vemos el motor arrancar pero con texturas corruptas, evaluar:
   - Cambiar a `texture_twiddle = GL_FALSE` y ajustar el renderer para usar formatos pre-twiddleados (invasivo), o
   - Mantener `texture_twiddle = GL_TRUE` y verificar que las texturas Q2 se twiddlean bien.
@@ -260,7 +260,7 @@ Pendiente de ejecutar. El usuario decidirá si ir paso a paso o todo de una.
   - Probar en `lxdream` o hardware real para descartar problema de emulador.
 
 ### 6.4 Limpiar warnings de KOS PVR
-- `getRegionTileClipping overflow` — observado al final del log antes del atexit. Probablemente es por un vertex submission inválido, no crítico.
+- `getRegionTileClipping overflow` - observado al final del log antes del atexit. Probablemente es por un vertex submission inválido, no crítico.
 
 ### 6.5 Restaurar audio
 - Una vez resuelto el bug de libAL, quitar `WITH_SOUND=no` y volver a compilar con `snd_openal_dc.c` y `libAL`.

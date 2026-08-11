@@ -3,7 +3,7 @@
 ## Contexto
 
 `TAG_GAME` consume ~900 KB en memoria ramcast. >97% corresponde a un único array:
-`g_edicts[1024]` — **912 KB** (sizeof(edict_t) ≈ 912 bytes).
+`g_edicts[1024]` - **912 KB** (sizeof(edict_t) ≈ 912 bytes).
 
 El resto (~4 KB) es `game.clients[4]`.
 
@@ -63,7 +63,7 @@ Tipos relevantes para `g_edicts`:
 
 | Función | Aplica a |
 |---|---|
-| `Mem_BufferCreate(island, name, size, tag)` | Buffers **STATIC**: viven dentro de una isla (bump allocator). `g_edicts` NO aplica — no está en una isla. |
+| `Mem_BufferCreate(island, name, size, tag)` | Buffers **STATIC**: viven dentro de una isla (bump allocator). `g_edicts` NO aplica - no está en una isla. |
 | `Mem_BufferCreateDynamic(name, size, max, tag)` | Buffers **DYNAMIC**: viven en managed heap, resizables. `g_edicts` aplica a este tipo. |
 | `Mem_BufferZero(buf)` | Reemplazaría `Mem_Zero(g_edicts, ...)` en `g_spawn.c:385`. |
 | `Mem_BufferData(buf)` | Reemplazaría el puntero directo `g_edicts`. |
@@ -83,13 +83,13 @@ Tipos relevantes para `g_edicts`:
 - La alocación de `g_edicts` sigue siendo `gi.TagMalloc(TAG_GAME)`. No se convierte a buffer en este plan.
 - Las alocaciones externas de S1 (`ai_data`, `move_data`) siguen siendo `gi.TagMalloc(TAG_LEVEL)`.
 - `G_FreeEdict` sigue liberando con `gi.TagFree()` los bloques externos.
-- Los comandos `mem_buffers` y `mem_buffer_find` (ya implementados en `memory.c`) no se modifican — `g_edicts` no aparecerá en ellos hasta que se migre a buffer.
+- Los comandos `mem_buffers` y `mem_buffer_find` (ya implementados en `memory.c`) no se modifican - `g_edicts` no aparecerá en ellos hasta que se migre a buffer.
 
 ---
 
 ## Estrategias de optimización
 
-### S1 — Hot/Cold Split: monsterinfo_t y moveinfo_t
+### S1 - Hot/Cold Split: monsterinfo_t y moveinfo_t
 
 Los dos sub-structs más grandes están **siempre presentes** en todo edict aunque no se usen:
 
@@ -108,16 +108,16 @@ Eliminar ambos campos del `edict_t` y reemplazarlos por punteros:
 // ANTES (src/game/header/local.h)
 typedef struct edict_s {
     // ... server fields ...
-    moveinfo_t     moveinfo;        // ~128 B — siempre presente
-    monsterinfo_t  monsterinfo;     // ~128 B — siempre presente
+    moveinfo_t     moveinfo;        // ~128 B - siempre presente
+    monsterinfo_t  monsterinfo;     // ~128 B - siempre presente
     // ...
 };
 
 // DESPUÉS
 typedef struct edict_s {
     // ... server fields ...
-    void          *move_data;       //  4 B — allocado solo si es mover
-    void          *ai_data;         //  4 B — allocado solo si es monstruo
+    void          *move_data;       //  4 B - allocado solo si es mover
+    void          *ai_data;         //  4 B - allocado solo si es monstruo
     // ...
 };
 ```
@@ -166,9 +166,9 @@ void SP_monster_berserk(edict_t *self) {
 }
 ```
 
-**IMPORTANTE — Elección del tag de memoria:** Los bloques externalizados deben alocarse con `TAG_LEVEL` (no `TAG_GAME`). Esto es crítico: cuando se carga un nuevo nivel, `gi.FreeTags(TAG_LEVEL)` libera automáticamente todos los `monsterinfo_t`/`moveinfo_t` externos. El `memset(g_edicts, ...)` en `g_spawn.c:385` solo limpia el array base (punteros incluidos), no necesita liberar cada bloque individualmente.
+**IMPORTANTE - Elección del tag de memoria:** Los bloques externalizados deben alocarse con `TAG_LEVEL` (no `TAG_GAME`). Esto es crítico: cuando se carga un nuevo nivel, `gi.FreeTags(TAG_LEVEL)` libera automáticamente todos los `monsterinfo_t`/`moveinfo_t` externos. El `memset(g_edicts, ...)` en `g_spawn.c:385` solo limpia el array base (punteros incluidos), no necesita liberar cada bloque individualmente.
 
-Si se usara `TAG_GAME`, habría que liberar manualmente cada bloque en cada carga de nivel — propenso a leaks.
+Si se usara `TAG_GAME`, habría que liberar manualmente cada bloque en cada carga de nivel - propenso a leaks.
 
 #### Riesgos y mitigaciones
 
@@ -182,13 +182,13 @@ Si se usara `TAG_GAME`, habría que liberar manualmente cada bloque en cada carg
 
 ---
 
-### S2 — Reducir `clusternums[16]` en server-side del edict
+### S2 - Reducir `clusternums[16]` en server-side del edict
 
 El array `clusternums[MAX_ENT_CLUSTERS]` (16 × int = **64 B**) está embebido en `edict_t` (definido en `src/game/header/game.h:43`).
 
 Lo usan:
-- `SV_LinkEdict()` — escribe los clusters
-- `SV_BuildClientFrame()` — lee los clusters para PVS
+- `SV_LinkEdict()` - escribe los clusters
+- `SV_BuildClientFrame()` - lee los clusters para PVS
 
 Solo es necesario para entidades **vinculadas al mundo** (linked). Entidades temporales (proyectiles con timeout corto, gibs) no necesitan estos datos.
 
@@ -201,7 +201,7 @@ Opción A (recomendada): **Reducir `MAX_ENT_CLUSTERS`** de 16 a 8.
 #define MAX_ENT_CLUSTERS 8   // antes 16
 ```
 
-Ahorro: 32 B × 1024 = **32 KB**. Bajo riesgo — ningún mapa típico necesita 16 clusters por entidad (los mapas de Q2 no son tan detallados).
+Ahorro: 32 B × 1024 = **32 KB**. Bajo riesgo - ningún mapa típico necesita 16 clusters por entidad (los mapas de Q2 no son tan detallados).
 
 Opción B (más agresiva): **Puntero dinámico**.
 
@@ -211,11 +211,11 @@ short num_clusters;      // antes int, ahora short (-1 = headnode)
 short *clusternums;      // allocado solo si num_clusters > 0
 ```
 
-Ahorro: 56 B × 1024 = **56 KB**. Riesgo medio — toca server code (`src/server/sv_world.c`).
+Ahorro: 56 B × 1024 = **56 KB**. Riesgo medio - toca server code (`src/server/sv_world.c`).
 
 ---
 
-### S3 — Reducir redundancia en edict_t
+### S3 - Reducir redundancia en edict_t
 
 | Campo | Tamaño | Observación | Acción |
 |---|---|---|---|
@@ -249,7 +249,7 @@ Ahorro estimado con estas reducciones: ~**30-40 B** por edict = ~**35 KB**.
 
 ---
 
-### S4 — Empaquetar tipos pequeños
+### S4 - Empaquetar tipos pequeños
 
 Campos que pueden cambiarse de `int` a tipos más pequeños sin pérdida de funcionalidad:
 
@@ -273,7 +273,7 @@ Campos que pueden cambiarse de `int` a tipos más pequeños sin pérdida de func
 | `show_hostile` | float | byte | 0.0 / 1.0 o timer en segundos (1B = 255s) |
 | `style` | int | byte | 0-255 |
 
-**Advertencia:** Los cambios de tipo en campos que aparecen en `entfields.h` (savegame) requieren actualizar la entrada en la tabla de campos (ej. `F_INT` → `F_SHORT` o `F_BYTE`). El sistema de savegame usa `WriteStruct`/`ReadStruct` que serializa los campos según su tipo declarado en la tabla, no según el tipo C real — si se cambia el tipo C sin cambiar la tabla, el savegame escribe/lee datos corruptos.
+**Advertencia:** Los cambios de tipo en campos que aparecen en `entfields.h` (savegame) requieren actualizar la entrada en la tabla de campos (ej. `F_INT` → `F_SHORT` o `F_BYTE`). El sistema de savegame usa `WriteStruct`/`ReadStruct` que serializa los campos según su tipo declarado en la tabla, no según el tipo C real - si se cambia el tipo C sin cambiar la tabla, el savegame escribe/lee datos corruptos.
 
 Campos en `entfields.h` afectados por S4:
 - `spawnflags` → `F_SHORT` en vez de `F_INT`
@@ -290,10 +290,10 @@ Ahorro potencial: ~**36 B** por edict = **36 KB** (considerando que muchos ya se
 
 #### Conversión float→short: requiere macros en cada callsite
 
-`ideal_yaw` y `yaw_speed` pasan de `float` a `short`. No basta cambiar el tipo en el struct — cada acceso necesita macros de empaquetado:
+`ideal_yaw` y `yaw_speed` pasan de `float` a `short`. No basta cambiar el tipo en el struct - cada acceso necesita macros de empaquetado:
 
 ```c
-// src/game/header/local.h — macros de conversión ángulo↔short
+// src/game/header/local.h - macros de conversión ángulo↔short
 #define ANGLE2SHORT(x)  ((short)((x) * (65536.0f / 360.0f)))
 #define SHORT2ANGLE(x)  ((float)(x) * (360.0f / 65536.0f))
 ```
@@ -317,13 +317,13 @@ Archivos afectados (accesos a `ideal_yaw` y/o `yaw_speed`):
 **Total estimado: ~75 callsites** que requieren `ANGLE2SHORT()` o `SHORT2ANGLE()`.
 
 **Estrategia de reemplazo:** No hacer búsqueda ciega `float`→`short` en estos archivos. En su lugar:
-1. Cambiar el tipo en el struct primero — el compilador emitirá warnings en cada asignación/lectura con tipo incorrecto.
+1. Cambiar el tipo en el struct primero - el compilador emitirá warnings en cada asignación/lectura con tipo incorrecto.
 2. Resolver warnings uno por uno, añadiendo la macro de conversión adecuada según si es escritura o lectura.
 3. Esto garantiza que ningún callsite se escape sin la conversión.
 
 ---
 
-### S5 — Convertir función-pointer table
+### S5 - Convertir función-pointer table
 
 Actualmente `edict_t` tiene **7 punteros a función** (28 B) y `monsterinfo_t` tiene **10** (40 B). En total: 68 B por entidad en punteros. Para S1, los de monsterinfo se mueven al alloc separado. Los 7 de edict_t:
 
@@ -343,7 +343,7 @@ void (*die)(edict_t *, edict_t *, int);
 
 ---
 
-### S6 — Free-list en vez de `freetime` + scan lineal
+### S6 - Free-list en vez de `freetime` + scan lineal
 
 Actualmente `G_FindFreeEdict()` escanea linealmente buscando `!inuse` con política de cooldown via `freetime`. Esto:
 1. Requiere el campo `freetime` (4 B por edict)
@@ -361,7 +361,7 @@ ed->freetime = level.time;             // mantener como float para cooldown
 ed->next_free = free_edict_list_hot;
 free_edict_list_hot = ed;
 
-// Before G_FindFreeEdict — move off-cooldown from hot to cold:
+// Before G_FindFreeEdict - move off-cooldown from hot to cold:
 static void FreeList_Recirculate(void)
 {
     edict_t **prev = &free_edict_list_hot;
@@ -417,7 +417,7 @@ S2a (reducir MAX_ENT_CLUSTERS)
   └── independiente
 
 S3 (eliminar campos redundantes)
-  └── independiente (pero S6 comparte freetime — coordinar)
+  └── independiente (pero S6 comparte freetime - coordinar)
 
 S4 (empaquetar tipos)
   └── algunas entradas en entfields.h deben sincronizarse con savegame
@@ -457,7 +457,7 @@ entfields.h ──→ field_t entfields[] ──→ structdef_t sd_ent { sizeof(
 
 4. **`ReadStruct`**: Lee raw bytes, restaura punteros desde nombres serializados.
 
-5. **Validación de tamaño**: `ReadLevel` (línea 1343) verifica `if (i != sizeof(edict_t))` — si el tamaño cambió, rechaza el savegame.
+5. **Validación de tamaño**: `ReadLevel` (línea 1343) verifica `if (i != sizeof(edict_t))` - si el tamaño cambió, rechaza el savegame.
 
 ### Por qué S1 rompe este sistema directamente
 
@@ -465,7 +465,7 @@ entfields.h ──→ field_t entfields[] ──→ structdef_t sd_ent { sizeof(
 
 2. **`fplist_ent`**: Las entradas `fpentries_ent` (líneas 178-188) referencian offsets dentro de `monsterinfo` y `moveinfo`. También rompen.
 
-3. **`WriteStruct`/`ReadStruct` raw bytes**: No soportan campos condicionales — el struct se escribe completo, byte por byte. Si el struct ahora mide menos (por los punteros), los datos de monsterinfo/moveinfo se pierden.
+3. **`WriteStruct`/`ReadStruct` raw bytes**: No soportan campos condicionales - el struct se escribe completo, byte por byte. Si el struct ahora mide menos (por los punteros), los datos de monsterinfo/moveinfo se pierden.
 
 ### Estrategia de refactorización del savegame para S1
 
@@ -492,7 +492,7 @@ static void WriteEdict(FILE *f, const edict_t *ent)
     temp = *ent;
     temp.client = NULL;
 
-    // Struct base (sin monsterinfo/moveinfo — ahora incluye punteros void*)
+    // Struct base (sin monsterinfo/moveinfo - ahora incluye punteros void*)
     WriteStruct(f, ent, &temp, &sd_ent);
 
     // Datos externos: monsterinfo
@@ -632,7 +632,7 @@ El server usa el macro `EDICT_NUM(n)` para indexar:
 #define EDICT_NUM(n) ((edict_t *)((byte *)ge->edicts + ge->edict_size * (n)))
 ```
 
-Que depende de `ge->edict_size = sizeof(edict_t)` — verificar que `globals.edict_size` se actualiza correctamente con el nuevo tamaño.
+Que depende de `ge->edict_size = sizeof(edict_t)` - verificar que `globals.edict_size` se actualiza correctamente con el nuevo tamaño.
 
 La definición de `edict_t` que ve el server es la de `src/game/header/game.h:75-98` (stub con solo campos server-side hasta `owner`). Esta definición NO incluye `monsterinfo` ni `moveinfo` (nunca los tuvo), por lo que S1 no la afecta.
 
@@ -642,7 +642,7 @@ No se esperan problemas porque el server nunca accede a campos más allá de `ow
 
 ## Plan de implementación por fases
 
-### Fase 0 — Preparar savegame para S1 (BLOQUEANTE)
+### Fase 0 - Preparar savegame para S1 (BLOQUEANTE)
 
 **Objetivo:** Refactorizar `WriteEdict`/`ReadEdict` para soportar datos externos condicionales, SIN tocar el struct `edict_t` todavía. Validar que save/load funciona idéntico.
 
@@ -660,7 +660,7 @@ No se esperan problemas porque el server nunca accede a campos más allá de `ow
 # Jugar, save, load. Verificar que monstruos y movers se restauran correctamente.
 ```
 
-### Fase 1 — Quick wins (bajo riesgo, sin dependencia de Fase 0)
+### Fase 1 - Quick wins (bajo riesgo, sin dependencia de Fase 0)
 
 1. **S2a:** `s/#define MAX_ENT_CLUSTERS 16/#define MAX_ENT_CLUSTERS 8/` en `src/game/header/game.h:43`
 2. **S3:** Eliminar `light_level`, reducir `timestamp` a short, reducir `style` a byte.
@@ -669,7 +669,7 @@ No se esperan problemas porque el server nunca accede a campos más allá de `ow
 
 **Verificación:** Build PC debug+release, jugar un mapa, verificar que no hay crashes ni comportamientos extraños. Comparar `sizeof(edict_t)` y `mem_snapshot`.
 
-### Fase 2 — Hot/Cold split (depende de Fase 0 y Fase 1)
+### Fase 2 - Hot/Cold split (depende de Fase 0 y Fase 1)
 
 1. Crear `MI()` y `MV()` en `src/game/header/local.h`.
 2. Eliminar `monsterinfo_t monsterinfo` y `moveinfo_t moveinfo` de `edict_s`.
@@ -714,12 +714,12 @@ No se esperan problemas porque el server nunca accede a campos más allá de `ow
 
 **Verificación:** Build PC, cargar cada mapa del juego base, verificar que monstruos y movers funcionan. Probar save/load. Probar deathmatch con 4 bots.
 
-### Fase 3 — Empaquetado fino (opcional)
+### Fase 3 - Empaquetado fino (opcional)
 
 1. Convertir `clusternums` a puntero dinámico (S2b).
 2. Evaluar si conviene la tabla de function-pointers (S5).
 
-### Fase 4 — Validación en Dreamcast
+### Fase 4 - Validación en Dreamcast
 
 1. Build Dreamcast, probar en emulador y hardware.
 2. Monitorear `mem_snapshot` antes/después.
@@ -751,7 +751,7 @@ El compilador (sh-elf-gcc) inserta padding automáticamente para mantener la ali
 
 ### Estimación ajustada con padding
 
-El ahorro de S4 (~36 B/edict) asume empaquetado ideal. Con padding realista de SH-4, el ahorro neto será ~**20-26 B/edict**. Esto es normal y no invalida la optimización — 20-26 KB sigue siendo un ahorro significativo en un sistema con solo 16 MB de RAM.
+El ahorro de S4 (~36 B/edict) asume empaquetado ideal. Con padding realista de SH-4, el ahorro neto será ~**20-26 B/edict**. Esto es normal y no invalida la optimización - 20-26 KB sigue siendo un ahorro significativo en un sistema con solo 16 MB de RAM.
 
 ### Verificación en Dreamcast
 

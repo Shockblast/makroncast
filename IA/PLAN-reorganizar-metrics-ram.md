@@ -1,6 +1,6 @@
 # PLAN: Reorganizar gauges de RAM (metrics_ram.c) por categorías
 
-Estado: **aprobado — pendiente de implementación**
+Estado: **aprobado - pendiente de implementación**
 Fecha: 2026-08-07
 Categoría: refactor de observabilidad (memory metrics bridge)
 
@@ -43,7 +43,7 @@ El overlay `cl_metrics.c` filtra gauges **por prefijo de nombre**:
    - `RAM_TAG_Model` (`TAG_MODEL` = `model_registry`/`mod_novis`) vive en **globals island**.
 3. **Inconsistencias de nomenclatura:**
    - `RAM_TAG_Cv-Cmd` usa guión (rompe `RAM_TAG_<Tag>`).
-   - `RAM_TAG_Tex`(VRAM) vs `RAM_TAG_TexHeap`(TAG_TEXTURE) — confusos.
+   - `RAM_TAG_Tex`(VRAM) vs `RAM_TAG_TexHeap`(TAG_TEXTURE) - confusos.
    - Casos mezclados (`SCache`, `TexHeap`, `RStatic`, `Libs`, `Sys`).
 4. **Tres listas de tags que pueden divergir (fuentes de verdad duplicadas):**
    - (a) llamadas `Metrics_SetGauge` de tags,
@@ -56,11 +56,11 @@ El overlay `cl_metrics.c` filtra gauges **por prefijo de nombre**:
 
 **Hallazgos de residencia de tags (tags ↔ pools):**
 
-- **Hunk island** (`TAG_MAP`): `Hunk_Alloc`/`FS_LoadFileHunk` — extradata de
+- **Hunk island** (`TAG_MAP`): `Hunk_Alloc`/`FS_LoadFileHunk` - extradata de
   modelos (BSP/MD2/SPR + lumps + lightmaps), colisión (`CM_GetHunkBytes`),
   vis/PVS, scratch. `Mem_GetIslandUsed(TAG_MAP)` = esta isla.
 - **Hunk island** (`TAG_SURFACE_CACHE`): buffer del surface cache soft
-  (`sw_surf.c`). **NO** está dentro de `Mem_GetIslandUsed(TAG_MAP)` — tag
+  (`sw_surf.c`). **NO** está dentro de `Mem_GetIslandUsed(TAG_MAP)` - tag
   distinto al de la isla.
 - **Globals island** (`TAG_GLOBALS`): BSS global + buffers persistentes
   (`model_registry`/`mod_novis` con `TAG_MODEL`, fs cache, cmd_text).
@@ -69,7 +69,7 @@ El overlay `cl_metrics.c` filtra gauges **por prefijo de nombre**:
   `MK_TAG_GAME`, `MK_TAG_LEVEL`, `SOUND`, `RENDER_STATIC`, `RENDER_TEMP`,
   `FRAMEBUFFER`, `SYSTEM`, `LIBS` (wrappers.c).
 
-**Nota "framebuffer":** existe en 2 sitios —
+**Nota "framebuffer":** existe en 2 sitios -
 - `TAG_FRAMEBUFFER` (soft renderer: `swap_buffers`, `d_pzbuffer`, warp, edges)
   → heap host. Sigue en `RAM_TAG_FB`.
 - framebuffers reales del **PVR** (VRAM, DC) → hoy NO se rastrean (opcional:
@@ -129,7 +129,7 @@ VIDEO  (mode4)  VRAM_Used/Budget/Free/Pct/Over           (sin cambios; +VRAM_Fra
 **Se elimina / renombra:**
 | Antes | Después | Motivo |
 |---|---|---|
-| `RAM_TAG_Tex` (VRAM) | — (usa `VRAM_Used`) | duplicado |
+| `RAM_TAG_Tex` (VRAM) | - (usa `VRAM_Used`) | duplicado |
 | `RAM_TAG_TexHeap` | `RAM_TAG_Tex` | tag real del heap |
 | `RAM_TAG_SCache` | `RAM_Hunk_SCache` | no es heap |
 | `RAM_TAG_BSP/Mdl/Spr/Lightmap` | `RAM_Hunk_BSP/Mdl/Lightmap` | no son tags |
@@ -143,7 +143,7 @@ VIDEO  (mode4)  VRAM_Used/Budget/Free/Pct/Over           (sin cambios; +VRAM_Fra
 ## 5. Cambios por archivo
 
 ### 5.1 `src/backends/ram/metrics_ram.c` (reorg completa)
-- **Tabla única de tags** — nueva `mem_tag_t[] { const char *gauge; int tag;
+- **Tabla única de tags** - nueva `mem_tag_t[] { const char *gauge; int tag;
   int tag2; int pool; }` donde `pool ∈ {ZONE, HUNK, GLOBALS}`. Conduce:
   - publicación de gauges `RAM_TAG_*` (solo pool=ZONE),
   - cálculo automático de `RAM_TAG_Other = RAM_Zone_Used − Σ(tags pool=ZONE)`,
@@ -161,7 +161,7 @@ VIDEO  (mode4)  VRAM_Used/Budget/Free/Pct/Over           (sin cambios; +VRAM_Fra
 - **Header:** `cl_metrics_ram` → `cl_metrics_mem`; documentar esquema de
   categorías + tabla tag→pool.
 - Budget warnings: mantener HUNK/HEAP; opcional añadir GLOBAL y SRAM simétricos.
-- Peaks: mantener `mem_peaks` (consola) — opcional gauges `RAM_*_Peak` (fuera
+- Peaks: mantener `mem_peaks` (consola) - opcional gauges `RAM_*_Peak` (fuera
   de scope salvo petición).
 
 ### 5.2 `src/client/cl_metrics.c`

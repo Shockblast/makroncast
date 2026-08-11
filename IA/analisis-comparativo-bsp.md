@@ -35,7 +35,7 @@ Lo que realmente distingue a los ports:
 - **q2dos / quake2-og (soft)**: usan la expansion original con structs compactos (32-bit, `short minmaxs[6]`, `msurface_t` solo-soft de 68 bytes) y **colapsan la iluminacion de 24-bit a 8-bit al cargar** (1 byte/texel, `Mod_LoadLighting`). Es el modelo mas liviano. Nota: el GL original usa structs mas grandes (`float minmaxs[6]`) y guarda 3 bytes/texel; q2dos es solo soft.
 - **yquake2**: empeoro la expansion al usar structs mas grandes (`float minmaxs[6]`, `cplane_t` en el renderer, `msurface_t` fusionado GL+Soft) y guardar la iluminacion a 3 bytes/texel (lightmaps de color) incluso en soft con `sw_colorlight 0` default. Y sobre todo, **reserva ~6.7 MB de arrays estaticos permanentes** en el loader de colision (`collision.c:70-116`), sin importar el tamano del mapa.
 - **Makroncast**: ya elimino los arrays estaticos (los convirtio a `Hunk_Alloc` dinamico) y quito 1 MB de holgura del hunk. Sin embargo, arrastra el `msurface_t` fusionado GL+Soft, la alineacion de 32 bytes en nodos/leafs, el `float minmaxs[6]` y la iluminacion a 3 bytes/texel, lo que lo deja ~50% mas pesado en total (~70% en el renderer) que q2dos con la colision ya resuelta.
-- **q2repro (fork de Q2PRO)**: la arquitectura mas avanzada de la muestra — parseo unico (colision + render en un solo `bsp_t`), memoria exacta por lump, cache con `refcount` y validacion total de indices. Pero paga structs unificados gordos (`mface_t`), lightmap crudo a 3 bytes/texel y es GL-only: **no es el mas liviano para DC**, sino la mejor referencia de diseno para las optimizaciones 2 y 4 (seccion 10).
+- **q2repro (fork de Q2PRO)**: la arquitectura mas avanzada de la muestra - parseo unico (colision + render en un solo `bsp_t`), memoria exacta por lump, cache con `refcount` y validacion total de indices. Pero paga structs unificados gordos (`mface_t`), lightmap crudo a 3 bytes/texel y es GL-only: **no es el mas liviano para DC**, sino la mejor referencia de diseno para las optimizaciones 2 y 4 (seccion 10).
 
 Medido sobre `boss1.bsp` (1.84 MB en disco, 3773 faces / 3890 nodos / 3938 leafs):
 
@@ -78,8 +78,8 @@ Es decir: la expansion en si no se puede evitar (es inherente a la arquitectura 
   - yquake2 (`/home/daniel/Documents/projects/q2_sourceports/yquake2`)
   - q2dos (`/home/daniel/Documents/projects/q2_sourceports/q2dos`)
   - quake2-og (`/home/daniel/Documents/projects/q2_sourceports/quake2-og`)
-  - q2repro (`/home/daniel/Documents/projects/q2_sourceports/q2repro`) — **fork de Q2PRO** (skullernet, Andrey Nazarov), no de Yamagi. Renderer OpenGL unificado (sin soft), orientado a hardware moderno y multiplayer. Su loader BSP unificado se revisa en la seccion 10.
-  - quake2-rerelease (`/home/daniel/Documents/projects/q2_sourceports/quake2-rerelease`) — **solo contiene datos de juego** (original + rerelease), no tiene codigo de engine. El codigo del rerelease esta en `yquake2remaster` (`/home/daniel/Documents/projects/q2_sourceports/yquake2remaster`).
+  - q2repro (`/home/daniel/Documents/projects/q2_sourceports/q2repro`) - **fork de Q2PRO** (skullernet, Andrey Nazarov), no de Yamagi. Renderer OpenGL unificado (sin soft), orientado a hardware moderno y multiplayer. Su loader BSP unificado se revisa en la seccion 10.
+  - quake2-rerelease (`/home/daniel/Documents/projects/q2_sourceports/quake2-rerelease`) - **solo contiene datos de juego** (original + rerelease), no tiene codigo de engine. El codigo del rerelease esta en `yquake2remaster` (`/home/daniel/Documents/projects/q2_sourceports/yquake2remaster`).
 - **Mapa de referencia:** `boss1.bsp` (1,839,712 bytes, BSPVERSION 38, 19 lumps) en el mirror `gamedata/quake2/baseq2/maps/`.
 - **Medicion de structs:** compilacion de los headers reales con `gcc -m64` (los resultados estan en el Apendice 13).
 - **Desglose de lumps:** parseo del header del BSP (19 lumps de `{fileofs, filelen}`).
@@ -112,7 +112,7 @@ Ambos parsean el BSP completo (con su buffer transitorio de ~1.8 MB sobre el hea
 |------|-----------|-------|---------|-----------------|---------|------------|
 | **Parseo BSP** | Doble (colision + render) | Doble | Doble | Doble + cache colision | **UNICO** (`bsp_t` compartido) | Doble |
 | **Arrays colision** | Static `MAX_MAP_*` | Static `MAX_MAP_*` | Static `MAX_MAP_*` (~6.7 MB BSS) | Dinamico (cache en hunk) | Dinamico (ninguno, `bsp_t` unico) | Dinamico (`Hunk_Alloc`) |
-| **`msurface_t`/`mface_t`** | 68 B (32-bit) | 68 B (32-bit) | 112 B (64-bit soft-only) | — | **~128 B (32-bit) / ~160 B (64-bit)** unificado | 176 B (64-bit) / ~128 B (32-bit) **fusionado** |
+| **`msurface_t`/`mface_t`** | 68 B (32-bit) | 68 B (32-bit) | 112 B (64-bit soft-only) | - | **~128 B (32-bit) / ~160 B (64-bit)** unificado | 176 B (64-bit) / ~128 B (32-bit) **fusionado** |
 | **`minmaxs[6]`** | `short` | `short` | `float` | `float` | `float` (vec3 mins/maxs) | `float` |
 | **Alineacion nodos/leafs** | natural | natural | natural | natural | `BSP_ALIGN 64` (cacheline) | `YQ2_ALIGNAS_SIZE(32)` |
 | **Holgura hunk** | 0 | 0 | +1 MB | 0 | 0 (memsize exacto) | 0 |
@@ -138,7 +138,7 @@ Ambos parsean el BSP completo (con su buffer transitorio de ~1.8 MB sobre el hea
 | `map_brushes[MAX_MAP_BRUSHES]` | 8192 x 16 | 131,072 |
 | `map_leafbrushes[MAX_MAP_LEAFBRUSHES]` | 65536 x 2 | 131,072 |
 | `pvsrow` + `phsrow` | 2 x 8192 | 16,384 |
-| `map_areas` + `map_areaportals` + `portalopen` | — | ~20,480 |
+| `map_areas` + `map_areaportals` + `portalopen` | - | ~20,480 |
 | **Total** | | **~6.65 MB** |
 
 Esto se reserva sin importar el tamano del mapa. En un Dreamcast de 16 MB son ~42% de la RAM muerta desde el arranque.
@@ -189,7 +189,7 @@ Notas:
 | `cmodel_t`/`mmodel_t` | 40 | 40 | 56 / 64 | 40 |
 | `mapsurface_t` | 40 | 72 | **no existe** (`csurface_t` embebido en `mtexinfo_t`) | 72 |
 
-La colision, en general, **encoge** los datos (cnode/cleaf pasan de 40 a 12-16 bytes) — salvo en q2repro, que no tiene structs de colision aparte: reutiliza los `mnode_t`/`mleaf_t` del renderer (mas gordos, con campos de ambos usos). La expansion real del mapa esta en el renderer.
+La colision, en general, **encoge** los datos (cnode/cleaf pasan de 40 a 12-16 bytes) - salvo en q2repro, que no tiene structs de colision aparte: reutiliza los `mnode_t`/`mleaf_t` del renderer (mas gordos, con campos de ambos usos). La expansion real del mapa esta en el renderer.
 
 ---
 
@@ -215,7 +215,7 @@ La colision, en general, **encoge** los datos (cnode/cleaf pasan de 40 a 12-16 b
 
 Colision: q2dos 727 KB, yquake2/Makroncast 837 KB (ver tablas de la seccion 6/7).
 
-**q2repro no separa colision del render:** su `bsp_t` unico (32-bit est.) suma ademas brushsides 95 + brushes 48 + leafbrushes 53 + areas/areaportals ~0 + entitystring 68 ≈ 264 KB, dando ~**2,581 KB** (2.64 MB) en una sola copia — sin doble expansion ni PVS duplicado. El lightmap va crudo (3 B/texel).
+**q2repro no separa colision del render:** su `bsp_t` unico (32-bit est.) suma ademas brushsides 95 + brushes 48 + leafbrushes 53 + areas/areaportals ~0 + entitystring 68 ≈ 264 KB, dando ~**2,581 KB** (2.64 MB) en una sola copia - sin doble expansion ni PVS duplicado. El lightmap va crudo (3 B/texel).
 
 ---
 
@@ -223,23 +223,23 @@ Colision: q2dos 727 KB, yquake2/Makroncast 837 KB (ver tablas de la seccion 6/7)
 
 Ordenados por impacto en memoria. Todo verificado en el codigo actual.
 
-### Hallazgo 1 — `msurface_t` fusionado GL+Soft (mayor impacto)
+### Hallazgo 1 - `msurface_t` fusionado GL+Soft (mayor impacto)
 
 `src/backends/video/refresh/r_shared.h:316-353`. Sin ningun `#ifdef`: el renderer soft-only paga campos GL (`light_s/light_t`, `dlight_s/dlight_t`, `polys`, `texturechain`, `lightmapchain`, `lmchain_frame`, `dirty_lightmap`, `lightmaptexturenum`, `cached_light[4]`). Medido: 176 B (64-bit) / ~128 B (DC 32-bit). El soft-only original es 68 B.
 
 **Costo en boss1 (3773 faces):** ~226 KB extra en DC, ~377 KB en PC 64-bit. Es la mayor ineficiencia restante y afecta el array mas grande del mundo renderizado.
 
-### Hallazgo 2 — `mnode_t`/`mleaf_t` alineados a 32 con `float minmaxs`
+### Hallazgo 2 - `mnode_t`/`mleaf_t` alineados a 32 con `float minmaxs`
 
 `r_shared.h:270` (`mnode_t`, `YQ2_ALIGNAS_SIZE(32)`) y `:288` (`mleaf_t`). El padding a multiplo de 32 (96/64 bytes) junto con `float minmaxs[6]` (24 bytes en vez de 12) inflan cada nodo/leaf. Costo en boss1: ~90-95 KB vs la version compacta original (40/44 B).
 
 **El original tenia DOS variantes:** el soft usaba `short minmaxs[6]` (12 B, `ref_soft/r_model.h:129/149`) y el GL `float minmaxs[6]` (24 B, `ref_gl/gl_model.h:133`). yquake2 unifico ambas en un solo struct compartido con `float`, asi que **el renderer soft paga el tamano del GL**: +12 B por nodo y +12 B por leaf. En boss1 (3890 nodos + 3938 leafs) son ~94 KB extra solo por el tipo de dato, sin contar la alineacion de 32.
 
-### Hallazgo 3 — `model_t` de 624 bytes (64-bit)
+### Hallazgo 3 - `model_t` de 624 bytes (64-bit)
 
 `r_shared.h:355`. Fusionado + `skins[32]`. Con 81 submodelos en boss1 son ~49 KB (vs 11 KB en q2dos). Impacto menor en terminos absolutos pero facil de recortar en builds soft.
 
-### Hallazgo 4 — Iluminacion a 3 canales/texel: una REGRESION del original
+### Hallazgo 4 - Iluminacion a 3 canales/texel: una REGRESION del original
 
 - **El original ya colapsaba a 1 byte/texel:** `Mod_LoadLighting` en quake2-og (`ref_soft/r_model.c:295-317`) y q2dos (`r_model.c:294`) toman el canal mas brillante (`size = l->filelen/3`) y las faces indexan `lightdata + i/3` (`r_model.c:635`). Es el diseno de id de 1997.
 - **El GL original guarda 3 bytes** (`ref_gl/gl_model.c:290-298`, `Hunk_Alloc(l->filelen)`, faces con `+ i` directo): alli el 3-canales es legitimo.
@@ -247,25 +247,25 @@ Ordenados por impacto en memoria. Todo verificado en el codigo actual.
 - **Costo:** 512 KB en boss1 (vs 171 KB del original); los `.light` externos pesan 0.5-1 MB. Colapsar a 1 byte/texel en load **restaura el comportamiento original** y ahorra 2/3 (~340 KB en boss1, hasta ~650 KB en mapas con mas luz) sin cambio visual bajo el default. Solo se perderia la luz estatica de color si el usuario activa `sw_colorlight 1` (la luz dinamica de color no se afecta).
 - **Gate decidido:** el colapso se aplica solo si `sw_colorlight==0` **en el momento de cargar el mapa**. Si el usuario activa `sw_colorlight 1` antes del load, el loader conserva 3 B/texel (luz estatica en color); si lo activa despues, la estatica quedara en gris hasta recargar el mapa (reload). En DC el default es 0 y no hay GL, asi que siempre colapsa.
 
-### Hallazgo 5 — `Hunk_Alloc_f` redondea a 32 y zeroea todo
+### Hallazgo 5 - `Hunk_Alloc_f` redondea a 32 y zeroea todo
 
 `src/common/memory.c:48-66`: `ALIGN_UP(size, 32)` + `Mem_Zero(ptr, aligned)`. El zeroeo es innecesario (todo campo se escribe en el load) y el redondeo a 32 desperdicia hasta 31 bytes por bloque. Impacto menor (una vez por mapa, ~2.4 MB de memset), pero facil de eliminar.
 
-### Hallazgo 6 — `.bsplite`/`.light`: ahorra CD, no RAM
+### Hallazgo 6 - `.bsplite`/`.light`: ahorra CD, no RAM
 
 En `sw_model.c:466-485` y `gl_model.c:484-506`, si el lump LIGHTING esta vacio se carga el `.light` externo al hunk. El costo de RAM es identico al BSP con luz embebida. La unica excepcion posible: si `r_fullbright 1`, se podria saltar la carga completa (ahorro 0.5-1 MB en DC).
 
-### Hallazgo 7 — El BSP se lee y expande dos veces
+### Hallazgo 7 - El BSP se lee y expande dos veces
 
 `CM_LoadMap` (server) y `Mod_LoadBrushModel` (client) parsean el mismo archivo en el mismo proceso, cada uno con un buffer transitorio de ~1.8 MB sobre el heap de 4 MB (`fs_api.c:797`). Ver optimizacion 4.
 
-### Hallazgo 8 — Ya existe `Mod_DownsampleLightmaps` (pero es solo GL)
+### Hallazgo 8 - Ya existe `Mod_DownsampleLightmaps` (pero es solo GL)
 
 `src/backends/video/refresh/r_model.c:252-382` implementa un downsample **espacial** de lightmaps: compacta cada lightmap con stride /2 o /4 (`r_lightmap_downsample`, default 0, `refresh/r_cvar.c:73`), actualiza los punteros `samples` de cada cara, libera el buffer viejo y registra `lightdata_downsampled`/`lightdata_downsample_factor`/`lightdata_orig_filelen` en `model_t` (`r_shared.h:414-416`).
 
 - **Solo GL:** se aplica en `gl_model.c:309-317` (antes de construir el atlas); el renderer soft **no lo usa**.
 - **Ortogonal y componible con el colapso de color (Hallazgo 4):** el downsample reduce la resolucion W×H; el colapso reduce 3 B→1 B por texel. Componibles si el colapso queda restringido al soft, porque `Mod_DownsampleLightmaps` asume stride `*3` en todos sus calculos.
-- El GL escala el shader con `lm_scale = downsample_factor` (`gl_light.c:273-278`) y las metricas de RAM se reportan via `lightdata_filelen` (`metrics_ram.c:117`, `r_image.c:310-340`) — dato a tener en cuenta al tocar la fase 1.
+- El GL escala el shader con `lm_scale = downsample_factor` (`gl_light.c:273-278`) y las metricas de RAM se reportan via `lightdata_filelen` (`metrics_ram.c:117`, `r_image.c:310-340`) - dato a tener en cuenta al tocar la fase 1.
 
 ---
 
@@ -481,28 +481,28 @@ Sintesis de todo el analisis: una arquitectura **"best-of"** con nucleo comun y 
 
 | Fase | Que | Ahorro DC est. | Riesgo |
 |------|-----|----------------|--------|
-| 0 | Colision dinamica + sin holgura (Makroncast) | — | Hecho |
+| 0 | Colision dinamica + sin holgura (Makroncast) | - | Hecho |
 | 1 | **Colapso luz 1 B en soft** (`models/models.c` + faces `i/3`, path `.light`, `sw_light.c`, gate `sw_colorlight==0`, metricas) | ~340-650 KB | Bajo |
 | 2 | **Structs soft-only + `short minmaxs` + alineacion natural** (`refresh/r_shared.h`) | ~440-545 KB | Medio |
 | 3 | **Parseo unico / compartir lumps comunes** (primero incremental: colision produce el mundo que el renderer reutiliza) | ~0.8 MB + I/O | Alto |
 | 4 | Cache con `refcount` + validacion de indices (junto a fase 3) | vel. + robustez | Alto |
 | 5 | `r_fullbright` sin `.light`; `Hunk_Alloc_f` sin zero; align natural | 0.5-1 MB condicional | Muy bajo |
 
-Fases 1+2 dejan DC en ~2.1-2.3 MB por mapa; la 3-4 es el salto arquitectonico (q2repro) que duplica el ahorro pero es un refactor grande — hacerla despues de estabilizar 1-2.
+Fases 1+2 dejan DC en ~2.1-2.3 MB por mapa; la 3-4 es el salto arquitectonico (q2repro) que duplica el ahorro pero es un refactor grande - hacerla despues de estabilizar 1-2.
 
-**Estado fase 1** (colapso de luz a 1 B/texel en soft) — **implementada y validada en codigo**: `Mod_CollapseLighting` + `Mod_LoadLighting(mod, ..., collapse)` en `models/models.c`, gate `r_colorlight->value==0` en `sw_model.c` (lump BSP y `.light` externo), faces `+ i/3` en `sw_model.c`, rama 1 B/texel en `sw_light.c` y flag `lightdata_collapsed` en `r_shared.h`. Compilada en soft y gl sin warnings; el build GL carga y renderiza boss1 sin regresion; validado el algoritmo (523,947 → 174,649 B, −66.7%). Queda pendiente de validar el render soft en hardware real (el renderer soft PC crashea en el blit GFX/PVR headless, bug preexistente ajeno a la fase 1).
+**Estado fase 1** (colapso de luz a 1 B/texel en soft) - **implementada y validada en codigo**: `Mod_CollapseLighting` + `Mod_LoadLighting(mod, ..., collapse)` en `models/models.c`, gate `r_colorlight->value==0` en `sw_model.c` (lump BSP y `.light` externo), faces `+ i/3` en `sw_model.c`, rama 1 B/texel en `sw_light.c` y flag `lightdata_collapsed` en `r_shared.h`. Compilada en soft y gl sin warnings; el build GL carga y renderiza boss1 sin regresion; validado el algoritmo (523,947 → 174,649 B, −66.7%). Queda pendiente de validar el render soft en hardware real (el renderer soft PC crashea en el blit GFX/PVR headless, bug preexistente ajeno a la fase 1).
 
 **Fix post-commit (r_light.c):** la fase 1 dejó un lector con stride de 3 B/texel en `R_RecursiveLightPoint` (`r_light.c:255,265`), que alimenta la luz ambiental de las entidades (`R_LightPoint` → `sw_alias.c:653`, `sw_main.c:1372`). Con el lightdata colapsado a 1 B/texel (solo visible con `sw_colorlight 0`) las entidades quedaban oscuras en zonas iluminadas y la transicion al acercarse a una luz se veia tosca/impredecible. Corregido con rama `lightdata_collapsed` (stride 1 B/texel, `samp = *lightmap * (r_modulate/255)` por estilo, avance `smax*tmax` entre estilos), espejo del lector de quake2-og; la rama 3 B queda intacta para GL y soft con color.
 
-**Estado fase 2** (structs soft-only) — **implementada y compilada sin warnings** en soft y gl: `msurface_t`, `mnode_t` y `mleaf_t` en `r_shared.h` con variante `#ifdef RENDERER_SOFT` (gate del build, no de plataforma; cubre PC y DC). Variante soft: `msurface_t` con solo campos soft (visframe, dlightframe/dlightbits, plane, flags, firstedge/numedges, cachespots[4], texturemins/extents, texinfo, styles, samples, nextalphasurface); `mnode_t`/`mleaf_t` con `short minmaxs[6]` (12 B) y alineacion natural. La variante GL queda identica (verificado por `sizeof`). El unico lector que exigia `float` era `R_CullBox` en `sw_bsp.c:391`, resuelto con conversion short→float local (mismo comportamiento que q2dos, que no llamaba a `R_CullBox` y casteaba `(float)node->minmaxs[...]`).
+**Estado fase 2** (structs soft-only) - **implementada y compilada sin warnings** en soft y gl: `msurface_t`, `mnode_t` y `mleaf_t` en `r_shared.h` con variante `#ifdef RENDERER_SOFT` (gate del build, no de plataforma; cubre PC y DC). Variante soft: `msurface_t` con solo campos soft (visframe, dlightframe/dlightbits, plane, flags, firstedge/numedges, cachespots[4], texturemins/extents, texinfo, styles, samples, nextalphasurface); `mnode_t`/`mleaf_t` con `short minmaxs[6]` (12 B) y alineacion natural. La variante GL queda identica (verificado por `sizeof`). El unico lector que exigia `float` era `R_CullBox` en `sw_bsp.c:391`, resuelto con conversion short→float local (mismo comportamiento que q2dos, que no llamaba a `R_CullBox` y casteaba `(float)node->minmaxs[...]`).
 
 **Tamanos verificados por compilacion** (sonda `sizeof`, `gcc -m32` multilib y 64-bit): soft 32-bit = mnode 40 / mleaf 44 / msurface 68; soft 64-bit = 64 / 56 / 112; GL (fused) 32-bit = 64 / 64 / 124; GL 64-bit = 96 / 64 / 176. Ahorro real en boss1 (3773 faces, 3890 nodos, 3938 leafs): msurface −56 B/surf ≈ 206 KB + mnode −24 B ≈ 91 KB + mleaf −20 B ≈ 77 KB = **~374 KB** en DC. Aun pendiente: validacion del render soft en hardware real.
 
-**Estado fase 5** — parcial. **5a implementada y verificada**: con `r_fullbright 1` se salta la carga completa de luz (lump LIGHTING y `.light` externo) en `sw_model.c` y `gl_model.c`, dejando `lightdata=NULL`, `lightdata_filelen=0`, `lightdata_collapsed=false`; las faces quedan con `samples=NULL` y protegidas (`R_BuildLightMap` GL ya guardaba con `!r_worldmodel->lightdata`; `Mod_DownsampleLightmaps` retorna early si colapsado). Verificado en runtime GL con `r_fullbright` 0 vs 1 (lightdata NULL solo con 1; build limpio, 0 warnings). **5b descartada**: `Hunk_Alloc_f` (`common/memory.c:48`) es el unico allocator del hunk (no existe variante sin zero) y siempre alinea `ALIGN_UP(size,32)` con `Mem_Zero` — quitar el zero solo ahorra perf, no RAM, con riesgo de correctitud. **5c concluida como no-op** (evaluada, sin cambio):
+**Estado fase 5** - parcial. **5a implementada y verificada**: con `r_fullbright 1` se salta la carga completa de luz (lump LIGHTING y `.light` externo) en `sw_model.c` y `gl_model.c`, dejando `lightdata=NULL`, `lightdata_filelen=0`, `lightdata_collapsed=false`; las faces quedan con `samples=NULL` y protegidas (`R_BuildLightMap` GL ya guardaba con `!r_worldmodel->lightdata`; `Mod_DownsampleLightmaps` retorna early si colapsado). Verificado en runtime GL con `r_fullbright` 0 vs 1 (lightdata NULL solo con 1; build limpio, 0 warnings). **5b descartada**: `Hunk_Alloc_f` (`common/memory.c:48`) es el unico allocator del hunk (no existe variante sin zero) y siempre alinea `ALIGN_UP(size,32)` con `Mem_Zero` - quitar el zero solo ahorra perf, no RAM, con riesgo de correctitud. **5c concluida como no-op** (evaluada, sin cambio):
 - `Hunk_Alloc_f` `ALIGN_UP(size,32)` es **redundante**: `Mem_IslandAlloc` de libramcast (`src/island.c:73`) ya hace `RAMCAST_ALIGN_32(size)` en toda asignacion de isla, asi que el consumo real es siempre ALIGN_32(size) venga lo que venga de `Hunk_Alloc_f`. Bajarlo a 8/16 B no ahorra RAM (ramcast realinea igual) y desincronizaria la contabilidad `HUNK_ALIGN_SIZE`/`Mod_CalcLumpHunkSize`. Los 32 B de ramcast son deliberados (linea de cache SH-4); tocarla es cambio en lib externa fuera de alcance.
 - `YQ2_ALIGNAS_SIZE(32)` en `mnode_t`/`mleaf_t` GL (r_shared.h:309,327): unico lever real, con tradeoff alineacion-vs-espacio. Infla: mnode GL 64-bit 96→72 (+24 B/nodo, ~65 KB en boss1 PC GL), 32-bit 64→52 (+12 B/nodo) y mleaf 32-bit 64→56 (+8 B/hoja) (~44 KB en DC GL). **Se mantiene**: la base del array ya queda 32-alineada por el hunk, pero el atributo fuerza cada elemento a lineas de cache SH-4 limpias (nodo en 2 lines en vez de cruzar 3 con solape de 8 B) en el recorrido BSP, hot path del CPU debil; el ahorro solo aplica a builds GL (PC dev / DC GL), no al renderer soft objetivo de 16 MB, que usa sus propios structs sin el atributo. Decidido: rendimiento SH-4 > ~44 KB en un renderer sin presion de RAM. Fase 5 cerrada.
 
-**Estudio fase 3** (compartir lumps entre colision y renderer) — **analisis medido en boss1, DC 32-bit**. Lumps que REALMENTE cargan ambos sistemas (`common/collision.c` CM_LoadMap y `Mod_LoadBrushModel`): PLANES, VISIBILITY, NODES, LEAFS, MODELS. **No estan duplicados**: ENTITIES (~70 KB), BRUSHES, BRUSHSIDES, LEAFBRUSHES, AREAS, AREAPORTALS (solo los carga colision; el renderer no), ni FACES (la `mapsurface_t` de colision viene de TEXINFO, 103 KB, independiente del `mtexinfo_t` del renderer).
+**Estudio fase 3** (compartir lumps entre colision y renderer) - **analisis medido en boss1, DC 32-bit**. Lumps que REALMENTE cargan ambos sistemas (`common/collision.c` CM_LoadMap y `Mod_LoadBrushModel`): PLANES, VISIBILITY, NODES, LEAFS, MODELS. **No estan duplicados**: ENTITIES (~70 KB), BRUSHES, BRUSHSIDES, LEAFBRUSHES, AREAS, AREAPORTALS (solo los carga colision; el renderer no), ni FACES (la `mapsurface_t` de colision viene de TEXINFO, 103 KB, independiente del `mtexinfo_t` del renderer).
 
 | Lump | Copia de colision (DC) | Copia del renderer (DC) | Ahorro si se comparte |
 |------|----------------------:|------------------------:|----------------------:|
@@ -524,24 +524,24 @@ Plan incremental propuesto:
 - **3a (bajo riesgo, ~112 KB):** compartir PLANES via accessor `CM_GetPlanes()`; el renderer ya no copia.
 - **3b (moderado, ~201 KB):** compartir VIS con un solo loader que swapee `numclusters`+`bitofs`; colision pasa a usar `bitofs` pre-swapeado (quitar `LittleLong` en `CM_ClusterPVS`/`CM_ClusterPHS`).
 - **3c (alto riesgo, ~150-175 KB reales sobre boss1):** fusion de NODES/LEAFS estilo q2repro (structs distintos, requiere tipo fundido o arrays paralelos). Refactor grande, sin validacion DC posible.
-  - **Conteos reales de boss1** (verificados en runtime y con los tamaños Q2 correctos: `dnode_t`=28 B, `dleaf_t`=28 B, `dface_t`=20 B): 5592 planos, **5558 nodos / 5627 leafs** (mapa) +6/+1 box hull en colision, 7546 faces, 9829 vertexes, 17759 edges. (Nota: una sonda previa usaba tamaños de struct Q3 — dnode 56/dleaf 112/dface 112 — y arrojaba 2779 nodos/1406 leafs/1347 faces, INCORRECTO; descartado.)
+  - **Conteos reales de boss1** (verificados en runtime y con los tamaños Q2 correctos: `dnode_t`=28 B, `dleaf_t`=28 B, `dface_t`=20 B): 5592 planos, **5558 nodos / 5627 leafs** (mapa) +6/+1 box hull en colision, 7546 faces, 9829 vertexes, 17759 edges. (Nota: una sonda previa usaba tamaños de struct Q3 - dnode 56/dleaf 112/dface 112 - y arrojaba 2779 nodos/1406 leafs/1347 faces, INCORRECTO; descartado.)
   - El ahorro maximo fundiendo = lo que gastan los arrays de NODES+LEAFS de colision: **DC 32-bit: cnode_t(12 B)x5564 + cleaf_t(16 B)x5628 = 66,768 + 90,048 = 156,816 B (~153 KB)**; PC 64-bit: 16x5564 + 16x5628 = ~175 KB. Requiere acoplar `r_shared.h` a `common/collision.c` (o mover los structs a un header comun) y engorda el working set del trazado (mnode 40 B / mleaf 44 B vs cnode 12 B / cleaf 16 B) en el hot path de colision del SH-4. Queda pendiente de decision: premio real (~153 KB DC) a cambio de riesgo arquitectonico alto y sin validacion DC posible.
 - Slim `mapsurface_t` (opcional, ~2-4 KB trivial).
 
-**Estado fase 3 — 3a+3b implementadas y verificadas.** Compartir PLANES y VIS con colision:
+**Estado fase 3 - 3a+3b implementadas y verificadas.** Compartir PLANES y VIS con colision:
 - `common/collision.c`: accessors `CM_GetMapPlanes(int *numplanes_out)` y `CM_GetMapVisibility()` (declarados en `common/header/common.h`); `CMod_LoadVisibility` ahora swapea `numclusters`+`bitofs` (convencion unica, antes solo `numclusters`) y devuelve `NULL` si el lump esta vacio (igual que el renderer); `CM_ClusterPVS`/`CM_ClusterPHS` leen `bitofs` sin `LittleLong` (ya swapeado).
 - `sw_model.c` y `gl_model.c` (Mod_LoadBrushModelImplementation): `mod->planes = CM_GetMapPlanes(&mod->numplanes)` y `mod->vis = CM_GetMapVisibility()`; se eliminan las reservas de planes/vis del `hunkSize`. Los arrays de colision viven en el mismo hunk island, CM_LoadMap corre siempre antes (CL_Precache → CL_PrepRefresh), y en little-endian (DC/x86) la convencion unificada es byte-identica a la anterior (logica equivalente; en big-endian ahora tambien correcta).
 - **Validacion:** pc.soft y pc.gl compilan sin warnings; runtime GL boss1 carga y renderiza sin regresion; `modellist` muestra extradata del mundo 5055K (antes ~5360K, ahorro ~305 KB en 64-bit; ~313 KB en DC 32-bit). Compilacion DC soft OK (collision.o y sw_model.o reconstruidos). 
 - **Bloqueos del entorno para build DC completo:** ~~DC GL no compilaba~~ **arreglado** y ~~link DC fallaba por `-ldreamroq`~~ **resuelto**. (a) `R_FloodFillSkin`: `gl_image.c:1346` pasaba `pal_base` a la firma `const unsigned *` y en KOS sh-elf `uint32_t` y `unsigned` son tipos distintos (en PC/x86 coinciden); alineada la firma a `const uint32_t *table_8to24` en `r_shared.h:598` y `textures/loader.c:622`. (b) Tras instalar dreamroq quedaba `undefined reference a cin_decoder_roq`: `player.c` (comun) referenciaba el decodificador de ROQ por software que solo definen `roq_pc.o`/`roq_null.o` (PC); en DC con `USE_ROQ=yes` solo se compila `roq_dc.o` (usa `roq_play()` de libdreamroq, no define ese simbolo). **Fix**: bloque del ROQ por software en `player.c:237-251` guardado con `#ifdef PLATFORM_PC` (convencion del codebase, 17 usos vs 1 de `#ifndef PLATFORM_DC`; mas robusto si aparece otra plataforma). De paso, `AL_RecoverLostDevice` en `al_pc.c:1361` pasa de `#ifndef PLATFORM_DC` a `#ifdef PLATFORM_PC` (archivo solo-PC). Verificado: **DC soft+gl linkean y convierten a .bin en debug y release** (`./mkdc dc` completo); pc.soft/pc.gl 0 errores; runtime GL sin regresion. Integracion con libdreamroq validada contra la referencia (`/home/daniel/Documents/projects/reference/libdreamroq/`): firmas de `roq_play` y callbacks coinciden; `cl_roq_audio_cb` trata el 2do arg como bytes (`pcm_samples = chunk_size*2`), consistente.
 
-**Estado fase 4a (validacion de indices, ~robustez)** — **implementada y verificada**. Con BSP corrupto se aborta con `Com_Error(ERR_DROP)` limpio en vez de leer fuera de bounds:
+**Estado fase 4a (validacion de indices, ~robustez)** - **implementada y verificada**. Con BSP corrupto se aborta con `Com_Error(ERR_DROP)` limpio en vez de leer fuera de bounds:
 - Renderer (loaders compartidos `models/models.c` + `sw_model.c`/`gl_model.c`): `Mod_LoadNodes` valida `planenum` y `children` (rango `[0,numnodes)` / `>= -numleafs`, antes sin check → OOB pointer); `Mod_LoadEdges` valida `v[0]/v[1] < numvertexes` (nuevo parametro `numvertexes`, prototipo `r_shared.h:614` y call sites); `Mod_LoadFaces` valida `lightofs` contra `lightdata_filelen` (con rama colapsada `i/3`) y en GL tambien `firstedge/numedges` (en soft ya estaba); `Mod_LoadSubmodels` valida `firstmodelsurface+nummodelsurfaces <= numsurfaces`.
 - Colision (`common/collision.c`): `CMod_LoadNodes` valida `planenum` y `children`; `CMod_LoadBrushSides` valida `planenum`; `CM_ClusterPVS`/`CM_ClusterPHS` guardan `!map_vis` (caso nuevo tras 3b: lump de vis vacio deja `map_vis=NULL`) y `cluster` fuera de `[0,numclusters)` → fila a cero; `CM_PointContents`/`CM_TransformedPointContents` validan `leafnum`.
 - Renderer `r_model.c` `Mod_ClusterPVS`: guarda `cluster >= vis->numclusters` (ya tenia `!vis`).
 - **Verificado:** pc.soft/pc.gl sin warnings; DC debug soft+gl compilan (`.bin` generados); runtime GL boss1 sin falsos positivos; mapas corruptos (planenum del nodo 0 = 0x7FFFFFFF y `edge0.v[0] = 32767`) → `ERROR: CMod_LoadNodes ... bad planenum 2147483647 (max 5592)` y `ERROR: Mod_LoadEdges ... bad vertex (32767, 0) with only 9829 vertexes`, sin crash.
 - **Pendiente:** 4b (cache refcount). El cache de recarga del mismo mapa ya existe en `CM_LoadMap` (early return, collision.c:1767) + `R_BeginRegistration` (mantiene `mod_known[0]` si el nombre no cambia, r_model.c:399); un refcount explicito es refactor arquitectonico alto riesgo sin validacion DC posible. Pendiente de decidir en una iteracion dedicada.
 
-**Estado fase 4b (reload del mismo mapa sin fallo por fragmentacion del heap)** — **implementada y verificada**:
+**Estado fase 4b (reload del mismo mapa sin fallo por fragmentacion del heap)** - **implementada y verificada**:
 - **Bug preexistente (independiente de 4a/4b original):** `+map boss1 +map boss1` (o cambiar a un mapa y volver) fallaba con `Couldn't load maps/boss1.bsp` / `Mod_ForName: maps/boss1.bsp not found`. Causa raiz: en cada cambio de mapa `CL_ClearState` → `Mod_FreeAll()` (cl_main.c:362) vacia la cache de modelos, asi que la renderer SIEMPRE recarga el mundo; `Mod_ForName` → `FS_LoadFile` hacia `Z_Malloc(1839712)` sobre el heap System (6 MB PC / 4 MB DC) que, fragmentado, no encontraba 1.84 MB contiguos (`fs_api.c:834`). Mapas distintos recargaban bien porque el heap quedaba mas limpio; el early-return del mismo mapa en `CM_LoadMap` mantiene un BSP base vivo.
 - **Fix colision (streaming lump a lump, `common/collision.c`):** `CM_LoadMap` abre el BSP una vez (`CM_OpenMapFile`, helper con fallback `.bsplite`), valida version, y por cada lump hace `FS_Seek(FS_SEEK_SET, fileofs)` + `FS_Read` a un scratch unico `Z_Malloc(maxlump)` (~238 KB en boss1) reutilizado por lump; checksum XOR acumulado por lump (`Com_BlockChecksum`, `last_checksum`); los 12 loaders `CMod_Load*` pasan a `(const byte *data, int filelen)`; se elimina `cmod_base`. Pico transitorio = el lump mas grande, no el archivo completo.
 - **Fix renderer (buffer completo en la isla hunk, `r_model.c`):** los loaders del renderer son multi-lump complejos (pre-size `calcTexinfoAndFacesSize`, 2 pasadas de `Mod_LoadFaces`, atlas de lightmaps), no se convierten a streaming; en `Mod_ForName` los `.bsp` se leen enteros a un buffer temporal `Hunk_Alloc(length)` en la isla hunk (bump allocator = sin fragmentacion) via `CM_OpenMapFile` + `FS_Read`. Se aloca ANTES del `Hunk_Begin(hunkSize)` interno de `Mod_LoadBrushModelImplementation`, asi el delta de `Hunk_End()` (= `extradatasize`) lo excluye y el mundo sigue reportando 5055K; se omite `FS_FreeFile` (memoria de isla, no `Z_Malloc`). El buffer (1.84 MB) vive hasta el proximo `Mem_ClearIsland`.
@@ -558,6 +558,6 @@ Plan incremental propuesto:
 |--------|---------:|---------:|----------:|
 | Actual (Makroncast DC est.) | ~2.33 MB | 0.84 MB | **~3.17 MB** |
 | Tras fases 1+2 (luz 1 B + structs compactos) | ~1.5 MB | 0.84 MB | **~2.3 MB** |
-| Tras fase 3 (parseo unico, structs compactos) | — | — | **~1.6-1.9 MB** |
+| Tras fase 3 (parseo unico, structs compactos) | - | - | **~1.6-1.9 MB** |
 
 La referencia para validar cada fase es q2dos: su renderer de 1.56 MB + colision de 0.73 MB (2.29 MB con doble parseo) es el piso que fases 1-2 igualan, y el parseo unico lo supera.

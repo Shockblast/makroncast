@@ -7,7 +7,7 @@ The core objective is to optimize the software renderer and engine for the **SH-
 
 ## Architecture: Standalone Codebase
 
-Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strategy to keep `yquake2/` unmodified. Over time, **all code was migrated to standalone Makroncast files** — the Tier system is no longer used.
+Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strategy to keep `yquake2/` unmodified. Over time, **all code was migrated to standalone Makroncast files** - the Tier system is no longer used.
 
 ### What remains from the original architecture:
 
@@ -25,7 +25,7 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 ### Mirror Layout
 
-All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft.bin`). Assets are stored once — no more duplication across `q2debug/` and `q2release/`.
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
 ## Build System
 
@@ -52,26 +52,26 @@ PC_ARCH := 64            # 64 (native) or 32
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
 
 Key directories:
-- `ASSETS_DIR` — unified staging for cooked assets
-- `QUAKE2_DIR` — single mirror with both binaries (suffixed `_debug`/`_release`) and all assets
+- `ASSETS_DIR` - unified staging for cooked assets
+- `QUAKE2_DIR` - single mirror with both binaries (suffixed `_debug`/`_release`) and all assets
 
 Key video/tooling config options:
-- `VID_GPU` — FFmpeg GPU acceleration: `""` (off), `"auto"`, `"cuda"`, `"vaapi"`, `"qsv"`, `"amf"`
-- `VID_BRIGHTNESS` / `VID_CONTRAST` / `VID_GAMMA` — CIN→RoQ conversion filters
+- `VID_GPU` - FFmpeg GPU acceleration: `""` (off), `"auto"`, `"cuda"`, `"vaapi"`, `"qsv"`, `"amf"`
+- `VID_BRIGHTNESS` / `VID_CONTRAST` / `VID_GAMMA` - CIN→RoQ conversion filters
 
 ### Build Commands
 
 All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and release binaries coexist with `_debug`/`_release` suffixes.
 
 **Makefile targets:**
-- `make pc` — Build PC debug+release binaries (GL + Soft)
-- `make pc.gl` / `make pc.soft` — PC release single-renderer
-- `make pc.debug.gl` / `make pc.debug.soft` — PC debug single-renderer
-- `make soft` / `make gl` — Dreamcast release
-- `make debug.soft` / `make debug.gl` — Dreamcast debug
-- `make launcher` — Dreamcast boot loader
+- `make pc` - Build PC debug+release binaries (GL + Soft)
+- `make pc.gl` / `make pc.soft` - PC release single-renderer
+- `make pc.debug.gl` / `make pc.debug.soft` - PC debug single-renderer
+- `make soft` / `make gl` - Dreamcast release
+- `make debug.soft` / `make debug.gl` - Dreamcast debug
+- `make launcher` - Dreamcast boot loader
 
-**Dev tool (`./mkdc`)** — single entry point for all operations:
+**Dev tool (`./mkdc`)** - single entry point for all operations:
 ```
 Usage: ./mkdc <command> [options]
 
@@ -114,7 +114,7 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | `GAME_OBJS_` | Game logic (mostly Yamagi, some Makroncast overrides) |
 | `CLIENT_OBJS_` | Client (input, screen, console, menu, cin/roq video, metrics) |
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
-| `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) — only if `WITH_SOUND=yes` |
+| `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) - only if `WITH_SOUND=yes` |
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
 | `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, palette, particles, models, pvs, common) |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (image, model, light, cull, sky, warp, misc, cvar) |
@@ -133,7 +133,7 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | `SOUND_PLATFORM_OBJS_` | `al_pc.o`, `al_shared.o` | `al_dc.o`, `al_shared.o` |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
-- `GL_OBJS_` linked when `BUILD_TYPE=gl`, `SOFT_REFRESH_OBJS_` when `BUILD_TYPE=soft` — mutually exclusive.
+- `GL_OBJS_` linked when `BUILD_TYPE=gl`, `SOFT_REFRESH_OBJS_` when `BUILD_TYPE=soft` - mutually exclusive.
 
 ### Platform Detection (`arch.h`)
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
@@ -149,10 +149,10 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 | ramcast | `-lramcast_pc` (64-bit) / `-lramcast_pc32` (32-bit) | `-lramcast_dc` |
 | SDL2 | via kosaio `sdl2-std.mk` | via kosaio `sdl2-dc.mk` |
 | zlib | `-lz` | `-lz` |
-| OpenGL | `-lGL` | — |
+| OpenGL | `-lGL` | - |
 | OpenAL | libopenal.so.1 (dlopen) | `-lAL -lpthread`, libopenal.so (dlopen) |
-| SH-4 | — | `-lsh4zam` |
-| Dreamcast video | — | `-ldreamroq` |
+| SH-4 | - | `-lsh4zam` |
+| Dreamcast video | - | `-ldreamroq` |
 
 ---
 
@@ -186,7 +186,7 @@ The refresh (renderer) system has three layers, selected at link time:
 - **GL1 layer** (`src/client/refresh/gl1/`): Linked when building the GL target.
 - **Soft layer** (`src/client/refresh/soft/`): Linked when building the Soft target.
 
-Both `GL_OBJS_` and `SOFT_REFRESH_OBJS_` are mutually exclusive — only one is added to the link line.
+Both `GL_OBJS_` and `SOFT_REFRESH_OBJS_` are mutually exclusive - only one is added to the link line.
 
 The include chain for each renderer is:
 ```
@@ -237,9 +237,9 @@ Shared modules (like `r_cvar.c`, `r_model.c`, `r_misc.c`) access engine services
 
 The shared header `r_shared.h` defines types that contain **both** GL and Software fields in the same struct:
 
-- **`image_t`** — has `texnum` (GL) and `pixels[4]` (Soft) side by side.
-- **`msurface_t`** — has `lightmaptexturenum` + `polys` (GL) and `cachespots` + `nextalphasurface` (Soft).
-- **`model_t`** — fully shared.
+- **`image_t`** - has `texnum` (GL) and `pixels[4]` (Soft) side by side.
+- **`msurface_t`** - has `lightmaptexturenum` + `polys` (GL) and `cachespots` + `nextalphasurface` (Soft).
+- **`model_t`** - fully shared.
 
 This avoids separate copies of geometry data when both renderers are compiled for the same architecture.
 
@@ -292,21 +292,21 @@ Engine code  →  *_main.c dispatcher  →  HAL_*() calls  →  *_pc.c / *_dc.c
 | `hal_cpu.h` | CPU intrinsics, memory ops | `CPU_SetupFPU()`, `CPU_Memcpy32()`, `CPU_FlushCache()` |
 | `hal_fs.h` | Low-level file I/O | `IO_FOpen/FRead/FSeek/FTell/FClose()` |
 | `hal_gfx.h` | Graphics HAL (2D/3D) | Textures, state (blend/cull/depth), frame lifecycle, palette, world/entity draw |
-| `hal_input.h` | Input polling | `HID_Init/Shutdown/Update/Read()` — returns `input_state_t` (mouse, joystick) |
+| `hal_input.h` | Input polling | `HID_Init/Shutdown/Update/Read()` - returns `input_state_t` (mouse, joystick) |
 | `hal_ram.h` | Memory allocation system | `MEM_Alloc/Calloc/Realloc/Free()`, island management, tagged alloc, optimized SH-4 ops (Store Queue), stats |
 | `hal_sound.h` | Audio HAL | `SND_Init/Paint/Update/Submit/GetSamples()` + music streaming |
 | `hal_system.h` | OS services | `OS_Milliseconds/DebugPrintf/Error/Quit/Reboot()` |
 | `hal_video.h` | Windowing, context | `Display_Init/InitGraphics/SwapBuffers/GetDesktopMode()` |
 
-**Notable exception**: Networking (`net/`) has no bridge header — `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time.
+**Notable exception**: Networking (`net/`) has no bridge header - `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time.
 
 ### Backend Directory Layout
 
 Each `src/backends/<subsystem>/` follows this pattern:
 
-- **`*_main.c`** — Shared dispatcher (always linked). Calls bridge functions, adds engine-level logic.
-- **`*_pc.c`** — PC/Linux implementation of the bridge interface.
-- **`*_dc.c`** — Dreamcast/KOS implementation of the bridge interface.
+- **`*_main.c`** - Shared dispatcher (always linked). Calls bridge functions, adds engine-level logic.
+- **`*_pc.c`** - PC/Linux implementation of the bridge interface.
+- **`*_dc.c`** - Dreamcast/KOS implementation of the bridge interface.
 
 | Subsystem | Files | PC Implementation | Dreamcast Implementation |
 |---|---|---|---|---|
@@ -324,11 +324,11 @@ Each `src/backends/<subsystem>/` follows this pattern:
 
 The video subsystem has multiple layers:
 
-1. **`hal_video.h`** — Windowing layer: `Display_Init/InitGraphics/SwapBuffers()`. Implemented by `vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c`.
+1. **`hal_video.h`** - Windowing layer: `Display_Init/InitGraphics/SwapBuffers()`. Implemented by `vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c`.
 
-2. **`hal_gfx.h`** — Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `gfx_gl_pc.c` (OpenGL) / `gfx_pvr_dc.c` (PVR via GLdc).
+2. **`hal_gfx.h`** - Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `gfx_gl_pc.c` (OpenGL) / `gfx_pvr_dc.c` (PVR via GLdc).
 
-3. **`vid_main.c`** — Glue layer connecting the engine's `GLimp_*` interface to the bridges:
+3. **`vid_main.c`** - Glue layer connecting the engine's `GLimp_*` interface to the bridges:
    - `GLimp_Init()` → `Display_Init()`
    - `GLimp_EndFrame()` → `GFX_EndScene()` + `Display_SwapBuffers()`
 
@@ -355,7 +355,7 @@ Located in `src/backends/video/files/`:
 
 `in_main.c` is the shared dispatcher. It handles CVAR setup, calls `HID_Init/Shutdown/Update/Read()`, and accumulates mouse/joystick deltas for `IN_Move()`.
 
-`in_sdl_common.c` contains `HID_UpdateCommon()` — the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by both `in_pc.c` and `in_dc.c`.
+`in_sdl_common.c` contains `HID_UpdateCommon()` - the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by both `in_pc.c` and `in_dc.c`.
 
 | Input File | Role |
 |---|---|
@@ -398,8 +398,8 @@ Debug-only performance instrumentation, linked when `MODE=debug` (`-DENABLE_METR
 | `cvars_stub.c` | Always-linked: `cl_metrics_profiling`, `cl_metrics_mem`, `cl_metrics_threshold`, `cl_metrics_ram` |
 
 Additional metrics modules:
-- `src/backends/ram/metrics_ram.c` — RAM usage gauges per tag
-- `src/backends/video/metrics_vram.c` — VRAM tracking
+- `src/backends/ram/metrics_ram.c` - RAM usage gauges per tag
+- `src/backends/video/metrics_vram.c` - VRAM tracking
 
 ---
 
@@ -415,17 +415,17 @@ Makroncast **completely replaces** Yamagi's zone.c memory system with the **ramc
 | `src/common/memory.c` | Native module: Hunk wrappers, `Mem_Analyze_f()`, `Hunk_Begin_f/Alloc_f/End_f()` |
 | `src/backends/hal_ram.h` | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats |
 | `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts. |
-| `src/backends/ram/ram_pc.c` | PC: thin wrappers — delegates to ramcast library |
-| `src/backends/ram/ram_dc.c` | Dreamcast: thin wrappers — delegates to ramcast library |
+| `src/backends/ram/ram_pc.c` | PC: thin wrappers - delegates to ramcast library |
+| `src/backends/ram/ram_dc.c` | Dreamcast: thin wrappers - delegates to ramcast library |
 
 ### Memory Islands
 
 Both platforms use the ramcast island system, initialized in `ram_main.c`:
 
-- **SystemPool** — System/FS cache (e.g., 4MB PC, 256KB Dreamcast 16MB mode)
-- **GlobalPersist** — Persistent globals, BSS relocation (e.g., 16MB PC, 2MB Dreamcast)
-- **ManagedHeap** — General heap allocations (e.g., 64-128MB PC, 3MB Dreamcast)
-- **HunkPool** — Map data (e.g., 128-256MB PC, 5MB Dreamcast)
+- **SystemPool** - System/FS cache (e.g., 4MB PC, 256KB Dreamcast 16MB mode)
+- **GlobalPersist** - Persistent globals, BSS relocation (e.g., 16MB PC, 2MB Dreamcast)
+- **ManagedHeap** - General heap allocations (e.g., 64-128MB PC, 3MB Dreamcast)
+- **HunkPool** - Map data (e.g., 128-256MB PC, 5MB Dreamcast)
 
 ### Memory Tags
 
@@ -451,8 +451,8 @@ Legacy Yamagi tags `TAG_GAME` (765) and `TAG_LEVEL` (766) are intercepted in `Z_
 
 `hal_ram.h` exposes SH-4 Store Queue accelerated operations (no-op on PC):
 - `MEM_ZeroSQ()` / `MEM_CopySQ()`
-- `MEM_CopyVRAM()` — VRAM-to-RAM copy
-- `MEM_Upload8to16()` — Palette-expanded texture upload (8-to-16-bit with RGB565 LUT)
+- `MEM_CopyVRAM()` - VRAM-to-RAM copy
+- `MEM_Upload8to16()` - Palette-expanded texture upload (8-to-16-bit with RGB565 LUT)
 
 ---
 
@@ -460,11 +460,11 @@ Legacy Yamagi tags `TAG_GAME` (765) and `TAG_LEVEL` (766) are intercepted in `Z_
 
 The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is the core of the Software renderer's color pipeline:
 
-- `pal_base[256]` — original palette from the game assets.
-- `pal_gammatable[256]` — gamma-corrected lookup.
-- `pal_rgba[256]`, `pal_rgb565[256]`, `pal_argb1555[256]` — pre-computed color tables.
-- `pal_current_rgba[256]` — active palette (gamma + overbright applied).
-- `Palette_UpdateGamma()` — rebuilds tables when `vid_gamma` or overbright changes.
+- `pal_base[256]` - original palette from the game assets.
+- `pal_gammatable[256]` - gamma-corrected lookup.
+- `pal_rgba[256]`, `pal_rgb565[256]`, `pal_argb1555[256]` - pre-computed color tables.
+- `pal_current_rgba[256]` - active palette (gamma + overbright applied).
+- `Palette_UpdateGamma()` - rebuilds tables when `vid_gamma` or overbright changes.
 
 ---
 
@@ -481,12 +481,12 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - **`stuff/dreamcast/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs).
 
 ## Build Instructions
-- `./mkdc pc` or `./mkdc pc --arch 32` — PC build
-- `./mkdc dc` — Dreamcast build
-- `./mkdc build` — Full Dreamcast build (binaries + assets + CDI)
-- `make pc` or `make pc.gl` / `make pc.soft` — Direct Makefile targets
-- `./mkdc cook --png --pvr` — Full texture cook pipeline (WAL→PNG→PVR)
-- `./mkdc sync --wal --bsp --md2` — Sync original assets to mirror
+- `./mkdc pc` or `./mkdc pc --arch 32` - PC build
+- `./mkdc dc` - Dreamcast build
+- `./mkdc build` - Full Dreamcast build (binaries + assets + CDI)
+- `make pc` or `make pc.gl` / `make pc.soft` - Direct Makefile targets
+- `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
+- `./mkdc sync --wal --bsp --md2` - Sync original assets to mirror
 
 The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to route heap allocations through ramcast.
 

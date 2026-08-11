@@ -97,14 +97,14 @@ define qué recibe blob shadow y por qué:
 |---|---|---|---|
 | Player / Enemigos | `mod_alias` | **Sí** | Caso principal, igual que Q3 |
 | Items en piso (ammo, armor, health) | `mod_alias` | **Sí, si trace encuentra piso** | El trace de 128 unid. detecta si están cerca del suelo |
-| Items flotando (>128 unid.) | `mod_alias` | No (trace no llega) | Natural — si flota muy alto, no proyecta |
+| Items flotando (>128 unid.) | `mod_alias` | No (trace no llega) | Natural - si flota muy alto, no proyecta |
 | Vehículos/objetos grandes | `mod_alias` | Sí | Misma lógica |
 | Entidades en pared (turret, etc.) | `mod_brush` | No | No son alias, el trace horizontal no tiene sentido |
 | Sprites (fuego, efectos) | `mod_sprite` | No | Son efectos 2D |
 | Beams (láser, rayo) | `RF_BEAM` | No | Son líneas, no tiene sentido |
 | Viewmodel (arma en mano) | `mod_alias` | No | `RF_WEAPONMODEL` lo excluye |
-| Entidades TRANSLUCENT | cualquier | No | `RF_TRANSLUCENT` — humo, fantasmas, etc. |
-| Entidades NOSHADOW explícito | cualquier | No | `RF_NOSHADOW` — flag legacy por si un mapa lo pide |
+| Entidades TRANSLUCENT | cualquier | No | `RF_TRANSLUCENT` - humo, fantasmas, etc. |
+| Entidades NOSHADOW explícito | cualquier | No | `RF_NOSHADOW` - flag legacy por si un mapa lo pide |
 
 ### Dispatcher pattern
 
@@ -141,7 +141,7 @@ R_DrawBlobShadows(R_DrawBlobShadowQuad);
 
 El renderer **no tiene acceso** a `SV_BoxTrace` ni `CM_BoxTrace` (están en
 server/common, no expuestos via `refimport_t`). Sin embargo, el renderer **ya
-carga y camina el BSP** — `R_RecursiveLightPoint()` en `r_light.c:179` recorre
+carga y camina el BSP** - `R_RecursiveLightPoint()` en `r_light.c:179` recorre
 el árbol de nodos para muestrear lightmaps.
 
 Solución: **BSP raycast propio** (`R_RecursiveShadowPoint`), idéntico a
@@ -174,12 +174,12 @@ R_RecursiveShadowPoint(node, start, end, out_hitpoint):
 La diferencia clave con `R_RecursiveLightPoint`: en lugar de leer lightmaps
 al impactar una superficie, solo nos interesa **si el rayo intersecta un leaf
 sólido** (`contents & CONTENTS_SOLID`). No necesitamos información de la
-superficie — solo la fracción del rayo para calcular alpha y el punto de
+superficie - solo la fracción del rayo para calcular alpha y el punto de
 impacto para posicionar el quad.
 
 **Alternativa descartada (binary search + Mod_PointInLeaf):**
 Disponible pero ~8x más costosa en CPU. `Mod_PointInLeaf()` ya existe
-en el renderer — dado un punto devuelve el leaf BSP. Se podrían samplear
+en el renderer - dado un punto devuelve el leaf BSP. Se podrían samplear
 puntos con binary search para encontrar el piso sin escribir walk recursivo.
 Descartado en favor del recursive walk por eficiencia en SH-4.
 Dejar **comentario en el código** mencionando esta alternativa.
@@ -267,7 +267,7 @@ Resultado: negro puro con alpha en degradado circular. En VRAM ocupa
 glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE_ALPHA,
              32, 32, 0, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, data);
 
-// draw (por entidad) — ground quad, horizontal en el piso
+// draw (por entidad) - ground quad, horizontal en el piso
 R_UpdateGLBuffer(buf_singletex, blob_texnum, 0, 0, shadow->alpha);
 float r = 24, z = shadow->origin[2] + 0.125f;
 float x = shadow->origin[0], y = shadow->origin[1];
@@ -310,7 +310,7 @@ Usa paletted 8-bit. La textura de blob shadow se generará como paletted:
 - O usar el sistema de alpha map existente (`vid_alphamap`)
 
 **Alternativa**: dibujar un spanlet con color constante negro y stippling
-para el degradado — sin textura, solo lógica de alpha por píxel.
+para el degradado - sin textura, solo lógica de alpha por píxel.
 Sería más rápido en SH-4 que una textura lookup.
 
 ### 3. Ground quad (no billboard)
@@ -332,7 +332,7 @@ verts[3] = {x - r, y + r, z}
 
 El raycast solo devuelve el punto de impacto, **no la normal** de la
 superficie. En v1 el quad es siempre horizontal. En rampas la sombra se
-ve ligeramente elevada de un lado — con radio 24 es imperceptible.
+ve ligeramente elevada de un lado - con radio 24 es imperceptible.
 
 Para v2 se puede capturar `lightplane` (como hace `R_RecursiveLightPoint`)
 y rotar el quad para alinearlo a la pendiente.
@@ -364,7 +364,7 @@ No requiere modificar `refimport_t`. Usa `r_worldmodel` ya cargado.
 
 La textura de blob shadow se genera y sube **una vez** en `R_Init()` /
 `RE_Init()` de cada renderer, no por mapa. La textura es procedural
-(constante) — no depende de assets del juego.
+(constante) - no depende de assets del juego.
 
 ---
 
@@ -409,7 +409,7 @@ Agregar a `REFRESH_MANAGER_OBJS_`:
 $(R)r_shadows.o
 ```
 
-### 4. `src/client/refresh/gl1/gl1_main.c` — `RE_RenderFrame()`
+### 4. `src/client/refresh/gl1/gl1_main.c` - `RE_RenderFrame()`
 
 Insertar llamada a `R_DrawBlobShadows()` entre opacos y partículas:
 
@@ -419,7 +419,7 @@ R_DrawBlobShadows();          // NUEVO
 R_RenderDlights();            // línea 1070
 ```
 
-### 5. `src/client/refresh/soft/sw_main.c` — `RE_RenderFrame()`
+### 5. `src/client/refresh/soft/sw_main.c` - `RE_RenderFrame()`
 
 Insertar llamada a `R_DrawBlobShadows()` entre opacos y partículas:
 
@@ -454,7 +454,7 @@ R_DrawBlobShadows()         → itera entidades, filtra, llama al callback
 
 ## Orden de implementación
 
-1. Crear `r_shadows.c` — `R_RecursiveShadowPoint()` + `R_CalcBlobShadow()` + `R_DrawBlobShadows()` + `R_GenBlobShadowTexture()`
+1. Crear `r_shadows.c` - `R_RecursiveShadowPoint()` + `R_CalcBlobShadow()` + `R_DrawBlobShadows()` + `R_GenBlobShadowTexture()`
 2. Agregar declaraciones en `r_shared.h` (cvar, typedefs, prototipos)
 3. Registrar cvar `r_shadows` en `r_cvar.c`
 4. Agregar `r_shadows.o` a `objs_common.mk` → `REFRESH_MANAGER_OBJS_`
@@ -476,4 +476,4 @@ R_DrawBlobShadows()         → itera entidades, filtra, llama al callback
 - ¿Items muy cerca del piso vs en pedestales? Un item en un pedestal a
   20 unidades del piso va a proyectar sombra con alpha ~0.84. Se ve bien.
   Si queremos excluir ciertos items, se necesita un flag de entity_state
-  en el gamecode — overkill para v1.
+  en el gamecode - overkill para v1.

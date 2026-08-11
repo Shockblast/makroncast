@@ -1,4 +1,4 @@
-# Análisis de Rendimiento: GL1 en Dreamcast — GLdc / PVR PowerVR
+# Análisis de Rendimiento: GL1 en Dreamcast - GLdc / PVR PowerVR
 
 ## Metodología
 
@@ -35,7 +35,7 @@ y cubre solo lo específico de Dreamcast. Para el código GL1 compartido, ver
 | `GL_ATI_meminfo` | ✅ **Full** | `GL_VBO_FREE_MEMORY_ATI`, etc. |
 
 ### Lo que NO está disponible
-- `GL_IMG_texture_npot` (no existe — el NPOT es `GL_KOS_texture_non_power_of_two`)
+- `GL_IMG_texture_npot` (no existe - el NPOT es `GL_KOS_texture_non_power_of_two`)
 - `GL_ARB_vertex_buffer_object` (no hay VBO)
 - `GL_ARB_shader_objects` / GLSL
 - Cube maps, textures 1D/3D
@@ -49,7 +49,7 @@ y cubre solo lo específico de Dreamcast. Para el código GL1 compartido, ver
 ### State Management
 
 Un solo `GPUState` estático global (`state.c:8-112`). Sistema de dirty flag:
-- `GPUState.is_dirty` — cualquier cambio marca dirty
+- `GPUState.is_dirty` - cualquier cambio marca dirty
 - Al siguiente draw call, dirty → nuevo `PolyHeader` compilado via `CompilePolyHeader()`
 - `glEnable`/`glDisable`/`glTexEnvi`/`glBlendFunc`/`glDepthFunc`: O(1), set field + mark dirty
 
@@ -59,10 +59,10 @@ que traduce GL state a registros PVR TA. Esto ocurre una vez por state-change + 
 ### Matrix Stack (`matrix.c`)
 
 4 stacks (modelview, projection, texture, color), cada una profundidad 32.
-- `glRotatef()` (line 204-243): **software** — computa matriz de rotación con `fsincos` (SH-4) o `sinf`/`cosf` (PC)
+- `glRotatef()` (line 204-243): **software** - computa matriz de rotación con `fsincos` (SH-4) o `sinf`/`cosf` (PC)
 - `glTranslatef()` / `glScalef()`: construye matriz, llama a `_glMultMatrix()`
-- `_glMultMatrix()` (line 174-181): **usa XMTRX hardware** — `mat_load` + `mat_apply` + `mat_store`
-- `TransformVertex()` (sh4.h:143-159): `ftrv xmtrx, fv4` — transforma (x,y,z,w) en un solo instruction
+- `_glMultMatrix()` (line 174-181): **usa XMTRX hardware** - `mat_load` + `mat_apply` + `mat_store`
+- `TransformVertex()` (sh4.h:143-159): `ftrv xmtrx, fv4` - transforma (x,y,z,w) en un solo instruction
 
 **Conclusión**: La multiplicación de matrices es HW-acelerada. La construcción
 de matrices de rotación (sin/cos) es software. `AngleVectors()` en Q2 sigue
@@ -105,7 +105,7 @@ usa fsincos y XMTRX.
 
 | Issue | Archivo | Impacto |
 |-------|---------|---------|
-| `glClear(GL_DEPTH_BUFFER_BIT)` es **no-op** | state.c:753-757 | Solo color es limpiado. Q2 llama `glClear(GL_DEPTH_BUFFER_BIT \| GL_COLOR_BUFFER_BIT)` — depth nunca se resetea |
+| `glClear(GL_DEPTH_BUFFER_BIT)` es **no-op** | state.c:753-757 | Solo color es limpiado. Q2 llama `glClear(GL_DEPTH_BUFFER_BIT \| GL_COLOR_BUFFER_BIT)` - depth nunca se resetea |
 | Multitexture rendering comentado | draw.c:897-938 | `glActiveTextureARB` existe pero el rendering con 2 texturas no se ejecuta |
 | `glAlphaFunc` solo acepta `GL_GREATER` | state.c:873-885 | Otros modos fallan |
 | `glColorMask` es no-op | state.c:913-918 | No hay forma de deshabilitar writes de color |
@@ -115,7 +115,7 @@ usa fsincos y XMTRX.
 | Compressed mipmaps forzados | texture.c:393-397 | "FIXME: disabling mipmaps on compressed texture causes corruption" |
 | Scissor clip a 32px tiles | state.c:985-1027 | `>> 5` conversion, no sub-tile precision |
 | Máximo 4 luces | lighting.c | `MAX_GLDC_LIGHTS = 4` |
-| No VBO | — | Todo client-side vertex arrays |
+| No VBO | - | Todo client-side vertex arrays |
 | No DMA | sh4.c:36 | PVR configurado con 0 para DMA |
 
 ---
@@ -140,7 +140,7 @@ Basado en el análisis del código fuente:
 
 **Implicancia**: State changes individuales son baratos. El costo real está en
 `CompilePolyHeader` (por cada state-change + draw) y en la transformación de
-vértices. **Batch por textura es la optimización correcta** — minimiza headers
+vértices. **Batch por textura es la optimización correcta** - minimiza headers
 nuevos y maximiza throughput de vértices por draw.
 
 ---
@@ -163,13 +163,13 @@ nuevos y maximiza throughput de vértices por draw.
 | 5 | **R_BuildLightMap con LUT gamma** | `gl1_light.c:226-482` | ~2-3% FPS | Medio | Misma técnica que R_ApplyLight en soft |
 | 6 | **Pre-calcular LUT alias lighting** | `gl1_mesh.c:94-241` | ~2-4% FPS | Medio | `pal_gammatable` a ITCM/CTCM en SH-4 |
 | 7 | **Cache RE_LightPoint por entidad** | `gl1_mesh.c`, `r_light.c` | ~1-2% FPS | Bajo | Cachear BSP walk si entidad no se movió |
-| 8 | **Verificar depth buffer management** | `gl1_main.c:844-849` | ~1-2% FPS | Investigar | `glClear(GL_DEPTH_BUFFER_BIT)` es no-op en GLdc — ¿cómo se comporta Q2? |
+| 8 | **Verificar depth buffer management** | `gl1_main.c:844-849` | ~1-2% FPS | Investigar | `glClear(GL_DEPTH_BUFFER_BIT)` es no-op en GLdc - ¿cómo se comporta Q2? |
 
 ### Moderado (depende de implementar multitexture)
 
 | # | Problema | Archivo Q2 | Ganancia | Esfuerzo | Nota |
 |---|----------|------------|----------|----------|------|
-| 9 | **Implementar multitexture rendering** | `draw.c:897-938` en GLdc | +20-30% FPS | **Alto** | Elimina lightmap blend pass. Código existe en GLdc pero comentado — reactivar y testear |
+| 9 | **Implementar multitexture rendering** | `draw.c:897-938` en GLdc | +20-30% FPS | **Alto** | Elimina lightmap blend pass. Código existe en GLdc pero comentado - reactivar y testear |
 | 10 | **Batch quads 2D** | `gfx_pvr_dc.c:248-272` | ~1-2% FPS | Medio | Usar proyección pre-fija + vertex arrays |
 | 11 | **R_RotateForEntity pre-mult** | `gl1_main.c:78-86` | ~1-2% FPS | Medio | `glMultMatrixf` en vez de 4 matrix ops |
 
@@ -198,7 +198,7 @@ Ver archivos en `src/client/refresh/gl1/` y `src/backends/video/`:
 
 | Item | Razón |
 |------|-------|
-| **Forzar multitexture flag en Q2** | Código de rendering multitexture está comentado en GLdc — no serviría de nada |
+| **Forzar multitexture flag en Q2** | Código de rendering multitexture está comentado en GLdc - no serviría de nada |
 | **State change minimization** | State changes son O(1) en GLdc. El costo está en `CompilePolyHeader` que ocurre 1 vez por draw |
 | **VBO** | GLdc no soporta VBO. Todo es client-side |
 | **Shader-based lightmaps** | No hay GLSL en Dreamcast |
@@ -224,11 +224,11 @@ Ver archivos en `src/client/refresh/gl1/` y `src/backends/video/`:
 
 ## Documentos Relacionados
 
-- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) — GL1 code compartido PC+DC
-- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) — Core engine (math, collision, SH4)
-- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) — Software renderer
-- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) — Optimización PC
-- [`plan-euler-optimization.md`](plan-euler-optimization.md) — Rotaciones Euler vía XMTRX
+- [`analisis-rendimiento-gl.md`](analisis-rendimiento-gl.md) - GL1 code compartido PC+DC
+- [`analisis-rendimiento-motor.md`](analisis-rendimiento-motor.md) - Core engine (math, collision, SH4)
+- [`analisis-rendimiento-soft.md`](analisis-rendimiento-soft.md) - Software renderer
+- [`analisis-rendimiento-pc.md`](analisis-rendimiento-pc.md) - Optimización PC
+- [`plan-euler-optimization.md`](plan-euler-optimization.md) - Rotaciones Euler vía XMTRX
 
 ---
 

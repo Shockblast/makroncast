@@ -1,4 +1,4 @@
-# Makroncast — Plan A: Optimización de Texturas (VQ Pipeline)
+# Makroncast - Plan A: Optimización de Texturas (VQ Pipeline)
 
 ## Visión General
 
@@ -39,7 +39,7 @@ y permite cambiar entre DC/PC con un flag.
 
 ### 1.1 Principios
 
-1. **No se borra nada en `assets_*/`** — todos los formatos coexisten
+1. **No se borra nada en `assets_*/`** - todos los formatos coexisten
 2. **El cook genera formatos, no los reemplaza**
 3. **El sync filtra por plataforma** usando mapas de extensión
 
@@ -171,7 +171,7 @@ STEPS = {
 
 ---
 
-## Fase 4: mkdc sync — Comandos por Tipo
+## Fase 4: mkdc sync - Comandos por Tipo
 
 ### 4.1 Interfaz
 
@@ -277,10 +277,10 @@ case "$CMD" in
 
 ### 5.3 Sin cambios
 
-- `src/client/menu/ui_main.c` — sin cambios
-- `src/client/refresh/gl1/gl1_buffer.c` — batching funciona igual
-- `src/client/refresh/gl1/gl1_scrap.c` — sigue para texturas < 64×64
-- `src/client/refresh/gl1/gl1_draw.c` — sin cambios
+- `src/client/menu/ui_main.c` - sin cambios
+- `src/client/refresh/gl1/gl1_buffer.c` - batching funciona igual
+- `src/client/refresh/gl1/gl1_scrap.c` - sigue para texturas < 64×64
+- `src/client/refresh/gl1/gl1_draw.c` - sin cambios
 
 ### 5.4 Jerarquía de carga en runtime
 
@@ -331,7 +331,7 @@ camino que el pipeline actual de `png2dt.py`. Sin problemas de UVs.
 `pvrtex -m quality` genera mipmaps concatenados dentro del `.pvr`.
 El PVR selecciona el nivel por distancia automáticamente.
 
-Texturas NPOT (`.dt` stride) **no tienen mipmaps** — el hardware PowerVR
+Texturas NPOT (`.dt` stride) **no tienen mipmaps** - el hardware PowerVR
 de Dreamcast no soporta mip chain en modo stride.
 
 ### 6.3 stb_image.h
@@ -342,8 +342,8 @@ Se referencia desde `yquake2/src/client/refresh/files/stb_image.h`.
 ### 6.4 Formato .pvr
 
 ```
-[GBIX — opcional]  char[4]="GBIX"  uint32 len=16
-[PVRT — obligatorio]  char[4]="PVRT"  uint32 type  uint16 w, h
+[GBIX - opcional]  char[4]="GBIX"  uint32 len=16
+[PVRT - obligatorio]  char[4]="PVRT"  uint32 type  uint16 w, h
   type = (code<<8) | fmt
     code: 1=square, 2=square+mip, 3=VQ, 4=VQ+mip
     fmt:  0=ARGB1555, 1=RGB565, 2=ARGB4444
@@ -359,7 +359,7 @@ Mapeo a GLdc:
 ## Fase 7: Implementación (Orden Sugerido)
 
 ```
-Fase 7.1: Runtime — Carga PNG/TGA en PC
+Fase 7.1: Runtime - Carga PNG/TGA en PC
   ├── stb_image.h ya existe en yquake2/src/client/refresh/files/
   ├── Restaurar LoadSTB() + dispatch png/tga/jpg en stb.c (desde yquake2)
   └── Test: cargar PNG directo en PC
@@ -371,7 +371,7 @@ Fase 7.2: Scripts offline
   ├── Integrar en process.py (reemplazar steps)
   └── Test: convertir todos los WALs, verificar integridad
 
-Fase 7.3: Runtime — Carga VQ (pvr.c)
+Fase 7.3: Runtime - Carga VQ (pvr.c)
   ├── Parser header .pvr
   ├── R_LoadVQ() → glCompressedTexImage2DARB()
   ├── Integrar en stb.c (checkear .pvr/.dt según r_retexturing)
@@ -404,7 +404,7 @@ Fase 7.6: Integración final
 Las estadísticas de VRAM ya existen en el engine: `R_GetVRAMStats()`
 en `gl1_misc.c` consulta `GL_USED_TEXTURE_MEMORY_KOS` de GLdc, y
 `Bridge_VRAM_Account()` en `gl1_image.c` contabiliza cada textura
-automáticamente — VQ incluidas. No se necesita un cvar nuevo.
+automáticamente - VQ incluidas. No se necesita un cvar nuevo.
 
 ## Apéndice B: Uso
 
@@ -425,9 +425,9 @@ make textures
 
 ## Apéndice C: Referencias
 
-- `yquake2/src/client/refresh/files/stb_image.h` — stb_image v2.30
-- `yquake2/src/client/refresh/files/stb.c` — LoadSTB(), LoadHiColorImage()
-- `utils/pvrtex/` en KOS — herramienta de conversión
-- `src/backends/video/files/palette.c` — fórmulas RGB565/ARGB1555
-- `GLdc/GL/texture.c` — glCompressedTexImage2DARB en GLdc
-- `GLdc/samples/nehe06_vq/` — ejemplo carga VQ en GLdc
+- `yquake2/src/client/refresh/files/stb_image.h` - stb_image v2.30
+- `yquake2/src/client/refresh/files/stb.c` - LoadSTB(), LoadHiColorImage()
+- `utils/pvrtex/` en KOS - herramienta de conversión
+- `src/backends/video/files/palette.c` - fórmulas RGB565/ARGB1555
+- `GLdc/GL/texture.c` - glCompressedTexImage2DARB en GLdc
+- `GLdc/samples/nehe06_vq/` - ejemplo carga VQ en GLdc

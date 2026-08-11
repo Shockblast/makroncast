@@ -1,4 +1,4 @@
-# Makroncast Dev Tools — Python Migration Plan
+# Makroncast Dev Tools - Python Migration Plan
 # ==============================================
 
 ## Problem Statement
@@ -180,12 +180,12 @@ Two exclusive modes:
 |---|---|---|
 | `scripts/process.py` | `assets-tex.py` + `assets-snd.py` + `assets-vid.py` | Split by domain |
 | `scripts/builder.py` | `assets-sync.py` + `assets-cdi.py` | Sync and CDI are separate concerns |
-| — | `makroncast.py` | New: CLI dispatcher with argparse |
-| — | `build.py` | New: absorbs `task_build.sh` |
-| — | `run.py` | New: absorbs `task_run.sh` |
-| — | `assets-cfg.py` | New: absorbs config sync from `task_assets.sh` |
-| — | `assets-unpack.py` | New: PAK extraction from `process.py`/`task_assets.sh` |
-| — | `config.py` | New: replaces `constants.sh` |
+| - | `makroncast.py` | New: CLI dispatcher with argparse |
+| - | `build.py` | New: absorbs `task_build.sh` |
+| - | `run.py` | New: absorbs `task_run.sh` |
+| - | `assets-cfg.py` | New: absorbs config sync from `task_assets.sh` |
+| - | `assets-unpack.py` | New: PAK extraction from `process.py`/`task_assets.sh` |
+| - | `config.py` | New: replaces `constants.sh` |
 
 ### Bash task files (deleted, logic absorbed)
 
@@ -251,9 +251,9 @@ PC_ARCH := 64
 ```python
 # Texture conversion defaults (overridable per directory type)
 # Formats: rgb565 (opaque), argb1555 (1-bit alpha), argb4444 (4-bit alpha)
-TEX_FMT_TEXTURES  = "rgb565"    # textures/ — WALs opacos
-TEX_FMT_UI        = "argb1555"  # pics/, sprites/ — 1-bit alpha (index 255)
-TEX_FMT_MODELS    = "rgb565"    # models/, players/, env/ — skins opacas
+TEX_FMT_TEXTURES  = "rgb565"    # textures/ - WALs opacos
+TEX_FMT_UI        = "argb1555"  # pics/, sprites/ - 1-bit alpha (index 255)
+TEX_FMT_MODELS    = "rgb565"    # models/, players/, env/ - skins opacas
 
 TEX_VQ       = True          # Vector Quantization (POT only)
 TEX_CB       = "256"         # Codebook size: 1-256, or "small"
@@ -335,22 +335,22 @@ All values overridable via environment variables (`MKDC_TEX_FMT=argb1555`).
 - [ ] **Test:** `./mkdc dc`, `./mkdc pc`, `./mkdc clean` match old behavior
 
 ### Phase 2: Asset pipeline (cook)
-- [ ] Create `assets-tex.py` — multi-format texture conversion:
+- [ ] Create `assets-tex.py` - multi-format texture conversion:
       WAL→PNG, PCX→PNG, TGA→PNG, PNG→PVR(VQ), PNG→DT(stride), PNG→DDS
       Flags: `--fmt`, `--vq`, `--cb`, `--mip`, `--dither`, `--pc-fmt`
-      **Never deletes source files** — all formats coexist in staging
-- [ ] Create `assets-snd.py` — WAV→ADPCM conversion (from `process.py`)
-- [ ] Create `assets-vid.py` — CIN→RoQ conversion (from `process.py`)
-- [ ] Create `assets-unpack.py` — PAK extraction (from `process.py`)
+      **Never deletes source files** - all formats coexist in staging
+- [ ] Create `assets-snd.py` - WAV→ADPCM conversion (from `process.py`)
+- [ ] Create `assets-vid.py` - CIN→RoQ conversion (from `process.py`)
+- [ ] Create `assets-unpack.py` - PAK extraction (from `process.py`)
 - [ ] Wire `cook tex|snd|vid` into `makroncast.py`
 - [ ] **Test:** `./mkdc cook tex --fmt rgb565 --vq yes --jobs 4 --type debug`
 
 ### Phase 3: Asset pipeline (sync + CDI)
-- [ ] Create `assets-sync.py` — mirror sync with extension-based platform
+- [ ] Create `assets-sync.py` - mirror sync with extension-based platform
       filtering. Sync commands accept `--q2`/`--png`/`--dxt` (tex) and
       `--q2`/`--sfx`/`--ost` (snd) to filter by extension.
-- [ ] Create `assets-cdi.py` — CDI packaging via mkdcdisc (from `builder.py`)
-- [ ] Create `assets-cfg.py` — config + benchmark sync (from `task_assets.sh`)
+- [ ] Create `assets-cdi.py` - CDI packaging via mkdcdisc (from `builder.py`)
+- [ ] Create `assets-cfg.py` - config + benchmark sync (from `task_assets.sh`)
 - [ ] Wire `sync`, `cdi` commands into `makroncast.py`
 - [ ] **Test:** `./mkdc sync --tex --q2 --png --type debug` copies originals + PNGs
 
@@ -374,7 +374,7 @@ podman exec -it $CONTAINER_NAME bash -c "cd $PROJECT_DIR && source $SOURCE_ENV &
 ```
 
 **Python can do this directly** with `subprocess.run()`. There is nothing special
-about bash for interacting with Podman — it's just running a binary with arguments.
+about bash for interacting with Podman - it's just running a binary with arguments.
 Python actually does it better because:
 
 - Can capture stdout/stderr separately (`capture_output=True, text=True`)
@@ -433,10 +433,10 @@ functionality, adding type safety + error handling.
 ### Texture pipeline (coexistence model)
 
 **Core principle: cook generates formats, never deletes originals.**
-All formats coexist in `assets_*/` — the staging area is a superset. The
+All formats coexist in `assets_*/` - the staging area is a superset. The
 sync step selects formats via flags (`--q2`, `--png`, `--adpcm`, etc.).
 
-**Two independent steps — compose with format flags:**
+**Two independent steps - compose with format flags:**
 
 `--png-conv`: ONLY converts WAL/PCX/TGA→PNG. No target formats generated.
 `--pvr`, `--dxt`: ONLY convert existing PNGs→target format.
@@ -480,7 +480,7 @@ assets_debug/textures/e1u1/
   bar.dds    ← DXT for PC (only if --pc-fmt dxt1/dxt5)
 ```
 
-**Sync — two exclusive modes:**
+**Sync - two exclusive modes:**
 
 Manifest mode (no format flags):
 ```
@@ -551,7 +551,7 @@ PC (r_retexturing 1):
 ### Sound pipeline (unified ADPCM)
 
 **Core principle: same ADPCM 4-bit file for both platforms.**
-No format separation — cook generates ADPCM for all audio, sync copies
+No format separation - cook generates ADPCM for all audio, sync copies
 everywhere. The engine decodes ADPCM on the appropriate hardware.
 
 **Conversion flow:**
@@ -675,7 +675,7 @@ python3 assets-tex.py --type debug --jobs 4 --fmt rgb565 --vq yes
    Proposal: auto-detect, fall back to container if tool not found, allow
    `--no-container` flag.
 
-2. **`config.py.example` tracked, `config.py` ignored** — `config.mk` stays
+2. **`config.py.example` tracked, `config.py` ignored** - `config.mk` stays
    build-only. Texture/path defaults in Python. User overrides in local
    `config.py` without parsing Makefiles. Proposal: described above.
 
@@ -683,5 +683,5 @@ python3 assets-tex.py --type debug --jobs 4 --fmt rgb565 --vq yes
    and mirrors. This logic goes in `build.py`'s `clean` command.
    Proposal: `clean --assets` in `build.py`.
 
-4. **`r_retexturing` at runtime** — the engine-side loader chain needs
+4. **`r_retexturing` at runtime** - the engine-side loader chain needs
    implementation in engine code. Separate from dev tools migration.

@@ -205,9 +205,9 @@ void ResourceManager_Reconcile() {
 
 1. Recorrer `mod_known[]` y `r_images[]`.
 2. Para cada recurso marcado:
-   - `Mod_FreeModel(model)` — libera modelo y sus datos asociados.
-   - `R_FreeImage(image)` — libera textura (marca slot como libre).
-   - `S_FreeSound(sfx)` — libera buffer de audio.
+   - `Mod_FreeModel(model)` - libera modelo y sus datos asociados.
+   - `R_FreeImage(image)` - libera textura (marca slot como libre).
+   - `S_FreeSound(sfx)` - libera buffer de audio.
 3. Llamar `Bridge_RAM_FreeTag(TAG_MODEL)`, `Bridge_RAM_FreeTag(TAG_TEXTURE)`, etc. para tags específicos que ya no se usan.
    - **Alternativa más fina**: free individual mediante `Bridge_RAM_Free(ptr)`.
 4. Después de liberar: **liberar islands enteras si están vacías** (`Bridge_RAM_EraseIsland` para islands temporales de mapas anteriores).
@@ -344,7 +344,7 @@ Agregar `RESOURCE_OBJS_` a `CORE_OBJS_LIST`.
 
 ### C.2 Puente (Bridge)
 
-No necesita un bridge separado porque no hay implementación PC vs DC diferente — la lógica de tracking y management es identical en ambas plataformas. Usa `Bridge_RAM_*` existente para manipulación de memoria.
+No necesita un bridge separado porque no hay implementación PC vs DC diferente - la lógica de tracking y management es identical en ambas plataformas. Usa `Bridge_RAM_*` existente para manipulación de memoria.
 
 Si en el futuro se necesita un backend específico (ej: logging via serial en DC vs filesystem en PC), se puede añadir `bridge_resource.h`.
 
@@ -358,7 +358,7 @@ Si en el futuro se necesita un backend específico (ej: logging via serial en DC
 - **Log dump**: Solo ocurre en cambio de mapa (no en medio del gameplay). El overhead es aceptable.
 - **Desfragmentación**: SH-4 no tiene MMU para reubicación virtual. La fragmentación se mitiga con:
   - Pool de tamaños fijos (slab allocator) dentro de ramcast.
-  - ClearIsland + recarga cuando sea necesario — es más rápido que intentar compactar.
+  - ClearIsland + recarga cuando sea necesario - es más rápido que intentar compactar.
 - **Persistentes**: Evitan recargar texturas/sonidos comunes, ahorrando tiempo valioso en transiciones de mapa (el Dreamcast tiene I/O lenta).
 
 ### D.2 Memoria del tracker en runtime
@@ -403,8 +403,8 @@ cvar_t *cl_resource_logdir = NULL;    // "cl_resource_logdir" "map_logs"
 5. Integrar en `CM_LoadMap`.
 
 ### Fase 2: Resource Manager
-1. `ResourceManager_BeginMapTransition()` — escaneo.
-2. `ResourceManager_FreeUnused()` — liberación selectiva.
+1. `ResourceManager_BeginMapTransition()` - escaneo.
+2. `ResourceManager_FreeUnused()` - liberación selectiva.
 3. Análisis de fragmentación y compactación.
 
 ### Fase 3: Persistentes y cache
@@ -438,4 +438,4 @@ cvar_t *cl_resource_logdir = NULL;    // "cl_resource_logdir" "map_logs"
 
 6. **Formato del log**: Texto plano es el más compatible. Propongo también un formato JSON para scripts externos (`--json` flag en cvar `cl_track_resources=3`).
 
-7. **¿Tracking de memoria VRAM?**: El tracker de assets trackea qué se cargó (nombre, tipo, cantidad). El VRAM tracking existente (Plan VRAM Tracking) trackea cuánta VRAM se usó. Son complementarios — uno dice *qué*, el otro dice *cuánto pesa*.
+7. **¿Tracking de memoria VRAM?**: El tracker de assets trackea qué se cargó (nombre, tipo, cantidad). El VRAM tracking existente (Plan VRAM Tracking) trackea cuánta VRAM se usó. Son complementarios - uno dice *qué*, el otro dice *cuánto pesa*.

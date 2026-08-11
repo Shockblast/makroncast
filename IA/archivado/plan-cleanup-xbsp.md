@@ -128,15 +128,15 @@ Cambiar dispatch de `--xbps` a `--light`/`--bsplite`:
 
 ### 7. `src/client/refresh/gl1/gl1_atlas.c`
 
-Sin cambios — la variable `pvr_path` ya se limpió.
+Sin cambios - la variable `pvr_path` ya se limpió.
 
 ### 8. `src/client/refresh/gl1/header/local.h`
 
-Sin cambios — verificado: no contiene referencias a xbsp.
+Sin cambios - verificado: no contiene referencias a xbsp.
 
 ### 9. `stuff/dreamcast/tools/python/assets_bsp.py`
 
-Sin cambios mayores — el script sigue siendo útil para:
+Sin cambios mayores - el script sigue siendo útil para:
 - `--light` generar .light externo (opcional)
 - `--bsplite` generar BSP sin LUMP_LIGHTING (opcional)
 - `--extract` extraer lightmaps actual
@@ -186,11 +186,11 @@ Solo renombrar `cmd_cook_xbsp` → `cmd_cook_bsp`.
 
 ## Orden de aplicación
 
-1. **Revertir `fs_main.c`** — quitar fallback .bsp→.xbsp y flag global
-2. **Revertir `gl1_light.c`** — quitar stride y Mem_Zero extras
-3. **Revertir `r_model.c`** — quitar detección fs_last_was_xbsp
-4. **Actualizar `r_shared.h`** — reemplazar is_xbsp por lightdata_downsampled
-5. **Actualizar `makroncast.py`** — cambiar dispatch
-6. **Probar que compila** — build PC debug GL
+1. **Revertir `fs_main.c`** - quitar fallback .bsp→.xbsp y flag global
+2. **Revertir `gl1_light.c`** - quitar stride y Mem_Zero extras
+3. **Revertir `r_model.c`** - quitar detección fs_last_was_xbsp
+4. **Actualizar `r_shared.h`** - reemplazar is_xbsp por lightdata_downsampled
+5. **Actualizar `makroncast.py`** - cambiar dispatch
+6. **Probar que compila** - build PC debug GL
 7. **Implementar `Mod_DownsampleLightmaps`** (plan-downsample-engine.md)
-8. **Probar** — factor 2 en engine, verificar ahorro de RAM y correctitud visual
+8. **Probar** - factor 2 en engine, verificar ahorro de RAM y correctitud visual

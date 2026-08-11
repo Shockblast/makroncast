@@ -80,7 +80,7 @@ Falco implementó todo lo que prometió en la issue. Las funciones existen y tie
 
 **Makroncast ya la usa** en `cpu_dc.c` para `Bridge_CPU_ConcatTransforms`.
 
-### `shz_xmtrx_load_rows_3x4` — carga directa row-major
+### `shz_xmtrx_load_rows_3x4` - carga directa row-major
 
 ```c
 shz_xmtrx_load_rows_3x4(row0_vec4, row1_vec4, row2_vec4);
@@ -119,7 +119,7 @@ ftrv      xmtrx, fv0       ; Mientras carga, ¡ya transforma!
 fmov.s    @%[mat]+, fr6
 ```
 
-Esto es intencional — aprovecha el pipeline del SH4 para solapar carga y cómputo.
+Esto es intencional - aprovecha el pipeline del SH4 para solapar carga y cómputo.
 `apply_3x4` computa: `XMTRX_new = XMTRX_old * mat` (post-multiply column-major).
 
 ### Row-major ↔ Column-major: el workaround necesario
@@ -174,14 +174,14 @@ NO la convención row-major de Quake. No hay mapeo 1:1 directo.
 
 ## Hot paths NO optimizados en Makroncast
 
-### 1. `AngleVectors` — Euler angles → basis vectors
+### 1. `AngleVectors` - Euler angles → basis vectors
 
 **Archivo**: `yquake2/src/common/shared/shared.c:99-135`
 **Call sites**: ~10 por frame
 
 | Archivo | Línea | Uso |
 |---|---|---|
-| `sw_main.c` | 1144 | `RotatedBBox` — AABB de bmodel rotado |
+| `sw_main.c` | 1144 | `RotatedBBox` - AABB de bmodel rotado |
 | `sw_misc.c` | 346 | Cámara soft renderer |
 | `sw_alias.c` | 364 | Basis de entidad alias |
 | `sw_alias.c` | 739 | Vertex lerping MD2 |
@@ -216,7 +216,7 @@ void AngleVectors(const vec3_t angles, vec3_t forward, vec3_t right, vec3_t up) 
 
 ---
 
-### 2. `R_RotateBmodel` — Rotación de brush models (soft renderer)
+### 2. `R_RotateBmodel` - Rotación de brush models (soft renderer)
 
 **Archivo**: `sw_bsp.c:75-147`
 
@@ -261,7 +261,7 @@ void R_RotateBmodel(const entity_t *currententity) {
 
 ---
 
-### 3. `R_AliasSetUpTransform` — Transform de alias models
+### 3. `R_AliasSetUpTransform` - Transform de alias models
 
 **Archivo**: `sw_alias.c:353-420`
 
@@ -289,7 +289,7 @@ static void R_AliasSetUpTransform(const entity_t *currententity) {
 
 ---
 
-### 4. `R_TransformFrustum` — Transform de planos de clipping
+### 4. `R_TransformFrustum` - Transform de planos de clipping
 
 **Archivo**: `sw_misc.c:146-169`
 
@@ -332,12 +332,12 @@ Delegado a OpenGL fixed-function. No aplica optimización CPU.
 
 ## Lo que todavía falta en sh4zam (para Makroncast)
 
-### Ya implementado por Falco ✅ — no pedir otra vez
+### Ya implementado por Falco ✅ - no pedir otra vez
 
-- `shz_xmtrx_load_3x4` — carga shz_mat3x4_t a XMTRX
-- `shz_xmtrx_apply_3x4` — post-multiply XMTRX por shz_mat3x4_t
-- `shz_xmtrx_store_3x4` — store XMTRX a shz_mat3x4_t
-- `shz_xmtrx_load_apply_store_3x4` — concat dos shz_mat3x4_t en XMTRX
+- `shz_xmtrx_load_3x4` - carga shz_mat3x4_t a XMTRX
+- `shz_xmtrx_apply_3x4` - post-multiply XMTRX por shz_mat3x4_t
+- `shz_xmtrx_store_3x4` - store XMTRX a shz_mat3x4_t
+- `shz_xmtrx_load_apply_store_3x4` - concat dos shz_mat3x4_t en XMTRX
 
 ### Todavía no implementado
 
@@ -424,14 +424,14 @@ void shz_xmtrx_apply_rowmajor_3x4(const float mat[3][4]);
 
 ## Roadmap de implementación en Makroncast
 
-### Fase 1: Bridge CPU — Aceleración de view basis (YA IMPLEMENTADO)
+### Fase 1: Bridge CPU - Aceleración de view basis (YA IMPLEMENTADO)
 
 - `Bridge_CPU_LoadViewBasis(vright, vup, vpn)`
 - `Bridge_CPU_TransformVector(in, out)`
 - `TransformVector()` redirigido a usar la bridge
 - `LoadViewBasis` llamado en cada restore de view basis
 
-### Fase 2: Bridge CPU — Rotación desde Euler (depende de Falco)
+### Fase 2: Bridge CPU - Rotación desde Euler (depende de Falco)
 
 - Si Falco agrega `shz_euler_angles_to_basis`:
   - Nueva bridge `Bridge_CPU_LoadEntityRotation(entity_t*)`
@@ -470,7 +470,7 @@ void shz_xmtrx_apply_rowmajor_3x4(const float mat[3][4]);
 - **Pedido original**: `shz_xmtrx_load_3x4`, `shz_xmtrx_apply_3x4`, `shz_xmtrx_store_3x4`
 - **Respuesta de Falco**: "Interesting... I'll open a ticket and see if I can find some time to hand-roll you these ASM routines"
 - **Estado actual**: ✅ Implementado y disponible en sh4zam
-- **Bug reportado**: Valores corruptos con matrices row-major — resuelto (era inherente a la diferencia row-major vs column-major, no un bug de sh4zam)
+- **Bug reportado**: Valores corruptos con matrices row-major - resuelto (era inherente a la diferencia row-major vs column-major, no un bug de sh4zam)
 
 ---
 
@@ -484,5 +484,5 @@ Propuestas para **Falco Girgis** (autor de sh4zam):
 ---
 
 *Documento generado el 2026-07-18*
-*Última actualización: 2026-07-18 — Agregado estado real de implementación de funciones 3x4 en sh4zam*
+*Última actualización: 2026-07-18 - Agregado estado real de implementación de funciones 3x4 en sh4zam*
 *Investigación y análisis por el equipo de Makroncast*

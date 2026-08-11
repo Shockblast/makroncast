@@ -1,0 +1,112 @@
+Thread 1 "makroncast_pc32" received signal SIGSEGV, Segmentation fault.
+0x56642bf4 in R_BuildLightMap (surf=0xf4dcd5fc, dest=0xf454cfde '\315' <repetidos 199 veces>, <incomplete sequence \315>..., stride=256) at src/backends/video/gl/gl_light.c:322
+⚠️ aviso: 322    src/backends/video/gl/gl_light.c: No existe el archivo o el directorio
+(gdb) bt full
+#0  0x56642bf4 in R_BuildLightMap (surf=0xf4dcd5fc, dest=0xf454cfde '\315' <repetidos 199 veces>, <incomplete sequence \315>..., stride=256) at src/backends/video/gl/gl_light.c:322
+        maps = 0
+        smax = 15
+        tmax = 3
+        r = -190444568
+        g = 1449737168
+        b = -17400
+        a = 1448536939
+        max = -185168128
+        i = 0
+        j = 15
+--Type <RET> for more, q to quit, c to continue without paging--c
+        size = 45
+        lightmap = 0x2a3 <error: No se puede acceder a la memoria en la dirección 0x2a3>
+        scale = {1, 1, 1, 0}
+        nummaps = 1
+        bl = 0x567254e0 <s_blocklights>
+        ds_active = 0
+        smax_read = -17352
+        tmax_read = 1449409243
+        size_read = 1448660662
+        lm_scale = -185168128
+        __func__ = "R_BuildLightMap"
+#1  0x56643fa8 in LM_CreateSurfaceLightmap (surf=0xf4dcd5fc) at src/backends/video/gl/gl_lightmap.c:297
+        smax = 15
+        tmax = 3
+        buffer = 1
+        base = 0xf454cfde '\315' <repetidos 199 veces>, <incomplete sequence \315>...
+        __func__ = "LM_CreateSurfaceLightmap"
+#2  0x5664c7c0 in Mod_LoadFaces (loadmodel=0xf4a60b20, mod_base=0xf4737120 "IBSP&", l=0xf4737158) at src/backends/video/gl/gl_model.c:329
+        in = 0xf48092e2
+        out = 0xf4dcd5fc
+        i = 1489815
+        count = 10597
+        surfnum = 1
+        planenum = 3458
+        side = 0
+        ti = 401
+        __func__ = "Mod_LoadFaces"
+#3  0x5664cfc0 in Mod_LoadBrushModelImplementation (mod=0xf4a60b20, buffer=0xf4737120, modfilelen=1756102) at src/backends/video/gl/gl_model.c:515
+        i = 40
+        header = 0xf4737120
+        mod_base = 0xf4737120 "IBSP&"
+        __func__ = "Mod_LoadBrushModelImplementation"
+        hunkSize = 9338023
+        surfEdgeCount = 49232
+#4  0x56638a15 in Mod_ForName (name=0xffffbe5c "maps/space.bsp", parent_model=0x0, crash=1) at src/backends/video/refresh/r_model.c:138
+        mod = 0xf4a60b20
+        buf = 0xf4737120
+        i = 0
+        modfilelen = 1756102
+#5  0x566393f1 in R_BeginRegistration (model=0xffffbedc "space") at src/backends/video/refresh/r_model.c:407
+        fullname = "maps/space.bsp\000\377t\220dV\362\000\000\000\320;iV\270\276\377\377ڙ[Vd/plats/pt1_\343\332eVadpc|VYV\001\000\000"
+#6  0x565be870 in CL_PrepRefresh () at src/client/cl_view.c:247
+        mapname = "space\000bsp\000\000\000\000\000\000\000γbV\000\000\000\000\000\000\000\000\204\000\000\000`|\244\364\bMuV\320;iV(\277\377\377\356\030[V\362\000\000\000\002\b\000\0009\234", <incomplete sequence \367>
+        i = 1449737168
+        name = 0xffffbf08 "(\277\377\377\356\030[", <incomplete sequence \362>
+        rotate = 6.41107755e+13
+        axis = {3.39114228e-43, 2.87266185e-42, -nan(0x7fbf08)}
+#7  0x5659db66 in CL_RequestNextDownload () at src/client/cl_download.c:529
+        map_checksum = 2117148602
+        fn = "/home/daniel/Documents/projects/makroncast/gamedata/quake2/baseq2/textures/\000\024\300\377\377\030\300\377\377\000\000\000\000\221\001\022\000\364\237\313\366\001\000\000\000it\000\000\000\000\000\000|\303\377\377m\320\375\367\177\003 @", '\000' <repetidos 20 veces>, "\240\037\000\000\377\377\002\000\000\000\000\000\000\000\000\200\377?", '\000' <repetidos 13 veces>, "\200\377?", '\000' <repetidos 13 veces>, "\200\376?", '\000' <repetidos 13 veces>...
+        pheader = 0x0
+        __PRETTY_FUNCTION__ = <optimized out>
+#8  0x5659e33d in CL_ParseDownload () at src/client/cl_download.c:775
+        name = "y\222r\367\000\000\000\000\000\000\000\000\250w\215\3674~\215\367\000\000\000\000*\222r\367`g\336VH^r\367`g\336V", '\000' <repetidos 12 veces>, "\205q\257\363A\001\000\000\000\000\000\000\000nq\212\000qs\364x\271rV\271\205r\3674~\215\367`g\336V]\343\202\367\320;iVɊVV\000\351rV\000\000\000\000L\000\000\000\003\000\000\000\247\212VV\320;iV@OH\364\a\345VV\000\351rV\000\000\000\000L\000\000\000\360\344VV@OH\364\320;iVh\302\377\377k\353VV\000\351rVL\000\000\000\000\000\000\000X\353VV\000\000\000\000\320;iV\230\302\377\377y\366VV\000\351rVL"...
+        r = 0
+        percent = 0
+        size = -1
+        second_try = 0
+#9  0x565b467e in CL_ParseServerMessage () at src/client/cl_parse.c:1463
+        cmd = 16
+        s = 0xffffc4f8 "\030\305\377\377\307\364ZV\003"
+        i = 1448810379
+        __func__ = "CL_ParseServerMessage"
+#10 0x565b1797 in CL_ReadPackets () at src/client/cl_network.c:765
+No locales.
+#11 0x565af4c7 in CL_Frame (packetdelta=14056, renderdelta=14056, timedelta=14056, packetframe=1, renderframe=1) at src/client/cl_main.c:823
+        lasttimecalled = 0
+#12 0x5658b6ec in Qcommon_Frame (usec=284) at src/common/frame.c:669
+        s = 0x0
+        time_before = 0
+        time_between = 0
+        time_after = -190639616
+        pfps = 72
+        rfps = 72
+        packetdelta = 14056
+        renderdelta = 14056
+        clienttimedelta = 14056
+        servertimedelta = 0
+        packetframe = 1
+        renderframe = 1
+        client_fractional = 0
+        server_fractional = 0
+        time_scale = 1
+        client_scaled = 284
+        client_usec = 284
+        server_scaled = 284
+        server_usec = 284
+#13 0x5658aa20 in Qcommon_Mainloop () at src/common/frame.c:200
+        newtime = 414767927
+        oldtime = 414767643
+#14 0x5658afff in Qcommon_Init (argc=7, argv=0xffffc8c4) at src/common/frame.c:390
+No locales.
+#15 0x5656a65c in main (argc=7, argv=0xffffc8c4) at src/backends/os/main_pc.c:197
+        __func__ = "main"
+        total_ram = 33554432
+(gdb) 

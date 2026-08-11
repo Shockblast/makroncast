@@ -1,4 +1,4 @@
-# Plan de Despiece — BSP Lightmap Slimming (Operación "Pig BSP")
+# Plan de Despiece - BSP Lightmap Slimming (Operación "Pig BSP")
 
 Objetivo: Reducir drásticamente el uso de **RAM** de los mapas `.bsp` de Quake 2
 en Dreamcast mediante downsampling de lightmaps pre-bakeado + parche mínimo en el engine.
@@ -12,8 +12,8 @@ en Dreamcast mediante downsampling de lightmaps pre-bakeado + parche mínimo en 
 3. [ATENCIÓN: Por qué "cero cambios en engine" no funciona](#3-atención-por-qué-cero-cambios-en-engine-no-funciona)
 4. [Estrategia: Script + Engine + .xbsp](#4-estrategia-script--engine--xbsp)
 5. [Fase 1: Script cook_bsp.py](#5-fase-1-script-cook_bsppy)
-6. [Fase 2: Engine — Carga de .xbsp](#6-fase-2-engine--carga-de-xbsp)
-7. [Fase 3: Engine — R_BuildLightMap con stride](#7-fase-3-engine--r_buildlightmap-con-stride)
+6. [Fase 2: Engine - Carga de .xbsp](#6-fase-2-engine--carga-de-xbsp)
+7. [Fase 3: Engine - R_BuildLightMap con stride](#7-fase-3-engine--r_buildlightmap-con-stride)
 8. [Evaluación de Impacto](#8-evaluación-de-impacto)
 9. [Integración con Makroncast](#9-integración-con-makroncast)
 10. [Referencias](#10-referencias)
@@ -28,13 +28,13 @@ En un BSP de Quake 2 (~1-8 MB), los lumps pesan así:
 
 | Lump | Nombre | % típico | Naturaleza |
 |------|--------|----------|------------|
-| 7 | `LUMP_LIGHTING` | **50-80%** | ✅ PODEABLE — datos de luz precalculada |
-| 3 | `LUMP_VISIBILITY` | 5-15% | ❌ No tocar — crítico para rendimiento DC |
+| 7 | `LUMP_LIGHTING` | **50-80%** | ✅ PODEABLE - datos de luz precalculada |
+| 3 | `LUMP_VISIBILITY` | 5-15% | ❌ No tocar - crítico para rendimiento DC |
 | 0 | `LUMP_ENTITIES` | 1-3% | ❌ Marginal |
-| 1,2,4,5,6,8-18 | Geometría, planos, nodos, caras, aristas | 15-30% | ❌ No tocar — rompe navegación BSP |
+| 1,2,4,5,6,8-18 | Geometría, planos, nodos, caras, aristas | 15-30% | ❌ No tocar - rompe navegación BSP |
 | 6 | `LUMP_FACES` (dface_t) | 2-5% | ⚠️ Hay que **recalcular** lightofs si se modifica L7 |
 
-### 1.2 RAM vs VRAM — el problema real
+### 1.2 RAM vs VRAM - el problema real
 
 | Donde | Impacto actual | Con downsizing 2× |
 |-------|---------------|--------------------|
@@ -165,9 +165,9 @@ Pero además, para no perder los BSPs originales, usamos una **extensión altern
 ### 4.1 Formato .xbsp
 
 - Extensión `.xbsp` (XBSP = e**X**perimental/compact BSP)
-- Es un BSP IBSP v38 **perfectamente válido** — misma cabecera, mismos lumps
+- Es un BSP IBSP v38 **perfectamente válido** - misma cabecera, mismos lumps
 - Solo cambia: `LUMP_LIGHTING` con lightmaps downsampled + `LUMP_FACES` con `lightofs` actualizados
-- El engine lo carga de forma idéntica a un `.bsp` — no necesita saber que es distinto
+- El engine lo carga de forma idéntica a un `.bsp` - no necesita saber que es distinto
 - Funciona en **PC y Dreamcast** por igual (el .xbsp no tiene plataforma asociada)
 
 ```
@@ -414,7 +414,7 @@ def box_filter_downsample(rgb24_data, src_w, src_h, factor=2):
     return result
 ```
 
-### 5.4 Obtención de lightmap size por face — fórmula directa (UV projection)
+### 5.4 Obtención de lightmap size por face - fórmula directa (UV projection)
 
 El tamaño de cada lightmap se calcula proyectando los vértices de la face al
 espacio de textura usando `bsp_texinfo`, y aplicando la fórmula del grid de 16
@@ -601,7 +601,7 @@ Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 En `.xbsp` los datos son más chicos (ej: 8×8 en vez de 16×16).
 Hay que leer menos bytes y expandir al tamaño del atlas con nearest-neighbor.
 
-**Solución — detección por extensión del archivo cargado:**
+**Solución - detección por extensión del archivo cargado:**
 
 En lugar de `#ifdef PLATFORM_DC` (que no funcionaría en PC con .xbsp),
 se detecta dinámicamente si el archivo cargado es `.xbsp`:
@@ -615,7 +615,7 @@ loadmodel->is_xbsp = (strstr(name, ".xbsp") != NULL);
 Luego en `R_BuildLightMap`:
 
 ```c
-// gl1_light.c — R_BuildLightMap
+// gl1_light.c - R_BuildLightMap
 
 // factor de escala: 1 para .bsp original, 2 para .xbsp
 int lm_scale = 1;
@@ -718,8 +718,8 @@ BSP de 8 MB con ~5000 faces: `< 1 segundo` en PC moderno (Python puro).
 
 | Aspecto | Script + Engine (este plan) | Solo engine runtime |
 |---------|----------------------------|---------------------|
-| **Ahorro RAM** | ✅ Sí — BSP más chico al cargar | ❌ BSP se carga completo |
-| **Ahorro VRAM** | ✅ Sí — atlas más compacto | ✅ Similar |
+| **Ahorro RAM** | ✅ Sí - BSP más chico al cargar | ❌ BSP se carga completo |
+| **Ahorro VRAM** | ✅ Sí - atlas más compacto | ✅ Similar |
 | **Riesgo** | Medio (2 cambios pequeños) | Medio (1 cambio, más complejo) |
 | **Funciona en Soft** | ✅ Sí | ❌ Solo GL1 |
 | **Funciona en PC** | ✅ Sí | ❌ Solo DC |
@@ -764,7 +764,7 @@ Integrado en el dispatcher de `mkdc` como `cmd_cook_bsp`.
 ### 9.5 Dependencias
 
 - Python 3 (stdlib)
-- Solo `struct` para binarios — cero librerías externas
+- Solo `struct` para binarios - cero librerías externas
 
 ---
 
@@ -776,9 +776,9 @@ Integrado en el dispatcher de `mkdc` como `cmd_cook_bsp`.
 |---------|-------|-----------|
 | `yquake2/src/common/header/files.h` | 232-421 | `dheader_t`, `lump_t`, `dface_t`, constantes BSP |
 | `src/client/refresh/r_model.c` | 228 | Punto donde se construye el path del BSP (Fase 2) |
-| `src/client/refresh/gl1/gl1_light.c` | 227-307 | `R_BuildLightMap` — lee lightmaps del BSP (Fase 3) |
+| `src/client/refresh/gl1/gl1_light.c` | 227-307 | `R_BuildLightMap` - lee lightmaps del BSP (Fase 3) |
 | `src/client/refresh/soft/sw_light.c` | 233-270 | `R_BuildLightMap` software (Fase 3) |
-| `src/client/refresh/gl1/gl1_model.c` | 299-315 | `Mod_LoadFaces` — asigna `surf->samples` |
+| `src/client/refresh/gl1/gl1_model.c` | 299-315 | `Mod_LoadFaces` - asigna `surf->samples` |
 
 ### Especificaciones BSP
 

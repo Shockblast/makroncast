@@ -1,4 +1,4 @@
-# Makroncast — Plan B: UI Atlas Pre-cocinado
+# Makroncast - Plan B: UI Atlas Pre-cocinado
 
 ## Visión General
 
@@ -10,7 +10,7 @@ La idea es empaquetar todas las texturas del menú y HUD en un atlas
 de 512×512 pre-cocinado, con metadatos que indiquen la posición de
 cada textura dentro del atlas.
 
-> **Estado:** Pendiente — no implementado hasta completar Plan A.
+> **Estado:** Pendiente - no implementado hasta completar Plan A.
 > Este documento es la base de diseño para cuando se retome.
 
 ---
@@ -184,7 +184,7 @@ ir al atlas.
 
 El scrap atlas actual (256×256) maneja texturas < 64×64. Con el atlas
 de 512×512, esas texturas van al atlas nuevo. El scrap quedaría para
-`r_retexturing 0` (sin atlas). Sin conflictos — el scrap solo se usa
+`r_retexturing 0` (sin atlas). Sin conflictos - el scrap solo se usa
 si la textura no se encontró en el atlas.
 
 ### 4.4 conchars
@@ -195,7 +195,7 @@ beneficia del atlas y complica el lookup.
 
 ## 5. Script offline
 
-### 5.1 pcx2atlas.py — bin-packing
+### 5.1 pcx2atlas.py - bin-packing
 
 ```python
 # tools/lib/pcx2atlas.py
@@ -256,7 +256,7 @@ TEX_UI_ATLAS := no
 
 ## 9. Sin cambios (intencionalmente)
 
-- `src/client/menu/ui_main.c` — sigue llamando `re.DrawPicScaled()` por nombre
-- `src/client/refresh/gl1/gl1_draw.c: RDraw_PicScaled` — image_t tiene UVs del atlas
-- `src/client/refresh/gl1/gl1_buffer.c` — batching funciona igual
-- `src/client/refresh/gl1/gl1_scrap.c` — sigue para texturas < 64×64 (si atlas off)
+- `src/client/menu/ui_main.c` - sigue llamando `re.DrawPicScaled()` por nombre
+- `src/client/refresh/gl1/gl1_draw.c: RDraw_PicScaled` - image_t tiene UVs del atlas
+- `src/client/refresh/gl1/gl1_buffer.c` - batching funciona igual
+- `src/client/refresh/gl1/gl1_scrap.c` - sigue para texturas < 64×64 (si atlas off)

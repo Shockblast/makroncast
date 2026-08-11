@@ -1,4 +1,4 @@
-# Diagnóstico de Contaminación de Memoria — Makroncast
+# Diagnóstico de Contaminación de Memoria - Makroncast
 
 ## Resumen Ejecutivo
 
@@ -18,11 +18,11 @@ Tras analizar exhaustivamente la arquitectura de memoria (ramcast, islas, hunk, 
 
 ## 1. Áreas de Riesgo Identificadas
 
-### Riesgo A — CRÍTICO: `vid_restart` limpia y recarga el hunk innecesariamente
+### Riesgo A - CRÍTICO: `vid_restart` limpia y recarga el hunk innecesariamente
 
 **Archivo**: `src/client/vid/vid.c:237-273`
 **Afecta**: Ambos renderers (síntomas S1, S2, S3)
-**Severidad**: Causa raíz de múltiples ventanas de corrupción — el diseño es incorrecto
+**Severidad**: Causa raíz de múltiples ventanas de corrupción - el diseño es incorrecto
 
 #### El problema de fondo
 
@@ -49,8 +49,8 @@ vid_restart path ACTUAL (roto):
 
 `vid_restart` debería **preservar** el hunk y `mod_known[]`, aprovechando que:
 
-1. `mod_known[]` está en `globals_island` (no se limpia nunca) — sobrevive al restart
-2. El hunk contiene los datos correctos del mapa actual — no hay que recargarlos
+1. `mod_known[]` está en `globals_island` (no se limpia nunca) - sobrevive al restart
+2. El hunk contiene los datos correctos del mapa actual - no hay que recargarlos
 3. `Mod_ForName()` busca por nombre en `mod_known[]` y retorna inmediatamente si encuentra coincidencia
 4. Lo ÚNICO que se pierde con la destrucción del contexto GL son las texturas GPU, que `CL_PrepRefresh` ya re-registra correctamente
 
@@ -88,7 +88,7 @@ Esto elimina DE RAÍZ todas las ventanas de corrupción del Riesgo B, el Riesgo 
 
 ---
 
-### Riesgo B — CRÍTICO: `CM_HeadnodeForBox` escribiendo en memoria reutilizada durante transiciones de mapa
+### Riesgo B - CRÍTICO: `CM_HeadnodeForBox` escribiendo en memoria reutilizada durante transiciones de mapa
 
 **Archivos**: `src/common/collision.c:397-414`, `src/server/sv_world.c:557`
 **Afecta**: Ambos renderers (síntomas S1, S2, posiblemente S3)
@@ -111,16 +111,16 @@ int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs)
 
 Durante la recarga de mapa en `CM_LoadMap`:
 1. `numplanes = 0` (línea 1756)
-2. `Mem_ClearIsland(hunk_island)` (línea 1785) — `map_planes` ahora es puntero dangling
-3. `box_planes = &map_planes[0]` — **sigue apuntando al hunk viejo** (seteado en `CM_InitBoxHull:327`)
+2. `Mem_ClearIsland(hunk_island)` (línea 1785) - `map_planes` ahora es puntero dangling
+3. `box_planes = &map_planes[0]` - **sigue apuntando al hunk viejo** (seteado en `CM_InitBoxHull:327`)
 4. Si cualquier entidad se mueve entre paso 2 y `CM_InitBoxHull()` (línea 1830), `CM_HeadnodeForBox` escribe en memoria que puede haber sido reasignada para otros fines
 
 Aunque `box_headnode = -1` protege contra **usar** el headnode incorrecto (guard en `CM_BoxTrace:1045`), **las escrituras a `box_planes[i].dist` ocurren de todos modos** antes de que el guard evalúe.
 
 **Esto corrompería silenciosamente datos arbitrarios en el hunk**, potencialmente:
-- Planos de colisión (causando láseres "sólidos" — S1)
-- Distancias de planos de piso (causando micro-saltos — S2)
-- Datos de renderizado (causando geometría faltante — S3)
+- Planos de colisión (causando láseres "sólidos" - S1)
+- Distancias de planos de piso (causando micro-saltos - S2)
+- Datos de renderizado (causando geometría faltante - S3)
 
 **Verificación**:
 ```c
@@ -135,7 +135,7 @@ if (box_headnode < 0 || !map_planes || numplanes == 0) {
 
 ---
 
-### Riesgo C — ALTO (Dreamcast, sin verificar): `cplane_t` (20 bytes) en arrays — alineación
+### Riesgo C - ALTO (Dreamcast, sin verificar): `cplane_t` (20 bytes) en arrays - alineación
 
 **Archivo**: `src/common/header/shared.h:159-166`
 **Afecta**: Potencialmente Dreamcast/SH-4. **No explica los síntomas en PC** (x86 tolera accesos no alineados), pero **no se ha verificado en DC**.
@@ -147,7 +147,7 @@ typedef struct cplane_s {
     float dist;      // 4 bytes
     byte type;       // 1 byte
     byte signbits;   // 1 byte
-    byte pad[2];     // 2 bytes — padding explícito
+    byte pad[2];     // 2 bytes - padding explícito
 } cplane_t;          // total = 20 bytes
 ```
 
@@ -175,11 +175,11 @@ for (int i = 0; i < count + 12; i++) {
 
 ---
 
-### Riesgo D — ALTO: `Cmd_RemoveCommand` en `RI_Shutdown` del renderer GL1
+### Riesgo D - ALTO: `Cmd_RemoveCommand` en `RI_Shutdown` del renderer GL1
 
 **Archivos**: `src/client/refresh/gl1/gl1_main.c:1497-1500`, `src/client/refresh/soft/sw_main.c:395-405`
 **Afecta**: Renderer GL1 (el primario). Síntoma S3 en GL.
-**Severidad**: Posible corrupción de lista de comandos — el renderer software ya aplicó el fix
+**Severidad**: Posible corrupción de lista de comandos - el renderer software ya aplicó el fix
 
 El renderer **GL1** llama explícitamente durante `RI_Shutdown`:
 ```c
@@ -208,7 +208,7 @@ Dado que `Cmd_AddCommand` ya ignora duplicados (`cmdparser.c:736-737`), no hay r
 
 ---
 
-### Riesgo E — MEDIO: `__wrap_free` en PC sin guarda + bug cross-allocator en `cin.c`
+### Riesgo E - MEDIO: `__wrap_free` en PC sin guarda + bug cross-allocator en `cin.c`
 
 **Archivos**: `src/common/wrappers.c:55-68`, `src/backends/video/files/cin.c:868,873`
 **Afecta**: Solo PC
@@ -226,7 +226,7 @@ void __wrap_free(void *ptr) {
 
 Cuando `strdup()` o `realpath()` internamente usan glibc `malloc` (no wrappeado, porque son símbolos ya resueltos en libc), y luego el código llama `free()` → `__wrap_free` → `Mem_Free`, ramcast rechaza el puntero (fuera de su pool) → **memory leak**.
 
-#### Problema 2: BUG en `cin.c` — `Z_Free` sobre puntero de `malloc`
+#### Problema 2: BUG en `cin.c` - `Z_Free` sobre puntero de `malloc`
 
 **Archivo**: `src/backends/video/files/cin.c:868,873`
 
@@ -291,8 +291,8 @@ Fase 3: Esos floats sobreescriben parte de map_planes (planos de colisión)
 
 Fase 4: Si se corrompieron planos de colisión:
         → CM_RecursiveHullCheck interpreta normales/distances incorrectos
-        → Aparecen superficies sólidas fantasma (láseres "sólidos" — S1)
-        → Planos de piso con distancia incorrecta (micro-saltos — S2)
+        → Aparecen superficies sólidas fantasma (láseres "sólidos" - S1)
+        → Planos de piso con distancia incorrecta (micro-saltos - S2)
 
 Fase 5: Si se corrompieron datos de PVS o superficies de renderizado:
         → R_MarkLeaves marca hojas incorrectas
@@ -300,7 +300,7 @@ Fase 5: Si se corrompieron datos de PVS o superficies de renderizado:
         → Geometría desaparece según posición de cámara (S3)
 ```
 
-**Nota**: Esta corrupción ocurre durante `vid_restart`, pero sus efectos persisten hasta el siguiente cambio de nivel porque la corrupción queda grabada en el hunk. Por eso los láseres y el piso se comportan mal incluso sin haber ejecutado `vid_restart` recientemente — la corrupción pudo ocurrir en un `vid_restart` anterior y permanecer latente en los datos del hunk.
+**Nota**: Esta corrupción ocurre durante `vid_restart`, pero sus efectos persisten hasta el siguiente cambio de nivel porque la corrupción queda grabada en el hunk. Por eso los láseres y el piso se comportan mal incluso sin haber ejecutado `vid_restart` recientemente - la corrupción pudo ocurrir en un `vid_restart` anterior y permanecer latente en los datos del hunk.
 
 ### Por qué es inconsistente (no siempre reproducible)
 
@@ -315,11 +315,11 @@ Fase 5: Si se corrompieron datos de PVS o superficies de renderizado:
 
 ## 3. Plan de Corrección por Prioridad
 
-### Fase 1 — CRÍTICO: Eliminar limpieza/recarga del hunk en `vid_restart` (Riesgo A)
+### Fase 1 - CRÍTICO: Eliminar limpieza/recarga del hunk en `vid_restart` (Riesgo A)
 
 **Principio**: `vid_restart` solo necesita recrear el contexto gráfico. El mapa no cambió, el hunk y `mod_known[]` siguen siendo válidos. No limpiar ni recargar.
 
-#### Cambio 1a: `src/client/vid/vid.c` — Eliminar `Mem_ClearIsland` y `CM_LoadMap`
+#### Cambio 1a: `src/client/vid/vid.c` - Eliminar `Mem_ClearIsland` y `CM_LoadMap`
 
 ```c
 // En VID_CheckChanges(), eliminar estas líneas del path vid_restart:
@@ -330,7 +330,7 @@ Fase 5: Si se corrompieron datos de PVS o superficies de renderizado:
 // CM_LoadMap solo debe llamarse en cambio de nivel, no en vid_restart.
 ```
 
-#### Cambio 1b: `src/client/refresh/gl1/gl1_main.c` y `src/client/refresh/soft/sw_main.c` — No llamar `Mod_FreeAll()` durante `RI_Shutdown`/`RE_Shutdown`
+#### Cambio 1b: `src/client/refresh/gl1/gl1_main.c` y `src/client/refresh/soft/sw_main.c` - No llamar `Mod_FreeAll()` durante `RI_Shutdown`/`RE_Shutdown`
 
 ```c
 void RI_Shutdown(void)
@@ -376,7 +376,7 @@ if (!vid_restart_in_progress) {
 
 ---
 
-### Fase 2 — CRÍTICO: Agregar guard en `CM_HeadnodeForBox` (Riesgo B)
+### Fase 2 - CRÍTICO: Agregar guard en `CM_HeadnodeForBox` (Riesgo B)
 
 **Archivo**: `src/common/collision.c:397`
 
@@ -401,7 +401,7 @@ int CM_HeadnodeForBox(vec3_t mins, vec3_t maxs)
 
 ---
 
-### Fase 3 — ALTO: Comentar `Cmd_RemoveCommand` en GL1 (Riesgo D)
+### Fase 3 - ALTO: Comentar `Cmd_RemoveCommand` en GL1 (Riesgo D)
 
 **Archivo**: `src/client/refresh/gl1/gl1_main.c:1497-1500`
 
@@ -427,11 +427,11 @@ void RI_Shutdown(void)
 
 ---
 
-### Fase 4 — Recomendado: Eliminar `--wrap` del linker (Riesgo E)
+### Fase 4 - Recomendado: Eliminar `--wrap` del linker (Riesgo E)
 
 **Principio**: Tras la refactorización, toda la gestión de memoria intencional usa `MEM_*`/`Z_*`/`Hunk_*`. Los `--wrap` son un vestigio que crea más problemas de los que resuelve (Riesgo E). Eliminarlos requiere 3 pasos:
 
-#### Paso 4a: Arreglar `cin.c` — bug cross-allocator
+#### Paso 4a: Arreglar `cin.c` - bug cross-allocator
 
 **Archivo**: `src/backends/video/files/cin.c:868,873`
 
@@ -476,11 +476,11 @@ Y eliminar las referencias a `WRAP_LDFLAGS` en el `Makefile` (líneas 80, 97).
 
 También se puede eliminar `src/common/wrappers.c` completo y su entrada en `objs_common.mk:35`.
 
-**Impacto**: Arquitectura de memoria limpia — `malloc`/`free`/`strdup` van a glibc, `MEM_*`/`Z_*`/`Hunk_*` van a ramcast. Sin interferencia del linker, sin Riesgo E, sin leaks por `strdup`→`Mem_Free`.
+**Impacto**: Arquitectura de memoria limpia - `malloc`/`free`/`strdup` van a glibc, `MEM_*`/`Z_*`/`Hunk_*` van a ramcast. Sin interferencia del linker, sin Riesgo E, sin leaks por `strdup`→`Mem_Free`.
 
 ---
 
-### Fase 5 — Pendiente verificación DC: Alineación de `cplane_t` (Riesgo C)
+### Fase 5 - Pendiente verificación DC: Alineación de `cplane_t` (Riesgo C)
 
 **Archivo**: `src/common/header/shared.h:159`
 **Plataforma**: Dreamcast/SH-4. En PC no causa los síntomas, pero **no se ha verificado en DC**.
@@ -498,7 +498,7 @@ En **Dreamcast (SH-4)**: el acceso `float` requiere alineación a 4 bytes, que `
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        RAMCAST POOL                             │
-│  (posix_memalign en PC, sbrk+align en DC — 32-byte aligned)    │
+│  (posix_memalign en PC, sbrk+align en DC - 32-byte aligned)    │
 │                                                                 │
 │  ┌──────────────────┐  ┌──────────────────────────────────┐    │
 │  │ globals_island   │  │         MANAGED HEAP              │    │
@@ -512,7 +512,7 @@ En **Dreamcast (SH-4)**: el acceso `float` requiere alineación a 4 bytes, que `
 │  └──────────────────┘  └──────────────────────────────────┘    │
 │                                                                 │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │ hunk_island (TRANSIENT — se limpia en cada mapa)         │   │
+│  │ hunk_island (TRANSIENT - se limpia en cada mapa)         │   │
 │  │                                                          │   │
 │  │  Offset 0                                                │   │
 │  │  ├─ [CM_LoadMap] Datos de colisión:                      │   │
@@ -540,25 +540,25 @@ En **Dreamcast (SH-4)**: el acceso `float` requiere alineación a 4 bytes, que `
 
 | Archivo | Riesgo | Rol |
 |---------|--------|-----|
-| `src/common/wrappers.c` | E | `--wrap malloc/free/calloc/realloc` — sin guarda PC |
+| `src/common/wrappers.c` | E | `--wrap malloc/free/calloc/realloc` - sin guarda PC |
 | `src/common/collision.c` | A, B, C | `CM_LoadMap`, `CM_HeadnodeForBox`, `CM_InitBoxHull`, `CMod_LoadPlanes` |
 | `src/common/memory.c` | A | `Hunk_Begin_f`, `Hunk_Alloc_f`, `Hunk_End_f` |
-| `src/common/header/memory.h` | — | Macros `Hunk_Alloc`, `Hunk_Free`, `Z_Free`, `Z_TagMalloc` |
-| `src/common/header/shared.h` | C | `cplane_t` struct (20 bytes) — riesgo en SH-4, descartado en PC |
-| `src/client/vid/vid.c` | A | `VID_CheckChanges` — limpia y recarga el hunk innecesariamente en `vid_restart` |
-| `src/client/refresh/gl1/gl1_main.c` | A, D | `RI_Shutdown` — `Mod_FreeAll()` + `Cmd_RemoveCommand` destructivos en restart |
+| `src/common/header/memory.h` | - | Macros `Hunk_Alloc`, `Hunk_Free`, `Z_Free`, `Z_TagMalloc` |
+| `src/common/header/shared.h` | C | `cplane_t` struct (20 bytes) - riesgo en SH-4, descartado en PC |
+| `src/client/vid/vid.c` | A | `VID_CheckChanges` - limpia y recarga el hunk innecesariamente en `vid_restart` |
+| `src/client/refresh/gl1/gl1_main.c` | A, D | `RI_Shutdown` - `Mod_FreeAll()` + `Cmd_RemoveCommand` destructivos en restart |
 | `src/client/refresh/soft/sw_main.c` | A | `RE_Init` asigna en hunk; `R_UnRegister` fix de Cmd_RemoveCommand ya aplicado |
-| `src/client/refresh/soft/sw_surf.c` | A | `R_InitCaches` — `Mem_IslandAlloc` directo |
-| `src/client/refresh/soft/sw_bsp.c` | A | `R_InitBSP` — `Mem_IslandAlloc` directo |
-| `src/client/refresh/soft/sw_edge.c` | A | `R_InitEdges` — `Mem_IslandAlloc` directo |
-| `src/client/refresh/r_model.c` | — | `Mod_LoadBrushModel`, `RE_BeginRegistration`, `Mod_FreeAll` |
-| `src/client/refresh/gl1/gl1_surf.c` | — | `R_MarkLeaves`, `R_RecursiveWorldNode` (PVS rendering) |
-| `src/client/cl_view.c` | — | `CL_PrepRefresh` |
+| `src/client/refresh/soft/sw_surf.c` | A | `R_InitCaches` - `Mem_IslandAlloc` directo |
+| `src/client/refresh/soft/sw_bsp.c` | A | `R_InitBSP` - `Mem_IslandAlloc` directo |
+| `src/client/refresh/soft/sw_edge.c` | A | `R_InitEdges` - `Mem_IslandAlloc` directo |
+| `src/client/refresh/r_model.c` | - | `Mod_LoadBrushModel`, `RE_BeginRegistration`, `Mod_FreeAll` |
+| `src/client/refresh/gl1/gl1_surf.c` | - | `R_MarkLeaves`, `R_RecursiveWorldNode` (PVS rendering) |
+| `src/client/cl_view.c` | - | `CL_PrepRefresh` |
 | `src/common/cmdparser.c` | D | `Cmd_RemoveCommand`, `Cmd_AddCommand` |
 | `src/server/sv_world.c` | B | `SV_HullForEntity` → `CM_HeadnodeForBox` |
-| `src/backends/ram/ram_main.c` | — | Creación de islas (`hunk_island`, `globals_island`) |
+| `src/backends/ram/ram_main.c` | - | Creación de islas (`hunk_island`, `globals_island`) |
 | `libramcast: src/island.c` | A | `Mem_ClearIsland`, `Mem_IslandAlloc` |
-| `libramcast: src/managed.c` | E | `Mem_Alloc`, `Mem_Free` — validación de alineación |
+| `libramcast: src/managed.c` | E | `Mem_Alloc`, `Mem_Free` - validación de alineación |
 
 ---
 
@@ -584,11 +584,11 @@ En **Dreamcast (SH-4)**: el acceso `float` requiere alineación a 4 bytes, que `
 ### Instrumentación de debug sugerida:
 
 ```c
-// En vid.c, VID_CheckChanges — verificar que NO se llama clear/load:
+// En vid.c, VID_CheckChanges - verificar que NO se llama clear/load:
 Com_Printf("[VID] restart: preserving hunk (used=%zu), skipping clear+reload\n",
            MEM_GetIslandUsed(TAG_MAP));
 
-// En collision.c, CM_HeadnodeForBox — verificar guard:
+// En collision.c, CM_HeadnodeForBox - verificar guard:
 if (box_headnode < 0 || !box_planes || !map_planes) {
     static int warn_count = 0;
     if (warn_count++ < 5) {
@@ -599,7 +599,7 @@ if (box_headnode < 0 || !box_planes || !map_planes) {
     return 0;
 }
 
-// En r_model.c, Mod_ForName — verificar cache hit en vid_restart:
+// En r_model.c, Mod_ForName - verificar cache hit en vid_restart:
 if (mod_known[i].name[0] && !strcmp(mod->name, mod_known[i].name)) {
     Com_Printf("[MOD] vid_restart cache hit: %s (no reload)\n", mod->name);
     // ...

@@ -1,0 +1,3 @@
+3. las blob shadows no escalan de acuerdo al tamaño de la entidad.
+5. error desconosido al cargar mapa space, despues de bench all enemys (no completamente befiricado que sea la causa), ver gdblog1.txt
+8. error desconosido al cargar el mapa space, ver gdblog2.txt

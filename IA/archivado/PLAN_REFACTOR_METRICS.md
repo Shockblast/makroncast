@@ -8,12 +8,12 @@ Mover `src/common/metrics.c` a `src/backends/metrics/` para excluirlo del binari
 
 Antes de empezar, lee estos archivos en este orden:
 
-1. `src/common/metrics.c` (203 líneas) — la implementación actual
-2. `src/common/header/metrics.h` (60 líneas) — el header actual
-3. `src/common/header/common.h` — solo las primeras 40 líneas, para ver que incluye `metrics.h` (línea 36)
-4. `src/backends/video/files/cin.c` (primeras 30 líneas) — ejemplo del patrón de includes en `backends/`
-5. `objs_common.mk` (260 líneas) — para entender `COMMON_OBJS_`, `CORE_OBJS_LIST`, `WRAP_INC`
-6. `Makefile` (líneas 22-50) — para entender `MODE_CFLAGS` y la regla `-include` (línea 37)
+1. `src/common/metrics.c` (203 líneas) - la implementación actual
+2. `src/common/header/metrics.h` (60 líneas) - el header actual
+3. `src/common/header/common.h` - solo las primeras 40 líneas, para ver que incluye `metrics.h` (línea 36)
+4. `src/backends/video/files/cin.c` (primeras 30 líneas) - ejemplo del patrón de includes en `backends/`
+5. `objs_common.mk` (260 líneas) - para entender `COMMON_OBJS_`, `CORE_OBJS_LIST`, `WRAP_INC`
+6. `Makefile` (líneas 22-50) - para entender `MODE_CFLAGS` y la regla `-include` (línea 37)
 
 No necesitas entender todo el proyecto, solo estos archivos como contexto mínimo.
 
@@ -129,7 +129,7 @@ int display_mode = (int)cl_stats_metrics->value;
 | Inicialización | `src/common/frame.c:318` | `Metrics_Init()` |
 | Frame lifecycle | `src/common/frame.c:436, 737, 744` | `Metrics_StartFrame/EndFrame` |
 | Overlay display | `src/client/cl_metrics.c` | Lee vía `Metrics_GetCount/GetDisplay` |
-| `Metrics_Enabled` callers | `src/backends/filesystem/fs_main.c` (8 sitios) | Bug #2.3 — se resuelve con macro |
+| `Metrics_Enabled` callers | `src/backends/filesystem/fs_main.c` (8 sitios) | Bug #2.3 - se resuelve con macro |
 | Build flag | `MODE=debug`/`MODE=release` (Makefile:42-47) | Existente, no se usa para metrics |
 | `ENABLE_METRICS` | Hardcoded `1` en `metrics.h:17` | **A eliminar el hardcode** |
 
@@ -178,7 +178,7 @@ Esto evita la proliferación de macros `Metrics_GetCount()` / `Metrics_GetDispla
 
 Estos cambios son **independientes del refactor** y pueden ir en pasos separados. Pero conviene hacerlos antes para que el refactor no acumule bugs sobre bugs.
 
-### 4.3 `src/common/header/metrics.h` — minimal, dos capas
+### 4.3 `src/common/header/metrics.h` - minimal, dos capas
 
 ```c
 /*
@@ -261,16 +261,16 @@ extern cvar_t *cl_metrics_threshold;
 - Línea 58: `qboolean Metrics_Enabled(void);` **eliminado** y reemplazado por la macro al final
 - **Eliminado** `void Metrics_Reset(void);` (línea 24 del original): era declaración muerta pre-existente. No hay definición en `metrics.c` (solo `Metrics_Reset_f`, que es el callback de `Cmd_AddCommand`). Si alguien lo llama en debug, link error. El refactor no lo perpetúa.
 
-### 4.4 `src/backends/metrics/metrics.c` — implementación (movida, sin `#ifdef` redundantes)
+### 4.4 `src/backends/metrics/metrics.c` - implementación (movida, sin `#ifdef` redundantes)
 
 **Patrón de includes para los nuevos archivos en `backends/metrics/`:**
 
 Los archivos en `src/backends/metrics/` (este `.c`, `cvars_stub.c`, `metrics_dispatcher.c`) **NO** incluyen `header/common.h` ni `header/metrics.h` explícitamente. Las rutas `header/X` se rompen al estar en `backends/metrics/` (resolverían a `src/backends/metrics/header/X` que no existe).
 
 En su lugar, se confía en:
-1. El **forced include** en `Makefile:37` (`-include src/common/header/common.h`) — aplica a todos los `.c` excepto `backends/ram/` (regla override en Makefile:268, que NO afecta a `backends/metrics/`).
+1. El **forced include** en `Makefile:37` (`-include src/common/header/common.h`) - aplica a todos los `.c` excepto `backends/ram/` (regla override en Makefile:268, que NO afecta a `backends/metrics/`).
 2. `common.h:36` ya tiene `#include "metrics.h"`, así que `metrics.h` llega transitivamente.
-3. Si el archivo necesita específicamente algo de `metrics_common.h` (la API runtime de bridges), incluye `metrics_common.h` por nombre — `WRAP_INC` ya tiene `-I$(MAKRONCAST_SRC)/common/header` (línea 9) y `-I$(MAKRONCAST_SRC)/backends/metrics` (que añadiremos en §4.8).
+3. Si el archivo necesita específicamente algo de `metrics_common.h` (la API runtime de bridges), incluye `metrics_common.h` por nombre - `WRAP_INC` ya tiene `-I$(MAKRONCAST_SRC)/common/header` (línea 9) y `-I$(MAKRONCAST_SRC)/backends/metrics` (que añadiremos en §4.8).
 
 Este patrón está confirmado por inspección del código existente: `src/backends/video/files/cin.c:22` hace `#include "metrics.h"` sin incluir `header/common.h` explícitamente, y funciona.
 
@@ -444,7 +444,7 @@ void Metrics_SetGauge(const char *name, double value) {
     metrics[id].count = 1;
 }
 
-/* Funciones de instrumentación (sin #ifdef — el .o es debug-only) */
+/* Funciones de instrumentación (sin #ifdef - el .o es debug-only) */
 void _Metrics_Begin(const char *name) {
     int id = FindMetric(name, false, true, false);
     if (id == -1) return;
@@ -489,11 +489,11 @@ void Metrics_AccumulateCount(const char *name, uint64_t count) {
 }
 ```
 
-### 4.4.2 Bug fixes — reemplazos exactos
+### 4.4.2 Bug fixes - reemplazos exactos
 
 Para los 4 bug fixes de §2, aquí está el código exacto a aplicar:
 
-**Bug #2.1 — `src/client/cl_main.c:83-84`** (eliminar):
+**Bug #2.1 - `src/client/cl_main.c:83-84`** (eliminar):
 
 ```c
 // ANTES:
@@ -504,7 +504,7 @@ cl_stats_mem = Cvar_Get("cl_stats_mem", "0", 0);
 // (el registro ahora vive solo en src/backends/metrics/cvars_stub.c)
 ```
 
-**Bug #2.2 — `src/client/header/client.h:336`** (eliminar la línea duplicada):
+**Bug #2.2 - `src/client/header/client.h:336`** (eliminar la línea duplicada):
 
 ```c
 // ANTES:
@@ -516,7 +516,7 @@ extern cvar_t *cl_stats_metrics;
 // DESPUÉS: (eliminar línea 336, dejar solo la 334)
 ```
 
-**Bug #2.3 — `src/common/header/metrics.h:58`** (eliminar declaración, añadir macro):
+**Bug #2.3 - `src/common/header/metrics.h:58`** (eliminar declaración, añadir macro):
 
 ```c
 // ANTES (línea 58):
@@ -533,7 +533,7 @@ Y al final del header (después del `extern cvar_t *cl_stats_*`), añadir:
 #define Metrics_Enabled() (cl_stats_metrics && cl_stats_metrics->value != 0)
 ```
 
-**Bug #2.4 — `src/client/cl_metrics.c:60`** (reescribir predicado):
+**Bug #2.4 - `src/client/cl_metrics.c:60`** (reescribir predicado):
 
 ```c
 // ANTES (línea 60):
@@ -554,7 +554,7 @@ void SCR_DrawMetricsOverlay(void) {
 }
 ```
 
-### 4.5 `src/backends/metrics/metrics_common.h` — API runtime para bridges (NUEVO)
+### 4.5 `src/backends/metrics/metrics_common.h` - API runtime para bridges (NUEVO)
 
 ```c
 /*
@@ -617,9 +617,9 @@ void Metrics_CvarsInit(void);
 #endif /* METRICS_COMMON_H */
 ```
 
-`Metrics_GetCount` y `Metrics_GetDisplay` **NO** van aquí — están en `metrics.h` (declaración en debug + macro no-op en release). Eso evita duplicar la lógica de release-safe.
+`Metrics_GetCount` y `Metrics_GetDisplay` **NO** van aquí - están en `metrics.h` (declaración en debug + macro no-op en release). Eso evita duplicar la lógica de release-safe.
 
-### 4.6 `src/backends/metrics/cvars_stub.c` — siempre-enlazado, extensible (NUEVO)
+### 4.6 `src/backends/metrics/cvars_stub.c` - siempre-enlazado, extensible (NUEVO)
 
 ```c
 /*
@@ -682,7 +682,7 @@ void Metrics_CvarsInit(void) {
 
 **Convención:** añadir un bridge con cvars = añadir 1 `__attribute__((weak)) void Bridge_X_CvarsInit(void) { }` (stub débil) + 1 llamada. Plan 2 sobreescribe la versión fuerte en su `metrics_*.c`.
 
-### 4.7 `src/backends/metrics/metrics_dispatcher.c` — lista hardcodeada (NUEVO)
+### 4.7 `src/backends/metrics/metrics_dispatcher.c` - lista hardcodeada (NUEVO)
 
 ```c
 /*
@@ -693,7 +693,7 @@ void Metrics_CvarsInit(void) {
  * (vía Metrics_DispatchAll, invocado por Metrics_EndFrame).
  *
  * Compilación condicional: el .o solo se enlaza en MODE=debug.
- * Sin #ifdef ENABLE_METRICS dentro de las funciones — el archivo
+ * Sin #ifdef ENABLE_METRICS dentro de las funciones - el archivo
  * entero es debug-only.
  *
  * NOTA sobre includes: el forced include en Makefile:37 trae common.h
@@ -788,7 +788,7 @@ common/frame.c::Qcommon_Init
             └─> Metrics_CvarsInit()       [backends/metrics/cvars_stub.c]
                     ├─> Cvar_Get(...) ×3
                     ├─> Cmd_AddCommand("metrics_reset")
-                    ├─> Bridge_VRAM_CvarsInit()  [backends/video/metrics_vram.c — Plan 2]
+                    ├─> Bridge_VRAM_CvarsInit()  [backends/video/metrics_vram.c - Plan 2]
                     └─> ... futuros bridges
 
 common/frame.c::Qcommon_Frame
@@ -956,14 +956,14 @@ En release (`ENABLE_METRICS=0`), `Metrics_DispatchAll` se expande a `((void)0)`.
 
 ## 9. Orden de implementación recomendado
 
-**Fase 1 — Bug fixes (pasos separados, antes del refactor):**
+**Fase 1 - Bug fixes (pasos separados, antes del refactor):**
 
-1. **Paso 1**: corregir bug #2.4 — NULL-check en `cl_metrics.c:60`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
-2. **Paso 2**: corregir bugs #2.1 y #2.2 — eliminar duplicados de `cl_stats_metrics` y `cl_stats_mem` en `cl_main.c:83-84` y `client.h:336`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
-3. **Paso 3**: corregir bug #2.3 — reemplazar `Metrics_Enabled()` declaración por macro en `metrics.h:58`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
+1. **Paso 1**: corregir bug #2.4 - NULL-check en `cl_metrics.c:60`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
+2. **Paso 2**: corregir bugs #2.1 y #2.2 - eliminar duplicados de `cl_stats_metrics` y `cl_stats_mem` en `cl_main.c:83-84` y `client.h:336`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
+3. **Paso 3**: corregir bug #2.3 - reemplazar `Metrics_Enabled()` declaración por macro en `metrics.h:58`. Esperar la aprobación del usuario después de que las pruebas sean satisfactorias antes de continuar.
 4. **Verificar** que debug + release siguen arrancando, no se rompió nada.
 
-**Fase 2 — Refactor de metrics al bridge:**
+**Fase 2 - Refactor de metrics al bridge:**
 
 5. **Crear `src/backends/metrics/`** y mover `src/common/metrics.c` allí (sin cambios de contenido, luego se ajusta).
 6. **Crear `metrics_common.h`** con la API runtime (§4.5).
@@ -977,7 +977,7 @@ En release (`ENABLE_METRICS=0`), `Metrics_DispatchAll` se expande a `((void)0)`.
 14. **Build DC debug + release**, verificar.
 15. **Punto de control**: tras verificar §6 completo (debug + release + DC + smoke tests), esperar la aprobación del usuario antes de continuar. El mensaje de resumen del refactor es: "refactor(metrics): move to bridge with conditional compilation + dispatcher".
 
-**Fase 3 — Verificación final:**
+**Fase 3 - Verificación final:**
 
 16. **`grep` final** para asegurar que no quedan referencias al path antiguo:
     ```bash

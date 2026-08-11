@@ -1,7 +1,7 @@
-# Inventario Completo de Buffers — Makroncast
+# Inventario Completo de Buffers - Makroncast
 
 > Documento de referencia del estado actual del Buffer API de ramcast.
-> Fecha: 2026-08-07 — Actualizado al estado post-migración: todos los buffers de
+> Fecha: 2026-08-07 - Actualizado al estado post-migración: todos los buffers de
 > islands usan **`Mem_BufferCreate` con nombre**. Los arrays grandes que vivían en
 > stack fueron migrados a `Mem_BufferCreateDynamic`.
 
@@ -15,7 +15,7 @@
 | `Mem_BufferCreate` → `hunk_island` | **4** buffers con nombre (por mapa) |
 | `Mem_IslandAlloc` residual (sin nombre) | **8** (probes, paddings, cache FS, palette, hunk) |
 | `Mem_BufferCreateDynamic` (heap taggable) | **7** buffers |
-| **Managed Heap / Zona** (pool general) | **1 MB** (DC) / **4 MB** (PC) — ver §1.4 |
+| **Managed Heap / Zona** (pool general) | **1 MB** (DC) / **4 MB** (PC) - ver §1.4 |
 | `Mem_AllocTagged` / `Mem_CallocTagged` | **33** asignaciones |
 | `Z_*` wrappers → managed (`Z_Malloc`/`Z_TagMalloc`/…) | **~61** call sites |
 | `--wrap` de libc → `TAG_LIBS` | Todo `malloc/free/calloc/realloc` externo |
@@ -44,11 +44,11 @@ Tiers actuales reales (`ram_main.c:57-89`):
 | ≤ 32 MB | 2 MB | 4 MB | **resto** (~24 MB) |
 | > 32 MB (PC) | 4 MB | 4 MB | **resto** (~496 MB @512MB) |
 
-> ⚠️ Nota: la tabla fue corregida respecto a la anterior — heap default es **1 MB** (≤16MB) y **4 MB** (resto), no 4/6/12 MB. Ver `ram_main.c:61-78`.
+> ⚠️ Nota: la tabla fue corregida respecto a la anterior - heap default es **1 MB** (≤16MB) y **4 MB** (resto), no 4/6/12 MB. Ver `ram_main.c:61-78`.
 
 ---
 
-### 1.1 `globals_island` — 21 buffers con nombre (permanentes)
+### 1.1 `globals_island` - 21 buffers con nombre (permanentes)
 
 | # | Buffer (nombre real) | Archivo | Línea | Tamaño | Propósito |
 |---|----------------------|---------|-------|--------|-----------|
@@ -82,13 +82,13 @@ Tiers actuales reales (`ram_main.c:57-89`):
 |---------|-------|--------|----------|-----------|
 | `ram/ram_main.c` | 118 | `1` | `stat_probe` | Sonda de validación |
 | `os/main_pc.c` | 168 | `64` | `test_global` | Sonda de validación (PC) |
-| `os/main_dc.c` | 137 | `256` | — (descarte) | Padding índices legacy 1-based |
+| `os/main_dc.c` | 137 | `256` | - (descarte) | Padding índices legacy 1-based |
 | `os/main_dc.c` | 141 | `MEM_KB(256)` | `fs_cache` | Caché del sistema de archivos |
 | `backends/video/refresh/r_palette.c` | 31 | `bytes + 31` | `raw` | Paleta alineada a 32B |
 
 ---
 
-### 1.2 `hunk_island` — 4 buffers con nombre (por mapa) + misc
+### 1.2 `hunk_island` - 4 buffers con nombre (por mapa) + misc
 
 | # | Buffer (nombre real) | Archivo | Línea | Tamaño | Propósito |
 |---|----------------------|---------|-------|--------|-----------|
@@ -103,9 +103,9 @@ Tiers actuales reales (`ram_main.c:57-89`):
 |---------|-------|--------|----------|-----------|
 | `ram/ram_main.c` | 119 | `1` | `hunk_probe` | Sonda de validación |
 | `os/main_pc.c` | 167 | `64` | `test_hunk` | Sonda de validación (PC) |
-| `os/main_dc.c` | 138 | `256` | — (descarte) | Padding índices legacy |
-| `common/memory.c` | 45 | `0` (marcador) | — | `Hunk_Begin_f()` — snapshot bump pointer |
-| `common/memory.c` | 53 | `ALIGN_UP(size,32)` | `ptr` | `Hunk_Alloc_f()` — datos de mapa |
+| `os/main_dc.c` | 138 | `256` | - (descarte) | Padding índices legacy |
+| `common/memory.c` | 45 | `0` (marcador) | - | `Hunk_Begin_f()` - snapshot bump pointer |
+| `common/memory.c` | 53 | `ALIGN_UP(size,32)` | `ptr` | `Hunk_Alloc_f()` - datos de mapa |
 
 > `sw_surface_cache` se busca con `Mem_BufferFind` antes de crear, para no estranglar 512 KB en cada `vid_restart` (comentario en `sw_surf.c:340-356`).
 
@@ -115,7 +115,7 @@ Tiers actuales reales (`ram_main.c:57-89`):
 
 | # | Nombre | Archivo | Línea | Tamaño | Propósito |
 |---|--------|---------|-------|--------|-----------|
-| 1 | `sv_copyfile` | `server/sv_save.c` | 82 | 65,536 | `CopyFile()` — copia de archivos (ex-stack) |
+| 1 | `sv_copyfile` | `server/sv_save.c` | 82 | 65,536 | `CopyFile()` - copia de archivos (ex-stack) |
 | 2 | `sv_rec_hdr` | `server/sv_cmd.c` | 607 | 32,768 | Header de demo (ex-stack) |
 | 3 | `sv_demo_msg` | `server/sv_entities.c` | 575 | 32,768 | Snapshot de entidades demo (ex-stack) |
 | 4 | `adpcm_buf` | `sound/codecs/adpcm_music.c` | 108 | 4,096 | Canal izq ADPCM (ex-stack) |
@@ -123,7 +123,7 @@ Tiers actuales reales (`ram_main.c:57-89`):
 | 6 | `adpcm_dec` | `sound/codecs/adpcm_music.c` | 112 | `8192*sizeof(int16_t)` (16 KB) | Decoder ADPCM canal L |
 | 7 | `adpcm_dec_r` | `sound/codecs/adpcm_music.c` | 114 | `8192*sizeof(int16_t)` (16 KB) | Decoder ADPCM canal R |
 
-> ✅ Fase D (migración de stack críticos a heap) **completada** — los 4 arrays que vivían en stack (65KB CopyFile, 32KB×2 demo, 16KB ADPCM) ya son `Mem_BufferCreateDynamic`.
+> ✅ Fase D (migración de stack críticos a heap) **completada** - los 4 arrays que vivían en stack (65KB CopyFile, 32KB×2 demo, 16KB ADPCM) ya son `Mem_BufferCreateDynamic`.
 
 ---
 
@@ -156,7 +156,7 @@ explícitamente a `globals_island` ni a `hunk_island`**.
 
 | Categoría | Tag | Principales residentes |
 |---|---|---|
-| **Juego** | `TAG_GAME` (→`MK_TAG_GAME`) | `g_edicts` (768×edict_t DC), `game.clients` — el bloque más grande del heap |
+| **Juego** | `TAG_GAME` (→`MK_TAG_GAME`) | `g_edicts` (768×edict_t DC), `game.clients` - el bloque más grande del heap |
 | **Nivel** | `TAG_LEVEL` (→`MK_TAG_LEVEL`) | `ent->ai_data`/`move_data`, strings de spawn (se libera con `GAME_FreeTags`, g_main.c:102) |
 | **Servidor** | `TAG_CLIENT` | `svs.clients` (maxclients × client_t), `svs.client_entities` (sv_init.c:518-524) |
 | **Filesystem** | `TAG_FILESYSTEM` | search paths (`fsSearchPath_t`), `fsPack_t`/`fsPackFile_t` de PAK/PK3 |
@@ -176,7 +176,7 @@ explícitamente a `globals_island` ni a `hunk_island`**.
 | Permanente | `TAG_CVAR`, `TAG_FILESYSTEM` | toda la sesión |
 | Por frame | `TAG_RENDER_TEMP`, `TAG_TEMP` | alloc/free cada frame |
 
-> **Nota:** `metrics_ram.c:50-57` documenta la misma residencia de tags (la "zona") —
+> **Nota:** `metrics_ram.c:50-57` documenta la misma residencia de tags (la "zona") -
 > el inventario aquí es el espejo en forma de tabla de esa lista.
 
 ---
@@ -185,7 +185,7 @@ explícitamente a `globals_island` ni a `hunk_island`**.
 
 Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 
-### 2.1 `TAG_FRAMEBUFFER` — 11 asignaciones (permanentes, soft renderer)
+### 2.1 `TAG_FRAMEBUFFER` - 11 asignaciones (permanentes, soft renderer)
 
 | # | Archivo | Línea | Tamaño | Variable | Propósito |
 |---|---------|-------|--------|----------|-----------|
@@ -198,10 +198,10 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 | 7 | `soft/sw_main.c` | 2346 | `(height+AMP2*2)*sizeof(byte*)` (1KB) | `warp_rowptr` | Punteros de fila warp |
 | 8 | `soft/sw_main.c` | 2347 | `(width+AMP2*2)*sizeof(int)` (1.3KB) | `warp_column` | Índices de columna warp |
 | 9 | `soft/sw_main.c` | 2362 | `height*width*sizeof(pixel_t)` (77KB–307KB) | `r_warpbuffer` | Buffer de warp (agua) |
-| 10 | `soft/sw_main.c` | 2373 | `width*height*sizeof(zpixel_t)` (307KB–1.2MB) | `d_pzbuffer` | **Z-buffer** — el más grande |
+| 10 | `soft/sw_main.c` | 2373 | `width*height*sizeof(zpixel_t)` (307KB–1.2MB) | `d_pzbuffer` | **Z-buffer** - el más grande |
 | 11 | `soft/sw_main.c` | 2375 | `sizeof(espan_t)*(height+1)` (3.9KB) | `vid_polygon_spans` | Spans de polígonos |
 
-### 2.2 `TAG_RENDER_TEMP` — 8 asignaciones (por frame, temporal)
+### 2.2 `TAG_RENDER_TEMP` - 8 asignaciones (por frame, temporal)
 
 | # | Archivo | Línea | Tamaño | Variable | Propósito |
 |---|---------|-------|--------|----------|-----------|
@@ -214,7 +214,7 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 | 18 | `gl/gl_main.c` | 531 | `3*r_newrefdef.num_particles*sizeof(GLfloat)` | `vtx` | Vértices de partículas (punto) |
 | 19 | `gl/gl_main.c` | 532 | `4*r_newrefdef.num_particles*sizeof(GLubyte)` | `clr` | Colores de partículas (punto) |
 
-### 2.3 `TAG_RENDERER` — 6 asignaciones (permanentes)
+### 2.3 `TAG_RENDERER` - 6 asignaciones (permanentes)
 
 | # | Archivo | Línea | Tamaño | Variable | Propósito |
 |---|---------|-------|--------|----------|-----------|
@@ -225,7 +225,7 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 | 24 | `soft/sw_lut.c` | 137 | `32768` (32KB) | `d_32768to8table` | Tabla RGB555→8bit |
 | 25 | `soft/sw_main.c` | 466 | `colormap_size + MEM_KB(64)` (~82KB) | `vid_colormap` | Colormap + alphamap |
 
-### 2.4 Otros tags — 8 asignaciones
+### 2.4 Otros tags - 8 asignaciones
 
 | # | Archivo | Línea | Tag | Propósito |
 |---|---------|-------|-----|-----------|
@@ -316,7 +316,7 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 
 ## 5. Arrays en Stack >= 1024 bytes (⚠️ riesgo en Dreamcast)
 
-### 5.1 Críticos (>8KB) — ⚠️ YA MIGRADOS a `Mem_BufferCreateDynamic`
+### 5.1 Críticos (>8KB) - ⚠️ YA MIGRADOS a `Mem_BufferCreateDynamic`
 
 | Antes | Ahora | Estado |
 |-------|-------|--------|
@@ -413,7 +413,7 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 
 ### Hallazgos de la revisión
 
-1. **La migración principal ya ocurrió.** Todos los buffers de islands usan `Mem_BufferCreate` con nombre — no quedan `Mem_IslandAlloc` funcionales salvo probes/paddings/palette (8).
+1. **La migración principal ya ocurrió.** Todos los buffers de islands usan `Mem_BufferCreate` con nombre - no quedan `Mem_IslandAlloc` funcionales salvo probes/paddings/palette (8).
 2. **Los 4 arrays críticos de stack desaparecieron**: `CopyFile` (65 KB), `SV_RecordTestMessage` (32 KB), `SV_ServerRecord_f` (32 KB) y `adcm_S` se movieron a `Mem_BufferCreateDynamic`.
-3. **`model_registry` debe permanecer en `globals_island`**: sobrevive el `vid_restart` a propósito (ver `r_model.c:28-35` — re-inicializarlo provoca re-parse del BSP y fuga de la copia anterior).
-4. **Candidatos a evaluar (no urgentes):** `fatpvs`, `pvs_decompressed`, `mod_novis` y `cls_particles` son map-scoped y podrían vivir en `hunk_island` para liberarse al cambiar de mapa — pero el ahorro (~60 KB) y el costo de `Mem_BufferFind`/re-init no lo justifican actualmente (decisión documentada).
+3. **`model_registry` debe permanecer en `globals_island`**: sobrevive el `vid_restart` a propósito (ver `r_model.c:28-35` - re-inicializarlo provoca re-parse del BSP y fuga de la copia anterior).
+4. **Candidatos a evaluar (no urgentes):** `fatpvs`, `pvs_decompressed`, `mod_novis` y `cls_particles` son map-scoped y podrían vivir en `hunk_island` para liberarse al cambiar de mapa - pero el ahorro (~60 KB) y el costo de `Mem_BufferFind`/re-init no lo justifican actualmente (decisión documentada).
