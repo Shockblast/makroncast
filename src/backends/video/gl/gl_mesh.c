@@ -386,8 +386,6 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 	vec3_t mins, maxs;
 	dmdl_t *paliashdr;
 	vec3_t vectors[3];
-	vec3_t thismins, oldmins, thismaxs, oldmaxs;
-	daliasframe_t *pframe, *poldframe;
 	vec3_t angles;
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
@@ -412,50 +410,13 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 		e->oldframe = 0;
 	}
 
-	pframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames +
-			e->frame * paliashdr->framesize);
+	/* Use the exact bounds computed at load time (Mod_LoadAliasModel) instead
+	   of the frame scale*255 byte-range heuristic, which overestimates any
+	   axis that does not fill the full 0-255 range (e.g. the flat blob shadow
+	   quad produced a 255-unit tall bbox). */
+	VectorCopy(currentmodel->mins, mins);
+	VectorCopy(currentmodel->maxs, maxs);
 
-	poldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames +
-			e->oldframe * paliashdr->framesize);
-
-	/* compute axially aligned mins and maxs */
-	if (pframe == poldframe)
-	{
-		for (i = 0; i < 3; i++)
-		{
-			mins[i] = pframe->translate[i];
-			maxs[i] = mins[i] + pframe->scale[i] * 255;
-		}
-	}
-	else
-	{
-		for (i = 0; i < 3; i++)
-		{
-			thismins[i] = pframe->translate[i];
-			thismaxs[i] = thismins[i] + pframe->scale[i] * 255;
-
-			oldmins[i] = poldframe->translate[i];
-			oldmaxs[i] = oldmins[i] + poldframe->scale[i] * 255;
-
-			if (thismins[i] < oldmins[i])
-			{
-				mins[i] = thismins[i];
-			}
-			else
-			{
-				mins[i] = oldmins[i];
-			}
-
-			if (thismaxs[i] > oldmaxs[i])
-			{
-				maxs[i] = thismaxs[i];
-			}
-			else
-			{
-				maxs[i] = oldmaxs[i];
-			}
-		}
-	}
 
 	/* compute a full bounding box */
 	for (i = 0; i < 8; i++)

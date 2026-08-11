@@ -178,12 +178,38 @@ Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
 
 	*type = mod_alias;
 
-	mins[0] = -32;
-	mins[1] = -32;
-	mins[2] = -32;
-	maxs[0] = 32;
-	maxs[1] = 32;
-	maxs[2] = 32;
+	/* Compute exact axis-aligned bounds from the actual frame vertices.
+	   The frame scale*255 byte-range heuristic overestimates any axis that
+	   does not fill the full 0-255 range (e.g. the flat blob shadow quad has
+	   scale[2]=1.0 but all z vertices are 0, yielding a 255-unit tall bbox).
+	   Use the real min/max over all frames and vertices instead. */
+
+	daliasframe_t *pf;
+	int f, vi, a;
+
+	for (a = 0; a < 3; a++)
+	{
+		mins[a] = 1e30f;
+		maxs[a] = -1e30f;
+	}
+
+	for (f = 0; f < pheader->num_frames; f++)
+	{
+		pf = (daliasframe_t *)((byte *)pheader + pheader->ofs_frames +
+			f * pheader->framesize);
+		for (vi = 0; vi < pheader->num_xyz; vi++)
+		{
+			for (a = 0; a < 3; a++)
+			{
+				float v = pf->translate[a] +
+					pf->verts[vi].v[a] * pf->scale[a];
+				if (v < mins[a])
+					mins[a] = v;
+				if (v > maxs[a])
+					maxs[a] = v;
+			}
+		}
+	}
 
 	return extradata;
 }
