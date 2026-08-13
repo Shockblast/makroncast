@@ -12,6 +12,8 @@ static int mod_max = 0;
 static byte *mod_novis;
 static mem_buffer_t mod_novis_buf = NULL;
 
+extern void R_LoadMapFlares(const char *mapname);
+
 /* Internal loaders implemented in renderers */
 extern void Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen);
 extern void Mod_BeginRegistrationImplementation(const char *model);
@@ -487,6 +489,8 @@ void R_BeginRegistration(const char *model)
 
 	r_worldmodel = Mod_ForName(fullname, NULL, true);
 	r_viewcluster = -1;
+
+	R_LoadMapFlares(model);
 
 	/* If the world was preserved across a vid_restart, the renderer must
 	   rebuild anything tied to GL context state that was torn down (lightmap

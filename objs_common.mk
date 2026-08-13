@@ -181,6 +181,7 @@ GL_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_buffer.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_cvar.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_draw.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_image.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_light.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_lightmap.o \
@@ -205,6 +206,7 @@ REFRESH_FILES_OBJS_ := \
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_palette.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_image.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_model.o \

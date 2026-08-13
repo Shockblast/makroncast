@@ -41,6 +41,9 @@ cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
 cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
 cvar_t *r_max_blob_shadows; /* max blob shadows drawn per frame (priority-selected) */
 cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
+cvar_t *r_flare;
+cvar_t *r_flare_intens;
+cvar_t *r_flare_dist;
 cvar_t *flushmap;
 
 void
@@ -67,17 +70,20 @@ R_RegisterShared(void)
 	r_vsync = Cvar_Get("r_vsync", "1", CVAR_ARCHIVE);
 	r_customwidth = Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
 	r_customheight = Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
-	//r_palettedtexture = Cvar_Get("r_palettedtextures", "1", CVAR_ARCHIVE);
+	r_palettedtexture = Cvar_Get("r_palettedtextures", "1", CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
 	r_lockpvs = Cvar_Get("r_lockpvs", "0", 0);
 	r_lightmap_downsample = Cvar_Get("r_lightmap_downsample", "0", CVAR_ARCHIVE);
 	r_lightmap_format = Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
-	r_shadows = Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
+	r_shadows = Cvar_Get("r_shadows", "2", CVAR_ARCHIVE);
 	r_shadowalpha = Cvar_Get("r_shadowalpha", "0.75", CVAR_ARCHIVE);
 	r_max_blob_shadows = Cvar_Get("r_max_blob_shadows", "32", CVAR_ARCHIVE);
-	r_laser_2d = Cvar_Get("r_laser_2d", "0", CVAR_ARCHIVE);
+	r_laser_2d = Cvar_Get("r_laser_2d", "1", CVAR_ARCHIVE);
+	r_flare = Cvar_Get("r_flare", "1", CVAR_ARCHIVE);
+	r_flare_intens = Cvar_Get("r_flare_intens", "1", CVAR_ARCHIVE);
+	r_flare_dist = Cvar_Get("r_flare_dist", "1024", CVAR_ARCHIVE);
 	flushmap = Cvar_Get("flushmap", "0", 0);
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);

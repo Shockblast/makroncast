@@ -254,6 +254,21 @@ R_BuildLightMap (drawsurf_t* drawsurf)
 		return;
 	}
 
+	/* Guard against truncated/mismatched light data (e.g. a bsplite whose
+	   external .light is stale or missing): never read past the buffer.
+	   Falls back to fullbright (blocklights already zeroed). */
+	{
+		int nm = 0;
+		while (nm < MAXLIGHTMAPS && surf->styles[nm] != 255)
+			nm++;
+		if (surf->samples &&
+			(byte *)surf->samples + (size_t)pix_count * 3 * nm >
+				(byte *)r_worldmodel->lightdata + r_worldmodel->lightdata_filelen)
+		{
+			return;
+		}
+	}
+
 	// add all the lightmaps
 	lightmap = surf->samples;
 	if (lightmap)

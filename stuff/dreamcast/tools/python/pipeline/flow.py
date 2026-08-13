@@ -69,6 +69,17 @@ class AssetPipeline:
         cmd_cook_bsp(args)
 
     @staticmethod
+    def cook_flares(args: list[str]):
+        from cook_flares import process_bsp_flares
+        from model.paths import get_resolver
+        import os
+        maps_dir = get_resolver().staging_maps()
+        if maps_dir.is_dir():
+            for entry in sorted(os.listdir(str(maps_dir))):
+                if entry.lower().endswith('.bsp'):
+                    process_bsp_flares(str(maps_dir / entry), str(maps_dir))
+
+    @staticmethod
     def cook_bsplite(args: list[str], remove: bool = False):
         from cook.bsp import cmd_bsplite
         cmd_bsplite(args, remove=remove)

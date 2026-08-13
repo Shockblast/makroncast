@@ -270,6 +270,20 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 
 	lightmap = surf->samples;
 
+	/* Guard against truncated/mismatched light data (e.g. a bsplite whose
+	   external .light is stale or missing): never read past the buffer. */
+	if (lightmap && r_worldmodel && r_worldmodel->lightdata &&
+		lightmap + (size_t)size * 3 * nummaps >
+			r_worldmodel->lightdata + r_worldmodel->lightdata_filelen)
+	{
+		for (i = 0; i < size * 3; i++)
+		{
+			s_blocklights[i] = 255;
+		}
+
+		goto store;
+	}
+
 	/* If lightmap data was downsampled, enable stride expansion.
 	   lm_scale matches the downsample factor (2 or 4). */
 	ds_active = (r_worldmodel && r_worldmodel->lightdata_downsampled);

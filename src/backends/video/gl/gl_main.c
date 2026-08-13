@@ -74,6 +74,7 @@ extern void R_SetDefaultState(void);
 extern void R_ResetGLBuffer(void);
 extern void R_InitGLBuffer(void);
 extern void R_FreeGLBuffer(void);
+extern void R_RenderFlares(void);
 
 void
 R_RotateForEntity(entity_t *e)
@@ -1128,6 +1129,13 @@ R_RenderView(refdef_t *fd)
 	R_MarkLeaves(); /* done here so we know if we're in water */
 
 	R_DrawWorld();
+
+	/* Flares right after the opaque world, before any entity pass: the weapon,
+	   elevators/doors and other entities drawn afterwards cover the glow by
+	   draw order (no depth test -> no clipped billboards), while the world
+	   underneath keeps the additive halo. Through-wall glow is faded by the
+	   PVS+LOS test in gl_flare.c. Depth writes stay off in gl_flare.c. */
+	R_RenderFlares();
 
 	R_DrawEntitiesOnList(false); // Opaque entities
 

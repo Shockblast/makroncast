@@ -13,6 +13,7 @@ cook_cmd.group("tex",         ["--png", "--pvr", "--dxt", "--dt"])
 cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
+cook_cmd.group("flare",       ["--flares"])
 cook_cmd.group("bsplite",     ["--bsplite"])
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
@@ -23,7 +24,7 @@ cook_cmd.flag("--name",       type="value",               desc="Filter by name")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--md2", "--ent", "--bsplite",
+    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--ent", "--bsplite",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
@@ -108,6 +109,8 @@ def _cmd_cook(args: list[str]):
 
     if "atlas" in groups:
         AssetPipeline.cook_atlas(f)
+    elif "flare" in groups:
+        AssetPipeline.cook_flares(rest)
     elif "bsp" in groups:
         AssetPipeline.cook_bsp(rest)
     elif "bsplite" in groups:
@@ -171,6 +174,7 @@ def _cmd_sync(args: list[str]):
         "pcx": f["--pcx"],
         "tga": f["--tga"],
         "bsp": f["--bsp"],
+        "flare": f["--flare"],
         "ent": f["--ent"],
         "bsplite": f["--bsplite"],
         "md2": f["--md2"],

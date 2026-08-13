@@ -158,7 +158,7 @@ def cmd_sync(flags: dict):
     staging_dir = str(config.cfg.ASSETS_DIR)
     is_remove = flags.get("remove", False)
 
-    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "blob"))
+    has_flags = any(flags.get(k) for k in ALL_FORMATS + ("cfg", "bench", "core", "atlas", "blob", "flare"))
     if not has_flags:
         print("Error: sync requires a format flag (e.g. --wal, --adpcm, --core)")
         sys.exit(1)
@@ -172,6 +172,9 @@ def cmd_sync(flags: dict):
         if config.cfg.QUAKE2_DIR.exists():
             lowercase_tree(str(config.cfg.QUAKE2_DIR))
             print("[SYNC] Lowercase applied.")
+
+    if not is_remove:
+        _audit_bsplite(config.cfg.QUAKE2_DIR)
 
     print("[SYNC] Done.")
 
@@ -256,6 +259,8 @@ def _cmd_sync_copy(flags: dict):
 
     if flags.get("ent"):
         _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS))
+    if flags.get("flare"):
+        _walk_and_copy(staging_dir, out_dir, {".flare"}, list(MIRROR_MAP_SUBDIRS))
     if flags.get("bsplite"):
         _walk_and_copy(staging_dir, out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS))
 
@@ -320,6 +325,32 @@ def _sync_atlas(out_dir: Path, staging_dir: str):
             print(f"  [ATLAS] No file found for '{name}' (tried {ATLAS_FORMAT_PRIORITY})")
 
     print(f"  [ATLAS] Synced {copied} atlas textures")
+
+
+def _audit_bsplite(out_dir: Path):
+    """Warn when the mirror has a .bsplite map whose external .light is missing.
+
+    The .bsp -> .bsplite fallback loads a bsplite with an empty LUMP_LIGHTING,
+    so without the sibling .light the map has no lightmap data and the engine
+    must fall back to fullbright. Surfacing this avoids silent lightloss /
+    startup crashes due to a desynced mirror.
+    """
+    maps_dir = out_dir / "baseq2/maps"
+    if not maps_dir.is_dir():
+        return
+
+    orphans = []
+    for f in maps_dir.iterdir():
+        if f.suffix.lower() != ".bsplite":
+            continue
+        light = maps_dir / (f.stem + ".light")
+        if not light.exists():
+            orphans.append(f.name)
+
+    if orphans:
+        print(f"  [BSPLITE] {len(orphans)} .bsplite map(s) WITHOUT a matching .light "
+              f"(will render fullbright): {', '.join(sorted(orphans))}")
+        print("           Run `./mkdc sync --bsplite` (and `./mkdc cook --bsplite`) to pair them.")
 
 
 def _sync_benchmarks(out_dir: Path):

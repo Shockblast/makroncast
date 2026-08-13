@@ -292,7 +292,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			out->styles[i] = in->styles[i];
 
 		i = LittleLong(in->lightofs);
-		out->samples = (i == -1) ? NULL : loadmodel->lightdata + i;
+		out->samples = (i == -1 || !loadmodel->lightdata) ?
+			NULL : loadmodel->lightdata + i;
 
 		if (out->texinfo->flags & SURF_WARP)
 		{
@@ -484,23 +485,28 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	if (!mod->lightdata)
 	{
 		char lightpath[MAX_QPATH], *dot;
-		byte *lbuf;
+		byte *lbuf = NULL;
 		int lsize;
 
 		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
 		dot = strrchr(lightpath, '.');
-		if (dot) {
+		if (dot)
+		{
 			CPU_Memcpy32(dot, ".light", 7);
-			lsize = FS_LoadFile(lightpath, (void **)&lbuf);
+
+			/* Load straight into the hunk island (TAG_MAP): no temporary
+			   zone buffer, and the data is auto-reclaimed on the next
+			   map clear. */
+			lsize = FS_LoadFileHunk(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
-				/* Copy to hunk immediately so lightdata is always
-				   in the tagged hunk pool, never in untagged Z_Malloc.
-				   The hunk is auto-cleared on map change. */
-				mod->lightdata = Hunk_Alloc(lsize);
-				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
+				mod->lightdata = lbuf;
 				mod->lightdata_filelen = lsize;
-				FS_FreeFile(lbuf);
+			}
+			else
+			{
+				Com_Printf("%s: %s has no lightmap data (%s not found); using fullbright\n",
+						__func__, mod->name, lightpath);
 			}
 		}
 	}

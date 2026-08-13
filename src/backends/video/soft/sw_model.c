@@ -248,14 +248,8 @@ Mod_LoadFaces (model_t *loadmodel, byte *mod_base, lump_t *l)
 
 		i = LittleLong(in->lightofs);
 
-		if (i == -1)
-		{
-			out->samples = NULL;
-		}
-		else
-		{
-			out->samples = loadmodel->lightdata + i;
-		}
+		out->samples = (i == -1 || !loadmodel->lightdata) ?
+			NULL : loadmodel->lightdata + i;
 
 		// set the drawing flags flag
 
@@ -466,20 +460,27 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	if (!mod->lightdata)
 	{
 		char lightpath[MAX_QPATH], *dot;
-		byte *lbuf;
+		byte *lbuf = NULL;
 		int lsize;
 
 		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
 		dot = strrchr(lightpath, '.');
 		if (dot) {
 			CPU_Memcpy32(dot, ".light", 7);
-			lsize = FS_LoadFile(lightpath, (void **)&lbuf);
+
+			/* Load straight into the hunk island (TAG_MAP): no temporary
+			   zone buffer, and the data is auto-reclaimed on the next
+			   map clear. */
+			lsize = FS_LoadFileHunk(lightpath, (void **)&lbuf);
 			if (lsize > 0 && lbuf)
 			{
-				mod->lightdata = Hunk_Alloc(lsize);
-				CPU_Memcpy32(mod->lightdata, lbuf, lsize);
+				mod->lightdata = lbuf;
 				mod->lightdata_filelen = lsize;
-				FS_FreeFile(lbuf);
+			}
+			else
+			{
+				Com_Printf("%s: %s has no lightmap data (%s not found); using fullbright\n",
+						__func__, mod->name, lightpath);
 			}
 		}
 	}
