@@ -1,3 +1,15 @@
+/*
+ * RAM backend - platform-independent implementation.
+ * Thin wrappers that delegate every call to the ramcast library.
+ * Shared verbatim by both PC and Dreamcast (only the ramcast
+ * library differs per platform); selected at link time.
+ *
+ * This file is compiled WITHOUT the common.h / hal_ram.h headers to
+ * avoid conflicts between hal_ram.h and ramcast.h (mem_island_t etc.).
+ *
+ * The __always_inline guard keeps ramcast's RAMCAST_INLINE usable even
+ * when the C library headers (glibc / newlib) don't pre-define it.
+ */
 #ifndef __always_inline
 #define __always_inline
 #endif
@@ -430,5 +442,3 @@ mem_region_t MEM_RegionNext(mem_region_t region)
 {
 	return (mem_region_t)Mem_RegionNext((ramcast_region_t)region);
 }
-
-

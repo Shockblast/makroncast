@@ -126,11 +126,11 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 
 ### Platform Object Selection
 
-| List | PC (`objs_pc.mk`) | Dreamcast (`objs_dreamcast.mk`) |
-|------|-------------------|--------------------------------|
-| `PLATFORM_OBJS_` | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ram_pc.o` | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ram_dc.o` |
+| List                    | PC (`objs_pc.mk`)                                                                        | Dreamcast (`objs_dreamcast.mk`)                                                           |
+| -------------------------| ------------------------------------------------------------------------------------------| -------------------------------------------------------------------------------------------|
+| `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o`   | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o`   |
 | `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_dc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_dc.o`, `gfx_pvr_dc.o`, `pvr.o` |
-| `SOUND_PLATFORM_OBJS_` | `al_pc.o`, `al_shared.o` | `al_dc.o`, `al_shared.o` |
+| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o`                                                                  |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
 - `GL_OBJS_` linked when `BUILD_TYPE=gl`, `SOFT_REFRESH_OBJS_` when `BUILD_TYPE=soft` - mutually exclusive.
@@ -308,17 +308,17 @@ Each `src/backends/<subsystem>/` follows this pattern:
 - **`*_pc.c`** - PC/Linux implementation of the bridge interface.
 - **`*_dc.c`** - Dreamcast/KOS implementation of the bridge interface.
 
-| Subsystem | Files | PC Implementation | Dreamcast Implementation |
-|---|---|---|---|---|
-| `cpu/` | `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h` | standard memcpy, x87 FPU | SH-4 Store Queues, FPSCR tuning |
-| `filesystem/` | `fs_main.c`, `fs_pc.c`, `fs_dc.c` | stdio wrappers | KOS native fs_* calls |
-| `input/` | `in_main.c`, `in_pc.c`, `in_dc.c`, `in_sdl_common.c` | SDL2 joystick + shared event loop | Maple bus polling + shared event loop |
-| `net/` | `net_pc.c`, `net_dc.c` (no bridge, direct API) | BSD sockets (IPv4+6) | Minimal KOS UDP |
-| `os/` | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c` | Entry + ramcast init + signal handling | KOS entry + tight memory islands + misc OS utils |
-| `ram/` | `ram_main.c`, `ram_pc.c`, `ram_dc.c`, `metrics_ram.c` | ramcast library wrappers | ramcast library wrappers |
-| `sound/` | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `music/music_main.c`, `music/music_null.c`, `codecs/stb_vorbis.c`, `codecs/stb_vorbis.h`, `codecs/adpcm_sfx.c`, `codecs/adpcm_music.c`, `files/ogg.c`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c) | OpenAL output via ALDC (AL/al_dc.c + AL/al_shared.c) |
-| `system/` | `sys_main.c`, `sys_pc.c`, `sys_dc.c` | XDG, dlopen, dir listing | KOS timing, serial debug |
-| `video/` | `vid_main.c`, `vid_sdl_common.c`, `vid_sdl_pc.c`, `vid_sdl_dc.c`, `gfx_gl_pc.c`, `gfx_pvr_dc.c`, `files/*` (see below) | GL + SDL | PVR + SDL |
+| Subsystem     | Files                                                                                                                                                                                                                                                                                           | PC Implementation                                 | Dreamcast Implementation                             |     |
+| ---------------| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| ---------------------------------------------------| ------------------------------------------------------| -----|
+| `cpu/`        | `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h`                                                                                                                                                                                                      | standard memcpy, x87 FPU                          | SH-4 Store Queues, FPSCR tuning                      |     |
+| `filesystem/` | `fs_main.c`, `fs_pc.c`, `fs_dc.c`                                                                                                                                                                                                                                                               | stdio wrappers                                    | KOS native fs_* calls                                |     |
+| `input/`      | `in_main.c`, `in_pc.c`, `in_dc.c`, `in_sdl_common.c`                                                                                                                                                                                                                                            | SDL2 joystick + shared event loop                 | Maple bus polling + shared event loop                |     |
+| `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | Minimal KOS UDP                                      |     |
+| `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
+| `ram/`        | `ram_main.c`, `ramcast.c`, `ramview.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
+| `sound/`      | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `music/music_main.c`, `music/music_null.c`, `codecs/stb_vorbis.c`, `codecs/stb_vorbis.h`, `codecs/adpcm_sfx.c`, `codecs/adpcm_music.c`, `files/ogg.c`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c)       | OpenAL output via ALDC (AL/al_dc.c + AL/al_shared.c) |     |
+| `system/`     | `sys_main.c`, `sys_pc.c`, `sys_dc.c`                                                                                                                                                                                                                                                            | XDG, dlopen, dir listing                          | KOS timing, serial debug                             |     |
+| `video/`      | `vid_main.c`, `vid_sdl_common.c`, `vid_sdl_pc.c`, `vid_sdl_dc.c`, `gfx_gl_pc.c`, `gfx_pvr_dc.c`, `files/*` (see below)                                                                                                                                                                          | GL + SDL                                          | PVR + SDL                                            |     |
 
 ### Graphics Backend
 
@@ -409,14 +409,13 @@ Makroncast **completely replaces** Yamagi's zone.c memory system with the **ramc
 
 ### Key files
 
-| File | Role |
-|---|---|
-| `src/common/header/memory.h` | Memory abstraction layer. Blocks `zone.h` via `#define CO_ZONE_H`. Provides `Z_Malloc`/`Z_TagMalloc`/`Z_Free` as inline wrappers around `MEM_*`. Defines memory tags (`TAG_MODEL`, `TAG_TEXTURE`, etc.). Overrides `malloc/free/calloc/realloc` via linker `--wrap`. |
-| `src/common/memory.c` | Native module: Hunk wrappers, `Mem_Analyze_f()`, `Hunk_Begin_f/Alloc_f/End_f()` |
-| `src/backends/hal_ram.h` | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats |
-| `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts. |
-| `src/backends/ram/ram_pc.c` | PC: thin wrappers - delegates to ramcast library |
-| `src/backends/ram/ram_dc.c` | Dreamcast: thin wrappers - delegates to ramcast library |
+| File                          | Role                                                                                                                                                                                                                                                                 |
+| -------------------------------| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `src/common/header/memory.h`  | Memory abstraction layer. Blocks `zone.h` via `#define CO_ZONE_H`. Provides `Z_Malloc`/`Z_TagMalloc`/`Z_Free` as inline wrappers around `MEM_*`. Defines memory tags (`TAG_MODEL`, `TAG_TEXTURE`, etc.). Overrides `malloc/free/calloc/realloc` via linker `--wrap`. |
+| `src/common/memory.c`         | Native module: Hunk wrappers, `Mem_Analyze_f()`, `Hunk_Begin_f/Alloc_f/End_f()`                                                                                                                                                                                      |
+| `src/backends/hal_ram.h`      | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats                                                                                                                                                                                             |
+| `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts.                                                                                |
+| `src/backends/ram/ramcast.c`  | `MEM_*` thin wrappers - delegate to ramcast library (identical on both platforms)                                                                                                                                                                                    |
 
 ### Memory Islands
 

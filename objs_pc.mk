@@ -10,7 +10,7 @@ PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/os/os_sig_pc.o \
 	$(MAKRONCAST_SRC)/backends/net/net_pc.o \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_pc.o \
-	$(MAKRONCAST_SRC)/backends/ram/ram_pc.o \
+	$(MAKRONCAST_SRC)/backends/ram/ramcast.o \
 	$(MAKRONCAST_SRC)/backends/ram/ramview.o
 
 CLIENT_PLATFORM_OBJS_ := \
