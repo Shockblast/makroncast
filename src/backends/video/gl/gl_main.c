@@ -284,6 +284,11 @@ void R_DrawEntitiesOnList(qboolean translucent)
 				continue; /* solid */
 			}
 
+			if (currententity->flags & RF_WEAPONMODEL)
+			{
+				continue; /* first-person weapon drawn last, after flares */
+			}
+
 			if (currententity->flags & RF_BEAM)
 			{
 				R_DrawBeam(currententity);
@@ -374,6 +379,75 @@ void R_DrawEntitiesOnList(qboolean translucent)
 	}
 
 	Metrics_End();
+}
+
+
+/*
+ * R_DrawViewModel
+ *
+ * Draws the first-person weapon (RF_WEAPONMODEL) after the flares so the gun
+ * always renders on top of any glow behind it, without relying on depth test
+ * (which would let the weapon's DEPTHHACK region chop up nearby billboards).
+ */
+void R_DrawViewModel(void)
+{
+	int i;
+
+	if (!r_drawentities->value)
+	{
+		return;
+	}
+
+	for (i = 0; i < r_newrefdef.num_entities; i++)
+	{
+		entity_t *currententity = &r_newrefdef.entities[i];
+
+		if (currententity->flags & RF_VIEWERMODEL)
+		{
+			continue;
+		}
+
+		if (currententity->flags & RF_TRANSLUCENT)
+		{
+			continue;
+		}
+
+		if (!(currententity->flags & RF_WEAPONMODEL))
+		{
+			continue;
+		}
+
+		if (currententity->flags & RF_BEAM)
+		{
+			R_DrawBeam(currententity);
+		}
+		else
+		{
+			const model_t *currentmodel = currententity->model;
+
+			if (!currentmodel)
+			{
+				R_DrawNullModel(currententity);
+				continue;
+			}
+
+			switch (currentmodel->type)
+			{
+				case mod_alias:
+					R_DrawAliasModel(currententity, currentmodel);
+					break;
+				case mod_brush:
+					R_DrawBrushModel(currententity, currentmodel);
+					break;
+				case mod_sprite:
+					R_DrawSpriteModel(currententity, currentmodel);
+					break;
+				default:
+					Com_Error(ERR_DROP, "Bad modeltype");
+					break;
+			}
+		}
+	}
 }
 
 
@@ -1130,14 +1204,19 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawWorld();
 
-	/* Flares right after the opaque world, before any entity pass: the weapon,
-	   elevators/doors and other entities drawn afterwards cover the glow by
-	   draw order (no depth test -> no clipped billboards), while the world
-	   underneath keeps the additive halo. Through-wall glow is faded by the
-	   PVS+LOS test in gl_flare.c. Depth writes stay off in gl_flare.c. */
+	R_DrawEntitiesOnList(false); // Opaque entities (weapon deferred)
+
+	/* Flares right after the opaque entity pass: doors/elevators/opaque
+	   entities are already on screen, and the additive glow sits on top so a
+	   flare in front of a door renders over it. Through-wall and through-entity
+	   glow is already faded by the PVS+LOS (SV_Trace) test in gl_flare.c, so no
+	   halos leak out of occluders. Depth test stays OFF and writes stay OFF so
+	   the billboard never clips against its own surface. */
 	R_RenderFlares();
 
-	R_DrawEntitiesOnList(false); // Opaque entities
+	/* First-person weapon drawn last so it covers flares behind it (draw order,
+	   no depth-test clipping of the glow). */
+	R_DrawViewModel();
 
 	R_RenderDlights();
 

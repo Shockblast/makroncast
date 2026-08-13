@@ -41,10 +41,12 @@ static void R_LoadFlareTextures(void)
  *   1. PVS: if the flare's leaf cluster is not reachable from the viewer's
  *      cluster the flare is considered hidden and fades out.
  *   2. LOS: traces a ray from the viewer to a point 1 unit in front of the
- *      emitting surface. If a solid brush is between the viewer and that
- *      point (e.g. the wall itself, when the viewer is on its back side) the
- *      flare is hidden. This removes the through-wall glow that coarse PVS
- *      cannot catch.
+ *      emitting surface using the server collision model (SV_Trace, world +
+ *      entity hulls, MASK_VISIBILITY). If anything is between the viewer and
+ *      that point - a wall when the viewer is on its back side, or any moving
+ *      brush (elevator/door) or entity - the flare is hidden. This removes the
+ *      through-wall glow that coarse PVS cannot catch and keeps moving
+ *      geometry from leaving a glowing halo around itself.
  * A distance cvar (r_flare_dist, 0 = unlimited) additionally fades out
  * distant flares. The LOS trace only runs for flares that already passed the
  * PVS gate (cheap first filter, keeps the per-frame trace count low).
@@ -63,16 +65,30 @@ static float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 			return 0;
 	}
 
-		/* LOS raycast - fl->origin is 2 units in front of the wall, so
-	   fl->origin - normal lands 1 unit in front of the surface. A
-	   viewer on the emitting side reaches it (fraction == 1); a viewer
-	   behind the wall is blocked by the wall itself. */
+		/* LOS raycast against the server collision model (world + entity
+	   hulls, like q2p's ri.IsVisible). fl->origin is 2 units in front of
+	   the wall, so fl->origin - normal lands 1 unit in front of the
+	   surface: a viewer on the emitting side reaches it (fraction == 1),
+	   a viewer behind the wall is blocked by the wall itself, and any
+	   moving brush (elevator/door) or entity between viewer and flare
+	   blocks it too. */
 	{
+		typedef struct edict_s edict_t;
+		extern trace_t SV_Trace(
+							const vec3_t start,
+							const vec3_t mins,
+							const vec3_t maxs,
+							const vec3_t end,
+							const edict_t *passedict,
+							int contentmask
+						);
+
 		vec3_t end;
 		trace_t tr;
 
 		VectorMA(fl->origin, -1.0f, fl->normal, end);
-		tr = CM_BoxTrace(r_origin, end, vec3_origin, vec3_origin, 0, MASK_SOLID);
+		tr = SV_Trace(r_origin, vec3_origin, vec3_origin, end, NULL,
+				MASK_VISIBILITY);
 
 		if (tr.fraction < 1.0f)
 			return 0;
@@ -91,14 +107,13 @@ static float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
  * R_RenderFlares
  *
  * Renders the precomputed .flare light coronas as camera-facing textured
- * billboards (vright/vup). Drawn right after the opaque world and BEFORE any
- * entity pass (see R_RenderScene): the draw order gives free occlusion -
- * the first-person weapon, moving brush models (elevators/doors) and other
- * entities render afterwards and simply cover the glow, while the world
- * underneath keeps the additive halo. Depth test stays OFF so the billboard
- * never clips against its own nearly-coplanar light surface. Depth writes
- * stay off so the additive glow never interferes with later depth reads.
- * Static through-wall glow is removed by the PVS + LOS fade instead.
+ * billboards (vright/vup). Drawn right after the opaque entity pass (see
+ * R_RenderScene) and before the first-person weapon, so a flare in front of a
+ * door renders over it while the weapon covers any glow behind it (draw order,
+ * no depth test -> no clipped billboards). Static and moving occluders (walls,
+ * elevators/doors, entities) are first faded out entirely by the PVS + LOS
+ * (SV_Trace) test so no halo leaks out of them. Depth test stays OFF and depth
+ * writes stay off so the additive glow never interferes with later depth reads.
  *
  * State discipline matters: everything goes through the engine's tracked
  * wrappers (R_SelectTexture/R_Bind/R_TexEnv) and is restored afterwards so
