@@ -75,6 +75,7 @@ extern void R_ResetGLBuffer(void);
 extern void R_InitGLBuffer(void);
 extern void R_FreeGLBuffer(void);
 extern void R_RenderFlares(void);
+extern void R_RenderLensFlares(void);
 
 void
 R_RotateForEntity(entity_t *e)
@@ -1217,6 +1218,9 @@ R_RenderView(refdef_t *fd)
 	/* First-person weapon drawn last so it covers flares behind it (draw order,
 	   no depth-test clipping of the glow). */
 	R_DrawViewModel();
+
+	/* Lens-flare ghosts drawn after the weapon so they appear over the gun. */
+	R_RenderLensFlares();
 
 	R_RenderDlights();
 

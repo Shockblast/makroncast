@@ -44,6 +44,9 @@ cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
 cvar_t *r_flare;
 cvar_t *r_flare_intens;
 cvar_t *r_flare_dist;
+cvar_t *r_lens;
+cvar_t *r_lens_dist;
+cvar_t *r_lens_intens;
 cvar_t *flushmap;
 
 void
@@ -84,6 +87,9 @@ R_RegisterShared(void)
 	r_flare = Cvar_Get("r_flare", "1", CVAR_ARCHIVE);
 	r_flare_intens = Cvar_Get("r_flare_intens", "1", CVAR_ARCHIVE);
 	r_flare_dist = Cvar_Get("r_flare_dist", "1024", CVAR_ARCHIVE);
+	r_lens = Cvar_Get("r_lens", "1", CVAR_ARCHIVE);
+	r_lens_dist = Cvar_Get("r_lens_dist", "256", CVAR_ARCHIVE);
+	r_lens_intens = Cvar_Get("r_lens_intens", "1", CVAR_ARCHIVE);
 	flushmap = Cvar_Get("flushmap", "0", 0);
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);
