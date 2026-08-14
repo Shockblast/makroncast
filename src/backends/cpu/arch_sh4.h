@@ -52,7 +52,7 @@ void Sys_DebugPrintf(const char *fmt, ...);
 
 
 /**
- * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues hacia la memoria física.
+ * Sys_SQFlush: Triggers the flush of the Store Queues to physical memory.
  */
 static inline void Sys_SQFlush(const void *addr) {
 	sq_flush((void *)addr);

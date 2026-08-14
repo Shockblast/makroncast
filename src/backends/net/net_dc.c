@@ -1,6 +1,6 @@
 /*
- * Adaptación para KallistiOS (Dreamcast) usando solo kos/net.h
- * Soporte solo para IPv4 y loopback
+ * Adaptation for KallistiOS (Dreamcast) using only kos/net.h
+ * IPv4 and loopback support only
  */
 #include <kos/net.h>
 #include "../../common/header/common.h"
@@ -38,11 +38,11 @@ char *multicast_interface = NULL;
 char * NET_ErrorString(void);
 int NET_Socket(char *net_interface, int port, netsrc_t type);
 
-// Solo soporte IPv4 y loopback.
-// Usamos el struct sockaddr_in nativo de KOS (netinet/in.h) cuyo layout es
-// {sin_family@0, sin_port@2, sin_addr@4, sin_zero[8]@8}.  No introducir un
-// sin_len propio: KOS no respetara el primer byte como "length" y lo leera
-// como familia, rompiendo bind()/sendto()/recvfrom().
+// IPv4 and loopback support only.
+// We use KOS's native struct sockaddr_in (netinet/in.h), whose layout is
+// {sin_family@0, sin_port@2, sin_addr@4, sin_zero[8]@8}. Do not introduce a
+// sin_len of our own: KOS would not respect the first byte as "length" and
+// would read it as the family, breaking bind()/sendto()/recvfrom().
 
 void NetadrToSockadr(netadr_t *a, struct sockaddr_in *s) {
 	Mem_Zero(s, sizeof(*s));

@@ -106,7 +106,7 @@ static float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 /*
  * R_RenderFlares
  *
- * Renders the precomputed .flare light coronas as camera-facing textured
+ * Renders the precomputed .flare light flares as camera-facing textured
  * billboards (vright/vup). Drawn right after the opaque entity pass (see
  * R_RenderScene) and before the first-person weapon, so a flare in front of a
  * door renders over it while the weapon covers any glow behind it (draw order,

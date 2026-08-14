@@ -9,22 +9,22 @@
 #define MK_FLARE_VERSION 1
 #define MAX_FLARES       1024
 
-// Header binario de 16 bytes
+// 16-byte binary header
 typedef struct {
     char     magic[4];       // "MCFL"
     uint32_t version;        // 1
-    uint32_t num_flares;     // Número total de coronas
-    uint32_t reserved;       // Reservado (0)
+    uint32_t num_flares;     // Total number of flares
+    uint32_t reserved;       // Reserved (0)
 } mk_flare_header_t;
 
-// Entrada de corona binaria de 32 bytes (alineada)
+// 32-byte binary flare entry (aligned)
 typedef struct {
-    float    origin[3];      // Posición 3D
-    uint8_t  color[3];       // Color RGB (0-255)
-    uint8_t  size;           // Tamaño del billboard (10-35)
-    float    normal[3];      // Vector normal
-    uint16_t cluster;        // Cluster PVS del leaf
-    uint16_t flags;          // Flags (reservado)
+    float    origin[3];      // 3D position
+    uint8_t  color[3];       // RGB color (0-255)
+    uint8_t  size;           // Billboard size (10-35)
+    float    normal[3];      // Normal vector
+    uint16_t cluster;        // PVS cluster of the leaf
+    uint16_t flags;          // Flags (reserved)
 } mk_flare_entry_t;
 
 extern mk_flare_entry_t *r_flares;

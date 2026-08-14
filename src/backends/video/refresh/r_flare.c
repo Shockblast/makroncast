@@ -7,7 +7,7 @@ int               r_numflares = 0;
 
 void R_InitFlares(void) {
 	if (!r_flares) {
-		// Reservar buffer estático de 1024 entradas en GlobalPersist etiquetado con TAG_RENDERER
+		// Allocate a static buffer of 1024 entries in GlobalPersist tagged with TAG_RENDERER
 		r_flares = (mk_flare_entry_t *)Z_TagMalloc(MAX_FLARES * sizeof(mk_flare_entry_t), TAG_RENDERER);
 	}
 	R_ClearFlares();
@@ -42,7 +42,7 @@ void R_LoadMapFlares(const char *mapname) {
 	mk_flare_header_t *hdr = (mk_flare_header_t *)buffer;
 
 	if (memcmp(hdr->magic, MK_FLARE_MAGIC, 4) != 0 || hdr->version != MK_FLARE_VERSION) {
-		Com_Printf("[FLARE] Archivo corrupto o versión incompatible: %s\n", name);
+		Com_Printf("[FLARE] Corrupt file or incompatible version: %s\n", name);
 		FS_FreeFile(buffer);
 		return;
 	}
@@ -56,9 +56,9 @@ void R_LoadMapFlares(const char *mapname) {
 		mk_flare_entry_t *entries = (mk_flare_entry_t *)(buffer + sizeof(mk_flare_header_t));
 		memcpy(r_flares, entries, count * sizeof(mk_flare_entry_t));
 		r_numflares = count;
-		Com_Printf("[FLARE] Cargadas %d coronas de luz desde %s\n", r_numflares, name);
+		Com_Printf("[FLARE] Loaded %d light flares from %s\n", r_numflares, name);
 	} else {
-		Com_Printf("[FLARE] Tamaño de archivo inconsistente: %s\n", name);
+		Com_Printf("[FLARE] Inconsistent file size: %s\n", name);
 	}
 
 	FS_FreeFile(buffer);

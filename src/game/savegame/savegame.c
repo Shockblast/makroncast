@@ -1322,7 +1322,7 @@ WriteEdict(FILE *f, const edict_t *ent)
 
 	WriteStruct(f, ent, &temp, &sd_ent);
 
-	/* serializar monsterinfo si algun function pointer != NULL */
+	/* serialize monsterinfo if any function pointer != NULL */
 	has_ai = (ent->ai_data != NULL) ? 1 : 0;
 	sg_fwrite(&has_ai, 1, f);
 
@@ -1333,7 +1333,7 @@ WriteEdict(FILE *f, const edict_t *ent)
 			&fplist_mi, offsetof (monsterinfo_t, currentmove));
 	}
 
-	/* serializar moveinfo si endfunc != NULL */
+	/* serialize moveinfo if endfunc != NULL */
 	has_move = (ent->move_data != NULL) ? 1 : 0;
 	sg_fwrite(&has_move, 1, f);
 

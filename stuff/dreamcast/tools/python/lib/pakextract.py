@@ -174,7 +174,7 @@ def extract_files(f, entries, lowercase=False):
 
 def usage():
     print("Usage:")
-    print("  pakextract.py [-l] [-lc] [-dk] [-o outdir] archivo1.pak [archivo2.pak ...]")
+    print("  pakextract.py [-l] [-lc] [-dk] [-o outdir] file1.pak [file2.pak ...]")
     print("  -lc: Lowercase extracted filenames")
 
 

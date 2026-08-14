@@ -27,7 +27,7 @@
 void Sys_DebugPrintf(const char *format, ...) PRINTF_ATTR(1, 2);
 
 /**
- * Sys_SQFlush: Dispara el volcado (flush) de las Store Queues (No-op en PC).
+ * Sys_SQFlush: Triggers the flush of the Store Queues (No-op on PC).
  */
 static inline void Sys_SQFlush(const void *addr) {
 	/* No-op en PC */

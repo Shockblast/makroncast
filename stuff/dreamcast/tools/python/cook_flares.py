@@ -13,14 +13,14 @@ LUMP_PLANES = 1
 LUMP_NODES = 4
 LUMP_LEAFS = 8
 
-# Paleta global cargada perezosamente
+# Global palette, lazily loaded
 GLOBAL_PALETTE = None
 
-# ── Formato .flare ──
+# ── .flare format ──
 MK_FLARE_MAGIC = b"MCFL"
 MK_FLARE_VERSION = 1
 
-# Flags de superficie BSP
+# BSP surface flags
 SURF_LIGHT = 0x1
 SURF_SLICK = 0x2
 SURF_SKY = 0x4
@@ -35,7 +35,7 @@ EXCLUDE_FLAGS = SURF_SKY | SURF_WARP | SURF_TRANS33 | SURF_TRANS66 | SURF_FLOWIN
 
 def calculate_face_centroid_and_normal(data, lumps, face):
     """
-    Calcula el centroide 3D y la normal promediada de los vértices de una superficie del BSP.
+    Computes the 3D centroid and averaged normal of the vertices of a BSP surface.
     """
     # dface_t: planenum (H), side (h), firstedge (i), numedges (h), texinfo (h),
     # styles[4] (4B), lightofs (i)  -> 20 bytes.
@@ -59,16 +59,16 @@ def calculate_face_centroid_and_normal(data, lumps, face):
     if not verts:
         return (0.0, 0.0, 0.0), (0.0, 0.0, 1.0)
 
-    # Centroide
+    # Centroid
     cx = sum(v[0] for v in verts) / len(verts)
     cy = sum(v[1] for v in verts) / len(verts)
     cz = sum(v[2] for v in verts) / len(verts)
 
-    # Normal del plano de la cara desde LUMP_PLANES (dplane_t: vec3 + dist + type = 20B)
+    # Face plane normal from LUMP_PLANES (dplane_t: vec3 + dist + type = 20B)
     plane_off = lumps[LUMP_PLANES]['fileofs'] + planenum * 20
     nx, ny, nz, dist = struct.unpack('<ffff', data[plane_off : plane_off + 16])
 
-    # Si la cara usa la cara trasera del plano, invertir la normal
+    # If the face uses the back side of the plane, flip the normal
     if side != 0:
         nx, ny, nz = -nx, -ny, -nz
 
@@ -77,7 +77,7 @@ def calculate_face_centroid_and_normal(data, lumps, face):
 
 def find_point_cluster(data, lumps, point):
     """
-    Recorre el árbol de nodos BSP para encontrar el cluster PVS del punto dado.
+    Walks the BSP node tree to find the PVS cluster of the given point.
     """
     nodes_lump = lumps[LUMP_NODES]
     planes_lump = lumps[LUMP_PLANES]
@@ -98,13 +98,13 @@ def find_point_cluster(data, lumps, point):
             break
         planenum, firstchild, secondchild = struct.unpack('<iii', data[off : off + 12])
         
-        # Leer plano
+        # Read plane
         poff = planes_lump['fileofs'] + planenum * 20
         if poff + 16 > len(data) or len(data[poff : poff + 16]) < 16:
             break
         nx, ny, nz, dist = struct.unpack('<ffff', data[poff : poff + 16])
 
-        # Distancia al plano
+        # Distance to the plane
         d = px * nx + py * ny + pz * nz - dist
         if d >= 0:
             node_idx = firstchild
@@ -112,7 +112,7 @@ def find_point_cluster(data, lumps, point):
             node_idx = secondchild
 
     if node_idx < 0:
-        # Es una hoja (leaf): el cluster está a 4 bytes del inicio (después de contents int)
+        # It's a leaf: the cluster is 4 bytes from the start (after the contents int)
         leaf_idx = -node_idx - 1
         loff = leafs_lump['fileofs'] + leaf_idx * SIZE_LEAF
         if loff + 6 <= len(data):
@@ -123,7 +123,7 @@ def find_point_cluster(data, lumps, point):
 
 def get_texinfo_detail(data, lumps, texinfo_idx):
     """
-    Retorna (texture_name, flags, value) del texinfo.
+    Returns (texture_name, flags, value) from the texinfo.
     """
     off = lumps[LUMP_TEXINFO]['fileofs'] + texinfo_idx * SIZE_TEXINFO
     flags, value = struct.unpack('<ii', data[off + 32 : off + 40])
@@ -134,9 +134,9 @@ def get_texinfo_detail(data, lumps, texinfo_idx):
 
 def compute_lightmap_size(data, lumps, face):
     """
-    Calcula el tamaño del lightmap de una cara (smax, tmax) proyectando los
-    vértices sobre los vecs del texinfo, igual que Mod_CalcSurfaceExtents del
-    engine. El lightmap del style 0 ocupa exactamente smax*tmax samples.
+    Computes the lightmap size of a face (smax, tmax) by projecting the
+    vertices onto the texinfo vecs, same as Mod_CalcSurfaceExtents in the
+    engine. The style 0 lightmap occupies exactly smax*tmax samples.
     """
     planenum, side, firstedge, numedges, texinfo_idx, *_, lightofs = face
     ti_off = lumps[LUMP_TEXINFO]['fileofs'] + texinfo_idx * SIZE_TEXINFO
@@ -181,12 +181,12 @@ def compute_lightmap_size(data, lumps, face):
 
 def sample_lightmap_color(lighting_raw, lightofs, num_samples):
     """
-    Devuelve el color RGB promedio de los samples de luz (LUMP_LIGHTING) de una
-    cara. El lightmap es la iluminación realmente emitida por la superficie,
-    así que es la mejor fuente para el color de la corona. Lee exactamente
-    num_samples (smax*tmax del style 0) para no invadir el lightmap de la cara
-    siguiente. Retorna None si la cara no tiene lightmap (lightofs == -1) o el
-    promedio es demasiado oscuro.
+    Returns the average RGB color of the light samples (LUMP_LIGHTING) of a
+    face. The lightmap is the illumination actually emitted by the surface,
+    so it is the best source for the flare color. Reads exactly
+    num_samples (smax*tmax of style 0) to avoid invading the next face's
+    lightmap. Returns None if the face has no lightmap (lightofs == -1) or the
+    average is too dark.
     """
     if lightofs < 0 or lightofs >= len(lighting_raw):
         return None
@@ -215,9 +215,9 @@ def sample_lightmap_color(lighting_raw, lightofs, num_samples):
 
 def dedupe_flares(flares, threshold=16.0):
     """
-    Fusiona flares co-ubicados (misma luz emitida por varias caras del brush).
-    Conserva el más brillante (mayor 'value') de cada grupo; el resto se
-    descarta para evitar dobles coronas que saturan el brillo aditivo.
+    Merges co-located flares (the same light emitted by several faces of the
+    brush). Keeps the brightest (largest 'value') of each group; the rest are
+    discarded to avoid double flares saturating the additive brightness.
     """
     kept = []
     for fl in sorted(flares, key=lambda f: -f['value']):
@@ -235,8 +235,8 @@ def dedupe_flares(flares, threshold=16.0):
 
 def sample_texture_average_color(tex_name, staging_dir):
     """
-    Intenta buscar la textura (.wal/.pcx/.png) en staging y obtener su color RGB promedio.
-    Retorna (r, g, b).
+    Tries to find the texture (.wal/.pcx/.png) in staging and get its average RGB color.
+    Returns (r, g, b).
     """
     global GLOBAL_PALETTE
     default_color = (255, 240, 200)
@@ -307,10 +307,10 @@ def sample_texture_average_color(tex_name, staging_dir):
 
 def process_bsp_flares(bsp_path, output_dir=None):
     """
-    Procesa un archivo BSP y genera el archivo .flare correspondiente.
+    Processes a BSP file and generates the corresponding .flare file.
     """
     if not os.path.exists(bsp_path):
-        print(f"Error: {bsp_path} no existe.")
+        print(f"Error: {bsp_path} does not exist.")
         return False
 
     lumps, faces_raw, lighting_raw, data = read_bsp(bsp_path)
@@ -328,41 +328,41 @@ def process_bsp_flares(bsp_path, output_dir=None):
 
         tex_name, flags, value = get_texinfo_detail(data, lumps, texinfo_idx)
 
-        # Criterio de filtrado: la cara debe ser emisora de luz por flag
-        # SURF_LIGHT del texinfo (la heurística por nombre de textura generaba
-        # falsos positivos en caras que no emiten luz).
+        # Filter criterion: the face must emit light via the SURF_LIGHT flag
+        # from the texinfo (the texture-name heuristic produced false
+        # positives on faces that do not emit light).
         is_light = (flags & SURF_LIGHT) and value > 0
 
         if not is_light or (flags & EXCLUDE_FLAGS):
             continue
 
-        # Calcular centroide y normal
+        # Compute centroid and normal
         (cx, cy, cz), (nx, ny, nz) = calculate_face_centroid_and_normal(data, lumps, face)
 
-        # Desplazar origen 2.0 unidades a lo largo de la normal para evitar z-fighting con la pared
+        # Offset the origin 2.0 units along the normal to avoid z-fighting with the wall
         ox = cx + nx * 2.0
         oy = cy + ny * 2.0
         oz = cz + nz * 2.0
 
-        # Obtener cluster PVS del origen desplazado
+        # Get the PVS cluster of the offset origin
         cluster = find_point_cluster(data, lumps, (ox, oy, oz))
 
-        # Color promedio de la textura (fallback) y del lightmap (preferido:
-        # es el color que la superficie realmente emite). Se leen exactamente
-        # smax*tmax samples para no invadir el lightmap de otra cara.
+        # Average color of the texture (fallback) and of the lightmap (preferred:
+        # it is the color the surface actually emits). Reads exactly
+        # smax*tmax samples to avoid invading another face's lightmap.
         staging_dir = os.path.dirname(bsp_path)
         color_r, color_g, color_b = sample_texture_average_color(tex_name, staging_dir)
         smax, tmax = compute_lightmap_size(data, lumps, face)
         lightmap_color = sample_lightmap_color(lighting_raw, lightofs, smax * tmax)
         if lightmap_color:
-            # Escalar para que el brillo no sature con el multiplicador del
-            # engine (r_flare_intens): la intensidad viene del dato de luz,
-            # no de la textura.
+            # Scale so the brightness does not saturate with the engine
+            # multiplier (r_flare_intens): the intensity comes from the light
+            # data, not the texture.
             color_r = min(255, int(lightmap_color[0] * 0.8))
             color_g = min(255, int(lightmap_color[1] * 0.8))
             color_b = min(255, int(lightmap_color[2] * 0.8))
 
-        # Tamaño del billboard (mapeado de 15 a 30)
+        # Billboard size (mapped from 15 to 30)
         size = 20
         if value > 500: size = 30
         elif value > 300: size = 25
@@ -377,10 +377,10 @@ def process_bsp_flares(bsp_path, output_dir=None):
             'flags': 0
         })
 
-    # Eliminar flares duplicados (una luz emitida por varias caras del brush)
+    # Remove duplicate flares (one light emitted by several faces of the brush)
     flares = dedupe_flares(flares)
 
-    # Escribir archivo binario .flare (Header 16B + N * 32B)
+    # Write binary .flare file (Header 16B + N * 32B)
     with open(flare_path, 'wb') as f:
         # Header: magic (4s), version (I), num_flares (I), reserved (I)
         header = struct.pack('<4sIII', MK_FLARE_MAGIC, MK_FLARE_VERSION, len(flares), 0)
@@ -402,14 +402,14 @@ def process_bsp_flares(bsp_path, output_dir=None):
                                 cl, flg)
             f.write(entry)
 
-    print(f"[FLARE] Generado {mapname}.flare: {len(flares)} coronas ({os.path.getsize(flare_path)} bytes)")
+    print(f"[FLARE] Generated {mapname}.flare: {len(flares)} flares ({os.path.getsize(flare_path)} bytes)")
     return True
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Generador de coronas de luz .flare')
-    parser.add_argument('--input', '-i', required=True, help='Archivo BSP de entrada')
-    parser.add_argument('--output-dir', '-o', default=None, help='Directorio de salida')
+    parser = argparse.ArgumentParser(description='.flare light flare generator')
+    parser.add_argument('--input', '-i', required=True, help='Input BSP file')
+    parser.add_argument('--output-dir', '-o', default=None, help='Output directory')
     args = parser.parse_args()
 
     process_bsp_flares(args.input, args.output_dir)
