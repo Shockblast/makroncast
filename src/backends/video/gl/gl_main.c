@@ -1471,6 +1471,29 @@ static void Arch_InitConfig(void)
 	                            GL_CheckExtension("GL_SHARED_TEXTURE_PALETTE_EXT");
 #endif
 
+	/* r_palettedtextures is a user override for the auto-detected hardware
+	 * paletted texture path:
+	 *   -1 (default): auto - use the extension detection above.
+	 *    0          : force off - always use the software 8->32-bit RGBA
+	 *                 expansion path (Path C in R_Upload8). Useful as a
+	 *                 fallback on Dreamcast if the hardware path misbehaves.
+	 *    1          : force on - only honored when the extension is actually
+	 *                 present; otherwise revert to software with a warning.
+	 *                 On PC the extension is never advertised, so forcing on
+	 *                 can never enable the no-op glColorTableEXT path. */
+	if (r_palettedtexture->value == 0)
+	{
+		gl_config.palettedtexture = false;
+	}
+	else if (r_palettedtexture->value > 0)
+	{
+		if (!gl_config.palettedtexture)
+		{
+			Com_Printf("r_palettedtextures=1 but no paletted texture "
+			           "extension detected; using software expansion\n");
+		}
+	}
+
 	/* Anisotropic filtering is core functionality on modern GL, but some
 	 * drivers don't advertise GL_EXT_texture_filter_anisotropic (and core
 	 * profiles return NULL from glGetString(GL_EXTENSIONS)). Detect support
