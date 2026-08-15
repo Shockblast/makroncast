@@ -92,6 +92,17 @@ void Mod_FreeAll(void)
 	r_worldmodel = NULL;
 }
 
+/*
+ * Invalidate the renderer's world-model pointer without touching the model
+ * list. Called by the server (SV_Shutdown) at the exact moment the hunk
+ * island is cleared on a map change - which can happen BEFORE Mod_FreeAll
+ * runs on the client - so the loading plaque must not walk the freed world.
+ */
+void R_InvalidateWorldModel(void)
+{
+	r_worldmodel = NULL;
+}
+
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 {
 	model_t *mod;
@@ -413,9 +424,13 @@ void Mod_DownsampleLightmaps(model_t *mod, int factor)
 			mod->surfaces[i].samples = NULL;
 	}
 
-	/* Free old data, swap in new */
+	/* Swap in new data. The old buffer lives in the hunk island (either
+	   Mod_LoadLighting's Hunk_Alloc or the external .light via
+	   FS_LoadFileHunk) and cannot be individually freed - the hunk is a
+	   sequential bump allocator and Z_Free on a hunk pointer corrupts the
+	   adjacent world data (planes/texinfo/surfaces). It is reclaimed on the
+	   next map clear. */
 	mod->lightdata_orig_filelen = mod->lightdata_filelen;
-	Z_Free(mod->lightdata);
 	mod->lightdata = new_data;
 	mod->lightdata_filelen = total_new;
 	mod->lightdata_downsampled = true;

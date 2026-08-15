@@ -56,6 +56,7 @@ cvar_t *sv_entfile; /* External entity files. */
 cvar_t *sv_downloadserver; /* Download server. */
 
 void SV_ConnectionlessPacket(void);
+extern void R_InvalidateWorldModel(void);
 
 /*
  * Called when the player is totally leaving the server, either willingly
@@ -758,6 +759,12 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 	}
 
 	if (hunk_island) {
+		/* Invalidate the renderer's world pointer BEFORE clearing the hunk.
+		   Mem_ClearIsland frees the world model's surfaces/nodes/planes, and
+		   the loading plaque (SCR_UpdateScreen) can render right after this
+		   while Mod_FreeAll on the client has not run yet - a stale
+		   r_worldmodel would make R_DrawWorld walk freed data. */
+		R_InvalidateWorldModel();
 		Mem_ClearIsland(hunk_island);
 	}
 

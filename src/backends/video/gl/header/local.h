@@ -273,6 +273,7 @@ void R_DrawAlphaSurfaces(void);
 void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa);
 void R_RotateForEntity(entity_t *e);
 void R_MarkLeaves(void);
+void R_SetPerspective(GLdouble fovy);
 
 extern int r_dlightframecount;
 void R_EmitWaterPolys(msurface_t *fa);

@@ -289,7 +289,10 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 	vec3_t		dist;
 	vec3_t		pointcolor;
 
-	if (!r_worldmodel->lightdata || !currententity)
+	/* r_worldmodel can be NULL during a map change: the server clears the
+	   hunk (and invalidates r_worldmodel) while the loading plaque still
+	   renders. Guard before dereferencing. */
+	if (!r_worldmodel || !r_worldmodel->lightdata || !currententity)
 	{
 		VectorSet(color, 1.0f, 1.0f, 1.0f);
 		return;

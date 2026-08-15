@@ -1299,6 +1299,11 @@ R_SetLightLevel(entity_t *currententity)
 		return;
 	}
 
+	if (!r_worldmodel)
+	{
+		return;
+	}
+
 	/* save off light value for server to look at */
 	R_LightPoint(currententity, r_newrefdef.vieworg, shadelight);
 

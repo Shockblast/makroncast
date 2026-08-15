@@ -45,8 +45,6 @@ static size_t   peak_count;			// frames tracked
 
 static const size_t GLBUF_CAPACITY = 8192;
 
-extern void R_SetPerspective(GLdouble fovy);
-
 void
 R_InitGLBuffer(void)
 {

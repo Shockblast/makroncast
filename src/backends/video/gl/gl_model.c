@@ -517,7 +517,6 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
 		r_notexture, 0);
 
-	r_worldmodel = mod;
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);
@@ -528,6 +527,11 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadSubmodels (mod, mod_base, &header->lumps[LUMP_MODELS]);
 	mod->numframes = 2; /* regular and alternate animation */
 
+	/* Register the world model only once the surfaces/nodes are fully
+	   loaded. If set earlier, the loading plaque (SCR_UpdateScreen) can
+	   render while r_worldmodel->nodes/surfaces are still being filled,
+	   and R_RecursiveWorldNode walks partially-loaded (garbage) data. */
+	r_worldmodel = mod;
 }
 
 
