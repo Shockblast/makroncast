@@ -272,9 +272,10 @@ def _convert_pcx_to_png(staging_dir: str, jobs: int, force: bool = False):
 
 
 def _convert_tga_to_png(staging_dir: str, jobs: int, force: bool = False):
-    env_dir = os.path.join(staging_dir, "env")
-    if os.path.exists(env_dir):
-        tga2png.batch_convert(env_dir, env_dir, workers=jobs, force=force)
+    for sub in ("env", "textures", "models", "players", "sprites"):
+        d = os.path.join(staging_dir, sub)
+        if os.path.exists(d):
+            tga2png.batch_convert(d, d, workers=jobs, force=force)
 
 
 # ── Determine format per directory ──
