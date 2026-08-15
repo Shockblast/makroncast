@@ -253,6 +253,11 @@ void R_RenderFlares(void)
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
+	/* Ensure TMU1 (multitexture) is off: a lit brush/entity pass can leave it
+	   enabled with a leftover lightmap, which would multiply into the white
+	   flare sprite (MODULATE) and tint it (e.g. bluish) as the camera turns.
+	   No-op when already disabled, then resets TMU0 and selects it. */
+	R_EnableMultitexture(false);
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_MODULATE);
 	glEnable(GL_TEXTURE_2D);
@@ -350,6 +355,9 @@ void R_RenderLensFlares(void)
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
+	/* Same TMU1 isolation as R_RenderFlares: a leftover lit lightmap on TMU1
+	   would tint the white lens sprites, so force multitexture off first. */
+	R_EnableMultitexture(false);
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_MODULATE);
 	glEnable(GL_TEXTURE_2D);
