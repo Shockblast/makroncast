@@ -229,6 +229,7 @@ extern cvar_t *gl_zfix;
 extern cvar_t *r_clear;
 extern cvar_t *gl_polyblend;
 extern cvar_t *gl_flashblend;
+extern cvar_t *gl_glow;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;

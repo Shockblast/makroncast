@@ -165,6 +165,12 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		break;
 	}
 
+#ifndef RENDERER_SOFT
+	/* Resolve optional glow overlays for MD2/SP2 skins alongside their skins. */
+	Mod_ResolveGlowSkins((struct image_s **)mod->glowskins, mod->extradata,
+		(findimage_t)R_FindImage, mod->type);
+#endif
+
 	mod->extradatasize = Hunk_End();
 
 #ifdef PLATFORM_PC
@@ -463,6 +469,19 @@ R_ResolveBrushTextures(model_t *mod)
 		}
 		image->registration_sequence = registration_sequence;
 		mod->texinfo[i].image = image;
+#ifndef RENDERER_SOFT
+		if (in[i].texture[0])
+		{
+			char glowname[MAX_QPATH];
+			Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", in[i].texture);
+			mod->texinfo[i].glow_image = GetGlowImage(glowname, it_wall,
+				(findimage_t)R_FindImage);
+		}
+		else
+		{
+			mod->texinfo[i].glow_image = NULL;
+		}
+#endif
 	}
 }
 
@@ -516,6 +535,10 @@ struct model_s *R_RegisterModel(const char *name)
 			/* numframes is unused for SP2 but lets set it also  */
 			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
 				(findimage_t)R_FindImage, mod->extradata, mod->type);
+#ifndef RENDERER_SOFT
+			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+				mod->extradata, (findimage_t)R_FindImage, mod->type);
+#endif
 		}
 	}
 	return mod;

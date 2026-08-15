@@ -761,6 +761,100 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glMatrixMode(GL_MODELVIEW);
 	}
 
+	if (gl_glow->value && !(currententity->flags & RF_TRANSLUCENT))
+	{
+		/* Additive glow overlay: redraw the mesh with the matching *_glow skin.
+		   Drawn as a single texture (no per-vertex lighting color array, no
+		   lightmap) so the glow is independent of the scene lighting. For the
+		   view weapon we replicate the RF_WEAPONMODEL projection hack and the
+		   RF_DEPTHHACK range manually so the unlit glow stays aligned with the
+		   weapon and depth-tests against it. Only the bright pixels are summed. */
+		image_t *glow_skin = NULL;
+
+		if (!currententity->skin)
+		{
+			if (currententity->skinnum < MAX_MD2SKINS)
+			{
+				glow_skin = currentmodel->glowskins[currententity->skinnum];
+			}
+			else
+			{
+				glow_skin = currentmodel->glowskins[0];
+			}
+		}
+
+		if (glow_skin)
+		{
+			const qboolean is_weapon = (currententity->flags & RF_WEAPONMODEL) != 0;
+
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_ONE, GL_ONE);
+			glColor4f(1, 1, 1, 1);
+			R_TexEnv(GL_MODULATE);
+
+			// Dreamcast: UV Trick for NPOT Padded Glow Skins
+			if (glow_skin->scale_u != 1.0f || glow_skin->scale_v != 1.0f)
+			{
+				glMatrixMode(GL_TEXTURE);
+				glLoadIdentity();
+				glScalef(glow_skin->scale_u, glow_skin->scale_v, 1.0f);
+				glMatrixMode(GL_MODELVIEW);
+			}
+
+			if (currententity->flags & RF_DEPTHHACK)
+			{
+				glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
+			}
+
+			if (is_weapon)
+			{
+				glMatrixMode(GL_PROJECTION);
+				glPushMatrix();
+				glLoadIdentity();
+				if (gl_lefthand->value == 1.0f)
+				{
+					glScalef(-1, 1, 1);
+				}
+				R_SetPerspective((r_gunfov->value < 0) ? r_newrefdef.fov_y : r_gunfov->value);
+				glMatrixMode(GL_MODELVIEW);
+				if (gl_lefthand->value == 1.0f)
+				{
+					glCullFace(GL_BACK);
+				}
+			}
+
+			R_UpdateGLBuffer(buf_singletex, glow_skin->texnum, 0, currententity->flags, 1);
+			R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp);
+			R_ApplyGLBuffer();
+
+			if (is_weapon)
+			{
+				glMatrixMode(GL_PROJECTION);
+				glPopMatrix();
+				glMatrixMode(GL_MODELVIEW);
+				if (gl_lefthand->value == 1.0f)
+				{
+					glCullFace(GL_FRONT);
+				}
+			}
+
+			if (currententity->flags & RF_DEPTHHACK)
+			{
+				glDepthRange(gldepthmin, gldepthmax);
+			}
+
+			if (glow_skin->scale_u != 1.0f || glow_skin->scale_v != 1.0f)
+			{
+				glMatrixMode(GL_TEXTURE);
+				glLoadIdentity();
+				glMatrixMode(GL_MODELVIEW);
+			}
+
+			R_TexEnv(GL_REPLACE);
+			glDisable(GL_BLEND);
+		}
+	}
+
 	R_TexEnv(GL_REPLACE);
 	glShadeModel(GL_FLAT);
 

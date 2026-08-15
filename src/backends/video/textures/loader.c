@@ -533,6 +533,48 @@ GetTexImage(const char *name, findimage_t find_image)
 	return image;
 }
 
+/*
+ * Resolves an optional additive glow overlay for a texture. Given a base
+ * name (e.g. "textures/wall01.wal" or a skin name), it appends "_glow" and
+ * loads it through the same find_image path, so the format is decided by the
+ * platform retexturing (DDS on PC, PVR/DT on Dreamcast). Returns NULL when
+ * no glow texture exists. The soft renderer doesn't need glow, so this is a
+ * no-op there.
+ */
+struct image_s *
+GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
+{
+#ifndef RENDERER_SOFT
+	char	glowname[MAX_QPATH];
+	const char *dot;
+	size_t	len;
+
+	if (!name || !name[0])
+	{
+		return NULL;
+	}
+
+	/* Strip any extension so the "_glow" suffix lands on the stem. If we
+	   appended to "textures/wall01.wal" we'd get "textures/wall01.wal_glow",
+	   which R_FindImage's R_StripExt would collapse back to "textures/wall01"
+	   and silently match the base wall texture instead of the glow one. */
+	dot = strrchr(name, '.');
+	len = dot ? (size_t)(dot - name) : strlen(name);
+	if (len + sizeof("_glow") > sizeof(glowname))
+	{
+		return NULL;
+	}
+
+	Q_strlcpy(glowname, name, sizeof(glowname));
+	glowname[len] = '\0';
+	Q_strlcat(glowname, "_glow", sizeof(glowname));
+
+	return find_image(glowname, type);
+#else
+	return NULL;
+#endif
+}
+
 struct image_s *
 R_FindPic(const char *name, findimage_t find_image)
 {

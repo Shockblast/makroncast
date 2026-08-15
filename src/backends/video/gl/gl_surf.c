@@ -869,6 +869,44 @@ R_DrawTextureChains(void)
 
 		R_EnableMultitexture(false);	// force disabling, SURF_DRAWTURB surfaces may not exist
 
+		if (gl_glow->value)
+		{
+			/* Additive glow pass: redraw brush surfaces that carry a *_glow
+			   overlay with that glow texture only (no lightmap bound), so the
+			   glow brightness is independent of the scene lighting. The
+			   GL_ONE,GL_ONE blend sums just the bright pixels. */
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_ONE, GL_ONE);
+			R_TexEnv(GL_MODULATE);
+
+			for (i = 0, image = gltextures; i < numgltextures; i++, image++)
+			{
+				if (!image->registration_sequence || !image->texturechain)
+				{
+					continue;
+				}
+
+				for (s = image->texturechain; s; s = s->texturechain)
+				{
+					if (s->flags & SURF_DRAWTURB)
+					{
+						continue;
+					}
+
+					image_t *glow = s->texinfo->glow_image;
+					if (glow)
+					{
+						R_UpdateGLBuffer(buf_singletex, glow->texnum, 0, s->flags, 1);
+						R_DrawGLPoly(s);
+					}
+				}
+			}
+
+			R_ApplyGLBuffer();
+			R_TexEnv(GL_REPLACE);
+			glDisable(GL_BLEND);
+		}
+
 		for (i = 0, image = gltextures; i < numgltextures; i++, image++)
 		{
 			if (!image->registration_sequence || !image->texturechain)

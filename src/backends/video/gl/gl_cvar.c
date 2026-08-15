@@ -39,6 +39,7 @@ cvar_t *gl_finish;
 cvar_t *r_clear;
 cvar_t *gl_polyblend;
 cvar_t *gl_flashblend;
+cvar_t *gl_glow;
 cvar_t *gl_saturatelighting;
 cvar_t *gl_texturemode;
 cvar_t *gl_texturealphamode;
@@ -95,6 +96,7 @@ void R_RegisterGL(void)
 	r_clear = Cvar_Get("r_clear", "0", 0);
 	gl_polyblend = Cvar_Get("gl_polyblend", "1", 0);
 	gl_flashblend = Cvar_Get("gl_flashblend", "0", 0);
+	gl_glow = Cvar_Get("gl_glow", "1", CVAR_ARCHIVE);
 	gl_znear = Cvar_Get("gl_znear", "4", CVAR_ARCHIVE);
 	gl_minlight = Cvar_Get("gl_minlight", "0", CVAR_ARCHIVE);
 
