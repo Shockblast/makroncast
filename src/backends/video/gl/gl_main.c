@@ -1181,7 +1181,11 @@ R_RenderView(refdef_t *fd)
 
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 	{
-		Com_Error(ERR_DROP, "%s: NULL worldmodel", __func__);
+		/* During a map change the world model has been freed and is
+		   re-registered by CL_PrepRefresh, but a loading-plaque frame can
+		   run in between. Do not ERR_DROP: just skip world rendering and
+		   let R_DrawWorld/R_RenderFlares no-op on the NULL model. */
+		return;
 	}
 
 	if (r_speeds->value)

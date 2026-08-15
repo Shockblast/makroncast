@@ -1329,6 +1329,12 @@ R_DrawWorld(void)
 		return;
 	}
 
+	/* World freed during a map change, not yet re-registered. */
+	if (!r_worldmodel)
+	{
+		return;
+	}
+
 	Metrics_Begin("R_DrawWorld");
 	entity_t ent;
 

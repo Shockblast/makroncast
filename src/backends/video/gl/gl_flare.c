@@ -104,6 +104,14 @@ static float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 							const edict_t *passedict,
 							int contentmask
 						);
+		extern qboolean SV_WorldReady(void);
+
+		/* During a map change the server collision tree (sv_areanodes) is
+		   zeroed and rebuilt; tracing into the half-cleared world crashes
+		   (SV_AreaEdicts_r). Skip the LOS test until the server world is
+		   ready again. */
+		if (!SV_WorldReady())
+			return 1;
 
 		vec3_t end;
 		trace_t tr;
@@ -226,6 +234,11 @@ void R_RenderFlares(void)
 		return;
 
 	if (r_numflares <= 0 || !r_flares)
+		return;
+
+	/* The world collision model is gone during a map change; the LOS trace
+	   in R_FlareOcclusionTarget would hit a half-cleared world. Skip. */
+	if (!r_worldmodel)
 		return;
 
 	R_LoadFlareTextures();

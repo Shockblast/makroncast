@@ -134,6 +134,19 @@ SV_ClearWorld(void)
 	}
 }
 
+/*
+ * Returns true while the server collision world (sv_areanodes / model 1) is
+ * set up and safe to trace against. During a map change the areanodes are
+ * zeroed by SV_ClearWorld before the new world model is linked, so external
+ * callers (e.g. the renderer's flare LOS test) must not trace into the
+ * half-cleared tree.
+ */
+qboolean
+SV_WorldReady(void)
+{
+	return sv.models[1] != NULL && sv.state == ss_game;
+}
+
 void
 SV_UnlinkEdict(edict_t *ent)
 {

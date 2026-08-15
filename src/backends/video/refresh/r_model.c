@@ -82,6 +82,14 @@ void Mod_FreeAll(void)
 		}
 	}
 	mod_numknown = 0;
+
+	/* The world model (and all its hunk-backed surfaces/nodes/planes) has
+	   just been freed. r_worldmodel must be invalidated or the renderer
+	   keeps a dangling pointer across a map change: SCR_UpdateScreen during
+	   the loading plaque would then walk freed world surfaces (R_DrawWorld)
+	   or issue traces against a half-cleared collision world (R_RenderFlares),
+	   crashing after the map switch. */
+	r_worldmodel = NULL;
 }
 
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)

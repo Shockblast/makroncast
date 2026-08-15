@@ -215,6 +215,8 @@ int SV_AreaEdicts(const vec3_t mins, const vec3_t maxs, edict_t **list,
 int SV_PointContents(const vec3_t p);
 trace_t SV_Trace(const vec3_t start, const vec3_t mins, const vec3_t maxs,
 		const vec3_t end, const edict_t *passedict, int contentmask);
+qboolean SV_WorldReady(void);
+int SV_Optimizations(void);
 
 #define OPTIMIZE_MSGUTIL 1
 #define OPTIMIZE_SENDRATE 2
@@ -222,6 +224,5 @@ trace_t SV_Trace(const vec3_t start, const vec3_t mins, const vec3_t maxs,
 #define OPTIMIZE_HUDSEND 8
 #define OPTIMIZE_CSBASE 16
 #define OPTIMIZE_MASK_ALL 31
-int SV_Optimizations(void);
 
 #endif
