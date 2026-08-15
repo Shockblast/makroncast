@@ -509,6 +509,15 @@ G_InitEdict(edict_t *e)
 	e->s.number = e - g_edicts;
 	e->ai_data = NULL;
 	e->move_data = NULL;
+
+	/* reset the stale-prone combat state so a reused edict slot does not
+	   inherit a previous occupant's leftover health/etc.  Without this, a
+	   gib spawned into a reused slot can keep a stale positive health,
+	   survive a telefrag, and let dead-body AI deref a NULL run pointer.
+	   (A full memset here is NOT safe: it would also clear ent->client.) */
+	e->health = 0;
+	e->takedamage = DAMAGE_NO;
+	e->deadflag = DEAD_NO;
 }
 
 /*

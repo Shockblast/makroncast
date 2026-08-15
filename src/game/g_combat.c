@@ -399,6 +399,13 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 		return;
 	}
 
+	/* a dead body (e.g. a gib) must never aggro; its monsterinfo may be
+	   zeroed with a NULL run/stand and it has no AI to react with */
+	if (targ->deadflag != DEAD_NO)
+	{
+		return;
+	}
+
 	if (!(attacker->client) && !(attacker->svflags & SVF_MONSTER))
 	{
 		return;
@@ -659,10 +666,16 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			SpawnDamage(te_sparks, point, normal);
 		}
 
-		targ->health = targ->health - take;
-
-		if (targ->health <= 0)
+		if (take >= targ->health)
 		{
+			/* health is stored as a short; a take larger than 32767
+			   (e.g. KillBox's 100000 telefrag) would wrap the subtraction
+			   to a positive value and a corpse would never be detected as
+			   dead, later crashing on NULL pain/run callbacks.  Clamp to
+			   SHORT_MIN so death checks (`health <= 0`, `health < 0`) and
+			   gib checks (`health <= gib_health`) all stay true. */
+			targ->health = -32768;
+
 			if ((targ->svflags & SVF_MONSTER) || (client))
 			{
 				targ->flags |= FL_NO_KNOCKBACK;
@@ -671,6 +684,8 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 			Killed(targ, inflictor, attacker, take, point);
 			return;
 		}
+
+		targ->health -= take;
 	}
 
 	if (targ->svflags & SVF_MONSTER)

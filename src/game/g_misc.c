@@ -2199,6 +2199,7 @@ SP_misc_gib_arm(edict_t *ent)
 	ent->movetype = MOVETYPE_TOSS;
 	ent->svflags |= SVF_MONSTER;
 	G_AllocMonsterinfo(ent);
+	ent->health = 0;
 	ent->deadflag = DEAD_DEAD;
 	ent->avelocity[0] = random() * 200;
 	ent->avelocity[1] = random() * 200;
@@ -2228,6 +2229,7 @@ SP_misc_gib_leg(edict_t *ent)
 	ent->movetype = MOVETYPE_TOSS;
 	ent->svflags |= SVF_MONSTER;
 	G_AllocMonsterinfo(ent);
+	ent->health = 0;
 	ent->deadflag = DEAD_DEAD;
 	ent->avelocity[0] = random() * 200;
 	ent->avelocity[1] = random() * 200;
@@ -2257,6 +2259,7 @@ SP_misc_gib_head(edict_t *ent)
 	ent->movetype = MOVETYPE_TOSS;
 	ent->svflags |= SVF_MONSTER;
 	G_AllocMonsterinfo(ent);
+	ent->health = 0;
 	ent->deadflag = DEAD_DEAD;
 	ent->avelocity[0] = random() * 200;
 	ent->avelocity[1] = random() * 200;
