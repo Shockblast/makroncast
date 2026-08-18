@@ -668,13 +668,19 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 
 		if (take >= targ->health)
 		{
-			/* health is stored as a short; a take larger than 32767
-			   (e.g. KillBox's 100000 telefrag) would wrap the subtraction
-			   to a positive value and a corpse would never be detected as
-			   dead, later crashing on NULL pain/run callbacks.  Clamp to
-			   SHORT_MIN so death checks (`health <= 0`, `health < 0`) and
-			   gib checks (`health <= gib_health`) all stay true. */
-			targ->health = -32768;
+			/* health is stored as a short; a take larger than 32767 (e.g.
+			   KillBox's 100000 telefrag) would wrap the subtraction to a
+			   positive value and a corpse would never be detected as dead,
+			   later crashing on NULL pain/run callbacks.  Only in that
+			   overflow case clamp to SHORT_MIN.  A normal lethal hit keeps
+			   its natural (slightly) negative value so gib checks
+			   (`health <= gib_health`) behave as designed: monsters only
+			   burst into gibs when damage genuinely exceeded their
+			   gib_health, not on every death. */
+			int h = targ->health - take;
+			if (h < -32768)
+				h = -32768;
+			targ->health = h;
 
 			if ((targ->svflags & SVF_MONSTER) || (client))
 			{
