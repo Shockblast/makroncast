@@ -581,6 +581,7 @@ extern void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 	marksurfacelights_t mark_surface_lights);
 extern struct image_s *R_TextureAnimation(const entity_t *currententity,
 	const mtexinfo_t *tex);
+extern mtexinfo_t *R_TextureAnimationFrame(const mtexinfo_t *tex, int frame);
 extern qboolean R_AreaVisible(const byte *areabits, mleaf_t *pleaf);
 
 extern cvar_t *r_shadows;

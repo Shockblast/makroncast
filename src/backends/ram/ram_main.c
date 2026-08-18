@@ -61,26 +61,28 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	if (total_ram <= MEM_MB(16))
 	{
 		globals_size = MEM_MB(1) + MEM_KB(128);
+
 		if (heap_size == 0)
-			heap_size = MEM_MB(1);
+			heap_size = MEM_MB(8);
 	}
 	else if (total_ram <= MEM_MB(32))
 	{
 		globals_size = MEM_MB(2);
+
 		if (heap_size == 0)
-			heap_size = MEM_MB(4);
+			heap_size = MEM_MB(8);
 	}
 	else
 	{
 		globals_size = MEM_MB(4);
 		if (heap_size == 0)
-			heap_size = MEM_MB(4);
+			heap_size = MEM_MB(8);
 	}
 
 	if (total_ram < globals_size + heap_size)
 		hunk_size = 0;
 	else
-		hunk_size = total_ram - globals_size - heap_size;
+		hunk_size = total_ram - globals_size - heap_size - MEM_MB(4);
 
 	/* Leave a small margin for ramcast internal metadata */
 	if (hunk_size > MEM_KB(64))
@@ -89,11 +91,14 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 		hunk_size = 0;
 
 	MemConfig config = {
-		.pool_addr    = NULL,
-		.pool_size    = total_ram,
-		.heap_size    = heap_size,
+		.pool_addr = NULL,
+		.pool_size = total_ram,
+		.heap_size = heap_size,
 		.stack_margin = stack_margin,
 	};
+
+	fprintf(stderr, "Warning HunkPool: size=%zu KB\n", hunk_size / 1024);
+
 	Mem_Init(&config);
 
 	/* Allocate debug probes to discover address ranges */

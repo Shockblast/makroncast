@@ -385,7 +385,11 @@ R_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	ent.model = sw_blob_shadow_model;
 	VectorCopy(shadow->origin, ent.origin);
 	ent.origin[2] += 0.5f;
-	ent.alpha = shadow->alpha;
+	/* Soft renderer draws translucent spans in coarse alpha bands (Opaque/
+	   66%/33%). Clamp to 0.66 so the shadow always uses the blended (66%)
+	   span instead of the fully-opaque one, preserving a soft edge. The
+	   r_shadowalpha cvar only drives the GL renderer's per-vertex alpha. */
+	ent.alpha = (shadow->alpha > 0.66f) ? 0.66f : shadow->alpha;
 	ent.scale = shadow->radius / 20.0f;
 	ent.flags = RF_TRANSLUCENT | RF_FULLBRIGHT | RF_NOSHADOW;
 	ent.frame = 0;

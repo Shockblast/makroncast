@@ -19,6 +19,12 @@ static qboolean retro_tex_init = false;
 extern void qGL_ClearTextureMap(void);
 static void Bridge_SetGL2D(void);
 
+/* Shared software-renderer staging state (8bpp -> RGB565 upload).
+ * Allocated once in GFX_InitSoftwareBuffer, released in
+ * GFX_ShutdownSoftwareBuffer, used by GFX_Tex_Upload. */
+static GLuint sw_tex = 0;
+static uint16_t *sw_rgb_buffer = NULL;
+
 void GFX_BeginFrame(void) {
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -244,14 +250,12 @@ void GFX_SetScissor(int x, int y, int w, int h) {
 extern uint16_t *pal_rgb565;
 
 gfx_tex_handle_t GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
-	static GLuint sw_tex = 0;
-	static uint16_t *sw_rgb_buffer = NULL;
-
 	if (bytes_per_pixel == 1) {
 		/* Software Renderer Path: 8bpp -> RGB565 Upload */
-		if (!sw_tex) {
-			glGenTextures(1, &sw_tex);
-			sw_rgb_buffer = malloc(1024 * 1024 * 2); // Overkill for 640x480
+		if (!sw_rgb_buffer) {
+			/* Staging buffer not yet allocated by GFX_InitSoftwareBuffer.
+			 * Defensive: refuse to upload rather than deref NULL. */
+			return 0;
 		}
 
 		glBindTexture(GL_TEXTURE_2D, sw_tex);
@@ -359,12 +363,30 @@ void GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, fl
 }
 
 void *GFX_InitSoftwareBuffer(int width, int height) {
-	/* On PC, the software renderer uses its own RAM buffers normally */
-	return NULL; 
+	/* On PC, the software renderer keeps its own RAM framebuffer but needs a
+	 * persistent RGB565 staging buffer for the GL upload. Allocate it once
+	 * here (called from SWimp_CreateRender) instead of lazily per-frame, so a
+	 * failed allocation is reported as a fatal error instead of a NULL deref. */
+	if (!sw_tex)
+		glGenTextures(1, &sw_tex);
+	if (!sw_rgb_buffer) {
+		sw_rgb_buffer = malloc(width * height * 2);
+		if (!sw_rgb_buffer)
+			Com_Error(ERR_FATAL, "%s: can't allocate software staging buffer (%dx%d)",
+			          __func__, width, height);
+	}
+	return sw_rgb_buffer;
 }
 
 void GFX_ShutdownSoftwareBuffer(void *buffer) {
-	/* No-op on PC */
+	if (sw_rgb_buffer) {
+		free(sw_rgb_buffer);
+		sw_rgb_buffer = NULL;
+	}
+	if (sw_tex) {
+		glDeleteTextures(1, &sw_tex);
+		sw_tex = 0;
+	}
 }
 
 void GFX_DrawWorld(void *world_data) {

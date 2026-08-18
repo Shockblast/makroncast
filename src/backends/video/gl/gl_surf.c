@@ -874,7 +874,10 @@ R_DrawTextureChains(void)
 			/* Additive glow pass: redraw brush surfaces that carry a *_glow
 			   overlay with that glow texture only (no lightmap bound), so the
 			   glow brightness is independent of the scene lighting. The
-			   GL_ONE,GL_ONE blend sums just the bright pixels. */
+			   GL_ONE,GL_ONE blend sums just the bright pixels. Animated
+			   textures are stepped to the current world frame, matching the
+			   base texture animation (see R_RecursiveWorldNode). */
+			const int animframe = (int)(r_newrefdef.time * 2);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE);
 			R_TexEnv(GL_MODULATE);
@@ -893,7 +896,8 @@ R_DrawTextureChains(void)
 						continue;
 					}
 
-					image_t *glow = s->texinfo->glow_image;
+					mtexinfo_t *tex = R_TextureAnimationFrame(s->texinfo, animframe);
+					image_t *glow = tex->glow_image;
 					if (glow)
 					{
 						R_UpdateGLBuffer(buf_singletex, glow->texnum, 0, s->flags, 1);
@@ -1008,6 +1012,49 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 		glDisable(GL_BLEND);
 		glColor4f(1, 1, 1, 1);
 		R_TexEnv(GL_REPLACE);
+	}
+
+	if (gl_glow->value && !(currententity->flags & RF_TRANSLUCENT))
+	{
+		/* Additive glow overlay for animated inline brush models (doors,
+		   platforms, buttons, ...). Uses the entity's own animation frame,
+		   stepping the texinfo chain to match the base texture animation.
+		   Warped surfaces (water/lava) are skipped. */
+		int g;
+		msurface_t *gpsurf;
+
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE);
+		glColor4f(1, 1, 1, 1);
+		R_TexEnv(GL_MODULATE);
+
+		gpsurf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
+		for (g = 0; g < currentmodel->nummodelsurfaces; g++, gpsurf++)
+		{
+			pplane = gpsurf->plane;
+			dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
+
+			if (((gpsurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+				(!(gpsurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
+			{
+				if (gpsurf->flags & SURF_DRAWTURB)
+				{
+					continue;
+				}
+
+				mtexinfo_t *tex = R_TextureAnimationFrame(gpsurf->texinfo, currententity->frame);
+				image_t *glow = tex->glow_image;
+				if (glow)
+				{
+					R_UpdateGLBuffer(buf_singletex, glow->texnum, 0, gpsurf->flags, 1);
+					R_DrawGLPoly(gpsurf);
+				}
+			}
+		}
+
+		R_ApplyGLBuffer();
+		R_TexEnv(GL_REPLACE);
+		glDisable(GL_BLEND);
 	}
 }
 
