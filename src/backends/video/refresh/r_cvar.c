@@ -13,6 +13,7 @@ cvar_t *r_lefthand;
 cvar_t *r_gunfov;
 cvar_t *r_farsee;
 cvar_t *r_fullbright;
+cvar_t *r_fulldark;
 cvar_t *r_drawentities;
 cvar_t *r_drawworld;
 cvar_t *r_novis;
@@ -56,6 +57,7 @@ R_RegisterShared(void)
 	r_gunfov = Cvar_Get("r_gunfov", "90", CVAR_ARCHIVE);
 	r_farsee = Cvar_Get("r_farsee", "0", CVAR_LATCH | CVAR_ARCHIVE);
 	r_fullbright = Cvar_Get("r_fullbright", "0", 0);
+	r_fulldark = Cvar_Get("r_fulldark", "0", 0);
 	r_drawentities = Cvar_Get("r_drawentities", "1", 0);
 	r_drawworld = Cvar_Get("r_drawworld", "1", 0);
 	r_novis = Cvar_Get("r_novis", "0", 0);

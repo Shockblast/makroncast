@@ -492,6 +492,7 @@ extern cvar_t *r_lefthand;
 extern cvar_t *r_gunfov;
 extern cvar_t *r_farsee;
 extern cvar_t *r_fullbright;
+extern cvar_t *r_fulldark;
 extern cvar_t *r_drawentities;
 extern cvar_t *r_drawworld;
 extern cvar_t *r_novis;

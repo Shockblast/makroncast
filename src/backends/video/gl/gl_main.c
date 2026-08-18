@@ -1049,6 +1049,40 @@ static void
 R_RenderView(refdef_t *fd)
 {
 
+	if (r_fulldark->modified)
+	{
+		r_fulldark->modified = false;
+		if (r_fulldark->value)
+		{
+			Cvar_Set(r_fullbright->name, "0");
+		}
+	}
+
+	if (r_fullbright->modified)
+	{
+		r_fullbright->modified = false;
+		if (r_fullbright->value)
+		{
+			Cvar_Set(r_fulldark->name, "0");
+		}
+	}
+
+	if (r_fulldark->value && r_newrefdef.lightstyles)
+	{
+		/* r_fulldark: opposite of r_fullbright. Zero every lightstyle so the
+		   world lightmaps and entity lighting render black, leaving only the
+		   additive *_glow overlays visible. Lightmaps rebuild once (the
+		   style value change trips the cache) then stay black. */
+		int i;
+		for (i = 0; i < MAX_LIGHTSTYLES; i++)
+		{
+			r_newrefdef.lightstyles[i].white = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[0] = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[1] = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[2] = 0.0f;
+		}
+	}
+
 	if ((gl_state.stereo_mode != STEREO_MODE_NONE) && gl_state.camera_separation) {
 
 		qboolean drawing_left_eye = gl_state.camera_separation < 0;
