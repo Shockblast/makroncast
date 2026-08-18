@@ -1,0 +1,6 @@
+rediseñar el aspectos de los lens
+terminar de implementar texturas GLOW
+reparar problema al crear isla hunk en dreamcast (16 y 32 mb)
+relacionados entre si:
+-reparar problema de colision de laseres (security)
+-reparar problemas de colision en ciertos mapas (boss1, jail*)
