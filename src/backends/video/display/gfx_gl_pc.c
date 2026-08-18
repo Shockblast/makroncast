@@ -25,6 +25,60 @@ static void Bridge_SetGL2D(void);
 static GLuint sw_tex = 0;
 static uint16_t *sw_rgb_buffer = NULL;
 
+/* Set each frame by the GL renderer (R_SetPerspective) when the view is
+ * submerged. Used by GFX_EndFrame to apply the software waterwarp. */
+qboolean gfx_underwater = false;
+
+extern cvar_t *gl_waterwarp;
+extern cvar_t *gl_waterwarp_method;
+
+/* Software waterwarp (gl_waterwarp_method 1): draws the upscaled frame as a
+ * grid of quads whose vertex positions are displaced by a traveling sine
+ * wave. Mirrors the removed soft renderer's D_WarpScreen per-pixel wave. */
+static void DrawWaterWarpGrid(float scale_x, float scale_y, float su, float tv,
+                              float time, float amp)
+{
+	enum { WW_GRID = 24 };
+	const float wave_k = 12.0f; /* wave frequency across the screen */
+
+	for (int gy = 0; gy < WW_GRID; gy++)
+	{
+		for (int gx = 0; gx < WW_GRID; gx++)
+		{
+			float px0 = (float)gx / WW_GRID;
+			float px1 = (float)(gx + 1) / WW_GRID;
+			float py0 = (float)gy / WW_GRID;
+			float py1 = (float)(gy + 1) / WW_GRID;
+
+			float x0 = -scale_x + (2.0f * scale_x) * px0;
+			float x1 = -scale_x + (2.0f * scale_x) * px1;
+			float y0 = -scale_y + (2.0f * scale_y) * py0;
+			float y1 = -scale_y + (2.0f * scale_y) * py1;
+
+			/* Per-corner displacement: columns bend with row phase, rows
+			 * bend with column phase (same cross pattern as D_WarpScreen). */
+			float dx00 = amp * sinf(time + py0 * wave_k);
+			float dy00 = amp * sinf(time + px0 * wave_k);
+			float dx01 = amp * sinf(time + py0 * wave_k);
+			float dy01 = amp * sinf(time + px1 * wave_k);
+			float dx10 = amp * sinf(time + py1 * wave_k);
+			float dy10 = amp * sinf(time + px0 * wave_k);
+			float dx11 = amp * sinf(time + py1 * wave_k);
+			float dy11 = amp * sinf(time + px1 * wave_k);
+
+			float u0 = su * px0, u1 = su * px1;
+			float v0 = tv * py0, v1 = tv * py1;
+
+			glBegin(GL_QUADS);
+				glTexCoord2f(u0, v0); glVertex2f(x0 + dx00, y0 + dy00);
+				glTexCoord2f(u1, v0); glVertex2f(x1 + dx01, y0 + dy01);
+				glTexCoord2f(u1, v1); glVertex2f(x1 + dx11, y1 + dy11);
+				glTexCoord2f(u0, v1); glVertex2f(x0 + dx10, y1 + dy10);
+			glEnd();
+		}
+	}
+}
+
 void GFX_BeginFrame(void) {
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -126,12 +180,25 @@ void GFX_EndFrame(void) {
 	float su = (float)viddef.width / 1024.0f;
 	float tv = (float)viddef.height / 1024.0f;
 
-	glBegin(GL_QUADS);
-		glTexCoord2f(0,  0);  glVertex2f(-scale_x, -scale_y);
-		glTexCoord2f(su, 0);  glVertex2f( scale_x, -scale_y);
-		glTexCoord2f(su, tv); glVertex2f( scale_x,  scale_y);
-		glTexCoord2f(0,  tv); glVertex2f(-scale_x,  scale_y);
-	glEnd();
+	/* Software waterwarp (method 1): draw the copied frame onto a displaced
+	 * sine grid instead of a single quad, reproducing the removed soft
+	 * renderer's per-pixel D_WarpScreen distortion. PC-only (Dreamcast's
+	 * GFX_EndFrame just swaps buffers, so it keeps method 0's frustum skew). */
+	if (gfx_underwater && gl_waterwarp && gl_waterwarp->value
+		&& gl_waterwarp_method && (int)gl_waterwarp_method->value == 1)
+	{
+		DrawWaterWarpGrid(scale_x, scale_y, su, tv,
+			SDL_GetTicks() * 0.0015f, 0.012f * gl_waterwarp->value);
+	}
+	else
+	{
+		glBegin(GL_QUADS);
+			glTexCoord2f(0,  0);  glVertex2f(-scale_x, -scale_y);
+			glTexCoord2f(su, 0);  glVertex2f( scale_x, -scale_y);
+			glTexCoord2f(su, tv); glVertex2f( scale_x,  scale_y);
+			glTexCoord2f(0,  tv); glVertex2f(-scale_x,  scale_y);
+		glEnd();
+	}
 
 	// 3. RESTORE ALL OPENGL STATES to their original values
 	glMatrixMode(GL_PROJECTION);

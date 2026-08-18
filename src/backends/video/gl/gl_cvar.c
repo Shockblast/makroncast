@@ -55,6 +55,7 @@ cvar_t *gl_stereo_convergence;
 cvar_t *gl_znear;
 cvar_t *gl_minlight;
 cvar_t *gl_waterwarp;
+cvar_t *gl_waterwarp_method;
 cvar_t *intensity;
 
 cvar_t *gl_nolerp_list;
@@ -133,6 +134,13 @@ void R_RegisterGL(void)
 	gl_stereo_convergence = Cvar_Get("gl_stereo_convergence", "1", CVAR_ARCHIVE);
 
 	gl_waterwarp = Cvar_Get("gl_waterwarp", "1.0", CVAR_ARCHIVE);
+	/* gl_waterwarp_method: water distortion technique.
+	 *   0 = GL frustum skew (R_SetPerspective) - works on all platforms.
+	 *   1 = software per-pixel mesh warp (rescue from the removed soft
+	 *       renderer's D_WarpScreen) - PC only, drawn as a displaced grid
+	 *       over the retro-upscaled frame in GFX_EndFrame.
+	 * On Dreamcast method 1 has no presentation path, so it falls back to 0. */
+	gl_waterwarp_method = Cvar_Get("gl_waterwarp_method", "0", CVAR_ARCHIVE);
 	intensity = Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("gl_strings", R_Strings);

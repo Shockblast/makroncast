@@ -243,6 +243,7 @@ extern cvar_t *gl_stereo_anaglyph_colors;
 extern cvar_t *gl_stereo_convergence;
 extern cvar_t *gl_znear;
 extern cvar_t *gl_waterwarp;
+extern cvar_t *gl_waterwarp_method;
 
 extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;

@@ -820,7 +820,13 @@ R_SetPerspective(GLdouble fovy)
 	ymax = zNear * tan(fovy * M_PI / 360.0);
 	xmax = ymax * aspectratio;
 
-	if ((r_newrefdef.rdflags & RDF_UNDERWATER) && gl_waterwarp->value)
+	/* gfx_underwater flag lets the GFX bridge know when the view is submerged,
+	 * so it can apply the software waterwarp (method 1) as a post-process. */
+	extern qboolean gfx_underwater;
+	gfx_underwater = (r_newrefdef.rdflags & RDF_UNDERWATER) != 0;
+
+	if ((r_newrefdef.rdflags & RDF_UNDERWATER) && gl_waterwarp->value
+		&& (int)gl_waterwarp_method->value == 0)
 	{
 		const GLdouble warp = sin(r_newrefdef.time * 1.5) * 0.03 * gl_waterwarp->value;
 		ymax *= 1.0 - warp;
