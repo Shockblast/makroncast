@@ -11,12 +11,13 @@ def convert_tga_to_png(src, dst):
     with Image.open(src) as img:
         img.load()
         if img.mode == "P":
-            pixels = list(img.getdata())
-            alpha = [0 if p == 255 else 255 for p in pixels]
             rgba = img.convert("RGBA")
-            mask = Image.new("L", img.size)
-            mask.putdata(alpha)
-            rgba.putalpha(mask)
+            alpha = rgba.getchannel("A")
+            if alpha.getextrema() == (255, 255):
+                pixels = list(img.getdata())
+                mask = Image.new("L", img.size)
+                mask.putdata([0 if p == 255 else 255 for p in pixels])
+                rgba.putalpha(mask)
             out = rgba
         else:
             img = img.convert("RGBA")
