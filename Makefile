@@ -141,10 +141,6 @@ ifeq ($(BUILD_TYPE), gl)
   ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
   endif
-else ifeq ($(BUILD_TYPE), soft)
-  RENDER_CFLAGS := -DRENDERER_SOFT
-  OBJS_LIST     := $(CORE_OBJS_LIST) $(SOFT_REFRESH_OBJS_)
-  TARGET_NAME   := $(TARGET_PREFIX)_soft_$(MODE)
 else ifeq ($(BUILD_TYPE), launcher)
   RENDER_CFLAGS :=
   TARGET_NAME   := launcher
@@ -191,37 +187,23 @@ endif
 # Build targets                                           #
 # ------------------------------------------------------ #
 
-.PHONY: pc soft gl debug.soft debug.gl launcher clean cleanall config do_build
-.PHONY: pc.gl pc.soft pc.debug.gl pc.debug.soft
+.PHONY: pc gl debug.gl launcher clean cleanall config do_build
+.PHONY: pc.gl pc.debug.gl
 .PHONY: binaries debug.binaries
 .PHONY: clean-pc32 clean-pc64 clean-dc
 
-binaries: soft gl
-debug.binaries: debug.soft debug.gl
+binaries: gl
+debug.binaries: debug.gl
 
 pc:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=release PLATFORM_PC=1 do_build
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=debug   PLATFORM_PC=1 do_build
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=release PLATFORM_PC=1 do_build
 
 pc.gl:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=release PLATFORM_PC=1 do_build
 
-pc.soft:
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=release PLATFORM_PC=1 do_build
-
 pc.debug.gl:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
-
-pc.debug.soft:
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=debug   PLATFORM_PC=1 do_build
-
-soft:
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=release do_build
-
-debug.soft:
-	@$(MAKE) --no-print-directory BUILD_TYPE=soft MODE=debug do_build
 
 gl:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl MODE=release do_build

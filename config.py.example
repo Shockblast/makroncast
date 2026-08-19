@@ -39,7 +39,6 @@ PC32_BIN_BASE   = "makroncast_pc32"
 PC64_BIN_BASE   = "makroncast_pc64"
 
 # --- Dreamcast ELF & CDI paths ---
-ELF_DC_SOFT_DEBUG   = BUILD_DIR / "makroncast_dc_soft_debug.elf"
 ELF_DC_GL_DEBUG     = BUILD_DIR / "makroncast_dc_gl_debug.elf"
 CDI_DC              = RELEASE_DIR / "makroncast_dc.cdi"
 

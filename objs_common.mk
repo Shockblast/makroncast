@@ -153,28 +153,6 @@ else
 		$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
 endif
 
-# Software Refresh
-SOFT_REFRESH_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_aclip.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_alias.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_bsp.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_cvar.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_draw.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_edge.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_image.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_light.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_lut.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_main.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_misc.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_model.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_part.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_poly.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_polyset.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_rast.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_scan.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_sprite.o \
-	$(MAKRONCAST_SRC)/backends/video/soft/sw_surf.o
-
 # GL Refresh
 GL_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_atlas.o \

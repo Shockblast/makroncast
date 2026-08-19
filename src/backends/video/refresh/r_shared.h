@@ -117,7 +117,6 @@ extern struct image_s* LoadDT(const char *name, const char* namewe, imagetype_t 
 
 #ifdef PLATFORM_PC
 extern struct image_s* LoadDDS(const char *name, const char* namewe, imagetype_t type);
-extern struct image_s* LoadDDS_Decompress(const char *name, const char* namewe, imagetype_t type, loadimage_t load_image);
 #endif
 
 extern void FixFileExt(const char *origname, const char *ext, char *filename, size_t size);
@@ -265,9 +264,7 @@ typedef struct mtexinfo_s
 	int	numframes;
 	struct mtexinfo_s	*next; /* animation chain */
 	struct image_s	*image;
-#ifndef RENDERER_SOFT
 	struct image_s	*glow_image; /* additive glow overlay (may be NULL) */
-#endif
 } mtexinfo_t;
 
 #define	CONTENTS_NODE	-1
@@ -421,9 +418,7 @@ typedef struct model_s
 
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];
-#ifndef RENDERER_SOFT
 	struct image_s *glowskins[MAX_MD2SKINS]; /* additive glow overlays */
-#endif
 
 	int extradatasize;
 	void *extradata;
@@ -539,10 +534,8 @@ extern void *Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilel
 	struct image_s **skins, findimage_t find_image, modtype_t *type);
 extern int Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image,
 	void *extradata, modtype_t type);
-#ifndef RENDERER_SOFT
 extern void Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
 	findimage_t find_image, modtype_t type);
-#endif
 extern struct image_s *GetSkyImage(const char *skyname, const char* surfname,
 	qboolean palettedtexture, findimage_t find_image);
 extern struct image_s *GetTexImage(const char *name, findimage_t find_image);

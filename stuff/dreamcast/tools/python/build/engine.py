@@ -17,8 +17,8 @@ def _parse_build_flags(args: list[str]) -> dict:
         elif a in ("--rend",) and i + 1 < len(args):
             i += 1
             flags["rend"] = args[i]
-            if flags["rend"] not in ("gl", "soft"):
-                print(f"Error: --rend must be gl or soft, got '{flags['rend']}'")
+            if flags["rend"] != "gl":
+                print(f"Error: --rend must be gl, got '{flags['rend']}'")
                 sys.exit(1)
         elif a in ("--arch",) and i + 1 < len(args):
             i += 1
@@ -39,27 +39,25 @@ def _make(platform: str, target: str):
 
 def _sync_dc_binaries(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
-    for rend in ("soft", "gl"):
-        for variant in ("debug", "release"):
-            suffix = f"_{variant}"
-            src = cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
-            dst = out_dir / f"makroncast_dc_{rend}{suffix}.bin"
-            if src.exists():
-                shutil.copy2(src, dst)
-                print(f"  [BIN] {src.name} -> {dst.name}")
+    for variant in ("debug", "release"):
+        suffix = f"_{variant}"
+        src = cfg.BUILD_DIR / f"makroncast_dc_gl{suffix}.bin"
+        dst = out_dir / f"makroncast_dc_gl{suffix}.bin"
+        if src.exists():
+            shutil.copy2(src, dst)
+            print(f"  [BIN] {src.name} -> {dst.name}")
 
 
 def _sync_pc_binaries(arch: int, out_dir: Path):
     base = cfg.pc_bin_base(arch)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for rend in ("gl", "soft"):
-        for variant in ("debug", "release"):
-            suffix = f"_{variant}"
-            src = cfg.BUILD_DIR / f"{base}_{rend}{suffix}"
-            dst = out_dir / f"{base}_{rend}{suffix}"
-            if src.exists():
-                shutil.copy2(src, dst)
-                print(f"  [BIN] {src.name} -> {dst.name}")
+    for variant in ("debug", "release"):
+        suffix = f"_{variant}"
+        src = cfg.BUILD_DIR / f"{base}_gl{suffix}"
+        dst = out_dir / f"{base}_gl{suffix}"
+        if src.exists():
+            shutil.copy2(src, dst)
+            print(f"  [BIN] {src.name} -> {dst.name}")
 
 
 # ── commands ──
@@ -67,12 +65,10 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 def cmd_dc(args: list[str]):
     flags = _parse_build_flags(args)
     make_target = {
-        ("debug", None): "debug.binaries",
-        ("release", None): "binaries",
+        ("debug", None): "debug.gl",
+        ("release", None): "gl",
         ("debug", "gl"): "debug.gl",
-        ("debug", "soft"): "debug.soft",
         ("release", "gl"): "gl",
-        ("release", "soft"): "soft",
     }.get((flags["type"], flags["rend"]))
     if make_target is None:
         print("Error: invalid combination of flags")
@@ -84,12 +80,10 @@ def cmd_dc(args: list[str]):
 def cmd_pc(args: list[str]):
     flags = _parse_build_flags(args)
     make_targets = {
-        ("debug", None): "pc.debug.gl pc.debug.soft",
-        ("release", None): "pc.gl pc.soft",
+        ("debug", None): "pc.debug.gl",
+        ("release", None): "pc.gl",
         ("debug", "gl"): "pc.debug.gl",
-        ("debug", "soft"): "pc.debug.soft",
         ("release", "gl"): "pc.gl",
-        ("release", "soft"): "pc.soft",
     }.get((flags["type"], flags["rend"]))
     if make_targets is None:
         print("Error: invalid combination of flags")
@@ -193,7 +187,7 @@ def cmd_build(args: list[str]):
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
 
-    make_target = "debug.binaries" if not release else "binaries"
+    make_target = "debug.gl" if not release else "gl"
     _make("dreamcast", make_target)
     enter_container("make PLATFORM=dreamcast launcher")
 

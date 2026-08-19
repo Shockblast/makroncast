@@ -19,12 +19,6 @@ static qboolean retro_tex_init = false;
 extern void qGL_ClearTextureMap(void);
 static void Bridge_SetGL2D(void);
 
-/* Shared software-renderer staging state (8bpp -> RGB565 upload).
- * Allocated once in GFX_InitSoftwareBuffer, released in
- * GFX_ShutdownSoftwareBuffer, used by GFX_Tex_Upload. */
-static GLuint sw_tex = 0;
-static uint16_t *sw_rgb_buffer = NULL;
-
 /* Set each frame by the GL renderer (R_SetPerspective) when the view is
  * submerged. Used by GFX_EndFrame to apply the software waterwarp. */
 qboolean gfx_underwater = false;
@@ -313,147 +307,11 @@ void GFX_SetScissor(int x, int y, int w, int h) {
 	}
 }
 
-#include "../../../backends/hal_ram.h"
-extern uint16_t *pal_rgb565;
-
-gfx_tex_handle_t GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
-	if (bytes_per_pixel == 1) {
-		/* Software Renderer Path: 8bpp -> RGB565 Upload */
-		if (!sw_rgb_buffer) {
-			/* Staging buffer not yet allocated by GFX_InitSoftwareBuffer.
-			 * Defensive: refuse to upload rather than deref NULL. */
-			return 0;
-		}
-
-		glBindTexture(GL_TEXTURE_2D, sw_tex);
-		
-		/* Use ramcast optimized conversion */
-		MEM_Upload8to16(sw_rgb_buffer, data, w, h, w, pal_rgb565);
-		
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, sw_rgb_buffer);
-		
-		GLint filter_mode = (filter == GFX_TEX_NEAREST) ? GL_NEAREST : GL_LINEAR;
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode);
-		
-		return (gfx_tex_handle_t)sw_tex;
-	}
-
-	/* Standard Hardware Texture path */
-	GLuint tex;
-	glGenTextures(1, &tex);
-	glBindTexture(GL_TEXTURE_2D, tex);
-	
-	GLenum format = (bytes_per_pixel == 4) ? GL_RGBA : GL_RGB;
-	
-	glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, format, GL_UNSIGNED_BYTE, data);
-	
-	GLint filter_mode = (filter == GFX_TEX_NEAREST) ? GL_NEAREST : GL_LINEAR;
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode);
-	
-	return (gfx_tex_handle_t)tex;
-}
-
-void GFX_Tex_Bind(gfx_tex_handle_t tex) {
-	glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
-}
-
-void GFX_Tex_Free(gfx_tex_handle_t tex) {
-	GLuint gl_tex = (GLuint)tex;
-	glDeleteTextures(1, &gl_tex);
-}
-
-void GFX_BeginScene(void) {
-	/* 
-	 * For Software Renderer support on PC: 
-	 * We don't necessarily clear here if the software renderer 
-	 * fills the whole screen anyway, but it's safer.
-	 */
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-}
-
 void GFX_SetPalette(const uint32_t *pal256) {
 	/* 
 	 * On PC, we mostly use this to update internal caches 
 	 * or if we had a palette-based shader.
 	 */
-}
-
-void GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
-	int win_w, win_h;
-	extern SDL_Window* window;
-
-	if (window)
-		SDL_GL_GetDrawableSize(window, &win_w, &win_h);
-	else {
-		win_w = viddef.width;
-		win_h = viddef.height;
-	}
-
-	glViewport(0, 0, win_w, win_h);
-	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	glDisable(GL_SCISSOR_TEST);
-
-	glClearColor(0, 0, 0, 1);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-	glDisable(GL_DEPTH_TEST);
-	glEnable(GL_TEXTURE_2D);
-
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(-1, 1, -1, 1, -1, 1);
-
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-
-	float target_aspect = (float)viddef.width / (float)viddef.height;
-	float win_aspect = (float)win_w / (float)win_h;
-	float scale_x = 1.0f, scale_y = 1.0f;
-	
-	if (win_aspect > target_aspect) 
-		scale_x = target_aspect / win_aspect;
-	else 
-		scale_y = win_aspect / target_aspect;
-
-	glBegin(GL_QUADS);
-	glColor4ub((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, (color >> 24) & 0xFF);
-	glTexCoord2f(s1, t1); glVertex2f(-scale_x,  scale_y); // Top-left
-	glTexCoord2f(s2, t1); glVertex2f( scale_x,  scale_y); // Top-right
-	glTexCoord2f(s2, t2); glVertex2f( scale_x, -scale_y); // Bottom-right
-	glTexCoord2f(s1, t2); glVertex2f(-scale_x, -scale_y); // Bottom-left
-	glEnd();
-
-	glDisable(GL_TEXTURE_2D);
-	glEnable(GL_DEPTH_TEST);
-}
-
-void *GFX_InitSoftwareBuffer(int width, int height) {
-	/* On PC, the software renderer keeps its own RAM framebuffer but needs a
-	 * persistent RGB565 staging buffer for the GL upload. Allocate it once
-	 * here (called from SWimp_CreateRender) instead of lazily per-frame, so a
-	 * failed allocation is reported as a fatal error instead of a NULL deref. */
-	if (!sw_tex)
-		glGenTextures(1, &sw_tex);
-	if (!sw_rgb_buffer) {
-		sw_rgb_buffer = malloc(width * height * 2);
-		if (!sw_rgb_buffer)
-			Com_Error(ERR_FATAL, "%s: can't allocate software staging buffer (%dx%d)",
-			          __func__, width, height);
-	}
-	return sw_rgb_buffer;
-}
-
-void GFX_ShutdownSoftwareBuffer(void *buffer) {
-	if (sw_rgb_buffer) {
-		free(sw_rgb_buffer);
-		sw_rgb_buffer = NULL;
-	}
-	if (sw_tex) {
-		glDeleteTextures(1, &sw_tex);
-		sw_tex = 0;
-	}
 }
 
 void GFX_DrawWorld(void *world_data) {
@@ -462,15 +320,6 @@ void GFX_DrawWorld(void *world_data) {
 
 void GFX_DrawEntity(void *ent_data) {
 	/* To be implemented by the specific renderer call */
-}
-
-void GFX_EndScene(void) {
-	/* On PC, the software renderer calls GFX_EndScene after drawing the 2D quad,
-	 * so we swap the buffers here to display it. */
-	extern SDL_Window* window;
-	if (window) {
-		SDL_GL_SwapWindow(window);
-	}
 }
 
 void qGL_ClearTextureMap(void) {

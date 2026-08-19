@@ -28,8 +28,8 @@ class RunFlags:
             elif a in ("--rend",) and i + 1 < len(args):
                 i += 1
                 self.rend = args[i]
-                if self.rend not in ("gl", "soft"):
-                    print("Error: --rend must be gl or soft")
+                if self.rend != "gl":
+                    print("Error: --rend must be gl")
                     sys.exit(1)
             elif a in ("--arch",) and i + 1 < len(args):
                 i += 1
@@ -81,7 +81,7 @@ def cmd_runpc(args: list[str]):
         print("Usage: ./mkdc runpc [flags]")
         print("  --debug              Run debug binary (default)")
         print("  --release            Run release binary")
-        print("  --rend gl|soft       Renderer (default: gl)")
+        print("  --rend gl           Renderer (default: gl)")
         print("  --arch 32|64         Architecture (default: 64)")
         print("  --gdb                Run under GDB")
         print("  -- <args>            Extra args for the game")
@@ -121,7 +121,7 @@ def cmd_rundc(args: list[str]):
         print("Usage: ./mkdc rundc [flags]")
         print("  --debug              Launch debug binary (default)")
         print("  --release            Launch release binary")
-        print("  --rend gl|soft       Game renderer (gl or soft, default: gl)")
+        print("  --rend gl           Game renderer (default: gl)")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")

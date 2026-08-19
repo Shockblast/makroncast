@@ -25,7 +25,7 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 ### Mirror Layout
 
-All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_soft.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gl.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
 ## Build System
 
@@ -64,11 +64,11 @@ Key video/tooling config options:
 All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and release binaries coexist with `_debug`/`_release` suffixes.
 
 **Makefile targets:**
-- `make pc` - Build PC debug+release binaries (GL + Soft)
-- `make pc.gl` / `make pc.soft` - PC release single-renderer
-- `make pc.debug.gl` / `make pc.debug.soft` - PC debug single-renderer
-- `make soft` / `make gl` - Dreamcast release
-- `make debug.soft` / `make debug.gl` - Dreamcast debug
+- `make pc` - Build PC debug+release binaries (GL)
+- `make pc.gl` - PC release single-renderer
+- `make pc.debug.gl` - PC debug single-renderer
+- `make gl` - Dreamcast release
+- `make debug.gl` - Dreamcast debug
 - `make launcher` - Dreamcast boot loader
 
 **Dev tool (`./mkdc`)** - single entry point for all operations:
@@ -76,16 +76,16 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gl|soft]       Compile Dreamcast binaries → quake2/
-  pc [--release] [--rend gl|soft]       Compile PC binaries → quake2/
-  pc --arch 32                          Compile PC 32-bit (default: 64)
-  launcher                              Compile boot loader
+  dc [--release] [--rend gl]       Compile Dreamcast binaries → quake2/
+  pc [--release] [--rend gl]       Compile PC binaries → quake2/
+  pc --arch 32                     Compile PC 32-bit (default: 64)
+  launcher                         Compile boot loader
   clean [--debug] [--release] [...]     Remove build artifacts
   build [--release] [--skip-assets]     Full Dreamcast build
 
 Run commands:
-  runpc [--debug|--release] [--rend soft|gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend soft|gl] [--emulator flycast] [--gdb]
+  runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
+  rundc [--debug|--release] [--rend gl] [--emulator flycast] [--gdb]
   shell [<cmd>]
 
 Asset commands:
@@ -119,7 +119,6 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, palette, particles, models, pvs, common) |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (image, model, light, cull, sky, warp, misc, cvar) |
 | `GL_OBJS_` | GL1 renderer (atlas, buffer, cvar, draw, image, light, lightmap, main, mesh, misc, model, scrap, surf, warp) |
-| `SOFT_REFRESH_OBJS_` | Software renderer (aclip, alias, bsp, cvar, draw, edge, image, light, lut, main, misc, model, part, poly, polyset, rast, scan, sprite, surf) |
 | `METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
 | `METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
 | `CORE_OBJS_LIST` | Aggregate of all the above (used as base for both render targets) |
@@ -133,7 +132,7 @@ All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc`
 | `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o`                                                                  |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
-- `GL_OBJS_` linked when `BUILD_TYPE=gl`, `SOFT_REFRESH_OBJS_` when `BUILD_TYPE=soft` - mutually exclusive.
+- `GL_OBJS_` linked when `BUILD_TYPE=gl` (the only renderer; the soft renderer was removed).
 
 ### Platform Detection (`arch.h`)
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
@@ -156,9 +155,9 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 
 ---
 
-## Renderer Architecture (3 Layers)
+## Renderer Architecture (2 Layers)
 
-The refresh (renderer) system has three layers, selected at link time:
+The refresh (renderer) system has two layers, selected at link time:
 
 ```
                            ┌──────────────────────────────┐
@@ -170,53 +169,44 @@ The refresh (renderer) system has three layers, selected at link time:
                            │  r_shadows.c                  │
                            └──────────────────────────────┘
                                        │
-                  ┌────────────────────┴────────────────────┐
-                  │                                         │
-     ┌────────────────────────┐            ┌────────────────────────┐
-     │  gl1/  (OpenGL)        │            │  soft/  (Software)     │
-     │  gl1_cvar.c            │            │  sw_cvar.c             │
-     │  gl1_main.c            │            │  sw_main.c             │
-     │  gl1_image.c, ...      │            │  sw_image.c, ...       │
-     │  header/local.h        │            │  header/local.h        │
-     │  gl1_atlas.c           │            │                        │
-     └────────────────────────┘            └────────────────────────┘
+                                       ▼
+                     ┌──────────────────────────────┐
+                     │  gl1/  (OpenGL / GLdc)       │
+                     │  gl1_cvar.c                  │
+                     │  gl1_main.c                  │
+                     │  gl1_image.c, ...            │
+                     │  header/local.h              │
+                     │  gl1_atlas.c                 │
+                     └──────────────────────────────┘
 ```
 
-- **Shared layer** (`src/client/refresh/r_*.c`): Always linked (via `REFRESH_MANAGER_OBJS_` in `CORE_OBJS_LIST`).
-- **GL1 layer** (`src/client/refresh/gl1/`): Linked when building the GL target.
-- **Soft layer** (`src/client/refresh/soft/`): Linked when building the Soft target.
+- **Shared layer** (`src/backends/video/refresh/r_*.c`): Always linked (via `REFRESH_MANAGER_OBJS_` in `CORE_OBJS_LIST`).
+- **GL1 layer** (`src/backends/video/gl/`): Linked when building the GL target. This is the only renderer; the software renderer was removed.
 
-Both `GL_OBJS_` and `SOFT_REFRESH_OBJS_` are mutually exclusive - only one is added to the link line.
-
-The include chain for each renderer is:
+The include chain is:
 ```
-  gl1/header/local.h  ──→  r_local.h  ──→  r_shared.h  ──→  ref.h
-  soft/header/local.h ──→  r_local.h  ──→  r_shared.h  ──→  ref.h
+  gl/header/local.h  ──→  r_local.h  ──→  r_shared.h  ──→  ref.h
 ```
 
 ### CVAR System
 
-Cvars are registered by dedicated files, one per layer:
+Cvars are registered by dedicated files:
 
 | File | Function | Scope |
 |------|----------|-------|
-| `r_cvar.c` | `R_RegisterShared()` | Shared between both renderers |
-| `gl1/gl1_cvar.c` | `R_RegisterGL()` | GL-only cvars |
-| `soft/sw_cvar.c` | `R_RegisterSW()` | Soft-only cvars |
+| `r_cvar.c` | `R_RegisterShared()` | Shared renderer cvars |
+| `gl/gl_cvar.c` | `R_RegisterGL()` | GL-only cvars |
 
-Each renderer-specific function calls `R_RegisterShared()` first, so shared cvars are always registered before renderer-specific ones:
+`R_RegisterGL()` calls `R_RegisterShared()` first, so shared cvars are always registered before renderer-specific ones:
 
 ```
   R_RegisterGL() → calls R_RegisterShared() → registers shared cvars + commands
                  → then registers GL-specific cvars
-
-  R_RegisterSW() → calls R_RegisterShared() → registers shared cvars + commands
-                 → then registers SW-specific cvars
 ```
 
 The shared command list (`imagelist`, `screenshot`, `modellist`) is registered once by `R_RegisterShared()`.
 
-**Naming convention**: Shared cvar pointers use the `r_` prefix (e.g., `r_lefthand`, `r_lightmap`). GL code that historically used `gl_lefthand` or `gl_lightmap` now has `#define` aliases in `gl1/header/local.h`.
+**Naming convention**: Shared cvar pointers use the `r_` prefix (e.g., `r_lefthand`, `r_lightmap`). GL code that historically used `gl_lefthand` or `gl_lightmap` now has `#define` aliases in `gl/header/local.h`.
 
 ### The `ri` Interface (`refimport_t`)
 
@@ -233,19 +223,17 @@ typedef struct {
 
 Shared modules (like `r_cvar.c`, `r_model.c`, `r_misc.c`) access engine services via `ri.Cvar_Get()`, `ri.FS_LoadFile()`, etc.
 
-### Shared Types with Renderer-Specific Fields
+### Shared Types
 
-The shared header `r_shared.h` defines types that contain **both** GL and Software fields in the same struct:
+The shared header `r_shared.h` defines the geometry types used by the GL renderer:
 
-- **`image_t`** - has `texnum` (GL) and `pixels[4]` (Soft) side by side.
-- **`msurface_t`** - has `lightmaptexturenum` + `polys` (GL) and `cachespots` + `nextalphasurface` (Soft).
+- **`image_t`** - texture upload state.
+- **`msurface_t`** - surface geometry + `lightmaptexturenum` + `polys`.
 - **`model_t`** - fully shared.
-
-This avoids separate copies of geometry data when both renderers are compiled for the same architecture.
 
 ### GL1 Renderer Files
 
-Located in `src/client/refresh/gl1/`:
+Located in `src/backends/video/gl/`:
 
 | File | Purpose |
 |------|---------|
@@ -263,17 +251,6 @@ Located in `src/client/refresh/gl1/`:
 | `gl1_misc.c` | Miscellaneous GL state, gamma |
 | `gl1_scrap.c` | Scrap texture atlas allocation |
 | `gl1_buffer.c` | Vertex buffer management |
-
-### Software Renderer Files
-
-Located in `src/client/refresh/soft/` (19 files):
-
-```
-sw_aclip.c  sw_alias.c  sw_bsp.c   sw_cvar.c   sw_draw.c
-sw_edge.c   sw_image.c  sw_light.c sw_lut.c    sw_main.c
-sw_misc.c   sw_model.c  sw_part.c  sw_poly.c   sw_polyset.c
-sw_rast.c   sw_scan.c   sw_sprite.c sw_surf.c
-```
 
 ---
 
@@ -483,7 +460,7 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - `./mkdc pc` or `./mkdc pc --arch 32` - PC build
 - `./mkdc dc` - Dreamcast build
 - `./mkdc build` - Full Dreamcast build (binaries + assets + CDI)
-- `make pc` or `make pc.gl` / `make pc.soft` - Direct Makefile targets
+- `make pc` or `make pc.gl` - Direct Makefile targets
 - `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
 - `./mkdc sync --wal --bsp --md2` - Sync original assets to mirror
 

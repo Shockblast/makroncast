@@ -392,11 +392,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		char dds_name[MAX_QPATH];
 		Q_strlcpy(dds_name, namewe, sizeof(dds_name));
 		Q_strlcat(dds_name, ".dds", sizeof(dds_name));
-#if defined(RENDERER_SOFT)
-		image = LoadDDS_Decompress(dds_name, namewe, type, load_image);
-#else
 		image = LoadDDS(dds_name, namewe, type);
-#endif
 	}
 #endif
 
@@ -544,7 +540,6 @@ GetTexImage(const char *name, findimage_t find_image)
 struct image_s *
 GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 {
-#ifndef RENDERER_SOFT
 	char	glowname[MAX_QPATH];
 	const char *dot;
 	size_t	len;
@@ -570,9 +565,6 @@ GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 	Q_strlcat(glowname, "_glow", sizeof(glowname));
 
 	return find_image(glowname, type);
-#else
-	return NULL;
-#endif
 }
 
 struct image_s *

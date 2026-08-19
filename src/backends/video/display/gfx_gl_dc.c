@@ -35,13 +35,13 @@ extern void glColorTableEXT(GLenum target, GLenum internalFormat, GLsizei width,
  * Dreamcast GLDC implementation of the GFX Bridge 
  */
 
-extern uint16_t *pal_rgb565;
-static int pvr_tex_w, pvr_tex_h;
-static void *pvr_tex_ptr = NULL;
-static int pvr_pages_allocated = 0;
+/* Set each frame by the GL renderer (R_SetPerspective) when the view is
+ * submerged. The DC backend does not apply the software mesh warp (GL
+ * frustum skew is used), but the symbol is still referenced by shared code. */
+qboolean gfx_underwater = false;
+
 static qboolean gl_initialized = false;
 static void *g_reserved_vram = NULL;
-static qboolean pvr_tex_is_vram = false;
 
 /* ── VRAM Pre-Reservation (two-phase init) ── */
 
@@ -68,45 +68,6 @@ void GFX_ReleaseVRAM(void) {
 
 void *GFX_GetReservedVRAM(void) {
 	return g_reserved_vram;
-}
-
-void *GFX_InitSoftwareBuffer(int width, int height) {
-	pvr_tex_w = 512;
-	pvr_tex_h = 256;
-	
-	if (width > 512 || height > 256) {
-		pvr_tex_w = 1024;
-		pvr_tex_h = 512;
-	}
-
-	pvr_pages_allocated = 1;
-	
-	if (pvr_tex_ptr) free(pvr_tex_ptr);
-	pvr_tex_is_vram = false;
-	
-	// Try pre-reserved VRAM first (two-phase init), fallback to malloc
-	pvr_tex_ptr = GFX_GetReservedVRAM();
-	if (pvr_tex_ptr) {
-		// Take ownership
-		g_reserved_vram = NULL;
-		pvr_tex_is_vram = true;
-		Sys_DebugPrintf("GFX: Using pre-reserved PVR VRAM for staging buffer\n");
-	} else {
-		pvr_tex_ptr = malloc(pvr_tex_w * pvr_tex_h * 2 * pvr_pages_allocated);
-	}
-	return pvr_tex_ptr;
-}
-
-void GFX_ShutdownSoftwareBuffer(void *buffer) {
-	if (pvr_tex_ptr) {
-		if (pvr_tex_is_vram) {
-			pvr_mem_free(pvr_tex_ptr);
-		} else {
-			free(pvr_tex_ptr);
-		}
-		pvr_tex_ptr = NULL;
-		pvr_tex_is_vram = false;
-	}
 }
 
 qboolean GFX_Init(void) {
@@ -191,47 +152,6 @@ void GFX_SetScissor(int x, int y, int w, int h) {
 	}
 }
 
-gfx_tex_handle_t GFX_Tex_Upload(void *data, int w, int h, int bytes_per_pixel, gfx_filter_t filter) {
-	static GLuint sw_tex = 0;
-
-	if (bytes_per_pixel == 1) {
-		/* Software Renderer Path: 8bpp -> RGB565 Upload using GLDC */
-		if (!sw_tex) glGenTextures(1, &sw_tex);
-
-		glBindTexture(GL_TEXTURE_2D, sw_tex);
-		
-		MEM_Upload8to16(pvr_tex_ptr, data, w, h, pvr_tex_w, pal_rgb565);
-		
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pvr_tex_ptr);
-		
-		GLint filter_mode = (filter == GFX_TEX_NEAREST) ? GL_NEAREST : GL_LINEAR;
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter_mode);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter_mode);
-		
-		return (gfx_tex_handle_t)sw_tex;
-	}
-
-	return 0;
-}
-
-void GFX_Tex_Bind(gfx_tex_handle_t tex) {
-	glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
-}
-
-void GFX_Tex_Free(gfx_tex_handle_t tex) {
-	GLuint gl_tex = (GLuint)tex;
-	glDeleteTextures(1, &gl_tex);
-}
-
-void GFX_BeginScene(void) {
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-}
-
-void GFX_EndScene(void) {
-	/* GLdc optimized swap */
-	glKosSwapBuffers();
-}
-
 void GFX_SetPalette(const uint32_t *pal256) {
 	/* 
 	 * Update the hardware shared palette bank 0.
@@ -243,32 +163,6 @@ void GFX_SetPalette(const uint32_t *pal256) {
 	}
 
 	glColorTableEXT(GL_SHARED_TEXTURE_PALETTE_8_KOS, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal256);
-}
-
-void GFX_DrawQuad2D(int x, int y, int w, int h, float s1, float t1, float s2, float t2, uint32_t color) {
-	/* Standard GL 2D Projection for GLDC */
-	glDisable(GL_DEPTH_TEST);
-	glMatrixMode(GL_PROJECTION);
-	glPushMatrix();
-	glLoadIdentity();
-	glOrtho(0, viddef.width, viddef.height, 0, -1, 1);
-	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
-	glLoadIdentity();
-
-	glBegin(GL_QUADS);
-	glColor4ub((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, (color >> 24) & 0xFF);
-	glTexCoord2f(s1, t1); glVertex2i(x, y);
-	glTexCoord2f(s2, t1); glVertex2i(x + w, y);
-	glTexCoord2f(s2, t2); glVertex2i(x + w, y + h);
-	glTexCoord2f(s1, t2); glVertex2i(x, y + h);
-	glEnd();
-
-	glMatrixMode(GL_PROJECTION);
-	glPopMatrix();
-	glMatrixMode(GL_MODELVIEW);
-	glPopMatrix();
-	glEnable(GL_DEPTH_TEST);
 }
 
 void GFX_DrawWorld(void *world_data) {

@@ -50,7 +50,6 @@ class Config:
     PC64_BIN_BASE: str
 
     # ── Build artifacts ──
-    ELF_DC_SOFT_DEBUG: Path
     ELF_DC_GL_DEBUG: Path
     CDI_DC: Path
 

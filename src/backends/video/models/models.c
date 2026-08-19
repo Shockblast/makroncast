@@ -316,11 +316,9 @@ Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image, void *extradata,
 	return 0;
 }
 
-#ifndef RENDERER_SOFT
 /*
  * Resolves the additive glow overlays for MD2/SP2 skins. Mirrors the skin
  * name iteration of Mod_ReLoadSkins, but loads the "<name>_glow" variant.
- * No-op for the soft renderer (no glowskins array).
  */
 void
 Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
@@ -345,9 +343,6 @@ Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
 		}
 	}
 }
-#endif
-
-
 
 void Mod_SetParent(mnode_t *node, mnode_t *parent)
 {
@@ -576,13 +571,9 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 		}
 
 		out->image = image;
-#ifndef RENDERER_SOFT
-		{
-			char glowname[MAX_QPATH];
-			Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", in->texture);
-			out->glow_image = GetGlowImage(glowname, it_wall, find_image);
-		}
-#endif
+		char glowname[MAX_QPATH];
+		Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", in->texture);
+		out->glow_image = GetGlowImage(glowname, it_wall, find_image);
 	}
 
 	mtexinfo_t *base = *texinfo;
