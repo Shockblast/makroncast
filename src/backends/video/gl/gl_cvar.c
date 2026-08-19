@@ -54,6 +54,8 @@ cvar_t *gl_stereo_convergence;
 
 cvar_t *gl_znear;
 cvar_t *gl_minlight;
+cvar_t *r_item_lightpulse;
+cvar_t *r_weaponlight;
 cvar_t *gl_waterwarp;
 cvar_t *gl_waterwarp_method;
 cvar_t *intensity;
@@ -100,6 +102,8 @@ void R_RegisterGL(void)
 	gl_glow = Cvar_Get("gl_glow", "1", CVAR_ARCHIVE);
 	gl_znear = Cvar_Get("gl_znear", "4", CVAR_ARCHIVE);
 	gl_minlight = Cvar_Get("gl_minlight", "0", CVAR_ARCHIVE);
+	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
+	r_weaponlight = Cvar_Get("r_weaponlight", "1", CVAR_ARCHIVE);
 
 	gl_texturemode = Cvar_Get("gl_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
 	gl_texturealphamode = Cvar_Get("gl_texturealphamode", "default", CVAR_ARCHIVE);

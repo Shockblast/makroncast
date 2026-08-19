@@ -609,7 +609,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		}
 	}
 
-	if (currententity->flags & RF_MINLIGHT)
+	if (currententity->flags & RF_MINLIGHT && r_weaponlight->value)
 	{
 		for (i = 0; i < 3; i++)
 		{
@@ -627,7 +627,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		}
 	}
 
-	if (currententity->flags & RF_GLOW)
+	if (currententity->flags & RF_GLOW && r_item_lightpulse->value)
 	{
 		/* bonus items will pulse with time */
 		float scale;

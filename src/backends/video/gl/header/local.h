@@ -75,6 +75,8 @@ static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalF
 
 
 extern cvar_t *gl_minlight;
+extern cvar_t *r_item_lightpulse;
+extern cvar_t *r_weaponlight;
 
 void R_EndFrame(void);
 void R_ShutdownContext(void);
