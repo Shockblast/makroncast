@@ -310,7 +310,7 @@ def _dxt_fmt_for_dir(path: str) -> str:
     if config.cfg.TEX_PC_FMT:
         return config.cfg.TEX_PC_FMT
     if _is_blob_shadow(path):
-        return "dxt1"
+        return "dxt5"
     rel = path.replace("\\", "/").rstrip("/")
     dirname = os.path.basename(rel)
     if dirname in ("pics", "sprites"):
