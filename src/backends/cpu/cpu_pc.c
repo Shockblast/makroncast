@@ -7,6 +7,8 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+#define DEG2RAD(a) ((a * M_PI) / 180.0F)
+
 /*
  * CPU_SetupFPU
  *
@@ -173,17 +175,26 @@ static void pc_AngleVectors(const float angles[3], float forward[3], float right
 	float sr = sinf(angles[2] * (M_PI*2/360));
 	float cr = cosf(angles[2] * (M_PI*2/360));
 
-	forward[0] = cp*cy;
-	forward[1] = cp*sy;
-	forward[2] = -sp;
+	if (forward)
+	{
+		forward[0] = cp*cy;
+		forward[1] = cp*sy;
+		forward[2] = -sp;
+	}
 
-	right[0] = -sr*sp*cy + cr*sy;
-	right[1] = -sr*sp*sy - cr*cy;
-	right[2] = -sr*cp;
+	if (right)
+	{
+		right[0] = -sr*sp*cy + cr*sy;
+		right[1] = -sr*sp*sy - cr*cy;
+		right[2] = -sr*cp;
+	}
 
-	up[0] = cr*sp*cy + sr*sy;
-	up[1] = cr*sp*sy - sr*cy;
-	up[2] = cr*cp;
+	if (up)
+	{
+		up[0] = cr*sp*cy + sr*sy;
+		up[1] = cr*sp*sy - sr*cy;
+		up[2] = cr*cp;
+	}
 }
 
 void CPU_BuildAliasTransform(
@@ -212,6 +223,106 @@ void CPU_BuildAliasTransform(
 	aliasoldworldtransform[0][3] = oldorigin[0] - r_origin[0];
 	aliasoldworldtransform[1][3] = oldorigin[1] - r_origin[1];
 	aliasoldworldtransform[2][3] = oldorigin[2] - r_origin[2];
+}
+
+/*
+ * CPU_AngleVectors (PC fallback)
+ */
+void CPU_AngleVectors(
+				const float angles[3],
+				float forward[3],
+				float right[3],
+				float up[3]
+) {
+	pc_AngleVectors(angles, forward, right, up);
+}
+
+/*
+ * CPU_RotatePointAroundVector (PC fallback)
+ */
+void CPU_RotatePointAroundVector(
+				float dst[3],
+				const float dir[3],
+				const float point[3],
+				float degrees
+) {
+	float m[3][3];
+	float im[3][3];
+	float zrot[3][3];
+	float tmpmat[3][3];
+	float rot[3][3];
+	int i;
+	vec3_t vr, vup, vf;
+
+	vf[0] = dir[0];
+	vf[1] = dir[1];
+	vf[2] = dir[2];
+
+	PerpendicularVector(vr, dir);
+	CrossProduct(vr, vf, vup);
+
+	m[0][0] = vr[0];
+	m[1][0] = vr[1];
+	m[2][0] = vr[2];
+
+	m[0][1] = vup[0];
+	m[1][1] = vup[1];
+	m[2][1] = vup[2];
+
+	m[0][2] = vf[0];
+	m[1][2] = vf[1];
+	m[2][2] = vf[2];
+
+	CPU_Memcpy32(im, m, sizeof(im));
+
+	im[0][1] = m[1][0];
+	im[0][2] = m[2][0];
+	im[1][0] = m[0][1];
+	im[1][2] = m[2][1];
+	im[2][0] = m[0][2];
+	im[2][1] = m[1][2];
+
+	memset(zrot, 0, sizeof(zrot));
+	zrot[2][2] = 1.0F;
+
+	zrot[0][0] = (float)cos(DEG2RAD(degrees));
+	zrot[0][1] = (float)sin(DEG2RAD(degrees));
+	zrot[1][0] = (float)-sin(DEG2RAD(degrees));
+	zrot[1][1] = (float)cos(DEG2RAD(degrees));
+
+	R_ConcatRotations(m, zrot, tmpmat);
+	R_ConcatRotations(tmpmat, im, rot);
+
+	for (i = 0; i < 3; i++)
+	{
+		dst[i] = rot[i][0] * point[0] + rot[i][1] * point[1] + rot[i][2] *
+				 point[2];
+	}
+}
+
+/*
+ * CPU_ProjectPointOnPlane (PC fallback)
+ */
+void CPU_ProjectPointOnPlane(
+				float dst[3],
+				const float p[3],
+				const float normal[3]
+) {
+	float d;
+	vec3_t n;
+	float inv_denom;
+
+	inv_denom = 1.0F / DotProduct(normal, normal);
+
+	d = DotProduct(normal, p) * inv_denom;
+
+	n[0] = normal[0] * inv_denom;
+	n[1] = normal[1] * inv_denom;
+	n[2] = normal[2] * inv_denom;
+
+	dst[0] = p[0] - d * n[0];
+	dst[1] = p[1] - d * n[1];
+	dst[2] = p[2] - d * n[2];
 }
 
 void Sys_InitCPU(void)

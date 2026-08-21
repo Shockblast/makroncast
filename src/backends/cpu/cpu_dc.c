@@ -187,6 +187,142 @@ void CPU_BuildAliasTransform(
 	aliasoldworldtransform[2][3] = oldorigin[2] - r_origin[2];
 }
 
+/*
+ * CPU_AngleVectors (SH4: 3x FSCA via SH4ZAM sincos pairs)
+ *
+ * Replaces 6 libm sin/cos calls with 3 FSCA instructions (~57 cycles each).
+ * shz_sincosf_deg handles negative and >360 degree inputs natively
+ * (modular fixed-point reduction in FSCA).
+ */
+void CPU_AngleVectors(
+				const float angles[3],
+				float forward[3],
+				float right[3],
+				float up[3]
+) {
+	shz_sincos_t sy = shz_sincosf_deg(angles[YAW]);
+	shz_sincos_t sp = shz_sincosf_deg(angles[PITCH]);
+	shz_sincos_t sr = shz_sincosf_deg(angles[ROLL]);
+
+	if (forward) {
+		forward[0] = sp.cos * sy.cos;
+		forward[1] = sp.cos * sy.sin;
+		forward[2] = -sp.sin;
+	}
+
+	if (right) {
+		right[0] = -sr.sin * sp.sin * sy.cos + sr.cos * sy.sin;
+		right[1] = -sr.sin * sp.sin * sy.sin - sr.cos * sy.cos;
+		right[2] = -sr.sin * sp.cos;
+	}
+
+	if (up) {
+		up[0] = sr.cos * sp.sin * sy.cos + sr.sin * sy.sin;
+		up[1] = sr.cos * sp.sin * sy.sin - sr.sin * sy.cos;
+		up[2] = sr.cos * sp.cos;
+	}
+}
+
+/*
+ * CPU_RotatePointAroundVector (SH4 XMTRX-accelerated)
+ *
+ * rot = m * zrot * im  ->  dst = rot * point
+ *
+ * Column-major mapping (proven pattern from CPU_ConcatTransforms):
+ * load_rows_3x4(m rows) sets XMTRX = m; apply() post-multiplies in the
+ * column-major domain which composes row-major products left-to-right
+ * once inputs are stored transposed (elem2D[c][r] = src[r][c]).
+ */
+void CPU_RotatePointAroundVector(
+				float dst[3],
+				const float dir[3],
+				const float point[3],
+				float degrees
+) {
+	vec3_t vr, vup, vf;
+	shz_vec4_t mrows[3];
+	shz_mat3x4_t zrot_c, im_c;
+	float m[3][3];
+	float c, s;
+	int i;
+
+	vf[0] = dir[0];
+	vf[1] = dir[1];
+	vf[2] = dir[2];
+
+	PerpendicularVector(vr, dir);
+	CrossProduct(vr, vf, vup);
+
+	for (i = 0; i < 3; i++) {
+		m[i][0] = vr[i];
+		m[i][1] = vup[i];
+		m[i][2] = vf[i];
+	}
+
+	c = cos(degrees * (M_PI * 2 / 360));
+	s = sin(degrees * (M_PI * 2 / 360));
+
+	/* zrot stored transposed: elem2D[c][r] = zrot[r][c] */
+	zrot_c.elem2D[0][0] = c;
+	zrot_c.elem2D[0][1] = -s;
+	zrot_c.elem2D[0][2] = 0.0f;
+	zrot_c.elem2D[1][0] = s;
+	zrot_c.elem2D[1][1] = c;
+	zrot_c.elem2D[1][2] = 0.0f;
+	zrot_c.elem2D[2][0] = 0.0f;
+	zrot_c.elem2D[2][1] = 0.0f;
+	zrot_c.elem2D[2][2] = 1.0f;
+
+	/* im = m^T, stored transposed back => elem2D[c][r] = m[c][r] */
+	im_c.elem2D[0][0] = vr[0];
+	im_c.elem2D[0][1] = vr[1];
+	im_c.elem2D[0][2] = vr[2];
+	im_c.elem2D[1][0] = vup[0];
+	im_c.elem2D[1][1] = vup[1];
+	im_c.elem2D[1][2] = vup[2];
+	im_c.elem2D[2][0] = vf[0];
+	im_c.elem2D[2][1] = vf[1];
+	im_c.elem2D[2][2] = vf[2];
+
+	/* translation column zero */
+	for (i = 0; i < 3; i++) {
+		zrot_c.elem2D[3][i] = 0.0f;
+		im_c.elem2D[3][i] = 0.0f;
+	}
+
+	for (i = 0; i < 3; i++) {
+		mrows[i].x = m[i][0];
+		mrows[i].y = m[i][1];
+		mrows[i].z = m[i][2];
+		mrows[i].w = 0.0f;
+	}
+
+	shz_xmtrx_load_rows_3x4(&mrows[0], &mrows[1], &mrows[2]);
+	shz_xmtrx_apply_3x4(&zrot_c);
+	shz_xmtrx_apply_3x4(&im_c);
+
+	shz_vec3_deref(dst) = shz_xmtrx_transform_point3(shz_vec3_deref(point));
+}
+
+/*
+ * CPU_ProjectPointOnPlane (SH4: batched dots via SH4ZAM dot2)
+ */
+void CPU_ProjectPointOnPlane(
+				float dst[3],
+				const float p[3],
+				const float normal[3]
+) {
+	shz_vec2_t d = shz_vec3_dot2(shz_vec3_deref(normal),
+				     shz_vec3_deref(normal),
+				     shz_vec3_deref(p));
+
+	float inv_denom = 1.0f / d.x;
+
+	dst[0] = p[0] - d.y * inv_denom * (normal[0] * inv_denom);
+	dst[1] = p[1] - d.y * inv_denom * (normal[1] * inv_denom);
+	dst[2] = p[2] - d.y * inv_denom * (normal[2] * inv_denom);
+}
+
 void Sys_InitCPU(void)
 {
 	CPU_SetupFPU();

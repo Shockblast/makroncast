@@ -21,6 +21,12 @@
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 
 #include <sh4zam/shz_sh4zam.h>
+#include <sh4zam/shz_version.h>
+
+/* Makroncast requires the batch-dot / sincos APIs from SH4ZAM 0.7.0+ */
+#if SHZ_VERSION < SHZ_VERSION_INIT(0, 7, 0)
+#error "SH4ZAM >= 0.7.0 required (update libsh4zam in KOSAIO)"
+#endif
 
 /* SH4ZAM Math Bridge */
 #define DotProduct(x, y)        shz_vec3_dot(shz_vec3_deref(x), shz_vec3_deref(y))
