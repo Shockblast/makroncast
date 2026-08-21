@@ -201,7 +201,6 @@ extern cvar_t *gl_overbrightbits;
 extern cvar_t *gl_particle_method;
 extern cvar_t *gl_multitexture;
 extern cvar_t *gl_lightmapcopies;
-extern cvar_t *gl_discardfb;
 
 extern cvar_t *gl_particle_min_size;
 extern cvar_t *gl_particle_max_size;

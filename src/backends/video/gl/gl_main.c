@@ -715,15 +715,6 @@ R_PolyBlend(void)
 	glColor4f(1, 1, 1, 1);
 }
 
-static void
-R_ResetClearColor(void)
-{
-	if (gl_discardfb->value == 1 && !r_clear->value)
-	{
-		glClearColor(0, 0, 0, 0.5);
-	}
-}
-
 void
 R_SetupFrame(void)
 {
@@ -802,7 +793,6 @@ R_SetupFrame(void)
 				viddef.height - r_newrefdef.height - r_newrefdef.y,
 				r_newrefdef.width, r_newrefdef.height);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		R_ResetClearColor();
 		glDisable(GL_SCISSOR_TEST);
 	}
 }
@@ -1673,8 +1663,6 @@ R_Init(void)
 
 	// ----
 
-	R_ResetClearColor();
-	Sys_DebugPrintf("Reset Clear Color\n");
 	R_SetDefaultState();
 	Sys_DebugPrintf("Set Default State\n");
 	
