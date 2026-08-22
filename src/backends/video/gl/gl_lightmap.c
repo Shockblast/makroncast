@@ -345,19 +345,6 @@ LM_BeginBuildingLightmaps(model_t *m)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 }
 
-static void
-LM_UploadLightmap(int index)
-{
-	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
-	const GLenum data_type = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
-
-	R_Bind(TEXNUM_LIGHTMAPS + index);
-
-	Com_Printf("LM_UploadLightmap: Uploading lightmap %d (%dx%d)\n", index, BLOCK_WIDTH, BLOCK_HEIGHT);
-	glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt, BLOCK_WIDTH, BLOCK_HEIGHT,
-			0, GL_LIGHTMAP_FORMAT, data_type, gl_lms.lightmap_buffer[index]);
-}
-
 void
 LM_EndBuildingLightmaps(void)
 {

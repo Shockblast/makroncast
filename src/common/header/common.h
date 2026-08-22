@@ -572,6 +572,33 @@ qboolean Netchan_CanReliable(netchan_t *chan);
 
 cmodel_t *CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum);
 
+/* registers cm_mcbsp cvar + mapverify command (idempotent) */
+void CM_Init(void);
+
+/* ------------------------------------------------------------------ *
+ * Debug pointer-sanity heuristics (shared by the cvar/cmd integrity
+ * walkers; only meaningful in DEBUG_BUILD).
+ *
+ * PTR_SANITY_LOW  - addresses below one page (4 KB) are never valid
+ *                   heap/global pointers (NULL, page-0 sentinels...).
+ * PTR_SANITY_HIGH - on 32-bit hosts the top 64 KB of the 4 GB user
+ *                   space is kernel-reserved, so user pointers can
+ *                   never reach it. 64-bit hosts have no such ceiling
+ *                   (heap can live anywhere), so the bound is disabled
+ *                   there and only near-NULL pointers are trapped.
+ * ------------------------------------------------------------------ */
+#if UINTPTR_MAX > 0xFFFFFFFFul
+#define PTR_SANITY_HIGH_ENABLED 0
+#define PTR_SANITY_HIGH         0u /* unused on 64-bit */
+#else
+#define PTR_SANITY_HIGH_ENABLED 1
+#define PTR_SANITY_HIGH         0xFFFF0000UL
+#endif
+#define PTR_SANITY_LOW 0x1000u
+#define PTR_SANITY_OK(p) \
+	(((uintptr_t)(p) >= PTR_SANITY_LOW) && \
+	 (!PTR_SANITY_HIGH_ENABLED || ((uintptr_t)(p) <= PTR_SANITY_HIGH)))
+
 cmodel_t *CM_InlineModel(const char *name);       /* *1, *2, etc */
 
 int CM_NumClusters(void);

@@ -80,9 +80,9 @@ class AssetPipeline:
                     process_bsp_flares(str(maps_dir / entry), str(maps_dir))
 
     @staticmethod
-    def cook_bsplite(args: list[str], remove: bool = False):
-        from cook.bsp import cmd_bsplite
-        cmd_bsplite(args, remove=remove)
+    def cook_mcbsp(flags: dict):
+        from cook.mcbsp import cmd_cook_mcbsp
+        cmd_cook_mcbsp(flags)
 
     @staticmethod
     def cook_atlas(flags: dict):

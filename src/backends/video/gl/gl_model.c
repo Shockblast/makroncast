@@ -25,6 +25,10 @@
  */
 
 #include "header/local.h"
+#include "../../../common/header/mcbsp.h"
+
+/* MCBSP fast path (gl_mcbsp.c) */
+extern qboolean Mod_LoadBrushModelMCBSP(model_t *mod, const char *name);
 
 /* model_t management moved to r_model.c */
 int modfilelen;
@@ -263,7 +267,7 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	loadmodel->numsurfaces = count;
 
 	/* First pass: set all face properties and sample pointers BEFORE
-	   building the atlas, so Mod_DownsampleLightmaps can access them. */
+	   building the atlas. */
 	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
 	{
 		out->firstedge = LittleLong(in->firstedge);
@@ -307,18 +311,7 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			out->flags |= SURF_DRAWSKY;
 	}
 
-	/* Downsample lightmaps BEFORE building the atlas
-	   (samples are set, lightdata is loaded) */
-	{
-		int factor = (int)r_lightmap_downsample->value;
-		if (factor < 0) factor = 0;
-		if (factor > 2) factor = 2;
-		if (factor > 0) factor = 1 << factor;
-		else            factor = 1;
-		Mod_DownsampleLightmaps(loadmodel, factor);
-	}
-
-	/* Second pass: build the atlas using (possibly downsampled) data */
+	/* Second pass: build the lightmap atlas */
 	in = (void *)(mod_base + l->fileofs);
 	out = loadmodel->surfaces;
 
@@ -428,6 +421,8 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	dheader_t *header;
 	byte *mod_base;
 
+	(void)modfilelen;
+
 	if (mod != mod_known)
 	{
 		Com_Error(ERR_DROP, "%s: Loaded a brush model after the world", __func__);
@@ -481,41 +476,11 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
 	Mod_LoadLighting(&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
 
-	/* If LUMP_LIGHTING was empty (bsplite), try external .light file */
-	if (!mod->lightdata)
-	{
-		char lightpath[MAX_QPATH], *dot;
-		byte *lbuf = NULL;
-		int lsize;
-
-		Q_strlcpy(lightpath, mod->name, sizeof(lightpath));
-		dot = strrchr(lightpath, '.');
-		if (dot)
-		{
-			CPU_Memcpy32(dot, ".light", 7);
-
-			/* Load straight into the hunk island (TAG_MAP): no temporary
-			   zone buffer, and the data is auto-reclaimed on the next
-			   map clear. */
-			lsize = FS_LoadFileHunk(lightpath, (void **)&lbuf);
-			if (lsize > 0 && lbuf)
-			{
-				mod->lightdata = lbuf;
-				mod->lightdata_filelen = lsize;
-			}
-			else
-			{
-				Com_Printf("%s: %s has no lightmap data (%s not found); using fullbright\n",
-						__func__, mod->name, lightpath);
-			}
-		}
-	}
-
 	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,
 		mod_base, &header->lumps[LUMP_PLANES], 0);
 	Mod_LoadTexinfo(mod->name, &mod->texinfo, &mod->numtexinfo,
 		mod_base, &header->lumps[LUMP_TEXINFO], (findimage_t)R_FindImage,
-		r_notexture, 0);
+		r_notexture, 0, &mod->texnames);
 
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);

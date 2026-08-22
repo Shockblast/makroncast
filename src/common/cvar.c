@@ -84,11 +84,12 @@ Cvar_InfoValidate(const char *s)
 #ifdef DEBUG_BUILD
 #define CVAR_PTR_SANITY(ptr, label, index) \
 	do { \
-		if ((uintptr_t)(ptr) < 0x1000) { \
-			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (uint32_t)(uintptr_t)(ptr)); \
+		uintptr_t _ptr = (uintptr_t)(ptr); \
+		if (_ptr < PTR_SANITY_LOW) { \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (uint32_t)_ptr); \
 		} \
-		if ((uintptr_t)(ptr) > 0xFFFF0000UL) { \
-			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (uint32_t)(uintptr_t)(ptr)); \
+		if (PTR_SANITY_HIGH_ENABLED && (_ptr > PTR_SANITY_HIGH)) { \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (uint32_t)_ptr); \
 		} \
 	} while(0)
 
@@ -134,12 +135,12 @@ Cvar_CheckIntegrity(void)
 
 	for (var = cvar_vars; var; var = var->next)
 	{
-		if ((uintptr_t)var < 0x1000 || (uintptr_t)var > 0xFFFF0000UL)
+		if (!PTR_SANITY_OK(var))
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt var pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)var, count);
 		}
-		if (!var->name || (uintptr_t)var->name < 0x1000 || (uintptr_t)var->name > 0xFFFF0000UL)
+		if (!var->name || !PTR_SANITY_OK(var->name))
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)var->name, count);

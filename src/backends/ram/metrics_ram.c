@@ -36,12 +36,15 @@
  * so Mem_GetIslandUsed(TAG_X) == Mem_GetUsedByTag(TAG_X) for any tag that
  * has a dedicated island. Where each tag's bytes actually live:
  *
- *   Hunk island (TAG_MAP):            everything from Hunk_Alloc /
- *                                     FS_LoadFileHunk - renderer model
- *                                     extradata (raw BSP/MD2/SPR files +
- *                                     parsed lumps + lightmaps), parsed
- *                                     collision arrays (CM_GetHunkBytes),
- *                                     vis/PVS rows, per-map scratch.
+ *   Hunk island (TAG_MAP):            everything from Hunk_Alloc -
+ *                                     renderer model extradata (parsed
+ *                                     brush lumps + lightmaps + per-load
+ *                                     section scratch), parsed collision
+ *                                     arrays (CM_GetHunkBytes), vis/PVS
+ *                                     rows, per-map scratch.
+ *                                     Raw BSP/MD2/SPR file buffers that
+ *                                     went through FS_LoadFileHunk also
+ *                                     land here (classic/dev paths).
  *                                     Reported by RAM_Hunk_* gauges.
  *   Hunk island (TAG_SURFACE_CACHE):  software surface cache buffer
  *                                     (sw_surf.c). NOT included in

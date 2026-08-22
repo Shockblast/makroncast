@@ -36,7 +36,6 @@ cvar_t *vid_fullscreen;
 cvar_t *vid_gamma;
 cvar_t *vid_smooth;
 cvar_t *r_lockpvs;
-cvar_t *r_lightmap_downsample;
 cvar_t *r_lightmap_format;
 cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
 cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
@@ -80,7 +79,6 @@ R_RegisterShared(void)
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
 	r_lockpvs = Cvar_Get("r_lockpvs", "0", 0);
-	r_lightmap_downsample = Cvar_Get("r_lightmap_downsample", "0", CVAR_ARCHIVE);
 	r_lightmap_format = Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 	r_shadows = Cvar_Get("r_shadows", "2", CVAR_ARCHIVE);
 	r_shadowalpha = Cvar_Get("r_shadowalpha", "0.75", CVAR_ARCHIVE);

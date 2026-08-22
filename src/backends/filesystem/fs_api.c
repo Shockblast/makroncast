@@ -714,6 +714,89 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 }
 
 /*
+ * Reposition the read offset of an open handle.
+ *
+ * Raw files and PAK members share a seekable FILE* (PAK entries are opened
+ * as a sub-view of the .pak file), so IO_FSeek covers both. PK3 members are
+ * decompressed through unzip; absolute SEEK_SET is emulated by reopening the
+ * member and discarding `offset` bytes (defensive only - map files ship as
+ * raw files / PAK members in the mirror and CDI).
+ */
+int
+FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
+{
+	fsHandle_t *handle;
+	byte discard[4096];
+	long remaining;
+
+	handle = FS_GetFileByHandle(f);
+
+	if (handle->file)
+	{
+		int whence;
+
+		switch (origin)
+		{
+		case FS_SEEK_CUR:
+			whence = SEEK_CUR;
+			break;
+		case FS_SEEK_END:
+			whence = SEEK_END;
+			break;
+		case FS_SEEK_SET:
+		default:
+			whence = SEEK_SET;
+			break;
+		}
+
+		return (IO_FSeek(handle->file, offset, whence) == 0) ? 0 : -1;
+	}
+
+	if (handle->zip)
+	{
+		if ((origin != FS_SEEK_SET) || (offset < 0))
+		{
+			return -1;
+		}
+
+		if (unzCloseCurrentFile(handle->zip) != UNZ_OK)
+		{
+			return -1;
+		}
+
+		if (unzLocateFile(handle->zip, handle->name, 2) != UNZ_OK)
+		{
+			return -1;
+		}
+
+		if (unzOpenCurrentFile(handle->zip) != UNZ_OK)
+		{
+			return -1;
+		}
+
+		remaining = offset;
+
+		while (remaining > 0)
+		{
+			int n = (remaining > (long)sizeof(discard)) ?
+				(int)sizeof(discard) : (int)remaining;
+			int r = unzReadCurrentFile(handle->zip, discard, n);
+
+			if (r <= 0)
+			{
+				return -1;
+			}
+
+			remaining -= r;
+		}
+
+		return 0;
+	}
+
+	return -1;
+}
+
+/*
  * Filename are reletive to the quake search path. A null buffer will just
  * return the file length without loading.
  */
@@ -738,7 +821,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".pcx",  ".dds",    false},
 			{".tga",  ".dds",    false},
 			{".wal",  ".dds",    false},
-			{".bsp",  ".bsplite", true},
+			{".bsp",  ".mcbsp",   true},
 
 		};
 

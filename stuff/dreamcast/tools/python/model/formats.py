@@ -20,8 +20,7 @@ TEX_PC_DDS = FormatGroup("dxt", frozenset({".dds"}))
 MODEL_MD2 = FormatGroup("md2", frozenset({".md2"}))
 MAP_BSP = FormatGroup("bsp", frozenset({".bsp"}))
 MAP_ENT = FormatGroup("ent", frozenset({".ent"}))
-MAP_BSPLITE = FormatGroup("bsplite", frozenset({".bsplite"}))
-MAP_LIGHT = FormatGroup("light", frozenset({".light"}))
+MAP_MCBSP = FormatGroup("mcbsp", frozenset({".mcbsp"}))
 SND_SOURCE_WAV = FormatGroup("wav", frozenset({".wav"}))
 SND_SOURCE_OGG = FormatGroup("ogg", frozenset({".ogg"}))
 SND_ADPCM = FormatGroup("adpcm", frozenset({".adpcm"}))
@@ -46,7 +45,8 @@ FLAG_TO_FORMAT = {
     "wal": TEX_SOURCE_WAL, "pcx": TEX_SOURCE_PCX, "tga": TEX_SOURCE_TGA,
     "png": TEX_INTERMEDIATE, "pvr": TEX_DREAMCAST_PVR, "dt": TEX_DREAMCAST_DT,
     "dxt": TEX_PC_DDS, "md2": MODEL_MD2,
-    "bsp": MAP_BSP, "ent": MAP_ENT, "bsplite": MAP_BSPLITE, "light": MAP_LIGHT,
+    "bsp": MAP_BSP, "ent": MAP_ENT,
+    "mcbsp": MAP_MCBSP,
     "wav": SND_SOURCE_WAV, "ogg": SND_SOURCE_OGG, "adpcm": SND_ADPCM,
     "cin": VID_SOURCE_CIN, "roq": VID_ROQ, "q2": Q2_NATIVE,
 }

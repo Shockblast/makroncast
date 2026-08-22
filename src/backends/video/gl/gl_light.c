@@ -233,8 +233,6 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 	float scale[4];
 	int nummaps;
 	float *bl;
-	qboolean ds_active;
-	int smax_read, tmax_read, size_read, lm_scale;
 
 	if (surf->texinfo->flags &
 		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
@@ -270,8 +268,8 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 
 	lightmap = surf->samples;
 
-	/* Guard against truncated/mismatched light data (e.g. a bsplite whose
-	   external .light is stale or missing): never read past the buffer. */
+	/* Guard against truncated/mismatched light data (defensive: the
+	   container may be stale or corrupt): never read past the buffer. */
 	if (lightmap && r_worldmodel && r_worldmodel->lightdata &&
 		lightmap + (size_t)size * 3 * nummaps >
 			r_worldmodel->lightdata + r_worldmodel->lightdata_filelen)
@@ -282,17 +280,6 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 		}
 
 		goto store;
-	}
-
-	/* If lightmap data was downsampled, enable stride expansion.
-	   lm_scale matches the downsample factor (2 or 4). */
-	ds_active = (r_worldmodel && r_worldmodel->lightdata_downsampled);
-	if (ds_active)
-	{
-		lm_scale = r_worldmodel->lightdata_downsample_factor;
-		smax_read = (smax + lm_scale - 1) / lm_scale;
-		tmax_read = (tmax + lm_scale - 1) / lm_scale;
-		size_read = smax_read * tmax_read;
 	}
 
 	/* add all the lightmaps */
@@ -310,24 +297,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 						   r_newrefdef.lightstyles[surf->styles[maps]].rgb[i];
 			}
 
-			if (ds_active)
-			{
-				int tx, ty;
-				for (ty = 0; ty < tmax; ty++)
-				{
-					int src_y = ty / lm_scale;
-					for (tx = 0; tx < smax; tx++)
-					{
-						int src_x = tx / lm_scale;
-						int src_i = (src_y * smax_read + src_x) * 3;
-						bl[0] = lightmap[src_i + 0] * scale[0];
-						bl[1] = lightmap[src_i + 1] * scale[1];
-						bl[2] = lightmap[src_i + 2] * scale[2];
-						bl += 3;
-					}
-				}
-			}
-			else if ((scale[0] == 1.0F) &&
+			if ((scale[0] == 1.0F) &&
 				(scale[1] == 1.0F) &&
 				(scale[2] == 1.0F))
 			{
@@ -348,7 +318,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 				}
 			}
 
-			lightmap += (ds_active ? size_read : size) * 3;
+			lightmap += size * 3;
 		}
 	}
 	else
@@ -367,24 +337,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 						   r_newrefdef.lightstyles[surf->styles[maps]].rgb[i];
 			}
 
-			if (ds_active)
-			{
-				int tx, ty;
-				for (ty = 0; ty < tmax; ty++)
-				{
-					int src_y = ty / lm_scale;
-					for (tx = 0; tx < smax; tx++)
-					{
-						int src_x = tx / lm_scale;
-						int src_i = (src_y * smax_read + src_x) * 3;
-						bl[0] += lightmap[src_i + 0] * scale[0];
-						bl[1] += lightmap[src_i + 1] * scale[1];
-						bl[2] += lightmap[src_i + 2] * scale[2];
-						bl += 3;
-					}
-				}
-			}
-			else if ((scale[0] == 1.0F) &&
+			if ((scale[0] == 1.0F) &&
 				(scale[1] == 1.0F) &&
 				(scale[2] == 1.0F))
 			{
@@ -405,7 +358,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride)
 				}
 			}
 
-			lightmap += (ds_active ? size_read : size) * 3;
+			lightmap += size * 3;
 		}
 	}
 

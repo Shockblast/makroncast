@@ -1,0 +1,816 @@
+/*
+ * Makroncast - gl_mcbsp.c
+ *
+ * MCBSP fast path for the GL brush-model loader.
+ *
+ * Consumes the render sections of an MCB1 container baked offline by
+ * cook/mcbsp.py. Every runtime pointer is rebuilt from a baked index,
+ * every scratch field comes back zero-filled from Hunk_Alloc(), and all
+ * geometry numbers (surface extents, node/leaf minmaxs, submodel radii)
+ * were pre-expanded by the baker using float32-exact replicas of the
+ * classic arithmetic - so this path performs no per-element math beyond
+ * endian conversion and produces the same hunk contents as the classic
+ * IBSP loaders.
+ */
+
+#include "header/local.h"
+#include "../../../common/header/mcbsp.h"
+
+void LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa);
+void LM_CreateSurfaceLightmap(msurface_t *surf);
+void LM_EndBuildingLightmaps(void);
+void LM_BeginBuildingLightmaps(model_t *m);
+extern void Mod_SetParent(mnode_t *node, mnode_t *parent);
+
+#define MCBR_MAX_SECTIONS 26
+
+static int mcbr_sec_ofs[MCBR_MAX_SECTIONS];
+static int mcbr_sec_len[MCBR_MAX_SECTIONS];
+static fileHandle_t mcbr_f;
+static byte *mcbr_scratch;
+static int mcbr_scratch_len;
+
+static void
+MCBR_ResetSections(void)
+{
+	memset(mcbr_sec_ofs, 0, sizeof(mcbr_sec_ofs));
+	memset(mcbr_sec_len, 0, sizeof(mcbr_sec_len));
+}
+
+static qboolean
+MCBR_FindSections(const byte *base, int length)
+{
+	const byte *dir;
+	uint32_t nsec, i;
+
+	MCBR_ResetSections();
+
+	if ((length < MCB1_HEADER_SIZE) ||
+		(memcmp(base, "MCB1", 4) != 0))
+	{
+		return false;
+	}
+
+	nsec = LittleLong(*(const uint32_t *)(base + 4 * 5));
+
+	if (nsec > 64)
+	{
+		return false;
+	}
+
+	if ((int)(MCB1_HEADER_SIZE + nsec * MCB1_DIR_ENTRY_SIZE) > length)
+	{
+		return false;
+	}
+
+	dir = base + MCB1_HEADER_SIZE;
+
+	for (i = 0; i < nsec; i++, dir += MCB1_DIR_ENTRY_SIZE)
+	{
+		uint32_t id = LittleLong(*(const uint32_t *)(dir));
+		uint32_t ofs = LittleLong(*(const uint32_t *)(dir + 4));
+		uint32_t len = LittleLong(*(const uint32_t *)(dir + 8));
+
+		if ((id < MCB_SEC_RVERTEX) || (id >= MCBR_MAX_SECTIONS))
+		{
+			continue; /* collision sections live below these */
+		}
+
+		if ((int)(ofs + len) > length)
+		{
+			return false;
+		}
+
+		mcbr_sec_ofs[id] = (int)ofs;
+		mcbr_sec_len[id] = (int)len;
+	}
+
+	/* structural sections must be present (empty blobs allowed); the
+	   lighting blob may legitimately be absent on fullbright maps */
+	for (i = MCB_SEC_RVERTEX; i <= MCB_SEC_RSUBMODEL; i++)
+	{
+		if ((mcbr_sec_ofs[i] == 0) && (mcbr_sec_len[i] == 0))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/*
+ * Section payload pointer; stride/count validated by the caller.
+ *
+ * Streams the section from the open .mcbsp into the reusable scratch
+ * buffer. Sections are consumed one at a time (each loader converts
+ * fully before the next seek), so the scratch only needs to fit the
+ * largest section.
+ */
+static const byte *
+MCBR_Data(int id)
+{
+	int ofs = mcbr_sec_ofs[id];
+	int len = mcbr_sec_len[id];
+
+	if ((len < 0) || (len > mcbr_scratch_len))
+	{
+		return NULL;
+	}
+
+	if (FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0)
+	{
+		return NULL;
+	}
+
+	if (FS_Read(mcbr_scratch, len, mcbr_f) != len)
+	{
+		return NULL;
+	}
+
+	return mcbr_scratch;
+}
+
+/*
+ * Reads a section straight into a caller-supplied destination (bulk
+ * copy where the baked layout is already the runtime layout: vertexes,
+ * edges, surfedges, lightdata, vis, texnames). No scratch involved.
+ */
+static int
+MCBR_ReadDirect(int id, void *dst, int len)
+{
+	int ofs = mcbr_sec_ofs[id];
+
+	if (len > mcbr_sec_len[id])
+	{
+		return 0;
+	}
+
+	if (FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0)
+	{
+		return 0;
+	}
+
+	if (FS_Read(dst, len, mcbr_f) != len)
+	{
+		return 0;
+	}
+
+	return 1;
+}
+
+static int
+count_sections(void)
+{
+	int n = 0;
+
+	for (int i = 0; i < MCBR_MAX_SECTIONS; i++)
+	{
+		if (mcbr_sec_len[i] > 0)
+		{
+			n++;
+		}
+	}
+
+	return n;
+}
+
+/* Validated section accessor: enforces non-empty, stride-aligned data. */
+static const byte *
+MCBR_Section(int id, int stride, int *count)
+{
+	const byte *data;
+	int len = mcbr_sec_len[id];
+
+	if ((len <= 0) || (len % stride))
+	{
+		Com_Error(ERR_DROP, "MCBSP: bad render section %d (len %d)",
+				id, len);
+	}
+
+	*count = len / stride;
+
+	data = MCBR_Data(id);
+
+	if (!data)
+	{
+		Com_Error(ERR_DROP, "MCBSP: failed reading section %d", id);
+	}
+
+	return data;
+}
+
+/* ---------------------------------------------------------------------- */
+
+static void
+MCBSP_LoadVertexes(model_t *loadmodel)
+{
+	mvertex_t *out;
+	int count;
+
+	count = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->vertexes = out;
+	loadmodel->numvertexes = count;
+
+	/* Dreamcast and PC are little-endian: dvertex and mvertex share the
+	   exact 12-byte layout, so the baked blob is read straight in. */
+	MCBR_ReadDirect(MCB_SEC_RVERTEX, out, count * sizeof(dvertex_t));
+}
+
+static void
+MCBSP_LoadEdges(model_t *loadmodel)
+{
+	medge_t *out;
+	int count;
+
+	count = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
+
+	/* +1 slot like Mod_LoadEdges' extra=1 (skybox safety) */
+	out = Hunk_Alloc((count + 1) * sizeof(*out));
+	Mem_Zero(out, (count + 1) * sizeof(*out));
+
+	loadmodel->edges = out;
+	loadmodel->numedges = count;
+
+	/* mcb_redge_t mirrors medge_t byte-for-byte on little-endian hosts */
+	MCBR_ReadDirect(MCB_SEC_REDGE, out, count * sizeof(mcb_redge_t));
+}
+
+static void
+MCBSP_LoadSurfedges(model_t *loadmodel)
+{
+	int *out;
+	int i, count;
+
+	count = mcbr_sec_len[MCB_SEC_RSURFEDGE] / (int)sizeof(int);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->surfedges = out;
+	loadmodel->numsurfedges = count;
+
+	MCBR_ReadDirect(MCB_SEC_RSURFEDGE, out, count * sizeof(int));
+
+	/* identity on little-endian hosts; kept for portability */
+	for (i = 0; i < count; i++)
+	{
+		out[i] = LittleLong(out[i]);
+	}
+}
+
+static void
+MCBSP_LoadLightdata(model_t *loadmodel)
+{
+	int len = mcbr_sec_len[MCB_SEC_LIGHTDATA];
+
+	loadmodel->lightdata = NULL;
+	loadmodel->lightdata_filelen = 0;
+
+	if (len <= 0)
+	{
+		return; /* fullbright map */
+	}
+
+	loadmodel->lightdata = Hunk_Alloc(len);
+	MCBR_ReadDirect(MCB_SEC_LIGHTDATA, loadmodel->lightdata, len);
+	loadmodel->lightdata_filelen = len;
+}
+
+static void
+MCBSP_LoadPlanes(model_t *loadmodel)
+{
+	const mcb_plane_t *in;
+	cplane_t *out;
+	int i, count;
+
+	in = (const mcb_plane_t *)MCBR_Section(MCB_SEC_RPLANE,
+			sizeof(mcb_plane_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->planes = out;
+	loadmodel->numplanes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		out->normal[0] = LittleFloat(in->normal[0]);
+		out->normal[1] = LittleFloat(in->normal[1]);
+		out->normal[2] = LittleFloat(in->normal[2]);
+		out->dist = LittleFloat(in->dist);
+		out->type = in->type;
+		out->signbits = in->signbits;
+	}
+}
+
+static void
+MCBSP_LoadTexinfo(model_t *loadmodel)
+{
+	const mcb_rtexinfo_t *in;
+	mtexinfo_t *out;
+	char *names;
+	int i, count;
+
+	in = (const mcb_rtexinfo_t *)MCBR_Section(MCB_SEC_RTEXINFO,
+			sizeof(mcb_rtexinfo_t), &count);
+
+	if (mcbr_sec_len[MCB_SEC_RTEXNAME] != count * MCB_TEXNAME_SIZE)
+	{
+		Com_Error(ERR_DROP, "MCBSP: texname table mismatch (%d names "
+				"for %d texinfos)",
+				mcbr_sec_len[MCB_SEC_RTEXNAME] / MCB_TEXNAME_SIZE,
+				count);
+	}
+
+	out = Hunk_Alloc(count * sizeof(*out));
+	loadmodel->texinfo = out;
+	loadmodel->numtexinfo = count;
+
+	/* persistent name slots for vid_restart re-resolution */
+	names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
+	MCBR_ReadDirect(MCB_SEC_RTEXNAME, names, count * MCB_TEXNAME_SIZE);
+	loadmodel->texnames = names;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		struct image_s *image;
+		const char *ti_name = names + i * MCB_TEXNAME_SIZE;
+		int next = LittleLong(in->next_idx);
+
+		for (int j = 0; j < 4; j++)
+		{
+			out->vecs[0][j] = LittleFloat(in->vecs[0][j]);
+			out->vecs[1][j] = LittleFloat(in->vecs[1][j]);
+		}
+
+		out->flags = LittleLong(in->flags);
+		out->numframes = LittleLong(in->numframes);
+		out->next = (next >= 0) ? loadmodel->texinfo + next : NULL;
+
+		image = NULL;
+		if (ti_name[0])
+		{
+			image = GetTexImage(ti_name, (findimage_t)R_FindImage);
+		}
+
+		if (!image)
+		{
+			Com_Printf("%s: Couldn't load %s\n", __func__, ti_name);
+			image = r_notexture;
+		}
+
+		out->image = image;
+
+		if (ti_name[0])
+		{
+			char glowname[MAX_QPATH];
+			Com_sprintf(glowname, sizeof(glowname),
+					"textures/%s.wal", ti_name);
+			out->glow_image = GetGlowImage(glowname, it_wall,
+					(findimage_t)R_FindImage);
+		}
+		else
+		{
+			out->glow_image = NULL;
+		}
+	}
+}
+
+/*
+ * Fill pass: rebuild msurface_t from the pre-expanded face records.
+ * Extents math was done by the baker (float32-exact); warp faces still
+ * go through R_SubdivideSurface because they build new polygons.
+ */
+static void
+MCBSP_LoadFaces(model_t *loadmodel)
+{
+	const mcb_rface_t *in;
+	msurface_t *out;
+	int i, count;
+
+	in = (const mcb_rface_t *)MCBR_Section(MCB_SEC_RFACE,
+			sizeof(mcb_rface_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->surfaces = out;
+	loadmodel->numsurfaces = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		int ti = LittleLong(in->texinfo_idx);
+		int lightofs = LittleLong(in->lightofs);
+
+		if ((ti < 0) || (ti >= loadmodel->numtexinfo))
+		{
+			Com_Error(ERR_DROP, "%s: bad texinfo number", __func__);
+		}
+
+		out->firstedge = LittleLong(in->firstedge);
+		out->numedges = LittleShort(in->numedges);
+		out->flags = LittleShort(in->flags);
+		out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+		out->texinfo = loadmodel->texinfo + ti;
+		out->texturemins[0] = LittleShort(in->texturemins[0]);
+		out->texturemins[1] = LittleShort(in->texturemins[1]);
+		out->extents[0] = LittleShort(in->extents[0]);
+		out->extents[1] = LittleShort(in->extents[1]);
+
+		for (int j = 0; j < MAXLIGHTMAPS; j++)
+		{
+			out->styles[j] = in->styles[j];
+		}
+
+		out->samples = (lightofs == -1 || !loadmodel->lightdata) ?
+			NULL : loadmodel->lightdata + lightofs;
+
+		if (r_fixsurfsky->value && (out->texinfo->flags & SURF_SKY))
+		{
+			out->flags |= SURF_DRAWSKY;
+		}
+
+		if (out->flags & SURF_DRAWTURB)
+		{
+			R_SubdivideSurface(loadmodel, out);
+		}
+	}
+
+	/* Second pass: build the lightmap atlas (identical to classic) */
+	LM_BeginBuildingLightmaps(loadmodel);
+	out = loadmodel->surfaces;
+
+	for (i = 0; i < count; i++, out++)
+	{
+		if (!(out->texinfo->flags &
+				(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
+		{
+			LM_CreateSurfaceLightmap(out);
+		}
+
+		if (!(out->texinfo->flags & SURF_WARP))
+		{
+			LM_BuildPolygonFromSurface(loadmodel, out);
+		}
+	}
+
+	LM_EndBuildingLightmaps();
+}
+
+static void
+MCBSP_LoadMarksurfaces(model_t *loadmodel)
+{
+	const uint32_t *in;
+	msurface_t **out;
+	int i, count;
+
+	in = (const uint32_t *)MCBR_Section(MCB_SEC_RMARKSURF,
+			sizeof(uint32_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->marksurfaces = out;
+	loadmodel->nummarksurfaces = count;
+
+	for (i = 0; i < count; i++)
+	{
+		unsigned j = LittleLong(in[i]);
+
+		if (j >= (unsigned)loadmodel->numsurfaces)
+		{
+			Com_Error(ERR_DROP, "%s: bad surface number", __func__);
+		}
+
+		out[i] = loadmodel->surfaces + j;
+	}
+}
+
+static void
+MCBSP_LoadVisibility(model_t *loadmodel)
+{
+	int len = mcbr_sec_len[MCB_SEC_RVIS];
+
+	if (len <= 0)
+	{
+		loadmodel->vis = NULL;
+		return;
+	}
+
+	loadmodel->vis = Hunk_Alloc(len);
+	MCBR_ReadDirect(MCB_SEC_RVIS, loadmodel->vis, len);
+
+	loadmodel->vis->numclusters = LittleLong(loadmodel->vis->numclusters);
+
+	for (int i = 0; i < loadmodel->vis->numclusters; i++)
+	{
+		loadmodel->vis->bitofs[i][0] =
+			LittleLong(loadmodel->vis->bitofs[i][0]);
+		loadmodel->vis->bitofs[i][1] =
+			LittleLong(loadmodel->vis->bitofs[i][1]);
+	}
+}
+
+static void
+MCBSP_LoadLeafs(model_t *loadmodel)
+{
+	const mcb_rleaf_t *in;
+	mleaf_t *out;
+	int i, count;
+
+	in = (const mcb_rleaf_t *)MCBR_Section(MCB_SEC_RLEAF,
+			sizeof(mcb_rleaf_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->leafs = out;
+	loadmodel->numleafs = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		unsigned firstleafface = LittleLong(in->firstmarksurface_idx);
+
+		for (int j = 0; j < 6; j++)
+		{
+			out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
+		}
+
+		out->contents = LittleLong(in->contents);
+		out->cluster = LittleLong(in->cluster);
+		out->area = LittleLong(in->area);
+		out->nummarksurfaces = LittleLong(in->nummarksurfaces);
+
+		out->firstmarksurface = loadmodel->marksurfaces + firstleafface;
+		if ((firstleafface + out->nummarksurfaces) >
+				(unsigned)loadmodel->nummarksurfaces)
+		{
+			Com_Error(ERR_DROP, "%s: wrong marksurfaces position in %s",
+					__func__, loadmodel->name);
+		}
+	}
+}
+
+static void
+MCBSP_LoadNodes(model_t *loadmodel)
+{
+	const mcb_rnode_t *in;
+	mnode_t *out;
+	int i, count;
+
+	in = (const mcb_rnode_t *)MCBR_Section(MCB_SEC_RNODE,
+			sizeof(mcb_rnode_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->nodes = out;
+	loadmodel->numnodes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		for (int j = 0; j < 6; j++)
+		{
+			out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
+		}
+
+		out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+		out->firstsurface = LittleShort(in->firstsurface);
+		out->numsurfaces = LittleShort(in->numsurfaces);
+		out->contents = CONTENTS_NODE;
+
+		for (int j = 0; j < 2; j++)
+		{
+			int v = LittleLong(in->children[j]);
+
+			if (v >= 0)
+			{
+				out->children[j] = loadmodel->nodes + v;
+			}
+			else
+			{
+				out->children[j] =
+					(mnode_t *)(loadmodel->leafs + (-1 - v));
+			}
+		}
+	}
+
+	Mod_SetParent(loadmodel->nodes, NULL);
+}
+
+static void
+MCBSP_LoadSubmodels(model_t *loadmodel)
+{
+	const mcb_rsubmodel_t *in;
+	model_t *out;
+	int i, count;
+
+	in = (const mcb_rsubmodel_t *)MCBR_Section(MCB_SEC_RSUBMODEL,
+			sizeof(mcb_rsubmodel_t), &count);
+	out = Hunk_Alloc(count * sizeof(*out));
+
+	loadmodel->submodels = out;
+	loadmodel->numsubmodels = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		if (i == 0)
+		{
+			/* copy parent as template for first model */
+			Mem_Copy(out, loadmodel, sizeof(*out));
+		}
+		else
+		{
+			/* copy first as template for model */
+			Mem_Move(out, loadmodel->submodels, sizeof(*out));
+		}
+
+		Com_sprintf(out->name, sizeof(out->name), "*%d", i);
+
+		for (int j = 0; j < 3; j++)
+		{
+			/* spread already applied by the baker, float32-exact */
+			out->mins[j] = LittleFloat(in->mins[j]);
+			out->maxs[j] = LittleFloat(in->maxs[j]);
+			out->origin[j] = LittleFloat(in->origin[j]);
+		}
+
+		out->radius = LittleFloat(in->radius);
+		out->firstnode = LittleLong(in->firstnode);
+		out->firstmodelsurface = LittleLong(in->firstmodelsurface);
+		out->nummodelsurfaces = LittleLong(in->nummodelsurfaces);
+		out->numleafs = 0;
+
+		if (out->firstnode >= loadmodel->numnodes)
+		{
+			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
+					__func__, i);
+		}
+	}
+}
+
+/* ---------------------------------------------------------------------- */
+
+/*
+ * Replicates calcTexinfoAndFacesSize()'s glpoly estimate from the baked
+ * face records (same formula, same slack).
+ */
+static int
+MCBSP_CalcFacesSize(int nti)
+{
+	const mcb_rface_t *in =
+		(const mcb_rface_t *)MCBR_Data(MCB_SEC_RFACE);
+	int count = mcbr_sec_len[MCB_SEC_RFACE] / (int)sizeof(mcb_rface_t);
+	int ret, numWarpFaces = 0;
+
+	ret = HUNK_ALIGN_SIZE(count * sizeof(msurface_t));
+	ret += HUNK_ALIGN_SIZE(nti * sizeof(mtexinfo_t));
+	ret += HUNK_ALIGN_SIZE(nti * MCB_TEXNAME_SIZE);
+
+	for (int i = 0; i < count; i++, in++)
+	{
+		if (LittleShort(in->flags) & SURF_DRAWTURB)
+		{
+			numWarpFaces++;
+		}
+		else
+		{
+			int numverts = LittleShort(in->numedges);
+			int polySize = sizeof(glpoly_t) +
+				(numverts - 4) * VERTEXSIZE * sizeof(float);
+
+			ret += HUNK_ALIGN_SIZE(polySize);
+		}
+	}
+
+	ret += numWarpFaces * MEM_KB(48);
+	ret += MEM_KB(256);
+
+	return ret;
+}
+
+qboolean
+Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
+{
+	byte hdrbuf[MCB1_HEADER_SIZE + 64 * MCB1_DIR_ENTRY_SIZE];
+	char dcname[MAX_QPATH];
+	fileHandle_t f;
+	int length, hunkSize = 0, maxlen, nsec, i;
+	int nv, ne, nse, np, nti, nm, nl, nn, ns;
+	size_t nl2;
+
+	/* Maps are referenced by their .bsp name; the pre-cooked sibling is
+	   the actual data on disk. */
+	Q_strlcpy(dcname, name, sizeof(dcname));
+	nl2 = strlen(dcname);
+
+	if ((nl2 >= 5) && (strcmp(dcname + nl2 - 4, ".bsp") == 0))
+	{
+		memcpy(dcname + nl2 - 4, ".mcbsp", 7);
+	}
+
+	length = FS_FOpenFile(dcname, &f, false);
+
+	if (length <= 0)
+	{
+		return false;
+	}
+
+	/* Stream the header + section directory (not the whole container). */
+	if (FS_Read(hdrbuf, MCB1_HEADER_SIZE, f) != MCB1_HEADER_SIZE)
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	nsec = LittleLong(((const mcb_header_t *)hdrbuf)->num_sections);
+
+	if ((nsec <= 0) || (nsec > 64))
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	if (FS_Read(hdrbuf + MCB1_HEADER_SIZE,
+			nsec * MCB1_DIR_ENTRY_SIZE, f) !=
+		nsec * MCB1_DIR_ENTRY_SIZE)
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	if (!MCBR_FindSections(hdrbuf, length))
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	mcbr_f = f;
+
+	/* One reusable scratch sized to the largest section that goes through
+	   MCBR_Data() (the pointer/relocation loaders). Bulk sections read
+	   straight into their destination via MCBR_ReadDirect(), so the big
+	   lightdata blob never occupies the scratch. */
+	maxlen = 0;
+
+	for (i = MCB_SEC_RVERTEX; i < MCBR_MAX_SECTIONS; i++)
+	{
+		if ((i == MCB_SEC_LIGHTDATA) || (i == MCB_SEC_RTEXNAME) ||
+			(i == MCB_SEC_RVIS))
+		{
+			continue; /* direct-read, no scratch needed */
+		}
+
+		if (mcbr_sec_len[i] > maxlen)
+		{
+			maxlen = mcbr_sec_len[i];
+		}
+	}
+
+	mcbr_scratch = Hunk_Alloc(maxlen);
+	mcbr_scratch_len = maxlen;
+
+	nv = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
+	ne = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
+	nse = mcbr_sec_len[MCB_SEC_RSURFEDGE] / (int)sizeof(int);
+	np = mcbr_sec_len[MCB_SEC_RPLANE] / (int)sizeof(cplane_t);
+	nti = mcbr_sec_len[MCB_SEC_RTEXINFO] / (int)sizeof(mcb_rtexinfo_t);
+	nm = mcbr_sec_len[MCB_SEC_RMARKSURF] / (int)sizeof(void *);
+	nl = mcbr_sec_len[MCB_SEC_RLEAF] / (int)sizeof(mleaf_t);
+	nn = mcbr_sec_len[MCB_SEC_RNODE] / (int)sizeof(mnode_t);
+	ns = mcbr_sec_len[MCB_SEC_RSUBMODEL] / (int)sizeof(model_t);
+
+	hunkSize += HUNK_ALIGN_SIZE(nv * sizeof(mvertex_t));
+	hunkSize += HUNK_ALIGN_SIZE((ne + 1) * sizeof(medge_t));
+	hunkSize += HUNK_ALIGN_SIZE(nse * sizeof(int));
+	hunkSize += HUNK_ALIGN_SIZE(mcbr_sec_len[MCB_SEC_LIGHTDATA]);
+	hunkSize += HUNK_ALIGN_SIZE(np * sizeof(cplane_t));
+	hunkSize += MCBSP_CalcFacesSize(nti);
+	hunkSize += HUNK_ALIGN_SIZE(nm * sizeof(msurface_t *));
+	hunkSize += HUNK_ALIGN_SIZE(mcbr_sec_len[MCB_SEC_RVIS]);
+	hunkSize += HUNK_ALIGN_SIZE(nl * sizeof(mleaf_t));
+	hunkSize += HUNK_ALIGN_SIZE(nn * sizeof(mnode_t));
+	hunkSize += HUNK_ALIGN_SIZE(ns * sizeof(model_t));
+
+	mod->extradata = Hunk_Begin(hunkSize);
+	mod->type = mod_brush;
+
+	/* load into heap - order matters: later stages take pointers into
+	   arrays allocated by earlier ones */
+	MCBSP_LoadVertexes(mod);
+	MCBSP_LoadEdges(mod);
+	MCBSP_LoadSurfedges(mod);
+	MCBSP_LoadLightdata(mod);
+	MCBSP_LoadPlanes(mod);
+	MCBSP_LoadTexinfo(mod);
+	MCBSP_LoadFaces(mod);
+	MCBSP_LoadMarksurfaces(mod);
+	MCBSP_LoadVisibility(mod);
+	MCBSP_LoadLeafs(mod);
+	MCBSP_LoadNodes(mod);
+	MCBSP_LoadSubmodels(mod);
+
+	FS_FCloseFile(f);
+
+	mod->numframes = 2; /* regular and alternate animation */
+
+	Com_Printf("%s: loaded via MCB1 container (%d sections, hunk ~%d KB)\n",
+			mod->name, count_sections(), hunkSize / 1024);
+
+	/* Same late-registration rule as the classic path: the loading plaque
+	   may render while we load, so r_worldmodel must not point at a
+	   partially filled world. */
+	r_worldmodel = mod;
+
+	return true;
+}

@@ -26,6 +26,7 @@
 
 #include "../refresh/r_shared.h"
 #include "../../../common/header/memory.h"
+#include "../../../common/header/mcbsp.h"
 
 /*
 =================
@@ -535,10 +536,11 @@ Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l)
 void
 Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
     const byte *mod_base, const lump_t *l, findimage_t find_image,
-    struct image_s *notexture, int extra)
+    struct image_s *notexture, int extra, char **texnames_out)
 {
 	texinfo_t *in = (texinfo_t *)(mod_base + l->fileofs);
 	int count = l->filelen / sizeof(*in);
+	char *names;
 
 	if (l->filelen % sizeof(*in))
 		Com_Error(ERR_DROP, "%s: funny lump size in %s", __func__, name);
@@ -547,8 +549,24 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	*texinfo = out;
 	*numtexinfo = count;
 
+	if (texnames_out)
+	{
+		names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
+		*texnames_out = names;
+	}
+	else
+	{
+		names = NULL;
+	}
+
 	for (int i = 0; i < count; i++, in++, out++)
 	{
+		if (names)
+		{
+			CPU_Memcpy32(names + i * MCB_TEXNAME_SIZE, in->texture,
+				MCB_TEXNAME_SIZE);
+		}
+
 		for (int j = 0; j < 4; j++)
 		{
 			out->vecs[0][j] = LittleFloat(in->vecs[0][j]);

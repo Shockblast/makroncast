@@ -305,6 +305,7 @@ Qcommon_Init(int argc, char **argv)
 	Cbuf_Init();
 	Cmd_Init();
 	Cvar_Init();
+	CM_Init();
 
 #ifndef DEDICATED_ONLY
 	Key_Init();

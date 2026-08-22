@@ -1,5 +1,6 @@
 #include "r_shared.h"
 #include "../display/metrics_vram.h"
+#include "../../../common/header/mcbsp.h"
 
 #define MAX_MOD_KNOWN 512
 
@@ -17,6 +18,7 @@ extern void R_LoadMapFlares(const char *mapname);
 /* Internal loaders implemented in renderers */
 extern void Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen);
 extern void Mod_BeginRegistrationImplementation(const char *model);
+extern qboolean Mod_LoadBrushModelMCBSP(model_t *mod, const char *name);
 
 qboolean Mod_HasFreeSpace(void)
 {
@@ -64,8 +66,6 @@ void Mod_Free(model_t *mod)
 	if (mod->extradata)
 		Hunk_Free(mod->extradata);
 	/* lightdata is in hunk - freed on map change via Mem_ClearIsland */
-	mod->raw_buffer = NULL;
-	mod->raw_buffer_len = 0;
 	Mem_Zero(mod, sizeof(*mod));
 }
 
@@ -103,12 +103,41 @@ void R_InvalidateWorldModel(void)
 	r_worldmodel = NULL;
 }
 
+/*
+ * Opens a brush map for a magic peek. Maps are referenced by their .bsp
+ * name but ship pre-cooked as a .mcbsp sibling, so a missing raw .bsp
+ * resolves to the container (mirroring CM_LoadMap's own resolution).
+ */
+static int
+Mod_OpenBrushFile(const char *name, fileHandle_t *f)
+{
+	size_t nl = strlen(name);
+	int len = FS_FOpenFile(name, f, false);
+
+	if (len > 0)
+	{
+		return len;
+	}
+
+	if ((nl >= 5) && (strcmp(name + nl - 4, ".bsp") == 0))
+	{
+		char dcname[MAX_QPATH];
+
+		memcpy(dcname, name, nl - 4);
+		strcpy(dcname + nl - 4, ".mcbsp");
+		return FS_FOpenFile(dcname, f, false);
+	}
+
+	return len;
+}
+
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 {
 	model_t *mod;
 	void *buf;
 	int i;
 	int modfilelen;
+	size_t nl;
 
 	if (!name || !name[0])
 		Com_Error(ERR_DROP, "Mod_ForName: NULL name");
@@ -145,6 +174,54 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	Q_strlcpy(mod->name, name, sizeof(mod->name));
 
+	/* Pre-cooked brush maps stream their render sections straight off
+	   disk into the hunk; the classic IBSP path is only reached for raw
+	   .bsp files (bench/dev maps). MD2/SP2 keep the hunk load below. */
+	nl = strlen(mod->name);
+
+	if ((nl >= 5) && (strcmp(mod->name + nl - 4, ".bsp") == 0))
+	{
+		fileHandle_t f;
+		uint32_t magic;
+
+		if (Mod_OpenBrushFile(mod->name, &f) > 0)
+		{
+			qboolean ok = (FS_Read(&magic, sizeof(magic), f) ==
+					sizeof(magic));
+
+			FS_FCloseFile(f);
+
+			if (ok && (memcmp(&magic, "MCB1", 4) == 0))
+			{
+				mod->type = mod_brush;
+
+				if (!Mod_LoadBrushModelMCBSP(mod, mod->name))
+				{
+					Com_Error(ERR_DROP,
+							"Mod_ForName: %s has an unusable "
+							"MCBSP container; re-bake with "
+							"`./mkdc cook --mcbsp --force`",
+							mod->name);
+				}
+
+				mod->extradatasize = Hunk_End();
+
+#ifdef PLATFORM_PC
+				/* Named region for the world brush model's lightdata on
+				   the hunk island. RAMView debug-only; cleared on the
+				   next map's Mem_ClearIsland. */
+				if (mod->lightdata && mod->lightdata_filelen > 0)
+					Mem_RegionCreate(hunk_island, "lightmap",
+						mod->lightdata,
+						(size_t)mod->lightdata_filelen,
+						TAG_MAP);
+#endif
+
+				return mod;
+			}
+		}
+	}
+
 	buf = NULL;
 	modfilelen = FS_LoadFileHunk(mod->name, (void **)&buf);
 
@@ -155,12 +232,6 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		Mem_Zero(mod->name, sizeof(mod->name));
 		return NULL;
 	}
-
-	/* Keep the raw file buffer so brush texinfo image names stay re-resolvable
-	   across vid_restart. It lives in the hunk (FS_LoadFileHunk) and is only
-	   reclaimed when this model slot is reused/cleared. */
-	mod->raw_buffer = (byte *)buf;
-	mod->raw_buffer_len = modfilelen;
 
 	/* call the appropriate loader */
 	mod->type = mod_brush;
@@ -178,6 +249,11 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		break;
 	case IDBSPHEADER:
 		Mod_LoadBrushModelImplementation(mod, buf, modfilelen);
+		break;
+	case MCB1_MAGIC: /* explicit .mcbsp request */
+		if (!Mod_LoadBrushModelMCBSP(mod, mod->name))
+			Com_Error(ERR_DROP, "Mod_ForName: %s has an unusable "
+					"MCBSP container", mod->name);
 		break;
 	default:
 		Com_Error(ERR_DROP, "Mod_ForName: unknown fileid for %s", mod->name);
@@ -199,7 +275,9 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 #endif
 
 	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
-	   on the next map clear - do not FS_FreeFile it. */
+	   on the next map clear - do not FS_FreeFile it. This legacy path is
+	   only hit for MD2/SP2 models and raw IBSP brush maps (bench/dev);
+	   pre-cooked .mcbsp maps stream their sections straight off disk. */
 
 	return mod;
 }
@@ -297,150 +375,6 @@ void Mod_Modellist_f(void)
 	Com_Printf("Used %d models.\n", used);
 }
 
-/*
- * Renderer Bridges
- */
-/*
- * Downsample lightmap data in-place after loading, to reduce RAM usage.
- * Called from R_BeginRegistration after Mod_ForName loads the BSP.
- * factor: 1 = no change, 2 = half resolution, 4 = quarter resolution.
- */
-void Mod_DownsampleLightmaps(model_t *mod, int factor)
-{
-	int i, s;
-	msurface_t *surf;
-	int total_orig = 0, total_new = 0;
-	int num_lighted = 0;
-	byte *dst, *src;
-	int smax, tmax, num_styles, per_style, ds_w, ds_h, ds_per_style;
-	int new_offset;
-	byte *new_data;
-	int *face_offsets;
-	int num_faces;
-
-	if (!mod || !mod->lightdata || factor <= 1 || mod->lightdata_downsampled)
-		return;
-
-	num_faces = mod->numsurfaces;
-	face_offsets = Z_Malloc(num_faces * sizeof(int));
-
-	/* First pass: count and measure */
-	for (i = 0; i < num_faces; i++)
-	{
-		surf = &mod->surfaces[i];
-
-		/* Skip faces without lightmaps: these use texinfo flags
-		   SKY(0x04) WARP(0x08) TRANS33(0x10) TRANS66(0x20) NODRAW(0x80) */
-		if (!surf->samples || (surf->texinfo->flags & 0xBC))
-		{
-			face_offsets[i] = -1;
-			continue;
-		}
-
-		smax = (surf->extents[0] >> 4) + 1;
-		tmax = (surf->extents[1] >> 4) + 1;
-
-		num_styles = 0;
-		for (s = 0; s < MAXLIGHTMAPS && surf->styles[s] != 255; s++)
-			num_styles++;
-		if (num_styles == 0) num_styles = 1;
-
-		per_style = smax * tmax * 3;
-		ds_w = (smax + factor - 1) / factor;
-		ds_h = (tmax + factor - 1) / factor;
-		ds_per_style = ds_w * ds_h * 3;
-
-		total_orig += per_style * num_styles;
-		total_new += ds_per_style * num_styles;
-		face_offsets[i] = total_new - ds_per_style * num_styles;
-		num_lighted++;
-	}
-
-	if (num_lighted == 0)
-	{
-		Z_Free(face_offsets);
-		return;
-	}
-
-	/* Allocate new buffer in hunk (where lightmap data normally lives) */
-	new_data = Hunk_Alloc(total_new);
-
-	/* Second pass: downsample each face */
-	new_offset = 0;
-	for (i = 0; i < num_faces; i++)
-	{
-		surf = &mod->surfaces[i];
-
-		if (face_offsets[i] < 0)
-			continue;
-
-		smax = (surf->extents[0] >> 4) + 1;
-		tmax = (surf->extents[1] >> 4) + 1;
-
-		num_styles = 0;
-		for (s = 0; s < MAXLIGHTMAPS && surf->styles[s] != 255; s++)
-			num_styles++;
-		if (num_styles == 0) num_styles = 1;
-
-		per_style = smax * tmax * 3;
-		ds_w = (smax + factor - 1) / factor;
-		ds_h = (tmax + factor - 1) / factor;
-		ds_per_style = ds_w * ds_h * 3;
-
-		for (s = 0; s < num_styles; s++)
-		{
-			int tx, ty;
-			src = surf->samples + s * per_style;
-			dst = new_data + new_offset + s * ds_per_style;
-
-			for (ty = 0; ty < ds_h; ty++)
-			{
-				for (tx = 0; tx < ds_w; tx++)
-				{
-					int src_i = (ty * factor * smax + tx * factor) * 3;
-					int dst_i = (ty * ds_w + tx) * 3;
-					dst[dst_i + 0] = src[src_i + 0];
-					dst[dst_i + 1] = src[src_i + 1];
-					dst[dst_i + 2] = src[src_i + 2];
-				}
-			}
-		}
-
-		/* Update samples pointer */
-		surf->samples = new_data + new_offset;
-
-		/* Don't change extents - the stride in R_BuildLightMap handles
-		   nearest-neighbor expansion from ds_w/ds_h to smax/tmax. */
-
-		new_offset += ds_per_style * num_styles;
-	}
-
-	/* NULL samples for skipped faces (their pointers will dangle after free) */
-	for (i = 0; i < num_faces; i++)
-	{
-		if (face_offsets[i] < 0)
-			mod->surfaces[i].samples = NULL;
-	}
-
-	/* Swap in new data. The old buffer lives in the hunk island (either
-	   Mod_LoadLighting's Hunk_Alloc or the external .light via
-	   FS_LoadFileHunk) and cannot be individually freed - the hunk is a
-	   sequential bump allocator and Z_Free on a hunk pointer corrupts the
-	   adjacent world data (planes/texinfo/surfaces). It is reclaimed on the
-	   next map clear. */
-	mod->lightdata_orig_filelen = mod->lightdata_filelen;
-	mod->lightdata = new_data;
-	mod->lightdata_filelen = total_new;
-	mod->lightdata_downsampled = true;
-	mod->lightdata_downsample_factor = factor;
-
-	Z_Free(face_offsets);
-
-	Com_Printf("[LIGHT] Downsampled %d faces (factor %d): %d -> %d bytes (saves %d%%)\n",
-		num_lighted, factor, total_orig, total_new,
-		(total_orig - total_new) * 100 / (total_orig > 0 ? total_orig : 1));
-}
-
 extern cvar_t *flushmap;
 
 /*
@@ -448,15 +382,13 @@ extern cvar_t *flushmap;
  *
  * The parsed mtexinfo_t entries only keep an image pointer, not the texture
  * name. After a vid_restart the image array is rebuilt, so those pointers are
- * stale. Re-resolve each texinfo from the raw BSP texinfo lump and rebuild the
- * image via the same GetTexImage path used at load time. Runs at most once per
- * image generation (i.e. once per vid_restart).
+ * stale. Re-resolve each texinfo from the model's texture name table and
+ * rebuild the image via the same GetTexImage path used at load time. Runs at
+ * most once per image generation (i.e. once per vid_restart).
  */
 static void
 R_ResolveBrushTextures(model_t *mod)
 {
-	dheader_t *hdr;
-	texinfo_t *in;
 	int i;
 
 	if (mod->texgen_resolved == R_GetImageGeneration())
@@ -464,36 +396,28 @@ R_ResolveBrushTextures(model_t *mod)
 
 	mod->texgen_resolved = R_GetImageGeneration();
 
-	if (!mod->raw_buffer || mod->numtexinfo < 1)
+	if (!mod->texnames || mod->numtexinfo < 1)
 		return;
-
-	hdr = (dheader_t *)mod->raw_buffer;
-	if (LittleLong(hdr->ident) != IDBSPHEADER)
-		return;
-
-	if (hdr->lumps[LUMP_TEXINFO].filelen < (int)(mod->numtexinfo * (int)sizeof(texinfo_t)))
-		return;
-
-	in = (texinfo_t *)(mod->raw_buffer + hdr->lumps[LUMP_TEXINFO].fileofs);
 
 	for (i = 0; i < mod->numtexinfo; i++)
 	{
+		const char *name = mod->texnames + i * MCB_TEXNAME_SIZE;
 		image_t *image = NULL;
-		if (in[i].texture[0])
+		if (name[0])
 		{
-			image = GetTexImage(in[i].texture, (findimage_t)R_FindImage);
+			image = GetTexImage(name, (findimage_t)R_FindImage);
 		}
 		if (!image)
 		{
-			Com_DPrintf("%s: Couldn't reload %s\n", __func__, in[i].texture);
+			Com_DPrintf("%s: Couldn't reload %s\n", __func__, name);
 			image = r_notexture;
 		}
 		image->registration_sequence = registration_sequence;
 		mod->texinfo[i].image = image;
-		if (in[i].texture[0])
+		if (name[0])
 		{
 			char glowname[MAX_QPATH];
-			Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", in[i].texture);
+			Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", name);
 			mod->texinfo[i].glow_image = GetGlowImage(glowname, it_wall,
 				(findimage_t)R_FindImage);
 		}

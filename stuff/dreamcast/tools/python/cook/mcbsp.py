@@ -1,0 +1,882 @@
+"""MCBSP offline baker: IBSP38 -> MCB1 (.mcbsp).
+
+Bakes the runtime parse work of CM_LoadMap (collision) and
+Mod_LoadBrushModelImplementation (render geometry) into a pre-parsed
+file, so the engine can bulk-copy sections into the hunk island instead
+of walking lumps. Pointers are baked as u32 indices; runtime scratch
+fields (visframe, chains, floodnum, checkcount...) are omitted - the
+loader zero-fills them.
+
+File layout (all little-endian):
+    header 32B: magic "MCB1", version, flags, bsp_size, bsp_crc32,
+                num_sections, reserved[2]
+    dir: num_sections x (u32 id, u32 offset, u32 size)
+    sections contiguous, each 4-byte aligned
+
+Usage:
+    ./mkdc cook --mcbsp [--jobs N] [--force] [--name SUBSTR] [--remove]
+    python3 -m cook.mcbsp [--dir DIR] ...
+"""
+
+import argparse
+import array
+import multiprocessing
+import os
+import struct
+import sys
+import time
+import zlib
+from math import ceil, floor, sqrt
+
+from lib import report
+from model.paths import get_resolver
+
+# ── Format constants ──────────────────────────────────────────────────
+
+MAGIC = b"MCB1"
+VERSION = 2
+HEADER_SIZE = 32
+DIR_ENTRY_SIZE = 12
+ALIGN = 4
+
+# Section ids (collision first, then render)
+SEC_CMODEL      = 1   # {3f mins, 3f maxs, 3f origin, i headnode}          40B
+SEC_CMAPSURFACE = 2   # {16s name, i flags, i value, 32s rname}            56B
+SEC_CLEAFBRUSH  = 3   # H[]                                                 2B
+SEC_CBRUSHSIDE  = 4   # {I plane_idx, i surface_idx}                        8B
+SEC_CBRUSH      = 5   # {i contents, I numsides, I firstbrushside}         12B
+SEC_CLEAF       = 6   # {i contents, i cluster, i area,
+#                       H firstleafbrush, H numleafbrushes}                16B
+SEC_CPLANE      = 7   # {3f normal, f dist, B type, B signbits, 2x pad}    20B
+SEC_CNODE       = 8   # {I plane_idx, i children[2]}                       12B
+SEC_CAREA       = 9   # {i numareaportals, i firstareaportal}               8B
+SEC_CAREAPORTAL = 10  # {i portalnum, i otherarea}                          8B
+SEC_VIS         = 11  # raw visibility blob
+SEC_ENTSTRING   = 12  # raw entity string bytes
+
+SEC_RVERTEX     = 13  # {3f position}                                      12B
+SEC_REDGE       = 14  # {H v0, H v1, I cachededgeoffset(=0)}                8B
+SEC_RSURFEDGE   = 15  # i[]
+SEC_RPLANE      = 16  # same layout as SEC_CPLANE (renderer's own copy)
+SEC_RTEXINFO    = 17  # {8f vecs, i flags, i numframes, i next_idx}        44B
+SEC_RTEXNAME    = 18  # char[32] slots (texinfo_t.texture)
+SEC_RFACE       = 19  # {i firstedge, H numedges, H flags(render), I plane_idx,
+#                       i texinfo_idx, h texmin_s, h texmin_t,
+#                       h ext_s, h ext_t, 4B styles, i lightofs}           32B
+SEC_RMARKSURF   = 20  # I[] surface indices
+SEC_RVIS        = 21  # raw visibility blob
+SEC_RLEAF       = 22  # {6f minmaxs, i contents, i cluster, i area,
+#                       I firstmark_idx, I nummarks}                       44B
+SEC_RNODE       = 23  # {6f minmaxs, i contents(CONTENTS_NODE), I plane_idx,
+#                       i child0, i child1, H firstsurface, H numsurf}     44B
+SEC_RSUBMODEL   = 24  # {3f mins, 3f maxs, 3f origin, f radius, i firstnode,
+#                       i firstmodelsurface, i nummodelsurfaces}           52B
+SEC_LIGHTDATA   = 25  # raw lighting blob
+
+SECTION_STRIDE = {
+    SEC_CMODEL: 40, SEC_CMAPSURFACE: 56, SEC_CLEAFBRUSH: 2, SEC_CBRUSHSIDE: 8,
+    SEC_CBRUSH: 12, SEC_CLEAF: 16, SEC_CPLANE: 20, SEC_CNODE: 12,
+    SEC_CAREA: 8, SEC_CAREAPORTAL: 8,
+    SEC_RVERTEX: 12, SEC_REDGE: 8, SEC_RSURFEDGE: 4, SEC_RPLANE: 20,
+    SEC_RTEXINFO: 44, SEC_RTEXNAME: 32, SEC_RFACE: 32, SEC_RMARKSURF: 4,
+    SEC_RLEAF: 44, SEC_RNODE: 44, SEC_RSUBMODEL: 52,
+}
+
+# Engine limits (files.h) - warn-only checks
+MAX_MAP_EDGES = 128000
+MAX_MAP_SURFEDGES = 256000
+MAX_MAP_LIGHTING = 0x200000
+MAX_MAP_VISIBILITY = 0x100000
+MAX_MAP_ENTSTRING = 0x40000
+
+# Lump indices (IBSP38)
+L_ENTITIES, L_PLANES, L_VERTEXES, L_VISIBILITY, L_NODES, L_TEXINFO, \
+    L_FACES, L_LIGHTING, L_LEAFS, L_LEAFFACES, L_LEAFBRUSHES, L_EDGES, \
+    L_SURFEDGES, L_MODELS, L_BRUSHES, L_BRUSHSIDES, L_POP, L_AREAS, \
+    L_AREAPORTALS = range(19)
+
+# Disk struct formats ('<' = packed, no native alignment)
+F_HEADER = struct.Struct('<4sIIIIIII')     # magic + 7 words = 32B
+F_DIR_ENTRY = struct.Struct('<III')
+F_LUMP = struct.Struct('<ii')
+F_DMODEL = struct.Struct('<6f3fi2i')       # 48
+F_DPLANE = struct.Struct('<3ffi')          # 20
+F_DNODE = struct.Struct('<i2i3h3hHH')      # 28
+F_TEXINFO = struct.Struct('<8fii32si')     # 76
+F_DFACE = struct.Struct('<Hhihh4Bi')       # 20
+F_DLEAF = struct.Struct('<ihh3h3hHHHH')    # 28
+F_DBRUSHSIDE = struct.Struct('<Hh')        # 4
+F_DBRUSH = struct.Struct('<3i')            # 12
+F_DAREA = struct.Struct('<2i')             # 8
+F_DAREAPORTAL = struct.Struct('<2i')       # 8
+F_DEDGE = struct.Struct('<2H')             # 4
+
+# Baked section formats
+F_CMODEL = struct.Struct('<3f3f3fi')       # 40
+F_CMAPSURFACE = struct.Struct('<16sii32s') # 56
+F_CBRUSHSIDE = struct.Struct('<Ii')        # 8
+F_CBRUSH = struct.Struct('<iII')           # 12
+F_CLEAF = struct.Struct('<iiiHH')          # 16
+F_CPLANE = struct.Struct('<3ffBB2x')       # 20
+F_CNODE = struct.Struct('<Iii')            # 12
+F_CAREA = struct.Struct('<ii')             # 8
+F_REDGE = struct.Struct('<HHI')            # 8
+F_RTEXINFO = struct.Struct('<8fiii')       # 44
+F_RFACE = struct.Struct('<iHhIihhhhBBBBi') # 32
+F_RLEAF = struct.Struct('<6fiiiII')        # 44
+F_RNODE = struct.Struct('<6fiIiiHH')       # 44
+F_RSUBMODEL = struct.Struct('<3f3f3ffiii') # 52
+
+# Renderer surface flags (r_shared.h enum; distinct from texinfo flags!)
+SURF_PLANEBACK = 0x02
+SURF_DRAWTURB = 0x10
+# Texinfo flag that triggers the warp branch in Mod_LoadFaces:
+TI_SURF_WARP = 0x8
+
+CONTENTS_SOLID = 1
+CONTENTS_NODE = -1
+
+
+def _f32(x: float) -> float:
+    """Round to IEEE-754 binary32, matching C float arithmetic."""
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def _f32_len(x: float, y: float, z: float) -> float:
+    """VectorLength(): sqrt(v0*v0 + v1*v1 + v2*v2), float32 steps."""
+    d = _f32(_f32(_f32(x * x) + _f32(y * y)) + _f32(z * z))
+    return _f32(sqrt(d))
+
+
+def _s32(v: int) -> int:
+    """Wrap to signed 32-bit like a C int assignment."""
+    v &= 0xFFFFFFFF
+    return v - 0x100000000 if v >= 0x80000000 else v
+
+
+# ── MD4 (Com_BlockChecksum parity with src/common/md4.c) ─────────────
+
+_M32 = 0xFFFFFFFF
+
+
+def _rol32(x: int, n: int) -> int:
+    return ((x << n) | (x >> (32 - n))) & _M32
+
+
+def _md4(data: bytes) -> bytes:
+    """Standard MD4 (RFC 1320), matching PerformMD4 in md4.c."""
+    msg_len = len(data)
+    padded = data + b'\x80'
+    padded += b'\x00' * ((56 - len(padded) % 64) % 64)
+    padded += struct.pack('<Q', (msg_len * 8) & 0xFFFFFFFFFFFFFFFF)
+
+    h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476]
+
+    def f(x, y, z): return (x & y) | (~x & z) & _M32
+    def g(x, y, z): return (x & y) | (x & z) | (y & z)
+    def hh(x, y, z): return x ^ y ^ z
+
+    r2_k = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15]
+    r2_s = [3, 5, 9, 13] * 4
+    r3_k = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15]
+    r3_s = [3, 9, 11, 15] * 4
+
+    for off in range(0, len(padded), 64):
+        x = struct.unpack('<16I', padded[off:off + 64])
+        a, b, c, d = h
+        r1_s = [3, 7, 11, 19] * 4
+        for i in range(16):
+            a = _rol32((a + f(b, c, d) + x[i]) & _M32, r1_s[i])
+            a, b, c, d = d, a, b, c
+        for k, s in zip(r2_k, r2_s):
+            a = _rol32((a + g(b, c, d) + x[k] + 0x5A827999) & _M32, s)
+            a, b, c, d = d, a, b, c
+        for k, s in zip(r3_k, r3_s):
+            a = _rol32((a + hh(b, c, d) + x[k] + 0x6ED9EBA1) & _M32, s)
+            a, b, c, d = d, a, b, c
+        h = [(v + n) & _M32 for v, n in zip(h, (a, b, c, d))]
+
+    return struct.pack('<4I', *h)
+
+
+def com_block_checksum(data: bytes) -> int:
+    """Com_BlockChecksum(): XOR of the four LE words of the MD4 digest."""
+    d = struct.unpack('<4I', _md4(data))
+    return (d[0] ^ d[1] ^ d[2] ^ d[3]) & _M32
+
+
+def resolve_checksum_source(src_path: str) -> tuple:
+    """Returns (hash_bytes, tag) for the checksum embedding.
+
+    Always the original .bsp: with the bsplite scheme retired, the only
+    IBSP38 source of truth left is the staging .bsp itself. Bench maps
+    that ship a raw .bsp in the mirror get exact parity; regular maps
+    exist solely as .mcbsp and always hit the CM fast path.
+    """
+    with open(src_path, 'rb') as f:
+        return f.read(), 'bsp'
+
+
+# ── BSP lump access ───────────────────────────────────────────────────
+
+class BspSource:
+    """Parsed view over an IBSP38 file."""
+
+    def __init__(self, path: str):
+        with open(path, 'rb') as f:
+            self.raw = f.read()
+        if len(self.raw) < 160:
+            raise ValueError("file too small for IBSP header")
+        ident, version = F_LUMP.unpack_from(self.raw, 0)
+        if ident != 0x50534249 or version != 38:  # 'IBSP', 38
+            raise ValueError(f"not IBSP38 (ident={ident:#010x} v={version})")
+        self.lumps = [F_LUMP.unpack_from(self.raw, 8 + i * 8)
+                      for i in range(19)]
+
+    def lump_bytes(self, idx: int) -> bytes:
+        ofs, sz = self.lumps[idx]
+        return self.raw[ofs:ofs + sz]
+
+    def count(self, idx: int, stride: int) -> int:
+        ofs, sz = self.lumps[idx]
+        if sz % stride:
+            raise ValueError(f"lump {idx}: funny lump size ({sz} % {stride})")
+        return sz // stride
+
+
+# ── Collision bake (mirrors src/common/collision.c CMod_Load*) ───────
+
+def bake_collision(bsp: BspSource, ctx: dict) -> None:
+    n_planes = bsp.count(L_PLANES, 20)
+    n_nodes = bsp.count(L_NODES, 28)
+    n_leafs = bsp.count(L_LEAFS, 28)
+    n_tex = bsp.count(L_TEXINFO, 76)
+
+    # cmodels (CMod_LoadSubmodels): spread ±1, clamp headnode like engine
+    out = bytearray()
+    n_models = bsp.count(L_MODELS, 48)
+    for i in range(n_models):
+        m = F_DMODEL.unpack_from(bsp.raw, bsp.lumps[L_MODELS][0] + i * 48)
+        mins = tuple(_f32(_f32(v) - 1.0) for v in m[0:3])
+        maxs = tuple(_f32(_f32(v) + 1.0) for v in m[3:6])
+        origin = tuple(_f32(v) for v in m[6:9])
+        headnode = m[9]
+        if headnode >= n_nodes:
+            headnode = n_nodes - 1
+        out += F_CMODEL.pack(*(mins + maxs + origin), headnode)
+    ctx['sections'][SEC_CMODEL] = bytes(out)
+
+    # mapsurfaces (CMod_LoadSurfaces): csurface_t.name truncates at 16
+    out = bytearray()
+    ti_base = bsp.lumps[L_TEXINFO][0]
+    for i in range(n_tex):
+        t = F_TEXINFO.unpack_from(bsp.raw, ti_base + i * 76)
+        name = t[10].split(b'\0', 1)[0]
+        out += F_CMAPSURFACE.pack(name[:15], t[8], t[9], name[:31])
+    ctx['sections'][SEC_CMAPSURFACE] = bytes(out)
+
+    # leafbrushes: raw u16 array
+    lb = bsp.count(L_LEAFBRUSHES, 2)
+    ctx['sections'][SEC_CLEAFBRUSH] = bsp.lump_bytes(L_LEAFBRUSHES)
+
+    # brushsides (CMod_LoadBrushSides): surface index or -1 (nullsurface)
+    out = bytearray()
+    n_bsides = bsp.count(L_BRUSHSIDES, 4)
+    for i in range(n_bsides):
+        pl, ti = F_DBRUSHSIDE.unpack_from(
+            bsp.raw, bsp.lumps[L_BRUSHSIDES][0] + i * 4)
+        if pl >= n_planes:
+            raise ValueError(f"brushside {i}: plane {pl} >= {n_planes}")
+        if ti < -1 or ti >= n_tex:
+            raise ValueError(f"brushside {i}: bad texinfo {ti}")
+        out += F_CBRUSHSIDE.pack(pl, ti)
+    ctx['sections'][SEC_CBRUSHSIDE] = bytes(out)
+
+    # brushes (CMod_LoadBrushes); checkcount stays runtime
+    out = bytearray()
+    n_brushes = bsp.count(L_BRUSHES, 12)
+    for i in range(n_brushes):
+        first, nsides, contents = F_DBRUSH.unpack_from(
+            bsp.raw, bsp.lumps[L_BRUSHES][0] + i * 12)
+        if first + nsides > n_bsides:
+            raise ValueError(f"brush {i}: sides [{first}..{first + nsides}) "
+                             f"> {n_bsides}")
+        out += F_CBRUSH.pack(contents, nsides, first)
+    ctx['sections'][SEC_CBRUSH] = bytes(out)
+
+    # cleafs (CMod_LoadLeafs)
+    out = bytearray()
+    leaf_base = bsp.lumps[L_LEAFS][0]
+    for i in range(n_leafs):
+        lf = F_DLEAF.unpack_from(bsp.raw, leaf_base + i * 28)
+        contents, cluster, area = lf[0], lf[1], lf[2]
+        first_fb, num_fb = lf[11], lf[12]
+        if i == 0 and contents != CONTENTS_SOLID:
+            raise ValueError("leaf 0 is not CONTENTS_SOLID")
+        if first_fb + num_fb > lb:
+            raise ValueError(f"leaf {i}: leafbrushes "
+                             f"[{first_fb}..{first_fb + num_fb}) > {lb}")
+        out += F_CLEAF.pack(contents, cluster, area, first_fb, num_fb)
+    ctx['sections'][SEC_CLEAF] = bytes(out)
+
+    # planes (CMod_LoadPlanes): precompute signbits; type truncates to byte
+    out = bytearray()
+    plane_base = bsp.lumps[L_PLANES][0]
+    for i in range(n_planes):
+        nx, ny, nz, dist, ptype = F_DPLANE.unpack_from(
+            bsp.raw, plane_base + i * 20)
+        bits = ((nx < 0.0) | ((ny < 0.0) << 1) | ((nz < 0.0) << 2))
+        out += F_CPLANE.pack(*(nx, ny, nz), dist, ptype & 0xFF, bits)
+    ctx['sections'][SEC_CPLANE] = bytes(out)
+
+    # nodes (CMod_LoadNodes): children stored raw
+    out = bytearray()
+    node_base = bsp.lumps[L_NODES][0]
+    for i in range(n_nodes):
+        pn, c0, c1 = F_DNODE.unpack_from(bsp.raw, node_base + i * 28)[:3]
+        if pn >= n_planes:
+            raise ValueError(f"node {i}: plane {pn} >= {n_planes}")
+        out += F_CNODE.pack(pn, c0, c1)
+    ctx['sections'][SEC_CNODE] = bytes(out)
+
+    # areas (CMod_LoadAreas): floodnum/floodvalid stay runtime
+    n_areas = bsp.count(L_AREAS, 8)
+    out = bytearray()
+    for i in range(n_areas):
+        na, fa = F_DAREA.unpack_from(bsp.raw, bsp.lumps[L_AREAS][0] + i * 8)
+        out += F_CAREA.pack(na, fa)
+    ctx['sections'][SEC_CAREA] = bytes(out)
+
+    # areaportals (CMod_LoadAreaPortals): raw copy + validation
+    n_aportals = bsp.count(L_AREAPORTALS, 8)
+    out = bytearray()
+    for i in range(n_aportals):
+        pn, oa = F_DAREAPORTAL.unpack_from(
+            bsp.raw, bsp.lumps[L_AREAPORTALS][0] + i * 8)
+        if oa < 0 or oa >= n_areas:
+            raise ValueError(f"areaportal {i}: otherarea {oa} >= {n_areas}")
+        out += F_DAREAPORTAL.pack(pn, oa)
+    ctx['sections'][SEC_CAREAPORTAL] = bytes(out)
+
+    vis = bsp.lump_bytes(L_VISIBILITY)
+    if len(vis) > MAX_MAP_VISIBILITY:
+        raise ValueError("visibility lump too large")
+    ctx['sections'][SEC_VIS] = vis
+
+    ents = bsp.lump_bytes(L_ENTITIES)
+    if len(ents) >= MAX_MAP_ENTSTRING:
+        raise ValueError("entity string too large")
+    ctx['sections'][SEC_ENTSTRING] = ents
+
+
+# ── Render bake (mirrors models.c / gl_model.c Mod_Load*) ────────────
+
+def bake_render(bsp: BspSource, ctx: dict) -> None:
+    nv = bsp.count(L_VERTEXES, 12)
+    ne = bsp.count(L_EDGES, 4)
+    if ne > MAX_MAP_EDGES:
+        print("    WARN: edges > MAX_MAP_EDGES")
+    nse = bsp.count(L_SURFEDGES, 4)
+    if nse > MAX_MAP_SURFEDGES:
+        print("    WARN: surfedges > MAX_MAP_SURFEDGES")
+    n_planes = bsp.count(L_PLANES, 20)
+    n_tex = bsp.count(L_TEXINFO, 76)
+    nf_faces = bsp.count(L_FACES, 20)
+    n_leafs = bsp.count(L_LEAFS, 28)
+    n_nodes = bsp.count(L_NODES, 28)
+    n_mark = bsp.count(L_LEAFFACES, 2)
+
+    verts = array.array('f')
+    verts.frombytes(bsp.lump_bytes(L_VERTEXES))
+    edges = array.array('H')
+    edges.frombytes(bsp.lump_bytes(L_EDGES))
+    surfedges = array.array('i')
+    surfedges.frombytes(bsp.lump_bytes(L_SURFEDGES))
+
+    # vertexes/edges/surfedges: bulk copies (needed until polys bake)
+    ctx['sections'][SEC_RVERTEX] = bsp.lump_bytes(L_VERTEXES)
+    out = bytearray()
+    for i in range(ne):
+        out += F_REDGE.pack(edges[i * 2], edges[i * 2 + 1], 0)
+    ctx['sections'][SEC_REDGE] = bytes(out)
+    ctx['sections'][SEC_RSURFEDGE] = bsp.lump_bytes(L_SURFEDGES)
+    for i, e in enumerate(surfedges):
+        if abs(e) >= ne:
+            raise ValueError(f"surfedge {i}: edge ref {e} >= {ne}")
+
+    # planes (renderer copy)
+    out = bytearray()
+    plane_base = bsp.lumps[L_PLANES][0]
+    for i in range(n_planes):
+        nx, ny, nz, dist, ptype = F_DPLANE.unpack_from(
+            bsp.raw, plane_base + i * 20)
+        bits = ((nx < 0.0) | ((ny < 0.0) << 1) | ((nz < 0.0) << 2))
+        out += F_CPLANE.pack(*(nx, ny, nz), dist, ptype & 0xFF, bits)
+    ctx['sections'][SEC_RPLANE] = bytes(out)
+
+    # texinfo: logical mtexinfo_t + fixed-width name slots
+    vecs_list, flags_list, next_list, names = [], [], [], []
+    ti_base = bsp.lumps[L_TEXINFO][0]
+    for i in range(n_tex):
+        t = F_TEXINFO.unpack_from(bsp.raw, ti_base + i * 76)
+        vecs_list.append(tuple(_f32(v) for v in t[0:8]))
+        flags_list.append(t[8])
+        nxt = _s32(t[11])
+        next_list.append(nxt if nxt > 0 else -1)  # matches Mod_LoadTexinfo
+        names.append(t[10])
+
+    def numframes(i: int) -> int:
+        nf, step = 1, next_list[i]
+        while step != -1 and step != i:
+            nf += 1
+            if nf > n_tex:
+                raise ValueError(f"texinfo {i}: animation chain cycle")
+            step = next_list[step]
+        return nf
+
+    out = bytearray()
+    for i in range(n_tex):
+        out += F_RTEXINFO.pack(*vecs_list[i], flags_list[i],
+                               numframes(i), next_list[i])
+    ctx['sections'][SEC_RTEXINFO] = bytes(out)
+    ctx['sections'][SEC_RTEXNAME] = b''.join(n.ljust(32, b'\0')
+                                             for n in names)
+
+    # faces: replicate Mod_LoadFaces incl. Mod_CalcSurfaceExtents with
+    # float32 rounding at every arithmetic step.
+    faces_raw = bsp.lump_bytes(L_FACES)
+    face_base = bsp.lumps[L_FACES][0]
+    out = bytearray()
+    n_warp = 0
+    poly_est = 0
+    for i in range(nf_faces):
+        planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
+            F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
+        if planenum >= n_planes:
+            raise ValueError(f"face {i}: plane {planenum} >= {n_planes}")
+        if ti < 0 or ti >= n_tex:
+            raise ValueError(f"face {i}: bad texinfo {ti}")
+        if firstedge + numedges > nse:
+            raise ValueError(f"face {i}: edges [{firstedge}.."
+                             f"{firstedge + numedges}) > {nse}")
+
+        flags = 0
+        if side:
+            flags |= SURF_PLANEBACK
+        warped = bool(flags_list[ti] & TI_SURF_WARP)
+        if warped:
+            flags |= SURF_DRAWTURB
+
+        if warped:
+            # Mod_LoadFaces forces these on warp surfaces
+            tmins = (-8192, -8192)
+            extents = (16384, 16384)
+            n_warp += 1
+        else:
+            mins = [999999.0, 999999.0]
+            maxs = [-99999.0, -99999.0]
+            tv0 = vecs_list[ti][0:4]
+            tv1 = vecs_list[ti][4:8]
+            for e_i in range(firstedge, firstedge + numedges):
+                se = surfedges[e_i]
+                ei = se if se >= 0 else -se
+                vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
+                px, py, pz = verts[vi * 3], verts[vi * 3 + 1], \
+                    verts[vi * 3 + 2]
+                for j, tv in enumerate((tv0, tv1)):
+                    val = _f32(_f32(_f32(_f32(px * tv[0]) +
+                                         _f32(py * tv[1])) +
+                                    _f32(pz * tv[2])) + tv[3])
+                    # NOTE: two independent ifs, exactly like the C code
+                    if val < mins[j]:
+                        mins[j] = val
+                    if val > maxs[j]:
+                        maxs[j] = val
+            bmin0, bmin1 = int(floor(mins[0] / 16.0)), int(floor(mins[1] / 16.0))
+            bmax0, bmax1 = int(ceil(maxs[0] / 16.0)), int(ceil(maxs[1] / 16.0))
+            tmins = (bmin0 * 16, bmin1 * 16)
+            extents = ((bmax0 - bmin0) * 16, (bmax1 - bmin1) * 16)
+
+        out += F_RFACE.pack(firstedge, numedges, flags, planenum, ti,
+                            tmins[0], tmins[1], extents[0], extents[1],
+                            s0, s1, s2, s3, lightofs)
+
+        # glpoly estimate (calcTexinfoAndFacesSize logic, DC-sized)
+        poly_est += (128 + max(0, numedges - 4) * 28 + 31) & ~31
+    poly_est += n_warp * (48 * 1024) + 256 * 1024  # reservation slack
+    ctx['stats']['polys_est'] = poly_est
+    ctx['sections'][SEC_RFACE] = bytes(out)
+
+    # marksurfaces
+    marks = array.array('H')
+    marks.frombytes(bsp.lump_bytes(L_LEAFFACES))
+    for j in marks:
+        if j >= nf_faces:
+            raise ValueError(f"marksurface {j} >= faces {nf_faces}")
+    ctx['sections'][SEC_RMARKSURF] = \
+        array.array('I', marks).tobytes()
+
+    # visibility
+    ctx['sections'][SEC_RVIS] = bsp.lump_bytes(L_VISIBILITY)
+
+    # leafs (mleaf_t logical)
+    out = bytearray()
+    leaf_base = bsp.lumps[L_LEAFS][0]
+    for i in range(n_leafs):
+        lf = F_DLEAF.unpack_from(bsp.raw, leaf_base + i * 28)
+        minmaxs = tuple(float(v) for v in lf[3:9])
+        first_ff, num_ff = lf[9] & 0xFFFF, lf[10] & 0xFFFF
+        if first_ff + num_ff > n_mark:
+            raise ValueError(f"leaf {i}: marksurfaces "
+                             f"[{first_ff}..{first_ff + num_ff}) > {n_mark}")
+        out += F_RLEAF.pack(*minmaxs, lf[0], lf[1], lf[2], first_ff, num_ff)
+    ctx['sections'][SEC_RLEAF] = bytes(out)
+
+    # nodes (mnode_t logical); children keep engine encoding:
+    # >= 0 node index, < 0 leaf as -(1 + leaf)
+    out = bytearray()
+    node_base = bsp.lumps[L_NODES][0]
+    for i in range(n_nodes):
+        dn = F_DNODE.unpack_from(bsp.raw, node_base + i * 28)
+        pn, c0, c1 = dn[0], dn[1], dn[2]
+        minmaxs = tuple(float(v) for v in dn[3:9])
+        if pn >= n_planes:
+            raise ValueError(f"node {i}: plane {pn} >= {n_planes}")
+        for cv in (c0, c1):
+            if cv >= 0 and cv >= n_nodes:
+                raise ValueError(f"node {i}: child node {cv} >= {n_nodes}")
+            if cv < 0 and (-1 - cv) >= n_leafs:
+                raise ValueError(f"node {i}: child leaf {-1 - cv} "
+                                 f">= {n_leafs}")
+        out += F_RNODE.pack(*minmaxs, CONTENTS_NODE, pn, c0, c1,
+                            dn[9], dn[10])
+    ctx['sections'][SEC_RNODE] = bytes(out)
+
+    # submodels (model_t logical fields only)
+    out = bytearray()
+    n_models = bsp.count(L_MODELS, 48)
+    model_base = bsp.lumps[L_MODELS][0]
+    for i in range(n_models):
+        m = F_DMODEL.unpack_from(bsp.raw, model_base + i * 48)
+        mins = tuple(_f32(_f32(v) - 1.0) for v in m[0:3])
+        maxs = tuple(_f32(_f32(v) + 1.0) for v in m[3:6])
+        corner = tuple(max(abs(a), abs(b)) for a, b in zip(mins, maxs))
+        radius = _f32_len(corner[0], corner[1], corner[2])
+        firstnode = m[9]
+        if firstnode >= n_nodes:
+            raise ValueError(f"submodel {i}: firstnode {firstnode} "
+                             f">= nodes {n_nodes}")
+        origin = tuple(_f32(v) for v in m[6:9])
+        out += F_RSUBMODEL.pack(*(mins + maxs + origin), radius, firstnode,
+                                m[10], m[11])
+    ctx['sections'][SEC_RSUBMODEL] = bytes(out)
+
+    # lighting (embedded so the mirror needs no .light sidecar)
+    light = bsp.lump_bytes(L_LIGHTING)
+    if len(light) > MAX_MAP_LIGHTING:
+        raise ValueError("lighting lump too large")
+    if light:
+        ctx['sections'][SEC_LIGHTDATA] = light
+
+
+# ── Container assembly ────────────────────────────────────────────────
+
+FLAG_HAS_COLLISION = 1 << 0
+FLAG_HAS_RENDER = 1 << 1
+FLAG_HAS_LIGHTDATA = 1 << 2
+
+
+def assemble(ctx: dict) -> bytes:
+    sections = ctx['sections']
+    ids = sorted(sections)
+    flags = 0
+    if SEC_CMODEL in sections:
+        flags |= FLAG_HAS_COLLISION
+    if SEC_RVERTEX in sections:
+        flags |= FLAG_HAS_RENDER
+    if SEC_LIGHTDATA in sections:
+        flags |= FLAG_HAS_LIGHTDATA
+
+    offset = HEADER_SIZE + len(ids) * DIR_ENTRY_SIZE
+    body = bytearray()
+    entries = []
+    for sid in ids:
+        data = sections[sid]
+        entries.append(F_DIR_ENTRY.pack(sid, offset, len(data)))
+        body += data
+        pad = (-len(data)) % ALIGN
+        body += b'\0' * pad
+        offset += len(data) + pad
+
+    header = F_HEADER.pack(MAGIC, VERSION, flags, ctx['bsp_size'],
+                           ctx['bsp_crc32'], len(ids),
+                           ctx['bsp_checksum'], 0)
+    return header + b''.join(entries) + bytes(body)
+
+
+def parse_mcbsp(data: bytes) -> dict:
+    """Re-parse a .mcbsp container (structural validation helper)."""
+    if len(data) < HEADER_SIZE:
+        raise ValueError("truncated header")
+    magic, ver, flags, bsp_size, crc, nsec, checksum, _ = \
+        F_HEADER.unpack_from(data, 0)
+    if magic != MAGIC:
+        raise ValueError("bad magic")
+    if ver != VERSION:
+        raise ValueError(f"unsupported version {ver}")
+    sections = {}
+    off = HEADER_SIZE
+    end = off + nsec * DIR_ENTRY_SIZE
+    for _ in range(nsec):
+        sid, soff, ssize = F_DIR_ENTRY.unpack_from(data, off)
+        off += DIR_ENTRY_SIZE
+        sections[sid] = (soff, ssize)
+    for sid, (soff, ssize) in sorted(sections.items()):
+        if soff != end:
+            raise ValueError(f"section {sid}: non-contiguous offset")
+        if sid in SECTION_STRIDE and ssize % SECTION_STRIDE[sid]:
+            raise ValueError(f"section {sid}: size not multiple of stride")
+        end = soff + ssize + ((-ssize) % ALIGN)
+    return {'version': ver, 'flags': flags, 'bsp_size': bsp_size,
+            'crc': crc, 'checksum': checksum, 'sections': sections}
+
+
+# ── Per-map driver ────────────────────────────────────────────────────
+
+def bake_map(src_path: str, dst_path: str) -> dict:
+    """Bake one map. Returns stats dict; raises on validation failure."""
+    t0 = time.time()
+    bsp = BspSource(src_path)
+    raw = bsp.raw
+
+    counts = {
+        'models': bsp.count(L_MODELS, 48),
+        'planes': bsp.count(L_PLANES, 20),
+        'vertexes': bsp.count(L_VERTEXES, 12),
+        'nodes': bsp.count(L_NODES, 28),
+        'leafs': bsp.count(L_LEAFS, 28),
+        'texinfo': bsp.count(L_TEXINFO, 76),
+        'faces': bsp.count(L_FACES, 20),
+        'leaffaces': bsp.count(L_LEAFFACES, 2),
+        'leafbrushes': bsp.count(L_LEAFBRUSHES, 2),
+        'edges': bsp.count(L_EDGES, 4),
+        'surfedges': bsp.count(L_SURFEDGES, 4),
+        'brushes': bsp.count(L_BRUSHES, 12),
+        'brushsides': bsp.count(L_BRUSHSIDES, 4),
+        'areas': bsp.count(L_AREAS, 8),
+        'areaportals': bsp.count(L_AREAPORTALS, 8),
+        'vis': bsp.lumps[L_VISIBILITY][1],
+        'ent': bsp.lumps[L_ENTITIES][1],
+        'lighting': bsp.lumps[L_LIGHTING][1],
+    }
+
+    hash_raw, checksum_src = resolve_checksum_source(src_path)
+
+    ctx = {
+        'sections': {},
+        'stats': {},
+        'bsp_size': len(raw),
+        'bsp_crc32': zlib.crc32(raw) & 0xFFFFFFFF,
+        'bsp_checksum': com_block_checksum(hash_raw),
+        'counts': counts,
+    }
+    bake_collision(bsp, ctx)
+    bake_render(bsp, ctx)
+
+    blob = assemble(ctx)
+    parsed = parse_mcbsp(blob)  # structural re-parse
+    if parsed['crc'] != ctx['bsp_crc32']:
+        raise ValueError("re-parse CRC mismatch")
+
+    with open(dst_path, 'wb') as f:
+        f.write(blob)
+
+    col_sec = sum(len(ctx['sections'].get(s, b''))
+                  for s in range(SEC_CMODEL, SEC_ENTSTRING + 1))
+    ren_sec = sum(len(ctx['sections'].get(s, b''))
+                  for s in range(SEC_RVERTEX, SEC_LIGHTDATA + 1))
+
+    return {
+        'ok': True,
+        'src_name': os.path.basename(src_path),
+        'dst_name': os.path.basename(dst_path),
+        'checksum_src': checksum_src,
+        'bsp_size': len(raw),
+        'mcbsp_size': len(blob),
+        'col_sec': col_sec,
+        'ren_sec': ren_sec,
+        'polys_est': ctx['stats'].get('polys_est', 0),
+        'secs': round(time.time() - t0, 1),
+        'counts': counts,
+    }
+
+
+# ── RAM projection (estimates; listen-server single player) ──────────
+
+def projections(r: dict) -> dict:
+    c = r['counts']
+    col_parsed = (
+        max(1, c['models']) * 40 +
+        c['texinfo'] * 56 +
+        (c['leafbrushes'] + 1) * 2 +
+        (c['brushsides'] + 6) * 8 +
+        (c['brushes'] + 1) * 16 +
+        (c['leafs'] + 1) * 16 +
+        (c['planes'] + 12) * 20 +
+        (c['nodes'] + 6) * 12 +
+        max(1, c['areas']) * 16 +
+        max(1, c['areaportals']) * 8 +
+        c['vis'] + c['ent'] + 1 + 256
+    )
+    ren_fixed = (
+        c['vertexes'] * 12 +
+        c['edges'] * 8 +
+        c['surfedges'] * 4 +
+        c['lighting'] +
+        c['planes'] * 20 +
+        c['texinfo'] * 56 +
+        c['faces'] * 140 +
+        c['leaffaces'] * 4 +
+        c['vis'] +
+        c['nodes'] * 64 +
+        c['leafs'] * 64
+    )
+    polys = r.get('polys_est', 0)
+    # Steady-state hunk footprint per phase (listen server):
+    #  now: collision loads .bsp (kept) + parsed col structs;
+    #       renderer loads .bsp again (raw_buffer kept) + fixed structs + polys
+    #  F2:  collision uses .mcbsp sections (copied into hunk, file freed);
+    #       renderer unchanged (.bsp raw_buffer still resident)
+    #  F3:  renderer also uses .mcbsp sections; .bsp no longer loaded at all
+    peak_now = r['bsp_size'] * 2 + col_parsed + ren_fixed + polys
+    peak_f2 = r['bsp_size'] + r['col_sec'] + ren_fixed + polys
+    peak_f3 = r['col_sec'] + r['ren_sec'] + ren_fixed + polys
+    return {
+        'col_parsed': col_parsed, 'ren_fixed': ren_fixed, 'polys': polys,
+        'peak_now': peak_now, 'peak_f2': peak_f2, 'peak_f3': peak_f3,
+    }
+
+
+# ── Multiprocessing worker ────────────────────────────────────────────
+
+def _bake_worker(task):
+    src, dst = task
+    try:
+        r = bake_map(src, dst)
+        r.update(projections(r))
+        return r
+    except Exception as e:  # noqa: BLE001 - worker boundary
+        return {'ok': False, 'src_name': os.path.basename(src),
+                'error': f"{type(e).__name__}: {e}"}
+
+
+def _remove_mcbsp(maps_dir: str):
+    count = total = 0
+    for root, _, files in os.walk(maps_dir):
+        for f in files:
+            if f.lower().endswith('.mcbsp'):
+                path = os.path.join(root, f)
+                total += os.path.getsize(path)
+                os.remove(path)
+                count += 1
+    print(f"[MCBSP] Removed {count} files "
+          f"({total / 1048576:.1f} MB) from staging.")
+
+
+# ── CLI entry points ─────────────────────────────────────────────────
+
+def cmd_cook_mcbsp(flags: dict):
+    remove = flags.get('remove', False)
+    force = flags.get('force', False)
+    jobs = flags.get('jobs')
+    name_filter = flags.get('name')
+
+    maps_dir = flags.get('dir') or str(get_resolver().staging_maps())
+    if not os.path.isdir(maps_dir):
+        print(f"Error: staging maps dir not found: {maps_dir}")
+        sys.exit(1)
+
+    if remove:
+        _remove_mcbsp(maps_dir)
+        return
+
+    sources = []
+    for entry in sorted(os.listdir(maps_dir)):
+        if not entry.lower().endswith('.bsp'):
+            continue
+        if name_filter and name_filter.lower() not in entry.lower():
+            continue
+        src = os.path.join(maps_dir, entry)
+        dst = os.path.join(maps_dir, os.path.splitext(entry)[0] + '.mcbsp')
+        if (not force and os.path.exists(dst)
+                and os.path.getmtime(dst) >= os.path.getmtime(src)):
+            print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
+            continue
+        sources.append((src, dst))
+
+    if not sources:
+        print("[MCBSP] Nothing to do.")
+        return
+
+    workers = jobs or multiprocessing.cpu_count()
+    workers = max(1, min(workers, len(sources)))
+    print(f"[MCBSP] Baking {len(sources)} map(s) with {workers} worker(s)...")
+
+    if workers == 1:
+        results = [_bake_worker(t) for t in sources]
+    else:
+        with multiprocessing.Pool(processes=workers) as pool:
+            results = pool.map(_bake_worker, sources)
+
+    ok = fail = 0
+    tot_bsp = tot_mcbsp = tot_peak_now = tot_peak_f3 = 0
+    for r in results:
+        if r['ok']:
+            ok += 1
+            tot_bsp += r['bsp_size']
+            tot_mcbsp += r['mcbsp_size']
+            tot_peak_now += r['peak_now']
+            tot_peak_f3 += r['peak_f3']
+            print(report.conv_line(r['src_name'], 'BSP', r['bsp_size'],
+                                   'MCBSP', r['mcbsp_size']))
+            saved_f2 = r['peak_now'] - r['peak_f2']
+            saved_f3 = r['peak_now'] - r['peak_f3']
+            print(f"    col {report.human_size(r['col_sec'])} | "
+                  f"ren {report.human_size(r['ren_sec'])} | "
+                  f"polys~{report.human_size(r['polys'])} | "
+                  f"{r['secs']}s")
+            print(f"    peak RAM est: now {report.human_size(r['peak_now'])}"
+                  f" → F2 {report.human_size(r['peak_f2'])} "
+                  f"(-{report.human_size(saved_f2)})"
+                  f" → F3 {report.human_size(r['peak_f3'])} "
+                  f"(-{report.human_size(saved_f3)})")
+        else:
+            fail += 1
+            print(report.conv_error(r['src_name'], 'BSP', r['error']))
+
+    print(f"    {report.conv_summary('BSP', 'MCBSP', tot_bsp, tot_mcbsp, ok)}")
+    if tot_peak_now:
+        pct = (tot_peak_now - tot_peak_f3) * 100 // max(1, tot_peak_now)
+        print(f"    Peak RAM est: {report.human_size(tot_peak_now)} → "
+              f"{report.human_size(tot_peak_f3)} "
+              f"(-{report.human_size(tot_peak_now - tot_peak_f3)}, -{pct}%)")
+    if fail:
+        sys.exit(1)
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description='Bake IBSP38 maps into MCB1 .mcbsp containers')
+    ap.add_argument('--dir', default=None, help='Directory with .bsp files')
+    ap.add_argument('--jobs', '-j', type=int, default=None)
+    ap.add_argument('--force', action='store_true')
+    ap.add_argument('--remove', action='store_true')
+    ap.add_argument('--name', default=None, help='Filter by name substring')
+    args = ap.parse_args()
+
+    cmd_cook_mcbsp({'dir': args.dir, 'jobs': args.jobs, 'force': args.force,
+                    'remove': args.remove, 'name': args.name})
+
+
+if __name__ == '__main__':
+    main()

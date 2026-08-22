@@ -174,7 +174,7 @@ def cmd_sync(flags: dict):
             print("[SYNC] Lowercase applied.")
 
     if not is_remove:
-        _audit_bsplite(config.cfg.QUAKE2_DIR)
+        _audit_mcbsp(config.cfg.QUAKE2_DIR)
 
     print("[SYNC] Done.")
 
@@ -223,8 +223,8 @@ def _remove_one_mirror(flags: dict, out_dir: Path) -> dict | None:
 
     if flags.get("ent"):
         _accum(_remove_from_mirror(out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS)))
-    if flags.get("bsplite"):
-        _accum(_remove_from_mirror(out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS)))
+    if flags.get("mcbsp"):
+        _accum(_remove_from_mirror(out_dir, {".mcbsp"}, list(MIRROR_MAP_SUBDIRS)))
 
     if flags.get("core"):
         _core_files(out_dir, "remove")
@@ -261,8 +261,8 @@ def _cmd_sync_copy(flags: dict):
         _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS))
     if flags.get("flare"):
         _walk_and_copy(staging_dir, out_dir, {".flare"}, list(MIRROR_MAP_SUBDIRS))
-    if flags.get("bsplite"):
-        _walk_and_copy(staging_dir, out_dir, {".bsplite", ".light"}, list(MIRROR_MAP_SUBDIRS))
+    if flags.get("mcbsp"):
+        _walk_and_copy(staging_dir, out_dir, {".mcbsp"}, list(MIRROR_MAP_SUBDIRS))
 
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir)
@@ -327,30 +327,29 @@ def _sync_atlas(out_dir: Path, staging_dir: str):
     print(f"  [ATLAS] Synced {copied} atlas textures")
 
 
-def _audit_bsplite(out_dir: Path):
-    """Warn when the mirror has a .bsplite map whose external .light is missing.
+def _audit_mcbsp(out_dir: Path):
+    """Warn when a raw .bsp coexists with a .mcbsp for the same map.
 
-    The .bsp -> .bsplite fallback loads a bsplite with an empty LUMP_LIGHTING,
-    so without the sibling .light the map has no lightmap data and the engine
-    must fall back to fullbright. Surfacing this avoids silent lightloss /
-    startup crashes due to a desynced mirror.
+    The renderer prefers the .bsp (primary hit) while collision prefers
+    the .mcbsp, so both would run against different data generations.
+    Regular maps should ship ONLY as .mcbsp; keep raw .bsp files out of
+    the mirror unless they are bench/dev maps without a .mcbsp sibling.
     """
     maps_dir = out_dir / "baseq2/maps"
     if not maps_dir.is_dir():
         return
 
-    orphans = []
+    shadows = []
     for f in maps_dir.iterdir():
-        if f.suffix.lower() != ".bsplite":
+        if f.suffix.lower() != ".bsp":
             continue
-        light = maps_dir / (f.stem + ".light")
-        if not light.exists():
-            orphans.append(f.name)
+        if (maps_dir / (f.stem + ".mcbsp")).exists():
+            shadows.append(f.name)
 
-    if orphans:
-        print(f"  [BSPLITE] {len(orphans)} .bsplite map(s) WITHOUT a matching .light "
-              f"(will render fullbright): {', '.join(sorted(orphans))}")
-        print("           Run `./mkdc sync --bsplite` (and `./mkdc cook --bsplite`) to pair them.")
+    if shadows:
+        print(f"  [MCBSP] {len(shadows)} raw .bsp map(s) SHADOWING a .mcbsp "
+              f"(renderer/collision would disagree): {', '.join(sorted(shadows))}")
+        print("          Remove the stale .bsp files from the mirror.")
 
 
 def _sync_benchmarks(out_dir: Path):

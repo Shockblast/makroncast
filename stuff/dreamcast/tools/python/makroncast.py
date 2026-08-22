@@ -14,7 +14,8 @@ cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("flare",       ["--flares"])
-cook_cmd.group("bsplite",     ["--bsplite"])
+cook_cmd.group("mcbsp",       ["--mcbsp"])
+
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
 cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers")
@@ -24,7 +25,7 @@ cook_cmd.flag("--name",       type="value",               desc="Filter by name")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--ent", "--bsplite",
+    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--ent", "--mcbsp",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
@@ -113,8 +114,14 @@ def _cmd_cook(args: list[str]):
         AssetPipeline.cook_flares(rest)
     elif "bsp" in groups:
         AssetPipeline.cook_bsp(rest)
-    elif "bsplite" in groups:
-        AssetPipeline.cook_bsplite(rest, remove=f.get("--remove", False))
+    elif "mcbsp" in groups:
+        flags = {
+            "jobs": int(f["--jobs"]) if f["--jobs"] else None,
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        }
+        AssetPipeline.cook_mcbsp(flags)
     elif "tex" in groups:
         flags = {
             "png": f["--png"],
@@ -176,7 +183,7 @@ def _cmd_sync(args: list[str]):
         "bsp": f["--bsp"],
         "flare": f["--flare"],
         "ent": f["--ent"],
-        "bsplite": f["--bsplite"],
+        "mcbsp": f["--mcbsp"],
         "md2": f["--md2"],
         "wav": f["--wav"],
         "ogg": f["--ogg"],

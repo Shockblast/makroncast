@@ -68,6 +68,83 @@ typedef struct
 
 static byte *cmod_base;
 static byte *map_visibility;
+
+/* =======================================================================
+   MCB1 (.mcbsp) pre-parsed container - collision sections
+   -----------------------------------------------------------------------
+   Baked offline by stuff/dreamcast/tools/python/cook/mcbsp.py. The
+   container stores every pointer as a u32 index and omits runtime
+   scratch fields (checkcount, floodnum, floodvalid); Hunk_Alloc()
+   zero-fills, so those come back for free. On load we walk the
+   sections in exactly the same order the CMod_Load* loaders allocate,
+   applying identical Little* conversions, so both paths produce
+   byte-identical hunk contents (see CM_MapVerify_f).
+
+   Container-level constants and the header layout live in
+   header/mcbsp.h (shared with the renderer's gl_mcbsp.c).
+   ======================================================================= */
+
+#include "header/mcbsp.h"
+
+typedef struct
+{
+	float mins[3], maxs[3], origin[3];
+	int32_t headnode;
+} mcb_cmodel_t;
+
+typedef struct
+{
+	char name[16];
+	int32_t flags;
+	int32_t value;
+	char rname[32];
+} mcb_mapsurface_t;
+
+typedef struct
+{
+	uint32_t plane_idx;
+	int32_t surface_idx;
+} mcb_brushside_t;
+
+typedef struct
+{
+	int32_t contents;
+	uint32_t numsides;
+	uint32_t firstbrushside;
+} mcb_brush_t;
+
+typedef struct
+{
+	int32_t contents;
+	int32_t cluster;
+	int32_t area;
+	uint16_t firstleafbrush;
+	uint16_t numleafbrushes;
+} mcb_leaf_t;
+
+typedef struct
+{
+	uint32_t plane_idx;
+	int32_t children[2];
+} mcb_node_t;
+
+typedef struct
+{
+	int32_t numareaportals;
+	int32_t firstareaportal;
+} mcb_area_t;
+
+/* Compile-time layout guards: the converters index these structs
+   field-by-field, but a silent size drift would corrupt everything.
+   (Container header + plane layout are guarded in header/mcbsp.h.) */
+typedef char mcbc_sz_check_1[(sizeof(mcb_cmodel_t) == 40) ? 1 : -1];
+typedef char mcbc_sz_check_2[(sizeof(mcb_mapsurface_t) == 56) ? 1 : -1];
+typedef char mcbc_sz_check_3[(sizeof(mcb_brushside_t) == 8) ? 1 : -1];
+typedef char mcbc_sz_check_4[(sizeof(mcb_brush_t) == 12) ? 1 : -1];
+typedef char mcbc_sz_check_5[(sizeof(mcb_leaf_t) == 16) ? 1 : -1];
+typedef char mcbc_sz_check_6[(sizeof(mcb_node_t) == 12) ? 1 : -1];
+typedef char mcbc_sz_check_7[(sizeof(mcb_area_t) == 8) ? 1 : -1];
+
 // DG: is casted to int32_t* in SV_FatPVS() so align accordingly
 static YQ2_ALIGNAS_TYPE(int32_t) byte *pvsrow;
 static byte *phsrow;
@@ -117,6 +194,31 @@ static unsigned short *map_leafbrushes;
 static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
 static vec3_t trace_extents;
+
+/* MCB1 fast-path state */
+static qboolean mcb_active;        /* last map came from a .mcbsp */
+static qboolean mcb_disabled;      /* forced slow path (mapverify) */
+static cvar_t *cm_mcbsp;
+static qboolean cm_cmds_registered;
+static void CM_MapVerify_f(void);
+
+/*
+ * CM_Init
+ * Registers the mcbsp cvar and the mapverify debug command.
+ * Idempotent; called from Qcommon_Init and lazily from CM_LoadMap.
+ */
+void
+CM_Init(void)
+{
+	if (cm_cmds_registered)
+	{
+		return;
+	}
+
+	cm_mcbsp = Cvar_Get("cm_mcbsp", "1", CVAR_ARCHIVE);
+	Cmd_AddCommand("mapverify", CM_MapVerify_f);
+	cm_cmds_registered = true;
+}
 
 #ifndef DEDICATED_ONLY
 int		c_pointcontents;
@@ -1651,66 +1753,85 @@ CMod_LoadVisibility(lump_t *l)
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
 }
 
+/*
+ * Tries <map>@<crc>.ent and then <map>.ent, installing the file
+ * contents into the hunk when found and sane. Returns true when the
+ * entity string came from an external file. Shared by the IBSP38 and
+ * MCB1 load paths.
+ */
+static qboolean
+CMod_TryExternalEnts(const char *name, unsigned short crc)
+{
+	char *buffer = NULL, entname[256];
+	char namewe[MAX_QPATH];
+	size_t nameLen;
+	int bufLen;
+
+	nameLen = strlen(name);
+
+	if ((nameLen <= 4) || strcmp(name + nameLen - 4, ".bsp") ||
+		(nameLen > (MAX_QPATH - 1)))
+	{
+		return false;
+	}
+
+	Mem_Zero(namewe, sizeof(namewe));
+	memcpy(namewe, name, nameLen - 4);
+
+	snprintf(entname, sizeof(entname) - 1, "%s@%04x.ent", namewe, crc);
+
+	bufLen = FS_LoadFile(entname, (void **)&buffer);
+
+	if (buffer == NULL)
+	{
+		Com_Printf("No fixes found as '%s'\n", entname);
+
+		snprintf(entname, sizeof(entname) - 1, "%s.ent", namewe);
+		bufLen = FS_LoadFile(entname, (void **)&buffer);
+
+		if (buffer != NULL && bufLen > 1)
+		{
+			Com_Printf("Have used '%s' file without content hash.\n", entname);
+		}
+	}
+
+	if ((buffer != NULL) && (bufLen > 1) && (bufLen < MAX_MAP_ENTSTRING - 1))
+	{
+		numentitychars = bufLen;
+		map_entitystring = Hunk_Alloc(bufLen + 1);
+		CPU_Memcpy32(map_entitystring, buffer, bufLen);
+		/* jit entity bug - null terminate the entity string! */
+		map_entitystring[bufLen] = 0;
+		FS_FreeFile(buffer);
+
+		Com_Printf(".ent file %s loaded.\n", entname);
+		return true;
+	}
+	else if (bufLen != -1)
+	{
+		/* If the .ent file is too small or large, don't load. */
+		Com_Printf("%s: .ent file %s too small.\n", __func__, entname);
+		FS_FreeFile(buffer);
+	}
+
+	return false;
+}
+
 static void
 CMod_LoadEntityString(const lump_t *l, const char *name)
 {
 	if (sv_entfile->value)
 	{
-		char *buffer = NULL, entname[256];
-		size_t nameLen;
-		int bufLen = -1;
+		unsigned short crc = 0;
 
-		nameLen = strlen(name);
-		if (strcmp(name + nameLen - 4, ".bsp") || nameLen > (MAX_QPATH - 1))
+		if (l->filelen > 0)
 		{
-			Com_Printf("%s: unsupported map format '%s'\n", __func__, name);
-		}
-		else
-		{
-			char namewe[MAX_QPATH];
-
-			int crc = 0;
-
-			if (l->filelen > 0) {
-				crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
-			}
-
-			Mem_Zero(namewe, sizeof(namewe));
-			CPU_Memcpy32(namewe, name, nameLen - 4);
-
-			snprintf(entname, sizeof(entname) -1, "%s@%04x.ent", namewe, crc);
-
-			bufLen = FS_LoadFile(entname, (void **)&buffer);
-			if (buffer == NULL)
-			{
-				Com_Printf("No fixes found as '%s'\n", entname);
-
-				snprintf(entname, sizeof(entname) -1, "%s.ent", namewe);
-				bufLen = FS_LoadFile(entname, (void **)&buffer);
-				if (buffer != NULL && bufLen > 1)
-				{
-					Com_Printf("Have used '%s' file without content hash.\n", entname);
-				}
-			}
+			crc = CRC_Block(cmod_base + l->fileofs, l->filelen - 1);
 		}
 
-		if (buffer != NULL && bufLen > 1 && bufLen < MAX_MAP_ENTSTRING - 1)
+		if (CMod_TryExternalEnts(name, crc))
 		{
-			numentitychars = bufLen;
-			map_entitystring = Hunk_Alloc(bufLen + 1);
-			CPU_Memcpy32(map_entitystring, buffer, bufLen);
-			/* jit entity bug - null terminate the entity string! */
-			map_entitystring[bufLen] = 0;
-			FS_FreeFile(buffer);
-
-			Com_Printf (".ent file %s loaded.\n", entname);
 			return;
-		}
-		else if (bufLen != -1)
-		{
-			/* If the .ent file is too small or large, don't load. */
-			Com_Printf("%s: .ent file %s too small.\n", __func__, entname);
-			FS_FreeFile(buffer);
 		}
 	}
 
@@ -1730,6 +1851,1132 @@ CMod_LoadEntityString(const lump_t *l, const char *name)
 	CPU_Memcpy32(map_entitystring, (const char *)cmod_base + l->fileofs, numentitychars);
 	/* jit entity bug - null terminate the entity string! */
 	map_entitystring[numentitychars] = 0;
+}
+
+/* -----------------------------------------------------------------------
+   Section conversion. Each function mirrors its CMod_Load* counterpart:
+   same allocation size (including box-hull slack), same Little*
+   conversions, same derived values. Any semantic problem returns false
+   so the caller falls back to the classic loader, which then produces
+   the proper error message if the map really is broken.
+   ----------------------------------------------------------------------- */
+
+static fileHandle_t mcb_f;
+static byte *mcb_scratch;
+static int mcb_scratch_len;
+static int mcb_sec_ofs[13];
+static int mcb_sec_len[13];
+static qboolean mcb_sec_seen[13];
+static unsigned mcb_checksum;
+
+static void
+MCB_ResetSections(void)
+{
+	memset(mcb_sec_ofs, 0, sizeof(mcb_sec_ofs));
+	memset(mcb_sec_len, 0, sizeof(mcb_sec_len));
+	memset(mcb_sec_seen, 0, sizeof(mcb_sec_seen));
+}
+
+static qboolean
+MCB_FindSections(const byte *base, int length)
+{
+	static qboolean version_warned;
+	const mcb_header_t *hdr = (const mcb_header_t *)base;
+	const byte *dir;
+	uint32_t nsec, i;
+
+	MCB_ResetSections();
+
+	if (length < MCB1_HEADER_SIZE)
+	{
+		return false;
+	}
+
+	if (memcmp(base, "MCB1", 4) != 0)
+	{
+		return false;
+	}
+
+	if (LittleLong(hdr->version) != MCB1_VERSION)
+	{
+		if (!version_warned)
+		{
+			Com_Printf("MCBSP: unsupported container version %d "
+					   "(want %d), using classic loader\n",
+					LittleLong(hdr->version), MCB1_VERSION);
+			version_warned = true;
+		}
+
+		return false;
+	}
+
+	nsec = LittleLong(hdr->num_sections);
+
+	if (nsec > 64)
+	{
+		return false;
+	}
+
+	if ((int)(MCB1_HEADER_SIZE + nsec * MCB1_DIR_ENTRY_SIZE) > length)
+	{
+		return false;
+	}
+
+	dir = base + MCB1_HEADER_SIZE;
+
+	for (i = 0; i < nsec; i++, dir += MCB1_DIR_ENTRY_SIZE)
+	{
+		uint32_t id = LittleLong(*(const uint32_t *)(dir));
+		uint32_t ofs = LittleLong(*(const uint32_t *)(dir + 4));
+		uint32_t len = LittleLong(*(const uint32_t *)(dir + 8));
+
+		if ((id == 0) || (id >= sizeof(mcb_sec_ofs) / sizeof(mcb_sec_ofs[0])))
+		{
+			continue; /* not a collision section (render etc.) */
+		}
+
+		if ((int)(ofs + len) > length)
+		{
+			return false;
+		}
+
+		mcb_sec_ofs[id] = (int)ofs;
+		mcb_sec_len[id] = (int)len;
+		mcb_sec_seen[id] = true;
+	}
+
+	/* every collision section must be present (empty blobs allowed) */
+	for (i = 1; i <= MCB_SEC_ENTSTRING; i++)
+	{
+		if (!mcb_sec_seen[i])
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/*
+ * Streams a collision section from the open .mcbsp into the reusable
+ * scratch buffer. All MCB_Load*() helpers parse out of this scratch, so
+ * it must be sized to the largest section (computed in CM_TryLoadMCBSP).
+ */
+static const byte *
+MCB_Data(int ofs, int len)
+{
+	if ((len < 0) || (len > mcb_scratch_len))
+	{
+		Com_Error(ERR_DROP, "CM: MCBSP section length %d exceeds scratch",
+				len);
+	}
+
+	if (FS_FSeek(mcb_f, ofs, FS_SEEK_SET) != 0)
+	{
+		Com_Error(ERR_DROP, "CM: failed seeking MCBSP section");
+	}
+
+	if (FS_Read(mcb_scratch, len, mcb_f) != len)
+	{
+		Com_Error(ERR_DROP, "CM: failed reading MCBSP section");
+	}
+
+	return mcb_scratch;
+}
+
+static qboolean
+MCB_LoadSurfaces(int ofs, int len)
+{
+	const mcb_mapsurface_t *in;
+	mapsurface_t *out;
+	int i, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_mapsurface_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_mapsurface_t);
+
+	if (count > MAX_MAP_TEXINFO)
+	{
+		return false;
+	}
+
+	in = (const mcb_mapsurface_t *)(MCB_Data(ofs, len));
+	numtexinfo = count;
+	map_surfaces = Hunk_Alloc(count * sizeof(mapsurface_t));
+	out = map_surfaces;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		Q_strlcpy(out->c.name, in->name, sizeof(out->c.name));
+		Q_strlcpy(out->rname, in->rname, sizeof(out->rname));
+		out->c.flags = LittleLong(in->flags);
+		out->c.value = LittleLong(in->value);
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadLeafs(int ofs, int len)
+{
+	const mcb_leaf_t *in;
+	cleaf_t *out;
+	int i, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_leaf_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_leaf_t);
+
+	/* upstream quirk kept: leafs checked against MAX_MAP_PLANES */
+	if (count > MAX_MAP_PLANES)
+	{
+		return false;
+	}
+
+	in = (const mcb_leaf_t *)(MCB_Data(ofs, len));
+	map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t));
+	out = map_leafs;
+	numleafs = count;
+	numclusters = 0;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		out->contents = LittleLong(in->contents);
+		out->cluster = LittleShort(in->cluster);
+		out->area = LittleShort(in->area);
+		out->firstleafbrush = LittleShort(in->firstleafbrush);
+		out->numleafbrushes = LittleShort(in->numleafbrushes);
+
+		if (out->cluster >= numclusters)
+		{
+			numclusters = out->cluster + 1;
+		}
+	}
+
+	if (map_leafs[0].contents != CONTENTS_SOLID)
+	{
+		return false;
+	}
+
+	solidleaf = 0;
+	emptyleaf = -1;
+
+	for (i = 1; i < numleafs; i++)
+	{
+		if (!map_leafs[i].contents)
+		{
+			emptyleaf = i;
+			break;
+		}
+	}
+
+	if (emptyleaf == -1)
+	{
+		return false;
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadLeafBrushes(int ofs, int len)
+{
+	const uint16_t *in;
+	unsigned short *out;
+	int i, count;
+
+	if ((len <= 0) || (len % (int)sizeof(uint16_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(uint16_t);
+
+	if (count > MAX_MAP_LEAFBRUSHES)
+	{
+		return false;
+	}
+
+	in = (const uint16_t *)(MCB_Data(ofs, len));
+	out = map_leafbrushes = Hunk_Alloc((count + 1) * sizeof(unsigned short));
+	numleafbrushes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		*out = LittleShort(*in);
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadPlanes(int ofs, int len)
+{
+	const mcb_plane_t *in;
+	cplane_t *out;
+	int i, j, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_plane_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_plane_t);
+
+	if (count > MAX_MAP_PLANES)
+	{
+		return false;
+	}
+
+	in = (const mcb_plane_t *)(MCB_Data(ofs, len));
+	map_planes = Hunk_Alloc((count + 12) * sizeof(cplane_t));
+	out = map_planes;
+	numplanes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		int bits = 0;
+
+		for (j = 0; j < 3; j++)
+		{
+			out->normal[j] = LittleFloat(in->normal[j]);
+
+			if (out->normal[j] < 0)
+			{
+				bits |= 1 << j;
+			}
+		}
+
+		out->dist = LittleFloat(in->dist);
+		out->type = LittleLong(in->type);
+		out->signbits = bits;
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadBrushes(int ofs, int len)
+{
+	const mcb_brush_t *in;
+	cbrush_t *out;
+	int i, count;
+
+	if ((len < 0) || (len % (int)sizeof(mcb_brush_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_brush_t);
+
+	if (count > MAX_MAP_BRUSHES)
+	{
+		return false;
+	}
+
+	in = (const mcb_brush_t *)(MCB_Data(ofs, len));
+	out = map_brushes = Hunk_Alloc((count + 1) * sizeof(cbrush_t));
+	numbrushes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		out->firstbrushside = LittleLong(in->firstbrushside);
+		out->numsides = LittleLong(in->numsides);
+		out->contents = LittleLong(in->contents);
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadBrushSides(int ofs, int len)
+{
+	const mcb_brushside_t *in;
+	cbrushside_t *out;
+	int i, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_brushside_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_brushside_t);
+
+	if (count > MAX_MAP_BRUSHSIDES)
+	{
+		return false;
+	}
+
+	in = (const mcb_brushside_t *)(MCB_Data(ofs, len));
+	out = map_brushsides = Hunk_Alloc((count + 6) * sizeof(cbrushside_t));
+	numbrushsides = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		int pidx = (int)LittleLong(in->plane_idx);
+		int sidx = LittleLong(in->surface_idx);
+
+		if ((pidx < 0) || (pidx >= numplanes))
+		{
+			return false;
+		}
+
+		if (sidx >= numtexinfo)
+		{
+			return false;
+		}
+
+		out->plane = &map_planes[pidx];
+		out->surface = (sidx >= 0) ? &map_surfaces[sidx] : &nullsurface;
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadNodes(int ofs, int len)
+{
+	const mcb_node_t *in;
+	cnode_t *out;
+	int i, j, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_node_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_node_t);
+
+	if (count > MAX_MAP_NODES)
+	{
+		return false;
+	}
+
+	in = (const mcb_node_t *)(MCB_Data(ofs, len));
+	map_nodes = Hunk_Alloc((count + 6) * sizeof(cnode_t));
+	out = map_nodes;
+	numnodes = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		int pidx = (int)LittleLong(in->plane_idx);
+
+		if ((pidx < 0) || (pidx >= numplanes))
+		{
+			return false;
+		}
+
+		out->plane = &map_planes[pidx];
+
+		for (j = 0; j < 2; j++)
+		{
+			out->children[j] = (int)LittleLong(in->children[j]);
+		}
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadSubmodels(int ofs, int len)
+{
+	const mcb_cmodel_t *in;
+	cmodel_t *out;
+	int i, j, count;
+
+	if ((len <= 0) || (len % (int)sizeof(mcb_cmodel_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_cmodel_t);
+
+	if (count > MAX_MAP_MODELS)
+	{
+		return false;
+	}
+
+	in = (const mcb_cmodel_t *)(MCB_Data(ofs, len));
+	numcmodels = count;
+	map_cmodels = Hunk_Alloc((count ? count : 1) * sizeof(cmodel_t));
+
+	for (i = 0; i < count; i++, in++)
+	{
+		out = &map_cmodels[i];
+
+		for (j = 0; j < 3; j++)
+		{
+			/* mins/maxs arrive pre-spread (+/-1) from the baker;
+			   origin is verbatim */
+			out->mins[j] = LittleFloat(in->mins[j]);
+			out->maxs[j] = LittleFloat(in->maxs[j]);
+			out->origin[j] = LittleFloat(in->origin[j]);
+		}
+
+		out->headnode = (int)LittleLong(in->headnode);
+
+		if (out->headnode >= numnodes)
+		{
+			out->headnode = numnodes - 1;
+		}
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadAreas(int ofs, int len)
+{
+	const mcb_area_t *in;
+	carea_t *out;
+	int i, count;
+
+	if ((len < 0) || (len % (int)sizeof(mcb_area_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(mcb_area_t);
+
+	if (count > MAX_MAP_AREAS)
+	{
+		return false;
+	}
+
+	in = (const mcb_area_t *)(MCB_Data(ofs, len));
+	out = map_areas = Hunk_Alloc((count ? count : 1) * sizeof(carea_t));
+	numareas = count;
+
+	for (i = 0; i < count; i++, in++, out++)
+	{
+		out->numareaportals = LittleLong(in->numareaportals);
+		out->firstareaportal = LittleLong(in->firstareaportal);
+		out->floodvalid = 0;
+		out->floodnum = 0;
+	}
+
+	return true;
+}
+
+static qboolean
+MCB_LoadAreaPortals(int ofs, int len)
+{
+	int count;
+
+	if ((len < 0) || (len % (int)sizeof(dareaportal_t)))
+	{
+		return false;
+	}
+
+	count = len / (int)sizeof(dareaportal_t);
+
+	/* upstream quirk kept: checked against MAX_MAP_AREAS */
+	if (count > MAX_MAP_AREAS)
+	{
+		return false;
+	}
+
+	map_areaportals = Hunk_Alloc((count ? count : 1) * sizeof(dareaportal_t));
+	numareaportals = count;
+
+	CPU_Memcpy32(map_areaportals, MCB_Data(ofs, len),
+			sizeof(dareaportal_t) * count);
+
+	return true;
+}
+
+static void
+MCB_LoadVisibility(int ofs, int len)
+{
+	numvisibility = len;
+	map_visibility = Hunk_Alloc(len);
+	CPU_Memcpy32(map_visibility, MCB_Data(ofs, len), len);
+
+	map_vis = (dvis_t *)map_visibility;
+	map_vis->numclusters = LittleLong(map_vis->numclusters);
+}
+
+static void
+MCB_LoadEntityString(int ofs, int len, const char *name)
+{
+	if (sv_entfile->value)
+	{
+		unsigned short crc = 0;
+
+		if (len > 0)
+		{
+			crc = CRC_Block(MCB_Data(ofs, len), len - 1);
+		}
+
+		if (CMod_TryExternalEnts(name, crc))
+		{
+			return;
+		}
+	}
+
+	numentitychars = len;
+	map_entitystring = Hunk_Alloc(len + 1);
+	CPU_Memcpy32(map_entitystring, MCB_Data(ofs, len), len);
+	/* jit entity bug - null terminate the entity string! */
+	map_entitystring[len] = 0;
+}
+
+static qboolean
+CM_TryLoadMCBSP(const char *name)
+{
+	byte hdrbuf[MCB1_HEADER_SIZE + 64 * MCB1_DIR_ENTRY_SIZE];
+	fileHandle_t f;
+	char dcname[MAX_QPATH];
+	int length, maxlen, nsec, i;
+	size_t nl;
+
+	nl = strlen(name);
+
+	if ((nl < 5) || (nl >= MAX_QPATH) ||
+		(strcmp(name + nl - 4, ".bsp") != 0))
+	{
+		return false;
+	}
+
+	memcpy(dcname, name, nl - 4);
+	strcpy(dcname + nl - 4, ".mcbsp");
+
+	length = FS_FOpenFile(dcname, &f, false);
+
+	if (length <= 0)
+	{
+		return false;
+	}
+
+	/* Stream the header + section directory (not the whole container). */
+	if (FS_Read(hdrbuf, MCB1_HEADER_SIZE, f) != MCB1_HEADER_SIZE)
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	if ((LittleLong(((const mcb_header_t *)hdrbuf)->num_sections) <= 0) ||
+		(LittleLong(((const mcb_header_t *)hdrbuf)->num_sections) > 64))
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	nsec = LittleLong(((const mcb_header_t *)hdrbuf)->num_sections);
+
+	if (FS_Read(hdrbuf + MCB1_HEADER_SIZE,
+			nsec * MCB1_DIR_ENTRY_SIZE, f) !=
+		nsec * MCB1_DIR_ENTRY_SIZE)
+	{
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	if (!MCB_FindSections(hdrbuf, length))
+	{
+		Com_DPrintf("%s: not a usable MCB1 container\n", dcname);
+		FS_FCloseFile(f);
+		return false;
+	}
+
+	mcb_f = f;
+
+	/* One reusable scratch sized to the largest section: sections are
+	   streamed in one at a time and converted before the next seek. */
+	maxlen = 0;
+
+	for (i = 1; i <= MCB_SEC_ENTSTRING; i++)
+	{
+		if (mcb_sec_len[i] > maxlen)
+		{
+			maxlen = mcb_sec_len[i];
+		}
+	}
+
+	mcb_scratch = Hunk_Alloc(maxlen);
+	mcb_scratch_len = maxlen;
+
+	/* Allocation order must match the CMod_Load* call order below. */
+	if (!MCB_LoadSurfaces(mcb_sec_ofs[MCB_SEC_CMAPSURFACE],
+				mcb_sec_len[MCB_SEC_CMAPSURFACE]) ||
+		!MCB_LoadLeafs(mcb_sec_ofs[MCB_SEC_CLEAF],
+				mcb_sec_len[MCB_SEC_CLEAF]) ||
+		!MCB_LoadLeafBrushes(mcb_sec_ofs[MCB_SEC_CLEAFBRUSH],
+				mcb_sec_len[MCB_SEC_CLEAFBRUSH]) ||
+		!MCB_LoadPlanes(mcb_sec_ofs[MCB_SEC_CPLANE],
+				mcb_sec_len[MCB_SEC_CPLANE]) ||
+		!MCB_LoadBrushes(mcb_sec_ofs[MCB_SEC_CBRUSH],
+				mcb_sec_len[MCB_SEC_CBRUSH]) ||
+		!MCB_LoadBrushSides(mcb_sec_ofs[MCB_SEC_CBRUSHSIDE],
+				mcb_sec_len[MCB_SEC_CBRUSHSIDE]) ||
+		!MCB_LoadNodes(mcb_sec_ofs[MCB_SEC_CNODE],
+				mcb_sec_len[MCB_SEC_CNODE]) ||
+		!MCB_LoadSubmodels(mcb_sec_ofs[MCB_SEC_CMODEL],
+				mcb_sec_len[MCB_SEC_CMODEL]) ||
+		!MCB_LoadAreas(mcb_sec_ofs[MCB_SEC_CAREA],
+				mcb_sec_len[MCB_SEC_CAREA]) ||
+		!MCB_LoadAreaPortals(mcb_sec_ofs[MCB_SEC_CAREAPORTAL],
+				mcb_sec_len[MCB_SEC_CAREAPORTAL]))
+	{
+		goto fail;
+	}
+
+	MCB_LoadVisibility(mcb_sec_ofs[MCB_SEC_VIS],
+			mcb_sec_len[MCB_SEC_VIS]);
+	MCB_LoadEntityString(mcb_sec_ofs[MCB_SEC_ENTSTRING],
+			mcb_sec_len[MCB_SEC_ENTSTRING], name);
+
+	FS_FCloseFile(f);
+
+	/* The checksum is an endian-neutral integer computed over the
+	   source .bsp by the baker (Com_BlockChecksum). The classic path
+	   stores LittleLong(that value); reading the LE disk field raw
+	   yields exactly that per-platform result without swapping. */
+	mcb_checksum = ((const mcb_header_t *)hdrbuf)->block_checksum;
+
+	mcb_active = true;
+	return true;
+
+fail:
+	FS_FCloseFile(f);
+	Com_DPrintf("%s: unusable collision data, falling back to BSP\n",
+			dcname);
+	return false;
+}
+
+/* -----------------------------------------------------------------------
+   mapverify - debug command comparing the MCB1 fast path against the
+   classic IBSP38 parser. Loads the map twice (current mode, then forced
+   classic), hashes every parsed structure field-by-field (pointers
+   normalized to array indices), and reports differences.
+   ----------------------------------------------------------------------- */
+
+#define MCB_HASH_INIT 2166136261u
+
+static uint32_t
+MCB_HashBytes(uint32_t h, const void *p, size_t n)
+{
+	const byte *b = p;
+
+	while (n--)
+	{
+		h ^= *b++;
+		h *= 16777619u;
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashPtrAsIndex(uint32_t h, const void *ptr, const void *base)
+{
+	uint32_t v = (ptr == NULL) ? 0xFFFFFFFFu :
+		(uint32_t)((const byte *)ptr - (const byte *)base);
+
+	return MCB_HashBytes(h, &v, sizeof(v));
+}
+
+static uint32_t
+MCB_HashSurfaces(uint32_t h)
+{
+	int i;
+
+	h = MCB_HashBytes(h, &numtexinfo, sizeof(numtexinfo));
+
+	for (i = 0; i < numtexinfo; i++)
+	{
+		const mapsurface_t *s = &map_surfaces[i];
+
+		h = MCB_HashBytes(h, s->c.name, sizeof(s->c.name));
+		h = MCB_HashBytes(h, &s->c.flags, sizeof(s->c.flags));
+		h = MCB_HashBytes(h, &s->c.value, sizeof(s->c.value));
+		h = MCB_HashBytes(h, s->rname, sizeof(s->rname));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashPlanes(uint32_t h)
+{
+	int i, total = numplanes + 12;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cplane_t *p = &map_planes[i];
+
+		h = MCB_HashBytes(h, p->normal, sizeof(p->normal));
+		h = MCB_HashBytes(h, &p->dist, sizeof(p->dist));
+		h = MCB_HashBytes(h, &p->type, sizeof(p->type));
+		h = MCB_HashBytes(h, &p->signbits, sizeof(p->signbits));
+		h = MCB_HashBytes(h, p->pad, sizeof(p->pad));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashNodes(uint32_t h)
+{
+	int i, total = numnodes + 6;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cnode_t *n = &map_nodes[i];
+
+		h = MCB_HashPtrAsIndex(h, n->plane, map_planes);
+		h = MCB_HashBytes(h, n->children, sizeof(n->children));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashBrushSides(uint32_t h)
+{
+	int i, total = numbrushsides + 6;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cbrushside_t *s = &map_brushsides[i];
+
+		h = MCB_HashPtrAsIndex(h, s->plane, map_planes);
+
+		if (s->surface == &nullsurface)
+		{
+			h = MCB_HashBytes(h, "\xFF\xFF\xFF\xFF", 4);
+		}
+		else
+		{
+			h = MCB_HashPtrAsIndex(h, s->surface, map_surfaces);
+		}
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashBrushes(uint32_t h)
+{
+	int i, total = numbrushes + 1;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cbrush_t *b = &map_brushes[i];
+
+		h = MCB_HashBytes(h, &b->contents, sizeof(b->contents));
+		h = MCB_HashBytes(h, &b->numsides, sizeof(b->numsides));
+		h = MCB_HashBytes(h, &b->firstbrushside,
+				sizeof(b->firstbrushside));
+		h = MCB_HashBytes(h, &b->checkcount, sizeof(b->checkcount));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashLeafs(uint32_t h)
+{
+	int i, total = numleafs + 1;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cleaf_t *l = &map_leafs[i];
+
+		h = MCB_HashBytes(h, &l->contents, sizeof(l->contents));
+		h = MCB_HashBytes(h, &l->cluster, sizeof(l->cluster));
+		h = MCB_HashBytes(h, &l->area, sizeof(l->area));
+		h = MCB_HashBytes(h, &l->firstleafbrush,
+				sizeof(l->firstleafbrush));
+		h = MCB_HashBytes(h, &l->numleafbrushes,
+				sizeof(l->numleafbrushes));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashLeafBrushes(uint32_t h)
+{
+	int i, total = numleafbrushes + 1;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		h = MCB_HashBytes(h, &map_leafbrushes[i],
+				sizeof(map_leafbrushes[i]));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashCModels(uint32_t h)
+{
+	int i, total = (numcmodels ? numcmodels : 1);
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const cmodel_t *c = &map_cmodels[i];
+
+		h = MCB_HashBytes(h, c->mins, sizeof(c->mins));
+		h = MCB_HashBytes(h, c->maxs, sizeof(c->maxs));
+		h = MCB_HashBytes(h, c->origin, sizeof(c->origin));
+		h = MCB_HashBytes(h, &c->headnode, sizeof(c->headnode));
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashAreas(uint32_t h)
+{
+	int i, total = (numareas ? numareas : 1);
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	for (i = 0; i < total; i++)
+	{
+		const carea_t *a = &map_areas[i];
+
+		h = MCB_HashBytes(h, &a->numareaportals,
+				sizeof(a->numareaportals));
+		h = MCB_HashBytes(h, &a->firstareaportal,
+				sizeof(a->firstareaportal));
+		/* floodnum/floodvalid are recomputed per load by
+		   FloodAreaConnections - runtime state, not map data */
+	}
+
+	return h;
+}
+
+static uint32_t
+MCB_HashAreaPortals(uint32_t h)
+{
+	int total = (numareaportals ? numareaportals : 1);
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	/* raw LE words in memory on both paths - hash verbatim */
+	return MCB_HashBytes(h, map_areaportals,
+			total * sizeof(dareaportal_t));
+}
+
+static uint32_t
+MCB_HashVisibility(uint32_t h)
+{
+	h = MCB_HashBytes(h, &numvisibility, sizeof(numvisibility));
+
+	return MCB_HashBytes(h, map_visibility, numvisibility);
+}
+
+static uint32_t
+MCB_HashEntityString(uint32_t h)
+{
+	int total = numentitychars + 1;
+
+	h = MCB_HashBytes(h, &total, sizeof(total));
+
+	return MCB_HashBytes(h, map_entitystring, total);
+}
+
+typedef struct
+{
+	const char *label;
+	uint32_t (*hash)(uint32_t h);
+} mcb_vfield_t;
+
+static const mcb_vfield_t mcb_verify_fields[] =
+{
+	{"surfaces",     MCB_HashSurfaces},
+	{"leafs",        MCB_HashLeafs},
+	{"leafbrushes",  MCB_HashLeafBrushes},
+	{"planes",       MCB_HashPlanes},
+	{"brushes",      MCB_HashBrushes},
+	{"brushsides",   MCB_HashBrushSides},
+	{"nodes",        MCB_HashNodes},
+	{"cmodels",      MCB_HashCModels},
+	{"areas",        MCB_HashAreas},
+	{"areaportals",  MCB_HashAreaPortals},
+	{"visibility",   MCB_HashVisibility},
+	{"entstring",    MCB_HashEntityString},
+};
+
+#define MCB_VERIFY_FIELDS \
+	(sizeof(mcb_verify_fields) / sizeof(mcb_verify_fields[0]))
+
+/* cmodel snapshots for field-level diffing when the hash mismatches */
+static cmodel_t *mcb_snap_cm[2];
+static int mcb_snap_n[2];
+
+static void
+MCB_SnapCModels(int slot)
+{
+	int n = (numcmodels ? numcmodels : 1);
+
+	free(mcb_snap_cm[slot]);
+	mcb_snap_cm[slot] = malloc(sizeof(cmodel_t) * n);
+	memcpy(mcb_snap_cm[slot], map_cmodels, sizeof(cmodel_t) * n);
+	mcb_snap_n[slot] = numcmodels;
+}
+
+static void
+MCB_DiffCModels(void)
+{
+	int i, j, n = mcb_snap_n[0];
+
+	if (mcb_snap_n[0] != mcb_snap_n[1])
+	{
+		Com_Printf("  [diff] cmodel count %d vs %d\n",
+				mcb_snap_n[0], mcb_snap_n[1]);
+	}
+
+	if (mcb_snap_cm[0] && mcb_snap_cm[1])
+	{
+		for (i = 0; i < n; i++)
+		{
+			cmodel_t *a = &mcb_snap_cm[0][i];
+			cmodel_t *b = &mcb_snap_cm[1][i];
+
+			for (j = 0; j < 3; j++)
+			{
+				if (memcmp(&a->mins[j], &b->mins[j], 4))
+					Com_Printf("  [diff] cm[%d].mins[%d] %.9g vs %.9g (%08x/%08x)\n",
+							i, j, a->mins[j], b->mins[j],
+							*(unsigned *)&a->mins[j],
+							*(unsigned *)&b->mins[j]);
+				if (memcmp(&a->maxs[j], &b->maxs[j], 4))
+					Com_Printf("  [diff] cm[%d].maxs[%d] %.9g vs %.9g (%08x/%08x)\n",
+							i, j, a->maxs[j], b->maxs[j],
+							*(unsigned *)&a->maxs[j],
+							*(unsigned *)&b->maxs[j]);
+				if (memcmp(&a->origin[j], &b->origin[j], 4))
+					Com_Printf("  [diff] cm[%d].origin[%d] %.9g vs %.9g\n",
+							i, j, a->origin[j], b->origin[j]);
+			}
+
+			if (a->headnode != b->headnode)
+				Com_Printf("  [diff] cm[%d].headnode %d vs %d\n",
+						i, a->headnode, b->headnode);
+		}
+	}
+}
+
+static void
+CM_MapVerify_f(void)
+{
+	char raw[MAX_QPATH], name[MAX_QPATH];
+	uint32_t hash_a[MCB_VERIFY_FIELDS], hash_b[MCB_VERIFY_FIELDS];
+	unsigned cksum_a, cksum_b, cksum_r;
+	int i, fails = 0;
+	size_t rl;
+
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("Usage: mapverify <map>\n");
+		return;
+	}
+
+	Q_strlcpy(raw, Cmd_Argv(1), sizeof(raw));
+	rl = strlen(raw);
+	name[0] = 0;
+
+	/* accept bare names: "base1" -> "maps/base1.bsp" */
+	if (strncmp(raw, "maps/", 5) != 0)
+	{
+		Q_strlcat(name, "maps/", sizeof(name));
+	}
+
+	Q_strlcat(name, raw, sizeof(name));
+
+	if ((rl < 4) || (raw[rl - 4] != '.'))
+	{
+		Q_strlcat(name, ".bsp", sizeof(name));
+	}
+
+	Com_Printf("[mapverify] %s: pass A = current mode (%s)\n", name,
+			mcb_active ? "mcbsp" : "ibsp");
+
+	map_name[0] = 0; /* defeat the CM_LoadMap cache */
+	CM_LoadMap(name, false, &cksum_a);
+	Com_Printf("[mapverify]   pass A loaded via %s\n",
+			mcb_active ? "mcbsp" : "ibsp38");
+
+	for (i = 0; i < (int)MCB_VERIFY_FIELDS; i++)
+	{
+		hash_a[i] = mcb_verify_fields[i].hash(MCB_HASH_INIT);
+	}
+
+	MCB_SnapCModels(0);
+
+	Com_Printf("[mapverify] pass B = forced classic IBSP38 parse\n");
+
+	mcb_disabled = true;
+	map_name[0] = 0;
+	CM_LoadMap(name, false, &cksum_b);
+	mcb_disabled = false;
+
+	Com_Printf("[mapverify]   pass B loaded via %s\n",
+			mcb_active ? "mcbsp" : "ibsp38");
+
+	for (i = 0; i < (int)MCB_VERIFY_FIELDS; i++)
+	{
+		hash_b[i] = mcb_verify_fields[i].hash(MCB_HASH_INIT);
+	}
+
+	MCB_SnapCModels(1);
+	MCB_DiffCModels();
+
+	for (i = 0; i < (int)MCB_VERIFY_FIELDS; i++)
+	{
+		qboolean ok = (hash_a[i] == hash_b[i]);
+
+		if (!ok)
+		{
+			fails++;
+		}
+
+		Com_Printf("  %-11s %08x vs %08x  %s\n",
+				mcb_verify_fields[i].label,
+				(unsigned)hash_a[i], (unsigned)hash_b[i],
+				ok ? "OK" : "FAIL");
+	}
+
+	Com_Printf("  checksum    %08x vs %08x  %s\n",
+			cksum_a, cksum_b,
+			(cksum_a == cksum_b) ? "OK" : "FAIL");
+
+	if (cksum_a != cksum_b)
+	{
+		fails++;
+	}
+
+	/* leave the engine in its normal configuration */
+	Com_Printf("[mapverify] restoring previous mode\n");
+	map_name[0] = 0;
+	CM_LoadMap(name, false, &cksum_r);
+
+	Com_Printf("[mapverify] %s: %s (%d mismatch(es))\n", name,
+			fails ? "FAILED" : "PASSED", fails);
 }
 
 /*
@@ -1753,6 +3000,8 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 			return &map_cmodels[0]; /* still have the right version */
 		}
 	}
+
+	CM_Init();
 
 	/* free old stuff */
 	numplanes = 0;
@@ -1793,49 +3042,85 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	Mem_RegionClear(hunk_island);
 #endif
 
-	length = FS_LoadFileHunk(name, (void **)&buf);
+	mcb_active = false;
 
-	if (!buf)
+	if (!mcb_disabled && cm_mcbsp->value)
 	{
-		Com_Error(ERR_DROP, "Couldn't load %s", name);
+		mcb_active = CM_TryLoadMCBSP(name);
+
+		if (!mcb_active)
+		{
+			/* reclaim whatever the failed fast-path attempt allocated
+			   before the classic loader starts from a clean island */
+			Mem_ClearIsland(hunk_island);
+
+#ifdef PLATFORM_PC
+			Mem_RegionClear(hunk_island);
+#endif
+		}
 	}
 
-	last_checksum = LittleLong(Com_BlockChecksum(buf, length));
+	if (mcb_active)
+	{
+		last_checksum = mcb_checksum;
+	}
+	else
+	{
+		length = FS_LoadFileHunk(name, (void **)&buf);
+
+		if (!buf)
+		{
+			Com_Error(ERR_DROP, "Couldn't load %s", name);
+		}
+
+		if (memcmp(buf, "MCB1", 4) == 0)
+		{
+			Com_Error(ERR_DROP,
+					"CMod_LoadBrushModel: %s resolved to a MCBSP "
+					"container that failed validation; re-bake with "
+					"`./mkdc cook --mcbsp --force`",
+					name);
+		}
+
+		last_checksum = LittleLong(Com_BlockChecksum(buf, length));
+
+		header = *(dheader_t *)buf;
+
+		for (i = 0; i < sizeof(dheader_t) / 4; i++)
+		{
+			((int *)&header)[i] = LittleLong(((int *)&header)[i]);
+		}
+
+		if (header.version != BSPVERSION)
+		{
+			Com_Error(ERR_DROP,
+					"CMod_LoadBrushModel: %s has wrong version number (%i should be %i)",
+					name, header.version, BSPVERSION);
+		}
+
+		cmod_base = (byte *)buf;
+
+		/* load into heap */
+		CMod_LoadSurfaces(&header.lumps[LUMP_TEXINFO]);
+		CMod_LoadLeafs(&header.lumps[LUMP_LEAFS]);
+		CMod_LoadLeafBrushes(name, &header.lumps[LUMP_LEAFBRUSHES]);
+		CMod_LoadPlanes(&header.lumps[LUMP_PLANES]);
+		CMod_LoadBrushes(name, &header.lumps[LUMP_BRUSHES]);
+		CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES]);
+		CMod_LoadNodes(name, &header.lumps[LUMP_NODES]);
+		CMod_LoadSubmodels(name, &header.lumps[LUMP_MODELS]);
+		CMod_LoadAreas(&header.lumps[LUMP_AREAS]);
+		CMod_LoadAreaPortals(&header.lumps[LUMP_AREAPORTALS]);
+		CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY]);
+		/* From kmquake2: adding an extra parameter for .ent support. */
+		CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], name);
+
+		/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
+		   by the next map load's Mem_ClearIsland - do not FS_FreeFile it. */
+	}
+
 	*checksum = last_checksum;
 
-	header = *(dheader_t *)buf;
-
-	for (i = 0; i < sizeof(dheader_t) / 4; i++)
-	{
-		((int *)&header)[i] = LittleLong(((int *)&header)[i]);
-	}
-
-	if (header.version != BSPVERSION)
-	{
-		Com_Error(ERR_DROP,
-				"CMod_LoadBrushModel: %s has wrong version number (%i should be %i)",
-				name, header.version, BSPVERSION);
-	}
-
-	cmod_base = (byte *)buf;
-
-	/* load into heap */
-	CMod_LoadSurfaces(&header.lumps[LUMP_TEXINFO]);
-	CMod_LoadLeafs(&header.lumps[LUMP_LEAFS]);
-	CMod_LoadLeafBrushes(name, &header.lumps[LUMP_LEAFBRUSHES]);
-	CMod_LoadPlanes(&header.lumps[LUMP_PLANES]);
-	CMod_LoadBrushes(name, &header.lumps[LUMP_BRUSHES]);
-	CMod_LoadBrushSides(&header.lumps[LUMP_BRUSHSIDES]);
-	CMod_LoadNodes(name, &header.lumps[LUMP_NODES]);
-	CMod_LoadSubmodels(name, &header.lumps[LUMP_MODELS]);
-	CMod_LoadAreas(&header.lumps[LUMP_AREAS]);
-	CMod_LoadAreaPortals(&header.lumps[LUMP_AREAPORTALS]);
-	CMod_LoadVisibility(&header.lumps[LUMP_VISIBILITY]);
-	/* From kmquake2: adding an extra parameter for .ent support. */
-	CMod_LoadEntityString(&header.lumps[LUMP_ENTITIES], name);
-
-	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed
-	   by the next map load's Mem_ClearIsland - do not FS_FreeFile it. */
 	CM_InitBoxHull();
 
 	{

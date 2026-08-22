@@ -412,9 +412,6 @@ typedef struct model_s
 	byte *lightdata;
 
 	int lightdata_filelen;      /* current size of lightdata */
-	int lightdata_orig_filelen; /* size before downsample (for stats) */
-	qboolean lightdata_downsampled; /* TRUE if Mod_DownsampleLightmaps was applied */
-	int lightdata_downsample_factor; /* 1, 2, 4 - stride divisor */
 
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];
@@ -423,11 +420,12 @@ typedef struct model_s
 	int extradatasize;
 	void *extradata;
 
-	/* Raw file buffer, kept so brush texture names can be re-resolved after a
-	   vid_restart (the parsed mtexinfo_t only keeps an image ptr, not a name).
-	   Lives in the hunk; cleared when the model is unloaded. */
-	byte *raw_buffer;
-	int raw_buffer_len;
+	/* Texture name slots for this brush model's texinfos (one 32-byte
+	   name per entry, numtexinfo entries). Kept in the hunk so texinfo
+	   images can be re-resolved after a vid_restart (the parsed
+	   mtexinfo_t only keeps an image ptr, not a name). Cleared when the
+	   model is unloaded. */
+	char *texnames;
 
 	/* Monotonic r_image generation at which this model's texinfo images were
 	   last (re)resolved. Bumped on vid_restart image teardown. */
@@ -509,9 +507,7 @@ extern cvar_t *vid_fullscreen;
 extern cvar_t *vid_gamma;
 extern cvar_t *vid_smooth;
 extern cvar_t *r_lockpvs;
-extern cvar_t *r_lightmap_downsample;
 extern cvar_t *r_lightmap_format;
-void Mod_DownsampleLightmaps(model_t *mod, int factor);
 
 void R_RegisterShared(void);
 
@@ -555,7 +551,7 @@ extern void Mod_LoadVisibility(dvis_t **vis, const byte *mod_base, const lump_t 
 extern void Mod_LoadLighting(byte **lightdata, const byte *mod_base, const lump_t *l);
 extern void Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	const byte *mod_base, const lump_t *l, findimage_t find_image,
-	struct image_s *notexture, int extra);
+	struct image_s *notexture, int extra, char **texnames_out);
 extern void Mod_LoadEdges(const char *name, medge_t **edges, int *numedges,
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadPlanes (const char *name, cplane_t **planes, int *numplanes,

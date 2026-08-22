@@ -158,6 +158,7 @@ GL_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_atlas.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_buffer.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/gl/gl_mcbsp.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_draw.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_image.o \

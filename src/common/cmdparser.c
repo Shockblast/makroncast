@@ -755,14 +755,14 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 #ifdef DEBUG_BUILD
 #define CMD_PTR_SANITY(ptr, label, ctx) \
 	do { \
-		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xFFFF0000UL) { \
+		if (!PTR_SANITY_OK(ptr)) { \
 			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s - skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
 			return; \
 		} \
 	} while(0)
 #define CMD_PTR_SANITY_RET(ptr, label, ctx, ret) \
 	do { \
-		if ((uintptr_t)(ptr) < 0x1000 || (uintptr_t)(ptr) > 0xFFFF0000UL) { \
+		if (!PTR_SANITY_OK(ptr)) { \
 			Com_Printf("CMD_CORRUPTION: %s is 0x%08x in %s - skipping\n", label, (uint32_t)(uintptr_t)(ptr), ctx); \
 			return ret; \
 		} \
@@ -812,12 +812,12 @@ Cmd_CheckIntegrity(void)
 
 	for (cmd = cmd_functions; cmd; cmd = cmd->next)
 	{
-		if ((uintptr_t)cmd < 0x1000 || (uintptr_t)cmd > 0xFFFF0000UL)
+		if (!PTR_SANITY_OK(cmd))
 		{
 			Com_Error(ERR_FATAL, "Cmd_CheckIntegrity: corrupt cmd pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)cmd, count);
 		}
-		if (!cmd->name || (uintptr_t)cmd->name < 0x1000 || (uintptr_t)cmd->name > 0xFFFF0000UL)
+		if (!cmd->name || !PTR_SANITY_OK(cmd->name))
 		{
 			Com_Error(ERR_FATAL, "Cmd_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
 				(uint32_t)(uintptr_t)cmd->name, count);
