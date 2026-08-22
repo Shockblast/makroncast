@@ -37,7 +37,7 @@ static mem_buffer_t gl_buf_tex0_handle = NULL;
 static mem_buffer_t gl_buf_tex1_handle = NULL;
 static mem_buffer_t gl_buf_clr_handle = NULL;
 static mem_buffer_t gl_buf_idx_handle = NULL;
-int cur_lm_copy;	// which lightmap copy to use (when lightmapcopies=on)
+int cur_lm_copy;	// which lightmap copy to use (when tilerendering=on)
 
 static GLushort vtx_ptr, idx_ptr;	// pointers for array positions in gl_buf
 static GLushort vtx_peak, idx_peak;	// peak usage tracking
@@ -239,7 +239,7 @@ R_ApplyGLBuffer(void)
 		{
 			// TMU 1: Lightmap texture
 			int lmtexture = gl_state.lightmap_textures + gl_buf.texture[1];
-			if (gl_config.lightmapcopies)
+			if (gl_config.tilerendering)
 			{
 				// Bind appropiate lightmap copy for this frame
 				lmtexture += MAX_LIGHTMAPS * cur_lm_copy;

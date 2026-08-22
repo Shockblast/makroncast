@@ -718,7 +718,7 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
  * return the file length without loading.
  */
 static int
-FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk)
+FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 {
 	byte *buf; /* Buffer. */
 	int size; /* File size. */
@@ -797,16 +797,23 @@ load_file:
 
 	/* use_hunk: allocate from the per-map hunk island so large map/model
 	   file buffers do not fragment the small managed heap. The buffer is
-	   reclaimed on the next hunk clear (map change); do NOT FS_FreeFile it. */
+	   reclaimed on the next hunk clear (map change); do NOT FS_FreeFile it.
+	   pad: number of extra bytes allocated after the file content (used to
+	   zero terminate text files, e.g. exec'ed configs). */
 	if (use_hunk)
-		buf = Hunk_Alloc(size);
+		buf = Hunk_Alloc(size + pad);
 	else
-		buf = Z_Malloc(size);
+		buf = Z_Malloc(size + pad);
 
 	if (!buf) {
 		FS_FCloseFile(f);
 		if (buffer) *buffer = NULL;
 		return -1;
+	}
+
+	if (pad > 0)
+	{
+		memset(buf + size, 0, pad);
 	}
 
 	*buffer = buf;
@@ -820,13 +827,25 @@ load_file:
 int
 FS_LoadFile(const char *path, void **buffer)
 {
-	return FS_LoadFileInternal(path, buffer, false);
+	return FS_LoadFileInternal(path, buffer, false, 1);
+}
+
+/*
+ * Like FS_LoadFile(), but with a configurable number of pad bytes
+ * allocated (and zeroed) after the file content. Pass 2 for text
+ * files that may be processed in place (content + zero terminator
+ * + alignment). Passing 0 avoids the terminator entirely.
+ */
+int
+FS_LoadFile2(const char *path, void **buffer, int pad)
+{
+	return FS_LoadFileInternal(path, buffer, false, pad);
 }
 
 int
 FS_LoadFileHunk(const char *path, void **buffer)
 {
-	return FS_LoadFileInternal(path, buffer, true);
+	return FS_LoadFileInternal(path, buffer, true, 0);
 }
 
 void

@@ -593,7 +593,7 @@ CL_DownloadFilter(const char *filename)
 	}
 	free(nodownload);
 
-	if (FS_LoadFile((char *) filename, NULL) != -1)
+	if (FS_FileExists((char *) filename))
 	{
 		/* it exists, no need to download */
 		return true;

@@ -663,7 +663,7 @@ R_RegenAllLightmaps()
 	int i, lmtex;
 	qboolean pixelstore_set = false;
 
-	if (gl_config.lightmapcopies)
+	if (gl_config.tilerendering)
 	{
 		cur_lm_copy = (cur_lm_copy + 1) % MAX_LIGHTMAP_COPIES;	// select the next lightmap copy
 		lmtex = MAX_LIGHTMAPS * cur_lm_copy;	// ...and its corresponding texture
@@ -730,7 +730,7 @@ dynamic_surf:
 			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
-			if (!surf->dirty_lightmap || gl_config.lightmapcopies)
+			if (!surf->dirty_lightmap || gl_config.tilerendering)
 			{
 				for (map = 0; map < MAXLIGHTMAPS && surf->styles[map] != 255; map++)
 				{
@@ -744,12 +744,12 @@ dynamic_surf:
 			R_JoinAreas(&current, &best);
 		}
 
-		if (!gl_config.lightmapcopies && !affected_lightmap)
+		if (!gl_config.tilerendering && !affected_lightmap)
 		{
 			continue;
 		}
 
-		if (gl_config.lightmapcopies)
+		if (gl_config.tilerendering)
 		{
 			// Add all the changes that have happened in the last few frames,
 			// at least just for consistency between them.

@@ -27,6 +27,7 @@
 
 #include <errno.h>
 #include "header/client.h"
+#include "menu/header/local.h"
 #include "input/header/input.h"
 
 void CL_ForwardToServer_f(void);
@@ -997,6 +998,8 @@ CL_Shutdown(void)
 #ifdef USE_CURL
 	CL_HTTP_Cleanup(true);
 #endif
+
+	UI_Shutdown();
 
 	CL_WriteConfiguration();
 

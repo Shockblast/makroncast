@@ -121,7 +121,7 @@ LM_UploadBlock(qboolean dynamic)
 		VRAM_AccountLightmap(BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes);
 	#endif
 
-		if (gl_config.lightmapcopies && buffer != 0)
+		if (gl_config.tilerendering && buffer != 0)
 		{
 			// Upload to all lightmap copies
 			for (i = 1; i < MAX_LIGHTMAP_COPIES; i++)
@@ -345,7 +345,7 @@ LM_BeginBuildingLightmaps(model_t *m)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 }
 
-void
+static void
 LM_UploadLightmap(int index)
 {
 	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;

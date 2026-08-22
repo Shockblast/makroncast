@@ -256,7 +256,7 @@ R_DrawNullModel(entity_t *currententity)
 	glEnable(GL_TEXTURE_2D);
 }
 
-void R_DrawEntitiesOnList(qboolean translucent)
+static void R_DrawEntitiesOnList(qboolean translucent)
 {
 	int i;
 
@@ -390,7 +390,7 @@ void R_DrawEntitiesOnList(qboolean translucent)
  * always renders on top of any glow behind it, without relying on depth test
  * (which would let the weapon's DEPTHHACK region chop up nearby billboards).
  */
-void R_DrawViewModel(void)
+static void R_DrawViewModel(void)
 {
 	int i;
 
@@ -928,6 +928,17 @@ R_Clear(void)
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
 
+	if (gl_config.tilerendering)
+	{
+		// TBR devices benefit from discarding/rewriting all buffers every frame
+		clearFlags |= GL_STENCIL_BUFFER_BIT;
+
+		if (gl_state.stereo_mode == STEREO_MODE_NONE)
+		{
+			clearFlags |= GL_COLOR_BUFFER_BIT;
+		}
+	}
+
 	// Dreamcast: Always clear depth buffer and disable Z-trick logic
 	// The PVR architecture requires clean depth state per frame.
 	clearFlags |= GL_DEPTH_BUFFER_BIT;
@@ -1303,7 +1314,7 @@ R_RenderView(refdef_t *fd)
 
 
 enum opengl_special_buffer_modes
-GL_GetSpecialBufferModeForStereoMode(enum stereo_modes stereo_mode) {
+static GL_GetSpecialBufferModeForStereoMode(enum stereo_modes stereo_mode) {
 	switch (stereo_mode) {
 		case STEREO_MODE_NONE:
 		case STEREO_SPLIT_HORIZONTAL:
@@ -1564,6 +1575,18 @@ static void Arch_InitConfig(void)
 
 	gl_config.multitexture = gl_multitexture->value ? true : false;
 
+	/* Tile-Based Rendering optimizations (embedded / mobile GPUs like the PVR).
+	 * 1.- Lightmap copies: keep multiple copies of the same lightmap in VRAM,
+	 *     rotating between frames, so textures used recently are never modified
+	 *     (slow on TBR devices). Requires multitexture.
+	 * 2.- Clear color/stencil at the start of every frame, helping TBR GPUs.
+	 */
+	gl_config.tilerendering = false;
+	if (gl_config.multitexture && gl_tilerendering->value)
+	{
+		gl_config.tilerendering = true;
+	}
+
 	Com_Printf(" - Point parameters: %s\n", gl_config.pointparameters ? "Enabled" : "Disabled");
 	Com_Printf(" - Paletted texture: %s\n", gl_config.palettedtexture ? "Enabled" : "Disabled");
 	if (gl_config.anisotropic)
@@ -1577,6 +1600,7 @@ static void Arch_InitConfig(void)
 	}
 	Com_Printf(" - NPOT textures: %s\n", gl_config.npottextures ? "Enabled" : "Disabled");
 	Com_Printf(" - Multitexturing: %s\n", gl_config.multitexture ? "Enabled" : "Disabled");
+	Com_Printf(" - Tile rendering: %s\n", gl_config.tilerendering ? "Enabled" : "Disabled");
 
 
 	GLint stencil_bits = 0;
@@ -2094,7 +2118,7 @@ void R_ClearMapBuffers(void)
 /*
  * Implementation Bridges
  */
-void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
+__attribute__((unused)) static void Mod_MarkSurfaceLightsImplementation(dlight_t *light, int bit, mnode_t *node, int lightframecount)
 {
 	R_MarkSurfaceLights(light, bit, node, lightframecount);
 }

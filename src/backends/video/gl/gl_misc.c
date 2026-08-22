@@ -243,7 +243,7 @@ R_SetDefaultState(void)
  * Query PVR texture memory statistics using GLdc's GL_KOS extensions.
  * Returns 1 on success, 0 if not available (non-GLdc renderer).
  */
-int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
+__attribute__((unused)) static int R_GetVRAMStats(int *used, int *vram_free, int *free_contig)
 {
 #ifdef PLATFORM_PC
 	*used = 0;

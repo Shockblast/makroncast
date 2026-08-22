@@ -94,7 +94,7 @@ extern byte minlight[256];
 
 qboolean R_Upload8(byte *data, int width, int height,
 		qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette);
-qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type);
+static qboolean R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type);
 
 /*
  * Dreamcast: Power of Two Helper
@@ -187,7 +187,7 @@ R_SetTexturePalette(const uint32_t *palette)
  * Used for custom (e.g. WAL local) palettes that need gamma application 
  * before being sent to GL.
  */
-void
+static void
 R_SetTexturePaletteInternal(GLenum target, const void *palette, qboolean is_rgba)
 {
 	if (!gl_config.palettedtexture || !palette)
@@ -896,7 +896,7 @@ done:
 	return samples == Q2_GL_ALPHA_FORMAT;
 }
 
-qboolean
+static qboolean
 R_Upload32(unsigned *data, int width, int height, qboolean mipmap, imagetype_t type)
 {
 	qboolean res;

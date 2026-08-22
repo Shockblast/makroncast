@@ -21,7 +21,7 @@ cvar_t *gl_particle_square;
 
 cvar_t *gl_particle_method;
 cvar_t *gl_multitexture;
-cvar_t *gl_lightmapcopies;
+cvar_t *gl_tilerendering;
 
 cvar_t *gl_drawbuffer;
 cvar_t *gl_shadows;
@@ -111,7 +111,7 @@ void R_RegisterGL(void)
 
 	gl_particle_method = Cvar_Get("gl_particle_method", "0", CVAR_ARCHIVE);
 	gl_multitexture = Cvar_Get("gl_multitexture", "1", CVAR_ARCHIVE);
-	gl_lightmapcopies = Cvar_Get("gl_lightmapcopies", "0", CVAR_ARCHIVE);
+	gl_tilerendering = Cvar_Get("gl_tilerendering", "0", CVAR_ARCHIVE);
 
 	gl_drawbuffer = Cvar_Get("gl_drawbuffer", "GL_BACK", 0);
 

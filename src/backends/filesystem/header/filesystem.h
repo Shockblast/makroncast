@@ -46,7 +46,9 @@ void FS_BuildGameSpecificSearchPath(const char *dir);
 const char *FS_Gamedir(void);
 const char *FS_NextPath(const char *prevpath);
 int FS_LoadFile(const char *path, void **buffer);
+int FS_LoadFile2(const char *path, void **buffer, int pad);
 int FS_LoadFileHunk(const char *path, void **buffer);
+#define FS_FileExists(path) (FS_LoadFile2(path, NULL, 0) >= 0)
 qboolean FS_FileInGamedir(const char *file);
 qboolean FS_AddPAKFromGamedir(const char *pak);
 const char* FS_GetNextRawPath(const char* lastRawPath);

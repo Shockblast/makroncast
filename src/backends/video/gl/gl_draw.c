@@ -153,12 +153,22 @@ R_DrawCharScaled(int x, int y, int num, float scale)
 
 	scaledSize = 8 * scale;
 
+	if (scrap_dirty)
+	{
+		Scrap_Upload();
+	}
+
 	// Makroncast: Ensure depth test is off for console/text characters
 	glDisable(GL_DEPTH_TEST);
 	R_UpdateGLBuffer(buf_2d, draw_chars->texnum, 0, 0, 1);
 
+	/* derive texture coords from the image, so this also works
+	   if the font ended up inside the scrap texture */
 	R_Buffer2DQuad(x, y, x + scaledSize, y + scaledSize,
-		fcol, frow, fcol + size, frow + size);
+		draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl),
+		draw_chars->tl + frow * (draw_chars->th - draw_chars->tl),
+		draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl),
+		draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl));
 }
 
 void
@@ -291,6 +301,7 @@ R_DrawFill(int x, int y, int w, int h, int c)
 	if ((unsigned)c > 255)
 	{
 		Com_Error(ERR_FATAL, "%s: bad color", __func__);
+		return;
 	}
 
 	// Makroncast: Flush the 2D buffer before direct GL calls to preserve order

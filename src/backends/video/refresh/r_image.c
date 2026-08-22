@@ -287,6 +287,9 @@ void R_ImageList_f(void)
 			default:        Com_Printf(" "); break;
 		}
 
+		/* Scrap indicator (image lives inside the scrap atlas) */
+		Com_Printf("%c", image->scrap ? 'S' : ' ');
+
 		/* Size in KB (0B for atlas entries) */
 		if (size == 0)
 			Com_Printf(" %4s", "0B");

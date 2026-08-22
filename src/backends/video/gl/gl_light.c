@@ -32,7 +32,7 @@ static float s_blocklights[34 * 34 * 3];
 
 unsigned char minlight[256];
 
-void
+static void
 R_RenderDlight(dlight_t *light)
 {
 	const float rad = light->intensity * 0.35;
@@ -114,7 +114,7 @@ R_RenderDlights(void)
 
 /* R_RecursiveLightPoint and R_LightPoint moved to r_light.c */
 
-void
+static void
 R_AddDynamicLights(msurface_t *surf)
 {
 	int lnum;

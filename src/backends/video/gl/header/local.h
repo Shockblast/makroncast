@@ -200,7 +200,7 @@ extern cvar_t *gl_overbrightbits;
 
 extern cvar_t *gl_particle_method;
 extern cvar_t *gl_multitexture;
-extern cvar_t *gl_lightmapcopies;
+extern cvar_t *gl_tilerendering;
 
 extern cvar_t *gl_particle_min_size;
 extern cvar_t *gl_particle_max_size;
@@ -345,7 +345,7 @@ typedef struct
 	qboolean palettedtexture;
 	qboolean pointparameters;
 	qboolean multitexture;
-	qboolean lightmapcopies;	// many copies of same lightmap, for embedded
+	qboolean tilerendering;	// TBR optimizations: lightmap copies + clear per frame
 
 	// ----
 
