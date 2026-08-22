@@ -92,8 +92,10 @@ Asset commands:
   cook --png [--pvr] [--dxt] [--jobs N]  Textures
   cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
   cook --roq [--name NAME]                     Video
+  cook --mcbsp [--jobs N] [--force] [--name NAME]   Bake IBSP38 → MCB1 .mcbsp (pre-parsed maps)
   cook --lower-case                            Lowercase staging
   sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
+  sync --mcbsp                                Pre-parsed maps → quake2/
   sync --wav|--ogg|--cin                       Audio & video → quake2/
   sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
   sync --core|--cfg|--bench                    Core files, configs, bench
@@ -251,6 +253,31 @@ Located in `src/backends/video/gl/`:
 | `gl1_misc.c` | Miscellaneous GL state, gamma |
 | `gl1_scrap.c` | Scrap texture atlas allocation |
 | `gl1_buffer.c` | Vertex buffer management |
+
+### MCBSP Map Loading (streamed)
+
+Maps ship ONLY as pre-cooked `MCB1` containers (`maps/*.mcbsp`); raw `.bsp`
+files exist only for bench/dev maps. Neither the renderer nor the collision
+model buffers the whole container:
+
+- `collision.c` `CM_TryLoadMCBSP()` and `gl/gl_mcbsp.c`
+  `Mod_LoadBrushModelMCBSP()` open the file, stream the 32-byte header +
+  section directory, then **seek + read each section into a single reusable
+  scratch** (sized to the largest section, Hunk_Alloc'd per map load).
+  Bulk sections (vertexes, edges, surfedges, lightdata, vis, texnames) read
+  straight into their destination array via `MCBR_ReadDirect()`; pointer /
+  relocation sections convert out of the scratch. No whole-file buffer is
+  ever resident.
+- `r_model.c` `Mod_ForName()` peeks the brush-map magic and dispatches:
+  `MCB1` → streamed MCBSP load; raw `IBSP38` → classic hunk parse (bench/dev).
+  `MD2`/`SP2` keep the classic `FS_LoadFileHunk` path.
+- `fs_api.c` `FS_FSeek()` was added for this: raw files and PAK members share
+  a seekable `FILE*` (PAK entries open as a sub-view of the `.pak`); PK3
+  members fall back to reopen-and-discard.
+
+The `.bsp` → `.mcbsp` fallback row in `FS_LoadFileInternal()` (fs_api.c)
+still serves a `.mcbsp` when a raw `.bsp` is requested, covering any path
+that still calls `FS_LoadFile`/`FS_LoadFileHunk` with a `.bsp` name.
 
 ---
 
