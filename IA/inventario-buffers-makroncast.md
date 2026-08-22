@@ -129,15 +129,20 @@ Tiers actuales reales (`ram_main.c:57-89`):
 
 ### 1.4 Managed Heap / Zona (pool general, NO es island)
 
+> 📄 Desglose completo y actualizado: [`desglose-managed-heap.md`](./desglose-managed-heap.md).
+
 El managed heap no es una `Mem_CreateIsland`: es el pool de propósito general creado por
-`Mem_Init` en `ram_main.c:91-96` con `heap_size`. Recibe **todo lo que no se asigna
+`Mem_Init` en `ram_main.c` con `heap_size`. Recibe **todo lo que no se asigna
 explícitamente a `globals_island` ni a `hunk_island`**.
 
-| RAM total | Managed Heap (default) |
+| RAM total | Managed Heap (default real) |
 |---|---|
-| ≤ 16 MB | **1 MB** |
-| ≤ 32 MB | **4 MB** |
-| > 32 MB (PC) | **4 MB** |
+| ≤ 16 MB | **8 MB** |
+| ≤ 32 MB | **8 MB** |
+| > 32 MB (PC) | **8 MB** |
+
+> ⚠️ El default real del código es **8 MB en todos los tiers** (`ram_main.c`,
+> `heap_size=0` → `MEM_MB(8)`). La tabla anterior (1/4/4 MB) era stale.
 
 > **Diferencia clave vs islands:** las islands usan bump allocator (nunca se liberan
 > individualmente, solo `Mem_ClearIsland`), mientras que el managed heap usa
@@ -416,4 +421,9 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 1. **La migración principal ya ocurrió.** Todos los buffers de islands usan `Mem_BufferCreate` con nombre - no quedan `Mem_IslandAlloc` funcionales salvo probes/paddings/palette (8).
 2. **Los 4 arrays críticos de stack desaparecieron**: `CopyFile` (65 KB), `SV_RecordTestMessage` (32 KB), `SV_ServerRecord_f` (32 KB) y `adcm_S` se movieron a `Mem_BufferCreateDynamic`.
 3. **`model_registry` debe permanecer en `globals_island`**: sobrevive el `vid_restart` a propósito (ver `r_model.c:28-35` - re-inicializarlo provoca re-parse del BSP y fuga de la copia anterior).
-4. **Candidatos a evaluar (no urgentes):** `fatpvs`, `pvs_decompressed`, `mod_novis` y `cls_particles` son map-scoped y podrían vivir en `hunk_island` para liberarse al cambiar de mapa - pero el ahorro (~60 KB) y el costo de `Mem_BufferFind`/re-init no lo justifican actualmente (decisión documentada).
+4. **`mod_novis` NO se mueve al hunk (decisión firme, documentada en `r_model.c`):** `mod_novis` se crea dentro del bloque one-shot de `Mod_Init()` (guard `mod_inited`, solo llamado desde `R_Init`/gl_main.c), y el hunk se limpia en cada mapa (`Mem_ClearIsland`). Si viviera en el hunk, el primer cambio de mapa lo borraría y `Mod_Init` nunca lo recrearía -> `Mod_ClusterPVS` (r_model.c:288) devolvería un puntero a memoria reclamada. Moverlo requeriría invalidar el handle en cada clear Y recrearlo en el punto de uso, para ahorrar solo 8 KB: no vale la pena.
+
+5. **Caso B ajustado tras crash en el 3er mapa (lección aprendida):** en la primera iteración del plan, `cls_parse_entities`, `r_particles` y `cls_particles` se movieron a `hunk_island`, pero eso provocó un **SIGSEGV en `AL_AddLoopSounds` (al_pc.c:783) al tercer cambio de mapa**: durante una transición en vivo, `cls.state` sigue `ca_active`, `S_BuildSoundList` lee `cl_parse_entities` con el puntero stale (memoria del hunk reclamada y reescrita por el mapa nuevo) -> índices de sonido basura -> `cl.sound_precache[basura]` fuera de rango. **Los buffers de estado del cliente consumidos por frame NO pueden vivir en el hunk** (se limpia por mapa). Decisión final:
+   - **Managed heap** (`Mem_BufferCreateDynamic`, persistente): `cls_parse_entities`, `r_particles`, `cls_particles`, `cl_lightstyle` + todo el grupo renderer (`gl_vtx/tex0/tex1/clr/idx`, `gl_s_lerped`, `gl_scrap_*`).
+   - **`hunk_island`** (scratch, re-creación lazy en el punto de uso): solo `fatpvs` y `pvs_decompressed`, con `Mem_InvalidateHunkBuffers()` en los 3 sitios de `Mem_ClearIsland(hunk_island)` (sv_main.c:768, collision.c:3037/3055).
+   - **StaticPool**: `model_registry`, `mod_novis`, `fs_cache`, `cmd_text/defer`, `audio_mix`, `sfx_registry`, `loopbacks`, palette (~656 KB reales; tier DC a 768 KB).

@@ -10,6 +10,15 @@
 static byte *decompressed;
 static mem_buffer_t decompressed_buf = NULL;
 
+/* Called from Mem_InvalidateHunkBuffers() on every hunk clear. This PVS
+   scratch is map-scoped (TAG_MAP) in hunk_island and created lazily in
+   Mod_DecompressVis, so the stale handle must be nulled to force a
+   re-creation after the island is wiped. */
+void Mod_ResetPVSBuffer(void)
+{
+	decompressed_buf = NULL;
+}
+
 const byte *
 Mod_DecompressVis(const byte *in, int row)
 {
@@ -17,7 +26,7 @@ Mod_DecompressVis(const byte *in, int row)
 	byte *out;
 
 	if (!decompressed_buf) {
-		decompressed_buf = Mem_BufferCreate(globals_island, "pvs_decompressed", MAX_MAP_LEAFS / 8, TAG_MAP);
+		decompressed_buf = Mem_BufferCreate(hunk_island, "pvs_decompressed", MAX_MAP_LEAFS / 8, TAG_MAP);
 		decompressed = Mem_BufferData(decompressed_buf);
 	}
 

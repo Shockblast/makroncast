@@ -207,8 +207,8 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 	}
 
 	if (!s_lerped_buf) {
-		s_lerped_buf = Mem_BufferCreate(globals_island,
-			"gl_s_lerped", (size_t)MAX_VERTS * sizeof(vec4_t), TAG_RENDERER);
+		s_lerped_buf = Mem_BufferCreateDynamic("gl_s_lerped",
+			(size_t)MAX_VERTS * sizeof(vec4_t), (size_t)MAX_VERTS * sizeof(vec4_t), TAG_RENDERER);
 		s_lerped = Mem_BufferData(s_lerped_buf);
 		Mem_Zero(s_lerped, (size_t)MAX_VERTS * sizeof(vec4_t));
 	}

@@ -34,6 +34,15 @@
 static byte *fatpvs;
 static mem_buffer_t fatpvs_buf = NULL;
 
+/* Called from Mem_InvalidateHunkBuffers() on every hunk clear. fatpvs is a
+   map-scoped scratch buffer (TAG_MAP) living in hunk_island; it is created
+   lazily in SV_FatPVS, so after the island is wiped the handle must be
+   nulled to force re-creation on the next call. */
+void SV_ResetFatPVSBuffer(void)
+{
+	fatpvs_buf = NULL;
+}
+
 static void SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg);
 static void SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to, sizebuf_t *msg);
 
@@ -388,7 +397,7 @@ SV_FatPVS(vec3_t org)
 	vec3_t mins, maxs;
 
 	if (!fatpvs_buf) {
-		fatpvs_buf = Mem_BufferCreate(globals_island, "fatpvs", MAX_MAP_LEAFS / 8, TAG_MAP);
+		fatpvs_buf = Mem_BufferCreate(hunk_island, "fatpvs", MAX_MAP_LEAFS / 8, TAG_MAP);
 		fatpvs = Mem_BufferData(fatpvs_buf);
 		Mem_Zero(fatpvs, MAX_MAP_LEAFS / 8);
 	}

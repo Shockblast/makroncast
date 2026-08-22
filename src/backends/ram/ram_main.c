@@ -38,19 +38,25 @@ mem_island_t hunk_island    = NULL;
  *
  *   total_ram         globals   heap     hunk       notes
  *   ---------------   -------   -------  -------    ------------------------
- *   <= 16 MB          1088 KB   1 MB     resto      DC (static fused)
- *   <= 32 MB          2 MB      4 MB     resto      DC mod 32 MB / PC 32 MB
- *   > 32 MB           4 MB      4 MB     resto      PC (heap_size=0 = default)
+ *   <= 16 MB          768 KB    8 MB     resto      DC (StaticPool shrunken)
+ *   <= 32 MB          2 MB      8 MB     resto      DC mod 32 MB / PC 32 MB
+ *   > 32 MB           4 MB      8 MB     resto      PC
  *
- *   NOTE: heap is momentarily 4 MB for peak-usage measurement (PC
- *   RAM-limited to 32 MB in config.mk). TODO: settle final heap size
- *   after measuring the real session peak with 'mem_peaks'.
+ *   NOTE: heap_size=0 defaults to 8 MB on every tier (see below). An older
+ *   version of this table claimed 1/4/4 MB, but the code always used 8 MB;
+ *   TODO: settle the final heap size after measuring the real session peak
+ *   with 'mem_peaks'.
  *
- *  Former GlobalPersist (512 KB) and SystemPool (512 KB on DC) are fused
- *  into a single StaticPool island (globals_island).
- *
- *  The DC tier fits after ELF BSS (~3 MB) and KOS kernel stack (64 KB).
- *  The PC tier is intentionally oversized for stress tests.
+ *   StaticPool (globals_island) fuses the former GlobalPersist (512 KB)
+ *   and SystemPool (512 KB on DC). Its real residency is ~656 KB after the
+ *   relocation plan: model_registry + mod_novis (~272 KB), the 256 KB FS
+ *   cache, and the small persistent buffers (cmd_text/cmd_defer, audio_mix,
+ *   sfx_registry, loopbacks, palette). The renderer vertex/scrap buffers and
+ *   the client per-frame buffers (cls_parse_entities, r_particles,
+ *   cls_particles, cl_lightstyle) moved to the managed heap, and only the
+ *   hunk scratch buffers (fatpvs, pvs_decompressed) went to hunk_island, so
+ *   768 KB leaves headroom on the DC tier. The DC tier fits after ELF BSS
+ *   (~3 MB) and KOS kernel stack (64 KB).
  *
  *  Returns 0 on success, -1 on failure.
  */
@@ -60,7 +66,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	if (total_ram <= MEM_MB(16))
 	{
-		globals_size = MEM_MB(1) + MEM_KB(128);
+		globals_size = MEM_KB(768);
 
 		if (heap_size == 0)
 			heap_size = MEM_MB(8);

@@ -111,13 +111,15 @@ void
 Scrap_Init(void)
 {
 	if (!scrap_texels_buf) {
-		scrap_texels_buf = Mem_BufferCreate(globals_island,
-			"gl_scrap_texels", (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT, TAG_RENDERER);
+		scrap_texels_buf = Mem_BufferCreateDynamic("gl_scrap_texels",
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT,
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT, TAG_RENDERER);
 		scrap_texels = Mem_BufferData(scrap_texels_buf);
 	}
 	if (!scrap_allocated_buf) {
-		scrap_allocated_buf = Mem_BufferCreate(globals_island,
-			"gl_scrap_alloc", (size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int), TAG_RENDERER);
+		scrap_allocated_buf = Mem_BufferCreateDynamic("gl_scrap_alloc",
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int),
+			(size_t)MAX_SCRAPS * SCRAP_WIDTH * sizeof(int), TAG_RENDERER);
 		scrap_allocated = Mem_BufferData(scrap_allocated_buf);
 	}
 	Mem_Set(scrap_texels, 255, (size_t)MAX_SCRAPS * SCRAP_WIDTH * SCRAP_HEIGHT);

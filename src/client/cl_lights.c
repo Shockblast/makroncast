@@ -57,17 +57,17 @@ CL_ClearLightStyles(void)
 {
 	if (!cl_lightstyle_buf)
 	{
-		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from globals_island\n", 
+		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from managed heap\n", 
 				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
-		cl_lightstyle_buf = Mem_BufferCreate(
-								globals_island,
+		cl_lightstyle_buf = Mem_BufferCreateDynamic(
 								"cl_lightstyle",
+								MAX_LIGHTSTYLES * sizeof(clightstyle_t),
 								MAX_LIGHTSTYLES * sizeof(clightstyle_t),
 								TAG_CLIENT
 							);
 
 		if (!cl_lightstyle_buf)
-			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from globals_island");
+			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from managed heap");
 
 		cl_lightstyle = Mem_BufferData(cl_lightstyle_buf);
 	}

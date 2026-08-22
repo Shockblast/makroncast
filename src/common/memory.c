@@ -73,6 +73,26 @@ size_t Hunk_End_f(void) {
 }
 
 /*
+ * Mem_InvalidateHunkBuffers
+ *
+ * Nulls the handles of the hunk-resident scratch buffers (fatpvs,
+ * pvs_decompressed). Must be called immediately BEFORE each
+ * Mem_ClearIsland(hunk_island): the island wipe reuses the memory, and
+ * without this the stale handles would make their owners write into
+ * reclaimed space. Both owners re-create lazily on their next use
+ * (SV_FatPVS / Mod_DecompressVis), so there is no cross-transition window.
+ *
+ * NOTE: the client-side buffers (cls_parse_entities, r_particles,
+ * cls_particles) deliberately do NOT live in the hunk - they are read every
+ * frame and a live map change would leave them stale (crashed AL_AddLoopSounds
+ * on the 3rd map). They stay in the managed heap instead.
+ */
+void Mem_InvalidateHunkBuffers(void) {
+	SV_ResetFatPVSBuffer();
+	Mod_ResetPVSBuffer();
+}
+
+/*
  * Memory Analysis (Called via command)
  */
 void Mem_Analyze_f(void) {

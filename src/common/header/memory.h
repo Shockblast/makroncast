@@ -158,6 +158,24 @@ extern mem_island_t globals_island;			/* StaticPool: globals + FS cache (fused) 
 extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
 
 /*
+ * Hunk buffer invalidation
+ *
+ * The hunk-island scratch buffers (fatpvs, pvs_decompressed) must be
+ * re-created after every Mem_ClearIsland(hunk_island), or their stale
+ * handles would point into reclaimed memory. Mem_InvalidateHunkBuffers()
+ * nulls those handles and MUST be called immediately before each hunk
+ * clear (currently sv_main.c and collision.c).
+ *
+ * The client-side buffers (cls_parse_entities, r_particles, cls_particles)
+ * are intentionally NOT in the hunk: they are read every frame and a live
+ * map transition would leave them stale (this crashed AL_AddLoopSounds on
+ * the 3rd map change), so they live in the managed heap instead.
+ */
+void Mem_InvalidateHunkBuffers(void);
+void SV_ResetFatPVSBuffer(void);
+void Mod_ResetPVSBuffer(void);
+
+/*
  * Z_Malloc / Z_TagMalloc Wrappers
  * Direct mapping to bridge backend managed heap.
  */

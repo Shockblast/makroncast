@@ -50,6 +50,16 @@ void Mod_Init(void)
 
 	Mem_Zero(mod_known, sizeof(model_t) * MAX_MOD_KNOWN);
 
+	/* mod_novis stays in globals_island (StaticPool) on purpose - it cannot
+	   live in the hunk. This block runs once: Mod_Init is called only from
+	   R_Init (engine/vid init, gl_main.c) and is guarded by mod_inited, so
+	   it never re-runs on a map change. The hunk island is Mem_ClearIsland'd
+	   every map load (sv_main.c / collision.c); if mod_novis lived there the
+	   first map change would wipe it, the handle would stay non-NULL, and
+	   Mod_ClusterPVS (r_model.c:288) would return a pointer into reclaimed
+	   hunk memory filled by the next map's model data -> broken PVS/culling.
+	   Moving it would need invalidation on hunk clear AND re-creation at the
+	   point of use, for 8 KB - not worth it. */
 	if (!mod_novis_buf) {
 		mod_novis_buf = Mem_BufferCreate(globals_island, "mod_novis", MAX_MAP_LEAFS / 8, TAG_MODEL);
 		mod_novis = Mem_BufferData(mod_novis_buf);

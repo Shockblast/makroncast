@@ -765,6 +765,7 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		   while Mod_FreeAll on the client has not run yet - a stale
 		   r_worldmodel would make R_DrawWorld walk freed data. */
 		R_InvalidateWorldModel();
+		Mem_InvalidateHunkBuffers();
 		Mem_ClearIsland(hunk_island);
 	}
 

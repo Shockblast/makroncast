@@ -35,16 +35,21 @@ void
 CL_ClearParticles(void)
 {
 	if (!particles_buf) {
+		/* Managed heap (NOT the hunk): the hunk is Mem_ClearIsland'd every
+		   map change, but the particle lists are consumed by the renderer
+		   every frame and can be touched during a live map transition. A
+		   heap buffer is never reclaimed, so it stays valid. */
+		size_t sz;
 		cl_numparticles = MAX_PARTICLES;
-		particles_buf = Mem_BufferCreate(
-							globals_island,
+		sz = (size_t)cl_numparticles * sizeof(cparticle_t);
+		particles_buf = Mem_BufferCreateDynamic(
 							"cls_particles",
-							(size_t)cl_numparticles * sizeof(cparticle_t),
+							sz, sz,
 							TAG_CLIENT
 						);
 
 		particles = Mem_BufferData(particles_buf);
-		Mem_Zero(particles, (size_t)cl_numparticles * sizeof(cparticle_t));
+		Mem_Zero(particles, sz);
 	}
 
 	if (cl_numparticles == 0)

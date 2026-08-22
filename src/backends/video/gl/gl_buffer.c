@@ -50,33 +50,37 @@ R_InitGLBuffer(void)
 {
 	gl_buf.vtx_capacity = GLBUF_CAPACITY;
 	gl_buf.idx_capacity = GLBUF_CAPACITY * 3;
+	/* Vertex buffers live in the managed heap (Mem_BufferCreateDynamic),
+	   not globals_island: they are created once, never freed, and rebuilt
+	   on vid_restart by these guards, so keeping them out of the StaticPool
+	   frees ~300 KB for the hunk without any fragmentation cost. */
 	if (!gl_buf_vtx_handle) {
-		gl_buf_vtx_handle = Mem_BufferCreate(globals_island,
-			"gl_vtx", gl_buf.vtx_capacity * 3 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf_vtx_handle = Mem_BufferCreateDynamic("gl_vtx",
+			gl_buf.vtx_capacity * 3 * sizeof(GLfloat), gl_buf.vtx_capacity * 3 * sizeof(GLfloat), TAG_RENDERER);
 		gl_buf.vtx = Mem_BufferData(gl_buf_vtx_handle);
 		Mem_Zero(gl_buf.vtx, gl_buf.vtx_capacity * 3 * sizeof(GLfloat));
 	}
 	if (!gl_buf_tex0_handle) {
-		gl_buf_tex0_handle = Mem_BufferCreate(globals_island,
-			"gl_tex0", gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf_tex0_handle = Mem_BufferCreateDynamic("gl_tex0",
+			gl_buf.vtx_capacity * 2 * sizeof(GLfloat), gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
 		gl_buf.tex[0] = Mem_BufferData(gl_buf_tex0_handle);
 		Mem_Zero(gl_buf.tex[0], gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
 	if (!gl_buf_tex1_handle) {
-		gl_buf_tex1_handle = Mem_BufferCreate(globals_island,
-			"gl_tex1", gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
+		gl_buf_tex1_handle = Mem_BufferCreateDynamic("gl_tex1",
+			gl_buf.vtx_capacity * 2 * sizeof(GLfloat), gl_buf.vtx_capacity * 2 * sizeof(GLfloat), TAG_RENDERER);
 		gl_buf.tex[1] = Mem_BufferData(gl_buf_tex1_handle);
 		Mem_Zero(gl_buf.tex[1], gl_buf.vtx_capacity * 2 * sizeof(GLfloat));
 	}
 	if (!gl_buf_clr_handle) {
-		gl_buf_clr_handle = Mem_BufferCreate(globals_island,
-			"gl_clr", gl_buf.vtx_capacity * 4 * sizeof(GLubyte), TAG_RENDERER);
+		gl_buf_clr_handle = Mem_BufferCreateDynamic("gl_clr",
+			gl_buf.vtx_capacity * 4 * sizeof(GLubyte), gl_buf.vtx_capacity * 4 * sizeof(GLubyte), TAG_RENDERER);
 		gl_buf.clr = Mem_BufferData(gl_buf_clr_handle);
 		Mem_Zero(gl_buf.clr, gl_buf.vtx_capacity * 4 * sizeof(GLubyte));
 	}
 	if (!gl_buf_idx_handle) {
-		gl_buf_idx_handle = Mem_BufferCreate(globals_island,
-			"gl_idx", gl_buf.idx_capacity * sizeof(GLushort), TAG_RENDERER);
+		gl_buf_idx_handle = Mem_BufferCreateDynamic("gl_idx",
+			gl_buf.idx_capacity * sizeof(GLushort), gl_buf.idx_capacity * sizeof(GLushort), TAG_RENDERER);
 		gl_buf.idx = Mem_BufferData(gl_buf_idx_handle);
 		Mem_Zero(gl_buf.idx, gl_buf.idx_capacity * sizeof(GLushort));
 	}
@@ -86,8 +90,8 @@ R_InitGLBuffer(void)
 void
 R_FreeGLBuffer(void)
 {
-	/* StaticPool is bump-allocated; no free needed.
-	   Pointers persist across vid_restart (reused by R_InitGLBuffer). */
+	/* Managed-heap dynamic buffers, never freed on purpose; they persist
+	   across vid_restart (reused by R_InitGLBuffer via the handle guards). */
 }
 
 void

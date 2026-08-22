@@ -3034,6 +3034,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 * CRITICAL: Clear the Hunk Island for the new level.
 	 * This must be done ONCE per map, before loading any server or client data.
 	 */
+	Mem_InvalidateHunkBuffers();
 	Mem_ClearIsland(hunk_island);
 
 #ifdef PLATFORM_PC
@@ -3052,6 +3053,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		{
 			/* reclaim whatever the failed fast-path attempt allocated
 			   before the classic loader starts from a clean island */
+			Mem_InvalidateHunkBuffers();
 			Mem_ClearIsland(hunk_island);
 
 #ifdef PLATFORM_PC

@@ -42,6 +42,27 @@ static int r_numparticles;
 static particle_t *r_particles;
 static mem_buffer_t r_particles_buf = NULL;
 
+/* r_particles lives in the managed heap (NOT the hunk): the hunk is
+   Mem_ClearIsland'd every map change, and particles are read every frame by
+   the renderer (cl.refdef.particles) while the client may still be in the
+   previous map during a live transition - a stale hunk pointer could be read
+   by the particle renderer. The heap buffer persists for the whole session. */
+static void
+V_EnsureParticleBuffer(void)
+{
+	if (!r_particles_buf) {
+		size_t sz = MAX_PARTICLES * sizeof(particle_t);
+		r_particles_buf = Mem_BufferCreateDynamic(
+							"r_particles",
+							sz, sz,
+							TAG_CLIENT
+						);
+
+		r_particles = Mem_BufferData(r_particles_buf);
+		Mem_Zero(r_particles, sz);
+	}
+}
+
 static lightstyle_t r_lightstyles[MAX_LIGHTSTYLES];
 
 char cl_weaponmodels[MAX_CLIENTWEAPONMODELS][MAX_QPATH];
@@ -73,6 +94,8 @@ void
 V_AddParticle(vec3_t org, unsigned int color, float alpha)
 {
 	particle_t *p;
+
+	V_EnsureParticleBuffer();
 
 	if (r_numparticles >= MAX_PARTICLES)
 	{
@@ -617,16 +640,6 @@ V_Init(void)
 
 	Cmd_AddCommand("viewpos", V_Viewpos_f);
 
-	if (!r_particles_buf) {
-		r_particles_buf = Mem_BufferCreate(
-							globals_island,
-							"r_particles",
-							MAX_PARTICLES * sizeof(particle_t),
-							TAG_CLIENT
-						);
-
-		r_particles = Mem_BufferData(r_particles_buf);
-		Mem_Zero(r_particles, MAX_PARTICLES * sizeof(particle_t));
-	}
+	V_EnsureParticleBuffer();
 }
 

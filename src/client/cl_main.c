@@ -50,6 +50,28 @@ int cl_numentities;
 entity_state_t *cl_parse_entities;
 static mem_buffer_t cl_parse_entities_buf = NULL;
 
+/* Re-created lazily on each map (CL_ClearState). Lives in the managed heap
+   (NOT the hunk): the hunk is Mem_ClearIsland'd per map, and cl_parse_entities
+   is read every frame by the sound system (S_BuildSoundList) and the entity
+   parser even across a live map transition - a stale pointer into reclaimed
+   hunk memory crashed AL_AddLoopSounds on the 3rd map change. A heap buffer
+   is never reclaimed, so the pointer stays valid for the whole session. */
+static void
+CL_EnsureParseEntitiesBuffer(void)
+{
+	if (!cl_parse_entities_buf) {
+		size_t sz = MAX_PARSE_ENTITIES * sizeof(entity_state_t);
+		cl_parse_entities_buf = Mem_BufferCreateDynamic(
+									"cls_parse_entities",
+									sz, sz,
+									TAG_CLIENT
+								);
+
+		cl_parse_entities = Mem_BufferData(cl_parse_entities_buf);
+		Mem_Zero(cl_parse_entities, sz);
+	}
+}
+
 /*Evil hack against too many power screen and power
   shield impact sounds. For example if the player
   fires his shotgun onto a Brain. */
@@ -366,6 +388,10 @@ CL_ClearState(void)
 	Mem_Zero(&cl, sizeof(cl));
 	CL_ClearEntities();
 
+	/* cls_parse_entities lives in the managed heap; ensure it exists before
+	   the new map's entity states arrive (first map / cold path). */
+	CL_EnsureParseEntitiesBuffer();
+
 	SZ_Clear(&cls.netchan.message);
 }
 
@@ -561,17 +587,7 @@ CL_CurrentMap_f(void)
 static void
 CL_InitLocal(void)
 {
-	if (!cl_parse_entities_buf) {
-		cl_parse_entities_buf = Mem_BufferCreate(
-									globals_island,
-									"cls_parse_entities",
-									MAX_PARSE_ENTITIES * sizeof(entity_state_t),
-									TAG_CLIENT
-								);
-
-		cl_parse_entities = Mem_BufferData(cl_parse_entities_buf);
-		Mem_Zero(cl_parse_entities, MAX_PARSE_ENTITIES * sizeof(entity_state_t));
-	}
+	CL_EnsureParseEntitiesBuffer();
 
 	cls.state = ca_disconnected;
 	cls.realtime = Sys_Milliseconds();
