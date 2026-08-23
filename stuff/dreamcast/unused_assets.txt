@@ -70,6 +70,7 @@ sound/player/male/grump*.*
 sound/player/male/jump*.*
 sound/makron/*.pk
 sound/world/*.pk
+sound/misc/*.map
 
 # Unused music from remaster?
 music/D_DDTBLU.ogg

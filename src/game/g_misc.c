@@ -147,6 +147,11 @@ gib_touch(edict_t *self, edict_t *other /* unused */, const cplane_t *plane, con
 
 	vec3_t normal_angles, right;
 
+	if (plane && (plane->normal[2] > 0.7f) && (self->touch_debounce_time <= level.time))
+	{
+		self->touch_debounce_time = level.time + 0.2f;
+	}
+
 	if (!self->groundentity)
 	{
 		return;
@@ -229,7 +234,7 @@ ThrowGib(edict_t *self, const char *gibname, int damage, gibtype_t type)
 
 	if (type == GIB_ORGANIC)
 	{
-		gib->movetype = MOVETYPE_TOSS;
+		gib->movetype = MOVETYPE_BOUNCE;
 		gib->touch = gib_touch;
 		vscale = 0.5;
 	}
@@ -287,7 +292,7 @@ ThrowHead(edict_t *self, const char *gibname, int damage, gibtype_t type)
 
 	if (type == GIB_ORGANIC)
 	{
-		self->movetype = MOVETYPE_TOSS;
+		self->movetype = MOVETYPE_BOUNCE;
 		self->touch = gib_touch;
 		vscale = 0.5;
 	}
