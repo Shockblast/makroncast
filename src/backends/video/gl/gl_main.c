@@ -1253,21 +1253,6 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawEntitiesOnList(false); // Opaque entities (weapon deferred)
 
-	/* Flares right after the opaque entity pass: doors/elevators/opaque
-	   entities are already on screen, and the additive glow sits on top so a
-	   flare in front of a door renders over it. Through-wall and through-entity
-	   glow is already faded by the PVS+LOS (SV_Trace) test in gl_flare.c, so no
-	   halos leak out of occluders. Depth test stays OFF and writes stay OFF so
-	   the billboard never clips against its own surface. */
-	R_RenderFlares();
-
-	/* First-person weapon drawn last so it covers flares behind it (draw order,
-	   no depth-test clipping of the glow). */
-	R_DrawViewModel();
-
-	/* Lens-flare ghosts drawn after the weapon so they appear over the gun. */
-	R_RenderLensFlares();
-
 	R_RenderDlights();
 
 	R_DrawBlobShadows(R_DrawBlobShadowQuad);
@@ -1285,6 +1270,22 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawEntitiesOnList(true); // Pass 2: Above water Sprites
 	R_DrawParticles();          // Pass 2: Above water
+
+	/* Flares after the translucent passes: water/blob shadows are already on
+	   screen, so the additive glow renders on top of them instead of being
+	   dimmed/blended through them. Doors/elevators/opaque entities are drawn
+	   before, and a flare in front of a door still renders over it. Through-wall
+	   and through-entity glow is faded by the PVS+LOS (SV_Trace) test in
+	   gl_flare.c, so no halos leak out of occluders. Depth test stays OFF and
+	   writes stay OFF so the billboard never clips against its own surface. */
+	R_RenderFlares();
+
+	/* First-person weapon drawn after the flares so it covers glow behind it
+	   (draw order, no depth-test clipping of the glow). */
+	R_DrawViewModel();
+
+	/* Lens-flare ghosts drawn after the weapon so they appear over the gun. */
+	R_RenderLensFlares();
 
 	R_Flash();
 

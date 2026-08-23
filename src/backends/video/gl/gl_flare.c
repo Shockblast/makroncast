@@ -213,10 +213,11 @@ static void R_DrawLensGhosts(const vec3_t origin, float dist, float size,
  * R_RenderFlares
  *
  * Renders the precomputed .flare light flares as camera-facing textured
- * billboards (vright/vup). Drawn right after the opaque entity pass (see
- * R_RenderScene) and before the first-person weapon, so a flare in front of a
- * door renders over it while the weapon covers any glow behind it (draw order,
- * no depth test -> no clipped billboards). Static and moving occluders (walls,
+ * billboards (vright/vup). Drawn after the translucent passes (water/blob
+ * shadows, see R_RenderView), so the additive glow renders on top of them
+ * instead of being dimmed/blended through them. The first-person weapon is
+ * drawn right after, so it covers any glow behind it (draw order, no depth
+ * test -> no clipped billboards). Static and moving occluders (walls,
  * elevators/doors, entities) are first faded out entirely by the PVS + LOS
  * (SV_Trace) test so no halo leaks out of them. Depth test stays OFF and depth
  * writes stay off so the additive glow never interferes with later depth reads.
