@@ -91,14 +91,17 @@ Tiers actuales reales (`ram_main.c:57-89`):
 
 ---
 
-### 1.2 `hunk_island` - 4 buffers con nombre (por mapa) + misc
+### 1.2 `hunk_island` - buffers con nombre (por mapa) + misc
+
+> 📄 Desglose completo y actualizado: [`desglose-hunk-island.md`](./desglose-hunk-island.md).
+> ⚠️ Los 4 buffers `sw_*` que listaba esta tabla pertenecían al renderer
+> software (removido) — ya no existen. El hunk hoy solo tiene 2 buffers con
+> nombre, ambos scratch map-scoped re-creados lazy:
 
 | # | Buffer (nombre real) | Archivo | Línea | Tamaño | Propósito |
 |---|----------------------|---------|-------|--------|-----------|
-| 1 | `sw_sorted_surfaces` | `backends/video/soft/sw_edge.c` | 1165 | `sizeof(surf_t*) * MAX_SURFACES` (~16 KB) | Superficies ordenadas (edge rasterizer) |
-| 2 | `sw_surface_cache` | `backends/video/soft/sw_surf.c` | 353 | `sc_size + 64` (512 KB+, reutilizado vía `Mem_BufferFind`) | Surface cache del renderer software |
-| 3 | `sw_bverts` | `backends/video/soft/sw_bsp.c` | 569 | `sizeof(mvertex_t) * MAX_BMODEL_VERTS` (~6 KB) | Vértices de colisión BSP |
-| 4 | `sw_bedges` | `backends/video/soft/sw_bsp.c` | 570 | `sizeof(bedge_t) * MAX_BMODEL_EDGES` (~12 KB) | Aristas de colisión BSP |
+| 1 | `fatpvs` | `server/sv_entities.c` | 400 | `MAX_MAP_LEAFS / 8` (8 KB) | PVS "gordo" del servidor, lazy en `SV_FatPVS` |
+| 2 | `pvs_decompressed` | `backends/video/models/pvs.c` | 29 | `MAX_MAP_LEAFS / 8` (8 KB) | PVS descomprimido, lazy en `Mod_DecompressVis` |
 
 **Directos en `hunk_island`:**
 
@@ -110,7 +113,10 @@ Tiers actuales reales (`ram_main.c:57-89`):
 | `common/memory.c` | 45 | `0` (marcador) | - | `Hunk_Begin_f()` - snapshot bump pointer |
 | `common/memory.c` | 53 | `ALIGN_UP(size,32)` | `ptr` | `Hunk_Alloc_f()` - datos de mapa |
 
-> `sw_surface_cache` se busca con `Mem_BufferFind` antes de crear, para no estranglar 512 KB en cada `vid_restart` (comentario en `sw_surf.c:340-356`).
+> ⚠️ Los scratch de carga MCBSP (`mcb_scratch`/`mcbr_scratch`, ~445-513 K)
+> **se movieron a la zona** (`TAG_TEMP`) y se liberan al terminar el load: el
+> hunk es bump allocator (sin free individual) y antes quedaban muertos todo
+> el mapa (ver `desglose-hunk-island.md` hallazgo #1).
 
 ---
 

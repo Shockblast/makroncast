@@ -740,7 +740,11 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	/* One reusable scratch sized to the largest section that goes through
 	   MCBR_Data() (the pointer/relocation loaders). Bulk sections read
 	   straight into their destination via MCBR_ReadDirect(), so the big
-	   lightdata blob never occupies the scratch. */
+	   lightdata blob never occupies the scratch. Lives in the zone
+	   (TAG_TEMP), not the hunk: the hunk is a bump allocator (no individual
+	   free) and this scratch is only used during the load, so a hunk copy
+	   would stay dead for the whole map session. Freed at the end of
+	   Mod_LoadBrushModelMCBSP. */
 	maxlen = 0;
 
 	for (i = MCB_SEC_RVERTEX; i < MCBR_MAX_SECTIONS; i++)
@@ -757,7 +761,10 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 		}
 	}
 
-	mcbr_scratch = Hunk_Alloc(maxlen);
+	if (maxlen <= 0)
+		maxlen = 1; /* Z_TagMalloc(0) may return NULL; Hunk_Alloc(0) did not */
+
+	mcbr_scratch = Z_TagMalloc(maxlen, TAG_TEMP);
 	mcbr_scratch_len = maxlen;
 
 	nv = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
@@ -801,6 +808,11 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	MCBSP_LoadSubmodels(mod);
 
 	FS_FCloseFile(f);
+
+	/* Load-time scratch no longer needed - free it (see the alloc note). */
+	Z_Free(mcbr_scratch);
+	mcbr_scratch = NULL;
+	mcbr_scratch_len = 0;
 
 	mod->numframes = 2; /* regular and alternate animation */
 

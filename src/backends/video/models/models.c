@@ -35,7 +35,7 @@ Mod_LoadAliasModel/Mod_LoadMD2
 */
 
 void *
-Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
+Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins, findimage_t find_image,
 	modtype_t *type)
 {
@@ -66,8 +66,18 @@ Mod_LoadMD2(const char *mod_name, const void *buffer, int modfilelen,
 		return NULL;
 	}
 
-	extradata = Hunk_Begin(modfilelen);
-	pheader = Hunk_Alloc(ofs_end);
+	/* Parse IN-PLACE into the hunk-resident file buffer (no duplicate copy):
+	   the MD2 frames are stored with float scale/translate (framesize ==
+	   daliasframe_t layout, see files.h) and every conversion below is a
+	   same-size endian swap, so writing back into `buffer` is safe and
+	   keeps all ofs_* offsets valid. This halves the hunk footprint of
+	   every MD2 model (previously the raw file AND the parsed copy were
+	   both resident). Hunk_Begin is kept as a snapshot marker so
+	   Hunk_End() in Mod_ForName returns a clean 0 (Mod_ForName then sets
+	   mod->extradatasize = modfilelen). */
+	Hunk_Begin(modfilelen);
+	extradata = (void *)buffer;
+	pheader = (dmdl_t *)extradata;
 
 	for (i = 0; i < (int)(sizeof(dmdl_t) / sizeof(int)); i++)
 		((int *)pheader)[i] = LittleLong(((int *)buffer)[i]);
@@ -231,7 +241,7 @@ support for .sp2 sprites
 =================
 */
 void *
-Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
+Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	struct image_s **skins, findimage_t find_image, modtype_t *type)
 {
 	dsprite_t *sprin, *sprout;
@@ -239,8 +249,12 @@ Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
 	int i;
 
 	sprin = (dsprite_t *)buffer;
-	extradata = Hunk_Begin(modfilelen);
-	sprout = Hunk_Alloc(modfilelen);
+	/* In-place parse (same rationale as Mod_LoadMD2): the sprite layout is
+	   identical in file and runtime, conversions are same-size, and
+	   ofs_frame offsets stay valid pointing into `buffer`. */
+	Hunk_Begin(modfilelen);	/* snapshot marker only - no allocation */
+	extradata = (void *)buffer;
+	sprout = (dsprite_t *)extradata;
 
 	sprout->ident = LittleLong(sprin->ident);
 	sprout->version = LittleLong(sprin->version);

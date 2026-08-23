@@ -2,7 +2,8 @@
 
 > Documento de referencia de la isla de memoria **Managed Heap** (a.k.a. la
 > "zone" clásica de Quake II). Complementa `inventario-buffers-makroncast.md`
-> (§1.4) y el desglose de StaticPool (ver plan de islas).
+> (§1.4), `desglose-hunk-island.md` y el desglose de StaticPool (ver plan de
+> islas).
 > Fecha: 2026-08-22 - Estado: post-reubicación de buffers de StaticPool.
 
 ---
@@ -73,7 +74,7 @@ Tags = `RAM_TAG_USER_BASE (1025) + offset` (memory.h). Tamaños orientativos
 | PC 64-bit, 3 mapas (base1→base2→base3) | **3078 KB / 8192 KB** | `mem_peaks` |
 | PC 32-bit, 16 MB pool, heap 4 MB, base2 | **2682 KB / 4096 KB** | config DC-like |
 | PC 32-bit, 16 MB pool, heap 4 MB, power1 | **2627 KB / 4096 KB** | power1 = más pesado que cabe en 16 MB |
-| PC 32-bit, 32 MB pool, power2 | **3337 KB / 8192 KB** | power2 (no cabe en 16 MB) |
+| PC 32-bit, 32 MB pool, power2 | **3337 KB / 8192 KB** | power2 (pico de zona más alto) |
 
 El pico lo dominan: VBOs permanentes (304 KB) + `r_images` + carga de
 texturas (TAG_TEMP) + cinematicas (TAG_CINEMATIC) cuando aplica.
@@ -85,10 +86,11 @@ texturas (TAG_TEMP) + cinematicas (TAG_CINEMATIC) cuando aplica.
    4 MB el hunk sube a ~11.4 MB (margen 64 KB). Validado en 32-bit con pool de
    16 MB: base1 8.1 MB / base2 9.6 / base3 10.5 / **power1 11.25 MB** (205 KB
    libres). La zona (pico ~2.7 MB) cabe holgada en 4 MB.
-2. **power2 NO cabe en 16 MB** (límite físico): necesita ~14 MB de hunk en
-   32-bit (`Peak Hunk 14007 KB`). 14 + zona 3.3 + globals 0.5 > 16 MB. Solo
-   jugable en DC mod 32 MB / emulador (tier ≤32 MB, hunk 22 MB, cabe con 8 MB
-   libres). Falla limpio con `Hunk_Alloc: Failed`, sin crash.
+2. **power2 AHORA cabe en 16 MB** (RESUELTO con el MD2 in-place, ver
+   `desglose-hunk-island.md`): antes necesitaba ~14 MB de hunk (`Peak Hunk
+   14007 KB`) por el doble almacenamiento de modelos. Tras el parseo in-place
+   baja a **11081 KB / 11712 KB** (~631 KB de holgura) y juega en el tier de
+   16 MB. Su pico de zona es el más alto medido (3261/4096 KB, ~79%).
 3. **Hunk dimensionado por pool auditado** (RESUELTO): `hunk_size` ya no usa
    `total_ram - globals - heap - 4 MB` (margen nominal que no servía), sino
    `ramcast_pool_total - globals - heap - 64 KB`. Esto garantiza que las islas

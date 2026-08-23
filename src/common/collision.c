@@ -1961,6 +1961,11 @@ MCB_FindSections(const byte *base, int length)
  * Streams a collision section from the open .mcbsp into the reusable
  * scratch buffer. All MCB_Load*() helpers parse out of this scratch, so
  * it must be sized to the largest section (computed in CM_TryLoadMCBSP).
+ *
+ * The scratch lives in the zone (TAG_TEMP), NOT the hunk: it is only used
+ * during the map load, and the hunk is a bump allocator that cannot free
+ * individual blocks - a hunk-resident scratch would stay dead for the whole
+ * map session. It is freed right after the load in CM_TryLoadMCBSP.
  */
 static const byte *
 MCB_Data(int ofs, int len)
@@ -2499,7 +2504,10 @@ CM_TryLoadMCBSP(const char *name)
 		}
 	}
 
-	mcb_scratch = Hunk_Alloc(maxlen);
+	if (maxlen <= 0)
+		maxlen = 1; /* Z_TagMalloc(0) may return NULL; Hunk_Alloc(0) did not */
+
+	mcb_scratch = Z_TagMalloc(maxlen, TAG_TEMP);
 	mcb_scratch_len = maxlen;
 
 	/* Allocation order must match the CMod_Load* call order below. */
@@ -2540,11 +2548,22 @@ CM_TryLoadMCBSP(const char *name)
 	   yields exactly that per-platform result without swapping. */
 	mcb_checksum = ((const mcb_header_t *)hdrbuf)->block_checksum;
 
+	/* Load-time scratch: no longer needed once the collision arrays are
+	   parsed. Free it now - the hunk is a bump allocator (no individual
+	   free) and would otherwise keep this up to ~600 KB resident for the
+	   whole map session. The zone reclaims it right after the load. */
+	Z_Free(mcb_scratch);
+	mcb_scratch = NULL;
+	mcb_scratch_len = 0;
+
 	mcb_active = true;
 	return true;
 
 fail:
 	FS_FCloseFile(f);
+	Z_Free(mcb_scratch);
+	mcb_scratch = NULL;
+	mcb_scratch_len = 0;
 	Com_DPrintf("%s: unusable collision data, falling back to BSP\n",
 			dcname);
 	return false;

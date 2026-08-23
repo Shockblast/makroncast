@@ -276,6 +276,12 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	mod->extradatasize = Hunk_End();
 
+	/* MD2/SP2 are parsed in-place into the hunk-resident file buffer (no
+	   fresh Hunk_Alloc), so Hunk_End() above returns 0 for them; report the
+	   real resident size (the file buffer) for modellist/memory stats. */
+	if (mod->type == mod_alias || mod->type == mod_sprite)
+		mod->extradatasize = modfilelen;
+
 #ifdef PLATFORM_PC
 	/* Named region for the world brush model's lightdata on the hunk island.
 	   RAMView debug-only; cleared on the next map's Mem_ClearIsland. */

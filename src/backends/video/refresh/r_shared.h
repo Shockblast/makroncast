@@ -523,10 +523,10 @@ void R_SetSky(const char *name, float rotate, vec3_t axis);
 
 /* Shared models func */
 typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);
-extern void *Mod_LoadMD2 (const char *mod_name, const void *buffer, int modfilelen,
+extern void *Mod_LoadMD2 (const char *mod_name, void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins,
 	findimage_t find_image, modtype_t *type);
-extern void *Mod_LoadSP2 (const char *mod_name, const void *buffer, int modfilelen,
+extern void *Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	struct image_s **skins, findimage_t find_image, modtype_t *type);
 extern int Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image,
 	void *extradata, modtype_t type);
