@@ -100,10 +100,17 @@ texturas (TAG_TEMP) + cinematicas (TAG_CINEMATIC) cuando aplica.
    residencia real es ~397 KB / ~581 KB. Se eliminó la reserva muerta de
    `fs_cache` (256 KB, nunca referenciada) en `main_dc.c`. En el tier de 16 MB
    el hunk sube de 11.44 a **11.71 MB** → power1 pasa a ~460 KB de holgura.
-5. **`svs.client_entities` sobredimensionado** (`sv_init.c:524`):
+5. **`MAX_RIMAGES` 1024 → 512** (RESUELTO): el pico medido real de imágenes es
+   **389 (power2) / 375 (bench_entities)** en 32-bit. La reserva de 1024 slots
+   de `image_t` (164 B c/u en 32-bit) sobredimensionaba ~85-100 KB de la zona.
+   Con 512 quedan ~120 slots de holgura. Se eliminó el `#define` duplicado en
+   `r_image.c` (redundante con `r_shared.h`). Ahorro medido: **~82 KB de zona
+   por mapa** (power2 3261→3179, base2 2642→2560). Todos los mapas cargan
+   texturas sin `MAX_RIMAGES exceeded`.
+6. **`svs.client_entities` sobredimensionado** (`sv_init.c:524`):
    `maxclients × UPDATE_BACKUP(16) × 64 × sizeof(entity_state_t)` = 84 KB SP /
    336 KB 4 jug. El factor ×1024 por cliente es excesivo para SP (MAX_EDICTS 768).
-6. **VBOs GL (304 KB) permanentes en RAM.** En PC correcto (asignados una vez,
+7. **VBOs GL (304 KB) permanentes en RAM.** En PC correcto (asignados una vez,
    nunca liberados, sin fragmentación). En DC candidatos a **VRAM PVR** (3.5 MB
    usados / 8 MB budget) para liberar RAM.
 7. **TAG_LIBS es caja negra**: con `--wrap` no hay caller. En PC usar heaptrack

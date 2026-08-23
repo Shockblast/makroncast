@@ -118,7 +118,12 @@ en el hunk — es dato vivo del mapa, no desecho.**
 
 ### 5. Clásico IBSP (no aplica a DC)
 Los arrays del parseo clásico (collision.c 1334-1850, gl_model.c) solo se usan
-para `.bsp` raw (bench/dev). En DC con MCBSP no ejecutan.
+para `.bsp` raw (bench/dev). En DC con MCBSP no ejecutan. Doble almacenamiento
+del `.bsp` crudo (~37-168 KB por bench map, negligible).
+
+> ⚠️ **NO bakear los bench maps a `.mcbsp`**: se mantienen como `.bsp` crudo
+> **deliberadamente** (mcbsp.py:211-213) para verificar paridad entre el path
+> clásico y el MCBSP (`mapverify`). Bakearlos destruiría ese testeo.
 
 ## 5. Regla de oro del hunk
 
