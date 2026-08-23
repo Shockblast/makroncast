@@ -626,6 +626,11 @@ trace_t CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 byte *CM_ClusterPVS(int cluster);
 byte *CM_ClusterPHS(int cluster);
 
+/* Shared single compressed-vis copy (collision's). The renderer's world model
+   points its ->vis here instead of allocating a second copy; NULL when there
+   is no vis. */
+const void *CM_GetVisibility(void);
+
 int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */

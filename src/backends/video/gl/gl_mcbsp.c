@@ -483,26 +483,13 @@ MCBSP_LoadMarksurfaces(model_t *loadmodel)
 static void
 MCBSP_LoadVisibility(model_t *loadmodel)
 {
-	int len = mcbr_sec_len[MCB_SEC_RVIS];
-
-	if (len <= 0)
-	{
-		loadmodel->vis = NULL;
-		return;
-	}
-
-	loadmodel->vis = Hunk_Alloc(len);
-	MCBR_ReadDirect(MCB_SEC_RVIS, loadmodel->vis, len);
-
-	loadmodel->vis->numclusters = LittleLong(loadmodel->vis->numclusters);
-
-	for (int i = 0; i < loadmodel->vis->numclusters; i++)
-	{
-		loadmodel->vis->bitofs[i][0] =
-			LittleLong(loadmodel->vis->bitofs[i][0]);
-		loadmodel->vis->bitofs[i][1] =
-			LittleLong(loadmodel->vis->bitofs[i][1]);
-	}
+	/* Share the collision subsystem's compressed-vis copy instead of keeping
+	   a second ~150-300 KB copy in the hunk: the baker writes the same raw
+	   visibility blob to both sec 11 (collision) and sec 21 (renderer), and
+	   on little-endian the two copies are byte-identical (see
+	   CM_GetVisibility). sec 21 is no longer read. A NULL return means no
+	   vis -> Mod_ClusterPVS falls back to mod_novis (everything visible). */
+	loadmodel->vis = (dvis_t *)CM_GetVisibility();
 }
 
 static void

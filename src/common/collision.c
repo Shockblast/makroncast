@@ -3318,6 +3318,29 @@ CM_DecompressVis(byte *in, byte *out)
 	while (out_p - out < row);
 }
 
+/*
+ * CM_GetVisibility
+ *
+ * Exposes the collision subsystem's single compressed-vis copy (the same raw
+ * blob the baker writes to both sec 11 and sec 21 of the MCB1 container). The
+ * renderer's world model points its ->vis at this to avoid keeping a second
+ * ~150-300 KB copy of the vis in the hunk.
+ *
+ * Layout note: map_visibility has numclusters byte-swapped in place (see
+ * MCB_LoadVisibility) and bitofs kept raw (CM_ClusterPVS LittleLong's them at
+ * access). On little-endian (PC / SH-4 Dreamcast) this is byte-identical to
+ * the pre-swapped copy the renderer used to allocate, so sharing it changes
+ * nothing at runtime.
+ *
+ * Returns NULL when there is no vis (numvisibility == 0), so the renderer can
+ * fall back to its "everything visible" mod_novis.
+ */
+const void *
+CM_GetVisibility(void)
+{
+	return numvisibility > 0 ? map_visibility : NULL;
+}
+
 byte *
 CM_ClusterPVS(int cluster)
 {

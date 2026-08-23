@@ -26,14 +26,14 @@
 | Mapa | Peak Hunk (antes) | Peak Hunk (actual) | Holgura |
 |---|---|---|---|
 | base1 | 8115 KB | **7670 KB** | ~4042 KB |
-| base2 | 9633 KB | **9189 KB** | ~2523 KB |
+| base2 | 9633 KB | **7205 KB** | ~4507 KB |
 | base3 | 10465 KB | **9953 KB** | ~1759 KB |
-| power1 | 11251 KB | **7764 KB** | **~3948 KB** |
-| power2 | 14007 KB (32 MB pool) | **11081 KB** | **~631 KB** ✅ cabe |
+| power1 | 11251 KB | **7481 KB** | **~4231 KB** |
+| power2 | 14007 KB (32 MB pool) | **10788 KB** | **~924 KB** ✅ cabe |
 | bench_entities | 18341 KB (32 MB pool) | **9325 KB** | **~2387 KB** ✅ cabe |
 
-> Tras el scratch→zona y el MD2 in-place, **todos** los mapas del juego caben
-> en el tier de 16 MB.
+> Tras el scratch→zona, el MD2 in-place y la VIS compartida, **todos** los
+> mapas del juego caben y juegan en el tier de 16 MB.
 
 ## 3. Qué ocupa el hunk (por mapa)
 
@@ -89,15 +89,32 @@ son swaps de endianness **mismo tamaño** — sin overlap entre regiones.
 Todos los mapas base1-3/power1/power2/bench_entities cargan y juegan en el tier
 de 16 MB.
 
-### 3. VIS duplicada (pendiente)
-La misma vis comprimida vive dos veces: `map_visibility` (colisión, sec 11) y
-`loadmodel->vis` (renderer, sec 21) — ~283 K c/u en power1. Deduplicar
-ahorraría ~283 K. Toca dos loaders/lifecycles. **Pendiente.**
+### 3. VIS duplicada (RESUELTO)
+La misma vis comprimida vivía dos veces: `map_visibility` (colisión, sec 11) y
+`loadmodel->vis` (renderer, sec 21). El baker escribe la **misma** vis cruda en
+ambas secciones (mcbsp.py:364 y :520), y en little-endian las copias son
+**byte-idénticas** (los swaps de endianness in-place son no-op).
 
-### 4. Lightdata residente (pendiente, DC-specific)
+**Fix (3 archivos):** getter `CM_GetVisibility()` (collision.c + decl en
+common.h) que expone `map_visibility` (NULL si no hay vis), y
+`MCBSP_LoadVisibility` (gl_mcbsp.c) ahora hace `loadmodel->vis = CM_GetVisibility()`
+en vez de leer sec 21 en una copia propia. La vis del renderer comparte la de
+colisión — mismo hunk, mismo ciclo por mapa. sec 21 queda en el contenedor sin
+usarse.
+
+**Ahorro medido (32-bit):** power1 **-283 K** (7481), power2 **-293 K** (10788),
+base2 **-152 K** (7205). power2 queda con ~924 K de holgura.
+
+**Seguimiento opcional (disco):** soltar sec 21 del baker ahorraría ~150-300 K
+de disco/CD por mapa (requiere actualizar `MCBR_FindSections` + re-bake).
+
+### 4. Lightdata residente (NO es memoria muerta — no liberable)
 `loadmodel->lightdata` (585-1068 K según mapa) persiste todo el mapa porque el
-atlas de lightmaps se sube dinámicamente. Pre-bake al atlas en el load + free
-es la optimización clásica de consolas. **Pendiente.**
+atlas de lightmaps **se re-construye desde `surf->samples` (= punteros dentro
+de lightdata) cada vez que una superficie tiene luz dinámica o lightstyle
+animada** (gl_surf.c:704-730, gl_light.c:269). Pre-bake + free rompería la luz
+dinámica (destellos fullbright) o exigiría un rework del renderer. **Se mantiene
+en el hunk — es dato vivo del mapa, no desecho.**
 
 ### 5. Clásico IBSP (no aplica a DC)
 Los arrays del parseo clásico (collision.c 1334-1850, gl_model.c) solo se usan
