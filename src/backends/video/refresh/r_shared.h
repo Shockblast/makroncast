@@ -131,7 +131,10 @@ extern void GetM32Info(const char *name, int *width, int *height);
 /* 
  * Unified Image Management (r_image.c)
  */
-#define MAX_RIMAGES 1024
+/* Measured peak across all maps (power2 = 389, bench_entities = 375, 32-bit).
+   512 leaves ~120 slots of headroom; the old 1024 reserved ~85-100 KB of the
+   zone that was never used. */
+#define MAX_RIMAGES 512
 extern image_t *r_images;
 extern int numr_images;
 extern int registration_sequence;

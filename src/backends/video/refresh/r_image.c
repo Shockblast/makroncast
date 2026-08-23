@@ -10,8 +10,6 @@
 
 #include "r_shared.h"
 
-#define MAX_RIMAGES 1024
-
 image_t *r_images = NULL;
 int numr_images = 0;
 
