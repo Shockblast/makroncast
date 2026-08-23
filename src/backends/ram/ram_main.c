@@ -28,35 +28,52 @@
 mem_island_t globals_island = NULL;
 mem_island_t hunk_island    = NULL;
 
+/* Audited usable pool (ramcast core.c). Smaller than the nominal total_ram
+   on Dreamcast: the kernel, ELF BSS and launcher already occupy part of the
+   RAM, and ramcast's audit reserves only what is really available. */
+extern size_t ramcast_pool_total;
+
 /*
  *  MEM_InitIslands
  *
  *  Creates the three standard memory islands based on total physical RAM.
  *  Must be called after Mem_Init.
  *
-*   RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
+ *   RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
  *
  *   total_ram         globals   heap     hunk       notes
  *   ---------------   -------   -------  -------    ------------------------
- *   <= 16 MB          768 KB    8 MB     resto      DC (StaticPool shrunken)
- *   <= 32 MB          2 MB      8 MB     resto      DC mod 32 MB / PC 32 MB
- *   > 32 MB           4 MB      8 MB     resto      PC
+ *   <= 16 MB          512 KB    4 MB     resto      DC
+ *   <= 32 MB          512K/1MB  8 MB     resto      DC mod 32 MB / PC 32 MB
+ *   > 32 MB           512K/1MB  8 MB     resto      PC
  *
- *   NOTE: heap_size=0 defaults to 8 MB on every tier (see below). An older
- *   version of this table claimed 1/4/4 MB, but the code always used 8 MB;
- *   TODO: settle the final heap size after measuring the real session peak
- *   with 'mem_peaks'.
+ *   globals = 512 KB on 32-bit, 1 MB on 64-bit (sizeof(void*)). The DC 16 MB
+ *   tier is always 512 KB.
+ *
+ *   NOTE: heap_size=0 defaults to 4 MB on the 16 MB tier and 8 MB on the
+ *   rest (see below). Older versions of this table claimed 1/4/4 MB, but
+ *   the code always used 8 MB everywhere until the 16 MB tier was cut to
+ *   4 MB so the maps fit in the hunk (see the <= 16 MB branch).
+ *
+ *   The hunk is sized against the AUDITED pool (ramcast_pool_total), not the
+ *   nominal total_ram. The old formula `total_ram - globals - heap - 4 MB`
+ *   left a fixed nominal margin that still overcommitted the smaller usable
+ *   pool on DC: Mem_CreateIsland("HunkPool") came back NULL and main_dc
+ *   crashed at the MEM_IslandAlloc(hunk_island, ...). Sizing from the pool
+ *   guarantees the islands + managed heap always fit.
  *
  *   StaticPool (globals_island) fuses the former GlobalPersist (512 KB)
- *   and SystemPool (512 KB on DC). Its real residency is ~656 KB after the
- *   relocation plan: model_registry + mod_novis (~272 KB), the 256 KB FS
- *   cache, and the small persistent buffers (cmd_text/cmd_defer, audio_mix,
- *   sfx_registry, loopbacks, palette). The renderer vertex/scrap buffers and
- *   the client per-frame buffers (cls_parse_entities, r_particles,
- *   cls_particles, cl_lightstyle) moved to the managed heap, and only the
- *   hunk scratch buffers (fatpvs, pvs_decompressed) went to hunk_island, so
- *   768 KB leaves headroom on the DC tier. The DC tier fits after ELF BSS
- *   (~3 MB) and KOS kernel stack (64 KB).
+ *   and SystemPool (512 KB on DC). Its real residency is ~397 KB (32-bit) /
+ *   ~581 KB (64-bit): model_registry + mod_novis (~205 KB 32-bit), the small
+ *   persistent buffers (cmd_text/cmd_defer, audio_mix, sfx_registry,
+ *   loopbacks, palette). The 256 KB fs_cache dead reservation was removed
+ *   from main_dc (it reserved StaticPool space nothing ever used). The
+ *   renderer vertex/scrap buffers and the client per-frame buffers
+ *   (cls_parse_entities, r_particles, cls_particles, cl_lightstyle) moved to
+ *   the managed heap, and only the hunk scratch buffers (fatpvs,
+ *   pvs_decompressed) went to hunk_island, so 512 KB leaves ~115 KB of
+ *   headroom on the DC tier. The DC tier fits after ELF BSS (~3 MB) and KOS
+ *   kernel stack (64 KB).
  *
  *  Returns 0 on success, -1 on failure.
  */
@@ -64,37 +81,34 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 {
 	size_t globals_size, hunk_size;
 
+	/* StaticPool budget: 512 KB on 32-bit (DC/PC32), 1 MB on 64-bit (PC64).
+	   The real residency is ~397 KB (32-bit; the 256 KB fs_cache dead
+	   reservation was removed from main_dc) / ~581 KB (64-bit), so 512 KB /
+	   1 MB leaves ~115 KB / ~440 KB of headroom. Every KB the globals shrink
+	   goes straight to the hunk, which is the constrained island. */
+	size_t globals_arch = (sizeof(void *) == 8) ? MEM_MB(1) : MEM_KB(512);
+
 	if (total_ram <= MEM_MB(16))
 	{
-		globals_size = MEM_KB(768);
+		globals_size = MEM_KB(512);
 
+		/* 4 MB managed heap on the 16 MB tier (was 8 MB): the maps need
+		   ~9-11 MB of hunk (base1/base2 on PC), and 8 MB heap left only
+		   7 MB of hunk -> Hunk_Alloc failed on map load. 4 MB heap + 512 KB
+		   globals + 64 KB margin leaves ~11.7 MB for the hunk, which fits
+		   base1/base2/base3 and power1 (~11.25 MB, ~460 KB headroom).
+		   power2 needs ~14 MB of hunk -> only playable on a 32 MB machine.
+		   The 32-bit zone peak is ~2.7 MB, so 4 MB gives headroom. */
 		if (heap_size == 0)
-			heap_size = MEM_MB(8);
-	}
-	else if (total_ram <= MEM_MB(32))
-	{
-		globals_size = MEM_MB(2);
-
-		if (heap_size == 0)
-			heap_size = MEM_MB(8);
+			heap_size = MEM_MB(4);
 	}
 	else
 	{
-		globals_size = MEM_MB(4);
+		globals_size = globals_arch;
+
 		if (heap_size == 0)
 			heap_size = MEM_MB(8);
 	}
-
-	if (total_ram < globals_size + heap_size)
-		hunk_size = 0;
-	else
-		hunk_size = total_ram - globals_size - heap_size - MEM_MB(4);
-
-	/* Leave a small margin for ramcast internal metadata */
-	if (hunk_size > MEM_KB(64))
-		hunk_size -= MEM_KB(64);
-	else
-		hunk_size = 0;
 
 	MemConfig config = {
 		.pool_addr = NULL,
@@ -103,9 +117,23 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 		.stack_margin = stack_margin,
 	};
 
-	fprintf(stderr, "Warning HunkPool: size=%zu KB\n", hunk_size / 1024);
-
 	Mem_Init(&config);
+
+	/* Hunk = audited pool minus the managed heap (carved by Mem_Init) and the
+	   StaticPool, leaving a small safety margin for island headers/guards
+	   (~100 B; 64 KB is more than enough). power1 needs ~11.25 MB of hunk on
+	   a 16 MB pool, so every KB counts - a 256 KB margin left only 13 KB of
+	   headroom for it. */
+	const size_t HUNK_MARGIN = MEM_KB(64);
+	size_t pool_total = ramcast_pool_total ? ramcast_pool_total : total_ram;
+
+	if (pool_total < globals_size + heap_size + HUNK_MARGIN)
+		hunk_size = 0;
+	else
+		hunk_size = pool_total - globals_size - heap_size - HUNK_MARGIN;
+
+	fprintf(stderr, "Warning HunkPool: size=%zu KB (pool=%zu KB)\n",
+		hunk_size / 1024, pool_total / 1024);
 
 	/* Allocate debug probes to discover address ranges */
 	void *heap_probe  = Mem_Alloc(1);

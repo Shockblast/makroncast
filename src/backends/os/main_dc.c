@@ -137,12 +137,12 @@ int main(int argc, char **argv)
 	MEM_IslandAlloc(globals_island, 256);
 	MEM_IslandAlloc(hunk_island, 256);
 
-	/* FS Cache (from StaticPool) */
-	void *fs_cache = MEM_IslandAlloc(globals_island, MEM_KB(256));
-	if (!fs_cache) {
-		early_puts("CRITICAL ERROR: Could not allocate FS Cache.\n");
-		return -1;
-	}
+	/* No fs_cache reservation: the old 256 KB StaticPool reservation was
+	   never referenced (a local pointer that went out of scope immediately),
+	   and its removal lets the StaticPool shrink to 512 KB so the hunk gets
+	   the space (power1 is tight on a 16 MB machine). The filesystem works
+	   fine without it, as proven by the PC build. */
+
 	early_puts("--- calling Qcommon_Init ... ---\n");
 
 	char *dc_argv[] = { "quake2", NULL };

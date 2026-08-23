@@ -83,8 +83,11 @@ Tiers actuales reales (`ram_main.c:57-89`):
 | `ram/ram_main.c` | 118 | `1` | `stat_probe` | Sonda de validación |
 | `os/main_pc.c` | 168 | `64` | `test_global` | Sonda de validación (PC) |
 | `os/main_dc.c` | 137 | `256` | - (descarte) | Padding índices legacy 1-based |
-| `os/main_dc.c` | 141 | `MEM_KB(256)` | `fs_cache` | Caché del sistema de archivos |
 | `backends/video/refresh/r_palette.c` | 31 | `bytes + 31` | `raw` | Paleta alineada a 32B |
+
+> ⚠️ La reserva `fs_cache` (256 KB) de `main_dc.c` fue **eliminada**: era código
+> muerto (puntero local descartado, nadie lo referenciaba). Su remoción permitió
+> bajar la StaticPool a 512 KB y entregar el espacio al hunk.
 
 ---
 
@@ -426,4 +429,4 @@ Total: **33** llamadas (incluye `TAG_LIBS` en `wrappers.c`).
 5. **Caso B ajustado tras crash en el 3er mapa (lección aprendida):** en la primera iteración del plan, `cls_parse_entities`, `r_particles` y `cls_particles` se movieron a `hunk_island`, pero eso provocó un **SIGSEGV en `AL_AddLoopSounds` (al_pc.c:783) al tercer cambio de mapa**: durante una transición en vivo, `cls.state` sigue `ca_active`, `S_BuildSoundList` lee `cl_parse_entities` con el puntero stale (memoria del hunk reclamada y reescrita por el mapa nuevo) -> índices de sonido basura -> `cl.sound_precache[basura]` fuera de rango. **Los buffers de estado del cliente consumidos por frame NO pueden vivir en el hunk** (se limpia por mapa). Decisión final:
    - **Managed heap** (`Mem_BufferCreateDynamic`, persistente): `cls_parse_entities`, `r_particles`, `cls_particles`, `cl_lightstyle` + todo el grupo renderer (`gl_vtx/tex0/tex1/clr/idx`, `gl_s_lerped`, `gl_scrap_*`).
    - **`hunk_island`** (scratch, re-creación lazy en el punto de uso): solo `fatpvs` y `pvs_decompressed`, con `Mem_InvalidateHunkBuffers()` en los 3 sitios de `Mem_ClearIsland(hunk_island)` (sv_main.c:768, collision.c:3037/3055).
-   - **StaticPool**: `model_registry`, `mod_novis`, `fs_cache`, `cmd_text/defer`, `audio_mix`, `sfx_registry`, `loopbacks`, palette (~656 KB reales; tier DC a 768 KB).
+   - **StaticPool**: `model_registry`, `mod_novis`, `cmd_text/defer`, `audio_mix`, `sfx_registry`, `loopbacks`, palette (~397 KB reales en 32-bit, ~581 KB en 64-bit). La reserva muerta `fs_cache` (256 KB) se eliminó. Tier: **512 KB (32-bit) / 1 MB (64-bit)**.

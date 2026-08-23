@@ -12,14 +12,15 @@
 | Propiedad | Valor |
 |---|---|
 | Creación | `Mem_Init(&config)` en `ram_main.c` (`MemConfig.pool_size` / `heap_size`) |
-| Tamaño default | **8 MB** (`heap_size=0` → `MEM_MB(8)` en las 3 ramas de `MEM_InitIslands`, `ram_main.c:72-85`) |
+| Tamaño default | **4 MB** en tier ≤16 MB, **8 MB** en el resto (`ram_main.c`) |
 | Allocator | malloc/free **real** con tags (NO es bump allocator como las islands) |
 | Equivale a | La "zone" de Quake 2 (todo lo que no va a StaticPool ni HunkPool) |
 | Umbral de warning | cvar `cl_metrics_heap_budget` = **2.5 MB** (solo warning, no es cap) |
 | Métricas | `RAM_Zone_Used/Cap/Free` (metrics_ram.c), `mem_peaks` |
 
 > ⚠️ La tabla de tiers en el comentario de `ram_main.c` quedó corregida: el
-> heap default real es **8 MB** en todos los tiers, no 1/4/4 MB.
+> heap default real es **4 MB (≤16 MB) / 8 MB (resto)**, no 1/4/4 MB. El tier
+> de 16 MB se bajó a 4 MB para que los mapas quepan en el hunk (ver sección 5).
 
 ## 2. Flujos de entrada al heap
 
@@ -70,29 +71,44 @@ Tags = `RAM_TAG_USER_BASE (1025) + offset` (memory.h). Tamaños orientativos
 | Config | Peak Zone | Nota |
 |---|---|---|
 | PC 64-bit, 3 mapas (base1→base2→base3) | **3078 KB / 8192 KB** | `mem_peaks` |
-| PC 64-bit, 2 mapas | 2756-2791 KB | |
-| 32-bit (DC) | ~2.2-2.5 MB est. | punteros/padding a la mitad |
+| PC 32-bit, 16 MB pool, heap 4 MB, base2 | **2682 KB / 4096 KB** | config DC-like |
+| PC 32-bit, 16 MB pool, heap 4 MB, power1 | **2627 KB / 4096 KB** | power1 = más pesado que cabe en 16 MB |
+| PC 32-bit, 32 MB pool, power2 | **3337 KB / 8192 KB** | power2 (no cabe en 16 MB) |
 
 El pico lo dominan: VBOs permanentes (304 KB) + `r_images` + carga de
 texturas (TAG_TEMP) + cinematicas (TAG_CINEMATIC) cuando aplica.
 
 ## 5. Hallazgos / oportunidades
 
-1. **Colchón de 8 MB vs pico 3.1 MB (64-bit).** Hay ~5 MB libres. En DC 16 MB
-   el hunk está famélico (~3.2 MB); bajar `heap_size` a **4 MB** liberaría
-   **+4 MB al hunk** (`ram_main.c`). ⚠️ Requiere medir el pico real en DC con
-   config completa (sonido + cinemática + descargas) antes de decidir.
-2. **`svs.client_entities` sobredimensionado** (`sv_init.c:524`):
+1. **Heap del tier 16 MB bajado de 8 → 4 MB** (RESUELTO, `ram_main.c`): con 8 MB
+   de heap el hunk quedaba en 7 MB y `Hunk_Alloc` fallaba al cargar base1. Con
+   4 MB el hunk sube a ~11.4 MB (margen 64 KB). Validado en 32-bit con pool de
+   16 MB: base1 8.1 MB / base2 9.6 / base3 10.5 / **power1 11.25 MB** (205 KB
+   libres). La zona (pico ~2.7 MB) cabe holgada en 4 MB.
+2. **power2 NO cabe en 16 MB** (límite físico): necesita ~14 MB de hunk en
+   32-bit (`Peak Hunk 14007 KB`). 14 + zona 3.3 + globals 0.5 > 16 MB. Solo
+   jugable en DC mod 32 MB / emulador (tier ≤32 MB, hunk 22 MB, cabe con 8 MB
+   libres). Falla limpio con `Hunk_Alloc: Failed`, sin crash.
+3. **Hunk dimensionado por pool auditado** (RESUELTO): `hunk_size` ya no usa
+   `total_ram - globals - heap - 4 MB` (margen nominal que no servía), sino
+   `ramcast_pool_total - globals - heap - 64 KB`. Esto garantiza que las islas
+   nunca hagan overcommit del pool real y arregla el crash de DC donde
+   `Mem_CreateIsland("HunkPool")` devolvía NULL.
+4. **StaticPool bajada a 512 KB (32-bit) / 1 MB (64-bit)** (RESUELTO): su
+   residencia real es ~397 KB / ~581 KB. Se eliminó la reserva muerta de
+   `fs_cache` (256 KB, nunca referenciada) en `main_dc.c`. En el tier de 16 MB
+   el hunk sube de 11.44 a **11.71 MB** → power1 pasa a ~460 KB de holgura.
+5. **`svs.client_entities` sobredimensionado** (`sv_init.c:524`):
    `maxclients × UPDATE_BACKUP(16) × 64 × sizeof(entity_state_t)` = 84 KB SP /
    336 KB 4 jug. El factor ×1024 por cliente es excesivo para SP (MAX_EDICTS 768).
-3. **VBOs GL (304 KB) permanentes en RAM.** En PC correcto (asignados una vez,
+6. **VBOs GL (304 KB) permanentes en RAM.** En PC correcto (asignados una vez,
    nunca liberados, sin fragmentación). En DC candidatos a **VRAM PVR** (3.5 MB
    usados / 8 MB budget) para liberar RAM.
-4. **TAG_LIBS es caja negra**: con `--wrap` no hay caller. En PC usar heaptrack
+7. **TAG_LIBS es caja negra**: con `--wrap` no hay caller. En PC usar heaptrack
    para granularidad por librería; en DC se asume.
-5. **Pico transitorio de 3 MB** del black buffer (`gfx_gl_pc.c:139`) es solo PC
+8. **Pico transitorio de 3 MB** del black buffer (`gfx_gl_pc.c:139`) es solo PC
    y se libera al instante — no afecta DC.
-6. **Leaks de shutdown consistentes** (companion de debug): tag 1040=84 KB
+9. **Leaks de shutdown consistentes** (companion de debug): tag 1040=84 KB
    (parse_entities), 1047=96 KB (gl_vtx), 1028=8 KB (buffers del hunk),
    1042=muchos 64 B (strings/cvars). No son fugas reales: el motor no libera
    todo al salir.
