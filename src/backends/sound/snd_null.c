@@ -58,6 +58,7 @@ void S_RawSamples(int samples, int rate, int width, int channels,
                   const byte *data, float volume) {}
 
 void S_StopAllSounds(void) {}
+void S_FreeAllSounds(void) {}
 
 void S_Update(vec3_t origin, vec3_t forward, vec3_t right, vec3_t up) {}
 
@@ -67,3 +68,5 @@ void S_EndRegistration(void) {}
 struct sfx_s *S_RegisterSound(const char *name) { return NULL; }
 
 size_t S_GetSoundRamStats(void) { return 0; }
+
+size_t AL_GetTotalBytes(void) { return 0; }

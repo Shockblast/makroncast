@@ -11,7 +11,7 @@ KOS_INIT_FLAGS(INIT_DEFAULT | INIT_MALLOCSTATS);
 
 // Paths to game binaries on the CD
 #define BINARY_SOFT "/cd/makroncast_dc_soft.bin"
-#define BINARY_GL   "/cd/makroncast_dc_gl.bin"
+#define BINARY_GL   "/cd/makroncast_dc_gl_debug.bin"
 
 // Helper to load and execute a binary
 void launch_game(const char *path) {
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
 				if(pressed & (CONT_A | CONT_START)) {
 					if(selected == 0) {
 						printf("Launching OpenGL...\n");
-						launch_game("/cd/makroncast_dc_gl.bin");
+						launch_game("/cd/makroncast_dc_gl_debug.bin");
 					}
 					if(selected == 1) {
 						printf("Launching Software...\n");

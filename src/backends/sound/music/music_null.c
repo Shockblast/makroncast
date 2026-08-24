@@ -9,7 +9,7 @@
 
 #include "../../../common/header/common.h"
 #include "music_main.h"
-#include "../../client/sound/header/local.h"
+#include "../../../client/sound/header/local.h"
 
 void Music_Init(void) {}
 void Music_Shutdown(void) {}
@@ -24,6 +24,3 @@ void Music_SaveState(void) {}
 void Music_RecoverState(void) {}
 
 int Music_Status(void) { return 0; }
-
-void Music_SaveState(void) {}
-void Music_RecoverState(void) {}
