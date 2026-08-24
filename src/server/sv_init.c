@@ -25,6 +25,7 @@
  */
 
 #include "header/server.h"
+#include "../game/header/game_links.h"
 #include <limits.h>
 
 #ifndef DEDICATED_ONLY
@@ -325,6 +326,13 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	if (serverstate != ss_game)
 	{
+		/* Cinematic / pic / demo server: no real map spawns here, so the game
+		   level data of the map being exited (ai_data, move_data, spawn
+		   strings, TAG_LEVEL) would otherwise stay in the zone until the NEXT
+		   real map's SpawnEntities frees it - right through the cinematic
+		   playback. Free it now so the cinematic's ~2 MB of frames/decode
+		   buffers have the reclaimed space (frees ~50-200 KB). */
+		GAME_FreeTags(TAG_LEVEL);
 		sv.models[1] = CM_LoadMap("", false, &checksum); /* no real map */
 	}
 	else

@@ -121,6 +121,20 @@ texturas (TAG_TEMP) + cinematicas (TAG_CINEMATIC) cuando aplica.
    (parse_entities), 1047=96 KB (gl_vtx), 1028=8 KB (buffers del hunk),
    1042=muchos 64 B (strings/cvars). No son fugas reales: el motor no libera
    todo al salir.
+10. **Cinemática tras power2 (medido + mitigado)**: el footprint RoQ es
+    ~2.2 MB de zona (3 frames player 461 K + 2 frames decoder stride-POT
+    512 K + codebook/vid_buffer), no solo "3 frames <1 MB". power2 + cinemática
+    pico = **3501/4096 K** (85.5%, ~595 K de holgura). **Mitigación A1+B1:**
+    - **A1** `roq_stride`/`roq_tex_h` exactos (roq_pc.c:187-188): los frames
+      internos del decoder eran POT-padded (512×256) aunque el display usa los
+      buffers compactos del player (320×240) → **-205 KB**.
+    - **B1** `GAME_FreeTags(TAG_LEVEL)` al entrar en cinemática
+      (sv_init.c, path `serverstate != ss_game`): el nivel viejo no se liberaba
+      hasta el `SpawnEntities` del mapa siguiente → se libera antes (~50-200 K).
+    - Resultado: **3289/4096 K (~807 K de holgura)**. La cinemática no toca el
+      hunk (0 K solo; power2 queda residente durante la reproducción porque
+      `CM_LoadMap("")` retorna antes de `Mem_ClearIsland` — comportamiento
+      correcto, el hunk se limpia al cargar el mapa real).
 
 ## 6. Referencias de call-sites por tag
 

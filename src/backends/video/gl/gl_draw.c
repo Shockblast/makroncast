@@ -519,6 +519,13 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
+	/* CLAMP instead of the default REPEAT: with GL_LINEAR, the default wrap
+	   makes the left-edge texel sample texel[-1] == texel[cols-1] (the right
+	   edge), which showed up as a 1-px column of the video's right side on
+	   the left of the stretched cinematic. */
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
 	float su = (float)cols / (float)sw;
 	float sv = (float)rows / (float)sh;
 	tex[0] = 0;  tex[1] = 0;

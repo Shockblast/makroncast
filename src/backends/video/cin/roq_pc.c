@@ -184,8 +184,13 @@ static qboolean roq_open(const char *filename) {
 			roq_width = roq_chunk_data[0] | (roq_chunk_data[1] << 8);
 			roq_height = roq_chunk_data[2] | (roq_chunk_data[3] << 8);
 			if ((roq_width & 0xF) || (roq_height & 0xF)) { FS_FCloseFile(fh); return false; }
-			roq_stride = 8; while (roq_stride < roq_width) roq_stride <<= 1;
-			roq_tex_h = 8; while (roq_tex_h < roq_height) roq_tex_h <<= 1;
+			/* Internal decode frames use exact (non-POT-padded) dimensions: the
+			   display path copies from them into the player's compact 320x240
+			   buffers (roq_read_frame), so the POT padding was pure waste. For
+			   a 320x240 video this shrinks the 2 frame buffers from 512 KB to
+			   ~307 KB (-205 KB of the cinematic's zone footprint). */
+			roq_stride = roq_width;
+			roq_tex_h = roq_height;
 			frame[0] = (unsigned short*)Z_TagMalloc(roq_tex_h * roq_stride * 2, TAG_CINEMATIC);
 			frame[1] = (unsigned short*)Z_TagMalloc(roq_tex_h * roq_stride * 2, TAG_CINEMATIC);
 			if (!frame[0] || !frame[1]) { FS_FCloseFile(fh); return false; }
