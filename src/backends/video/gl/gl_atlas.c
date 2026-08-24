@@ -68,7 +68,7 @@ void R_InitAtlas(const char *def_path)
 	file_size = FS_LoadFile(def_path, (void **)&data);
 	if (!data || file_size <= 0)
 	{
-		Com_Printf("R_InitAtlas: Could not load '%s'\n", def_path);
+		Com_DPrintf("R_InitAtlas: Could not load '%s'\n", def_path);
 		return;
 	}
 
@@ -123,7 +123,7 @@ void R_InitAtlas(const char *def_path)
 					       atlas_pvr, &atlas_w, &atlas_h);
 				if (n != 3)
 				{
-					Com_Printf("R_InitAtlas: Invalid atlas header: %s\n", line);
+					Com_DPrintf("R_InitAtlas: Invalid atlas header: %s\n", line);
 					continue;
 				}
 
@@ -140,7 +140,7 @@ void R_InitAtlas(const char *def_path)
 					}
 					if (!atlas_img)
 					{
-						Com_Printf("R_InitAtlas: Failed to load '%s'\n", atlas_pvr);
+						Com_DPrintf("R_InitAtlas: Failed to load '%s'\n", atlas_pvr);
 						continue;
 					}
 					texnum = atlas_img->texnum;
@@ -153,7 +153,7 @@ void R_InitAtlas(const char *def_path)
 					image_t *atlas_img = R_FindImage(load_path, it_pic);
 					if (!atlas_img)
 					{
-						Com_Printf("R_InitAtlas: Failed to load atlas '%s' on PC\n",
+						Com_DPrintf("R_InitAtlas: Failed to load atlas '%s' on PC\n",
 							   atlas_pvr);
 						continue;
 					}
@@ -161,7 +161,7 @@ void R_InitAtlas(const char *def_path)
 				}
 #endif
 
-				Com_Printf("R_InitAtlas: Atlas texture %dx%d (texnum %d)\n",
+				Com_DPrintf("R_InitAtlas: Atlas texture %dx%d (texnum %d)\n",
 					   atlas_w, atlas_h, texnum);
 				continue;
 			}
@@ -177,19 +177,19 @@ void R_InitAtlas(const char *def_path)
 			n = sscanf(line, "%s %d %d %d %d", name, &x, &y, &w, &h);
 			if (n != 5)
 			{
-				Com_Printf("R_InitAtlas: Invalid entry: %s\n", line);
+				Com_DPrintf("R_InitAtlas: Invalid entry: %s\n", line);
 				continue;
 			}
 
 			if (texnum == 0)
 			{
-				Com_Printf("R_InitAtlas: Sprite entry before atlas header: %s\n", line);
+				Com_DPrintf("R_InitAtlas: Sprite entry before atlas header: %s\n", line);
 				continue;
 			}
 
 			if (r_atlas.num_entries >= MAX_ATLAS_ENTRIES)
 			{
-				Com_Printf("R_InitAtlas: MAX_ATLAS_ENTRIES (%d) exceeded\n",
+				Com_DPrintf("R_InitAtlas: MAX_ATLAS_ENTRIES (%d) exceeded\n",
 					   MAX_ATLAS_ENTRIES);
 				break;
 			}
@@ -197,7 +197,7 @@ void R_InitAtlas(const char *def_path)
 			image = R_FindFreeImage();
 			if (!image)
 			{
-				Com_Printf("R_InitAtlas: R_FindFreeImage failed for '%s'\n", name);
+				Com_DPrintf("R_InitAtlas: R_FindFreeImage failed for '%s'\n", name);
 				continue;
 			}
 
@@ -229,12 +229,12 @@ void R_InitAtlas(const char *def_path)
 	if (r_atlas.num_entries > 0 && texnum != 0)
 	{
 		r_atlas.initialized = true;
-		Com_Printf("R_InitAtlas: Loaded %d sprites from '%s'\n",
+		Com_DPrintf("R_InitAtlas: Loaded %d sprites from '%s'\n",
 			   r_atlas.num_entries, def_path);
 	}
 	else
 	{
-		Com_Printf("R_InitAtlas: No entries found in '%s'\n", def_path);
+		Com_DPrintf("R_InitAtlas: No entries found in '%s'\n", def_path);
 	}
 }
 

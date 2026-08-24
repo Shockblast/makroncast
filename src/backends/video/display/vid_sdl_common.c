@@ -4,7 +4,6 @@
 
 #ifdef PLATFORM_DC
 extern void Display_DC_PreInit(void);
-#include "header/hal_gfx.h"
 #endif
 
 SDL_Window* window = NULL;
@@ -13,11 +12,6 @@ qboolean Display_Init(void)
 {
 #ifdef PLATFORM_DC
 	Display_DC_PreInit();
-	
-	// Reserve 1MB of PVR VRAM for the soft renderer staging buffer.
-	// This must happen BEFORE glKosInitEx (triggered by SDL_GL_CreateContext).
-	// GLdc will see 1MB less available VRAM and adjust its pool accordingly.
-	GFX_ReserveVRAM(1024 * 512 * 2);
 #endif
 
 	if (!SDL_WasInit(SDL_INIT_VIDEO))

@@ -48,13 +48,6 @@ void     GFX_GetDrawableSize(int *w, int *h);
 /* Palette Management */
 void     GFX_SetPalette(const uint32_t *pal256);
 
-/* VRAM Pre-Reservation (Dreamcast two-phase init) */
-#ifdef PLATFORM_DC
-void *GFX_ReserveVRAM(size_t size);
-void  GFX_ReleaseVRAM(void);
-void *GFX_GetReservedVRAM(void);
-#endif
-
 /* Submission of high-level polygon lists (The Quake II way) */
 void     GFX_DrawWorld(void *world_data);
 void     GFX_DrawEntity(void *ent_data);

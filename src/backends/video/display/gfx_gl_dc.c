@@ -41,34 +41,6 @@ extern void glColorTableEXT(GLenum target, GLenum internalFormat, GLsizei width,
 qboolean gfx_underwater = false;
 
 static qboolean gl_initialized = false;
-static void *g_reserved_vram = NULL;
-
-/* ── VRAM Pre-Reservation (two-phase init) ── */
-
-void *GFX_ReserveVRAM(size_t size) {
-#ifdef PLATFORM_DC
-	if (!g_reserved_vram) {
-		g_reserved_vram = pvr_mem_malloc(size);
-		if (g_reserved_vram)
-			Sys_DebugPrintf("GFX: Reserved %zu bytes PVR VRAM\n", size);
-	}
-#endif
-	return g_reserved_vram;
-}
-
-void GFX_ReleaseVRAM(void) {
-#ifdef PLATFORM_DC
-	if (g_reserved_vram) {
-		pvr_mem_free(g_reserved_vram);
-		g_reserved_vram = NULL;
-		Sys_DebugPrintf("GFX: Released reserved PVR VRAM\n");
-	}
-#endif
-}
-
-void *GFX_GetReservedVRAM(void) {
-	return g_reserved_vram;
-}
 
 qboolean GFX_Init(void) {
 	Sys_DebugPrintf("GFX: Initializing Dreamcast GLDC Backend...\n");

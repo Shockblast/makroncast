@@ -129,7 +129,7 @@ Cbuf_InsertText(char *text)
 	if (templen)
 	{
 		temp = Z_Malloc(templen);
-		CPU_Memcpy32(temp, cmd_text.data, templen);
+		memcpy(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
 	else
@@ -151,7 +151,7 @@ Cbuf_InsertText(char *text)
 void
 Cbuf_CopyToDefer(void)
 {
-	CPU_Memcpy32(defer_text_buf, cmd_text.data, cmd_text.cursize);
+	memcpy(defer_text_buf, cmd_text.data, cmd_text.cursize);
 	defer_text_buf[cmd_text.cursize] = 0;
 	cmd_text.cursize = 0;
 }
@@ -230,12 +230,12 @@ Cbuf_Execute(void)
 
 		if (i > sizeof(line) - 1)
 		{
-			CPU_Memcpy32(line, text, sizeof(line) - 1);
+			memcpy(line, text, sizeof(line) - 1);
 			line[sizeof(line) - 1] = 0;
 		}
 		else
 		{
-			CPU_Memcpy32(line, text, i);
+			memcpy(line, text, i);
 			line[i] = 0;
 		}
 
@@ -250,7 +250,7 @@ Cbuf_Execute(void)
 		{
 			i++;
 			cmd_text.cursize -= i;
-			Mem_Move(text, text + i, cmd_text.cursize);
+			memmove(text, text + i, cmd_text.cursize);
 		}
 
 		/* execute the command line */
@@ -602,8 +602,8 @@ Cmd_MacroExpandString(char *text)
 			return NULL;
 		}
 
-		CPU_Memcpy32(temporary, scan, i);
-		CPU_Memcpy32(temporary + i, token, j);
+		memcpy(temporary, scan, i);
+		memcpy(temporary + i, token, j);
 		strcpy(temporary + i + j, start);
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));

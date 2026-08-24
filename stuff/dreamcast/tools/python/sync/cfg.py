@@ -4,6 +4,30 @@ import config
 from model.paths import get_resolver
 
 
+def _normalize_line_endings(src_path, dst):
+    """Copy a config file normalizing line endings to LF (\\n).
+
+    Mixed CRLF/LF configs are harmless to the engine parser, but normalizing
+    guarantees every cfg/menu written to the mirror is consistent and avoids
+    stray \\r bytes ending up in commands or key names.
+    """
+    with open(str(src_path), "rb") as f:
+        data = f.read()
+
+    data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+    with open(str(dst), "wb") as f:
+        f.write(data)
+
+
+def _copy_cfg(src_path, dst):
+    if not src_path.exists():
+        print(f"  [WARN] {src_path} not found")
+        return
+    _normalize_line_endings(src_path, dst)
+    print(f"  [CFG] {src_path.name} → {dst}")
+
+
 def cmd_sync_cfg(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     baseq2_dir = out_dir / "baseq2"
@@ -19,18 +43,18 @@ def cmd_sync_cfg(flags: dict = {}):
     ]
 
     for src_path, dst_name in all_configs:
-        if src_path.exists():
-            dst = baseq2_dir / dst_name
-            shutil.copy2(str(src_path), str(dst))
-            print(f"  [CFG] {src_path.name} → {dst}")
-        else:
-            print(f"  [WARN] {src_path} not found")
+        _copy_cfg(src_path, baseq2_dir / dst_name)
 
     assets_default = get_resolver().default_cfg()
     mirror_default = baseq2_dir / "default.cfg"
     if assets_default.exists() and not mirror_default.exists():
-        shutil.copy2(str(assets_default), str(mirror_default))
+        _copy_cfg(assets_default, mirror_default)
         print(f"  [CFG] default.cfg (from assets)")
+    elif mirror_default.exists():
+        # Keep the existing default.cfg (e.g. from pak0.pak), but normalize
+        # its line endings so the mirror is always LF-consistent.
+        _normalize_line_endings(mirror_default, mirror_default)
+        print(f"  [CFG] default.cfg (normalized to LF)")
 
     print("[CFG] Done.")
 

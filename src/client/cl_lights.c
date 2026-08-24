@@ -67,7 +67,9 @@ CL_ClearLightStyles(void)
 							);
 
 		if (!cl_lightstyle_buf)
-			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from managed heap");
+			Com_Error(ERR_FATAL, "CL_ClearLightStyles: Failed to allocate lightstyles from managed heap (managed used=%u/%u, total used=%u)\n",
+					(unsigned)MEM_GetManagedUsed(), (unsigned)MEM_GetManagedCapacity(),
+					(unsigned)MEM_GetTotalUsed());
 
 		cl_lightstyle = Mem_BufferData(cl_lightstyle_buf);
 	}

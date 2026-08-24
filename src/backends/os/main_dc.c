@@ -27,6 +27,7 @@
 
 #include <kos.h>
 #include <kos/dbgio.h>
+#include <kos/thread.h>
 #include <dc/scif.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +104,22 @@ static void early_puts(const char *s) {
 	write(1, s, strlen(s));
 }
 
+/* The engine runs entirely on this dedicated thread. The KOS kernel thread
+   (main) has only THD_KERNEL_STACK_SIZE (64 KB), which the engine's map load
+   (deep BSP/collision recursion) overruns ("Thread stack underrun"). Running
+   the game on a thread with a larger custom stack (carved from the managed
+   heap) avoids touching KOS. */
+static char *dc_argv[] = { "quake2", NULL };
+static int  dc_argc = 1;
+
+static void *
+game_thread_main(void *param)
+{
+	(void)param;
+	Qcommon_Init(dc_argc, dc_argv);
+	return NULL;
+}
+
 int main(int argc, char **argv)
 {
 	/* Select SCIF FIRST - before any output. The default dbgio handler
@@ -118,8 +135,16 @@ int main(int argc, char **argv)
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
 	early_puts("--- MEM_Init begin ---\n");
 
+	/*
+	 * Headroom above the ramcast pool for KOS's own heap (mm_sbrk), which
+	 * SDL2/GLdc uses for polygon/vertex buffers. ramcast reserves its pool
+	 * up to _arch_mem_top - stack_margin; if the margin is only the kernel
+	 * stack, KOS's heap is left with ~64 KB and GLdc runs out of memory at
+	 * texture/video init. Leave ~1.5 MB so SDL/GLdc can allocate.
+	 */
+#define KOS_HEAP_HEADROOM (1536 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
-	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64) != 0) {
+	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
 		return -1;
 	}
@@ -143,14 +168,39 @@ int main(int argc, char **argv)
 	   the space (power1 is tight on a 16 MB machine). The filesystem works
 	   fine without it, as proven by the PC build. */
 
-	early_puts("--- calling Qcommon_Init ... ---\n");
+	early_puts("--- calling Qcommon_Init (game thread) ... ---\n");
 
-	char *dc_argv[] = { "quake2", NULL };
-	int dc_argc = 1;
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
 	CPU_SetupFPU();
-	Qcommon_Init(dc_argc, dc_argv);
+
+	/* Run the game on a dedicated thread with a larger stack than the KOS
+	   kernel thread's 64 KB (which the engine overruns during map load). */
+	const size_t game_stack_size = 128 * 1024;
+	void *game_stack = Mem_Alloc(game_stack_size);
+	if (!game_stack)
+	{
+		early_puts("CRITICAL ERROR: Could not allocate game thread stack.\n");
+		return -1;
+	}
+
+	kthread_attr_t gattr;
+	memset(&gattr, 0, sizeof(gattr));
+	gattr.create_detached = 0;
+	gattr.stack_size = game_stack_size;
+	gattr.stack_ptr  = game_stack;
+	gattr.prio       = PRIO_DEFAULT;
+	gattr.label      = "game";
+
+	kthread_t *game = thd_create_ex(&gattr, game_thread_main, NULL);
+	if (!game)
+	{
+		early_puts("CRITICAL ERROR: Could not create game thread.\n");
+		return -1;
+	}
+
+	void *rv = NULL;
+	thd_join(game, &rv);
 
 	early_puts("=== main() returned (UNEXPECTED) ===\n");
 

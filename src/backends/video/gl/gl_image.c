@@ -1551,8 +1551,6 @@ R_InitRendererImages(void)
 	int i;
 	float m;
 
-	Com_Printf("R_InitRendererImages: entered\n");
-
 #ifdef GL_GAMMATABLE
 	float	g = vid_gamma->value;
 #else
@@ -1572,13 +1570,9 @@ R_InitRendererImages(void)
 	gl_state.sw_gamma = g;
 	gl_state.inverse_intensity = g / intensity->value;
 
-	Com_Printf("R_InitRendererImages: about to load 16to8.dat (paletted=%d)\n", gl_config.palettedtexture);
-
 	if (gl_config.palettedtexture)
 	{
-		Com_Printf("R_InitRendererImages: calling FS_LoadFile\n");
 		FS_LoadFile("pics/16to8.dat", (void **)&gl_state.d_16to8table);
-		Com_Printf("R_InitRendererImages: FS_LoadFile returned d_16to8table=%p\n", (void*)gl_state.d_16to8table);
 
 		if (!gl_state.d_16to8table)
 		{
@@ -1587,14 +1581,11 @@ R_InitRendererImages(void)
 			 * fatal if missing -- the engine will run with the default
 			 * gamma ramp. We warn instead of ERR_FATAL so a CD missing
 			 * this file does not prevent the game from starting. */
-			Com_Printf("R_InitRendererImages: WARNING - pics/16to8.dat not found, "
-			           "paletted textures will use the default gamma ramp.\n");
 			gl_config.palettedtexture = 0;
 		}
 	}
 
 	Palette_UpdateGamma(g, 1.0f);
-	Com_Printf("R_InitRendererImages: after Palette_UpdateGamma\n");
 
 	for (i = 0; i < 256; i++)
 	{
@@ -1605,7 +1596,6 @@ R_InitRendererImages(void)
 
 		intensitytable[i] = j;
 	}
-	Com_Printf("R_InitRendererImages: after intensitytable loop\n");
 
 	// I know, minimum light level's calculation is much simpler than gamma.
 	// But will still need a vid_restart to apply its values to currently loaded
@@ -1629,7 +1619,6 @@ R_InitRendererImages(void)
 			minlight[i] = inf;
 		}
 	}
-	Com_Printf("R_InitRendererImages: after minlight loop\n");
 
 	/* Only enable the shared palette extension if paletted textures are
 	 * actually in use. Enabling it unconditionally confuses the PVR when
@@ -1637,29 +1626,19 @@ R_InitRendererImages(void)
 	if (gl_config.palettedtexture)
 	{
 		glEnable(GL_SHARED_TEXTURE_PALETTE_EXT);
-		Com_Printf("R_InitRendererImages: after glEnable (SHARED_PALETTE)\n");
-	}
-	else
-	{
-		Com_Printf("R_InitRendererImages: skipping GL_SHARED_TEXTURE_PALETTE_EXT (paletted disabled)\n");
 	}
 
 	glGenTextures(1, (GLuint *)&gl_raw_texnum);
-	Com_Printf("R_InitRendererImages: after glGenTextures (texnum=%u)\n", gl_raw_texnum);
 	glEnable(GL_TEXTURE_2D);
-	Com_Printf("R_InitRendererImages: after glEnable GL_TEXTURE_2D\n");
 	/* Force texture unit 0 before the first bind; multitexture state from
 	 * R_SetDefaultState may have left currenttarget on a different unit. */
 	R_SelectTexture(GL_TEXTURE0);
-	Com_Printf("R_InitRendererImages: after R_SelectTexture(GL_TEXTURE0)\n");
 	R_Bind(gl_raw_texnum);
-	Com_Printf("R_InitRendererImages: after R_Bind\n");
 
 	if (gl_config.palettedtexture)
 	{
 		// Set the shared palette for raw texture (used by cinematics)
 		// We use glColorTableEXT directly because it's already gamma corrected
-		Com_Printf("R_InitRendererImages: about to glColorTableEXT\n");
 		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
 		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
 	}

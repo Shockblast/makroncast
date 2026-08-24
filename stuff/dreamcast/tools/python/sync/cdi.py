@@ -44,10 +44,11 @@ def cmd_cdi(flags: dict = {}):
     try:
         subprocess.run([
             mkdcdisc,
-            "--elf", rel_launcher,
+            "--main-elf", rel_launcher,
             "--directory-contents", rel_out_dir,
             "--output", rel_cdi,
-            "--no-padding"
+            "--disable-data-track-padding",
+            "--allow-overwrite"
         ], check=True)
         print(f"Done: {cdi_name}")
     except subprocess.CalledProcessError as e:

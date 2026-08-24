@@ -1106,6 +1106,13 @@ Key_WriteBindings(FILE *f)
 void
 Key_WriteConsoleHistory()
 {
+#ifdef PLATFORM_DC
+	/* The Dreamcast FS backend (IO_FOpen) returns a non-stdio FILE* (an
+	   encoded file descriptor), so fputs/fputc/fclose here would read
+	   invalid memory and crash. Console history is in-memory only for the
+	   session anyway; there is no persistent writable storage on DC. */
+	(void)0;
+#else
 	int i;
 	char path[MAX_OSPATH];
 
@@ -1146,12 +1153,18 @@ Key_WriteConsoleHistory()
 	}
 
 	fclose(f);
+#endif
 }
 
 /* initializes key_lines from history file, if available */
 void
 Key_ReadConsoleHistory()
 {
+#ifdef PLATFORM_DC
+	/* See Key_WriteConsoleHistory(): DC has no persistent writable storage
+	   and the FS backend FILE* is not stdio-compatible (fgets would crash). */
+	(void)0;
+#else
 	FILE *f;
 	int i;
 
@@ -1206,6 +1219,7 @@ Key_ReadConsoleHistory()
 	Key_ClearTyping();
 
 	fclose(f);
+#endif
 }
 
 static void
