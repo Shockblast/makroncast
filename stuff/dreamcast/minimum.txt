@@ -1,0 +1,43 @@
+# Makroncast Minimal Asset Manifest
+# Files INCLUDED in the quick-test CDI (./mkdc cdi --minimal).
+# This is a whitelist - anything not listed is left out of the disc image.
+# Patterns (same language as unused_assets.txt):
+#   path/         -> include an entire directory
+#   path/file     -> include a specific file
+#   *.ext         -> include all files with an extension
+#   prefix*.ext   -> glob by name + extension
+#   !path         -> exclude from an included directory (must come after it)
+
+# Boot essentials (root of the mirror)
+config.mk
+makroncast_dc_gl_debug.bin
+
+# Engine core files
+baseq2/config.cfg
+baseq2/default.cfg
+baseq2/maps.lst
+baseq2/mk.menu
+baseq2/mk_dev.menu
+baseq2/mkdc.menu
+baseq2/mkq2.cfg
+baseq2/mkq2_dev.cfg
+baseq2/qconsole.log
+
+# UI, render-critical assets
+baseq2/pics/
+baseq2/env/
+baseq2/textures/
+baseq2/models/
+baseq2/sprites/
+
+# Audio (optional SFX; music skipped for size)
+baseq2/sound/
+
+# A single test map (+ its flare data)
+baseq2/maps/base1.mcbsp
+baseq2/maps/base1.flare
+
+# ── Optional sub-exclusions within included directories ──
+!baseq2/models/monsters/parasite/tip/
+!baseq2/models/weapons/g_disint/
+!baseq2/models/weapons/v_disint/

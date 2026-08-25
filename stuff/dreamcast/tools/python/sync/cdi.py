@@ -1,11 +1,12 @@
 import os
 import sys
-import subprocess
 import shutil
+import subprocess
 from pathlib import Path
 
 import config
 from model.paths import get_resolver
+from lib.manifest import parse_manifest, matches
 
 
 def _find_mkdcdisc() -> str:
@@ -21,6 +22,66 @@ def _find_mkdcdisc() -> str:
     sys.exit(1)
 
 
+def _build_minimal_tree() -> Path:
+    """Copy only the whitelisted files from the mirror into a staging dir.
+
+    mkdcdisc cannot exclude files from a directory, so a minimal CDI must be
+    packaged from a separate staging tree holding just the files listed in
+    minimum.txt. The mirror is never modified.
+    """
+    manifest = get_resolver().minimum_manifest()
+    if not manifest.exists():
+        print(f"Error: minimal manifest not found: {manifest}")
+        sys.exit(1)
+
+    patterns = parse_manifest(str(manifest))
+    src_dir = config.cfg.QUAKE2_DIR
+    stage = config.cfg.RELEASE_DIR / "minimal"
+
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True, exist_ok=True)
+
+    copied = 0
+    for root, _dirs, files in os.walk(str(src_dir)):
+        for f in files:
+            src = os.path.join(root, f)
+            rel = os.path.relpath(src, str(src_dir))
+            # Whitelist: include when an include pattern matches and no
+            # exclude (!) pattern overrides it.
+            included = False
+            excluded = False
+            for pat, is_exclude in patterns:
+                if matches(pat, rel):
+                    if is_exclude:
+                        excluded = True
+                        break
+                    included = True
+            if not included or excluded:
+                continue
+            dst = os.path.join(str(stage), rel)
+            parent = os.path.dirname(dst)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            shutil.copy2(src, dst)
+            copied += 1
+
+    # Wholesale directory patterns (e.g. "baseq2/pics/") matched the dirs
+    # themselves via the trailing slash; copy the empty directory too.
+    for pat, is_exclude in patterns:
+        if pat.endswith("/") and not is_exclude:
+            rel_dir = pat.rstrip("/")
+            src_dir_path = os.path.join(str(src_dir), rel_dir)
+            if os.path.isdir(src_dir_path) and not os.path.exists(os.path.join(str(stage), rel_dir)):
+                os.makedirs(os.path.join(str(stage), rel_dir), exist_ok=True)
+
+    total = 0
+    for _root, _dirs, _files in os.walk(str(stage)):
+        total += len(_files)
+    print(f"[MINIMAL] Copied {copied} files ({total} total) from {src_dir.name} -> {stage.name}")
+    return stage
+
+
 def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     cdi_path = config.cfg.CDI_DC
@@ -31,6 +92,12 @@ def cmd_cdi(flags: dict = {}):
         sys.exit(1)
 
     os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
+
+    minimal = flags.get("minimal", False)
+    if minimal:
+        out_dir = _build_minimal_tree()
+        cdi_path = config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
+
     cdi_name = str(cdi_path)
 
     print(f"[CDI] Packaging {cdi_name}...")
@@ -54,6 +121,10 @@ def cmd_cdi(flags: dict = {}):
     except subprocess.CalledProcessError as e:
         print(f"Error packaging CDI: {e}")
         sys.exit(1)
+    finally:
+        if minimal and out_dir.exists():
+            shutil.rmtree(out_dir)
+            print(f"[MINIMAL] Cleaned up staging {out_dir}")
 
 
 def main():

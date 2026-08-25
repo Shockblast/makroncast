@@ -7,6 +7,7 @@ from pathlib import Path
 import config
 from model.paths import get_resolver
 from lib import pakextract
+from lib.manifest import parse_manifest, matches
 
 
 def cmd_unpack(flags: dict):
@@ -77,25 +78,10 @@ def _delete_unused(staging_dir: str):
         return
 
     print(f"  [PRUNE] Removing unused assets from {manifest.name}...")
-    lines = manifest.read_text().splitlines()
-
-    patterns = []
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("!"):
-            patterns.append((line[1:], True))
-        else:
-            patterns.append((line, False))
+    patterns = parse_manifest(str(manifest))
 
     def _matches(pattern: str, rel_path: str) -> bool:
-        import fnmatch
-        rel_path = rel_path.replace("\\", "/")
-        pat = pattern.replace("\\", "/")
-        if pat.endswith("/"):
-            return rel_path.startswith(pat) or rel_path == pat.rstrip("/")
-        return fnmatch.fnmatch(rel_path, pat)
+        return matches(pattern, rel_path)
 
     to_delete = set()
     excluded = set()

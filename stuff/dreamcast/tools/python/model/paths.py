@@ -19,6 +19,9 @@ class PathResolver:
     def unused_manifest(self) -> Path:
         return self._cfg.MANIFESTS_DIR / "unused_assets.txt"
 
+    def minimum_manifest(self) -> Path:
+        return self._cfg.MANIFESTS_DIR / "minimum.txt"
+
     def blob_shadow_src(self) -> Path:
         return self._cfg.BLOB_SHADOW_DIR
 

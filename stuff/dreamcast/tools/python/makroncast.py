@@ -71,7 +71,7 @@ def main():
     elif cmd == "sync":
         _cmd_sync(args)
     elif cmd == "cdi":
-        AssetPipeline.cdi()
+        AssetPipeline.cdi({"minimal": "--minimal" in args})
     elif cmd == "strip":
         AssetPipeline.strip({"keep_png": "--keep-png" in args})
     elif cmd == "unpack":
@@ -216,7 +216,7 @@ def show_help():
     print("Asset commands:")
     print("  cook         Convert/process game assets")
     print("  sync         Sync assets to mirror")
-    print("  cdi          Package CDI image")
+    print("  cdi          Package CDI image (--minimal for quick-test disc)")
     print("  strip        Strip debug assets")
     print("  unpack       Extract PAKs to staging")
     print()

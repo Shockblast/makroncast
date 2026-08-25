@@ -103,6 +103,7 @@ Asset commands:
   sync [flags] --remove                        Remove instead of copy
   unpack                                      Extract PAKs
   cdi                                         Package CDI from quake2/
+  cdi --minimal                               Quick-test CDI (whitelist from minimum.txt, no mirror changes)
   strip [--keep-png]                          Strip debug assets from quake2/
 ```
 
