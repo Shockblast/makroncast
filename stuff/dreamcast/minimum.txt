@@ -40,6 +40,23 @@ baseq2/maps/power2.*
 baseq2/maps/bench*.*
 
 # ── Optional sub-exclusions within included directories ──
-!baseq2/models/monsters/parasite/tip/
-!baseq2/models/weapons/g_disint/
-!baseq2/models/weapons/v_disint/
+#!baseq2/models/monsters/parasite/tip/
+#!baseq2/models/weapons/g_disint/
+#!baseq2/models/weapons/v_disint/
+!baseq2/pics/num*.*
+!baseq2/pics/anum*.*
+!baseq2/pics/ch*.*
+!baseq2/pics/a_*.*
+!baseq2/pics/i_*.*
+!baseq2/pics/k_*.*
+!baseq2/pics/w_*.*
+!baseq2/pics/p_*.*
+!baseq2/pics/m_*.*
+!baseq2/pics/backtile.*
+!baseq2/pics/field_3.*
+!baseq2/pics/loading.*
+!baseq2/pics/net.*
+!baseq2/pics/pause.*
+!baseq2/pics/quit.*
+!baseq2/pics/tag*.*
+!baseq2/pics/turtle.*

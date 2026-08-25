@@ -31,6 +31,43 @@ from math import ceil, floor, sqrt
 from lib import report
 from model.paths import get_resolver
 
+# ── Texture dedup (common/) ────────────────────────────────────────────
+#
+# Textures whose every occurrence across folders is byte-identical (and whose
+# _glow partner is likewise identical) are relocated to textures/common/ by
+# `mkdc dedup --apply`. At bake time their texinfo name is rewritten from
+# `folder/name` to `common/name` so the engine resolves the shared copy.
+#
+# The movable set is loaded from build/textures.db (produced by `mkdc dedup`),
+# falling back to a live scan of the staging textures when the DB is missing.
+
+def _rewrite_texname(raw32: bytes, movable: set) -> bytes:
+    """Rewrite a texinfo name slot (32 bytes) to textures/common/ when its
+    basename is in the movable set; otherwise return it unchanged."""
+    if not movable:
+        return raw32
+    name = raw32.split(b"\0", 1)[0]
+    if not name:
+        return raw32
+    s = name.decode("latin1")
+    base = s.rsplit("/", 1)[-1] if "/" in s else s
+    if base in movable:
+        return ("common/" + base).encode("latin1").ljust(32, b"\0")
+    return raw32
+
+
+def _load_movable() -> set:
+    import config
+    from cook import dedup
+
+    db = str(config.cfg.BUILD_DIR / "textures.db")
+    if os.path.exists(db):
+        movable = dedup.read_movable_from_db(db)
+        if movable:
+            return movable
+    rows = dedup._scan_tree(str(config.cfg.ASSETS_DIR))
+    return dedup.movable_from_rows(rows)
+
 # ── Format constants ──────────────────────────────────────────────────
 
 MAGIC = b"MCB1"
@@ -271,7 +308,7 @@ def bake_collision(bsp: BspSource, ctx: dict) -> None:
     ti_base = bsp.lumps[L_TEXINFO][0]
     for i in range(n_tex):
         t = F_TEXINFO.unpack_from(bsp.raw, ti_base + i * 76)
-        name = t[10].split(b'\0', 1)[0]
+        name = _rewrite_texname(t[10], ctx.get('movable') or set()).split(b'\0', 1)[0]
         out += F_CMAPSURFACE.pack(name[:15], t[8], t[9], name[:31])
     ctx['sections'][SEC_CMAPSURFACE] = bytes(out)
 
@@ -423,7 +460,7 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
         flags_list.append(t[8])
         nxt = _s32(t[11])
         next_list.append(nxt if nxt > 0 else -1)  # matches Mod_LoadTexinfo
-        names.append(t[10])
+        names.append(_rewrite_texname(t[10], ctx.get('movable') or set()))
 
     def numframes(i: int) -> int:
         nf, step = 1, next_list[i]
@@ -643,7 +680,7 @@ def parse_mcbsp(data: bytes) -> dict:
 
 # ── Per-map driver ────────────────────────────────────────────────────
 
-def bake_map(src_path: str, dst_path: str) -> dict:
+def bake_map(src_path: str, dst_path: str, movable: set = None) -> dict:
     """Bake one map. Returns stats dict; raises on validation failure."""
     t0 = time.time()
     bsp = BspSource(src_path)
@@ -679,6 +716,7 @@ def bake_map(src_path: str, dst_path: str) -> dict:
         'bsp_crc32': zlib.crc32(raw) & 0xFFFFFFFF,
         'bsp_checksum': com_block_checksum(hash_raw),
         'counts': counts,
+        'movable': movable or set(),
     }
     bake_collision(bsp, ctx)
     bake_render(bsp, ctx)
@@ -760,9 +798,9 @@ def projections(r: dict) -> dict:
 # ── Multiprocessing worker ────────────────────────────────────────────
 
 def _bake_worker(task):
-    src, dst = task
+    src, dst, movable = task
     try:
-        r = bake_map(src, dst)
+        r = bake_map(src, dst, movable)
         r.update(projections(r))
         return r
     except Exception as e:  # noqa: BLE001 - worker boundary
@@ -800,6 +838,10 @@ def cmd_cook_mcbsp(flags: dict):
         _remove_mcbsp(maps_dir)
         return
 
+    movable = _load_movable()
+    if movable:
+        print(f"[MCBSP] Rewriting {len(movable)} dedup textures to textures/common/")
+
     sources = []
     for entry in sorted(os.listdir(maps_dir)):
         if not entry.lower().endswith('.bsp'):
@@ -812,7 +854,7 @@ def cmd_cook_mcbsp(flags: dict):
                 and os.path.getmtime(dst) >= os.path.getmtime(src)):
             print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
             continue
-        sources.append((src, dst))
+        sources.append((src, dst, movable))
 
     if not sources:
         print("[MCBSP] Nothing to do.")

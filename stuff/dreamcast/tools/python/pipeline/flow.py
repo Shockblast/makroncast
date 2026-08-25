@@ -54,6 +54,11 @@ class AssetPipeline:
         cmd_cook_tex(flags)
 
     @staticmethod
+    def dedup(flags: dict = {}):
+        from cook.dedup import cmd_dedup
+        cmd_dedup(flags)
+
+    @staticmethod
     def cook_snd(flags: dict):
         from cook.snd import cmd_cook_snd
         cmd_cook_snd(flags)

@@ -94,6 +94,8 @@ Asset commands:
   cook --roq [--name NAME]                     Video
   cook --mcbsp [--jobs N] [--force] [--name NAME]   Bake IBSP38 → MCB1 .mcbsp (pre-parsed maps)
   cook --lower-case                            Lowercase staging
+  dedup [--json] [--db PATH]                   Analyze texture duplicates (measurement, read-only)
+  dedup --apply                                Move duplicates to textures/common/ (staging + mirror)
   sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
   sync --mcbsp                                Pre-parsed maps → quake2/
   sync --wav|--ogg|--cin                       Audio & video → quake2/
@@ -279,6 +281,27 @@ model buffers the whole container:
 The `.bsp` → `.mcbsp` fallback row in `FS_LoadFileInternal()` (fs_api.c)
 still serves a `.mcbsp` when a raw `.bsp` is requested, covering any path
 that still calls `FS_LoadFile`/`FS_LoadFileHunk` with a `.bsp` name.
+
+### Texture deduplication (`textures/common/`)
+
+Identical textures repeated across per-map folders (buttons, lights, metals)
+are deduplicated into a single `textures/common/` copy to save disc space:
+
+- `./mkdc dedup` fingerprints every cooked PNG (SHA-256) into
+  `build/textures.db` and reports the dedup opportunity per output format
+  (PNG / PVR for DC / DDS for PC), collisions (same basename, different
+  content — never mergeable) and `_glow` consistency risk.
+- `./mkdc dedup --apply` moves the canonical copy of each safe basename to
+  `textures/common/` in staging (PNG/PVR/DDS) and mirror (PVR), deleting the
+  per-folder duplicates.
+- **Only basenames byte-identical in EVERY folder are moved.** Collisions stay
+  per-folder. `_glow` twins move only with their base (so a rewrite never
+  orphans a glow), and special engine-meaningful prefixes (`*` water/lava,
+  `sky`) are never relocated because the runtime matches them by name.
+- The bake step (`cook --mcbsp`) rewrites the texinfo name from `folder/name`
+  to `common/name` for every texture in the DB `movable` table, so the engine
+  resolves the shared copy with zero runtime cost (no engine change). Re-bake
+  maps with `--force` after `dedup --apply`.
 
 ---
 

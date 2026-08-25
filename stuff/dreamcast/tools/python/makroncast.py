@@ -68,10 +68,15 @@ def main():
     # ── Asset commands ──
     elif cmd == "cook":
         _cmd_cook(args)
+    elif cmd == "dedup":
+        from cook.dedup import cmd_dedup
+        flags = {"db": _flag_value(args, "--db"), "assets_dir": _flag_value(args, "--assets-dir"),
+                 "json": "--json" in args, "apply": "--apply" in args}
+        cmd_dedup(flags)
     elif cmd == "sync":
         _cmd_sync(args)
     elif cmd == "cdi":
-        AssetPipeline.cdi({"minimal": "--minimal" in args})
+        AssetPipeline.cdi({"minimal": "--minimal" in args, "force": "--force" in args})
     elif cmd == "strip":
         AssetPipeline.strip({"keep_png": "--keep-png" in args})
     elif cmd == "unpack":
@@ -215,8 +220,9 @@ def show_help():
     print()
     print("Asset commands:")
     print("  cook         Convert/process game assets")
+    print("  dedup        Texture dedup: analyze (default), --apply moves dupes to textures/common/")
     print("  sync         Sync assets to mirror")
-    print("  cdi          Package CDI image (--minimal for quick-test disc)")
+    print("  cdi          Package CDI image (--minimal for quick-test disc, --force rebuilds the minimal tree)")
     print("  strip        Strip debug assets")
     print("  unpack       Extract PAKs to staging")
     print()

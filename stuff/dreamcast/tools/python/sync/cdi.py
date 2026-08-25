@@ -22,12 +22,16 @@ def _find_mkdcdisc() -> str:
     sys.exit(1)
 
 
-def _build_minimal_tree() -> Path:
-    """Copy only the whitelisted files from the mirror into a staging dir.
+def _build_minimal_tree(force: bool = False) -> Path:
+    """Copy only the whitelisted files from the mirror into a persistent
+    staging tree under gamedata/minimal.
 
     mkdcdisc cannot exclude files from a directory, so a minimal CDI must be
     packaged from a separate staging tree holding just the files listed in
-    minimum.txt. The mirror is never modified.
+    minimum.txt. The tree is kept (not deleted) so it is built once and reused
+    across builds instead of re-copying thousands of textures each time. It
+    lives at gamedata/minimal (a sibling of the quake2 mirror) so strip/sync
+    and the full CDI packaging never touch it.
     """
     manifest = get_resolver().minimum_manifest()
     if not manifest.exists():
@@ -36,7 +40,13 @@ def _build_minimal_tree() -> Path:
 
     patterns = parse_manifest(str(manifest))
     src_dir = config.cfg.QUAKE2_DIR
-    stage = config.cfg.RELEASE_DIR / "minimal"
+    stage = config.cfg.QUAKE2_DIR.parent / "minimal"
+
+    # Reuse the existing persistent tree unless --force rebuilds it.
+    if stage.exists() and not force:
+        total = sum(len(files) for _root, _dirs, files in os.walk(str(stage)))
+        print(f"[MINIMAL] Reusing existing tree {stage} ({total} files). Use --force to rebuild.")
+        return stage
 
     if stage.exists():
         shutil.rmtree(stage)
@@ -95,7 +105,7 @@ def cmd_cdi(flags: dict = {}):
 
     minimal = flags.get("minimal", False)
     if minimal:
-        out_dir = _build_minimal_tree()
+        out_dir = _build_minimal_tree(flags.get("force", False))
         cdi_path = config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
 
     cdi_name = str(cdi_path)
@@ -121,10 +131,6 @@ def cmd_cdi(flags: dict = {}):
     except subprocess.CalledProcessError as e:
         print(f"Error packaging CDI: {e}")
         sys.exit(1)
-    finally:
-        if minimal and out_dir.exists():
-            shutil.rmtree(out_dir)
-            print(f"[MINIMAL] Cleaned up staging {out_dir}")
 
 
 def main():

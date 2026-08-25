@@ -36,17 +36,18 @@ begin dev_maps
     title "Benchmark Suite"
     action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
     blank
-    action "0.  Bottleneck (Simple Cube)" "map bench_simple"
+    action "0.  Bottleneck Simple Cube"  "map bench_simple"
     action "1.  items & weapons"         "map bench_items"
     action "2.  monsters & ai"           "map bench_enemies"
-    action "3.  fx & particles"          "map bench_effects"
-    action "4.  bsp geometry"            "map bench_geo"
-    action "5.  dynamic lights"          "map bench_lights"
-    action "6.  3d sound test"           "map bench_sound"
-    action "7.  overdraw + entities"     "map bench_overdraw"
-    action "8.  npot textures"           "map bench_npot"
-    action "9.  fog test"                "map bench_fog"
-    action "10. transparency overlap"    "map bench_overlap"
+    action "3.  All entities"            "map bench_entities"
+    action "4.  fx & particles"          "map bench_effects"
+    action "5.  bsp geometry"            "map bench_geo"
+    action "6.  dynamic lights"          "map bench_lights"
+    action "7.  3d sound test"           "map bench_sound"
+    action "8.  overdraw + entities"     "map bench_overdraw"
+    action "9.  npot textures"           "map bench_npot"
+    action "10. fog test"                "map bench_fog"
+    action "11. transparency overlap"    "map bench_overlap"
 end
 
 begin diagnostics
