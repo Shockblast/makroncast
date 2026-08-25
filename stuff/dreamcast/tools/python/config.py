@@ -41,9 +41,8 @@ class Config:
 
     # ── Config sources ──
     CFG_MKDC_DEV: Path
-    CFG_MKQ2_DEV: Path
     CFG_MKDC_PROD: Path
-    CFG_MKQ2_PROD: Path
+    CFG_MKQ2: Path
 
     # ── PC binary names ──
     PC32_BIN_BASE: str

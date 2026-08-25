@@ -29,9 +29,8 @@ WAV2ADPCM_PATH  = os.environ.get("MKDC_WAV2ADPCM", "wav2adpcm")
 
 # --- Config sources (injected by sync --cfg) ---
 CFG_MKDC_DEV    = STUFF_DIR / "q2stuff/configs/mk_dev.menu"
-CFG_MKQ2_DEV    = STUFF_DIR / "q2stuff/configs/mkq2_dev.cfg"
 CFG_MKDC_PROD   = STUFF_DIR / "q2stuff/configs/mk.menu"
-CFG_MKQ2_PROD   = STUFF_DIR / "q2stuff/configs/mkq2.cfg"
+CFG_MKQ2        = STUFF_DIR / "q2stuff/configs/mkq2.cfg"
 BENCHMAPS_DIR   = STUFF_DIR / "q2stuff/benchmaps/maps"
 
 # --- PC binary names ---

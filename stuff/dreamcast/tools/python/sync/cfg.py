@@ -37,9 +37,8 @@ def cmd_sync_cfg(flags: dict = {}):
 
     all_configs = [
         (config.cfg.CFG_MKDC_DEV, "mk_dev.menu"),
-        (config.cfg.CFG_MKQ2_DEV, "mkq2_dev.cfg"),
         (config.cfg.CFG_MKDC_PROD, "mk.menu"),
-        (config.cfg.CFG_MKQ2_PROD, "mkq2.cfg"),
+        (config.cfg.CFG_MKQ2, "mkq2.cfg"),
     ]
 
     for src_path, dst_name in all_configs:

@@ -9,33 +9,35 @@
 #   !path         -> exclude from an included directory (must come after it)
 
 # Boot essentials (root of the mirror)
-config.mk
 makroncast_dc_gl_debug.bin
 
 # Engine core files
 baseq2/config.cfg
 baseq2/default.cfg
 baseq2/maps.lst
-baseq2/mk.menu
-baseq2/mk_dev.menu
 baseq2/mkdc.menu
 baseq2/mkq2.cfg
-baseq2/mkq2_dev.cfg
-baseq2/qconsole.log
 
-# UI, render-critical assets
+# critical assets
 baseq2/pics/
 baseq2/env/
 baseq2/textures/
 baseq2/models/
 baseq2/sprites/
+baseq2/players/
 
-# Audio (optional SFX; music skipped for size)
+# specific Assets
+baseq2/video/ntro.roq
+baseq2/video/idlog.roq
+baseq2/music/track02.adpcm
+
+# Audio
 baseq2/sound/
 
 # A single test map (+ its flare data)
-baseq2/maps/base1.mcbsp
-baseq2/maps/base1.flare
+baseq2/maps/base1.*
+baseq2/maps/power2.*
+baseq2/maps/bench*.*
 
 # ── Optional sub-exclusions within included directories ──
 !baseq2/models/monsters/parasite/tip/

@@ -142,7 +142,7 @@ int main(int argc, char **argv)
 	 * stack, KOS's heap is left with ~64 KB and GLdc runs out of memory at
 	 * texture/video init. Leave ~1.5 MB so SDL/GLdc can allocate.
 	 */
-#define KOS_HEAP_HEADROOM (1536 * 1024)
+#define KOS_HEAP_HEADROOM (2048 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
 	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
