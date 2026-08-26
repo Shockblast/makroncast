@@ -43,7 +43,11 @@ from model.paths import get_resolver
 
 def _rewrite_texname(raw32: bytes, movable: set) -> bytes:
     """Rewrite a texinfo name slot (32 bytes) to textures/common/ when its
-    basename is in the movable set; otherwise return it unchanged."""
+    basename is in the movable set; otherwise return it unchanged.
+
+    Matching is case-insensitive and the output is lowercased: the cooked
+    texture files on disk are always lowercase, while the BSP texinfo names
+    may carry any case (e.g. "e1u1/FLAT1_2")."""
     if not movable:
         return raw32
     name = raw32.split(b"\0", 1)[0]
@@ -51,8 +55,8 @@ def _rewrite_texname(raw32: bytes, movable: set) -> bytes:
         return raw32
     s = name.decode("latin1")
     base = s.rsplit("/", 1)[-1] if "/" in s else s
-    if base in movable:
-        return ("common/" + base).encode("latin1").ljust(32, b"\0")
+    if base.lower() in movable:
+        return ("common/" + base.lower()).encode("latin1").ljust(32, b"\0")
     return raw32
 
 

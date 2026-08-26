@@ -82,7 +82,10 @@ def _scan_tree(staging: str) -> list[dict]:
     return rows
 
 
-def _build_db(rows: list[dict], db_path: str, movable: set = None):
+def _build_db(rows: list[dict], db_path: str, movable=None):
+    """Rebuild the texture table. `movable` is the snapshot of safe basenames
+    persisted during `--apply`; when None the existing `movable` table is left
+    untouched (so a plain analysis run never clobbers the applied snapshot)."""
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
     conn = sqlite3.connect(db_path)
     try:
@@ -94,10 +97,11 @@ def _build_db(rows: list[dict], db_path: str, movable: set = None):
             ":size_pvr, :size_dds, :is_glow)",
             rows,
         )
-        conn.execute("DELETE FROM movable")
-        if movable:
-            conn.executemany("INSERT INTO movable(name) VALUES (?)",
-                             ((n,) for n in sorted(movable)))
+        if movable is not None:
+            conn.execute("DELETE FROM movable")
+            if movable:
+                conn.executemany("INSERT INTO movable(name) VALUES (?)",
+                                 ((n,) for n in sorted(movable)))
         conn.commit()
     finally:
         conn.close()
@@ -245,14 +249,15 @@ def cmd_dedup(flags: dict):
         return
 
     movable = movable_from_rows(rows)
-    _build_db(rows, db_path, movable)
-    print(f"  Indexed {len(rows)} textures -> {db_path}")
-
     if flags.get("apply"):
+        _build_db(rows, db_path, movable)  # persist pre-move snapshot
         moved, deleted = _apply_move(staging, str(config.cfg.QUAKE2_DIR), movable)
         print(f"[DEDUP] Applied: {moved} moved to textures/common/, {deleted} duplicates deleted")
         rows = _scan_tree(staging)
-        _build_db(rows, db_path, movable)
+        _build_db(rows, db_path, None)  # rebuild texture table, keep movable snapshot
+    else:
+        _build_db(rows, db_path, None)  # analysis only: never clobber the snapshot
+    print(f"  Indexed {len(rows)} textures -> {db_path}")
 
     common, collisions, unique = _classify(rows)
 
