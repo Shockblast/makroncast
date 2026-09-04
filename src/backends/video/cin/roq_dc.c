@@ -28,6 +28,7 @@ extern int abort_cinematic;
 #ifdef PLATFORM_DC
 static pvr_ptr_t roq_textures[2] = {0, 0};
 #endif
+
 int roq_free_texture() { return 1; }
 int roq_free_audio() { return 1; }
 

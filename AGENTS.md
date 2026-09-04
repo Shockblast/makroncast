@@ -25,18 +25,29 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 ### Mirror Layout
 
-All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gl.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
+
+### Build matrix (3 renderers)
+
+| # | Plataforma | `--rend` | Binario | Renderer |
+|---|---|---|---|---|
+| 1 | PC | `gl` | `makroncast_pc{32,64}_gl_<mode>` | OpenGL |
+| 2 | DC | `gldc` (alias `gl`) | `makroncast_dc_gldc_<mode>.<bin/elf>` | GLdc (fallback) |
+| 3 | DC | `pvr` | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo (WIP) |
+
+The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
+from desktop GL. During the transition `--rend gl` on DC is accepted as an alias for `gldc`.
 
 ## Build System
 
 ### File Structure
 The build is split into three object-definition files, included by the `Makefile` based on platform:
 
-| File | Purpose |
-|------|---------|
-| `objs_common.mk` | Object lists shared by both platforms (common, game, client, server, sound, refresh, metrics) |
-| `objs_pc.mk` | PC/Linux-specific object lists (`PLATFORM_OBJS_`, `CLIENT_PLATFORM_OBJS_`, `SOUND_PLATFORM_OBJS_`) |
-| `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories) |
+| File                | Purpose                                                                                            |
+| ---------------------| ----------------------------------------------------------------------------------------------------|
+| `objs_common.mk`    | Object lists shared by both platforms (common, game, client, server, sound, refresh, metrics)      |
+| `objs_pc.mk`        | PC/Linux-specific object lists (`PLATFORM_OBJS_`, `CLIENT_PLATFORM_OBJS_`, `SOUND_PLATFORM_OBJS_`) |
+| `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories)                                                  |
 
 ### Configuration
 `config.mk` (included by `Makefile`) and `config.py.example` (Python defaults):
@@ -76,16 +87,16 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gl]       Compile Dreamcast binaries → quake2/
+  dc [--release] [--rend gldc|pvr]       Compile Dreamcast binaries → quake2/
   pc [--release] [--rend gl]       Compile PC binaries → quake2/
   pc --arch 32                     Compile PC 32-bit (default: 64)
   launcher                         Compile boot loader
   clean [--debug] [--release] [...]     Remove build artifacts
-  build [--release] [--skip-assets]     Full Dreamcast build
+  build [--release] [--skip-assets]     Full Dreamcast build (gldc + pvr + launcher + assets)
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend gl] [--emulator flycast] [--gdb]
+  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--gdb]
   shell [<cmd>]
 
 Asset commands:
@@ -106,6 +117,7 @@ Asset commands:
   unpack                                      Extract PAKs
   cdi                                         Package CDI from quake2/
   cdi --minimal                               Quick-test CDI (whitelist from minimum.txt, no mirror changes)
+  cdi --update-bin                            Quick-test CDI, refresh only binaries in the minimal tree (no full rebuild)
   strip [--keep-png]                          Strip debug assets from quake2/
 ```
 

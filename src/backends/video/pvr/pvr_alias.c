@@ -1,0 +1,346 @@
+/*
+ * Makroncast - pvr_alias.c
+ *
+ * Alias (MD2) model rendering for the native PVR renderer (Fase 1).
+ *
+ * Shared helpers (r_alias.c): R_LerpVerts fills the lerped float stream,
+ * R_CullAliasModel culls + validates. Per entity the world MVP is restored and
+ * the object transform post-multiplied (PVR_SetupEntityMatrices), so the lerped
+ * model-space verts map straight to the screen via a single FTRV. The MD2
+ * glcommand list drives the emit (triangle strips/fans) with per-vertex
+ * directional lighting (shadedots * shadelight) -- same shading as gl_mesh.c.
+ *
+ * Near-plane: any primitive with a vertex behind the near plane is dropped
+ * (entities pop when the camera is inside them, but the TA never hangs). The
+ * view weapon (RF_WEAPONMODEL) + depth bias are Fase 2.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+#include <math.h>
+
+static float s_lerp[4 * MAX_VERTS];
+
+#define PVR_ALIAS_MAX_PRIM 64
+
+/* Lifts the view weapon above world depth (added to submitted 1/w). Tune on
+ * hardware: larger = weapon always in front of nearby walls. */
+#define PVR_WEAPON_DEPTH_BIAS 0.1f
+
+/*
+ * Emit a transformed alias vertex. pos is model-space (already frame-lerped);
+ * the XMTRX holds the entity MVP (world * object). eol ends a PVR strip.
+ */
+static void PVR_EmitAliasVert(const float pos[3], float u, float v,
+			      uint32_t argb, int eol)
+{
+	pvr_vertex_t *vp = pvr_dr_target(NULL);
+	shz_vec4_t in = shz_vec4_init(pos[0], pos[1], pos[2], 1.0f);
+	shz_vec4_t clip = shz_xmtrx_transform_vec4(in);   /* FTRV */
+	float invw = 1.0f / clip.w;
+
+	vp->flags = eol ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+	vp->x = clip.x * invw;
+	vp->y = clip.y * invw;
+	vp->z = invw + pvr_depth_bias;
+	vp->u = u;
+	vp->v = v;
+	vp->argb = argb;
+	vp->oargb = 0;
+	pvr_dr_commit(vp);
+}
+
+/* Emit one glcommand primitive (count<0 = fan, else strip). Returns 1 if the
+ * whole primitive was behind the near plane (dropped). */
+static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
+			     const int *idx, const float *tex, const uint32_t *col)
+{
+	shz_vec4_t clip[PVR_ALIAS_MAX_PRIM];
+	int i;
+
+	if (count < 3 || count > PVR_ALIAS_MAX_PRIM)
+		return 0;
+
+	/* transform + near-plane test: drop the primitive if ANY vertex is
+	 * behind the near plane (w <= z). Prevents a TA hang; entities pop
+	 * when the camera is extremely close. */
+	for (i = 0; i < count; i++) {
+		const float *p = &lerp[idx[i] * 4];
+		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(p[0], p[1], p[2], 1.0f));
+		if (clip[i].w < clip[i].z + PVR_NEAR_CLIP_EPSILON)
+			return 1;
+	}
+
+	if (!is_fan) {
+		/* triangle strip: emit all verts, last with EOL */
+		for (i = 0; i < count; i++) {
+			const float *p = &lerp[idx[i] * 4];
+			float invw = 1.0f / clip[i].w;
+			pvr_vertex_t *vp = pvr_dr_target(NULL);
+			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+			vp->x = clip[i].x * invw;
+			vp->y = clip[i].y * invw;
+			vp->z = invw + pvr_depth_bias;
+			vp->u = tex[i * 2];
+			vp->v = tex[i * 2 + 1];
+			vp->argb = col[i];
+			vp->oargb = 0;
+			pvr_dr_commit(vp);
+		}
+	} else {
+		/* fan -> triangles (0, i, i+1) */
+		for (i = 1; i < count - 1; i++) {
+			int j;
+			for (j = 0; j < 3; j++) {
+				int vi = (j == 0) ? 0 : (j == 1) ? i : i + 1;
+				PVR_EmitAliasVert(&lerp[idx[vi] * 4],
+						  tex[vi * 2], tex[vi * 2 + 1],
+						  col[vi], (j == 2));
+			}
+		}
+	}
+	return 0;
+}
+
+/*
+ * Draw one alias entity. Mirrors R_DrawAliasModel (gl_mesh.c): cull, lighting
+ * (R_LightPoint + shell/fullbright), skin select, entity MVP, lerp, glcmds.
+ * RF_WEAPONMODEL is skipped (view weapon + depthhack land in Fase 2).
+ */
+static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
+{
+	int i;
+	dmdl_t *paliashdr;
+	vec3_t bbox[8];
+	image_t *skin;
+	float frontlerp, l;
+	vec3_t move, delta, vectors[3];
+	vec3_t frontv, backv;
+	daliasframe_t *frame, *oldframe;
+	dtrivertx_t *v, *ov, *verts;
+	int *order;
+	float backlerp = currententity->backlerp;
+
+	if (!(currententity->flags & RF_WEAPONMODEL) &&
+		R_CullAliasModel(currentmodel, bbox, currententity))
+		return;
+
+	paliashdr = (dmdl_t *)currentmodel->extradata;
+	if (!Mod_AliasHeaderValid(paliashdr))
+	{
+		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
+		return;
+	}
+
+	/* lighting */
+	if (currententity->flags &
+		(RF_SHELL_HALF_DAM | RF_SHELL_GREEN | RF_SHELL_RED |
+		 RF_SHELL_BLUE | RF_SHELL_DOUBLE))
+	{
+		VectorClear(shadelight);
+		if (currententity->flags & RF_SHELL_HALF_DAM)
+			shadelight[0] = 0.56, shadelight[1] = 0.59, shadelight[2] = 0.45;
+		if (currententity->flags & RF_SHELL_DOUBLE)
+			shadelight[0] = 0.9, shadelight[1] = 0.7;
+		if (currententity->flags & RF_SHELL_RED)    shadelight[0] = 1.0;
+		if (currententity->flags & RF_SHELL_GREEN)  shadelight[1] = 1.0;
+		if (currententity->flags & RF_SHELL_BLUE)   shadelight[2] = 1.0;
+	}
+	else if (currententity->flags & RF_FULLBRIGHT)
+	{
+		shadelight[0] = shadelight[1] = shadelight[2] = 1.0;
+	}
+	else
+	{
+		R_LightPoint(currententity, currententity->origin, shadelight);
+	}
+
+	shadedots = r_avertexnormal_dots[((int)(currententity->angles[1] *
+				(SHADEDOT_QUANT / 360.0))) & (SHADEDOT_QUANT - 1)];
+
+	/* entity MVP (world * translate * rotate * scale) */
+	currententity->angles[PITCH] = -currententity->angles[PITCH];
+	if (currententity->flags & RF_WEAPONMODEL)
+	{
+		/* first-person weapon: gun FOV projection + depth lift */
+		PVR_SetupGunMatrices();
+		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS;
+	}
+	PVR_SetupEntityMatrices(currententity);
+	currententity->angles[PITCH] = -currententity->angles[PITCH];
+
+	/* select skin */
+	if (currententity->skin)
+		skin = currententity->skin;
+	else
+	{
+		skin = (currententity->skinnum < MAX_MD2SKINS)
+			? currentmodel->skins[currententity->skinnum]
+			: currentmodel->skins[0];
+		if (!skin)
+			skin = currentmodel->skins[0];
+	}
+	if (!skin)
+		skin = r_notexture;
+
+	if (!skin->pvr_vram)
+		return;                     /* not uploaded (OOM fallback) */
+
+	PVR_BindTexture(skin);
+	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+	PVR_FlushState();
+
+	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp) */
+	frame = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+				  + currententity->frame * paliashdr->framesize);
+	verts = v = frame->verts;
+	oldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+				     + currententity->oldframe * paliashdr->framesize);
+	ov = oldframe->verts;
+	order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
+
+	frontlerp = 1.0f - backlerp;
+
+	VectorSubtract(currententity->oldorigin, currententity->origin, delta);
+	AngleVectors(currententity->angles, vectors[0], vectors[1], vectors[2]);
+
+	move[0] = DotProduct(delta, vectors[0]);
+	move[1] = -DotProduct(delta, vectors[1]);
+	move[2] = DotProduct(delta, vectors[2]);
+
+	VectorAdd(move, oldframe->translate, move);
+
+	for (i = 0; i < 3; i++)
+		move[i] = backlerp * move[i] + frontlerp * frame->translate[i];
+	for (i = 0; i < 3; i++)
+	{
+		frontv[i] = frontlerp * frame->scale[i];
+		backv[i] = backlerp * oldframe->scale[i];
+	}
+
+	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
+		    move, frontv, backv);
+
+	/* walk the glcommand list */
+	while (1)
+	{
+		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
+		float tex[PVR_ALIAS_MAX_PRIM * 2];
+		uint32_t col[PVR_ALIAS_MAX_PRIM];
+		int n = 0;
+
+		count = *order++;
+		if (!count)
+			break;
+
+		if (count < 0) { count = -count; is_fan = 1; }
+		else { is_fan = 0; }
+
+		if (count > PVR_ALIAS_MAX_PRIM)
+			break;
+
+		do {
+			tex[n * 2]     = ((float *)order)[0];
+			tex[n * 2 + 1] = ((float *)order)[1];
+			idx[n] = order[2];
+			order += 3;
+
+			l = shadedots[verts[idx[n]].lightnormalindex];
+			{
+				int r = (int)(l * shadelight[0] * 255.0f); if (r > 255) r = 255;
+				int g = (int)(l * shadelight[1] * 255.0f); if (g > 255) g = 255;
+				int b = (int)(l * shadelight[2] * 255.0f); if (b > 255) b = 255;
+				col[n] = 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+			}
+			n++;
+		} while (n < count);
+
+		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
+	}
+}
+
+/*
+ * Opaque entity pass (Fase 1): alias models only. Skips viewer/translucent/
+ * weapon/beam. Brush + sprite entities and translucent pass land later.
+ */
+void PVR_DrawEntitiesOnList(void)
+{
+	int i;
+
+	if (!r_drawentities->value)
+		return;
+
+	for (i = 0; i < r_newrefdef.num_entities; i++)
+	{
+		entity_t *currententity = &r_newrefdef.entities[i];
+		const model_t *currentmodel;
+
+		if (currententity->flags & RF_VIEWERMODEL)
+			continue;              /* shadow only, never drawn */
+		if (currententity->flags & RF_WEAPONMODEL)
+			continue;              /* view weapon: Fase 2 (depthhack) */
+		if (currententity->flags & RF_BEAM)
+			continue;              /* beams: later */
+
+		currentmodel = currententity->model;
+		if (!currentmodel)
+			continue;
+
+		switch (currentmodel->type)
+		{
+			case mod_alias:
+				if (currententity->flags & RF_TRANSLUCENT)
+					continue;    /* translucent alias: later */
+				PVR_DrawAliasModel(currententity, currentmodel);
+				break;
+			case mod_sprite:
+				/* opaque + translucent sprites handled internally */
+				PVR_DrawSpriteModel(currententity, currentmodel);
+				break;
+			case mod_brush:
+				/* brush entities (doors/platforms): later */
+				break;
+			default:
+				break;
+		}
+	}
+}
+
+/*
+ * First-person weapon pass (RF_WEAPONMODEL), drawn last so the gun renders on
+ * top. Uses the gun-FOV projection + PVR_WEAPON_DEPTH_BIAS (lifts it above the
+ * world depth). The depth bias resets next frame in PVR_BeginFrame.
+ */
+void PVR_DrawViewModel(void)
+{
+	int i;
+
+	if (!r_drawentities->value)
+		return;
+
+	for (i = 0; i < r_newrefdef.num_entities; i++)
+	{
+		entity_t *currententity = &r_newrefdef.entities[i];
+		const model_t *currentmodel;
+
+		if (currententity->flags & RF_VIEWERMODEL)
+			continue;
+		if (currententity->flags & RF_TRANSLUCENT)
+			continue;
+		if (!(currententity->flags & RF_WEAPONMODEL))
+			continue;
+
+		currentmodel = currententity->model;
+		if (!currentmodel || currentmodel->type != mod_alias)
+			continue;
+
+		PVR_DrawAliasModel(currententity, currentmodel);
+	}
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

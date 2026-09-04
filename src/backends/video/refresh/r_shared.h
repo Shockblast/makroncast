@@ -37,6 +37,7 @@
 #define SRC_CLIENT_REFRESH_REF_SHARED_H_
 
 #include "../ref.h"
+#include "../../../common/header/files.h"
 
 #define YQ2_VLA(TYPE, VARNAME, NUMELEMS) TYPE VARNAME[NUMELEMS]
 #define YQ2_VLAFREE(VARNAME)
@@ -83,6 +84,12 @@ typedef struct image_s
 	float scale_u, scale_v;             /* Dreamcast: NPOT Padding Scale Factors */
 	qboolean paletted;
 	fmt_type_t fmt;                     /* compression format tag */
+
+#ifdef PLATFORM_DC
+	/* --- PVR native renderer (RENDERER_PVR) --- */
+	void *pvr_vram;                     /* VRAM texture pointer (pvr_ptr_t); NULL = none */
+	uint32_t pvr_fmt;                   /* PVR_TXRFMT_* texture format (0 = untextured) */
+#endif
 
 	/* --- Software specific --- */
 	byte *pixels[4];                    /* mip levels (NUM_MIPS = 4) */
@@ -214,6 +221,8 @@ extern void scale3x(const byte *src, byte *dst, int width, int height);
 
 /* camera vectors */
 extern vec3_t vup, vpn, vright, r_origin;
+extern vec3_t modelorg;                     /* relative to viewpoint (r_world.c) */
+extern struct msurface_s *r_alpha_surfaces; /* translucent chain (r_world.c) */
 extern cplane_t frustum[4];
 
 extern float Mod_RadiusFromBounds(const vec3_t mins, const vec3_t maxs);
@@ -598,6 +607,27 @@ void R_CalcBlobShadow(const struct entity_s *ent, blobshadow_t *out);
 extern qboolean R_CullBox(vec3_t mins, vec3_t maxs, cplane_t *frustum);
 extern void R_SetFrustum(vec3_t vup, vec3_t vpn, vec3_t vright, vec3_t r_origin,
 	float fov_x, float fov_y, cplane_t *frustum);
+
+/* Shared world traversal (r_world.c) -- mark/draw refactor (Fase 1). */
+void R_MarkLeaves(void);
+void R_RecursiveWorldNode(entity_t *currententity, mnode_t *node);
+void R_AddSkySurface(msurface_t *fa);
+
+/* Shared alias-model helpers (r_alias.c) -- Fase 1. */
+#define NUMVERTEXNORMALS 162
+#define SHADEDOT_QUANT 16
+extern float r_avertexnormals[NUMVERTEXNORMALS][3];
+extern float r_avertexnormal_dots[SHADEDOT_QUANT][256];
+extern float shadelight[3];
+extern float *shadedots;
+extern vec3_t shadevector;
+qboolean Mod_AliasHeaderValid(const dmdl_t *paliashdr);
+void Mod_LogCorruptAlias(const char *name, const dmdl_t *paliashdr);
+void R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
+		 dtrivertx_t *ov, dtrivertx_t *verts, float *lerp,
+		 float move[3], float frontv[3], float backv[3]);
+qboolean R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8],
+			  entity_t *e);
 
 /* Common Warp/Turbulence logic (r_warp.c) */
 #define WARP_CYCLE 256

@@ -1,0 +1,353 @@
+/*
+ * Makroncast - pvr_image.c
+ *
+ * Texture upload to VRAM for the PVR renderer, plus palette RAM.
+ *
+ * - VQ textures (world/most): the .pvr blob after the PVRT header IS the VRAM
+ *   layout (codebook first, then twiddled indices); pvr_txr_load copies it
+ *   verbatim. No GLdc two-step compressed upload.
+ * - RGBA sources: packed to RGB565 (opaque) / ARGB4444 (alpha) non-twiddled.
+ * - Palette RAM: four 256-entry banks (ARGB1555 for full-speed filtering);
+ *   Quake's fixed palette + its variants map onto them.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+image_t *pvr_bound_texture = NULL;
+
+image_t *r_notexture;             /* used for bad textures */
+
+/*
+ * Create the renderer-owned generated textures (r_notexture, r_particletexture).
+ * Mirrors gl_misc.c R_InitParticleTexture's notex generation.
+ */
+void PVR_InitRendererImages(void)
+{
+	static const byte notex[4][4] =
+	{
+		{0, 1, 2, 3}, {1, 2, 3, 0}, {2, 3, 0, 1}, {3, 0, 1, 2}
+	};
+	byte notexData[8][8][4];
+	int x, y;
+
+	for (x = 0; x < 8; x++) {
+		for (y = 0; y < 8; y++) {
+			notexData[y][x][0] = notex[x & 3][y & 3] * 255;
+			notexData[y][x][1] = 0;
+			notexData[y][x][2] = 0;
+			notexData[y][x][3] = 255;
+		}
+	}
+
+	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData, NULL,
+				8, 0, 8, 0, 8 * 8, it_wall, 32);
+}
+
+struct image_s *
+R_RegisterSkin(const char *name)
+{
+	return R_FindImage(name, it_skin);
+}
+
+/*
+ * Any image not touched on this registration sequence gets its VRAM released
+ * (image_t slots themselves are managed by r_image.c R_FreeUnusedImages).
+ */
+void
+R_RendererFreeUnusedImages(void)
+{
+	int i;
+	image_t *image;
+
+	if (r_notexture)
+		r_notexture->registration_sequence = registration_sequence;
+
+	for (i = 0, image = r_images; i < numr_images; i++, image++) {
+		if (image->registration_sequence == registration_sequence)
+			continue;                 /* used this sequence */
+		if (!image->registration_sequence)
+			continue;                 /* free image_t slot */
+		if (image->type == it_pic)
+			continue;                 /* don't free pics */
+		PVR_FreeTexture(image);
+	}
+}
+
+void R_FreeAllImages(void)
+{
+	/* image_t slots are managed by r_image.c; PVR VRAM is freed per-texture. */
+}
+
+void R_ClearMapBuffers(void)
+{
+	/* no software/lightmap-map buffers in the PVR renderer */
+}
+
+/* Screen readback is not available on the PVR (no framebuffer read); the
+ * screenshot path gets an empty image. */
+void R_GetScreenPixels(byte *buffer, int w, int h)
+{
+	(void)buffer; (void)w; (void)h;
+}
+
+/*
+ * Warped (SURF_DRAWTURB) water is not supported in F0: the loaders call this
+ * to subdivide the warped poly chain; a no-op leaves the base poly, which the
+ * PVR walk skips (SURF_DRAWTURB is in SURF_SKIP_MASK).
+ */
+void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
+{
+	(void)loadmodel; (void)fa;
+}
+
+void PVR_PaletteInit(void)
+{
+	pvr_set_pal_format(PVR_PAL_ARGB1555);
+}
+
+void PVR_PaletteSetBank(int bank, const uint32_t *rgba256)
+{
+	const byte *src = (const byte *)rgba256;
+	uint32_t base = (uint32_t)bank * 256;
+	int i;
+
+	for (i = 0; i < 256; i++, src += 4) {
+		uint32_t a = (src[3] >= 128) ? 1u : 0u;
+		uint32_t r = src[0] >> 3;
+		uint32_t g = src[1] >> 3;
+		uint32_t b = src[2] >> 3;
+		pvr_set_pal_entry(base + i, (a << 15) | (r << 10) | (g << 5) | b);
+	}
+}
+
+/*
+ * Upload a VQ blob (codebook + twiddled indices, exactly as it appears in the
+ * .pvr file after the header) straight to VRAM. fmt_16bpp selects the color
+ * format bits of PVR_TXRFMT_* (ARGB1555 / RGB565 / ARGB4444). vq_size is the
+ * exact blob size from the file (codebook entries vary for small-VQ).
+ */
+void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
+			 uint32_t fmt_16bpp, int w, int h)
+{
+	void *vram;
+
+	if (!vq_data || !img || vq_size == 0)
+		return;
+
+	if (img->pvr_vram)
+		PVR_VramFree(img->pvr_vram);
+
+	vram = PVR_VramAlloc((unsigned)vq_size);
+	if (!vram) {
+		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes)\n",
+			   img->name, w, h, vq_size);
+		img->pvr_fmt = 0;
+		return;
+	}
+
+	pvr_txr_load(vq_data, (pvr_ptr_t)vram, vq_size);
+	img->pvr_vram = vram;
+	img->pvr_fmt = PVR_TXRFMT_VQ_ENABLE | PVR_TXRFMT_TWIDDLED | fmt_16bpp;
+}
+
+static void PVR_PackRGB565(const byte *src, uint16_t *dst, size_t pixels)
+{
+	size_t i;
+	for (i = 0; i < pixels; i++, src += 4) {
+		uint16_t r = src[0] >> 3;
+		uint16_t g = src[1] >> 2;
+		uint16_t b = src[2] >> 3;
+		dst[i] = (uint16_t)((r << 11) | (g << 5) | b);
+	}
+}
+
+static void PVR_PackARGB4444(const byte *src, uint16_t *dst, size_t pixels)
+{
+	size_t i;
+	for (i = 0; i < pixels; i++, src += 4) {
+		uint16_t r = src[0] >> 4;
+		uint16_t g = src[1] >> 4;
+		uint16_t b = src[2] >> 4;
+		uint16_t a = src[3] >> 4;
+		dst[i] = (uint16_t)((a << 12) | (r << 8) | (g << 4) | b);
+	}
+}
+
+/*
+ * Upload 32-bit RGBA source packed to 16bpp (non-twiddled). World textures in
+ * F0 should take the VQ path; this covers UI/pics and non-VQ assets.
+ */
+void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alpha)
+{
+	size_t pixels = (size_t)w * (size_t)h;
+	size_t size = pixels * 2;
+	uint16_t *buf;
+	void *vram;
+
+	if (!rgba || !img)
+		return;
+
+	buf = (uint16_t *)Z_Malloc(size);
+	if (!buf)
+		return;
+
+	if (has_alpha)
+		PVR_PackARGB4444((const byte *)rgba, buf, pixels);
+	else
+		PVR_PackRGB565((const byte *)rgba, buf, pixels);
+
+	if (img->pvr_vram)
+		PVR_VramFree(img->pvr_vram);
+
+	vram = PVR_VramAlloc((unsigned)size);
+	if (!vram) {
+		Com_Printf("PVR: out of VRAM for %s (%dx%d)\n", img->name, w, h);
+		Z_Free(buf);
+		img->pvr_fmt = 0;
+		return;
+	}
+
+	pvr_txr_load(buf, (pvr_ptr_t)vram, size);
+	Z_Free(buf);
+
+	img->pvr_vram = vram;
+	img->pvr_fmt = (has_alpha ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_RGB565)
+		       | PVR_TXRFMT_NONTWIDDLED;
+}
+
+void PVR_FreeTexture(image_t *img)
+{
+	if (img->pvr_vram) {
+		PVR_VramFree(img->pvr_vram);
+		img->pvr_vram = NULL;
+	}
+	img->pvr_fmt = 0;
+	if (pvr_bound_texture == img)
+		pvr_bound_texture = NULL;
+}
+
+/*
+ * Upload 8bpp palette indices straight to VRAM as a paletted texture -- HALF
+ * the VRAM of a 16bpp upload. pvr_txr_load_ex twiddles during the upload
+ * (paletted textures are always twiddled on the PVR). palbank selects one of
+ * the 4 PVR palette banks (STD/FBRIGHT/CONCHARS/NOBRIGHT); index 255's entry
+ * carries the transparency (alpha 0) set by PVR_PaletteSetBank.
+ */
+void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
+			      int palbank)
+{
+	size_t size = (size_t)w * (size_t)h;
+	void *vram;
+
+	if (!indices || !img)
+		return;
+
+	if (img->pvr_vram)
+		PVR_VramFree(img->pvr_vram);
+
+	vram = PVR_VramAlloc((unsigned)size);
+	if (!vram) {
+		Com_Printf("PVR: out of VRAM for %s (%dx%d, paletted)\n",
+			   img->name, w, h);
+		img->pvr_fmt = 0;
+		return;
+	}
+
+	pvr_txr_load_ex(indices, (pvr_ptr_t)vram, w, h, PVR_TXRLOAD_8BPP);
+	img->pvr_vram = vram;
+	img->pvr_fmt = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(palbank);
+}
+
+void PVR_BindTexture(image_t *img)
+{
+	pvr_bound_texture = img;
+}
+
+/*--------------------------------------------------------------------------
+ * R_LoadPicBridge / R_LoadPic -- the renderer-side texture loader that
+ * r_image.c's R_FindImage dispatches to (the GL build provides these in
+ * gl_image.c). Reused by loader.c for every non-VQ texture (UI pics, sprites,
+ * WAL fallback). VQ world textures take the LoadPVR path (textures/pvr.c).
+ *------------------------------------------------------------------------*/
+image_t *R_LoadPicBridge(const char *name, imagetype_t type)
+{
+	image_t *image;
+	char namewe[MAX_QPATH];
+	const char *ext;
+
+	ext = COM_FileExtension(name);
+	Q_strlcpy(namewe, name, sizeof(namewe));
+	if (ext[0])
+		namewe[ext - name - 1] = 0;
+
+	image = R_LoadImage(name, namewe, ext, type, r_retexturing->value,
+			    (loadimage_t)R_LoadPic);
+	if (!image)
+		return NULL;
+
+	image->registration_sequence = registration_sequence;
+	return image;
+}
+
+image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
+		   int realwidth, int height, int realheight, size_t data_size,
+		   imagetype_t type, int bits)
+{
+	image_t *image;
+	int i;
+
+	(void)realwidth; (void)realheight; (void)data_size;
+
+	/* find the image slot we were working on in R_LoadPic */
+	for (i = 0, image = r_images; i < numr_images; i++, image++) {
+		if (!image->name[0])
+			continue;
+		if (!strcmp(image->name, name))
+			break;
+	}
+
+	if (i == numr_images) {
+		for (i = 0, image = r_images; i < numr_images; i++, image++) {
+			if (!image->name[0])
+				break;
+		}
+		if (i == numr_images) {
+			if (numr_images == MAX_RIMAGES)
+				Com_Error(ERR_DROP, "R_LoadPic: MAX_RIMAGES exceeded");
+			numr_images++;
+		}
+		image = &r_images[i];
+		Mem_Zero(image, sizeof(*image));
+	}
+
+	Q_strlcpy(image->name, name, sizeof(image->name));
+	image->type = type;
+	image->width = width;
+	image->height = height;
+	image->upload_width = width;
+	image->upload_height = height;
+	image->asset_width = width;
+	image->asset_height = height;
+	image->scale_u = 1.0f;
+	image->scale_v = 1.0f;
+	image->sl = image->tl = 0.0f;
+	image->sh = image->th = 1.0f;
+
+	if (bits == 8 && pic) {
+		/* 8bpp index data: upload as paletted (HALF the VRAM) using the
+		 * standard palette bank (bank 0 = pal_current_rgba). VQ world
+		 * textures already take the LoadPVR path; this covers UI/pics and
+		 * WAL fallback. */
+		PVR_UploadTextureIndexed(image, pic, width, height, 0);
+	} else if (pic) {
+		PVR_UploadTexture(image, pic, width, height, type == it_pic);
+	}
+
+	return image;
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

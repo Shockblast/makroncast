@@ -1574,7 +1574,17 @@ static void Arch_InitConfig(void)
 	gl_config.npottextures = GL_CheckExtension("GL_ARB_texture_non_power_of_two") ||
 	                         GL_CheckExtension("GL_IMG_texture_npot");
 
+#ifdef DC_GLDC
+	/* GLdc does not implement multitexture rendering (the second-texture
+	 * submission in GL/submitVertices is disabled), so the lightmap would
+	 * never modulate the world. Use the classic single-texture + lightmap
+	 * blend pass (R_BlendLightmaps) instead, which renders lightmaps
+	 * correctly on the PVR. */
+	gl_config.multitexture = false;
+#else
 	gl_config.multitexture = gl_multitexture->value ? true : false;
+#endif
+	gl_config.env_combine = GL_CheckExtension("GL_ARB_texture_env_combine");
 
 	/* Tile-Based Rendering optimizations (embedded / mobile GPUs like the PVR).
 	 * 1.- Lightmap copies: keep multiple copies of the same lightmap in VRAM,

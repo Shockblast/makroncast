@@ -46,6 +46,8 @@
 
 #if defined(DC_GLDC) || defined(PLATFORM_PC)
 GLuint qGL_TextureID(int q2_id);
+int qGL_NewTextureID(void);
+void qGL_ReleaseTextureID(int q2_id);
 void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
 void qGL_ClearTextureMap(void);
 #ifdef DC_GLDC
@@ -105,12 +107,13 @@ void R_RegisterGL(void);
 #define GL_LIGHTMAP_INTERNAL_16 GL_RGB5_A1
 #define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
 	((((a) > 0 ? 1 : 0) << 15) | \
-	 (pal_quant5[pal_gammatable[b]] << 10) | \
+	 (pal_quant5[pal_gammatable[r]] << 10) | \
 	 (pal_quant5[pal_gammatable[g]] << 5)  | \
-	 (pal_quant5[pal_gammatable[r]]))
+	 (pal_quant5[pal_gammatable[b]]))
 #endif
 
 #define GL_LIGHTMAP_FORMAT GL_RGBA
+#define GL_LIGHTMAP_FORMAT_16 GL_BGRA
 #define GL_LIGHTMAP_DATA_TYPE_16 GL_UNSIGNED_SHORT_1_5_5_5_REV
 
 extern int gl_lightmap_bytes;
@@ -274,7 +277,6 @@ void R_RenderDlights(void);
 void R_DrawAlphaSurfaces(void);
 void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa);
 void R_RotateForEntity(entity_t *e);
-void R_MarkLeaves(void);
 void R_SetPerspective(GLdouble fovy);
 
 extern int r_dlightframecount;
@@ -346,6 +348,7 @@ typedef struct
 	qboolean pointparameters;
 	qboolean multitexture;
 	qboolean tilerendering;	// TBR optimizations: lightmap copies + clear per frame
+	qboolean env_combine;	// GL_ARB_texture_env_combine (for overbright) — absent on GLdc
 
 	// ----
 

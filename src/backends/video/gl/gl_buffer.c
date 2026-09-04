@@ -252,7 +252,11 @@ R_ApplyGLBuffer(void)
 
 			R_TexEnv(gl_lightmap->value ? GL_REPLACE : GL_MODULATE);
 
-			if (gl_overbrightbits->value)
+			/* Overbright uses GL_COMBINE + GL_RGB_SCALE, which GLdc does not
+			 * implement (it throws GL_INVALID_ENUM and breaks the texture env,
+			 * rendering world surfaces white). Only use it when the driver
+			 * advertises GL_ARB_texture_env_combine. */
+			if (gl_overbrightbits->value && gl_config.env_combine)
 			{
 				R_TexEnv(GL_COMBINE);
 				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl_overbrightbits->value);

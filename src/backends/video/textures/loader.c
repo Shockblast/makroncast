@@ -400,6 +400,18 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 	{
 		if (!strcmp(ext, "pcx"))
 		{
+			#ifdef PLATFORM_DC
+			if (r_retexturing)
+			{
+				/* Disco cocinado: solo existe el .pvr. No caer al .pcx. */
+				char pvr_name[MAX_QPATH];
+				Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
+				Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
+				image = LoadPVR(pvr_name, namewe, type);
+				return image;
+			}
+			#endif
+
 			byte *pic = NULL;
 			byte *palette_rgb = NULL;
 			unsigned *palette_rgba = NULL;
@@ -438,18 +450,22 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		else if (!strcmp(ext, "wal"))
 		{
 		#ifdef PLATFORM_DC
+			static int dbg = 0;
+			if (dbg < 3)
+			{
+				Com_Printf("R_LoadImage[DBG]: wal '%s' r_retexturing=%d\n",
+						name, (int)r_retexturing);
+				dbg++;
+			}
+
 			if (r_retexturing)
 			{
+				/* Disco cocinado: solo existe el .pvr. No caer al .wal. */
 				char pvr_name[MAX_QPATH];
 				Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
 				Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
 				image = LoadPVR(pvr_name, namewe, type);
-				if (!image)
-				{
-					Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
-					Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
-					image = LoadDT(pvr_name, namewe, type);
-				}
+				return image;
 			}
 		#endif
 			if (!image)

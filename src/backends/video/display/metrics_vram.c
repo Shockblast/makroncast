@@ -83,12 +83,16 @@ size_t VRAM_ComputeImageBytes(const image_t *img) {
 	if (img->fmt == FMT_DDS && !img->transparent) {
 		/* DXT1: 4bpp = 0.5 bytes per pixel */
 		base = (size_t)img->upload_width * img->upload_height / 2;
+	} else if (img->fmt == FMT_VQ) {
+		/* VQ blob already contains the codebook + full baked mip chain, so it
+		 * is ~0.5 bytes per pixel and needs no extra mip factor below. */
+		base = (size_t)img->upload_width * img->upload_height / 2;
 	} else {
 		int bpp = VRAM_GetBpp(img);
 		base = (size_t)img->upload_width * img->upload_height * bpp;
 	}
 
-	if (img->type != it_pic && img->type != it_sky) {
+	if (img->fmt != FMT_VQ && img->type != it_pic && img->type != it_sky) {
 		base += base / 3;  /* full mipmap chain ≈ +33% */
 	}
 	return base;
@@ -193,10 +197,33 @@ void VRAM_Recompute(void) {
 	vram_bytes_used     = 0;
 	lightmap_vram_bytes = 0;
 
+	/* Count each unique VRAM allocation once: the UI atlas sub-images share
+	 * pvr_vram (one texture), so a naive per-image sum multiplies the atlas
+	 * ~117x. Dedupe by the storage identity (PVR pointer / GL texnum). */
+	const void *seen[512];
+	int nseen = 0;
+
 	for (int i = 0; i < numr_images; i++) {
-		if (r_images[i].registration_sequence > 0) {
-			vram_bytes_used += VRAM_ComputeImageBytes(&r_images[i]);
+		const image_t *img = &r_images[i];
+		if (img->registration_sequence <= 0)
+			continue;
+#ifdef PLATFORM_DC
+		const void *key = img->pvr_vram;
+#else
+		const void *key = img->texnum
+			? (const void *)(uintptr_t)img->texnum : NULL;
+#endif
+		if (key) {
+			int k, dup = 0;
+			for (k = 0; k < nseen; k++) {
+				if (seen[k] == key) { dup = 1; break; }
+			}
+			if (dup)
+				continue;
+			if (nseen < (int)(sizeof(seen) / sizeof(seen[0])))
+				seen[nseen++] = key;
 		}
+		vram_bytes_used += VRAM_ComputeImageBytes(img);
 	}
 	PushAllGauges();
 

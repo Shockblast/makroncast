@@ -1,0 +1,115 @@
+/*
+ * Makroncast - pvr_context.c
+ *
+ * Poly-context cache: the PVR wants a compiled poly header (pvr_poly_compile)
+ * whenever render state changes -- list, blend mode, texture, filter, tex-env.
+ * Recompiling/re-submitting a header per surface would stall the DR stream, so
+ * the render modules set GL-style state and this module compiles + submits a
+ * header lazily right before the next vertex batch via PVR_FlushState.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+static int st_blendsrc = 0;      /* GL_ONE == 1, GL_ZERO == 0 (from GL headers) */
+static int st_blenddst = 0;
+static int st_texenv = 0;        /* GL_MODULASE == 0x2100 */
+static image_t *st_lasttex;
+static int st_lastlist = -1;
+static qboolean st_dirty = true;
+
+static pvr_poly_hdr_t st_hdr;
+
+/* GL blend factor -> PVR blend mode (numeric GL constants used to stay free of
+ * GLdc headers; values are the standard OpenGL ones). */
+static pvr_blend_mode_t PVR_MapBlend(int glfactor)
+{
+	switch (glfactor) {
+	case 0x0000: return PVR_BLEND_ZERO;                  /* GL_ZERO */
+	case 0x0001: return PVR_BLEND_ONE;                   /* GL_ONE */
+	case 0x0306: return PVR_BLEND_DESTCOLOR;             /* GL_DST_COLOR */
+	case 0x0307: return PVR_BLEND_INVDESTCOLOR;          /* GL_ONE_MINUS_DST_COLOR */
+	case 0x0302: return PVR_BLEND_SRCALPHA;              /* GL_SRC_ALPHA */
+	case 0x0303: return PVR_BLEND_INVSRCALPHA;           /* GL_ONE_MINUS_SRC_ALPHA */
+	case 0x0304: return PVR_BLEND_DESTALPHA;             /* GL_DST_ALPHA */
+	case 0x0305: return PVR_BLEND_INVDESTALPHA;          /* GL_ONE_MINUS_DST_ALPHA */
+	default:     return PVR_BLEND_ONE;
+	}
+}
+
+void PVR_SetBlend(int src, int dst)
+{
+	if (src != st_blendsrc || dst != st_blenddst) {
+		st_blendsrc = src;
+		st_blenddst = dst;
+		st_dirty = true;
+	}
+}
+
+void PVR_SetTexEnv(int env)
+{
+	if (env != st_texenv) {
+		st_texenv = env;
+		st_dirty = true;
+	}
+}
+
+void PVR_FlushState(void)
+{
+	pvr_poly_cxt_t cxt;
+	image_t *tex = pvr_bound_texture;
+	int list = pvr_frame_list;
+
+	if (list < 0)
+		return;                    /* no list open; nothing to submit into */
+
+	if (!st_dirty && tex == st_lasttex && list == st_lastlist)
+		return;
+
+	if (tex && tex->pvr_vram) {
+		pvr_filter_mode_t filt = PVR_FILTER_BILINEAR;
+		pvr_poly_cxt_txr(&cxt, list, (int)tex->pvr_fmt,
+				 (int)tex->upload_width, (int)tex->upload_height,
+				 (pvr_ptr_t)tex->pvr_vram, filt);
+		if (st_texenv == 0x1E01)          /* GL_REPLACE */
+			cxt.txr.env = PVR_TXRENV_REPLACE;
+		else if (st_texenv == PVR_TEXENV_MODULATEALPHA)
+			cxt.txr.env = PVR_TXRENV_MODULATEALPHA;
+		else                              /* GL_MODULATE */
+			cxt.txr.env = PVR_TXRENV_MODULATE;
+		/* in the opaque list texel/palette alpha is irrelevant; disable it
+		 * so index 255 shows its color. */
+		cxt.txr.alpha = (list == PVR_LIST_OP_POLY);
+	} else {
+		pvr_poly_cxt_col(&cxt, list);
+	}
+
+	/* Blending: the OP list never blends (hardware ignores it); PT/TR use ours. */
+	if (list != PVR_LIST_OP_POLY) {
+		cxt.blend.src = PVR_MapBlend(st_blendsrc);
+		cxt.blend.dst = PVR_MapBlend(st_blenddst);
+	}
+
+	/* Depth is 1/w (nearer == larger), so compare GEQUAL. Write depth in the
+	 * opaque list; translucent overlays test but don't write. NOTE: depth.write
+	 * is INVERTED in KOS -- PVR_DEPTHWRITE_ENABLE == 0. */
+	cxt.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+	cxt.depth.write = (list == PVR_LIST_TR_POLY) ? PVR_DEPTHWRITE_DISABLE
+						     : PVR_DEPTHWRITE_ENABLE;
+
+	/* culling disabled: Quake and PVR winding orders aren't normalized. */
+	cxt.gen.culling = PVR_CULLING_NONE;
+	cxt.gen.fog_type = PVR_FOG_DISABLE;
+
+	pvr_poly_compile(&st_hdr, &cxt);
+	pvr_prim(&st_hdr, sizeof(st_hdr));
+
+	st_lasttex = tex;
+	st_lastlist = list;
+	st_dirty = false;
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

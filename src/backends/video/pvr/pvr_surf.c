@@ -1,0 +1,285 @@
+/*
+ * Makroncast - pvr_surf.c
+ *
+ * World/brush surface submission for the native PVR renderer.
+ *
+ * F0 (POC): a self-contained world walk (R_RecursiveWorldNode_PVR) that mirrors
+ * the gl/ renderer's R_RecursiveWorldNode (gl_surf.c) but submits each visible
+ * surface immediately through the PVR store queues instead of chaining into the
+ * GL buffer. The glpoly_t are built by the shared loaders (gl_mcbsp/gl_model/
+ * LM_BuildPolygonFromSurface). The mark/draw refactor (shared mark phase, both
+ * renderers consume the same chains) lands in F1.
+ *
+ * Lighting is per-vertex (PVR_LightVertex): the BSP lightmap (surf->samples) is
+ * sampled at each vertex, lightstyles accumulate via r_newrefdef.lightstyles,
+ * and the result becomes the vertex color under a single MODULATE pass.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+#include <math.h>
+
+/* PVS/PVS-bumping globals (defined in pvr_main.c on this build). */
+extern int r_visframecount;
+extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
+
+#define SURF_SKIP_MASK (SURF_DRAWSKY | SURF_DRAWTURB)
+
+/*--------------------------------------------------------------------------
+ * PVR_LightVertex -- per-vertex Gouraud light from the static lightmap.
+ * Mirrors the BSP lightmap sampling: nearest luxel, lightstyle animation via
+ * r_newrefdef.lightstyles[].white (8.8 scale, >>7). Returns ARGB for MODULATE.
+ *------------------------------------------------------------------------*/
+static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
+{
+	mtexinfo_t *tex;
+	int smax, tmax, size, ls, lt, maps;
+	float s, t;
+	unsigned racc, gacc, bacc;
+
+	if (!surf || !surf->samples || !r_worldmodel->lightdata)
+		return 0xffffffffu;          /* unlit -> fullbright */
+
+	if (r_fullbright->value)
+		return 0xffffffffu;          /* debug isolation: no lighting */
+
+	tex  = surf->texinfo;
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+	size = smax * tmax;
+
+	s = DotProduct(v, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
+	t = DotProduct(v, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
+	ls = (int)(s * (1.0f / 16.0f)); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
+	lt = (int)(t * (1.0f / 16.0f)); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
+
+	racc = gacc = bacc = 0;
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++) {
+		int scale = (int)(r_newrefdef.lightstyles[surf->styles[maps]].white * 256.0f);
+		unsigned lum = (unsigned)surf->samples[maps * size + lt * smax + ls]
+			     * (unsigned)scale;
+		racc += lum; gacc += lum; bacc += lum;
+	}
+
+	{
+		int r = (int)(racc >> 7); if (r > 255) r = 255;
+		int g = (int)(gacc >> 7); if (g > 255) g = 255;
+		int b = (int)(bacc >> 7); if (b > 255) b = 255;
+		return 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+	}
+}
+
+/*--------------------------------------------------------------------------
+ * PVR_EmitPoly -- transform + near-plane clip + emit a convex-fan polygon.
+ *
+ * Transforms each vertex to clip space against the XMTRX MVP, flags which are
+ * in front of the near plane (w >= z), then: drop if none visible; fast-path
+ * the all-visible case as a triangle strip over the fan (n verts, not
+ * 3*(n-2)); otherwise clip each fan triangle in clip space.
+ * uu/vv = per-vertex texcoords, col = per-vertex ARGB colors (arrays >= numverts).
+ *------------------------------------------------------------------------*/
+void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t *col)
+{
+	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
+	int n = p->numverts;
+	float *base = p->verts[0];
+	unsigned vismask = 0, allvis;
+	int i;
+
+	if (n < 3)
+		return;
+	if (n > PVR_MAX_POLY_VERTS)
+		n = PVR_MAX_POLY_VERTS;
+
+	for (i = 0; i < n; i++) {
+		float *v = base + i * VERTEXSIZE;
+		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
+		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
+			vismask |= (1u << i);
+	}
+
+	if (vismask == 0)
+		return;                        /* whole poly behind the near plane */
+
+	allvis = (1u << n) - 1;
+	if (vismask == allvis) {
+		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
+		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */
+		int lo = 2, hi = n - 1, emitted = 0;
+
+#define EMITV(idx) do {                                                   \
+			pvr_vertex_t *vp = pvr_dr_target(NULL);                  \
+			float invw = 1.0f / clip[idx].w;                        \
+			vp->flags = (++emitted == n) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; \
+			vp->x = clip[idx].x * invw;                             \
+			vp->y = clip[idx].y * invw;                             \
+			vp->z = invw + pvr_depth_bias;                          \
+			vp->u = uu[idx]; vp->v = vv[idx];                       \
+			vp->argb = col[idx]; vp->oargb = 0;                     \
+			pvr_dr_commit(vp);                                      \
+		} while (0)
+
+		EMITV(0);
+		EMITV(1);
+		while (lo <= hi) {
+			EMITV(hi); hi--;
+			if (lo <= hi) { EMITV(lo); lo++; }
+		}
+#undef EMITV
+	} else {
+		/* slow path: clip each fan triangle against the near plane */
+		for (i = 1; i < n - 1; i++)
+			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
+						   uu[0], vv[0], uu[i], vv[i],
+						   uu[i + 1], vv[i + 1],
+						   col[0], col[i], col[i + 1]);
+	}
+}
+
+/* Fill a surface poly's per-vertex texcoords + lit colors, then emit. */
+static void PVR_SubmitLitPoly(glpoly_t *p, msurface_t *surf)
+{
+	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+	uint32_t col[PVR_MAX_POLY_VERTS];
+	float *base = p->verts[0];
+	int n = p->numverts, i;
+
+	if (n > PVR_MAX_POLY_VERTS)
+		n = PVR_MAX_POLY_VERTS;
+	for (i = 0; i < n; i++) {
+		float *v = base + i * VERTEXSIZE;
+		uu[i] = v[3];
+		vv[i] = v[4];
+		col[i] = PVR_LightVertex(surf, v);
+	}
+	PVR_EmitPoly(p, uu, vv, col);
+}
+
+/* Like PVR_SubmitLitPoly but with a surface alpha (translucent TR pass). */
+static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
+{
+	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+	uint32_t col[PVR_MAX_POLY_VERTS];
+	float *base = p->verts[0];
+	int n = p->numverts, i;
+	uint32_t a = (uint32_t)(alpha * 255.0f) & 0xff;
+
+	if (n > PVR_MAX_POLY_VERTS)
+		n = PVR_MAX_POLY_VERTS;
+	for (i = 0; i < n; i++) {
+		float *v = base + i * VERTEXSIZE;
+		uu[i] = v[3];
+		vv[i] = v[4];
+		col[i] = (PVR_LightVertex(surf, v) & 0x00ffffffu) | (a << 24);
+	}
+	PVR_EmitPoly(p, uu, vv, col);
+}
+
+/*
+ * Translucent world pass (water/windows/etc): the shared walk routes
+ * SURF_TRANS33/66 surfaces into r_alpha_surfaces. Emit them into the TR list
+ * with SRCALPHA blending; vertex alpha (0.66/0.33) drives the transparency.
+ * Warped water keeps its static base poly for now (no warp animation yet).
+ */
+void PVR_DrawAlphaSurfaces(void)
+{
+	msurface_t *s, *next;
+
+	if (!r_alpha_surfaces)
+		return;
+
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(0x0302, 0x0303);      /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+
+	for (s = r_alpha_surfaces; s; s = next) {
+		image_t *img;
+		float alpha;
+
+		next = s->texturechain;
+
+		if (s->texinfo->flags & SURF_TRANS33)
+			alpha = 0.66f;
+		else if (s->texinfo->flags & SURF_TRANS66)
+			alpha = 0.33f;
+		else
+			alpha = 1.0f;
+
+		img = s->texinfo->image;
+		if (!img || !img->pvr_vram)
+			continue;
+
+		PVR_BindTexture(img);
+		PVR_FlushState();
+
+		if (s->polys)
+			PVR_SubmitLitPolyA(s->polys, s, alpha);
+	}
+
+	r_alpha_surfaces = NULL;
+}
+
+
+/*
+ * Draw the opaque world chains built by the shared R_RecursiveWorldNode
+ * (r_world.c). The shared walk routes sky -> R_AddSkySurface and translucent ->
+ * r_alpha_surfaces; only the opaque surfaces land in image->texturechain, which
+ * is exactly what we emit here (per-vertex lit). F1: translucent water/sky/PT
+ * lists consume the other chains.
+ */
+static void R_DrawPVRChains(void)
+{
+	int i;
+	msurface_t *s;
+	image_t *img;
+
+	PVR_ListBegin(PVR_LIST_OP_POLY);
+	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: texture * light */
+
+	for (i = 0, img = r_images; i < numr_images; i++, img++) {
+		if (!img->registration_sequence || !img->texturechain)
+			continue;
+		if (!img->pvr_vram)
+			continue;                  /* not uploaded (OOM fallback) */
+
+		PVR_BindTexture(img);
+		PVR_FlushState();              /* compile header if state changed */
+
+		for (s = img->texturechain; s; s = s->texturechain) {
+			if (s->flags & SURF_SKIP_MASK)
+				continue;              /* water/warp: F1 */
+			if (s->texinfo->flags & SURF_DRAWTURB)
+				continue;
+			if (s->polys)
+				PVR_SubmitLitPoly(s->polys, s);
+		}
+
+		img->texturechain = NULL;      /* chains are rebuilt every frame */
+	}
+}
+
+void R_DrawWorld_PVR(void)
+{
+	entity_t ent;
+
+	if (!r_worldmodel)
+		return;
+
+	VectorCopy(r_origin, modelorg);   /* plane-side tests need the viewpoint */
+
+	/* auto cycle the world frame for texture animation (same as gl R_DrawWorld) */
+	Mem_Zero(&ent, sizeof(ent));
+	ent.frame = (int)(r_newrefdef.time * 2);
+
+	/* shared mark/draw walk builds the per-image chains (r_world.c) */
+	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
+
+	R_DrawPVRChains();
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

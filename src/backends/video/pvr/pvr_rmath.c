@@ -1,0 +1,148 @@
+/*
+ * Makroncast - pvr_rmath.c
+ *
+ * Matrices and vertex transform for the PVR renderer.
+ *
+ * The world->screen transform is built straight into the SH-4 hardware matrix
+ * bank (XMTRX) with sh4zam, mirroring the gl/ renderer's R_SetupGL + R_SetPerspective:
+ * screen * perspective * (Z-up rotations, view angles, camera translation). With
+ * the MVP resident in XMTRX the per-vertex transform in PVR_TransformVertex is a
+ * single FTRV -- no main-memory matrix math.
+ *
+ * The perspective is derived from r_newrefdef.fov_y and the vrect aspect (same
+ * data as R_SetPerspective), so the render frustum matches the cull frustum
+ * (R_SetFrustum from r_newrefdef.fov_x/fov_y) -- avoids edge pop.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+#define PVR_DEG2RAD(d) ((d) * (float)M_PI / 180.0f)
+
+#define PVR_NEARCLIP 4.0f
+
+static shz_mat4x4_t pvr_world_mvp;   /* saved world MVP for entity matrices */
+
+void PVR_StoreWorldMatrix(void)
+{
+	shz_xmtrx_store_4x4(&pvr_world_mvp);
+}
+
+void PVR_RestoreWorldMatrix(void)
+{
+	shz_xmtrx_load_4x4(&pvr_world_mvp);
+}
+
+/*
+ * Entity MVP = world MVP * (translate origin, rotate yaw/-pitch/-roll,
+ * scale). Mirrors R_RotateForEntity + the alias scale. Callers that need the
+ * GL alias pitch pre-negation apply it to e->angles before calling.
+ */
+void PVR_SetupEntityMatrices(entity_t *e)
+{
+	float sf = e->scale;
+
+	shz_xmtrx_load_4x4(&pvr_world_mvp);
+	shz_xmtrx_translate(e->origin[0], e->origin[1], e->origin[2]);
+	shz_xmtrx_rotate_z(PVR_DEG2RAD( e->angles[1]));
+	shz_xmtrx_rotate_y(PVR_DEG2RAD(-e->angles[0]));
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-e->angles[2]));
+	if (sf != 0.0f && sf != 1.0f)
+		shz_xmtrx_scale(sf, sf, sf);
+}
+
+/*
+ * First-person weapon base: same view as the world but with the gun FOV
+ * (r_gunfov, wider by default). Mirrors the GL weapon projection hack
+ * (R_SetPerspective(r_gunfov) in gl_buffer.c/gl_mesh.c). Stored as the base
+ * matrix so PVR_SetupEntityMatrices can post-multiply the weapon transform.
+ */
+void PVR_SetupGunMatrices(void)
+{
+	float fov = (r_gunfov->value < 0) ? r_newrefdef.fov_y : r_gunfov->value;
+	float vw = (float)r_newrefdef.width;
+	float vh = (float)r_newrefdef.height;
+
+	shz_xmtrx_init_identity();
+	shz_xmtrx_apply_screen(vw, vh);
+	shz_xmtrx_apply_perspective(fov * (float)M_PI / 180.0f, vw / vh, PVR_NEARCLIP);
+
+	/* put Z going up */
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-90.0f));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD( 90.0f));
+
+	/* view angles (same as the world pass) */
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));
+	shz_xmtrx_rotate_y(PVR_DEG2RAD(-r_newrefdef.viewangles[0]));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD(-r_newrefdef.viewangles[1]));
+
+	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
+			    -r_newrefdef.vieworg[2]);
+
+	/* lefthand mirrors the gun on the X axis (GL does glScalef(-1,1,1)) */
+	if (r_lefthand->value == 1.0f)
+		shz_xmtrx_scale(-1.0f, 1.0f, 1.0f);
+
+	PVR_StoreWorldMatrix();   /* becomes the base for the weapon entity */
+}
+
+/*
+ * Build the world MVP into the XMTRX bank. Mirrors R_SetupGL/R_SetPerspective:
+ *   - apply_screen(vw, vh): NDC -> screen px (viewport scale/bias, Y flip).
+ *   - apply_perspective(fov_y, aspect, near): clip.w = -z_eye, clip.z = near,
+ *     so the near-plane test is w >= z (see pvr_clip.c) and depth is 1/w.
+ *   - put Z going up (glRotatef(-90,1,0,0); glRotatef(90,0,0,1)).
+ *   - view angles (roll/pitch/yaw), then -vieworg translation.
+ * sh4zam post-multiplies (M = M * X) like glRotatef/glTranslatef.
+ * Because apply_screen is folded in, emitted clip.x*invw is already screen px.
+ */
+void PVR_SetupGLMatrices(int scale)
+{
+	float vw = (float)r_newrefdef.width;
+	float vh = (float)r_newrefdef.height;
+	float fovy_rad = r_newrefdef.fov_y * (float)M_PI / 180.0f;
+	float aspect = vw / vh;
+
+	(void)scale;   /* r_scale downsampling not applied on the PVR path */
+
+	shz_xmtrx_init_identity();
+	shz_xmtrx_apply_screen(vw, vh);
+	shz_xmtrx_apply_perspective(fovy_rad, aspect, PVR_NEARCLIP);
+
+	/* put Z going up */
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-90.0f));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD( 90.0f));
+
+	/* view angles: roll (X), pitch (Y), yaw (Z) -- negated, like R_SetupGL */
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));
+	shz_xmtrx_rotate_y(PVR_DEG2RAD(-r_newrefdef.viewangles[0]));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD(-r_newrefdef.viewangles[1]));
+
+	/* move the world so the camera sits at the origin */
+	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
+			    -r_newrefdef.vieworg[2]);
+
+	PVR_StoreWorldMatrix();
+}
+
+/*
+ * Transform a world-space position to a screen-space pvr_vertex_t (fills x, y =
+ * screen px, z = 1/w for depth; caller sets flags, u, v, argb). The screen
+ * mapping is already baked into XMTRX via apply_screen, so this is a single
+ * FTRV + perspective divide.
+ */
+void PVR_TransformVertex(pvr_vertex_t *out, const float pos[3])
+{
+	shz_vec4_t in = shz_vec4_init(pos[0], pos[1], pos[2], 1.0f);
+	shz_vec4_t clip = shz_xmtrx_transform_vec4(in);   /* FTRV */
+	float invw = 1.0f / clip.w;
+
+	out->x = clip.x * invw;
+	out->y = clip.y * invw;
+	out->z = invw;                                    /* PVR depth = 1/w */
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

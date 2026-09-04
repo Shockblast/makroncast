@@ -92,6 +92,53 @@ def _build_minimal_tree(force: bool = False) -> Path:
     return stage
 
 
+def _update_minimal_tree(force: bool = False) -> Path:
+    """Refresh just the binaries inside the persistent minimal tree.
+
+    After recompiling, `cdi --minimal --force` would rebuild the whole tree
+    just to refresh one .bin file. This re-copies only the whitelisted
+    binaries from the mirror into the existing tree (building it from scratch
+    first if missing) so the quick-test disc can be repackaged cheaply.
+    """
+    manifest = get_resolver().minimum_manifest()
+    if not manifest.exists():
+        print(f"Error: minimal manifest not found: {manifest}")
+        sys.exit(1)
+
+    stage = config.cfg.QUAKE2_DIR.parent / "minimal"
+    if not stage.exists() or force:
+        print("[MINIMAL] Tree missing or --force: building fresh instead of updating.")
+        return _build_minimal_tree(force)
+
+    patterns = parse_manifest(str(manifest))
+    src_dir = config.cfg.QUAKE2_DIR
+
+    updated = 0
+    for name in sorted(os.listdir(str(src_dir))):
+        if not name.endswith(".bin"):
+            continue
+        src = os.path.join(str(src_dir), name)
+        if not os.path.isfile(src):
+            continue
+        included = False
+        excluded = False
+        for pat, is_exclude in patterns:
+            if matches(pat, name):
+                if is_exclude:
+                    excluded = True
+                    break
+                included = True
+        if not included or excluded:
+            continue
+        shutil.copy2(src, os.path.join(str(stage), name))
+        print(f"[MINIMAL] Updated binary: {name}")
+        updated += 1
+
+    if updated == 0:
+        print("[MINIMAL] No whitelisted binaries found in mirror to update.")
+    return stage
+
+
 def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     cdi_path = config.cfg.CDI_DC
@@ -103,9 +150,12 @@ def cmd_cdi(flags: dict = {}):
 
     os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
 
-    minimal = flags.get("minimal", False)
+    minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     if minimal:
-        out_dir = _build_minimal_tree(flags.get("force", False))
+        if flags.get("update_bin", False):
+            out_dir = _update_minimal_tree(flags.get("force", False))
+        else:
+            out_dir = _build_minimal_tree(flags.get("force", False))
         cdi_path = config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
 
     cdi_name = str(cdi_path)

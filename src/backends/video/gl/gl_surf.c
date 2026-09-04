@@ -37,8 +37,6 @@ typedef struct
 
 int c_visible_lightmaps;
 int c_visible_textures;
-static vec3_t modelorg; /* relative to viewpoint */
-msurface_t *r_alpha_surfaces;
 
 gllightmapstate_t gl_lms;
 extern int cur_lm_copy;
@@ -449,8 +447,9 @@ R_RenderBrushPoly(msurface_t *fa)
 
 			{
 				const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+				const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
 				glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
-						smax, tmax, GL_LIGHTMAP_FORMAT, lm_dtype, temp);
+						smax, tmax, lm_dfmt, lm_dtype, temp);
 			}
 
 			fa->lightmapchain = gl_lms.lightmap_surfaces[fa->lightmaptexturenum];
@@ -792,9 +791,10 @@ dynamic_surf:
 
 		{
 			const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+			const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
 			glTexSubImage2D(GL_TEXTURE_2D, 0, best.left, best.top,
 				best.right - best.left, best.bottom - best.top,
-				GL_LIGHTMAP_FORMAT, lm_dtype, base);
+				lm_dfmt, lm_dtype, base);
 		}
 	}
 
@@ -1142,136 +1142,6 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	}
 }
 
-static void
-R_RecursiveWorldNode(entity_t *currententity, mnode_t *node)
-{
-	int c, side, sidebit;
-	cplane_t *plane;
-	msurface_t *surf, **mark;
-	mleaf_t *pleaf;
-	float dot;
-	image_t *image;
-
-	if (node->contents == CONTENTS_SOLID)
-	{
-		return; /* solid */
-	}
-
-	if (node->visframe != r_visframecount)
-	{
-		return;
-	}
-
-	if (r_cull->value && R_CullBox(node->minmaxs, node->minmaxs + 3, frustum))
-	{
-		return;
-	}
-
-	/* if a leaf node, draw stuff */
-	if (node->contents != CONTENTS_NODE)
-	{
-		pleaf = (mleaf_t *)node;
-
-		/* check for door connected areas */
-		if (!R_AreaVisible(r_newrefdef.areabits, pleaf))
-			return;	// not visible
-
-		mark = pleaf->firstmarksurface;
-		c = pleaf->nummarksurfaces;
-
-		if (c)
-		{
-			do
-			{
-				(*mark)->visframe = r_framecount;
-				mark++;
-			}
-			while (--c);
-		}
-
-		return;
-	}
-
-	/* node is just a decision point, so go down the apropriate
-	   sides find which side of the node we are on */
-	plane = node->plane;
-
-	switch (plane->type)
-	{
-		case PLANE_X:
-			dot = modelorg[0] - plane->dist;
-			break;
-		case PLANE_Y:
-			dot = modelorg[1] - plane->dist;
-			break;
-		case PLANE_Z:
-			dot = modelorg[2] - plane->dist;
-			break;
-		default:
-			dot = DotProduct(modelorg, plane->normal) - plane->dist;
-			break;
-	}
-
-	if (dot >= 0)
-	{
-		side = 0;
-		sidebit = 0;
-	}
-	else
-	{
-		side = 1;
-		sidebit = SURF_PLANEBACK;
-	}
-
-	/* recurse down the children, front side first */
-	R_RecursiveWorldNode(currententity, node->children[side]);
-
-	/* draw stuff */
-	for (c = node->numsurfaces,
-		 surf = r_worldmodel->surfaces + node->firstsurface;
-		 c; c--, surf++)
-	{
-		if (surf->visframe != r_framecount)
-		{
-			continue;
-		}
-
-		if ((surf->flags & SURF_PLANEBACK) != sidebit)
-		{
-			continue; /* wrong side */
-		}
-
-		if (surf->texinfo->flags & SURF_SKY)
-		{
-			/* just adds to visible sky bounds */
-			R_AddSkySurface(surf);
-		}
-		else if (surf->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
-		{
-			/* add to the translucent chain */
-			surf->texturechain = r_alpha_surfaces;
-			r_alpha_surfaces = surf;
-			r_alpha_surfaces->texinfo->image = R_TextureAnimation(currententity, surf->texinfo);
-		}
-		else
-		{
-			/* the polygon is visible, so add it to the texture sorted chain */
-			image = R_TextureAnimation(currententity, surf->texinfo);
-			surf->texturechain = image->texturechain;
-			image->texturechain = surf;
-
-			if (gl_config.multitexture && !(surf->texinfo->flags & SURF_WARP))	// needed for R_RegenAllLightmaps()
-			{
-				surf->lightmapchain = gl_lms.lightmap_surfaces[surf->lightmaptexturenum];
-				gl_lms.lightmap_surfaces[surf->lightmaptexturenum] = surf;
-			}
-		}
-	}
-
-	/* recurse down the back side */
-	R_RecursiveWorldNode(currententity, node->children[!side]);
-}
-
 /*
  * This is for the RegenAllLightmaps() function to be able to regenerate
  * lighting not only for the world, but also for the brushes in the entity list.
@@ -1400,6 +1270,29 @@ R_DrawWorld(void)
 
 	R_ClearSkyBox();
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
+
+	/* The shared walk (r_world.c) only builds image->texturechain. Rebuild the
+	   per-lightmap-texture surface chains that R_RegenAllLightmaps needs. */
+	if (gl_config.multitexture)
+	{
+		int li;
+		for (li = 0; li < numr_images; li++)
+		{
+			image_t *img = &r_images[li];
+			msurface_t *s;
+			if (!img->registration_sequence || !img->texturechain)
+				continue;
+			for (s = img->texturechain; s; s = s->texturechain)
+			{
+				if (!(s->texinfo->flags & SURF_WARP))
+				{
+					s->lightmapchain = gl_lms.lightmap_surfaces[s->lightmaptexturenum];
+					gl_lms.lightmap_surfaces[s->lightmaptexturenum] = s;
+				}
+			}
+		}
+	}
+
 	R_GetBrushesLighting();
 	R_RegenAllLightmaps();
 	R_DrawTextureChains();
@@ -1410,103 +1303,4 @@ R_DrawWorld(void)
 }
 
 
-/*
- * Mark the leaves and nodes that are
- * in the PVS for the current cluster
- */
-void
-R_MarkLeaves(void)
-{
-	if ((r_oldviewcluster == r_viewcluster) &&
-		(r_oldviewcluster2 == r_viewcluster2) &&
-		!r_novis->value &&
-		(r_viewcluster != -1))
-	{
-		return;
-	}
-
-	/* development aid to let you run around
-	   and see exactly where the pvs ends */
-	if (r_lockpvs->value)
-	{
-		return;
-	}
-
-	Metrics_Begin("R_MarkLeaves");
-	const byte *vis;
-	YQ2_ALIGNAS_TYPE(int) byte fatvis[MAX_MAP_LEAFS / 8];
-	mnode_t *node;
-	int i, c;
-	mleaf_t *leaf;
-	int cluster;
-
-
-
-	r_visframecount++;
-	r_oldviewcluster = r_viewcluster;
-	r_oldviewcluster2 = r_viewcluster2;
-
-	if (r_novis->value || (r_viewcluster == -1) || !r_worldmodel->vis)
-	{
-		/* mark everything */
-		for (i = 0; i < r_worldmodel->numleafs; i++)
-		{
-			r_worldmodel->leafs[i].visframe = r_visframecount;
-		}
-
-		for (i = 0; i < r_worldmodel->numnodes; i++)
-		{
-			r_worldmodel->nodes[i].visframe = r_visframecount;
-		}
-
-		return;
-	}
-
-	vis = Mod_ClusterPVS(r_viewcluster, r_worldmodel);
-
-	/* may have to combine two clusters because of solid water boundaries */
-	if (r_viewcluster2 != r_viewcluster)
-	{
-		Mem_Copy(fatvis, vis, (r_worldmodel->vis->numclusters + 7) / 8);
-		vis = Mod_ClusterPVS(r_viewcluster2, r_worldmodel);
-		c = (r_worldmodel->vis->numclusters + 31) / 32;
-
-		for (i = 0; i < c; i++)
-		{
-			((int *)fatvis)[i] |= ((int *)vis)[i];
-		}
-
-		vis = fatvis;
-	}
-
-	for (i = 0, leaf = r_worldmodel->leafs;
-		 i < r_worldmodel->numleafs;
-		 i++, leaf++)
-	{
-		cluster = leaf->cluster;
-
-		if (cluster == -1)
-		{
-			continue;
-		}
-
-		if (vis[cluster >> 3] & (1 << (cluster & 7)))
-		{
-			node = (mnode_t *)leaf;
-
-			do
-			{
-				if (node->visframe == r_visframecount)
-				{
-					break;
-				}
-
-				node->visframe = r_visframecount;
-				node = node->parent;
-			}
-			while (node);
-		}
-	}
-	Metrics_End();
-}
 

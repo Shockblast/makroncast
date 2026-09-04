@@ -33,6 +33,8 @@ int gl_raw_texnum;
 static int draw_last_8_w = 0, draw_last_8_h = 0;
 static int draw_last_16_w = 0, draw_last_16_h = 0;
 static byte *vid_buffer_indexed = NULL;
+static byte *vid_buffer_rgb = NULL;
+static size_t vid_buffer_rgb_size = 0;
 
 void R_DrawResetCinematicTrackers(void)
 {
@@ -49,6 +51,13 @@ void R_DrawFreeCinematicBuffer(void)
 		Z_Free(vid_buffer_indexed);
 		vid_buffer_indexed = NULL;
 	}
+
+	if (vid_buffer_rgb)
+	{
+		Z_Free(vid_buffer_rgb);
+		vid_buffer_rgb = NULL;
+	}
+
 	R_DrawResetCinematicTrackers();
 }
 
@@ -376,16 +385,19 @@ R_DrawDitherScreen(void)
 
 	if (!dither_init)
 	{
-		byte pattern[4 * 4];
+		/* GLdc requires textures to be at least 8x8 POT, so use an 8x8
+		 * checker instead of the desktop GL 4x4 one. */
+		const int dw = 8, dh = 8;
+		byte pattern[dw * dh];
 
-		for (int i = 0; i < 16; i++)
+		for (int i = 0; i < dw * dh; i++)
 		{
-			pattern[i] = ((i + i / 4) % 2 == 0) ? 255 : 0;
+			pattern[i] = ((i + i / dw) % 2 == 0) ? 255 : 0;
 		}
 
 		glGenTextures(1, &dither_tex);
 		glBindTexture(GL_TEXTURE_2D, dither_tex);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 4, 4, 0,
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, dw, dh, 0,
 				GL_LUMINANCE, GL_UNSIGNED_BYTE, pattern);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -404,8 +416,8 @@ R_DrawDitherScreen(void)
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_ZERO, GL_SRC_COLOR);
 
-	float tc_w = (float)viddef.width / 4.0f;
-	float tc_h = (float)viddef.height / 4.0f;
+	float tc_w = (float)viddef.width / 8.0f;
+	float tc_h = (float)viddef.height / 8.0f;
 
 	glBegin(GL_QUADS);
 	glTexCoord2f(0, 0); glVertex2f(0, 0);
@@ -501,6 +513,39 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 #endif
 	else if (bits == 16)
 	{
+#ifdef PLATFORM_DC
+		/* GLdc has no NPOT textures; the cinematic frame is 320x240 (NPOT).
+		   Pad the 16-bit RGB frame to the next power of two (mirroring the
+		   8-bit path) so the upload is a valid POT texture. */
+		sw = NextPOT(cols);
+		sh = NextPOT(rows);
+
+		if (!vid_buffer_rgb)
+		{
+			vid_buffer_rgb = (byte *)Z_TagMalloc(sw * sh * 2, TAG_CINEMATIC);
+			vid_buffer_rgb_size = sw * sh * 2;
+			if (!vid_buffer_rgb) return;
+		}
+		else if (sw * sh * 2 > vid_buffer_rgb_size)
+		{
+			Z_Free(vid_buffer_rgb);
+			vid_buffer_rgb = (byte *)Z_TagMalloc(sw * sh * 2, TAG_CINEMATIC);
+			vid_buffer_rgb_size = sw * sh * 2;
+			if (!vid_buffer_rgb) return;
+		}
+
+		for (int y = 0; y < rows; y++)
+		{
+			Mem_Copy(vid_buffer_rgb + y * sw * 2, (byte *)data + y * cols * 2, cols * 2);
+		}
+
+		if (sw == draw_last_16_w && sh == draw_last_16_h) {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_rgb);
+		} else {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_rgb);
+			draw_last_16_w = sw; draw_last_16_h = sh;
+		}
+#else
 		if (cols == draw_last_16_w && rows == draw_last_16_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
 		} else {
@@ -508,6 +553,7 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			draw_last_16_w = cols; draw_last_16_h = rows;
 		}
 		sw = cols; sh = rows;
+#endif
 	}
 	else
 	{

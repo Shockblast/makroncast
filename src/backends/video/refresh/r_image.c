@@ -140,8 +140,16 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 		R_StripExt(image->name, extant_name, sizeof(extant_name));
 		if (!strcmp(lookup_name, extant_name))
 		{
+#ifdef PLATFORM_DC
+			/* PVR textures live in pvr_vram (no GL texnum, no soft pixels):
+			 * treat a non-null pvr_vram as valid, otherwise the slot is
+			 * wiped on every lookup and its VRAM leaks (VRAM exhaustion). */
+			if (!image->asset_width || !image->asset_height ||
+			    (!image->texnum && !image->pixels[0] && !image->pvr_vram))
+#else
 			if (!image->asset_width || !image->asset_height ||
 			    (!image->texnum && !image->pixels[0]))
+#endif
 			{
 				Mem_Zero(image, sizeof(*image));
 				break;

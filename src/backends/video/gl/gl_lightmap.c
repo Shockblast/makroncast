@@ -27,6 +27,7 @@
 #include "header/local.h"
 #include "../display/metrics_vram.h"
 
+#ifndef RENDERER_PVR
 extern gllightmapstate_t gl_lms;
 
 int gl_lightmap_bytes = 4;
@@ -86,6 +87,7 @@ LM_UploadBlock(qboolean dynamic)
 	const int buffer = (gl_config.multitexture)? gl_lms.current_lightmap_texture : 0;
 	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
 	const GLenum data_type = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+	const GLenum data_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
 	int height = 0, i;
 
 	R_Bind(gl_state.lightmap_textures + texture);
@@ -103,14 +105,14 @@ LM_UploadBlock(qboolean dynamic)
 		}
 
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BLOCK_WIDTH,
-				height, GL_LIGHTMAP_FORMAT, data_type,
+				height, data_fmt, data_type,
 				gl_lms.lightmap_buffer[buffer]);
 	}
 	else
 	{
 		glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt,
 				BLOCK_WIDTH, BLOCK_HEIGHT,
-				0, GL_LIGHTMAP_FORMAT, data_type,
+				0, data_fmt, data_type,
 				gl_lms.lightmap_buffer[buffer]);
 
 	#if ENABLE_METRICS
@@ -131,7 +133,7 @@ LM_UploadBlock(qboolean dynamic)
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 				glTexImage2D(GL_TEXTURE_2D, 0, internal_fmt,
 					BLOCK_WIDTH, BLOCK_HEIGHT,
-					0, GL_LIGHTMAP_FORMAT, data_type,
+					0, data_fmt, data_type,
 					gl_lms.lightmap_buffer[buffer]);
 			}
 		}
@@ -189,9 +191,11 @@ LM_AllocBlock(int w, int h, int *x, int *y)
 	{
 		gl_lms.allocated[*x + i] = best + h;
 	}
-
+	*x += best;
 	return true;
 }
+
+#endif /* !RENDERER_PVR */
 
 void
 LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
@@ -260,6 +264,8 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 		poly->verts[i][6] = t;
 	}
 }
+
+#ifndef RENDERER_PVR
 
 void
 LM_CreateSurfaceLightmap(msurface_t *surf)
@@ -386,4 +392,21 @@ R_RebuildWorldLightmaps(model_t *mod)
 
 	LM_EndBuildingLightmaps();
 }
+
+#else /* RENDERER_PVR: no lightmap textures -- per-vertex lighting reads
+         surf->samples directly (set by the loader); these are no-ops. */
+
+void
+LM_BeginBuildingLightmaps(model_t *m) { (void)m; }
+
+void
+LM_CreateSurfaceLightmap(msurface_t *surf) { (void)surf; }
+
+void
+LM_EndBuildingLightmaps(void) {}
+
+void
+R_RebuildWorldLightmaps(model_t *mod) { (void)mod; }
+
+#endif /* RENDERER_PVR */
 

@@ -1,0 +1,179 @@
+/*
+ * Makroncast - pvr_main.c
+ *
+ * Entry point of the native PVR renderer. Implements the R_* interface from
+ * ref.h (direct function declarations, no vtable -- only this renderer links).
+ *
+ * F0 (POC): world brush only. Registration/model loading goes through the
+ * shared modules (r_model.c / r_image.c / the gl_* loaders); frame rendering
+ * draws the world via pvr_surf.c. 2D drawing (HUD/menu/console) is a set of
+ * non-crash stubs until the pvr_draw module lands in F2.
+ */
+
+#include "pvr_local.h"
+#include "../display/header/hal_gfx.h"
+#include "../../../common/header/shared.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+/*--------------------------------------------------------------------------
+ * Renderer globals (defined in gl_main.c on the GL build; this is the only
+ * definition in the PVR build).
+ *------------------------------------------------------------------------*/
+int r_framecount;                    /* used for dlight push checking */
+int r_visframecount;                 /* bumped when going to a new PVS */
+int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
+vec3_t vup, vpn, vright, r_origin;
+cplane_t frustum[4];
+
+static qboolean pvr_inited;
+
+static void R_SetupFrame_PVR(void)
+{
+	mleaf_t *leaf;
+
+	r_framecount++;
+
+	VectorCopy(r_newrefdef.vieworg, r_origin);
+
+	AngleVectors(r_newrefdef.viewangles, vpn, vright, vup);
+
+	/* current viewcluster */
+	if (!(r_newrefdef.rdflags & RDF_NOWORLDMODEL) && r_worldmodel) {
+		r_oldviewcluster = r_viewcluster;
+		r_oldviewcluster2 = r_viewcluster2;
+		leaf = Mod_PointInLeaf(r_origin, r_worldmodel->nodes);
+		r_viewcluster = r_viewcluster2 = leaf->cluster;
+	} else {
+		r_viewcluster = r_viewcluster2 = -1;
+	}
+
+	/* build the cull frustum from the same data as the GL path */
+	R_SetFrustum(vup, vpn, vright, r_origin,
+		     r_newrefdef.fov_x, r_newrefdef.fov_y, frustum);
+}
+
+/*--------------------------------------------------------------------------
+ * Lifecycle
+ *------------------------------------------------------------------------*/
+qboolean R_Init(void)
+{
+	if (pvr_inited)
+		return true;
+
+	Com_Printf("Refresh: " REF_VERSION "\n");
+	Com_Printf("Makroncast native PVR renderer\n\n");
+
+	r_framecount = 0;
+	r_visframecount = 0;
+	/* -1 so the first R_MarkLeaves_PVR never short-circuits (0==0). */
+	r_viewcluster = r_viewcluster2 = r_oldviewcluster = r_oldviewcluster2 = -1;
+
+	R_RegisterShared();
+
+	Palette_Init();
+	PVR_Backend_Init();           /* VRAM/TexAlloc listo ANTES de cargar texturas */
+	R_InitImages();
+	Mod_Init();
+	Draw_InitLocal();             /* conchars necesita el allocator VRAM */
+
+	PVR_Backend_Init();
+	PVR_InitRendererImages();
+
+	/* viewport: fixed native 640x480 (vid_init set the display) */
+	viddef.width = 640;
+	viddef.height = 480;
+
+	pvr_inited = true;
+	return true;
+}
+
+void R_Shutdown(void)
+{
+	if (!pvr_inited)
+		return;
+	PVR_Backend_Shutdown();
+	pvr_inited = false;
+}
+
+int R_PrepareForWindow(void) { return -1; }
+int R_InitContext(void *sdl_window) { (void)sdl_window; return true; }
+void R_ShutdownContext(void) {}
+qboolean R_IsVSyncActive(void) { return false; }
+
+/*--------------------------------------------------------------------------
+ * Registration (model/skin loading goes through the shared r_model/r_image;
+ * the world loaders (gl_mcbsp/gl_model/gl_lightmap) are linked via PVR_OBJS_).
+ *------------------------------------------------------------------------*/
+void R_BeginRegistration(const char *map) { r_newrefdef.lightstyles = NULL; }
+void R_EndRegistration(void) {}
+void R_SetSky(const char *name, float rotate, vec3_t axis) { (void)name; (void)rotate; (void)axis; }
+
+/*--------------------------------------------------------------------------
+ * Frame rendering -- world only for the POC.
+ *------------------------------------------------------------------------*/
+void R_RenderFrame(refdef_t *fd)
+{
+	r_newrefdef = *fd;
+
+	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
+		return;                    /* loading plaque: no world yet */
+
+	R_SetupFrame_PVR();
+	PVR_SetupGLMatrices(0);
+	R_MarkLeaves();
+
+	PVR_DrawSky();                 /* behind the world (no-op sin sky) */
+
+	if (r_drawworld->value)
+		R_DrawWorld_PVR();
+
+	PVR_DrawEntitiesOnList();
+
+	PVR_DrawParticles();          /* blended colored quads */
+
+	PVR_DrawAlphaSurfaces();      /* translucent world (water/windows) */
+
+	PVR_DrawViewModel();          /* first-person weapon, last (depth bias) */
+}
+
+void R_BeginFrame(float camera_separation)
+{
+	(void)camera_separation;
+	GFX_BeginFrame();
+}
+
+qboolean R_EndWorldRenderpass(void)
+{
+	return true;
+}
+
+void R_EndFrame(void)
+{
+	GFX_EndFrame();
+}
+
+void R_GetDrawableSize(int *width, int *height)
+{
+	*width = viddef.width;
+	*height = viddef.height;
+}
+
+/*--------------------------------------------------------------------------
+ * Palette
+ *------------------------------------------------------------------------*/
+void R_SetPalette(const unsigned char *palette)
+{
+	int step = (palette && palette[3] == 255 && palette[7] == 255 && palette[11] == 255)
+		   ? 4 : 3;
+	Palette_SetCurrent(palette, step);
+	PVR_PaletteSetBank(0, pal_current_rgba);
+}
+
+/*--------------------------------------------------------------------------
+ * 2D drawing -- implemented in pvr_draw.c (R_DrawFindPic, StretchPic, etc.).
+ *------------------------------------------------------------------------*/
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

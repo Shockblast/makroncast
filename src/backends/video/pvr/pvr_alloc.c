@@ -1,0 +1,111 @@
+/*
+ * Makroncast - pvr_alloc.c
+ *
+ * VRAM texture pool for the PVR renderer. F0: thin wrapper over KOS
+ * pvr_mem_malloc/pvr_mem_free with a light tracking list for stats. The
+ * page-aware bitmask sub-allocator of QuakeSpasm-DC (2KB blocks) is a later
+ * refinement. No hard cap on entries (a map loads hundreds of textures).
+ * OOM returns NULL; callers fall back to color-only headers instead of crashing.
+ */
+
+#include "pvr_local.h"
+
+#ifdef PLATFORM_DC
+#ifdef RENDERER_PVR
+
+#define PVR_ALLOC_MAX 4096
+
+typedef struct {
+	void *ptr;
+	size_t size;
+} pvr_alloc_ent_t;
+
+static pvr_alloc_ent_t pvr_alloc_table[PVR_ALLOC_MAX];
+static int pvr_alloc_count;
+static size_t pvr_alloc_used;
+static qboolean pvr_alloc_inited;
+
+void PVR_TexAlloc_Init(void)
+{
+	pvr_alloc_count = 0;
+	pvr_alloc_used = 0;
+	pvr_alloc_inited = true;
+}
+
+void PVR_TexAlloc_Shutdown(void)
+{
+	int i;
+	for (i = 0; i < pvr_alloc_count; i++) {
+		if (pvr_alloc_table[i].ptr)
+			pvr_mem_free(pvr_alloc_table[i].ptr);
+	}
+	pvr_alloc_count = 0;
+	pvr_alloc_used = 0;
+	pvr_alloc_inited = false;
+}
+
+void *PVR_VramAlloc(unsigned bytes)
+{
+	void *ptr;
+	int i;
+
+	if (!pvr_alloc_inited)
+		return NULL;
+
+	/* pvr_txr_load aligns its copy to 4 (__align_up(count,4)); allocating
+	 * 32-byte aligned (and size-rounded) blocks guarantees the load never
+	 * overruns into the next block and corrupts the KOS heap. */
+	bytes = (bytes + 31u) & ~31u;
+
+	ptr = pvr_mem_malloc(bytes);
+	if (!ptr) {
+		Com_Printf("PVR_VramAlloc FAIL %u bytes (avail=%zu tracked=%zu)\n",
+			   bytes, pvr_mem_available(), pvr_alloc_used);
+		return NULL;
+	}
+
+	if (pvr_alloc_count >= PVR_ALLOC_MAX) {
+		/* Table full: stop tracking but keep the allocation (no OOM). */
+		pvr_alloc_used += bytes;
+		return ptr;
+	}
+
+	for (i = 0; i < pvr_alloc_count; i++) {
+		if (!pvr_alloc_table[i].ptr)
+			break;
+	}
+	pvr_alloc_table[i].ptr = ptr;
+	pvr_alloc_table[i].size = bytes;
+	pvr_alloc_count++;
+	pvr_alloc_used += bytes;
+	return ptr;
+}
+
+void PVR_VramFree(void *ptr)
+{
+	int i;
+
+	if (!ptr)
+		return;
+
+	for (i = 0; i < pvr_alloc_count; i++) {
+		if (pvr_alloc_table[i].ptr == ptr) {
+			pvr_alloc_used -= pvr_alloc_table[i].size;
+			pvr_mem_free(ptr);
+			pvr_alloc_table[i].ptr = NULL;
+			pvr_alloc_table[i].size = 0;
+			return;
+		}
+	}
+	/* Untracked pointer: DO NOT pvr_mem_free it -- it was either already
+	 * freed (double-free would corrupt the heap) or never allocated here. */
+	Com_DPrintf("PVR_VramFree: untracked ptr %p\n", ptr);
+}
+
+size_t PVR_VramFreeBytes(void)
+{
+	return pvr_mem_available();
+}
+
+#endif /* RENDERER_PVR */
+#endif /* PLATFORM_DC */

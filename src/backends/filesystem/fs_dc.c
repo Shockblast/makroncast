@@ -58,7 +58,23 @@ size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 	// Shift back the offset file descriptor
 	file_t fd = (file_t)(intptr_t)stream - 1;
 
-	ssize_t bytes_read = fs_read(fd, ptr, size * nmemb);
+	/* The Dreamcast CD-ROM can transiently fail a read while a previous DMA
+	 * request is still in progress ("Previous DMA request is in progress.").
+	 * Treat those as transient: retry with a short yield before giving up,
+	 * so FS_Read doesn't Com_Error(ERR_FATAL) on a CD hiccup. */
+	ssize_t bytes_read = -1;
+	int attempt;
+
+	for (attempt = 0; attempt < 8; attempt++)
+	{
+		bytes_read = fs_read(fd, ptr, size * nmemb);
+		if (bytes_read >= 0)
+		{
+			break;
+		}
+		thd_sleep(16);	/* let the pending CD DMA finish */
+	}
+
 	if (bytes_read < 0)
 	{
 		return 0;

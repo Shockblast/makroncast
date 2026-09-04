@@ -28,8 +28,8 @@ class RunFlags:
             elif a in ("--rend",) and i + 1 < len(args):
                 i += 1
                 self.rend = args[i]
-                if self.rend != "gl":
-                    print("Error: --rend must be gl")
+                if self.rend not in ("gl", "gldc", "pvr"):
+                    print("Error: --rend must be gl, gldc or pvr")
                     sys.exit(1)
             elif a in ("--arch",) and i + 1 < len(args):
                 i += 1
@@ -89,8 +89,13 @@ def cmd_runpc(args: list[str]):
 
     flags = RunFlags(args)
 
+    # El renderer PVR/gldc es exclusivo de Dreamcast.
+    if flags.rend not in (None, "gl"):
+        print(f"Error: --rend {flags.rend} es solo Dreamcast. En PC solo gl.")
+        sys.exit(1)
+
     dir_ = cfg.QUAKE2_DIR
-    bin_name = _pc_bin_name(flags.arch, flags.rend, flags.type)
+    bin_name = _pc_bin_name(flags.arch, "gl", flags.type)
     bin_path = dir_ / bin_name
 
     if not bin_path.exists():
@@ -121,7 +126,7 @@ def cmd_rundc(args: list[str]):
         print("Usage: ./mkdc rundc [flags]")
         print("  --debug              Launch debug binary (default)")
         print("  --release            Launch release binary")
-        print("  --rend gl           Game renderer (default: gl)")
+        print("  --rend gldc|pvr     Game renderer (default: gldc; gl = alias)")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
@@ -135,6 +140,12 @@ def cmd_rundc(args: list[str]):
         return
 
     flags = RunFlags(args)
+
+    # Alias transitorio: --rend gl == gldc (el GL de DC es GLdc).
+    if flags.rend is None:
+        flags.rend = "gldc"
+    elif flags.rend == "gl":
+        flags.rend = "gldc"
 
     if flags.emulator == "flycast":
         cdi = cfg.CDI_DC

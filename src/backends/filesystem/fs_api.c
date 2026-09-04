@@ -812,6 +812,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 
 	if (size <= 0)
 	{
+		#ifdef PLATFORM_PC
 		static const struct {
 			const char *from;
 			const char *to;
@@ -822,8 +823,22 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".tga",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".mcbsp",   true},
-
 		};
+		#endif
+
+		#ifdef PLATFORM_DC
+		static const struct {
+			const char *from;
+			const char *to;
+			qboolean can_load;
+		} fallbacks[] = {
+			{".wav",  ".adpcm",  false},
+			{".pcx",  ".pvr",    false},
+			{".tga",  ".pvr",    false},
+			{".wal",  ".pvr",    false},
+			{".bsp",  ".mcbsp",   true},
+		};
+		#endif
 
 		int len = strlen(path);
 		for (int i = 0; i < (int)(sizeof(fallbacks) / sizeof(fallbacks[0])); i++)

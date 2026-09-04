@@ -10,6 +10,14 @@ SDL_Window* window = NULL;
 
 qboolean Display_Init(void)
 {
+#ifdef RENDERER_PVR
+	/* Native PVR renderer: no SDL video, no window. SDL stays for input only
+	 * (joystick/events, initialized by in_dc.c). */
+	if (!SDL_WasInit(SDL_INIT_JOYSTICK)) {
+		SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS);
+	}
+	return true;
+#else
 #ifdef PLATFORM_DC
 	Display_DC_PreInit();
 #endif
@@ -23,17 +31,22 @@ qboolean Display_Init(void)
 		}
 	}
 	return true;
+#endif
 }
 
 void Display_Shutdown(void)
 {
+#ifndef RENDERER_PVR
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
+#endif
 }
 
 void Display_SwapBuffers(void)
 {
+#ifndef RENDERER_PVR
 	if (window)
 		SDL_GL_SwapWindow(window);
+#endif
 }
 
 void Display_AppActivate(qboolean active) {}

@@ -137,12 +137,14 @@ int main(int argc, char **argv)
 
 	/*
 	 * Headroom above the ramcast pool for KOS's own heap (mm_sbrk), which
-	 * SDL2/GLdc uses for polygon/vertex buffers. ramcast reserves its pool
-	 * up to _arch_mem_top - stack_margin; if the margin is only the kernel
-	 * stack, KOS's heap is left with ~64 KB and GLdc runs out of memory at
-	 * texture/video init. Leave ~1.5 MB so SDL/GLdc can allocate.
+	 * SDL2/GLdc uses for polygon/vertex buffers and glTexSubImage2D
+	 * conversion buffers (allocated via memalign, which is NOT wrapped into
+	 * ramcast, so it lands in raw sbrk). If the margin is too small, KOS's
+	 * raw sbrk runs out of room at texture/video init and during map loads
+	 * ("Out of memory. Requested sbrk_base ..."). Leave ~6 MB so SDL/GLdc
+	 * can allocate safely (the pool/hunk shrinks accordingly).
 	 */
-#define KOS_HEAP_HEADROOM (2048 * 1024)
+#define KOS_HEAP_HEADROOM (2 * 1024 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
 	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");

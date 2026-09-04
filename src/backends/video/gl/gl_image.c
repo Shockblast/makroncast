@@ -49,6 +49,51 @@ GLuint qGL_TextureID(int q2id)
 	return 0;
 }
 
+/*
+ * Allocate a fresh texture ID slot from the q2id registry and create the
+ * backing GL texture for it. Returns the q2id that the renderer's R_Bind()
+ * resolves to the created texture, or 0 on failure.
+ *
+ * The Dreamcast refresh remaps every glBindTexture() through qGL_TextureID()
+ * (see gl/header/local.h), so textures created externally with a raw
+ * glGenTextures() id would be rebound to a different, empty texture on draw
+ * (rendering white). LoadPVR/LoadDT must go through this registry instead.
+ */
+int
+qGL_NewTextureID(void)
+{
+	/* Keep PVR/DT textures in the reserved low range so they can never
+	 * collide with the lightmap (TEXNUM_LIGHTMAPS+) and image (TEXNUM_IMAGES+)
+	 * ids that the renderer allocates from the same registry. */
+	for (int i = 1; i < TEXNUM_LIGHTMAPS; i++)
+	{
+		if (tex_map[i] == 0)
+		{
+			qGL_TextureID(i);
+			return i;
+		}
+	}
+
+	return 0;
+}
+
+/*
+ * Delete the texture backing a q2id and free its registry slot.
+ */
+void
+qGL_ReleaseTextureID(int q2id)
+{
+	if (q2id > 0 && q2id < MAX_GLTEXTURES)
+	{
+		if (tex_map[q2id] != 0)
+		{
+			(glDeleteTextures)(1, &tex_map[q2id]);
+			tex_map[q2id] = 0;
+			tex_map_count--;
+		}
+	}
+}
+
 void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids)
 {
 	for (int i = 0; i < (int)n; i++)
@@ -106,6 +151,16 @@ int NextPOT(int v) {
 	v++;
 	return v;
 }
+
+/* The PVR2 cannot sample a texture whose dimension is smaller than 8 texels;
+ * GLdc refuses such uploads (they are treated as NPOT/strided and rejected).
+ * Clamp every texture and mip level to this floor on the Dreamcast so we never
+ * hand GLdc a sub-8x8 image. On PC the floor is 1 (no such restriction). */
+#ifdef PLATFORM_DC
+#define DC_MIN_TEX_SIZE 8
+#else
+#define DC_MIN_TEX_SIZE 1
+#endif
 
 #define Q2_GL_SOLID_FORMAT GL_RGB
 #define Q2_GL_ALPHA_FORMAT GL_RGBA
@@ -474,7 +529,11 @@ R_TextureMode(const char *string)
 			continue;
 		}
 
-		if ((glt->type != it_pic) && (glt->type != it_sky)) /* mipmapped texture */
+		/* VQ (PVR) textures are uploaded as level-0-only: GLdc would force
+		 * mipmap sampling on a mipmap-filtered compressed texture, but the
+		 * file's mip data does not match the hardware mip offsets, so treat
+		 * them like non-mip textures (GL_LINEAR). */
+		if ((glt->type != it_pic) && (glt->type != it_sky) && (glt->fmt != FMT_VQ)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
@@ -756,14 +815,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 		scaled_height = 256;
 	}
 
-	if (scaled_width < 1)
+	if (scaled_width < DC_MIN_TEX_SIZE)
 	{
-		scaled_width = 1;
+		scaled_width = DC_MIN_TEX_SIZE;
 	}
 
-	if (scaled_height < 1)
+	if (scaled_height < DC_MIN_TEX_SIZE)
 	{
-		scaled_height = 1;
+		scaled_height = DC_MIN_TEX_SIZE;
 	}
 
 	upload_width = scaled_width;
@@ -861,14 +920,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 	if (mipmap)
 	{
 		int miplevel = 0;
-		while (scaled_width > 1 || scaled_height > 1)
+		while (scaled_width > DC_MIN_TEX_SIZE || scaled_height > DC_MIN_TEX_SIZE)
 		{
 			R_MipMap((byte *)scaled, scaled_width, scaled_height);
 			scaled_width >>= 1;
 			scaled_height >>= 1;
 
-			if (scaled_width < 1) scaled_width = 1;
-			if (scaled_height < 1) scaled_height = 1;
+			if (scaled_width < DC_MIN_TEX_SIZE) scaled_width = DC_MIN_TEX_SIZE;
+			if (scaled_height < DC_MIN_TEX_SIZE) scaled_height = DC_MIN_TEX_SIZE;
 			miplevel++;
 
 			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
@@ -948,6 +1007,8 @@ R_Upload8(byte *data, int width, int height, qboolean mipmap, qboolean is_sky, i
 	{
 		scaled_width = NextPOT(width);
 		scaled_height = NextPOT(height);
+		if (scaled_width < DC_MIN_TEX_SIZE) scaled_width = DC_MIN_TEX_SIZE;
+		if (scaled_height < DC_MIN_TEX_SIZE) scaled_height = DC_MIN_TEX_SIZE;
 
 #ifdef PLATFORM_PC
 		// -----------------------------------------------------------------
@@ -1084,6 +1145,8 @@ paletted_path:
 		{
 			scaled_width = NextPOT(width);
 			scaled_height = NextPOT(height);
+			if (scaled_width < DC_MIN_TEX_SIZE) scaled_width = DC_MIN_TEX_SIZE;
+			if (scaled_height < DC_MIN_TEX_SIZE) scaled_height = DC_MIN_TEX_SIZE;
 		}
 
 		if (scaled_width != width || scaled_height != height)
@@ -1135,13 +1198,13 @@ paletted_path:
 					m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
 					m_data);
 
-			while (m_width > 1 || m_height > 1)
+			while (m_width > DC_MIN_TEX_SIZE || m_height > DC_MIN_TEX_SIZE)
 			{
 				R_MipMap8(m_data, m_width, m_height);
 				m_width >>= 1;
 				m_height >>= 1;
-				if (m_width < 1) m_width = 1;
-				if (m_height < 1) m_height = 1;
+				if (m_width < DC_MIN_TEX_SIZE) m_width = DC_MIN_TEX_SIZE;
+				if (m_height < DC_MIN_TEX_SIZE) m_height = DC_MIN_TEX_SIZE;
 				m_level++;
 
 				glTexImage2D(GL_TEXTURE_2D, m_level, GL_COLOR_INDEX8_EXT,
@@ -1339,6 +1402,8 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width, in
 
 	image->width = width;
 	image->height = height;
+	image->asset_width = width;
+	image->asset_height = height;
 	image->type = type;
 
 	if ((type == it_skin) && (bits == 8))

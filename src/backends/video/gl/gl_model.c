@@ -510,8 +510,10 @@ void
 Mod_BeginRegistrationImplementation(const char *model)
 {
 #ifdef PLATFORM_DC
+#ifndef RENDERER_PVR
 	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
 	glDefragmentTextureMemory_KOS();
+#endif
 #endif
 }
 

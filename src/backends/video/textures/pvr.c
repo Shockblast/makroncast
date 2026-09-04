@@ -12,9 +12,26 @@
 
 #ifdef PLATFORM_DC
 
+#ifdef RENDERER_PVR
+#include "../pvr/pvr_local.h"
+#else
 #include "GL/gl.h"
 #include "GL/glext.h"
 #include "GL/glkos.h"
+#endif
+
+#ifndef RENDERER_PVR
+/*
+ * Texture ID registry of the GL refresh (gl_image.c). On DC every
+ * glBindTexture() call in the renderer is remapped through qGL_TextureID(),
+ * so a texture created here with a raw glGenTextures() id would be bound to
+ * a different, empty texture when drawn (rendering white). Allocate the id
+ * through the registry so R_Bind() resolves it back to this texture.
+ */
+extern GLuint qGL_TextureID(int q2_id);
+extern int qGL_NewTextureID(void);
+extern void qGL_ReleaseTextureID(int q2_id);
+#endif /* !RENDERER_PVR */
 
 /*
  * PVR file header (after optional GBIX chunk).
@@ -50,41 +67,51 @@ enum {
 
 #define PVR_CB_ENTRY_SIZE 8	/* 4 texels x 16-bit per codebook entry */
 
+#ifndef RENDERER_PVR
 static GLenum
 PvrTypeToGL(int code, int fmt)
 {
 	switch (code) {
 	case TEXPVR_VQ_TWID:
 		switch (fmt) {
-		case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-		case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-		case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_VQ_TWID_MIP:
+		/* Mipmapped VQ files store the mip levels contiguously, but the PVR
+		 * samples them from fixed gapped offsets. GLdc copies the blob
+		 * verbatim and forces mipmap sampling for compressed mipmapped
+		 * textures, so levels > 0 read garbage (renders white at distance).
+		 * Upload as level-0-only (non-mip format) so GLdc never enables
+		 * mipmaps; the extra mip bytes in the blob are simply ignored. */
 		switch (fmt) {
-		case 0: return GL_COMPRESSED_ARGB_1555_VQ_MIPMAP_TWID_KOS;
-		case 1: return GL_COMPRESSED_RGB_565_VQ_MIPMAP_TWID_KOS;
-		case 2: return GL_COMPRESSED_ARGB_4444_VQ_MIPMAP_TWID_KOS;
+			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_SMALL_VQ_TWID:
 		switch (fmt) {
-		case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-		case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-		case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_SMALL_VQ_TWID_MIP:
+		/* See TEXPVR_VQ_TWID_MIP comment: non-mip upload to avoid broken
+		 * hardware mip sampling. */
 		switch (fmt) {
-		case 0: return GL_COMPRESSED_ARGB_1555_VQ_MIPMAP_TWID_KOS;
-		case 1: return GL_COMPRESSED_RGB_565_VQ_MIPMAP_TWID_KOS;
-		case 2: return GL_COMPRESSED_ARGB_4444_VQ_MIPMAP_TWID_KOS;
+			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	}
 	return 0;
 }
+#endif /* !RENDERER_PVR */
 
 static int
 SmallVQCodebookSize(int size_pixels, int mip)
@@ -108,10 +135,70 @@ SmallVQCodebookSize(int size_pixels, int mip)
 struct image_s*
 LoadPVR(const char *name, const char* namewe, imagetype_t type)
 {
+	static int dbg = 0;
+	if (dbg < 5)
+	{
+		Com_Printf("LoadPVR[DBG]: ENTER %s\n", name);
+		dbg++;
+	}
+
+	/* Negative cache: a missing .pvr (e.g. pics/ch1.pvr) is re-requested by the
+	 * loader every frame when the renderer has no .pcx fallback. Remember the
+	 * failed names and bail out silently (no FS_LoadFile, no VRAM/console spam).
+	 * The cache lives for the process; a cooked asset added later needs a
+	 * renderer restart (acceptable -- the disc is cooked ahead of runtime). */
+#define PVR_FAILED_MAX 64
+	static char pvr_failed[PVR_FAILED_MAX][MAX_QPATH];
+	static int pvr_failed_count;
+	static int pvr_failed_dbg;
+	int fi;
+
+	for (fi = 0; fi < pvr_failed_count; fi++)
+	{
+		if (!strcmp(pvr_failed[fi], name))
+			return NULL;
+	}
+
 	byte *raw = NULL;
 	int raw_size = FS_LoadFile(name, (void**)&raw);
+
+	/* Dedup fallback: world textures whose canonical copy was moved to
+	 * textures/common/ (the mcbsp texinfo rewrite only covers re-baked maps;
+	 * bench/dev maps still reference the per-map folder). Retry the common/
+	 * copy before declaring the texture missing. */
 	if (!raw || raw_size <= 0)
+	{
+		const char *p = strstr(name, "textures/");
+		if (p)
+		{
+			const char *slash = strrchr(name, '/');
+			if (slash && slash > p)
+			{
+				char common_path[MAX_QPATH];
+				Com_sprintf(common_path, sizeof(common_path),
+					    "textures/common/%s", slash + 1);
+				raw = NULL;
+				raw_size = FS_LoadFile(common_path, (void**)&raw);
+			}
+		}
+	}
+
+	if (!raw || raw_size <= 0)
+	{
+		if (pvr_failed_dbg < 5)
+		{
+			Com_Printf("LoadPVR[DBG]: FS_LoadFile failed for %s (size=%d)\n",
+				   name, raw_size);
+			pvr_failed_dbg++;
+		}
+		if (pvr_failed_count < PVR_FAILED_MAX)
+		{
+			Q_strlcpy(pvr_failed[pvr_failed_count], name, MAX_QPATH);
+			pvr_failed_count++;
+		}
 		return NULL;
+	}
+#undef PVR_FAILED_MAX
 
 	byte *ptr = raw;
 	int remaining = raw_size;
@@ -137,9 +224,24 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int code = (hdr->type >> 8) & 0xff;
 	int fmt  = hdr->type & 0xff;
 
+#ifdef RENDERER_PVR
+	uint32_t pvr_fmt_16bpp;
+	switch (fmt) {
+		case 0: pvr_fmt_16bpp = PVR_TXRFMT_ARGB1555; break;
+		case 1: pvr_fmt_16bpp = PVR_TXRFMT_RGB565; break;
+		case 2: pvr_fmt_16bpp = PVR_TXRFMT_ARGB4444; break;
+	default:
+		Com_Printf("LoadPVR[DBG]: unsupported fmt=%d for %s\n", fmt, name);
+		goto fail;
+	}
+#else
 	GLenum glfmt = PvrTypeToGL(code, fmt);
 	if (!glfmt)
+	{
+		Com_Printf("LoadPVR[DBG]: unsupported code=%d fmt=%d for %s\n", code, fmt, name);
 		goto fail;
+	}
+#endif
 
 	int w = hdr->w;
 	int h = hdr->h;
@@ -159,27 +261,111 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int cb_bytes = cb_entries * PVR_CB_ENTRY_SIZE;
 	int idx_min  = (w / 2) * (h / 2);
 	if (vq_size < cb_bytes + idx_min)
+	{
+		Com_Printf("LoadPVR[DBG]: vq size %d < %d for %s (%dx%d)\n",
+			   vq_size, cb_bytes + idx_min, name, w, h);
+		goto fail;
+	}
+
+	#ifdef RENDERER_PVR
+	/* Upload the VQ blob straight to VRAM with pvr_txr_load (the file's data
+	 * section IS the VRAM layout: codebook then twiddled indices). */
+	int i;
+	struct image_s *image;
+
+	/* Dedup: the loader calls this with the .pvr filename every time the base
+	 * asset resolves, so reuse an already-uploaded slot (by name) instead of
+	 * allocating a new VRAM block + image slot per call. */
+	for (i = 0, image = r_images; i < numr_images; i++, image++) {
+		if (!image->name[0])
+			continue;
+		if (strcmp(image->name, name))
+			continue;
+		if (image->pvr_vram)
+		{
+			FS_FreeFile(raw);
+			return image;             /* already uploaded */
+		}
+		break;                          /* same name, VRAM released: re-upload */
+	}
+
+	if (i == numr_images)
+		image = R_FindFreeImage();
+	if (!image)
 		goto fail;
 
-	/* Upload VQ texture directly to PVR VRAM */
-	GLuint texnum;
-	glGenTextures(1, &texnum);
+	Q_strlcpy(image->name, name, sizeof(image->name));
+	image->type = type;
+	image->width = w;
+	image->height = h;
+	image->asset_width = w;
+	image->asset_height = h;
+	image->upload_width = w;
+	image->upload_height = h;
+	image->scale_u = 1.0f;
+	image->scale_v = 1.0f;
+	image->sl = 0.0f;
+	image->tl = 0.0f;
+	image->sh = 1.0f;
+	image->th = 1.0f;
+	image->fmt = FMT_VQ;
+	image->registration_sequence = registration_sequence;
+
+	/* El blob VQ_TWID_MIP incluye los mips contiguos, pero el renderer no usa
+	 * mipmaps (poly header sin mipmap). Subir SOLO el nivel 0 (codebook +
+	 * indices) ahorra VRAM (p.ej. ~22KB por skin 512x512). */
+	int level0_size = cb_bytes + idx_min;
+	if (level0_size > vq_size)
+		level0_size = vq_size;
+
+	PVR_UploadTextureVQ(image, vq_data, (size_t)level0_size, pvr_fmt_16bpp, w, h);
+
+	FS_FreeFile(raw);
+	return image;
+#else
+	/* Upload VQ texture directly to PVR VRAM.
+	 * GLdc (see samples/nehe06_vq) expects a two-step upload for compressed
+	 * textures: glCompressedTexImage2DARB with NULL data to allocate, then
+	 * glCompressedTexSubImage2DARB to copy the blob. Uploading data directly
+	 * in glCompressedTexImage2DARB renders the texture white on this GLdc. */
+	int q2id = qGL_NewTextureID();
+	if (q2id == 0)
+	{
+		Com_Printf("LoadPVR[DBG]: no free texture slot for %s\n", name);
+		goto fail;
+	}
+	GLuint texnum = qGL_TextureID(q2id);
 	glBindTexture(GL_TEXTURE_2D, texnum);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 
-	glCompressedTexImage2DARB(GL_TEXTURE_2D, 0, glfmt,
-		w, h, 0, vq_size, vq_data);
+	/* GLdc keeps a single error flag (glGetError pops it). A failed upload
+	 * elsewhere (e.g. an unsupported lightmap format) would otherwise poison
+	 * this check, making every LoadPVR fail. Drain stale errors first. */
+	while (glGetError() != GL_NO_ERROR)
+	{
+		/* discard */
+	}
 
-	if (glGetError() != GL_NO_ERROR) {
-		glDeleteTextures(1, &texnum);
-		goto fail;
+	glCompressedTexImage2DARB(GL_TEXTURE_2D, 0, glfmt,
+		w, h, 0, vq_size, NULL);
+	glCompressedTexSubImage2DARB(GL_TEXTURE_2D, 0, 0, 0, w, h,
+		glfmt, vq_size, vq_data);
+
+	{
+		GLenum err = glGetError();
+		if (err != GL_NO_ERROR) {
+			Com_Printf("LoadPVR[DBG]: upload err=0x%x for %s (code=%d fmt=%d glfmt=0x%x %dx%d vq=%d)\n",
+				   err, name, code, fmt, glfmt, w, h, vq_size);
+			qGL_ReleaseTextureID(q2id);
+			goto fail;
+		}
 	}
 
 	/* Create image_t entry */
 	struct image_s *image = R_FindFreeImage();
 	if (!image) {
-		glDeleteTextures(1, &texnum);
+		qGL_ReleaseTextureID(q2id);
 		goto fail;
 	}
 
@@ -187,14 +373,33 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	image->type = type;
 	image->width = w;
 	image->height = h;
+	image->asset_width = w;
+	image->asset_height = h;
 	image->upload_width = w;
 	image->upload_height = h;
-	image->texnum = texnum;
+	image->scale_u = 1.0f;
+	image->scale_v = 1.0f;
+	image->sl = 0.0f;
+	image->tl = 0.0f;
+	image->sh = 1.0f;
+	image->th = 1.0f;
+	image->texnum = q2id;
 	image->fmt = FMT_VQ;
 	image->registration_sequence = registration_sequence;
 
+	{
+		static int dbg = 0;
+		if (dbg < 8)
+		{
+			Com_Printf("LoadPVR[DBG]: OK %s code=%d fmt=%d %dx%d texnum=%d glIsTex=%d\n",
+				   name, code, fmt, w, h, texnum, (int)glIsTexture(texnum));
+			dbg++;
+		}
+	}
+
 	FS_FreeFile(raw);
 	return image;
+#endif
 
 fail:
 	FS_FreeFile(raw);
@@ -218,6 +423,12 @@ fail:
 struct image_s*
 LoadDT(const char *name, const char* namewe, imagetype_t type)
 {
+#ifdef RENDERER_PVR
+	/* .dt (DcTx, UI atlas) uses the GLdc path; not needed for the F0 world
+	 * POC. The loader falls back to the WAL/PNG -> R_LoadPic (PVR) path. */
+	(void)name; (void)namewe; (void)type;
+	return NULL;
+#else
 	byte *raw = NULL;
 	int raw_size = FS_LoadFile(name, (void**)&raw);
 	if (!raw || raw_size <= 0)
@@ -242,11 +453,19 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	if (w <= 0 || h <= 0 || w > 2048 || h > 2048)
 		goto fail;
 
-	GLuint texnum;
-	glGenTextures(1, &texnum);
+	int q2id = qGL_NewTextureID();
+	if (q2id == 0)
+		goto fail;
+	GLuint texnum = qGL_TextureID(q2id);
 	glBindTexture(GL_TEXTURE_2D, texnum);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+	/* Drain stale GL errors before uploading (see LoadPVR). */
+	while (glGetError() != GL_NO_ERROR)
+	{
+		/* discard */
+	}
 
 	if (vq_flag == TEXDT_VQ)
 	{
@@ -293,14 +512,14 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 
 	if (glGetError() != GL_NO_ERROR)
 	{
-		glDeleteTextures(1, &texnum);
+		qGL_ReleaseTextureID(q2id);
 		goto fail;
 	}
 
 	struct image_s *image = R_FindFreeImage();
 	if (!image)
 	{
-		glDeleteTextures(1, &texnum);
+		qGL_ReleaseTextureID(q2id);
 		goto fail;
 	}
 
@@ -308,9 +527,17 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	image->type = type;
 	image->width = w;
 	image->height = h;
+	image->asset_width = w;
+	image->asset_height = h;
 	image->upload_width = w;
 	image->upload_height = h;
-	image->texnum = texnum;
+	image->scale_u = 1.0f;
+	image->scale_v = 1.0f;
+	image->sl = 0.0f;
+	image->tl = 0.0f;
+	image->sh = 1.0f;
+	image->th = 1.0f;
+	image->texnum = q2id;
 	image->fmt = (vq_flag == TEXDT_VQ) ? FMT_VQ : FMT_NONE;
 	image->registration_sequence = registration_sequence;
 
@@ -320,6 +547,7 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 fail:
 	FS_FreeFile(raw);
 	return NULL;
+#endif /* RENDERER_PVR */
 }
 
 #endif /* PLATFORM_DC */

@@ -137,10 +137,17 @@ endif
 ifeq ($(BUILD_TYPE), gl)
   RENDER_CFLAGS := -DRENDERER_GL
   OBJS_LIST     := $(CORE_OBJS_LIST) $(GL_OBJS_)
-  TARGET_NAME   := $(TARGET_PREFIX)_gl_$(MODE)
+  # DC GLdc renombrado a gldc para distinguirlo del GL de escritorio (PC).
+  TARGET_NAME   := $(if $(PLATFORM_DC),$(TARGET_PREFIX)_gldc_$(MODE),$(TARGET_PREFIX)_gl_$(MODE))
   ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
   endif
+else ifeq ($(BUILD_TYPE), pvr)
+  RENDER_CFLAGS := -DRENDERER_PVR
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(PVR_OBJS_)
+  TARGET_NAME   := $(TARGET_PREFIX)_pvr_$(MODE)
+  # El renderer PVR nativo NO linka GLdc. SDL2-DC añade -lGL a PLAT_LIBS.
+  PLAT_LIBS     := $(filter-out -lGL,$(PLAT_LIBS))
 else ifeq ($(BUILD_TYPE), launcher)
   RENDER_CFLAGS :=
   TARGET_NAME   := launcher
@@ -187,7 +194,7 @@ endif
 # Build targets                                           #
 # ------------------------------------------------------ #
 
-.PHONY: pc gl debug.gl launcher clean cleanall config do_build
+.PHONY: pc gl debug.gl pvr debug.pvr launcher clean cleanall config do_build
 .PHONY: pc.gl pc.debug.gl
 .PHONY: binaries debug.binaries
 .PHONY: clean-pc32 clean-pc64 clean-dc
@@ -210,6 +217,13 @@ gl:
 
 debug.gl:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl MODE=debug do_build
+
+# Native PVR renderer (Dreamcast only). PVR_OBJS_ se define en objs_dreamcast.mk.
+pvr:
+	@$(MAKE) --no-print-directory BUILD_TYPE=pvr MODE=release do_build
+
+debug.pvr:
+	@$(MAKE) --no-print-directory BUILD_TYPE=pvr MODE=debug do_build
 
 launcher:
 	@$(MAKE) --no-print-directory BUILD_TYPE=launcher MODE=release do_build

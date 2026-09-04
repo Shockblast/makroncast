@@ -207,7 +207,9 @@ void
 VID_Init(void)
 {
 
-#ifdef RENDERER_GL
+#ifdef RENDERER_PVR
+	const char *default_renderer = "pvr";
+#elif defined(RENDERER_GL)
 	const char *default_renderer = "gl";
 #else
 	const char *default_renderer = "soft";

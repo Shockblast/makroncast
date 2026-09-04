@@ -1,17 +1,18 @@
 /*
    Makroncast Loader
-   Simple Boot Menu to select between Software and OpenGL renderers.
+   Simple Boot Menu to select between GLdc (fallback) and native PVR renderers.
 */
 
 #include <kos.h>
 #include <stdlib.h>
+#include <stdint.h>
 
-extern uint8 romdisk[];
+extern uint8_t romdisk[];
 KOS_INIT_FLAGS(INIT_DEFAULT | INIT_MALLOCSTATS);
 
 // Paths to game binaries on the CD
-#define BINARY_SOFT "/cd/makroncast_dc_soft.bin"
-#define BINARY_GL   "/cd/makroncast_dc_gl_debug.bin"
+#define BINARY_GLDC "/cd/makroncast_dc_gldc_debug.bin"
+#define BINARY_PVR  "/cd/makroncast_dc_pvr_debug.bin"
 
 // Helper to load and execute a binary
 void launch_game(const char *path) {
@@ -59,19 +60,19 @@ void draw_menu(int selected) {
 	
 	y += 40;
 
-	// Option 0: OpenGL (Hardware)
+	// Option 0: Native PVR
 	if(selected == 0)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> OpenGL Renderer   (Hardware)    ");
+		bfont_draw_str_vram_fmt(20, y, 1, "-> PVR Renderer     (Native)      ");
 	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   OpenGL Renderer   (Hardware)    ");
+		bfont_draw_str_vram_fmt(20, y, 1, "   PVR Renderer     (Native)      ");
 
 	y += 30;
 
-	// Option 1: Software
+	// Option 1: GLdc (Fallback)
 	if(selected == 1)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> Software Renderer (Fallback)    ");
+		bfont_draw_str_vram_fmt(20, y, 1, "-> GLdc Renderer    (Fallback)    ");
 	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   Software Renderer (Fallback)    ");
+		bfont_draw_str_vram_fmt(20, y, 1, "   GLdc Renderer    (Fallback)    ");
 
 	y += 20;
 
@@ -115,12 +116,12 @@ int main(int argc, char **argv) {
 
 				if(pressed & (CONT_A | CONT_START)) {
 					if(selected == 0) {
-						printf("Launching OpenGL...\n");
-						launch_game("/cd/makroncast_dc_gl_debug.bin");
+						printf("Launching PVR...\n");
+						launch_game("/cd/makroncast_dc_pvr_debug.bin");
 					}
 					if(selected == 1) {
-						printf("Launching Software...\n");
-						launch_game("/cd/makroncast_dc_soft.bin");
+						printf("Launching GLdc...\n");
+						launch_game("/cd/makroncast_dc_gldc_debug.bin");
 					}
 				}
 			}

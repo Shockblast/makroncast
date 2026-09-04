@@ -5,7 +5,7 @@
 MAKRONCAST_SRC := src
 
 ifeq ($(WITH_RAMCAST_WRAP), yes)
-WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc
+WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=memalign
 else
 WRAP_LDFLAGS :=
 endif
@@ -193,6 +193,8 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_cull.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_sky.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_warp.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_world.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_alias.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_misc.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_cvar.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_shadows.o

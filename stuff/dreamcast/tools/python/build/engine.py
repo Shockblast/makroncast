@@ -5,7 +5,7 @@ from pathlib import Path
 from config import cfg, enter_container
 
 
-def _parse_build_flags(args: list[str]) -> dict:
+def _parse_build_flags(args: list[str], allowed_rend=None) -> dict:
     flags = {"type": "debug", "rend": None, "arch": 64}
     i = 0
     while i < len(args):
@@ -17,8 +17,10 @@ def _parse_build_flags(args: list[str]) -> dict:
         elif a in ("--rend",) and i + 1 < len(args):
             i += 1
             flags["rend"] = args[i]
-            if flags["rend"] != "gl":
-                print(f"Error: --rend must be gl, got '{flags['rend']}'")
+            if allowed_rend is None:
+                allowed_rend = ("gl", "gldc", "pvr")
+            if flags["rend"] not in allowed_rend:
+                print(f"Error: --rend must be {'/'.join(allowed_rend)}, got '{flags['rend']}'")
                 sys.exit(1)
         elif a in ("--arch",) and i + 1 < len(args):
             i += 1
@@ -39,13 +41,16 @@ def _make(platform: str, target: str):
 
 def _sync_dc_binaries(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
+    # gldc (fallback) + pvr (nativo). "gl" legacy se copia solo durante la
+    # transicion para no romper el mirror con binarios viejos.
     for variant in ("debug", "release"):
         suffix = f"_{variant}"
-        src = cfg.BUILD_DIR / f"makroncast_dc_gl{suffix}.bin"
-        dst = out_dir / f"makroncast_dc_gl{suffix}.bin"
-        if src.exists():
-            shutil.copy2(src, dst)
-            print(f"  [BIN] {src.name} -> {dst.name}")
+        for rend in ("gldc", "pvr", "gl"):
+            src = cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
+            dst = out_dir / f"makroncast_dc_{rend}{suffix}.bin"
+            if src.exists():
+                shutil.copy2(src, dst)
+                print(f"  [BIN] {src.name} -> {dst.name}")
 
 
 def _sync_pc_binaries(arch: int, out_dir: Path):
@@ -63,13 +68,17 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 # ── commands ──
 
 def cmd_dc(args: list[str]):
-    flags = _parse_build_flags(args)
+    flags = _parse_build_flags(args, allowed_rend=("gl", "gldc", "pvr"))
+    # Alias transitorio: --rend gl == gldc (el GL de DC es GLdc).
+    rend = "gldc" if flags["rend"] == "gl" else flags["rend"]
     make_target = {
         ("debug", None): "debug.gl",
         ("release", None): "gl",
-        ("debug", "gl"): "debug.gl",
-        ("release", "gl"): "gl",
-    }.get((flags["type"], flags["rend"]))
+        ("debug", "gldc"): "debug.gl",
+        ("release", "gldc"): "gl",
+        ("debug", "pvr"): "debug.pvr",
+        ("release", "pvr"): "pvr",
+    }.get((flags["type"], rend))
     if make_target is None:
         print("Error: invalid combination of flags")
         sys.exit(1)
@@ -78,7 +87,7 @@ def cmd_dc(args: list[str]):
 
 
 def cmd_pc(args: list[str]):
-    flags = _parse_build_flags(args)
+    flags = _parse_build_flags(args, allowed_rend=("gl",))
     make_targets = {
         ("debug", None): "pc.debug.gl",
         ("release", None): "pc.gl",
@@ -183,12 +192,18 @@ def _rmtree(p: Path):
 
 
 def cmd_build(args: list[str]):
-    flags = _parse_build_flags(args)
+    flags = _parse_build_flags(args, allowed_rend=("gl", "gldc", "pvr"))
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
 
-    make_target = "debug.gl" if not release else "gl"
-    _make("dreamcast", make_target)
+    # Full DC build: ambos renderers (gldc fallback + pvr nativo) + launcher.
+    # El CDI lleva ambos bins y el launcher deja elegir.
+    if release:
+        _make("dreamcast", "gl")
+        _make("dreamcast", "pvr")
+    else:
+        _make("dreamcast", "debug.gl")
+        _make("dreamcast", "debug.pvr")
     enter_container("make PLATFORM=dreamcast launcher")
 
     _sync_dc_binaries(cfg.QUAKE2_DIR)
@@ -207,5 +222,5 @@ def cmd_build(args: list[str]):
               "wav": True, "ogg": True, "cin": True,
               "png": False, "dxt": False, "pvr": True, "dt": False,
               "adpcm": True, "roq": True,
-              "core": True, "cfg": True, "bench": False})
+              "core": True, "cfg": True, "bench": False, "blob": True})
     cmd_cdi({})

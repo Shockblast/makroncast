@@ -38,7 +38,9 @@ PC32_BIN_BASE   = "makroncast_pc32"
 PC64_BIN_BASE   = "makroncast_pc64"
 
 # --- Dreamcast ELF & CDI paths ---
-ELF_DC_GL_DEBUG     = BUILD_DIR / "makroncast_dc_gl_debug.elf"
+ELF_DC_GL_DEBUG     = BUILD_DIR / "makroncast_dc_gl_debug.elf"   # legacy (pre-gldc)
+ELF_DC_GLDC_DEBUG   = BUILD_DIR / "makroncast_dc_gldc_debug.elf"
+ELF_DC_PVR_DEBUG    = BUILD_DIR / "makroncast_dc_pvr_debug.elf"
 CDI_DC              = RELEASE_DIR / "makroncast_dc.cdi"
 
 # --- Container ---
@@ -69,6 +71,13 @@ TEX_CB       = "small"      # Codebook size: "small" (recomendado), 1-256, o "25
 TEX_MIP      = True          # Generate mipmaps
 TEX_DITHER   = 0.0           # Dithering amount
 TEX_PC_FMT   = ""            # "" | "dxt1" | "dxt5"
+
+# Max texture dimension per directory type (Dreamcast VRAM constraint).
+# Larger sources are downscaled at cook time. Model skins at 512x512 are the
+# biggest VRAM hog on DC (8MB); 256 is the practical ceiling.
+TEX_MAX_SIZE_TEXTURES = 256  # textures/ (world)
+TEX_MAX_SIZE_MODELS   = 256  # models/, players/, env/ (skins)
+TEX_MAX_SIZE_UI       = 512  # pics/, sprites/ (menu/HUD backgrounds)
 
 # --- Sound conversion defaults ---
 # 0 = auto-detect from source file.

@@ -9,7 +9,8 @@
 #   !path         -> exclude from an included directory (must come after it)
 
 # Boot essentials (root of the mirror)
-makroncast_dc_gl_debug.bin
+makroncast_dc_gldc_debug.bin
+makroncast_dc_pvr_debug.bin
 
 # Engine core files
 baseq2/config.cfg

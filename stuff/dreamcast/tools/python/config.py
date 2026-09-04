@@ -49,7 +49,9 @@ class Config:
     PC64_BIN_BASE: str
 
     # ── Build artifacts ──
-    ELF_DC_GL_DEBUG: Path
+    ELF_DC_GL_DEBUG: Path  # legacy (pre-gldc); puede quedar vacio
+    ELF_DC_GLDC_DEBUG: Path
+    ELF_DC_PVR_DEBUG: Path
     CDI_DC: Path
 
     # ── Container ──
@@ -79,6 +81,9 @@ class Config:
     TEX_MIP: bool
     TEX_DITHER: float
     TEX_PC_FMT: str
+    TEX_MAX_SIZE_TEXTURES: int
+    TEX_MAX_SIZE_MODELS: int
+    TEX_MAX_SIZE_UI: int
 
     # ── Sound defaults ──
     SND_SFX_RATE: int

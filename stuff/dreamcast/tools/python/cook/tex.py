@@ -182,6 +182,35 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             w, h = dims if dims else (0, 0)
             pot = is_power_of_two(w) and is_power_of_two(h)
 
+            # Downscale oversized sources + square non-square VQ sources.
+            # (The Dreamcast renderer uploads level-0 only, so no -m; without
+            # mipmaps pvrtex's -R X2 no longer squares, and VQ refuses
+            # non-square -- so do both transforms here in Python.)
+            if rel.startswith(("models/", "players/", "env/")):
+                max_size = config.cfg.TEX_MAX_SIZE_MODELS
+            elif rel.startswith(("pics/", "sprites/")):
+                max_size = config.cfg.TEX_MAX_SIZE_UI
+            else:
+                max_size = config.cfg.TEX_MAX_SIZE_TEXTURES
+            scaled_tmp = None
+            needs_save = False
+            if max_size and (w > max_size or h > max_size):
+                scale = max_size / max(w, h)
+                w, h = max(1, int(w * scale)), max(1, int(h * scale))
+                needs_save = True
+            if vq and w != h:
+                sq = 1 << (max(w, h) - 1).bit_length()
+                w = h = sq
+                needs_save = True
+            if needs_save:
+                from PIL import Image
+                img = Image.open(fullpath).convert("RGBA")
+                img = img.resize((w, h), Image.LANCZOS)
+                scaled_tmp = os.path.join(d, base + ".scaled.png")
+                img.save(scaled_tmp)
+                src = os.path.join(ctr_d, base + ".scaled.png")
+                pot = is_power_of_two(w) and is_power_of_two(h)
+
             if vq:
                 if cb == "small" and (not pot or not pot):
                     cmd += " -c"
@@ -202,7 +231,10 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             elif not pot and pad_pot:
                 cmd += " -r UP"
 
-            if kw.get("mip", True):
+            # DC .PVR: the native PVR renderer uploads only level 0 (no mipmap
+            # sampling), so mip bytes are pure disc waste. Skip -m for PVR;
+            # keep it for the desktop .DDS path (GL uses hardware mipmaps).
+            if output_fmt == "dds" and kw.get("mip", True):
                 cmd += " -m"
             if kw.get("dither", 0.0):
                 cmd += f" -d {kw['dither']}"
@@ -215,6 +247,9 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             return {"ok": False, "rel": rel, "error": f"unknown format {output_fmt}"}
 
         success, err = _run_in_container(cmd)
+        if scaled_tmp:
+            if os.path.exists(scaled_tmp):
+                os.remove(scaled_tmp)
         if success:
             host_dst = os.path.join(d, base + "." + output_fmt)
             dst_size = os.path.getsize(host_dst) if os.path.exists(host_dst) else 0
