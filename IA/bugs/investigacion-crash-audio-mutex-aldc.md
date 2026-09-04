@@ -1,7 +1,7 @@
 # Investigación: crash de audio en Dreamcast — assert de mutex (ALdc + KOS)
 
-> Estado: investigación read-only (sin fix aplicado).
-> Fecha: 2026-08-24.
+> Estado: **RESUELTO — fix aplicado en `al_dc.c` (workaround, opción 3).**
+> Fecha: 2026-08-24 (investigación) / 2026-09-04 (fix).
 > Herramientas: Flycast (log), `sh-elf-addr2line` sobre `build/makroncast_dc_gl_debug.elf`,
 > `git fetch` del upstream de KallistiOS y de ALdc (simulant/aldc).
 
@@ -148,6 +148,93 @@ arriba (ni KOS ni ALdc). El arreglo debe hacerse en ALdc.
 3. **Alternativa sin tocar ALdc** — investigar si es evitable desde el lado makroncast
    (`al_dc.c`), p. ej. precargando el driver de sonido de KOS para que el estado del mutex sea
    correcto antes de `alcOpenDevice`.
+
+## Decisión (2026-09-04): opción 3 aplicada
+
+Se eligió el workaround en el lado makroncast **sin tocar el toolchain** (contenedor KOSAIO
+efímero, patch en biblioteca externa difícil de persistir).
+
+**Cambio en `src/backends/sound/AL/al_dc.c` `SND_Init()`:**
+
+```c
+#include <dc/sound/sound.h>
+...
+snd_sh4_to_aica_stop();   // pre-bloquea queue_proc_mutex
+al_device = alcOpenDevice(NULL);
+```
+
+- `snd_sh4_to_aica_stop()` → `mutex_lock(&queue_proc_mutex)` (holder=hilo actual, count=1).
+- `alcOpenDevice` → ALdc `init_spu()` → `snd_init()` (no toca el mutex) →
+  `snd_sh4_to_aica_start()` → `mutex_unlock` ahora es válido (mismo hilo, count>0).
+- El mutex queda balanceado; el driver ARM ya fija `process_ok=1` en boot
+  (`arm/main.c:201`), así que el estado final de la cola es correcto.
+- En rutas de fallo posteriores a `init_spu`, ALdc ya hizo su `start()`, así que no queda
+  lock colgando.
+
+**Riesgo asumido:** el fix depende de la secuencia interna de ALdc
+(`alcOpenDevice → _alInitDevices → init_spu → snd_sh4_to_aica_start`). Si ALdc se arregla
+upstream (p. ej. emparejando `stop()`+`start()`, opción 1), este pre-lock quedaría colgando:
+quitar la línea 41 de `al_dc.c` y re-testear.
+
+## Seguimiento (2026-09-04): crashes y lentitud posteriores al fix del mutex
+
+Una vez el audio inicializaba (fix anterior), aparecieron nuevos problemas que se
+investigaron y resolvieron:
+
+### Crash 2: `source_queue_at` (private.h:180) — durante las cinemáticas
+
+```
+Assertion "i < MAX_BUFFERS_PER_QUEUE" failed at src/private.h:180 in `source_queue_at'
+```
+
+**Causa:** `AL_RawSamples` (`al_shared.c`) encolaba un buffer nuevo en `al_music_source`
+por cada chunk de audio del RoQ **sin desencolar nunca los ya reproducidos**. La cola de ALdc
+(`MAX_BUFFERS_PER_QUEUE = 8`) se desborda y su iterador (`queue_index`) se pasa del tamaño
+(el reset `== source_queue_size` no dispara mientras la cola crece) → assert.
+
+**Fix:** streaming acotado en `AL_RawSamples` — antes de encolar, desencolar (`AL_BUFFERS_PROCESSED`)
+y borrar los buffers ya reproducidos. Es la misma disciplina que el streaming de música.
+
+### Crash 3 (potencial) + lentitud en gameplay: `AL_BUFFERS_QUEUED` no soportado por ALdc
+
+`MUS_Update` / `flush_buffers` (`music_main.c`) consultaban `alGetSourcei(AL_BUFFERS_QUEUED)`,
+que **ALdc no implementa** (devuelve `AL_INVALID_ENUM` sin escribir el valor). El `queued`
+quedaba con basura de pila: el bucle `while (queued < 4)` podía decodificar y encolar
+varios chunks de ADPCM (hasta 4×16KB) **cada frame** → SH-4 saturado (juego lento) y riesgo
+de desbordar la cola de ALdc igual que en el crash 2.
+
+**Fix:** contador `al_music_queued` mantenido por makroncast (al_shared.c + music_main.c),
+que sustituye a `AL_BUFFERS_QUEUED`. `flush_buffers` ahora hace `alSourceStop` primero
+(lo que marca todos los buffers como procesados) y desencola `al_music_queued` buffers.
+
+### Sin sonidos en gameplay: `s_numchannels == 0` en DC + `AL_Platform_Update` no-op
+
+- `s_numchannels` solo se fijaba en el backend PC (`al_pc.c:1337`). En DC quedaba en 0 →
+  `S_PickChannel()` nunca encontraba canal → ningún SFX.
+- `AL_Platform_Update` era un no-op en DC → el driver por-frame (que en PC procesa la lista de
+  `playsound_t` pendientes vía `S_IssuePlaysound`, gestiona canales, espacializa, añade
+  loopsounds y llama `Music_Stream()`) nunca se ejecutaba → ni SFX ni música en gameplay.
+  De ahí que `S_IssuePlaysound`/`AL_PlayChannel` ni siquiera se linkearan en DC (gc-sections).
+
+**Fix:** se portó el driver por-frame de `al_pc.c` a `al_dc.c` (sin extensiones EFX):
+- `SND_Init` fija `s_numchannels = generated_sources`.
+- `AL_PlayChannel` / `AL_StopChannel` / `AL_Spatialize` (fuentes por canal `al_sources[]`).
+- `AL_FindLoopingSound` / `AL_AddLoopSounds` / `AL_IssuePlaysounds`.
+- `AL_Platform_Update` implementado (gestión de canales + loopsounds + `Music_Stream` +
+  `AL_IssuePlaysounds`).
+
+**Nota ALdc:** `alDistanceModel`, doppler, reverb y EFX no están implementados en ALdc; la
+atenuación usa el modelo por defecto de ALdc (`AL_INVERSE_DISTANCE_CLAMPED`). El límite de 64
+voces de la AICA degrada con gracia (`_alPlayEntry` no asigna canal y marca STOPPED).
+
+### Archivos tocados (2026-09-04)
+
+| Archivo | Cambio |
+|---|---|
+| `src/backends/sound/AL/al_common.h` | `extern int al_music_queued` |
+| `src/backends/sound/AL/al_shared.c` | `AL_RawSamples` streaming acotado; define `al_music_queued` |
+| `src/backends/sound/music/music_main.c` | `flush_buffers`/`MUS_Update` usan `al_music_queued` |
+| `src/backends/sound/AL/al_dc.c` | `s_numchannels`; `AL_PlayChannel`/`AL_StopChannel`/`AL_Spatialize`; `AL_FindLoopingSound`/`AL_AddLoopSounds`/`AL_IssuePlaysounds`; `AL_Platform_Update` real |
 
 ## Referencias
 

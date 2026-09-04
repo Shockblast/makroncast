@@ -287,15 +287,18 @@ static int music_chunk_samples(void)
 static void flush_buffers(void)
 {
 	if (!al_music_source) return;
-	int queued;
-	alGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &queued);
-	while (queued--) {
+
+	/* Stop first (marks every queued buffer processed) so the unqueue loop
+	   below can drain all of them. al_music_queued replaces AL_BUFFERS_QUEUED,
+	   which ALdc does not implement. */
+	alSourceStop(al_music_source);
+	while (al_music_queued > 0) {
 		ALuint buffer;
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
 		AL_RemoveBuffer(buffer);
+		al_music_queued--;
 	}
-	alSourceStop(al_music_source);
 	alSource3f(al_music_source, AL_POSITION, 0.0f, 0.0f, 0.0f);
 }
 
@@ -369,14 +372,16 @@ void MUS_Update(void)
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
 		alDeleteBuffers(1, &buffer);
 		AL_RemoveBuffer(buffer);
+		al_music_queued--;
 	}
-
-	int queued;
-	alGetSourcei(al_music_source, AL_BUFFERS_QUEUED, &queued);
 
 	if (adpcm_playing)
 	{
-		while (queued < 4 && adpcm_stream)
+		/* al_music_queued replaces AL_BUFFERS_QUEUED (not implemented by
+		   ALdc): without it the streaming loop below runs against garbage
+		   and can decode+queue several chunks every frame (slowness +
+		   queue overflow). */
+		while (al_music_queued < 4 && adpcm_stream)
 		{
 			short pcm[MAX_MUSIC_CHUNK_SAMPLES];
 			int samples = ADPCM_Music_Read(adpcm_stream, pcm, music_chunk_samples());
@@ -394,7 +399,7 @@ void MUS_Update(void)
 				     pcm, samples * sizeof(short), adpcm_rate);
 			AL_TrackBuffer(buffer, samples * sizeof(short));
 			alSourceQueueBuffers(al_music_source, 1, &buffer);
-			queued++;
+			al_music_queued++;
 		}
 	}
 

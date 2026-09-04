@@ -10,6 +10,11 @@
 /* Shared OpenAL State */
 extern ALuint al_music_source;
 
+/* Number of buffers currently queued on al_music_source. ALdc does not
+   implement AL_BUFFERS_QUEUED, so the music/raw-sample streams track the
+   count themselves (bounded streaming, MAX_BUFFERS_PER_QUEUE = 8). */
+extern int al_music_queued;
+
 /* Platform-specific update hook */
 void AL_Platform_Update(void);
 

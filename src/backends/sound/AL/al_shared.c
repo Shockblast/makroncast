@@ -4,6 +4,7 @@
 #include "../codecs/adpcm_sfx.h"
 
 int active_buffers;
+int al_music_queued = 0;
 static qboolean streamPlaying;
 
 #define AL_MAX_BUFTRACK 512
@@ -136,6 +137,22 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 	format = AL_GetFormat(width, channels);
 
 	size_t buf_size = samples * width * channels;
+
+	/* Bounded streaming: release chunks already played before queueing a new
+	   one. Without this the cinematic raw-samples path floods the music source
+	   and overruns ALdc's MAX_BUFFERS_PER_QUEUE (crash in source_queue_at). */
+	ALint processed = 0;
+	alGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &processed);
+	while (processed-- > 0)
+	{
+		ALuint done;
+		alSourceUnqueueBuffers(al_music_source, 1, &done);
+		alDeleteBuffers(1, &done);
+		al_track_remove(done);
+		al_music_queued--;
+		active_buffers--;
+	}
+
 	alGenBuffers(1, &buffer);
 	alBufferData(buffer, format, (ALvoid *)data, buf_size, rate);
 	al_track_add(buffer, buf_size);
@@ -149,6 +166,7 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 	alSourcef(al_music_source, AL_GAIN, volume);
 
 	alSourceQueueBuffers(al_music_source, 1, &buffer);
+	al_music_queued++;
 
 	ALint state;
 	alGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
