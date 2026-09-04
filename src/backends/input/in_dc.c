@@ -13,15 +13,17 @@
  *   [0]=CONT_C, [1]=CONT_B, [2]=CONT_A, [3]=CONT_START,
  *   [4]=CONT_Z, [5]=CONT_Y, [6]=CONT_X, [7]=CONT_D
  *
- * Physical Dreamcast layout: B=bottom, A=right, Y=left, X=top */
+ * Physical Dreamcast layout (Sega style, like Xbox):
+ *   A=bottom, B=right, Y=top, X=left
+ * K_BTN_* convention: NORTH=top, SOUTH=bottom, WEST=left, EAST=right */
 static const int dc_btn_map[8] = {
 	0,            /* 0: CONT_C (not on standard DC pad) */
-	K_BTN_SOUTH,  /* 1: CONT_B (bottom)       */
-	K_BTN_EAST,   /* 2: CONT_A (right)        */
+	K_BTN_EAST,   /* 1: CONT_B (right face button) */
+	K_BTN_SOUTH,  /* 2: CONT_A (bottom face button) */
 	K_ESCAPE,     /* 3: CONT_START            */
 	0,            /* 4: CONT_Z (uncommon)     */
-	K_BTN_WEST,   /* 5: CONT_Y (left)         */
-	K_BTN_NORTH,  /* 6: CONT_X (top)          */
+	K_BTN_NORTH,  /* 5: CONT_Y (top face button) */
+	K_BTN_WEST,   /* 6: CONT_X (left face button) */
 	0             /* 7: CONT_D (uncommon)     */
 };
 
