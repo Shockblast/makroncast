@@ -15,7 +15,7 @@
  *
  * Physical Dreamcast layout: B=bottom, A=right, Y=left, X=top */
 static const int dc_btn_map[8] = {
-	K_BTN_SOUTH,  /* 0: CONT_C (extra bottom) */
+	0,            /* 0: CONT_C (not on standard DC pad) */
 	K_BTN_SOUTH,  /* 1: CONT_B (bottom)       */
 	K_BTN_EAST,   /* 2: CONT_A (right)        */
 	K_ESCAPE,     /* 3: CONT_START            */

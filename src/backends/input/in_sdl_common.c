@@ -243,7 +243,7 @@ void HID_UpdateCommon(void)
 				if (key) Key_Event(key, (event.type == SDL_MOUSEBUTTONDOWN), Sys_Milliseconds());
 				break;
 
-			case SDL_JOYHATMOTION:
+case SDL_JOYHATMOTION:
 				{
 					Uint8 hat = event.jhat.hat;
 					Uint8 new_state = event.jhat.value;
@@ -266,7 +266,7 @@ void HID_UpdateCommon(void)
 				}
 				break;
 
-			case SDL_JOYAXISMOTION:
+case SDL_JOYAXISMOTION:
 				{
 					Sint16 v = event.jaxis.value;
 					switch (event.jaxis.axis) {
@@ -296,7 +296,7 @@ void HID_UpdateCommon(void)
 				}
 				break;
 
-			case SDL_JOYBUTTONDOWN:
+case SDL_JOYBUTTONDOWN:
 			case SDL_JOYBUTTONUP:
 				HID_HandleJoystickEvent(&event);
 				break;

@@ -472,7 +472,12 @@ CL_BaseMove(usercmd_t *cmd)
 
 	Mem_Zero(cmd, sizeof(*cmd));
 
-	VectorCopy(cl.viewangles, cmd->angles);
+	/* NOTE: cmd->angles is short[3] (ANGLE2SHORT). VectorCopy is 12 bytes
+	   on SH-4 (shz_vec3_t) and would overwrite forwardmove/sidemove/upmove
+	   with the high bytes of the viewangles floats — so convert explicitly. */
+	cmd->angles[0] = ANGLE2SHORT(cl.viewangles[0]);
+	cmd->angles[1] = ANGLE2SHORT(cl.viewangles[1]);
+	cmd->angles[2] = ANGLE2SHORT(cl.viewangles[2]);
 
 	if (in_strafe.state & 1)
 	{
