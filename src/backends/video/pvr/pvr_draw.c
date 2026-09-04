@@ -388,16 +388,183 @@ void R_DrawDitherScreen(void)
 	PVR_Draw2DFill(0, 0, viddef.width, viddef.height, 0);
 }
 
+/*--------------------------------------------------------------------------
+ * Raw cinematic frames (R_DrawStretchRaw) -- 2D textured quads.
+ *
+ * The PVR needs POT textures (min 8x8), so each frame is padded to the next
+ * power of two, packed to RGB565 in a reusable RAM scratch, uploaded to a
+ * reusable VRAM scratch with pvr_txr_load, and drawn as a screen-space quad
+ * in the PT list with UVs covering only the real cols x rows region (the
+ * padding is never sampled). The RAM/VRAM scratch is freed when the
+ * cinematic ends (R_DrawFreeCinematicBuffer).
+ *------------------------------------------------------------------------*/
+static byte *vid_buffer_raw;        /* RAM scratch: sw*sh*2 bytes RGB565 */
+static size_t vid_buffer_raw_size;
+static pvr_ptr_t vid_raw_vram;      /* VRAM scratch texture */
+static int vid_raw_vram_w, vid_raw_vram_h;
+
+static int PVR_NextPOT(int v)
+{
+	int s = 8;
+	while (s < v)
+		s <<= 1;
+	return s;
+}
+
+static uint16_t PVR_RGB565FromRGBA(uint32_t rgba)
+{
+	uint16_t r = (rgba >> 16) & 0xff;
+	uint16_t g = (rgba >> 8) & 0xff;
+	uint16_t b = rgba & 0xff;
+	return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+static byte *PVR_EnsureRawScratch(size_t bytes)
+{
+	if (vid_buffer_raw_size >= bytes)
+		return vid_buffer_raw;
+	if (vid_buffer_raw)
+		Z_Free(vid_buffer_raw);
+	vid_buffer_raw = (byte *)Z_Malloc(bytes);
+	vid_buffer_raw_size = vid_buffer_raw ? bytes : 0;
+	return vid_buffer_raw;
+}
+
+static pvr_ptr_t PVR_EnsureRawVram(int sw, int sh)
+{
+	size_t need = (size_t)sw * sh * 2;
+
+	if (vid_raw_vram && vid_raw_vram_w == sw && vid_raw_vram_h == sh)
+		return vid_raw_vram;
+	if (vid_raw_vram) {
+		PVR_VramFree(vid_raw_vram);
+		vid_raw_vram = 0;
+		vid_raw_vram_w = vid_raw_vram_h = 0;
+	}
+	vid_raw_vram = (pvr_ptr_t)PVR_VramAlloc((unsigned)need);
+	if (vid_raw_vram) {
+		vid_raw_vram_w = sw;
+		vid_raw_vram_h = sh;
+	}
+	return vid_raw_vram;
+}
+
+/* One screen-space quad in the PT list carrying a raw RGB565 POT texture. */
+static void PVR_DrawRawFrame(int x, int y, int w, int h, int cols, int rows,
+			     int sw, int sh, pvr_ptr_t vram)
+{
+	pvr_poly_cxt_t cxt;
+	pvr_poly_hdr_t hdr;
+	pvr_vertex_t vp[4];
+	float su, sv;
+	int i;
+
+	PVR_ListBegin(PVR_LIST_PT_POLY);
+
+	pvr_poly_cxt_txr(&cxt, PVR_LIST_PT_POLY,
+			 PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+			 sw, sh, vram, PVR_FILTER_BILINEAR);
+	cxt.txr.env = PVR_TXRENV_REPLACE;      /* raw colors, no modulate */
+	cxt.txr.alpha = 0;
+	cxt.blend.src = PVR_BLEND_ONE;         /* opaque video */
+	cxt.blend.dst = PVR_BLEND_ZERO;
+	cxt.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+	cxt.depth.write = PVR_DEPTHWRITE_ENABLE;
+	cxt.gen.culling = PVR_CULLING_NONE;
+	cxt.gen.fog_type = PVR_FOG_DISABLE;
+	pvr_poly_compile(&hdr, &cxt);
+	pvr_prim(&hdr, sizeof(hdr));
+
+	su = (float)cols / (float)sw;
+	sv = (float)rows / (float)sh;
+
+	vp[0].flags = PVR_CMD_VERTEX;
+	vp[0].x = x;     vp[0].y = y;     vp[0].z = PVR_2D_Z;
+	vp[0].u = 0.0f;  vp[0].v = 0.0f;
+	vp[0].argb = 0xffffffff; vp[0].oargb = 0;
+
+	vp[1].flags = PVR_CMD_VERTEX;
+	vp[1].x = x + w; vp[1].y = y;     vp[1].z = PVR_2D_Z;
+	vp[1].u = su;     vp[1].v = 0.0f;
+	vp[1].argb = 0xffffffff; vp[1].oargb = 0;
+
+	vp[2].flags = PVR_CMD_VERTEX;
+	vp[2].x = x;     vp[2].y = y + h; vp[2].z = PVR_2D_Z;
+	vp[2].u = 0.0f;  vp[2].v = sv;
+	vp[2].argb = 0xffffffff; vp[2].oargb = 0;
+
+	vp[3].flags = PVR_CMD_VERTEX_EOL;
+	vp[3].x = x + w; vp[3].y = y + h; vp[3].z = PVR_2D_Z;
+	vp[3].u = su;     vp[3].v = sv;
+	vp[3].argb = 0xffffffff; vp[3].oargb = 0;
+
+	for (i = 0; i < 4; i++)
+		pvr_prim(&vp[i], sizeof(pvr_vertex_t));
+}
+
 void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 		      const byte *data, int bits)
 {
-	/* cinematic/RoQ frames: not wired to PVR textures yet (F2+). No-op. */
-	(void)x; (void)y; (void)w; (void)h; (void)cols; (void)rows;
-	(void)data; (void)bits;
+	int sw, sh, i;
+	uint16_t *dst;
+
+	if (!data || cols <= 0 || rows <= 0)
+		return;
+
+	sw = PVR_NextPOT(cols);
+	sh = PVR_NextPOT(rows);
+
+	dst = (uint16_t *)PVR_EnsureRawScratch((size_t)sw * sh * 2);
+	if (!dst)
+		return;
+
+	/* Zero the padding so bilinear filtering never bleeds stale texels in
+	 * at the UV seams (cols..sw / rows..sh). */
+	Mem_Zero(dst, (size_t)sw * sh * 2);
+
+	if (bits == 8) {
+		for (i = 0; i < rows; i++) {
+			const byte *src = data + i * cols;
+			uint16_t *d = dst + (size_t)i * sw;
+			int j;
+			for (j = 0; j < cols; j++)
+				d[j] = PVR_RGB565FromRGBA(pal_current_rgba[src[j]]);
+		}
+	} else if (bits == 16) {
+		for (i = 0; i < rows; i++)
+			Mem_Copy(dst + (size_t)i * sw, data + i * cols * 2, cols * 2);
+	} else { /* 32-bit RGBA */
+		for (i = 0; i < rows; i++) {
+			const byte *src = data + i * cols * 4;
+			uint16_t *d = dst + (size_t)i * sw;
+			int j;
+			for (j = 0; j < cols; j++, src += 4)
+				d[j] = PVR_RGB565FromRGBA((uint32_t)src[0] << 16 |
+							   (uint32_t)src[1] << 8 |
+							   src[2]);
+		}
+	}
+
+	if (!PVR_EnsureRawVram(sw, sh))
+		return;
+
+	pvr_txr_load(dst, vid_raw_vram, (size_t)sw * sh * 2);
+
+	PVR_DrawRawFrame(x, y, w, h, cols, rows, sw, sh, vid_raw_vram);
 }
 
 void R_DrawFreeCinematicBuffer(void)
 {
+	if (vid_raw_vram) {
+		PVR_VramFree(vid_raw_vram);
+		vid_raw_vram = 0;
+		vid_raw_vram_w = vid_raw_vram_h = 0;
+	}
+	if (vid_buffer_raw) {
+		Z_Free(vid_buffer_raw);
+		vid_buffer_raw = NULL;
+		vid_buffer_raw_size = 0;
+	}
 }
 
 #endif /* RENDERER_PVR */

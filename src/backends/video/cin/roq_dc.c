@@ -73,21 +73,37 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		current_time = (float)Sys_Milliseconds() / 1000.0f;
 	}
 
-	if (vid_renderer && Q_stricmp(vid_renderer->string, "soft") == 0) {
-		if (!roq_textures[0]) {
+	/* The direct-PVR path is the ONLY correct one on the native PVR renderer:
+	 * it owns a self-contained scene per frame (scene_begin -> quad ->
+	 * scene_finish), and dreamroq's stride/tex_height are already POT-padded.
+	 * config.cfg may carry vid_renderer "gl" from a GLdc session, so gate on
+	 * the build, not the cvar. GLdc/soft keep the GL-style branch below. */
+#ifdef RENDERER_PVR
+	if (1)
+#else
+	if (vid_renderer && Q_stricmp(vid_renderer->string, "soft") == 0)
+#endif
+	{
+		if (!roq_textures[0] || !roq_textures[1]) {
+			if (roq_textures[0]) { pvr_mem_free(roq_textures[0]); roq_textures[0] = 0; }
+			if (roq_textures[1]) { pvr_mem_free(roq_textures[1]); roq_textures[1] = 0; }
 			roq_textures[0] = pvr_mem_malloc(stride * tex_height * 2);
 			roq_textures[1] = pvr_mem_malloc(stride * tex_height * 2);
 		}
 
-		pvr_txr_load(buf, roq_textures[roq_current_frame], stride * tex_height * 2);
-		
 		pvr_wait_ready();
 		pvr_scene_begin();
 		pvr_list_begin(PVR_LIST_OP_POLY);
 		
 		pvr_poly_cxt_t cxt;
 		pvr_poly_hdr_t hdr;
-		pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, stride, tex_height, roq_textures[roq_current_frame], PVR_FILTER_TRILINEAR2);
+		if (roq_textures[roq_current_frame]) {
+			pvr_txr_load(buf, roq_textures[roq_current_frame], stride * tex_height * 2);
+			pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, stride, tex_height, roq_textures[roq_current_frame], PVR_FILTER_TRILINEAR2);
+		} else {
+			/* VRAM exhausted: solid black frame instead of crashing the upload. */
+			pvr_poly_cxt_col(&cxt, PVR_LIST_OP_POLY);
+		}
 		pvr_poly_compile(&hdr, &cxt);
 		pvr_prim(&hdr, sizeof(pvr_poly_hdr_t));
 
