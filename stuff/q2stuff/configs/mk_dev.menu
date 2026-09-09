@@ -120,7 +120,7 @@ begin effects
 
 #ifdef RENDERER_GL
     title "OpenGL"
-    toggle "polyblend" gl_polyblend
+    toggle "polyblend" r_polyblend
     range "znear" gl_znear 0.1 10
 #else
     title "Software"

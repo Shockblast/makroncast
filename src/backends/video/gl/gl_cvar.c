@@ -7,17 +7,11 @@
 
 #include "header/local.h"
 
-/* GL-specific cvar pointers */
-cvar_t *r_norefresh;
-cvar_t *gl_overbrightbits;
-
-cvar_t *gl_particle_min_size;
-cvar_t *gl_particle_max_size;
-cvar_t *gl_particle_size;
-cvar_t *gl_particle_att_a;
-cvar_t *gl_particle_att_b;
-cvar_t *gl_particle_att_c;
-cvar_t *gl_particle_square;
+/* GL-specific cvar pointers.
+ * Renderer-shared cvars (r_norefresh, r_overbrightbits, r_particle_*,
+ * r_dynamic, r_polyblend, r_flashblend, r_glow, r_minlight, r_clear) are
+ * defined and registered in r_cvar.c (R_RegisterShared); the GL code reads
+ * them through the #define aliases in header/local.h. */
 
 cvar_t *gl_particle_method;
 cvar_t *gl_multitexture;
@@ -26,7 +20,6 @@ cvar_t *gl_tilerendering;
 cvar_t *gl_drawbuffer;
 cvar_t *gl_shadows;
 cvar_t *gl_stencilshadow;
-cvar_t *gl_dynamic;
 cvar_t *gl_nobind;
 cvar_t *gl_round_down;
 cvar_t *gl_picmip;
@@ -35,10 +28,6 @@ cvar_t *gl_showbbox;
 cvar_t *gl_ztrick;
 cvar_t *gl_zfix;
 cvar_t *gl_finish;
-cvar_t *r_clear;
-cvar_t *gl_polyblend;
-cvar_t *gl_flashblend;
-cvar_t *gl_glow;
 cvar_t *gl_saturatelighting;
 cvar_t *gl_texturemode;
 cvar_t *gl_texturealphamode;
@@ -52,7 +41,6 @@ cvar_t *gl_stereo_anaglyph_colors;
 cvar_t *gl_stereo_convergence;
 
 cvar_t *gl_znear;
-cvar_t *gl_minlight;
 cvar_t *r_item_lightpulse;
 cvar_t *r_weaponlight;
 cvar_t *gl_waterwarp;
@@ -69,24 +57,13 @@ extern void R_Strings(void);
 
 void R_RegisterGL(void)
 {
-	/* Register shared cvars + commands first */
+	/* Register shared cvars + commands first (R_RegisterShared registers the
+	 * renderer-shared cvars: r_norefresh, r_overbrightbits, r_particle_*,
+	 * r_dynamic, r_polyblend, r_flashblend, r_glow, r_minlight, r_clear). */
 	R_RegisterShared();
-
-	r_norefresh = Cvar_Get("r_norefresh", "0", 0);
-
-	gl_overbrightbits = Cvar_Get("gl_overbrightbits", "0", CVAR_ARCHIVE);
-
-	gl_particle_min_size = Cvar_Get("gl_particle_min_size", "2", CVAR_ARCHIVE);
-	gl_particle_max_size = Cvar_Get("gl_particle_max_size", "40", CVAR_ARCHIVE);
-	gl_particle_size = Cvar_Get("gl_particle_size", "40", CVAR_ARCHIVE);
-	gl_particle_att_a = Cvar_Get("gl_particle_att_a", "1.0", CVAR_ARCHIVE);
-	gl_particle_att_b = Cvar_Get("gl_particle_att_b", "0.0", CVAR_ARCHIVE);
-	gl_particle_att_c = Cvar_Get("gl_particle_att_c", "0.01", CVAR_ARCHIVE);
-	gl_particle_square = Cvar_Get("gl_particle_square", "0", CVAR_ARCHIVE);
 
 	gl_shadows = Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
 	gl_stencilshadow = Cvar_Get("gl_stencilshadow", "0", CVAR_ARCHIVE);
-	gl_dynamic = Cvar_Get("gl_dynamic", "1", 0);
 	gl_nobind = Cvar_Get("gl_nobind", "0", 0);
 	gl_round_down = Cvar_Get("gl_round_down", "1", 0);
 	gl_picmip = Cvar_Get("gl_picmip", "0", 0);
@@ -95,12 +72,7 @@ void R_RegisterGL(void)
 	gl_ztrick = Cvar_Get("gl_ztrick", "0", 0);
 	gl_zfix = Cvar_Get("gl_zfix", "0", 0);
 	gl_finish = Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
-	r_clear = Cvar_Get("r_clear", "0", 0);
-	gl_polyblend = Cvar_Get("gl_polyblend", "1", 0);
-	gl_flashblend = Cvar_Get("gl_flashblend", "0", 0);
-	gl_glow = Cvar_Get("gl_glow", "1", CVAR_ARCHIVE);
 	gl_znear = Cvar_Get("gl_znear", "4", CVAR_ARCHIVE);
-	gl_minlight = Cvar_Get("gl_minlight", "0", CVAR_ARCHIVE);
 	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
 	r_weaponlight = Cvar_Get("r_weaponlight", "1", CVAR_ARCHIVE);
 

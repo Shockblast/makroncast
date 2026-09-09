@@ -1,7 +1,7 @@
 /*
- * Makroncast - gl_mcbsp.c
+ * Makroncast - r_mcbsp.c
  *
- * MCBSP fast path for the GL brush-model loader.
+ * MCBSP fast path for the shared brush-model loader (renderer-agnostic).
  *
  * Consumes the render sections of an MCB1 container baked offline by
  * cook/mcbsp.py. Every runtime pointer is rebuilt from a baked index,
@@ -11,16 +11,15 @@
  * classic arithmetic - so this path performs no per-element math beyond
  * endian conversion and produces the same hunk contents as the classic
  * IBSP loaders.
+ *
+ * Shared by the GL and native-PVR builds (moved from gl/ in the Fase 1
+ * loader split); it contains no GL calls, only shared structures.
  */
 
-#include "header/local.h"
+#include "r_shared.h"
+#include "../../../common/header/files.h"
+#include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
-
-void LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa);
-void LM_CreateSurfaceLightmap(msurface_t *surf);
-void LM_EndBuildingLightmaps(void);
-void LM_BeginBuildingLightmaps(model_t *m);
-extern void Mod_SetParent(mnode_t *node, mnode_t *parent);
 
 #define MCBR_MAX_SECTIONS 26
 

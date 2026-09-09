@@ -6,7 +6,7 @@
  * F0 (POC): a self-contained world walk (R_RecursiveWorldNode_PVR) that mirrors
  * the gl/ renderer's R_RecursiveWorldNode (gl_surf.c) but submits each visible
  * surface immediately through the PVR store queues instead of chaining into the
- * GL buffer. The glpoly_t are built by the shared loaders (gl_mcbsp/gl_model/
+ * GL buffer. The glpoly_t are built by the shared loaders (r_bsp/r_mcbsp/
  * LM_BuildPolygonFromSurface). The mark/draw refactor (shared mark phase, both
  * renderers consume the same chains) lands in F1.
  *

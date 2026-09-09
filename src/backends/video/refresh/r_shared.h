@@ -466,6 +466,20 @@ void Mod_LoadBrushModelImplementation(struct model_s *mod, void *buffer, int mod
 void Mod_BeginRegistrationImplementation(const char *model);
 qboolean Mod_HasFreeSpace(void);
 
+/* Brush-model loaders (shared: r_bsp.c classic IBSP, r_mcbsp.c MCB1) */
+qboolean Mod_LoadBrushModelMCBSP(struct model_s *mod, const char *name);
+void Mod_SetParent(mnode_t *node, mnode_t *parent);
+
+/* Lightmap geometry + registration (LM_* implemented per renderer) */
+void LM_BuildPolygonFromSurface(struct model_s *currentmodel, msurface_t *fa);
+void LM_BeginBuildingLightmaps(struct model_s *m);
+void LM_CreateSurfaceLightmap(msurface_t *surf);
+void LM_EndBuildingLightmaps(void);
+
+/* Warped-surface subdivision (GL: gl_warp.c, PVR: pvr_image.c stub) */
+void R_SubdivideSurface(struct model_s *loadmodel, msurface_t *fa);
+void R_SubdividePolygon(int numverts, float *verts);
+
 /* Renderer bridges for registration */
 void R_BeginRegistration(const char *model);
 struct model_s *R_RegisterModel(const char *name);
@@ -520,6 +534,24 @@ extern cvar_t *vid_gamma;
 extern cvar_t *vid_smooth;
 extern cvar_t *r_lockpvs;
 extern cvar_t *r_lightmap_format;
+
+/* Renderer-shared cvars (GL + PVR): registered in r_cvar.c as r_*. The GL
+ * build aliases them via #define in gl/header/local.h (gl_dynamic, etc.). */
+extern cvar_t *r_norefresh;
+extern cvar_t *r_overbrightbits;
+extern cvar_t *r_particle_min_size;
+extern cvar_t *r_particle_max_size;
+extern cvar_t *r_particle_size;
+extern cvar_t *r_particle_att_a;
+extern cvar_t *r_particle_att_b;
+extern cvar_t *r_particle_att_c;
+extern cvar_t *r_particle_square;
+extern cvar_t *r_dynamic;
+extern cvar_t *r_polyblend;
+extern cvar_t *r_flashblend;
+extern cvar_t *r_glow;
+extern cvar_t *r_minlight;
+extern cvar_t *r_clear;
 
 void R_RegisterShared(void);
 

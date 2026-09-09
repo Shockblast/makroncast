@@ -41,6 +41,14 @@
 #include "../ref.h"
 
 /*============================================================================
+ * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
+ *==========================================================================*/
+void     R_RegisterPVR(void);
+/* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
+ * as r_*); the GL build reads the same values via #define aliases in
+ * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */
+
+/*============================================================================
  * backend  (pvr_backend.c)
  *==========================================================================*/
 void     PVR_Backend_Init(void);          /* vid_init + pvr_init + palette */

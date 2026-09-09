@@ -38,20 +38,19 @@ else
 CLIENT_PLATFORM_OBJS_ += $(MAKRONCAST_SRC)/backends/video/cin/roq_null.o
 endif
 
-# Loaders compartidos (0-1 GL calls): geometria del mundo en CPU, sin submission.
-# Se linkan en el build PVR para no reimplementar la carga del BSP.
-#   - gl_mcbsp.c: MCB1 -> msurface_t + glpoly_t (0 GL).
-#   - gl_model.c: BSP/submodelos (1 GL: glDefragmentTextureMemory_KOS, stub RENDERER_PVR).
-#   - gl_lightmap.c: LM_BuildPolygonFromSurface; upload/atlas #ifdef RENDERER_PVR no-op.
-PVR_LOADER_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/video/gl/gl_mcbsp.o \
-	$(MAKRONCAST_SRC)/backends/video/gl/gl_model.o \
-	$(MAKRONCAST_SRC)/backends/video/gl/gl_lightmap.o
+# Loaders compartidos (0 GL): geometria del mundo en CPU. Viviven en
+# REFRESH_LOADER_OBJS_ (objs_common.mk) y se linkan en AMBOS builds:
+#   - refresh/r_bsp.c: BSP/submodelos (IBSP clasico).
+#   - refresh/r_mcbsp.c: MCB1 -> msurface_t + glpoly_t.
+#   - refresh/r_lightmap.c: LM_BuildPolygonFromSurface (geometria compartida).
+# El upload/atlas de lightmap GL queda en gl/gl_lightmap.c (solo GL); los
+# stubs PVR (LM_Begin/Create/End + R_RebuildWorldLightmaps) en pvr_lightmap.c.
 
 # Submission PVR (reemplaza GL_OBJS_ cuando BUILD_TYPE=pvr)
 PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_main.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_backend.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_cvar.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_rmath.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_context.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_alloc.o \
@@ -63,8 +62,8 @@ PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_particle.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_sky.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_draw.o \
-	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o \
-	$(PVR_LOADER_OBJS_)
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
 
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \

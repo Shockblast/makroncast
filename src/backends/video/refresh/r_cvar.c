@@ -49,6 +49,25 @@ cvar_t *r_lens_dist;
 cvar_t *r_lens_intens;
 cvar_t *flushmap;
 
+/* Renderer-shared cvars (GL + PVR), historically gl_* in the GL build; the
+ * r_* names are the ones registered (gl/header/local.h keeps #define aliases
+ * so the GL code reads the same pointers). */
+cvar_t *r_norefresh;
+cvar_t *r_overbrightbits;
+cvar_t *r_particle_min_size;
+cvar_t *r_particle_max_size;
+cvar_t *r_particle_size;
+cvar_t *r_particle_att_a;
+cvar_t *r_particle_att_b;
+cvar_t *r_particle_att_c;
+cvar_t *r_particle_square;
+cvar_t *r_dynamic;
+cvar_t *r_polyblend;
+cvar_t *r_flashblend;
+cvar_t *r_glow;
+cvar_t *r_minlight;
+cvar_t *r_clear;
+
 void
 R_RegisterShared(void)
 {
@@ -91,6 +110,27 @@ R_RegisterShared(void)
 	r_lens_dist = Cvar_Get("r_lens_dist", "256", CVAR_ARCHIVE);
 	r_lens_intens = Cvar_Get("r_lens_intens", "1", CVAR_ARCHIVE);
 	flushmap = Cvar_Get("flushmap", "0", 0);
+
+	/* Renderer-shared cvars (GL + PVR). Registered once here so both builds
+	 * read the same config values; the GL build aliases them via #define in
+	 * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */
+	r_norefresh = Cvar_Get("r_norefresh", "0", 0);
+	r_overbrightbits = Cvar_Get("r_overbrightbits", "0", CVAR_ARCHIVE);
+
+	r_particle_min_size = Cvar_Get("r_particle_min_size", "2", CVAR_ARCHIVE);
+	r_particle_max_size = Cvar_Get("r_particle_max_size", "40", CVAR_ARCHIVE);
+	r_particle_size = Cvar_Get("r_particle_size", "40", CVAR_ARCHIVE);
+	r_particle_att_a = Cvar_Get("r_particle_att_a", "1.0", CVAR_ARCHIVE);
+	r_particle_att_b = Cvar_Get("r_particle_att_b", "0.0", CVAR_ARCHIVE);
+	r_particle_att_c = Cvar_Get("r_particle_att_c", "0.01", CVAR_ARCHIVE);
+	r_particle_square = Cvar_Get("r_particle_square", "0", CVAR_ARCHIVE);
+
+	r_dynamic = Cvar_Get("r_dynamic", "1", 0);
+	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
+	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
+	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);
+	r_minlight = Cvar_Get("r_minlight", "0", CVAR_ARCHIVE);
+	r_clear = Cvar_Get("r_clear", "0", 0);
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);
 	Cmd_AddCommand("screenshot", R_ScreenShot);

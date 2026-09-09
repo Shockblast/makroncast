@@ -21,13 +21,17 @@
  *
  * Lightmap handling
  *
+ * GL-only: lightmap atlas allocation/upload and the LM_* registration
+ * callbacks. The shared geometry builder LM_BuildPolygonFromSurface moved
+ * to refresh/r_lightmap.c (used by the native-PVR build as well); the
+ * PVR no-op stubs live in pvr_lightmap.c.
+ *
  * =======================================================================
  */
 
 #include "header/local.h"
 #include "../display/metrics_vram.h"
 
-#ifndef RENDERER_PVR
 extern gllightmapstate_t gl_lms;
 
 int gl_lightmap_bytes = 4;
@@ -195,78 +199,6 @@ LM_AllocBlock(int w, int h, int *x, int *y)
 	return true;
 }
 
-#endif /* !RENDERER_PVR */
-
-void
-LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
-{
-	int i, lindex, lnumverts;
-	medge_t *pedges, *r_pedge;
-	float *vec;
-	float s, t;
-	glpoly_t *poly;
-	vec3_t total;
-
-	/* reconstruct the polygon */
-	pedges = currentmodel->edges;
-	lnumverts = fa->numedges;
-
-	VectorClear(total);
-
-	/* draw texture */
-	poly = Hunk_Alloc(sizeof(glpoly_t) +
-		   (lnumverts - 4) * VERTEXSIZE * sizeof(float));
-	poly->next = fa->polys;
-	poly->flags = fa->flags;
-	fa->polys = poly;
-	poly->numverts = lnumverts;
-
-	for (i = 0; i < lnumverts; i++)
-	{
-		lindex = currentmodel->surfedges[fa->firstedge + i];
-
-		if (lindex > 0)
-		{
-			r_pedge = &pedges[lindex];
-			vec = currentmodel->vertexes[r_pedge->v[0]].position;
-		}
-		else
-		{
-			r_pedge = &pedges[-lindex];
-			vec = currentmodel->vertexes[r_pedge->v[1]].position;
-		}
-
-		s = DotProduct(vec, fa->texinfo->vecs[0]) + fa->texinfo->vecs[0][3];
-		s /= fa->texinfo->image->width;
-
-		t = DotProduct(vec, fa->texinfo->vecs[1]) + fa->texinfo->vecs[1][3];
-		t /= fa->texinfo->image->height;
-
-		VectorAdd(total, vec, total);
-		VectorCopy(vec, poly->verts[i]);
-		poly->verts[i][3] = s;
-		poly->verts[i][4] = t;
-
-		/* lightmap texture coordinates */
-		s = DotProduct(vec, fa->texinfo->vecs[0]) + fa->texinfo->vecs[0][3];
-		s -= fa->texturemins[0];
-		s += fa->light_s * 16;
-		s += 8;
-		s /= BLOCK_WIDTH * 16; /* fa->texinfo->texture->width; */
-
-		t = DotProduct(vec, fa->texinfo->vecs[1]) + fa->texinfo->vecs[1][3];
-		t -= fa->texturemins[1];
-		t += fa->light_t * 16;
-		t += 8;
-		t /= BLOCK_HEIGHT * 16; /* fa->texinfo->texture->height; */
-
-		poly->verts[i][5] = s;
-		poly->verts[i][6] = t;
-	}
-}
-
-#ifndef RENDERER_PVR
-
 void
 LM_CreateSurfaceLightmap(msurface_t *surf)
 {
@@ -392,21 +324,4 @@ R_RebuildWorldLightmaps(model_t *mod)
 
 	LM_EndBuildingLightmaps();
 }
-
-#else /* RENDERER_PVR: no lightmap textures -- per-vertex lighting reads
-         surf->samples directly (set by the loader); these are no-ops. */
-
-void
-LM_BeginBuildingLightmaps(model_t *m) { (void)m; }
-
-void
-LM_CreateSurfaceLightmap(msurface_t *surf) { (void)surf; }
-
-void
-LM_EndBuildingLightmaps(void) {}
-
-void
-R_RebuildWorldLightmaps(model_t *mod) { (void)mod; }
-
-#endif /* RENDERER_PVR */
 

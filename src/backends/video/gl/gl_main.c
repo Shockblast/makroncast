@@ -1751,6 +1751,24 @@ R_Shutdown(void)
 	GFX_Shutdown();
 }
 
+/*
+ * Mod_BeginRegistrationImplementation
+ *
+ * Renderer hook called from R_BeginRegistration (r_model.c) before the world
+ * model reload. On Dreamcast (GLdc) defragment VRAM so a new registration
+ * sequence (e.g. map change) starts with a contiguous texture pool. No-op on
+ * PC and on the native PVR build (pvr_main.c provides its own).
+ */
+void
+Mod_BeginRegistrationImplementation(const char *model)
+{
+#ifdef PLATFORM_DC
+	glDefragmentTextureMemory_KOS();
+#else
+	(void)model;
+#endif
+}
+
 extern void R_CaptureFrame(void);
 extern void R_DrawRetroFrame(void);
 

@@ -24,20 +24,14 @@
  * =======================================================================
  */
 
-#include "header/local.h"
+#include "r_shared.h"
+#include "../../../common/header/files.h"
+#include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
 
-/* MCBSP fast path (gl_mcbsp.c) */
-extern qboolean Mod_LoadBrushModelMCBSP(model_t *mod, const char *name);
+/* MCBSP fast path (r_mcbsp.c) */
 
 /* model_t management moved to r_model.c */
-int modfilelen;
-
-
-void LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa);
-void LM_CreateSurfaceLightmap(msurface_t *surf);
-void LM_EndBuildingLightmaps(void);
-void LM_BeginBuildingLightmaps(model_t *m);
 
 //===============================================================================
 
@@ -502,19 +496,5 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 
 
 /* Mod_FreeAll moved to r_model.c */
-
-/*
- * Specifies the model that will be used as the world
- */
-void
-Mod_BeginRegistrationImplementation(const char *model)
-{
-#ifdef PLATFORM_DC
-#ifndef RENDERER_PVR
-	/* Defragment VRAM when a new registration sequence (e.g. map change) begins */
-	glDefragmentTextureMemory_KOS();
-#endif
-#endif
-}
 
 /* R_RegisterModel moved to r_model.c */

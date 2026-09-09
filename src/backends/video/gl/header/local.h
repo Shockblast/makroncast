@@ -76,7 +76,6 @@ static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalF
 #endif
 
 
-extern cvar_t *gl_minlight;
 extern cvar_t *r_item_lightpulse;
 extern cvar_t *r_weaponlight;
 
@@ -192,9 +191,22 @@ extern int gl_filter_min, gl_filter_max;
 
 extern qboolean IsHighDPIaware;
 
-/* GL-specific cvars */
-extern cvar_t *r_norefresh;
-extern cvar_t *gl_overbrightbits;
+/* Renderer-shared cvars (registered in r_cvar.c as r_*). The GL code keeps
+ * the historical gl_* identifiers; these aliases resolve them to the shared
+ * r_* pointers so GL and PVR read the same cvar values. */
+#define gl_overbrightbits    r_overbrightbits
+#define gl_particle_min_size r_particle_min_size
+#define gl_particle_max_size r_particle_max_size
+#define gl_particle_size     r_particle_size
+#define gl_particle_att_a    r_particle_att_a
+#define gl_particle_att_b    r_particle_att_b
+#define gl_particle_att_c    r_particle_att_c
+#define gl_particle_square   r_particle_square
+#define gl_dynamic           r_dynamic
+#define gl_polyblend         r_polyblend
+#define gl_flashblend        r_flashblend
+#define gl_glow              r_glow
+#define gl_minlight          r_minlight
 
 /* Renamed shared cvars (defined as r_* in r_cvar.c) */
 #define gl_lefthand           r_lefthand
@@ -205,14 +217,6 @@ extern cvar_t *gl_particle_method;
 extern cvar_t *gl_multitexture;
 extern cvar_t *gl_tilerendering;
 
-extern cvar_t *gl_particle_min_size;
-extern cvar_t *gl_particle_max_size;
-extern cvar_t *gl_particle_size;
-extern cvar_t *gl_particle_att_a;
-extern cvar_t *gl_particle_att_b;
-extern cvar_t *gl_particle_att_c;
-extern cvar_t *gl_particle_square;
-
 extern cvar_t *gl_nolerp_list;
 extern cvar_t *r_lerp_list;
 extern cvar_t *r_2D_unfiltered;
@@ -221,19 +225,14 @@ extern cvar_t *r_ui_atlas;
 
 extern cvar_t *gl_shadows;
 extern cvar_t *gl_stencilshadow;
-extern cvar_t *gl_dynamic;
 extern cvar_t *gl_nobind;
 extern cvar_t *gl_round_down;
 extern cvar_t *gl_picmip;
 extern cvar_t *gl_showtris;
 extern cvar_t *gl_showbbox;
-extern cvar_t *gl_finish;
 extern cvar_t *gl_ztrick;
 extern cvar_t *gl_zfix;
-extern cvar_t *r_clear;
-extern cvar_t *gl_polyblend;
-extern cvar_t *gl_flashblend;
-extern cvar_t *gl_glow;
+extern cvar_t *gl_finish;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *gl_anisotropic;
 extern cvar_t *gl_texturemode;

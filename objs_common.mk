@@ -158,7 +158,6 @@ GL_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_atlas.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_buffer.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_cvar.o \
-	$(MAKRONCAST_SRC)/backends/video/gl/gl_mcbsp.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_draw.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_image.o \
@@ -167,7 +166,6 @@ GL_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_main.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_mesh.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_misc.o \
-	$(MAKRONCAST_SRC)/backends/video/gl/gl_model.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_scrap.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_surf.o \
 	$(MAKRONCAST_SRC)/backends/video/gl/gl_warp.o
@@ -199,6 +197,13 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_cvar.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_shadows.o
 
+# Refresh Loaders (Common to both): BSP/IBSP + MCB1 + lightmap geometry.
+# Renderer-agnostic geometry builders shared by the GL and native-PVR builds.
+REFRESH_LOADER_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_bsp.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_mcbsp.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_lightmap.o
+
 # Bridge metrics (debug-only objects)
 ifeq ($(MODE),debug)
 	METRICS_OBJS_ := \
@@ -227,4 +232,5 @@ CORE_OBJS_LIST = \
 	$(SERVER_OBJS_) \
 	$(SOUND_OBJS_) \
 	$(REFRESH_FILES_OBJS_) \
+	$(REFRESH_LOADER_OBJS_) \
 	$(REFRESH_MANAGER_OBJS_)

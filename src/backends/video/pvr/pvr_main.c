@@ -70,7 +70,7 @@ qboolean R_Init(void)
 	/* -1 so the first R_MarkLeaves_PVR never short-circuits (0==0). */
 	r_viewcluster = r_viewcluster2 = r_oldviewcluster = r_oldviewcluster2 = -1;
 
-	R_RegisterShared();
+	R_RegisterPVR();              /* shared (r_cvar.c) + PVR-specific cvars */
 
 	Palette_Init();
 	PVR_Backend_Init();           /* VRAM/TexAlloc listo ANTES de cargar texturas */
@@ -97,6 +97,15 @@ void R_Shutdown(void)
 	pvr_inited = false;
 }
 
+/* Renderer hook called from R_BeginRegistration (r_model.c) before the world
+ * model reload. No-op: the native PVR build owns its VRAM allocator, which
+ * has no per-registration defrag pass (GLdc's glDefragmentTextureMemory_KOS
+ * is GL-specific and lives in gl_main.c). */
+void Mod_BeginRegistrationImplementation(const char *model)
+{
+	(void)model;
+}
+
 int R_PrepareForWindow(void) { return -1; }
 int R_InitContext(void *sdl_window) { (void)sdl_window; return true; }
 void R_ShutdownContext(void) {}
@@ -104,7 +113,8 @@ qboolean R_IsVSyncActive(void) { return false; }
 
 /*--------------------------------------------------------------------------
  * Registration (model/skin loading goes through the shared r_model/r_image;
- * the world loaders (gl_mcbsp/gl_model/gl_lightmap) are linked via PVR_OBJS_).
+ * the world loaders (r_bsp/r_mcbsp/r_lightmap) are linked via the shared
+ * REFRESH_LOADER_OBJS_).
  *------------------------------------------------------------------------*/
 void R_BeginRegistration(const char *map) { r_newrefdef.lightstyles = NULL; }
 void R_EndRegistration(void) {}
