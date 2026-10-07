@@ -3,6 +3,9 @@
 #include "../../../client/sound/header/local.h"
 #include "../codecs/adpcm_music.h"
 #include "../AL/al_common.h"
+#ifdef PLATFORM_DC
+#include "../kos_stream.h"
+#endif
 
 static int ogg_curfile = -1;
 static int ogg_mapcdtrack = 0;
@@ -264,6 +267,7 @@ int Music_Status(void) { return ogg_status; }
  * Bridge: music streaming state and implementation
  */
 
+#ifndef PLATFORM_DC
 ALuint al_music_source = 0;
 static qboolean   al_music_playing = false;
 static float      al_music_volume = 1.0f;
@@ -308,15 +312,22 @@ static void cleanup_adpcm(void)
 	adpcm_stream = NULL;
 	adpcm_playing = false;
 }
+#endif
 
+#ifndef PLATFORM_DC
 static qboolean is_adpcm_file(const char *filename)
 {
 	int len = strlen(filename);
 	return (len > 6 && (strcmp(filename + len - 6, ".adpcm") == 0));
 }
+#endif
 
 qboolean MUS_Play(const char *filename, qboolean loop)
 {
+#ifdef PLATFORM_DC
+	if (!filename) return false;
+	return KOS_Stream_PlayAdpcm(filename, loop);
+#else
 	cleanup_adpcm();
 	flush_buffers();
 
@@ -340,29 +351,46 @@ qboolean MUS_Play(const char *filename, qboolean loop)
 
 	Com_Printf("Bridge_Music: Unsupported format %s (only ADPCM available)\n", filename);
 	return false;
+#endif
 }
 
 void MUS_Stop(void)
 {
+#ifdef PLATFORM_DC
+	KOS_Stream_Stop();
+#else
 	flush_buffers();
 	cleanup_adpcm();
 	al_music_playing = false;
+#endif
 }
 
 void MUS_Pause(qboolean pause)
 {
+#ifdef PLATFORM_DC
+	KOS_Stream_Pause(pause);
+#else
 	if (pause) alSourcePause(al_music_source);
 	else if (al_music_playing) alSourcePlay(al_music_source);
+#endif
 }
 
 void MUS_SetVolume(float volume)
 {
+#ifdef PLATFORM_DC
+	KOS_Stream_SetVolume(volume);
+#else
 	al_music_volume = volume;
 	alSourcef(al_music_source, AL_GAIN, al_music_volume);
+#endif
 }
 
 void MUS_Update(void)
 {
+#ifdef PLATFORM_DC
+	/* snd_stream is refilled by KOS_Stream_Poll() in AL_Platform_Update. */
+	return;
+#else
 	if (!al_music_playing || !al_music_source) return;
 
 	int processed;
@@ -409,6 +437,7 @@ void MUS_Update(void)
 		alSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
 		alSourcePlay(al_music_source);
 	}
+#endif
 }
 
 void Music_SaveState(void) {}
@@ -416,8 +445,12 @@ void Music_RecoverState(void) {}
 
 size_t Music_GetBufferSize(void)
 {
+#ifdef PLATFORM_DC
+	return 0;
+#else
 	if (!adpcm_playing && !al_music_playing)
 		return 0;
 	/* Streaming chunk buffer (s_music_buffersize KB in stack per tick) */
 	return (size_t)s_music_buffersize->value * 1024;
+#endif
 }

@@ -22,6 +22,8 @@
 
 #include <math.h>
 
+#define PVR_NUM_BEAM_SEGS 6
+
 static float s_lerp[4 * MAX_VERTS];
 
 #define PVR_ALIAS_MAX_PRIM 64
@@ -108,9 +110,11 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 /*
  * Draw one alias entity. Mirrors R_DrawAliasModel (gl_mesh.c): cull, lighting
  * (R_LightPoint + shell/fullbright), skin select, entity MVP, lerp, glcmds.
- * RF_WEAPONMODEL is skipped (view weapon + depthhack land in Fase 2).
+ * When translucent, emits into the TR list with SRC_ALPHA blend and the
+ * entity alpha folded into each vertex color.
  */
-static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
+static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
+			       qboolean translucent)
 {
 	int i;
 	dmdl_t *paliashdr;
@@ -123,6 +127,7 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	dtrivertx_t *v, *ov, *verts;
 	int *order;
 	float backlerp = currententity->backlerp;
+	uint32_t vtx_alpha = 0xff000000u;
 
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
 		R_CullAliasModel(currentmodel, bbox, currententity))
@@ -190,7 +195,17 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 		return;                     /* not uploaded (OOM fallback) */
 
 	PVR_BindTexture(skin);
-	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
+	if (translucent) {
+		float a = currententity->alpha;
+		if (a < 0.0f) a = 0.0f;
+		if (a > 1.0f) a = 1.0f;
+		vtx_alpha = ((uint32_t)(a * 255.0f)) << 24;
+		PVR_ListBegin(PVR_LIST_TR_POLY);
+		PVR_SetBlend(0x0302, 0x0303);  /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
+	} else {
+		PVR_ListBegin(PVR_LIST_OP_POLY);
+		PVR_SetBlend(0x0001, 0x0000);  /* GL_ONE, GL_ZERO: opaque */
+	}
 	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
 	PVR_FlushState();
 
@@ -254,12 +269,95 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 				int r = (int)(l * shadelight[0] * 255.0f); if (r > 255) r = 255;
 				int g = (int)(l * shadelight[1] * 255.0f); if (g > 255) g = 255;
 				int b = (int)(l * shadelight[2] * 255.0f); if (b > 255) b = 255;
-				col[n] = 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+				col[n] = vtx_alpha | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
 			}
 			n++;
 		} while (n < count);
 
 		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
+	}
+}
+
+/*
+ * PVR_DrawBeam -- railgun/lightning beam (RF_BEAM).
+ *
+ * Mirrors gl_main.c R_DrawBeam. Path r_laser_2d (default): a flat quad from
+ * the entity origin to oldorigin, oriented perpendicular to the view (right =
+ * cross(to_camera, direction)), drawn untextured in the TR list with additive
+ * blend, depth write off. Color = pal_base[skinnum], alpha = entity alpha.
+ */
+static void PVR_DrawBeam(const entity_t *e)
+{
+	vec3_t oldorigin, origin, direction, normalized_direction;
+	vec3_t right, to_camera;
+	shz_vec4_t clip[4];
+	uint32_t argb;
+	int i;
+	float r, g, b, a;
+
+	VectorCopy(e->oldorigin, oldorigin);
+	VectorCopy(e->origin, origin);
+
+	VectorSubtract(oldorigin, origin, direction);
+	VectorCopy(direction, normalized_direction);
+	if (VectorNormalize(normalized_direction) == 0)
+		return;
+
+	if (!r_laser_2d->value)
+		return;                  /* 3D tube path not ported yet */
+
+	VectorSubtract(r_origin, origin, to_camera);
+	CrossProduct(to_camera, normalized_direction, right);
+	if (VectorNormalize(right) < 0.01f)
+		PerpendicularVector(right, normalized_direction);
+	VectorScale(right, e->frame / 2, right);
+
+	r = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
+	g = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
+	b = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
+	a = e->alpha * 255.0f;
+	if (a > 255) a = 255;
+	argb = ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(0x0001, 0x0001);      /* GL_ONE, GL_ONE: additive */
+	PVR_BindTexture(NULL);             /* untextured */
+	PVR_FlushState();
+
+	PVR_RestoreWorldMatrix();
+
+	{
+		vec3_t quad[4];
+		VectorSubtract(origin, right, quad[0]);
+		VectorAdd(origin, right, quad[1]);
+		VectorSubtract(oldorigin, right, quad[2]);
+		VectorAdd(oldorigin, right, quad[3]);
+
+		for (i = 0; i < 4; i++) {
+			shz_vec4_t in = shz_vec4_init(quad[i][0], quad[i][1], quad[i][2], 1.0f);
+			clip[i] = shz_xmtrx_transform_vec4(in);
+		}
+
+		/* 2 triangles: (0,1,2) + (1,3,2) */
+		{
+			int idx[6] = {0, 1, 2, 1, 3, 2};
+			for (i = 0; i < 6; i++) {
+				pvr_vertex_t *vp;
+				float invw = 1.0f / clip[idx[i]].w;
+				if (clip[idx[i]].w < clip[idx[i]].z + PVR_NEAR_CLIP_EPSILON)
+					return;
+				vp = pvr_dr_target(NULL);
+				vp->flags = (i == 5) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+				vp->x = clip[idx[i]].x * invw;
+				vp->y = clip[idx[i]].y * invw;
+				vp->z = invw;
+				vp->u = 0;
+				vp->v = 0;
+				vp->argb = argb;
+				vp->oargb = 0;
+				pvr_dr_commit(vp);
+			}
+		}
 	}
 }
 
@@ -283,26 +381,31 @@ void PVR_DrawEntitiesOnList(void)
 			continue;              /* shadow only, never drawn */
 		if (currententity->flags & RF_WEAPONMODEL)
 			continue;              /* view weapon: Fase 2 (depthhack) */
-		if (currententity->flags & RF_BEAM)
-			continue;              /* beams: later */
 
 		currentmodel = currententity->model;
+
+		if (currententity->flags & RF_BEAM)
+		{
+			PVR_DrawBeam(currententity);
+			continue;
+		}
+
 		if (!currentmodel)
 			continue;
 
 		switch (currentmodel->type)
 		{
 			case mod_alias:
-				if (currententity->flags & RF_TRANSLUCENT)
-					continue;    /* translucent alias: later */
-				PVR_DrawAliasModel(currententity, currentmodel);
+				PVR_DrawAliasModel(currententity, currentmodel,
+						   (currententity->flags & RF_TRANSLUCENT) != 0);
 				break;
 			case mod_sprite:
 				/* opaque + translucent sprites handled internally */
 				PVR_DrawSpriteModel(currententity, currentmodel);
 				break;
 			case mod_brush:
-				/* brush entities (doors/platforms): later */
+				/* brush entities (doors/platforms/buttons) */
+				PVR_DrawBrushModel(currententity, currentmodel);
 				break;
 			default:
 				break;
@@ -338,7 +441,7 @@ void PVR_DrawViewModel(void)
 		if (!currentmodel || currentmodel->type != mod_alias)
 			continue;
 
-		PVR_DrawAliasModel(currententity, currentmodel);
+		PVR_DrawAliasModel(currententity, currentmodel, false);
 	}
 }
 

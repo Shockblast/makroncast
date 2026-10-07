@@ -1,0 +1,337 @@
+/*
+ * Makroncast - kos_stream.c
+ *
+ * Dreamcast streaming audio via KallistiOS snd_stream (circular SPU loop,
+ * gapless playback). ALdc plays each queued buffer as a discrete one-shot
+ * AICA channel with time-based switching, leaving a silence gap between
+ * buffers that shows up as micro-cuts in music and cinematics. snd_stream
+ * keeps a channel looping over a circular SPU buffer and refills it in
+ * place, so playback is continuous.
+ *
+ * Two sources share the single stream:
+ *   - SRC_ADPCM: music decoded to interleaved 16-bit PCM (ADPCM_Music_Read).
+ *   - SRC_RAW:   cinematic raw samples pushed with SND_RawSamples, drained
+ *                from a byte ring buffer by the stream callback.
+ */
+
+#include <kos.h>
+#include <string.h>
+
+#include "../../common/header/common.h"
+#include "../../client/sound/header/local.h"
+#include "codecs/adpcm_music.h"
+#include "kos_stream.h"
+
+/* Stream buffer size in bytes per channel. Fixed at 32KB: that gives a
+ * 0.74s @22050 / 0.37s @44100 ring per channel (plenty of headroom) and
+ * keeps the max fill request (buffer/2 x 2 ch) within the scratch buffers. */
+#define KOS_STREAM_BUFSIZE (32 * 1024)
+
+/* Pending raw samples (cinema): byte ring buffer in main RAM. Large enough
+ * to absorb the bursty ROQ audio delivery and short decode stalls without
+ * dropping chunks or starving the stream. */
+#define RAW_RING_BYTES (256 * 1024)
+
+/* Start playing the raw stream only once the ring holds a full stream
+ * buffer's worth of audio. The snd_stream start pre-fills its whole SPU
+ * buffer from the callback, so starting early would pad most of it with
+ * silence (an audible gap at the start of the cinematic). */
+#define RAW_START_THRESHOLD (KOS_STREAM_BUFSIZE * 2)
+
+/* Callback scratch buffers (hold the largest fill request: bufsize/2 bytes). */
+#define STREAM_SCRATCH_SHORTS (16 * 1024)
+
+/*
+ * snd_stream tracks its write position in per-channel samples and issues a
+ * g2 DMA whose destination must stay 32-byte aligned. The poller aligns its
+ * request to 2048-byte units, so a callback returning a non-multiple of 2048
+ * bytes would desync the write position and produce "g2_dma: Unaligned g2bus
+ * DMA" floods. Always hand back a multiple of 2048 bytes.
+ */
+#define STREAM_ALIGN_BYTES 2048
+
+enum stream_src {
+	SRC_NONE = 0,
+	SRC_ADPCM,
+	SRC_RAW
+};
+
+static snd_stream_hnd_t stream_hnd = SND_STREAM_INVALID;
+static enum stream_src   src_mode  = SRC_NONE;
+static qboolean          active    = false;
+static int               stream_vol = 255;
+
+/* ADPCM music source */
+static adpcm_stream_t *adpcm_stream = NULL;
+
+/* Raw samples (cinema) ring */
+static byte raw_ring[RAW_RING_BYTES];
+static int  raw_head = 0;   /* write index */
+static int  raw_tail = 0;   /* read index  */
+static int  raw_count = 0;  /* bytes pending */
+static int  raw_rate = 0;
+static int  raw_width = 2;
+static int  raw_channels = 2;
+
+static short adpcm_scratch[STREAM_SCRATCH_SHORTS] __attribute__((aligned(32)));
+static byte  raw_scratch[STREAM_SCRATCH_SHORTS * 2] __attribute__((aligned(32)));
+
+static int stream_bufsize(void)
+{
+	(void)s_music_buffersize;
+	return KOS_STREAM_BUFSIZE;
+}
+
+/* ------------------------------------------------------------------ */
+/* Callbacks                                                            */
+/* ------------------------------------------------------------------ */
+
+static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
+{
+	int max_samples = smp_req / 2; /* bytes -> 16-bit samples (all channels) */
+	int n;
+
+	(void)hnd;
+
+	if (max_samples > STREAM_SCRATCH_SHORTS)
+		max_samples = STREAM_SCRATCH_SHORTS;
+
+	n = ADPCM_Music_Read(adpcm_stream, adpcm_scratch, max_samples);
+	if (n <= 0) {
+		/* End of track: loop from the start. */
+		ADPCM_Music_SeekStart(adpcm_stream);
+		n = ADPCM_Music_Read(adpcm_stream, adpcm_scratch, max_samples);
+		if (n <= 0) {
+			*smp_recv = 0;
+			return NULL;
+		}
+	}
+
+	/* snd_stream advances its DMA write position by the returned byte count;
+	 * a count that is not a multiple of STREAM_ALIGN_BYTES would desync the
+	 * write position and flood "g2_dma: Unaligned g2bus DMA". Round down to
+	 * the aligned boundary (drops only the sub-1024-sample tail at the loop
+	 * point, which is inaudible). */
+	n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
+	if (n <= 0) {
+		*smp_recv = 0;
+		return NULL;
+	}
+
+	*smp_recv = n * 2;
+	return adpcm_scratch;
+}
+
+static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
+{
+	int avail = raw_count;
+	int to_copy;
+	int tail;
+
+	(void)hnd;
+
+	if (smp_req > (int)sizeof(raw_scratch))
+		smp_req = sizeof(raw_scratch);
+
+	to_copy = (avail < smp_req) ? avail : smp_req;
+
+	/* Keep the stream DMA aligned (2048-byte multiples). */
+	to_copy &= ~(STREAM_ALIGN_BYTES - 1);
+
+	if (to_copy > 0) {
+		tail = raw_tail;
+		if (tail + to_copy <= RAW_RING_BYTES) {
+			memcpy(raw_scratch, raw_ring + tail, to_copy);
+		} else {
+			int first = RAW_RING_BYTES - tail;
+			memcpy(raw_scratch, raw_ring + tail, first);
+			memcpy(raw_scratch + first, raw_ring, to_copy - first);
+		}
+
+		raw_tail = (tail + to_copy) % RAW_RING_BYTES;
+		raw_count -= to_copy;
+	}
+
+	/* Always hand back the full (aligned) request. Padding the tail with
+	 * silence when the ring is short stops the AICA from looping stale
+	 * audio (audible as a repeating echo of the last ~150ms that grows as
+	 * the stream falls further behind). */
+	if (to_copy < smp_req)
+		memset(raw_scratch + to_copy, 0, smp_req - to_copy);
+
+	*smp_recv = smp_req;
+	return raw_scratch;
+}
+
+/* ------------------------------------------------------------------ */
+/* Stream control                                                       */
+/* ------------------------------------------------------------------ */
+
+static void stream_start(enum stream_src mode, int freq, int width, int channels)
+{
+	if (stream_hnd == SND_STREAM_INVALID)
+		return;
+
+	src_mode = mode;
+
+	if (mode == SRC_RAW)
+		snd_stream_reinit(stream_hnd, raw_cb);
+	else
+		snd_stream_reinit(stream_hnd, adpcm_cb);
+
+	if (width == 1)
+		snd_stream_start_pcm8(stream_hnd, freq, (channels == 2));
+	else
+		snd_stream_start(stream_hnd, freq, (channels == 2));
+
+	snd_stream_volume(stream_hnd, stream_vol);
+	active = true;
+}
+
+int KOS_Stream_Init(void)
+{
+	if (stream_hnd != SND_STREAM_INVALID)
+		return 0;
+
+	if (snd_stream_init() != 0)
+		return -1;
+
+	stream_hnd = snd_stream_alloc(adpcm_cb, stream_bufsize());
+	if (stream_hnd == SND_STREAM_INVALID)
+		return -1;
+
+	return 0;
+}
+
+void KOS_Stream_Shutdown(void)
+{
+	if (stream_hnd != SND_STREAM_INVALID) {
+		snd_stream_destroy(stream_hnd);
+		stream_hnd = SND_STREAM_INVALID;
+	}
+
+	snd_stream_shutdown();
+	src_mode = SRC_NONE;
+	active = false;
+	adpcm_stream = NULL;
+}
+
+qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
+{
+	if (stream_hnd == SND_STREAM_INVALID)
+		return false;
+
+	KOS_Stream_Stop();
+
+	adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
+	if (!adpcm_stream) {
+		Com_Printf("KOS_Stream: Failed to open ADPCM music %s\n", filename);
+		return false;
+	}
+
+	stream_start(SRC_ADPCM, 44100, 2, 2);
+	return true;
+}
+
+void KOS_Stream_Stop(void)
+{
+	if (stream_hnd != SND_STREAM_INVALID && active)
+		snd_stream_stop(stream_hnd);
+
+	if (adpcm_stream) {
+		ADPCM_Music_Close(adpcm_stream);
+		adpcm_stream = NULL;
+	}
+
+	raw_head = raw_tail = raw_count = 0;
+	src_mode = SRC_NONE;
+	active = false;
+}
+
+void KOS_Stream_Pause(qboolean pause)
+{
+	if (stream_hnd == SND_STREAM_INVALID || !active)
+		return;
+
+	if (pause) {
+		snd_stream_stop(stream_hnd);
+		active = false;
+		return;
+	}
+
+	if (src_mode == SRC_ADPCM) {
+		snd_stream_start(stream_hnd, 44100, 1);
+	} else if (src_mode == SRC_RAW) {
+		snd_stream_start(stream_hnd, raw_rate, (raw_channels == 2));
+	}
+
+	snd_stream_volume(stream_hnd, stream_vol);
+	active = true;
+}
+
+void KOS_Stream_SetVolume(float volume)
+{
+	if (volume > 1.0f) volume = 1.0f;
+	if (volume < 0.0f) volume = 0.0f;
+
+	stream_vol = (int)(255.0f * volume);
+
+	if (stream_hnd != SND_STREAM_INVALID && active)
+		snd_stream_volume(stream_hnd, stream_vol);
+}
+
+void KOS_Stream_Poll(void)
+{
+	if (stream_hnd != SND_STREAM_INVALID && active)
+		snd_stream_poll(stream_hnd);
+}
+
+void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
+                           const byte *data, float volume)
+{
+	int bytes;
+	int head;
+
+	if (stream_hnd == SND_STREAM_INVALID || samples <= 0)
+		return;
+
+	/* Switch source (or format) if the first raw chunk just arrived. */
+	if (src_mode != SRC_RAW ||
+	    raw_width != width || raw_channels != channels || raw_rate != rate) {
+		if (active)
+			snd_stream_stop(stream_hnd);
+
+		raw_rate = rate;
+		raw_width = width;
+		raw_channels = channels;
+		raw_head = raw_tail = raw_count = 0;
+		src_mode = SRC_RAW;
+		active = false;
+	}
+
+	bytes = samples * width * channels;
+	if (bytes <= 0 || bytes > RAW_RING_BYTES)
+		return;
+
+	/* Drop the chunk if the ring is full (severe stall); never backlog. */
+	if (raw_count + bytes > RAW_RING_BYTES)
+		return;
+
+	head = raw_head;
+	if (head + bytes <= RAW_RING_BYTES) {
+		memcpy(raw_ring + head, data, bytes);
+	} else {
+		int first = RAW_RING_BYTES - head;
+		memcpy(raw_ring + head, data, first);
+		memcpy(raw_ring, data + first, bytes - first);
+	}
+
+	raw_head = (head + bytes) % RAW_RING_BYTES;
+	raw_count += bytes;
+
+	/* Start only after the ring holds a full buffer of real audio, so the
+	 * stream pre-fill picks up audio instead of silence and the stream has
+	 * a cushion against short decode stalls. */
+	if (!active && raw_count >= RAW_START_THRESHOLD)
+		stream_start(SRC_RAW, rate, width, channels);
+}

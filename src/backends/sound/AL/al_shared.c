@@ -2,10 +2,15 @@
 #include "../../hal_sound.h"
 #include "../../../client/sound/header/local.h"
 #include "../codecs/adpcm_sfx.h"
+#ifdef PLATFORM_DC
+#include "../kos_stream.h"
+#endif
 
 int active_buffers;
 int al_music_queued = 0;
+#ifndef PLATFORM_DC
 static qboolean streamPlaying;
+#endif
 
 #define AL_MAX_BUFTRACK 512
 static struct { unsigned int buf; size_t size; } al_buftrack[AL_MAX_BUFTRACK];
@@ -127,6 +132,7 @@ AL_DeleteSfx(sfx_t *s)
 	active_buffers--;
 }
 
+#ifndef PLATFORM_DC
 void
 AL_RawSamples(int samples, int rate, int width, int channels,
 		const byte *data, float volume)
@@ -178,10 +184,15 @@ AL_RawSamples(int samples, int rate, int width, int channels,
 
 	s_rawend += samples;
 }
+#endif
 
 void SND_RawSamples(int samples, int rate, int width, int channels, const byte *data, float volume)
 {
+#ifdef PLATFORM_DC
+	KOS_Stream_RawSamples(samples, rate, width, channels, data, volume);
+#else
 	AL_RawSamples(samples, rate, width, channels, data, volume);
+#endif
 }
 
 void SND_Update(void)

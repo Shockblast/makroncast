@@ -14,6 +14,7 @@
 #include <dc/sq.h>
 #include <kos/thread.h>
 #include <dreamroq/dreamroqlib.h>
+#include "../../sound/kos_stream.h"
 #else
 #define ROQ_SUCCESS 0
 #define pvr_ptr_t void*
@@ -36,10 +37,16 @@ int roq_free_audio() { return 1; }
 static int roq_current_frame = 0;
 static float roq_video_delay;
 static int roq_frame_count = 0;
+static int roq_audio_samples = 0;
 
 static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
 	int count = size / (2 * channels);
+	roq_audio_samples += count;
 	S_RawSamples(count, 22050, 2, channels, buf, Cvar_VariableValue("s_volume"));
+	/* roq_play() blocks the main loop, so S_Update() (and the per-frame
+	 * KOS_Stream_Poll) never runs during the cinematic. Refill the stream
+	 * here instead, at the audio cadence. */
+	KOS_Stream_Poll();
 	return ROQ_SUCCESS;
 }
 
@@ -66,7 +73,20 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 	}
 	roq_frame_count++;
-	float expected_time = roq_video_delay + (roq_frame_count / 14.0f);
+
+	/* Pace the video by the measured audio rate instead of a fixed 14fps.
+	 * The Q2 cinematics are 15fps (1470 samples/frame @22050); throttling to
+	 * 14fps delivers audio at 93% of real-time, draining the stream buffer
+	 * (audible silence) and making the movie play slightly slow-mo, which
+	 * drifts worse over long cinematics. Audio is the master clock here. */
+	float frame_dur = 1.0f / 15.0f;
+	if (roq_audio_samples > 0 && roq_frame_count > 0) {
+		frame_dur = (float)roq_audio_samples / (float)roq_frame_count / 22050.0f;
+		if (frame_dur < 1.0f / 30.0f) frame_dur = 1.0f / 30.0f;
+		if (frame_dur > 1.0f / 8.0f) frame_dur = 1.0f / 8.0f;
+	}
+
+	float expected_time = roq_video_delay + (roq_frame_count * frame_dur);
 	float current_time = (float)Sys_Milliseconds() / 1000.0f;
 	while (current_time < expected_time) {
 		thd_pass();

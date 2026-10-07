@@ -11,7 +11,7 @@
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
 #include "../../hal_sound.h"
-#include <dc/sound/sound.h>
+#include "../kos_stream.h"
 
 extern void Music_Stream(void);
 
@@ -22,11 +22,6 @@ static ALuint     al_sources[MAX_CHANNELS];
 static ALsizei    al_source_count = 0;
 static qboolean   al_initialized = false;
 
-/* Music streaming state */
-#define MUSIC_BUFFERS 4
-#define MUSIC_BUF_SIZE (32 * 1024)
-static ALuint     al_music_buffers[MUSIC_BUFFERS];
-
 /* ----------------------------------------------------------------- */
 
 qboolean SND_Init(snd_info_t *info)
@@ -36,12 +31,6 @@ qboolean SND_Init(snd_info_t *info)
 	Com_Printf("Snd_OpenAL_DC: Initializing ALDC...\n");
 
 	alGetError();
-
-	/* Workaround ALdc: init_spu() llama snd_sh4_to_aica_start() (que hace
-	   mutex_unlock) sin haber llamado antes a snd_sh4_to_aica_stop().
-	   Pre-bloqueamos el mutex de la cola KOS para que ese unlock sea valido.
-	   Ver IA/bugs/investigacion-crash-audio-mutex-aldc.md */
-	snd_sh4_to_aica_stop();
 
 	al_device = alcOpenDevice(NULL);
 	if (!al_device) {
@@ -87,16 +76,10 @@ qboolean SND_Init(snd_info_t *info)
 	Com_Printf("Snd_OpenAL_DC: %d/%d SFX sources allocated.\n",
 	           generated_sources, MAX_CHANNELS);
 
-	alGetError();
-	alGenSources(1, &al_music_source);
-	if (alGetError() != AL_NO_ERROR) {
-		Com_Printf("Snd_OpenAL_DC: Could not allocate music source.\n");
-		al_music_source = AL_NONE;
-	} else {
-		alGenBuffers(MUSIC_BUFFERS, al_music_buffers);
-		if (alGetError() != AL_NO_ERROR) {
-			Com_Printf("Snd_OpenAL_DC: Could not allocate music buffers.\n");
-		}
+	/* Music and cinematic audio stream through KOS snd_stream (gapless),
+	 * not through an ALdc source, so no music source/buffers are created. */
+	if (KOS_Stream_Init() != 0) {
+		Com_Printf("Snd_OpenAL_DC: Failed to init KOS streaming.\n");
 	}
 
 	alListener3f(AL_POSITION, 0, 0, 0);
@@ -120,11 +103,7 @@ void SND_Shutdown(void)
 		alSourceStop(al_sources[i]);
 
 	alDeleteSources(al_source_count, al_sources);
-	if (al_music_source != AL_NONE) {
-		alDeleteSources(1, &al_music_source);
-		al_music_source = AL_NONE;
-	}
-	alDeleteBuffers(MUSIC_BUFFERS, al_music_buffers);
+	KOS_Stream_Shutdown();
 
 	for (int i = 0; i < al_source_count; i++)
 		al_sources[i] = AL_NONE;
@@ -433,6 +412,9 @@ void AL_Platform_Update(void)
 
 	/* add music */
 	Music_Stream();
+
+	/* refill the KOS streaming buffer (music / cinematics) */
+	KOS_Stream_Poll();
 
 	/* start any pending playsounds */
 	AL_IssuePlaysounds();

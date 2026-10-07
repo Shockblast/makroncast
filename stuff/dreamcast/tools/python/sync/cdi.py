@@ -139,6 +139,11 @@ def _update_minimal_tree(force: bool = False) -> Path:
     return stage
 
 
+def min_cdi_path() -> Path:
+    """Path of the quick-test CDI packaged from the minimal tree."""
+    return config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
+
+
 def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     cdi_path = config.cfg.CDI_DC
@@ -156,7 +161,7 @@ def cmd_cdi(flags: dict = {}):
             out_dir = _update_minimal_tree(flags.get("force", False))
         else:
             out_dir = _build_minimal_tree(flags.get("force", False))
-        cdi_path = config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
+        cdi_path = min_cdi_path()
 
     cdi_name = str(cdi_path)
 

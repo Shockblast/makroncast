@@ -96,7 +96,7 @@ Build commands:
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--gdb]
+  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--minimal] [--gdb]
   shell [<cmd>]
 
 Asset commands:

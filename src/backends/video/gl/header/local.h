@@ -61,18 +61,13 @@ void qGL_ClearTextureMap(void);
 #define GL_TEXTURE_TWIDDLE_KOS 0xEF51
 #endif
 
-static inline void Safe_glTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels) {
-	if (level == 0) {
-		if (width != height) {
-			glDisable(GL_TEXTURE_TWIDDLE_KOS);
-		} else {
-			glEnable(GL_TEXTURE_TWIDDLE_KOS);
-		}
-	}
-
-	glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
-}
-#define glTexImage2D Safe_glTexImage2D
+/* NOTE (GLdc >= stride rework): the old Safe_glTexImage2D wrapper that forced
+ * twiddle OFF for non-square textures was removed. Current GLdc twiddles
+ * rectangular POT textures correctly (per-axis Morton masks in its twiddle
+ * path) and handles NPOT via strided uploads, so all uploads go straight to
+ * glTexImage2D with the global twiddle state untouched. If non-square
+ * textures ever show corruption again, reintroduce a targeted workaround
+ * here -- do NOT re-add global glEnable/glDisable flapping. */
 #endif
 
 

@@ -144,10 +144,33 @@ void     PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
                       const uint32_t *col);
 
 /*============================================================================
+ * light  (pvr_light.c)  -- dynamic lights: flashblend discs
+ *==========================================================================*/
+void     PVR_RenderDlights(void);
+
+/*============================================================================
+ * shadow  (pvr_shadow.c)  -- blob shadows (r_shadows == 2)
+ *==========================================================================*/
+void     PVR_DrawBlobShadowQuad(const blobshadow_t *shadow);
+
+/*============================================================================
+ * flare  (pvr_flare.c)  -- light flares + lens ghosts (occlusion shared)
+ *==========================================================================*/
+void     PVR_RenderFlares(void);
+void     PVR_RenderLensFlares(void);
+
+/*============================================================================
  * surf  (pvr_surf.c)  -- world brush rendering (uses shared r_world.c walk)
  *==========================================================================*/
 void     R_DrawWorld_PVR(void);
 void     PVR_DrawAlphaSurfaces(void);
+void     PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
+
+/*============================================================================
+ * warp  (pvr_warp.c)  -- warped liquid (SURF_DRAWTURB) surfaces
+ *==========================================================================*/
+void     PVR_DrawWaterSurface(msurface_t *s);
+void     PVR_DrawWaterSurfaceAlpha(msurface_t *s, float alpha);
 
 #endif /* RENDERER_PVR */
 #endif /* PLATFORM_DC */

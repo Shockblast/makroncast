@@ -15,6 +15,7 @@ class RunFlags:
         self.scif = False
         self.dcload = False
         self.cdi = False
+        self.minimal = False
         self.emulator = "nitrocast"
         self.extra = []
 
@@ -47,6 +48,8 @@ class RunFlags:
                 self.dcload = True
             elif a in ("--cdi",):
                 self.cdi = True
+            elif a in ("--minimal",):
+                self.minimal = True
             elif a in ("--emulator",) and i + 1 < len(args):
                 i += 1
                 self.emulator = args[i]
@@ -76,6 +79,52 @@ def _dc_bin_name(rend: str, type_: str) -> str:
     return f"makroncast_dc_{rend}{_binary_suffix(type_)}.bin"
 
 
+def _ensure_minimal_tree(flags) -> Path:
+    """Ensure the persistent minimal tree exists with fresh whitelisted
+    binaries, and validate the requested binary is whitelisted.
+
+    Returns the stage dir to use in place of the full mirror.
+    """
+    from sync.cdi import _update_minimal_tree
+    stage = _update_minimal_tree(False)
+    bin_name = _dc_bin_name(flags.rend, flags.type)
+    if not (stage / bin_name).exists():
+        print(f"Error: {bin_name} is not in the minimal tree.")
+        print("  The minimal tree only ships the binaries whitelisted in minimum.txt (debug only).")
+        print("  Run without --minimal, or whitelist the binary first.")
+        sys.exit(1)
+    return stage
+
+
+def _tree_newer_than(path: Path, stage: Path) -> bool:
+    """True if any file in the minimal tree is newer than the given path."""
+    try:
+        ref = path.stat().st_mtime
+    except OSError:
+        return True
+    for root, _dirs, files in os.walk(str(stage)):
+        for f in files:
+            try:
+                if os.path.getmtime(os.path.join(root, f)) > ref:
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def _ensure_min_cdi(stage: Path) -> Path:
+    """Return the quick-test CDI, (re)packaging it when missing or stale
+    relative to the minimal tree."""
+    from sync.cdi import cmd_cdi, min_cdi_path
+    cdi = min_cdi_path()
+    if (not cdi.exists()) or _tree_newer_than(cdi, stage):
+        print(f"[MINIMAL] (Re)packaging quick-test disc {cdi.name}...")
+        cmd_cdi({"minimal": True, "update_bin": True})
+    else:
+        print(f"[MINIMAL] Reusing quick-test disc {cdi.name} (up to date).")
+    return cdi
+
+
 def cmd_runpc(args: list[str]):
     if not args or args[0] in ("--help", "-h"):
         print("Usage: ./mkdc runpc [flags]")
@@ -88,6 +137,10 @@ def cmd_runpc(args: list[str]):
         return
 
     flags = RunFlags(args)
+
+    if flags.minimal:
+        print("Error: --minimal is only supported by rundc (Dreamcast disc layout).")
+        sys.exit(1)
 
     # El renderer PVR/gldc es exclusivo de Dreamcast.
     if flags.rend not in (None, "gl"):
@@ -130,6 +183,7 @@ def cmd_rundc(args: list[str]):
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
+        print("  --minimal            Use the minimal quick-test tree/disc instead of the full mirror")
         print("  --scif              [Deecy T1] Start Deecy with dcload CDI + --scif")
         print("  --cdi               Force CDI mode (nitrocast loads disc image instead of --execute)")
         print("  --dcload            [Nitrocast] Enable dcload chroot (--chroot mirror + --unsafe)")
@@ -147,8 +201,18 @@ def cmd_rundc(args: list[str]):
     elif flags.rend == "gl":
         flags.rend = "gldc"
 
+    # Base dir for binaries/assets: full mirror, or minimal quick-test tree.
+    run_dir = cfg.QUAKE2_DIR
+    if flags.minimal:
+        run_dir = _ensure_minimal_tree(flags)
+
+    def _cdi_path():
+        if not flags.minimal:
+            return cfg.CDI_DC
+        return _ensure_min_cdi(run_dir)
+
     if flags.emulator == "flycast":
-        cdi = cfg.CDI_DC
+        cdi = _cdi_path()
         if not cdi.exists():
             print(f"Error: {cdi} not found. Build it first.")
             sys.exit(1)
@@ -164,7 +228,7 @@ def cmd_rundc(args: list[str]):
                 print(f"Error: {dc_tool} not found.")
                 sys.exit(1)
 
-            mirror = cfg.QUAKE2_DIR
+            mirror = run_dir
             bin_name = _dc_bin_name(flags.rend, flags.type)
             bin_path = mirror / bin_name
             if not bin_path.exists():
@@ -205,7 +269,7 @@ def cmd_rundc(args: list[str]):
                 print("Error: Deecy has no GDB stub. Use --scif + --dcload for debugging.")
                 sys.exit(1)
             # CDI mode (normal)
-            cdi = cfg.CDI_DC
+            cdi = _cdi_path()
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")
                 sys.exit(1)
@@ -217,7 +281,7 @@ def cmd_rundc(args: list[str]):
 
         if flags.cdi:
             # CDI mode (full disc image, launcher + PAK files)
-            cdi = cfg.CDI_DC
+            cdi = _cdi_path()
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")
                 sys.exit(1)
@@ -225,7 +289,7 @@ def cmd_rundc(args: list[str]):
             nitro_args = [str(nitrocast), "-r", "32", str(cdi)]
         else:
             # --execute mode (direct binary, optional dcload)
-            mirror = cfg.QUAKE2_DIR
+            mirror = run_dir
             bin_name = _dc_bin_name(flags.rend, flags.type)
             bin_path = mirror / bin_name
             if not bin_path.exists():

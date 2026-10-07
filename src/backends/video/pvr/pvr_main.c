@@ -59,6 +59,8 @@ static void R_SetupFrame_PVR(void)
  *------------------------------------------------------------------------*/
 qboolean R_Init(void)
 {
+	int j;
+
 	if (pvr_inited)
 		return true;
 
@@ -69,6 +71,11 @@ qboolean R_Init(void)
 	r_visframecount = 0;
 	/* -1 so the first R_MarkLeaves_PVR never short-circuits (0==0). */
 	r_viewcluster = r_viewcluster2 = r_oldviewcluster = r_oldviewcluster2 = -1;
+
+	/* shared turb sine table (water warp), same scale as the GL build */
+	R_InitWarpTables();
+	for (j = 0; j < WARP_CYCLE; j++)
+		r_turbsin[j] *= 4.0f;
 
 	R_RegisterPVR();              /* shared (r_cvar.c) + PVR-specific cvars */
 
@@ -134,6 +141,8 @@ void R_RenderFrame(refdef_t *fd)
 	PVR_SetupGLMatrices(0);
 	R_MarkLeaves();
 
+	R_PushDlights(r_worldmodel);      /* mark surfaces for per-vertex dlights */
+
 	PVR_DrawSky();                 /* behind the world (no-op sin sky) */
 
 	if (r_drawworld->value)
@@ -141,11 +150,25 @@ void R_RenderFrame(refdef_t *fd)
 
 	PVR_DrawEntitiesOnList();
 
-	PVR_DrawParticles();          /* blended colored quads */
+	PVR_RenderDlights();           /* flashblend discs (additive, TR) */
 
-	PVR_DrawAlphaSurfaces();      /* translucent world (water/windows) */
+	R_DrawBlobShadows(PVR_DrawBlobShadowQuad);
+
+	/* Double-pass transparency (mirrors gl_main.c R_RenderView):
+	 * pass 1 = underwater particles (before the water writes depth) ... */
+	PVR_DrawParticles();
+
+	/* ... translucent world (water/windows) writes depth ... */
+	PVR_DrawAlphaSurfaces();
+
+	/* pass 2 = above-water particles (depth-tested against the water). */
+	PVR_DrawParticles();
+
+	PVR_RenderFlares();           /* additive glow billboards */
 
 	PVR_DrawViewModel();          /* first-person weapon, last (depth bias) */
+
+	PVR_RenderLensFlares();       /* lens ghosts over the gun */
 }
 
 void R_BeginFrame(float camera_separation)

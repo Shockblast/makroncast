@@ -26,12 +26,63 @@
 extern int r_visframecount;
 extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 
-#define SURF_SKIP_MASK (SURF_DRAWSKY | SURF_DRAWTURB)
+#define SURF_SKIP_MASK (SURF_DRAWSKY)
+#define BACKFACE_EPSILON 0.15
+
+/*--------------------------------------------------------------------------
+ * PVR_AddDynamicLightsVertex -- accumulate dynamic lights at a world-space
+ * vertex. Mirrors R_AddDynamicLights (gl_light.c) but sampled once per vertex
+ * (Euclidean in-plane distance to the light's impact point) and folded into
+ * the same 8.8 blocklights scale as the static lightmap accumulation.
+ * surf->dlightbits marks surfaces lit by each light (R_PushDlights).
+ *------------------------------------------------------------------------*/
+static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
+				       unsigned *pr, unsigned *pg, unsigned *pb)
+{
+	cplane_t *plane = surf->plane;
+	int lnum, i;
+	float frad, fdist, fminlight, dist, bright;
+	vec3_t impact, delta;
+
+	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++) {
+		dlight_t *dl;
+
+		if (!(surf->dlightbits & (1 << lnum)))
+			continue;              /* not lit by this light */
+
+		dl = &r_newrefdef.dlights[lnum];
+		frad = dl->intensity;
+		fdist = DotProduct(dl->origin, plane->normal) - plane->dist;
+		frad -= fabs(fdist);         /* max intensity on the plane */
+
+		fminlight = DLIGHT_CUTOFF;
+		if (frad < fminlight)
+			continue;
+		fminlight = frad - fminlight;
+
+		/* closest point on the plane to the light */
+		for (i = 0; i < 3; i++)
+			impact[i] = dl->origin[i] - plane->normal[i] * fdist;
+
+		/* v lies on the plane: in-plane offset from the impact point */
+		VectorSubtract(v, impact, delta);
+		dist = sqrt(DotProduct(delta, delta));
+		if (dist >= fminlight)
+			continue;
+
+		bright = frad - dist;
+		*pr += (unsigned)(bright * dl->color[0] * 256.0f);
+		*pg += (unsigned)(bright * dl->color[1] * 256.0f);
+		*pb += (unsigned)(bright * dl->color[2] * 256.0f);
+	}
+}
 
 /*--------------------------------------------------------------------------
  * PVR_LightVertex -- per-vertex Gouraud light from the static lightmap.
  * Mirrors the BSP lightmap sampling: nearest luxel, lightstyle animation via
- * r_newrefdef.lightstyles[].white (8.8 scale, >>7). Returns ARGB for MODULATE.
+ * r_newrefdef.lightstyles[].white (8.8 scale, >>7). Dynamic lights are added
+ * on top at the vertex (world surfaces only, marked by R_PushDlights).
+ * Returns ARGB for MODULATE.
  *------------------------------------------------------------------------*/
 static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 {
@@ -63,6 +114,10 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 			     * (unsigned)scale;
 		racc += lum; gacc += lum; bacc += lum;
 	}
+
+	/* dynamic lights (rockets/explosions/muzzle flash), world surfaces only */
+	if (r_dynamic->value && surf->dlightframe == r_dlightframecount)
+		PVR_AddDynamicLightsVertex(surf, v, &racc, &gacc, &bacc);
 
 	{
 		int r = (int)(racc >> 7); if (r > 255) r = 255;
@@ -215,7 +270,9 @@ void PVR_DrawAlphaSurfaces(void)
 		PVR_BindTexture(img);
 		PVR_FlushState();
 
-		if (s->polys)
+		if (s->texinfo->flags & SURF_DRAWTURB)
+			PVR_DrawWaterSurfaceAlpha(s, alpha);   /* warped liquid */
+		else if (s->polys)
 			PVR_SubmitLitPolyA(s->polys, s, alpha);
 	}
 
@@ -251,9 +308,12 @@ static void R_DrawPVRChains(void)
 
 		for (s = img->texturechain; s; s = s->texturechain) {
 			if (s->flags & SURF_SKIP_MASK)
-				continue;              /* water/warp: F1 */
-			if (s->texinfo->flags & SURF_DRAWTURB)
+				continue;              /* sky: skybox pass */
+			if (s->texinfo->flags & SURF_DRAWTURB) {
+				/* warped liquid (opaque): sine-warped texcoords */
+				PVR_DrawWaterSurface(s);
 				continue;
+			}
 			if (s->polys)
 				PVR_SubmitLitPoly(s->polys, s);
 		}
@@ -279,6 +339,110 @@ void R_DrawWorld_PVR(void)
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
 
 	R_DrawPVRChains();
+}
+
+/*
+ * PVR_DrawBrushModel -- inline brush-model entity (doors/platforms/buttons).
+ *
+ * Mirrors gl_surf.c R_DrawInlineBModel: the submodel's surfaces are drawn
+ * directly (no BSP walk) with per-surface backface culling against modelorg
+ * (viewpoint relative to the entity origin). The entity MVP (world *
+ * translate/rotate/scale) is loaded into the XMTRX before emitting, so the
+ * model-local verts map correctly. Transparent surfaces (SURF_TRANS33/66)
+ * go to the TR list with alpha; the rest are opaque per-vertex lit.
+ */
+void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
+{
+	int i;
+	cplane_t *pplane;
+	float dot;
+	msurface_t *psurf;
+	vec3_t org;
+
+	if (!currentmodel || currentmodel->nummodelsurfaces == 0)
+		return;
+
+	/* frustum cull using the entity's world-space bounds */
+	{
+		vec3_t mins, maxs;
+		if (currententity->angles[0] || currententity->angles[1] ||
+			currententity->angles[2])
+		{
+			for (i = 0; i < 3; i++) {
+				mins[i] = currententity->origin[i] - currentmodel->radius;
+				maxs[i] = currententity->origin[i] + currentmodel->radius;
+			}
+		} else {
+			VectorAdd(currententity->origin, currentmodel->mins, mins);
+			VectorAdd(currententity->origin, currentmodel->maxs, maxs);
+		}
+		if (r_cull->value && R_CullBox(mins, maxs, frustum))
+			return;
+	}
+
+	/* viewpoint relative to the entity (model space), like R_DrawBrushModel */
+	VectorSubtract(r_origin, currententity->origin, org);
+	VectorCopy(org, modelorg);
+
+	/* entity MVP: world * translate * rotate * scale */
+	PVR_SetupEntityMatrices(currententity);
+
+	PVR_ListBegin(PVR_LIST_OP_POLY);
+	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+
+	psurf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
+
+	for (i = 0; i < currentmodel->nummodelsurfaces; i++, psurf++)
+	{
+		image_t *img;
+		msurface_t *s = psurf;
+
+		pplane = s->plane;
+		dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
+
+		if (!(((s->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
+			  (!(s->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON))))
+			continue;                  /* backface */
+
+		if (s->texinfo->flags & SURF_SKY)
+			continue;
+
+		if (s->texinfo->flags & SURF_DRAWTURB)
+		{
+			/* warped liquid in a brush entity */
+			img = R_TextureAnimation(currententity, s->texinfo);
+			if (!img || !img->pvr_vram)
+				continue;
+			PVR_BindTexture(img);
+			PVR_FlushState();
+			PVR_DrawWaterSurface(s);
+			continue;
+		}
+
+		img = R_TextureAnimation(currententity, s->texinfo);
+		if (!img || !img->pvr_vram)
+			continue;
+
+		PVR_BindTexture(img);
+		PVR_FlushState();
+
+		if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
+		{
+			float alpha = (s->texinfo->flags & SURF_TRANS33) ? 0.66f : 0.33f;
+			PVR_ListBegin(PVR_LIST_TR_POLY);
+			PVR_SetBlend(0x0302, 0x0303);
+			if (s->polys)
+				PVR_SubmitLitPolyA(s->polys, s, alpha);
+		}
+		else
+		{
+			if (s->polys)
+				PVR_SubmitLitPoly(s->polys, s);
+		}
+	}
+
+	PVR_RestoreWorldMatrix();
 }
 
 #endif /* RENDERER_PVR */

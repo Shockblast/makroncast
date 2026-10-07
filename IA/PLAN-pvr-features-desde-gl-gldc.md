@@ -141,16 +141,12 @@ más cercana al estilo de `pvr/`:
 **Referencias**: `gl_warp.c` (subdivisión + `WARPCALC2`), QuakeSpasm-DC `pvr_warp.c` (patrón PVR).
 
 Pasos:
-- [ ] **Reactivar `R_SubdivideSurface`** en `pvr_image.c:101`: actualmente no-op, dejando el poly
-      base. Portar la subdivisión de `gl_warp.c` (`R_SubdividePolygon`, `SUBDIVIDE_SIZE 64`) que
-      encadena los trozos en `s->polys->next` (QuakeSpasm-DC `pvr_rsurf.c:93` usa esa cadena).
-- [ ] **Quitar `SURF_DRAWTURB` de `SURF_SKIP_MASK`** en `pvr_surf.c:29` y crear un pase dedicado
-      `PVR_DrawWaterChains()` (o integrarlo en `PVR_DrawAlphaSurfaces`).
-- [ ] **Scroll de u/v por frame**: portar `WARPCALC2(s,t)` de `gl_warp.c:29`/QuakeSpasm-DC
-      (`turbsin[256]`, `cl.time`). Geometría estática; solo u/v cambian por vértice → emitir con el
-      `PVR_EmitPoly` existente pero con texcoords warpeados y color fullbright.
-- [ ] Pasada en la lista **TR** con SRCALPHA (agua translúcida), o **OP** con alpha=texel si la
-      superficie es opaca (`SURF_TRANS33/66` decide).
+- [x] **Reactivar `R_SubdivideSurface`**: movida a `refresh/r_warp.c` (compartida con GL, ya tenía `r_turbsin`). Port de `gl_warp.c` (`R_SubdividePolygon`, `SUBDIVIDE_SIZE 64`) que encadena los trozos en `s->polys`. `gl_warp.c` ya no las define; `pvr_image.c` perdió el no-op.
+- [x] **`SURF_DRAWTURB` fuera de `SURF_SKIP_MASK`** (`pvr_surf.c:29`) y despacho: `R_DrawPVRChains` emite warp opaco (`PVR_DrawWaterSurface`), `PVR_DrawAlphaSurfaces` emite warp translúcido (`PVR_DrawWaterSurfaceAlpha`).
+- [x] **Scroll de u/v por frame** (`pvr_warp.c`): `PVR_SubmitWaterSurface` port de `R_EmitWaterPolys` (`r_turbsin[256]`, `r_newrefdef.time`, `WARPCALC2`, scroll `SURF_FLOWING`). Geometría estática, solo u/v cambian; color fullbright.
+- [x] Pasada **TR** con SRCALPHA para translúcido, **OP** para opaco (las chains compartidas de `r_world.c` ya separan por `TRANS33/66`).
+- [x] `r_turbsin` inicializado en `pvr_main.c` R_Init (mismo scale x4 que GL).
+- [x] `pvr_warp.o` en `objs_dreamcast.mk`. Verificado: PC GL + DC gldc + DC pvr compilan/linkean.
 
 ### Fase B — Luces dinámicas en el mundo + flashblend
 
@@ -158,73 +154,68 @@ Pasos:
 (fans aditivos), GLdc `lighting.c`.
 
 Parte 1 — **Dlights en superficies (per-vertex)**:
-- [ ] `PVR_LightVertex` (`pvr_surf.c:36`) ya muestrea el lightmap estático. Extenderlo para
-      acumular dlights: portar la lógica de `R_AddDynamicLights` (usar `surf->dlightbits` +
-      `r_newrefdef.dlights`, fórmula `impact`/`fdist`/`frad`) sumando al color por-vértice antes
-      del `MODULATE`. Es la técnica natural del PVR (un solo pase, sin segunda geometría).
-- [ ] `R_PushDlights` ya es compartido (r_light.c); verificar que el build PVR lo llama.
+- [x] `PVR_LightVertex` (`pvr_surf.c`) extiende la muestra del lightmap estático acumulando
+      dlights por-vértice: `PVR_AddDynamicLightsVertex` (port de `R_AddDynamicLights` con
+      distancia euclidiana en el plano, `surf->dlightbits` + `r_newrefdef.dlights`, escala 8.8),
+      gate `r_dynamic->value` + `surf->dlightframe == r_dlightframecount`.
+- [x] `R_PushDlights` ya es compartido (r_light.c); el build PVR lo llama en `pvr_main.c`
+      R_RenderFrame (marca superficies antes de dibujar el mundo).
 
 Parte 2 — **Flashblend** (`gl_flashblend`, fans aditivos):
-- [ ] `PVR_RenderDlights()`: réplica de `R_RenderDlights` como fans de triángulos (18 verts) en la
-      lista **TR** con blend aditivo (`PVR_BLEND_ONE`/`PVR_BLEND_ONE`), sin textura
-      (`pvr_poly_cxt_col`), depth write off. Reutilizar `R_CullBox(frustum)` para cull por dlight.
+- [x] `PVR_RenderDlights()` (`pvr_light.c`): réplica de `R_RenderDlights` como discos de 16
+      triángulos (centro claro → borde negro) en la lista **TR** con blend aditivo
+      (`PVR_BLEND_ONE`/`PVR_BLEND_ONE`), sin textura (`pvr_poly_cxt_col`), cull por dlight
+      (`R_CullBox(frustum)`), near-plane clip vía `PVR_ClipAndSubmitTriangle`.
 
 ### Fase C — Blob shadows
 
 **Referencias**: `refresh/r_shadows.c` (`R_DrawBlobShadows`, callback `shadow_draw_quad_fn`),
 `gl_main.c:1004 R_DrawBlobShadowQuad`.
 
-- [ ] `R_DrawBlobShadows` es compartido (r_shadows.c) y ya llama a un callback de quad. Implementar
-      `PVR_DrawBlobShadowQuad(const blobshadow_t *)`: quad oscuro (argb ~0x40000000) en la lista
-      **TR** (o PT), con depth test GEQUAL, sin textura. Verificar la semántica de
-      `blobshadow_t` (posición, escala, orientación).
-- [ ] Insertar la llamada en `pvr_main.c` tras `PVR_DrawEntitiesOnList` (mismo orden que
-      `gl_main.c:1258`).
+- [x] `PVR_DrawBlobShadowQuad` (`pvr_shadow.c`): disco oscuro translúcido (12 segmentos)
+      orientado a la normal del suelo (`AngleVectors2` + PITCH 90, igual que GL), sin textura,
+      en la lista **TR** con SRC_ALPHA blend, depth read-only (evita z-fighting entre sombras
+      solapadas), near-plane clip vía `PVR_ClipAndSubmitTriangle`.
+- [x] Insertada en `pvr_main.c` tras `PVR_RenderDlights` (mismo orden que `gl_main.c:1258`).
 
 ### Fase D — Flares y lens flares (`pvr_flare.c`)
 
 **Referencias**: `gl_flare.c` completo (occusión PVS+LOS via `SV_Trace`, fade, ghost table),
 `refresh/r_flare.h` (estructuras compartidas `mk_flare_entry_t`).
 
-- [ ] **Reutilizar la lógica de occusión completa** (`R_FlareOcclusionTarget`, PVS + `SV_Trace`,
-      `r_flare_dist`) — es agnóstica de renderer (usa `R_IsFlareVisible` de r_flare.h).
-- [ ] **Nuevo `pvr_flare.c`**: billboard con la textura `sprites/flare` (glow) + `sprites/lens`
-      (ghosts) como quads en la lista **TR**, blend aditivo (`PVR_BLEND_ONE`/`PVR_BLEND_ONE`),
-      depth test OFF. Tabla de ghosts de `gl_flare.c:22` portada tal cual.
-- [ ] Posición screen-space: transformar el origen del flare con `shz_xmtrx_transform_vec4`
-      (matriz de mundo), projectar con `1/w`, tamaño = `size * r_flare_scale` (estilo sprite).
-- [ ] Insertar en `pvr_main.c`: `PVR_RenderFlares()` antes del viewmodel y
-      `PVR_RenderLensFlares()` después (mismo orden que `gl_main.c:1281-1288`).
-- [ ] Registrar cvars de flare (`r_flare`, `r_flare_intens`, `r_flare_dist`, `r_lens`,
-      `r_lens_dist`, `r_lens_intens`) — verificar que ya están en el shared `r_cvar.c` o añadirlos
-      al registro del build PVR.
+- [x] **Occusión + texturas + fade movidas a `refresh/r_flare.c`** (compartido):
+      `R_FlareOcclusionTarget` (PVS + `SV_Trace` + `r_flare_dist`), `R_LoadFlareTextures`,
+      `r_flarefade[MAX_FLARES]` + `FLARE_FADE_RATE`. `gl_flare.c` las consume compartidas;
+      `pvr_flare.c` igual. Cvars `r_flare*`/`r_lens*` declarados en `r_shared.h`.
+- [x] **Nuevo `pvr_flare.c`**: `PVR_RenderFlares` (billboard glow con `sprites/flare` en TR,
+      blend `SRC_ALPHA`/`ONE` aditivo) y `PVR_RenderLensFlares` (`PVR_DrawLensGhost` con la
+      tabla de ghosts portada). Posición screen-space vía `shz_xmtrx_transform_vec4` (matriz de
+      mundo), tamaño `size * fl->size * 0.005`.
+- [x] Frame: `PVR_RenderFlares()` antes del viewmodel, `PVR_RenderLensFlares()` después
+      (mismo orden que `gl_main.c:1281-1288`).
 
 ### Fase E — Entidades restantes: brush entities, beams, alias translúcidos
 
 **Referencias**: `gl_mesh.c`, `gl_model.c`, `gl_main.c` (R_DrawSpriteModel/beams), QuakeSpasm-DC
 `pvr_rsurf.c`/`pvr_alias.c`.
 
-- [ ] **Brush entities** (`mod_brush` en `pvr_alias.c:304`): dibujar el BSP del submodelo con el
-      mismo walk que el mundo pero con la MVP de entidad (`PVR_SetupEntityMatrices`) + el `ent.frame`
-      para texturas animadas (puertas). Reutilizar `R_RecursiveWorldNode` con un `entity_t`
-      apuntando al submodelo (`r_world.c` ya acepta entidades — es el mismo mecanismo del mundo).
-- [ ] **Alias translúcidos**: en `pvr_alias.c:296`, en vez de `continue`, emitir en la lista **TR**
-      con alpha por-vértice (`entity->alpha` en el argb) y blend SRCALPHA. Se dibujan en la pasada
-      translúcida (después de `PVR_DrawAlphaSurfaces`).
-- [ ] **Beams** (`RF_BEAM`, `pvr_alias.c:286`): portar el quad del beam de `gl_main.c` — un
-      rectángulo entre dos puntos (start/end del entity) orientado con `vup/vright`, en la lista
-      **TR**, blend aditivo, textura `sprites/beam` si existe (o color sólido).
+- [x] **Brush entities** (`mod_brush` en `pvr_alias.c`): `PVR_DrawBrushModel` (`pvr_surf.c`)
+      replica `R_DrawInlineBModel` — submodelo de superficies con backface culling por `modelorg`,
+      MVP de entidad (`PVR_SetupEntityMatrices`), `R_TextureAnimation` para texturas animadas
+      (puertas), TR para superficies `TRANS33/66`, warp para `DRAWTURB`.
+- [x] **Alias translúcidos**: `PVR_DrawAliasModel` acepta flag translúcido → lista **TR** con
+      SRC_ALPHA y alpha por-vértice (`entity->alpha`). Dispatch en `PVR_DrawEntitiesOnList`.
+- [x] **Beams** (`RF_BEAM`): `PVR_DrawBeam` porta el path `r_laser_2d` del GL (quad entre origin
+      y oldorigin, orientado perpendicular a la cámara, TR list aditivo, color `pal_base`).
 
 ### Fase F — Doble pasada de transparencia (bajo/sobre agua)
 
 **Referencias**: `gl_main.c:1266-1272` (partículas/sprites dos veces: una bajo agua sin depth
 write, otra sobre agua).
 
-- [ ] Reordenar `pvr_main.c` para replicar:
-      1. partículas (bajo agua) + sprites translúcidos (bajo agua)
-      2. `PVR_DrawAlphaSurfaces()` (agua, escribe depth)
-      3. sprites translúcidos (sobre agua) + partículas (sobre agua)
-- [ ] El flag "estamos bajo agua" viene de `R_MarkLeaves` (r_waterlevel) — compartido.
+- [x] Reordenado `pvr_main.c` para replicar: partículas (pasada 1) → `PVR_DrawAlphaSurfaces()`
+      (agua, escribe depth) → partículas (pasada 2 sobre agua, depth-tested).
+- [x] El flag de agua viene de `r_newrefdef.rdflags` (`RDF_UNDERWATER`, shared).
 
 ---
 
@@ -303,3 +294,26 @@ R_SetupFrame_PVR → PVR_SetupGLMatrices → R_MarkLeaves
 ### KOS
 - `$(KOS_BASE)/kernel/arch/dreamcast/include/dc/pvr/pvr_fog.h` — `pvr_fog_table_*` (opcional).
 - `$(KOS_BASE)/kernel/arch/dreamcast/include/dc/pvr.h` — listas/blends/depth.
+
+---
+
+## 8. Actualización de toolchain (GLdc / sh4zam / KOS a master)
+
+Inventario de dependencias y veredicto (referencias en `reference/`, remote refs traídos
+con `git fetch`; working trees de referencias intactos):
+
+- **GLdc** (1.1.1 → master `aff72dc`, +20): el crash `RGBA8888→0xEF45` se resuelve en la lib
+  (mapeo `GL_RGBA`→`GL_ARGB4444_TWID` con conversor existente). API pública sin cambios.
+  Se eliminó el wrapper `Safe_glTexImage2D` (`gl/header/local.h`): forzaba twiddle OFF
+  global en texturas no-cuadradas; el GLdc nuevo twiddlea rectángulos POT correctamente
+  (máscaras Morton por eje) y maneja NPOT vía stride. **Validar visualmente** texturas
+  no-cuadradas (HUD/pics); si hay corrupción, reintroducir workaround dirigido (sin
+  flapping global). Comportamientos a validar: sin cutoff de rango en luces, scissor
+  exacto, mipmaps regenerados.
+- **sh4zam** (→ v0.9.x, +8): las ~35 `shz_*` usadas existen con firmas intactas (lo nuevo
+  es aditivo; el único cambio de firma es en función no usada). Sin cambios de código.
+- **KOS** (+63): `pvr_init_params_t` sin cambios de layout; `pvr_dr_target(NULL)` sigue
+  compilando (macro varargs); FPSCR/threads estables. Endurecido `pvr_backend.c` a
+  inicializadores designados (a prueba de futuros campos nuevos). Nota para audio:
+  `fcfa7d86` hace que threads nuevos hereden FPSCR del creador — seguro con nuestro
+  orden de boot, pero relevante si se crean threads tras código double.

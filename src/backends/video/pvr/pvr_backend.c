@@ -21,15 +21,22 @@ static float    pvr_clear[3] = { 0.0f, 0.0f, 0.0f };
  * TA vertex buffer (doubled by KOS's 2 TA buffers), store queues
  * (dma_enabled = 0), hardware autosort for the TR list, 2 OPB-overflow sets so
  * heavy scenes don't flicker at tile boundaries. 640KB matches GLdc
- * (PVR_VERTEX_BUF_SIZE 2560*256) and leaves ~4.3MB for textures. */
+ * (PVR_VERTEX_BUF_SIZE 2560*256) and leaves ~4.3MB for textures.
+ *
+ * NOTE: designated initializers on purpose -- KOS has extended this struct
+ * before (e.g. vbuf_doublebuf_disabled) and may do so again. Positional init
+ * would silently misassign fields after such a change; designated init keeps
+ * each value bound to its field and zero-fills anything new (all current
+ * opt-in fields default to 0 = KOS-recommended behavior). */
 static pvr_init_params_t pvr_params = {
-	/* opb_sizes: OP, OP-mod, TR, TR-mod, PT */
-	{ PVR_BINSIZE_8, PVR_BINSIZE_0, PVR_BINSIZE_8, PVR_BINSIZE_0, PVR_BINSIZE_8 },
-	2560 * 256,   /* vertex_buf_size = 640KB (VRAM) */
-	0,            /* dma_enabled */
-	0,            /* fsaa_enabled */
-	0,            /* autosort_disabled (0 = PVR autosorts translucents) */
-	2             /* opb_overflow_count */
+	.opb_sizes = { PVR_BINSIZE_8, PVR_BINSIZE_0, PVR_BINSIZE_8,
+			PVR_BINSIZE_0, PVR_BINSIZE_8 }, /* OP, OP-mod, TR, TR-mod, PT */
+	.vertex_buf_size = 2560 * 256,	/* 640KB VRAM */
+	.dma_enabled = 0,		/* store queues, no vertex DMA */
+	.fsaa_enabled = 0,
+	.autosort_disabled = 0,		/* 0 = PVR autosorts translucents */
+	.opb_overflow_count = 2,
+	.vbuf_doublebuf_disabled = 0,	/* keep vertex double-buffering */
 };
 
 void PVR_Backend_Init(void)

@@ -94,14 +94,10 @@ void R_GetScreenPixels(byte *buffer, int w, int h)
 }
 
 /*
- * Warped (SURF_DRAWTURB) water is not supported in F0: the loaders call this
- * to subdivide the warped poly chain; a no-op leaves the base poly, which the
- * PVR walk skips (SURF_DRAWTURB is in SURF_SKIP_MASK).
+ * R_SubdivideSurface moved to refresh/r_warp.c (shared with GL): it builds
+ * the warped glpoly_t chain for SURF_DRAWTURB surfaces during map load. The
+ * PVR emits that chain warped in pvr_warp.c.
  */
-void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
-{
-	(void)loadmodel; (void)fa;
-}
 
 void PVR_PaletteInit(void)
 {

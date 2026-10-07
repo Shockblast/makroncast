@@ -56,15 +56,20 @@ PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_alloc.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_image.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_clip.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_light.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_surf.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_warp.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_alias.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_sprite.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_particle.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_shadow.o \
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_sky.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_draw.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
 
 SOUND_PLATFORM_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/sound/kos_stream.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o

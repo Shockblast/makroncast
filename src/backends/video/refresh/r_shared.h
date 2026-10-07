@@ -476,9 +476,10 @@ void LM_BeginBuildingLightmaps(struct model_s *m);
 void LM_CreateSurfaceLightmap(msurface_t *surf);
 void LM_EndBuildingLightmaps(void);
 
-/* Warped-surface subdivision (GL: gl_warp.c, PVR: pvr_image.c stub) */
+/* Warped-surface subdivision (shared r_warp.c; PVR pvr_warp.c emits) */
 void R_SubdivideSurface(struct model_s *loadmodel, msurface_t *fa);
 void R_SubdividePolygon(int numverts, float *verts);
+extern struct msurface_s *warpface;
 
 /* Renderer bridges for registration */
 void R_BeginRegistration(const char *model);
@@ -552,6 +553,14 @@ extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;
 extern cvar_t *r_minlight;
 extern cvar_t *r_clear;
+
+/* Flare / lens cvars (r_cvar.c; used by both renderers) */
+extern cvar_t *r_flare;
+extern cvar_t *r_flare_intens;
+extern cvar_t *r_flare_dist;
+extern cvar_t *r_lens;
+extern cvar_t *r_lens_dist;
+extern cvar_t *r_lens_intens;
 
 void R_RegisterShared(void);
 
