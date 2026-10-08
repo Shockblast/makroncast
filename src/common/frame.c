@@ -119,7 +119,7 @@ Qcommon_Buildstring(void)
 #endif
 
 #ifdef USE_OPENAL
-#ifdef __SH4__
+#ifdef PLATFORM_DC
 	printf(" + ALDC audio (Sega Dreamcast)\n");
 #else
 	printf(" + OpenAL audio (Native PC)\n");

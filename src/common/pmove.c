@@ -1172,13 +1172,21 @@ PM_SnapPosition(void)
 		}
 	}
 
-	VectorCopy(pm->s.origin, base);
+	/* NOTE: base is short[3] (6 bytes), NOT a vec3_t. Do NOT use VectorCopy
+	 * here: the SH4 backend macro copies a full 12-byte shz_vec3_t, which
+	 * would overwrite 6 bytes past the array (and read 6 bytes past it on
+	 * the way back). Truncate/promote per element like the generic macro. */
+	base[0] = (short)pm->s.origin[0];
+	base[1] = (short)pm->s.origin[1];
+	base[2] = (short)pm->s.origin[2];
 
 	/* try all combinations */
 	for (j = 0; j < 8; j++)
 	{
 		bits = jitterbits[j];
-		VectorCopy(base, pm->s.origin);
+		pm->s.origin[0] = base[0];
+		pm->s.origin[1] = base[1];
+		pm->s.origin[2] = base[2];
 
 		for (i = 0; i < 3; i++)
 		{
@@ -1205,7 +1213,11 @@ PM_InitialSnapPosition(void)
 	short base[3];
 	static int offset[3] = {0, -1, 1};
 
-	VectorCopy(pm->s.origin, base);
+	/* See PM_SnapPosition: base is short[3], truncate per element instead
+	 * of VectorCopy (the SH4 macro would write 12 bytes into 6). */
+	base[0] = (short)pm->s.origin[0];
+	base[1] = (short)pm->s.origin[1];
+	base[2] = (short)pm->s.origin[2];
 
 	for (z = 0; z < 3; z++)
 	{

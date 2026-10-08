@@ -551,6 +551,11 @@ void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 	pvr_txr_load(dst, vid_raw_vram, (size_t)sw * sh * 2);
 
 	PVR_DrawRawFrame(x, y, w, h, cols, rows, sw, sh, vid_raw_vram);
+
+	/* PVR_DrawRawFrame submits its own compiled header directly: the
+	 * header cache no longer reflects TA state, invalidate it so the
+	 * next 2D quad flushes a fresh header. */
+	PVR_ResetState();
 }
 
 void R_DrawFreeCinematicBuffer(void)

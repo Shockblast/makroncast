@@ -128,6 +128,32 @@ void PVR_BeginFrame(void)
 	pvr_frame_list = -1;
 	pvr_lists_done = 0;
 	pvr_depth_bias = 0.0f;
+
+	/* The TA forgets all poly headers on scene_begin: drop any cached
+	 * header or the first draw of the frame would reuse a stale one. */
+	PVR_ResetState();
+
+	/* FPU state proof: FTRV/XMTRX (and all FP math) require FPSCR.PR=0.
+	 * Prints once at startup; alarms if PR ever reads 1 on the game
+	 * thread (that would corrupt every transform of the frame). */
+	static qboolean fpscr_reported = false;
+	static int fpscr_bad_frames = 0;
+	unsigned int fpscr = __builtin_sh_get_fpscr();
+	unsigned int pr = (fpscr >> 19) & 1u;
+	unsigned int sz = (fpscr >> 20) & 1u;
+	unsigned int fr = (fpscr >> 21) & 1u;
+	unsigned int dn = (fpscr >> 18) & 1u;
+
+	if (!fpscr_reported) {
+		fpscr_reported = true;
+		Com_Printf("PVR: FPSCR=0x%08x (PR=%u SZ=%u FR=%u DN=%u)\n",
+				fpscr, pr, sz, fr, dn);
+	}
+	if (pr && !(fpscr_bad_frames++ % 300)) {
+		Com_Printf("PVR: WARNING FPSCR.PR=1 on game thread, "
+				"FTRV transforms are undefined!\n");
+	}
+
 }
 
 void PVR_ListBegin(int list)

@@ -56,6 +56,19 @@ void PVR_SetTexEnv(int env)
 	}
 }
 
+/* Reset the header cache. MUST be called at every PVR_BeginFrame: the TA
+ * forgets all headers on pvr_scene_begin, so a cache hit carried over from
+ * the previous frame would skip the mandatory first header of the new scene
+ * and the vertices would be parsed under a stale/wrong header (wrong texture
+ * on world geometry is the typical symptom). Also call after any direct
+ * pvr_poly_compile submit that bypasses PVR_FlushState (cinematic frames). */
+void PVR_ResetState(void)
+{
+	st_lasttex = NULL;
+	st_lastlist = -1;
+	st_dirty = true;
+}
+
 void PVR_FlushState(void)
 {
 	pvr_poly_cxt_t cxt;
