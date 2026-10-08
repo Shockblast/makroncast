@@ -7,6 +7,12 @@ input_state_t current_state;
 static Uint8 prev_hat_state[2] = {SDL_HAT_CENTERED, SDL_HAT_CENTERED};
 static qboolean ignore_next_textinput = false;
 
+/* Focus-loss handling (ported from upstream s_muteonfocusloss /
+ * vid_pauseonfocuslost). Lazily registered on first focus event;
+ * on Dreamcast these events never fire, so this is PC-only behavior. */
+static cvar_t *s_muteonfocusloss;
+static cvar_t *windowed_pauseonfocuslost;
+
 /* Trigger state tracking (Dreamcast: axis 2=rtrig, axis 3=ltrig).
  * The DC driver maps released→+32767, fully pressed→-32513.
  * We treat < -1000 as pressed and > 1000 as released (hysteresis). */
@@ -299,6 +305,78 @@ case SDL_JOYAXISMOTION:
 case SDL_JOYBUTTONDOWN:
 			case SDL_JOYBUTTONUP:
 				HID_HandleJoystickEvent(&event);
+				break;
+
+			case SDL_WINDOWEVENT:
+				switch (event.window.event)
+				{
+					case SDL_WINDOWEVENT_FOCUS_LOST:
+					{
+						if (!s_muteonfocusloss)
+						{
+							s_muteonfocusloss = Cvar_Get("s_muteonfocusloss",
+								"1", CVAR_ARCHIVE);
+						}
+
+						if (!windowed_pauseonfocuslost)
+						{
+							windowed_pauseonfocuslost = Cvar_Get("vid_pauseonfocuslost",
+								"0", CVAR_USERINFO | CVAR_ARCHIVE);
+						}
+
+						Key_MarkAllUp();
+
+						if (windowed_pauseonfocuslost->value != 1)
+						{
+							Cvar_SetValue("paused", 1);
+						}
+
+						if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+							Music_Status() == PLAY && cl.attractloop == false)
+						{
+							Cbuf_AddText("music toggle\n");
+						}
+
+						if (s_muteonfocusloss->value == 1)
+						{
+							S_Activate(false);
+						}
+						break;
+					}
+
+					case SDL_WINDOWEVENT_FOCUS_GAINED:
+					{
+						if (!s_muteonfocusloss)
+						{
+							s_muteonfocusloss = Cvar_Get("s_muteonfocusloss",
+								"1", CVAR_ARCHIVE);
+						}
+
+						if (!windowed_pauseonfocuslost)
+						{
+							windowed_pauseonfocuslost = Cvar_Get("vid_pauseonfocuslost",
+								"0", CVAR_USERINFO | CVAR_ARCHIVE);
+						}
+
+						if (windowed_pauseonfocuslost->value == 2)
+						{
+							Cvar_SetValue("paused", 0);
+						}
+
+						if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+							Music_Status() == PAUSE && cl.attractloop == false &&
+							cl_paused->value == 0)
+						{
+							Cbuf_AddText("music toggle\n");
+						}
+
+						if (s_muteonfocusloss->value == 1)
+						{
+							S_Activate(true);
+						}
+						break;
+					}
+				}
 				break;
 
 			case SDL_QUIT:

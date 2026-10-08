@@ -365,11 +365,48 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 void R_DrawTileClear(int x, int y, int w, int h, const char *pic)
 {
 	image_t *gl = R_FindPic(pic, (findimage_t)R_FindImage);
+	int x2;
 
 	if (!gl)
 		return;
 
-	PVR_Draw2DQuad(x, y, w, h, gl, gl->sl, gl->tl, gl->sh, gl->th);
+	/* Tile per-image so atlas sub-regions (sl/tl/sh/th) map correctly.
+	 * Mirrors the upstream gl1 R_Draw_TileClear scrap fix. */
+	for (x2 = 0; x2 < w; x2 += gl->width)
+	{
+		int next_x, y2, tile_w;
+		float tile_sh;
+
+		next_x = x + x2 + gl->width;
+		if (next_x > x + w)
+		{
+			next_x = x + w;
+		}
+
+		tile_w = next_x - (x + x2);
+
+		tile_sh = gl->sl +
+			(gl->sh - gl->sl) * ((float)tile_w / gl->width);
+
+		for (y2 = 0; y2 < h; y2 += gl->height)
+		{
+			int next_y, tile_h;
+			float tile_th;
+
+			next_y = y + y2 + gl->height;
+			if (next_y > y + h)
+			{
+				next_y = y + h;
+			}
+
+			tile_h = next_y - (y + y2);
+			tile_th = gl->tl +
+				(gl->th - gl->tl) * ((float)tile_h / gl->height);
+
+			PVR_Draw2DQuad(x + x2, y + y2, tile_w, tile_h, gl,
+				gl->sl, gl->tl, tile_sh, tile_th);
+		}
+	}
 }
 
 void R_DrawFill(int x, int y, int w, int h, int c)

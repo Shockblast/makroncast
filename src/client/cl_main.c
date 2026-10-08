@@ -350,12 +350,12 @@ CL_Pause_f(void)
 	if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
 	    Music_Status() == PAUSE && cl_paused->value == 0)			/* play music */
 	{
-	    Cbuf_AddText("ogg toggle\n");
+	    Cbuf_AddText("music toggle\n");
 	}
 	else if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
 	    Music_Status() == PLAY && cl_paused->value == 1)			/* pause music */
 	{
-	    Cbuf_AddText("ogg toggle\n");
+	    Cbuf_AddText("music toggle\n");
 	}
 }
 
