@@ -93,15 +93,30 @@ KOS_INIT_FLAGS(
 	INIT_CONTROLLER
 );
 
-static void halt_execution(void) {
-	Sys_DebugPrintf("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
-	while(1) { thd_sleep(1000); }
-}
+#include <dc/fs_dcload.h>
 
 /* Debug output via write(1,...) - avoids newlib stdout init (which calls
    malloc, crashing when dlmalloc's BSS was zeroed after arch_exec). */
 static void early_puts(const char *s) {
 	write(1, s, strlen(s));
+}
+
+static void early_fatal_error(const char *msg) {
+	early_puts(msg);
+	vid_set_mode(DM_640x480, PM_RGB565);
+	vid_clear(120, 0, 0);
+	bfont_set_encoding(BFONT_CODE_ISO8859_1);
+	bfont_draw_str_vram_fmt(20, 50, 1, "*** MAKRONCAST BOOT FAILURE ***");
+	bfont_draw_str_vram_fmt(20, 90, 1, "%s", msg);
+	bfont_draw_str_vram_fmt(20, 150, 1, "Console halted. Reset Dreamcast.");
+	while (1) {
+		timer_spin_sleep(1000);
+	}
+}
+
+static void halt_execution(void) {
+	Sys_DebugPrintf("DEBUG: Execution halted (atexit). Entering infinite loop to read logs.\n");
+	while(1) { thd_sleep(1000); }
 }
 
 /* The engine runs entirely on this dedicated thread. The KOS kernel thread
@@ -116,17 +131,27 @@ static void *
 game_thread_main(void *param)
 {
 	(void)param;
+	/* Configure SH-4 FPU (PR=0 single precision, SZ=0, DN=1) on the game thread.
+	   KOS creates threads with its default context (PR=1 double precision),
+	   which breaks SH-4 FTRV matrix transforms and causes 3D vertex glitches. */
+	CPU_SetupFPU();
 	Qcommon_Init(dc_argc, dc_argv);
 	return NULL;
 }
 
 int main(int argc, char **argv)
 {
-	/* Select SCIF FIRST - before any output. The default dbgio handler
-	 * is the framebuffer (added by arch_auto_init), but the launcher
-	 * shut down the PVR via vid_shutdown(), so any write to the
-	 * framebuffer handler may crash or silently disappear. */
-	dbgio_dev_select("scif");
+	/* Only select SCIF if dcload-serial is actually active.
+	 * If no dcload-serial is present (e.g. DreamShell / SD adapter / retail),
+	 * SCIF might be connected to an SD card adapter in SPI mode.
+	 * Re-initializing SCIF to UART mode destroys SD card communication. */
+	if (dcload_type == DCLOAD_TYPE_SER) {
+		dbgio_dev_select("scif");
+	} else if (dcload_type == DCLOAD_TYPE_IP) {
+		dbgio_dev_select("fs_dclsocket");
+	} else {
+		dbgio_dev_select("null");
+	}
 	early_puts("=== Makroncast main() START ===\n");
 
 	atexit(halt_execution);
@@ -147,7 +172,7 @@ int main(int argc, char **argv)
 #define KOS_HEAP_HEADROOM (2 * 1024 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
 	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
-		early_puts("CRITICAL ERROR: Could not create Memory Islands.\n");
+		early_fatal_error("Could not create Memory Islands.");
 		return -1;
 	}
 	early_puts("--- MEM_InitIslands OK ---\n");
@@ -155,7 +180,7 @@ int main(int argc, char **argv)
 	/* See whether the managed heap came up */
 	early_puts("--- checking ramcast_fast_head ... ---\n");
 	if (!ramcast_fast_head) {
-		early_puts("CRITICAL ERROR: Managed heap not initialized!\n");
+		early_fatal_error("Managed heap not initialized!");
 		return -1;
 	}
 	early_puts("--- Managed heap OK ---\n");

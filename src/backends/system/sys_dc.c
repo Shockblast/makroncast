@@ -88,9 +88,22 @@ void OS_Error(const char *error_msg)
 	/* Use write(1,...) - safe at any init stage, no malloc. */
 	write(1, "\n\n*** FATAL ENGINE ERROR ***\n", 29);
 	write(1, "Error: ", 7);
-	write(1, error_msg, strlen(error_msg));
+	if (error_msg) {
+		write(1, error_msg, strlen(error_msg));
+	}
 	write(1, "\n", 1);
 	
+	/* Draw fatal error visually on screen so it is visible without a serial cable */
+	vid_set_mode(DM_640x480, PM_RGB565);
+	vid_clear(120, 0, 0);
+	bfont_set_encoding(BFONT_CODE_ISO8859_1);
+	bfont_draw_str_vram_fmt(20, 40, 1, "*** MAKRONCAST FATAL ERROR ***");
+	bfont_draw_str_vram_fmt(20, 70, 1, "The engine halted with the following error:");
+	if (error_msg) {
+		bfont_draw_str_vram_fmt(20, 110, 1, "%s", error_msg);
+	}
+	bfont_draw_str_vram_fmt(20, 200, 1, "Console frozen. Reset Dreamcast to continue.");
+
 	// Infinite loop to freeze screen and read error
 	while(1) {
 		timer_spin_sleep(1000);
@@ -415,7 +428,13 @@ void Sys_GetWorkDir(char *buffer, size_t len)
 			closedir(d);
 			Q_strlcpy(basedir, "/pc", sizeof(basedir));
 		} else {
-			Q_strlcpy(basedir, "/cd", sizeof(basedir));
+			d = opendir("/sd");
+			if (d) {
+				closedir(d);
+				Q_strlcpy(basedir, "/sd", sizeof(basedir));
+			} else {
+				Q_strlcpy(basedir, "/cd", sizeof(basedir));
+			}
 		}
 		detected = true;
 	}

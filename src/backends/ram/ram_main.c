@@ -132,8 +132,10 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	else
 		hunk_size = pool_total - globals_size - heap_size - HUNK_MARGIN;
 
+#ifndef PLATFORM_DC
 	fprintf(stderr, "Warning HunkPool: size=%zu KB (pool=%zu KB)\n",
 		hunk_size / 1024, pool_total / 1024);
+#endif
 
 	/* Allocate debug probes to discover address ranges */
 	void *heap_probe  = Mem_Alloc(1);
@@ -157,6 +159,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	void *stat_probe = globals_island ? Mem_IslandAlloc(globals_island, 1) : NULL;
 	void *hunk_probe = hunk_island    ? Mem_IslandAlloc(hunk_island, 1)    : NULL;
 
+#ifndef PLATFORM_DC
 	/* Dump layout to stderr (ram_main has no access to Com_Printf) */
 	fprintf(stderr, "\n=== RAMCAST MEMORY LAYOUT (ram_main) ===\n");
 	fprintf(stderr, "Mem_Init done. pool_size=%zu MB heap_size=%zu MB\n",
@@ -169,6 +172,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	fprintf(stderr, "sizeof(size_t)=%zu sizeof(void*)=%zu\n",
 		sizeof(size_t), sizeof(void*));
 	fprintf(stderr, "=========================================\n\n");
+#endif
 
 	Mem_Free(heap_probe);
 	Mem_Free(heap_probe2);
