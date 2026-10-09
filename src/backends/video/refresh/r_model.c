@@ -221,10 +221,15 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 				   the hunk island. RAMView debug-only; cleared on the
 				   next map's Mem_ClearIsland. */
 				if (mod->lightdata && mod->lightdata_filelen > 0)
-					Mem_RegionCreate(hunk_island, "lightmap",
+				{
+					mem_region_t lr = Mem_RegionCreate(hunk_island, "lightmap",
 						mod->lightdata,
 						(size_t)mod->lightdata_filelen,
 						TAG_MAP);
+					if (lr)
+						Mem_RegionCommit(mod->lightdata,
+							(size_t)mod->lightdata_filelen);
+				}
 #endif
 
 				return mod;
@@ -286,8 +291,24 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	/* Named region for the world brush model's lightdata on the hunk island.
 	   RAMView debug-only; cleared on the next map's Mem_ClearIsland. */
 	if (mod->type == mod_brush && mod->lightdata && mod->lightdata_filelen > 0)
-		Mem_RegionCreate(hunk_island, "lightmap", mod->lightdata,
-			(size_t)mod->lightdata_filelen, TAG_MAP);
+	{
+		mem_region_t lr = Mem_RegionCreate(hunk_island, "lightmap",
+			mod->lightdata, (size_t)mod->lightdata_filelen, TAG_MAP);
+		if (lr)
+			Mem_RegionCommit(mod->lightdata,
+				(size_t)mod->lightdata_filelen);
+	}
+	/* MD2/SP2 are parsed in-place on the hunk file buffer: name the buffer
+	   with the model name so the mem-tree shows per-model residency
+	   (extradatasize == file length for these types, set above). */
+	if ((mod->type == mod_alias || mod->type == mod_sprite) &&
+	    buf && modfilelen > 0)
+	{
+		mem_region_t mr = Mem_RegionCreate(hunk_island, mod->name,
+			buf, (size_t)modfilelen, TAG_MAP);
+		if (mr)
+			Mem_RegionCommit(buf, (size_t)modfilelen);
+	}
 #endif
 
 	/* buf was allocated from the hunk (FS_LoadFileHunk) and is reclaimed

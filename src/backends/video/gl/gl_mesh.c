@@ -37,7 +37,6 @@ extern vec3_t lightspot;
 extern unsigned char minlight[256];
 
 /*
-/*
  * Interpolates between two frames and origins
  */
 static void

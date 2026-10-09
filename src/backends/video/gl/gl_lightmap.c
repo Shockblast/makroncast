@@ -36,6 +36,10 @@ extern gllightmapstate_t gl_lms;
 
 int gl_lightmap_bytes = 4;
 
+/* Named zone regions for the lightmap atlas buffers (RAMView mem-tree).
+   Paired with the buffers below: created on alloc, untracked on free. */
+static mem_region_t lm_regions[MAX_LIGHTMAPS];
+
 void R_SetCacheState(msurface_t *surf);
 void R_BuildLightMap(msurface_t *surf, byte *dest, int stride);
 
@@ -46,6 +50,8 @@ LM_FreeLightmapBuffers(void)
 	{
 		if (gl_lms.lightmap_buffer[i])
 		{
+			MEM_ZoneRegionUntrack(lm_regions[i]);
+			lm_regions[i] = NULL;
 			Mem_Free(gl_lms.lightmap_buffer[i]);
 		}
 		gl_lms.lightmap_buffer[i] = NULL;
@@ -61,6 +67,14 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
 		gl_lms.lightmap_buffer[buffer] = Mem_AllocTagged (lightmap_size, TAG_RENDERER);
+		if (gl_lms.lightmap_buffer[buffer])
+		{
+			char region_name[32];
+			Com_sprintf(region_name, sizeof(region_name), "lightmap%d", buffer);
+			lm_regions[buffer] = MEM_ZoneRegionTrack(region_name,
+				gl_lms.lightmap_buffer[buffer], lightmap_size,
+				TAG_RENDERER);
+		}
 	}
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
@@ -195,7 +209,6 @@ LM_AllocBlock(int w, int h, int *x, int *y)
 	{
 		gl_lms.allocated[*x + i] = best + h;
 	}
-	*x += best;
 	return true;
 }
 
@@ -212,6 +225,13 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 
 	smax = (surf->extents[0] >> 4) + 1;
 	tmax = (surf->extents[1] >> 4) + 1;
+
+	if ((smax <= 0) || (tmax <= 0) ||
+	    (smax > BLOCK_WIDTH) || (tmax > BLOCK_HEIGHT))
+	{
+		Com_Error(ERR_DROP, "%s: bad surface extents %dx%d\n",
+				__func__, smax, tmax);
+	}
 
 	if (!LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
 	{

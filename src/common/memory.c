@@ -210,3 +210,47 @@ void Mem_Regions_f(void)
 	if (hunk_island)
 		DumpRegions(hunk_island, "hunk");
 }
+
+/*
+ * MEM_ZoneRegionTrack / MEM_ZoneRegionUntrack
+ *
+ * Names a managed-heap ("zone") allocation for the RAMView mem-tree by
+ * anchoring a region on ramcast's internal "System" island and committing
+ * it immediately (so `used` reads live from the start, unlike load-scoped
+ * hunk regions that fill in as the loader advances).
+ *
+ * Off-PC (Dreamcast) this is a no-op returning NULL: region nodes would
+ * only cost internal-island memory there, and no IPC server reads them.
+ */
+mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
+                                 int tag)
+{
+#ifdef PLATFORM_PC
+	static mem_island_t system_island = NULL;
+
+	if (!name || !ptr || size == 0)
+		return NULL;
+	if (!system_island)
+	{
+		system_island = MEM_FindIsland("System");
+		if (!system_island)
+			return NULL;
+	}
+	mem_region_t r = MEM_RegionCreate(system_island, name, ptr, size, tag);
+	if (r)
+		MEM_RegionCommit(ptr, size);
+	return r;
+#else
+	(void)name; (void)ptr; (void)size; (void)tag;
+	return NULL;
+#endif
+}
+
+void MEM_ZoneRegionUntrack(mem_region_t region)
+{
+#ifdef PLATFORM_PC
+	MEM_RegionDestroy(region);
+#else
+	(void)region;
+#endif
+}

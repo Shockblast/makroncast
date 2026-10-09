@@ -129,6 +129,8 @@ void     MEM_ClearIsland(mem_island_t island);
 void     MEM_EraseIsland(mem_island_t island);
 void     MEM_DestroyIsland(mem_island_t island);
 void     MEM_SetFallback(mem_island_t primary, mem_island_t fallback);
+/* Finds an island by name ("System" = managed heap). NULL if not found. */
+mem_island_t MEM_FindIsland(const char *name);
 
 size_t   MEM_GetIslandUsed(int tag);
 size_t   MEM_GetIslandCapacity(int tag);
@@ -236,5 +238,13 @@ const char  *MEM_RegionName(mem_region_t region);
 /* Navigation within an island */
 mem_region_t MEM_RegionFirst(mem_island_t island);
 mem_region_t MEM_RegionNext(mem_region_t region);
+
+/* Zone helper: tracks a managed-heap allocation as a named region anchored
+ * on the "System" island (committed immediately, so `used` is live from the
+ * start). Returns NULL off-PC or if the System island is missing. Pair with
+ * MEM_ZoneRegionUntrack() at the free site. */
+mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
+                                 int tag);
+void         MEM_ZoneRegionUntrack(mem_region_t region);
 
 #endif /* BRIDGE_RAM_H */

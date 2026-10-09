@@ -47,6 +47,7 @@
 #define Mem_EraseIsland             MEM_EraseIsland
 #define Mem_DestroyIsland           MEM_DestroyIsland
 #define Mem_SetFallback             MEM_SetFallback
+#define Mem_FindIsland              MEM_FindIsland
 
 #define Mem_GetIslandUsed           MEM_GetIslandUsed
 #define Mem_GetIslandCapacity       MEM_GetIslandCapacity
@@ -112,6 +113,8 @@
 #define Mem_RegionName              MEM_RegionName
 #define Mem_RegionFirst             MEM_RegionFirst
 #define Mem_RegionNext              MEM_RegionNext
+#define Mem_ZoneRegionTrack         MEM_ZoneRegionTrack
+#define Mem_ZoneRegionUntrack       MEM_ZoneRegionUntrack
 
 /*
  * Memory Tags (Quake II Specific)

@@ -3160,8 +3160,12 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	/* Named region covering the parsed collision arrays on the hunk island
 	   (used = CM_GetHunkBytes). Feeds the RAMView mem-tree on PC. */
 	if (map_cmodels)
-		Mem_RegionCreate(hunk_island, "collision", (void *)map_cmodels,
-			CM_GetHunkBytes(), TAG_MAP);
+	{
+		mem_region_t cr = Mem_RegionCreate(hunk_island, "collision",
+			(void *)map_cmodels, CM_GetHunkBytes(), TAG_MAP);
+		if (cr)
+			Mem_RegionCommit((void *)map_cmodels, CM_GetHunkBytes());
+	}
 #endif
 
 	return &map_cmodels[0];

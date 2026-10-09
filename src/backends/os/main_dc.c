@@ -156,7 +156,26 @@ int main(int argc, char **argv)
 
 	atexit(halt_execution);
 
-	/* --- DYNAMIC RAM DETECTION --- */
+	/* --- DYNAMIC RAM DETECTION ---
+	 *
+	 * Memory layout on Dreamcast (16 MB retail):
+	 *   0x8C000000 ───────────────────────  Start of RAM
+	 *              │  ELF BSS + KOS     │  ~3-4 MB (kernel, drivers, BSS)
+	 *              ├─────────────────────┤  ← sbrk(0) after arch init
+	 *              │  ramcast pool      │  ← reserved via sbrk(pool_size)
+	 *              │  (audited)         │     pool_size = (_arch_mem_top - stack_margin) - sbrk(0)
+	 *              ├─────────────────────┤  ← _arch_mem_top - stack_margin
+	 *              │  KOS heap margin   │  stack_margin = THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM
+	 *              │  (SDL/GLdc/KOS)    │     ~4.1 MB total
+	 *   0x8D000000 ───────────────────────  _arch_mem_top (16 MB)
+	 *
+	 * The pool is NOT total_ram. Ramcast's dc_mem_reserve() computes:
+	 *   pool_size = (_arch_mem_top - stack_margin) - sbrk(0)
+	 * and reserves it via sbrk(). This prevents KOS from growing its heap
+	 * into ramcast's territory.
+	 *
+	 * total_ram is only used as a fallback if ramcast_pool_total == 0.
+	 */
 	size_t total_ram = (size_t)_arch_mem_top - 0x8c000000;
 	early_puts("--- MEM_Init begin ---\n");
 
@@ -166,10 +185,10 @@ int main(int argc, char **argv)
 	 * conversion buffers (allocated via memalign, which is NOT wrapped into
 	 * ramcast, so it lands in raw sbrk). If the margin is too small, KOS's
 	 * raw sbrk runs out of room at texture/video init and during map loads
-	 * ("Out of memory. Requested sbrk_base ..."). Leave ~6 MB so SDL/GLdc
+	 * ("Out of memory. Requested sbrk_base ..."). Leave ~4 MB so SDL/GLdc
 	 * can allocate safely (the pool/hunk shrinks accordingly).
 	 */
-#define KOS_HEAP_HEADROOM (2 * 1024 * 1024)
+#define KOS_HEAP_HEADROOM (4 * 1024 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
 	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_fatal_error("Could not create Memory Islands.");

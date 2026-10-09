@@ -119,6 +119,15 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	Mem_Init(&config);
 
+	/* Verify the audited pool is reasonable. On DC, if the pool is too small
+	   (< 8 MB), the hunk will be insufficient for most maps and the game will
+	   crash on map load. This check catches configuration errors early. */
+	if (ramcast_pool_total < MEM_MB(8)) {
+		fprintf(stderr, "CRITICAL: ramcast pool too small: %zu KB (min 8 MB)\n",
+			ramcast_pool_total / 1024);
+		return -1;
+	}
+
 	/* Hunk = audited pool minus the managed heap (carved by Mem_Init) and the
 	   StaticPool, leaving a small safety margin for island headers/guards
 	   (~100 B; 64 KB is more than enough). power1 needs ~11.25 MB of hunk on
@@ -132,7 +141,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	else
 		hunk_size = pool_total - globals_size - heap_size - HUNK_MARGIN;
 
-#ifndef PLATFORM_DC
+#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
 	fprintf(stderr, "Warning HunkPool: size=%zu KB (pool=%zu KB)\n",
 		hunk_size / 1024, pool_total / 1024);
 #endif
@@ -159,7 +168,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	void *stat_probe = globals_island ? Mem_IslandAlloc(globals_island, 1) : NULL;
 	void *hunk_probe = hunk_island    ? Mem_IslandAlloc(hunk_island, 1)    : NULL;
 
-#ifndef PLATFORM_DC
+#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
 	/* Dump layout to stderr (ram_main has no access to Com_Printf) */
 	fprintf(stderr, "\n=== RAMCAST MEMORY LAYOUT (ram_main) ===\n");
 	fprintf(stderr, "Mem_Init done. pool_size=%zu MB heap_size=%zu MB\n",

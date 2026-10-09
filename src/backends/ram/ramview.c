@@ -39,6 +39,13 @@ void RAMView_Init(void)
 		ramview_enable = Cvar_Get("ramview_enable", "0", 0);
 	if (!ramview_socket)
 		ramview_socket = Cvar_Get("ramview_socket", "/tmp/ramcast_test.sock", 0);
+
+	/* One-time hint: without ramview_enable the IPC server never starts and
+	   the external RAMView tools show an empty tree with no error. If the
+	   debug lib is not linked, StartUnix below fails and Poll reports it. */
+	Com_Printf("RAMView: %s (set ramview_enable 1, socket %s)\n",
+		ramview_enable->value ? "enabled" : "disabled",
+		ramview_socket->string);
 }
 
 void RAMView_Poll(void)
@@ -72,7 +79,7 @@ void RAMView_Poll(void)
 		}
 		else
 		{
-			Com_Printf("RAMView: server start on %s failed\n", path ? path : "(null)");
+			Com_Printf("RAMView: server start on %s failed (is libramcast_debug linked?)\n", path ? path : "(null)");
 		}
 	}
 	else if (!want && ramview_started)

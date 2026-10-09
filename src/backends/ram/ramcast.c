@@ -117,7 +117,12 @@ void MEM_DestroyIsland(mem_island_t island)
 
 void MEM_SetFallback(mem_island_t primary, mem_island_t fallback)
 {
-	Mem_SetFallback(primary, fallback);
+	Mem_SetFallback((ramcast_island_t)primary, (ramcast_island_t)fallback);
+}
+
+mem_island_t MEM_FindIsland(const char *name)
+{
+	return (mem_island_t)Mem_FindIsland(name);
 }
 
 size_t MEM_GetIslandUsed(int tag)

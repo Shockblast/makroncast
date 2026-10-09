@@ -13,6 +13,10 @@
 image_t *r_images = NULL;
 int numr_images = 0;
 
+/* Named zone region for the image array (RAMView mem-tree). Tracked here
+   because the array lives in the managed heap, which has no other naming. */
+static mem_region_t r_images_region = NULL;
+
 /* Monotonic counter bumped whenever the image array is torn down and
    re-created (vid_restart). Models use it to detect stale texinfo image
    pointers and re-resolve them from the raw BSP. */
@@ -47,7 +51,10 @@ void R_InitImages(void)
 	}
 
 	Mem_Zero(r_images, alloc_size);
-	
+
+	r_images_region = MEM_ZoneRegionTrack("images", r_images, alloc_size,
+		TAG_RENDERER);
+
 	numr_images = 0;
 	registration_sequence = 1;
 }
@@ -63,7 +70,10 @@ void R_ShutdownImages(void)
 		return;
 
 	Com_Printf("R_ShutdownImages: Releasing unified resource manager\n");
-	
+
+	MEM_ZoneRegionUntrack(r_images_region);
+	r_images_region = NULL;
+
 	/* Makroncast: Actually free the array to avoid leaks on vid_restart */
 	Z_Free(r_images);
 	
