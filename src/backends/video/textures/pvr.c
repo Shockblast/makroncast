@@ -135,12 +135,7 @@ SmallVQCodebookSize(int size_pixels, int mip)
 struct image_s*
 LoadPVR(const char *name, const char* namewe, imagetype_t type)
 {
-	static int dbg = 0;
-	if (dbg < 5)
-	{
-		Com_Printf("LoadPVR[DBG]: ENTER %s\n", name);
-		dbg++;
-	}
+	Com_DPrintf("LoadPVR: ENTER %s\n", name);
 
 	/* Negative cache: a missing .pvr (e.g. pics/ch1.pvr) is re-requested by the
 	 * loader every frame when the renderer has no .pcx fallback. Remember the
@@ -150,7 +145,6 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 #define PVR_FAILED_MAX 64
 	static char pvr_failed[PVR_FAILED_MAX][MAX_QPATH];
 	static int pvr_failed_count;
-	static int pvr_failed_dbg;
 	int fi;
 
 	for (fi = 0; fi < pvr_failed_count; fi++)
@@ -185,12 +179,8 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	if (!raw || raw_size <= 0)
 	{
-		if (pvr_failed_dbg < 5)
-		{
-			Com_Printf("LoadPVR[DBG]: FS_LoadFile failed for %s (size=%d)\n",
-				   name, raw_size);
-			pvr_failed_dbg++;
-		}
+		Com_DPrintf("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
+			   name, raw_size);
 		if (pvr_failed_count < PVR_FAILED_MAX)
 		{
 			Q_strlcpy(pvr_failed[pvr_failed_count], name, MAX_QPATH);
@@ -231,14 +221,14 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		case 1: pvr_fmt_16bpp = PVR_TXRFMT_RGB565; break;
 		case 2: pvr_fmt_16bpp = PVR_TXRFMT_ARGB4444; break;
 	default:
-		Com_Printf("LoadPVR[DBG]: unsupported fmt=%d for %s\n", fmt, name);
+		Com_DPrintf("LoadPVR: unsupported fmt=%d for %s\n", fmt, name);
 		goto fail;
 	}
 #else
 	GLenum glfmt = PvrTypeToGL(code, fmt);
 	if (!glfmt)
 	{
-		Com_Printf("LoadPVR[DBG]: unsupported code=%d fmt=%d for %s\n", code, fmt, name);
+		Com_DPrintf("LoadPVR: unsupported code=%d fmt=%d for %s\n", code, fmt, name);
 		goto fail;
 	}
 #endif
@@ -262,7 +252,7 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int idx_min  = (w / 2) * (h / 2);
 	if (vq_size < cb_bytes + idx_min)
 	{
-		Com_Printf("LoadPVR[DBG]: vq size %d < %d for %s (%dx%d)\n",
+		Com_DPrintf("LoadPVR: vq size %d < %d for %s (%dx%d)\n",
 			   vq_size, cb_bytes + idx_min, name, w, h);
 		goto fail;
 	}

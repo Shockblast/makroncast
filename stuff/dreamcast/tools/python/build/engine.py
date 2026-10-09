@@ -71,18 +71,19 @@ def cmd_dc(args: list[str]):
     flags = _parse_build_flags(args, allowed_rend=("gl", "gldc", "pvr"))
     # Alias transitorio: --rend gl == gldc (el GL de DC es GLdc).
     rend = "gldc" if flags["rend"] == "gl" else flags["rend"]
-    make_target = {
-        ("debug", None): "debug.gl",
-        ("release", None): "gl",
-        ("debug", "gldc"): "debug.gl",
-        ("release", "gldc"): "gl",
-        ("debug", "pvr"): "debug.pvr",
-        ("release", "pvr"): "pvr",
+    targets = {
+        ("debug", None): ("debug.gl", "debug.pvr"),
+        ("release", None): ("gl", "pvr"),
+        ("debug", "gldc"): ("debug.gl",),
+        ("release", "gldc"): ("gl",),
+        ("debug", "pvr"): ("debug.pvr",),
+        ("release", "pvr"): ("pvr",),
     }.get((flags["type"], rend))
-    if make_target is None:
+    if targets is None:
         print("Error: invalid combination of flags")
         sys.exit(1)
-    _make("dreamcast", make_target)
+    for make_target in targets:
+        _make("dreamcast", make_target)
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 

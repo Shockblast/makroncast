@@ -449,25 +449,23 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		}
 		else if (!strcmp(ext, "wal"))
 		{
-		#ifdef PLATFORM_DC
-			static int dbg = 0;
-			if (dbg < 3)
+	#ifdef PLATFORM_DC
+		if (r_retexturing)
+		{
+			/* Disco cocinado: solo existe el .pvr. No caer al .wal. */
+			char pvr_name[MAX_QPATH];
+			Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
+			Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
+			image = LoadPVR(pvr_name, namewe, type);
+			if (!image)
 			{
-				Com_Printf("R_LoadImage[DBG]: wal '%s' r_retexturing=%d\n",
-						name, (int)r_retexturing);
-				dbg++;
-			}
-
-			if (r_retexturing)
-			{
-				/* Disco cocinado: solo existe el .pvr. No caer al .wal. */
-				char pvr_name[MAX_QPATH];
 				Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
-				Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
-				image = LoadPVR(pvr_name, namewe, type);
-				return image;
+				Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
+				image = LoadDT(pvr_name, namewe, type);
 			}
-		#endif
+			return image;
+		}
+	#endif
 			if (!image)
 			{
 				image = LoadWal(namewe, type, load_image);
@@ -542,6 +540,38 @@ GetTexImage(const char *name, findimage_t find_image)
 		image = find_image(pathname, it_wall);
 	}
 
+	/* Dedup fallback: textures relocated to textures/common/ by
+	   `mkdc dedup --apply` (with the mcbsp texinfo rewrite covering
+	   re-baked maps). Stale maps (raw .bsp bench/dev, pre-apply .mcbsp)
+	   still reference the per-folder name: retry the shared copy so
+	   they resolve without a re-bake. Already-common names skip this. */
+	if (!image && strncmp(name, "common/", 7) != 0)
+	{
+		const char *slash = strrchr(name, '/');
+
+		if (slash && slash[1])
+		{
+			char common[MAX_QPATH];
+
+			Com_sprintf(common, sizeof(common), "common/%s", slash + 1);
+
+			Com_sprintf(pathname, sizeof(pathname), "textures/%s.wal", common);
+			image = find_image(pathname, it_wall);
+
+			if (!image)
+			{
+				Com_sprintf(pathname, sizeof(pathname), "textures/%s.m32", common);
+				image = find_image(pathname, it_wall);
+			}
+
+			if (!image)
+			{
+				Com_sprintf(pathname, sizeof(pathname), "textures/%s.m8", common);
+				image = find_image(pathname, it_wall);
+			}
+		}
+	}
+
 	return image;
 }
 
@@ -557,6 +587,7 @@ struct image_s *
 GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 {
 	char	glowname[MAX_QPATH];
+	struct image_s *image = NULL;
 	const char *dot;
 	size_t	len;
 
@@ -568,19 +599,43 @@ GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 	/* Strip any extension so the "_glow" suffix lands on the stem. If we
 	   appended to "textures/wall01.wal" we'd get "textures/wall01.wal_glow",
 	   which R_FindImage's R_StripExt would collapse back to "textures/wall01"
-	   and silently match the base wall texture instead of the glow one. */
+	   and silently match the base wall texture instead of the glow one.
+	   A ".wal" pseudo-extension is re-added so the loader dispatch
+	   (R_LoadImage) recognizes the request: without it ext=="" matches no
+	   format branch and the glow silently never loads. The platform then
+	   resolves the real format (DDS on PC, PVR/DT on Dreamcast). */
 	dot = strrchr(name, '.');
 	len = dot ? (size_t)(dot - name) : strlen(name);
-	if (len + sizeof("_glow") > sizeof(glowname))
+	if (len + sizeof("_glow.wal") > sizeof(glowname))
 	{
 		return NULL;
 	}
 
 	Q_strlcpy(glowname, name, sizeof(glowname));
 	glowname[len] = '\0';
-	Q_strlcat(glowname, "_glow", sizeof(glowname));
+	Q_strlcat(glowname, "_glow.wal", sizeof(glowname));
 
-	return find_image(glowname, type);
+	image = find_image(glowname, type);
+
+	/* Dedup fallback, mirroring GetTexImage: a stale per-folder glow name
+	   retries the textures/common/ shared copy. */
+	if (!image)
+	{
+		const char *t = strstr(glowname, "textures/");
+		const char *slash = strrchr(glowname, '/');
+
+		if (t && slash && slash > t + 9 &&
+		    strncmp(t + 9, "common/", 7) != 0)
+		{
+			char common[MAX_QPATH];
+
+			Com_sprintf(common, sizeof(common), "textures/common/%s",
+				    slash + 1);
+			image = find_image(common, type);
+		}
+	}
+
+	return image;
 }
 
 struct image_s *

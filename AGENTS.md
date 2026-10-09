@@ -87,7 +87,7 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gldc|pvr]       Compile Dreamcast binaries → quake2/
+  dc [--release] [--rend gldc|pvr]       Compile Dreamcast binaries → quake2/ (both renders by default)
   pc [--release] [--rend gl]       Compile PC binaries → quake2/
   pc --arch 32                     Compile PC 32-bit (default: 64)
   launcher                         Compile boot loader

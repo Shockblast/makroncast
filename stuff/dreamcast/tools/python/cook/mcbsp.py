@@ -70,7 +70,17 @@ def _load_movable() -> set:
         if movable:
             return movable
     rows = dedup._scan_tree(str(config.cfg.ASSETS_DIR))
-    return dedup.movable_from_rows(rows)
+    movable = dedup.movable_from_rows(rows)
+    if not movable:
+        # Post-apply staging without DB (e.g. wiped build dir): relocated
+        # names live only in textures/common/ as single occurrences, so the
+        # row analysis above yields an empty set. Anything present in common/
+        # with no per-folder counterpart left was relocated there by
+        # definition, so treat it as movable to avoid a silent no-rewrite.
+        per_folder = {r["name"] for r in rows if r["folder"] != "common"}
+        movable |= {r["name"] for r in rows
+                    if r["folder"] == "common" and r["name"] not in per_folder}
+    return movable
 
 # ── Format constants ──────────────────────────────────────────────────
 
