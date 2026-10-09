@@ -1247,7 +1247,7 @@ Q_strisnum(const char *s)
 {
 	for (; *s != '\0'; s++)
 	{
-		if (!isdigit(*s))
+		if (!isdigit((unsigned char)*s))
 		{
 			return false;
 		}

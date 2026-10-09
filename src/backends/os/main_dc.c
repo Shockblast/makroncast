@@ -110,7 +110,7 @@ static void early_fatal_error(const char *msg) {
 	bfont_draw_str_vram_fmt(20, 90, 1, "%s", msg);
 	bfont_draw_str_vram_fmt(20, 150, 1, "Console halted. Reset Dreamcast.");
 	while (1) {
-		timer_spin_sleep(1000);
+		thd_sleep(1000);
 	}
 }
 

@@ -266,7 +266,9 @@ void SCR_PlayCinematic(char *arg) {
 		return;
 	}
 
+#ifdef PLATFORM_PC
 start_video:
+#endif
 	alloc_buffers(decoder->width * decoder->height * (decoder->color_bits / 8));
 	if (!buffers[0] || !buffers[1] || !buffers[2]) {
 		SCR_StopCinematic(); SCR_FinishCinematic(); return;

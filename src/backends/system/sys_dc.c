@@ -106,7 +106,7 @@ void OS_Error(const char *error_msg)
 
 	// Infinite loop to freeze screen and read error
 	while(1) {
-		timer_spin_sleep(1000);
+		thd_sleep(1000);
 	}
 }
 
@@ -188,10 +188,11 @@ int OS_Milliseconds(void)
 
 void Sys_Nanosleep(int nanosec)
 {
-	// KOS doesn't have a direct nanosleep, but we can use timer_spin_sleep
+	// KOS doesn't have a direct nanosleep, but thd_sleep yields
+	// the timeslice instead of busy-spinning.
 	if (nanosec > 0)
 	{
-		timer_spin_sleep(nanosec / 1000);
+		thd_sleep(nanosec / 1000);
 	}
 }
 

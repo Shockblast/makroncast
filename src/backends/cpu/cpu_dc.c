@@ -45,7 +45,7 @@ void* CPU_Memcpy32(void *dst, const void *src, size_t bytes)
  */
 void CPU_FlushCache(void *addr, size_t size)
 {
-	dcache_flush_range((uint32_t)addr, size);
+	dcache_wback_range((uintptr_t)addr, size);
 }
 
 /*
@@ -101,9 +101,9 @@ void CPU_LoadViewBasis(
 				const float vpn[3]
 ) {
 	shz_vec4_t rows[3] = {
-		{vright[0], vright[1], vright[2], 0.0f},
-		{vup[0],    vup[1],    vup[2],    0.0f},
-		{vpn[0],    vpn[1],    vpn[2],    0.0f}
+		{{{vright[0], vright[1], vright[2], 0.0f}}},
+		{{{vup[0],    vup[1],    vup[2],    0.0f}}},
+		{{{vpn[0],    vpn[1],    vpn[2],    0.0f}}}
 	};
 	shz_xmtrx_load_rows_3x4(&rows[0], &rows[1], &rows[2]);
 }

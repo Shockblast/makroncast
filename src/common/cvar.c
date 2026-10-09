@@ -86,10 +86,10 @@ Cvar_InfoValidate(const char *s)
 	do { \
 		uintptr_t _ptr = (uintptr_t)(ptr); \
 		if (_ptr < PTR_SANITY_LOW) { \
-			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (uint32_t)_ptr); \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (NULL/low)", label, index, (unsigned int)_ptr); \
 		} \
 		if (PTR_SANITY_HIGH_ENABLED && (_ptr > PTR_SANITY_HIGH)) { \
-			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (uint32_t)_ptr); \
+			Com_Error(ERR_FATAL, "CVAR_CORRUPTION: %s at node #%d is 0x%08x (kernel space)", label, index, (unsigned int)_ptr); \
 		} \
 	} while(0)
 
@@ -138,12 +138,12 @@ Cvar_CheckIntegrity(void)
 		if (!PTR_SANITY_OK(var))
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt var pointer 0x%08x at node #%d",
-				(uint32_t)(uintptr_t)var, count);
+				(unsigned int)(uintptr_t)var, count);
 		}
 		if (!var->name || !PTR_SANITY_OK(var->name))
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: corrupt name pointer 0x%08x at node #%d",
-				(uint32_t)(uintptr_t)var->name, count);
+				(unsigned int)(uintptr_t)var->name, count);
 		}
 		if (var == var->next)
 		{
@@ -156,13 +156,13 @@ Cvar_CheckIntegrity(void)
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: pre-canary overwritten at node #%d (name=%s) "
 				"expected=0x%08x got=0x%08x",
-				count, var->name, CVAR_CANARY_PRE, g->canary_pre);
+				count, var->name, CVAR_CANARY_PRE, (unsigned int)g->canary_pre);
 		}
 		if (g->canary_post != CVAR_CANARY_POST)
 		{
 			Com_Error(ERR_FATAL, "Cvar_CheckIntegrity: post-canary overwritten at node #%d (name=%s) "
 				"expected=0x%08x got=0x%08x",
-				count, var->name, CVAR_CANARY_POST, g->canary_post);
+				count, var->name, CVAR_CANARY_POST, (unsigned int)g->canary_post);
 		}
 
 		count++;

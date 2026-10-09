@@ -34,7 +34,9 @@ static int draw_last_8_w = 0, draw_last_8_h = 0;
 static int draw_last_16_w = 0, draw_last_16_h = 0;
 static byte *vid_buffer_indexed = NULL;
 static byte *vid_buffer_rgb = NULL;
+#ifdef PLATFORM_DC
 static size_t vid_buffer_rgb_size = 0;
+#endif
 
 void R_DrawResetCinematicTrackers(void)
 {

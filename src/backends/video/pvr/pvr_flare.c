@@ -97,7 +97,7 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
 		float fade, const byte *color, image_t *tex, int k)
 {
-	vec3_t view, gp, right, up;
+	vec3_t view, gp;
 	float z, halfx, halfy, nx, ny, intens, distfade, factor, gsize, alpha;
 	int i;
 
