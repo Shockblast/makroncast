@@ -599,7 +599,7 @@ def cmd_cook_tex(flags: dict):
                 _convert_png_group(pot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=True,
-                                   cb=config.cfg.TEX_CB, mip=mip,
+                                   cb=config.cfg.TEX_CB, mip=False,
                                    dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
                                    verbose=config.cfg.TEX_CB == "small")
@@ -607,21 +607,21 @@ def cmd_cook_tex(flags: dict):
                 _convert_png_group(pot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False,
-                                   mip=mip, dither=config.cfg.TEX_DITHER,
+                                   mip=False, dither=config.cfg.TEX_DITHER,
                                    workers=jobs)
             if npot_pngs and vq:
                 _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=True,
                                    cb=config.cfg.TEX_CB, pad_pot=True,
-                                   mip=mip, dither=config.cfg.TEX_DITHER,
+                                   mip=False, dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
                                    verbose=config.cfg.TEX_CB == "small")
             if npot_pngs and not vq:
                 _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False, pad_pot=True,
-                                   mip=mip, dither=config.cfg.TEX_DITHER,
+                                   mip=False, dither=config.cfg.TEX_DITHER,
                                    workers=jobs)
 
         if dxt:

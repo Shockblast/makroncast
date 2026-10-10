@@ -67,7 +67,12 @@ TEX_VQ       = True          # Vector Quantization (global, deprecated: use TEX_
 TEX_VQ_TEXTURES = True       # textures/ - VQ activo (world textures, máximo ahorro)
 TEX_VQ_UI       = False      # pics/, sprites/ - SIN VQ (texto nítido, decisión §3.7)
 TEX_VQ_MODELS   = True       # models/, players/, env/ - VQ activo (skins)
-TEX_CB       = "small"      # Codebook size: "small" (recomendado), 1-256, o "256"
+TEX_CB       = "256"        # Codebook size: "256" (full, required).
+                             # Small codebooks (16-128 entries) decode with
+                             # repeating-entry dotted patterns on both DC
+                             # renderers (drivers assume the canonical
+                             # 256-entry layout, as proven by UI textures).
+                             # "small" kept as accepted value (legacy).
 TEX_MIP      = True          # Generate mipmaps
 TEX_DITHER   = 0.0           # Dithering amount
 TEX_PC_FMT   = ""            # "" | "dxt1" | "dxt5"
