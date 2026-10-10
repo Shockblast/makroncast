@@ -280,15 +280,18 @@ void CPU_RotatePointAroundVector(
 	zrot_c.elem2D[2][1] = 0.0f;
 	zrot_c.elem2D[2][2] = 1.0f;
 
-	/* im = m^T, stored transposed back => elem2D[c][r] = m[c][r] */
+	/* im = m^T, stored transposed back => elem2D[c][r] = m[c][r]
+	 * (bank column c holds m's ROW c, mirroring how mrows[] loads
+	 * math rows above; storing m's columns here computes m*z*m
+	 * instead of m*z*m^T and skews every frustum plane). */
 	im_c.elem2D[0][0] = vr[0];
-	im_c.elem2D[0][1] = vr[1];
-	im_c.elem2D[0][2] = vr[2];
-	im_c.elem2D[1][0] = vup[0];
+	im_c.elem2D[0][1] = vup[0];
+	im_c.elem2D[0][2] = vf[0];
+	im_c.elem2D[1][0] = vr[1];
 	im_c.elem2D[1][1] = vup[1];
-	im_c.elem2D[1][2] = vup[2];
-	im_c.elem2D[2][0] = vf[0];
-	im_c.elem2D[2][1] = vf[1];
+	im_c.elem2D[1][2] = vf[1];
+	im_c.elem2D[2][0] = vr[2];
+	im_c.elem2D[2][1] = vup[2];
 	im_c.elem2D[2][2] = vf[2];
 
 	/* translation column zero */
