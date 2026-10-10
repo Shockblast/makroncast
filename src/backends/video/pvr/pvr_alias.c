@@ -32,54 +32,39 @@ static float s_lerp[4 * MAX_VERTS];
  * hardware: larger = weapon always in front of nearby walls. */
 #define PVR_WEAPON_DEPTH_BIAS 0.1f
 
-/*
- * Emit a transformed alias vertex. pos is model-space (already frame-lerped);
- * the XMTRX holds the entity MVP (world * object). eol ends a PVR strip.
- */
-static void PVR_EmitAliasVert(const float pos[3], float u, float v,
-			      uint32_t argb, int eol)
-{
-	pvr_vertex_t *vp = pvr_dr_target(NULL);
-	shz_vec4_t in = shz_vec4_init(pos[0], pos[1], pos[2], 1.0f);
-	shz_vec4_t clip = shz_xmtrx_transform_vec4(in);   /* FTRV */
-	float invw = 1.0f / clip.w;
-
-	vp->flags = eol ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-	vp->x = clip.x * invw;
-	vp->y = clip.y * invw;
-	vp->z = invw + pvr_depth_bias;
-	vp->u = u;
-	vp->v = v;
-	vp->argb = argb;
-	vp->oargb = 0;
-	pvr_dr_commit(vp);
-}
-
-/* Emit one glcommand primitive (count<0 = fan, else strip). Returns 1 if the
- * whole primitive was behind the near plane (dropped). */
+/* Emit one glcommand primitive (count<0 = fan, else strip). Every path
+ * submits only complete, EOL-terminated geometry: fully-visible strips
+ * go out as one strip, anything touching the near plane is clipped
+ * per-triangle through PVR_ClipAndSubmitTriangle. Abandoning a strip
+ * mid-way (committed verts without EOL) desyncs the TA stream and
+ * corrupts every primitive submitted after it. Returns 1 if the whole
+ * primitive was behind the near plane (dropped). */
 static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 			     const int *idx, const float *tex, const uint32_t *col)
 {
 	shz_vec4_t clip[PVR_ALIAS_MAX_PRIM];
+	int anyvis = 0, allvis = 1;
 	int i;
 
 	if (count < 3 || count > PVR_ALIAS_MAX_PRIM)
 		return 0;
 
-	/* transform + near-plane test: drop the primitive if ANY vertex is
-	 * behind the near plane (w <= z). Prevents a TA hang; entities pop
-	 * when the camera is extremely close. */
+	/* transform + visibility (no submits yet) */
 	for (i = 0; i < count; i++) {
 		const float *p = &lerp[idx[i] * 4];
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(p[0], p[1], p[2], 1.0f));
-		if (clip[i].w < clip[i].z + PVR_NEAR_CLIP_EPSILON)
-			return 1;
+		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
+			anyvis = 1;
+		else
+			allvis = 0;
 	}
 
-	if (!is_fan) {
+	if (!anyvis)
+		return 1;                    /* whole primitive behind near */
+
+	if (allvis && !is_fan) {
 		/* triangle strip: emit all verts, last with EOL */
 		for (i = 0; i < count; i++) {
-			const float *p = &lerp[idx[i] * 4];
 			float invw = 1.0f / clip[i].w;
 			pvr_vertex_t *vp = pvr_dr_target(NULL);
 			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
@@ -92,17 +77,20 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 			vp->oargb = 0;
 			pvr_dr_commit(vp);
 		}
-	} else {
-		/* fan -> triangles (0, i, i+1) */
-		for (i = 1; i < count - 1; i++) {
-			int j;
-			for (j = 0; j < 3; j++) {
-				int vi = (j == 0) ? 0 : (j == 1) ? i : i + 1;
-				PVR_EmitAliasVert(&lerp[idx[vi] * 4],
-						  tex[vi * 2], tex[vi * 2 + 1],
-						  col[vi], (j == 2));
-			}
-		}
+		return 0;
+	}
+
+	/* fan -> triangles (0, i, i+1); strip -> consecutive triples
+	 * (i, i+1, i+2): each clipped independently, always terminated. */
+	for (i = 0; i < count - 2; i++) {
+		int a = is_fan ? 0 : i;
+		int b = is_fan ? i + 1 : i + 1;
+		int c = is_fan ? i + 2 : i + 2;
+		PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+					  tex[a * 2], tex[a * 2 + 1],
+					  tex[b * 2], tex[b * 2 + 1],
+					  tex[c * 2], tex[c * 2 + 1],
+					  col[a], col[b], col[c]);
 	}
 	return 0;
 }
@@ -164,7 +152,7 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	}
 
 	shadedots = r_avertexnormal_dots[((int)(currententity->angles[1] *
-				(SHADEDOT_QUANT / 360.0))) & (SHADEDOT_QUANT - 1)];
+				(SHADEDOT_QUANT / 360.0f))) & (SHADEDOT_QUANT - 1)];
 
 	/* entity MVP (world * translate * rotate * scale) */
 	currententity->angles[PITCH] = -currententity->angles[PITCH];
@@ -338,14 +326,19 @@ static void PVR_DrawBeam(const entity_t *e)
 			clip[i] = shz_xmtrx_transform_vec4(in);
 		}
 
-		/* 2 triangles: (0,1,2) + (1,3,2) */
+		/* 2 triangles: (0,1,2) + (1,3,2), submitted as one strip.
+		 * Visibility is tested up front: abandoning the strip
+		 * mid-way would leave committed verts without EOL and
+		 * desync the TA stream. */
 		{
 			int idx[6] = {0, 1, 2, 1, 3, 2};
 			for (i = 0; i < 6; i++) {
-				pvr_vertex_t *vp;
-				float invw = 1.0f / clip[idx[i]].w;
 				if (clip[idx[i]].w < clip[idx[i]].z + PVR_NEAR_CLIP_EPSILON)
 					return;
+			}
+			for (i = 0; i < 6; i++) {
+				pvr_vertex_t *vp;
+				float invw = 1.0f / clip[idx[i]].w;
 				vp = pvr_dr_target(NULL);
 				vp->flags = (i == 5) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 				vp->x = clip[idx[i]].x * invw;

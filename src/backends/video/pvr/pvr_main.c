@@ -125,7 +125,6 @@ qboolean R_IsVSyncActive(void) { return false; }
  *------------------------------------------------------------------------*/
 void R_BeginRegistration(const char *map) { r_newrefdef.lightstyles = NULL; }
 void R_EndRegistration(void) {}
-void R_SetSky(const char *name, float rotate, vec3_t axis) { (void)name; (void)rotate; (void)axis; }
 
 /*--------------------------------------------------------------------------
  * Frame rendering -- world only for the POC.

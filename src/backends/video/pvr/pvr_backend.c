@@ -135,7 +135,11 @@ void PVR_BeginFrame(void)
 
 	/* FPU state proof: FTRV/XMTRX (and all FP math) require FPSCR.PR=0.
 	 * Prints once at startup; alarms if PR ever reads 1 on the game
-	 * thread (that would corrupt every transform of the frame). */
+	 * thread (that would corrupt every transform of the frame).
+	 * Since IA-2026-10: re-assert PR=0 instead of only warning -- a
+	 * view-dependent double (e.g. flowing scroll, perspective) can leave
+	 * PR=1 dirty and the next FTRV is undefined (Flycast warns, real HW
+	 * hangs the TA). Count re-asserts so the serial log shows frequency. */
 	static qboolean fpscr_reported = false;
 	static int fpscr_bad_frames = 0;
 	unsigned int fpscr = __builtin_sh_get_fpscr();
@@ -146,12 +150,19 @@ void PVR_BeginFrame(void)
 
 	if (!fpscr_reported) {
 		fpscr_reported = true;
+		/* Com_Printf echoes to serial by itself (via Sys_ConsoleOutput);
+		 * do NOT add a second Sys_DebugPrintf or lines come out twice. */
 		Com_Printf("PVR: FPSCR=0x%08x (PR=%u SZ=%u FR=%u DN=%u)\n",
 				fpscr, pr, sz, fr, dn);
 	}
-	if (pr && !(fpscr_bad_frames++ % 300)) {
-		Com_Printf("PVR: WARNING FPSCR.PR=1 on game thread, "
-				"FTRV transforms are undefined!\n");
+	if (pr) {
+		extern void CPU_SetupFPU(void);
+		CPU_SetupFPU();
+		if (!(fpscr_bad_frames++ % 30)) {
+			Com_Printf("PVR: FPSCR.PR=1 on game thread, "
+					"FTRV undefined -- re-asserted PR=0 (count %d)\n",
+					fpscr_bad_frames);
+		}
 	}
 
 }

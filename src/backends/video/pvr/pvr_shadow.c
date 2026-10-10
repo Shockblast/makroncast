@@ -71,13 +71,13 @@ void PVR_DrawBlobShadowQuad(const blobshadow_t *shadow)
 
 	for (i = 0; i < PVR_SHADOW_DISC_SEGS; i++)
 	{
-		float a = i / (float)PVR_SHADOW_DISC_SEGS * 2.0f * M_PI;
-		float x = center[0] + right[0] * cos(a) * shadow->radius
-			  + up[0] * sin(a) * shadow->radius;
-		float y = center[1] + right[1] * cos(a) * shadow->radius
-			  + up[1] * sin(a) * shadow->radius;
-		float z = center[2] + right[2] * cos(a) * shadow->radius
-			  + up[2] * sin(a) * shadow->radius;
+		float a = i / (float)PVR_SHADOW_DISC_SEGS * 2.0f * (float)M_PI;
+		float x = center[0] + right[0] * cosf(a) * shadow->radius
+			  + up[0] * sinf(a) * shadow->radius;
+		float y = center[1] + right[1] * cosf(a) * shadow->radius
+			  + up[1] * sinf(a) * shadow->radius;
+		float z = center[2] + right[2] * cosf(a) * shadow->radius
+			  + up[2] * sinf(a) * shadow->radius;
 		shz_vec4_t in = shz_vec4_init(x, y, z, 1.0f);
 		clip[i + 1] = shz_xmtrx_transform_vec4(in);
 	}

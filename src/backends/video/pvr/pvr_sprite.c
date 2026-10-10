@@ -80,37 +80,30 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 
 	argb = 0xff000000u | ((uint32_t)(alpha * 255.0f) << 24);
 
-	/* 2 triangles (fan) */
+	/* Quad as 2 triangles (0,1,2) + (0,2,3) through the shared clipper:
+	 * a sprite crossing the near plane is clipped, never abandoned
+	 * mid-strip (an unterminated strip desyncs the TA stream). This also
+	 * replaces the old fan table, which read past its 2-wide rows. */
 	{
 		static const float tex[4][2] = {
 			{0, 1}, {0, 0}, {1, 0}, {1, 1}
 		};
-		static const int fan[3][2] = { {0,1}, {1,2}, {2,3} };
+		static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
+		shz_vec4_t clip[4];
 		int tri;
 
-		for (tri = 0; tri < 3; tri++) {
-			for (i = 0; i < 3; i++) {
-				int vi = fan[tri][i];
-				pvr_vertex_t *vp = pvr_dr_target(NULL);
-				shz_vec4_t in = shz_vec4_init(point[vi][0], point[vi][1], point[vi][2], 1.0f);
-				shz_vec4_t clip = shz_xmtrx_transform_vec4(in);
-				float invw = 1.0f / clip.w;
+		for (i = 0; i < 4; i++) {
+			shz_vec4_t in = shz_vec4_init(point[i][0], point[i][1], point[i][2], 1.0f);
+			clip[i] = shz_xmtrx_transform_vec4(in);
+		}
 
-				if (clip.w < clip.z + PVR_NEAR_CLIP_EPSILON) {
-					/* primitive clipped: bail the whole sprite */
-					return;
-				}
-
-				vp->flags = (i == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = clip.x * invw;
-				vp->y = clip.y * invw;
-				vp->z = invw;
-				vp->u = tex[vi][0];
-				vp->v = tex[vi][1];
-				vp->argb = argb;
-				vp->oargb = 0;
-				pvr_dr_commit(vp);
-			}
+		for (tri = 0; tri < 2; tri++) {
+			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
+			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+						  tex[a][0], tex[a][1],
+						  tex[b][0], tex[b][1],
+						  tex[c][0], tex[c][1],
+						  argb, argb, argb);
 		}
 	}
 }

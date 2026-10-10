@@ -52,53 +52,37 @@ void PVR_DrawSky(void)
 	for (i = 0; i < 6; i++) {
 		image_t *img = sky_images[i];
 		vec3_t quad[4];
+		shz_vec4_t clip[4];
+		/* face as 2 triangles; routed through the shared near-plane
+		 * clipper so a face crossing the near plane is clipped, never
+		 * abandoned mid-strip (an unterminated strip desyncs the TA
+		 * stream and corrupts every primitive submitted after it). */
+		static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
+		static const uint32_t white = 0xffffffffu;
 		int k, tri;
 
 		if (!img || !img->pvr_vram)
 			continue;
 
 		for (k = 0; k < 4; k++) {
+			shz_vec4_t in;
 			quad[k][0] = r_origin[0] + s_sky_faces[i][k * 3 + 0] * SKY_DIST;
 			quad[k][1] = r_origin[1] + s_sky_faces[i][k * 3 + 1] * SKY_DIST;
 			quad[k][2] = r_origin[2] + s_sky_faces[i][k * 3 + 2] * SKY_DIST;
+			in = shz_vec4_init(quad[k][0], quad[k][1], quad[k][2], 1.0f);
+			clip[k] = shz_xmtrx_transform_vec4(in);
 		}
 
 		PVR_BindTexture(img);
 		PVR_FlushState();
 
 		for (tri = 0; tri < 2; tri++) {
-			for (k = 0; k < 3; k++) {
-				int vi;
-				pvr_vertex_t *vp;
-				shz_vec4_t in, clip;
-				float invw;
-
-				vi = (tri == 0)
-					? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
-					: ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-
-				in = shz_vec4_init(quad[vi][0], quad[vi][1], quad[vi][2], 1.0f);
-				clip = shz_xmtrx_transform_vec4(in);
-
-				/* face behind the camera (or crossing near): skip the whole
-				 * face -- the visible faces are the ones in front. */
-				if (clip.w < clip.z + PVR_NEAR_CLIP_EPSILON) {
-					tri = 2;              /* break outer loop */
-					break;
-				}
-
-				invw = 1.0f / clip.w;
-				vp = pvr_dr_target(NULL);
-				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = clip.x * invw;
-				vp->y = clip.y * invw;
-				vp->z = invw;
-				vp->u = s_sky_uv[vi][0];
-				vp->v = s_sky_uv[vi][1];
-				vp->argb = 0xffffffff;
-				vp->oargb = 0;
-				pvr_dr_commit(vp);
-			}
+			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
+			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+						  s_sky_uv[a][0], s_sky_uv[a][1],
+						  s_sky_uv[b][0], s_sky_uv[b][1],
+						  s_sky_uv[c][0], s_sky_uv[c][1],
+						  white, white, white);
 		}
 	}
 }

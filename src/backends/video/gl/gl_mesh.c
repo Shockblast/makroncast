@@ -398,11 +398,11 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 	if (currententity->flags & RF_GLOW && r_item_lightpulse->value)
 	{
-		/* bonus items will pulse with time */
+		/* bonus items will pulse with time (float-only: doubles toggle FPSCR.PR=1 on SH-4) */
 		float scale;
 		float min;
 
-		scale = 0.1 * sin(r_newrefdef.time * 7);
+		scale = 0.1f * sinf(r_newrefdef.time * 7.0f);
 
 		for (i = 0; i < 3; i++)
 		{
@@ -437,11 +437,11 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	shadedots = r_avertexnormal_dots[((int)(currententity->angles[1] *
-				(SHADEDOT_QUANT / 360.0))) & (SHADEDOT_QUANT - 1)];
+				(SHADEDOT_QUANT / 360.0f))) & (SHADEDOT_QUANT - 1)];
 
-	an = currententity->angles[1] / 180 * M_PI;
-	shadevector[0] = cos(-an);
-	shadevector[1] = sin(-an);
+	an = currententity->angles[1] / 180.0f * (float)M_PI;
+	shadevector[0] = cosf(-an);
+	shadevector[1] = sinf(-an);
 	shadevector[2] = 1;
 	VectorNormalize(shadevector);
 

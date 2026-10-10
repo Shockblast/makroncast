@@ -21,7 +21,7 @@
 
 #include <math.h>
 
-#define PVR_TURBSCALE (256.0 / (2.0 * M_PI))
+#define PVR_TURBSCALE (256.0f / (2.0f * (float)M_PI))
 
 /*
  * PVR_SubmitWaterSurface -- emit the warped poly chain of one surface into

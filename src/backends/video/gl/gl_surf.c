@@ -59,16 +59,19 @@ R_DrawGLPoly(msurface_t *fa)
 
 	if (fa->texinfo->flags & SURF_FLOWING)
 	{
-		scroll = -64 * ((r_newrefdef.time / 40.0) - (int)(r_newrefdef.time / 40.0));
+		/* Float-only: double constants (40.0) force an FPSCR.PR=1 toggle
+		 * on SH-4 per flowing surface; a mistimed FTRV under PR=1 is
+		 * undefined (Flycast warns, real HW hangs the TA). */
+		scroll = -64.0f * ((r_newrefdef.time / 40.0f) - (int)(r_newrefdef.time / 40.0f));
 
-		if (scroll == 0.0)
+		if (scroll == 0.0f)
 		{
-			scroll = -64.0;
+			scroll = -64.0f;
 		}
 	}
 	else
 	{
-		scroll = 0.0;
+		scroll = 0.0f;
 	}
 
 	R_SetBufferIndices(GL_TRIANGLE_FAN, nv);
@@ -600,16 +603,17 @@ R_RenderLightmappedPoly(msurface_t *surf)
 
 	if (surf->texinfo->flags & SURF_FLOWING)
 	{
-		scroll = -64 * ((r_newrefdef.time / 40.0) - (int) (r_newrefdef.time / 40.0));
+		/* Float-only, see R_DrawGLPoly: doubles toggle FPSCR.PR=1 on SH-4. */
+		scroll = -64.0f * ((r_newrefdef.time / 40.0f) - (int) (r_newrefdef.time / 40.0f));
 
-		if (scroll == 0.0)
+		if (scroll == 0.0f)
 		{
-			scroll = -64.0;
+			scroll = -64.0f;
 		}
 	}
 	else
 	{
-		scroll = 0.0;
+		scroll = 0.0f;
 	}
 
 	R_SetBufferIndices(GL_TRIANGLE_FAN, nv);

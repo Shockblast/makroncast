@@ -96,9 +96,15 @@ KOS_INIT_FLAGS(
 #include <dc/fs_dcload.h>
 
 /* Debug output via write(1,...) - avoids newlib stdout init (which calls
-   malloc, crashing when dlmalloc's BSS was zeroed after arch_exec). */
+   malloc, crashing when dlmalloc's BSS was zeroed after arch_exec).
+   Compiled out unless WITH_SERIAL=yes in config.mk (see OS_DebugPrintf):
+   on DreamShell / SD-adapter boots SCIF traffic can disturb the SD card. */
 static void early_puts(const char *s) {
+#ifdef WITH_SERIAL
 	write(1, s, strlen(s));
+#else
+	(void)s;
+#endif
 }
 
 static void early_fatal_error(const char *msg) {
@@ -141,10 +147,27 @@ game_thread_main(void *param)
 
 int main(int argc, char **argv)
 {
-	/* Only select SCIF if dcload-serial is actually active.
-	 * If no dcload-serial is present (e.g. DreamShell / SD adapter / retail),
-	 * SCIF might be connected to an SD card adapter in SPI mode.
-	 * Re-initializing SCIF to UART mode destroys SD card communication. */
+	/* Serial backend (dbgio) selection. KOS routes newlib stdout (fd 1,
+	 * i.e. every write(1,...): early_puts, OS_DebugPrintf) through dbgio,
+	 * so picking "null" silences the Flycast terminal / serial cable too.
+	 *
+	 * Safe default: only select SCIF when dcload-serial is actually
+	 * active. If no dcload-serial is present (e.g. DreamShell / SD
+	 * adapter / retail), SCIF might be connected to an SD card adapter
+	 * in SPI mode: re-initializing SCIF to UART mode destroys SD card
+	 * communication.
+	 *
+	 * WITH_SERIAL=yes (config.mk) overrides the fallback to "scif" for
+	 * plain boots (Flycast without dcload, HW with serial cable).
+	 * Only enable it there: on a DreamShell/SD boot it carries the SD
+	 * risk above. dcload-ip keeps its socket either way. */
+#ifdef WITH_SERIAL
+	if (dcload_type == DCLOAD_TYPE_IP) {
+		dbgio_dev_select("fs_dclsocket");
+	} else {
+		dbgio_dev_select("scif");
+	}
+#else
 	if (dcload_type == DCLOAD_TYPE_SER) {
 		dbgio_dev_select("scif");
 	} else if (dcload_type == DCLOAD_TYPE_IP) {
@@ -152,6 +175,7 @@ int main(int argc, char **argv)
 	} else {
 		dbgio_dev_select("null");
 	}
+#endif
 	early_puts("=== Makroncast main() START ===\n");
 
 	atexit(halt_execution);

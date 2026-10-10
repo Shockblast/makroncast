@@ -9,6 +9,13 @@
 #define SH4_FPSCR_PR (1 << 19)  /* Precision mode (0 = single, 1 = double) */
 #define SH4_FPSCR_SZ (1 << 20)  /* Transfer size mode */
 
+/* Float-only degrees→radians (pi/180 as a float literal). M_PI, cos()
+ * and sin() are double: using them in a function that also runs FTRV /
+ * XMTRX inline asm lets the compiler schedule the FTRV into the PR=1
+ * window (it doesn't know the asm requires PR=0) -- undefined on SH-4:
+ * corrupt vertices, TA hang on real HW, Flycast "FTRV with PR=1". */
+#define DC_DEG2RAD (0.017453292519943295f)
+
 /*
  * CPU_SetupFPU (SH4 Optimized using GCC intrinsics)
  */
@@ -127,9 +134,9 @@ void CPU_RotateBmodel(
 				float vup[3],
 				float entity_rotation[3][3]
 ) {
-	float yaw_rad = angles[1] * (M_PI * 2 / 360);
-	float pitch_rad = angles[0] * (M_PI * 2 / 360);
-	float roll_rad = angles[2] * (M_PI * 2 / 360);
+	float yaw_rad = angles[1] * DC_DEG2RAD;
+	float pitch_rad = angles[0] * DC_DEG2RAD;
+	float roll_rad = angles[2] * DC_DEG2RAD;
 
 	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
 
@@ -163,9 +170,9 @@ void CPU_BuildAliasTransform(
 						float aliasworldtransform[3][4],
 						float aliasoldworldtransform[3][4]
 ) {
-	float yaw_rad = angles[1] * (M_PI * 2 / 360);
-	float pitch_rad = angles[0] * (M_PI * 2 / 360);
-	float roll_rad = angles[2] * (M_PI * 2 / 360);
+	float yaw_rad = angles[1] * DC_DEG2RAD;
+	float pitch_rad = angles[0] * DC_DEG2RAD;
+	float roll_rad = angles[2] * DC_DEG2RAD;
 
 	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
 
@@ -259,8 +266,8 @@ void CPU_RotatePointAroundVector(
 		m[i][2] = vf[i];
 	}
 
-	c = cos(degrees * (M_PI * 2 / 360));
-	s = sin(degrees * (M_PI * 2 / 360));
+	c = cosf(degrees * DC_DEG2RAD);
+	s = sinf(degrees * DC_DEG2RAD);
 
 	/* zrot stored transposed: elem2D[c][r] = zrot[r][c] */
 	zrot_c.elem2D[0][0] = c;

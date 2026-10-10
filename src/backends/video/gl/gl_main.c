@@ -800,15 +800,18 @@ R_SetupFrame(void)
 void
 R_SetPerspective(GLdouble fovy)
 {
-	// gluPerspective style parameters
-	const GLdouble zNear = Q_max(gl_znear->value, 0.1f);
-	const GLdouble zFar = (r_farsee->value) ? 8192.0f : 4096.0f;
-	const GLdouble aspectratio = (GLdouble)r_newrefdef.width / r_newrefdef.height;
+	/* Float-only math: GLdouble/tan/sin force FPSCR.PR=1 toggles on SH-4
+	 * every frame; a mistimed FTRV under PR=1 is undefined (Flycast warns
+	 * "FTRV with PR=1", real HW hangs). Compute in float, cast at the call. */
+	float fovy_f = (float)fovy;
+	const float zNear = (gl_znear->value < 0.1f) ? 0.1f : gl_znear->value;
+	const float zFar = (r_farsee->value) ? 8192.0f : 4096.0f;
+	const float aspectratio = (float)r_newrefdef.width / (float)r_newrefdef.height;
 
-	GLdouble xmin, xmax, ymin, ymax;
+	float xmin, xmax, ymin, ymax;
 
-	// traditional gluPerspective calculations - https://youtu.be/YqSNGcF5nvM?t=644
-	ymax = zNear * tan(fovy * M_PI / 360.0);
+	/* traditional gluPerspective calculations - https://youtu.be/YqSNGcF5nvM?t=644 */
+	ymax = zNear * tanf(fovy_f * (float)M_PI / 360.0f);
 	xmax = ymax * aspectratio;
 
 	/* gfx_underwater flag lets the GFX bridge know when the view is submerged,
@@ -819,9 +822,9 @@ R_SetPerspective(GLdouble fovy)
 	if ((r_newrefdef.rdflags & RDF_UNDERWATER) && gl_waterwarp->value
 		&& (int)gl_waterwarp_method->value == 0)
 	{
-		const GLdouble warp = sin(r_newrefdef.time * 1.5) * 0.03 * gl_waterwarp->value;
-		ymax *= 1.0 - warp;
-		xmax *= 1.0 + warp;
+		const float warp = sinf(r_newrefdef.time * 1.5f) * 0.03f * gl_waterwarp->value;
+		ymax *= 1.0f - warp;
+		xmax *= 1.0f + warp;
 	}
 
 	ymin = -ymax;
@@ -829,12 +832,13 @@ R_SetPerspective(GLdouble fovy)
 
 	if (gl_state.camera_separation)
 	{
-		const GLdouble separation = - gl_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
+		const float separation = - gl_stereo_convergence->value * (2 * gl_state.camera_separation) / zNear;
 		xmin += separation;
 		xmax += separation;
 	}
 
-	glFrustum(xmin, xmax, ymin, ymax, zNear, zFar);
+	glFrustum((GLdouble)xmin, (GLdouble)xmax, (GLdouble)ymin,
+		  (GLdouble)ymax, (GLdouble)zNear, (GLdouble)zFar);
 }
 
 

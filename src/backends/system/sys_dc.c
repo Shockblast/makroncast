@@ -65,13 +65,18 @@ extern FILE *logfile;
 int sys_frame_time;
 
 void OS_DebugPrintf(const char *fmt, va_list args) {
-#ifdef DC_DEBUG
+#if defined(DC_DEBUG) && defined(WITH_SERIAL)
 	/* Format to static buffer and write to fd 1 directly.
 	   Avoids printf/vprintf (which triggers __sinit → malloc → crash
-	   when dlmalloc state was zeroed by BSS clearing after arch_exec). */
+	   when dlmalloc state was zeroed by BSS clearing after arch_exec).
+	   Requires WITH_SERIAL=yes in config.mk: on DreamShell / SD-adapter
+	   boots SCIF traffic can disturb the SD card in SPI mode. */
 	static char buffer[2048];
 	vsnprintf(buffer, sizeof(buffer), fmt, args);
 	write(1, buffer, strlen(buffer));
+#else
+	(void)fmt;
+	(void)args;
 #endif
 }
 

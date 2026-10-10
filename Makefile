@@ -109,6 +109,18 @@ else
 endif
 
 # ------------------------------------------------------ #
+# Serial debug output (Dreamcast SCIF/dbgio)              #
+# ------------------------------------------------------ #
+# Opt-in via config.mk WITH_SERIAL. Forces the dbgio backend to SCIF
+# (outside dcload-ip) and gates OS_DebugPrintf plus the early boot
+# breadcrumbs. The in-game console (Com_Printf) is unaffected.
+# WITH_SERIAL=no (default) is safe for DreamShell / SD-adapter boots;
+# use yes for Flycast terminal / dcload-serial.
+ifeq ($(WITH_SERIAL), yes)
+  BASE_CFLAGS += -DWITH_SERIAL
+endif
+
+# ------------------------------------------------------ #
 # Sound (OpenAL + Vorbis)                                 #
 # ------------------------------------------------------ #
 ifeq ($(WITH_SOUND), yes)

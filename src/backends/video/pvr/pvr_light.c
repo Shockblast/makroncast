@@ -81,10 +81,10 @@ void PVR_RenderDlights(void)
 		/* rim vertices (already in clip space) */
 		for (j = 0; j <= PVR_DLIGHT_FAN_SEGS; j++)
 		{
-			float a = j / (float)PVR_DLIGHT_FAN_SEGS * 2.0f * M_PI;
-			float x = l->origin[0] + vright[0] * cos(a) * rad + vup[0] * sin(a) * rad;
-			float y = l->origin[1] + vright[1] * cos(a) * rad + vup[1] * sin(a) * rad;
-			float z = l->origin[2] + vright[2] * cos(a) * rad + vup[2] * sin(a) * rad;
+			float a = j / (float)PVR_DLIGHT_FAN_SEGS * 2.0f * (float)M_PI;
+			float x = l->origin[0] + vright[0] * cosf(a) * rad + vup[0] * sinf(a) * rad;
+			float y = l->origin[1] + vright[1] * cosf(a) * rad + vup[1] * sinf(a) * rad;
+			float z = l->origin[2] + vright[2] * cosf(a) * rad + vup[2] * sinf(a) * rad;
 			shz_vec4_t in = shz_vec4_init(x, y, z, 1.0f);
 			clip[j + 1] = shz_xmtrx_transform_vec4(in);
 			rim[j] = j + 1;

@@ -39,8 +39,10 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 			  image_t *tex, uint32_t argb)
 {
 	vec3_t right, up;
-	pvr_vertex_t *vp;
-	int tri, k;
+	vec3_t p[4];
+	shz_vec4_t clip[4];
+	static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
+	int tri;
 
 	if (!tex || !tex->pvr_vram || size <= 0.0f)
 		return;
@@ -54,42 +56,30 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	PVR_BindTexture(tex);
 	PVR_FlushState();
 
-	for (tri = 0; tri < 2; tri++)
-	{
-		for (k = 0; k < 3; k++)
-		{
-			int vi;
-			vec3_t p;
-			shz_vec4_t in, clip;
-			float invw;
+	/* BL, BR, TR, TL */
+	VectorSubtract(origin, right, p[0]), VectorSubtract(p[0], up, p[0]);
+	VectorAdd(origin, right, p[1]), VectorSubtract(p[1], up, p[1]);
+	VectorAdd(origin, right, p[2]), VectorAdd(p[2], up, p[2]);
+	VectorSubtract(origin, right, p[3]), VectorAdd(p[3], up, p[3]);
 
-			vi = (tri == 0)
-				? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
-				: ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-
-			/* BL, BR, TR, TL */
-			if (vi == 0) VectorSubtract(origin, right, p), VectorSubtract(p, up, p);
-			else if (vi == 1) VectorAdd(origin, right, p), VectorSubtract(p, up, p);
-			else if (vi == 2) VectorAdd(origin, right, p), VectorAdd(p, up, p);
-			else VectorSubtract(origin, right, p), VectorAdd(p, up, p);
-
-			in = shz_vec4_init(p[0], p[1], p[2], 1.0f);
-			clip = shz_xmtrx_transform_vec4(in);
-			if (clip.w < clip.z + PVR_NEAR_CLIP_EPSILON)
-				return;
-
-			invw = 1.0f / clip.w;
-			vp = pvr_dr_target(NULL);
-			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-			vp->x = clip.x * invw;
-			vp->y = clip.y * invw;
-			vp->z = invw;
-			vp->u = (vi == 0 || vi == 3) ? tex->sl : tex->sh;
-			vp->v = (vi == 0 || vi == 1) ? tex->tl : tex->th;
-			vp->argb = argb;
-			vp->oargb = 0;
-			pvr_dr_commit(vp);
-		}
+	/* Quad as 2 triangles through the shared clipper: a flare crossing
+	 * the near plane is clipped, never abandoned mid-strip (an
+	 * unterminated strip desyncs the TA stream). */
+	for (tri = 0; tri < 4; tri++) {
+		shz_vec4_t in = shz_vec4_init(p[tri][0], p[tri][1], p[tri][2], 1.0f);
+		clip[tri] = shz_xmtrx_transform_vec4(in);
+	}
+	for (tri = 0; tri < 2; tri++) {
+		int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
+		float ua = (a == 0 || a == 3) ? tex->sl : tex->sh;
+		float va = (a == 0 || a == 1) ? tex->tl : tex->th;
+		float ub = (b == 0 || b == 3) ? tex->sl : tex->sh;
+		float vb = (b == 0 || b == 1) ? tex->tl : tex->th;
+		float uc = (c == 0 || c == 3) ? tex->sl : tex->sh;
+		float vc = (c == 0 || c == 1) ? tex->tl : tex->th;
+		PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+					  ua, va, ub, vb, uc, vc,
+					  argb, argb, argb);
 	}
 }
 

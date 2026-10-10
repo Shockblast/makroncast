@@ -24,6 +24,16 @@ PC_RAM_MB := 64
 # Target architecture: 64 (native) or 32 (32-bit compat).
 PC_ARCH := 64
 
+# --- Dreamcast Specifics ---
+# Serial debug output (SCIF/dbgio) on hardware/emulator.
+# yes: dbgio backend forced to SCIF (outside dcload-ip) + Sys_DebugPrintf
+#      + early boot logs go to serial (Flycast terminal, dcload-serial).
+#      Needed to read FPSCR / diagnostic logs comfortably.
+# no (default, safe): dbgio stays null without dcload and all serial
+#      writes are compiled out. Use this for DreamShell / SD-adapter
+#      boots, where SCIF traffic can disturb the SD card in SPI mode.
+WITH_SERIAL := no
+
 # --- Memory Wrapping ---
 # Route third-party malloc/free through ramcast for unified memory metrics.
 # Set to 'no' for Valgrind/ASAN compatibility (libraries use system malloc).

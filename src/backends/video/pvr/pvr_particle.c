@@ -42,7 +42,6 @@ void PVR_DrawParticles(void)
 		uint32_t argb = (a << 24) | ((c & 0x0000ff) << 16) | (c & 0x00ff00) | ((c >> 16) & 0xff);
 		float hs = PVR_PARTICLE_SIZE * 0.5f;
 		vec3_t quad[4];
-		int tri, k;
 
 		VectorMA(p->origin, -hs, vup, quad[0]);
 		VectorMA(quad[0], -hs, vright, quad[0]);
@@ -53,40 +52,26 @@ void PVR_DrawParticles(void)
 		VectorMA(p->origin,  hs, vup, quad[3]);
 		VectorMA(quad[3], -hs, vright, quad[3]);
 
-		for (tri = 0; tri < 2; tri++) {
-			for (k = 0; k < 3; k++) {
-				int vi;
-				pvr_vertex_t *vp;
-				shz_vec4_t in, clip;
-				float invw;
+		/* Quad as 2 triangles through the shared clipper: a particle
+		 * crossing the near plane is clipped, never abandoned
+		 * mid-strip (an unterminated strip desyncs the TA stream). */
+		{
+			static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
+			shz_vec4_t cpts[4];
+			int vi, tri;
 
-				if (tri == 0)
-					vi = (k == 0) ? 0 : (k == 1) ? 1 : 2;
-				else
-					vi = (k == 0) ? 0 : (k == 1) ? 2 : 3;
+			for (vi = 0; vi < 4; vi++) {
+				shz_vec4_t in = shz_vec4_init(quad[vi][0], quad[vi][1], quad[vi][2], 1.0f);
+				cpts[vi] = shz_xmtrx_transform_vec4(in);
+			}
 
-				in = shz_vec4_init(quad[vi][0], quad[vi][1], quad[vi][2], 1.0f);
-				clip = shz_xmtrx_transform_vec4(in);
-
-				if (clip.w < clip.z + PVR_NEAR_CLIP_EPSILON) {
-					/* particle crossed the near plane: drop it */
-					goto next_particle;
-				}
-
-				invw = 1.0f / clip.w;
-				vp = pvr_dr_target(NULL);
-				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = clip.x * invw;
-				vp->y = clip.y * invw;
-				vp->z = invw;
-				vp->u = 0;
-				vp->v = 0;
-				vp->argb = argb;
-				vp->oargb = 0;
-				pvr_dr_commit(vp);
+			for (tri = 0; tri < 2; tri++) {
+				int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
+				PVR_ClipAndSubmitTriangle(cpts[a], cpts[b], cpts[c],
+							  0, 0, 0, 0, 0, 0,
+							  argb, argb, argb);
 			}
 		}
-next_particle: ;
 	}
 }
 

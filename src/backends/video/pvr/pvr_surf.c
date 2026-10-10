@@ -53,7 +53,7 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 		dl = &r_newrefdef.dlights[lnum];
 		frad = dl->intensity;
 		fdist = DotProduct(dl->origin, plane->normal) - plane->dist;
-		frad -= fabs(fdist);         /* max intensity on the plane */
+		frad -= fabsf(fdist);         /* max intensity on the plane */
 
 		fminlight = DLIGHT_CUTOFF;
 		if (frad < fminlight)
@@ -66,7 +66,7 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 
 		/* v lies on the plane: in-plane offset from the impact point */
 		VectorSubtract(v, impact, delta);
-		dist = sqrt(DotProduct(delta, delta));
+		dist = sqrtf(DotProduct(delta, delta));
 		if (dist >= fminlight)
 			continue;
 
@@ -141,7 +141,8 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
 	int n = p->numverts;
 	float *base = p->verts[0];
-	unsigned vismask = 0, allvis;
+	/* 64-bit mask: PVR_MAX_POLY_VERTS is 64, so 1u << i is UB for i >= 32 */
+	uint64_t vismask = 0, allvis;
 	int i;
 
 	if (n < 3)
@@ -153,13 +154,13 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		float *v = base + i * VERTEXSIZE;
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
-			vismask |= (1u << i);
+			vismask |= (1ull << i);
 	}
 
 	if (vismask == 0)
 		return;                        /* whole poly behind the near plane */
 
-	allvis = (1u << n) - 1;
+	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
 	if (vismask == allvis) {
 		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
 		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */

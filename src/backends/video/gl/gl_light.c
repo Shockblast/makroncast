@@ -52,12 +52,12 @@ R_RenderDlight(dlight_t *light)
 
 	for ( i = 16; i >= 0; i-- )
 	{
-		a = i / 16.0 * M_PI * 2;
+		a = i / 16.0f * (float)M_PI * 2.0f;
 
 		for ( j = 0; j < 3; j++ )
 		{
-			vtx[ j ] = light->origin [ j ] + vright [ j ] * cos( a ) * rad
-				+ vup [ j ] * sin( a ) * rad;
+			vtx[ j ] = light->origin [ j ] + vright [ j ] * cosf( a ) * rad
+				+ vup [ j ] * sinf( a ) * rad;
 		}
 
 		GLBUFFER_VERTEX( vtx[0], vtx[1], vtx[2] )
