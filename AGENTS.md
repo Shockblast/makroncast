@@ -533,3 +533,72 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - **OS**: Linux (Development) / KallistiOS (Target)
 - **Compiler**: gcc (PC) / sh-elf-gcc (Dreamcast via KOS)
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
+
+---
+
+## Debugging Methodology (distilled Oct-2026 render-fix session)
+
+Apply this workflow to any "works on PC, broken on DC" or renderer bug:
+
+### 1. Discriminate by what WORKS
+- **UI ok, world broken** → bug is in the shared world path (`r_lightmap.c`,
+  `r_warp.c`, loaders), not in 2D/draw code.
+- **PC ok, DC broken** → suspect DC-only code (`arch_sh4.h`, `cpu_dc.c`,
+  `pvr/`, `textures/pvr.c`, cook flags). Shared C code is proven by PC.
+- **Both DC renderers (PVR + GLdc) broken identically** → bug is in code
+  both execute (shared refresh, `DotProduct`, loaders, MCBSP), NOT in either
+  backend. Do not audit `gl_surf.c` vs `pvr_surf.c` separately first.
+- **View-dependent symptom** (warning/error only looking somewhere) → the
+  culprit runs only for visible geometry (per-surface/per-entity code,
+  flowing scroll, dlights, sky faces). Correlate log timestamps with camera.
+
+### 2. Verify before synthesizing
+- Read the exact lines (`file:line`), don't trust summaries. Check git
+  history (`git log -S`, `git blame`) for WHEN a behavior changed.
+- Prefer serial logs over in-game console (it scrolls). Serial needs a
+  `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`; `Com_Printf`
+  auto-echoes to serial via `Sys_ConsoleOutput`, so never add a second
+  `Sys_DebugPrintf` for the same line (double output).
+- No DC toolchain in the dev container: verify with `gcc -fsyntax-only`
+  on PC-compilable TUs, review DC-only diffs by hand, and let the user
+  run `./mkdc dc` + `cdi --update-bin`.
+- `Sys_InitCPU()` is DEAD CODE (defined, never called). Init lives in
+  `Qcommon_Init → Sys_Init → OS_Init`; register console commands there.
+
+### 3. SH-4 pitfalls checklist (all bitten before)
+- **FPSCR.PR=1 + FTRV/FIPR**: sh4zam inline asm requires PR=0 but the
+  compiler doesn't know it. Any `double` (constants like `40.0`, `M_PI`,
+  `cos/sin/tan`, `GLdouble` math) in a function that also runs FTRV/FIPR
+  — directly or via macros like `DotProduct` — lets the scheduler place
+  the FPU op inside the PR=1 window. Flycast warns
+  `FTRV with FPSCR.PR=1`; real HW hangs the TA. Fix: float-only
+  (`40.0f`, `(float)M_PI`, `cosf/sinf/tanf/sqrtf/fabsf`) in render paths.
+  `PVR_BeginFrame` re-asserts PR=0 and counts violations on serial.
+- **TA strip discipline**: every submitted strip must end with EOL. Never
+  `return`/`break`/`goto` out of a vertex loop after committing non-EOL
+  verts — it desyncs the TA stream and corrupts LATER primitives
+  (classic: wall↔sky texture swaps changing with camera). Route all
+  near-plane cases through `PVR_ClipAndSubmitTriangle` (drop / fast-path /
+  clip, always terminated). Audit any new emitter for this.
+- **Column-major bank slips**: sh4zam matrices use `elem2D[c][r]`.
+  When filling by hand, verify EACH element against the spec comment
+  (the `im_c` in `CPU_RotatePointAroundVector` stored `m` instead of
+  `m^T`, skewing all frustum planes — caught by term-by-term comparison
+  with the `cpu_pc.c` reference, not by testing).
+- **Bitmask width**: `1u << i` is UB for `i >= 32` (`PVR_MAX_POLY_VERTS`
+  is 64). Use `uint64_t` + `1ull`.
+- **Duplicate symbols**: `-Wl,--allow-multiple-definition` lets a stub
+  (e.g. `R_SetSky` in `pvr_main.c`) shadow real code by link order.
+  One definition per symbol; check `objs_*.mk` order when in doubt.
+- **Silent serial**: KOS stdout (fd 1) routes through dbgio; the
+  `dbgio_dev_select("null")` fallback (no dcload) mutes the Flycast
+  terminal too. `WITH_SERIAL=yes` forces `scif` outside dcload-ip.
+  Default `no` stays safe for DreamShell/SD (SCIF/SPI conflict).
+- **Cull-vs-project**: if `r_cull 0` fixes disappearing surfaces, the
+  frustum planes (built via `CPU_*` SH-4 paths) disagree with the
+  projection — compare against the `cpu_pc.c` reference implementation
+  term by term.
+- **Dev-menu testing**: the user can't type in the emulator; expose test
+  hooks as `mkdc.menu` entries (`gamedata/minimal/...` for the quick CDI
+  AND `gamedata/quake2/...` as the `--force`-proof source). Menu edits
+  need no rebuild.
