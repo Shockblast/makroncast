@@ -214,6 +214,14 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int code = (hdr->type >> 8) & 0xff;
 	int fmt  = hdr->type & 0xff;
 
+	/* VQ-compressed vs raw stride 16bpp. Anything VQ can't take
+	 * (non-square or NPOT -- VQ needs square-POT) is cooked raw
+	 * stride (pvrtex -s): same .pvr container, exact w*h*2 linear
+	 * payload at exact dims, so LM/skin UV divisors stay exact. */
+	qboolean is_vq = (code == TEXPVR_VQ_TWID || code == TEXPVR_VQ_TWID_MIP ||
+			   code == TEXPVR_SMALL_VQ_TWID ||
+			   code == TEXPVR_SMALL_VQ_TWID_MIP);
+
 #ifdef RENDERER_PVR
 	uint32_t pvr_fmt_16bpp;
 	switch (fmt) {
@@ -225,8 +233,10 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		goto fail;
 	}
 #else
-	GLenum glfmt = PvrTypeToGL(code, fmt);
-	if (!glfmt)
+	GLenum glfmt = 0;
+	if (is_vq)
+		glfmt = PvrTypeToGL(code, fmt);
+	if (is_vq && !glfmt)
 	{
 		Com_DPrintf("LoadPVR: unsupported code=%d fmt=%d for %s\n", code, fmt, name);
 		goto fail;
@@ -240,21 +250,39 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	byte *vq_data = (byte*)(hdr + 1);
 	int vq_size = remaining - (int)sizeof(pvr_header_t);
 
-	/* Validate VQ data size */
-	int cb_entries;
-	if (code == TEXPVR_SMALL_VQ_TWID || code == TEXPVR_SMALL_VQ_TWID_MIP)
-		cb_entries = SmallVQCodebookSize(w,
-			(code == TEXPVR_SMALL_VQ_TWID_MIP));
-	else
-		cb_entries = 256;
-
-	int cb_bytes = cb_entries * PVR_CB_ENTRY_SIZE;
-	int idx_min  = (w / 2) * (h / 2);
-	if (vq_size < cb_bytes + idx_min)
+	/* Validate payload size */
+	int cb_bytes = 0, idx_min = 0;
+	if (is_vq)
 	{
-		Com_DPrintf("LoadPVR: vq size %d < %d for %s (%dx%d)\n",
-			   vq_size, cb_bytes + idx_min, name, w, h);
-		goto fail;
+		int cb_entries;
+		if (code == TEXPVR_SMALL_VQ_TWID || code == TEXPVR_SMALL_VQ_TWID_MIP)
+			cb_entries = SmallVQCodebookSize(w,
+				(code == TEXPVR_SMALL_VQ_TWID_MIP));
+		else
+			cb_entries = 256;
+
+		cb_bytes = cb_entries * PVR_CB_ENTRY_SIZE;
+		idx_min  = (w / 2) * (h / 2);
+		if (vq_size < cb_bytes + idx_min)
+		{
+			Com_DPrintf("LoadPVR: vq size %d < %d for %s (%dx%d)\n",
+				   vq_size, cb_bytes + idx_min, name, w, h);
+			goto fail;
+		}
+	}
+	else
+	{
+		/* Raw stride: exact w*h*2 linear payload, sane dims. POT is
+		 * NOT required (stride textures cover NPOT; GLdc and the PVR
+		 * TA both sample them, cf. roq_dc.c). The cook only emits
+		 * stride files (pvrtex -s) with 8-texel-aligned widths. */
+		if (w <= 0 || h <= 0 || w > 2048 || h > 2048 ||
+		    vq_size != w * h * 2)
+		{
+			Com_DPrintf("LoadPVR: bad raw size %d for %s (%dx%d)\n",
+				   vq_size, name, w, h);
+			goto fail;
+		}
 	}
 
 	#ifdef RENDERER_PVR
@@ -298,17 +326,27 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	image->tl = 0.0f;
 	image->sh = 1.0f;
 	image->th = 1.0f;
-	image->fmt = FMT_VQ;
 	image->registration_sequence = registration_sequence;
 
-	/* El blob VQ_TWID_MIP incluye los mips contiguos, pero el renderer no usa
-	 * mipmaps (poly header sin mipmap). Subir SOLO el nivel 0 (codebook +
-	 * indices) ahorra VRAM (p.ej. ~22KB por skin 512x512). */
-	int level0_size = cb_bytes + idx_min;
-	if (level0_size > vq_size)
-		level0_size = vq_size;
+	if (is_vq)
+	{
+		image->fmt = FMT_VQ;
+		/* El blob VQ_TWID_MIP incluye los mips contiguos, pero el renderer no usa
+		 * mipmaps (poly header sin mipmap). Subir SOLO el nivel 0 (codebook +
+		 * indices) ahorra VRAM (p.ej. ~22KB por skin 512x512). */
+		int level0_size = cb_bytes + idx_min;
+		if (level0_size > vq_size)
+			level0_size = vq_size;
 
-	PVR_UploadTextureVQ(image, vq_data, (size_t)level0_size, pvr_fmt_16bpp, w, h);
+		PVR_UploadTextureVQ(image, vq_data, (size_t)level0_size, pvr_fmt_16bpp, w, h);
+	}
+	else
+	{
+		/* Raw stride: dims exactas, sin codebook. */
+		image->fmt = FMT_RAW;
+		PVR_UploadTextureRawStride(image, vq_data, (size_t)vq_size,
+					   pvr_fmt_16bpp, w, h);
+	}
 
 	FS_FreeFile(raw);
 	return image;
@@ -337,16 +375,45 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		/* discard */
 	}
 
-	glCompressedTexImage2DARB(GL_TEXTURE_2D, 0, glfmt,
-		w, h, 0, vq_size, NULL);
-	glCompressedTexSubImage2DARB(GL_TEXTURE_2D, 0, 0, 0, w, h,
-		glfmt, vq_size, vq_data);
+	if (is_vq)
+	{
+		glCompressedTexImage2DARB(GL_TEXTURE_2D, 0, glfmt,
+			w, h, 0, vq_size, NULL);
+		glCompressedTexSubImage2DARB(GL_TEXTURE_2D, 0, 0, 0, w, h,
+			glfmt, vq_size, vq_data);
+	}
+	else
+	{
+		/* Raw stride 16bpp: linear pixels, plain glTexImage2D exactly
+		 * like the R_Upload32 path (GLdc handles stride uploads
+		 * internally; the global twiddle state is left untouched on
+		 * purpose, see local.h). */
+		GLenum rawfmt, rawtype;
+		switch (fmt) {
+		case 0:
+			rawfmt = GL_RGBA;
+			rawtype = GL_UNSIGNED_SHORT_1_5_5_5_REV;
+			break;
+		case 2:
+			rawfmt = GL_RGBA;
+			rawtype = GL_UNSIGNED_SHORT_4_4_4_4;
+			break;
+		case 1:
+		default:
+			rawfmt = GL_RGB;
+			rawtype = GL_UNSIGNED_SHORT_5_6_5;
+			break;
+		}
+
+		glTexImage2D(GL_TEXTURE_2D, 0, rawfmt, w, h, 0,
+			     rawfmt, rawtype, vq_data);
+	}
 
 	{
 		GLenum err = glGetError();
 		if (err != GL_NO_ERROR) {
-			Com_Printf("LoadPVR[DBG]: upload err=0x%x for %s (code=%d fmt=%d glfmt=0x%x %dx%d vq=%d)\n",
-				   err, name, code, fmt, glfmt, w, h, vq_size);
+			Com_Printf("LoadPVR[DBG]: upload err=0x%x for %s (code=%d fmt=%d %dx%d vq=%d)\n",
+				   err, name, code, fmt, w, h, vq_size);
 			qGL_ReleaseTextureID(q2id);
 			goto fail;
 		}
@@ -374,7 +441,7 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	image->sh = 1.0f;
 	image->th = 1.0f;
 	image->texnum = q2id;
-	image->fmt = FMT_VQ;
+	image->fmt = is_vq ? FMT_VQ : FMT_RAW;
 	image->registration_sequence = registration_sequence;
 
 	{

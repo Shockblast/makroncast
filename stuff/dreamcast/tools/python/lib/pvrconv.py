@@ -29,6 +29,45 @@ def is_power_of_two(n: int) -> bool:
     return n > 0 and (n & (n - 1)) == 0
 
 
+# .pvr pixel-format byte (matches pvrtex -f output: rgb565->1, ...).
+_PVR_FMT_BYTE = {"rgb565": 1, "argb1555": 0, "argb4444": 2}
+
+
+def write_stride_pvr(src_png: str, dst_pvr: str, tex_fmt: str = "rgb565"):
+    """Write a raw stride (linear) .pvr at EXACT PNG dims.
+
+    pvrtex -s refuses widths outside {8, 16, mult32}, so non-conforming
+    textures (e.g. 260-wide skins, 48-wide panels) are written here
+    instead: PVRT magic, code 9 (rect stride), fmt byte, w/h, LE texels.
+    Matches what the runtime LoadPVR expects for FMT_RAW
+    (payload == w*h*2). No mipmaps, no dithering (dither kw ignored).
+    Returns (w, h, file_bytes).
+    """
+    import struct
+    from PIL import Image
+
+    fmt = _PVR_FMT_BYTE.get(tex_fmt, 1)
+    img = Image.open(src_png).convert("RGBA")
+    w, h = img.size
+    px = list(img.getdata())
+    if fmt == 1:
+        vals = [((p[0] >> 3) << 11) | ((p[1] >> 2) << 5) | (p[2] >> 3)
+                for p in px]
+    elif fmt == 0:
+        vals = [(((1 if p[3] >= 128 else 0) << 15) | ((p[0] >> 3) << 10) |
+                 ((p[1] >> 3) << 5) | (p[2] >> 3)) for p in px]
+    else:
+        vals = [((p[3] >> 4) << 12) | ((p[0] >> 4) << 8) |
+                ((p[1] >> 4) << 4) | (p[2] >> 4) for p in px]
+    body = struct.pack("<%dH" % len(vals), *vals)
+    header = b"PVRT" + struct.pack("<IIHH", 16 + len(body),
+                                   (9 << 8) | fmt, w, h)
+    with open(dst_pvr, "wb") as f:
+        f.write(header)
+        f.write(body)
+    return w, h, len(header) + len(body)
+
+
 def convert_single(file_info):
     filename, root, output_fmt, kw = file_info
     full_path = os.path.join(root, filename)
@@ -44,11 +83,63 @@ def convert_single(file_info):
     pvr_tool = kw.get("tool", TOOL)
     src_size = os.path.getsize(full_path)
 
+    # Hybrid-B applies to world/model textures only (textures/, models/,
+    # players/, env/): exact dims keep LM/skin UV divisors exact. UI
+    # (pics/, sprites/) draws single full-quad images -- keep the legacy
+    # cook there.
+    parts = root.replace("\\", "/").split("/")
+    hybrid = any(p in ("textures", "models", "players", "env") for p in parts)
+
     if output_fmt == "pvr":
         ext = ".pvr"
         tex_fmt = kw.get("fmt", "rgb565")
         vq = kw.get("vq", True)
         cb = kw.get("cb", "256")
+
+        # Hybrid-B: VQ needs square-POT at exact dims. Anything else
+        # with vq -> RAW stride linear (no -c/-m; the runtime LoadPVR
+        # handles raw blobs, LM/skin UV divisors stay exact, no map
+        # rebake). KOS asserts POT width AND height at submit
+        # (pvr_prim.c), so cooked dims are forced POT x POT: skins/sky
+        # (file-normalized 0..1 UVs) rescale to the nearest POT box
+        # (mapping preserved, sub-2% distortion except small monster
+        # skins); world (texel-unit LM UVs) edge-pads each NPOT dim to
+        # the next POT (content 1:1 at origin). Written by
+        # write_stride_pvr (pvrtex would pad/alter dims by itself).
+        if hybrid and vq and not (pot and w == h):
+            from PIL import Image
+            import math
+            img = Image.open(full_path).convert("RGBA")
+            is_skin = any(p in ("models", "players", "env")
+                          for p in root.replace("\\", "/").split("/"))
+            if is_skin:
+                tw = max(8, 1 << round(math.log2(max(w, 1))))
+                th = max(8, 1 << round(math.log2(max(h, 1))))
+                if (w, h) != (tw, th):
+                    img = img.resize((tw, th), Image.LANCZOS)
+                    w, h = tw, th
+            else:
+                w2 = w if (w and not (w & (w - 1))) else 1 << (w - 1).bit_length()
+                h2 = h if (h and not (h & (h - 1))) else 1 << (h - 1).bit_length()
+                if (w, h) != (w2, h2):
+                    canvas = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
+                    canvas.paste(img, (0, 0))
+                    if w2 > w:
+                        edge = img.crop((w - 1, 0, w, h)).resize((w2 - w, h))
+                        canvas.paste(edge, (w, 0))
+                    if h2 > h:
+                        edge = img.crop((0, h - 1, w, h)).resize((w2, h2 - h))
+                        canvas.paste(edge, (0, h))
+                    img = canvas
+                    w, h = w2, h2
+            tmp_pad = os.path.join(root, base_name + ".sqpad.png")
+            img.save(tmp_pad)
+            _, _, dst_size = write_stride_pvr(
+                tmp_pad, os.path.join(root, base_name + ext), tex_fmt)
+            os.remove(tmp_pad)
+            return {"ok": True, "rel": rel, "src_size": src_size,
+                    "dst_size": dst_size, "src_ext": "PNG",
+                    "dst_ext": "PVR"}
 
         cmd = [pvr_tool, "-i", filename, "-o", base_name + ext, "-f", tex_fmt]
         if vq:

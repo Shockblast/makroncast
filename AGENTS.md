@@ -587,6 +587,12 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   with the `cpu_pc.c` reference, not by testing).
 - **Bitmask width**: `1u << i` is UB for `i >= 32` (`PVR_MAX_POLY_VERTS`
   is 64). Use `uint64_t` + `1ull`.
+- **KOS asserts POT texture dims**: `pvr_poly_compile` aborts
+  (`Invalid texture U/V size`) on any non-POT width OR height, even
+  stride. Cook rule: VQ only square-POT exact; everything else raw
+  stride (`write_stride_pvr`, `FMT_RAW`) with POTxPOT dims (skins/sky
+  rescale to nearest POT box, world edge-pads each NPOT dim) so UV
+  divisors stay exact and no map rebake is needed.
 - **Duplicate symbols**: `-Wl,--allow-multiple-definition` lets a stub
   (e.g. `R_SetSky` in `pvr_main.c`) shadow real code by link order.
   One definition per symbol; check `objs_*.mk` order when in doubt.

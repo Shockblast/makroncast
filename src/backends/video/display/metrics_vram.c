@@ -92,7 +92,8 @@ size_t VRAM_ComputeImageBytes(const image_t *img) {
 		base = (size_t)img->upload_width * img->upload_height * bpp;
 	}
 
-	if (img->fmt != FMT_VQ && img->type != it_pic && img->type != it_sky) {
+	if (img->fmt != FMT_VQ && img->fmt != FMT_RAW &&
+	    img->type != it_pic && img->type != it_sky) {
 		base += base / 3;  /* full mipmap chain ≈ +33% */
 	}
 	return base;

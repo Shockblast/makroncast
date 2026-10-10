@@ -149,6 +149,37 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 	img->pvr_fmt = PVR_TXRFMT_VQ_ENABLE | PVR_TXRFMT_TWIDDLED | fmt_16bpp;
 }
 
+/*
+ * Upload raw stride (linear) 16bpp data straight to VRAM (non-square-POT
+ * cook: VQ needs square-POT, so the rest ships raw stride at exact dims,
+ * pvrtex -s). The blob IS the VRAM layout; the poly header gets
+ * NONTWIDDLED (cf. roq_dc.c cinematic frames). No mip chain (LINEAR).
+ */
+void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
+				size_t raw_size, uint32_t fmt_16bpp,
+				int w, int h)
+{
+	void *vram;
+
+	if (!raw_data || !img || raw_size == 0)
+		return;
+
+	if (img->pvr_vram)
+		PVR_VramFree(img->pvr_vram);
+
+	vram = PVR_VramAlloc((unsigned)raw_size);
+	if (!vram) {
+		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes raw)\n",
+			   img->name, w, h, raw_size);
+		img->pvr_fmt = 0;
+		return;
+	}
+
+	pvr_txr_load(raw_data, (pvr_ptr_t)vram, raw_size);
+	img->pvr_vram = vram;
+	img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | fmt_16bpp;
+}
+
 static void PVR_PackRGB565(const byte *src, uint16_t *dst, size_t pixels)
 {
 	size_t i;

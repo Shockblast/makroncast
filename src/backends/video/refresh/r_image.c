@@ -231,7 +231,7 @@ void R_ImageList_f(void)
 	int i, used = 0, texels = 0, total_bytes = 0;
 	image_t *image;
 	const char *palstrings[2] = { "RGB", "PAL" };
-	const char *fmtstrings[4] = { "   ", " VQ", "DDS", "PAL" };
+	const char *fmtstrings[5] = { "   ", " VQ", "DDS", "PAL", "RAW" };
 
 	Com_Printf("------------------\n");
 	Com_Printf(" Unified Image List\n");
@@ -279,6 +279,7 @@ void R_ImageList_f(void)
 			case FMT_DDS:   bpp = 1;      break;
 			case FMT_VQ:    bpp = 1;      break;
 			case FMT_PAL:   bpp = 1;      break;
+			case FMT_RAW:   bpp = 2;      break;
 			default:        bpp = 4;      break;
 			}
 			if (image->fmt == FMT_DDS)
@@ -319,7 +320,7 @@ void R_ImageList_f(void)
 		/* Format string: "ATL" for atlas entries, normal fmt otherwise */
 		{
 			const char *atlas_fmt = "ATL";
-			const char *fmt = fmtstrings[image->fmt > 3 ? 0 : image->fmt];
+			const char *fmt = fmtstrings[image->fmt > 4 ? 0 : image->fmt];
 			fmt = is_atlas ? atlas_fmt : fmt;
 			Com_Printf(" %s %s: %s (%dx%d) %s\n",
 				fmt,

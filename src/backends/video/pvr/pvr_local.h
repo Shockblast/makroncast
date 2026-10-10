@@ -124,6 +124,9 @@ void     PVR_PaletteSetBank(int bank, const uint32_t *rgba256);
 void     PVR_InitRendererImages(void);
 void     PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
                              uint32_t fmt_16bpp, int w, int h);
+void     PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
+                                     size_t raw_size, uint32_t fmt_16bpp,
+                                     int w, int h);
 void     PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
                                   int palbank);
 void     PVR_UploadTexture(image_t *img, const void *rgba, int w, int h,

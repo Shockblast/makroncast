@@ -65,7 +65,8 @@ typedef enum {
 	FMT_NONE = 0,	/* Standard uncompressed */
 	FMT_VQ,		/* Dreamcast VQ (pvr.c) */
 	FMT_DDS,	/* PC DXT (dds.c) */
-	FMT_PAL		/* Paletted */
+	FMT_PAL,	/* Paletted */
+	FMT_RAW		/* Dreamcast raw stride 16bpp (pvr.c) */
 } fmt_type_t;
 
 typedef struct image_s

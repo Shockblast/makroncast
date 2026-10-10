@@ -33,7 +33,8 @@ extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
  * PVR_AddDynamicLightsVertex -- accumulate dynamic lights at a world-space
  * vertex. Mirrors R_AddDynamicLights (gl_light.c) but sampled once per vertex
  * (Euclidean in-plane distance to the light's impact point) and folded into
- * the same 8.8 blocklights scale as the static lightmap accumulation.
+ * the same 0..255 accumulation units as PVR_LightVertex (a muzzle flash
+ * roughly doubles local brightness, matching the old >>7 response).
  * surf->dlightbits marks surfaces lit by each light (R_PushDlights).
  *------------------------------------------------------------------------*/
 static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
@@ -71,17 +72,18 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 			continue;
 
 		bright = frad - dist;
-		*pr += (unsigned)(bright * dl->color[0] * 256.0f);
-		*pg += (unsigned)(bright * dl->color[1] * 256.0f);
-		*pb += (unsigned)(bright * dl->color[2] * 256.0f);
+		*pr += (unsigned)(bright * dl->color[0] * 2.0f);
+		*pg += (unsigned)(bright * dl->color[1] * 2.0f);
+		*pb += (unsigned)(bright * dl->color[2] * 2.0f);
 	}
 }
 
 /*--------------------------------------------------------------------------
  * PVR_LightVertex -- per-vertex Gouraud light from the static lightmap.
  * Mirrors the BSP lightmap sampling: nearest luxel, lightstyle animation via
- * r_newrefdef.lightstyles[].white (8.8 scale, >>7). Dynamic lights are added
- * on top at the vertex (world surfaces only, marked by R_PushDlights).
+ * r_newrefdef.lightstyles[].rgb (like R_BuildLightMap), proportional
+ * rescale on overflow. Dynamic lights are added on top at the vertex
+ * (world surfaces only, marked by R_PushDlights).
  * Returns ARGB for MODULATE.
  *------------------------------------------------------------------------*/
 static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
@@ -107,12 +109,23 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	ls = (int)(s * (1.0f / 16.0f)); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
 	lt = (int)(t * (1.0f / 16.0f)); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
 
+	/* Lightdata stores RGB triplets per luxel per style (see the baker +
+	 * R_BuildLightMap): index with *3. A single-byte stride walks the
+	 * R/G/B channels as successive luxels and reads across style maps,
+	 * producing mottled brightness and white blowouts. */
 	racc = gacc = bacc = 0;
 	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++) {
-		int scale = (int)(r_newrefdef.lightstyles[surf->styles[maps]].white * 256.0f);
-		unsigned lum = (unsigned)surf->samples[maps * size + lt * smax + ls]
-			     * (unsigned)scale;
-		racc += lum; gacc += lum; bacc += lum;
+		const byte *lm = surf->samples +
+			(size_t)(maps * size + lt * smax + ls) * 3;
+		float sr = r_modulate->value *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[0];
+		float sg = r_modulate->value *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[1];
+		float sb = r_modulate->value *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[2];
+		racc += (unsigned)(lm[0] * sr);
+		gacc += (unsigned)(lm[1] * sg);
+		bacc += (unsigned)(lm[2] * sb);
 	}
 
 	/* dynamic lights (rockets/explosions/muzzle flash), world surfaces only */
@@ -120,9 +133,23 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		PVR_AddDynamicLightsVertex(surf, v, &racc, &gacc, &bacc);
 
 	{
-		int r = (int)(racc >> 7); if (r > 255) r = 255;
-		int g = (int)(gacc >> 7); if (g > 255) g = 255;
-		int b = (int)(bacc >> 7); if (b > 255) b = 255;
+		/* Rescale like R_BuildLightMap: keep 0..255, and if any
+		 * channel overflows, scale all three proportionally so hue
+		 * survives (a hard clamp blows highlights to white). */
+		unsigned m = racc;
+		int r, g, b;
+		if (gacc > m) m = gacc;
+		if (bacc > m) m = bacc;
+		if (m > 255)
+		{
+			r = (int)(racc * 255u / m);
+			g = (int)(gacc * 255u / m);
+			b = (int)(bacc * 255u / m);
+		}
+		else
+		{
+			r = (int)racc; g = (int)gacc; b = (int)bacc;
+		}
 		return 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
 	}
 }

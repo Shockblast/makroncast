@@ -532,8 +532,9 @@ R_TextureMode(const char *string)
 		/* VQ (PVR) textures are uploaded as level-0-only: GLdc would force
 		 * mipmap sampling on a mipmap-filtered compressed texture, but the
 		 * file's mip data does not match the hardware mip offsets, so treat
-		 * them like non-mip textures (GL_LINEAR). */
-		if ((glt->type != it_pic) && (glt->type != it_sky) && (glt->fmt != FMT_VQ)) /* mipmapped texture */
+		 * them like non-mip textures (GL_LINEAR). Same for FMT_RAW
+		 * (stride uploads without mip chain). */
+		if ((glt->type != it_pic) && (glt->type != it_sky) && (glt->fmt != FMT_VQ) && (glt->fmt != FMT_RAW)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);

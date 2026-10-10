@@ -182,36 +182,108 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             w, h = dims if dims else (0, 0)
             pot = is_power_of_two(w) and is_power_of_two(h)
 
-            # Downscale oversized sources + square non-square VQ sources.
+            # Downscale oversized sources (uniform, aspect-preserving).
             # (The Dreamcast renderer uploads level-0 only, so no -m; without
             # mipmaps pvrtex's -R X2 no longer squares, and VQ refuses
-            # non-square -- so do both transforms here in Python.)
+            # non-square -- squaring is done in Python below.)
             if rel.startswith(("models/", "players/", "env/")):
                 max_size = config.cfg.TEX_MAX_SIZE_MODELS
             elif rel.startswith(("pics/", "sprites/")):
                 max_size = config.cfg.TEX_MAX_SIZE_UI
             else:
                 max_size = config.cfg.TEX_MAX_SIZE_TEXTURES
+            # Hybrid-B applies to world/model textures only (textures/,
+            # models/, players/, env/): VQ needs square-POT at exact dims.
+            # Anything else with vq -> RAW stride linear at exact dims
+            # (pvrtex -s, no -c/-m; runtime LoadPVR handles raw, UV divisors
+            # stay exact, tiling intact). UI (pics/, sprites/) draws single
+            # full-quad images -- keep the legacy cook there (below).
+            subparts = rel.replace("\\", "/").split("/")
+            hybrid = any(p in ("textures", "models", "players", "env")
+                         for p in subparts)
+            file_vq = vq
+            file_stride = False
+            if hybrid and vq and not (pot and w == h):
+                file_vq = False
+                file_stride = True
             scaled_tmp = None
-            needs_save = False
-            if max_size and (w > max_size or h > max_size):
-                scale = max_size / max(w, h)
-                w, h = max(1, int(w * scale)), max(1, int(h * scale))
-                needs_save = True
-            if vq and w != h:
-                sq = 1 << (max(w, h) - 1).bit_length()
-                w = h = sq
-                needs_save = True
-            if needs_save:
+            if hybrid:
+                # KOS asserts POT width AND height at submit (pvr_prim.c).
+                # Skins/sky (file-normalized 0..1 UVs): rescale to nearest
+                # POT box (mapping preserved). World (texel-unit LM UVs):
+                # edge-pad each NPOT dim to next POT (content 1:1).
+                # UI legacy below.
+                import math
                 from PIL import Image
+                # Skins + sky (file-normalized 0..1 UVs): rescale to POT
+                # box (mapping preserved). World (texel-unit LM UVs)
+                # handled in the elif below.
+                is_skin = any(p in ("models", "players", "env")
+                              for p in subparts)
                 img = Image.open(fullpath).convert("RGBA")
-                img = img.resize((w, h), Image.LANCZOS)
-                scaled_tmp = os.path.join(d, base + ".scaled.png")
-                img.save(scaled_tmp)
-                src = os.path.join(ctr_d, base + ".scaled.png")
-                pot = is_power_of_two(w) and is_power_of_two(h)
+                if max_size and (w > max_size or h > max_size):
+                    scale = max_size / max(w, h)
+                    w, h = max(1, int(w * scale)), max(1, int(h * scale))
+                    img = img.resize((w, h), Image.LANCZOS)
+                if file_stride:
+                    if is_skin:
+                        tw = max(8, 1 << round(math.log2(max(w, 1))))
+                        th = max(8, 1 << round(math.log2(max(h, 1))))
+                        if (w, h) != (tw, th):
+                            img = img.resize((tw, th), Image.LANCZOS)
+                            w, h = tw, th
+                    else:
+                        w2 = w if (w and not (w & (w - 1))) else 1 << (w - 1).bit_length()
+                        h2 = h if (h and not (h & (h - 1))) else 1 << (h - 1).bit_length()
+                        if (w, h) != (w2, h2):
+                            canvas = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
+                            canvas.paste(img, (0, 0))
+                            if w2 > w:
+                                edge = img.crop((w - 1, 0, w, h)).resize((w2 - w, h))
+                                canvas.paste(edge, (w, 0))
+                            if h2 > h:
+                                edge = img.crop((0, h - 1, w, h)).resize((w2, h2 - h))
+                                canvas.paste(edge, (0, h))
+                            img = canvas
+                            w, h = w2, h2
+                    pot = is_power_of_two(w) and is_power_of_two(h)
+                    scaled_tmp = os.path.join(d, base + ".scaled.png")
+                    img.save(scaled_tmp)
+                    # Raw stride: written locally, exact dims (pvrtex -s
+                    # refuses widths outside {8,16,mult32}).
+                    from lib.pvrconv import write_stride_pvr
+                    host_dst = os.path.join(d, base + "." + output_fmt)
+                    try:
+                        _, _, dst_size = write_stride_pvr(
+                            scaled_tmp, host_dst, tex_fmt)
+                    finally:
+                        if os.path.exists(scaled_tmp):
+                            os.remove(scaled_tmp)
+                    return {"ok": True, "rel": rel, "src_size": src_size,
+                            "dst_size": dst_size, "src_ext": "PNG",
+                            "dst_ext": dst_ext}
+            else:
+                # Legacy UI cook, byte-identical to the pre-hybrid path:
+                # uniform downscale + LANCZOS stretch to square.
+                needs_save = False
+                if max_size and (w > max_size or h > max_size):
+                    scale = max_size / max(w, h)
+                    w, h = max(1, int(w * scale)), max(1, int(h * scale))
+                    needs_save = True
+                if vq and w != h:
+                    sq = 1 << (max(w, h) - 1).bit_length()
+                    w = h = sq
+                    needs_save = True
+                if needs_save:
+                    from PIL import Image
+                    img = Image.open(fullpath).convert("RGBA")
+                    img = img.resize((w, h), Image.LANCZOS)
+                    scaled_tmp = os.path.join(d, base + ".scaled.png")
+                    img.save(scaled_tmp)
+                    src = os.path.join(ctr_d, base + ".scaled.png")
+                    pot = is_power_of_two(w) and is_power_of_two(h)
 
-            if vq:
+            if file_vq:
                 if cb == "small" and (not pot or not pot):
                     cmd += " -c"
                 elif cb == "small":
@@ -221,15 +293,17 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                 else:
                     cmd += " -c"
 
-            if vq and w != h:
+            if file_vq and w != h:
                 if not pot and pad_pot:
                     cmd += " -r UP"
                 pw = 1 << (w - 1).bit_length()
                 ph = 1 << (h - 1).bit_length()
                 if pw != ph:
                     cmd += " -R X2"
-            elif not pot and pad_pot:
+            elif not file_stride and not pot and pad_pot:
                 cmd += " -r UP"
+            if file_stride:
+                cmd += " -s"
 
             # DC .PVR: the native PVR renderer uploads only level 0 (no mipmap
             # sampling), so mip bytes are pure disc waste. Skip -m for PVR;
