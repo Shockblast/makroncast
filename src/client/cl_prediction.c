@@ -45,9 +45,12 @@ CL_CheckPredictionError(void)
 	frame = cls.netchan.incoming_acknowledged;
 	frame &= (CMD_BACKUP - 1);
 
-	/* compare what the server returned with what we had predicted it to be */
-	VectorSubtract(cl.frame.playerstate.pmove.origin,
-			cl.predicted_origins[frame], delta);
+	/* compare what the server returned with what we had predicted it to be.
+	   NOTE: pmove origins are short[3]. VectorSubtract is 12 bytes on SH-4
+	   (shz_vec3_t) and would read past both arrays, so subtract explicitly. */
+	delta[0] = cl.frame.playerstate.pmove.origin[0] - cl.predicted_origins[frame][0];
+	delta[1] = cl.frame.playerstate.pmove.origin[1] - cl.predicted_origins[frame][1];
+	delta[2] = cl.frame.playerstate.pmove.origin[2] - cl.predicted_origins[frame][2];
 
 	/* save the prediction error for interpolation */
 	len = abs(delta[0]) + abs(delta[1]) + abs(delta[2]);
@@ -66,8 +69,10 @@ CL_CheckPredictionError(void)
 					delta[0] + delta[1] + delta[2]);
 		}
 
-		VectorCopy(cl.frame.playerstate.pmove.origin,
-				cl.predicted_origins[frame]);
+		/* NOTE: short[3] arrays, see above: copy element-wise. */
+		cl.predicted_origins[frame][0] = cl.frame.playerstate.pmove.origin[0];
+		cl.predicted_origins[frame][1] = cl.frame.playerstate.pmove.origin[1];
+		cl.predicted_origins[frame][2] = cl.frame.playerstate.pmove.origin[2];
 
 		/* save for error itnerpolation */
 		for (i = 0; i < 3; i++)
@@ -296,14 +301,21 @@ CL_PredictMovement(void)
 		pm.cmd = *cmd;
 		Pmove(&pm);
 
-		/* save for debug checking */
-		VectorCopy(pm.s.origin, cl.predicted_origins[frame]);
+		/* save for debug checking.
+		   NOTE: pm.s.origin is short[3]. VectorCopy is 12 bytes on SH-4
+		   and would overwrite the next slot, so copy element-wise. */
+		cl.predicted_origins[frame][0] = pm.s.origin[0];
+		cl.predicted_origins[frame][1] = pm.s.origin[1];
+		cl.predicted_origins[frame][2] = pm.s.origin[2];
 	}
 
 	// step is used for movement prediction on stairs
 	// (so moving up/down stairs is smooth)
 	step = pm.s.origin[2] - (int)(cl.predicted_origin[2] * 8);
-	VectorCopy(pm.s.velocity, tmp);
+	/* NOTE: pm.s.velocity is short[3]; convert element-wise (exact). */
+	tmp[0] = pm.s.velocity[0];
+	tmp[1] = pm.s.velocity[1];
+	tmp[2] = pm.s.velocity[2];
 
 	if (((step > 62 && step < 66) || (step > 94 && step < 98) || (step > 126 && step < 130))
 		&& !VectorCompare(tmp, vec3_origin)

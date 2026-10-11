@@ -149,6 +149,8 @@ void R_RenderFrame(refdef_t *fd)
 
 	PVR_DrawEntitiesOnList();
 
+	PVR_DrawWorldGlow();           /* additive *_glow overlays (TR) */
+
 	PVR_RenderDlights();           /* flashblend discs (additive, TR) */
 
 	R_DrawBlobShadows(PVR_DrawBlobShadowQuad);

@@ -95,6 +95,56 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 	return 0;
 }
 
+/* Walk the glcommand list emitting each primitive. white=0 uses directional
+ * lighting (base skin); white=1 forces full-bright white vertex colors for
+ * the additive glow overlay (same lerped verts in s_lerp, same UVs). */
+static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
+				uint32_t vtx_alpha, int white)
+{
+	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
+
+	while (1)
+	{
+		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
+		float tex[PVR_ALIAS_MAX_PRIM * 2];
+		uint32_t col[PVR_ALIAS_MAX_PRIM];
+		float l;
+		int n = 0;
+
+		count = *order++;
+		if (!count)
+			break;
+
+		if (count < 0) { count = -count; is_fan = 1; }
+		else { is_fan = 0; }
+
+		if (count > PVR_ALIAS_MAX_PRIM)
+			break;
+
+		do {
+			tex[n * 2]     = ((float *)order)[0];
+			tex[n * 2 + 1] = ((float *)order)[1];
+			idx[n] = order[2];
+			order += 3;
+
+			if (white) {
+				col[n] = 0xffffffffu;
+			} else {
+				l = shadedots[verts[idx[n]].lightnormalindex];
+				{
+					int r = (int)(l * shadelight[0] * 255.0f); if (r > 255) r = 255;
+					int g = (int)(l * shadelight[1] * 255.0f); if (g > 255) g = 255;
+					int b = (int)(l * shadelight[2] * 255.0f); if (b > 255) b = 255;
+					col[n] = vtx_alpha | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+				}
+			}
+			n++;
+		} while (n < count);
+
+		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
+	}
+}
+
 /*
  * Draw one alias entity. Mirrors R_DrawAliasModel (gl_mesh.c): cull, lighting
  * (R_LightPoint + shell/fullbright), skin select, entity MVP, lerp, glcmds.
@@ -108,12 +158,11 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	dmdl_t *paliashdr;
 	vec3_t bbox[8];
 	image_t *skin;
-	float frontlerp, l;
+	float frontlerp;
 	vec3_t move, delta, vectors[3];
 	vec3_t frontv, backv;
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
-	int *order;
 	float backlerp = currententity->backlerp;
 	uint32_t vtx_alpha = 0xff000000u;
 
@@ -204,7 +253,6 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	oldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
 				     + currententity->oldframe * paliashdr->framesize);
 	ov = oldframe->verts;
-	order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
 
 	frontlerp = 1.0f - backlerp;
 
@@ -228,41 +276,34 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
 		    move, frontv, backv);
 
-	/* walk the glcommand list */
-	while (1)
+	/* base skin pass (directional lighting) */
+	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0);
+
+	/* Additive glow overlay (mirrors gl_mesh.c): redraw the mesh with the
+	 * matching *_glow skin, unlit white, in the TR list. Same lerped verts
+	 * and UVs, same entity matrix (still loaded) and depth bias, so the
+	 * glow stays aligned with the mesh (weapon included). Same geometry
+	 * passes the GEQUAL depth test. */
+	if (r_glow && r_glow->value && !(currententity->flags & RF_TRANSLUCENT))
 	{
-		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
-		float tex[PVR_ALIAS_MAX_PRIM * 2];
-		uint32_t col[PVR_ALIAS_MAX_PRIM];
-		int n = 0;
+		image_t *glow_skin = NULL;
 
-		count = *order++;
-		if (!count)
-			break;
-
-		if (count < 0) { count = -count; is_fan = 1; }
-		else { is_fan = 0; }
-
-		if (count > PVR_ALIAS_MAX_PRIM)
-			break;
-
-		do {
-			tex[n * 2]     = ((float *)order)[0];
-			tex[n * 2 + 1] = ((float *)order)[1];
-			idx[n] = order[2];
-			order += 3;
-
-			l = shadedots[verts[idx[n]].lightnormalindex];
-			{
-				int r = (int)(l * shadelight[0] * 255.0f); if (r > 255) r = 255;
-				int g = (int)(l * shadelight[1] * 255.0f); if (g > 255) g = 255;
-				int b = (int)(l * shadelight[2] * 255.0f); if (b > 255) b = 255;
-				col[n] = vtx_alpha | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
-			}
-			n++;
-		} while (n < count);
-
-		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
+		if (!currententity->skin)
+		{
+			if (currententity->skinnum < MAX_MD2SKINS)
+				glow_skin = currentmodel->glowskins[currententity->skinnum];
+			else
+				glow_skin = currentmodel->glowskins[0];
+		}
+		if (glow_skin && glow_skin->pvr_vram)
+		{
+			PVR_ListBegin(PVR_LIST_TR_POLY);
+			PVR_SetBlend(0x0001, 0x0001);  /* GL_ONE, GL_ONE */
+			PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
+			PVR_BindTexture(glow_skin);
+			PVR_FlushState();
+			PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 1);
+		}
 	}
 }
 

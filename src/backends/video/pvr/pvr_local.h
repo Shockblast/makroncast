@@ -103,7 +103,8 @@ void     Draw_InitLocal(void);
  *==========================================================================*/
 #define PVR_TEXENV_MODULATEALPHA 0x2A01
 void     PVR_SetBlend(int src, int dst);  /* GL-style blend factors */
-void     PVR_SetTexEnv(int env);          /* GL_REPLACE / GL_MODULATE / MODULATEALPHA */
+void     PVR_SetTexEnv(int env);         /* GL_REPLACE / GL_MODULATE / MODULATEALPHA */
+void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header */
 void     PVR_FlushState(void);            /* compile+submit header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */
 
@@ -167,6 +168,7 @@ void     PVR_RenderLensFlares(void);
  * surf  (pvr_surf.c)  -- world brush rendering (uses shared r_world.c walk)
  *==========================================================================*/
 void     R_DrawWorld_PVR(void);
+void     PVR_DrawWorldGlow(void);
 void     PVR_DrawAlphaSurfaces(void);
 void     PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
 

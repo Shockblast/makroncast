@@ -261,6 +261,81 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	PVR_EmitPoly(p, uu, vv, col);
 }
 
+/* Fill a surface poly's texcoords + full-bright WHITE colors, then emit.
+ * Used by the additive glow pass (mirrors the gl_surf.c glow pass): no
+ * lightmap term, so the glow is independent of the scene lighting. */
+static void PVR_SubmitGlowPoly(glpoly_t *p)
+{
+	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+	uint32_t col[PVR_MAX_POLY_VERTS];
+	float *base = p->verts[0];
+	int n = p->numverts, i;
+
+	if (n > PVR_MAX_POLY_VERTS)
+		n = PVR_MAX_POLY_VERTS;
+	for (i = 0; i < n; i++) {
+		float *v = base + i * VERTEXSIZE;
+		uu[i] = v[3];
+		vv[i] = v[4];
+		col[i] = 0xffffffffu;
+	}
+	PVR_EmitPoly(p, uu, vv, col);
+}
+
+/*
+ * Additive world glow pass (mirrors the gl_surf.c glow pass): redraws brush
+ * surfaces carrying a *_glow overlay with that texture only. Runs in the TR
+ * list (depth-tested GEQUAL against the opaque depth, no write), so the
+ * coplanar redraw passes. Animated textures step to the current world frame
+ * like the base pass. Consumes image->texturechain (rebuilt every frame by
+ * the shared walk). The TR list opens lazily: with no glow surfaces (or
+ * r_glow 0) the opaque phase is left untouched.
+ */
+void PVR_DrawWorldGlow(void)
+{
+	int i, animframe = 0;
+	int tr_open = 0;
+	msurface_t *s;
+	image_t *img;
+	int do_glow = (r_glow && r_glow->value);
+
+	if (do_glow)
+		animframe = (int)(r_newrefdef.time * 2);
+
+	for (i = 0, img = r_images; i < numr_images; i++, img++) {
+		if (!img->registration_sequence || !img->texturechain)
+			continue;
+		for (s = img->texturechain; s; s = s->texturechain) {
+			mtexinfo_t *tex;
+			image_t *glow;
+
+			if (!do_glow)
+				continue;
+			if (s->flags & SURF_SKIP_MASK)
+				continue;
+			if (s->texinfo->flags & SURF_DRAWTURB)
+				continue;          /* warped liquid: no glow (like GL) */
+			if (!s->polys)
+				continue;
+			tex = R_TextureAnimationFrame(s->texinfo, animframe);
+			glow = tex ? tex->glow_image : NULL;
+			if (!glow || !glow->pvr_vram)
+				continue;
+			if (!tr_open) {
+				PVR_ListBegin(PVR_LIST_TR_POLY);
+				PVR_SetBlend(0x0001, 0x0001);  /* GL_ONE, GL_ONE */
+				PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
+				PVR_SetWrap(0);                /* REPEAT */
+				tr_open = 1;
+			}
+			PVR_BindTexture(glow);
+			PVR_FlushState();
+			PVR_SubmitGlowPoly(s->polys);
+		}
+		img->texturechain = NULL;      /* chains are rebuilt every frame */
+	}
+}
+
 /*
  * Translucent world pass (water/windows/etc): the shared walk routes
  * SURF_TRANS33/66 surfaces into r_alpha_surfaces. Emit them into the TR list
@@ -277,6 +352,17 @@ void PVR_DrawAlphaSurfaces(void)
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(0x0302, 0x0303);      /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
 	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+	PVR_SetWrap(0);                    /* REPEAT: water/glass UVs tile */
+
+	static int dbg = 0;
+	if (dbg < 3)
+	{
+		int cnt = 0;
+		for (msurface_t *q = r_alpha_surfaces; q; q = q->texturechain)
+			cnt++;
+		Com_Printf("PVR alpha pass: %d surfaces\n", cnt);
+		dbg++;
+	}
 
 	for (s = r_alpha_surfaces; s; s = next) {
 		image_t *img;
@@ -313,7 +399,8 @@ void PVR_DrawAlphaSurfaces(void)
  * (r_world.c). The shared walk routes sky -> R_AddSkySurface and translucent ->
  * r_alpha_surfaces; only the opaque surfaces land in image->texturechain, which
  * is exactly what we emit here (per-vertex lit). F1: translucent water/sky/PT
- * lists consume the other chains.
+ * lists consume the other chains. Chains stay alive for PVR_DrawWorldGlow
+ * (additive glow overlays), which clears them.
  */
 static void R_DrawPVRChains(void)
 {
@@ -324,6 +411,7 @@ static void R_DrawPVRChains(void)
 	PVR_ListBegin(PVR_LIST_OP_POLY);
 	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
 	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: texture * light */
+	PVR_SetWrap(0);                    /* REPEAT: world UVs tile */
 
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
@@ -346,7 +434,9 @@ static void R_DrawPVRChains(void)
 				PVR_SubmitLitPoly(s->polys, s);
 		}
 
-		img->texturechain = NULL;      /* chains are rebuilt every frame */
+		/* NOTE: texturechain is NOT cleared here anymore: the additive
+		 * world glow pass (PVR_DrawWorldGlow, TR list) walks the same
+		 * chains afterwards and clears them. */
 	}
 }
 
