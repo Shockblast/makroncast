@@ -53,6 +53,7 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(0x0302, 0x0001);      /* GL_SRC_ALPHA, GL_ONE: additive */
 	PVR_SetTexEnv(0x1E01);             /* GL_REPLACE: texel * vertex argb */
+	PVR_SetWrap(1);                    /* CLAMP: full-quad 0..1 must not tile */
 	PVR_BindTexture(tex);
 	PVR_FlushState();
 
@@ -181,7 +182,7 @@ void PVR_RenderFlares(void)
 		b = (uint32_t)((fl->color[2] / 255.0f) * intens * 255.0f); if (b > 255) b = 255;
 		argb = (a8 << 24) | (r << 16) | (g << 8) | b;
 
-		PVR_FlareQuad(origin, size, r_flaretex, argb);
+		PVR_FlareQuad(origin, size, R_FlareTextureFor(fl), argb);
 	}
 }
 
@@ -221,7 +222,7 @@ void PVR_RenderLensFlares(void)
 
 		size = dist * (fl->size * 0.005f);
 		for (k = 0; k < PVR_LENS_MAX_GHOSTS; k++)
-			PVR_DrawLensGhost(origin, dist, size, fade, fl->color, r_lenstex, k);
+			PVR_DrawLensGhost(origin, dist, size, fade, fl->color, R_LensTextureFor(fl), k);
 	}
 }
 

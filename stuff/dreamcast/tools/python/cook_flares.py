@@ -374,6 +374,9 @@ def process_bsp_flares(bsp_path, output_dir=None):
             'normal': (nx, ny, nz),
             'cluster': cluster,
             'value': value,
+            # flags = glow/lens texture variant index (sprites/f_flareN,
+            # sprites/f_lensN). 0 = default variant; the engine selects
+            # variant % loaded count, so future variants need no format change.
             'flags': 0
         })
 

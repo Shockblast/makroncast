@@ -162,7 +162,7 @@ void R_RenderFlares(void)
 		if (!R_IsFlareVisible(r_origin, fl))
 			continue;
 
-		tex = r_flaretex;
+		tex = R_FlareTextureFor(fl);
 
 		VectorCopy(fl->origin, origin);
 		VectorSubtract(origin, r_origin, v);
@@ -270,7 +270,7 @@ void R_RenderLensFlares(void)
 			continue;
 
 		size = dist * (fl->size * 0.005f);
-		R_DrawLensGhosts(origin, dist, size, fade, fl->color, r_lenstex);
+		R_DrawLensGhosts(origin, dist, size, fade, fl->color, R_LensTextureFor(fl));
 	}
 
 	R_TexEnv(GL_REPLACE);

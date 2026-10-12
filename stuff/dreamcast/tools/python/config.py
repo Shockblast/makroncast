@@ -73,6 +73,7 @@ class Config:
     TEX_FMT_TEXTURES: str
     TEX_FMT_UI: str
     TEX_FMT_MODELS: str
+    TEX_FMT_FLARE: str
     TEX_VQ: bool
     TEX_VQ_TEXTURES: bool
     TEX_VQ_UI: bool

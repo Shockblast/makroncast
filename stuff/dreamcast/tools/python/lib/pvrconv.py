@@ -93,6 +93,13 @@ def convert_single(file_info):
     if output_fmt == "pvr":
         ext = ".pvr"
         tex_fmt = kw.get("fmt", "rgb565")
+        # Per-file flare override: sprites/f_* always cook to the flare
+        # format (argb4444), even if the group was launched with the
+        # directory default.
+        from model.formats import is_flare_sprite
+        flare_fmt = kw.get("flare_fmt")
+        if flare_fmt and is_flare_sprite(full_path):
+            tex_fmt = flare_fmt
         vq = kw.get("vq", True)
         cb = kw.get("cb", "256")
 

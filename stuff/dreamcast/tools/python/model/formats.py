@@ -53,6 +53,17 @@ FLAG_TO_FORMAT = {
 
 BLOB_SHADOW_SUBDIRS = frozenset({"blob_shadow"})
 
+# Flare/lens glow sprites: any file under sprites/ whose basename starts
+# with this prefix cooks to TEX_FMT_FLARE (argb4444, smooth alpha) instead
+# of the directory default. Future variants (f_flare1, f_lens1, ...) are
+# picked up automatically, no cook changes needed.
+FLARE_TEX_PREFIX = "f_"
+
+
+def is_flare_sprite(path: str) -> bool:
+    parts = PurePosixPath(path.replace("\\", "/")).parts
+    return "sprites" in parts and PurePosixPath(path).name.startswith(FLARE_TEX_PREFIX)
+
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 
 PROTECTED_PATTERNS = [

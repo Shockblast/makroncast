@@ -387,7 +387,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 	struct image_s	*image = NULL;
 
 #ifdef PLATFORM_DC
-	/* Extensionless requests (e.g. R_FindImage("sprites/flare")) never
+	/* Extensionless requests (e.g. R_FindImage("sprites/f_flare0")) never
 	 * match the pcx/wal/m8/m32 branches below, so on a cooked disc they
 	 * always missed (PC resolves them via its retexturing branch, which
 	 * keys off namewe regardless of ext). Try the cooked formats first;

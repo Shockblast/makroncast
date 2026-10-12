@@ -7,7 +7,7 @@ from pathlib import Path
 import config
 from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
-from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS
+from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite
 
 
 def _to_container_path(host_path: str) -> str:
@@ -174,6 +174,9 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
 
         if output_fmt == "pvr":
             tex_fmt = kw.get("fmt", "rgb565")
+            flare_fmt = kw.get("flare_fmt")
+            if flare_fmt and is_flare_sprite(fullpath):
+                tex_fmt = flare_fmt
             cb = kw.get("cb", "256")
             vq = kw.get("vq", True)
             cmd = f"{pvr_tool} -i {src} -o {dst} -f {tex_fmt}"
@@ -466,6 +469,15 @@ def _png_dimensions(path: str):
         return None
 
 
+def _split_flare_pngs(png_list):
+    """Split (root, file) tuples into (main, flare) by the f_* prefix rule."""
+    flare = [(root, f) for root, f in png_list
+             if is_flare_sprite(os.path.join(root, f))]
+    main = [(root, f) for root, f in png_list
+            if not is_flare_sprite(os.path.join(root, f))]
+    return main, flare
+
+
 def _split_pngs_by_pot(start_dir: str):
     pot = []
     npot_list = []
@@ -608,45 +620,35 @@ def cmd_cook_tex(flags: dict):
 
         if pvr:
             vq = _vq_for_dir(full)
+            flare_fmt = getattr(config.cfg, "TEX_FMT_FLARE", tex_fmt)
             pot_pngs, npot_pngs = _split_pngs_by_pot(full)
             total = len(pot_pngs) + len(npot_pngs)
             if total == 0:
                 continue
+            # Flare/lens glow sprites (sprites/f_*) cook to ARGB4444 for
+            # smooth alpha; everything else keeps the directory format.
+            pot_main, pot_flare = _split_flare_pngs(pot_pngs)
+            npot_main, npot_flare = _split_flare_pngs(npot_pngs)
+            groups = [(pot_main, tex_fmt, False), (npot_main, tex_fmt, True),
+                      (pot_flare, flare_fmt, False), (npot_flare, flare_fmt, True)]
+            n_flare = len(pot_flare) + len(npot_flare)
             print(f"[TEX] PNG→PVR ({subdir}/, fmt={tex_fmt}, VQ={'yes' if vq else 'no'}, "
-                  f"POT={len(pot_pngs)}, NPOT={len(npot_pngs)})")
+                  f"POT={len(pot_pngs)}, NPOT={len(npot_pngs)}, flare={n_flare}x{flare_fmt})")
 
-            if pot_pngs and vq:
-                _convert_png_group(pot_pngs, full, "pvr", force=force,
-                                   tool=config.cfg.PVRTEX_PATH,
-                                   fmt=tex_fmt, vq=True,
-                                   cb=config.cfg.TEX_CB, mip=False,
-                                   dither=config.cfg.TEX_DITHER,
-                                   workers=jobs,
-                                   max_size=_max_size_for_dir(full),
-                                   verbose=config.cfg.TEX_CB == "small")
-            if pot_pngs and not vq:
-                _convert_png_group(pot_pngs, full, "pvr", force=force,
-                                   tool=config.cfg.PVRTEX_PATH,
-                                   fmt=tex_fmt, vq=False,
-                                   mip=False, dither=config.cfg.TEX_DITHER,
-                                   workers=jobs,
-                                   max_size=_max_size_for_dir(full))
-            if npot_pngs and vq:
-                _convert_png_group(npot_pngs, full, "pvr", force=force,
-                                   tool=config.cfg.PVRTEX_PATH,
-                                   fmt=tex_fmt, vq=True,
-                                   cb=config.cfg.TEX_CB, pad_pot=True,
-                                   mip=False, dither=config.cfg.TEX_DITHER,
-                                   workers=jobs,
-                                   max_size=_max_size_for_dir(full),
-                                   verbose=config.cfg.TEX_CB == "small")
-            if npot_pngs and not vq:
-                _convert_png_group(npot_pngs, full, "pvr", force=force,
-                                   tool=config.cfg.PVRTEX_PATH,
-                                   fmt=tex_fmt, vq=False, pad_pot=True,
-                                   mip=False, dither=config.cfg.TEX_DITHER,
-                                   workers=jobs,
-                                   max_size=_max_size_for_dir(full))
+            for pngs, fmt, is_npot in groups:
+                if not pngs:
+                    continue
+                kw = dict(tool=config.cfg.PVRTEX_PATH,
+                          fmt=fmt, flare_fmt=flare_fmt, vq=vq,
+                          mip=False, dither=config.cfg.TEX_DITHER,
+                          workers=jobs,
+                          max_size=_max_size_for_dir(full),
+                          verbose=config.cfg.TEX_CB == "small")
+                if vq:
+                    kw["cb"] = config.cfg.TEX_CB
+                if is_npot:
+                    kw["pad_pot"] = True
+                _convert_png_group(pngs, full, "pvr", force=force, **kw)
 
         if dxt:
             fmt = _dxt_fmt_for_dir(full)

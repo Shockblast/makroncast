@@ -62,6 +62,7 @@ NITROCAST_PARAM = "--gdb-sh4=3263 -n --ram-size=32"
 TEX_FMT_TEXTURES  = "rgb565"     # textures/ - WALs opacos
 TEX_FMT_UI        = "argb1555"   # pics/, sprites/ - 1-bit alpha (index 255)
 TEX_FMT_MODELS    = "rgb565"     # models/, players/, env/ - skins opacas
+TEX_FMT_FLARE     = "argb4444"   # sprites/f_* - glows/lens con alfa suave (4-bit alpha)
 
 TEX_VQ       = True          # Vector Quantization (global, deprecated: use TEX_VQ_*)
 TEX_VQ_TEXTURES = True       # textures/ - VQ activo (world textures, máximo ahorro)

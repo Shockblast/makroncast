@@ -36,12 +36,21 @@ void R_LoadMapFlares(const char *mapname);
 qboolean R_IsFlareVisible(const vec3_t vieworg, const mk_flare_entry_t *flare);
 
 /* Renderer-agnostic flare state (shared between gl/ and pvr/):
- * per-frame occlusion fade, the glow/lens textures, and the occlusion test. */
+ * per-frame occlusion fade, the glow/lens textures, and the occlusion test.
+ * Glow and lens sprites come in indexed variants (sprites/f_flareN,
+ * sprites/f_lensN, all ARGB4444); each .flare entry selects its variant
+ * through the flags field (variant % loaded count, so old files with
+ * flags == 0 keep working). */
 #define FLARE_FADE_RATE 0.2f
+#define MAX_FLARE_TEX 4
 extern float r_flarefade[MAX_FLARES];
-extern image_t *r_flaretex;
-extern image_t *r_lenstex;
+extern image_t *r_flaretexs[MAX_FLARE_TEX];
+extern int r_numflaretex;
+extern image_t *r_lenstexs[MAX_FLARE_TEX];
+extern int r_numlenstex;
 void R_LoadFlareTextures(void);
+image_t *R_FlareTextureFor(const mk_flare_entry_t *fl);
+image_t *R_LensTextureFor(const mk_flare_entry_t *fl);
 float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist);
 
 #endif // R_FLARE_H
