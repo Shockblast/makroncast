@@ -329,6 +329,12 @@ CL_PrepRefresh(void)
 
 	CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\male/grunt");
 
+	/* The renderer can now free unneeded stuff. Runs BEFORE R_SetSky:
+	 * stale VRAM from the previous map is released first, so the sky
+	 * faces (uploaded last, ~110KB) don't starve behind it. The sky
+	 * images just registered carry the current sequence and are kept. */
+	R_EndRegistration();
+
 	/* set sky textures and speed */
 	Com_Printf("sky\r");
 	SCR_UpdateScreen();
@@ -337,9 +343,6 @@ CL_PrepRefresh(void)
 	R_SetSky(cl.configstrings[CS_SKY], rotate, axis);
 
 	Com_Printf("                                     \r");
-
-	/* the renderer can now free unneeded stuff */
-	R_EndRegistration();
 
 	/* clear any lines of console text */
 	Con_ClearNotify();

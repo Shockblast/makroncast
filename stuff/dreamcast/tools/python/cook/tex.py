@@ -247,21 +247,32 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                             img = canvas
                             w, h = w2, h2
                     pot = is_power_of_two(w) and is_power_of_two(h)
-                    scaled_tmp = os.path.join(d, base + ".scaled.png")
-                    img.save(scaled_tmp)
-                    # Raw stride: written locally, exact dims (pvrtex -s
-                    # refuses widths outside {8,16,mult32}).
-                    from lib.pvrconv import write_stride_pvr
-                    host_dst = os.path.join(d, base + "." + output_fmt)
-                    try:
-                        _, _, dst_size = write_stride_pvr(
-                            scaled_tmp, host_dst, tex_fmt)
-                    finally:
-                        if os.path.exists(scaled_tmp):
-                            os.remove(scaled_tmp)
-                    return {"ok": True, "rel": rel, "src_size": src_size,
-                            "dst_size": dst_size, "src_ext": "PNG",
-                            "dst_ext": dst_ext}
+                    # Square-POT skin box: VQ (~18KB) instead of RAW stride
+                    # (~128KB). Same dims/UVs (no new distortion); pvrtex
+                    # handles it (mirrors lib/pvrconv host path).
+                    if is_skin and w == h:
+                        file_stride = False
+                        file_vq = True
+                        scaled_tmp = os.path.join(d, base + ".scaled.png")
+                        img.save(scaled_tmp)
+                        src = os.path.join(ctr_d, base + ".scaled.png")
+                        pot = True
+                    else:
+                        scaled_tmp = os.path.join(d, base + ".scaled.png")
+                        img.save(scaled_tmp)
+                        # Raw stride: written locally, exact dims (pvrtex -s
+                        # refuses widths outside {8,16,mult32}).
+                        from lib.pvrconv import write_stride_pvr
+                        host_dst = os.path.join(d, base + "." + output_fmt)
+                        try:
+                            _, _, dst_size = write_stride_pvr(
+                                scaled_tmp, host_dst, tex_fmt)
+                        finally:
+                            if os.path.exists(scaled_tmp):
+                                os.remove(scaled_tmp)
+                        return {"ok": True, "rel": rel, "src_size": src_size,
+                                "dst_size": dst_size, "src_ext": "PNG",
+                                "dst_ext": dst_ext}
             else:
                 # Legacy UI cook, byte-identical to the pre-hybrid path:
                 # uniform downscale + LANCZOS stretch to square.
@@ -433,6 +444,15 @@ def _vq_for_dir(path: str) -> bool:
     return getattr(config.cfg, key, True)
 
 
+def _max_size_for_dir(path: str) -> int:
+    dirname = os.path.basename(path.replace("\\", "/").rstrip("/"))
+    if dirname in ("models", "players", "env"):
+        return config.cfg.TEX_MAX_SIZE_MODELS
+    if dirname in ("pics", "sprites"):
+        return config.cfg.TEX_MAX_SIZE_UI
+    return config.cfg.TEX_MAX_SIZE_TEXTURES
+
+
 def _is_power_of_two(n: int) -> bool:
     return n > 0 and (n & (n - 1)) == 0
 
@@ -602,13 +622,15 @@ def cmd_cook_tex(flags: dict):
                                    cb=config.cfg.TEX_CB, mip=False,
                                    dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
+                                   max_size=_max_size_for_dir(full),
                                    verbose=config.cfg.TEX_CB == "small")
             if pot_pngs and not vq:
                 _convert_png_group(pot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False,
                                    mip=False, dither=config.cfg.TEX_DITHER,
-                                   workers=jobs)
+                                   workers=jobs,
+                                   max_size=_max_size_for_dir(full))
             if npot_pngs and vq:
                 _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
@@ -616,13 +638,15 @@ def cmd_cook_tex(flags: dict):
                                    cb=config.cfg.TEX_CB, pad_pot=True,
                                    mip=False, dither=config.cfg.TEX_DITHER,
                                    workers=jobs,
+                                   max_size=_max_size_for_dir(full),
                                    verbose=config.cfg.TEX_CB == "small")
             if npot_pngs and not vq:
                 _convert_png_group(npot_pngs, full, "pvr", force=force,
                                    tool=config.cfg.PVRTEX_PATH,
                                    fmt=tex_fmt, vq=False, pad_pot=True,
                                    mip=False, dither=config.cfg.TEX_DITHER,
-                                   workers=jobs)
+                                   workers=jobs,
+                                   max_size=_max_size_for_dir(full))
 
         if dxt:
             fmt = _dxt_fmt_for_dir(full)

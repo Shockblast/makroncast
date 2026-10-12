@@ -16,6 +16,7 @@
 static int st_blendsrc = 0;      /* GL_ONE == 1, GL_ZERO == 0 (from GL headers) */
 static int st_blenddst = 0;
 static int st_texenv = 0;        /* GL_MODULASE == 0x2100 */
+static int st_wrap = 0;         /* 0 = REPEAT (world tiling), 1 = CLAMP (full-quad) */
 static image_t *st_lasttex;
 static int st_lastlist = -1;
 static qboolean st_dirty = true;
@@ -52,6 +53,18 @@ void PVR_SetTexEnv(int env)
 {
 	if (env != st_texenv) {
 		st_texenv = env;
+		st_dirty = true;
+	}
+}
+
+/* Texture UV wrap for the compiled header. World geometry needs REPEAT
+ * (Quake UVs run >1 and tile); full-quad draws (flares, lens ghosts)
+ * want CLAMP (0..1 must not sample the texture's edge). KOS leaves the
+ * default (clamp) otherwise, which tiled UVs wrap to a wrong texel. */
+void PVR_SetWrap(int clamp_1_repeat_0)
+{
+	if (clamp_1_repeat_0 != st_wrap) {
+		st_wrap = clamp_1_repeat_0;
 		st_dirty = true;
 	}
 }
@@ -95,6 +108,8 @@ void PVR_FlushState(void)
 		/* in the opaque list texel/palette alpha is irrelevant; disable it
 		 * so index 255 shows its color. */
 		cxt.txr.alpha = (list == PVR_LIST_OP_POLY);
+		/* UV wrap: world tiles (clamp off), full-quad draws clamp. */
+		cxt.txr.uv_clamp = st_wrap ? PVR_UVCLAMP_UV : PVR_UVCLAMP_NONE;
 	} else {
 		pvr_poly_cxt_col(&cxt, list);
 	}

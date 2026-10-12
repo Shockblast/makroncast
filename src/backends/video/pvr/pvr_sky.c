@@ -17,24 +17,34 @@
 #define SKY_DIST 1000.0f
 
 /* 6 cube faces (rt, bk, lf, ft, up, dn). Each row = 4 corners around the face
- * (world space, D = SKY_DIST); faces are ordered as sky_images[]. */
+ * (world space, D = SKY_DIST); faces are ordered as sky_images[].
+ * Plane assignment mirrors the GL sky projection (gl_warp.c: skytexorder +
+ * vec_to_st): bk faces +Y and ft faces -Y. Every quad winds outwards. */
 static const float s_sky_faces[6][12] = {
 	/* rt (+X) */
 	{  1,-1,-1,  1, 1,-1,  1, 1, 1,  1,-1, 1 },
-	/* bk (-Y) */
-	{ -1,-1,-1,  1,-1,-1,  1,-1, 1, -1,-1, 1 },
+	/* bk (+Y) */
+	{ -1, 1,-1, -1, 1, 1,  1, 1, 1,  1, 1,-1 },
 	/* lf (-X) */
 	{ -1, 1,-1, -1,-1,-1, -1,-1, 1, -1, 1, 1 },
-	/* ft (+Y) */
-	{ -1, 1,-1,  1, 1,-1,  1, 1, 1, -1, 1, 1 },
+	/* ft (-Y) */
+	{  1,-1,-1,  1,-1, 1, -1,-1, 1, -1,-1,-1 },
 	/* up (+Z) */
 	{ -1,-1, 1,  1,-1, 1,  1, 1, 1, -1, 1, 1 },
 	/* dn (-Z) */
 	{ -1, 1,-1,  1, 1,-1,  1,-1,-1, -1,-1,-1 },
 };
 
-static const float s_sky_uv[4][2] = {
-	{0, 0}, {1, 0}, {1, 1}, {0, 1}
+/* Per-face UVs matching the GL sky projection (R_MakeSkyVec: u = (s+1)/2,
+ * v = 1-(t+1)/2 with each axis' vec_to_st mapping). A single shared quad
+ * mirrored 5 of the 6 faces (180-degree rotation / V flip). */
+static const float s_sky_uv[6][4][2] = {
+	/* rt */ { {1, 1}, {0, 1}, {0, 0}, {1, 0} },
+	/* bk */ { {0, 1}, {0, 0}, {1, 0}, {1, 1} },
+	/* lf */ { {1, 1}, {0, 1}, {0, 0}, {1, 0} },
+	/* ft */ { {0, 1}, {0, 0}, {1, 0}, {1, 1} },
+	/* up */ { {1, 0}, {1, 1}, {0, 1}, {0, 0} },
+	/* dn */ { {0, 1}, {0, 0}, {1, 0}, {1, 1} },
 };
 
 void PVR_DrawSky(void)
@@ -47,6 +57,7 @@ void PVR_DrawSky(void)
 	PVR_ListBegin(PVR_LIST_OP_POLY);
 	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
 	PVR_SetTexEnv(0x1E01);             /* GL_REPLACE: unlit sky */
+	PVR_SetWrap(1);                    /* CLAMP: sky face UVs are 0..1 */
 	PVR_RestoreWorldMatrix();
 
 	for (i = 0; i < 6; i++) {
@@ -79,9 +90,9 @@ void PVR_DrawSky(void)
 		for (tri = 0; tri < 2; tri++) {
 			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
 			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-						  s_sky_uv[a][0], s_sky_uv[a][1],
-						  s_sky_uv[b][0], s_sky_uv[b][1],
-						  s_sky_uv[c][0], s_sky_uv[c][1],
+						  s_sky_uv[i][a][0], s_sky_uv[i][a][1],
+						  s_sky_uv[i][b][0], s_sky_uv[i][b][1],
+						  s_sky_uv[i][c][0], s_sky_uv[i][c][1],
 						  white, white, white);
 		}
 	}

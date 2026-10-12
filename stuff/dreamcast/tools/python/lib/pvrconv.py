@@ -112,6 +112,14 @@ def convert_single(file_info):
             img = Image.open(full_path).convert("RGBA")
             is_skin = any(p in ("models", "players", "env")
                           for p in root.replace("\\", "/").split("/"))
+            # Honor the documented per-category cap (TEX_MAX_SIZE_*):
+            # without it 512-wide sources ship raw at full res and eat
+            # 256KB VRAM each (the sky, uploaded last, starves).
+            max_size = kw.get("max_size")
+            if max_size and (w > max_size or h > max_size):
+                scale = max_size / max(w, h)
+                w, h = max(1, int(w * scale)), max(1, int(h * scale))
+                img = img.resize((w, h), Image.LANCZOS)
             if is_skin:
                 tw = max(8, 1 << round(math.log2(max(w, 1))))
                 th = max(8, 1 << round(math.log2(max(h, 1))))
@@ -134,8 +142,35 @@ def convert_single(file_info):
                     w, h = w2, h2
             tmp_pad = os.path.join(root, base_name + ".sqpad.png")
             img.save(tmp_pad)
-            _, _, dst_size = write_stride_pvr(
-                tmp_pad, os.path.join(root, base_name + ext), tex_fmt)
+            dst_path = os.path.join(root, base_name + ext)
+            dst_size = 0
+            vq_done = False
+            # Square-POT skin box: VQ instead of RAW stride. Same dims
+            # and UVs (no new distortion), ~7x less VRAM (128KB -> 18KB
+            # at 256). Falls back to stride when pvrtex is unavailable.
+            if is_skin and w == h and check_tool(pvr_tool):
+                vq_cmd = [pvr_tool, "-i", base_name + ".sqpad.png",
+                          "-o", base_name + ext, "-f", tex_fmt]
+                if cb == "small":
+                    vq_cmd.extend(["-c", "small"])
+                elif cb:
+                    vq_cmd.extend(["-c", str(cb)])
+                else:
+                    vq_cmd.append("-c")
+                if kw.get("mip", False):
+                    vq_cmd.append("-m")
+                if kw.get("dither", 0.0):
+                    vq_cmd.extend(["-d", str(kw["dither"])])
+                try:
+                    vq_res = subprocess.run(vq_cmd, cwd=root,
+                                            capture_output=True, text=True)
+                    if vq_res.returncode == 0 and os.path.exists(dst_path):
+                        dst_size = os.path.getsize(dst_path)
+                        vq_done = True
+                except Exception:
+                    vq_done = False
+            if not vq_done:
+                _, _, dst_size = write_stride_pvr(tmp_pad, dst_path, tex_fmt)
             os.remove(tmp_pad)
             return {"ok": True, "rel": rel, "src_size": src_size,
                     "dst_size": dst_size, "src_ext": "PNG",
