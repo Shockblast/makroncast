@@ -4,3 +4,9 @@ reparar problema al crear isla hunk en dreamcast (16 y 32 mb)
 relacionados entre si:
 -reparar problema de colision de laseres (security)
 -reparar problemas de colision en ciertos mapas (boss1, jail*)
+-agua en PVR: transparencia rota + tiled en casos particulares. Sospecha:
+  usa GL_MODULATE (0x2100) con alfa de vertice (0.66/0.33 en
+  PVR_DrawAlphaSurfaces) pero KOS MODULATE es px = A(tex) +
+  RGB(col)*RGB(tex), o sea ignora el alfa de vertice igual que pasaba
+  con los flares (fix: PVR_TEXENV_MODULATEALPHA). Verificar en HW si el
+  agua se ve opaca y en que casos falla el tiled (wrap REPEAT vs CLAMP).

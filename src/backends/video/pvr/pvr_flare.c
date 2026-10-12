@@ -52,9 +52,10 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(0x0302, 0x0001);      /* GL_SRC_ALPHA, GL_ONE: additive */
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: texel * vertex argb
-					    * (tint + fade). REPLACE would discard
-					    * the vertex color and render white. */
+	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO:
+					    * plain MODULATE takes alpha from
+					    * the texture only and drops the
+					    * vertex fade (binary pop). */
 	PVR_SetWrap(1);                    /* CLAMP: full-quad 0..1 must not tile */
 	PVR_BindTexture(tex);
 	PVR_FlushState();
@@ -199,7 +200,7 @@ void PVR_RenderFlares(void)
 	{
 		mk_flare_entry_t *fl = &r_flares[i];
 		vec3_t origin, v;
-		float dist, size, fade, intens;
+		float dist, size, fade, intens, target;
 		uint32_t r, g, b, a8, argb;
 
 		if (!R_IsFlareVisible(r_origin, fl))
@@ -209,8 +210,10 @@ void PVR_RenderFlares(void)
 		VectorSubtract(origin, r_origin, v);
 		dist = VectorLength(v);
 
+		target = R_FlareOcclusionTarget(fl, dist);
+
 		fade = r_flarefade[i];
-		fade += (R_FlareOcclusionTarget(fl, dist) - fade) * FLARE_FADE_RATE;
+		fade += (target - fade) * FLARE_FADE_RATE;
 		r_flarefade[i] = fade;
 
 		if (fade < 0.02f)

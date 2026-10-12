@@ -44,6 +44,9 @@ qboolean R_IsFlareVisible(const vec3_t vieworg, const mk_flare_entry_t *flare);
 #define FLARE_FADE_RATE 0.2f
 #define MAX_FLARE_TEX 4
 extern float r_flarefade[MAX_FLARES];
+/* Consecutive LOS-blocked frames per flare (hide debounce). Reset with
+ * the fades on map load. */
+extern uint8_t r_flarehide[MAX_FLARES];
 extern image_t *r_flaretexs[MAX_FLARE_TEX];
 extern int r_numflaretex;
 extern image_t *r_lenstexs[MAX_FLARE_TEX];

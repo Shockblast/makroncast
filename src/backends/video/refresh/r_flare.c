@@ -7,7 +7,18 @@ int               r_numflares = 0;
 
 /* Shared flare fade state + occlusion logic (renderer-agnostic). */
 #define FLARE_FADE_RATE    0.2f
+/* Hide debounce: a grazing ray flips blocked/clear nearly every frame
+ * as the view moves, faster than any fade can smooth (visible shimmer).
+ * Require this many CONSECUTIVE blocked frames before reporting hidden;
+ * a single clear frame resets. Appearing stays immediate. */
+#define FLARE_HIDE_GRACE   6
+/* Grace applies only to flares that are actually on screen: a hidden
+ * flare (fade below this) reports blocked immediately, so a newly
+ * revealed section never flashes its lights through walls during the
+ * grace window. */
+#define FLARE_GRACE_MINFADE 0.5f
 float r_flarefade[MAX_FLARES];
+uint8_t r_flarehide[MAX_FLARES];
 
 image_t *r_flaretexs[MAX_FLARE_TEX];
 int      r_numflaretex = 0;
@@ -29,6 +40,7 @@ void R_ClearFlares(void) {
 		Mem_Zero(r_flares, MAX_FLARES * sizeof(mk_flare_entry_t));
 	}
 	Mem_Zero(r_flarefade, sizeof(r_flarefade));
+	Mem_Zero(r_flarehide, sizeof(r_flarehide));
 }
 
 void R_LoadMapFlares(const char *mapname) {
@@ -176,6 +188,8 @@ R_LensTextureFor(const mk_flare_entry_t *fl)
 float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 {
 	int target = 1;
+	int idx = (r_flares && fl >= r_flares && fl < r_flares + MAX_FLARES)
+		? (int)(fl - r_flares) : -1;
 
 	/* PVS gate */
 	if (r_worldmodel && r_worldmodel->vis && (r_viewcluster >= 0) &&
@@ -183,8 +197,9 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	{
 		const byte *pvs = Mod_ClusterPVS(r_viewcluster, r_worldmodel);
 
-		if (!(pvs[fl->cluster >> 3] & (1 << (fl->cluster & 7))))
+		if (!(pvs[fl->cluster >> 3] & (1 << (fl->cluster & 7)))) {
 			return 0;
+		}
 	}
 
 		/* LOS raycast against the server collision model (world + entity
@@ -220,8 +235,24 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 		tr = SV_Trace(r_origin, vec3_origin, vec3_origin, end, NULL,
 				MASK_VISIBILITY);
 
-		if (tr.fraction < 1.0f)
+		if (tr.fraction < 1.0f) {
+			/* Debounce: a grazing ray flips blocked/clear nearly
+			 * every frame; hide only when it stays blocked. But
+			 * only shown flares earn grace -- a hidden one (fade
+			 * below threshold, e.g. a just-revealed section)
+			 * hides instantly instead of flashing through the
+			 * wall for the grace window. Saturates (never wraps
+			 * back to visible). */
+			if (idx >= 0) {
+				if (r_flarefade[idx] < FLARE_GRACE_MINFADE)
+					r_flarehide[idx] = FLARE_HIDE_GRACE;
+				else if (r_flarehide[idx] < FLARE_HIDE_GRACE)
+					r_flarehide[idx]++;
+				if (r_flarehide[idx] < FLARE_HIDE_GRACE)
+					return 1;
+			}
 			return 0;
+		}
 	}
 
 	if (r_flare_dist && (r_flare_dist->value > 0) &&
@@ -229,6 +260,10 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	{
 		target = 0;
 	}
+
+	/* Any call that gets here saw a clear ray: end of a blocked streak. */
+	if (idx >= 0)
+		r_flarehide[idx] = 0;
 
 	return target;
 }
