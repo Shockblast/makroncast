@@ -17,6 +17,7 @@ static int st_blendsrc = 0;      /* GL_ONE == 1, GL_ZERO == 0 (from GL headers) 
 static int st_blenddst = 0;
 static int st_texenv = 0;        /* GL_MODULASE == 0x2100 */
 static int st_wrap = 0;         /* 0 = REPEAT (world tiling), 1 = CLAMP (full-quad) */
+static int st_depthtest = 1;    /* 1 = GEQUAL (default), 0 = ALWAYS (no test) */
 static image_t *st_lasttex;
 static int st_lastlist = -1;
 static qboolean st_dirty = true;
@@ -65,6 +66,20 @@ void PVR_SetWrap(int clamp_1_repeat_0)
 {
 	if (clamp_1_repeat_0 != st_wrap) {
 		st_wrap = clamp_1_repeat_0;
+		st_dirty = true;
+	}
+}
+
+/* Per-poly depth test. The GL flare/lens passes run with the depth test
+ * OFF (full quads over walls, occlusion handled by the LOS fade), so
+ * they disable it here (PVR_DEPTHCMP_ALWAYS). Every other pass keeps
+ * the default GEQUAL. Callers must re-enable when done: the state is
+ * a global cache and would otherwise leak into the next pass. */
+void PVR_SetDepthTest(int enable_1_disable_0)
+{
+	int v = enable_1_disable_0 ? 1 : 0;
+	if (v != st_depthtest) {
+		st_depthtest = v;
 		st_dirty = true;
 	}
 }
@@ -120,10 +135,12 @@ void PVR_FlushState(void)
 		cxt.blend.dst = PVR_MapBlend(st_blenddst);
 	}
 
-	/* Depth is 1/w (nearer == larger), so compare GEQUAL. Write depth in the
-	 * opaque list; translucent overlays test but don't write. NOTE: depth.write
-	 * is INVERTED in KOS -- PVR_DEPTHWRITE_ENABLE == 0. */
-	cxt.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+	/* Depth is 1/w (nearer == larger), so compare GEQUAL -- unless the
+	 * pass disabled the test (flares/lens: ALWAYS, like GL with the
+	 * depth test off). Write depth in the opaque list; translucent
+	 * overlays test but don't write. NOTE: depth.write is INVERTED in
+	 * KOS -- PVR_DEPTHWRITE_ENABLE == 0. */
+	cxt.depth.comparison = st_depthtest ? PVR_DEPTHCMP_GEQUAL : PVR_DEPTHCMP_ALWAYS;
 	cxt.depth.write = (list == PVR_LIST_TR_POLY) ? PVR_DEPTHWRITE_DISABLE
 						     : PVR_DEPTHWRITE_ENABLE;
 

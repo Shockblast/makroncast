@@ -147,6 +147,20 @@ void R_RenderFrame(refdef_t *fd)
 	if (r_drawworld->value)
 		R_DrawWorld_PVR();
 
+	/* First-person weapon while the OP list is still open. The TA
+	 * renders lists strictly OP -> TR -> PT and reopening a finished
+	 * list is dropped (PVR_ListBegin): the weapon MUST precede the
+	 * first TR pass, otherwise its vertices land in the TR list and
+	 * the autosort blends them by depth against later translucents
+	 * (lens ghosts end up behind the gun). Order among OP draws does
+	 * not matter (depth-tested), so drawing it early is equivalent.
+	 * The gun hijacks XMTRX (gun-FOV base overwrites the world save)
+	 * and lifts pvr_depth_bias: rebuild both right away so every
+	 * later pass sees the exact state it expects. */
+	PVR_DrawViewModel();
+	PVR_SetupGLMatrices(0);
+	pvr_depth_bias = 0.0f;
+
 	PVR_DrawEntitiesOnList();
 
 	PVR_DrawWorldGlow();           /* additive *_glow overlays (TR) */
@@ -165,11 +179,9 @@ void R_RenderFrame(refdef_t *fd)
 	/* pass 2 = above-water particles (depth-tested against the water). */
 	PVR_DrawParticles();
 
-	PVR_RenderFlares();           /* additive glow billboards */
+	PVR_RenderFlares();           /* additive glow billboards (TR, no depth test) */
 
-	PVR_DrawViewModel();          /* first-person weapon, last (depth bias) */
-
-	PVR_RenderLensFlares();       /* lens ghosts over the gun */
+	PVR_RenderLensFlares();       /* lens ghosts over the gun (TR, no depth test) */
 }
 
 void R_BeginFrame(float camera_separation)

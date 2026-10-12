@@ -129,6 +129,10 @@ void R_LoadFlareTextures(void)
 		r_lenstexs[0] = r_flaretexs[0];
 		r_numlenstex = 1;
 	}
+
+	/* Loader proof (also visible on serial): indexed f_* variants. */
+	Com_Printf("[FLARE] Textures: %d glow + %d lens variants\n",
+		   r_numflaretex, r_numlenstex);
 }
 
 /*

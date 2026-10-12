@@ -105,6 +105,7 @@ void     Draw_InitLocal(void);
 void     PVR_SetBlend(int src, int dst);  /* GL-style blend factors */
 void     PVR_SetTexEnv(int env);         /* GL_REPLACE / GL_MODULATE / MODULATEALPHA */
 void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header */
+void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
 void     PVR_FlushState(void);            /* compile+submit header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */
 

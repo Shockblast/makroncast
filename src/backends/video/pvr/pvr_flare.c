@@ -52,7 +52,9 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(0x0302, 0x0001);      /* GL_SRC_ALPHA, GL_ONE: additive */
-	PVR_SetTexEnv(0x1E01);             /* GL_REPLACE: texel * vertex argb */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: texel * vertex argb
+					    * (tint + fade). REPLACE would discard
+					    * the vertex color and render white. */
 	PVR_SetWrap(1);                    /* CLAMP: full-quad 0..1 must not tile */
 	PVR_BindTexture(tex);
 	PVR_FlushState();
@@ -134,10 +136,24 @@ static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
 	(void)i;
 }
 
+/* Flare depth bias: submitted z = 1/w + bias. 1/w tops out at 1/near
+ * (0.25) and the gun lifts to ~0.35, so 1.0f wins every GEQUAL test:
+ * the quad draws over walls, water, monsters and the gun itself,
+ * exactly like the GL pass (drawn last, no depth test). The TA sorts
+ * these polys last inside TR (nearest), so translucent water and
+ * particles also blend under them. Reset after each loop: like all
+ * PVR global state, it must never leak into the next pass. */
+#define PVR_FLARE_DEPTH_BIAS 1.0f
+
 /*
- * PVR_RenderFlares -- main additive glow billboards. Drawn after the weapon
- * (see pvr_main.c) so the gun covers any glow behind it. Depth test stays OFF
- * (TR list hardware autosort; the additive blend doesn't write depth).
+ * PVR_RenderFlares -- main additive glow billboards. Whole quads float
+ * over walls, water, monsters and the gun (bias + no depth test;
+ * occlusion via the PVS+LOS fade, never clipping). Gun coverage is
+ * deliberately NOT attempted: the PVR renders all OP before any TR,
+ * so no draw order can put the opaque gun over a translucent glow,
+ * and the depth test cannot tell the gun apart from a wall. Accepted
+ * tradeoff (same as monsters-through). Writes stay off so later
+ * passes see undisturbed depth.
  */
 void PVR_RenderFlares(void)
 {
@@ -151,6 +167,33 @@ void PVR_RenderFlares(void)
 		return;
 
 	R_LoadFlareTextures();
+
+	/* World-space billboards need the world MVP in XMTRX, regardless of
+	 * what the previous pass left behind (entities post-multiply their
+	 * own transform and never restore it). Rebuild it instead of
+	 * restoring the save: the view weapon overwrites the saved matrix
+	 * with its gun base (PVR_SetupGunMatrices), so a restore here could
+	 * replay a stale gun projection. Also drop any weapon depth bias. */
+	PVR_SetupGLMatrices(0);
+
+	/* Winning depth bias (see PVR_FLARE_DEPTH_BIAS): submitted z lands
+	 * above every legit surface, so the quad passes GEQUAL against
+	 * walls, water, monsters and the gun -- the bias does the job
+	 * even if the TA ever ignored the ALWAYS comparison. */
+	pvr_depth_bias = PVR_FLARE_DEPTH_BIAS;
+
+	/* GL parity: depth test off, so whole quads render over walls,
+	 * water and monsters (occlusion comes from the fade, not from
+	 * clipping). Both re-enabled after the loop: the state is a
+	 * global cache and must never leak into the next pass. */
+	PVR_SetDepthTest(0);
+	{
+		static qboolean reported = false;
+		if (!reported) {
+			reported = true;
+			Com_Printf("[FLARE] PVR glow pass: depth-test OFF (ALWAYS)\n");
+		}
+	}
 
 	for (i = 0; i < r_numflares; i++)
 	{
@@ -184,11 +227,16 @@ void PVR_RenderFlares(void)
 
 		PVR_FlareQuad(origin, size, R_FlareTextureFor(fl), argb);
 	}
+
+	PVR_SetDepthTest(1);
+	pvr_depth_bias = 0.0f;
 }
 
 /*
- * PVR_RenderLensFlares -- lens ghosts over the weapon (drawn after
- * PVR_DrawViewModel). Reuses the shared r_flarefade occlusion fade.
+ * PVR_RenderLensFlares -- lens ghosts over the weapon and over monsters.
+ * The weapon lives in the OP list, so every TR ghost blends over it by
+ * list order (no depth trick needed). Reuses the shared r_flarefade
+ * occlusion fade.
  */
 void PVR_RenderLensFlares(void)
 {
@@ -200,6 +248,22 @@ void PVR_RenderLensFlares(void)
 		return;
 
 	R_LoadFlareTextures();
+
+	/* Lens ghosts run after the view weapon, which leaves its gun-FOV
+	 * projection * entity transform in XMTRX (and overwrites the saved
+	 * world matrix with the gun base). Rebuild the world MVP so the
+	 * ghosts land on the flare->center axis and face the camera, and
+	 * clear the weapon depth bias. See PVR_RenderFlares. */
+	PVR_SetupGLMatrices(0);
+
+	/* Same winning bias as the glow pass: ghosts sort last in TR and
+	 * pass every test, so they float over walls, monsters and the
+	 * gun (GL draws them after the weapon). */
+	pvr_depth_bias = PVR_FLARE_DEPTH_BIAS;
+
+	/* Ghosts render over the gun and over monsters (GL parity): depth
+	 * test off, both restored after the loop so nothing leaks. */
+	PVR_SetDepthTest(0);
 
 	for (i = 0; i < r_numflares; i++)
 	{
@@ -224,6 +288,9 @@ void PVR_RenderLensFlares(void)
 		for (k = 0; k < PVR_LENS_MAX_GHOSTS; k++)
 			PVR_DrawLensGhost(origin, dist, size, fade, fl->color, R_LensTextureFor(fl), k);
 	}
+
+	PVR_SetDepthTest(1);
+	pvr_depth_bias = 0.0f;
 }
 
 #endif /* RENDERER_PVR */
