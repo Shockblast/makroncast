@@ -200,6 +200,21 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	roq_frame_count++;
 
 	float expected_time = roq_video_delay + (roq_frame_count * frame_dur);
+
+	if (KOS_Stream_IsActive()) {
+		/* A/V servo: 1 ring byte ~= 1/88200 s of stereo-16 @22050. The SPU
+		 * clock and the wall clock drift apart (measured ~0.2%/frame on
+		 * long movies: ring grows unboundedly = audio lags video more
+		 * every minute). Pull the video grid toward the target level with
+		 * a small proportional correction (no windup: absolute grid). */
+		int ring = KOS_Stream_RawLevel();
+		float corr = ((float)(ring - (24 * 1024)) / 88200.0f) * 0.05f;
+
+		if (corr > 0.003f) corr = 0.003f;
+		if (corr < -0.003f) corr = -0.003f;
+		expected_time += corr;
+	}
+
 	float current_time = (float)Sys_Milliseconds() / 1000.0f;
 	while (current_time < expected_time) {
 		/* roq_play() blocks the main loop so the per-frame KOS_Stream_Poll
