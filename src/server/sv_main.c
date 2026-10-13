@@ -402,6 +402,21 @@ SV_Frame(int usec)
 		return;
 	}
 
+	/* A blocked main thread (long ROQ cinematic, GD stall) arrives here
+	 * as one giant usec covering the whole freeze. Letting svs.realtime
+	 * absorb it makes every client look timed-out at once (e.g. a 210s
+	 * movie > 125s timeout): SV_CheckTimeouts drops their slots on the
+	 * first frame back - including a slot whose reconnect was already
+	 * queued for the post-movie map - and the client dead-ends in silence
+	 * until both timeouts fire (~120s) and the retry reconnects cleanly.
+	 * Cap the jump so blocked time doesn't count as network idleness;
+	 * genuine silence (normal per-frame usec) still times out exactly
+	 * as before. usec is only used for svs.realtime below. */
+	if (usec > 1000000)
+	{
+		usec = 1000000;
+	}
+
 	svs.realtime += usec / 1000;
 
 	/* keep the random time dependent */
