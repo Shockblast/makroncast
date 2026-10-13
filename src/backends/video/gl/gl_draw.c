@@ -486,6 +486,11 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	glDisable(GL_BLEND);
 	glDisable(GL_ALPHA_TEST);
 
+	/* This draw is textured: make it explicit instead of inheriting the
+	 * caller's texture-enable state (on a fresh boot nothing enabled it
+	 * yet, and the quad then samples nothing = solid white). */
+	glEnable(GL_TEXTURE_2D);
+
 	R_Bind(gl_raw_texnum);
 
 	vtx[0] = x;     vtx[1] = y;
@@ -556,7 +561,9 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 #ifdef PLATFORM_DC
 		/* GLdc has no NPOT textures; pad the frame to the next power of
 		 * two (mirroring the 8-bit path) so the upload is valid. The
-		 * caller passes already-cropped cols×rows. */
+		 * caller passes already-cropped cols×rows. RGB565 direct upload
+		 * is kept: on GLdc it samples correctly with the shared-palette
+		 * state untouched (any toggle/RGBA detour washed it out white). */
 		sw = NextPOT(cols);
 		sh = NextPOT(rows);
 
@@ -573,12 +580,17 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 			Mem_Copy(vid_buffer_rgb + y * sw * 2, (byte *)data + y * cols * 2, cols * 2);
 		}
 
-		if (sw == draw_last_16_w && sh == draw_last_16_h) {
-			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_rgb);
-		} else {
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, sw, sh, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_rgb);
-			draw_last_16_w = sw; draw_last_16_h = sh;
-		}
+		/* Write back the CPU cache for exactly the bytes the DMA upload
+		 * is about to read. Without this the upload can carry stale RAM
+		 * (white quad) while the CPU-side buffer looks correct. */
+		CPU_FlushCache(vid_buffer_rgb, sw * sh * 2);
+
+		/* Always a full upload, never SubImage: after a vid_restart the
+		 * texture object is reborn empty while the dim trackers still
+		 * match, and a sub-upload to empty storage stays empty (white).
+		 * A full upload per frame is cheap next to decoding. */
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB565_KOS, sw, sh, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vid_buffer_rgb);
+		draw_last_16_w = sw; draw_last_16_h = sh;
 #else
 		if (cols == draw_last_16_w && rows == draw_last_16_h) {
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
@@ -608,6 +620,15 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 	float su = (float)cols / (float)sw;
 	float sv = (float)rows / (float)sh;
+#ifdef PLATFORM_DC
+	/* GLdc: emit through the buffered 2D path (the same primitives menu
+	 * backgrounds use via R_DrawStretchPic) instead of direct client
+	 * arrays, which misbehave on a fresh GLdc context. */
+	R_ApplyGLBuffer();
+	R_UpdateGLBuffer(buf_2d, gl_raw_texnum, 0, 0, 1);
+	R_Buffer2DQuad(x, y, x + w, y + h, 0, 0, su, sv);
+	R_ApplyGLBuffer();
+#else
 	tex[0] = 0;  tex[1] = 0;
 	tex[2] = su; tex[3] = 0;
 	tex[4] = su; tex[5] = sv;
@@ -618,12 +639,13 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 	glVertexPointer(2, GL_FLOAT, 0, vtx);
 	glTexCoordPointer(2, GL_FLOAT, 0, tex);
-	
+
 	glColor4f(1,1,1,1);
 	glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 
 	glDisableClientState(GL_VERTEX_ARRAY);
 	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+#endif
 
 	glEnable(GL_DEPTH_TEST);
 }

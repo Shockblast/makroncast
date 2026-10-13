@@ -25,6 +25,7 @@
 
 extern cvar_t *vid_renderer;
 extern int abort_cinematic;
+extern void R_SetGL2D(void);
 
 #ifdef PLATFORM_DC
 static pvr_ptr_t roq_textures[2] = {0, 0};
@@ -41,9 +42,9 @@ static int roq_frame_count = 0;
 static int roq_audio_samples = 0;
 static int roq_audio_started = 0;
 static int roq_paused = 0;
-/* GLdc present: stride-cropped RGB565 copy (width×height, no POT padding).
- * DrawStretchRaw reads cols-wide rows, so the stride-padded decoder buffer
- * can't be passed directly (it would show the padding as bars). */
+/* GLdc present: stride-cropped RGB565 copy, TIGHT width×height rows (no POT
+ * padding here; gl_draw pads for upload). Tight layout so the explicit
+ * cache flush below covers exactly the bytes the driver will read. */
 static byte *roq_compact = NULL;
 static int roq_compact_size = 0;
 /* Reentrancy guard: the menu loop below pumps Cbuf_Execute so options work
@@ -332,14 +333,13 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		int x0 = (viddef.width - draw_w) / 2;
 		int y0 = (viddef.height - draw_h) / 2;
 
-		/* The GL branch owns no scene/frame: without a 2D reset the quad
-		 * inherits whatever projection the previous frame left (3D world
-		 * or menu) and lands at the wrong place/size. Same reset the HUD
-		 * path uses (see R_EndWorldRenderpass: 2D draws otherwise get
-		 * projected into world space). */
-		R_EndWorldRenderpass();
+		/* 2D reset (same state menu frames establish via R_BeginFrame):
+		 * without it the quad inherits 3D projection (corner box). */
+		R_SetGL2D();
 
-		/* Crop the POT-padded stride to the true frame size (see above). */
+		/* Tight width×height copy (NOT stride) so the dcache writeback
+		 * covers exactly what the driver will read - a loose/strided
+		 * copy left most rows unflushed (white quad). */
 		if (width > 0 && height > 0) {
 			int need = width * height * 2;
 
@@ -354,6 +354,8 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 				for (int cy = 0; cy < height; cy++)
 					Mem_Copy(c_dst + cy * width, buf + cy * stride, width * 2);
+
+				CPU_FlushCache(roq_compact, need);
 			}
 		}
 
@@ -407,7 +409,9 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_paused = 0;
 		roq_first_frame_t = (float)Sys_Milliseconds() / 1000.0f;
 		/* Build marker: proves this binary has the PVR2 roq fixes (serial). */
+		#ifdef DEBUG_BUILD
 		Com_Printf("ROQ PVR2: play %s\n", roq_name);
+		#endif
 		KOS_Stream_BeginCinema();
 		Cbuf_SetRoqGuard(SCR_RoqBusy);
 		roq_entry_state = cls.state;
