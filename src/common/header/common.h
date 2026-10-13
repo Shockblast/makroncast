@@ -315,6 +315,15 @@ qboolean Cbuf_AddLateCommands(void);
 
 void Cbuf_Execute(void);
 
+/* ROQ-park guard (Dreamcast cinematics): while a blocking player owns the
+ * main thread, game-flow commands must not execute - server transitions
+ * born and killed with zero frames pumped mean the client never sees e.g.
+ * the cinematic serverdata (`map *ntro.cin+base1` would skip ntro straight
+ * to base1). The player registers a busy guard; denied lines are re-queued
+ * and execution yields so the parked movie can unwind first. */
+void Cbuf_SetRoqGuard(int (*guard)(void));
+qboolean Cbuf_ConsumeRoqDeferred(void);
+
 /* Pulls off \n terminated lines of text from the command buffer and sends */
 /* them through Cmd_ExecuteString.  Stops when the buffer is empty. */
 /* Normally called once per frame, but may be explicitly invoked. */

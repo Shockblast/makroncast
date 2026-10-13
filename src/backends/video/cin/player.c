@@ -253,7 +253,10 @@ void SCR_PlayCinematic(char *arg) {
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
 	FS_FOpenFile(name, &cl.cinematic_file, false);
-	if (!cl.cinematic_file) { SCR_FinishCinematic(); cl.cinematictime = 0; return; }
+	if (!cl.cinematic_file) {
+		Com_Printf("CIN: %s not found on disc, skipping\n", name);
+		SCR_FinishCinematic(); cl.cinematictime = 0; return;
+	}
 
 	SCR_EndLoadingPlaque();
 	cls.state = ca_active;

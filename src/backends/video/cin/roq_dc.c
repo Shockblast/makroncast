@@ -41,6 +41,17 @@ static int roq_frame_count = 0;
 static int roq_audio_samples = 0;
 static int roq_audio_started = 0;
 static int roq_paused = 0;
+/* Reentrancy guard: the menu loop below pumps Cbuf_Execute so options work
+ * mid-movie (vanilla .cin behavior). Without this, a queued `cinematic`
+ * command (e.g. a loop-alias) would start a nested roq_play and recurse
+ * once per loop iteration until the stack blows. */
+static int roq_busy = 0;
+static int roq_entry_state = -1;
+static int roq_entry_servercount = -1;
+
+/* Cbuf ROQ-park guard (see Cbuf_SetRoqGuard): reports whether the blocking
+ * player owns the main thread. Registered once, always safe to call. */
+static int SCR_RoqBusy(void) { return roq_busy; }
 static pvr_poly_hdr_t roq_hdrs[2];
 static int roq_hdrs_valid = 0;
 
@@ -76,8 +87,44 @@ static int cl_roq_quit_cb() {
 #endif
 		}
 		extern void SCR_UpdateScreen(void);
+		int roq_unwound = 0;
 		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
 			IN_Update();
+			/* cls.realtime freezes while roq_play blocks the main loop;
+			 * without this the menu cursor animation (uis.realtime) and
+			 * all time-based menu visuals stay stuck. CL_Frame overwrites
+			 * it on resume, so this is harmless. */
+			cls.realtime = Sys_Milliseconds();
+			/* Menu actions (pushmenu/popmenu/options) are Cbuf commands;
+			 * Cbuf_Execute only runs in the blocked main loop, so without
+			 * this pump options queue up and never open mid-movie. This
+			 * matches vanilla .cin behavior (Cbuf runs every CL_Frame).
+			 * A nested `cinematic` request is refused via roq_busy. */
+			Cbuf_Execute();
+			/* A denied game-flow line (map/connect/...) was re-queued and
+			 * execution yielded: unwind so the chain reruns on the main
+			 * loop with frames pumping (otherwise e.g. a cinematic server
+			 * is born and killed without the client ever seeing it). */
+			if (Cbuf_ConsumeRoqDeferred()) {
+#ifdef DEBUG_BUILD
+				Com_Printf("ROQ PVR2: game-flow command deferred, unwinding movie\n");
+#endif
+				roq_unwound = 1;
+				break;
+			}
+			/* Starting a game (campaign/map/disconnect) from the menu
+			 * changes client state synchronously. Unwind the parked movie
+			 * instead of leaving it on the stack over the new game: the
+			 * new game owns the screen now, and any cinematic it requests
+			 * must start fresh (roq_busy back to 0, resources freed). */
+			if (cls.state != roq_entry_state ||
+			    cl.servercount != roq_entry_servercount) {
+#ifdef DEBUG_BUILD
+				Com_Printf("ROQ PVR2: client state changed, unwinding movie\n");
+#endif
+				roq_unwound = 1;
+				break;
+			}
 			SCR_UpdateScreen();
 			/* The main loop is parked inside roq_play: without this pump
 			 * menu beeps never submit (S_Update) and the stream starves. */
@@ -87,6 +134,11 @@ static int cl_roq_quit_cb() {
 			/* Swallow navigation aborts every lap, not just on entry:
 			 * arrows keep arriving while browsing. */
 			abort_cinematic = INT_MAX;
+		}
+		if (roq_unwound) {
+			/* Game took over: take the abort path so the tail below
+			 * frees textures, restores the stream and clears roq_busy. */
+			return 1;
 		}
 		/* Resume: unpause audio and re-anchor the video clock so the
 		 * paused interval doesn't turn into a catch-up burst. */
@@ -264,6 +316,13 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 #ifdef PLATFORM_DC
+	if (roq_busy) {
+		/* Nested request (e.g. a loop-alias firing from the Cbuf pump in
+		 * the menu loop): refuse instead of recursing roq_play. Returning
+		 * true keeps the caller off the CIN fallback path. */
+		Com_Printf("ROQ PVR2: already playing, nested request ignored\n");
+		return true;
+	}
 	char roq_name[MAX_OSPATH];
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);
@@ -294,7 +353,12 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		/* Build marker: proves this binary has the PVR2 roq fixes (serial). */
 		Com_Printf("ROQ PVR2: play %s\n", roq_name);
 		KOS_Stream_BeginCinema();
+		Cbuf_SetRoqGuard(SCR_RoqBusy);
+		roq_entry_state = cls.state;
+		roq_entry_servercount = cl.servercount;
+		roq_busy = 1;
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		roq_busy = 0;
 		KOS_Stream_EndCinema();
 		
 		void SCR_FinishCinematic(void);
@@ -314,6 +378,12 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_audio_started = 0;
 		return true;
 	}
+
+	/* Loud missing-file diagnostic: without this a requested movie that is
+	 * not on the disc (e.g. minimal CDI without the file synced) skips
+	 * silently into SCR_FinishCinematic/nextserver and looks like the
+	 * player "won't play" it. */
+	Com_Printf("ROQ PVR2: %s not found on disc, skipping\n", roq_name);
 #endif
 	return false;
 }

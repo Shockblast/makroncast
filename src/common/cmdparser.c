@@ -182,6 +182,61 @@ Cbuf_ExecuteText(int exec_when, char *text)
 	}
 }
 
+/* ROQ-park guard, see Cbuf_SetRoqGuard in common.h. While a blocking
+ * cinematic player owns the main thread, game-flow commands must not run:
+ * server transitions born and killed with zero frames pumped mean the
+ * client never sees e.g. the cinematic serverdata. Denied lines are
+ * re-queued at the front and execution yields so the parked movie can
+ * unwind first; the main loop reruns them with frames pumping. */
+static int (*cbuf_roq_guard)(void) = NULL;
+static qboolean cbuf_roq_deferred = false;
+
+void
+Cbuf_SetRoqGuard(int (*guard)(void))
+{
+	cbuf_roq_guard = guard;
+}
+
+qboolean
+Cbuf_ConsumeRoqDeferred(void)
+{
+	qboolean d = cbuf_roq_deferred;
+
+	cbuf_roq_deferred = false;
+	return d;
+}
+
+static qboolean
+Cbuf_RoqDenied(const char *line)
+{
+	static const char *deny[] = {
+		"map", "gamemap", "connect", "disconnect", "killserver",
+		"demomap", "load", "save", "vid_restart", "snd_restart",
+		NULL
+	};
+	int i;
+
+	/* first token, case-insensitive like Cmd_ExecuteString matching */
+	while (*line == ' ' || *line == '\t')
+	{
+		line++;
+	}
+
+	for (i = 0; deny[i]; i++)
+	{
+		size_t n = strlen(deny[i]);
+
+		if (!Q_strncasecmp(line, deny[i], n) &&
+		    (line[n] == '\0' || line[n] == ' ' ||
+		     line[n] == '\t' || line[n] == ';'))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 void
 Cbuf_Execute(void)
 {
@@ -251,6 +306,19 @@ Cbuf_Execute(void)
 			i++;
 			cmd_text.cursize -= i;
 			memmove(text, text + i, cmd_text.cursize);
+		}
+
+		/* ROQ-park guard: deny game-flow lines while the blocking
+		   player is busy (re-queue + yield, see above). Alias expansion
+		   inserts at the front, so expanded lines are gated here too. */
+		if (cbuf_roq_guard && cbuf_roq_guard() && Cbuf_RoqDenied(line))
+		{
+			char requeue[sizeof(line) + 2];
+
+			Com_sprintf(requeue, sizeof(requeue), "%s\n", line);
+			Cbuf_InsertText(requeue);
+			cbuf_roq_deferred = true;
+			break;
 		}
 
 		/* execute the command line */
