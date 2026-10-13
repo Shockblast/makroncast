@@ -48,6 +48,12 @@ static int roq_paused = 0;
 static int roq_busy = 0;
 static int roq_entry_state = -1;
 static int roq_entry_servercount = -1;
+/* Set by the menu loop when the movie is unwound (deferred game-flow or
+ * client-state change). The tail below must then drop the stale nextserver
+ * instead of running it: it belongs to the previous flow (e.g. the demo
+ * loop's d2, which would hijack back to idlog) while the deferred chain
+ * carries its own nextserver (e.g. gamemap base1 after ntro). */
+static int roq_unwound = 0;
 
 /* Cbuf ROQ-park guard (see Cbuf_SetRoqGuard): reports whether the blocking
  * player owns the main thread. Registered once, always safe to call. */
@@ -87,7 +93,7 @@ static int cl_roq_quit_cb() {
 #endif
 		}
 		extern void SCR_UpdateScreen(void);
-		int roq_unwound = 0;
+		roq_unwound = 0;
 		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
 			IN_Update();
 			/* cls.realtime freezes while roq_play blocks the main loop;
@@ -360,9 +366,16 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
 		roq_busy = 0;
 		KOS_Stream_EndCinema();
-		
-		void SCR_FinishCinematic(void);
-		SCR_FinishCinematic();
+
+		if (roq_unwound) {
+			/* Someone else took over (deferred chain or state change):
+			 * drop the stale nextserver instead of running it. */
+			Cvar_Set("nextserver", "");
+			roq_unwound = 0;
+		} else {
+			void SCR_FinishCinematic(void);
+			SCR_FinishCinematic();
+		}
 		
 		/* Dreamcast: Ensure loading plaque doesn't stomp on next video */
 		cl.cinematictime = -1;
