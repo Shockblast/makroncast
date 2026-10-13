@@ -41,6 +41,11 @@ static int roq_frame_count = 0;
 static int roq_audio_samples = 0;
 static int roq_audio_started = 0;
 static int roq_paused = 0;
+/* GLdc present: stride-cropped RGB565 copy (width×height, no POT padding).
+ * DrawStretchRaw reads cols-wide rows, so the stride-padded decoder buffer
+ * can't be passed directly (it would show the padding as bars). */
+static byte *roq_compact = NULL;
+static int roq_compact_size = 0;
 /* Reentrancy guard: the menu loop below pumps Cbuf_Execute so options work
  * mid-movie (vanilla .cin behavior). Without this, a queued `cinematic`
  * command (e.g. a loop-alias) would start a nested roq_play and recurse
@@ -327,8 +332,38 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		int x0 = (viddef.width - draw_w) / 2;
 		int y0 = (viddef.height - draw_h) / 2;
 
+		/* The GL branch owns no scene/frame: without a 2D reset the quad
+		 * inherits whatever projection the previous frame left (3D world
+		 * or menu) and lands at the wrong place/size. Same reset the HUD
+		 * path uses (see R_EndWorldRenderpass: 2D draws otherwise get
+		 * projected into world space). */
+		R_EndWorldRenderpass();
+
+		/* Crop the POT-padded stride to the true frame size (see above). */
+		if (width > 0 && height > 0) {
+			int need = width * height * 2;
+
+			if (!roq_compact || need > roq_compact_size) {
+				if (roq_compact) Z_Free(roq_compact);
+				roq_compact = Z_TagMalloc(need, TAG_CINEMATIC);
+				roq_compact_size = roq_compact ? need : 0;
+			}
+
+			if (roq_compact) {
+				unsigned short *c_dst = (unsigned short *)roq_compact;
+
+				for (int cy = 0; cy < height; cy++)
+					Mem_Copy(c_dst + cy * width, buf + cy * stride, width * 2);
+			}
+		}
+
 		R_DrawFill(0, 0, viddef.width, viddef.height, 0);
-		R_DrawStretchRaw(x0, y0, draw_w, draw_h, stride, tex_height, (byte*)buf, 16);
+
+		if (roq_compact)
+			R_DrawStretchRaw(x0, y0, draw_w, draw_h, width, height, roq_compact, 16);
+		else
+			R_DrawStretchRaw(x0, y0, draw_w, draw_h, stride, tex_height, (byte*)buf, 16);
+
 		R_EndFrame();
 	}
 	return ROQ_SUCCESS;
@@ -400,6 +435,9 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		if (roq_textures[0]) {
 			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
 			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;
+		}
+		if (roq_compact) {
+			Z_Free(roq_compact); roq_compact = NULL; roq_compact_size = 0;
 		}
 		roq_hdrs_valid = 0;
 		roq_paused = 0;

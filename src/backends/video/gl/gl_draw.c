@@ -554,23 +554,17 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	else if (bits == 16)
 	{
 #ifdef PLATFORM_DC
-		/* GLdc has no NPOT textures; the cinematic frame is 320x240 (NPOT).
-		   Pad the 16-bit RGB frame to the next power of two (mirroring the
-		   8-bit path) so the upload is a valid POT texture. */
+		/* GLdc has no NPOT textures; pad the frame to the next power of
+		 * two (mirroring the 8-bit path) so the upload is valid. The
+		 * caller passes already-cropped cols×rows. */
 		sw = NextPOT(cols);
 		sh = NextPOT(rows);
 
-		if (!vid_buffer_rgb)
+		if (!vid_buffer_rgb || sw * sh * 2 > (int)vid_buffer_rgb_size)
 		{
+			if (vid_buffer_rgb) Z_Free(vid_buffer_rgb);
 			vid_buffer_rgb = (byte *)Z_TagMalloc(sw * sh * 2, TAG_CINEMATIC);
-			vid_buffer_rgb_size = sw * sh * 2;
-			if (!vid_buffer_rgb) return;
-		}
-		else if (sw * sh * 2 > vid_buffer_rgb_size)
-		{
-			Z_Free(vid_buffer_rgb);
-			vid_buffer_rgb = (byte *)Z_TagMalloc(sw * sh * 2, TAG_CINEMATIC);
-			vid_buffer_rgb_size = sw * sh * 2;
+			vid_buffer_rgb_size = vid_buffer_rgb ? sw * sh * 2 : 0;
 			if (!vid_buffer_rgb) return;
 		}
 
