@@ -128,6 +128,13 @@ SV_BroadcastCommand(const char *fmt, ...)
 	vsnprintf(string, sizeof(string), fmt, argptr);
 	va_end(argptr);
 
+#ifdef DEBUG_BUILD
+	if (!strcmp(string, "reconnect\n") || !strcmp(string, "changing\n"))
+	{
+		Com_Printf("SV_Broadcast: %s", string);
+	}
+#endif
+
 	MSG_WriteByte(&sv.multicast, svc_stufftext);
 	MSG_WriteString(&sv.multicast, string);
 	SV_Multicast(NULL, MULTICAST_ALL_R);

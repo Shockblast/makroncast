@@ -182,6 +182,9 @@ CL_CheckForResend(void)
 
 	Com_Printf("Connecting to %s...\n", cls.servername);
 
+#ifdef DEBUG_BUILD
+	Com_Printf("CL_Resend: getchallenge to %s (state=%d)\n", cls.servername, cls.state);
+#endif
 	Netchan_OutOfBandPrint(NS_CLIENT, adr, "getchallenge\n");
 }
 
@@ -442,6 +445,9 @@ CL_Changing_f(void)
 		return;
 	}
 
+#ifdef DEBUG_BUILD
+	Com_Printf("CL_Changing: state=%d\n", cls.state);
+#endif
 	SCR_BeginLoadingPlaque();
 	cls.state = ca_connected; /* not active anymore, but not disconnected */
 
@@ -477,6 +483,9 @@ CL_Reconnect_f(void)
 		return;
 	}
 
+#ifdef DEBUG_BUILD
+	Com_Printf("CL_Reconnect: state=%d servername=%s\n", cls.state, cls.servername);
+#endif
 	S_StopAllSounds();
 
 	if (cls.state == ca_connected)
@@ -712,6 +721,9 @@ CL_ConnectionlessPacket(void)
 	if (!strcmp(c, "challenge"))
 	{
 		cls.challenge = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
+#ifdef DEBUG_BUILD
+		Com_Printf("CL_Challenge: got it, sending connect\n");
+#endif
 		CL_SendConnectPacket();
 		return;
 	}
