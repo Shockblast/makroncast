@@ -36,10 +36,17 @@ int roq_free_audio() { return 1; }
 #ifdef PLATFORM_DC
 static int roq_current_frame = 0;
 static float roq_video_delay;
+static float roq_first_frame_t;
 static int roq_frame_count = 0;
 static int roq_audio_samples = 0;
+static int roq_audio_started = 0;
+static int roq_paused = 0;
+static pvr_poly_hdr_t roq_hdrs[2];
+static int roq_hdrs_valid = 0;
 
 static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
+	if (roq_paused)
+		return ROQ_SUCCESS; /* menu/console open: don't buffer while paused */
 	int count = size / (2 * channels);
 	roq_audio_samples += count;
 	S_RawSamples(count, 22050, 2, channels, buf, Cvar_VariableValue("s_volume"));
@@ -52,46 +59,105 @@ static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
 
 static int cl_roq_quit_cb() {
 	IN_Update();
-	if (abort_cinematic < INT_MAX) return 1;
 
+	/* Pause with the menu/console open (original Q2 behavior). The decode
+	 * loop stays parked here, so the movie can neither advance in the
+	 * background (a loop-alias would otherwise hit EOF and re-fire while
+	 * the menu is up) nor be killed by navigation keys: Key_Event marks
+	 * abort_cinematic on any non-ESCAPE key, menu arrows included.
+	 * Only keys pressed in-game still count as skip. */
 	if (cls.key_dest == key_menu || cls.key_dest == key_console) {
+		abort_cinematic = INT_MAX; /* swallow keys pressed on the way in */
+		if (!roq_paused) {
+			roq_paused = 1;
+			KOS_Stream_Pause(true);
+#ifdef DEBUG_BUILD
+			Com_Printf("ROQ PVR2: paused (menu open)\n");
+#endif
+		}
 		extern void SCR_UpdateScreen(void);
 		while (cls.key_dest == key_menu || cls.key_dest == key_console) {
 			IN_Update();
 			SCR_UpdateScreen();
+			/* The main loop is parked inside roq_play: without this pump
+			 * menu beeps never submit (S_Update) and the stream starves. */
+			S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
+			KOS_Stream_Poll();
 			thd_pass();
-			if (abort_cinematic < INT_MAX) return 1;
+			/* Swallow navigation aborts every lap, not just on entry:
+			 * arrows keep arriving while browsing. */
+			abort_cinematic = INT_MAX;
 		}
+		/* Resume: unpause audio and re-anchor the video clock so the
+		 * paused interval doesn't turn into a catch-up burst. */
+		roq_paused = 0;
+		KOS_Stream_Pause(false);
+		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 		roq_frame_count = 0;
+#ifdef DEBUG_BUILD
+		Com_Printf("ROQ PVR2: resume\n");
+#endif
+		return 0;
 	}
+
+	if (abort_cinematic < INT_MAX) return 1;
 	return 0;
 }
 
 static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stride, int tex_height) {
 #ifdef PLATFORM_DC
+	if (roq_paused)
+		return ROQ_SUCCESS; /* menu/console open: leave its frame on screen */
+
+	/* Nominal clock: our ROQs are cooked at 14fps (cook/vid.py -r 14).
+	 * The previous measured-audio pacing (samples/frames) was derived from
+	 * bursty, silence-padded delivery and oscillated frame to frame. */
+	const float frame_dur = 1.0f / 14.0f;
+	float now = (float)Sys_Milliseconds() / 1000.0f;
+
+	if (!roq_audio_started) {
+		if (KOS_Stream_IsActive()) {
+			roq_audio_started = 1;
+			roq_video_delay = now;
+			roq_frame_count = 0;
+		} else if (roq_audio_samples == 0 &&
+		           (now - roq_first_frame_t) > 2.0f) {
+			/* Silent movie (no audio track at all): pace nominally. */
+			roq_audio_started = 1;
+			roq_video_delay = now;
+			roq_frame_count = 0;
+		} else {
+			/* Pre-roll: audio still filling the ring. Hold the video
+			 * clock (present this frame unpaced would bake the buffered
+			 * audio length in as a permanent A/V offset), keep polling
+			 * so the ring fills. */
+			KOS_Stream_Poll();
+			return ROQ_SUCCESS;
+		}
+	}
+
 	if (roq_frame_count == 0) {
-		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
+		roq_video_delay = now;
 	}
 	roq_frame_count++;
-
-	/* Pace the video by the measured audio rate instead of a fixed 14fps.
-	 * The Q2 cinematics are 15fps (1470 samples/frame @22050); throttling to
-	 * 14fps delivers audio at 93% of real-time, draining the stream buffer
-	 * (audible silence) and making the movie play slightly slow-mo, which
-	 * drifts worse over long cinematics. Audio is the master clock here. */
-	float frame_dur = 1.0f / 15.0f;
-	if (roq_audio_samples > 0 && roq_frame_count > 0) {
-		frame_dur = (float)roq_audio_samples / (float)roq_frame_count / 22050.0f;
-		if (frame_dur < 1.0f / 30.0f) frame_dur = 1.0f / 30.0f;
-		if (frame_dur > 1.0f / 8.0f) frame_dur = 1.0f / 8.0f;
-	}
 
 	float expected_time = roq_video_delay + (roq_frame_count * frame_dur);
 	float current_time = (float)Sys_Milliseconds() / 1000.0f;
 	while (current_time < expected_time) {
+		/* roq_play() blocks the main loop so the per-frame KOS_Stream_Poll
+		 * never runs: refill at video cadence too, otherwise the SPU
+		 * drains mid-wait (micro-cuts that sound like desync). */
+		KOS_Stream_Poll();
 		thd_pass();
 		current_time = (float)Sys_Milliseconds() / 1000.0f;
 	}
+
+#ifdef DEBUG_BUILD
+	/* Serial telemetry (~every 10s): frame count + ring equilibrium shows
+	 * whether A/V stays aligned or the stream over/under-buffers. */
+	if ((roq_frame_count % 140) == 0)
+		Com_Printf("ROQ PVR2: frame %d ring %d\n", roq_frame_count, KOS_Stream_RawLevel());
+#endif
 
 	/* The direct-PVR path is the ONLY correct one on the native PVR renderer:
 	 * it owns a self-contained scene per frame (scene_begin -> quad ->
@@ -109,23 +175,39 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 			if (roq_textures[1]) { pvr_mem_free(roq_textures[1]); roq_textures[1] = 0; }
 			roq_textures[0] = pvr_mem_malloc(stride * tex_height * 2);
 			roq_textures[1] = pvr_mem_malloc(stride * tex_height * 2);
+			/* Precompile once per (stride x tex_height): the old code
+			 * rebuilt the header every frame. Bilinear is plenty for
+			 * video and cheaper than trilinear on non-mipped textures. */
+			roq_hdrs_valid = 0;
+			if (roq_textures[0] && roq_textures[1]) {
+				pvr_poly_cxt_t pcxt;
+				pvr_poly_cxt_txr(&pcxt, PVR_LIST_OP_POLY,
+					PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+					stride, tex_height, roq_textures[0], PVR_FILTER_BILINEAR);
+				pvr_poly_compile(&roq_hdrs[0], &pcxt);
+				pvr_poly_cxt_txr(&pcxt, PVR_LIST_OP_POLY,
+					PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+					stride, tex_height, roq_textures[1], PVR_FILTER_BILINEAR);
+				pvr_poly_compile(&roq_hdrs[1], &pcxt);
+				roq_hdrs_valid = 1;
+			}
 		}
 
 		pvr_wait_ready();
 		pvr_scene_begin();
 		pvr_list_begin(PVR_LIST_OP_POLY);
-		
-		pvr_poly_cxt_t cxt;
-		pvr_poly_hdr_t hdr;
-		if (roq_textures[roq_current_frame]) {
+
+		if (roq_textures[roq_current_frame] && roq_hdrs_valid) {
 			pvr_txr_load(buf, roq_textures[roq_current_frame], stride * tex_height * 2);
-			pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, stride, tex_height, roq_textures[roq_current_frame], PVR_FILTER_TRILINEAR2);
+			pvr_prim(&roq_hdrs[roq_current_frame], sizeof(pvr_poly_hdr_t));
 		} else {
 			/* VRAM exhausted: solid black frame instead of crashing the upload. */
+			pvr_poly_cxt_t cxt;
+			pvr_poly_hdr_t hdr;
 			pvr_poly_cxt_col(&cxt, PVR_LIST_OP_POLY);
+			pvr_poly_compile(&hdr, &cxt);
+			pvr_prim(&hdr, sizeof(pvr_poly_hdr_t));
 		}
-		pvr_poly_compile(&hdr, &cxt);
-		pvr_prim(&hdr, sizeof(pvr_poly_hdr_t));
 
 		pvr_vertex_t vert[4];
 		for (int i=0; i<4; i++) {
@@ -205,7 +287,15 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		cls.state = ca_active;
 		
 		roq_frame_count = 0; // reset syncer
+		roq_audio_samples = 0;
+		roq_audio_started = 0;
+		roq_paused = 0;
+		roq_first_frame_t = (float)Sys_Milliseconds() / 1000.0f;
+		/* Build marker: proves this binary has the PVR2 roq fixes (serial). */
+		Com_Printf("ROQ PVR2: play %s\n", roq_name);
+		KOS_Stream_BeginCinema();
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		KOS_Stream_EndCinema();
 		
 		void SCR_FinishCinematic(void);
 		SCR_FinishCinematic();
@@ -219,6 +309,9 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
 			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;
 		}
+		roq_hdrs_valid = 0;
+		roq_paused = 0;
+		roq_audio_started = 0;
 		return true;
 	}
 #endif

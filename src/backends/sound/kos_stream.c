@@ -32,11 +32,20 @@
  * dropping chunks or starving the stream. */
 #define RAW_RING_BYTES (256 * 1024)
 
-/* Start playing the raw stream only once the ring holds a full stream
- * buffer's worth of audio. The snd_stream start pre-fills its whole SPU
- * buffer from the callback, so starting early would pad most of it with
- * silence (an audible gap at the start of the cinematic). */
-#define RAW_START_THRESHOLD (KOS_STREAM_BUFSIZE * 2)
+/* Start the raw stream once the ring holds a small cushion of real audio.
+ * The snd_stream start pre-fills its whole SPU buffer from the callback,
+ * so starting with an empty ring would pad most of it with silence (an
+ * audible gap at the start of the cinematic). 16KB ~= 0.18s @22050
+ * stereo-16: enough to cover the pre-fill without parking ~0.7s of audio
+ * ahead of the video (which the player would then show as a constant A/V
+ * offset for the whole movie). */
+#define RAW_START_THRESHOLD (16 * 1024)
+
+/* Cinema-sized stream buffer: 8KB ~= 93ms @22050 stereo-16. Together
+ * with the 16KB start threshold the constant A/V offset stays ~= 0.27s
+ * instead of ~= 0.6s. Stays a multiple of STREAM_ALIGN_BYTES (2048) so the
+ * half-buffer fill requests keep the g2 DMA aligned. */
+#define KOS_STREAM_CINEMA_BUFSIZE (8 * 1024)
 
 /* Callback scratch buffers (hold the largest fill request: bufsize/2 bytes). */
 #define STREAM_SCRATCH_SHORTS (16 * 1024)
@@ -284,6 +293,64 @@ void KOS_Stream_Poll(void)
 {
 	if (stream_hnd != SND_STREAM_INVALID && active)
 		snd_stream_poll(stream_hnd);
+}
+
+qboolean KOS_Stream_IsActive(void)
+{
+	return (stream_hnd != SND_STREAM_INVALID && active);
+}
+
+int KOS_Stream_RawLevel(void)
+{
+	return raw_count;
+}
+
+static qboolean stream_realloc(int bufsize)
+{
+	if (stream_hnd != SND_STREAM_INVALID) {
+		if (active)
+			snd_stream_stop(stream_hnd);
+		snd_stream_destroy(stream_hnd);
+		stream_hnd = SND_STREAM_INVALID;
+	}
+
+	stream_hnd = snd_stream_alloc(adpcm_cb, bufsize);
+	return (stream_hnd != SND_STREAM_INVALID);
+}
+
+qboolean KOS_Stream_BeginCinema(void)
+{
+	/* Cinema entry already ran Music_Stop, so the stream should be idle;
+	 * stop and drop any source defensively before resizing. */
+	if (adpcm_stream) {
+		ADPCM_Music_Close(adpcm_stream);
+		adpcm_stream = NULL;
+	}
+
+	raw_head = raw_tail = raw_count = 0;
+	src_mode = SRC_NONE;
+	active = false;
+
+	if (!stream_realloc(KOS_STREAM_CINEMA_BUFSIZE)) {
+		/* Best effort: restore the default buffer so audio keeps working. */
+		stream_realloc(KOS_STREAM_BUFSIZE);
+		return false;
+	}
+
+	return true;
+}
+
+void KOS_Stream_EndCinema(void)
+{
+	if (adpcm_stream) {
+		ADPCM_Music_Close(adpcm_stream);
+		adpcm_stream = NULL;
+	}
+
+	raw_head = raw_tail = raw_count = 0;
+	src_mode = SRC_NONE;
+	active = false;
+	stream_realloc(KOS_STREAM_BUFSIZE);
 }
 
 void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,

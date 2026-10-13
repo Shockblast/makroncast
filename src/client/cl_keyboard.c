@@ -1412,8 +1412,11 @@ void
 	/* Track if key is down */
 	keydown[key] = down;
 
-	/* Evil hack against spurious cinematic aborts. */
-	if (down && (key != K_ESCAPE) && !keydown[K_SHIFT])
+	/* Evil hack against spurious cinematic aborts. Only keys pressed
+	 * in-game count as skip: menu/console navigation (arrows, etc.) must
+	 * never abort a cinematic (DC ROQ player pauses instead). */
+	if (down && (key != K_ESCAPE) && !keydown[K_SHIFT] &&
+	    cls.key_dest == key_game)
 	{
 		abort_cinematic = cls.realtime;
 	}

@@ -19,6 +19,14 @@ void     KOS_Stream_Stop(void);
 void     KOS_Stream_Pause(qboolean pause);
 void     KOS_Stream_SetVolume(float volume);
 void     KOS_Stream_Poll(void);
+qboolean KOS_Stream_IsActive(void);
+int      KOS_Stream_RawLevel(void);
+
+/* Cinema mode: re-allocates the stream with a small buffer, since the
+ * 32KB music buffer parks ~0.37s of audio in the SPU (heard as a constant
+ * A/V lag on cinematics). Must be balanced with KOS_Stream_EndCinema. */
+qboolean KOS_Stream_BeginCinema(void);
+void     KOS_Stream_EndCinema(void);
 
 void     KOS_Stream_RawSamples(int samples, int rate, int width,
                                int channels, const byte *data, float volume);
