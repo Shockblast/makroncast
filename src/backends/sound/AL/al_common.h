@@ -21,6 +21,14 @@ void AL_Platform_Update(void);
 /* Coordinates translation (Quake to OpenAL) */
 #define AL_UnpackVector(v) -v[1], v[2], -v[0]
 
+/* Native 4-bit Yamaha ADPCM (AL_ALDC_YAMAHA_ADPCM extension, ALDC >= Oct-2026).
+ * Fallback values if the ALDC headers predate the extension; harmless on PC
+ * where these formats are never used (software decode path instead). */
+#ifndef AL_FORMAT_MONO_YAMAHA_ADPCM_ALDC
+#define AL_FORMAT_MONO_YAMAHA_ADPCM_ALDC 0xDC00
+#define AL_FORMAT_STEREO_YAMAHA_ADPCM_ALDC 0xDC01
+#endif
+
 /* Format mapping helper */
 static inline ALenum AL_Common_GetFormat(int width, int channels)
 {

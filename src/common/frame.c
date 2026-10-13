@@ -205,8 +205,8 @@ Qcommon_Mainloop(void)
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
 	Cbuf_AddText("exec default.cfg\n");
-	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec config.cfg\n");
+	Cbuf_AddText("exec mkq2.cfg\n");
 	Cbuf_AddText("exec autoexec.cfg\n");
 
 	if (gameStartUp)

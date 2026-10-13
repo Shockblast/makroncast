@@ -1202,8 +1202,13 @@ PM_SnapPosition(void)
 		}
 	}
 
-	/* go back to the last position */
-	VectorCopy(pml.previous_origin, pm->s.origin);
+	/* go back to the last position.
+	   NOTE: pm->s.origin is short[3]. VectorCopy is 12 bytes on SH-4
+	   (shz_vec3_t) and would write 6 bytes past it into velocity, so
+	   convert element-wise like the generic macro. */
+	pm->s.origin[0] = (short)pml.previous_origin[0];
+	pm->s.origin[1] = (short)pml.previous_origin[1];
+	pm->s.origin[2] = (short)pml.previous_origin[2];
 }
 
 static void
@@ -1231,14 +1236,17 @@ PM_InitialSnapPosition(void)
 			{
 				pm->s.origin[0] = base[0] + offset[x];
 
-				if (PM_GoodPosition())
-				{
-					pml.origin[0] = pm->s.origin[0] * 0.125f;
-					pml.origin[1] = pm->s.origin[1] * 0.125f;
-					pml.origin[2] = pm->s.origin[2] * 0.125f;
-					VectorCopy(pm->s.origin, pml.previous_origin);
-					return;
-				}
+			if (PM_GoodPosition())
+			{
+				pml.origin[0] = pm->s.origin[0] * 0.125f;
+				pml.origin[1] = pm->s.origin[1] * 0.125f;
+				pml.origin[2] = pm->s.origin[2] * 0.125f;
+				/* NOTE: short[3], see PM_SnapPosition: no VectorCopy. */
+				pml.previous_origin[0] = pm->s.origin[0];
+				pml.previous_origin[1] = pm->s.origin[1];
+				pml.previous_origin[2] = pm->s.origin[2];
+				return;
+			}
 			}
 		}
 	}
@@ -1372,8 +1380,11 @@ Pmove(pmove_t *pmove)
 	pml.velocity[1] = pm->s.velocity[1] * 0.125f;
 	pml.velocity[2] = pm->s.velocity[2] * 0.125f;
 
-	/* save old org in case we get stuck */
-	VectorCopy(pm->s.origin, pml.previous_origin);
+	/* save old org in case we get stuck.
+	   NOTE: short[3], see PM_SnapPosition: no VectorCopy. */
+	pml.previous_origin[0] = pm->s.origin[0];
+	pml.previous_origin[1] = pm->s.origin[1];
+	pml.previous_origin[2] = pm->s.origin[2];
 
 	pml.frametime = pm->cmd.msec * 0.001f;
 

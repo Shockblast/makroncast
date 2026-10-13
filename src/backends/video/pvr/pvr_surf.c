@@ -157,6 +157,12 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 /*--------------------------------------------------------------------------
  * PVR_EmitPoly -- transform + near-plane clip + emit a convex-fan polygon.
  *
++ * Precondition: `p` must be a convex BOUNDARY ring (LM_BuildPolygonFromSurface
++ * layout, no center vertex, no duplicated closing vertex) -- the fast-path
++ * zig-zag strip is only a valid triangulation for that layout. Subdivided
++ * warp polys (center fan from R_SubdivideSurface) must go through
++ * PVR_EmitWaterPoly in pvr_warp.c instead.
++ *
  * Transforms each vertex to clip space against the XMTRX MVP, flags which are
  * in front of the near plane (w >= z), then: drop if none visible; fast-path
  * the all-visible case as a triangle strip over the fan (n verts, not
@@ -313,7 +319,7 @@ void PVR_DrawWorldGlow(void)
 				continue;
 			if (s->flags & SURF_SKIP_MASK)
 				continue;
-			if (s->texinfo->flags & SURF_DRAWTURB)
+			if (s->flags & SURF_DRAWTURB)
 				continue;          /* warped liquid: no glow (like GL) */
 			if (!s->polys)
 				continue;
@@ -339,8 +345,10 @@ void PVR_DrawWorldGlow(void)
 /*
  * Translucent world pass (water/windows/etc): the shared walk routes
  * SURF_TRANS33/66 surfaces into r_alpha_surfaces. Emit them into the TR list
- * with SRCALPHA blending; vertex alpha (0.66/0.33) drives the transparency.
- * Warped water keeps its static base poly for now (no warp animation yet).
+ * with SRCALPHA blending; vertex alpha (0.33/0.66, like the GL build) drives
+ * the transparency, so the texenv must be MODULATEALPHA -- plain MODULATE
+ * takes alpha from the texture only and drops the vertex fade (water renders
+ * opaque), the same bug the flare pass already fixed.
  */
 void PVR_DrawAlphaSurfaces(void)
 {
@@ -351,18 +359,8 @@ void PVR_DrawAlphaSurfaces(void)
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(0x0302, 0x0303);      /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO */
 	PVR_SetWrap(0);                    /* REPEAT: water/glass UVs tile */
-
-	static int dbg = 0;
-	if (dbg < 3)
-	{
-		int cnt = 0;
-		for (msurface_t *q = r_alpha_surfaces; q; q = q->texturechain)
-			cnt++;
-		Com_Printf("PVR alpha pass: %d surfaces\n", cnt);
-		dbg++;
-	}
 
 	for (s = r_alpha_surfaces; s; s = next) {
 		image_t *img;
@@ -371,9 +369,9 @@ void PVR_DrawAlphaSurfaces(void)
 		next = s->texturechain;
 
 		if (s->texinfo->flags & SURF_TRANS33)
-			alpha = 0.66f;
-		else if (s->texinfo->flags & SURF_TRANS66)
 			alpha = 0.33f;
+		else if (s->texinfo->flags & SURF_TRANS66)
+			alpha = 0.66f;
 		else
 			alpha = 1.0f;
 
@@ -384,7 +382,7 @@ void PVR_DrawAlphaSurfaces(void)
 		PVR_BindTexture(img);
 		PVR_FlushState();
 
-		if (s->texinfo->flags & SURF_DRAWTURB)
+		if (s->flags & SURF_DRAWTURB)
 			PVR_DrawWaterSurfaceAlpha(s, alpha);   /* warped liquid */
 		else if (s->polys)
 			PVR_SubmitLitPolyA(s->polys, s, alpha);
@@ -425,7 +423,7 @@ static void R_DrawPVRChains(void)
 		for (s = img->texturechain; s; s = s->texturechain) {
 			if (s->flags & SURF_SKIP_MASK)
 				continue;              /* sky: skybox pass */
-			if (s->texinfo->flags & SURF_DRAWTURB) {
+			if (s->flags & SURF_DRAWTURB) {
 				/* warped liquid (opaque): sine-warped texcoords */
 				PVR_DrawWaterSurface(s);
 				continue;
@@ -526,15 +524,34 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 		if (s->texinfo->flags & SURF_SKY)
 			continue;
 
-		if (s->texinfo->flags & SURF_DRAWTURB)
+		if (s->flags & SURF_DRAWTURB)
 		{
-			/* warped liquid in a brush entity */
+			/* warped liquid in a brush entity: translucent (TRANS) goes
+			 * to the TR list with per-surface alpha, opaque stays OP */
+			float alpha = 1.0f;
+			if (s->texinfo->flags & SURF_TRANS33)
+				alpha = 0.33f;
+			else if (s->texinfo->flags & SURF_TRANS66)
+				alpha = 0.66f;
 			img = R_TextureAnimation(currententity, s->texinfo);
 			if (!img || !img->pvr_vram)
 				continue;
+			if (alpha < 1.0f) {
+				PVR_ListBegin(PVR_LIST_TR_POLY);
+				PVR_SetBlend(0x0302, 0x0303);
+				PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
+				PVR_SetWrap(0);
+			} else {
+				PVR_ListBegin(PVR_LIST_OP_POLY);
+				PVR_SetBlend(0x0001, 0x0000);
+				PVR_SetTexEnv(0x2100);
+			}
 			PVR_BindTexture(img);
 			PVR_FlushState();
-			PVR_DrawWaterSurface(s);
+			if (alpha < 1.0f)
+				PVR_DrawWaterSurfaceAlpha(s, alpha);
+			else
+				PVR_DrawWaterSurface(s);
 			continue;
 		}
 
@@ -542,19 +559,25 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 		if (!img || !img->pvr_vram)
 			continue;
 
-		PVR_BindTexture(img);
-		PVR_FlushState();
-
 		if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
 		{
-			float alpha = (s->texinfo->flags & SURF_TRANS33) ? 0.66f : 0.33f;
+			float alpha = (s->texinfo->flags & SURF_TRANS33) ? 0.33f : 0.66f;
 			PVR_ListBegin(PVR_LIST_TR_POLY);
 			PVR_SetBlend(0x0302, 0x0303);
+			PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
+			PVR_SetWrap(0);
+			PVR_BindTexture(img);
+			PVR_FlushState();
 			if (s->polys)
 				PVR_SubmitLitPolyA(s->polys, s, alpha);
 		}
 		else
 		{
+			PVR_ListBegin(PVR_LIST_OP_POLY);
+			PVR_SetBlend(0x0001, 0x0000);
+			PVR_SetTexEnv(0x2100);
+			PVR_BindTexture(img);
+			PVR_FlushState();
 			if (s->polys)
 				PVR_SubmitLitPoly(s->polys, s);
 		}

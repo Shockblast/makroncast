@@ -222,6 +222,11 @@ keyname_t keynames[] = {
 
 #undef MY_SC_ENTRY
 
+	{"K_DPAD_UP", K_DPAD_UP},
+	{"K_DPAD_DOWN", K_DPAD_DOWN},
+	{"K_DPAD_LEFT", K_DPAD_LEFT},
+	{"K_DPAD_RIGHT", K_DPAD_RIGHT},
+
 	{NULL, 0}
 };
 

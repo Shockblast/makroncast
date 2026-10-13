@@ -152,16 +152,13 @@ void PVR_BeginFrame(void)
 		fpscr_reported = true;
 		/* Com_Printf echoes to serial by itself (via Sys_ConsoleOutput);
 		 * do NOT add a second Sys_DebugPrintf or lines come out twice. */
-		Com_Printf("PVR: FPSCR=0x%08x (PR=%u SZ=%u FR=%u DN=%u)\n",
-				fpscr, pr, sz, fr, dn);
+		//Com_Printf("PVR: FPSCR=0x%08x (PR=%u SZ=%u FR=%u DN=%u)\n", fpscr, pr, sz, fr, dn);
 	}
 	if (pr) {
 		extern void CPU_SetupFPU(void);
 		CPU_SetupFPU();
 		if (!(fpscr_bad_frames++ % 30)) {
-			Com_Printf("PVR: FPSCR.PR=1 on game thread, "
-					"FTRV undefined -- re-asserted PR=0 (count %d)\n",
-					fpscr_bad_frames);
+			//Com_Printf("PVR: FPSCR.PR=1 on game thread, FTRV undefined -- re-asserted PR=0 (count %d)\n", fpscr_bad_frames);
 		}
 	}
 

@@ -150,10 +150,12 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 }
 
 /*
- * Upload raw stride (linear) 16bpp data straight to VRAM (non-square-POT
- * cook: VQ needs square-POT, so the rest ships raw stride at exact dims,
- * pvrtex -s). The blob IS the VRAM layout; the poly header gets
- * NONTWIDDLED (cf. roq_dc.c cinematic frames). No mip chain (LINEAR).
+ * Upload raw stride (linear) 16bpp data to VRAM, twiddling on upload so the
+ * texture supports REPEAT tiling like the VQ path (world water/glass UVs run
+ * >1). pvr_txr_load_ex twiddles 16bpp in place; the header gets TWIDDLED.
+ * Twiddle needs POT dims (the cook forces POTxPOT); NPOT input falls back to
+ * linear NONTWIDDLED (CLAMP-only, no tiling) rather than uploading garbage.
+ * No mip chain (LINEAR).
  */
 void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 				size_t raw_size, uint32_t fmt_16bpp,
@@ -175,9 +177,16 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 		return;
 	}
 
-	pvr_txr_load(raw_data, (pvr_ptr_t)vram, raw_size);
-	img->pvr_vram = vram;
-	img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | fmt_16bpp;
+	if (w > 0 && h > 0 && (w & (w - 1)) == 0 && (h & (h - 1)) == 0) {
+		pvr_txr_load_ex(raw_data, (pvr_ptr_t)vram,
+				(uint32_t)w, (uint32_t)h, PVR_TXRLOAD_16BPP);
+		img->pvr_vram = vram;
+		img->pvr_fmt = PVR_TXRFMT_TWIDDLED | fmt_16bpp;
+	} else {
+		pvr_txr_load(raw_data, (pvr_ptr_t)vram, raw_size);
+		img->pvr_vram = vram;
+		img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | fmt_16bpp;
+	}
 }
 
 static void PVR_PackRGB565(const byte *src, uint16_t *dst, size_t pixels)

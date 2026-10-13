@@ -1,0 +1,39 @@
+SISTEMA:
+[OK] -reparar problema al crear isla hunk en dreamcast (16 y 32 mb)
+[OK] -Problema con el dpad, no funciona
+[OK] -Problemas con las cinematicas
+-reparar problema de colision de laseres en el mapa (visible en el mapa security), sospechoso: tipos de datos, esto pasa en ambas plataformas
+-reparar problemas de colision en ciertos mapas (boss1, jail*), sospechoso: tipos de datos, boss1 tambien tiene laseres que tienen problema de colision, sospecho que puede ser algun tipo de memoria contaminada, esto pasa en ambas plataformas
+-intenta cargar pics de armas w_* a pesar de que existe el ui_atlas, a los demas pics se mitigaron de alguna forma pero como es problema gemelo, recomiendo unificar sobre la falta de texturas pics en un solo sistema
+-problemas con el tiempo de animacion en la camara del jugador y el movimiento de bobweapon, parecen acelerados en dreamcast, en pc funciona correctamente.
+
+AUDIO:
+-problema con audio en dreamcast (memoria llena?). NOTA: kazade menciono que va a implementar en ALDC la carga de sonido para adpcm de 4 bits, eso deberia solucionar el problema, por ahora esta en pendiente.
+-aun hay stutter o distorsion leve en el audio, pero queda en pendiente esperandio la solucion de kazade
+
+RENDER:
+[en progreso] -rediseñar el aspectos de los lens, son 6 destellos por flare, se debe reducir a 4 como en ps1, 
+
+GLDC:
+-en dreamcast, las luces dinamicas estan rotas en GLDC como el disparo de armas de la blaster o rocket iluminan toda la superficie afectada
+
+PVR:
+-ver como implementar luces dinamicas de quake 2 opengl a pvr, por ahora funcionan con vertex light
+-agregar cvars pvr_* configurables, equivalente a los existentes de opengl como el brillo, intensidad, particulas, etc.
+-hacer que blobshadow use la textura como en opengl y no un circulo negro geometrico
+-reparar las particulas u adaptarlas para que se vean como en opengl, eso incluye crear cvars especificos
+[OK] -terminar de implementar texturas GLOW
+[OK] -problema con skybox, las texturas no estan ordenadas y en algunos casos invertidas
+[OK] -problema con flares, se ve un punto blanco y los lens no se visualizan (estan pero por problemas de textura no se logran ver), posible problema al convertir png semitransparente a pvr o tambien problemas en la paleta de colores en dreamcast (rgba1555 a rgba con mejor galidad?)
+-problema UV en textura en el agua (relacionado con problema de abajo)
+-problema con la textura UV en superficies semitransparente (vidrio base1) (relacionado con problema de abajo)
+[OK] -agua en PVR (transparencia): se arregló colateralmente con el fix de audio
+  (AL_DeleteSfx en S_EndRegistration + no leak de buffers OpenAL en el path de
+  error de AL_UploadSfx; la presión en SPU/memoria corrompía el render).
+  Queda pendiente verificar patrón/tiling del agua warp en HW de a poco, con
+  los cvars pvr_water_alpha / pvr_water_nowarp del menú Diagnostics.
+
+Futuro:
+-mejorar menus, algo mas propio como quake 4 pc o quake 3 dreamcast
+-permitir guardar en vmu (imitar el guardado de PS1? es mas ligero)
+-multiplayer en pantalla dividida para 2, 3 y 4 jugadores

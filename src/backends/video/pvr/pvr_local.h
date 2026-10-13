@@ -44,6 +44,8 @@
  * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
  *==========================================================================*/
 void     R_RegisterPVR(void);
+extern cvar_t *pvr_water_alpha;   /* -1 = surface alpha, else forced 0..1 */
+extern cvar_t *pvr_water_nowarp;  /* 1 = static UVs (no turb sine) */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*); the GL build reads the same values via #define aliases in
  * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */

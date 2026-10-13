@@ -52,7 +52,7 @@ end
 
 begin diagnostics
     title "Diagnostics & Metrics"
-    values "show fps"            cl_showfps off fps fps+ms stats
+    values "show fps"            cl_showfps off fps fps+ fps+ms
     values "show mem stats"      cl_metrics_mem off pools tags kos vram aica all
     values "show profiling"      cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
     toggle "show network"        cl_shownet
@@ -67,6 +67,8 @@ begin diagnostics
     action "memory stats"        "mem_stats"
     action "reset counters"      "metrics_reset"
     action "recompute vram"      "vram_recompute"
+    action "soundlist"           "soundlist"
+    action "texture list"        "imagelist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"
 end
@@ -75,9 +77,9 @@ begin testing
     title "Cheats & Testing"
     blank
     action "give everything"     "give all"
-    toggle "god mode"            "god"
-    toggle "noclip"              "noclip"
-    toggle "notarget"            "notarget"
+    action "god mode"            "god"
+    action "noclip"              "noclip"
+    action "notarget"            "notarget"
     blank
     range "timescale"            timescale 0.1 5 0.1
     range "gravity"              sv_gravity 0 1600 100

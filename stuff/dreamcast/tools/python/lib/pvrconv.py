@@ -105,13 +105,12 @@ def convert_single(file_info):
 
         # Hybrid-B: VQ needs square-POT at exact dims. Anything else
         # with vq -> RAW stride linear (no -c/-m; the runtime LoadPVR
-        # handles raw blobs, LM/skin UV divisors stay exact, no map
-        # rebake). KOS asserts POT width AND height at submit
-        # (pvr_prim.c), so cooked dims are forced POT x POT: skins/sky
-        # (file-normalized 0..1 UVs) rescale to the nearest POT box
-        # (mapping preserved, sub-2% distortion except small monster
-        # skins); world (texel-unit LM UVs) edge-pads each NPOT dim to
-        # the next POT (content 1:1 at origin). Written by
+        # handles raw blobs and twiddles POT textures at upload so REPEAT
+        # tiling works, no map rebake). KOS asserts POT width AND height
+        # at submit (pvr_prim.c), so cooked dims are forced POT x POT:
+        # skins AND world rescale to the nearest POT box (mapping
+        # preserved for 0..1 UVs; world tiling stays seamless with a
+        # slight stretch, same as the GL build). Written by
         # write_stride_pvr (pvrtex would pad/alter dims by itself).
         if hybrid and vq and not (pot and w == h):
             from PIL import Image
@@ -134,18 +133,14 @@ def convert_single(file_info):
                     img = img.resize((tw, th), Image.LANCZOS)
                     w, h = tw, th
             else:
+                # World (texel-unit LM/warp UVs tile with REPEAT): rescale to
+                # the POT box (stretch, like the GL build). Content must FILL
+                # the tile; edge-padding streaks on every repeat (water/glass
+                # UV bug). Slight stretch matches GL parity.
                 w2 = w if (w and not (w & (w - 1))) else 1 << (w - 1).bit_length()
                 h2 = h if (h and not (h & (h - 1))) else 1 << (h - 1).bit_length()
                 if (w, h) != (w2, h2):
-                    canvas = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
-                    canvas.paste(img, (0, 0))
-                    if w2 > w:
-                        edge = img.crop((w - 1, 0, w, h)).resize((w2 - w, h))
-                        canvas.paste(edge, (w, 0))
-                    if h2 > h:
-                        edge = img.crop((0, h - 1, w, h)).resize((w2, h2 - h))
-                        canvas.paste(edge, (0, h))
-                    img = canvas
+                    img = img.resize((w2, h2), Image.LANCZOS)
                     w, h = w2, h2
             tmp_pad = os.path.join(root, base_name + ".sqpad.png")
             img.save(tmp_pad)

@@ -63,6 +63,24 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 
 	if (s_info->format == ADPCM_FORMAT)
 	{
+#ifdef PLATFORM_DC
+		/* Native 4-bit Yamaha ADPCM upload (AL_ALDC_YAMAHA_ADPCM extension):
+		   the AICA decodes in hardware. Two samples per byte, first in the
+		   low nibble — matches the KOS wav2adpcm output used by `cook --adpcm`.
+		   Quarter the SPU RAM of the decoded 16-bit upload. */
+		size = s_info->samples >> 1;
+		format = AL_FORMAT_MONO_YAMAHA_ADPCM_ALDC;
+
+		if (!size)
+		{
+			return NULL;
+		}
+
+		alGetError();
+		alGenBuffers(1, &name);
+		alBufferData(name, format, data, size, s_info->rate);
+		al_track_add(name, size);
+#else
 		short *decoded = Z_TagMalloc(s_info->samples * sizeof(short), TAG_SOUND);
 		ADPCM_Decode(data, decoded, s_info->samples);
 		size = s_info->samples * sizeof(short);
@@ -73,6 +91,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		alBufferData(name, format, decoded, size, s_info->rate);
 		al_track_add(name, size);
 		Z_Free(decoded);
+#endif
 	}
 	else
 	{
@@ -93,6 +112,9 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 
 	if (alGetError() != AL_NO_ERROR)
 	{
+		alDeleteBuffers(1, &name);
+		al_track_remove(name);
+		active_buffers--;
 		return NULL;
 	}
 

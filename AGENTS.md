@@ -590,9 +590,13 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
 - **KOS asserts POT texture dims**: `pvr_poly_compile` aborts
   (`Invalid texture U/V size`) on any non-POT width OR height, even
   stride. Cook rule: VQ only square-POT exact; everything else raw
-  stride (`write_stride_pvr`, `FMT_RAW`) with POTxPOT dims (skins/sky
-  rescale to nearest POT box, world edge-pads each NPOT dim) so UV
-  divisors stay exact and no map rebake is needed.
+  stride (`write_stride_pvr`, `FMT_RAW`) with POTxPOT dims (skins AND world
+  rescale to nearest POT box, so tiling stays seamless with a slight stretch
+  like the GL build — edge-padding streaks on REPEAT) so UV
+  divisors stay exact and no map rebake is needed. Raw POT uploads are
+  twiddled at load (`pvr_txr_load_ex`) so REPEAT works; the translucent
+  world/water pass uses MODULATEALPHA so vertex alpha (TRANS33=0.33,
+  TRANS66=0.66, like GL) drives blending.
 - **Duplicate symbols**: `-Wl,--allow-multiple-definition` lets a stub
   (e.g. `R_SetSky` in `pvr_main.c`) shadow real code by link order.
   One definition per symbol; check `objs_*.mk` order when in doubt.
@@ -604,7 +608,26 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   frustum planes (built via `CPU_*` SH-4 paths) disagree with the
   projection — compare against the `cpu_pc.c` reference implementation
   term by term.
+- **Vector macros assume float[3]**: `arch_sh4.h` redefines `DotProduct`,
+  `VectorCopy/Subtract/Add/Clear/Negate` as 12-byte `shz_vec3_t` struct
+  ops. The generic PC macros are element-wise and type-agnostic, so passing
+  `short[3]` (`pmove.origin/velocity`, `cmd->angles`, `predicted_origins`)
+  or `int[3]` works on PC and silently over-reads/overwrites 6 bytes on DC.
+  Fingerprint: sane values on PC vs garbage-scale values on DC from the
+  same code (e.g. `prediction miss: -16714367`, impossible as a sum of
+  shorts). Fix: explicit element-wise ops at those callsites (precedents:
+  the NOTE comments in `CL_BaseMove` (`cl_input.c:475`) and `PM_SnapPosition`
+  (`pmove.c:1175`)). Gate (mandatory, not optional): `./mkdc lint` fails on
+  any short/int operand to those six macros — run it before concluding any
+  DC-vs-PC behavioral bug is not type-related, and after touching
+  physics/prediction/message code.
+  Sibling of the same family: `long` is 32-bit on SH-4 (ILP32) vs 64-bit
+  on PC (LP64) — never use it for 64-bit quantities or pointer tagging.
 - **Dev-menu testing**: the user can't type in the emulator; expose test
   hooks as `mkdc.menu` entries (`gamedata/minimal/...` for the quick CDI
   AND `gamedata/quake2/...` as the `--force`-proof source). Menu edits
-  need no rebuild.
+  need no rebuild — BUT `cdi --update-bin` refreshes only `*.bin`, never
+  `.menu`/assets: after editing a menu, copy it into the minimal tree by
+  hand (`cp quake2/baseq2/mkdc.menu minimal/baseq2/mkdc.menu`) or run
+  `cdi --minimal --force` before repackaging, or the CDI keeps the stale
+  menu and new entries silently don't appear.

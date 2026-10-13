@@ -42,8 +42,13 @@ def main():
     cmd = sys.argv[1]
     args = sys.argv[2:]
 
+    # ── Check commands ──
+    if cmd == "lint":
+        from lint.vectypes import cmd_lint
+        cmd_lint(args)
+
     # ── Build commands ──
-    if cmd == "dc":
+    elif cmd == "dc":
         from build.engine import cmd_dc
         cmd_dc(args)
     elif cmd == "pc":
@@ -216,6 +221,9 @@ def show_help():
     print()
     print("Build commands:")
     print("  dc, pc, launcher, clean, build")
+    print()
+    print("Check commands:")
+    print("  lint         Audit SH-4 vector-macro operand types (short/int misuse)")
     print()
     print("Run commands:")
     print("  runpc, rundc, shell")

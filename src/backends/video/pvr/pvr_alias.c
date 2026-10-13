@@ -239,11 +239,12 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 		vtx_alpha = ((uint32_t)(a * 255.0f)) << 24;
 		PVR_ListBegin(PVR_LIST_TR_POLY);
 		PVR_SetBlend(0x0302, 0x0303);  /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
+		PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* vertex alpha drives the fade */
 	} else {
 		PVR_ListBegin(PVR_LIST_OP_POLY);
 		PVR_SetBlend(0x0001, 0x0000);  /* GL_ONE, GL_ZERO: opaque */
+		PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
 	}
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
 	PVR_FlushState();
 
 	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp) */

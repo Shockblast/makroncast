@@ -75,6 +75,7 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 		PVR_SetBlend(0x0001, 0x0000);
 	}
 	PVR_SetTexEnv(0x1E01);            /* GL_REPLACE: skin straight */
+	PVR_SetWrap(1);                   /* CLAMP: billboard 0..1 */
 	PVR_BindTexture(skin);
 	PVR_FlushState();
 

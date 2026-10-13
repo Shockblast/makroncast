@@ -814,6 +814,10 @@ S_EndRegistration(void)
 
 		if (sfx->registration_sequence != s_registration_sequence)
 		{
+		#if USE_OPENAL
+			if (sound.hardware_managed)
+				AL_DeleteSfx(sfx);
+		#endif
 			if (sfx->cache)
 				Z_Free(sfx->cache);
 			if (sfx->truename)
@@ -1528,11 +1532,19 @@ S_SoundList(void)
 			size = sc->size;
 			total += size;
 			if (sc->format == ADPCM_FORMAT)
+#ifdef PLATFORM_DC
+				adpcm_total += size; /* native 4-bit upload: resident size */
+#else
 				adpcm_total += size / 4;
+#endif
 
 			if (sc->format == ADPCM_FORMAT)
 			{
+#ifdef PLATFORM_DC
+				Q_strlcpy(codecbuf, "ADPCM (4b)", sizeof(codecbuf));
+#else
 				Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
+#endif
 				srcfmt = "ADPCM";
 			}
 			else
@@ -1570,7 +1582,11 @@ S_SoundList(void)
 	Com_Printf("  SFX resident:      %8i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
 	if (adpcm_total > 0)
-		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (AICA estimate)\n",
+#ifdef PLATFORM_DC
+		Com_Printf("  ADPCM native 4b:   %8i bytes (%.2f MB)  (subset of SFX)\n",
+#else
+		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (subset of SFX)\n",
+#endif
 			adpcm_total, (float)adpcm_total / 1024 / 1024);
 	size_t music_size = Music_GetBufferSize();
 	if (music_size > 0)
@@ -1578,11 +1594,13 @@ S_SoundList(void)
 			music_size, (float)music_size / 1024 / 1024);
 	size_t al_total = AL_GetTotalBytes();
 	if (al_total > 0)
-		Com_Printf("  OpenAL total:      %8zu bytes (%.2f MB)\n",
+		Com_Printf("  OpenAL tracked:    %8zu bytes (%.2f MB)  (same buffers)\n",
 			al_total, (float)al_total / 1024 / 1024);
 	Com_Printf("  ------------------------------\n");
+	/* NOTE: SFX resident and OpenAL tracked describe the same buffers, and
+	   ADPCM is a subset of SFX. Only music owns separate memory. */
 	Com_Printf("  Total sound memory: %8zu bytes (%.2f MB)\n",
-		total + music_size + al_total, (float)(total + music_size + al_total) / 1024 / 1024);
+		(size_t)total + music_size, (float)((size_t)total + music_size) / 1024 / 1024);
 	freeup = S_HasFreeSpace();
 	Com_Printf("Used %d of %d sounds%s.\n", used, sound_max, freeup ? ", has free space" : "");
 }

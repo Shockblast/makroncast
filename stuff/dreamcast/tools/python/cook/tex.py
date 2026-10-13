@@ -212,15 +212,15 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             scaled_tmp = None
             if hybrid:
                 # KOS asserts POT width AND height at submit (pvr_prim.c).
-                # Skins/sky (file-normalized 0..1 UVs): rescale to nearest
-                # POT box (mapping preserved). World (texel-unit LM UVs):
-                # edge-pad each NPOT dim to next POT (content 1:1).
+                # Skins AND world rescale to the nearest POT box: 0..1 UVs
+                # keep mapping; world tiling (REPEAT, UV >1) stays seamless
+                # with a slight stretch, same as the GL build. Edge-padding
+                # would streak on every repeat (water/glass UV bug).
                 # UI legacy below.
                 import math
                 from PIL import Image
-                # Skins + sky (file-normalized 0..1 UVs): rescale to POT
-                # box (mapping preserved). World (texel-unit LM UVs)
-                # handled in the elif below.
+                # Skins + world: rescale to the POT box (mapping preserved
+                # for 0..1 UVs, seamless tiling for world). Handled below.
                 is_skin = any(p in ("models", "players", "env")
                               for p in subparts)
                 img = Image.open(fullpath).convert("RGBA")
@@ -236,18 +236,16 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                             img = img.resize((tw, th), Image.LANCZOS)
                             w, h = tw, th
                     else:
+                        # World (texel-unit LM/warp UVs tile with REPEAT):
+                        # rescale to the POT box (stretch, like the GL build
+                        # and like skins). The content must FILL the tile so
+                        # UV >1 wraps seamlessly; edge-padding leaves a pad
+                        # band that streaks on every repeat (water/glass UV
+                        # bug). Slight stretch matches GL parity.
                         w2 = w if (w and not (w & (w - 1))) else 1 << (w - 1).bit_length()
                         h2 = h if (h and not (h & (h - 1))) else 1 << (h - 1).bit_length()
                         if (w, h) != (w2, h2):
-                            canvas = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
-                            canvas.paste(img, (0, 0))
-                            if w2 > w:
-                                edge = img.crop((w - 1, 0, w, h)).resize((w2 - w, h))
-                                canvas.paste(edge, (w, 0))
-                            if h2 > h:
-                                edge = img.crop((0, h - 1, w, h)).resize((w2, h2 - h))
-                                canvas.paste(edge, (0, h))
-                            img = canvas
+                            img = img.resize((w2, h2), Image.LANCZOS)
                             w, h = w2, h2
                     pot = is_power_of_two(w) and is_power_of_two(h)
                     # Square-POT skin box: VQ (~18KB) instead of RAW stride
