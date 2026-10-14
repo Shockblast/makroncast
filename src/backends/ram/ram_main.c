@@ -100,7 +100,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 		   power2 needs ~14 MB of hunk -> only playable on a 32 MB machine.
 		   The 32-bit zone peak is ~2.7 MB, so 4 MB gives headroom. */
 		if (heap_size == 0)
-			heap_size = MEM_MB(4);
+			heap_size = MEM_MB(2) + MEM_KB(512);
 	}
 	else
 	{

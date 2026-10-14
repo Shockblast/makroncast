@@ -35,6 +35,7 @@ end
 begin dev_maps
     title "Benchmark Suite"
     action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
+    action ">> POWER2 START <<"       "skill 3 ; map power2"
     blank
     action "0.  Bottleneck Simple Cube"  "map bench_simple"
     action "1.  items & weapons"         "map bench_items"
@@ -61,6 +62,16 @@ begin diagnostics
     toggle "draw entities"       cl_entities
     toggle "dynamic lights"      cl_lights
     toggle "draw particles"      cl_particles
+    toggle "frustum culling"     r_cull
+    toggle "retexturing (.pvr)"    r_retexturing
+    toggle "fullbright (no light)" r_fullbright
+    toggle "lightmap only (gl)"   r_lightmap
+    toggle "flares"                r_flare
+    toggle "lens ghosts"           r_lens
+    range "water alpha test" pvr_water_alpha -1 1
+	toggle "water nowarp" pvr_water_nowarp
+    toggle "world glow (r_glow)"   r_glow
+    toggle "dlight discs (r_dynamic)" r_dynamic
     blank
 
     action "memory map"          "mem_map"
