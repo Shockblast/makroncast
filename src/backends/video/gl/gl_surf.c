@@ -46,7 +46,7 @@ void LM_UploadBlock(qboolean dynamic);
 qboolean LM_AllocBlock(int w, int h, int *x, int *y);
 
 void R_SetCacheState(msurface_t *surf);
-void R_BuildLightMap(msurface_t *surf, byte *dest, int stride);
+void R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes);
 
 static void
 R_DrawGLPoly(msurface_t *fa)
@@ -309,7 +309,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 				base += (surf->dlight_t * BLOCK_WIDTH +
 						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+						gl_lightmap_bytes);
 			}
 			else
 			{
@@ -351,7 +352,8 @@ R_BlendLightmaps(const model_t *currentmodel)
 				base += (surf->dlight_t * BLOCK_WIDTH +
 						surf->dlight_s) * gl_lightmap_bytes;
 
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+						gl_lightmap_bytes);
 			}
 		}
 
@@ -443,7 +445,8 @@ R_RenderBrushPoly(msurface_t *fa)
 			smax = (fa->extents[0] >> 4) + 1;
 			tmax = (fa->extents[1] >> 4) + 1;
 
-			R_BuildLightMap(fa, (void *)temp, smax * gl_lightmap_bytes);
+			R_BuildLightMap(fa, (void *)temp, smax * gl_lightmap_bytes,
+					gl_lightmap_bytes);
 			R_SetCacheState(fa);
 
 			R_Bind(gl_state.lightmap_textures + fa->lightmaptexturenum);
@@ -730,7 +733,8 @@ dynamic_surf:
 			base = gl_lms.lightmap_buffer[i];
 			base += (current.top * BLOCK_WIDTH + current.left) * gl_lightmap_bytes;
 
-			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
+			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+					gl_lightmap_bytes);
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
 			if (!surf->dirty_lightmap || gl_config.tilerendering)

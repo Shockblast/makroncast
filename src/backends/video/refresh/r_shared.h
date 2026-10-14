@@ -512,6 +512,11 @@ extern struct cplane_s *lightplane;
 void R_PushDlights(const struct model_s *model);
 void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
 void R_LightPoint(const struct entity_s *currententity, vec3_t p, vec3_t color);
+void R_SetCacheState(struct msurface_s *surf);
+/* Shared lightmap baker (r_light.c, moved from gl_light.c). bytes selects the
+ * output packing: 2 = RGB1555 (GL 16-bit atlas mode), 4 = RGBA (GL 32-bit
+ * atlas mode and the PVR atlas build, which packs to RGB565 at upload). */
+void R_BuildLightMap(struct msurface_s *surf, byte *dest, int stride, int bytes);
 
 /* Shared brightness tables (r_light.c): texture intensity boost and minimum
  * light floor, historically GL-only (gl_image.c). Both renderers read the

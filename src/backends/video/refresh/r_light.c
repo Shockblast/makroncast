@@ -362,6 +362,365 @@ R_LightPackGamma(int v)
 	return pal_gammatable[r_minlighttable[v]];
 }
 
+/* Shared lightmap builder core (moved verbatim from gl/gl_light.c so both
+ * renderers bake identical lightmaps; behavior unchanged). The byte width is
+ * a parameter: GL passes gl_lightmap_bytes (2- or 4-byte atlas mode), PVR
+ * always builds 4-byte RGBA and packs to RGB565 at upload. */
+
+static float s_blocklights[34 * 34 * 3];
+
+static void
+R_AddDynamicLights(msurface_t *surf)
+{
+	int lnum;
+	int sd, td;
+	float fdist, frad, fminlight;
+	vec3_t impact, local;
+	int s, t;
+	int i;
+	int smax, tmax;
+	mtexinfo_t *tex;
+	dlight_t *dl;
+	float *pfBL;
+	float fsacc, ftacc;
+
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+	tex = surf->texinfo;
+
+	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
+	{
+		if (!(surf->dlightbits & (1 << lnum)))
+		{
+			continue; /* not lit by this light */
+		}
+
+		dl = &r_newrefdef.dlights[lnum];
+		frad = dl->intensity;
+		fdist = DotProduct(dl->origin, surf->plane->normal) -
+				surf->plane->dist;
+		frad -= fabsf(fdist);
+
+		/* rad is now the highest intensity on the plane */
+		fminlight = DLIGHT_CUTOFF;
+
+		if (frad < fminlight)
+		{
+			continue;
+		}
+
+		fminlight = frad - fminlight;
+
+		for (i = 0; i < 3; i++)
+		{
+			impact[i] = dl->origin[i] -
+						surf->plane->normal[i] * fdist;
+		}
+
+		local[0] = DotProduct(impact,
+				   tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
+		local[1] = DotProduct(impact,
+				   tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
+
+		pfBL = s_blocklights;
+
+		for (t = 0, ftacc = 0; t < tmax; t++, ftacc += 16)
+		{
+			td = (int)(local[1] - ftacc);
+
+			if (td < 0)
+			{
+				td = -td;
+			}
+
+			for (s = 0, fsacc = 0; s < smax; s++, fsacc += 16, pfBL += 3)
+			{
+				sd = Q_ftol(local[0] - fsacc);
+
+				if (sd < 0)
+				{
+					sd = -sd;
+				}
+
+				if (sd > td)
+				{
+					fdist = sd + (td >> 1);
+				}
+				else
+				{
+					fdist = td + (sd >> 1);
+				}
+
+				if (fdist < fminlight)
+				{
+					pfBL[0] += (frad - fdist) * dl->color[0];
+					pfBL[1] += (frad - fdist) * dl->color[1];
+					pfBL[2] += (frad - fdist) * dl->color[2];
+				}
+			}
+		}
+	}
+}
+
+void
+R_SetCacheState(msurface_t *surf)
+{
+	int maps;
+
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255;
+		 maps++)
+	{
+		surf->cached_light[maps] =
+			r_newrefdef.lightstyles[surf->styles[maps]].white;
+	}
+}
+
+/*
+ * Combine and scale multiple lightmaps into the floating format in blocklights
+ */
+void
+R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
+{
+	int smax, tmax;
+	int r, g, b, a, max;
+	int i, j, size;
+	byte *lightmap;
+	float scale[4];
+	int nummaps;
+	float *bl;
+
+	if (surf->texinfo->flags &
+		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+	{
+		Com_Error(ERR_DROP, "%s called for non-lit surface", __func__);
+	}
+
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+	size = smax * tmax;
+
+	if (size > (sizeof(s_blocklights) >> 4))
+	{
+		Com_Error(ERR_DROP, "%s: Bad s_blocklights size", __func__);
+	}
+
+	/* set to full bright if no light data */
+	if (!surf->samples)
+	{
+		for (i = 0; i < size * 3; i++)
+		{
+			s_blocklights[i] = 255;
+		}
+
+		goto store;
+	}
+
+	/* count the # of maps */
+	for (nummaps = 0; nummaps < MAXLIGHTMAPS && surf->styles[nummaps] != 255;
+		 nummaps++)
+	{
+	}
+
+	lightmap = surf->samples;
+
+	/* Guard against truncated/mismatched light data (defensive: the
+	   container may be stale or corrupt): never read past the buffer. */
+	if (lightmap && r_worldmodel && r_worldmodel->lightdata &&
+		lightmap + (size_t)size * 3 * nummaps >
+			r_worldmodel->lightdata + r_worldmodel->lightdata_filelen)
+	{
+		for (i = 0; i < size * 3; i++)
+		{
+			s_blocklights[i] = 255;
+		}
+
+		goto store;
+	}
+
+	/* add all the lightmaps */
+	if (nummaps == 1)
+	{
+		int maps;
+
+		for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
+		{
+			bl = s_blocklights;
+
+			for (i = 0; i < 3; i++)
+			{
+				scale[i] = r_modulate->value *
+						   r_newrefdef.lightstyles[surf->styles[maps]].rgb[i];
+			}
+
+			if ((scale[0] == 1.0F) &&
+				(scale[1] == 1.0F) &&
+				(scale[2] == 1.0F))
+			{
+				for (i = 0; i < size; i++, bl += 3)
+				{
+					bl[0] = lightmap[i * 3 + 0];
+					bl[1] = lightmap[i * 3 + 1];
+					bl[2] = lightmap[i * 3 + 2];
+				}
+			}
+			else
+			{
+				for (i = 0; i < size; i++, bl += 3)
+				{
+					bl[0] = lightmap[i * 3 + 0] * scale[0];
+					bl[1] = lightmap[i * 3 + 1] * scale[1];
+					bl[2] = lightmap[i * 3 + 2] * scale[2];
+				}
+			}
+
+			lightmap += size * 3;
+		}
+	}
+	else
+	{
+		int maps;
+
+		Mem_Zero(s_blocklights, sizeof(s_blocklights[0]) * size * 3);
+
+		for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
+		{
+			bl = s_blocklights;
+
+			for (i = 0; i < 3; i++)
+			{
+				scale[i] = r_modulate->value *
+						   r_newrefdef.lightstyles[surf->styles[maps]].rgb[i];
+			}
+
+			if ((scale[0] == 1.0F) &&
+				(scale[1] == 1.0F) &&
+				(scale[2] == 1.0F))
+			{
+				for (i = 0; i < size; i++, bl += 3)
+				{
+					bl[0] += lightmap[i * 3 + 0];
+					bl[1] += lightmap[i * 3 + 1];
+					bl[2] += lightmap[i * 3 + 2];
+				}
+			}
+			else
+			{
+				for (i = 0; i < size; i++, bl += 3)
+				{
+					bl[0] += lightmap[i * 3 + 0] * scale[0];
+					bl[1] += lightmap[i * 3 + 1] * scale[1];
+					bl[2] += lightmap[i * 3 + 2] * scale[2];
+				}
+			}
+
+			lightmap += size * 3;
+		}
+	}
+
+	/* add all the dynamic lights */
+	if (surf->dlightframe == r_framecount)
+	{
+		R_AddDynamicLights(surf);
+	}
+
+store:
+
+	stride -= (smax << (bytes == 2 ? 1 : 2));
+	bl = s_blocklights;
+
+	for (i = 0; i < tmax; i++, dest += stride)
+	{
+		for (j = 0; j < smax; j++)
+		{
+			r = Q_ftol(bl[0]);
+			g = Q_ftol(bl[1]);
+			b = Q_ftol(bl[2]);
+
+			/* catch negative lights */
+			if (r < 0)
+			{
+				r = 0;
+			}
+
+			if (g < 0)
+			{
+				g = 0;
+			}
+
+			if (b < 0)
+			{
+				b = 0;
+			}
+
+			/* determine the brightest of the three color components */
+			if (r > g)
+			{
+				max = r;
+			}
+			else
+			{
+				max = g;
+			}
+
+			if (b > max)
+			{
+				max = b;
+			}
+
+			/* alpha is ONLY used for the mono lightmap case. For this
+			   reason we set it to the brightest of the color components
+			   so that things don't get too dim. */
+			a = max;
+
+			/* rescale all the color components if the
+			   intensity of the greatest channel exceeds
+			   1.0 */
+			if (max > 255)
+			{
+				float t = 255.0F / max;
+
+				r = (int)(r * t);
+				g = (int)(g * t);
+				b = (int)(b * t);
+				a = (int)(a * t);
+			}
+
+			/* Minlight floor via the shared table (identity when r_minlight
+			 * is 0, so the old minlight_set branch is folded in). Gamma
+			 * is applied per-branch below: the 4-byte path gamma-corrects
+			 * (GL parity), the 2-byte path packs raw (GL parity: it never
+			 * applied gamma). */
+			r = r_minlighttable[r];
+			g = r_minlighttable[g];
+			b = r_minlighttable[b];
+
+			if (bytes == 2)
+			{
+				/* 16-bit packed path (GL only: PVR always builds 4-byte
+				 * and packs to RGB565 at upload). Exact equivalent of
+				 * GL_LIGHTMAP_PACK_RGB1555 (gamma + 5-bit quant + a>0). */
+				int r5 = pal_quant5[pal_gammatable[r]];
+				int g5 = pal_quant5[pal_gammatable[g]];
+				int b5 = pal_quant5[pal_gammatable[b]];
+				int a1 = (a > 0) ? 1 : 0;
+				*(unsigned short *)dest = (unsigned short)
+					((a1 << 15) | (r5 << 10) | (g5 << 5) | b5);
+				dest += 2;
+			}
+			else
+			{
+				dest[0] = pal_gammatable[r];
+				dest[1] = pal_gammatable[g];
+				dest[2] = pal_gammatable[b];
+				dest[3] = (byte)a;
+				dest += 4;
+			}
+
+			bl += 3;
+		}
+	}
+}
+
 void
 R_BuildMinlightTable(void)
 {

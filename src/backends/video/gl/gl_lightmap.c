@@ -41,7 +41,7 @@ int gl_lightmap_bytes = 4;
 static mem_region_t lm_regions[MAX_LIGHTMAPS];
 
 void R_SetCacheState(msurface_t *surf);
-void R_BuildLightMap(msurface_t *surf, byte *dest, int stride);
+void R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes);
 
 void
 LM_FreeLightmapBuffers(void)
@@ -252,7 +252,8 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	base += (surf->light_t * BLOCK_WIDTH + surf->light_s) * gl_lightmap_bytes;
 
 	R_SetCacheState(surf);
-	R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes);
+	R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+			gl_lightmap_bytes);
 }
 
 void
