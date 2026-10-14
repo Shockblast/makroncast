@@ -29,6 +29,48 @@ def is_power_of_two(n: int) -> bool:
     return n > 0 and (n & (n - 1)) == 0
 
 
+def square_vq_side(w: int, h: int):
+    """Stretch-to-square VQ candidacy for a POT pair.
+
+    A 2:1 POT texture (256x128, 64x128, ...) stretched to the square and
+    VQ-compressed renders identically (world UVs bake against image dims,
+    MD2 glcmds are pre-normalized 0..1, content fills the tile so REPEAT
+    stays seamless) at ~30% of the raw-stride VRAM. Returns the square
+    side when the VQ blob (full 256-entry codebook, required by both DC
+    renderers, + (side/2)^2 indices) is smaller than raw stride (w*h*2);
+    otherwise None (extreme ratios and tiny textures stay raw).
+    """
+    if w <= 0 or h <= 0 or w == h:
+        return None
+    lo, hi = (w, h) if w < h else (h, w)
+    if hi != lo * 2:
+        return None
+    vq_bytes = 2048 + (hi // 2) * (hi // 2)
+    if vq_bytes < w * h * 2:
+        return hi
+    return None
+
+
+def path_in_prefix_list(rel: str, prefixes) -> bool:
+    """True when the posix-normalized relative path contains any prefix
+    (used for the TEX_VQ_SQUARE_EXCEPT keep-raw list). Substring match on
+    '/'-boundaries so entries like 'models/weapons/v_' hit regardless of
+    the staging-dir prefix baked into rel ('build/assets/...')."""
+    if not prefixes:
+        return False
+    rel_posix = rel.replace("\\", "/")
+    for p in prefixes:
+        p = p.replace("\\", "/")
+        if not p:
+            continue
+        idx = rel_posix.find(p)
+        while idx != -1:
+            if idx == 0 or rel_posix[idx - 1] == "/":
+                return True
+            idx = rel_posix.find(p, idx + 1)
+    return False
+
+
 # .pvr pixel-format byte (matches pvrtex -f output: rgb565->1, ...).
 _PVR_FMT_BYTE = {"rgb565": 1, "argb1555": 0, "argb4444": 2}
 
@@ -142,15 +184,31 @@ def convert_single(file_info):
                 if (w, h) != (w2, h2):
                     img = img.resize((w2, h2), Image.LANCZOS)
                     w, h = w2, h2
+            # 2:1 stretch-to-square VQ (opt-in via square_2to1 kw, default
+            # on): 256x128 -> 256x256 VQ (64KB -> 18KB VRAM, identical
+            # mapping). Gated on pvrtex availability -- without it we keep
+            # raw stride at POT-box dims instead of shipping an
+            # upscaled-stride hog. square_except keeps listed prefixes raw
+            # (e.g. viewmodel skins).
+            squared = False
+            if kw.get("square_2to1", True) and check_tool(pvr_tool):
+                side = square_vq_side(w, h)
+                if side and not path_in_prefix_list(rel, kw.get("square_except")):
+                    img = img.resize((side, side), Image.LANCZOS)
+                    w = h = side
+                    squared = True
             tmp_pad = os.path.join(root, base_name + ".sqpad.png")
             img.save(tmp_pad)
             dst_path = os.path.join(root, base_name + ext)
             dst_size = 0
             vq_done = False
-            # Square-POT skin box: VQ instead of RAW stride. Same dims
+            # Square-POT box: VQ instead of RAW stride. Same dims
             # and UVs (no new distortion), ~7x less VRAM (128KB -> 18KB
-            # at 256). Falls back to stride when pvrtex is unavailable.
-            if is_skin and w == h and check_tool(pvr_tool):
+            # at 256). Covers skins rescaled to a square box AND 2:1
+            # pairs stretched to square below (world included: content
+            # fills the tile, REPEAT stays seamless). Falls back to
+            # stride when pvrtex is unavailable.
+            if w == h and (is_skin or squared) and check_tool(pvr_tool):
                 vq_cmd = [pvr_tool, "-i", base_name + ".sqpad.png",
                           "-o", base_name + ext, "-f", tex_fmt]
                 if cb == "small":

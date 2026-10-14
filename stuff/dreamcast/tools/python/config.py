@@ -79,6 +79,8 @@ class Config:
     TEX_VQ_UI: bool
     TEX_VQ_MODELS: bool
     TEX_CB: str
+    TEX_VQ_SQUARE_2TO1: bool
+    TEX_VQ_SQUARE_EXCEPT: list
     TEX_MIP: bool
     TEX_DITHER: float
     TEX_PC_FMT: str

@@ -206,6 +206,7 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                          for p in subparts)
             file_vq = vq
             file_stride = False
+            squared = False
             if hybrid and vq and not (pot and w == h):
                 file_vq = False
                 file_stride = True
@@ -248,10 +249,25 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                             img = img.resize((w2, h2), Image.LANCZOS)
                             w, h = w2, h2
                     pot = is_power_of_two(w) and is_power_of_two(h)
-                    # Square-POT skin box: VQ (~18KB) instead of RAW stride
+                    # 2:1 stretch-to-square VQ (mirrors lib/pvrconv host
+                    # path): 256x128 -> 256x256 VQ (64KB -> 18KB VRAM,
+                    # identical mapping, content fills the tile so world
+                    # REPEAT stays seamless). square_except keeps listed
+                    # prefixes raw (e.g. viewmodel skins).
+                    from lib.pvrconv import square_vq_side, path_in_prefix_list
+                    squared = False
+                    if (kw.get("square_2to1", True) and file_stride and pot):
+                        side = square_vq_side(w, h)
+                        if side and not path_in_prefix_list(
+                                rel, kw.get("square_except")):
+                            img = img.resize((side, side), Image.LANCZOS)
+                            w = h = side
+                            pot = True
+                            squared = True
+                    # Square-POT box: VQ (~18KB) instead of RAW stride
                     # (~128KB). Same dims/UVs (no new distortion); pvrtex
                     # handles it (mirrors lib/pvrconv host path).
-                    if is_skin and w == h:
+                    if w == h and (is_skin or squared):
                         file_stride = False
                         file_vq = True
                         scaled_tmp = os.path.join(d, base + ".scaled.png")
@@ -336,6 +352,15 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
         if scaled_tmp:
             if os.path.exists(scaled_tmp):
                 os.remove(scaled_tmp)
+        if not success and squared and output_fmt == "pvr":
+            # pvrtex missing/broken in container: fall back to raw stride
+            # at ORIGINAL PNG dims (never ship an upscaled-stride hog).
+            from lib.pvrconv import write_stride_pvr
+            host_dst = os.path.join(d, base + "." + output_fmt)
+            _, _, dst_size = write_stride_pvr(fullpath, host_dst, tex_fmt)
+            return {"ok": True, "rel": rel, "src_size": src_size,
+                    "dst_size": dst_size, "src_ext": "PNG",
+                    "dst_ext": dst_ext}
         if success:
             host_dst = os.path.join(d, base + "." + output_fmt)
             dst_size = os.path.getsize(host_dst) if os.path.exists(host_dst) else 0
@@ -641,6 +666,9 @@ def cmd_cook_tex(flags: dict):
                           mip=False, dither=config.cfg.TEX_DITHER,
                           workers=jobs,
                           max_size=_max_size_for_dir(full),
+                          square_2to1=getattr(config.cfg, "TEX_VQ_SQUARE_2TO1", True),
+                          square_except=list(getattr(
+                              config.cfg, "TEX_VQ_SQUARE_EXCEPT", None) or []),
                           verbose=config.cfg.TEX_CB == "small")
                 if vq:
                     kw["cb"] = config.cfg.TEX_CB
