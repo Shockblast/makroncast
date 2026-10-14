@@ -249,14 +249,15 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                             img = img.resize((w2, h2), Image.LANCZOS)
                             w, h = w2, h2
                     pot = is_power_of_two(w) and is_power_of_two(h)
-                    # 2:1 stretch-to-square VQ (mirrors lib/pvrconv host
+                    # Stretch-to-square VQ (mirrors lib/pvrconv host
                     # path): 256x128 -> 256x256 VQ (64KB -> 18KB VRAM,
                     # identical mapping, content fills the tile so world
-                    # REPEAT stays seamless). square_except keeps listed
-                    # prefixes raw (e.g. viewmodel skins).
+                    # REPEAT stays seamless). 4:1 pairs convert too (44%
+                    # saved, stronger softening). square_except keeps
+                    # listed prefixes raw (e.g. viewmodel skins).
                     from lib.pvrconv import square_vq_side, path_in_prefix_list
                     squared = False
-                    if (kw.get("square_2to1", True) and file_stride and pot):
+                    if (kw.get("square", True) and file_stride and pot):
                         side = square_vq_side(w, h)
                         if side and not path_in_prefix_list(
                                 rel, kw.get("square_except")):
@@ -666,7 +667,7 @@ def cmd_cook_tex(flags: dict):
                           mip=False, dither=config.cfg.TEX_DITHER,
                           workers=jobs,
                           max_size=_max_size_for_dir(full),
-                          square_2to1=getattr(config.cfg, "TEX_VQ_SQUARE_2TO1", True),
+                          square=getattr(config.cfg, "TEX_VQ_SQUARE", True),
                           square_except=list(getattr(
                               config.cfg, "TEX_VQ_SQUARE_EXCEPT", None) or []),
                           verbose=config.cfg.TEX_CB == "small")

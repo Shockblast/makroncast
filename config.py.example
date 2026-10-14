@@ -74,12 +74,14 @@ TEX_CB       = "256"        # Codebook size: "256" (full, required).
                              # renderers (drivers assume the canonical
                              # 256-entry layout, as proven by UI textures).
                              # "small" kept as accepted value (legacy).
-TEX_VQ_SQUARE_2TO1 = True   # 2:1 POT textures (256x128, 64x128...) -> stretch
-                             # to square + VQ (~30% of raw-stride VRAM, ~2.6MB
-                             # saved on power2). Identical mapping (world UVs
-                             # bake against image dims, MD2 glcmds are 0..1,
+TEX_VQ_SQUARE = True        # Non-square POT textures (2:1 like 256x128, 4:1
+                             # like 256x64) -> stretch to square + VQ (~30% /
+                             # ~56% of raw-stride VRAM, ~2.7MB saved on
+                             # power2). Identical mapping (world UVs bake
+                             # against image dims, MD2 glcmds are 0..1,
                              # content fills the tile so REPEAT is seamless);
-                             # no engine change, no map rebake. Only converts
+                             # no engine change, no map rebake. 4:1 adds
+                             # stronger upscale softening. Only converts
                              # when the VQ blob is smaller than raw stride
                              # (extreme ratios / tiny textures stay raw).
 TEX_VQ_SQUARE_EXCEPT = []   # rel-path prefixes kept as RAW stride, e.g.
