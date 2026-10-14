@@ -188,13 +188,6 @@ void PVR_RenderFlares(void)
 	 * clipping). Both re-enabled after the loop: the state is a
 	 * global cache and must never leak into the next pass. */
 	PVR_SetDepthTest(0);
-	{
-		static qboolean reported = false;
-		if (!reported) {
-			reported = true;
-			Com_Printf("[FLARE] PVR glow pass: depth-test OFF (ALWAYS)\n");
-		}
-	}
 
 	for (i = 0; i < r_numflares; i++)
 	{

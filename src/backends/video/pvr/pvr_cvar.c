@@ -15,23 +15,10 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-/* Water/liquid diagnostic overrides (bisection without a keyboard):
- *  pvr_water_alpha: -1 = per-surface TRANS33/66 alpha (normal); >=0 forces
- *    that alpha on all warp water (1.0 = fully opaque).
- *  pvr_water_nowarp: 0 = animated turb sine (normal); 1 = static UVs.
- * If forcing alpha 1.0 fixes the pattern -> blend/alpha bug; if the pattern
- * stays broken -> UV/triangulation bug. If static UVs look right -> sine
- * indexing bug; otherwise -> triangulation/divisor bug. */
-cvar_t *pvr_water_alpha;
-cvar_t *pvr_water_nowarp;
-
 void R_RegisterPVR(void)
 {
 	/* Register shared cvars + commands first */
 	R_RegisterShared();
-
-	pvr_water_alpha = Cvar_Get("pvr_water_alpha", "-1", 0);
-	pvr_water_nowarp = Cvar_Get("pvr_water_nowarp", "0", 0);
 }
 
 #endif /* RENDERER_PVR */

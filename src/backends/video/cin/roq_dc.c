@@ -94,9 +94,6 @@ static int cl_roq_quit_cb() {
 		if (!roq_paused) {
 			roq_paused = 1;
 			KOS_Stream_Pause(true);
-#ifdef DEBUG_BUILD
-			Com_Printf("ROQ PVR2: paused (menu open)\n");
-#endif
 		}
 		extern void SCR_UpdateScreen(void);
 		roq_unwound = 0;
@@ -118,9 +115,6 @@ static int cl_roq_quit_cb() {
 			 * loop with frames pumping (otherwise e.g. a cinematic server
 			 * is born and killed without the client ever seeing it). */
 			if (Cbuf_ConsumeRoqDeferred()) {
-#ifdef DEBUG_BUILD
-				Com_Printf("ROQ PVR2: game-flow command deferred, unwinding movie\n");
-#endif
 				roq_unwound = 1;
 				break;
 			}
@@ -131,9 +125,6 @@ static int cl_roq_quit_cb() {
 			 * must start fresh (roq_busy back to 0, resources freed). */
 			if (cls.state != roq_entry_state ||
 			    cl.servercount != roq_entry_servercount) {
-#ifdef DEBUG_BUILD
-				Com_Printf("ROQ PVR2: client state changed, unwinding movie\n");
-#endif
 				roq_unwound = 1;
 				break;
 			}
@@ -158,9 +149,6 @@ static int cl_roq_quit_cb() {
 		KOS_Stream_Pause(false);
 		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 		roq_frame_count = 0;
-#ifdef DEBUG_BUILD
-		Com_Printf("ROQ PVR2: resume\n");
-#endif
 		return 0;
 	}
 
@@ -230,13 +218,6 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		thd_pass();
 		current_time = (float)Sys_Milliseconds() / 1000.0f;
 	}
-
-#ifdef DEBUG_BUILD
-	/* Serial telemetry (~every 10s): frame count + ring equilibrium shows
-	 * whether A/V stays aligned or the stream over/under-buffers. */
-	if ((roq_frame_count % 140) == 0)
-		Com_Printf("ROQ PVR2: frame %d ring %d\n", roq_frame_count, KOS_Stream_RawLevel());
-#endif
 
 	/* The direct-PVR path is the ONLY correct one on the native PVR renderer:
 	 * it owns a self-contained scene per frame (scene_begin -> quad ->
@@ -378,7 +359,6 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		/* Nested request (e.g. a loop-alias firing from the Cbuf pump in
 		 * the menu loop): refuse instead of recursing roq_play. Returning
 		 * true keeps the caller off the CIN fallback path. */
-		Com_Printf("ROQ PVR2: already playing, nested request ignored\n");
 		return true;
 	}
 	char roq_name[MAX_OSPATH];
@@ -408,10 +388,6 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_audio_started = 0;
 		roq_paused = 0;
 		roq_first_frame_t = (float)Sys_Milliseconds() / 1000.0f;
-		/* Build marker: proves this binary has the PVR2 roq fixes (serial). */
-		#ifdef DEBUG_BUILD
-		Com_Printf("ROQ PVR2: play %s\n", roq_name);
-		#endif
 		KOS_Stream_BeginCinema();
 		Cbuf_SetRoqGuard(SCR_RoqBusy);
 		roq_entry_state = cls.state;
@@ -449,11 +425,8 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		return true;
 	}
 
-	/* Loud missing-file diagnostic: without this a requested movie that is
-	 * not on the disc (e.g. minimal CDI without the file synced) skips
-	 * silently into SCR_FinishCinematic/nextserver and looks like the
-	 * player "won't play" it. */
-	Com_Printf("ROQ PVR2: %s not found on disc, skipping\n", roq_name);
+	/* Missing file: skip silently into SCR_FinishCinematic/nextserver
+	 * (e.g. minimal CDI without the file synced). */
 #endif
 	return false;
 }

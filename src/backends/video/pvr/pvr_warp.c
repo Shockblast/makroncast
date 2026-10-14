@@ -79,16 +79,6 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 
 	argb = (a8 << 24) | 0x00ffffffu;
 
-	/* Diagnostic override: force one alpha on all water (see pvr_cvar.c).
-	 * Isolates blend/alpha faults from UV faults. */
-	if (pvr_water_alpha && pvr_water_alpha->value >= 0.0f)
-	{
-		float a = pvr_water_alpha->value;
-		if (a < 0.0f) a = 0.0f;
-		if (a > 1.0f) a = 1.0f;
-		argb = (((uint32_t)(a * 255.0f)) << 24) | 0x00ffffffu;
-	}
-
 	for (p = s->polys; p; p = p->next)
 	{
 		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
@@ -97,7 +87,6 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 		float scroll = 0.0f;
 		float *base = p->verts[0];
 		int n = p->numverts, i;
-		int nowarp = (pvr_water_nowarp && pvr_water_nowarp->value);
 
 		if (s->texinfo->flags & SURF_FLOWING)
 		{
@@ -112,19 +101,9 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			float *v = base + i * VERTEXSIZE;
 			float os = v[3];
 			float ot = v[4];
-			float s2, t2;
-			if (nowarp)
-			{
-				/* Diagnostic: static UVs, no turb sine. */
-				s2 = os + scroll;
-				t2 = ot;
-			}
-			else
-			{
-				s2 = os + r_turbsin[(int)((ot * 0.125f + rdt) * PVR_TURBSCALE) & 255]
-					  + scroll;
-				t2 = ot + r_turbsin[(int)((os * 0.125f + rdt) * PVR_TURBSCALE) & 255];
-			}
+			float s2 = os + r_turbsin[(int)((ot * 0.125f + rdt) * PVR_TURBSCALE) & 255]
+				  + scroll;
+			float t2 = ot + r_turbsin[(int)((os * 0.125f + rdt) * PVR_TURBSCALE) & 255];
 			/* Divide by the texture's real dimension, not a hardcoded 64:
 			 * the subdivider stores raw texels, so the UV must span the
 			 * texture once per `width`/`height` world units. A hardcoded 64
