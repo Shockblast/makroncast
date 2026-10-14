@@ -191,10 +191,15 @@ def convert_single(file_info):
         # Per-file flare override: sprites/f_* always cook to the flare
         # format (argb4444), even if the group was launched with the
         # directory default.
-        from model.formats import is_flare_sprite
+        from model.formats import is_flare_sprite, is_blob_shadow
         flare_fmt = kw.get("flare_fmt")
         if flare_fmt and is_flare_sprite(full_path):
             tex_fmt = flare_fmt
+        # Blob shadow skin: smooth radial alpha needs 4444 even though it
+        # lives under models/ (opaque default). Same per-file pattern as flares.
+        blob_fmt = kw.get("blob_fmt")
+        if blob_fmt and is_blob_shadow(full_path):
+            tex_fmt = blob_fmt
         vq = kw.get("vq", True)
         cb = kw.get("cb", "256")
 

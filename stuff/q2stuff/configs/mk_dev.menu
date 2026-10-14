@@ -79,6 +79,7 @@ begin diagnostics
     action "recompute vram"      "vram_recompute"
     action "soundlist"           "soundlist"
     action "texture list"        "imagelist"
+    action "cvarlist"            "cvarlist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"
 end

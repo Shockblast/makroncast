@@ -39,6 +39,13 @@ extern int precache_model_skin;
 
 extern byte *precache_model;
 
+/* UI atlas lookup (refresh/r_image.c): pure query, NULL when the atlas
+   is disabled or not initialized. Lets the precache downloader skip
+   loose pics/ that the atlas already covers (cooked discs ship only
+   the atlas, so without this every HUD icon ends in a failed download). */
+struct image_s;
+extern struct image_s *R_FindImageAtlas(const char *name);
+
 // Forces all downloads to UDP.
 static qboolean forceudp;
 
@@ -280,6 +287,16 @@ CL_RequestNextDownload(void)
 		while (precache_check < CS_IMAGES + MAX_IMAGES &&
 			   cl.configstrings[precache_check][0])
 		{
+			/* Cooked UI lives in ui_atlas, not as loose pics/ files:
+			   skip anything the atlas already resolves (bare
+			   configstring name, no extension). Falls through to
+			   the download when the atlas is off or missing it. */
+			if (R_FindImageAtlas(cl.configstrings[precache_check]) != NULL)
+			{
+				precache_check++;
+				continue;
+			}
+
 			Com_sprintf(fn, sizeof(fn), "pics/%s.pcx",
 					cl.configstrings[precache_check++]);
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import config
 from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
-from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite
+from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite, is_blob_shadow
 
 
 def _to_container_path(host_path: str) -> str:
@@ -68,7 +68,12 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
         rel = os.path.relpath(fullpath)
         try:
             src_size = os.path.getsize(fullpath)
-            if pc_fmt in ("dxt1", "dxt5"):
+            # Blob shadow skin: smooth radial alpha needs DXT5, no mips
+            # (it lives under models/, whose default is DXT1 + mips).
+            is_blob = is_blob_shadow(fullpath)
+            fmt_one = "dxt5" if is_blob else pc_fmt
+            mip_one = False if is_blob else kw.get("mip", True)
+            if fmt_one in ("dxt1", "dxt5"):
                 from PIL import Image
                 _img = Image.open(fullpath).convert("RGBA")
                 _px = _img.load()
@@ -83,10 +88,10 @@ def _dds_convert(start_dir: str, kw: dict, force: bool = False):
                 if _needs_fix:
                     _img.save(fullpath, compress_level=0)
 
-            cmd = [str(cmpcli_path), "-fd", pc_fmt.upper(), "-noprogress", "-silent"]
-            if pc_fmt == "dxt1":
+            cmd = [str(cmpcli_path), "-fd", fmt_one.upper(), "-noprogress", "-silent"]
+            if fmt_one == "dxt1":
                 cmd += ["-AlphaThreshold", "1"]
-            if kw.get("mip", True):
+            if mip_one:
                 cmd += ["-miplevels", "20"]
             cmd += [fullpath, dst]
             subprocess.run(cmd, check=True, capture_output=True, text=True, env=_env)
@@ -671,6 +676,7 @@ def cmd_cook_tex(flags: dict):
                     continue
                 kw = dict(tool=config.cfg.PVRTEX_PATH,
                           fmt=fmt, flare_fmt=flare_fmt, vq=vq,
+                          blob_fmt=getattr(config.cfg, "TEX_FMT_BLOB", "argb4444"),
                           mip=False, dither=config.cfg.TEX_DITHER,
                           workers=jobs,
                           max_size=_max_size_for_dir(full),

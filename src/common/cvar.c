@@ -676,12 +676,28 @@ static void
 Cvar_List_f(void)
 {
 	cvar_t *var;
-	int i;
+	int i, total;
+	const char *filter = "";
+
+	/* Optional substring filter (e.g. "cvarlist r_draw" or "cvarlist light"):
+	 * serial-friendly lookup of a few cvars without the full 300-line dump. */
+	if (Cmd_Argc() > 1)
+	{
+		filter = Cmd_Argv(1);
+	}
 
 	i = 0;
+	total = 0;
 
-	for (var = cvar_vars; var; var = var->next, i++)
+	for (var = cvar_vars; var; var = var->next, total++)
 	{
+		if (filter[0] && !strstr(var->name, filter))
+		{
+			continue;
+		}
+
+		i++;
+
 		if (var->flags & CVAR_ARCHIVE)
 		{
 			Com_Printf("*");
@@ -725,7 +741,14 @@ Cvar_List_f(void)
 		Com_Printf(" %s \"%s\"\n", var->name, var->string);
 	}
 
-	Com_Printf("%i cvars\n", i);
+	if (filter[0])
+	{
+		Com_Printf("%i cvars matching \"%s\" (%i total)\n", i, filter, total);
+	}
+	else
+	{
+		Com_Printf("%i cvars\n", i);
+	}
 }
 
 qboolean userinfo_modified;

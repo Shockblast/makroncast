@@ -74,6 +74,7 @@ class Config:
     TEX_FMT_UI: str
     TEX_FMT_MODELS: str
     TEX_FMT_FLARE: str
+    TEX_FMT_BLOB: str
     TEX_VQ: bool
     TEX_VQ_TEXTURES: bool
     TEX_VQ_UI: bool
@@ -102,6 +103,15 @@ class Config:
     VID_CONTRAST: float
     VID_GAMMA: float
     VID_GPU: str
+
+    # ── Dreamcast CDI metadata (IP.BIN) & layout (defaults al final:
+    # dataclass no permite non-default después de default) ──
+    CDI_TITLE: str = "MAKRONCAST"
+    CDI_AUTHOR: str = "Makroncast"
+    CDI_SERIAL: str = "T-00001"
+    CDI_VERSION: str = "V1.000"
+    CDI_VOLUME_LABEL: str = "MAKRONCAST"
+    CDI_LAYOUT: str = "audio-data"
 
     # ── Methods ──
     def mirror_for(self, type_: str | None = None) -> Path:

@@ -144,6 +144,84 @@ def min_cdi_path() -> Path:
     return config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
 
 
+# Files/dirs that must never go on the DC disc. The full mirror
+# (gamedata/quake2) holds PC + DC artifacts together; the CDI stage
+# filters them out without touching the mirror or the baseq2 backup.
+_DC_EXCLUDE_DIRNAMES = {"save", "scrnshot"}
+_DC_EXCLUDE_SUFFIXES = (".dds", ".log", ".elf")
+_DC_EXCLUDE_PREFIXES = ("makroncast_pc",)
+
+
+def _is_dc_excluded(rel: str) -> bool:
+    """True when a mirror-relative path must be skipped for the DC stage."""
+    parts = Path(rel).parts
+    if any(p in _DC_EXCLUDE_DIRNAMES for p in parts):
+        return True
+    name = Path(rel).name
+    if name.startswith(_DC_EXCLUDE_PREFIXES):
+        return True
+    if name.lower().endswith(_DC_EXCLUDE_SUFFIXES):
+        return True
+    return False
+
+
+def _build_dc_stage() -> Path:
+    """Copy the full mirror into a temp DC-only staging tree.
+
+    mkdcdisc cannot exclude files from a directory, so the full CDI is
+    packaged from a filtered copy. PC binaries (*makroncast_pc**),
+    PC textures (*.dds, duplicadas de *.pvr), logs and save/scrnshot
+    dirs stay out of the disc. The source mirror is never modified.
+    Caller must rmtree the returned dir after packaging.
+    """
+    import tempfile
+
+    src_dir = config.cfg.QUAKE2_DIR
+    stage = Path(tempfile.mkdtemp(prefix="mkdc_dc_stage_"))
+    copied = 0
+    skipped = 0
+    for root, dirs, files in os.walk(str(src_dir)):
+        # Prune excluded dirs in-place so os.walk does not descend.
+        dirs[:] = [d for d in dirs if d not in _DC_EXCLUDE_DIRNAMES]
+        for f in files:
+            src = os.path.join(root, f)
+            rel = os.path.relpath(src, str(src_dir))
+            if _is_dc_excluded(rel):
+                skipped += 1
+                continue
+            dst = os.path.join(str(stage), rel)
+            parent = os.path.dirname(dst)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            shutil.copy2(src, dst)
+            copied += 1
+    print(f"[CDI] DC stage: {copied} files copied, {skipped} PC/debug files excluded -> {stage}")
+    return stage
+
+
+def _cdi_metadata_args() -> list:
+    """IP.BIN metadata + layout flags from config (Standard Mode only)."""
+    cfg = config.cfg
+    title = getattr(cfg, "CDI_TITLE", "MAKRONCAST")
+    author = getattr(cfg, "CDI_AUTHOR", "Makroncast")
+    serial = getattr(cfg, "CDI_SERIAL", "T-00001")
+    version = getattr(cfg, "CDI_VERSION", "V1.000")
+    volume = getattr(cfg, "CDI_VOLUME_LABEL", "MAKRONCAST")
+    layout = getattr(cfg, "CDI_LAYOUT", "audio-data")
+    if layout not in ("audio-data", "data-data"):
+        print(f"Error: CDI_LAYOUT={layout!r} no soportado. Usa 'audio-data' (VA1, default) o 'data-data' (consolas tardías).")
+        print("  'merged-data' requiere 2x -t External ISO + mkisofs -M, incompatible con Standard Mode (-e + -d).")
+        sys.exit(2)
+    return [
+        "--title", title,
+        "--author", author,
+        "--serial", serial,
+        "--product-version", version,
+        "--volume-label", volume,
+        "--disc-layout", layout,
+    ], layout
+
+
 def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     cdi_path = config.cfg.CDI_DC
@@ -156,16 +234,24 @@ def cmd_cdi(flags: dict = {}):
     os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
 
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
+    dc_stage = None
     if minimal:
         if flags.get("update_bin", False):
             out_dir = _update_minimal_tree(flags.get("force", False))
         else:
             out_dir = _build_minimal_tree(flags.get("force", False))
         cdi_path = min_cdi_path()
+    else:
+        # Full disc: package from a filtered DC-only copy so PC
+        # artifacts never reach the ISO. baseq2 backup untouched.
+        dc_stage = _build_dc_stage()
+        out_dir = dc_stage
 
     cdi_name = str(cdi_path)
 
-    print(f"[CDI] Packaging {cdi_name}...")
+    meta_args, layout = _cdi_metadata_args()
+    padding = "disabled (quick-test)" if minimal else "enabled (HW real, borde exterior)"
+    print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding})")
 
     mkdcdisc = _find_mkdcdisc()
 
@@ -173,19 +259,26 @@ def cmd_cdi(flags: dict = {}):
     rel_out_dir = os.path.relpath(str(out_dir), os.getcwd())
     rel_cdi = os.path.relpath(cdi_name, os.getcwd())
 
+    args = [
+        mkdcdisc,
+        "--main-elf", rel_launcher,
+        "--directory-contents", rel_out_dir,
+        "--output", rel_cdi,
+        "--allow-overwrite",
+    ] + meta_args
+    if minimal:
+        # Imagen chica para iterar rápido; el full deja padding ON.
+        args.append("--disable-data-track-padding")
+
     try:
-        subprocess.run([
-            mkdcdisc,
-            "--main-elf", rel_launcher,
-            "--directory-contents", rel_out_dir,
-            "--output", rel_cdi,
-            "--disable-data-track-padding",
-            "--allow-overwrite"
-        ], check=True)
+        subprocess.run(args, check=True)
         print(f"Done: {cdi_name}")
     except subprocess.CalledProcessError as e:
         print(f"Error packaging CDI: {e}")
         sys.exit(1)
+    finally:
+        if dc_stage is not None:
+            shutil.rmtree(str(dc_stage), ignore_errors=True)
 
 
 def main():

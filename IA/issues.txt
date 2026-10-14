@@ -10,7 +10,7 @@ SISTEMA:
 AUDIO:
 [OK] -problema con audio en dreamcast (memoria llena?). NOTA: kazade menciono que va a implementar en ALDC la carga de sonido para adpcm de 4 bits, eso deberia solucionar el problema, por ahora esta en pendiente.
 [OK] -aun hay stutter o distorsion leve en el audio, pero queda en pendiente esperandio la solucion de kazade
--problema en sonidos repetitivos como la machinegun, queda pendiente la solucion de kazade
+[OK Local]-problema en sonidos repetitivos como la machinegun, queda pendiente la solucion de kazade
 
 RENDER:
 [OK] -rediseñar el aspectos de los lens, son 6 destellos por flare, se debe reducir a 4 como en ps1, 
@@ -19,16 +19,18 @@ GLDC:
 -en dreamcast, las luces dinamicas estan rotas en GLDC como el disparo de armas de la blaster o rocket iluminan toda la superficie afectada
 
 PVR:
--ver como implementar luces dinamicas de quake 2 opengl a pvr, por ahora funcionan con vertex light
+[OK] -ver como implementar luces dinamicas de quake 2 opengl a pvr, por ahora funcionan con vertex light
 -agregar cvars pvr_* configurables, equivalente a los existentes de opengl como el brillo, intensidad, particulas, etc.
   -[OK] particulas
--hacer que blobshadow use la textura como en opengl y no un circulo negro geometrico
--reparar las particulas u adaptarlas para que se vean como en opengl, eso incluye crear cvars especificos
+  -[OK] Brillo
+  -[OK] Intensidad
+[OK] -hacer que blobshadow use la textura como en opengl y no un circulo negro geometrico
+[OK] -reparar las particulas u adaptarlas para que se vean como en opengl, eso incluye crear cvars especificos
 [OK] -terminar de implementar texturas GLOW
 [OK] -problema con skybox, las texturas no estan ordenadas y en algunos casos invertidas
 [OK] -problema con flares, se ve un punto blanco y los lens no se visualizan (estan pero por problemas de textura no se logran ver), posible problema al convertir png semitransparente a pvr o tambien problemas en la paleta de colores en dreamcast (rgba1555 a rgba con mejor galidad?)
--problema UV en textura en el agua (relacionado con problema de abajo)
--problema con la textura UV en superficies semitransparente (vidrio base1) (relacionado con problema de abajo)
+[OK] -problema UV en textura en el agua (relacionado con problema de abajo)
+[OK] -problema con la textura UV en superficies semitransparente (vidrio base1) (relacionado con problema de abajo)
 [OK] -agua en PVR (transparencia): se arregló colateralmente con el fix de audio
   (AL_DeleteSfx en S_EndRegistration + no leak de buffers OpenAL en el path de
   error de AL_UploadSfx; la presión en SPU/memoria corrompía el render).

@@ -5,9 +5,11 @@
 
 #include <kos.h>
 #include <kos/irq.h>
+#include <dc/biosfont.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <dirent.h>
 #include <fcntl.h>
 
@@ -26,13 +28,38 @@ KOS_INIT_FLAGS(INIT_DEFAULT | INIT_MALLOCSTATS);
  * clears the whole screen on selection changes. */
 static char last_stage[32] = "S0 entry";
 
+/* Layout: bfont glyphs are fixed 12x24, so rows need >=28px steps
+ * (the old 20px steps overlapped). X=40 keeps text inside the CRT
+ * overscan safe area. */
+#define MENU_X    40
+#define SURVEY_Y  200
+#define STAGE_Y   356
+#define TICK_Y    384
+#define HELP_Y    412
+
+/* bfont has no bold variant and no size param (the 3rd arg of
+ * bfont_draw_str_vram_fmt is `opaque`, not size). Faux-bold by drawing
+ * twice, 1px apart. Format once, draw twice. */
+static void draw_bold_fmt(uint32_t x, uint32_t y, const char *fmt, ...)
+{
+	char buf[128];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+
+	bfont_draw_str_vram_fmt(x, y, 1, "%s", buf);
+	bfont_draw_str_vram_fmt(x + 1, y, 1, "%s", buf);
+}
+
 static void draw_stage(const char *msg)
 {
 	int i;
 	for (i = 0; i < 31 && msg[i]; i++)
 		last_stage[i] = msg[i];
 	last_stage[i] = '\0';
-	bfont_draw_str_vram_fmt(20, 360, 1, "stage: %-28s", last_stage);
+	bfont_draw_str_vram_fmt(MENU_X, STAGE_Y, 1, "stage: %-28s", last_stage);
 }
 
 /* Unhandled-exception trap: draw PC/event/regs on screen and halt, so a
@@ -45,16 +72,16 @@ static void boot_exception_trap(irq_t code, irq_context_t *ctx, void *data)
 	(void)data;
 
 	vid_clear(60, 0, 0);
-	bfont_draw_str_vram_fmt(20, 50, 1, "EXCEPTION TRAP - photo this screen");
-	bfont_draw_str_vram_fmt(20, 80, 1, "EVT %04x PC %08lx",
+	draw_bold_fmt(40, 50, "EXCEPTION TRAP - photo this screen");
+	bfont_draw_str_vram_fmt(40, 84, 1, "EVT %04x PC %08lx",
 		(unsigned)code, (unsigned long)ctx->pc);
-	bfont_draw_str_vram_fmt(20, 100, 1, "PR %08lx SR %08lx",
+	bfont_draw_str_vram_fmt(40, 112, 1, "PR %08lx SR %08lx",
 		(unsigned long)ctx->pr, (unsigned long)ctx->sr);
-	bfont_draw_str_vram_fmt(20, 120, 1, "R0 %08lx R1 %08lx",
+	bfont_draw_str_vram_fmt(40, 140, 1, "R0 %08lx R1 %08lx",
 		(unsigned long)ctx->r[0], (unsigned long)ctx->r[1]);
-	bfont_draw_str_vram_fmt(20, 140, 1, "R4 %08lx SP %08lx",
+	bfont_draw_str_vram_fmt(40, 168, 1, "R4 %08lx SP %08lx",
 		(unsigned long)ctx->r[4], (unsigned long)ctx->r[15]);
-	bfont_draw_str_vram_fmt(20, 180, 1, "Halted. Reset console to retry.");
+	draw_bold_fmt(40, 208, "Halted. Reset console to retry.");
 
 	for (;;) {
 		/* spin: keep VRAM intact for inspection */
@@ -116,11 +143,11 @@ static void draw_survey(void)
 		"makroncast_dc_gldc_debug.bin",
 		"makroncast_dc_pvr_debug.bin"
 	};
-	int y = 200, ri;
+	int y = SURVEY_Y, ri;
 	char line[64];
 
-	bfont_draw_str_vram_fmt(20, y, 1, "-- fs survey --");
-	y += 20;
+	bfont_draw_str_vram_fmt(MENU_X, y, 1, "-- fs survey --");
+	y += 28;
 
 	for (ri = 0; ri < 4; ri++) {
 		DIR *d = opendir(roots[ri]);
@@ -130,8 +157,8 @@ static void draw_survey(void)
 		char p[80], q[80];
 
 		if (!d) {
-			bfont_draw_str_vram_fmt(20, y, 1, "%-4s: none", roots[ri]);
-			y += 20;
+			bfont_draw_str_vram_fmt(MENU_X, y, 1, "%-4s: none", roots[ri]);
+			y += 28;
 			continue;
 		}
 		while (readdir(d) && n < 200)
@@ -166,40 +193,33 @@ static void draw_survey(void)
 			}
 		}
 		snprintf(line, sizeof(line), " g:%c p:%c", tag_g, tag_p);
-		bfont_draw_str_vram_fmt(20, y, 1, "%-4s: %d files%s",
+		bfont_draw_str_vram_fmt(MENU_X, y, 1, "%-4s: %d files%s",
 			roots[ri], n, line);
-		y += 20;
+		y += 28;
 	}
 }
 
 void draw_menu(int selected) {
-	// Clear background (Dark Blue) to erase old cursor
-	vid_clear(30, 30, 60);
+	// Clear background (black: max contrast for white bfont on TV)
+	vid_clear(0, 0, 0);
 
 	int y = 50;
-	bfont_draw_str_vram_fmt(20, y, 1, "Makroncast Quake II Loader");
-	bfont_draw_str_vram_fmt(20, y+=20, 1, "==========================");
-	
+	draw_bold_fmt(MENU_X, y, "Makroncast Quake II Loader");
+	bfont_draw_str_vram_fmt(MENU_X, y += 28, 1, "==========================");
+
 	y += 40;
 
 	// Option 0: Native PVR
-	if(selected == 0)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> PVR Renderer     (Native)      ");
-	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   PVR Renderer     (Native)      ");
+	draw_bold_fmt(MENU_X, y, "%s PVR Renderer     (Native)",
+		selected == 0 ? "->" : "  ");
 
 	y += 30;
 
 	// Option 1: GLdc (Fallback)
-	if(selected == 1)
-		bfont_draw_str_vram_fmt(20, y, 1, "-> GLdc Renderer    (Fallback)    ");
-	else
-		bfont_draw_str_vram_fmt(20, y, 1, "   GLdc Renderer    (Fallback)    ");
+	draw_bold_fmt(MENU_X, y, "%s GLdc Renderer    (Fallback)",
+		selected == 1 ? "->" : "  ");
 
-	y += 20;
-
-
-	bfont_draw_str_vram_fmt(20, 400, 1, "D-Pad: Select | A/Start: Launch");
+	draw_bold_fmt(MENU_X, HELP_Y, "D-Pad: Select | A/Start: Launch");
 }
 
 int main(int argc, char **argv) {
@@ -208,9 +228,11 @@ int main(int argc, char **argv) {
 	 * instead of a black screen. No-ops until video is up. */
 	irq_set_handler(EXC_UNHANDLED_EXC, boot_exception_trap, NULL);
 
-	// Initialize Video
+	// Initialize Video (black background, white text: max TV contrast)
 	vid_set_mode(DM_640x480, PM_RGB565);
 	bfont_set_encoding(BFONT_CODE_ISO8859_1);
+	bfont_set_foreground_color(0xFFFFFFFF);
+	bfont_set_background_color(0x00000000);
 	draw_stage("S1 video ok");
 
 	int selected = 0;
@@ -227,8 +249,8 @@ int main(int argc, char **argv) {
 		 * hung (not just input-dead). If it runs but input never
 		 * responds, maple polling is the suspect. The stage line is
 		 * redrawn too because draw_menu() clears the screen. */
-		bfont_draw_str_vram_fmt(20, 360, 1, "stage: %-28s", last_stage);
-		bfont_draw_str_vram_fmt(20, 380, 1, "tick %lu", tick++);
+		bfont_draw_str_vram_fmt(MENU_X, STAGE_Y, 1, "stage: %-28s", last_stage);
+		bfont_draw_str_vram_fmt(MENU_X, TICK_Y, 1, "tick %lu", tick++);
 
 		maple_device_t *cont = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
 

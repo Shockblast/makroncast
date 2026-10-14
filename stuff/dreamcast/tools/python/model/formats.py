@@ -64,6 +64,11 @@ def is_flare_sprite(path: str) -> bool:
     parts = PurePosixPath(path.replace("\\", "/")).parts
     return "sprites" in parts and PurePosixPath(path).name.startswith(FLARE_TEX_PREFIX)
 
+
+def is_blob_shadow(path: str) -> bool:
+    parts = PurePosixPath(path.replace("\\", "/")).parts
+    return any(sd in parts for sd in BLOB_SHADOW_SUBDIRS)
+
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 
 PROTECTED_PATTERNS = [
