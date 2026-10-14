@@ -52,6 +52,12 @@ typedef struct {
 	uint32_t pad;
 } __attribute__((packed)) pvr_gbix_t;
 
+/* Trailing orig-dims chunk (cook-written when file dims != original dims):
+ * magic + len + orig_w + orig_h (u16 LE each). Lets the engine bake UVs
+ * against original dims while uploading the square/POT blob. */
+#define MKOO_MAGIC "MKOO"
+#define MKOO_LEN 12
+
 /* Type codes from pvrtex (upper byte of type field) */
 enum {
 	TEXPVR_VQ_TWID	   = 3,
@@ -246,6 +252,29 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int w = hdr->w;
 	int h = hdr->h;
 
+	/* Trailing MKOO chunk (cook-written when file dims != original dims):
+	 * original pre-cook dims for UV math. World UVs bake against
+	 * image->width/height while VRAM upload uses the (square, POT)
+	 * header dims, so a stretched 64x128-in-128 maps exactly like the
+	 * original. Absent in older files -> header dims (old behavior). */
+	int orig_w = 0, orig_h = 0;
+	if (remaining >= (int)sizeof(pvr_header_t) + MKOO_LEN) {
+		byte *tail = ptr + remaining - MKOO_LEN;
+		if (!memcmp(tail, MKOO_MAGIC, 4)) {
+			uint32_t mklen;
+			uint16_t ow, oh;
+			memcpy(&mklen, tail + 4, sizeof(mklen));
+			memcpy(&ow, tail + 8, sizeof(ow));
+			memcpy(&oh, tail + 10, sizeof(oh));
+			if (mklen == MKOO_LEN && ow > 0 && oh > 0 &&
+			    ow <= 2048 && oh <= 2048) {
+				orig_w = ow;
+				orig_h = oh;
+				remaining -= MKOO_LEN;
+			}
+		}
+	}
+
 	/* VQ data starts after PVRT header (12 bytes) */
 	byte *vq_data = (byte*)(hdr + 1);
 	int vq_size = remaining - (int)sizeof(pvr_header_t);
@@ -318,10 +347,13 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->type = type;
-	image->width = w;
-	image->height = h;
-	image->asset_width = w;
-	image->asset_height = h;
+	/* Logical dims for UV math: original pre-cook dims when the MKOO
+	 * chunk is present (world UVs bake against these); upload dims stay
+	 * header (square/POT VRAM layout). */
+	image->width = orig_w ? orig_w : w;
+	image->height = orig_h ? orig_h : h;
+	image->asset_width = image->width;
+	image->asset_height = image->height;
 	image->upload_width = w;
 	image->upload_height = h;
 	image->scale_u = 1.0f;
@@ -432,10 +464,12 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	Q_strlcpy(image->name, name, sizeof(image->name));
 	image->type = type;
-	image->width = w;
-	image->height = h;
-	image->asset_width = w;
-	image->asset_height = h;
+	/* Same MKOO rule as the PVR branch above: logical dims orig-or-header,
+	 * upload dims header. */
+	image->width = orig_w ? orig_w : w;
+	image->height = orig_h ? orig_h : h;
+	image->asset_width = image->width;
+	image->asset_height = image->height;
 	image->upload_width = w;
 	image->upload_height = h;
 	image->scale_u = 1.0f;

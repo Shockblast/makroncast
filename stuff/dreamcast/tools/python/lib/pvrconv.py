@@ -72,11 +72,55 @@ def path_in_prefix_list(rel: str, prefixes) -> bool:
     return False
 
 
+# Trailing orig-dims chunk (cook-written when file dims != original dims):
+# lets the engine bake world UVs against original dims while uploading the
+# square/POT blob (see LoadPVR). 12 bytes/file, 0 VRAM (subtracted before
+# upload). Absent in older files -> header dims (previous behavior).
+MKOO_MAGIC = b"MKOO"
+MKOO_LEN = 12
+
+
+def append_orig_chunk(pvr_path: str, orig_w: int, orig_h: int) -> bool:
+    """Append (or refresh) the trailing MKOO orig-dims chunk on a .pvr file.
+
+    Idempotent: no-op when the same chunk is already present. Also refreshes
+    the PVRT len field so it stays truthful. Returns True if bytes changed.
+    """
+    import struct
+
+    chunk = MKOO_MAGIC + struct.pack("<IHH", MKOO_LEN, orig_w, orig_h)
+    with open(pvr_path, "r+b") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        if size >= MKOO_LEN + 16:
+            # Refresh in place when a (different) chunk is already present;
+            # the PVRT len already accounts for it.
+            f.seek(size - MKOO_LEN)
+            tail = f.read(MKOO_LEN)
+            if tail[0:4] == MKOO_MAGIC:
+                if tail == chunk:
+                    return False
+                f.seek(size - MKOO_LEN)
+                f.write(chunk)
+                return True
+        # Append path: refresh the PVRT len so it stays truthful.
+        f.seek(0)
+        hdr = f.read(16)
+        if len(hdr) == 16 and hdr[0:4] == b"PVRT":
+            (flen,) = struct.unpack("<I", hdr[4:8])
+            f.seek(4)
+            f.write(struct.pack("<I", flen + MKOO_LEN))
+        f.seek(0, 2)
+        f.write(chunk)
+        return True
+
+
 # .pvr pixel-format byte (matches pvrtex -f output: rgb565->1, ...).
 _PVR_FMT_BYTE = {"rgb565": 1, "argb1555": 0, "argb4444": 2}
 
 
-def write_stride_pvr(src_png: str, dst_pvr: str, tex_fmt: str = "rgb565"):
+def write_stride_pvr(src_png: str, dst_pvr: str, tex_fmt: str = "rgb565",
+                     orig_dims=None):
     """Write a raw stride (linear) .pvr at EXACT PNG dims.
 
     pvrtex -s refuses widths outside {8, 16, mult32}, so non-conforming
@@ -84,6 +128,8 @@ def write_stride_pvr(src_png: str, dst_pvr: str, tex_fmt: str = "rgb565"):
     instead: PVRT magic, code 9 (rect stride), fmt byte, w/h, LE texels.
     Matches what the runtime LoadPVR expects for FMT_RAW
     (payload == w*h*2). No mipmaps, no dithering (dither kw ignored).
+    When orig_dims (ow, oh) differs from the written dims, appends the
+    MKOO orig-dims chunk so the engine can bake UVs against originals.
     Returns (w, h, file_bytes).
     """
     import struct
@@ -108,7 +154,11 @@ def write_stride_pvr(src_png: str, dst_pvr: str, tex_fmt: str = "rgb565"):
     with open(dst_pvr, "wb") as f:
         f.write(header)
         f.write(body)
-    return w, h, len(header) + len(body)
+    nbytes = len(header) + len(body)
+    if orig_dims and tuple(orig_dims) != (w, h):
+        if append_orig_chunk(dst_pvr, orig_dims[0], orig_dims[1]):
+            nbytes += MKOO_LEN
+    return w, h, nbytes
 
 
 def convert_single(file_info):
@@ -122,6 +172,8 @@ def convert_single(file_info):
         return {"ok": False, "rel": rel, "src_ext": "PNG", "error": "unreadable PNG"}
 
     w, h = dims
+    # True source dims: MKOO chunk iff the cook changes them below.
+    orig_w, orig_h = w, h
     pot = is_power_of_two(w) and is_power_of_two(h)
     pvr_tool = kw.get("tool", TOOL)
     src_size = os.path.getsize(full_path)
@@ -227,12 +279,15 @@ def convert_single(file_info):
                     vq_res = subprocess.run(vq_cmd, cwd=root,
                                             capture_output=True, text=True)
                     if vq_res.returncode == 0 and os.path.exists(dst_path):
+                        if (orig_w, orig_h) != (w, h):
+                            append_orig_chunk(dst_path, orig_w, orig_h)
                         dst_size = os.path.getsize(dst_path)
                         vq_done = True
                 except Exception:
                     vq_done = False
             if not vq_done:
-                _, _, dst_size = write_stride_pvr(tmp_pad, dst_path, tex_fmt)
+                _, _, dst_size = write_stride_pvr(tmp_pad, dst_path, tex_fmt,
+                                                  (orig_w, orig_h))
             os.remove(tmp_pad)
             return {"ok": True, "rel": rel, "src_size": src_size,
                     "dst_size": dst_size, "src_ext": "PNG",

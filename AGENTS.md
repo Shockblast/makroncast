@@ -592,8 +592,11 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   stride. Cook rule: VQ only square-POT exact; everything else raw
   stride (`write_stride_pvr`, `FMT_RAW`) with POTxPOT dims (skins AND world
   rescale to nearest POT box, so tiling stays seamless with a slight stretch
-  like the GL build — edge-padding streaks on REPEAT) so UV
-  divisors stay exact and no map rebake is needed. Raw POT uploads are
+  like the GL build — edge-padding streaks on REPEAT). Non-square POT pairs
+  (2:1/4:1) stretch to square + VQ; the `.pvr` carries a trailing `MKOO`
+  chunk (12 B: orig dims) so `LoadPVR` bakes world UVs against ORIGINAL dims
+  while uploading the square blob (`width/height` = orig, `upload_*` = file).
+  No map rebake is needed. Raw POT uploads are
   twiddled at load (`pvr_txr_load_ex`) so REPEAT works; the translucent
   world/water pass uses MODULATEALPHA so vertex alpha (TRANS33=0.33,
   TRANS66=0.66, like GL) drives blending.

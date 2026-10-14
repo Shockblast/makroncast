@@ -183,6 +183,8 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
 
             dims = get_png_dimensions(fullpath)
             w, h = dims if dims else (0, 0)
+            # True source dims: MKOO chunk iff the cook changes them below.
+            orig_w, orig_h = w, h
             pot = is_power_of_two(w) and is_power_of_two(h)
 
             # Downscale oversized sources (uniform, aspect-preserving).
@@ -284,7 +286,8 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                         host_dst = os.path.join(d, base + "." + output_fmt)
                         try:
                             _, _, dst_size = write_stride_pvr(
-                                scaled_tmp, host_dst, tex_fmt)
+                                scaled_tmp, host_dst, tex_fmt,
+                                (orig_w, orig_h))
                         finally:
                             if os.path.exists(scaled_tmp):
                                 os.remove(scaled_tmp)
@@ -358,12 +361,16 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             # at ORIGINAL PNG dims (never ship an upscaled-stride hog).
             from lib.pvrconv import write_stride_pvr
             host_dst = os.path.join(d, base + "." + output_fmt)
-            _, _, dst_size = write_stride_pvr(fullpath, host_dst, tex_fmt)
+            _, _, dst_size = write_stride_pvr(fullpath, host_dst, tex_fmt,
+                                              (orig_w, orig_h))
             return {"ok": True, "rel": rel, "src_size": src_size,
                     "dst_size": dst_size, "src_ext": "PNG",
                     "dst_ext": dst_ext}
         if success:
+            from lib.pvrconv import append_orig_chunk
             host_dst = os.path.join(d, base + "." + output_fmt)
+            if output_fmt == "pvr" and (orig_w, orig_h) != (w, h):
+                append_orig_chunk(host_dst, orig_w, orig_h)
             dst_size = os.path.getsize(host_dst) if os.path.exists(host_dst) else 0
             return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
                     "src_ext": "PNG", "dst_ext": dst_ext}
