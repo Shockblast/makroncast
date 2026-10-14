@@ -428,12 +428,28 @@ R_ResolveBrushTextures(model_t *mod)
 {
 	int i;
 
+	/* Inline submodels (*1..*N) are Mem_Copy clones of their parent: same
+	 * texnames pointer, same texinfo array, but their own texgen_resolved
+	 * flag. After a vid_restart every clone re-resolves the SAME 637
+	 * texinfos (~7s each on GD-ROM -> minutes of freeze). Resolve once per
+	 * unique table per (generation, registration sequence): same pointer +
+	 * same gen + same seq is provably the same data (a new map bumps the
+	 * sequence, a restart bumps the generation, either re-arms). */
+	static const char *last_texnames = NULL;
+	static int last_texgen = -1;
+	static int last_seq = -1;
+
 	if (mod->texgen_resolved == R_GetImageGeneration())
 		return;
 
 	mod->texgen_resolved = R_GetImageGeneration();
 
 	if (!mod->texnames || mod->numtexinfo < 1)
+		return;
+
+	if (mod->texnames == last_texnames &&
+	    last_texgen == R_GetImageGeneration() &&
+	    last_seq == registration_sequence)
 		return;
 
 	for (i = 0; i < mod->numtexinfo; i++)
@@ -463,6 +479,10 @@ R_ResolveBrushTextures(model_t *mod)
 			mod->texinfo[i].glow_image = NULL;
 		}
 	}
+
+	last_texnames = mod->texnames;
+	last_texgen = R_GetImageGeneration();
+	last_seq = registration_sequence;
 }
 
 void R_BeginRegistration(const char *model)

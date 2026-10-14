@@ -81,11 +81,14 @@ qboolean R_Init(void)
 
 	Palette_Init();
 	PVR_Backend_Init();           /* VRAM/TexAlloc listo ANTES de cargar texturas */
+	/* Palette RAM died with pvr_shutdown on a vid_restart; the banks are
+	 * reprogrammed from the surviving pal_current_rgba (R_SetPalette runs
+	 * again on re-prep, but paletted skins must work even before that). */
+	PVR_PaletteSetBank(0, pal_current_rgba);
 	R_InitImages();
 	Mod_Init();
 	Draw_InitLocal();             /* conchars necesita el allocator VRAM */
 
-	PVR_Backend_Init();
 	PVR_InitRendererImages();
 
 	/* viewport: fixed native 640x480 (vid_init set the display) */
@@ -100,7 +103,24 @@ void R_Shutdown(void)
 {
 	if (!pvr_inited)
 		return;
+	/* Mirror the GL R_Shutdown contract for vid_restart: every cached
+	 * binding dies with the VRAM below, and the image array goes with it.
+	 * R_ShutdownImages bumps the image generation so models re-resolve
+	 * their texinfo pointers on re-prep instead of sampling dead VRAM
+	 * (R_FindImage would otherwise accept the dangling pvr_vram as
+	 * resident and return corrupt textures). Like GL, models are kept. */
+	pvr_bound_texture = NULL;
+	r_notexture = NULL;
+	r_particletexture = NULL;
+	PVR_ResetState();
 	PVR_Backend_Shutdown();
+	/* The UI atlas (r_atlas.entries[].image) points into the image array:
+	 * drop it before the array goes, or 2D draws keep sampling freed
+	 * slots after re-init (R_InitAtlas early-outs on initialized). The
+	 * atlas VRAM died with the backend above; entries die with the array
+	 * below; Draw_InitLocal rebuilds it all on R_Init. */
+	Mem_Zero(&r_atlas, sizeof(r_atlas));
+	R_ShutdownImages();           /* frees array, bumps generation */
 	pvr_inited = false;
 }
 
