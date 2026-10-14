@@ -107,5 +107,12 @@ size_t PVR_VramFreeBytes(void)
 	return pvr_mem_available();
 }
 
+size_t PVR_VramTrackedBytes(void)
+{
+	/* Ground truth: exact bytes currently handed out (32B-rounded),
+	 * for cross-checking the estimator displays (imagelist/UI). */
+	return pvr_alloc_used;
+}
+
 #endif /* RENDERER_PVR */
 #endif /* PLATFORM_DC */

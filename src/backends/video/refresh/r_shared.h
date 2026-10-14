@@ -90,6 +90,7 @@ typedef struct image_s
 	/* --- PVR native renderer (RENDERER_PVR) --- */
 	void *pvr_vram;                     /* VRAM texture pointer (pvr_ptr_t); NULL = none */
 	uint32_t pvr_fmt;                   /* PVR_TXRFMT_* texture format (0 = untextured) */
+	size_t vram_bytes;                  /* exact VRAM bytes held (32B-rounded); 0 = none/unknown */
 #endif
 
 	/* --- Software specific --- */

@@ -167,11 +167,13 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes)\n",
 			   img->name, w, h, vq_size);
 		img->pvr_fmt = 0;
+		img->vram_bytes = 0;
 		return;
 	}
 
 	pvr_txr_load(vq_data, (pvr_ptr_t)vram, vq_size);
 	img->pvr_vram = vram;
+	img->vram_bytes = (vq_size + 31u) & ~31u;   /* match tracker rounding */
 	img->pvr_fmt = PVR_TXRFMT_VQ_ENABLE | PVR_TXRFMT_TWIDDLED | fmt_16bpp;
 }
 
@@ -200,6 +202,7 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes raw)\n",
 			   img->name, w, h, raw_size);
 		img->pvr_fmt = 0;
+		img->vram_bytes = 0;
 		return;
 	}
 
@@ -207,10 +210,12 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 		pvr_txr_load_ex(raw_data, (pvr_ptr_t)vram,
 				(uint32_t)w, (uint32_t)h, PVR_TXRLOAD_16BPP);
 		img->pvr_vram = vram;
+		img->vram_bytes = (raw_size + 31u) & ~31u;
 		img->pvr_fmt = PVR_TXRFMT_TWIDDLED | fmt_16bpp;
 	} else {
 		pvr_txr_load(raw_data, (pvr_ptr_t)vram, raw_size);
 		img->pvr_vram = vram;
+		img->vram_bytes = (raw_size + 31u) & ~31u;
 		img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | fmt_16bpp;
 	}
 }
@@ -269,6 +274,7 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 		Com_Printf("PVR: out of VRAM for %s (%dx%d)\n", img->name, w, h);
 		Z_Free(buf);
 		img->pvr_fmt = 0;
+		img->vram_bytes = 0;
 		return;
 	}
 
@@ -276,6 +282,7 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 	Z_Free(buf);
 
 	img->pvr_vram = vram;
+	img->vram_bytes = (size + 31u) & ~31u;
 	img->pvr_fmt = (has_alpha ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_RGB565)
 		       | PVR_TXRFMT_NONTWIDDLED;
 }
@@ -286,6 +293,7 @@ void PVR_FreeTexture(image_t *img)
 		PVR_VramFree(img->pvr_vram);
 		img->pvr_vram = NULL;
 	}
+	img->vram_bytes = 0;
 	img->pvr_fmt = 0;
 	if (pvr_bound_texture == img)
 		pvr_bound_texture = NULL;
@@ -315,11 +323,13 @@ void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, paletted)\n",
 			   img->name, w, h);
 		img->pvr_fmt = 0;
+		img->vram_bytes = 0;
 		return;
 	}
 
 	pvr_txr_load_ex(indices, (pvr_ptr_t)vram, w, h, PVR_TXRLOAD_8BPP);
 	img->pvr_vram = vram;
+	img->vram_bytes = (size + 31u) & ~31u;
 	img->pvr_fmt = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(palbank);
 }
 

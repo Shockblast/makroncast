@@ -270,6 +270,20 @@ void R_ImageList_f(void)
 		{
 			size = 0;
 		}
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+		else if (!image->pvr_vram)
+		{
+			/* Failed upload or already freed: holds no VRAM. */
+			size = 0;
+		}
+		else if (image->vram_bytes)
+		{
+			/* Exact allocator bytes recorded at upload time. */
+			texels += image->upload_width * image->upload_height;
+			size = (int)image->vram_bytes;
+			total_bytes += size;
+		}
+#endif
 		else
 		{
 			texels += image->upload_width * image->upload_height;
@@ -307,15 +321,11 @@ void R_ImageList_f(void)
 		/* Scrap indicator (image lives inside the scrap atlas) */
 		Com_Printf("%c", image->scrap ? 'S' : ' ');
 
-		/* Size in KB (0B for atlas entries) */
+		/* Exact byte size (0B for atlas entries / unresident textures) */
 		if (size == 0)
 			Com_Printf(" %4s", "0B");
-		else if (size < 1024)
-			Com_Printf(" %4dB", size);
-		else if (size < 1024 * 1024)
-			Com_Printf(" %4dK", size / 1024);
 		else
-			Com_Printf(" %4dM", size / (1024 * 1024));
+			Com_Printf(" %8dB", size);
 
 		/* Format string: "ATL" for atlas entries, normal fmt otherwise */
 		{
