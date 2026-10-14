@@ -649,6 +649,8 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	PVR_ListBegin(PVR_LIST_OP_POLY);
 	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
 	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
+	PVR_SetWrap(0);                    /* REPEAT: entity UVs tile (never
+					    * inherit a previous CLAMP pass) */
 
 	psurf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
 
@@ -719,6 +721,7 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 			PVR_ListBegin(PVR_LIST_OP_POLY);
 			PVR_SetBlend(0x0001, 0x0000);
 			PVR_SetTexEnv(0x2100);
+			PVR_SetWrap(0);        /* REPEAT (see above) */
 			PVR_BindTexture(img);
 			PVR_FlushState();
 			if (s->polys)

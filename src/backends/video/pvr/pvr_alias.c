@@ -252,6 +252,8 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 		PVR_SetBlend(0x0001, 0x0000);  /* GL_ONE, GL_ZERO: opaque */
 		PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
 	}
+	PVR_SetWrap(0);                     /* REPEAT (GL leaves skins wrapping;
+					     * never inherit a CLAMP pass) */
 	PVR_FlushState();
 
 	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp) */
