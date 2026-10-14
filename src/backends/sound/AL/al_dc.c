@@ -48,6 +48,13 @@ qboolean SND_Init(snd_info_t *info)
 	alcMakeContextCurrent(al_context);
 	alGetError();
 
+	/* Quake 2 attenuation is linear (gain ~= 1 - dist*dist_mult). The
+	 * per-source params below (ref 1.0, max 8192, rolloff dist_mult*8191)
+	 * only reproduce that under the LINEAR clamped model; ALDC defaults
+	 * to INVERSE, which mutes everything past a few units
+	 * (gain = 1/(1+4.1*(dist-1)) for ATTN_NORM: 0.026 at 10 units). */
+	alDistanceModel(AL_LINEAR_DISTANCE_CLAMPED);
+
 	int generated_sources = 0;
 	for (int i = 0; i < MAX_CHANNELS; i++) {
 		ALuint src = AL_NONE;
@@ -82,6 +89,10 @@ qboolean SND_Init(snd_info_t *info)
 		Com_Printf("Snd_OpenAL_DC: Failed to init KOS streaming.\n");
 	}
 
+	/* Long-SFX voices share the KOS stream pool (music owns one of the
+	 * SND_STREAM_MAX handles); failure only means longs stay silent. */
+	SFXStream_Init();
+
 	alListener3f(AL_POSITION, 0, 0, 0);
 	alListener3f(AL_VELOCITY, 0, 0, 0);
 
@@ -103,6 +114,7 @@ void SND_Shutdown(void)
 		alSourceStop(al_sources[i]);
 
 	alDeleteSources(al_source_count, al_sources);
+	SFXStream_Shutdown();
 	KOS_Stream_Shutdown();
 
 	for (int i = 0; i < al_source_count; i++)
@@ -139,7 +151,16 @@ static ALuint AL_ChannelSource(channel_t *ch)
 
 void AL_StopChannel(channel_t *ch)
 {
-	ALuint src = AL_ChannelSource(ch);
+	ALuint src;
+
+	if (ch->sfx && ch->sfx->cache && ch->sfx->cache->is_stream)
+	{
+		SFXStream_ReleaseChannel((int)(ch - channels));
+		Mem_Zero(ch, sizeof(*ch));
+		return;
+	}
+
+	src = AL_ChannelSource(ch);
 
 	alSourceStop(src);
 	alSourcei(src, AL_BUFFER, AL_NONE);
@@ -190,7 +211,19 @@ void AL_PlayChannel(channel_t *ch)
 
 	sc = ch->sfx->cache;
 
-	if (!sc || !sc->bufnum)
+	if (!sc)
+	{
+		return;
+	}
+
+	/* Long ADPCM plays through the KOS stream pool, not an AL source. */
+	if (sc->is_stream)
+	{
+		SFXStream_Play(ch);
+		return;
+	}
+
+	if (!sc->bufnum)
 	{
 		return;
 	}
@@ -374,7 +407,26 @@ void AL_Platform_Update(void)
 			continue;
 		}
 
-		if (ch->autosound)
+		if (ch->sfx->cache && ch->sfx->cache->is_stream)
+		{
+			/* Stream voices age out on their own clock and carry
+			 * their own spatialization; the AL source bound to
+			 * this channel was never started. */
+			if (ch->autosound && ch->autoframe != s_framecount)
+			{
+				AL_StopChannel(ch);
+				continue;
+			}
+
+			if (SFXStream_ChannelDone((int)(ch - channels)))
+			{
+				AL_StopChannel(ch);
+				continue;
+			}
+
+			continue;
+		}
+		else if (ch->autosound)
 		{
 			/* autosounds are regenerated fresh each frame */
 			if (ch->autoframe != s_framecount)
@@ -416,6 +468,9 @@ void AL_Platform_Update(void)
 	/* refill the KOS streaming buffer (music / cinematics) */
 	KOS_Stream_Poll();
 
+	/* refill long-SFX stream voices, age out finished one-shots */
+	SFXStream_Update();
+
 	/* start any pending playsounds */
 	AL_IssuePlaysounds();
 }
@@ -435,11 +490,15 @@ void AL_UnqueueRawSamples(void)
 
 void AL_StopAllChannels(void)
 {
+	int i;
+
 	if (!al_initialized) return;
-	for (int i = 0; i < al_source_count; i++) {
+	for (i = 0; i < al_source_count; i++) {
 		alSourceStop(al_sources[i]);
 		alSourcei(al_sources[i], AL_BUFFER, AL_NONE);
 	}
+	for (i = 0; i < MAX_CHANNELS; i++)
+		SFXStream_ReleaseChannel(i);
 }
 
 void AL_SoundInfo(void)

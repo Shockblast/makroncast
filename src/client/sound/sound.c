@@ -420,6 +420,13 @@ S_LoadSound(sfx_t *s)
 		return sc;
 	}
 
+	/* fail-fast: a previous upload failed for this map, don't re-read
+	 * the disk and re-issue the same error every trigger. */
+	if (s->load_failed)
+	{
+		return NULL;
+	}
+
 	/* load it */
 	if (s->truename)
 	{
@@ -475,6 +482,7 @@ S_LoadSound(sfx_t *s)
 	if (info.channels < 1 || info.channels > 2)
 	{
 		Com_Printf("%s has an invalid number of channels\n", s->name);
+		s->load_failed = true;
 		FS_FreeFile(data);
 		return NULL;
 	}
@@ -494,9 +502,35 @@ S_LoadSound(sfx_t *s)
 #if USE_OPENAL
 	if (sound.hardware_managed)
 	{
+#ifdef PLATFORM_DC
+		/* Long ADPCM (>65534 samples) cannot be a static AICA buffer:
+		 * divert to the KOS stream pool instead of failing the upload. */
+		if (info.format == ADPCM_FORMAT && info.samples > 65534)
+		{
+			sc = SFXStream_Load(s, &info, data + info.dataofs, sound_volume);
+
+			if (!sc)
+			{
+				s->load_failed = true;
+				FS_FreeFile(data);
+				return NULL;
+			}
+
+			FS_FreeFile(data);
+			return sc;
+		}
+
+#endif
 		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
 						  attack_length, fade_length);
+
+		if (!sc)
+		{
+			s->load_failed = true;
+			FS_FreeFile(data);
+			return NULL;
+		}
 	}
 	else
 #endif
@@ -595,6 +629,7 @@ S_FindOrCreateSfx(const char *name)
 	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->is_silenced_muzzle_flash = false;
+	sfx->load_failed = false;
 
 	return sfx;
 }
@@ -623,6 +658,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	}
 
 	sfx->cache = NULL;
+	sfx->load_failed = false;
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
@@ -664,6 +700,7 @@ S_RegisterSound(const char *name)
 	}
 
 	sfx->registration_sequence = s_registration_sequence;
+	sfx->load_failed = false; /* fresh map: retry uploads that failed before */
 
 	if (!s_registering)
 	{
@@ -1541,7 +1578,10 @@ S_SoundList(void)
 			if (sc->format == ADPCM_FORMAT)
 			{
 #ifdef PLATFORM_DC
-				Q_strlcpy(codecbuf, "ADPCM (4b)", sizeof(codecbuf));
+				if (sc->is_stream)
+					Q_strlcpy(codecbuf, "4b-stream", sizeof(codecbuf));
+				else
+					Q_strlcpy(codecbuf, "ADPCM (4b)", sizeof(codecbuf));
 #else
 				Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
 #endif
@@ -1566,7 +1606,11 @@ S_SoundList(void)
 		}
 		else
 		{
-			if (sfx->name[0] == '*')
+			if (sfx->load_failed)
+			{
+				Com_Printf("  upload failed : %s\n", sfx->name);
+			}
+			else if (sfx->name[0] == '*')
 			{
 				Com_Printf("    placeholder : %s\n", sfx->name);
 			}
@@ -1596,6 +1640,9 @@ S_SoundList(void)
 	if (al_total > 0)
 		Com_Printf("  OpenAL tracked:    %8zu bytes (%.2f MB)  (same buffers)\n",
 			al_total, (float)al_total / 1024 / 1024);
+#ifdef PLATFORM_DC
+	SFXStream_Info();
+#endif
 	Com_Printf("  ------------------------------\n");
 	/* NOTE: SFX resident and OpenAL tracked describe the same buffers, and
 	   ADPCM is a subset of SFX. Only music owns separate memory. */
@@ -1742,9 +1789,16 @@ S_FreeAllSounds(void)
 			Z_Free(sfx->truename);
 			sfx->truename = NULL;
 		}
+		sfx->load_failed = false;
 		sfx->name[0] = 0;
 	}
 	num_sfx = 0;
+
+#ifdef PLATFORM_DC
+	/* Map change: the Hunk wipe reclaims the stream arena; drop voices
+	 * and slot bookkeeping (handles stay allocated for the session). */
+	SFXStream_Reset();
+#endif
 }
 
 /*

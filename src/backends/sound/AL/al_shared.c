@@ -148,6 +148,15 @@ AL_DeleteSfx(sfx_t *s)
 		return;
 	}
 
+	if (sc->is_stream)
+	{
+		/* DC long-SFX: no AL buffer was ever created. Release the
+		 * arena slot and stop any voice on it (PC stub: no-op).
+		 * The Zone cache itself is freed by the caller. */
+		SFXStream_FreeSfx(s);
+		return;
+	}
+
 	name = sc->bufnum;
 	al_track_remove(name);
 	alDeleteBuffers(1, &name);

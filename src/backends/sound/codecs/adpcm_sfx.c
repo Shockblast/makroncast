@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "../../../client/header/client.h"
+#include "adpcm_sfx.h"
 
 #define CLAMP(x, low, high) (((x) > (high)) ? (high) : (((x) < (low)) ? (low) : (x)))
 
@@ -63,4 +64,31 @@ void ADPCM_Decode(const uint8_t *in, int16_t *out, int num_samples)
 			out[i + 1] = ymz_decode_sample((uint8_t)nib1, &history, &step_size);
 		}
 	}
+}
+
+void ADPCM_StateInit(adpcm_state_t *st)
+{
+	st->hist = 0;
+	st->step = 127;
+}
+
+void ADPCM_DecodeStream(adpcm_state_t *st, const uint8_t *in, int16_t *out,
+		int start_sample, int num_samples)
+{
+	int16_t history   = (int16_t)st->hist;
+	int16_t step_size = (int16_t)st->step;
+	int i;
+
+	for (i = 0; i < num_samples; i++)
+	{
+		int pos = start_sample + i;
+		uint8_t byte = in[pos >> 1];
+		uint8_t code = (pos & 1) ? (byte >> 4) : (byte & 0x0F);
+
+		history = (int16_t)((int)history * 254 / 256);
+		out[i] = ymz_decode_sample(code, &history, &step_size);
+	}
+
+	st->hist = history;
+	st->step = step_size;
 }

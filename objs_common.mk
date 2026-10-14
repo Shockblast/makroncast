@@ -144,7 +144,8 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/music/music_main.o \
 		$(MAKRONCAST_SRC)/backends/sound/files/adpcm.o \
 		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_sfx.o \
-		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_music.o
+		$(MAKRONCAST_SRC)/backends/sound/codecs/adpcm_music.o \
+		$(MAKRONCAST_SRC)/backends/sound/sfx_stream.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
 else
