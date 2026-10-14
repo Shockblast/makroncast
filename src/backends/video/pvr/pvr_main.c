@@ -104,13 +104,22 @@ void R_Shutdown(void)
 	pvr_inited = false;
 }
 
-/* Renderer hook called from R_BeginRegistration (r_model.c) before the world
- * model reload. No-op: the native PVR build owns its VRAM allocator, which
- * has no per-registration defrag pass (GLdc's glDefragmentTextureMemory_KOS
- * is GL-specific and lives in gl_main.c). */
+/* Renderer hook called from R_BeginRegistration (r_model.c) right after the
+ * registration sequence bump, before the old world is freed and the new one
+ * loads. Strict map-change ordering: release the previous map's texture VRAM
+ * FIRST so peak usage is a single map instead of old+new (power2 alone fills
+ * ~95% of the texture heap -- otherwise the next map OOMs mid-load while the
+ * old textures are still resident). UI pics (loading plaque, console, atlas)
+ * are exempt, so the plaque keeps drawing. Shared textures re-upload on first
+ * touch; R_EndRegistration's purge and the OOM-retry in
+ * PVR_VramAllocStalePurge stay as safety nets.
+ * KOS pvr_mem coalesces on free, so this bulk free IS the defrag -- the
+ * native equivalent of the GL build's glDefragmentTextureMemory_KOS at this
+ * same hook (GLdc isn't linked into the PVR binary, and needs no call). */
 void Mod_BeginRegistrationImplementation(const char *model)
 {
 	(void)model;
+	R_RendererFreeUnusedImages();
 }
 
 int R_PrepareForWindow(void) { return -1; }
@@ -121,10 +130,11 @@ qboolean R_IsVSyncActive(void) { return false; }
 /*--------------------------------------------------------------------------
  * Registration (model/skin loading goes through the shared r_model/r_image;
  * the world loaders (r_bsp/r_mcbsp/r_lightmap) are linked via the shared
- * REFRESH_LOADER_OBJS_).
+ * REFRESH_LOADER_OBJS_). R_BeginRegistration/R_EndRegistration live in
+ * r_model.c -- do NOT re-define them here: with
+ * -Wl,--allow-multiple-definition a stub would shadow the real ones by link
+ * order and silently disable all per-map freeing (VRAM + model purge).
  *------------------------------------------------------------------------*/
-void R_BeginRegistration(const char *map) { r_newrefdef.lightstyles = NULL; }
-void R_EndRegistration(void) {}
 
 /*--------------------------------------------------------------------------
  * Frame rendering -- world only for the POC.

@@ -478,7 +478,7 @@ static pvr_ptr_t PVR_EnsureRawVram(int sw, int sh)
 		vid_raw_vram = 0;
 		vid_raw_vram_w = vid_raw_vram_h = 0;
 	}
-	vid_raw_vram = (pvr_ptr_t)PVR_VramAlloc((unsigned)need);
+	vid_raw_vram = (pvr_ptr_t)PVR_VramAllocStalePurge((unsigned)need);
 	if (vid_raw_vram) {
 		vid_raw_vram_w = sw;
 		vid_raw_vram_h = sh;

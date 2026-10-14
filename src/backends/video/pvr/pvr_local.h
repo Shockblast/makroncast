@@ -117,6 +117,7 @@ void     PVR_TexAlloc_Shutdown(void);
 void    *PVR_VramAlloc(unsigned bytes);   /* pvr_ptr_t; NULL on OOM */
 void     PVR_VramFree(void *ptr);
 size_t   PVR_VramFreeBytes(void);
+void    *PVR_VramAllocStalePurge(unsigned bytes); /* OOM: purge stale + retry (pvr_image.c) */
 
 /*============================================================================
  * image  (pvr_image.c)  -- texture upload

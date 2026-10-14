@@ -302,6 +302,10 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		if (image->pvr_vram)
 		{
 			FS_FreeFile(raw);
+			/* Touch it: without the current sequence this slot looks
+			 * stale to R_EndRegistration and its VRAM is freed while
+			 * the new map still references it (use-after-free). */
+			image->registration_sequence = registration_sequence;
 			return image;             /* already uploaded */
 		}
 		break;                          /* same name, VRAM released: re-upload */

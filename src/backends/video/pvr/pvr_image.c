@@ -76,6 +76,32 @@ R_RendererFreeUnusedImages(void)
 	}
 }
 
+/*
+ * PVR_VramAllocStalePurge
+ *
+ * Texture-VRAM alloc with one stale-purge retry. During a map change the
+ * previous map's textures are still resident (R_EndRegistration frees them
+ * only AFTER the new map finishes loading), so peak usage is old+new and a
+ * heavy map (power2: ~5.4MB of a ~5.6MB texture heap) OOMs the next load
+ * even though the old textures are about to die. On failure, purge the VRAM
+ * of images the current registration hasn't touched (exactly what
+ * R_EndRegistration would free -- same function, idempotent) and retry once.
+ * Mid-game there is nothing stale, so the purge is a no-op and behavior is
+ * unchanged (callers keep their graceful NULL-texture fallback).
+ */
+void *
+PVR_VramAllocStalePurge(unsigned bytes)
+{
+	void *vram = PVR_VramAlloc(bytes);
+
+	if (!vram) {
+		Com_DPrintf("PVR: alloc failed, purging stale textures and retrying\n");
+		R_RendererFreeUnusedImages();
+		vram = PVR_VramAlloc(bytes);
+	}
+	return vram;
+}
+
 void R_FreeAllImages(void)
 {
 	/* image_t slots are managed by r_image.c; PVR VRAM is freed per-texture. */
@@ -136,7 +162,7 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 	if (img->pvr_vram)
 		PVR_VramFree(img->pvr_vram);
 
-	vram = PVR_VramAlloc((unsigned)vq_size);
+	vram = PVR_VramAllocStalePurge((unsigned)vq_size);
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes)\n",
 			   img->name, w, h, vq_size);
@@ -169,7 +195,7 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 	if (img->pvr_vram)
 		PVR_VramFree(img->pvr_vram);
 
-	vram = PVR_VramAlloc((unsigned)raw_size);
+	vram = PVR_VramAllocStalePurge((unsigned)raw_size);
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes raw)\n",
 			   img->name, w, h, raw_size);
@@ -238,7 +264,7 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 	if (img->pvr_vram)
 		PVR_VramFree(img->pvr_vram);
 
-	vram = PVR_VramAlloc((unsigned)size);
+	vram = PVR_VramAllocStalePurge((unsigned)size);
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d)\n", img->name, w, h);
 		Z_Free(buf);
@@ -284,7 +310,7 @@ void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
 	if (img->pvr_vram)
 		PVR_VramFree(img->pvr_vram);
 
-	vram = PVR_VramAlloc((unsigned)size);
+	vram = PVR_VramAllocStalePurge((unsigned)size);
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, paletted)\n",
 			   img->name, w, h);
