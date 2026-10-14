@@ -32,8 +32,8 @@ PVR:
 [OK] -agua en PVR (transparencia): se arregló colateralmente con el fix de audio
   (AL_DeleteSfx en S_EndRegistration + no leak de buffers OpenAL en el path de
   error de AL_UploadSfx; la presión en SPU/memoria corrompía el render).
-  Queda pendiente verificar patrón/tiling del agua warp en HW de a poco, con
-  los cvars pvr_water_alpha / pvr_water_nowarp del menú Diagnostics.
+  Verificado en HW: patrón/tiling del agua warp correcto (los cvars de prueba
+  pvr_water_alpha / pvr_water_nowarp, que nada los leía, se eliminaron del menú).
 
 Futuro:
 -mejorar menus, algo mas propio como quake 4 pc o quake 3 dreamcast

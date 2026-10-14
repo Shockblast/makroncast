@@ -316,7 +316,7 @@ static int s_lightmap_pass;
 static msurface_t *s_lm_dyn[PVR_LM_DYN_MAX];
 static int s_lm_dyn_n;
 
-/* Lightmap multiply pass (r_pvr_lightmaps == 1 with resident atlases):
+/* Lightmap multiply pass (pvr_lightmaps == 1 with resident atlases):
  * re-emits the opaque lit polys against their atlas in the TR list -- the GL
  * non-multitexture R_BlendLightmaps path (GL_ZERO, GL_SRC_COLOR) commuted to
  * KOS-supported factors: (DST_COLOR, ZERO) yields the identical
@@ -591,7 +591,7 @@ void R_DrawWorld_PVR(void)
 
 	/* Lightmap mode needs cvar + resident atlases (OOM-safe: otherwise the
 	 * classic per-vertex colors below, no multiply pass). */
-	s_lightmap_pass = (r_pvr_lightmaps && r_pvr_lightmaps->value &&
+	s_lightmap_pass = (pvr_lightmaps && pvr_lightmaps->value &&
 			PVR_LightmapsResident()) ? 1 : 0;
 
 	R_DrawPVRChains();
@@ -642,6 +642,24 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	/* viewpoint relative to the entity (model space), like R_DrawBrushModel */
 	VectorSubtract(r_origin, currententity->origin, org);
 	VectorCopy(org, modelorg);
+
+	/* Dynamic lights for brush entities (doors/breakables/debris): the
+	 * per-frame R_PushDlights only marks the world, so without this these
+	 * surfaces keep a stale dlightframe and PVR_LightVertex never adds
+	 * dlights on them -- in either lighting mode. Mirrors GL's
+	 * R_GetBrushesLighting (same model-space approximation for moved
+	 * entities). Skipped when r_dynamic is off (adds are gated on it). */
+	if (r_dynamic && r_dynamic->value && currentmodel->nodes)
+	{
+		dlight_t *lt = r_newrefdef.dlights;
+		int k;
+		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
+		{
+			R_MarkLights(lt, 1 << k,
+				currentmodel->nodes + currentmodel->firstnode,
+				r_dlightframecount, R_MarkSurfaceLights);
+		}
+	}
 
 	/* entity MVP: world * translate * rotate * scale */
 	PVR_SetupEntityMatrices(currententity);

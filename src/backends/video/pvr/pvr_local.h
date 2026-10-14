@@ -44,7 +44,7 @@
  * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
  *==========================================================================*/
 void     R_RegisterPVR(void);
-extern cvar_t *r_pvr_lightmaps;   /* 0 = vertex lighting (default), 1 = lightmap multiply pass */
+extern cvar_t *pvr_lightmaps;   /* 1 = lightmap multiply pass (default), 0 = vertex lighting */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*); the GL build reads the same values via #define aliases in
  * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */

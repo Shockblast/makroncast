@@ -68,8 +68,7 @@ begin diagnostics
     toggle "lightmap only (gl)"   r_lightmap
     toggle "flares"                r_flare
     toggle "lens ghosts"           r_lens
-    range "water alpha test" pvr_water_alpha -1 1
-	toggle "water nowarp" pvr_water_nowarp
+    toggle "world lightmaps (pvr)" pvr_lightmaps
     toggle "world glow (r_glow)"   r_glow
     toggle "dlight discs (r_dynamic)" r_dynamic
     blank

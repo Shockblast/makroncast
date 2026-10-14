@@ -14,17 +14,17 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-cvar_t *r_pvr_lightmaps;
+cvar_t *pvr_lightmaps;
 
 void R_RegisterPVR(void)
 {
 	/* Register shared cvars + commands first */
 	R_RegisterShared();
 
-	/* 0 = per-vertex lighting (default, cheapest VRAM), 1 = static
-	 * lightmap multiply pass (needs atlas VRAM; falls back to vertex
-	 * mode automatically when the atlases don't fit). */
-	r_pvr_lightmaps = Cvar_Get("r_pvr_lightmaps", "0", CVAR_ARCHIVE);
+	/* 1 = static lightmap multiply pass (needs atlas VRAM; falls back to
+	 * vertex mode automatically when the atlases don't fit),
+	 * 0 = per-vertex lighting (cheapest VRAM). */
+	pvr_lightmaps = Cvar_Get("pvr_lightmaps", "1", CVAR_ARCHIVE);
 }
 
 #endif /* RENDERER_PVR */
