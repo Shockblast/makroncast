@@ -133,11 +133,22 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		PVR_AddDynamicLightsVertex(surf, v, &racc, &gacc, &bacc);
 
 	{
+		/* Intensity boost (r_intensity): GL bakes it into texels at upload;
+		 * the PVR world is mostly VQ (no cheap per-texel rewrite), so it is
+		 * folded into the vertex color instead -- MODULATE is linear, making
+		 * this exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable. */
+		float boost = (r_intensity) ? r_intensity->value : 1.0f;
+		unsigned m;
+		int r, g, b;
+		if (boost < 1.0f)
+			boost = 1.0f;
+		racc = (unsigned)(racc * boost);
+		gacc = (unsigned)(gacc * boost);
+		bacc = (unsigned)(bacc * boost);
 		/* Rescale like R_BuildLightMap: keep 0..255, and if any
 		 * channel overflows, scale all three proportionally so hue
 		 * survives (a hard clamp blows highlights to white). */
-		unsigned m = racc;
-		int r, g, b;
+		m = racc;
 		if (gacc > m) m = gacc;
 		if (bacc > m) m = bacc;
 		if (m > 255)
@@ -150,6 +161,10 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		{
 			r = (int)racc; g = (int)gacc; b = (int)bacc;
 		}
+		/* Minlight floor + gamma, same order as R_BuildLightMap. */
+		r = R_LightPackGamma(r);
+		g = R_LightPackGamma(g);
+		b = R_LightPackGamma(b);
 		return 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
 	}
 }

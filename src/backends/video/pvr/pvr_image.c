@@ -30,6 +30,11 @@ image_t *pvr_bound_texture = NULL;
  */
 void PVR_InitRendererImages(void)
 {
+	/* Shared brightness tables (r_light.c): cvars are registered by now
+	 * (R_RegisterPVR runs first in R_Init). Like GL, new values need a
+	 * vid_restart (now ~8s) to reach already-uploaded textures. */
+	R_BuildIntensityTable();
+	R_BuildMinlightTable();
 	R_InitParticleTexture();
 }
 
@@ -235,25 +240,64 @@ static void PVR_PackARGB4444(const byte *src, uint16_t *dst, size_t pixels)
 /*
  * Upload 32-bit RGBA source packed to 16bpp (non-twiddled). World textures in
  * F0 should take the VQ path; this covers UI/pics and non-VQ assets.
+ * Brightness mirrors R_LightScaleTexture (gl_image.c): opaque uploads get
+ * intensity + gamma (GL's mipmapped rule), alpha-carrying uploads
+ * (it_pic/it_sprite) get gamma only (GL's sprite rule). Indexed uploads skip
+ * this: their palette bank already carries gamma via pal_current_rgba.
  */
 void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alpha)
 {
 	size_t pixels = (size_t)w * (size_t)h;
 	size_t size = pixels * 2;
+	const byte *src = (const byte *)rgba;
+	byte *tmp = NULL;
 	uint16_t *buf;
 	void *vram;
 
 	if (!rgba || !img)
 		return;
 
+	/* Brightness pass over a temp copy (never mutates the caller's pixels:
+	 * R_LoadPic sources are reused). Alpha channel untouched. If the temp
+	 * alloc fails, fall back to uploading the source as-is. */
+	tmp = (byte *)Z_Malloc(pixels * 4);
+	if (tmp)
+	{
+		size_t k;
+		const byte *s = src;
+		for (k = 0; k < pixels; k++)
+		{
+			int r = s[0], g = s[1], b = s[2];
+			if (!has_alpha)
+			{
+				r = r_intensitytable[r];
+				g = r_intensitytable[g];
+				b = r_intensitytable[b];
+			}
+			tmp[k * 4 + 0] = pal_gammatable[r];
+			tmp[k * 4 + 1] = pal_gammatable[g];
+			tmp[k * 4 + 2] = pal_gammatable[b];
+			tmp[k * 4 + 3] = s[3];
+			s += 4;
+		}
+		src = tmp;
+	}
+
 	buf = (uint16_t *)Z_Malloc(size);
 	if (!buf)
+	{
+		if (tmp)
+			Z_Free(tmp);
 		return;
+	}
 
 	if (has_alpha)
-		PVR_PackARGB4444((const byte *)rgba, buf, pixels);
+		PVR_PackARGB4444(src, buf, pixels);
 	else
-		PVR_PackRGB565((const byte *)rgba, buf, pixels);
+		PVR_PackRGB565(src, buf, pixels);
+
+	if (tmp)
+		Z_Free(tmp);
 
 	if (img->pvr_vram)
 		PVR_VramFree(img->pvr_vram);

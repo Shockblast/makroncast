@@ -44,7 +44,9 @@ cvar_t *r_item_lightpulse;
 cvar_t *r_weaponlight;
 cvar_t *gl_waterwarp;
 cvar_t *gl_waterwarp_method;
-cvar_t *intensity;
+/* intensity lives in r_light.c as shared r_intensity (registered under the
+ * historical gl_intensity name). No gl_* alias macro: it would rewrite
+ * dlight_t.intensity fields too. */
 
 cvar_t *gl_nolerp_list;
 cvar_t *r_lerp_list;
@@ -113,7 +115,6 @@ void R_RegisterGL(void)
 	 *       over the retro-upscaled frame in GFX_EndFrame.
 	 * On Dreamcast method 1 has no presentation path, so it falls back to 0. */
 	gl_waterwarp_method = Cvar_Get("gl_waterwarp_method", "0", CVAR_ARCHIVE);
-	intensity = Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("gl_strings", R_Strings);
 }

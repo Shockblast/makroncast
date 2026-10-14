@@ -28,9 +28,8 @@
 
 int r_dlightframecount;
 /* globals pointcolor, lightplane, lightspot moved to r_light.c */
+/* minlight table moved to r_light.c as shared r_minlighttable[] */
 static float s_blocklights[34 * 34 * 3];
-
-unsigned char minlight[256];
 
 static void
 R_RenderDlight(dlight_t *light)
@@ -432,9 +431,9 @@ store:
 
 			if (gl_state.minlight_set)
 			{
-				r = minlight[r];
-				g = minlight[g];
-				b = minlight[b];
+				r = r_minlighttable[r];
+				g = r_minlighttable[g];
+				b = r_minlighttable[b];
 			}
 
 			if (gl_lightmap_bytes == 2)

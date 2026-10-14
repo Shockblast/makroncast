@@ -320,3 +320,75 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 			VectorMA(color, add, dl->color, color);
 	}
 }
+
+/* Shared brightness tables (moved from gl/gl_image.c R_InitRendererImages
+ * so both renderers read identical values; behavior unchanged). */
+
+byte r_intensitytable[256];
+byte r_minlighttable[256];
+
+void
+R_BuildIntensityTable(void)
+{
+	int i;
+
+	if (!r_intensity)
+		return;
+
+	/* init intensity conversions */
+	if (r_intensity->value <= 1)
+	{
+		Cvar_Set("gl_intensity", "1");
+	}
+
+	for (i = 0; i < 256; i++)
+	{
+		int j;
+
+		j = (int)(i * r_intensity->value);
+		j = Q_min(j, 255);
+
+		r_intensitytable[i] = (byte)j;
+	}
+}
+
+byte
+R_LightPackGamma(int v)
+{
+	if (v < 0)
+		v = 0;
+	if (v > 255)
+		v = 255;
+	return pal_gammatable[r_minlighttable[v]];
+}
+
+void
+R_BuildMinlightTable(void)
+{
+	int i, m;
+
+	if (!r_minlight)
+		return;
+
+	// I know, minimum light level's calculation is much simpler than gamma.
+	// But will still need a vid_restart to apply its values to currently loaded
+	// lightmaps. Also, memory is cheaper than CPU.
+	m = Q_clamp((int)r_minlight->value, 0, 255);
+
+	if (m == 0)	// minlight == 0
+	{
+		for (i = 0; i < 256; i++)
+		{
+			r_minlighttable[i] = (byte)i;
+		}
+	}
+	else
+	{
+		for (i = 0; i < 256; i++)
+		{
+			float inf = (255.0f - m) * (float)i / 255.0f + m;
+			inf = Q_clamp(inf, 0, 255);
+			r_minlighttable[i] = (byte)inf;
+		}
+	}
+}

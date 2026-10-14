@@ -513,6 +513,18 @@ void R_PushDlights(const struct model_s *model);
 void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
 void R_LightPoint(const struct entity_s *currententity, vec3_t p, vec3_t color);
 
+/* Shared brightness tables (r_light.c): texture intensity boost and minimum
+ * light floor, historically GL-only (gl_image.c). Both renderers read the
+ * same tables; GL keeps its exact behavior, PVR folds them into vertex
+ * colors (it has no lightmap upload pass to bake them into). */
+extern byte r_intensitytable[256];
+extern byte r_minlighttable[256];
+extern void R_BuildIntensityTable(void);
+extern void R_BuildMinlightTable(void);
+/* Fold one 0..255 channel through the minlight floor + gamma table, the same
+ * order R_BuildLightMap and the GL entity path apply them. */
+extern byte R_LightPackGamma(int v);
+
 
 /* screen size info */
 extern refdef_t r_newrefdef;
@@ -565,6 +577,7 @@ extern cvar_t *r_particle_att_b;
 extern cvar_t *r_particle_att_c;
 extern cvar_t *r_particle_square;
 extern cvar_t *r_particle_method;
+extern cvar_t *r_intensity;
 extern cvar_t *r_dynamic;
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;

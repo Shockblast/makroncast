@@ -128,14 +128,12 @@ void qGL_ClearTextureMap(void)
 extern qboolean scrap_dirty;
 extern byte *scrap_texels;
 
-static byte intensitytable[256];
-extern cvar_t *intensity;
-
 #include "../../../common/header/shared.h"
 #include "../display/metrics_vram.h"
 
-extern cvar_t *gl_minlight;
-extern byte minlight[256];
+/* Shared brightness tables (refresh/r_light.c). The old file-local
+ * intensitytable[]/minlight[] moved there as r_intensitytable[] /
+ * r_minlighttable[] so PVR reads identical values. */
 
 qboolean R_Upload8(byte *data, int width, int height,
 		qboolean mipmap, qboolean is_sky, imagetype_t type, const uint32_t *palette);
@@ -656,9 +654,9 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 
 		for (i = 0; i < c; i++, p += 4)
 		{
-			p[0] = pal_gammatable[intensitytable[p[0]]];
-			p[1] = pal_gammatable[intensitytable[p[1]]];
-			p[2] = pal_gammatable[intensitytable[p[2]]];
+			p[0] = pal_gammatable[r_intensitytable[p[0]]];
+			p[1] = pal_gammatable[r_intensitytable[p[1]]];
+			p[2] = pal_gammatable[r_intensitytable[p[2]]];
 		}
 	}
 }
@@ -1627,14 +1625,11 @@ R_InitRendererImages(void)
 	registration_sequence = 1;
 	image_max = 0;
 
-	/* init intensity conversions */
-	if (intensity->value <= 1)
-	{
-		Cvar_Set("gl_intensity", "1");
-	}
+	/* init intensity conversions (shared tables in r_light.c) */
+	R_BuildIntensityTable();
 
 	gl_state.sw_gamma = g;
-	gl_state.inverse_intensity = g / intensity->value;
+	gl_state.inverse_intensity = g / r_intensity->value;
 
 	if (gl_config.palettedtexture)
 	{
@@ -1653,38 +1648,11 @@ R_InitRendererImages(void)
 
 	Palette_UpdateGamma(g, 1.0f);
 
-	for (i = 0; i < 256; i++)
-	{
-		int j;
-
-		j = i * intensity->value;
-		j = Q_min(j, 255);
-
-		intensitytable[i] = j;
-	}
-
-	// I know, minimum light level's calculation is much simpler than gamma.
-	// But will still need a vid_restart to apply its values to currently loaded
-	// lightmaps. Also, memory is cheaper than CPU.
-	m = Q_clamp(gl_minlight->value, 0, 255);
+	/* shared brightness tables (r_light.c); minlight_set keeps its
+	 * GL-only meaning for the lightmap/entity paths below. */
+	R_BuildMinlightTable();
+	m = Q_clamp(r_minlight->value, 0, 255);
 	gl_state.minlight_set = (m != 0);
-
-	if (!gl_state.minlight_set)	// minlight == 0
-	{
-		for (i = 0; i < 256; i++)
-		{
-			minlight[i] = i;
-		}
-	}
-	else
-	{
-		for (i = 0; i < 256; i++)
-		{
-			float inf = (255.0f - m) * (float)i / 255.0f + m;
-			inf = Q_clamp(inf, 0, 255);
-			minlight[i] = inf;
-		}
-	}
 
 	/* Only enable the shared palette extension if paletted textures are
 	 * actually in use. Enabling it unconditionally confuses the PVR when

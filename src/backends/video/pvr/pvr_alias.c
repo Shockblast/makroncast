@@ -130,11 +130,18 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			if (white) {
 				col[n] = 0xffffffffu;
 			} else {
+				/* Directional shade + minlight floor + gamma, mirroring the
+				 * GL entity path (gl_mesh.c: minlight[] then GLBUFFER_COLOR's
+				 * pal_gammatable). No intensity boost here either: GL only
+				 * boosts textures, never entity vertex colors. */
 				l = shadedots[verts[idx[n]].lightnormalindex];
 				{
-					int r = (int)(l * shadelight[0] * 255.0f); if (r > 255) r = 255;
-					int g = (int)(l * shadelight[1] * 255.0f); if (g > 255) g = 255;
-					int b = (int)(l * shadelight[2] * 255.0f); if (b > 255) b = 255;
+					int r = (int)(l * shadelight[0] * 255.0f);
+					int g = (int)(l * shadelight[1] * 255.0f);
+					int b = (int)(l * shadelight[2] * 255.0f);
+					r = R_LightPackGamma(r);
+					g = R_LightPackGamma(g);
+					b = R_LightPackGamma(b);
 					col[n] = vtx_alpha | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
 				}
 			}

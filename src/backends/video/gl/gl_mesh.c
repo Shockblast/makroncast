@@ -33,8 +33,7 @@ typedef float vec4_t[4];
 static vec4_t *s_lerped;
 static mem_buffer_t s_lerped_buf = NULL;
 extern vec3_t lightspot;
-
-extern unsigned char minlight[256];
+/* minlight table lives in refresh/r_light.c as r_minlighttable[] */
 
 /*
  * Interpolates between two frames and origins
@@ -146,7 +145,7 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 				{
 					for (i = 0; i < 3; i++)
 					{
-						idx[i] = minlight[idx[i]];
+						idx[i] = r_minlighttable[idx[i]];
 					}
 				}
 
@@ -183,7 +182,7 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 				{
 					for (i = 0; i < 3; i++)
 					{
-						idx[i] = minlight[idx[i]];
+						idx[i] = r_minlighttable[idx[i]];
 					}
 				}
 
