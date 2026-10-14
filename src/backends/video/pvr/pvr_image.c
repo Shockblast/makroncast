@@ -128,15 +128,15 @@ void PVR_PaletteInit(void)
 void PVR_PaletteSetBank(int bank, const uint32_t *rgba256)
 {
 	const byte *src = (const byte *)rgba256;
-	uint32_t base = (uint32_t)bank * 256;
+	uint32_t base = (uint32_t)bank * PVR_PAL_ENTRIES;
 	int i;
 
-	for (i = 0; i < 256; i++, src += 4) {
-		uint32_t a = (src[3] >= 128) ? 1u : 0u;
-		uint32_t r = src[0] >> 3;
-		uint32_t g = src[1] >> 3;
-		uint32_t b = src[2] >> 3;
-		pvr_set_pal_entry(base + i, (a << 15) | (r << 10) | (g << 5) | b);
+	for (i = 0; i < PVR_PAL_ENTRIES; i++, src += 4) {
+		uint32_t a = (src[3] >= PVR_PAL_ALPHA_THRESH) ? 1u : 0u;
+		uint32_t r = src[0] >> PVR_PAL_CHAN_SHIFT;
+		uint32_t g = src[1] >> PVR_PAL_CHAN_SHIFT;
+		uint32_t b = src[2] >> PVR_PAL_CHAN_SHIFT;
+		pvr_set_pal_entry(base + i, (a << PVR_PAL_A_SHIFT) | (r << PVR_PAL_R_SHIFT) | (g << PVR_PAL_G_SHIFT) | b);
 	}
 }
 
@@ -168,7 +168,7 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 
 	pvr_txr_load(vq_data, (pvr_ptr_t)vram, vq_size);
 	img->pvr_vram = vram;
-	img->vram_bytes = (vq_size + 31u) & ~31u;   /* match tracker rounding */
+	img->vram_bytes = PVR_VRAM_ROUND(vq_size);   /* match tracker rounding */
 	img->pvr_fmt = PVR_TXRFMT_VQ_ENABLE | PVR_TXRFMT_TWIDDLED | fmt_16bpp;
 }
 
@@ -205,12 +205,12 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 		pvr_txr_load_ex(raw_data, (pvr_ptr_t)vram,
 				(uint32_t)w, (uint32_t)h, PVR_TXRLOAD_16BPP);
 		img->pvr_vram = vram;
-		img->vram_bytes = (raw_size + 31u) & ~31u;
+		img->vram_bytes = PVR_VRAM_ROUND(raw_size);
 		img->pvr_fmt = PVR_TXRFMT_TWIDDLED | fmt_16bpp;
 	} else {
 		pvr_txr_load(raw_data, (pvr_ptr_t)vram, raw_size);
 		img->pvr_vram = vram;
-		img->vram_bytes = (raw_size + 31u) & ~31u;
+		img->vram_bytes = PVR_VRAM_ROUND(raw_size);
 		img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | fmt_16bpp;
 	}
 }
@@ -219,10 +219,7 @@ static void PVR_PackRGB565(const byte *src, uint16_t *dst, size_t pixels)
 {
 	size_t i;
 	for (i = 0; i < pixels; i++, src += 4) {
-		uint16_t r = src[0] >> 3;
-		uint16_t g = src[1] >> 2;
-		uint16_t b = src[2] >> 3;
-		dst[i] = (uint16_t)((r << 11) | (g << 5) | b);
+		dst[i] = PVR_PackRGB565Pixel(src[0], src[1], src[2]);
 	}
 }
 
@@ -230,11 +227,11 @@ static void PVR_PackARGB4444(const byte *src, uint16_t *dst, size_t pixels)
 {
 	size_t i;
 	for (i = 0; i < pixels; i++, src += 4) {
-		uint16_t r = src[0] >> 4;
-		uint16_t g = src[1] >> 4;
-		uint16_t b = src[2] >> 4;
-		uint16_t a = src[3] >> 4;
-		dst[i] = (uint16_t)((a << 12) | (r << 8) | (g << 4) | b);
+		uint16_t r = src[0] >> PVR_NIBBLE_SHIFT;
+		uint16_t g = src[1] >> PVR_NIBBLE_SHIFT;
+		uint16_t b = src[2] >> PVR_NIBBLE_SHIFT;
+		uint16_t a = src[3] >> PVR_NIBBLE_SHIFT;
+		dst[i] = (uint16_t)((a << PVR_A4_SHIFT) | (r << PVR_R4_SHIFT) | (g << PVR_G4_SHIFT) | b);
 	}
 }
 
@@ -316,7 +313,7 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 	Z_Free(buf);
 
 	img->pvr_vram = vram;
-	img->vram_bytes = (size + 31u) & ~31u;
+	img->vram_bytes = PVR_VRAM_ROUND(size);
 	img->pvr_fmt = (has_alpha ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_RGB565)
 		       | PVR_TXRFMT_NONTWIDDLED;
 }
@@ -363,7 +360,7 @@ void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
 
 	pvr_txr_load_ex(indices, (pvr_ptr_t)vram, w, h, PVR_TXRLOAD_8BPP);
 	img->pvr_vram = vram;
-	img->vram_bytes = (size + 31u) & ~31u;
+	img->vram_bytes = PVR_VRAM_ROUND(size);
 	img->pvr_fmt = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(palbank);
 }
 
@@ -448,7 +445,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 		 * standard palette bank (bank 0 = pal_current_rgba). VQ world
 		 * textures already take the LoadPVR path; this covers UI/pics and
 		 * WAL fallback. */
-		PVR_UploadTextureIndexed(image, pic, width, height, 0);
+		PVR_UploadTextureIndexed(image, pic, width, height, PVR_PAL_BANK_STD);
 	} else if (pic) {
 		/* it_pic and it_sprite both carry alpha (UI pics, SP2 skins and
 		 * the shared ***particle*** texture); everything else uploads

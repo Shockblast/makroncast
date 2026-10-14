@@ -18,8 +18,8 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define PVR_PART_BLEND_SRC 0x0302   /* GL_SRC_ALPHA */
-#define PVR_PART_BLEND_DST 0x0303   /* GL_ONE_MINUS_SRC_ALPHA */
+#define PVR_PART_BLEND_SRC PVR_GL_SRC_ALPHA
+#define PVR_PART_BLEND_DST PVR_GL_ONE_MINUS_SRC_ALPHA
 
 void PVR_DrawParticles(void)
 {
@@ -60,8 +60,8 @@ void PVR_DrawParticles(void)
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_PART_BLEND_SRC, PVR_PART_BLEND_DST);
-	PVR_SetTexEnv(0x2100);            /* GL_MODULATE: texel * vertex color */
-	PVR_SetWrap(1);                   /* CLAMP: full-quad 0..1 UVs */
+	PVR_SetTexEnv(PVR_GL_MODULATE);            /* texel * vertex color */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                   /* full-quad 0..1 UVs */
 	if (r_particletexture && r_particletexture->pvr_vram)
 		PVR_BindTexture(r_particletexture);
 	else
@@ -83,10 +83,7 @@ void PVR_DrawParticles(void)
 
 		R_ParticleAxes(up, right, p);
 		R_ParticleColorGamma(p, color);
-		argb = ((uint32_t)color[3] << 24) |
-			((uint32_t)color[0] << 16) |
-			((uint32_t)color[1] << 8) |
-			(uint32_t)color[2];
+		argb = PVR_PackARGB(color[3], color[0], color[1], color[2]);
 
 		/* Camera-facing quad corners: origin, origin+up, origin+up+right,
 		 * origin+right (same layout as R_DrawParticles2, single quad). */

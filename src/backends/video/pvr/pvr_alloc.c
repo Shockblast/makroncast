@@ -55,7 +55,7 @@ void *PVR_VramAlloc(unsigned bytes)
 	/* pvr_txr_load aligns its copy to 4 (__align_up(count,4)); allocating
 	 * 32-byte aligned (and size-rounded) blocks guarantees the load never
 	 * overruns into the next block and corrupts the KOS heap. */
-	bytes = (bytes + 31u) & ~31u;
+	bytes = PVR_VRAM_ROUND(bytes);
 
 	ptr = pvr_mem_malloc(bytes);
 	if (!ptr) {

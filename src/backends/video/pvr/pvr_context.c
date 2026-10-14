@@ -13,14 +13,15 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-static int st_blendsrc = 0;      /* GL_ONE == 1, GL_ZERO == 0 (from GL headers) */
-static int st_blenddst = 0;
-static int st_texenv = 0;        /* GL_MODULASE == 0x2100 */
-static int st_wrap = 0;         /* 0 = REPEAT (world tiling), 1 = CLAMP (full-quad) */
-static int st_depthtest = 1;    /* 1 = GEQUAL (default), 0 = ALWAYS (no test) */
+static int st_blendsrc = PVR_GL_ONE;      /* overwritten before first flush */
+static int st_blenddst = PVR_GL_ZERO;
+static int st_texenv = 0;        /* PVR_GL_MODULATE once set */
+static int st_wrap = PVR_WRAP_REPEAT;         /* world tiling */
+static int st_filter = PVR_FILTER_BILINEAR;       /* default magnification */
+static int st_depthtest = PVR_DEPTH_ON;    /* GEQUAL default */
 static image_t *st_lasttex;
 static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
-static int st_lastlist = -1;
+static int st_lastlist = PVR_LIST_NONE;
 static qboolean st_dirty = true;
 
 static pvr_poly_hdr_t st_hdr;
@@ -30,14 +31,14 @@ static pvr_poly_hdr_t st_hdr;
 static pvr_blend_mode_t PVR_MapBlend(int glfactor)
 {
 	switch (glfactor) {
-	case 0x0000: return PVR_BLEND_ZERO;                  /* GL_ZERO */
-	case 0x0001: return PVR_BLEND_ONE;                   /* GL_ONE */
-	case 0x0306: return PVR_BLEND_DESTCOLOR;             /* GL_DST_COLOR */
-	case 0x0307: return PVR_BLEND_INVDESTCOLOR;          /* GL_ONE_MINUS_DST_COLOR */
-	case 0x0302: return PVR_BLEND_SRCALPHA;              /* GL_SRC_ALPHA */
-	case 0x0303: return PVR_BLEND_INVSRCALPHA;           /* GL_ONE_MINUS_SRC_ALPHA */
-	case 0x0304: return PVR_BLEND_DESTALPHA;             /* GL_DST_ALPHA */
-	case 0x0305: return PVR_BLEND_INVDESTALPHA;          /* GL_ONE_MINUS_DST_ALPHA */
+	case PVR_GL_ZERO: return PVR_BLEND_ZERO;
+	case PVR_GL_ONE: return PVR_BLEND_ONE;
+	case PVR_GL_DST_COLOR: return PVR_BLEND_DESTCOLOR;
+	case PVR_GL_ONE_MINUS_DST_COLOR: return PVR_BLEND_INVDESTCOLOR;
+	case PVR_GL_SRC_ALPHA: return PVR_BLEND_SRCALPHA;
+	case PVR_GL_ONE_MINUS_SRC_ALPHA: return PVR_BLEND_INVSRCALPHA;
+	case PVR_GL_DST_ALPHA: return PVR_BLEND_DESTALPHA;
+	case PVR_GL_ONE_MINUS_DST_ALPHA: return PVR_BLEND_INVDESTALPHA;
 	default:     return PVR_BLEND_ONE;
 	}
 }
@@ -66,7 +67,20 @@ void PVR_SetTexEnv(int env)
 void PVR_SetWrap(int clamp_1_repeat_0)
 {
 	if (clamp_1_repeat_0 != st_wrap) {
-		st_wrap = clamp_1_repeat_0;
+		st_wrap = clamp_1_repeat_0 ? PVR_WRAP_CLAMP : PVR_WRAP_REPEAT;
+		st_dirty = true;
+	}
+}
+
+/* Texture magnification filter for the compiled header. Everything uses
+ * BILINEAR except the menu dither stipple, which needs unfiltered point
+ * sampling (bilinear would smear the 8x8 checker into gray). Callers that
+ * change it must restore BILINEAR afterwards: the state is a global cache. */
+void PVR_SetFilter(int linear_1_nearest_0)
+{
+	int v = linear_1_nearest_0 ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST;
+	if (v != st_filter) {
+		st_filter = v;
 		st_dirty = true;
 	}
 }
@@ -78,7 +92,7 @@ void PVR_SetWrap(int clamp_1_repeat_0)
  * a global cache and would otherwise leak into the next pass. */
 void PVR_SetDepthTest(int enable_1_disable_0)
 {
-	int v = enable_1_disable_0 ? 1 : 0;
+	int v = enable_1_disable_0 ? PVR_DEPTH_ON : PVR_DEPTH_OFF;
 	if (v != st_depthtest) {
 		st_depthtest = v;
 		st_dirty = true;
@@ -95,7 +109,8 @@ void PVR_ResetState(void)
 {
 	st_lasttex = NULL;
 	st_lastvram = NULL;
-	st_lastlist = -1;
+	st_lastlist = PVR_LIST_NONE;
+	st_filter = PVR_FILTER_BILINEAR;               /* default magnification */
 	st_dirty = true;
 }
 
@@ -106,7 +121,7 @@ void PVR_FlushState(void)
 	int list = pvr_frame_list;
 	void *curvram = (tex && tex->pvr_vram) ? tex->pvr_vram : NULL;
 
-	if (list < 0)
+	if (list == PVR_LIST_NONE)
 		return;                    /* no list open; nothing to submit into */
 
 	/* NOTE: the VRAM pointer is part of the cache key, not just the image
@@ -119,15 +134,16 @@ void PVR_FlushState(void)
 		return;
 
 	if (tex && tex->pvr_vram) {
-		pvr_filter_mode_t filt = PVR_FILTER_BILINEAR;
+		pvr_filter_mode_t filt = st_filter ? PVR_FILTER_BILINEAR
+						   : PVR_FILTER_NONE;
 		pvr_poly_cxt_txr(&cxt, list, (int)tex->pvr_fmt,
 				 (int)tex->upload_width, (int)tex->upload_height,
 				 (pvr_ptr_t)tex->pvr_vram, filt);
-		if (st_texenv == 0x1E01)          /* GL_REPLACE */
+		if (st_texenv == PVR_GL_REPLACE)
 			cxt.txr.env = PVR_TXRENV_REPLACE;
 		else if (st_texenv == PVR_TEXENV_MODULATEALPHA)
 			cxt.txr.env = PVR_TXRENV_MODULATEALPHA;
-		else                              /* GL_MODULATE */
+		else                              /* PVR_GL_MODULATE */
 			cxt.txr.env = PVR_TXRENV_MODULATE;
 		/* in the opaque list texel/palette alpha is irrelevant; disable it
 		 * so index 255 shows its color. */

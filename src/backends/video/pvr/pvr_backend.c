@@ -10,7 +10,7 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-int     pvr_frame_list = -1;
+int     pvr_frame_list = PVR_LIST_NONE;
 float   pvr_depth_bias = 0.0f;   /* added to submitted 1/w (view weapon) */
 
 static unsigned pvr_lists_done;  /* bitmask of lists already finished */
@@ -31,7 +31,7 @@ static float    pvr_clear[3] = { 0.0f, 0.0f, 0.0f };
 static pvr_init_params_t pvr_params = {
 	.opb_sizes = { PVR_BINSIZE_8, PVR_BINSIZE_0, PVR_BINSIZE_8,
 			PVR_BINSIZE_0, PVR_BINSIZE_8 }, /* OP, OP-mod, TR, TR-mod, PT */
-	.vertex_buf_size = 2560 * 256,	/* 640KB VRAM */
+	.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H,	/* 640KB VRAM */
 	.dma_enabled = 0,		/* store queues, no vertex DMA */
 	.fsaa_enabled = 0,
 	.autosort_disabled = 0,		/* 0 = PVR autosorts translucents */
@@ -67,7 +67,7 @@ void PVR_Backend_Init(void)
 	pvr_inited = true;
 
 	Com_Printf("PVR backend: VRAM avail=%zu (%zu bytes vertex/frames)\n",
-		   pvr_mem_available(), 2560 * 256 * 2 + 2 * 640 * 480 * 2);
+		   pvr_mem_available(), PVR_VERTBUF_W * PVR_VERTBUF_H * 2 + 2 * PVR_FB_W * PVR_FB_H * PVR_FB_BPP);
 }
 
 void PVR_Backend_Shutdown(void)
@@ -106,16 +106,16 @@ void PVR_DrawTestTriangle(void)
 	pvr_prim(&hdr, sizeof(hdr));
 
 	vp = pvr_dr_target(NULL);
-	vp->flags = PVR_CMD_VERTEX;     vp->x = 320; vp->y =  80; vp->z = 1.0f;
-	vp->argb  = 0xffff0000;         pvr_dr_commit(vp);
+	vp->flags = PVR_CMD_VERTEX;     vp->x = 320; vp->y =  80; vp->z = PVR_2D_Z;
+	vp->argb  = PVR_PACK_TEST_RED;         pvr_dr_commit(vp);
 
 	vp = pvr_dr_target(NULL);
-	vp->flags = PVR_CMD_VERTEX;     vp->x = 560; vp->y = 400; vp->z = 1.0f;
-	vp->argb  = 0xff00ff00;         pvr_dr_commit(vp);
+	vp->flags = PVR_CMD_VERTEX;     vp->x = 560; vp->y = 400; vp->z = PVR_2D_Z;
+	vp->argb  = PVR_PACK_TEST_GREEN;         pvr_dr_commit(vp);
 
 	vp = pvr_dr_target(NULL);
-	vp->flags = PVR_CMD_VERTEX_EOL; vp->x =  80; vp->y = 400; vp->z = 1.0f;
-	vp->argb  = 0xff0000ff;         pvr_dr_commit(vp);
+	vp->flags = PVR_CMD_VERTEX_EOL; vp->x =  80; vp->y = 400; vp->z = PVR_2D_Z;
+	vp->argb  = PVR_PACK_TEST_BLUE;         pvr_dr_commit(vp);
 }
 
 /*--------------------------------------------------------------------------
@@ -125,7 +125,7 @@ void PVR_BeginFrame(void)
 {
 	pvr_wait_ready();
 	pvr_scene_begin();
-	pvr_frame_list = -1;
+	pvr_frame_list = PVR_LIST_NONE;
 	pvr_lists_done = 0;
 	pvr_depth_bias = 0.0f;
 
@@ -141,7 +141,7 @@ void PVR_BeginFrame(void)
 	 * Sys_DebugPrintf for the same line.) */
 	static int fpscr_bad_frames = 0;
 
-	if (__builtin_sh_get_fpscr() & (1u << 19)) {
+	if (__builtin_sh_get_fpscr() & (1u << PVR_FPSCR_PR_BIT)) {
 		extern void CPU_SetupFPU(void);
 		CPU_SetupFPU();
 		fpscr_bad_frames++;
@@ -162,7 +162,7 @@ void PVR_ListBegin(int list)
 		return;
 	}
 
-	if (pvr_frame_list != -1) {
+	if (pvr_frame_list != PVR_LIST_NONE) {
 		pvr_list_finish();
 		pvr_lists_done |= (1u << pvr_frame_list);
 	}
@@ -172,10 +172,10 @@ void PVR_ListBegin(int list)
 
 void PVR_EndFrame(void)
 {
-	if (pvr_frame_list != -1) {
+	if (pvr_frame_list != PVR_LIST_NONE) {
 		pvr_list_finish();
 		pvr_lists_done |= (1u << pvr_frame_list);
-		pvr_frame_list = -1;
+		pvr_frame_list = PVR_LIST_NONE;
 	}
 	pvr_scene_finish();
 }

@@ -75,7 +75,7 @@ qboolean R_Init(void)
 	/* shared turb sine table (water warp), same scale as the GL build */
 	R_InitWarpTables();
 	for (j = 0; j < WARP_CYCLE; j++)
-		r_turbsin[j] *= 4.0f;
+		r_turbsin[j] *= PVR_WARP_AMPLITUDE;
 
 	R_RegisterPVR();              /* shared (r_cvar.c) + PVR-specific cvars */
 
@@ -84,7 +84,7 @@ qboolean R_Init(void)
 	/* Palette RAM died with pvr_shutdown on a vid_restart; the banks are
 	 * reprogrammed from the surviving pal_current_rgba (R_SetPalette runs
 	 * again on re-prep, but paletted skins must work even before that). */
-	PVR_PaletteSetBank(0, pal_current_rgba);
+	PVR_PaletteSetBank(PVR_PAL_BANK_STD, pal_current_rgba);
 	R_InitImages();
 	Mod_Init();
 	Draw_InitLocal();             /* conchars necesita el allocator VRAM */
@@ -92,8 +92,8 @@ qboolean R_Init(void)
 	PVR_InitRendererImages();
 
 	/* viewport: fixed native 640x480 (vid_init set the display) */
-	viddef.width = 640;
-	viddef.height = 480;
+	viddef.width = PVR_NATIVE_W;
+	viddef.height = PVR_NATIVE_H;
 
 	pvr_inited = true;
 	return true;
@@ -215,6 +215,11 @@ void R_RenderFrame(refdef_t *fd)
 	PVR_RenderFlares();           /* additive glow billboards (TR, no depth test) */
 
 	PVR_RenderLensFlares();       /* lens ghosts over the gun (TR, no depth test) */
+
+	/* Fullscreen blend last in the 3D view (GL runs R_Flash after the
+	 * lens pass): damage flash, underwater, quad/suit tints. The PT HUD
+	 * drawn later covers it back. */
+	PVR_PolyBlend();
 }
 
 void R_BeginFrame(float camera_separation)
@@ -247,7 +252,7 @@ void R_SetPalette(const unsigned char *palette)
 	int step = (palette && palette[3] == 255 && palette[7] == 255 && palette[11] == 255)
 		   ? 4 : 3;
 	Palette_SetCurrent(palette, step);
-	PVR_PaletteSetBank(0, pal_current_rgba);
+	PVR_PaletteSetBank(PVR_PAL_BANK_STD, pal_current_rgba);
 }
 
 /*--------------------------------------------------------------------------

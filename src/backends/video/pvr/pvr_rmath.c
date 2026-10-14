@@ -19,7 +19,7 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define PVR_DEG2RAD(d) ((d) * (float)M_PI / 180.0f)
+#define PVR_DEG2RAD(d) ((d) * (float)M_PI / PVR_DEG2RAD_DIV)
 
 #define PVR_NEARCLIP 4.0f
 
@@ -49,7 +49,7 @@ void PVR_SetupEntityMatrices(entity_t *e)
 	shz_xmtrx_rotate_z(PVR_DEG2RAD( e->angles[1]));
 	shz_xmtrx_rotate_y(PVR_DEG2RAD(-e->angles[0]));
 	shz_xmtrx_rotate_x(PVR_DEG2RAD(-e->angles[2]));
-	if (sf != 0.0f && sf != 1.0f)
+	if (sf != PVR_ZERO_SCALE && sf != PVR_IDENTITY_SCALE)
 		shz_xmtrx_scale(sf, sf, sf);
 }
 
@@ -67,11 +67,11 @@ void PVR_SetupGunMatrices(void)
 
 	shz_xmtrx_init_identity();
 	shz_xmtrx_apply_screen(vw, vh);
-	shz_xmtrx_apply_perspective(fov * (float)M_PI / 180.0f, vw / vh, PVR_NEARCLIP);
+	shz_xmtrx_apply_perspective(fov * (float)M_PI / PVR_DEG2RAD_DIV, vw / vh, PVR_NEARCLIP);
 
 	/* put Z going up */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-90.0f));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD( 90.0f));
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD( PVR_ZUP_ANGLE));
 
 	/* view angles (same as the world pass) */
 	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));
@@ -82,8 +82,8 @@ void PVR_SetupGunMatrices(void)
 			    -r_newrefdef.vieworg[2]);
 
 	/* lefthand mirrors the gun on the X axis (GL does glScalef(-1,1,1)) */
-	if (r_lefthand->value == 1.0f)
-		shz_xmtrx_scale(-1.0f, 1.0f, 1.0f);
+	if (r_lefthand->value == PVR_LEFTHAND_VALUE)
+		shz_xmtrx_scale(PVR_MIRROR_X, 1.0f, 1.0f);
 
 	PVR_StoreWorldMatrix();   /* becomes the base for the weapon entity */
 }
@@ -102,7 +102,7 @@ void PVR_SetupGLMatrices(int scale)
 {
 	float vw = (float)r_newrefdef.width;
 	float vh = (float)r_newrefdef.height;
-	float fovy_rad = r_newrefdef.fov_y * (float)M_PI / 180.0f;
+	float fovy_rad = r_newrefdef.fov_y * (float)M_PI / PVR_DEG2RAD_DIV;
 	float aspect = vw / vh;
 
 	(void)scale;   /* r_scale downsampling not applied on the PVR path */
@@ -112,8 +112,8 @@ void PVR_SetupGLMatrices(int scale)
 	shz_xmtrx_apply_perspective(fovy_rad, aspect, PVR_NEARCLIP);
 
 	/* put Z going up */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-90.0f));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD( 90.0f));
+	shz_xmtrx_rotate_x(PVR_DEG2RAD(-PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_z(PVR_DEG2RAD( PVR_ZUP_ANGLE));
 
 	/* view angles: roll (X), pitch (Y), yaw (Z) -- negated, like R_SetupGL */
 	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));

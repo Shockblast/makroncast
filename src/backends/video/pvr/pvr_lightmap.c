@@ -26,9 +26,6 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define PVR_LM_BLOCK 128
-#define PVR_LM_MAX_ATLAS 32
-
 static byte *pvr_lm_ram[PVR_LM_MAX_ATLAS];
 /* Baked atlases live in real image_t slots ("***lmN***") so the stock bind,
  * header-cache and imagelist-VRAM paths work untouched; the slots are pinned
@@ -63,7 +60,7 @@ size_t PVR_LightmapsVRAMBytes(void)
 	int i;
 
 	for (i = 0; i < pvr_lm_resident; i++)
-		n += (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2;
+		n += (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP;
 	return n;
 }
 
@@ -160,11 +157,11 @@ static qboolean PVR_LM_AllocAtlas(void)
 	if (pvr_lm_used >= PVR_LM_MAX_ATLAS)
 		return false;
 	pvr_lm_ram[pvr_lm_used] = (byte *)Z_Malloc(
-		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
 	if (!pvr_lm_ram[pvr_lm_used])
 		return false;
 	Mem_Zero(pvr_lm_ram[pvr_lm_used],
-		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
 	pvr_lm_used++;
 	return true;
 }
@@ -207,8 +204,8 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	if (surf->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
 		return;
 
-	smax = (surf->extents[0] >> 4) + 1;
-	tmax = (surf->extents[1] >> 4) + 1;
+	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
+	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
 
 	if ((smax <= 0) || (tmax <= 0) ||
 	    (smax > PVR_LM_BLOCK) || (tmax > PVR_LM_BLOCK))
@@ -241,10 +238,10 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	surf->lightmaptexturenum = pvr_lm_used - 1;
 
 	base = pvr_lm_ram[surf->lightmaptexturenum];
-	base += (surf->light_t * PVR_LM_BLOCK + surf->light_s) * 4;
+	base += (surf->light_t * PVR_LM_BLOCK + surf->light_s) * PVR_LM_RAM_BPP;
 
 	R_SetCacheState(surf);
-	R_BuildLightMap(surf, base, PVR_LM_BLOCK * 4, 4);
+	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
 }
 
 /* Pack one RGBA atlas to twiddled RGB565 VRAM (128x128 POT: twiddle-safe). */
@@ -255,19 +252,16 @@ static void *PVR_LM_UploadAtlas(const byte *rgba)
 	void *vram;
 	size_t k;
 
-	packed = (uint16_t *)Z_Malloc(pixels * 2);
+	packed = (uint16_t *)Z_Malloc(pixels * PVR_LM_BPP);
 	if (!packed)
 		return NULL;
 
 	for (k = 0; k < pixels; k++)
 	{
-		uint16_t r = rgba[k * 4 + 0] >> 3;
-		uint16_t g = rgba[k * 4 + 1] >> 2;
-		uint16_t b = rgba[k * 4 + 2] >> 3;
-		packed[k] = (uint16_t)((r << 11) | (g << 5) | b);
+		packed[k] = PVR_PackRGB565Pixel(rgba[k * 4 + 0], rgba[k * 4 + 1], rgba[k * 4 + 2]);
 	}
 
-	vram = PVR_VramAllocStalePurge((unsigned)(pixels * 2));
+	vram = PVR_VramAllocStalePurge((unsigned)(pixels * PVR_LM_BPP));
 	if (!vram)
 	{
 		Z_Free(packed);
@@ -317,7 +311,7 @@ LM_EndBuildingLightmaps(void)
 		slot->sh = slot->th = 1.0f;
 		slot->pvr_vram = vram;
 		slot->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
-		slot->vram_bytes = ((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2 + 31u) & ~31u;
+		slot->vram_bytes = PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
 		slot->registration_sequence = registration_sequence;
 		pvr_lm_image[i] = slot;
 		Z_Free(pvr_lm_ram[i]);
@@ -401,7 +395,7 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	if (!pvr_lm_dyn_ram)
 	{
 		pvr_lm_dyn_ram = (byte *)Z_Malloc(
-			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
 		if (!pvr_lm_dyn_ram)
 		{
 			pvr_lm_dyn_dead = true;
@@ -409,8 +403,8 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 		}
 	}
 
-	smax = (surf->extents[0] >> 4) + 1;
-	tmax = (surf->extents[1] >> 4) + 1;
+	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
+	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
 
 	if (smax <= 0 || tmax <= 0 ||
 	    smax > PVR_LM_BLOCK || tmax > PVR_LM_BLOCK)
@@ -444,11 +438,11 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	}
 
 	base = pvr_lm_dyn_ram +
-		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * 4;
+		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * PVR_LM_RAM_BPP;
 
 	/* dlightframe == frame here, so the shared baker folds the dynamic
 	 * lights in (same content GL uploads to its dynamic atlas). */
-	R_BuildLightMap(surf, base, PVR_LM_BLOCK * 4, 4);
+	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
 	pvr_lm_dyn_n++;
 	return true;
 }
@@ -474,7 +468,7 @@ void PVR_LM_UploadDynamic(void)
 			return;
 		}
 		vram = PVR_VramAllocStalePurge(
-			(unsigned)(PVR_LM_BLOCK * PVR_LM_BLOCK * 2));
+			(unsigned)(PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP));
 		if (!vram)
 		{
 			Com_DPrintf("PVR lightmaps: dynamic atlas OOM, dlights stay vertex-less\n");
@@ -495,21 +489,18 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_img->pvr_vram = vram;
 		pvr_lm_dyn_img->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
 		pvr_lm_dyn_img->vram_bytes =
-			((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2 + 31u) & ~31u;
+			PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
 		pvr_lm_dyn_img->registration_sequence = registration_sequence;
 	}
 
 	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
-	packed = (uint16_t *)Z_Malloc(pixels * 2);
+	packed = (uint16_t *)Z_Malloc(pixels * PVR_LM_BPP);
 	if (!packed)
 		return;
 
 	for (k = 0; k < pixels; k++)
 	{
-		uint16_t r = pvr_lm_dyn_ram[k * 4 + 0] >> 3;
-		uint16_t g = pvr_lm_dyn_ram[k * 4 + 1] >> 2;
-		uint16_t b = pvr_lm_dyn_ram[k * 4 + 2] >> 3;
-		packed[k] = (uint16_t)((r << 11) | (g << 5) | b);
+		packed[k] = PVR_PackRGB565Pixel(pvr_lm_dyn_ram[k * 4 + 0], pvr_lm_dyn_ram[k * 4 + 1], pvr_lm_dyn_ram[k * 4 + 2]);
 	}
 
 	pvr_txr_load_ex(packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,

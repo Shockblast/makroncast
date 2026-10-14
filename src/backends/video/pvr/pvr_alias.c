@@ -28,10 +28,6 @@ static float s_lerp[4 * MAX_VERTS];
 
 #define PVR_ALIAS_MAX_PRIM 64
 
-/* Lifts the view weapon above world depth (added to submitted 1/w). Tune on
- * hardware: larger = weapon always in front of nearby walls. */
-#define PVR_WEAPON_DEPTH_BIAS 0.1f
-
 /* Emit one glcommand primitive (count<0 = fan, else strip). Every path
  * submits only complete, EOL-terminated geometry: fully-visible strips
  * go out as one strip, anything touching the near plane is clipped
@@ -46,7 +42,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 	int anyvis = 0, allvis = 1;
 	int i;
 
-	if (count < 3 || count > PVR_ALIAS_MAX_PRIM)
+	if (count < PVR_MIN_POLY_VERTS || count > PVR_ALIAS_MAX_PRIM)
 		return 0;
 
 	/* transform + visibility (no submits yet) */
@@ -128,7 +124,7 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			order += 3;
 
 			if (white) {
-				col[n] = 0xffffffffu;
+				col[n] = PVR_WHITE_ARGB;
 			} else {
 				/* Directional shade + minlight floor + gamma, mirroring the
 				 * GL entity path (gl_mesh.c: minlight[] then GLBUFFER_COLOR's
@@ -136,13 +132,13 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 				 * boosts textures, never entity vertex colors. */
 				l = shadedots[verts[idx[n]].lightnormalindex];
 				{
-					int r = (int)(l * shadelight[0] * 255.0f);
-					int g = (int)(l * shadelight[1] * 255.0f);
-					int b = (int)(l * shadelight[2] * 255.0f);
+					int r = (int)(l * shadelight[0] * PVR_CHANNEL_MAXF);
+					int g = (int)(l * shadelight[1] * PVR_CHANNEL_MAXF);
+					int b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
 					r = R_LightPackGamma(r);
 					g = R_LightPackGamma(g);
 					b = R_LightPackGamma(b);
-					col[n] = vtx_alpha | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+					col[n] = vtx_alpha | ((unsigned)r << PVR_RED_SHIFT) | ((unsigned)g << PVR_GREEN_SHIFT) | (unsigned)b;
 				}
 			}
 			n++;
@@ -158,8 +154,8 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
  * When translucent, emits into the TR list with SRC_ALPHA blend and the
  * entity alpha folded into each vertex color.
  */
-static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
-			       qboolean translucent)
+void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
+		       qboolean translucent)
 {
 	int i;
 	dmdl_t *paliashdr;
@@ -171,7 +167,7 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
 	float backlerp = currententity->backlerp;
-	uint32_t vtx_alpha = 0xff000000u;
+	uint32_t vtx_alpha = PVR_OPAQUE_BLACK_ARGB;
 
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
 		R_CullAliasModel(currentmodel, bbox, currententity))
@@ -191,16 +187,16 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	{
 		VectorClear(shadelight);
 		if (currententity->flags & RF_SHELL_HALF_DAM)
-			shadelight[0] = 0.56, shadelight[1] = 0.59, shadelight[2] = 0.45;
+			shadelight[0] = PVR_SHELL_HALF_R, shadelight[1] = PVR_SHELL_HALF_G, shadelight[2] = PVR_SHELL_HALF_B;
 		if (currententity->flags & RF_SHELL_DOUBLE)
-			shadelight[0] = 0.9, shadelight[1] = 0.7;
-		if (currententity->flags & RF_SHELL_RED)    shadelight[0] = 1.0;
-		if (currententity->flags & RF_SHELL_GREEN)  shadelight[1] = 1.0;
-		if (currententity->flags & RF_SHELL_BLUE)   shadelight[2] = 1.0;
+			shadelight[0] = PVR_SHELL_DBL_R, shadelight[1] = PVR_SHELL_DBL_G;
+		if (currententity->flags & RF_SHELL_RED)    shadelight[0] = PVR_SHELL_FULL;
+		if (currententity->flags & RF_SHELL_GREEN)  shadelight[1] = PVR_SHELL_FULL;
+		if (currententity->flags & RF_SHELL_BLUE)   shadelight[2] = PVR_SHELL_FULL;
 	}
 	else if (currententity->flags & RF_FULLBRIGHT)
 	{
-		shadelight[0] = shadelight[1] = shadelight[2] = 1.0;
+		shadelight[0] = shadelight[1] = shadelight[2] = PVR_SHELL_FULL;
 	}
 	else
 	{
@@ -242,17 +238,17 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 	if (translucent) {
 		float a = currententity->alpha;
 		if (a < 0.0f) a = 0.0f;
-		if (a > 1.0f) a = 1.0f;
-		vtx_alpha = ((uint32_t)(a * 255.0f)) << 24;
+		if (a > PVR_ALPHA_OPAQUE) a = PVR_ALPHA_OPAQUE;
+		vtx_alpha = PVR_Alpha8(a) << PVR_ALPHA_SHIFT;
 		PVR_ListBegin(PVR_LIST_TR_POLY);
-		PVR_SetBlend(0x0302, 0x0303);  /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
+		PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 		PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* vertex alpha drives the fade */
 	} else {
 		PVR_ListBegin(PVR_LIST_OP_POLY);
-		PVR_SetBlend(0x0001, 0x0000);  /* GL_ONE, GL_ZERO: opaque */
-		PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
+		PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);  /* opaque */
+		PVR_SetTexEnv(PVR_GL_MODULATE);
 	}
-	PVR_SetWrap(0);                     /* REPEAT (GL leaves skins wrapping;
+	PVR_SetWrap(PVR_WRAP_REPEAT);                     /* REPEAT (GL leaves skins wrapping;
 					     * never inherit a CLAMP pass) */
 	PVR_FlushState();
 
@@ -308,8 +304,8 @@ static void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmo
 		if (glow_skin && glow_skin->pvr_vram)
 		{
 			PVR_ListBegin(PVR_LIST_TR_POLY);
-			PVR_SetBlend(0x0001, 0x0001);  /* GL_ONE, GL_ONE */
-			PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
+			PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
+			PVR_SetTexEnv(PVR_GL_MODULATE);
 			PVR_BindTexture(glow_skin);
 			PVR_FlushState();
 			PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 1);
@@ -347,19 +343,19 @@ static void PVR_DrawBeam(const entity_t *e)
 
 	VectorSubtract(r_origin, origin, to_camera);
 	CrossProduct(to_camera, normalized_direction, right);
-	if (VectorNormalize(right) < 0.01f)
+	if (VectorNormalize(right) < PVR_BEAM_PARALLEL_EPS)
 		PerpendicularVector(right, normalized_direction);
-	VectorScale(right, e->frame / 2, right);
+	VectorScale(right, e->frame / PVR_BEAM_HALF, right);
 
-	r = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
-	g = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 8) & 0xFF;
-	b = (LittleLong(pal_base[e->skinnum & 0xFF]) >> 16) & 0xFF;
-	a = e->alpha * 255.0f;
-	if (a > 255) a = 255;
-	argb = ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+	r = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK])) & PVR_PAL_IDX_MASK;
+	g = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_GREEN_SHIFT) & PVR_PAL_IDX_MASK;
+	b = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_RED_SHIFT) & PVR_PAL_IDX_MASK;
+	a = e->alpha * PVR_CHANNEL_MAXF;
+	if (a > PVR_CHANNEL_MAX) a = PVR_CHANNEL_MAX;
+	argb = PVR_PackARGB((uint32_t)a, (uint32_t)r, (uint32_t)g, (uint32_t)b);
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(0x0001, 0x0001);      /* GL_ONE, GL_ONE: additive */
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
 	PVR_BindTexture(NULL);             /* untextured */
 	PVR_FlushState();
 

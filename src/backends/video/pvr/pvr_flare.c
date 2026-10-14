@@ -40,12 +40,12 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	VectorScale(vup, size, up);
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(0x0302, 0x0001);      /* GL_SRC_ALPHA, GL_ONE: additive */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE);      /* additive */
 	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO:
 					    * plain MODULATE takes alpha from
 					    * the texture only and drops the
 					    * vertex fade (binary pop). */
-	PVR_SetWrap(1);                    /* CLAMP: full-quad 0..1 must not tile */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* full-quad 0..1 must not tile */
 	PVR_BindTexture(tex);
 	PVR_FlushState();
 
@@ -95,11 +95,11 @@ static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
 
 	{
 		float intens = R_LensIntensity();
-		uint32_t a8 = (uint32_t)(alpha * 255.0f); if (a8 > 255) a8 = 255;
-		uint32_t r = (uint32_t)((color[0] / 255.0f) * intens * 255.0f); if (r > 255) r = 255;
-		uint32_t g = (uint32_t)((color[1] / 255.0f) * intens * 255.0f); if (g > 255) g = 255;
-		uint32_t b = (uint32_t)((color[2] / 255.0f) * intens * 255.0f); if (b > 255) b = 255;
-		uint32_t argb = (a8 << 24) | (r << 16) | (g << 8) | b;
+		uint32_t a8 = (uint32_t)(alpha * PVR_CHANNEL_MAXF); if (a8 > PVR_CHANNEL_MAX) a8 = PVR_CHANNEL_MAX;
+		uint32_t r = (uint32_t)((color[0] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
+		uint32_t g = (uint32_t)((color[1] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
+		uint32_t b = (uint32_t)((color[2] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
+		uint32_t argb = PVR_PackARGB(a8, r, g, b);
 		PVR_FlareQuad(gp, gsize, tex, argb);
 	}
 }
@@ -111,7 +111,6 @@ static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
  * these polys last inside TR (nearest), so translucent water and
  * particles also blend under them. Reset after each loop: like all
  * PVR global state, it must never leak into the next pass. */
-#define PVR_FLARE_DEPTH_BIAS 1.0f
 
 /*
  * PVR_RenderFlares -- main additive glow billboards. Whole quads float
@@ -154,7 +153,7 @@ void PVR_RenderFlares(void)
 	 * water and monsters (occlusion comes from the fade, not from
 	 * clipping). Both re-enabled after the loop: the state is a
 	 * global cache and must never leak into the next pass. */
-	PVR_SetDepthTest(0);
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
 
 	for (i = 0; i < r_numflares; i++)
 	{
@@ -173,22 +172,22 @@ void PVR_RenderFlares(void)
 		target = R_FlareOcclusionTarget(fl, dist);
 		fade = R_FlareUpdateFade(i, target);
 
-		if (fade < 0.02f)
+		if (fade < PVR_ALPHA_FADE_EPS)
 			continue;
 
 		size = R_FlareBillboardSize(fl, dist);
-		intens = r_flare_intens ? r_flare_intens->value : 1.5f;
+		intens = r_flare_intens ? r_flare_intens->value : PVR_FLARE_INTENS_DEF;
 
-		a8 = (uint32_t)(fade * 255.0f);
-		r = (uint32_t)((fl->color[0] / 255.0f) * intens * 255.0f); if (r > 255) r = 255;
-		g = (uint32_t)((fl->color[1] / 255.0f) * intens * 255.0f); if (g > 255) g = 255;
-		b = (uint32_t)((fl->color[2] / 255.0f) * intens * 255.0f); if (b > 255) b = 255;
-		argb = (a8 << 24) | (r << 16) | (g << 8) | b;
+		a8 = (uint32_t)(fade * PVR_CHANNEL_MAXF);
+		r = (uint32_t)((fl->color[0] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
+		g = (uint32_t)((fl->color[1] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
+		b = (uint32_t)((fl->color[2] / PVR_CHANNEL_MAXF) * intens * PVR_CHANNEL_MAXF); if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
+		argb = PVR_PackARGB(a8, r, g, b);
 
 		PVR_FlareQuad(origin, size, R_FlareTextureFor(fl), argb);
 	}
 
-	PVR_SetDepthTest(1);
+	PVR_SetDepthTest(PVR_DEPTH_ON);
 	pvr_depth_bias = 0.0f;
 }
 
@@ -223,14 +222,14 @@ void PVR_RenderLensFlares(void)
 
 	/* Ghosts render over the gun and over monsters (GL parity): depth
 	 * test off, both restored after the loop so nothing leaks. */
-	PVR_SetDepthTest(0);
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
 
 	for (i = 0; i < r_numflares; i++)
 	{
 		mk_flare_entry_t *fl = &r_flares[i];
 		vec3_t origin, v;
 		float dist, size, fade;
-		float lensdist = r_lens_dist ? r_lens_dist->value : 512.0f;
+		float lensdist = r_lens_dist ? r_lens_dist->value : PVR_LENS_DIST_DEF;
 		int k;
 
 		VectorCopy(fl->origin, origin);
@@ -241,7 +240,7 @@ void PVR_RenderLensFlares(void)
 			continue;
 
 		fade = r_flarefade[i];
-		if (fade < 0.02f)
+		if (fade < PVR_ALPHA_FADE_EPS)
 			continue;
 
 		size = R_FlareBillboardSize(fl, dist);
@@ -249,7 +248,7 @@ void PVR_RenderLensFlares(void)
 			PVR_DrawLensGhost(origin, dist, size, fade, fl->color, R_LensTextureFor(fl), k);
 	}
 
-	PVR_SetDepthTest(1);
+	PVR_SetDepthTest(PVR_DEPTH_ON);
 	pvr_depth_bias = 0.0f;
 }
 

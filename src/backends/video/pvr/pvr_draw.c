@@ -16,8 +16,6 @@
 
 image_t *draw_chars;   /* console font (pics/conchars) */
 
-#define PVR_2D_Z 1.0f
-
 /* Emit one textured 2D quad (2 triangles) into the PT list. */
 static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			   float sl, float tl, float sh, float th)
@@ -30,8 +28,8 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 		return;
 
 	PVR_ListBegin(PVR_LIST_PT_POLY);
-	PVR_SetBlend(0x0302, 0x0303);      /* GL_SRC_ALPHA, INV */
-	PVR_SetTexEnv(0x1E01);             /* GL_REPLACE */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
 	PVR_BindTexture(img);
 	PVR_FlushState();
 
@@ -56,7 +54,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			vp->z = PVR_2D_Z;
 			vp->u = us[vi];
 			vp->v = vs[vi];
-			vp->argb = 0xffffffff;
+			vp->argb = PVR_WHITE_ARGB;
 			vp->oargb = 0;
 			pvr_dr_commit(vp);
 		}
@@ -74,10 +72,10 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	if (w <= 0 || h <= 0)
 		return;
 
-	col = pal_base[c & 0xff] | 0xff000000u;
+	col = pal_base[c & PVR_PAL_IDX_MASK] | PVR_OPAQUE_BLACK_ARGB;
 
 	PVR_ListBegin(PVR_LIST_PT_POLY);
-	PVR_SetBlend(0x0302, 0x0303);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_BindTexture(NULL);            /* untextured: pvr_poly_cxt_col */
 	PVR_FlushState();
 
@@ -238,8 +236,8 @@ void R_InitAtlas(const char *def_path)
 			Q_strlcpy(image->name, name, sizeof(image->name));
 			image->type = it_pic;
 			image->registration_sequence = registration_sequence;
-			image->width = w - 4;      /* visible size (for GetPicSize) */
-			image->height = h - 4;
+			image->width = w - PVR_ATLAS_BORDER * 2;      /* visible size (for GetPicSize) */
+			image->height = h - PVR_ATLAS_BORDER * 2;
 			image->asset_width = image->width;
 			image->asset_height = image->height;
 			/* upload dims = the ATLAS POT size (pvr_poly_compile asserts on
@@ -252,10 +250,10 @@ void R_InitAtlas(const char *def_path)
 			image->pvr_fmt  = atlas_img->pvr_fmt;
 			image->fmt      = FMT_VQ;   /* the atlas is VQ-cooked */
 
-			image->sl = (float)(x + 2) / (float)atlas_w;
-			image->tl = (float)(y + 2) / (float)atlas_h;
-			image->sh = (float)(x + w - 2) / (float)atlas_w;
-			image->th = (float)(y + h - 2) / (float)atlas_h;
+			image->sl = (float)(x + PVR_ATLAS_BORDER) / (float)atlas_w;
+			image->tl = (float)(y + PVR_ATLAS_BORDER) / (float)atlas_h;
+			image->sh = (float)(x + w - PVR_ATLAS_BORDER) / (float)atlas_w;
+			image->th = (float)(y + h - PVR_ATLAS_BORDER) / (float)atlas_h;
 
 			Q_strlcpy(r_atlas.entries[r_atlas.num_entries].name, name,
 				  sizeof(r_atlas.entries[0].name));
@@ -336,12 +334,12 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	int row, col;
 	float frow, fcol, size, scaledSize;
 
-	num &= 255;
+	num &= PVR_CHANNEL_MAX;
 
 	if ((num & 127) == 32)
 		return;                        /* space */
 
-	if (y <= -8)
+	if (y <= -PVR_GLYPH_PX)
 		return;
 
 	if (!draw_chars || !draw_chars->pvr_vram)
@@ -350,10 +348,10 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	row = num >> 4;
 	col = num & 15;
 
-	frow = row * 0.0625f;
-	fcol = col * 0.0625f;
-	size = 0.0625f;
-	scaledSize = 8 * scale;
+	frow = row * PVR_GLYPH_UV;
+	fcol = col * PVR_GLYPH_UV;
+	size = PVR_GLYPH_UV;
+	scaledSize = PVR_GLYPH_PX * scale;
 
 	PVR_Draw2DQuad(x, y, (int)scaledSize, (int)scaledSize, draw_chars,
 		       draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl),
@@ -414,6 +412,70 @@ void R_DrawFill(int x, int y, int w, int h, int c)
 	PVR_Draw2DFill(x, y, w, h, c);
 }
 
+/* Fullscreen blend (damage flash, underwater, quad/suit tint). Mirrors GL
+ * R_PolyBlend: untextured SRCALPHA quad in TR from r_newrefdef.blend, drawn
+ * after the lens ghosts (GL runs R_Flash last in the 3D view) so it covers
+ * world + flares; the PT HUD covers it back (GL order preserved). z=2.0
+ * sorts it last inside TR (past the depth-biased flares); no depth write
+ * (TR default). RGB is gamma-scaled like R_SetupGL's sw_gamma. */
+void PVR_PolyBlend(void)
+{
+	float a = r_newrefdef.blend[3];
+	float g, r, gg, b;
+	uint32_t argb;
+	pvr_vertex_t *vp;
+	float xs[4], ys[4];
+	int tri, k;
+
+	if (a <= 0.0f)
+		return;
+	if (a > 1.0f)
+		a = 1.0f;
+
+	g = (vid_gamma) ? vid_gamma->value : 1.0f;
+	if (g < PVR_GAMMA_FLOOR)
+		g = PVR_GAMMA_FLOOR;
+
+	r = r_newrefdef.blend[0] * g; if (r > 1.0f) r = 1.0f; if (r < 0.0f) r = 0.0f;
+	gg = r_newrefdef.blend[1] * g; if (gg > 1.0f) gg = 1.0f; if (gg < 0.0f) gg = 0.0f;
+	b = r_newrefdef.blend[2] * g; if (b > 1.0f) b = 1.0f; if (b < 0.0f) b = 0.0f;
+	argb = PVR_PackARGB((unsigned)(a * PVR_CHANNEL_MAXF),
+		(unsigned)(r * PVR_CHANNEL_MAXF),
+		(unsigned)(gg * PVR_CHANNEL_MAXF),
+		(unsigned)(b * PVR_CHANNEL_MAXF));
+
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_MODULATE);             /* ignored, untextured */
+	PVR_BindTexture(NULL);             /* untextured: pvr_poly_cxt_col */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);               /* off: over all 3D, like GL */
+	PVR_FlushState();
+
+	xs[0] = 0;                ys[0] = 0;
+	xs[1] = viddef.width;     ys[1] = 0;
+	xs[2] = viddef.width;     ys[2] = viddef.height;
+	xs[3] = 0;                ys[3] = viddef.height;
+
+	for (tri = 0; tri < 2; tri++) {
+		for (k = 0; k < 3; k++) {
+			int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
+					    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
+			vp = pvr_dr_target(NULL);
+			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+			vp->x = xs[vi];
+			vp->y = ys[vi];
+			vp->z = PVR_BLEND_Z;
+			vp->u = 0;
+			vp->v = 0;
+			vp->argb = argb;
+			vp->oargb = 0;
+			pvr_dr_commit(vp);
+		}
+	}
+
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
+}
+
 void R_DrawFadeScreen(void)
 {
 	PVR_Draw2DFill(0, 0, viddef.width, viddef.height, 0);
@@ -421,7 +483,110 @@ void R_DrawFadeScreen(void)
 
 void R_DrawDitherScreen(void)
 {
-	/* coarse: darken the whole screen */
+	/* Real stipple (GL parity): 8x8 checker, NEAREST + REPEAT tiled over
+	 * the screen under a dst*src multiply blend. White texels keep the
+	 * framebuffer (game + dimmed flares behind), black texels drop it --
+	 * the classic menu backdrop. Uploaded once into an it_pic slot (never
+	 * freed by registration purges); rebuilt if VRAM died (vid_restart). */
+	static image_t *dither_img = NULL;
+	float tcw, tch;
+
+	if (!dither_img || strcmp(dither_img->name, "***dither***") != 0 ||
+	    !dither_img->pvr_vram)
+	{
+		byte px[PVR_DITHER_SIZE * PVR_DITHER_SIZE * 4];
+		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
+		int i;
+
+		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
+		{
+			byte v = (((i + i / PVR_DITHER_SIZE) % 2) == 0) ? PVR_CHANNEL_MAX : 0;
+			px[i * 4 + 0] = v;
+			px[i * 4 + 1] = v;
+			px[i * 4 + 2] = v;
+			px[i * 4 + 3] = PVR_CHANNEL_MAX;
+			raw[i] = PVR_PackRGB565Pixel(v, v, v);
+		}
+
+		dither_img = R_FindFreeImage();
+		if (!dither_img)
+			goto coarse;
+
+		Q_strlcpy(dither_img->name, "***dither***", sizeof(dither_img->name));
+		dither_img->type = it_pic;
+		dither_img->width = dither_img->height = PVR_DITHER_SIZE;
+		dither_img->upload_width = dither_img->upload_height = PVR_DITHER_SIZE;
+		dither_img->asset_width = dither_img->asset_height = PVR_DITHER_SIZE;
+		dither_img->scale_u = dither_img->scale_v = 1.0f;
+		dither_img->sl = dither_img->tl = 0.0f;
+		dither_img->sh = dither_img->th = 1.0f;
+		dither_img->registration_sequence = registration_sequence;
+		/* Twiddled upload so the tiled UVs REPEAT (raw linear would
+		 * clamp). 0/255 are fixed points of the intensity/gamma tables,
+		 * but bypass them anyway: the stipple must stay pure. */
+		PVR_UploadTextureRawStride(dither_img, raw, sizeof(raw),
+			PVR_TXRFMT_RGB565, PVR_DITHER_SIZE, PVR_DITHER_SIZE);
+
+		if (!dither_img->pvr_vram)
+		{
+			dither_img = NULL;
+			goto coarse;
+		}
+	}
+
+	tcw = viddef.width / (float)PVR_DITHER_SIZE;
+	tch = viddef.height / (float)PVR_DITHER_SIZE;
+
+	PVR_ListBegin(PVR_LIST_PT_POLY);
+	PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);      /* dst *= cell */
+	PVR_SetTexEnv(PVR_GL_REPLACE);
+	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* tile the 8x8 */
+	PVR_SetFilter(PVR_FILTER_NEAREST);                  /* crisp cells, no smear */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);               /* off, like GL */
+	PVR_BindTexture(dither_img);
+	PVR_FlushState();
+	/* Fullscreen quad, tiled UVs (Draw2DQuad can't be reused: it forces
+	 * its own SRCALPHA blend). PT executes after TR, so game + flares
+	 * behind get stippled exactly like the GL backdrop. */
+	{
+		pvr_vertex_t *vp;
+		float xs[4], ys[4], us[4], vs[4];
+		int tri, k;
+
+		xs[0] = 0;                ys[0] = 0;
+		xs[1] = viddef.width;     ys[1] = 0;
+		xs[2] = viddef.width;     ys[2] = viddef.height;
+		xs[3] = 0;                ys[3] = viddef.height;
+
+		us[0] = 0;   vs[0] = 0;
+		us[1] = tcw; vs[1] = 0;
+		us[2] = tcw; vs[2] = tch;
+		us[3] = 0;   vs[3] = tch;
+
+		for (tri = 0; tri < 2; tri++) {
+			for (k = 0; k < 3; k++) {
+				int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
+						    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
+				vp = pvr_dr_target(NULL);
+				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+				vp->x = xs[vi];
+				vp->y = ys[vi];
+				vp->z = PVR_2D_Z;
+				vp->u = us[vi];
+				vp->v = vs[vi];
+				vp->argb = PVR_WHITE_ARGB;
+				vp->oargb = 0;
+				pvr_dr_commit(vp);
+			}
+		}
+	}
+	PVR_SetFilter(PVR_FILTER_BILINEAR);                  /* restore */
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */
+	return;
+
+coarse:
+	/* VRAM/slot failure: darken the whole screen (old coarse fallback). */
 	PVR_Draw2DFill(0, 0, viddef.width, viddef.height, 0);
 }
 
@@ -442,7 +607,7 @@ static int vid_raw_vram_w, vid_raw_vram_h;
 
 static int PVR_NextPOT(int v)
 {
-	int s = 8;
+	int s = PVR_DITHER_SIZE;
 	while (s < v)
 		s <<= 1;
 	return s;
@@ -450,10 +615,10 @@ static int PVR_NextPOT(int v)
 
 static uint16_t PVR_RGB565FromRGBA(uint32_t rgba)
 {
-	uint16_t r = (rgba >> 16) & 0xff;
-	uint16_t g = (rgba >> 8) & 0xff;
-	uint16_t b = rgba & 0xff;
-	return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+	uint16_t r = (rgba >> PVR_RED_SHIFT) & PVR_PAL_IDX_MASK;
+	uint16_t g = (rgba >> PVR_GREEN_SHIFT) & PVR_PAL_IDX_MASK;
+	uint16_t b = rgba & PVR_PAL_IDX_MASK;
+	return PVR_PackRGB565Pixel(r, g, b);
 }
 
 static byte *PVR_EnsureRawScratch(size_t bytes)
@@ -518,22 +683,22 @@ static void PVR_DrawRawFrame(int x, int y, int w, int h, int cols, int rows,
 	vp[0].flags = PVR_CMD_VERTEX;
 	vp[0].x = x;     vp[0].y = y;     vp[0].z = PVR_2D_Z;
 	vp[0].u = 0.0f;  vp[0].v = 0.0f;
-	vp[0].argb = 0xffffffff; vp[0].oargb = 0;
+	vp[0].argb = PVR_WHITE_ARGB; vp[0].oargb = 0;
 
 	vp[1].flags = PVR_CMD_VERTEX;
 	vp[1].x = x + w; vp[1].y = y;     vp[1].z = PVR_2D_Z;
 	vp[1].u = su;     vp[1].v = 0.0f;
-	vp[1].argb = 0xffffffff; vp[1].oargb = 0;
+	vp[1].argb = PVR_WHITE_ARGB; vp[1].oargb = 0;
 
 	vp[2].flags = PVR_CMD_VERTEX;
 	vp[2].x = x;     vp[2].y = y + h; vp[2].z = PVR_2D_Z;
 	vp[2].u = 0.0f;  vp[2].v = sv;
-	vp[2].argb = 0xffffffff; vp[2].oargb = 0;
+	vp[2].argb = PVR_WHITE_ARGB; vp[2].oargb = 0;
 
 	vp[3].flags = PVR_CMD_VERTEX_EOL;
 	vp[3].x = x + w; vp[3].y = y + h; vp[3].z = PVR_2D_Z;
 	vp[3].u = su;     vp[3].v = sv;
-	vp[3].argb = 0xffffffff; vp[3].oargb = 0;
+	vp[3].argb = PVR_WHITE_ARGB; vp[3].oargb = 0;
 
 	for (i = 0; i < 4; i++)
 		pvr_prim(&vp[i], sizeof(pvr_vertex_t));
@@ -576,8 +741,8 @@ void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 			uint16_t *d = dst + (size_t)i * sw;
 			int j;
 			for (j = 0; j < cols; j++, src += 4)
-				d[j] = PVR_RGB565FromRGBA((uint32_t)src[0] << 16 |
-							   (uint32_t)src[1] << 8 |
+				d[j] = PVR_RGB565FromRGBA((uint32_t)src[0] << PVR_RED_SHIFT |
+							   (uint32_t)src[1] << PVR_GREEN_SHIFT |
 							   src[2]);
 		}
 	}

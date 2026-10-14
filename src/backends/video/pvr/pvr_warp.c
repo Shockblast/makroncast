@@ -44,7 +44,7 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 	float *base = p->verts[0];
 	int n = p->numverts, i;
 
-	if (n < 3)
+	if (n < PVR_MIN_POLY_VERTS)
 		return;
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
@@ -72,12 +72,12 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 {
 	glpoly_t *p;
 	uint32_t argb;
-	uint32_t a8 = (uint32_t)(alpha * 255.0f) & 0xff;
+	uint32_t a8 = PVR_Alpha8(alpha);
 
 	if (!s->polys)
 		return;
 
-	argb = (a8 << 24) | 0x00ffffffu;
+	argb = (a8 << PVR_ALPHA_SHIFT) | PVR_RGB_MASK;
 
 	for (p = s->polys; p; p = p->next)
 	{
@@ -90,7 +90,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 
 		if (s->texinfo->flags & SURF_FLOWING)
 		{
-			scroll = -64.0f * ((rdt * 0.5f) - (float)(int)(rdt * 0.5f));
+			scroll = PVR_FLOW_DIST * ((rdt * PVR_FLOW_RATE) - (float)(int)(rdt * PVR_FLOW_RATE));
 		}
 
 		if (n > PVR_MAX_POLY_VERTS)
@@ -101,9 +101,9 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			float *v = base + i * VERTEXSIZE;
 			float os = v[3];
 			float ot = v[4];
-			float s2 = os + r_turbsin[(int)((ot * 0.125f + rdt) * PVR_TURBSCALE) & 255]
+			float s2 = os + r_turbsin[(int)((ot * PVR_WARP_SPATIAL_FREQ + rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK]
 				  + scroll;
-			float t2 = ot + r_turbsin[(int)((os * 0.125f + rdt) * PVR_TURBSCALE) & 255];
+			float t2 = ot + r_turbsin[(int)((os * PVR_WARP_SPATIAL_FREQ + rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK];
 			/* Divide by the texture's real dimension, not a hardcoded 64:
 			 * the subdivider stores raw texels, so the UV must span the
 			 * texture once per `width`/`height` world units. A hardcoded 64
@@ -125,7 +125,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
  */
 void PVR_DrawWaterSurface(msurface_t *s)
 {
-	PVR_SubmitWaterSurface(s, 1.0f);
+	PVR_SubmitWaterSurface(s, PVR_ALPHA_OPAQUE);
 }
 
 /*

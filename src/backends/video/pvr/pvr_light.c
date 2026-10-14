@@ -23,8 +23,6 @@
 
 #include <math.h>
 
-#define PVR_DLIGHT_FAN_SEGS 16
-
 /*
  * PVR_RenderDlights -- additive Gouraud discs around each dlight origin.
  * Mirrors gl_light.c R_RenderDlight (fan of 18 verts: center + 17 rim) as
@@ -42,7 +40,7 @@ void PVR_RenderDlights(void)
 		return;
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(0x0001, 0x0001);      /* GL_ONE, GL_ONE: additive */
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
 	PVR_BindTexture(NULL);             /* untextured: pvr_poly_cxt_col */
 	PVR_FlushState();
 
@@ -66,7 +64,7 @@ void PVR_RenderDlights(void)
 		if (R_CullBox(mins, maxs, frustum))
 			continue;
 
-		rad = l->intensity * 0.35f;
+		rad = l->intensity * PVR_DLIGHT_RADIUS_SCALE;
 
 		/* center vertex (behind the near plane -> drop the whole disc) */
 		{
@@ -91,11 +89,11 @@ void PVR_RenderDlights(void)
 		}
 
 		/* center color = light color * 51/255 (as gl_light.c), rim = black */
-		cr_255 = (int)(l->color[0] * 51.0f); if (cr_255 > 255) cr_255 = 255;
-		cg_255 = (int)(l->color[1] * 51.0f); if (cg_255 > 255) cg_255 = 255;
-		cb_255 = (int)(l->color[2] * 51.0f); if (cb_255 > 255) cb_255 = 255;
-		c0 = 0xff000000u | ((unsigned)cr_255 << 16) | ((unsigned)cg_255 << 8) | (unsigned)cb_255;
-		cr = 0xff000000u;
+		cr_255 = (int)(l->color[0] * PVR_DLIGHT_CENTER_SCALE); if (cr_255 > PVR_CHANNEL_MAX) cr_255 = PVR_CHANNEL_MAX;
+		cg_255 = (int)(l->color[1] * PVR_DLIGHT_CENTER_SCALE); if (cg_255 > PVR_CHANNEL_MAX) cg_255 = PVR_CHANNEL_MAX;
+		cb_255 = (int)(l->color[2] * PVR_DLIGHT_CENTER_SCALE); if (cb_255 > PVR_CHANNEL_MAX) cb_255 = PVR_CHANNEL_MAX;
+		c0 = PVR_PackARGB(PVR_CHANNEL_MAX, cr_255, cg_255, cb_255);
+		cr = PVR_OPAQUE_BLACK_ARGB;
 
 		for (k = 0; k < PVR_DLIGHT_FAN_SEGS; k++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[rim[k]], clip[rim[k + 1]],

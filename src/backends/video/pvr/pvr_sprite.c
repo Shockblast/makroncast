@@ -15,8 +15,8 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define PVR_SPRITE_ALPHA_SRC 0x0302   /* GL_SRC_ALPHA */
-#define PVR_SPRITE_ALPHA_DST 0x0303   /* GL_ONE_MINUS_SRC_ALPHA */
+#define PVR_SPRITE_ALPHA_SRC PVR_GL_SRC_ALPHA
+#define PVR_SPRITE_ALPHA_DST PVR_GL_ONE_MINUS_SRC_ALPHA
 
 void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 {
@@ -24,7 +24,7 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	dsprframe_t *frame;
 	image_t *skin;
 	vec3_t point[4];
-	float alpha = 1.0f;
+	float alpha = PVR_ALPHA_OPAQUE;
 	float *up, *right;
 	uint32_t argb;
 	int i;
@@ -64,7 +64,7 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	/* world MVP is loaded for the world pass; billboards use it directly */
 	PVR_RestoreWorldMatrix();
 
-	if (alpha < 1.0f)
+	if (alpha < PVR_ALPHA_OPAQUE)
 	{
 		PVR_ListBegin(PVR_LIST_TR_POLY);
 		PVR_SetBlend(PVR_SPRITE_ALPHA_SRC, PVR_SPRITE_ALPHA_DST);
@@ -72,14 +72,14 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	else
 	{
 		PVR_ListBegin(PVR_LIST_OP_POLY);
-		PVR_SetBlend(0x0001, 0x0000);
+		PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);
 	}
-	PVR_SetTexEnv(0x1E01);            /* GL_REPLACE: skin straight */
-	PVR_SetWrap(1);                   /* CLAMP: billboard 0..1 */
+	PVR_SetTexEnv(PVR_GL_REPLACE);            /* skin straight */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                   /* billboard 0..1 */
 	PVR_BindTexture(skin);
 	PVR_FlushState();
 
-	argb = 0xff000000u | ((uint32_t)(alpha * 255.0f) << 24);
+	argb = PVR_OPAQUE_BLACK_ARGB | (PVR_Alpha8(alpha) << PVR_ALPHA_SHIFT);
 
 	/* Quad as 2 triangles (0,1,2) + (0,2,3) through the shared clipper:
 	 * a sprite crossing the near plane is clipped, never abandoned

@@ -14,7 +14,7 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define SKY_DIST 1000.0f
+#define SKY_DIST PVR_SKY_DIST
 
 /* 6 cube faces (rt, bk, lf, ft, up, dn). Each row = 4 corners around the face
  * (world space, D = SKY_DIST); faces are ordered as sky_images[].
@@ -55,12 +55,12 @@ void PVR_DrawSky(void)
 		return;
 
 	PVR_ListBegin(PVR_LIST_OP_POLY);
-	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
-	PVR_SetTexEnv(0x1E01);             /* GL_REPLACE: unlit sky */
-	PVR_SetWrap(1);                    /* CLAMP: sky face UVs are 0..1 */
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
+	PVR_SetTexEnv(PVR_GL_REPLACE);             /* unlit sky */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* sky face UVs are 0..1 */
 	PVR_RestoreWorldMatrix();
 
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < PVR_SKY_FACES; i++) {
 		image_t *img = sky_images[i];
 		vec3_t quad[4];
 		shz_vec4_t clip[4];
@@ -68,14 +68,14 @@ void PVR_DrawSky(void)
 		 * clipper so a face crossing the near plane is clipped, never
 		 * abandoned mid-strip (an unterminated strip desyncs the TA
 		 * stream and corrupts every primitive submitted after it). */
-		static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
-		static const uint32_t white = 0xffffffffu;
+		static const int tris[PVR_SKY_TRIS][3] = { {0, 1, 2}, {0, 2, 3} };
+		static const uint32_t white = PVR_WHITE_ARGB;
 		int k, tri;
 
 		if (!img || !img->pvr_vram)
 			continue;
 
-		for (k = 0; k < 4; k++) {
+		for (k = 0; k < PVR_SKY_CORNERS; k++) {
 			shz_vec4_t in;
 			quad[k][0] = r_origin[0] + s_sky_faces[i][k * 3 + 0] * SKY_DIST;
 			quad[k][1] = r_origin[1] + s_sky_faces[i][k * 3 + 1] * SKY_DIST;
@@ -87,7 +87,7 @@ void PVR_DrawSky(void)
 		PVR_BindTexture(img);
 		PVR_FlushState();
 
-		for (tri = 0; tri < 2; tri++) {
+		for (tri = 0; tri < PVR_SKY_TRIS; tri++) {
 			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
 			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
 						  s_sky_uv[i][a][0], s_sky_uv[i][a][1],

@@ -72,9 +72,9 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 			continue;
 
 		bright = frad - dist;
-		*pr += (unsigned)(bright * dl->color[0] * 2.0f);
-		*pg += (unsigned)(bright * dl->color[1] * 2.0f);
-		*pb += (unsigned)(bright * dl->color[2] * 2.0f);
+		*pr += (unsigned)(bright * dl->color[0] * PVR_DLIGHT_GAIN);
+		*pg += (unsigned)(bright * dl->color[1] * PVR_DLIGHT_GAIN);
+		*pb += (unsigned)(bright * dl->color[2] * PVR_DLIGHT_GAIN);
 	}
 }
 
@@ -94,29 +94,29 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	unsigned racc, gacc, bacc;
 
 	if (!surf || !surf->samples || !r_worldmodel->lightdata)
-		return 0xffffffffu;          /* unlit -> fullbright */
+		return PVR_WHITE_ARGB;          /* unlit -> fullbright */
 
 	if (r_fullbright->value)
-		return 0xffffffffu;          /* debug isolation: no lighting */
+		return PVR_WHITE_ARGB;          /* debug isolation: no lighting */
 
 	tex  = surf->texinfo;
-	smax = (surf->extents[0] >> 4) + 1;
-	tmax = (surf->extents[1] >> 4) + 1;
+	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
+	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
 	size = smax * tmax;
 
 	s = DotProduct(v, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
 	t = DotProduct(v, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
-	ls = (int)(s * (1.0f / 16.0f)); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
-	lt = (int)(t * (1.0f / 16.0f)); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
+	ls = (int)(s * PVR_LUXEL_INV); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
+	lt = (int)(t * PVR_LUXEL_INV); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
 
 	/* Lightdata stores RGB triplets per luxel per style (see the baker +
 	 * R_BuildLightMap): index with *3. A single-byte stride walks the
 	 * R/G/B channels as successive luxels and reads across style maps,
 	 * producing mottled brightness and white blowouts. */
 	racc = gacc = bacc = 0;
-	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++) {
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != PVR_STYLE_NONE; maps++) {
 		const byte *lm = surf->samples +
-			(size_t)(maps * size + lt * smax + ls) * 3;
+			(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
 		float sr = r_modulate->value *
 			r_newrefdef.lightstyles[surf->styles[maps]].rgb[0];
 		float sg = r_modulate->value *
@@ -137,11 +137,11 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		 * the PVR world is mostly VQ (no cheap per-texel rewrite), so it is
 		 * folded into the vertex color instead -- MODULATE is linear, making
 		 * this exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable. */
-		float boost = (r_intensity) ? r_intensity->value : 1.0f;
+		float boost = (r_intensity) ? r_intensity->value : PVR_INTENSITY_FLOOR;
 		unsigned m;
 		int r, g, b;
-		if (boost < 1.0f)
-			boost = 1.0f;
+		if (boost < PVR_INTENSITY_FLOOR)
+			boost = PVR_INTENSITY_FLOOR;
 		racc = (unsigned)(racc * boost);
 		gacc = (unsigned)(gacc * boost);
 		bacc = (unsigned)(bacc * boost);
@@ -151,11 +151,11 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		m = racc;
 		if (gacc > m) m = gacc;
 		if (bacc > m) m = bacc;
-		if (m > 255)
+		if (m > PVR_CHANNEL_MAX)
 		{
-			r = (int)(racc * 255u / m);
-			g = (int)(gacc * 255u / m);
-			b = (int)(bacc * 255u / m);
+			r = (int)(racc * PVR_CHANNEL_MAX / m);
+			g = (int)(gacc * PVR_CHANNEL_MAX / m);
+			b = (int)(bacc * PVR_CHANNEL_MAX / m);
 		}
 		else
 		{
@@ -165,7 +165,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		r = R_LightPackGamma(r);
 		g = R_LightPackGamma(g);
 		b = R_LightPackGamma(b);
-		return 0xff000000u | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+		return PVR_PackARGB(PVR_CHANNEL_MAX, r, g, b);
 	}
 }
 
@@ -193,7 +193,7 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	uint64_t vismask = 0, allvis;
 	int i;
 
-	if (n < 3)
+	if (n < PVR_MIN_POLY_VERTS)
 		return;
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
@@ -269,7 +269,7 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
 	int n = p->numverts, i;
-	uint32_t a = (uint32_t)(alpha * 255.0f) & 0xff;
+	uint32_t a = PVR_Alpha8(alpha);
 
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
@@ -277,7 +277,7 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = v[3];
 		vv[i] = v[4];
-		col[i] = (PVR_LightVertex(surf, v) & 0x00ffffffu) | (a << 24);
+		col[i] = (PVR_LightVertex(surf, v) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
 	}
 	PVR_EmitPoly(p, uu, vv, col);
 }
@@ -300,7 +300,7 @@ static void PVR_SubmitWhitePoly(glpoly_t *p, int lm_uv, float du, float dv)
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = (lm_uv ? v[5] : v[3]) + du;
 		vv[i] = (lm_uv ? v[6] : v[4]) + dv;
-		col[i] = 0xffffffffu;
+		col[i] = PVR_WHITE_ARGB;
 	}
 	PVR_EmitPoly(p, uu, vv, col);
 }
@@ -312,7 +312,6 @@ static int s_lightmap_pass;
 
 /* Dynamic-lit surfaces deferred to the second lightmap walk (bound to the
  * per-frame dynamic atlas). Bounded: extras fall back to static emit. */
-#define PVR_LM_DYN_MAX 256
 static msurface_t *s_lm_dyn[PVR_LM_DYN_MAX];
 static int s_lm_dyn_n;
 
@@ -333,9 +332,9 @@ static void PVR_DrawWorldLightmaps(void)
 	msurface_t *s;
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(0x0306, 0x0000);      /* GL_DST_COLOR, GL_ZERO: dst *= lm */
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: white * lightmap */
-	PVR_SetWrap(1);                    /* CLAMP: 0..1 atlas UVs */
+	PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);      /* dst *= lm */
+	PVR_SetTexEnv(PVR_GL_MODULATE);             /* white * lightmap */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* 0..1 atlas UVs */
 
 	s_lm_dyn_n = 0;
 	PVR_LM_BeginDynamic();
@@ -388,9 +387,9 @@ static void PVR_DrawWorldLightmaps(void)
 			{
 				s = s_lm_dyn[k];
 				float du = (float)(s->dlight_s - s->light_s) *
-					(1.0f / 128.0f);
+					PVR_LM_BLOCK_UV_INV;
 				float dv = (float)(s->dlight_t - s->light_t) *
-					(1.0f / 128.0f);
+					PVR_LM_BLOCK_UV_INV;
 				if (s->polys)
 					PVR_SubmitWhitePoly(s->polys, 1, du, dv);
 			}
@@ -414,7 +413,7 @@ static void PVR_SubmitGlowPoly(glpoly_t *p)
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = v[3];
 		vv[i] = v[4];
-		col[i] = 0xffffffffu;
+		col[i] = PVR_WHITE_ARGB;
 	}
 	PVR_EmitPoly(p, uu, vv, col);
 }
@@ -437,7 +436,7 @@ void PVR_DrawWorldGlow(void)
 	int do_glow = (r_glow && r_glow->value);
 
 	if (do_glow)
-		animframe = (int)(r_newrefdef.time * 2);
+		animframe = (int)(r_newrefdef.time * PVR_TEX_ANIM_RATE);
 
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
@@ -460,9 +459,9 @@ void PVR_DrawWorldGlow(void)
 				continue;
 			if (!tr_open) {
 				PVR_ListBegin(PVR_LIST_TR_POLY);
-				PVR_SetBlend(0x0001, 0x0001);  /* GL_ONE, GL_ONE */
-				PVR_SetTexEnv(0x2100);         /* GL_MODULATE */
-				PVR_SetWrap(0);                /* REPEAT */
+				PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
+				PVR_SetTexEnv(PVR_GL_MODULATE);
+				PVR_SetWrap(PVR_WRAP_REPEAT);
 				tr_open = 1;
 			}
 			PVR_BindTexture(glow);
@@ -489,9 +488,9 @@ void PVR_DrawAlphaSurfaces(void)
 		return;
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(0x0302, 0x0303);      /* GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO */
-	PVR_SetWrap(0);                    /* REPEAT: water/glass UVs tile */
+	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* water/glass UVs tile */
 
 	for (s = r_alpha_surfaces; s; s = next) {
 		image_t *img;
@@ -500,11 +499,11 @@ void PVR_DrawAlphaSurfaces(void)
 		next = s->texturechain;
 
 		if (s->texinfo->flags & SURF_TRANS33)
-			alpha = 0.33f;
+			alpha = PVR_ALPHA_TRANS33;
 		else if (s->texinfo->flags & SURF_TRANS66)
-			alpha = 0.66f;
+			alpha = PVR_ALPHA_TRANS66;
 		else
-			alpha = 1.0f;
+			alpha = PVR_ALPHA_OPAQUE;
 
 		img = s->texinfo->image;
 		if (!img || !img->pvr_vram)
@@ -538,9 +537,9 @@ static void R_DrawPVRChains(void)
 	image_t *img;
 
 	PVR_ListBegin(PVR_LIST_OP_POLY);
-	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: texture * light */
-	PVR_SetWrap(0);                    /* REPEAT: world UVs tile */
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
+	PVR_SetTexEnv(PVR_GL_MODULATE);             /* texture * light */
+	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* world UVs tile */
 
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
@@ -584,7 +583,7 @@ void R_DrawWorld_PVR(void)
 
 	/* auto cycle the world frame for texture animation (same as gl R_DrawWorld) */
 	Mem_Zero(&ent, sizeof(ent));
-	ent.frame = (int)(r_newrefdef.time * 2);
+	ent.frame = (int)(r_newrefdef.time * PVR_TEX_ANIM_RATE);
 
 	/* shared mark/draw walk builds the per-image chains (r_world.c) */
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
@@ -665,9 +664,9 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	PVR_SetupEntityMatrices(currententity);
 
 	PVR_ListBegin(PVR_LIST_OP_POLY);
-	PVR_SetBlend(0x0001, 0x0000);      /* GL_ONE, GL_ZERO: opaque */
-	PVR_SetTexEnv(0x2100);             /* GL_MODULATE */
-	PVR_SetWrap(0);                    /* REPEAT: entity UVs tile (never
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
+	PVR_SetTexEnv(PVR_GL_MODULATE);
+	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* entity UVs tile (never
 					    * inherit a previous CLAMP pass) */
 
 	psurf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
@@ -691,27 +690,27 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 		{
 			/* warped liquid in a brush entity: translucent (TRANS) goes
 			 * to the TR list with per-surface alpha, opaque stays OP */
-			float alpha = 1.0f;
+			float alpha = PVR_ALPHA_OPAQUE;
 			if (s->texinfo->flags & SURF_TRANS33)
-				alpha = 0.33f;
+				alpha = PVR_ALPHA_TRANS33;
 			else if (s->texinfo->flags & SURF_TRANS66)
-				alpha = 0.66f;
+				alpha = PVR_ALPHA_TRANS66;
 			img = R_TextureAnimation(currententity, s->texinfo);
 			if (!img || !img->pvr_vram)
 				continue;
-			if (alpha < 1.0f) {
+			if (alpha < PVR_ALPHA_OPAQUE) {
 				PVR_ListBegin(PVR_LIST_TR_POLY);
-				PVR_SetBlend(0x0302, 0x0303);
+				PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 				PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
-				PVR_SetWrap(0);
+				PVR_SetWrap(PVR_WRAP_REPEAT);
 			} else {
 				PVR_ListBegin(PVR_LIST_OP_POLY);
-				PVR_SetBlend(0x0001, 0x0000);
-				PVR_SetTexEnv(0x2100);
+				PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);
+				PVR_SetTexEnv(PVR_GL_MODULATE);
 			}
 			PVR_BindTexture(img);
 			PVR_FlushState();
-			if (alpha < 1.0f)
+			if (alpha < PVR_ALPHA_OPAQUE)
 				PVR_DrawWaterSurfaceAlpha(s, alpha);
 			else
 				PVR_DrawWaterSurface(s);
@@ -724,11 +723,11 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 
 		if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
 		{
-			float alpha = (s->texinfo->flags & SURF_TRANS33) ? 0.33f : 0.66f;
+			float alpha = (s->texinfo->flags & SURF_TRANS33) ? PVR_ALPHA_TRANS33 : PVR_ALPHA_TRANS66;
 			PVR_ListBegin(PVR_LIST_TR_POLY);
-			PVR_SetBlend(0x0302, 0x0303);
+			PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 			PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
-			PVR_SetWrap(0);
+			PVR_SetWrap(PVR_WRAP_REPEAT);
 			PVR_BindTexture(img);
 			PVR_FlushState();
 			if (s->polys)
@@ -737,9 +736,9 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 		else
 		{
 			PVR_ListBegin(PVR_LIST_OP_POLY);
-			PVR_SetBlend(0x0001, 0x0000);
-			PVR_SetTexEnv(0x2100);
-			PVR_SetWrap(0);        /* REPEAT (see above) */
+			PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);
+			PVR_SetTexEnv(PVR_GL_MODULATE);
+			PVR_SetWrap(PVR_WRAP_REPEAT);        /* (see above) */
 			PVR_BindTexture(img);
 			PVR_FlushState();
 			if (s->polys)

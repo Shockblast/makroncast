@@ -41,6 +41,200 @@
 #include "../ref.h"
 
 /*============================================================================
+ * Named constants (magic-number sweep) -- every unnamed literal in the PVR
+ * backend had a meaning; it lives here now so callsites read as intent.
+ * Values are identical to the old literals (no behavior change).
+ *==========================================================================*/
+
+/* GL-style blend factors (standard OpenGL enum values; kept numeric to stay
+ * free of GLdc headers -- see PVR_MapBlend in pvr_context.c). */
+#define PVR_GL_ZERO                0x0000
+#define PVR_GL_ONE                 0x0001
+#define PVR_GL_SRC_ALPHA           0x0302
+#define PVR_GL_ONE_MINUS_SRC_ALPHA 0x0303
+#define PVR_GL_DST_ALPHA           0x0304
+#define PVR_GL_ONE_MINUS_DST_ALPHA 0x0305
+#define PVR_GL_DST_COLOR           0x0306
+#define PVR_GL_ONE_MINUS_DST_COLOR 0x0307
+/* GL-style texture envs. */
+#define PVR_GL_REPLACE             0x1E01
+#define PVR_GL_MODULATE            0x2100
+/* PVR_TEXENV_MODULATEALPHA (0x2A01) is defined below with the context API. */
+
+/* Header-cache state booleans (PVR_SetWrap/Filter/DepthTest args). */
+#define PVR_WRAP_REPEAT   0
+#define PVR_WRAP_CLAMP    1
+#define PVR_FILTER_NEAREST  0
+#define PVR_FILTER_BILINEAR 1
+#define PVR_DEPTH_OFF     0
+#define PVR_DEPTH_ON      1
+#define PVR_LIST_NONE     (-1)
+
+/* ARGB packing. */
+#define PVR_WHITE_ARGB         0xffffffffu
+#define PVR_OPAQUE_BLACK_ARGB  0xff000000u
+#define PVR_RGB_MASK           0x00ffffffu
+#define PVR_ALPHA_SHIFT        24
+#define PVR_RED_SHIFT          16
+#define PVR_GREEN_SHIFT        8
+#define PVR_RB_MASK            0x00FF00FFu
+#define PVR_G_MASK             0x0000FF00u
+#define PVR_CHANNEL_MAX        255
+#define PVR_CHANNEL_MAXF       255.0f
+#define PVR_PAL_IDX_MASK       0xff
+
+/* Translucency alphas (TRANS33/TRANS66/opaque, GL parity). */
+#define PVR_ALPHA_OPAQUE   1.0f
+#define PVR_ALPHA_TRANS33  0.33f
+#define PVR_ALPHA_TRANS66  0.66f
+#define PVR_ALPHA_FADE_EPS 0.02f
+
+/* World lighting / luxels (16 world units per luxel, RGB triplets). */
+#define PVR_LUXEL_SHIFT        4
+#define PVR_LUXEL_INV          (1.0f / 16.0f)
+#define PVR_LUXEL_BYTES        3
+#define PVR_STYLE_NONE         255
+#define PVR_INTENSITY_FLOOR    1.0f
+#define PVR_DLIGHT_GAIN        2.0f
+#define PVR_DLIGHT_RADIUS_SCALE 0.35f
+#define PVR_DLIGHT_CENTER_SCALE 51.0f
+#define PVR_TEX_ANIM_RATE      2
+
+/* Lightmap atlases (shared by pvr_surf.c UV remap + pvr_lightmap.c baker). */
+#define PVR_LM_BLOCK           128
+#define PVR_LM_BLOCK_UV_INV    (1.0f / 128.0f)
+#define PVR_LM_MAX_ATLAS       32
+#define PVR_LM_BPP             2
+#define PVR_LM_RAM_BPP         4
+#define PVR_LM_DYN_MAX         256
+
+/* VRAM 32-byte alignment (pvr_txr_load aligns to 4; 32B blocks never
+ * overrun into the next KOS heap block). */
+#define PVR_VRAM_ALIGN         31u
+#define PVR_VRAM_ROUND(b)      (((b) + 31u) & ~31u)
+
+/* Palette RAM (256 entries per bank, ARGB1555). */
+#define PVR_PAL_ENTRIES        256
+#define PVR_PAL_BANK_STD       0
+#define PVR_PAL_ALPHA_THRESH   128
+#define PVR_PAL_R_SHIFT        10
+#define PVR_PAL_G_SHIFT        5
+#define PVR_PAL_A_SHIFT        15
+#define PVR_PAL_CHAN_SHIFT     3
+
+/* RGB565 / ARGB4444 pack shifts. */
+#define PVR_R5_SHIFT           11
+#define PVR_G6_SHIFT           5
+#define PVR_R5_LOSS            3
+#define PVR_G6_LOSS            2
+#define PVR_NIBBLE_SHIFT       4
+#define PVR_A4_SHIFT           12
+#define PVR_R4_SHIFT           8
+#define PVR_G4_SHIFT           4
+
+/* Projection / matrices. */
+#define PVR_DEG2RAD_DIV        180.0f
+#define PVR_ZUP_ANGLE          90.0f
+#define PVR_LEFTHAND_VALUE     1.0f
+#define PVR_MIRROR_X           (-1.0f)
+#define PVR_IDENTITY_SCALE     1.0f
+#define PVR_ZERO_SCALE         0.0f
+#define PVR_HOMOG_W            1.0f
+
+/* TA / framebuffer sizing. */
+#define PVR_VERTBUF_W          2560
+#define PVR_VERTBUF_H          256
+#define PVR_FB_W               640
+#define PVR_FB_H               480
+#define PVR_FB_BPP             2
+
+/* FPSCR.PR bit (FTRV/XMTRX require PR=0). */
+#define PVR_FPSCR_PR_BIT       19
+
+/* 2D / UI. */
+#define PVR_2D_Z               1.0f
+#define PVR_BLEND_Z            2.0f
+#define PVR_DITHER_SIZE        8
+#define PVR_GLYPH_PX           8
+#define PVR_GLYPH_GRID         16
+#define PVR_GLYPH_UV           0.0625f
+#define PVR_GAMMA_FLOOR        0.1f
+#define PVR_ATLAS_BORDER       2
+
+/* Warp / flowing water. */
+#define PVR_WARP_TABLE_MASK    255
+#define PVR_WARP_SPATIAL_FREQ  0.125f
+#define PVR_WARP_AMPLITUDE     4.0f
+#define PVR_FLOW_RATE          0.5f
+#define PVR_FLOW_DIST          (-64.0f)
+
+/* Sky cube. */
+#define PVR_SKY_DIST           1000.0f
+#define PVR_SKY_FACES          6
+#define PVR_SKY_CORNERS        4
+#define PVR_SKY_TRIS           2
+
+/* Near-plane clip vis bits (bit i = vert i in front). */
+#define PVR_VIS_NONE           0
+#define PVR_VIS_V0             1
+#define PVR_VIS_V1             2
+#define PVR_VIS_V2             4
+#define PVR_VIS_ALL            7
+#define PVR_CLIP_PARALLEL_EPS  1e-8f
+#define PVR_MIN_POLY_VERTS     3
+
+/* Depth biases (added to submitted 1/w). */
+#define PVR_WEAPON_DEPTH_BIAS  0.1f
+#define PVR_FLARE_DEPTH_BIAS   1.0f
+
+/* Dlight fan + beam + shadow tuning. */
+#define PVR_DLIGHT_FAN_SEGS    16
+#define PVR_BEAM_PARALLEL_EPS  0.01f
+#define PVR_BEAM_HALF          2
+#define PVR_SHADOW_LIFT        0.5f
+#define PVR_SHADOW_BASE_RADIUS 20.0f
+#define PVR_SHADOW_FLAT_PITCH  90
+
+/* Shell tints (GL parity). */
+#define PVR_SHELL_HALF_R 0.56f
+#define PVR_SHELL_HALF_G 0.59f
+#define PVR_SHELL_HALF_B 0.45f
+#define PVR_SHELL_DBL_R  0.9f
+#define PVR_SHELL_DBL_G  0.7f
+#define PVR_SHELL_FULL   1.0f
+
+/* Flare / lens defaults. */
+#define PVR_FLARE_INTENS_DEF 1.5f
+#define PVR_LENS_DIST_DEF    512.0f
+
+/* Viewport / video. */
+#define PVR_NATIVE_W 640
+#define PVR_NATIVE_H 480
+
+/* Smoke-test triangle colors (opaque primary ARGB). */
+#define PVR_PACK_TEST_RED   0xffff0000u
+#define PVR_PACK_TEST_GREEN 0xff00ff00u
+#define PVR_PACK_TEST_BLUE  0xff0000ffu
+
+/* Inline pack helpers (single place for the shift/mask idiom). */
+static inline uint32_t PVR_PackARGB(unsigned a, unsigned r,
+				    unsigned g, unsigned b)
+{
+	return ((a << PVR_ALPHA_SHIFT) | (r << PVR_RED_SHIFT) |
+		(g << PVR_GREEN_SHIFT) | b);
+}
+static inline uint32_t PVR_Alpha8(float alpha)
+{
+	return ((uint32_t)(alpha * PVR_CHANNEL_MAXF) & PVR_PAL_IDX_MASK);
+}
+static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
+{
+	return (uint16_t)(((r >> PVR_R5_LOSS) << PVR_R5_SHIFT) |
+			  ((g >> PVR_G6_LOSS) << PVR_G6_SHIFT) |
+			  (b >> PVR_R5_LOSS));
+}
+
+/*============================================================================
  * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
  *==========================================================================*/
 void     R_RegisterPVR(void);
@@ -76,6 +270,8 @@ void     PVR_SetupGunMatrices(void);
 /*============================================================================
  * alias  (pvr_alias.c)  -- MD2 entity models
  *==========================================================================*/
+void     PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
+			     qboolean translucent);
 void     PVR_DrawEntitiesOnList(void);
 void     PVR_DrawViewModel(void);
 
@@ -98,6 +294,7 @@ void     PVR_DrawSky(void);
  * draw  (pvr_draw.c)  -- 2D/UI (R_Draw* + Draw_InitLocal)
  *==========================================================================*/
 void     Draw_InitLocal(void);
+void     PVR_PolyBlend(void);        /* fullscreen blend (damage/water/suit) */
 
 /*============================================================================
  * context  (pvr_context.c)  -- poly-header cache
@@ -106,6 +303,7 @@ void     Draw_InitLocal(void);
 void     PVR_SetBlend(int src, int dst);  /* GL-style blend factors */
 void     PVR_SetTexEnv(int env);         /* GL_REPLACE / GL_MODULATE / MODULATEALPHA */
 void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header */
+void     PVR_SetFilter(int linear_1_nearest_0); /* magnification: BILINEAR default, NONE for dither */
 void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
 void     PVR_FlushState(void);            /* compile+submit header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */

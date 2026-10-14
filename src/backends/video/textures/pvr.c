@@ -57,6 +57,29 @@ typedef struct {
  * against original dims while uploading the square/POT blob. */
 #define MKOO_MAGIC "MKOO"
 #define MKOO_LEN 12
+#define MKOO_OFF_LEN 4
+#define MKOO_OFF_OW 8
+#define MKOO_OFF_OH 10
+
+/* 16bpp fmt sub-codes (low byte of PVRT type). */
+#define PVRT_FMT_ARGB1555 0
+#define PVRT_FMT_RGB565   1
+#define PVRT_FMT_ARGB4444 2
+
+/* DcTx fmt byte (note: order differs from PVRT). */
+#define DT_FMT_RGB565   0
+#define DT_FMT_ARGB1555 1
+#define DT_FMT_ARGB4444 2
+
+/* Sanity / layout. */
+#define PVR_TEX_MAX_EDGE 2048
+#define PVR_FOURCC_LEN 4
+#define PVR_GBIX_HDR_LEN 8
+#define PVR_VQ_FULL_CB 256
+#define PVR_VQ_BLOCK_PX 2
+#define PVR_BPP16 2
+#define PVR_BYTE_MASK 0xff
+#define PVR_RGBA_BPP 4
 
 /* Type codes from pvrtex (upper byte of type field) */
 enum {
@@ -80,9 +103,9 @@ PvrTypeToGL(int code, int fmt)
 	switch (code) {
 	case TEXPVR_VQ_TWID:
 		switch (fmt) {
-			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB1555: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case PVRT_FMT_RGB565: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB4444: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_VQ_TWID_MIP:
@@ -93,25 +116,25 @@ PvrTypeToGL(int code, int fmt)
 		 * Upload as level-0-only (non-mip format) so GLdc never enables
 		 * mipmaps; the extra mip bytes in the blob are simply ignored. */
 		switch (fmt) {
-			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB1555: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case PVRT_FMT_RGB565: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB4444: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_SMALL_VQ_TWID:
 		switch (fmt) {
-			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB1555: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case PVRT_FMT_RGB565: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB4444: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	case TEXPVR_SMALL_VQ_TWID_MIP:
 		/* See TEXPVR_VQ_TWID_MIP comment: non-mip upload to avoid broken
 		 * hardware mip sampling. */
 		switch (fmt) {
-			case 0: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
-			case 1: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
-			case 2: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB1555: return GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS;
+			case PVRT_FMT_RGB565: return GL_COMPRESSED_RGB_565_VQ_TWID_KOS;
+			case PVRT_FMT_ARGB4444: return GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS;
 		}
 		break;
 	}
@@ -201,9 +224,9 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	/* Skip optional GBIX chunk */
 	if (remaining >= (int)sizeof(pvr_gbix_t) &&
-	    memcmp(ptr, "GBIX", 4) == 0) {
+	    memcmp(ptr, "GBIX", PVR_FOURCC_LEN) == 0) {
 		pvr_gbix_t *g = (pvr_gbix_t*)ptr;
-		int chunk = g->len + 8;
+		int chunk = g->len + PVR_GBIX_HDR_LEN;
 		if (chunk <= 0 || chunk > remaining)
 			goto fail;
 		ptr += chunk;
@@ -213,12 +236,12 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	/* Validate PVRT header */
 	if (remaining < (int)sizeof(pvr_header_t))
 		goto fail;
-	if (memcmp(ptr, "PVRT", 4) != 0)
+	if (memcmp(ptr, "PVRT", PVR_FOURCC_LEN) != 0)
 		goto fail;
 
 	pvr_header_t *hdr = (pvr_header_t*)ptr;
-	int code = (hdr->type >> 8) & 0xff;
-	int fmt  = hdr->type & 0xff;
+	int code = (hdr->type >> 8) & PVR_BYTE_MASK;
+	int fmt  = hdr->type & PVR_BYTE_MASK;
 
 	/* VQ-compressed vs raw stride 16bpp. Anything VQ can't take
 	 * (non-square or NPOT -- VQ needs square-POT) is cooked raw
@@ -231,9 +254,9 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 #ifdef RENDERER_PVR
 	uint32_t pvr_fmt_16bpp;
 	switch (fmt) {
-		case 0: pvr_fmt_16bpp = PVR_TXRFMT_ARGB1555; break;
-		case 1: pvr_fmt_16bpp = PVR_TXRFMT_RGB565; break;
-		case 2: pvr_fmt_16bpp = PVR_TXRFMT_ARGB4444; break;
+		case PVRT_FMT_ARGB1555: pvr_fmt_16bpp = PVR_TXRFMT_ARGB1555; break;
+		case PVRT_FMT_RGB565: pvr_fmt_16bpp = PVR_TXRFMT_RGB565; break;
+		case PVRT_FMT_ARGB4444: pvr_fmt_16bpp = PVR_TXRFMT_ARGB4444; break;
 	default:
 		Com_DPrintf("LoadPVR: unsupported fmt=%d for %s\n", fmt, name);
 		goto fail;
@@ -260,14 +283,14 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int orig_w = 0, orig_h = 0;
 	if (remaining >= (int)sizeof(pvr_header_t) + MKOO_LEN) {
 		byte *tail = ptr + remaining - MKOO_LEN;
-		if (!memcmp(tail, MKOO_MAGIC, 4)) {
+		if (!memcmp(tail, MKOO_MAGIC, PVR_FOURCC_LEN)) {
 			uint32_t mklen;
 			uint16_t ow, oh;
-			memcpy(&mklen, tail + 4, sizeof(mklen));
-			memcpy(&ow, tail + 8, sizeof(ow));
-			memcpy(&oh, tail + 10, sizeof(oh));
+			memcpy(&mklen, tail + MKOO_OFF_LEN, sizeof(mklen));
+			memcpy(&ow, tail + MKOO_OFF_OW, sizeof(ow));
+			memcpy(&oh, tail + MKOO_OFF_OH, sizeof(oh));
 			if (mklen == MKOO_LEN && ow > 0 && oh > 0 &&
-			    ow <= 2048 && oh <= 2048) {
+			    ow <= PVR_TEX_MAX_EDGE && oh <= PVR_TEX_MAX_EDGE) {
 				orig_w = ow;
 				orig_h = oh;
 				remaining -= MKOO_LEN;
@@ -288,10 +311,10 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 			cb_entries = SmallVQCodebookSize(w,
 				(code == TEXPVR_SMALL_VQ_TWID_MIP));
 		else
-			cb_entries = 256;
+			cb_entries = PVR_VQ_FULL_CB;
 
 		cb_bytes = cb_entries * PVR_CB_ENTRY_SIZE;
-		idx_min  = (w / 2) * (h / 2);
+		idx_min  = (w / PVR_VQ_BLOCK_PX) * (h / PVR_VQ_BLOCK_PX);
 		if (vq_size < cb_bytes + idx_min)
 		{
 			Com_DPrintf("LoadPVR: vq size %d < %d for %s (%dx%d)\n",
@@ -305,8 +328,8 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		 * NOT required (stride textures cover NPOT; GLdc and the PVR
 		 * TA both sample them, cf. roq_dc.c). The cook only emits
 		 * stride files (pvrtex -s) with 8-texel-aligned widths. */
-		if (w <= 0 || h <= 0 || w > 2048 || h > 2048 ||
-		    vq_size != w * h * 2)
+		if (w <= 0 || h <= 0 || w > PVR_TEX_MAX_EDGE || h > PVR_TEX_MAX_EDGE ||
+		    vq_size != w * h * PVR_BPP16)
 		{
 			Com_DPrintf("LoadPVR: bad raw size %d for %s (%dx%d)\n",
 				   vq_size, name, w, h);
@@ -426,15 +449,15 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 		 * purpose, see local.h). */
 		GLenum rawfmt, rawtype;
 		switch (fmt) {
-		case 0:
+		case PVRT_FMT_ARGB1555:
 			rawfmt = GL_RGBA;
 			rawtype = GL_UNSIGNED_SHORT_1_5_5_5_REV;
 			break;
-		case 2:
+		case PVRT_FMT_ARGB4444:
 			rawfmt = GL_RGBA;
 			rawtype = GL_UNSIGNED_SHORT_4_4_4_4;
 			break;
-		case 1:
+		case PVRT_FMT_RGB565:
 		default:
 			rawfmt = GL_RGB;
 			rawtype = GL_UNSIGNED_SHORT_5_6_5;
@@ -532,12 +555,12 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	/* Validate DcTx header (min 20 bytes: 12 hdr + 8 meta) */
 	if (raw_size < 20)
 		goto fail;
-	if (memcmp(raw, "DcTx", 4) != 0)
+	if (memcmp(raw, "DcTx", PVR_FOURCC_LEN) != 0)
 		goto fail;
 
 	uint32_t typ = *(uint32_t*)(raw + 8);
-	int vq_flag = (typ >> 16) & 0xff;
-	int fmt_byte = typ & 0xff;
+	int vq_flag = (typ >> 16) & PVR_BYTE_MASK;
+	int fmt_byte = typ & PVR_BYTE_MASK;
 	uint16_t w = *(uint16_t*)(raw + 12);
 	uint16_t h = *(uint16_t*)(raw + 14);
 
@@ -545,7 +568,7 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	byte *pixel_data = raw + 20;
 	int pixel_size = raw_size - 20;
 
-	if (w <= 0 || h <= 0 || w > 2048 || h > 2048)
+	if (w <= 0 || h <= 0 || w > PVR_TEX_MAX_EDGE || h > PVR_TEX_MAX_EDGE)
 		goto fail;
 
 	int q2id = qGL_NewTextureID();
@@ -567,9 +590,9 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 		/* VQ compressed */
 		GLenum glfmt;
 		switch (fmt_byte) {
-		case 0: glfmt = GL_COMPRESSED_RGB_565_VQ_TWID_KOS; break;
-		case 1: glfmt = GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS; break;
-		case 2: glfmt = GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS; break;
+		case DT_FMT_RGB565: glfmt = GL_COMPRESSED_RGB_565_VQ_TWID_KOS; break;
+		case DT_FMT_ARGB1555: glfmt = GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS; break;
+		case DT_FMT_ARGB4444: glfmt = GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS; break;
 		default: goto fail;
 		}
 

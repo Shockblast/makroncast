@@ -27,18 +27,18 @@ typedef struct {
 static inline unsigned VisMaskTri(const clipvert_t *v)
 {
 	unsigned mask = 0;
-	if (v[0].pos.w >= v[0].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= 1;
-	if (v[1].pos.w >= v[1].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= 2;
-	if (v[2].pos.w >= v[2].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= 4;
+	if (v[0].pos.w >= v[0].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V0;
+	if (v[1].pos.w >= v[1].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V1;
+	if (v[2].pos.w >= v[2].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V2;
 	return mask;
 }
 
 static inline uint32_t LerpARGB(uint32_t c1, uint32_t c2, int ti)
 {
-	uint32_t rb = ((((c2 & 0x00FF00FF) - (c1 & 0x00FF00FF)) * ti) >> 8) + (c1 & 0x00FF00FF);
-	uint32_t g  = ((((c2 & 0x0000FF00) - (c1 & 0x0000FF00)) * ti) >> 8) + (c1 & 0x0000FF00);
-	uint32_t a  = ((((c2 >> 24) - (c1 >> 24)) * ti) >> 8) + (c1 >> 24);
-	return (a << 24) | (rb & 0x00FF00FF) | (g & 0x0000FF00);
+	uint32_t rb = ((((c2 & PVR_RB_MASK) - (c1 & PVR_RB_MASK)) * ti) >> 8) + (c1 & PVR_RB_MASK);
+	uint32_t g  = ((((c2 & PVR_G_MASK) - (c1 & PVR_G_MASK)) * ti) >> 8) + (c1 & PVR_G_MASK);
+	uint32_t a  = ((((c2 >> PVR_ALPHA_SHIFT) - (c1 >> PVR_ALPHA_SHIFT)) * ti) >> 8) + (c1 >> PVR_ALPHA_SHIFT);
+	return (a << PVR_ALPHA_SHIFT) | (rb & PVR_RB_MASK) | (g & PVR_G_MASK);
 }
 
 static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
@@ -54,7 +54,7 @@ static inline void ClipEdge(const clipvert_t *v1, const clipvert_t *v2, clipvert
 
 	/* precise division: near-plane clipping hits negative denominators where
 	 * the FSRRA reciprocal is too rough and warps geometry. */
-	t = (fabsf(denom) < 1e-8f) ? 0.0f : (d0 / denom);
+	t = (fabsf(denom) < PVR_CLIP_PARALLEL_EPS) ? 0.0f : (d0 / denom);
 	if (t < 0.0f) t = 0.0f;
 	if (t > 1.0f) t = 1.0f;
 
@@ -65,9 +65,9 @@ static inline void ClipEdge(const clipvert_t *v1, const clipvert_t *v2, clipvert
 	out->u = lerpf(v1->u, v2->u, t);
 	out->v = lerpf(v1->v, v2->v, t);
 
-	ti = (int)(t * 255.0f);
+	ti = (int)(t * PVR_CHANNEL_MAXF);
 	if (ti < 0) ti = 0;
-	if (ti > 255) ti = 255;
+	if (ti > PVR_CHANNEL_MAX) ti = PVR_CHANNEL_MAX;
 	out->argb = LerpARGB(v1->argb, v2->argb, ti);
 }
 
@@ -102,10 +102,10 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 
 	vismask = VisMaskTri(verts);
 
-	if (vismask == 0)
+	if (vismask == PVR_VIS_NONE)
 		return;                    /* entirely behind the near plane */
 
-	if (vismask == 7)              /* fully visible: fast path */
+	if (vismask == PVR_VIS_ALL)              /* fully visible: fast path */
 	{
 		SubmitVert(&verts[0], PVR_CMD_VERTEX);
 		SubmitVert(&verts[1], PVR_CMD_VERTEX);
@@ -116,29 +116,29 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 	/* straddling: clip the outside edges, forming 1 tri (3) or a quad (4) */
 	switch (vismask)
 	{
-	case 1:  /* v0 only */
+	case PVR_VIS_V0:  /* v0 only */
 		ClipEdge(&verts[0], &verts[1], &verts[1]);
 		ClipEdge(&verts[0], &verts[2], &verts[2]);
 		break;
-	case 2:  /* v1 only */
+	case PVR_VIS_V1:  /* v1 only */
 		ClipEdge(&verts[1], &verts[0], &verts[0]);
 		ClipEdge(&verts[1], &verts[2], &verts[2]);
 		break;
-	case 3:  /* v0 + v1 */
+	case PVR_VIS_V0 | PVR_VIS_V1:  /* v0 + v1 */
 		n_verts = 4;
 		ClipEdge(&verts[1], &verts[2], &verts[3]);
 		ClipEdge(&verts[0], &verts[2], &verts[2]);
 		break;
-	case 4:  /* v2 only */
+	case PVR_VIS_V2:  /* v2 only */
 		ClipEdge(&verts[2], &verts[0], &verts[0]);
 		ClipEdge(&verts[2], &verts[1], &verts[1]);
 		break;
-	case 5:  /* v0 + v2 */
+	case PVR_VIS_V0 | PVR_VIS_V2:  /* v0 + v2 */
 		n_verts = 4;
 		ClipEdge(&verts[1], &verts[2], &verts[3]);
 		ClipEdge(&verts[0], &verts[1], &verts[1]);
 		break;
-	case 6:  /* v1 + v2 */
+	case PVR_VIS_V1 | PVR_VIS_V2:  /* v1 + v2 */
 		n_verts = 4;
 		verts[3] = verts[2];
 		ClipEdge(&verts[0], &verts[2], &verts[2]);

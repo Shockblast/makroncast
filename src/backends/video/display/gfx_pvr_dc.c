@@ -55,7 +55,7 @@ void GFX_SetScissor(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (vo
 /* Palette RAM bank 0 (shared palette). */
 void GFX_SetPalette(const uint32_t *pal256)
 {
-	PVR_PaletteSetBank(0, pal256);
+	PVR_PaletteSetBank(PVR_PAL_BANK_STD, pal256);
 }
 
 /* Not used by the native renderer (world/entities draw via pvr_surf/pvr_*). */
