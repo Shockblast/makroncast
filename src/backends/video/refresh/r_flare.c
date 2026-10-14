@@ -1,6 +1,11 @@
 #include "r_flare.h"
 #include "../../../common/header/memory.h"
+#include <math.h>
 #include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 mk_flare_entry_t *r_flares = NULL;
 int               r_numflares = 0;
@@ -266,4 +271,117 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 		r_flarehide[idx] = 0;
 
 	return target;
+}
+
+/*
+ * Shared lens-ghost table + math (single source of truth for the GL and
+ * PVR backends; previously duplicated byte-for-byte in gl_flare.c and
+ * pvr_flare.c). All float-only: no double constants/functions, so the
+ * SH-4 compiler can never schedule an FPU op inside an FTRV/FIPR PR=1
+ * window (see AGENTS.md pitfalls).
+ *
+ * Per-row columns (see r_lens_ghost_t in r_flare.h):
+ *   factor - screen position along the flare->center axis as
+ *            flare_ndc * factor (1.0 sits on the flare, <1 pulls toward
+ *            screen center, <0 crosses to the opposite side);
+ *   scale  - ghost size relative to the main glow billboard
+ *            (gsize = size * scale, floored to 1.0);
+ *   alpha  - base translucency, multiplied by the occlusion fade and
+ *            the r_lens_dist distance fade.
+ */
+const r_lens_ghost_t r_lens_ghosts[R_LENS_MAX_GHOSTS] = {
+	{  1.20f, 0.10f, 0.28f },
+	{  0.80f, 0.15f, 0.30f },
+	{  0.40f, 0.30f, 0.42f },
+	{ -0.25f, 0.20f, 0.42f },
+};
+
+float
+R_FlareBillboardSize(const mk_flare_entry_t *fl, float dist)
+{
+	if (!fl)
+		return 0.0f;
+	return dist * ((float)fl->size * 0.005f);
+}
+
+float
+R_FlareUpdateFade(int idx, float target)
+{
+	float fade;
+
+	if (idx < 0 || idx >= MAX_FLARES)
+		return target;
+	fade = r_flarefade[idx];
+	fade += (target - fade) * FLARE_FADE_RATE;
+	r_flarefade[idx] = fade;
+	return fade;
+}
+
+float
+R_LensDistFade(float dist)
+{
+	float dmax = r_lens_dist ? r_lens_dist->value : 512.0f;
+
+	/* Smooth fade over the last quarter of the range so lenses don't
+	   pop in and out at the r_lens_dist boundary. */
+	if (dmax <= 0.0f)
+		return 1.0f;
+	return Q_max(0.0f, Q_min(1.0f, (dmax - dist) / (dmax * 0.25f)));
+}
+
+float
+R_LensIntensity(void)
+{
+	return r_lens_intens ? r_lens_intens->value : 1.0f;
+}
+
+void
+R_LensGhostParams(int k, float size, float fade, float dist,
+		float *gsize_out, float *alpha_out)
+{
+	float gsize = 1.0f, alpha = 0.0f;
+
+	if (k >= 0 && k < R_LENS_MAX_GHOSTS)
+	{
+		gsize = size * r_lens_ghosts[k].scale;
+		/* Minimum-size floor so the smallest lenses don't vanish when
+		   the viewer gets close and the dist-proportional size
+		   collapses. */
+		if (gsize < 1.0f)
+			gsize = 1.0f;
+		alpha = fade * r_lens_ghosts[k].alpha * R_LensDistFade(dist);
+	}
+
+	if (gsize_out)
+		*gsize_out = gsize;
+	if (alpha_out)
+		*alpha_out = alpha;
+}
+
+qboolean
+R_ComputeLensGhostPos(const vec3_t origin, float factor, vec3_t gp_out)
+{
+	vec3_t view;
+	float z, halfx, halfy, nx, ny;
+
+	VectorSubtract(origin, r_origin, view);
+	z = DotProduct(view, vpn);
+	if (z <= 0.0f)
+		return false;
+
+	halfx = tanf(r_newrefdef.fov_x * (float)M_PI / 360.0f);
+	halfy = tanf(r_newrefdef.fov_y * (float)M_PI / 360.0f);
+	nx = DotProduct(view, vright) / (z * halfx);
+	ny = DotProduct(view, vup) / (z * halfy);
+
+	gp_out[0] = r_origin[0] + vpn[0] * z
+		+ vright[0] * (nx * factor * z * halfx)
+		+ vup[0] * (ny * factor * z * halfy);
+	gp_out[1] = r_origin[1] + vpn[1] * z
+		+ vright[1] * (nx * factor * z * halfx)
+		+ vup[1] * (ny * factor * z * halfy);
+	gp_out[2] = r_origin[2] + vpn[2] * z
+		+ vright[2] * (nx * factor * z * halfx)
+		+ vup[2] * (ny * factor * z * halfy);
+	return true;
 }

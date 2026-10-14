@@ -56,4 +56,28 @@ image_t *R_FlareTextureFor(const mk_flare_entry_t *fl);
 image_t *R_LensTextureFor(const mk_flare_entry_t *fl);
 float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist);
 
+/* Shared lens-ghost configuration (single source of truth for gl/ and pvr/).
+ * Each entry: factor = screen position along the flare->center axis
+ * (1.0 sits on the flare, <1 pulls toward screen center, <0 crosses to the
+ * opposite side), scale = ghost size relative to the main glow, alpha =
+ * base translucency (multiplied by the occlusion fade and the distance
+ * fade). Screen pos of ghost k = flare_ndc * factor[k]. */
+#define R_LENS_MAX_GHOSTS 4
+typedef struct {
+	float factor;
+	float scale;
+	float alpha;
+} r_lens_ghost_t;
+extern const r_lens_ghost_t r_lens_ghosts[R_LENS_MAX_GHOSTS];
+
+/* Shared lens/flare math (renderer-agnostic, float-only for SH-4): */
+float R_FlareBillboardSize(const mk_flare_entry_t *fl, float dist);
+float R_FlareUpdateFade(int idx, float target);
+float R_LensDistFade(float dist);
+float R_LensIntensity(void);
+void R_LensGhostParams(int k, float size, float fade, float dist,
+		float *gsize_out, float *alpha_out);
+qboolean R_ComputeLensGhostPos(const vec3_t origin, float factor,
+		vec3_t gp_out);
+
 #endif // R_FLARE_H

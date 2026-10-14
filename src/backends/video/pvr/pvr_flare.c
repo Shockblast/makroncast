@@ -18,20 +18,9 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#include <math.h>
-
-#define PVR_LENS_MAX_GHOSTS 6
-
-/* Lens ghost table: (screen factor, scale relative to the glow, alpha).
- * Same as gl_flare.c. */
-static const float pvr_lens_ghost[PVR_LENS_MAX_GHOSTS][3] = {
-	{  1.35f, 0.30f, 0.32f },
-	{  0.90f, 0.20f, 0.35f },
-	{  0.65f, 0.15f, 0.30f },
-	{  0.42f, 0.12f, 0.28f },
-	{  0.20f, 0.09f, 0.28f },
-	{ -0.25f, 0.50f, 0.42f },
-};
+/* Lens ghosts: ghost count/positions live in the shared r_lens_ghosts
+ * table (refresh/r_flare.h); this file only emits the PVR quads.
+ * Same layout as the GL backend. */
 
 /* Camera-facing textured quad (vright/vup) into the TR list, additive.
  * tex = image with sl/tl/sh/th; argb = per-vertex color (fade + tint). */
@@ -91,42 +80,21 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
 		float fade, const byte *color, image_t *tex, int k)
 {
-	vec3_t view, gp;
-	float z, halfx, halfy, nx, ny, intens, distfade, factor, gsize, alpha;
-	int i;
+	vec3_t gp;
+	float gsize, alpha;
+	float factor;
 
-	VectorSubtract(origin, r_origin, view);
-	z = DotProduct(view, vpn);
-	if (z <= 0.0f)
+	if (k < 0 || k >= R_LENS_MAX_GHOSTS)
 		return;
 
-	halfx = tanf(r_newrefdef.fov_x * (float)M_PI / 360.0f);
-	halfy = tanf(r_newrefdef.fov_y * (float)M_PI / 360.0f);
-	nx = DotProduct(view, vright) / (z * halfx);
-	ny = DotProduct(view, vup) / (z * halfy);
+	factor = r_lens_ghosts[k].factor;
+	if (!R_ComputeLensGhostPos(origin, factor, gp))
+		return;
 
-	intens = r_lens_intens ? r_lens_intens->value : 1.0f;
-	{
-		const float dmax = r_lens_dist ? r_lens_dist->value : 512.0f;
-		distfade = (dmax > 0.0f)
-			? Q_max(0.0f, Q_min(1.0f, (dmax - dist) / (dmax * 0.25f)))
-			: 1.0f;
-	}
-
-	factor = pvr_lens_ghost[k][0];
-	gsize = size * pvr_lens_ghost[k][1];
-	if (gsize < 1.0f)
-		gsize = 1.0f;
-	alpha = fade * pvr_lens_ghost[k][2] * distfade;
-
-	gp[0] = r_origin[0] + vpn[0] * z + vright[0] * (nx * factor * z * halfx)
-			      + vup[0] * (ny * factor * z * halfy);
-	gp[1] = r_origin[1] + vpn[1] * z + vright[1] * (nx * factor * z * halfx)
-			      + vup[1] * (ny * factor * z * halfy);
-	gp[2] = r_origin[2] + vpn[2] * z + vright[2] * (nx * factor * z * halfx)
-			      + vup[2] * (ny * factor * z * halfy);
+	R_LensGhostParams(k, size, fade, dist, &gsize, &alpha);
 
 	{
+		float intens = R_LensIntensity();
 		uint32_t a8 = (uint32_t)(alpha * 255.0f); if (a8 > 255) a8 = 255;
 		uint32_t r = (uint32_t)((color[0] / 255.0f) * intens * 255.0f); if (r > 255) r = 255;
 		uint32_t g = (uint32_t)((color[1] / 255.0f) * intens * 255.0f); if (g > 255) g = 255;
@@ -134,7 +102,6 @@ static void PVR_DrawLensGhost(const vec3_t origin, float dist, float size,
 		uint32_t argb = (a8 << 24) | (r << 16) | (g << 8) | b;
 		PVR_FlareQuad(gp, gsize, tex, argb);
 	}
-	(void)i;
 }
 
 /* Flare depth bias: submitted z = 1/w + bias. 1/w tops out at 1/near
@@ -204,15 +171,12 @@ void PVR_RenderFlares(void)
 		dist = VectorLength(v);
 
 		target = R_FlareOcclusionTarget(fl, dist);
-
-		fade = r_flarefade[i];
-		fade += (target - fade) * FLARE_FADE_RATE;
-		r_flarefade[i] = fade;
+		fade = R_FlareUpdateFade(i, target);
 
 		if (fade < 0.02f)
 			continue;
 
-		size = dist * (fl->size * 0.005f);
+		size = R_FlareBillboardSize(fl, dist);
 		intens = r_flare_intens ? r_flare_intens->value : 1.5f;
 
 		a8 = (uint32_t)(fade * 255.0f);
@@ -280,8 +244,8 @@ void PVR_RenderLensFlares(void)
 		if (fade < 0.02f)
 			continue;
 
-		size = dist * (fl->size * 0.005f);
-		for (k = 0; k < PVR_LENS_MAX_GHOSTS; k++)
+		size = R_FlareBillboardSize(fl, dist);
+		for (k = 0; k < R_LENS_MAX_GHOSTS; k++)
 			PVR_DrawLensGhost(origin, dist, size, fade, fl->color, R_LensTextureFor(fl), k);
 	}
 
