@@ -18,32 +18,19 @@
 
 image_t *pvr_bound_texture = NULL;
 
-image_t *r_notexture;             /* used for bad textures */
+/* r_notexture / r_particletexture are defined once in refresh/r_particle.c
+ * (shared with the GL renderer). */
 
 /*
- * Create the renderer-owned generated textures (r_notexture, r_particletexture).
- * Mirrors gl_misc.c R_InitParticleTexture's notex generation.
+ * Create the renderer-owned generated textures via the shared
+ * R_InitParticleTexture (***particle*** + ***r_notexture***). The particle
+ * RGBA source uploads through R_LoadPic -> PVR_UploadTexture; it_sprite
+ * carries alpha (see R_LoadPic below), so the radial falloff survives as
+ * ARGB4444.
  */
 void PVR_InitRendererImages(void)
 {
-	static const byte notex[4][4] =
-	{
-		{0, 1, 2, 3}, {1, 2, 3, 0}, {2, 3, 0, 1}, {3, 0, 1, 2}
-	};
-	byte notexData[8][8][4];
-	int x, y;
-
-	for (x = 0; x < 8; x++) {
-		for (y = 0; y < 8; y++) {
-			notexData[y][x][0] = notex[x & 3][y & 3] * 255;
-			notexData[y][x][1] = 0;
-			notexData[y][x][2] = 0;
-			notexData[y][x][3] = 255;
-		}
-	}
-
-	r_notexture = R_LoadPic("***r_notexture***", (byte *)notexData, NULL,
-				8, 0, 8, 0, 8 * 8, it_wall, 32);
+	R_InitParticleTexture();
 }
 
 struct image_s *
@@ -64,6 +51,8 @@ R_RendererFreeUnusedImages(void)
 
 	if (r_notexture)
 		r_notexture->registration_sequence = registration_sequence;
+	if (r_particletexture)
+		r_particletexture->registration_sequence = registration_sequence;
 
 	for (i = 0, image = r_images; i < numr_images; i++, image++) {
 		if (image->registration_sequence == registration_sequence)
@@ -399,6 +388,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 	image->type = type;
 	image->width = width;
 	image->height = height;
+	image->registration_sequence = registration_sequence; /* GL parity */
 	image->upload_width = width;
 	image->upload_height = height;
 	image->asset_width = width;
@@ -415,7 +405,11 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 		 * WAL fallback. */
 		PVR_UploadTextureIndexed(image, pic, width, height, 0);
 	} else if (pic) {
-		PVR_UploadTexture(image, pic, width, height, type == it_pic);
+		/* it_pic and it_sprite both carry alpha (UI pics, SP2 skins and
+		 * the shared ***particle*** texture); everything else uploads
+		 * opaque RGB565. */
+		PVR_UploadTexture(image, pic, width, height,
+				(type == it_pic || type == it_sprite));
 	}
 
 	return image;

@@ -196,6 +196,7 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_alias.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_misc.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_cvar.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_particle.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_shadows.o
 
 # Refresh Loaders (Common to both): BSP/IBSP + MCB1 + lightmap geometry.

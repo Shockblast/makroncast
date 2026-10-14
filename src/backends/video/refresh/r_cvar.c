@@ -61,6 +61,7 @@ cvar_t *r_particle_att_a;
 cvar_t *r_particle_att_b;
 cvar_t *r_particle_att_c;
 cvar_t *r_particle_square;
+cvar_t *r_particle_method;
 cvar_t *r_dynamic;
 cvar_t *r_polyblend;
 cvar_t *r_flashblend;
@@ -124,6 +125,7 @@ R_RegisterShared(void)
 	r_particle_att_b = Cvar_Get("r_particle_att_b", "0.0", CVAR_ARCHIVE);
 	r_particle_att_c = Cvar_Get("r_particle_att_c", "0.01", CVAR_ARCHIVE);
 	r_particle_square = Cvar_Get("r_particle_square", "0", CVAR_ARCHIVE);
+	r_particle_method = Cvar_Get("r_particle_method", "0", CVAR_ARCHIVE);
 
 	r_dynamic = Cvar_Get("r_dynamic", "1", 0);
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);

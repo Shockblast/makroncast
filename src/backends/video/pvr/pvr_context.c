@@ -19,6 +19,7 @@ static int st_texenv = 0;        /* GL_MODULASE == 0x2100 */
 static int st_wrap = 0;         /* 0 = REPEAT (world tiling), 1 = CLAMP (full-quad) */
 static int st_depthtest = 1;    /* 1 = GEQUAL (default), 0 = ALWAYS (no test) */
 static image_t *st_lasttex;
+static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
 static int st_lastlist = -1;
 static qboolean st_dirty = true;
 
@@ -93,6 +94,7 @@ void PVR_SetDepthTest(int enable_1_disable_0)
 void PVR_ResetState(void)
 {
 	st_lasttex = NULL;
+	st_lastvram = NULL;
 	st_lastlist = -1;
 	st_dirty = true;
 }
@@ -102,11 +104,18 @@ void PVR_FlushState(void)
 	pvr_poly_cxt_t cxt;
 	image_t *tex = pvr_bound_texture;
 	int list = pvr_frame_list;
+	void *curvram = (tex && tex->pvr_vram) ? tex->pvr_vram : NULL;
 
 	if (list < 0)
 		return;                    /* no list open; nothing to submit into */
 
-	if (!st_dirty && tex == st_lasttex && list == st_lastlist)
+	/* NOTE: the VRAM pointer is part of the cache key, not just the image
+	 * slot pointer. image_t slots are recycled: if a slot is freed and
+	 * reclaimed by another texture, the pointer compares equal but the
+	 * compiled header still references the OLD VRAM (particles sampling
+	 * the blaster bolt skin is the observed symptom). */
+	if (!st_dirty && tex == st_lasttex && list == st_lastlist &&
+	    curvram == st_lastvram)
 		return;
 
 	if (tex && tex->pvr_vram) {
@@ -152,6 +161,7 @@ void PVR_FlushState(void)
 	pvr_prim(&st_hdr, sizeof(st_hdr));
 
 	st_lasttex = tex;
+	st_lastvram = curvram;
 	st_lastlist = list;
 	st_dirty = false;
 }

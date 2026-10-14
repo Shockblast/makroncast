@@ -234,6 +234,21 @@ extern const byte* Mod_DecompressVis(const byte *in, int row);
 extern float R_GetParticleScale(const particle_t *p);
 extern void R_GetParticleColorRGBA(const particle_t *p, byte rgba[4]);
 
+/* Shared particle helpers (r_particle.c): identical quad sizing / color /
+ * texture source for the GL R_DrawParticles2 path and the PVR billboards.
+ * The PVR has no point primitives, so it always uses the textured-quad path
+ * (r_particle_method == 1 semantics); GL uses it when r_particle_method == 1
+ * or when GL_ARB_point_parameters is missing (GLdc). */
+#define R_PARTICLE_TEX_SIZE 16
+#define R_PARTICLE_SIZE_K 0.0375f
+#define R_PARTICLE_UV0 0.0625f
+#define R_PARTICLE_UV1 0.9375f
+extern void R_ParticleTextureData(qboolean square, byte out[16][16][4]);
+extern float R_ParticleScaleFactor(const particle_t *p);
+extern void R_ParticleAxes(vec3_t up, vec3_t right, const particle_t *p);
+extern void R_ParticleColorGamma(const particle_t *p, byte out[4]);
+extern void R_InitParticleTexture(void);
+
 /* Shared models struct */
 
 enum {
@@ -549,6 +564,7 @@ extern cvar_t *r_particle_att_a;
 extern cvar_t *r_particle_att_b;
 extern cvar_t *r_particle_att_c;
 extern cvar_t *r_particle_square;
+extern cvar_t *r_particle_method;
 extern cvar_t *r_dynamic;
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;

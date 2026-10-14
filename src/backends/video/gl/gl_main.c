@@ -38,8 +38,8 @@ float gldepthmin, gldepthmax;
 glconfig_t gl_config;
 glstate_t gl_state;
 
-image_t *r_notexture; /* use for bad textures */
-image_t *r_particletexture; /* little dot for particles */
+/* r_notexture / r_particletexture are defined once in refresh/r_particle.c
+ * (shared with the PVR renderer). */
 
 static struct model_s *blob_shadow_model;
 static int blob_shadow_model_generation = -1;
@@ -459,7 +459,6 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	const particle_t *p;
 	int i;
 	vec3_t up, right;
-	float scale;
 	YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 
 	GLfloat *vtx, *tex;
@@ -491,19 +490,16 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	R_TexEnv(GL_MODULATE);
 
-	VectorScale( vup, gl_particle_size->value * 0.0375f, up );
-	VectorScale( vright, gl_particle_size->value * 0.0375f, right );
-
 	for ( p = particles, i = 0; i < num_particles; i++, p++ )
 	{
-		scale = R_GetParticleScale(p);
-		R_GetParticleColorRGBA(p, color);
+		R_ParticleAxes(up, right, p);
+		R_ParticleColorGamma(p, color);
 
 		for (j=0; j<6; j++) // Copy the color for 6 vertices
 		{
-			clr[index_clr++] = pal_gammatable[color[0]];
-			clr[index_clr++] = pal_gammatable[color[1]];
-			clr[index_clr++] = pal_gammatable[color[2]];
+			clr[index_clr++] = color[0];
+			clr[index_clr++] = color[1];
+			clr[index_clr++] = color[2];
 			clr[index_clr++] = color[3];
 		}
 
@@ -514,48 +510,48 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 		// Triangle 1: Origin, Up, Right
 		
 		// Vertex 0: Origin (0,0)
-		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 0.0625f;
+		tex[index_tex++] = R_PARTICLE_UV0;
+		tex[index_tex++] = R_PARTICLE_UV0;
 		vtx[index_vtx++] = p->origin[0];
 		vtx[index_vtx++] = p->origin[1];
 		vtx[index_vtx++] = p->origin[2];
 
 		// Vertex 1: Origin + Up (1,0)
-		tex[index_tex++] = 0.9375f;
-		tex[index_tex++] = 0.0625f;
-		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
-		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
-		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		tex[index_tex++] = R_PARTICLE_UV0;
+		vtx[index_vtx++] = p->origin[0] + up[0];
+		vtx[index_vtx++] = p->origin[1] + up[1];
+		vtx[index_vtx++] = p->origin[2] + up[2];
 
 		// Vertex 2: Origin + Right (0,1)
-		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 0.9375f;
-		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
-		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
-		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
+		tex[index_tex++] = R_PARTICLE_UV0;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		vtx[index_vtx++] = p->origin[0] + right[0];
+		vtx[index_vtx++] = p->origin[1] + right[1];
+		vtx[index_vtx++] = p->origin[2] + right[2];
 
 		// Triangle 2: Up, Up+Right, Right
 		
 		// Vertex 3: Origin + Up (1,0) - (Same as V1)
-		tex[index_tex++] = 0.9375f;
-		tex[index_tex++] = 0.0625f;
-		vtx[index_vtx++] = p->origin[0] + up[0] * scale;
-		vtx[index_vtx++] = p->origin[1] + up[1] * scale;
-		vtx[index_vtx++] = p->origin[2] + up[2] * scale;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		tex[index_tex++] = R_PARTICLE_UV0;
+		vtx[index_vtx++] = p->origin[0] + up[0];
+		vtx[index_vtx++] = p->origin[1] + up[1];
+		vtx[index_vtx++] = p->origin[2] + up[2];
 
 		// Vertex 4: Origin + Up + Right (1,1)
-		tex[index_tex++] = 0.9375f;
-		tex[index_tex++] = 0.9375f;
-		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]) * scale;
-		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]) * scale;
-		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]) * scale;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]);
+		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]);
+		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]);
 
 		// Vertex 5: Origin + Right (0,1) - (Same as V2)
-		tex[index_tex++] = 0.0625f;
-		tex[index_tex++] = 0.9375f;
-		vtx[index_vtx++] = p->origin[0] + right[0] * scale;
-		vtx[index_vtx++] = p->origin[1] + right[1] * scale;
-		vtx[index_vtx++] = p->origin[2] + right[2] * scale;
+		tex[index_tex++] = R_PARTICLE_UV0;
+		tex[index_tex++] = R_PARTICLE_UV1;
+		vtx[index_vtx++] = p->origin[0] + right[0];
+		vtx[index_vtx++] = p->origin[1] + right[1];
+		vtx[index_vtx++] = p->origin[2] + right[2];
 	}
 
 	glEnableClientState( GL_VERTEX_ARRAY );

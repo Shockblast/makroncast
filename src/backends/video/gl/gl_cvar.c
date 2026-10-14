@@ -13,7 +13,6 @@
  * defined and registered in r_cvar.c (R_RegisterShared); the GL code reads
  * them through the #define aliases in header/local.h. */
 
-cvar_t *gl_particle_method;
 cvar_t *gl_multitexture;
 cvar_t *gl_tilerendering;
 
@@ -81,7 +80,6 @@ void R_RegisterGL(void)
 	gl_texturesolidmode = Cvar_Get("gl_texturesolidmode", "default", CVAR_ARCHIVE);
 	gl_anisotropic = Cvar_Get("r_anisotropic", "16", CVAR_ARCHIVE);
 
-	gl_particle_method = Cvar_Get("gl_particle_method", "0", CVAR_ARCHIVE);
 	gl_multitexture = Cvar_Get("gl_multitexture", "1", CVAR_ARCHIVE);
 	gl_tilerendering = Cvar_Get("gl_tilerendering", "0", CVAR_ARCHIVE);
 

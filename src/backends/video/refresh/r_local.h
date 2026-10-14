@@ -54,7 +54,7 @@ void R_DrawBeam(const entity_t *e);
 
 /* Texture & Image utilities */
 void R_ImageList_f(void);
-void R_InitParticleTexture(void);
+/* R_InitParticleTexture lives in r_shared.h (r_particle.c, shared). */
 
 /* Performance & Debug */
 void R_PrintAliasStats(void);

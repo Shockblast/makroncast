@@ -197,6 +197,7 @@ extern qboolean IsHighDPIaware;
 #define gl_particle_att_b    r_particle_att_b
 #define gl_particle_att_c    r_particle_att_c
 #define gl_particle_square   r_particle_square
+#define gl_particle_method   r_particle_method
 #define gl_dynamic           r_dynamic
 #define gl_polyblend         r_polyblend
 #define gl_flashblend        r_flashblend
@@ -208,7 +209,6 @@ extern qboolean IsHighDPIaware;
 #define gl_lightmap           r_lightmap
 #define gl_palettedtexture   r_palettedtexture
 
-extern cvar_t *gl_particle_method;
 extern cvar_t *gl_multitexture;
 extern cvar_t *gl_tilerendering;
 

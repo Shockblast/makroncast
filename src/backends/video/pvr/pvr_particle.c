@@ -1,12 +1,16 @@
 /*
  * Makroncast - pvr_particle.c
  *
- * Particle rendering for the native PVR renderer (Fase 1).
+ * Particle rendering for the native PVR renderer.
  *
- * Quake2's GL points path draws untextured, alpha-blended colored points; the
- * PVR has no point primitives, so each particle becomes a small camera-facing
- * colored quad in the TR list (SRCALPHA blend). Mirrors R_DrawParticles'
- * point path: color = pal_base[p->color], alpha = p->alpha.
+ * Textured camera-facing quads in the TR list (SRCALPHA blend), mirroring
+ * the GL R_DrawParticles2 path: size from R_ParticleAxes
+ * (r_particle_size * 0.0375 * distance scale), color from
+ * R_ParticleColorGamma (palette + gamma + alpha), UVs with the same 1-pixel
+ * inset the GL build uses for CLAMP. The PVR has no point primitives, so this
+ * is the always-on equivalent of r_particle_method == 1; the att_a/b/c and
+ * min/max cvars only drive the GL_POINT path and are intentionally ignored
+ * here, exactly like the GL quad path ignores them.
  */
 
 #include "pvr_local.h"
@@ -17,40 +21,79 @@
 #define PVR_PART_BLEND_SRC 0x0302   /* GL_SRC_ALPHA */
 #define PVR_PART_BLEND_DST 0x0303   /* GL_ONE_MINUS_SRC_ALPHA */
 
-/* Fixed world-space quad size per particle (the GL point path scales a pixel
- * size; a fixed unit size is a good enough F1 approximation). */
-#define PVR_PARTICLE_SIZE 8.0f
-
 void PVR_DrawParticles(void)
 {
 	int i;
 	const particle_t *p;
+	vec3_t up, right;
 
 	if (r_newrefdef.num_particles <= 0)
 		return;
 
+	/* Live rebuild when the user toggles round/square (mirrors the GL
+	 * R_BeginFrame handling of r_particle_square->modified). */
+	if (r_particle_square && r_particle_square->modified)
+	{
+		R_InitParticleTexture();
+		r_particle_square->modified = false;
+	}
+
+	/* Tripwire + self-heal: image_t slots are recycled, so a stale
+	 * r_particletexture pointer can end up naming another texture (e.g.
+	 * the blaster bolt skin) after its slot was freed and reclaimed.
+	 * Detect it (once per registration sequence) and re-upload instead of
+	 * sampling the intruder. The serial log tells us which texture took
+	 * the slot, pointing at the freeing path to fix. */
+	{
+		static int heal_seq = -1;
+		qboolean corrupt = (!r_particletexture ||
+			strcmp(r_particletexture->name, "***particle***") != 0);
+
+		if (corrupt && heal_seq != registration_sequence)
+		{
+			heal_seq = registration_sequence;
+			Com_Printf("PVR particles: texture slot lost to '%s', re-uploading\n",
+				r_particletexture ? r_particletexture->name : "(null)");
+			R_InitParticleTexture();
+		}
+	}
+
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_PART_BLEND_SRC, PVR_PART_BLEND_DST);
-	PVR_BindTexture(NULL);            /* untextured: pvr_poly_cxt_col */
+	PVR_SetTexEnv(0x2100);            /* GL_MODULATE: texel * vertex color */
+	PVR_SetWrap(1);                   /* CLAMP: full-quad 0..1 UVs */
+	if (r_particletexture && r_particletexture->pvr_vram)
+		PVR_BindTexture(r_particletexture);
+	else
+		PVR_BindTexture(NULL);    /* VRAM OOM fallback: untextured quad */
 	PVR_FlushState();
 
 	PVR_RestoreWorldMatrix();
 
 	for (i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++) {
-		uint32_t c = pal_base[p->color & 0xff];
-		uint32_t a = (uint32_t)(p->alpha * 255.0f) & 0xff;
-		uint32_t argb = (a << 24) | ((c & 0x0000ff) << 16) | (c & 0x00ff00) | ((c >> 16) & 0xff);
-		float hs = PVR_PARTICLE_SIZE * 0.5f;
+		byte color[4];
+		uint32_t argb;
 		vec3_t quad[4];
+		static const float tex[4][2] = {
+			{ R_PARTICLE_UV0, R_PARTICLE_UV0 },
+			{ R_PARTICLE_UV1, R_PARTICLE_UV0 },
+			{ R_PARTICLE_UV1, R_PARTICLE_UV1 },
+			{ R_PARTICLE_UV0, R_PARTICLE_UV1 }
+		};
 
-		VectorMA(p->origin, -hs, vup, quad[0]);
-		VectorMA(quad[0], -hs, vright, quad[0]);
-		VectorMA(p->origin, -hs, vup, quad[1]);
-		VectorMA(quad[1],  hs, vright, quad[1]);
-		VectorMA(p->origin,  hs, vup, quad[2]);
-		VectorMA(quad[2],  hs, vright, quad[2]);
-		VectorMA(p->origin,  hs, vup, quad[3]);
-		VectorMA(quad[3], -hs, vright, quad[3]);
+		R_ParticleAxes(up, right, p);
+		R_ParticleColorGamma(p, color);
+		argb = ((uint32_t)color[3] << 24) |
+			((uint32_t)color[0] << 16) |
+			((uint32_t)color[1] << 8) |
+			(uint32_t)color[2];
+
+		/* Camera-facing quad corners: origin, origin+up, origin+up+right,
+		 * origin+right (same layout as R_DrawParticles2, single quad). */
+		VectorCopy(p->origin, quad[0]);
+		VectorAdd(p->origin, up, quad[1]);
+		VectorAdd(quad[1], right, quad[2]);
+		VectorAdd(p->origin, right, quad[3]);
 
 		/* Quad as 2 triangles through the shared clipper: a particle
 		 * crossing the near plane is clipped, never abandoned
@@ -68,7 +111,9 @@ void PVR_DrawParticles(void)
 			for (tri = 0; tri < 2; tri++) {
 				int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
 				PVR_ClipAndSubmitTriangle(cpts[a], cpts[b], cpts[c],
-							  0, 0, 0, 0, 0, 0,
+							  tex[a][0], tex[a][1],
+							  tex[b][0], tex[b][1],
+							  tex[c][0], tex[c][1],
 							  argb, argb, argb);
 			}
 		}
