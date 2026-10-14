@@ -113,6 +113,9 @@ void R_Shutdown(void)
 	r_notexture = NULL;
 	r_particletexture = NULL;
 	PVR_ResetState();
+	/* Lightmap slots first (PVR_FreeTexture needs the pool alive),
+	 * then the backend (frees the pool itself). */
+	PVR_LM_Shutdown();
 	PVR_Backend_Shutdown();
 	/* The UI atlas (r_atlas.entries[].image) points into the image array:
 	 * drop it before the array goes, or 2D draws keep sampling freed

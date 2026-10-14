@@ -44,6 +44,7 @@
  * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
  *==========================================================================*/
 void     R_RegisterPVR(void);
+extern cvar_t *r_pvr_lightmaps;   /* 0 = vertex lighting (default), 1 = lightmap multiply pass */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*); the GL build reads the same values via #define aliases in
  * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */
@@ -155,6 +156,19 @@ void     PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
  * light  (pvr_light.c)  -- dynamic lights: flashblend discs
  *==========================================================================*/
 void     PVR_RenderDlights(void);
+
+/*============================================================================
+ * lightmap  (pvr_lightmap.c)  -- static lightmap atlases (optional pass)
+ *==========================================================================*/
+void     PVR_LM_Shutdown(void);
+void     PVR_LM_PinImages(void);
+void     PVR_LM_BeginDynamic(void);
+qboolean PVR_LM_AllocDynamic(struct msurface_s *surf);
+void     PVR_LM_UploadDynamic(void);
+struct image_s *PVR_LM_DynamicImage(void);
+qboolean PVR_LightmapsResident(void);
+struct image_s *PVR_LightmapImage(int atlas);
+size_t   PVR_LightmapsVRAMBytes(void);
 
 /*============================================================================
  * shadow  (pvr_shadow.c)  -- blob shadows (r_shadows == 2)

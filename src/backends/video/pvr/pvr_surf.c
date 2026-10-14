@@ -282,6 +282,122 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	PVR_EmitPoly(p, uu, vv, col);
 }
 
+/* Fill a surface poly's texcoords + WHITE vertex colors, then emit. lm_uv
+ * selects the set: 0 = world UVs (verts[3],[4], opaque base in lightmap
+ * mode: framebuffer gets the raw texel) vs 1 = lightmap UVs (verts[5],[6],
+ * baked by the shared LM_BuildPolygonFromSurface, for the multiply pass).
+ * du/dv shift the lightmap UVs (dynamic-atlas remap, 0 for static). */
+static void PVR_SubmitWhitePoly(glpoly_t *p, int lm_uv, float du, float dv)
+{
+	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+	uint32_t col[PVR_MAX_POLY_VERTS];
+	float *base = p->verts[0];
+	int n = p->numverts, i;
+
+	if (n > PVR_MAX_POLY_VERTS)
+		n = PVR_MAX_POLY_VERTS;
+	for (i = 0; i < n; i++) {
+		float *v = base + i * VERTEXSIZE;
+		uu[i] = (lm_uv ? v[5] : v[3]) + du;
+		vv[i] = (lm_uv ? v[6] : v[4]) + dv;
+		col[i] = 0xffffffffu;
+	}
+	PVR_EmitPoly(p, uu, vv, col);
+}
+
+/* 1 when the frame renders world lighting via the lightmap pass (white
+ * opaque polys + multiply pass); 0 for classic per-vertex colors. Set per
+ * frame in R_DrawWorld_PVR from the cvar + atlas residency (OOM-safe). */
+static int s_lightmap_pass;
+
+/* Dynamic-lit surfaces deferred to the second lightmap walk (bound to the
+ * per-frame dynamic atlas). Bounded: extras fall back to static emit. */
+#define PVR_LM_DYN_MAX 256
+static msurface_t *s_lm_dyn[PVR_LM_DYN_MAX];
+static int s_lm_dyn_n;
+
+/* Lightmap multiply pass (r_pvr_lightmaps == 1 with resident atlases):
+ * re-emits the opaque lit polys against their atlas in the TR list -- the GL
+ * non-multitexture R_BlendLightmaps path (GL_ZERO, GL_SRC_COLOR) commuted to
+ * KOS-supported factors: (DST_COLOR, ZERO) yields the identical
+ * src*dst product. Depth-tested GEQUAL against the opaque depth, no write
+ * (TR default); the TR autosort only orders translucents among themselves,
+ * the framebuffer already holds the opaque world. Warp/sky/translucent
+ * surfaces never reach here (the loader only baked lit surfaces; skipped
+ * defensively anyway). Brush-model entities stay vertex-lit (drawn directly,
+ * not via chains). */
+static void PVR_DrawWorldLightmaps(void)
+{
+	int i;
+	image_t *img;
+	msurface_t *s;
+
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(0x0306, 0x0000);      /* GL_DST_COLOR, GL_ZERO: dst *= lm */
+	PVR_SetTexEnv(0x2100);             /* GL_MODULATE: white * lightmap */
+	PVR_SetWrap(1);                    /* CLAMP: 0..1 atlas UVs */
+
+	s_lm_dyn_n = 0;
+	PVR_LM_BeginDynamic();
+
+	for (i = 0, img = r_images; i < numr_images; i++, img++) {
+		if (!img->registration_sequence || !img->texturechain)
+			continue;
+		for (s = img->texturechain; s; s = s->texturechain) {
+			image_t *lm;
+			if (s->flags & SURF_SKIP_MASK)
+				continue;
+			if (s->flags & SURF_DRAWTURB)
+				continue;
+			if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
+				continue;
+			if (!s->polys)
+				continue;
+			/* Dynamic-lit this frame: rebuild into the dynamic atlas
+			 * (deferred emit below) instead of the static one. Full
+			 * atlas / dead dynamic state falls back to static. */
+			if (r_dynamic && r_dynamic->value &&
+			    s->dlightframe == r_dlightframecount &&
+			    s_lm_dyn_n < PVR_LM_DYN_MAX &&
+			    PVR_LM_AllocDynamic(s))
+			{
+				s_lm_dyn[s_lm_dyn_n++] = s;
+				continue;
+			}
+			lm = PVR_LightmapImage(s->lightmaptexturenum);
+			if (!lm || !lm->pvr_vram)
+				continue;          /* unbaked (OOM fallback path) */
+			PVR_BindTexture(lm);
+			PVR_FlushState();
+			PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
+		}
+	}
+
+	/* Dynamic-lit polys: same white verts, UVs remapped from the static
+	 * block to this frame's dynamic block (pure 128-space offset). */
+	PVR_LM_UploadDynamic();
+	if (s_lm_dyn_n > 0)
+	{
+		image_t *dyn = PVR_LM_DynamicImage();
+		if (dyn)
+		{
+			int k;
+			PVR_BindTexture(dyn);
+			PVR_FlushState();
+			for (k = 0; k < s_lm_dyn_n; k++)
+			{
+				s = s_lm_dyn[k];
+				float du = (float)(s->dlight_s - s->light_s) *
+					(1.0f / 128.0f);
+				float dv = (float)(s->dlight_t - s->light_t) *
+					(1.0f / 128.0f);
+				if (s->polys)
+					PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+			}
+		}
+	}
+}
+
 /* Fill a surface poly's texcoords + full-bright WHITE colors, then emit.
  * Used by the additive glow pass (mirrors the gl_surf.c glow pass): no
  * lightmap term, so the glow is independent of the scene lighting. */
@@ -443,8 +559,12 @@ static void R_DrawPVRChains(void)
 				PVR_DrawWaterSurface(s);
 				continue;
 			}
-			if (s->polys)
-				PVR_SubmitLitPoly(s->polys, s);
+			if (s->polys) {
+				if (s_lightmap_pass)
+					PVR_SubmitWhitePoly(s->polys, 0, 0.0f, 0.0f);
+				else
+					PVR_SubmitLitPoly(s->polys, s);
+			}
 		}
 
 		/* NOTE: texturechain is NOT cleared here anymore: the additive
@@ -469,7 +589,15 @@ void R_DrawWorld_PVR(void)
 	/* shared mark/draw walk builds the per-image chains (r_world.c) */
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
 
+	/* Lightmap mode needs cvar + resident atlases (OOM-safe: otherwise the
+	 * classic per-vertex colors below, no multiply pass). */
+	s_lightmap_pass = (r_pvr_lightmaps && r_pvr_lightmaps->value &&
+			PVR_LightmapsResident()) ? 1 : 0;
+
 	R_DrawPVRChains();
+
+	if (s_lightmap_pass)
+		PVR_DrawWorldLightmaps();
 }
 
 /*

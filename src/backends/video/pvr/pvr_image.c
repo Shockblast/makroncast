@@ -58,6 +58,7 @@ R_RendererFreeUnusedImages(void)
 		r_notexture->registration_sequence = registration_sequence;
 	if (r_particletexture)
 		r_particletexture->registration_sequence = registration_sequence;
+	PVR_LM_PinImages();
 
 	for (i = 0, image = r_images; i < numr_images; i++, image++) {
 		if (image->registration_sequence == registration_sequence)

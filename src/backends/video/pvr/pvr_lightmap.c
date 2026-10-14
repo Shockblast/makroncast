@@ -1,14 +1,24 @@
 /*
  * Makroncast - pvr_lightmap.c
  *
- * Lightmap registration stubs for the native PVR renderer.
+ * Static lightmap atlases for the native PVR renderer.
  *
- * The native PVR build does not use lightmap textures: the world is lit
- * per-vertex, reading surf->samples directly (set by the loader). These
- * no-ops satisfy the LM_* callbacks invoked from the shared loaders
- * (r_mcbsp.c / r_bsp.c) and r_model.c. The GL implementations live in
- * gl/gl_lightmap.c; the shared geometry builder LM_BuildPolygonFromSurface
- * lives in refresh/r_lightmap.c.
+ * The PVR has no multitexture, so lightmaps are a second multiply pass
+ * (PVR_DrawWorldLightmaps in pvr_surf.c, DST_COLOR/ZERO in the TR list --
+ * commuted from GL's (ZERO, SRC_COLOR): KOS has no SRC_COLOR factor). This
+ * module bakes the atlases at load: LM_CreateSurfaceLightmap assigns the
+ * 128x128 block (same skyline allocator as GL, same UV convention, so the
+ * shared LM_BuildPolygonFromSurface output in verts[5],[6] is valid) and
+ * runs the shared R_BuildLightMap (r_light.c) into a RAM buffer; End
+ * uploads every used atlas to VRAM twiddled RGB565 (128x128 POT, 32KB
+ * each). Dynamic lights in lightmap mode go to a per-frame dynamic atlas
+ * (below); in vertex mode they stay per-vertex (PVR_AddDynamicLightsVertex),
+ * so the static atlases are never re-uploaded.
+ *
+ * OOM policy: if any atlas fails to upload, everything is freed and the
+ * renderer silently stays in vertex-lighting mode (white-vertex pass is
+ * skipped, lit vertex colors are emitted as before). Heavy maps (power2)
+ * are expected to take this path; light maps get lightmaps.
  */
 
 #include "pvr_local.h"
@@ -16,17 +26,503 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-void
-LM_BeginBuildingLightmaps(model_t *m) { (void)m; }
+#define PVR_LM_BLOCK 128
+#define PVR_LM_MAX_ATLAS 32
+
+static byte *pvr_lm_ram[PVR_LM_MAX_ATLAS];
+/* Baked atlases live in real image_t slots ("***lmN***") so the stock bind,
+ * header-cache and imagelist-VRAM paths work untouched; the slots are pinned
+ * in R_RendererFreeUnusedImages and released on the next bake / shutdown. */
+static image_t *pvr_lm_image[PVR_LM_MAX_ATLAS];
+static int pvr_lm_used;            /* atlases baked this registration */
+static int pvr_lm_resident;        /* atlases actually in VRAM */
+static int pvr_lm_allocated[PVR_LM_BLOCK];
+
+/* Per-frame dynamic atlas state (declared up here: FreeAll/Pin below reuse
+ * it, the functions live further down). */
+static byte *pvr_lm_dyn_ram;
+static image_t *pvr_lm_dyn_img;
+static int pvr_lm_dyn_n;
+static qboolean pvr_lm_dyn_dead;
+
+qboolean PVR_LightmapsResident(void)
+{
+	return pvr_lm_resident > 0;
+}
+
+image_t *PVR_LightmapImage(int atlas)
+{
+	if (atlas < 0 || atlas >= pvr_lm_resident)
+		return NULL;
+	return pvr_lm_image[atlas];
+}
+
+size_t PVR_LightmapsVRAMBytes(void)
+{
+	size_t n = 0;
+	int i;
+
+	for (i = 0; i < pvr_lm_resident; i++)
+		n += (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2;
+	return n;
+}
+
+/* Skyline block allocator inside one 128x128 atlas (same algorithm as
+ * GL LM_AllocBlock). */
+static qboolean PVR_LM_AllocBlock(int w, int h, int *x, int *y)
+{
+	int i, j;
+	int best, best2;
+
+	best = PVR_LM_BLOCK;
+
+	for (i = 0; i < PVR_LM_BLOCK - w; i++)
+	{
+		best2 = 0;
+
+		for (j = 0; j < w; j++)
+		{
+			if (pvr_lm_allocated[i + j] >= best)
+				break;
+
+			if (pvr_lm_allocated[i + j] > best2)
+				best2 = pvr_lm_allocated[i + j];
+		}
+
+		if (j == w)
+		{
+			*x = i;
+			*y = best = best2;
+		}
+	}
+
+	if (best + h > PVR_LM_BLOCK)
+		return false;
+
+	for (i = 0; i < w; i++)
+		pvr_lm_allocated[*x + i] = best + h;
+	return true;
+}
+
+static void PVR_LM_FreeAll(void)
+{
+	int i;
+
+	for (i = 0; i < PVR_LM_MAX_ATLAS; i++)
+	{
+		if (pvr_lm_ram[i])
+		{
+			Z_Free(pvr_lm_ram[i]);
+			pvr_lm_ram[i] = NULL;
+		}
+		if (pvr_lm_image[i])
+		{
+			PVR_FreeTexture(pvr_lm_image[i]);
+			Mem_Zero(pvr_lm_image[i], sizeof(*pvr_lm_image[i]));
+			pvr_lm_image[i] = NULL;
+		}
+	}
+	pvr_lm_used = 0;
+	pvr_lm_resident = 0;
+
+	if (pvr_lm_dyn_ram)
+	{
+		Z_Free(pvr_lm_dyn_ram);
+		pvr_lm_dyn_ram = NULL;
+	}
+	if (pvr_lm_dyn_img)
+	{
+		PVR_FreeTexture(pvr_lm_dyn_img);
+		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
+		pvr_lm_dyn_img = NULL;
+	}
+	pvr_lm_dyn_n = 0;
+	pvr_lm_dyn_dead = false;
+}
+
+/* Pin the atlas slots across R_EndRegistration (same as r_notexture /
+ * r_particletexture): they are baked once per map, not per sequence. */
+void PVR_LM_PinImages(void)
+{
+	int i;
+
+	for (i = 0; i < PVR_LM_MAX_ATLAS; i++)
+	{
+		if (pvr_lm_image[i])
+			pvr_lm_image[i]->registration_sequence = registration_sequence;
+	}
+	if (pvr_lm_dyn_img)
+		pvr_lm_dyn_img->registration_sequence = registration_sequence;
+}
+
+static qboolean PVR_LM_AllocAtlas(void)
+{
+	if (pvr_lm_used >= PVR_LM_MAX_ATLAS)
+		return false;
+	pvr_lm_ram[pvr_lm_used] = (byte *)Z_Malloc(
+		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+	if (!pvr_lm_ram[pvr_lm_used])
+		return false;
+	Mem_Zero(pvr_lm_ram[pvr_lm_used],
+		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+	pvr_lm_used++;
+	return true;
+}
 
 void
-LM_CreateSurfaceLightmap(msurface_t *surf) { (void)surf; }
+LM_BeginBuildingLightmaps(model_t *m)
+{
+	static lightstyle_t lightstyles[MAX_LIGHTSTYLES];
+	int i;
+
+	(void)m;
+
+	PVR_LM_FreeAll();
+	Mem_Zero(pvr_lm_allocated, sizeof(pvr_lm_allocated));
+
+	r_framecount = 1; /* no dlightcache: static-only bake */
+
+	/* Neutral styles so the bake doesn't depend on the live lighting
+	 * state (mirrors the GL Begin). */
+	for (i = 0; i < MAX_LIGHTSTYLES; i++)
+	{
+		lightstyles[i].rgb[0] = 1;
+		lightstyles[i].rgb[1] = 1;
+		lightstyles[i].rgb[2] = 1;
+		lightstyles[i].white = 3;
+	}
+
+	r_newrefdef.lightstyles = lightstyles;
+
+	if (!PVR_LM_AllocAtlas())
+		Com_Error(ERR_DROP, "%s: out of memory for atlas 0", __func__);
+}
 
 void
-LM_EndBuildingLightmaps(void) {}
+LM_CreateSurfaceLightmap(msurface_t *surf)
+{
+	int smax, tmax;
+	byte *base;
+
+	if (surf->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
+		return;
+
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+
+	if ((smax <= 0) || (tmax <= 0) ||
+	    (smax > PVR_LM_BLOCK) || (tmax > PVR_LM_BLOCK))
+	{
+		Com_Error(ERR_DROP, "%s: bad surface extents %dx%d",
+				__func__, smax, tmax);
+	}
+
+	if (!PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
+	{
+		int k;
+
+		/* Atlas full: seal it (allocator reset) and continue on a fresh
+		 * one, mirroring the GL Upload/Init cycle. */
+		for (k = 0; k < PVR_LM_BLOCK; k++)
+			pvr_lm_allocated[k] = 0;
+
+		if (!PVR_LM_AllocAtlas() ||
+		    !PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
+		{
+			/* Too many atlases (or OOM): drop the whole bake and stay
+			 * in vertex mode instead of ERR_DROP (graceful on DC). */
+			Com_DPrintf("%s: atlas overflow, staying in vertex mode\n",
+				__func__);
+			PVR_LM_FreeAll();
+			return;
+		}
+	}
+
+	surf->lightmaptexturenum = pvr_lm_used - 1;
+
+	base = pvr_lm_ram[surf->lightmaptexturenum];
+	base += (surf->light_t * PVR_LM_BLOCK + surf->light_s) * 4;
+
+	R_SetCacheState(surf);
+	R_BuildLightMap(surf, base, PVR_LM_BLOCK * 4, 4);
+}
+
+/* Pack one RGBA atlas to twiddled RGB565 VRAM (128x128 POT: twiddle-safe). */
+static void *PVR_LM_UploadAtlas(const byte *rgba)
+{
+	size_t pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
+	uint16_t *packed;
+	void *vram;
+	size_t k;
+
+	packed = (uint16_t *)Z_Malloc(pixels * 2);
+	if (!packed)
+		return NULL;
+
+	for (k = 0; k < pixels; k++)
+	{
+		uint16_t r = rgba[k * 4 + 0] >> 3;
+		uint16_t g = rgba[k * 4 + 1] >> 2;
+		uint16_t b = rgba[k * 4 + 2] >> 3;
+		packed[k] = (uint16_t)((r << 11) | (g << 5) | b);
+	}
+
+	vram = PVR_VramAllocStalePurge((unsigned)(pixels * 2));
+	if (!vram)
+	{
+		Z_Free(packed);
+		return NULL;
+	}
+
+	pvr_txr_load_ex(packed, (pvr_ptr_t)vram,
+		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
+	Z_Free(packed);
+	return vram;
+}
 
 void
-R_RebuildWorldLightmaps(model_t *mod) { (void)mod; }
+LM_EndBuildingLightmaps(void)
+{
+	int i;
+
+	if (pvr_lm_used <= 0)
+		return;
+
+	for (i = 0; i < pvr_lm_used; i++)
+	{
+		image_t *slot;
+		void *vram = PVR_LM_UploadAtlas(pvr_lm_ram[i]);
+		if (!vram)
+		{
+			Com_DPrintf("PVR lightmaps: atlas %d OOM, staying in vertex mode\n", i);
+			PVR_LM_FreeAll();
+			return;
+		}
+		/* Own an image_t slot so bind/header-cache/imagelist work
+		 * untouched (pinned across sequences, freed on next bake). */
+		slot = R_FindFreeImage();
+		if (!slot)
+		{
+			PVR_VramFree(vram);
+			PVR_LM_FreeAll();
+			return;
+		}
+		Com_sprintf(slot->name, sizeof(slot->name), "***lm%d***", i);
+		slot->type = it_wall;
+		slot->width = slot->height = PVR_LM_BLOCK;
+		slot->upload_width = slot->upload_height = PVR_LM_BLOCK;
+		slot->asset_width = slot->asset_height = PVR_LM_BLOCK;
+		slot->scale_u = slot->scale_v = 1.0f;
+		slot->sl = slot->tl = 0.0f;
+		slot->sh = slot->th = 1.0f;
+		slot->pvr_vram = vram;
+		slot->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
+		slot->vram_bytes = ((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2 + 31u) & ~31u;
+		slot->registration_sequence = registration_sequence;
+		pvr_lm_image[i] = slot;
+		Z_Free(pvr_lm_ram[i]);
+		pvr_lm_ram[i] = NULL;
+	}
+
+	pvr_lm_resident = pvr_lm_used;
+	Com_DPrintf("PVR lightmaps: %d atlas(es) resident (%zu KB VRAM)\n",
+		pvr_lm_resident, PVR_LightmapsVRAMBytes() / 1024);
+}
+
+/*
+ * R_RebuildWorldLightmaps
+ *
+ * vid_restart tore down VRAM (and the RAM bake buffers were freed at
+ * upload). Re-run the atlas construction from the preserved hunk data,
+ * mirroring the GL rebuild. Self-guards on resident atlases (fresh load).
+ */
+void
+R_RebuildWorldLightmaps(model_t *mod)
+{
+	int i;
+
+	if (!mod || mod->type != mod_brush)
+		return;
+
+	if (pvr_lm_resident > 0)
+		return;
+
+	LM_BeginBuildingLightmaps(mod);
+
+	for (i = 0; i < mod->numsurfaces; i++)
+	{
+		msurface_t *surf = mod->surfaces + i;
+		if (surf->texinfo->flags &
+			(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+			continue;
+		LM_CreateSurfaceLightmap(surf);
+	}
+
+	LM_EndBuildingLightmaps();
+}
+
+/* Called from the PVR R_Shutdown (vid_restart): VRAM died with the backend;
+ * drop the RAM state too so the next registration bakes fresh. */
+void PVR_LM_Shutdown(void)
+{
+	PVR_LM_FreeAll();
+}
+
+/*--------------------------------------------------------------------------
+ * Per-frame dynamic lightmap atlas (lightmap mode only).
+ *
+ * Static atlases can't carry dlights (nothing is re-uploaded per frame),
+ * and white vertex colors can't add light through a multiply blend. So
+ * dirty surfaces (dlightframe == frame, r_dynamic on) get a block in a
+ * dedicated 128x128 atlas rebuilt + re-uploaded every frame they are lit --
+ * the GL dynamic-lightmap path (buffer 0), minus multitexture: dirty polys
+ * are emitted in a second walk bound to this atlas, with UVs remapped from
+ * the static block to the dynamic one (same 128-space, pure offset). Static
+ * walk skips them (no double-apply). Overflow / OOM falls back to the
+ * static block for the extras (correct light, no dlight) instead of black.
+ *------------------------------------------------------------------------*/
+
+static int pvr_lm_dyn_alloc[PVR_LM_BLOCK];
+
+void PVR_LM_BeginDynamic(void)
+{
+	Mem_Zero(pvr_lm_dyn_alloc, sizeof(pvr_lm_dyn_alloc));
+	pvr_lm_dyn_n = 0;
+}
+
+qboolean PVR_LM_AllocDynamic(msurface_t *surf)
+{
+	int smax, tmax;
+	byte *base;
+
+	if (pvr_lm_dyn_dead)
+		return false;
+
+	if (!pvr_lm_dyn_ram)
+	{
+		pvr_lm_dyn_ram = (byte *)Z_Malloc(
+			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 4);
+		if (!pvr_lm_dyn_ram)
+		{
+			pvr_lm_dyn_dead = true;
+			return false;
+		}
+	}
+
+	smax = (surf->extents[0] >> 4) + 1;
+	tmax = (surf->extents[1] >> 4) + 1;
+
+	if (smax <= 0 || tmax <= 0 ||
+	    smax > PVR_LM_BLOCK || tmax > PVR_LM_BLOCK)
+		return false;
+
+	/* Skyline alloc against the dynamic atlas (same algorithm). */
+	{
+		int i, j, best = PVR_LM_BLOCK, best2, x = 0, y = 0;
+		for (i = 0; i < PVR_LM_BLOCK - smax; i++)
+		{
+			best2 = 0;
+			for (j = 0; j < smax; j++)
+			{
+				if (pvr_lm_dyn_alloc[i + j] >= best)
+					break;
+				if (pvr_lm_dyn_alloc[i + j] > best2)
+					best2 = pvr_lm_dyn_alloc[i + j];
+			}
+			if (j == smax)
+			{
+				x = i;
+				y = best = best2;
+			}
+		}
+		if (best + tmax > PVR_LM_BLOCK)
+			return false;          /* full: caller uses static */
+		for (i = 0; i < smax; i++)
+			pvr_lm_dyn_alloc[x + i] = best + tmax;
+		surf->dlight_s = x;
+		surf->dlight_t = y;
+	}
+
+	base = pvr_lm_dyn_ram +
+		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * 4;
+
+	/* dlightframe == frame here, so the shared baker folds the dynamic
+	 * lights in (same content GL uploads to its dynamic atlas). */
+	R_BuildLightMap(surf, base, PVR_LM_BLOCK * 4, 4);
+	pvr_lm_dyn_n++;
+	return true;
+}
+
+void PVR_LM_UploadDynamic(void)
+{
+	size_t pixels;
+	uint16_t *packed;
+	size_t k;
+
+	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
+		return;
+
+	/* First lit frame: own the slot + VRAM (reused, re-uploaded in place
+	 * every later lit frame -- no per-frame alloc). */
+	if (!pvr_lm_dyn_img)
+	{
+		void *vram;
+		pvr_lm_dyn_img = R_FindFreeImage();
+		if (!pvr_lm_dyn_img)
+		{
+			pvr_lm_dyn_dead = true;
+			return;
+		}
+		vram = PVR_VramAllocStalePurge(
+			(unsigned)(PVR_LM_BLOCK * PVR_LM_BLOCK * 2));
+		if (!vram)
+		{
+			Com_DPrintf("PVR lightmaps: dynamic atlas OOM, dlights stay vertex-less\n");
+			Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
+			pvr_lm_dyn_img = NULL;
+			pvr_lm_dyn_dead = true;
+			return;
+		}
+		Com_sprintf(pvr_lm_dyn_img->name, sizeof(pvr_lm_dyn_img->name),
+			"***lmdyn***");
+		pvr_lm_dyn_img->type = it_wall;
+		pvr_lm_dyn_img->width = pvr_lm_dyn_img->height = PVR_LM_BLOCK;
+		pvr_lm_dyn_img->upload_width = pvr_lm_dyn_img->upload_height = PVR_LM_BLOCK;
+		pvr_lm_dyn_img->asset_width = pvr_lm_dyn_img->asset_height = PVR_LM_BLOCK;
+		pvr_lm_dyn_img->scale_u = pvr_lm_dyn_img->scale_v = 1.0f;
+		pvr_lm_dyn_img->sl = pvr_lm_dyn_img->tl = 0.0f;
+		pvr_lm_dyn_img->sh = pvr_lm_dyn_img->th = 1.0f;
+		pvr_lm_dyn_img->pvr_vram = vram;
+		pvr_lm_dyn_img->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
+		pvr_lm_dyn_img->vram_bytes =
+			((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * 2 + 31u) & ~31u;
+		pvr_lm_dyn_img->registration_sequence = registration_sequence;
+	}
+
+	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
+	packed = (uint16_t *)Z_Malloc(pixels * 2);
+	if (!packed)
+		return;
+
+	for (k = 0; k < pixels; k++)
+	{
+		uint16_t r = pvr_lm_dyn_ram[k * 4 + 0] >> 3;
+		uint16_t g = pvr_lm_dyn_ram[k * 4 + 1] >> 2;
+		uint16_t b = pvr_lm_dyn_ram[k * 4 + 2] >> 3;
+		packed[k] = (uint16_t)((r << 11) | (g << 5) | b);
+	}
+
+	pvr_txr_load_ex(packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,
+		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
+	Z_Free(packed);
+}
+
+image_t *PVR_LM_DynamicImage(void)
+{
+	if (pvr_lm_dyn_n <= 0 || !pvr_lm_dyn_img || !pvr_lm_dyn_img->pvr_vram)
+		return NULL;
+	return pvr_lm_dyn_img;
+}
 
 #endif /* RENDERER_PVR */
 #endif /* PLATFORM_DC */
