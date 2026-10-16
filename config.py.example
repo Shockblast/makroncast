@@ -19,10 +19,10 @@ ASSETS_DIR      = GAMEDATA_DIR / "assets"       # unified staging (cook writes h
 QUAKE2_DIR      = GAMEDATA_DIR / "quake2"       # single mirror (binaries + assets)
 
 # --- Tool paths ---
-FFMPEG_PATH     = STUFF_DIR / "dreamcast/bin/ffmpeg"
-CMPCLI_PATH     = STUFF_DIR / "dreamcast/bin/compressonatorcli/compressonatorcli-bin"
+FFMPEG_PATH     = STUFF_DIR / "tools/bin/ffmpeg"
+CMPCLI_PATH     = STUFF_DIR / "pc/tools/compressonatorcli/compressonatorcli-bin"
 PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", "pvrtex")
-WAV2ADPCM_PATH  = STUFF_DIR / "dreamcast/bin/wav2adpcm"
+WAV2ADPCM_PATH  = STUFF_DIR / "dreamcast/tools/wav2adpcm"
 
 # --- Manifests ---
 # --- Manifests (deprecated) ---
@@ -60,11 +60,11 @@ CONTAINER_NAME  = os.environ.get("MKDC_CONTAINER", "KOSAIO")
 PROJECT_DIR     = os.environ.get("MKDC_PROJECT_DIR", "/opt/projects/makroncast")
 SOURCE_ENV      = ("source /opt/kosaio/scripts/common/env.sh && "
                    "source /opt/toolchains/dc/kos/environ.sh && "
-                   "export PATH=$PATH:/opt/projects/makroncast/stuff/dreamcast/bin")
+                   "export PATH=$PATH:/opt/projects/makroncast/stuff/tools/bin")
 
 # --- Emulator ---
-FLYCAST_BIN     = STUFF_DIR / "dreamcast/bin/flycast"
-NITROCAST_BIN   = STUFF_DIR / "dreamcast/bin/nitrocast"
+FLYCAST_BIN     = STUFF_DIR / "dreamcast/emu/flycast"
+NITROCAST_BIN   = STUFF_DIR / "dreamcast/emu/nitrocast"
 GDB_HOST        = "localhost"
 GDB_PORT        = "3263"
 NITROCAST_PARAM = "--gdb-sh4=3263 -n --ram-size=32"
@@ -77,17 +77,17 @@ TEX_FMT_MODELS    = "rgb565"     # models/, players/, env/ - skins opacas
 TEX_FMT_FLARE     = "argb4444"   # sprites/f_* - glows/lens con alfa suave (4-bit alpha)
 TEX_FMT_BLOB      = "argb4444"   # models/objects/blob_shadow/skin - sombra radial (alfa suave)
 
-TEX_VQ       = True          # Vector Quantization (global, deprecated: use TEX_VQ_*)
+TEX_VQ          = True       # Vector Quantization (global, deprecated: use TEX_VQ_*)
 TEX_VQ_TEXTURES = True       # textures/ - VQ activo (world textures, máximo ahorro)
 TEX_VQ_UI       = False      # pics/, sprites/ - SIN VQ (texto nítido, decisión §3.7)
 TEX_VQ_MODELS   = True       # models/, players/, env/ - VQ activo (skins)
-TEX_CB       = "256"        # Codebook size: "256" (full, required).
+TEX_CB          = "256"      # Codebook size: "256" (full, required).
                              # Small codebooks (16-128 entries) decode with
                              # repeating-entry dotted patterns on both DC
                              # renderers (drivers assume the canonical
                              # 256-entry layout, as proven by UI textures).
                              # "small" kept as accepted value (legacy).
-TEX_VQ_SQUARE = True        # Non-square POT textures (2:1 like 256x128, 4:1
+TEX_VQ_SQUARE = True         # Non-square POT textures (2:1 like 256x128, 4:1
                              # like 256x64) -> stretch to square + VQ (~30% /
                              # ~56% of raw-stride VRAM, ~2.7MB saved on
                              # power2). Identical mapping (world UVs bake
@@ -97,7 +97,7 @@ TEX_VQ_SQUARE = True        # Non-square POT textures (2:1 like 256x128, 4:1
                              # stronger upscale softening. Only converts
                              # when the VQ blob is smaller than raw stride
                              # (extreme ratios / tiny textures stay raw).
-TEX_VQ_SQUARE_EXCEPT = []   # rel-path prefixes kept as RAW stride, e.g.
+TEX_VQ_SQUARE_EXCEPT = []    # rel-path prefixes kept as RAW stride, e.g.
                              # ["models/weapons/v_"] to spare viewmodel skins
                              # (closest to camera) from VQ + upscale softening.
 TEX_MIP      = True          # Generate mipmaps

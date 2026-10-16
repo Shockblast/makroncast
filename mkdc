@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
-TOOLS_DIR="$SCRIPT_DIR/stuff/dreamcast/tools/python"
+TOOLS_DIR="$SCRIPT_DIR/stuff/tools/python"
 
 export PYTHONPATH="$TOOLS_DIR:$SCRIPT_DIR:$PYTHONPATH"
 exec python3 "$TOOLS_DIR/makroncast.py" "$@"

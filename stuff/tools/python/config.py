@@ -37,6 +37,7 @@ class Config:
     CMPCLI_PATH: Path
     PVRTEX_PATH: str
     WAV2ADPCM_PATH: Path
+    DC_TOOLS_DIR: Path
 
     # ── Config sources ──
     CFG_MKDC_DEV: Path
@@ -170,12 +171,14 @@ def _load_config() -> Config:
     kwargs.setdefault("BLOB_SHADOW_DIR", q2stuff / "blob_shadow")
     kwargs.setdefault("BENCHMAPS_DIR", q2stuff / "benchmaps" / "maps")
     kwargs.setdefault("CONFIGS_DIR", q2stuff / "configs")
-    kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast")
-    kwargs.setdefault("BIN_DIR", stuff / "dreamcast" / "bin")
-    kwargs.setdefault("DEE_BIN", stuff / "dreamcast" / "bin" / "Deecy")
-    kwargs.setdefault("DC_TOOL_SER", stuff / "dreamcast" / "bin" / "dc-tool-ser")
-    kwargs.setdefault("DCLOAD_CDI", stuff / "dreamcast" / "bin" / "dcload-serial.cdi")
-    kwargs.setdefault("OTHERS_DIR", stuff / "dreamcast" / "others")
+    kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast" / "manifests")
+    kwargs.setdefault("BIN_DIR", stuff / "tools" / "bin")
+    dcemu = stuff / "dreamcast" / "emu"
+    kwargs.setdefault("DEE_BIN", dcemu / "Deecy")
+    kwargs.setdefault("DC_TOOL_SER", dcemu / "dc-tool-ser")
+    kwargs.setdefault("DCLOAD_CDI", dcemu / "dcload-serial.cdi")
+    kwargs.setdefault("DC_TOOLS_DIR", stuff / "dreamcast" / "tools")
+    kwargs.setdefault("OTHERS_DIR", stuff / "tools" / "extra")
 
     return Config(**kwargs)
 

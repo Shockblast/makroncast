@@ -43,7 +43,7 @@ class AssetPipeline:
 
     @staticmethod
     def cook_flares(args: list[str]):
-        from cook_flares import process_bsp_flares
+        from cook.bsp_flares import process_bsp_flares
         from model.paths import get_resolver
         import os
         maps_dir = get_resolver().staging_maps()

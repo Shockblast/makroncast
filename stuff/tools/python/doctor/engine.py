@@ -206,18 +206,21 @@ def check_tools() -> list:
         _check_tool_path("tool.wav2adpcm", "WAV2ADPCM_PATH", cfg.WAV2ADPCM_PATH,
                          "Needed for ./mkdc cook --adpcm (DC audio)"),
     ]
-    # mkdcdisc: PATH first, then project BIN_DIR (mirrors _find_mkdcdisc).
+    # mkdcdisc: PATH first, then project dirs (mirrors _find_mkdcdisc).
     import shutil
     mkdcdisc = shutil.which("mkdcdisc")
     if mkdcdisc:
         out.append(_ok("tool.mkdcdisc", "mkdcdisc", f"-> {mkdcdisc}"))
-    elif (cfg.BIN_DIR / "mkdcdisc").exists():
-        out.append(_ok("tool.mkdcdisc", "mkdcdisc",
-                       str(cfg.BIN_DIR / "mkdcdisc")))
     else:
-        out.append(_warn("tool.mkdcdisc", "mkdcdisc",
-                         "not on PATH nor in stuff/dreamcast/bin",
-                         "Needed for ./mkdc cdi"))
+        found = next((p for p in (cfg.BIN_DIR / "mkdcdisc",
+                                  cfg.DC_TOOLS_DIR / "mkdcdisc")
+                      if p.exists()), None)
+        if found is not None:
+            out.append(_ok("tool.mkdcdisc", "mkdcdisc", str(found)))
+        else:
+            out.append(_warn("tool.mkdcdisc", "mkdcdisc",
+                             "not on PATH nor in stuff/tools/bin",
+                             "Needed for ./mkdc cdi"))
     return out
 
 

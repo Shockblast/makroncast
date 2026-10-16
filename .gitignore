@@ -16,7 +16,11 @@
 
 # External References & Repositories
 # Ignore all external libraries or reference clones
-/stuff/dreamcast/bin/
+# (host tools, emulators and converters live here; provisioned locally)
+/stuff/tools/bin/
+/stuff/dreamcast/tools/
+/stuff/dreamcast/emu/
+/stuff/pc/tools/
 /stuff/q2stuff/benchmaps/raw/autosave/
 /stuff/q2stuff/benchmaps/raw/compile/
 /baseq2/

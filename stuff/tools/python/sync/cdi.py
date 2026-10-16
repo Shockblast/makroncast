@@ -30,12 +30,13 @@ def _find_mkdcdisc() -> str:
     path = shutil.which("mkdcdisc")
     if path:
         return path
-    project_path = config.cfg.BIN_DIR / "mkdcdisc"
-    if project_path.exists():
-        return str(project_path)
+    for cand in (config.cfg.BIN_DIR / "mkdcdisc",
+                 config.cfg.DC_TOOLS_DIR / "mkdcdisc"):
+        if cand.exists():
+            return str(cand)
     print("Error: mkdcdisc not found")
-    print("  Tried: PATH and stuff/dreamcast/bin/mkdcdisc")
-    print("  If inside container, ensure SOURCE_ENV adds stuff/dreamcast/bin to PATH")
+    print("  Tried: PATH, stuff/tools/bin and stuff/dreamcast/tools")
+    print("  If inside container, ensure SOURCE_ENV adds stuff/tools/bin to PATH")
     sys.exit(1)
 
 

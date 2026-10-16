@@ -126,7 +126,7 @@ Check/view commands:
   status [--minimal] [--json]  Read-only census: staging vs mirror per format, bins, CDIs
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
-`stuff/dreamcast/minimum.txt` (minimal whitelist), `core.txt` (sync --core
+`stuff/dreamcast/manifests/minimum.txt` (minimal whitelist), `core.txt` (sync --core
 file list, fallback built-in), `dc-exclude.txt` (never-on-DC filter with `!`
 exceptions for engine-critical files), `pc-exclude.txt` (draft, unenforced).
 Disc stages assemble from sources (staging + q2stuff + build/); the mirror
@@ -134,7 +134,7 @@ is a run/dev dir, not the disc source. Mirror-only survivors carried
 explicitly: `config.cfg` (runtime state), `pics/pop.lmp`, mirror-only `.md2`
 (extra asset packs removed from `unpack`) — see `_MIRROR_CARRY`/`_FALLBACK_EXTS` in `sync/cdi.py`.
 
-All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
+All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
 
 ### Object Lists (per objs_common.mk)
 
@@ -530,7 +530,7 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 - **`config.py.example`**: Python defaults for tooling (paths, texture formats, container, sound, video).
 - **`config.local.py`**: Local overrides (gitignored).
 - **`mkdc`**: Thin bash wrapper (~5 lines) that calls the Python toolchain.
-- **`stuff/dreamcast/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs).
+- **`stuff/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs). Per-platform homes: `stuff/dreamcast/` (manifests, emu, DC converters), `stuff/pc/` (pc-exclude, DDS converter) — future `ps2/`, `gamecube/` follow the dreamcast shape.
 
 ## Build Instructions
 - `./mkdc pc` or `./mkdc pc --arch 32` - PC build
