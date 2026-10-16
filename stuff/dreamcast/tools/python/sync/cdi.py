@@ -9,6 +9,23 @@ from model.paths import get_resolver
 from lib.manifest import parse_manifest, matches
 
 
+# ── Canonical "what goes on the DC disc" view (B0: single source of truth).
+# Previously duplicated inline in pipeline/flow.py::full_build and
+# build/engine.py::cmd_build. Both now reference these constants, and B2's
+# from-sources stage builder assembles exactly this set.
+DC_DISC_SYNC_FLAGS = {
+    "lowercase": True, "q2": True,
+    "wal": False, "pcx": False, "tga": False,
+    "bsp": True, "md2": True,
+    "wav": True, "ogg": True, "cin": True,
+    "png": False, "dxt": False, "pvr": True, "dt": False,
+    "adpcm": True, "roq": True,
+    "core": True, "cfg": True, "bench": False,
+    "blob": True,
+}
+DC_DISC_COOK_TEX_FLAGS = {"png": True, "pvr": True, "dxt": False, "jobs": None}
+
+
 def _find_mkdcdisc() -> str:
     path = shutil.which("mkdcdisc")
     if path:
@@ -22,15 +39,27 @@ def _find_mkdcdisc() -> str:
     sys.exit(1)
 
 
-def _build_minimal_tree(force: bool = False) -> Path:
-    """Copy only the whitelisted files from the mirror into a persistent
-    staging tree under gamedata/minimal.
+def _whitelisted(patterns, rel: str) -> bool:
+    """Mirror of the minimum.txt whitelist semantics used everywhere."""
+    included = False
+    for pat, is_exclude in patterns:
+        if matches(pat, rel):
+            if is_exclude:
+                return False
+            included = True
+    return included
 
-    mkdcdisc cannot exclude files from a directory, so a minimal CDI must be
-    packaged from a separate staging tree holding just the files listed in
-    minimum.txt. The tree is kept (not deleted) so it is built once and reused
-    across builds instead of re-copying thousands of textures each time. It
-    lives at gamedata/minimal (a sibling of the quake2 mirror) so strip/sync
+
+def _build_minimal_tree(force: bool = False) -> Path:
+    """Build the persistent minimal tree from a from-sources full stage (B3).
+
+    mkdcdisc cannot exclude files from a directory, so a minimal CDI is
+    packaged from a separate tree holding just the files listed in
+    minimum.txt. Since B3 the source is a fresh from-sources full stage
+    (not the mirror), and dc-exclude.txt applies on top of the whitelist
+    (this drops the ~20M of .dds the old tree carried). The tree is kept
+    (not deleted) so it is built once and reused across builds. It lives
+    at gamedata/minimal (a sibling of the quake2 mirror) so strip/sync
     and the full CDI packaging never touch it.
     """
     manifest = get_resolver().minimum_manifest()
@@ -39,66 +68,95 @@ def _build_minimal_tree(force: bool = False) -> Path:
         sys.exit(1)
 
     patterns = parse_manifest(str(manifest))
-    src_dir = config.cfg.QUAKE2_DIR
-    stage = config.cfg.QUAKE2_DIR.parent / "minimal"
+    full = build_dc_stage_from_sources()
+    try:
+        stage = config.cfg.QUAKE2_DIR.parent / "minimal"
 
-    # Reuse the existing persistent tree unless --force rebuilds it.
-    if stage.exists() and not force:
-        total = sum(len(files) for _root, _dirs, files in os.walk(str(stage)))
-        print(f"[MINIMAL] Reusing existing tree {stage} ({total} files). Use --force to rebuild.")
+        if stage.exists():
+            shutil.rmtree(stage)
+        stage.mkdir(parents=True, exist_ok=True)
+
+        copied = skipped_excluded = 0
+        for root, _dirs, files in os.walk(str(full)):
+            for f in files:
+                src = os.path.join(root, f)
+                rel = os.path.relpath(src, str(full))
+                if not _whitelisted(patterns, rel):
+                    continue
+                # dc-exclude wins over the whitelist (PC leftovers inside
+                # whitelisted whole-directory patterns like textures/).
+                if _is_dc_excluded(rel):
+                    skipped_excluded += 1
+                    continue
+                dst = os.path.join(str(stage), rel)
+                parent = os.path.dirname(dst)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                shutil.copy2(src, dst)
+                copied += 1
+
+        # Wholesale directory patterns (e.g. "baseq2/pics/") matched the
+        # dirs themselves via the trailing slash; copy the empty dir too.
+        for pat, is_exclude in patterns:
+            if pat.endswith("/") and not is_exclude:
+                rel_dir = pat.rstrip("/")
+                src_dir_path = os.path.join(str(full), rel_dir)
+                if os.path.isdir(src_dir_path) and not os.path.exists(os.path.join(str(stage), rel_dir)):
+                    os.makedirs(os.path.join(str(stage), rel_dir), exist_ok=True)
+
+        total = sum(len(_f) for _r, _d, _f in os.walk(str(stage)))
+        print(f"[MINIMAL] Copied {copied} files ({total} total, "
+              f"{skipped_excluded} dc-excluded) from sources -> {stage.name}")
         return stage
+    finally:
+        shutil.rmtree(str(full), ignore_errors=True)
 
-    if stage.exists():
-        shutil.rmtree(stage)
-    stage.mkdir(parents=True, exist_ok=True)
 
-    copied = 0
-    for root, _dirs, files in os.walk(str(src_dir)):
-        for f in files:
-            src = os.path.join(root, f)
-            rel = os.path.relpath(src, str(src_dir))
-            # Whitelist: include when an include pattern matches and no
-            # exclude (!) pattern overrides it.
-            included = False
-            excluded = False
-            for pat, is_exclude in patterns:
-                if matches(pat, rel):
-                    if is_exclude:
-                        excluded = True
-                        break
-                    included = True
-            if not included or excluded:
-                continue
-            dst = os.path.join(str(stage), rel)
-            parent = os.path.dirname(dst)
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            shutil.copy2(src, dst)
-            copied += 1
+# Boot files refreshed from sources on every --update-bin (B3). (source,
+# stage-relative target). This kills the stale-menu footgun: menu/config
+# edits in q2stuff/ and staging reach the minimal tree without a --force
+# rebuild. config.cfg is deliberately absent: it is engine runtime state,
+# refreshed only by a full rebuild (carve-out) or the game itself.
+def _minimal_boot_refresh_candidates() -> list:
+    cfg = config.cfg
+    return [
+        (cfg.ASSETS_DIR / "default.cfg", "baseq2/default.cfg"),
+        (cfg.ASSETS_DIR / "maps.lst", "baseq2/maps.lst"),
+        (cfg.CFG_MKDC_DEV, "baseq2/mkdc_dev.menu"),
+        (cfg.CFG_MKDC_PROD, "baseq2/mkdc.menu"),
+        (cfg.CFG_MKQ2, "baseq2/mkq2.cfg"),
+    ]
 
-    # Wholesale directory patterns (e.g. "baseq2/pics/") matched the dirs
-    # themselves via the trailing slash; copy the empty directory too.
-    for pat, is_exclude in patterns:
-        if pat.endswith("/") and not is_exclude:
-            rel_dir = pat.rstrip("/")
-            src_dir_path = os.path.join(str(src_dir), rel_dir)
-            if os.path.isdir(src_dir_path) and not os.path.exists(os.path.join(str(stage), rel_dir)):
-                os.makedirs(os.path.join(str(stage), rel_dir), exist_ok=True)
 
-    total = 0
-    for _root, _dirs, _files in os.walk(str(stage)):
-        total += len(_files)
-    print(f"[MINIMAL] Copied {copied} files ({total} total) from {src_dir.name} -> {stage.name}")
-    return stage
+def _refresh_minimal_boot_files(stage: Path, patterns) -> int:
+    refreshed = 0
+    for src, rel in _minimal_boot_refresh_candidates():
+        if not _whitelisted(patterns, rel) or _is_dc_excluded(rel):
+            continue
+        if not src.is_file():
+            continue
+        dst = stage / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        data = src.read_bytes()
+        # Same LF rule as sync --cfg so sources stay byte-stable.
+        data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        if dst.is_file() and dst.read_bytes() == data:
+            continue
+        dst.write_bytes(data)
+        print(f"[MINIMAL] Updated boot file: {rel}")
+        refreshed += 1
+    return refreshed
 
 
 def _update_minimal_tree(force: bool = False) -> Path:
-    """Refresh just the binaries inside the persistent minimal tree.
+    """Refresh binaries + boot files inside the persistent minimal tree.
 
-    After recompiling, `cdi --minimal --force` would rebuild the whole tree
-    just to refresh one .bin file. This re-copies only the whitelisted
-    binaries from the mirror into the existing tree (building it from scratch
-    first if missing) so the quick-test disc can be repackaged cheaply.
+    After recompiling, a full tree rebuild just to refresh one .bin file
+    is wasteful. This re-copies the whitelisted binaries from build/ and
+    the boot menus/configs from sources into the existing tree (building
+    it from scratch first if missing) so the quick-test disc can be
+    repackaged cheaply. Bulk assets only change on re-cook: pair re-cooks
+    with --force.
     """
     manifest = get_resolver().minimum_manifest()
     if not manifest.exists():
@@ -111,31 +169,25 @@ def _update_minimal_tree(force: bool = False) -> Path:
         return _build_minimal_tree(force)
 
     patterns = parse_manifest(str(manifest))
-    src_dir = config.cfg.QUAKE2_DIR
+    build_dir = config.cfg.BUILD_DIR
 
     updated = 0
-    for name in sorted(os.listdir(str(src_dir))):
+    for name in sorted(os.listdir(str(build_dir))):
         if not name.endswith(".bin"):
             continue
-        src = os.path.join(str(src_dir), name)
+        src = os.path.join(str(build_dir), name)
         if not os.path.isfile(src):
             continue
-        included = False
-        excluded = False
-        for pat, is_exclude in patterns:
-            if matches(pat, name):
-                if is_exclude:
-                    excluded = True
-                    break
-                included = True
-        if not included or excluded:
+        if not _whitelisted(patterns, name):
             continue
         shutil.copy2(src, os.path.join(str(stage), name))
         print(f"[MINIMAL] Updated binary: {name}")
         updated += 1
 
     if updated == 0:
-        print("[MINIMAL] No whitelisted binaries found in mirror to update.")
+        print("[MINIMAL] No whitelisted binaries found in build/ to update.")
+
+    _refresh_minimal_boot_files(stage, patterns)
     return stage
 
 
@@ -147,13 +199,53 @@ def min_cdi_path() -> Path:
 # Files/dirs that must never go on the DC disc. The full mirror
 # (gamedata/quake2) holds PC + DC artifacts together; the CDI stage
 # filters them out without touching the mirror or the baseq2 backup.
+# M0.5: built-ins below are the fallback when dc-exclude.txt is missing.
+# Canonical source is now stuff/dreamcast/dc-exclude.txt.
 _DC_EXCLUDE_DIRNAMES = {"save", "scrnshot"}
 _DC_EXCLUDE_SUFFIXES = (".dds", ".log", ".elf")
 _DC_EXCLUDE_PREFIXES = ("makroncast_pc",)
 
+_dc_exclude_cache: list | None = None
+
+
+def _load_dc_exclude_patterns() -> list | None:
+    """Read dc-exclude.txt manifest, or None when missing/unreadable.
+
+    Returns the ordered (pattern, is_exclude) list from lib/manifest so
+    _is_dc_excluded() can match mirror-relative paths. None signals the
+    caller to use the hardcoded _DC_EXCLUDE_* fallback (identical behavior
+    to before M0.5). pc-exclude.txt is intentionally NOT loaded here: it
+    is a draft for the future PC view (see M1.8 doctor check).
+    """
+    global _dc_exclude_cache
+    if _dc_exclude_cache is not None:
+        return _dc_exclude_cache
+    try:
+        manifest = get_resolver().dc_exclude_manifest()
+    except Exception:
+        return None
+    if not manifest.exists():
+        return None
+    try:
+        from lib.manifest import parse_manifest
+        _dc_exclude_cache = parse_manifest(str(manifest))
+        return _dc_exclude_cache
+    except Exception:
+        return None
+
 
 def _is_dc_excluded(rel: str) -> bool:
     """True when a mirror-relative path must be skipped for the DC stage."""
+    patterns = _load_dc_exclude_patterns()
+    if patterns is not None:
+        rel_norm = rel.replace("\\", "/")
+        included = False
+        for pat, is_exclude in patterns:
+            if matches(pat, rel_norm):
+                if is_exclude:
+                    return False
+                included = True
+        return included
     parts = Path(rel).parts
     if any(p in _DC_EXCLUDE_DIRNAMES for p in parts):
         return True
@@ -182,7 +274,20 @@ def _build_dc_stage() -> Path:
     skipped = 0
     for root, dirs, files in os.walk(str(src_dir)):
         # Prune excluded dirs in-place so os.walk does not descend.
-        dirs[:] = [d for d in dirs if d not in _DC_EXCLUDE_DIRNAMES]
+        # Manifest mode: test each dir's mirror-relative path (with trailing
+        # slash so `save/`-style patterns match); fallback: bare names.
+        patterns = _load_dc_exclude_patterns()
+        if patterns is not None:
+            kept = []
+            for d in dirs:
+                rel_dir = os.path.relpath(os.path.join(root, d), str(src_dir)).replace("\\", "/")
+                excluded = any(matches(pat, rel_dir) or matches(pat, rel_dir + "/")
+                               for pat, is_excl in patterns if not is_excl)
+                if not excluded:
+                    kept.append(d)
+            dirs[:] = kept
+        else:
+            dirs[:] = [d for d in dirs if d not in _DC_EXCLUDE_DIRNAMES]
         for f in files:
             src = os.path.join(root, f)
             rel = os.path.relpath(src, str(src_dir))
@@ -197,6 +302,138 @@ def _build_dc_stage() -> Path:
             copied += 1
     print(f"[CDI] DC stage: {copied} files copied, {skipped} PC/debug files excluded -> {stage}")
     return stage
+
+
+def build_dc_stage_from_sources() -> Path:
+    """Assemble a DC-view stage directly from sources (B2), not the mirror.
+
+    Layout mirrors the mirror (baseq2/ + root bins) so whitelist manifests
+    (minimum.txt) and dc-exclude.txt apply unchanged.
+
+    Sources per class:
+      staging/ : pvr, adpcm (audio dirs), roq (video), mcbsp/ent/flare
+                 (maps), md2, core.txt files, default.cfg/maps.lst.
+      q2stuff/ : menus/cfgs (via cmd_sync_cfg), bench maps, blob shadows.
+      build/   : dc bins (same names as _sync_dc_binaries).
+      mirror   : survival set only (see _MIRROR_CARRY + _FALLBACK_EXTS).
+
+    Staging is already lowercase (cook --lower-case), so the temp stage
+    inherits it without an extra pass. Caller must rmtree after packaging.
+    """
+    import tempfile
+    from sync.engine import (_walk_and_copy, _core_files, _sync_blob,
+                             _sync_benchmarks)
+    from sync.cfg import cmd_sync_cfg
+    from build.engine import _sync_dc_binaries
+
+    stage = Path(tempfile.mkdtemp(prefix="mkdc_src_stage_"))
+    staging_dir = str(config.cfg.ASSETS_DIR)
+
+    # 1. Cooked DC formats out of staging.
+    _walk_and_copy(staging_dir, stage, {".pvr"})
+    _walk_and_copy(staging_dir, stage, {".md2"})
+    _walk_and_copy(staging_dir, stage, {".sp2"})
+    _walk_and_copy(staging_dir, stage, {".adpcm"},
+                   ["sound", "music", "players"])
+    _walk_and_copy(staging_dir, stage, {".roq"}, ["video"])
+    _walk_and_copy(staging_dir, stage, {".mcbsp"}, ["maps"])
+    _walk_and_copy(staging_dir, stage, {".ent", ".flare"}, ["maps"])
+
+    # 2. Versioned metadata: core files, menus/cfgs, blob shadows, bench.
+    _core_files(stage, "copy")
+    _copy_pics_metadata(stage)
+    cmd_sync_cfg(out_dir=stage)
+    _sync_blob(stage)
+    _sync_benchmarks(stage)
+
+    # 3. Fresh binaries straight out of build/.
+    _sync_dc_binaries(stage)
+
+    # 4. Mirror survival set (documented, WARNed; see _MIRROR_CARRY).
+    _carry_mirror_survival_set(stage)
+
+    total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
+    print(f"[STAGE] from-sources DC stage ready: {total} files -> {stage}")
+    return stage
+
+
+# Small engine/atlas metadata cooked into staging pics/ that the old disc
+# shipped (via mirror) but no format walk picks up. Explicit names on
+# purpose: _sync_atlas() is NOT used here, it would prefer .dds textures
+# (ATLAS_FORMAT_PRIORITY) which must never reach the DC disc.
+_PICS_METADATA = ("ui_atlas.def", "16to8.dat")
+
+
+def _copy_pics_metadata(stage: Path) -> None:
+    pics = config.cfg.ASSETS_DIR / "pics"
+    for name in _PICS_METADATA:
+        src = pics / name
+        if not src.is_file():
+            print(f"  [STAGE] WARN: pics metadata missing in staging: {name}")
+            continue
+        dst = stage / "baseq2" / "pics" / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(src), str(dst))
+    print(f"  [PICS] metadata -> baseq2/pics/")
+
+
+# Files that live ONLY in the mirror (no source anywhere else) and the old
+# disc shipped: carried over file-by-file so cutover never loses them.
+# config.cfg is engine runtime state (written on quit); pop.lmp is an engine
+# file predating the staging pipeline. paths are mirror-relative.
+_MIRROR_CARRY = (
+    "baseq2/config.cfg",
+    "baseq2/pics/pop.lmp",
+)
+
+# Product extensions assembled from staging first; any mirror file with
+# these extensions that is STILL missing afterwards is copied over and
+# counted as fallback (staging incomplete — doctor B4 reports it).
+# .md2: the extra packs (fullmd2/n64) were removed from unpack, so 46
+#   mirror-only models survive solely through this fallback. Do not
+#   "clean" them.
+# .adpcm: until `cook --adpcm` is (re)run, staging holds sources only.
+_FALLBACK_EXTS = (".md2", ".adpcm")
+
+
+def _carry_mirror_survival_set(stage: Path) -> None:
+    mirror = config.cfg.QUAKE2_DIR
+    if not mirror.is_dir():
+        print("  [STAGE] no mirror dir: survival set skipped")
+        return
+
+    for rel in _MIRROR_CARRY:
+        src = mirror / rel
+        if not src.is_file():
+            print(f"  [STAGE] WARN: survival file missing in mirror: {rel}")
+            continue
+        dst = stage / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(src), str(dst))
+        print(f"  [STAGE] carried from mirror: {rel}")
+
+    # Extension fallback: mirror products missing from the fresh stage.
+    stage_files = set()
+    for root, _d, files in os.walk(str(stage)):
+        for f in files:
+            stage_files.add(os.path.relpath(os.path.join(root, f),
+                                            str(stage)).replace("\\", "/"))
+    fell_back = 0
+    for root, _d, files in os.walk(str(mirror)):
+        for f in files:
+            if not f.lower().endswith(_FALLBACK_EXTS):
+                continue
+            rel = os.path.relpath(os.path.join(root, f),
+                                  str(mirror)).replace("\\", "/")
+            if rel in stage_files:
+                continue
+            dst = stage / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(os.path.join(root, f), str(dst))
+            fell_back += 1
+    if fell_back:
+        print(f"  [STAGE] WARN: {fell_back} mirror fallback file(s) "
+              f"{_FALLBACK_EXTS} (staging incomplete — see doctor)")
 
 
 def _cdi_metadata_args() -> list:
@@ -222,6 +459,45 @@ def _cdi_metadata_args() -> list:
     ], layout
 
 
+def _cmd_cdi_dry_run(flags: dict, launcher: Path) -> None:
+    """M5.2: plan only. Full: assembles the temp stage (to measure it),
+    prints the mkdcdisc argv, discards the stage, packs nothing. Minimal:
+    reports tree/cdi state, touches nothing."""
+    minimal = flags.get("minimal", False) or flags.get("update_bin", False)
+    if not minimal:
+        stage = build_dc_stage_from_sources()
+        try:
+            total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
+            meta_args, layout = _cdi_metadata_args()
+            print(f"[DRY-RUN] full stage: {total} files (temp, discarded)")
+            print("[DRY-RUN] would run: mkdcdisc --main-elf "
+                  f"{os.path.relpath(str(launcher), os.getcwd())} "
+                  f"--directory-contents <stage> --output "
+                  f"{os.path.relpath(str(config.cfg.CDI_DC), os.getcwd())} "
+                  "--allow-overwrite " + " ".join(meta_args))
+        finally:
+            shutil.rmtree(str(stage), ignore_errors=True)
+        return
+
+    stage = config.cfg.QUAKE2_DIR.parent / "minimal"
+    cdi_path = min_cdi_path()
+    if stage.is_dir():
+        total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
+        print(f"[DRY-RUN] minimal tree: {total} files (untouched)")
+    else:
+        print("[DRY-RUN] minimal tree: missing (would build from sources)")
+    if cdi_path.exists():
+        print(f"[DRY-RUN] minimal CDI present: {cdi_path.name} (would repack)")
+    else:
+        print(f"[DRY-RUN] minimal CDI missing: {cdi_path.name} (would create)")
+    if flags.get("update_bin", False):
+        print("[DRY-RUN] would refresh: whitelisted bins from build/ + "
+              "boot menus/cfgs from sources, then repack")
+    else:
+        print("[DRY-RUN] would rebuild the minimal tree from sources, "
+              "then repack")
+
+
 def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     cdi_path = config.cfg.CDI_DC
@@ -230,6 +506,10 @@ def cmd_cdi(flags: dict = {}):
     if not launcher.exists():
         print(f"Error: launcher not found at {launcher}. Run ./mkdc launcher first.")
         sys.exit(1)
+
+    if flags.get("dry_run", False):
+        _cmd_cdi_dry_run(flags, launcher)
+        return
 
     os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
 
@@ -242,9 +522,12 @@ def cmd_cdi(flags: dict = {}):
             out_dir = _build_minimal_tree(flags.get("force", False))
         cdi_path = min_cdi_path()
     else:
-        # Full disc: package from a filtered DC-only copy so PC
-        # artifacts never reach the ISO. baseq2 backup untouched.
-        dc_stage = _build_dc_stage()
+        # Full disc: assemble from sources (B5). The legacy mirror-copy
+        # path stays behind MKDC_CDI_LEGACY_STAGE=1 for one cycle.
+        if os.environ.get("MKDC_CDI_LEGACY_STAGE"):
+            dc_stage = _build_dc_stage()
+        else:
+            dc_stage = build_dc_stage_from_sources()
         out_dir = dc_stage
 
     cdi_name = str(cdi_path)

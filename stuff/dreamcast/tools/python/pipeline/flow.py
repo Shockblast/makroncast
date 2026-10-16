@@ -1,47 +1,15 @@
-from config import cfg, enter_container
+from config import cfg
 from model.paths import get_resolver
 
 
 class AssetPipeline:
-    """Orchestrates the full asset pipeline: unpack → cook → sync → cdi."""
+    """Orchestrates the full asset pipeline: unpack → cook → sync → cdi.
 
-    @staticmethod
-    def full_build(skip_assets: bool = False):
-        from build.engine import cmd_dc, cmd_launcher
-
-        # 1. Compile both debug and release
-        for target in ("debug.binaries", "binaries"):
-            from config import enter_container
-            enter_container(f"make PLATFORM=dreamcast {target} -j$(nproc)")
-        from config import enter_container
-        enter_container("make PLATFORM=dreamcast launcher")
-
-        # 2. Sync all binaries to mirror
-        from build.engine import _sync_dc_binaries
-        _sync_dc_binaries(cfg.QUAKE2_DIR)
-
-        if skip_assets:
-            return
-
-        # 3. Cook assets
-        from cook.tex import cmd_cook_tex
-        from sync.engine import cmd_sync
-        from sync.cdi import cmd_cdi
-
-        cmd_cook_tex({"png": True, "pvr": True, "dxt": False, "jobs": None})
-
-        # 4. Sync all assets to mirror
-        cmd_sync({"lowercase": True, "q2": True,
-                  "wal": False, "pcx": False, "tga": False,
-                  "bsp": True, "md2": True,
-                  "wav": True, "ogg": True, "cin": True,
-                  "png": False, "dxt": False, "pvr": True, "dt": False,
-                  "adpcm": True, "roq": True,
-                  "core": True, "cfg": True, "bench": False,
-                  "blob": True})
-
-        # 5. Package CDI
-        cmd_cdi({})
+    NOTE (M5.3): the old full_build() (inline flag dicts) is gone:
+    build/engine.py::cmd_build is the single full-build entry point, and
+    the flag sets live once in sync/cdi.py (DC_DISC_SYNC_FLAGS /
+    DC_DISC_COOK_TEX_FLAGS).
+    """
 
     @staticmethod
     def unpack(flags: dict):

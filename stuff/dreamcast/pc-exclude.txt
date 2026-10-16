@@ -1,0 +1,19 @@
+# Makroncast PC Exclude Manifest (DRAFT, not enforced yet)
+# Mirror of dc-exclude.txt for the PC view: paths that never belong to a
+# PC-only distribution / run. Kept here so pvr-vs-dxt separation is explicit
+# and doctor (M1.8) can warn about mixed mirrors.
+#
+# Planned enforcement: a future `sync --pc` / packaging step filters these
+# out, mirroring how `cdi` filters dc-exclude.txt today. Until then this
+# file is documentation-only: everything below stays commented.
+#
+#makroncast_dc_*
+#*/makroncast_dc_*
+#*.pvr
+#*.dt
+#*.roq
+#*.adpcm
+#*.mcbsp
+#*.log
+#*.elf
+#*.bin

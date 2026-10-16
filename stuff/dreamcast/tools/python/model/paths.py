@@ -22,14 +22,20 @@ class PathResolver:
     def minimum_manifest(self) -> Path:
         return self._cfg.MANIFESTS_DIR / "minimum.txt"
 
+    def core_manifest(self) -> Path:
+        return self._cfg.MANIFESTS_DIR / "core.txt"
+
+    def dc_exclude_manifest(self) -> Path:
+        return self._cfg.MANIFESTS_DIR / "dc-exclude.txt"
+
+    def pc_exclude_manifest(self) -> Path:
+        return self._cfg.MANIFESTS_DIR / "pc-exclude.txt"
+
     def blob_shadow_src(self) -> Path:
         return self._cfg.BLOB_SHADOW_DIR
 
     def blob_shadow_dst(self) -> Path:
         return self._cfg.QUAKE2_DIR / "baseq2" / "models" / "objects" / "blob_shadow"
-
-    def fullmd2_pak(self, name: str) -> Path:
-        return self._cfg.FULLMD2_DIR / name
 
     def bench_maps(self) -> Path:
         return self._cfg.BENCHMAPS_DIR

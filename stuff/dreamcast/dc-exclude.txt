@@ -1,0 +1,40 @@
+# Makroncast DC Exclude Manifest
+# Paths that must NEVER go on the Dreamcast disc.
+# Used by `cdi` (full disc stage filter) and validated by `doctor` (M1.8).
+# Relative to the mirror root (gamedata/quake2).
+# Same pattern language as minimum.txt:
+#   path/         -> entire directory (+ contents)
+#   path/file     -> specific file
+#   *.ext         -> all files with an extension
+#   prefix*       -> glob by name
+#
+# NOTE: externalizes the former hardcoded _DC_EXCLUDE_* in sync/cdi.py:
+#   dirnames = {save, scrnshot}
+#   suffixes = (.dds, .log, .elf)
+#   prefixes = (makroncast_pc)
+# If this file is missing, cdi falls back to those built-ins (doctor warns).
+# Mirror-relative patterns: bins live at mirror root, assets under baseq2/.
+
+# Save data / screenshots (any depth)
+save/
+*/save/
+*/save/*
+scrnshot/
+*/scrnshot/
+*/scrnshot/*
+
+# PC binaries (mirror root, plus any nested just in case)
+makroncast_pc*
+*/makroncast_pc*
+
+# PC Other Files
+*.dds
+*.log
+*.elf
+*.wav
+*.wal
+*.pcx
+
+# Engine-critical exceptions (runtime-required, survive the sweep above)
+!baseq2/pics/colormap.pcx
+!baseq2/pics/conchars.pcx

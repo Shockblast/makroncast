@@ -22,14 +22,14 @@ QUAKE2_DIR      = GAMEDATA_DIR / "quake2"       # single mirror (binaries + asse
 FFMPEG_PATH     = STUFF_DIR / "dreamcast/bin/ffmpeg"
 CMPCLI_PATH     = STUFF_DIR / "dreamcast/bin/compressonatorcli/compressonatorcli-bin"
 PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", "pvrtex")
-WAV2ADPCM_PATH  = os.environ.get("MKDC_WAV2ADPCM", "wav2adpcm")
+WAV2ADPCM_PATH  = STUFF_DIR / "dreamcast/bin/wav2adpcm"
 
 # --- Manifests ---
 # --- Manifests (deprecated) ---
 
 # --- Config sources (injected by sync --cfg) ---
-CFG_MKDC_DEV    = STUFF_DIR / "q2stuff/configs/mk_dev.menu"
-CFG_MKDC_PROD   = STUFF_DIR / "q2stuff/configs/mk.menu"
+CFG_MKDC_DEV    = STUFF_DIR / "q2stuff/configs/mkdc_dev.menu"
+CFG_MKDC_PROD   = STUFF_DIR / "q2stuff/configs/mkdc.menu"
 CFG_MKQ2        = STUFF_DIR / "q2stuff/configs/mkq2.cfg"
 BENCHMAPS_DIR   = STUFF_DIR / "q2stuff/benchmaps/maps"
 

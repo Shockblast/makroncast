@@ -3,66 +3,75 @@ import sys
 from pathlib import Path
 
 from config import cfg, enter_container
+from lib.batch_flags import CommandDef
+
+
+def _run_cmd(name: str, desc: str) -> CommandDef:
+    """Shared parse spec for runpc/rundc (M4.2: one parser, not a hand loop)."""
+    cmd = CommandDef(name, desc)
+    cmd.flag("--debug", type="bool", desc="Debug binary (default)")
+    cmd.flag("--release", type="bool", desc="Release binary")
+    cmd.flag("--rend", type="value", desc="Renderer (gl / gldc / pvr)")
+    cmd.flag("--arch", type="value", desc="PC arch 32|64 (runpc only)")
+    cmd.flag("--gdb", type="bool", desc="Debug (GDB / stub)")
+    cmd.flag("--headless", type="bool", desc="Run without video (nitrocast)")
+    cmd.flag("--scif", type="bool", desc="[Deecy T1] dcload CDI + --scif")
+    cmd.flag("--dcload", type="bool", desc="dcload chroot / dc-tool-ser")
+    cmd.flag("--cdi", type="bool", desc="Force CDI mode (nitrocast)")
+    cmd.flag("--minimal", type="bool", desc="Minimal quick-test tree/disc")
+    cmd.flag("--emulator", type="value", desc="nitrocast|flycast|deecy")
+    return cmd
+
+
+_RUNPC_CMD = _run_cmd("runpc", "Run the PC build")
+_RUNDC_CMD = _run_cmd("rundc", "Run the Dreamcast build")
 
 
 class RunFlags:
     def __init__(self, args: list[str]):
-        self.type = "debug"
-        self.rend = None
-        self.arch = 64
-        self.gdb = False
-        self.headless = False
-        self.scif = False
-        self.dcload = False
-        self.cdi = False
-        self.minimal = False
-        self.emulator = "nitrocast"
-        self.extra = []
+        # Everything after a bare `--` is passed to the game untouched.
+        if "--" in args:
+            cut = args.index("--")
+            main, self.extra = args[:cut], args[cut + 1:]
+        else:
+            main, self.extra = args, []
 
-        i = 0
-        while i < len(args):
-            a = args[i]
-            if a in ("--debug",):
-                self.type = "debug"
-            elif a in ("--release",):
-                self.type = "release"
-            elif a in ("--rend",) and i + 1 < len(args):
-                i += 1
-                self.rend = args[i]
-                if self.rend not in ("gl", "gldc", "pvr"):
-                    print("Error: --rend must be gl, gldc or pvr")
-                    sys.exit(1)
-            elif a in ("--arch",) and i + 1 < len(args):
-                i += 1
-                self.arch = int(args[i])
-                if self.arch not in (32, 64):
-                    print("Error: --arch must be 32 or 64")
-                    sys.exit(1)
-            elif a in ("--gdb",):
-                self.gdb = True
-            elif a in ("--headless",):
-                self.headless = True
-            elif a in ("--scif",):
-                self.scif = True
-            elif a in ("--dcload",):
-                self.dcload = True
-            elif a in ("--cdi",):
-                self.cdi = True
-            elif a in ("--minimal",):
-                self.minimal = True
-            elif a in ("--emulator",) and i + 1 < len(args):
-                i += 1
-                self.emulator = args[i]
-                if self.emulator not in ("nitrocast", "flycast", "deecy"):
-                    print("Error: --emulator must be nitrocast, flycast, or deecy")
-                    sys.exit(1)
-            elif a == "--":
-                self.extra = args[i + 1:]
-                break
-            else:
-                print(f"Error: unknown flag '{a}'")
+        spec = _RUNDC_CMD  # same spec object shape for both; name only used in help
+        parsed = spec.parse(main)
+        if not parsed.ok:
+            for e in parsed.errors:
+                print(f"Error: {e}")
+            sys.exit(1)
+        if parsed.rest:
+            print(f"Error: unknown argument '{parsed.rest[0]}'")
+            sys.exit(1)
+        f = parsed.flags
+
+        self.type = "release" if f["--release"] else "debug"
+        self.rend = f["--rend"]
+        if self.rend is not None and self.rend not in ("gl", "gldc", "pvr"):
+            print("Error: --rend must be gl, gldc or pvr")
+            sys.exit(1)
+        self.arch = 64
+        if f["--arch"] is not None:
+            try:
+                self.arch = int(f["--arch"])
+            except ValueError:
+                print(f"Error: --arch must be 32 or 64, got '{f['--arch']}'")
                 sys.exit(1)
-            i += 1
+            if self.arch not in (32, 64):
+                print("Error: --arch must be 32 or 64")
+                sys.exit(1)
+        self.gdb = f["--gdb"]
+        self.headless = f["--headless"]
+        self.scif = f["--scif"]
+        self.dcload = f["--dcload"]
+        self.cdi = f["--cdi"]
+        self.minimal = f["--minimal"]
+        self.emulator = f["--emulator"] or "nitrocast"
+        if self.emulator not in ("nitrocast", "flycast", "deecy"):
+            print("Error: --emulator must be nitrocast, flycast, or deecy")
+            sys.exit(1)
 
         if self.rend is None:
             self.rend = "gl"
@@ -134,6 +143,10 @@ def cmd_runpc(args: list[str]):
         print("  --arch 32|64         Architecture (default: 64)")
         print("  --gdb                Run under GDB")
         print("  -- <args>            Extra args for the game")
+        print()
+        print("Examples:")
+        print("  ./mkdc runpc")
+        print("  ./mkdc runpc --release -- +map base1")
         return
 
     flags = RunFlags(args)
@@ -191,6 +204,11 @@ def cmd_rundc(args: list[str]):
         print("  --gdb               [Nitrocast] GDB server on port 3263")
         print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
         print("  --headless           Run without video (nitrocast)")
+        print()
+        print("Examples:")
+        print("  ./mkdc rundc --minimal")
+        print("  ./mkdc rundc --release --rend pvr --emulator flycast")
+        print("  ./mkdc rundc --minimal --headless -- +map base1")
         return
 
     flags = RunFlags(args)
@@ -318,6 +336,14 @@ def cmd_rundc(args: list[str]):
 
 
 def cmd_shell(args: list[str]):
+    if args and args[0] in ("--help", "-h"):
+        print("Usage: ./mkdc shell [<cmd>]")
+        print("  Open an interactive shell (or run one command) in the build container.")
+        print()
+        print("Examples:")
+        print("  ./mkdc shell")
+        print("  ./mkdc shell make PLATFORM=dreamcast pvr")
+        return
     if args:
         enter_container(" ".join(args))
     else:

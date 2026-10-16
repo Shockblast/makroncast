@@ -44,26 +44,10 @@ def cmd_unpack(flags: dict):
     else:
         print("  [WARN] No PAK files found in baseq2/")
 
-    fullmd2_dir = config.cfg.FULLMD2_DIR
-    if fullmd2_dir.exists():
-        pak_map = [
-            ("--full-md2", "main.pak"),
-            ("--q2-n64", "q2_64.pak"),
-            ("--chaingun", "chaingun.pak"),
-        ]
-        for flag_name, pak_name in pak_map:
-            if flags.get(flag_name.lstrip("-").replace("-", "_")):
-                pak_path = fullmd2_dir / pak_name
-                if pak_path.exists():
-                    print(f"  [PAK] [{flag_name}] Extracting {pak_name}...")
-                    pakextract.extract_pak(str(pak_path), staging_dir, pakextract.PAK_MODE_Q2)
-                else:
-                    print(f"  [WARN] [{flag_name}] {pak_name} not found in {fullmd2_dir}")
-
-        _fix_pcx_palette_marker(staging_dir)
-    else:
-        if any(flags.get(k) for k in ("full_md2", "q2_n64", "chaingun")):
-            print(f"  [WARN] fullmd2 directory not found at {fullmd2_dir}")
+    # NOTE: fullmd2/n64/chaingun PAK extraction removed (unused; the extra
+    # packs caused glow-texture problems). Mirror-only .md2 models survive
+    # via the stage fallback in sync/cdi.py — do not clean them.
+    _fix_pcx_palette_marker(staging_dir)
 
     if flags.get("delete_unused"):
         _delete_unused(staging_dir)
@@ -147,9 +131,6 @@ def main():
     parser = argparse.ArgumentParser(description="Makroncast PAK Unpacker")
     parser.add_argument("--type", default="debug", choices=["debug", "release"], help="Build type")
     parser.add_argument("--delete-unused", action="store_true", help="Remove unused assets")
-    parser.add_argument("--full-md2", action="store_true", help="Extract full MD2 models")
-    parser.add_argument("--q2-n64", action="store_true", help="Extract Q2 N64 assets")
-    parser.add_argument("--chaingun", action="store_true", help="Extract chaingun model")
     args = parser.parse_args()
     cmd_unpack(vars(args))
 

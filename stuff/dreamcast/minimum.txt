@@ -17,6 +17,7 @@ baseq2/config.cfg
 baseq2/default.cfg
 baseq2/maps.lst
 baseq2/mkdc.menu
+baseq2/mkdc_dev.menu
 baseq2/mkq2.cfg
 
 # critical assets

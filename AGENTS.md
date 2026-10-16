@@ -114,12 +114,25 @@ Asset commands:
   sync --core|--cfg|--bench                    Core files, configs, bench
   sync --blob-shadows                          Blob shadow assets → quake2/ (copy from q2stuff, direct)
   sync [flags] --remove                        Remove instead of copy
-  unpack                                      Extract PAKs
-  cdi                                         Package CDI from quake2/
-  cdi --minimal                               Quick-test CDI (whitelist from minimum.txt, no mirror changes)
-  cdi --update-bin                            Quick-test CDI, refresh only binaries in the minimal tree (no full rebuild)
+  unpack                                      Extract PAKs to staging
+  cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
+  cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
+  cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
   strip [--keep-png]                          Strip debug assets from quake2/
+
+Check/view commands:
+  lint          Audit SH-4 vector-macro operand types (short/int misuse)
+  doctor [--json]  Read-only sanity checks (env, tools, bins, manifests, menus, reproducibility)
+  status [--minimal] [--json]  Read-only census: staging vs mirror per format, bins, CDIs
 ```
+Source manifests (all same pattern language, see `lib/manifest.py`):
+`stuff/dreamcast/minimum.txt` (minimal whitelist), `core.txt` (sync --core
+file list, fallback built-in), `dc-exclude.txt` (never-on-DC filter with `!`
+exceptions for engine-critical files), `pc-exclude.txt` (draft, unenforced).
+Disc stages assemble from sources (staging + q2stuff + build/); the mirror
+is a run/dev dir, not the disc source. Mirror-only survivors carried
+explicitly: `config.cfg` (runtime state), `pics/pop.lmp`, mirror-only `.md2`
+(extra asset packs removed from `unpack`) — see `_MIRROR_CARRY`/`_FALLBACK_EXTS` in `sync/cdi.py`.
 
 All commands implemented in Python (`stuff/dreamcast/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
 
@@ -627,10 +640,10 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   Sibling of the same family: `long` is 32-bit on SH-4 (ILP32) vs 64-bit
   on PC (LP64) — never use it for 64-bit quantities or pointer tagging.
 - **Dev-menu testing**: the user can't type in the emulator; expose test
-  hooks as `mkdc.menu` entries (`gamedata/minimal/...` for the quick CDI
-  AND `gamedata/quake2/...` as the `--force`-proof source). Menu edits
-  need no rebuild — BUT `cdi --update-bin` refreshes only `*.bin`, never
-  `.menu`/assets: after editing a menu, copy it into the minimal tree by
-  hand (`cp quake2/baseq2/mkdc.menu minimal/baseq2/mkdc.menu`) or run
-  `cdi --minimal --force` before repackaging, or the CDI keeps the stale
-  menu and new entries silently don't appear.
+  hooks as menu entries and switch at runtime with `menu_load mkdc_dev.menu`
+  (back with `menu_load mkdc.menu`) — no rebuild, no repackaging needed.
+  Menus are versioned in `stuff/q2stuff/configs/` (`mkdc.menu` prod,
+  `mkdc_dev.menu` dev; `sync --cfg` installs both). `cdi --update-bin`
+  refreshes `*.bin` + boot menus/cfgs from sources, so menu edits ship
+  without `--force` (the old stale-menu footgun is gone; pre-B3 minimal
+  trees still need `cdi --minimal --force` once).

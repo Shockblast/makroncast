@@ -1,0 +1,19 @@
+# Makroncast Core Files Manifest
+# Files copied by `sync --core` (staging -> mirror baseq2/).
+# One path per line, relative to staging root (gamedata/assets).
+# Same pattern language as minimum.txt / unused_assets.txt:
+#   path/         -> entire directory
+#   path/file     -> specific file
+#   *.ext         -> all files with an extension
+#   !path         -> exclude (must come after the include it narrows)
+# Lines starting with # are comments. Blank lines ignored.
+#
+# NOTE: this file externalizes the former hardcoded CORE_FILES list in
+# sync/engine.py. If this file is missing, sync falls back to that
+# built-in list (and doctor warns). Do not delete without updating
+# sync/engine.py.
+
+default.cfg
+maps.lst
+pics/colormap.pcx
+pics/conchars.pcx

@@ -25,7 +25,6 @@ class Config:
     # ── Derived data paths (NEW, fixes hardcoding) ──
     SOURCE_DIR: Path
     STUFF_ASSETS_DIR: Path
-    FULLMD2_DIR: Path
     BLOB_SHADOW_DIR: Path
     BENCHMAPS_DIR: Path
     CONFIGS_DIR: Path
@@ -168,13 +167,12 @@ def _load_config() -> Config:
     q2stuff = stuff / "q2stuff"
     kwargs.setdefault("SOURCE_DIR", gamedata / "baseq2")
     kwargs.setdefault("STUFF_ASSETS_DIR", q2stuff)
-    kwargs.setdefault("FULLMD2_DIR", q2stuff / "fullmd2")
     kwargs.setdefault("BLOB_SHADOW_DIR", q2stuff / "blob_shadow")
     kwargs.setdefault("BENCHMAPS_DIR", q2stuff / "benchmaps" / "maps")
     kwargs.setdefault("CONFIGS_DIR", q2stuff / "configs")
     kwargs.setdefault("MANIFESTS_DIR", stuff / "dreamcast")
     kwargs.setdefault("BIN_DIR", stuff / "dreamcast" / "bin")
-    kwargs.setdefault("DEE_BIN", stuff / "dreamcast" / "bin" / "deecy")
+    kwargs.setdefault("DEE_BIN", stuff / "dreamcast" / "bin" / "Deecy")
     kwargs.setdefault("DC_TOOL_SER", stuff / "dreamcast" / "bin" / "dc-tool-ser")
     kwargs.setdefault("DCLOAD_CDI", stuff / "dreamcast" / "bin" / "dcload-serial.cdi")
     kwargs.setdefault("OTHERS_DIR", stuff / "dreamcast" / "others")

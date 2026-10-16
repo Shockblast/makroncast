@@ -3,35 +3,64 @@ import sys
 from pathlib import Path
 
 from config import cfg, enter_container
+from lib.batch_flags import CommandDef
 
 
-def _parse_build_flags(args: list[str], allowed_rend=None) -> dict:
+def _build_cmd(name: str, desc: str, rend_options: tuple) -> CommandDef:
+    """Shared parse spec for dc/pc/build (M4.1: one parser, not three loops)."""
+    cmd = CommandDef(name, desc)
+    cmd.flag("--release", type="bool", desc="Release binary (default: debug)")
+    cmd.flag("--debug", type="bool", desc="Debug binary (default)")
+    cmd.flag("--rend", type="value", desc=f"Renderer ({'/'.join(rend_options)})")
+    cmd.flag("--arch", type="value", desc="PC arch 32|64 (pc only)")
+    return cmd
+
+
+_DC_CMD = _build_cmd("dc", "Compile Dreamcast binaries", ("gl", "gldc", "pvr"))
+_PC_CMD = _build_cmd("pc", "Compile PC binaries", ("gl",))
+_BUILD_CMD = _build_cmd("build", "Full Dreamcast build", ("gl", "gldc", "pvr"))
+
+_CLEAN_CMD = CommandDef("clean", "Remove build artifacts")
+for _f, _d in (("--debug", "Debug objects, keep release objects"),
+               ("--release", "Release objects, keep debug objects"),
+               ("--compiled", "Compiled binaries from mirror, keep assets"),
+               ("--assets", "Asset staging + quake2 mirror, keep compiled binaries"),
+               ("--all", "Everything (default)")):
+    _CLEAN_CMD.flag(_f, type="bool", desc=_d)
+
+
+def _parse_common(args: list[str], spec: CommandDef, allowed_rend) -> dict:
+    """Parse build-style flags. Same strictness as the old hand loop:
+    unknown --flags AND stray positionals are errors."""
+    parsed = spec.parse(args)
+    if not parsed.ok:
+        for e in parsed.errors:
+            print(f"Error: {e}")
+        print()
+        print(spec.help())
+        sys.exit(1)
+    if parsed.rest:
+        print(f"Error: unknown argument '{parsed.rest[0]}'")
+        sys.exit(1)
+
+    f = parsed.flags
     flags = {"type": "debug", "rend": None, "arch": 64}
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a in ("--release",):
-            flags["type"] = "release"
-        elif a in ("--debug",):
-            flags["type"] = "debug"
-        elif a in ("--rend",) and i + 1 < len(args):
-            i += 1
-            flags["rend"] = args[i]
-            if allowed_rend is None:
-                allowed_rend = ("gl", "gldc", "pvr")
-            if flags["rend"] not in allowed_rend:
-                print(f"Error: --rend must be {'/'.join(allowed_rend)}, got '{flags['rend']}'")
-                sys.exit(1)
-        elif a in ("--arch",) and i + 1 < len(args):
-            i += 1
-            flags["arch"] = int(args[i])
-            if flags["arch"] not in (32, 64):
-                print("Error: --arch must be 32 or 64")
-                sys.exit(1)
-        else:
-            print(f"Error: unknown flag '{a}'")
+    if f.get("--release"):
+        flags["type"] = "release"
+    if f.get("--rend") is not None:
+        flags["rend"] = f["--rend"]
+        if flags["rend"] not in allowed_rend:
+            print(f"Error: --rend must be {'/'.join(allowed_rend)}, got '{flags['rend']}'")
             sys.exit(1)
-        i += 1
+    if f.get("--arch") is not None:
+        try:
+            flags["arch"] = int(f["--arch"])
+        except ValueError:
+            print(f"Error: --arch must be 32 or 64, got '{f['--arch']}'")
+            sys.exit(1)
+        if flags["arch"] not in (32, 64):
+            print("Error: --arch must be 32 or 64")
+            sys.exit(1)
     return flags
 
 
@@ -68,7 +97,16 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 # ── commands ──
 
 def cmd_dc(args: list[str]):
-    flags = _parse_build_flags(args, allowed_rend=("gl", "gldc", "pvr"))
+    if args and args[0] in ("--help", "-h"):
+        print("Usage: ./mkdc dc [--release] [--rend gldc|pvr]")
+        print("  Compile Dreamcast binaries -> quake2/ (both renderers by default).")
+        print()
+        print("Examples:")
+        print("  ./mkdc dc")
+        print("  ./mkdc dc --release --rend pvr")
+        print("  ./mkdc dc --rend gldc")
+        return
+    flags = _parse_common(args, _DC_CMD, ("gl", "gldc", "pvr"))
     # Alias transitorio: --rend gl == gldc (el GL de DC es GLdc).
     rend = "gldc" if flags["rend"] == "gl" else flags["rend"]
     targets = {
@@ -88,7 +126,15 @@ def cmd_dc(args: list[str]):
 
 
 def cmd_pc(args: list[str]):
-    flags = _parse_build_flags(args, allowed_rend=("gl",))
+    if args and args[0] in ("--help", "-h"):
+        print("Usage: ./mkdc pc [--release] [--rend gl] [--arch 32|64]")
+        print("  Compile PC binaries -> quake2/ (64-bit debug by default).")
+        print()
+        print("Examples:")
+        print("  ./mkdc pc")
+        print("  ./mkdc pc --release --arch 32")
+        return
+    flags = _parse_common(args, _PC_CMD, ("gl",))
     make_targets = {
         ("debug", None): "pc.debug.gl",
         ("release", None): "pc.gl",
@@ -108,6 +154,10 @@ def cmd_pc(args: list[str]):
 
 
 def cmd_launcher(args: list[str]):
+    if args and args[0] in ("--help", "-h"):
+        print("Usage: ./mkdc launcher")
+        print("  Compile the Dreamcast boot loader (required by cdi).")
+        return
     _make("dreamcast", "launcher")
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 
@@ -120,22 +170,28 @@ def cmd_clean(args: list[str]):
         print("  --compiled       Compiled binaries from mirror, keep assets")
         print("  --assets         Asset staging + quake2 mirror, keep compiled binaries")
         print("  --all            Everything (default)")
+        print()
+        print("Examples:")
+        print("  ./mkdc clean --debug")
+        print("  ./mkdc clean --assets")
         return
 
-    clean_debug = False
-    clean_release = False
-    clean_compiled = False
-    clean_assets = False
+    parsed = _CLEAN_CMD.parse(args)
+    if not parsed.ok:
+        for e in parsed.errors:
+            print(f"Error: {e}")
+        print()
+        print(_CLEAN_CMD.help())
+        sys.exit(1)
+    if parsed.rest:
+        print(f"Error: unknown argument '{parsed.rest[0]}'")
+        sys.exit(1)
+    f = parsed.flags
 
-    for a in args:
-        if a == "--debug": clean_debug = True
-        elif a == "--release": clean_release = True
-        elif a == "--compiled": clean_compiled = True
-        elif a == "--assets": clean_assets = True
-        elif a == "--all": clean_debug = clean_release = True
-        else:
-            print(f"Error: unknown flag '{a}'")
-            sys.exit(1)
+    clean_debug = f["--debug"] or f["--all"]
+    clean_release = f["--release"] or f["--all"]
+    clean_compiled = f["--compiled"]
+    clean_assets = f["--assets"]
 
     if not any((clean_debug, clean_release, clean_compiled, clean_assets)):
         clean_debug = clean_release = True
@@ -193,7 +249,16 @@ def _rmtree(p: Path):
 
 
 def cmd_build(args: list[str]):
-    flags = _parse_build_flags(args, allowed_rend=("gl", "gldc", "pvr"))
+    if args and args[0] in ("--help", "-h"):
+        print("Usage: ./mkdc build [--release] [--skip-assets]")
+        print("  Full Dreamcast build: both renderers + launcher + assets + CDI.")
+        print()
+        print("Examples:")
+        print("  ./mkdc build")
+        print("  ./mkdc build --release")
+        print("  ./mkdc build --skip-assets")
+        return
+    flags = _parse_common(args, _BUILD_CMD, ("gl", "gldc", "pvr"))
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
 
@@ -214,14 +279,9 @@ def cmd_build(args: list[str]):
 
     from cook.tex import cmd_cook_tex
     from sync.engine import cmd_sync
-    from sync.cdi import cmd_cdi
+    from sync.cdi import cmd_cdi, DC_DISC_SYNC_FLAGS, DC_DISC_COOK_TEX_FLAGS
 
-    cmd_cook_tex({"png": True, "pvr": True, "dxt": False, "jobs": None})
+    cmd_cook_tex(dict(DC_DISC_COOK_TEX_FLAGS))
 
-    cmd_sync({"lowercase": True, "q2": True,
-              "wal": False, "pcx": False, "tga": False, "bsp": True, "md2": True,
-              "wav": True, "ogg": True, "cin": True,
-              "png": False, "dxt": False, "pvr": True, "dt": False,
-              "adpcm": True, "roq": True,
-              "core": True, "cfg": True, "bench": False, "blob": True})
+    cmd_sync(dict(DC_DISC_SYNC_FLAGS))
     cmd_cdi({})
