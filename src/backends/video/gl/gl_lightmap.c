@@ -228,6 +228,10 @@ LM_BeginBuildingLightmaps(model_t *m)
 
 	gl_lightmap_bytes = ((int)r_lightmap_format->value) ? 2 : 4;
 
+	const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+	const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
+	const GLenum lm_ifmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
+
 	Mem_Zero(gl_lms.allocated, sizeof(gl_lms.allocated));
 	LM_FreeLightmapBuffers();
 
@@ -274,14 +278,9 @@ LM_BeginBuildingLightmaps(model_t *m)
 	 * leaving all dynamic surfaces sampling an undefined texture. The
 	 * first per-frame SubImage then only fills the used rows, exactly
 	 * like the static atlases LM_UploadBlock(false) defines below. */
-	{
-		const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
-		const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
-		const GLenum lm_ifmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
-		glTexImage2D(GL_TEXTURE_2D, 0, lm_ifmt,
-				BLOCK_WIDTH, BLOCK_HEIGHT,
-				0, lm_dfmt, lm_dtype, NULL);
-	}
+	glTexImage2D(GL_TEXTURE_2D, 0, lm_ifmt,
+			BLOCK_WIDTH, BLOCK_HEIGHT,
+			0, lm_dfmt, lm_dtype, NULL);
 }
 
 void
