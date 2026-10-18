@@ -19,7 +19,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd.flag("--dcload", type="bool", desc="dcload chroot / dc-tool-ser")
     cmd.flag("--cdi", type="bool", desc="Force CDI mode (nitrocast)")
     cmd.flag("--minimal", type="bool", desc="Minimal quick-test tree/disc")
-    cmd.flag("--emulator", type="value", desc="nitrocast|flycast|deecy")
+    cmd.flag("--emulator", type="value", desc="nitrocast|flycast|nulldc3|deecy")
     return cmd
 
 
@@ -69,8 +69,8 @@ class RunFlags:
         self.cdi = f["--cdi"]
         self.minimal = f["--minimal"]
         self.emulator = f["--emulator"] or "nitrocast"
-        if self.emulator not in ("nitrocast", "flycast", "deecy"):
-            print("Error: --emulator must be nitrocast, flycast, or deecy")
+        if self.emulator not in ("nitrocast", "flycast", "nulldc3", "deecy"):
+            print("Error: --emulator must be nitrocast, flycast, nulldc3, or deecy")
             sys.exit(1)
 
         if self.rend is None:
@@ -195,15 +195,17 @@ def cmd_rundc(args: list[str]):
         print("  --rend gldc|pvr     Game renderer (default: gldc; gl = alias)")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
+        print("  --emulator nulldc3   Nulldc3 direct .bin (default) or CDI with --cdi")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
         print("  --minimal            Use the minimal quick-test tree/disc instead of the full mirror")
         print("  --scif              [Deecy T1] Start Deecy with dcload CDI + --scif")
-        print("  --cdi               Force CDI mode (nitrocast loads disc image instead of --execute)")
+        print("  --cdi               Force CDI mode (nitrocast/nulldc3 load disc image instead of direct)")
         print("  --dcload            [Nitrocast] Enable dcload chroot (--chroot mirror + --unsafe)")
         print("                      [Deecy T2] dc-tool-ser: loads .bin from mirror + chroot /pc/")
         print("  --gdb               [Nitrocast] GDB server on port 3263")
         print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
-        print("  --headless           Run without video (nitrocast)")
+        print("                      [Nulldc3] not supported (no GDB stub documented)")
+        print("  --headless           Run without video (nitrocast/nulldc3)")
         print()
         print("Examples:")
         print("  ./mkdc rundc --minimal")
@@ -293,6 +295,39 @@ def cmd_rundc(args: list[str]):
                 sys.exit(1)
             print(f"===> Deecy with CDI {cdi.name}")
             os.execv(str(cfg.DEE_BIN), [str(cfg.DEE_BIN), "-g", str(cdi)])
+
+    elif flags.emulator == "nulldc3":
+        nulldc3 = cfg.NULLDC3_BIN
+        if not nulldc3.exists():
+            print(f"Error: {nulldc3} not found.")
+            sys.exit(1)
+        if flags.gdb:
+            print("Error: Nulldc3 has no GDB stub documented. Use --emulator nitrocast for GDB.")
+            sys.exit(1)
+        if flags.dcload or flags.scif:
+            print("Error: Nulldc3 dcload/PTY mode not wired yet (direct .bin uses reios, no dcload needed).")
+            sys.exit(1)
+
+        headless_cfg = ["--config", "config:Headless=yes"] if flags.headless else []
+        if flags.cdi:
+            cdi = _cdi_path()
+            if not cdi.exists():
+                print(f"Error: {cdi} not found. Build it first.")
+                sys.exit(1)
+            print(f"===> Nulldc3 with CDI {cdi.name}")
+            null_args = [str(nulldc3)] + headless_cfg + [str(cdi)]
+        else:
+            mirror = run_dir
+            bin_name = _dc_bin_name(flags.rend, flags.type)
+            bin_path = mirror / bin_name
+            if not bin_path.exists():
+                print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {flags.rend}")
+                sys.exit(1)
+            print(f"===> Nulldc3 direct {bin_path.name} (reios, no dcload)")
+            null_args = [str(nulldc3)] + headless_cfg + [str(bin_path)]
+
+        print(f"  CMD: {' '.join(str(a) for a in null_args)}")
+        os.execv(str(nulldc3), null_args)
 
     else:
         nitrocast = cfg.NITROCAST_BIN

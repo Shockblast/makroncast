@@ -65,6 +65,7 @@ SOURCE_ENV      = ("source /opt/kosaio/scripts/common/env.sh && "
 # --- Emulator ---
 FLYCAST_BIN     = STUFF_DIR / "dreamcast/emu/flycast"
 NITROCAST_BIN   = STUFF_DIR / "dreamcast/emu/nitrocast"
+NULLDC3_BIN     = STUFF_DIR / "dreamcast/emu/nulldc3"
 GDB_HOST        = "localhost"
 GDB_PORT        = "3263"
 NITROCAST_PARAM = "--gdb-sh4=3263 -n --ram-size=32"

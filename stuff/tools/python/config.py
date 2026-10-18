@@ -62,6 +62,7 @@ class Config:
     # ── Emulator ──
     FLYCAST_BIN: Path
     NITROCAST_BIN: Path
+    NULLDC3_BIN: Path
     DEE_BIN: Path
     DC_TOOL_SER: Path
     DCLOAD_CDI: Path
@@ -175,6 +176,7 @@ def _load_config() -> Config:
     kwargs.setdefault("BIN_DIR", stuff / "tools" / "bin")
     dcemu = stuff / "dreamcast" / "emu"
     kwargs.setdefault("DEE_BIN", dcemu / "Deecy")
+    kwargs.setdefault("NULLDC3_BIN", dcemu / "nulldc3")
     kwargs.setdefault("DC_TOOL_SER", dcemu / "dc-tool-ser")
     kwargs.setdefault("DCLOAD_CDI", dcemu / "dcload-serial.cdi")
     kwargs.setdefault("DC_TOOLS_DIR", stuff / "dreamcast" / "tools")

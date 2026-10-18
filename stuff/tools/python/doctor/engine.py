@@ -236,6 +236,8 @@ def check_emus() -> list:
                          "Needed for ./mkdc rundc (default emulator)"),
         _check_tool_path("emu.deecy", "DEE_BIN", cfg.DEE_BIN,
                          "Needed for ./mkdc rundc --emulator deecy"),
+        _check_tool_path("emu.nulldc3", "NULLDC3_BIN", cfg.NULLDC3_BIN,
+                         "Needed for ./mkdc rundc --emulator nulldc3"),
         _check_tool_path("emu.dc-tool", "DC_TOOL_SER", cfg.DC_TOOL_SER,
                          "Needed for ./mkdc rundc --emulator deecy --dcload"),
         _check_tool_path("emu.dcload-cdi", "DCLOAD_CDI", cfg.DCLOAD_CDI,
