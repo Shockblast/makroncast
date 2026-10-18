@@ -630,6 +630,13 @@ void R_DrawAlphaSurfaces(void)
 	/* go back to the world matrix */
 	glLoadMatrixf(r_world_matrix);
 
+	/* The sprite/entity pass toggles ALPHA_TEST per-sprite (and the 2D
+	 * pass leaves it enabled with ref 0.666). A leftover ON state would
+	 * discard these blended surfaces (vertex alpha 0.33/0.66 < 0.666),
+	 * making water/glass vanish intermittently. Blend handles the
+	 * translucency here; save, force off, restore below. */
+	GLboolean alpha_test = glIsEnabled(GL_ALPHA_TEST);
+	glDisable(GL_ALPHA_TEST);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDepthMask(GL_TRUE); // Translucent world surfaces write depth to mask Pass 2 entities
@@ -670,6 +677,10 @@ void R_DrawAlphaSurfaces(void)
 	R_ApplyGLBuffer();
 
 	// Cleanup state
+	if (alpha_test)
+	{
+		glEnable(GL_ALPHA_TEST);
+	}
 	R_TexEnv(GL_REPLACE);
 	glColor4f(1, 1, 1, 1);
 	glDisable(GL_BLEND);
