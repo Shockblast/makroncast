@@ -671,6 +671,7 @@ void UI_Init(void) {
 	Cmd_AddCommand("menu_main", UI_Menu_Main_f);
 	Cmd_AddCommand("pushmenu", UI_Menu_Push_f);
 	Cmd_AddCommand("popmenu", UI_Menu_Pop_f);
+	Cmd_AddCommand("menu_load", UI_Menu_Load_f);
 	Cmd_AddCommand("forcemenuoff", UI_ForceMenuOff);
 }
 

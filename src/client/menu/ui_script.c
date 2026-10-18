@@ -515,30 +515,141 @@ static qboolean Parse_File(const char *path, int depth) {
 }
 
 
+static void UI_FreeItem(menuCommon_t *item) {
+	if (!item) return;
+
+	/* Strings owned by every item (all heap copies via UI_CopyString). */
+	if (item->name) Z_Free(item->name);
+	if (item->status) Z_Free(item->status);
+
+	switch (item->type) {
+	case MTYPE_SLIDER:
+		if (((menuSlider_t *)item)->cvarname)
+			Z_Free((void *)((menuSlider_t *)item)->cvarname);
+		break;
+	case MTYPE_SPINCONTROL:
+	case MTYPE_PAIRS:
+	case MTYPE_VALUES:
+	case MTYPE_EPISODE:
+	case MTYPE_UNIT:
+		{
+			menuSpinControl_t *s = (menuSpinControl_t *)item;
+			if (s->cvarname) Z_Free((void *)s->cvarname);
+			if (s->itemnames) {
+				for (int i = 0; i < s->numItems; i++)
+					if (s->itemnames[i]) Z_Free(s->itemnames[i]);
+				Z_Free(s->itemnames);
+			}
+			/* Parse_SpinControl leaves itemvalues NULL; Parse_Pairs fills it. */
+			if (s->itemvalues) {
+				for (int i = 0; i < s->numItems; i++)
+					if (s->itemvalues[i]) Z_Free(s->itemvalues[i]);
+				Z_Free(s->itemvalues);
+			}
+		}
+		break;
+	case MTYPE_ACTION:
+		if (((menuAction_t *)item)->cmd)
+			Z_Free(((menuAction_t *)item)->cmd);
+		break;
+	case MTYPE_BITMAP:
+		if (((menuBitmap_t *)item)->picName)
+			Z_Free(((menuBitmap_t *)item)->picName);
+		if (((menuBitmap_t *)item)->cmd)
+			Z_Free(((menuBitmap_t *)item)->cmd);
+		break;
+	case MTYPE_FIELD:
+		if (((menuField_t *)item)->cvarname)
+			Z_Free((void *)((menuField_t *)item)->cvarname);
+		break;
+	case MTYPE_KEYBIND:
+		if (((menuKeybind_t *)item)->cmd)
+			Z_Free(((menuKeybind_t *)item)->cmd);
+		break;
+	default:
+		break;
+	}
+
+	Z_Free(item);
+}
+
+
 void UI_ClearMenus(void) {
 	menuFrameWork_t *m = ui_menus;
 	while (m) {
 		menuFrameWork_t *next = m->next;
-		
-		// Free items
+
 		if (m->items) {
-			for (int i = 0; i < m->nitems; i++) {
-				if (m->items[i]) Z_Free(m->items[i]);
-			}
+			for (int i = 0; i < m->nitems; i++)
+				UI_FreeItem((menuCommon_t *)m->items[i]);
 			Z_Free(m->items);
 		}
-		
+
 		if (m->name) Z_Free(m->name);
-		// Note: incomplete free (title, strings, etc) but handles main blocks
-		
+		if (m->title) Z_Free(m->title);
+		if (m->status) Z_Free(m->status);
+		if (m->bgName) Z_Free(m->bgName);
+		if (m->bannerName) Z_Free(m->bannerName);
+		if (m->plaqueName) Z_Free(m->plaqueName);
+		if (m->logoName) Z_Free(m->logoName);
+
 		Z_Free(m);
 		m = next;
 	}
 	ui_menus = NULL;
+
+	/* Global fallback is re-parsed from the next script; drop the old copy
+	   so switching menus never leaks it. Other uis fields are overwritten
+	   scalars (colors, spacing) and need no handling. */
+	if (uis.fallbackBgName) {
+		Z_Free(uis.fallbackBgName);
+		uis.fallbackBgName = NULL;
+	}
+}
+
+qboolean UI_LoadMenuFile(const char *path) {
+	char *probe;
+
+	if (!path || !*path) {
+		Com_Printf("UI_LoadMenuFile: empty path\n");
+		return false;
+	}
+
+	/* Probe BEFORE clearing: a missing file keeps the current menu alive. */
+	if (!FS_LoadFile(path, (void **)&probe) || !probe) {
+		Com_Printf("UI_LoadMenuFile: not found: %s\n", path);
+		return false;
+	}
+	FS_FreeFile(probe);
+
+	/* Exclusive switch: close any open menu first so no pushed menu
+	   dangles over the freed list, then drop the whole set and parse. */
+	UI_ForceMenuOff();
+	UI_ClearMenus();
+	return Parse_File(path, 0);
+}
+
+void UI_Menu_Load_f(void) {
+	if (Cmd_Argc() < 2) {
+		Com_Printf("Usage: menu_load <file>\n");
+		return;
+	}
+	if (UI_LoadMenuFile(Cmd_Argv(1))) {
+		/* Seamless switch: reopen main so a menu action
+		   like action "DEV mode" "menu_load mkdc_dev.menu"
+		   keeps the user inside the new menu instead of
+		   dropping to the game (depth 0). */
+		menuFrameWork_t *m = UI_FindMenu("main");
+		if (m) {
+			UI_PushMenu(m);
+		} else {
+			Com_Printf("UI_Menu_Load_f: '%s' loaded but 'main' not found\n", Cmd_Argv(1));
+		}
+	}
 }
 
 void UI_LoadScript(void) {
-	// DC Fix: Prevent memory leak / duplication on reload
+	/* Boot path: unchanged behavior (no forcemenuoff at init). */
 	UI_ClearMenus();
 	Parse_File(UI_DEFAULT_FILE, 0);
 }

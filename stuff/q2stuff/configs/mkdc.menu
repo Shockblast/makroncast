@@ -245,6 +245,8 @@ begin debug
     blank
     action "reset counters"      "metrics_reset"
     action "recompute vram"      "vram_recompute"
+    blank
+    action "DEV menu (mkdc_dev.menu)" "menu_load mkdc_dev.menu"
 end
 
 begin loadgame

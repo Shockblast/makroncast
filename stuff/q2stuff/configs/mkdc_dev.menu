@@ -28,6 +28,8 @@ begin main
     blank
     action "system settings..."    pushmenu options
     blank
+    action "PROD menu (mkdc.menu)" "menu_load mkdc.menu"
+    blank
     action "return to game"        forcemenuoff
     action "quit to bios"          quit
 end

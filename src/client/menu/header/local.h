@@ -296,6 +296,8 @@ extern menuFrameWork_t *ui_menus; // Head of linked list of parsed menus
 void UI_Init(void);
 void UI_Shutdown(void);
 void UI_LoadScript(void);
+qboolean UI_LoadMenuFile(const char *path);
+void UI_ClearMenus(void);
 menuFrameWork_t *UI_FindMenu(const char *name);
 void UI_PushMenu(menuFrameWork_t *menu);
 void UI_PopMenu(void);
@@ -308,6 +310,7 @@ void UI_Key_Event(int key);
 void UI_Menu_Main_f(void);
 void UI_Menu_Push_f(void);
 void UI_Menu_Pop_f(void);
+void UI_Menu_Load_f(void);
 void UI_ForceMenuOff(void);
 void Menu_Size(menuFrameWork_t *menu);
 
