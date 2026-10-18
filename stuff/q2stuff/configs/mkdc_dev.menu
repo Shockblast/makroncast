@@ -25,6 +25,7 @@ begin main
     action "benchmark maps..."    pushmenu dev_maps
     action "performance tools..."  pushmenu diagnostics
     action "cheats & testing..."   pushmenu testing
+    action "fx & light tests..."   pushmenu testfx
     blank
     action "system settings..."    pushmenu options
     blank
@@ -68,11 +69,8 @@ begin diagnostics
     toggle "retexturing (.pvr)"    r_retexturing
     toggle "fullbright (no light)" r_fullbright
     toggle "lightmap only (gl)"   r_lightmap
-    toggle "flares"                r_flare
-    toggle "lens ghosts"           r_lens
     toggle "world lightmaps (pvr)" pvr_lightmaps
-    toggle "world glow (r_glow)"   r_glow
-    toggle "dlight discs (r_dynamic)" r_dynamic
+    action "fx & light tests..."   pushmenu testfx
     blank
 
     action "memory map"          "mem_map"
@@ -163,4 +161,24 @@ begin sticks
     separator "right stick"
     range "expo"                 joy_right_expo 1 5 0.2
     range "deadzone"             joy_right_deadzone 0 0.5 0.01
+end
+
+begin testfx
+    title "FX & Light Tests"
+    separator "flares & lens"
+    toggle "flares"                r_flare
+    toggle "lens ghosts"           r_lens
+    range "flare intensity"        r_flare_intens 0 3 0.1
+    range "lens intensity"         r_lens_intens 0 3 0.1
+    range "lens distance"          r_lens_dist 0 1024 32
+    blank
+    separator "dynamic lights"
+    toggle "dlight discs (r_dynamic)" r_dynamic
+    toggle "flashblend discs"      r_flashblend
+    toggle "world glow (r_glow)"   r_glow
+    blank
+    separator "test maps"
+    action "fx & particles"        "map bench_effects"
+    action "dynamic lights"        "map bench_lights"
+    action "campaign (base1)"      "skill 3 ; map base1"
 end
