@@ -265,6 +265,7 @@ void     PVR_TransformVertex(pvr_vertex_t *out, const float pos[3]);
 void     PVR_StoreWorldMatrix(void);
 void     PVR_RestoreWorldMatrix(void);
 void     PVR_SetupEntityMatrices(entity_t *e);
+void     PVR_SetupWeaponMatrices(entity_t *e); /* entity on the gun base */
 void     PVR_SetupGunMatrices(void);
 
 /*============================================================================
@@ -305,6 +306,7 @@ void     PVR_SetTexEnv(int env);         /* GL_REPLACE / GL_MODULATE / MODULATEA
 void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header */
 void     PVR_SetFilter(int linear_1_nearest_0); /* magnification: BILINEAR default, NONE for dither */
 void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
+void     PVR_SetDepthWrite(int mode); /* depth-write override, -1 = auto */
 void     PVR_FlushState(void);            /* compile+submit header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */
 
@@ -385,7 +387,8 @@ void     PVR_RenderLensFlares(void);
 void     R_DrawWorld_PVR(void);
 void     PVR_DrawWorldGlow(void);
 void     PVR_DrawAlphaSurfaces(void);
-void     PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel);
+void     PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
+				qboolean translucent);
 
 /*============================================================================
  * warp  (pvr_warp.c)  -- warped liquid (SURF_DRAWTURB) surfaces

@@ -187,9 +187,10 @@ void R_RenderFrame(refdef_t *fd)
 	 * the autosort blends them by depth against later translucents
 	 * (lens ghosts end up behind the gun). Order among OP draws does
 	 * not matter (depth-tested), so drawing it early is equivalent.
-	 * The gun hijacks XMTRX (gun-FOV base overwrites the world save)
+	 * The gun hijacks XMTRX (gun-FOV projection * entity transform)
 	 * and lifts pvr_depth_bias: rebuild both right away so every
-	 * later pass sees the exact state it expects. */
+	 * later pass sees the exact state it expects (the saved world
+	 * base itself is untouched -- the gun base lives in its own slot). */
 	PVR_DrawViewModel();
 	PVR_SetupGLMatrices(0);
 	pvr_depth_bias = 0.0f;

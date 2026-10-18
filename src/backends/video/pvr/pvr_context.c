@@ -19,6 +19,7 @@ static int st_texenv = 0;        /* PVR_GL_MODULATE once set */
 static int st_wrap = PVR_WRAP_REPEAT;         /* world tiling */
 static int st_filter = PVR_FILTER_BILINEAR;       /* default magnification */
 static int st_depthtest = PVR_DEPTH_ON;    /* GEQUAL default */
+static int st_depthwrite = -1;     /* -1 = auto (OP writes, TR doesn't) */
 static image_t *st_lasttex;
 static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
 static int st_lastlist = PVR_LIST_NONE;
@@ -99,6 +100,21 @@ void PVR_SetDepthTest(int enable_1_disable_0)
 	}
 }
 
+/* Depth-write override. Auto (-1, default) writes in OP and not in TR.
+ * The sky disables it: it renders first at SKY_DIST with 1/w depth, so
+ * a written sky plane would fail GEQUAL for EVERYTHING farther away
+ * (effective far plane ~= sky distance). Pass -1 to go back to auto.
+ * Callers must restore afterwards (a leaked ON makes TR passes write
+ * depth, a leaked OFF makes OP stop occluding). */
+void PVR_SetDepthWrite(int mode)
+{
+	int v = (mode < 0) ? -1 : (mode ? PVR_DEPTH_ON : PVR_DEPTH_OFF);
+	if (v != st_depthwrite) {
+		st_depthwrite = v;
+		st_dirty = true;
+	}
+}
+
 /* Reset the header cache. MUST be called at every PVR_BeginFrame: the TA
  * forgets all headers on pvr_scene_begin, so a cache hit carried over from
  * the previous frame would skip the mandatory first header of the new scene
@@ -111,6 +127,7 @@ void PVR_ResetState(void)
 	st_lastvram = NULL;
 	st_lastlist = PVR_LIST_NONE;
 	st_filter = PVR_FILTER_BILINEAR;               /* default magnification */
+	st_depthwrite = -1;                            /* auto: OP writes, TR doesn't */
 	st_dirty = true;
 }
 
@@ -166,8 +183,12 @@ void PVR_FlushState(void)
 	 * overlays test but don't write. NOTE: depth.write is INVERTED in
 	 * KOS -- PVR_DEPTHWRITE_ENABLE == 0. */
 	cxt.depth.comparison = st_depthtest ? PVR_DEPTHCMP_GEQUAL : PVR_DEPTHCMP_ALWAYS;
-	cxt.depth.write = (list == PVR_LIST_TR_POLY) ? PVR_DEPTHWRITE_DISABLE
-						     : PVR_DEPTHWRITE_ENABLE;
+	if (st_depthwrite < 0)
+		cxt.depth.write = (list == PVR_LIST_TR_POLY) ? PVR_DEPTHWRITE_DISABLE
+							     : PVR_DEPTHWRITE_ENABLE;
+	else
+		cxt.depth.write = st_depthwrite ? PVR_DEPTHWRITE_ENABLE
+						: PVR_DEPTHWRITE_DISABLE;
 
 	/* culling disabled: Quake and PVR winding orders aren't normalized. */
 	cxt.gen.culling = PVR_CULLING_NONE;

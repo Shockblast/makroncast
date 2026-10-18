@@ -616,7 +616,8 @@ void R_DrawWorld_PVR(void)
  * model-local verts map correctly. Transparent surfaces (SURF_TRANS33/66)
  * go to the TR list with alpha; the rest are opaque per-vertex lit.
  */
-void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
+void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
+			  qboolean translucent)
 {
 	int i;
 	cplane_t *pplane;
@@ -691,6 +692,15 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 			continue;                  /* backface */
 
 		if (s->texinfo->flags & SURF_SKY)
+			continue;
+
+		/* Two-pass split (see PVR_DrawEntitiesOnList): opaque pass
+		 * takes non-TRANS surfaces, translucent pass the TRANS ones.
+		 * Mixing them per-entity reopens finished TA lists, which KOS
+		 * drops -- opaque geometry would land in TR with no depth
+		 * write under combat load. */
+		if (((s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66)) != 0)
+		    != translucent)
 			continue;
 
 		if (s->flags & SURF_DRAWTURB)

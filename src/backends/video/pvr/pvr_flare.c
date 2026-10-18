@@ -136,11 +136,11 @@ void PVR_RenderFlares(void)
 	R_LoadFlareTextures();
 
 	/* World-space billboards need the world MVP in XMTRX, regardless of
-	 * what the previous pass left behind (entities post-multiply their
-	 * own transform and never restore it). Rebuild it instead of
-	 * restoring the save: the view weapon overwrites the saved matrix
-	 * with its gun base (PVR_SetupGunMatrices), so a restore here could
-	 * replay a stale gun projection. Also drop any weapon depth bias. */
+	 * what the previous pass left behind. Rebuild it instead of
+	 * restoring the save: cheapest way to be independent of caller
+	 * state (the gun base lives in its own slot since the weapon
+	 * refactor, but a rebuild is still the most robust choice here).
+	 * Also drop any weapon depth bias. */
 	PVR_SetupGLMatrices(0);
 
 	/* Winning depth bias (see PVR_FLARE_DEPTH_BIAS): submitted z lands
@@ -209,10 +209,9 @@ void PVR_RenderLensFlares(void)
 	R_LoadFlareTextures();
 
 	/* Lens ghosts run after the view weapon, which leaves its gun-FOV
-	 * projection * entity transform in XMTRX (and overwrites the saved
-	 * world matrix with the gun base). Rebuild the world MVP so the
-	 * ghosts land on the flare->center axis and face the camera, and
-	 * clear the weapon depth bias. See PVR_RenderFlares. */
+	 * projection * entity transform in XMTRX. Rebuild the world MVP so
+	 * the ghosts land on the flare->center axis and face the camera,
+	 * and clear the weapon depth bias. See PVR_RenderFlares. */
 	PVR_SetupGLMatrices(0);
 
 	/* Same winning bias as the glow pass: ghosts sort last in TR and

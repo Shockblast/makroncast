@@ -218,11 +218,14 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	currententity->angles[PITCH] = -currententity->angles[PITCH];
 	if (currententity->flags & RF_WEAPONMODEL)
 	{
-		/* first-person weapon: gun FOV projection + depth lift */
+		/* first-person weapon: gun FOV projection + depth lift, on the
+		 * gun base (own slot -- the world base is never touched) */
 		PVR_SetupGunMatrices();
 		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS;
+		PVR_SetupWeaponMatrices(currententity);
 	}
-	PVR_SetupEntityMatrices(currententity);
+	else
+		PVR_SetupEntityMatrices(currententity);
 	currententity->angles[PITCH] = -currententity->angles[PITCH];
 
 	/* select skin */
@@ -240,7 +243,13 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		skin = r_notexture;
 
 	if (!skin->pvr_vram)
-		return;                     /* not uploaded (OOM fallback) */
+	{
+		/* OOM fallback: restore before leaving, the entity MVP is
+		 * already loaded (same leak as the fixed end-of-function
+		 * case, only hits when VRAM is exhausted). */
+		PVR_RestoreWorldMatrix();
+		return;
+	}
 
 	PVR_BindTexture(skin);
 	if (translucent) {
@@ -438,15 +447,17 @@ static void PVR_DrawBeam(const entity_t *e)
 }
 
 /*
- * Opaque entity pass (Fase 1): alias models only. Skips viewer/translucent/
- * weapon/beam. Brush + sprite entities and translucent pass land later.
+ * Entity passes: opaque first, translucent second (mirrors GL's
+ * R_DrawEntitiesOnList(false/true)). The TA opens each list at most once
+ * per scene in HW order OP->TR->PT: interleaving OP/TR per entity would
+ * reopen finished lists, which PVR_ListBegin drops -- opaque geometry
+ * would then be submitted into TR with no depth write. In combat scenes
+ * (beams, explosions, translucent shells mixed with opaque enemies) that
+ * corrupts everything submitted after, including flares/lens.
  */
-void PVR_DrawEntitiesOnList(void)
+static void PVR_DrawEntitiesPass(qboolean translucent)
 {
 	int i;
-
-	if (!r_drawentities->value)
-		return;
 
 	for (i = 0; i < r_newrefdef.num_entities; i++)
 	{
@@ -462,7 +473,9 @@ void PVR_DrawEntitiesOnList(void)
 
 		if (currententity->flags & RF_BEAM)
 		{
-			PVR_DrawBeam(currententity);
+			/* beams are additive TR: translucent pass only */
+			if (translucent)
+				PVR_DrawBeam(currententity);
 			continue;
 		}
 
@@ -472,21 +485,36 @@ void PVR_DrawEntitiesOnList(void)
 		switch (currentmodel->type)
 		{
 			case mod_alias:
-				PVR_DrawAliasModel(currententity, currentmodel,
-						   (currententity->flags & RF_TRANSLUCENT) != 0);
+				if (((currententity->flags & RF_TRANSLUCENT) != 0)
+				    == translucent)
+					PVR_DrawAliasModel(currententity, currentmodel,
+							   translucent);
 				break;
 			case mod_sprite:
-				/* opaque + translucent sprites handled internally */
-				PVR_DrawSpriteModel(currententity, currentmodel);
+				/* opaque + translucent sprites handled internally;
+				 * gate by flag so each pass opens one list only */
+				if (((currententity->flags & RF_TRANSLUCENT) != 0)
+				    == translucent)
+					PVR_DrawSpriteModel(currententity, currentmodel);
 				break;
 			case mod_brush:
 				/* brush entities (doors/platforms/buttons) */
-				PVR_DrawBrushModel(currententity, currentmodel);
+				PVR_DrawBrushModel(currententity, currentmodel,
+						   translucent);
 				break;
 			default:
 				break;
 		}
 	}
+}
+
+void PVR_DrawEntitiesOnList(void)
+{
+	if (!r_drawentities->value)
+		return;
+
+	PVR_DrawEntitiesPass(false);   /* opaque: stays in OP */
+	PVR_DrawEntitiesPass(true);    /* translucent: OP done, TR opens once */
 }
 
 /*

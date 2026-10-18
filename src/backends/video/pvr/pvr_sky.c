@@ -5,8 +5,10 @@
  *
  * A camera-centered cube (the sky is at infinity, so the box follows the
  * viewer) textured with the 6 env faces loaded by R_SetSky (sky_images in
- * r_sky.c). Drawn first in the OP list with depth write ON, so the world
- * occludes it normally. Face order matches sky_images: rt/bk/lf/ft/up/dn.
+ * r_sky.c). Drawn first in the OP list with depth write OFF: with 1/w
+ * depth the sky plane would otherwise fail GEQUAL for everything farther
+ * than SKY_DIST (effective far plane ~= sky distance). Face order matches
+ * sky_images: rt/bk/lf/ft/up/dn.
  */
 
 #include "pvr_local.h"
@@ -58,6 +60,7 @@ void PVR_DrawSky(void)
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* unlit sky */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* sky face UVs are 0..1 */
+	PVR_SetDepthWrite(PVR_DEPTH_OFF);          /* never occlude the world */
 	PVR_RestoreWorldMatrix();
 
 	for (i = 0; i < PVR_SKY_FACES; i++) {
@@ -96,6 +99,8 @@ void PVR_DrawSky(void)
 						  white, white, white);
 		}
 	}
+
+	PVR_SetDepthWrite(-1);                   /* back to OP-writes default */
 }
 
 #endif /* RENDERER_PVR */

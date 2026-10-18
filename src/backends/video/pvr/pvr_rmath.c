@@ -24,6 +24,8 @@
 #define PVR_NEARCLIP 4.0f
 
 static shz_mat4x4_t pvr_world_mvp;   /* saved world MVP for entity matrices */
+static shz_mat4x4_t pvr_gun_mvp;     /* saved gun MVP for the weapon (own slot:
+				      * the world base must never be clobbered) */
 
 void PVR_StoreWorldMatrix(void)
 {
@@ -36,15 +38,16 @@ void PVR_RestoreWorldMatrix(void)
 }
 
 /*
- * Entity MVP = world MVP * (translate origin, rotate yaw/-pitch/-roll,
+ * Entity MVP = base MVP * (translate origin, rotate yaw/-pitch/-roll,
  * scale). Mirrors R_RotateForEntity + the alias scale. Callers that need the
  * GL alias pitch pre-negation apply it to e->angles before calling.
+ * The transform half is shared: world entities load the world base,
+ * the first-person weapon loads the gun base (own slot, see below).
  */
-void PVR_SetupEntityMatrices(entity_t *e)
+static void PVR_ApplyEntityTransform(entity_t *e)
 {
 	float sf = e->scale;
 
-	shz_xmtrx_load_4x4(&pvr_world_mvp);
 	shz_xmtrx_translate(e->origin[0], e->origin[1], e->origin[2]);
 	shz_xmtrx_rotate_z(PVR_DEG2RAD( e->angles[1]));
 	shz_xmtrx_rotate_y(PVR_DEG2RAD(-e->angles[0]));
@@ -53,11 +56,25 @@ void PVR_SetupEntityMatrices(entity_t *e)
 		shz_xmtrx_scale(sf, sf, sf);
 }
 
+void PVR_SetupEntityMatrices(entity_t *e)
+{
+	shz_xmtrx_load_4x4(&pvr_world_mvp);
+	PVR_ApplyEntityTransform(e);
+}
+
+void PVR_SetupWeaponMatrices(entity_t *e)
+{
+	shz_xmtrx_load_4x4(&pvr_gun_mvp);
+	PVR_ApplyEntityTransform(e);
+}
+
 /*
  * First-person weapon base: same view as the world but with the gun FOV
  * (r_gunfov, wider by default). Mirrors the GL weapon projection hack
- * (R_SetPerspective(r_gunfov) in gl_buffer.c/gl_mesh.c). Stored as the base
- * matrix so PVR_SetupEntityMatrices can post-multiply the weapon transform.
+ * (R_SetPerspective(r_gunfov) in gl_buffer.c/gl_mesh.c). Stored in its OWN
+ * slot: clobbering the world base here used to make every later pass
+ * depend on frame order (a stale gun projection in world passes). The
+ * weapon entity is post-multiplied via PVR_SetupWeaponMatrices.
  */
 void PVR_SetupGunMatrices(void)
 {
@@ -85,7 +102,7 @@ void PVR_SetupGunMatrices(void)
 	if (r_lefthand->value == PVR_LEFTHAND_VALUE)
 		shz_xmtrx_scale(PVR_MIRROR_X, 1.0f, 1.0f);
 
-	PVR_StoreWorldMatrix();   /* becomes the base for the weapon entity */
+	shz_xmtrx_store_4x4(&pvr_gun_mvp);   /* gun slot: world base stays intact */
 }
 
 /*
