@@ -505,16 +505,6 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	image->fmt = is_vq ? FMT_VQ : FMT_RAW;
 	image->registration_sequence = registration_sequence;
 
-	{
-		static int dbg = 0;
-		if (dbg < 8)
-		{
-			Com_Printf("LoadPVR[DBG]: OK %s code=%d fmt=%d %dx%d texnum=%d glIsTex=%d\n",
-				   name, code, fmt, w, h, texnum, (int)glIsTexture(texnum));
-			dbg++;
-		}
-	}
-
 	FS_FreeFile(raw);
 	return image;
 #endif
