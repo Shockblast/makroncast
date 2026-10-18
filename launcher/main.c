@@ -216,7 +216,7 @@ void draw_menu(int selected) {
 	y += 30;
 
 	// Option 1: GLdc (Fallback)
-	draw_bold_fmt(MENU_X, y, "%s GLdc Renderer    (Fallback)",
+	draw_bold_fmt(MENU_X, y, "%s GLdc Renderer    (Unstable/Beta)",
 		selected == 1 ? "->" : "  ");
 
 	draw_bold_fmt(MENU_X, HELP_Y, "D-Pad: Select | A/Start: Launch");
