@@ -230,14 +230,22 @@ R_RecursiveWorldNode(entity_t *currententity, mnode_t *node)
 		else if (surf->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
 		{
 			/* add to the translucent chain */
+			image = R_TextureAnimation(currententity, surf->texinfo);
+			if (!image)
+				image = surf->texinfo->image;
 			surf->texturechain = r_alpha_surfaces;
 			r_alpha_surfaces = surf;
-			r_alpha_surfaces->texinfo->image = R_TextureAnimation(currententity, surf->texinfo);
+			if (image)
+				r_alpha_surfaces->texinfo->image = image;
 		}
 		else
 		{
 			/* the polygon is visible, so add it to the texture sorted chain */
 			image = R_TextureAnimation(currententity, surf->texinfo);
+			if (!image)
+				image = surf->texinfo->image;
+			if (!image)
+				continue;
 			surf->texturechain = image->texturechain;
 			image->texturechain = surf;
 		}

@@ -376,14 +376,21 @@ mtexinfo_t *R_TextureAnimationFrame(const mtexinfo_t *tex, int frame)
 {
 	int c;
 
+	if (!tex)
+		return NULL;
+
 	if (!tex->next)
 		return (mtexinfo_t *)tex;
 
+	if (tex->numframes <= 1)
+		return (mtexinfo_t *)tex;
+
 	c = frame % tex->numframes;
-	while (c && tex)
+	if (c < 0)
+		c = 0;
+	while (c-- > 0 && tex->next)
 	{
 		tex = tex->next;
-		c--;
 	}
 
 	return (mtexinfo_t *)tex;
@@ -399,11 +406,22 @@ Unified version used for animated surfaces.
 */
 image_t *R_TextureAnimation(const entity_t *currententity, const mtexinfo_t *tex)
 {
+	const mtexinfo_t *anim;
+
+	if (!tex)
+		return NULL;
+
 	if (!currententity)
 		return tex->image;
 
-	tex = R_TextureAnimationFrame(tex, currententity->frame);
-	return tex->image;
+	anim = R_TextureAnimationFrame(tex, currententity->frame);
+	if (!anim)
+	{
+		Com_DPrintf("%s: broken anim chain, falling back to base\n",
+				__func__);
+		return tex->image;
+	}
+	return anim->image;
 }
 
 /* ── UI Atlas Support ── */

@@ -114,8 +114,16 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		if (count < 0) { count = -count; is_fan = 1; }
 		else { is_fan = 0; }
 
+		/* Over-long primitive: skip it but keep the stream in sync
+		 * (GL emits arbitrary counts via the buffer). Breaking out
+		 * here would drop the REST of the model this frame. */
 		if (count > PVR_ALIAS_MAX_PRIM)
-			break;
+		{
+			Com_DPrintf("%s: prim count %d exceeds %d, skipping\n",
+					__func__, count, PVR_ALIAS_MAX_PRIM);
+			order += count * 3;
+			continue;
+		}
 
 		do {
 			tex[n * 2]     = ((float *)order)[0];
@@ -252,7 +260,29 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 					     * never inherit a CLAMP pass) */
 	PVR_FlushState();
 
-	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp) */
+	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp).
+	 * R_CullAliasModel already validated frame/oldframe, except for
+	 * RF_WEAPONMODEL which skips the cull: validate here so the
+	 * indexing below can never read past the frame array (garbage
+	 * verts flying off the model). */
+	if ((currententity->frame >= paliashdr->num_frames) ||
+	    (currententity->frame < 0))
+	{
+		Com_DPrintf("%s %s: no such frame %d\n", __func__,
+				currentmodel->name, currententity->frame);
+		currententity->frame = 0;
+		currententity->oldframe = 0;
+	}
+
+	if ((currententity->oldframe >= paliashdr->num_frames) ||
+	    (currententity->oldframe < 0))
+	{
+		Com_DPrintf("%s %s: no such oldframe %d\n", __func__,
+				currentmodel->name, currententity->oldframe);
+		currententity->frame = 0;
+		currententity->oldframe = 0;
+	}
+
 	frame = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
 				  + currententity->frame * paliashdr->framesize);
 	verts = v = frame->verts;
@@ -311,6 +341,12 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 1);
 		}
 	}
+
+	/* The entity MVP was loaded above: restore the world MVP so later
+	 * world-space passes (glow, water) never inherit it. A stale entity
+	 * matrix here displaces world geometry around the entity origin
+	 * (e.g. a glow piece visibly orbiting a spinning item). */
+	PVR_RestoreWorldMatrix();
 }
 
 /*

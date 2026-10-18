@@ -435,6 +435,10 @@ void PVR_DrawWorldGlow(void)
 	image_t *img;
 	int do_glow = (r_glow && r_glow->value);
 
+	/* World-space pass: never depend on caller matrix state (a leaked
+	 * entity MVP would orbit world glow around the entity). */
+	PVR_RestoreWorldMatrix();
+
 	if (do_glow)
 		animframe = (int)(r_newrefdef.time * PVR_TEX_ANIM_RATE);
 
@@ -486,6 +490,9 @@ void PVR_DrawAlphaSurfaces(void)
 
 	if (!r_alpha_surfaces)
 		return;
+
+	/* World-space pass: see PVR_DrawWorldGlow (stale entity matrix). */
+	PVR_RestoreWorldMatrix();
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);

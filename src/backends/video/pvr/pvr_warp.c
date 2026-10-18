@@ -73,9 +73,25 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	glpoly_t *p;
 	uint32_t argb;
 	uint32_t a8 = PVR_Alpha8(alpha);
+	image_t *img;
+	float w, h;
 
 	if (!s->polys)
 		return;
+
+	/* The shared walk may leave texinfo->image NULL/empty on a broken
+	 * anim chain (see R_TextureAnimation): fall back to a 64 divisor
+	 * (GL's historic constant) instead of dividing by zero, which
+	 * yields inf UVs and drops the surface. */
+	img = s->texinfo ? s->texinfo->image : NULL;
+	w = (img && img->width > 0) ? (float)img->width : 64.0f;
+	h = (img && img->height > 0) ? (float)img->height : 64.0f;
+
+	if (!img || !img->pvr_vram)
+	{
+		Com_DPrintf("%s: no texture, using %gx%g divisor\n",
+				__func__, w, h);
+	}
 
 	argb = (a8 << PVR_ALPHA_SHIFT) | PVR_RGB_MASK;
 
@@ -109,8 +125,8 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			 * texture once per `width`/`height` world units. A hardcoded 64
 			 * over-tiles (miniature pattern) on any texture that is not
 			 * exactly 64x64, and the warp sine is lost in the noise. */
-			uu[i] = s2 * (1.0f / (float)s->texinfo->image->width);
-			vv[i] = t2 * (1.0f / (float)s->texinfo->image->height);
+			uu[i] = s2 * (1.0f / w);
+			vv[i] = t2 * (1.0f / h);
 			col[i] = argb;
 		}
 

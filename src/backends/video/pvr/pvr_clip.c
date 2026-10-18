@@ -33,12 +33,25 @@ static inline unsigned VisMaskTri(const clipvert_t *v)
 	return mask;
 }
 
+/* Per-channel lerp with SIGNED math: the old uint32 version wrapped on
+ * underflow whenever c2 < c1 on a channel (e.g. clipped dlight/shaded
+ * verts), producing solid/garbage colors exactly on near-plane crossings. */
 static inline uint32_t LerpARGB(uint32_t c1, uint32_t c2, int ti)
 {
-	uint32_t rb = ((((c2 & PVR_RB_MASK) - (c1 & PVR_RB_MASK)) * ti) >> 8) + (c1 & PVR_RB_MASK);
-	uint32_t g  = ((((c2 & PVR_G_MASK) - (c1 & PVR_G_MASK)) * ti) >> 8) + (c1 & PVR_G_MASK);
-	uint32_t a  = ((((c2 >> PVR_ALPHA_SHIFT) - (c1 >> PVR_ALPHA_SHIFT)) * ti) >> 8) + (c1 >> PVR_ALPHA_SHIFT);
-	return (a << PVR_ALPHA_SHIFT) | (rb & PVR_RB_MASK) | (g & PVR_G_MASK);
+	int a1 = (int)(c1 >> PVR_ALPHA_SHIFT) & PVR_CHANNEL_MAX;
+	int r1 = (int)(c1 >> PVR_RED_SHIFT) & PVR_CHANNEL_MAX;
+	int g1 = (int)(c1 >> PVR_GREEN_SHIFT) & PVR_CHANNEL_MAX;
+	int b1 = (int)c1 & PVR_CHANNEL_MAX;
+	int a = a1 + ((((int)(c2 >> PVR_ALPHA_SHIFT) & PVR_CHANNEL_MAX) - a1) * ti >> 8);
+	int r = r1 + ((((int)(c2 >> PVR_RED_SHIFT) & PVR_CHANNEL_MAX) - r1) * ti >> 8);
+	int g = g1 + ((((int)(c2 >> PVR_GREEN_SHIFT) & PVR_CHANNEL_MAX) - g1) * ti >> 8);
+	int b = b1 + (((int)(c2 & PVR_CHANNEL_MAX) - b1) * ti >> 8);
+	if (a < 0) a = 0; else if (a > PVR_CHANNEL_MAX) a = PVR_CHANNEL_MAX;
+	if (r < 0) r = 0; else if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
+	if (g < 0) g = 0; else if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
+	if (b < 0) b = 0; else if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
+	return ((uint32_t)a << PVR_ALPHA_SHIFT) | ((uint32_t)r << PVR_RED_SHIFT) |
+	       ((uint32_t)g << PVR_GREEN_SHIFT) | (uint32_t)b;
 }
 
 static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }

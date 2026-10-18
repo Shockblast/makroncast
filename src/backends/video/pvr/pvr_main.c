@@ -202,14 +202,15 @@ void R_RenderFrame(refdef_t *fd)
 
 	R_DrawBlobShadows(PVR_DrawBlobShadowQuad);
 
-	/* Double-pass transparency (mirrors gl_main.c R_RenderView):
-	 * pass 1 = underwater particles (before the water writes depth) ... */
-	PVR_DrawParticles();
-
-	/* ... translucent world (water/windows) writes depth ... */
+	/* Translucent world (water/windows). The TR list never writes depth
+	 * and the hardware autosorts, so a single particle pass after the
+	 * water is enough: drawing the full list twice (pre + post water,
+	 * like the GL double-pass) doubles TA vertices for nothing -- with
+	 * MAX_PARTICLES that alone is ~786 KB against a 640 KB vertex
+	 * buffer, starving the later flare/lens submissions. */
 	PVR_DrawAlphaSurfaces();
 
-	/* pass 2 = above-water particles (depth-tested against the water). */
+	/* Particles (depth-tested against the water). */
 	PVR_DrawParticles();
 
 	PVR_RenderFlares();           /* additive glow billboards (TR, no depth test) */
