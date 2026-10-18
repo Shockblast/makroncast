@@ -538,12 +538,10 @@ R_RenderBrushPoly(msurface_t *fa)
 
 			R_Bind(gl_state.lightmap_textures + fa->lightmaptexturenum);
 
-			{
-				const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
-				const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
-				glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
-						smax, tmax, lm_dfmt, lm_dtype, temp);
-			}
+			const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+			const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
+			glTexSubImage2D(GL_TEXTURE_2D, 0, fa->light_s, fa->light_t,
+					smax, tmax, lm_dfmt, lm_dtype, temp);
 
 			fa->lightmapchain = gl_lms.lightmap_surfaces[fa->lightmaptexturenum];
 			gl_lms.lightmap_surfaces[fa->lightmaptexturenum] = fa;
