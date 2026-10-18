@@ -518,6 +518,20 @@ void R_SetCacheState(struct msurface_s *surf);
  * atlas mode and the PVR atlas build, which packs to RGB565 at upload). */
 void R_BuildLightMap(struct msurface_s *surf, byte *dest, int stride, int bytes);
 
+/* Shared skyline lightmap-atlas allocator (r_lmatlas.c, renderer-agnostic).
+ * Packs w*h luxel rectangles into one bw*bh block; `allocated` is the
+ * per-column high-water array (size bw). Historically duplicated per
+ * renderer (GL LM_AllocBlock, PVR equivalents); both delegate here now. */
+void R_LMAtlasReset(int *allocated, int bw);
+qboolean R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, int *y);
+
+/* Shared single-write dynamic-lightmap block policy (r_lmdyn.c,
+ * renderer-agnostic). Deferred renderers (GLdc) must write each dynamic
+ * texture exactly once per frame; overflow surfaces fall back to their
+ * static lightmap instead of flushing and reusing the block. */
+void R_LMDynBegin(int *dyn_alloc, int bw);
+qboolean R_LMDynPlace(struct msurface_s *surf, int *dyn_alloc, int bw, int bh);
+
 /* Shared brightness tables (r_light.c): texture intensity boost and minimum
  * light floor, historically GL-only (gl_image.c). Both renderers read the
  * same tables; GL keeps its exact behavior, PVR folds them into vertex

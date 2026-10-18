@@ -90,7 +90,7 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 void
 LM_InitBlock(void)
 {
-	Mem_Zero(gl_lms.allocated, sizeof(gl_lms.allocated));
+	R_LMAtlasReset(gl_lms.allocated, BLOCK_WIDTH);
 
 	if (gl_config.multitexture)
 	{
@@ -165,51 +165,15 @@ LM_UploadBlock(qboolean dynamic)
 }
 
 /*
- * returns a texture number and the position inside it
+ * returns a texture number and the position inside it.
+ * Skyline packing itself lives in refresh/r_lmatlas.c (shared with PVR);
+ * this keeps the GL signature/behavior and delegates the algorithm.
  */
 qboolean
 LM_AllocBlock(int w, int h, int *x, int *y)
 {
-	int i, j;
-	int best, best2;
-
-	best = BLOCK_HEIGHT;
-
-	for (i = 0; i < BLOCK_WIDTH - w; i++)
-	{
-		best2 = 0;
-
-		for (j = 0; j < w; j++)
-		{
-			if (gl_lms.allocated[i + j] >= best)
-			{
-				break;
-			}
-
-			if (gl_lms.allocated[i + j] > best2)
-			{
-				best2 = gl_lms.allocated[i + j];
-			}
-		}
-
-		if (j == w)
-		{
-			/* this is a valid spot */
-			*x = i;
-			*y = best = best2;
-		}
-	}
-
-	if (best + h > BLOCK_HEIGHT)
-	{
-		return false;
-	}
-
-	for (i = 0; i < w; i++)
-	{
-		gl_lms.allocated[*x + i] = best + h;
-	}
-	return true;
+	return R_LMAtlasAlloc(gl_lms.allocated, BLOCK_WIDTH, BLOCK_HEIGHT,
+		w, h, x, y);
 }
 
 void
@@ -302,6 +266,22 @@ LM_BeginBuildingLightmaps(model_t *m)
 	R_Bind(gl_state.lightmap_textures + 0);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	/* Define texture-0 storage now (128x128, undefined contents). Without
+	 * this, every LM_UploadBlock(true) targets an image-less texture:
+	 * desktop GL errors and GLdc aborts the upload (INVALID_OPERATION,
+	 * "Called glTexSubImage2D on unbound or uninitialized texture"),
+	 * leaving all dynamic surfaces sampling an undefined texture. The
+	 * first per-frame SubImage then only fills the used rows, exactly
+	 * like the static atlases LM_UploadBlock(false) defines below. */
+	{
+		const GLenum lm_dtype = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
+		const GLenum lm_dfmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
+		const GLenum lm_ifmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
+		glTexImage2D(GL_TEXTURE_2D, 0, lm_ifmt,
+				BLOCK_WIDTH, BLOCK_HEIGHT,
+				0, lm_dfmt, lm_dtype, NULL);
+	}
 }
 
 void

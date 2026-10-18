@@ -418,7 +418,7 @@ R_DrawFadeScreen(void)
 void
 R_DrawDitherScreen(void)
 {
-	static GLuint dither_tex = 0;
+	static int dither_q2id = 0;
 	static qboolean dither_init = false;
 
 	R_ApplyGLBuffer();
@@ -426,28 +426,43 @@ R_DrawDitherScreen(void)
 	if (!dither_init)
 	{
 		/* GLdc requires textures to be at least 8x8 POT, so use an 8x8
-		 * checker instead of the desktop GL 4x4 one. */
+		 * checker instead of the desktop GL 4x4 one. Expanded to RGBA:
+		 * GLdc has no LUMINANCE stride/conversion, and the id comes from
+		 * the q2 registry (qGL_NewTextureID) because every glBindTexture
+		 * is remapped through qGL_TextureID -- a raw glGenTextures id
+		 * would alias an image/lightmap slot. Mirrors the native-PVR
+		 * ***dither*** slot (kept gamma-free: pure 0/255 stipple). */
 		const int dw = 8, dh = 8;
-		byte pattern[dw * dh];
+		byte px[8 * 8 * 4];
+		int i;
 
-		for (int i = 0; i < dw * dh; i++)
+		for (i = 0; i < dw * dh; i++)
 		{
-			pattern[i] = ((i + i / dw) % 2 == 0) ? 255 : 0;
+			byte v = (((i + i / dw) % 2) == 0) ? 255 : 0;
+			px[i * 4 + 0] = v;
+			px[i * 4 + 1] = v;
+			px[i * 4 + 2] = v;
+			px[i * 4 + 3] = 255;
 		}
 
-		glGenTextures(1, &dither_tex);
-		glBindTexture(GL_TEXTURE_2D, dither_tex);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, dw, dh, 0,
-				GL_LUMINANCE, GL_UNSIGNED_BYTE, pattern);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		dither_q2id = qGL_NewTextureID();
+
+		if (dither_q2id != 0)
+		{
+			R_Bind(dither_q2id);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dw, dh, 0,
+					GL_RGBA, GL_UNSIGNED_BYTE, px);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		}
+
 		dither_init = true;
 	}
-	else
+	else if (dither_q2id != 0)
 	{
-		glBindTexture(GL_TEXTURE_2D, dither_tex);
+		R_Bind(dither_q2id);
 	}
 
 	glDisable(GL_DEPTH_TEST);

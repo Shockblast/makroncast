@@ -64,41 +64,12 @@ size_t PVR_LightmapsVRAMBytes(void)
 	return n;
 }
 
-/* Skyline block allocator inside one 128x128 atlas (same algorithm as
- * GL LM_AllocBlock). */
+/* Skyline block allocator inside one 128x128 atlas (shared implementation:
+ * refresh/r_lmatlas.c, same algorithm as GL LM_AllocBlock). */
 static qboolean PVR_LM_AllocBlock(int w, int h, int *x, int *y)
 {
-	int i, j;
-	int best, best2;
-
-	best = PVR_LM_BLOCK;
-
-	for (i = 0; i < PVR_LM_BLOCK - w; i++)
-	{
-		best2 = 0;
-
-		for (j = 0; j < w; j++)
-		{
-			if (pvr_lm_allocated[i + j] >= best)
-				break;
-
-			if (pvr_lm_allocated[i + j] > best2)
-				best2 = pvr_lm_allocated[i + j];
-		}
-
-		if (j == w)
-		{
-			*x = i;
-			*y = best = best2;
-		}
-	}
-
-	if (best + h > PVR_LM_BLOCK)
-		return false;
-
-	for (i = 0; i < w; i++)
-		pvr_lm_allocated[*x + i] = best + h;
-	return true;
+	return R_LMAtlasAlloc(pvr_lm_allocated, PVR_LM_BLOCK, PVR_LM_BLOCK,
+		w, h, x, y);
 }
 
 static void PVR_LM_FreeAll(void)
@@ -175,7 +146,7 @@ LM_BeginBuildingLightmaps(model_t *m)
 	(void)m;
 
 	PVR_LM_FreeAll();
-	Mem_Zero(pvr_lm_allocated, sizeof(pvr_lm_allocated));
+	R_LMAtlasReset(pvr_lm_allocated, PVR_LM_BLOCK);
 
 	r_framecount = 1; /* no dlightcache: static-only bake */
 
@@ -216,12 +187,9 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 
 	if (!PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
 	{
-		int k;
-
 		/* Atlas full: seal it (allocator reset) and continue on a fresh
 		 * one, mirroring the GL Upload/Init cycle. */
-		for (k = 0; k < PVR_LM_BLOCK; k++)
-			pvr_lm_allocated[k] = 0;
+		R_LMAtlasReset(pvr_lm_allocated, PVR_LM_BLOCK);
 
 		if (!PVR_LM_AllocAtlas() ||
 		    !PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
@@ -380,13 +348,12 @@ static int pvr_lm_dyn_alloc[PVR_LM_BLOCK];
 
 void PVR_LM_BeginDynamic(void)
 {
-	Mem_Zero(pvr_lm_dyn_alloc, sizeof(pvr_lm_dyn_alloc));
+	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
 }
 
 qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 {
-	int smax, tmax;
 	byte *base;
 
 	if (pvr_lm_dyn_dead)
@@ -403,39 +370,10 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 		}
 	}
 
-	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
-	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
-
-	if (smax <= 0 || tmax <= 0 ||
-	    smax > PVR_LM_BLOCK || tmax > PVR_LM_BLOCK)
-		return false;
-
-	/* Skyline alloc against the dynamic atlas (same algorithm). */
-	{
-		int i, j, best = PVR_LM_BLOCK, best2, x = 0, y = 0;
-		for (i = 0; i < PVR_LM_BLOCK - smax; i++)
-		{
-			best2 = 0;
-			for (j = 0; j < smax; j++)
-			{
-				if (pvr_lm_dyn_alloc[i + j] >= best)
-					break;
-				if (pvr_lm_dyn_alloc[i + j] > best2)
-					best2 = pvr_lm_dyn_alloc[i + j];
-			}
-			if (j == smax)
-			{
-				x = i;
-				y = best = best2;
-			}
-		}
-		if (best + tmax > PVR_LM_BLOCK)
-			return false;          /* full: caller uses static */
-		for (i = 0; i < smax; i++)
-			pvr_lm_dyn_alloc[x + i] = best + tmax;
-		surf->dlight_s = x;
-		surf->dlight_t = y;
-	}
+	/* Skyline alloc against the dynamic atlas (shared single-write
+	 * policy: refresh/r_lmdyn.c, records dlight_s/dlight_t). */
+	if (!R_LMDynPlace(surf, pvr_lm_dyn_alloc, PVR_LM_BLOCK, PVR_LM_BLOCK))
+		return false;          /* full: caller uses static */
 
 	base = pvr_lm_dyn_ram +
 		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * PVR_LM_RAM_BPP;

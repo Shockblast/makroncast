@@ -282,6 +282,81 @@ R_BlendLightmaps(const model_t *currentmodel)
 	/* render dynamic lightmaps */
 	if (gl_dynamic->value)
 	{
+#ifdef DC_GLDC
+		(void)newdrawsurf;
+		/* Deferred GLdc (queues geometry until swap): texture 0 may be
+		 * written exactly once per frame -- every queued poly samples the
+		 * final VRAM content. Surfaces that do not fit fall back to their
+		 * static page (correct light, no dlight) instead of re-uploading
+		 * the block mid-frame, which would leave ALL dynamic surfaces
+		 * sampling the last upload. Inline brush models skip the dynamic
+		 * block entirely (static fallback) so a later R_BlendLightmaps
+		 * call cannot overwrite the world's block. Shared single-write
+		 * policy: R_LMDynPlace in refresh/r_lmdyn.c. */
+		if (currentmodel == r_worldmodel)
+		{
+			LM_InitBlock();
+
+			c_visible_lightmaps++;
+
+			for (surf = gl_lms.lightmap_surfaces[0];
+				 surf != 0;
+				 surf = surf->lightmapchain)
+			{
+				byte *base;
+
+				if (!surf->polys)
+				{
+					continue;
+				}
+
+				if (R_LMDynPlace(surf, gl_lms.allocated,
+						BLOCK_WIDTH, BLOCK_HEIGHT))
+				{
+					base = gl_lms.lightmap_buffer[0];
+					base += (surf->dlight_t * BLOCK_WIDTH +
+							surf->dlight_s) * gl_lightmap_bytes;
+
+					R_BuildLightMap(surf, base,
+							BLOCK_WIDTH * gl_lightmap_bytes,
+							gl_lightmap_bytes);
+
+					R_Bind(gl_state.lightmap_textures + 0);
+					R_TexEnv(GL_MODULATE);
+
+					R_DrawGLPolyChain(surf->polys,
+							(surf->light_s - surf->dlight_s) * (float)(1.0 / BLOCK_WIDTH),
+							(surf->light_t - surf->dlight_t) * (float)(1.0 / BLOCK_HEIGHT));
+				}
+				else
+				{
+					R_Bind(gl_state.lightmap_textures + surf->lightmaptexturenum);
+					R_TexEnv(GL_MODULATE);
+
+					R_DrawGLPolyChain(surf->polys, 0, 0);
+				}
+			}
+
+			LM_UploadBlock(true);
+		}
+		else
+		{
+			for (surf = gl_lms.lightmap_surfaces[0];
+				 surf != 0;
+				 surf = surf->lightmapchain)
+			{
+				if (!surf->polys)
+				{
+					continue;
+				}
+
+				R_Bind(gl_state.lightmap_textures + surf->lightmaptexturenum);
+				R_TexEnv(GL_MODULATE);
+
+				R_DrawGLPolyChain(surf->polys, 0, 0);
+			}
+		}
+#else
 		LM_InitBlock();
 
 		R_Bind(gl_state.lightmap_textures + 0);
@@ -375,6 +450,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 						(surf->light_t - surf->dlight_t) * (float)(1.0 / BLOCK_HEIGHT));
 			}
 		}
+#endif
 	}
 
 	/* restore state */
@@ -434,6 +510,17 @@ R_RenderBrushPoly(msurface_t *fa)
 
 	if (is_dynamic)
 	{
+#ifdef DC_GLDC
+		/* GLdc wipes the whole texture outside a converted partial
+		 * glTexSubImage2D (zeroed full-size convert buffer + full copy),
+		 * so the in-place static page update below would destroy the
+		 * entire page on maps with animated lightstyles (everything goes
+		 * dark, firing only masks it via the dynamic block). Route
+		 * style-animated surfaces through the per-frame dynamic block
+		 * instead (fully rebuilt + uploaded whole every frame). */
+		fa->lightmapchain = gl_lms.lightmap_surfaces[0];
+		gl_lms.lightmap_surfaces[0] = fa;
+#else
 		if (maps < MAXLIGHTMAPS &&
 			((fa->styles[maps] >= 32) ||
 			 (fa->styles[maps] == 0)) &&
@@ -466,6 +553,7 @@ R_RenderBrushPoly(msurface_t *fa)
 			fa->lightmapchain = gl_lms.lightmap_surfaces[0];
 			gl_lms.lightmap_surfaces[0] = fa;
 		}
+#endif
 	}
 	else
 	{
