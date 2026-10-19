@@ -232,12 +232,38 @@ Solo necesario para el render `gldc` con `WITH_SDL2=no`
    `main_dc.c`. Default+PVR limpio sin warnings; fallback SDL intacto;
    `lint` OK.
    Criterio: `m_yaw/pitch` responden, wheel cambia arma.
-5. **F4 — Video KOS para gldc**: `vid_kos_dc.c`. Criterio: misma imagen
-   que `WITH_SDL2=yes` (screenshot comparativo), sin doble-shutdown,
-   cable VGA/RGB handled.
-6. **F5 — Limpieza**: condicionar `pvr_glstub.c` a `WITH_SDL2=yes`,
-   reevaluar `KOS_HEAP_HEADROOM` 4MB (`main_dc.c:215`) y filtro `-lGL`
-   (`Makefile:161-162`). Medir `.elf` y pico `sbrk` antes/después.
+5. **F4 — Video KOS para gldc**: `vid_kos_dc.c`.
+   ✅ Hecho: `vid_set_mode(DM_640x480, PM_RGB565)` + `glKosInitEx` con
+   los params exactos de SDL2-DC (autosort off, FSAA off, RGBA4,
+   twiddle off), `R_InitContext(NULL)` después, `glKosShutdown` único
+   dueño en shutdown, VGA forzado como `vid_sdl_dc.c`. Split sin
+   símbolos duplicados (común: Init/Shutdown/Swap/AppActivate;
+   `vid_kos_dc.c`: InitGraphics/.../GrabInput). Fix de link: `-lGL`
+   directo en `RENDER_LIBS` cuando `WITH_SDL2 != yes` (antes venía en
+   `SDL2_DC_LDFLAGS`). Las 4 combinaciones linkan limpio; `lint` OK.
+   Criterio: misma imagen que `WITH_SDL2=yes` (screenshot
+   comparativo), sin doble-shutdown, cable VGA/RGB handled.
+6. **F5 — Limpieza**:
+   - `pvr_glstub.c`: se QUEDA incondicional (no se condiciona a
+     `WITH_SDL2=yes`). Razón: `textures/pvr.c` llama `glGetError` y el
+     branch PVR filtra `-lGL` siempre (`Makefile`), así que el stub es
+     el único proveedor también sin SDL. Condicionarlo rompería el link
+     PVR+Maple.
+   - `KOS_HEAP_HEADROOM` 4MB (`main_dc.c:215`): SIN CAMBIO. Sin medición
+     de heap KOS en runtime (solo serial con juego corriendo) no se toca
+     el layout de memoria de una máquina de 16MB. Reevaluar con
+     `KOS_GetSystemUsedRam` en mano.
+   - Filtro `-lGL` (`Makefile`): correcto como está (siempre fuera en
+     PVR, `-lGL` directo solo en GLdc sin SDL).
+   - ✅ `OBJ_DIR` por branch: `build/dc/` (Maple) vs `build/dc-sdl2/`
+     (`WITH_SDL2=yes`). Sin esto, `make` no re-linkaba al alternar
+     branches (stale `.elf`). `clean-dc` y `mkdc clean` cubren ambos.
+     Los `.elf`/`.bin` finales siguen con nombre estable (sobreescritura
+     = último build manda, correcto para sync/CDI).
+   - ✅ Stamp `build/dc-branch.stamp`: el `.elf` plano es compartido, así
+     que un prerequisite fantasma (`force-relink`) fuerza exactamente un
+     relink cuando el flag cambia (verificado el ciclo 4 casos:
+     link/silencio/link/silencio).
 
 ## 5. Riesgos
 

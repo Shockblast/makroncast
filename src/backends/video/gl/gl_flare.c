@@ -8,6 +8,75 @@ extern cvar_t *r_lens;
 extern cvar_t *r_lens_dist;
 extern cvar_t *r_lens_intens;
 
+/* State firewall for the billboard passes. Flare/lens quads are computed
+ * in world space (vright/vup) and need the world modelview, identity
+ * texture matrix, and explicit shade/texenv state. Prior passes are
+ * supposed to restore everything (weapon alias NPOT texture-matrix
+ * scale, shells, sprites), but on deferred GLdc any leak lands directly
+ * in these additive quads (wrong tint / solid ghosts). Re-specifying is
+ * a no-op when already correct. Blend/depth/cull stay with each pass. */
+static void
+R_FlareStateFirewall(void)
+{
+	glMatrixMode(GL_MODELVIEW);
+	glLoadMatrixf(r_world_matrix);
+	glMatrixMode(GL_TEXTURE);
+	glLoadIdentity();
+	glMatrixMode(GL_MODELVIEW);
+	glShadeModel(GL_SMOOTH);
+	R_TexEnv(GL_MODULATE);
+	glColor4f(1, 1, 1, 1);
+}
+
+/* Buffered billboard quad with raw per-vertex color. The engine quads
+ * (glBegin/glEnd) silently lose the current color on this GLdc version
+ * (container 1.1.1 stores it in the wrong slots; fixed upstream), so
+ * flares/lens ghosts rendered white. The buffered color array is the
+ * proven path (alias shading), hence this. Unlike GLBUFFER_COLOR, no
+ * palette/gamma remap: flare colors are already display-space bytes,
+ * clamped like the PVR packer. */
+#define FLAREBUFFER_COLOR(R, G, B, A) \
+	gl_buf.clr[gl_buf.cl] = (R); gl_buf.clr[gl_buf.cl+1] = (G); \
+	gl_buf.clr[gl_buf.cl+2] = (B); gl_buf.clr[gl_buf.cl+3] = (A); gl_buf.cl += 4;
+
+static void
+R_FlareBufferColor(const byte *color, float intens, float alpha, byte out[4])
+{
+	float v;
+
+	v = (color[0] / 255.0f) * intens * 255.0f;
+	out[0] = (byte)(v > 255.0f ? 255.0f : v);
+	v = (color[1] / 255.0f) * intens * 255.0f;
+	out[1] = (byte)(v > 255.0f ? 255.0f : v);
+	v = (color[2] / 255.0f) * intens * 255.0f;
+	out[2] = (byte)(v > 255.0f ? 255.0f : v);
+	v = alpha * 255.0f;
+	out[3] = (byte)(v > 255.0f ? 255.0f : (v < 0.0f ? 0.0f : v));
+}
+
+static void
+R_FlareBufferQuad(const vec3_t origin, const vec3_t right, const vec3_t up,
+		float sl, float tl, float sh, float th, const byte rgba[4])
+{
+	R_SetBufferIndices(GL_TRIANGLE_FAN, 4);
+	/* BL */
+	GLBUFFER_VERTEX(origin[0] - right[0] - up[0], origin[1] - right[1] - up[1], origin[2] - right[2] - up[2]);
+	GLBUFFER_SINGLETEX(sl, th);
+	FLAREBUFFER_COLOR(rgba[0], rgba[1], rgba[2], rgba[3]);
+	/* BR */
+	GLBUFFER_VERTEX(origin[0] + right[0] - up[0], origin[1] + right[1] - up[1], origin[2] + right[2] - up[2]);
+	GLBUFFER_SINGLETEX(sh, th);
+	FLAREBUFFER_COLOR(rgba[0], rgba[1], rgba[2], rgba[3]);
+	/* TR */
+	GLBUFFER_VERTEX(origin[0] + right[0] + up[0], origin[1] + right[1] + up[1], origin[2] + right[2] + up[2]);
+	GLBUFFER_SINGLETEX(sh, tl);
+	FLAREBUFFER_COLOR(rgba[0], rgba[1], rgba[2], rgba[3]);
+	/* TL */
+	GLBUFFER_VERTEX(origin[0] - right[0] + up[0], origin[1] - right[1] + up[1], origin[2] - right[2] + up[2]);
+	GLBUFFER_SINGLETEX(sl, tl);
+	FLAREBUFFER_COLOR(rgba[0], rgba[1], rgba[2], rgba[3]);
+}
+
 /* Lens ghosts: ghost count/positions live in the shared r_lens_ghosts
  * table (refresh/r_flare.h); this file only emits the GL quads. */
 static void R_DrawLensGhosts(const vec3_t origin, float dist, float size,
@@ -16,6 +85,7 @@ static void R_DrawLensGhosts(const vec3_t origin, float dist, float size,
 	vec3_t gp, right, up;
 	float intens;
 	int k;
+	byte rgba[4];
 
 	intens = R_LensIntensity();
 
@@ -33,20 +103,12 @@ static void R_DrawLensGhosts(const vec3_t origin, float dist, float size,
 		VectorScale(vright, gsize, right);
 		VectorScale(vup, gsize, up);
 
-		glColor4f((color[0] / 255.0f) * intens,
-		          (color[1] / 255.0f) * intens,
-		          (color[2] / 255.0f) * intens,
-		          alpha);
-
+		R_FlareBufferColor(color, intens, alpha, rgba);
+		R_UpdateGLBuffer(buf_alias, tex->texnum, 0, RF_TRANSLUCENT, 1.0f);
 		R_Bind(tex->texnum);
 		sl = tex->sl; tl = tex->tl; sh = tex->sh; th = tex->th;
 
-		glBegin(GL_QUADS);
-		/* BL */ glTexCoord2f(sl, th); glVertex3f(gp[0] - right[0] - up[0], gp[1] - right[1] - up[1], gp[2] - right[2] - up[2]);
-		/* BR */ glTexCoord2f(sh, th); glVertex3f(gp[0] + right[0] - up[0], gp[1] + right[1] - up[1], gp[2] + right[2] - up[2]);
-		/* TR */ glTexCoord2f(sh, tl); glVertex3f(gp[0] + right[0] + up[0], gp[1] + right[1] + up[1], gp[2] + right[2] + up[2]);
-		/* TL */ glTexCoord2f(sl, tl); glVertex3f(gp[0] - right[0] + up[0], gp[1] - right[1] + up[1], gp[2] - right[2] + up[2]);
-		glEnd();
+		R_FlareBufferQuad(gp, right, up, sl, tl, sh, th, rgba);
 	}
 }
 
@@ -103,6 +165,7 @@ void R_RenderFlares(void)
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_MODULATE);
 	glEnable(GL_TEXTURE_2D);
+	R_FlareStateFirewall();
 
 	for (i = 0; i < r_numflares; i++)
 	{
@@ -111,6 +174,7 @@ void R_RenderFlares(void)
 		vec3_t origin, v, right, up;
 		float dist, size, intens, fade;
 		float sl, tl, sh, th;
+		byte rgba[4];
 
 		if (!R_IsFlareVisible(r_origin, fl))
 			continue;
@@ -131,21 +195,17 @@ void R_RenderFlares(void)
 		VectorScale(vup, size, up);
 
 		intens = r_flare_intens ? r_flare_intens->value : 1.5f;
-		glColor4f((fl->color[0] / 255.0f) * intens,
-		          (fl->color[1] / 255.0f) * intens,
-		          (fl->color[2] / 255.0f) * intens,
-		          fade);
+		R_FlareBufferColor(fl->color, intens, fade, rgba);
 
+		R_UpdateGLBuffer(buf_alias, tex->texnum, 0, RF_TRANSLUCENT, 1.0f);
 		R_Bind(tex->texnum);
 		sl = tex->sl; tl = tex->tl; sh = tex->sh; th = tex->th;
 
-		glBegin(GL_QUADS);
-		/* BL */ glTexCoord2f(sl, th); glVertex3f(origin[0] - right[0] - up[0], origin[1] - right[1] - up[1], origin[2] - right[2] - up[2]);
-		/* BR */ glTexCoord2f(sh, th); glVertex3f(origin[0] + right[0] - up[0], origin[1] + right[1] - up[1], origin[2] + right[2] - up[2]);
-		/* TR */ glTexCoord2f(sh, tl); glVertex3f(origin[0] + right[0] + up[0], origin[1] + right[1] + up[1], origin[2] + right[2] + up[2]);
-		/* TL */ glTexCoord2f(sl, tl); glVertex3f(origin[0] - right[0] + up[0], origin[1] - right[1] + up[1], origin[2] - right[2] + up[2]);
-		glEnd();
+		R_FlareBufferQuad(origin, right, up, sl, tl, sh, th, rgba);
 	}
+
+	/* Buffered above; flush before restoring state. */
+	R_ApplyGLBuffer();
 
 	/* Restore engine-tracked texture env so the cache matches GL state. */
 	R_TexEnv(GL_REPLACE);
@@ -201,6 +261,7 @@ void R_RenderLensFlares(void)
 	R_SelectTexture(GL_TEXTURE0);
 	R_TexEnv(GL_MODULATE);
 	glEnable(GL_TEXTURE_2D);
+	R_FlareStateFirewall();
 
 	for (i = 0; i < r_numflares; i++)
 	{
@@ -223,6 +284,9 @@ void R_RenderLensFlares(void)
 		size = R_FlareBillboardSize(fl, dist);
 		R_DrawLensGhosts(origin, dist, size, fade, fl->color, R_LensTextureFor(fl));
 	}
+
+	/* Buffered above; flush before restoring state. */
+	R_ApplyGLBuffer();
 
 	R_TexEnv(GL_REPLACE);
 

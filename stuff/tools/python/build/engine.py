@@ -219,10 +219,12 @@ def _clean_objects(type_: str):
         if d.exists():
             shutil.rmtree(d)
             print(f"  [CLEAN] {d}")
-    d = cfg.BUILD_DIR / "dc" / type_
-    if d.exists():
-        shutil.rmtree(d)
-        print(f"  [CLEAN] {d}")
+    # DC object dirs: dc/ (Maple default) + dc-sdl2/ (WITH_SDL2=yes).
+    for plat_dir in ["dc", "dc-sdl2"]:
+        d = cfg.BUILD_DIR / plat_dir / type_
+        if d.exists():
+            shutil.rmtree(d)
+            print(f"  [CLEAN] {d}")
 
 
 def _clean_mirror_bins():

@@ -12,10 +12,10 @@ PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_dc.o \
 	$(MAKRONCAST_SRC)/backends/ram/ramcast.o
 
-# Display layer seleccionada por BUILD_TYPE + WITH_SDL2:
-#   pvr → PVR nativo (vid_pvr_dc + gfx_pvr_dc, sin SDL en ambos branches)
+# Display layer selected by BUILD_TYPE + WITH_SDL2:
+#   pvr → native PVR (vid_pvr_dc + gfx_pvr_dc, no SDL in either branch)
 #   gl + WITH_SDL2=yes → GLdc via SDL (vid_sdl_dc + gfx_gl_dc)
-#   gl + WITH_SDL2=no  → GLdc directo KOS (vid_kos_dc + gfx_gl_dc, F4)
+#   gl + WITH_SDL2=no  → direct KOS GLdc (vid_kos_dc + gfx_gl_dc, F4)
 ifeq ($(BUILD_TYPE), pvr)
 DC_DISPLAY_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/display/vid_pvr_dc.o \
@@ -32,9 +32,9 @@ DC_DISPLAY_OBJS_ := \
 endif
 endif
 
-# Input + video comun seleccionados por WITH_SDL2 (default no, ruta B):
-#   yes → implementacion SDL2 actual (in_sdl_dc + in_sdl_common)
-#   no  → Maple nativo (in_maple_dc, F1; vid_kos_common, F4)
+# Input + common video selected by WITH_SDL2 (default no, route B):
+#   yes → current SDL2 implementation (in_sdl_dc + in_sdl_common)
+#   no  → native Maple (in_maple_dc, F1; vid_kos_common, F4)
 ifeq ($(WITH_SDL2),yes)
 INPUT_DC_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/input/in_sdl_dc.o \

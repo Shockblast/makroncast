@@ -12,14 +12,10 @@
 
 qboolean Display_Init(void)
 {
-#ifdef RENDERER_PVR
-	/* Native PVR renderer: no video subsystem to init here.
-	 * Input is owned by in_maple_dc.c (HID_Init). */
+	/* No video subsystem to bring up here. PVR inits in its backend;
+	 * GLdc comes up in vid_kos_dc.c Display_InitGraphics, mirroring
+	 * the SDL path where SDL_CreateWindow did it. */
 	return true;
-#else
-	/* GLdc direct init lives in vid_kos_dc.c (F4). Not yet implemented. */
-	return false;
-#endif
 }
 
 void Display_Shutdown(void)

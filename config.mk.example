@@ -18,10 +18,10 @@ USE_ROQ := yes
 USE_CURL := yes
 
 # --- Input / Video Backend (Dreamcast) ---
-# SDL2-DC fallback (Maple nativo es el default).
-# yes: implementacion SDL2 actual (in_sdl_dc + vid_sdl_dc).
-# no (default, ruta B): Maple/KOS nativo (in_maple_dc + vid_kos_dc);
-#      el link rompe a proposito hasta F1.
+# SDL2-DC fallback (native Maple is the default).
+# yes: current SDL2 implementation (in_sdl_dc + vid_sdl_dc).
+# no (default, route B): native Maple/KOS (in_maple_dc + vid_kos_dc);
+#      the link breaks on purpose until F1.
 WITH_SDL2 := no
 
 # --- PC Specifics ---

@@ -91,10 +91,11 @@ else
 
   # Compiler for DC is KOS
 
-  # Input/video backend: Maple nativo (default) o SDL2-DC (fallback).
-  # Ruta B: default no; los config.mk locales sin el flag caen al branch
-  # Maple y el link rompe a proposito hasta F1 (test de que el flag
-  # gobierna). WITH_SDL2=yes compila identico a antes del flag.
+  # Input/video backend: native Maple (default) or SDL2-DC (fallback).
+  # Route B: default no; local config.mk files without the flag fall into
+  # the Maple branch and the link breaks on purpose until F1 (this
+  # breakage is the test proving the flag governs). WITH_SDL2=yes builds
+  # exactly like before the flag existed.
   WITH_SDL2 ?= no
 
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
@@ -167,12 +168,17 @@ ifeq ($(BUILD_TYPE), gl)
   TARGET_NAME   := $(if $(PLATFORM_DC),$(TARGET_PREFIX)_gldc_$(MODE),$(TARGET_PREFIX)_gl_$(MODE))
   ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
+    ifneq ($(WITH_SDL2),yes)
+      # Without SDL2-DC, link GLdc directly: the SDL branch got it from
+      # SDL2_DC_LDFLAGS (-lGL). GLdc only; PVR uses pvr_glstub.c.
+      RENDER_LIBS += -lGL
+    endif
   endif
 else ifeq ($(BUILD_TYPE), pvr)
   RENDER_CFLAGS := -DRENDERER_PVR
   OBJS_LIST     := $(CORE_OBJS_LIST) $(PVR_OBJS_)
   TARGET_NAME   := $(TARGET_PREFIX)_pvr_$(MODE)
-  # El renderer PVR nativo NO linka GLdc. SDL2-DC añade -lGL a PLAT_LIBS.
+  # The native PVR renderer does NOT link GLdc. SDL2-DC adds -lGL to PLAT_LIBS.
   PLAT_LIBS     := $(filter-out -lGL,$(PLAT_LIBS))
 else ifeq ($(BUILD_TYPE), launcher)
   RENDER_CFLAGS :=
@@ -206,7 +212,10 @@ FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLA
 # Use recursive assignment (=) instead of immediate (:=) so that
 # Use recursive assignment (=) so that command-line overrides like
 # `make PC_ARCH=32` take effect. With := these would be frozen at parse time.
-OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 32,$(PC_ARCH)),pc32,pc64),dc)
+# DC objects live in dc/ (Maple default) or dc-sdl2/ (WITH_SDL2=yes): the
+# object SET differs per branch, so sharing one dir let make consider a
+# stale .elf up to date and skip the relink when switching branches.
+OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 32,$(PC_ARCH)),pc32,pc64),dc$(if $(filter yes,$(WITH_SDL2)),-sdl2,))
 OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
 LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 
@@ -267,9 +276,25 @@ $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 	@echo "===> Converting $< to $@"
 	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@
 
-$(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS)
+# DC only: the flat .elf name is shared between the Maple and SDL2
+# branches (objects are per-branch via OBJ_PLAT). Without this, switching
+# branches leaves a stale .elf newer than all prerequisites and make
+# skips the relink. The stamp records the flags of the last link; a
+# mismatch adds a phony prerequisite that forces exactly one relink.
+ifdef PLATFORM_DC
+BRANCH_STAMP = $(BUILD_DIR)/dc-branch.stamp
+BRANCH_WANT = WITH_SDL2=$(WITH_SDL2)
+BRANCH_HAVE := $(shell cat $(BRANCH_STAMP) 2>/dev/null)
+BRANCH_DIRTY = $(if $(filter $(BRANCH_WANT),$(BRANCH_HAVE)),,force-relink)
+.PHONY: force-relink
+force-relink:
+	@:
+endif
+
+$(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DIRTY)
 	@echo "Linking $@"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
+	$(if $(BRANCH_STAMP),@echo "$(BRANCH_WANT)" > $(BRANCH_STAMP))
 
 $(OBJ_DIR)/%.o: %.c
 	@mkdir -p $(@D)
@@ -298,5 +323,5 @@ clean-pc64:
 	rm -rf $(BUILD_DIR)/pc64
 	rm -f $(BUILD_DIR)/$(TARGET)_pc64*
 clean-dc:
-	rm -rf $(BUILD_DIR)/dc
+	rm -rf $(BUILD_DIR)/dc $(BUILD_DIR)/dc-sdl2
 	rm -f $(BUILD_DIR)/$(TARGET)_dc* $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin

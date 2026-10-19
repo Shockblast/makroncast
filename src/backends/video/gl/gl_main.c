@@ -452,6 +452,54 @@ static void R_DrawViewModel(void)
 }
 
 
+/* Per-frame particle scratch, reused across frames instead of 3
+ * managed-heap allocs + 3 frees per R_DrawParticles* call (each runs
+ * twice per frame: underwater + above-water passes). Sustained fire
+ * (explosions = hundreds of particles) turned that churn into
+ * multi-ms SH-4 heap walks every frame. Grow-only; sized for the quad
+ * layout (18 floats + 12 uvs + 24 bytes per particle), which also
+ * covers the point layout below. Same lifetime policy as gl_buf. */
+static GLfloat *part_vtx = NULL;
+static GLfloat *part_tex = NULL;
+static GLubyte *part_clr = NULL;
+static int part_cap = 0;
+
+static qboolean
+R_ParticleScratch(int num_particles, GLfloat **vtx, GLfloat **tex,
+		GLubyte **clr)
+{
+	if (num_particles > part_cap)
+	{
+		if (part_vtx) Z_Free(part_vtx);
+		if (part_tex) Z_Free(part_tex);
+		if (part_clr) Z_Free(part_clr);
+		part_vtx = part_tex = NULL;
+		part_clr = NULL;
+		part_cap = 0;
+
+		part_vtx = Mem_AllocTagged(3 * num_particles * 6 * sizeof(GLfloat), TAG_RENDERER);
+		part_tex = Mem_AllocTagged(2 * num_particles * 6 * sizeof(GLfloat), TAG_RENDERER);
+		part_clr = Mem_AllocTagged(4 * num_particles * 6 * sizeof(GLubyte), TAG_RENDERER);
+
+		if (!part_vtx || !part_tex || !part_clr)
+		{
+			if (part_vtx) Z_Free(part_vtx);
+			if (part_tex) Z_Free(part_tex);
+			if (part_clr) Z_Free(part_clr);
+			part_vtx = part_tex = NULL;
+			part_clr = NULL;
+			return false;
+		}
+
+		part_cap = num_particles;
+	}
+
+	*vtx = part_vtx;
+	*tex = part_tex;
+	*clr = part_clr;
+	return true;
+}
+
 void
 R_DrawParticles2(int num_particles, const particle_t particles[],
 		const uint32_t *colortable)
@@ -464,16 +512,8 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	GLfloat *vtx, *tex;
 	GLubyte *clr;
 
-	/* DC: Replaced VLA with safe heap allocation to prevent stack overflow */
-	vtx = Mem_AllocTagged(3 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
-	tex = Mem_AllocTagged(2 * num_particles * 6 * sizeof(GLfloat), TAG_RENDER_TEMP);
-	clr = Mem_AllocTagged(4 * num_particles * 6 * sizeof(GLubyte), TAG_RENDER_TEMP);
-
-	if (!vtx || !tex || !clr)
+	if (!R_ParticleScratch(num_particles, &vtx, &tex, &clr))
 	{
-		if (vtx) Z_Free(vtx);
-		if (tex) Z_Free(tex);
-		if (clr) Z_Free(clr);
 		return;
 	}
 
@@ -571,10 +611,6 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glColor4f(1, 1, 1, 1);
 	glDepthMask(GL_TRUE); /* back to normal Z buffering */
 	R_TexEnv(GL_REPLACE);
-
-	Z_Free(vtx);
-	Z_Free(tex);
-	Z_Free(clr);
 }
 
 void
@@ -599,15 +635,11 @@ R_DrawParticles(void)
 
 		GLfloat *vtx;
 		GLubyte *clr;
+		GLfloat *dummy_tex;
 
-		/* DC: Safe heap allocation for point-based particles */
-		vtx = Mem_AllocTagged(3 * r_newrefdef.num_particles * sizeof(GLfloat), TAG_RENDER_TEMP);
-		clr = Mem_AllocTagged(4 * r_newrefdef.num_particles * sizeof(GLubyte), TAG_RENDER_TEMP);
-
-		if (!vtx || !clr)
+		/* Quad-layout scratch covers this (3N floats of 18N, 4N of 24N). */
+		if (!R_ParticleScratch(r_newrefdef.num_particles, &vtx, &dummy_tex, &clr))
 		{
-			if (vtx) Z_Free(vtx);
-			if (clr) Z_Free(clr);
 			glDepthMask(GL_TRUE);
 			Metrics_End();
 			return;
@@ -651,9 +683,6 @@ R_DrawParticles(void)
 		glColor4f( 1, 1, 1, 1 );
 		glDepthMask(GL_TRUE);
 		glEnable(GL_TEXTURE_2D);
-
-		Z_Free(vtx);
-		Z_Free(clr);
 	}
 	else
 	{
