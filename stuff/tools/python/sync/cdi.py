@@ -118,6 +118,48 @@ def _build_minimal_tree(force: bool = False) -> Path:
 # edits in q2stuff/ and staging reach the minimal tree without a --force
 # rebuild. config.cfg is deliberately absent: it is engine runtime state,
 # refreshed only by a full rebuild (carve-out) or the game itself.
+#
+# Direct-boot CDIs (--direct pvr|gldc) bypass the launcher: the game ELF
+# itself becomes mkdcdisc's --main-elf (1ST_READ.BIN). This works because
+# Sys_GetWorkDir (sys_dc.c) already resolves /cd on its own, so the game
+# finds baseq2/ without the launcher's arch_exec handoff. Debug is the
+# default (matches the launcher, which hardcodes *_debug.bin); --release
+# picks the release ELF. Output names carry the renderer (and _release)
+# so a direct CDI never overwrites the launcher CDI.
+_DIRECT_RENDS = ("gldc", "pvr")
+
+
+def _normalize_direct(direct) -> str | None:
+    """Validate --direct. Returns None (launcher boot) or 'gldc'/'pvr'."""
+    if not direct:
+        return None
+    rend = str(direct).lower()
+    if rend == "gl":  # transient alias, same as dc/rundc
+        rend = "gldc"
+    if rend not in _DIRECT_RENDS:
+        print(f"Error: --direct must be {'|'.join(_DIRECT_RENDS)}, got '{direct}'")
+        sys.exit(2)
+    return rend
+
+
+def _direct_elf(rend: str, type_: str) -> Path:
+    """Game ELF used as --main-elf for a direct-boot CDI."""
+    elf = config.cfg.BUILD_DIR / f"makroncast_dc_{rend}_{type_}.elf"
+    if not elf.exists():
+        print(f"Error: direct-boot ELF not found: {elf}")
+        print(f"  Build it first with ./mkdc dc {'--release ' if type_ == 'release' else ''}--rend {rend}")
+        sys.exit(1)
+    return elf
+
+
+def direct_cdi_path(minimal: bool, rend: str, type_: str) -> Path:
+    """Output path for a direct-boot CDI (never collides with launcher CDIs)."""
+    suffix = "" if type_ == "debug" else "_release"
+    if minimal:
+        return config.cfg.CDI_DC.parent / f"makroncast_dc_min_{rend}{suffix}.cdi"
+    return config.cfg.RELEASE_DIR / f"makroncast_dc_{rend}{suffix}.cdi"
+
+
 def _minimal_boot_refresh_candidates() -> list:
     cfg = config.cfg
     return [
@@ -460,7 +502,7 @@ def _cdi_metadata_args() -> list:
     ], layout
 
 
-def _cmd_cdi_dry_run(flags: dict, launcher: Path) -> None:
+def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
     """M5.2: plan only. Full: assembles the temp stage (to measure it),
     prints the mkdcdisc argv, discards the stage, packs nothing. Minimal:
     reports tree/cdi state, touches nothing."""
@@ -472,16 +514,15 @@ def _cmd_cdi_dry_run(flags: dict, launcher: Path) -> None:
             meta_args, layout = _cdi_metadata_args()
             print(f"[DRY-RUN] full stage: {total} files (temp, discarded)")
             print("[DRY-RUN] would run: mkdcdisc --main-elf "
-                  f"{os.path.relpath(str(launcher), os.getcwd())} "
+                  f"{os.path.relpath(str(main_elf), os.getcwd())} "
                   f"--directory-contents <stage> --output "
-                  f"{os.path.relpath(str(config.cfg.CDI_DC), os.getcwd())} "
+                  f"{os.path.relpath(str(cdi_path), os.getcwd())} "
                   "--allow-overwrite " + " ".join(meta_args))
         finally:
             shutil.rmtree(str(stage), ignore_errors=True)
         return
 
     stage = config.cfg.QUAKE2_DIR.parent / "minimal"
-    cdi_path = min_cdi_path()
     if stage.is_dir():
         total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
         print(f"[DRY-RUN] minimal tree: {total} files (untouched)")
@@ -500,28 +541,41 @@ def _cmd_cdi_dry_run(flags: dict, launcher: Path) -> None:
 
 
 def cmd_cdi(flags: dict = {}):
-    out_dir = config.cfg.QUAKE2_DIR
-    cdi_path = config.cfg.CDI_DC
-    launcher = get_resolver().launcher_elf()
+    direct = _normalize_direct(flags.get("direct"))
+    type_ = "release" if flags.get("release", False) else "debug"
+    if flags.get("release", False) and direct is None:
+        print("Error: --release only applies to direct boot. Use: ./mkdc cdi --direct pvr|gldc --release")
+        sys.exit(2)
 
-    if not launcher.exists():
-        print(f"Error: launcher not found at {launcher}. Run ./mkdc launcher first.")
-        sys.exit(1)
+    out_dir = config.cfg.QUAKE2_DIR
+    if direct is not None:
+        main_elf = _direct_elf(direct, type_)
+    else:
+        main_elf = get_resolver().launcher_elf()
+        if not main_elf.exists():
+            print(f"Error: launcher not found at {main_elf}. Run ./mkdc launcher first.")
+            sys.exit(1)
+
+    minimal = flags.get("minimal", False) or flags.get("update_bin", False)
+    if direct is not None:
+        cdi_path = direct_cdi_path(minimal, direct, type_)
+    elif minimal:
+        cdi_path = min_cdi_path()
+    else:
+        cdi_path = config.cfg.CDI_DC
 
     if flags.get("dry_run", False):
-        _cmd_cdi_dry_run(flags, launcher)
+        _cmd_cdi_dry_run(flags, main_elf, cdi_path)
         return
 
     os.makedirs(config.cfg.RELEASE_DIR, exist_ok=True)
 
-    minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     dc_stage = None
     if minimal:
         if flags.get("update_bin", False):
             out_dir = _update_minimal_tree(flags.get("force", False))
         else:
             out_dir = _build_minimal_tree(flags.get("force", False))
-        cdi_path = min_cdi_path()
     else:
         # Full disc: assemble from sources (B5). The legacy mirror-copy
         # path stays behind MKDC_CDI_LEGACY_STAGE=1 for one cycle.
@@ -535,17 +589,18 @@ def cmd_cdi(flags: dict = {}):
 
     meta_args, layout = _cdi_metadata_args()
     padding = "disabled (quick-test)" if minimal else "enabled (HW real, borde exterior)"
-    print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding})")
+    boot = f"direct {direct} ({type_}, bypasses launcher)" if direct else "launcher menu"
+    print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding}, boot: {boot})")
 
     mkdcdisc = _find_mkdcdisc()
 
-    rel_launcher = os.path.relpath(str(launcher), os.getcwd())
+    rel_main_elf = os.path.relpath(str(main_elf), os.getcwd())
     rel_out_dir = os.path.relpath(str(out_dir), os.getcwd())
     rel_cdi = os.path.relpath(cdi_name, os.getcwd())
 
     args = [
         mkdcdisc,
-        "--main-elf", rel_launcher,
+        "--main-elf", rel_main_elf,
         "--directory-contents", rel_out_dir,
         "--output", rel_cdi,
         "--allow-overwrite",

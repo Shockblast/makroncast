@@ -96,7 +96,7 @@ Build commands:
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--minimal] [--gdb]
+  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--minimal] [--gdb] [--direct pvr|gldc] [--cdi]
   shell [<cmd>]
 
 Asset commands:
@@ -118,6 +118,7 @@ Asset commands:
   cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
   cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
   cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
+  cdi --direct pvr|gldc [--release]           Direct-boot CDI (game ELF as 1ST_READ.BIN, bypass launcher; own output name)
   strip [--keep-png]                          Strip debug assets from quake2/
 
 Check/view commands:

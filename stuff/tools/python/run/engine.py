@@ -25,6 +25,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
 
 _RUNPC_CMD = _run_cmd("runpc", "Run the PC build")
 _RUNDC_CMD = _run_cmd("rundc", "Run the Dreamcast build")
+_RUNDC_CMD.flag("--direct", type="value", desc="Direct-boot CDI pvr|gldc (bypass launcher; CDI mode only)")
 
 
 class RunFlags:
@@ -76,6 +77,17 @@ class RunFlags:
         if self.rend is None:
             self.rend = "gl"
 
+        self.direct = f.get("--direct")
+        if self.direct is not None and self.direct is not False:
+            self.direct = str(self.direct).lower()
+            if self.direct == "gl":  # transient alias, same as --rend
+                self.direct = "gldc"
+            if self.direct not in ("gldc", "pvr"):
+                print("Error: --direct must be gldc or pvr")
+                sys.exit(1)
+        else:
+            self.direct = None
+
 
 def _binary_suffix(type_: str) -> str:
     return f"_{type_}"
@@ -96,6 +108,11 @@ def _ensure_minimal_tree(flags) -> Path:
     """
     from sync.cdi import _update_minimal_tree
     stage = _update_minimal_tree(False)
+    if flags.direct is not None:
+        # Direct boot embeds the game ELF from build/ as --main-elf; the
+        # tree only supplies assets, so no bin-whitelist check applies
+        # (also covers --release, whose ELF is never in the minimal tree).
+        return stage
     bin_name = _dc_bin_name(flags.rend, flags.type)
     if not (stage / bin_name).exists():
         print(f"Error: {bin_name} is not in the minimal tree.")
@@ -121,14 +138,19 @@ def _tree_newer_than(path: Path, stage: Path) -> bool:
     return False
 
 
-def _ensure_min_cdi(stage: Path) -> Path:
+def _ensure_min_cdi(stage: Path, flags) -> Path:
     """Return the quick-test CDI, (re)packaging it when missing or stale
     relative to the minimal tree."""
-    from sync.cdi import cmd_cdi, min_cdi_path
-    cdi = min_cdi_path()
+    from sync.cdi import cmd_cdi, min_cdi_path, direct_cdi_path
+    if flags.direct is not None:
+        cdi = direct_cdi_path(True, flags.direct, flags.type)
+    else:
+        cdi = min_cdi_path()
     if (not cdi.exists()) or _tree_newer_than(cdi, stage):
         print(f"[MINIMAL] (Re)packaging quick-test disc {cdi.name}...")
-        cmd_cdi({"minimal": True, "update_bin": True})
+        cmd_cdi({"minimal": True, "update_bin": True,
+                 "direct": flags.direct,
+                 "release": flags.type == "release"})
     else:
         print(f"[MINIMAL] Reusing quick-test disc {cdi.name} (up to date).")
     return cdi
@@ -153,6 +175,10 @@ def cmd_runpc(args: list[str]):
 
     if flags.minimal:
         print("Error: --minimal is only supported by rundc (Dreamcast disc layout).")
+        sys.exit(1)
+
+    if flags.direct is not None:
+        print("Error: --direct is Dreamcast CDI only.")
         sys.exit(1)
 
     # El renderer PVR/gldc es exclusivo de Dreamcast.
@@ -198,6 +224,8 @@ def cmd_rundc(args: list[str]):
         print("  --emulator nulldc3   Nulldc3 direct .bin (default) or CDI with --cdi")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
         print("  --minimal            Use the minimal quick-test tree/disc instead of the full mirror")
+        print("  --direct pvr|gldc     Direct-boot CDI (game ELF as 1ST_READ.BIN, no launcher)")
+        print("                      CDI mode only: flycast, deecy, or --cdi (.bin modes use --rend)")
         print("  --scif              [Deecy T1] Start Deecy with dcload CDI + --scif")
         print("  --cdi               Force CDI mode (nitrocast/nulldc3 load disc image instead of direct)")
         print("  --dcload            [Nitrocast] Enable dcload chroot (--chroot mirror + --unsafe)")
@@ -221,15 +249,42 @@ def cmd_rundc(args: list[str]):
     elif flags.rend == "gl":
         flags.rend = "gldc"
 
+    # --direct selects a direct-boot CDI (game ELF as 1ST_READ.BIN). It only
+    # applies when a CDI is actually booted; raw .bin loads (--execute,
+    # nulldc3 direct, dcload) already bypass the launcher — use --rend there.
+    def _uses_cdi() -> bool:
+        if flags.emulator == "flycast":
+            return True
+        if flags.emulator == "deecy":
+            return not (flags.dcload or flags.scif)
+        # nitrocast / nulldc3: CDI only with --cdi.
+        return flags.cdi
+
+    if flags.direct is not None and not _uses_cdi():
+        print("Error: --direct selects the boot CDI, but this mode loads the .bin directly")
+        print("  (it already bypasses the launcher). Use --rend gldc|pvr instead, or add --cdi.")
+        sys.exit(2)
+
     # Base dir for binaries/assets: full mirror, or minimal quick-test tree.
     run_dir = cfg.QUAKE2_DIR
     if flags.minimal:
         run_dir = _ensure_minimal_tree(flags)
 
     def _cdi_path():
+        if flags.direct is not None:
+            if not flags.minimal:
+                from sync.cdi import direct_cdi_path
+                cdi = direct_cdi_path(False, flags.direct, flags.type)
+                if not cdi.exists():
+                    rel = "--release " if flags.type == "release" else ""
+                    print(f"Error: {cdi} not found. Build it first:")
+                    print(f"  ./mkdc cdi --direct {flags.direct} {rel}".rstrip())
+                    sys.exit(1)
+                return cdi
+            return _ensure_min_cdi(run_dir, flags)
         if not flags.minimal:
             return cfg.CDI_DC
-        return _ensure_min_cdi(run_dir)
+        return _ensure_min_cdi(run_dir, flags)
 
     if flags.emulator == "flycast":
         cdi = _cdi_path()
