@@ -831,6 +831,14 @@ medic_cable_attack(edict_t *self)
 			"- aborting cable attack\n", __func__, self - g_edicts,
 			self->enemy ? self->enemy->inuse : 0,
 			self->enemy ? (void *)self->enemy->ai_data : NULL);
+
+		/* Drop the stale lock so the medic can re-acquire a real corpse
+		 * (or resume combat) instead of retrying this ghost every think.
+		 * The corpse slot was typically freed (gibbed) and recycled by a
+		 * non-monster entity, which has ai_data == NULL. FindDeadMonster
+		 * requires SVF_MONSTER, so the recycled slot cannot re-match. */
+		self->enemy = NULL;
+		MI(self)->aiflags &= ~AI_MEDIC;
 		return;
 	}
 
@@ -941,12 +949,23 @@ medic_hook_retract(edict_t *self)
 
 	GAME_StartSound(self, CHAN_WEAPON, sound_hook_retract, 1, ATTN_NORM, 0);
 
-	if (!self->enemy || !self->enemy->inuse || !self->enemy->ai_data)
+	if (!self->enemy)
+	{
+		/* Cable attack already aborted on an earlier frame (see above);
+		 * nothing to retract, stay silent. */
+		return;
+	}
+
+	if (!self->enemy->inuse || !self->enemy->ai_data)
 	{
 		Com_Printf("%s: medic %d has invalid enemy (inuse=%d ai_data=%p) "
 			"- skipping retract\n", __func__, self - g_edicts,
-			self->enemy ? self->enemy->inuse : 0,
-			self->enemy ? (void *)self->enemy->ai_data : NULL);
+			self->enemy->inuse,
+			(void *)self->enemy->ai_data);
+
+		/* Same stale-lock drop as the cable abort. */
+		self->enemy = NULL;
+		MI(self)->aiflags &= ~AI_MEDIC;
 		return;
 	}
 

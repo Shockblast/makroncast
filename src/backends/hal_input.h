@@ -21,7 +21,7 @@ void     HID_Shutdown(void);
 void     HID_Update(void);
 void     HID_Read(input_state_t *state);
 
-/* Shared SDL event loop (used by in_pc.c and in_dc.c) */
+/* Shared SDL event loop (used by in_pc.c and in_sdl_dc.c) */
 void     HID_UpdateCommon(void);
 
 #endif /* BRIDGE_INPUT_H */

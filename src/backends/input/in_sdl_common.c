@@ -22,7 +22,7 @@ static qboolean trig_left_pressed = false;
 static qboolean trig_right_pressed = false;
 
 /* Platform hook for joystick/controller events.
- * Each platform (in_pc.c / in_dc.c) must implement this. */
+ * Each platform (in_pc.c / in_sdl_dc.c) must implement this. */
 extern void HID_HandleJoystickEvent(SDL_Event *event);
 
 qboolean HID_IsSpecialKey(unsigned int keysym)

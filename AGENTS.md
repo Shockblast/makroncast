@@ -158,7 +158,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | List                    | PC (`objs_pc.mk`)                                                                        | Dreamcast (`objs_dreamcast.mk`)                                                           |
 | -------------------------| ------------------------------------------------------------------------------------------| -------------------------------------------------------------------------------------------|
 | `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o`   | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o`   |
-| `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_dc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_dc.o`, `gfx_pvr_dc.o`, `pvr.o` |
+| `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_sdl_dc.o` (`WITH_SDL2=yes`) or `in_maple_dc.o` (default), `in_sdl_common.o` or `vid_kos_common.o`, `vid_sdl_dc.o` or `vid_kos_dc.o`, `gfx_gl_dc.o`/`gfx_pvr_dc.o`, `pvr.o` |
 | `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o`                                                                  |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
@@ -365,7 +365,7 @@ Each `src/backends/<subsystem>/` follows this pattern:
 | ---------------| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| ---------------------------------------------------| ------------------------------------------------------| -----|
 | `cpu/`        | `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h`                                                                                                                                                                                                      | standard memcpy, x87 FPU                          | SH-4 Store Queues, FPSCR tuning                      |     |
 | `filesystem/` | `fs_main.c`, `fs_pc.c`, `fs_dc.c`                                                                                                                                                                                                                                                               | stdio wrappers                                    | KOS native fs_* calls                                |     |
-| `input/`      | `in_main.c`, `in_pc.c`, `in_dc.c`, `in_sdl_common.c`                                                                                                                                                                                                                                            | SDL2 joystick + shared event loop                 | Maple bus polling + shared event loop                |     |
+| `input/`      | `in_main.c`, `in_pc.c`, `in_sdl_dc.c`, `in_maple_dc.c`, `in_sdl_common.c`                                                                                                                                                                                                                                            | SDL2 joystick + shared event loop                 | Maple bus polling + shared event loop                |     |
 | `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | Minimal KOS UDP                                      |     |
 | `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
 | `ram/`        | `ram_main.c`, `ramcast.c`, `ramview.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
@@ -408,13 +408,14 @@ Located in `src/backends/video/files/`:
 
 `in_main.c` is the shared dispatcher. It handles CVAR setup, calls `HID_Init/Shutdown/Update/Read()`, and accumulates mouse/joystick deltas for `IN_Move()`.
 
-`in_sdl_common.c` contains `HID_UpdateCommon()` - the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by both `in_pc.c` and `in_dc.c`.
+`in_sdl_common.c` contains `HID_UpdateCommon()` - the shared SDL event loop that processes keyboard, mouse, joystick, hat, and trigger events. Used by `in_pc.c` and, on DC with `WITH_SDL2=yes`, by `in_sdl_dc.c`.
 
 | Input File | Role |
 |---|---|
 | `in_main.c` | Shared: input CVARs, init/shutdown, move logic, exponential joystick curve |
 | `in_pc.c` | PC: SDL2 joystick init, button mapping, delegates to `HID_UpdateCommon()` |
-| `in_dc.c` | DC: Maple device init, Dreamcast button mapping, delegates to `HID_UpdateCommon()` |
+| `in_sdl_dc.c` | DC SDL2 fallback (`WITH_SDL2=yes`): Maple device init via SDL joystick, Dreamcast button mapping, delegates to `HID_UpdateCommon()` |
+| `in_maple_dc.c` | DC default (`WITH_SDL2=no`): native Maple pad/keyboard/mouse (F1-F3) |
 | `in_sdl_common.c` | Shared: SDL event loop (keyboard, mouse, joystick, hat, trigger) |
 
 ### Sound Subsystem

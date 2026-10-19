@@ -12,7 +12,7 @@ qboolean Display_Init(void)
 {
 #ifdef RENDERER_PVR
 	/* Native PVR renderer: no SDL video, no window. SDL stays for input only
-	 * (joystick/events, initialized by in_dc.c). */
+	 * (joystick/events, initialized by in_sdl_dc.c). */
 	if (!SDL_WasInit(SDL_INIT_JOYSTICK)) {
 		SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS);
 	}

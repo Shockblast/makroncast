@@ -91,8 +91,17 @@ else
 
   # Compiler for DC is KOS
 
-  PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST -DUSE_SDL2
+  # Input/video backend: Maple nativo (default) o SDL2-DC (fallback).
+  # Ruta B: default no; los config.mk locales sin el flag caen al branch
+  # Maple y el link rompe a proposito hasta F1 (test de que el flag
+  # gobierna). WITH_SDL2=yes compila identico a antes del flag.
+  WITH_SDL2 ?= no
+
+  PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+
+ifeq ($(WITH_SDL2),yes)
+  PLAT_CFLAGS   += -DUSE_SDL2
 
   # SDL2 for KOS from kosaio .mk system.
   include $(KOSAIO_MK)/sdl2-dc.mk
@@ -103,6 +112,11 @@ else
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    -lramcast_dc -lsh4zam -ldreamroq \
                    $(WRAP_LDFLAGS) -lz
+else
+  PLAT_INC      :=
+  PLAT_LIBS     := -lramcast_dc -lsh4zam -ldreamroq \
+                   $(WRAP_LDFLAGS) -lz
+endif
 
   TARGET_PREFIX := $(TARGET)_dc
   RENDER_LIBS   :=

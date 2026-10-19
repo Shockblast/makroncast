@@ -17,6 +17,13 @@ USE_ROQ := yes
 # Enable HTTP downloads via libcurl (PC only, requires libcurl-dev)
 USE_CURL := yes
 
+# --- Input / Video Backend (Dreamcast) ---
+# SDL2-DC fallback (Maple nativo es el default).
+# yes: implementacion SDL2 actual (in_sdl_dc + vid_sdl_dc).
+# no (default, ruta B): Maple/KOS nativo (in_maple_dc + vid_kos_dc);
+#      el link rompe a proposito hasta F1.
+WITH_SDL2 := no
+
 # --- PC Specifics ---
 # Memory pool size for PC builds (in MB).
 PC_RAM_MB := 64

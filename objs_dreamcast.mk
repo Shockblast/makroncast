@@ -12,23 +12,45 @@ PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_dc.o \
 	$(MAKRONCAST_SRC)/backends/ram/ramcast.o
 
-# Display layer seleccionada por BUILD_TYPE:
-#   gl  → GLdc (vid_sdl_dc + gfx_gl_dc)
-#   pvr → PVR nativo (vid_pvr_dc + gfx_pvr_dc)
+# Display layer seleccionada por BUILD_TYPE + WITH_SDL2:
+#   pvr → PVR nativo (vid_pvr_dc + gfx_pvr_dc, sin SDL en ambos branches)
+#   gl + WITH_SDL2=yes → GLdc via SDL (vid_sdl_dc + gfx_gl_dc)
+#   gl + WITH_SDL2=no  → GLdc directo KOS (vid_kos_dc + gfx_gl_dc, F4)
 ifeq ($(BUILD_TYPE), pvr)
 DC_DISPLAY_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/display/vid_pvr_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/display/gfx_pvr_dc.o
 else
+ifeq ($(WITH_SDL2),yes)
 DC_DISPLAY_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/display/vid_sdl_dc.o \
 	$(MAKRONCAST_SRC)/backends/video/display/gfx_gl_dc.o
+else
+DC_DISPLAY_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/display/vid_kos_dc.o \
+	$(MAKRONCAST_SRC)/backends/video/display/gfx_gl_dc.o
+endif
+endif
+
+# Input + video comun seleccionados por WITH_SDL2 (default no, ruta B):
+#   yes → implementacion SDL2 actual (in_sdl_dc + in_sdl_common)
+#   no  → Maple nativo (in_maple_dc, F1; vid_kos_common, F4)
+ifeq ($(WITH_SDL2),yes)
+INPUT_DC_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/input/in_sdl_dc.o \
+	$(MAKRONCAST_SRC)/backends/input/in_sdl_common.o
+VID_COMMON_DC_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/display/vid_sdl_common.o
+else
+INPUT_DC_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/input/in_maple_dc.o
+VID_COMMON_DC_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/video/display/vid_kos_common.o
 endif
 
 CLIENT_PLATFORM_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/input/in_dc.o \
-	$(MAKRONCAST_SRC)/backends/input/in_sdl_common.o \
-	$(MAKRONCAST_SRC)/backends/video/display/vid_sdl_common.o \
+	$(INPUT_DC_OBJS_) \
+	$(VID_COMMON_DC_OBJS_) \
 	$(DC_DISPLAY_OBJS_) \
 	$(MAKRONCAST_SRC)/backends/video/textures/pvr.o
 

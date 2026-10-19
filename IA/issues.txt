@@ -16,7 +16,7 @@ RENDER:
 [OK] -rediseñar el aspectos de los lens, son 6 destellos por flare, se debe reducir a 4 como en ps1, 
 
 GLDC:
--en dreamcast, las luces dinamicas estan rotas en GLDC como el disparo de armas de la blaster o rocket iluminan toda la superficie afectada
+[OK] -en dreamcast, las luces dinamicas estan rotas en GLDC como el disparo de armas de la blaster o rocket iluminan toda la superficie afectada
 
 PVR:
 [OK] -ver como implementar luces dinamicas de quake 2 opengl a pvr, por ahora funcionan con vertex light

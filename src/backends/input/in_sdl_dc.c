@@ -1,5 +1,5 @@
 /*
- * Makroncast - in_dc.c
+ * Makroncast - in_sdl_dc.c
  *
  * Dreamcast input backend using SDL2_DC raw joystick API.
  * Implements HID_* via shared in_sdl_common.c.
