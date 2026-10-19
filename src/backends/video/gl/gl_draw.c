@@ -491,8 +491,10 @@ R_DrawDitherScreen(void)
 void
 R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *data, int bits)
 {
+#ifdef PLATFORM_PC
 	static GLfloat tex[8];
 	static GLfloat vtx[8];
+#endif
 	int sw, sh;
 
 	if (!data) return;
@@ -508,10 +510,12 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 	R_Bind(gl_raw_texnum);
 
+#ifdef PLATFORM_PC
 	vtx[0] = x;     vtx[1] = y;
 	vtx[2] = x + w; vtx[3] = y;
 	vtx[4] = x + w; vtx[5] = y + h;
 	vtx[6] = x;     vtx[7] = y + h;
+#endif
 
 #ifdef PLATFORM_PC
 	// Theory 3: Strict Non-Power-of-Two (NPOT) to prevent padding offsets and Y-axis squishing

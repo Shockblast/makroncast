@@ -494,17 +494,12 @@ void R_DrawDitherScreen(void)
 	if (!dither_img || strcmp(dither_img->name, "***dither***") != 0 ||
 	    !dither_img->pvr_vram)
 	{
-		byte px[PVR_DITHER_SIZE * PVR_DITHER_SIZE * 4];
 		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
 		int i;
 
 		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
 		{
 			byte v = (((i + i / PVR_DITHER_SIZE) % 2) == 0) ? PVR_CHANNEL_MAX : 0;
-			px[i * 4 + 0] = v;
-			px[i * 4 + 1] = v;
-			px[i * 4 + 2] = v;
-			px[i * 4 + 3] = PVR_CHANNEL_MAX;
 			raw[i] = PVR_PackRGB565Pixel(v, v, v);
 		}
 

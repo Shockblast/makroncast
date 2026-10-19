@@ -1612,7 +1612,6 @@ R_RendererFreeUnusedImages(void)
 void
 R_InitRendererImages(void)
 {
-	int i;
 	float m;
 
 #ifdef GL_GAMMATABLE
