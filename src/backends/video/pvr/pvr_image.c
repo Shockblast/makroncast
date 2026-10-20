@@ -155,7 +155,10 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 		return;
 
 	if (img->pvr_vram)
+	{
 		PVR_VramFree(img->pvr_vram);
+		img->pvr_vram = NULL;
+	}
 
 	vram = PVR_VramAllocStalePurge((unsigned)vq_size);
 	if (!vram) {
@@ -190,7 +193,10 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 		return;
 
 	if (img->pvr_vram)
+	{
 		PVR_VramFree(img->pvr_vram);
+		img->pvr_vram = NULL;
+	}
 
 	vram = PVR_VramAllocStalePurge((unsigned)raw_size);
 	if (!vram) {
@@ -298,7 +304,10 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 		Z_Free(tmp);
 
 	if (img->pvr_vram)
+	{
 		PVR_VramFree(img->pvr_vram);
+		img->pvr_vram = NULL;
+	}
 
 	vram = PVR_VramAllocStalePurge((unsigned)size);
 	if (!vram) {
@@ -347,7 +356,10 @@ void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
 		return;
 
 	if (img->pvr_vram)
+	{
 		PVR_VramFree(img->pvr_vram);
+		img->pvr_vram = NULL;
+	}
 
 	vram = PVR_VramAllocStalePurge((unsigned)size);
 	if (!vram) {

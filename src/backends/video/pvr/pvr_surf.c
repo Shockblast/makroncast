@@ -328,13 +328,9 @@ static int s_lm_dyn_n;
 static void PVR_DrawWorldLightmaps(void)
 {
 	int i;
+	int tr_open = 0;
 	image_t *img;
 	msurface_t *s;
-
-	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);      /* dst *= lm */
-	PVR_SetTexEnv(PVR_GL_MODULATE);             /* white * lightmap */
-	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* 0..1 atlas UVs */
 
 	s_lm_dyn_n = 0;
 	PVR_LM_BeginDynamic();
@@ -366,6 +362,22 @@ static void PVR_DrawWorldLightmaps(void)
 			lm = PVR_LightmapImage(s->lightmaptexturenum);
 			if (!lm || !lm->pvr_vram)
 				continue;          /* unbaked (OOM fallback path) */
+			if (!s_lightmap_pass)
+				continue;      /* no static multiply (fullbright/
+						  fulldark/unresident): the base is
+						  already covered by vertex colors,
+						  dynamics still go below */
+			/* The TR list opens lazily (like PVR_DrawWorldGlow):
+			 * opening it unconditionally would close OP before the
+			 * viewmodel and the entities, whose OP re-opens get
+			 * dropped so they land in TR (no depth write). */
+			if (!tr_open) {
+				PVR_ListBegin(PVR_LIST_TR_POLY);
+				PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);      /* dst *= lm */
+				PVR_SetTexEnv(PVR_GL_MODULATE);             /* white * lightmap */
+				PVR_SetWrap(PVR_WRAP_CLAMP);                    /* 0..1 atlas UVs */
+				tr_open = 1;
+			}
 			PVR_BindTexture(lm);
 			PVR_FlushState();
 			PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
@@ -381,6 +393,13 @@ static void PVR_DrawWorldLightmaps(void)
 		if (dyn)
 		{
 			int k;
+			if (!tr_open) {
+				PVR_ListBegin(PVR_LIST_TR_POLY);
+				PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);
+				PVR_SetTexEnv(PVR_GL_MODULATE);
+				PVR_SetWrap(PVR_WRAP_CLAMP);
+				tr_open = 1;
+			}
 			PVR_BindTexture(dyn);
 			PVR_FlushState();
 			for (k = 0; k < s_lm_dyn_n; k++)
@@ -596,13 +615,23 @@ void R_DrawWorld_PVR(void)
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
 
 	/* Lightmap mode needs cvar + resident atlases (OOM-safe: otherwise the
-	 * classic per-vertex colors below, no multiply pass). */
+	 * classic per-vertex colors below, no multiply pass). Forced off by
+	 * r_fullbright (flat textured world via white verts) and r_fulldark
+	 * (black world via zeroed lightstyles), mirroring the GL build.
+	 * Applies to the STATIC multiply only: dynamic-lit surfaces always
+	 * go through the dynamic atlas below (smooth per-luxel dlights,
+	 * like the GL build) while r_dynamic is on. */
 	s_lightmap_pass = (pvr_lightmaps && pvr_lightmaps->value &&
-			PVR_LightmapsResident()) ? 1 : 0;
+			PVR_LightmapsResident() &&
+			!(r_fullbright && r_fullbright->value) &&
+			!(r_fulldark && r_fulldark->value)) ? 1 : 0;
 
 	R_DrawPVRChains();
 
-	if (s_lightmap_pass)
+	/* Static multiply gated by s_lightmap_pass; the dynamic atlas
+	 * inside still runs while r_dynamic is on (smooth per-luxel
+	 * dlights even in fullbright/fulldark, like the GL build). */
+	if (s_lightmap_pass || (r_dynamic && r_dynamic->value))
 		PVR_DrawWorldLightmaps();
 }
 

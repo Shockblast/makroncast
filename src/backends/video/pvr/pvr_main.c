@@ -169,6 +169,42 @@ void R_RenderFrame(refdef_t *fd)
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 		return;                    /* loading plaque: no world yet */
 
+	/* r_fulldark support (mirrors the GL build): keep the two cvars
+	 * mutually exclusive, then zero every lightstyle so the world
+	 * (per-vertex colors) and entity lighting render black, leaving
+	 * only the additive glow overlays visible. */
+	if (r_fulldark && r_fulldark->modified)
+	{
+		r_fulldark->modified = false;
+		if (r_fulldark->value && r_fullbright)
+		{
+			Cvar_Set(r_fullbright->name, "0");
+		}
+	}
+
+	if (r_fullbright && r_fullbright->modified)
+	{
+		r_fullbright->modified = false;
+		if (r_fullbright->value && r_fulldark)
+		{
+			Cvar_Set(r_fulldark->name, "0");
+		}
+	}
+
+	if (r_fulldark && r_fulldark->value && r_newrefdef.lightstyles)
+	{
+		/* r_fulldark: opposite of r_fullbright. Zero every lightstyle
+		 * (mirrors the GL build). */
+		int i;
+		for (i = 0; i < MAX_LIGHTSTYLES; i++)
+		{
+			r_newrefdef.lightstyles[i].white = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[0] = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[1] = 0.0f;
+			r_newrefdef.lightstyles[i].rgb[2] = 0.0f;
+		}
+	}
+
 	R_SetupFrame_PVR();
 	PVR_SetupGLMatrices(0);
 	R_MarkLeaves();
