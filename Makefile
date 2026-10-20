@@ -294,12 +294,30 @@ force-relink:
 	@:
 endif
 
+# CFLAGS stamp: config.mk/Makefile edits change -D flags and include paths
+# without touching sources, so incremental builds would silently mix stale
+# objects (the clean-vs-incremental divergence). The stamp records the
+# flags of the last compile; a mismatch rewrites it, and since every
+# object depends on it, exactly one full recompile follows. Runs one cmp
+# per make invocation; the rewrite is content-identical across parallel
+# jobs so -j is safe.
+CFLAGS_STAMP = $(OBJ_DIR)/cflags.stamp
+CFLAGS_WANT = $(FINAL_CFLAGS) $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_INC)
+.PHONY: force-cflags-check
+force-cflags-check:
+	@:
+
+$(CFLAGS_STAMP): force-cflags-check
+	@mkdir -p $(@D)
+	@echo '$(CFLAGS_WANT)' | cmp -s - $@ 2>/dev/null || \
+		{ echo "===> CFLAGS changed, forcing recompile"; echo '$(CFLAGS_WANT)' > $@; }
+
 $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DIRTY)
 	@echo "Linking $@"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 	$(if $(BRANCH_STAMP),@echo "$(BRANCH_WANT)" > $(BRANCH_STAMP))
 
-$(OBJ_DIR)/%.o: %.c
+$(OBJ_DIR)/%.o: %.c $(CFLAGS_STAMP)
 	@mkdir -p $(@D)
 	@echo "===> $(if $(PLATFORM_PC),PC-CC,DC-CC) $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c \
