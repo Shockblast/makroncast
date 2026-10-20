@@ -97,8 +97,11 @@ else
   # breakage is the test proving the flag governs). WITH_SDL2=yes builds
   # exactly like before the flag existed.
   WITH_SDL2 ?= no
+  # Raw KOS heap headroom above the ramcast pool (MB, from config.mk).
+  KOS_HEADROOM_MB ?= 4
 
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
+  PLAT_CFLAGS   += -DKOS_HEADROOM_MB=$(KOS_HEADROOM_MB)
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
 ifeq ($(WITH_SDL2),yes)

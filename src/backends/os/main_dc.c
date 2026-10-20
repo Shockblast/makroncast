@@ -214,7 +214,10 @@ int main(int argc, char **argv)
 	 * ("Out of memory. Requested sbrk_base ..."). Leave ~4 MB so SDL/GLdc
 	 * can allocate safely (the pool/hunk shrinks accordingly).
 	 */
-#define KOS_HEAP_HEADROOM (4 * 1024 * 1024)
+#ifndef KOS_HEADROOM_MB
+#define KOS_HEADROOM_MB 4
+#endif
+#define KOS_HEAP_HEADROOM ((size_t)KOS_HEADROOM_MB * 1024 * 1024)
 	early_puts("--- MEM_InitIslands ... ---\n");
 	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_fatal_error("Could not create Memory Islands.");
