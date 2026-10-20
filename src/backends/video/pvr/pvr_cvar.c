@@ -15,6 +15,7 @@
 #ifdef RENDERER_PVR
 
 cvar_t *pvr_lightmaps;
+cvar_t *r_dither;
 
 void R_RegisterPVR(void)
 {
@@ -25,6 +26,12 @@ void R_RegisterPVR(void)
 	 * vertex mode automatically when the atlases don't fit),
 	 * 0 = per-vertex lighting (cheapest VRAM). */
 	pvr_lightmaps = Cvar_Get("pvr_lightmaps", "1", CVAR_ARCHIVE);
+
+	/* 0 = no menu backdrop (transparent, diagnostic), 1 = classic
+	 * DST_COLOR/ZERO multiply stipple, 2 = alpha-blended stipple
+	 * (same look, no exotic blend factors). Default 2: the multiply
+	 * version drops the whole TR list on some TA implementations. */
+	r_dither = Cvar_Get("r_dither", "2", CVAR_ARCHIVE);
 }
 
 #endif /* RENDERER_PVR */

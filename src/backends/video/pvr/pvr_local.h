@@ -239,6 +239,7 @@ static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
  *==========================================================================*/
 void     R_RegisterPVR(void);
 extern cvar_t *pvr_lightmaps;   /* 1 = lightmap multiply pass (default), 0 = vertex lighting */
+extern cvar_t *r_dither;        /* menu backdrop: 0 = off (transparent), 1 = multiply stipple, 2 = alpha stipple */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*); the GL build reads the same values via #define aliases in
  * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */

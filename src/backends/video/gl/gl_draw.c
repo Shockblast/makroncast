@@ -418,7 +418,11 @@ R_DrawFadeScreen(void)
 void
 R_DrawDitherScreen(void)
 {
+#ifdef DC_GLDC
 	static int dither_q2id = 0;
+#else
+	static GLuint dither_tex = 0;
+#endif
 	static qboolean dither_init = false;
 
 	R_ApplyGLBuffer();
@@ -431,7 +435,8 @@ R_DrawDitherScreen(void)
 		 * the q2 registry (qGL_NewTextureID) because every glBindTexture
 		 * is remapped through qGL_TextureID -- a raw glGenTextures id
 		 * would alias an image/lightmap slot. Mirrors the native-PVR
-		 * ***dither*** slot (kept gamma-free: pure 0/255 stipple). */
+		 * ***dither*** slot (kept gamma-free: pure 0/255 stipple).
+		 * Desktop GL has no such remap, so it keeps a raw GL id. */
 		const int dw = 8, dh = 8;
 		byte px[8 * 8 * 4];
 		int i;
@@ -445,11 +450,19 @@ R_DrawDitherScreen(void)
 			px[i * 4 + 3] = 255;
 		}
 
+#ifdef DC_GLDC
 		dither_q2id = qGL_NewTextureID();
 
 		if (dither_q2id != 0)
 		{
 			R_Bind(dither_q2id);
+#else
+		glGenTextures(1, &dither_tex);
+
+		if (dither_tex != 0)
+		{
+			glBindTexture(GL_TEXTURE_2D, dither_tex);
+#endif
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dw, dh, 0,
 					GL_RGBA, GL_UNSIGNED_BYTE, px);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -460,10 +473,17 @@ R_DrawDitherScreen(void)
 
 		dither_init = true;
 	}
+#ifdef DC_GLDC
 	else if (dither_q2id != 0)
 	{
 		R_Bind(dither_q2id);
 	}
+#else
+	else if (dither_tex != 0)
+	{
+		glBindTexture(GL_TEXTURE_2D, dither_tex);
+	}
+#endif
 
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_ALPHA_TEST);

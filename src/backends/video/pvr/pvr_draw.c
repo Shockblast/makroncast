@@ -481,13 +481,126 @@ void R_DrawFadeScreen(void)
 	PVR_Draw2DFill(0, 0, viddef.width, viddef.height, 0);
 }
 
+/* Alpha-stipple variant (r_dither 2): same checkerboard backdrop as the
+ * multiply version, but composited with a plain SRC_ALPHA blend instead
+ * of the exotic DST_COLOR/ZERO multiply: black cells are opaque, the rest
+ * is fully transparent. Same on-screen result, blend-safe on every TA. */
+static void R_DrawDitherScreenAlpha(void)
+{
+	static image_t *dither_img_a = NULL;
+	float tcw, tch;
+
+	if (!dither_img_a || strcmp(dither_img_a->name, "***dither_a***") != 0 ||
+	    !dither_img_a->pvr_vram)
+	{
+		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
+		int i;
+
+		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
+		{
+			qboolean keep = (((i + i / PVR_DITHER_SIZE) % 2) == 0);
+			raw[i] = keep ? 0x0000 : 0xF000;   /* transparent : opaque black */
+		}
+
+		dither_img_a = R_FindFreeImage();
+		if (!dither_img_a)
+			goto coarse;
+
+		Q_strlcpy(dither_img_a->name, "***dither_a***", sizeof(dither_img_a->name));
+		dither_img_a->type = it_pic;
+		dither_img_a->width = dither_img_a->height = PVR_DITHER_SIZE;
+		dither_img_a->upload_width = dither_img_a->upload_height = PVR_DITHER_SIZE;
+		dither_img_a->asset_width = dither_img_a->asset_height = PVR_DITHER_SIZE;
+		dither_img_a->scale_u = dither_img_a->scale_v = 1.0f;
+		dither_img_a->sl = dither_img_a->tl = 0.0f;
+		dither_img_a->sh = dither_img_a->th = 1.0f;
+		dither_img_a->registration_sequence = registration_sequence;
+		PVR_UploadTextureRawStride(dither_img_a, raw, sizeof(raw),
+			PVR_TXRFMT_ARGB4444, PVR_DITHER_SIZE, PVR_DITHER_SIZE);
+
+		if (!dither_img_a->pvr_vram)
+			goto coarse;   /* keep the slot: retry the upload next frame */
+	}
+
+	tcw = viddef.width / (float)PVR_DITHER_SIZE;
+	tch = viddef.height / (float)PVR_DITHER_SIZE;
+
+	PVR_ListBegin(PVR_LIST_PT_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_REPLACE);
+	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* tile the 8x8 */
+	PVR_SetFilter(PVR_FILTER_NEAREST);                  /* crisp cells, no smear */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
+	PVR_BindTexture(dither_img_a);
+	PVR_FlushState();
+	/* Fullscreen quad, tiled UVs (same layout as the multiply path). */
+	{
+		pvr_vertex_t *vp;
+		float xs[4], ys[4], us[4], vs[4];
+		int tri, k;
+
+		xs[0] = 0;                ys[0] = 0;
+		xs[1] = viddef.width;     ys[1] = 0;
+		xs[2] = viddef.width;     ys[2] = viddef.height;
+		xs[3] = 0;                ys[3] = viddef.height;
+
+		us[0] = 0;   vs[0] = 0;
+		us[1] = tcw; vs[1] = 0;
+		us[2] = tcw; vs[2] = tch;
+		us[3] = 0;   vs[3] = tch;
+
+		for (tri = 0; tri < 2; tri++) {
+			for (k = 0; k < 3; k++) {
+				int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
+						    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
+				vp = pvr_dr_target(NULL);
+				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+				vp->x = xs[vi];
+				vp->y = ys[vi];
+				vp->z = PVR_2D_Z;
+				vp->u = us[vi];
+				vp->v = vs[vi];
+				vp->argb = PVR_WHITE_ARGB;
+				vp->oargb = 0;
+				pvr_dr_commit(vp);
+			}
+		}
+	}
+	PVR_SetFilter(PVR_FILTER_BILINEAR);                  /* restore */
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA); /* restore */
+	PVR_SetTexEnv(PVR_GL_MODULATE);                 /* restore */
+	return;
+
+coarse:
+	/* VRAM/slot failure: darken the whole screen (old coarse fallback). */
+	PVR_Draw2DFill(0, 0, viddef.width, viddef.height, 0);
+}
+
 void R_DrawDitherScreen(void)
 {
+	/* r_dither: 0 = off (transparent, diagnostic), 1 = classic
+	 * DST_COLOR/ZERO multiply stipple, 2 = alpha stipple. */
+	int mode = 1;
+
+	if (r_dither)
+		mode = (int)r_dither->value;
+
+	if (mode == 2)
+	{
+		R_DrawDitherScreenAlpha();
+		return;
+	}
+
+	if (mode == 0)
+		return;
 	/* Real stipple (GL parity): 8x8 checker, NEAREST + REPEAT tiled over
 	 * the screen under a dst*src multiply blend. White texels keep the
-	 * framebuffer (game + dimmed flares behind), black texels drop it --
-	 * the classic menu backdrop. Uploaded once into an it_pic slot (never
-	 * freed by registration purges); rebuilt if VRAM died (vid_restart). */
+	 * framebuffer (the paused game behind; flares/lens stay out while
+	 * the menu is up) -- the classic menu backdrop. Uploaded once into
+	 * an it_pic slot (never freed by registration purges); rebuilt if
+	 * VRAM died (vid_restart). */
 	static image_t *dither_img = NULL;
 	float tcw, tch;
 
@@ -523,10 +636,7 @@ void R_DrawDitherScreen(void)
 			PVR_TXRFMT_RGB565, PVR_DITHER_SIZE, PVR_DITHER_SIZE);
 
 		if (!dither_img->pvr_vram)
-		{
-			dither_img = NULL;
-			goto coarse;
-		}
+			goto coarse;   /* keep the slot: retry the upload next frame */
 	}
 
 	tcw = viddef.width / (float)PVR_DITHER_SIZE;
@@ -578,6 +688,8 @@ void R_DrawDitherScreen(void)
 	PVR_SetFilter(PVR_FILTER_BILINEAR);                  /* restore */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA); /* restore */
+	PVR_SetTexEnv(PVR_GL_MODULATE);                 /* restore */
 	return;
 
 coarse:

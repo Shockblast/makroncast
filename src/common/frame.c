@@ -128,7 +128,9 @@ Qcommon_Buildstring(void)
 	printf(" - OpenAL audio\n");
 #endif
 
-#ifdef RENDERER_GL
+#ifdef RENDERER_PVR
+	printf(" * Video Render PVR (Native Dreamcast)\n");
+#elif defined(RENDERER_GL)
 #ifdef DC_GLDC
 	printf(" * Video Render GLDC (GL 1.2 wrapper)\n");
 #else
