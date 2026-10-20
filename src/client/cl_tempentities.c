@@ -679,6 +679,7 @@ CL_ParseTEnt(void)
 {
 	int type;
 	vec3_t pos, pos2, dir;
+	vec3_t delta;
 	explosion_t *ex;
 	int cnt;
 	int color;
@@ -877,7 +878,19 @@ CL_ParseTEnt(void)
 			MSG_ReadPos(&net_message, pos);
 			MSG_ReadPos(&net_message, pos2);
 			CL_RailTrail(pos, pos2);
-			S_StartSound(pos2, 0, 0, cl_sfx_railg, 1, ATTN_NORM, 0);
+
+			/* The muzzleflash already plays this same sample at full
+			   volume when the trail starts next to the listener (own
+			   shot, or a point-blank shot by someone else): skip the
+			   impact copy so the two voices don't flam on backends
+			   without sample-accurate co-start (ALdc/AICA). Trails
+			   fired from afar keep both sounds. */
+			VectorSubtract(pos, listener_origin, delta);
+
+			if (VectorLength(delta) > 64.0f)
+			{
+				S_StartSound(pos2, 0, 0, cl_sfx_railg, 1, ATTN_NORM, 0);
+			}
 			break;
 
 		case TE_EXPLOSION2:
