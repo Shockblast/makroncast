@@ -406,16 +406,48 @@ def _audit_mcbsp(out_dir: Path):
 def _sync_benchmarks(out_dir: Path, dry: bool = False):
     src_dir = config.cfg.BENCHMAPS_DIR
     dst_dir = out_dir / "baseq2/maps"
+    staging_maps = Path(config.cfg.ASSETS_DIR) / "maps"
     if not src_dir.exists():
         print("  [BENCH] No benchmark maps found")
         return
     if not dry:
         dst_dir.mkdir(parents=True, exist_ok=True)
+        staging_maps.mkdir(parents=True, exist_ok=True)
     count = 0
-    for f in src_dir.iterdir():
-        if f.suffix in (".bsp", ".dm2"):
+    for f in sorted(src_dir.iterdir()):
+        if f.suffix == ".dm2":
+            # Demos have no bake step; ship raw.
             if not dry:
                 shutil.copy2(str(f), str(dst_dir / f.name))
+            count += 1
+            continue
+        if f.suffix != ".bsp":
+            continue
+        # Stage a cookable copy first: cook --mcbsp bakes from staging
+        # and rewrites texinfo names (e.g. dedup textures/common/), which
+        # a raw mirror copy would miss (stale per-folder names turn into
+        # missing textures after dedup).
+        if not dry:
+            staged = staging_maps / f.name
+            if not staged.exists() or f.stat().st_mtime > staged.stat().st_mtime:
+                shutil.copy2(str(f), str(staged))
+        baked = staging_maps / (f.stem + ".mcbsp")
+        use_baked = baked.exists() and baked.stat().st_mtime >= f.stat().st_mtime
+        if use_baked:
+            # Ship ONLY the bake: a raw .bsp alongside would shadow it
+            # (renderer prefers .bsp, collision prefers .mcbsp -- see
+            # _audit_mcbsp). Fall back to raw while unbaked.
+            if not dry:
+                stale = dst_dir / f.name
+                if stale.exists():
+                    stale.unlink()
+                shutil.copy2(str(baked), str(dst_dir / baked.name))
+            count += 1
+        else:
+            if not dry:
+                shutil.copy2(str(f), str(dst_dir / f.name))
+            else:
+                print(f"  [BENCH] {f.name}: no bake yet (cook --mcbsp --name {f.stem})")
             count += 1
     print(f"  [BENCH] {'Would copy' if dry else 'Copied'} {count} benchmark files")
 
