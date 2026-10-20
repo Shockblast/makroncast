@@ -495,6 +495,14 @@ void R_BeginRegistration(const char *model)
 	/* Call renderer specific prep (e.g. defrag VRAM) */
 	Mod_BeginRegistrationImplementation(model);
 
+	/* Reclaim load-scoped scratch stranded by a dropped previous load
+	 * (ERR_DROP longjmps past every cleanup: temp vis buffers, decode
+	 * scratch, screenshot/scale buffers). TAG_RENDER_TEMP is scratch
+	 * by contract -- every user frees it in the same call -- so nothing
+	 * legitimately survives into a new registration. Without this, a
+	 * failed big-map load wedges the next one (e.g. 2x32KB vis temps). */
+	Z_FreeTags((unsigned short)TAG_RENDER_TEMP);
+
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 
 	/* Only free the world model if the name changed or flushmap is requested */

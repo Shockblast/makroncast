@@ -127,8 +127,9 @@ static qboolean PVR_LM_AllocAtlas(void)
 {
 	if (pvr_lm_used >= PVR_LM_MAX_ATLAS)
 		return false;
-	pvr_lm_ram[pvr_lm_used] = (byte *)Z_Malloc(
-		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
+	pvr_lm_ram[pvr_lm_used] = (byte *)Z_TagMalloc(
+		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP,
+		TAG_RENDER_TEMP);
 	if (!pvr_lm_ram[pvr_lm_used])
 		return false;
 	Mem_Zero(pvr_lm_ram[pvr_lm_used],
@@ -220,7 +221,7 @@ static void *PVR_LM_UploadAtlas(const byte *rgba)
 	void *vram;
 	size_t k;
 
-	packed = (uint16_t *)Z_Malloc(pixels * PVR_LM_BPP);
+	packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP, TAG_RENDER_TEMP);
 	if (!packed)
 		return NULL;
 
@@ -432,7 +433,7 @@ void PVR_LM_UploadDynamic(void)
 	}
 
 	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
-	packed = (uint16_t *)Z_Malloc(pixels * PVR_LM_BPP);
+	packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP, TAG_RENDER_TEMP);
 	if (!packed)
 		return;
 

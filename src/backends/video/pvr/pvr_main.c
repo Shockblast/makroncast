@@ -142,6 +142,10 @@ void R_Shutdown(void)
 void Mod_BeginRegistrationImplementation(const char *model)
 {
 	(void)model;
+	/* Drop the previous bake first (owner-aware: frees + nulls), so the
+	 * shared TEMP sweep in R_BeginRegistration never meets live bake
+	 * pointers (sweep-then-FreeAll would double-free). */
+	PVR_LM_Shutdown();
 	R_RendererFreeUnusedImages();
 }
 
