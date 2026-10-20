@@ -420,10 +420,12 @@ void UI_DrawBackground(void) {
 	}
 
 	if (!strcmp(bg, "dither")) {
-		/* No gameplay underneath (main menu, disconnected): opaque
-		   black instead of the stipple, so the console/notify underneath
-		   can't show through the holes. */
-		if (cls.state != ca_active)
+		/* No gameplay underneath (main menu, disconnected), RoQ movie
+		   playing, or .cin cinematic active: opaque black instead of
+		   the stipple. The DC RoQ player sets ca_active without ever
+		   touching cl.cinematictime, so it needs its own check. */
+		if (cls.state != ca_active || cl.cinematictime > 0 ||
+			SCR_RoqPlaying())
 		{
 			R_DrawFill(0, 0, viddef.width, viddef.height, 0);
 		}

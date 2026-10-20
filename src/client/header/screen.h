@@ -56,6 +56,7 @@ void SCR_LoadImageWithPalette(
 				);
 
 qboolean SCR_PlayRoq(const char *arg, const char *dot);
+qboolean SCR_RoqPlaying(void);
 void SCR_PlayCinematic(char *name);
 qboolean SCR_DrawCinematic(void);
 void SCR_RunCinematic(void);

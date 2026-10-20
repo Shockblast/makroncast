@@ -64,6 +64,11 @@ static int roq_unwound = 0;
 /* Cbuf ROQ-park guard (see Cbuf_SetRoqGuard): reports whether the blocking
  * player owns the main thread. Registered once, always safe to call. */
 static int SCR_RoqBusy(void) { return roq_busy; }
+
+/* Public version for UI code (menu backdrop, etc.): true while the
+ * blocking RoQ player owns the main thread, including its parked
+ * menu/console loop. */
+qboolean SCR_RoqPlaying(void) { return roq_busy ? true : false; }
 static pvr_poly_hdr_t roq_hdrs[2];
 static int roq_hdrs_valid = 0;
 

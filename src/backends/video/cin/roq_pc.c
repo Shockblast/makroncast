@@ -269,6 +269,7 @@ static byte *roq_read_frame(byte *target) {
 }
 
 qboolean SCR_PlayRoq(const char *arg, const char *dot) { return false; }
+qboolean SCR_RoqPlaying(void) { return false; }
 
 cin_decoder_t cin_decoder_roq = {
 	"roq", "libdreamroq",
