@@ -30,6 +30,8 @@ void PVR_DrawParticles(void)
 	if (r_newrefdef.num_particles <= 0)
 		return;
 
+	Metrics_Begin("R_DrawParticles");
+
 	/* Live rebuild when the user toggles round/square (mirrors the GL
 	 * R_BeginFrame handling of r_particle_square->modified). */
 	if (r_particle_square && r_particle_square->modified)
@@ -115,6 +117,8 @@ void PVR_DrawParticles(void)
 			}
 		}
 	}
+
+	Metrics_End();
 }
 
 #endif /* RENDERER_PVR */

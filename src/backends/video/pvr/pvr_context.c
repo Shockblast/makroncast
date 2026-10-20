@@ -20,6 +20,7 @@ static int st_wrap = PVR_WRAP_REPEAT;         /* world tiling */
 static int st_filter = PVR_FILTER_BILINEAR;       /* default magnification */
 static int st_depthtest = PVR_DEPTH_ON;    /* GEQUAL default */
 static int st_depthwrite = -1;     /* -1 = auto (OP writes, TR doesn't) */
+static int st_cull = PVR_CULLING_NONE;  /* MD2 HW backface cull; rest stays NONE */
 static image_t *st_lasttex;
 static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
 static int st_lastlist = PVR_LIST_NONE;
@@ -115,6 +116,18 @@ void PVR_SetDepthWrite(int mode)
 	}
 }
 
+/* HW backface culling. Scoped to alias MD2s (the only pass that sets it):
+ * world/brush already cull per-surface in software and every other pass
+ * (sprites, beams, particles, water, sky, 2D) needs double-sided quads,
+ * so the default stays NONE and callers must restore it afterwards. */
+void PVR_SetCulling(int cull)
+{
+	if (cull != st_cull) {
+		st_cull = cull;
+		st_dirty = true;
+	}
+}
+
 /* Reset the header cache. MUST be called at every PVR_BeginFrame: the TA
  * forgets all headers on pvr_scene_begin, so a cache hit carried over from
  * the previous frame would skip the mandatory first header of the new scene
@@ -128,6 +141,7 @@ void PVR_ResetState(void)
 	st_lastlist = PVR_LIST_NONE;
 	st_filter = PVR_FILTER_BILINEAR;               /* default magnification */
 	st_depthwrite = -1;                            /* auto: OP writes, TR doesn't */
+	st_cull = PVR_CULLING_NONE;                    /* alias restores it per entity */
 	st_dirty = true;
 }
 
@@ -190,8 +204,9 @@ void PVR_FlushState(void)
 		cxt.depth.write = st_depthwrite ? PVR_DEPTHWRITE_ENABLE
 						: PVR_DEPTHWRITE_DISABLE;
 
-	/* culling disabled: Quake and PVR winding orders aren't normalized. */
-	cxt.gen.culling = PVR_CULLING_NONE;
+	/* Backface culling is per-pass state: the alias MD2 pass sets its
+	 * sense before flushing (everything else stays double-sided). */
+	cxt.gen.culling = st_cull;
 	cxt.gen.fog_type = PVR_FOG_DISABLE;
 
 	pvr_poly_compile(&st_hdr, &cxt);

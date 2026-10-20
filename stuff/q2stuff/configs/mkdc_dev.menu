@@ -70,6 +70,8 @@ begin diagnostics
     toggle "fullbright (no light)" r_fullbright
     toggle "lightmap only (gl)"   r_lightmap
     toggle "world lightmaps (pvr)" pvr_lightmaps
+    values "md2 culling (pvr)" pvr_cullalias "0-off" "1-ccw" "2-cw"
+    values "world culling (pvr)" pvr_cullworld "0-off" "1-ccw" "2-cw"
     action "fx & light tests..."   pushmenu testfx
     blank
 
@@ -79,6 +81,8 @@ begin diagnostics
     action "recompute vram"      "vram_recompute"
     action "soundlist"           "soundlist"
     action "texture list"        "imagelist"
+    action "pvr stats"           "pvr_stats"
+    action "metrics dump"         "metrics_dump"
     action "cvarlist"            "cvarlist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"

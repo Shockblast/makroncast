@@ -13,6 +13,7 @@
  *   - cvars_stub.c::Metrics_CvarsInit   <- registers cvars of each bridge
  *   - backends/ram/metrics_ram.c        <- defines MEM_PublishMetrics
  *   - backends/video/metrics_vram.c     <- event-driven, no VRAM_PublishMetrics
+ *   - backends/video/display/metrics_pvr.c <- defines PVR_PublishMetrics
  *   - Any future metrics_*.c              <- must appear here AND in cvars_stub.c
  */
 
@@ -31,11 +32,13 @@
  * as a retroactive cleanup (no legacy code).
  */
 __attribute__((weak)) void MEM_PublishMetrics(void);   /* metrics_ram.c */
+__attribute__((weak)) void PVR_PublishMetrics(void);   /* display/metrics_pvr.c (PVR TA stats) */
 /* __attribute__((weak)) void SNDMetrics_PublishMetrics(void); */  /* future */
 /* __attribute__((weak)) void Bridge_KOS_PublishMetrics(void); */    /* future */
 
 void Metrics_DispatchAll(void) {
 	if (MEM_PublishMetrics)  MEM_PublishMetrics();
+	if (PVR_PublishMetrics)  PVR_PublishMetrics();
 	/* if (SNDMetrics_PublishMetrics) SNDMetrics_PublishMetrics(); */
 	/* if (Bridge_KOS_PublishMetrics) Bridge_KOS_PublishMetrics(); */
 }

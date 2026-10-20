@@ -952,10 +952,9 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 					lasttimecalled = now;
 		}
 	}
-
-	Metrics_End();
-}
 	}
+	}
+	Metrics_End();
 }
 
 void

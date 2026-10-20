@@ -453,6 +453,7 @@ SV_Frame(int usec)
 		}
 
 		NET_Sleep(sv.time - svs.realtime);
+		Metrics_End();
 		return;
 	}
 

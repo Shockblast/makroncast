@@ -226,10 +226,12 @@ static inline uint32_t PVR_PackARGB(unsigned a, unsigned r,
 	return ((a << PVR_ALPHA_SHIFT) | (r << PVR_RED_SHIFT) |
 		(g << PVR_GREEN_SHIFT) | b);
 }
+
 static inline uint32_t PVR_Alpha8(float alpha)
 {
 	return ((uint32_t)(alpha * PVR_CHANNEL_MAXF) & PVR_PAL_IDX_MASK);
 }
+
 static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
 {
 	return (uint16_t)(((r >> PVR_R5_LOSS) << PVR_R5_SHIFT) |
@@ -237,11 +239,28 @@ static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
 			  (b >> PVR_R5_LOSS));
 }
 
+/* Hot-path light pack: clamp + minlight floor + gamma per channel, then
+ * ARGB pack. Inlines R_LightPackGamma (extern call, 3x per lit vertex) --
+ * bit-identical result, no call overhead. pal_gammatable/r_minlighttable
+ * come from r_shared.h. */
+static inline uint32_t PVR_PackLightGamma(int r, int g, int b, unsigned a)
+{
+	if (r < 0) r = 0; else if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
+	if (g < 0) g = 0; else if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
+	if (b < 0) b = 0; else if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
+	return ((a << PVR_ALPHA_SHIFT) |
+		((uint32_t)pal_gammatable[r_minlighttable[r]] << PVR_RED_SHIFT) |
+		((uint32_t)pal_gammatable[r_minlighttable[g]] << PVR_GREEN_SHIFT) |
+		(uint32_t)pal_gammatable[r_minlighttable[b]]);
+}
+
 /*============================================================================
  * cvar  (pvr_cvar.c)  -- PVR-equivalent cvars of the GL renderer
  *==========================================================================*/
 void     R_RegisterPVR(void);
 extern cvar_t *pvr_lightmaps;   /* 1 = lightmap multiply pass (default), 0 = vertex lighting */
+extern cvar_t *pvr_cullalias;   /* MD2 HW backface cull: 0 = off, 1 = CCW (default), 2 = CW */
+extern cvar_t *pvr_cullworld;   /* world/brush HW backface cull: same encoding */
 extern cvar_t *r_dither;        /* menu backdrop: 0 = off (transparent), 1 = multiply stipple, 2 = alpha stipple */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*); the GL build reads the same values via #define aliases in
@@ -300,6 +319,9 @@ void     PVR_DrawSky(void);
  *==========================================================================*/
 void     Draw_InitLocal(void);
 void     PVR_PolyBlend(void);        /* fullscreen blend (damage/water/suit) */
+int      PVR_2DStatQuads(void);      /* diagnostic 2D submit volume */
+int      PVR_2DStatVerts(void);
+void     PVR_2DStatReset(void);
 
 /*============================================================================
  * context  (pvr_context.c)  -- poly-header cache
@@ -311,6 +333,7 @@ void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header *
 void     PVR_SetFilter(int linear_1_nearest_0); /* magnification: BILINEAR default, NONE for dither */
 void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
 void     PVR_SetDepthWrite(int mode); /* depth-write override, -1 = auto */
+void     PVR_SetCulling(int cull);         /* PVR_CULLING_* (alias MD2s only) */
 void     PVR_FlushState(void);            /* compile+submit header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */
 

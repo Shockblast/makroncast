@@ -56,6 +56,8 @@ void PVR_DrawSky(void)
 	if (!sky_images[0])
 		return;
 
+	Metrics_Begin("R_DrawSky");
+
 	PVR_ListBegin(PVR_LIST_OP_POLY);
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* unlit sky */
@@ -101,6 +103,8 @@ void PVR_DrawSky(void)
 	}
 
 	PVR_SetDepthWrite(-1);                   /* back to OP-writes default */
+
+	Metrics_End();
 }
 
 #endif /* RENDERER_PVR */

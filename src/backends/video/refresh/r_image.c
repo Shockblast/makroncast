@@ -127,11 +127,54 @@ R_StripExt(const char *in, char *out, size_t outsize)
 	out[len] = '\0';
 }
 
+/* MRU cache for R_FindImage (HUD/status pics resolve by name every
+ * frame; the scan is linear over all slots with strip+strcmp per slot).
+ * Direct-mapped by djb2(lookup_name). Hits verify by name so slot
+ * reuse/wipe can never return a stale image; misses fall through. */
+#define FINDIMAGE_CACHE_BITS 6
+#define FINDIMAGE_CACHE_SIZE (1u << FINDIMAGE_CACHE_BITS)
+
+typedef struct {
+	uint32_t hash;
+	imagetype_t type;
+	image_t *image;   /* never NULL: misses are not cached */
+	int sequence;
+} findimage_cache_t;
+
+static findimage_cache_t r_findimage_cache[FINDIMAGE_CACHE_SIZE];
+
+static uint32_t
+FindImage_Hash(const char *s)
+{
+	uint32_t h = 5381u;
+	int c;
+
+	while ((c = *s++) != 0)
+		h = h * 33u + (uint32_t)c;
+	return h;
+}
+
+static void
+FindImage_CacheFill(const char *lookup_name, imagetype_t type, image_t *image)
+{
+	uint32_t h = FindImage_Hash(lookup_name);
+	findimage_cache_t *slot =
+		&r_findimage_cache[h & (FINDIMAGE_CACHE_SIZE - 1)];
+
+	slot->hash = h;
+	slot->type = type;
+	slot->image = image;
+	slot->sequence = registration_sequence;
+}
+
 image_t *R_FindImage(const char *name, imagetype_t type)
 {
 	char clean_name[MAX_QPATH];
 	char lookup_name[MAX_QPATH];
+	char extant_name[MAX_QPATH];
 	image_t *image;
+	findimage_cache_t *slot;
+	uint32_t h;
 	int i;
 
 	if (!name || !name[0])
@@ -141,12 +184,36 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	Q_replacebackslash(clean_name);
 	R_StripExt(clean_name, lookup_name, sizeof(lookup_name));
 
+	/* Cache hit? Registration-gated (sequence 0 = pre-registration,
+	 * cache stays off) and name-verified against slot reuse/wipe. */
+	h = FindImage_Hash(lookup_name);
+	slot = &r_findimage_cache[h & (FINDIMAGE_CACHE_SIZE - 1)];
+
+	if (registration_sequence != 0 && slot->hash == h &&
+	    slot->sequence == registration_sequence && slot->type == type)
+	{
+		/* NOTE: only positive results are cached. A NULL (miss) is
+		 * never stored: callers like R_SetSky probe several
+		 * extensions that strip to the same key (a.tga then a.pcx),
+		 * and a cached miss from the .tga attempt would block the
+		 * .pcx attempt that succeeds. */
+		image = slot->image;
+		if (image)
+		{
+			R_StripExt(image->name, extant_name, sizeof(extant_name));
+			if (image->name[0] && !strcmp(lookup_name, extant_name))
+			{
+				image->registration_sequence = registration_sequence;
+				return image;
+			}
+		}
+	}
+
 	/* 1. Search in the existing list (extension-agnostic) */
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
 		if (!image->name[0])
 			continue;
-		char extant_name[MAX_QPATH];
 		R_StripExt(image->name, extant_name, sizeof(extant_name));
 		if (!strcmp(lookup_name, extant_name))
 		{
@@ -165,6 +232,7 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 				break;
 			}
 			image->registration_sequence = registration_sequence;
+			FindImage_CacheFill(lookup_name, type, image);
 			return image;
 		}
 	}
@@ -173,8 +241,10 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	if (type == it_pic)
 	{
 		image = R_FindImageAtlas(lookup_name);
-		if (image)
+		if (image) {
+			FindImage_CacheFill(lookup_name, type, image);
 			return image;
+		}
 	}
 
 	/* 
@@ -183,6 +253,8 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	 * the final hardware/buffer upload.
 	 */
 	image = R_LoadPicBridge(clean_name, type);
+	if (image)
+		FindImage_CacheFill(lookup_name, type, image);
 
 	return image;
 }

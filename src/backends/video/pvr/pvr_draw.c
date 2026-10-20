@@ -16,6 +16,16 @@
 
 image_t *draw_chars;   /* console font (pics/conchars) */
 
+/* 2D submit volume (diagnostic): quads + verts submitted through the
+ * 2D quad emitters below. Read + reset once per frame by the metrics
+ * publisher; the `pvr_stats` command reads them without resetting. */
+static int pvr2d_quads;
+static int pvr2d_verts;
+
+int PVR_2DStatQuads(void) { return pvr2d_quads; }
+int PVR_2DStatVerts(void) { return pvr2d_verts; }
+void PVR_2DStatReset(void) { pvr2d_quads = 0; pvr2d_verts = 0; }
+
 /* Emit one textured 2D quad (2 triangles) into the PT list. */
 static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			   float sl, float tl, float sh, float th)
@@ -32,6 +42,9 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
 	PVR_BindTexture(img);
 	PVR_FlushState();
+
+	pvr2d_quads++;
+	pvr2d_verts += 6;
 
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;
@@ -78,6 +91,9 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_BindTexture(NULL);            /* untextured: pvr_poly_cxt_col */
 	PVR_FlushState();
+
+	pvr2d_quads++;
+	pvr2d_verts += 6;
 
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;

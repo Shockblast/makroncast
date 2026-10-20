@@ -1577,7 +1577,9 @@ SCR_UpdateScreen(void)
 	{
 		// Sys_DebugPrintf("SCR: Calling R_BeginFrame (state=%d, key_dest=%d, cin_time=%d)\n", 
 		// 	cls.state, cls.key_dest, cl.cinematictime);
+		Metrics_Begin("R_BeginFrame");
 		R_BeginFrame(separation[i]);
+		Metrics_End();
 
 		if (scr_draw_loading == 2)
 		{
@@ -1647,6 +1649,7 @@ SCR_UpdateScreen(void)
 			V_RenderView(separation[i]);
 			R_EndWorldRenderpass();
 
+			Metrics_Begin("SCR_2D");
 			SCR_DrawGameCrosshair();
 
 			SCR_DrawStats();
@@ -1688,6 +1691,7 @@ SCR_UpdateScreen(void)
 			M_Draw();
 
 			SCR_DrawLoading();
+			Metrics_End();
 		}
 	}
 
@@ -1703,7 +1707,9 @@ SCR_UpdateScreen(void)
 
 	SCR_Framecounter();
 	Metrics_End();
+	Metrics_Begin("R_EndFrame");
 	R_EndFrame();
+	Metrics_End();
 	in_update = false;
 	// Sys_DebugPrintf("SCR: SCR_UpdateScreen Finished.\n");
 }

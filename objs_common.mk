@@ -214,7 +214,8 @@ ifeq ($(MODE),debug)
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
-		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o
+		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o \
+		$(MAKRONCAST_SRC)/backends/video/display/metrics_pvr.o
 else
 	METRICS_OBJS_ :=
 endif

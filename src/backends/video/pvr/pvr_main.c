@@ -169,6 +169,8 @@ void R_RenderFrame(refdef_t *fd)
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 		return;                    /* loading plaque: no world yet */
 
+	Metrics_Begin("R_RenderFrame");
+
 	/* r_fulldark support (mirrors the GL build): keep the two cvars
 	 * mutually exclusive, then zero every lightstyle so the world
 	 * (per-vertex colors) and entity lighting render black, leaving
@@ -258,6 +260,8 @@ void R_RenderFrame(refdef_t *fd)
 	 * lens pass): damage flash, underwater, quad/suit tints. The PT HUD
 	 * drawn later covers it back. */
 	PVR_PolyBlend();
+
+	Metrics_End();
 }
 
 void R_BeginFrame(float camera_separation)

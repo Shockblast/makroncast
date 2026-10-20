@@ -60,6 +60,43 @@ void Metrics_Reset_f(void) {
 	Com_Printf("Metrics reset.\n");
 }
 
+/* One-shot serial dump of last frame's timers (overlay unreadable over
+ * screenshots for 40+ rows; the user can't type in the emulator, so this
+ * runs from the dev menu). Counter gauges (PVR_2D*/PVR_Vtx*) print as
+ * integers; other gauges live in the mem overlay. */
+void Metrics_Dump_f(void) {
+	int i, shown = 0;
+
+	Com_Printf("metrics last frame timers (ms):\n");
+	for (i = 0; i < num_metrics_display; i++) {
+		const metric_display_t *m = &metrics_display[i];
+		if (m->is_gauge)
+			continue;
+		Com_Printf("  %-16s %7.3f (%u)\n", m->name, m->total_time_ms,
+			   (unsigned)m->count);
+		shown++;
+	}
+	if (!shown)
+		Com_Printf("  (none -- enable cl_metrics_profiling)\n");
+
+	Com_Printf("metrics counters:\n");
+	shown = 0;
+	for (i = 0; i < num_metrics_display; i++) {
+		const metric_display_t *m = &metrics_display[i];
+		if (!m->is_gauge)
+			continue;
+		/* gauges store raw values (counts, bytes); the mem overlay
+		 * formats them as MB/KB, here they print as integers */
+		if (strncmp(m->name, "PVR_2D", 6) != 0 &&
+		    strncmp(m->name, "PVR_Vtx", 7) != 0)
+			continue;
+		Com_Printf("  %-16s %.0f\n", m->name, m->total_time_ms);
+		shown++;
+	}
+	if (!shown)
+		Com_Printf("  (none)\n");
+}
+
 void Metrics_Init(void) {
 	Mem_Zero(metrics, sizeof(metrics));
 	num_metrics = 0;

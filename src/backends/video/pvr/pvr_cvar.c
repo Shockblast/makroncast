@@ -15,6 +15,8 @@
 #ifdef RENDERER_PVR
 
 cvar_t *pvr_lightmaps;
+cvar_t *pvr_cullalias;
+cvar_t *pvr_cullworld;
 cvar_t *r_dither;
 
 void R_RegisterPVR(void)
@@ -26,6 +28,18 @@ void R_RegisterPVR(void)
 	 * vertex mode automatically when the atlases don't fit),
 	 * 0 = per-vertex lighting (cheapest VRAM). */
 	pvr_lightmaps = Cvar_Get("pvr_lightmaps", "1", CVAR_ARCHIVE);
+
+	/* MD2 HW backface cull (mirrors GL's glCullFace(GL_FRONT)): 0 = off
+	 * (legacy double-sided), 1 = cull CCW (default), 2 = cull CW.
+	 * If models show holes, the sense is backwards: flip it at runtime
+	 * (dev menu) instead of rebuilding. */
+	pvr_cullalias = Cvar_Get("pvr_cullalias", "1", CVAR_ARCHIVE);
+
+	/* World/brush HW backface cull (same GL_FRONT parity as above).
+	 * Redundant with the software sidebit filter by design: every
+	 * submitted poly is already front-facing, so this only guards
+	 * future emitters. Separate cvar to bisect winding issues. */
+	pvr_cullworld = Cvar_Get("pvr_cullworld", "1", CVAR_ARCHIVE);
 
 	/* 0 = no menu backdrop (transparent, diagnostic), 1 = classic
 	 * DST_COLOR/ZERO multiply stipple, 2 = alpha-blended stipple

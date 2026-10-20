@@ -162,10 +162,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 			r = (int)racc; g = (int)gacc; b = (int)bacc;
 		}
 		/* Minlight floor + gamma, same order as R_BuildLightMap. */
-		r = R_LightPackGamma(r);
-		g = R_LightPackGamma(g);
-		b = R_LightPackGamma(b);
-		return PVR_PackARGB(PVR_CHANNEL_MAX, r, g, b);
+		return PVR_PackLightGamma(r, g, b, PVR_CHANNEL_MAX);
 	}
 }
 
@@ -549,6 +546,24 @@ void PVR_DrawAlphaSurfaces(void)
 
 
 /*
+ * HW backface sense for world/brush polys. Same GL_FRONT parity as the
+ * alias path (front faces are CW on screen -> cull CCW), but no lefthand
+ * flip: neither the world MVP nor brush entities ever mirror. The walk
+ * already keeps front-facing surfaces only, so with correct winding this
+ * discards nothing -- it is a guard, not an optimization.
+ */
+static int PVR_WorldCullMode(void)
+{
+	int v = pvr_cullworld ? (int)pvr_cullworld->value : 1;
+
+	if (v == 2)
+		return PVR_CULLING_CW;
+	if (v == 0)
+		return PVR_CULLING_NONE;
+	return PVR_CULLING_CCW;
+}
+
+/*
  * Draw the opaque world chains built by the shared R_RecursiveWorldNode
  * (r_world.c). The shared walk routes sky -> R_AddSkySurface and translucent ->
  * r_alpha_surfaces; only the opaque surfaces land in image->texturechain, which
@@ -605,6 +620,8 @@ void R_DrawWorld_PVR(void)
 	if (!r_worldmodel)
 		return;
 
+	Metrics_Begin("R_DrawWorld");
+
 	VectorCopy(r_origin, modelorg);   /* plane-side tests need the viewpoint */
 
 	/* auto cycle the world frame for texture animation (same as gl R_DrawWorld) */
@@ -613,6 +630,11 @@ void R_DrawWorld_PVR(void)
 
 	/* shared mark/draw walk builds the per-image chains (r_world.c) */
 	R_RecursiveWorldNode(&ent, r_worldmodel->nodes);
+
+	/* HW backface guard for the world + lightmap passes below (glow and
+	 * alpha surfaces run later under NONE -- their chains are already
+	 * front-facing only, so output is identical either way). */
+	PVR_SetCulling(PVR_WorldCullMode());
 
 	/* Lightmap mode needs cvar + resident atlases (OOM-safe: otherwise the
 	 * classic per-vertex colors below, no multiply pass). Forced off by
@@ -633,6 +655,10 @@ void R_DrawWorld_PVR(void)
 	 * dlights even in fullbright/fulldark, like the GL build). */
 	if (s_lightmap_pass || (r_dynamic && r_dynamic->value))
 		PVR_DrawWorldLightmaps();
+
+	PVR_SetCulling(PVR_CULLING_NONE);
+
+	Metrics_End();
 }
 
 /*
@@ -699,6 +725,13 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 
 	/* entity MVP: world * translate * rotate * scale */
 	PVR_SetupEntityMatrices(currententity);
+
+	/* HW backface guard (same sense as the world: the per-surface SW
+	 * test below already kept front faces only). Restored at the end
+	 * so the sprite/beam/particle passes stay double-sided. */
+	PVR_SetCulling(PVR_WorldCullMode());
+
+	Metrics_Begin("R_BrushEmit");
 
 	PVR_ListBegin(PVR_LIST_OP_POLY);
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
@@ -792,6 +825,9 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 		}
 	}
 
+	PVR_SetCulling(PVR_CULLING_NONE);
+
+	Metrics_End();   /* R_BrushEmit */
 	PVR_RestoreWorldMatrix();
 }
 

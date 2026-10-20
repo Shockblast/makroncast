@@ -25,6 +25,7 @@
 #define PVR_NUM_BEAM_SEGS 6
 
 static float s_lerp[4 * MAX_VERTS];
+static uint32_t s_colU[MAX_VERTS];   /* per-unique-vert lit colors (hoisted) */
 
 #define PVR_ALIAS_MAX_PRIM 64
 
@@ -40,7 +41,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 {
 	shz_vec4_t clip[PVR_ALIAS_MAX_PRIM];
 	int anyvis = 0, allvis = 1;
-	int i;
+	int i, a, b, c;
 
 	if (count < PVR_MIN_POLY_VERTS || count > PVR_ALIAS_MAX_PRIM)
 		return 0;
@@ -77,11 +78,18 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 	}
 
 	/* fan -> triangles (0, i, i+1); strip -> consecutive triples
-	 * (i, i+1, i+2): each clipped independently, always terminated. */
+	 * (i, i+1, i+2): each clipped independently, always terminated.
+	 * Strip parity: odd strip triangles wind backwards (GL flips them
+	 * internally), so swap b/c there -- otherwise HW culling eats
+	 * every other triangle of the strip. */
 	for (i = 0; i < count - 2; i++) {
-		int a = is_fan ? 0 : i;
-		int b = is_fan ? i + 1 : i + 1;
-		int c = is_fan ? i + 2 : i + 2;
+		if (is_fan) {
+			a = 0; b = i + 1; c = i + 2;
+		} else if (i & 1) {
+			a = i; b = i + 2; c = i + 1;
+		} else {
+			a = i; b = i + 1; c = i + 2;
+		}
 		PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
 					  tex[a * 2], tex[a * 2 + 1],
 					  tex[b * 2], tex[b * 2 + 1],
@@ -93,18 +101,39 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 
 /* Walk the glcommand list emitting each primitive. white=0 uses directional
  * lighting (base skin); white=1 forces full-bright white vertex colors for
- * the additive glow overlay (same lerped verts in s_lerp, same UVs). */
+ * the additive glow overlay (same lerped verts in s_lerp, same UVs).
+ * Lighting is hoisted out of the strip walk: one pack per UNIQUE model
+ * vert into s_colU, then gather per glcmd index (strip indices repeat
+ * shared verts across prims, so per-index lighting recomputes ~2x). */
 static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 				uint32_t vtx_alpha, int white)
 {
 	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
+	float l;
+	int j;
+
+	if (!white)
+	{
+		/* Directional shade + minlight floor + gamma, mirroring the
+		 * GL entity path (gl_mesh.c: minlight[] then GLBUFFER_COLOR's
+		 * pal_gammatable). No intensity boost here either: GL only
+		 * boosts textures, never entity vertex colors. */
+		unsigned alpha8 = vtx_alpha >> PVR_ALPHA_SHIFT;
+		for (j = 0; j < paliashdr->num_xyz; j++)
+		{
+			l = shadedots[verts[j].lightnormalindex];
+			int r = (int)(l * shadelight[0] * PVR_CHANNEL_MAXF);
+			int g = (int)(l * shadelight[1] * PVR_CHANNEL_MAXF);
+			int b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
+			s_colU[j] = PVR_PackLightGamma(r, g, b, alpha8);
+		}
+	}
 
 	while (1)
 	{
 		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
 		float tex[PVR_ALIAS_MAX_PRIM * 2];
 		uint32_t col[PVR_ALIAS_MAX_PRIM];
-		float l;
 		int n = 0;
 
 		count = *order++;
@@ -131,29 +160,35 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			idx[n] = order[2];
 			order += 3;
 
-			if (white) {
-				col[n] = PVR_WHITE_ARGB;
-			} else {
-				/* Directional shade + minlight floor + gamma, mirroring the
-				 * GL entity path (gl_mesh.c: minlight[] then GLBUFFER_COLOR's
-				 * pal_gammatable). No intensity boost here either: GL only
-				 * boosts textures, never entity vertex colors. */
-				l = shadedots[verts[idx[n]].lightnormalindex];
-				{
-					int r = (int)(l * shadelight[0] * PVR_CHANNEL_MAXF);
-					int g = (int)(l * shadelight[1] * PVR_CHANNEL_MAXF);
-					int b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
-					r = R_LightPackGamma(r);
-					g = R_LightPackGamma(g);
-					b = R_LightPackGamma(b);
-					col[n] = vtx_alpha | ((unsigned)r << PVR_RED_SHIFT) | ((unsigned)g << PVR_GREEN_SHIFT) | (unsigned)b;
-				}
-			}
+			col[n] = white ? PVR_WHITE_ARGB : s_colU[idx[n]];
 			n++;
 		} while (n < count);
 
 		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
 	}
+}
+
+/* HW backface sense for one alias entity. Mirrors GL's
+ * glCullFace(GL_FRONT): Quake MD2 front faces are CW on screen, so the
+ * default culls CCW. The view weapon mirrors X when r_lefthand == 1,
+ * which flips screen winding, so it uses the opposite sense. */
+static int PVR_AliasCullMode(qboolean is_weapon)
+{
+	int v = pvr_cullalias ? (int)pvr_cullalias->value : 1;
+	int cull;
+
+	if (v == 2)
+		cull = PVR_CULLING_CW;
+	else if (v == 0)
+		cull = PVR_CULLING_NONE;
+	else
+		cull = PVR_CULLING_CCW;
+
+	if (cull != PVR_CULLING_NONE && is_weapon &&
+	    r_lefthand && r_lefthand->value == PVR_LEFTHAND_VALUE)
+		cull = (cull == PVR_CULLING_CW) ? PVR_CULLING_CCW : PVR_CULLING_CW;
+
+	return cull;
 }
 
 /*
@@ -188,7 +223,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		return;
 	}
 
-	/* lighting */
+	/* lighting (timed under R_AliasSetup: per-entity fixed cost) */
+	Metrics_Begin("R_AliasSetup");
 	if (currententity->flags &
 		(RF_SHELL_HALF_DAM | RF_SHELL_GREEN | RF_SHELL_RED |
 		 RF_SHELL_BLUE | RF_SHELL_DOUBLE))
@@ -247,6 +283,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		/* OOM fallback: restore before leaving, the entity MVP is
 		 * already loaded (same leak as the fixed end-of-function
 		 * case, only hits when VRAM is exhausted). */
+		Metrics_End();   /* R_AliasSetup */
 		PVR_RestoreWorldMatrix();
 		return;
 	}
@@ -267,6 +304,9 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	}
 	PVR_SetWrap(PVR_WRAP_REPEAT);                     /* REPEAT (GL leaves skins wrapping;
 					     * never inherit a CLAMP pass) */
+	/* HW backface cull, scoped to this entity (sprites/beams/particles
+	 * stay double-sided: the reset at the end restores NONE). */
+	PVR_SetCulling(PVR_AliasCullMode((currententity->flags & RF_WEAPONMODEL) != 0));
 	PVR_FlushState();
 
 	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp).
@@ -318,10 +358,14 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
+	Metrics_End();   /* R_AliasSetup (lighting, matrices, bind, frames) */
+	Metrics_Begin("R_AliasLerp");
 	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
 		    move, frontv, backv);
+	Metrics_End();
 
 	/* base skin pass (directional lighting) */
+	Metrics_Begin("R_AliasEmit");
 	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0);
 
 	/* Additive glow overlay (mirrors gl_mesh.c): redraw the mesh with the
@@ -354,7 +398,10 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	/* The entity MVP was loaded above: restore the world MVP so later
 	 * world-space passes (glow, water) never inherit it. A stale entity
 	 * matrix here displaces world geometry around the entity origin
-	 * (e.g. a glow piece visibly orbiting a spinning item). */
+	 * (e.g. a glow piece visibly orbiting a spinning item). The cull
+	 * sense is per-entity state too: back to NONE for the quad passes. */
+	Metrics_End();   /* R_AliasEmit (base pass + glow overlay) */
+	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 }
 
@@ -513,8 +560,12 @@ void PVR_DrawEntitiesOnList(void)
 	if (!r_drawentities->value)
 		return;
 
+	Metrics_Begin("R_DrawEntities");
+
 	PVR_DrawEntitiesPass(false);   /* opaque: stays in OP */
 	PVR_DrawEntitiesPass(true);    /* translucent: OP done, TR opens once */
+
+	Metrics_End();
 }
 
 /*
@@ -528,6 +579,8 @@ void PVR_DrawViewModel(void)
 
 	if (!r_drawentities->value)
 		return;
+
+	Metrics_Begin("R_DrawViewModel");
 
 	for (i = 0; i < r_newrefdef.num_entities; i++)
 	{
@@ -547,6 +600,8 @@ void PVR_DrawViewModel(void)
 
 		PVR_DrawAliasModel(currententity, currentmodel, false);
 	}
+
+	Metrics_End();
 }
 
 #endif /* RENDERER_PVR */

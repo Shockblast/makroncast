@@ -44,6 +44,7 @@ cvar_t *cl_metrics_threshold = NULL;
  *                                                  this file AND metrics_dispatcher.c
  */
 __attribute__((weak)) void VRAM_CvarsInit(void) { /* Plan 2: override */ }
+__attribute__((weak)) void PVRStats_CvarsInit(void) { }  /* display/metrics_pvr.c */
                    void MEM_CvarsInit(void); /* declared in metrics_ram.c */
 __attribute__((weak)) void MEM_CvarsInit(void) { }
 /* __attribute__((weak)) void SNDMetrics_CvarsInit(void) { } */  /* future */
@@ -51,6 +52,7 @@ __attribute__((weak)) void MEM_CvarsInit(void) { }
 
 /* Forward declaration of Metrics_Reset_f (defined in metrics.c) */
 extern void Metrics_Reset_f(void);
+extern void Metrics_Dump_f(void);
 
 void Metrics_CvarsInit(void) {
 	/* Shared cvars of the metrics subsystem.
@@ -59,6 +61,7 @@ void Metrics_CvarsInit(void) {
 	cl_metrics_mem       = Cvar_Get("cl_metrics_mem",       "0", 0);
 	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
+	Cmd_AddCommand("metrics_dump", Metrics_Dump_f);
 	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
 	Cmd_AddCommand("mem_buffers",   Mem_Buffers_f);
 	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
@@ -67,6 +70,7 @@ void Metrics_CvarsInit(void) {
 	/* Delegate to each bridge that owns cvars.
 	 * No guard needed: the weak stub guarantees the symbol always exists. */
 	VRAM_CvarsInit();
+	PVRStats_CvarsInit();
 	MEM_CvarsInit();
 	/* SNDMetrics_CvarsInit(); */
 	/* Bridge_KOS_CvarsInit(); */
