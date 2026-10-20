@@ -549,6 +549,12 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - **Compiler**: gcc (PC) / sh-elf-gcc (Dreamcast via KOS)
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
 
+## Code Style
+- No anonymous (bare `{}`) blocks to scope locals mid-function or inside
+  `case` labels: declare all locals at the top of the function, next to the
+  existing declarations. Consistent with the codebase and safe for the
+  SH-4 toolchain.
+
 ---
 
 ## Debugging Methodology (distilled Oct-2026 render-fix session)
