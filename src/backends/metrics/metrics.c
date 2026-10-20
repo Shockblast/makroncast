@@ -62,8 +62,8 @@ void Metrics_Reset_f(void) {
 
 /* One-shot serial dump of last frame's timers (overlay unreadable over
  * screenshots for 40+ rows; the user can't type in the emulator, so this
- * runs from the dev menu). Counter gauges (PVR_2D*/PVR_Vtx*) print as
- * integers; other gauges live in the mem overlay. */
+ * runs from the dev menu). Counter gauges ("PVR_2D.." / "PVR_Vtx.."
+ * prefixes) print as integers; other gauges live in the mem overlay. */
 void Metrics_Dump_f(void) {
 	int i, shown = 0;
 
