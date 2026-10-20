@@ -183,9 +183,12 @@
 #define PVR_CLIP_PARALLEL_EPS  1e-8f
 #define PVR_MIN_POLY_VERTS     3
 
-/* Depth biases (added to submitted 1/w). */
+/* Depth biases (added to submitted 1/w). The UI 2D plane sits at
+ * PVR_2D_Z (1.0): keep flares below it so a depth-sorted presenter
+ * composites them behind menus/HUD/console, while staying above all
+ * legit world depth (1/w tops out at 1/near = 0.25). */
 #define PVR_WEAPON_DEPTH_BIAS  0.1f
-#define PVR_FLARE_DEPTH_BIAS   1.0f
+#define PVR_FLARE_DEPTH_BIAS   0.5f
 
 /* Dlight fan + beam + shadow tuning. */
 #define PVR_DLIGHT_FAN_SEGS    16
