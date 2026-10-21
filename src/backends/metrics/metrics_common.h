@@ -18,10 +18,13 @@
 #define METRICS_COMMON_H
 
 /* NOTE on includes:
- * - We do NOT include "header/common.h" or "header/metrics.h" directly. The
- *   forced include in Makefile:37 (`-include src/common/header/common.h`)
- *   applies to every .c (except backends/ram/ which has an override) and
- *   transitively brings in metrics.h via common.h:36.
+ * - We do NOT include "header/common.h" or "header/metrics.h" directly:
+ *   backends/ram/ compiles without the common prologue (header conflicts),
+ *   so the bridge TUs that need engine services (Com_Printf,
+ *   Cmd_AddCommand, ...) must include "common/header/common.h" explicitly.
+ *   The old forced `-include` is gone from the Makefile; relying on
+ *   transitive includes (e.g. via pvr_local.h, only present in PVR builds)
+ *   breaks the other renderer targets (seen with metrics_pvr.c on GLdc).
  * - "metrics.h" IS included by name: WRAP_INC already has
  *   `-I$(MAKRONCAST_SRC)/common/header`, so it resolves from anywhere.
  */

@@ -30,9 +30,10 @@
  * callsite that needs the full image_t definition. The header (.h) uses
  * forward-declaration to avoid coupling.
  *
- * NOTE: this file is NOT under backends/ram/, so the forced include
- * from Makefile:37 (-include src/common/header/common.h) DOES apply -- we
- * don't need an explicit #include "common.h" here.
+ * NOTE: engine services (Com_Printf, Cmd_AddCommand, ...) arrive via
+ * r_shared.h below, not via any forced include (the old Makefile
+ * `-include common.h` is gone; relying on transitive renderer-only
+ * headers breaks the other targets -- see metrics_pvr.c on GLdc).
  */
 
 #include "../../../backends/metrics/metrics_common.h"           /* Metrics_SetGauge, ENABLE_METRICS */

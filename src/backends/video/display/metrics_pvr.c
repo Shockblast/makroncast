@@ -30,6 +30,7 @@
  */
 
 #include "../../../backends/metrics/metrics_common.h"   /* Metrics_SetGauge, ENABLE_METRICS */
+#include "../../../common/header/common.h"   /* Com_Printf, Cmd_AddCommand (no forced include; PVR builds got these via pvr_local.h) */
 
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
 #include "../pvr/pvr_local.h"   /* dc/pvr.h umbrella: pvr_get_stats */
