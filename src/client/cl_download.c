@@ -592,6 +592,11 @@ CL_NormalizeDownloadPath(const char *in, char *out, size_t outlen)
 	 * are rejected as before. */
 	if (!in || !out || (outlen == 0))
 	{
+		if (out && (outlen > 0))
+		{
+			out[0] = '\0';
+		}
+
 		return;
 	}
 
@@ -663,7 +668,7 @@ static qboolean
 CL_DownloadFilter(const char *filename)
 {
 	size_t i;
-	char norm[MAX_OSPATH];
+	char norm[MAX_OSPATH] = {0};
 	static const char *extensions[] = {
 		".dll",
 		".dylib",
