@@ -115,7 +115,7 @@ SEC_RFACE       = 19  # {i firstedge, H numedges, H flags(render), I plane_idx,
 #                       i texinfo_idx, h texmin_s, h texmin_t,
 #                       h ext_s, h ext_t, 4B styles, i lightofs}           32B
 SEC_RMARKSURF   = 20  # I[] surface indices
-SEC_RVIS        = 21  # raw visibility blob
+SEC_RVIS        = 21  # OBSOLETE (baker v3+): renderer shares sec 11
 SEC_RLEAF       = 22  # {6f minmaxs, i contents, i cluster, i area,
 #                       I firstmark_idx, I nummarks}                       44B
 SEC_RNODE       = 23  # {6f minmaxs, i contents(CONTENTS_NODE), I plane_idx,
@@ -567,8 +567,10 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     ctx['sections'][SEC_RMARKSURF] = \
         array.array('I', marks).tobytes()
 
-    # visibility
-    ctx['sections'][SEC_RVIS] = bsp.lump_bytes(L_VISIBILITY)
+    # visibility (sec 21): NOT emitted since baker v3. The renderer
+    # shares the collision copy (sec 11) via CM_GetVisibility(), so a
+    # second copy in the container was ~150-300 KB of dead weight per
+    # map. The loader accepts both layouts (old files still carry it).
 
     # leafs (mleaf_t logical)
     out = bytearray()

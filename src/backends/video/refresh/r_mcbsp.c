@@ -85,13 +85,20 @@ MCBR_FindSections(const byte *base, int length)
 	}
 
 	/* structural sections must be present (empty blobs allowed); the
-	   lighting blob may legitimately be absent on fullbright maps */
+	   lighting blob may legitimately be absent on fullbright maps, and
+	   the renderer vis blob (sec 21) is obsolete since the baker v3
+	   stopped emitting it - the renderer shares the collision copy
+	   via CM_GetVisibility(), so old files with it still load but new
+	   files no longer carry the ~150-300 KB duplicate. */
 	for (i = MCB_SEC_RVERTEX; i <= MCB_SEC_RSUBMODEL; i++)
 	{
-		if ((mcbr_sec_ofs[i] == 0) && (mcbr_sec_len[i] == 0))
+		if ((i == MCB_SEC_RVIS) ||
+			(mcbr_sec_ofs[i] != 0) || (mcbr_sec_len[i] > 0))
 		{
-			return false;
+			continue;
 		}
+
+		return false;
 	}
 
 	return true;
@@ -770,7 +777,8 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	hunkSize += HUNK_ALIGN_SIZE(np * sizeof(cplane_t));
 	hunkSize += MCBSP_CalcFacesSize(nti);
 	hunkSize += HUNK_ALIGN_SIZE(nm * sizeof(msurface_t *));
-	hunkSize += HUNK_ALIGN_SIZE(mcbr_sec_len[MCB_SEC_RVIS]);
+	/* NOTE: no HUNK for SEC_RVIS - MCBSP_LoadVisibility shares the
+	   collision copy via CM_GetVisibility() instead of allocating. */
 	hunkSize += HUNK_ALIGN_SIZE(nl * sizeof(mleaf_t));
 	hunkSize += HUNK_ALIGN_SIZE(nn * sizeof(mnode_t));
 	hunkSize += HUNK_ALIGN_SIZE(ns * sizeof(model_t));

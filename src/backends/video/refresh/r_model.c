@@ -357,14 +357,16 @@ void Mod_Modellist_f(void)
 		switch (mod->type) {
 		case mod_brush:
 		{
-			int lm = mod->lightdata_filelen;
-			brush_total += size + lm;
+			/* extradatasize (Hunk_End delta) already includes the
+			   lightdata blob (Hunk_Alloc in Mod_LoadLighting /
+			   MCBSP_LoadLightdata): adding lightdata_filelen again
+			   would double-count ~1 MB on lit maps like power2. */
+			brush_total += size;
 			brush_count++;
-			if (lm > 0 && (lm > 1024 || size > 0))
+			if (size > 0)
 			{
-				int total_size = size + lm;
 				Com_Printf("  B %4dK : %s %s\n",
-					total_size / 1024,
+					size / 1024,
 					mod->name,
 					in_use);
 			}
