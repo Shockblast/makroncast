@@ -179,7 +179,16 @@ Qcommon_Mainloop(void)
 		if (!cl_timedemo->value)
 		{
 			// Throttle the game a little bit.
-			if (busywait->value)
+			if (busywait->value == 2)
+		{
+			// Cooperative yield: hand the CPU to streaming/audio
+			// threads and resume immediately. No sleep quantum is
+			// added (unlike the 0 branch), so frame pacing keeps
+			// full precision while no thread is starved by the
+			// spin (unlike the 1 branch).
+			Sys_ThreadYield();
+		}
+		else if (busywait->value)
 			{
 				// Sys_CpuPause() uses hardware timer (timer_spin_delay_us)
 				// for precise 5μs delay on Dreamcast

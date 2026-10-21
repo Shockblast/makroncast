@@ -34,6 +34,16 @@
 #define MAX_CHANNELS 64
 #define MAX_RAW_SAMPLES 8192
 
+/* [DC] Max overlapping voices for the same entity/channel (S_PickChannel
+ * overlap preference). Bounds rapid-fire mush on long one-shots while
+ * never stop/play-cycling a young voice; beyond the cap the oldest
+ * (settled) voice is cut, like stock. */
+#define DC_MAX_SAMECHAN 3
+/* [DC] Minimum age (ms) of the oldest same-channel voice before it may
+ * be cut. Below the floor, keep overlapping even over the cap: cutting
+ * younger voices re-enters the rapid stop/play cycle (AICA desync). */
+#define DC_CUT_FLOOR_MS 150
+
 /*
  * Holds one sample with 2 channels
  */
@@ -145,6 +155,9 @@ typedef struct
 	int autoframe;
 	float oal_vol;
 	int srcnum;
+	vec3_t snd_last_origin;     /* [DC] last position sent to AL */
+	qboolean snd_last_relative; /* [DC] last relative mode sent to AL */
+	qboolean snd_placed;        /* [DC] false until first AL_Spatialize */
 #endif
 } channel_t;
 

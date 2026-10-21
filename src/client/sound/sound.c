@@ -891,6 +891,9 @@ S_PickChannel(int entnum, int entchannel)
 	int life_left;
 	channel_t *ch;
 	const int plnum = cl.playernum + 1;
+#ifdef PLATFORM_DC
+	int override_candidate = -1;
+#endif
 
 	if (entchannel < 0)
 	{
@@ -901,6 +904,60 @@ S_PickChannel(int entnum, int entchannel)
 	if (entchannel != 0) {
 		for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
 			if (channels[ch_idx].entnum == entnum && channels[ch_idx].entchannel == entchannel) {
+#ifdef PLATFORM_DC
+				/* AICA voices glitch when the same source is
+				   stop/rebind/play-cycled faster than the hardware
+				   settles: every rapid-fire shot after the first cuts
+				   the previous one on the same voice (audible desync
+				   from the 2nd shot on). If the occupant is a one-shot
+				   still playing and a free voice exists, overlap on
+				   the free voice instead; fall back to the override
+				   when nothing is free. Unbounded overlap turns into
+				   mush on long sounds (e.g. 474 ms blaster shots at
+				   10/s), so cap same-channel polyphony and cut the
+				   oldest (settled) voice beyond the cap. Loops keep
+				   the stock cut. */
+				if (!channels[ch_idx].autosound &&
+				    channels[ch_idx].end > paintedtime)
+				{
+					int same = 0;
+					int oldest = ch_idx;
+					int c;
+
+					for (c = 0; c < s_numchannels; c++) {
+						if (channels[c].sfx &&
+						    channels[c].entnum == entnum &&
+						    channels[c].entchannel == entchannel &&
+						    !channels[c].autosound &&
+						    channels[c].end > paintedtime)
+						{
+							same++;
+
+							if (channels[c].start_time <
+							    channels[oldest].start_time)
+							{
+								oldest = c;
+							}
+						}
+					}
+
+					/* Overlap while under the cap, or while even
+					   the oldest instance is younger than the cut
+					   floor (cutting it would re-enter the rapid
+					   stop/play cycle). At/over cap with a settled
+					   oldest, cut it like stock. */
+					if (same < DC_MAX_SAMECHAN ||
+					    paintedtime - channels[oldest].start_time <=
+					    DC_CUT_FLOOR_MS)
+					{
+						override_candidate = oldest;
+						break;
+					}
+
+					first_to_die = oldest;
+					goto got_channel;
+				}
+#endif
 				first_to_die = ch_idx;
 				goto got_channel;
 			}
@@ -914,6 +971,15 @@ S_PickChannel(int entnum, int entchannel)
 			goto got_channel;
 		}
 	}
+
+#ifdef PLATFORM_DC
+	/* No free voice: fall back to cutting our own previous sound. */
+	if (override_candidate != -1)
+	{
+		first_to_die = override_candidate;
+		goto got_channel;
+	}
+#endif
 
 	// 3. No free channels, kick based on priority
 	// Tiers: 

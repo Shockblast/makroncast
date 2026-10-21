@@ -557,6 +557,7 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 
 void PVR_DrawEntitiesOnList(void)
 {
+	PVR_EntityLightmapsReset();
 	if (!r_drawentities->value)
 		return;
 

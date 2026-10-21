@@ -267,6 +267,20 @@ void Sys_CpuPause(void)
 	timer_spin_delay_us(5);
 }
 
+/*
+ * Sys_ThreadYield (Dreamcast cooperative yield, busywait 2)
+ *
+ * Yields the remainder of the timeslice (thd_pass) instead of sleeping
+ * or spinning: the KOS streaming thread (snd_stream music/cinematics)
+ * and the ALdc pump run promptly, while the frame clock keeps spin
+ * precision (no sleep quantum is added, unlike Sys_Nanosleep which
+ * wakes on the ~10 ms scheduler tick and caps the framerate).
+ */
+void Sys_ThreadYield(void)
+{
+	thd_pass();
+}
+
 
 // File/dir search implementation for KOS
 static DIR *f_dir = NULL;

@@ -413,6 +413,8 @@ void     PVR_RenderLensFlares(void);
  *==========================================================================*/
 void     R_DrawWorld_PVR(void);
 void     PVR_DrawWorldGlow(void);
+void     PVR_DrawEntityLightmaps(void);
+void     PVR_EntityLightmapsReset(void);
 void     PVR_DrawAlphaSurfaces(void);
 void     PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 				qboolean translucent);

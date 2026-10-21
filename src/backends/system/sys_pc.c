@@ -36,6 +36,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/select.h> /* for fd_set */
+#include <sched.h> /* for sched_yield */
 #ifndef FNDELAY
 #define FNDELAY O_NDELAY
 #endif
@@ -67,6 +68,17 @@ void Sys_CpuPause(void) {
 #if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("pause" ::: "memory");
 #endif
+}
+
+/*
+ * Sys_ThreadYield (PC cooperative yield, busywait 2)
+ *
+ * sched_yield(): runs the OS scheduler immediately without adding any
+ * sleep quantum, so the frame clock keeps full precision while audio
+ * and streaming threads are never starved by the spin.
+ */
+void Sys_ThreadYield(void) {
+	sched_yield();
 }
 
 

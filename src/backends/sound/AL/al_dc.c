@@ -22,6 +22,15 @@ static ALuint     al_sources[MAX_CHANNELS];
 static ALsizei    al_source_count = 0;
 static qboolean   al_initialized = false;
 
+/* Newborn-source reap grace (ms). alSourcePlay on AICA is async: right
+ * after the call the source may still read INITIAL (or even STOPPED)
+ * until the hardware start takes effect. The per-frame update runs right
+ * after issue at high framerates, so reaping on the first STOPPED read
+ * murders sounds milliseconds after they start (rapid-fire stutter).
+ * Sounds shorter than the grace keep playing; genuinely finished ones
+ * stay STOPPED and are reaped on the next poll. */
+#define AL_REAP_GRACE_MS 100
+
 /* ----------------------------------------------------------------- */
 
 qboolean SND_Init(snd_info_t *info)
@@ -170,25 +179,51 @@ void AL_StopChannel(channel_t *ch)
 static void AL_Spatialize(channel_t *ch)
 {
 	ALuint src = AL_ChannelSource(ch);
+	vec3_t origin;
+	qboolean relative;
 
 	if ((ch->entnum == -1) || (ch->entnum == cl.playernum + 1) || !ch->dist_mult)
+	{
+		VectorClear(origin);
+		relative = true;
+	}
+	else if (ch->fixed_origin)
+	{
+		VectorCopy(ch->origin, origin);
+		relative = false;
+	}
+	else
+	{
+		GetEntitySoundOrigin(ch->entnum, listener_origin, origin);
+		relative = false;
+	}
+
+	/* Positional AL calls are the hottest per-frame traffic into the
+	   driver (every active channel, every S_Update). Skip when nothing
+	   changed: rapid-fire overlaps keep dozens of mostly static voices
+	   alive, and re-sending identical state each frame saturates the
+	   AICA command path at high FPS (dropped starts = cuts/silence).
+	   Moving entities differ every frame, so they keep updating. */
+	if (ch->snd_placed && ch->snd_last_relative == relative &&
+	    VectorCompare(origin, ch->snd_last_origin))
+	{
+		return;
+	}
+
+	if (relative)
 	{
 		alSource3f(src, AL_POSITION, 0.0f, 0.0f, 0.0f);
 		alSourcei(src, AL_SOURCE_RELATIVE, AL_TRUE);
 	}
-	else if (ch->fixed_origin)
-	{
-		alSource3f(src, AL_POSITION, AL_UnpackVector(ch->origin));
-		alSourcei(src, AL_SOURCE_RELATIVE, AL_FALSE);
-	}
 	else
 	{
-		vec3_t origin;
-
-		GetEntitySoundOrigin(ch->entnum, listener_origin, origin);
 		alSource3f(src, AL_POSITION, AL_UnpackVector(origin));
 		alSourcei(src, AL_SOURCE_RELATIVE, AL_FALSE);
 	}
+
+	VectorCopy(origin, ch->snd_last_origin);
+	ch->snd_last_relative = relative;
+	ch->snd_placed = true;
 }
 
 void AL_PlayChannel(channel_t *ch)
@@ -442,8 +477,33 @@ void AL_Platform_Update(void)
 			alGetError();
 			alGetSourcei(AL_ChannelSource(ch), AL_SOURCE_STATE, &state);
 
-			if ((alGetError() != AL_NO_ERROR) || (state == AL_STOPPED))
+			/* Never reap a newborn voice: right after (re)bind/play
+			 * the driver may report INITIAL, a transient error, or
+			 * a stale STOPPED before the AICA start takes effect. A
+			 * persistently broken source keeps failing and is reaped
+			 * once the grace below expires. */
+			if (alGetError() != AL_NO_ERROR)
 			{
+				if (paintedtime - ch->start_time > AL_REAP_GRACE_MS)
+				{
+					AL_StopChannel(ch);
+					continue;
+				}
+			}
+			else if (state == AL_INITIAL)
+			{
+				/* not started yet is not dead */
+				continue;
+			}
+			else if (state == AL_STOPPED &&
+			         paintedtime - ch->start_time > AL_REAP_GRACE_MS &&
+			         paintedtime >= ch->end)
+			{
+				/* Only reap what actually finished: a STOPPED read
+				 * while end is still in the future means the driver
+				 * lost track of a live voice (killing it here cuts
+				 * audible audio under sustained fire). Leave it alone;
+				 * step 2 reuses the channel once end passes. */
 				AL_StopChannel(ch);
 				continue;
 			}

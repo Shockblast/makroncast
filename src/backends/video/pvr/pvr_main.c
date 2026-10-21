@@ -239,6 +239,8 @@ void R_RenderFrame(refdef_t *fd)
 
 	PVR_DrawEntitiesOnList();
 
+	PVR_DrawEntityLightmaps();   /* deferred entity multiply (TR) */
+
 	PVR_DrawWorldGlow();           /* additive *_glow overlays (TR) */
 
 	PVR_RenderDlights();           /* flashblend discs (additive, TR) */

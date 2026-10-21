@@ -394,6 +394,11 @@ void randk_seed(void);
 extern int curtime; /* time returned by last Sys_Milliseconds */
 int Sys_Milliseconds(void);
 void Sys_CpuPause(void);
+/* Cooperative yield without sleeping: gives streaming/audio threads the
+ * CPU immediately and returns at once if nobody is runnable. busywait 2.
+ * Unlike Sys_Nanosleep it adds no pacing quantum; unlike the Sys_CpuPause
+ * spin it never starves other threads on single-core CPUs (Dreamcast). */
+void Sys_ThreadYield(void);
 void Sys_Mkdir(const char *path);
 qboolean Sys_IsDir(const char *path);
 qboolean Sys_IsFile(const char *path);

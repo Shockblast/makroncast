@@ -180,9 +180,13 @@ void CPU_BuildAliasTransform(
 	shz_xmtrx_store_3x4(&tmp);
 
 	for (int i = 0; i < 3; i++) {
-		aliasoldworldtransform[i][0] = aliasworldtransform[i][0] = tmp.elem2D[i][0];
-		aliasoldworldtransform[i][1] = aliasworldtransform[i][1] = tmp.elem2D[i][1];
-		aliasoldworldtransform[i][2] = aliasworldtransform[i][2] = tmp.elem2D[i][2];
+		/* elem2D is column-major (elem2D[c][r] = M[r][c]): transpose
+		   on read so the stored rows match the PC fallback
+		   (forward/-right/up) consumed by FTRV. Storing elem2D[i][j]
+		   directly would apply the INVERSE rotation to alias verts. */
+		aliasoldworldtransform[i][0] = aliasworldtransform[i][0] = tmp.elem2D[0][i];
+		aliasoldworldtransform[i][1] = aliasworldtransform[i][1] = tmp.elem2D[1][i];
+		aliasoldworldtransform[i][2] = aliasworldtransform[i][2] = tmp.elem2D[2][i];
 	}
 
 	aliasworldtransform[0][3] = origin[0] - r_origin[0];
