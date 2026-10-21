@@ -93,7 +93,28 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 				__func__, w, h);
 	}
 
-	argb = (a8 << PVR_ALPHA_SHIFT) | PVR_RGB_MASK;
+	/* GL parity: warp polys carry no lightmap, so GL dims them by
+	 * inverse_intensity (gamma / r_intensity) instead of rendering
+	 * fullbright white, otherwise they show up much too bright next
+	 * to overbright-lit world geometry. Same gray here so PVR water
+	 * keeps its dark zones instead of glowing flat white. */
+	{
+		float g = (vid_gamma) ? vid_gamma->value : 1.0f;
+		float boost = (r_intensity) ? r_intensity->value : 2.0f;
+		unsigned v;
+
+		if (g < 0.1f)
+			g = 0.1f;
+		if (boost < 1.0f)
+			boost = 1.0f;
+		v = (unsigned)(PVR_CHANNEL_MAXF * g / boost);
+		if (v < 1)
+			v = 1;
+		if (v > PVR_CHANNEL_MAX)
+			v = PVR_CHANNEL_MAX;
+		argb = (a8 << PVR_ALPHA_SHIFT) | (v << PVR_RED_SHIFT) |
+			(v << PVR_GREEN_SHIFT) | v;
+	}
 
 	for (p = s->polys; p; p = p->next)
 	{

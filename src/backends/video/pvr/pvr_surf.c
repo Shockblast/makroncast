@@ -323,7 +323,10 @@ static int s_lm_dyn_n;
 #define PVR_LM_ENT_MAX 192
 static entity_t *s_lm_ent_e[PVR_LM_ENT_MAX];
 static msurface_t *s_lm_ent_s[PVR_LM_ENT_MAX];
-static qboolean s_lm_ent_lm[PVR_LM_ENT_MAX];
+/* Deferred submit mode per entry: 0 = glow-only candidacy (lit-verts
+ * base), 1 = deferred static multiply (white base), 2 = deferred
+ * dynamic multiply (white base, dynamic-atlas block allocated). */
+static int s_lm_ent_mode[PVR_LM_ENT_MAX];
 static int s_lm_ent_n;
 
 void
@@ -332,44 +335,47 @@ PVR_EntityLightmapsReset(void)
 	s_lm_ent_n = 0;
 }
 
-/* Record one entity surface for the deferred TR passes. lm_ok precomputes
- * the multiply candidacy (opaque + atlas resident + not dynamic-lit this
- * frame, so the base can go white); glow candidacy needs no precompute.
- * Returns false when the bounded array is full: the caller must fall
- * back to lit verts (a white base with no deferred multiply would stay
- * fullbright). */
+/* Record one entity surface for the deferred TR passes. Mode 1/2 need a
+ * white base (their multiply covers the lighting); mode 0 keeps lit
+ * verts. Returns false when the bounded array is full: the caller must
+ * fall back to lit verts (a white base with no deferred multiply would
+ * stay fullbright). */
 static qboolean
-PVR_RecordEntitySurf(entity_t *e, msurface_t *s, qboolean lm_ok)
+PVR_RecordEntitySurf(entity_t *e, msurface_t *s, int mode)
 {
 	if (s_lm_ent_n >= PVR_LM_ENT_MAX)
 		return false;
 	s_lm_ent_e[s_lm_ent_n] = e;
 	s_lm_ent_s[s_lm_ent_n] = s;
-	s_lm_ent_lm[s_lm_ent_n] = lm_ok;
+	s_lm_ent_mode[s_lm_ent_n] = mode;
 	s_lm_ent_n++;
 	return true;
 }
 
-/* Multiply candidacy for one entity surface, mirroring the world base
+/* Multiply mode for one entity surface, mirroring the world base
  * decision (white verts + deferred multiply vs immediate lit verts).
- * Dynamic-lit surfaces keep lit verts (vertex dynamics, status quo) and
- * skip the static multiply; translucent entities stay single-textured
- * like the GL build. */
-static qboolean
-PVR_EntityUseLightmap(entity_t *e, msurface_t *s)
+ * Dynamic-lit surfaces go through the per-frame dynamic atlas
+ * (per-luxel, like the GL build and the world pass) instead of
+ * per-vertex colors: vertex dynamics on a low-vert door light the
+ * whole surface instead of a pool of light. Translucent entities stay
+ * single-textured like the GL build. */
+static int
+PVR_EntityLightMode(entity_t *e, msurface_t *s)
 {
 	if (!s_lightmap_pass)
-		return false;
+		return 0;
 	if (e->flags & RF_TRANSLUCENT)
-		return false;
+		return 0;
 	if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
-		return false;
+		return 0;
 	if (!PVR_LightmapImage(s->lightmaptexturenum))
-		return false;
+		return 0;
 	if (r_dynamic && r_dynamic->value &&
 	    s->dlightframe == r_dlightframecount)
-		return false;
-	return true;
+	{
+		return PVR_LM_AllocDynamic(s) ? 2 : 0;
+	}
+	return 1;
 }
 
 /* Lightmap multiply pass (pvr_lightmaps == 1 with resident atlases):
@@ -382,7 +388,7 @@ PVR_EntityUseLightmap(entity_t *e, msurface_t *s)
  * surfaces never reach here (the loader only baked lit surfaces; skipped
  * defensively anyway). Brush-model entities are multiplied in
  * PVR_DrawEntityLightmaps (deferred entries recorded during the entity
- * OP pass); dynamic-lit entity surfaces keep vertex colors. */
+ * OP pass, static and dynamic alike). */
 static void PVR_DrawWorldLightmaps(void)
 {
 	int i;
@@ -506,6 +512,23 @@ void
 PVR_DrawEntityLightmaps(void)
 {
 	int k, tr_open = 0;
+	int need_dyn = 0;
+
+	/* Dynamic entries need their blocks in this frame's dynamic atlas
+	   before anything is emitted. The world pass already uploaded once
+	   (before entities were recorded); re-uploading now covers the extra
+	   entity blocks (same texture, pure offset appends). */
+	for (k = 0; k < s_lm_ent_n; k++)
+	{
+		if (s_lm_ent_mode[k] == 2 && s_lm_ent_s[k]->polys)
+		{
+			need_dyn = 1;
+			break;
+		}
+	}
+
+	if (need_dyn)
+		PVR_LM_UploadDynamic();
 
 	for (k = 0; k < s_lm_ent_n; k++)
 	{
@@ -513,8 +536,37 @@ PVR_DrawEntityLightmaps(void)
 		msurface_t *s = s_lm_ent_s[k];
 		image_t *lm;
 
-		if (!s_lm_ent_lm[k] || !s->polys)
+		if (s_lm_ent_mode[k] == 0 || !s->polys)
 			continue;
+
+		if (s_lm_ent_mode[k] == 2)
+		{
+			image_t *dyn = PVR_LM_DynamicImage();
+			float du, dv;
+
+			if (!dyn || !dyn->pvr_vram)
+				continue;      /* dynamic upload failed: skip this
+						  surface (white base stays, same
+						  hole as the world pass has) */
+			if (!tr_open)
+			{
+				PVR_ListBegin(PVR_LIST_TR_POLY);
+				PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);
+				PVR_SetTexEnv(PVR_GL_MODULATE);
+				PVR_SetWrap(PVR_WRAP_CLAMP);
+				tr_open = 1;
+			}
+			du = (float)(s->dlight_s - s->light_s) *
+				PVR_LM_BLOCK_UV_INV;
+			dv = (float)(s->dlight_t - s->light_t) *
+				PVR_LM_BLOCK_UV_INV;
+			PVR_SetupEntityMatrices(e);
+			PVR_BindTexture(dyn);
+			PVR_FlushState();
+			PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+			continue;
+		}
+
 		lm = PVR_LightmapImage(s->lightmaptexturenum);
 		if (!lm || !lm->pvr_vram)
 			continue;          /* atlas dropped since record: skip */
@@ -971,10 +1023,10 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 			PVR_FlushState();
 			if (s->polys)
 			{
-				/* glow-only candidacy (translucent: no lightmap
-				   multiply, like the GL single-textured path) */
+				/* glow-only candidacy (translucent: single-textured
+				   base like GL, glow handled in the TR pass) */
 				if (!(currententity->flags & RF_TRANSLUCENT))
-					PVR_RecordEntitySurf(currententity, s, false);
+					PVR_RecordEntitySurf(currententity, s, 0);
 				PVR_SubmitLitPolyA(s->polys, s, alpha);
 			}
 		}
@@ -989,18 +1041,22 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 			if (s->polys)
 			{
 				/* white base + deferred multiply when the atlas is
-				   resident (mirrors the world base decision); lit
-				   verts otherwise (dynamic-lit, translucent entity,
-				   vertex mode fallback, deferred-array overflow) */
-				if (PVR_EntityUseLightmap(currententity, s) &&
-				    PVR_RecordEntitySurf(currententity, s, true))
+				   resident (mirrors the world base decision); the
+				   dynamic case allocates its block now and also
+				   goes white. Lit verts otherwise (translucent
+				   entity, vertex mode fallback, atlas/dynamic
+				   full). Overflow records nothing: the lit base
+				   below stays correct. */
+				int mode = PVR_EntityLightMode(currententity, s);
+
+				if (mode != 0 && PVR_RecordEntitySurf(currententity, s, mode))
 				{
 					PVR_SubmitWhitePoly(s->polys, 0, 0.0f, 0.0f);
 				}
 				else
 				{
 					if (!(currententity->flags & RF_TRANSLUCENT))
-						PVR_RecordEntitySurf(currententity, s, false);
+						PVR_RecordEntitySurf(currententity, s, 0);
 					PVR_SubmitLitPoly(s->polys, s);
 				}
 			}
