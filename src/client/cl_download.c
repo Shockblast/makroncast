@@ -572,10 +572,98 @@ CL_DownloadFileName(char *dest, int destlen, char *fn)
  * Returns true if a file is filtered and
  * should not be downloaded, false otherwise.
  */
+static void
+CL_NormalizeDownloadPath(const char *in, char *out, size_t outlen)
+{
+	char tmp[MAX_OSPATH];
+	char *stack[MAX_OSPATH / 2];
+	int depth = 0;
+	int lead = 0;
+	int i;
+	size_t pos = 0;
+	char *tok;
+	qboolean absolute = false;
+
+	/* Collapses interior "/dir/../" segments so stock asset quirks
+	 * (e.g. "models/monsters/tank/../ctank/skin.pcx", shipped in the
+	 * MD2 skins) validate as the in-tree path they are. A ".." that
+	 * would escape above the root is preserved, so the filter below
+	 * still rejects it. Absolute paths keep their leading slash and
+	 * are rejected as before. */
+	if (!in || !out || (outlen == 0))
+	{
+		return;
+	}
+
+	if (in[0] == '/')
+	{
+		absolute = true;
+	}
+
+	Q_strlcpy(tmp, in, sizeof(tmp));
+
+	tok = strtok(tmp, "/");
+
+	while (tok)
+	{
+		if ((tok[0] == '\0') || (strcmp(tok, ".") == 0))
+		{
+			/* skip */
+		}
+		else if (strcmp(tok, "..") == 0)
+		{
+			if (depth > lead)
+			{
+				/* collapsible: the top is a real dir, not a kept ".." */
+				depth--;
+			}
+			else
+			{
+				/* leading "..": would escape the root, keep it so
+				 * the filter below rejects the path */
+				stack[depth++] = tok;
+				lead++;
+			}
+		}
+		else
+		{
+			stack[depth++] = tok;
+		}
+
+		if (depth >= (int)(sizeof(stack) / sizeof(stack[0])) - 1)
+		{
+			break; /* absurd depth: truncate, filter decides */
+		}
+
+		tok = strtok(NULL, "/");
+	}
+
+	out[0] = '\0';
+
+	if (absolute)
+	{
+		Q_strlcat(out, "/", outlen);
+		pos = 1;
+	}
+
+	for (i = 0; i < depth; i++)
+	{
+		if (pos > 0)
+		{
+			Q_strlcat(out, "/", outlen);
+			pos++;
+		}
+
+		Q_strlcat(out, stack[i], outlen);
+		pos += strlen(stack[i]);
+	}
+}
+
 static qboolean
 CL_DownloadFilter(const char *filename)
 {
 	size_t i;
+	char norm[MAX_OSPATH];
 	static const char *extensions[] = {
 		".dll",
 		".dylib",
@@ -585,7 +673,14 @@ CL_DownloadFilter(const char *filename)
 		NULL,
 	};
 
-	if ((*filename == '.') || (*filename == '/') || strchr(filename, ':') || strstr(filename, ".."))
+	/* Validate the normalized form: interior "/dir/../" collapses,
+	 * so stock paths like "tank/../ctank/skin.pcx" stop tripping the
+	 * traversal guard, while real escapes keep a leading ".." (or "/",
+	 * ":") and are rejected exactly as before. The message still shows
+	 * the original name for traceability. */
+	CL_NormalizeDownloadPath(filename, norm, sizeof(norm));
+
+	if ((*norm == '.') || (*norm == '/') || (*norm == '\0') || strchr(norm, ':') || strstr(norm, ".."))
 	{
 		Com_Printf("Refusing to download a path containing '..' or ':' or starting with '.' or '/': %s\n", filename);
 		return true;
@@ -593,7 +688,7 @@ CL_DownloadFilter(const char *filename)
 
 	for (i = 0; extensions[i]; i++)
 	{
-		if (strstr(filename, extensions[i]))
+		if (strstr(norm, extensions[i]))
 		{
 			Com_Printf("Refusing to download a path containing '%s': %s\n", extensions[i], filename);
 			return true;
