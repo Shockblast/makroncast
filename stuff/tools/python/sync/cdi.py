@@ -214,6 +214,18 @@ def _update_minimal_tree(force: bool = False) -> Path:
     patterns = parse_manifest(str(manifest))
     build_dir = config.cfg.BUILD_DIR
 
+    # Stale-bin audit BEFORE copying: a whitelisted .bin in the tree but
+    # missing from build/ would silently survive (only present bins are
+    # refreshed below). That boots a months-old binary with zero warning.
+    for name in sorted(os.listdir(str(stage))):
+        if not name.endswith(".bin"):
+            continue
+        if not _whitelisted(patterns, name):
+            continue
+        if not (build_dir / name).exists():
+            print(f"[MINIMAL] WARN: {name} in tree but missing from build/ "
+                  f"(stale binary kept). Run ./mkdc dc to rebuild it.")
+
     updated = 0
     for name in sorted(os.listdir(str(build_dir))):
         if not name.endswith(".bin"):
@@ -231,7 +243,34 @@ def _update_minimal_tree(force: bool = False) -> Path:
         print("[MINIMAL] No whitelisted binaries found in build/ to update.")
 
     _refresh_minimal_boot_files(stage, patterns)
+
+    # Asset-freshness probe: --update-bin refreshes bins + boot files only.
+    # After a re-cook the tree keeps testing OLD maps/textures unless the
+    # user passes --force. Comparing two sentinel maps is cheap and catches
+    # the common footgun (verified case: tree base1.mcbsp from Aug vs
+    # staging from Oct).
+    _warn_tree_asset_staleness(stage)
     return stage
+
+
+def _warn_tree_asset_staleness(stage: Path) -> None:
+    """Warn when staging maps are newer than the minimal tree copies.
+
+    --update-bin never touches bulk assets, so after `cook --mcbsp` the
+    quick-test disc silently keeps testing the pre-cook data. Probing the
+    two whitelisted maps is O(1) and points at --force when stale.
+    """
+    staging_maps = config.cfg.ASSETS_DIR / "maps"
+    stale = [n for n in ("base1.mcbsp", "power2.mcbsp")
+             if (staging_maps / n).is_file()
+             and (stage / "baseq2" / "maps" / n).is_file()
+             and (staging_maps / n).stat().st_mtime
+             > (stage / "baseq2" / "maps" / n).stat().st_mtime]
+    if stale:
+        print(f"[MINIMAL] WARN: staging newer than tree for: "
+              f"{', '.join(sorted(stale))} (re-cooked after tree build). "
+              f"Use --force to rebuild, or the quick-test disc keeps "
+              f"testing OLD data.")
 
 
 def min_cdi_path() -> Path:
@@ -395,9 +434,35 @@ def build_dc_stage_from_sources() -> Path:
     # 4. Mirror survival set (documented, WARNed; see _MIRROR_CARRY).
     _carry_mirror_survival_set(stage)
 
+    # 5. dc-exclude sweep (defense in depth): drops anything the manifest
+    # forbids on disc (e.g. skin.pcx carried in by _sync_blob, which copies
+    # the whole blob_shadow dir). Mirrors the legacy _build_dc_stage filter;
+    # the extension walks above already skip most of it, but unfiltered
+    # copies (blob, survival set, fallback) must not leak PC sources.
+    _prune_dc_excluded(stage)
+
     total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
     print(f"[STAGE] from-sources DC stage ready: {total} files -> {stage}")
     return stage
+
+
+def _prune_dc_excluded(stage: Path) -> None:
+    """Delete stage files matching dc-exclude.txt (mirror-relative paths).
+
+    Keeps `!` exceptions (colormap/conchars.pcx) via _is_dc_excluded.
+    """
+    removed = 0
+    for root, _dirs, files in os.walk(str(stage)):
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), str(stage))
+            if _is_dc_excluded(rel):
+                try:
+                    os.remove(os.path.join(root, f))
+                    removed += 1
+                except OSError:
+                    pass
+    if removed:
+        print(f"  [STAGE] pruned {removed} dc-excluded file(s)")
 
 
 # Small engine/atlas metadata cooked into staging pics/ that the old disc
@@ -554,6 +619,7 @@ def cmd_cdi(flags: dict = {}):
         main_elf = get_resolver().launcher_elf()
         if not main_elf.exists():
             print(f"Error: launcher not found at {main_elf}. Run ./mkdc launcher first.")
+            print("  (Or bypass the launcher: ./mkdc cdi --direct pvr|gldc [--release])")
             sys.exit(1)
 
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
