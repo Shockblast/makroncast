@@ -32,12 +32,13 @@ PC_RAM_MB := 64
 PC_ARCH := 64
 
 # --- Dreamcast Specifics ---
-# Top-of-RAM reserve (MB) for KOS's own raw heap, above the ramcast pool.
+# Top-of-RAM reserve (KB) for KOS's own raw heap, above the ramcast pool.
 # PVR builds without SDL2/GLdc barely touch it (malloc/memalign are wrapped
 # into ramcast), so it can be lowered to grow the map hunk 1:1.
-# Lower stepwise (4 -> 2 -> 1) and watch serial for "Out of memory" sbrk
-# errors after map load. Default 4 (safe, SDL2/GLdc need it).
-KOS_HEADROOM_MB := 1
+# Tested minimum was 512 KB; 768 KB is the working value with KOS files
+# growing. Lower stepwise and watch serial for "Out of memory" sbrk errors
+# after map load. Default 4096 (safe, SDL2/GLdc need it).
+KOS_HEADROOM_KB := 4096
 
 # Serial debug output (SCIF/dbgio) on hardware/emulator.
 # yes: dbgio backend forced to SCIF (outside dcload-ip) + Sys_DebugPrintf
