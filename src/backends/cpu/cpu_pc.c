@@ -303,11 +303,8 @@ void CPU_RotatePointAroundVector(
 /*
  * CPU_ProjectPointOnPlane (PC fallback)
  */
-void CPU_ProjectPointOnPlane(
-				float dst[3],
-				const float p[3],
-				const float normal[3]
-) {
+void CPU_ProjectPointOnPlane(float dst[3], const float p[3], const float normal[3])
+{
 	float d;
 	vec3_t n;
 	float inv_denom;

@@ -92,6 +92,19 @@ qboolean SND_Init(snd_info_t *info)
 	Com_Printf("Snd_OpenAL_DC: %d/%d SFX sources allocated.\n",
 	           generated_sources, MAX_CHANNELS);
 
+	/* Per-source constants for the Quake 2 linear attenuation model
+	 * (ref 1.0, max 8192): identical on every play, so set once here
+	 * instead of per AL_PlayChannel call. Fewer commands per play =
+	 * less SH-4/AICA command traffic under rapid fire (each AL call
+	 * takes the context mutex against the ALdc device thread's 5 ms
+	 * sweep). ROLLOFF stays per-play (depends on dist_mult). */
+	for (int i = 0; i < al_source_count; i++) {
+		alGetError();
+		alSourcef(al_sources[i], AL_REFERENCE_DISTANCE, SOUND_FULLVOLUME);
+		alSourcef(al_sources[i], AL_MAX_DISTANCE, 8192);
+		alGetError(); /* drain (ignore init-time errors here) */
+	}
+
 	/* Music and cinematic audio stream through KOS snd_stream (gapless),
 	 * not through an ALdc source, so no music source/buffers are created. */
 	if (KOS_Stream_Init() != 0) {
@@ -268,10 +281,13 @@ void AL_PlayChannel(channel_t *ch)
 
 	alGetError();
 
-	/* ALdc requires the source to be stopped before rebinding a buffer */
+	/* ALdc requires the source to be stopped before rebinding a buffer
+	 * (S_PickChannel already stopped this voice; the call below is
+	 * kept as the cheap guarantee for paths that bypass the picker).
+	 * REFERENCE/MAX_DISTANCE live on the source since init (constants);
+	 * only the per-play state (rolloff, gain, buffer, loop, pose) is
+	 * resent here to keep command traffic minimal under rapid fire. */
 	alSourceStop(src);
-	alSourcef(src, AL_REFERENCE_DISTANCE, SOUND_FULLVOLUME);
-	alSourcef(src, AL_MAX_DISTANCE, 8192);
 	alSourcef(src, AL_ROLLOFF_FACTOR, ch->dist_mult * (8192 - SOUND_FULLVOLUME));
 	alSourcef(src, AL_GAIN, vol);
 	alSourcei(src, AL_BUFFER, sc->bufnum);

@@ -87,6 +87,7 @@ extern cvar_t *allow_download_players;
 extern cvar_t *allow_download_models;
 extern cvar_t *allow_download_sounds;
 extern cvar_t *allow_download_maps;
+extern cvar_t *s_updaterate;
 
 void
 CL_ClearEntities(void)
@@ -779,6 +780,8 @@ void
 CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe)
 {
 	static int lasttimecalled;
+	static int audio_acc = 0;
+	float audio_rate;
 
 	// Dedicated?
 	if (dedicated->value)
@@ -907,8 +910,19 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 			time_after_ref = Sys_Milliseconds();
 		}
 
-		/* update audio */
-		S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
+		/* update audio (rate-capped: per-update AL traffic scales
+		   with the render rate, but the AICA command drain does not.
+		   s_updaterate bounds S_Update calls per second; 0 or
+		   negative means every renderframe, like before) */
+		audio_rate = (s_updaterate && s_updaterate->value > 0.0f) ?
+			s_updaterate->value : 0.0f;
+		audio_acc += renderdelta;
+
+		if (audio_rate <= 0.0f || audio_acc >= (int)(1000000.0f / audio_rate))
+		{
+			S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
+			audio_acc = 0;
+		}
 
 		/* advance local effects for next frame */
 		CL_RunDLights();

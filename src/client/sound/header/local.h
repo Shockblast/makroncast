@@ -218,6 +218,7 @@ extern cvar_t *s_volume;
 extern cvar_t *s_nosound;
 extern cvar_t *s_loadas8bit;
 extern cvar_t *s_khz;
+extern cvar_t *s_updaterate;
 extern cvar_t *s_adpcm;
 extern cvar_t *s_ps_sorting;
 extern cvar_t *s_feedback_kind;
