@@ -10,6 +10,7 @@
 
 #include "r_shared.h"
 #include "../../../common/header/files.h"
+#include "../../../common/header/mcmd.h"
 
 #define NUMVERTEXNORMALS 162
 #define SHADEDOT_QUANT 16
@@ -38,7 +39,8 @@ Mod_AliasHeaderValid(const dmdl_t *paliashdr)
 	if (!paliashdr)
 		return false;
 
-	if (paliashdr->ident != IDALIASHEADER)
+	/* Classic MD2 or phase-2 resident MCMD (classic-compatible header). */
+	if (paliashdr->ident != IDALIASHEADER && paliashdr->ident != MCMD_MAGIC)
 		return false;
 
 	if (paliashdr->num_frames <= 0 || paliashdr->num_frames > 1024)

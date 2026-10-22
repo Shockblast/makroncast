@@ -16,6 +16,7 @@
  */
 
 #include "pvr_local.h"
+#include "../../../common/header/mcmd.h"
 
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
@@ -211,6 +212,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	dtrivertx_t *v, *ov, *verts;
 	float backlerp = currententity->backlerp;
 	uint32_t vtx_alpha = PVR_OPAQUE_BLACK_ARGB;
+	int save_frame, save_oldframe;
+	qboolean is_mcmd;
 
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
 		R_CullAliasModel(currentmodel, bbox, currententity))
@@ -221,6 +224,19 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	{
 		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
 		return;
+	}
+
+	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
+	   and draw through remapped 0/1 indices (restored at the end). */
+	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
+	save_frame = currententity->frame;
+	save_oldframe = currententity->oldframe;
+	if (is_mcmd)
+	{
+		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
+			currententity->frame);
+		currententity->frame = 1;
+		currententity->oldframe = 0;
 	}
 
 	/* lighting (timed under R_AliasSetup: per-entity fixed cost) */
@@ -403,6 +419,12 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_End();   /* R_AliasEmit (base pass + glow overlay) */
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
+
+	if (is_mcmd)
+	{
+		currententity->frame = save_frame;
+		currententity->oldframe = save_oldframe;
+	}
 }
 
 /*

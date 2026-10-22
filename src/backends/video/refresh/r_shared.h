@@ -629,6 +629,11 @@ typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);
 extern void *Mod_LoadMD2 (const char *mod_name, void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins,
 	findimage_t find_image, modtype_t *type);
+extern void *Mod_LoadMCMD2 (const char *mod_name, void *buffer, int modfilelen,
+	vec3_t mins, vec3_t maxs, struct image_s **skins,
+	findimage_t find_image, modtype_t *type, int *resident_out);
+/* Phase-2 draw cache: leave decoded oldframe/frame in the model's slots. */
+extern void MCMD_EnsureFrames (void *hdr, int oldframe, int frame);
 extern void *Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	struct image_s **skins, findimage_t find_image, modtype_t *type);
 extern int Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image,

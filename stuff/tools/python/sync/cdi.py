@@ -16,7 +16,7 @@ from lib.manifest import parse_manifest, matches
 DC_DISC_SYNC_FLAGS = {
     "lowercase": True, "q2": True,
     "wal": False, "pcx": False, "tga": False,
-    "bsp": True, "md2": True,
+    "bsp": True, "md2": True, "mcmd2": True,
     "wav": True, "ogg": True, "cin": True,
     "png": False, "dxt": False, "pvr": True, "dt": False,
     "adpcm": True, "roq": True,
@@ -413,7 +413,10 @@ def build_dc_stage_from_sources() -> Path:
 
     # 1. Cooked DC formats out of staging.
     _walk_and_copy(staging_dir, stage, {".pvr"})
-    _walk_and_copy(staging_dir, stage, {".md2"})
+    # Models ship ONLY as .mcmd2 (engine resolves x.md2 -> x.mcmd2);
+    # mirror-only .md2 without a staged .mcmd2 sibling still arrive via
+    # the extension fallback below (see _FALLBACK_EXTS).
+    _walk_and_copy(staging_dir, stage, {".mcmd2"})
     _walk_and_copy(staging_dir, stage, {".sp2"})
     _walk_and_copy(staging_dir, stage, {".adpcm"},
                    ["sound", "music", "players"])
@@ -499,7 +502,8 @@ _MIRROR_CARRY = (
 # counted as fallback (staging incomplete — doctor B4 reports it).
 # .md2: the extra packs (fullmd2/n64) were removed from unpack, so 46
 #   mirror-only models survive solely through this fallback. Do not
-#   "clean" them.
+#   "clean" them. A mirror .md2 whose stem already staged as .mcmd2 is
+#   skipped (the engine prefers .mcmd2; shipping both wastes disc).
 # .adpcm: until `cook --adpcm` is (re)run, staging holds sources only.
 _FALLBACK_EXTS = (".md2", ".adpcm")
 
@@ -535,6 +539,10 @@ def _carry_mirror_survival_set(stage: Path) -> None:
                                   str(mirror)).replace("\\", "/")
             if rel in stage_files:
                 continue
+            if rel.lower().endswith(".md2"):
+                stem_mcmd2 = rel[:-len(".md2")] + ".mcmd2"
+                if stem_mcmd2 in stage_files:
+                    continue
             dst = stage / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(os.path.join(root, f), str(dst))

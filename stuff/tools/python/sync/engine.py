@@ -218,6 +218,7 @@ def cmd_sync(flags: dict):
 
     if not is_remove:
         _audit_mcbsp(config.cfg.QUAKE2_DIR)
+        _audit_mcmd2(config.cfg.QUAKE2_DIR)
 
     print("[SYNC] Done.")
 
@@ -401,6 +402,34 @@ def _audit_mcbsp(out_dir: Path):
         print(f"  [MCBSP] {len(shadows)} raw .bsp map(s) SHADOWING a .mcbsp "
               f"(renderer/collision would disagree): {', '.join(sorted(shadows))}")
         print("          Remove the stale .bsp files from the mirror.")
+
+
+def _audit_mcmd2(out_dir: Path):
+    """Warn when a mirror .mcmd2 is older than its .md2 sibling.
+
+    The engine prefers .mcmd2 over .md2, so a stale cook silently wins
+    over fresh sources. Re-bake with `./mkdc cook --mcmd2 --force
+    --name <stem>`. (Both files coexisting is normal; only staleness
+    is reported.)
+    """
+    baseq2_dir = out_dir / "baseq2"
+    if not baseq2_dir.is_dir():
+        return
+
+    stale = []
+    for root, _dirs, files in os.walk(str(baseq2_dir)):
+        for f in files:
+            if not f.lower().endswith(".mcmd2"):
+                continue
+            md2 = os.path.join(root, f[:-len(".mcmd2")] + ".md2")
+            mcmd2 = os.path.join(root, f)
+            if os.path.exists(md2) and os.path.getmtime(mcmd2) < os.path.getmtime(md2):
+                stale.append(os.path.relpath(mcmd2, str(baseq2_dir)))
+
+    if stale:
+        print(f"  [MCMD2] {len(stale)} stale .mcmd2 file(s) older than "
+              f"their .md2 (engine prefers .mcmd2): {', '.join(sorted(stale))}")
+        print("          Re-bake with ./mkdc cook --mcmd2 --force.")
 
 
 def _sync_benchmarks(out_dir: Path, dry: bool = False):

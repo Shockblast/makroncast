@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "../../../common/header/mcmd.h"
 
 /* (r_avertexnormals / r_avertexnormal_dots / shadelight / shadedots /
    shadevector moved to refresh/r_alias.c -- shared with the PVR renderer) */
@@ -274,6 +275,8 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	float an;
 	vec3_t bbox[8];
 	image_t *skin;
+	int save_frame, save_oldframe;
+	qboolean is_mcmd;
 
 	if (!(currententity->flags & RF_WEAPONMODEL))
 	{
@@ -299,6 +302,19 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	{
 		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
 		return;
+	}
+
+	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
+	   and draw through remapped 0/1 indices (restored at the end). */
+	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
+	save_frame = currententity->frame;
+	save_oldframe = currententity->oldframe;
+	if (is_mcmd)
+	{
+		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
+			currententity->frame);
+		currententity->frame = 1;
+		currententity->oldframe = 0;
 	}
 
 	/* get lighting information */
@@ -659,6 +675,12 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glEnable(GL_TEXTURE_2D);
 		glDisable(GL_BLEND);
 		glPopMatrix();
+	}
+
+	if (is_mcmd)
+	{
+		currententity->frame = save_frame;
+		currententity->oldframe = save_oldframe;
 	}
 
 	glColor4f(1, 1, 1, 1);

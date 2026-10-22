@@ -27,6 +27,7 @@
 #include "../refresh/r_shared.h"
 #include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
+#include "mcmd2.h"
 
 /*
 =================
@@ -223,6 +224,212 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 	}
 
 	return extradata;
+}
+
+/*
+=================
+Phase-2 resident MCMD model.
+
+Extradata starts with a classic-compatible dmdl_t (ident MCMD_MAGIC) so
+header readers (validator, cull, reload, stats) keep working untouched.
+Frames live ONLY in 2 hunk slots, decoded on demand by
+MCMD_EnsureFrames; skins/glcmds are referenced in the hunk-resident
+file, never copied. Per-model hunk cost ~= 68 B + 2 slots; the file
+itself dominates, so residency ~= the cook ratio (~65% of MD2).
+=================
+*/
+typedef struct
+{
+	dmdl_t hdr;		/* must be first: cast-compatible */
+	int slot_frame[2];	/* decoded frame index per slot (-1 = empty) */
+	mcmd_t mcmd;		/* tables point into the hunk file */
+	/* byte slots[2][40 + num_xyz*4] follow */
+} mcmdmodel_t;
+
+#define MCMD_SLOT_HDR	40
+
+/* Single chain-integration scratch (decodes are sequential). */
+static byte mcmd_chain[MCMD_MAX_VERTS * 4];
+
+static byte *
+mcmd_slot(mcmdmodel_t *mm, int s)
+{
+	return (byte *)mm + sizeof(*mm) +
+		s * (MCMD_SLOT_HDR + mm->hdr.num_xyz * 4);
+}
+
+/*
+=================
+MCMD_EnsureFrames
+
+Leave decoded oldframe/frame in slot 0/1 (full daliasframe layout).
+Sequential playback costs one integration step per draw; pauses cost
+zero; animation switches re-integrate once. Every draw is
+self-sufficient: slots may be clobbered between draws freely.
+=================
+*/
+void
+MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
+{
+	mcmdmodel_t *mm;
+	byte *s0, *s1;
+	float sc[3], tr[3];
+	int slottize;
+
+	mm = (mcmdmodel_t *)hdr;
+	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
+	s0 = mcmd_slot(mm, 0);
+	s1 = mcmd_slot(mm, 1);
+
+	if (mm->slot_frame[1] == frame && mm->slot_frame[0] == oldframe)
+		return;
+
+	if (mm->slot_frame[1] != oldframe && mm->slot_frame[0] != oldframe)
+	{
+		/* Cold or switched: oldframe from its run head. */
+		if (MCMD_DecodeFrom(&mm->mcmd, oldframe, -1, NULL,
+				sc, tr, s0 + MCMD_SLOT_HDR) != 0)
+			return;
+		CPU_Memcpy32(s0, sc, 12);
+		CPU_Memcpy32(s0 + 12, tr, 12);
+		mm->slot_frame[0] = oldframe;
+	}
+	else if (mm->slot_frame[0] != oldframe)
+	{
+		/* slot1 holds oldframe: slide it down (whole-slot copy). */
+		CPU_Memcpy32(s0, s1, slottize);
+		mm->slot_frame[0] = oldframe;
+	}
+
+	if (frame == oldframe)
+	{
+		CPU_Memcpy32(s1, s0, slottize);
+		mm->slot_frame[1] = frame;
+		return;
+	}
+
+	if (MCMD_DecodeFrom(&mm->mcmd, frame, oldframe, s0 + MCMD_SLOT_HDR,
+			sc, tr, s1 + MCMD_SLOT_HDR) != 0)
+	{
+		/* Graceful: freeze on oldframe rather than garbage. */
+		CPU_Memcpy32(s1, s0, slottize);
+		mm->slot_frame[1] = oldframe;
+		return;
+	}
+	CPU_Memcpy32(s1, sc, 12);
+	CPU_Memcpy32(s1 + 12, tr, 12);
+	mm->slot_frame[1] = frame;
+}
+
+/*
+=================
+Mod_LoadMCMD2
+
+Phase 2: parse the hunk-resident container in place (no copy, no
+expand). Only the 68 B header + 2 slots stay resident besides the
+file itself. Bounds are computed by decoding every frame once here
+(load time); the draw cache starts empty.
+=================
+*/
+void *
+Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
+	vec3_t mins, vec3_t maxs, struct image_s **skins, findimage_t find_image,
+	modtype_t *type, int *resident_out)
+{
+	mcmd_t m;
+	mcmdmodel_t *mm;
+	byte *file;
+	float sc[3], tr[3];
+	int slottize, scaf_len, f, v, a, i;
+	float w;
+
+	if (MCMD_OpenBuffer(&m, buffer, modfilelen) != 0)
+	{
+		Com_Printf("%s: %s: %s\n", __func__, mod_name,
+			m.error ? m.error : "bad container");
+		return NULL;
+	}
+
+	/* Chain scratch shared by all decodes (sequential use). */
+	m.scratch = mcmd_chain;
+
+	slottize = MCMD_SLOT_HDR + m.num_xyz * 4;
+	scaf_len = sizeof(*mm) + 2 * slottize;
+	mm = Hunk_Alloc(scaf_len);
+	Mem_Zero(mm, scaf_len);
+	mm->slot_frame[0] = -1;
+	mm->slot_frame[1] = -1;
+	mm->mcmd = m;
+
+	file = buffer;
+	mm->hdr.ident = MCMD_MAGIC;
+	mm->hdr.version = ALIAS_VERSION;
+	mm->hdr.skinwidth = m.skinwidth;
+	mm->hdr.skinheight = m.skinheight;
+	mm->hdr.framesize = slottize;
+	mm->hdr.num_skins = m.num_skins;
+	mm->hdr.num_xyz = m.num_xyz;
+	mm->hdr.num_st = m.num_st;
+	mm->hdr.num_tris = m.num_tris;
+	mm->hdr.num_glcmds = m.num_glcmds;
+	mm->hdr.num_frames = m.num_frames;
+	mm->hdr.ofs_skins = (int)((file + m.ofs_skins) - (byte *)mm);
+	mm->hdr.ofs_st = (int)((file + m.ofs_st) - (byte *)mm);
+	mm->hdr.ofs_tris = (int)((file + m.ofs_tris) - (byte *)mm);
+	mm->hdr.ofs_frames = sizeof(*mm);
+	mm->hdr.ofs_glcmds = (int)((file + m.ofs_glcmds) - (byte *)mm);
+	mm->hdr.ofs_end = scaf_len;
+
+	if (mm->hdr.num_skins > MAX_MD2SKINS)
+	{
+		Com_Printf("%s has too many skins (%i > %i), extra sprites will be ignored\n",
+			mod_name, mm->hdr.num_skins, MAX_MD2SKINS);
+		mm->hdr.num_skins = MAX_MD2SKINS;
+	}
+
+	for (i = 0; i < mm->hdr.num_skins; i++)
+	{
+		skins[i] = find_image((char *)mm + mm->hdr.ofs_skins + i * MAX_SKINNAME,
+			it_skin);
+	}
+
+	/* Exact bounds: decode every frame once (load time only). Both
+	   platforms are little-endian, so in-file sections need no swap,
+	   same as the in-place MD2 path. */
+	for (a = 0; a < 3; a++)
+	{
+		mins[a] = 1e30f;
+		maxs[a] = -1e30f;
+	}
+
+	for (f = 0; f < mm->hdr.num_frames; f++)
+	{
+		byte *verts;
+
+		verts = mcmd_slot(mm, 0) + MCMD_SLOT_HDR;
+		if (MCMD_Decode(&mm->mcmd, f, sc, tr, verts) != 0)
+		{
+			Com_Printf("%s: %s frame %d: %s\n", __func__, mod_name, f,
+				mm->mcmd.error ? mm->mcmd.error : "decode failed");
+			return NULL;
+		}
+		for (v = 0; v < mm->hdr.num_xyz; v++)
+		{
+			for (a = 0; a < 3; a++)
+			{
+				w = tr[a] + verts[v * 4 + a] * sc[a];
+				if (w < mins[a])
+					mins[a] = w;
+				if (w > maxs[a])
+					maxs[a] = w;
+			}
+		}
+	}
+
+	*type = mod_alias;
+	if (resident_out)
+		*resident_out = scaf_len;
+	return mm;
 }
 
 /*

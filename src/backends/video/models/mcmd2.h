@@ -1,0 +1,72 @@
+/*
+ * Makroncast - mcmd2.h
+ *
+ * MCMD (.mcmd2) decoder. No engine dependencies besides libc; small
+ * tables use malloc/free (routed to ramcast by --wrap, like everywhere).
+ * Logic mirrors the mcmd2lab reference decoder (mcmd2.c), which is the
+ * file that gets validated there (verify: 198/198 bit-exact).
+ *
+ * Phase 1: frames are expanded to a classic MD2 image by Mod_LoadMCMD2;
+ * only group heads + one chain step are decoded per call. Not
+ * thread-safe (internal scratch); documented, not accidental.
+ */
+
+#ifndef SRC_BACKENDS_VIDEO_MODELS_MCMD2_H_
+#define SRC_BACKENDS_VIDEO_MODELS_MCMD2_H_
+
+#include "../../../common/header/mcmd.h"
+
+typedef struct
+{
+	char name[16];
+	uint32_t first;	/* first frame index (original order) */
+	uint32_t count;
+} mcmd_group_t;
+
+typedef struct
+{
+	const uint8_t *file;
+	long size;
+	uint32_t version;	/* 1 or 2 */
+
+	uint32_t num_xyz, num_st, num_tris, num_glcmds;
+	uint32_t num_frames, num_groups;
+	uint32_t num_skins, skinwidth, skinheight;
+	uint32_t ofs_skins, ofs_groups, ofs_framedir;
+	uint32_t ofs_st, ofs_tris, ofs_glcmds, ofs_end;
+
+	mcmd_group_t *groups;	/* num_groups */
+	uint32_t *framedir;	/* num_frames (absolute offsets) */
+	/* v2: unified grid per group (num_groups*3 floats each). */
+	float *gscale, *gtrans;
+
+	/* Integration scratch (num_xyz * 4). */
+	uint8_t *scratch;
+
+	const char *error;	/* last error, NULL when ok */
+} mcmd_t;
+
+/* Parse headers/tables over an already-loaded buffer (no copy). */
+int MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size);
+
+/*
+ * Decode frame `frame` (0..num_frames-1). scale/trans: float[3] out.
+ * verts: num_xyz*4 bytes out (v0,v1,v2,lni per vertex, like MD2).
+ */
+int MCMD_Decode(mcmd_t *m, int frame, float scale[3], float trans[3],
+		uint8_t *verts);
+
+/*
+ * Decode target resuming from a cached frame (phase-2 draw cache).
+ * When startverts holds decoded startframe of the same run with
+ * base <= startframe <= target, only that span is integrated (usually
+ * one step); otherwise integrates from the run head. startverts and
+ * out must not alias.
+ */
+int MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
+		const uint8_t *startverts, float scale[3], float trans[3],
+		uint8_t *out);
+
+void MCMD_Close(mcmd_t *m);
+
+#endif

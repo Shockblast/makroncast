@@ -15,6 +15,7 @@ cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("flare",       ["--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
+cook_cmd.group("mcmd2",       ["--mcmd2"])
 
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
@@ -29,7 +30,7 @@ cook_cmd.flag("--name",       type="value",               desc="Filter by name")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--ent", "--mcbsp",
+    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--mcmd2", "--ent", "--mcbsp",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
@@ -204,6 +205,7 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --png --pvr             All UI/world textures (DC)")
         print("  ./mkdc cook --adpcm                 All audio (DC)")
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
+        print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
         print("  ./mkdc cook --roq                   All cinematics")
         return
     parsed = cook_cmd.parse(args)
@@ -222,14 +224,15 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "tex", "snd", "vid")
+                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "tex", "snd", "vid")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={}, dt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"], f["--dt"]),
                   "snd": "(adpcm={}, wav={}, ogg={})".format(
                       f["--adpcm"], f["--wav"], f["--ogg"]),
                   "vid": "(roq={})".format(f["--roq"]),
-                  "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"])}
+                  "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"]),
+                  "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"])}
         print("[DRY-RUN] would cook groups: " +
               (", ".join(f"{g} {detail.get(g, '')}".rstrip() for g in plan)
                or "(none)"))
@@ -258,6 +261,14 @@ def _cmd_cook(args: list[str]):
             "name": f["--name"],
         }
         AssetPipeline.cook_mcbsp(flags)
+    if "mcmd2" in groups:
+        flags = {
+            "jobs": int(f["--jobs"]) if f["--jobs"] else None,
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        }
+        AssetPipeline.cook_mcmd2(flags)
     if "tex" in groups:
         flags = {
             "png": f["--png"],
@@ -312,11 +323,11 @@ def _apply_sync_preset(f: dict) -> None:
     (regular maps ship as .mcbsp; bench test maps come via --bench)."""
     f["--lowercase"] = True
     if f.get("--dc"):
-        for k in ("pvr", "md2", "adpcm", "roq", "mcbsp", "ent", "flare",
+        for k in ("pvr", "md2", "mcmd2", "adpcm", "roq", "mcbsp", "ent", "flare",
                   "core", "cfg", "blob", "bench"):
             f[f"--{k}"] = True
     if f.get("--pc"):
-        for k in ("dxt", "wav", "ogg", "md2", "bsp", "core", "cfg", "bench"):
+        for k in ("dxt", "wav", "ogg", "md2", "mcmd2", "bsp", "core", "cfg", "bench"):
             f[f"--{k}"] = True
 
 
@@ -328,6 +339,7 @@ def _cmd_sync(args: list[str]):
         print("  ./mkdc sync --pvr --adpcm --roq --mcbsp --core --cfg   DC view (manual)")
         print("  ./mkdc sync --core --cfg          Engine files + menus")
         print("  ./mkdc sync --mcbsp               Pre-parsed maps only")
+        print("  ./mkdc sync --mcmd2               Compressed models only")
         return
     from sync.engine import cmd_sync
 
@@ -355,6 +367,7 @@ def _cmd_sync(args: list[str]):
         "ent": f["--ent"],
         "mcbsp": f["--mcbsp"],
         "md2": f["--md2"],
+        "mcmd2": f["--mcmd2"],
         "wav": f["--wav"],
         "ogg": f["--ogg"],
         "cin": f["--cin"],

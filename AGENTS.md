@@ -104,10 +104,12 @@ Asset commands:
   cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
   cook --roq [--name NAME]                     Video
   cook --mcbsp [--jobs N] [--force] [--name NAME]   Bake IBSP38 → MCB1 .mcbsp (pre-parsed maps)
+  cook --mcmd2 [--jobs N] [--force] [--name NAME]   Bake MD2 → MCMD .mcmd2 (compressed models, best v1/Q per file)
   cook --lower-case                            Lowercase staging
   dedup [--json] [--db PATH]                   Analyze texture duplicates (measurement, read-only)
   dedup --apply                                Move duplicates to textures/common/ (staging + mirror)
   sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
+  sync --mcmd2                                Compressed models → quake2/ (engine prefers over .md2)
   sync --mcbsp                                Pre-parsed maps → quake2/
   sync --wav|--ogg|--cin                       Audio & video → quake2/
   sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
@@ -261,6 +263,19 @@ The shared header `r_shared.h` defines the geometry types used by the GL rendere
 - **`image_t`** - texture upload state.
 - **`msurface_t`** - surface geometry + `lightmaptexturenum` + `polys`.
 - **`model_t`** - fully shared.
+
+### MCMD Model Loading (resident, phase 2)
+
+Animated models ship ONLY as `MCMD` containers (`players|models/**/*.mcmd2`,
+`cook --mcmd2`, best v1-lossless/Q-lossy per file). The engine
+(`Mod_ForName`) prefers `x.mcmd2` over `x.md2` and keeps the container
+hunk-resident: frames decode on demand into 2 per-model hunk slots
+(`MCMD_EnsureFrames`, 1 integration step per draw via the slot cache),
+so residency ~= the cook ratio (~65% of MD2). Extradata starts with a
+classic-compatible `dmdl_t` (`ident=MCMD_MAGIC`); both draws remap the
+entity to slots 0/1 around the untouched lerp path. Reference
+implementation + spec live outside the repo in `mcmd2lab/` (verify:
+198/198, incl. resume-from-cache).
 
 ### GL1 Renderer Files
 

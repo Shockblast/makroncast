@@ -1,6 +1,7 @@
 #include "r_shared.h"
 #include "../display/metrics_vram.h"
 #include "../../../common/header/mcbsp.h"
+#include "../../../common/header/mcmd.h"
 
 #define MAX_MOD_KNOWN 512
 
@@ -237,6 +238,96 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		}
 	}
 
+	/* MCMD models: prefer the cooked x.mcmd2 over x.md2 (cook-kept,
+	   staleness-audited by sync). The container stays hunk-resident and
+	   frames decode on demand (phase 2); residency ~= the cook ratio. */
+	if ((nl >= 4) && ((strcmp(mod->name + nl - 4, ".md2") == 0) ||
+		((nl >= 6) && (strcmp(mod->name + nl - 6, ".mcmd2") == 0))))
+	{
+		fileHandle_t mf;
+		uint32_t mmagic;
+		char mpath[128];
+		const char *mpathp;
+		qboolean is_mcmd;
+
+		is_mcmd = false;
+		mpathp = mod->name;
+
+		if (strcmp(mod->name + nl - 4, ".md2") == 0 &&
+			nl + 8 < (int)sizeof(mpath))
+		{
+			Q_strlcpy(mpath, mod->name, nl - 3);
+			CPU_Memcpy32(mpath + nl - 4, ".mcmd2", 7);
+			if (FS_FOpenFile(mpath, &mf, false) > 0)
+			{
+				FS_FCloseFile(mf);
+				mpathp = mpath;
+			}
+		}
+
+		if (FS_FOpenFile(mpathp, &mf, false) > 0)
+		{
+			is_mcmd = (FS_Read(&mmagic, sizeof(mmagic), mf) ==
+				sizeof(mmagic)) &&
+				(memcmp(&mmagic, "MCMD", 4) == 0);
+			FS_FCloseFile(mf);
+		}
+
+		if (is_mcmd)
+		{
+			int resident_len;
+
+			buf = NULL;
+			modfilelen = FS_LoadFileHunk(mpathp, &buf);
+
+			if (!buf)
+			{
+				if (crash)
+					Com_Error(ERR_DROP, "Mod_ForName: %s not found",
+						mod->name);
+				Mem_Zero(mod->name, sizeof(mod->name));
+				return NULL;
+			}
+
+			mod->type = mod_alias;
+			resident_len = 0;
+			mod->extradata = Mod_LoadMCMD2(mod->name, buf, modfilelen,
+				mod->mins, mod->maxs, (struct image_s **)mod->skins,
+				(findimage_t)R_FindImage, &(mod->type), &resident_len);
+
+			if (!mod->extradata)
+			{
+				if (crash)
+					Com_Error(ERR_DROP, "Mod_ForName: %s has an unusable "
+						"MCMD container; re-bake with "
+						"`./mkdc cook --mcmd2 --force`",
+						mod->name);
+				Mem_Zero(mod->name, sizeof(mod->name));
+				return NULL;
+			}
+
+			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+				mod->extradata, (findimage_t)R_FindImage, mod->type);
+
+			/* File plus scaffolding (header + 2 draw slots). */
+			mod->extradatasize = modfilelen + resident_len;
+
+#ifdef PLATFORM_PC
+			/* Name the resident file so the mem-tree shows per-model
+			   residency (same as the MD2 path below). */
+			if (buf && modfilelen > 0)
+			{
+				mem_region_t mr = Mem_RegionCreate(hunk_island, mod->name,
+					buf, (size_t)modfilelen, TAG_MAP);
+				if (mr)
+					Mem_RegionCommit(buf, (size_t)modfilelen);
+			}
+#endif
+
+			return mod;
+		}
+	}
+
 	buf = NULL;
 	modfilelen = FS_LoadFileHunk(mod->name, (void **)&buf);
 
@@ -334,6 +425,7 @@ void Mod_Modellist_f(void)
 	int i, total, used;
 	int brush_total = 0, alias_total = 0, sprite_total = 0;
 	int brush_count = 0, alias_count = 0, sprite_count = 0;
+	int mcmd_total = 0, mcmd_count = 0;
 	model_t *mod;
 
 	total = 0;
@@ -372,7 +464,26 @@ void Mod_Modellist_f(void)
 			}
 			continue;
 		}
-		case mod_alias:  tag = "M"; alias_total += size; alias_count++; break;
+		case mod_alias:
+		{
+			dmdl_t *hdr;
+
+			/* Phase-2 resident MCMD vs classic MD2. */
+			hdr = (dmdl_t *)mod->extradata;
+			if (hdr && hdr->ident == MCMD_MAGIC)
+			{
+				tag = "C";
+				mcmd_total += size;
+				mcmd_count++;
+			}
+			else
+			{
+				tag = "M";
+				alias_total += size;
+				alias_count++;
+			}
+			break;
+		}
 		case mod_sprite: tag = "S"; sprite_total += size; sprite_count++; break;
 		default:         tag = "?"; break;
 		}
@@ -401,6 +512,16 @@ void Mod_Modellist_f(void)
 			alias_count, alias_total,
 			(float)alias_total / 1024,
 			(float)alias_total / (1024 * 1024));
+	if (mcmd_count)
+		Com_Printf("  MCMD: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			mcmd_count, mcmd_total,
+			(float)mcmd_total / 1024,
+			(float)mcmd_total / (1024 * 1024));
+	if (alias_count + mcmd_count)
+		Com_Printf("  Models (no map/sprites): %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			alias_count + mcmd_count, alias_total + mcmd_total,
+			(float)(alias_total + mcmd_total) / 1024,
+			(float)(alias_total + mcmd_total) / (1024 * 1024));
 	if (sprite_count)
 		Com_Printf("  SPR: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			sprite_count, sprite_total,

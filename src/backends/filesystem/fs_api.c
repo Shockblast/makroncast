@@ -823,6 +823,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".tga",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".mcbsp",   true},
+			{".md2",  ".mcmd2",   true},
 		};
 		#endif
 
@@ -837,6 +838,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".tga",  ".pvr",    false},
 			{".wal",  ".pvr",    false},
 			{".bsp",  ".mcbsp",   true},
+			{".md2",  ".mcmd2",   true},
 		};
 		#endif
 

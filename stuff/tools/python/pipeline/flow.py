@@ -58,6 +58,11 @@ class AssetPipeline:
         cmd_cook_mcbsp(flags)
 
     @staticmethod
+    def cook_mcmd2(flags: dict):
+        from cook.mcmd2 import cmd_cook_mcmd2
+        cmd_cook_mcmd2(flags)
+
+    @staticmethod
     def cook_atlas(flags: dict):
         from cook.atlas import cmd_cook_atlas
         cmd_cook_atlas(flags)
