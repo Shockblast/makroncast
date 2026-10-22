@@ -177,9 +177,13 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 			roq_audio_started = 1;
 			roq_video_delay = now;
 			roq_frame_count = 0;
-		} else if (roq_audio_samples == 0 &&
-		           (now - roq_first_frame_t) > 2.0f) {
-			/* Silent movie (no audio track at all): pace nominally. */
+		} else if ((now - roq_first_frame_t) > 2.0f) {
+			/* No stream after 2s: silent movie (no audio track at
+			 * all), or a track too short/sparse to ever fill the
+			 * start cushion. The old roq_audio_samples == 0 gate
+			 * never fired once a single blip arrived, parking the
+			 * video on the first frame forever. Pace nominally;
+			 * any late audio joins when it crosses threshold. */
 			roq_audio_started = 1;
 			roq_video_delay = now;
 			roq_frame_count = 0;
@@ -369,22 +373,33 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	char roq_name[MAX_OSPATH];
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);
+	FILE *ft_os;
 
 	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
-	
+
 	fileHandle_t ft_check;
 	FS_FOpenFile(roq_name, &ft_check, false);
 	if (ft_check) {
 		FS_FCloseFile(ft_check);
 
 		Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
-		FILE *ft_os = fopen(os_path, "rb");
+		ft_os = fopen(os_path, "rb");
 		if (!ft_os) {
 			Com_sprintf(os_path, sizeof(os_path), "/cd/baseq2/%s", roq_name);
-		} else {
-			fclose(ft_os);
+			ft_os = fopen(os_path, "rb");
 		}
+		if (!ft_os) {
+			/* FS sees it (pak/pk3/search path) but dreamroq only
+			 * reads loose files off /cd: report instead of
+			 * hanging on a bogus path and skipping silently. */
+			Com_Printf("ROQ: %s on search path but not on disc, skipping\n", roq_name);
+			SCR_FinishCinematic();
+			cl.cinematictime = 0;
+			return true;
+		}
+		fclose(ft_os);
 
+		Com_Printf("ROQ: playing %s\n", os_path);
 		SCR_EndLoadingPlaque();
 		cls.state = ca_active;
 		
@@ -399,6 +414,8 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_entry_servercount = cl.servercount;
 		roq_busy = 1;
 		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		Com_Printf("ROQ: finished %s (%d frames, %d audio samples)\n",
+			os_path, roq_frame_count, roq_audio_samples);
 		roq_busy = 0;
 		KOS_Stream_EndCinema();
 
