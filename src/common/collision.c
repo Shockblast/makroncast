@@ -3345,6 +3345,40 @@ CM_GetVisibility(void)
 	return numvisibility > 0 ? map_visibility : NULL;
 }
 
+/*
+ * CM_GetPlanes
+ *
+ * Exposes the collision subsystem's converted plane array (cplane_t, from
+ * MCB sec 7). The baker writes the same raw planes to MCB sec 16, and on
+ * little-endian (PC / SH-4 Dreamcast) the two sections are byte-identical
+ * (verified: same count, same bytes on base1/power2), so the renderer's
+ * world model points its ->planes here instead of converting a second
+ * ~133-167 KB copy into the hunk - same pattern as CM_GetVisibility.
+ * The box hull lives in collision's own appended +12 slots past
+ * [0, *count), and the renderer never writes planes, so the shared prefix
+ * is never disturbed. NULL (count 0) when no map is loaded; the renderer
+ * then falls back to its private copy.
+ */
+const cplane_t *
+CM_GetPlanes(int *count)
+{
+	if (!map_planes || numplanes <= 0)
+	{
+		if (count)
+		{
+			*count = 0;
+		}
+		return NULL;
+	}
+
+	if (count)
+	{
+		*count = numplanes;
+	}
+
+	return map_planes;
+}
+
 byte *
 CM_ClusterPVS(int cluster)
 {

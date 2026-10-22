@@ -131,6 +131,16 @@ void OS_Quit(void)
 	arch_exit(); /* Return to loader/BIOS */
 }
 
+static void Mem_DumpTag_f(void)
+{
+	/* mem_dumptag <tag> [min_bytes]: list live managed blocks of a tag.
+	 * Tags (memory.h, base 1025): VAR 1042, TEMP 1041, GAME 1043,
+	 * LEVEL 1044, RENDER_TEMP 1033, LIBS 1039. Output goes to serial. */
+	int tag = (Cmd_Argc() > 1) ? atoi(Cmd_Argv(1)) : 0;
+	size_t min_size = (Cmd_Argc() > 2) ? (size_t)strtoul(Cmd_Argv(2), NULL, 0) : 0;
+	MEM_DumpTag(tag, min_size);
+}
+
 static void Mem_DumpMap_f(void)
 {
 	MEM_DumpMap();
@@ -149,6 +159,7 @@ void OS_Init(void)
 	CPU_SetupFPU();
 	
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
+	Cmd_AddCommand("mem_dumptag", Mem_DumpTag_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
 	Cmd_AddCommand("mem_buffers", Mem_Buffers_f);

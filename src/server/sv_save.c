@@ -71,16 +71,24 @@ SV_WipeSavegame(char *savename)
 	Sys_FindClose();
 }
 
+/* Save-slot copy scratch: plain heap alloc freed on return, NOT a named
+ * buffer. CopyFile only runs on save/load/map-transition, so a persistent
+ * 64 KB buffer would sit idle in the zone all session. This also fixes the
+ * old chunk size: sizeof(buffer) was the pointer size (4 bytes on DC),
+ * copying 4 bytes per fread; now it moves full 64 KB chunks. */
+#define COPYFILE_CHUNK (64 * 1024)
+
 static void
 CopyFile(char *src, char *dst)
 {
 	FILE *f1, *f2;
 	size_t l;
-	static mem_buffer_t copy_buf_handle = NULL;
+	byte *buffer = Mem_AllocTagged(COPYFILE_CHUNK, TAG_TEMP);
 
-	if (!copy_buf_handle)
-		copy_buf_handle = Mem_BufferCreateDynamic("sv_copyfile", 65536, 0, TAG_TEMP);
-	byte *buffer = Mem_BufferData(copy_buf_handle);
+	if (!buffer)
+	{
+		return;
+	}
 
 	Com_DPrintf("CopyFile (%s, %s)\n", src, dst);
 
@@ -88,6 +96,7 @@ CopyFile(char *src, char *dst)
 
 	if (!f1)
 	{
+		Mem_Free(buffer);
 		return;
 	}
 
@@ -96,12 +105,13 @@ CopyFile(char *src, char *dst)
 	if (!f2)
 	{
 		fclose(f1);
+		Mem_Free(buffer);
 		return;
 	}
 
 	while (1)
 	{
-		l = fread(buffer, 1, sizeof(buffer), f1);
+		l = fread(buffer, 1, COPYFILE_CHUNK, f1);
 
 		if (!l)
 		{
@@ -113,6 +123,7 @@ CopyFile(char *src, char *dst)
 
 	fclose(f1);
 	fclose(f2);
+	Mem_Free(buffer);
 }
 
 void

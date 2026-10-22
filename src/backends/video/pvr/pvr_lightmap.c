@@ -189,12 +189,14 @@ LM_BeginBuildingLightmaps(model_t *m)
 		Com_Error(ERR_DROP, "%s: out of memory for atlas 0", __func__);
 }
 
+/* Forward: defined after PVR_LM_UploadAtlas below. */
+static qboolean PVR_LM_SealAtlas(int idx);
+
 void
 LM_CreateSurfaceLightmap(msurface_t *surf)
 {
 	int smax, tmax;
 	byte *base;
-
 	if (surf->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
 		return;
 
@@ -210,15 +212,25 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 
 	if (!PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
 	{
-		/* Atlas full: seal it (allocator reset) and continue on a fresh
-		 * one, mirroring the GL Upload/Init cycle. */
+		/* Atlas full: upload it now (single-shot, frees its 64 KB RAM)
+		 * and continue on a fresh one, mirroring the GL Upload/Init
+		 * cycle. At most one atlas lives in zone RAM at a time. */
+		if (!PVR_LM_SealAtlas(pvr_lm_used - 1))
+		{
+			Com_DPrintf("%s: atlas seal failed, staying in vertex mode\n",
+				__func__);
+			PVR_LM_FreeAll();
+			return;
+		}
+
 		R_LMAtlasReset(pvr_lm_allocated, PVR_LM_BLOCK);
 
 		if (!PVR_LM_AllocAtlas() ||
 		    !PVR_LM_AllocBlock(smax, tmax, &surf->light_s, &surf->light_t))
 		{
 			/* Too many atlases (or OOM): drop the whole bake and stay
-			 * in vertex mode instead of ERR_DROP (graceful on DC). */
+			 * in vertex mode instead of ERR_DROP (graceful on DC). The
+			 * already-sealed atlases are released by FreeAll too. */
 			Com_DPrintf("%s: atlas overflow, staying in vertex mode\n",
 				__func__);
 			PVR_LM_FreeAll();
@@ -265,51 +277,73 @@ static void *PVR_LM_UploadAtlas(const byte *rgba)
 	return vram;
 }
 
+/*
+ * Seal one baked atlas: upload to VRAM, own its image slot, free the RAM
+ * copy. Single-shot discipline: at most one atlas lives in zone RAM at a
+ * time (plus the 64 KB pack temp, transient inside the upload), instead of
+ * accumulating one 64 KB copy per atlas for the whole bake - on 16 MB
+ * machines the accumulation OOMs mid-bake and drops everything baked so
+ * far. Indices stay dense (seal order == bake order), so the
+ * surf->lightmaptexturenum values assigned during the bake keep matching
+ * the image slots.
+ */
+static qboolean
+PVR_LM_SealAtlas(int idx)
+{
+	image_t *slot;
+	void *vram = PVR_LM_UploadAtlas(pvr_lm_ram[idx]);
+
+	if (!vram)
+	{
+		return false;
+	}
+
+	slot = R_FindFreeImage();
+	if (!slot)
+	{
+		PVR_VramFree(vram);
+		return false;
+	}
+
+	Com_sprintf(slot->name, sizeof(slot->name), "***lm%d***", idx);
+	slot->type = it_wall;
+	slot->width = slot->height = PVR_LM_BLOCK;
+	slot->upload_width = slot->upload_height = PVR_LM_BLOCK;
+	slot->asset_width = slot->asset_height = PVR_LM_BLOCK;
+	slot->scale_u = slot->scale_v = 1.0f;
+	slot->sl = slot->tl = 0.0f;
+	slot->sh = slot->th = 1.0f;
+	slot->pvr_vram = vram;
+	slot->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
+	slot->vram_bytes = PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
+	slot->registration_sequence = registration_sequence;
+	pvr_lm_image[idx] = slot;
+
+	Z_Free(pvr_lm_ram[idx]);
+	pvr_lm_ram[idx] = NULL;
+
+	pvr_lm_resident++;
+
+	return true;
+}
+
 void
 LM_EndBuildingLightmaps(void)
 {
-	int i;
-
 	if (pvr_lm_used <= 0)
 		return;
 
-	for (i = 0; i < pvr_lm_used; i++)
+	/* Seal the last (possibly partial) atlas. Earlier ones were sealed
+	 * eagerly as they filled, so zone RAM never held more than one at a
+	 * time (plus the transient 64 KB pack buffer inside the upload). */
+	if (!PVR_LM_SealAtlas(pvr_lm_used - 1))
 	{
-		image_t *slot;
-		void *vram = PVR_LM_UploadAtlas(pvr_lm_ram[i]);
-		if (!vram)
-		{
-			Com_DPrintf("PVR lightmaps: atlas %d OOM, staying in vertex mode\n", i);
-			PVR_LM_FreeAll();
-			return;
-		}
-		/* Own an image_t slot so bind/header-cache/imagelist work
-		 * untouched (pinned across sequences, freed on next bake). */
-		slot = R_FindFreeImage();
-		if (!slot)
-		{
-			PVR_VramFree(vram);
-			PVR_LM_FreeAll();
-			return;
-		}
-		Com_sprintf(slot->name, sizeof(slot->name), "***lm%d***", i);
-		slot->type = it_wall;
-		slot->width = slot->height = PVR_LM_BLOCK;
-		slot->upload_width = slot->upload_height = PVR_LM_BLOCK;
-		slot->asset_width = slot->asset_height = PVR_LM_BLOCK;
-		slot->scale_u = slot->scale_v = 1.0f;
-		slot->sl = slot->tl = 0.0f;
-		slot->sh = slot->th = 1.0f;
-		slot->pvr_vram = vram;
-		slot->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
-		slot->vram_bytes = PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
-		slot->registration_sequence = registration_sequence;
-		pvr_lm_image[i] = slot;
-		Z_Free(pvr_lm_ram[i]);
-		pvr_lm_ram[i] = NULL;
+		Com_DPrintf("%s: atlas upload failed, staying in vertex mode\n",
+			__func__);
+		PVR_LM_FreeAll();
+		return;
 	}
 
-	pvr_lm_resident = pvr_lm_used;
 	Com_DPrintf("PVR lightmaps: %d atlas(es) resident (%zu KB VRAM)\n",
 		pvr_lm_resident, PVR_LightmapsVRAMBytes() / 1024);
 }

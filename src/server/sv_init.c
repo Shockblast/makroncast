@@ -35,6 +35,10 @@ extern void CL_InvalidateDrawModels(void);
 
 /* initialize the entities array to at least this many entities */
 #define ALLOC_ENTITIES_MIN 32
+
+/* Same fixed-step growth as the client's CL_AllocEntity: caps slack at
+   STEP-1 baseline slots instead of nearly 50% with power-of-two doubling. */
+#define SV_BASELINE_ALLOC_STEP 64
 #define MAX_SV_ENTNUM SHRT_MAX
 
 void SV_ClearBaselines(void);
@@ -45,7 +49,7 @@ server_t sv; /* local server */
 static entity_state_t *
 SV_AllocBaseline(int entnum)
 {
-	int nextpow2;
+	int cap;
 
 	if ((entnum < 0) || (entnum > MAX_SV_ENTNUM))
 	{
@@ -54,11 +58,19 @@ SV_AllocBaseline(int entnum)
 
 	if (entnum >= sv.numbaselines)
 	{
-		nextpow2 = (sv.numbaselines || (entnum >= ALLOC_ENTITIES_MIN)) ?
-			(int)NextPow2gt(entnum) : ALLOC_ENTITIES_MIN;
+		int need = entnum + 1;
 
-		sv.baselines = Z_Realloc(sv.baselines, nextpow2 * sizeof(entity_state_t));
-		sv.numbaselines = nextpow2;
+		if (need <= ALLOC_ENTITIES_MIN)
+		{
+			cap = ALLOC_ENTITIES_MIN;
+		}
+		else
+		{
+			cap = ((need + SV_BASELINE_ALLOC_STEP - 1) / SV_BASELINE_ALLOC_STEP) * SV_BASELINE_ALLOC_STEP;
+		}
+
+		sv.baselines = Z_Realloc(sv.baselines, cap * sizeof(entity_state_t));
+		sv.numbaselines = cap;
 	}
 
 	return &sv.baselines[entnum];

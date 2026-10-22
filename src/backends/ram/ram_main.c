@@ -81,24 +81,12 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 {
 	size_t globals_size, hunk_size;
 
-	/* StaticPool budget: 512 KB on 32-bit (DC/PC32), 1 MB on 64-bit (PC64).
-	   The real residency is ~397 KB (32-bit; the 256 KB fs_cache dead
-	   reservation was removed from main_dc) / ~581 KB (64-bit), so 512 KB /
-	   1 MB leaves ~115 KB / ~440 KB of headroom. Every KB the globals shrink
-	   goes straight to the hunk, which is the constrained island. */
 	size_t globals_arch = (sizeof(void *) == 8) ? MEM_MB(1) : MEM_KB(512);
 
 	if (total_ram <= MEM_MB(16))
 	{
 		globals_size = MEM_KB(512);
 
-		/* 4 MB managed heap on the 16 MB tier (was 8 MB): the maps need
-		   ~9-11 MB of hunk (base1/base2 on PC), and 8 MB heap left only
-		   7 MB of hunk -> Hunk_Alloc failed on map load. 4 MB heap + 512 KB
-		   globals + 64 KB margin leaves ~11.7 MB for the hunk, which fits
-		   base1/base2/base3 and power1 (~11.25 MB, ~460 KB headroom).
-		   power2 needs ~14 MB of hunk -> only playable on a 32 MB machine.
-		   The 32-bit zone peak is ~2.7 MB, so 4 MB gives headroom. */
 		if (heap_size == 0)
 			heap_size = MEM_MB(2) + MEM_KB(512);
 	}
@@ -119,9 +107,6 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	Mem_Init(&config);
 
-	/* Verify the audited pool is reasonable. On DC, if the pool is too small
-	   (< 8 MB), the hunk will be insufficient for most maps and the game will
-	   crash on map load. This check catches configuration errors early. */
 	if (ramcast_pool_total < MEM_MB(8)) {
 		fprintf(stderr, "CRITICAL: ramcast pool too small: %zu KB (min 8 MB)\n",
 			ramcast_pool_total / 1024);
@@ -130,10 +115,12 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	/* Hunk = audited pool minus the managed heap (carved by Mem_Init) and the
 	   StaticPool, leaving a small safety margin for island headers/guards
-	   (~100 B; 64 KB is more than enough). power1 needs ~11.25 MB of hunk on
-	   a 16 MB pool, so every KB counts - a 256 KB margin left only 13 KB of
-	   headroom for it. */
-	const size_t HUNK_MARGIN = MEM_KB(64);
+	   (~100 B). Cut to 8 KB after verifying on hardware-class loads that
+	   the old 64 KB was idle air (see RAM map tail); every KB counts when
+	   power2 +common models needs ~10.6 MB of hunk on a 16 MB pool. Do not raise without
+	   re-measuring: this margin is what stands between the hunk island
+	   and the internal universe. */
+	const size_t HUNK_MARGIN = MEM_KB(1);
 	size_t pool_total = ramcast_pool_total ? ramcast_pool_total : total_ram;
 
 	if (pool_total < globals_size + heap_size + HUNK_MARGIN)

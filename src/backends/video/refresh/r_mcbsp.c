@@ -289,6 +289,17 @@ MCBSP_LoadPlanes(model_t *loadmodel)
 	cplane_t *out;
 	int i, count;
 
+	/* Borrow collision's converted planes (byte-identical sections, box
+	   hull in collision's own appended slots, renderer never writes).
+	   Falls back to a private copy when collision didn't load. */
+	out = (cplane_t *)CM_GetPlanes(&count);
+	if (out && (count > 0))
+	{
+		loadmodel->planes = out;
+		loadmodel->numplanes = count;
+		return;
+	}
+
 	in = (const mcb_plane_t *)MCBR_Section(MCB_SEC_RPLANE,
 			sizeof(mcb_plane_t), &count);
 	out = Hunk_Alloc(count * sizeof(*out));
@@ -681,6 +692,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	int length, hunkSize = 0, maxlen, nsec, i;
 	int nv, ne, nse, np, nti, nm, nl, nn, ns;
 	size_t nl2;
+	qboolean share_planes;
 
 	/* Maps are referenced by their .bsp name; the pre-cooked sibling is
 	   the actual data on disk. */
@@ -738,6 +750,14 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	   free) and this scratch is only used during the load, so a hunk copy
 	   would stay dead for the whole map session. Freed at the end of
 	   Mod_LoadBrushModelMCBSP. */
+	/* Share collision's converted planes when available (MCB sec 7 and
+	   sec 16 are byte-identical by bake): skips the RPLANE scratch read
+	   and the private hunk copy (~133-167 KB). Falls back to a private
+	   copy if collision didn't load (same pattern as the sec-21 VIS
+	   share). Decided once here; MCBSP_LoadPlanes re-checks the same
+	   getter (no reload happens in between). */
+	share_planes = (CM_GetPlanes(NULL) != NULL);
+
 	maxlen = 0;
 
 	for (i = MCB_SEC_RVERTEX; i < MCBR_MAX_SECTIONS; i++)
@@ -746,6 +766,11 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 			(i == MCB_SEC_RVIS))
 		{
 			continue; /* direct-read, no scratch needed */
+		}
+
+		if (share_planes && (i == MCB_SEC_RPLANE))
+		{
+			continue; /* borrowed from collision, never read */
 		}
 
 		if (mcbr_sec_len[i] > maxlen)
@@ -774,7 +799,13 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	hunkSize += HUNK_ALIGN_SIZE((ne + 1) * sizeof(medge_t));
 	hunkSize += HUNK_ALIGN_SIZE(nse * sizeof(int));
 	hunkSize += HUNK_ALIGN_SIZE(mcbr_sec_len[MCB_SEC_LIGHTDATA]);
-	hunkSize += HUNK_ALIGN_SIZE(np * sizeof(cplane_t));
+	if (!share_planes)
+	{
+		hunkSize += HUNK_ALIGN_SIZE(np * sizeof(cplane_t));
+	}
+	/* NOTE: no HUNK for SEC_RPLANE when shared - MCBSP_LoadPlanes borrows
+	   the collision copy via CM_GetPlanes() instead of allocating (same
+	   pattern as SEC_RVIS above). */
 	hunkSize += MCBSP_CalcFacesSize(nti);
 	hunkSize += HUNK_ALIGN_SIZE(nm * sizeof(msurface_t *));
 	/* NOTE: no HUNK for SEC_RVIS - MCBSP_LoadVisibility shares the

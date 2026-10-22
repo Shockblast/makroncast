@@ -640,6 +640,11 @@ byte *CM_ClusterPHS(int cluster);
    is no vis. */
 const void *CM_GetVisibility(void);
 
+/* Shared converted plane array (collision's, cplane_t). The renderer's world
+   model points its ->planes here instead of converting a second copy;
+   count gets the file plane count, NULL + 0 when no map is loaded. */
+const cplane_t *CM_GetPlanes(int *count);
+
 int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */

@@ -44,6 +44,13 @@ client_state_t cl;
 /* initialize the entities array to at least this many entities */
 #define ALLOC_ENTITIES_MIN 32
 
+/* Grow the entity array in fixed steps instead of powers of two.
+   Worst-case slack is STEP-1 slots (vs nearly 50% with doubling when just
+   over a power of two: 513 live entities reserved 1024). Reallocs stay in
+   single digits per map load, and CL_ClearEntities frees everything per
+   map so nothing accumulates across maps. */
+#define CL_ENTITY_ALLOC_STEP 64
+
 centity_t *cl_entities;
 int cl_numentities;
 
@@ -104,7 +111,7 @@ CL_ClearEntities(void)
 centity_t *
 CL_AllocEntity(int entnum)
 {
-	int nextpow2;
+	int cap;
 
 	if ((entnum < 0) || (entnum > MAX_CL_ENTNUM))
 	{
@@ -113,11 +120,19 @@ CL_AllocEntity(int entnum)
 
 	if (entnum >= cl_numentities)
 	{
-		nextpow2 = (cl_numentities || (entnum >= ALLOC_ENTITIES_MIN)) ?
-			(int)NextPow2gt(entnum) : ALLOC_ENTITIES_MIN;
+		int need = entnum + 1;
 
-		cl_entities = Z_Realloc(cl_entities, nextpow2 * sizeof(centity_t));
-		cl_numentities = nextpow2;
+		if (need <= ALLOC_ENTITIES_MIN)
+		{
+			cap = ALLOC_ENTITIES_MIN;
+		}
+		else
+		{
+			cap = ((need + CL_ENTITY_ALLOC_STEP - 1) / CL_ENTITY_ALLOC_STEP) * CL_ENTITY_ALLOC_STEP;
+		}
+
+		cl_entities = Z_Realloc(cl_entities, cap * sizeof(centity_t));
+		cl_numentities = cap;
 	}
 
 	return &cl_entities[entnum];

@@ -184,15 +184,18 @@ int main(int argc, char **argv)
 
 	/* --- DYNAMIC RAM DETECTION ---
 	 *
-	 * Memory layout on Dreamcast (16 MB retail):
+	 * Memory layout on Dreamcast (16 MB retail, measured):
 	 *   0x8C000000 ───────────────────────  Start of RAM
-	 *              │  ELF BSS + KOS     │  ~3-4 MB (kernel, drivers, BSS)
+	 *              │  ELF + KOS init  │  ~2.3 MB (code/data/BSS + kernel,
+	 *              │                  │   drivers, maple, fs; all before sbrk(0))
 	 *              ├─────────────────────┤  ← sbrk(0) after arch init
 	 *              │  ramcast pool      │  ← reserved via sbrk(pool_size)
 	 *              │  (audited)         │     pool_size = (_arch_mem_top - stack_margin) - sbrk(0)
+	 *              │                  │     (minus RAMCAST_INTERNAL_KB carved off the top)
 	 *              ├─────────────────────┤  ← _arch_mem_top - stack_margin
 	 *              │  KOS heap margin   │  stack_margin = THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM
-	 *              │  (SDL/GLdc/KOS)    │     ~4.1 MB total
+	 *              │                  │  KOS_HEAP_HEADROOM = KOS_HEADROOM_KB (config.mk,
+	 *              │                  │  default 4096; PVR tested down to 1 KB)
 	 *   0x8D000000 ───────────────────────  _arch_mem_top (16 MB)
 	 *
 	 * The pool is NOT total_ram. Ramcast's dc_mem_reserve() computes:
@@ -206,13 +209,21 @@ int main(int argc, char **argv)
 	early_puts("--- MEM_Init begin ---\n");
 
 	/*
-	 * Headroom above the ramcast pool for KOS's own heap (mm_sbrk), which
-	 * SDL2/GLdc uses for polygon/vertex buffers and glTexSubImage2D
-	 * conversion buffers (allocated via memalign, which is NOT wrapped into
-	 * ramcast, so it lands in raw sbrk). If the margin is too small, KOS's
-	 * raw sbrk runs out of room at texture/video init and during map loads
-	 * ("Out of memory. Requested sbrk_base ..."). Leave ~4 MB so SDL/GLdc
-	 * can allocate safely (the pool/hunk shrinks accordingly).
+	 * Headroom above the ramcast pool for post-pool growth of KOS's own
+	 * heap (mm_sbrk). In practice almost nothing lands there: malloc and
+	 * memalign(<=32) are wrapped into ramcast (wrappers.c), and the PVR
+	 * build uses neither SDL2 nor GLdc (the original 4 MB provision was
+	 * for their texture conversion buffers and vertex lists). Measured
+	 * via RAM_KOS_Used: ~90 KB total, all allocated during KOS init
+	 * (below sbrk(0), outside this margin) and flat across map loads,
+	 * so post-pool growth is ~0. PVR was tested working with the margin
+	 * at 1 KB, and 0 KB crashes the moment anything allocates post-pool
+	 * (proven: newlib dtoa's ~4 KB on the first %.2f print aborts boot;
+	 * the audit is float-free now, but ANY runtime float print with 0
+	 * headroom aborts the same way - keep 64+ for safety, 0 only to
+	 * squeeze the last KB while measuring). SDL2/GLdc builds still
+	 * want the 4096 default. Too small a margin shows up as
+	 * ("Out of memory. Requested sbrk_base ...") at video/texture init.
 	 */
 #ifndef KOS_HEADROOM_KB
 #define KOS_HEADROOM_KB 4096
