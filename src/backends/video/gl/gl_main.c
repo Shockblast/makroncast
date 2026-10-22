@@ -1284,7 +1284,9 @@ R_RenderView(refdef_t *fd)
 
 	R_RenderDlights();
 
+	Metrics_Begin("R_Shadows");
 	R_DrawBlobShadows(R_DrawBlobShadowQuad);
+	Metrics_End();   /* R_Shadows */
 
 	/* 
 	 * Makroncast: Double-Pass Transparency Technique.

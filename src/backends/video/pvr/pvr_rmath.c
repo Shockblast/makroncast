@@ -84,6 +84,13 @@ void PVR_SetupGunMatrices(void)
 
 	shz_xmtrx_init_identity();
 	shz_xmtrx_apply_screen(vw, vh);
+
+	/* lefthand mirrors the gun in CLIP space (GL does glScalef(-1,1,1)
+	 * on the projection matrix): horizontal flip, placement and forward
+	 * direction untouched. Must precede perspective (post-multiplied). */
+	if (r_lefthand && r_lefthand->value == PVR_LEFTHAND_VALUE)
+		shz_xmtrx_scale(PVR_MIRROR_X, 1.0f, 1.0f);
+
 	shz_xmtrx_apply_perspective(fov * (float)M_PI / PVR_DEG2RAD_DIV, vw / vh, PVR_NEARCLIP);
 
 	/* put Z going up */
@@ -97,10 +104,6 @@ void PVR_SetupGunMatrices(void)
 
 	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
 			    -r_newrefdef.vieworg[2]);
-
-	/* lefthand mirrors the gun on the X axis (GL does glScalef(-1,1,1)) */
-	if (r_lefthand->value == PVR_LEFTHAND_VALUE)
-		shz_xmtrx_scale(PVR_MIRROR_X, 1.0f, 1.0f);
 
 	shz_xmtrx_store_4x4(&pvr_gun_mvp);   /* gun slot: world base stays intact */
 }

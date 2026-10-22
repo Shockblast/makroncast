@@ -311,8 +311,10 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	save_oldframe = currententity->oldframe;
 	if (is_mcmd)
 	{
+		Metrics_Begin("R_MCMDDecode");
 		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
 			currententity->frame);
+		Metrics_End();   /* R_MCMDDecode */
 		currententity->frame = 1;
 		currententity->oldframe = 0;
 	}

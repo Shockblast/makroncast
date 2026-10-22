@@ -16,6 +16,14 @@
 
 #include "../../../common/header/mcmd.h"
 
+/* Draw-pair + LRU frame cache: slots 0/1 are the draw pair (the draw
+ * path indexes ofs_frames + {0,1}*framesize, so their layout is fixed),
+ * 2.. are pure cache for entities sharing a model at different animation
+ * phases. Was 2 (pair only): every shared-model draw re-integrated from
+ * the run head (~10 bit-serial VLC steps ~= ms on SH-4). 8 covers ~6
+ * cached phases; per-model hunk cost grows by (POOL-2) slots. */
+#define MCMD_POOL_SLOTS 8
+
 typedef struct
 {
 	char name[16];
@@ -44,6 +52,13 @@ typedef struct
 	uint8_t *scratch;
 
 	const char *error;	/* last error, NULL when ok */
+
+	/* Diagnostic: VLC integration records decoded since open. models.c
+	 * samples per-draw deltas into the MCMD_Steps counter. The bit
+	 * reader is word-fed (not the lab's bit loop) but bit-exact:
+	 * differential harness over the shipped corpus (240 files, 37k full
+	 * + 195k resume decodes) is byte-identical. */
+	uint32_t steps_decoded;
 } mcmd_t;
 
 /* Parse headers/tables over an already-loaded buffer (no copy). */

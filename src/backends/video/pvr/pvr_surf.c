@@ -876,6 +876,8 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 	if (!currentmodel || currentmodel->nummodelsurfaces == 0)
 		return;
 
+	Metrics_Begin("R_BrushSetup");
+
 	/* frustum cull using the entity's world-space bounds */
 	{
 		vec3_t mins, maxs;
@@ -891,7 +893,10 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 			VectorAdd(currententity->origin, currentmodel->maxs, maxs);
 		}
 		if (r_cull->value && R_CullBox(mins, maxs, frustum))
+		{
+			Metrics_End();   /* R_BrushSetup (culled) */
 			return;
+		}
 	}
 
 	/* viewpoint relative to the entity (model space), like R_DrawBrushModel.
@@ -943,6 +948,7 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 	 * so the sprite/beam/particle passes stay double-sided. */
 	PVR_SetCulling(PVR_WorldCullMode());
 
+	Metrics_End();   /* R_BrushSetup (cull + dlights + matrices) */
 	Metrics_Begin("R_BrushEmit");
 
 	PVR_ListBegin(PVR_LIST_OP_POLY);

@@ -232,18 +232,24 @@ Phase-2 resident MCMD model.
 
 Extradata starts with a classic-compatible dmdl_t (ident MCMD_MAGIC) so
 header readers (validator, cull, reload, stats) keep working untouched.
-Frames live ONLY in 2 hunk slots, decoded on demand by
+Frames live in a hunk slot pool, decoded on demand by
 MCMD_EnsureFrames; skins/glcmds are referenced in the hunk-resident
-file, never copied. Per-model hunk cost ~= 68 B + 2 slots; the file
-itself dominates, so residency ~= the cook ratio (~65% of MD2).
+file, never copied. Slots 0/1 are the draw pair (fixed layout: the draw
+path indexes ofs_frames + {0,1}*framesize); slots 2.. are LRU cache so
+entities sharing a model at different phases don't re-integrate from
+the run head on every draw. Per-model hunk cost ~= header +
+MCMD_POOL_SLOTS slots; the file itself dominates, so residency ~=
+the cook ratio (~65% of MD2).
 =================
 */
 typedef struct
 {
 	dmdl_t hdr;		/* must be first: cast-compatible */
-	int slot_frame[2];	/* decoded frame index per slot (-1 = empty) */
+	int slot_frame[MCMD_POOL_SLOTS];	/* decoded frame per slot (-1 = empty) */
+	unsigned slot_age[MCMD_POOL_SLOTS];	/* LRU stamp per slot */
+	unsigned pool_tick;			/* LRU clock */
 	mcmd_t mcmd;		/* tables point into the hunk file */
-	/* byte slots[2][40 + num_xyz*4] follow */
+	/* byte slots[MCMD_POOL_SLOTS][40 + num_xyz*4] follow */
 } mcmdmodel_t;
 
 #define MCMD_SLOT_HDR	40
@@ -256,6 +262,99 @@ mcmd_slot(mcmdmodel_t *mm, int s)
 {
 	return (byte *)mm + sizeof(*mm) +
 		s * (MCMD_SLOT_HDR + mm->hdr.num_xyz * 4);
+}
+
+/* Exact frame cached in any slot, or -1. */
+static int
+mcmd_pool_find(mcmdmodel_t *mm, int frame)
+{
+	int s;
+
+	if (frame < 0)
+		return -1;
+
+	for (s = 0; s < MCMD_POOL_SLOTS; s++)
+	{
+		if (mm->slot_frame[s] == frame)
+			return s;
+	}
+
+	return -1;
+}
+
+/* Largest cached frame at or below target: resume hint for
+   MCMD_DecodeFrom, which falls back to the run head when the hint is
+   unusable. The destination slot is excluded: ref and out must not
+   alias across integration steps. */
+static int
+mcmd_pool_best(mcmdmodel_t *mm, int target, int exclude)
+{
+	int s, best, bestframe;
+
+	best = -1;
+	bestframe = -1;
+
+	for (s = 0; s < MCMD_POOL_SLOTS; s++)
+	{
+		int sf;
+
+		if (s == exclude)
+			continue;
+
+		sf = mm->slot_frame[s];
+
+		if (sf < 0 || sf > target || sf <= bestframe)
+			continue;
+
+		best = s;
+		bestframe = sf;
+	}
+
+	return best;
+}
+
+static void
+mcmd_pool_touch(mcmdmodel_t *mm, int s)
+{
+	mm->pool_tick++;
+	mm->slot_age[s] = mm->pool_tick;
+}
+
+/* Copy a working slot into the cache zone (empty slot first, else LRU
+   victim). Slots 0/1 are never victims: the draw path addresses them
+   directly. No-op when MCMD_POOL_SLOTS == 2. */
+static void
+mcmd_pool_store(mcmdmodel_t *mm, int src)
+{
+	int s, victim;
+	unsigned oldest;
+	int slottize;
+
+	victim = -1;
+	oldest = 0;
+
+	for (s = 2; s < MCMD_POOL_SLOTS; s++)
+	{
+		if (mm->slot_frame[s] < 0)
+		{
+			victim = s;
+			break;
+		}
+
+		if (victim < 0 || mm->slot_age[s] < oldest)
+		{
+			victim = s;
+			oldest = mm->slot_age[s];
+		}
+	}
+
+	if (victim < 0)
+		return;
+
+	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
+	CPU_Memcpy32(mcmd_slot(mm, victim), mcmd_slot(mm, src), slottize);
+	mm->slot_frame[victim] = mm->slot_frame[src];
+	mcmd_pool_touch(mm, victim);
 }
 
 /*
@@ -274,51 +373,154 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 	mcmdmodel_t *mm;
 	byte *s0, *s1;
 	float sc[3], tr[3];
-	int slottize;
+	int slottize, hint, found;
+#if ENABLE_METRICS
+	uint32_t steps_before;
+#endif
 
 	mm = (mcmdmodel_t *)hdr;
 	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
 	s0 = mcmd_slot(mm, 0);
 	s1 = mcmd_slot(mm, 1);
 
+	/* Fast path: working pair intact (sequential same-entity draws,
+	   paused entities, view weapon). No decode, no copies. */
 	if (mm->slot_frame[1] == frame && mm->slot_frame[0] == oldframe)
+	{
+		Metrics_AccumulateCount("MCMD_Hit", 1);
 		return;
-
-	if (mm->slot_frame[1] != oldframe && mm->slot_frame[0] != oldframe)
-	{
-		/* Cold or switched: oldframe from its run head. */
-		if (MCMD_DecodeFrom(&mm->mcmd, oldframe, -1, NULL,
-				sc, tr, s0 + MCMD_SLOT_HDR) != 0)
-			return;
-		CPU_Memcpy32(s0, sc, 12);
-		CPU_Memcpy32(s0 + 12, tr, 12);
-		mm->slot_frame[0] = oldframe;
 	}
-	else if (mm->slot_frame[0] != oldframe)
+
+#if ENABLE_METRICS
+	steps_before = mm->mcmd.steps_decoded;
+#endif
+
+	/* Ensure oldframe in slot 0 (the draw path reads the pair at
+	   ofs_frames + {0,1}*framesize, so the pair layout is fixed). */
+	if (mm->slot_frame[0] != oldframe)
 	{
-		/* slot1 holds oldframe: slide it down (whole-slot copy). */
-		CPU_Memcpy32(s0, s1, slottize);
-		mm->slot_frame[0] = oldframe;
+		found = mcmd_pool_find(mm, oldframe);
+
+		if (found > 0)
+		{
+			/* Cached by an earlier draw: slot copy only. */
+			CPU_Memcpy32(s0, mcmd_slot(mm, found), slottize);
+			mm->slot_frame[0] = oldframe;
+			mcmd_pool_touch(mm, 0);
+			mcmd_pool_touch(mm, found);
+			Metrics_AccumulateCount("MCMD_PoolHit", 1);
+		}
+		else
+		{
+			/* Pool miss: integrate, resuming from the best cached
+			   frame at or below oldframe (DecodeFrom falls back
+			   to the run head when the hint is unusable). */
+			hint = mcmd_pool_best(mm, oldframe, 0);
+			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
+
+			if (hint >= 0)
+			{
+				if (MCMD_DecodeFrom(&mm->mcmd, oldframe,
+						mm->slot_frame[hint],
+						mcmd_slot(mm, hint) + MCMD_SLOT_HDR,
+						sc, tr, s0 + MCMD_SLOT_HDR) != 0)
+				{
+					Metrics_AccumulateCount("MCMD_Steps",
+						mm->mcmd.steps_decoded - steps_before);
+					return;
+				}
+			}
+			else if (MCMD_DecodeFrom(&mm->mcmd, oldframe, -1, NULL,
+					sc, tr, s0 + MCMD_SLOT_HDR) != 0)
+			{
+				Metrics_AccumulateCount("MCMD_Steps",
+					mm->mcmd.steps_decoded - steps_before);
+				return;
+			}
+
+			CPU_Memcpy32(s0, sc, 12);
+			CPU_Memcpy32(s0 + 12, tr, 12);
+			mm->slot_frame[0] = oldframe;
+			mcmd_pool_touch(mm, 0);
+			mcmd_pool_store(mm, 0);
+		}
+	}
+	else
+	{
+		mcmd_pool_touch(mm, 0);
 	}
 
 	if (frame == oldframe)
 	{
 		CPU_Memcpy32(s1, s0, slottize);
 		mm->slot_frame[1] = frame;
+		mcmd_pool_touch(mm, 1);
+		Metrics_AccumulateCount("MCMD_Steps",
+			mm->mcmd.steps_decoded - steps_before);
 		return;
 	}
 
-	if (MCMD_DecodeFrom(&mm->mcmd, frame, oldframe, s0 + MCMD_SLOT_HDR,
-			sc, tr, s1 + MCMD_SLOT_HDR) != 0)
+	/* Ensure frame in slot 1. Slot 0 (oldframe) is the natural resume
+	   point; pool_best covers animation jumps. */
+	if (mm->slot_frame[1] != frame)
 	{
-		/* Graceful: freeze on oldframe rather than garbage. */
-		CPU_Memcpy32(s1, s0, slottize);
-		mm->slot_frame[1] = oldframe;
-		return;
+		found = mcmd_pool_find(mm, frame);
+
+		if (found >= 0 && found != 1)
+		{
+			CPU_Memcpy32(s1, mcmd_slot(mm, found), slottize);
+			mm->slot_frame[1] = frame;
+			mcmd_pool_touch(mm, 1);
+			mcmd_pool_touch(mm, found);
+			Metrics_AccumulateCount("MCMD_PoolHit", 1);
+		}
+		else
+		{
+			hint = mcmd_pool_best(mm, frame, 1);
+			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
+
+			if (hint < 0)
+			{
+				if (MCMD_DecodeFrom(&mm->mcmd, frame, -1, NULL,
+						sc, tr, s1 + MCMD_SLOT_HDR) != 0)
+				{
+					/* Graceful: freeze on oldframe rather
+					   than garbage. */
+					CPU_Memcpy32(s1, s0, slottize);
+					mm->slot_frame[1] = oldframe;
+					Metrics_AccumulateCount("MCMD_Steps",
+						mm->mcmd.steps_decoded - steps_before);
+					return;
+				}
+			}
+			else if (MCMD_DecodeFrom(&mm->mcmd, frame,
+					mm->slot_frame[hint],
+					mcmd_slot(mm, hint) + MCMD_SLOT_HDR,
+					sc, tr, s1 + MCMD_SLOT_HDR) != 0)
+			{
+				/* Graceful: freeze on oldframe rather
+				   than garbage. */
+				CPU_Memcpy32(s1, s0, slottize);
+				mm->slot_frame[1] = oldframe;
+				Metrics_AccumulateCount("MCMD_Steps",
+					mm->mcmd.steps_decoded - steps_before);
+				return;
+			}
+
+			CPU_Memcpy32(s1, sc, 12);
+			CPU_Memcpy32(s1 + 12, tr, 12);
+			mm->slot_frame[1] = frame;
+			mcmd_pool_touch(mm, 1);
+			mcmd_pool_store(mm, 1);
+		}
 	}
-	CPU_Memcpy32(s1, sc, 12);
-	CPU_Memcpy32(s1 + 12, tr, 12);
-	mm->slot_frame[1] = frame;
+	else
+	{
+		mcmd_pool_touch(mm, 1);
+	}
+
+	Metrics_AccumulateCount("MCMD_Steps",
+		mm->mcmd.steps_decoded - steps_before);
 }
 
 /*
@@ -354,11 +556,11 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	m.scratch = mcmd_chain;
 
 	slottize = MCMD_SLOT_HDR + m.num_xyz * 4;
-	scaf_len = sizeof(*mm) + 2 * slottize;
+	scaf_len = sizeof(*mm) + MCMD_POOL_SLOTS * slottize;
 	mm = Hunk_Alloc(scaf_len);
 	Mem_Zero(mm, scaf_len);
-	mm->slot_frame[0] = -1;
-	mm->slot_frame[1] = -1;
+	for (i = 0; i < MCMD_POOL_SLOTS; i++)
+		mm->slot_frame[i] = -1;
 	mm->mcmd = m;
 
 	file = buffer;

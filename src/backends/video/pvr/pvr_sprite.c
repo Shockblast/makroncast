@@ -45,6 +45,8 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (!skin->pvr_vram)
 		return;
 
+	Metrics_AccumulateCount("R_SpriteDraw", 1);
+
 	/* camera-facing quad */
 	up = vup;
 	right = vright;

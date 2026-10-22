@@ -17,6 +17,7 @@
 
 #include "pvr_local.h"
 #include "../../../common/header/mcmd.h"
+#include "../../../common/header/memory.h"
 
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
@@ -25,8 +26,40 @@
 
 #define PVR_NUM_BEAM_SEGS 6
 
-static float s_lerp[4 * MAX_VERTS];
-static uint32_t s_colU[MAX_VERTS];   /* per-unique-vert lit colors (hoisted) */
+static mem_buffer_t s_lerp_buf = NULL;
+static mem_buffer_t s_colU_buf = NULL;
+static float *s_lerp = NULL;
+static uint32_t *s_colU = NULL;   /* per-unique-vert lit colors (hoisted) */
+
+/* Alias scratch in StaticPool (not BSS): two named buffers under
+ * TAG_RENDERER, visible in Mem_Analyze/RAMView. Renderer lifetime
+ * (created once, never freed, like gl_mesh.c s_lerped_buf). */
+static qboolean
+PVR_AliasScratch(void)
+{
+	mem_island_t st;
+
+	if (s_lerp && s_colU)
+		return true;
+
+	st = Mem_FindIsland("StaticPool");
+
+	if (st && !s_lerp_buf)
+	{
+		s_lerp_buf = Mem_BufferCreate(st, "pvr_alias_lerp",
+			sizeof(float) * 4 * MAX_VERTS, TAG_RENDERER);
+		s_lerp = Mem_BufferData(s_lerp_buf);
+	}
+
+	if (st && !s_colU_buf)
+	{
+		s_colU_buf = Mem_BufferCreate(st, "pvr_alias_colu",
+			sizeof(uint32_t) * MAX_VERTS, TAG_RENDERER);
+		s_colU = Mem_BufferData(s_colU_buf);
+	}
+
+	return s_lerp && s_colU;
+}
 
 #define PVR_ALIAS_MAX_PRIM 64
 
@@ -215,16 +248,27 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
 
+	if (!PVR_AliasScratch())
+		return;	/* OOM: skip draw (same policy as blob shadows) */
+
+	Metrics_Begin("R_AliasCull");
+
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
 		R_CullAliasModel(currentmodel, bbox, currententity))
+	{
+		Metrics_End();   /* R_AliasCull (culled) */
 		return;
+	}
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
 	if (!Mod_AliasHeaderValid(paliashdr))
 	{
 		Mod_LogCorruptAlias(currentmodel->name, paliashdr);
+		Metrics_End();   /* R_AliasCull (corrupt) */
 		return;
 	}
+
+	Metrics_End();   /* R_AliasCull */
 
 	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
@@ -233,8 +277,10 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	save_oldframe = currententity->oldframe;
 	if (is_mcmd)
 	{
+		Metrics_Begin("R_MCMDDecode");
 		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
 			currententity->frame);
+		Metrics_End();   /* R_MCMDDecode */
 		currententity->frame = 1;
 		currententity->oldframe = 0;
 	}
@@ -402,6 +448,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		}
 		if (glow_skin && glow_skin->pvr_vram)
 		{
+			Metrics_AccumulateCount("R_GlowDraw", 1);
 			PVR_ListBegin(PVR_LIST_TR_POLY);
 			PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
 			PVR_SetTexEnv(PVR_GL_MODULATE);
@@ -472,6 +519,8 @@ static void PVR_DrawBeam(const entity_t *e)
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
 	PVR_BindTexture(NULL);             /* untextured */
 	PVR_FlushState();
+
+	Metrics_AccumulateCount("R_BeamDraw", 1);
 
 	PVR_RestoreWorldMatrix();
 
@@ -601,6 +650,11 @@ void PVR_DrawViewModel(void)
 	int i;
 
 	if (!r_drawentities->value)
+		return;
+
+	/* hand 2 hides the view weapon (mirrors GL's gl_lefthand == 2 early
+	 * out in R_DrawAliasModel). */
+	if (r_lefthand && r_lefthand->value == 2.0f)
 		return;
 
 	Metrics_Begin("R_DrawViewModel");

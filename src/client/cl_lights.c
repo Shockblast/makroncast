@@ -57,8 +57,8 @@ CL_ClearLightStyles(void)
 {
 	if (!cl_lightstyle_buf)
 	{
-		Sys_DebugPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from managed heap\n", 
-				 MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
+		Com_DPrintf("CL_ClearLightStyles: Allocating %d lightstyles (%db) from managed heap\n",
+				MAX_LIGHTSTYLES, (int)(MAX_LIGHTSTYLES * sizeof(clightstyle_t)));
 		cl_lightstyle_buf = Mem_BufferCreateDynamic(
 								"cl_lightstyle",
 								MAX_LIGHTSTYLES * sizeof(clightstyle_t),

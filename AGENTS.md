@@ -269,13 +269,19 @@ The shared header `r_shared.h` defines the geometry types used by the GL rendere
 Animated models ship ONLY as `MCMD` containers (`players|models/**/*.mcmd2`,
 `cook --mcmd2`, best v1-lossless/Q-lossy per file). The engine
 (`Mod_ForName`) prefers `x.mcmd2` over `x.md2` and keeps the container
-hunk-resident: frames decode on demand into 2 per-model hunk slots
-(`MCMD_EnsureFrames`, 1 integration step per draw via the slot cache),
-so residency ~= the cook ratio (~65% of MD2). Extradata starts with a
+hunk-resident: frames decode on demand into a per-model LRU slot pool
+(`MCMD_EnsureFrames`, `MCMD_POOL_SLOTS` = 8 in `mcmd2.h`: slots 0/1 are
+the draw pair the lerp path indexes, 2.. cache phases for entities
+sharing a model — without it every shared-model draw re-integrated from
+the run head, ~60ms/frame in enemy-dense scenes), so residency ~= the
+cook ratio (~65% of MD2) plus (POOL-2) slots. Extradata starts with a
 classic-compatible `dmdl_t` (`ident=MCMD_MAGIC`); both draws remap the
 entity to slots 0/1 around the untouched lerp path. Reference
 implementation + spec live outside the repo in `mcmd2lab/` (verify:
-198/198, incl. resume-from-cache).
+198/198, incl. resume-from-cache; engine `mcmd2.c` uses a word-fed bit
+reader that is bit-exact vs the lab loop — differential harness:
+240 shipped files, 37k full + 195k resume decodes identical — plus a
+`steps_decoded` diagnostic counter).
 
 ### GL1 Renderer Files
 
@@ -616,6 +622,10 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   (classic: wall↔sky texture swaps changing with camera). Route all
   near-plane cases through `PVR_ClipAndSubmitTriangle` (drop / fast-path /
   clip, always terminated). Audit any new emitter for this.
+- **Recompute beats caching past the operand cache**: the D-cache is ~16 KB.
+  A per-draw clip cache (extra 32 KB streaming pass + indexed gathers)
+  measured net-zero vs transform-on-the-fly: the evictions cost more than
+  the saved FTRVs. Cache only working sets that fit; stream the rest.
 - **Column-major bank slips**: sh4zam matrices use `elem2D[c][r]`.
   When filling by hand, verify EACH element against the spec comment
   (the `im_c` in `CPU_RotatePointAroundVector` stored `m` instead of

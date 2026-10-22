@@ -245,7 +245,9 @@ void R_RenderFrame(refdef_t *fd)
 
 	PVR_RenderDlights();           /* flashblend discs (additive, TR) */
 
+	Metrics_Begin("R_Shadows");
 	R_DrawBlobShadows(PVR_DrawBlobShadowQuad);
+	Metrics_End();   /* R_Shadows */
 
 	/* Translucent world (water/windows). The TR list never writes depth
 	 * and the hardware autosorts, so a single particle pass after the

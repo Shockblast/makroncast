@@ -139,46 +139,106 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 	return 0;
 }
 
-/* MSB-first bit reader (twin of the cook-time BitW). */
+/* Word-fed MSB-first bit reader. Bit-exact twin of the old bit-by-bit
+   loop below (same bytes in the same order, same bits consumed) and of
+   the cook-time BitW: only the delivery changed (~4x fewer loads and
+   branches per VLC symbol on SH-4). `pos` keeps the exact consumed-bit
+   count for the overread check. Refills stop at `end` (record limit
+   from the framedir): past it the reader pads with zeros instead of
+   reading heap slack like the old loop did. */
 typedef struct
 {
-	const uint8_t *buf;
-	uint32_t pos;	/* in bits */
+	const uint8_t *next;	/* next unread byte */
+	const uint8_t *end;	/* first byte past the record */
+	uint32_t cache;		/* fed bytes, unconsumed bits in low navail */
+	int navail;		/* unconsumed bits in cache */
+	uint32_t pos;		/* consumed bits (overread check) */
 } mcmd_bitr_t;
+
+static uint32_t
+mcmd_bmask(int n)
+{
+	if (n <= 0)
+		return 0u;
+
+	if (n >= 32)
+		return 0xFFFFFFFFu;
+
+	return (1u << n) - 1u;
+}
+
+static uint32_t
+mcmd_bpeek(mcmd_bitr_t *r, int n)
+{
+	int have;
+
+	while (r->navail < n && r->next < r->end)
+	{
+		r->cache = (r->cache << 8) | *r->next++;
+		r->navail += 8;
+	}
+
+	if (r->navail >= n)
+		return (r->cache >> (r->navail - n)) & mcmd_bmask(n);
+
+	/* Past the record end: present what remains, zero-padded. Valid
+	   streams never consume these bits (the overread check below
+	   rejects them); determinism beats heap slack. */
+	have = (r->navail > 0) ? r->navail : 0;
+	return (r->cache & mcmd_bmask(have)) << (n - have);
+}
+
+static void
+mcmd_bskip(mcmd_bitr_t *r, int n)
+{
+	r->pos += (uint32_t)n;
+	r->navail -= n;
+}
 
 static int
 mcmd_bget(mcmd_bitr_t *r, int nbits)
 {
-	int v, k;
+	int v;
 
-	v = 0;
-	for (k = 0; k < nbits; k++)
-	{
-		v = (v << 1) | ((r->buf[r->pos >> 3] >> (7 - (r->pos & 7))) & 1);
-		r->pos++;
-	}
+	v = (int)mcmd_bpeek(r, nbits);
+	mcmd_bskip(r, nbits);
+
 	return v;
 }
 
-/* One VLC delta. Ranges mirror SPEC.md. */
+/* One VLC delta. Bit patterns mirror SPEC.md and the old decoder
+   exactly (0 | 10+4b | 110+6b | 111+9b): w holds the next 12 stream
+   bits MSB-first, each arm consumes what the old loop consumed. */
 static int
 mcmd_dec_delta(mcmd_bitr_t *r)
 {
+	uint32_t w;
 	int v;
 
-	if (mcmd_bget(r, 1) == 0)
-		return 0;
-	if (mcmd_bget(r, 1) == 0)
+	w = mcmd_bpeek(r, 12);
+
+	if ((w & 0x800u) == 0)
 	{
-		v = mcmd_bget(r, 4);
+		mcmd_bskip(r, 1);
+		return 0;
+	}
+
+	if ((w & 0x400u) == 0)
+	{
+		v = (int)((w >> 6) & 0xFu);
+		mcmd_bskip(r, 6);
 		return (v & 8) ? v - 16 : v;
 	}
-	if (mcmd_bget(r, 1) == 0)
+
+	if ((w & 0x200u) == 0)
 	{
-		v = mcmd_bget(r, 6);
+		v = (int)((w >> 3) & 0x3Fu);
+		mcmd_bskip(r, 9);
 		return (v & 32) ? v - 64 : v;
 	}
-	v = mcmd_bget(r, 9);
+
+	v = (int)(w & 0x1FFu);
+	mcmd_bskip(r, 12);
 	return (v & 256) ? v - 512 : v;
 }
 
@@ -210,10 +270,12 @@ mcmd_frame_transform(mcmd_t *m, const uint8_t *rec, uint32_t qgroup,
 /*
  * Decode ONE record over ref->out (ref and out may alias: vertex v's
  * output only depends on vertex v's ref, so in-place is safe).
- * qgroup selects the v2 grid. scale/trans always filled.
+ * qgroup selects the v2 grid. scale/trans always filled. avail is the
+ * record's byte length (next framedir entry, or buffer end): it bounds
+ * the bit reader so the tail record never reads heap slack.
  */
 static int
-mcmd_decode_record(mcmd_t *m, const uint8_t *rec, const uint8_t *ref,
+mcmd_decode_record(mcmd_t *m, const uint8_t *rec, size_t avail, const uint8_t *ref,
 		uint8_t *out, float scale[3], float trans[3], uint32_t qgroup)
 {
 	uint32_t v, c, nbits;
@@ -236,8 +298,13 @@ mcmd_decode_record(mcmd_t *m, const uint8_t *rec, const uint8_t *ref,
 		return -1;
 	}
 
+	m->steps_decoded++;	/* diagnostic only, not part of the decode */
+
 	nbits = mcmd_rd32(body);
-	r.buf = body + 4;
+	r.next = body + 4;
+	r.end = rec + avail;
+	r.cache = 0;
+	r.navail = 0;
 	r.pos = 0;
 
 	for (v = 0; v < m->num_xyz; v++)
@@ -277,6 +344,24 @@ mcmd_find_group(mcmd_t *m, int frame, uint32_t *base)
 		}
 	}
 	return -1;
+}
+
+/* Byte length of one frame record: up to the next framedir entry, or
+   the buffer end for the last frame. Bounds the bit reader (see
+   mcmd_decode_record). */
+static size_t
+mcmd_rec_avail(mcmd_t *m, const uint8_t *rec, uint32_t frame)
+{
+	uint32_t off, lim;
+
+	off = (uint32_t)(rec - m->file);
+
+	if (frame + 1 < m->num_frames)
+		lim = m->framedir[frame + 1];
+	else
+		lim = (uint32_t)m->size;
+
+	return (lim > off) ? (size_t)(lim - off) : 0;
 }
 
 int
@@ -322,7 +407,8 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 			os = (i == (uint32_t)target) ? scale : ds;
 			ot = (i == (uint32_t)target) ? trans : dt;
 			rec = m->file + m->framedir[i];
-			if (mcmd_decode_record(m, rec, ref, dst, os, ot, (uint32_t)g))
+			if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, i),
+					ref, dst, os, ot, (uint32_t)g))
 				return -1;
 			ref = dst;
 		}
@@ -339,7 +425,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		m->error = "group head is not ABS";
 		return -1;
 	}
-	if (mcmd_decode_record(m, rec, NULL,
+	if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, base), NULL,
 			(base == (uint32_t)target) ? out : m->scratch,
 			(base == (uint32_t)target) ? scale : ds,
 			(base == (uint32_t)target) ? trans : dt, (uint32_t)g))
@@ -351,7 +437,8 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		os = (i == (uint32_t)target) ? scale : ds;
 		ot = (i == (uint32_t)target) ? trans : dt;
 		rec = m->file + m->framedir[i];
-		if (mcmd_decode_record(m, rec, m->scratch, dst, os, ot, (uint32_t)g))
+		if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, i),
+				m->scratch, dst, os, ot, (uint32_t)g))
 			return -1;
 	}
 	return 0;
