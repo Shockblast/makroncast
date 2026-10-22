@@ -4,21 +4,24 @@ from pathlib import Path
 
 from config import cfg, enter_container
 from lib.batch_flags import CommandDef
+from lib import naming
 
 
-def _build_cmd(name: str, desc: str, rend_options: tuple) -> CommandDef:
+def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = ()) -> CommandDef:
     """Shared parse spec for dc/pc/build (M4.1: one parser, not three loops)."""
     cmd = CommandDef(name, desc)
     cmd.flag("--release", type="bool", desc="Release binary (default: debug)")
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")
     cmd.flag("--rend", type="value", desc=f"Renderer ({'/'.join(rend_options)})")
     cmd.flag("--arch", type="value", desc="PC arch 32|64 (pc only)")
+    if snd_options:
+        cmd.flag("--snd", type="value", desc=f"Sound backend ({'/'.join(snd_options)}, DC only)")
     return cmd
 
 
-_DC_CMD = _build_cmd("dc", "Compile Dreamcast binaries", ("gl", "gldc", "pvr"))
+_DC_CMD = _build_cmd("dc", "Compile Dreamcast binaries", ("gldc", "pvr"), ("off", "aldc", "aica"))
 _PC_CMD = _build_cmd("pc", "Compile PC binaries", ("gl",))
-_BUILD_CMD = _build_cmd("build", "Full Dreamcast build", ("gl", "gldc", "pvr"))
+_BUILD_CMD = _build_cmd("build", "Full Dreamcast build", ("gldc", "pvr"), ("off", "aldc", "aica"))
 
 _CLEAN_CMD = CommandDef("clean", "Remove build artifacts")
 for _f, _d in (("--debug", "Debug objects, keep release objects"),
@@ -29,7 +32,7 @@ for _f, _d in (("--debug", "Debug objects, keep release objects"),
     _CLEAN_CMD.flag(_f, type="bool", desc=_d)
 
 
-def _parse_common(args: list[str], spec: CommandDef, allowed_rend) -> dict:
+def _parse_common(args: list[str], spec: CommandDef, allowed_rend, allowed_snd=()) -> dict:
     """Parse build-style flags. Same strictness as the old hand loop:
     unknown --flags AND stray positionals are errors."""
     parsed = spec.parse(args)
@@ -44,13 +47,18 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend) -> dict:
         sys.exit(1)
 
     f = parsed.flags
-    flags = {"type": "debug", "rend": None, "arch": 64}
+    flags = {"type": "debug", "rend": None, "snd": None, "arch": 64}
     if f.get("--release"):
         flags["type"] = "release"
     if f.get("--rend") is not None:
         flags["rend"] = f["--rend"]
         if flags["rend"] not in allowed_rend:
             print(f"Error: --rend must be {'/'.join(allowed_rend)}, got '{flags['rend']}'")
+            sys.exit(1)
+    if f.get("--snd") is not None:
+        flags["snd"] = f["--snd"]
+        if flags["snd"] not in allowed_snd:
+            print(f"Error: --snd must be {'/'.join(allowed_snd)}, got '{flags['snd']}'")
             sys.exit(1)
     if f.get("--arch") is not None:
         try:
@@ -64,22 +72,22 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend) -> dict:
     return flags
 
 
-def _make(platform: str, target: str):
-    enter_container(f"make PLATFORM={platform} {target} -j$(nproc)")
+def _make(platform: str, target: str, extra: str = ""):
+    extra = f" {extra}" if extra else ""
+    enter_container(f"make PLATFORM={platform}{extra} {target} -j$(nproc)")
 
 
 def _sync_dc_binaries(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
-    # gldc (fallback) + pvr (nativo). "gl" legacy se copia solo durante la
-    # transicion para no romper el mirror con binarios viejos.
-    for variant in ("debug", "release"):
-        suffix = f"_{variant}"
-        for rend in ("gldc", "pvr", "gl"):
-            src = cfg.BUILD_DIR / f"makroncast_dc_{rend}{suffix}.bin"
-            dst = out_dir / f"makroncast_dc_{rend}{suffix}.bin"
-            if src.exists():
-                shutil.copy2(src, dst)
-                print(f"  [BIN] {src.name} -> {dst.name}")
+    # Matrix from lib/naming (both renderers x aldc+aica+off x both modes);
+    # only existing build outputs are copied. aldc keeps suffix-less names.
+    for rend, snd, variant in naming.dc_matrix(naming.RENDS, naming.SNDS, ("debug", "release")):
+        name = naming.dc_bin(rend, snd, variant)
+        src = cfg.BUILD_DIR / name
+        dst = out_dir / name
+        if src.exists():
+            shutil.copy2(src, dst)
+            print(f"  [BIN] {src.name} -> {dst.name}")
 
 
 def _sync_pc_binaries(arch: int, out_dir: Path):
@@ -98,18 +106,21 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 
 def cmd_dc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc dc [--release] [--rend gldc|pvr]")
-        print("  Compile Dreamcast binaries -> quake2/ (both renderers by default).")
+        print("Usage: ./mkdc dc [--release] [--rend gldc|pvr] [--snd off|aldc|aica]")
+        print("  Compile Dreamcast binaries -> quake2/ (both renderers x both sound backends by default).")
         print()
         print("Examples:")
         print("  ./mkdc dc")
         print("  ./mkdc dc --release --rend pvr")
-        print("  ./mkdc dc --rend gldc")
+        print("  ./mkdc dc --rend gldc --snd aica")
         return
-    flags = _parse_common(args, _DC_CMD, ("gl", "gldc", "pvr"))
-    # Alias transitorio: --rend gl == gldc (el GL de DC es GLdc).
-    rend = "gldc" if flags["rend"] == "gl" else flags["rend"]
-    targets = {
+    flags = _parse_common(args, _DC_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
+    # gl is PC-only now; the DC GL renderer is gldc, no alias.
+    rend = flags["rend"]
+    # Sin --snd se compilan ambos backends (aldc fallback + aica nativo),
+    # igual que sin --rend se compilan ambos renderers.
+    snds = ("aldc", "aica") if flags["snd"] is None else (flags["snd"],)
+    rend_targets = {
         ("debug", None): ("debug.gl", "debug.pvr"),
         ("release", None): ("gl", "pvr"),
         ("debug", "gldc"): ("debug.gl",),
@@ -117,11 +128,12 @@ def cmd_dc(args: list[str]):
         ("debug", "pvr"): ("debug.pvr",),
         ("release", "pvr"): ("pvr",),
     }.get((flags["type"], rend))
-    if targets is None:
+    if rend_targets is None:
         print("Error: invalid combination of flags")
         sys.exit(1)
-    for make_target in targets:
-        _make("dreamcast", make_target)
+    for make_target in rend_targets:
+        for snd in snds:
+            _make("dreamcast", make_target, f"SND_BACKEND={snd}")
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
@@ -252,26 +264,29 @@ def _rmtree(p: Path):
 
 def cmd_build(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc build [--release] [--skip-assets]")
-        print("  Full Dreamcast build: both renderers + launcher + assets + CDI.")
+        print("Usage: ./mkdc build [--release] [--skip-assets] [--snd off|aldc|aica]")
+        print("  Full Dreamcast build: both renderers x sound backends + launcher + assets + CDI.")
         print()
         print("Examples:")
         print("  ./mkdc build")
         print("  ./mkdc build --release")
         print("  ./mkdc build --skip-assets")
         return
-    flags = _parse_common(args, _BUILD_CMD, ("gl", "gldc", "pvr"))
+    flags = _parse_common(args, _BUILD_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
+    snds = ("aldc", "aica") if flags["snd"] is None else (flags["snd"],)
 
-    # Full DC build: ambos renderers (gldc fallback + pvr nativo) + launcher.
-    # El CDI lleva ambos bins y el launcher deja elegir.
+    # Full DC build: ambos renderers (gldc fallback + pvr nativo) x ambos
+    # backends de sonido (aldc fallback + aica nativo) + launcher.
+    # El CDI lleva los bins aldc y el launcher deja elegir renderer.
     if release:
-        _make("dreamcast", "gl")
-        _make("dreamcast", "pvr")
+        rend_targets = ("gl", "pvr")
     else:
-        _make("dreamcast", "debug.gl")
-        _make("dreamcast", "debug.pvr")
+        rend_targets = ("debug.gl", "debug.pvr")
+    for make_target in rend_targets:
+        for snd in snds:
+            _make("dreamcast", make_target, f"SND_BACKEND={snd}")
     enter_container("make PLATFORM=dreamcast launcher")
 
     _sync_dc_binaries(cfg.QUAKE2_DIR)

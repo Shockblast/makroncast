@@ -97,6 +97,18 @@ else
   # breakage is the test proving the flag governs). WITH_SDL2=yes builds
   # exactly like before the flag existed.
   WITH_SDL2 ?= no
+  # Sound backend: silent (off), ALDC wrapper (aldc, default fallback) or
+  # native KOS AICA (aica, Dreamcast only: aica/aica_dc.o instead of AL/,
+  # no -lAL/-lpthread). Orthogonal to BUILD_TYPE (renderer).
+  SND_BACKEND ?= aldc
+  ifeq ($(filter off aldc aica,$(SND_BACKEND)),)
+    $(error SND_BACKEND must be off, aldc or aica (got '$(SND_BACKEND)'))
+  endif
+  # Binary suffix: aldc keeps the legacy names (launcher/CDI/minimal
+  # whitelists unchanged); aica/off binaries carry a suffix so all
+  # variants coexist. (Rule mirrored in stuff/tools/python/lib/naming.py;
+  # keep both in sync.)
+  SND_SUFFIX := $(if $(filter aica,$(SND_BACKEND)),_aica,$(if $(filter off,$(SND_BACKEND)),_off))
   # Raw KOS heap headroom above the ramcast pool (KB, from config.mk).
   # Backward compat: old configs used KOS_HEADROOM_MB.
   ifdef KOS_HEADROOM_MB
@@ -145,17 +157,31 @@ ifeq ($(WITH_SERIAL), yes)
 endif
 
 # ------------------------------------------------------ #
-# Sound (OpenAL + Vorbis)                                 #
+# Sound (single switch: SND_BACKEND=off|aldc|aica)            #
 # ------------------------------------------------------ #
-ifeq ($(WITH_SOUND), yes)
+ifeq ($(SND_BACKEND),aica)
+  ifneq ($(PLATFORM_DC), 1)
+    $(error SND_BACKEND=aica is Dreamcast-only)
+  endif
+endif
+ifeq ($(SND_BACKEND),off)
+  # Silent build: null backends, no sound defines or libs.
+else
   BASE_CFLAGS += -DUSE_OPENAL
   ifeq ($(PLATFORM_PC), 1)
     BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
 	# OpenAL loaded via OS
   endif
   ifeq ($(PLATFORM_DC), 1)
-    BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
-    PLAT_LIBS   += -lAL -lpthread
+    ifeq ($(SND_BACKEND),aica)
+      # Native AICA: same hardware-mixer engine path (USE_OPENAL stays, so
+      # sound.c keeps calling AL_*), implemented by aica/ with KOS snd_sfx_*.
+      # No ALDC, no libAL, no pthread device thread.
+      BASE_CFLAGS += -DUSE_AICA
+    else
+      BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so"'
+      PLAT_LIBS   += -lAL -lpthread
+    endif
   endif
 endif
 
@@ -174,7 +200,7 @@ ifeq ($(BUILD_TYPE), gl)
   RENDER_CFLAGS := -DRENDERER_GL
   OBJS_LIST     := $(CORE_OBJS_LIST) $(GL_OBJS_)
   # DC GLdc renombrado a gldc para distinguirlo del GL de escritorio (PC).
-  TARGET_NAME   := $(if $(PLATFORM_DC),$(TARGET_PREFIX)_gldc_$(MODE),$(TARGET_PREFIX)_gl_$(MODE))
+  TARGET_NAME   := $(if $(PLATFORM_DC),$(TARGET_PREFIX)_gldc$(SND_SUFFIX)_$(MODE),$(TARGET_PREFIX)_gl_$(MODE))
   ifeq ($(PLATFORM_DC), 1)
     RENDER_CFLAGS += -DDC_GLDC
     ifneq ($(WITH_SDL2),yes)
@@ -186,7 +212,7 @@ ifeq ($(BUILD_TYPE), gl)
 else ifeq ($(BUILD_TYPE), pvr)
   RENDER_CFLAGS := -DRENDERER_PVR
   OBJS_LIST     := $(CORE_OBJS_LIST) $(PVR_OBJS_)
-  TARGET_NAME   := $(TARGET_PREFIX)_pvr_$(MODE)
+  TARGET_NAME   := $(TARGET_PREFIX)_pvr$(SND_SUFFIX)_$(MODE)
   # The native PVR renderer does NOT link GLdc. SDL2-DC adds -lGL to PLAT_LIBS.
   PLAT_LIBS     := $(filter-out -lGL,$(PLAT_LIBS))
 else ifeq ($(BUILD_TYPE), launcher)

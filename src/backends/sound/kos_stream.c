@@ -73,8 +73,15 @@ static int               stream_vol = 255;
 /* ADPCM music source */
 static adpcm_stream_t *adpcm_stream = NULL;
 
-/* Raw samples (cinema) ring */
-static byte raw_ring[RAW_RING_BYTES];
+/* Pending raw samples (cinema): byte ring buffer in main RAM. Large enough
+ * to absorb the bursty RoQ audio delivery and short decode stalls without
+ * dropping chunks or starving the stream.
+ *
+ * On-demand from TAG_CINEMATIC (KOS_Stream_BeginCinema, or lazily on the
+ * first KOS_Stream_RawSamples for decoder paths that bypass BeginCinema):
+ * 256KB transient instead of permanent BSS. NULL outside cinematics;
+ * raw audio is dropped while NULL. */
+static byte *cin_ring = NULL;
 static int  raw_head = 0;   /* write index */
 static int  raw_tail = 0;   /* read index  */
 static int  raw_count = 0;  /* bytes pending */
@@ -82,8 +89,12 @@ static int  raw_rate = 0;
 static int  raw_width = 2;
 static int  raw_channels = 2;
 
-static short adpcm_scratch[STREAM_SCRATCH_SHORTS] __attribute__((aligned(32)));
-static byte  raw_scratch[STREAM_SCRATCH_SHORTS * 2] __attribute__((aligned(32)));
+/* Shared fill scratch: music (ADPCM) and cinema (raw) never stream at the
+ * same time, so both callbacks use one 32KB buffer through typed views. */
+static union {
+	short adpcm[STREAM_SCRATCH_SHORTS];
+	byte raw[STREAM_SCRATCH_SHORTS * 2];
+} stream_scratch __attribute__((aligned(32)));
 
 static int stream_bufsize(void)
 {
@@ -105,11 +116,11 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	if (max_samples > STREAM_SCRATCH_SHORTS)
 		max_samples = STREAM_SCRATCH_SHORTS;
 
-	n = ADPCM_Music_Read(adpcm_stream, adpcm_scratch, max_samples);
+	n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
 	if (n <= 0) {
 		/* End of track: loop from the start. */
 		ADPCM_Music_SeekStart(adpcm_stream);
-		n = ADPCM_Music_Read(adpcm_stream, adpcm_scratch, max_samples);
+		n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
 		if (n <= 0) {
 			*smp_recv = 0;
 			return NULL;
@@ -128,7 +139,7 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	}
 
 	*smp_recv = n * 2;
-	return adpcm_scratch;
+	return stream_scratch.adpcm;
 }
 
 static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
@@ -139,8 +150,18 @@ static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 
 	(void)hnd;
 
-	if (smp_req > (int)sizeof(raw_scratch))
-		smp_req = sizeof(raw_scratch);
+	if (!cin_ring) {
+		/* No cinema ring (alloc failed): hold silence so the AICA
+		 * never loops stale audio. */
+		if (smp_req > (int)sizeof(stream_scratch.raw))
+			smp_req = sizeof(stream_scratch.raw);
+		memset(stream_scratch.raw, 0, smp_req);
+		*smp_recv = smp_req;
+		return stream_scratch.raw;
+	}
+
+	if (smp_req > (int)sizeof(stream_scratch.raw))
+		smp_req = sizeof(stream_scratch.raw);
 
 	to_copy = (avail < smp_req) ? avail : smp_req;
 
@@ -150,11 +171,11 @@ static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	if (to_copy > 0) {
 		tail = raw_tail;
 		if (tail + to_copy <= RAW_RING_BYTES) {
-			memcpy(raw_scratch, raw_ring + tail, to_copy);
+			memcpy(stream_scratch.raw, cin_ring + tail, to_copy);
 		} else {
 			int first = RAW_RING_BYTES - tail;
-			memcpy(raw_scratch, raw_ring + tail, first);
-			memcpy(raw_scratch + first, raw_ring, to_copy - first);
+			memcpy(stream_scratch.raw, cin_ring + tail, first);
+			memcpy(stream_scratch.raw + first, cin_ring, to_copy - first);
 		}
 
 		raw_tail = (tail + to_copy) % RAW_RING_BYTES;
@@ -166,10 +187,10 @@ static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	 * audio (audible as a repeating echo of the last ~150ms that grows as
 	 * the stream falls further behind). */
 	if (to_copy < smp_req)
-		memset(raw_scratch + to_copy, 0, smp_req - to_copy);
+		memset(stream_scratch.raw + to_copy, 0, smp_req - to_copy);
 
 	*smp_recv = smp_req;
-	return raw_scratch;
+	return stream_scratch.raw;
 }
 
 /* ------------------------------------------------------------------ */
@@ -223,6 +244,11 @@ void KOS_Stream_Shutdown(void)
 	src_mode = SRC_NONE;
 	active = false;
 	adpcm_stream = NULL;
+
+	if (cin_ring) {
+		Z_Free(cin_ring);
+		cin_ring = NULL;
+	}
 }
 
 qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
@@ -271,7 +297,10 @@ void KOS_Stream_Pause(qboolean pause)
 	if (src_mode == SRC_ADPCM) {
 		snd_stream_start(stream_hnd, 44100, 1);
 	} else if (src_mode == SRC_RAW) {
-		snd_stream_start(stream_hnd, raw_rate, (raw_channels == 2));
+		if (raw_width == 1)
+			snd_stream_start_pcm8(stream_hnd, raw_rate, (raw_channels == 2));
+		else
+			snd_stream_start(stream_hnd, raw_rate, (raw_channels == 2));
 	}
 
 	snd_stream_volume(stream_hnd, stream_vol);
@@ -320,16 +349,18 @@ static qboolean stream_realloc(int bufsize)
 
 qboolean KOS_Stream_BeginCinema(void)
 {
-	/* Cinema entry already ran Music_Stop, so the stream should be idle;
-	 * stop and drop any source defensively before resizing. */
-	if (adpcm_stream) {
-		ADPCM_Music_Close(adpcm_stream);
-		adpcm_stream = NULL;
-	}
+	/* SCR_PlayCinematic entry ran Music_Stop, so the stream should be
+	 * idle; stop defensively anyway. Destroying a live handle in
+	 * stream_realloc below would orphan SPU state. */
+	KOS_Stream_Stop();
 
-	raw_head = raw_tail = raw_count = 0;
-	src_mode = SRC_NONE;
-	active = false;
+	/* Cinema audio ring: 256KB transient from TAG_CINEMATIC instead of
+	 * permanent BSS. Silent movie if the alloc fails. */
+	if (cin_ring)
+		Z_Free(cin_ring);
+	cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
+	if (!cin_ring)
+		Com_Printf("KOS_Stream: no memory for cinema ring, movie will be silent.\n");
 
 	if (!stream_realloc(KOS_STREAM_CINEMA_BUFSIZE)) {
 		/* Best effort: restore the default buffer so audio keeps working. */
@@ -347,6 +378,11 @@ void KOS_Stream_EndCinema(void)
 		adpcm_stream = NULL;
 	}
 
+	if (cin_ring) {
+		Z_Free(cin_ring);
+		cin_ring = NULL;
+	}
+
 	raw_head = raw_tail = raw_count = 0;
 	src_mode = SRC_NONE;
 	active = false;
@@ -361,6 +397,16 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 
 	if (stream_hnd == SND_STREAM_INVALID || samples <= 0)
 		return;
+
+	/* Decoder paths that bypass BeginCinema (software CIN) allocate the
+	 * ring lazily here; it is released by EndCinema/Shutdown. Silent
+	 * movie if the alloc fails. */
+	if (!cin_ring) {
+		cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
+		if (!cin_ring)
+			return;
+		raw_head = raw_tail = raw_count = 0;
+	}
 
 	/* Switch source (or format) if the first raw chunk just arrived. */
 	if (src_mode != SRC_RAW ||
@@ -386,11 +432,11 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 
 	head = raw_head;
 	if (head + bytes <= RAW_RING_BYTES) {
-		memcpy(raw_ring + head, data, bytes);
+		memcpy(cin_ring + head, data, bytes);
 	} else {
 		int first = RAW_RING_BYTES - head;
-		memcpy(raw_ring + head, data, first);
-		memcpy(raw_ring, data + first, bytes - first);
+		memcpy(cin_ring + head, data, first);
+		memcpy(cin_ring, data + first, bytes - first);
 	}
 
 	raw_head = (head + bytes) % RAW_RING_BYTES;

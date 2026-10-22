@@ -13,7 +13,6 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 | Mechanism | Current Status | Purpose |
 |---|---|---|
-| `--wrap=malloc/free/calloc/realloc` | ✅ Active | Routes heap allocations through ramcast for unified tracking |
 | Tier 3: Proxy Includes (`#define` + `#include` + `#undef`) | ❌ Eliminated | All previous proxies converted to standalone files |
 | Tier 4: Full Module Replacement | ❌ Obsolete | All files are now native Makroncast; no replacements needed |
 
@@ -27,16 +26,18 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
-### Build matrix (3 renderers)
+### Build matrix (3 renderers x 2 sound backends)
 
-| # | Plataforma | `--rend` | Binario | Renderer |
-|---|---|---|---|---|
-| 1 | PC | `gl` | `makroncast_pc{32,64}_gl_<mode>` | OpenGL |
-| 2 | DC | `gldc` (alias `gl`) | `makroncast_dc_gldc_<mode>.<bin/elf>` | GLdc (fallback) |
-| 3 | DC | `pvr` | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo (WIP) |
+| # | Plataforma | `--rend` | `--snd` | Binario | Renderer / Sonido |
+|---|---|---|---|---|---|
+| 1 | PC | `gl` | - | `makroncast_pc{32,64}_gl_<mode>` | OpenAL desktop |
+| 2 | DC | `gldc` | `aldc` (default) | `makroncast_dc_gldc_<mode>.<bin/elf>` | GLdc + ALDC (fallback) |
+| 3 | DC | `gldc` | `aica` | `makroncast_dc_gldc_aica_<mode>.<bin/elf>` | GLdc + AICA nativo |
+| 4 | DC | `pvr` | `aldc` (default) | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo + ALDC |
+| 5 | DC | `pvr` | `aica` | `makroncast_dc_pvr_aica_<mode>.<bin/elf>` | PVR nativo + AICA nativo (WIP) |
 
 The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
-from desktop GL. During the transition `--rend gl` on DC is accepted as an alias for `gldc`.
+from desktop GL. `gl` is PC-only; on DC the renderer is always `gldc` (no alias).
 
 ## Build System
 
@@ -55,7 +56,7 @@ The build is split into three object-definition files, included by the `Makefile
 ```
 # config.mk
 PLATFORM := pc           # dreamcast or pc
-WITH_SOUND := yes        # Enable OpenAL + Vorbis
+SND_BACKEND := aldc      # off | aldc | aica (aica = Dreamcast-only native AICA)
 PC_RAM_MB := 512         # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
 ```
@@ -87,7 +88,7 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gldc|pvr]       Compile Dreamcast binaries → quake2/ (both renders by default)
+  dc [--release] [--rend gldc|pvr] [--snd aldc|aica]       Compile Dreamcast binaries → quake2/ (both renders x both sounds by default)
   pc [--release] [--rend gl]       Compile PC binaries → quake2/
   pc --arch 32                     Compile PC 32-bit (default: 64)
   launcher                         Compile boot loader
@@ -96,7 +97,7 @@ Build commands:
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend gldc|pvr] [--emulator flycast] [--minimal] [--gdb] [--direct pvr|gldc] [--cdi]
+  rundc [--debug|--release] [--rend gldc|pvr|launcher] [--snd aldc|aica] [--emulator flycast] [--minimal] [--gdb] [--cdi]
   shell [<cmd>]
 
 Asset commands:
@@ -120,7 +121,7 @@ Asset commands:
   cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
   cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
   cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
-  cdi --direct pvr|gldc [--release]           Direct-boot CDI (game ELF as 1ST_READ.BIN, bypass launcher; own output name)
+  cdi --rend pvr|gldc [--snd aldc|aica] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, bypass launcher; own output name)
   strip [--keep-png]                          Strip debug assets from quake2/
 
 Check/view commands:
@@ -147,7 +148,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | `GAME_OBJS_` | Game logic (mostly Yamagi, some Makroncast overrides) |
 | `CLIENT_OBJS_` | Client (input, screen, console, menu, cin/roq video, metrics) |
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
-| `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) - only if `WITH_SOUND=yes` |
+| `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) - always except `SND_BACKEND=off` |
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
 | `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, palette, particles, models, pvs, common) |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (image, model, light, cull, sky, warp, misc, cvar) |
@@ -162,7 +163,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | -------------------------| ------------------------------------------------------------------------------------------| -------------------------------------------------------------------------------------------|
 | `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o`   | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o`   |
 | `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_sdl_dc.o` (`WITH_SDL2=yes`) or `in_maple_dc.o` (default), `in_sdl_common.o` or `vid_kos_common.o`, `vid_sdl_dc.o` or `vid_kos_dc.o`, `gfx_gl_dc.o`/`gfx_pvr_dc.o`, `pvr.o` |
-| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o`                                                                  |
+| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o` (aldc) / `aica_dc.o` (aica, `SND_BACKEND=aica`: sin `-lAL`/`-lpthread`) |
 
 - `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
 - `GL_OBJS_` linked when `BUILD_TYPE=gl` (the only renderer; the soft renderer was removed).
@@ -182,7 +183,7 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 | SDL2 | via kosaio `sdl2-std.mk` | via kosaio `sdl2-dc.mk` |
 | zlib | `-lz` | `-lz` |
 | OpenGL | `-lGL` | - |
-| OpenAL | libopenal.so.1 (dlopen) | `-lAL -lpthread`, libopenal.so (dlopen) |
+| `OpenAL` | libopenal.so.1 (dlopen) | ALDC `-lAL -lpthread` solo con `SND_BACKEND=aldc` (`aica`/`off` no linkan OpenAL) |
 | SH-4 | - | `-lsh4zam` |
 | Dreamcast video | - | `-ldreamroq` |
 
@@ -446,21 +447,22 @@ Both platforms use **OpenAL** for audio output. No native KOS audio backend exis
 
 | Sound File | Role |
 |---|---|
-| `client/sound/sound.c` | Engine-level sound API: `S_Init`, `S_StartSound`, `S_Update`, spatial audio |
+| `client/sound/sound.c` | Engine-level sound API: `S_Init`, `S_StartSound`, `S_Update`, spatial audio (habla `AL_*` bajo `USE_OPENAL` en ambas variantes DC) |
 | `snd_main.c` | Backend dispatcher: `Backend_Snd_*` / `Backend_Mus_*` wrappers |
 | `snd_cvar.c` | Sound/music CVAR registration |
-| `AL/al_shared.c` | Shared OpenAL logic: buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
+| `AL/al_shared.c` | Shared OpenAL logic (solo ALDC): buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
 | `AL/al_pc.c` | PC OpenAL device init + `SND_*` implementation |
-| `AL/al_dc.c` | Dreamcast OpenAL device init + `SND_*` implementation |
+| `AL/al_dc.c` | Dreamcast ALDC: device init + `SND_*` + `AL_*` playback (fallback, `SND_BACKEND=aldc`) |
 | `AL/al_common.h` | Shared OpenAL header (format helpers) |
+| `aica/aica_dc.c` | Dreamcast AICA nativo: `SND_*` + `AL_*` sobre KOS `snd_sfx_*` (`SND_BACKEND=aica`; música/cine/longs reutilizan `kos_stream`/`sfx_stream`) |
 | `music/music_main.c` | Music streaming: track list, OGG/ADPCM decode, `MUS_*` implementation |
-| `music/music_null.c` | Music stubs (when `WITH_SOUND=no`) |
+| `music/music_null.c` | Music stubs (when `SND_BACKEND=off`) |
 | `codecs/stb_vorbis.c` / `.h` | Ogg Vorbis decoder (stb_vorbis, bundled single-file library) |
 | `codecs/adpcm_sfx.c` / `adpcm_music.c` | IMA ADPCM SFX/music decoders |
 | `files/ogg.c` | OGG-to-WAV bulk decoder (`Music_LoadAsWav`) |
 | `files/wav.c` | WAV file loader |
 | `files/adpcm.c` | IMA ADPCM file loader |
-| `snd_null.c` | No-op sound backend + engine API stubs (when `WITH_SOUND=no`) |
+| `snd_null.c` | No-op sound backend + engine API stubs (when `SND_BACKEND=off`) |
 
 ### Metrics Subsystem (Debug-only)
 

@@ -1,7 +1,7 @@
 /*
  * Makroncast - music_null.c
  *
- * Null music backend. Compiled when WITH_SOUND=no.
+ * Null music backend. Compiled when SND_BACKEND=off.
  *
  * The real implementation lives in music_main.c.
  * This file provides the Music_* stubs so the linker is happy.

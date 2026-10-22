@@ -91,7 +91,17 @@ PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
 
+# Sound backend selected by SND_BACKEND (default aldc, fallback):
+#   aldc → OpenAL via ALDC (AL/al_dc + AL/al_shared, -lAL -lpthread)
+#   aica → native KOS snd_sfx_* (aica/aica_dc, no ALDC; music/cine stay in
+#           kos_stream.o, longs in sfx_stream.o via SOUND_CORE_OBJS_).
+ifeq ($(SND_BACKEND),aica)
+SOUND_PLATFORM_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/sound/kos_stream.o \
+	$(MAKRONCAST_SRC)/backends/sound/aica/aica_dc.o
+else
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/kos_stream.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o
+endif

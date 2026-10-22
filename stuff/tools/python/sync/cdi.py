@@ -7,6 +7,7 @@ from pathlib import Path
 import config
 from model.paths import get_resolver
 from lib.manifest import parse_manifest, matches
+from lib import naming
 
 
 # ── Canonical "what goes on the DC disc" view (B0: single source of truth).
@@ -119,45 +120,60 @@ def _build_minimal_tree(force: bool = False) -> Path:
 # rebuild. config.cfg is deliberately absent: it is engine runtime state,
 # refreshed only by a full rebuild (carve-out) or the game itself.
 #
-# Direct-boot CDIs (--direct pvr|gldc) bypass the launcher: the game ELF
-# itself becomes mkdcdisc's --main-elf (1ST_READ.BIN). This works because
-# Sys_GetWorkDir (sys_dc.c) already resolves /cd on its own, so the game
-# finds baseq2/ without the launcher's arch_exec handoff. Debug is the
-# default (matches the launcher, which hardcodes *_debug.bin); --release
-# picks the release ELF. Output names carry the renderer (and _release)
-# so a direct CDI never overwrites the launcher CDI.
-_DIRECT_RENDS = ("gldc", "pvr")
+# Boot selection (--rend launcher|gldc|pvr, --snd aldc|aica):
+#   launcher (default) → launcher menu disc (game bins inside, choose at boot).
+#   gldc|pvr          → direct-boot CDI: the game ELF itself becomes
+#                       mkdcdisc's --main-elf (1ST_READ.BIN), bypassing the
+#                       launcher. This works because Sys_GetWorkDir (sys_dc.c)
+#                       already resolves /cd on its own, so the game finds
+#                       baseq2/ without the launcher's arch_exec handoff.
+#                       Debug is the default (matches the launcher, which
+#                       hardcodes *_debug.bin); --release picks the release
+#                       ELF. Output names carry renderer+sound (and _release)
+#                       so a direct CDI never overwrites the launcher CDI.
+_BOOT_RENDS = ("launcher", "gldc", "pvr")
+_BOOT_SNDS = ("aldc", "aica", "off")
 
 
-def _normalize_direct(direct) -> str | None:
-    """Validate --direct. Returns None (launcher boot) or 'gldc'/'pvr'."""
-    if not direct:
-        return None
-    rend = str(direct).lower()
-    if rend == "gl":  # transient alias, same as dc/rundc
-        rend = "gldc"
-    if rend not in _DIRECT_RENDS:
-        print(f"Error: --direct must be {'|'.join(_DIRECT_RENDS)}, got '{direct}'")
+def _normalize_boot_rend(rend) -> str:
+    """Validate --rend for CDI boot. Default (None) is the launcher menu."""
+    if not rend:
+        return "launcher"
+    r = str(rend).lower()
+    if r not in _BOOT_RENDS:
+        print(f"Error: --rend must be {'|'.join(_BOOT_RENDS)}, got '{rend}' (gl is PC-only)")
         sys.exit(2)
-    return rend
+    return r
 
 
-def _direct_elf(rend: str, type_: str) -> Path:
+def _normalize_boot_snd(snd) -> str:
+    """Validate --snd for CDI boot. Default (None) is the ALDC fallback."""
+    if not snd:
+        return "aldc"
+    s = str(snd).lower()
+    if s not in _BOOT_SNDS:
+        print(f"Error: --snd must be {'|'.join(_BOOT_SNDS)}, got '{snd}'")
+        sys.exit(2)
+    return s
+
+
+def _direct_elf(rend: str, type_: str, snd: str) -> Path:
     """Game ELF used as --main-elf for a direct-boot CDI."""
-    elf = config.cfg.BUILD_DIR / f"makroncast_dc_{rend}_{type_}.elf"
+    name = naming.dc_elf(rend, snd, type_)
+    elf = config.cfg.BUILD_DIR / name
     if not elf.exists():
         print(f"Error: direct-boot ELF not found: {elf}")
-        print(f"  Build it first with ./mkdc dc {'--release ' if type_ == 'release' else ''}--rend {rend}")
+        print(f"  Build it first with ./mkdc dc {'--release ' if type_ == 'release' else ''}--rend {rend} --snd {snd}")
         sys.exit(1)
     return elf
 
 
-def direct_cdi_path(minimal: bool, rend: str, type_: str) -> Path:
+def direct_cdi_path(minimal: bool, rend: str, type_: str, snd: str = "aldc") -> Path:
     """Output path for a direct-boot CDI (never collides with launcher CDIs)."""
-    suffix = "" if type_ == "debug" else "_release"
+    name = naming.direct_cdi_name(minimal, rend, snd, type_)
     if minimal:
-        return config.cfg.CDI_DC.parent / f"makroncast_dc_min_{rend}{suffix}.cdi"
-    return config.cfg.RELEASE_DIR / f"makroncast_dc_{rend}{suffix}.cdi"
+        return config.cfg.CDI_DC.parent / name
+    return config.cfg.RELEASE_DIR / name
 
 
 def _minimal_boot_refresh_candidates() -> list:
@@ -614,25 +630,27 @@ def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
 
 
 def cmd_cdi(flags: dict = {}):
-    direct = _normalize_direct(flags.get("direct"))
+    rend = _normalize_boot_rend(flags.get("rend"))
+    snd = _normalize_boot_snd(flags.get("snd"))
+    direct = rend if rend != "launcher" else None
     type_ = "release" if flags.get("release", False) else "debug"
     if flags.get("release", False) and direct is None:
-        print("Error: --release only applies to direct boot. Use: ./mkdc cdi --direct pvr|gldc --release")
+        print("Error: --release only applies to direct boot. Use: ./mkdc cdi --rend pvr|gldc [--release]")
         sys.exit(2)
 
     out_dir = config.cfg.QUAKE2_DIR
     if direct is not None:
-        main_elf = _direct_elf(direct, type_)
+        main_elf = _direct_elf(direct, type_, snd)
     else:
         main_elf = get_resolver().launcher_elf()
         if not main_elf.exists():
             print(f"Error: launcher not found at {main_elf}. Run ./mkdc launcher first.")
-            print("  (Or bypass the launcher: ./mkdc cdi --direct pvr|gldc [--release])")
+            print("  (Or bypass the launcher: ./mkdc cdi --rend pvr|gldc [--snd aica] [--release])")
             sys.exit(1)
 
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     if direct is not None:
-        cdi_path = direct_cdi_path(minimal, direct, type_)
+        cdi_path = direct_cdi_path(minimal, direct, type_, snd)
     elif minimal:
         cdi_path = min_cdi_path()
     else:
@@ -663,7 +681,7 @@ def cmd_cdi(flags: dict = {}):
 
     meta_args, layout = _cdi_metadata_args()
     padding = "disabled (quick-test)" if minimal else "enabled (HW real, borde exterior)"
-    boot = f"direct {direct} ({type_}, bypasses launcher)" if direct else "launcher menu"
+    boot = f"direct {direct}+{snd} ({type_}, bypasses launcher)" if direct else "launcher menu"
     print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding}, boot: {boot})")
 
     mkdcdisc = _find_mkdcdisc()

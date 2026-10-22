@@ -134,8 +134,14 @@ SERVER_OBJS_ := \
 	$(MAKRONCAST_SRC)/server/sv_user.o \
 	$(MAKRONCAST_SRC)/server/sv_world.o
 
-# Sound
-ifeq ($(WITH_SOUND), yes)
+# Sound: off → null backends (silent) plus cvar registration; otherwise the
+# core engine plus the platform backend (ALDC/AICA on DC, desktop OpenAL).
+ifeq ($(SND_BACKEND),off)
+	SOUND_OBJS_ := \
+		$(MAKRONCAST_SRC)/backends/sound/snd_cvar.o \
+		$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
+		$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
+else
 	SOUND_CORE_OBJS_ := \
 		$(MAKRONCAST_SRC)/client/sound/sound.o \
 		$(MAKRONCAST_SRC)/backends/sound/snd_cvar.o \
@@ -148,10 +154,6 @@ ifeq ($(WITH_SOUND), yes)
 		$(MAKRONCAST_SRC)/backends/sound/sfx_stream.o
 
 	SOUND_OBJS_ = $(SOUND_CORE_OBJS_) $(SOUND_PLATFORM_OBJS_)
-else
-	SOUND_OBJS_ := \
-		$(MAKRONCAST_SRC)/backends/sound/snd_null.o \
-		$(MAKRONCAST_SRC)/backends/sound/music/music_null.o
 endif
 
 # GL Refresh

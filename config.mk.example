@@ -7,9 +7,10 @@
 # PLATFORM: dreamcast, pc
 PLATFORM := pc
 
-# --- Features & Optimization ---
-# Enable Sound support
-WITH_SOUND := yes
+# --- Sound Backend ---
+# off: silent build (null backends) | aldc: OpenAL wrapper (default, fallback)
+# aica: native KOS AICA (Dreamcast only, no -lAL/-lpthread)
+SND_BACKEND := aldc
 
 # Enable ROQ video playback
 USE_ROQ := yes
