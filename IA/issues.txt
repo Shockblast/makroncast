@@ -4,17 +4,17 @@ SISTEMA:
 [OK] -Problemas con las cinematicas
 -reparar problema de colision de laseres en el mapa (visible en el mapa security), sospechoso: tipos de datos, esto pasa en ambas plataformas
 -reparar problemas de colision en ciertos mapas (boss1, jail*), sospechoso: tipos de datos, boss1 tambien tiene laseres que tienen problema de colision, sospecho que puede ser algun tipo de memoria contaminada, esto pasa en ambas plataformas
--intenta cargar pics de armas w_*, i_* o cualquier pic a pesar de que existe el ui_atlas, a los demas pics se mitigaron de alguna forma pero como es problema gemelo, recomiendo unificar sobre la falta de texturas pics en un solo sistema
+[OK] -intenta cargar pics de armas w_*, i_* o cualquier pic a pesar de que existe el ui_atlas, a los demas pics se mitigaron de alguna forma pero como es problema gemelo, recomiendo unificar sobre la falta de texturas pics en un solo sistema
 -problemas con el tiempo de animacion en la camara del jugador y el movimiento de bobweapon, parecen acelerados en dreamcast, en pc funciona correctamente.
 
 AUDIO:
 [OK] -problema con audio en dreamcast (memoria llena?). NOTA: kazade menciono que va a implementar en ALDC la carga de sonido para adpcm de 4 bits, eso deberia solucionar el problema, por ahora esta en pendiente.
 [OK] -aun hay stutter o distorsion leve en el audio, pero queda en pendiente esperandio la solucion de kazade
-[OK Local]-problema en sonidos repetitivos como la machinegun, queda pendiente la solucion de kazade
+[OK] [busywait vs KOS] -problema en sonidos repetitivos como la machinegun, queda pendiente la solucion de kazade
 
 RENDER:
 [OK] -rediseñar el aspectos de los lens, son 6 destellos por flare, se debe reducir a 4 como en ps1, 
-
+[OK] -agua se ve muy brillante, en pc le afecta la iluminacion
 GLDC:
 [OK] -en dreamcast, las luces dinamicas estan rotas en GLDC como el disparo de armas de la blaster o rocket iluminan toda la superficie afectada
 
