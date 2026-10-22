@@ -63,6 +63,43 @@ PVR_AliasScratch(void)
 
 #define PVR_ALIAS_MAX_PRIM 64
 
+/* Deferred additive glow overlays (opaque entities only).
+ *
+ * TA ORDERING: the opaque entity pass must never open TR. The base skin
+ * submits in OP, so the ONE/ONE glow overlay cannot submit inline --
+ * the first glowing entity would close OP and every later opaque entity
+ * would be dropped into TR (no depth write: entities turn black, clear
+ * or semitransparent, blob shadows go opaque-black, flares show their
+ * quad). Instead the opaque pass records (entity copy + model) and
+ * PVR_DrawAliasGlows submits them later, after every OP draw, in one TR
+ * sequence (called from R_RenderFrame after the world/entity lightmaps).
+ * Bounded: overflow extras keep their base and skip the overlay (same
+ * policy as the deferred entity lightmap table). */
+#define PVR_ALIAS_GLOW_MAX 256
+typedef struct {
+	entity_t ent;
+	const model_t *model;
+} pvr_alias_glow_t;
+static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
+static int s_glow_n;
+
+void PVR_AliasGlowsReset(void)
+{
+	s_glow_n = 0;
+}
+
+static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
+				 int frame, int oldframe)
+{
+	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
+		return;
+	s_glow_queue[s_glow_n].ent = *ent;
+	s_glow_queue[s_glow_n].ent.frame = frame;
+	s_glow_queue[s_glow_n].ent.oldframe = oldframe;
+	s_glow_queue[s_glow_n].model = model;
+	s_glow_n++;
+}
+
 /* Emit one glcommand primitive (count<0 = fan, else strip). Every path
  * submits only complete, EOL-terminated geometry: fully-visible strips
  * go out as one strip, anything touching the near plane is clipped
@@ -430,11 +467,10 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_Begin("R_AliasEmit");
 	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0);
 
-	/* Additive glow overlay (mirrors gl_mesh.c): redraw the mesh with the
-	 * matching *_glow skin, unlit white, in the TR list. Same lerped verts
-	 * and UVs, same entity matrix (still loaded) and depth bias, so the
-	 * glow stays aligned with the mesh (weapon included). Same geometry
-	 * passes the GEQUAL depth test. */
+	/* Additive glow overlay (mirrors gl_mesh.c): deferred to
+	 * PVR_DrawAliasGlows (TR, post-OP). Submitting ONE/ONE inline here
+	 * would open TR mid-OP-pass and poison every later opaque entity
+	 * (see above). Translucent entities never glow (GL parity). */
 	if (r_glow && r_glow->value && !(currententity->flags & RF_TRANSLUCENT))
 	{
 		image_t *glow_skin = NULL;
@@ -447,15 +483,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 				glow_skin = currentmodel->glowskins[0];
 		}
 		if (glow_skin && glow_skin->pvr_vram)
-		{
-			Metrics_AccumulateCount("R_GlowDraw", 1);
-			PVR_ListBegin(PVR_LIST_TR_POLY);
-			PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
-			PVR_SetTexEnv(PVR_GL_MODULATE);
-			PVR_BindTexture(glow_skin);
-			PVR_FlushState();
-			PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 1);
-		}
+			PVR_RecordAliasGlow(currententity, currentmodel,
+					    save_frame, save_oldframe);
 	}
 
 	/* The entity MVP was loaded above: restore the world MVP so later
@@ -463,7 +492,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	 * matrix here displaces world geometry around the entity origin
 	 * (e.g. a glow piece visibly orbiting a spinning item). The cull
 	 * sense is per-entity state too: back to NONE for the quad passes. */
-	Metrics_End();   /* R_AliasEmit (base pass + glow overlay) */
+	Metrics_End();   /* R_AliasEmit (base pass; glow deferred) */
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 
@@ -472,6 +501,152 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		currententity->frame = save_frame;
 		currententity->oldframe = save_oldframe;
 	}
+}
+
+/*
+ * Glow-only submit for one deferred opaque entity. Re-runs the entity
+ * setup (MVP incl. weapon path, frame validation, MCMD slots, lerp)
+ * and emits the matching *_glow skin unlit-white in TR (ONE/ONE). Same
+ * geometry as the base pass, so it depth-tests GEQUAL against it.
+ */
+static void
+PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
+{
+	int i;
+	dmdl_t *paliashdr;
+	image_t *glow_skin = NULL;
+	vec3_t move, delta, vectors[3];
+	vec3_t frontv, backv;
+	daliasframe_t *frame, *oldframe;
+	dtrivertx_t *v, *ov, *verts;
+	float backlerp;
+	int save_frame, save_oldframe;
+	qboolean is_mcmd;
+	float frontlerp;
+
+	if (!PVR_AliasScratch())
+		return;
+
+	paliashdr = (dmdl_t *)model->extradata;
+	if (!Mod_AliasHeaderValid(paliashdr))
+		return;
+
+	backlerp = e->backlerp;
+	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
+	save_frame = e->frame;
+	save_oldframe = e->oldframe;
+	if (is_mcmd)
+	{
+		MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
+		e->frame = 1;
+		e->oldframe = 0;
+	}
+
+	if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
+	{
+		e->frame = 0;
+		e->oldframe = 0;
+	}
+	if ((e->oldframe >= paliashdr->num_frames) || (e->oldframe < 0))
+	{
+		e->frame = 0;
+		e->oldframe = 0;
+	}
+
+	if (e->skin)
+		goto restore_frames;  /* custom player skin: no glow twin (GL parity) */
+	if (e->skinnum < MAX_MD2SKINS)
+		glow_skin = model->glowskins[e->skinnum];
+	else
+		glow_skin = model->glowskins[0];
+	if (!glow_skin || !glow_skin->pvr_vram)
+		goto restore_frames;
+
+	e->angles[PITCH] = -e->angles[PITCH];
+	if (e->flags & RF_WEAPONMODEL)
+	{
+		PVR_SetupGunMatrices();
+		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS;
+		PVR_SetupWeaponMatrices(e);
+	}
+	else
+		PVR_SetupEntityMatrices(e);
+	e->angles[PITCH] = -e->angles[PITCH];
+
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
+	PVR_SetTexEnv(PVR_GL_MODULATE);
+	PVR_SetWrap(PVR_WRAP_REPEAT);
+	PVR_SetCulling(PVR_AliasCullMode((e->flags & RF_WEAPONMODEL) != 0));
+	PVR_BindTexture(glow_skin);
+	PVR_FlushState();
+
+	Metrics_AccumulateCount("R_GlowDraw", 1);
+
+	frame = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+				  + e->frame * paliashdr->framesize);
+	verts = v = frame->verts;
+	oldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+				     + e->oldframe * paliashdr->framesize);
+	ov = oldframe->verts;
+
+	frontlerp = 1.0f - backlerp;
+
+	VectorSubtract(e->oldorigin, e->origin, delta);
+	AngleVectors(e->angles, vectors[0], vectors[1], vectors[2]);
+
+	move[0] = DotProduct(delta, vectors[0]);
+	move[1] = -DotProduct(delta, vectors[1]);
+	move[2] = DotProduct(delta, vectors[2]);
+
+	VectorAdd(move, oldframe->translate, move);
+
+	for (i = 0; i < 3; i++)
+		move[i] = backlerp * move[i] + frontlerp * frame->translate[i];
+	for (i = 0; i < 3; i++)
+	{
+		frontv[i] = frontlerp * frame->scale[i];
+		backv[i] = backlerp * oldframe->scale[i];
+	}
+
+	R_LerpVerts(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
+		    move, frontv, backv);
+	PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1);
+
+	PVR_SetCulling(PVR_CULLING_NONE);
+	PVR_RestoreWorldMatrix();
+	pvr_depth_bias = 0.0f;
+
+restore_frames:
+	if (is_mcmd)
+	{
+		e->frame = save_frame;
+		e->oldframe = save_oldframe;
+	}
+}
+
+/* TR-phase submit of all opaque-entity glow overlays recorded during the
+ * OP pass. Called from R_RenderFrame after every OP draw is finished. */
+void
+PVR_DrawAliasGlows(void)
+{
+	int i;
+
+	if (!r_glow || !r_glow->value)
+	{
+		s_glow_n = 0;
+		return;
+	}
+	if (s_glow_n <= 0)
+		return;
+
+	PVR_RestoreWorldMatrix();
+
+	for (i = 0; i < s_glow_n; i++)
+		PVR_DrawAliasGlowOne(&s_glow_queue[i].ent, s_glow_queue[i].model);
+
+	s_glow_n = 0;
+	PVR_RestoreWorldMatrix();
 }
 
 /*
@@ -629,12 +804,14 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 void PVR_DrawEntitiesOnList(void)
 {
 	PVR_EntityLightmapsReset();
+	/* NOTE: glow queue reset lives in R_RenderFrame (before the
+	 * viewmodel): the viewmodel records first, entities append. */
 	if (!r_drawentities->value)
 		return;
 
 	Metrics_Begin("R_DrawEntities");
 
-	PVR_DrawEntitiesPass(false);   /* opaque: stays in OP */
+	PVR_DrawEntitiesPass(false);   /* opaque: stays in OP (glows deferred) */
 	PVR_DrawEntitiesPass(true);    /* translucent: OP done, TR opens once */
 
 	Metrics_End();

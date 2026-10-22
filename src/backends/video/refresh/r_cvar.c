@@ -40,6 +40,7 @@ cvar_t *r_lightmap_format;
 cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
 cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
 cvar_t *r_max_blob_shadows; /* max blob shadows drawn per frame (priority-selected) */
+cvar_t *r_shadow_dist; /* max blob shadow distance from view (0 = unlimited) */
 cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
 cvar_t *r_flare;
 cvar_t *r_flare_intens;
@@ -106,6 +107,7 @@ R_RegisterShared(void)
 	r_shadows = Cvar_Get("r_shadows", "2", CVAR_ARCHIVE);
 	r_shadowalpha = Cvar_Get("r_shadowalpha", "0.75", CVAR_ARCHIVE);
 	r_max_blob_shadows = Cvar_Get("r_max_blob_shadows", "32", CVAR_ARCHIVE);
+	r_shadow_dist = Cvar_Get("r_shadow_dist", "768", CVAR_ARCHIVE);
 	r_laser_2d = Cvar_Get("r_laser_2d", "1", CVAR_ARCHIVE);
 	r_flare = Cvar_Get("r_flare", "1", CVAR_ARCHIVE);
 	r_flare_intens = Cvar_Get("r_flare_intens", "1", CVAR_ARCHIVE);

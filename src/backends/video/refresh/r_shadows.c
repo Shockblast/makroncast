@@ -143,6 +143,8 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 	blobshadow_t shadow;
 	int prio;
 	blobpool_t *pool;
+	vec3_t delta;
+	float maxdist2;
 
 	if (!r_shadows || r_shadows->value != 2.0f)
 		return;
@@ -156,6 +158,16 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 		cap = 1;
 	if (cap > MAX_BLOB_SHADOWS)
 		cap = MAX_BLOB_SHADOWS;
+
+	/* TA budget guard: blob shadows submit late in the TR list, so a horde
+	 * scene can fill the vertex buffer / TR bins before they draw and the
+	 * whole pass vanishes at once (it comes back as soon as the load
+	 * drops, e.g. aiming at a few monsters). Far shadows are tiny on
+	 * screen, so cull them first. 0 = unlimited (old behavior). */
+	if (r_shadow_dist && r_shadow_dist->value > 0.0f)
+		maxdist2 = r_shadow_dist->value * r_shadow_dist->value;
+	else
+		maxdist2 = -1.0f;
 
 	pool = R_BlobPool();
 	if (!pool)
@@ -178,6 +190,13 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 		if (ent->model->maxs[0] - ent->model->mins[0] < 16.0f &&
 			ent->model->maxs[1] - ent->model->mins[1] < 16.0f)
 			continue;
+
+		if (maxdist2 >= 0.0f)
+		{
+			VectorSubtract(ent->origin, r_origin, delta);
+			if (DotProduct(delta, delta) > maxdist2)
+				continue;
+		}
 
 		R_CalcBlobShadow(ent, &shadow);
 

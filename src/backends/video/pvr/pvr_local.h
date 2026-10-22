@@ -298,6 +298,8 @@ void     PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel
 			     qboolean translucent);
 void     PVR_DrawEntitiesOnList(void);
 void     PVR_DrawViewModel(void);
+void     PVR_AliasGlowsReset(void);
+void     PVR_DrawAliasGlows(void);
 
 /*============================================================================
  * sprite  (pvr_sprite.c)  -- SP2 billboards
@@ -412,6 +414,8 @@ void     PVR_RenderLensFlares(void);
  * surf  (pvr_surf.c)  -- world brush rendering (uses shared r_world.c walk)
  *==========================================================================*/
 void     R_DrawWorld_PVR(void);
+void     PVR_WorldLightmapsBegin(void);
+void     PVR_DrawWorldLightmaps(void);
 void     PVR_DrawWorldGlow(void);
 void     PVR_DrawEntityLightmaps(void);
 void     PVR_EntityLightmapsReset(void);

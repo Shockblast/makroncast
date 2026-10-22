@@ -395,16 +395,37 @@ PVR_EntityLightMode(entity_t *e, msurface_t *s)
  * surfaces never reach here (the loader only baked lit surfaces; skipped
  * defensively anyway). Brush-model entities are multiplied in
  * PVR_DrawEntityLightmaps (deferred entries recorded during the entity
- * OP pass, static and dynamic alike). */
-static void PVR_DrawWorldLightmaps(void)
+ * OP pass, static and dynamic alike).
+ *
+ * ORDERING (TA OP->TR->PT is strict, reopening a finished list is dropped):
+ * R_DrawWorld_PVR emits the opaque base only and calls
+ * PVR_WorldLightmapsBegin (resets the dynamic allocator, no list opened).
+ * PVR_DrawWorldLightmaps runs later, after every OP submit (world base,
+ * viewmodel, entities opaque), so opening TR here is safe. Splitting begin
+ * (pre-entities, for dynamic block allocation during the entity OP pass)
+ * from submit (post-entities) is what keeps the ordering legal. */
+void PVR_WorldLightmapsBegin(void)
+{
+	s_lm_dyn_n = 0;
+	PVR_LM_BeginDynamic();
+}
+
+void PVR_DrawWorldLightmaps(void)
 {
 	int i;
 	int tr_open = 0;
 	image_t *img;
 	msurface_t *s;
 
-	s_lm_dyn_n = 0;
-	PVR_LM_BeginDynamic();
+	/* NOTE: s_lm_dyn_n / dynamic allocator were reset in
+	 * PVR_WorldLightmapsBegin (pre-entities); entity dynamic blocks
+	 * allocated during the entity OP pass are already in the atlas.
+	 * Do NOT reset here or they would be lost. World dynamic
+	 * surfaces were deferred by the world walk? No: the world walk
+	 * ran before Begin, so allocate world dynamics here. Entity
+	 * dynamics were allocated during the entity pass (PVR_EntityLightMode
+	 * -> PVR_LM_AllocDynamic) after Begin, and are uploaded in
+	 * PVR_DrawEntityLightmaps. Both share the same per-frame atlas. */
 
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
@@ -438,10 +459,9 @@ static void PVR_DrawWorldLightmaps(void)
 						  fulldark/unresident): the base is
 						  already covered by vertex colors,
 						  dynamics still go below */
-			/* The TR list opens lazily (like PVR_DrawWorldGlow):
-			 * opening it unconditionally would close OP before the
-			 * viewmodel and the entities, whose OP re-opens get
-			 * dropped so they land in TR (no depth write). */
+			/* Post-OP pass (called after every OP submit): opening TR
+			 * here is safe. Kept lazy so a map with no static
+			 * multiply leaves the list state untouched. */
 			if (!tr_open) {
 				PVR_ListBegin(PVR_LIST_TR_POLY);
 				PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);      /* dst *= lm */
@@ -849,11 +869,14 @@ void R_DrawWorld_PVR(void)
 
 	R_DrawPVRChains();
 
-	/* Static multiply gated by s_lightmap_pass; the dynamic atlas
-	 * inside still runs while r_dynamic is on (smooth per-luxel
-	 * dlights even in fullbright/fulldark, like the GL build). */
-	if (s_lightmap_pass || (r_dynamic && r_dynamic->value))
-		PVR_DrawWorldLightmaps();
+	/* OP phase only: the static/dynamic multiply (TR) runs later via
+	 * PVR_DrawWorldLightmaps, after every OP submit (viewmodel +
+	 * entities opaque). Opening TR here would close OP and drop all
+	 * later OP re-opens into TR (no depth write: entities turn
+	 * black/clear/sem transparent, shadows go opaque-black). Just
+	 * reset the per-frame dynamic allocator so the entity OP pass can
+	 * reserve its blocks. */
+	PVR_WorldLightmapsBegin();
 
 	if (r_speeds && r_speeds->value)
 		Com_Printf("dlights: dynbuilds %d lm_dyn %d\n",
@@ -965,11 +988,11 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_End();   /* R_BrushSetup (cull + dlights + matrices) */
 	Metrics_Begin("R_BrushEmit");
 
-	PVR_ListBegin(PVR_LIST_OP_POLY);
-	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);      /* opaque */
-	PVR_SetTexEnv(PVR_GL_MODULATE);
-	PVR_SetWrap(PVR_WRAP_REPEAT);                    /* entity UVs tile (never
-					    * inherit a previous CLAMP pass) */
+	/* No list opened here: each surface below opens its own list
+	 * (OP for the opaque pass, TR for the translucent pass). Opening
+	 * OP unconditionally would reopen a finished list when this runs
+	 * in the translucent pass (dropped by PVR_ListBegin). The
+	 * per-surface begins set blend/texenv/wrap before each flush. */
 
 	psurf = &currentmodel->surfaces[currentmodel->firstmodelsurface];
 

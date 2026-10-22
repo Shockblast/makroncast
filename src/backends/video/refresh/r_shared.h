@@ -698,6 +698,7 @@ extern cvar_t *r_laser_2d;
 
 /* Blob Shadows (r_shadows == 2) */
 extern cvar_t *r_max_blob_shadows;
+extern cvar_t *r_shadow_dist;
 typedef struct {
 	qboolean valid;
 	vec3_t   origin;
