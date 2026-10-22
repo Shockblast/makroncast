@@ -1051,10 +1051,13 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 	/* calculate dynamic lighting for bmodel */
 	if (!gl_config.multitexture && !gl_flashblend->value)
 	{
+		int limit = R_DlightWorldLimit();
 		lt = r_newrefdef.dlights;
 
 		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
 		{
+			if (k >= limit)
+				continue;
 			R_MarkLights(lt, 1 << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);
@@ -1308,6 +1311,8 @@ R_GetBrushesLighting(void)
 
 		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
 		{
+			if (k >= R_DlightWorldLimit())
+				continue;
 			R_MarkLights(lt, 1 << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);

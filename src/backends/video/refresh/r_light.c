@@ -12,6 +12,24 @@ int r_dlightframecount;
 vec3_t lightspot;
 cplane_t *lightplane;
 
+/* Per-frame dlight stats (item 4): reset in R_PushDlights. */
+int r_dlight_marked;
+int r_dlight_dynbuilds;
+
+int
+R_DlightWorldLimit(void)
+{
+	int v;
+	if (!r_dlights_atlasmax)
+		return 4;
+	v = (int)r_dlights_atlasmax->value;
+	if (v < 0)
+		v = 0;
+	if (v > MAX_DLIGHTS)
+		v = MAX_DLIGHTS;
+	return v;
+}
+
 /*
 =============
 R_MarkSurfaceLights
@@ -82,6 +100,7 @@ void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 		}
 
 		surf->dlightbits |= bit;
+		r_dlight_marked++;
 	}
 }
 
@@ -146,6 +165,7 @@ void R_PushDlights(const model_t *model)
 	int i;
 	dlight_t *l;
 	vec3_t mins, maxs;
+	int limit;
 
 	if (!model)
 		return;
@@ -153,10 +173,17 @@ void R_PushDlights(const model_t *model)
 	/* because the count has already advanced for this frame */
 	r_dlightframecount = r_framecount;
 
+	/* item 4: reset per-frame stats; item 2: world-path budget */
+	r_dlight_marked = 0;
+	r_dlight_dynbuilds = 0;
+	limit = R_DlightWorldLimit();
+
 	l = r_newrefdef.dlights;
 
 	for (i = 0; i < r_newrefdef.num_dlights; i++, l++)
 	{
+		if (i >= limit)
+			continue;
 		VectorSet(mins, l->origin[0] - l->intensity, l->origin[1] - l->intensity, l->origin[2] - l->intensity);
 		VectorSet(maxs, l->origin[0] + l->intensity, l->origin[1] + l->intensity, l->origin[2] + l->intensity);
 
@@ -166,6 +193,10 @@ void R_PushDlights(const model_t *model)
 		R_MarkLights(l, 1 << i, model->nodes + model->firstnode, r_dlightframecount, 
 			R_MarkSurfaceLights);
 	}
+
+	if (r_speeds && r_speeds->value)
+		Com_Printf("dlights: active %d budget %d marked %d\n",
+			r_newrefdef.num_dlights, limit, r_dlight_marked);
 }
 
 /*
@@ -308,13 +339,18 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 	else
 		VectorCopy(pointcolor, color);
 
-	/* add dynamic lights */
+	/* add dynamic lights (entities keep all lights: no atlas budget here).
+	 * Squared reject before the sqrt: most entities are out of range. */
 	dl = r_newrefdef.dlights;
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++, dl++)
 	{
 		float add;
+		float dist2;
 		VectorSubtract(currententity->origin, dl->origin, dist);
-		add = (dl->intensity - VectorLength(dist)) * (1.0f / 256.0f);
+		dist2 = DotProduct(dist, dist);
+		if (dist2 >= dl->intensity * dl->intensity)
+			continue;
+		add = (dl->intensity - sqrtf(dist2)) * (1.0f / 256.0f);
 		
 		if (add > 0)
 			VectorMA(color, add, dl->color, color);
@@ -383,13 +419,18 @@ R_AddDynamicLights(msurface_t *surf)
 	dlight_t *dl;
 	float *pfBL;
 	float fsacc, ftacc;
+	int limit;
 
 	smax = (surf->extents[0] >> 4) + 1;
 	tmax = (surf->extents[1] >> 4) + 1;
 	tex = surf->texinfo;
+	limit = R_DlightWorldLimit();
+	r_dlight_dynbuilds++;
 
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 	{
+		if (lnum >= limit)
+			continue;
 		if (!(surf->dlightbits & (1 << lnum)))
 		{
 			continue; /* not lit by this light */

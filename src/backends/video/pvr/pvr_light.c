@@ -23,6 +23,38 @@
 
 #include <math.h>
 
+/* Flashblend rim trig table (item 3): 17 fixed angles, cos/sin interleaved.
+ * Lives in managed RAM (TAG_RENDERER, 136 B, measurable in Mem_Stats) instead
+ * of .rodata, per RAM-budget policy (power2 16 MB). Built once, read-only
+ * afterwards. Falls back to cosf/sinf if the alloc fails. */
+static mem_buffer_t pvr_dlight_trig_buf = NULL;
+static float *pvr_dlight_trig = NULL;
+
+static void
+PVR_DlightTrigEnsure(void)
+{
+	int j;
+	size_t bytes;
+	float *t;
+	if (pvr_dlight_trig_buf)
+		return;
+	bytes = (size_t)(PVR_DLIGHT_FAN_SEGS + 1) * 2u * sizeof(float);
+	pvr_dlight_trig_buf = Mem_BufferCreateDynamic("pvr_dlight_trig",
+		bytes, bytes, TAG_RENDERER);
+	if (!pvr_dlight_trig_buf)
+		return;
+	t = (float *)Mem_BufferData(pvr_dlight_trig_buf);
+	if (!t)
+		return;
+	for (j = 0; j <= PVR_DLIGHT_FAN_SEGS; j++)
+	{
+		float a = (float)j / (float)PVR_DLIGHT_FAN_SEGS * 6.2831853f;
+		t[j * 2 + 0] = cosf(a);
+		t[j * 2 + 1] = sinf(a);
+	}
+	pvr_dlight_trig = t;
+}
+
 /*
  * PVR_RenderDlights -- additive Gouraud discs around each dlight origin.
  * Mirrors gl_light.c R_RenderDlight (fan of 18 verts: center + 17 rim) as
@@ -38,6 +70,8 @@ void PVR_RenderDlights(void)
 
 	if (!r_flashblend->value)
 		return;
+
+	PVR_DlightTrigEnsure();
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
@@ -79,11 +113,24 @@ void PVR_RenderDlights(void)
 		/* rim vertices (already in clip space) */
 		for (j = 0; j <= PVR_DLIGHT_FAN_SEGS; j++)
 		{
-			float a = j / (float)PVR_DLIGHT_FAN_SEGS * 2.0f * (float)M_PI;
-			float x = l->origin[0] + vright[0] * cosf(a) * rad + vup[0] * sinf(a) * rad;
-			float y = l->origin[1] + vright[1] * cosf(a) * rad + vup[1] * sinf(a) * rad;
-			float z = l->origin[2] + vright[2] * cosf(a) * rad + vup[2] * sinf(a) * rad;
-			shz_vec4_t in = shz_vec4_init(x, y, z, 1.0f);
+			float ca, sa;
+			float x, y, z;
+			shz_vec4_t in;
+			if (pvr_dlight_trig)
+			{
+				ca = pvr_dlight_trig[j * 2 + 0];
+				sa = pvr_dlight_trig[j * 2 + 1];
+			}
+			else
+			{
+				float a = (float)j / (float)PVR_DLIGHT_FAN_SEGS * 6.2831853f;
+				ca = cosf(a);
+				sa = sinf(a);
+			}
+			x = l->origin[0] + vright[0] * ca * rad + vup[0] * sa * rad;
+			y = l->origin[1] + vright[1] * ca * rad + vup[1] * sa * rad;
+			z = l->origin[2] + vright[2] * ca * rad + vup[2] * sa * rad;
+			in = shz_vec4_init(x, y, z, 1.0f);
 			clip[j + 1] = shz_xmtrx_transform_vec4(in);
 			rim[j] = j + 1;
 		}

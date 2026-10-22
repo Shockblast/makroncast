@@ -64,6 +64,8 @@ cvar_t *r_particle_square;
 cvar_t *r_particle_method;
 cvar_t *r_intensity;
 cvar_t *r_dynamic;
+cvar_t *r_dlights_atlasmax;
+cvar_t *r_dlights_surfsmax;
 cvar_t *r_polyblend;
 cvar_t *r_flashblend;
 cvar_t *r_glow;
@@ -133,6 +135,8 @@ R_RegisterShared(void)
 	r_intensity = Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
 
 	r_dynamic = Cvar_Get("r_dynamic", "1", 0);
+	r_dlights_atlasmax = Cvar_Get("r_dlights_atlasmax", "4", CVAR_ARCHIVE);
+	r_dlights_surfsmax = Cvar_Get("r_dlights_surfsmax", "256", CVAR_ARCHIVE);
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
 	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
 	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);

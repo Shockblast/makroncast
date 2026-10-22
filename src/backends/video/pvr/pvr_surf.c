@@ -42,12 +42,15 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 {
 	cplane_t *plane = surf->plane;
 	int lnum, i;
-	float frad, fdist, fminlight, dist, bright;
+	float frad, fdist, fminlight, dist, bright, dist2, fmin2;
 	vec3_t impact, delta;
+	int limit = R_DlightWorldLimit();
 
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++) {
 		dlight_t *dl;
 
+		if (lnum >= limit)
+			continue;
 		if (!(surf->dlightbits & (1 << lnum)))
 			continue;              /* not lit by this light */
 
@@ -67,7 +70,11 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 
 		/* v lies on the plane: in-plane offset from the impact point */
 		VectorSubtract(v, impact, delta);
-		dist = sqrtf(DotProduct(delta, delta));
+		dist2 = DotProduct(delta, delta);
+		fmin2 = fminlight * fminlight;
+		if (dist2 >= fmin2)
+			continue;
+		dist = sqrtf(dist2);
 		if (dist >= fminlight)
 			continue;
 
@@ -848,6 +855,10 @@ void R_DrawWorld_PVR(void)
 	if (s_lightmap_pass || (r_dynamic && r_dynamic->value))
 		PVR_DrawWorldLightmaps();
 
+	if (r_speeds && r_speeds->value)
+		Com_Printf("dlights: dynbuilds %d lm_dyn %d\n",
+			r_dlight_dynbuilds, s_lm_dyn_n);
+
 	PVR_SetCulling(PVR_CULLING_NONE);
 
 	Metrics_End();
@@ -932,8 +943,11 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 	{
 		dlight_t *lt = r_newrefdef.dlights;
 		int k;
+		int limit = R_DlightWorldLimit();
 		for (k = 0; k < r_newrefdef.num_dlights; k++, lt++)
 		{
+			if (k >= limit)
+				continue;
 			R_MarkLights(lt, 1 << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);

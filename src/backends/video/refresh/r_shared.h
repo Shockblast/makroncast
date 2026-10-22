@@ -532,6 +532,15 @@ qboolean R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, in
 void R_LMDynBegin(int *dyn_alloc, int bw);
 qboolean R_LMDynPlace(struct msurface_s *surf, int *dyn_alloc, int bw, int bh);
 
+/* World-dlight budget (shared). First-N lights feed the expensive world
+ * path (atlas rebuild / per-vertex); entities + flashblend keep all lights.
+ * Clamped 0..MAX_DLIGHTS. */
+int R_DlightWorldLimit(void);
+
+/* Per-frame dlight stats (reset in R_PushDlights, read with r_speeds 1). */
+extern int r_dlight_marked;
+extern int r_dlight_dynbuilds;
+
 /* Shared brightness tables (r_light.c): texture intensity boost and minimum
  * light floor, historically GL-only (gl_image.c). Both renderers read the
  * same tables; GL keeps its exact behavior, PVR folds them into vertex
@@ -598,6 +607,8 @@ extern cvar_t *r_particle_square;
 extern cvar_t *r_particle_method;
 extern cvar_t *r_intensity;
 extern cvar_t *r_dynamic;
+extern cvar_t *r_dlights_atlasmax; /* world-dlight budget for the atlas/vertex path */
+extern cvar_t *r_dlights_surfsmax; /* dynamic-atlas rebuild budget per frame */
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;

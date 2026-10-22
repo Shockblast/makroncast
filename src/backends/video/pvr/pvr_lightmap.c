@@ -42,6 +42,28 @@ static image_t *pvr_lm_dyn_img;
 static int pvr_lm_dyn_n;
 static qboolean pvr_lm_dyn_dead;
 
+/* Rebuild budget (r_dlights_surfsmax): caps fresh R_BuildLightMap bakes per
+ * frame. Over budget (or OOM/full atlas) the caller falls back to the static
+ * block (correct light, no dlight) instead of black -- the historical safe
+ * behavior. NOTE: reusing last frame's bake was tried and reverted: the
+ * skyline allocator repacks from offset 0 every frame, so a moving light
+ * changes the dirty set and fresh bakes overwrite the blocks stale surfaces
+ * still point at -> wrong-surface lighting (visible glitches). */
+
+static int
+PVR_LMDynSurfLimit(void)
+{
+	int v;
+	if (!r_dlights_surfsmax)
+		return 32;
+	v = (int)r_dlights_surfsmax->value;
+	if (v < 0)
+		v = 0;
+	if (v > PVR_LM_DYN_MAX)
+		v = PVR_LM_DYN_MAX;
+	return v;
+}
+
 qboolean PVR_LightmapsResident(void)
 {
 	return pvr_lm_resident > 0;
@@ -341,8 +363,9 @@ void PVR_LM_Shutdown(void)
  * the GL dynamic-lightmap path (buffer 0), minus multitexture: dirty polys
  * are emitted in a second walk bound to this atlas, with UVs remapped from
  * the static block to the dynamic one (same 128-space, pure offset). Static
- * walk skips them (no double-apply). Overflow / OOM falls back to the
- * static block for the extras (correct light, no dlight) instead of black.
+ * walk skips them (no double-apply). Past the r_dlights_surfsmax rebuild
+ * budget (or OOM/full atlas) the extras fall back to the static block
+ * (correct light, no dlight) instead of black.
  *------------------------------------------------------------------------*/
 
 static int pvr_lm_dyn_alloc[PVR_LM_BLOCK];
@@ -356,8 +379,18 @@ void PVR_LM_BeginDynamic(void)
 qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 {
 	byte *base;
+	int limit;
 
 	if (pvr_lm_dyn_dead)
+		return false;
+
+	if (!surf)
+		return false;
+
+	/* Rebuild budget (r_dlights_surfsmax): past the cap the caller falls
+	 * back to the static block (safe, historical). */
+	limit = PVR_LMDynSurfLimit();
+	if (pvr_lm_dyn_n >= limit)
 		return false;
 
 	if (!pvr_lm_dyn_ram)
