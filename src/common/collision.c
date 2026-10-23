@@ -1152,8 +1152,17 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 		return trace_trace;
 	}
 
-	if (headnode < 0 || headnode >= numnodes + 6)  /* stale box_headnode? */
+	if (headnode >= numnodes + 6 ||
+		(headnode < 0 && -1 - headnode >= numleafs))
 	{
+		/* Reset only truly out-of-range headnodes (stale box_headnode
+		   or corrupt submodel data). Negative values down to
+		   -1-numleafs are legitimate single-leaf submodels, walked
+		   directly by CM_RecursiveHullCheck: resetting them to the
+		   world node makes traces test the wrong BSP (phantom hits
+		   with real-but-displaced faces attributed to the submodel
+		   entity, identical on every platform since this is shared
+		   code). */
 		headnode = 0;
 	}
 

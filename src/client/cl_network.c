@@ -366,6 +366,64 @@ CL_Disconnect(void)
 	Cvar_Set("game", userGivenGame);
 }
 
+/*
+ * Dev-only client entity inspector: dumps the cent history and baseline
+ * of one edict. Pair with the server-side "dumpent <n>" to compare both
+ * ends of the same entity (origin/model/frames server vs client).
+ * Zero impact on release (plain console command).
+ */
+void
+CL_DumpCent_f(void)
+{
+	int n;
+	centity_t *cent;
+
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("usage: dumpcent <edictnum>\n");
+		return;
+	}
+
+	n = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
+
+	if ((n < 0) || (n >= cl_numentities))
+	{
+		Com_Printf("dumpcent: %d out of range (0..%d)\n", n,
+			cl_numentities - 1);
+		return;
+	}
+
+	if (!cl_entities)
+	{
+		Com_Printf("dumpcent: no entities\n");
+		return;
+	}
+
+	cent = &cl_entities[n];
+	Com_Printf("cent %d: srv=%d srvcre=%d model=%s trail=%d\n", n,
+		cent->serverframe, cent->serverframe_created,
+		(cent->current.modelindex > 0 &&
+			cent->current.modelindex < MAX_MODELS &&
+			cl.model_draw[cent->current.modelindex]) ?
+			"set" : "NULL",
+		cent->trailcount);
+	Com_Printf("    cur : frame=%d mi=%d fx=0x%x org=(%.0f %.0f %.0f)\n",
+		cent->current.frame, cent->current.modelindex,
+		cent->current.effects,
+		cent->current.origin[0], cent->current.origin[1],
+		cent->current.origin[2]);
+	Com_Printf("    prev: frame=%d mi=%d fx=0x%x org=(%.0f %.0f %.0f)\n",
+		cent->prev.frame, cent->prev.modelindex,
+		cent->prev.effects,
+		cent->prev.origin[0], cent->prev.origin[1],
+		cent->prev.origin[2]);
+	Com_Printf("    base: frame=%d mi=%d fx=0x%x org=(%.0f %.0f %.0f)\n",
+		cent->baseline.frame, cent->baseline.modelindex,
+		cent->baseline.effects,
+		cent->baseline.origin[0], cent->baseline.origin[1],
+		cent->baseline.origin[2]);
+}
+
 void
 CL_Disconnect_f(void)
 {

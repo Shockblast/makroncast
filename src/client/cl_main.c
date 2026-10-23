@@ -121,6 +121,7 @@ CL_AllocEntity(int entnum)
 	if (entnum >= cl_numentities)
 	{
 		int need = entnum + 1;
+		int old = cl_numentities;
 
 		if (need <= ALLOC_ENTITIES_MIN)
 		{
@@ -132,6 +133,13 @@ CL_AllocEntity(int entnum)
 		}
 
 		cl_entities = Z_Realloc(cl_entities, cap * sizeof(centity_t));
+
+		/* Zero the fresh tail: baseline/prev/current of unseen edicts
+		   must read as zero (matching the server's zero/NULL baseline
+		   for slots without SV_CreateBaseline data). Unzeroed heap here
+		   makes CL_DeltaEntity merge deltas onto garbage, producing
+		   stable garbage frame/oldframe in the renderer. */
+		Mem_Zero(&cl_entities[old], (cap - old) * sizeof(centity_t));
 		cl_numentities = cap;
 	}
 
@@ -622,6 +630,7 @@ CL_InitLocal(void)
 
 	Cmd_AddCommand("changing", CL_Changing_f);
 	Cmd_AddCommand("disconnect", CL_Disconnect_f);
+	Cmd_AddCommand("dumpcent", CL_DumpCent_f);
 	Cmd_AddCommand("record", CL_Record_f);
 	Cmd_AddCommand("stop", CL_Stop_f);
 

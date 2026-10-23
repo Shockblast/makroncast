@@ -277,6 +277,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	image_t *skin;
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
+	static int warn_count;
 
 	if (!(currententity->flags & RF_WEAPONMODEL))
 	{
@@ -515,8 +516,21 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	if ((currententity->frame >= paliashdr->num_frames) ||
 		(currententity->frame < 0))
 	{
-		Com_DPrintf("%s %s: no such frame %d\n", __func__,
-				currentmodel->name, currententity->frame);
+		if (warn_count < 8)
+		{
+			Com_DPrintf("%s %s: no such frame %d (old %d, nframes %d, "
+				"flags 0x%x, weapon %d)\n", __func__,
+				currentmodel->name, currententity->frame,
+				currententity->oldframe, paliashdr->num_frames,
+				currententity->flags,
+				(currententity->flags & RF_WEAPONMODEL) != 0);
+			if (++warn_count == 8)
+			{
+				Com_DPrintf("%s: further bad frame/oldframe "
+					"warnings suppressed\n", __func__);
+			}
+		}
+
 		currententity->frame = 0;
 		currententity->oldframe = 0;
 	}
@@ -524,8 +538,20 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	if ((currententity->oldframe >= paliashdr->num_frames) ||
 		(currententity->oldframe < 0))
 	{
-		Com_DPrintf("%s %s: no such oldframe %d\n", __func__,
-				currentmodel->name, currententity->oldframe);
+		if (warn_count < 8)
+		{
+			Com_DPrintf("%s %s: no such oldframe %d (frame %d, nframes %d, "
+				"flags 0x%x)\n", __func__,
+				currentmodel->name, currententity->oldframe,
+				currententity->frame, paliashdr->num_frames,
+				currententity->flags);
+			if (++warn_count == 8)
+			{
+				Com_DPrintf("%s: further bad frame/oldframe "
+					"warnings suppressed\n", __func__);
+			}
+		}
+
 		currententity->frame = 0;
 		currententity->oldframe = 0;
 	}

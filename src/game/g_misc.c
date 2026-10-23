@@ -424,6 +424,10 @@ ThrowDebris(edict_t *self, char *modelname, float speed, vec3_t origin)
 	chunk->think = G_FreeEdict;
 	chunk->nextthink = level.time + 5 + random() * 5;
 	chunk->s.frame = 0;
+	chunk->s.effects = 0; /* G_InitEdict already clears s; belt and braces:
+				     debris must never inherit EF_ANIM_* from a
+				     reused slot (client would synthesize frames
+				     past this 1-frame model's range) */
 	chunk->flags = 0;
 	chunk->classname = "debris";
 	chunk->takedamage = DAMAGE_YES;

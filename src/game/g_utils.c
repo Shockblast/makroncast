@@ -506,6 +506,14 @@ G_InitEdict(edict_t *e)
 	e->inuse = true;
 	e->classname = "noclass";
 	e->gravity = 1.0;
+	/* Clear the network state: a reused slot must not inherit the previous
+	   occupant's modelindex/frame/effects/etc. Stale s.effects (e.g.
+	   EF_ANIM_ALLFAST from a BFG bolt) makes the client synthesize frames
+	   for models that only have one (debris "no such frame" spam), and
+	   stale s.frame/s.skinnum leak into deltas the same way. s.number is
+	   set right below. (A full memset of the edict is NOT safe: it would
+	   also clear ent->client; s holds no pointers so zeroing it is.) */
+	Mem_Zero(&e->s, sizeof(e->s));
 	e->s.number = e - g_edicts;
 	e->ai_data = NULL;
 	e->move_data = NULL;

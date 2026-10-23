@@ -141,6 +141,7 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 	dmdl_t *paliashdr;
 	vec3_t vectors[3];
 	vec3_t angles;
+	static int warn_count;
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
 
@@ -150,17 +151,39 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 		return true; /* cull the corrupt model */
 	}
 
+	/* The clamps below must run every time (a bad index would read past
+	   the frame array), but the log must not: one bad entity spams every
+	   frame and freezes the game under developer 1. Same policy as
+	   Mod_LogCorruptAlias: sample the first few, then stay silent. */
 	if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
 	{
-		Com_DPrintf("%s %s: no such frame %d\n", __func__,
-				currentmodel->name, e->frame);
+		if (warn_count < 8)
+		{
+			Com_DPrintf("%s %s: no such frame %d\n", __func__,
+					currentmodel->name, e->frame);
+			if (++warn_count == 8)
+			{
+				Com_DPrintf("%s: further bad frame/oldframe "
+					"warnings suppressed\n", __func__);
+			}
+		}
+
 		e->frame = 0;
 	}
 
 	if ((e->oldframe >= paliashdr->num_frames) || (e->oldframe < 0))
 	{
-		Com_DPrintf("%s %s: no such oldframe %d\n", __func__,
-				currentmodel->name, e->oldframe);
+		if (warn_count < 8)
+		{
+			Com_DPrintf("%s %s: no such oldframe %d\n", __func__,
+					currentmodel->name, e->oldframe);
+			if (++warn_count == 8)
+			{
+				Com_DPrintf("%s: further bad frame/oldframe "
+					"warnings suppressed\n", __func__);
+			}
+		}
+
 		e->oldframe = 0;
 	}
 

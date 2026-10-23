@@ -59,6 +59,7 @@ SV_AllocBaseline(int entnum)
 	if (entnum >= sv.numbaselines)
 	{
 		int need = entnum + 1;
+		int old = sv.numbaselines;
 
 		if (need <= ALLOC_ENTITIES_MIN)
 		{
@@ -70,6 +71,14 @@ SV_AllocBaseline(int entnum)
 		}
 
 		sv.baselines = Z_Realloc(sv.baselines, cap * sizeof(entity_state_t));
+
+		/* Zero the fresh tail: slots never assigned by SV_CreateBaseline
+		   (gaps free at level start, edicts spawned mid-game) must read
+		   as a zero baseline, matching the client's zeroed baseline and
+		   the NULL-base path in SV_EmitPacketEntities. Unzeroed heap
+		   here makes the server send diffs against garbage, which the
+		   client then merges onto its own (different) garbage. */
+		Mem_Zero(&sv.baselines[old], (cap - old) * sizeof(entity_state_t));
 		sv.numbaselines = cap;
 	}
 

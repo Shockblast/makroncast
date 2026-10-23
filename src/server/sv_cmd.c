@@ -767,10 +767,51 @@ SV_Gamemode_f(void)
 	}
 }
 
+/*
+ * Dev-only entity inspector: dumps the server-side state of one edict.
+ * Pair with the client-side "dumpcent <n>" to compare both ends of the
+ * same entity (origin/model/frames server vs client). Zero impact on
+ * release (plain console command).
+ */
+static void
+SV_DumpEdict_f(void)
+{
+	int n;
+	edict_t *e;
+
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("usage: dumpent <edictnum>\n");
+		return;
+	}
+
+	n = (int)strtol(Cmd_Argv(1), NULL, 10);
+
+	if ((n < 0) || (n >= num_edicts))
+	{
+		Com_Printf("dumpent: %d out of range (0..%d)\n", n, num_edicts - 1);
+		return;
+	}
+
+	e = EDICT_NUM(n);
+	Com_Printf("edict %d: inuse=%d modelindex=%d frame=%d "
+		"effects=0x%x solid=%d svflags=0x%x linkcount=%d\n",
+		n, e->inuse,
+		e->s.modelindex, e->s.frame, e->s.effects,
+		e->solid, e->svflags, e->linkcount);
+	Com_Printf("    origin (%.0f %.0f %.0f) angles (%.0f %.0f %.0f) "
+		"mins (%.0f %.0f %.0f) maxs (%.0f %.0f %.0f)\n",
+		e->s.origin[0], e->s.origin[1], e->s.origin[2],
+		e->s.angles[0], e->s.angles[1], e->s.angles[2],
+		e->mins[0], e->mins[1], e->mins[2],
+		e->maxs[0], e->maxs[1], e->maxs[2]);
+}
+
 void
 SV_InitOperatorCommands(void)
 {
 	Cmd_AddCommand("gamemode", SV_Gamemode_f);
+	Cmd_AddCommand("dumpent", SV_DumpEdict_f);
 
 	Cmd_AddCommand("heartbeat", SV_Heartbeat_f);
 	Cmd_AddCommand("kick", SV_Kick_f);

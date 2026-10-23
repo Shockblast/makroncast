@@ -443,6 +443,7 @@ void CL_Quit_f(void);
 void CL_FixUpGender(void);
 void CL_Disconnect(void);
 void CL_Disconnect_f(void);
+void CL_DumpCent_f(void);
 void CL_PingServers_f(void);
 void CL_Snd_Restart_f(void);
 void CL_RequestNextDownload(void);
