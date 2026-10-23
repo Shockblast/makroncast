@@ -677,17 +677,23 @@ PVR_DrawAliasGlows(void)
  *
  * Mirrors gl_main.c R_DrawBeam. Path r_laser_2d (default): a flat quad from
  * the entity origin to oldorigin, oriented perpendicular to the view (right =
- * cross(to_camera, direction)), drawn untextured in the TR list with additive
- * blend, depth write off. Color = pal_base[skinnum], alpha = entity alpha.
+ * cross(to_camera, direction)), drawn untextured in the TR list with normal
+ * alpha blend. Path r_laser_2d == 0: a 6-sided tube around the beam axis.
+ * Color = pal_gammatable[pal_base[skinnum]] (GL runs beam colors through
+ * the gamma table), alpha = entity alpha clamped to 0..1.
  */
 static void PVR_DrawBeam(const entity_t *e)
 {
 	vec3_t oldorigin, origin, direction, normalized_direction;
-	vec3_t right, to_camera;
+	vec3_t right, to_camera, perpvec;
+	vec3_t start_points[PVR_NUM_BEAM_SEGS], end_points[PVR_NUM_BEAM_SEGS];
+	vec3_t quad[4];
 	shz_vec4_t clip[4];
+	shz_vec4_t sclip[PVR_NUM_BEAM_SEGS], eclip[PVR_NUM_BEAM_SEGS];
 	uint32_t argb;
-	int i;
-	float r, g, b, a;
+	int raw[3];
+	float alpha;
+	int i, a, b, c, tri, pointb;
 
 	VectorCopy(e->oldorigin, oldorigin);
 	VectorCopy(e->origin, origin);
@@ -697,24 +703,27 @@ static void PVR_DrawBeam(const entity_t *e)
 	if (VectorNormalize(normalized_direction) == 0)
 		return;
 
-	if (!r_laser_2d->value)
-		return;                  /* 3D tube path not ported yet */
-
-	VectorSubtract(r_origin, origin, to_camera);
-	CrossProduct(to_camera, normalized_direction, right);
-	if (VectorNormalize(right) < PVR_BEAM_PARALLEL_EPS)
-		PerpendicularVector(right, normalized_direction);
-	VectorScale(right, e->frame / PVR_BEAM_HALF, right);
-
-	r = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK])) & PVR_PAL_IDX_MASK;
-	g = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_GREEN_SHIFT) & PVR_PAL_IDX_MASK;
-	b = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_RED_SHIFT) & PVR_PAL_IDX_MASK;
-	a = e->alpha * PVR_CHANNEL_MAXF;
-	if (a > PVR_CHANNEL_MAX) a = PVR_CHANNEL_MAX;
-	argb = PVR_PackARGB((uint32_t)a, (uint32_t)r, (uint32_t)g, (uint32_t)b);
+	/* GL parity: R_DrawBeam indexes pal_base by skinnum and runs each
+	 * channel through pal_gammatable. The old PVR path uploaded the raw
+	 * palette bytes with ONE/ONE additive blend, which blew out to white
+	 * over bright surfaces where GL alpha-blends the gamma color. */
+	raw[0] = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK])) & PVR_PAL_IDX_MASK;
+	raw[1] = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_GREEN_SHIFT) & PVR_PAL_IDX_MASK;
+	raw[2] = (LittleLong(pal_base[e->skinnum & PVR_PAL_IDX_MASK]) >> PVR_RED_SHIFT) & PVR_PAL_IDX_MASK;
+	alpha = e->alpha;
+	if (alpha < 0.0f)
+		alpha = 0.0f;
+	if (alpha > 1.0f)
+		alpha = 1.0f;
+	argb = PVR_PackARGB((unsigned)(alpha * PVR_CHANNEL_MAXF),
+			(unsigned)pal_gammatable[raw[0]],
+			(unsigned)pal_gammatable[raw[1]],
+			(unsigned)pal_gammatable[raw[2]]);
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_MODULATE); /* untextured: ignored, never inherit CLAMP */
+	PVR_SetCulling(PVR_CULLING_NONE); /* beams stay double-sided, like sprites */
 	PVR_BindTexture(NULL);             /* untextured */
 	PVR_FlushState();
 
@@ -722,43 +731,74 @@ static void PVR_DrawBeam(const entity_t *e)
 
 	PVR_RestoreWorldMatrix();
 
+	if (r_laser_2d->value)
 	{
-		vec3_t quad[4];
+		static const int tris[2][3] = { {0, 1, 2}, {1, 3, 2} };
+
+		VectorSubtract(r_origin, origin, to_camera);
+		CrossProduct(to_camera, normalized_direction, right);
+		if (VectorNormalize(right) < PVR_BEAM_PARALLEL_EPS)
+			PerpendicularVector(right, normalized_direction);
+		VectorScale(right, e->frame / PVR_BEAM_HALF, right);
+
 		VectorSubtract(origin, right, quad[0]);
 		VectorAdd(origin, right, quad[1]);
 		VectorSubtract(oldorigin, right, quad[2]);
 		VectorAdd(oldorigin, right, quad[3]);
 
-		for (i = 0; i < 4; i++) {
-			shz_vec4_t in = shz_vec4_init(quad[i][0], quad[i][1], quad[i][2], 1.0f);
-			clip[i] = shz_xmtrx_transform_vec4(in);
+		for (i = 0; i < 4; i++)
+		{
+			clip[i] = shz_xmtrx_transform_vec4(
+				shz_vec4_init(quad[i][0], quad[i][1], quad[i][2], 1.0f));
 		}
 
-		/* 2 triangles: (0,1,2) + (1,3,2), submitted as one strip.
-		 * Visibility is tested up front: abandoning the strip
-		 * mid-way would leave committed verts without EOL and
-		 * desync the TA stream. */
+		/* Quad as 2 triangles through the shared clipper: a beam
+		 * crossing the near plane is clipped, never dropped
+		 * mid-strip (an unterminated strip desyncs the TA stream). */
+		for (tri = 0; tri < 2; tri++)
 		{
-			int idx[6] = {0, 1, 2, 1, 3, 2};
-			for (i = 0; i < 6; i++) {
-				if (clip[idx[i]].w < clip[idx[i]].z + PVR_NEAR_CLIP_EPSILON)
-					return;
-			}
-			for (i = 0; i < 6; i++) {
-				pvr_vertex_t *vp;
-				float invw = 1.0f / clip[idx[i]].w;
-				vp = pvr_dr_target(NULL);
-				vp->flags = (i == 5) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = clip[idx[i]].x * invw;
-				vp->y = clip[idx[i]].y * invw;
-				vp->z = invw;
-				vp->u = 0;
-				vp->v = 0;
-				vp->argb = argb;
-				vp->oargb = 0;
-				pvr_dr_commit(vp);
-			}
+			a = tris[tri][0];
+			b = tris[tri][1];
+			c = tris[tri][2];
+			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+					0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+					argb, argb, argb);
 		}
+		return;
+	}
+
+	/* 3D tube: same construction as the GL path (PerpendicularVector +
+	 * PVR_NUM_BEAM_SEGS rotated ring verts at each end). Float step:
+	 * no doubles in a render path (FPSCR.PR=1 + FTRV/FIPR hangs real
+	 * HW). Each side is 2 independent triangles: culling is NONE so no
+	 * strip-parity fixup is needed, and every triangle the clipper
+	 * emits is EOL-terminated. */
+	PerpendicularVector(perpvec, normalized_direction);
+	VectorScale(perpvec, e->frame / PVR_BEAM_HALF, perpvec);
+
+	for (i = 0; i < PVR_NUM_BEAM_SEGS; i++)
+	{
+		RotatePointAroundVector(start_points[i], normalized_direction,
+				perpvec, 60.0f * (float)i);
+		VectorAdd(start_points[i], origin, start_points[i]);
+		VectorAdd(start_points[i], direction, end_points[i]);
+		sclip[i] = shz_xmtrx_transform_vec4(
+			shz_vec4_init(start_points[i][0], start_points[i][1],
+				start_points[i][2], 1.0f));
+		eclip[i] = shz_xmtrx_transform_vec4(
+			shz_vec4_init(end_points[i][0], end_points[i][1],
+				end_points[i][2], 1.0f));
+	}
+
+	for (i = 0; i < PVR_NUM_BEAM_SEGS; i++)
+	{
+		pointb = (i + 1) % PVR_NUM_BEAM_SEGS;
+		PVR_ClipAndSubmitTriangle(sclip[i], eclip[i], sclip[pointb],
+				0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+				argb, argb, argb);
+		PVR_ClipAndSubmitTriangle(eclip[i], eclip[pointb], sclip[pointb],
+				0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+				argb, argb, argb);
 	}
 }
 
