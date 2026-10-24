@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "header/local.h"
 #include "../header/screen.h"
 #include "../../common/header/metrics.h"
@@ -7,6 +8,40 @@ uiStatic_t uis;
 menuFrameWork_t *ui_menus = NULL; // Linked list head
 
 static int UI_CellCenterX(menuCommon_t *item);
+static int UI_LabelX(menuCommon_t *item, int len, int cw, float scale);
+static void UI_BitmapBox(menuCommon_t *item, int *bx, int *by, int *bw, int *bh);
+extern void R_SetGL2D(void);
+
+/* True when the whole string is a decimal number (optional sign/dot). */
+static qboolean UI_IsNumeric(const char *s) {
+	int i = 0;
+	qboolean dot = false;
+	if (!s || !*s) return false;
+	if (s[0] == '-' || s[0] == '+') i = 1;
+	if (!s[i]) return false;
+	for (; s[i]; i++) {
+		if (s[i] == '.') {
+			if (dot) return false;
+			dot = true;
+		} else if (s[i] < '0' || s[i] > '9') {
+			return false;
+		}
+	}
+	return true;
+}
+
+/* Bitmap pic with $cvar indirection: "/players/<skin>_i" live preview.
+   The leading slash keeps R_FindPic from prepending "pics/".
+   Returns b->picName unchanged when it isn't a reference. */
+static const char *UI_BitmapPic(menuBitmap_t *b) {
+	static char resolved[128];
+	const char *skin = NULL;
+	if (!b || !b->picName || b->picName[0] != '$') return b ? b->picName : NULL;
+	skin = Cvar_VariableString(b->picName + 1);
+	if (!skin || !*skin) return b->picName;
+	Com_sprintf(resolved, sizeof(resolved), "/players/%s_i", skin);
+	return resolved;
+}
 
 #define MAX_MENU_STACK 8
 static menuFrameWork_t *menu_stack[MAX_MENU_STACK];
@@ -17,10 +52,13 @@ static int menu_depth = 0;
 // ========================================================================
 
 void UI_PushMenu(menuFrameWork_t *menu) {
+	int i;
+	menuCommon_t *item;
+	menuSlider_t *s;
 	if (!menu) return;
 
 	if (menu_depth >= MAX_MENU_STACK) return;
-	
+
 	// If opening first menu, switch key dest
 	if (menu_depth == 0) {
 		cls.key_dest = key_menu;
@@ -35,7 +73,7 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 
 	// Initialize cursor to first selectable item
 	menu->cursor = 0;
-	for (int i = 0; i < menu->nitems; i++) {
+	for (i = 0; i < menu->nitems; i++) {
 		if (UI_IsItemSelectable((menuCommon_t *)menu->items[i])) {
 			menu->cursor = i;
 			break;
@@ -43,19 +81,27 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 	}
 
 	// Initialize slider curvalues from their cvars (Q2Pro: Slider_Push pattern)
-	for (int i = 0; i < menu->nitems; i++) {
-		menuCommon_t *item = (menuCommon_t *)menu->items[i];
+	// and field buffers (editable text needs the current value + cursor).
+	for (i = 0; i < menu->nitems; i++) {
+		item = (menuCommon_t *)menu->items[i];
 		if (item->type == MTYPE_SLIDER) {
-			menuSlider_t *s = (menuSlider_t *)item;
+			s = (menuSlider_t *)item;
 			if (s->cvarname) {
 				s->curvalue = Cvar_VariableValue(s->cvarname);
 				// Clamp to valid range
 				if (s->curvalue < s->minvalue) s->curvalue = s->minvalue;
 				if (s->curvalue > s->maxvalue) s->curvalue = s->maxvalue;
 			}
+		} else if (item->type == MTYPE_FIELD) {
+			menuField_t *f = (menuField_t *)item;
+			const char *v = f->cvarname ? Cvar_VariableString(f->cvarname) : "";
+			Q_strlcpy(f->buffer, v, sizeof(f->buffer));
+			f->cursor = strlen(f->buffer);
+			f->scroll = 0;
 		}
 	}
 
+	menu->scroll = 0;
 	menu_stack[menu_depth++] = menu;
 }
 
@@ -105,18 +151,16 @@ void Separator_Draw(menuCommon_t *item) {
     if (!item->name) return;
     float scale = SCR_GetMenuScale();
     int cw = item->parent->spacing.char_w ? item->parent->spacing.char_w : uis.spacing.char_w;
-    int center_x = UI_CellCenterX(item);
     int len = strlen(item->name);
-    Draw_String(center_x - (len * cw * scale) / 2, item->y, item->name, cw);
+    Draw_String(UI_LabelX(item, len, cw, scale), item->y, item->name, cw);
 }
 
 void Action_Draw(menuCommon_t *item) {
 	menuAction_t *a = (menuAction_t *)item;
 	float scale = SCR_GetMenuScale();
 	int cw = a->generic.parent->spacing.char_w ? a->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(a->generic.name);
-	Draw_String(center_x - (len * cw * scale) / 2, a->generic.y, a->generic.name, cw);
+	Draw_String(UI_LabelX(item, len, cw, scale), a->generic.y, a->generic.name, cw);
 }
 
 void Slider_Draw(menuCommon_t *item) {
@@ -127,7 +171,7 @@ void Slider_Draw(menuCommon_t *item) {
 	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 
-	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
+	Draw_String(UI_LabelX(item, len, cw, scale), s->generic.y, s->generic.name, cw);
 
 	if (s->cvarname) s->curvalue = Cvar_VariableValue(s->cvarname);
 	char val_buf[64];
@@ -142,15 +186,26 @@ void SpinControl_Draw(menuCommon_t *item) {
 	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
 	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
-
-	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
-
 	float v = s->cvarname ? Cvar_VariableValue(s->cvarname) : 0;
 	int cur_idx = -1;
+	int i = 0;
+	const char *cur = "";
 
-	// For Pairs, find the index that matches the current value
-	if (s->itemvalues) {
-		for (int i = 0; i < s->numItems; i++) {
+	Draw_String(UI_LabelX(item, len, cw, scale), s->generic.y, s->generic.name, cw);
+
+	// For Pairs, find the index that matches the current value.
+	// String lists (e.g. model/skin pairs) match by name instead.
+	if (s->itemvalues && s->numItems > 0 && !UI_IsNumeric(s->itemvalues[0])) {
+		cur = s->cvarname ? Cvar_VariableString(s->cvarname) : "";
+		for (i = 0; i < s->numItems; i++) {
+			if (!strcmp(s->itemvalues[i], cur)) {
+				cur_idx = i;
+				break;
+			}
+		}
+		if (cur_idx < 0) cur_idx = 0;
+	} else if (s->itemvalues) {
+		for (i = 0; i < s->numItems; i++) {
 			if (fabs(atof(s->itemvalues[i]) - v) < 0.001f) {
 				cur_idx = i;
 				break;
@@ -181,30 +236,303 @@ void Field_Draw(menuCommon_t *item) {
 	int isx = f->generic.parent->spacing.val_spacing_x ? f->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
 	int center_x = UI_CellCenterX(item);
 	int len = strlen(f->generic.name);
+	int vx = 0;
+	int start = 0;
+	int vlen = 0;
+	char vis[32];
+	qboolean focused = false;
 
-	Draw_String(center_x - (len * cw * scale) / 2, f->generic.y, f->generic.name, cw);
+	Draw_String(UI_LabelX(item, len, cw, scale), f->generic.y, f->generic.name, cw);
 
-	if (f->cvarname) {
-		Draw_String(center_x + (isx * scale), f->generic.y, Cvar_VariableString(f->cvarname), cw);
+	vx = (int)(center_x + (isx * scale));
+	if (f->cursor > 24) start = f->cursor - 24;
+	vlen = strlen(f->buffer + start);
+	if (vlen > 25) vlen = 25;
+	memcpy(vis, f->buffer + start, vlen);
+	vis[vlen] = 0;
+	Draw_String(vx, f->generic.y, vis, cw);
+
+	if (f->generic.parent &&
+		f->generic.parent->items[f->generic.parent->cursor] == item &&
+		((uis.realtime / 250) % 2) == 0) {
+		focused = true;
+	}
+	if (focused) {
+		char cur[2];
+		cur[0] = '_';
+		cur[1] = 0;
+		Draw_String(vx + (f->cursor - start) * cw * scale, f->generic.y, cur, cw);
 	}
 }
 
 void Bitmap_Draw(menuCommon_t *item) {
 	menuBitmap_t *b = (menuBitmap_t *)item;
 	float scale = SCR_GetMenuScale();
-	int pic_w = 0, pic_h = 0;
-	int center_x = UI_CellCenterX(item);
+	int bx = 0;
+	int by = 0;
+	int bw = 0;
+	int bh = 0;
 
-	if (b->picName) {
-		R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
-		if (pic_w > 0) {
-			int bx = center_x - (pic_w * scale) / 2;
-			R_DrawPicScaled(bx, b->generic.y, b->picName, scale);
-		} else {
-			int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
-			Draw_String(center_x, b->generic.y, b->picName, cw);
-		}
+	if (!b->picName) return;
+	UI_BitmapBox(item, &bx, &by, &bw, &bh);
+	if (bw > 0) {
+		R_DrawPicScaled(bx, by, UI_BitmapPic(b), scale);
+	} else {
+		int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
+		int center_x = UI_CellCenterX(item);
+		Draw_String(center_x, b->generic.y, b->picName, cw);
 	}
+}
+
+/* List basenames matching subdir/pattern across every FS search path
+   (FS_ListFiles alone is CWD-relative via raw opendir; the game may run
+   from anywhere). Duplicates across paths are merged. */
+static int UI_ScanDir(const char *subdir, const char *pattern, char ***out) {
+	const char *dir = NULL;
+	char find[MAX_OSPATH];
+	char **found = NULL;
+	int nfound = 0;
+	char **names = NULL;
+	int n = 0;
+	int cap = 0;
+	int i = 0;
+	int k = 0;
+	*out = NULL;
+	for (dir = FS_NextPath(NULL); dir; dir = FS_NextPath(dir)) {
+		Com_sprintf(find, sizeof(find), "%s/%s/%s", dir, subdir, pattern);
+		found = FS_ListFiles(find, &nfound, 0, 0);
+		if (!found) continue;
+		for (i = 0; found[i]; i++) {
+			char *base = strrchr(found[i], '/');
+			base = base ? base + 1 : found[i];
+			if (!*base) continue;
+			for (k = 0; k < n; k++)
+				if (!strcmp(names[k], base)) break;
+			if (k < n) continue;
+			if (n >= cap) {
+				cap = cap ? cap * 2 : 8;
+				names = names ? Z_Realloc(names, cap * sizeof(*names)) :
+					Z_TagMalloc(cap * sizeof(*names), TAG_UI);
+			}
+			if (!names) break;
+			names[n++] = UI_CopyString(base);
+		}
+		FS_FreeList(found, nfound);
+	}
+	*out = names;
+	return n;
+}
+static void UI_ModelPaths(const char *cvar, char *mdl, size_t mdln, char *skn, size_t sknn, char *wpn, size_t wpnn) {
+	const char *skin = cvar ? Cvar_VariableString(cvar) : "";
+	char mdlname[64];
+	char skinname[64];
+	char *slash = NULL;
+	if (!skin || !*skin) skin = "male/grunt";
+	Q_strlcpy(mdlname, skin, sizeof(mdlname));
+	Q_strlcpy(skinname, "grunt", sizeof(skinname));
+	slash = strchr(mdlname, '/');
+	if (slash) {
+		*slash = 0;
+		Q_strlcpy(skinname, slash + 1, sizeof(skinname));
+		if (!mdlname[0]) Q_strlcpy(mdlname, "male", sizeof(mdlname));
+		if (!skinname[0]) Q_strlcpy(skinname, "grunt", sizeof(skinname));
+	} else {
+		Q_strlcpy(mdlname, "male", sizeof(mdlname));
+	}
+	Com_sprintf(mdl, mdln, "players/%s/tris.md2", mdlname);
+	Com_sprintf(skn, sknn, "players/%s/%s.pcx", mdlname, skinname);
+	if (wpn && wpnn) Com_sprintf(wpn, wpnn, "players/%s/weapon.md2", mdlname);
+}
+
+static int UI_NameCmp(const void *pa, const void *pb) {
+	const char *a = *(const char * const *)pa;
+	const char *b = *(const char * const *)pb;
+	/* male, female first (q2repro order), then alphabetical. */
+	if (!Q_stricmp(a, "male")) return -1;
+	if (!Q_stricmp(b, "male")) return 1;
+	if (!Q_stricmp(a, "female")) return -1;
+	if (!Q_stricmp(b, "female")) return 1;
+	return Q_stricmp(a, b);
+}
+
+void UI_FreeNameList(char **list, int n) {
+	int i = 0;
+	if (!list) return;
+	for (i = 0; i < n; i++)
+		if (list[i]) Z_Free(list[i]);
+	Z_Free(list);
+}
+
+/* Player model dirs under players/ with a tris model and >= 1 iconned
+   skin. Icons (<skin>_i.<ext>) define the skin set, like q2repro. */
+int UI_ScanPlayerModels(char ***out) {
+	char **found = NULL;
+	int nfound = 0;
+	char **models = NULL;
+	int nmodels = 0;
+	int cap = 0;
+	int i = 0;
+	*out = NULL;
+	nfound = UI_ScanDir("players", "*", &found);
+	for (i = 0; i < nfound && found[i]; i++) {
+		char probe[MAX_QPATH];
+		Com_sprintf(probe, sizeof(probe), "players/%s/tris.md2", found[i]);
+		if (!FS_FileExists(probe)) {
+			Com_sprintf(probe, sizeof(probe), "players/%s/tris.mcmd2", found[i]);
+			if (!FS_FileExists(probe)) continue;
+		}
+		if (nmodels >= cap) {
+			cap = cap ? cap * 2 : 8;
+			models = models ? Z_Realloc(models, cap * sizeof(*models)) :
+				Z_TagMalloc(cap * sizeof(*models), TAG_UI);
+		}
+		if (!models) break;
+		models[nmodels++] = UI_CopyString(found[i]);
+	}
+	UI_FreeNameList(found, nfound);
+	if (nmodels > 1) qsort(models, nmodels, sizeof(*models), UI_NameCmp);
+	*out = models;
+	return nmodels;
+}
+
+/* Skin names of one model: files <skin>_i.<ext> with an existing body.
+   Cooked and source extensions both count. */
+int UI_ScanModelSkins(const char *model, char ***out) {
+	static const char *exts[] = { "pcx", "dds", "pvr", "tga", NULL };
+	char subdir[MAX_QPATH];
+	char **found = NULL;
+	int nfound = 0;
+	char **skins = NULL;
+	int nskins = 0;
+	int cap = 0;
+	int i = 0;
+	*out = NULL;
+	if (!model || !*model) return 0;
+	Com_sprintf(subdir, sizeof(subdir), "players/%s", model);
+	nfound = UI_ScanDir(subdir, "*_i.*", &found);
+	for (i = 0; i < nfound && found[i]; i++) {
+		char *us = NULL;
+		char name[64];
+		int e = 0;
+		us = strstr(found[i], "_i.");
+		if (!us || us == found[i]) continue;
+		if ((size_t)(us - found[i]) >= sizeof(name)) continue;
+		memcpy(name, found[i], us - found[i]);
+		name[us - found[i]] = 0;
+		for (e = 0; e < nskins; e++)
+			if (!strcmp(skins[e], name)) break;
+		if (e < nskins) continue;
+		for (e = 0; exts[e]; e++) {
+			char probe[MAX_QPATH];
+			Com_sprintf(probe, sizeof(probe), "players/%s/%s.%s", model, name, exts[e]);
+			if (FS_FileExists(probe)) break;
+		}
+		if (!exts[e]) continue;
+		if (nskins >= cap) {
+			cap = cap ? cap * 2 : 8;
+			skins = skins ? Z_Realloc(skins, cap * sizeof(*skins)) :
+				Z_TagMalloc(cap * sizeof(*skins), TAG_UI);
+		}
+		if (!skins) break;
+		skins[nskins++] = UI_CopyString(name);
+	}
+	UI_FreeNameList(found, nfound);
+	if (nskins > 1) qsort(skins, nskins, sizeof(*skins), UI_NameCmp);
+	*out = skins;
+	return nskins;
+}
+
+void ModelPreview_Draw(menuCommon_t *item) {
+#ifdef PLATFORM_PC
+	menuModel_t *m = (menuModel_t *)item;
+	float scale = SCR_GetMenuScale();
+	char mdlpath[128];
+	char skinpath[128];
+	char wpnpath[128];
+	refdef_t refdef;
+	entity_t entities[2];
+	int curTime = 0;
+	int bw = 0;
+	int bh = 0;
+	int bx = 0;
+	int by = 0;
+	int i = 0;
+	static cvar_t *preview_start = NULL;
+	static cvar_t *preview_end = NULL;
+	int startFrame = 84;
+	int endFrame = 94;
+
+	/* Fixed 144x168 preview box centered in the item cell. */
+	bw = (int)(144 * scale);
+	bh = (int)(168 * scale);
+	if (item->width > 0) bx = item->x + (item->width - bw) / 2;
+	else bx = (viddef.width - bw) / 2;
+	by = item->y;
+
+	UI_ModelPaths(m->cvarname, mdlpath, sizeof(mdlpath), skinpath, sizeof(skinpath), wpnpath, sizeof(wpnpath));
+
+	if (!preview_start) preview_start = Cvar_Get("cl_model_preview_start", "84", CVAR_ARCHIVE);
+	if (!preview_end) preview_end = Cvar_Get("cl_model_preview_end", "94", CVAR_ARCHIVE);
+	if (preview_start) startFrame = (int)preview_start->value;
+	if (preview_end) endFrame = (int)preview_end->value;
+
+	memset(&refdef, 0, sizeof(refdef));
+	refdef.x = bx;
+	refdef.y = by;
+	refdef.width = bw;
+	refdef.height = bh;
+	refdef.fov_x = 40;
+	refdef.fov_y = 40.0f * (float)bh / (float)bw;
+	refdef.time = (float)uis.realtime * 0.001f;
+
+	memset(&entities, 0, sizeof(entities));
+
+	entities[0].model = R_RegisterModel(mdlpath);
+	entities[0].skin = R_RegisterSkin(skinpath);
+	if (!entities[0].model || !entities[0].skin) {
+		/* Fall back to male/grunt like the client does. */
+		entities[0].model = R_RegisterModel("players/male/tris.md2");
+		entities[0].skin = R_RegisterSkin("players/male/grunt.pcx");
+	}
+	if (!entities[0].model) return;
+
+	entities[1].model = R_RegisterModel(wpnpath);
+
+	curTime = (int)(uis.realtime % 3000);
+	for (i = 0; i < 2; i++) {
+		entities[i].flags = RF_FULLBRIGHT;
+		entities[i].origin[0] = 80;
+		entities[i].origin[1] = 0;
+		entities[i].origin[2] = 0;
+		entities[i].oldorigin[0] = 80;
+		entities[i].oldorigin[1] = 0;
+		entities[i].oldorigin[2] = 0;
+		entities[i].frame = 0;
+		entities[i].oldframe = 0;
+		entities[i].backlerp = 0.0f;
+		/* One full turn per 3 s. */
+		entities[i].angles[1] = (float)curTime * (360.0f / 3000.0f);
+	}
+
+	if (startFrame >= 0 && endFrame > startFrame) {
+		int fr = (curTime / 100) % (endFrame - startFrame) + startFrame;
+		entities[0].frame = fr;
+		entities[1].frame = fr;
+	}
+
+	refdef.areabits = NULL;
+	refdef.num_entities = entities[1].model ? 2 : 1;
+	refdef.entities = entities;
+	refdef.lightstyles = NULL;
+	refdef.rdflags = RDF_NOWORLDMODEL;
+	R_RenderFrame(&refdef);
+	/* Nested render leaves the viewport at the preview box with a
+	   perspective projection: restore 2D mode for the widgets below,
+	   mirroring roq_dc.c. */
+	R_SetGL2D();
+#else
+	(void)item;
+#endif
 }
 
 void Keybind_Draw(menuCommon_t *item) {
@@ -216,7 +544,7 @@ void Keybind_Draw(menuCommon_t *item) {
 	int len = strlen(k->generic.name);
 	char keyName[128];
 
-	Draw_String(center_x - (len * cw * scale) / 2, k->generic.y, k->generic.name, cw);
+	Draw_String(UI_LabelX(item, len, cw, scale), k->generic.y, k->generic.name, cw);
 
 	if (k->generic.parent->keywait && k->generic.parent->items[k->generic.parent->cursor] == k) {
 		Q_strlcpy(keyName, "???", sizeof(keyName));
@@ -241,6 +569,90 @@ void Keybind_Draw(menuCommon_t *item) {
 	Draw_String(center_x + (isx * scale), k->generic.y, keyName, cw);
 }
 
+/* Split "model/skin" into parts (male/grunt fallback). */
+static void UI_SplitModelSkin(const char *cvar, char *mdl, size_t mdln, char *skn, size_t sknn) {
+	const char *cur = cvar ? Cvar_VariableString(cvar) : "";
+	char *slash = NULL;
+	if (!cur || !*cur) cur = "male/grunt";
+	Q_strlcpy(mdl, cur, mdln);
+	slash = strchr(mdl, '/');
+	if (slash) {
+		*slash = 0;
+		Q_strlcpy(skn, slash + 1, sknn);
+	} else {
+		Q_strlcpy(mdl, "male", mdln);
+		Q_strlcpy(skn, cur, sknn);
+	}
+	if (!mdl[0]) Q_strlcpy(mdl, "male", mdln);
+	if (!skn[0]) Q_strlcpy(skn, "grunt", sknn);
+}
+
+/* Keep a skins widget in sync with the model part of its cvar. */
+static void UI_SyncSkins(menuModelSkin_t *s) {
+	char mdl[64];
+	char skn[64];
+	char **skins = NULL;
+	int nskins = 0;
+	int i = 0;
+	UI_SplitModelSkin(s->cvarname, mdl, sizeof(mdl), skn, sizeof(skn));
+	if (!strcmp(mdl, s->model) && s->items) return;
+	nskins = UI_ScanModelSkins(mdl, &skins);
+	if (nskins <= 0) {
+		UI_FreeNameList(skins, nskins);
+		return;
+	}
+	UI_FreeNameList(s->items, s->nitems);
+	s->items = skins;
+	s->nitems = nskins;
+	Q_strlcpy(s->model, mdl, sizeof(s->model));
+	s->cur = 0;
+	for (i = 0; i < s->nitems; i++) {
+		if (!Q_stricmp(s->items[i], skn)) {
+			s->cur = i;
+			break;
+		}
+	}
+}
+
+/* Current index of a models/skins widget (resyncs skins first). */
+static int UI_ModelSkinCur(menuModelSkin_t *s) {
+	char mdl[64];
+	char skn[64];
+	int i = 0;
+	if (!s) return -1;
+	if (!s->is_models) UI_SyncSkins(s);
+	if (!s->items || s->nitems <= 0) return -1;
+	UI_SplitModelSkin(s->cvarname, mdl, sizeof(mdl), skn, sizeof(skn));
+	if (s->is_models) {
+		for (i = 0; i < s->nitems; i++)
+			if (!Q_stricmp(s->items[i], mdl)) return i;
+		return 0;
+	}
+	for (i = 0; i < s->nitems; i++)
+		if (!Q_stricmp(s->items[i], skn)) return i;
+	return 0;
+}
+
+void ModelSkin_Draw(menuCommon_t *item) {
+	menuModelSkin_t *s = (menuModelSkin_t *)item;
+	float scale = SCR_GetMenuScale();
+	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
+	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	int center_x = UI_CellCenterX(item);
+	int len = strlen(s->generic.name);
+	int cur_idx = UI_ModelSkinCur(s);
+
+	Draw_String(UI_LabelX(item, len, cw, scale), s->generic.y, s->generic.name, cw);
+
+	if (s->items && cur_idx >= 0 && cur_idx < s->nitems) {
+		Draw_String(center_x + (isx * scale), s->generic.y, s->items[cur_idx], cw);
+	} else if (s->nitems > 0) {
+		Draw_String(center_x + (isx * scale), s->generic.y, "???", cw);
+	} else {
+		Draw_String(center_x + (isx * scale), s->generic.y, "none", cw);
+	}
+}
+
 // ========================================================================
 // WIDGET KEYDOWN HANDLERS
 // ========================================================================
@@ -251,6 +663,44 @@ static qboolean IsConfirmKey(int key) {
 
 static qboolean IsLRKey(int key) {
 	return (key == K_LEFTARROW || key == K_RIGHTARROW || key == K_DPAD_LEFT || key == K_DPAD_RIGHT);
+}
+
+menuSound_t ModelSkin_Keydown(menuCommon_t *item, int key) {
+	menuModelSkin_t *s = (menuModelSkin_t *)item;
+	qboolean go_left = false;
+	int cur_idx = -1;
+	char mdl[64];
+	char skn[64];
+	char combined[MAX_QPATH];
+	char **skins = NULL;
+	int nskins = 0;
+	if (!IsConfirmKey(key) && !IsLRKey(key)) return QMS_NOTHANDLED;
+	if (!s->cvarname || s->nitems <= 0 || !s->items) return QMS_NOTHANDLED;
+	go_left = (key == K_LEFTARROW || key == K_DPAD_LEFT);
+	cur_idx = UI_ModelSkinCur(s);
+	if (cur_idx < 0) cur_idx = 0;
+	if (go_left) {
+		cur_idx--;
+		if (cur_idx < 0) cur_idx = s->nitems - 1;
+	} else {
+		cur_idx++;
+		if (cur_idx >= s->nitems) cur_idx = 0;
+	}
+	s->cur = cur_idx;
+	if (s->is_models) {
+		/* Point the skin at the new model's first skin. */
+		nskins = UI_ScanModelSkins(s->items[cur_idx], &skins);
+		if (nskins > 0 && skins && skins[0]) {
+			Com_sprintf(combined, sizeof(combined), "%s/%s", s->items[cur_idx], skins[0]);
+			Cvar_Set(s->cvarname, combined);
+		}
+		UI_FreeNameList(skins, nskins);
+	} else {
+		UI_SplitModelSkin(s->cvarname, mdl, sizeof(mdl), skn, sizeof(skn));
+		Com_sprintf(combined, sizeof(combined), "%s/%s", mdl, s->items[cur_idx]);
+		Cvar_Set(s->cvarname, combined);
+	}
+	return QMS_BEEP;
 }
 
 menuSound_t Action_Keydown(menuCommon_t *item, int key) {
@@ -287,21 +737,34 @@ menuSound_t Slider_Keydown(menuCommon_t *item, int key) {
 
 menuSound_t SpinControl_Keydown(menuCommon_t *item, int key) {
 	menuSpinControl_t *s = (menuSpinControl_t *)item;
+	float v = 0.0f;
+	qboolean go_left = false;
+	int cur_idx = -1;
+	int i = 0;
+	const char *cur = "";
 	if (IsConfirmKey(key) || IsLRKey(key)) {
 		if (s->cvarname) {
-			float v = Cvar_VariableValue(s->cvarname);
+			v = Cvar_VariableValue(s->cvarname);
 			if (item->type == MTYPE_BITFIELD) {
 				if ((int)v & s->mask) Cvar_SetValue(s->cvarname, (float)((int)v & ~s->mask));
 				else Cvar_SetValue(s->cvarname, (float)((int)v | s->mask));
 			} else {
-				qboolean go_left = (key == K_LEFTARROW || key == K_DPAD_LEFT);
+				go_left = (key == K_LEFTARROW || key == K_DPAD_LEFT);
 				if (s->numItems > 0) {
-					int cur_idx = -1;
 					// v is already Cvar_VariableValue
-					
-					// Find current index
-					if (s->itemvalues) {
-						for (int i = 0; i < s->numItems; i++) {
+
+					// Find current index (string lists match by name)
+					if (s->itemvalues && s->numItems > 0 && !UI_IsNumeric(s->itemvalues[0])) {
+						cur = Cvar_VariableString(s->cvarname);
+						for (i = 0; i < s->numItems; i++) {
+							if (!strcmp(s->itemvalues[i], cur)) {
+								cur_idx = i;
+								break;
+							}
+						}
+						if (cur_idx < 0) cur_idx = 0;
+					} else if (s->itemvalues) {
+						for (i = 0; i < s->numItems; i++) {
 							if (fabs(atof(s->itemvalues[i]) - v) < 0.001f) {
 								cur_idx = i;
 								break;
@@ -325,8 +788,11 @@ menuSound_t SpinControl_Keydown(menuCommon_t *item, int key) {
 						}
 					}
 					
-					// Update cvar
-					if (s->itemvalues && cur_idx >= 0 && cur_idx < s->numItems) {
+					// Update cvar (string lists set text, numeric set value)
+					if (s->itemvalues && cur_idx >= 0 && cur_idx < s->numItems &&
+						!UI_IsNumeric(s->itemvalues[0])) {
+						Cvar_Set(s->cvarname, s->itemvalues[cur_idx]);
+					} else if (s->itemvalues && cur_idx >= 0 && cur_idx < s->numItems) {
 						Cvar_SetValue(s->cvarname, (float)atof(s->itemvalues[cur_idx]));
 					} else {
 						Cvar_SetValue(s->cvarname, (float)cur_idx);
@@ -342,7 +808,42 @@ menuSound_t SpinControl_Keydown(menuCommon_t *item, int key) {
 }
 
 menuSound_t Field_Keydown(menuCommon_t *item, int key) {
-	// Not fully implemented, usually needs charevent
+	menuField_t *f = (menuField_t *)item;
+	int len = 0;
+	if (!f) return QMS_NOTHANDLED;
+	len = strlen(f->buffer);
+	if (key == K_BACKSPACE || key == K_DEL) {
+		if (f->cursor > 0 && f->cursor <= len) {
+			memmove(f->buffer + f->cursor - 1, f->buffer + f->cursor, len - f->cursor + 1);
+			f->cursor--;
+			if (f->cvarname) Cvar_Set(f->cvarname, f->buffer);
+			return QMS_BEEP;
+		}
+		return QMS_NOTHANDLED;
+	}
+	if (key == K_LEFTARROW || key == K_KP_LEFTARROW || key == K_DPAD_LEFT) {
+		if (f->cursor > 0) {
+			f->cursor--;
+			return QMS_BEEP;
+		}
+		return QMS_NOTHANDLED;
+	}
+	if (key == K_RIGHTARROW || key == K_KP_RIGHTARROW || key == K_DPAD_RIGHT) {
+		if (f->cursor < len) {
+			f->cursor++;
+			return QMS_BEEP;
+		}
+		return QMS_NOTHANDLED;
+	}
+	if (key >= 32 && key < 127) {
+		if (len >= (int)sizeof(f->buffer) - 1) return QMS_NOTHANDLED;
+		if (len >= 60) return QMS_NOTHANDLED;
+		memmove(f->buffer + f->cursor + 1, f->buffer + f->cursor, len - f->cursor + 1);
+		f->buffer[f->cursor] = (char)key;
+		f->cursor++;
+		if (f->cvarname) Cvar_Set(f->cvarname, f->buffer);
+		return QMS_BEEP;
+	}
 	return QMS_NOTHANDLED;
 }
 
@@ -462,6 +963,92 @@ static int UI_CellCenterX(menuCommon_t *item) {
 	return viddef.width / 2;
 }
 
+/* Horizontal label origin honoring halign (default center = legacy). */
+static int UI_LabelX(menuCommon_t *item, int len, int cw, float scale) {
+	int cell_x = 0;
+	int cell_w = viddef.width;
+	int tw = (int)(len * cw * scale);
+	if (item && item->width > 0) {
+		cell_x = item->x;
+		cell_w = item->width;
+	}
+	if (item && item->halign == MA_LEFT) return cell_x;
+	if (item && item->halign == MA_RIGHT) return cell_x + cell_w - tw;
+	return cell_x + (cell_w - tw) / 2;
+}
+
+/* Bitmap box: pinned overlays use their stored box; in-flow bitmaps are
+   placed inside their cell (fullscreen when width == 0) by halign. */
+static void UI_BitmapBox(menuCommon_t *item, int *bx, int *by, int *bw, int *bh) {
+	menuBitmap_t *b = (menuBitmap_t *)item;
+	float scale = SCR_GetMenuScale();
+	const char *pic = UI_BitmapPic(b);
+	int pic_w = 0;
+	int pic_h = 0;
+	int w = 0;
+	int h = 0;
+	int cell_x = 0;
+	int cell_w = viddef.width;
+	if (pic) R_DrawGetPicSize(&pic_w, &pic_h, pic);
+	if (pic_w <= 0) {
+		*bx = 0; *by = 0; *bw = 0; *bh = 0;
+		return;
+	}
+	w = (int)(pic_w * scale);
+	h = (int)(pic_h * scale);
+	if (item->valign != MA_MIDDLE) {
+		*bx = item->x;
+		*by = item->y;
+		*bw = w;
+		*bh = h;
+		return;
+	}
+	if (item->width > 0) {
+		cell_x = item->x;
+		cell_w = item->width;
+	}
+	if (item->halign == MA_LEFT) *bx = cell_x;
+	else if (item->halign == MA_RIGHT) *bx = cell_x + cell_w - w;
+	else *bx = cell_x + (cell_w - w) / 2;
+	*by = item->y;
+	*bw = w;
+	*bh = h;
+}
+
+/* Pinned overlay (valign top/bottom): screen-relative box, takes no flow
+   space. middle = in-flow (handled by the normal layout below). */
+static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scale, int margin, int origin_y) {
+	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
+	int cw = menu->spacing.char_w ? menu->spacing.char_w : uis.spacing.char_w;
+	int bw = 0;
+	int bh = 0;
+	int len = 0;
+	if (item->type == MTYPE_BITMAP) {
+		menuBitmap_t *b = (menuBitmap_t *)item;
+		int pic_w = 0;
+		int pic_h = 0;
+		if (b->picName) R_DrawGetPicSize(&pic_w, &pic_h, UI_BitmapPic(b));
+		if (pic_w > 0) {
+			bw = (int)(pic_w * scale);
+			bh = (int)(pic_h * scale);
+		} else {
+			bw = (int)(64 * scale);
+			bh = (int)((ih + 6) * scale);
+		}
+	} else {
+		len = item->name ? strlen(item->name) : 0;
+		bw = (int)(len * cw * scale);
+		bh = (int)(ih * scale);
+	}
+	if (item->halign == MA_LEFT) item->x = margin;
+	else if (item->halign == MA_RIGHT) item->x = viddef.width - margin - bw;
+	else item->x = (viddef.width - bw) / 2;
+	item->width = bw;
+	if (item->valign == MA_TOP) item->y = origin_y;
+	else item->y = viddef.height - margin - bh;
+	item->height = bh;
+}
+
 void Menu_Size(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
 	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
@@ -491,10 +1078,13 @@ void Menu_Size(menuFrameWork_t *menu) {
 	int item_h = 0;
 	int pic_w = 0;
 	int pic_h = 0;
+	int bot = 0;
+	int my = 0;
 	menuCommon_t *item = NULL;
 	menuBitmap_t *b = NULL;
 	static int row_h[256];
 	static int row_y[256];
+	static int col_y[8];
 	if (menu->bannerName) {
 		w = 0;
 		h = 0;
@@ -513,13 +1103,49 @@ void Menu_Size(menuFrameWork_t *menu) {
 		y = 60 * scale;
 	}
 
-	/* Legacy single column: keep exact behavior, tag items fullscreen. */
+	menu->content_h = 0;
+	if (menu->origin_y > 0) y = (int)(menu->origin_y * scale);
+
+	/* Margin in px (x scale); menu value wins, 0 falls back to global. */
+	margin = (int)(((menu->spacing.margin ? menu->spacing.margin : uis.spacing.margin)) * scale);
+	if (margin < 0) margin = 0;
+
+	/* Pinned overlays don't participate in flow. */
+	for (i = 0; i < menu->nitems; i++) {
+		item = (menuCommon_t *)menu->items[i];
+		if (item->valign != MA_MIDDLE)
+			UI_PlacePinned(menu, item, scale, margin, y);
+	}
+
+	/* Legacy single column: keep exact behavior, tag items fullscreen.
+	   Left-aligned bitmaps share one column like yquake2's main menu:
+	   x = center(widest) + 35 (InitMainMenu: (width - widest + 70) / 2). */
 	if (menu->grid_cols <= 1) {
+		int widest = 0;
+		int left_x = 0;
 		for (i = 0; i < menu->nitems; i++) {
 			item = (menuCommon_t *)menu->items[i];
+			if (item->valign == MA_MIDDLE && item->halign == MA_LEFT &&
+				item->type == MTYPE_BITMAP) {
+				b = (menuBitmap_t *)item;
+				pic_w = 0;
+				pic_h = 0;
+				if (b->picName) R_DrawGetPicSize(&pic_w, &pic_h, UI_BitmapPic(b));
+				if (pic_w * scale > widest) widest = (int)(pic_w * scale);
+			}
+		}
+		if (widest > 0) left_x = (viddef.width - widest) / 2 + (int)(35 * scale);
+		for (i = 0; i < menu->nitems; i++) {
+			item = (menuCommon_t *)menu->items[i];
+			if (item->valign != MA_MIDDLE) continue;
+			if (item->halign == MA_LEFT && widest > 0) {
+				item->x = left_x;
+				item->width = viddef.width - left_x;
+			} else {
+				item->x = 0;
+				item->width = 0;
+			}
 			item_h = 0;
-			item->x = 0;
-			item->width = 0;
 			item->y = y;
 
 			if (item->type == MTYPE_BITMAP) {
@@ -527,10 +1153,16 @@ void Menu_Size(menuFrameWork_t *menu) {
 				pic_w = 0;
 				pic_h = 0;
 				if (b->picName) {
-					R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
+					R_DrawGetPicSize(&pic_w, &pic_h, UI_BitmapPic(b));
 					if (pic_h > 0) item_h = (pic_h * scale);
 					else item_h = (ih + 6) * scale;
 				}
+			} else if (item->type == MTYPE_MODEL) {
+#ifdef PLATFORM_PC
+				item_h = (int)(168 * scale);
+#else
+				item_h = 0;
+#endif
 			} else {
 				item_h = ih * scale;
 			}
@@ -543,6 +1175,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 		}
 		menu->sized_w = viddef.width;
 		menu->sized_h = viddef.height;
+		menu->content_h = y;
 		return;
 	}
 
@@ -552,7 +1185,6 @@ void Menu_Size(menuFrameWork_t *menu) {
 	cols = menu->grid_cols;
 	pad_x = menu->grid_pad_x ? (int)(menu->grid_pad_x * scale) : (int)(8 * scale);
 	pad_y = menu->grid_pad_y ? (int)(menu->grid_pad_y * scale) : (int)(isy * scale);
-	margin = (int)(16 * scale);
 	auto_col = 0;
 	auto_row = 0;
 	if (cols < 2) cols = 2;
@@ -572,10 +1204,92 @@ void Menu_Size(menuFrameWork_t *menu) {
 	}
 	/* Rounding remainder goes to the last column. */
 	col_ww[cols - 1] += (viddef.width - margin) - (col_x[cols - 1] + col_ww[cols - 1]);
+
+	/* Column-major flow: independent per-column stacks from the origin.
+	   `col` switches column; `row`/separator/wide resync all columns. */
+	if (menu->grid_flow == 1) {
+		for (c2 = 0; c2 < cols; c2++) col_y[c2] = y;
+		auto_col = 0;
+		for (i = 0; i < menu->nitems; i++) {
+			item = (menuCommon_t *)menu->items[i];
+			if (item->valign != MA_MIDDLE) continue;
+			if (item->grid_newcol) auto_col = (auto_col + 1) % cols;
+			col = auto_col;
+			item_h = 0;
+			if (item->type == MTYPE_BITMAP) {
+				b = (menuBitmap_t *)item;
+				pic_w = 0;
+				pic_h = 0;
+				if (b->picName) {
+					R_DrawGetPicSize(&pic_w, &pic_h, UI_BitmapPic(b));
+					if (pic_h > 0) item_h = (int)(pic_h * scale);
+					else item_h = (int)((ih + 6) * scale);
+				}
+			} else if (item->type == MTYPE_SEPARATOR) {
+				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+			} else if (item->type == MTYPE_MODEL) {
+#ifdef PLATFORM_PC
+				item_h = (int)(168 * scale);
+#else
+				item_h = 0;
+#endif
+			} else {
+				item_h = (int)(ih * scale);
+			}
+			item->height = item_h;
+			if ((item->type == MTYPE_SEPARATOR && item->name) ||
+				(item->grid_explicit && item->grid_row == -3)) {
+				/* Resync: full-width row of its own. A nameless
+				   `blank` stays in-column (gap without resync). */
+				my = col_y[0];
+				for (c2 = 1; c2 < cols; c2++)
+					if (col_y[c2] > my) my = col_y[c2];
+				col = 0;
+				item->grid_col = 0;
+				item->grid_span = cols;
+				item->grid_row = -1;
+				item->x = col_x[0];
+				item->width = 0;
+				for (c2 = 0; c2 < cols; c2++) {
+					item->width += col_ww[c2];
+					if (c2) item->width += pad_x;
+				}
+				item->y = my;
+				my += item_h + (menu->compact ? 0 : pad_y);
+				for (c2 = 0; c2 < cols; c2++) col_y[c2] = my;
+				auto_col = 0;
+			} else {
+				if (item->grid_explicit && item->grid_row == -2) {
+					/* `row`: resync all columns. */
+					my = col_y[0];
+					for (c2 = 1; c2 < cols; c2++)
+						if (col_y[c2] > my) my = col_y[c2];
+					for (c2 = 0; c2 < cols; c2++) col_y[c2] = my;
+				}
+				item->grid_col = col;
+				item->grid_span = 1;
+				item->grid_row = -1;
+				item->x = col_x[col];
+				item->width = col_ww[col];
+				item->y = col_y[col];
+				col_y[col] = col_y[col] + item_h + (menu->compact ? 0 : pad_y);
+			}
+			if (item->halign != MA_LEFT && item->halign != MA_RIGHT)
+				item->halign = MA_CENTER;
+			if (item->valign != MA_TOP && item->valign != MA_BOTTOM)
+				item->valign = MA_MIDDLE;
+			bot = item->y + item->height;
+			if (bot > menu->content_h) menu->content_h = bot;
+		}
+		menu->sized_w = viddef.width;
+		menu->sized_h = viddef.height;
+		return;
+	}
 	for (r = 0; r < max_rows; r++) row_h[r] = 0;
 
 	for (i = 0; i < menu->nitems; i++) {
 		item = (menuCommon_t *)menu->items[i];
+		if (item->valign != MA_MIDDLE) continue;
 		item_h = 0;
 		span = item->grid_span < 1 ? 1 : item->grid_span;
 		col = 0;
@@ -620,6 +1334,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 				auto_col = 0;
 				auto_row++;
 			}
+			if (item->grid_newcol) auto_col = (auto_col + 1) % cols;
 			if (auto_col + span > cols) {
 				auto_col = 0;
 				auto_row++;
@@ -642,12 +1357,18 @@ void Menu_Size(menuFrameWork_t *menu) {
 				pic_w = 0;
 				pic_h = 0;
 				if (b->picName) {
-					R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
+					R_DrawGetPicSize(&pic_w, &pic_h, UI_BitmapPic(b));
 					if (pic_h > 0) item_h = (int)(pic_h * scale);
 					else item_h = (int)((ih + 6) * scale);
 				}
 			} else if (item->type == MTYPE_SEPARATOR) {
 				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+			} else if (item->type == MTYPE_MODEL) {
+#ifdef PLATFORM_PC
+				item_h = (int)(168 * scale);
+#else
+				item_h = 0;
+#endif
 			} else {
 				item_h = (int)(ih * scale);
 			}
@@ -662,6 +1383,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 
 		for (i = 0; i < menu->nitems; i++) {
 			item = (menuCommon_t *)menu->items[i];
+			if (item->valign != MA_MIDDLE) continue;
 			col = item->grid_col;
 			row = item->grid_row;
 			span = item->grid_span < 1 ? 1 : item->grid_span;
@@ -675,9 +1397,54 @@ void Menu_Size(menuFrameWork_t *menu) {
 			item->y = row_y[row];
 			if (item->halign != MA_LEFT && item->halign != MA_RIGHT)
 				item->halign = MA_CENTER;
+			bot = item->y + item->height;
+			if (bot > menu->content_h) menu->content_h = bot;
 		}
 		menu->sized_w = viddef.width;
 		menu->sized_h = viddef.height;
+}
+
+static void UI_ClampScrollToCursor(menuFrameWork_t *menu) {
+	menuCommon_t *item = NULL;
+	int top = 0;
+	int bottom = 0;
+	int maxscroll = 0;
+	int j = 0;
+	qboolean below = false;
+	qboolean above = false;
+	if (!menu || menu->nitems <= 0) return;
+	if (menu->cursor < 0) menu->cursor = 0;
+	if (menu->cursor >= menu->nitems) menu->cursor = menu->nitems - 1;
+	if (menu->content_h <= viddef.height) {
+		menu->scroll = 0;
+		return;
+	}
+	if (menu->scroll < 0) menu->scroll = 0;
+	maxscroll = menu->content_h - viddef.height;
+	if (menu->scroll > maxscroll) menu->scroll = maxscroll;
+	item = (menuCommon_t *)menu->items[menu->cursor];
+	top = item->y;
+	bottom = item->y + item->height;
+	if (top < menu->scroll) menu->scroll = top;
+	else if (bottom > menu->scroll + viddef.height)
+		menu->scroll = bottom - viddef.height;
+	/* Snap to the very bottom when nothing selectable lies below,
+	   to the very top when nothing lies above, so the trailing gap
+	   never keeps a marker lit. */
+	for (j = menu->cursor + 1; j < menu->nitems; j++) {
+		if (UI_IsItemSelectable((menuCommon_t *)menu->items[j])) {
+			below = true;
+			break;
+		}
+	}
+	for (j = menu->cursor - 1; j >= 0; j--) {
+		if (UI_IsItemSelectable((menuCommon_t *)menu->items[j])) {
+			above = true;
+			break;
+		}
+	}
+	if (!below) menu->scroll = maxscroll;
+	else if (!above) menu->scroll = 0;
 }
 
 static void Menu_Draw(menuFrameWork_t *menu) {
@@ -692,15 +1459,22 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	int ch = 0;
 	int frame = 0;
 	char cursorName[64];
-	int cell_cx = 0;
 	int cursor_x = 0;
 	int pic_w = 0;
 	int pic_h = 0;
 	int text_len = 0;
+	int yoff = 0;
+	int iy = 0;
+	int bx = 0;
+	int by = 0;
 
 	/* Cached layout: recompute only on resolution change. */
 	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height)
 		Menu_Size(menu);
+
+	/* Keep the cursor visible: the scroll window follows it. */
+	UI_ClampScrollToCursor(menu);
+	yoff = menu->scroll;
 
 	// 1. Banner
 	y = 20 * scale;
@@ -725,18 +1499,21 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		}
 	}
 
-	// 3. Draw Items
+	// 3. Draw Items (windowed by menu->scroll; item->y stays in layout
+	// coords, shifted to screen coords for the duration of the draw).
 	for (i = 0; i < menu->nitems; i++) {
 		item = (menuCommon_t *)menu->items[i];
 
-		if (item->y + item->height > viddef.height) break;
+		iy = item->y - yoff;
+		if (iy + item->height <= 0) continue;
+		if (iy > viddef.height) break;
+		item->y = iy;
 
 		// Draw Cursor
 		if (i == menu->cursor) {
 			cursor_w = 0;
 			ch = 0;
 			frame = (int)(uis.realtime / 100) % 15;
-			cell_cx = UI_CellCenterX(item);
 			cursor_x = 0;
 			sprintf(cursorName, "m_cursor%d", frame);
 
@@ -747,13 +1524,11 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			}
 
 			if (item->type == MTYPE_BITMAP) {
-				pic_w = 0;
-				pic_h = 0;
-				R_DrawGetPicSize(&pic_w, &pic_h, ((menuBitmap_t *)item)->picName);
-				cursor_x = cell_cx - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				UI_BitmapBox(item, &bx, &by, &pic_w, &pic_h);
+				cursor_x = bx - (cursor_w * scale) - (8 * scale);
 			} else {
 				text_len = item->name ? strlen(item->name) : 0;
-				cursor_x = cell_cx - (text_len * cw * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				cursor_x = UI_LabelX(item, text_len, cw, scale) - (cursor_w * scale) - (8 * scale);
 			}
 
 			if (cursor_x < 0) cursor_x = 4 * scale;
@@ -778,10 +1553,23 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			case MTYPE_BITFIELD: SpinControl_Draw(item); break;
 			case MTYPE_FIELD: Field_Draw(item); break;
 			case MTYPE_BITMAP: Bitmap_Draw(item); break;
+			case MTYPE_MODEL: ModelPreview_Draw(item); break;
+			case MTYPE_MODELS:
+			case MTYPE_SKINS: ModelSkin_Draw(item); break;
 			case MTYPE_KEYBIND: Keybind_Draw(item); break;
 			default: break;
 			}
 		}
+
+		item->y = iy + yoff;
+	}
+
+	// Scroll markers (conchars-safe glyphs).
+	if (menu->content_h > viddef.height) {
+		if (menu->scroll > 0)
+			Draw_String(viddef.width - 2 * cw * scale, 2 * scale, "^", cw);
+		if (menu->scroll + viddef.height < menu->content_h)
+			Draw_String(viddef.width - 2 * cw * scale, viddef.height - 10 * scale, "v", cw);
 	}
 }
 
@@ -830,6 +1618,124 @@ void UI_Menu_Pop_f(void) {
 	UI_PopMenu();
 }
 
+// Command: menu_key <up|down|left|right|enter|escape|code> (dev: inject a key)
+void UI_Menu_Key_f(void) {
+	char *a = NULL;
+	int key = 0;
+	if (menu_depth <= 0) {
+		Com_Printf("menu_key: no menu open\n");
+		return;
+	}
+	if (Cmd_Argc() < 2) {
+		Com_Printf("Usage: menu_key <up|down|left|right|enter|escape|code>\n");
+		return;
+	}
+	a = Cmd_Argv(1);
+	if (!strcmp(a, "up")) key = K_UPARROW;
+	else if (!strcmp(a, "down")) key = K_DOWNARROW;
+	else if (!strcmp(a, "left")) key = K_LEFTARROW;
+	else if (!strcmp(a, "right")) key = K_RIGHTARROW;
+	else if (!strcmp(a, "enter")) key = K_ENTER;
+	else if (!strcmp(a, "escape")) key = K_ESCAPE;
+	else key = atoi(a);
+	UI_Key_Event(key);
+}
+
+// Command: menu_goto <index> (debug/dev: jump the cursor, scroll follows)
+void UI_Menu_Goto_f(void) {
+	menuFrameWork_t *active = NULL;
+	menuCommon_t *item = NULL;
+	int n = 0;
+	if (menu_depth <= 0) {
+		Com_Printf("menu_goto: no menu open\n");
+		return;
+	}
+	if (Cmd_Argc() < 2) {
+		Com_Printf("Usage: menu_goto <index>\n");
+		return;
+	}
+	active = menu_stack[menu_depth - 1];
+	n = atoi(Cmd_Argv(1));
+	if (n < 0 || n >= active->nitems) {
+		Com_Printf("menu_goto: index %d out of range (0..%d)\n", n, active->nitems - 1);
+		return;
+	}
+	item = (menuCommon_t *)active->items[n];
+	if (!UI_IsItemSelectable(item)) {
+		Com_Printf("menu_goto: item %d not selectable\n", n);
+		return;
+	}
+	active->cursor = n;
+}
+
+// Command: menu_info (debug/dev: dump active menu layout)
+void UI_Menu_Info_f(void) {
+	menuFrameWork_t *active = NULL;
+	int i = 0;
+	menuCommon_t *item = NULL;
+	if (menu_depth <= 0) {
+		Com_Printf("menu_info: no menu open\n");
+		return;
+	}
+	active = menu_stack[menu_depth - 1];
+	Com_Printf("menu '%s': nitems=%d cursor=%d scroll=%d content_h=%d grid=%d sized=%dx%d\n",
+		active->name ? active->name : "?", active->nitems, active->cursor,
+		active->scroll, active->content_h, active->grid_cols,
+		active->sized_w, active->sized_h);
+	for (i = 0; i < active->nitems; i++) {
+		item = (menuCommon_t *)active->items[i];
+		Com_Printf("  [%d] type=%d x=%d y=%d w=%d h=%d '%s'\n", i, item->type,
+			item->x, item->y, item->width, item->height,
+			item->name ? item->name : "-");
+		if (item->type == MTYPE_ACTION && ((menuAction_t *)item)->cmd)
+			Com_Printf("       cmd: %s\n", ((menuAction_t *)item)->cmd);
+		if (item->type == MTYPE_SLIDER || item->type == MTYPE_SPINCONTROL ||
+			item->type == MTYPE_TOGGLE || item->type == MTYPE_BITFIELD ||
+			item->type == MTYPE_PAIRS || item->type == MTYPE_VALUES ||
+			item->type == MTYPE_UNIT || item->type == MTYPE_FIELD ||
+			item->type == MTYPE_MODEL || item->type == MTYPE_MODELS ||
+			item->type == MTYPE_SKINS) {
+			const char *cv = NULL;
+			if (item->type == MTYPE_SLIDER)
+				cv = ((menuSlider_t *)item)->cvarname;
+			else if (item->type == MTYPE_FIELD)
+				cv = ((menuField_t *)item)->cvarname;
+			else if (item->type == MTYPE_MODEL)
+				cv = ((menuModel_t *)item)->cvarname;
+			else if (item->type == MTYPE_MODELS || item->type == MTYPE_SKINS)
+				cv = ((menuModelSkin_t *)item)->cvarname;
+			else
+				cv = ((menuSpinControl_t *)item)->cvarname;
+			if (cv)
+				Com_Printf("       cvar %s = '%s'\n", cv, Cvar_VariableString(cv));
+			if (item->type == MTYPE_MODELS || item->type == MTYPE_SKINS) {
+				menuModelSkin_t *ms = (menuModelSkin_t *)item;
+				int k = 0;
+				Com_Printf("       items[%d]:", ms->nitems);
+				for (k = 0; k < ms->nitems && k < 8; k++)
+					Com_Printf(" %s", ms->items[k]);
+				Com_Printf("%s\n", ms->nitems > 8 ? " ..." : "");
+			}
+			if (item->type == MTYPE_MODEL) {
+				char mdlpath[128];
+				char skinpath[128];
+				char wpnpath[128];
+				struct model_s *mo = NULL;
+				struct image_s *sk = NULL;
+				struct model_s *wp = NULL;
+				UI_ModelPaths(cv, mdlpath, sizeof(mdlpath), skinpath, sizeof(skinpath), wpnpath, sizeof(wpnpath));
+				mo = R_RegisterModel(mdlpath);
+				sk = R_RegisterSkin(skinpath);
+				wp = R_RegisterModel(wpnpath);
+				Com_Printf("       model %s [%s] skin %s [%s] weapon %s [%s]\n",
+					mdlpath, mo ? "ok" : "MISSING",
+					skinpath, sk ? "ok" : "MISSING",
+					wpnpath, wp ? "ok" : "MISSING");
+			}
+		}
+	}
+}
+
 // Command: forcemenuoff
 void UI_ForceMenuOff(void) {
 
@@ -870,6 +1776,7 @@ void UI_Init(void) {
 	uis.spacing.item_spacing_y = 4;
 	uis.spacing.val_spacing_x = 80;
 	uis.spacing.char_w = 8;
+	uis.spacing.margin = 16;
 
 	Q_strlcpy(uis.cursorText, "->", sizeof(uis.cursorText));
 
@@ -884,6 +1791,9 @@ void UI_Init(void) {
 	Cmd_AddCommand("pushmenu", UI_Menu_Push_f);
 	Cmd_AddCommand("popmenu", UI_Menu_Pop_f);
 	Cmd_AddCommand("menu_load", UI_Menu_Load_f);
+	Cmd_AddCommand("menu_goto", UI_Menu_Goto_f);
+	Cmd_AddCommand("menu_key", UI_Menu_Key_f);
+	Cmd_AddCommand("menu_info", UI_Menu_Info_f);
 	Cmd_AddCommand("forcemenuoff", UI_ForceMenuOff);
 }
 
@@ -1065,6 +1975,8 @@ void UI_Key_Event(int key) {
 		case MTYPE_BITFIELD: s = SpinControl_Keydown(item, key); break;
 		case MTYPE_BITMAP: s = Bitmap_Keydown(item, key); break;
 		case MTYPE_KEYBIND: s = Keybind_Keydown(item, key); break;
+		case MTYPE_MODELS:
+		case MTYPE_SKINS: s = ModelSkin_Keydown(item, key); break;
 		default: break;
 		}
 	}

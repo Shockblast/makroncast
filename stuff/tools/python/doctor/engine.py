@@ -485,6 +485,51 @@ def check_menus() -> list:
     return out
 
 
+# ── B4.1: prod/dev menu divergence (intentional, but must stay visible) ──
+
+def _menu_sections(path) -> dict:
+    """name -> normalized body. Comment/blank lines ignored; v2 only."""
+    sections, name, body = {}, None, []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("//") or s.startswith("#"):
+            continue
+        if s.startswith("[") and s.endswith("]") and len(s) >= 3:
+            if name is not None:
+                sections[name] = "\n".join(body)
+            name, body = s[1:-1], []
+        elif name is not None:
+            body.append(s)
+    if name is not None:
+        sections[name] = "\n".join(body)
+    return sections
+
+
+def check_menu_divergence() -> list:
+    from pathlib import Path as _Path
+    from config import cfg
+
+    prod = _menu_sections(_Path(cfg.CFG_MKDC_PROD))
+    dev = _menu_sections(_Path(cfg.CFG_MKDC_DEV))
+    if not prod or not dev:
+        return []  # missing sources already reported elsewhere
+    shared = sorted(set(prod) & set(dev))
+    if not shared:
+        return [_ok("menus.prod-dev-diff", "prod/dev sections",
+                    "no shared section names")]
+    differing = [n for n in shared if prod[n] != dev[n]]
+    detail = (f"{len(shared)} shared, {len(differing)} differ "
+              f"(intentional per PLAN): " +
+              ", ".join(f"{n} (prod {prod[n].count(chr(10)) + 1 if prod[n] else 0}L/"
+                        f"dev {dev[n].count(chr(10)) + 1 if dev[n] else 0}L)"
+                        for n in differing))
+    return [_ok("menus.prod-dev-diff", "prod/dev sections", detail)]
+
+
 # ── B4: stage reproducibility (mirror products missing from sources) ──
 
 def check_reproducibility() -> list:
@@ -560,6 +605,7 @@ ALL_CHECKS = (
     ("M1.8 mirror sanity", check_mirror_sanity),
     ("M1.9 CDI freshness", check_cdi),
     ("B4 menu drift", check_menus),
+    ("B4 menu prod/dev diff", check_menu_divergence),
     ("B4 reproducibility", check_reproducibility),
 )
 

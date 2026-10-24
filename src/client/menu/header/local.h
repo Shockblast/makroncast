@@ -56,6 +56,9 @@ typedef enum {
 	MTYPE_IMAGESPINCONTROL,
 	MTYPE_EPISODE,
 	MTYPE_UNIT,
+	MTYPE_MODEL,
+	MTYPE_MODELS,
+	MTYPE_SKINS,
 } menuType_t;
 
 #ifndef BIT
@@ -104,7 +107,10 @@ struct menuFrameWork_s;
 typedef enum {
 	MA_LEFT,
 	MA_CENTER,
-	MA_RIGHT
+	MA_RIGHT,
+	MA_TOP,
+	MA_MIDDLE,
+	MA_BOTTOM
 } menuAlign_t;
 
 typedef struct menuFrameWork_s {
@@ -132,13 +138,23 @@ typedef struct menuFrameWork_s {
 	int maxs[2];
 
 	/* Grid layout (HTML-like). grid_cols <= 1 = legacy single column.
-	   grid_weight[c] > 0 = proportional width, 0 = equal share. */
+	   grid_weight[c] > 0 = proportional width, 0 = equal share.
+	   grid_flow 0 = row-major (fill rows), 1 = column-major
+	   (independent per-column stacks, `col` switches column). */
 	int grid_cols;
 	int grid_pad_x;
 	int grid_pad_y;
 	int grid_weight[8];
+	int grid_flow;
 	int sized_w;
 	int sized_h;
+
+	/* Scrolling: scroll = pixel offset of the visible window top.
+	   content_h = total layout height (max item bottom).
+	   origin_y: raw per-menu top override (0 = auto banner/title/60). */
+	int scroll;
+	int content_h;
+	int origin_y;
 
 	char *bannerName;
 	// vrect_t banner_rc; 
@@ -164,6 +180,7 @@ typedef struct menuFrameWork_s {
 		int item_spacing_y;
 		int val_spacing_x;
 		int char_w;
+		int margin;
 	} spacing;
 } menuFrameWork_t;
 
@@ -187,7 +204,9 @@ typedef struct menuCommon_s {
 	int grid_row;
 	int grid_span;
 	menuAlign_t halign;
+	menuAlign_t valign;
 	qboolean grid_explicit;
+	qboolean grid_newcol;
 
 	int flags;
 	int uiFlags;
@@ -280,6 +299,21 @@ typedef struct {
 	char			*altstatus;
 } menuKeybind_t;
 
+typedef struct {
+	menuCommon_t generic;
+	const char *cvarname;
+} menuModel_t;
+
+typedef struct {
+	menuCommon_t generic;
+	const char *cvarname; /* combined "model/skin" cvar */
+	char **items;         /* model dirs (models) or skin names (skins) */
+	int nitems;
+	int cur;
+	char model[64];       /* skins: model part the list was built for */
+	qboolean is_models;   /* true = model list, false = skin list */
+} menuModelSkin_t;
+
 // GLOBAL STATE
 typedef struct {
 	qboolean initialized;
@@ -307,6 +341,7 @@ typedef struct {
 		int item_spacing_y;
 		int val_spacing_x;
 		int char_w;
+		int margin;
 	} spacing;
 
 	char cursorText[16];
@@ -334,6 +369,9 @@ void UI_Menu_Main_f(void);
 void UI_Menu_Push_f(void);
 void UI_Menu_Pop_f(void);
 void UI_Menu_Load_f(void);
+void UI_Menu_Goto_f(void);
+void UI_Menu_Key_f(void);
+void UI_Menu_Info_f(void);
 void UI_ForceMenuOff(void);
 void Menu_Size(menuFrameWork_t *menu);
 
@@ -345,6 +383,8 @@ void SpinControl_Draw(menuCommon_t *s);
 void Field_Draw(menuCommon_t *f);
 void Bitmap_Draw(menuCommon_t *b);
 void Keybind_Draw(menuCommon_t *k);
+void ModelPreview_Draw(menuCommon_t *m);
+void ModelSkin_Draw(menuCommon_t *m);
 
 color_t UI_ParseColor(const char *s);
 
@@ -355,5 +395,11 @@ menuSound_t SpinControl_Keydown(menuCommon_t *item, int key);
 menuSound_t Field_Keydown(menuCommon_t *item, int key);
 menuSound_t Bitmap_Keydown(menuCommon_t *item, int key);
 menuSound_t Keybind_Keydown(menuCommon_t *item, int key);
+menuSound_t ModelSkin_Keydown(menuCommon_t *item, int key);
+
+// Player model inventory (scanned from players/)
+int UI_ScanPlayerModels(char ***out);
+int UI_ScanModelSkins(const char *model, char ***out);
+void UI_FreeNameList(char **list, int n);
 
 #endif

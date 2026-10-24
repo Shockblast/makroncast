@@ -19,11 +19,33 @@ color = selection #0f90eb64
 color = disabled #7f7f7f
 
 [main]
-    plaque = m_main_plaque m_main_logo
+    background = dither
+    spacing_y = 2
+    origin = 120
+    pad_x = 38
+    grid = 40 60
+    flow = col
+    align right middle
+    bitmap m_main_plaque
+    bitmap m_main_logo
+    col
+    align left middle
     bitmap m_main_game pushmenu singleplayer
+    blank
+    blank
+    align left middle
     bitmap m_main_multiplayer pushmenu multiplayer
+    blank
+    blank
+    align left middle
     bitmap m_main_options pushmenu options
+    blank
+    blank
+    align left middle
     bitmap m_main_video pushmenu video
+    blank
+    blank
+    align left middle
     bitmap m_main_quit quit
 
 [game]
@@ -213,6 +235,20 @@ color = disabled #7f7f7f
     bind "wave 2" "wave 2"
     bind "wave 3" "wave 3"
     bind "wave 4" "wave 4"
+
+[players]
+    banner = m_banner_plauer_setup
+    field "name" $name
+    bitmap $skin
+    model $skin
+    separator "model"
+    models "model" $skin
+    separator "skin"
+    skins "skin" $skin
+    separator "handedness"
+    values "hand" $hand right left center
+    separator "connect speed"
+    pairs "rate" $rate "28.8 Modem" 2500 "33.6 Modem" 3200 "Single ISDN" 5000 "Dual ISDN" 10000 "T1/LAN" 25000
 
 [debug]
     title = "Debug Options"

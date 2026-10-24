@@ -75,6 +75,9 @@ def main():
     if cmd == "lint":
         from lint.vectypes import cmd_lint
         cmd_lint(args)
+    elif cmd == "lint-menu":
+        from lint.menulint import cmd_lint_menu
+        cmd_lint_menu(args)
     elif cmd == "doctor":
         from doctor.engine import cmd_doctor
         cmd_doctor(args)
@@ -405,7 +408,7 @@ def show_help():
     print("  dc, pc, launcher, clean, build")
     print()
     print("Check commands:")
-    print("  lint, doctor, status")
+    print("  lint, lint-menu, doctor, status")
     print()
     print("Run commands:")
     print("  runpc, rundc, shell")

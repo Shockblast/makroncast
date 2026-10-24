@@ -58,16 +58,20 @@ static int ui_pend_col = -1;
 static int ui_pend_row = -1;
 static int ui_pend_span = 1;
 static menuAlign_t ui_pend_align = MA_CENTER;
+static menuAlign_t ui_pend_valign = MA_MIDDLE;
 static qboolean ui_pend_set = false;
 static qboolean ui_pend_wide = false;
+static qboolean ui_pend_coladv = false;
 
 static void UI_ResetGridPending(void) {
 	ui_pend_col = -1;
 	ui_pend_row = -1;
 	ui_pend_span = 1;
 	ui_pend_align = MA_CENTER;
+	ui_pend_valign = MA_MIDDLE;
 	ui_pend_set = false;
 	ui_pend_wide = false;
+	ui_pend_coladv = false;
 }
 
 /* $-sigil: marks a cvar reference in widget lines. Commands keep their $
@@ -133,6 +137,41 @@ static void UI_ApplySetting(menuFrameWork_t *menu, const char *key, const char *
 	else if (!strcmp(key, "spacing_y")) { if (argc >= 3) *isy = atoi(Cmd_Argv(2)); }
 	else if (!strcmp(key, "val_x")) { if (argc >= 3) *ivx = atoi(Cmd_Argv(2)); }
 	else if (!strcmp(key, "char_w")) { if (argc >= 3) *icw = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "margin")) {
+		int *m = menu ? &menu->spacing.margin : &uis.spacing.margin;
+		if (argc >= 3) *m = atoi(Cmd_Argv(2));
+	}
+	else if (!strcmp(key, "origin")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'origin' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			menu->origin_y = atoi(Cmd_Argv(2));
+			if (menu->origin_y < 0) menu->origin_y = 0;
+		}
+	}
+	else if (!strcmp(key, "pad_x")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'pad_x' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			menu->grid_pad_x = atoi(Cmd_Argv(2));
+			if (menu->grid_pad_x < 0) menu->grid_pad_x = 0;
+		}
+	}
+	else if (!strcmp(key, "pad_y")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'pad_y' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			menu->grid_pad_y = atoi(Cmd_Argv(2));
+			if (menu->grid_pad_y < 0) menu->grid_pad_y = 0;
+		}
+	}
+	else if (!strcmp(key, "flow")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'flow' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			menu->grid_flow = !strcmp(Cmd_Argv(2), "col") ? 1 : 0;
+		}
+	}
 	else if (!strcmp(key, "title")) {
 		if (!menu) {
 			Com_Printf("  %s:%d: 'title' outside a section\n", path, lineno);
@@ -205,6 +244,51 @@ static void Menu_AddItem(menuFrameWork_t *menu, void *item);
 /* Disabled stand-in for unimplemented internal widgets (_loadgame,
    _savegame, _strings). Keeps the menu visible (aesthetics) with zero
    backend dependency; cursor skips it via QMF_GRAYED|QMF_DISABLED. */
+static void Parse_Models(menuFrameWork_t *menu) {
+	/* models "label" <cvar> : spin over player model dirs (scanned).
+	   Writes "<model>/<firstskin>" so the paired skins widget stays
+	   valid. */
+	char **models = NULL;
+	int nmodels = 0;
+	menuModelSkin_t *s = NULL;
+	if (Cmd_Argc() < 3) return;
+
+	s = UI_Mallocz(sizeof(*s));
+	s->generic.type = MTYPE_MODELS;
+	s->generic.name = UI_CopyString(Cmd_Argv(1));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
+	s->is_models = true;
+	nmodels = UI_ScanPlayerModels(&models);
+	if (nmodels > 0) {
+		s->items = models;
+		s->nitems = nmodels;
+		Com_Printf("  models: %d found, e.g. '%s'\n", nmodels, models[0]);
+	} else {
+		UI_FreeNameList(models, nmodels);
+		Com_Printf("  models: none found under players/\n");
+	}
+	s->generic.draw = ModelSkin_Draw;
+	s->generic.keydown = ModelSkin_Keydown;
+	Menu_AddItem(menu, s);
+}
+
+static void Parse_Skins(menuFrameWork_t *menu) {
+	/* skins "label" <cvar> : spin over skins of the cvar's current
+	   model. List rebuilds whenever the model changes (UI_SyncSkins). */
+	menuModelSkin_t *s = NULL;
+	if (Cmd_Argc() < 3) return;
+
+	s = UI_Mallocz(sizeof(*s));
+	s->generic.type = MTYPE_SKINS;
+	s->generic.name = UI_CopyString(Cmd_Argv(1));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
+	s->is_models = false;
+	s->model[0] = 0;
+	s->generic.draw = ModelSkin_Draw;
+	s->generic.keydown = ModelSkin_Keydown;
+	Menu_AddItem(menu, s);
+}
+
 static void Parse_Placeholder(menuFrameWork_t *menu, const char *label) {
 	menuAction_t *a = UI_Mallocz(sizeof(*a));
 	a->generic.type = MTYPE_ACTION;
@@ -226,19 +310,25 @@ static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
 			c->grid_col = 0;
 			c->grid_row = -3;
 			c->grid_span = 1;
+			c->grid_newcol = ui_pend_coladv;
 			c->halign = ui_pend_align;
+			c->valign = ui_pend_valign;
 			c->grid_explicit = true;
 		} else if (ui_pend_set) {
 			c->grid_col = ui_pend_col;
 			c->grid_row = ui_pend_row;
 			c->grid_span = ui_pend_span < 1 ? 1 : ui_pend_span;
+			c->grid_newcol = ui_pend_coladv;
 			c->halign = ui_pend_align;
+			c->valign = ui_pend_valign;
 			c->grid_explicit = true;
 		} else {
 			c->grid_col = -1;
 			c->grid_row = -1;
 			c->grid_span = 1;
+			c->grid_newcol = ui_pend_coladv;
 			c->halign = ui_pend_align;
+			c->valign = ui_pend_valign;
 			c->grid_explicit = false;
 		}
 		menu->items[menu->nitems++] = item;
@@ -249,6 +339,7 @@ static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
 	UI_ResetGridPending();
 	/* Keep sticky align for the next item (cell resets span only). */
 	ui_pend_align = c->halign;
+	ui_pend_valign = c->valign;
 }
 
 // ========================================================================
@@ -381,19 +472,36 @@ static void Parse_Action(menuFrameWork_t *menu) {
 }
 
 static void Parse_Bitmap(menuFrameWork_t *menu) {
-	// bitmap <image> <command>
-	if (Cmd_Argc() < 3) return;
+	// bitmap <image> [command]; no command = decorative (not selectable)
+	if (Cmd_Argc() < 2) return;
 
 	menuBitmap_t *b = UI_Mallocz(sizeof(*b));
 	b->generic.type = MTYPE_BITMAP;
 	b->generic.name = UI_CopyString(Cmd_Argv(1));
 	b->picName = UI_CopyString(Cmd_Argv(1));
-	b->cmd = UI_CopyString(UI_ArgsFrom(2));
+	if (Cmd_Argc() >= 3) b->cmd = UI_CopyString(UI_ArgsFrom(2));
+	else {
+		b->cmd = NULL;
+		b->generic.flags |= QMF_DISABLED;
+	}
 	b->generic.draw = Bitmap_Draw;
 	b->generic.keydown = Bitmap_Keydown;
 
-	Com_Printf("Debug: Parsing bitmap %s cmd %s\n", b->generic.name, b->cmd);
+	if (b->cmd) Com_Printf("Debug: Parsing bitmap %s cmd %s\n", b->generic.name, b->cmd);
 	Menu_AddItem(menu, b);
+}
+
+static void Parse_ModelPreview(menuFrameWork_t *menu) {
+	// model <cvar> : spinning 3D preview (PC only; DC keeps the icon)
+	if (Cmd_Argc() < 2) return;
+
+	menuModel_t *m = UI_Mallocz(sizeof(*m));
+	m->generic.type = MTYPE_MODEL;
+	m->generic.name = UI_CopyString("");
+	m->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(1)));
+	m->generic.flags |= QMF_DISABLED;
+	m->generic.draw = ModelPreview_Draw;
+	Menu_AddItem(menu, m);
 }
 
 static void Parse_SpinControl(menuFrameWork_t *menu) {
@@ -519,8 +627,21 @@ static qboolean Parse_File(const char *path, int depth) {
 		}
 
 		if (!in_comment) {
-			char *slash_slash = strstr(data, "//");
-			if (slash_slash) *slash_slash = 0;
+			char *s = data;
+			char quote = 0;
+			/* Quote-aware // strip: the naive strstr cut breaks URLs
+			   inside action strings (e.g. "+http://..."). */
+			while (*s) {
+				if (quote) {
+					if (*s == quote) quote = 0;
+				} else if (*s == '"' || *s == '\'') {
+					quote = *s;
+				} else if (s[0] == '/' && s[1] == '/') {
+					*s = 0;
+					break;
+				}
+				s++;
+			}
 
 			char *slash_star = strstr(data, "/*");
 			if (slash_star) {
@@ -624,8 +745,20 @@ static qboolean Parse_File(const char *path, int depth) {
 					else Parse_Toggle(menu);
 				}
 				else if (!strcmp(cmd, "bitmap")) {
-					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'bitmap' needs image + command\n", path, lineno);
+					if (Cmd_Argc() < 2) Com_Printf("  %s:%d: 'bitmap' needs an image\n", path, lineno);
 					else Parse_Bitmap(menu);
+				}
+				else if (!strcmp(cmd, "model")) {
+					if (Cmd_Argc() < 2) Com_Printf("  %s:%d: 'model' needs a cvar\n", path, lineno);
+					else Parse_ModelPreview(menu);
+				}
+				else if (!strcmp(cmd, "models")) {
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'models' needs label + cvar\n", path, lineno);
+					else Parse_Models(menu);
+				}
+				else if (!strcmp(cmd, "skins")) {
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'skins' needs label + cvar\n", path, lineno);
+					else Parse_Skins(menu);
 				}
 				else if (!strcmp(cmd, "blank")) {
 					menuCommon_t *s = UI_Mallocz(sizeof(*s));
@@ -684,12 +817,42 @@ static qboolean Parse_File(const char *path, int depth) {
 					/* Next item spans the full width on its own row. */
 					ui_pend_wide = true;
 				}
+				else if (!strcmp(cmd, "col")) {
+					/* Next item starts in the next column and the flow
+					   stays there (column-major); in row-major it just
+					   advances one column. */
+					ui_pend_coladv = true;
+				}
 				else if (!strcmp(cmd, "align")) {
 					if (Cmd_Argc() >= 2) {
-						char *a = Cmd_Argv(1);
-						if (!strcmp(a, "left")) ui_pend_align = MA_LEFT;
-						else if (!strcmp(a, "right")) ui_pend_align = MA_RIGHT;
-						else ui_pend_align = MA_CENTER;
+						int k = 0;
+						int n = 0;
+						/* Bitmask style: any combo of h + v, space- or
+						   |-separated, any order. Sticky until changed. */
+						for (k = 1; k < Cmd_Argc(); k++) {
+							char *a = Cmd_Argv(k);
+							char part[16];
+							int pi = 0;
+							int si = 0;
+							for (si = 0; ; si++) {
+								if (a[si] == '|' || a[si] == 0) {
+									part[pi] = 0;
+									if (!strcmp(part, "left")) ui_pend_align = MA_LEFT;
+									else if (!strcmp(part, "right")) ui_pend_align = MA_RIGHT;
+									else if (!strcmp(part, "center")) ui_pend_align = MA_CENTER;
+									else if (!strcmp(part, "top")) ui_pend_valign = MA_TOP;
+									else if (!strcmp(part, "bottom")) ui_pend_valign = MA_BOTTOM;
+									else if (!strcmp(part, "middle")) ui_pend_valign = MA_MIDDLE;
+									else if (part[0]) Com_Printf("  %s:%d: unknown align '%s'\n", path, lineno, part);
+									pi = 0;
+									n++;
+									if (a[si] == 0) break;
+								} else if (pi < (int)sizeof(part) - 1) {
+									part[pi++] = a[si];
+								}
+							}
+						}
+						if (!n) ui_pend_align = MA_CENTER;
 						/* Sticky: applies to next item via Menu_AddItem. */
 					}
 				}
@@ -800,6 +963,18 @@ static void UI_FreeItem(menuCommon_t *item) {
 	case MTYPE_KEYBIND:
 		if (((menuKeybind_t *)item)->cmd)
 			Z_Free(((menuKeybind_t *)item)->cmd);
+		break;
+	case MTYPE_MODEL:
+		if (((menuModel_t *)item)->cvarname)
+			Z_Free((void *)((menuModel_t *)item)->cvarname);
+		break;
+	case MTYPE_MODELS:
+	case MTYPE_SKINS:
+		if (((menuModelSkin_t *)item)->cvarname)
+			Z_Free((void *)((menuModelSkin_t *)item)->cvarname);
+		if (((menuModelSkin_t *)item)->items)
+			UI_FreeNameList(((menuModelSkin_t *)item)->items,
+				((menuModelSkin_t *)item)->nitems);
 		break;
 	default:
 		break;

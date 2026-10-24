@@ -55,8 +55,42 @@ separator "dynamic lights"
 | `grid = 40 60` | Columnas ponderadas (proporciones, se normalizan por suma). P. ej. principal con pics al 60%. Implementado positional (`grid 40 60`); en v2 `grid = 40 60` mapea al mismo handler. |
 | `row` | Abre grupo horizontal. Cierre implícito: próximo `row`, `separator`, `blank`, `wide`, fin de sección. REDEFINE el `row` actual (hoy = salto de línea). Crece a la derecha y envuelve según `grid`. |
 | `wide` | El siguiente item ocupa todo el ancho. Sustituye a `cell 0 R N`. |
+| pinned | `valign top/bottom` en bitmaps (o cualquier widget) = overlay
+   relativo a pantalla (x por `halign`, y = `origin_y`/borde inferior),
+   sin espacio en flujo. `UI_PlacePinned` en `Menu_Size` + `UI_BitmapBox`
+   en draw/cursor. Implementado 2026-10-24 para el main estilo yquake2. |
+| columna legacy | En columna única, bitmaps `align left` comparten x =
+   centro(más ancho) + 35, como `InitMainMenu` de yquake2
+   (`(width - widest + 70) / 2`). Textos `align left` usan la misma
+   columna. Implementado 2026-10-24 (revisado contra captura Flycast). |
+| `flow = row\|col` | `row` (defecto): auto-flow horizontal. `col`: pilas
+   independientes por columna desde `origin_y`; `col` cambia de columna,
+   `row`/separadores/`wide` resincronizan. Para el main yquake2
+   (logos izq + botones der). Implementado 2026-10-24, verificado a 320x240:
+   placa (16,16) + logo (16,184) dcha-centro, botones x=136 y=16..152,
+   `content_h=226` sin scroll. |
+| `origin = N` | Top del menú en px (× escala); 0 = auto (banner/título/60).
+   El main usa `origin = 16` (como yquake2: `height/2 - 110` ≈ 10 a 240p). |
+| `margin = N` | Margen lateral en px (× escala) para grilla y pineados;
+   default 16, hereda global→menú. Implementado 2026-10-24. |
+| `pad_x/pad_y = N` | Espaciado interior entre celdas en px (× escala), por menú.
+   Defaults: 8 / `spacing_y`. Era lo que faltaba del `grid 2 8 4` v1.
+   Implementado 2026-10-24, verificado a 320x240 (`margin=30,pad_x=20`
+   → cols x=30/146). |
+| `blank` en col | En `flow = col`, `blank` (separador sin nombre) es un hueco
+   dentro de la columna (sin resync ni full-width). Verificado con menú
+   scratch a 320x240: huecos en y=190/26 dentro de sus columnas. En
+   `flow = row`/legacy mantiene su comportamiento (fila completa). |
+| `col` | Cambia a la siguiente columna (modal desde ese punto). Solo con
+   `grid` (el linter avisa si no). |
 | `--flag` | SOLO modificadores opcionales (`--align=`, `--span=`…). Precedente: `--width`, `--compact` ya existen. NO `--cvar=` (lo cubre `$`) ni `--values=` (listas con comas = parseo extra en SH-4 sin ganancia). |
-| `align l\|c\|r` | Se mantiene, pegajoso, uso raro. |
+| `align l\|c\|r` | Bitmask: cualquier combo h+v (`align left top`,
+   `align right\|bottom`, `align center`), en cualquier orden, pegajoso.
+   h posiciona en celda (textos: implementado vía `UI_LabelX`; bitmaps en
+   flujo: vía `UI_BitmapBox`), v `top/bottom` pinea overlays relativos a
+   pantalla (ver abajo). `middle` = en flujo. Implementado 2026-10-24. |
+| `bitmap pic [cmd]` | Sin comando = decorativo (`QMF_DISABLED`, no seleccionable).
+   Pineado + decorativo = esquinas (placa/logo del main). |
 | `cell C R [span]` | SE ELIMINA (coordenadas mágicas frágiles). |
 | `_loadgame/_savegame/_strings` | Widgets internos (nunca comandos ni cvars: el `_` lo marca). `_loadgame/_savegame` = un item por slot (`_loadgame save0`); `_strings` = spin con opciones dinámicas desde variable (vs `values` literales). IMPLEMENTADO como placeholder deshabilitado (`QMF_GRAYED\|QMF_DISABLED`, sin backend) para que el menú siga visible por estética; backend real (lectura VMU en Dreamcast) pendiente. Aviso único por fichero + nº de línea. Nombres legacy sin `_` → aviso "rename". |
 | `pic --align` | Fase 2: unificar `banner/plaque/bitmap` con alineación (hoy banner siempre arriba centrado). No entra en esta pasada. |
@@ -102,15 +136,21 @@ separator "dynamic lights"
   Verificar que `separator` en modo grupo no deja fila a medias
   (hoy fuerza `span=cols` y envuelve: OK).
 
-### 2.3 Scrolling (nuevo, bug real)
+### 2.3 Scrolling (IMPLEMENTADO 2026-10-24, verificado en PC32 a 320x240)
 
-- Hoy lo que desborda se corta (`if (item->y + item->height > viddef.height)
-  break` en `Menu_Draw`): `keys` (24 binds) ya desborda a 320x240.
-- Diseño mínimo: `scroll` por menú (`menuFrameWork_t`), ventana visible =
-  `[scroll, scroll+viddef.height]`; el cursor arrastra la ventana (siempre
-  visible). Sin paginación en fase 1 (PgUp/PgDn opcional después).
-- Indicador: scrollbar simple o `↑↓` si hay más items (a decidir, barato
-  con `R_DrawFill`).
+- `scroll` + `content_h` en `menuFrameWork_t`; `content_h` se calcula en
+  `Menu_Size` (ambas ramas), `scroll` se resetea en `UI_PushMenu`.
+- `UI_ClampScrollToCursor` cada frame en `Menu_Draw`: el cursor siempre
+  visible; snap a fondo/techo cuando no hay nada seleccionable más allá
+  (evita que el gap final mantenga el marcador `v` encendido).
+- `Menu_Draw` dibuja la ventana `[scroll, scroll+vid]` (mutación temporal
+  de `item->y`, restaurada en el mismo frame) + marcadores `^`/`v`
+  (glifos seguros de conchars) cuando hay contenido fuera de vista.
+- Comandos dev `menu_goto <n>` + `menu_info` (layout: items, y, scroll,
+  content_h) para verificar sin screenshots (stub en PC).
+- Verificado: `keys` (24 binds, content_h=300) a 320x240 → goto 23 =
+  scroll 60, goto 0 = 0, goto 12 = 0.
+- §7.5 RESUELTA: marcadores `^`/`v` (no scrollbar).
 
 ### 2.4 Estructuras (`src/client/menu/header/local.h`)
 
@@ -142,6 +182,10 @@ separator "dynamic lights"
    deshabilitado (`Parse_Placeholder`, cursor lo salta): menú visible por
    estética sin backend. Backend real (lectura VMU) pendiente, fase posterior.
    `font/weapon` ELIMINADOS en la migración (nadie los leía).
+   `[main]` prod reescrito estilo yquake2, verificado en PC32 a 320x240:
+   placa top-left + logo bottom-right pineados decorativos, 5 botones
+   centrados en orden original (game→singleplayer, multiplayer, options,
+   video, quit), `spacing_y = 2` (content_h=230, sin scroll a 240p).
 5. `[global]` en ambos ficheros (sustituye cabeceras actuales). HECHO.
 6. MIGRACIÓN COMPLETA 2026-10-24: ambos ficheros a v2 con
    `stuff/tools/python/lint/menumigrate.py` (idempotente) + revisión manual
@@ -164,13 +208,66 @@ separator "dynamic lights"
 
 ## 6. Fases (estado 2026-10-24)
 
-1. Linter (3.1) + decisión muertos (4.4). PENDIENTE linter; muertos hechos.
+1. Linter (3.1) + decisión muertos (4.4). HECHO linter (`./mkdc lint-menu`:
+   secciones, settings, aridades, v1, ifdef, destinos pushmenu/menu_load,
+   `$` estilo, quote-aware `//` igual que el motor); muertos hechos.
+   HALLAZGO: 4 enlaces rotos en prod (`servers` x2, `demos`, `players`
+   no existen como sección) — bug de contenido preexistente, pendiente
+   decisión (quitar o crear menús). El `if ... then ...` de startserver
+   tampoco tiene comando `if` registrado (roto, pendiente).
 2. Parser v2 (2.1: secciones + `clave=valor` + `$` + `row/wide`) + structs (2.4). HECHO.
-3. Scrolling (2.3). PENDIENTE.
+3. Scrolling (2.3). HECHO (clamp + snap + `^/v` + `menu_goto/menu_info`).
+   Fix extra: corte `//` con noción de comillas (rompía URLs en actions).
 4. Piloto `testfx` + pruebas en emulador. HECHO en PC32 (parse + conteos).
-5. Migración total (4.2–4.3, 4.5–4.6) + `doctor` diff prod/dev. HECHA migración; `doctor` pendiente.
+5. Migración total (4.2–4.3, 4.5–4.6) + `doctor` diff prod/dev. HECHA migración;
+   HECHO `doctor` (`menus.prod-dev-diff`: 7 compartidas, 7 difieren, con
+   conteo de líneas; exit 0).
 6. (Opcional, posterior) Unificar `values/pairs/toggle` en `option`;
-   `pic --align` (unificar banner/plaque/bitmap).
+   `pic --align` (unificar banner/plaque/bitmap). HECHO `pic --align`
+   parcial: `bitmap $skin` = preview live del icono (`/players/<skin>_i`;
+   el `/` inicial evita el prefijo `pics/` de `R_FindPic`).
+
+## 8. Menú player setup `[players]` (IMPLEMENTADO 2026-10-24)
+
+Réplica de `PlayerConfig_MenuInit` de yquake2 (nombre, icono, model,
+skin, handedness, rate, download). Adaptado a lo que el motor soporta:
+
+* `field "name" $name` (solo muestra; edición por charevent pendiente).
+* `bitmap $skin` decorativo: preview live del icono (`/players/<skin>_i`;
+  el `/` inicial evita el prefijo `pics/` de `R_FindPic`). Bug encontrado
+  al revisar: el draw pasaba `"$skin"` literal en vez de la ruta resuelta
+  (el layout medía bien, el draw no dibujaba nada) — corregido.
+* Preview 3D `model $skin` (IMPLEMENTADO 2026-10-24, estilo
+  `PlayerConfig_ModelDraw`: refdef 144x168 fov 40, 2 entities FULLBRIGHT
+  con giro 360°/3s + salute 84-94 por `cl_model_preview_start/end`,
+  `RDF_NOWORLDMODEL`). Verificado headless en PC32 (`menu_info` resuelve
+  model+skin+weapon `[ok]`, render anidado sin errores). Bug encontrado al
+  revisar "todo negro": el `R_RenderFrame` anidado dejaba el viewport en la
+  caja 144x168 con proyección perspectiva y el 2D posterior dibujaba roto;
+  corregido restaurando `R_SetGL2D()` al salir (como `roq_dc.c`). En
+  Dreamcast queda el icono 2D (el `R_RenderFrame` anidado rompería la
+  disciplina TA del PVR; `#ifdef PLATFORM_PC`, item sin altura en DC).
+* `pairs "skin" <28 pares>`: REEMPLAZADO por `models $skin` + `skins $skin`
+  automáticos (adiós lista hardcodeada, el "desastre" del .menu): inventario
+  escaneado de `players/` estilo `PlayerModel_Load` de q2repro (dir con
+  `tris.md2/.mcmd2` + skins con icono `_i.*` y cuerpo existente, orden
+  male/female/alfabético). La skin listada sigue al modelo (`UI_SyncSkins`);
+  cambiar de modelo resetea a su primera skin. Verificado headless: ciclos,
+  wrap y resets (`male/grunt→cipher→claymore`, `cyborg/oni911→...→tyr574`,
+  wrap a `male/cipher`).
+* `values "hand" $hand right left center`, `pairs "rate"` numérico.
+* Sin menú download (no existe destino): omitido. Crea `[players]`,
+  con lo que el `pushmenu players` de multiplayer deja de fallar.
+* Modelos: male(15) + female(10) + cyborg(3); crakhor sin skins.
+* FS: escaneo por search paths (`FS_NextPath`), no CWD. Bugs encontrados:
+  buffer `MAX_QPATH` truncaba rutas absolutas → `MAX_OSPATH`;
+  duplicados por extensión → dedup por nombre pelado.
+* Pendiente: `if` de startserver.
+* Edición de `field` IMPLEMENTADA 2026-10-24: buffer init en `UI_PushMenu`,
+  `Field_Keydown` completo (imprimibles 32-126 con cap 60, backspace/del,
+  cursor izq/der; `Cvar_Set` en vivo), `Field_Draw` con buffer + cursor
+  `_` parpadeante + ventana de 24 chars. Verificado headless con
+  `menu_key <código>`: `Player`+AB→`PlayerAB`, backspace→`PlayerA`.
 
 ## 7. Preguntas abiertas para afinar
 
@@ -180,7 +277,9 @@ separator "dynamic lights"
    lectura de saves en Dreamcast).
 2. ~~¿`font/weapon` se eliminan?~~ RESUELTO: eliminados en la migración
    (nadie los leía; `cursor` sí se usa y sigue).
-3. ¿`align` se conserva o se elimina también? (Hoy casi sin uso).
+3. ¿`align` se conserva o se elimina también? RESUELTO: se conserva y se
+   extiende a bitmask h+v (`left|center|right` × `top|middle|bottom`, con
+   `|`), con pineado de overlays y `halign` cableado en draws.
 4. ¿Migración con o sin fallback v1? Propuesta: sin fallback.
 5. ¿Scrollbar gráfico o indicador `↑↓` en fase 1 de scrolling?
 6. ¿El `option` unificado (fase 6) entra en esta sesión o queda fuera?
