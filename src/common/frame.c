@@ -129,12 +129,12 @@ Qcommon_Buildstring(void)
 #endif
 
 #ifdef RENDERER_PVR
-	printf(" * Video Render PVR (Native Dreamcast)\n");
+	printf(" * Video Render PVR (Sega Dreamcast)\n");
 #elif defined(RENDERER_GL)
 #ifdef DC_GLDC
 	printf(" * Video Render GLDC (GL 1.2 wrapper)\n");
 #else
-	printf(" * Video Render OpenGL (Native)\n");
+	printf(" * Video Render OpenGL (PC Native)\n");
 #endif
 #else
 	printf(" * Video Render SOFTWARE\n");
@@ -354,8 +354,11 @@ Qcommon_Init(int argc, char **argv)
 	// Add and execute configuration files.
 	Qcommon_ExecConfigs(true);
 
-	// Zone malloc statistics.
+	// Zone malloc statistics. DC already has mem_stats (same output);
+	// keep the legacy Yamagi name only where mem_stats isn't registered.
+#ifndef PLATFORM_DC
 	Cmd_AddCommand("z_stats", Z_Stats_f);
+#endif
 
 	// cvars
 	Engine_Cvar_Init();

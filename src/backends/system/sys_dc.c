@@ -161,9 +161,14 @@ void OS_Init(void)
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_dumptag", Mem_DumpTag_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
+#ifndef DEBUG_BUILD
+	/* mem_analyze/buffers/find also live in cvars_stub (debug builds):
+	   registering both adds duplicate console entries. Release keeps
+	   them here so the commands exist without metrics. */
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
 	Cmd_AddCommand("mem_buffers", Mem_Buffers_f);
 	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
+#endif
 
 	Cmd_AddCommand("reboot", OS_Reboot);
 

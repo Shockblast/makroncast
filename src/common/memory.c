@@ -94,6 +94,10 @@ void Mem_InvalidateHunkBuffers(void) {
 
 /*
  * Memory Analysis (Called via command)
+ *
+ * Fragmentation only. Current usage lives in mem_stats (ramcast lib
+ * snapshot) and session peaks in mem_peaks (debug): this command
+ * answers neither twice, only how splintered the managed heap is.
  */
 void Mem_Analyze_f(void) {
 	size_t largest_free, total_free;
@@ -103,27 +107,7 @@ void Mem_Analyze_f(void) {
 	Com_Printf("Fragmentation Score: %d / 100 (0=Perfect, 100=Critical)\n", score);
 	Com_Printf("Largest Free Block:  %s\n", MEM_FormatSize(largest_free));
 	Com_Printf("Total Free Memory:   %s\n", MEM_FormatSize(total_free));
-
-	Com_Printf("\n[Island Usage & Locations]\n");
-
-	if (hunk_island) {
-		Com_Printf(" - Hunk (Level):     %s used / %s total\n",
-			MEM_FormatSize(MEM_GetIslandUsed(TAG_MAP)),
-			MEM_FormatSize(MEM_GetIslandCapacity(TAG_MAP)));
-	}
-
-	if (globals_island) {
-		Com_Printf(" - StaticPool:       %s used / %s total\n",
-			MEM_FormatSize(MEM_GetIslandUsed(TAG_GLOBALS)),
-			MEM_FormatSize(MEM_GetIslandCapacity(TAG_GLOBALS)));
-	}
-
-	Com_Printf(" - Managed Heap:     %s used / %s total\n",
-		MEM_FormatSize(Mem_GetManagedUsed()),
-		MEM_FormatSize(Mem_GetManagedCapacity()));
-
-	MEM_Stats();
-
+	Com_Printf("(usage: mem_stats | peaks: mem_peaks [debug])\n");
 	Com_Printf("=====================================\n");
 }
 
