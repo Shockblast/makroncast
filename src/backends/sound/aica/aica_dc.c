@@ -3,7 +3,7 @@
  *
  * [Native Makroncast Module]
  *
- * Native Dreamcast sound driver on KOS snd_sfx_* (no ALDC, no libAL).
+ * Sega Dreamcast sound driver on KOS snd_sfx_* (no ALDC, no libAL).
  * Drop-in replacement for AL/al_dc.c + AL/al_shared.c selected at link
  * time with SND_BACKEND=aica (see objs_dreamcast.mk):
  *

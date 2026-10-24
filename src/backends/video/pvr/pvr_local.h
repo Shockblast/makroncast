@@ -1,7 +1,7 @@
 /*
  * Makroncast - pvr_local.h
  *
- * Native Dreamcast PVR renderer (RENDERER_PVR).
+ * Sega Dreamcast PVR renderer (RENDERER_PVR).
  *
  * Replaces GLdc on the Dreamcast. Geometry is submitted straight to the PVR
  * Tile Accelerator through the store queues (pvr_dr_*), transforming one small
