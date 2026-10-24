@@ -11,9 +11,8 @@
  *   RAM_Global_*         globals island (persistent globals + static buffers)
  *   RAM_Zone_*           the managed heap = Quake's classic "zone" allocator
  *   RAM_Hunk_*           hunk island (map data, models, collision, vis)
- *   SRAM_*               sound memory (AICA SRAM on DC; budget cvar on PC)
- *   RAM_KOS_*            (DC only) KOS-reported system RAM
- *   RAM_ELF_Overhead     (DC only) KOS RAM minus managed capacity
+ *   SRAM_*               sound memory (2 MB AICA SRAM on DC, synthetic on PC)
+ *   RAM_KOS_*            (DC only) heap used, sbrk peak, headroom, static
  *
  * NOTE: the finer per-tag (RAM_TAG_*) and hunk sub-breakdown gauges were
  * removed - that granularity now lives natively in ramcast's RAMView
@@ -84,48 +83,13 @@ extern size_t AL_GetTotalBytes(void);
 extern size_t KOS_GetSystemUsedRam(void);
 #endif
 
-/* === Budget cvars (lazy-inited in MEM_CvarsInit) === */
-static cvar_t *cl_metrics_hunk_budget = NULL;
-static cvar_t *cl_metrics_heap_budget = NULL;
-static cvar_t *cl_metrics_sram_budget = NULL;
-static int     prev_hunk_over = 0;
-static int     prev_zone_over = 0;
-static int     prev_sram_over = 0;
+/* === Session peaks (always recorded, even with cl_metrics_mem off) === */
 static size_t  peak_zone   = 0;
 static size_t  peak_hunk   = 0;
 static size_t  peak_global = 0;
 
-static size_t ComputeBudget(cvar_t *cvar, size_t default_mb) {
-	if (!cvar || cvar->value <= 0) return MEM_MB(default_mb);
-	return MEM_MB((size_t)cvar->value);
-}
-
 static size_t ComputeFree(size_t cap, size_t used) {
 	return cap > used ? cap - used : 0;
-}
-
-static void CheckIslandBudget(const char *name, size_t used, size_t budget, int *prev_over)
-{
-	if (!budget) return;
-	int over = (used > budget) ? 1 : 0;
-	if (over != *prev_over) {
-		if (over) {
-			size_t over_bytes = used - budget;
-			Com_Printf("%s WARNING: %.1f MB / %.1f MB (%.0f%%, +%lu KB over)\n",
-				name,
-				used / 1048576.0, budget / 1048576.0,
-				(double)used * 100.0 / budget,
-				(unsigned long)(over_bytes / 1024));
-		} else {
-			size_t under_bytes = budget - used;
-			Com_Printf("%s OK: %.1f MB (%.0f%%, under budget by %lu KB)\n",
-				name,
-				used / 1048576.0,
-				(double)used * 100.0 / budget,
-				(unsigned long)(under_bytes / 1024));
-		}
-		*prev_over = over;
-	}
 }
 
 /* ── Single source of truth for zone tags ─────────────────────────────
@@ -168,13 +132,12 @@ static size_t MemTagUsed(int i) {
 
 static void Cmd_MemSnapshot_f(void);
 static void Cmd_MemPeaks_f(void);
+static void Cmd_MemStack_f(void);
 
 void MEM_CvarsInit(void) {
-	cl_metrics_hunk_budget = Cvar_Get("cl_metrics_hunk_budget", "4.5", CVAR_ARCHIVE);
-	cl_metrics_heap_budget = Cvar_Get("cl_metrics_heap_budget", "2.5", CVAR_ARCHIVE);
-	cl_metrics_sram_budget = Cvar_Get("cl_metrics_sram_budget", "2",   CVAR_ARCHIVE);
 	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
 	Cmd_AddCommand("mem_peaks", Cmd_MemPeaks_f);
+	Cmd_AddCommand("mem_stack", Cmd_MemStack_f);
 }
 
 void MEM_PublishMetrics(void) {
@@ -214,10 +177,9 @@ void MEM_PublishMetrics(void) {
 	   `mem_snapshot` / `mem_peaks` can still report tag growth between maps.
 	 */
 
-	/* Sound SRAM: used comes from the AL buffer tracker; cap/free derive
-	   from the budget cvar (real 2 MB AICA SRAM on DC, synthetic on PC). */
+	/* Sound SRAM: 2 MB real AICA SRAM on DC, synthetic cap on PC. */
 	{
-		size_t cap  = ComputeBudget(cl_metrics_sram_budget, 2);
+		size_t cap  = MEM_MB(2);
 		size_t used = AL_GetTotalBytes();
 		Metrics_SetGauge("SRAM_Used", (double)used);
 		Metrics_SetGauge("SRAM_Cap",  (double)cap);
@@ -227,18 +189,13 @@ void MEM_PublishMetrics(void) {
 #ifdef PLATFORM_DC
 	{
 		size_t kos = KOS_GetSystemUsedRam();
+		size_t kos_peak = MEM_KOSSbrkUsed();
 		Metrics_SetGauge("RAM_KOS_Used",     (double)kos);
-		Metrics_SetGauge("RAM_ELF_Overhead", (double)(kos > zone_cap ? kos - zone_cap : 0));
+		Metrics_SetGauge("RAM_KOS_Sbrk",     (double)kos_peak);
+		Metrics_SetGauge("RAM_KOS_Headroom", (double)MEM_KOSHeadroomLeft());
+		Metrics_SetGauge("RAM_KOS_Static",   (double)MEM_KOSStatic());
 	}
 #endif
-
-	/* Budget warnings (one-shot on crossing) */
-	CheckIslandBudget("ZONE", zone_used,
-		ComputeBudget(cl_metrics_heap_budget, 3), &prev_zone_over);
-	CheckIslandBudget("HUNK", hunk_used,
-		ComputeBudget(cl_metrics_hunk_budget, 5), &prev_hunk_over);
-	CheckIslandBudget("SRAM", AL_GetTotalBytes(),
-		ComputeBudget(cl_metrics_sram_budget, 2), &prev_sram_over);
 }
 
 /* ── mem_snapshot: diagnostic for tracking tag growth between maps ── */
@@ -317,4 +274,27 @@ void MEM_PrintPeaks(void) {
 		peak_hunk   / 1024, Mem_GetIslandCapacity(TAG_MAP) / 1024);
 	Com_Printf("[RAM] Peak Global: %zu KB / %zu KB\n",
 		peak_global / 1024, Mem_GetIslandCapacity(TAG_GLOBALS) / 1024);
+#ifdef PLATFORM_DC
+	Com_Printf("[RAM] Peak KOS sbrk:   %zu KB rel (headroom %zu KB)\n",
+		MEM_KOSSbrkUsed() / 1024, MEM_KOSHeadroomLeft() / 1024);
+	Com_Printf("[RAM] KOS static:      %zu KB (binary + drivers, const)\n",
+		MEM_KOSStatic() / 1024);
+	Com_Printf("[RAM] Peak GameStack:  %zu KB / %zu KB\n",
+		MEM_GameStackPeak() / 1024, MEM_GameStackCapacity() / 1024);
+	Com_Printf("[RAM] Internal:        %zu KB used\n",
+		MEM_InternalUsed() / 1024);
+#endif
+}
+
+static void Cmd_MemStack_f(void)
+{
+#ifdef PLATFORM_DC
+	MEM_GameStackNote();
+	Com_Printf("[RAM] GameStack: %zu KB / %zu KB (peak %zu KB)\n",
+		MEM_GameStackHighWater() / 1024,
+		MEM_GameStackCapacity() / 1024,
+		MEM_GameStackPeak() / 1024);
+#else
+	Com_Printf("[RAM] GameStack: PC builds run on the main thread (no-op)\n");
+#endif
 }

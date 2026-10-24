@@ -416,6 +416,12 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	/* set serverinfo variable */
 	Cvar_FullSet("mapname", sv.name, CVAR_SERVERINFO | CVAR_NOSET);
 
+	/* Map fully spawned (runs on the game thread): sample the
+	   game-stack high-water and the KOS sbrk peak at the deepest
+	   load point of the session. */
+	MEM_GameStackNote();
+	MEM_KOSSbrkHighWater();
+
 	Com_Printf("------------------------------------\n\n");
 }
 

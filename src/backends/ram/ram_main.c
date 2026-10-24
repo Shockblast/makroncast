@@ -28,10 +28,25 @@
 mem_island_t globals_island = NULL;
 mem_island_t hunk_island    = NULL;
 
+/* Game-thread stack region for high-water measurement. Set by main_dc.c
+   after carving the stack; scanned by MEM_GameStackHighWater(). */
+void  *g_game_stack_base = NULL;
+size_t g_game_stack_size = 0;
+
+#define GAME_STACK_PATTERN 0xA5A5A5A5u
+
+static size_t game_stack_peak = 0;
+#ifdef PLATFORM_DC
+static uint32_t kos_sbrk_peak = 0;
+#include <unistd.h>
+extern uint32_t _arch_mem_top;
+#endif
+
 /* Audited usable pool (ramcast core.c). Smaller than the nominal total_ram
    on Dreamcast: the kernel, ELF BSS and launcher already occupy part of the
    RAM, and ramcast's audit reserves only what is really available. */
 extern size_t ramcast_pool_total;
+extern uint8_t *ramcast_pool;
 
 /*
  *  MEM_InitIslands
@@ -120,6 +135,10 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	   power2 +common models needs ~10.6 MB of hunk on a 16 MB pool. Do not raise without
 	   re-measuring: this margin is what stands between the hunk island
 	   and the internal universe. */
+	/* NOTE: the installed libramcast_dc.a is built with
+	   RAMCAST_INTERNAL_KB=16 (game uses ~0 KB, see mem_peaks
+	   "Internal"). Rebuilding the toolchain lib with the 32 KB default
+	   silently costs 16 KB of hunk here. */
 	const size_t HUNK_MARGIN = MEM_KB(1);
 	size_t pool_total = ramcast_pool_total ? ramcast_pool_total : total_ram;
 
@@ -177,4 +196,121 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 		return -1;
 
 	return 0;
+}
+
+/*
+ * Game-thread stack high-water. The stack grows down from
+ * base+size; the first word (from the bottom) that no longer holds
+ * the fill pattern marks the deepest excursion. Word pattern (not
+ * byte): a stray data byte must match a full word to fool the scan.
+ */
+size_t MEM_GameStackCapacity(void)
+{
+	return g_game_stack_size;
+}
+
+size_t MEM_GameStackHighWater(void)
+{
+#ifdef PLATFORM_DC
+	uint32_t *words;
+	size_t nwords;
+	size_t i;
+	if (!g_game_stack_base || !g_game_stack_size)
+		return 0;
+	words = (uint32_t *)g_game_stack_base;
+	nwords = g_game_stack_size / 4;
+	for (i = 0; i < nwords; i++)
+	{
+		if (words[i] != GAME_STACK_PATTERN)
+			break;
+	}
+	return g_game_stack_size - i * 4;
+#else
+	return 0;
+#endif
+}
+
+void MEM_GameStackNote(void)
+{
+	size_t used = MEM_GameStackHighWater();
+	if (used > game_stack_peak)
+		game_stack_peak = used;
+}
+
+size_t MEM_GameStackPeak(void)
+{
+	return game_stack_peak;
+}
+
+/*
+ * KOS sbrk high-water. Samples _arch_mem_top-relative growth on every
+ * call (per-frame from MEM_PublishMetrics in debug builds, plus map
+ * load / mem_stack checkpoints). Answers whether the KOS heap ever
+ * grows into the top-of-RAM margin during a real session.
+ */
+size_t MEM_KOSSbrkHighWater(void)
+{
+#ifdef PLATFORM_DC
+	uint32_t now = (uint32_t)sbrk(0);
+	if (now > kos_sbrk_peak)
+		kos_sbrk_peak = now;
+	return (size_t)kos_sbrk_peak;
+#else
+	return 0;
+#endif
+}
+
+size_t MEM_KOSHeadroomLeft(void)
+{
+#ifdef PLATFORM_DC
+	size_t peak = MEM_KOSSbrkHighWater();
+	size_t top = (size_t)_arch_mem_top;
+	return top > peak ? top - peak : 0;
+#else
+	return 0;
+#endif
+}
+
+/*
+ * sbrk peak relative to the RAM base (0x8C000000). The raw peak is an
+ * absolute address (~0x8CFxxxxx) and reads as nonsense in KB; the
+ * relative value matches the audit/sbrk logs 1:1.
+ */
+size_t MEM_KOSSbrkUsed(void)
+{
+#ifdef PLATFORM_DC
+	size_t peak = MEM_KOSSbrkHighWater();
+	size_t base = 0x8C000000u;
+	return peak > base ? peak - base : 0;
+#else
+	return 0;
+#endif
+}
+
+/* Internal universe (buffer headers, debug tracker) actually consumed.
+ * Decides whether INTERNAL_KB can drop 32 -> 16 with data. */
+size_t MEM_InternalUsed(void)
+{
+#ifdef PLATFORM_DC
+	extern size_t ramcast_internal_used;
+	return ramcast_internal_used;
+#else
+	return 0;
+#endif
+}
+
+/*
+ * Static pre-pool footprint: binary + KOS drivers below sbrk(0) at boot.
+ * Constant for the session; the honest version of the old ELF_Overhead
+ * gauge (which compared live KOS heap against zone capacity and read 0).
+ */
+size_t MEM_KOSStatic(void)
+{
+#ifdef PLATFORM_DC
+	size_t base = 0x8C000000u;
+	size_t pool = (size_t)ramcast_pool;
+	return pool > base ? pool - base : 0;
+#else
+	return 0;
+#endif
 }

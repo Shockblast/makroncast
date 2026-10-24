@@ -46,6 +46,10 @@ extern size_t                  ramcast_pool_total;
 extern struct ramcast_block_s *ramcast_fast_head;
 extern uint8_t                *ramcast_managed_heap_end;
 
+/* Game-thread stack region (owned by ram_main.c high-water tracker) */
+extern void   *g_game_stack_base;
+extern size_t  g_game_stack_size;
+
 // Initialize KallistiOS flags in global scope to be visible at startup.
 // We deliberately exclude INIT_NET: the BBA hardware detection that KOS runs
 // during arch_init_net/eth_init can hang or crash on emulators without
@@ -264,11 +268,23 @@ int main(int argc, char **argv)
 	   kernel thread's 64 KB (which the engine overruns during map load). */
 	const size_t game_stack_size = 128 * 1024;
 	void *game_stack = Mem_Alloc(game_stack_size);
+	uint32_t *stack_words;
+	size_t stack_nwords;
+	size_t stack_i;
 	if (!game_stack)
 	{
 		early_puts("CRITICAL ERROR: Could not allocate game thread stack.\n");
 		return -1;
 	}
+
+	/* Pattern-fill for high-water measurement (ram_main.c scans for the
+	   first non-pattern word from the bottom). */
+	stack_words = (uint32_t *)game_stack;
+	stack_nwords = game_stack_size / 4;
+	for (stack_i = 0; stack_i < stack_nwords; stack_i++)
+		stack_words[stack_i] = 0xA5A5A5A5u;
+	g_game_stack_base = game_stack;
+	g_game_stack_size = game_stack_size;
 
 	kthread_attr_t gattr;
 	memset(&gattr, 0, sizeof(gattr));

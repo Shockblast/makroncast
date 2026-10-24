@@ -145,11 +145,10 @@ void SCR_DrawMemOverlay(void)
 
 		double bytes = m->total_time_ms;
 		char buf[128];
-		if (bytes >= 1024.0 * 1024.0) {
-			snprintf(buf, sizeof(buf), "%-20s: %6.2f MB", m->name, bytes / (1024.0 * 1024.0));
-		} else {
-			snprintf(buf, sizeof(buf), "%-20s: %6.1f KB", m->name, bytes / 1024.0);
-		}
+		/* Exact KB integers: caps move ±100 KB per boot (sbrk variance)
+		   and MiB-labeled-as-MB plus 2-decimal rounding made the overlay
+		   disagree with mem_peaks/mem_stats. KB is exact. */
+		snprintf(buf, sizeof(buf), "%-20s: %8.0f KB", m->name, bytes / 1024.0);
 
 		DrawStringScaled(8, y, buf, scale);
 		y += 10;
