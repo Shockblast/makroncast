@@ -6,6 +6,8 @@
 uiStatic_t uis;
 menuFrameWork_t *ui_menus = NULL; // Linked list head
 
+static int UI_CellCenterX(menuCommon_t *item);
+
 #define MAX_MENU_STACK 8
 static menuFrameWork_t *menu_stack[MAX_MENU_STACK];
 static int menu_depth = 0;
@@ -103,7 +105,7 @@ void Separator_Draw(menuCommon_t *item) {
     if (!item->name) return;
     float scale = SCR_GetMenuScale();
     int cw = item->parent->spacing.char_w ? item->parent->spacing.char_w : uis.spacing.char_w;
-    int center_x = viddef.width / 2;
+    int center_x = UI_CellCenterX(item);
     int len = strlen(item->name);
     Draw_String(center_x - (len * cw * scale) / 2, item->y, item->name, cw);
 }
@@ -112,7 +114,7 @@ void Action_Draw(menuCommon_t *item) {
 	menuAction_t *a = (menuAction_t *)item;
 	float scale = SCR_GetMenuScale();
 	int cw = a->generic.parent->spacing.char_w ? a->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 	int len = strlen(a->generic.name);
 	Draw_String(center_x - (len * cw * scale) / 2, a->generic.y, a->generic.name, cw);
 }
@@ -122,7 +124,7 @@ void Slider_Draw(menuCommon_t *item) {
 	float scale = SCR_GetMenuScale();
 	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
 	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 
 	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
@@ -138,7 +140,7 @@ void SpinControl_Draw(menuCommon_t *item) {
 	float scale = SCR_GetMenuScale();
 	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
 	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 
 	Draw_String(center_x - (len * cw * scale) / 2, s->generic.y, s->generic.name, cw);
@@ -177,7 +179,7 @@ void Field_Draw(menuCommon_t *item) {
 	float scale = SCR_GetMenuScale();
 	int cw = f->generic.parent->spacing.char_w ? f->generic.parent->spacing.char_w : uis.spacing.char_w;
 	int isx = f->generic.parent->spacing.val_spacing_x ? f->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 	int len = strlen(f->generic.name);
 
 	Draw_String(center_x - (len * cw * scale) / 2, f->generic.y, f->generic.name, cw);
@@ -191,12 +193,12 @@ void Bitmap_Draw(menuCommon_t *item) {
 	menuBitmap_t *b = (menuBitmap_t *)item;
 	float scale = SCR_GetMenuScale();
 	int pic_w = 0, pic_h = 0;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 
 	if (b->picName) {
 		R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
 		if (pic_w > 0) {
-			int bx = (viddef.width - pic_w * scale) / 2;
+			int bx = center_x - (pic_w * scale) / 2;
 			R_DrawPicScaled(bx, b->generic.y, b->picName, scale);
 		} else {
 			int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
@@ -210,7 +212,7 @@ void Keybind_Draw(menuCommon_t *item) {
 	float scale = SCR_GetMenuScale();
 	int cw = k->generic.parent->spacing.char_w ? k->generic.parent->spacing.char_w : uis.spacing.char_w;
 	int isx = k->generic.parent->spacing.val_spacing_x ? k->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = viddef.width / 2;
+	int center_x = UI_CellCenterX(item);
 	int len = strlen(k->generic.name);
 	char keyName[128];
 
@@ -451,14 +453,51 @@ void UI_DrawBackground(void) {
 	R_DrawTileClear(0, 0, viddef.width, viddef.height, bg);
 }
 
+static int UI_CellCenterX(menuCommon_t *item) {
+	menuFrameWork_t *parent;
+	if (!item) return viddef.width / 2;
+	parent = item->parent;
+	if (parent && parent->grid_cols > 1 && item->width > 0)
+		return item->x + item->width / 2;
+	return viddef.width / 2;
+}
+
 void Menu_Size(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
 	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
 	int isy = menu->spacing.item_spacing_y ? menu->spacing.item_spacing_y : uis.spacing.item_spacing_y;
-
+	int i;
 	int y = 20 * scale;
+	int w = 0;
+	int h = 0;
+	int cols = 0;
+	int pad_x = 0;
+	int pad_y = 0;
+	int margin = 0;
+	int col_x[8];
+	int col_ww[8];
+	int wsum = 0;
+	int avail_w = 0;
+	int acc = 0;
+	int ci = 0;
+	int c2 = 0;
+	int auto_col = 0;
+	int auto_row = 0;
+	int max_rows = 256;
+	int r = 0;
+	int col = 0;
+	int row = 0;
+	int span = 1;
+	int item_h = 0;
+	int pic_w = 0;
+	int pic_h = 0;
+	menuCommon_t *item = NULL;
+	menuBitmap_t *b = NULL;
+	static int row_h[256];
+	static int row_y[256];
 	if (menu->bannerName) {
-		int w = 0, h = 0;
+		w = 0;
+		h = 0;
 		R_DrawGetPicSize(&w, &h, menu->bannerName);
 		if (w > 0) {
 			y += (h * scale) + (8 * scale);
@@ -474,42 +513,200 @@ void Menu_Size(menuFrameWork_t *menu) {
 		y = 60 * scale;
 	}
 
-	for (int i = 0; i < menu->nitems; i++) {
-		menuCommon_t *item = (menuCommon_t *)menu->items[i];
-		item->y = y;
+	/* Legacy single column: keep exact behavior, tag items fullscreen. */
+	if (menu->grid_cols <= 1) {
+		for (i = 0; i < menu->nitems; i++) {
+			item = (menuCommon_t *)menu->items[i];
+			item_h = 0;
+			item->x = 0;
+			item->width = 0;
+			item->y = y;
 
-		int item_h = 0;
-		if (item->type == MTYPE_BITMAP) {
-			menuBitmap_t *b = (menuBitmap_t *)item;
-			int pic_w = 0, pic_h = 0;
-			if (b->picName) {
-				R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
-				if (pic_h > 0) item_h = (pic_h * scale);
-				else item_h = (ih + 6) * scale;
+			if (item->type == MTYPE_BITMAP) {
+				b = (menuBitmap_t *)item;
+				pic_w = 0;
+				pic_h = 0;
+				if (b->picName) {
+					R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
+					if (pic_h > 0) item_h = (pic_h * scale);
+					else item_h = (ih + 6) * scale;
+				}
+			} else {
+				item_h = ih * scale;
+			}
+			item->height = item_h;
+
+			if (item->type == MTYPE_SEPARATOR)
+				y += (menu->compact ? (isy / 2) : isy) * scale;
+			else
+				y += item_h + (menu->compact ? 0 : isy * scale);
+		}
+		menu->sized_w = viddef.width;
+		menu->sized_h = viddef.height;
+		return;
+	}
+
+	/* Grid flow: auto-place + explicit cells, then per-row heights.
+	   Columns share the width equally unless grid_weight[] holds
+	   proportions (e.g. grid 40 60). */
+	cols = menu->grid_cols;
+	pad_x = menu->grid_pad_x ? (int)(menu->grid_pad_x * scale) : (int)(8 * scale);
+	pad_y = menu->grid_pad_y ? (int)(menu->grid_pad_y * scale) : (int)(isy * scale);
+	margin = (int)(16 * scale);
+	auto_col = 0;
+	auto_row = 0;
+	if (cols < 2) cols = 2;
+	if (cols > 8) cols = 8;
+	wsum = 0;
+	for (ci = 0; ci < cols; ci++)
+		wsum += menu->grid_weight[ci] > 0 ? menu->grid_weight[ci] : 1;
+	avail_w = viddef.width - margin * 2 - (cols - 1) * pad_x;
+	if (avail_w < cols * 8) avail_w = cols * 8;
+	acc = margin;
+	for (ci = 0; ci < cols; ci++) {
+		int wgt = menu->grid_weight[ci] > 0 ? menu->grid_weight[ci] : 1;
+		col_x[ci] = acc;
+		col_ww[ci] = avail_w * wgt / wsum;
+		if (col_ww[ci] < 8) col_ww[ci] = 8;
+		acc += col_ww[ci] + pad_x;
+	}
+	/* Rounding remainder goes to the last column. */
+	col_ww[cols - 1] += (viddef.width - margin) - (col_x[cols - 1] + col_ww[cols - 1]);
+	for (r = 0; r < max_rows; r++) row_h[r] = 0;
+
+	for (i = 0; i < menu->nitems; i++) {
+		item = (menuCommon_t *)menu->items[i];
+		item_h = 0;
+		span = item->grid_span < 1 ? 1 : item->grid_span;
+		col = 0;
+		row = 0;
+		if (item->type == MTYPE_SEPARATOR) span = cols;
+		if (span > cols) span = cols;
+		if (item->grid_explicit && item->grid_row == -3) {
+			/* `wide`: full-width row of its own. */
+			if (auto_col > 0) auto_row++;
+			if (auto_row >= max_rows) auto_row = max_rows - 1;
+			col = 0;
+			row = auto_row;
+			span = cols;
+			item->grid_col = 0;
+			item->grid_row = row;
+			item->grid_span = span;
+			auto_col = 0;
+			auto_row = row + 1;
+		} else if (item->grid_explicit && item->grid_row != -2) {
+			col = item->grid_col;
+			row = item->grid_row;
+			if (col < 0) col = 0;
+			if (row < 0) row = 0;
+			if (col >= cols) col = cols - 1;
+			if (col + span > cols) span = cols - col;
+			if (row >= max_rows) row = max_rows - 1;
+			item->grid_col = col;
+			item->grid_row = row;
+			item->grid_span = span;
+			if (row == auto_row && col + span > auto_col)
+				auto_col = col + span;
+			if (col + span >= cols) {
+				auto_col = 0;
+				if (row >= auto_row) auto_row = row + 1;
+			} else if (row > auto_row) {
+				auto_col = col + span;
+				auto_row = row;
 			}
 		} else {
-			item_h = ih * scale;
+			if (item->grid_explicit && item->grid_row == -2) {
+				/* `row` break: start of next auto row. */
+				auto_col = 0;
+				auto_row++;
+			}
+			if (auto_col + span > cols) {
+				auto_col = 0;
+				auto_row++;
+			}
+			if (auto_row >= max_rows) auto_row = max_rows - 1;
+			col = auto_col;
+			row = auto_row;
+			item->grid_col = col;
+			item->grid_row = row;
+			item->grid_span = span;
+			item->grid_explicit = false;
+			auto_col += span;
+			if (auto_col >= cols) {
+				auto_col = 0;
+				auto_row++;
+			}
 		}
-		item->height = item_h;
+			if (item->type == MTYPE_BITMAP) {
+				b = (menuBitmap_t *)item;
+				pic_w = 0;
+				pic_h = 0;
+				if (b->picName) {
+					R_DrawGetPicSize(&pic_w, &pic_h, b->picName);
+					if (pic_h > 0) item_h = (int)(pic_h * scale);
+					else item_h = (int)((ih + 6) * scale);
+				}
+			} else if (item->type == MTYPE_SEPARATOR) {
+				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+			} else {
+				item_h = (int)(ih * scale);
+			}
+			item->height = item_h;
+			if (row < max_rows && item_h > row_h[row])
+				row_h[row] = item_h;
+		}
 
-		if (item->type == MTYPE_SEPARATOR)
-			y += (menu->compact ? (isy / 2) : isy) * scale;
-		else
-			y += item_h + (menu->compact ? 0 : isy * scale);
-	}
+		row_y[0] = y;
+		for (r = 1; r < max_rows; r++)
+			row_y[r] = row_y[r - 1] + row_h[r - 1] + (menu->compact ? 0 : pad_y);
+
+		for (i = 0; i < menu->nitems; i++) {
+			item = (menuCommon_t *)menu->items[i];
+			col = item->grid_col;
+			row = item->grid_row;
+			span = item->grid_span < 1 ? 1 : item->grid_span;
+			if (col < 0) col = 0;
+			if (col >= cols) col = cols - 1;
+			if (row < 0) row = 0;
+			item->x = col_x[col];
+			item->width = col_ww[col];
+			for (c2 = 1; c2 < span && col + c2 < cols; c2++)
+				item->width += pad_x + col_ww[col + c2];
+			item->y = row_y[row];
+			if (item->halign != MA_LEFT && item->halign != MA_RIGHT)
+				item->halign = MA_CENTER;
+		}
+		menu->sized_w = viddef.width;
+		menu->sized_h = viddef.height;
 }
 
 static void Menu_Draw(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
 	int cw = menu->spacing.char_w ? menu->spacing.char_w : uis.spacing.char_w;
+	int i = 0;
+	int y = 0;
+	int w = 0;
+	int h = 0;
+	menuCommon_t *item = NULL;
+	int cursor_w = 0;
+	int ch = 0;
+	int frame = 0;
+	char cursorName[64];
+	int cell_cx = 0;
+	int cursor_x = 0;
+	int pic_w = 0;
+	int pic_h = 0;
+	int text_len = 0;
 
-	// Recalculate layout
-	Menu_Size(menu);
+	/* Cached layout: recompute only on resolution change. */
+	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height)
+		Menu_Size(menu);
 
 	// 1. Banner
-	int y = 20 * scale;
+	y = 20 * scale;
 	if (menu->bannerName) {
-		int w = 0, h = 0;
+		w = 0;
+		h = 0;
 		R_DrawGetPicSize(&w, &h, menu->bannerName);
 		if (w > 0) {
 			R_DrawPicScaled((viddef.width - w * scale) / 2, y, menu->bannerName, scale);
@@ -520,7 +717,8 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 
 	// 2. Plaque
 	if (menu->plaqueName) {
-		int w = 0, h = 0;
+		w = 0;
+		h = 0;
 		R_DrawGetPicSize(&w, &h, menu->plaqueName);
 		if (w > 0) {
 			R_DrawPicScaled((viddef.width - w * scale) / 2, (viddef.height - h * scale) / 2, menu->plaqueName, scale);
@@ -528,16 +726,18 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	}
 
 	// 3. Draw Items
-	for (int i = 0; i < menu->nitems; i++) {
-		menuCommon_t *item = (menuCommon_t *)menu->items[i];
+	for (i = 0; i < menu->nitems; i++) {
+		item = (menuCommon_t *)menu->items[i];
 
 		if (item->y + item->height > viddef.height) break;
 
 		// Draw Cursor
 		if (i == menu->cursor) {
-			int cursor_w = 0, ch = 0;
-			int frame = (int)(uis.realtime / 100) % 15;
-			char cursorName[64];
+			cursor_w = 0;
+			ch = 0;
+			frame = (int)(uis.realtime / 100) % 15;
+			cell_cx = UI_CellCenterX(item);
+			cursor_x = 0;
 			sprintf(cursorName, "m_cursor%d", frame);
 
 			R_DrawGetPicSize(&cursor_w, &ch, cursorName);
@@ -546,14 +746,14 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 				if (cursor_w > 0) Q_strlcpy(cursorName, "m_cursor0", sizeof(cursorName));
 			}
 
-			int cursor_x;
 			if (item->type == MTYPE_BITMAP) {
-				int pic_w = 0, pic_h = 0;
+				pic_w = 0;
+				pic_h = 0;
 				R_DrawGetPicSize(&pic_w, &pic_h, ((menuBitmap_t *)item)->picName);
-				cursor_x = (viddef.width / 2) - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				cursor_x = cell_cx - (pic_w * scale) / 2 - (cursor_w * scale) - (8 * scale);
 			} else {
-				int text_len = strlen(item->name);
-				cursor_x = (viddef.width / 2) - (text_len * cw * scale) / 2 - (cursor_w * scale) - (8 * scale);
+				text_len = item->name ? strlen(item->name) : 0;
+				cursor_x = cell_cx - (text_len * cw * scale) / 2 - (cursor_w * scale) - (8 * scale);
 			}
 
 			if (cursor_x < 0) cursor_x = 4 * scale;
@@ -713,9 +913,72 @@ void UI_Draw(void) {
 }
 
 
+static qboolean UI_MoveGrid(menuFrameWork_t *menu, int dx, int dy) {
+	int cur = 0;
+	int ccx = 0;
+	int ccy = 0;
+	int best = -1;
+	float best_score = 0.0f;
+	int wrap = -1;
+	float wrap_score = 0.0f;
+	int i = 0;
+	menuCommon_t *c = NULL;
+	menuCommon_t *o = NULL;
+	int ocx = 0;
+	int ocy = 0;
+	int vx = 0;
+	int vy = 0;
+	int primary = 0;
+	int perp = 0;
+	float score = 0.0f;
+	if (!menu || menu->nitems <= 0) return false;
+	if (menu->cursor < 0 || menu->cursor >= menu->nitems) return false;
+	cur = menu->cursor;
+	c = (menuCommon_t *)menu->items[cur];
+	ccx = (c->width > 0) ? c->x + c->width / 2 : viddef.width / 2;
+	ccy = c->y + c->height / 2;
+	for (i = 0; i < menu->nitems; i++) {
+		if (i == cur) continue;
+		o = (menuCommon_t *)menu->items[i];
+		if (!UI_IsItemSelectable(o)) continue;
+		ocx = (o->width > 0) ? o->x + o->width / 2 : viddef.width / 2;
+		ocy = o->y + o->height / 2;
+		vx = ocx - ccx;
+		vy = ocy - ccy;
+		primary = vx * dx + vy * dy;
+		if (dx != 0) perp = vy < 0 ? -vy : vy;
+		else perp = vx < 0 ? -vx : vx;
+		if (primary > 4) {
+			score = (float)primary + (float)perp * 4.0f;
+			if (best < 0 || score < best_score) {
+				best = i;
+				best_score = score;
+			}
+		} else {
+			score = (float)-primary + (float)perp * 4.0f;
+			if (wrap < 0 || score < wrap_score) {
+				wrap = i;
+				wrap_score = score;
+			}
+		}
+	}
+	if (best >= 0) {
+		menu->cursor = best;
+		return true;
+	}
+	if (wrap >= 0) {
+		menu->cursor = wrap;
+		return true;
+	}
+	return false;
+}
+
 void UI_Key_Event(int key) {
+	menuFrameWork_t *active = NULL;
+	menuCommon_t *item = NULL;
+	menuSound_t s = QMS_NOTHANDLED;
 	if (menu_depth <= 0) return;
-	menuFrameWork_t *active = menu_stack[menu_depth - 1];
+	active = menu_stack[menu_depth - 1];
 
 	// Back / Escape (K_ESCAPE, Controller B=EAST, Back)
 	if (key == K_ESCAPE || key == K_BTN_EAST || key == K_BTN_BACK) {
@@ -724,28 +987,59 @@ void UI_Key_Event(int key) {
 		return;
 	}
 
-	// Up (Arrow, D-Pad Up)
-	if (key == K_UPARROW || key == K_DPAD_UP) {
-		do {
-			active->cursor--;
-			if (active->cursor < 0) active->cursor = active->nitems - 1;
-		} while (active->cursor >= 0 && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
-		S_StartLocalSound("misc/menu2.wav");
-		return;
-	}
+	// Grid 2D navigation: up/down geometric, left/right to widget first.
+	if (active->grid_cols > 1) {
+		if (key == K_UPARROW || key == K_DPAD_UP) {
+			if (UI_MoveGrid(active, 0, -1)) S_StartLocalSound("misc/menu2.wav");
+			return;
+		}
+		if (key == K_DOWNARROW || key == K_DPAD_DOWN) {
+			if (UI_MoveGrid(active, 0, 1)) S_StartLocalSound("misc/menu2.wav");
+			return;
+		}
+		if (key == K_LEFTARROW || key == K_DPAD_LEFT || key == K_RIGHTARROW || key == K_DPAD_RIGHT) {
+			if (active->cursor >= 0 && active->cursor < active->nitems) {
+				item = (menuCommon_t *)active->items[active->cursor];
+				s = QMS_NOTHANDLED;
+				if (item->keydown) s = item->keydown(item, key);
+				if (s != QMS_NOTHANDLED) {
+					if (s == QMS_BEEP || s == QMS_MOVE) S_StartLocalSound("misc/menu2.wav");
+					else if (s == QMS_IN) S_StartLocalSound("misc/menu1.wav");
+					else if (s == QMS_OUT) S_StartLocalSound("misc/menu3.wav");
+					return;
+				}
+			}
+			if (key == K_LEFTARROW || key == K_DPAD_LEFT) {
+				if (UI_MoveGrid(active, -1, 0)) S_StartLocalSound("misc/menu2.wav");
+			} else {
+				if (UI_MoveGrid(active, 1, 0)) S_StartLocalSound("misc/menu2.wav");
+			}
+			return;
+		}
+	} else {
+		// Up (Arrow, D-Pad Up)
+		if (key == K_UPARROW || key == K_DPAD_UP) {
+			do {
+				active->cursor--;
+				if (active->cursor < 0) active->cursor = active->nitems - 1;
+			} while (active->cursor >= 0 && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
+			S_StartLocalSound("misc/menu2.wav");
+			return;
+		}
 
-	// Down (Arrow, D-Pad Down)
-	if (key == K_DOWNARROW || key == K_DPAD_DOWN) {
-		do {
-			active->cursor++;
-			if (active->cursor >= active->nitems) active->cursor = 0;
-		} while (active->cursor < active->nitems && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
-		S_StartLocalSound("misc/menu2.wav");
-		return;
+		// Down (Arrow, D-Pad Down)
+		if (key == K_DOWNARROW || key == K_DPAD_DOWN) {
+			do {
+				active->cursor++;
+				if (active->cursor >= active->nitems) active->cursor = 0;
+			} while (active->cursor < active->nitems && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
+			S_StartLocalSound("misc/menu2.wav");
+			return;
+		}
 	}
 
 	if (active->cursor < 0 || active->cursor >= active->nitems) return;
-	menuCommon_t *item = (menuCommon_t *)active->items[active->cursor];
+	item = (menuCommon_t *)active->items[active->cursor];
 
 	// Handle Key Assignment if waiting
 	if (active->keywait) {
@@ -758,7 +1052,7 @@ void UI_Key_Event(int key) {
 		return;
 	}
 
-	menuSound_t s = QMS_NOTHANDLED;
+	s = QMS_NOTHANDLED;
 	if (item->keydown) {
 		s = item->keydown(item, key);
 	} else {

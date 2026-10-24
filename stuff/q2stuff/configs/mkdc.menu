@@ -3,32 +3,31 @@
  */
 
 // Global spacing configuration
-space x 80
-space y 8
-item_h 2
-space char 8
+val_x = 80
+spacing_y = 8
+item_h = 2
+char_w = 8
 
-background dither
-font conchars
-cursor m_cursor0
-weapon w_railgun.md2
+background = dither
+// v2: dropped dead 'font' (no reader)
+cursor = m_cursor0
+// v2: dropped dead 'weapon' (no reader)
 
-color normal #0f90eb64
-color active #0f90ff64
-color selection #0f90eb64
-color disabled #7f7f7f
+color = normal #0f90eb64
+color = active #0f90ff64
+color = selection #0f90eb64
+color = disabled #7f7f7f
 
-begin main
-    plaque m_main_plaque m_main_logo
+[main]
+    plaque = m_main_plaque m_main_logo
     bitmap m_main_game pushmenu singleplayer
     bitmap m_main_multiplayer pushmenu multiplayer
     bitmap m_main_options pushmenu options
     bitmap m_main_video pushmenu video
     bitmap m_main_quit quit
-end
 
-begin game
-    background #0000ff20
+[game]
+    background = #0000ff20
     style --compact
     action "browse q2servers.com" pushmenu servers "+http://q2servers.com/?raw=2"
     action "browse address book" pushmenu servers "favorites://" "file:///servers.lst" "broadcast://"
@@ -37,10 +36,9 @@ begin game
     action "options" pushmenu options
     action "disconnect" disconnect
     action "quit" quit
-end
 
-begin singleplayer
-    banner m_banner_game
+[singleplayer]
+    banner = m_banner_game
     action easy "skill 0; deathmatch 0; coop 0; maxclients 1; newgame"
     action medium "skill 1; deathmatch 0; coop 0; maxclients 1; newgame"
     action hard "skill 2; deathmatch 0; coop 0; maxclients 1; newgame"
@@ -48,18 +46,16 @@ begin singleplayer
     blank
     action "load game..." pushmenu loadgame
     action "save game..." pushmenu savegame
-end
 
-begin multiplayer
-    banner m_banner_multiplayer
+[multiplayer]
+    banner = m_banner_multiplayer
     action "join network server" pushmenu joinserver
     action "start network server" pushmenu startserver
     action "player setup" pushmenu players
     action "customize controls" pushmenu multiplayer_keys
-end
 
-begin options
-    banner m_banner_options
+[options]
+    banner = m_banner_options
     action "customize controls" pushmenu keys
     action "gamepad setup" pushmenu joy
     action "video setup" pushmenu video
@@ -69,92 +65,86 @@ begin options
     blank
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
     action "console" "forcemenuoff; toggleconsole"
-end
 
-begin video
-    banner m_banner_video
+[video]
+    banner = m_banner_video
     // Override for video menu to be tighter
-    item_h 10
-    space y 2
-    space char 6
-    pairs "video mode" r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
-    range "brightness" vid_gamma 0.1 2.0
+    item_h = 10
+    spacing_y = 2
+    char_w = 6
+    pairs "video mode" $r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
+    range "brightness" $vid_gamma 0.1 2.0
 #ifndef RENDERER_GL
-    range "overbrightbits" sw_overbrightbits 1.0 4.0 0.1
+    range "overbrightbits" $sw_overbrightbits 1.0 4.0 0.1
 #endif
-    range "field of view" fov 60 120 1
-    range "field of view weapon" r_gunfov 50 100 1
-    values "ui scale" r_hudscale auto 1x 2x 3x 4x 5x 6x custom
-    toggle "vertical sync" r_vsync
-    values "aniso filtering" r_anisotropic off 2x 4x 8x 16x
-    values "multisampling" r_msaa_samples off 2x 4x 8x 16x
+    range "field of view" $fov 60 120 1
+    range "field of view weapon" $r_gunfov 50 100 1
+    values "ui scale" $r_hudscale auto 1x 2x 3x 4x 5x 6x custom
+    toggle "vertical sync" $r_vsync
+    values "aniso filtering" $r_anisotropic off 2x 4x 8x 16x
+    values "multisampling" $r_msaa_samples off 2x 4x 8x 16x
 #ifdef RENDERER_GL
-    values "texture filter" gl_texturemode "pixelated" "standard" "trilinear" "custom"
+    values "texture filter" $gl_texturemode "pixelated" "standard" "trilinear" "custom"
 #endif
     blank
     action "apply changes" "vid_restart"
-end
 
-begin sound
-    title "Sound Setup"
-    range "sfx volume" s_volume 0 1
-    range "music volume" ogg_volume 0 1
-    toggle "enable music" ogg_enable
-    toggle "shuffle tracks" ogg_shuffle
-end
+[sound]
+    title = "Sound Setup"
+    range "sfx volume" $s_volume 0 1
+    range "music volume" $ogg_volume 0 1
+    toggle "enable music" $ogg_enable
+    toggle "shuffle tracks" $ogg_shuffle
 
-begin effects
-    title "Effects Setup"
-    toggle "particles" cl_particles
-    toggle "draw gun" cl_gun
-    toggle "footsteps" cl_footsteps
-    values "shadows" r_shadows "none" "simple" "stencil"
-    toggle "screen blend" cl_blend
-    toggle "dynamic lights" cl_lights 0 1
+[effects]
+    title = "Effects Setup"
+    toggle "particles" $cl_particles
+    toggle "draw gun" $cl_gun
+    toggle "footsteps" $cl_footsteps
+    values "shadows" $r_shadows "none" "simple" "stencil"
+    toggle "screen blend" $cl_blend
+    toggle "dynamic lights" $cl_lights 0 1
 #ifdef RENDERER_GL
-    title "OpenGL"
-    toggle "polyblend" r_polyblend
-    range "znear" gl_znear 0.1 10
+    title = "OpenGL"
+    toggle "polyblend" $r_polyblend
+    range "znear" $gl_znear 0.1 10
 #else
-    title "Software"
-    toggle "colored lights" sw_colorlight 0 1
-    range "water warp" sw_waterwarp 0 1
-    toggle "stripple alpha" sw_stipplealpha 0 1
+    title = "Software"
+    toggle "colored lights" $sw_colorlight 0 1
+    range "water warp" $sw_waterwarp 0 1
+    toggle "stripple alpha" $sw_stipplealpha 0 1
 #endif
-end
 
-begin joy
-    title "Gamepad Setup"
-    range "look sensitivity" joy_sensitivity 0 8 1
-    toggle "show advanced" joy_advanced
-    toggle "invert pitch" joy_invertpitch
-    range "rumble intensity" joy_haptic_magnitude 0 2
+[joy]
+    title = "Gamepad Setup"
+    range "look sensitivity" $joy_sensitivity 0 8 1
+    toggle "show advanced" $joy_advanced
+    toggle "invert pitch" $joy_invertpitch
+    range "rumble intensity" $joy_haptic_magnitude 0 2
     blank
     action "sticks config" pushmenu sticks
     action "customize buttons" pushmenu controller_buttons
     action "custom. alt buttons" pushmenu controller_alt_buttons
-end
 
-begin sticks
-    title "Sticks Configuration"
-    values "layout" joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
+[sticks]
+    title = "Sticks Configuration"
+    values "layout" $joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
     blank
     separator "left stick"
-    range "expo" joy_left_expo 1 5
-    range "snap to axis" joy_left_snapaxis 0 0.5 0.01
-    range "deadzone" joy_left_deadzone 0 0.5 0.01
+    range "expo" $joy_left_expo 1 5
+    range "snap to axis" $joy_left_snapaxis 0 0.5 0.01
+    range "deadzone" $joy_left_deadzone 0 0.5 0.01
     blank
     separator "right stick"
-    range "expo" joy_right_expo 1 5
-    range "snap to axis" joy_right_snapaxis 0 0.5 0.01
-    range "deadzone" joy_right_deadzone 0 0.5 0.01
+    range "expo" $joy_right_expo 1 5
+    range "snap to axis" $joy_right_snapaxis 0 0.5 0.01
+    range "deadzone" $joy_right_deadzone 0 0.5 0.01
     blank
     separator "both sticks"
-    range "outer thresh" joy_outer_threshold 0 0.3 0.01
-end
+    range "outer thresh" $joy_outer_threshold 0 0.3 0.01
 
-begin controller_buttons
-    title "Customize Buttons"
+[controller_buttons]
+    title = "Customize Buttons"
     bind "attack" "+attack"
     bind "up / jump" "+moveup"
     bind "down / crouch" "+movedown"
@@ -174,10 +164,9 @@ begin controller_buttons
     bind "next item" "invnext"
     bind "help computer" "cmd help"
     bind "alt modifier" "+joyaltselector"
-end
 
-begin controller_alt_buttons
-    title "Custom. Alt Buttons"
+[controller_alt_buttons]
+    title = "Custom. Alt Buttons"
     bind "next weapon" "weapnext"
     bind "previous weapon" "weapprev"
     bind "inventory" "inven"
@@ -187,10 +176,9 @@ begin controller_alt_buttons
     bind "use env suit" "use environment suit"
     bind "use power shld" "use power shield"
     bind "use quad" "use quad damage"
-end
 
-begin keys
-    title "Key Bindings"
+[keys]
+    title = "Key Bindings"
     bind "attack" +attack
     bind "next weapon" weapnext
     bind "previous weapon" weapprev
@@ -215,10 +203,9 @@ begin keys
     bind "prev item" invprev
     bind "next item" invnext
     bind "help computer" "cmd help"
-end
 
-begin multiplayer_keys
-    title "Multiplayer Bindings"
+[multiplayer_keys]
+    title = "Multiplayer Bindings"
     bind "score" score
     bind "chat" messagemode
     bind "team chat" messagemode2
@@ -226,103 +213,96 @@ begin multiplayer_keys
     bind "wave 2" "wave 2"
     bind "wave 3" "wave 3"
     bind "wave 4" "wave 4"
-end
 
-begin debug
-    title "Debug Options"
-    toggle "fullbright" r_fullbright
-    toggle "draw entities" r_drawentities
-    toggle "flash blend" r_flashblend
-    range "timescale" timescale 0.1 10
+[debug]
+    title = "Debug Options"
+    toggle "fullbright" $r_fullbright
+    toggle "draw entities" $r_drawentities
+    toggle "flash blend" $r_flashblend
+    range "timescale" $timescale 0.1 10
     action "timedemo" "timedemo 1; demo demo1"
-    toggle "test lights" cl_testlights
-    toggle "test entities" cl_testentities
-    toggle "test particles" cl_testparticles
-    toggle "test blend" cl_testblend
-    values "show mem stats" cl_metrics_mem off pools tags kos vram aica all
-    values "show profiling" cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
-    toggle "show fps" cl_showfps
+    toggle "test lights" $cl_testlights
+    toggle "test entities" $cl_testentities
+    toggle "test particles" $cl_testparticles
+    toggle "test blend" $cl_testblend
+    values "show mem stats" $cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling" $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    toggle "show fps" $cl_showfps
     blank
     action "reset counters"      "metrics_reset"
     action "recompute vram"      "vram_recompute"
     blank
     action "DEV menu (mkdc_dev.menu)" "menu_load mkdc_dev.menu"
-end
 
-begin loadgame
-    banner m_banner_load_game
-    loadgame save0
+[loadgame]
+    banner = m_banner_load_game
+    _loadgame save0
     blank
-    loadgame save1
-    loadgame save2
-    loadgame save3
-    loadgame save4
-    loadgame save5
-    loadgame save6
-    loadgame save7
-    loadgame save8
-    loadgame save9
-    loadgame save10
-    loadgame save11
-    loadgame save12
-    loadgame save13
-    loadgame save14
-    loadgame save15
-end
+    _loadgame save1
+    _loadgame save2
+    _loadgame save3
+    _loadgame save4
+    _loadgame save5
+    _loadgame save6
+    _loadgame save7
+    _loadgame save8
+    _loadgame save9
+    _loadgame save10
+    _loadgame save11
+    _loadgame save12
+    _loadgame save13
+    _loadgame save14
+    _loadgame save15
 
-begin savegame
-    banner m_banner_save_game
-    savegame save1
-    savegame save2
-    savegame save3
-    savegame save4
-    savegame save5
-    savegame save6
-    savegame save7
-    savegame save8
-    savegame save9
-    savegame save10
-    savegame save11
-    savegame save12
-    savegame save13
-    savegame save14
-    savegame save15
-end
+[savegame]
+    banner = m_banner_save_game
+    _savegame save1
+    _savegame save2
+    _savegame save3
+    _savegame save4
+    _savegame save5
+    _savegame save6
+    _savegame save7
+    _savegame save8
+    _savegame save9
+    _savegame save10
+    _savegame save11
+    _savegame save12
+    _savegame save13
+    _savegame save14
+    _savegame save15
 
-begin addressbook
-    banner m_banner_addressbook
-    field --width 32 --center adr0
-    field --width 32 --center adr1
-    field --width 32 --center adr2
-    field --width 32 --center adr3
-    field --width 32 --center adr4
-    field --width 32 --center adr5
-    field --width 32 --center adr6
-    field --width 32 --center adr7
-    field --width 32 --center adr8
-    field --width 32 --center adr9
-    field --width 32 --center adr10
-    field --width 32 --center adr11
-    field --width 32 --center adr12
-    field --width 32 --center adr13
-    field --width 32 --center adr14
-    field --width 32 --center adr15
-end
+[addressbook]
+    banner = m_banner_addressbook
+    field --width 32 $adr0
+    field --width 32 $adr1
+    field --width 32 $adr2
+    field --width 32 $adr3
+    field --width 32 $adr4
+    field --width 32 $adr5
+    field --width 32 $adr6
+    field --width 32 $adr7
+    field --width 32 $adr8
+    field --width 32 $adr9
+    field --width 32 $adr10
+    field --width 32 $adr11
+    field --width 32 $adr12
+    field --width 32 $adr13
+    field --width 32 $adr14
+    field --width 32 $adr15
 
-begin joinserver
-    banner m_banner_multiplayer
+[joinserver]
+    banner = m_banner_multiplayer
     action "address book" pushmenu addressbook
     action "refresh" "refresh"
-end
 
-begin startserver
-    banner m_banner_start_server
-    strings "initial map" _ui_nextserver $$com_maplist
-    values "rules" coop deathmatch cooperative
-    field --integer --width 3 "time limit" timelimit
-    field --integer --width 3 "frag limit" fraglimit
-    field --integer --width 3 "max players" maxclients
-    field --width 16 "host name" hostname
+[startserver]
+    banner = m_banner_start_server
+    _strings "initial map" _ui_nextserver $$com_maplist
+    values "rules" $coop deathmatch cooperative
+    field --width 3 "time limit" $timelimit
+    field --width 3 "frag limit" $fraglimit
+    field --width 3 "max players" $maxclients
+    field --width 16 "host name" $hostname
     blank
     action --align "begin game!" "forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; map $_ui_nextserver force"
-end

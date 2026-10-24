@@ -101,6 +101,12 @@ typedef enum {
 // FORWARD DECLARATIONS
 struct menuFrameWork_s;
 
+typedef enum {
+	MA_LEFT,
+	MA_CENTER,
+	MA_RIGHT
+} menuAlign_t;
+
 typedef struct menuFrameWork_s {
 	// list_t  entry; // Linked list entry ?? We might need to implement list functionality or use a simple array
 	struct menuFrameWork_s *next; // Simple linked list for now
@@ -124,6 +130,15 @@ typedef struct menuFrameWork_s {
 
 	int mins[2];
 	int maxs[2];
+
+	/* Grid layout (HTML-like). grid_cols <= 1 = legacy single column.
+	   grid_weight[c] > 0 = proportional width, 0 = equal share. */
+	int grid_cols;
+	int grid_pad_x;
+	int grid_pad_y;
+	int grid_weight[8];
+	int sized_w;
+	int sized_h;
 
 	char *bannerName;
 	// vrect_t banner_rc; 
@@ -165,6 +180,14 @@ typedef struct menuCommon_s {
 
 	int x, y;
 	int width, height;
+
+	/* Grid placement. grid_explicit is set by the `cell` command;
+	   otherwise Menu_Size auto-flows the item. */
+	int grid_col;
+	int grid_row;
+	int grid_span;
+	menuAlign_t halign;
+	qboolean grid_explicit;
 
 	int flags;
 	int uiFlags;

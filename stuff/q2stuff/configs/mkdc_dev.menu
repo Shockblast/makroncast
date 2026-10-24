@@ -4,23 +4,23 @@
  */
 
 // Global spacing configuration (Compact)
-space x 80
-space y 8
-item_h 2
-space char 8
+val_x = 80
+spacing_y = 8
+item_h = 2
+char_w = 8
 
-background dither
-font conchars
-cursor m_cursor0
-weapon w_railgun.md2
+background = dither
+// v2: dropped dead 'font' (no reader)
+cursor = m_cursor0
+// v2: dropped dead 'weapon' (no reader)
 
-color normal #0f90eb64
-color active #0f90ff64
-color selection #0f90eb64
-color disabled #7f7f7f
+color = normal #0f90eb64
+color = active #0f90ff64
+color = selection #0f90eb64
+color = disabled #7f7f7f
 
-begin main
-    title "MAKRONCAST DEV MODE"
+[main]
+    title = "MAKRONCAST DEV MODE"
     blank
     action "benchmark maps..."    pushmenu dev_maps
     action "performance tools..."  pushmenu diagnostics
@@ -33,10 +33,9 @@ begin main
     blank
     action "return to game"        forcemenuoff
     action "quit to bios"          quit
-end
 
-begin dev_maps
-    title "Benchmark Suite"
+[dev_maps]
+    title = "Benchmark Suite"
     action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
     action ">> POWER2 START <<"       "skill 3 ; map power2"
     blank
@@ -52,26 +51,25 @@ begin dev_maps
     action "9.  npot textures"           "map bench_npot"
     action "10. fog test"                "map bench_fog"
     action "11. transparency overlap"    "map bench_overlap"
-end
 
-begin diagnostics
-    title "Diagnostics & Metrics"
-    values "show fps"            cl_showfps off fps fps+ fps+ms
-    values "show mem stats"      cl_metrics_mem off pools tags kos vram aica all
-    values "show profiling"      cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
-    toggle "show network"        cl_shownet
+[diagnostics]
+    title = "Diagnostics & Metrics"
+    values "show fps"            $cl_showfps off fps fps+ fps+ms
+    values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    toggle "show network"        $cl_shownet
     blank
     separator "renderer stress"
-    toggle "draw entities"       cl_entities
-    toggle "dynamic lights"      cl_lights
-    toggle "draw particles"      cl_particles
-    toggle "frustum culling"     r_cull
-    toggle "retexturing (.pvr)"    r_retexturing
-    toggle "fullbright (no light)" r_fullbright
-    toggle "lightmap only (gl)"   r_lightmap
-    toggle "world lightmaps (pvr)" pvr_lightmaps
-    values "md2 culling (pvr)" pvr_cullalias "0-off" "1-ccw" "2-cw"
-    values "world culling (pvr)" pvr_cullworld "0-off" "1-ccw" "2-cw"
+    toggle "draw entities"       $cl_entities
+    toggle "dynamic lights"      $cl_lights
+    toggle "draw particles"      $cl_particles
+    toggle "frustum culling"     $r_cull
+    toggle "retexturing (.pvr)"    $r_retexturing
+    toggle "fullbright (no light)" $r_fullbright
+    toggle "lightmap only (gl)"   $r_lightmap
+    toggle "world lightmaps (pvr)" $pvr_lightmaps
+    values "md2 culling (pvr)" $pvr_cullalias "0-off" "1-ccw" "2-cw"
+    values "world culling (pvr)" $pvr_cullworld "0-off" "1-ccw" "2-cw"
     action "fx & light tests..."   pushmenu testfx
     blank
 
@@ -86,103 +84,100 @@ begin diagnostics
     action "cvarlist"            "cvarlist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"
-end
 
-begin testing
-    title "Cheats & Testing"
+[testing]
+    title = "Cheats & Testing"
     blank
     action "give everything"     "give all"
     action "god mode"            "god"
     action "noclip"              "noclip"
     action "notarget"            "notarget"
     blank
-    range "timescale"            timescale 0.1 5 0.1
-    range "gravity"              sv_gravity 0 1600 100
-end
+    range "timescale"            $timescale 0.1 5 0.1
+    range "gravity"              $sv_gravity 0 1600 100
 
-begin options
-    banner m_banner_options
+[options]
+    banner = m_banner_options
     action "video setup"         pushmenu video
     action "sound setup"         pushmenu sound
     action "effects setup"       pushmenu effects
     action "gamepad setup"       pushmenu joy
-end
 
-begin video
-    title "Video Setup"
-    pairs "video mode" r_mode "320x240" 0 "640x480" 1
+[video]
+    title = "Video Setup"
+    pairs "video mode" $r_mode "320x240" 0 "640x480" 1
     /* pairs "vram buffers" sw_vram_pages "Single (Fast)" 1 "Double (Stable)" 2 "Triple (Safe)" 3  -- cvar does not exist */
-    pairs "scaling" sw_scale "Aspect Auto" 0 "Pixel 1x" 1 "Pixel 2x" 2
-    range "brightness" vid_gamma 0.5 2.5 0.1
-    toggle "vsync"     r_vsync
+    pairs "scaling" $sw_scale "Aspect Auto" 0 "Pixel 1x" 1 "Pixel 2x" 2
+    range "brightness" $vid_gamma 0.5 2.5 0.1
+    toggle "vsync"     $r_vsync
     blank
     action "> APPLY CHANGES <"       "vid_restart"
-end
 
-begin sound
-    title "Sound Setup"
-    range "sfx volume"           s_volume 0 1 0.1
-    range "music volume"         ogg_volume 0 1 0.1
-    toggle "enable music"        ogg_enable
-end
+[sound]
+    title = "Sound Setup"
+    range "sfx volume"           $s_volume 0 1 0.1
+    range "music volume"         $ogg_volume 0 1 0.1
+    toggle "enable music"        $ogg_enable
 
-begin effects
-    title "Effects Setup"
-    toggle "particles"           cl_particles
-    toggle "draw gun"            cl_gun
-    toggle "footsteps"           cl_footsteps
-    values "shadows"             r_shadows "0-none" "1-blob" "2-stencil"
-    toggle "screen blend"        cl_blend
-    toggle "dynamic lights"      cl_lights 0 1
+[effects]
+    title = "Effects Setup"
+    toggle "particles"           $cl_particles
+    toggle "draw gun"            $cl_gun
+    toggle "footsteps"           $cl_footsteps
+    values "shadows"             $r_shadows "0-none" "1-blob" "2-stencil"
+    toggle "screen blend"        $cl_blend
+    toggle "dynamic lights"      $cl_lights 0 1
 
 #ifdef RENDERER_GL
-    title "OpenGL"
-    toggle "polyblend" r_polyblend
-    range "znear" gl_znear 0.1 10
+    title = "OpenGL"
+    toggle "polyblend" $r_polyblend
+    range "znear" $gl_znear 0.1 10
 #else
-    title "Software"
-    toggle "colored lights" sw_colorlight 0 1
-    range "water warp" sw_waterwarp 0 1
-    toggle "stripple alpha" sw_stipplealpha 0 1
+    title = "Software"
+    toggle "colored lights" $sw_colorlight 0 1
+    range "water warp" $sw_waterwarp 0 1
+    toggle "stripple alpha" $sw_stipplealpha 0 1
 #endif
-end
 
-begin joy
-    title "Gamepad Setup"
-    range "look sensitivity"     joy_sensitivity 0.5 20 0.25
-    toggle "invert pitch"        joy_invertpitch
+[joy]
+    title = "Gamepad Setup"
+    range "look sensitivity"     $joy_sensitivity 0.5 20 0.25
+    toggle "invert pitch"        $joy_invertpitch
     action "sticks config..."    pushmenu sticks
-end
 
-begin sticks
-    title "Sticks Configuration"
-    values "layout" joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
+[sticks]
+    title = "Sticks Configuration"
+    values "layout" $joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
     blank
     separator "left stick"
-    range "expo"                 joy_left_expo 1 5 0.2
-    range "deadzone"             joy_left_deadzone 0 0.5 0.01
+    range "expo"                 $joy_left_expo 1 5 0.2
+    range "deadzone"             $joy_left_deadzone 0 0.5 0.01
     blank
     separator "right stick"
-    range "expo"                 joy_right_expo 1 5 0.2
-    range "deadzone"             joy_right_deadzone 0 0.5 0.01
-end
+    range "expo"                 $joy_right_expo 1 5 0.2
+    range "deadzone"             $joy_right_deadzone 0 0.5 0.01
 
-begin testfx
-    title "FX & Light Tests"
+[testfx]
+    title = "FX & Light Tests"
+    // Grid demo: 2 columns. Pads inherit global space (x/y) when omitted.
+    // `cell <col> <row> [span]` pins one widget; `row` forces a line break.
+    grid = 2
+    char_w = 6
+    val_x = 32
     separator "flares & lens"
-    toggle "flares"                r_flare
-    toggle "lens ghosts"           r_lens
-    range "flare intensity"        r_flare_intens 0 3 0.1
-    range "lens intensity"         r_lens_intens 0 3 0.1
-    range "lens distance"          r_lens_dist 0 1024 32
-    blank
+    toggle "flares"                $r_flare
+    toggle "lens ghosts"           $r_lens
+    range "flare intensity"        $r_flare_intens 0 3 0.1
+    range "lens intensity"         $r_lens_intens 0 3 0.1
+    // v2: 'cell 0 3 2' -> row/wide
+    wide
+    range "lens distance"          $r_lens_dist 0 1024 32
     separator "dynamic lights"
-    toggle "dlight discs (r_dynamic)" r_dynamic
-    toggle "flashblend discs"      r_flashblend
-    toggle "world glow (r_glow)"   r_glow
+    toggle "dlight discs (r_dynamic)" $r_dynamic
+    toggle "flashblend discs"      $r_flashblend
+    toggle "world glow (r_glow)"   $r_glow
     blank
     separator "test maps"
     action "fx & particles"        "map bench_effects"
     action "dynamic lights"        "map bench_lights"
     action "campaign (base1)"      "skill 3 ; map base1"
-end

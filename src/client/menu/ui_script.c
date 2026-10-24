@@ -54,16 +54,201 @@ color_t UI_ParseColor(const char *s) {
 	return c;
 }
 
+static int ui_pend_col = -1;
+static int ui_pend_row = -1;
+static int ui_pend_span = 1;
+static menuAlign_t ui_pend_align = MA_CENTER;
+static qboolean ui_pend_set = false;
+static qboolean ui_pend_wide = false;
+
+static void UI_ResetGridPending(void) {
+	ui_pend_col = -1;
+	ui_pend_row = -1;
+	ui_pend_span = 1;
+	ui_pend_align = MA_CENTER;
+	ui_pend_set = false;
+	ui_pend_wide = false;
+}
+
+/* $-sigil: marks a cvar reference in widget lines. Commands keep their $
+   for runtime macro expansion, so only cvar slots go through here. */
+static const char *UI_CvarName(const char *s) {
+	if (s && s[0] == '$') return s + 1;
+	return s;
+}
+
+static void UI_LinkMenu(menuFrameWork_t *menu) {
+	if (!menu) return;
+	if (menu->nitems) {
+		Com_Printf("  Parsed menu '%s' with %d items.\n", menu->name, menu->nitems);
+		menu->next = ui_menus;
+		ui_menus = menu;
+	}
+	/* Empty menus are dropped (leak kept as before); the linter flags them. */
+}
+
+/* key = value settings (v2). menu == NULL means [global] scope. */
+static void UI_ApplySetting(menuFrameWork_t *menu, const char *key, const char *path, int lineno) {
+	int argc = Cmd_Argc();
+	int *ih;
+	int *isy;
+	int *ivx;
+	int *icw;
+	if (menu) {
+		ih = &menu->spacing.item_h;
+		isy = &menu->spacing.item_spacing_y;
+		ivx = &menu->spacing.val_spacing_x;
+		icw = &menu->spacing.char_w;
+	} else {
+		ih = &uis.spacing.item_h;
+		isy = &uis.spacing.item_spacing_y;
+		ivx = &uis.spacing.val_spacing_x;
+		icw = &uis.spacing.char_w;
+	}
+	if (!strcmp(key, "grid")) {
+		int n = argc - 2;
+		int k;
+		if (!menu) {
+			Com_Printf("  %s:%d: 'grid' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			if (n == 1) {
+				menu->grid_cols = atoi(Cmd_Argv(2));
+				for (k = 0; k < 8; k++) menu->grid_weight[k] = 0;
+			} else {
+				if (n > 8) n = 8;
+				menu->grid_cols = n;
+				for (k = 0; k < n; k++) {
+					menu->grid_weight[k] = atoi(Cmd_Argv(2 + k));
+					if (menu->grid_weight[k] < 1) menu->grid_weight[k] = 1;
+				}
+				for (; k < 8; k++) menu->grid_weight[k] = 0;
+			}
+			if (menu->grid_cols < 0) menu->grid_cols = 0;
+			if (menu->grid_cols > 8) menu->grid_cols = 8;
+		} else {
+			Com_Printf("  %s:%d: 'grid' needs a column count\n", path, lineno);
+		}
+	}
+	else if (!strcmp(key, "item_h")) { if (argc >= 3) *ih = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "spacing_y")) { if (argc >= 3) *isy = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "val_x")) { if (argc >= 3) *ivx = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "char_w")) { if (argc >= 3) *icw = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "title")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'title' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			if (menu->title) Z_Free(menu->title);
+			menu->title = UI_CopyString(Cmd_Argv(2));
+		}
+	}
+	else if (!strcmp(key, "background")) {
+		if (argc >= 3) {
+			if (menu) {
+				if (menu->bgName) Z_Free(menu->bgName);
+				menu->bgName = UI_CopyString(Cmd_Argv(2));
+			} else {
+				if (uis.fallbackBgName) Z_Free(uis.fallbackBgName);
+				uis.fallbackBgName = UI_CopyString(Cmd_Argv(2));
+			}
+		}
+	}
+	else if (!strcmp(key, "banner")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'banner' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			if (menu->bannerName) Z_Free(menu->bannerName);
+			menu->bannerName = UI_CopyString(Cmd_Argv(2));
+		}
+	}
+	else if (!strcmp(key, "plaque")) {
+		if (!menu) {
+			Com_Printf("  %s:%d: 'plaque' outside a section\n", path, lineno);
+		} else if (argc >= 3) {
+			if (menu->plaqueName) Z_Free(menu->plaqueName);
+			if (menu->logoName) Z_Free(menu->logoName);
+			menu->plaqueName = UI_CopyString(Cmd_Argv(2));
+			if (argc >= 4) menu->logoName = UI_CopyString(Cmd_Argv(3));
+			else menu->logoName = NULL;
+		}
+	}
+	else if (!strcmp(key, "cursor")) {
+		if (menu) {
+			Com_Printf("  %s:%d: 'cursor' only in [global]\n", path, lineno);
+		} else if (argc >= 3) {
+			Q_strlcpy(uis.cursorText, Cmd_Argv(2), sizeof(uis.cursorText));
+		}
+	}
+	else if (!strcmp(key, "color")) {
+		if (menu) {
+			Com_Printf("  %s:%d: 'color' only in [global]\n", path, lineno);
+		} else if (argc >= 4) {
+			char *type = Cmd_Argv(2);
+			color_t c = UI_ParseColor(Cmd_Argv(3));
+			if (!strcmp(type, "normal")) uis.color.normal = c;
+			else if (!strcmp(type, "active")) uis.color.active = c;
+			else if (!strcmp(type, "selection")) uis.color.selection = c;
+			else if (!strcmp(type, "disabled")) uis.color.disabled = c;
+			else Com_Printf("  %s:%d: unknown color '%s'\n", path, lineno, type);
+		} else {
+			Com_Printf("  %s:%d: 'color' needs type + value\n", path, lineno);
+		}
+	}
+	else {
+		Com_Printf("  %s:%d: unknown setting '%s'\n", path, lineno, key);
+	}
+}
+
+static qboolean ui_warned_placeholder = false;
+
+static void Menu_AddItem(menuFrameWork_t *menu, void *item);
+
+/* Disabled stand-in for unimplemented internal widgets (_loadgame,
+   _savegame, _strings). Keeps the menu visible (aesthetics) with zero
+   backend dependency; cursor skips it via QMF_GRAYED|QMF_DISABLED. */
+static void Parse_Placeholder(menuFrameWork_t *menu, const char *label) {
+	menuAction_t *a = UI_Mallocz(sizeof(*a));
+	a->generic.type = MTYPE_ACTION;
+	a->generic.name = UI_CopyString(label);
+	a->generic.flags |= (QMF_GRAYED | QMF_DISABLED);
+	a->cmd = NULL;
+	a->generic.draw = Action_Draw;
+	a->generic.keydown = Action_Keydown;
+	Menu_AddItem(menu, a);
+}
+
 static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
+	menuCommon_t *c = (menuCommon_t *)item;
 	if (!menu->items) {
 		menu->items = UI_Mallocz(sizeof(void *) * MAX_MENU_ITEMS);
 	}
 	if (menu->nitems < MAX_MENU_ITEMS) {
+		if (ui_pend_wide) {
+			c->grid_col = 0;
+			c->grid_row = -3;
+			c->grid_span = 1;
+			c->halign = ui_pend_align;
+			c->grid_explicit = true;
+		} else if (ui_pend_set) {
+			c->grid_col = ui_pend_col;
+			c->grid_row = ui_pend_row;
+			c->grid_span = ui_pend_span < 1 ? 1 : ui_pend_span;
+			c->halign = ui_pend_align;
+			c->grid_explicit = true;
+		} else {
+			c->grid_col = -1;
+			c->grid_row = -1;
+			c->grid_span = 1;
+			c->halign = ui_pend_align;
+			c->grid_explicit = false;
+		}
 		menu->items[menu->nitems++] = item;
-		((menuCommon_t *)item)->parent = menu;
+		c->parent = menu;
 	} else {
 		Com_Printf("WARNING: Menu '%s' exceeded MAX_MENU_ITEMS (%d)\n", menu->name, MAX_MENU_ITEMS);
 	}
+	UI_ResetGridPending();
+	/* Keep sticky align for the next item (cell resets span only). */
+	ui_pend_align = c->halign;
 }
 
 // ========================================================================
@@ -123,7 +308,7 @@ static void Parse_Range(menuFrameWork_t *menu) {
 	menuSlider_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_SLIDER;
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
 	s->generic.draw = Slider_Draw;
 	s->generic.keydown = Slider_Keydown;
 
@@ -152,7 +337,7 @@ static void Parse_Toggle(menuFrameWork_t *menu) {
 	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_TOGGLE; // Default to toggle
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
 	
 	// Check for bitfield syntax ~1, ~2 etc.
 	// Basic toggle implies 0/1.
@@ -216,7 +401,7 @@ static void Parse_SpinControl(menuFrameWork_t *menu) {
 	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_SPINCONTROL;
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
 	
 	int argc = Cmd_Argc();
 	qboolean has_clamp = !strcmp(Cmd_Argv(argc - 1), "clamp");
@@ -245,10 +430,10 @@ static void Parse_Field(menuFrameWork_t *menu) {
 	f->generic.type = MTYPE_FIELD;
 	if (remaining >= 2) {
 		f->generic.name = UI_CopyString(Cmd_Argv(arg));
-		f->cvarname = UI_CopyString(Cmd_Argv(arg + 1));
+		f->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(arg + 1)));
 	} else {
 		f->generic.name = UI_CopyString("");
-		f->cvarname = UI_CopyString(Cmd_Argv(arg));
+		f->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(arg)));
 	}
 	f->generic.draw = Field_Draw;
 	f->generic.keydown = Field_Keydown;
@@ -271,7 +456,7 @@ static void Parse_Pairs(menuFrameWork_t *menu) {
 	menuSpinControl_t *s = UI_Mallocz(sizeof(*s));
 	s->generic.type = MTYPE_SPINCONTROL;
 	s->generic.name = UI_CopyString(Cmd_Argv(1));
-	s->cvarname = UI_CopyString(Cmd_Argv(2));
+	s->cvarname = UI_CopyString(UI_CvarName(Cmd_Argv(2)));
 	
 	int argc = Cmd_Argc();
 	qboolean has_clamp = !strcmp(Cmd_Argv(argc - 1), "clamp");
@@ -299,6 +484,7 @@ static void Parse_Pairs(menuFrameWork_t *menu) {
 static qboolean Parse_File(const char *path, int depth) {
 	char *raw, *data, *p, *cmd;
 	int len;
+	int lineno = 1;
 	menuFrameWork_t *menu = NULL;
 	
 	len = FS_LoadFile(path, (void **)&raw);
@@ -306,6 +492,8 @@ static qboolean Parse_File(const char *path, int depth) {
 		Com_Printf("Could not load menu file: %s\n", path);
 		return false;
 	}
+
+	ui_warned_placeholder = false;
 
 	Com_Printf("Parsing menu script: %s (%d bytes)\n", path, len);
 
@@ -325,6 +513,7 @@ static qboolean Parse_File(const char *path, int depth) {
 				data = end + 2;
 			} else {
 				if (p) data = p + 1;
+				lineno++;
 				continue;
 			}
 		}
@@ -369,54 +558,74 @@ static qboolean Parse_File(const char *path, int depth) {
 				}
 				if (!p) break;
 				data = p + 1;
+				lineno++;
 				continue;
 			}
 
 			if (ifdef_skip) {
 				if (!p) break;
 				data = p + 1;
+				lineno++;
+				continue;
+			}
+
+			/* v2 sections: [name] closes the previous menu and opens a new
+			   one; [global] returns to global scope. */
+			if (cmd[0] == '[') {
+				size_t slen = strlen(cmd);
+				if (slen < 3 || cmd[slen - 1] != ']') {
+					Com_Printf("  %s:%d: malformed section '%s'\n", path, lineno, cmd);
+				} else {
+					char secname[64];
+					size_t nlen = slen - 2;
+					if (nlen >= sizeof(secname)) nlen = sizeof(secname) - 1;
+					memcpy(secname, cmd + 1, nlen);
+					secname[nlen] = 0;
+					UI_LinkMenu(menu);
+					menu = NULL;
+					UI_ResetGridPending();
+					if (strcmp(secname, "global")) {
+						menu = UI_Mallocz(sizeof(*menu));
+						menu->name = UI_CopyString(secname);
+					}
+				}
+				if (!p) break;
+				data = p + 1;
+				lineno++;
+				continue;
+			}
+
+			/* v2 settings: key = value (argv-conservative: only a bare "="
+			   in second position counts, so quoted action scripts with ==
+			   never match). */
+			if (Cmd_Argc() >= 3 && !strcmp(Cmd_Argv(1), "=")) {
+				UI_ApplySetting(menu, cmd, path, lineno);
+				if (!p) break;
+				data = p + 1;
+				lineno++;
 				continue;
 			}
 			
 			if (menu) {
-				// INSIDE MENU BLOCK
-				if (!strcmp(cmd, "end")) {
-					// Finish menu
-					if (menu->nitems) {
-						Com_Printf("  Parsed menu '%s' with %d items.\n", menu->name, menu->nitems);
-						// Link to global list (prepend)
-						menu->next = ui_menus;
-						ui_menus = menu;
-					} else {
-						// Empty menu, free it
-						// Z_Free(menu); // Free logic later
-					}
-					menu = NULL;
+				// INSIDE MENU BLOCK (v2: sections, no begin/end)
+				if (!strcmp(cmd, "begin") || !strcmp(cmd, "end")) {
+					Com_Printf("  %s:%d: '%s' is v1 format (use [section])\n", path, lineno, cmd);
 				}
 				else if (!strcmp(cmd, "action")) {
-					Parse_Action(menu);
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'action' needs label + command\n", path, lineno);
+					else Parse_Action(menu);
 				}
 				else if (!strcmp(cmd, "range")) {
-					Parse_Range(menu);
+					if (Cmd_Argc() < 5) Com_Printf("  %s:%d: 'range' needs label + cvar + min + max\n", path, lineno);
+					else Parse_Range(menu);
 				}
 				else if (!strcmp(cmd, "toggle")) {
-					Parse_Toggle(menu);
-				}
-				else if (!strcmp(cmd, "title")) {
-					menu->title = UI_CopyString(Cmd_Argv(1));
-				}
-				else if (!strcmp(cmd, "background")) {
-					menu->bgName = UI_CopyString(Cmd_Argv(1));
-				}
-				else if (!strcmp(cmd, "banner")) {
-					menu->bannerName = UI_CopyString(Cmd_Argv(1));
-				}
-				else if (!strcmp(cmd, "plaque")) {
-					menu->plaqueName = UI_CopyString(Cmd_Argv(1));
-					if (Cmd_Argc() > 2) menu->logoName = UI_CopyString(Cmd_Argv(2));
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'toggle' needs label + cvar\n", path, lineno);
+					else Parse_Toggle(menu);
 				}
 				else if (!strcmp(cmd, "bitmap")) {
-					Parse_Bitmap(menu);
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'bitmap' needs image + command\n", path, lineno);
+					else Parse_Bitmap(menu);
 				}
 				else if (!strcmp(cmd, "blank")) {
 					menuCommon_t *s = UI_Mallocz(sizeof(*s));
@@ -437,79 +646,105 @@ static qboolean Parse_File(const char *path, int depth) {
 						menu->compact = true;
 				}
 				else if (!strcmp(cmd, "values")) {
-					Parse_SpinControl(menu);
+					if (Cmd_Argc() < 4) Com_Printf("  %s:%d: 'values' needs label + cvar + items\n", path, lineno);
+					else Parse_SpinControl(menu);
 				}
 				else if (!strcmp(cmd, "pairs")) {
-					Parse_Pairs(menu);
+					if (Cmd_Argc() < 5) Com_Printf("  %s:%d: 'pairs' needs label + cvar + pairs\n", path, lineno);
+					else Parse_Pairs(menu);
 				}
 				else if (!strcmp(cmd, "field")) {
-					Parse_Field(menu);
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'field' needs label/cvar\n", path, lineno);
+					else Parse_Field(menu);
 				}
 				else if (!strcmp(cmd, "bind")) {
-					Parse_Keybind(menu);
+					if (Cmd_Argc() < 3) Com_Printf("  %s:%d: 'bind' needs label + command\n", path, lineno);
+					else Parse_Keybind(menu);
 				}
-				else if (!strcmp(cmd, "space")) {
-					if (Cmd_Argc() >= 3) {
-						char *axis = Cmd_Argv(1);
-						int val = atoi(Cmd_Argv(2));
-						if (!strcmp(axis, "x")) menu->spacing.val_spacing_x = val;
-						else if (!strcmp(axis, "y")) menu->spacing.item_spacing_y = val;
-						else if (!strcmp(axis, "char")) menu->spacing.char_w = val;
+				else if (!strcmp(cmd, "title") || !strcmp(cmd, "background") ||
+					!strcmp(cmd, "banner") || !strcmp(cmd, "plaque") ||
+					!strcmp(cmd, "space") || !strcmp(cmd, "item_h")) {
+					Com_Printf("  %s:%d: '%s' is v1 format (use %s = ...)\n", path, lineno, cmd, cmd);
+				}
+				else if (!strcmp(cmd, "grid")) {
+					Com_Printf("  %s:%d: 'grid ...' is v1 format (use grid = ...)\n", path, lineno);
+				}
+				else if (!strcmp(cmd, "cell")) {
+					Com_Printf("  %s:%d: 'cell' removed (use row/wide)\n", path, lineno);
+				}
+				else if (!strcmp(cmd, "row")) {
+					/* Start a new row: the next item opens a horizontal group
+					   that fills left to right and wraps per grid. */
+					ui_pend_col = 0;
+					ui_pend_row = -2;
+					ui_pend_span = 1;
+					ui_pend_set = true;
+				}
+				else if (!strcmp(cmd, "wide")) {
+					/* Next item spans the full width on its own row. */
+					ui_pend_wide = true;
+				}
+				else if (!strcmp(cmd, "align")) {
+					if (Cmd_Argc() >= 2) {
+						char *a = Cmd_Argv(1);
+						if (!strcmp(a, "left")) ui_pend_align = MA_LEFT;
+						else if (!strcmp(a, "right")) ui_pend_align = MA_RIGHT;
+						else ui_pend_align = MA_CENTER;
+						/* Sticky: applies to next item via Menu_AddItem. */
 					}
 				}
-				else if (!strcmp(cmd, "item_h")) {
-					if (Cmd_Argc() >= 2) menu->spacing.item_h = atoi(Cmd_Argv(1));
+				/* Internal widgets (not console commands/cvars by design).
+				   No backend yet (VMU saves pending): leave a disabled
+				   placeholder so the menu stays visible. Warn once. */
+				else if (!strcmp(cmd, "_loadgame") || !strcmp(cmd, "_savegame") ||
+					!strcmp(cmd, "_strings")) {
+					if (!ui_warned_placeholder) {
+						Com_Printf("  %s:%d: widget '%s' has no backend yet (placeholder)\n",
+							path, lineno, cmd);
+						ui_warned_placeholder = true;
+					}
+					if (Cmd_Argc() >= 2)
+						Parse_Placeholder(menu, Cmd_Argv(1));
+					else
+						Parse_Placeholder(menu, cmd);
 				}
-				// Ignore others for now
+				/* Legacy names: redirect to the _ convention. */
+				else if (!strcmp(cmd, "loadgame") || !strcmp(cmd, "savegame") ||
+					!strcmp(cmd, "strings")) {
+					Com_Printf("  %s:%d: rename '%s' to '_%s'\n",
+						path, lineno, cmd, cmd);
+				}
+				else {
+					Com_Printf("  %s:%d: unknown menu command '%s'\n",
+						path, lineno, cmd);
+				}
 			} 
 			else {
-				// GLOBAL SCOPE
-				if (!strcmp(cmd, "begin")) {
-					char *name = Cmd_Argv(1);
-					if (*name) {
-						// Check if exists (and remove/update? For now just new)
-						// menu = UI_FindMenu(name); ...
-						menu = UI_Mallocz(sizeof(*menu));
-						menu->name = UI_CopyString(name);
-						// Com_Printf("Debug: Begin menu %s\n", name);
-						// menu->items allocated in AddItem
-					}
+				// GLOBAL SCOPE (v2: only [global] settings above)
+				if (!strcmp(cmd, "begin") || !strcmp(cmd, "end")) {
+					Com_Printf("  %s:%d: '%s' is v1 format (use [section])\n", path, lineno, cmd);
 				}
-				else if (!strcmp(cmd, "background")) {
-					uis.fallbackBgName = UI_CopyString(Cmd_Argv(1));
+				else if (!strcmp(cmd, "background") || !strcmp(cmd, "color") ||
+					!strcmp(cmd, "space") || !strcmp(cmd, "item_h") ||
+					!strcmp(cmd, "cursor")) {
+					Com_Printf("  %s:%d: '%s' is v1 format (use %s = ...)\n", path, lineno, cmd, cmd);
 				}
-				else if (!strcmp(cmd, "color")) {
-					if (Cmd_Argc() >= 3) {
-						char *type = Cmd_Argv(1);
-						color_t c = UI_ParseColor(Cmd_Argv(2));
-						if (!strcmp(type, "normal")) uis.color.normal = c;
-						else if (!strcmp(type, "active")) uis.color.active = c;
-						else if (!strcmp(type, "selection")) uis.color.selection = c;
-						else if (!strcmp(type, "disabled")) uis.color.disabled = c;
-					}
-				}
-				else if (!strcmp(cmd, "space")) {
-					if (Cmd_Argc() >= 3) {
-						char *axis = Cmd_Argv(1);
-						int val = atoi(Cmd_Argv(2));
-						if (!strcmp(axis, "x")) uis.spacing.val_spacing_x = val;
-						else if (!strcmp(axis, "y")) uis.spacing.item_spacing_y = val;
-						else if (!strcmp(axis, "char")) uis.spacing.char_w = val;
-					}
-				}
-				else if (!strcmp(cmd, "item_h")) {
-					if (Cmd_Argc() >= 2) uis.spacing.item_h = atoi(Cmd_Argv(1));
-				}
-				else if (!strcmp(cmd, "cursor")) {
-					if (Cmd_Argc() >= 2) Q_strlcpy(uis.cursorText, Cmd_Argv(1), sizeof(uis.cursorText));
+				else {
+					Com_Printf("  %s:%d: unknown global command '%s'\n",
+						path, lineno, cmd);
 				}
 			}
 		}
 
 		if (!p) break; // End of file
 		data = p + 1; // Next line
+		lineno++;
 	}
-	
+
+	/* v2 has no `end`: link whatever section was left open. */
+	UI_LinkMenu(menu);
+	menu = NULL;
+
 	FS_FreeFile(raw);
 	return true;
 }
