@@ -13,16 +13,14 @@
  *
  * Event-driven publishing (no per-frame dispatcher). The 5 gauges
  *   - VRAM_Used   (bytes)
- *   - VRAM_Budget (bytes, configurable via cl_metrics_vram_budget)
+ *   - VRAM_Budget (bytes, fixed 8 MB hardware size)
  *   - VRAM_Free   (bytes, Budget - Used)
  *   - VRAM_Pct    (percentage 0-∞)
  *   - VRAM_Over   (0/1, binary overage flag vs budget)
  * are pushed via Metrics_SetGauge() from the private PushAllGauges()
  * helper, called at the end of each Account/Disaccount/AccountLightmap/ResetLightmaps/Recompute.
- *
- * Warning: PushAllGauges detects the threshold crossing (Used > Budget) and
- * emits a one-shot log to the console with the overage in KB (with MB in
- * parentheses). No spam between events (the flag is logged only when it CHANGES).
+ * No console logs: overage is visible on the overlay (VRAM_Over) and
+ * RAMView, and the crossing log used float prints (dtoa needs heap).
  *
  * Compiled in MODE=debug; in release the hooks are no-ops.
  *
@@ -48,10 +46,8 @@
 /* === Global state === */
 static size_t vram_bytes_used     = 0;
 static size_t lightmap_vram_bytes = 0;
-static int    prev_over           = 0;  /* Previous warning state (one-shot) */
 
-/* === Cvars === */
-static cvar_t *cl_metrics_vram_budget = NULL;
+/* VRAM budget is the fixed 8 MB hardware size, not a cvar. */
 
 /* === Byte calculation === */
 
@@ -107,8 +103,7 @@ size_t VRAM_ComputeImageBytes(const image_t *img) {
 /* === Getters (used by PushAllGauges) === */
 
 static size_t ComputeBudget(void) {
-	if (!cl_metrics_vram_budget) return MEM_MB(8);
-	return MEM_MB((size_t)cl_metrics_vram_budget->value);
+	return MEM_MB(8);
 }
 
 static int ComputePercent(size_t used, size_t budget) {
@@ -131,26 +126,6 @@ static void PushAllGauges(void) {
 	Metrics_SetGauge("VRAM_Free",   (double)free_b);
 	Metrics_SetGauge("VRAM_Pct",    (double)pct);
 	Metrics_SetGauge("VRAM_Over",   (double)over);
-
-	/* === One-shot warning: logged only when the overage flag CHANGES === */
-	if (over != prev_over) {
-		if (over) {
-			/* Entering over: log with overage in KB (+MB in parentheses) */
-			size_t over_bytes = used - budget;
-			Com_Printf("VRAM WARNING: %.1f MB / %.1f MB (%.0f%%, +%lu KB (+%.1f MB) over)\n",
-					   used / 1048576.0, budget / 1048576.0, (double)pct,
-					   (unsigned long)(over_bytes / 1024),
-					   over_bytes / 1048576.0);
-		} else {
-			/* Exiting over: symmetric log with under-budget */
-			size_t under_bytes = budget - used;
-			Com_Printf("VRAM OK: %.1f MB (%.0f%%, under budget by %lu KB (%.1f MB))\n",
-					   used / 1048576.0, (double)pct,
-					   (unsigned long)(under_bytes / 1024),
-					   under_bytes / 1048576.0);
-		}
-		prev_over = over;
-	}
 }
 
 /* === Renderer hooks (called from gl_image.c, gl_lightmap.c) === */
@@ -187,7 +162,6 @@ void VRAM_ResetLightmaps(void) {
 
 void VRAM_CvarsInit(void) {
 	if (!ENABLE_METRICS) return;
-	cl_metrics_vram_budget = Cvar_Get("cl_metrics_vram_budget", "8", CVAR_ARCHIVE);
 	Cmd_AddCommand("vram_recompute", VRAM_Recompute);
 }
 
