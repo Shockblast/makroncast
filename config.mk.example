@@ -36,9 +36,11 @@ PC_ARCH := 64
 # Top-of-RAM reserve (KB) for KOS's own raw heap, above the ramcast pool.
 # PVR builds without SDL2/GLdc barely touch it (malloc/memalign are wrapped
 # into ramcast), so it can be lowered to grow the map hunk 1:1.
-# Tested minimum was 512 KB; 768 KB is the working value with KOS files
-# growing. Lower stepwise and watch serial for "Out of memory" sbrk errors
-# after map load. Default 4096 (safe, SDL2/GLdc need it).
+# Measured on hardware (power2 session, sbrk high-water): post-pool KOS
+# growth is 0; 64 is the tested PVR value (covers dtoa/float prints and
+# housekeeping, big overruns fail clean via KOS's sbrk guard). GLdc/SDL2
+# builds still want the 4096 default. Lower stepwise and watch serial for
+# "Out of memory" sbrk errors after map load.
 KOS_HEADROOM_KB := 4096
 
 # Serial debug output (SCIF/dbgio) on hardware/emulator.
