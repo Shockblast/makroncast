@@ -331,6 +331,12 @@ char *Sys_FindFirst(const char *path, unsigned musthave, unsigned canhave)
 	if (!f_dir)
 		return NULL;
 
+	/* PC parity: a bare *.* means everything. */
+	if (strcmp(f_pattern, "*.*") == 0)
+	{
+		Q_strlcpy(f_pattern, "*", sizeof(f_pattern));
+	}
+
 	return Sys_FindNext(musthave, canhave);
 }
 
@@ -343,15 +349,13 @@ char *Sys_FindNext(unsigned musthave, unsigned canhave)
 
 	while ((d = readdir(f_dir)) != NULL)
 	{
-		// Simple pattern matching (suffix check for *.ext)
-		if (f_pattern[0] == '*')
+		if ((strcmp(d->d_name, ".") == 0) || (strcmp(d->d_name, "..") == 0))
 		{
-			char *ext = strrchr(d->d_name, '.');
-			char *pat_ext = strrchr(f_pattern, '.');
-			if (pat_ext && (!ext || Q_stricmp(ext, pat_ext) != 0))
-				continue;
+			continue;
 		}
-		else if (Q_stricmp(d->d_name, f_pattern) != 0)
+
+		/* Real glob matching like the PC backend (*, ?, [...]). */
+		if (!glob_match(f_pattern, d->d_name))
 		{
 			continue;
 		}
