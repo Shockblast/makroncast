@@ -416,6 +416,20 @@ SCR_DrawCenterString(void)
 		y = 48 / scale;
 	}
 
+	{
+		float pad = scr_padding_y ? scr_padding_y->value : 0.0f;
+
+		if (pad < 0.0f)
+		{
+			pad = 0.0f;
+		}
+
+		if (y < pad)
+		{
+			y = pad;
+		}
+	}
+
 	do
 	{
 		/* scan the width of the line */
@@ -1031,6 +1045,32 @@ DrawHUDString(char *string, int x, int y, int centerwidth, int xor)
 	DrawHUDStringScaled(string, x, y, centerwidth, xor, 1.0f);
 }
 
+/*
+ * CRT safe-area inset for the in-game HUD, in virtual 320x240 px.
+ * Only the game HUD uses this (not menus, console or cinematics).
+ */
+static float
+SCR_HUDPadX(float scale)
+{
+	float v = scr_padding_x ? scr_padding_x->value : 0.0f;
+	if (v < 0.0f)
+	{
+		v = 0.0f;
+	}
+	return v * scale;
+}
+
+static float
+SCR_HUDPadY(float scale)
+{
+	float v = scr_padding_y ? scr_padding_y->value : 0.0f;
+	if (v < 0.0f)
+	{
+		v = 0.0f;
+	}
+	return v * scale;
+}
+
 void
 SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 {
@@ -1141,8 +1181,8 @@ SCR_ExecuteLayoutString(char *s)
 		return;
 	}
 
-	x = 0;
-	y = 0;
+	x = SCR_HUDPadX(scale);
+	y = SCR_HUDPadY(scale);
 
 	while (s)
 	{
@@ -1153,14 +1193,14 @@ SCR_ExecuteLayoutString(char *s)
 		if (!strcmp(token, "xl"))
 		{
 			token = COM_Parse(&s);
-			x = scale * (int)strtol(token, (char **)NULL, 10);
+			x = SCR_HUDPadX(scale) + scale * (int)strtol(token, (char **)NULL, 10);
 			continue;
 		}
 
 		if (!strcmp(token, "xr"))
 		{
 			token = COM_Parse(&s);
-			x = viddef.width + scale * (int)strtol(token, (char **)NULL, 10);
+			x = viddef.width - SCR_HUDPadX(scale) + scale * (int)strtol(token, (char **)NULL, 10);
 			continue;
 		}
 
@@ -1174,14 +1214,14 @@ SCR_ExecuteLayoutString(char *s)
 		if (!strcmp(token, "yt"))
 		{
 			token = COM_Parse(&s);
-			y = scale * (int)strtol(token, (char **)NULL, 10);
+			y = SCR_HUDPadY(scale) + scale * (int)strtol(token, (char **)NULL, 10);
 			continue;
 		}
 
 		if (!strcmp(token, "yb"))
 		{
 			token = COM_Parse(&s);
-			y = viddef.height + scale * (int)strtol(token, (char **)NULL, 10);
+			y = viddef.height - SCR_HUDPadY(scale) + scale * (int)strtol(token, (char **)NULL, 10);
 			continue;
 		}
 
@@ -2023,7 +2063,7 @@ SCR_DrawSpeed(void)
 	if (cl_showspeed->value == 1) //Draw speed and xy speed at top right
 	{
 		int num_fps_lines = 0;
-		xPos = viddef.width - str_len;
+		xPos = viddef.width - SCR_HUDPadX(scale) - str_len;
 
 		if (cl_showfps->value == 1)
 			num_fps_lines = 1;
@@ -2032,7 +2072,7 @@ SCR_DrawSpeed(void)
 		else if (cl_showfps->value >= 3)
 			num_fps_lines = 6;
 
-		yPos = scale * (num_fps_lines * 10);
+		yPos = SCR_HUDPadY(scale) + scale * (num_fps_lines * 10);
 
 		DrawStringScaled(xPos, yPos, spd_str, scale);
 		SCR_AddDirtyPoint(xPos, yPos);
@@ -2143,8 +2183,8 @@ SCR_Framecounter(void)
 	// Draw lines
 	for (int i = 0; i < num_lines; i++)
 	{
-		int y = i * line_height;
-		int x = viddef.width - scale * (strlen(fps_strings[i]) * CHAR_SIZE);
+		int y = SCR_HUDPadY(scale) + i * line_height;
+		int x = viddef.width - SCR_HUDPadX(scale) - scale * (strlen(fps_strings[i]) * CHAR_SIZE);
 		DrawStringScaled(x, y, fps_strings[i], scale);
 		SCR_AddDirtyPoint(x, y);
 		SCR_AddDirtyPoint(viddef.width, y + line_height);

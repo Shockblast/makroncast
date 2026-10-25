@@ -371,6 +371,8 @@ extern cvar_t *crosshair_3d_glow_b;
 
 /* Screen cvars (defined in cl_cvar.c) */
 extern cvar_t *scr_viewsize;
+extern cvar_t *scr_padding_x;
+extern cvar_t *scr_padding_y;
 extern cvar_t *scr_conspeed;
 extern cvar_t *scr_centertime;
 extern cvar_t *scr_showturtle;

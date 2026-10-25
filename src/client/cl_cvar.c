@@ -88,6 +88,8 @@ cvar_t *cl_stats;
 
 /* screen cvars */
 cvar_t *scr_viewsize;
+cvar_t *scr_padding_x;
+cvar_t *scr_padding_y;
 cvar_t *scr_conspeed;
 cvar_t *scr_centertime;
 cvar_t *scr_showturtle;
@@ -189,6 +191,8 @@ CL_Cvar_Init(void)
 
 	/* screen */
 	scr_viewsize = Cvar_Get("viewsize", "100", CVAR_ARCHIVE);
+	scr_padding_x = Cvar_Get("scr_padding_x", "15", CVAR_ARCHIVE);
+	scr_padding_y = Cvar_Get("scr_padding_y", "15", CVAR_ARCHIVE);
 	scr_conspeed = Cvar_Get("scr_conspeed", "3", 0);
 	scr_centertime = Cvar_Get("scr_centertime", "2.5", 0);
 	scr_showturtle = Cvar_Get("scr_showturtle", "0", 0);
