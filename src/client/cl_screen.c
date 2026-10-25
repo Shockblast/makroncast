@@ -160,6 +160,78 @@ static float scr_centertime_off;
 static int scr_center_lines;
 static int scr_erase_center;
 
+#define SCR_CENTER_LINE_MAX 512
+
+static int
+SCR_CenterMaxChars(float scale)
+{
+	int maxchars;
+
+	if (scale < 1.0f)
+	{
+		scale = 1.0f;
+	}
+
+	/* 320 px / 8 px per char = 40 cols at base resolution;
+	   wider modes fit proportionally more (640 -> 80). */
+	maxchars = (int)(viddef.width / scale) / CHAR_SIZE;
+
+	if (maxchars < 40)
+	{
+		maxchars = 40;
+	}
+
+	if (maxchars > SCR_CENTER_LINE_MAX - 2)
+	{
+		maxchars = SCR_CENTER_LINE_MAX - 2;
+	}
+
+	return maxchars;
+}
+
+/*
+ * Scan one visual line: stops at '\n', '\0' or maxchars.
+ * On hitting maxchars mid-word, backs up to the last space
+ * so words are not split (hard cut only when a single word
+ * exceeds maxchars). Returns chars to draw; the caller skips
+ * the word-wrap space, the explicit '\n', or continues on a
+ * hard cut.
+ */
+static int
+SCR_CenterScanLine(const char *s, int maxchars)
+{
+	int l, i, last_space;
+
+	for (l = 0; l < maxchars; l++)
+	{
+		if ((s[l] == '\n') || !s[l])
+		{
+			break;
+		}
+	}
+
+	if ((l == maxchars) && s[l] && (s[l] != '\n'))
+	{
+		last_space = -1;
+
+		for (i = l - 1; i > 0; i--)
+		{
+			if (s[i] == ' ')
+			{
+				last_space = i;
+				break;
+			}
+		}
+
+		if (last_space > 0)
+		{
+			l = last_space;
+		}
+	}
+
+	return l;
+}
+
 /*
  * Called for important messages that should stay
  * in the center of the screen for a few moments
@@ -168,13 +240,19 @@ void
 SCR_CenterPrint(char *str)
 {
 	char *s;
+	char line[SCR_CENTER_LINE_MAX];
+	int i, j, l, maxchars, padwidth;
+	float scale;
 
 	Q_strlcpy(scr_centerstring, str, sizeof(scr_centerstring));
 	scr_centertime_off = scr_centertime->value;
 	scr_centertime_start = cl.time;
 
-	/* count the number of lines for centering */
-	scr_center_lines = 1;
+	scale = SCR_GetConsoleScale();
+	maxchars = SCR_CenterMaxChars(scale);
+
+	/* count visual lines (after word wrap) for centering */
+	scr_center_lines = 0;
 	s = str;
 
 	while (*s)
@@ -182,9 +260,27 @@ SCR_CenterPrint(char *str)
 		if (*s == '\n')
 		{
 			scr_center_lines++;
+			s++;
+			continue;
 		}
 
-		s++;
+		l = SCR_CenterScanLine(s, maxchars);
+		scr_center_lines++;
+		s += l;
+
+		if (*s == ' ')
+		{
+			s++; /* skip the word-wrap space */
+		}
+		else if (*s == '\n')
+		{
+			s++; /* skip the explicit break */
+		}
+	}
+
+	if (scr_center_lines < 1)
+	{
+		scr_center_lines = 1;
 	}
 
 	/* echo it to the console */
@@ -192,21 +288,32 @@ SCR_CenterPrint(char *str)
 
 	s = str;
 
+	/* cap console centering pad so high-res widths don't flood the log */
+	padwidth = maxchars;
+
+	if (padwidth > 80)
+	{
+		padwidth = 80;
+	}
+
 	do
 	{
-		char line[64];
-		int i, j, l;
-
-		/* scan the width of the line */
-		for (l = 0; l < 40; l++)
+		if (!*s)
 		{
-			if ((s[l] == '\n') || !s[l])
-			{
-				break;
-			}
+			break;
 		}
 
-		for (i = 0; i < (40 - l) / 2; i++)
+		if (*s == '\n')
+		{
+			Com_Printf("\n");
+			s++;
+			continue;
+		}
+
+		/* scan the width of the line */
+		l = SCR_CenterScanLine(s, maxchars);
+
+		for (i = 0; i < (padwidth - l) / 2; i++)
 		{
 			line[i] = ' ';
 		}
@@ -221,17 +328,16 @@ SCR_CenterPrint(char *str)
 
 		Com_Printf("%s", line);
 
-		while (*s && *s != '\n')
+		s += l;
+
+		if (*s == ' ')
 		{
 			s++;
 		}
-
-		if (!*s)
+		else if (*s == '\n')
 		{
-			break;
+			s++;
 		}
-
-		s++; /* skip the \n */
 	}
 	while (1);
 
@@ -242,14 +348,15 @@ SCR_CenterPrint(char *str)
 static void
 SCR_DrawCenterString(void)
 {
-	char *start;
+	char *start, *s;
 	int l;
 	int j;
 	int x, y;
 	int remaining;
+	int maxchars, visual_lines;
 	float scale;
-    const int char_unscaled_width  = 8;
-    const int char_unscaled_height = 8;
+	const int char_unscaled_width = 8;
+	const int char_unscaled_height = 8;
 
 	/* the finale prints the characters one at a time */
 	remaining = 9999;
@@ -258,7 +365,48 @@ SCR_DrawCenterString(void)
 	start = scr_centerstring;
 	scale = SCR_GetConsoleScale();
 
-	if (scr_center_lines <= 4)
+	if (scale < 1.0f)
+	{
+		scale = 1.0f;
+	}
+
+	maxchars = SCR_CenterMaxChars(scale);
+
+	/* count visual lines with the current scale for vertical placement */
+	visual_lines = 0;
+	s = scr_centerstring;
+
+	while (*s)
+	{
+		if (*s == '\n')
+		{
+			visual_lines++;
+			s++;
+			continue;
+		}
+
+		l = SCR_CenterScanLine(s, maxchars);
+		visual_lines++;
+		s += l;
+
+		if (*s == ' ')
+		{
+			s++;
+		}
+		else if (*s == '\n')
+		{
+			s++;
+		}
+	}
+
+	if (visual_lines < 1)
+	{
+		visual_lines = 1;
+	}
+
+	scr_center_lines = visual_lines;
+
+	if (visual_lines <= 4)
 	{
 		y = (viddef.height * 0.35) / scale;
 	}
@@ -271,13 +419,7 @@ SCR_DrawCenterString(void)
 	do
 	{
 		/* scan the width of the line */
-		for (l = 0; l < 40; l++)
-		{
-			if ((start[l] == '\n') || !start[l])
-			{
-				break;
-			}
-		}
+		l = SCR_CenterScanLine(start, maxchars);
 
 		x = ((viddef.width / scale) - (l * char_unscaled_width)) / 2;
 		SCR_AddDirtyPoint(x, y);
@@ -296,17 +438,21 @@ SCR_DrawCenterString(void)
 
 		y += char_unscaled_height;
 
-		while (*start && *start != '\n')
-		{
-			start++;
-		}
+		start += l;
 
 		if (!*start)
 		{
 			break;
 		}
 
-		start++; /* skip the \n */
+		if (*start == ' ')
+		{
+			start++; /* skip the word-wrap space */
+		}
+		else if (*start == '\n')
+		{
+			start++; /* skip the explicit break */
+		}
 	}
 	while (1);
 }
