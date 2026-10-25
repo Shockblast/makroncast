@@ -854,7 +854,7 @@ menuSound_t Bitmap_Keydown(menuCommon_t *item, int key) {
 			Cbuf_AddText(b->cmd);
 			Cbuf_AddText("\n");
 		}
-		return QMS_BEEP;
+		return QMS_IN;
 	}
 	return QMS_NOTHANDLED;
 }

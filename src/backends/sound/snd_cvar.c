@@ -50,7 +50,7 @@ void S_Cvar_Init(void)
 	s_music               = Cvar_Get("s_music", "1", CVAR_ARCHIVE);
 	s_music_shuffle       = Cvar_Get("s_music_shuffle", "0", CVAR_ARCHIVE);
 	s_music_volume        = Cvar_Get("s_music_volume", "0.7", CVAR_ARCHIVE);
-	s_music_ignoretrack0  = Cvar_Get("s_music_ignoretrack0", "0", CVAR_ARCHIVE);
+	s_music_ignoretrack0  = Cvar_Get("s_music_ignoretrack0", "1", CVAR_ARCHIVE);
 	s_music_pausewithgame = Cvar_Get("s_music_pausewithgame", "0", CVAR_ARCHIVE);
 	s_music_buffersize    = Cvar_Get("s_music_buffersize", "16", CVAR_ARCHIVE);
 }

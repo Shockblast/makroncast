@@ -662,12 +662,11 @@ Con_DrawConsole(float frac)
 	}
 
 	/* draw the background */
-	Draw_StretchPic(0, -viddef.height + lines, viddef.width,
-			viddef.height, "conback");
+	Draw_StretchPic(0, -viddef.height + lines, viddef.width, viddef.height, "conback");
 	SCR_AddDirtyPoint(0, 0);
 	SCR_AddDirtyPoint(viddef.width - 1, lines - 1);
 
-	Com_sprintf(version, sizeof(version), "Yamagi Quake II v%s", YQ2VERSION);
+	Com_sprintf(version, sizeof(version), "Makroncast Quake II v%s", YQ2VERSION);
 
 	verLen = strlen(version);
 
