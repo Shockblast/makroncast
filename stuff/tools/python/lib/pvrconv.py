@@ -115,6 +115,29 @@ def append_orig_chunk(pvr_path: str, orig_w: int, orig_h: int) -> bool:
         return True
 
 
+def pvr_dims(pvr_path: str):
+    """Read the (width, height) of a .pvr file's PVRT header.
+
+    Skips an optional leading GBIX chunk, mirroring the runtime
+    LoadPVR parser. Returns None when the header is unreadable.
+    """
+    import struct
+
+    try:
+        with open(pvr_path, "rb") as f:
+            head = f.read(16)
+            if len(head) >= 16 and head[0:4] == b"GBIX":
+                (glen,) = struct.unpack("<I", head[4:8])
+                f.seek(glen + 8)
+                head = f.read(16)
+            if len(head) < 16 or head[0:4] != b"PVRT":
+                return None
+            (_, _, w, h) = struct.unpack("<IIHH", head[4:16])
+            return (w, h)
+    except Exception:
+        return None
+
+
 # .pvr pixel-format byte (matches pvrtex -f output: rgb565->1, ...).
 _PVR_FMT_BYTE = {"rgb565": 1, "argb1555": 0, "argb4444": 2}
 
@@ -352,6 +375,16 @@ def convert_single(file_info):
         if result.returncode == 0:
             dst_path = os.path.join(root, base_name + ext)
             dst_size = os.path.getsize(dst_path) if os.path.exists(dst_path) else 0
+            if output_fmt == "pvr" and os.path.exists(dst_path):
+                # pvrtex decides the final dims itself here (-r UP / -R X2
+                # for the legacy UI cook), so compare against the written
+                # file instead of the tracked w/h: whenever they differ
+                # from the true source dims, record them in the trailing
+                # MKOO chunk so LoadPVR draws at original proportions.
+                fdims = pvr_dims(dst_path)
+                if fdims and tuple(fdims) != (orig_w, orig_h):
+                    if append_orig_chunk(dst_path, orig_w, orig_h):
+                        dst_size = os.path.getsize(dst_path)
             return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
                     "src_ext": "PNG", "dst_ext": ext.lstrip(".").upper()}
         else:
