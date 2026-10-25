@@ -568,6 +568,11 @@ SCR_TimeRefresh_f(void)
 		return;
 	}
 
+	/* This refdef never passed through V_RenderView, so publish the
+	 * live lightstyle table (otherwise NULL): the renderer reads it
+	 * unconditionally for every lit surface. */
+	cl.refdef.lightstyles = V_GetLightstyles();
+
 	start = Sys_Milliseconds();
 
 	if (Cmd_Argc() == 2)

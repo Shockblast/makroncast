@@ -145,6 +145,18 @@ V_AddLightStyle(int style, float r, float g, float b)
 }
 
 /*
+ * Live client lightstyle table, for render paths that bypass
+ * V_RenderView (SCR_TimeRefresh_f): V_RenderView publishes this same
+ * pointer into every refdef it prepares, and the renderer reads it
+ * unconditionally for lit surfaces.
+ */
+lightstyle_t *
+V_GetLightstyles(void)
+{
+	return r_lightstyles;
+}
+
+/*
  *If cl_testparticles is set, create 4096 particles in the view
  */
 static void
