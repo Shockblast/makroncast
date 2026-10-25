@@ -347,6 +347,16 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		R_LightPoint(currententity, currententity->origin, shadelight);
 	}
 
+	/* GL parity (gl_mesh.c): scale entity lighting by overbrightbits so
+	 * entities don't render dimmer relative to overbright walls.
+	 * PVR_PackLightGamma clamps, so 2/4 saturate toward white like GL. */
+	if (r_overbrightbits && r_overbrightbits->value)
+	{
+		shadelight[0] *= r_overbrightbits->value;
+		shadelight[1] *= r_overbrightbits->value;
+		shadelight[2] *= r_overbrightbits->value;
+	}
+
 	shadedots = r_avertexnormal_dots[((int)(currententity->angles[1] *
 				(SHADEDOT_QUANT / 360.0f))) & (SHADEDOT_QUANT - 1)];
 

@@ -80,6 +80,18 @@ qboolean R_Init(void)
 	R_RegisterPVR();              /* shared (r_cvar.c) + PVR-specific cvars */
 
 	Palette_Init();
+	/* A vid_restart re-runs R_Init: Palette_Init() above resets the
+	 * tables to gamma 1.0, which would silently drop a live gamma or
+	 * intensity (their ->modified flags were consumed pre-restart while
+	 * the cvar values persist). Re-apply the archived values so every
+	 * path -- live tables and baked re-uploads -- honors them from the
+	 * first frame. R_Build* no-op without their cvars. */
+	if (vid_gamma)
+	{
+		Palette_UpdateGamma(vid_gamma->value, 1.0f);
+	}
+	R_BuildIntensityTable();
+	R_BuildMinlightTable();
 	PVR_Backend_Init();           /* VRAM/TexAlloc listo ANTES de cargar texturas */
 	/* Palette RAM died with pvr_shutdown on a vid_restart; the banks are
 	 * reprogrammed from the surviving pal_current_rgba (R_SetPalette runs
@@ -276,7 +288,79 @@ void R_RenderFrame(refdef_t *fd)
 
 void R_BeginFrame(float camera_separation)
 {
+	int obb_val;
+	static int lm_obb_built = -1;
+	static float lm_int_built = -1.0f;
+
 	(void)camera_separation;
+
+	/* Live brightness (GL parity, gl_main.c R_BeginFrame): rebuild the
+	 * shared tables when their cvars change. Indexed textures follow via
+	 * palette RAM (Palette_UpdateGamma -> GFX_SetPalette reprograms bank
+	 * 0) and vertex-lit geometry reads the tables per frame at no extra
+	 * cost; baked uploads (VQ, RGB565, lightmap atlases) still need a
+	 * vid_restart, same as the GL build. */
+	if (vid_gamma && vid_gamma->modified)
+	{
+		vid_gamma->modified = false;
+		Palette_UpdateGamma(vid_gamma->value, 1.0f);
+	}
+
+	if (r_intensity && r_intensity->modified)
+	{
+		r_intensity->modified = false;
+		R_BuildIntensityTable();
+	}
+
+	if (r_minlight && r_minlight->modified)
+	{
+		r_minlight->modified = false;
+		R_BuildMinlightTable();
+	}
+
+	/* Clamp overbrightbits (allowed values: 0,1,2,4). Baked lightmap
+	 * scaling is handled below (atlas re-bake on change); entity and
+	 * vertex paths scale live. */
+	if (r_overbrightbits && r_overbrightbits->modified)
+	{
+		obb_val = (int)r_overbrightbits->value;
+		obb_val = Q_clamp(obb_val, 0, 4);
+		if (obb_val == 3)
+		{
+			obb_val = 2;
+		}
+		Cvar_SetValue("r_overbrightbits", obb_val);
+		r_overbrightbits->modified = false;
+	}
+
+	/* Static lightmap atlases bake their texels (no RGB_SCALE stage on
+	 * the PVR), so an overbright or intensity change needs a re-bake.
+	 * Reuse the restart machinery: drop VRAM state, rebuild from hunk
+	 * data. Change-detected (not flag-detected) so the clamp's
+	 * write-back and the intensity table's force-to-1 above can't
+	 * retrigger it. One hitch per change; OOM falls back to vertex
+	 * mode, which the vertex scaling already covers. */
+	if (r_overbrightbits)
+	{
+		int obb_new = (int)r_overbrightbits->value;
+		float int_new = (r_intensity) ? r_intensity->value : 1.0f;
+		if (lm_obb_built < 0)
+		{
+			lm_obb_built = obb_new;
+			lm_int_built = int_new;
+		}
+		else if ((obb_new != lm_obb_built || int_new != lm_int_built) &&
+			 PVR_LightmapsResident())
+		{
+			Com_Printf("bake scale changed (overbright %d, intensity %g): rebuilding lightmaps...\n",
+				obb_new, (double)int_new);
+			PVR_LM_Shutdown();
+			R_RebuildWorldLightmaps(r_worldmodel);
+			lm_obb_built = obb_new;
+			lm_int_built = int_new;
+		}
+	}
+
 	GFX_BeginFrame();
 }
 

@@ -12,8 +12,9 @@
  * runs the shared R_BuildLightMap (r_light.c) into a RAM buffer; End
  * uploads every used atlas to VRAM twiddled RGB565 (128x128 POT, 32KB
  * each). Dynamic lights in lightmap mode go to a per-frame dynamic atlas
- * (below); in vertex mode they stay per-vertex (PVR_AddDynamicLightsVertex),
- * so the static atlases are never re-uploaded.
+ * (below); in vertex mode they stay per-vertex (PVR_AddDynamicLightsVertex).
+ * Static atlases are baked once per map, plus once per bake-scale change
+ * (overbrightbits/intensity, same single-shot path).
  *
  * OOM policy: if any atlas fails to upload, everything is freed and the
  * renderer silently stays in vertex-lighting mode (white-vertex pass is
@@ -192,6 +193,54 @@ LM_BeginBuildingLightmaps(model_t *m)
 /* Forward: defined after PVR_LM_UploadAtlas below. */
 static qboolean PVR_LM_SealAtlas(int idx);
 
+/*
+ * Bake scale (r_overbrightbits x r_intensity): GL scales the world at draw
+ * via GL_COMBINE + GL_RGB_SCALE, but neither GLdc (MODULATE/DECAL/REPLACE
+ * only) nor the native PVR (MODULATE/MODULATEALPHA only) has such a stage,
+ * so the scale goes into the baked texels (hard clamp = GL parity, which
+ * saturates highlights to white). Identity when both are <= 1. Intensity
+ * lives here (not in the shared R_BuildLightMap, which would double-apply
+ * under GL): it unifies lightmap mode with vertex mode, where the same
+ * boost already runs live. Called on the RGBA block right after
+ * R_BuildLightMap, before the RGB565 pack.
+ */
+static void PVR_LM_ApplyBakeScale(byte *base, int smax, int tmax)
+{
+	float scale = 1.0f;
+	int x, y;
+
+	if (r_overbrightbits && r_overbrightbits->value > 1)
+	{
+		float obb = r_overbrightbits->value;
+		if (obb > 4.0f)
+			obb = 4.0f;
+		scale *= obb;
+	}
+	if (r_intensity && r_intensity->value > 1)
+	{
+		scale *= r_intensity->value;
+	}
+	if (scale <= 1.0f)
+		return;
+
+	for (y = 0; y < tmax; y++)
+	{
+		byte *row = base + (size_t)y * PVR_LM_BLOCK * PVR_LM_RAM_BPP;
+		for (x = 0; x < smax; x++)
+		{
+			int r = (int)(row[x * 4 + 0] * scale);
+			int g = (int)(row[x * 4 + 1] * scale);
+			int b = (int)(row[x * 4 + 2] * scale);
+			if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
+			if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
+			if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
+			row[x * 4 + 0] = (byte)r;
+			row[x * 4 + 1] = (byte)g;
+			row[x * 4 + 2] = (byte)b;
+		}
+	}
+}
+
 void
 LM_CreateSurfaceLightmap(msurface_t *surf)
 {
@@ -246,6 +295,7 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 
 	R_SetCacheState(surf);
 	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
+	PVR_LM_ApplyBakeScale(base, smax, tmax);
 }
 
 /* Pack one RGBA atlas to twiddled RGB565 VRAM (128x128 POT: twiddle-safe). */
@@ -423,6 +473,7 @@ void PVR_LM_BeginDynamic(void)
 qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 {
 	byte *base;
+	int smax, tmax;
 	int limit;
 
 	if (pvr_lm_dyn_dead)
@@ -459,6 +510,9 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	/* dlightframe == frame here, so the shared baker folds the dynamic
 	 * lights in (same content GL uploads to its dynamic atlas). */
 	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
+	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
+	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
+	PVR_LM_ApplyBakeScale(base, smax, tmax);
 	pvr_lm_dyn_n++;
 	return true;
 }

@@ -433,11 +433,12 @@ void R_DrawFill(int x, int y, int w, int h, int c)
  * after the lens ghosts (GL runs R_Flash last in the 3D view) so it covers
  * world + flares; the PT HUD covers it back (GL order preserved). z=2.0
  * sorts it last inside TR (past the depth-biased flares); no depth write
- * (TR default). RGB is gamma-scaled like R_SetupGL's sw_gamma. */
+ * (TR default). RGB goes raw like GL (no gamma scaling here: the old linear
+ * x vid_gamma blew mid-tone overlays to clipping at high gamma). */
 void PVR_PolyBlend(void)
 {
 	float a = r_newrefdef.blend[3];
-	float g, r, gg, b;
+	float r, gg, b;
 	uint32_t argb;
 	pvr_vertex_t *vp;
 	float xs[4], ys[4];
@@ -448,13 +449,9 @@ void PVR_PolyBlend(void)
 	if (a > 1.0f)
 		a = 1.0f;
 
-	g = (vid_gamma) ? vid_gamma->value : 1.0f;
-	if (g < PVR_GAMMA_FLOOR)
-		g = PVR_GAMMA_FLOOR;
-
-	r = r_newrefdef.blend[0] * g; if (r > 1.0f) r = 1.0f; if (r < 0.0f) r = 0.0f;
-	gg = r_newrefdef.blend[1] * g; if (gg > 1.0f) gg = 1.0f; if (gg < 0.0f) gg = 0.0f;
-	b = r_newrefdef.blend[2] * g; if (b > 1.0f) b = 1.0f; if (b < 0.0f) b = 0.0f;
+	r = r_newrefdef.blend[0]; if (r > 1.0f) r = 1.0f; if (r < 0.0f) r = 0.0f;
+	gg = r_newrefdef.blend[1]; if (gg > 1.0f) gg = 1.0f; if (gg < 0.0f) gg = 0.0f;
+	b = r_newrefdef.blend[2]; if (b > 1.0f) b = 1.0f; if (b < 0.0f) b = 0.0f;
 	argb = PVR_PackARGB((unsigned)(a * PVR_CHANNEL_MAXF),
 		(unsigned)(r * PVR_CHANNEL_MAXF),
 		(unsigned)(gg * PVR_CHANNEL_MAXF),

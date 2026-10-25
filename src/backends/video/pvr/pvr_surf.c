@@ -131,6 +131,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	int smax, tmax, size, ls, lt, maps;
 	float s, t;
 	float sat, fgrey;
+	float obb;
 	unsigned racc, gacc, bacc;
 
 	if (!surf || !surf->samples || !r_worldmodel->lightdata)
@@ -185,6 +186,20 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		racc = (unsigned)(racc * boost);
 		gacc = (unsigned)(gacc * boost);
 		bacc = (unsigned)(bacc * boost);
+		/* Overbright (r_overbrightbits): GL scales world lighting at draw
+		 * via RGB_SCALE; the PVR has no such stage, so fold it into the
+		 * vertex accumulators like the intensity boost above. <1 behaves
+		 * as 1 (off). Lightmap mode never reaches here (white base +
+		 * atlas multiply), so nothing double-counts. */
+		if (r_overbrightbits && r_overbrightbits->value > 1)
+		{
+			obb = r_overbrightbits->value;
+			if (obb > 4.0f)
+				obb = 4.0f;
+			racc = (unsigned)(racc * obb);
+			gacc = (unsigned)(gacc * obb);
+			bacc = (unsigned)(bacc * obb);
+		}
 		/* jitlight saturation (Q2P): desaturate the accumulators
 		 * before the proportional rescale, same order as
 		 * R_BuildLightMap; default 1.0 is an exact no-op. */
