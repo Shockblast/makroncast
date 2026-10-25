@@ -205,6 +205,17 @@ void VRAM_Recompute(void) {
 		}
 		vram_bytes_used += VRAM_ComputeImageBytes(img);
 	}
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+	/* PVR ground truth: the allocator already tracks every texture +
+	 * lightmap byte (imagelist sums to the same total). The estimator
+	 * above overcounts VQ (it assumes codebook + full mip chain, but
+	 * the PVR path uploads level-0 only) and tacks +33% mipmaps onto
+	 * lightmaps, so prefer the tracked bytes. The lightmap bucket
+	 * stays at zero to avoid double-counting (lm slots allocate from
+	 * the same pool). */
+	vram_bytes_used = PVR_VramTrackedBytes();
+	lightmap_vram_bytes = 0;
+#endif
 	PushAllGauges();
 
 	size_t used   = vram_bytes_used + lightmap_vram_bytes;
