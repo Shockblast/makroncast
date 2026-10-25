@@ -289,7 +289,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 	if (currententity->flags & RF_WEAPONMODEL)
 	{
-		if (gl_lefthand->value == 2)
+		if (r_lefthand->value == 2)
 		{
 			return;
 		}
@@ -435,12 +435,12 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 
-    // Apply gl_overbrightbits to the mesh. If we don't do this they will appear slightly dimmer relative to walls.
-    if (gl_overbrightbits->value)
+    // Apply r_overbrightbits to the mesh. If we don't do this they will appear slightly dimmer relative to walls.
+    if (r_overbrightbits->value)
     {
         for (i = 0; i < 3; ++i)
         {
-            shadelight[i] *= gl_overbrightbits->value;
+            shadelight[i] *= r_overbrightbits->value;
         }
     }
 
@@ -573,7 +573,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glMatrixMode(GL_MODELVIEW);
 	}
 
-	if (gl_glow->value && !(currententity->flags & RF_TRANSLUCENT))
+	if (r_glow->value && !(currententity->flags & RF_TRANSLUCENT))
 	{
 		/* Additive glow overlay: redraw the mesh with the matching *_glow skin.
 		   Drawn as a single texture (no per-vertex lighting color array, no
@@ -623,13 +623,13 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 				glMatrixMode(GL_PROJECTION);
 				glPushMatrix();
 				glLoadIdentity();
-				if (gl_lefthand->value == 1.0f)
+				if (r_lefthand->value == 1.0f)
 				{
 					glScalef(-1, 1, 1);
 				}
 				R_SetPerspective((r_gunfov->value < 0) ? r_newrefdef.fov_y : r_gunfov->value);
 				glMatrixMode(GL_MODELVIEW);
-				if (gl_lefthand->value == 1.0f)
+				if (r_lefthand->value == 1.0f)
 				{
 					glCullFace(GL_BACK);
 				}
@@ -644,7 +644,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 				glMatrixMode(GL_PROJECTION);
 				glPopMatrix();
 				glMatrixMode(GL_MODELVIEW);
-				if (gl_lefthand->value == 1.0f)
+				if (r_lefthand->value == 1.0f)
 				{
 					glCullFace(GL_FRONT);
 				}

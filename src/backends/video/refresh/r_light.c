@@ -452,7 +452,7 @@ R_BuildIntensityTable(void)
 	/* init intensity conversions */
 	if (r_intensity->value <= 1)
 	{
-		Cvar_Set("gl_intensity", "1");
+		Cvar_Set("r_intensity", "1");
 	}
 
 	for (i = 0; i < 256; i++)

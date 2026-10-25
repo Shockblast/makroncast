@@ -263,8 +263,7 @@ extern cvar_t *pvr_cullalias;   /* MD2 HW backface cull: 0 = off, 1 = CCW (defau
 extern cvar_t *pvr_cullworld;   /* world/brush HW backface cull: same encoding */
 extern cvar_t *r_dither;        /* menu backdrop: 0 = off (transparent), 1 = multiply stipple, 2 = alpha stipple */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
- * as r_*); the GL build reads the same values via #define aliases in
- * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */
+ * as r_*) and read directly by both the GL and PVR builds. */
 
 /*============================================================================
  * backend  (pvr_backend.c)

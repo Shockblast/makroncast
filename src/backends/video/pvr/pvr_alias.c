@@ -902,7 +902,7 @@ void PVR_DrawViewModel(void)
 	if (!r_drawentities->value)
 		return;
 
-	/* hand 2 hides the view weapon (mirrors GL's gl_lefthand == 2 early
+	/* hand 2 hides the view weapon (mirrors GL's r_lefthand == 2 early
 	 * out in R_DrawAliasModel). */
 	if (r_lefthand && r_lefthand->value == 2.0f)
 		return;

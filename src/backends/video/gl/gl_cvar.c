@@ -10,8 +10,7 @@
 /* GL-specific cvar pointers.
  * Renderer-shared cvars (r_norefresh, r_overbrightbits, r_particle_*,
  * r_dynamic, r_polyblend, r_flashblend, r_glow, r_minlight, r_clear) are
- * defined and registered in r_cvar.c (R_RegisterShared); the GL code reads
- * them through the #define aliases in header/local.h. */
+ * defined and registered in r_cvar.c (R_RegisterShared) and read directly. */
 
 cvar_t *gl_multitexture;
 cvar_t *gl_tilerendering;
@@ -44,9 +43,8 @@ cvar_t *r_item_lightpulse;
 cvar_t *r_weaponlight;
 cvar_t *gl_waterwarp;
 cvar_t *gl_waterwarp_method;
-/* intensity lives in r_light.c as shared r_intensity (registered under the
- * historical gl_intensity name). No gl_* alias macro: it would rewrite
- * dlight_t.intensity fields too. */
+/* r_intensity lives in r_light.c, registered in r_cvar.c (R_RegisterShared).
+ * No gl_* alias macro: it would rewrite dlight_t.intensity fields too. */
 
 cvar_t *gl_nolerp_list;
 cvar_t *r_lerp_list;

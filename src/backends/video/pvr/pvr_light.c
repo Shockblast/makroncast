@@ -3,7 +3,7 @@
  *
  * Dynamic light rendering for the native PVR renderer.
  *
- * Mirrors gl_light.c R_RenderDlights: gl_flashblend draws each dlight as an
+ * Mirrors gl_light.c R_RenderDlights: r_flashblend draws each dlight as an
  * additive Gouraud disc (a fan of 17 triangles, bright center fading to black
  * at the rim) with additive blending and no depth write. The PVR has no GL
  * triangle fans, so the fan is emitted as explicit triangles in the TR list

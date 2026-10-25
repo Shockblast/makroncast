@@ -121,8 +121,7 @@ R_RegisterShared(void)
 	flushmap = Cvar_Get("flushmap", "0", 0);
 
 	/* Renderer-shared cvars (GL + PVR). Registered once here so both builds
-	 * read the same config values; the GL build aliases them via #define in
-	 * gl/header/local.h (gl_dynamic -> r_dynamic, etc.). */
+	 * read the same config values directly as r_*. */
 	r_norefresh = Cvar_Get("r_norefresh", "0", 0);
 	r_overbrightbits = Cvar_Get("r_overbrightbits", "0", CVAR_ARCHIVE);
 
@@ -134,10 +133,7 @@ R_RegisterShared(void)
 	r_particle_att_c = Cvar_Get("r_particle_att_c", "0.01", CVAR_ARCHIVE);
 	r_particle_square = Cvar_Get("r_particle_square", "0", CVAR_ARCHIVE);
 	r_particle_method = Cvar_Get("r_particle_method", "0", CVAR_ARCHIVE);
-	/* Kept under the historical gl_intensity name so existing configs keep
-	 * working; the pointer is shared (no gl_* alias macro possible, it
-	 * would rewrite dlight_t.intensity fields too). */
-	r_intensity = Cvar_Get("gl_intensity", "2", CVAR_ARCHIVE);
+	r_intensity = Cvar_Get("r_intensity", "1", CVAR_ARCHIVE);
 
 	r_dynamic = Cvar_Get("r_dynamic", "1", 0);
 	r_dlights_atlasmax = Cvar_Get("r_dlights_atlasmax", "4", CVAR_ARCHIVE);

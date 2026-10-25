@@ -233,7 +233,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 	/* set the appropriate blending mode unless
 	   we're only looking at the lightmaps. */
-	if (!gl_lightmap->value)
+	if (!r_lightmap->value)
 	{
 		glEnable(GL_BLEND);
 
@@ -280,7 +280,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 	}
 
 	/* render dynamic lightmaps */
-	if (gl_dynamic->value)
+	if (r_dynamic->value)
 	{
 #ifdef DC_GLDC
 		(void)newdrawsurf;
@@ -506,7 +506,7 @@ R_RenderBrushPoly(msurface_t *fa, const entity_t *ent)
 	{
 	dynamic:
 
-		if (gl_dynamic->value)
+		if (r_dynamic->value)
 		{
 			if (!(fa->texinfo->flags &
 				  (SURF_SKY | SURF_TRANS33 |
@@ -760,7 +760,7 @@ R_JoinAreas(lmrect_t *adding, lmrect_t *obj)
 static void
 R_RegenAllLightmaps()
 {
-	if ( !gl_config.multitexture || r_fullbright->value || !gl_dynamic->value )
+	if ( !gl_config.multitexture || r_fullbright->value || !r_dynamic->value )
 	{
 		return;
 	}
@@ -983,7 +983,7 @@ R_DrawTextureChains(void)
 
 		R_EnableMultitexture(false);	// force disabling, SURF_DRAWTURB surfaces may not exist
 
-		if (gl_glow->value)
+		if (r_glow->value)
 		{
 			/* Additive glow pass: redraw brush surfaces that carry a *_glow
 			   overlay with that glow texture only (no lightmap bound), so the
@@ -1058,7 +1058,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 	image_t *image;
 
 	/* calculate dynamic lighting for bmodel */
-	if (!gl_config.multitexture && !gl_flashblend->value)
+	if (!gl_config.multitexture && !r_flashblend->value)
 	{
 		int limit = R_DlightWorldLimit();
 		lt = r_newrefdef.dlights;
@@ -1131,7 +1131,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 		R_TexEnv(GL_REPLACE);
 	}
 
-	if (gl_glow->value && !(currententity->flags & RF_TRANSLUCENT))
+	if (r_glow->value && !(currententity->flags & RF_TRANSLUCENT))
 	{
 		/* Additive glow overlay for animated inline brush models (doors,
 		   platforms, buttons, ...). Uses the entity's own animation frame,
@@ -1240,7 +1240,7 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	currententity->angles[0] = -currententity->angles[0];
 	currententity->angles[2] = -currententity->angles[2];
 
-	if (gl_lightmap->value)
+	if (r_lightmap->value)
 	{
 		R_TexEnv(GL_REPLACE);
 	}
@@ -1274,7 +1274,7 @@ R_GetBrushesLighting(void)
 	dlight_t *lt;
 	float dot;
 
-	if (!gl_config.multitexture || !r_drawentities->value || gl_flashblend->value)
+	if (!gl_config.multitexture || !r_drawentities->value || r_flashblend->value)
 	{
 		return;
 	}

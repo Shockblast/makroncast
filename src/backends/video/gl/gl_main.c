@@ -626,7 +626,7 @@ R_DrawParticles(void)
 	qboolean stereo_split_tb = ((gl_state.stereo_mode == STEREO_SPLIT_VERTICAL) && gl_state.camera_separation);
 	qboolean stereo_split_lr = ((gl_state.stereo_mode == STEREO_SPLIT_HORIZONTAL) && gl_state.camera_separation);
 
-	if ((int)gl_particle_method->value == 0 && gl_config.pointparameters
+	if ((int)r_particle_method->value == 0 && gl_config.pointparameters
 		&& !(stereo_split_tb || stereo_split_lr))
 	{
 		int i;
@@ -654,7 +654,7 @@ R_DrawParticles(void)
 		glDisable(GL_TEXTURE_2D);
 
 		// assume the particle size looks good with window height 480px and scale according to real resolution
-		glPointSize(gl_particle_size->value * (float)r_newrefdef.height/480.0f);
+		glPointSize(r_particle_size->value * (float)r_newrefdef.height/480.0f);
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{
@@ -696,7 +696,7 @@ R_DrawParticles(void)
 void
 R_PolyBlend(void)
 {
-	if (!gl_polyblend->value)
+	if (!r_polyblend->value)
 	{
 		return;
 	}
@@ -1836,9 +1836,9 @@ void R_BeginFrame(float camera_separation)
 	}
 
 	// Clamp overbrightbits
-	if (gl_overbrightbits->modified)
+	if (r_overbrightbits->modified)
 	{
-		int obb_val = (int)gl_overbrightbits->value;
+		int obb_val = (int)r_overbrightbits->value;
 
 		obb_val = Q_clamp(obb_val, 0, 4);
 		if (obb_val == 3)	// allowed values: 0,1,2,4
@@ -1847,17 +1847,17 @@ void R_BeginFrame(float camera_separation)
 		}
 
 		Cvar_SetValue("r_overbrightbits", obb_val);
-		gl_overbrightbits->modified = false;
+		r_overbrightbits->modified = false;
 	}
 
 	/* go into 2D mode */
 	R_SetGL2D();
 
-	if (gl_particle_square->modified)
+	if (r_particle_square->modified)
 	{
-		if ((int)gl_particle_method->value == 0 && gl_config.pointparameters)
+		if ((int)r_particle_method->value == 0 && gl_config.pointparameters)
 		{
-			if (gl_particle_square->value)
+			if (r_particle_square->value)
 			{
 				glDisable(GL_POINT_SMOOTH);
 			}
@@ -1873,7 +1873,7 @@ void R_BeginFrame(float camera_separation)
 			R_InitParticleTexture();
 		}
 
-		gl_particle_square->modified = false;
+		r_particle_square->modified = false;
 	}
 
 	/* draw buffer stuff */

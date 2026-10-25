@@ -111,20 +111,20 @@ R_SetDefaultState(void)
 
 	R_TexEnv(GL_REPLACE);
 
-	if ((int)gl_particle_method->value == 0 && gl_config.pointparameters)
+	if ((int)r_particle_method->value == 0 && gl_config.pointparameters)
 	{
 		float attenuations[3];
 
-		attenuations[0] = gl_particle_att_a->value;
-		attenuations[1] = gl_particle_att_b->value;
-		attenuations[2] = gl_particle_att_c->value;
+		attenuations[0] = r_particle_att_a->value;
+		attenuations[1] = r_particle_att_b->value;
+		attenuations[2] = r_particle_att_c->value;
 
-		glPointParameterf(GL_POINT_SIZE_MIN, gl_particle_min_size->value);
-		glPointParameterf(GL_POINT_SIZE_MAX, gl_particle_max_size->value);
+		glPointParameterf(GL_POINT_SIZE_MIN, r_particle_min_size->value);
+		glPointParameterf(GL_POINT_SIZE_MAX, r_particle_max_size->value);
 		glPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, attenuations);
 		(void)attenuations; // Suppress unused warning when point parameters are stubbed
 
-		if (gl_particle_square->value)
+		if (r_particle_square->value)
 		{
 			glDisable(GL_POINT_SMOOTH);
 		}

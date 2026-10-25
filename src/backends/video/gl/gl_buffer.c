@@ -164,7 +164,7 @@ R_ApplyGLBuffer(void)
 			glPushMatrix();
 			glLoadIdentity();
 
-			if (gl_lefthand->value == 1.0f)
+			if (r_lefthand->value == 1.0f)
 			{
 				glScalef(-1, 1, 1);
 			}
@@ -173,7 +173,7 @@ R_ApplyGLBuffer(void)
 
 			glMatrixMode(GL_MODELVIEW);
 
-			if (gl_lefthand->value == 1.0f)
+			if (r_lefthand->value == 1.0f)
 			{
 				glCullFace(GL_BACK);
 			}
@@ -214,7 +214,7 @@ R_ApplyGLBuffer(void)
 		// would show up much too bright. When we implemented overbright bits this
 		// hack modified the global GL state in an incompatible way. So implement
 		// a new hack, based on overbright bits... Depending on the value set to
-		// gl_overbrightbits the result is different:
+		// r_overbrightbits the result is different:
 
 		//  0: Old behaviour.
 		//  1: No overbright bits on the global scene but correct lighting on
@@ -222,7 +222,7 @@ R_ApplyGLBuffer(void)
 		//  2,4: Overbright bits on the global scene but not on warping surfaces.
 		//       They oversaturate otherwise.
 
-		if (gl_overbrightbits->value)
+		if (r_overbrightbits->value)
 		{
 			R_TexEnv(GL_MODULATE);
 		}
@@ -250,16 +250,16 @@ R_ApplyGLBuffer(void)
 			}
 			R_MBind(GL_TEXTURE1, lmtexture);
 
-			R_TexEnv(gl_lightmap->value ? GL_REPLACE : GL_MODULATE);
+			R_TexEnv(r_lightmap->value ? GL_REPLACE : GL_MODULATE);
 
 			/* Overbright uses GL_COMBINE + GL_RGB_SCALE, which GLdc does not
 			 * implement (it throws GL_INVALID_ENUM and breaks the texture env,
 			 * rendering world surfaces white). Only use it when the driver
 			 * advertises GL_ARB_texture_env_combine. */
-			if (gl_overbrightbits->value && gl_config.env_combine)
+			if (r_overbrightbits->value && gl_config.env_combine)
 			{
 				R_TexEnv(GL_COMBINE);
-				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, gl_overbrightbits->value);
+				glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, r_overbrightbits->value);
 			}
 
 			glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -331,7 +331,7 @@ R_ApplyGLBuffer(void)
 			glMatrixMode(GL_PROJECTION);
 			glPopMatrix();
 			glMatrixMode(GL_MODELVIEW);
-			if (gl_lefthand->value == 1.0F)
+			if (r_lefthand->value == 1.0F)
 			{
 				glCullFace(GL_FRONT);
 			}

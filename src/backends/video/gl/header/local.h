@@ -186,28 +186,8 @@ extern int gl_filter_min, gl_filter_max;
 
 extern qboolean IsHighDPIaware;
 
-/* Renderer-shared cvars (registered in r_cvar.c as r_*). The GL code keeps
- * the historical gl_* identifiers; these aliases resolve them to the shared
- * r_* pointers so GL and PVR read the same cvar values. */
-#define gl_overbrightbits    r_overbrightbits
-#define gl_particle_min_size r_particle_min_size
-#define gl_particle_max_size r_particle_max_size
-#define gl_particle_size     r_particle_size
-#define gl_particle_att_a    r_particle_att_a
-#define gl_particle_att_b    r_particle_att_b
-#define gl_particle_att_c    r_particle_att_c
-#define gl_particle_square   r_particle_square
-#define gl_particle_method   r_particle_method
-#define gl_dynamic           r_dynamic
-#define gl_polyblend         r_polyblend
-#define gl_flashblend        r_flashblend
-#define gl_glow              r_glow
-#define gl_minlight          r_minlight
-
-/* Renamed shared cvars (defined as r_* in r_cvar.c) */
-#define gl_lefthand           r_lefthand
-#define gl_lightmap           r_lightmap
-#define gl_palettedtexture   r_palettedtexture
+/* Renderer-shared cvars (registered in r_cvar.c as r_*) are used directly
+ * by the GL code; the historical gl_* aliases were removed. */
 
 extern cvar_t *gl_multitexture;
 extern cvar_t *gl_tilerendering;
@@ -353,7 +333,7 @@ typedef struct
 {
 	float inverse_intensity;
 	float sw_gamma;	// Software gamma value
-	qboolean minlight_set;	// is gl_minlight > 0 ?
+	qboolean minlight_set;	// is r_minlight > 0 ?
 	qboolean fullscreen;
 
 	int prev_mode;

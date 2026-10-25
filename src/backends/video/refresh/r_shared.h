@@ -609,8 +609,8 @@ extern cvar_t *vid_smooth;
 extern cvar_t *r_lockpvs;
 extern cvar_t *r_lightmap_format;
 
-/* Renderer-shared cvars (GL + PVR): registered in r_cvar.c as r_*. The GL
- * build aliases them via #define in gl/header/local.h (gl_dynamic, etc.). */
+/* Renderer-shared cvars (GL + PVR): registered in r_cvar.c as r_* and
+ * read directly by both builds. */
 extern cvar_t *r_norefresh;
 extern cvar_t *r_overbrightbits;
 extern cvar_t *r_particle_min_size;

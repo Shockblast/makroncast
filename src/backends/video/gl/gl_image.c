@@ -408,7 +408,7 @@ R_EnableMultitexture(qboolean enable)
 	{
 		glEnable(GL_TEXTURE_2D);
 
-		if (gl_lightmap->value)
+		if (r_lightmap->value)
 		{
 			R_TexEnv(GL_REPLACE);
 		}
@@ -789,8 +789,8 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 
 	uploaded_paletted = false;
 
-	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, gl_palettedtexture);
-	if (!gl_round_down || !gl_picmip || !gl_palettedtexture)
+	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, r_palettedtexture);
+	if (!gl_round_down || !gl_picmip || !r_palettedtexture)
 	{
 		Com_Printf("ERROR: R_Upload32Soft: CVars not initialized!\n");
 		goto done;
