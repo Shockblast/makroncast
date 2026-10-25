@@ -413,6 +413,10 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 {
 	image_t *image;
 	int i;
+	qboolean want_indexed;
+	const char *fallback_reason;
+	const unsigned *table;
+	unsigned *trans;
 
 	(void)realwidth; (void)realheight; (void)data_size;
 
@@ -453,11 +457,75 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 	image->sh = image->th = 1.0f;
 
 	if (bits == 8 && pic) {
-		/* 8bpp index data: upload as paletted (HALF the VRAM) using the
-		 * standard palette bank (bank 0 = pal_current_rgba). VQ world
-		 * textures already take the LoadPVR path; this covers UI/pics and
-		 * WAL fallback. */
-		PVR_UploadTextureIndexed(image, pic, width, height, PVR_PAL_BANK_STD);
+		/* r_palettedtextures gate (PVR conditions, GLdc keeps its own in
+		 * gl_image.c): 0 forces the software 8->32 expansion below;
+		 * -1 (auto) and >0 behave the same here -- indexed subject to
+		 * the hardware guards. VQ world textures never reach this
+		 * (LoadPVR path); this covers UI/pics and WAL fallback.
+		 * Guards: POT dims (paletted is always twiddled, stride is
+		 * incompatible per KOS) and standard-or-NULL palette (only
+		 * BANK_STD is populated, a custom local palette has nowhere
+		 * to go). fmt/paletted are tagged so imagelist shows PAL vs
+		 * expanded (FMT_RAW) per texture. */
+		want_indexed = (!r_palettedtexture ||
+				r_palettedtexture->value != 0);
+		fallback_reason = NULL;
+		if (want_indexed)
+		{
+			if (width <= 0 || height <= 0 ||
+			    (width & (width - 1)) != 0 ||
+			    (height & (height - 1)) != 0)
+			{
+				want_indexed = false;
+				fallback_reason = "NPOT";
+			}
+			else if (palette && (!pal_base ||
+				   memcmp(palette, pal_base,
+					  256 * sizeof(uint32_t)) != 0))
+			{
+				want_indexed = false;
+				fallback_reason = "custom palette";
+			}
+		}
+		if (!want_indexed && !fallback_reason)
+		{
+			fallback_reason = "r_palettedtextures=0";
+		}
+		if (want_indexed)
+		{
+			PVR_UploadTextureIndexed(image, pic, width, height,
+						 PVR_PAL_BANK_STD);
+			image->fmt = FMT_PAL;
+			image->paletted = true;
+		}
+		else
+		{
+			/* Software expansion: 8bpp indices -> 32bpp RGBA
+			 * (R_Convert8to32 handles the 255 fringe fill), then
+			 * the regular 16bpp pack (gamma baked, needs
+			 * vid_restart like the GL fallback). */
+			table = palette ?
+				(const unsigned *)palette :
+				(const unsigned *)pal_base;
+			trans = NULL;
+			if (table)
+			{
+				trans = R_Convert8to32(pic, (size_t)width,
+						(size_t)height, table);
+			}
+			if (trans)
+			{
+				PVR_UploadTexture(image, (byte *)trans,
+						width, height,
+						(type == it_pic ||
+						 type == it_sprite));
+				free(trans);
+				image->fmt = FMT_RAW;
+			}
+			image->paletted = false;
+			Com_DPrintf("R_LoadPic: %s expanded (%s)\n",
+				    name, fallback_reason ? fallback_reason : "?");
+		}
 	} else if (pic) {
 		/* it_pic and it_sprite both carry alpha (UI pics, SP2 skins and
 		 * the shared ***particle*** texture); everything else uploads
