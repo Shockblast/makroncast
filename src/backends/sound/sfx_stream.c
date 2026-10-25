@@ -323,8 +323,12 @@ static void *sfx_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 		{
 			if (v->loop)
 			{
+				/* Seamless wrap: keep decoding from the start with
+				 * the carried predictor state (no ADPCM_StateInit).
+				 * The files are encoded continuously, so restarting
+				 * the decoder would replay the head with the wrong
+				 * state and click every loop. */
 				v->pos = 0;
-				ADPCM_StateInit(&v->dec);
 				rem = v->total_samples;
 			}
 			else
@@ -728,21 +732,14 @@ void SFXStream_Update(void)
 
 		voice_spatial(v, ch);
 
-		if (now >= v->end_ms)
+		/* One-shots release when their wall-clock duration passes.
+		 * Loops are owned by the stream callback, which wraps them
+		 * sample-accurately with carried decoder state: resetting
+		 * pos/dec here would race that wrap and replay or skip audio
+		 * (a tick every loop). */
+		if (!v->loop && now >= v->end_ms)
 		{
-			if (v->loop)
-			{
-				unsigned int full_ms;
-
-				v->pos = 0;
-				ADPCM_StateInit(&v->dec);
-				full_ms = (unsigned int)(((uint64_t)v->total_samples * 1000) / 11025);
-				v->end_ms = now + full_ms;
-			}
-			else
-			{
-				voice_release(v);
-			}
+			voice_release(v);
 		}
 	}
 }
