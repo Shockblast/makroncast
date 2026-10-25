@@ -32,7 +32,7 @@ cvar_t *s_music_buffersize;
 void S_Cvar_Init(void)
 {
 	s_volume            = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
-	s_khz               = Cvar_Get("s_khz", "44", CVAR_ARCHIVE);
+	s_khz               = Cvar_Get("s_khz", "11", CVAR_ARCHIVE);
 	s_updaterate        = Cvar_Get("s_updaterate", "60", CVAR_ARCHIVE);
 	s_loadas8bit        = Cvar_Get("s_loadas8bit", "0", CVAR_ARCHIVE);
 	s_mixahead          = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);

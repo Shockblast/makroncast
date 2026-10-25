@@ -653,6 +653,23 @@ AICA_IssuePlaysounds(void)
 	}
 }
 
+static void
+AICA_PrintChannel(const channel_t *ch)
+{
+	const char *name = ch->sfx->name;
+	char adpcm[128];
+
+	/* The resident data usually comes from the pre-cooked .adpcm
+	 * twin, while the channel keeps the requested .wav name. */
+	if (ch->sfx->cache && ch->sfx->cache->format == ADPCM_FORMAT) {
+		COM_StripExtension(ch->sfx->name, adpcm);
+		Q_strlcat(adpcm, ".adpcm", sizeof(adpcm));
+		name = adpcm;
+	}
+
+	Com_Printf("%3i %s\n", ch->master_vol, name);
+}
+
 void AL_Platform_Update(void)
 {
 	int i;
@@ -671,6 +688,9 @@ void AL_Platform_Update(void)
 	for (i = 0; i < s_numchannels; i++, ch++) {
 		if (!ch->sfx)
 			continue;
+
+		if (s_show->value)
+			AICA_PrintChannel(ch);
 
 		if (ch->sfx->cache && ch->sfx->cache->is_stream) {
 			/* Stream voices age out on their own clock and carry
@@ -711,9 +731,6 @@ void AL_Platform_Update(void)
 				}
 			}
 		}
-
-		if (s_show->value)
-			Com_Printf("%3i %s\n", ch->master_vol, ch->sfx->name);
 
 		AICA_RefreshVoice(i, ch);
 	}
@@ -817,8 +834,10 @@ qboolean SND_Init(snd_info_t *info)
 		aica_fixed[i] = snd_sfx_chn_alloc();
 
 		if (aica_fixed[i] < 0) {
-			Com_Printf("Snd_AICA_DC: AICA ran out of voices at %d/%d.\n",
-				   i, MAX_CHANNELS);
+			/* Expected: the KOS stream pool (music + longs) holds
+			 * the rest of the AICA channels, so pinning stops here. */
+			Com_Printf("Snd_AICA_DC: static pool filled at %d voices (%d AICA channels held by streams).\n",
+				   i, MAX_CHANNELS - i);
 			break;
 		}
 

@@ -969,6 +969,24 @@ AL_UpdateUnderwater()
  * Main update function. Called every frame,
  * performes all necessary calculations.
  */
+static void
+AL_PrintChannel(const channel_t *ch)
+{
+	const char *name = ch->sfx->name;
+	char adpcm[128];
+
+	/* The resident data may come from a pre-cooked .adpcm twin
+	 * while the channel keeps the requested name. */
+	if (ch->sfx->cache && ch->sfx->cache->format == ADPCM_FORMAT)
+	{
+		COM_StripExtension(ch->sfx->name, adpcm);
+		Q_strlcat(adpcm, ".adpcm", sizeof(adpcm));
+		name = adpcm;
+	}
+
+	Com_Printf("%3i %s\n", ch->master_vol, name);
+}
+
 void
 AL_Platform_Update(void)
 {
@@ -1008,6 +1026,11 @@ AL_Platform_Update(void)
 			continue;
 		}
 
+		if (s_show->value)
+		{
+			AL_PrintChannel(ch);
+		}
+
 		if (ch->autosound)
 		{
 			/* autosounds are regenerated fresh each frame */
@@ -1029,11 +1052,6 @@ AL_Platform_Update(void)
 				AL_StopChannel(ch);
 				continue;
 			}
-		}
-
-		if (s_show->value)
-		{
-			Com_Printf("%3i %s\n", ch->master_vol, ch->sfx->name);
 		}
 
 		/* respatialize channel */

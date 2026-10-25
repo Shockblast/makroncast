@@ -436,6 +436,24 @@ AL_IssuePlaysounds(void)
 	}
 }
 
+static void
+AL_PrintChannel(const channel_t *ch)
+{
+	const char *name = ch->sfx->name;
+	char adpcm[128];
+
+	/* The resident data usually comes from the pre-cooked .adpcm
+	 * twin, while the channel keeps the requested .wav name. */
+	if (ch->sfx->cache && ch->sfx->cache->format == ADPCM_FORMAT)
+	{
+		COM_StripExtension(ch->sfx->name, adpcm);
+		Q_strlcat(adpcm, ".adpcm", sizeof(adpcm));
+		name = adpcm;
+	}
+
+	Com_Printf("%3i %s\n", ch->master_vol, name);
+}
+
 void AL_Platform_Update(void)
 {
 	int i;
@@ -456,6 +474,11 @@ void AL_Platform_Update(void)
 		if (!ch->sfx)
 		{
 			continue;
+		}
+
+		if (s_show->value)
+		{
+			AL_PrintChannel(ch);
 		}
 
 		if (ch->sfx->cache && ch->sfx->cache->is_stream)
@@ -523,11 +546,6 @@ void AL_Platform_Update(void)
 				AL_StopChannel(ch);
 				continue;
 			}
-		}
-
-		if (s_show->value)
-		{
-			Com_Printf("%3i %s\n", ch->master_vol, ch->sfx->name);
 		}
 
 		AL_Spatialize(ch);
