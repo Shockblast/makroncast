@@ -1586,6 +1586,12 @@ FS_ListMods(int *nummods)
 /*
  * Directory listing.
  */
+static qboolean
+FS_DirHasGlob(const char *wildcard)
+{
+	return strpbrk(wildcard, "*?[\\") != NULL;
+}
+
 static void
 FS_Dir_f(void)
 {
@@ -1607,10 +1613,21 @@ FS_Dir_f(void)
 	while ((path = FS_NextPath(path)) != NULL)
 	{
 		Com_sprintf(findname, sizeof(findname), "%s/%s", path, wildcard);
+
+		dirnames = FS_ListFiles(findname, &ndirs, 0, 0);
+
+		if (!dirnames && !FS_DirHasGlob(wildcard))
+		{
+			/* Bare directory name (e.g. "dir sound"): list its
+			 * contents instead of matching the name itself. */
+			Com_sprintf(findname, sizeof(findname), "%s/%s/*", path, wildcard);
+			dirnames = FS_ListFiles(findname, &ndirs, 0, 0);
+		}
+
 		Com_Printf("Directory of '%s'.\n", findname);
 		Com_Printf("----\n");
 
-		if ((dirnames = FS_ListFiles(findname, &ndirs, 0, 0)) != 0)
+		if (dirnames != 0)
 		{
 			for (i = 0; i < ndirs - 1; i++)
 			{

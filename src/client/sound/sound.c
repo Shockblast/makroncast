@@ -1587,7 +1587,8 @@ S_Play(void)
 		}
 
 		sfx = S_RegisterSound(name);
-		S_StartSound(NULL, cl.playernum + 1, 0, sfx, 1.0, 1.0, 0);
+		S_StartSound(NULL, (cls.state == ca_active) ? cl.playernum + 1 : -1,
+			0, sfx, 1.0, 1.0, 0);
 		i++;
 	}
 }
