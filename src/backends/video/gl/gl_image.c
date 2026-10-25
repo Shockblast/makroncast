@@ -486,24 +486,34 @@ R_TextureMode(const char *string)
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+
+				if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
+				{
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+							Q_max(gl_anisotropic->value, 1.f));
+				}
+				else
+				{
+					/* Explicitly reset to 1 so lowering r_anisotropic to 0
+					   takes effect immediately (the GL state is not undone
+					   on its own). */
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1);
+				}
 			}
 			else
 			{
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
-			}
 
-			if (gl_config.anisotropic && gl_anisotropic && gl_anisotropic->value)
-			{
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
-						Q_max(gl_anisotropic->value, 1.f));
-			}
-			else
-			{
-				/* Explicitly reset to 1 so lowering r_anisotropic to 0
-				   takes effect immediately (the GL state is not undone
-				   on its own). */
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1);
+				/* No mipmaps: anisotropy is meaningless here (it only
+				   affects mipmap sampling) and some drivers misrender
+				   mip-less DXT (e.g. the 32x32 blob skin) once it is set.
+				   Force 1 like the non-DDS path below, which only applies
+				   anisotropy inside its mipmapped branch. */
+				if (gl_config.anisotropic)
+				{
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1);
+				}
 			}
 		}
 	}
@@ -531,8 +541,13 @@ R_TextureMode(const char *string)
 		 * mipmap sampling on a mipmap-filtered compressed texture, but the
 		 * file's mip data does not match the hardware mip offsets, so treat
 		 * them like non-mip textures (GL_LINEAR). Same for FMT_RAW
-		 * (stride uploads without mip chain). */
-		if ((glt->type != it_pic) && (glt->type != it_sky) && (glt->fmt != FMT_VQ) && (glt->fmt != FMT_RAW)) /* mipmapped texture */
+		 * (stride uploads without mip chain) and mip-less DDS (a DXT
+		 * without mipmaps is complete only with non-mip filters; a
+		 * mipmap MIN_FILTER plus anisotropy misrenders it on strict
+		 * drivers -- e.g. the 32x32 blob skin. The DDS loop above
+		 * already forces aniso 1 for those). */
+		if ((glt->type != it_pic) && (glt->type != it_sky) && (glt->fmt != FMT_VQ) && (glt->fmt != FMT_RAW) &&
+			(glt->fmt != FMT_DDS || glt->mip_levels > 1)) /* mipmapped texture */
 		{
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);

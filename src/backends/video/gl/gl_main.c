@@ -1846,7 +1846,7 @@ void R_BeginFrame(float camera_separation)
 			obb_val = 2;
 		}
 
-		Cvar_SetValue("gl_overbrightbits", obb_val);
+		Cvar_SetValue("r_overbrightbits", obb_val);
 		gl_overbrightbits->modified = false;
 	}
 

@@ -334,6 +334,8 @@ struct image_s*
 LoadDDS(const char *name, const char* namewe, imagetype_t type)
 {
 	byte *raw = NULL;
+	GLenum derr = GL_NO_ERROR;
+	int drained = 0;
 	int raw_size = FS_LoadFile(name, (void**)&raw);
 	if (!raw || raw_size <= 0)
 		return NULL;
@@ -391,6 +393,21 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	int mw = w, mh = h;
 	byte *ptr = dxt_data;
 	int level;
+
+	/* A stale GL error flag (e.g. an out-of-range RGB_SCALE or an
+	 * unsupported anisotropy query from earlier frames) would otherwise
+	 * be misattributed to glCompressedTexImage2D below, failing the load
+	 * and dropping to the opaque PCX fallback. Same drain as LoadPVR.
+	 * Bounded (a well-behaved driver holds a single sticky flag) so this
+	 * can never spin, and discarded errors are logged instead of vanishing
+	 * silently (debug builds only). */
+	while (drained < 16 && (derr = glGetError()) != GL_NO_ERROR)
+	{
+		Com_DPrintf("LoadDDS: drained stale GL error 0x%x before %s upload\n",
+			derr, name);
+		drained++;
+	}
+
 	for (level = 0; level < mip_count; level++)
 	{
 		int bw = (mw + 3) / 4;
