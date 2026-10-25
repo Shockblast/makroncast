@@ -294,6 +294,15 @@ void R_BeginFrame(float camera_separation)
 
 	(void)camera_separation;
 
+	/* Shared texture mode (GL interprets the full string in R_TextureMode;
+	 * here only the magnification part matters: GL_NEAREST* selects
+	 * point sampling, anything else keeps bilinear. */
+	if (r_texturemode && r_texturemode->modified)
+	{
+		r_texturemode->modified = false;
+		PVR_ApplyTextureMode();
+	}
+
 	/* Live brightness (GL parity, gl_main.c R_BeginFrame): rebuild the
 	 * shared tables when their cvars change. Indexed textures follow via
 	 * palette RAM (Palette_UpdateGamma -> GFX_SetPalette reprograms bank

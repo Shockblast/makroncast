@@ -77,7 +77,8 @@ void PVR_SetWrap(int clamp_1_repeat_0)
 /* Texture magnification filter for the compiled header. Everything uses
  * BILINEAR except the menu dither stipple, which needs unfiltered point
  * sampling (bilinear would smear the 8x8 checker into gray). Callers that
- * change it must restore BILINEAR afterwards: the state is a global cache. */
+ * change it must restore the user pref via PVR_ApplyTextureMode
+ * afterwards: the state is a global cache. */
 void PVR_SetFilter(int linear_1_nearest_0)
 {
 	int v = linear_1_nearest_0 ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST;
@@ -85,6 +86,21 @@ void PVR_SetFilter(int linear_1_nearest_0)
 		st_filter = v;
 		st_dirty = true;
 	}
+}
+
+/* Shared texture-mode mapping (r_texturemode): no mipmaps on the PVR
+ * (everything uploads level-0), so only the magnification part matters:
+ * GL_NEAREST* -> point sample, anything else -> bilinear (default). */
+void PVR_ApplyTextureMode(void)
+{
+	const char *v;
+	int linear;
+
+	if (!r_texturemode || !r_texturemode->string)
+		return;
+	v = r_texturemode->string;
+	linear = strncmp(v, "GL_NEAREST", sizeof("GL_NEAREST") - 1) != 0;
+	PVR_SetFilter(linear);
 }
 
 /* Per-poly depth test. The GL flare/lens passes run with the depth test

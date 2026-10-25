@@ -96,18 +96,14 @@ color = disabled #7f7f7f
     char_w = 6
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
     range "brightness" $vid_gamma 0.1 2.0
-#ifndef RENDERER_GL
     range "overbrightbits" $sw_overbrightbits 1.0 4.0 0.1
-#endif
     range "field of view" $fov 60 120 1
-    range "field of view weapon" $r_gunfov 50 100 1
+    range "field of view weapon" $r_gunfov 50 100 2
     values "ui scale" $r_hudscale auto 1x 2x 3x 4x 5x 6x custom
     toggle "vertical sync" $r_vsync
     values "aniso filtering" $r_anisotropic off 2x 4x 8x 16x
     values "multisampling" $r_msaa_samples off 2x 4x 8x 16x
-#ifdef RENDERER_GL
-    values "texture filter" $gl_texturemode "pixelated" "standard" "trilinear" "custom"
-#endif
+    pairs "texture filter" $r_texturemode "pixelated" GL_NEAREST "standard" GL_LINEAR_MIPMAP_NEAREST "trilinear" GL_LINEAR_MIPMAP_LINEAR
     blank
     action "apply changes" "vid_restart"
 

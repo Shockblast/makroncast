@@ -603,6 +603,7 @@ extern cvar_t *r_vsync;
 extern cvar_t *r_customwidth;
 extern cvar_t *r_customheight;
 extern cvar_t *r_palettedtexture;
+extern cvar_t *r_texturemode;
 extern cvar_t *vid_fullscreen;
 extern cvar_t *vid_gamma;
 extern cvar_t *vid_smooth;
@@ -631,8 +632,14 @@ extern cvar_t *r_lightmap_saturation; /* jitlight desaturation (1 = off) */
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;
+extern cvar_t *r_item_lightpulse;
+extern cvar_t *r_weaponlight;
 extern cvar_t *r_minlight;
 extern cvar_t *r_clear;
+extern cvar_t *r_lerp_list;
+extern cvar_t *r_2D_unfiltered;
+extern cvar_t *r_videos_unfiltered;
+extern cvar_t *r_ui_atlas;
 
 /* Flare / lens cvars (r_cvar.c; used by both renderers) */
 extern cvar_t *r_flare;

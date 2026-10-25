@@ -951,7 +951,7 @@ R_Clear(void)
 		glClearStencil(0);
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
-	else if (gl_shadows->value && gl_state.stencil && gl_stencilshadow->value)
+	else if (r_shadows->value && gl_state.stencil && gl_stencilshadow->value)
 	{
 		glClearStencil(1);
 		clearFlags |= GL_STENCIL_BUFFER_BIT;
@@ -1895,12 +1895,12 @@ void R_BeginFrame(float camera_separation)
 	}
 
 	/* texturemode stuff */
-	if (gl_texturemode->modified || (gl_config.anisotropic && gl_anisotropic->modified)
+	if (r_texturemode->modified || (gl_config.anisotropic && gl_anisotropic->modified)
 	    || gl_nolerp_list->modified || r_lerp_list->modified
 		|| r_2D_unfiltered->modified || r_videos_unfiltered->modified)
 	{
-		R_TextureMode(gl_texturemode->string);
-		gl_texturemode->modified = false;
+		R_TextureMode(r_texturemode->string);
+		r_texturemode->modified = false;
 		gl_anisotropic->modified = false;
 		gl_nolerp_list->modified = false;
 		r_lerp_list->modified = false;

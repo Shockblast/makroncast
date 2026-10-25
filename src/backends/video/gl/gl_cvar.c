@@ -16,7 +16,6 @@ cvar_t *gl_multitexture;
 cvar_t *gl_tilerendering;
 
 cvar_t *gl_drawbuffer;
-cvar_t *gl_shadows;
 cvar_t *gl_stencilshadow;
 cvar_t *gl_nobind;
 cvar_t *gl_round_down;
@@ -27,7 +26,6 @@ cvar_t *gl_ztrick;
 cvar_t *gl_zfix;
 cvar_t *gl_finish;
 cvar_t *gl_saturatelighting;
-cvar_t *gl_texturemode;
 cvar_t *gl_texturealphamode;
 cvar_t *gl_texturesolidmode;
 cvar_t *gl_anisotropic;
@@ -39,18 +37,10 @@ cvar_t *gl_stereo_anaglyph_colors;
 cvar_t *gl_stereo_convergence;
 
 cvar_t *gl_znear;
-cvar_t *r_item_lightpulse;
-cvar_t *r_weaponlight;
 cvar_t *gl_waterwarp;
 cvar_t *gl_waterwarp_method;
-/* r_intensity lives in r_light.c, registered in r_cvar.c (R_RegisterShared).
- * No gl_* alias macro: it would rewrite dlight_t.intensity fields too. */
 
 cvar_t *gl_nolerp_list;
-cvar_t *r_lerp_list;
-cvar_t *r_2D_unfiltered;
-cvar_t *r_videos_unfiltered;
-cvar_t *r_ui_atlas;
 
 extern void R_Strings(void);
 
@@ -61,7 +51,6 @@ void R_RegisterGL(void)
 	 * r_dynamic, r_polyblend, r_flashblend, r_glow, r_minlight, r_clear). */
 	R_RegisterShared();
 
-	gl_shadows = Cvar_Get("r_shadows", "0", CVAR_ARCHIVE);
 	gl_stencilshadow = Cvar_Get("gl_stencilshadow", "0", CVAR_ARCHIVE);
 	gl_nobind = Cvar_Get("gl_nobind", "0", 0);
 	gl_round_down = Cvar_Get("gl_round_down", "1", 0);
@@ -72,13 +61,12 @@ void R_RegisterGL(void)
 	gl_zfix = Cvar_Get("gl_zfix", "0", 0);
 	gl_finish = Cvar_Get("gl_finish", "0", CVAR_ARCHIVE);
 	gl_znear = Cvar_Get("gl_znear", "4", CVAR_ARCHIVE);
-	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
-	r_weaponlight = Cvar_Get("r_weaponlight", "1", CVAR_ARCHIVE);
 
-	gl_texturemode = Cvar_Get("gl_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
+	/* r_texturemode is registered shared (R_RegisterShared); the PVR build
+	 * maps its magnify part (no mipmaps there) in PVR_ApplyTextureMode. */
 	gl_texturealphamode = Cvar_Get("gl_texturealphamode", "default", CVAR_ARCHIVE);
 	gl_texturesolidmode = Cvar_Get("gl_texturesolidmode", "default", CVAR_ARCHIVE);
-	gl_anisotropic = Cvar_Get("r_anisotropic", "16", CVAR_ARCHIVE);
+	gl_anisotropic = Cvar_Get("r_anisotropic", "4", CVAR_ARCHIVE);
 
 	gl_multitexture = Cvar_Get("gl_multitexture", "1", CVAR_ARCHIVE);
 	gl_tilerendering = Cvar_Get("gl_tilerendering", "0", CVAR_ARCHIVE);
@@ -91,14 +79,6 @@ void R_RegisterGL(void)
 
 	/* don't bilerp characters and crosshairs */
 	gl_nolerp_list = Cvar_Get("r_nolerp_list", "pics/conchars.pcx pics/ch1.pcx pics/ch2.pcx pics/ch3.pcx", CVAR_ARCHIVE);
-	/* textures that should always be filtered, even if r_2D_unfiltered or an unfiltered gl mode is used */
-	r_lerp_list = Cvar_Get("r_lerp_list", "", CVAR_ARCHIVE);
-	/* don't bilerp any 2D elements */
-	r_2D_unfiltered = Cvar_Get("r_2D_unfiltered", "0", CVAR_ARCHIVE);
-	/* don't bilerp videos */
-	r_videos_unfiltered = Cvar_Get("r_videos_unfiltered", "0", CVAR_ARCHIVE);
-
-	r_ui_atlas = Cvar_Get("r_ui_atlas", "1", CVAR_ARCHIVE);
 
 	gl_stereo = Cvar_Get("gl_stereo", "0", CVAR_ARCHIVE);
 	gl_stereo_separation = Cvar_Get("gl_stereo_separation", "-0.4", CVAR_ARCHIVE);

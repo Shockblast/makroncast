@@ -71,9 +71,6 @@ void qGL_ClearTextureMap(void);
 #endif
 
 
-extern cvar_t *r_item_lightpulse;
-extern cvar_t *r_weaponlight;
-
 void R_EndFrame(void);
 void R_ShutdownContext(void);
 void R_GetDrawableSize(int* width, int* height);
@@ -193,12 +190,7 @@ extern cvar_t *gl_multitexture;
 extern cvar_t *gl_tilerendering;
 
 extern cvar_t *gl_nolerp_list;
-extern cvar_t *r_lerp_list;
-extern cvar_t *r_2D_unfiltered;
-extern cvar_t *r_videos_unfiltered;
-extern cvar_t *r_ui_atlas;
 
-extern cvar_t *gl_shadows;
 extern cvar_t *gl_stencilshadow;
 extern cvar_t *gl_nobind;
 extern cvar_t *gl_round_down;
@@ -210,7 +202,6 @@ extern cvar_t *gl_zfix;
 extern cvar_t *gl_finish;
 extern cvar_t *gl_drawbuffer;
 extern cvar_t *gl_anisotropic;
-extern cvar_t *gl_texturemode;
 extern cvar_t *gl_texturealphamode;
 extern cvar_t *gl_texturesolidmode;
 extern cvar_t *gl_saturatelighting;

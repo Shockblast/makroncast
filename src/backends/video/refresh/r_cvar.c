@@ -9,45 +9,46 @@
 
 /* =========== Shared cvar pointer definitions =========== */
 
-cvar_t *r_lefthand;
-cvar_t *r_gunfov;
-cvar_t *r_farsee;
-cvar_t *r_fullbright;
-cvar_t *r_fulldark;
+cvar_t *r_cull;
+cvar_t *r_customheight;
+cvar_t *r_customwidth;
 cvar_t *r_drawentities;
 cvar_t *r_drawworld;
-cvar_t *r_novis;
-cvar_t *r_lerpmodels;
-cvar_t *r_speeds;
-cvar_t *r_lightlevel;
-cvar_t *r_modulate;
-cvar_t *r_mode;
-cvar_t *r_lightmap;
-cvar_t *r_cull;
+cvar_t *r_farsee;
 cvar_t *r_fixsurfsky;
-cvar_t *r_retexturing;
-cvar_t *r_validation;
-cvar_t *r_scale8bittextures;
-cvar_t *r_vsync;
-cvar_t *r_customwidth;
-cvar_t *r_customheight;
+cvar_t *r_flare_dist;
+cvar_t *r_flare_intens;
+cvar_t *r_flare;
+cvar_t *r_fullbright;
+cvar_t *r_fulldark;
+cvar_t *r_gunfov;
+cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
+cvar_t *r_lefthand;
+cvar_t *r_lens_dist;
+cvar_t *r_lens_intens;
+cvar_t *r_lens;
+cvar_t *r_lerpmodels;
+cvar_t *r_lightlevel;
+cvar_t *r_lightmap_format;
+cvar_t *r_lightmap;
+cvar_t *r_lockpvs;
+cvar_t *r_max_blob_shadows; /* max blob shadows drawn per frame (priority-selected) */
+cvar_t *r_mode;
+cvar_t *r_modulate;
+cvar_t *r_novis;
 cvar_t *r_palettedtexture;
+cvar_t *r_retexturing;
+cvar_t *r_scale8bittextures;
+cvar_t *r_shadow_dist; /* max blob shadow distance from view (0 = unlimited) */
+cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
+cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
+cvar_t *r_speeds;
+cvar_t *r_texturemode;
+cvar_t *r_validation;
+cvar_t *r_vsync;
 cvar_t *vid_fullscreen;
 cvar_t *vid_gamma;
 cvar_t *vid_smooth;
-cvar_t *r_lockpvs;
-cvar_t *r_lightmap_format;
-cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
-cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
-cvar_t *r_max_blob_shadows; /* max blob shadows drawn per frame (priority-selected) */
-cvar_t *r_shadow_dist; /* max blob shadow distance from view (0 = unlimited) */
-cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
-cvar_t *r_flare;
-cvar_t *r_flare_intens;
-cvar_t *r_flare_dist;
-cvar_t *r_lens;
-cvar_t *r_lens_dist;
-cvar_t *r_lens_intens;
 cvar_t *flushmap;
 
 /* Renderer-shared cvars (GL + PVR), historically gl_* in the GL build; the
@@ -73,8 +74,14 @@ cvar_t *r_lightmap_saturation;
 cvar_t *r_polyblend;
 cvar_t *r_flashblend;
 cvar_t *r_glow;
+cvar_t *r_item_lightpulse;
+cvar_t *r_weaponlight;
 cvar_t *r_minlight;
 cvar_t *r_clear;
+cvar_t *r_lerp_list;
+cvar_t *r_2D_unfiltered;
+cvar_t *r_videos_unfiltered;
+cvar_t *r_ui_atlas;
 
 void
 R_RegisterShared(void)
@@ -102,6 +109,7 @@ R_RegisterShared(void)
 	r_customwidth = Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
 	r_customheight = Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
 	r_palettedtexture = Cvar_Get("r_palettedtextures", "-1", CVAR_ARCHIVE);
+	r_texturemode = Cvar_Get("r_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
@@ -144,8 +152,18 @@ R_RegisterShared(void)
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
 	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
 	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);
+	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
+	r_weaponlight = Cvar_Get("r_weaponlight", "1", CVAR_ARCHIVE);
 	r_minlight = Cvar_Get("r_minlight", "0", CVAR_ARCHIVE);
 	r_clear = Cvar_Get("r_clear", "0", 0);
+	/* textures that should always be filtered, even if r_2D_unfiltered or an unfiltered gl mode is used */
+	r_lerp_list = Cvar_Get("r_lerp_list", "", CVAR_ARCHIVE);
+	/* don't bilerp any 2D elements */
+	r_2D_unfiltered = Cvar_Get("r_2D_unfiltered", "0", CVAR_ARCHIVE);
+	/* don't bilerp videos */
+	r_videos_unfiltered = Cvar_Get("r_videos_unfiltered", "0", CVAR_ARCHIVE);
+
+	r_ui_atlas = Cvar_Get("r_ui_atlas", "1", CVAR_ARCHIVE);
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);
 	Cmd_AddCommand("screenshot", R_ScreenShot);

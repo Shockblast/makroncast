@@ -579,7 +579,7 @@ static void R_DrawDitherScreenAlpha(void)
 			}
 		}
 	}
-	PVR_SetFilter(PVR_FILTER_BILINEAR);                  /* restore */
+	PVR_ApplyTextureMode();                  /* restore user pref */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA); /* restore */
@@ -698,7 +698,7 @@ void R_DrawDitherScreen(void)
 			}
 		}
 	}
-	PVR_SetFilter(PVR_FILTER_BILINEAR);                  /* restore */
+	PVR_ApplyTextureMode();                  /* restore user pref */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA); /* restore */

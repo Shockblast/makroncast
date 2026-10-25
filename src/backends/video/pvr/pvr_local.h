@@ -332,6 +332,7 @@ void     PVR_SetBlend(int src, int dst);  /* GL-style blend factors */
 void     PVR_SetTexEnv(int env);         /* GL_REPLACE / GL_MODULATE / MODULATEALPHA */
 void     PVR_SetWrap(int clamp_1_repeat_0); /* UV wrap for the compiled header */
 void     PVR_SetFilter(int linear_1_nearest_0); /* magnification: BILINEAR default, NONE for dither */
+void     PVR_ApplyTextureMode(void); /* map shared r_texturemode (magnify part only) */
 void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
 void     PVR_SetDepthWrite(int mode); /* depth-write override, -1 = auto */
 void     PVR_SetCulling(int cull);         /* PVR_CULLING_* (alias MD2s only) */

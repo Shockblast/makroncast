@@ -86,9 +86,9 @@ R_SetDefaultState(void)
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glShadeModel(GL_SMOOTH);
 
-	if (gl_texturemode)
+	if (r_texturemode)
 	{
-		R_TextureMode(gl_texturemode->string);
+		R_TextureMode(r_texturemode->string);
 	}
 
 	if (gl_texturealphamode)
