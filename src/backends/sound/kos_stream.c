@@ -117,8 +117,12 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 		max_samples = STREAM_SCRATCH_SHORTS;
 
 	n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
-	if (n <= 0) {
-		/* End of track: loop from the start. */
+	if (n <= 0 && max_samples >= (STREAM_ALIGN_BYTES / 2)) {
+		/* End of track: loop from the start. Gated to full-quantum
+		 * requests: the wrap remainder near the ring end is smaller
+		 * than one DMA quantum and must not rewind the file (that
+		 * replays the track start into the ring and freezes
+		 * last_write_pos: same tiny request forever, poll -3). */
 		ADPCM_Music_SeekStart(adpcm_stream);
 		n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
 		if (n <= 0) {
@@ -134,8 +138,28 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	 * point, which is inaudible). */
 	n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
 	if (n <= 0) {
-		*smp_recv = 0;
-		return NULL;
+		/* Sub-quantum wrap remainder (or tail smaller than one DMA
+		 * quantum): answering zero freezes last_write_pos, so KOS
+		 * repeats the same tiny request forever (poll -3) while the
+		 * SPU ring keeps looping the prefill. Decode one full quantum
+		 * instead, from the intact position (no rewind here):
+		 * snd_stream_fill clamps the excess to the requested size.
+		 * Relies on exact fills (see ADPCM_Music_Read): with the old
+		 * systematic shortfall this quantum would align down to zero
+		 * as well. Only if the quantum itself is empty is it a true
+		 * EOF (or a persistent read error): then loop from the start. */
+		n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm,
+			STREAM_ALIGN_BYTES / 2);
+		if (n <= 0) {
+			ADPCM_Music_SeekStart(adpcm_stream);
+			n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
+		}
+		if (n > 0)
+			n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
+		if (n <= 0) {
+			*smp_recv = 0;
+			return NULL;
+		}
 	}
 
 	*smp_recv = n * 2;

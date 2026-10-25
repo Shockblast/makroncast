@@ -152,7 +152,11 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 
 		int written = 0;
 		int limit = (dec_count < dec_r_count) ? dec_count : dec_r_count;
-		for (int i = 0; i < limit && written + 2 < max_samples; i++)
+		/* Fill exactly to max_samples when data allows: KOS snd_stream
+		 * advances last_write_pos by what we return, so a systematic
+		 * shortfall drives the wrap branch into sub-quantum requests
+		 * (see adpcm_cb). Buffers hold max_samples by contract. */
+		for (int i = 0; i < limit && written + 2 <= max_samples; i++)
 		{
 			pcm[written++] = dec[i];
 			pcm[written++] = dec_r[i];
