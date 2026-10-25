@@ -239,6 +239,7 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	}
 
 	surf->lightmaptexturenum = pvr_lm_used - 1;
+	surf->entity = NULL; /* static bake: no entity context */
 
 	base = pvr_lm_ram[surf->lightmaptexturenum];
 	base += (surf->light_t * PVR_LM_BLOCK + surf->light_s) * PVR_LM_RAM_BPP;
@@ -358,7 +359,8 @@ LM_EndBuildingLightmaps(void)
 void
 R_RebuildWorldLightmaps(model_t *mod)
 {
-	int i;
+	int i, nsorted;
+	msurface_t **sorted;
 
 	if (!mod || mod->type != mod_brush)
 		return;
@@ -368,14 +370,22 @@ R_RebuildWorldLightmaps(model_t *mod)
 
 	LM_BeginBuildingLightmaps(mod);
 
-	for (i = 0; i < mod->numsurfaces; i++)
+	/* Same allocation order as the load-time bake (large first). */
+	sorted = NULL;
+	nsorted = 0;
+	if (mod->numsurfaces > 0)
 	{
-		msurface_t *surf = mod->surfaces + i;
-		if (surf->texinfo->flags &
-			(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
-			continue;
-		LM_CreateSurfaceLightmap(surf);
+		sorted = (msurface_t **)Mem_AllocTagged(
+			(size_t)mod->numsurfaces * sizeof(*sorted), TAG_TEMP);
+		if (sorted)
+			nsorted = R_LMSortLitSurfaces(mod, sorted, mod->numsurfaces);
 	}
+
+	for (i = 0; i < nsorted; i++)
+		LM_CreateSurfaceLightmap(sorted[i]);
+
+	if (sorted)
+		Mem_Free(sorted);
 
 	LM_EndBuildingLightmaps();
 }

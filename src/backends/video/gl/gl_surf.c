@@ -321,6 +321,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 							BLOCK_WIDTH * gl_lightmap_bytes,
 							gl_lightmap_bytes);
 
+					LM_MarkDynamicDirty(surf->dlight_t,
+							(surf->extents[1] >> 4) + 1);
+
 					R_Bind(gl_state.lightmap_textures + 0);
 					R_TexEnv(GL_MODULATE);
 
@@ -386,6 +389,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
 						gl_lightmap_bytes);
+				LM_MarkDynamicDirty(surf->dlight_t, tmax);
 			}
 			else
 			{
@@ -429,6 +433,7 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
 						gl_lightmap_bytes);
+				LM_MarkDynamicDirty(surf->dlight_t, tmax);
 			}
 		}
 
@@ -462,12 +467,16 @@ R_BlendLightmaps(const model_t *currentmodel)
 
 
 static void
-R_RenderBrushPoly(msurface_t *fa)
+R_RenderBrushPoly(msurface_t *fa, const entity_t *ent)
 {
 	int maps;
 	qboolean is_dynamic = false;
 
 	c_brush_polys++;
+
+	/* Entity owner for the dlight-space transform (Q2DOS surf->entity):
+	 * world draws pass NULL, brush draws their entity. */
+	fa->entity = ent;
 
 	if (fa->flags & SURF_DRAWTURB)
 	{
@@ -943,7 +952,7 @@ R_DrawTextureChains(void)
 			for ( ; s; s = s->texturechain)
 			{
 				R_UpdateGLBuffer(buf_singletex, image->texnum, 0, s->flags, 1);
-				R_RenderBrushPoly(s);
+				R_RenderBrushPoly(s, NULL);
 			}
 
 			image->texturechain = NULL;
@@ -1028,7 +1037,7 @@ R_DrawTextureChains(void)
 				if (s->flags & SURF_DRAWTURB)
 				{
 					R_UpdateGLBuffer(buf_singletex, image->texnum, 0, s->flags, 1);
-					R_RenderBrushPoly(s);
+					R_RenderBrushPoly(s, NULL);
 				}
 			}
 
@@ -1104,7 +1113,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 				else
 				{
 					R_UpdateGLBuffer(buf_singletex, image->texnum, 0, psurf->flags, 1);
-					R_RenderBrushPoly(psurf);
+					R_RenderBrushPoly(psurf, currententity);
 				}
 			}
 		}
@@ -1336,6 +1345,7 @@ R_GetBrushesLighting(void)
 				(!(surf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 			{
 				surf->lmchain_frame = r_framecount;	// don't add this twice to the chain
+				surf->entity = currententity;	// owner for the dlight-space transform
 				surf->lightmapchain = gl_lms.lightmap_surfaces[surf->lightmaptexturenum];
 				gl_lms.lightmap_surfaces[surf->lightmaptexturenum] = surf;
 			}
@@ -1396,6 +1406,7 @@ R_DrawWorld(void)
 			{
 				if (!(s->texinfo->flags & SURF_WARP))
 				{
+					s->entity = NULL;	// world owner: identity transform
 					s->lightmapchain = gl_lms.lightmap_surfaces[s->lightmaptexturenum];
 					gl_lms.lightmap_surfaces[s->lightmaptexturenum] = s;
 				}

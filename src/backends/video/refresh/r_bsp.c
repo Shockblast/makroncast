@@ -245,6 +245,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	int i, count, surfnum;
 	int planenum, side;
 	int ti;
+	msurface_t **sorted;
+	int nsorted, k;
 
 	in = (void *)(mod_base + l->fileofs);
 
@@ -268,6 +270,7 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 		out->numedges = LittleShort(in->numedges);
 		out->flags = 0;
 		out->polys = NULL;
+		out->entity = NULL;
 
 		planenum = LittleShort(in->planenum);
 		side = LittleShort(in->side);
@@ -311,11 +314,26 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 
 	LM_BeginBuildingLightmaps(loadmodel);
 
+	/* Allocate large surfaces first (fewer atlases, less VRAM).
+	 * Polygon construction stays in map order below. */
+	sorted = NULL;
+	nsorted = 0;
+	if (count > 0)
+	{
+		sorted = (msurface_t **)Mem_AllocTagged(
+			(size_t)count * sizeof(*sorted), TAG_TEMP);
+		if (sorted)
+			nsorted = R_LMSortLitSurfaces(loadmodel, sorted, count);
+	}
+
+	for (k = 0; k < nsorted; k++)
+		LM_CreateSurfaceLightmap(sorted[k]);
+
+	if (sorted)
+		Mem_Free(sorted);
+
 	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
 	{
-		if (!(out->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
-			LM_CreateSurfaceLightmap(out);
-
 		if (!(out->texinfo->flags & SURF_WARP))
 			LM_BuildPolygonFromSurface(loadmodel, out);
 	}

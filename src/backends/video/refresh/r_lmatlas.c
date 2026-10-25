@@ -15,6 +15,8 @@
  * renderer build (GL/GLdc/PVR, PC/DC).
  */
 
+#include <stdlib.h>
+
 #include "r_shared.h"
 
 void
@@ -72,4 +74,65 @@ R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, int *y)
 	}
 
 	return true;
+}
+
+typedef struct
+{
+	struct msurface_s *surf;
+	int area;
+} lm_sortentry_t;
+
+static int
+R_LMSortCompare(const void *a, const void *b)
+{
+	const lm_sortentry_t *sa = (const lm_sortentry_t *)a;
+	const lm_sortentry_t *sb = (const lm_sortentry_t *)b;
+
+	if (sa->area > sb->area)
+		return -1;
+	if (sa->area < sb->area)
+		return 1;
+	return 0;
+}
+
+/* Collects the lightmapped surfaces of a model sorted by luxel area,
+ * largest first (better skyline packing: fewer atlases, less VRAM).
+ * Fills out[] (capacity maxout) and returns the count. Allocation order
+ * does not affect correctness, only packing efficiency. */
+int
+R_LMSortLitSurfaces(struct model_s *mod, struct msurface_s **out, int maxout)
+{
+	lm_sortentry_t *tmp;
+	int i, n;
+
+	if (!mod || !out || maxout <= 0 || !mod->surfaces || mod->numsurfaces <= 0)
+		return 0;
+
+	tmp = (lm_sortentry_t *)Mem_AllocTagged(
+		(size_t)mod->numsurfaces * sizeof(*tmp), TAG_TEMP);
+	if (!tmp)
+		return 0;
+
+	n = 0;
+	for (i = 0; i < mod->numsurfaces; i++)
+	{
+		struct msurface_s *surf = mod->surfaces + i;
+
+		if (surf->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+			continue;
+
+		tmp[n].surf = surf;
+		tmp[n].area = (int)surf->extents[0] * (int)surf->extents[1];
+		n++;
+	}
+
+	qsort(tmp, (size_t)n, sizeof(*tmp), R_LMSortCompare);
+
+	if (n > maxout)
+		n = maxout;
+	for (i = 0; i < n; i++)
+		out[i] = tmp[i].surf;
+
+	Mem_Free(tmp);
+	return n;
 }

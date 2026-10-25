@@ -371,6 +371,11 @@ typedef struct msurface_s
 	int dlightframe;
 	int dlightbits;
 	qboolean dirty_lightmap;
+	/* Brush-model owner for the dlight-space transform (Q2DOS
+	 * surf->entity): NULL = world (identity). Set per frame wherever
+	 * surfaces are chained or walked for a potential dynamic rebuild;
+	 * read by R_BuildLightMap / PVR_LightVertex. */
+	const struct entity_s *entity;
 
 	int lightmaptexturenum;
 	byte styles[MAXLIGHTMAPS];
@@ -525,6 +530,12 @@ void R_BuildLightMap(struct msurface_s *surf, byte *dest, int stride, int bytes)
 void R_LMAtlasReset(int *allocated, int bw);
 qboolean R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, int *y);
 
+/* Collects the lightmapped surfaces of a model sorted by luxel area,
+ * largest first (better skyline packing: fewer atlases, less VRAM).
+ * Fills out[] (capacity maxout) and returns the count. Callsites: the
+ * bake loops in r_bsp/r_mcbsp and both R_RebuildWorldLightmaps. */
+int R_LMSortLitSurfaces(struct model_s *mod, struct msurface_s **out, int maxout);
+
 /* Shared single-write dynamic-lightmap block policy (r_lmdyn.c,
  * renderer-agnostic). Deferred renderers (GLdc) must write each dynamic
  * texture exactly once per frame; overflow surfaces fall back to their
@@ -536,6 +547,11 @@ qboolean R_LMDynPlace(struct msurface_s *surf, int *dyn_alloc, int bw, int bh);
  * path (atlas rebuild / per-vertex); entities + flashblend keep all lights.
  * Clamped 0..MAX_DLIGHTS. */
 int R_DlightWorldLimit(void);
+
+/* Dynamic-light distance cutoff (shared). Runtime version of DLIGHT_CUTOFF
+ * (Q2DOS r_lightcutoff): surfaces/luxels past intensity - cutoff are
+ * skipped. Guarded default keeps DLIGHT_CUTOFF when the cvar is NULL. */
+float R_DlightCutoff(void);
 
 /* Per-frame dlight stats (reset in R_PushDlights, read with r_speeds 1). */
 extern int r_dlight_marked;
@@ -609,6 +625,9 @@ extern cvar_t *r_intensity;
 extern cvar_t *r_dynamic;
 extern cvar_t *r_dlights_atlasmax; /* world-dlight budget for the atlas/vertex path */
 extern cvar_t *r_dlights_surfsmax; /* dynamic-atlas rebuild budget per frame */
+extern cvar_t *r_dlight_cutoff; /* runtime DLIGHT_CUTOFF (Q2DOS r_lightcutoff) */
+extern cvar_t *r_dlight_fastcull; /* Q2P squared-distance cull instead of AABB */
+extern cvar_t *r_lightmap_saturation; /* jitlight desaturation (1 = off) */
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;

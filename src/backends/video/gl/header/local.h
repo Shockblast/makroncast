@@ -385,7 +385,18 @@ typedef struct
 	/* the lightmap texture data needs to be kept in
 	   main memory so texsubimage can update properly */
 	byte *lightmap_buffer[MAX_LIGHTMAPS];
+
+	/* Dynamic-atlas (buffer 0) dirty row range for LM_UploadBlock(true):
+	 * expanded by LM_MarkDynamicDirty at every dynamic placement, reset
+	 * in LM_InitBlock. Row range (x = 0, w = BLOCK_WIDTH) keeps the
+	 * upload contiguous without UNPACK_ROW_LENGTH. */
+	int dyn_dirty_top;
+	int dyn_dirty_bottom;
 } gllightmapstate_t;
+
+/* Expands the dynamic-atlas dirty row range (gl_lightmap.c), called at
+ * every dynamic placement into buffer 0. */
+void LM_MarkDynamicDirty(int t, int tmax);
 
 extern glconfig_t gl_config;
 extern glstate_t gl_state;

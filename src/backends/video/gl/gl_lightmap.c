@@ -92,10 +92,22 @@ LM_InitBlock(void)
 {
 	R_LMAtlasReset(gl_lms.allocated, BLOCK_WIDTH);
 
+	gl_lms.dyn_dirty_top = BLOCK_HEIGHT;
+	gl_lms.dyn_dirty_bottom = 0;
+
 	if (gl_config.multitexture)
 	{
 		LM_AllocLightmapBuffer(gl_lms.current_lightmap_texture, false);
 	}
+}
+
+void
+LM_MarkDynamicDirty(int t, int tmax)
+{
+	if (t < gl_lms.dyn_dirty_top)
+		gl_lms.dyn_dirty_top = t;
+	if (t + tmax > gl_lms.dyn_dirty_bottom)
+		gl_lms.dyn_dirty_bottom = t + tmax;
 }
 
 void
@@ -106,7 +118,7 @@ LM_UploadBlock(qboolean dynamic)
 	const GLenum internal_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_INTERNAL_16 : GL_RGBA;
 	const GLenum data_type = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_DATA_TYPE_16 : GL_UNSIGNED_BYTE;
 	const GLenum data_fmt = (gl_lightmap_bytes == 2) ? GL_LIGHTMAP_FORMAT_16 : GL_RGBA;
-	int height = 0, i;
+	int i;
 
 	R_Bind(gl_state.lightmap_textures + texture);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -114,17 +126,19 @@ LM_UploadBlock(qboolean dynamic)
 
 	if (dynamic)
 	{
-		for (i = 0; i < BLOCK_WIDTH; i++)
+		/* Dirty row range only (see LM_MarkDynamicDirty): most frames
+		 * just a few surfaces carry dlights. Nothing placed means
+		 * nothing samples the block, so skip the upload entirely. */
+		if (gl_lms.dyn_dirty_bottom <= gl_lms.dyn_dirty_top)
 		{
-			if (gl_lms.allocated[i] > height)
-			{
-				height = gl_lms.allocated[i];
-			}
+			return;
 		}
 
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BLOCK_WIDTH,
-				height, data_fmt, data_type,
-				gl_lms.lightmap_buffer[buffer]);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, gl_lms.dyn_dirty_top, BLOCK_WIDTH,
+				gl_lms.dyn_dirty_bottom - gl_lms.dyn_dirty_top,
+				data_fmt, data_type,
+				gl_lms.lightmap_buffer[buffer] +
+				gl_lms.dyn_dirty_top * BLOCK_WIDTH * gl_lightmap_bytes);
 	}
 	else
 	{
@@ -210,6 +224,7 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	}
 
 	surf->lightmaptexturenum = gl_lms.current_lightmap_texture;
+	surf->entity = NULL; /* static bake: no entity context */
 	buffer = (gl_config.multitexture)? surf->lightmaptexturenum : 0;
 
 	base = gl_lms.lightmap_buffer[buffer];
@@ -302,7 +317,8 @@ LM_EndBuildingLightmaps(void)
 void
 R_RebuildWorldLightmaps(model_t *mod)
 {
-	int i;
+	int i, nsorted;
+	msurface_t **sorted;
 
 	if (!mod || mod->type != mod_brush)
 		return;
@@ -313,14 +329,22 @@ R_RebuildWorldLightmaps(model_t *mod)
 
 	LM_BeginBuildingLightmaps(mod);
 
-	for (i = 0; i < mod->numsurfaces; i++)
+	/* Same allocation order as the load-time bake (large first). */
+	sorted = NULL;
+	nsorted = 0;
+	if (mod->numsurfaces > 0)
 	{
-		msurface_t *surf = mod->surfaces + i;
-		if (surf->texinfo->flags &
-			(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
-			continue;
-		LM_CreateSurfaceLightmap(surf);
+		sorted = (msurface_t **)Mem_AllocTagged(
+			(size_t)mod->numsurfaces * sizeof(*sorted), TAG_TEMP);
+		if (sorted)
+			nsorted = R_LMSortLitSurfaces(mod, sorted, mod->numsurfaces);
 	}
+
+	for (i = 0; i < nsorted; i++)
+		LM_CreateSurfaceLightmap(sorted[i]);
+
+	if (sorted)
+		Mem_Free(sorted);
 
 	LM_EndBuildingLightmaps();
 }

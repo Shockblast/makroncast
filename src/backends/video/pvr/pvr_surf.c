@@ -44,7 +44,22 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 	int lnum, i;
 	float frad, fdist, fminlight, dist, bright, dist2, fmin2;
 	vec3_t impact, delta;
+	vec3_t dlorigin, tmp;
+	vec3_t forward, right, up;
+	const struct entity_s *ent;
+	qboolean rotated;
 	int limit = R_DlightWorldLimit();
+
+	/* Brush-model entities live in model space: fold the light into
+	 * it (Q2DOS). World surfaces (ent == NULL) keep the direct path.
+	 * v is model-local for entities, world-space for the world. */
+	ent = surf->entity;
+	rotated = false;
+	if (ent && (ent->angles[0] || ent->angles[1] || ent->angles[2]))
+	{
+		rotated = true;
+		AngleVectors(ent->angles, forward, right, up);
+	}
 
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++) {
 		dlight_t *dl;
@@ -56,17 +71,34 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 
 		dl = &r_newrefdef.dlights[lnum];
 		frad = dl->intensity;
-		fdist = DotProduct(dl->origin, plane->normal) - plane->dist;
+
+		if (ent)
+		{
+			VectorSubtract(dl->origin, ent->origin, dlorigin);
+			if (rotated)
+			{
+				VectorCopy(dlorigin, tmp);
+				dlorigin[0] = DotProduct(tmp, forward);
+				dlorigin[1] = -DotProduct(tmp, right);
+				dlorigin[2] = DotProduct(tmp, up);
+			}
+		}
+		else
+		{
+			VectorCopy(dl->origin, dlorigin);
+		}
+
+		fdist = DotProduct(dlorigin, plane->normal) - plane->dist;
 		frad -= fabsf(fdist);         /* max intensity on the plane */
 
-		fminlight = DLIGHT_CUTOFF;
+		fminlight = R_DlightCutoff();
 		if (frad < fminlight)
 			continue;
 		fminlight = frad - fminlight;
 
 		/* closest point on the plane to the light */
 		for (i = 0; i < 3; i++)
-			impact[i] = dl->origin[i] - plane->normal[i] * fdist;
+			impact[i] = dlorigin[i] - plane->normal[i] * fdist;
 
 		/* v lies on the plane: in-plane offset from the impact point */
 		VectorSubtract(v, impact, delta);
@@ -98,6 +130,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	mtexinfo_t *tex;
 	int smax, tmax, size, ls, lt, maps;
 	float s, t;
+	float sat, fgrey;
 	unsigned racc, gacc, bacc;
 
 	if (!surf || !surf->samples || !r_worldmodel->lightdata)
@@ -152,6 +185,25 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		racc = (unsigned)(racc * boost);
 		gacc = (unsigned)(gacc * boost);
 		bacc = (unsigned)(bacc * boost);
+		/* jitlight saturation (Q2P): desaturate the accumulators
+		 * before the proportional rescale, same order as
+		 * R_BuildLightMap; default 1.0 is an exact no-op. */
+		sat = 1.0f;
+		if (r_lightmap_saturation)
+		{
+			sat = r_lightmap_saturation->value;
+			if (sat < 0.0f)
+				sat = 0.0f;
+			if (sat > 1.0f)
+				sat = 1.0f;
+		}
+		if (sat < 1.0f)
+		{
+			fgrey = racc * 0.33f + gacc * 0.34f + bacc * 0.33f;
+			racc = (unsigned)(racc * sat + fgrey * (1.0f - sat));
+			gacc = (unsigned)(gacc * sat + fgrey * (1.0f - sat));
+			bacc = (unsigned)(bacc * sat + fgrey * (1.0f - sat));
+		}
 		/* Rescale like R_BuildLightMap: keep 0..255, and if any
 		 * channel overflows, scale all three proportionally so hue
 		 * survives (a hard clamp blows highlights to white). */
@@ -431,6 +483,7 @@ void PVR_DrawWorldLightmaps(void)
 		if (!img->registration_sequence || !img->texturechain)
 			continue;
 		for (s = img->texturechain; s; s = s->texturechain) {
+			s->entity = NULL;	/* world owner: identity transform */
 			image_t *lm;
 			if (s->flags & SURF_SKIP_MASK)
 				continue;
@@ -643,6 +696,7 @@ void PVR_DrawWorldGlow(void)
 		if (!img->registration_sequence || !img->texturechain)
 			continue;
 		for (s = img->texturechain; s; s = s->texturechain) {
+			s->entity = NULL;	/* world owner: identity transform */
 			mtexinfo_t *tex;
 			image_t *glow;
 
@@ -811,6 +865,7 @@ static void R_DrawPVRChains(void)
 		PVR_FlushState();              /* compile header if state changed */
 
 		for (s = img->texturechain; s; s = s->texturechain) {
+			s->entity = NULL;	/* world owner: identity transform */
 			if (s->flags & SURF_SKIP_MASK)
 				continue;              /* sky: skybox pass */
 			if (s->flags & SURF_DRAWTURB) {
@@ -1000,6 +1055,8 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 	{
 		image_t *img;
 		msurface_t *s = psurf;
+
+		s->entity = currententity;	/* owner for the dlight-space transform */
 
 		pplane = s->plane;
 		dot = DotProduct(modelorg, pplane->normal) - pplane->dist;

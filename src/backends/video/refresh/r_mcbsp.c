@@ -402,6 +402,8 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	const mcb_rface_t *in;
 	msurface_t *out;
 	int i, count;
+	msurface_t **sorted;
+	int nsorted, k;
 
 	in = (const mcb_rface_t *)MCBR_Section(MCB_SEC_RFACE,
 			sizeof(mcb_rface_t), &count);
@@ -425,6 +427,7 @@ MCBSP_LoadFaces(model_t *loadmodel)
 		out->flags = LittleShort(in->flags);
 		out->plane = loadmodel->planes + LittleLong(in->plane_idx);
 		out->texinfo = loadmodel->texinfo + ti;
+		out->entity = NULL;
 		out->texturemins[0] = LittleShort(in->texturemins[0]);
 		out->texturemins[1] = LittleShort(in->texturemins[1]);
 		out->extents[0] = LittleShort(in->extents[0]);
@@ -449,18 +452,30 @@ MCBSP_LoadFaces(model_t *loadmodel)
 		}
 	}
 
-	/* Second pass: build the lightmap atlas (identical to classic) */
+	/* Second pass: build the lightmap atlas (identical to classic).
+	 * Large surfaces allocate first (fewer atlases, less VRAM);
+	 * polygon construction stays in map order. */
 	LM_BeginBuildingLightmaps(loadmodel);
 	out = loadmodel->surfaces;
 
+	sorted = NULL;
+	nsorted = 0;
+	if (count > 0)
+	{
+		sorted = (msurface_t **)Mem_AllocTagged(
+			(size_t)count * sizeof(*sorted), TAG_TEMP);
+		if (sorted)
+			nsorted = R_LMSortLitSurfaces(loadmodel, sorted, count);
+	}
+
+	for (k = 0; k < nsorted; k++)
+		LM_CreateSurfaceLightmap(sorted[k]);
+
+	if (sorted)
+		Mem_Free(sorted);
+
 	for (i = 0; i < count; i++, out++)
 	{
-		if (!(out->texinfo->flags &
-				(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
-		{
-			LM_CreateSurfaceLightmap(out);
-		}
-
 		if (!(out->texinfo->flags & SURF_WARP))
 		{
 			LM_BuildPolygonFromSurface(loadmodel, out);

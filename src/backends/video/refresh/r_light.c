@@ -30,6 +30,18 @@ R_DlightWorldLimit(void)
 	return v;
 }
 
+float
+R_DlightCutoff(void)
+{
+	float v;
+	if (!r_dlight_cutoff)
+		return (float)DLIGHT_CUTOFF;
+	v = r_dlight_cutoff->value;
+	if (v < 0.0f)
+		v = 0.0f;
+	return v;
+}
+
 /*
 =============
 R_MarkSurfaceLights
@@ -42,8 +54,10 @@ void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 {
 	msurface_t	*surf;
 	int			i;
+	float		cutoff;
 
 	surf = r_worldmodel->surfaces + node->firstsurface;
+	cutoff = R_DlightCutoff();
 
 	for (i = 0; i < node->numsurfaces; i++, surf++)
 	{
@@ -62,10 +76,10 @@ void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 		/* [Makroncast Optimization: Exact Range and Projection Culling]
 		 * 1. Perpendicular Distance Check:
 		 *    If the perpendicular distance is greater than the light's radius
-		 *    minus the DLIGHT_CUTOFF threshold, it cannot possibly illuminate it.
+		 *    minus the cutoff threshold, it cannot possibly illuminate it.
 		 */
 		float abs_dist = (dist < 0) ? -dist : dist;
-		if (abs_dist >= light->intensity - DLIGHT_CUTOFF)
+		if (abs_dist >= light->intensity - cutoff)
 			continue;
 
 		/* 2. Texture-Space Bounding Box Overlap Check:
@@ -75,21 +89,60 @@ void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframe
 		mtexinfo_t *tex = surf->texinfo;
 		if (tex)
 		{
-			vec3_t impact;
-			float local[2];
-			float minlight = sqrtf(light->intensity * light->intensity - abs_dist * abs_dist);
-
-			impact[0] = light->origin[0] - surf->plane->normal[0] * dist;
-			impact[1] = light->origin[1] - surf->plane->normal[1] * dist;
-			impact[2] = light->origin[2] - surf->plane->normal[2] * dist;
-
-			local[0] = DotProduct(impact, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
-			local[1] = DotProduct(impact, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
-
-			if (local[0] + minlight < 0 || local[0] - minlight > surf->extents[0] ||
-				local[1] + minlight < 0 || local[1] - minlight > surf->extents[1])
+			if (r_dlight_fastcull && r_dlight_fastcull->value)
 			{
-				continue;
+				/* Q2P LordHavoc fast path: squared distance from the
+				 * light impact to the clamped surface extents, no
+				 * sqrtf. Cheaper but less precise than the AABB
+				 * projection below (default); cvar-gated for
+				 * low-budget frames. */
+				vec3_t impact;
+				float local0, local1, s, t, dist2;
+				float maxdist = (light->intensity - cutoff) * (light->intensity - cutoff);
+
+				impact[0] = light->origin[0] - surf->plane->normal[0] * dist;
+				impact[1] = light->origin[1] - surf->plane->normal[1] * dist;
+				impact[2] = light->origin[2] - surf->plane->normal[2] * dist;
+
+				local0 = DotProduct(impact, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
+				local1 = DotProduct(impact, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
+
+				s = local0 + 0.5f;
+				if (s < 0)
+					s = 0;
+				else if (s > surf->extents[0])
+					s = surf->extents[0];
+				s = local0 - s;
+
+				t = local1 + 0.5f;
+				if (t < 0)
+					t = 0;
+				else if (t > surf->extents[1])
+					t = surf->extents[1];
+				t = local1 - t;
+
+				dist2 = s * s + t * t + dist * dist;
+				if (dist2 >= maxdist)
+					continue;
+			}
+			else
+			{
+				vec3_t impact;
+				float local[2];
+				float minlight = sqrtf(light->intensity * light->intensity - abs_dist * abs_dist);
+
+				impact[0] = light->origin[0] - surf->plane->normal[0] * dist;
+				impact[1] = light->origin[1] - surf->plane->normal[1] * dist;
+				impact[2] = light->origin[2] - surf->plane->normal[2] * dist;
+
+				local[0] = DotProduct(impact, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
+				local[1] = DotProduct(impact, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
+
+				if (local[0] + minlight < 0 || local[0] - minlight > surf->extents[0] ||
+					local[1] + minlight < 0 || local[1] - minlight > surf->extents[1])
+				{
+					continue;
+				}
 			}
 		}
 
@@ -118,11 +171,13 @@ void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 	cplane_t	*splitplane;
 	float		dist;
 	int			intensity;
+	float		cutoff;
 
 	if (node->contents != CONTENTS_NODE)
 		return;
 
 	splitplane = node->plane;
+	cutoff = R_DlightCutoff();
 
 	/* [Makroncast Optimization: SH-4 Prefetch]
 	 * Pull both BSP children into the operand cache before evaluating the
@@ -134,13 +189,13 @@ void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 	dist = DotProduct(light->origin, splitplane->normal) - splitplane->dist;
 	intensity = light->intensity;
 
-	if (dist > intensity - DLIGHT_CUTOFF)
+	if (dist > intensity - cutoff)
 	{
 		R_MarkLights(light, bit, node->children[0], lightframecount, mark_surface_lights);
 		return;
 	}
 
-	if (dist < -intensity + DLIGHT_CUTOFF)
+	if (dist < -intensity + cutoff)
 	{
 		R_MarkLights(light, bit, node->children[1], lightframecount, mark_surface_lights);
 		return;
@@ -319,6 +374,8 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 	dlight_t	*dl;
 	vec3_t		dist;
 	vec3_t		pointcolor;
+	float		sat;
+	float		grey;
 
 	/* r_worldmodel can be NULL during a map change: the server clears the
 	   hunk (and invalidates r_worldmodel) while the loading plaque still
@@ -337,7 +394,28 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 	if (r == -1)
 		VectorCopy(vec3_origin, color);
 	else
+	{
 		VectorCopy(pointcolor, color);
+
+		/* jitlight saturation (Q2P): entity lighting matches the
+		 * desaturated lightmaps; default 1.0 is an exact no-op. */
+		sat = 1.0f;
+		if (r_lightmap_saturation)
+		{
+			sat = r_lightmap_saturation->value;
+			if (sat < 0.0f)
+				sat = 0.0f;
+			if (sat > 1.0f)
+				sat = 1.0f;
+		}
+		if (sat < 1.0f)
+		{
+			grey = color[0] * 0.33f + color[1] * 0.34f + color[2] * 0.33f;
+			color[0] = color[0] * sat + grey * (1.0f - sat);
+			color[1] = color[1] * sat + grey * (1.0f - sat);
+			color[2] = color[2] * sat + grey * (1.0f - sat);
+		}
+	}
 
 	/* add dynamic lights (entities keep all lights: no atlas budget here).
 	 * Squared reject before the sqrt: most entities are out of range. */
@@ -412,6 +490,10 @@ R_AddDynamicLights(msurface_t *surf)
 	int sd, td;
 	float fdist, frad, fminlight;
 	vec3_t impact, local;
+	vec3_t dlorigin, tmp;
+	vec3_t forward, right, up;
+	const struct entity_s *ent;
+	qboolean rotated;
 	int s, t;
 	int i;
 	int smax, tmax;
@@ -427,6 +509,18 @@ R_AddDynamicLights(msurface_t *surf)
 	limit = R_DlightWorldLimit();
 	r_dlight_dynbuilds++;
 
+	/* Entity transform for brush models (func_door, func_rotating):
+	 * marking stays world-space (Q2P approximation), the bake folds
+	 * the light into model space (Q2DOS). World surfaces keep the
+	 * direct path. */
+	ent = surf->entity;
+	rotated = false;
+	if (ent && (ent->angles[0] || ent->angles[1] || ent->angles[2]))
+	{
+		rotated = true;
+		AngleVectors(ent->angles, forward, right, up);
+	}
+
 	for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 	{
 		if (lnum >= limit)
@@ -438,12 +532,29 @@ R_AddDynamicLights(msurface_t *surf)
 
 		dl = &r_newrefdef.dlights[lnum];
 		frad = dl->intensity;
-		fdist = DotProduct(dl->origin, surf->plane->normal) -
+
+		if (ent)
+		{
+			VectorSubtract(dl->origin, ent->origin, dlorigin);
+			if (rotated)
+			{
+				VectorCopy(dlorigin, tmp);
+				dlorigin[0] = DotProduct(tmp, forward);
+				dlorigin[1] = -DotProduct(tmp, right);
+				dlorigin[2] = DotProduct(tmp, up);
+			}
+		}
+		else
+		{
+			VectorCopy(dl->origin, dlorigin);
+		}
+
+		fdist = DotProduct(dlorigin, surf->plane->normal) -
 				surf->plane->dist;
 		frad -= fabsf(fdist);
 
 		/* rad is now the highest intensity on the plane */
-		fminlight = DLIGHT_CUTOFF;
+		fminlight = R_DlightCutoff();
 
 		if (frad < fminlight)
 		{
@@ -454,7 +565,7 @@ R_AddDynamicLights(msurface_t *surf)
 
 		for (i = 0; i < 3; i++)
 		{
-			impact[i] = dl->origin[i] -
+			impact[i] = dlorigin[i] -
 						surf->plane->normal[i] * fdist;
 		}
 
@@ -476,6 +587,9 @@ R_AddDynamicLights(msurface_t *surf)
 
 			for (s = 0, fsacc = 0; s < smax; s++, fsacc += 16, pfBL += 3)
 			{
+				/* Bruceleeto: prefetch next luxel iteration */
+				CPU_Prefetch(pfBL + 3);
+
 				sd = Q_ftol(local[0] - fsacc);
 
 				if (sd < 0)
@@ -523,12 +637,13 @@ void
 R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 {
 	int smax, tmax;
-	int r, g, b, a, max;
+	int r, g, b, a, max, grey;
 	int i, j, size;
 	byte *lightmap;
 	float scale[4];
 	int nummaps;
 	float *bl;
+	float sat;
 
 	if (surf->texinfo->flags &
 		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
@@ -539,6 +654,18 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 	smax = (surf->extents[0] >> 4) + 1;
 	tmax = (surf->extents[1] >> 4) + 1;
 	size = smax * tmax;
+
+	/* jitlight saturation (Q2P gl_lightmap_saturation), hoisted once
+	 * per surface: 1.0 (default) disables it exactly (skipped per texel). */
+	sat = 1.0f;
+	if (r_lightmap_saturation)
+	{
+		sat = r_lightmap_saturation->value;
+		if (sat < 0.0f)
+			sat = 0.0f;
+		if (sat > 1.0f)
+			sat = 1.0f;
+	}
 
 	if (size > (sizeof(s_blocklights) >> 4))
 	{
@@ -666,98 +793,194 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 
 store:
 
-	stride -= (smax << (bytes == 2 ? 1 : 2));
+	/* Split store loops by byte width (no per-texel branch). Both paths
+	 * keep the exact historical packing: 16-bit is RGB1555 with gamma +
+	 * 5-bit quant + alpha bit, 32-bit is gamma-corrected RGBA8. Both
+	 * apply jitlight saturation (Q2P) toward grey before the overbright
+	 * rescale; sat == 1.0 (default) skips it exactly. */
 	bl = s_blocklights;
 
-	for (i = 0; i < tmax; i++, dest += stride)
+	if (bytes == 2)
 	{
-		for (j = 0; j < smax; j++)
+		uint16_t *dest16 = (uint16_t *)dest;
+		int stride16 = (stride >> 1) - smax;
+
+		for (i = 0; i < tmax; i++, dest16 += stride16)
 		{
-			r = Q_ftol(bl[0]);
-			g = Q_ftol(bl[1]);
-			b = Q_ftol(bl[2]);
-
-			/* catch negative lights */
-			if (r < 0)
+			for (j = 0; j < smax; j++)
 			{
-				r = 0;
+				r = Q_ftol(bl[0]);
+				g = Q_ftol(bl[1]);
+				b = Q_ftol(bl[2]);
+
+				/* catch negative lights */
+				if (r < 0)
+				{
+					r = 0;
+				}
+
+				if (g < 0)
+				{
+					g = 0;
+				}
+
+				if (b < 0)
+				{
+					b = 0;
+				}
+
+				/* determine the brightest of the three color components */
+				if (r > g)
+				{
+					max = r;
+				}
+				else
+				{
+					max = g;
+				}
+
+				if (b > max)
+				{
+					max = b;
+				}
+
+				/* jitlight saturation: pull toward grey before rescale */
+				if (sat < 1.0f)
+				{
+					grey = (int)(r * 0.33f + g * 0.34f + b * 0.33f);
+					r = (int)(r * sat + grey * (1.0f - sat));
+					g = (int)(g * sat + grey * (1.0f - sat));
+					b = (int)(b * sat + grey * (1.0f - sat));
+				}
+
+				/* alpha is ONLY used for the mono lightmap case. For this
+				   reason we set it to the brightest of the color components
+				   so that things don't get too dim. */
+				a = max;
+
+				/* rescale all the color components if the
+				   intensity of the greatest channel exceeds
+				   1.0 */
+				if (max > 255)
+				{
+#ifdef __sh__
+					float t = 255.0f * shz_invf((float)max);
+#else
+					float t = 255.0F / max;
+#endif
+
+					r = (int)(r * t);
+					g = (int)(g * t);
+					b = (int)(b * t);
+					a = (int)(a * t);
+				}
+
+				/* Minlight floor via the shared table (identity when
+				 * r_minlight is 0). Gamma + 5-bit quant per the
+				 * GL_LIGHTMAP_PACK_RGB1555 convention. */
+				r = r_minlighttable[r];
+				g = r_minlighttable[g];
+				b = r_minlighttable[b];
+
+				*dest16++ = (uint16_t)
+					((((a > 0) ? 1 : 0) << 15) |
+					 (pal_quant5[pal_gammatable[r]] << 10) |
+					 (pal_quant5[pal_gammatable[g]] << 5) |
+					 pal_quant5[pal_gammatable[b]]);
+
+				bl += 3;
 			}
+		}
+	}
+	else
+	{
+		stride -= (smax << 2);
 
-			if (g < 0)
+		for (i = 0; i < tmax; i++, dest += stride)
+		{
+			for (j = 0; j < smax; j++)
 			{
-				g = 0;
-			}
+				r = Q_ftol(bl[0]);
+				g = Q_ftol(bl[1]);
+				b = Q_ftol(bl[2]);
 
-			if (b < 0)
-			{
-				b = 0;
-			}
+				/* catch negative lights */
+				if (r < 0)
+				{
+					r = 0;
+				}
 
-			/* determine the brightest of the three color components */
-			if (r > g)
-			{
-				max = r;
-			}
-			else
-			{
-				max = g;
-			}
+				if (g < 0)
+				{
+					g = 0;
+				}
 
-			if (b > max)
-			{
-				max = b;
-			}
+				if (b < 0)
+				{
+					b = 0;
+				}
 
-			/* alpha is ONLY used for the mono lightmap case. For this
-			   reason we set it to the brightest of the color components
-			   so that things don't get too dim. */
-			a = max;
+				/* determine the brightest of the three color components */
+				if (r > g)
+				{
+					max = r;
+				}
+				else
+				{
+					max = g;
+				}
 
-			/* rescale all the color components if the
-			   intensity of the greatest channel exceeds
-			   1.0 */
-			if (max > 255)
-			{
-				float t = 255.0F / max;
+				if (b > max)
+				{
+					max = b;
+				}
 
-				r = (int)(r * t);
-				g = (int)(g * t);
-				b = (int)(b * t);
-				a = (int)(a * t);
-			}
+				/* jitlight saturation: pull toward grey before rescale */
+				if (sat < 1.0f)
+				{
+					grey = (int)(r * 0.33f + g * 0.34f + b * 0.33f);
+					r = (int)(r * sat + grey * (1.0f - sat));
+					g = (int)(g * sat + grey * (1.0f - sat));
+					b = (int)(b * sat + grey * (1.0f - sat));
+				}
 
-			/* Minlight floor via the shared table (identity when r_minlight
-			 * is 0, so the old minlight_set branch is folded in). Gamma
-			 * is applied per-branch below: the 4-byte path gamma-corrects
-			 * (GL parity), the 2-byte path packs raw (GL parity: it never
-			 * applied gamma). */
-			r = r_minlighttable[r];
-			g = r_minlighttable[g];
-			b = r_minlighttable[b];
+				/* alpha is ONLY used for the mono lightmap case. For this
+				   reason we set it to the brightest of the color components
+				   so that things don't get too dim. */
+				a = max;
 
-			if (bytes == 2)
-			{
-				/* 16-bit packed path (GL only: PVR always builds 4-byte
-				 * and packs to RGB565 at upload). Exact equivalent of
-				 * GL_LIGHTMAP_PACK_RGB1555 (gamma + 5-bit quant + a>0). */
-				int r5 = pal_quant5[pal_gammatable[r]];
-				int g5 = pal_quant5[pal_gammatable[g]];
-				int b5 = pal_quant5[pal_gammatable[b]];
-				int a1 = (a > 0) ? 1 : 0;
-				*(unsigned short *)dest = (unsigned short)
-					((a1 << 15) | (r5 << 10) | (g5 << 5) | b5);
-				dest += 2;
-			}
-			else
-			{
+				/* rescale all the color components if the
+				   intensity of the greatest channel exceeds
+				   1.0 */
+				if (max > 255)
+				{
+#ifdef __sh__
+					float t = 255.0f * shz_invf((float)max);
+#else
+					float t = 255.0F / max;
+#endif
+
+					r = (int)(r * t);
+					g = (int)(g * t);
+					b = (int)(b * t);
+					a = (int)(a * t);
+				}
+
+				/* Minlight floor via the shared table (identity when
+				 * r_minlight is 0, so the old minlight_set branch is
+				 * folded in), then gamma (GL parity). */
+				r = r_minlighttable[r];
+				g = r_minlighttable[g];
+				b = r_minlighttable[b];
+
 				dest[0] = pal_gammatable[r];
 				dest[1] = pal_gammatable[g];
 				dest[2] = pal_gammatable[b];
 				dest[3] = (byte)a;
 				dest += 4;
-			}
 
-			bl += 3;
+				bl += 3;
+			}
 		}
 	}
 }
