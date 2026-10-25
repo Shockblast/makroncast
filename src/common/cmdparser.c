@@ -1081,99 +1081,172 @@ Cmd_CompleteCommand(const char *partial)
 const char *
 Cmd_CompleteMapCommand(const char *partial)
 {
-	char **mapNames;
-	int nMaps;
+	static const char *patterns[] = {"maps/*.bsp", "maps/*.mcbsp"};
+	static const int npatterns = 2;
+	char **mapNames[2];
+	int nMaps[2];
+	size_t len;
+	int i, j, k, p, nbMatches, total;
+	char *mapName, *lastsep, *dot;
+	const char **pmatch;
+	qboolean partialFillContinue = true;
 
-	if ((mapNames = FS_ListFiles2("maps/*.bsp", &nMaps, 0, 0)) != NULL)
+	len = strlen(partial);
+	Mem_Zero(retval, sizeof(retval));
+
+	total = 0;
+
+	for (p = 0; p < npatterns; p++)
 	{
-		size_t len;
-		int i, j, k, nbMatches;
-		char *mapName, *lastsep;
-		const char **pmatch;
-		qboolean partialFillContinue = true;
+		mapNames[p] = NULL;
+		nMaps[p] = 0;
+		mapNames[p] = FS_ListFiles2(patterns[p], &nMaps[p], 0, 0);
 
-		len = strlen(partial);
-		nbMatches = 0;
-		Mem_Zero(retval, sizeof(retval));
-
-		pmatch = malloc(nMaps * sizeof(char*));
-		YQ2_COM_CHECK_OOM(pmatch, "malloc()", nMaps * sizeof(char*))
-		if (!pmatch)
+		if (mapNames[p])
 		{
-			/* unaware about YQ2_ATTR_NORETURN_FUNCPTR? */
-			FS_FreeList(mapNames, nMaps);
-			return retval;
+			total += nMaps[p];
+		}
+	}
+
+	if (!total)
+	{
+		return NULL;
+	}
+
+	pmatch = malloc(total * sizeof(char *));
+	YQ2_COM_CHECK_OOM(pmatch, "malloc()", total * sizeof(char *))
+	if (!pmatch)
+	{
+		for (p = 0; p < npatterns; p++)
+		{
+			if (mapNames[p])
+			{
+				FS_FreeList(mapNames[p], nMaps[p]);
+			}
 		}
 
-		for (i = 0; i < nMaps - 1; i++)
+		return NULL;
+	}
+
+	nbMatches = 0;
+
+	for (p = 0; p < npatterns; p++)
+	{
+		if (!mapNames[p])
 		{
-			if ((lastsep = strrchr(mapNames[i], '/')))
+			continue;
+		}
+
+		for (i = 0; i < nMaps[p]; i++)
+		{
+			if ((lastsep = strrchr(mapNames[p][i], '/')))
 			{
 				mapName = lastsep + 1;
 			}
 			else
 			{
-				mapName = mapNames[i];
+				mapName = mapNames[p][i];
 			}
 
-			mapName = strtok(mapName, ".");
+			/* strip the extension in place (list is freed below) */
+			if ((dot = strrchr(mapName, '.')))
+			{
+				*dot = '\0';
+			}
 
 			/* check for exact match */
 			if (!Q_strcasecmp(partial, mapName))
 			{
-				Q_strlcpy(retval, partial, sizeof(retval));
+				Q_strlcpy(retval, mapName, sizeof(retval));
+				nbMatches = -1;
+				break;
 			}
 
 			/* check for partial match */
 			else if (!Q_strncasecmp(partial, mapName, len))
 			{
-				pmatch[nbMatches] = mapName;
-				nbMatches++;
-			}
-		}
-
-		if (nbMatches == 1)
-		{
-			Q_strlcpy(retval, pmatch[0], sizeof(retval));
-		}
-		else if (nbMatches > 1)
-		{
-			Com_Printf("\n=================\n\n");
-
-			/* Sort it */
-			qsort(pmatch, nbMatches, sizeof(pmatch[0]), Q_sort_strcomp);
-			size_t pmatchlen = strlen(pmatch[0]);
-
-			for (j = 0; j < nbMatches; j++)
-			{
-				Com_Printf("%s\n", pmatch[j]);
-			}
-
-			//partial complete
-			for (j = 0; j < pmatchlen; j++)
-			{
-				for (k = 1; k < nbMatches; k++)
+				/* dedupe (bsp + mcbsp cook of the same map, file + pak) */
+				for (j = 0; j < nbMatches; j++)
 				{
-					if (j >= strlen(pmatch[k]) || tolower((unsigned char)pmatch[0][j]) != tolower((unsigned char)pmatch[k][j]))
+					if (!Q_strcasecmp(pmatch[j], mapName))
 					{
-						partialFillContinue = false;
 						break;
 					}
 				}
 
-				if (partialFillContinue)
+				if (j == nbMatches)
 				{
-					retval[j] = pmatch[0][j];
-				}
-				else
-				{
-					break;
+					pmatch[nbMatches] = mapName;
+					nbMatches++;
 				}
 			}
 		}
 
-		free(pmatch);
-		FS_FreeList(mapNames, nMaps);
+		if (nbMatches < 0)
+		{
+			break;
+		}
+	}
+
+	if (nbMatches < 0)
+	{
+		/* exact match: retval already holds the canonical name */
+	}
+	else if (nbMatches == 1)
+	{
+		Q_strlcpy(retval, pmatch[0], sizeof(retval));
+	}
+	else if (nbMatches > 1)
+	{
+		size_t pmatchlen;
+
+		Com_Printf("\n=================\n\n");
+
+		/* Sort it */
+		qsort(pmatch, nbMatches, sizeof(pmatch[0]), Q_sort_strcomp);
+		pmatchlen = strlen(pmatch[0]);
+
+		for (j = 0; j < nbMatches; j++)
+		{
+			Com_Printf("%s\n", pmatch[j]);
+		}
+
+		//partial complete
+		for (j = 0; j < pmatchlen; j++)
+		{
+			for (k = 1; k < nbMatches; k++)
+			{
+				if (j >= strlen(pmatch[k]) || tolower((unsigned char)pmatch[0][j]) != tolower((unsigned char)pmatch[k][j]))
+				{
+					partialFillContinue = false;
+					break;
+				}
+			}
+
+			if (partialFillContinue)
+			{
+				retval[j] = pmatch[0][j];
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+
+	free(pmatch);
+
+	for (p = 0; p < npatterns; p++)
+	{
+		if (mapNames[p])
+		{
+			FS_FreeList(mapNames[p], nMaps[p]);
+		}
+	}
+
+	if (!nbMatches)
+	{
+		return NULL;
 	}
 
 	return retval;
