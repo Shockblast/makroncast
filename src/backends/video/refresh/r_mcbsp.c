@@ -120,16 +120,22 @@ MCBR_Data(int id)
 
 	if ((len < 0) || (len > mcbr_scratch_len))
 	{
+		Com_DPrintf("%s: section %d len %d outside scratch (len %d)\n",
+				__func__, id, len, mcbr_scratch_len);
 		return NULL;
 	}
 
 	if (FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0)
 	{
+		Com_DPrintf("%s: section %d seek to ofs %d FAILED\n",
+				__func__, id, ofs);
 		return NULL;
 	}
 
 	if (FS_Read(mcbr_scratch, len, mcbr_f) != len)
 	{
+		Com_DPrintf("%s: section %d SHORT READ (wanted %d at ofs %d)\n",
+				__func__, id, len, ofs);
 		return NULL;
 	}
 
