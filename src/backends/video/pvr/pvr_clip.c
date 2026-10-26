@@ -86,7 +86,13 @@ static inline void ClipEdge(const clipvert_t *v1, const clipvert_t *v2, clipvert
 
 static inline void SubmitVert(const clipvert_t *cv, uint32_t flags)
 {
+#ifdef __sh__
+	/* FSRRA + 1 Newton step (see PVR_EmitAliasPrim): w > 0, near-clipped. */
+	float invw = shz_invf(cv->pos.w);
+	invw = invw * (2.0f - cv->pos.w * invw);
+#else
 	const float invw = 1.0f / cv->pos.w;
+#endif
 	pvr_vertex_t *vert = pvr_dr_target(NULL);
 
 	vert->flags = flags;

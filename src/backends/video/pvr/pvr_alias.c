@@ -147,7 +147,14 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	if (allvis && !is_fan) {
 		/* triangle strip: emit all verts, last with EOL */
 		for (i = 0; i < count; i++) {
+#ifdef __sh__
+			/* FSRRA + 1 Newton step: ~float-exact at ~1/4 the
+			 * cost of an FDIV. w > 0 here (near-clipped). */
+			float invw = shz_invf(prim[i].w);
+			invw = invw * (2.0f - prim[i].w * invw);
+#else
 			float invw = 1.0f / prim[i].w;
+#endif
 			pvr_vertex_t *vp = pvr_dr_target(NULL);
 			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 			vp->x = prim[i].x * invw;
