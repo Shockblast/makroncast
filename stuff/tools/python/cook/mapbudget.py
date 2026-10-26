@@ -102,6 +102,34 @@ def tex_names(blob):
 MONSTER_ALIASES = {"chick": "bitch", "gladiator": "gladiatr"}
 
 
+# monster voice dirs use full names (sound/chick, sound/gladiator), unlike
+# the truncated model dirs. Only files over the stream limit matter for
+# the arena; short ones only grow static SPU (counted as lump sum).
+def monster_sounds(base, classnames):
+    longish, static_bytes = [], 0
+    for c in classnames:
+        if not c.startswith("monster_"):
+            continue
+        d = os.path.join(base, "sound", c[len("monster_"):])
+        try:
+            files = os.listdir(d)
+        except OSError:
+            continue
+        for fn in sorted(files):
+            if not fn.endswith(".adpcm"):
+                continue
+            try:
+                size = os.path.getsize(os.path.join(d, fn))
+            except OSError:
+                continue
+            samples = size * 2  # 4-bit mono
+            if samples > SFXSTREAM_MAX_SAMPLES:
+                longish.append((c + "/" + fn, samples))
+            else:
+                static_bytes += size // 2  # spu keeps adpcm as-is (/2 of pcm)
+    return longish, static_bytes
+
+
 # classnames the game precaches by code convention (not via "model" keys)
 def classname_models(classnames):
     refs = set()
@@ -256,6 +284,15 @@ def analyze_map(mappath, base):
             stream_offenders.append((n, samples))
         else:
             static_spu += size  # uploaded whole (wav bytes ~= spu bytes)
+
+    # Boss/long monster voices: code-precached per monster present, not in
+    # the entity noise list. Upper bound (whole dir over the limit counts).
+    mlong, mstatic = monster_sounds(base, classnames)
+    static_spu += mstatic
+    for n, samples in mlong:
+        stream_bytes += samples // 2
+        stream_n += 1
+        stream_offenders.append((n, samples))
 
     hunk = render + collision + light + model_disk + pool
     return {
