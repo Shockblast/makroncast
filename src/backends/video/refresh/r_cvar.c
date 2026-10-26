@@ -75,6 +75,7 @@ cvar_t *r_dlights_surfsmax;
 cvar_t *r_dlight_cutoff;
 cvar_t *r_dlight_fastcull;
 cvar_t *r_lightmap_saturation;
+cvar_t *r_lightstyle_epsilon;
 cvar_t *r_polyblend;
 cvar_t *r_flashblend;
 cvar_t *r_glow;
@@ -153,6 +154,7 @@ R_RegisterShared(void)
 	r_dlight_cutoff = Cvar_Get("r_dlight_cutoff", "64", CVAR_ARCHIVE);
 	r_dlight_fastcull = Cvar_Get("r_dlight_fastcull", "0", CVAR_ARCHIVE);
 	r_lightmap_saturation = Cvar_Get("r_lightmap_saturation", "1", CVAR_ARCHIVE);
+	r_lightstyle_epsilon = Cvar_Get("r_lightstyle_epsilon", "0.3", CVAR_ARCHIVE);
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
 	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
 	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);

@@ -629,6 +629,7 @@ extern cvar_t *r_dlights_surfsmax; /* dynamic-atlas rebuild budget per frame */
 extern cvar_t *r_dlight_cutoff; /* runtime DLIGHT_CUTOFF (Q2DOS r_lightcutoff) */
 extern cvar_t *r_dlight_fastcull; /* Q2P squared-distance cull instead of AABB */
 extern cvar_t *r_lightmap_saturation; /* jitlight desaturation (1 = off) */
+extern cvar_t *r_lightstyle_epsilon; /* animated-style rebuild band over the baked value (0 = exact) */
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;

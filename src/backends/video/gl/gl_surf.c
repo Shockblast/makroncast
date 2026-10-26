@@ -48,6 +48,37 @@ qboolean LM_AllocBlock(int w, int h, int *x, int *y);
 void R_SetCacheState(msurface_t *surf);
 void R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes);
 
+/* Animated-style rebuild band (ps2_lightstyle_epsilon): the reference is
+ * the baked value, not an exact compare or a fixed grid. CL_RunLightStyles
+ * steps every style at 10Hz, and flicker styles oscillate rather than
+ * ramp -- an exact compare rebuilds (and on GLdc re-uploads whole) ten
+ * times a second for sub-perceptual wobble. 0.3 drops the wobble and
+ * keeps every real animation; >1.0 also silences the stock flicker. */
+static qboolean
+LM_StyleMoved(const msurface_t *surf)
+{
+	float eps = 0.3f;
+	int maps;
+
+	if (r_lightstyle_epsilon)
+	{
+		eps = r_lightstyle_epsilon->value;
+	}
+
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
+	{
+		float d = r_newrefdef.lightstyles[surf->styles[maps]].white -
+			surf->cached_light[maps];
+
+		if (d > eps || d < -eps)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 static void
 R_DrawGLPoly(msurface_t *fa)
 {
@@ -491,14 +522,15 @@ R_RenderBrushPoly(msurface_t *fa, const entity_t *ent)
 		return;	// lighting already done at this point for mtex
 	}
 
-	/* check for lightmap modification */
+	/* check for lightmap modification (banded: see LM_StyleMoved).
+	 * The count loop is kept: maps is read below for the style test. */
 	for (maps = 0; maps < MAXLIGHTMAPS && fa->styles[maps] != 255; maps++)
 	{
-		if (r_newrefdef.lightstyles[fa->styles[maps]].white !=
-			fa->cached_light[maps])
-		{
-			goto dynamic;
-		}
+	}
+
+	if (LM_StyleMoved(fa))
+	{
+		goto dynamic;
 	}
 
 	/* dynamic this frame or dynamic previously */
@@ -813,13 +845,11 @@ R_RegenAllLightmaps()
 				continue;
 			}
 
-			// Any dynamic lights on this surface?
-			for (map = 0; map < MAXLIGHTMAPS && surf->styles[map] != 255; map++)
+			// Any dynamic lights on this surface, or an animated
+			// style drifted past the rebuild band?
+			if (LM_StyleMoved(surf))
 			{
-				if (r_newrefdef.lightstyles[surf->styles[map]].white != surf->cached_light[map])
-				{
-					goto dynamic_surf;
-				}
+				goto dynamic_surf;
 			}
 
 			// Surface is considered to have dynamic lights if it had them in the previous frame
