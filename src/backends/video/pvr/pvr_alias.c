@@ -351,7 +351,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	if (is_mcmd)
 	{
 		Metrics_Begin("R_MCMDDecode");
-		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
+		MCMD_EnsureFrames(paliashdr, currententity, currententity->oldframe,
 			currententity->frame);
 		Metrics_End();   /* R_MCMDDecode */
 		currententity->frame = 1;
@@ -606,7 +606,7 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 	save_oldframe = e->oldframe;
 	if (is_mcmd)
 	{
-		MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
+		MCMD_EnsureFrames(paliashdr, e, e->oldframe, e->frame);
 		e->frame = 1;
 		e->oldframe = 0;
 	}

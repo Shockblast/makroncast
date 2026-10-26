@@ -372,6 +372,9 @@ mcmd_pool_store(mcmdmodel_t *mm, int src)
 
 typedef struct
 {
+	const void *entity;	/* drawing entity; consecutive draws of the same
+				   entity resume from its own last frame even when
+				   other entities clobber the shared draw pair */
 	const void *model;	/* owner; dangling after hunk clear -> flush */
 	int frame;
 	int size;		/* MCMD_SLOT_HDR + nxyz*4 */
@@ -395,6 +398,7 @@ MCMD_GlobalFlush(void)
 		{
 			Z_Free(mcmd_gcache[s].data);
 			mcmd_gcache[s].used = false;
+			mcmd_gcache[s].entity = NULL;
 			mcmd_gcache[s].model = NULL;
 		}
 	}
@@ -403,13 +407,14 @@ MCMD_GlobalFlush(void)
 }
 
 static qboolean
-mcmd_gfetch(const void *model, int frame, byte *dst, int size)
+mcmd_gfetch(const void *entity, const void *model, int frame, byte *dst, int size)
 {
 	int s;
 
 	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
 	{
-		if (mcmd_gcache[s].used && mcmd_gcache[s].model == model &&
+		if (mcmd_gcache[s].used && mcmd_gcache[s].entity == entity &&
+			mcmd_gcache[s].model == model &&
 			mcmd_gcache[s].frame == frame &&
 			mcmd_gcache[s].size == size)
 		{
@@ -423,7 +428,7 @@ mcmd_gfetch(const void *model, int frame, byte *dst, int size)
 }
 
 static void
-mcmd_gstore(const void *model, int frame, const byte *src, int size)
+mcmd_gstore(const void *entity, const void *model, int frame, const byte *src, int size)
 {
 	int s, victim;
 	unsigned oldest;
@@ -435,7 +440,8 @@ mcmd_gstore(const void *model, int frame, const byte *src, int size)
 	   reuse across entities). */
 	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
 	{
-		if (mcmd_gcache[s].used && mcmd_gcache[s].model == model &&
+		if (mcmd_gcache[s].used && mcmd_gcache[s].entity == entity &&
+			mcmd_gcache[s].model == model &&
 			mcmd_gcache[s].frame == frame &&
 			mcmd_gcache[s].size == size)
 		{
@@ -468,6 +474,7 @@ mcmd_gstore(const void *model, int frame, const byte *src, int size)
 
 		Z_Free(mcmd_gcache[victim].data);
 		mcmd_gcache[victim].used = false;
+		mcmd_gcache[victim].entity = NULL;
 		mcmd_gcache[victim].model = NULL;
 		mcmd_gcache_bytes -= mcmd_gcache[victim].size;
 	}
@@ -487,6 +494,7 @@ mcmd_gstore(const void *model, int frame, const byte *src, int size)
 		return;
 
 	Mem_Copy(mcmd_gcache[s].data, src, (size_t)size);
+	mcmd_gcache[s].entity = entity;
 	mcmd_gcache[s].model = model;
 	mcmd_gcache[s].frame = frame;
 	mcmd_gcache[s].size = size;
@@ -506,7 +514,7 @@ self-sufficient: slots may be clobbered between draws freely.
 =================
 */
 void
-MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
+MCMD_EnsureFrames(void *hdr, const void *ent, int oldframe, int frame)
 {
 	mcmdmodel_t *mm;
 	byte *s0, *s1;
@@ -548,7 +556,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mcmd_pool_touch(mm, found);
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
 		}
-		else if (mcmd_gfetch(mm, oldframe, s0, slottize))
+		else if (mcmd_gfetch(ent, mm, oldframe, s0, slottize))
 		{
 			/* Cross-entity hit: another draw already integrated
 			   this frame. Slot copy only, no VLC work. */
@@ -589,7 +597,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mm->slot_frame[0] = oldframe;
 			mcmd_pool_touch(mm, 0);
 			mcmd_pool_store(mm, 0);
-			mcmd_gstore(mm, oldframe, s0, slottize);
+			mcmd_gstore(ent, mm, oldframe, s0, slottize);
 		}
 	}
 	else
@@ -621,7 +629,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mcmd_pool_touch(mm, found);
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
 		}
-		else if (mcmd_gfetch(mm, frame, s1, slottize))
+		else if (mcmd_gfetch(ent, mm, frame, s1, slottize))
 		{
 			mm->slot_frame[1] = frame;
 			mcmd_pool_touch(mm, 1);
@@ -665,7 +673,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mm->slot_frame[1] = frame;
 			mcmd_pool_touch(mm, 1);
 			mcmd_pool_store(mm, 1);
-			mcmd_gstore(mm, frame, s1, slottize);
+			mcmd_gstore(ent, mm, frame, s1, slottize);
 		}
 	}
 	else
