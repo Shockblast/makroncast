@@ -26,6 +26,24 @@ int PVR_2DStatQuads(void) { return pvr2d_quads; }
 int PVR_2DStatVerts(void) { return pvr2d_verts; }
 void PVR_2DStatReset(void) { pvr2d_quads = 0; pvr2d_verts = 0; }
 
+/* GL parity for r_2D_unfiltered: point-sample it_pic 2D quads unless the
+ * pic is on r_lerp_list (same rule as R_LoadPic on GL). The TA has no
+ * per-texture filter, so this is decided per draw; zero overhead and no
+ * behavior change while the cvar is 0. */
+static qboolean PVR_Unfiltered2D(const image_t *img)
+{
+	const char *lerplist;
+
+	if (!r_2D_unfiltered || !r_2D_unfiltered->value)
+		return false;
+	if (!img || img->type != it_pic)
+		return false;
+	lerplist = (r_lerp_list && r_lerp_list->string) ? r_lerp_list->string : NULL;
+	if (!lerplist)
+		return true;
+	return strstr(lerplist, img->name) == NULL;
+}
+
 /* Emit one textured 2D quad (2 triangles) into the PT list. */
 static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			   float sl, float tl, float sh, float th)
@@ -33,9 +51,14 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	pvr_vertex_t *vp;
 	float xs[4], ys[4], us[4], vs[4];
 	int tri, k;
+	qboolean unfiltered;
 
 	if (w <= 0 || h <= 0 || !img || !img->pvr_vram)
 		return;
+
+	unfiltered = PVR_Unfiltered2D(img);
+	if (unfiltered)
+		PVR_SetFilter(PVR_FILTER_NEAREST);
 
 	PVR_ListBegin(PVR_LIST_PT_POLY);
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
@@ -72,6 +95,9 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			pvr_dr_commit(vp);
 		}
 	}
+
+	if (unfiltered)
+		PVR_ApplyTextureMode();            /* restore user pref */
 }
 
 /* Solid-color 2D fill (untextured, PT list). c = 8-bit palette index. */

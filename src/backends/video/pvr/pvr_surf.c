@@ -494,6 +494,10 @@ void PVR_DrawWorldLightmaps(void)
 	 * -> PVR_LM_AllocDynamic) after Begin, and are uploaded in
 	 * PVR_DrawEntityLightmaps. Both share the same per-frame atlas. */
 
+	/* GL parity (gl_lightmap.c uploads LINEAR regardless of r_texturemode):
+	 * force bilinear for the multiply pass, restore the user pref below. */
+	PVR_SetFilter(PVR_FILTER_BILINEAR);
+
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
 			continue;
@@ -573,6 +577,8 @@ void PVR_DrawWorldLightmaps(void)
 			}
 		}
 	}
+
+	PVR_ApplyTextureMode();            /* restore user pref */
 }
 
 /* Fill a surface poly's texcoords + full-bright WHITE colors, then emit.
@@ -608,6 +614,9 @@ PVR_DrawEntityLightmaps(void)
 {
 	int k, tr_open = 0;
 	int need_dyn = 0;
+
+	/* Same GL parity as the world multiply above: lightmaps stay bilinear. */
+	PVR_SetFilter(PVR_FILTER_BILINEAR);
 
 	/* Dynamic entries need their blocks in this frame's dynamic atlas
 	   before anything is emitted. The world pass already uploaded once
@@ -681,6 +690,8 @@ PVR_DrawEntityLightmaps(void)
 
 	if (s_lm_ent_n > 0)
 		PVR_RestoreWorldMatrix();
+
+	PVR_ApplyTextureMode();            /* restore user pref */
 }
 
 /*
