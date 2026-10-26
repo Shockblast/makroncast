@@ -357,6 +357,144 @@ mcmd_pool_store(mcmdmodel_t *mm, int src)
 	mcmd_pool_touch(mm, victim);
 }
 
+/* Cross-model decoded-frame victim cache (fixed byte budget, LRU).
+ *
+ * Per-model slots 0/1 are the draw pair and get clobbered by every entity
+ * sharing the model, so with several monsters on the same phase-shifted
+ * animation the pair never holds a usable resume hint and every draw
+ * re-integrates from the run head (up to ~200 VLC steps ~= 30ms on SH-4).
+ * This cache keeps recently decoded frames across models and entities:
+ * a hit turns a cold integrate into a slot copy. Bounded by construction
+ * (never more than MCMD_GCACHE_BYTES), keyed by model pointer, so it is
+ * flushed whenever the hunk island is cleared (MCMD_GlobalFlush). */
+#define MCMD_GCACHE_BYTES (48 * 1024)
+#define MCMD_GCACHE_SLOTS 32
+
+typedef struct
+{
+	const void *model;	/* owner; dangling after hunk clear -> flush */
+	int frame;
+	int size;		/* MCMD_SLOT_HDR + nxyz*4 */
+	unsigned age;
+	qboolean used;
+	byte *data;
+} mcmd_gcentry_t;
+
+static mcmd_gcentry_t mcmd_gcache[MCMD_GCACHE_SLOTS];
+static int mcmd_gcache_bytes;
+static unsigned mcmd_gcache_tick;
+
+void
+MCMD_GlobalFlush(void)
+{
+	int s;
+
+	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
+	{
+		if (mcmd_gcache[s].used)
+		{
+			Z_Free(mcmd_gcache[s].data);
+			mcmd_gcache[s].used = false;
+			mcmd_gcache[s].model = NULL;
+		}
+	}
+
+	mcmd_gcache_bytes = 0;
+}
+
+static qboolean
+mcmd_gfetch(const void *model, int frame, byte *dst, int size)
+{
+	int s;
+
+	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
+	{
+		if (mcmd_gcache[s].used && mcmd_gcache[s].model == model &&
+			mcmd_gcache[s].frame == frame &&
+			mcmd_gcache[s].size == size)
+		{
+			Mem_Copy(dst, mcmd_gcache[s].data, (size_t)size);
+			mcmd_gcache[s].age = ++mcmd_gcache_tick;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static void
+mcmd_gstore(const void *model, int frame, const byte *src, int size)
+{
+	int s, victim;
+	unsigned oldest;
+
+	if (size <= 0 || size > MCMD_GCACHE_BYTES)
+		return;
+
+	/* Refresh in place when already cached (re-decoded, e.g. slot
+	   reuse across entities). */
+	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
+	{
+		if (mcmd_gcache[s].used && mcmd_gcache[s].model == model &&
+			mcmd_gcache[s].frame == frame &&
+			mcmd_gcache[s].size == size)
+		{
+			Mem_Copy(mcmd_gcache[s].data, src, (size_t)size);
+			mcmd_gcache[s].age = ++mcmd_gcache_tick;
+			return;
+		}
+	}
+
+	/* Evict oldest until the entry fits. */
+	while (mcmd_gcache_bytes + size > MCMD_GCACHE_BYTES)
+	{
+		victim = -1;
+		oldest = 0;
+
+		for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
+		{
+			if (!mcmd_gcache[s].used)
+				continue;
+
+			if (victim < 0 || mcmd_gcache[s].age < oldest)
+			{
+				victim = s;
+				oldest = mcmd_gcache[s].age;
+			}
+		}
+
+		if (victim < 0)
+			return;
+
+		Z_Free(mcmd_gcache[victim].data);
+		mcmd_gcache[victim].used = false;
+		mcmd_gcache[victim].model = NULL;
+		mcmd_gcache_bytes -= mcmd_gcache[victim].size;
+	}
+
+	for (s = 0; s < MCMD_GCACHE_SLOTS; s++)
+	{
+		if (!mcmd_gcache[s].used)
+			break;
+	}
+
+	if (s >= MCMD_GCACHE_SLOTS)
+		return;
+
+	mcmd_gcache[s].data = Z_TagMalloc((size_t)size, TAG_MODEL);
+
+	if (!mcmd_gcache[s].data)
+		return;
+
+	Mem_Copy(mcmd_gcache[s].data, src, (size_t)size);
+	mcmd_gcache[s].model = model;
+	mcmd_gcache[s].frame = frame;
+	mcmd_gcache[s].size = size;
+	mcmd_gcache[s].age = ++mcmd_gcache_tick;
+	mcmd_gcache[s].used = true;
+	mcmd_gcache_bytes += size;
+}
+
 /*
 =================
 MCMD_EnsureFrames
@@ -410,6 +548,14 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mcmd_pool_touch(mm, found);
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
 		}
+		else if (mcmd_gfetch(mm, oldframe, s0, slottize))
+		{
+			/* Cross-entity hit: another draw already integrated
+			   this frame. Slot copy only, no VLC work. */
+			mm->slot_frame[0] = oldframe;
+			mcmd_pool_touch(mm, 0);
+			Metrics_AccumulateCount("MCMD_GHit", 1);
+		}
 		else
 		{
 			/* Pool miss: integrate, resuming from the best cached
@@ -443,6 +589,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mm->slot_frame[0] = oldframe;
 			mcmd_pool_touch(mm, 0);
 			mcmd_pool_store(mm, 0);
+			mcmd_gstore(mm, oldframe, s0, slottize);
 		}
 	}
 	else
@@ -473,6 +620,12 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mcmd_pool_touch(mm, 1);
 			mcmd_pool_touch(mm, found);
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
+		}
+		else if (mcmd_gfetch(mm, frame, s1, slottize))
+		{
+			mm->slot_frame[1] = frame;
+			mcmd_pool_touch(mm, 1);
+			Metrics_AccumulateCount("MCMD_GHit", 1);
 		}
 		else
 		{
@@ -512,6 +665,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mm->slot_frame[1] = frame;
 			mcmd_pool_touch(mm, 1);
 			mcmd_pool_store(mm, 1);
+			mcmd_gstore(mm, frame, s1, slottize);
 		}
 	}
 	else

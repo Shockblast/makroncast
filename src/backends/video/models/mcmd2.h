@@ -19,10 +19,11 @@
 /* Draw-pair + LRU frame cache: slots 0/1 are the draw pair (the draw
  * path indexes ofs_frames + {0,1}*framesize, so their layout is fixed),
  * 2.. are pure cache for entities sharing a model at different animation
- * phases. Was 2 (pair only): every shared-model draw re-integrated from
- * the run head (~10 bit-serial VLC steps ~= ms on SH-4). 8 covers ~6
- * cached phases; per-model hunk cost grows by (POOL-2) slots. */
-#define MCMD_POOL_SLOTS 8
+ * phases. Was 8 (pair + 6 LRU); the cross-model global victim cache
+ * (models.c, 48KB zone, LRU by bytes, flushed by MCMD_GlobalFlush)
+ * now covers sharing, so the pair alone remains here. Per-model hunk
+ * cost drops by (POOL-2) slots. */
+#define MCMD_POOL_SLOTS 2
 
 typedef struct
 {
