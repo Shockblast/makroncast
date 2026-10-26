@@ -53,9 +53,18 @@ void *Hunk_Alloc_f(size_t size) {
 	void *ptr = MEM_IslandAlloc(hunk_island, aligned);
 
 	if (!ptr && size > 0) {
-		Com_Error(ERR_FATAL, "Hunk_Alloc: Failed to allocate %zu bytes (Used: %zu/%zu)",
-			size, MEM_GetIslandUsed(TAG_MAP),
-			MEM_GetIslandCapacity(TAG_MAP));
+		size_t used = MEM_GetIslandUsed(TAG_MAP);
+		size_t cap = MEM_GetIslandCapacity(TAG_MAP);
+		/* No largest-free-block query behind the bridge, but the
+		 * verdict is still sound: free >= ask yet alloc failed
+		 * means no single contiguous run fits (fragmentation or
+		 * alignment), otherwise it is plain exhaustion. */
+		Com_Error(ERR_FATAL, "Hunk_Alloc: Failed to allocate %zu bytes "
+			"(Used: %zu/%zu, free %zu) -- %s",
+			size, used, cap, (cap > used) ? cap - used : 0,
+			(cap > used && cap - used >= aligned) ?
+			"likely FRAGMENTATION (free total fits, no run does)" :
+			"EXHAUSTION (free total too small)");
 	}
 
 	if (ptr) {
