@@ -155,8 +155,10 @@ static qboolean PVR_LM_AllocAtlas(void)
 		TAG_RENDER_TEMP);
 	if (!pvr_lm_ram[pvr_lm_used])
 		return false;
-	Mem_Zero(pvr_lm_ram[pvr_lm_used],
-		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
+	/* Gaps to white (modulate-neutral), not black: LINEAR sampling bleeds
+	 * block edges into the unpacked texels between blocks. */
+	Mem_Set(pvr_lm_ram[pvr_lm_used],
+		0xFF, (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
 	pvr_lm_used++;
 	return true;
 }

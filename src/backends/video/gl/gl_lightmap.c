@@ -63,9 +63,11 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 {
 	const unsigned int lightmap_size =
 		BLOCK_WIDTH * BLOCK_HEIGHT * gl_lightmap_bytes;
+	qboolean fresh = false;
 
 	if (!gl_lms.lightmap_buffer[buffer])
 	{
+		fresh = true;
 		gl_lms.lightmap_buffer[buffer] = Mem_AllocTagged (lightmap_size, TAG_RENDERER);
 		if (gl_lms.lightmap_buffer[buffer])
 		{
@@ -81,9 +83,13 @@ LM_AllocLightmapBuffer(int buffer, qboolean clean)
 		Com_Error(ERR_FATAL, "%s: Could not allocate lightmap buffer %d\n",
 			__func__, buffer);
 	}
-	if (clean)
+	if (clean || fresh)
 	{
-		Mem_Zero (gl_lms.lightmap_buffer[buffer], lightmap_size);
+		/* Gaps to white (modulate-neutral 1.0), not black: the packer
+		 * leaves unused texels between blocks and LINEAR filtering
+		 * bleeds block edges into them. Black gaps would darken seams;
+		 * 0xFF is white in both RGBA8 and RGB1555 (alpha bit set). */
+		Mem_Set(gl_lms.lightmap_buffer[buffer], 0xFF, lightmap_size);
 	}
 }
 
