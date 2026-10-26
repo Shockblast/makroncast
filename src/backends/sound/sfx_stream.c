@@ -37,8 +37,11 @@
 /* Divert threshold: AICA per-buffer sample limit (see ALdc buffer.c). */
 #define SFXSTREAM_MAX_SAMPLES 65534
 
-/* Per-map resident arena for long ADPCM data (4-bit, 11025Hz mono). */
-#define SFXSTREAM_ARENA_SIZE (512 * 1024)
+/* Per-map resident arena for long ADPCM data (4-bit, 11025Hz mono).
+ * Sized by mapbudget.py over all 116 maps: worst stream set is 229KB /
+ * 4 slots (mine1, entity ambients + full monster-voice roster as upper
+ * bound), so 256KB leaves headroom and frees 256KB of hunk. */
+#define SFXSTREAM_ARENA_SIZE (256 * 1024)
 #define SFXSTREAM_ARENA_SLOTS 12
 
 /* Stream voices (music owns the 4th KOS stream handle). */
