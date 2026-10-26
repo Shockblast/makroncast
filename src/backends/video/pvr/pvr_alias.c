@@ -28,8 +28,13 @@
 
 static mem_buffer_t s_lerp_buf = NULL;
 static mem_buffer_t s_colU_buf = NULL;
+static mem_buffer_t s_clip_buf = NULL;
 static float *s_lerp = NULL;
 static uint32_t *s_colU = NULL;   /* per-unique-vert lit colors (hoisted) */
+static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
+				     * the glcmd index stream repeats shared
+				     * verts ~2x, so per-index FTRV here
+				     * recomputes the same transform) */
 
 /* Alias scratch in StaticPool (not BSS): two named buffers under
  * TAG_RENDERER, visible in Mem_Analyze/RAMView. Renderer lifetime
@@ -39,7 +44,7 @@ PVR_AliasScratch(void)
 {
 	mem_island_t st;
 
-	if (s_lerp && s_colU)
+	if (s_lerp && s_colU && s_clip)
 		return true;
 
 	st = Mem_FindIsland("StaticPool");
@@ -58,7 +63,17 @@ PVR_AliasScratch(void)
 		s_colU = Mem_BufferData(s_colU_buf);
 	}
 
-	return s_lerp && s_colU;
+	if (st && !s_clip_buf)
+	{
+		/* +16 over-alloc: shz_vec4_t wants 16B alignment and the
+		 * island's guarantee is unknown, so align manually. */
+		s_clip_buf = Mem_BufferCreate(st, "pvr_alias_clip",
+			sizeof(shz_vec4_t) * MAX_VERTS + 16, TAG_RENDERER);
+		s_clip = (shz_vec4_t *)(((uintptr_t)Mem_BufferData(s_clip_buf)
+			+ 15u) & ~(uintptr_t)15u);
+	}
+
+	return s_lerp && s_colU && s_clip;
 }
 
 #define PVR_ALIAS_MAX_PRIM 64
@@ -107,21 +122,20 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
  * mid-way (committed verts without EOL) desyncs the TA stream and
  * corrupts every primitive submitted after it. Returns 1 if the whole
  * primitive was behind the near plane (dropped). */
-static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
+static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 			     const int *idx, const float *tex, const uint32_t *col)
 {
-	shz_vec4_t clip[PVR_ALIAS_MAX_PRIM];
+	shz_vec4_t prim[PVR_ALIAS_MAX_PRIM];
 	int anyvis = 0, allvis = 1;
 	int i, a, b, c;
 
 	if (count < PVR_MIN_POLY_VERTS || count > PVR_ALIAS_MAX_PRIM)
 		return 0;
 
-	/* transform + visibility (no submits yet) */
+	/* gather pre-transformed clip verts + visibility (no submits yet) */
 	for (i = 0; i < count; i++) {
-		const float *p = &lerp[idx[i] * 4];
-		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(p[0], p[1], p[2], 1.0f));
-		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
+		prim[i] = clip[idx[i]];
+		if (prim[i].w >= prim[i].z + PVR_NEAR_CLIP_EPSILON)
 			anyvis = 1;
 		else
 			allvis = 0;
@@ -133,11 +147,11 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 	if (allvis && !is_fan) {
 		/* triangle strip: emit all verts, last with EOL */
 		for (i = 0; i < count; i++) {
-			float invw = 1.0f / clip[i].w;
+			float invw = 1.0f / prim[i].w;
 			pvr_vertex_t *vp = pvr_dr_target(NULL);
 			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-			vp->x = clip[i].x * invw;
-			vp->y = clip[i].y * invw;
+			vp->x = prim[i].x * invw;
+			vp->y = prim[i].y * invw;
 			vp->z = invw + pvr_depth_bias;
 			vp->u = tex[i * 2];
 			vp->v = tex[i * 2 + 1];
@@ -161,7 +175,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const float *lerp,
 		} else {
 			a = i; b = i + 1; c = i + 2;
 		}
-		PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+		PVR_ClipAndSubmitTriangle(prim[a], prim[b], prim[c],
 					  tex[a * 2], tex[a * 2 + 1],
 					  tex[b * 2], tex[b * 2 + 1],
 					  tex[c * 2], tex[c * 2 + 1],
@@ -202,6 +216,18 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		Metrics_End();   /* R_AliasShade (per-unique-vert shade) */
 	}
 
+	/* Hoisted model->clip transform: one FTRV per UNIQUE vert. The
+	 * glcmd index stream repeats shared verts across prims, so the
+	 * old per-index transform recomputed ~2x. PVR_EmitAliasPrim now
+	 * only gathers + submits. */
+	Metrics_Begin("R_AliasXform");
+	for (j = 0; j < paliashdr->num_xyz; j++)
+	{
+		const float *p = &s_lerp[j * 4];
+		s_clip[j] = shz_xmtrx_transform_vec4(shz_vec4_init(p[0], p[1], p[2], 1.0f));
+	}
+	Metrics_End();   /* R_AliasXform */
+
 	while (1)
 	{
 		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
@@ -237,7 +263,7 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			n++;
 		} while (n < count);
 
-		PVR_EmitAliasPrim(count, is_fan, s_lerp, idx, tex, col);
+		PVR_EmitAliasPrim(count, is_fan, s_clip, idx, tex, col);
 	}
 }
 
