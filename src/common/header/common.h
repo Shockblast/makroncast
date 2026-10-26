@@ -581,10 +581,6 @@ qboolean Netchan_CanReliable(netchan_t *chan);
 
 cmodel_t *CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum);
 
-/* MCMD cross-model decoded-frame victim cache (models.c): flush whenever
- * the hunk island is cleared, or entries would point at freed models. */
-void MCMD_GlobalFlush(void);
-
 /* registers cm_mcbsp cvar + mapverify command (idempotent) */
 void CM_Init(void);
 

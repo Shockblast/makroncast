@@ -206,7 +206,6 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 
 	if (!white)
 	{
-		Metrics_Begin("R_AliasShade");
 		/* Directional shade + minlight floor + gamma, mirroring the
 		 * GL entity path (gl_mesh.c: minlight[] then GLBUFFER_COLOR's
 		 * pal_gammatable). No intensity boost here either: GL only
@@ -220,7 +219,6 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			int b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
 			s_colU[j] = PVR_PackLightGamma(r, g, b, alpha8);
 		}
-		Metrics_End();   /* R_AliasShade (per-unique-vert shade) */
 	}
 
 	/* Hoisted model->clip transform: one FTRV per UNIQUE vert. The
@@ -351,7 +349,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	if (is_mcmd)
 	{
 		Metrics_Begin("R_MCMDDecode");
-		MCMD_EnsureFrames(paliashdr, currententity, currententity->oldframe,
+		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
 			currententity->frame);
 		Metrics_End();   /* R_MCMDDecode */
 		currententity->frame = 1;
@@ -530,7 +528,6 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
 		    move, frontv, backv);
 	Metrics_End();
-	Metrics_AccumulateCount("R_AliasVerts", (uint64_t)paliashdr->num_xyz);
 
 	/* base skin pass (directional lighting) */
 	Metrics_Begin("R_AliasEmit");
@@ -606,7 +603,7 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 	save_oldframe = e->oldframe;
 	if (is_mcmd)
 	{
-		MCMD_EnsureFrames(paliashdr, e, e->oldframe, e->frame);
+		MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
 		e->frame = 1;
 		e->oldframe = 0;
 	}
@@ -678,11 +675,8 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
-	Metrics_Begin("R_AliasLerp");
 	R_LerpVerts(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
 		    move, frontv, backv);
-	Metrics_End();   /* R_AliasLerp (glow overlay re-lerp) */
-	Metrics_AccumulateCount("R_AliasVerts", (uint64_t)paliashdr->num_xyz);
 	PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1);
 
 	PVR_SetCulling(PVR_CULLING_NONE);
