@@ -23,6 +23,11 @@
 
 #define PVR_TURBSCALE (256.0f / (2.0f * (float)M_PI))
 
+/* Brightness-slider span the water vertex gray is normalized against.
+ * Mirrors the video menu (vid_gamma 0.1-2.0). */
+#define PVR_WATER_GAMMA_MIN 0.1f
+#define PVR_WATER_GAMMA_MAX 2.0f
+
 /*
  * PVR_EmitWaterPoly -- transform + emit ONE subdivided warp poly.
  *
@@ -93,21 +98,24 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 				__func__, w, h);
 	}
 
-	/* GL parity: warp polys carry no lightmap, so GL dims them by
-	 * inverse_intensity (gamma / r_intensity) instead of rendering
-	 * fullbright white, otherwise they show up much too bright next
-	 * to overbright-lit world geometry. Same gray here so PVR water
-	 * keeps its dark zones instead of glowing flat white. */
+	/* Water brightness follows the brightness slider across its whole
+	 * travel: the menu offers vid_gamma 0.1-2.0, so normalize that span
+	 * to 1-255 instead of 255*gamma (which saturates at 1.0 and leaves
+	 * the upper half of the slider dead). 1.0 lands mid-gray rather
+	 * than full white, so unlit water no longer outshines half-lit
+	 * world geometry at defaults. r_intensity is deliberately excluded
+	 * (PVR texels carry no baked boost; dividing darkens water as
+	 * intensity rises) and r_overbrightbits is ignored, like GL. */
 	{
 		float g = (vid_gamma) ? vid_gamma->value : 1.0f;
-		float boost = (r_intensity) ? r_intensity->value : 2.0f;
 		unsigned v;
 
-		if (g < 0.1f)
-			g = 0.1f;
-		if (boost < 1.0f)
-			boost = 1.0f;
-		v = (unsigned)(PVR_CHANNEL_MAXF * g / boost);
+		if (g < PVR_WATER_GAMMA_MIN)
+			g = PVR_WATER_GAMMA_MIN;
+		if (g > PVR_WATER_GAMMA_MAX)
+			g = PVR_WATER_GAMMA_MAX;
+		v = (unsigned)(PVR_CHANNEL_MAXF * (g - PVR_WATER_GAMMA_MIN) /
+			(PVR_WATER_GAMMA_MAX - PVR_WATER_GAMMA_MIN));
 		if (v < 1)
 			v = 1;
 		if (v > PVR_CHANNEL_MAX)
