@@ -305,20 +305,31 @@ def sample_texture_average_color(tex_name, staging_dir):
         return default_color
 
 
-def process_bsp_flares(bsp_path, output_dir=None):
+# ── JSON curation (source of truth) + binary compile ───────────────────
+#
+# Flow:  BSP --import--> stuff/q2stuff/flares/maps/<map>.json (tracked,
+#          ordered, formatted) --compile--> staging maps/<map>.flare (binary)
+# No SQLite: the JSON files are the database. Sorted by origin + fixed
+# float rounding so diffs are minimal and stable.
+
+import json as _json
+
+FLARE_JSON_VERSION = 1
+
+
+def analyze_bsp_flares(bsp_path):
     """
-    Processes a BSP file and generates the corresponding .flare file.
+    Analyzes a BSP file and returns the deduped flare list (dicts).
+    Returns None if the file does not exist. Shared by the legacy
+    one-step path and the JSON import path.
     """
     if not os.path.exists(bsp_path):
         print(f"Error: {bsp_path} does not exist.")
-        return False
+        return None
 
     lumps, faces_raw, lighting_raw, data = read_bsp(bsp_path)
-    num_faces = len(faces_raw) // SIZE_FACE
-    mapname = os.path.splitext(os.path.basename(bsp_path))[0]
-    out_dir = output_dir or os.path.dirname(bsp_path)
-    flare_path = os.path.join(out_dir, f"{mapname}.flare")
 
+    num_faces = len(faces_raw) // SIZE_FACE
     flares = []
 
     for face_idx in range(num_faces):
@@ -381,9 +392,91 @@ def process_bsp_flares(bsp_path, output_dir=None):
         })
 
     # Remove duplicate flares (one light emitted by several faces of the brush)
-    flares = dedupe_flares(flares)
+    return dedupe_flares(flares)
 
-    # Write binary .flare file (Header 16B + N * 32B)
+
+def sort_flares(flares):
+    """Deterministic order: by rounded origin, so JSON diffs are stable."""
+    return sorted(flares,
+                  key=lambda f: (round(f['origin'][0], 2),
+                                 round(f['origin'][1], 2),
+                                 round(f['origin'][2], 2)))
+
+
+def _flare_json_entry(fl):
+    """Canonical JSON entry: rounded floats, sorted keys on dump."""
+    ox, oy, oz = fl['origin']
+    nx, ny, nz = fl['normal']
+    cr, cg, cb = fl['color']
+    return {
+        'origin': [round(float(ox), 2), round(float(oy), 2), round(float(oz), 2)],
+        'normal': [round(float(nx), 4), round(float(ny), 4), round(float(nz), 4)],
+        'color': [int(cr), int(cg), int(cb)],
+        'size': int(fl['size']),
+        'cluster': int(fl['cluster']),
+        # variant == binary flags field (glow/lens texture index)
+        'variant': int(fl.get('flags', 0)),
+        # light value metadata (drives default size; not in the binary)
+        'value': int(fl.get('value', 0)),
+    }
+
+
+def flare_json_dir():
+    """Tracked curation dir: stuff/q2stuff/flares/maps/."""
+    import config
+    d = config.cfg.STUFF_DIR / "q2stuff" / "flares" / "maps"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def write_flare_json(mapname, flares):
+    """Writes the curated JSON (ordered, indent=2, trailing newline)."""
+    doc = {
+        'map': mapname,
+        'version': FLARE_JSON_VERSION,
+        'count': len(flares),
+        'flares': [_flare_json_entry(fl) for fl in sort_flares(flares)],
+    }
+    path = flare_json_dir() / f"{mapname}.json"
+    with open(path, 'w') as f:
+        _json.dump(doc, f, indent=2, sort_keys=True)
+        f.write('\n')
+    return path
+
+
+def read_flare_json(mapname):
+    """Reads a curated JSON; returns the flare list or None if missing."""
+    path = flare_json_dir() / f"{mapname}.json"
+    if not path.is_file():
+        return None
+    with open(path) as f:
+        doc = _json.load(f)
+    flares = []
+    for e in doc.get('flares', []):
+        flares.append({
+            'origin': tuple(e['origin']),
+            'normal': tuple(e['normal']),
+            'color': tuple(e['color']),
+            'size': e['size'],
+            'cluster': e['cluster'],
+            'value': e.get('value', 0),
+            'flags': e.get('variant', 0),
+        })
+    return flares
+
+
+def list_flare_jsons(name_filter=None):
+    """Sorted map names having a curated JSON, optionally substring-filtered."""
+    d = flare_json_dir()
+    names = [p.stem for p in sorted(d.glob('*.json'))]
+    if name_filter:
+        nf = name_filter.lower()
+        names = [n for n in names if nf in n.lower()]
+    return names
+
+
+def write_flare_bin_file(flare_path, flares):
+    """Writes the binary .flare file (Header 16B + N * 32B)."""
     with open(flare_path, 'wb') as f:
         # Header: magic (4s), version (I), num_flares (I), reserved (I)
         header = struct.pack('<4sIII', MK_FLARE_MAGIC, MK_FLARE_VERSION, len(flares), 0)
@@ -395,7 +488,7 @@ def process_bsp_flares(bsp_path, output_dir=None):
             sz = fl['size']
             nx, ny, nz = fl['normal']
             cl = fl['cluster']
-            flg = fl['flags']
+            flg = fl.get('flags', 0)
 
             # Entry (32B): origin(3f=12B), color(3B)+size(1B)=4B, normal(3f=12B), cluster+flags(2H=4B) = 32B total
             entry = struct.pack('<3f4B3f2H',
@@ -405,14 +498,119 @@ def process_bsp_flares(bsp_path, output_dir=None):
                                 cl, flg)
             f.write(entry)
 
+
+def _matches(name_filter, mapname):
+    return not name_filter or name_filter.lower() in mapname.lower()
+
+
+def cmd_import_flares(name_filter=None, force=False):
+    """BSP -> JSON: analyzes staging BSPs and (re)writes curated JSONs."""
+    from model.paths import get_resolver
+    maps_dir = get_resolver().staging_maps()
+    if not maps_dir.is_dir():
+        print("[FLARE] No staging maps dir; run unpack first.")
+        return
+    for entry in sorted(os.listdir(str(maps_dir))):
+        if not entry.lower().endswith('.bsp'):
+            continue
+        mapname = os.path.splitext(entry)[0]
+        if not _matches(name_filter, mapname):
+            continue
+        bsp_path = str(maps_dir / entry)
+        json_path = flare_json_dir() / f"{mapname}.json"
+        if (not force and json_path.is_file()
+                and json_path.stat().st_mtime >= os.path.getmtime(bsp_path)):
+            print(f"[FLARE] Skip {mapname}.json (up to date, --force to redo)")
+            continue
+        flares = analyze_bsp_flares(bsp_path)
+        if flares is None:
+            continue
+        out = write_flare_json(mapname, flares)
+        print(f"[FLARE] Import {mapname}: {len(flares)} flares -> {out}")
+
+
+def cmd_compile_flares(name_filter=None, force=False):
+    """JSON -> binary: compiles curated JSONs to staging maps/*.flare."""
+    from model.paths import get_resolver
+    maps_dir = get_resolver().staging_maps()
+    if not maps_dir.is_dir():
+        print("[FLARE] No staging maps dir; run unpack first.")
+        return
+    names = list_flare_jsons()
+    if name_filter:
+        names = [n for n in names if _matches(name_filter, n)]
+    if not names:
+        print("[FLARE] No curated JSONs; run `cook --flares --import` first.")
+        return
+    for mapname in names:
+        json_path = flare_json_dir() / f"{mapname}.json"
+        flare_path = os.path.join(str(maps_dir), f"{mapname}.flare")
+        if (not force and os.path.isfile(flare_path)
+                and os.path.getmtime(flare_path) >= json_path.stat().st_mtime):
+            print(f"[FLARE] Skip {mapname}.flare (up to date, --force to redo)")
+            continue
+        flares = read_flare_json(mapname)
+        if flares is None:
+            continue
+        write_flare_bin_file(flare_path, flares)
+        print(f"[FLARE] Compiled {mapname}.flare: {len(flares)} flares "
+              f"({os.path.getsize(flare_path)} bytes)")
+
+
+def process_bsp_flares(bsp_path, output_dir=None):
+    """
+    Legacy entry: analyzes a BSP and writes the binary .flare directly.
+    New flow prefers analyze -> JSON (curated) -> binary; this wrapper
+    keeps the old one-step behavior for compatibility.
+    """
+    flares = analyze_bsp_flares(bsp_path)
+    if flares is None:
+        return False
+
+    if not os.path.exists(bsp_path):
+        print(f"Error: {bsp_path} does not exist.")
+        return False
+
+    mapname = os.path.splitext(os.path.basename(bsp_path))[0]
+    out_dir = output_dir or os.path.dirname(bsp_path)
+    flare_path = os.path.join(out_dir, f"{mapname}.flare")
+    write_flare_bin_file(flare_path, flares)
+
     print(f"[FLARE] Generated {mapname}.flare: {len(flares)} flares ({os.path.getsize(flare_path)} bytes)")
     return True
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='.flare light flare generator')
-    parser.add_argument('--input', '-i', required=True, help='Input BSP file')
-    parser.add_argument('--output-dir', '-o', default=None, help='Output directory')
+    parser = argparse.ArgumentParser(description='.flare light flare generator (BSP -> JSON -> binary)')
+    parser.add_argument('--input', '-i', help='Input BSP file (legacy one-step .flare, or import source)')
+    parser.add_argument('--output-dir', '-o', default=None, help='Output directory for the binary')
+    parser.add_argument('--import-only', action='store_true', help='BSP -> curated JSON only (no binary)')
+    parser.add_argument('--compile', action='store_true', help='Curated JSON -> binary only (needs --input as map name or path)')
+    parser.add_argument('--name', default=None, help='Map name filter (compile mode lists JSONs)')
     args = parser.parse_args()
 
-    process_bsp_flares(args.input, args.output_dir)
+    if args.compile:
+        from model.paths import get_resolver
+        if args.input:
+            base = os.path.splitext(os.path.basename(args.input))[0]
+            flares = read_flare_json(base)
+            if flares is None:
+                print(f"Error: no curated JSON for '{base}'; run --import-only first.")
+            else:
+                out_dir = args.output_dir or str(get_resolver().staging_maps())
+                os.makedirs(out_dir, exist_ok=True)
+                fp = os.path.join(out_dir, f"{base}.flare")
+                write_flare_bin_file(fp, flares)
+                print(f"[FLARE] Compiled {base}.flare: {len(flares)} flares")
+        else:
+            cmd_compile_flares(args.name)
+    elif args.import_only and args.input:
+        mapname = os.path.splitext(os.path.basename(args.input))[0]
+        flares = analyze_bsp_flares(args.input)
+        if flares is not None:
+            out = write_flare_json(mapname, flares)
+            print(f"[FLARE] Import {mapname}: {len(flares)} flares -> {out}")
+    elif args.input:
+        process_bsp_flares(args.input, args.output_dir)
+    else:
+        parser.error('--input is required (or use --compile --name)')

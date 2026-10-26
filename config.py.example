@@ -31,6 +31,7 @@ WAV2ADPCM_PATH  = STUFF_DIR / "dreamcast/tools/wav2adpcm"
 CFG_MKDC_DEV    = STUFF_DIR / "q2stuff/configs/mkdc_dev.menu"
 CFG_MKDC_PROD   = STUFF_DIR / "q2stuff/configs/mkdc.menu"
 CFG_MKQ2        = STUFF_DIR / "q2stuff/configs/mkq2.cfg"
+CFG_EDITOR      = STUFF_DIR / "q2stuff/configs/editor.cfg"
 BENCHMAPS_DIR   = STUFF_DIR / "q2stuff/benchmaps/maps"
 
 # --- PC binary names ---

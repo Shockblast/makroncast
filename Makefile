@@ -222,6 +222,25 @@ else ifeq ($(BUILD_TYPE), launcher)
 endif
 
 # ------------------------------------------------------ #
+# Flare editor (PC only, make EDITOR=1 -> -DFLARE_EDITOR)    #
+# ------------------------------------------------------ #
+# src/editor/ links into the PC binary: JSON-first flare loading
+# plus the flare_* console commands. Same target name (the editor
+# IS the PC binary when requested); the cflags stamp forces a full
+# recompile when toggling. DC rejects EDITOR=1 outright.
+ifeq ($(EDITOR),1)
+  ifneq ($(PLATFORM_PC),1)
+    $(error EDITOR=1 is PC-only)
+  endif
+  # Only the GL build links the editor (the outer dispatcher target
+  # re-invokes with BUILD_TYPE=gl; empty BUILD_TYPE just dispatches).
+  ifeq ($(BUILD_TYPE),gl)
+    BASE_CFLAGS += -DFLARE_EDITOR
+    OBJS_LIST += $(EDITOR_OBJS_)
+  endif
+endif
+
+# ------------------------------------------------------ #
 # Final flag assembly                                     #
 # ------------------------------------------------------ #
 # Compile:

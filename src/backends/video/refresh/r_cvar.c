@@ -7,6 +7,10 @@
 
 #include "r_shared.h"
 
+#ifdef FLARE_EDITOR
+#include "r_flare.h"
+#endif
+
 /* =========== Shared cvar pointer definitions =========== */
 
 cvar_t *r_cull;
@@ -168,4 +172,8 @@ R_RegisterShared(void)
 	Cmd_AddCommand("imagelist", R_ImageList_f);
 	Cmd_AddCommand("screenshot", R_ScreenShot);
 	Cmd_AddCommand("modellist", Mod_Modellist_f);
+
+#ifdef FLARE_EDITOR
+	ED_Register();
+#endif
 }

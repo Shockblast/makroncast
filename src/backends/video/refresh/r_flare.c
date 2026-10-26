@@ -58,6 +58,14 @@ void R_LoadMapFlares(const char *mapname) {
 	if (!mapname || !mapname[0])
 		return;
 
+#ifdef FLARE_EDITOR
+	ED_NoteMap(mapname);
+
+	/* Editor builds prefer the curated JSON; binary is the fallback. */
+	if (ED_LoadFlares(mapname))
+		return;
+#endif
+
 	Com_sprintf(name, sizeof(name), "maps/%s.flare", mapname);
 	len = FS_LoadFile(name, (void **)&buffer);
 

@@ -43,6 +43,7 @@ class Config:
     CFG_MKDC_DEV: Path
     CFG_MKDC_PROD: Path
     CFG_MKQ2: Path
+    CFG_EDITOR: Path
 
     # ── PC binary names ──
     PC32_BIN_BASE: str

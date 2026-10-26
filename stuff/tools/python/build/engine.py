@@ -21,6 +21,7 @@ def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = (
 
 _DC_CMD = _build_cmd("dc", "Compile Dreamcast binaries", ("gldc", "pvr"), ("off", "aldc", "aica"))
 _PC_CMD = _build_cmd("pc", "Compile PC binaries", ("gl",))
+_PC_CMD.flag("--editor", type="bool", desc="Flare editor build (src/editor/, PC-only)")
 _BUILD_CMD = _build_cmd("build", "Full Dreamcast build", ("gldc", "pvr"), ("off", "aldc", "aica"))
 
 _CLEAN_CMD = CommandDef("clean", "Remove build artifacts")
@@ -47,7 +48,7 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend, allowed_snd=(
         sys.exit(1)
 
     f = parsed.flags
-    flags = {"type": "debug", "rend": None, "snd": None, "arch": 64}
+    flags = {"type": "debug", "rend": None, "snd": None, "arch": 64, "editor": False}
     if f.get("--release"):
         flags["type"] = "release"
     if f.get("--rend") is not None:
@@ -69,6 +70,8 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend, allowed_snd=(
         if flags["arch"] not in (32, 64):
             print("Error: --arch must be 32 or 64")
             sys.exit(1)
+    if f.get("--editor"):
+        flags["editor"] = True
     return flags
 
 
@@ -139,12 +142,13 @@ def cmd_dc(args: list[str]):
 
 def cmd_pc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc pc [--release] [--rend gl] [--arch 32|64]")
+        print("Usage: ./mkdc pc [--release] [--rend gl] [--arch 32|64] [--editor]")
         print("  Compile PC binaries -> quake2/ (64-bit debug by default).")
         print()
         print("Examples:")
         print("  ./mkdc pc")
         print("  ./mkdc pc --release --arch 32")
+        print("  ./mkdc pc --editor --arch 32   (flare editor build)")
         return
     flags = _parse_common(args, _PC_CMD, ("gl",))
     make_targets = {
@@ -157,8 +161,11 @@ def cmd_pc(args: list[str]):
         print("Error: invalid combination of flags")
         sys.exit(1)
 
+    extra = f"PC_ARCH={flags['arch']}"
+    if flags["editor"]:
+        extra += " EDITOR=1"
     if flags["arch"]:
-        _make("pc", f"PC_ARCH={flags['arch']} {make_targets}")
+        _make("pc", f"{extra} {make_targets}")
     else:
         _make("pc", make_targets)
 

@@ -46,6 +46,7 @@ def cmd_sync_cfg(flags: dict = {}, out_dir=None, dry: bool = False):
         (config.cfg.CFG_MKDC_DEV, "mkdc_dev.menu"),
         (config.cfg.CFG_MKDC_PROD, "mkdc.menu"),
         (config.cfg.CFG_MKQ2, "mkq2.cfg"),
+        (config.cfg.CFG_EDITOR, "editor.cfg"),
     ]
 
     for src_path, dst_name in all_configs:

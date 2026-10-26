@@ -35,3 +35,10 @@ SOUND_PLATFORM_OBJS_ := \
 CLIENT_PLATFORM_OBJS_ += \
 	$(MAKRONCAST_SRC)/backends/filesystem/curl/qcurl.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/curl/download.o
+
+# In-game flare editor (PC-only, linked when make EDITOR=1)
+EDITOR_OBJS_ := \
+	$(MAKRONCAST_SRC)/editor/ed_main.o \
+	$(MAKRONCAST_SRC)/editor/ed_pick.o \
+	$(MAKRONCAST_SRC)/editor/ed_json.o \
+	$(MAKRONCAST_SRC)/editor/ed_cmd.o

@@ -42,15 +42,12 @@ class AssetPipeline:
         cmd_cook_bsp(args)
 
     @staticmethod
-    def cook_flares(args: list[str]):
-        from cook.bsp_flares import process_bsp_flares
-        from model.paths import get_resolver
-        import os
-        maps_dir = get_resolver().staging_maps()
-        if maps_dir.is_dir():
-            for entry in sorted(os.listdir(str(maps_dir))):
-                if entry.lower().endswith('.bsp'):
-                    process_bsp_flares(str(maps_dir / entry), str(maps_dir))
+    def cook_flares(flags: dict):
+        from cook import bsp_flares
+        if flags.get("import"):
+            bsp_flares.cmd_import_flares(flags.get("name"), bool(flags.get("force")))
+        else:
+            bsp_flares.cmd_compile_flares(flags.get("name"), bool(flags.get("force")))
 
     @staticmethod
     def cook_mcbsp(flags: dict):

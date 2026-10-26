@@ -27,6 +27,7 @@ cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers
 cook_cmd.flag("--remove",     type="bool",                desc="Remove output instead of converting")
 cook_cmd.flag("--force",      type="bool",                desc="Force reprocess")
 cook_cmd.flag("--name",       type="value",               desc="Filter by name")
+cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON import (default: JSON->.flare compile)")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
@@ -237,6 +238,7 @@ def _cmd_cook(args: list[str]):
                   "snd": "(adpcm={}, wav={}, ogg={})".format(
                       f["--adpcm"], f["--wav"], f["--ogg"]),
                   "vid": "(roq={})".format(f["--roq"]),
+                  "flare": "(import={}, name={})".format(f["--import"], f["--name"]),
                   "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"]),
                   "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"])}
         print("[DRY-RUN] would cook groups: " +
@@ -256,7 +258,11 @@ def _cmd_cook(args: list[str]):
     if "atlas" in groups:
         AssetPipeline.cook_atlas(f)
     if "flare" in groups:
-        AssetPipeline.cook_flares(rest)
+        AssetPipeline.cook_flares({
+            "import": f.get("--import"),
+            "name": f.get("--name"),
+            "force": f.get("--force"),
+        })
     if "bsp" in groups:
         AssetPipeline.cook_bsp(rest)
     if "mcbsp" in groups:

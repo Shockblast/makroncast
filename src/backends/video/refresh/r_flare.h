@@ -35,6 +35,17 @@ void R_ClearFlares(void);
 void R_LoadMapFlares(const char *mapname);
 qboolean R_IsFlareVisible(const vec3_t vieworg, const mk_flare_entry_t *flare);
 
+#ifdef FLARE_EDITOR
+/* In-game flare editor (PC-only, src/editor/). JSON-first load with
+ * binary fallback lives in R_LoadMapFlares. */
+qboolean ED_LoadFlares(const char *mapname);
+void ED_Register(void);
+
+/* Authoritative map name from the last R_LoadMapFlares call (save and
+ * reload use this, never a re-parsed model name). */
+void ED_NoteMap(const char *mapname);
+#endif
+
 /* Renderer-agnostic flare state (shared between gl/ and pvr/):
  * per-frame occlusion fade, the glow/lens textures, and the occlusion test.
  * Glow and lens sprites come in indexed variants (sprites/f_flareN,
