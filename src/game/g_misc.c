@@ -1960,7 +1960,7 @@ misc_viper_bomb_prethink(edict_t *self)
 	vec3_t v;
 	float diff;
 
-	if (!self)
+	if (!self || !self->move_data)
 	{
 		return;
 	}
@@ -1992,6 +1992,11 @@ misc_viper_bomb_use(edict_t *self, edict_t *other /* unused */, edict_t *activat
 		return;
 	}
 
+	if (!self->move_data)
+	{
+		G_AllocMoveinfo(self);
+	}
+
 	self->solid = SOLID_BBOX;
 	self->svflags &= ~SVF_NOCLIENT;
 	self->s.effects |= EF_ROCKET;
@@ -2002,6 +2007,15 @@ misc_viper_bomb_use(edict_t *self, edict_t *other /* unused */, edict_t *activat
 	self->activator = activator;
 
 	viper = G_Find(NULL, FOFS(classname), "misc_viper");
+
+	if (!viper || !viper->move_data)
+	{
+		VectorClear(self->velocity);
+		VectorClear(MV(self)->dir);
+		self->timestamp = level.time;
+		return;
+	}
+
 	VectorScale(MV(viper)->dir, MV(viper)->speed, self->velocity);
 
 	self->timestamp = level.time;
@@ -2015,6 +2029,8 @@ SP_misc_viper_bomb(edict_t *self)
 	{
 		return;
 	}
+
+	G_AllocMoveinfo(self);
 
 	self->movetype = MOVETYPE_NONE;
 	self->solid = SOLID_NOT;
