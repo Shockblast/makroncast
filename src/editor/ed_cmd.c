@@ -6,17 +6,26 @@
 
 #include "ed_local.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 static void ED_AddOne(const vec3_t center, const vec3_t normal,
 		const byte rgb[3], int size, int variant, int value,
 		int cluster);
+
+/* Shared dedupe: brightest of each co-located group survives. */
+static void ED_DedupeCore(float threshold, float dot_min,
+		int *kept_out, int *removed_out);
 void ED_FlareAdd_f(void);
 void ED_FlareAddCenter_f(void);
 void ED_FlareAddAll_f(void);
 void ED_FlareRemove_f(void);
 void ED_FlareSet_f(void);
+void ED_FlareCopy_f(void);
+void ED_FlarePaste_f(void);
+void ED_FlareNudge_f(void);
+void ED_FlarePush_f(void);
 void ED_FlareList_f(void);
 void ED_FlareDedupe_f(void);
 void ED_FlareSave_f(void);
@@ -61,26 +70,38 @@ ED_AddOne(const vec3_t center, const vec3_t normal,
 	ED_PrintFlare(idx);
 }
 
-/*
- * Shared add: face resolved, color sampled. use_center selects between
- * the exact aim point (manual control) and the face centroid.
- */
 static void
-ED_FlareAddCommon(qboolean use_center, int size, int variant, int value)
+ED_FlareAddCommon(qboolean use_center, int size, int variant, int value,
+		msurface_t *surf)
 {
 	vec3_t hit, center, normal, origin;
-	msurface_t *surf;
 	mleaf_t *leaf, *cleaf;
 	byte rgb[3];
 
-	surf = NULL;
 	leaf = NULL;
 
-	if (!ED_AimFace(hit, center, normal, &surf, &leaf))
+	if (!ED_AimFace(hit, center, normal, &surf, &leaf) || !surf)
 	{
 		Com_Printf("[FLARE-ED] Not aiming at a flareable face.\n");
 		return;
 	}
+
+	/* Auto size from the face area (extents are ~world units):
+	 * 16x16 -> 20, 64x64 -> 32, clamped 12..40. Explicit size wins. */
+	if (size < 0 && surf->extents[0] > 0 && surf->extents[1] > 0)
+	{
+		float area;
+
+		area = (float)(surf->extents[0] * surf->extents[1]);
+		size = (int)(16.0f + sqrtf(area) / 4.0f);
+
+		if (size < 12)
+			size = 12;
+		if (size > 40)
+			size = 40;
+	}
+	if (size < 0)
+		size = 20;
 
 	if (use_center)
 		VectorCopy(center, origin);
@@ -104,7 +125,7 @@ ED_FlareAdd_f(void)
 {
 	int size, variant, value;
 
-	size = 20;
+	size = -1;
 	variant = 0;
 	value = 200;
 
@@ -115,7 +136,7 @@ ED_FlareAdd_f(void)
 	if (Cmd_Argc() > 3)
 		value = atoi(Cmd_Argv(3));
 
-	ED_FlareAddCommon(false, size, variant, value);
+	ED_FlareAddCommon(false, size, variant, value, NULL);
 }
 
 void
@@ -123,7 +144,7 @@ ED_FlareAddCenter_f(void)
 {
 	int size, variant, value;
 
-	size = 20;
+	size = -1;
 	variant = 0;
 	value = 200;
 
@@ -134,7 +155,7 @@ ED_FlareAddCenter_f(void)
 	if (Cmd_Argc() > 3)
 		value = atoi(Cmd_Argv(3));
 
-	ED_FlareAddCommon(true, size, variant, value);
+	ED_FlareAddCommon(true, size, variant, value, NULL);
 }
 
 void
@@ -236,13 +257,41 @@ ED_FlareAddAll_f(void)
 
 		cleaf = Mod_PointInLeaf(center, world->nodes);
 		ED_SampleFaceColor(surf, rgb);
-		ED_AddOne(center, normal, rgb, 20, 0, 200,
-				cleaf ? cleaf->cluster : 0);
+
+		/* Auto size from the face area (see ED_FlareAddCommon). */
+		{
+			float area;
+			int asize;
+
+			asize = 20;
+
+			if (surf->extents[0] > 0 && surf->extents[1] > 0)
+			{
+				area = (float)(surf->extents[0] * surf->extents[1]);
+				asize = (int)(16.0f + sqrtf(area) / 4.0f);
+
+				if (asize < 12)
+					asize = 12;
+				if (asize > 40)
+					asize = 40;
+			}
+
+			ED_AddOne(center, normal, rgb, asize, 0, 200,
+					cleaf ? cleaf->cluster : 0);
+		}
 		added++;
 	}
 
-	Com_Printf("[FLARE-ED] flare_add_all: %d added, %d skipped (list full).\n",
-			added, skipped);
+	/* Immediate feedback for new maps: merge what the bulk add duplicated. */
+	{
+		int kept, removed;
+
+		ED_DedupeCore(16.0f, 0.8f, &kept, &removed);
+
+		Com_Printf("[FLARE-ED] flare_add_all: %d added, %d skipped "
+				"(list full), auto-dedupe removed %d.\n",
+				added, skipped, removed);
+	}
 }
 
 void
@@ -350,6 +399,94 @@ ED_FlareList_f(void)
 	Com_Printf("[FLARE-ED] %d flare(s) listed.\n", shown);
 }
 
+static void
+ED_DedupeCore(float threshold, float dot_min,
+		int *kept_out, int *removed_out)
+{
+	int order[MAX_FLARES];
+	byte drop[MAX_FLARES];
+	int oi, oj, tmp;
+	int kept, removed;
+
+	/* Order by value desc (insertion sort on parallel index list). */
+	kept = 0;
+	removed = 0;
+
+	for (oi = 0; oi < r_numflares; oi++)
+	{
+		order[oi] = oi;
+		drop[oi] = 0;
+	}
+
+	for (oi = 1; oi < r_numflares; oi++)
+	{
+		tmp = order[oi];
+		oj = oi - 1;
+
+		while (oj >= 0 && ed_values[order[oj]] < ed_values[tmp])
+		{
+			order[oj + 1] = order[oj];
+			oj--;
+		}
+
+		order[oj + 1] = tmp;
+	}
+
+	/* Brightest of each co-located group survives. */
+	for (oi = 0; oi < r_numflares; oi++)
+	{
+		int ci, cj;
+		vec3_t d;
+
+		ci = order[oi];
+
+		if (drop[ci])
+			continue;
+
+		for (oj = oi + 1; oj < r_numflares; oj++)
+		{
+			cj = order[oj];
+
+			if (drop[cj])
+				continue;
+
+			VectorSubtract(r_flares[ci].origin,
+					r_flares[cj].origin, d);
+
+			if (VectorLength(d) < threshold &&
+					DotProduct(r_flares[ci].normal,
+						r_flares[cj].normal) > dot_min)
+			{
+				drop[cj] = 1;
+				removed++;
+			}
+		}
+	}
+
+	/* Compact survivors, preserving map order. */
+	for (oi = 0; oi < r_numflares; oi++)
+	{
+		if (drop[oi])
+			continue;
+
+		r_flares[kept] = r_flares[oi];
+		ed_values[kept] = ed_values[oi];
+		kept++;
+	}
+
+	/* Fade arrays are position-indexed: reset after reordering. */
+	Mem_Zero(r_flarefade, sizeof(r_flarefade));
+	Mem_Zero(r_flarehide, sizeof(r_flarehide));
+
+	r_numflares = kept;
+	ed_selected = -1;
+
+	if (kept_out)
+		*kept_out = kept;
+	if (removed_out)
+		*removed_out = removed;
+}
+
 void
 ED_FlareDedupe_f(void)
 {
@@ -364,87 +501,131 @@ ED_FlareDedupe_f(void)
 	if (Cmd_Argc() > 2)
 		dot_min = (float)atof(Cmd_Argv(2));
 
-	/* Order by value desc (insertion sort on parallel index list). */
-	kept = 0;
-	removed = 0;
-
-	{
-		int order[MAX_FLARES];
-		byte drop[MAX_FLARES];
-		int oi, oj, tmp;
-
-		for (oi = 0; oi < r_numflares; oi++)
-		{
-			order[oi] = oi;
-			drop[oi] = 0;
-		}
-
-		for (oi = 1; oi < r_numflares; oi++)
-		{
-			tmp = order[oi];
-			oj = oi - 1;
-
-			while (oj >= 0 && ed_values[order[oj]] < ed_values[tmp])
-			{
-				order[oj + 1] = order[oj];
-				oj--;
-			}
-
-			order[oj + 1] = tmp;
-		}
-
-		/* Brightest of each co-located group survives. */
-		for (oi = 0; oi < r_numflares; oi++)
-		{
-			int ci, cj;
-			vec3_t d;
-
-			ci = order[oi];
-
-			if (drop[ci])
-				continue;
-
-			for (oj = oi + 1; oj < r_numflares; oj++)
-			{
-				cj = order[oj];
-
-				if (drop[cj])
-					continue;
-
-				VectorSubtract(r_flares[ci].origin,
-						r_flares[cj].origin, d);
-
-				if (VectorLength(d) < threshold &&
-						DotProduct(r_flares[ci].normal,
-							r_flares[cj].normal) > dot_min)
-				{
-					drop[cj] = 1;
-					removed++;
-				}
-			}
-		}
-
-		/* Compact survivors, preserving map order. */
-		for (oi = 0; oi < r_numflares; oi++)
-		{
-			if (drop[oi])
-				continue;
-
-			r_flares[kept] = r_flares[oi];
-			ed_values[kept] = ed_values[oi];
-			kept++;
-		}
-	}
-
-	/* Fade arrays are position-indexed: reset after reordering. */
-	Mem_Zero(r_flarefade, sizeof(r_flarefade));
-	Mem_Zero(r_flarehide, sizeof(r_flarehide));
-
-	r_numflares = kept;
-	ed_selected = -1;
+	ED_DedupeCore(threshold, dot_min, &kept, &removed);
 
 	Com_Printf("[FLARE-ED] dedupe: %d kept, %d removed (thr=%.1f dot=%.2f).\n",
 			kept, removed, threshold, dot_min);
+}
+
+void
+ED_FlareNudge_f(void)
+{
+	mk_flare_entry_t *fl;
+	mleaf_t *cleaf;
+	vec3_t d;
+
+	if (ed_selected < 0 || ed_selected >= r_numflares)
+	{
+		Com_Printf("[FLARE-ED] Nothing selected (use flare_pick).\n");
+		return;
+	}
+
+	if (Cmd_Argc() < 4)
+	{
+		Com_Printf("Usage: flare_nudge <dx> <dy> <dz>\n");
+		return;
+	}
+
+	fl = &r_flares[ed_selected];
+	d[0] = (float)atof(Cmd_Argv(1));
+	d[1] = (float)atof(Cmd_Argv(2));
+	d[2] = (float)atof(Cmd_Argv(3));
+
+	VectorAdd(fl->origin, d, fl->origin);
+
+	cleaf = NULL;
+
+	if (r_worldmodel && r_worldmodel->nodes)
+		cleaf = Mod_PointInLeaf(fl->origin, r_worldmodel->nodes);
+
+	if (cleaf)
+		fl->cluster = (uint16_t)cleaf->cluster;
+
+	r_flarefade[ed_selected] = 1.0f;
+	ED_PrintFlare(ed_selected);
+}
+
+void
+ED_FlarePush_f(void)
+{
+	mk_flare_entry_t *fl;
+	float dist;
+
+	if (ed_selected < 0 || ed_selected >= r_numflares)
+	{
+		Com_Printf("[FLARE-ED] Nothing selected (use flare_pick).\n");
+		return;
+	}
+
+	if (Cmd_Argc() < 2)
+	{
+		Com_Printf("Usage: flare_push <dist> (along the face normal)\n");
+		return;
+	}
+
+	fl = &r_flares[ed_selected];
+	dist = (float)atof(Cmd_Argv(1));
+
+	VectorMA(fl->origin, dist, fl->normal, fl->origin);
+	r_flarefade[ed_selected] = 1.0f;
+	ED_PrintFlare(ed_selected);
+}
+
+void
+ED_FlareCopy_f(void)
+{
+	mk_flare_entry_t *fl;
+
+	if (ed_selected < 0 || ed_selected >= r_numflares)
+	{
+		Com_Printf("[FLARE-ED] Nothing selected (use flare_pick).\n");
+		return;
+	}
+
+	fl = &r_flares[ed_selected];
+	ed_clip_color[0] = fl->color[0];
+	ed_clip_color[1] = fl->color[1];
+	ed_clip_color[2] = fl->color[2];
+	ed_clip_size = fl->size;
+	ed_clip_variant = fl->flags;
+	ed_clip_value = ed_values[ed_selected];
+	ed_clip_valid = true;
+
+	Com_Printf("[FLARE-ED] Copied #%d: color=(%d %d %d) size=%d "
+		"variant=%d value=%d.\n",
+		ed_selected, ed_clip_color[0], ed_clip_color[1],
+		ed_clip_color[2], ed_clip_size, ed_clip_variant,
+		ed_clip_value);
+}
+
+void
+ED_FlarePaste_f(void)
+{
+	mk_flare_entry_t *fl;
+
+	if (!ed_clip_valid)
+	{
+		Com_Printf("[FLARE-ED] Clipboard empty (use flare_copy).\n");
+		return;
+	}
+
+	if (ed_selected < 0 || ed_selected >= r_numflares)
+	{
+		Com_Printf("[FLARE-ED] Nothing selected (use flare_pick).\n");
+		return;
+	}
+
+	fl = &r_flares[ed_selected];
+	fl->color[0] = ed_clip_color[0];
+	fl->color[1] = ed_clip_color[1];
+	fl->color[2] = ed_clip_color[2];
+	fl->size = (uint8_t)ed_clip_size;
+	fl->flags = (uint16_t)ed_clip_variant;
+	ed_values[ed_selected] = ed_clip_value;
+	r_flarefade[ed_selected] = 1.0f;
+
+	Com_Printf("[FLARE-ED] Pasted to #%d.\n", ed_selected);
+	ED_PrintFlare(ed_selected);
 }
 
 void

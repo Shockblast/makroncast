@@ -92,7 +92,10 @@ ED_CmpOrigin(const void *a, const void *b)
 void
 ED_SaveJson(const char *mapname)
 {
-	char path[MAX_QPATH];
+	/* MAX_OSPATH: absolute gamedir paths exceed MAX_QPATH (a 64-byte
+	 * buffer truncated ".../quake2/baseq2/maps/x.json" into a stray
+	 * file next to the binary). */
+	char path[MAX_OSPATH];
 	FILE *f;
 	int i, n;
 	mk_flare_entry_t *sorted;

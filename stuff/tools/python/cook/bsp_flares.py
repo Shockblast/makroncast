@@ -530,7 +530,13 @@ def cmd_import_flares(name_filter=None, force=False):
 
 
 def cmd_compile_flares(name_filter=None, force=False):
-    """JSON -> binary: compiles curated JSONs to staging maps/*.flare."""
+    """JSON -> binary: stage curated JSONs then compile to maps/*.flare.
+
+    Mirrors the standard asset flow (q2stuff -> staging -> cook ->
+    mirror): the curated JSON is copied stuff -> staging/assets first,
+    then compiled there, so staging always holds what sync ships.
+    """
+    import shutil
     from model.paths import get_resolver
     maps_dir = get_resolver().staging_maps()
     if not maps_dir.is_dir():
@@ -543,10 +549,14 @@ def cmd_compile_flares(name_filter=None, force=False):
         print("[FLARE] No curated JSONs; run `cook --flares --import` first.")
         return
     for mapname in names:
-        json_path = flare_json_dir() / f"{mapname}.json"
+        src = flare_json_dir() / f"{mapname}.json"
+        staged = maps_dir / f"{mapname}.json"
+        if (force or not staged.is_file() or
+                src.stat().st_mtime > staged.stat().st_mtime):
+            shutil.copy2(str(src), str(staged))
         flare_path = os.path.join(str(maps_dir), f"{mapname}.flare")
         if (not force and os.path.isfile(flare_path)
-                and os.path.getmtime(flare_path) >= json_path.stat().st_mtime):
+                and os.path.getmtime(flare_path) >= staged.stat().st_mtime):
             print(f"[FLARE] Skip {mapname}.flare (up to date, --force to redo)")
             continue
         flares = read_flare_json(mapname)

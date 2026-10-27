@@ -17,6 +17,13 @@ extern int ed_selected;
  * binary format, but round-trips through the JSON). */
 extern int ed_values[MAX_FLARES];
 
+/* Property clipboard (flare_copy / flare_paste). */
+extern byte ed_clip_color[3];
+extern int ed_clip_size;
+extern int ed_clip_variant;
+extern int ed_clip_value;
+extern qboolean ed_clip_valid;
+
 void ED_Register(void);
 
 /* Current map basename ("base1") derived from r_worldmodel->name. */

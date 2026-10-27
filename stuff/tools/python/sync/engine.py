@@ -309,7 +309,8 @@ def _cmd_sync_copy(flags: dict, out_dir: Path | None = None):
     if flags.get("ent"):
         _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
     if flags.get("flare"):
-        _walk_and_copy(staging_dir, out_dir, {".flare"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
+        # Binary for the engine + curated JSON for the PC editor.
+        _walk_and_copy(staging_dir, out_dir, {".flare", ".json"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
     if flags.get("mcbsp"):
         _walk_and_copy(staging_dir, out_dir, {".mcbsp"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
 

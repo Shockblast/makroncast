@@ -38,6 +38,7 @@ baseq2/sound/
 
 # A single test map (+ its flare data)
 baseq2/maps/base1.*
+baseq2/maps/waste1.*
 baseq2/maps/power2.*
 baseq2/maps/boss1.*
 baseq2/maps/security.*

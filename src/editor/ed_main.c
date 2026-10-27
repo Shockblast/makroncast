@@ -10,6 +10,13 @@
 int ed_selected = -1;
 int ed_values[MAX_FLARES];
 
+/* Property clipboard (flare_copy / flare_paste). */
+byte ed_clip_color[3] = {255, 240, 200};
+int ed_clip_size = 20;
+int ed_clip_variant = 0;
+int ed_clip_value = 200;
+qboolean ed_clip_valid = false;
+
 /* Authoritative map name from the last R_LoadMapFlares call. */
 static char ed_lastmap[MAX_QPATH];
 
@@ -29,6 +36,10 @@ void ED_FlareAddCenter_f(void);
 void ED_FlareAddAll_f(void);
 void ED_FlareRemove_f(void);
 void ED_FlareSet_f(void);
+void ED_FlareCopy_f(void);
+void ED_FlarePaste_f(void);
+void ED_FlareNudge_f(void);
+void ED_FlarePush_f(void);
 void ED_FlareList_f(void);
 void ED_FlareDedupe_f(void);
 void ED_FlareSave_f(void);
@@ -43,6 +54,10 @@ ED_Register(void)
 	Cmd_AddCommand("flare_add_all", ED_FlareAddAll_f);
 	Cmd_AddCommand("flare_remove", ED_FlareRemove_f);
 	Cmd_AddCommand("flare_set", ED_FlareSet_f);
+	Cmd_AddCommand("flare_copy", ED_FlareCopy_f);
+	Cmd_AddCommand("flare_paste", ED_FlarePaste_f);
+	Cmd_AddCommand("flare_nudge", ED_FlareNudge_f);
+	Cmd_AddCommand("flare_push", ED_FlarePush_f);
 	Cmd_AddCommand("flare_list", ED_FlareList_f);
 	Cmd_AddCommand("flare_dedupe", ED_FlareDedupe_f);
 	Cmd_AddCommand("flare_save", ED_FlareSave_f);

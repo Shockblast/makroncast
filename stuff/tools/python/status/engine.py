@@ -21,14 +21,14 @@ EXT_TO_FMT = {
     ".wal": "wal", ".pcx": "pcx", ".tga": "tga", ".png": "png",
     ".pvr": "pvr", ".dt": "dt", ".dds": "dxt",
     ".md2": "md2", ".mcmd2": "mcmd2",
-    ".bsp": "bsp", ".ent": "ent", ".mcbsp": "mcbsp",
+    ".bsp": "bsp", ".ent": "ent", ".mcbsp": "mcbsp", ".flare": "flare",
     ".wav": "wav", ".ogg": "ogg", ".adpcm": "adpcm",
     ".cin": "cin", ".roq": "roq",
 }
 GROUPS = (
     ("textures", ("wal", "pcx", "tga", "png", "pvr", "dt", "dxt")),
     ("models", ("md2", "mcmd2")),
-    ("maps", ("bsp", "ent", "mcbsp")),
+    ("maps", ("bsp", "ent", "mcbsp", "flare")),
     ("sound", ("wav", "ogg", "adpcm")),
     ("video", ("cin", "roq")),
 )

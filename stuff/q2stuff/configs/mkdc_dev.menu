@@ -37,7 +37,8 @@ color = disabled #7f7f7f
 [dev_maps]
     title = "Benchmark Suite"
     action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
-    action ">> POWER2 START <<"       "skill 3 ; map power2"
+    action ">> WASTE1 START <<"       "skill 3 ; map waste1"
+    action ">> POWER2 START <<"       "skill 3 ; map POWER2"
     blank
     action "0.  Bottleneck Simple Cube"  "map bench_simple"
     action "1.  items & weapons"         "map bench_items"
