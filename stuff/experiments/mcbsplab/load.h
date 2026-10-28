@@ -33,6 +33,7 @@ typedef struct {
     /* indices a vertex (resueltos de surfedge/edge) en orden del loop */
     int *loop;
     int nloop;
+    int node; /* indice de nodo dueno (-1 si la particion falla) */
 } ml_face_t;
 
 typedef struct {

@@ -963,9 +963,31 @@ main(int argc, char **argv)
                         else
                         {
                             mark_toggle(hit);
-                            printf("cara %d %s (grupo %d [%s])\n", hit,
+                            printf("cara %d %s (grupo %d [%s] tex %d plano %d nodo %d)\n",
+                                   hit,
                                    mark_has(hit) ? "marcada" : "liberada",
-                                   g_cur, g_methodname[g_groups[g_cur].method & 3]);
+                                   g_cur, g_methodname[g_groups[g_cur].method & 3],
+                                   g_active->faces[hit].texinfo,
+                                   g_active->faces[hit].plane,
+                                   g_active->faces[hit].node);
+                            if (mark_has(hit))
+                            {
+                                int _k, _seen, _mixed = 0, _gi = g_cur;
+                                _seen = g_active->faces[hit].node;
+                                for (_k = 0; _k < g_groups[_gi].n; _k++)
+                                {
+                                    int _f2 = g_groups[_gi].faces[_k];
+                                    if (_f2 != hit &&
+                                        g_active->faces[_f2].node != _seen)
+                                    {
+                                        _mixed = 1;
+                                        break;
+                                    }
+                                }
+                                if (_mixed)
+                                    printf("aviso: grupo %d mezcla nodos: el bake lo separara (culling)\n",
+                                           g_cur);
+                            }
                         }
                     }
                     else

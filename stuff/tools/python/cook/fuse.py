@@ -293,27 +293,39 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
         """
         def _walk_members(mset):
             """Boundary walk over a member subset. Returns (loop, entries)
-            with a single loop, or (None, None)."""
+            with a single loop, or (None, None). NOTE: no per-face edge
+            dedup here on purpose: a spike (same undirected edge twice
+            in opposite directions, i.e. a zero-area tail QBSP sometimes
+            emits) cancels itself out exactly when both directions are
+            counted. Deduping would break the cancellation and reject
+            valid unions. Same-direction duplicates fail safely below."""
             dc, em = {}, {}
             for i in mset:
                 f = faces[i]
-                seen = set()
                 for e_i in range(f['firstedge'],
                                  f['firstedge'] + f['numedges']):
                     se = surfedges[e_i]
                     ei = se if se >= 0 else -se
-                    if ei in seen:
-                        continue
-                    seen.add(ei)
                     a, b = (edges[ei * 2], edges[ei * 2 + 1]) if se >= 0 \
                         else (edges[ei * 2 + 1], edges[ei * 2])
                     em[frozenset((a, b))] = ei
                     dc[(a, b)] = dc.get((a, b), 0) + 1
             for ab in list(dc):
+                if ab not in dc:
+                    continue
                 ba = (ab[1], ab[0])
-                if ba in dc:
+                if ba not in dc:
+                    continue
+                n1, n2 = dc[ab], dc[ba]
+                if n1 == n2:
                     del dc[ab]
-                    dc.pop(ba, None)
+                    del dc[ba]
+                elif n1 > n2:
+                    dc[ab] = n1 - n2
+                    del dc[ba]
+                else:
+                    dc[ba] = n2 - n1
+                    del dc[ab]
             nx = {}
             ok = bool(dc)
             for (a, b) in dc:
@@ -712,29 +724,68 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
             print(f"  grupo {gid}: contiene caras vetadas, omitido")
             ap_skipped += 1
             continue
-        if any(i in absorbed for i in members):
-            print(f"  grupo {gid}: ya fusionado por el auto, omitido")
-            ap_skipped += 1
-            continue
-        k0 = key(members[0])
-        if any(key(i) != k0 for i in members):
-            print(f"  grupo {gid}: mezcla grupos (plano/textura/nodo), "
-                  f"omitido")
-            ap_skipped += 1
-            continue
+        # Particiona por clave (plano/textura/nodo/submodelo): solo los
+        # subconjuntos homogeneos pueden fusionarse. Se informa la
+        # dimension que bloquea (p. ej. nodos distintos => el culling
+        # por PVS impediria dibujar la cara fusionada).
+        bykey = {}
+        for i in members:
+            bykey.setdefault(key(i), []).append(i)
+        if len(bykey) > 1:
+            kinds = set()
+            ks = list(bykey)
+            for a in ks:
+                for b in ks:
+                    if a == b:
+                        continue
+                    if a[0] != b[0]:
+                        kinds.add('plano')
+                    elif a[1] != b[1]:
+                        kinds.add('lado')
+                    elif a[2] != b[2]:
+                        kinds.add('textura')
+                    elif a[4] != b[4]:
+                        kinds.add('submodelo')
+                    elif a[5] != b[5]:
+                        kinds.add('nodo')
+            print(f"  grupo {gid}: {len(members)} caras en "
+                  f"{len(bykey)} claves distintas "
+                  f"({', '.join(sorted(kinds))}), se intenta por partes")
         allow = method in ('split', 'auto')
-        merged_list, reason = fuse_candidate(members, allow_split=allow)
-        if merged_list is None:
-            print(f"  grupo {gid}: rechazado ({reason})")
-            ap_skipped += 1
-            continue
-        for merged in merged_list:
-            merged_by_node.setdefault(face_node[members[0]], []).append(
-                merged)
-            for i in merged['members']:
-                absorbed.add(i)
-        print(f"  grupo {gid}: fusionado en {len(merged_list)} cara(s)")
-        ap_fused += 1
+        for sub in sorted(bykey.values(), key=lambda s: -len(s)):
+            if len(sub) < 2:
+                print(f"    subgrupo {[sub[0]]}: cara sola, nada que "
+                      f"fusionar")
+                ap_skipped += 1
+                continue
+            if all(i in absorbed for i in sub):
+                print(f"    subgrupo {sub}: ya fusionado por el auto, "
+                      f"omitido")
+                ap_skipped += 1
+                continue
+            rest = [i for i in sub if i not in absorbed]
+            if len(rest) < len(sub):
+                print(f"    subgrupo {sub}: parcial (algunas ya "
+                      f"fusionadas), intenta resto {rest}")
+                sub = rest
+                if len(sub) < 2:
+                    print(f"    subgrupo: resto unitario, nada que "
+                          f"fusionar")
+                    ap_skipped += 1
+                    continue
+            merged_list, reason = fuse_candidate(sub, allow_split=allow)
+            if merged_list is None:
+                print(f"    subgrupo {sub}: rechazado ({reason})")
+                ap_skipped += 1
+                continue
+            for merged in merged_list:
+                merged_by_node.setdefault(face_node[sub[0]], []).append(
+                    merged)
+                for i in merged['members']:
+                    absorbed.add(i)
+            print(f"    subgrupo {sub}: fusionado en "
+                  f"{len(merged_list)} cara(s)")
+            ap_fused += 1
     if forced or veto:
         print(f"review: {len(forced)} grupos forzados "
               f"({ap_fused} fusionados, {ap_skipped} omitidos), "

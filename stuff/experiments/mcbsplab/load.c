@@ -19,6 +19,8 @@
 #define SEC_RFACE     19 /* {i firstedge, H numedges, H flags(render), I plane_idx,
                             i texinfo_idx, h texmin_s, h texmin_t,
                             h ext_s, h ext_t, 4B styles, i lightofs}            32B */
+#define SEC_RNODE     23 /* {6f minmaxs, i contents, I plane_idx, i child[2],
+                           H firstsurface, H numsurfaces}                       44B */
 #define SEC_ENTSTRING 12 /* raw entity string (origen spawn, debug) */
 
 static uint32_t
@@ -214,6 +216,20 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
             f->loop[nv++] = vi;
         }
         f->nloop = nv;
+        f->node = -1;
+    }
+
+    /* dueno por nodo (rangos firstsurface/numsurfaces particionan) */
+    if (ssize[SEC_RNODE] > 0)
+    {
+        uint32_t nn = ssize[SEC_RNODE] / 44, k, f2;
+        for (k = 0; k < nn; k++)
+        {
+            const uint8_t *p = d + soff[SEC_RNODE] + k * 44;
+            uint16_t ff = rd16(p + 40), nn2 = rd16(p + 42);
+            for (f2 = 0; f2 < nn2 && (uint32_t)(ff + f2) < (uint32_t)m->nfaces; f2++)
+                m->faces[ff + f2].node = (int)k;
+        }
     }
 
     {
