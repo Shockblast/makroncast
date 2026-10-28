@@ -27,6 +27,7 @@ cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers
 cook_cmd.flag("--remove",     type="bool",                desc="Remove output instead of converting")
 cook_cmd.flag("--force",      type="bool",                desc="Force reprocess")
 cook_cmd.flag("--name",       type="value",               desc="Filter by name")
+cook_cmd.flag("--no-fuse",    type="bool",               desc="MCBSP: skip surface fusion (bake raw faces)")
 cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON import (default: JSON->.flare compile)")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
@@ -271,6 +272,7 @@ def _cmd_cook(args: list[str]):
             "remove": f["--remove"],
             "force": f["--force"],
             "name": f["--name"],
+            "fuse": not f.get("--no-fuse"),
         }
         AssetPipeline.cook_mcbsp(flags)
     if "mcmd2" in groups:

@@ -275,7 +275,17 @@ class BspSource:
 
     def __init__(self, path: str):
         with open(path, 'rb') as f:
-            self.raw = f.read()
+            raw = f.read()
+        self._init_from_bytes(raw)
+
+    @classmethod
+    def from_bytes(cls, raw: bytes) -> 'BspSource':
+        self = cls.__new__(cls)
+        self._init_from_bytes(raw)
+        return self
+
+    def _init_from_bytes(self, raw: bytes):
+        self.raw = raw
         if len(self.raw) < 160:
             raise ValueError("file too small for IBSP header")
         ident, version = F_LUMP.unpack_from(self.raw, 0)
@@ -696,11 +706,25 @@ def parse_mcbsp(data: bytes) -> dict:
 
 # ── Per-map driver ────────────────────────────────────────────────────
 
-def bake_map(src_path: str, dst_path: str, movable: set = None) -> dict:
-    """Bake one map. Returns stats dict; raises on validation failure."""
+def bake_map(src_path: str, dst_path: str, movable: set = None,
+             fuse: bool = True) -> dict:
+    """Bake one map. Returns stats dict; raises on validation failure.
+
+    With fuse=True (default) the IBSP38 blob goes through the surface-fusion
+    stage (cook.fuse) first: coplanar same-texture faces within one node
+    that survive every gate (fan validity, s_blocklights cap, exact light
+    blocks) are fused in memory. The header checksum still identifies the
+    ORIGINAL source file; bsp_size/crc32 describe the baked (fused) bytes.
+    """
     t0 = time.time()
-    bsp = BspSource(src_path)
-    raw = bsp.raw
+    with open(src_path, 'rb') as f:
+        orig = f.read()
+    if fuse:
+        from cook.fuse import fuse_bsp
+        raw = fuse_bsp(orig, os.path.basename(src_path))
+    else:
+        raw = orig
+    bsp = BspSource.from_bytes(raw)
 
     counts = {
         'models': bsp.count(L_MODELS, 48),
@@ -723,7 +747,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None) -> dict:
         'lighting': bsp.lumps[L_LIGHTING][1],
     }
 
-    hash_raw, checksum_src = resolve_checksum_source(src_path)
+    hash_raw, checksum_src = orig, 'bsp'
 
     ctx = {
         'sections': {},
@@ -750,18 +774,23 @@ def bake_map(src_path: str, dst_path: str, movable: set = None) -> dict:
     ren_sec = sum(len(ctx['sections'].get(s, b''))
                   for s in range(SEC_RVERTEX, SEC_LIGHTDATA + 1))
 
+    faces_src = BspSource.from_bytes(orig).count(L_FACES, 20)
+
     return {
         'ok': True,
         'src_name': os.path.basename(src_path),
         'dst_name': os.path.basename(dst_path),
         'checksum_src': checksum_src,
-        'bsp_size': len(raw),
+        'bsp_size': len(orig),
         'mcbsp_size': len(blob),
         'col_sec': col_sec,
         'ren_sec': ren_sec,
         'polys_est': ctx['stats'].get('polys_est', 0),
         'secs': round(time.time() - t0, 1),
         'counts': counts,
+        'fused': fuse,
+        'faces_src': faces_src,
+        'faces_baked': counts['faces'],
     }
 
 
@@ -814,9 +843,9 @@ def projections(r: dict) -> dict:
 # ── Multiprocessing worker ────────────────────────────────────────────
 
 def _bake_worker(task):
-    src, dst, movable = task
+    src, dst, movable, fuse = task
     try:
-        r = bake_map(src, dst, movable)
+        r = bake_map(src, dst, movable, fuse)
         r.update(projections(r))
         return r
     except Exception as e:  # noqa: BLE001 - worker boundary
@@ -844,6 +873,7 @@ def cmd_cook_mcbsp(flags: dict):
     force = flags.get('force', False)
     jobs = flags.get('jobs')
     name_filter = flags.get('name')
+    fuse = flags.get('fuse', True)
 
     maps_dir = flags.get('dir') or str(get_resolver().staging_maps())
     if not os.path.isdir(maps_dir):
@@ -870,7 +900,7 @@ def cmd_cook_mcbsp(flags: dict):
                 and os.path.getmtime(dst) >= os.path.getmtime(src)):
             print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
             continue
-        sources.append((src, dst, movable))
+        sources.append((src, dst, movable, fuse))
 
     if not sources:
         print("[MCBSP] Nothing to do.")
@@ -878,7 +908,8 @@ def cmd_cook_mcbsp(flags: dict):
 
     workers = jobs or multiprocessing.cpu_count()
     workers = max(1, min(workers, len(sources)))
-    print(f"[MCBSP] Baking {len(sources)} map(s) with {workers} worker(s)...")
+    print(f"[MCBSP] Baking {len(sources)} map(s) with {workers} worker(s)"
+          f"{'' if fuse else ' (fusion OFF)'}...")
 
     if workers == 1:
         results = [_bake_worker(t) for t in sources]
@@ -897,6 +928,8 @@ def cmd_cook_mcbsp(flags: dict):
             tot_peak_f3 += r['peak_f3']
             print(report.conv_line(r['src_name'], 'BSP', r['bsp_size'],
                                    'MCBSP', r['mcbsp_size']))
+            if r.get('fused'):
+                print(f"    fused faces {r['faces_src']}->{r['faces_baked']}")
             saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f3 = r['peak_now'] - r['peak_f3']
             print(f"    col {report.human_size(r['col_sec'])} | "
@@ -930,10 +963,13 @@ def main():
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--remove', action='store_true')
     ap.add_argument('--name', default=None, help='Filter by name substring')
+    ap.add_argument('--no-fuse', action='store_true',
+                    help='Skip surface fusion (bake raw faces)')
     args = ap.parse_args()
 
     cmd_cook_mcbsp({'dir': args.dir, 'jobs': args.jobs, 'force': args.force,
-                    'remove': args.remove, 'name': args.name})
+                    'remove': args.remove, 'name': args.name,
+                    'fuse': not args.no_fuse})
 
 
 if __name__ == '__main__':
