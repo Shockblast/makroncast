@@ -920,6 +920,7 @@ def cmd_cook_mcbsp(flags: dict):
     name_filter = flags.get('name')
     fuse = flags.get('fuse', True)
     apply = flags.get('apply')
+    out_override = flags.get('out')
 
     if apply and not os.path.isfile(apply):
         print(f"Error: review JSON not found: {apply}")
@@ -939,14 +940,25 @@ def cmd_cook_mcbsp(flags: dict):
         print(f"[MCBSP] Rewriting {len(movable)} dedup textures to textures/common/")
 
     sources = []
+    if out_override:
+        matches = [e for e in sorted(os.listdir(maps_dir))
+                   if e.lower().endswith('.bsp') and
+                   (not name_filter or name_filter.lower() in e.lower())]
+        if len(matches) != 1:
+            print(f"Error: --out needs exactly one matching map, "
+                  f"got {len(matches)} (use --name)")
+            sys.exit(1)
+        print(f"[MCBSP] Trial output -> {out_override} (staging untouched)")
+
     for entry in sorted(os.listdir(maps_dir)):
         if not entry.lower().endswith('.bsp'):
             continue
         if name_filter and name_filter.lower() not in entry.lower():
             continue
         src = os.path.join(maps_dir, entry)
-        dst = os.path.join(maps_dir, os.path.splitext(entry)[0] + '.mcbsp')
-        if (not force and os.path.exists(dst)
+        dst = (out_override if out_override else
+               os.path.join(maps_dir, os.path.splitext(entry)[0] + '.mcbsp'))
+        if (not out_override and not force and os.path.exists(dst)
                 and os.path.getmtime(dst) >= os.path.getmtime(src)):
             print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
             continue
@@ -1040,11 +1052,14 @@ def main():
                     help='Skip surface fusion (bake raw faces)')
     ap.add_argument('--apply', default=None, metavar='JSON',
                     help='Review JSON: veto faces / force groups')
+    ap.add_argument('--out', default=None, metavar='PATH',
+                    help='Trial output path (single map, staging untouched)')
     args = ap.parse_args()
 
     cmd_cook_mcbsp({'dir': args.dir, 'jobs': args.jobs, 'force': args.force,
                     'remove': args.remove, 'name': args.name,
-                    'fuse': not args.no_fuse, 'apply': args.apply})
+                    'fuse': not args.no_fuse, 'apply': args.apply,
+                    'out': args.out})
 
 
 if __name__ == '__main__':

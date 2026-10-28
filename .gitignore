@@ -44,3 +44,5 @@ __pycache__/
 *.swo
 .antigravityignore
 .opencode
+# mcbsplab build output (unlinked experiment, build with make)
+stuff/experiments/mcbsplab/mcbsplab
