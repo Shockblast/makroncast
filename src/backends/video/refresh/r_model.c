@@ -115,20 +115,16 @@ void R_InvalidateWorldModel(void)
 }
 
 /*
- * Opens a brush map for a magic peek. Maps are referenced by their .bsp
- * name but ship pre-cooked as a .mcbsp sibling, so a missing raw .bsp
- * resolves to the container (mirroring CM_LoadMap's own resolution).
+ * Opens a brush map for a magic peek. Pre-cooked .mcbsp siblings take
+ * precedence over raw .bsp files (mirroring CM_LoadMap's own resolution);
+ * the classic IBSP path is only reached for raw .bsp files (bench/dev maps
+ * or a missing container).
  */
 static int
 Mod_OpenBrushFile(const char *name, fileHandle_t *f)
 {
 	size_t nl = strlen(name);
-	int len = FS_FOpenFile(name, f, false);
-
-	if (len > 0)
-	{
-		return len;
-	}
+	int len;
 
 	if ((nl >= 5) && (strcmp(name + nl - 4, ".bsp") == 0))
 	{
@@ -136,10 +132,16 @@ Mod_OpenBrushFile(const char *name, fileHandle_t *f)
 
 		memcpy(dcname, name, nl - 4);
 		strcpy(dcname + nl - 4, ".mcbsp");
-		return FS_FOpenFile(dcname, f, false);
+
+		len = FS_FOpenFile(dcname, f, false);
+
+		if (len > 0)
+		{
+			return len;
+		}
 	}
 
-	return len;
+	return FS_FOpenFile(name, f, false);
 }
 
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
