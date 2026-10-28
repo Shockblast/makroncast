@@ -46,3 +46,6 @@ __pycache__/
 .opencode
 # mcbsplab build output (unlinked experiment, build with make)
 stuff/experiments/mcbsplab/mcbsplab
+# mcmd2lab build output (unlinked experiment, build with make)
+stuff/experiments/mcmd2lab/verify
+stuff/experiments/mcmd2lab/view
