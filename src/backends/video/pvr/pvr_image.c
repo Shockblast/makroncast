@@ -31,9 +31,9 @@ image_t *pvr_bound_texture = NULL;
 void PVR_InitRendererImages(void)
 {
 	/* Shared brightness tables (r_light.c): cvars are registered by now
-	 * (R_RegisterPVR runs first in R_Init). Like GL, new values need a
-	 * vid_restart (now ~8s) to reach already-uploaded textures. */
-	R_BuildIntensityTable();
+	 * (R_RegisterPVR runs first in R_Init). r_intensity is ignored on
+	 * PVR except the live vertex boost, so only the minlight table is
+	 * built here. */
 	R_BuildMinlightTable();
 	R_InitParticleTexture();
 }
@@ -244,10 +244,9 @@ static void PVR_PackARGB4444(const byte *src, uint16_t *dst, size_t pixels)
 /*
  * Upload 32-bit RGBA source packed to 16bpp (non-twiddled). World textures in
  * F0 should take the VQ path; this covers UI/pics and non-VQ assets.
- * Brightness mirrors R_LightScaleTexture (gl_image.c): opaque uploads get
- * intensity + gamma (GL's mipmapped rule), alpha-carrying uploads
- * (it_pic/it_sprite) get gamma only (GL's sprite rule). Indexed uploads skip
- * this: their palette bank already carries gamma via pal_current_rgba.
+ * Brightness is gamma only: r_intensity is ignored on PVR (it lives only
+ * in the vertex-light path, PVR_LightVertex). Indexed uploads skip this:
+ * their palette bank already carries gamma via pal_current_rgba.
  */
 void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alpha)
 {
@@ -269,15 +268,10 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 	{
 		size_t k;
 		const byte *s = src;
+		(void)has_alpha; /* r_intensity ignored on PVR: gamma only */
 		for (k = 0; k < pixels; k++)
 		{
 			int r = s[0], g = s[1], b = s[2];
-			if (!has_alpha)
-			{
-				r = r_intensitytable[r];
-				g = r_intensitytable[g];
-				b = r_intensitytable[b];
-			}
 			tmp[k * 4 + 0] = pal_gammatable[r];
 			tmp[k * 4 + 1] = pal_gammatable[g];
 			tmp[k * 4 + 2] = pal_gammatable[b];

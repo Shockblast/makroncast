@@ -290,7 +290,6 @@ void R_BeginFrame(float camera_separation)
 {
 	int obb_val;
 	static int lm_obb_built = -1;
-	static float lm_int_built = -1.0f;
 
 	(void)camera_separation;
 
@@ -306,11 +305,11 @@ void R_BeginFrame(float camera_separation)
 		Palette_UpdateGamma(vid_gamma->value, 1.0f);
 	}
 
+	/* r_intensity is ignored on PVR except the live vertex-light boost
+	 * (PVR_LightVertex reads ->value directly): consume the flag so it
+	 * never stays dirty, but don't rebuild any table or atlas. */
 	if (r_intensity && r_intensity->modified)
-	{
 		r_intensity->modified = false;
-		R_BuildIntensityTable();
-	}
 
 	if (r_minlight && r_minlight->modified)
 	{
@@ -334,30 +333,26 @@ void R_BeginFrame(float camera_separation)
 	}
 
 	/* Static lightmap atlases bake their texels (no RGB_SCALE stage on
-	 * the PVR), so an overbright or intensity change needs a re-bake.
-	 * Reuse the restart machinery: drop VRAM state, rebuild from hunk
-	 * data. Change-detected (not flag-detected) so the clamp's
-	 * write-back and the intensity table's force-to-1 above can't
-	 * retrigger it. One hitch per change; OOM falls back to vertex
-	 * mode, which the vertex scaling already covers. */
+	 * the PVR), so an overbright change needs a re-bake. Reuse the
+	 * restart machinery: drop VRAM state, rebuild from hunk data.
+	 * Change-detected (not flag-detected) so the clamp's write-back
+	 * can't retrigger it. One hitch per change; OOM falls back to
+	 * vertex mode, which the vertex scaling already covers. */
 	if (r_overbrightbits)
 	{
 		int obb_new = (int)r_overbrightbits->value;
-		float int_new = (r_intensity) ? r_intensity->value : 1.0f;
 		if (lm_obb_built < 0)
 		{
 			lm_obb_built = obb_new;
-			lm_int_built = int_new;
 		}
-		else if ((obb_new != lm_obb_built || int_new != lm_int_built) &&
+		else if (obb_new != lm_obb_built &&
 			 PVR_LightmapsResident())
 		{
-			Com_Printf("bake scale changed (overbright %d, intensity %g): rebuilding lightmaps...\n",
-				obb_new, (double)int_new);
+			Com_Printf("bake scale changed (overbright %d): rebuilding lightmaps...\n",
+				obb_new);
 			PVR_LM_Shutdown();
 			R_RebuildWorldLightmaps(r_worldmodel);
 			lm_obb_built = obb_new;
-			lm_int_built = int_new;
 		}
 	}
 

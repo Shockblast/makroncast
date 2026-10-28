@@ -174,10 +174,12 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		PVR_AddDynamicLightsVertex(surf, v, &racc, &gacc, &bacc);
 
 	{
-		/* Intensity boost (r_intensity): GL bakes it into texels at upload;
-		 * the PVR world is mostly VQ (no cheap per-texel rewrite), so it is
-		 * folded into the vertex color instead -- MODULATE is linear, making
-		 * this exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable. */
+		/* Intensity boost (r_intensity, vertex-light path only on PVR):
+		 * GL bakes it into texels at upload; the PVR world is mostly
+		 * VQ (no cheap per-texel rewrite), so it is folded into the
+		 * vertex color instead -- MODULATE is linear, making this
+		 * exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable.
+		 * Lightmap atlases and texture uploads ignore it. */
 		float boost = (r_intensity) ? r_intensity->value : PVR_INTENSITY_FLOOR;
 		unsigned m;
 		int r, g, b;

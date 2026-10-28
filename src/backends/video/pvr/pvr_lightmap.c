@@ -14,7 +14,7 @@
  * each). Dynamic lights in lightmap mode go to a per-frame dynamic atlas
  * (below); in vertex mode they stay per-vertex (PVR_AddDynamicLightsVertex).
  * Static atlases are baked once per map, plus once per bake-scale change
- * (overbrightbits/intensity, same single-shot path).
+ * (overbrightbits, same single-shot path).
  *
  * OOM policy: if any atlas fails to upload, everything is freed and the
  * renderer silently stays in vertex-lighting mode (white-vertex pass is
@@ -196,15 +196,13 @@ LM_BeginBuildingLightmaps(model_t *m)
 static qboolean PVR_LM_SealAtlas(int idx);
 
 /*
- * Bake scale (r_overbrightbits x r_intensity): GL scales the world at draw
- * via GL_COMBINE + GL_RGB_SCALE, but neither GLdc (MODULATE/DECAL/REPLACE
- * only) nor the native PVR (MODULATE/MODULATEALPHA only) has such a stage,
- * so the scale goes into the baked texels (hard clamp = GL parity, which
- * saturates highlights to white). Identity when both are <= 1. Intensity
- * lives here (not in the shared R_BuildLightMap, which would double-apply
- * under GL): it unifies lightmap mode with vertex mode, where the same
- * boost already runs live. Called on the RGBA block right after
- * R_BuildLightMap, before the RGB565 pack.
+ * Bake scale (r_overbrightbits): GL scales the world at draw via GL_COMBINE
+ * + GL_RGB_SCALE, but neither GLdc (MODULATE/DECAL/REPLACE only) nor the
+ * native PVR (MODULATE/MODULATEALPHA only) has such a stage, so the scale
+ * goes into the baked texels (hard clamp = GL parity, which saturates
+ * highlights to white). Identity when <= 1. r_intensity is ignored here:
+ * it lives only in the vertex-light path (PVR_LightVertex). Called on the
+ * RGBA block right after R_BuildLightMap, before the RGB565 pack.
  */
 static void PVR_LM_ApplyBakeScale(byte *base, int smax, int tmax)
 {
@@ -217,10 +215,6 @@ static void PVR_LM_ApplyBakeScale(byte *base, int smax, int tmax)
 		if (obb > 4.0f)
 			obb = 4.0f;
 		scale *= obb;
-	}
-	if (r_intensity && r_intensity->value > 1)
-	{
-		scale *= r_intensity->value;
 	}
 	if (scale <= 1.0f)
 		return;
