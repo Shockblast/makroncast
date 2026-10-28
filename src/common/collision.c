@@ -2543,7 +2543,7 @@ MCB_LoadEntityString(int ofs, int len, const char *name)
 
 		if (len > 0)
 		{
-			crc = CRC_Block(map_entitystring, len - 1);
+			crc = CRC_Block((const byte *)map_entitystring, len - 1);
 		}
 
 		if (CMod_TryExternalEnts(name, crc))

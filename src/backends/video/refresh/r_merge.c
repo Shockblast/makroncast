@@ -96,7 +96,6 @@ R_MergeStats_Report(model_t *loadmodel)
 {
 	int i, k, n, m, ngroups, interior, islands;
 	int *order, *parent, *runid, *edge_first, *seen;
-	int *stamp;
 	int curstamp, polys_bytes, msurf_save, disk_save, ram_poly;
 	msurface_t *s;
 	glpoly_t *p;
