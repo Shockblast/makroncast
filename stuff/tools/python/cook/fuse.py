@@ -20,6 +20,7 @@ Usage: python3 -m cook.fuse [name]   (reads/writes staging maps dir)
 
 import array
 import os
+import random
 import struct
 import sys
 from math import floor, ceil
@@ -71,12 +72,18 @@ def texel_minmax(verts, tv0, tv1, vlist):
     return tmin, (bmax[0] - tmin[0], bmax[1] - tmin[1])
 
 
-def fuse_bsp(raw: bytes, srcname='map') -> bytes:
+def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
     """Fuse coplanar same-texture faces of an IBSP38 blob, return new blob.
 
     Pure stage used by `cook --mcbsp` (integrated bake): all fusion gates
     (node/submodel ranges, s_blocklights cap, fan validity, exact light
     blocks) live here. Raises on validation failure.
+
+    marks (optional): parsed review JSON
+    {"map":..,"bsp_checksum":..,"groups":[{"id":..,"faces":[..],
+    "method":"auto|single|split|off"}]}. Faces in "off" groups are vetoed
+    from all fusion; other groups are force-attempted after the automatic
+    passes (single = one face or nothing, split/auto = convex growth).
     """
     bsp = BspSource.from_bytes(raw)
     raw = bsp.raw
@@ -139,8 +146,35 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
         return (f['planenum'], f['side'], f['ti'], f['styles'],
                 face_sub[i], face_node[i])
 
+    # Review marks (editor JSON): {"map":..,"bsp_checksum":..,
+    # "groups":[{"id":..,"faces":[..],"method":"auto|single|split|off"}]}.
+    # "off" groups veto their faces from all fusion; the rest are
+    # force-attempted after the automatic passes (exact subsets).
+    veto = set()
+    forced = []  # (id, [members], method)
+    if marks:
+        import zlib as _zl
+        if marks.get('bsp_checksum') != (_zl.crc32(raw) & 0xFFFFFFFF):
+            raise ValueError(
+                f"marks bsp_checksum mismatch for {srcname}: map changed "
+                f"since marking, re-mark")
+        for g in marks.get('groups', []):
+            mem = sorted({int(v) for v in g.get('faces', [])
+                          if 0 <= int(v) < nf})
+            if not mem:
+                continue
+            method = g.get('method', 'auto')
+            if method == 'off':
+                veto.update(mem)
+            else:
+                if method not in ('auto', 'single', 'split'):
+                    method = 'auto'
+                forced.append((g.get('id'), mem, method))
+
     groups = {}
     for i in range(nf):
+        if i in veto:
+            continue
         if tiflags[faces[i]['ti']] & (0x8 | 0x4):
             continue
         groups.setdefault(key(i), []).append(i)
@@ -467,7 +501,8 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
         # as a whole are re-grown as maximal convex pieces (each a union
         # of whole members). New edges are never created and light blocks
         # are never clipped, so node ranges, marksurface mapping and the
-        # light layout stay sound by construction.
+        # light layout stay sound by construction. Best of 3 deterministic
+        # seed orders (min-first, max-first, fixed shuffle).
         adj = {i: set() for i in fusible}
         emap2 = {}
         for i in fusible:
@@ -488,43 +523,67 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
                 else:
                     emap2[ei] = i
         lit_status = {i: faces[i]['lightofs'] != -1 for i in fusible}
-        remaining = set(fusible)
-        pieces = []
-        while remaining:
-            seed = min(remaining)
-            pmembers = {seed}
-            ploop, pentries = _walk_members(pmembers)
-            progressed = True
-            while progressed:
-                progressed = False
-                nbrs = sorted((set().union(
-                    *[adj[i] for i in pmembers]) & remaining) - pmembers)
-                for nb in nbrs:
-                    if lit_status[nb] != lit_status[seed]:
-                        continue
-                    trial = pmembers | {nb}
-                    if _box_luxels(trial) > 867:
-                        continue
-                    tloop, tentries = _walk_members(trial)
-                    if tloop is None:
-                        continue
-                    qx, qy = _project(tloop)
-                    if not _is_convex(qx, qy):
-                        continue
-                    if not any(_fan_ok_at(qx, qy, k)
-                               for k in range(len(tloop))):
-                        continue
-                    pmembers, ploop, pentries = trial, tloop, tentries
-                    progressed = True
-                    break
-            if len(pmembers) > 1:
-                d, reason = _emit(ploop, pentries, sorted(pmembers))
-                if d is None:
-                    # Cannot happen (box/fan pre-verified); be safe.
-                    remaining -= pmembers
+
+        def _grow_run(order):
+            pos = {v: k for k, v in enumerate(order)}
+            remaining = set(fusible)
+            pieces = []
+            while remaining:
+                seed = min(remaining, key=lambda i: pos[i])
+                pmembers = {seed}
+                ploop, pentries = _walk_members(pmembers)
+                if ploop is None:
+                    remaining.discard(seed)
                     continue
-                pieces.append(d)
-            remaining -= pmembers
+                progressed = True
+                while progressed:
+                    progressed = False
+                    nbrs = sorted(
+                        (set().union(*[adj[i] for i in pmembers]) &
+                         remaining) - pmembers,
+                        key=lambda i: pos[i])
+                    for nb in nbrs:
+                        if lit_status[nb] != lit_status[seed]:
+                            continue
+                        trial = pmembers | {nb}
+                        if _box_luxels(trial) > 867:
+                            continue
+                        tloop, tentries = _walk_members(trial)
+                        if tloop is None:
+                            continue
+                        qx, qy = _project(tloop)
+                        if not _is_convex(qx, qy):
+                            continue
+                        if not any(_fan_ok_at(qx, qy, k)
+                                   for k in range(len(tloop))):
+                            continue
+                        pmembers, ploop, pentries = trial, tloop, tentries
+                        progressed = True
+                        break
+                if len(pmembers) > 1:
+                    d, reason = _emit(ploop, pentries, sorted(pmembers))
+                    if d is None:
+                        # Cannot happen (box/fan pre-verified); be safe.
+                        for i in pmembers:
+                            remaining.discard(i)
+                        continue
+                    pieces.append(d)
+                for i in pmembers:
+                    remaining.discard(i)
+            return pieces
+
+        _orders = [sorted(fusible), sorted(fusible, reverse=True)]
+        _shuf = list(fusible)
+        random.Random(0xF05E).shuffle(_shuf)
+        _orders.append(_shuf)
+        _best = None
+        for _ord in _orders:
+            _p = _grow_run(_ord)
+            _a = sum(len(d['members']) for d in _p)
+            _k = (_a, -len(_p))
+            if _best is None or _k > _best[0]:
+                _best = (_k, _p)
+        pieces = _best[1]
         if not pieces:
             return None, first_reason
         return pieces, None
@@ -563,7 +622,7 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
     pf_used = set(absorbed)
     edge_left = {}
     for i in range(nf):
-        if i in absorbed:
+        if i in absorbed or i in veto:
             continue
         f = faces[i]
         if tiflags[f['ti']] & (0x8 | 0x4):
@@ -607,6 +666,45 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
 
     print(f"parejas: fusionadas={pf_fused} skipped={pf_skip} "
           f"absorbidas={len(absorbed)}")
+
+    # Forced groups from the review JSON (editor marks): exact subsets
+    # attempted with the requested method. Vetoed faces never reach any
+    # pass; members already absorbed are reported, not re-fused.
+    ap_fused = ap_skipped = 0
+    for gid, members, method in forced:
+        members = [i for i in members
+                   if not (tiflags[faces[i]['ti']] & (0x8 | 0x4))]
+        if not members:
+            print(f"  grupo {gid}: vacio (warp/sky), omitido")
+            ap_skipped += 1
+            continue
+        if any(i in absorbed for i in members):
+            print(f"  grupo {gid}: ya fusionado por el auto, omitido")
+            ap_skipped += 1
+            continue
+        k0 = key(members[0])
+        if any(key(i) != k0 for i in members):
+            print(f"  grupo {gid}: mezcla grupos (plano/textura/nodo), "
+                  f"omitido")
+            ap_skipped += 1
+            continue
+        allow = method in ('split', 'auto')
+        merged_list, reason = fuse_candidate(members, allow_split=allow)
+        if merged_list is None:
+            print(f"  grupo {gid}: rechazado ({reason})")
+            ap_skipped += 1
+            continue
+        for merged in merged_list:
+            merged_by_node.setdefault(face_node[members[0]], []).append(
+                merged)
+            for i in merged['members']:
+                absorbed.add(i)
+        print(f"  grupo {gid}: fusionado en {len(merged_list)} cara(s)")
+        ap_fused += 1
+    if forced or veto:
+        print(f"review: {len(forced)} grupos forzados "
+              f"({ap_fused} fusionados, {ap_skipped} omitidos), "
+              f"{len(veto)} caras vetadas")
 
     # Assemble: per submodel -> per node (lump order) -> untouched + merged.
     # Keeps BOTH node ranges and submodel ranges contiguous (required by
@@ -727,17 +825,24 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
     for i in range(19):
         outb += blobs[i]
     assert len(outb) == hdr_ofs
-    return bytes(outb)
+    stats = {'islands': fused, 'pairs': pf_fused, 'applied': ap_fused,
+             'vetoed': len(veto), 'absorbed': len(absorbed)}
+    return bytes(outb), stats
 
 
-def main(srcname='base1', mapsdir=None, out=None):
+def main(srcname='base1', mapsdir=None, out=None, apply=None):
     """Standalone driver (testing only): reports fusion stats; writes the
     fused blob only if --out is given (never <name>v2.bsp: the integrated
     `cook --mcbsp` bake is the only producer)."""
     mapsdir = mapsdir or _default_mapsdir()
     src = os.path.join(mapsdir, srcname + '.bsp')
+    marks = None
+    if apply:
+        import json as _json
+        with open(apply) as f:
+            marks = _json.load(f)
     with open(src, 'rb') as f:
-        outb = fuse_bsp(f.read(), srcname)
+        outb, _stats = fuse_bsp(f.read(), srcname, marks)
     if out:
         with open(out, 'wb') as f:
             f.write(outb)
@@ -746,9 +851,10 @@ def main(srcname='base1', mapsdir=None, out=None):
 
 if __name__ == '__main__':
     import argparse
-    ap = argparse.ArgumentParser(description='Fuse coplanar faces -> <name>v2.bsp')
+    ap = argparse.ArgumentParser(description='Fuse coplanar faces (testing)')
     ap.add_argument('name', nargs='?', default='base1')
     ap.add_argument('--dir', default=None, help='staging maps dir')
     ap.add_argument('--out', default=None, help='write fused blob here (debug)')
+    ap.add_argument('--apply', default=None, help='review JSON path')
     args = ap.parse_args()
-    main(args.name, args.dir, args.out)
+    main(args.name, args.dir, args.out, args.apply)

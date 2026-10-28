@@ -707,7 +707,7 @@ def parse_mcbsp(data: bytes) -> dict:
 # ── Per-map driver ────────────────────────────────────────────────────
 
 def bake_map(src_path: str, dst_path: str, movable: set = None,
-             fuse: bool = True) -> dict:
+             fuse: bool = True, apply: str = None) -> dict:
     """Bake one map. Returns stats dict; raises on validation failure.
 
     With fuse=True (default) the IBSP38 blob goes through the surface-fusion
@@ -715,15 +715,25 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
     that survive every gate (fan validity, s_blocklights cap, exact light
     blocks) are fused in memory. The header checksum still identifies the
     ORIGINAL source file; bsp_size/crc32 describe the baked (fused) bytes.
+
+    apply: optional path to a review JSON (editor marks). "off" groups
+    veto their faces from all fusion; other groups are force-attempted
+    after the automatic passes. Checksum mismatch aborts the map.
     """
     t0 = time.time()
     with open(src_path, 'rb') as f:
         orig = f.read()
+    marks = None
+    if apply:
+        import json as _json
+        with open(apply) as f:
+            marks = _json.load(f)
     if fuse:
         from cook.fuse import fuse_bsp
-        raw = fuse_bsp(orig, os.path.basename(src_path))
+        raw, fuse_stats = fuse_bsp(orig, os.path.basename(src_path), marks)
     else:
         raw = orig
+        fuse_stats = {'applied': 0, 'vetoed': 0, 'absorbed': 0}
     bsp = BspSource.from_bytes(raw)
 
     def _surf_ram(b):
@@ -824,6 +834,8 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'ram_msurf_bak': bak_msurf,
         'ram_poly_src': orig_poly,
         'ram_poly_bak': bak_poly,
+        'applied': fuse_stats.get('applied', 0),
+        'vetoed': fuse_stats.get('vetoed', 0),
     }
 
 
@@ -876,9 +888,9 @@ def projections(r: dict) -> dict:
 # ── Multiprocessing worker ────────────────────────────────────────────
 
 def _bake_worker(task):
-    src, dst, movable, fuse = task
+    src, dst, movable, fuse, apply = task
     try:
-        r = bake_map(src, dst, movable, fuse)
+        r = bake_map(src, dst, movable, fuse, apply)
         r.update(projections(r))
         return r
     except Exception as e:  # noqa: BLE001 - worker boundary
@@ -907,6 +919,11 @@ def cmd_cook_mcbsp(flags: dict):
     jobs = flags.get('jobs')
     name_filter = flags.get('name')
     fuse = flags.get('fuse', True)
+    apply = flags.get('apply')
+
+    if apply and not os.path.isfile(apply):
+        print(f"Error: review JSON not found: {apply}")
+        sys.exit(1)
 
     maps_dir = flags.get('dir') or str(get_resolver().staging_maps())
     if not os.path.isdir(maps_dir):
@@ -933,7 +950,7 @@ def cmd_cook_mcbsp(flags: dict):
                 and os.path.getmtime(dst) >= os.path.getmtime(src)):
             print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
             continue
-        sources.append((src, dst, movable, fuse))
+        sources.append((src, dst, movable, fuse, apply))
 
     if not sources:
         print("[MCBSP] Nothing to do.")
@@ -942,7 +959,8 @@ def cmd_cook_mcbsp(flags: dict):
     workers = jobs or multiprocessing.cpu_count()
     workers = max(1, min(workers, len(sources)))
     print(f"[MCBSP] Baking {len(sources)} map(s) with {workers} worker(s)"
-          f"{'' if fuse else ' (fusion OFF)'}...")
+          f"{'' if fuse else ' (fusion OFF)'}"
+          f"{f' (review {apply})' if apply else ''}...")
 
     if workers == 1:
         results = [_bake_worker(t) for t in sources]
@@ -973,10 +991,12 @@ def cmd_cook_mcbsp(flags: dict):
                 tot_light_src += r['light_src']
                 tot_light_bak += r['light_baked']
                 tot_ram_save += ram_save
+                applied = f" | aplicados {r['applied']}" if r.get('applied') else ""
+                vetoed = f" | vetadas {r['vetoed']}" if r.get('vetoed') else ""
                 print(f"    fused {r['faces_src']}->{r['faces_baked']} faces | "
                       f"light {r['light_src'] // 1024}->"
                       f"{r['light_baked'] // 1024}KB | "
-                      f"RAMest ~{ram_save // 1024}KB")
+                      f"RAMest ~{ram_save // 1024}KB{applied}{vetoed}")
             saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f3 = r['peak_now'] - r['peak_f3']
@@ -1018,11 +1038,13 @@ def main():
     ap.add_argument('--name', default=None, help='Filter by name substring')
     ap.add_argument('--no-fuse', action='store_true',
                     help='Skip surface fusion (bake raw faces)')
+    ap.add_argument('--apply', default=None, metavar='JSON',
+                    help='Review JSON: veto faces / force groups')
     args = ap.parse_args()
 
     cmd_cook_mcbsp({'dir': args.dir, 'jobs': args.jobs, 'force': args.force,
                     'remove': args.remove, 'name': args.name,
-                    'fuse': not args.no_fuse})
+                    'fuse': not args.no_fuse, 'apply': args.apply})
 
 
 if __name__ == '__main__':
