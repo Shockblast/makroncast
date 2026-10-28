@@ -719,19 +719,46 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
     apply: optional path to a review JSON (editor marks). "off" groups
     veto their faces from all fusion; other groups are force-attempted
     after the automatic passes. Checksum mismatch aborts the map.
+    A .fusemap.json sidecar (fused idx -> source idxs) is written next
+    to every baked .mcbsp; --apply loads the current one to translate
+    lab marks (fused space) back to source faces.
     """
     t0 = time.time()
     with open(src_path, 'rb') as f:
         orig = f.read()
     marks = None
+    fused_map = None
     if apply:
         import json as _json
         with open(apply) as f:
             marks = _json.load(f)
+        if marks.get('space', 'fused') != 'raw':
+            fm_path = os.path.join(
+                os.path.dirname(src_path),
+                os.path.splitext(os.path.basename(src_path))[0] +
+                '.fusemap.json')
+            if not os.path.exists(fm_path):
+                raise ValueError(
+                    f"review needs current {fm_path}: bake once without "
+                    f"marks first")
+            with open(fm_path) as f:
+                fused_map = _json.load(f)
     if fuse:
-        from cook.fuse import fuse_bsp
-        raw, fuse_stats = fuse_bsp(orig, os.path.basename(src_path), marks)
+        from cook.fuse import fuse_bsp, FUSE_REV
+        raw, fuse_stats = fuse_bsp(orig, os.path.basename(src_path),
+                                   marks, fused_map)
+        sidecar = {'version': 1,
+                   'map': os.path.splitext(os.path.basename(src_path))[0],
+                   'bsp_crc32': zlib.crc32(orig) & 0xFFFFFFFF,
+                   'fuse_rev': FUSE_REV,
+                   'faces': fuse_stats['mapping']}
+        import json as _json
+        with open(os.path.splitext(dst_path)[0] + '.fusemap.json',
+                  'w') as f:
+            _json.dump(sidecar, f)
     else:
+        if apply:
+            raise ValueError("--apply needs the fusion stage (drop --no-fuse)")
         raw = orig
         fuse_stats = {'applied': 0, 'vetoed': 0, 'absorbed': 0}
     bsp = BspSource.from_bytes(raw)

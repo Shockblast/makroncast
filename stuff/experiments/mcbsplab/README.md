@@ -37,7 +37,7 @@ Solo se marcan caras iluminables (ni sky ni warp); el resto se ignora.
 
 1. Marca grupos con click (+`m` para método si no es `auto`).
 2. `f`: fusiona y previsualiza el trial (no toca el bake real).
-3. `t` alterna orig/trial, `w` compara aristas. Si no convence, `r`.
+3. `t` alterna orig/trial, `TAB` compara aristas. Si no convence, `r`.
 4. `p` persiste `marks.json`; `cook --mcbsp --apply <marks> --name <map>`
    lo aplica de verdad (tras `--force`, verificar en engine).
 

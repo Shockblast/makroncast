@@ -94,6 +94,16 @@ def _is_protected(rel_path: str) -> bool:
     return False
 
 
+def _matches_any_ext(fname: str, exts: set) -> bool:
+    """Suffix match supporting multi-dot extensions (e.g. .fusemap.json).
+    Equivalent to splitext matching for single-dot extensions."""
+    name = fname.lower()
+    for e in exts:
+        if e and name.endswith(e):
+            return True
+    return False
+
+
 def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None,
                         dry: bool = False):
     baseq2_dir = out_dir / "baseq2"
@@ -113,8 +123,7 @@ def _remove_from_mirror(out_dir: Path, exts: set, subdirs: list = None,
             continue
         for root, _, files in os.walk(str(d)):
             for f in files:
-                ext = os.path.splitext(f)[1].lower()
-                if ext not in exts:
+                if not _matches_any_ext(f, exts):
                     continue
                 full = os.path.join(root, f)
                 rel = os.path.relpath(full, str(baseq2_dir))
@@ -149,7 +158,7 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
                 ext = os.path.splitext(f)[1].lower()
                 if ext in SKIP_EXTS:
                     continue
-                if ext not in exts:
+                if not _matches_any_ext(f, exts):
                     continue
                 count += 1
                 if dry:
@@ -269,7 +278,8 @@ def _remove_one_mirror(flags: dict, out_dir: Path, dry: bool = False) -> dict | 
     if flags.get("ent"):
         _accum(_remove_from_mirror(out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS), dry=dry))
     if flags.get("mcbsp"):
-        _accum(_remove_from_mirror(out_dir, {".mcbsp"}, list(MIRROR_MAP_SUBDIRS), dry=dry))
+        _accum(_remove_from_mirror(out_dir, {".mcbsp", ".fusemap.json"},
+                                   list(MIRROR_MAP_SUBDIRS), dry=dry))
 
     if flags.get("core"):
         _core_files(out_dir, "remove", dry=dry)
@@ -312,7 +322,9 @@ def _cmd_sync_copy(flags: dict, out_dir: Path | None = None):
         # Binary for the engine + curated JSON for the PC editor.
         _walk_and_copy(staging_dir, out_dir, {".flare", ".json"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
     if flags.get("mcbsp"):
-        _walk_and_copy(staging_dir, out_dir, {".mcbsp"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
+        # Fusemap sidecars share the review loop (editor marks -> bake).
+        _walk_and_copy(staging_dir, out_dir, {".mcbsp", ".fusemap.json"},
+                       list(MIRROR_MAP_SUBDIRS), dry=dry)
 
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir, dry=dry)

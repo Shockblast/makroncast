@@ -171,7 +171,8 @@ marks_save(const char *outdir, const char *mapname, uint32_t checksum)
         printf("marks: no se puede escribir %s\n", path);
         return;
     }
-    fprintf(f, "{\"map\":\"%s\",\"bsp_checksum\":%u,\"groups\":[",
+    fprintf(f, "{\"map\":\"%s\",\"bsp_checksum\":%u,\"space\":\"fused\","
+               "\"groups\":[",
             mapname, checksum);
     for (g = 0; g < g_ngroups; g++)
     {
@@ -940,6 +941,13 @@ main(int argc, char **argv)
             {
                 if (!dragging && down_x >= 0)
                 {
+                    /* Las marcas viven en el mapa orig: en trial no se pica */
+                    if (show_trial)
+                    {
+                        printf("pick: cambia a orig (t) para marcar\n");
+                    }
+                    else
+                    {
                     int hit = pick_face(g_active, ev.button.x, ev.button.y,
                                          W, H);
                     if (hit >= 0)
@@ -963,6 +971,7 @@ main(int argc, char **argv)
                     else
                     {
                         printf("pick: nada\n");
+                    }
                     }
                 }
                 down_x = -1;
@@ -1139,7 +1148,8 @@ main(int argc, char **argv)
         }
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         draw_model(g_active, wire);
-        draw_marks(g_active);
+        if (!show_trial)
+            draw_marks(g_active);
 
         {
             int sel = 0, g;

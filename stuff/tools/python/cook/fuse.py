@@ -32,6 +32,10 @@ from cook.mcbsp import (BspSource, L_FACES, L_EDGES, L_SURFEDGES, L_VERTEXES,
 S_TEXINFO = struct.Struct('<8fii32si')
 S_DNODE = struct.Struct('<i2i3h3hHH')
 
+# Bump when the fusion algorithm changes: baked .fusemap.json files and
+# review marks tied to older revisions are rejected, not mistranslated.
+FUSE_REV = 1
+
 
 def _default_mapsdir():
     # stuff/tools/python/cook/fuse.py -> project root -> gamedata/assets/maps
@@ -72,18 +76,18 @@ def texel_minmax(verts, tv0, tv1, vlist):
     return tmin, (bmax[0] - tmin[0], bmax[1] - tmin[1])
 
 
-def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
-    """Fuse coplanar same-texture faces of an IBSP38 blob, return new blob.
+def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
+    """Fuse coplanar same-texture faces of an IBSP38 blob.
 
-    Pure stage used by `cook --mcbsp` (integrated bake): all fusion gates
-    (node/submodel ranges, s_blocklights cap, fan validity, exact light
-    blocks) live here. Raises on validation failure.
+    Returns (blob, stats); stats carries counts plus 'mapping': per
+    fused-face list of source (.bsp) face indices, for the editor loop.
 
-    marks (optional): parsed review JSON
-    {"map":..,"bsp_checksum":..,"groups":[{"id":..,"faces":[..],
-    "method":"auto|single|split|off"}]}. Faces in "off" groups are vetoed
-    from all fusion; other groups are force-attempted after the automatic
-    passes (single = one face or nothing, split/auto = convex growth).
+    marks (optional): parsed review JSON {"map":..,"bsp_checksum":..,
+    "space":"fused"|"raw","groups":[{"id":..,"faces":[..],
+    "method":"auto|single|split|off"}]}. With space=="fused" (lab output)
+    face ids refer to the fused map and are translated through fused_map
+    (the .fusemap.json sidecar of the current bake); with "raw" they are
+    used directly. "off" groups veto their faces from all fusion.
     """
     bsp = BspSource.from_bytes(raw)
     raw = bsp.raw
@@ -147,20 +151,46 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
                 face_sub[i], face_node[i])
 
     # Review marks (editor JSON): {"map":..,"bsp_checksum":..,
-    # "groups":[{"id":..,"faces":[..],"method":"auto|single|split|off"}]}.
-    # "off" groups veto their faces from all fusion; the rest are
-    # force-attempted after the automatic passes (exact subsets).
+    # "space":"fused"|"raw","groups":[{"id":..,"faces":[..],
+    # "method":"auto|single|split|off"}]}.
+    # The lab marks fused-map faces; translate them to source (.bsp)
+    # indices through the current bake's .fusemap.json sidecar.
     veto = set()
-    forced = []  # (id, [members], method)
+    forced = []  # (id, [raw members], method)
     if marks:
         import zlib as _zl
-        if marks.get('bsp_checksum') != (_zl.crc32(raw) & 0xFFFFFFFF):
+        orig_crc = _zl.crc32(raw) & 0xFFFFFFFF
+        if marks.get('bsp_checksum') != orig_crc:
             raise ValueError(
                 f"marks bsp_checksum mismatch for {srcname}: map changed "
                 f"since marking, re-mark")
+        space = marks.get('space', 'fused')
+        fmap = None
+        if space != 'raw':
+            fmap = fused_map
+            if fmap is None:
+                raise ValueError(
+                    f"marks need the current .fusemap.json for {srcname}: "
+                    f"bake once without marks first")
+            if fmap.get('fuse_rev') != FUSE_REV:
+                raise ValueError(
+                    f"marks target fuse_rev {fmap.get('fuse_rev')} but "
+                    f"baker is at {FUSE_REV}: re-bake and re-mark")
+            if fmap.get('bsp_crc32') != orig_crc:
+                raise ValueError(
+                    f"marks target a stale bake of {srcname}: re-bake "
+                    f"without marks first, then re-mark")
         for g in marks.get('groups', []):
-            mem = sorted({int(v) for v in g.get('faces', [])
-                          if 0 <= int(v) < nf})
+            if space == 'raw':
+                mem = sorted({int(v) for v in g.get('faces', [])
+                              if 0 <= int(v) < nf})
+            else:
+                flat = fmap['faces']
+                mem = set()
+                for v in g.get('faces', []):
+                    if 0 <= int(v) < len(flat):
+                        mem.update(flat[int(v)])
+                mem = sorted(mem)
             if not mem:
                 continue
             method = g.get('method', 'auto')
@@ -678,6 +708,10 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
             print(f"  grupo {gid}: vacio (warp/sky), omitido")
             ap_skipped += 1
             continue
+        if any(i in veto for i in members):
+            print(f"  grupo {gid}: contiene caras vetadas, omitido")
+            ap_skipped += 1
+            continue
         if any(i in absorbed for i in members):
             print(f"  grupo {gid}: ya fusionado por el auto, omitido")
             ap_skipped += 1
@@ -742,6 +776,13 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
     assert len(out) == nf - len(absorbed) + n_emitted
     assert len(old2new) == nf - len(absorbed)
 
+    # Per-fused-face member list (source .bsp indices) for the review loop.
+    fuse_map = []
+    for typ, ref in out:
+        if typ == 'orig':
+            fuse_map.append([ref])
+        else:
+            fuse_map.append(list(ref['members']))
     new_surfedges = array.array('i')  # compacted: rebuilt in pack order
     new_lighting = bytearray()
     packed = []
@@ -826,11 +867,13 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None) -> bytes:
         outb += blobs[i]
     assert len(outb) == hdr_ofs
     stats = {'islands': fused, 'pairs': pf_fused, 'applied': ap_fused,
-             'vetoed': len(veto), 'absorbed': len(absorbed)}
+             'vetoed': len(veto), 'absorbed': len(absorbed),
+             'mapping': fuse_map}
     return bytes(outb), stats
 
 
-def main(srcname='base1', mapsdir=None, out=None, apply=None):
+def main(srcname='base1', mapsdir=None, out=None, apply=None,
+         fusedmap=None):
     """Standalone driver (testing only): reports fusion stats; writes the
     fused blob only if --out is given (never <name>v2.bsp: the integrated
     `cook --mcbsp` bake is the only producer)."""
@@ -841,8 +884,15 @@ def main(srcname='base1', mapsdir=None, out=None, apply=None):
         import json as _json
         with open(apply) as f:
             marks = _json.load(f)
+    if fusedmap is None and marks and marks.get('space', 'fused') != 'raw':
+        fusedmap = os.path.join(mapsdir, srcname + '.fusemap.json')
+    fmap = None
+    if fusedmap and os.path.exists(fusedmap):
+        import json as _json
+        with open(fusedmap) as f:
+            fmap = _json.load(f)
     with open(src, 'rb') as f:
-        outb, _stats = fuse_bsp(f.read(), srcname, marks)
+        outb, _stats = fuse_bsp(f.read(), srcname, marks, fmap)
     if out:
         with open(out, 'wb') as f:
             f.write(outb)
@@ -856,5 +906,6 @@ if __name__ == '__main__':
     ap.add_argument('--dir', default=None, help='staging maps dir')
     ap.add_argument('--out', default=None, help='write fused blob here (debug)')
     ap.add_argument('--apply', default=None, help='review JSON path')
+    ap.add_argument('--fusedmap', default=None, help='fusemap sidecar path')
     args = ap.parse_args()
-    main(args.name, args.dir, args.out, args.apply)
+    main(args.name, args.dir, args.out, args.apply, args.fusedmap)
