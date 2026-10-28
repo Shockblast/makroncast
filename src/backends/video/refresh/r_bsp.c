@@ -256,6 +256,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 				__func__, loadmodel->name);
 	}
 
+	R_WarpStats_Reset();
+
 	count = l->filelen / sizeof(*in);
 	out = Hunk_Alloc(count * sizeof(*out));
 
@@ -339,6 +341,12 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 	}
 
 	LM_EndBuildingLightmaps();
+
+	if (r_merge_surfaces && r_merge_surfaces->value != 0.0f)
+	{
+		R_WarpStats_Report(loadmodel->name);
+		R_MergeStats_Report(loadmodel);
+	}
 }
 
 static void

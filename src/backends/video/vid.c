@@ -183,12 +183,81 @@ VID_CheckChanges(void)
 void 
 VID_WriteScreenshot(int width, int height, int comp, const void* data)
 {
-	/* 
-	 * Forward to the GFX Bridge if it supports screenshots. 
-	 * On PC/Dreamcast, this usually triggers an async write or a TGA/PNG dump.
-	 */
-	Com_Printf("VID: Screenshot requested (%dx%d %dbpp)\n", width, height, comp * 8);
-	// GFX_WriteScreenshot(width, height, comp, data); 
+	/* EXPERIMENTAL (uncommitted): minimal TGA writer so the r_shot_after
+	 * A/B scaffolding produces files. Names: <gamedir>/scrnshot/shotNNNN.tga */
+	char path[MAX_OSPATH];
+	char dir[MAX_OSPATH];
+	FILE *f;
+	int i, n;
+	const byte *src = (const byte *)data;
+	byte header[18];
+
+	if (comp != 3)
+	{
+		Com_Printf("VID_WriteScreenshot: unsupported bpp (%d)\n", comp * 8);
+		return;
+	}
+
+	Com_sprintf(dir, sizeof(dir), "%s/scrnshot", FS_Gamedir());
+	FS_CreatePath(va("%s/", dir));
+
+	n = -1;
+
+	for (i = 0; i <= 9999; i++)
+	{
+		Com_sprintf(path, sizeof(path), "%s/shot%04d.tga", dir, i);
+		f = Q_fopen(path, "rb");
+
+		if (!f)
+		{
+			n = i;
+			break;
+		}
+
+		fclose(f);
+	}
+
+	if (n < 0)
+	{
+		Com_Printf("VID_WriteScreenshot: scrnshot full\n");
+		return;
+	}
+
+	f = Q_fopen(path, "wb");
+
+	if (!f)
+	{
+		Com_Printf("VID_WriteScreenshot: cannot write %s\n", path);
+		return;
+	}
+
+	memset(header, 0, sizeof(header));
+	header[2] = 2; /* uncompressed RGB */
+	header[12] = width & 0xFF;
+	header[13] = (width >> 8) & 0xFF;
+	header[14] = height & 0xFF;
+	header[15] = (height >> 8) & 0xFF;
+	header[16] = 24;
+	header[17] = 0x20; /* top-left origin (no vertical flip needed) */
+	fwrite(header, 1, sizeof(header), f);
+
+	for (i = 0; i < height; i++)
+	{
+		/* R_GetScreenPixels delivers top-down RGB; TGA with top-left
+		 * origin stores rows in the same order. BGR swap per pixel. */
+		const byte *row = src + (size_t)i * width * 3;
+		int x;
+
+		for (x = 0; x < width; x++)
+		{
+			fputc(row[x * 3 + 2], f);
+			fputc(row[x * 3 + 1], f);
+			fputc(row[x * 3], f);
+		}
+	}
+
+	fclose(f);
+	Com_Printf("Wrote %s\n", path);
 }
 
 void 

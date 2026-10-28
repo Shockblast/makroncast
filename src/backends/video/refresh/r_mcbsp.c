@@ -418,6 +418,8 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	loadmodel->surfaces = out;
 	loadmodel->numsurfaces = count;
 
+	R_WarpStats_Reset();
+
 	for (i = 0; i < count; i++, in++, out++)
 	{
 		int ti = LittleLong(in->texinfo_idx);
@@ -489,6 +491,12 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	}
 
 	LM_EndBuildingLightmaps();
+
+	if (r_merge_surfaces && r_merge_surfaces->value != 0.0f)
+	{
+		R_WarpStats_Report(loadmodel->name);
+		R_MergeStats_Report(loadmodel);
+	}
 }
 
 static void

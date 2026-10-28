@@ -169,6 +169,55 @@ R_DrawTriangleOutlines(void)
 	glEnable(GL_TEXTURE_2D);
 }
 
+/*
+ * Face-boundary overlay (experimental, PC A/B of surface fusion):
+ * draws one LINE_LOOP per visible polygon (no fan diagonals, unlike
+ * R_DrawTriangleOutlines above) over the textured world, depth-tested
+ * so only visible faces contribute edges. gl_showedges 1 to enable.
+ */
+static void
+R_DrawFaceOutlines(void)
+{
+	int i;
+	float *v;
+
+	if (!gl_showedges->value)
+	{
+		return;
+	}
+
+	glDisable(GL_TEXTURE_2D);
+	glPolygonOffset(-1.0f, -1.0f);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glColor4f(0.0f, 1.0f, 1.0f, 1.0f);
+
+	for (i = 0; i < MAX_LIGHTMAPS; i++)
+	{
+		msurface_t *surf;
+
+		for (surf = gl_lms.lightmap_surfaces[i];
+			 surf != 0;
+			 surf = surf->lightmapchain)
+		{
+			glpoly_t *p;
+
+			for (p = surf->polys; p; p = p->chain)
+			{
+				v = p->verts[0];
+
+				glEnableClientState(GL_VERTEX_ARRAY);
+				glVertexPointer(3, GL_FLOAT,
+					VERTEXSIZE * sizeof(GLfloat), v);
+				glDrawArrays(GL_LINE_LOOP, 0, p->numverts);
+				glDisableClientState(GL_VERTEX_ARRAY);
+			}
+		}
+	}
+
+	glDisable(GL_POLYGON_OFFSET_LINE);
+	glEnable(GL_TEXTURE_2D);
+}
+
 static void
 R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
 {
@@ -1450,6 +1499,7 @@ R_DrawWorld(void)
 	R_BlendLightmaps(r_worldmodel);
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
+	R_DrawFaceOutlines();
 	Metrics_End();
 }
 

@@ -197,6 +197,7 @@ REFRESH_MANAGER_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_cull.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_sky.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_warp.o \
+	$(MAKRONCAST_SRC)/backends/video/refresh/r_merge.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_world.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_alias.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_misc.o \

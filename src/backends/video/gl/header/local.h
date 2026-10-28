@@ -196,6 +196,7 @@ extern cvar_t *gl_nobind;
 extern cvar_t *gl_round_down;
 extern cvar_t *gl_picmip;
 extern cvar_t *gl_showtris;
+extern cvar_t *gl_showedges;
 extern cvar_t *gl_showbbox;
 extern cvar_t *gl_ztrick;
 extern cvar_t *gl_zfix;

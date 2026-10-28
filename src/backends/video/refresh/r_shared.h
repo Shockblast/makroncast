@@ -503,6 +503,15 @@ void R_SubdivideSurface(struct model_s *loadmodel, msurface_t *fa);
 void R_SubdividePolygon(int numverts, float *verts);
 extern struct msurface_s *warpface;
 
+/* Surface-fusion / subdivision experiments (measurement scaffolding,
+ * uncommitted prototype: r_warp.c owns the warp counters, r_merge.c the
+ * mergeable-surface estimate. Gated by r_subdivide_size/r_merge_surfaces). */
+extern cvar_t *r_subdivide_size;
+extern cvar_t *r_merge_surfaces;
+void R_WarpStats_Reset(void);
+void R_WarpStats_Report(const char *mapname);
+void R_MergeStats_Report(struct model_s *loadmodel);
+
 /* Renderer bridges for registration */
 void R_BeginRegistration(const char *model);
 struct model_s *R_RegisterModel(const char *name);

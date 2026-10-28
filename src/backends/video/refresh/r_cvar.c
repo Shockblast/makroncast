@@ -87,6 +87,8 @@ cvar_t *r_lerp_list;
 cvar_t *r_2D_unfiltered;
 cvar_t *r_videos_unfiltered;
 cvar_t *r_ui_atlas;
+cvar_t *r_subdivide_size; /* warp tessellation step (default 64, Q2 vanilla) */
+cvar_t *r_merge_surfaces; /* 0=off, 1=report mergeable-surface stats at load */
 
 void
 R_RegisterShared(void)
@@ -170,6 +172,10 @@ R_RegisterShared(void)
 	r_videos_unfiltered = Cvar_Get("r_videos_unfiltered", "0", CVAR_ARCHIVE);
 
 	r_ui_atlas = Cvar_Get("r_ui_atlas", "1", CVAR_ARCHIVE);
+
+	/* Surface-fusion / subdivision experiments (measurement scaffolding). */
+	r_subdivide_size = Cvar_Get("r_subdivide_size", "64", CVAR_ARCHIVE);
+	r_merge_surfaces = Cvar_Get("r_merge_surfaces", "0", 0);
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);
 	Cmd_AddCommand("screenshot", R_ScreenShot);

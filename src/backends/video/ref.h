@@ -151,6 +151,7 @@ void     R_SetPalette(const unsigned char *palette);
 void     R_BeginFrame(float camera_separation);
 qboolean R_EndWorldRenderpass(void);
 void     R_EndFrame(void);
+void     R_ScreenShot(void);
 
 void     R_DrawFreeCinematicBuffer(void);
 
