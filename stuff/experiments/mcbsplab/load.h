@@ -50,6 +50,7 @@ typedef struct {
     char (*texnames)[32]; /* un slot por texinfo */
     ml_face_t *faces;
     int nfaces;
+    int *fused_of; /* nº de caras origen por cara (sidecar), -1 = se ignora */
     char *entstring; /* lump crudo (puede ser NULL) */
     char mapname[64];  /* base del fichero cargado */
 } ml_map_t;

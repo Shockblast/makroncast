@@ -242,6 +242,86 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
         m->mapname[k] = '\0';
     }
 
+    /* sidecar .fusemap.json hermano (n de caras origen por cara).
+       Silencioso si no existe: el visor funciona igual sin el dato. */
+    {
+        char side[1024];
+        const char *dot = strrchr(path, '.');
+        const char *slash = strrchr(path, '/');
+        if (dot && (!slash || dot > slash) &&
+            strlen(path) < sizeof(side) - 32)
+        {
+            size_t base = (size_t)(dot - path);
+            FILE *sf;
+            memcpy(side, path, base);
+            strcpy(side + base, ".fusemap.json");
+            sf = fopen(side, "rb");
+            if (sf)
+            {
+                long sn;
+                fseek(sf, 0, SEEK_END);
+                sn = ftell(sf);
+                fseek(sf, 0, SEEK_SET);
+                if (sn > 0)
+                {
+                    char *js = malloc((size_t)sn + 1);
+                    if (js && fread(js, 1, (size_t)sn, sf) == (size_t)sn)
+                    {
+                        /* "faces":[[..],[..],..] -> cuenta miembros/grupo */
+                        const char *fk = strstr(js, "\"faces\"");
+                        if (fk)
+                        {
+                            int *tmp = calloc(m->nfaces ? m->nfaces : 1,
+                                              sizeof(int));
+                            int depth = 0, cnt = 0, ng = 0, innum = 0;
+                            const char *q;
+                            for (q = fk; *q; q++)
+                            {
+                                if (*q == '[')
+                                {
+                                    depth++;
+                                    if (depth == 2)
+                                    {
+                                        cnt = 0;
+                                        ng++;
+                                        innum = 0;
+                                    }
+                                }
+                                else if (*q == ']')
+                                {
+                                    if (depth == 2 && ng - 1 < m->nfaces)
+                                        tmp[ng - 1] = cnt;
+                                    if (depth > 0)
+                                        depth--;
+                                    innum = 0;
+                                    if (depth == 0 && ng > 0)
+                                        break; /* fin del array "faces" */
+                                }
+                                else if (depth >= 2 && (*q == '-' ||
+                                         (*q >= '0' && *q <= '9')))
+                                {
+                                    if (!innum)
+                                    {
+                                        cnt++;
+                                        innum = 1;
+                                    }
+                                }
+                                else
+                                    innum = 0;
+                            }
+                            if (ng == m->nfaces)
+                                m->fused_of = tmp;
+                            else
+                                free(tmp);
+                        }
+                        free(js);
+                    }
+                }
+                fclose(sf);
+            }
+        }
+    }
+
     free(d);
     return 0;
 
@@ -268,6 +348,7 @@ ml_free(ml_map_t *m)
     free(m->texinfos);
     free(m->texnames);
     free(m->entstring);
+    free(m->fused_of);
     if (m->faces)
     {
         for (i = 0; i < m->nfaces; i++)

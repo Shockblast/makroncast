@@ -962,14 +962,18 @@ main(int argc, char **argv)
                         }
                         else
                         {
+                            int _nf = (g_active->fused_of &&
+                                       hit >= 0 && hit < g_active->nfaces) ?
+                                      g_active->fused_of[hit] : 0;
                             mark_toggle(hit);
-                            printf("cara %d %s (grupo %d [%s] tex %d plano %d nodo %d)\n",
+                            printf("cara %d %s (grupo %d [%s] tex %d plano %d nodo %d%s)\n",
                                    hit,
                                    mark_has(hit) ? "marcada" : "liberada",
                                    g_cur, g_methodname[g_groups[g_cur].method & 3],
                                    g_active->faces[hit].texinfo,
                                    g_active->faces[hit].plane,
-                                   g_active->faces[hit].node);
+                                   g_active->faces[hit].node,
+                                   _nf > 1 ? ", YA FUSIONADA" : "");
                             if (mark_has(hit))
                             {
                                 int _k, _seen, _mixed = 0, _gi = g_cur;
