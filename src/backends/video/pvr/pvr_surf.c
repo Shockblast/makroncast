@@ -241,20 +241,74 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 }
 
 /*--------------------------------------------------------------------------
- * PVR_EmitPoly -- transform + near-plane clip + emit a convex-fan polygon.
+ * PVR_EmitPoly -- transform + near-plane clip + emit a boundary-ring polygon.
  *
-+ * Precondition: `p` must be a convex BOUNDARY ring (LM_BuildPolygonFromSurface
-+ * layout, no center vertex, no duplicated closing vertex) -- the fast-path
-+ * zig-zag strip is only a valid triangulation for that layout. Subdivided
-+ * warp polys (center fan from R_SubdivideSurface) must go through
-+ * PVR_EmitWaterPoly in pvr_warp.c instead.
-+ *
+ * `p` is an LM_BuildPolygonFromSurface layout ring (no center vertex, no
+ * duplicated closing vertex). The fast-path zig-zag strip (n verts instead
+ * of 3*(n-2)) is only a valid triangulation for CONVEX rings, so concave
+ * but fan-valid rings (fused L-shapes: valid GL_TRIANGLE_FAN from verts[0])
+ * take the per-fan-triangle path instead. Subdivided warp polys (center
+ * fan from R_SubdivideSurface) must go through PVR_EmitWaterPoly in
+ * pvr_warp.c instead.
+ *
  * Transforms each vertex to clip space against the XMTRX MVP, flags which are
  * in front of the near plane (w >= z), then: drop if none visible; fast-path
  * the all-visible case as a triangle strip over the fan (n verts, not
  * 3*(n-2)); otherwise clip each fan triangle in clip space.
  * uu/vv = per-vertex texcoords, col = per-vertex ARGB colors (arrays >= numverts).
  *------------------------------------------------------------------------*/
+static int
+PVR_RingIsConvex(const float *base, int n)
+{
+	float nx, ny, nz, ax, ay, az, bx, by, bz, ex1, ey1, ex2, ey2;
+	float l1, l2, cr, sgn;
+	float qx0, qy0, qx1, qy1, qx2, qy2;
+	int i, drop;
+	nx = 0.0f;
+	ny = 0.0f;
+	nz = 0.0f;
+	for (i = 0; i < n; i++) {
+		ax = base[i * VERTEXSIZE];
+		ay = base[i * VERTEXSIZE + 1];
+		az = base[i * VERTEXSIZE + 2];
+		bx = base[((i + 1) % n) * VERTEXSIZE];
+		by = base[((i + 1) % n) * VERTEXSIZE + 1];
+		bz = base[((i + 1) % n) * VERTEXSIZE + 2];
+		nx += (ay - by) * (az + bz);
+		ny += (az - bz) * (ax + bx);
+		nz += (ax - bx) * (ay + by);
+	}
+	ax = (nx < 0.0f) ? -nx : nx;
+	ay = (ny < 0.0f) ? -ny : ny;
+	az = (nz < 0.0f) ? -nz : nz;
+	drop = (ax >= ay && ax >= az) ? 0 : ((ay >= az) ? 1 : 2);
+	sgn = 0.0f;
+	for (i = 0; i < n; i++) {
+		qx0 = base[i * VERTEXSIZE + ((drop + 1) % 3)];
+		qy0 = base[i * VERTEXSIZE + ((drop + 2) % 3)];
+		qx1 = base[((i + 1) % n) * VERTEXSIZE + ((drop + 1) % 3)];
+		qy1 = base[((i + 1) % n) * VERTEXSIZE + ((drop + 2) % 3)];
+		qx2 = base[((i + 2) % n) * VERTEXSIZE + ((drop + 1) % 3)];
+		qy2 = base[((i + 2) % n) * VERTEXSIZE + ((drop + 2) % 3)];
+		ex1 = qx1 - qx0;
+		ey1 = qy1 - qy0;
+		ex2 = qx2 - qx1;
+		ey2 = qy2 - qy1;
+		l1 = sqrtf(ex1 * ex1 + ey1 * ey1);
+		l2 = sqrtf(ex2 * ex2 + ey2 * ey2);
+		if (l1 < 1e-12f || l2 < 1e-12f)
+			continue;
+		cr = (ex1 * ey2 - ey1 * ex2) / (l1 * l2);
+		if (cr > -1e-9f && cr < 1e-9f)
+			continue;
+		if (sgn == 0.0f)
+			sgn = (cr > 0.0f) ? 1.0f : -1.0f;
+		else if ((cr > 0.0f && sgn < 0.0f) || (cr < 0.0f && sgn > 0.0f))
+			return 0;
+	}
+	return 1;
+}
+
 void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t *col)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
@@ -280,7 +334,7 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		return;                        /* whole poly behind the near plane */
 
 	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
-	if (vismask == allvis) {
+	if (vismask == allvis && PVR_RingIsConvex(base, n)) {
 		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
 		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */
 		int lo = 2, hi = n - 1, emitted = 0;
@@ -305,7 +359,10 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		}
 #undef EMITV
 	} else {
-		/* slow path: clip each fan triangle against the near plane */
+		/* fan-triangle path: near-clipped polys, plus all-visible
+		 * concave rings (invalid for the zig-zag strip). The baker only
+		 * emits rings that are fan-valid from verts[0], so (0, i, i+1)
+		 * tiles the polygon exactly. */
 		for (i = 1; i < n - 1; i++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
 						   uu[0], vv[0], uu[i], vv[i],
