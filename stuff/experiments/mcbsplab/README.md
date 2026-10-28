@@ -25,7 +25,7 @@ stuff/experiments/mcbsplab/mcbsplab gamedata/quake2/baseq2/maps/base1.mcbsp \
 
 ## Controles
 
-WASD mueve, Q/E baja/sube, Shift rápido, arrastrar = mirar, rueda = velocidad. FOV horizontal 90 (estilo Quake).
+WASD mueve, Q/E baja/sube, Shift rápido, arrastrar = mirar, rueda = velocidad. FOV horizontal 90 (estilo Quake). Ventana redimensionable/maximizable (frustum y picking siguen al tamaño).
 Click = marcar/desmarcar cara. `n` grupo nuevo, `m` cicla método
 (auto→single→split→off), `c` limpia grupo, `x` limpia todo.
 `f` = guardar JSON + hornear trial + cargarlo. `t` = orig/trial.

@@ -35,10 +35,11 @@
 
 /* ---------- estado ---------- */
 /* FOV horizontal 90 (estilo Quake): semi-ancho = near * 1.0. */
-#define VW 1024
-#define VH 768
+#define VW0 1024
+#define VH0 768
 #define TAN_H 1.0f
-#define TAN_V (TAN_H * VH / (float)VW)
+static int vw = VW0, vh = VH0;
+static float g_tanv = TAN_H * VH0 / (float)VW0;
 static ml_map_t g_map, g_trial;
 static ml_map_t *g_active = &g_map;
 static char g_mapname[64];
@@ -358,23 +359,29 @@ tex_ensure(ml_map_t *m)
 static int
 is_trig(ml_map_t *m, int ti)
 {
-    char c[5];
-    int i;
+    /* basename tras la ultima '/' (los nombres vienen como dir/nombre) */
+    const char *b, *s2;
+    char c[8];
+    int k;
     if (ti < 0 || ti >= m->ntexinfos)
         return 0;
-    for (i = 0; i < 4; i++)
+    b = m->texnames[ti];
+    for (s2 = b; s2 < b + 32 && *s2; s2++)
+        if (*s2 == '/')
+            b = s2 + 1;
+    for (k = 0; k < 7 && b[k]; k++)
     {
-        c[i] = m->texnames[ti][i];
-        if (c[i] >= 'A' && c[i] <= 'Z')
-            c[i] += 32;
+        c[k] = b[k];
+        if (c[k] >= 'A' && c[k] <= 'Z')
+            c[k] += 32;
     }
-    c[4] = '\0';
+    c[k] = '\0';
     return !strncmp(c, "trig", 4);
 }
-
 static void
 draw_model(ml_map_t *m, int wire_all)
 {
+    /* pase base: siempre textura (o plano) con TRIANGLE_FAN, como el engine */
     int i, j;
     for (i = 0; i < m->nfaces; i++)
     {
@@ -390,15 +397,14 @@ draw_model(ml_map_t *m, int wire_all)
             continue;
         if (!show_trig && is_trig(m, f->texinfo))
             continue;
-        if (usetex && !wire_all && f->texinfo < g_ntex &&
-            g_tex[f->texinfo].ok)
+        if (usetex && f->texinfo < g_ntex && g_tex[f->texinfo].ok)
         {
             tx = g_tex[f->texinfo].gl;
             tw = (float)g_tex[f->texinfo].w;
             th = (float)g_tex[f->texinfo].h;
         }
 
-        if (tx && !wire_all)
+        if (tx)
         {
             glEnable(GL_TEXTURE_2D);
             glBindTexture(GL_TEXTURE_2D, tx);
@@ -410,27 +416,11 @@ draw_model(ml_map_t *m, int wire_all)
             glColor3f(0.55f, 0.55f, 0.6f);
         }
 
-        if (wire_all == 2)
-        {
-            /* triangulacion completa con diagonales (como gl_showtris) */
-            glDisable(GL_TEXTURE_2D);
-            glColor3f(1.0f, 1.0f, 1.0f);
-            for (j = 1; j + 1 < f->nloop; j++)
-            {
-                glBegin(GL_LINE_LOOP);
-                glVertex3fv(m->verts[f->loop[0]].pos);
-                glVertex3fv(m->verts[f->loop[j]].pos);
-                glVertex3fv(m->verts[f->loop[j + 1]].pos);
-                glEnd();
-            }
-            continue;
-        }
-
-        glBegin(wire_all ? GL_LINE_LOOP : GL_TRIANGLE_FAN);
+        glBegin(GL_TRIANGLE_FAN);
         for (j = 0; j < f->nloop; j++)
         {
             float *v = m->verts[f->loop[j]].pos;
-            if (tx && !wire_all)
+            if (tx)
             {
                 glTexCoord2f((v[0] * ti->vecs[0][0] +
                               v[1] * ti->vecs[0][1] +
@@ -444,8 +434,46 @@ draw_model(ml_map_t *m, int wire_all)
         glEnd();
     }
     glEnable(GL_TEXTURE_2D);
-}
+    if (!wire_all)
+        return;
 
+    /* overlay de lineas estilo Q2 (showtris): bordes (1) o triangulacion
+       completa con diagonales (2), con depth para no ver a traves. */
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_POLYGON_OFFSET_LINE);
+    glPolygonOffset(-1.0f, -1.0f);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    for (i = 0; i < m->nfaces; i++)
+    {
+        ml_face_t *f = &m->faces[i];
+        if (f->nloop < 3 || f->texinfo < 0 || f->texinfo >= m->ntexinfos)
+            continue;
+        if (m->texinfos[f->texinfo].flags & 0x4)
+            continue;
+        if (!show_trig && is_trig(m, f->texinfo))
+            continue;
+        if (wire_all == 2)
+        {
+            for (j = 1; j + 1 < f->nloop; j++)
+            {
+                glBegin(GL_LINE_LOOP);
+                glVertex3fv(m->verts[f->loop[0]].pos);
+                glVertex3fv(m->verts[f->loop[j]].pos);
+                glVertex3fv(m->verts[f->loop[j + 1]].pos);
+                glEnd();
+            }
+        }
+        else
+        {
+            glBegin(GL_LINE_LOOP);
+            for (j = 0; j < f->nloop; j++)
+                glVertex3fv(m->verts[f->loop[j]].pos);
+            glEnd();
+        }
+    }
+    glDisable(GL_POLYGON_OFFSET_LINE);
+    glEnable(GL_TEXTURE_2D);
+}
 static void
 draw_marks(ml_map_t *m)
 {
@@ -525,7 +553,7 @@ pick_face(ml_map_t *m, int px, int py, int W, int H)
 
     cam_basis(fwd, right, up);
     nx = (2.0f * px / W - 1.0f) * TAN_H;
-    ny = (1.0f - 2.0f * py / H) * TAN_V;
+    ny = (1.0f - 2.0f * py / H) * g_tanv;
     for (i = 0; i < 3; i++)
         dir[i] = fwd[i] + nx * right[i] + ny * up[i];
 
@@ -813,8 +841,8 @@ main(int argc, char **argv)
         return 1;
     }
     win = SDL_CreateWindow("mcbsplab", SDL_WINDOWPOS_CENTERED,
-                           SDL_WINDOWPOS_CENTERED, 1024, 768,
-                           SDL_WINDOW_OPENGL);
+                           SDL_WINDOWPOS_CENTERED, vw, vh,
+                           SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     ctx = SDL_GL_CreateContext(win);
 
     if (max_frames > 0 || shot_path)
@@ -826,8 +854,10 @@ main(int argc, char **argv)
     glLoadIdentity();
     {
         float znear = 1.0f, zfar = extent * 20.0f + 1000.0f;
+        g_tanv = TAN_H * vh / (float)vw;
+        glViewport(0, 0, vw, vh);
         glFrustum(-znear * TAN_H, znear * TAN_H,
-                  -znear * TAN_V, znear * TAN_V, znear, zfar);
+                  -znear * g_tanv, znear * g_tanv, znear, zfar);
     }
     glMatrixMode(GL_MODELVIEW);
     glEnable(GL_DEPTH_TEST);
@@ -843,7 +873,7 @@ main(int argc, char **argv)
         float sp = cam_speed * ((SDL_GetModState() & KMOD_SHIFT) ? 4.0f : 1.0f);
         const uint8_t *keys;
         float fwd[3], right[3], up[3];
-        int W = 1024, H = 768;
+        int W = vw, H = vh;
 
         if (dt > 0.1f)
             dt = 0.1f;
@@ -876,6 +906,28 @@ main(int argc, char **argv)
         {
             if (ev.type == SDL_QUIT)
                 quit = 1;
+            else if (ev.type == SDL_WINDOWEVENT &&
+                     ev.window.event == SDL_WINDOWEVENT_RESIZED)
+            {
+                vw = ev.window.data1;
+                vh = ev.window.data2;
+                if (vw < 1)
+                    vw = 1;
+                if (vh < 1)
+                    vh = 1;
+                g_tanv = TAN_H * vh / (float)vw;
+                glViewport(0, 0, vw, vh);
+                glMatrixMode(GL_PROJECTION);
+                glLoadIdentity();
+                {
+                    float znear = 1.0f;
+                    float zfar = extent * 20.0f + 1000.0f;
+                    glFrustum(-znear * TAN_H, znear * TAN_H,
+                              -znear * g_tanv, znear * g_tanv,
+                              znear, zfar);
+                }
+                glMatrixMode(GL_MODELVIEW);
+            }
             else if (ev.type == SDL_MOUSEBUTTONDOWN &&
                      ev.button.button == SDL_BUTTON_LEFT)
             {
@@ -1085,18 +1137,9 @@ main(int argc, char **argv)
                 (void)tgt;
             }
         }
-        if (wire)
-            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        else
-            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         draw_model(g_active, wire);
-        if (!wire)
-            draw_marks(g_active);
-        else
-        {
-            /* en wireframe las marcas van encima igual */
-            draw_marks(g_active);
-        }
+        draw_marks(g_active);
 
         {
             int sel = 0, g;
@@ -1117,14 +1160,14 @@ main(int argc, char **argv)
         rendered++;
         if (shot_path && rendered == 30)
         {
-            uint8_t *px = malloc(1024 * 768 * 3);
+            uint8_t *px = malloc((size_t)vw * vh * 3);
             FILE *sf;
             int y;
-            glReadPixels(0, 0, 1024, 768, GL_RGB, GL_UNSIGNED_BYTE, px);
+            glReadPixels(0, 0, vw, vh, GL_RGB, GL_UNSIGNED_BYTE, px);
             sf = fopen(shot_path, "wb");
-            fprintf(sf, "P6\n1024 768\n255\n");
-            for (y = 767; y >= 0; y--)
-                fwrite(px + y * 1024 * 3, 1, 1024 * 3, sf);
+            fprintf(sf, "P6\n%d %d\n255\n", vw, vh);
+            for (y = vh - 1; y >= 0; y--)
+                fwrite(px + y * vw * 3, 1, vw * 3, sf);
             fclose(sf);
             free(px);
             printf("view: captura en %s\n", shot_path);
