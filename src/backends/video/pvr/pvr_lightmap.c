@@ -495,6 +495,17 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 		}
 	}
 
+	/* First block of the frame owns a fresh atlas: clear gaps to white
+	 * (modulate-neutral), not black. Same lesson as the static-atlas
+	 * commit (gaps bleed into block edges under bilinear filtering);
+	 * the dynamic atlas repacks from offset 0 every frame, so stale
+	 * texels from the previous frame would bleed too. */
+	if (pvr_lm_dyn_n == 0)
+	{
+		Mem_Set(pvr_lm_dyn_ram, 0xFF,
+			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
+	}
+
 	/* Skyline alloc against the dynamic atlas (shared single-write
 	 * policy: refresh/r_lmdyn.c, records dlight_s/dlight_t). */
 	if (!R_LMDynPlace(surf, pvr_lm_dyn_alloc, PVR_LM_BLOCK, PVR_LM_BLOCK))
@@ -504,7 +515,12 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * PVR_LM_RAM_BPP;
 
 	/* dlightframe == frame here, so the shared baker folds the dynamic
-	 * lights in (same content GL uploads to its dynamic atlas). */
+	 * lights in (same content GL uploads to its dynamic atlas). NOTE: no
+	 * R_SetCacheState here on purpose (mirrors the GLdc dynamic path):
+	 * the style gate (LM_StyleMoved) compares against the BAKED values,
+	 * and the static atlas IS the bake - so fallback-to-static is
+	 * exactly correct whenever the gate is closed. Updating the cache
+	 * would freeze dark phases after a single rebuilt frame. */
 	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
 	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;

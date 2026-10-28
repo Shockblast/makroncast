@@ -504,7 +504,8 @@ PVR_EntityLightMode(entity_t *e, msurface_t *s)
 	if (!PVR_LightmapImage(s->lightmaptexturenum))
 		return 0;
 	if (r_dynamic && r_dynamic->value &&
-	    s->dlightframe == r_dlightframecount)
+	    !(r_fullbright && r_fullbright->value) &&
+	    (s->dlightframe == r_dlightframecount || LM_StyleMoved(s)))
 	{
 		return PVR_LM_AllocDynamic(s) ? 2 : 0;
 	}
@@ -571,11 +572,15 @@ void PVR_DrawWorldLightmaps(void)
 				continue;
 			if (!s->polys)
 				continue;
-			/* Dynamic-lit this frame: rebuild into the dynamic atlas
-			 * (deferred emit below) instead of the static one. Full
-			 * atlas / dead dynamic state falls back to static. */
+			/* Dynamic-lit or style-animated this frame: rebuild into
+			 * the dynamic atlas (deferred emit below) instead of the
+			 * static one. Full atlas / dead dynamic state falls back
+			 * to static. Off in fullbright (GL parity: R_BlendLightmaps
+			 * returns early, flat world stays flat). */
 			if (r_dynamic && r_dynamic->value &&
-			    s->dlightframe == r_dlightframecount &&
+			    !(r_fullbright && r_fullbright->value) &&
+			    (s->dlightframe == r_dlightframecount ||
+			     LM_StyleMoved(s)) &&
 			    s_lm_dyn_n < PVR_LM_DYN_MAX &&
 			    PVR_LM_AllocDynamic(s))
 			{

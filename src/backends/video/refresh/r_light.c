@@ -630,6 +630,37 @@ R_SetCacheState(msurface_t *surf)
 	}
 }
 
+/* Animated-style rebuild band (shared with the PVR dynamic path):
+ * the reference is the baked value, not an exact compare or a fixed
+ * grid. CL_RunLightStyles steps every style at 10Hz, and flicker styles
+ * oscillate rather than ramp -- an exact compare rebuilds ten times a
+ * second for sub-perceptual wobble. 0.3 drops the wobble and keeps every
+ * real animation; >1.0 also silences the stock flicker. */
+qboolean
+LM_StyleMoved(const msurface_t *surf)
+{
+	float eps = 0.3f;
+	int maps;
+
+	if (r_lightstyle_epsilon)
+	{
+		eps = r_lightstyle_epsilon->value;
+	}
+
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
+	{
+		float d = r_newrefdef.lightstyles[surf->styles[maps]].white -
+			surf->cached_light[maps];
+
+		if (d > eps || d < -eps)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 /*
  * Combine and scale multiple lightmaps into the floating format in blocklights
  */

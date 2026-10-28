@@ -527,6 +527,10 @@ void R_PushDlights(const struct model_s *model);
 void R_MarkSurfaceLights(dlight_t *light, int bit, mnode_t *node, int lightframecount);
 void R_LightPoint(const struct entity_s *currententity, vec3_t p, vec3_t color);
 void R_SetCacheState(struct msurface_s *surf);
+/* Animated-style rebuild gate (r_light.c, shared by the GL and PVR
+ * dynamic-lightmap paths): true when a style moved past the
+ * r_lightstyle_epsilon band since R_SetCacheState. */
+qboolean LM_StyleMoved(const struct msurface_s *surf);
 /* Shared lightmap baker (r_light.c, moved from gl_light.c). bytes selects the
  * output packing: 2 = RGB1555 (GL 16-bit atlas mode), 4 = RGBA (GL 32-bit
  * atlas mode and the PVR atlas build, which packs to RGB565 at upload). */
