@@ -726,6 +726,33 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         raw = orig
     bsp = BspSource.from_bytes(raw)
 
+    def _surf_ram(b):
+        """(msurface bytes, glpoly bytes) for a parsed BSP (load-time
+        resident geometry, warp excluded: subdivided at load, unchanged
+        by fusion). Mirrors LM_BuildPolygonFromSurface allocs."""
+        nf = b.count(L_FACES, 20)
+        nt = b.count(L_TEXINFO, 76)
+        msurf = nf * 184
+        poly = 0
+        if nt and nf:
+            import struct as _s
+            _ti = _s.Struct('<8fii32si')
+            _fb = b.lumps[L_FACES][0]
+            _tb = b.lumps[L_TEXINFO][0]
+            _fl = [_ti.unpack_from(b.raw, _tb + i * 76)[8] for i in range(nt)]
+            _ff = _s.Struct('<Hhihh4Bi')
+            for i in range(nf):
+                r = _ff.unpack_from(b.raw, _fb + i * 20)
+                if _fl[r[4]] & 0x8:
+                    continue
+                poly += (136 + (r[3] - 4) * 28 + 31) & ~31
+        return msurf, poly
+
+    orig_bsp = BspSource.from_bytes(orig)
+    orig_msurf, orig_poly = _surf_ram(orig_bsp)
+    bak_msurf, bak_poly = _surf_ram(bsp)
+    light_src = len(orig_bsp.lump_bytes(L_LIGHTING))
+
     counts = {
         'models': bsp.count(L_MODELS, 48),
         'planes': bsp.count(L_PLANES, 20),
@@ -774,7 +801,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
     ren_sec = sum(len(ctx['sections'].get(s, b''))
                   for s in range(SEC_RVERTEX, SEC_LIGHTDATA + 1))
 
-    faces_src = BspSource.from_bytes(orig).count(L_FACES, 20)
+    faces_src = orig_bsp.count(L_FACES, 20)
 
     return {
         'ok': True,
@@ -791,6 +818,12 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'fused': fuse,
         'faces_src': faces_src,
         'faces_baked': counts['faces'],
+        'light_src': light_src,
+        'light_baked': counts['lighting'],
+        'ram_msurf_src': orig_msurf,
+        'ram_msurf_bak': bak_msurf,
+        'ram_poly_src': orig_poly,
+        'ram_poly_bak': bak_poly,
     }
 
 
@@ -919,6 +952,9 @@ def cmd_cook_mcbsp(flags: dict):
 
     ok = fail = 0
     tot_bsp = tot_mcbsp = tot_peak_now = tot_peak_f3 = 0
+    tot_faces_src = tot_faces_bak = 0
+    tot_light_src = tot_light_bak = 0
+    tot_ram_save = 0
     for r in results:
         if r['ok']:
             ok += 1
@@ -929,7 +965,19 @@ def cmd_cook_mcbsp(flags: dict):
             print(report.conv_line(r['src_name'], 'BSP', r['bsp_size'],
                                    'MCBSP', r['mcbsp_size']))
             if r.get('fused'):
-                print(f"    fused faces {r['faces_src']}->{r['faces_baked']}")
+                ram_save = (r['ram_msurf_src'] - r['ram_msurf_bak'] +
+                            r['ram_poly_src'] - r['ram_poly_bak'] +
+                            r['light_src'] - r['light_baked'])
+                tot_faces_src += r['faces_src']
+                tot_faces_bak += r['faces_baked']
+                tot_light_src += r['light_src']
+                tot_light_bak += r['light_baked']
+                tot_ram_save += ram_save
+                print(f"    fused {r['faces_src']}->{r['faces_baked']} faces | "
+                      f"light {r['light_src'] // 1024}->"
+                      f"{r['light_baked'] // 1024}KB | "
+                      f"RAMest ~{ram_save // 1024}KB")
+            saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f3 = r['peak_now'] - r['peak_f3']
             print(f"    col {report.human_size(r['col_sec'])} | "
@@ -946,6 +994,11 @@ def cmd_cook_mcbsp(flags: dict):
             print(report.conv_error(r['src_name'], 'BSP', r['error']))
 
     print(f"    {report.conv_summary('BSP', 'MCBSP', tot_bsp, tot_mcbsp, ok)}")
+    if tot_faces_src:
+        print(f"    Fused total: {tot_faces_src}->{tot_faces_bak} faces | "
+              f"light {tot_light_src // 1024}->{tot_light_bak // 1024}KB | "
+              f"RAMest ~{tot_ram_save // 1024}KB "
+              f"(per-map resident, not cumulative)")
     if tot_peak_now:
         pct = (tot_peak_now - tot_peak_f3) * 100 // max(1, tot_peak_now)
         print(f"    Peak RAM est: {report.human_size(tot_peak_now)} → "
