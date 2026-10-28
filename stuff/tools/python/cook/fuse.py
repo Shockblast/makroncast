@@ -214,102 +214,94 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
     absorbed = set()
     merged_by_node = {}
     fused = 0
+    split_faces = 0
     sk_walk = sk_mix = sk_867 = sk_exact = sk_fan = 0
 
-    def fuse_candidate(idxs):
-        """Try fusing one index set into a single face.
+    def fuse_candidate(idxs, allow_split=False):
+        """Try fusing one index set.
 
-        Returns (merged_dict, None) on success or (None, reason) with
-        reason in walk/mix/867/exact/fan. Geometry-identical whatever the
+        Returns (merged_list, None) on success or (None, reason) with
+        reason in walk/mix/867/exact/fan. With allow_split, islands that
+        fail as a whole fall back to greedy convex pieces (each a union
+        of whole members: no new edges, no light clipping, single
+        marksurface mapping stays sound). Geometry-identical whatever the
         entry rotation; orientation is never mirrored.
         """
-        dcnt, eimap = {}, {}
-        for i in idxs:
-            f = faces[i]
-            for e_i in range(f['firstedge'], f['firstedge'] + f['numedges']):
-                se = surfedges[e_i]
-                ei = se if se >= 0 else -se
-                a, b = (edges[ei * 2], edges[ei * 2 + 1]) if se >= 0 else \
-                       (edges[ei * 2 + 1], edges[ei * 2])
-                eimap[frozenset((a, b))] = ei
-                dcnt[(a, b)] = dcnt.get((a, b), 0) + 1
-        for ab in list(dcnt):
-            ba = (ab[1], ab[0])
-            if ba in dcnt:
-                del dcnt[ab]
-                dcnt.pop(ba, None)
-        nxt = {}
-        ok = bool(dcnt)
-        for (a, b) in dcnt:
-            if a in nxt:
-                ok = False
-                break
-            nxt[a] = b
-        loop = None
-        if ok:
-            start = next(iter(nxt))
-            loop = [start]
-            cur = start
-            while True:
-                cur = nxt.get(cur)
-                if cur is None:
+        def _walk_members(mset):
+            """Boundary walk over a member subset. Returns (loop, entries)
+            with a single loop, or (None, None)."""
+            dc, em = {}, {}
+            for i in mset:
+                f = faces[i]
+                seen = set()
+                for e_i in range(f['firstedge'],
+                                 f['firstedge'] + f['numedges']):
+                    se = surfedges[e_i]
+                    ei = se if se >= 0 else -se
+                    if ei in seen:
+                        continue
+                    seen.add(ei)
+                    a, b = (edges[ei * 2], edges[ei * 2 + 1]) if se >= 0 \
+                        else (edges[ei * 2 + 1], edges[ei * 2])
+                    em[frozenset((a, b))] = ei
+                    dc[(a, b)] = dc.get((a, b), 0) + 1
+            for ab in list(dc):
+                ba = (ab[1], ab[0])
+                if ba in dc:
+                    del dc[ab]
+                    dc.pop(ba, None)
+            nx = {}
+            ok = bool(dc)
+            for (a, b) in dc:
+                if a in nx:
                     ok = False
                     break
-                if cur == start:
-                    break
-                loop.append(cur)
-                if len(loop) > len(dcnt):
+                nx[a] = b
+            loop = None
+            if ok:
+                start = next(iter(nx))
+                loop = [start]
+                cur = start
+                while True:
+                    cur = nx.get(cur)
+                    if cur is None:
+                        ok = False
+                        break
+                    if cur == start:
+                        break
+                    loop.append(cur)
+                    if len(loop) > len(dc):
+                        ok = False
+                        break
+                if ok and len(loop) != len(dc):
                     ok = False
-                    break
-            if ok and len(loop) != len(dcnt):
-                ok = False
-        if not ok or not loop:
-            return None, 'walk'
-        f0 = faces[idxs[0]]
-        lofs = {faces[i]['lightofs'] for i in idxs}
-        if len({l != -1 for l in lofs}) > 1:
-            return None, 'mix'
-        loop_edges = []
-        for j in range(len(loop)):
-            a, b = loop[j], loop[(j + 1) % len(loop)]
-            ei = eimap.get(frozenset((a, b)))
-            if ei is None:
-                ok = False
-                break
-            loop_edges.append(ei if (edges[ei * 2] == a and
-                                     edges[ei * 2 + 1] == b) else -ei)
-        if not ok:
-            return None, 'walk'
-        tv0, tv1 = tivecs[f0['ti']]
-        tmin, mext = texel_minmax(verts, tv0, tv1, loop)
-        ns = nstyles(f0)
-        mw, mh = mext[0] // 16 + 1, mext[1] // 16 + 1
-        if mw * mh > 867:
-            # Engine hard limit: R_BuildLightMap builds into a static
-            # 34x34x3 s_blocklights buffer (QBSP cuts faces to fit it).
-            return None, '867'
-        # Fan-validity gate: the engine draws every polygon as a TRIANGLE_FAN
-        # from vertex 0 (LM_BuildPolygonFromSurface; PVR assumes a convex
-        # boundary ring too). The original maps already contain mildly
-        # concave faces that fan fine -- what breaks is a fan diagonal
-        # leaving the polygon (spills phantom one-sided triangles across
-        # notches: covered doorways, z-fighting, invisible from behind).
-        # So instead of requiring convexity, verify every fan diagonal
-        # (0,i) stays inside the loop (projected to 2D on the dominant axis).
-        pts = [(verts[v * 3], verts[v * 3 + 1], verts[v * 3 + 2])
-               for v in loop]
-        nnx = nny = nnz = 0.0
-        nl = len(pts)
-        for j in range(nl):
-            x1, y1, z1 = pts[j]
-            x2, y2, z2 = pts[(j + 1) % nl]
-            nnx += (y1 - y2) * (z1 + z2)
-            nny += (z1 - z2) * (x1 + x2)
-            nnz += (x1 - x2) * (y1 + y2)
-        ax = 0 if abs(nnx) >= abs(nny) and abs(nnx) >= abs(nnz) else \
-             1 if abs(nny) >= abs(nnz) else 2
-        px = [p[(ax + 1) % 3] for p in pts]
-        py = [p[(ax + 2) % 3] for p in pts]
+            if not ok or not loop or len(set(loop)) != len(loop):
+                return None, None
+            entries = []
+            for j in range(len(loop)):
+                a, b = loop[j], loop[(j + 1) % len(loop)]
+                ei = em.get(frozenset((a, b)))
+                if ei is None:
+                    return None, None
+                entries.append(ei if (edges[ei * 2] == a and
+                                      edges[ei * 2 + 1] == b) else -ei)
+            return loop, entries
+
+        def _project(ploop):
+            pts = [(verts[v * 3], verts[v * 3 + 1], verts[v * 3 + 2])
+                   for v in ploop]
+            nnx = nny = nnz = 0.0
+            nl = len(pts)
+            for j in range(nl):
+                x1, y1, z1 = pts[j]
+                x2, y2, z2 = pts[(j + 1) % nl]
+                nnx += (y1 - y2) * (z1 + z2)
+                nny += (z1 - z2) * (x1 + x2)
+                nnz += (x1 - x2) * (y1 + y2)
+            ax = 0 if abs(nnx) >= abs(nny) and abs(nnx) >= abs(nnz) else \
+                 1 if abs(nny) >= abs(nnz) else 2
+            return ([p[(ax + 1) % 3] for p in pts],
+                    [p[(ax + 2) % 3] for p in pts])
 
         def _seg_int(px1, py1, px2, py2, qx1, qy1, qx2, qy2):
             d = (px2 - px1) * (qy2 - qy1) - (py2 - py1) * (qx2 - qx1)
@@ -319,21 +311,22 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
             u = ((qx1 - px1) * (py2 - py1) - (qy1 - py1) * (px2 - px1)) / d
             return 1e-9 < t < 1 - 1e-9 and 1e-9 < u < 1 - 1e-9
 
-        def _inside(x, y):
+        def _inside(x, y, qx, qy):
             # Ray cast; points on the boundary count as inside (a diagonal
             # running along an edge is valid).
+            nl_ = len(qx)
             inside = False
-            for j in range(nl):
-                x1, y1 = px[j], py[j]
-                x2, y2 = px[(j + 1) % nl], py[(j + 1) % nl]
+            for j in range(nl_):
+                x1, y1 = qx[j], qy[j]
+                x2, y2 = qx[(j + 1) % nl_], qy[(j + 1) % nl_]
                 if ((y1 > y) != (y2 > y)) and \
                    (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1):
                     inside = not inside
             if inside:
                 return True
-            for j in range(nl):
-                x1, y1 = px[j], py[j]
-                x2, y2 = px[(j + 1) % nl], py[(j + 1) % nl]
+            for j in range(nl_):
+                x1, y1 = qx[j], qy[j]
+                x2, y2 = qx[(j + 1) % nl_], qy[(j + 1) % nl_]
                 ex, ey = x2 - x1, y2 - y1
                 if abs(ex * (y - y1) - ey * (x - x1)) < 1e-6 and \
                    min(x1, x2) - 1e-6 <= x <= max(x1, x2) + 1e-6 and \
@@ -341,77 +334,204 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
                     return True
             return False
 
-        # Fan validity is checked in every rotation of the loop: the fan
-        # origin (vertex 0) is arbitrary, and a diagonal set that spills
-        # from one origin can be fully inside from another. The emitted
-        # face keeps the winning rotation (geometry identical, only the
-        # firstedge start changes). Orientation is never mirrored.
-        def _fan_ok_at(off):
-            o0 = off % nl
-            for j in range(2, nl - 1):
-                oj = (off + j) % nl
-                mx = (px[o0] + px[oj]) / 2.0
-                my = (py[o0] + py[oj]) / 2.0
-                if not _inside(mx, my):
+        def _fan_ok_at(qx, qy, off):
+            nl_ = len(qx)
+            o0 = off % nl_
+            for j in range(2, nl_ - 1):
+                oj = (off + j) % nl_
+                mx = (qx[o0] + qx[oj]) / 2.0
+                my = (qy[o0] + qy[oj]) / 2.0
+                if not _inside(mx, my, qx, qy):
                     return False
-                for k in range(nl):
-                    k2 = (k + 1) % nl
+                for k in range(nl_):
+                    k2 = (k + 1) % nl_
                     if k in (o0, oj) or k2 in (o0, oj):
                         continue
-                    if _seg_int(px[o0], py[o0], px[oj], py[oj],
-                                 px[k], py[k], px[k2], py[k2]):
+                    if _seg_int(qx[o0], qy[o0], qx[oj], qy[oj],
+                                 qx[k], qy[k], qx[k2], qy[k2]):
                         return False
             return True
 
-        fan_k = -1
-        for k in range(nl):
-            if _fan_ok_at(k):
-                fan_k = k
-                break
-        if fan_k < 0:
-            return None, 'fan'
-        if fan_k > 0:
-            loop = loop[fan_k:] + loop[:fan_k]
-            loop_edges = loop_edges[fan_k:] + loop_edges[:fan_k]
-        # Exactness: every member must be delta-sized and match the replica
-        # grid (else the blit source is unanchored). All-(-1) islands (no
-        # light at all) skip this check.
-        if -1 not in lofs:
-            exact = all(orig_size.get(i, -1) == need_of(i) for i in idxs)
-            if not exact:
-                return None, 'exact'
-        if -1 in lofs:
-            block = None
+        def _is_convex(qx, qy):
+            m = len(qx)
+            s = 0.0
+            for j in range(m):
+                s += qx[j] * qy[(j + 1) % m] - qx[(j + 1) % m] * qy[j]
+            if abs(s) < 1e-12:
+                return False
+            sgn = 1.0 if s > 0 else -1.0
+            for j in range(m):
+                ax_, ay_ = qx[j], qy[j]
+                bx_, by_ = qx[(j + 1) % m], qy[(j + 1) % m]
+                cx_, cy_ = qx[(j + 2) % m], qy[(j + 2) % m]
+                ex1, ey1 = bx_ - ax_, by_ - ay_
+                ex2, ey2 = cx_ - bx_, cy_ - by_
+                l1 = (ex1 * ex1 + ey1 * ey1) ** 0.5
+                l2 = (ex2 * ex2 + ey2 * ey2) ** 0.5
+                if l1 < 1e-12 or l2 < 1e-12:
+                    return False
+                if ((ex1 * ey2 - ey1 * ex2) / (l1 * l2)) * sgn < -1e-9:
+                    return False
+            return True
+
+        def _emit(ploop, pentries, pmembers):
+            """Build one merged face dict. Returns (dict, None) or
+            (None, reason). Assumes exact members and homogeneous light."""
+            f0 = faces[pmembers[0]]
+            lo0 = f0['lightofs']
+            assert all((faces[i]['lightofs'] != -1) == (lo0 != -1)
+                       for i in pmembers)
+            tv0, tv1 = tivecs[f0['ti']]
+            tmin, mext = texel_minmax(verts, tv0, tv1, ploop)
+            ns = nstyles(f0)
+            mw, mh = mext[0] // 16 + 1, mext[1] // 16 + 1
+            if mw * mh > 867:
+                # Engine hard limit: R_BuildLightMap builds into a static
+                # 34x34x3 s_blocklights buffer (QBSP cuts faces to fit it).
+                return None, '867'
+            qx, qy = _project(ploop)
+            wk = -1
+            for k in range(len(ploop)):
+                if _fan_ok_at(qx, qy, k):
+                    wk = k
+                    break
+            if wk < 0:
+                return None, 'fan'
+            if wk:
+                ploop = ploop[wk:] + ploop[:wk]
+                pentries = pentries[wk:] + pentries[:wk]
+            if lo0 != -1:
+                # Luxels are RGB triplets (3 B), styles packed style-major.
+                block = bytearray(mw * mh * ns * 3)
+                for i in pmembers:
+                    f = faces[i]
+                    (t0, t1), (e0, e1) = ext[i]
+                    w, h = e0 // 16 + 1, e1 // 16 + 1
+                    dx, dy = (t0 - tmin[0]) // 16, (t1 - tmin[1]) // 16
+                    assert (t0 - tmin[0]) % 16 == 0 and \
+                           (t1 - tmin[1]) % 16 == 0
+                    old = lighting[f['lightofs']:f['lightofs'] +
+                                   w * h * ns * 3]
+                    assert len(old) == w * h * ns * 3, \
+                        (srcname, i, w, h, ns)
+                    for s_idx in range(ns):
+                        for y in range(h):
+                            so = (s_idx * w * h + y * w) * 3
+                            do = (s_idx * mw * mh + (dy + y) * mw + dx) * 3
+                            block[do:do + w * 3] = old[so:so + w * 3]
+                block = bytes(block)
+            else:
+                block = None
+            return dict(planenum=f0['planenum'], side=f0['side'],
+                        numedges=len(ploop), ti=f0['ti'],
+                        styles=f0['styles'], block=block,
+                        members=list(pmembers), tmin=tmin, mext=mext,
+                        loop_entries=list(pentries),
+                        osum=sum(orig_size.get(i, -1)
+                                 if orig_size.get(i, -1) is not None and
+                                 orig_size.get(i, -1) > 0
+                                 else need_of(i) for i in pmembers)), None
+
+        def _box_luxels(mset):
+            x0 = min(ext[i][0][0] for i in mset)
+            y0 = min(ext[i][0][1] for i in mset)
+            x1 = max(ext[i][0][0] + ext[i][1][0] for i in mset)
+            y1 = max(ext[i][0][1] + ext[i][1][1] for i in mset)
+            return ((x1 - x0) // 16 + 1) * ((y1 - y0) // 16 + 1)
+
+        # Exactness prefilter: lit members must be delta-sized and match
+        # the replica grid (else the blit source is unanchored). Inexact
+        # members are simply left out; -1 (unlit) members need no check.
+        fusible = [i for i in idxs
+                   if faces[i]['lightofs'] == -1 or
+                   orig_size.get(i, -1) == need_of(i)]
+        if not fusible:
+            return None, 'exact'
+        lit0 = {faces[i]['lightofs'] != -1 for i in idxs}
+        # Single attempt on the whole set (homogeneous light only).
+        first_reason = None
+        if len(lit0) <= 1:
+            loop, entries = _walk_members(fusible)
+            if loop is None:
+                first_reason = 'walk'
+            else:
+                merged, reason = _emit(loop, entries, fusible)
+                if merged is not None:
+                    return [merged], None
+                first_reason = reason
         else:
-            # Luxels are RGB triplets (3 B), styles packed style-major.
-            block = bytearray(mw * mh * ns * 3)
-            for i in idxs:
-                f = faces[i]
-                (t0, t1), (e0, e1) = ext[i]
-                w, h = e0 // 16 + 1, e1 // 16 + 1
-                dx, dy = (t0 - tmin[0]) // 16, (t1 - tmin[1]) // 16
-                assert (t0 - tmin[0]) % 16 == 0 and \
-                       (t1 - tmin[1]) % 16 == 0
-                old = lighting[f['lightofs']:f['lightofs'] + w * h * ns * 3]
-                assert len(old) == w * h * ns * 3, (srcname, i, w, h, ns)
-                for s_idx in range(ns):
-                    for y in range(h):
-                        so = (s_idx * w * h + y * w) * 3
-                        do = (s_idx * mw * mh + (dy + y) * mw + dx) * 3
-                        block[do:do + w * 3] = old[so:so + w * 3]
-            block = bytes(block)
-        return dict(planenum=f0['planenum'], side=f0['side'],
-                    numedges=len(loop), ti=f0['ti'], styles=f0['styles'],
-                    block=block, members=list(idxs),
-                    tmin=tmin, mext=mext, loop_entries=list(loop_edges),
-                    osum=sum(orig_size.get(i, -1)
-                             if orig_size.get(i, -1) is not None and
-                             orig_size.get(i, -1) > 0
-                             else need_of(i) for i in idxs)), None
+            first_reason = 'mix'
+        if not allow_split:
+            return None, first_reason
+        # Greedy convex growth fallback: union-find components that fail
+        # as a whole are re-grown as maximal convex pieces (each a union
+        # of whole members). New edges are never created and light blocks
+        # are never clipped, so node ranges, marksurface mapping and the
+        # light layout stay sound by construction.
+        adj = {i: set() for i in fusible}
+        emap2 = {}
+        for i in fusible:
+            f = faces[i]
+            seen = set()
+            for e_i in range(f['firstedge'],
+                             f['firstedge'] + f['numedges']):
+                ei = abs(surfedges[e_i])
+                if ei in seen:
+                    continue
+                seen.add(ei)
+                if ei in emap2:
+                    o = emap2[ei]
+                    if o is not None:
+                        adj[i].add(o)
+                        adj[o].add(i)
+                        emap2[ei] = None
+                else:
+                    emap2[ei] = i
+        lit_status = {i: faces[i]['lightofs'] != -1 for i in fusible}
+        remaining = set(fusible)
+        pieces = []
+        while remaining:
+            seed = min(remaining)
+            pmembers = {seed}
+            ploop, pentries = _walk_members(pmembers)
+            progressed = True
+            while progressed:
+                progressed = False
+                nbrs = sorted((set().union(
+                    *[adj[i] for i in pmembers]) & remaining) - pmembers)
+                for nb in nbrs:
+                    if lit_status[nb] != lit_status[seed]:
+                        continue
+                    trial = pmembers | {nb}
+                    if _box_luxels(trial) > 867:
+                        continue
+                    tloop, tentries = _walk_members(trial)
+                    if tloop is None:
+                        continue
+                    qx, qy = _project(tloop)
+                    if not _is_convex(qx, qy):
+                        continue
+                    if not any(_fan_ok_at(qx, qy, k)
+                               for k in range(len(tloop))):
+                        continue
+                    pmembers, ploop, pentries = trial, tloop, tentries
+                    progressed = True
+                    break
+            if len(pmembers) > 1:
+                d, reason = _emit(ploop, pentries, sorted(pmembers))
+                if d is None:
+                    # Cannot happen (box/fan pre-verified); be safe.
+                    remaining -= pmembers
+                    continue
+                pieces.append(d)
+            remaining -= pmembers
+        if not pieces:
+            return None, first_reason
+        return pieces, None
 
     for (k, root), idxs in multi.items():
-        merged, reason = fuse_candidate(idxs)
-        if merged is None:
+        merged_list, reason = fuse_candidate(idxs, allow_split=True)
+        if merged_list is None:
             if reason == 'walk':
                 sk_walk += 1
             elif reason == 'mix':
@@ -423,12 +543,16 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
             else:
                 sk_fan += 1
             continue
-        merged_by_node.setdefault(face_node[idxs[0]], []).append(merged)
-        for i in idxs:
-            absorbed.add(i)
+        for merged in merged_list:
+            merged_by_node.setdefault(face_node[idxs[0]], []).append(merged)
+            for i in merged['members']:
+                absorbed.add(i)
+            if len(merged_list) > 1:
+                split_faces += 1
         fused += 1
 
-    print(f"fusionadas={fused} skipped_walk/multi={sk_walk} "
+    print(f"fusionadas={fused} (convexas+rotadas, {split_faces} piezas "
+          f"de descompuestas) skipped_walk/multi={sk_walk} "
           f"skipped[mix={sk_mix} 867={sk_867} exact={sk_exact} fan={sk_fan}] "
           f"absorbidas={len(absorbed)}")
 
@@ -469,10 +593,11 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
     for _, a, b in pair_cands:
         if a in pf_used or b in pf_used:
             continue
-        merged, reason = fuse_candidate([a, b])
-        if merged is None:
+        merged_list, reason = fuse_candidate([a, b])
+        if merged_list is None:
             pf_skip[reason] += 1
             continue
+        merged = merged_list[0]  # pairs never split (allow_split=False)
         merged_by_node.setdefault(face_node[a], []).append(merged)
         pf_used.add(a)
         pf_used.add(b)
@@ -514,8 +639,9 @@ def fuse_bsp(raw: bytes, srcname='map') -> bytes:
             new_nodes.append(r[:9] + (base_n, len(out) - base_n))
         new_models.append((m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
                            m[8], m[9], base_m, len(out) - base_m))
+    n_emitted = sum(len(v) for v in merged_by_node.values())
     assert len(new_nodes) == len(nodes), "every node emitted exactly once"
-    assert len(out) == nf - len(absorbed) + fused + pf_fused
+    assert len(out) == nf - len(absorbed) + n_emitted
     assert len(old2new) == nf - len(absorbed)
 
     new_surfedges = array.array('i')  # compacted: rebuilt in pack order
