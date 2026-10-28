@@ -1968,14 +1968,19 @@ MCB_FindSections(const byte *base, int length)
 
 /*
  * Streams a collision section from the open .mcbsp into the reusable
- * scratch buffer. All MCB_Load*() helpers parse out of this scratch, so
- * it must be sized to the largest section (computed in CM_TryLoadMCBSP).
+ * scratch buffer. All MCB_Load*() converters parse out of this scratch
+ * in MCB_CHUNK_COUNT-sized pieces; bulk sections bypass it via
+ * MCB_ReadDirect.
  *
  * The scratch lives in the zone (TAG_TEMP), NOT the hunk: it is only used
  * during the map load, and the hunk is a bump allocator that cannot free
  * individual blocks - a hunk-resident scratch would stay dead for the whole
  * map session. It is freed right after the load in CM_TryLoadMCBSP.
  */
+#define MCB_CHUNK_BYTES (64 * 1024)
+
+/* Records per chunk iteration (chunk bytes always fit the scratch). */
+#define MCB_CHUNK_COUNT(t) (MCB_CHUNK_BYTES / (int)sizeof(t))
 static const byte *
 MCB_Data(int ofs, int len)
 {
@@ -1998,12 +2003,32 @@ MCB_Data(int ofs, int len)
 	return mcb_scratch;
 }
 
+/*
+ * Bulk copy straight into the destination (sections whose baked layout
+ * is already the runtime layout). No scratch involved.
+ */
+static qboolean
+MCB_ReadDirect(int ofs, void *dst, int len)
+{
+	if (FS_FSeek(mcb_f, ofs, FS_SEEK_SET) != 0)
+	{
+		return false;
+	}
+
+	if (FS_Read(dst, len, mcb_f) != len)
+	{
+		return false;
+	}
+
+	return true;
+}
+
 static qboolean
 MCB_LoadSurfaces(int ofs, int len)
 {
 	const mcb_mapsurface_t *in;
 	mapsurface_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_mapsurface_t)))
 	{
@@ -2017,17 +2042,25 @@ MCB_LoadSurfaces(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_mapsurface_t *)(MCB_Data(ofs, len));
 	numtexinfo = count;
-	map_surfaces = Hunk_Alloc(count * sizeof(mapsurface_t));
-	out = map_surfaces;
+	out = map_surfaces = Hunk_Alloc(count * sizeof(mapsurface_t));
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		Q_strlcpy(out->c.name, in->name, sizeof(out->c.name));
-		Q_strlcpy(out->rname, in->rname, sizeof(out->rname));
-		out->c.flags = LittleLong(in->flags);
-		out->c.value = LittleLong(in->value);
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_mapsurface_t))
+			n = MCB_CHUNK_COUNT(mcb_mapsurface_t);
+		in = (const mcb_mapsurface_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_mapsurface_t),
+				n * (int)sizeof(mcb_mapsurface_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
+			Q_strlcpy(out->c.name, in->name, sizeof(out->c.name));
+			Q_strlcpy(out->rname, in->rname, sizeof(out->rname));
+			out->c.flags = LittleLong(in->flags);
+			out->c.value = LittleLong(in->value);
+		}
 	}
 
 	return true;
@@ -2038,7 +2071,7 @@ MCB_LoadLeafs(int ofs, int len)
 {
 	const mcb_leaf_t *in;
 	cleaf_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_leaf_t)))
 	{
@@ -2053,23 +2086,31 @@ MCB_LoadLeafs(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_leaf_t *)(MCB_Data(ofs, len));
-	map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t));
-	out = map_leafs;
+	out = map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t));
 	numleafs = count;
 	numclusters = 0;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		out->contents = LittleLong(in->contents);
-		out->cluster = LittleShort(in->cluster);
-		out->area = LittleShort(in->area);
-		out->firstleafbrush = LittleShort(in->firstleafbrush);
-		out->numleafbrushes = LittleShort(in->numleafbrushes);
-
-		if (out->cluster >= numclusters)
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_leaf_t))
+			n = MCB_CHUNK_COUNT(mcb_leaf_t);
+		in = (const mcb_leaf_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_leaf_t),
+				n * (int)sizeof(mcb_leaf_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
-			numclusters = out->cluster + 1;
+			out->contents = LittleLong(in->contents);
+			out->cluster = LittleShort(in->cluster);
+			out->area = LittleShort(in->area);
+			out->firstleafbrush = LittleShort(in->firstleafbrush);
+			out->numleafbrushes = LittleShort(in->numleafbrushes);
+
+			if (out->cluster >= numclusters)
+			{
+				numclusters = out->cluster + 1;
+			}
 		}
 	}
 
@@ -2103,7 +2144,7 @@ MCB_LoadLeafBrushes(int ofs, int len)
 {
 	const uint16_t *in;
 	unsigned short *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(uint16_t)))
 	{
@@ -2117,13 +2158,21 @@ MCB_LoadLeafBrushes(int ofs, int len)
 		return false;
 	}
 
-	in = (const uint16_t *)(MCB_Data(ofs, len));
 	out = map_leafbrushes = Hunk_Alloc((count + 1) * sizeof(unsigned short));
 	numleafbrushes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		*out = LittleShort(*in);
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(uint16_t))
+			n = MCB_CHUNK_COUNT(uint16_t);
+		in = (const uint16_t *)MCB_Data(ofs + i * (int)sizeof(uint16_t),
+				n * (int)sizeof(uint16_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
+			*out = LittleShort(*in);
+		}
 	}
 
 	return true;
@@ -2134,7 +2183,7 @@ MCB_LoadPlanes(int ofs, int len)
 {
 	const mcb_plane_t *in;
 	cplane_t *out;
-	int i, j, count;
+	int i, j, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_plane_t)))
 	{
@@ -2148,28 +2197,36 @@ MCB_LoadPlanes(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_plane_t *)(MCB_Data(ofs, len));
-	map_planes = Hunk_Alloc((count + 12) * sizeof(cplane_t));
-	out = map_planes;
+	out = map_planes = Hunk_Alloc((count + 12) * sizeof(cplane_t));
 	numplanes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		int bits = 0;
-
-		for (j = 0; j < 3; j++)
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_plane_t))
+			n = MCB_CHUNK_COUNT(mcb_plane_t);
+		in = (const mcb_plane_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_plane_t),
+				n * (int)sizeof(mcb_plane_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
-			out->normal[j] = LittleFloat(in->normal[j]);
+			int bits = 0;
 
-			if (out->normal[j] < 0)
+			for (j = 0; j < 3; j++)
 			{
-				bits |= 1 << j;
-			}
-		}
+				out->normal[j] = LittleFloat(in->normal[j]);
 
-		out->dist = LittleFloat(in->dist);
-		out->type = LittleLong(in->type);
-		out->signbits = bits;
+				if (out->normal[j] < 0)
+				{
+					bits |= 1 << j;
+				}
+			}
+
+			out->dist = LittleFloat(in->dist);
+			out->type = LittleLong(in->type);
+			out->signbits = bits;
+		}
 	}
 
 	return true;
@@ -2180,7 +2237,7 @@ MCB_LoadBrushes(int ofs, int len)
 {
 	const mcb_brush_t *in;
 	cbrush_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len < 0) || (len % (int)sizeof(mcb_brush_t)))
 	{
@@ -2194,15 +2251,24 @@ MCB_LoadBrushes(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_brush_t *)(MCB_Data(ofs, len));
 	out = map_brushes = Hunk_Alloc((count + 1) * sizeof(cbrush_t));
 	numbrushes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		out->firstbrushside = LittleLong(in->firstbrushside);
-		out->numsides = LittleLong(in->numsides);
-		out->contents = LittleLong(in->contents);
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_brush_t))
+			n = MCB_CHUNK_COUNT(mcb_brush_t);
+		in = (const mcb_brush_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_brush_t),
+				n * (int)sizeof(mcb_brush_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
+			out->firstbrushside = LittleLong(in->firstbrushside);
+			out->numsides = LittleLong(in->numsides);
+			out->contents = LittleLong(in->contents);
+		}
 	}
 
 	return true;
@@ -2213,7 +2279,7 @@ MCB_LoadBrushSides(int ofs, int len)
 {
 	const mcb_brushside_t *in;
 	cbrushside_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_brushside_t)))
 	{
@@ -2227,27 +2293,36 @@ MCB_LoadBrushSides(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_brushside_t *)(MCB_Data(ofs, len));
 	out = map_brushsides = Hunk_Alloc((count + 6) * sizeof(cbrushside_t));
 	numbrushsides = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		int pidx = (int)LittleLong(in->plane_idx);
-		int sidx = LittleLong(in->surface_idx);
-
-		if ((pidx < 0) || (pidx >= numplanes))
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_brushside_t))
+			n = MCB_CHUNK_COUNT(mcb_brushside_t);
+		in = (const mcb_brushside_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_brushside_t),
+				n * (int)sizeof(mcb_brushside_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
-			return false;
-		}
+			int pidx = (int)LittleLong(in->plane_idx);
+			int sidx = LittleLong(in->surface_idx);
 
-		if (sidx >= numtexinfo)
-		{
-			return false;
-		}
+			if ((pidx < 0) || (pidx >= numplanes))
+			{
+				return false;
+			}
 
-		out->plane = &map_planes[pidx];
-		out->surface = (sidx >= 0) ? &map_surfaces[sidx] : &nullsurface;
+			if (sidx >= numtexinfo)
+			{
+				return false;
+			}
+
+			out->plane = &map_planes[pidx];
+			out->surface = (sidx >= 0) ? &map_surfaces[sidx] : &nullsurface;
+		}
 	}
 
 	return true;
@@ -2258,7 +2333,7 @@ MCB_LoadNodes(int ofs, int len)
 {
 	const mcb_node_t *in;
 	cnode_t *out;
-	int i, j, count;
+	int i, j, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_node_t)))
 	{
@@ -2272,25 +2347,33 @@ MCB_LoadNodes(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_node_t *)(MCB_Data(ofs, len));
-	map_nodes = Hunk_Alloc((count + 6) * sizeof(cnode_t));
-	out = map_nodes;
+	out = map_nodes = Hunk_Alloc((count + 6) * sizeof(cnode_t));
 	numnodes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		int pidx = (int)LittleLong(in->plane_idx);
-
-		if ((pidx < 0) || (pidx >= numplanes))
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_node_t))
+			n = MCB_CHUNK_COUNT(mcb_node_t);
+		in = (const mcb_node_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_node_t),
+				n * (int)sizeof(mcb_node_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
-			return false;
-		}
+			int pidx = (int)LittleLong(in->plane_idx);
 
-		out->plane = &map_planes[pidx];
+			if ((pidx < 0) || (pidx >= numplanes))
+			{
+				return false;
+			}
 
-		for (j = 0; j < 2; j++)
-		{
-			out->children[j] = (int)LittleLong(in->children[j]);
+			out->plane = &map_planes[pidx];
+
+			for (j = 0; j < 2; j++)
+			{
+				out->children[j] = (int)LittleLong(in->children[j]);
+			}
 		}
 	}
 
@@ -2302,7 +2385,7 @@ MCB_LoadSubmodels(int ofs, int len)
 {
 	const mcb_cmodel_t *in;
 	cmodel_t *out;
-	int i, j, count;
+	int i, j, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_cmodel_t)))
 	{
@@ -2316,28 +2399,37 @@ MCB_LoadSubmodels(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_cmodel_t *)(MCB_Data(ofs, len));
 	numcmodels = count;
 	map_cmodels = Hunk_Alloc((count ? count : 1) * sizeof(cmodel_t));
 
-	for (i = 0; i < count; i++, in++)
+	i = 0;
+	while (i < count)
 	{
-		out = &map_cmodels[i];
-
-		for (j = 0; j < 3; j++)
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_cmodel_t))
+			n = MCB_CHUNK_COUNT(mcb_cmodel_t);
+		in = (const mcb_cmodel_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_cmodel_t),
+				n * (int)sizeof(mcb_cmodel_t));
+		for (k = 0; k < n; k++, in++, i++)
 		{
-			/* mins/maxs arrive pre-spread (+/-1) from the baker;
-			   origin is verbatim */
-			out->mins[j] = LittleFloat(in->mins[j]);
-			out->maxs[j] = LittleFloat(in->maxs[j]);
-			out->origin[j] = LittleFloat(in->origin[j]);
-		}
+			out = &map_cmodels[i];
 
-		out->headnode = (int)LittleLong(in->headnode);
+			for (j = 0; j < 3; j++)
+			{
+				/* mins/maxs arrive pre-spread (+/-1) from the baker;
+				   origin is verbatim */
+				out->mins[j] = LittleFloat(in->mins[j]);
+				out->maxs[j] = LittleFloat(in->maxs[j]);
+				out->origin[j] = LittleFloat(in->origin[j]);
+			}
 
-		if (out->headnode >= numnodes)
-		{
-			out->headnode = numnodes - 1;
+			out->headnode = (int)LittleLong(in->headnode);
+
+			if (out->headnode >= numnodes)
+			{
+				out->headnode = numnodes - 1;
+			}
 		}
 	}
 
@@ -2349,7 +2441,7 @@ MCB_LoadAreas(int ofs, int len)
 {
 	const mcb_area_t *in;
 	carea_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	if ((len < 0) || (len % (int)sizeof(mcb_area_t)))
 	{
@@ -2363,16 +2455,25 @@ MCB_LoadAreas(int ofs, int len)
 		return false;
 	}
 
-	in = (const mcb_area_t *)(MCB_Data(ofs, len));
 	out = map_areas = Hunk_Alloc((count ? count : 1) * sizeof(carea_t));
 	numareas = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		out->numareaportals = LittleLong(in->numareaportals);
-		out->firstareaportal = LittleLong(in->firstareaportal);
-		out->floodvalid = 0;
-		out->floodnum = 0;
+		n = count - i;
+		if (n > MCB_CHUNK_COUNT(mcb_area_t))
+			n = MCB_CHUNK_COUNT(mcb_area_t);
+		in = (const mcb_area_t *)MCB_Data(
+				ofs + i * (int)sizeof(mcb_area_t),
+				n * (int)sizeof(mcb_area_t));
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
+			out->numareaportals = LittleLong(in->numareaportals);
+			out->firstareaportal = LittleLong(in->firstareaportal);
+			out->floodvalid = 0;
+			out->floodnum = 0;
+		}
 	}
 
 	return true;
@@ -2399,8 +2500,10 @@ MCB_LoadAreaPortals(int ofs, int len)
 	map_areaportals = Hunk_Alloc((count ? count : 1) * sizeof(dareaportal_t));
 	numareaportals = count;
 
-	CPU_Memcpy32(map_areaportals, MCB_Data(ofs, len),
-			sizeof(dareaportal_t) * count);
+	if (!MCB_ReadDirect(ofs, map_areaportals, sizeof(dareaportal_t) * count))
+	{
+		return false;
+	}
 
 	return true;
 }
@@ -2409,8 +2512,12 @@ static void
 MCB_LoadVisibility(int ofs, int len)
 {
 	numvisibility = len;
-	map_visibility = Hunk_Alloc(len);
-	CPU_Memcpy32(map_visibility, MCB_Data(ofs, len), len);
+	map_visibility = Hunk_Alloc(len ? len : 1);
+
+	if (!MCB_ReadDirect(ofs, map_visibility, len))
+	{
+		Com_Error(ERR_DROP, "CM: failed reading MCBSP visibility");
+	}
 
 	map_vis = (dvis_t *)map_visibility;
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
@@ -2419,13 +2526,24 @@ MCB_LoadVisibility(int ofs, int len)
 static void
 MCB_LoadEntityString(int ofs, int len, const char *name)
 {
+	numentitychars = len;
+	map_entitystring = Hunk_Alloc(len + 1);
+
+	if (!MCB_ReadDirect(ofs, map_entitystring, len))
+	{
+		Com_Error(ERR_DROP, "CM: failed reading MCBSP entity string");
+	}
+
+	/* jit entity bug - null terminate the entity string! */
+	map_entitystring[len] = 0;
+
 	if (sv_entfile->value)
 	{
 		unsigned short crc = 0;
 
 		if (len > 0)
 		{
-			crc = CRC_Block(MCB_Data(ofs, len), len - 1);
+			crc = CRC_Block(map_entitystring, len - 1);
 		}
 
 		if (CMod_TryExternalEnts(name, crc))
@@ -2433,12 +2551,6 @@ MCB_LoadEntityString(int ofs, int len, const char *name)
 			return;
 		}
 	}
-
-	numentitychars = len;
-	map_entitystring = Hunk_Alloc(len + 1);
-	CPU_Memcpy32(map_entitystring, MCB_Data(ofs, len), len);
-	/* jit entity bug - null terminate the entity string! */
-	map_entitystring[len] = 0;
 }
 
 static qboolean
@@ -2447,7 +2559,7 @@ CM_TryLoadMCBSP(const char *name)
 	byte hdrbuf[MCB1_HEADER_SIZE + 64 * MCB1_DIR_ENTRY_SIZE];
 	fileHandle_t f;
 	char dcname[MAX_QPATH];
-	int length, maxlen, nsec, i;
+	int length, nsec;
 	size_t nl;
 
 	nl = strlen(name);
@@ -2501,23 +2613,20 @@ CM_TryLoadMCBSP(const char *name)
 
 	mcb_f = f;
 
-	/* One reusable scratch sized to the largest section: sections are
-	   streamed in one at a time and converted before the next seek. */
-	maxlen = 0;
+	/* Fixed 64 KB ring: converters stream their section through it in
+	   stride-sized pieces (see MCB_CHUNK_COUNT), bulk sections bypass
+	   it via MCB_ReadDirect. A section-sized scratch (up to ~320 KB)
+	   no longer fits the zone on second map loads. */
+	mcb_scratch = Z_TagMalloc(MCB_CHUNK_BYTES, TAG_TEMP);
+	mcb_scratch_len = MCB_CHUNK_BYTES;
 
-	for (i = 1; i <= MCB_SEC_ENTSTRING; i++)
+	if (!mcb_scratch)
 	{
-		if (mcb_sec_len[i] > maxlen)
-		{
-			maxlen = mcb_sec_len[i];
-		}
+		FS_FCloseFile(f);
+		Com_DPrintf("%s: no zone for %d KB scratch\n",
+				__func__, (int)(MCB_CHUNK_BYTES / 1024));
+		return false;
 	}
-
-	if (maxlen <= 0)
-		maxlen = 1; /* Z_TagMalloc(0) may return NULL; Hunk_Alloc(0) did not */
-
-	mcb_scratch = Z_TagMalloc(maxlen, TAG_TEMP);
-	mcb_scratch_len = maxlen;
 
 	/* Allocation order must match the CMod_Load* call order below. */
 	if (!MCB_LoadSurfaces(mcb_sec_ofs[MCB_SEC_CMAPSURFACE],

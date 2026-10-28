@@ -23,11 +23,26 @@
 
 #define MCBR_MAX_SECTIONS 26
 
+/* Fixed 64 KB streaming ring (see MCBR_DataRange). Converters pull
+   their section through it in stride-sized pieces; bulk sections
+   bypass it via MCBR_ReadDirect. */
+#define MCBR_CHUNK_BYTES (64 * 1024)
+#define MCBR_CHUNK_COUNT(t) (MCBR_CHUNK_BYTES / (int)sizeof(t))
+
 static int mcbr_sec_ofs[MCBR_MAX_SECTIONS];
 static int mcbr_sec_len[MCBR_MAX_SECTIONS];
 static fileHandle_t mcbr_f;
 static byte *mcbr_scratch;
 static int mcbr_scratch_len;
+
+/* Last MCBR_Data failure, surfaced in the DROP message (DPrintf alone
+   never reaches a fatal-error report). */
+static char mcbr_failreason[128] = "unknown";
+
+/* First silently-failed bulk read (MCBR_ReadDirect callers ignore the
+   return). Surfaced alongside the next hard failure: the checked section
+   read is often NOT the first broken one. */
+static int mcbr_direct_failed = -1;
 
 static void
 MCBR_ResetSections(void)
@@ -105,23 +120,19 @@ MCBR_FindSections(const byte *base, int length)
 }
 
 /*
- * Section payload pointer; stride/count validated by the caller.
- *
- * Streams the section from the open .mcbsp into the reusable scratch
- * buffer. Sections are consumed one at a time (each loader converts
- * fully before the next seek), so the scratch only needs to fit the
- * largest section.
+ * Chunked section reader: streams (ofs, len) from the open .mcbsp into
+ * the fixed MCBR_CHUNK_BYTES ring. Converters call it in stride-sized
+ * pieces (see MCBR_CHUNK_COUNT); bulk sections bypass it via
+ * MCBR_ReadDirect(). len must fit the ring - callers split sections.
  */
 static const byte *
-MCBR_Data(int id)
+MCBR_DataRange(int id, int ofs, int len)
 {
-	int ofs = mcbr_sec_ofs[id];
-	int len = mcbr_sec_len[id];
-
 	if ((len < 0) || (len > mcbr_scratch_len))
 	{
 		Com_DPrintf("%s: section %d len %d outside scratch (len %d)\n",
 				__func__, id, len, mcbr_scratch_len);
+		strcpy(mcbr_failreason, "len outside scratch");
 		return NULL;
 	}
 
@@ -129,6 +140,7 @@ MCBR_Data(int id)
 	{
 		Com_DPrintf("%s: section %d seek to ofs %d FAILED\n",
 				__func__, id, ofs);
+		strcpy(mcbr_failreason, "seek failed");
 		return NULL;
 	}
 
@@ -136,10 +148,36 @@ MCBR_Data(int id)
 	{
 		Com_DPrintf("%s: section %d SHORT READ (wanted %d at ofs %d)\n",
 				__func__, id, len, ofs);
+		strcpy(mcbr_failreason, "short read");
 		return NULL;
 	}
 
 	return mcbr_scratch;
+}
+
+/*
+ * Section payload pointer; stride/count validated by the caller.
+ *
+ * Streams the section from the open .mcbsp into the reusable scratch
+ * buffer. Converters call MCBR_DataRange in stride-sized pieces (see
+ * MCBR_CHUNK_COUNT); bulk sections read straight into their destination
+ * via MCBR_ReadDirect(), so the big lightdata blob never occupies the
+ * scratch.
+ */
+/* Validated record count for a section (same gate the old whole-section
+   accessor enforced): non-empty, stride-aligned. */
+static int
+MCBR_Count(int id, int stride)
+{
+	int len = mcbr_sec_len[id];
+
+	if ((len <= 0) || (len % stride))
+	{
+		Com_Error(ERR_DROP, "MCBSP: bad render section %d (len %d)",
+				id, len);
+	}
+
+	return len / stride;
 }
 
 /*
@@ -154,16 +192,22 @@ MCBR_ReadDirect(int id, void *dst, int len)
 
 	if (len > mcbr_sec_len[id])
 	{
+		if (mcbr_direct_failed < 0)
+			mcbr_direct_failed = id;
 		return 0;
 	}
 
 	if (FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0)
 	{
+		if (mcbr_direct_failed < 0)
+			mcbr_direct_failed = id;
 		return 0;
 	}
 
 	if (FS_Read(dst, len, mcbr_f) != len)
 	{
+		if (mcbr_direct_failed < 0)
+			mcbr_direct_failed = id;
 		return 0;
 	}
 
@@ -186,31 +230,6 @@ count_sections(void)
 	return n;
 }
 
-/* Validated section accessor: enforces non-empty, stride-aligned data. */
-static const byte *
-MCBR_Section(int id, int stride, int *count)
-{
-	const byte *data;
-	int len = mcbr_sec_len[id];
-
-	if ((len <= 0) || (len % stride))
-	{
-		Com_Error(ERR_DROP, "MCBSP: bad render section %d (len %d)",
-				id, len);
-	}
-
-	*count = len / stride;
-
-	data = MCBR_Data(id);
-
-	if (!data)
-	{
-		Com_Error(ERR_DROP, "MCBSP: failed reading section %d", id);
-	}
-
-	return data;
-}
-
 /* ---------------------------------------------------------------------- */
 
 static void
@@ -219,7 +238,7 @@ MCBSP_LoadVertexes(model_t *loadmodel)
 	mvertex_t *out;
 	int count;
 
-	count = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
+	count = MCBR_Count(MCB_SEC_RVERTEX, (int)sizeof(mvertex_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->vertexes = out;
@@ -236,7 +255,7 @@ MCBSP_LoadEdges(model_t *loadmodel)
 	medge_t *out;
 	int count;
 
-	count = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
+	count = MCBR_Count(MCB_SEC_REDGE, (int)sizeof(mcb_redge_t));
 
 	/* +1 slot like Mod_LoadEdges' extra=1 (skybox safety) */
 	out = Hunk_Alloc((count + 1) * sizeof(*out));
@@ -255,7 +274,7 @@ MCBSP_LoadSurfedges(model_t *loadmodel)
 	int *out;
 	int i, count;
 
-	count = mcbr_sec_len[MCB_SEC_RSURFEDGE] / (int)sizeof(int);
+	count = MCBR_Count(MCB_SEC_RSURFEDGE, (int)sizeof(int));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->surfedges = out;
@@ -293,7 +312,7 @@ MCBSP_LoadPlanes(model_t *loadmodel)
 {
 	const mcb_plane_t *in;
 	cplane_t *out;
-	int i, count;
+	int i, count, k, n;
 
 	/* Borrow collision's converted planes (byte-identical sections, box
 	   hull in collision's own appended slots, renderer never writes).
@@ -306,21 +325,36 @@ MCBSP_LoadPlanes(model_t *loadmodel)
 		return;
 	}
 
-	in = (const mcb_plane_t *)MCBR_Section(MCB_SEC_RPLANE,
-			sizeof(mcb_plane_t), &count);
+	count = MCBR_Count(MCB_SEC_RPLANE, (int)sizeof(mcb_plane_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->planes = out;
 	loadmodel->numplanes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		out->normal[0] = LittleFloat(in->normal[0]);
-		out->normal[1] = LittleFloat(in->normal[1]);
-		out->normal[2] = LittleFloat(in->normal[2]);
-		out->dist = LittleFloat(in->dist);
-		out->type = in->type;
-		out->signbits = in->signbits;
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_plane_t))
+			n = MCBR_CHUNK_COUNT(mcb_plane_t);
+		in = (const mcb_plane_t *)MCBR_DataRange(MCB_SEC_RPLANE,
+				mcbr_sec_ofs[MCB_SEC_RPLANE] +
+				i * (int)sizeof(mcb_plane_t),
+				n * (int)sizeof(mcb_plane_t));
+		if (!in)
+		{
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RPLANE, mcbr_failreason);
+		}
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
+			out->normal[0] = LittleFloat(in->normal[0]);
+			out->normal[1] = LittleFloat(in->normal[1]);
+			out->normal[2] = LittleFloat(in->normal[2]);
+			out->dist = LittleFloat(in->dist);
+			out->type = in->type;
+			out->signbits = in->signbits;
+		}
 	}
 }
 
@@ -330,10 +364,9 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 	const mcb_rtexinfo_t *in;
 	mtexinfo_t *out;
 	char *names;
-	int i, count;
+	int i, count, k, n;
 
-	in = (const mcb_rtexinfo_t *)MCBR_Section(MCB_SEC_RTEXINFO,
-			sizeof(mcb_rtexinfo_t), &count);
+	count = MCBR_Count(MCB_SEC_RTEXINFO, (int)sizeof(mcb_rtexinfo_t));
 
 	if (mcbr_sec_len[MCB_SEC_RTEXNAME] != count * MCB_TEXNAME_SIZE)
 	{
@@ -352,8 +385,23 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 	MCBR_ReadDirect(MCB_SEC_RTEXNAME, names, count * MCB_TEXNAME_SIZE);
 	loadmodel->texnames = names;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rtexinfo_t))
+			n = MCBR_CHUNK_COUNT(mcb_rtexinfo_t);
+		in = (const mcb_rtexinfo_t *)MCBR_DataRange(MCB_SEC_RTEXINFO,
+				mcbr_sec_ofs[MCB_SEC_RTEXINFO] +
+				i * (int)sizeof(mcb_rtexinfo_t),
+				n * (int)sizeof(mcb_rtexinfo_t));
+		if (!in)
+		{
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RTEXINFO, mcbr_failreason);
+		}
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
 		struct image_s *image;
 		const char *ti_name = names + i * MCB_TEXNAME_SIZE;
 		int next = LittleLong(in->next_idx);
@@ -394,6 +442,7 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 		{
 			out->glow_image = NULL;
 		}
+		}
 	}
 }
 
@@ -407,12 +456,11 @@ MCBSP_LoadFaces(model_t *loadmodel)
 {
 	const mcb_rface_t *in;
 	msurface_t *out;
-	int i, count;
+	int i, count, n;
 	msurface_t **sorted;
 	int nsorted, k;
 
-	in = (const mcb_rface_t *)MCBR_Section(MCB_SEC_RFACE,
-			sizeof(mcb_rface_t), &count);
+	count = MCBR_Count(MCB_SEC_RFACE, (int)sizeof(mcb_rface_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->surfaces = out;
@@ -420,8 +468,23 @@ MCBSP_LoadFaces(model_t *loadmodel)
 
 	R_WarpStats_Reset();
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rface_t))
+			n = MCBR_CHUNK_COUNT(mcb_rface_t);
+		in = (const mcb_rface_t *)MCBR_DataRange(MCB_SEC_RFACE,
+				mcbr_sec_ofs[MCB_SEC_RFACE] +
+				i * (int)sizeof(mcb_rface_t),
+				n * (int)sizeof(mcb_rface_t));
+		if (!in)
+		{
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RFACE, mcbr_failreason);
+		}
+		for (k = 0; k < n; k++, in++, out++, i++)
+		{
 		int ti = LittleLong(in->texinfo_idx);
 		int lightofs = LittleLong(in->lightofs);
 
@@ -457,6 +520,7 @@ MCBSP_LoadFaces(model_t *loadmodel)
 		if (out->flags & SURF_DRAWTURB)
 		{
 			R_SubdivideSurface(loadmodel, out);
+		}
 		}
 	}
 
@@ -504,25 +568,40 @@ MCBSP_LoadMarksurfaces(model_t *loadmodel)
 {
 	const uint32_t *in;
 	msurface_t **out;
-	int i, count;
+	int i, count, k, n;
 
-	in = (const uint32_t *)MCBR_Section(MCB_SEC_RMARKSURF,
-			sizeof(uint32_t), &count);
+	count = MCBR_Count(MCB_SEC_RMARKSURF, (int)sizeof(uint32_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->marksurfaces = out;
 	loadmodel->nummarksurfaces = count;
 
-	for (i = 0; i < count; i++)
+	i = 0;
+	while (i < count)
 	{
-		unsigned j = LittleLong(in[i]);
-
-		if (j >= (unsigned)loadmodel->numsurfaces)
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(uint32_t))
+			n = MCBR_CHUNK_COUNT(uint32_t);
+		in = (const uint32_t *)MCBR_DataRange(MCB_SEC_RMARKSURF,
+				mcbr_sec_ofs[MCB_SEC_RMARKSURF] +
+				i * (int)sizeof(uint32_t),
+				n * (int)sizeof(uint32_t));
+		if (!in)
 		{
-			Com_Error(ERR_DROP, "%s: bad surface number", __func__);
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RMARKSURF, mcbr_failreason);
 		}
+		for (k = 0; k < n; k++, i++)
+		{
+			unsigned j = LittleLong(in[k]);
 
-		out[i] = loadmodel->surfaces + j;
+			if (j >= (unsigned)loadmodel->numsurfaces)
+			{
+				Com_Error(ERR_DROP, "%s: bad surface number", __func__);
+			}
+
+			out[i] = loadmodel->surfaces + j;
+		}
 	}
 }
 
@@ -543,35 +622,50 @@ MCBSP_LoadLeafs(model_t *loadmodel)
 {
 	const mcb_rleaf_t *in;
 	mleaf_t *out;
-	int i, count;
+	int i, count, k, n;
 
-	in = (const mcb_rleaf_t *)MCBR_Section(MCB_SEC_RLEAF,
-			sizeof(mcb_rleaf_t), &count);
+	count = MCBR_Count(MCB_SEC_RLEAF, (int)sizeof(mcb_rleaf_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->leafs = out;
 	loadmodel->numleafs = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		unsigned firstleafface = LittleLong(in->firstmarksurface_idx);
-
-		for (int j = 0; j < 6; j++)
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rleaf_t))
+			n = MCBR_CHUNK_COUNT(mcb_rleaf_t);
+		in = (const mcb_rleaf_t *)MCBR_DataRange(MCB_SEC_RLEAF,
+				mcbr_sec_ofs[MCB_SEC_RLEAF] +
+				i * (int)sizeof(mcb_rleaf_t),
+				n * (int)sizeof(mcb_rleaf_t));
+		if (!in)
 		{
-			out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RLEAF, mcbr_failreason);
 		}
-
-		out->contents = LittleLong(in->contents);
-		out->cluster = LittleLong(in->cluster);
-		out->area = LittleLong(in->area);
-		out->nummarksurfaces = LittleLong(in->nummarksurfaces);
-
-		out->firstmarksurface = loadmodel->marksurfaces + firstleafface;
-		if ((firstleafface + out->nummarksurfaces) >
-				(unsigned)loadmodel->nummarksurfaces)
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
+			unsigned firstleafface = LittleLong(in->firstmarksurface_idx);
+
+			for (int j = 0; j < 6; j++)
+			{
+			out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
+			}
+
+			out->contents = LittleLong(in->contents);
+			out->cluster = LittleLong(in->cluster);
+			out->area = LittleLong(in->area);
+			out->nummarksurfaces = LittleLong(in->nummarksurfaces);
+
+			out->firstmarksurface = loadmodel->marksurfaces + firstleafface;
+			if ((firstleafface + out->nummarksurfaces) >
+				(unsigned)loadmodel->nummarksurfaces)
+			{
 			Com_Error(ERR_DROP, "%s: wrong marksurfaces position in %s",
 					__func__, loadmodel->name);
+			}
 		}
 	}
 }
@@ -581,39 +675,54 @@ MCBSP_LoadNodes(model_t *loadmodel)
 {
 	const mcb_rnode_t *in;
 	mnode_t *out;
-	int i, count;
+	int i, count, k, n;
 
-	in = (const mcb_rnode_t *)MCBR_Section(MCB_SEC_RNODE,
-			sizeof(mcb_rnode_t), &count);
+	count = MCBR_Count(MCB_SEC_RNODE, (int)sizeof(mcb_rnode_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->nodes = out;
 	loadmodel->numnodes = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		for (int j = 0; j < 6; j++)
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rnode_t))
+			n = MCBR_CHUNK_COUNT(mcb_rnode_t);
+		in = (const mcb_rnode_t *)MCBR_DataRange(MCB_SEC_RNODE,
+				mcbr_sec_ofs[MCB_SEC_RNODE] +
+				i * (int)sizeof(mcb_rnode_t),
+				n * (int)sizeof(mcb_rnode_t));
+		if (!in)
 		{
-			out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RNODE, mcbr_failreason);
 		}
-
-		out->plane = loadmodel->planes + LittleLong(in->plane_idx);
-		out->firstsurface = LittleShort(in->firstsurface);
-		out->numsurfaces = LittleShort(in->numsurfaces);
-		out->contents = CONTENTS_NODE;
-
-		for (int j = 0; j < 2; j++)
+		for (k = 0; k < n; k++, in++, out++, i++)
 		{
-			int v = LittleLong(in->children[j]);
-
-			if (v >= 0)
+			for (int j = 0; j < 6; j++)
 			{
-				out->children[j] = loadmodel->nodes + v;
+				out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
 			}
-			else
+
+			out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+			out->firstsurface = LittleShort(in->firstsurface);
+			out->numsurfaces = LittleShort(in->numsurfaces);
+			out->contents = CONTENTS_NODE;
+
+			for (int j = 0; j < 2; j++)
 			{
-				out->children[j] =
-					(mnode_t *)(loadmodel->leafs + (-1 - v));
+				int v = LittleLong(in->children[j]);
+
+				if (v >= 0)
+				{
+					out->children[j] = loadmodel->nodes + v;
+				}
+				else
+				{
+					out->children[j] =
+						(mnode_t *)(loadmodel->leafs + (-1 - v));
+				}
 			}
 		}
 	}
@@ -626,48 +735,65 @@ MCBSP_LoadSubmodels(model_t *loadmodel)
 {
 	const mcb_rsubmodel_t *in;
 	model_t *out;
-	int i, count;
+	int i, count, k, n;
 
-	in = (const mcb_rsubmodel_t *)MCBR_Section(MCB_SEC_RSUBMODEL,
-			sizeof(mcb_rsubmodel_t), &count);
+	count = MCBR_Count(MCB_SEC_RSUBMODEL, (int)sizeof(mcb_rsubmodel_t));
 	out = Hunk_Alloc(count * sizeof(*out));
 
 	loadmodel->submodels = out;
 	loadmodel->numsubmodels = count;
 
-	for (i = 0; i < count; i++, in++, out++)
+	i = 0;
+	while (i < count)
 	{
-		if (i == 0)
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rsubmodel_t))
+			n = MCBR_CHUNK_COUNT(mcb_rsubmodel_t);
+		in = (const mcb_rsubmodel_t *)MCBR_DataRange(MCB_SEC_RSUBMODEL,
+				mcbr_sec_ofs[MCB_SEC_RSUBMODEL] +
+				i * (int)sizeof(mcb_rsubmodel_t),
+				n * (int)sizeof(mcb_rsubmodel_t));
+		if (!in)
 		{
-			/* copy parent as template for first model */
-			Mem_Copy(out, loadmodel, sizeof(*out));
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RSUBMODEL, mcbr_failreason);
 		}
-		else
+		for (k = 0; k < n; k++, in++, i++)
 		{
-			/* copy first as template for model */
-			Mem_Move(out, loadmodel->submodels, sizeof(*out));
-		}
+			if (i == 0)
+			{
+				/* copy parent as template for first model */
+				Mem_Copy(out, loadmodel, sizeof(*out));
+			}
+			else
+			{
+				/* copy first as template for model */
+				Mem_Move(out, loadmodel->submodels, sizeof(*out));
+			}
 
-		Com_sprintf(out->name, sizeof(out->name), "*%d", i);
+			Com_sprintf(out->name, sizeof(out->name), "*%d", i);
 
-		for (int j = 0; j < 3; j++)
-		{
-			/* spread already applied by the baker, float32-exact */
-			out->mins[j] = LittleFloat(in->mins[j]);
-			out->maxs[j] = LittleFloat(in->maxs[j]);
-			out->origin[j] = LittleFloat(in->origin[j]);
-		}
+			for (int j = 0; j < 3; j++)
+			{
+				/* spread already applied by the baker, float32-exact */
+				out->mins[j] = LittleFloat(in->mins[j]);
+				out->maxs[j] = LittleFloat(in->maxs[j]);
+				out->origin[j] = LittleFloat(in->origin[j]);
+			}
 
-		out->radius = LittleFloat(in->radius);
-		out->firstnode = LittleLong(in->firstnode);
-		out->firstmodelsurface = LittleLong(in->firstmodelsurface);
-		out->nummodelsurfaces = LittleLong(in->nummodelsurfaces);
-		out->numleafs = 0;
+			out->radius = LittleFloat(in->radius);
+			out->firstnode = LittleLong(in->firstnode);
+			out->firstmodelsurface = LittleLong(in->firstmodelsurface);
+			out->nummodelsurfaces = LittleLong(in->nummodelsurfaces);
+			out->numleafs = 0;
 
-		if (out->firstnode >= loadmodel->numnodes)
-		{
-			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
-					__func__, i);
+			if (out->firstnode >= loadmodel->numnodes)
+			{
+				Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
+						__func__, i);
+			}
+
+			out++;
 		}
 	}
 }
@@ -681,28 +807,43 @@ MCBSP_LoadSubmodels(model_t *loadmodel)
 static int
 MCBSP_CalcFacesSize(int nti)
 {
-	const mcb_rface_t *in =
-		(const mcb_rface_t *)MCBR_Data(MCB_SEC_RFACE);
-	int count = mcbr_sec_len[MCB_SEC_RFACE] / (int)sizeof(mcb_rface_t);
-	int ret, numWarpFaces = 0;
+	const mcb_rface_t *in;
+	int count = MCBR_Count(MCB_SEC_RFACE, (int)sizeof(mcb_rface_t));
+	int i, k, n, ret, numWarpFaces = 0;
 
 	ret = HUNK_ALIGN_SIZE(count * sizeof(msurface_t));
 	ret += HUNK_ALIGN_SIZE(nti * sizeof(mtexinfo_t));
 	ret += HUNK_ALIGN_SIZE(nti * MCB_TEXNAME_SIZE);
 
-	for (int i = 0; i < count; i++, in++)
+	i = 0;
+	while (i < count)
 	{
-		if (LittleShort(in->flags) & SURF_DRAWTURB)
+		n = count - i;
+		if (n > MCBR_CHUNK_COUNT(mcb_rface_t))
+			n = MCBR_CHUNK_COUNT(mcb_rface_t);
+		in = (const mcb_rface_t *)MCBR_DataRange(MCB_SEC_RFACE,
+				mcbr_sec_ofs[MCB_SEC_RFACE] +
+				i * (int)sizeof(mcb_rface_t),
+				n * (int)sizeof(mcb_rface_t));
+		if (!in)
 		{
-			numWarpFaces++;
+			Com_Error(ERR_DROP, "MCBSP: failed reading section %d (%s)",
+					MCB_SEC_RFACE, mcbr_failreason);
 		}
-		else
+		for (k = 0; k < n; k++, in++, i++)
 		{
-			int numverts = LittleShort(in->numedges);
-			int polySize = sizeof(glpoly_t) +
-				(numverts - 4) * VERTEXSIZE * sizeof(float);
+			if (LittleShort(in->flags) & SURF_DRAWTURB)
+			{
+				numWarpFaces++;
+			}
+			else
+			{
+				int numverts = LittleShort(in->numedges);
+				int polySize = sizeof(glpoly_t) +
+					(numverts - 4) * VERTEXSIZE * sizeof(float);
 
-			ret += HUNK_ALIGN_SIZE(polySize);
+				ret += HUNK_ALIGN_SIZE(polySize);
+			}
 		}
 	}
 
@@ -718,7 +859,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	byte hdrbuf[MCB1_HEADER_SIZE + 64 * MCB1_DIR_ENTRY_SIZE];
 	char dcname[MAX_QPATH];
 	fileHandle_t f;
-	int length, hunkSize = 0, maxlen, nsec, i;
+	int length, hunkSize = 0, nsec;
 	int nv, ne, nse, np, nti, nm, nl, nn, ns;
 	size_t nl2;
 	qboolean share_planes;
@@ -770,15 +911,19 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	}
 
 	mcbr_f = f;
+	mcbr_direct_failed = -1;
+	strcpy(mcbr_failreason, "unknown");
 
-	/* One reusable scratch sized to the largest section that goes through
-	   MCBR_Data() (the pointer/relocation loaders). Bulk sections read
-	   straight into their destination via MCBR_ReadDirect(), so the big
-	   lightdata blob never occupies the scratch. Lives in the zone
-	   (TAG_TEMP), not the hunk: the hunk is a bump allocator (no individual
-	   free) and this scratch is only used during the load, so a hunk copy
-	   would stay dead for the whole map session. Freed at the end of
-	   Mod_LoadBrushModelMCBSP. */
+	/* Fixed 64 KB streaming ring (see MCBR_DataRange): converters pull
+	   their section through it in stride-sized pieces. Bulk sections
+	   read straight into their destination via MCBR_ReadDirect(), so
+	   the big lightdata blob never occupies the scratch. Lives in the
+	   zone (TAG_TEMP), not the hunk: the hunk is a bump allocator (no
+	   individual free) and this scratch is only used during the load,
+	   so a hunk copy would stay dead for the whole map session.
+	   Freed at the end of Mod_LoadBrushModelMCBSP. A section-sized
+	   scratch (up to ~320 KB) no longer fits the zone on second map
+	   loads, hence the fixed ring. */
 	/* Share collision's converted planes when available (MCB sec 7 and
 	   sec 16 are byte-identical by bake): skips the RPLANE scratch read
 	   and the private hunk copy (~133-167 KB). Falls back to a private
@@ -787,32 +932,16 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	   getter (no reload happens in between). */
 	share_planes = (CM_GetPlanes(NULL) != NULL);
 
-	maxlen = 0;
+	mcbr_scratch = Z_TagMalloc(MCBR_CHUNK_BYTES, TAG_TEMP);
+	mcbr_scratch_len = MCBR_CHUNK_BYTES;
 
-	for (i = MCB_SEC_RVERTEX; i < MCBR_MAX_SECTIONS; i++)
+	if (!mcbr_scratch)
 	{
-		if ((i == MCB_SEC_LIGHTDATA) || (i == MCB_SEC_RTEXNAME) ||
-			(i == MCB_SEC_RVIS))
-		{
-			continue; /* direct-read, no scratch needed */
-		}
-
-		if (share_planes && (i == MCB_SEC_RPLANE))
-		{
-			continue; /* borrowed from collision, never read */
-		}
-
-		if (mcbr_sec_len[i] > maxlen)
-		{
-			maxlen = mcbr_sec_len[i];
-		}
+		FS_FCloseFile(f);
+		Com_DPrintf("%s: no zone for %d KB scratch\n",
+				__func__, (int)(MCBR_CHUNK_BYTES / 1024));
+		return false;
 	}
-
-	if (maxlen <= 0)
-		maxlen = 1; /* Z_TagMalloc(0) may return NULL; Hunk_Alloc(0) did not */
-
-	mcbr_scratch = Z_TagMalloc(maxlen, TAG_TEMP);
-	mcbr_scratch_len = maxlen;
 
 	nv = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
 	ne = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
