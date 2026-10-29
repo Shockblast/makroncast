@@ -263,6 +263,11 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Formato v4 (+10 B cola): power_cubes u16 + quad/invuln/
+   breather/enviro restantes en frames u16 (absolutos no sirven:
+   level.framenum se reinicia). Restore re-ancla a framenum actual.
+   Verificado PC32: give all + use quad -> save (253 frames) ->
+   load -> save (242, decae correcto); dump muestra la cola.
 3b. Formato v3 (wire bump, invalida v2): records 22->24 B (frame
    u16: live retoma animacion, muertos guardan death pose); muertos
    con flag DEAD -> cadaver visible sin IA (verificado: kill lump ->

@@ -183,6 +183,20 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 			maxes[3], maxes[4], maxes[5], fsec, cn2);
 	}
 
+	if (ok && (ver >= 4))
+	{
+		uint16_t cubes, quad, invuln, breath, enviro;
+
+		cubes = vmu_get_u16(buf, &pos, len, &ok);
+		quad = vmu_get_u16(buf, &pos, len, &ok);
+		invuln = vmu_get_u16(buf, &pos, len, &ok);
+		breath = vmu_get_u16(buf, &pos, len, &ok);
+		enviro = vmu_get_u16(buf, &pos, len, &ok);
+
+		Com_Printf("  cubes %d quad %ds invuln %ds breath %ds enviro %ds\n",
+			cubes, quad / 10, invuln / 10, breath / 10, enviro / 10);
+	}
+
 	if (!ok || (pos != len))
 	{
 		int padok = ok ? 1 : 0;

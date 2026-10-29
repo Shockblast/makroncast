@@ -49,7 +49,7 @@
 #define VMU_MAGIC_1 'K'
 #define VMU_MAGIC_2 'V'
 #define VMU_MAGIC_3 '1'
-#define VMU_VERSION 3
+#define VMU_VERSION 4
 
 #define VMU_SPAWNPOINT_LEN 64
 #define VMU_MAX_INVENTORY 256

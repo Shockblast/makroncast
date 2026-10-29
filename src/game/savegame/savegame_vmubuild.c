@@ -716,6 +716,56 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 		}
 	}
 
+	/* --- v4 tail: power cubes + powerup timers (frames left) --- */
+	{
+		gclient_t *pcl = player->client;
+		int prem;
+		int v = pers->power_cubes;
+
+		if ((v < 0) || (v > 9999))
+		{
+			v = 0;
+		}
+
+		vmu_put_u16(buf, &pos, cap, (uint16_t)v, &ok);
+
+		prem = (int)(pcl->quad_framenum - level.framenum);
+
+		if ((prem < 0) || (prem > 65535))
+		{
+			prem = 0;
+		}
+
+		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
+
+		prem = (int)(pcl->invincible_framenum - level.framenum);
+
+		if ((prem < 0) || (prem > 65535))
+		{
+			prem = 0;
+		}
+
+		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
+
+		prem = (int)(pcl->breather_framenum - level.framenum);
+
+		if ((prem < 0) || (prem > 65535))
+		{
+			prem = 0;
+		}
+
+		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
+
+		prem = (int)(pcl->enviro_framenum - level.framenum);
+
+		if ((prem < 0) || (prem > 65535))
+		{
+			prem = 0;
+		}
+
+		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
+	}
+
 	if (!ok)
 	{
 		goto toosmall;

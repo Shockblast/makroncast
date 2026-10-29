@@ -1039,6 +1039,43 @@ worldonly:
 		}
 	}
 
+	/* --- v4 tail: power cubes + powerup timers (frames left) --- */
+	{
+		client_persistant_t *pers4 = &game.clients[0].pers;
+		gclient_t *pcl = &game.clients[0];
+		int cubes, quad, invuln, breath, enviro;
+
+		cubes = (int)vmu_get_u16(buf, &pos, len, &ok);
+		quad = (int)vmu_get_u16(buf, &pos, len, &ok);
+		invuln = (int)vmu_get_u16(buf, &pos, len, &ok);
+		breath = (int)vmu_get_u16(buf, &pos, len, &ok);
+		enviro = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (!ok)
+		{
+			goto applyfail;
+		}
+
+		/* world-only backtrack keeps the live player state */
+		if (full)
+		{
+			if ((cubes < 0) || (cubes > 9999))
+			{
+				cubes = 0;
+			}
+
+			pers4->power_cubes = cubes;
+			pcl->quad_framenum = (quad > 0) ?
+				(float)(level.framenum + quad) : 0.0f;
+			pcl->invincible_framenum = (invuln > 0) ?
+				(float)(level.framenum + invuln) : 0.0f;
+			pcl->breather_framenum = (breath > 0) ?
+				(float)(level.framenum + breath) : 0.0f;
+			pcl->enviro_framenum = (enviro > 0) ?
+				(float)(level.framenum + enviro) : 0.0f;
+		}
+	}
+
 	Com_DPrintf("%s: applied full=%d inuse=%d org=(%.0f %.0f %.0f)\n",
 		__func__, full, (int)g_edicts[1].inuse,
 		g_edicts[1].s.origin[0], g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);
