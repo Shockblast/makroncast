@@ -263,6 +263,15 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Formato v3 (wire bump, invalida v2): records 22->24 B (frame
+   u16: live retoma animacion, muertos guardan death pose); muertos
+   con flag DEAD -> cadaver visible sin IA (verificado: kill lump ->
+   load -> corpse hp 0 -> re-save conserva DEAD); target_secret como
+   TRIGGER + found_secrets u16; trigger_counter en seccion propia;
+   func_button (wait -1 clavados) via CLS_BUTTON + snap; topes de
+   municion en payload (con defaults si corruptos). Peor caso
+   ~2.6 KB -> ~7 bloques VMS (tope payload 4 KB intacto). vmu_check
+   avisa version vieja; loadvmu_sim rechaza v2.
 3b. Fixes pickup verificados en PC32 (fixed-point save->load->save):
    (1) kind-5 restauraba con think/owner rancios -> item fantasma
    minutos; ahora settled (touch directo). (2) el restore ponia

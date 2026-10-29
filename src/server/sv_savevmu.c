@@ -159,6 +159,30 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 	Com_Printf("  player (%.0f %.0f %.0f) view (%.0f %.0f) flags 0x%02x\n",
 		ox, oy, oz, pitch, yaw, pflags);
 
+	if (ok && (ver >= 3))
+	{
+		int ci, cn2;
+		uint16_t maxes[6];
+		uint16_t fsec;
+
+		for (ci = 0; ci < 6; ci++)
+		{
+			maxes[ci] = vmu_get_u16(buf, &pos, len, &ok);
+		}
+
+		fsec = vmu_get_u16(buf, &pos, len, &ok);
+		cn2 = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok && (pos + (size_t)cn2 * 4 <= len))
+		{
+			pos += (size_t)cn2 * 4;
+		}
+
+		Com_Printf("  caps %d/%d/%d/%d/%d/%d secrets %d counters %d\n",
+			maxes[0], maxes[1], maxes[2],
+			maxes[3], maxes[4], maxes[5], fsec, cn2);
+	}
+
 	if (!ok || (pos != len))
 	{
 		int padok = ok ? 1 : 0;
@@ -908,6 +932,13 @@ SV_VmuCheck_f(void)
 #endif
 
 	SV_VmuDump(buf, len);
+
+	if ((len >= 8) && (buf[4] != VMU_VERSION))
+	{
+		Com_Printf("vmu_check: version %d, expected %d (re-save)\n",
+			buf[4], VMU_VERSION);
+	}
+
 	Z_Free(buf);
 }
 

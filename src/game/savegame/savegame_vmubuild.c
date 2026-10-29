@@ -47,12 +47,8 @@ VMU_IsMonsterEdict(const edict_t *ent)
 		return false;
 	}
 
-	/* dying / already dead: stays dead, no record */
-	if (ent->health <= 0)
-	{
-		return false;
-	}
-
+	/* live or dead (corpses restore as decoration, no AI);
+	   gibbed-out (freed) monsters simply have no record */
 	return true;
 }
 
@@ -329,10 +325,28 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 
 		if (ent->enemy == player)
 		{
-			mflags |= 1;
+			mflags |= VMU_MFLAG_AGGRO;
+		}
+
+		if (ent->health <= 0)
+		{
+			mflags |= VMU_MFLAG_DEAD;
 		}
 
 		vmu_put_u8(buf, &pos, cap, mflags, &ok);
+
+		/* current animation frame (live resumes mid-anim,
+		   corpses keep their death pose) */
+		if ((ent->s.frame < 0) || (ent->s.frame > 65535))
+		{
+			vmu_put_u16(buf, &pos, cap, 0, &ok);
+		}
+		else
+		{
+			vmu_put_u16(buf, &pos, cap,
+				(uint16_t)ent->s.frame, &ok);
+		}
+
 		moncount++;
 	}
 
@@ -421,7 +435,8 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 				continue;
 			}
 
-			if ((VMU_SpawnClass(sidx) == VMU_CLS_MOVER))
+			if ((VMU_SpawnClass(sidx) == VMU_CLS_MOVER) ||
+				(VMU_SpawnClass(sidx) == VMU_CLS_BUTTON))
 			{
 				int moved = 0;
 
@@ -429,7 +444,17 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 				   functions normalize pos1 to the rest pose):
 				   linear door rest = pos1, rotating rest = pos1
 				   angles, plat rest = pos1 iff targeted else pos2. */
-				if (strcmp(ent->classname, "func_plat") == 0)
+				if (strcmp(ent->classname, "func_button") == 0)
+				{
+					/* only stuck-forever buttons (wait -1) hold
+					   state; timed ones reset like a fresh spawn */
+					if ((ent->wait < 0) &&
+						VectorCompare(ent->s.origin, ent->pos2))
+					{
+						moved = 1;
+					}
+				}
+				else if (strcmp(ent->classname, "func_plat") == 0)
 				{
 					if (ent->targetname)
 					{
@@ -612,6 +637,83 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 		}
 
 		vmu_put_u8(buf, &pos, cap, pflags, &ok);
+	}
+
+	/* --- v3 tail: ammo caps, secrets, used counters --- */
+	{
+		int caps[6];
+		int ci, e, cn = 0;
+		size_t cpos;
+
+		caps[0] = pers->max_bullets;
+		caps[1] = pers->max_shells;
+		caps[2] = pers->max_rockets;
+		caps[3] = pers->max_grenades;
+		caps[4] = pers->max_cells;
+		caps[5] = pers->max_slugs;
+
+		for (ci = 0; ci < 6; ci++)
+		{
+			if ((caps[ci] < 1) || (caps[ci] > 9999))
+			{
+				caps[ci] = 0;
+			}
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)caps[ci], &ok);
+		}
+
+		if ((level.found_secrets < 0) || (level.found_secrets > 999))
+		{
+			vmu_put_u16(buf, &pos, cap, 0, &ok);
+		}
+		else
+		{
+			vmu_put_u16(buf, &pos, cap,
+				(uint16_t)level.found_secrets, &ok);
+		}
+
+		cpos = pos;
+		vmu_put_u16(buf, &pos, cap, 0, &ok);
+
+		for (e = 0; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+			int sidx, cnt;
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "trigger_counter") != 0)
+			{
+				continue;
+			}
+
+			sidx = VMU_SpawnIndex(e);
+
+			if (sidx < 0)
+			{
+				continue;
+			}
+
+			cnt = ent->count;
+
+			if ((cnt < 1) || (cnt > 9999))
+			{
+				continue;
+			}
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)sidx, &ok);
+			vmu_put_u16(buf, &pos, cap, (uint16_t)cnt, &ok);
+			cn++;
+		}
+
+		if (ok)
+		{
+			buf[cpos] = (uint8_t)(cn & 0xFF);
+			buf[cpos + 1] = (uint8_t)((cn >> 8) & 0xFF);
+		}
 	}
 
 	if (!ok)

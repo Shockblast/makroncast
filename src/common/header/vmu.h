@@ -49,7 +49,7 @@
 #define VMU_MAGIC_1 'K'
 #define VMU_MAGIC_2 'V'
 #define VMU_MAGIC_3 '1'
-#define VMU_VERSION 2
+#define VMU_VERSION 3
 
 #define VMU_SPAWNPOINT_LEN 64
 #define VMU_MAX_INVENTORY 256
@@ -59,8 +59,10 @@
 /* Fixed header size: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define VMU_BASE_SIZE 79
 
-/* Monster record / exception record / player tail sizes */
-#define VMU_MONREC_SIZE 22
+/* Monster record / exception record / player tail sizes.
+   Monster record v3: spawn_idx u16 + type u8 + health u16 +
+   origin 3xf32 + yaw f32 + mflags u8 + frame u16 (24). */
+#define VMU_MONREC_SIZE 24
 #define VMU_K2REC_SIZE 5	/* kind u8 + spawn_idx u16 + health u16 */
 #define VMU_K5REC_SIZE 14	/* kind u8 + item u8 + origin 3xf32 */
 #define VMU_PLAYER_SIZE 21

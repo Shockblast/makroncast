@@ -135,9 +135,15 @@ VMU_Classify(const char *classname)
 	}
 
 	if ((strcmp(classname, "trigger_once") == 0) ||
-		(strcmp(classname, "trigger_counter") == 0))
+		(strcmp(classname, "trigger_counter") == 0) ||
+		(strcmp(classname, "target_secret") == 0))
 	{
 		return VMU_CLS_TRIGGER;
+	}
+
+	if ((strcmp(classname, "func_button") == 0))
+	{
+		return VMU_CLS_BUTTON;
 	}
 
 	if ((strncmp(classname, "item_", 5) == 0) ||

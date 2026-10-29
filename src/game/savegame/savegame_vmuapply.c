@@ -366,14 +366,11 @@ G_ApplyVMUSave(const unsigned char *buf, unsigned len, int full,
 			pers->inventory[i] = 0;
 		}
 
-		pers->max_bullets = 200;
-		pers->max_shells = 100;
-		pers->max_rockets = 50;
-		pers->max_grenades = 50;
-		pers->max_cells = 200;
-		pers->max_slugs = 50;
 		pers->power_cubes = 0;
 		pers->score = 0;
+
+		/* ammo caps come from the v3 tail below (with
+		   PutClientInServer defaults for invalid values) */
 
 		if ((weapon > 0) && (weapon < itemlist_len))
 		{
@@ -470,7 +467,7 @@ worldonly:
 
 	for (i = 0; i < moncount; i++)
 	{
-		int sidx, h, cls, mflags;
+		int sidx, h, cls, mflags, frame;
 		float ox, oy, oz, yaw;
 		edict_t *ent = NULL;
 
@@ -482,6 +479,7 @@ worldonly:
 		oz = vmu_get_f32(buf, &pos, len, &ok);
 		yaw = vmu_get_f32(buf, &pos, len, &ok);
 		mflags = vmu_get_u8(buf, &pos, len, &ok);
+		frame = (int)vmu_get_u16(buf, &pos, len, &ok);
 
 		if (!ok)
 		{
@@ -538,13 +536,32 @@ worldonly:
 		ent->s.angles[PITCH] = 0.0f;
 		ent->s.angles[YAW] = yaw;
 		ent->s.angles[ROLL] = 0.0f;
-		SV_LinkEdict(ent);
+		ent->s.frame = frame;
 
-		if ((mflags & 1) && full)
+		if (mflags & VMU_MFLAG_DEAD)
 		{
-			/* saw the player: hunt immediately */
-			ent->enemy = &g_edicts[1];
-			ent->show_hostile = level.time + 1.0f;
+			/* kills persist: visible corpse, no AI */
+			ent->health = 0;
+			ent->deadflag = DEAD_DEAD;
+			ent->takedamage = DAMAGE_NO;
+			ent->solid = SOLID_NOT;
+			ent->movetype = MOVETYPE_NONE;
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+			ent->enemy = NULL;
+			ent->svflags |= SVF_DEADMONSTER;
+			SV_LinkEdict(ent);
+		}
+		else
+		{
+			SV_LinkEdict(ent);
+
+			if ((mflags & VMU_MFLAG_AGGRO) && full)
+			{
+				/* saw the player: hunt immediately */
+				ent->enemy = &g_edicts[1];
+				ent->show_hostile = level.time + 1.0f;
+			}
 		}
 	}
 
@@ -623,7 +640,7 @@ worldonly:
 			/* consumed/destroyed: remove if still around */
 			set = isseen;
 		}
-		else if (cls == VMU_CLS_MOVER)
+		else if ((cls == VMU_CLS_MOVER) || (cls == VMU_CLS_BUTTON))
 		{
 			set = isseen;
 		}
@@ -897,6 +914,103 @@ worldonly:
 		/* force the current weapon up (as a fresh spawn does) */
 		pent->client->newweapon = pent->client->pers.weapon;
 		ChangeWeapon(pent);
+	}
+
+	/* --- v3 tail: ammo caps, secrets, used counters --- */
+	{
+		client_persistant_t *pers = &game.clients[0].pers;
+		static const int maxdefs[6] = {200, 100, 50, 50, 200, 50};
+		int *caps[6];
+		int ci, cn, k;
+		uint16_t fsec;
+
+		caps[0] = &pers->max_bullets;
+		caps[1] = &pers->max_shells;
+		caps[2] = &pers->max_rockets;
+		caps[3] = &pers->max_grenades;
+		caps[4] = &pers->max_cells;
+		caps[5] = &pers->max_slugs;
+
+		for (ci = 0; ci < 6; ci++)
+		{
+			int v = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+			if (!ok)
+			{
+				break;
+			}
+
+			/* world-only backtrack keeps the live loadout */
+			if (!full)
+			{
+				continue;
+			}
+
+			if ((v < 1) || (v > 9999))
+			{
+				v = maxdefs[ci];
+			}
+
+			*caps[ci] = v;
+		}
+
+		fsec = vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok)
+		{
+			if (fsec > 999)
+			{
+				fsec = 0;
+			}
+
+			level.found_secrets = (int)fsec;
+		}
+
+		cn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		for (k = 0; ok && (k < cn); k++)
+		{
+			int lump, cnt;
+
+			lump = (int)vmu_get_u16(buf, &pos, len, &ok);
+			cnt = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+			if (!ok)
+			{
+				break;
+			}
+
+			if ((lump < 0) || (lump >= VMU_SpawnLumpCount()))
+			{
+				continue;
+			}
+
+			if ((cnt < 1) || (cnt > 9999))
+			{
+				continue;
+			}
+
+			if (byspawn[lump] < 0)
+			{
+				continue;
+			}
+
+			{
+				edict_t *cent = &g_edicts[byspawn[lump]];
+
+				if (cent->inuse && cent->classname &&
+					(strcmp(cent->classname,
+						"trigger_counter") == 0))
+				{
+					cent->count = cnt;
+				}
+			}
+		}
+
+		if (!ok)
+		{
+			goto applyfail;
+		}
 	}
 
 	Com_DPrintf("%s: applied full=%d inuse=%d org=(%.0f %.0f %.0f)\n",
