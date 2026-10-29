@@ -1139,6 +1139,11 @@ Cmd_CompleteMapCommand(const char *partial)
 
 		for (i = 0; i < nMaps[p]; i++)
 		{
+			if (mapNames[p][i] == NULL)
+			{
+				continue;
+			}
+
 			if ((lastsep = strrchr(mapNames[p][i], '/')))
 			{
 				mapName = lastsep + 1;
