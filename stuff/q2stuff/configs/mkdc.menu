@@ -95,7 +95,7 @@ color = disabled #7f7f7f
     spacing_y = 2
     char_w = 6
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
-    range "brightness" $vid_gamma 0.1 2.0
+    range "brightness" $vid_gamma 0.1 2.0 0.1
     range "overbrightbits" $sw_overbrightbits 1.0 4.0 0.1
     range "field of view" $fov 60 120 1
     range "field of view weapon" $r_gunfov 50 100 2
@@ -119,18 +119,13 @@ color = disabled #7f7f7f
     toggle "particles" $cl_particles
     toggle "draw gun" $cl_gun
     toggle "footsteps" $cl_footsteps
-    values "shadows" $r_shadows "none" "simple" "stencil"
+    values "shadows" $r_shadows "none" "simple" "blob"
     toggle "screen blend" $cl_blend
     toggle "dynamic lights" $cl_lights 0 1
 #ifdef RENDERER_GL
     title = "OpenGL"
     toggle "polyblend" $r_polyblend
     range "znear" $gl_znear 0.1 10
-#else
-    title = "Software"
-    toggle "colored lights" $sw_colorlight 0 1
-    range "water warp" $sw_waterwarp 0 1
-    toggle "stripple alpha" $sw_stipplealpha 0 1
 #endif
 
 [joy]
