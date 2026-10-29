@@ -848,10 +848,9 @@ worldonly:
 		goto applyfail;
 	}
 
-	/* --- player placement (explicit load only) --- */
-	if (full)
+	/* --- player record: always PARSE (cursor must advance),
+	   only APPLY on explicit load (backtrack keeps live state) --- */
 	{
-		edict_t *pent = &g_edicts[1];
 		float ox, oy, oz, pi, ya;
 		uint8_t pflags;
 
@@ -867,14 +866,12 @@ worldonly:
 			goto applyfail;
 		}
 
-		if (pos != len)
+		if (full)
 		{
-			Com_DPrintf("%s: %d trailing bytes\n", __func__,
-				(int)(len - pos));
-		}
+			edict_t *pent = &g_edicts[1];
 
-		if (pflags & 2)
-		{
+			if (pflags & 2)
+			{
 			/* exact respawn: same world, same spot is safe */
 			pent->s.origin[0] = ox;
 			pent->s.origin[1] = oy;
@@ -940,6 +937,7 @@ worldonly:
 		/* force the current weapon up (as a fresh spawn does) */
 		pent->client->newweapon = pent->client->pers.weapon;
 		ChangeWeapon(pent);
+		}
 	}
 
 	/* --- v3 tail: ammo caps, secrets, used counters --- */

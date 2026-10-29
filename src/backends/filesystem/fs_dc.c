@@ -224,8 +224,42 @@ VMU_CardDev(int port, int unit, char *err, size_t errlen)
 	return dev;
 }
 
+/* slot names are short alphanumeric tags ("S0", "A05", "AUTO");
+   the backend anchors them as MKQ2_<slot>. Anything else could
+   escape the card directory, so it is rejected here. */
+static int
+VMU_SlotOk(const char *slot)
+{
+	size_t i, n;
+
+	if (!slot)
+	{
+		return 0;
+	}
+
+	n = strlen(slot);
+
+	if ((n < 2) || (n > 4))
+	{
+		return 0;
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		char c = slot[i];
+
+		if (!((c >= '0' && c <= '9') ||
+			(c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
 int
-IO_VMURead(int port, int unit, const char *gamedir, int slot,
+IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	unsigned char *buf, unsigned cap, unsigned *outlen,
 	char *err, size_t errlen)
 {
@@ -239,9 +273,9 @@ IO_VMURead(int port, int unit, const char *gamedir, int slot,
 
 	(void)gamedir;
 
-	if ((slot < 0) || (slot > 9))
+	if (!VMU_SlotOk(slot))
 	{
-		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		Com_sprintf(err, errlen, "bad VMU slot");
 		return -1;
 	}
 
@@ -252,7 +286,7 @@ IO_VMURead(int port, int unit, const char *gamedir, int slot,
 		return -1;
 	}
 
-	Com_sprintf(name, sizeof(name), "MKQ2_S%d", slot);
+	Com_sprintf(name, sizeof(name), "MKQ2_%s", slot);
 
 	if (vmufs_read(dev, name, &raw, &rawlen) != 0)
 	{
@@ -315,7 +349,7 @@ IO_VMURead(int port, int unit, const char *gamedir, int slot,
 }
 
 int
-IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
+IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	const unsigned char *buf, unsigned len, int *blocks,
 	char *err, size_t errlen)
 {
@@ -331,9 +365,9 @@ IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
 
 	(void)gamedir;
 
-	if ((slot < 0) || (slot > 9))
+	if (!VMU_SlotOk(slot))
 	{
-		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		Com_sprintf(err, errlen, "bad VMU slot");
 		return -1;
 	}
 
@@ -360,7 +394,7 @@ IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
 		return -1;
 	}
 
-	Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_S%d",
+	Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_%s",
 		'a' + port, unit, slot);
 	fd = fs_open(path, O_WRONLY | O_CREAT | O_TRUNC);
 
@@ -371,7 +405,7 @@ IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
 	}
 
 	memset(&pkg, 0, sizeof(pkg));
-	Com_sprintf(desc, sizeof(desc), "MKV1 SLOT %d", slot);
+	Com_sprintf(desc, sizeof(desc), "MKV1 %s", slot);
 	Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
 	Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
 	Q_strlcpy(pkg.app_id, "MAKRONCAST_Q2", sizeof(pkg.app_id));
@@ -451,4 +485,32 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	}
 
 	return IO_VMU_OK;
+}
+
+/* Drop the whole per-map trail (new campaign). Best effort:
+   missing files are not an error. */
+int
+IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
+	size_t errlen)
+{
+	char path[MAX_OSPATH];
+	int id;
+
+	(void)err;
+	(void)errlen;
+	(void)gamedir;
+
+	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
+	{
+		return -1;
+	}
+
+	for (id = 0; id < VMU_MAP_COUNT; id++)
+	{
+		Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_A%02d",
+			'a' + port, unit, id);
+		fs_unlink(path);
+	}
+
+	return 0;
 }

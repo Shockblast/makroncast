@@ -263,6 +263,17 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Trail persistente (ida y vuelta entre mapas): verificado que
+   TODOS los mapas vanilla tienen salidas de vuelta (base2->base1,
+   red jail/waste/city...). El stash solo cubria la sesion (RAM);
+   ahora savevmu derrama la unit viva a autos por mapa (MKQ2_A00-38)
+   y la entrada a un mapa aplica el auto en modo mundo (el jugador
+   conserva spawn de entrada + loadout). Bug real encontrado por el
+   camino: el record del jugador solo se parseaba en full, asi que
+   el modo mundo desincronizaba la cola desde v3 (payload truncated)
+   -> ahora parsea siempre, aplica solo en full. Verificado cross-
+   boot: shells recogidos siguen recogidos tras volver. Wipe de autos
+   en nueva partida (el slot manual sobrevive). vmu_check acepta Ann.
 3b. Casos especiales + v5: explosivos con spawnflag (solo lab y
    ware2 en 53 mapas) se respawnean al cargar via seccion propia
    (lump list); trenes moved: origen + esquina destino + stopped,

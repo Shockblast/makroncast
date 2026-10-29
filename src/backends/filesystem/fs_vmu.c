@@ -30,7 +30,7 @@
 #include "header/filesystem.h"
 
 int
-FS_VMURead(int port, int unit, const char *gamedir, int slot,
+FS_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	unsigned char *buf, unsigned cap, unsigned *outlen,
 	char *err, size_t errlen)
 {
@@ -39,12 +39,19 @@ FS_VMURead(int port, int unit, const char *gamedir, int slot,
 }
 
 int
-FS_VMUWrite(int port, int unit, const char *gamedir, int slot,
+FS_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	const unsigned char *buf, unsigned len, int *blocks,
 	char *err, size_t errlen)
 {
 	return IO_VMUWrite(port, unit, gamedir, slot, buf, len, blocks,
 		err, errlen);
+}
+
+int
+FS_VMUWipeAutos(int port, int unit, const char *gamedir,
+	char *err, size_t errlen)
+{
+	return IO_VMUWipeAutos(port, unit, gamedir, err, errlen);
 }
 
 int

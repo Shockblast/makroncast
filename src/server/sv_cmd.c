@@ -211,6 +211,11 @@ SV_GameMap_f(void)
 		{
 			bitlist_t savedInuse[BITLIST_SIZE(MAX_CLIENTS)];
 
+			/* snapshot the departing map for live-unit backtrack
+			   (needs the live player, so before the classic save
+			   below clears the client inuse flags) */
+			SV_VMUStashStore();
+
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
 			   at spawn points instead of occupying body shells */
@@ -229,11 +234,6 @@ SV_GameMap_f(void)
 			}
 
 			SV_WriteLevelFile();
-
-#ifdef PLATFORM_DC
-			/* snapshot the departing map for live-unit backtrack */
-			SV_VMUStashStore();
-#endif
 
 			/* we must restore these for clients to transfer over correctly */
 			for (i = 0; i < maxclients->value; i++)

@@ -17,16 +17,21 @@ int    IO_FClose(FILE *stream);
 /*
  * VMU slot raw I/O (Dreamcast memory cards; simulated as plain files
  * elsewhere). port/unit select the card (maple ports a-d, units 1-2);
- * slot is 0-9. The payload is raw MKV1 bytes; the VMS container is a
- * backend detail. gamedir anchors the simulated storage on platforms
- * without cards. Returns 0 on success, -1 with err/errlen set.
+ * slot is a short alphanumeric name ("S0"-"S9" manual slots,
+ * "A00"-"A38" per-map trail, "AUTO", "SYS"); the backend anchors it
+ * as MKQ2_<slot>. The payload is raw MKV1 bytes; the VMS container
+ * is a backend detail. gamedir anchors the simulated storage on
+ * platforms without cards. Returns 0 on success, -1 with
+ * err/errlen set.
  * blocks (may be NULL) reports card blocks consumed by a write.
  */
-int IO_VMURead(int port, int unit, const char *gamedir, int slot,
+int IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	unsigned char *buf, unsigned cap, unsigned *outlen,
 	char *err, size_t errlen);
-int IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
+int IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	const unsigned char *buf, unsigned len, int *blocks,
+	char *err, size_t errlen);
+int IO_VMUWipeAutos(int port, int unit, const char *gamedir,
 	char *err, size_t errlen);
 
 /* Card census for IO_VMUCardStatus (freeblocks valid on OK only). */

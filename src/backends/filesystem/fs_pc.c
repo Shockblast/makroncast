@@ -1,6 +1,8 @@
 #include "../../common/header/common.h"
+#include "../../common/header/vmu.h"
 #include "../hal_fs.h"
 #include <stdio.h>
+#include <string.h>
 
 /*
  * IO_FOpen (Standard POSIX)
@@ -50,13 +52,49 @@ FILE *Q_fopen(const char *file, const char *mode)
 	return IO_FOpen(file, mode);
 }
 
+
+/* slot names are short alphanumeric tags ("S0", "A05", "AUTO");
+   the backend anchors them as MKQ2_<slot>. Anything else could
+   escape the sim directory, so it is rejected here. */
+static int
+VMU_SlotOk(const char *slot)
+{
+	size_t i, n;
+
+	if (!slot)
+	{
+		return 0;
+	}
+
+	n = strlen(slot);
+
+	if ((n < 2) || (n > 4))
+	{
+		return 0;
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		char c = slot[i];
+
+		if (!((c >= '0' && c <= '9') ||
+			(c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
 /*
  * VMU slots (PC simulation: plain payload files under <gamedir>/vmu_sim).
+
  * port/unit select nothing here; they exist so the engine can use one
  * call path on every platform.
  */
 int
-IO_VMURead(int port, int unit, const char *gamedir, int slot,
+IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	unsigned char *buf, unsigned cap, unsigned *outlen,
 	char *err, size_t errlen)
 {
@@ -67,13 +105,13 @@ IO_VMURead(int port, int unit, const char *gamedir, int slot,
 	(void)port;
 	(void)unit;
 
-	if (!gamedir || (slot < 0) || (slot > 9))
+	if (!gamedir || !VMU_SlotOk(slot))
 	{
-		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		Com_sprintf(err, errlen, "bad VMU slot");
 		return -1;
 	}
 
-	Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_S%d",
+	Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_%s",
 		gamedir, slot);
 	f = IO_FOpen(path, "rb");
 
@@ -114,7 +152,7 @@ IO_VMURead(int port, int unit, const char *gamedir, int slot,
 }
 
 int
-IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
+IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	const unsigned char *buf, unsigned len, int *blocks,
 	char *err, size_t errlen)
 {
@@ -125,9 +163,9 @@ IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
 	(void)port;
 	(void)unit;
 
-	if (!gamedir || (slot < 0) || (slot > 9))
+	if (!gamedir || !VMU_SlotOk(slot))
 	{
-		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		Com_sprintf(err, errlen, "bad VMU slot");
 		return -1;
 	}
 
@@ -139,7 +177,7 @@ IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
 
 	Com_sprintf(dir, sizeof(dir), "%s/vmu_sim", gamedir);
 	Sys_Mkdir(dir);
-	Com_sprintf(path, sizeof(path), "%s/MKQ2_S%d", dir, slot);
+	Com_sprintf(path, sizeof(path), "%s/MKQ2_%s", dir, slot);
 	f = IO_FOpen(path, "wb");
 
 	if (!f)
@@ -172,4 +210,31 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	(void)unit;
 	(void)freeblocks;
 	return IO_VMU_NODEV;
+}
+
+int
+IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
+	size_t errlen)
+{
+	char path[MAX_OSPATH];
+	int id;
+
+	(void)port;
+	(void)unit;
+	(void)err;
+	(void)errlen;
+
+	if (!gamedir)
+	{
+		return -1;
+	}
+
+	for (id = 0; id < VMU_MAP_COUNT; id++)
+	{
+		Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_A%02d",
+			gamedir, id);
+		remove(path);
+	}
+
+	return 0;
 }

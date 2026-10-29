@@ -217,15 +217,14 @@ void SV_VMUAutoTick(void);
 void SV_LoadVMU_f(void);
 void SV_LoadVMUSim_f(void);
 void SV_SaveVMU_f(void);
+void SV_VMUPortUnit(int *port, int *unit);
 void SV_VmuCheck_f(void);
 void SV_VmuStat_f(void);
 void SV_VmuInfo_f(void);
 qboolean SV_VMUCheckApply(void);
 void SV_CreateBaseline(void);
-#ifdef PLATFORM_DC
 void SV_VMUStashStore(void);
 void SV_VMUStashWipe(void);
-#endif
 void SV_ClearWorld(void);
 void SV_UnlinkEdict(edict_t *ent);
 void SV_LinkEdict(edict_t *ent);

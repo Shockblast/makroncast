@@ -48,13 +48,16 @@ SV_WipeSavegame(char *savename)
 
 	Com_DPrintf("SV_WipeSaveGame(%s)\n", savename);
 
-#ifdef PLATFORM_DC
 	/* a wipe means a new game/unit: drop live-unit state too */
 	if (strcmp(savename, "current") == 0)
 	{
+		int p, u;
+		char err[128];
+
 		SV_VMUStashWipe();
+		SV_VMUPortUnit(&p, &u);
+		FS_VMUWipeAutos(p, u, FS_Gamedir(), err, sizeof(err));
 	}
-#endif
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
 				FS_Gamedir(), savename);

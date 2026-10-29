@@ -30,7 +30,7 @@
 #include "../backends/hal_fs.h"
 
 /* Resolve the selected card (vmu_port/vmu_unit) with clamping. */
-static void
+void
 SV_VMUPortUnit(int *port, int *unit)
 {
 	cvar_t *pc = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
@@ -474,7 +474,8 @@ SV_VMUForget(void)
 	vmu_pending_len = 0;
 }
 
-#ifdef PLATFORM_DC
+/* live-unit stash: per-map payloads for backtracking (RAM only;
+   persisted to per-map auto files by savevmu, see below) */
 static struct
 {
 	int map_id;
@@ -634,7 +635,6 @@ SV_VMUStashApply(void)
 
 	return false;
 }
-#endif /* PLATFORM_DC */
 
 /* Read a whole file into a zone buffer (caller frees on failure).
    PC sidecars are raw MKV1; on DC the VMU container goes through the
@@ -777,12 +777,18 @@ SV_LoadVMUFrom(qboolean from_vmu)
 			return;
 		}
 
-		if (FS_VMURead(p, u, FS_Gamedir(), s[0] - '0', buf,
-			VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 		{
-			Com_Printf("VMU load: %s\n", err);
-			Z_Free(buf);
-			return;
+			char slotname[8];
+
+			Com_sprintf(slotname, sizeof(slotname), "S%c", s[0]);
+
+			if (FS_VMURead(p, u, FS_Gamedir(), slotname, buf,
+				VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
+			{
+				Com_Printf("VMU load: %s\n", err);
+				Z_Free(buf);
+				return;
+			}
 		}
 	}
 	else
@@ -853,10 +859,8 @@ SV_LoadVMUFrom(qboolean from_vmu)
 	   client slots and the reconnect finds "server is full". */
 	SV_InitGame();
 
-#ifdef PLATFORM_DC
 	/* a load starts a new live context: drop stale unit stash */
 	SV_VMUStashWipe();
-#endif
 
 	/* cross-level state before SpawnEntities (like a classic load) */
 	G_VMUPreSpawn(sflags);
@@ -912,10 +916,21 @@ SV_VmuCheck_f(void)
 	{
 		const char *s = Cmd_Argv(1);
 		int p, u;
+		char slotname[8];
 
-		if ((strlen(s) != 1) || (s[0] < '0') || (s[0] > '9'))
+		if ((strlen(s) == 1) && (s[0] >= '0') && (s[0] <= '9'))
 		{
-			Com_Printf("Bad VMU slot (0-9).\n");
+			Com_sprintf(slotname, sizeof(slotname), "S%c", s[0]);
+		}
+		else if ((strlen(s) == 3) && (s[0] == 'A') &&
+			(s[1] >= '0') && (s[1] <= '9') &&
+			(s[2] >= '0') && (s[2] <= '9'))
+		{
+			Com_sprintf(slotname, sizeof(slotname), "%.3s", s);
+		}
+		else
+		{
+			Com_Printf("Bad VMU slot (0-9 or Ann).\n");
 			return;
 		}
 
@@ -929,12 +944,14 @@ SV_VmuCheck_f(void)
 			return;
 		}
 
-		if (FS_VMURead(p, u, FS_Gamedir(), s[0] - '0', buf,
-			VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 		{
-			Com_Printf("vmu_check: %s\n", err);
-			Z_Free(buf);
-			return;
+			if (FS_VMURead(p, u, FS_Gamedir(), slotname, buf,
+				VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
+			{
+				Com_Printf("vmu_check: %s\n", err);
+				Z_Free(buf);
+				return;
+			}
 		}
 	}
 #else
@@ -942,14 +959,26 @@ SV_VmuCheck_f(void)
 		const char *slot = Cmd_Argv(1);
 		char path[MAX_OSPATH];
 
-		if (strstr(slot, "..") || strchr(slot, '/') || strchr(slot, '\\'))
+		if ((strlen(slot) == 3) && (slot[0] == 'A') &&
+			(slot[1] >= '0') && (slot[1] <= '9') &&
+			(slot[2] >= '0') && (slot[2] <= '9'))
 		{
-			Com_Printf("Bad savedir.\n");
-			return;
+			/* per-map trail file (see savevmu spill) */
+			Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_%s",
+				FS_Gamedir(), slot);
 		}
+		else
+		{
+			if (strstr(slot, "..") || strchr(slot, '/') ||
+				strchr(slot, '\\'))
+			{
+				Com_Printf("Bad savedir.\n");
+				return;
+			}
 
-		Com_sprintf(path, sizeof(path), "%s/save/%s/MKQ2",
-			FS_Gamedir(), slot);
+			Com_sprintf(path, sizeof(path), "%s/save/%s/MKQ2",
+				FS_Gamedir(), slot);
+		}
 
 		if (!SV_VMULoadFile(path, &buf, &len, err, sizeof(err)))
 		{
@@ -972,6 +1001,53 @@ SV_VmuCheck_f(void)
 
 /* Called at the top of SV_CheckForSavegame: explicit load wins,
    then unit stash (DC backtrack), then the classic files. */
+/* Cold-boot backtrack: persisted trail from a previous session.
+   World-only (the player keeps the entry spawn + live loadout). */
+static qboolean
+SV_VMUAutoApply(void)
+{
+	int id, p, u;
+	char autoname[8], err[128];
+	unsigned char *buf;
+	unsigned len = 0;
+
+	err[0] = 0;
+	id = vmu_map_id(sv.name);
+
+	if (id < 0)
+	{
+		return false;
+	}
+
+	SV_VMUPortUnit(&p, &u);
+	Com_sprintf(autoname, sizeof(autoname), "A%02d", id);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		return false;
+	}
+
+	if (FS_VMURead(p, u, FS_Gamedir(), autoname, buf, VMU_MAX_PAYLOAD,
+		&len, err, sizeof(err)) != 0)
+	{
+		Z_Free(buf);
+		return false;
+	}
+
+	if (G_ApplyVMUSave(buf, len, 0, err, sizeof(err)))
+	{
+		Com_Printf("Restored %s state.\n", sv.name);
+	}
+	else
+	{
+		Com_Printf("VMU trail: %s\n", err);
+	}
+
+	Z_Free(buf);
+	return true;
+}
+
 qboolean
 SV_VMUCheckApply(void)
 {
@@ -1001,11 +1077,12 @@ SV_VMUCheckApply(void)
 		return true;
 	}
 
-#ifdef PLATFORM_DC
-	return SV_VMUStashApply();
-#else
-	return false;
-#endif
+	if (SV_VMUStashApply())
+	{
+		return true;
+	}
+
+	return SV_VMUAutoApply();
 }
 
 /* Save the live map as a VMU slot (DC: /vmu/a1/MKQ2_Sn,
@@ -1056,10 +1133,13 @@ SV_SaveVMU_f(void)
 	/* slot I/O is a backend detail (real card on DC, files on PC) */
 	{
 		int p, u, blocks = 0;
+		char slotname[8];
 
 		SV_VMUPortUnit(&p, &u);
 
-		if (FS_VMUWrite(p, u, FS_Gamedir(), s[0] - '0', buf, outlen,
+		Com_sprintf(slotname, sizeof(slotname), "S%c", s[0]);
+
+		if (FS_VMUWrite(p, u, FS_Gamedir(), slotname, buf, outlen,
 			&blocks, err, sizeof(err)) != 0)
 		{
 			Com_Printf("savevmu: %s\n", err);
@@ -1068,6 +1148,48 @@ SV_SaveVMU_f(void)
 		{
 			Com_Printf("savevmu: slot %c (%u bytes, ~%d blocks)\n",
 				s[0], outlen, blocks);
+		}
+
+		/* spill the live-unit trail to per-map auto files so a
+		   later boot can backtrack through visited maps without
+		   the stash */
+		{
+			char autoname[8];
+			int i, mid;
+
+			mid = vmu_map_id(sv.name);
+
+			if (mid >= 0)
+			{
+				Com_sprintf(autoname, sizeof(autoname), "A%02d",
+					mid);
+
+				if (FS_VMUWrite(p, u, FS_Gamedir(), autoname,
+					buf, outlen, NULL, err, sizeof(err)) != 0)
+				{
+					Com_Printf("savevmu trail: %s\n", err);
+				}
+			}
+
+			for (i = 0; i < 8; i++)
+			{
+				if ((vmu_stash[i].map_id < 0) ||
+					!vmu_stash[i].buf ||
+					(vmu_stash[i].map_id == mid))
+				{
+					continue;
+				}
+
+				Com_sprintf(autoname, sizeof(autoname), "A%02d",
+					vmu_stash[i].map_id);
+
+				if (FS_VMUWrite(p, u, FS_Gamedir(), autoname,
+					vmu_stash[i].buf, vmu_stash[i].len,
+					NULL, err, sizeof(err)) != 0)
+				{
+					Com_Printf("savevmu trail: %s\n", err);
+				}
+			}
 		}
 	}
 
