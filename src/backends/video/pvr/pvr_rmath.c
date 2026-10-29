@@ -39,8 +39,14 @@ void PVR_RestoreWorldMatrix(void)
 
 /*
  * Entity MVP = base MVP * (translate origin, rotate yaw/-pitch/-roll,
- * scale). Mirrors R_RotateForEntity + the alias scale. Callers that need the
- * GL alias pitch pre-negation apply it to e->angles before calling.
+ * scale). Mirrors R_RotateForEntity + the alias scale. Alias callers
+ * (PVR_DrawAliasModel, alias glow, gun) pre-negate PITCH around the
+ * call, exactly like GL's R_DrawAliasModel -- netting +pitch/-roll.
+ * Brush entities must NOT use this directly: GL's R_DrawBrushModel
+ * pre-negates pitch AND roll (netting +pitch/+roll, the rotation
+ * collision uses in CM_TransformedBoxTrace). Without it a rotating
+ * brush (lever/bridge) mirrors around its hinge. Use
+ * PVR_SetupBrushMatrices for those (same mutate-restore pattern).
  * The transform half is shared: world entities load the world base,
  * the first-person weapon loads the gun base (own slot, see below).
  */
@@ -62,7 +68,22 @@ void PVR_SetupEntityMatrices(entity_t *e)
 	PVR_ApplyEntityTransform(e);
 }
 
-void PVR_SetupWeaponMatrices(entity_t *e)
+/* Brush-model convention (GL R_DrawBrushModel parity). The entity
+ * angles are negated around the setup and restored right after, so
+ * the deferred passes (lightmaps/glow, which re-setup from the same
+ * entity) each apply it independently. It also preserves the
+ * backface-cull contract: modelorg above is computed with the
+ * ORIGINAL angles, like GL and CM_TransformedBoxTrace. */
+void PVR_SetupBrushMatrices(entity_t *e)
+{
+	e->angles[0] = -e->angles[0];
+	e->angles[2] = -e->angles[2];
+	PVR_SetupEntityMatrices(e);
+	e->angles[0] = -e->angles[0];
+	e->angles[2] = -e->angles[2];
+}
+
+void     PVR_SetupWeaponMatrices(entity_t *e)
 {
 	shz_xmtrx_load_4x4(&pvr_gun_mvp);
 	PVR_ApplyEntityTransform(e);

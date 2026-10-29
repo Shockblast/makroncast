@@ -287,6 +287,7 @@ void     PVR_TransformVertex(pvr_vertex_t *out, const float pos[3]);
 void     PVR_StoreWorldMatrix(void);
 void     PVR_RestoreWorldMatrix(void);
 void     PVR_SetupEntityMatrices(entity_t *e);
+void     PVR_SetupBrushMatrices(entity_t *e); /* brush entities: +pitch/+roll (GL R_DrawBrushModel parity) */
 void     PVR_SetupWeaponMatrices(entity_t *e); /* entity on the gun base */
 void     PVR_SetupGunMatrices(void);
 

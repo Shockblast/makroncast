@@ -728,7 +728,7 @@ PVR_DrawEntityLightmaps(void)
 				PVR_LM_BLOCK_UV_INV;
 			dv = (float)(s->dlight_t - s->light_t) *
 				PVR_LM_BLOCK_UV_INV;
-			PVR_SetupEntityMatrices(e);
+			PVR_SetupBrushMatrices(e);
 			PVR_BindTexture(dyn);
 			PVR_FlushState();
 			PVR_SubmitWhitePoly(s->polys, 1, du, dv);
@@ -746,7 +746,7 @@ PVR_DrawEntityLightmaps(void)
 			PVR_SetWrap(PVR_WRAP_CLAMP);
 			tr_open = 1;
 		}
-		PVR_SetupEntityMatrices(e);
+		PVR_SetupBrushMatrices(e);
 		PVR_BindTexture(lm);
 		PVR_FlushState();
 		PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
@@ -845,7 +845,7 @@ void PVR_DrawWorldGlow(void)
 			PVR_SetWrap(PVR_WRAP_REPEAT);
 			tr_open = 1;
 		}
-		PVR_SetupEntityMatrices(e);
+		PVR_SetupBrushMatrices(e);
 		PVR_BindTexture(glow);
 		PVR_FlushState();
 		PVR_SubmitGlowPoly(s->polys);
@@ -1122,8 +1122,10 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 		}
 	}
 
-	/* entity MVP: world * translate * rotate * scale */
-	PVR_SetupEntityMatrices(currententity);
+	/* entity MVP: world * translate * rotate * scale (brush
+	 * convention: +pitch/+roll, GL R_DrawBrushModel parity, so the
+	 * visual matches CM_TransformedBoxTrace) */
+	PVR_SetupBrushMatrices(currententity);
 
 	/* HW backface guard (same sense as the world: the per-surface SW
 	 * test below already kept front faces only). Restored at the end
