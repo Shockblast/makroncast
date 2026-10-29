@@ -263,6 +263,13 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Abstraccion I/O: el slot VMU baja al backend. `hal_fs.h` define
+   `IO_VMURead/Write/CardStatus` (+ `io_vmustatus_t`); `fs_dc.c` lleva
+   el codigo KOS (vmufs, vmu_pkg, VMS CRC, iconos) y `fs_pc.c` el sim
+   con ficheros planos; `fs_vmu.c` nuevo expone `FS_VMU*` (forwarder).
+   `server/` queda 100% portable (cero includes KOS): `savevmu`/
+   `loadvmu`/`vmu_check`/`vmu_info` resuelven port/unit y delegan.
+   Verificado: `savevmu` escribe byte-identico al path anterior.
 3b. Split game-side: `savegame.c` queda con el save clasico (1620 lin);
    el bloque VMU se parte en `savegame_vmu.c` (tracking+accesores+censo,
    370 lin), `savegame_vmubuild.c` (writer, 663 lin) y

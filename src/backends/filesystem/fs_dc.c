@@ -146,3 +146,309 @@ FILE *Q_fopen(const char *file, const char *mode)
 {
 	return IO_FOpen(file, mode);
 }
+
+/*
+ * VMU slots (Dreamcast native: maple bus + vmufs + VMS container).
+ *
+ * Straight through vmufs (bypassing the fs layer: vmu_open()
+ * transparently skips the VMS header and reports padded sizes, which
+ * makes newlib fread/ftell unusable for exact reads). Validates the
+ * container, then hands back the raw MKV1 payload in the caller buffer.
+ */
+
+#include "../../common/header/vmu.h"
+#include <dc/fs_vmu.h>
+#include <dc/maple.h>
+#include <dc/vmufs.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Comstedt CRC-16 (poly 0x1021), same algorithm as the file headers
+   written by KOS vmu_pkg_build: validates the VMS container itself
+   before we touch the MKV1 payload inside. */
+static uint16_t
+VMU_VmsCrc(const uint8_t *data, size_t len)
+{
+	uint16_t crc = 0;
+	size_t i;
+	int b;
+
+	for (i = 0; i < len; i++)
+	{
+		crc ^= (uint16_t)(data[i] << 8);
+
+		for (b = 0; b < 8; b++)
+		{
+			if (crc & 0x8000)
+			{
+				crc = (uint16_t)((crc << 1) ^ 0x1021);
+			}
+			else
+			{
+				crc <<= 1;
+			}
+		}
+	}
+
+	return crc;
+}
+
+static maple_device_t *
+VMU_CardDev(int port, int unit, char *err, size_t errlen)
+{
+	maple_device_t *dev;
+
+	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
+	{
+		Com_sprintf(err, errlen, "bad card %d/%d", port, unit);
+		return NULL;
+	}
+
+	dev = maple_enum_dev(port, unit);
+
+	if (!dev)
+	{
+		Com_sprintf(err, errlen, "no VMU in %c%d (vmu_info?)",
+			'a' + port, unit);
+		return NULL;
+	}
+
+	if (!(dev->info.functions & MAPLE_FUNC_MEMCARD))
+	{
+		Com_sprintf(err, errlen, "%c%d is not a memory card",
+			'a' + port, unit);
+		return NULL;
+	}
+
+	return dev;
+}
+
+int
+IO_VMURead(int port, int unit, const char *gamedir, int slot,
+	unsigned char *buf, unsigned cap, unsigned *outlen,
+	char *err, size_t errlen)
+{
+	maple_device_t *dev;
+	char name[16];
+	void *raw = NULL;
+	int rawlen = 0;
+	uint8_t *file;
+	uint16_t icons, eye, vcrc, calc;
+	uint32_t dlen, hoff;
+
+	(void)gamedir;
+
+	if ((slot < 0) || (slot > 9))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		return -1;
+	}
+
+	dev = VMU_CardDev(port, unit, err, errlen);
+
+	if (!dev)
+	{
+		return -1;
+	}
+
+	Com_sprintf(name, sizeof(name), "MKQ2_S%d", slot);
+
+	if (vmufs_read(dev, name, &raw, &rawlen) != 0)
+	{
+		Com_sprintf(err, errlen, "can't read %s from %c%d", name,
+			'a' + port, unit);
+		return -1;
+	}
+
+	file = raw;
+
+	if (rawlen < 128)
+	{
+		Com_sprintf(err, errlen, "file too small (%d)", rawlen);
+		free(raw);
+		return -1;
+	}
+
+	icons = (uint16_t)file[64] | ((uint16_t)file[65] << 8);
+	eye = (uint16_t)file[68] | ((uint16_t)file[69] << 8);
+
+	if ((icons != 1) || (eye != VMUPKG_EC_NONE))
+	{
+		Com_sprintf(err, errlen, "unexpected package (icons %d eye %d)",
+			icons, eye);
+		free(raw);
+		return -1;
+	}
+
+	vcrc = (uint16_t)file[70] | ((uint16_t)file[71] << 8);
+	dlen = (uint32_t)file[72] | ((uint32_t)file[73] << 8) |
+		((uint32_t)file[74] << 16) | ((uint32_t)file[75] << 24);
+	hoff = 128 + (uint32_t)512 * icons;
+
+	if ((dlen == 0) || (dlen > VMU_MAX_PAYLOAD) || (dlen > cap) ||
+		(hoff + dlen > (uint32_t)rawlen))
+	{
+		Com_sprintf(err, errlen, "bad payload size %u", dlen);
+		free(raw);
+		return -1;
+	}
+
+	/* KOS computes the header CRC with its own field zeroed;
+	   do the same before comparing */
+	file[70] = 0;
+	file[71] = 0;
+	calc = VMU_VmsCrc(file, hoff + dlen);
+
+	if (calc != vcrc)
+	{
+		Com_sprintf(err, errlen, "VMS CRC mismatch (card error?)");
+		free(raw);
+		return -1;
+	}
+
+	memcpy(buf, file + hoff, dlen);
+	free(raw);
+
+	*outlen = dlen;
+	return 0;
+}
+
+int
+IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
+	const unsigned char *buf, unsigned len, int *blocks,
+	char *err, size_t errlen)
+{
+	maple_device_t *dev;
+	char path[MAX_OSPATH];
+	char desc[36];
+	file_t fd;
+	vmu_pkg_t pkg;
+	unsigned written = 0;
+	int need, free;
+	static uint16_t vmu_icon_pal[16] = {0};
+	static uint8_t vmu_icon[512] = {0};
+
+	(void)gamedir;
+
+	if ((slot < 0) || (slot > 9))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		return -1;
+	}
+
+	if (len == 0)
+	{
+		Com_sprintf(err, errlen, "nothing to write");
+		return -1;
+	}
+
+	dev = VMU_CardDev(port, unit, err, errlen);
+
+	if (!dev)
+	{
+		return -1;
+	}
+
+	need = (640 + (int)len + 511) / 512;
+	free = vmufs_free_blocks(dev);
+
+	if (free < need)
+	{
+		Com_sprintf(err, errlen, "need %d blocks, only %d free",
+			need, free);
+		return -1;
+	}
+
+	Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_S%d",
+		'a' + port, unit, slot);
+	fd = fs_open(path, O_WRONLY | O_CREAT | O_TRUNC);
+
+	if (fd == FILEHND_INVALID)
+	{
+		Com_sprintf(err, errlen, "couldn't open %s", path);
+		return -1;
+	}
+
+	memset(&pkg, 0, sizeof(pkg));
+	Com_sprintf(desc, sizeof(desc), "MKV1 SLOT %d", slot);
+	Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
+	Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
+	Q_strlcpy(pkg.app_id, "MAKRONCAST_Q2", sizeof(pkg.app_id));
+	pkg.icon_cnt = 1;
+	pkg.icon_anim_speed = 0;
+	pkg.eyecatch_type = VMUPKG_EC_NONE;
+	pkg.data_len = len;
+	pkg.data = (uint8_t *)buf;
+	memcpy(pkg.icon_pal, vmu_icon_pal, sizeof(pkg.icon_pal));
+	pkg.icon_data = vmu_icon;
+
+	if (fs_vmu_set_header(fd, &pkg) < 0)
+	{
+		Com_sprintf(err, errlen, "couldn't set VMS header");
+		fs_close(fd);
+		return -1;
+	}
+
+	while (written < len)
+	{
+		long n = (long)fs_write(fd, buf + written, len - written);
+
+		if (n <= 0)
+		{
+			Com_sprintf(err, errlen, "write failed at %u/%u",
+				written, len);
+			fs_close(fd);
+			return -1;
+		}
+
+		written += (unsigned)n;
+	}
+
+	fs_close(fd);
+
+	if (blocks)
+	{
+		*blocks = need;
+	}
+
+	return 0;
+}
+
+int
+IO_VMUCardStatus(int port, int unit, int *freeblocks)
+{
+	maple_device_t *dev;
+	int freeb;
+
+	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
+	{
+		return IO_VMU_NODEV;
+	}
+
+	dev = maple_enum_dev(port, unit);
+
+	if (!dev)
+	{
+		return IO_VMU_NODEV;
+	}
+
+	if (!(dev->info.functions & MAPLE_FUNC_MEMCARD))
+	{
+		return IO_VMU_NOTCARD;
+	}
+
+	freeb = vmufs_free_blocks(dev);
+
+	if (freeb < 0)
+	{
+		return IO_VMU_FATERR;
+	}
+
+	if (freeblocks)
+	{
+		*freeblocks = freeb;
+	}
+
+	return IO_VMU_OK;
+}

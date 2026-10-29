@@ -27,14 +27,28 @@
 
 #include "header/server.h"
 #include "../common/header/vmu.h"
+#include "../backends/hal_fs.h"
 
-#ifdef PLATFORM_DC
-#include <kos/fs.h>
-#include <dc/fs_vmu.h>
-#include <dc/maple.h>
-#include <dc/vmufs.h>
-#include <fcntl.h>
-#endif
+/* Resolve the selected card (vmu_port/vmu_unit) with clamping. */
+static void
+SV_VMUPortUnit(int *port, int *unit)
+{
+	cvar_t *pc = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
+	cvar_t *uc = Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
+
+	*port = (int)pc->value;
+	*unit = (int)uc->value;
+
+	if ((*port < 0) || (*port > 3))
+	{
+		*port = 0;
+	}
+
+	if ((*unit < 1) || (*unit > 2))
+	{
+		*unit = 1;
+	}
+}
 
 /* Print a VMU payload breakdown (shared: vmusim + vmu_check) */
 static void
@@ -571,8 +585,8 @@ SV_VMUStashApply(void)
 #endif /* PLATFORM_DC */
 
 /* Read a whole file into a zone buffer (caller frees on failure).
-   PC sidecars are raw MKV1; on DC the VMU container is read through
-   vmufs directly (see SV_VMUVmuRead), never through newlib. */
+   PC sidecars are raw MKV1; on DC the VMU container goes through the
+   slot backend (FS_VMURead), never through newlib. */
 #ifndef PLATFORM_DC
 static qboolean
 SV_VMULoadFile(const char *path, unsigned char **outbuf, unsigned *outlen,
@@ -625,163 +639,15 @@ SV_VMULoadFile(const char *path, unsigned char **outbuf, unsigned *outlen,
 }
 #endif /* !PLATFORM_DC */
 
-#ifdef PLATFORM_DC
-/* Comstedt CRC-16 (poly 0x1021), same algorithm as the file headers
-   written by KOS vmu_pkg_build: validates the VMS container itself
-   before we touch the MKV1 payload inside. */
-static uint16_t
-VMU_VmsCrc(const uint8_t *data, size_t len)
-{
-	uint16_t crc = 0;
-	size_t i;
-	int b;
-
-	for (i = 0; i < len; i++)
-	{
-		crc ^= (uint16_t)(data[i] << 8);
-
-		for (b = 0; b < 8; b++)
-		{
-			if (crc & 0x8000)
-			{
-				crc = (uint16_t)((crc << 1) ^ 0x1021);
-			}
-			else
-			{
-				crc <<= 1;
-			}
-		}
-	}
-
-	return crc;
-}
-
-/*
- * Read a VMU file straight through vmufs (bypassing the fs layer:
- * vmu_open() transparently skips the VMS header and reports padded
- * sizes, which makes newlib fread/ftell unusable for exact reads).
- * Validates the container, then hands back the raw MKV1 payload.
- */
-static qboolean
-SV_VMUVmuRead(const char *slotname, unsigned char **outbuf,
-	unsigned *outlen, char *err, size_t errlen)
-{
-	cvar_t *port, *unit;
-	int p, u;
-	maple_device_t *dev;
-	void *raw = NULL;
-	int rawlen = 0;
-	uint8_t *file;
-	uint16_t icons, eye, vcrc, calc;
-	uint32_t dlen, hoff;
-	unsigned char *payload;
-
-	port = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
-	unit = Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
-	p = (int)port->value;
-	u = (int)unit->value;
-
-	if ((p < 0) || (p > 3))
-	{
-		p = 0;
-	}
-
-	if ((u < 1) || (u > 2))
-	{
-		u = 1;
-	}
-
-	dev = maple_enum_dev(p, u);
-
-	if (!dev)
-	{
-		Com_sprintf(err, errlen, "no VMU in %c%d (vmu_info?)",
-			'a' + p, u);
-		return false;
-	}
-
-	if (!(dev->info.functions & MAPLE_FUNC_MEMCARD))
-	{
-		Com_sprintf(err, errlen, "%c%d is not a memory card", 'a' + p, u);
-		return false;
-	}
-
-	if (vmufs_read(dev, slotname, &raw, &rawlen) != 0)
-	{
-		Com_sprintf(err, errlen, "can't read %s from %c%d", slotname,
-			'a' + p, u);
-		return false;
-	}
-
-	file = raw;
-
-	if (rawlen < 128)
-	{
-		Com_sprintf(err, errlen, "file too small (%d)", rawlen);
-		free(raw);
-		return false;
-	}
-
-	icons = (uint16_t)file[64] | ((uint16_t)file[65] << 8);
-	eye = (uint16_t)file[68] | ((uint16_t)file[69] << 8);
-
-	if ((icons != 1) || (eye != VMUPKG_EC_NONE))
-	{
-		Com_sprintf(err, errlen, "unexpected package (icons %d eye %d)",
-			icons, eye);
-		free(raw);
-		return false;
-	}
-
-	vcrc = (uint16_t)file[70] | ((uint16_t)file[71] << 8);
-	dlen = (uint32_t)file[72] | ((uint32_t)file[73] << 8) |
-		((uint32_t)file[74] << 16) | ((uint32_t)file[75] << 24);
-	hoff = 128 + (uint32_t)512 * icons;
-
-	if ((dlen == 0) || (dlen > VMU_MAX_PAYLOAD) ||
-		(hoff + dlen > (uint32_t)rawlen))
-	{
-		Com_sprintf(err, errlen, "bad payload size %u", dlen);
-		free(raw);
-		return false;
-	}
-
-	/* KOS computes the header CRC with its own field zeroed;
-	   do the same before comparing */
-	file[70] = 0;
-	file[71] = 0;
-	calc = VMU_VmsCrc(file, hoff + dlen);
-
-	if (calc != vcrc)
-	{
-		Com_sprintf(err, errlen, "VMS CRC mismatch (card error?)");
-		free(raw);
-		return false;
-	}
-
-	payload = Z_TagMalloc(dlen, TAG_SAVEGAME);
-
-	if (!payload)
-	{
-		Com_sprintf(err, errlen, "out of memory");
-		free(raw);
-		return false;
-	}
-
-	memcpy(payload, file + hoff, dlen);
-	free(raw);
-
-	*outbuf = payload;
-	*outlen = dlen;
-	return true;
-}
-#endif /* PLATFORM_DC */
+ /* PLATFORM_DC */
 
 static void
 SV_LoadVMUFrom(qboolean from_vmu)
 {
-	char path[MAX_OSPATH];
 	char mapcmd[MAX_QPATH + 64];
+#ifndef PLATFORM_DC
+	char path[MAX_OSPATH];
+#endif
 	unsigned char *buf = NULL;
 	unsigned len = 0;
 	char err[128];
@@ -809,37 +675,13 @@ SV_LoadVMUFrom(qboolean from_vmu)
 	if (from_vmu)
 	{
 #ifdef PLATFORM_DC
-		cvar_t *port, *unit;
 		const char *s = Cmd_Argv(1);
-		int p, u;
 
 		if ((strlen(s) != 1) || (s[0] < '0') || (s[0] > '9'))
 		{
 			Com_Printf("Bad VMU slot (0-9).\n");
 			return;
 		}
-
-		/* sim cvar is PC-only (DC registers vmu_port/unit in SV_Init) */
-#ifndef PLATFORM_DC
-		SV_VMUEnsureSimCvar();
-#endif
-		port = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
-		unit = Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
-		p = (int)port->value;
-		u = (int)unit->value;
-
-		if ((p < 0) || (p > 3))
-		{
-			p = 0;
-		}
-
-		if ((u < 1) || (u > 2))
-		{
-			u = 1;
-		}
-
-		Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_S%s",
-			'a' + p, u, s);
 #else
 		Com_Printf("loadvmu is Dreamcast-only (use loadvmu_sim on PC).\n");
 		return;
@@ -869,17 +711,25 @@ SV_LoadVMUFrom(qboolean from_vmu)
 #ifdef PLATFORM_DC
 	if (from_vmu)
 	{
-		/* straight through vmufs: exact bytes, own header parse.
-		   (vmu_open() transparently skips the VMS header while
-		   reporting padded sizes, so newlib reads can't be used
-		   for exact payload extraction.) */
-		const char *fn = strrchr(path, '/');
+		/* slot backend: exact payload bytes in the caller buffer */
+		const char *s = Cmd_Argv(1);
+		int p, u;
 
-		fn = fn ? fn + 1 : path;
+		SV_VMUPortUnit(&p, &u);
 
-		if (!SV_VMUVmuRead(fn, &buf, &len, err, sizeof(err)))
+		buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+		if (!buf)
+		{
+			Com_Printf("VMU load: out of memory\n");
+			return;
+		}
+
+		if (FS_VMURead(p, u, FS_Gamedir(), s[0] - '0', buf,
+			VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 		{
 			Com_Printf("VMU load: %s\n", err);
+			Z_Free(buf);
 			return;
 		}
 	}
@@ -1008,8 +858,8 @@ SV_VmuCheck_f(void)
 
 #ifdef PLATFORM_DC
 	{
-		char slotname[16];
 		const char *s = Cmd_Argv(1);
+		int p, u;
 
 		if ((strlen(s) != 1) || (s[0] < '0') || (s[0] > '9'))
 		{
@@ -1017,11 +867,21 @@ SV_VmuCheck_f(void)
 			return;
 		}
 
-		Com_sprintf(slotname, sizeof(slotname), "MKQ2_S%s", s);
+		SV_VMUPortUnit(&p, &u);
 
-		if (!SV_VMUVmuRead(slotname, &buf, &len, err, sizeof(err)))
+		buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+		if (!buf)
+		{
+			Com_Printf("vmu_check: out of memory\n");
+			return;
+		}
+
+		if (FS_VMURead(p, u, FS_Gamedir(), s[0] - '0', buf,
+			VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 		{
 			Com_Printf("vmu_check: %s\n", err);
+			Z_Free(buf);
 			return;
 		}
 	}
@@ -1134,130 +994,23 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-#ifdef PLATFORM_DC
+	/* slot I/O is a backend detail (real card on DC, files on PC) */
 	{
-		char path[MAX_OSPATH];
-		cvar_t *port, *unit;
-		maple_device_t *dev;
-		file_t fd;
-		vmu_pkg_t pkg;
-		unsigned written = 0;
-		int p, u, need, free;
-		static uint16_t vmu_icon_pal[16] = {0};
-		static uint8_t vmu_icon[512] = {0};
-		static const char *vmu_app = "MAKRONCAST_Q2";
-		char desc[36];
+		int p, u, blocks = 0;
 
-		port = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
-		unit = Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
-		p = (int)port->value;
-		u = (int)unit->value;
+		SV_VMUPortUnit(&p, &u);
 
-		if ((p < 0) || (p > 3))
+		if (FS_VMUWrite(p, u, FS_Gamedir(), s[0] - '0', buf, outlen,
+			&blocks, err, sizeof(err)) != 0)
 		{
-			p = 0;
+			Com_Printf("savevmu: %s\n", err);
 		}
-
-		if ((u < 1) || (u > 2))
+		else
 		{
-			u = 1;
+			Com_Printf("savevmu: slot %c (%u bytes, ~%d blocks)\n",
+				s[0], outlen, blocks);
 		}
-
-		dev = maple_enum_dev(p, u);
-
-		if (!dev || !(dev->info.functions & MAPLE_FUNC_MEMCARD))
-		{
-			Com_Printf("savevmu: no VMU in %c%d (check card).\n",
-				'a' + p, u);
-			Z_Free(buf);
-			return;
-		}
-
-		need = (640 + (int)outlen + 511) / 512;
-		free = vmufs_free_blocks(dev);
-
-		if (free < need)
-		{
-			Com_Printf("savevmu: need %d blocks, only %d free.\n",
-				need, free);
-			Z_Free(buf);
-			return;
-		}
-
-		Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_S%c",
-			'a' + p, u, s[0]);
-		fd = fs_open(path, O_WRONLY | O_CREAT | O_TRUNC);
-
-		if (fd == FILEHND_INVALID)
-		{
-			Com_Printf("savevmu: couldn't open %s\n", path);
-			Z_Free(buf);
-			return;
-		}
-
-		memset(&pkg, 0, sizeof(pkg));
-		Com_sprintf(desc, sizeof(desc), "MKV1 SLOT %c", s[0]);
-		Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
-		Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
-		Q_strlcpy(pkg.app_id, vmu_app, sizeof(pkg.app_id));
-		pkg.icon_cnt = 1;
-		pkg.icon_anim_speed = 0;
-		pkg.eyecatch_type = VMUPKG_EC_NONE;
-		pkg.data_len = outlen;
-		pkg.data = buf;
-		memcpy(pkg.icon_pal, vmu_icon_pal, sizeof(pkg.icon_pal));
-		pkg.icon_data = vmu_icon;
-
-		if (fs_vmu_set_header(fd, &pkg) < 0)
-		{
-			Com_Printf("savevmu: couldn't set VMS header\n");
-			fs_close(fd);
-			Z_Free(buf);
-			return;
-		}
-
-		while (written < outlen)
-		{
-			long n = (long)fs_write(fd, buf + written, outlen - written);
-
-			if (n <= 0)
-			{
-				Com_Printf("savevmu: write failed at %u/%u\n",
-					written, outlen);
-				fs_close(fd);
-				Z_Free(buf);
-				return;
-			}
-
-			written += (unsigned)n;
-		}
-
-		fs_close(fd);
-		Com_Printf("savevmu: %s (%u bytes payload, ~%d blocks)\n",
-			path, outlen, need);
 	}
-#else
-	{
-		char path[MAX_OSPATH];
-		FILE *f;
-
-		Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_S%c",
-			FS_Gamedir(), s[0]);
-		Sys_Mkdir(va("%s/vmu_sim", FS_Gamedir()));
-		f = Q_fopen(path, "wb");
-
-		if (!f)
-		{
-			Com_Printf("savevmu: couldn't write %s\n", path);
-			Z_Free(buf);
-			return;
-		}
-
-		fwrite(buf, 1, outlen, f);
-		fclose(f);
-		Com_Printf("savevmu: %s (%u bytes)\n", path, outlen);
-	}
-#endif
 
 	Z_Free(buf);
 }
@@ -1269,47 +1022,38 @@ SV_VmuInfo_f(void)
 #ifndef PLATFORM_DC
 	Com_Printf("vmu_info is Dreamcast-only.\n");
 #else
-	int p;
-	cvar_t *port, *unit;
+	int p, u;
 
-	port = Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
-	unit = Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
+	SV_VMUPortUnit(&p, &u);
 
-	Com_Printf("VMU slots (selected: %c%d):\n",
-		'a' + (int)port->value, (int)unit->value);
+	Com_Printf("VMU slots (selected: %c%d):\n", 'a' + p, u);
 
 	for (p = 0; p < 4; p++)
 	{
-		int u;
-
 		for (u = 1; u <= 2; u++)
 		{
-			maple_device_t *dev = maple_enum_dev(p, u);
-			int freeb;
+			int freeb = 0;
+			int st = FS_VMUCardStatus(p, u, &freeb);
 
-			if (!dev)
+			if (st == IO_VMU_NODEV)
 			{
 				Com_Printf("  %c%d: no device\n", 'a' + p, u);
-				continue;
 			}
-
-			if (!(dev->info.functions & MAPLE_FUNC_MEMCARD))
+			else if (st == IO_VMU_NOTCARD)
 			{
-				Com_Printf("  %c%d: not a memory card (funcs 0x%08x)\n",
-					'a' + p, u, (unsigned)dev->info.functions);
-				continue;
+				Com_Printf("  %c%d: not a memory card\n",
+					'a' + p, u);
 			}
-
-			freeb = vmufs_free_blocks(dev);
-
-			if (freeb < 0)
+			else if (st == IO_VMU_FATERR)
 			{
 				Com_Printf("  %c%d: VMU present, can't read FAT (unformatted?)\n",
 					'a' + p, u);
-				continue;
 			}
-
-			Com_Printf("  %c%d: VMU OK, %d blocks free\n", 'a' + p, u, freeb);
+			else
+			{
+				Com_Printf("  %c%d: VMU OK, %d blocks free\n",
+					'a' + p, u, freeb);
+			}
 		}
 	}
 #endif

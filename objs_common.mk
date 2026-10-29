@@ -13,6 +13,7 @@ endif
 # Backend infrastructure (always-linked)
 BACKEND_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_api.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_vmu.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/files/pak.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/files/pk3.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/unzip/unzip.o \

@@ -49,3 +49,127 @@ FILE *Q_fopen(const char *file, const char *mode)
 {
 	return IO_FOpen(file, mode);
 }
+
+/*
+ * VMU slots (PC simulation: plain payload files under <gamedir>/vmu_sim).
+ * port/unit select nothing here; they exist so the engine can use one
+ * call path on every platform.
+ */
+int
+IO_VMURead(int port, int unit, const char *gamedir, int slot,
+	unsigned char *buf, unsigned cap, unsigned *outlen,
+	char *err, size_t errlen)
+{
+	char path[MAX_OSPATH];
+	FILE *f;
+	long size;
+
+	(void)port;
+	(void)unit;
+
+	if (!gamedir || (slot < 0) || (slot > 9))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		return -1;
+	}
+
+	Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_S%d",
+		gamedir, slot);
+	f = IO_FOpen(path, "rb");
+
+	if (!f)
+	{
+		Com_sprintf(err, errlen, "can't open %s", path);
+		return -1;
+	}
+
+	if (IO_FSeek(f, 0, SEEK_END) != 0)
+	{
+		Com_sprintf(err, errlen, "can't seek %s", path);
+		IO_FClose(f);
+		return -1;
+	}
+
+	size = IO_FTell(f);
+
+	if ((size < 0) || ((unsigned)size > cap))
+	{
+		Com_sprintf(err, errlen, "bad size %ld", size);
+		IO_FClose(f);
+		return -1;
+	}
+
+	IO_FSeek(f, 0, SEEK_SET);
+
+	if (IO_FRead(buf, 1, (size_t)size, f) != (size_t)size)
+	{
+		Com_sprintf(err, errlen, "can't read %s", path);
+		IO_FClose(f);
+		return -1;
+	}
+
+	IO_FClose(f);
+	*outlen = (unsigned)size;
+	return 0;
+}
+
+int
+IO_VMUWrite(int port, int unit, const char *gamedir, int slot,
+	const unsigned char *buf, unsigned len, int *blocks,
+	char *err, size_t errlen)
+{
+	char path[MAX_OSPATH];
+	char dir[MAX_OSPATH];
+	FILE *f;
+
+	(void)port;
+	(void)unit;
+
+	if (!gamedir || (slot < 0) || (slot > 9))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot %d", slot);
+		return -1;
+	}
+
+	if (len == 0)
+	{
+		Com_sprintf(err, errlen, "nothing to write");
+		return -1;
+	}
+
+	Com_sprintf(dir, sizeof(dir), "%s/vmu_sim", gamedir);
+	Sys_Mkdir(dir);
+	Com_sprintf(path, sizeof(path), "%s/MKQ2_S%d", dir, slot);
+	f = IO_FOpen(path, "wb");
+
+	if (!f)
+	{
+		Com_sprintf(err, errlen, "couldn't write %s", path);
+		return -1;
+	}
+
+	if (fwrite(buf, 1, len, f) != len)
+	{
+		Com_sprintf(err, errlen, "write failed (%s)", path);
+		fclose(f);
+		return -1;
+	}
+
+	fclose(f);
+
+	if (blocks)
+	{
+		*blocks = (int)((len + 511) / 512);
+	}
+
+	return 0;
+}
+
+int
+IO_VMUCardStatus(int port, int unit, int *freeblocks)
+{
+	(void)port;
+	(void)unit;
+	(void)freeblocks;
+	return IO_VMU_NODEV;
+}
