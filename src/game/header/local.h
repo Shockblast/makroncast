@@ -647,6 +647,9 @@ edict_t *G_PickTarget(char *targetname);
 void G_UseTargets(edict_t *ent, edict_t *activator);
 void G_SetMovedir(vec3_t angles, vec3_t movedir);
 
+/* g_func.c (door areaportal sync, also needed by savegame restores) */
+void door_use_areaportals(edict_t *self, qboolean open);
+
 void G_InitEdict(edict_t *e);
 void G_ResetFreeLists(void);
 void G_AllocMonsterinfo(edict_t *ent);

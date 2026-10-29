@@ -715,6 +715,16 @@ worldonly:
 
 				MV(ent)->state = to_end ? VMU_MSTATE_TOP : VMU_MSTATE_BOTTOM;
 				ent->nextthink = 0.0f;
+
+				/* doors gate areaportals: a snapped-open door
+				   with a closed portal renders void behind it */
+				if ((strcmp(ent->classname, "func_door") == 0) ||
+					(strcmp(ent->classname,
+						"func_door_rotating") == 0))
+				{
+					door_use_areaportals(ent, to_end);
+				}
+
 				SV_LinkEdict(ent);
 			}
 			else
@@ -880,6 +890,15 @@ worldonly:
 			pent->client->ps.pmove.origin[0] = (int)(ox * 8.0f);
 			pent->client->ps.pmove.origin[1] = (int)(oy * 8.0f);
 			pent->client->ps.pmove.origin[2] = (int)(oz * 8.0f);
+
+			/* the client cleared its viewangles on connect, so the
+			   server must compensate with delta angles (as the
+			   classic load and fresh spawn paths both do) */
+			for (i = 0; i < 3; i++)
+			{
+				pent->client->ps.pmove.delta_angles[i] =
+					ANGLE2SHORT(pent->client->ps.viewangles[i]);
+			}
 		}
 		else
 		{
@@ -902,6 +921,13 @@ worldonly:
 				(int)(pent->s.origin[1] * 8.0f);
 			pent->client->ps.pmove.origin[2] =
 				(int)(pent->s.origin[2] * 8.0f);
+
+			/* same delta compensation as the exact branch */
+			for (i = 0; i < 3; i++)
+			{
+				pent->client->ps.pmove.delta_angles[i] =
+					ANGLE2SHORT(pent->client->ps.viewangles[i]);
+			}
 		}
 
 		if (!KillBox(pent))
