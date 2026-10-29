@@ -527,9 +527,16 @@ void R_DrawFadeScreen(void)
 static void R_DrawDitherScreenAlpha(void)
 {
 	static image_t *dither_img_a = NULL;
+	static int dither_a_gen = -1;
 	float tcw, tch;
 
-	if (!dither_img_a || strcmp(dither_img_a->name, "***dither_a***") != 0 ||
+	/* Generation-guarded: the slot dies with the image array on
+	 * vid_restart (R_ShutdownImages frees it wholesale). A name/strcmp
+	 * check alone would read freed heap -- the old bytes usually still
+	 * match -- and bind dead VRAM. The generation bump short-circuits
+	 * before any dereference. */
+	if (!dither_img_a || dither_a_gen != R_GetImageGeneration() ||
+	    strcmp(dither_img_a->name, "***dither_a***") != 0 ||
 	    !dither_img_a->pvr_vram)
 	{
 		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
@@ -554,6 +561,7 @@ static void R_DrawDitherScreenAlpha(void)
 		dither_img_a->sl = dither_img_a->tl = 0.0f;
 		dither_img_a->sh = dither_img_a->th = 1.0f;
 		dither_img_a->registration_sequence = registration_sequence;
+		dither_a_gen = R_GetImageGeneration();
 		PVR_UploadTextureRawStride(dither_img_a, raw, sizeof(raw),
 			PVR_TXRFMT_ARGB4444, PVR_DITHER_SIZE, PVR_DITHER_SIZE);
 
@@ -641,9 +649,13 @@ void R_DrawDitherScreen(void)
 	 * an it_pic slot (never freed by registration purges); rebuilt if
 	 * VRAM died (vid_restart). */
 	static image_t *dither_img = NULL;
+	static int dither_gen = -1;
 	float tcw, tch;
 
-	if (!dither_img || strcmp(dither_img->name, "***dither***") != 0 ||
+	/* Generation-guarded (same vid_restart UAF as the alpha variant
+	 * above): never strcmp a slot from a freed image array. */
+	if (!dither_img || dither_gen != R_GetImageGeneration() ||
+	    strcmp(dither_img->name, "***dither***") != 0 ||
 	    !dither_img->pvr_vram)
 	{
 		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
@@ -668,6 +680,7 @@ void R_DrawDitherScreen(void)
 		dither_img->sl = dither_img->tl = 0.0f;
 		dither_img->sh = dither_img->th = 1.0f;
 		dither_img->registration_sequence = registration_sequence;
+		dither_gen = R_GetImageGeneration();
 		/* Twiddled upload so the tiled UVs REPEAT (raw linear would
 		 * clamp). 0/255 are fixed points of the intensity/gamma tables,
 		 * but bypass them anyway: the stipple must stay pure. */

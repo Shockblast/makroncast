@@ -59,6 +59,10 @@ void R_InitImages(void)
 	registration_sequence = 1;
 }
 
+/* Forward: defined with the MRU cache below; R_ShutdownImages must
+ * invalidate it before freeing the array it points into. */
+static void FindImage_CacheInvalidate(void);
+
 /*
  * R_ShutdownImages
  * 
@@ -66,6 +70,18 @@ void R_InitImages(void)
  */
 void R_ShutdownImages(void)
 {
+	/* The MRU cache holds raw image_t* into the array being freed. A
+	 * menu-only vid_restart never bumps registration_sequence (no map
+	 * load: R_BeginRegistration never runs), so without invalidation
+	 * the next R_FindImage scores a stale hit -- same hash, same
+	 * sequence, name check reading freed heap -- and returns the
+	 * dangling slot (dead pvr_vram / stale texnum). The menu then draws
+	 * black. Gameplay survived only because R_BeginRegistration bumped
+	 * the sequence and masked the stale hits. Clear unconditionally
+	 * (before the NULL guard) so no path can rebuild the array with a
+	 * stale cache. */
+	FindImage_CacheInvalidate();
+
 	if (!r_images)
 		return;
 
@@ -165,6 +181,12 @@ FindImage_CacheFill(const char *lookup_name, imagetype_t type, image_t *image)
 	slot->type = type;
 	slot->image = image;
 	slot->sequence = registration_sequence;
+}
+
+static void
+FindImage_CacheInvalidate(void)
+{
+	Mem_Zero(r_findimage_cache, sizeof(r_findimage_cache));
 }
 
 image_t *R_FindImage(const char *name, imagetype_t type)
