@@ -366,12 +366,12 @@ G_ApplyVMUSave(const unsigned char *buf, unsigned len, int full,
 			pers->inventory[i] = 0;
 		}
 
-		pers->max_bullets = 0;
-		pers->max_shells = 0;
-		pers->max_rockets = 0;
-		pers->max_grenades = 0;
-		pers->max_cells = 0;
-		pers->max_slugs = 0;
+		pers->max_bullets = 200;
+		pers->max_shells = 100;
+		pers->max_rockets = 50;
+		pers->max_grenades = 50;
+		pers->max_cells = 200;
+		pers->max_slugs = 50;
 		pers->power_cubes = 0;
 		pers->score = 0;
 
@@ -805,6 +805,14 @@ worldonly:
 		dropped->s.origin[2] = oz;
 		VectorCopy(dropped->s.origin, dropped->s.old_origin);
 		VectorClear(dropped->velocity);
+		/* settled state (not mid-toss): a fresh Drop_Item is
+		   untouchable for 1s via drop_temp_touch + owner, but the
+		   restore happens whole level-times later, so the stale
+		   nextthink/owner would ghost the item for minutes */
+		dropped->touch = Touch_Item;
+		dropped->think = NULL;
+		dropped->nextthink = 0.0f;
+		dropped->owner = NULL;
 		SV_LinkEdict(dropped);
 	}
 

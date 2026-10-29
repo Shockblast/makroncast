@@ -263,6 +263,16 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Fixes pickup verificados en PC32 (fixed-point save->load->save):
+   (1) kind-5 restauraba con think/owner rancios -> item fantasma
+   minutos; ahora settled (touch directo). (2) el restore ponia
+   max_bullets/shells/... = 0 -> Add_Ammo fallaba siempre tras
+   loadvmu (esta era la "atraviesa"); ahora defaults de
+   PutClientInServer. Prueba: drop shells -> save -> load ->
+   teleport encima -> save: k5n 1->0, shells 0->10. La sospecha del
+   indice quedo refutada: mascara/inventario/k2/k5/player son punto
+   fijo (B==C byte a byte salvo la puerta en movimiento, que
+   converge en un ciclo).
 3b. Abstraccion I/O: el slot VMU baja al backend. `hal_fs.h` define
    `IO_VMURead/Write/CardStatus` (+ `io_vmustatus_t`); `fs_dc.c` lleva
    el codigo KOS (vmufs, vmu_pkg, VMS CRC, iconos) y `fs_pc.c` el sim
