@@ -112,6 +112,22 @@ void WriteGame(const char *filename, qboolean autosave);
 void ReadGame(const char *filename);
 void WriteLevel(const char *filename);
 void ReadLevel(const char *filename);
+/* MKV1 VMU checkpoint builder (savegame.c): fills buf (cap bytes),
+   sets outlen, returns true; on failure returns false + message.
+   Plain types on purpose: this header has no includes. */
+qboolean G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen,
+	char *err, unsigned errlen);
+/* MKV1 restore (savegame.c): full != 0 restores the player too
+   (explicit load); 0 restores only the world (unit backtrack). */
+qboolean G_ApplyVMUSave(const unsigned char *buf, unsigned len, int full,
+	char *err, unsigned errlen);
+/* Pre-spawn latch for VMU loads (call before SV_Map). */
+void G_VMUPreSpawn(unsigned serverflags);
+/* Session-continue flag (see ClientConnect): 1 keeps a live loadout
+   across reconnects, 0 wipes to defaults on fresh connects. */
+void G_SetAutosaved(int autosaved);
+/* Live-state census for debugging restores (safe anywhere, no files). */
+void G_VmuStat(void);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientBegin(edict_t *ent);
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);

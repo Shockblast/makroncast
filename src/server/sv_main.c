@@ -484,6 +484,11 @@ SV_Frame(int usec)
 	/* clear teleport flags, etc for next frame */
 	SV_PrepWorldFrame();
 
+#ifndef PLATFORM_DC
+	/* MKV1 autosave sidecar: fires once the new map is live */
+	SV_VMUAutoTick();
+#endif
+
 	Metrics_End();
 }
 
@@ -653,6 +658,11 @@ SV_Init(void)
 	sv_downloadserver = Cvar_Get ("sv_downloadserver", "", 0);
 
 	sv_noreload = Cvar_Get("sv_noreload", "0", 0);
+
+#ifdef PLATFORM_DC
+	Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
+	Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
+#endif
 
 	sv_airaccelerate = Cvar_Get("sv_airaccelerate", "0", CVAR_LATCH);
 

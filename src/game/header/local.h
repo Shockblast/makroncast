@@ -779,7 +779,9 @@ edict_t *PlayerTrail_LastSpot(void);
 void respawn(edict_t *ent);
 void BeginIntermission(const edict_t *targ);
 void PutClientInServer(edict_t *ent);
+void SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles);
 void InitClientPersistant(gclient_t *client);
+void FetchClientEntData(edict_t *ent);
 void InitClientResp(gclient_t *client);
 void InitBodyQue(void);
 void ClientBeginServerFrame(edict_t *ent);
@@ -848,6 +850,17 @@ void WriteLevel(const char *filename);
 void ReadGame(const char *filename);
 void WriteGame(const char *filename, qboolean autosave);
 void SpawnEntities(const char *mapname, char *entities, const char *spawnpoint);
+
+/* MKV1 VMU checkpoints (savegame_vmu.c / _vmubuild.c / _vmuapply.c) */
+void VMU_SpawnBegin(void);
+void VMU_SpawnFree(void);
+void VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname);
+void VMU_SpawnClear(int edictnum);
+/* read-only spawn-map views for the build/apply files (-1 = unknown) */
+qboolean VMU_SpawnReady(void);
+int VMU_SpawnIndex(int edictnum);
+int VMU_SpawnLumpCount(void);
+int VMU_SpawnClass(int lumpidx);
 
 /* g_spawn.c */
 void ED_CallSpawn(edict_t *ent);

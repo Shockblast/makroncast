@@ -25,6 +25,15 @@
  */
 
 #include "header/server.h"
+#include "../common/header/vmu.h"
+
+#ifdef PLATFORM_DC
+#include <kos/fs.h>
+#include <dc/fs_vmu.h>
+#include <dc/maple.h>
+#include <dc/vmufs.h>
+#include <fcntl.h>
+#endif
 
 void CM_ReadPortalState(fileHandle_t f);
 
@@ -38,6 +47,14 @@ SV_WipeSavegame(char *savename)
 	char *s;
 
 	Com_DPrintf("SV_WipeSaveGame(%s)\n", savename);
+
+#ifdef PLATFORM_DC
+	/* a wipe means a new game/unit: drop live-unit state too */
+	if (strcmp(savename, "current") == 0)
+	{
+		SV_VMUStashWipe();
+	}
+#endif
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
 				FS_Gamedir(), savename);
@@ -538,6 +555,9 @@ SV_Savegame_f(void)
 	/* copy it off */
 	SV_CopySaveGame("current", dir);
 
+#ifndef PLATFORM_DC
+	SV_WriteVMUSidecar(dir);
+#endif
+
 	Com_Printf("Done.\n");
 }
-

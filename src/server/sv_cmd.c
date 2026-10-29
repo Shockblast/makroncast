@@ -230,6 +230,11 @@ SV_GameMap_f(void)
 
 			SV_WriteLevelFile();
 
+#ifdef PLATFORM_DC
+			/* snapshot the departing map for live-unit backtrack */
+			SV_VMUStashStore();
+#endif
+
 			/* we must restore these for clients to transfer over correctly */
 			for (i = 0; i < maxclients->value; i++)
 			{
@@ -282,6 +287,9 @@ SV_GameMap_f(void)
 	{
 		SV_WriteServerFile(true);
 		SV_CopySaveGame("current", "save0");
+#ifndef PLATFORM_DC
+		SV_VMUAutoArm();
+#endif
 	}
 }
 
@@ -294,6 +302,10 @@ SV_Map_f(void)
 {
 	char *map;
 	char expanded[MAX_QPATH];
+
+	/* explicit fresh start (not a load/backtrack): fresh connects
+	   reset to the default loadout */
+	G_SetAutosaved(0);
 
 	if (Cmd_Argc() != 2)
 	{
@@ -835,6 +847,15 @@ SV_InitOperatorCommands(void)
 
 	Cmd_AddCommand("save", SV_Savegame_f);
 	Cmd_AddCommand("load", SV_Loadgame_f);
+#ifndef PLATFORM_DC
+	Cmd_AddCommand("vmusim", SV_Vmusim_f);
+#endif
+	Cmd_AddCommand("savevmu", SV_SaveVMU_f);
+	Cmd_AddCommand("loadvmu", SV_LoadVMU_f);
+	Cmd_AddCommand("loadvmu_sim", SV_LoadVMUSim_f);
+	Cmd_AddCommand("vmu_check", SV_VmuCheck_f);
+	Cmd_AddCommand("vmustat", SV_VmuStat_f);
+	Cmd_AddCommand("vmu_info", SV_VmuInfo_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

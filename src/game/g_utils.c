@@ -658,6 +658,9 @@ G_FreeEdict(edict_t *ed)
 		ed->move_data = NULL;
 	}
 
+	/* MKV1: drop the spawn index (slot is really free now) */
+	VMU_SpawnClear(ed - g_edicts);
+
 	Mem_Zero(ed, sizeof(*ed));
 	ed->classname = "freed";
 	ed->freetime = level.time;

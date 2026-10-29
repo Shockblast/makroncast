@@ -354,6 +354,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	const char *com_token;
 	int i;
 	float skill_level;
+	int vmulump;
 
 	if (!mapname || !entities || !spawnpoint)
 	{
@@ -398,6 +399,12 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 	ent = NULL;
 	inhibit = 0;
 
+	/* MKV1 spawn order index (worldspawn = 0) */
+	vmulump = 0;
+
+	/* MKV1 spawn index map (freed with the level, explicit lifecycle) */
+	VMU_SpawnBegin();
+
 	/* parse ents */
 	while (1)
 	{
@@ -422,6 +429,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		else
 		{
 			ent = G_Spawn();
+			vmulump++;
 		}
 
 		entities = ED_ParseEdict(entities, ent);
@@ -469,6 +477,10 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 				  SPAWNFLAG_NOT_HARD |
 				  SPAWNFLAG_NOT_COOP | SPAWNFLAG_NOT_DEATHMATCH);
 		}
+
+		/* MKV1: record spawn order index (inhibited ones never
+		   get here, so they stay unclassified) */
+		VMU_SpawnRecord(ent - g_edicts, vmulump, ent->classname);
 
 		ED_CallSpawn(ent);
 	}

@@ -96,7 +96,8 @@ KOS_INIT_FLAGS(
 	INIT_CDROM |
 	INIT_CONTROLLER |
 	INIT_KEYBOARD |
-	INIT_MOUSE
+	INIT_MOUSE |
+	INIT_VMU
 );
 
 #include <dc/fs_dcload.h>

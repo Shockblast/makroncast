@@ -1,0 +1,283 @@
+/*
+ * Copyright (C) 2026 Makroncast
+ *
+ * VMU save format (MKV1) shared definitions.
+ *
+ * Plain C, no engine dependencies: includable from game, server and
+ * tools on every platform. All multibyte fields are little-endian
+ * and must be read/written with the vmu_put_/vmu_get_ helpers
+ * (never by dereferencing a struct: offsets are not naturally
+ * aligned, which is UB on SH-4).
+ *
+ * Layout (byte offsets):
+ *   0   magic[4]      "MKV1"
+ *   4   version u8    (= VMU_VERSION)
+ *   5   crc u16 LE    Fletcher-16 of bytes [7..len)
+ *   7   flags u8      skill in bits 0-1
+ *   8   map_id u8     index into vmu_map_names[]
+ *   9   serverflags u8 (SFL_CROSS_TRIGGER_MASK)
+ *  10   health u8
+ *  11   max_health u8
+ *  12   weapon u8     ITEM_INDEX(pers.weapon), 0 if none
+ *  13   itemcount u16 LE (entries of inventory that follow)
+ *  15   spawnpoint[64]
+ *  79   inventory u16[itemcount] LE
+ *  ..   moncount u16 LE + 22 B records:
+ *         spawn_idx u16, cls u8, health u16, origin 3xf32, yaw f32,
+ *         mflags u8 (bit0 = aggro)
+ *         cls = 0 → normal lump spawn (spawn_idx valid);
+ *         cls = type_id + 1 → spawner-spawned escape
+ *         (spawn_idx must be 0xFFFF, type from vmu_monster_names[])
+ *  ..   entcount u16 LE + ceil(entcount/8) mask bytes
+ *         bit i = spawn-lump entity i consumed/in alternate state
+ *  ..   k2count u16 LE + 7 B records (kind u8=2, idx u16, health u16):
+ *         damaged-but-alive walls/explosives
+ *  ..   k5count u16 LE + 14 B records (kind u8=5, item u8, origin 3xf32):
+ *         player-dropped items (no spawn index)
+ *  ..   player: origin 3xf32 + view pitch,yaw 2xf32 + pflags u8
+ *         (bit0 = onground at save, bit1 = exact-respawn allowed)
+ */
+
+#ifndef MK_VMU_H
+#define MK_VMU_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define VMU_MAGIC_0 'M'
+#define VMU_MAGIC_1 'K'
+#define VMU_MAGIC_2 'V'
+#define VMU_MAGIC_3 '1'
+#define VMU_VERSION 2
+
+#define VMU_SPAWNPOINT_LEN 64
+#define VMU_MAX_INVENTORY 256
+#define VMU_MAX_PAYLOAD 4096
+#define VMU_SPAWN_NONE 0xFFFFu
+
+/* Fixed header size: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
+#define VMU_BASE_SIZE 79
+
+/* Monster record / exception record / player tail sizes */
+#define VMU_MONREC_SIZE 22
+#define VMU_K2REC_SIZE 5	/* kind u8 + spawn_idx u16 + health u16 */
+#define VMU_K5REC_SIZE 14	/* kind u8 + item u8 + origin 3xf32 */
+#define VMU_PLAYER_SIZE 21
+
+/* spawn_idx escape marker for spawner-created monsters.
+   The record carries the type in its cls byte (type_id + 1),
+   so every monster record stays VMU_MONREC_SIZE bytes. */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ */
+/* little-endian cursor helpers (alignment-safe)                       */
+/* ------------------------------------------------------------------ */
+
+static inline void
+vmu_put_u8(uint8_t *buf, size_t *pos, size_t cap, uint8_t v, int *ok)
+{
+	if (*pos + 1 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	buf[(*pos)++] = v;
+}
+
+static inline void
+vmu_put_u16(uint8_t *buf, size_t *pos, size_t cap, uint16_t v, int *ok)
+{
+	if (*pos + 2 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	buf[(*pos)++] = (uint8_t)(v & 0xFF);
+	buf[(*pos)++] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+static inline void
+vmu_put_f32(uint8_t *buf, size_t *pos, size_t cap, float v, int *ok)
+{
+	uint32_t u;
+
+	if (*pos + 4 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	memcpy(&u, &v, sizeof(u));
+	buf[(*pos)++] = (uint8_t)(u & 0xFF);
+	buf[(*pos)++] = (uint8_t)((u >> 8) & 0xFF);
+	buf[(*pos)++] = (uint8_t)((u >> 16) & 0xFF);
+	buf[(*pos)++] = (uint8_t)((u >> 24) & 0xFF);
+}
+
+static inline void
+vmu_put_bytes(uint8_t *buf, size_t *pos, size_t cap, const void *src,
+	size_t n, int *ok)
+{
+	if (*pos + n > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	memcpy(buf + *pos, src, n);
+	*pos += n;
+}
+
+static inline uint8_t
+vmu_get_u8(const uint8_t *buf, size_t *pos, size_t len, int *ok)
+{
+	uint8_t v;
+
+	if (*pos + 1 > len)
+	{
+		*ok = 0;
+		return 0;
+	}
+
+	v = buf[(*pos)++];
+	return v;
+}
+
+static inline uint16_t
+vmu_get_u16(const uint8_t *buf, size_t *pos, size_t len, int *ok)
+{
+	uint16_t v;
+
+	if (*pos + 2 > len)
+	{
+		*ok = 0;
+		return 0;
+	}
+
+	v = (uint16_t)buf[*pos] | ((uint16_t)buf[*pos + 1] << 8);
+	*pos += 2;
+	return v;
+}
+
+static inline float
+vmu_get_f32(const uint8_t *buf, size_t *pos, size_t len, int *ok)
+{
+	uint32_t u;
+	float v;
+
+	if (*pos + 4 > len)
+	{
+		*ok = 0;
+		return 0.0f;
+	}
+
+	u = (uint32_t)buf[*pos] | ((uint32_t)buf[*pos + 1] << 8) |
+		((uint32_t)buf[*pos + 2] << 16) | ((uint32_t)buf[*pos + 3] << 24);
+	*pos += 4;
+	memcpy(&v, &u, sizeof(v));
+	return v;
+}
+
+/* Fletcher-16 over arbitrary bytes (no tables, no heap) */
+static inline uint16_t
+vmu_fletcher16(const uint8_t *data, size_t len)
+{
+	uint16_t sum1 = 0;
+	uint16_t sum2 = 0;
+	size_t i;
+
+	for (i = 0; i < len; i++)
+	{
+		sum1 = (uint16_t)((sum1 + data[i]) % 255);
+		sum2 = (uint16_t)((sum2 + sum1) % 255);
+	}
+
+	return (uint16_t)((sum2 << 8) | sum1);
+}
+
+/* ------------------------------------------------------------------ */
+/* canonical map table (order is stable: it defines map_id)            */
+/* ------------------------------------------------------------------ */
+
+static const char *const vmu_map_names[] = {
+	"base1", "base2", "base3", "biggun", "boss1", "boss2", "bunk1",
+	"city1", "city2", "city3", "command", "cool1", "fact1", "fact2",
+	"fact3", "hangar1", "hangar2", "jail1", "jail2", "jail3", "jail4",
+	"jail5", "lab", "mine1", "mine2", "mine3", "mine4", "mintro",
+	"power1", "power2", "security", "space", "strike", "train",
+	"ware1", "ware2", "waste1", "waste2", "waste3"
+};
+
+#define VMU_MAP_COUNT \
+	((int)(sizeof(vmu_map_names) / sizeof(vmu_map_names[0])))
+
+static inline int
+vmu_map_id(const char *mapname)
+{
+	int i;
+
+	if (!mapname)
+	{
+		return -1;
+	}
+
+	for (i = 0; i < VMU_MAP_COUNT; i++)
+	{
+		if (strcmp(mapname, vmu_map_names[i]) == 0)
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+/* Monster classnames for spawner-spawned escape records.
+   Order is stable: it defines the escape type byte. */
+static const char *const vmu_monster_names[] = {
+	"monster_berserk", "monster_boss2", "monster_boss3_stand",
+	"monster_brain", "monster_chick", "monster_commander_body",
+	"monster_flipper", "monster_floater", "monster_flyer",
+	"monster_gladiator", "monster_gunner", "monster_hover",
+	"monster_infantry", "monster_jorg", "monster_makron",
+	"monster_medic", "monster_mutant", "monster_parasite",
+	"monster_soldier", "monster_soldier_light", "monster_soldier_ss",
+	"monster_supertank", "monster_tank", "monster_tank_commander",
+	"misc_insane"
+};
+
+#define VMU_MONSTER_COUNT \
+	((int)(sizeof(vmu_monster_names) / sizeof(vmu_monster_names[0])))
+
+static inline int
+vmu_monster_id(const char *classname)
+{
+	int i;
+
+	if (!classname)
+	{
+		return -1;
+	}
+
+	for (i = 0; i < VMU_MONSTER_COUNT; i++)
+	{
+		if (strcmp(classname, vmu_monster_names[i]) == 0)
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MK_VMU_H */

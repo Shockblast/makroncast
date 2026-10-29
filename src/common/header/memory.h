@@ -153,6 +153,7 @@
 
 #define TAG_GLOBALS			(RAM_TAG_USER_BASE + 20)
 #define TAG_SYSTEM			(RAM_TAG_USER_BASE + 21)
+#define TAG_SAVEGAME		(RAM_TAG_USER_BASE + 23) /* VMU payloads + spawn maps */
 
 /*
  * Global Memory Islands (Direct Access)

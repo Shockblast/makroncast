@@ -90,7 +90,10 @@ GAME_OBJS_ := \
 	$(MAKRONCAST_SRC)/game/player/trail.o \
 	$(MAKRONCAST_SRC)/game/player/view.o \
 	$(MAKRONCAST_SRC)/game/player/weapon.o \
-	$(MAKRONCAST_SRC)/game/savegame/savegame.o
+	$(MAKRONCAST_SRC)/game/savegame/savegame.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmu.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmuapply.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmubuild.o
 
 # Client
 CLIENT_OBJS_ := \
@@ -130,6 +133,7 @@ SERVER_OBJS_ := \
 	$(MAKRONCAST_SRC)/server/sv_init.o \
 	$(MAKRONCAST_SRC)/server/sv_main.o \
 	$(MAKRONCAST_SRC)/server/sv_save.o \
+	$(MAKRONCAST_SRC)/server/sv_savevmu.o \
 	$(MAKRONCAST_SRC)/server/sv_send.o \
 	$(MAKRONCAST_SRC)/server/sv_user.o \
 	$(MAKRONCAST_SRC)/server/sv_world.o

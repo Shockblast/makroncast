@@ -28,6 +28,7 @@ color = disabled #7f7f7f
     action "fx & light tests..."   pushmenu testfx
     blank
     action "system settings..."    pushmenu options
+    action "VMU saves (test)..."   pushmenu vmu
     blank
     action "PROD menu (mkdc.menu)" "menu_load mkdc.menu"
     blank
@@ -186,3 +187,27 @@ color = disabled #7f7f7f
     action "fx & particles"        "map bench_effects"
     action "dynamic lights"        "map bench_lights"
     action "campaign (base1)"      "skill 3 ; map base1"
+
+[vmu]
+    title = "VMU saves (DEV)"
+    action "card status"           "vmu_info"
+    blank
+    separator "memory card (needs re-plug check)"
+    action "use card A"            "set vmu_port 0"
+    action "use card B"            "set vmu_port 1"
+    action "use card C"            "set vmu_port 2"
+    action "use card D"            "set vmu_port 3"
+    action "slot 1 (upper)"        "set vmu_unit 1"
+    action "slot 2 (lower)"        "set vmu_unit 2"
+    blank
+    separator "save current map"
+    action "save slot 0"           "savevmu 0"
+    action "save slot 1"           "savevmu 1"
+    action "save slot 2"           "savevmu 2"
+    action "save slot 3"           "savevmu 3"
+    blank
+    separator "load (fresh map + state)"
+    action "load slot 0"           "loadvmu 0"
+    action "load slot 1"           "loadvmu 1"
+    action "load slot 2"           "loadvmu 2"
+    action "load slot 3"           "loadvmu 3"
