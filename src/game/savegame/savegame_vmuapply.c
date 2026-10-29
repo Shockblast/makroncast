@@ -1077,6 +1077,162 @@ worldonly:
 		}
 	}
 
+	/* --- v5 tail: spawned explosives + moved trains --- */
+	{
+		int xn, k;
+
+		xn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		for (k = 0; ok && (k < xn); k++)
+		{
+			int lump = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+			if (!ok)
+			{
+				break;
+			}
+
+			if ((lump < 0) || (lump >= VMU_SpawnLumpCount()))
+			{
+				continue;
+			}
+
+			if (byspawn[lump] < 0)
+			{
+				continue;
+			}
+
+			{
+				edict_t *xent = &g_edicts[byspawn[lump]];
+
+				if (xent->inuse && xent->classname &&
+					(strcmp(xent->classname,
+						"func_explosive") == 0) &&
+					(xent->spawnflags & 1) &&
+					(xent->solid != SOLID_BSP))
+				{
+					/* same as func_explosive_spawn */
+					xent->solid = SOLID_BSP;
+					xent->svflags &= ~SVF_NOCLIENT;
+					xent->use = NULL;
+					KillBox(xent);
+					SV_LinkEdict(xent);
+				}
+			}
+		}
+
+		if (!ok)
+		{
+			goto applyfail;
+		}
+	}
+
+	{
+		int tn, k;
+
+		tn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		for (k = 0; ok && (k < tn); k++)
+		{
+			int lump, stopped, e2;
+			float ox, oy, oz, dx, dy, dz;
+			edict_t *tent = NULL;
+			edict_t *corner = NULL;
+
+			lump = (int)vmu_get_u16(buf, &pos, len, &ok);
+			ox = vmu_get_f32(buf, &pos, len, &ok);
+			oy = vmu_get_f32(buf, &pos, len, &ok);
+			oz = vmu_get_f32(buf, &pos, len, &ok);
+			dx = vmu_get_f32(buf, &pos, len, &ok);
+			dy = vmu_get_f32(buf, &pos, len, &ok);
+			dz = vmu_get_f32(buf, &pos, len, &ok);
+			stopped = (int)vmu_get_u8(buf, &pos, len, &ok);
+
+			if (!ok)
+			{
+				break;
+			}
+
+			if ((lump < 0) || (lump >= VMU_SpawnLumpCount()))
+			{
+				continue;
+			}
+
+			if (byspawn[lump] < 0)
+			{
+				continue;
+			}
+
+			tent = &g_edicts[byspawn[lump]];
+
+			if (!tent->inuse || !tent->classname ||
+				(strcmp(tent->classname, "func_train") != 0))
+			{
+				continue;
+			}
+
+			/* re-anchor the resume target to the saved corner */
+			for (e2 = 0; e2 < num_edicts; e2++)
+			{
+				edict_t *cent = &g_edicts[e2];
+
+				if (!cent->inuse || !cent->classname)
+				{
+					continue;
+				}
+
+				if (strcmp(cent->classname, "path_corner") != 0)
+				{
+					continue;
+				}
+
+				if ((cent->s.origin[0] == dx) &&
+					(cent->s.origin[1] == dy) &&
+					(cent->s.origin[2] == dz))
+				{
+					corner = cent;
+					break;
+				}
+			}
+
+			if (!corner)
+			{
+				continue;
+			}
+
+			tent->s.origin[0] = ox;
+			tent->s.origin[1] = oy;
+			tent->s.origin[2] = oz;
+			VectorCopy(tent->s.origin, tent->s.old_origin);
+			tent->target_ent = corner;
+			tent->target = corner->target;
+
+			if (stopped)
+			{
+				tent->spawnflags &= ~TRAIN_START_ON;
+				VectorClear(tent->velocity);
+				tent->think = NULL;
+				tent->nextthink = 0.0f;
+			}
+			else
+			{
+				train_resume(tent);
+			}
+
+			if (MV(tent)->sound_middle)
+			{
+				tent->s.sound = MV(tent)->sound_middle;
+			}
+
+			SV_LinkEdict(tent);
+		}
+
+		if (!ok)
+		{
+			goto applyfail;
+		}
+	}
+
 	Com_DPrintf("%s: applied full=%d inuse=%d org=(%.0f %.0f %.0f)\n",
 		__func__, full, (int)g_edicts[1].inuse,
 		g_edicts[1].s.origin[0], g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);

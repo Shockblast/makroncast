@@ -650,6 +650,13 @@ void G_SetMovedir(vec3_t angles, vec3_t movedir);
 /* g_func.c (door areaportal sync, also needed by savegame restores) */
 void door_use_areaportals(edict_t *self, qboolean open);
 
+/* func_train spawnflags + resume (savegame restores resume trains) */
+#define TRAIN_START_ON 1
+#define TRAIN_TOGGLE 2
+#define TRAIN_BLOCK_STOPS 4
+void train_resume(edict_t *self);
+void func_train_find(edict_t *self);
+
 void G_InitEdict(edict_t *e);
 void G_ResetFreeLists(void);
 void G_AllocMonsterinfo(edict_t *ent);

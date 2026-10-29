@@ -190,6 +190,27 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 			tail[3] / 10, tail[4] / 10);
 	}
 
+	if (ok && (ver >= 5))
+	{
+		int xn, tn;
+
+		xn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok && (pos + (size_t)xn * 2 <= len))
+		{
+			pos += (size_t)xn * 2;
+		}
+
+		tn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok && (pos + (size_t)tn * VMU_TRAINREC_SIZE <= len))
+		{
+			pos += (size_t)tn * VMU_TRAINREC_SIZE;
+		}
+
+		Com_Printf("  spawned explosives %d moved trains %d\n", xn, tn);
+	}
+
 	if (!ok || (pos != len))
 	{
 		int padok = ok ? 1 : 0;

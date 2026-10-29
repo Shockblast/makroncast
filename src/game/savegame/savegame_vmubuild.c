@@ -754,6 +754,124 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 		vmu_put_u16v(buf, &pos, cap, tail, 5, &ok);
 	}
 
+	/* --- v5 tail: spawned explosives + moved trains --- */
+	{
+		int e, cn = 0, tn = 0;
+		size_t xpos, tpos;
+
+		xpos = pos;
+		vmu_put_u16(buf, &pos, cap, 0, &ok);
+
+		for (e = 0; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+			int sidx;
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "func_explosive") != 0)
+			{
+				continue;
+			}
+
+			if (!(ent->spawnflags & 1))
+			{
+				continue;
+			}
+
+			if (ent->solid != SOLID_BSP)
+			{
+				continue;
+			}
+
+			sidx = VMU_SpawnIndex(e);
+
+			if (sidx < 0)
+			{
+				continue;
+			}
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)sidx, &ok);
+			cn++;
+		}
+
+		if (ok)
+		{
+			buf[xpos] = (uint8_t)(cn & 0xFF);
+			buf[xpos + 1] = (uint8_t)((cn >> 8) & 0xFF);
+		}
+
+		tpos = pos;
+		vmu_put_u16(buf, &pos, cap, 0, &ok);
+
+		for (e = 0; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+			int sidx, stopped;
+			vec3_t dest;
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "func_train") != 0)
+			{
+				continue;
+			}
+
+			if (!ent->think && !ent->nextthink)
+			{
+				continue;
+			}
+
+			/* stale spawner think (never left the start pose):
+			   a fresh spawn replays it identically */
+			if (ent->think == func_train_find)
+			{
+				continue;
+			}
+
+			sidx = VMU_SpawnIndex(e);
+
+			if (sidx < 0)
+			{
+				continue;
+			}
+
+			if (ent->target_ent && ent->target_ent->inuse)
+			{
+				VectorCopy(ent->target_ent->s.origin, dest);
+			}
+			else
+			{
+				VectorCopy(ent->s.origin, dest);
+			}
+
+			stopped = (!ent->nextthink &&
+				!(ent->spawnflags & TRAIN_START_ON)) ? 1 : 0;
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)sidx, &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[0], &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[1], &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[2], &ok);
+			vmu_put_f32(buf, &pos, cap, dest[0], &ok);
+			vmu_put_f32(buf, &pos, cap, dest[1], &ok);
+			vmu_put_f32(buf, &pos, cap, dest[2], &ok);
+			vmu_put_u8(buf, &pos, cap, (uint8_t)stopped, &ok);
+			tn++;
+		}
+
+		if (ok)
+		{
+			buf[tpos] = (uint8_t)(tn & 0xFF);
+			buf[tpos + 1] = (uint8_t)((tn >> 8) & 0xFF);
+		}
+	}
+
 	if (!ok)
 	{
 		goto toosmall;

@@ -263,6 +263,15 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Casos especiales + v5: explosivos con spawnflag (solo lab y
+   ware2 en 53 mapas) se respawnean al cargar via seccion propia
+   (lump list); trenes moved: origen + esquina destino + stopped,
+   restore re-ancla target/target_ent y retoma con train_resume
+   (verificado sintetico: el tren sigue avanzando tras el load).
+   Trenes inertes (think==func_train_find) se omiten: el spawn
+   fresco los repite identico. Decorativos misc_deadsoldier: sin
+   estado (no se liberan al gibear), nada que guardar por diseno.
+   v5 rechaza v4 con "unsupported version".
 3b. Tablas a extern: vmu_map/monster_names eran static en vmu.h
    (7 TUs -> 668 B duplicados en .rodata, medido con nm). Ahora
    extern + definicion unica en common/vmu_tables.c (256 B) con
