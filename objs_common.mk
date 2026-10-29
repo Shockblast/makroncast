@@ -39,6 +39,7 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/memory.o \
 	$(MAKRONCAST_SRC)/common/wrappers.o \
 	$(MAKRONCAST_SRC)/common/movemsg.o \
+	$(MAKRONCAST_SRC)/common/vmu_tables.o \
 	$(MAKRONCAST_SRC)/common/netchan.o \
 	$(MAKRONCAST_SRC)/common/pmove.o \
 	$(MAKRONCAST_SRC)/common/shared/rand.o \

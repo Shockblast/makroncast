@@ -263,6 +263,18 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Tablas a extern: vmu_map/monster_names eran static en vmu.h
+   (7 TUs -> 668 B duplicados en .rodata, medido con nm). Ahora
+   extern + definicion unica en common/vmu_tables.c (256 B) con
+   typedef-assert de conteo (el orden es wire format). Ahorro 412 B.
+   Las constantes de bajo nivel (enum) no ayudarian: el wire ya son
+   enteros, el engine entrega strings (hay que convertir en el borde
+   igual), los strings se necesitan tal cual para SV_Map, y estas
+   tablas no tocan ningun hot path (1-5 usos por save).
+   Invariante de test precisado: save->load->save es punto fijo en
+   todo menos cinematica viva (lump/tipo/hp/flags/mascara/inv/
+   player/topes iguales; posiciones/frames de monstruos patrullando
+   derivan, es gameplay, no formato).
 3b. Formato v4 (+10 B cola): power_cubes u16 + quad/invuln/
    breather/enviro restantes en frames u16 (absolutos no sirven:
    level.framenum se reinicia). Restore re-ancla a framenum actual.

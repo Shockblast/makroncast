@@ -246,19 +246,13 @@ vmu_fletcher16(const uint8_t *data, size_t len)
 
 /* ------------------------------------------------------------------ */
 /* canonical map table (order is stable: it defines map_id)            */
+/* Defined once in common/vmu_tables.c (extern here so every TU       */
+/* doesn't emit its own copy of the pointer arrays).                  */
 /* ------------------------------------------------------------------ */
 
-static const char *const vmu_map_names[] = {
-	"base1", "base2", "base3", "biggun", "boss1", "boss2", "bunk1",
-	"city1", "city2", "city3", "command", "cool1", "fact1", "fact2",
-	"fact3", "hangar1", "hangar2", "jail1", "jail2", "jail3", "jail4",
-	"jail5", "lab", "mine1", "mine2", "mine3", "mine4", "mintro",
-	"power1", "power2", "security", "space", "strike", "train",
-	"ware1", "ware2", "waste1", "waste2", "waste3"
-};
+extern const char *const vmu_map_names[];
 
-#define VMU_MAP_COUNT \
-	((int)(sizeof(vmu_map_names) / sizeof(vmu_map_names[0])))
+#define VMU_MAP_COUNT 39
 
 static inline int
 vmu_map_id(const char *mapname)
@@ -282,21 +276,11 @@ vmu_map_id(const char *mapname)
 }
 
 /* Monster classnames for spawner-spawned escape records.
-   Order is stable: it defines the escape type byte. */
-static const char *const vmu_monster_names[] = {
-	"monster_berserk", "monster_boss2", "monster_boss3_stand",
-	"monster_brain", "monster_chick", "monster_commander_body",
-	"monster_flipper", "monster_floater", "monster_flyer",
-	"monster_gladiator", "monster_gunner", "monster_hover",
-	"monster_infantry", "monster_jorg", "monster_makron",
-	"monster_medic", "monster_mutant", "monster_parasite",
-	"monster_soldier", "monster_soldier_light", "monster_soldier_ss",
-	"monster_supertank", "monster_tank", "monster_tank_commander",
-	"misc_insane"
-};
+   Order is stable: it defines the escape type byte.
+   Defined once in common/vmu_tables.c. */
+extern const char *const vmu_monster_names[];
 
-#define VMU_MONSTER_COUNT \
-	((int)(sizeof(vmu_monster_names) / sizeof(vmu_monster_names[0])))
+#define VMU_MONSTER_COUNT 25
 
 static inline int
 vmu_monster_id(const char *classname)
