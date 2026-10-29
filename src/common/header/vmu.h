@@ -186,6 +186,47 @@ vmu_get_f32(const uint8_t *buf, size_t *pos, size_t len, int *ok)
 	return v;
 }
 
+/* Section vectors: the standard way to move fixed u16 runs
+   (caps, timers, counters). One bounds check for the whole run,
+   same ok-flag convention as the scalar helpers. */
+static inline void
+vmu_put_u16v(uint8_t *buf, size_t *pos, size_t cap, const uint16_t *v,
+	int n, int *ok)
+{
+	int i;
+
+	if ((n < 0) || (*pos + (size_t)n * 2 > cap))
+	{
+		*ok = 0;
+		return;
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		buf[(*pos)++] = (uint8_t)(v[i] & 0xFF);
+		buf[(*pos)++] = (uint8_t)((v[i] >> 8) & 0xFF);
+	}
+}
+
+static inline void
+vmu_get_u16v(const uint8_t *buf, size_t *pos, size_t len, uint16_t *v,
+	int n, int *ok)
+{
+	int i;
+
+	if ((n < 0) || (*pos + (size_t)n * 2 > len))
+	{
+		*ok = 0;
+		return;
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		v[i] = (uint16_t)buf[*pos] | ((uint16_t)buf[*pos + 1] << 8);
+		*pos += 2;
+	}
+}
+
 /* Fletcher-16 over arbitrary bytes (no tables, no heap) */
 static inline uint16_t
 vmu_fletcher16(const uint8_t *data, size_t len)

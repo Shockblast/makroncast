@@ -161,15 +161,11 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 
 	if (ok && (ver >= 3))
 	{
-		int ci, cn2;
 		uint16_t maxes[6];
 		uint16_t fsec;
+		int cn2;
 
-		for (ci = 0; ci < 6; ci++)
-		{
-			maxes[ci] = vmu_get_u16(buf, &pos, len, &ok);
-		}
-
+		vmu_get_u16v(buf, &pos, len, maxes, 6, &ok);
 		fsec = vmu_get_u16(buf, &pos, len, &ok);
 		cn2 = (int)vmu_get_u16(buf, &pos, len, &ok);
 
@@ -185,16 +181,13 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 
 	if (ok && (ver >= 4))
 	{
-		uint16_t cubes, quad, invuln, breath, enviro;
+		uint16_t tail[5];
 
-		cubes = vmu_get_u16(buf, &pos, len, &ok);
-		quad = vmu_get_u16(buf, &pos, len, &ok);
-		invuln = vmu_get_u16(buf, &pos, len, &ok);
-		breath = vmu_get_u16(buf, &pos, len, &ok);
-		enviro = vmu_get_u16(buf, &pos, len, &ok);
+		vmu_get_u16v(buf, &pos, len, tail, 5, &ok);
 
 		Com_Printf("  cubes %d quad %ds invuln %ds breath %ds enviro %ds\n",
-			cubes, quad / 10, invuln / 10, breath / 10, enviro / 10);
+			tail[0], tail[1] / 10, tail[2] / 10,
+			tail[3] / 10, tail[4] / 10);
 	}
 
 	if (!ok || (pos != len))

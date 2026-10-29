@@ -947,6 +947,7 @@ worldonly:
 		client_persistant_t *pers = &game.clients[0].pers;
 		static const int maxdefs[6] = {200, 100, 50, 50, 200, 50};
 		int *caps[6];
+		uint16_t raw[6];
 		int ci, cn, k;
 		uint16_t fsec;
 
@@ -957,14 +958,11 @@ worldonly:
 		caps[4] = &pers->max_cells;
 		caps[5] = &pers->max_slugs;
 
-		for (ci = 0; ci < 6; ci++)
-		{
-			int v = (int)vmu_get_u16(buf, &pos, len, &ok);
+		vmu_get_u16v(buf, &pos, len, raw, 6, &ok);
 
-			if (!ok)
-			{
-				break;
-			}
+		for (ci = 0; ok && (ci < 6); ci++)
+		{
+			int v = (int)raw[ci];
 
 			/* world-only backtrack keeps the live loadout */
 			if (!full)
@@ -1043,18 +1041,21 @@ worldonly:
 	{
 		client_persistant_t *pers4 = &game.clients[0].pers;
 		gclient_t *pcl = &game.clients[0];
+		uint16_t t4[5];
 		int cubes, quad, invuln, breath, enviro;
 
-		cubes = (int)vmu_get_u16(buf, &pos, len, &ok);
-		quad = (int)vmu_get_u16(buf, &pos, len, &ok);
-		invuln = (int)vmu_get_u16(buf, &pos, len, &ok);
-		breath = (int)vmu_get_u16(buf, &pos, len, &ok);
-		enviro = (int)vmu_get_u16(buf, &pos, len, &ok);
+		vmu_get_u16v(buf, &pos, len, t4, 5, &ok);
 
 		if (!ok)
 		{
 			goto applyfail;
 		}
+
+		cubes = (int)t4[0];
+		quad = (int)t4[1];
+		invuln = (int)t4[2];
+		breath = (int)t4[3];
+		enviro = (int)t4[4];
 
 		/* world-only backtrack keeps the live player state */
 		if (full)

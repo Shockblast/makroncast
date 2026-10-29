@@ -641,26 +641,31 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 
 	/* --- v3 tail: ammo caps, secrets, used counters --- */
 	{
-		int caps[6];
+		uint16_t caps[6];
 		int ci, e, cn = 0;
 		size_t cpos;
+		int raw[6];
 
-		caps[0] = pers->max_bullets;
-		caps[1] = pers->max_shells;
-		caps[2] = pers->max_rockets;
-		caps[3] = pers->max_grenades;
-		caps[4] = pers->max_cells;
-		caps[5] = pers->max_slugs;
+		raw[0] = pers->max_bullets;
+		raw[1] = pers->max_shells;
+		raw[2] = pers->max_rockets;
+		raw[3] = pers->max_grenades;
+		raw[4] = pers->max_cells;
+		raw[5] = pers->max_slugs;
 
 		for (ci = 0; ci < 6; ci++)
 		{
-			if ((caps[ci] < 1) || (caps[ci] > 9999))
+			if ((raw[ci] < 1) || (raw[ci] > 9999))
 			{
 				caps[ci] = 0;
 			}
-
-			vmu_put_u16(buf, &pos, cap, (uint16_t)caps[ci], &ok);
+			else
+			{
+				caps[ci] = (uint16_t)raw[ci];
+			}
 		}
+
+		vmu_put_u16v(buf, &pos, cap, caps, 6, &ok);
 
 		if ((level.found_secrets < 0) || (level.found_secrets > 999))
 		{
@@ -719,7 +724,8 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 	/* --- v4 tail: power cubes + powerup timers (frames left) --- */
 	{
 		gclient_t *pcl = player->client;
-		int prem;
+		uint16_t tail[5];
+		int prem[4];
 		int v = pers->power_cubes;
 
 		if ((v < 0) || (v > 9999))
@@ -727,43 +733,25 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 			v = 0;
 		}
 
-		vmu_put_u16(buf, &pos, cap, (uint16_t)v, &ok);
+		tail[0] = (uint16_t)v;
+		prem[0] = (int)(pcl->quad_framenum - level.framenum);
+		prem[1] = (int)(pcl->invincible_framenum - level.framenum);
+		prem[2] = (int)(pcl->breather_framenum - level.framenum);
+		prem[3] = (int)(pcl->enviro_framenum - level.framenum);
 
-		prem = (int)(pcl->quad_framenum - level.framenum);
-
-		if ((prem < 0) || (prem > 65535))
+		for (v = 0; v < 4; v++)
 		{
-			prem = 0;
+			if ((prem[v] < 0) || (prem[v] > 65535))
+			{
+				tail[v + 1] = 0;
+			}
+			else
+			{
+				tail[v + 1] = (uint16_t)prem[v];
+			}
 		}
 
-		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
-
-		prem = (int)(pcl->invincible_framenum - level.framenum);
-
-		if ((prem < 0) || (prem > 65535))
-		{
-			prem = 0;
-		}
-
-		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
-
-		prem = (int)(pcl->breather_framenum - level.framenum);
-
-		if ((prem < 0) || (prem > 65535))
-		{
-			prem = 0;
-		}
-
-		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
-
-		prem = (int)(pcl->enviro_framenum - level.framenum);
-
-		if ((prem < 0) || (prem > 65535))
-		{
-			prem = 0;
-		}
-
-		vmu_put_u16(buf, &pos, cap, (uint16_t)prem, &ok);
+		vmu_put_u16v(buf, &pos, cap, tail, 5, &ok);
 	}
 
 	if (!ok)
