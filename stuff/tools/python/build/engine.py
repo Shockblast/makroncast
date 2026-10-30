@@ -162,6 +162,9 @@ def cmd_pc(args: list[str]):
     extra = f"PC_ARCH={flags['arch']}"
     if flags["editor"]:
         extra += " EDITOR=1"
+    # PC has no --snd flag: aldc keeps the legacy desktop-OpenAL
+    # behavior (aica is Dreamcast-only, rejected by the Makefile).
+    extra += " SND_BACKEND=aldc"
     if flags["arch"]:
         _make("pc", f"{extra} {make_targets}")
     else:
