@@ -555,7 +555,7 @@ SV_VMUStashStore(void)
 
 	if (!G_BuildVMUSave(buf, VMU_MAX_PAYLOAD, &outlen, err, sizeof(err)))
 	{
-		Com_DPrintf("vmu stash: %s\n", err);
+		Com_Printf("vmu stash failed: %s\n", err);
 		Z_Free(buf);
 		return;
 	}
@@ -599,7 +599,7 @@ SV_VMUStashStore(void)
 	vmu_stash[slot].buf = buf;
 	vmu_stash[slot].len = outlen;
 
-	Com_DPrintf("vmu stash: %s (%u bytes)\n", sv.name, outlen);
+	Com_Printf("vmu stash: %s (%u bytes)\n", sv.name, outlen);
 }
 
 /* Apply a stashed payload for the freshly spawned map (backtrack) */
@@ -624,7 +624,7 @@ SV_VMUStashApply(void)
 			if (G_ApplyVMUSave(vmu_stash[i].buf, vmu_stash[i].len,
 					0, err, sizeof(err)))
 			{
-				Com_Printf("Restored %s state.\n", sv.name);
+				Com_Printf("Restored %s state (stash).\n", sv.name);
 				return true;
 			}
 
@@ -1037,7 +1037,7 @@ SV_VMUAutoApply(void)
 
 	if (G_ApplyVMUSave(buf, len, 0, err, sizeof(err)))
 	{
-		Com_Printf("Restored %s state.\n", sv.name);
+		Com_Printf("Restored %s state (trail file).\n", sv.name);
 	}
 	else
 	{
