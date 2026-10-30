@@ -120,25 +120,20 @@ def _build_minimal_tree(force: bool = False) -> Path:
 # rebuild. config.cfg is deliberately absent: it is engine runtime state,
 # refreshed only by a full rebuild (carve-out) or the game itself.
 #
-# Boot selection (--rend launcher|gldc|pvr, --snd aldc|aica):
-#   launcher (default) → launcher menu disc (game bins inside, choose at boot).
-#   gldc|pvr          → direct-boot CDI: the game ELF itself becomes
-#                       mkdcdisc's --main-elf (1ST_READ.BIN), bypassing the
-#                       launcher. This works because Sys_GetWorkDir (sys_dc.c)
-#                       already resolves /cd on its own, so the game finds
-#                       baseq2/ without the launcher's arch_exec handoff.
-#                       Debug is the default (matches the launcher, which
-#                       hardcodes *_debug.bin); --release picks the release
-#                       ELF. Output names carry renderer+sound (and _release)
-#                       so a direct CDI never overwrites the launcher CDI.
-_BOOT_RENDS = ("launcher", "gldc", "pvr")
-_BOOT_SNDS = ("aldc", "aica", "off")
+# Boot selection (--rend pvr|gldc, --snd aica|aldc|off): every CDI is a
+# direct-boot disc — the game ELF itself becomes mkdcdisc's --main-elf
+# (1ST_READ.BIN). This works because Sys_GetWorkDir (sys_dc.c) already
+# resolves /cd on its own, so the game finds baseq2/ with no handoff.
+# Debug is the default; --release picks the release ELF. Output names
+# carry renderer+sound (and _release) so variants never collide.
+_BOOT_RENDS = ("pvr", "gldc")
+_BOOT_SNDS = ("aica", "aldc", "off")
 
 
 def _normalize_boot_rend(rend) -> str:
-    """Validate --rend for CDI boot. Default (None) is the launcher menu."""
+    """Validate --rend for CDI boot. Default (None) is the PVR renderer."""
     if not rend:
-        return "launcher"
+        return "pvr"
     r = str(rend).lower()
     if r not in _BOOT_RENDS:
         print(f"Error: --rend must be {'|'.join(_BOOT_RENDS)}, got '{rend}' (gl is PC-only)")
@@ -147,9 +142,9 @@ def _normalize_boot_rend(rend) -> str:
 
 
 def _normalize_boot_snd(snd) -> str:
-    """Validate --snd for CDI boot. Default (None) is the ALDC fallback."""
+    """Validate --snd for CDI boot. Default (None) is native AICA."""
     if not snd:
-        return "aldc"
+        return "aica"
     s = str(snd).lower()
     if s not in _BOOT_SNDS:
         print(f"Error: --snd must be {'|'.join(_BOOT_SNDS)}, got '{snd}'")
@@ -168,8 +163,8 @@ def _direct_elf(rend: str, type_: str, snd: str) -> Path:
     return elf
 
 
-def direct_cdi_path(minimal: bool, rend: str, type_: str, snd: str = "aldc") -> Path:
-    """Output path for a direct-boot CDI (never collides with launcher CDIs)."""
+def direct_cdi_path(minimal: bool, rend: str, type_: str, snd: str = "aica") -> Path:
+    """Output path for a direct-boot CDI (rend+snd+mode in the name)."""
     name = naming.direct_cdi_name(minimal, rend, snd, type_)
     if minimal:
         return config.cfg.CDI_DC.parent / name
@@ -287,11 +282,6 @@ def _warn_tree_asset_staleness(stage: Path) -> None:
               f"{', '.join(sorted(stale))} (re-cooked after tree build). "
               f"Use --force to rebuild, or the quick-test disc keeps "
               f"testing OLD data.")
-
-
-def min_cdi_path() -> Path:
-    """Path of the quick-test CDI packaged from the minimal tree."""
-    return config.cfg.CDI_DC.parent / "makroncast_dc_min.cdi"
 
 
 # Files/dirs that must never go on the DC disc. The full mirror
@@ -632,29 +622,13 @@ def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
 def cmd_cdi(flags: dict = {}):
     rend = _normalize_boot_rend(flags.get("rend"))
     snd = _normalize_boot_snd(flags.get("snd"))
-    direct = rend if rend != "launcher" else None
     type_ = "release" if flags.get("release", False) else "debug"
-    if flags.get("release", False) and direct is None:
-        print("Error: --release only applies to direct boot. Use: ./mkdc cdi --rend pvr|gldc [--release]")
-        sys.exit(2)
 
     out_dir = config.cfg.QUAKE2_DIR
-    if direct is not None:
-        main_elf = _direct_elf(direct, type_, snd)
-    else:
-        main_elf = get_resolver().launcher_elf()
-        if not main_elf.exists():
-            print(f"Error: launcher not found at {main_elf}. Run ./mkdc launcher first.")
-            print("  (Or bypass the launcher: ./mkdc cdi --rend pvr|gldc [--snd aica] [--release])")
-            sys.exit(1)
+    main_elf = _direct_elf(rend, type_, snd)
 
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
-    if direct is not None:
-        cdi_path = direct_cdi_path(minimal, direct, type_, snd)
-    elif minimal:
-        cdi_path = min_cdi_path()
-    else:
-        cdi_path = config.cfg.CDI_DC
+    cdi_path = direct_cdi_path(minimal, rend, type_, snd)
 
     if flags.get("dry_run", False):
         _cmd_cdi_dry_run(flags, main_elf, cdi_path)
@@ -681,7 +655,7 @@ def cmd_cdi(flags: dict = {}):
 
     meta_args, layout = _cdi_metadata_args()
     padding = "disabled (quick-test)" if minimal else "enabled (HW real, borde exterior)"
-    boot = f"direct {direct}+{snd} ({type_}, bypasses launcher)" if direct else "launcher menu"
+    boot = f"direct {rend}+{snd} ({type_})"
     print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding}, boot: {boot})")
 
     mkdcdisc = _find_mkdcdisc()

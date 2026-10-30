@@ -99,11 +99,11 @@ def _bins_section(mirror: Path) -> list:
 
 
 def _cdis_section() -> list:
-    from config import cfg
-    from sync.cdi import min_cdi_path
+    from sync.cdi import direct_cdi_path
 
     lines = ["== discs:"]
-    for label, path in (("full", cfg.CDI_DC), ("minimal", min_cdi_path())):
+    for label, path in (("direct", direct_cdi_path(False, "pvr", "debug", "aica")),
+                        ("minimal", direct_cdi_path(True, "pvr", "debug", "aica"))):
         if path.exists():
             try:
                 st = path.stat()

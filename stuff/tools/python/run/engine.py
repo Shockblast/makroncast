@@ -12,7 +12,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd = CommandDef(name, desc)
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")
     cmd.flag("--release", type="bool", desc="Release binary")
-    cmd.flag("--rend", type="value", desc="Renderer: gl/gldc/pvr (+launcher in CDI mode = menu disc)")
+    cmd.flag("--rend", type="value", desc="Renderer: pvr (default) or gldc")
     cmd.flag("--arch", type="value", desc="PC arch 32|64 (runpc only)")
     cmd.flag("--gdb", type="bool", desc="Debug (GDB / stub)")
     cmd.flag("--headless", type="bool", desc="Run without video (nitrocast)")
@@ -21,7 +21,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd.flag("--cdi", type="bool", desc="Force CDI mode (nitrocast)")
     cmd.flag("--minimal", type="bool", desc="Minimal quick-test tree/disc")
     cmd.flag("--emulator", type="value", desc="nitrocast|flycast|nulldc3|deecy")
-    cmd.flag("--snd", type="value", desc="Sound backend (aldc/aica, DC only)")
+    cmd.flag("--snd", type="value", desc="Sound backend: aica (default), aldc or off (DC only)")
     return cmd
 
 
@@ -51,10 +51,10 @@ class RunFlags:
 
         self.type = "release" if f["--release"] else "debug"
         self.rend = f["--rend"]
-        if self.rend is not None and self.rend not in ("gl", "gldc", "pvr", "launcher"):
-            print("Error: --rend must be gl, gldc, pvr or launcher (gl is PC-only; launcher = CDI menu disc)")
+        if self.rend is not None and self.rend not in ("gl", "gldc", "pvr"):
+            print("Error: --rend must be gl (PC only), gldc or pvr (default)")
             sys.exit(1)
-        self.snd = f.get("--snd") or "aldc"
+        self.snd = f.get("--snd") or "aica"
         if self.snd not in ("off", "aldc", "aica"):
             print("Error: --snd must be off, aldc or aica")
             sys.exit(1)
@@ -87,32 +87,28 @@ def _pc_bin_name(arch: int, rend: str, type_: str) -> str:
     base = cfg.pc_bin_base(arch)
     return f"{base}_{rend}{_binary_suffix(type_)}"
 
-def _dc_bin_name(rend: str, type_: str, snd: str = "aldc") -> str:
+def _dc_bin_name(rend: str, type_: str, snd: str = "aica") -> str:
     return naming.dc_bin(rend, snd, type_)
 
 
-def _dc_elf_name(rend: str, type_: str, snd: str = "aldc") -> str:
+def _dc_elf_name(rend: str, type_: str, snd: str = "aica") -> str:
     return naming.dc_elf(rend, snd, type_)
 
 
-def _ensure_minimal_tree(flags, boot_rend: str):
+def _ensure_minimal_tree(flags, game_rend: str):
     """Ensure the persistent minimal tree exists with fresh whitelisted
     binaries, and validate the requested binary is whitelisted.
 
-    Returns the stage dir to use in place of the full mirror.
-    Direct boot (boot_rend gldc|pvr) embeds the game ELF from build/ as
-    --main-elf and the tree only supplies assets, so no bin-whitelist
-    check applies (this also covers --release, whose ELF is never in the
-    minimal tree). The launcher flow checks the game .bin instead.
+    Returns the stage dir to use in place of the full mirror. The minimal
+    tree ships the default pvr+aica debug binary (see minimum.txt); any
+    other rend/snd/mode must run from the full mirror instead.
     """
     from sync.cdi import _update_minimal_tree
     stage = _update_minimal_tree(False)
-    if boot_rend != "launcher":
-        return stage
-    bin_name = _dc_bin_name("gldc", flags.type, flags.snd)
+    bin_name = _dc_bin_name(game_rend, flags.type, flags.snd)
     if not (stage / bin_name).exists():
         print(f"Error: {bin_name} is not in the minimal tree.")
-        print("  The minimal tree only ships the aldc debug binaries whitelisted in minimum.txt.")
+        print("  The minimal tree only ships the default pvr+aica debug binary.")
         print("  Run without --minimal, or whitelist the binary first.")
         sys.exit(1)
     return stage
@@ -134,19 +130,16 @@ def _tree_newer_than(path: Path, stage: Path) -> bool:
     return False
 
 
-def _ensure_min_cdi(stage: Path, flags, boot_rend: str) -> Path:
+def _ensure_min_cdi(stage: Path, flags, game_rend: str) -> Path:
     """Return the quick-test CDI, (re)packaging it when missing or stale
-    relative to the minimal tree. boot_rend 'launcher' packs the menu disc,
-    otherwise a direct-boot disc for that renderer."""
-    from sync.cdi import cmd_cdi, min_cdi_path, direct_cdi_path
-    if boot_rend != "launcher":
-        cdi = direct_cdi_path(True, boot_rend, flags.type, flags.snd)
-    else:
-        cdi = min_cdi_path()
+    relative to the minimal tree. Always a direct-boot disc for game_rend.
+    """
+    from sync.cdi import cmd_cdi, direct_cdi_path
+    cdi = direct_cdi_path(True, game_rend, flags.type, flags.snd)
     if (not cdi.exists()) or _tree_newer_than(cdi, stage):
         print(f"[MINIMAL] (Re)packaging quick-test disc {cdi.name}...")
         cmd_cdi({"minimal": True, "update_bin": True,
-                 "rend": boot_rend,
+                 "rend": game_rend,
                  "snd": flags.snd,
                  "release": flags.type == "release"})
     else:
@@ -175,11 +168,11 @@ def cmd_runpc(args: list[str]):
         print("Error: --minimal is only supported by rundc (Dreamcast disc layout).")
         sys.exit(1)
 
-    if flags.snd != "aldc":
-        print("Error: --snd is Dreamcast only. En PC solo aldc (OpenAL desktop).")
+    if flags.snd == "off":
+        print("Error: --snd off is Dreamcast only. En PC el sonido siempre es OpenAL desktop.")
         sys.exit(1)
 
-    # El renderer PVR/gldc/launcher es exclusivo de Dreamcast.
+    # El renderer PVR/gldc es exclusivo de Dreamcast.
     if flags.rend not in (None, "gl"):
         print(f"Error: --rend {flags.rend} es solo Dreamcast. En PC solo gl.")
         sys.exit(1)
@@ -218,11 +211,8 @@ def cmd_rundc(args: list[str]):
         print("Usage: ./mkdc rundc [flags]")
         print("  --debug              Launch debug binary (default)")
         print("  --release            Launch release binary")
-        print("  --rend gldc|pvr|launcher")
-        print("                       Game renderer (default: gldc).")
-        print("                       In CDI mode launcher (default) boots the menu disc,")
-        print("                       gldc|pvr boots a direct-boot disc (game ELF as 1ST_READ.BIN).")
-        print("  --snd aldc|aica|off   Sound backend: ALDC wrapper (default), native AICA, or silent")
+        print("  --rend pvr|gldc      Game renderer (default: pvr, direct-boot disc in CDI mode)")
+        print("  --snd aica|aldc|off  Sound backend: native AICA (default), ALDC wrapper, or silent")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
         print("  --emulator nulldc3   Nulldc3 direct .bin (default) or CDI with --cdi")
@@ -239,8 +229,8 @@ def cmd_rundc(args: list[str]):
         print()
         print("Examples:")
         print("  ./mkdc rundc --minimal")
-        print("  ./mkdc rundc --minimal --rend pvr")
-        print("  ./mkdc rundc --release --rend pvr --snd aica --emulator flycast")
+        print("  ./mkdc rundc --minimal --rend gldc --snd aldc")
+        print("  ./mkdc rundc --release --emulator flycast")
         print("  ./mkdc rundc --minimal --headless -- +map base1")
         return
 
@@ -252,49 +242,28 @@ def cmd_rundc(args: list[str]):
         print("Error: --rend gl is PC-only. On Dreamcast use gldc.")
         sys.exit(2)
 
-    def _uses_cdi() -> bool:
-        if flags.emulator == "flycast":
-            return True
-        if flags.emulator == "deecy":
-            return not (flags.dcload or flags.scif)
-        # nitrocast / nulldc3: CDI only with --cdi.
-        return flags.cdi
-
     # Boot selection: raw .bin loads (--execute, nulldc3 direct, dcload)
-    # take the game renderer; a booted CDI takes the boot disc instead
-    # (launcher menu by default, or a direct-boot disc per --rend).
-    if _uses_cdi():
-        boot_rend = raw_rend or "launcher"
-        game_rend = boot_rend if boot_rend != "launcher" else "gldc"
-    else:
-        if raw_rend == "launcher":
-            print("Error: --rend launcher needs CDI mode (flycast, deecy, or --cdi).")
-            print("  Raw .bin loads already bypass the launcher: use --rend gldc|pvr.")
-            sys.exit(2)
-        boot_rend = "launcher"
-        game_rend = raw_rend or "gldc"
+    # take the game renderer; a booted CDI is always a direct-boot disc
+    # for that renderer (game ELF as 1ST_READ.BIN).
+    game_rend = raw_rend or "pvr"
 
     # Base dir for binaries/assets: full mirror, or minimal quick-test tree.
     run_dir = cfg.QUAKE2_DIR
     if flags.minimal:
-        run_dir = _ensure_minimal_tree(flags, boot_rend)
+        run_dir = _ensure_minimal_tree(flags, game_rend)
 
     def _cdi_path():
-        if boot_rend != "launcher":
-            if not flags.minimal:
-                from sync.cdi import direct_cdi_path
-                cdi = direct_cdi_path(False, boot_rend, flags.type, flags.snd)
-                if not cdi.exists():
-                    rel = "--release " if flags.type == "release" else ""
-                    snd = f" --snd {flags.snd}" if flags.snd != "aldc" else ""
-                    print(f"Error: {cdi} not found. Build it first:")
-                    print(f"  ./mkdc cdi --rend {boot_rend}{snd} {rel}".rstrip())
-                    sys.exit(1)
-                return cdi
-            return _ensure_min_cdi(run_dir, flags, boot_rend)
         if not flags.minimal:
-            return cfg.CDI_DC
-        return _ensure_min_cdi(run_dir, flags, boot_rend)
+            from sync.cdi import direct_cdi_path
+            cdi = direct_cdi_path(False, game_rend, flags.type, flags.snd)
+            if not cdi.exists():
+                rel = "--release " if flags.type == "release" else ""
+                snd = f" --snd {flags.snd}" if flags.snd != "aica" else ""
+                print(f"Error: {cdi} not found. Build it first:")
+                print(f"  ./mkdc cdi --rend {game_rend}{snd} {rel}".rstrip())
+                sys.exit(1)
+            return cdi
+        return _ensure_min_cdi(run_dir, flags, game_rend)
 
     if flags.emulator == "flycast":
         cdi = _cdi_path()
@@ -398,7 +367,7 @@ def cmd_rundc(args: list[str]):
         nitrocast = cfg.NITROCAST_BIN
 
         if flags.cdi:
-            # CDI mode (full disc image, launcher + PAK files)
+            # CDI mode (direct-boot disc image)
             cdi = _cdi_path()
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")

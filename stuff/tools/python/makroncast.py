@@ -51,9 +51,9 @@ cdi_cmd.flag("--minimal",    type="bool",  desc="Quick-test disc from the minima
 cdi_cmd.flag("--force",      type="bool",  desc="Rebuild the minimal tree")
 cdi_cmd.flag("--update-bin", type="bool",  desc="Refresh bins + boot files, repack")
 cdi_cmd.flag("--dry-run", type="bool", desc="Plan only: assemble temp stage, print mkdcdisc args, pack nothing")
-cdi_cmd.flag("--rend", type="value", desc="Boot renderer: launcher menu (default) or direct-boot pvr|gldc (game ELF as 1ST_READ.BIN)")
-cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: aldc (default), aica or off (direct boot only)")
-cdi_cmd.flag("--release", type="bool",  desc="Direct boot release ELF (default: debug; only with --rend pvr|gldc)")
+cdi_cmd.flag("--rend", type="value", desc="Boot renderer: pvr (default) or gldc (game ELF as 1ST_READ.BIN)")
+cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: aica (default), aldc or off")
+cdi_cmd.flag("--release", type="bool",  desc="Release ELF (default: debug)")
 
 strip_cmd = CommandDef("strip", "Strip debug assets")
 strip_cmd.flag("--keep-png", type="bool", desc="Keep PNG sources")
@@ -96,9 +96,6 @@ def main():
     elif cmd == "pc":
         from build.engine import cmd_pc
         cmd_pc(args)
-    elif cmd == "launcher":
-        from build.engine import cmd_launcher
-        cmd_launcher(args)
     elif cmd == "clean":
         from build.engine import cmd_clean
         cmd_clean(args)
@@ -140,19 +137,16 @@ def main():
         _cmd_sync(args)
     elif cmd == "cdi":
         if args and args[0] in ("--help", "-h"):
-            print("Usage: ./mkdc cdi [--minimal] [--force] [--update-bin] [--rend launcher|pvr|gldc] [--snd aldc|aica] [--release]")
-            print("  Package CDI from sources (full) or the minimal tree (quick-test).")
-            print("  --rend pvr|gldc boots the game ELF straight as 1ST_READ.BIN (no launcher menu).")
+            print("Usage: ./mkdc cdi [--minimal] [--force] [--update-bin] [--rend pvr|gldc] [--snd aica|aldc|off] [--release]")
+            print("  Package a direct-boot CDI from sources (game ELF as 1ST_READ.BIN).")
             print()
             print("Examples:")
-            print("  ./mkdc cdi                          Full disc")
+            print("  ./mkdc cdi                          Full direct-boot disc (pvr+aica debug)")
+            print("  ./mkdc cdi --release                Full direct-boot disc (pvr+aica release)")
+            print("  ./mkdc cdi --rend gldc --snd aldc   Full disc, GLdc + ALDC fallback")
             print("  ./mkdc cdi --minimal                Quick-test disc (reuse tree)")
             print("  ./mkdc cdi --minimal --force        Rebuild minimal tree, repack")
             print("  ./mkdc cdi --update-bin             Refresh bins + boot files, repack")
-            print("  ./mkdc cdi --rend pvr               Full disc, boots straight into PVR (debug)")
-            print("  ./mkdc cdi --rend gldc --release    Full disc, boots straight into GLdc release")
-            print("  ./mkdc cdi --rend pvr --snd aica    Full disc, direct PVR boot + native AICA")
-            print("  ./mkdc cdi --minimal --rend pvr     Quick-test disc, direct PVR boot")
             return
         parsed = cdi_cmd.parse(args)
         if not parsed.ok:
@@ -417,7 +411,7 @@ def show_help():
     print("  runpc/rundc  launch from mirror (or minimal tree)")
     print()
     print("Build commands:")
-    print("  dc, pc, launcher, clean, build")
+    print("  dc, pc, clean, build")
     print()
     print("Check commands:")
     print("  lint, lint-menu, doctor, status")

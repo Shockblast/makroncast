@@ -31,10 +31,10 @@ All runtime files (assets and binaries) live in a single `gamedata/quake2/` dire
 | # | Plataforma | `--rend` | `--snd` | Binario | Renderer / Sonido |
 |---|---|---|---|---|---|
 | 1 | PC | `gl` | - | `makroncast_pc{32,64}_gl_<mode>` | OpenAL desktop |
-| 2 | DC | `gldc` | `aldc` (default) | `makroncast_dc_gldc_<mode>.<bin/elf>` | GLdc + ALDC (fallback) |
-| 3 | DC | `gldc` | `aica` | `makroncast_dc_gldc_aica_<mode>.<bin/elf>` | GLdc + AICA nativo |
-| 4 | DC | `pvr` | `aldc` (default) | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo + ALDC |
-| 5 | DC | `pvr` | `aica` | `makroncast_dc_pvr_aica_<mode>.<bin/elf>` | PVR nativo + AICA nativo (WIP) |
+| 2 | DC | `gldc` | `aica` (default) | `makroncast_dc_gldc_aica_<mode>.<bin/elf>` | GLdc + AICA nativo |
+| 3 | DC | `gldc` | `aldc` | `makroncast_dc_gldc_<mode>.<bin/elf>` | GLdc + ALDC (fallback) |
+| 4 | DC | `pvr` | `aica` (default) | `makroncast_dc_pvr_aica_<mode>.<bin/elf>` | PVR nativo + AICA nativo |
+| 5 | DC | `pvr` | `aldc` | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo + ALDC (fallback) |
 
 The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
 from desktop GL. `gl` is PC-only; on DC the renderer is always `gldc` (no alias).
@@ -56,7 +56,7 @@ The build is split into three object-definition files, included by the `Makefile
 ```
 # config.mk
 PLATFORM := pc           # dreamcast or pc
-SND_BACKEND := aldc      # off | aldc | aica (aica = Dreamcast-only native AICA)
+SND_BACKEND := aica      # aica | aldc | off (aica = Dreamcast native AICA, default)
 PC_RAM_MB := 512         # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
 ```
@@ -79,25 +79,23 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 - `make pc` - Build PC debug+release binaries (GL)
 - `make pc.gl` - PC release single-renderer
 - `make pc.debug.gl` - PC debug single-renderer
-- `make gl` - Dreamcast release
-- `make debug.gl` - Dreamcast debug
-- `make launcher` - Dreamcast boot loader
+- `make pvr` - Dreamcast release (PVR, default)
+- `make debug.pvr` - Dreamcast debug (PVR)
 
 **Dev tool (`./mkdc`)** - single entry point for all operations:
 ```
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend gldc|pvr] [--snd aldc|aica]       Compile Dreamcast binaries → quake2/ (both renders x both sounds by default)
+  dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]   Compile Dreamcast binary → quake2/ (pvr + aica by default)
   pc [--release] [--rend gl]       Compile PC binaries → quake2/
   pc --arch 32                     Compile PC 32-bit (default: 64)
-  launcher                         Compile boot loader
   clean [--debug] [--release] [...]     Remove build artifacts
-  build [--release] [--skip-assets]     Full Dreamcast build (gldc + pvr + launcher + assets)
+  build [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--skip-assets]   Full Dreamcast build (pvr + aica + assets + CDI by default)
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend gldc|pvr|launcher] [--snd aldc|aica] [--emulator flycast] [--minimal] [--gdb] [--cdi]
+  rundc [--debug|--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--emulator flycast] [--minimal] [--gdb] [--cdi]
   shell [<cmd>]
 
 Asset commands:
@@ -121,7 +119,7 @@ Asset commands:
   cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
   cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
   cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
-  cdi --rend pvr|gldc [--snd aldc|aica] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, bypass launcher; own output name)
+  cdi --rend pvr|gldc [--snd aica|aldc|off] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, pvr+aica by default; own output name)
   strip [--keep-png]                          Strip debug assets from quake2/
 
 Check/view commands:

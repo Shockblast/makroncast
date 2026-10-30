@@ -2,9 +2,8 @@
 
 Matrix: renderer (gldc|pvr) x sound (aldc|aica|off) x mode (debug|release).
 
-`aldc` keeps the legacy suffix-less names so the launcher, the CDI flows
-and the minimal-tree whitelist keep working untouched; `aica`/`off`
-append their suffix so every variant coexists in build/ and the mirror.
+`aldc` keeps the legacy suffix-less names; `aica`/`off` append their
+suffix so every variant coexists in build/ and the mirror.
 
 The Makefile mirrors this rule with SND_SUFFIX (see its comment); keep
 both in sync — a mismatch silently syncs/links the wrong binary.
@@ -31,18 +30,18 @@ def _check(rend: str, snd: str, type_: str):
         raise ValueError(f"type must be debug|release, got '{type_}'")
 
 
-def dc_stem(rend: str, snd: str = "aldc", type_: str = "debug") -> str:
+def dc_stem(rend: str, snd: str = "aica", type_: str = "debug") -> str:
     """makroncast_dc_{rend}[_aica|_off]_{type} (no extension)."""
     _check(rend, snd, type_)
     return f"{GAME_PREFIX}_{rend}{_SND_SUFFIX[snd]}_{type_}"
 
 
-def dc_bin(rend: str, snd: str = "aldc", type_: str = "debug") -> str:
+def dc_bin(rend: str, snd: str = "aica", type_: str = "debug") -> str:
     """Mirror-ready .bin filename."""
     return dc_stem(rend, snd, type_) + ".bin"
 
 
-def dc_elf(rend: str, snd: str = "aldc", type_: str = "debug") -> str:
+def dc_elf(rend: str, snd: str = "aica", type_: str = "debug") -> str:
     """build/-ready .elf filename (direct-boot 1ST_READ.BIN source)."""
     return dc_stem(rend, snd, type_) + ".elf"
 
@@ -52,8 +51,8 @@ def dc_matrix(rends=RENDS, snds=("aldc", "aica"), types=("debug", "release")):
     return [(r, s, t) for t in types for r in rends for s in snds]
 
 
-def direct_cdi_name(minimal: bool, rend: str, snd: str = "aldc", type_: str = "debug") -> str:
-    """Direct-boot CDI filename (never collides with launcher CDIs)."""
+def direct_cdi_name(minimal: bool, rend: str, snd: str = "aica", type_: str = "debug") -> str:
+    """Direct-boot CDI filename (rend+snd+mode in the name; no collisions)."""
     _check(rend, snd, type_)
     rel = "" if type_ == "debug" else "_release"
     base = f"{GAME_PREFIX}_{rend}{_SND_SUFFIX[snd]}{rel}"

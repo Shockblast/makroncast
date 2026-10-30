@@ -110,33 +110,31 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 def cmd_dc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
         print("Usage: ./mkdc dc [--release] [--rend gldc|pvr] [--snd off|aldc|aica]")
-        print("  Compile Dreamcast binaries -> quake2/ (both renderers x both sound backends by default).")
+        print("  Compile Dreamcast binaries -> quake2/ (pvr + aica by default).")
         print()
         print("Examples:")
         print("  ./mkdc dc")
-        print("  ./mkdc dc --release --rend pvr")
-        print("  ./mkdc dc --rend gldc --snd aica")
+        print("  ./mkdc dc --release")
+        print("  ./mkdc dc --rend gldc --snd aldc")
         return
     flags = _parse_common(args, _DC_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
-    # gl is PC-only now; the DC GL renderer is gldc, no alias.
-    rend = flags["rend"]
-    # Sin --snd se compilan ambos backends (aldc fallback + aica nativo),
-    # igual que sin --rend se compilan ambos renderers.
-    snds = ("aldc", "aica") if flags["snd"] is None else (flags["snd"],)
-    rend_targets = {
-        ("debug", None): ("debug.gl", "debug.pvr"),
-        ("release", None): ("gl", "pvr"),
-        ("debug", "gldc"): ("debug.gl",),
-        ("release", "gldc"): ("gl",),
-        ("debug", "pvr"): ("debug.pvr",),
-        ("release", "pvr"): ("pvr",),
-    }.get((flags["type"], rend))
-    if rend_targets is None:
-        print("Error: invalid combination of flags")
-        sys.exit(1)
-    for make_target in rend_targets:
-        for snd in snds:
-            _make("dreamcast", make_target, f"SND_BACKEND={snd}")
+    # Sin flags se compila el default (pvr + aica nativo); --rend/--snd
+    # explícitos compilan solo esa variante (gldc/aldc/off siguen disponibles).
+    rends = ("pvr",) if flags["rend"] is None else (flags["rend"],)
+    snds = ("aica",) if flags["snd"] is None else (flags["snd"],)
+    for rend in rends:
+        rend_targets = {
+            ("debug", "gldc"): ("debug.gl",),
+            ("release", "gldc"): ("gl",),
+            ("debug", "pvr"): ("debug.pvr",),
+            ("release", "pvr"): ("pvr",),
+        }.get((flags["type"], rend))
+        if rend_targets is None:
+            print("Error: invalid combination of flags")
+            sys.exit(1)
+        for make_target in rend_targets:
+            for snd in snds:
+                _make("dreamcast", make_target, f"SND_BACKEND={snd}")
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
@@ -170,15 +168,6 @@ def cmd_pc(args: list[str]):
         _make("pc", make_targets)
 
     _sync_pc_binaries(flags["arch"], cfg.QUAKE2_DIR)
-
-
-def cmd_launcher(args: list[str]):
-    if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc launcher")
-        print("  Compile the Dreamcast boot loader (required by cdi).")
-        return
-    _make("dreamcast", "launcher")
-    _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
 def cmd_clean(args: list[str]):
@@ -271,30 +260,28 @@ def _rmtree(p: Path):
 
 def cmd_build(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc build [--release] [--skip-assets] [--snd off|aldc|aica]")
-        print("  Full Dreamcast build: both renderers x sound backends + launcher + assets + CDI.")
+        print("Usage: ./mkdc build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--skip-assets]")
+        print("  Full Dreamcast build: renderer x sound backend + assets + CDI (pvr + aica by default).")
         print()
         print("Examples:")
         print("  ./mkdc build")
         print("  ./mkdc build --release")
-        print("  ./mkdc build --skip-assets")
+        print("  ./mkdc build --rend gldc --snd aldc --skip-assets")
         return
     flags = _parse_common(args, _BUILD_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
-    snds = ("aldc", "aica") if flags["snd"] is None else (flags["snd"],)
+    rends = ("pvr",) if flags["rend"] is None else (flags["rend"],)
+    snds = ("aica",) if flags["snd"] is None else (flags["snd"],)
 
-    # Full DC build: ambos renderers (gldc fallback + pvr nativo) x ambos
-    # backends de sonido (aldc fallback + aica nativo) + launcher.
-    # El CDI lleva los bins aldc y el launcher deja elegir renderer.
-    if release:
-        rend_targets = ("gl", "pvr")
-    else:
-        rend_targets = ("debug.gl", "debug.pvr")
-    for make_target in rend_targets:
-        for snd in snds:
-            _make("dreamcast", make_target, f"SND_BACKEND={snd}")
-    enter_container("make PLATFORM=dreamcast launcher")
+    # Default: pvr + aica nativo. --rend/--snd explícitos limitan la matriz.
+    for rend in rends:
+        rend_targets = ("gl",) if rend == "gldc" else ("pvr",)
+        if not release:
+            rend_targets = tuple(f"debug.{t}" for t in rend_targets)
+        for make_target in rend_targets:
+            for snd in snds:
+                _make("dreamcast", make_target, f"SND_BACKEND={snd}")
 
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 

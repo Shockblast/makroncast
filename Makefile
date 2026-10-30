@@ -97,17 +97,16 @@ else
   # breakage is the test proving the flag governs). WITH_SDL2=yes builds
   # exactly like before the flag existed.
   WITH_SDL2 ?= no
-  # Sound backend: silent (off), ALDC wrapper (aldc, default fallback) or
-  # native KOS AICA (aica, Dreamcast only: aica/aica_dc.o instead of AL/,
-  # no -lAL/-lpthread). Orthogonal to BUILD_TYPE (renderer).
-  SND_BACKEND ?= aldc
+  # Sound backend: native KOS AICA (aica, default, Dreamcast only:
+  # aica/aica_dc.o instead of AL/, no -lAL/-lpthread), ALDC wrapper
+  # (aldc, fallback) or silent (off). Orthogonal to BUILD_TYPE (renderer).
+  SND_BACKEND ?= aica
   ifeq ($(filter off aldc aica,$(SND_BACKEND)),)
     $(error SND_BACKEND must be off, aldc or aica (got '$(SND_BACKEND)'))
   endif
-  # Binary suffix: aldc keeps the legacy names (launcher/CDI/minimal
-  # whitelists unchanged); aica/off binaries carry a suffix so all
-  # variants coexist. (Rule mirrored in stuff/tools/python/lib/naming.py;
-  # keep both in sync.)
+  # Binary suffix: aldc keeps the legacy suffix-less names; aica/off
+  # binaries carry a suffix so all variants coexist. (Rule mirrored in
+  # stuff/tools/python/lib/naming.py; keep both in sync.)
   SND_SUFFIX := $(if $(filter aica,$(SND_BACKEND)),_aica,$(if $(filter off,$(SND_BACKEND)),_off))
   # Raw KOS heap headroom above the ramcast pool (KB, from config.mk).
   # Backward compat: old configs used KOS_HEADROOM_MB.
@@ -215,10 +214,6 @@ else ifeq ($(BUILD_TYPE), pvr)
   TARGET_NAME   := $(TARGET_PREFIX)_pvr$(SND_SUFFIX)_$(MODE)
   # The native PVR renderer does NOT link GLdc. SDL2-DC adds -lGL to PLAT_LIBS.
   PLAT_LIBS     := $(filter-out -lGL,$(PLAT_LIBS))
-else ifeq ($(BUILD_TYPE), launcher)
-  RENDER_CFLAGS :=
-  TARGET_NAME   := launcher
-  OBJS_LIST     := launcher/main.o
 endif
 
 # ------------------------------------------------------ #
@@ -259,7 +254,7 @@ endif
 FINAL_CFLAGS  = $(BASE_CFLAGS) $(MODE_CFLAGS) $(PLAT_CFLAGS) $(RENDER_CFLAGS) $(SAN_FLAGS)
 FINAL_INC     = $(PLAT_INC)
 FINAL_LIBS    = $(RENDER_LIBS) \
-                $(if $(filter launcher,$(BUILD_TYPE)),$(filter-out $(WRAP_LDFLAGS),$(PLAT_LIBS)),$(PLAT_LIBS)) \
+                $(PLAT_LIBS) \
                 $(if $(PLATFORM_PC),,$(KOS_LIBS))
 FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
 
@@ -283,13 +278,13 @@ endif
 # Build targets                                           #
 # ------------------------------------------------------ #
 
-.PHONY: pc gl debug.gl pvr debug.pvr launcher clean cleanall config do_build
+.PHONY: pc gl debug.gl pvr debug.pvr clean cleanall config do_build
 .PHONY: pc.gl pc.debug.gl
 .PHONY: binaries debug.binaries
 .PHONY: clean-pc32 clean-pc64 clean-dc
 
-binaries: gl
-debug.binaries: debug.gl
+binaries: pvr
+debug.binaries: debug.pvr
 
 pc:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
@@ -313,9 +308,6 @@ pvr:
 
 debug.pvr:
 	@$(MAKE) --no-print-directory BUILD_TYPE=pvr MODE=debug do_build
-
-launcher:
-	@$(MAKE) --no-print-directory BUILD_TYPE=launcher MODE=release do_build
 
 do_build: config $(FINAL_TARGET)
 

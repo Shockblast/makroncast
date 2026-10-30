@@ -69,9 +69,6 @@ class PathResolver:
     def mirror_dc_binary(self, rend: str, type_: str) -> Path:
         return self._cfg.QUAKE2_DIR / f"makroncast_dc_{rend}_{type_}.bin"
 
-    def launcher_elf(self) -> Path:
-        return self._cfg.BUILD_DIR / "launcher.elf"
-
 
 _resolver: PathResolver | None = None
 

@@ -9,7 +9,7 @@ Micro-tasks (see plan mkdc-tooling.md):
   M1.4 dirs:      BUILD/RELEASE/GAMEDATA/ASSETS/QUAKE2/baseq2 exist.
   M1.5 manifests: config sources + minimum/core/dc-exclude parse.
 Later: M1.1 podman/container, M1.2 tool binaries, M1.3 emulators,
-  M1.6 mirror bins, M1.7 launcher, M1.8 mirror sanity, M1.9 CDI freshness.
+  M1.6 mirror bins, M1.8 mirror sanity, M1.9 CDI freshness.
 """
 
 import json
@@ -270,16 +270,19 @@ def _check_mirror_bin(id_: str, label: str, mirror_path, build_path,
 
 def check_bins() -> list:
     from config import cfg
+    from lib import naming
 
     out = []
-    for rend in ("gldc", "pvr"):
-        for type_ in ("debug", "release"):
-            name = f"makroncast_dc_{rend}_{type_}.bin"
-            rel = ["--release"] if type_ == "release" else []
-            out.append(_check_mirror_bin(
-                f"bin.dc-{rend}-{type_}", f"DC {rend} {type_}",
-                cfg.QUAKE2_DIR / name, cfg.BUILD_DIR / name,
-                " ".join(["./mkdc", "dc", *rel, "--rend", rend])))
+    # Default build outputs (pvr + aica, both modes). Explicit
+    # gldc/aldc/off builds sync extra variants; doctor only tracks
+    # what plain `./mkdc dc` produces.
+    for type_ in ("debug", "release"):
+        name = naming.dc_bin("pvr", "aica", type_)
+        rel = ["--release"] if type_ == "release" else []
+        out.append(_check_mirror_bin(
+            f"bin.dc-pvr-aica-{type_}", f"DC pvr+aica {type_}",
+            cfg.QUAKE2_DIR / name, cfg.BUILD_DIR / name,
+            " ".join(["./mkdc", "dc", *rel])))
     for arch in (32, 64):
         base = cfg.pc_bin_base(arch)
         for type_ in ("debug", "release"):
@@ -290,19 +293,6 @@ def check_bins() -> list:
                 cfg.QUAKE2_DIR / name, cfg.BUILD_DIR / name,
                 " ".join(["./mkdc", "pc", *rel, "--arch", str(arch)])))
     return out
-
-
-# ── M1.7: launcher ELF ──
-
-def check_launcher() -> list:
-    from model.paths import get_resolver
-
-    launcher = get_resolver().launcher_elf()
-    if launcher.exists():
-        return [_ok("launcher.elf", "launcher.elf", str(launcher))]
-    return [_fail("launcher.elf", "launcher.elf",
-                  f"missing: {launcher}",
-                  "./mkdc launcher (cdi hard-requires it)")]
 
 
 # ── M1.8: mirror sanity (one walk over baseq2) ──
@@ -400,12 +390,12 @@ def _newest_mtime(root) -> float | None:
 
 def check_cdi() -> list:
     from config import cfg
-    from sync.cdi import min_cdi_path
+    from sync.cdi import direct_cdi_path
 
     out = []
-    cdi = cfg.CDI_DC
+    cdi = direct_cdi_path(False, "pvr", "debug", "aica")
     if not cdi.exists():
-        out.append(_warn("cdi.full", "full CDI",
+        out.append(_warn("cdi.direct", "direct CDI",
                          f"missing: {cdi.name}", "./mkdc cdi"))
     else:
         newest = _newest_mtime(cfg.QUAKE2_DIR) if cfg.QUAKE2_DIR.is_dir() else None
@@ -415,17 +405,17 @@ def check_cdi() -> list:
             except OSError:
                 stale = False
             if stale:
-                out.append(_warn("cdi.full", "full CDI",
+                out.append(_warn("cdi.direct", "direct CDI",
                                  f"{cdi.name} older than mirror",
                                  "./mkdc cdi to repack"))
             else:
-                out.append(_ok("cdi.full", "full CDI",
+                out.append(_ok("cdi.direct", "direct CDI",
                                f"{cdi.name} up to date"))
         else:
-            out.append(_ok("cdi.full", "full CDI", f"{cdi.name} present"))
+            out.append(_ok("cdi.direct", "direct CDI", f"{cdi.name} present"))
 
     stage = cfg.QUAKE2_DIR.parent / "minimal"
-    min_cdi = min_cdi_path()
+    min_cdi = direct_cdi_path(True, "pvr", "debug", "aica")
     if not stage.is_dir():
         out.append(_ok("cdi.minimal", "minimal CDI",
                        "no minimal tree (only needed for --minimal flows)"))
@@ -601,7 +591,6 @@ ALL_CHECKS = (
     ("M1.2 tool binaries", check_tools),
     ("M1.3 emulators", check_emus),
     ("M1.6 mirror binaries", check_bins),
-    ("M1.7 launcher", check_launcher),
     ("M1.8 mirror sanity", check_mirror_sanity),
     ("M1.9 CDI freshness", check_cdi),
     ("B4 menu drift", check_menus),
