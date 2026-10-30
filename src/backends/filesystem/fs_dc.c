@@ -487,30 +487,51 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	return IO_VMU_OK;
 }
 
-/* Drop the whole per-map trail (new campaign). Best effort:
-   missing files are not an error. */
+/* Drop the whole per-map trail (new campaign). Lists the card
+   once and deletes only what is there: no spam, no blind unlinks. */
 int
 IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
 	size_t errlen)
 {
+	maple_device_t *dev;
+	vmu_dir_t *dir = NULL;
 	char path[MAX_OSPATH];
-	int id;
+	int count = 0;
+	int i;
 
+	(void)gamedir;
 	(void)err;
 	(void)errlen;
-	(void)gamedir;
 
 	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
 	{
 		return -1;
 	}
 
-	for (id = 0; id < VMU_MAP_COUNT; id++)
+	dev = maple_enum_dev(port, unit);
+
+	if (!dev || !(dev->info.functions & MAPLE_FUNC_MEMCARD))
 	{
-		Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_A%02d",
-			'a' + port, unit, id);
+		return 0;
+	}
+
+	if (vmufs_readdir(dev, &dir, &count) != 0)
+	{
+		return -1;
+	}
+
+	for (i = 0; i < count; i++)
+	{
+		if (strncmp(dir[i].filename, "MKQ2_A", 6) != 0)
+		{
+			continue;
+		}
+
+		Com_sprintf(path, sizeof(path), "/vmu/%c%d/%s",
+			'a' + port, unit, dir[i].filename);
 		fs_unlink(path);
 	}
 
+	free(dir);
 	return 0;
 }

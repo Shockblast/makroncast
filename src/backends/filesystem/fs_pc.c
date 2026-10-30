@@ -2,6 +2,7 @@
 #include "../../common/header/vmu.h"
 #include "../hal_fs.h"
 #include <stdio.h>
+#include <dirent.h>
 #include <string.h>
 
 /*
@@ -212,12 +213,14 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	return IO_VMU_NODEV;
 }
 
+/* Drop the whole per-map trail (new campaign). Lists the sim
+   dir once and deletes only what is there: no spam. */
 int
 IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
 	size_t errlen)
 {
 	char path[MAX_OSPATH];
-	int id;
+	DIR *dp;
 
 	(void)port;
 	(void)unit;
@@ -229,12 +232,33 @@ IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
 		return -1;
 	}
 
-	for (id = 0; id < VMU_MAP_COUNT; id++)
+	Com_sprintf(path, sizeof(path), "%s/vmu_sim", gamedir);
+	dp = opendir(path);
+
+	if (!dp)
 	{
-		Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_A%02d",
-			gamedir, id);
+		return 0;
+	}
+
+	for (;;)
+	{
+		struct dirent *de = readdir(dp);
+
+		if (!de)
+		{
+			break;
+		}
+
+		if (strncmp(de->d_name, "MKQ2_A", 6) != 0)
+		{
+			continue;
+		}
+
+		Com_sprintf(path, sizeof(path), "%s/vmu_sim/%s",
+			gamedir, de->d_name);
 		remove(path);
 	}
 
+	closedir(dp);
 	return 0;
 }

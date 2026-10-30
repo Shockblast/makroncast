@@ -274,6 +274,10 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
    WALL (los barriles resucitaban), pm_ducked en bit libre de pflags
    (0 bytes), STATE_* a local.h (los mirrors engañaban: el snap
    comparaba contra la pose fresca).
+3b. Wipe rapido y silencioso: el borrado de autos hacia 39
+   unlinks ciegos (lento en maple bus + 39 gritos de KOS por
+   fichero ausente, visible hasta en `map idlog.cin`). Ahora lista
+   una vez (vmufs_readdir / opendir) y borra solo lo que existe.
 3b. Trail persistente (ida y vuelta entre mapas): verificado que
    TODOS los mapas vanilla tienen salidas de vuelta (base2->base1,
    red jail/waste/city...). El stash solo cubria la sesion (RAM);
