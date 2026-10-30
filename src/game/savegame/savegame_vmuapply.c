@@ -540,11 +540,12 @@ worldonly:
 
 		if (mflags & VMU_MFLAG_DEAD)
 		{
-			/* kills persist: visible corpse, no AI */
+			/* kills persist: visible corpse, no AI. Vanilla keeps
+			   corpses solid + shootable (re-gib on more damage). */
 			ent->health = 0;
 			ent->deadflag = DEAD_DEAD;
-			ent->takedamage = DAMAGE_NO;
-			ent->solid = SOLID_NOT;
+			ent->takedamage = DAMAGE_YES;
+			ent->solid = SOLID_BBOX;
 			ent->movetype = MOVETYPE_NONE;
 			ent->think = NULL;
 			ent->nextthink = 0.0f;
@@ -661,32 +662,40 @@ worldonly:
 			if ((cls == VMU_CLS_MOVER) && ent->move_data)
 			{
 				moveinfo_t *mv = MV(ent);
-				vec3_t a, b, cur;
-				float da, db;
+				vec3_t a, b;
 				int to_end;
 
-				/* snap to the nearest end pose */
+				/* The mask bit is authoritative: it was set
+				   because the mover was away from rest. The
+				   fresh spawn is always AT rest, so recomputing
+				   from the live pose would snap everything
+				   shut again. Rest pose is pos1 except for
+				   untargeted plats (pos2). */
 				if (strcmp(ent->classname, "func_door_rotating") == 0)
 				{
-					VectorCopy(ent->s.angles, cur);
 					VectorCopy(mv->start_angles, a);
 					VectorCopy(mv->end_angles, b);
+					to_end = 1;
+				}
+				else if (strcmp(ent->classname, "func_button") == 0)
+				{
+					VectorCopy(mv->start_origin, a);
+					VectorCopy(mv->end_origin, b);
+					to_end = 1;
+				}
+				else if ((strcmp(ent->classname, "func_plat") == 0) &&
+					!ent->targetname)
+				{
+					VectorCopy(mv->start_origin, a);
+					VectorCopy(mv->end_origin, b);
+					to_end = 0;
 				}
 				else
 				{
-					VectorCopy(ent->s.origin, cur);
 					VectorCopy(mv->start_origin, a);
 					VectorCopy(mv->end_origin, b);
+					to_end = 1;
 				}
-
-				da = (cur[0] - a[0]) * (cur[0] - a[0]) +
-					(cur[1] - a[1]) * (cur[1] - a[1]) +
-					(cur[2] - a[2]) * (cur[2] - a[2]);
-				db = (cur[0] - b[0]) * (cur[0] - b[0]) +
-					(cur[1] - b[1]) * (cur[1] - b[1]) +
-					(cur[2] - b[2]) * (cur[2] - b[2]);
-
-				to_end = (db < da) ? 1 : 0;
 
 				if (strcmp(ent->classname, "func_door_rotating") == 0)
 				{

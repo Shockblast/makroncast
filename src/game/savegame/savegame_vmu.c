@@ -128,6 +128,10 @@ VMU_Classify(const char *classname)
 		return VMU_CLS_MOVER;
 	}
 
+	/* NOTE: func_door_secret stays IGNORE on purpose: secret doors
+	   always auto-return, so a fresh spawn self-heals on next touch.
+	   (func_train is tracked separately in the v5 tail.) */
+
 	if ((strcmp(classname, "func_wall") == 0) ||
 		(strcmp(classname, "func_explosive") == 0))
 	{
@@ -288,7 +292,7 @@ G_VmuStat(void)
 	static const char *pmnames[] = {
 		"NORMAL", "SPECTATOR", "DEAD", "GIB", "FREEZE"
 	};
-	int i, nmon = 0, nitem = 0;
+	int i, nmon = 0, nitem = 0, nmov = 0;
 	edict_t *pl;
 
 	Com_Printf("vmustat: maxentities %d num_edicts %d\n",
@@ -355,8 +359,52 @@ G_VmuStat(void)
 		{
 			nitem++;
 		}
+		else if (!strcmp(ent->classname, "func_door") ||
+			!strcmp(ent->classname, "func_door_rotating") ||
+			!strcmp(ent->classname, "func_plat") ||
+			!strcmp(ent->classname, "func_button") ||
+			!strcmp(ent->classname, "func_train"))
+		{
+			/* movers the save tracks: spawnidx + live origin
+			   (vs rest pos1) tells whether the save will snap */
+			if (nmov < 12)
+			{
+				int sidx = VMU_SpawnIndex(i);
+				int atrest = 0;
+
+				if (!strcmp(ent->classname, "func_door_rotating"))
+				{
+					atrest = VectorCompare(ent->s.angles,
+						ent->pos1);
+				}
+				else if (!strcmp(ent->classname, "func_button") &&
+					(ent->wait >= 0))
+				{
+					atrest = 1;
+				}
+				else if (!strcmp(ent->classname, "func_plat") &&
+					!ent->targetname)
+				{
+					atrest = VectorCompare(ent->s.origin,
+						ent->pos2);
+				}
+				else
+				{
+					atrest = VectorCompare(ent->s.origin,
+						ent->pos1);
+				}
+
+				Com_Printf("vmustat: mov %s lump=%d %s origin=(%.0f %.0f %.0f)\n",
+					ent->classname, sidx,
+					atrest ? "rest" : "MOVED",
+					ent->s.origin[0], ent->s.origin[1],
+					ent->s.origin[2]);
+			}
+
+			nmov++;
+		}
 	}
 
-	Com_Printf("vmustat: %d live monsters, %d live items\n",
-		nmon, nitem);
+	Com_Printf("vmustat: %d live monsters, %d live items, %d movers\n",
+		nmon, nitem, nmov);
 }

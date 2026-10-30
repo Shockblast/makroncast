@@ -47,8 +47,15 @@ VMU_IsMonsterEdict(const edict_t *ent)
 		return false;
 	}
 
-	/* live or dead (corpses restore as decoration, no AI);
-	   gibbed-out (freed) monsters simply have no record */
+	/* live or finished dead (corpse restores as decoration, no AI).
+	   Still-dying monsters (think scheduled) are skipped: freezing
+	   a mid-death frame looks wrong, and vanishing matches a kill.
+	   Finished corpses keep a stale think with nextthink == 0. */
+	if ((ent->health <= 0) && (ent->nextthink != 0))
+	{
+		return false;
+	}
+
 	return true;
 }
 
