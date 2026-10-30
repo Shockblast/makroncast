@@ -109,6 +109,8 @@ G_ApplyVMUSave(const unsigned char *buf, unsigned len, int full,
 	int i, e;
 	int *byspawn = NULL;
 	uint8_t *kept = NULL;
+	int *movelist = NULL;
+	int nmovelist = 0;
 
 	if (!buf || (len < VMU_BASE_SIZE))
 	{
@@ -250,6 +252,24 @@ G_ApplyVMUSave(const unsigned char *buf, unsigned len, int full,
 	}
 
 	memset(kept, 0, (VMU_SpawnLumpCount() + 7) / 8);
+
+	movelist = Z_TagMalloc(sizeof(int) *
+		(size_t)VMU_SpawnLumpCount(), TAG_SAVEGAME);
+
+	if (!movelist)
+	{
+		Z_Free(byspawn);
+		byspawn = NULL;
+		Z_Free(kept);
+		kept = NULL;
+
+		if (err)
+		{
+			Q_strlcpy(err, "out of memory", errlen);
+		}
+
+		return false;
+	}
 
 	for (i = 0; i < VMU_SpawnLumpCount(); i++)
 	{
@@ -643,7 +663,14 @@ worldonly:
 		}
 		else if ((cls == VMU_CLS_MOVER) || (cls == VMU_CLS_BUTTON))
 		{
-			set = isseen;
+			/* movers snap later (deferred past the v6 moving
+			   section, which relaunches mid-travel ones first) */
+			if (isseen)
+			{
+				movelist[nmovelist++] = i;
+			}
+
+			continue;
 		}
 		else
 		{
@@ -659,87 +686,7 @@ worldonly:
 				continue;
 			}
 
-			if ((cls == VMU_CLS_MOVER) && ent->move_data)
-			{
-				moveinfo_t *mv = MV(ent);
-				vec3_t a, b;
-				int to_end;
-
-				/* The mask bit is authoritative: it was set
-				   because the mover was away from rest. The
-				   fresh spawn is always AT rest, so recomputing
-				   from the live pose would snap everything
-				   shut again. Rest pose is pos1 except for
-				   untargeted plats (pos2). */
-				if (strcmp(ent->classname, "func_door_rotating") == 0)
-				{
-					VectorCopy(mv->start_angles, a);
-					VectorCopy(mv->end_angles, b);
-					to_end = 1;
-				}
-				else if (strcmp(ent->classname, "func_button") == 0)
-				{
-					VectorCopy(mv->start_origin, a);
-					VectorCopy(mv->end_origin, b);
-					to_end = 1;
-				}
-				else if ((strcmp(ent->classname, "func_plat") == 0) &&
-					!ent->targetname)
-				{
-					VectorCopy(mv->start_origin, a);
-					VectorCopy(mv->end_origin, b);
-					to_end = 0;
-				}
-				else
-				{
-					VectorCopy(mv->start_origin, a);
-					VectorCopy(mv->end_origin, b);
-					to_end = 1;
-				}
-
-				if (strcmp(ent->classname, "func_door_rotating") == 0)
-				{
-					if (to_end)
-					{
-						VectorCopy(b, ent->s.angles);
-					}
-					else
-					{
-						VectorCopy(a, ent->s.angles);
-					}
-				}
-				else
-				{
-					if (to_end)
-					{
-						VectorCopy(b, ent->s.origin);
-					}
-					else
-					{
-						VectorCopy(a, ent->s.origin);
-					}
-
-					VectorCopy(ent->s.origin, ent->s.old_origin);
-				}
-
-				MV(ent)->state = to_end ? VMU_MSTATE_TOP : VMU_MSTATE_BOTTOM;
-				ent->nextthink = 0.0f;
-
-				/* doors gate areaportals: a snapped-open door
-				   with a closed portal renders void behind it */
-				if ((strcmp(ent->classname, "func_door") == 0) ||
-					(strcmp(ent->classname,
-						"func_door_rotating") == 0))
-				{
-					door_use_areaportals(ent, to_end);
-				}
-
-				SV_LinkEdict(ent);
-			}
-			else
-			{
-				G_FreeEdict(ent);
-			}
+			G_FreeEdict(ent);
 		}
 	}
 
@@ -946,7 +893,13 @@ worldonly:
 		/* force the current weapon up (as a fresh spawn does) */
 		pent->client->newweapon = pent->client->pers.weapon;
 		ChangeWeapon(pent);
+
+		/* ducking is a pmove flag (free v3 bit, no format cost) */
+		if (pflags & 4)
+		{
+			pent->client->ps.pmove.pm_flags |= PMF_DUCKED;
 		}
+	}
 	}
 
 	/* --- v3 tail: ammo caps, secrets, used counters --- */
@@ -1113,15 +1066,23 @@ worldonly:
 				edict_t *xent = &g_edicts[byspawn[lump]];
 
 				if (xent->inuse && xent->classname &&
+					(((strcmp(xent->classname,
+						"func_explosive") == 0) ||
 					(strcmp(xent->classname,
-						"func_explosive") == 0) &&
+						"func_wall") == 0)) &&
 					(xent->spawnflags & 1) &&
-					(xent->solid != SOLID_BSP))
+					(xent->solid != SOLID_BSP)))
 				{
-					/* same as func_explosive_spawn */
+					/* same as func_explosive_spawn /
+					   func_wall spawn logic */
 					xent->solid = SOLID_BSP;
 					xent->svflags &= ~SVF_NOCLIENT;
-					xent->use = NULL;
+
+					if (!(xent->spawnflags & 2))
+					{
+						xent->use = NULL;
+					}
+
 					KillBox(xent);
 					SV_LinkEdict(xent);
 				}
@@ -1240,11 +1201,302 @@ worldonly:
 		}
 	}
 
+	/* --- v6 tail: lasers, goals, moving movers (resume) --- */
+	{
+		int ln, k, fgoals;
+
+		ln = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		for (k = 0; ok && (k < ln); k++)
+		{
+			int lump = (int)vmu_get_u16(buf, &pos, len, &ok);
+			int on = (int)vmu_get_u8(buf, &pos, len, &ok);
+
+			if (!ok)
+			{
+				break;
+			}
+
+			if ((lump < 0) || (lump >= VMU_SpawnLumpCount()))
+			{
+				continue;
+			}
+
+			if (byspawn[lump] < 0)
+			{
+				continue;
+			}
+
+			{
+				edict_t *lent = &g_edicts[byspawn[lump]];
+
+				if (!lent->inuse || !lent->classname ||
+					(strcmp(lent->classname,
+						"target_laser") != 0))
+				{
+					continue;
+				}
+
+				if (on)
+				{
+					target_laser_on(lent);
+				}
+				else
+				{
+					target_laser_off(lent);
+				}
+			}
+		}
+
+		if (!ok)
+		{
+			goto applyfail;
+		}
+
+		fgoals = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok)
+		{
+			if (fgoals > 999)
+			{
+				fgoals = 0;
+			}
+
+			level.found_goals = fgoals;
+		}
+
+		{
+			int mn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+			for (k = 0; ok && (k < mn); k++)
+			{
+				int lump = (int)vmu_get_u16(buf, &pos, len,
+					&ok);
+				int dir = (int)vmu_get_u8(buf, &pos, len,
+					&ok);
+				float ox = vmu_get_f32(buf, &pos, len, &ok);
+				float oy = vmu_get_f32(buf, &pos, len, &ok);
+				float oz = vmu_get_f32(buf, &pos, len, &ok);
+				edict_t *ment;
+				int m;
+
+				if (!ok)
+				{
+					break;
+				}
+
+				if ((lump < 0) ||
+					(lump >= VMU_SpawnLumpCount()))
+				{
+					continue;
+				}
+
+				if (byspawn[lump] < 0)
+				{
+					continue;
+				}
+
+				ment = &g_edicts[byspawn[lump]];
+
+				if (!ment->inuse || !ment->classname ||
+					!ment->move_data)
+				{
+					continue;
+				}
+
+				/* invalidate the deferred snap: motion
+				   resumes instead of teleporting */
+				for (m = 0; m < nmovelist; m++)
+				{
+					if (movelist[m] == lump)
+					{
+						movelist[m] = -1;
+						break;
+					}
+				}
+
+				/* resume from the saved spot, not from rest */
+				ment->s.origin[0] = ox;
+				ment->s.origin[1] = oy;
+				ment->s.origin[2] = oz;
+				VectorCopy(ment->s.origin, ment->s.old_origin);
+
+				if (!strcmp(ment->classname,
+					"func_door_rotating"))
+				{
+					AngleMove_Calc(ment, dir ?
+						door_hit_top :
+						door_hit_bottom);
+				}
+				else if (dir)
+				{
+					if (!strcmp(ment->classname,
+						"func_plat"))
+					{
+						/* go_down ends at end_origin */
+						MV(ment)->state = STATE_DOWN;
+						Move_Calc(ment,
+							MV(ment)->end_origin,
+							plat_hit_bottom);
+					}
+					else
+					{
+						MV(ment)->state = STATE_UP;
+						Move_Calc(ment,
+							MV(ment)->end_origin,
+							door_hit_top);
+					}
+				}
+				else
+				{
+					if (!strcmp(ment->classname,
+						"func_plat"))
+					{
+						/* go_up ends at start_origin */
+						MV(ment)->state = STATE_UP;
+						Move_Calc(ment,
+							MV(ment)->start_origin,
+							plat_hit_top);
+					}
+					else
+					{
+						MV(ment)->state = STATE_DOWN;
+						Move_Calc(ment,
+							MV(ment)->start_origin,
+							door_hit_bottom);
+					}
+				}
+
+				/* portals open when motion starts,
+				   like door_use does */
+				if (!strcmp(ment->classname, "func_door") ||
+					!strcmp(ment->classname,
+						"func_door_rotating"))
+				{
+					door_use_areaportals(ment, dir);
+				}
+
+				if (MV(ment)->sound_middle)
+				{
+					ment->s.sound =
+						MV(ment)->sound_middle;
+				}
+			}
+
+			if (!ok)
+			{
+				goto applyfail;
+			}
+		}
+	}
+
+	/* --- deferred mover snaps (stuck at an end pose) --- */
+	{
+		int k;
+
+		for (k = 0; k < nmovelist; k++)
+		{
+			int lump = movelist[k];
+			edict_t *ent;
+			moveinfo_t *mv;
+			vec3_t a, b;
+			int to_end;
+
+			if ((lump < 0) || (lump >= VMU_SpawnLumpCount()))
+			{
+				continue;
+			}
+
+			if (byspawn[lump] < 0)
+			{
+				continue;
+			}
+
+			ent = &g_edicts[byspawn[lump]];
+
+			if (!ent->inuse || !ent->classname || !ent->move_data)
+			{
+				continue;
+			}
+
+			mv = MV(ent);
+
+			/* the mask bit is authoritative: it was set because
+			   the mover was away from rest. Rest is pos1 except
+			   for untargeted plats (pos2). */
+			if (strcmp(ent->classname, "func_door_rotating") == 0)
+			{
+				VectorCopy(mv->start_angles, a);
+				VectorCopy(mv->end_angles, b);
+				to_end = 1;
+			}
+			else if (strcmp(ent->classname, "func_button") == 0)
+			{
+				VectorCopy(mv->start_origin, a);
+				VectorCopy(mv->end_origin, b);
+				to_end = 1;
+			}
+			else if ((strcmp(ent->classname, "func_plat") == 0) &&
+				!ent->targetname)
+			{
+				VectorCopy(mv->start_origin, a);
+				VectorCopy(mv->end_origin, b);
+				to_end = 0;
+			}
+			else
+			{
+				VectorCopy(mv->start_origin, a);
+				VectorCopy(mv->end_origin, b);
+				to_end = 1;
+			}
+
+			if (strcmp(ent->classname, "func_door_rotating") == 0)
+			{
+				if (to_end)
+				{
+					VectorCopy(b, ent->s.angles);
+				}
+				else
+				{
+					VectorCopy(a, ent->s.angles);
+				}
+			}
+			else
+			{
+				if (to_end)
+				{
+					VectorCopy(b, ent->s.origin);
+				}
+				else
+				{
+					VectorCopy(a, ent->s.origin);
+				}
+
+				VectorCopy(ent->s.origin, ent->s.old_origin);
+			}
+
+			MV(ent)->state = to_end ? STATE_TOP : STATE_BOTTOM;
+			ent->nextthink = 0.0f;
+
+			/* doors gate areaportals: a snapped-open door
+			   with a closed portal renders void behind it */
+			if ((strcmp(ent->classname, "func_door") == 0) ||
+				(strcmp(ent->classname,
+					"func_door_rotating") == 0))
+			{
+				door_use_areaportals(ent, to_end);
+			}
+
+			SV_LinkEdict(ent);
+		}
+	}
+
 	Com_DPrintf("%s: applied full=%d inuse=%d org=(%.0f %.0f %.0f)\n",
 		__func__, full, (int)g_edicts[1].inuse,
 		g_edicts[1].s.origin[0], g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);
 	Z_Free(byspawn);
 	Z_Free(kept);
+	Z_Free(movelist);
 	return true;
 
 applyfail:
@@ -1256,6 +1508,11 @@ applyfail:
 	if (kept)
 	{
 		Z_Free(kept);
+	}
+
+	if (movelist)
+	{
+		Z_Free(movelist);
 	}
 
 	if (err && !err[0])

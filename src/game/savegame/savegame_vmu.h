@@ -5,10 +5,6 @@
 #ifndef SAVEGAME_VMU_H
 #define SAVEGAME_VMU_H
 
-/* moveinfo.state values (mirrors g_func.c, restore snapping only) */
-#define VMU_MSTATE_TOP 0
-#define VMU_MSTATE_BOTTOM 1
-
 /* spawn_class categories for the spawn map */
 #define VMU_CLS_IGNORE 0
 #define VMU_CLS_MONSTER 1

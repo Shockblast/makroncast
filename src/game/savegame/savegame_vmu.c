@@ -133,7 +133,8 @@ VMU_Classify(const char *classname)
 	   (func_train is tracked separately in the v5 tail.) */
 
 	if ((strcmp(classname, "func_wall") == 0) ||
-		(strcmp(classname, "func_explosive") == 0))
+		(strcmp(classname, "func_explosive") == 0) ||
+		(strcmp(classname, "misc_explobox") == 0))
 	{
 		return VMU_CLS_WALL;
 	}

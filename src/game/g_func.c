@@ -62,10 +62,7 @@
 
 #define PLAT_LOW_TRIGGER 1
 
-#define STATE_TOP 0
-#define STATE_BOTTOM 1
-#define STATE_UP 2
-#define STATE_DOWN 3
+/* door/plat/button states live in header/local.h (shared with savegame) */
 
 #define DOOR_START_OPEN 1
 #define DOOR_REVERSE 2

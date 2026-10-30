@@ -49,7 +49,7 @@
 #define VMU_MAGIC_1 'K'
 #define VMU_MAGIC_2 'V'
 #define VMU_MAGIC_3 '1'
-#define VMU_VERSION 5
+#define VMU_VERSION 6
 
 #define VMU_SPAWNPOINT_LEN 64
 #define VMU_MAX_INVENTORY 256
@@ -67,6 +67,8 @@
 #define VMU_K5REC_SIZE 14	/* kind u8 + item u8 + origin 3xf32 */
 #define VMU_PLAYER_SIZE 21
 #define VMU_TRAINREC_SIZE 27	/* lump u16 + origin 3xf32 + dest 3xf32 + stopped u8 */
+#define VMU_MOVREC_SIZE 15	/* lump u16 + dir u8 (1 = toward end) + origin 3xf32 */
+#define VMU_LASERREC_SIZE 3	/* lump u16 + on u8 */
 
 /* spawn_idx escape marker for spawner-created monsters.
    The record carries the type in its cls byte (type_id + 1),

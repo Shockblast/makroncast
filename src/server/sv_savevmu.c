@@ -211,6 +211,29 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 		Com_Printf("  spawned explosives %d moved trains %d\n", xn, tn);
 	}
 
+	if (ok && (ver >= 6))
+	{
+		int ln, fgoals, mn;
+
+		ln = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok && (pos + (size_t)ln * VMU_LASERREC_SIZE <= len))
+		{
+			pos += (size_t)ln * VMU_LASERREC_SIZE;
+		}
+
+		fgoals = (int)vmu_get_u16(buf, &pos, len, &ok);
+		mn = (int)vmu_get_u16(buf, &pos, len, &ok);
+
+		if (ok && (pos + (size_t)mn * VMU_MOVREC_SIZE <= len))
+		{
+			pos += (size_t)mn * VMU_MOVREC_SIZE;
+		}
+
+		Com_Printf("  lasers %d found_goals %d moving movers %d\n",
+			ln, fgoals, mn);
+	}
+
 	if (!ok || (pos != len))
 	{
 		int padok = ok ? 1 : 0;

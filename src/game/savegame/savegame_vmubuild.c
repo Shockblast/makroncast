@@ -535,7 +535,8 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 			}
 
 			if ((strcmp(ent->classname, "func_wall") != 0) &&
-				(strcmp(ent->classname, "func_explosive") != 0))
+				(strcmp(ent->classname, "func_explosive") != 0) &&
+				(strcmp(ent->classname, "misc_explobox") != 0))
 			{
 				continue;
 			}
@@ -641,6 +642,11 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 		{
 			pflags |= 1;	/* onground */
 			pflags |= 2;	/* exact-respawn allowed */
+		}
+
+		if (player->client->ps.pmove.pm_flags & PMF_DUCKED)
+		{
+			pflags |= 4;	/* ducking (bit 3 was free) */
 		}
 
 		vmu_put_u8(buf, &pos, cap, pflags, &ok);
@@ -779,7 +785,8 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 				continue;
 			}
 
-			if (strcmp(ent->classname, "func_explosive") != 0)
+			if (strcmp(ent->classname, "func_explosive") != 0 &&
+				strcmp(ent->classname, "func_wall") != 0)
 			{
 				continue;
 			}
@@ -876,6 +883,138 @@ G_BuildVMUSave(unsigned char *buf, unsigned cap, unsigned *outlen, char *err,
 		{
 			buf[tpos] = (uint8_t)(tn & 0xFF);
 			buf[tpos + 1] = (uint8_t)((tn >> 8) & 0xFF);
+		}
+	}
+
+	/* --- v6 tail: lasers, goals, moving movers --- */
+	{
+		int e, ln = 0, mn = 0;
+		size_t lpos, mpos;
+
+		lpos = pos;
+		vmu_put_u16(buf, &pos, cap, 0, &ok);
+
+		for (e = 0; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+			int sidx;
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "target_laser") != 0)
+			{
+				continue;
+			}
+
+			sidx = VMU_SpawnIndex(e);
+
+			if (sidx < 0)
+			{
+				continue;
+			}
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)sidx, &ok);
+			vmu_put_u8(buf, &pos, cap,
+				(ent->spawnflags & 1) ? 1 : 0, &ok);
+			ln++;
+		}
+
+		if (ok)
+		{
+			buf[lpos] = (uint8_t)(ln & 0xFF);
+			buf[lpos + 1] = (uint8_t)((ln >> 8) & 0xFF);
+		}
+
+		if ((level.found_goals < 0) || (level.found_goals > 999))
+		{
+			vmu_put_u16(buf, &pos, cap, 0, &ok);
+		}
+		else
+		{
+			vmu_put_u16(buf, &pos, cap,
+				(uint16_t)level.found_goals, &ok);
+		}
+
+		mpos = pos;
+		vmu_put_u16(buf, &pos, cap, 0, &ok);
+
+		for (e = 0; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+			int sidx, dir = -1;
+
+			if (!ent->inuse || !ent->classname || !ent->move_data)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "func_button") == 0)
+			{
+				continue;
+			}
+
+			if ((strcmp(ent->classname, "func_door") != 0) &&
+				(strcmp(ent->classname,
+					"func_door_rotating") != 0) &&
+				(strcmp(ent->classname, "func_plat") != 0))
+			{
+				continue;
+			}
+
+			/* only mid-travel movers (at-rest ones snap); the
+			   velocity proves motion, the endfunc the direction */
+			if (VectorLength(ent->velocity) <= 0)
+			{
+				continue;
+			}
+
+			sidx = VMU_SpawnIndex(e);
+
+			if (sidx < 0)
+			{
+				continue;
+			}
+
+			if (!strcmp(ent->classname, "func_plat"))
+			{
+				if (MV(ent)->endfunc == plat_hit_top)
+				{
+					dir = 0;
+				}
+				else if (MV(ent)->endfunc == plat_hit_bottom)
+				{
+					dir = 1;
+				}
+			}
+			else if (MV(ent)->endfunc == door_hit_top)
+			{
+				dir = 1;
+			}
+			else if (MV(ent)->endfunc == door_hit_bottom)
+			{
+				dir = 0;
+			}
+
+			if (dir < 0)
+			{
+				continue;
+			}
+
+			vmu_put_u16(buf, &pos, cap, (uint16_t)sidx, &ok);
+			vmu_put_u8(buf, &pos, cap, (uint8_t)dir, &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[0], &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[1], &ok);
+			vmu_put_f32(buf, &pos, cap, ent->s.origin[2], &ok);
+			mn++;
+		}
+
+		if (ok)
+		{
+			buf[mpos] = (uint8_t)(mn & 0xFF);
+			buf[mpos + 1] = (uint8_t)((mn >> 8) & 0xFF);
 		}
 	}
 

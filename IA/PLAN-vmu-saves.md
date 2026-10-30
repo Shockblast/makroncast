@@ -263,6 +263,17 @@ primero stash del mapa saliente (§6a), luego empaquetado a VMU.
 2. Stash v2 en zone en cada transición + apply-on-entry (HECHO:
    store/wipe/apply world+full verificados en PC; DC compila, falta
    run real).
+3b. Wire v6 (lowlevel, sin tablas ni heap): reanudar movers
+   (lump+dir+origen; el bit de mascara indica "lejos de reposo", el
+   record indica "en movimiento hacia X"; relanza Move_Calc/
+   AngleMove_Calc con su endfunc en vez de congelar; la puerta
+   sigue abriendo/cerrando tras el load, verificado: registro
+   (278,dir0,0,0,72) -> tras load sigue hasta reposo), lasers on/off
+   por lump (target_laser_on/off), found_goals u16, func_wall
+   trigger-spawned en la seccion de spawneados, misc_explobox como
+   WALL (los barriles resucitaban), pm_ducked en bit libre de pflags
+   (0 bytes), STATE_* a local.h (los mirrors engañaban: el snap
+   comparaba contra la pose fresca).
 3b. Trail persistente (ida y vuelta entre mapas): verificado que
    TODOS los mapas vanilla tienen salidas de vuelta (base2->base1,
    red jail/waste/city...). El stash solo cubria la sesion (RAM);
