@@ -1976,7 +1976,12 @@ SCR_BeginLoadingPlaque(void)
 		return;
 	}
 
-	if (cls.state == ca_disconnected || cls.key_dest == key_console)
+	/* Console stays live during loads (typed `map` keeps scrolling
+	 * progress); it owns the screen, so no plaque over it. Menu and
+	 * disconnected loads DO plaque (vanilla cover-everything): without
+	 * it the forced console (drawn whenever state != active) shows
+	 * through the menu during connects instead of a clean loading. */
+	if (cls.key_dest == key_console)
 	{
 		return;
 	}

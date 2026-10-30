@@ -121,6 +121,10 @@ else
   PLAT_CFLAGS   += -DKOS_HEADROOM_KB=$(KOS_HEADROOM_KB)
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
+  ifeq ($(WITH_RAMCAST_DEBUG), yes)
+    PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_dc -Wl,--no-whole-archive
+  endif
+
 ifeq ($(WITH_SDL2),yes)
   PLAT_CFLAGS   += -DUSE_SDL2
 
@@ -131,11 +135,13 @@ ifeq ($(WITH_SDL2),yes)
 
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
+                   $(PLAT_RAMCAST_DEBUG) \
                    -lramcast_dc -lsh4zam -ldreamroq \
                    $(WRAP_LDFLAGS) -lz
 else
   PLAT_INC      :=
-  PLAT_LIBS     := -lramcast_dc -lsh4zam -ldreamroq \
+  PLAT_LIBS     := $(PLAT_RAMCAST_DEBUG) \
+                   -lramcast_dc -lsh4zam -ldreamroq \
                    $(WRAP_LDFLAGS) -lz
 endif
 
@@ -158,9 +164,14 @@ endif
 # ------------------------------------------------------ #
 # Sound (single switch: SND_BACKEND=off|aldc|aica)            #
 # ------------------------------------------------------ #
+# Pure-clean goals don't compile: skip validation so `make cleanall'
+# works with any config.mk combo (mkdc clean runs bare `make cleanall').
+_CLEAN_GOALS := $(strip $(if $(MAKECMDGOALS),$(filter-out clean cleanall clean-pc32 clean-pc64 clean-dc config,$(MAKECMDGOALS)),build))
 ifeq ($(SND_BACKEND),aica)
   ifneq ($(PLATFORM_DC), 1)
-    $(error SND_BACKEND=aica is Dreamcast-only)
+    ifneq ($(_CLEAN_GOALS),)
+      $(error SND_BACKEND=aica is Dreamcast-only)
+    endif
   endif
 endif
 ifeq ($(SND_BACKEND),off)

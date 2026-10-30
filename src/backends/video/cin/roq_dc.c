@@ -47,6 +47,7 @@ static int roq_paused = 0;
  * cache flush below covers exactly the bytes the driver will read. */
 static byte *roq_compact = NULL;
 static int roq_compact_size = 0;
+static int roq_compact_on_hunk = 0;
 /* Reentrancy guard: the menu loop below pumps Cbuf_Execute so options work
  * mid-movie (vanilla .cin behavior). Without this, a queued `cinematic`
  * command (e.g. a loop-alias) would start a nested roq_play and recurse
@@ -329,13 +330,23 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 		/* Tight width×height copy (NOT stride) so the dcache writeback
 		 * covers exactly what the driver will read - a loose/strided
-		 * copy left most rows unflushed (white quad). */
+		 * copy left most rows unflushed (white quad). Hunk when roomy
+		 * (same pressure as the cinema ring: heap holds the ~705 KB
+		 * cinematic server during the movie), heap otherwise; freed /
+		 * abandoned in the SCR_PlayRoq tail. */
 		if (width > 0 && height > 0) {
 			int need = width * height * 2;
 
 			if (!roq_compact || need > roq_compact_size) {
-				if (roq_compact) Z_Free(roq_compact);
-				roq_compact = Z_TagMalloc(need, TAG_CINEMATIC);
+				if (roq_compact && !roq_compact_on_hunk) Z_Free(roq_compact);
+				roq_compact = NULL; roq_compact_on_hunk = 0; roq_compact_size = 0;
+				if (hunk_island && MEM_GetIslandFree(TAG_MAP) >= (size_t)need + MEM_MB(1)) {
+					roq_compact = Hunk_Alloc(need);
+					if (roq_compact)
+						roq_compact_on_hunk = 1;
+				}
+				if (!roq_compact)
+					roq_compact = Z_TagMalloc(need, TAG_CINEMATIC);
 				roq_compact_size = roq_compact ? need : 0;
 			}
 
@@ -374,6 +385,9 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	char os_path[MAX_OSPATH];
 	int base_len = dot ? (dot - arg) : strlen(arg);
 	FILE *ft_os;
+	int roq_rc;
+	const char *ns;
+	qboolean chained;
 
 	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
 
@@ -413,33 +427,58 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_entry_state = cls.state;
 		roq_entry_servercount = cl.servercount;
 		roq_busy = 1;
-		roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
-		Com_Printf("ROQ: finished %s (%d frames, %d audio samples)\n",
-			os_path, roq_frame_count, roq_audio_samples);
+		roq_rc = roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		Com_Printf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
+			os_path, roq_rc, roq_frame_count, roq_audio_samples);
 		roq_busy = 0;
 		KOS_Stream_EndCinema();
 
 		if (roq_unwound) {
 			/* Someone else took over (deferred chain or state change):
-			 * drop the stale nextserver instead of running it. */
+			 * drop the stale nextserver instead of running it. Plaque
+			 * only if a server may still follow: after killserver
+			 * (disconnected) nobody plaques after us, so a plaque here
+			 * would freeze on loading. The deferred chain reruns on the
+			 * main loop and plaques on its own spawn. */
 			Cvar_Set("nextserver", "");
 			roq_unwound = 0;
+			if (cls.state != ca_disconnected) {
+				cl.cinematictime = -1;
+				SCR_BeginLoadingPlaque();
+				if (cl.cinematictime == -1)
+					cl.cinematictime = 0;
+			} else {
+				cl.cinematictime = 0;
+			}
 		} else {
+			ns = Cvar_VariableString("nextserver");
+			chained = (ns && ns[0]) ? true : false;
 			void SCR_FinishCinematic(void);
 			SCR_FinishCinematic();
+			if (chained) {
+				/* Another server follows (demo loop): cover the gap
+				 * with the loading plaque; the next movie/map head
+				 * clears it via SCR_EndLoadingPlaque. */
+				cl.cinematictime = -1;
+				SCR_BeginLoadingPlaque();
+				if (cl.cinematictime == -1)
+					cl.cinematictime = 0;
+			} else {
+				/* Terminal: nobody follows. A plaque here would set
+				 * disable_screen with no EndLoadingPlaque coming to
+				 * clear it (frozen "loading" until the 120s backstop).
+				 * Same cleanup, no plaque. */
+				SCR_StopCinematic();
+			}
 		}
-		
-		/* Dreamcast: Ensure loading plaque doesn't stomp on next video */
-		cl.cinematictime = -1;
-		SCR_BeginLoadingPlaque();
-		if (cl.cinematictime == -1)
-			cl.cinematictime = 0;
 		if (roq_textures[0]) {
 			pvr_mem_free(roq_textures[0]); roq_textures[0] = 0;
 			pvr_mem_free(roq_textures[1]); roq_textures[1] = 0;
 		}
 		if (roq_compact) {
-			Z_Free(roq_compact); roq_compact = NULL; roq_compact_size = 0;
+			if (!roq_compact_on_hunk)
+				Z_Free(roq_compact);
+			roq_compact = NULL; roq_compact_size = 0; roq_compact_on_hunk = 0;
 		}
 		roq_hdrs_valid = 0;
 		roq_paused = 0;

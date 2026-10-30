@@ -73,15 +73,21 @@ static int               stream_vol = 255;
 /* ADPCM music source */
 static adpcm_stream_t *adpcm_stream = NULL;
 
-/* Pending raw samples (cinema): byte ring buffer in main RAM. Large enough
- * to absorb the bursty RoQ audio delivery and short decode stalls without
- * dropping chunks or starving the stream.
- *
- * On-demand from TAG_CINEMATIC (KOS_Stream_BeginCinema, or lazily on the
- * first KOS_Stream_RawSamples for decoder paths that bypass BeginCinema):
- * 256KB transient instead of permanent BSS. NULL outside cinematics;
- * raw audio is dropped while NULL. */
+/* Pending raw samples (cinema): byte ring buffer. Sourced from the hunk
+ * island when it has room (see KOS_Stream_BeginCinema): the hunk is ~11 MB
+ * and nearly empty during cinematic servers, while the 2.5 MB managed heap
+ * holds the ~705 KB cinematic server (full edict pool + server clients) on
+ * top of the boot baseline - a heap ring + decode frames no longer fit a
+ * second movie. Falls back to TAG_CINEMATIC heap when the hunk is tight
+ * (previous big map still resident). Hunk memory is reclaimed at the next
+ * map load / shutdown; heap memory is freed in EndCinema. */
 static byte *cin_ring = NULL;
+static qboolean cin_ring_on_hunk = false;
+/* Keep 1 MB of hunk air when sourcing movie buffers: a real map load fills
+ * ~10.6 MB of the ~10.9 MB hunk, so a tight hunk means a big map is still
+ * resident and the heap fallback (today's behavior: silent skip on OOM)
+ * applies instead of a fatal Hunk_Alloc. */
+#define CIN_HUNK_MARGIN (MEM_MB(1))
 static int  raw_head = 0;   /* write index */
 static int  raw_tail = 0;   /* read index  */
 static int  raw_count = 0;  /* bytes pending */
@@ -378,13 +384,24 @@ qboolean KOS_Stream_BeginCinema(void)
 	 * stream_realloc below would orphan SPU state. */
 	KOS_Stream_Stop();
 
-	/* Cinema audio ring: 256KB transient from TAG_CINEMATIC instead of
-	 * permanent BSS. Silent movie if the alloc fails. */
-	if (cin_ring)
+	/* Cinema audio ring: hunk when roomy (nearly free during cinematic
+	 * servers), TAG_CINEMATIC heap otherwise. Freed (heap) or abandoned
+	 * for the next hunk clear (hunk) in EndCinema. Silent movie if both
+	 * fail. */
+	if (cin_ring && !cin_ring_on_hunk)
 		Z_Free(cin_ring);
-	cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
-	if (!cin_ring)
-		Com_Printf("KOS_Stream: no memory for cinema ring, movie will be silent.\n");
+	cin_ring = NULL;
+	cin_ring_on_hunk = false;
+	if (hunk_island && MEM_GetIslandFree(TAG_MAP) >= RAW_RING_BYTES + CIN_HUNK_MARGIN) {
+		cin_ring = (byte *)Hunk_Alloc(RAW_RING_BYTES);
+		if (cin_ring)
+			cin_ring_on_hunk = true;
+	}
+	if (!cin_ring) {
+		cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
+		if (!cin_ring)
+			Com_Printf("KOS_Stream: no memory for cinema ring, movie will be silent.\n");
+	}
 
 	if (!stream_realloc(KOS_STREAM_CINEMA_BUFSIZE)) {
 		/* Best effort: restore the default buffer so audio keeps working. */
@@ -402,9 +419,16 @@ void KOS_Stream_EndCinema(void)
 		adpcm_stream = NULL;
 	}
 
+	/* Stop the SPU stream BEFORE stream_realloc destroys its handle
+	 * below (a live destroy orphans SPU state and leaks the slot;
+	 * repeated movies would wedge the pool). */
+	KOS_Stream_Stop();
+
 	if (cin_ring) {
-		Z_Free(cin_ring);
+		if (!cin_ring_on_hunk)
+			Z_Free(cin_ring);
 		cin_ring = NULL;
+		cin_ring_on_hunk = false;
 	}
 
 	raw_head = raw_tail = raw_count = 0;
@@ -423,12 +447,20 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 		return;
 
 	/* Decoder paths that bypass BeginCinema (software CIN) allocate the
-	 * ring lazily here; it is released by EndCinema/Shutdown. Silent
-	 * movie if the alloc fails. */
+	 * ring lazily here; hunk when roomy, heap otherwise (mirrors
+	 * BeginCinema). Released by EndCinema/Shutdown. Silent movie if
+	 * both fail. */
 	if (!cin_ring) {
-		cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
-		if (!cin_ring)
-			return;
+		if (hunk_island && MEM_GetIslandFree(TAG_MAP) >= RAW_RING_BYTES + CIN_HUNK_MARGIN) {
+			cin_ring = (byte *)Hunk_Alloc(RAW_RING_BYTES);
+			if (cin_ring)
+				cin_ring_on_hunk = true;
+		}
+		if (!cin_ring) {
+			cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
+			if (!cin_ring)
+				return;
+		}
 		raw_head = raw_tail = raw_count = 0;
 	}
 
