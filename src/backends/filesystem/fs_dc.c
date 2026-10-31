@@ -1,5 +1,7 @@
 #include "../../common/header/common.h"
+#include "../../common/header/vmu.h"
 #include "../hal_fs.h"
+#include "vmu_icon.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -307,7 +309,9 @@ IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	icons = (uint16_t)file[64] | ((uint16_t)file[65] << 8);
 	eye = (uint16_t)file[68] | ((uint16_t)file[69] << 8);
 
-	if ((icons != 1) || (eye != VMUPKG_EC_NONE))
+	/* 1-frame zero-icon saves (pre-animation builds) still load. */
+	if ((icons < 1) || (icons > VMU_ICON_FRAMES) ||
+		(eye != VMUPKG_EC_NONE))
 	{
 		Com_sprintf(err, errlen, "unexpected package (icons %d eye %d)",
 			icons, eye);
@@ -360,8 +364,6 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	vmu_pkg_t pkg;
 	unsigned written = 0;
 	int need, free;
-	static uint16_t vmu_icon_pal[16] = {0};
-	static uint8_t vmu_icon[512] = {0};
 
 	(void)gamedir;
 
@@ -384,7 +386,7 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 		return -1;
 	}
 
-	need = (640 + (int)len + 511) / 512;
+	need = ((128 + 512 * VMU_ICON_FRAMES) + (int)len + 511) / 512;
 	free = vmufs_free_blocks(dev);
 
 	if (free < need)
@@ -409,13 +411,13 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
 	Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
 	Q_strlcpy(pkg.app_id, "MAKRONCAST_Q2", sizeof(pkg.app_id));
-	pkg.icon_cnt = 1;
-	pkg.icon_anim_speed = 0;
+	pkg.icon_cnt = VMU_ICON_FRAMES;
+	pkg.icon_anim_speed = VMU_ICON_ANIM;
 	pkg.eyecatch_type = VMUPKG_EC_NONE;
 	pkg.data_len = len;
 	pkg.data = (uint8_t *)buf;
 	memcpy(pkg.icon_pal, vmu_icon_pal, sizeof(pkg.icon_pal));
-	pkg.icon_data = vmu_icon;
+	pkg.icon_data = (uint8_t *)vmu_icon_frames;
 
 	if (fs_vmu_set_header(fd, &pkg) < 0)
 	{

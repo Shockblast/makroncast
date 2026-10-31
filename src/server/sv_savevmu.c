@@ -80,7 +80,7 @@ SV_VMURequiredBlocks(void)
 	}
 
 	Z_Free(buf);
-	return (int)((640 + outlen + 511) / 512);
+	return (int)(((128 + 512 * VMU_ICON_FRAMES) + outlen + 511) / 512);
 }
 
 /* Print a VMU payload breakdown (shared: vmusim + vmu_check) */
