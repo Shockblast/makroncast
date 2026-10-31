@@ -35,6 +35,10 @@ int IO_VMUWipeAutos(int port, int unit, const char *gamedir,
 	char *err, size_t errlen);
 int IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
 	char *err, size_t errlen);
+/* List MKQ2_* slot files on the card/sim (names only, no payload).
+   Returns file count (<= cap) or -1 on error. */
+int IO_VMUList(int port, int unit, const char *gamedir,
+	char names[][16], int cap);
 
 /* Card census for IO_VMUCardStatus (freeblocks valid on OK only). */
 typedef enum {

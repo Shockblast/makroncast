@@ -78,6 +78,8 @@ int IO_VMUWipeAutos(int port, int unit, const char *gamedir,
 int IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
 	char *err, size_t errlen);
 int IO_VMUCardStatus(int port, int unit, int *freeblocks);
+int IO_VMUList(int port, int unit, const char *gamedir,
+	char names[][16], int cap);
 
 /* Engine-visible VMU slots (fs_vmu.c, shared; forwards to IO_VMU*) */
 int FS_VMURead(int port, int unit, const char *gamedir, const char *slot,
@@ -90,6 +92,8 @@ int FS_VMUWipeAutos(int port, int unit, const char *gamedir,
 	char *err, size_t errlen);
 int FS_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
 	char *err, size_t errlen);
+int FS_VMUList(int port, int unit, const char *gamedir,
+	char names[][16], int cap);
 int FS_VMUCardStatus(int port, int unit, int *freeblocks);
 
 #endif /* FILESYSTEM_H */

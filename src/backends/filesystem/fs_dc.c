@@ -603,3 +603,48 @@ IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
 	free(dir);
 	return 0;
 }
+
+/* List MKQ2_* slot files (names only, single directory read). */
+int
+IO_VMUList(int port, int unit, const char *gamedir, char names[][16],
+	int cap)
+{
+	maple_device_t *dev;
+	vmu_dir_t *dir = NULL;
+	int count = 0;
+	int i, n = 0;
+
+	(void)gamedir;
+
+	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2) ||
+		!names || (cap <= 0))
+	{
+		return -1;
+	}
+
+	dev = maple_enum_dev(port, unit);
+
+	if (!dev || !(dev->info.functions & MAPLE_FUNC_MEMCARD))
+	{
+		return -1;
+	}
+
+	if (vmufs_readdir(dev, &dir, &count) != 0)
+	{
+		return -1;
+	}
+
+	for (i = 0; (i < count) && (n < cap); i++)
+	{
+		if (strncmp(dir[i].filename, "MKQ2_", 5) != 0)
+		{
+			continue;
+		}
+
+		Q_strlcpy(names[n], dir[i].filename, 16);
+		n++;
+	}
+
+	free(dir);
+	return n;
+}

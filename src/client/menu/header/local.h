@@ -53,6 +53,8 @@ typedef enum {
 	MTYPE_BITMAP,
 	MTYPE_SAVEGAME,
 	MTYPE_LOADGAME,
+	MTYPE_VMUCARD,
+	MTYPE_VMUHEADER,
 	MTYPE_IMAGESPINCONTROL,
 	MTYPE_EPISODE,
 	MTYPE_UNIT,
@@ -276,6 +278,32 @@ typedef struct {
 	char *cmd;
 } menuAction_t;
 
+/* VMU slot row (load or save menu). Label is dynamic ("3: base2").
+   DC: slot 0-9 -> loadvmu/savevmu. PC: classic save dirs. */
+typedef struct {
+	menuCommon_t generic;
+	char label[96];
+	int slot;		/* DC VMU slot, or classic index */
+	char dirname[32];	/* PC classic save dir */
+	qboolean used;	/* set by refresh (DC: slot file exists) */
+} menuSaveGame_t;
+
+/* VMU card row (a1..d2). Dynamic label + free space, hidden when
+   no card. Selecting sets vmu_port/unit. */
+typedef struct {
+	menuCommon_t generic;
+	char label[96];
+	int port;
+	int unit;
+} menuCard_t;
+
+/* VMU menu section header (free/required/copy status line). The
+   label is rewritten by UI_VMURefreshMenu. */
+typedef struct {
+	menuCommon_t generic;
+	char label[128];
+} menuHeader_t;
+
 typedef struct {
 	menuCommon_t generic;
 } menuSeparator_t;
@@ -373,7 +401,25 @@ void UI_Menu_Goto_f(void);
 void UI_Menu_Key_f(void);
 void UI_Menu_Info_f(void);
 void UI_ForceMenuOff(void);
+void UI_VmuRefresh_f(void);
+void UI_Menu_VmuConfirm_f(void);
 void Menu_Size(menuFrameWork_t *menu);
+void Menu_AddItem(menuFrameWork_t *menu, void *item);
+menuSound_t SaveGame_Keydown(menuCommon_t *item, int key);
+menuSound_t Card_Keydown(menuCommon_t *item, int key);
+
+/* VMU confirm dialog (modal, reusable): pushes a menu with a
+   question and YES/NO actions. YES runs cmd then pops. */
+void UI_PushConfirm(const char *title, const char *question,
+	const char *cmd);
+
+/* Refresh VMU card/slot labels of a load/save menu (probes cards,
+   hides disconnected, updates required-blocks header). Safe to
+   call on any menu (no-op unless it has VMU items). */
+void UI_VMURefreshMenu(menuFrameWork_t *menu);
+
+/* Read-only cross-layer helpers (implemented server-side). */
+int SV_VMURequiredBlocks(void);
 
 // Widget Draw Functions
 void Separator_Draw(menuCommon_t *s);

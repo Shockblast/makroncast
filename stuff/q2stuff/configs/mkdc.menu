@@ -263,8 +263,17 @@ color = disabled #7f7f7f
 
 [loadgame]
     banner = m_banner_load_game
-    _loadgame save0
+    _vmuheader
+    _vmucard a1
+    _vmucard a2
+    _vmucard b1
+    _vmucard b2
+    _vmucard c1
+    _vmucard c2
+    _vmucard d1
+    _vmucard d2
     blank
+    _loadgame save0
     _loadgame save1
     _loadgame save2
     _loadgame save3
@@ -283,6 +292,17 @@ color = disabled #7f7f7f
 
 [savegame]
     banner = m_banner_save_game
+    _vmuheader
+    _vmucard a1
+    _vmucard a2
+    _vmucard b1
+    _vmucard b2
+    _vmucard c1
+    _vmucard c2
+    _vmucard d1
+    _vmucard d2
+    blank
+    _savegame save0
     _savegame save1
     _savegame save2
     _savegame save3

@@ -239,7 +239,7 @@ static void UI_ApplySetting(menuFrameWork_t *menu, const char *key, const char *
 
 static qboolean ui_warned_placeholder = false;
 
-static void Menu_AddItem(menuFrameWork_t *menu, void *item);
+void Menu_AddItem(menuFrameWork_t *menu, void *item);
 
 /* Disabled stand-in for unimplemented internal widgets (_loadgame,
    _savegame, _strings). Keeps the menu visible (aesthetics) with zero
@@ -300,7 +300,74 @@ static void Parse_Placeholder(menuFrameWork_t *menu, const char *label) {
 	Menu_AddItem(menu, a);
 }
 
-static void Menu_AddItem(menuFrameWork_t *menu, void *item) {
+/* Real backends for the VMU browser (replaces placeholders). The
+   script only declares rows; labels/visibility refresh on open. */
+static void Parse_SaveGame(menuFrameWork_t *menu, const char *arg,
+	qboolean is_save)
+{
+	menuSaveGame_t *s = UI_Mallocz(sizeof(*s));
+	const char *p = arg;
+	int n = 0;
+
+	while (*p && (*p < '0' || *p > '9'))
+	{
+		p++;
+	}
+
+	while (*p >= '0' && *p <= '9')
+	{
+		n = n * 10 + (*p - '0');
+		p++;
+	}
+
+	s->generic.type = is_save ? MTYPE_SAVEGAME : MTYPE_LOADGAME;
+	Q_strlcpy(s->dirname, arg, sizeof(s->dirname));
+	s->slot = n;
+	s->used = false;
+	Com_sprintf(s->label, sizeof(s->label), "%s", arg);
+	s->generic.name = s->label;
+	s->generic.draw = Action_Draw;
+	s->generic.keydown = SaveGame_Keydown;
+	Menu_AddItem(menu, s);
+}
+
+static void Parse_VmuCard(menuFrameWork_t *menu, const char *arg)
+{
+	menuCard_t *c = UI_Mallocz(sizeof(*c));
+	int port = 0, unit = 1;
+
+	if (arg && arg[0] >= 'a' && arg[0] <= 'd' &&
+		arg[1] >= '1' && arg[1] <= '2' && arg[2] == 0)
+	{
+		port = arg[0] - 'a';
+		unit = arg[1] - '0';
+	}
+
+	c->generic.type = MTYPE_VMUCARD;
+	c->port = port;
+	c->unit = unit;
+	Com_sprintf(c->label, sizeof(c->label), "%c%d",
+		'a' + port, unit);
+	c->generic.name = c->label;
+	c->generic.draw = Action_Draw;
+	c->generic.keydown = Card_Keydown;
+	Menu_AddItem(menu, c);
+}
+
+static void Parse_VmuHeader(menuFrameWork_t *menu)
+{
+	menuHeader_t *h = UI_Mallocz(sizeof(*h));
+
+	h->generic.type = MTYPE_VMUHEADER;
+	Com_sprintf(h->label, sizeof(h->label), "VMU");
+	h->generic.name = h->label;
+	h->generic.flags |= QMF_GRAYED | QMF_DISABLED;
+	h->generic.draw = Action_Draw;
+	h->generic.keydown = Action_Keydown;
+	Menu_AddItem(menu, h);
+}
+
+void Menu_AddItem(menuFrameWork_t *menu, void *item) {
 	menuCommon_t *c = (menuCommon_t *)item;
 	if (!menu->items) {
 		menu->items = UI_Mallocz(sizeof(void *) * MAX_MENU_ITEMS);
@@ -857,19 +924,58 @@ static qboolean Parse_File(const char *path, int depth) {
 					}
 				}
 				/* Internal widgets (not console commands/cvars by design).
-				   No backend yet (VMU saves pending): leave a disabled
-				   placeholder so the menu stays visible. Warn once. */
-				else if (!strcmp(cmd, "_loadgame") || !strcmp(cmd, "_savegame") ||
-					!strcmp(cmd, "_strings")) {
+				   _loadgame/_savegame/_vmucard/_vmuheader have real
+				   backends; only _strings is still a placeholder. */
+				else if (!strcmp(cmd, "_loadgame"))
+				{
+					if (Cmd_Argc() >= 2)
+					{
+						Parse_SaveGame(menu, Cmd_Argv(1),
+							false);
+					}
+					else
+					{
+						Parse_Placeholder(menu, cmd);
+					}
+				}
+				else if (!strcmp(cmd, "_savegame"))
+				{
+					if (Cmd_Argc() >= 2)
+					{
+						Parse_SaveGame(menu, Cmd_Argv(1),
+							true);
+					}
+					else
+					{
+						Parse_Placeholder(menu, cmd);
+					}
+				}
+				else if (!strcmp(cmd, "_vmucard"))
+				{
+					if (Cmd_Argc() >= 2)
+					{
+						Parse_VmuCard(menu, Cmd_Argv(1));
+					}
+					else
+					{
+						Parse_VmuCard(menu, "a1");
+					}
+				}
+				else if (!strcmp(cmd, "_vmuheader"))
+				{
+					Parse_VmuHeader(menu);
+				}
+				else if (!strcmp(cmd, "_strings"))
+				{
 					if (!ui_warned_placeholder) {
 						Com_Printf("  %s:%d: widget '%s' has no backend yet (placeholder)\n",
 							path, lineno, cmd);
 						ui_warned_placeholder = true;
 					}
-					if (Cmd_Argc() >= 2)
-						Parse_Placeholder(menu, Cmd_Argv(1));
 					else
+					{
 						Parse_Placeholder(menu, cmd);
+					}
 				}
 				/* Legacy names: redirect to the _ convention. */
 				else if (!strcmp(cmd, "loadgame") || !strcmp(cmd, "savegame") ||

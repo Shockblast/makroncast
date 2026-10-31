@@ -50,6 +50,39 @@ SV_VMUPortUnit(int *port, int *unit)
 	}
 }
 
+/* Blocks a fresh save would need (for menu headers). Builds the
+   payload into a temp buffer without touching the VMU. Returns
+   -1 when there is no live game to measure. */
+int
+SV_VMURequiredBlocks(void)
+{
+	unsigned char *buf;
+	unsigned outlen = 0;
+	char err[128];
+
+	if (sv.state != ss_game)
+	{
+		return -1;
+	}
+
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		return -1;
+	}
+
+	if (!G_BuildVMUSave(buf, VMU_MAX_PAYLOAD, &outlen, err,
+		sizeof(err)))
+	{
+		Z_Free(buf);
+		return -1;
+	}
+
+	Z_Free(buf);
+	return (int)((640 + outlen + 511) / 512);
+}
+
 /* Print a VMU payload breakdown (shared: vmusim + vmu_check) */
 static void
 SV_VmuDump(const uint8_t *buf, unsigned len)
