@@ -228,6 +228,8 @@ qboolean SV_VMUCheckApply(void);
 void SV_CreateBaseline(void);
 void SV_VMUStashStore(void);
 void SV_VMUStashWipe(void);
+void SV_VMUAutoSpill(void);
+void SV_VMUContinue_f(void);
 void SV_ClearWorld(void);
 void SV_UnlinkEdict(edict_t *ent);
 void SV_LinkEdict(edict_t *ent);

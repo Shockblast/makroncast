@@ -203,6 +203,11 @@ SV_GameMap_f(void)
 	{
 		/* wipe all the *.sav files */
 		SV_WipeSavegame("current");
+
+		/* unit change still checkpoints the departing map so
+		   Continue can replay the transition (wipe ran first,
+		   ss_game still set for trigger changes) */
+		SV_VMUAutoSpill();
 	}
 	else
 	{
@@ -215,6 +220,9 @@ SV_GameMap_f(void)
 			   (needs the live player, so before the classic save
 			   below clears the client inuse flags) */
 			SV_VMUStashStore();
+
+			/* campaign checkpoint for the Continue entry */
+			SV_VMUAutoSpill();
 
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
@@ -858,6 +866,7 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_info", SV_VmuInfo_f);
 	Cmd_AddCommand("vmu_del", SV_VmuDel_f);
 	Cmd_AddCommand("vmu_copy", SV_VmuCopy_f);
+	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

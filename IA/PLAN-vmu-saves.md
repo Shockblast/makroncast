@@ -199,7 +199,7 @@ flujo clásico no cambia.
   wipe de unidad (`*`) y carga de unit-save.
 - Fallos no-fatales: peor caso = mapa fresco.
 
-### 6b. VMU: unit-save + `MKQ2_AUTO` (apagado)
+### 6b. VMU: unit-save + `MKQ2_AUTO` (HECHO p19: spill en gamemap, `vmu_continue`, entrada Continue)
 
 ### 6b. VMU: unit-save + `MKQ2_AUTO` (apagado)
 

@@ -658,6 +658,55 @@ SV_VMUStashStore(void)
 	Com_Printf("vmu stash: %s (%u bytes)\n", sv.name, outlen);
 }
 
+/* Checkpoint the live map into the single MKQ2_AUTO file on every
+   campaign transition (called from SV_GameMap_f, both unit-change
+   and mid-unit exits). One small file, overwritten in place: the
+   menu Continue entry resumes exactly here. WipeAutos already
+   covers AUTO on new game (MKQ2_A* prefix), and a `map` command
+   never reaches this (ss_dead). */
+void
+SV_VMUAutoSpill(void)
+{
+	unsigned char *buf;
+	unsigned outlen = 0;
+	char err[128];
+	int p, u;
+
+	if (sv.state != ss_game)
+	{
+		return;
+	}
+
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		return;
+	}
+
+	if (!G_BuildVMUSave(buf, VMU_MAX_PAYLOAD, &outlen, err,
+		sizeof(err)))
+	{
+		Com_Printf("vmu auto: %s\n", err);
+		Z_Free(buf);
+		return;
+	}
+
+	SV_VMUPortUnit(&p, &u);
+
+	if (FS_VMUWrite(p, u, FS_Gamedir(), "AUTO", buf, outlen,
+		NULL, err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu auto: %s\n", err);
+	}
+	else
+	{
+		Com_Printf("vmu auto: %s (%u bytes)\n", sv.name, outlen);
+	}
+
+	Z_Free(buf);
+}
+
 /* Apply a stashed payload for the freshly spawned map (backtrack) */
 static qboolean
 SV_VMUStashApply(void)
@@ -749,21 +798,18 @@ SV_VMULoadFile(const char *path, unsigned char **outbuf, unsigned *outlen,
 
  /* PLATFORM_DC */
 
+/* Shared load tail (defined below): takes ownership of buf. */
+static void SV_VMULoadBuffered(unsigned char *buf, unsigned len);
+
 static void
 SV_LoadVMUFrom(qboolean from_vmu)
 {
-	char mapcmd[MAX_QPATH + 64];
 #ifndef PLATFORM_DC
 	char path[MAX_OSPATH];
 #endif
 	unsigned char *buf = NULL;
 	unsigned len = 0;
 	char err[128];
-	size_t pos = 0;
-	int ok = 1;
-	uint8_t ver, flags, map_id, sflags;
-	char spawnpoint[VMU_SPAWNPOINT_LEN];
-	int i;
 
 	if ((Cmd_Argc() != 2) && (Cmd_Argc() != 3))
 	{
@@ -860,6 +906,22 @@ SV_LoadVMUFrom(qboolean from_vmu)
 	}
 #endif
 
+	SV_VMULoadBuffered(buf, len);
+}
+
+/* Shared load tail: header parse + arm pending + fresh spawn.
+   Takes ownership of buf (pending on success, freed on failure).
+   vmu_pending_full is set by the caller (full slot vs world). */
+static void
+SV_VMULoadBuffered(unsigned char *buf, unsigned len)
+{
+	char mapcmd[MAX_QPATH + 64];
+	size_t pos = 0;
+	int ok = 1;
+	uint8_t ver, flags, map_id, sflags;
+	char spawnpoint[VMU_SPAWNPOINT_LEN];
+	int i;
+
 	/* light header parse for routing (full check in game) */
 	pos = 0;
 
@@ -946,6 +1008,37 @@ SV_LoadVMU_f(void)
 	SV_LoadVMUFrom(true);
 }
 
+/* Resume the campaign checkpoint (MKQ2_AUTO, written on every
+   transition). Same path as loadvmu, full snapshot. */
+void
+SV_VMUContinue_f(void)
+{
+	unsigned char *buf;
+	unsigned len = 0;
+	char err[128];
+	int p, u;
+
+	SV_VMUPortUnit(&p, &u);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		Com_Printf("vmu continue: out of memory\n");
+		return;
+	}
+
+	if (FS_VMURead(p, u, FS_Gamedir(), "AUTO", buf,
+		VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu continue: no checkpoint yet (%s)\n", err);
+		Z_Free(buf);
+		return;
+	}
+
+	vmu_pending_full = 1;
+	SV_VMULoadBuffered(buf, len);
+}
+
 void
 SV_LoadVMUSim_f(void)
 {
@@ -984,9 +1077,13 @@ SV_VmuCheck_f(void)
 		{
 			Com_sprintf(slotname, sizeof(slotname), "%.3s", s);
 		}
+		else if (!Q_strcasecmp(s, "auto"))
+		{
+			Com_sprintf(slotname, sizeof(slotname), "AUTO");
+		}
 		else
 		{
-			Com_Printf("Bad VMU slot (0-9 or Ann).\n");
+			Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
 			return;
 		}
 
@@ -1019,11 +1116,17 @@ SV_VmuCheck_f(void)
 			(slot[1] >= '0') && (slot[1] <= '9') &&
 			(slot[2] >= '0') && (slot[2] <= '9')) ||
 			((strlen(slot) == 1) && (slot[0] >= '0') &&
-			(slot[0] <= '9')))
+			(slot[0] <= '9')) ||
+			!Q_strcasecmp(slot, "auto"))
 		{
 			char slotname[8];
 
-			if (slot[0] == 'A')
+			if (!Q_strcasecmp(slot, "auto"))
+			{
+				Com_sprintf(slotname, sizeof(slotname),
+					"AUTO");
+			}
+			else if (slot[0] == 'A')
 			{
 				Com_sprintf(slotname, sizeof(slotname),
 					"%.3s", slot);
@@ -1041,6 +1144,13 @@ SV_VmuCheck_f(void)
 			if (!SV_VMULoadFile(path, &buf, &len, err,
 				sizeof(err)))
 			{
+				/* AUTO lives only in vmu_sim, never classic */
+				if (!Q_strcasecmp(slot, "auto"))
+				{
+					Com_Printf("vmu_check: %s\n", err);
+					return;
+				}
+
 				Com_sprintf(path, sizeof(path),
 					"%s/save/%s/MKQ2",
 					FS_Gamedir(), slot);
@@ -1358,6 +1468,13 @@ SV_VMUSlotName(const char *s, char *slotname, size_t slotlen)
 		return true;
 	}
 
+	/* campaign checkpoint (vmu_continue target) */
+	if (!Q_strcasecmp(s, "auto"))
+	{
+		Com_sprintf(slotname, slotlen, "AUTO");
+		return true;
+	}
+
 	return false;
 }
 
@@ -1372,13 +1489,13 @@ SV_VmuDel_f(void)
 
 	if (Cmd_Argc() != 2)
 	{
-		Com_Printf("USAGE: vmu_del <0-9|Ann>\n");
+		Com_Printf("USAGE: vmu_del <0-9|Ann|AUTO>\n");
 		return;
 	}
 
 	if (!SV_VMUSlotName(Cmd_Argv(1), slotname, sizeof(slotname)))
 	{
-		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
+		Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
 		return;
 	}
 
@@ -1416,7 +1533,7 @@ SV_VmuCopy_f(void)
 	if (!SV_VMUSlotName(Cmd_Argv(1), srcname, sizeof(srcname)) ||
 		!SV_VMUSlotName(Cmd_Argv(2), dstname, sizeof(dstname)))
 	{
-		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
+		Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
 		return;
 	}
 
