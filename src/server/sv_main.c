@@ -663,8 +663,6 @@ SV_Init(void)
 	Cvar_Get("vmu_port", "0", CVAR_ARCHIVE);
 	Cvar_Get("vmu_unit", "1", CVAR_ARCHIVE);
 #endif
-	Cvar_Get("vmu_finished", "0", 0);
-	SV_VMUSysRefresh();
 
 	sv_airaccelerate = Cvar_Get("sv_airaccelerate", "0", CVAR_LATCH);
 

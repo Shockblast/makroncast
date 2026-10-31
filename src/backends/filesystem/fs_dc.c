@@ -1,7 +1,5 @@
 #include "../../common/header/common.h"
-#include "../../common/header/vmu.h"
 #include "../hal_fs.h"
-#include "vmu_icon.h"
 #include <kos.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -309,9 +307,7 @@ IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
 	icons = (uint16_t)file[64] | ((uint16_t)file[65] << 8);
 	eye = (uint16_t)file[68] | ((uint16_t)file[69] << 8);
 
-	/* 1-frame zero-icon saves (pre-animation builds) still load. */
-	if ((icons < 1) || (icons > VMU_ICON_FRAMES) ||
-		(eye != VMUPKG_EC_NONE))
+	if ((icons != 1) || (eye != VMUPKG_EC_NONE))
 	{
 		Com_sprintf(err, errlen, "unexpected package (icons %d eye %d)",
 			icons, eye);
@@ -364,6 +360,8 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	vmu_pkg_t pkg;
 	unsigned written = 0;
 	int need, free;
+	static uint16_t vmu_icon_pal[16] = {0};
+	static uint8_t vmu_icon[512] = {0};
 
 	(void)gamedir;
 
@@ -386,7 +384,7 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 		return -1;
 	}
 
-	need = ((128 + 512 * VMU_ICON_FRAMES) + (int)len + 511) / 512;
+	need = (640 + (int)len + 511) / 512;
 	free = vmufs_free_blocks(dev);
 
 	if (free < need)
@@ -407,49 +405,17 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	}
 
 	memset(&pkg, 0, sizeof(pkg));
-	/* BIOS listing: game title + human-readable slot purpose.
-	   Filenames stay MKQ2_* (compat); only descs are cosmetic. */
-	Q_strlcpy(pkg.desc_short, "Quake II", sizeof(pkg.desc_short));
-
-	if ((strlen(slot) == 2) && (slot[0] == 'S') &&
-		(slot[1] >= '0') && (slot[1] <= '9'))
-	{
-		Com_sprintf(desc, sizeof(desc), "Slot %c", slot[1]);
-	}
-	else if (!strcmp(slot, "AUTO"))
-	{
-		Com_sprintf(desc, sizeof(desc), "Auto checkpoint");
-	}
-	else if ((strlen(slot) == 3) && (slot[0] == 'A') &&
-		(slot[1] >= '0') && (slot[1] <= '9') &&
-		(slot[2] >= '0') && (slot[2] <= '9'))
-	{
-		int mid = (slot[1] - '0') * 10 + (slot[2] - '0');
-
-		if ((mid >= 0) && (mid < VMU_MAP_COUNT))
-		{
-			Com_sprintf(desc, sizeof(desc), "Trail %s",
-				vmu_map_names[mid]);
-		}
-		else
-		{
-			Com_sprintf(desc, sizeof(desc), "Trail %s", slot);
-		}
-	}
-	else
-	{
-		Com_sprintf(desc, sizeof(desc), "MKV1 %s", slot);
-	}
-
+	Com_sprintf(desc, sizeof(desc), "MKV1 %s", slot);
+	Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
 	Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
 	Q_strlcpy(pkg.app_id, "MAKRONCAST_Q2", sizeof(pkg.app_id));
-	pkg.icon_cnt = VMU_ICON_FRAMES;
-	pkg.icon_anim_speed = VMU_ICON_ANIM;
+	pkg.icon_cnt = 1;
+	pkg.icon_anim_speed = 0;
 	pkg.eyecatch_type = VMUPKG_EC_NONE;
 	pkg.data_len = len;
 	pkg.data = (uint8_t *)buf;
 	memcpy(pkg.icon_pal, vmu_icon_pal, sizeof(pkg.icon_pal));
-	pkg.icon_data = (uint8_t *)vmu_icon_frames;
+	pkg.icon_data = vmu_icon;
 
 	if (fs_vmu_set_header(fd, &pkg) < 0)
 	{
@@ -483,60 +449,11 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	return 0;
 }
 
-/* Hotplug: KOS rescans the maple bus itself and fires attach/detach
-   callbacks (attach runs in IRQ context, so it only sets a flag).
-   The menu polls the flag per frame while open and re-probes on
-   change: inserting a card with the browser open updates the list
-   with no manual refresh. Hooking is lazy (first VMU call). */
-static volatile int vmu_topo_dirty = 0;
-static qboolean vmu_topo_hooked = false;
-
-static void
-VMU_TopologyEvent(maple_device_t *dev, void *ud)
-{
-	(void)dev;
-	(void)ud;
-	vmu_topo_dirty = 1;
-}
-
-static void
-VMU_HookTopology(void)
-{
-	if (vmu_topo_hooked)
-	{
-		return;
-	}
-
-	vmu_topo_hooked = true;
-	maple_attach_callback(MAPLE_FUNC_MEMCARD, VMU_TopologyEvent, NULL);
-	maple_detach_callback(MAPLE_FUNC_MEMCARD, VMU_TopologyEvent, NULL);
-}
-
-/* Returns 1 once per topology change (clears the flag). Client polls
-   this while a load/save menu is open. */
-int
-IO_VMUTopologyChanged(void)
-{
-	VMU_HookTopology();
-
-	if (vmu_topo_dirty)
-	{
-		vmu_topo_dirty = 0;
-		return 1;
-	}
-
-	return 0;
-}
-
 int
 IO_VMUCardStatus(int port, int unit, int *freeblocks)
 {
 	maple_device_t *dev;
 	int freeb;
-
-	VMU_HookTopology();
-
-	VMU_HookTopology();
 
 	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
 	{
@@ -685,49 +602,4 @@ IO_VMUWipeAutos(int port, int unit, const char *gamedir, char *err,
 
 	free(dir);
 	return 0;
-}
-
-/* List MKQ2_* slot files (names only, single directory read). */
-int
-IO_VMUList(int port, int unit, const char *gamedir, char names[][16],
-	int cap)
-{
-	maple_device_t *dev;
-	vmu_dir_t *dir = NULL;
-	int count = 0;
-	int i, n = 0;
-
-	(void)gamedir;
-
-	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2) ||
-		!names || (cap <= 0))
-	{
-		return -1;
-	}
-
-	dev = maple_enum_dev(port, unit);
-
-	if (!dev || !(dev->info.functions & MAPLE_FUNC_MEMCARD))
-	{
-		return -1;
-	}
-
-	if (vmufs_readdir(dev, &dir, &count) != 0)
-	{
-		return -1;
-	}
-
-	for (i = 0; (i < count) && (n < cap); i++)
-	{
-		if (strncmp(dir[i].filename, "MKQ2_", 5) != 0)
-		{
-			continue;
-		}
-
-		Q_strlcpy(names[n], dir[i].filename, 16);
-		n++;
-	}
-
-	free(dir);
-	return n;
 }

@@ -199,7 +199,7 @@ flujo clásico no cambia.
   wipe de unidad (`*`) y carga de unit-save.
 - Fallos no-fatales: peor caso = mapa fresco.
 
-### 6b. VMU: unit-save + `MKQ2_AUTO` (HECHO p19: spill en gamemap, `vmu_continue`, entrada Continue)
+### 6b. VMU: unit-save + `MKQ2_AUTO` (apagado)
 
 ### 6b. VMU: unit-save + `MKQ2_AUTO` (apagado)
 
@@ -400,28 +400,3 @@ obligatorio; índice 41 = bonus "Health" (classname NULL) → guardar
 Multi-mapa en VMU, recolocar `config.cfg`, emulación VMU en PC,
 zlib-full aparcado (streaming por `sg_*`, residencia simple garantizada
 por `GAME_FreeTags` en `savegame.c:1186,1504`).
-
-## 12. Futuro: menú unificado + política de refresh (2026-10-31)
-
-- Refresh solo al entrar a save/load (hook `UI_PushMenu`, ya así) +
-  acción manual `refresh list` (`menu_vmu_refresh`, ya en mkdc.menu).
-  Sin polling, sin scan-once en boot.
-- Menú unificado save+load (pendiente de diseño): una sola lista de
-  slots; Enter sobre slot → sub-menú de acción
-  (load|save|delete|copy) → confirm modal existente. Requiere widget
-  o sub-menú nuevo; el modal YES/NO ya es reutilizable.
-
-## 13. Icono: aparcado (2026-10-31)
-
-3 frames es el tope BIOS (4 = red-X), velocidad 8, fondo oliva 4b5b27.
-La rotación con 3 frames no convence: pendiente de rediseño (2 frames
-ping-pong, otro arte, o estático). Sin cambios de código hasta entonces.
-
-## 14. MKQ2_SYS: finished (2026-10-31, HECHO p21)
-
-Fichero global diminuto (MKS1 v1, 8 B): bit finished. Se marca en
-salida gameplay desde boss2 (su exit es gamemap "base1": hay
-transición real), se limpia en `map`, cambio de unidad (wipe),
-load de slot y al reabrir otra salida. `vmu_continue` rehúsa con
-finished=1 ("campaign completed"). Cvar `vmu_finished` (no archivada)
-para futuro menú. Reserva para settings (nombre/skin/sensibilidad).

@@ -29,14 +29,6 @@
 #include "../common/header/vmu.h"
 #include "../backends/hal_fs.h"
 
-/* v7 unit container helpers (defined below, used by dump/apply) */
-static qboolean SV_VMUTrailParse(const unsigned char *buf, unsigned total,
-	unsigned *v6len, unsigned *tcount, unsigned *tbody);
-static void SV_VMUTrailToStash(const unsigned char *buf, unsigned total);
-static qboolean SV_VMUAssembleUnit(unsigned char *out, unsigned cap,
-	unsigned *outlen, char *err, size_t errlen);
-static void SV_VMUSysWrite(int finished);
-
 /* Resolve the selected card (vmu_port/vmu_unit) with clamping. */
 void
 SV_VMUPortUnit(int *port, int *unit)
@@ -56,39 +48,6 @@ SV_VMUPortUnit(int *port, int *unit)
 	{
 		*unit = 1;
 	}
-}
-
-/* Blocks a fresh save would need (for menu headers). Builds the
-   payload into a temp buffer without touching the VMU. Returns
-   -1 when there is no live game to measure. */
-int
-SV_VMURequiredBlocks(void)
-{
-	unsigned char *buf;
-	unsigned outlen = 0;
-	char err[128];
-
-	if (sv.state != ss_game)
-	{
-		return -1;
-	}
-
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
-
-	if (!buf)
-	{
-		return -1;
-	}
-
-	if (!SV_VMUAssembleUnit(buf, VMU_UNIT_MAX, &outlen, err,
-		sizeof(err)))
-	{
-		Z_Free(buf);
-		return -1;
-	}
-
-	Z_Free(buf);
-	return (int)(((128 + 512 * VMU_ICON_FRAMES) + outlen + 511) / 512);
 }
 
 /* Print a VMU payload breakdown (shared: vmusim + vmu_check) */
@@ -277,51 +236,6 @@ SV_VmuDump(const uint8_t *buf, unsigned len)
 
 	if (!ok || (pos != len))
 	{
-		/* v7 unit file: print the carried trail, then account all
-		   bytes (the v6 core parse stops at pos == v6len) */
-		if (ok && (len >= 8) && (buf[4] == 7) && (pos < len))
-		{
-			unsigned v6len = 0, tcount = 0, tbody = 0;
-			unsigned ti, tp;
-
-			if (SV_VMUTrailParse(buf, len, &v6len, &tcount,
-				&tbody) && (pos <= v6len))
-			{
-				tp = tbody;
-				Com_Printf("  trail %u map(s):", tcount);
-
-				for (ti = 0; ti < tcount; ti++)
-				{
-					unsigned mid, elen;
-
-					if (tp + 3 > len - 4)
-					{
-						break;
-					}
-
-					mid = buf[tp];
-					elen = (unsigned)buf[tp + 1] |
-						((unsigned)buf[tp + 2] << 8);
-					tp += 3;
-
-					if ((tp + elen > len - 4) ||
-						(mid >= VMU_MAP_COUNT))
-					{
-						break;
-					}
-
-					Com_Printf(" %s", vmu_map_names[mid]);
-					tp += elen;
-				}
-
-				Com_Printf("\n");
-				pos = len;
-			}
-		}
-	}
-
-	if (!ok || (pos != len))
-	{
 		int padok = ok ? 1 : 0;
 		size_t q;
 
@@ -439,15 +353,14 @@ SV_WriteVMUSidecar(const char *subdir)
 		return;
 	}
 
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
 
 	if (!buf)
 	{
 		return;
 	}
 
-	if (!SV_VMUAssembleUnit(buf, VMU_UNIT_MAX, &outlen, err,
-		sizeof(err)))
+	if (!G_BuildVMUSave(buf, VMU_MAX_PAYLOAD, &outlen, err, sizeof(err)))
 	{
 		Com_Printf("vmu sidecar: %s\n", err);
 		Z_Free(buf);
@@ -566,7 +479,7 @@ SV_Vmusim_f(void)
    of the live unit for backtracking without files.            */
 /* ========================================================== */
 
-#define VMU_MAX_FILESIZE 20480
+#define VMU_MAX_FILESIZE 8192
 
 static unsigned char *vmu_pending = NULL;
 static unsigned vmu_pending_len = 0;
@@ -632,182 +545,6 @@ SV_VMUStashWipe(void)
 		vmu_stash[i].map_id = -1;
 		vmu_stash[i].len = 0;
 	}
-}
-
-/* v7 trail section: appended after the 512-padded v6 payload:
-   [trailcount u8][entries: map_id u8, len u16 LE, payload bytes]
-   [footer "UT" + v6len u16 LE]. The footer sits at the fixed end of
-   the file, so readers locate the trail without re-parsing v6. */
-static qboolean
-SV_VMUTrailParse(const unsigned char *buf, unsigned total,
-	unsigned *v6len, unsigned *tcount, unsigned *tbody)
-{
-	unsigned n, pos;
-
-	if (!buf || (total < VMU_BASE_SIZE + 5))
-	{
-		return false;
-	}
-
-	if ((buf[total - 4] != VMU_TRAIL_MAGIC_0) ||
-		(buf[total - 3] != VMU_TRAIL_MAGIC_1))
-	{
-		return false;
-	}
-
-	*v6len = (unsigned)buf[total - 2] |
-		((unsigned)buf[total - 1] << 8);
-
-	if ((*v6len < VMU_BASE_SIZE) || (*v6len > total - 4))
-	{
-		return false;
-	}
-
-	pos = *v6len;
-
-	if (pos + 1 > total - 4)
-	{
-		return false;
-	}
-
-	n = buf[pos++];
-
-	if (n > VMU_TRAIL_MAX)
-	{
-		return false;
-	}
-
-	*tcount = n;
-	*tbody = pos;
-	return true;
-}
-
-/* Restore the backtrack history carried inside a unit file: wipe
-   the live stash and insert each trail entry (bit-exact v6 payload
-   with its own map id). Malformed trail = ignore it, the current
-   map still applies. */
-static void
-SV_VMUTrailToStash(const unsigned char *buf, unsigned total)
-{
-	unsigned v6len = 0, tcount = 0, tbody = 0;
-	unsigned pos, i;
-
-	if (!SV_VMUTrailParse(buf, total, &v6len, &tcount, &tbody))
-	{
-		return;
-	}
-
-	SV_VMUStashInit();
-
-	for (i = 0; i < 8; i++)
-	{
-		vmu_stash[i].map_id = -1;
-		vmu_stash[i].buf = NULL;
-		vmu_stash[i].len = 0;
-	}
-
-	pos = tbody;
-
-	for (i = 0; i < tcount; i++)
-	{
-		unsigned mid, elen;
-		unsigned char *ebuf;
-
-		if (pos + 3 > total - 4)
-		{
-			break;
-		}
-
-		mid = buf[pos];
-		elen = (unsigned)buf[pos + 1] |
-			((unsigned)buf[pos + 2] << 8);
-		pos += 3;
-
-		if ((elen < VMU_BASE_SIZE) || (elen > VMU_MAX_PAYLOAD) ||
-			(pos + elen > total - 4))
-		{
-			break;
-		}
-
-		ebuf = Z_TagMalloc(elen, TAG_SAVEGAME);
-
-		if (!ebuf)
-		{
-			break;
-		}
-
-		memcpy(ebuf, buf + pos, elen);
-		pos += elen;
-		vmu_stash[i].map_id = (int)mid;
-		vmu_stash[i].buf = ebuf;
-		vmu_stash[i].len = elen;
-	}
-}
-
-/* Assemble the single-file unit save: current map payload (v6 core)
-   plus up to VMU_TRAIL_MAX newest stash entries (own unit, current
-   map excluded), plus the locating footer. Single pass: reserve the
-   count byte, emit entries newest-first, back-patch the count. */
-static qboolean
-SV_VMUAssembleUnit(unsigned char *out, unsigned cap, unsigned *outlen,
-	char *err, size_t errlen)
-{
-	unsigned cur = 0;
-	unsigned countpos;
-	unsigned char n = 0;
-	int mid, i;
-
-	if (!out || (cap < VMU_UNIT_MAX) || !outlen)
-	{
-		if (err)
-		{
-			Q_strlcpy(err, "bad unit buffer", errlen);
-		}
-		return false;
-	}
-
-	if (!G_BuildVMUSave(out, cap, &cur, err, errlen))
-	{
-		return false;
-	}
-
-	mid = vmu_map_id(sv.name);
-	countpos = cur;
-	out[cur++] = 0;
-
-	/* newest first: stash slot 7 is the latest stored */
-	for (i = 7; (i >= 0) && (n < VMU_TRAIL_MAX); i--)
-	{
-		if ((vmu_stash[i].map_id < 0) || !vmu_stash[i].buf ||
-			(vmu_stash[i].map_id == mid))
-		{
-			continue;
-		}
-
-		if (cur + 1 + 2 + vmu_stash[i].len + 4 > cap)
-		{
-			break;
-		}
-
-		out[cur++] = (unsigned char)vmu_stash[i].map_id;
-		out[cur++] = (unsigned char)(vmu_stash[i].len & 0xFF);
-		out[cur++] = (unsigned char)((vmu_stash[i].len >> 8) & 0xFF);
-		memcpy(out + cur, vmu_stash[i].buf, vmu_stash[i].len);
-		cur += vmu_stash[i].len;
-		n++;
-	}
-
-	out[countpos] = n;
-
-	/* footer: fixed end marker + v6 length for O(1) location.
-	   countpos doubles as the v6 length (count sits right after). */
-	out[cur++] = VMU_TRAIL_MAGIC_0;
-	out[cur++] = VMU_TRAIL_MAGIC_1;
-	out[cur++] = (unsigned char)(countpos & 0xFF);
-	out[cur++] = (unsigned char)((countpos >> 8) & 0xFF);
-
-	*outlen = cur;
-	return true;
 }
 
 /* Snapshot the live map into the unit stash (call before SV_Map) */
@@ -886,150 +623,6 @@ SV_VMUStashStore(void)
 	vmu_stash[slot].len = outlen;
 
 	Com_Printf("vmu stash: %s (%u bytes)\n", sv.name, outlen);
-}
-
-/* finished tracks the last gameplay departure: leaving boss2
-   completes the campaign, any other departure reopens it. Written
-   only on change, so normal transitions cost zero VMU I/O. */
-void
-SV_VMUTransitFinished(void)
-{
-	int fin;
-
-	if (vmu_map_id(sv.name) == vmu_map_id("boss2"))
-	{
-		fin = 1;
-	}
-	else
-	{
-		fin = 0;
-	}
-
-	if (fin != (int)Cvar_VariableValue("vmu_finished"))
-	{
-		SV_VMUSysWrite(fin);
-	}
-}
-
-/* Checkpoint the live unit into the single MKQ2_AUTO file on every
-   gameplay transition (called from SV_GameMap_f, both unit-change
-   and mid-unit exits). One self-contained file, overwritten in place:
-   the menu Continue entry resumes exactly here, history included.
-   WipeAutos already covers AUTO on new game, and a `map` command
-   never reaches this (ss_game + vmu_transit gates). */
-void
-SV_VMUAutoSpill(void)
-{
-	unsigned char *buf;
-	unsigned outlen = 0;
-	char err[128];
-	int p, u;
-
-	if (sv.state != ss_game)
-	{
-		return;
-	}
-
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
-
-	if (!buf)
-	{
-		return;
-	}
-
-	if (!SV_VMUAssembleUnit(buf, VMU_UNIT_MAX, &outlen, err,
-		sizeof(err)))
-	{
-		Com_Printf("vmu auto: %s\n", err);
-		Z_Free(buf);
-		return;
-	}
-
-	SV_VMUPortUnit(&p, &u);
-
-	if (FS_VMUWrite(p, u, FS_Gamedir(), "AUTO", buf, outlen,
-		NULL, err, sizeof(err)) != 0)
-	{
-		Com_Printf("vmu auto: %s\n", err);
-	}
-	else
-	{
-		Com_Printf("vmu auto: %s (%u bytes)\n", sv.name, outlen);
-	}
-
-	Z_Free(buf);
-}
-
-/* MKQ2_SYS: global campaign file. Only the finished bit exists so
-   far (set on gameplay exit from boss2 = campaign completed).
-   Exposed as the plain (non-archived) cvar vmu_finished. */
-#define VMU_SYS_LEN 8
-
-void
-SV_VMUSysRefresh(void)
-{
-	unsigned char buf[VMU_SYS_LEN];
-	unsigned len = 0;
-	char err[128];
-	int p, u;
-
-	SV_VMUPortUnit(&p, &u);
-
-	if (FS_VMURead(p, u, FS_Gamedir(), "SYS", buf, sizeof(buf),
-		&len, err, sizeof(err)) != 0)
-	{
-		Cvar_Set("vmu_finished", "0");
-		return;
-	}
-
-	if ((len != VMU_SYS_LEN) || (buf[0] != 'M') || (buf[1] != 'K') ||
-		(buf[2] != 'S') || (buf[3] != '1') || (buf[4] != 1))
-	{
-		Cvar_Set("vmu_finished", "0");
-		return;
-	}
-
-	Cvar_Set("vmu_finished", (buf[5] & 1) ? "1" : "0");
-}
-
-static void
-SV_VMUSysWrite(int finished)
-{
-	unsigned char buf[VMU_SYS_LEN];
-	char err[128];
-	int p, u;
-
-	memset(buf, 0, sizeof(buf));
-	buf[0] = 'M';
-	buf[1] = 'K';
-	buf[2] = 'S';
-	buf[3] = '1';
-	buf[4] = 1;
-	buf[5] = finished ? 1 : 0;
-
-	SV_VMUPortUnit(&p, &u);
-
-	if (FS_VMUWrite(p, u, FS_Gamedir(), "SYS", buf, sizeof(buf),
-		NULL, err, sizeof(err)) != 0)
-	{
-		Com_Printf("vmu sys: %s\n", err);
-		return;
-	}
-
-	SV_VMUSysRefresh();
-}
-
-/* Drop the SYS file (new game / unit reset): campaign no longer
-   finished. Quiet when missing. */
-void
-SV_VMUSysClear(void)
-{
-	char err[128];
-	int p, u;
-
-	SV_VMUPortUnit(&p, &u);
-	FS_VMUDelete(p, u, FS_Gamedir(), "SYS", err, sizeof(err));
-	SV_VMUSysRefresh();
 }
 
 /* Apply a stashed payload for the freshly spawned map (backtrack) */
@@ -1123,18 +716,21 @@ SV_VMULoadFile(const char *path, unsigned char **outbuf, unsigned *outlen,
 
  /* PLATFORM_DC */
 
-/* Shared load tail (defined below): takes ownership of buf. */
-static void SV_VMULoadBuffered(unsigned char *buf, unsigned len);
-
 static void
 SV_LoadVMUFrom(qboolean from_vmu)
 {
+	char mapcmd[MAX_QPATH + 64];
 #ifndef PLATFORM_DC
 	char path[MAX_OSPATH];
 #endif
 	unsigned char *buf = NULL;
 	unsigned len = 0;
 	char err[128];
+	size_t pos = 0;
+	int ok = 1;
+	uint8_t ver, flags, map_id, sflags;
+	char spawnpoint[VMU_SPAWNPOINT_LEN];
+	int i;
 
 	if ((Cmd_Argc() != 2) && (Cmd_Argc() != 3))
 	{
@@ -1196,7 +792,7 @@ SV_LoadVMUFrom(qboolean from_vmu)
 
 		SV_VMUPortUnit(&p, &u);
 
-		buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
+		buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
 
 		if (!buf)
 		{
@@ -1210,7 +806,7 @@ SV_LoadVMUFrom(qboolean from_vmu)
 			Com_sprintf(slotname, sizeof(slotname), "S%c", s[0]);
 
 			if (FS_VMURead(p, u, FS_Gamedir(), slotname, buf,
-				VMU_UNIT_MAX, &len, err, sizeof(err)) != 0)
+				VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 			{
 				Com_Printf("VMU load: %s\n", err);
 				Z_Free(buf);
@@ -1230,28 +826,6 @@ SV_LoadVMUFrom(qboolean from_vmu)
 		return;
 	}
 #endif
-
-	/* resuming a slot is mid-campaign by definition */
-	if (Cvar_VariableValue("vmu_finished") > 0)
-	{
-		SV_VMUSysWrite(0);
-	}
-
-	SV_VMULoadBuffered(buf, len);
-}
-
-/* Shared load tail: header parse + arm pending + fresh spawn.
-   Takes ownership of buf (pending on success, freed on failure).
-   vmu_pending_full is set by the caller (full slot vs world). */
-static void
-SV_VMULoadBuffered(unsigned char *buf, unsigned len)
-{
-	char mapcmd[MAX_QPATH + 64];
-	size_t pos = 0;
-	int ok = 1;
-	uint8_t ver, flags, map_id, sflags;
-	char spawnpoint[VMU_SPAWNPOINT_LEN];
-	int i;
 
 	/* light header parse for routing (full check in game) */
 	pos = 0;
@@ -1308,10 +882,8 @@ SV_VMULoadBuffered(unsigned char *buf, unsigned len)
 	   client slots and the reconnect finds "server is full". */
 	SV_InitGame();
 
-	/* a load starts a new live context: drop stale unit stash,
-	   then restore the backtrack history carried in the file */
+	/* a load starts a new live context: drop stale unit stash */
 	SV_VMUStashWipe();
-	SV_VMUTrailToStash(buf, len);
 
 	/* cross-level state before SpawnEntities (like a classic load) */
 	G_VMUPreSpawn(sflags);
@@ -1339,45 +911,6 @@ void
 SV_LoadVMU_f(void)
 {
 	SV_LoadVMUFrom(true);
-}
-
-/* Resume the campaign checkpoint (MKQ2_AUTO, written on every
-   transition). Same path as loadvmu, full snapshot. */
-void
-SV_VMUContinue_f(void)
-{
-	unsigned char *buf;
-	unsigned len = 0;
-	char err[128];
-	int p, u;
-
-	/* a finished campaign has no "where I left off": the AUTO
-	   checkpoint is the final exit, looping it is not resuming */
-	if (Cvar_VariableValue("vmu_finished") > 0)
-	{
-		Com_Printf("vmu continue: campaign completed (new game to replay)\n");
-		return;
-	}
-
-	SV_VMUPortUnit(&p, &u);
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
-
-	if (!buf)
-	{
-		Com_Printf("vmu continue: out of memory\n");
-		return;
-	}
-
-	if (FS_VMURead(p, u, FS_Gamedir(), "AUTO", buf,
-		VMU_UNIT_MAX, &len, err, sizeof(err)) != 0)
-	{
-		Com_Printf("vmu continue: no checkpoint yet (%s)\n", err);
-		Z_Free(buf);
-		return;
-	}
-
-	vmu_pending_full = 1;
-	SV_VMULoadBuffered(buf, len);
 }
 
 void
@@ -1418,19 +951,15 @@ SV_VmuCheck_f(void)
 		{
 			Com_sprintf(slotname, sizeof(slotname), "%.3s", s);
 		}
-		else if (!Q_strcasecmp(s, "auto"))
-		{
-			Com_sprintf(slotname, sizeof(slotname), "AUTO");
-		}
 		else
 		{
-			Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
+			Com_Printf("Bad VMU slot (0-9 or Ann).\n");
 			return;
 		}
 
 		SV_VMUPortUnit(&p, &u);
 
-		buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
+		buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
 
 		if (!buf)
 		{
@@ -1440,7 +969,7 @@ SV_VmuCheck_f(void)
 
 		{
 			if (FS_VMURead(p, u, FS_Gamedir(), slotname, buf,
-				VMU_UNIT_MAX, &len, err, sizeof(err)) != 0)
+				VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 			{
 				Com_Printf("vmu_check: %s\n", err);
 				Z_Free(buf);
@@ -1457,17 +986,11 @@ SV_VmuCheck_f(void)
 			(slot[1] >= '0') && (slot[1] <= '9') &&
 			(slot[2] >= '0') && (slot[2] <= '9')) ||
 			((strlen(slot) == 1) && (slot[0] >= '0') &&
-			(slot[0] <= '9')) ||
-			!Q_strcasecmp(slot, "auto"))
+			(slot[0] <= '9')))
 		{
 			char slotname[8];
 
-			if (!Q_strcasecmp(slot, "auto"))
-			{
-				Com_sprintf(slotname, sizeof(slotname),
-					"AUTO");
-			}
-			else if (slot[0] == 'A')
+			if (slot[0] == 'A')
 			{
 				Com_sprintf(slotname, sizeof(slotname),
 					"%.3s", slot);
@@ -1485,13 +1008,6 @@ SV_VmuCheck_f(void)
 			if (!SV_VMULoadFile(path, &buf, &len, err,
 				sizeof(err)))
 			{
-				/* AUTO lives only in vmu_sim, never classic */
-				if (!Q_strcasecmp(slot, "auto"))
-				{
-					Com_Printf("vmu_check: %s\n", err);
-					return;
-				}
-
 				Com_sprintf(path, sizeof(path),
 					"%s/save/%s/MKQ2",
 					FS_Gamedir(), slot);
@@ -1537,6 +1053,53 @@ havefile:;
 
 /* Called at the top of SV_CheckForSavegame: explicit load wins,
    then unit stash (DC backtrack), then the classic files. */
+/* Cold-boot backtrack: persisted trail from a previous session.
+   World-only (the player keeps the entry spawn + live loadout). */
+static qboolean
+SV_VMUAutoApply(void)
+{
+	int id, p, u;
+	char autoname[8], err[128];
+	unsigned char *buf;
+	unsigned len = 0;
+
+	err[0] = 0;
+	id = vmu_map_id(sv.name);
+
+	if (id < 0)
+	{
+		return false;
+	}
+
+	SV_VMUPortUnit(&p, &u);
+	Com_sprintf(autoname, sizeof(autoname), "A%02d", id);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		return false;
+	}
+
+	if (FS_VMURead(p, u, FS_Gamedir(), autoname, buf, VMU_MAX_PAYLOAD,
+		&len, err, sizeof(err)) != 0)
+	{
+		Z_Free(buf);
+		return false;
+	}
+
+	if (G_ApplyVMUSave(buf, len, 0, err, sizeof(err)))
+	{
+		Com_Printf("Restored %s state (trail file).\n", sv.name);
+	}
+	else
+	{
+		Com_Printf("VMU trail: %s\n", err);
+	}
+
+	Z_Free(buf);
+	return true;
+}
+
 qboolean
 SV_VMUCheckApply(void)
 {
@@ -1566,7 +1129,12 @@ SV_VMUCheckApply(void)
 		return true;
 	}
 
-	return SV_VMUStashApply();
+	if (SV_VMUStashApply())
+	{
+		return true;
+	}
+
+	return SV_VMUAutoApply();
 }
 
 /* Save the live map as a VMU slot (DC: /vmu/a1/MKQ2_Sn,
@@ -1599,7 +1167,7 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
 
 	if (!buf)
 	{
@@ -1607,9 +1175,7 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	/* single self-contained file: current map + live-unit trail */
-	if (!SV_VMUAssembleUnit(buf, VMU_UNIT_MAX, &outlen, err,
-		sizeof(err)))
+	if (!G_BuildVMUSave(buf, VMU_MAX_PAYLOAD, &outlen, err, sizeof(err)))
 	{
 		Com_Printf("savevmu: %s\n", err);
 		Z_Free(buf);
@@ -1634,6 +1200,48 @@ SV_SaveVMU_f(void)
 		{
 			Com_Printf("savevmu: slot %c (%u bytes, ~%d blocks)\n",
 				s[0], outlen, blocks);
+		}
+
+		/* spill the live-unit trail to per-map auto files so a
+		   later boot can backtrack through visited maps without
+		   the stash */
+		{
+			char autoname[8];
+			int i, mid;
+
+			mid = vmu_map_id(sv.name);
+
+			if (mid >= 0)
+			{
+				Com_sprintf(autoname, sizeof(autoname), "A%02d",
+					mid);
+
+				if (FS_VMUWrite(p, u, FS_Gamedir(), autoname,
+					buf, outlen, NULL, err, sizeof(err)) != 0)
+				{
+					Com_Printf("savevmu trail: %s\n", err);
+				}
+			}
+
+			for (i = 0; i < 8; i++)
+			{
+				if ((vmu_stash[i].map_id < 0) ||
+					!vmu_stash[i].buf ||
+					(vmu_stash[i].map_id == mid))
+				{
+					continue;
+				}
+
+				Com_sprintf(autoname, sizeof(autoname), "A%02d",
+					vmu_stash[i].map_id);
+
+				if (FS_VMUWrite(p, u, FS_Gamedir(), autoname,
+					vmu_stash[i].buf, vmu_stash[i].len,
+					NULL, err, sizeof(err)) != 0)
+				{
+					Com_Printf("savevmu trail: %s\n", err);
+				}
+			}
 		}
 	}
 
@@ -1717,13 +1325,6 @@ SV_VMUSlotName(const char *s, char *slotname, size_t slotlen)
 		return true;
 	}
 
-	/* campaign checkpoint (vmu_continue target) */
-	if (!Q_strcasecmp(s, "auto"))
-	{
-		Com_sprintf(slotname, slotlen, "AUTO");
-		return true;
-	}
-
 	return false;
 }
 
@@ -1738,13 +1339,13 @@ SV_VmuDel_f(void)
 
 	if (Cmd_Argc() != 2)
 	{
-		Com_Printf("USAGE: vmu_del <0-9|Ann|AUTO>\n");
+		Com_Printf("USAGE: vmu_del <0-9|Ann>\n");
 		return;
 	}
 
 	if (!SV_VMUSlotName(Cmd_Argv(1), slotname, sizeof(slotname)))
 	{
-		Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
+		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
 		return;
 	}
 
@@ -1782,7 +1383,7 @@ SV_VmuCopy_f(void)
 	if (!SV_VMUSlotName(Cmd_Argv(1), srcname, sizeof(srcname)) ||
 		!SV_VMUSlotName(Cmd_Argv(2), dstname, sizeof(dstname)))
 	{
-		Com_Printf("Bad VMU slot (0-9, Ann or AUTO).\n");
+		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
 		return;
 	}
 
@@ -1802,7 +1403,7 @@ SV_VmuCopy_f(void)
 		}
 	}
 
-	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
 
 	if (!buf)
 	{
@@ -1811,7 +1412,7 @@ SV_VmuCopy_f(void)
 	}
 
 	if (FS_VMURead(p, u, FS_Gamedir(), srcname, buf,
-		VMU_UNIT_MAX, &len, err, sizeof(err)) != 0)
+		VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
 	{
 		Com_Printf("vmu_copy: %s\n", err);
 		Z_Free(buf);

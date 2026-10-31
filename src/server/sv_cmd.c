@@ -27,7 +27,6 @@
  */
 
 #include "header/server.h"
-#include "../common/header/vmu.h"
 
 /*
  * Specify a list of master servers
@@ -204,20 +203,6 @@ SV_GameMap_f(void)
 	{
 		/* wipe all the *.sav files */
 		SV_WipeSavegame("current");
-
-		/* gameplay transition only (the game sets vmu_transit
-		   around its own changelevel request; console jumps and
-		   `map` never checkpoint the VMU) */
-		if (Cvar_VariableValue("vmu_transit") > 0)
-		{
-			Cvar_Set("vmu_transit", "0");
-
-			/* unit change still checkpoints the departing map so
-			   Continue can replay the transition (wipe ran first,
-			   ss_game still set for trigger changes) */
-			SV_VMUAutoSpill();
-			SV_VMUTransitFinished();
-		}
 	}
 	else
 	{
@@ -230,14 +215,6 @@ SV_GameMap_f(void)
 			   (needs the live player, so before the classic save
 			   below clears the client inuse flags) */
 			SV_VMUStashStore();
-
-			/* gameplay transition only (see above) */
-			if (Cvar_VariableValue("vmu_transit") > 0)
-			{
-				Cvar_Set("vmu_transit", "0");
-				SV_VMUAutoSpill();
-				SV_VMUTransitFinished();
-			}
 
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
@@ -881,7 +858,6 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_info", SV_VmuInfo_f);
 	Cmd_AddCommand("vmu_del", SV_VmuDel_f);
 	Cmd_AddCommand("vmu_copy", SV_VmuCopy_f);
-	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

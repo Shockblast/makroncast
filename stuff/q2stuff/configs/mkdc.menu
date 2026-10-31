@@ -265,26 +265,18 @@ color = disabled #7f7f7f
 
 [loadgame]
     banner = m_banner_load_game
-    _vmuheader
     action "refresh list" "menu_vmu_refresh"
     blank
     separator "Controller A"
-    _vmucard a1
-    _vmucard a2
     blank
     separator "Controller B"
-    _vmucard b1
-    _vmucard b2
     blank
     separator "Controller C"
-    _vmucard c1
-    _vmucard c2
     blank
     separator "Controller D"
-    _vmucard d1
-    _vmucard d2
     blank
     _loadgame save0
+    blank
     _loadgame save1
     _loadgame save2
     _loadgame save3
@@ -297,24 +289,15 @@ color = disabled #7f7f7f
 
 [savegame]
     banner = m_banner_save_game
-    _vmuheader
     action "refresh list" "menu_vmu_refresh"
     blank
     separator "Controller A"
-    _vmucard a1
-    _vmucard a2
     blank
     separator "Controller B"
-    _vmucard b1
-    _vmucard b2
     blank
     separator "Controller C"
-    _vmucard c1
-    _vmucard c2
     blank
     separator "Controller D"
-    _vmucard d1
-    _vmucard d2
     blank
     _savegame save0
     _savegame save1

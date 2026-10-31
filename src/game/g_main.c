@@ -315,10 +315,6 @@ ExitLevel(void)
 	char command[256];
 
 	Com_sprintf(command, sizeof(command), "gamemap \"%s\"\n", level.changemap);
-	/* gameplay-initiated transition: the engine checkpoints the
-	   departing unit to MKQ2_AUTO on arrival (console gamemap/map
-	   jumps never set this, so dev jumps don't checkpoint) */
-	Cvar_Set("vmu_transit", "1");
 	Cbuf_AddText(command);
 	level.changemap = NULL;
 	level.exitintermission = 0;
