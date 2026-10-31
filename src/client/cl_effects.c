@@ -1432,6 +1432,9 @@ CL_RailTrail(vec3_t start, vec3_t end)
 	vec3_t right, up;
 	int i;
 	float d, c, s;
+#ifdef PLATFORM_DC
+	shz_sincos_t sc;
+#endif
 	vec3_t dir;
 	byte clr = 0x74;
 	float time;
@@ -1459,9 +1462,18 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		p->time = time;
 		VectorClear(p->accel);
 
+#ifdef PLATFORM_DC
+		/* One FSCA pair per particle per rocket per frame instead of
+		 * 2 double libm calls (same pattern as the teleport splash). */
+		d = i * 0.1f;
+		sc = shz_sincosf(d);
+		c = sc.cos;
+		s = sc.sin;
+#else
 		d = i * 0.1f;
 		c = (float)cos(d);
 		s = (float)sin(d);
+#endif
 
 		VectorScale(right, c, dir);
 		VectorMA(dir, s, up, dir);
@@ -2348,6 +2360,9 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 	vec3_t right, up;
 	float i;
 	float c, s;
+#ifdef PLATFORM_DC
+	shz_sincos_t sc;
+#endif
 	vec3_t dir;
 	float ltime;
 	float step = 32.0, rstep;
@@ -2401,8 +2416,16 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 			p->time = time;
 			VectorClear(p->accel);
 			variance = 0.5;
+#ifdef PLATFORM_DC
+		/* One FSCA pair per particle instead of 2 double libm calls.
+		 * Heat beam persists across frames while firing. */
+		sc = shz_sincosf(rot);
+		c = sc.cos * variance;
+		s = sc.sin * variance;
+#else
 			c = (float)cos(rot) * variance;
 			s = (float)sin(rot) * variance;
+#endif
 
 			/* trim it so it looks like it's starting at the origin */
 			if (i < 10)

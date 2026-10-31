@@ -1205,10 +1205,19 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 		}
 		else
 		{
+#ifdef PLATFORM_DC
+			/* FSCA pair instead of 2 double libm calls: gun kick runs
+			 * per frame while firing, in the poison window for FTRV. */
+			rotation = (ent->client->ps.gunframe - 5) * 2.0f * SHZ_F_PI / 6.0f;
+			offset[0] = -4.0f * shz_sinf(rotation);
+			offset[1] = 0;
+			offset[2] = 4.0f * shz_cosf(rotation);
+#else
 			rotation = (ent->client->ps.gunframe - 5) * 2 * M_PI / 6;
 			offset[0] = -4 * sin(rotation);
 			offset[1] = 0;
 			offset[2] = 4 * cos(rotation);
+#endif
 
 			if ((ent->client->ps.gunframe == 6) ||
 				(ent->client->ps.gunframe == 9))
