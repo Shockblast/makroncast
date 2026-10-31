@@ -415,20 +415,41 @@ VectorCompare(const vec3_t v1, const vec3_t v2)
 vec_t
 VectorNormalize(vec3_t v)
 {
+	float len2;
 	float length;
+#ifdef __sh__
+	float ilength;
 
-	length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-	length = (float)sqrt(length);
+	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+
+	/* FSRRA + 1 Newton step for 1/sqrt: ~float-exact at a fraction
+	 * of an FDIV (same pattern as the 1/w fast path in pvr_alias).
+	 * shz_inv_sqrtf is zero-safe, so a zero vector returns 0 with
+	 * the input untouched, like the generic path below. */
+	ilength = shz_inv_sqrtf(len2);
+	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
+	length = len2 * ilength;
 
 	if (length)
 	{
-		float ilength;
+		v[0] *= ilength;
+		v[1] *= ilength;
+		v[2] *= ilength;
+	}
+#else
+	float ilength;
 
+	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	length = (float)sqrt(len2);
+
+	if (length)
+	{
 		ilength = 1 / length;
 		v[0] *= ilength;
 		v[1] *= ilength;
 		v[2] *= ilength;
 	}
+#endif
 
 	return length;
 }
@@ -498,9 +519,22 @@ double sqrt(double x);
 vec_t
 VectorLength(const vec3_t v)
 {
+	float len2;
+#ifdef __sh__
+	float ilength;
+
+	/* Same FSRRA + Newton treatment as VectorNormalize. On DC this
+	 * also replaces the raw-fsrra sqrtf macro mapping, so DC results
+	 * get MORE accurate, not less. Zero-safe via shz_inv_sqrtf. */
+	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	ilength = shz_inv_sqrtf(len2);
+	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
+	return len2 * ilength;
+#else
 	return sqrtf((v[0] * v[0]) +
-               (v[1] * v[1]) +
-	       (v[2] * v[2]));
+		(v[1] * v[1]) +
+		(v[2] * v[2]));
+#endif
 }
 
 void
