@@ -407,8 +407,40 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	}
 
 	memset(&pkg, 0, sizeof(pkg));
-	Com_sprintf(desc, sizeof(desc), "MKV1 %s", slot);
-	Q_strlcpy(pkg.desc_short, "MAKRONCAST Q2", sizeof(pkg.desc_short));
+	/* BIOS listing: game title + human-readable slot purpose.
+	   Filenames stay MKQ2_* (compat); only descs are cosmetic. */
+	Q_strlcpy(pkg.desc_short, "Quake II", sizeof(pkg.desc_short));
+
+	if ((strlen(slot) == 2) && (slot[0] == 'S') &&
+		(slot[1] >= '0') && (slot[1] <= '9'))
+	{
+		Com_sprintf(desc, sizeof(desc), "Slot %c", slot[1]);
+	}
+	else if (!strcmp(slot, "AUTO"))
+	{
+		Com_sprintf(desc, sizeof(desc), "Auto checkpoint");
+	}
+	else if ((strlen(slot) == 3) && (slot[0] == 'A') &&
+		(slot[1] >= '0') && (slot[1] <= '9') &&
+		(slot[2] >= '0') && (slot[2] <= '9'))
+	{
+		int mid = (slot[1] - '0') * 10 + (slot[2] - '0');
+
+		if ((mid >= 0) && (mid < VMU_MAP_COUNT))
+		{
+			Com_sprintf(desc, sizeof(desc), "Trail %s",
+				vmu_map_names[mid]);
+		}
+		else
+		{
+			Com_sprintf(desc, sizeof(desc), "Trail %s", slot);
+		}
+	}
+	else
+	{
+		Com_sprintf(desc, sizeof(desc), "MKV1 %s", slot);
+	}
+
 	Q_strlcpy(pkg.desc_long, desc, sizeof(pkg.desc_long));
 	Q_strlcpy(pkg.app_id, "MAKRONCAST_Q2", sizeof(pkg.app_id));
 	pkg.icon_cnt = VMU_ICON_FRAMES;
