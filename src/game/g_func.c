@@ -62,7 +62,10 @@
 
 #define PLAT_LOW_TRIGGER 1
 
-/* door/plat/button states live in header/local.h (shared with savegame) */
+#define STATE_TOP 0
+#define STATE_BOTTOM 1
+#define STATE_UP 2
+#define STATE_DOWN 3
 
 #define DOOR_START_OPEN 1
 #define DOOR_REVERSE 2
@@ -2147,6 +2150,10 @@ SP_func_water(edict_t *self)
 }
 
 /* ==================================================================== */
+
+#define TRAIN_START_ON 1
+#define TRAIN_TOGGLE 2
+#define TRAIN_BLOCK_STOPS 4
 
 void train_next(edict_t *self);
 

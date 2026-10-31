@@ -65,10 +65,8 @@
  */
 
 #include "../../common/header/common.h" // YQ2ARCH
-#include "../../common/header/vmu.h"
 #include "../header/local.h"
 #include "savegame.h"
-#include "tables/spawnfunc_decs.h"
 
 /*
  * When ever the savegame version is changed, q2 will refuse to
@@ -1636,5 +1634,3 @@ ReadLevel(const char *filename)
 		}
 	}
 }
-
-/* ========================================================== */

@@ -65,31 +65,4 @@ int    IO_FSeek(FILE *stream, long offset, int whence);
 long   IO_FTell(FILE *stream);
 int    IO_FClose(FILE *stream);
 
-/* VMU slots (implemented in fs_pc.c / fs_dc.c, see hal_fs.h).
-   Status codes (io_vmustatus_t) live in hal_fs.h. */
-int IO_VMURead(int port, int unit, const char *gamedir, const char *slot,
-	unsigned char *buf, unsigned cap, unsigned *outlen,
-	char *err, size_t errlen);
-int IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
-	const unsigned char *buf, unsigned len, int *blocks,
-	char *err, size_t errlen);
-int IO_VMUWipeAutos(int port, int unit, const char *gamedir,
-	char *err, size_t errlen);
-int IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
-	char *err, size_t errlen);
-int IO_VMUCardStatus(int port, int unit, int *freeblocks);
-
-/* Engine-visible VMU slots (fs_vmu.c, shared; forwards to IO_VMU*) */
-int FS_VMURead(int port, int unit, const char *gamedir, const char *slot,
-	unsigned char *buf, unsigned cap, unsigned *outlen,
-	char *err, size_t errlen);
-int FS_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
-	const unsigned char *buf, unsigned len, int *blocks,
-	char *err, size_t errlen);
-int FS_VMUWipeAutos(int port, int unit, const char *gamedir,
-	char *err, size_t errlen);
-int FS_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
-	char *err, size_t errlen);
-int FS_VMUCardStatus(int port, int unit, int *freeblocks);
-
 #endif /* FILESYSTEM_H */

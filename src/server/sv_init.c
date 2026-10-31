@@ -179,7 +179,7 @@ SV_ImageIndex(const char *name)
  * to the clients -- only the fields that differ from the
  * baseline will be transmitted
  */
-void
+static void
 SV_CreateBaseline(void)
 {
 	entity_state_t *es;
@@ -219,12 +219,6 @@ SV_CheckForSavegame(qboolean isautosave)
 	char name[MAX_OSPATH];
 	FILE *f;
 	int i;
-
-	/* explicit VMU load (or unit stash on DC) wins over files */
-	if (SV_VMUCheckApply())
-	{
-		return;
-	}
 
 	if (sv_noreload->value)
 	{

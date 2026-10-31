@@ -211,11 +211,6 @@ SV_GameMap_f(void)
 		{
 			bitlist_t savedInuse[BITLIST_SIZE(MAX_CLIENTS)];
 
-			/* snapshot the departing map for live-unit backtrack
-			   (needs the live player, so before the classic save
-			   below clears the client inuse flags) */
-			SV_VMUStashStore();
-
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
 			   at spawn points instead of occupying body shells */
@@ -287,9 +282,6 @@ SV_GameMap_f(void)
 	{
 		SV_WriteServerFile(true);
 		SV_CopySaveGame("current", "save0");
-#ifndef PLATFORM_DC
-		SV_VMUAutoArm();
-#endif
 	}
 }
 
@@ -302,10 +294,6 @@ SV_Map_f(void)
 {
 	char *map;
 	char expanded[MAX_QPATH];
-
-	/* explicit fresh start (not a load/backtrack): fresh connects
-	   reset to the default loadout */
-	G_SetAutosaved(0);
 
 	if (Cmd_Argc() != 2)
 	{
@@ -847,17 +835,6 @@ SV_InitOperatorCommands(void)
 
 	Cmd_AddCommand("save", SV_Savegame_f);
 	Cmd_AddCommand("load", SV_Loadgame_f);
-#ifndef PLATFORM_DC
-	Cmd_AddCommand("vmusim", SV_Vmusim_f);
-#endif
-	Cmd_AddCommand("savevmu", SV_SaveVMU_f);
-	Cmd_AddCommand("loadvmu", SV_LoadVMU_f);
-	Cmd_AddCommand("loadvmu_sim", SV_LoadVMUSim_f);
-	Cmd_AddCommand("vmu_check", SV_VmuCheck_f);
-	Cmd_AddCommand("vmustat", SV_VmuStat_f);
-	Cmd_AddCommand("vmu_info", SV_VmuInfo_f);
-	Cmd_AddCommand("vmu_del", SV_VmuDel_f);
-	Cmd_AddCommand("vmu_copy", SV_VmuCopy_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

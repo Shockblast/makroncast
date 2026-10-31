@@ -207,26 +207,6 @@ void SV_WriteLevelFile(void);
 void SV_WriteServerFile(qboolean autosave);
 void SV_Loadgame_f(void);
 void SV_Savegame_f(void);
-#ifndef PLATFORM_DC
-void SV_Frame(int usec);
-void SV_Vmusim_f(void);
-void SV_WriteVMUSidecar(const char *subdir);
-void SV_VMUAutoArm(void);
-void SV_VMUAutoTick(void);
-#endif
-void SV_LoadVMU_f(void);
-void SV_LoadVMUSim_f(void);
-void SV_SaveVMU_f(void);
-void SV_VMUPortUnit(int *port, int *unit);
-void SV_VmuCheck_f(void);
-void SV_VmuStat_f(void);
-void SV_VmuInfo_f(void);
-void SV_VmuDel_f(void);
-void SV_VmuCopy_f(void);
-qboolean SV_VMUCheckApply(void);
-void SV_CreateBaseline(void);
-void SV_VMUStashStore(void);
-void SV_VMUStashWipe(void);
 void SV_ClearWorld(void);
 void SV_UnlinkEdict(edict_t *ent);
 void SV_LinkEdict(edict_t *ent);

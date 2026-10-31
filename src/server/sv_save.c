@@ -25,15 +25,6 @@
  */
 
 #include "header/server.h"
-#include "../common/header/vmu.h"
-
-#ifdef PLATFORM_DC
-#include <kos/fs.h>
-#include <dc/fs_vmu.h>
-#include <dc/maple.h>
-#include <dc/vmufs.h>
-#include <fcntl.h>
-#endif
 
 void CM_ReadPortalState(fileHandle_t f);
 
@@ -47,17 +38,6 @@ SV_WipeSavegame(char *savename)
 	char *s;
 
 	Com_DPrintf("SV_WipeSaveGame(%s)\n", savename);
-
-	/* a wipe means a new game/unit: drop live-unit state too */
-	if (strcmp(savename, "current") == 0)
-	{
-		int p, u;
-		char err[128];
-
-		SV_VMUStashWipe();
-		SV_VMUPortUnit(&p, &u);
-		FS_VMUWipeAutos(p, u, FS_Gamedir(), err, sizeof(err));
-	}
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
 				FS_Gamedir(), savename);
@@ -196,20 +176,11 @@ SV_CopySaveGame(char *src, char *dst)
 void
 SV_WriteLevelFile(void)
 {
-#ifndef PLATFORM_DC
 	char name[MAX_OSPATH];
 	char workdir[MAX_OSPATH];
 	FILE *f;
-#endif
 
 	Com_DPrintf("SV_WriteLevelFile()\n");
-
-#ifdef PLATFORM_DC
-	/* classic saves don't exist on VMU builds (see savevmu):
-	   skip the write instead of spamming errors every transition */
-	Com_DPrintf("SV_WriteLevelFile: skipped (VMU build)\n");
-	return;
-#else
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sv2",
 				FS_Gamedir(), sv.name);
@@ -217,13 +188,7 @@ SV_WriteLevelFile(void)
 
 	if (!f)
 	{
-#ifdef PLATFORM_DC
-		/* classic saves are never written on VMU builds,
-		   so a missing file is the normal case, not an error */
-		Com_DPrintf("no classic save %s\n", name);
-#else
 		Com_Printf("Failed to open %s\n", name);
-#endif
 		return;
 	}
 
@@ -246,7 +211,6 @@ SV_WriteLevelFile(void)
 	WriteLevel(name);
 
 	Sys_SetWorkDir(workdir);
-#endif
 }
 
 static void
@@ -281,13 +245,7 @@ SV_ReadLevelFile(void)
 
 	if (!f)
 	{
-#ifdef PLATFORM_DC
-		/* classic saves are never written on VMU builds,
-		   so a missing file is the normal case, not an error */
-		Com_DPrintf("no classic save %s\n", name);
-#else
 		Com_Printf("Failed to open %s\n", name);
-#endif
 		return;
 	}
 
@@ -314,7 +272,6 @@ SV_ReadLevelFile(void)
 void
 SV_WriteServerFile(qboolean autosave)
 {
-#ifndef PLATFORM_DC
 	FILE *f;
 	cvar_t *var;
 	char name[MAX_OSPATH], string[128];
@@ -322,16 +279,9 @@ SV_WriteServerFile(qboolean autosave)
 	char comment[32];
 	time_t aclock;
 	struct tm *newtime;
-#endif
 
 	Com_DPrintf("SV_WriteServerFile(%s)\n", autosave ? "true" : "false");
 
-#ifdef PLATFORM_DC
-	/* classic saves don't exist on VMU builds (see savevmu):
-	   skip the write instead of spamming errors every transition */
-	Com_DPrintf("SV_WriteServerFile: skipped (VMU build)\n");
-	return;
-#else
 	Com_sprintf(name, sizeof(name), "%s/save/current/server.ssv", FS_Gamedir());
 	f = Q_fopen(name, "wb");
 
@@ -408,10 +358,8 @@ SV_WriteServerFile(qboolean autosave)
 	WriteGame("game.ssv", autosave);
 
 	Sys_SetWorkDir(workdir);
-#endif
 }
 
-#ifndef PLATFORM_DC
 static void
 SV_ReadServerFile(void)
 {
@@ -428,11 +376,7 @@ SV_ReadServerFile(void)
 
 	if (!f)
 	{
-#ifdef PLATFORM_DC
-		Com_DPrintf("no classic save %s\n", name);
-#else
 		Com_Printf("Couldn't read %s\n", name);
-#endif
 		return;
 	}
 
@@ -480,22 +424,15 @@ SV_ReadServerFile(void)
 
 	Sys_SetWorkDir(workdir);
 }
-#endif
 
 void
 SV_Loadgame_f(void)
 {
-#ifndef PLATFORM_DC
 	char name[MAX_OSPATH];
 	FILE *f;
 	char *dir;
 	qboolean isautosave;
-#endif
 
-#ifdef PLATFORM_DC
-	Com_Printf("loadgame is PC-only (use loadvmu on Dreamcast).\n");
-	return;
-#else
 	if (Cmd_Argc() != 2)
 	{
 		Com_Printf("USAGE: loadgame <directory>\n");
@@ -543,20 +480,13 @@ SV_Loadgame_f(void)
 	/* go to the map */
 	sv.state = ss_dead; /* don't save current level when changing */
 	SV_Map(false, svs.mapcmd, true, isautosave);
-#endif
 }
 
 void
 SV_Savegame_f(void)
 {
-#ifndef PLATFORM_DC
 	char *dir;
-#endif
 
-#ifdef PLATFORM_DC
-	Com_Printf("save is PC-only (use savevmu on Dreamcast).\n");
-	return;
-#else
 	if (sv.state != ss_game)
 	{
 		Com_Printf("You must be in a game to save.\n");
@@ -608,10 +538,6 @@ SV_Savegame_f(void)
 	/* copy it off */
 	SV_CopySaveGame("current", dir);
 
-#ifndef PLATFORM_DC
-	SV_WriteVMUSidecar(dir);
-#endif
-
 	Com_Printf("Done.\n");
-#endif
 }
+

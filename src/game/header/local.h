@@ -647,32 +647,6 @@ edict_t *G_PickTarget(char *targetname);
 void G_UseTargets(edict_t *ent, edict_t *activator);
 void G_SetMovedir(vec3_t angles, vec3_t movedir);
 
-/* door/plat/button states (mirrors g_func.c; savegame restores them) */
-#define STATE_TOP 0
-#define STATE_BOTTOM 1
-#define STATE_UP 2
-#define STATE_DOWN 3
-
-/* g_func.c (door areaportal sync, also needed by savegame restores) */
-void door_use_areaportals(edict_t *self, qboolean open);
-void door_hit_top(edict_t *self);
-void door_hit_bottom(edict_t *self);
-void plat_hit_top(edict_t *self);
-void plat_hit_bottom(edict_t *self);
-void Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *));
-void AngleMove_Calc(edict_t *ent, void (*func)(edict_t *));
-
-/* func_train spawnflags + resume (savegame restores resume trains) */
-#define TRAIN_START_ON 1
-#define TRAIN_TOGGLE 2
-#define TRAIN_BLOCK_STOPS 4
-void train_resume(edict_t *self);
-void func_train_find(edict_t *self);
-
-/* g_target.c (laser on/off state, restored by savegame) */
-void target_laser_on(edict_t *self);
-void target_laser_off(edict_t *self);
-
 void G_InitEdict(edict_t *e);
 void G_ResetFreeLists(void);
 void G_AllocMonsterinfo(edict_t *ent);
@@ -805,9 +779,7 @@ edict_t *PlayerTrail_LastSpot(void);
 void respawn(edict_t *ent);
 void BeginIntermission(const edict_t *targ);
 void PutClientInServer(edict_t *ent);
-void SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles);
 void InitClientPersistant(gclient_t *client);
-void FetchClientEntData(edict_t *ent);
 void InitClientResp(gclient_t *client);
 void InitBodyQue(void);
 void ClientBeginServerFrame(edict_t *ent);
@@ -876,17 +848,6 @@ void WriteLevel(const char *filename);
 void ReadGame(const char *filename);
 void WriteGame(const char *filename, qboolean autosave);
 void SpawnEntities(const char *mapname, char *entities, const char *spawnpoint);
-
-/* MKV1 VMU checkpoints (savegame_vmu.c / _vmubuild.c / _vmuapply.c) */
-void VMU_SpawnBegin(void);
-void VMU_SpawnFree(void);
-void VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname);
-void VMU_SpawnClear(int edictnum);
-/* read-only spawn-map views for the build/apply files (-1 = unknown) */
-qboolean VMU_SpawnReady(void);
-int VMU_SpawnIndex(int edictnum);
-int VMU_SpawnLumpCount(void);
-int VMU_SpawnClass(int lumpidx);
 
 /* g_spawn.c */
 void ED_CallSpawn(edict_t *ent);
