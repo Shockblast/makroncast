@@ -51,10 +51,12 @@
 #define VMU_MAGIC_3 '1'
 #define VMU_VERSION 6
 
-/* VMS save icon: m_cursor1/3/5/7 rotation (32x32 4bpp frames). One
-   extra 512 B block per frame on top of the 128 B VMS header. */
-#define VMU_ICON_FRAMES 4
-#define VMU_ICON_ANIM 2
+/* VMS save icon: m_cursor rotation frames (32x32 4bpp). One extra
+   512 B block per frame on top of the 128 B VMS header. 3 frames is
+   the practical BIOS cap (4-frame files show red-X); speed 8 matches
+   the KOS vmu_pkg example. */
+#define VMU_ICON_FRAMES 3
+#define VMU_ICON_ANIM 8
 #define VMU_ICON_BLOCKS(frames) (1 + (frames))
 
 #define VMU_SPAWNPOINT_LEN 64
