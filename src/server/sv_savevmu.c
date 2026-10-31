@@ -982,13 +982,40 @@ SV_VmuCheck_f(void)
 		const char *slot = Cmd_Argv(1);
 		char path[MAX_OSPATH];
 
-		if ((strlen(slot) == 3) && (slot[0] == 'A') &&
+		if (((strlen(slot) == 3) && (slot[0] == 'A') &&
 			(slot[1] >= '0') && (slot[1] <= '9') &&
-			(slot[2] >= '0') && (slot[2] <= '9'))
+			(slot[2] >= '0') && (slot[2] <= '9')) ||
+			((strlen(slot) == 1) && (slot[0] >= '0') &&
+			(slot[0] <= '9')))
 		{
-			/* per-map trail file (see savevmu spill) */
+			char slotname[8];
+
+			if (slot[0] == 'A')
+			{
+				Com_sprintf(slotname, sizeof(slotname),
+					"%.3s", slot);
+			}
+			else
+			{
+				Com_sprintf(slotname, sizeof(slotname),
+					"S%c", slot[0]);
+			}
+
+			/* VMU slot file first, classic save dir second */
 			Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_%s",
-				FS_Gamedir(), slot);
+				FS_Gamedir(), slotname);
+
+			if (!SV_VMULoadFile(path, &buf, &len, err,
+				sizeof(err)))
+			{
+				Com_sprintf(path, sizeof(path),
+					"%s/save/%s/MKQ2",
+					FS_Gamedir(), slot);
+			}
+			else
+			{
+				goto havefile;
+			}
 		}
 		else
 		{
@@ -1008,6 +1035,8 @@ SV_VmuCheck_f(void)
 			Com_Printf("vmu_check: %s\n", err);
 			return;
 		}
+
+havefile:;
 	}
 #endif
 
@@ -1270,4 +1299,135 @@ void
 SV_VmuStat_f(void)
 {
 	G_VmuStat();
+}
+
+/* Resolve a card+slot argument pair: "0"-"9" (manual) or "Ann"
+   (trail auto). Returns false with usage on bad input. */
+static qboolean
+SV_VMUSlotName(const char *s, char *slotname, size_t slotlen)
+{
+	if (!s || !slotname)
+	{
+		return false;
+	}
+
+	if ((strlen(s) == 1) && (s[0] >= '0') && (s[0] <= '9'))
+	{
+		Com_sprintf(slotname, slotlen, "S%c", s[0]);
+		return true;
+	}
+
+	if ((strlen(s) == 3) && (s[0] == 'A') &&
+		(s[1] >= '0') && (s[1] <= '9') &&
+		(s[2] >= '0') && (s[2] <= '9'))
+	{
+		Com_sprintf(slotname, slotlen, "%.3s", s);
+		return true;
+	}
+
+	return false;
+}
+
+/* Delete one VMU slot file. Quiet when missing (the menu lists
+   first, so absence means nothing to do). */
+void
+SV_VmuDel_f(void)
+{
+	char slotname[8];
+	char err[128];
+	int p, u;
+
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("USAGE: vmu_del <0-9|Ann>\n");
+		return;
+	}
+
+	if (!SV_VMUSlotName(Cmd_Argv(1), slotname, sizeof(slotname)))
+	{
+		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
+		return;
+	}
+
+	SV_VMUPortUnit(&p, &u);
+
+	if (FS_VMUDelete(p, u, FS_Gamedir(), slotname,
+		err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu_del: %s\n", err);
+		return;
+	}
+
+	Com_Printf("vmu_del: %s gone.\n", slotname);
+}
+
+/* Copy one VMU slot to another (same or other card). Reads the
+   whole payload into a zone buffer, so even cross-card copies
+   never touch the VMU twice at once. */
+void
+SV_VmuCopy_f(void)
+{
+	char srcname[8], dstname[8];
+	char err[128];
+	unsigned char *buf;
+	unsigned len = 0;
+	int p, u, dp, du;
+	int blocks = 0;
+
+	if ((Cmd_Argc() != 3) && (Cmd_Argc() != 5))
+	{
+		Com_Printf("USAGE: vmu_copy <src> <dst> [dstport dstunit]\n");
+		return;
+	}
+
+	if (!SV_VMUSlotName(Cmd_Argv(1), srcname, sizeof(srcname)) ||
+		!SV_VMUSlotName(Cmd_Argv(2), dstname, sizeof(dstname)))
+	{
+		Com_Printf("Bad VMU slot (0-9 or Ann).\n");
+		return;
+	}
+
+	SV_VMUPortUnit(&p, &u);
+	dp = p;
+	du = u;
+
+	if (Cmd_Argc() == 5)
+	{
+		dp = (int)strtol(Cmd_Argv(3), NULL, 10);
+		du = (int)strtol(Cmd_Argv(4), NULL, 10);
+
+		if ((dp < 0) || (dp > 3) || (du < 1) || (du > 2))
+		{
+			Com_Printf("Bad card (port 0-3 unit 1-2).\n");
+			return;
+		}
+	}
+
+	buf = Z_TagMalloc(VMU_MAX_PAYLOAD, TAG_SAVEGAME);
+
+	if (!buf)
+	{
+		Com_Printf("vmu_copy: out of memory\n");
+		return;
+	}
+
+	if (FS_VMURead(p, u, FS_Gamedir(), srcname, buf,
+		VMU_MAX_PAYLOAD, &len, err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu_copy: %s\n", err);
+		Z_Free(buf);
+		return;
+	}
+
+	if (FS_VMUWrite(dp, du, FS_Gamedir(), dstname, buf, len,
+		&blocks, err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu_copy: %s\n", err);
+		Z_Free(buf);
+		return;
+	}
+
+	Z_Free(buf);
+	Com_Printf("vmu_copy: %s -> %s (~%d blocks)\n",
+		srcname, dstname, blocks);
 }

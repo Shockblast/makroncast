@@ -221,6 +221,8 @@ void SV_VMUPortUnit(int *port, int *unit);
 void SV_VmuCheck_f(void);
 void SV_VmuStat_f(void);
 void SV_VmuInfo_f(void);
+void SV_VmuDel_f(void);
+void SV_VmuCopy_f(void);
 qboolean SV_VMUCheckApply(void);
 void SV_CreateBaseline(void);
 void SV_VMUStashStore(void);

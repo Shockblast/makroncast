@@ -487,6 +487,74 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	return IO_VMU_OK;
 }
 
+/* Delete one slot file. Quiet when missing (fs_unlink would spam
+   KOS logs): the menu lists first, deletion never probes. Uses
+   readdir instead of blind unlink + existence check in one pass. */
+int
+IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
+	char *err, size_t errlen)
+{
+	maple_device_t *dev;
+	vmu_dir_t *dir = NULL;
+	char path[MAX_OSPATH];
+	int count = 0;
+	int i, found = 0;
+
+	(void)gamedir;
+	(void)err;
+	(void)errlen;
+
+	if (!VMU_SlotOk(slot))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot");
+		return -1;
+	}
+
+	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
+	{
+		return -1;
+	}
+
+	dev = maple_enum_dev(port, unit);
+
+	if (!dev || !(dev->info.functions & MAPLE_FUNC_MEMCARD))
+	{
+		Com_sprintf(err, errlen, "no memory card");
+		return -1;
+	}
+
+	if (vmufs_readdir(dev, &dir, &count) != 0)
+	{
+		Com_sprintf(err, errlen, "can't list card");
+		return -1;
+	}
+
+	for (i = 0; i < count; i++)
+	{
+		char want[16];
+
+		Com_sprintf(want, sizeof(want), "MKQ2_%s", slot);
+
+		if (!strncmp(dir[i].filename, want, VMU_FILENAME_SIZE))
+		{
+			found = 1;
+			break;
+		}
+	}
+
+	free(dir);
+
+	if (!found)
+	{
+		return 0;
+	}
+
+	Com_sprintf(path, sizeof(path), "/vmu/%c%d/MKQ2_%s",
+		'a' + port, unit, slot);
+	fs_unlink(path);
+	return 0;
+}
+
 /* Drop the whole per-map trail (new campaign). Lists the card
    once and deletes only what is there: no spam, no blind unlinks. */
 int

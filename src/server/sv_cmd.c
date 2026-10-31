@@ -856,6 +856,8 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_check", SV_VmuCheck_f);
 	Cmd_AddCommand("vmustat", SV_VmuStat_f);
 	Cmd_AddCommand("vmu_info", SV_VmuInfo_f);
+	Cmd_AddCommand("vmu_del", SV_VmuDel_f);
+	Cmd_AddCommand("vmu_copy", SV_VmuCopy_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

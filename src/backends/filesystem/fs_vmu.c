@@ -55,6 +55,13 @@ FS_VMUWipeAutos(int port, int unit, const char *gamedir,
 }
 
 int
+FS_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
+	char *err, size_t errlen)
+{
+	return IO_VMUDelete(port, unit, gamedir, slot, err, errlen);
+}
+
+int
 FS_VMUCardStatus(int port, int unit, int *freeblocks)
 {
 	return IO_VMUCardStatus(port, unit, freeblocks);

@@ -213,6 +213,37 @@ IO_VMUCardStatus(int port, int unit, int *freeblocks)
 	return IO_VMU_NODEV;
 }
 
+/* Delete one slot file. Quiet when missing (returns 0): listing
+   decides what exists, deletion never probes. */
+int
+IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
+	char *err, size_t errlen)
+{
+	char path[MAX_OSPATH];
+
+	(void)port;
+	(void)unit;
+	(void)err;
+	(void)errlen;
+
+	if (!gamedir || !VMU_SlotOk(slot))
+	{
+		Com_sprintf(err, errlen, "bad VMU slot");
+		return -1;
+	}
+
+	Com_sprintf(path, sizeof(path), "%s/vmu_sim/MKQ2_%s",
+		gamedir, slot);
+
+	/* missing file is not an error: the menu lists first */
+	if (remove(path) != 0)
+	{
+		return 0;
+	}
+
+	return 0;
+}
+
 /* Drop the whole per-map trail (new campaign). Lists the sim
    dir once and deletes only what is there: no spam. */
 int

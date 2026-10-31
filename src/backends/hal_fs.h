@@ -33,6 +33,8 @@ int IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	char *err, size_t errlen);
 int IO_VMUWipeAutos(int port, int unit, const char *gamedir,
 	char *err, size_t errlen);
+int IO_VMUDelete(int port, int unit, const char *gamedir, const char *slot,
+	char *err, size_t errlen);
 
 /* Card census for IO_VMUCardStatus (freeblocks valid on OK only). */
 typedef enum {
