@@ -49,7 +49,16 @@
 #define VMU_MAGIC_1 'K'
 #define VMU_MAGIC_2 'V'
 #define VMU_MAGIC_3 '1'
-#define VMU_VERSION 6
+#define VMU_VERSION 7
+
+/* v7 unit container: v6 payload (512-padded, CRC intact) + trail
+   section + 4-byte footer. Trail covers the live unit only; worst
+   unit is 6 maps, so the trail never exceeds that. Stash entries
+   are bit-exact v6 payloads (own CRC each). */
+#define VMU_TRAIL_MAX 6
+#define VMU_UNIT_MAX 16384
+#define VMU_TRAIL_MAGIC_0 'U'
+#define VMU_TRAIL_MAGIC_1 'T'
 
 /* VMS save icon: m_cursor rotation frames (32x32 4bpp). One extra
    512 B block per frame on top of the 128 B VMS header. 3 frames is

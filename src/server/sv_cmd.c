@@ -204,10 +204,18 @@ SV_GameMap_f(void)
 		/* wipe all the *.sav files */
 		SV_WipeSavegame("current");
 
-		/* unit change still checkpoints the departing map so
-		   Continue can replay the transition (wipe ran first,
-		   ss_game still set for trigger changes) */
-		SV_VMUAutoSpill();
+		/* gameplay transition only (the game sets vmu_transit
+		   around its own changelevel request; console jumps and
+		   `map` never checkpoint the VMU) */
+		if (Cvar_VariableValue("vmu_transit") > 0)
+		{
+			Cvar_Set("vmu_transit", "0");
+
+			/* unit change still checkpoints the departing map so
+			   Continue can replay the transition (wipe ran first,
+			   ss_game still set for trigger changes) */
+			SV_VMUAutoSpill();
+		}
 	}
 	else
 	{
@@ -221,8 +229,12 @@ SV_GameMap_f(void)
 			   below clears the client inuse flags) */
 			SV_VMUStashStore();
 
-			/* campaign checkpoint for the Continue entry */
-			SV_VMUAutoSpill();
+			/* gameplay transition only (see above) */
+			if (Cvar_VariableValue("vmu_transit") > 0)
+			{
+				Cvar_Set("vmu_transit", "0");
+				SV_VMUAutoSpill();
+			}
 
 			/* clear all the client inuse flags before saving so that
 			   when the level is re-entered, the clients will spawn
