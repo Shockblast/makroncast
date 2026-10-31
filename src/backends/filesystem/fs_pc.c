@@ -345,3 +345,10 @@ IO_VMUList(int port, int unit, const char *gamedir, char names[][16],
 	closedir(dp);
 	return n;
 }
+
+/* PC sim: no hotplug (files appear/disappear via the OS directly). */
+int
+IO_VMUTopologyChanged(void)
+{
+	return 0;
+}

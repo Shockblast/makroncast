@@ -1824,6 +1824,15 @@ void UI_Draw(void) {
 	UI_DrawBackground();
 	
 	menuFrameWork_t *active = menu_stack[menu_depth - 1];
+
+	/* Hotplug (DC): a card inserted/removed with the browser open
+	   re-probes once, no manual refresh needed. PC stub is 0. */
+	if (active && active->name && (!strcmp(active->name, "loadgame") ||
+		!strcmp(active->name, "savegame")) &&
+		FS_VMUTopologyChanged())
+	{
+		UI_VMURefreshMenu(active);
+	}
 	
 	// Ensure draw pointer is set (hack fix for now, should set in parser)
 	if (!active->draw) active->draw = Menu_Draw;

@@ -400,3 +400,13 @@ obligatorio; índice 41 = bonus "Health" (classname NULL) → guardar
 Multi-mapa en VMU, recolocar `config.cfg`, emulación VMU en PC,
 zlib-full aparcado (streaming por `sg_*`, residencia simple garantizada
 por `GAME_FreeTags` en `savegame.c:1186,1504`).
+
+## 12. Futuro: menú unificado + política de refresh (2026-10-31)
+
+- Refresh solo al entrar a save/load (hook `UI_PushMenu`, ya así) +
+  acción manual `refresh list` (`menu_vmu_refresh`, ya en mkdc.menu).
+  Sin polling, sin scan-once en boot.
+- Menú unificado save+load (pendiente de diseño): una sola lista de
+  slots; Enter sobre slot → sub-menú de acción
+  (load|save|delete|copy) → confirm modal existente. Requiere widget
+  o sub-menú nuevo; el modal YES/NO ya es reutilizable.

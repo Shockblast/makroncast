@@ -449,11 +449,60 @@ IO_VMUWrite(int port, int unit, const char *gamedir, const char *slot,
 	return 0;
 }
 
+/* Hotplug: KOS rescans the maple bus itself and fires attach/detach
+   callbacks (attach runs in IRQ context, so it only sets a flag).
+   The menu polls the flag per frame while open and re-probes on
+   change: inserting a card with the browser open updates the list
+   with no manual refresh. Hooking is lazy (first VMU call). */
+static volatile int vmu_topo_dirty = 0;
+static qboolean vmu_topo_hooked = false;
+
+static void
+VMU_TopologyEvent(maple_device_t *dev, void *ud)
+{
+	(void)dev;
+	(void)ud;
+	vmu_topo_dirty = 1;
+}
+
+static void
+VMU_HookTopology(void)
+{
+	if (vmu_topo_hooked)
+	{
+		return;
+	}
+
+	vmu_topo_hooked = true;
+	maple_attach_callback(MAPLE_FUNC_MEMCARD, VMU_TopologyEvent, NULL);
+	maple_detach_callback(MAPLE_FUNC_MEMCARD, VMU_TopologyEvent, NULL);
+}
+
+/* Returns 1 once per topology change (clears the flag). Client polls
+   this while a load/save menu is open. */
+int
+IO_VMUTopologyChanged(void)
+{
+	VMU_HookTopology();
+
+	if (vmu_topo_dirty)
+	{
+		vmu_topo_dirty = 0;
+		return 1;
+	}
+
+	return 0;
+}
+
 int
 IO_VMUCardStatus(int port, int unit, int *freeblocks)
 {
 	maple_device_t *dev;
 	int freeb;
+
+	VMU_HookTopology();
+
+	VMU_HookTopology();
 
 	if ((port < 0) || (port > 3) || (unit < 1) || (unit > 2))
 	{

@@ -69,6 +69,12 @@ FS_VMUList(int port, int unit, const char *gamedir,
 }
 
 int
+FS_VMUTopologyChanged(void)
+{
+	return IO_VMUTopologyChanged();
+}
+
+int
 FS_VMUCardStatus(int port, int unit, int *freeblocks)
 {
 	return IO_VMUCardStatus(port, unit, freeblocks);
