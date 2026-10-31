@@ -51,6 +51,10 @@
 #define VMU_MAGIC_3 '1'
 #define VMU_VERSION 7
 
+/* MKQ2_SYS: global campaign file (magic "MKS1", ver 1). Payload:
+   [M K S 1][ver u8][flags u8][0 0]. Bit 0 of flags = finished
+   (set on gameplay exit from boss2, cleared on new game/load). */
+
 /* v7 unit container: v6 payload (512-padded, CRC intact) + trail
    section + 4-byte footer. Trail covers the live unit only; worst
    unit is 6 maps, so the trail never exceeds that. Stash entries

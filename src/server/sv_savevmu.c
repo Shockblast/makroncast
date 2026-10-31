@@ -35,6 +35,7 @@ static qboolean SV_VMUTrailParse(const unsigned char *buf, unsigned total,
 static void SV_VMUTrailToStash(const unsigned char *buf, unsigned total);
 static qboolean SV_VMUAssembleUnit(unsigned char *out, unsigned cap,
 	unsigned *outlen, char *err, size_t errlen);
+static void SV_VMUSysWrite(int finished);
 
 /* Resolve the selected card (vmu_port/vmu_unit) with clamping. */
 void
@@ -887,6 +888,29 @@ SV_VMUStashStore(void)
 	Com_Printf("vmu stash: %s (%u bytes)\n", sv.name, outlen);
 }
 
+/* finished tracks the last gameplay departure: leaving boss2
+   completes the campaign, any other departure reopens it. Written
+   only on change, so normal transitions cost zero VMU I/O. */
+void
+SV_VMUTransitFinished(void)
+{
+	int fin;
+
+	if (vmu_map_id(sv.name) == vmu_map_id("boss2"))
+	{
+		fin = 1;
+	}
+	else
+	{
+		fin = 0;
+	}
+
+	if (fin != (int)Cvar_VariableValue("vmu_finished"))
+	{
+		SV_VMUSysWrite(fin);
+	}
+}
+
 /* Checkpoint the live unit into the single MKQ2_AUTO file on every
    gameplay transition (called from SV_GameMap_f, both unit-change
    and mid-unit exits). One self-contained file, overwritten in place:
@@ -934,6 +958,78 @@ SV_VMUAutoSpill(void)
 	}
 
 	Z_Free(buf);
+}
+
+/* MKQ2_SYS: global campaign file. Only the finished bit exists so
+   far (set on gameplay exit from boss2 = campaign completed).
+   Exposed as the plain (non-archived) cvar vmu_finished. */
+#define VMU_SYS_LEN 8
+
+void
+SV_VMUSysRefresh(void)
+{
+	unsigned char buf[VMU_SYS_LEN];
+	unsigned len = 0;
+	char err[128];
+	int p, u;
+
+	SV_VMUPortUnit(&p, &u);
+
+	if (FS_VMURead(p, u, FS_Gamedir(), "SYS", buf, sizeof(buf),
+		&len, err, sizeof(err)) != 0)
+	{
+		Cvar_Set("vmu_finished", "0");
+		return;
+	}
+
+	if ((len != VMU_SYS_LEN) || (buf[0] != 'M') || (buf[1] != 'K') ||
+		(buf[2] != 'S') || (buf[3] != '1') || (buf[4] != 1))
+	{
+		Cvar_Set("vmu_finished", "0");
+		return;
+	}
+
+	Cvar_Set("vmu_finished", (buf[5] & 1) ? "1" : "0");
+}
+
+static void
+SV_VMUSysWrite(int finished)
+{
+	unsigned char buf[VMU_SYS_LEN];
+	char err[128];
+	int p, u;
+
+	memset(buf, 0, sizeof(buf));
+	buf[0] = 'M';
+	buf[1] = 'K';
+	buf[2] = 'S';
+	buf[3] = '1';
+	buf[4] = 1;
+	buf[5] = finished ? 1 : 0;
+
+	SV_VMUPortUnit(&p, &u);
+
+	if (FS_VMUWrite(p, u, FS_Gamedir(), "SYS", buf, sizeof(buf),
+		NULL, err, sizeof(err)) != 0)
+	{
+		Com_Printf("vmu sys: %s\n", err);
+		return;
+	}
+
+	SV_VMUSysRefresh();
+}
+
+/* Drop the SYS file (new game / unit reset): campaign no longer
+   finished. Quiet when missing. */
+void
+SV_VMUSysClear(void)
+{
+	char err[128];
+	int p, u;
+
+	SV_VMUPortUnit(&p, &u);
+	FS_VMUDelete(p, u, FS_Gamedir(), "SYS", err, sizeof(err));
+	SV_VMUSysRefresh();
 }
 
 /* Apply a stashed payload for the freshly spawned map (backtrack) */
@@ -1135,6 +1231,12 @@ SV_LoadVMUFrom(qboolean from_vmu)
 	}
 #endif
 
+	/* resuming a slot is mid-campaign by definition */
+	if (Cvar_VariableValue("vmu_finished") > 0)
+	{
+		SV_VMUSysWrite(0);
+	}
+
 	SV_VMULoadBuffered(buf, len);
 }
 
@@ -1248,6 +1350,14 @@ SV_VMUContinue_f(void)
 	unsigned len = 0;
 	char err[128];
 	int p, u;
+
+	/* a finished campaign has no "where I left off": the AUTO
+	   checkpoint is the final exit, looping it is not resuming */
+	if (Cvar_VariableValue("vmu_finished") > 0)
+	{
+		Com_Printf("vmu continue: campaign completed (new game to replay)\n");
+		return;
+	}
 
 	SV_VMUPortUnit(&p, &u);
 	buf = Z_TagMalloc(VMU_UNIT_MAX, TAG_SAVEGAME);

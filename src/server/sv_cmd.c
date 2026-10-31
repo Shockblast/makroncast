@@ -27,6 +27,7 @@
  */
 
 #include "header/server.h"
+#include "../common/header/vmu.h"
 
 /*
  * Specify a list of master servers
@@ -215,6 +216,7 @@ SV_GameMap_f(void)
 			   Continue can replay the transition (wipe ran first,
 			   ss_game still set for trigger changes) */
 			SV_VMUAutoSpill();
+			SV_VMUTransitFinished();
 		}
 	}
 	else
@@ -234,6 +236,7 @@ SV_GameMap_f(void)
 			{
 				Cvar_Set("vmu_transit", "0");
 				SV_VMUAutoSpill();
+				SV_VMUTransitFinished();
 			}
 
 			/* clear all the client inuse flags before saving so that

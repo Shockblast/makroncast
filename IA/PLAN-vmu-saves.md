@@ -416,3 +416,12 @@ por `GAME_FreeTags` en `savegame.c:1186,1504`).
 3 frames es el tope BIOS (4 = red-X), velocidad 8, fondo oliva 4b5b27.
 La rotación con 3 frames no convence: pendiente de rediseño (2 frames
 ping-pong, otro arte, o estático). Sin cambios de código hasta entonces.
+
+## 14. MKQ2_SYS: finished (2026-10-31, HECHO p21)
+
+Fichero global diminuto (MKS1 v1, 8 B): bit finished. Se marca en
+salida gameplay desde boss2 (su exit es gamemap "base1": hay
+transición real), se limpia en `map`, cambio de unidad (wipe),
+load de slot y al reabrir otra salida. `vmu_continue` rehúsa con
+finished=1 ("campaign completed"). Cvar `vmu_finished` (no archivada)
+para futuro menú. Reserva para settings (nombre/skin/sensibilidad).

@@ -57,6 +57,7 @@ SV_WipeSavegame(char *savename)
 		SV_VMUStashWipe();
 		SV_VMUPortUnit(&p, &u);
 		FS_VMUWipeAutos(p, u, FS_Gamedir(), err, sizeof(err));
+		SV_VMUSysClear();
 	}
 
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
