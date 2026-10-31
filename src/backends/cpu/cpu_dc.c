@@ -253,6 +253,7 @@ void CPU_RotatePointAroundVector(
 	vec3_t vr, vup, vf;
 	shz_vec4_t mrows[3];
 	shz_mat3x4_t zrot_c, im_c;
+	shz_sincos_t sc;
 	float m[3][3];
 	float c, s;
 	int i;
@@ -270,8 +271,12 @@ void CPU_RotatePointAroundVector(
 		m[i][2] = vf[i];
 	}
 
-	c = cosf(degrees * DC_DEG2RAD);
-	s = sinf(degrees * DC_DEG2RAD);
+	/* Single FSCA pair instead of 2 libm calls (same pattern as
+	 * CPU_AngleVectors): faster and no double-math inside libm that
+	 * could schedule an FPU op into the XMTRX PR=0 window below. */
+	sc = shz_sincosf(DC_DEG2RAD * degrees);
+	c = sc.cos;
+	s = sc.sin;
 
 	/* zrot stored transposed: elem2D[c][r] = zrot[r][c] */
 	zrot_c.elem2D[0][0] = c;

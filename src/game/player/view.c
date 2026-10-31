@@ -1353,7 +1353,14 @@ ClientEndServerFrame(edict_t *ent)
 	}
 
 	bobcycle = (int)bobtime;
+#ifdef __sh__
+	/* FSCA instead of double libm sin(): this runs in render paths
+	 * where a double op risks the FTRV PR=1 window (see cpu_dc.c).
+	 * PC path untouched. */
+	bobfracsin = shz_fabsf(shz_sinf(SHZ_F_PI * bobtime));
+#else
 	bobfracsin = fabs(sin(bobtime * M_PI));
+#endif
 
 	/* detect hitting the floor */
 	P_FallingDamage(ent);
