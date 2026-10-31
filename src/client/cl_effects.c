@@ -971,6 +971,9 @@ CL_BigTeleportParticles(vec3_t org)
 
 	time = (float)cl.time;
 	float angle, dist;
+#ifdef __sh__
+	shz_sincos_t sc;
+#endif
 	static int colortable[4] = {2 * 8, 13 * 8, 21 * 8, 18 * 8};
 
 	for (i = 0; i < 4096; i++)
@@ -988,6 +991,19 @@ CL_BigTeleportParticles(vec3_t org)
 		p->time = time;
 		p->color = colortable[randk() & 3];
 
+#ifdef __sh__
+		/* One FSCA pair per particle instead of up to 6 double libm
+		 * calls (GCC can't CSE libm with errno). Spawn-time burst. */
+		sc = shz_sincosf(SHZ_F_PI * 2.0f * (float)(randk() & 1023) / 1023.0f);
+		dist = (float)(randk() & 31);
+		p->org[0] = org[0] + sc.cos * dist;
+		p->vel[0] = sc.cos * (70 + (randk() & 63));
+		p->accel[0] = -sc.cos * 100;
+
+		p->org[1] = org[1] + sc.sin * dist;
+		p->vel[1] = sc.sin * (70 + (randk() & 63));
+		p->accel[1] = -sc.sin * 100;
+#else
 		angle = M_PI * 2 * (randk() & 1023) / 1023.0f;
 		dist = (float)(randk() & 31);
 		p->org[0] = org[0] + (float)cos(angle) * dist;
@@ -997,6 +1013,7 @@ CL_BigTeleportParticles(vec3_t org)
 		p->org[1] = org[1] + (float)sin(angle) * dist;
 		p->vel[1] = (float)sin(angle) * (70 + (randk() & 63));
 		p->accel[1] = -(float)sin(angle) * 100;
+#endif
 
 		p->org[2] = org[2] + 8 + (randk() % 90);
 		p->vel[2] = -100 + (randk() & 31);
@@ -1619,6 +1636,9 @@ CL_FlyParticles(vec3_t origin, int count)
 	cparticle_t *p;
 	float angle;
 	float sp, sy, cp, cy;
+#ifdef __sh__
+	shz_sincos_t sc;
+#endif
 	vec3_t forward;
 	float dist = 64;
 	float ltime;
@@ -1645,12 +1665,23 @@ CL_FlyParticles(vec3_t origin, int count)
 
 	for (i = 0; i < count; i += 2)
 	{
+#ifdef __sh__
+		/* Two FSCA pairs instead of 4 double libm calls, per
+		 * particle per frame while the effect lives. */
+		sc = shz_sincosf(ltime * avelocities[i][0]);
+		sy = sc.sin;
+		cy = sc.cos;
+		sc = shz_sincosf(ltime * avelocities[i][1]);
+		sp = sc.sin;
+		cp = sc.cos;
+#else
 		angle = ltime * avelocities[i][0];
 		sy = (float)sin(angle);
 		cy = (float)cos(angle);
 		angle = ltime * avelocities[i][1];
 		sp = (float)sin(angle);
 		cp = (float)cos(angle);
+#endif
 
 		forward[0] = cp * cy;
 		forward[1] = cp * sy;
@@ -1668,7 +1699,11 @@ CL_FlyParticles(vec3_t origin, int count)
 
 		p->time = time;
 
+#ifdef __sh__
+		dist = shz_sinf(ltime + (float)i) * 64.0f;
+#else
 		dist = (float)sin(ltime + i) * 64;
+#endif
 		p->org[0] = origin[0] + bytedirs[i][0] * dist + forward[0] * 16;
 		p->org[1] = origin[1] + bytedirs[i][1] * dist + forward[1] * 16;
 		p->org[2] = origin[2] + bytedirs[i][2] * dist + forward[2] * 16;
@@ -1732,6 +1767,9 @@ CL_BfgParticles(entity_t *ent)
 	cparticle_t *p;
 	float angle;
 	float sp, sy, cp, cy;
+#ifdef __sh__
+	shz_sincos_t sc;
+#endif
 	vec3_t forward;
 	float dist = 64;
 	vec3_t v;
@@ -1754,12 +1792,23 @@ CL_BfgParticles(entity_t *ent)
 
 	for (i = 0; i < NUMVERTEXNORMALS; i++)
 	{
+#ifdef __sh__
+		/* Two FSCA pairs instead of 4 double libm calls, per
+		 * particle per frame while the effect lives. */
+		sc = shz_sincosf(ltime * avelocities[i][0]);
+		sy = sc.sin;
+		cy = sc.cos;
+		sc = shz_sincosf(ltime * avelocities[i][1]);
+		sp = sc.sin;
+		cp = sc.cos;
+#else
 		angle = ltime * avelocities[i][0];
 		sy = (float)sin(angle);
 		cy = (float)cos(angle);
 		angle = ltime * avelocities[i][1];
 		sp = (float)sin(angle);
 		cp = (float)cos(angle);
+#endif
 
 		forward[0] = cp * cy;
 		forward[1] = cp * sy;
@@ -1777,7 +1826,11 @@ CL_BfgParticles(entity_t *ent)
 
 		p->time = time;
 
+#ifdef __sh__
+		dist = shz_sinf(ltime + (float)i) * 64.0f;
+#else
 		dist = (float)sin(ltime + i) * 64;
+#endif
 		p->org[0] = ent->origin[0] + bytedirs[i][0] * dist + forward[0] * 16;
 		p->org[1] = ent->origin[1] + bytedirs[i][1] * dist + forward[1] * 16;
 		p->org[2] = ent->origin[2] + bytedirs[i][2] * dist + forward[2] * 16;

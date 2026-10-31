@@ -229,9 +229,14 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		if (bacc > m) m = bacc;
 		if (m > PVR_CHANNEL_MAX)
 		{
-			r = (int)(racc * PVR_CHANNEL_MAX / m);
-			g = (int)(gacc * PVR_CHANNEL_MAX / m);
-			b = (int)(bacc * PVR_CHANNEL_MAX / m);
+			/* Hoisted float rescale: 1 FDIV + 3 mults instead of 3
+			 * unsigned-int divisions (SH-4 has no integer divide;
+			 * each was a library call). ±1 LSB vs the integer path
+			 * is invisible in a packed color. */
+			float rscale = PVR_CHANNEL_MAXF / (float)m;
+			r = (int)(racc * rscale);
+			g = (int)(gacc * rscale);
+			b = (int)(bacc * rscale);
 		}
 		else
 		{
@@ -343,7 +348,8 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 
 #define EMITV(idx) do {                                                   \
 			pvr_vertex_t *vp = pvr_dr_target(NULL);                  \
-			float invw = 1.0f / clip[idx].w;                        \
+			float invw;                                               \
+			PVR_EMITV_INVW(clip[idx].w, invw);                         \
 			vp->flags = (++emitted == n) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; \
 			vp->x = clip[idx].x * invw;                             \
 			vp->y = clip[idx].y * invw;                             \
@@ -956,6 +962,12 @@ static void R_DrawPVRChains(void)
 
 		for (s = img->texturechain; s; s = s->texturechain) {
 			s->entity = NULL;	/* world owner: identity transform */
+			/* Prefetch the next chain link + this surface's polys
+			 * while the current one submits (hint only, no behavior
+			 * change; the walk is the per-frame world bottleneck). */
+			CPU_Prefetch(s->texturechain);
+			if (s->polys)
+				CPU_Prefetch(s->polys);
 			if (s->flags & SURF_SKIP_MASK)
 				continue;              /* sky: skybox pass */
 			if (s->flags & SURF_DRAWTURB) {

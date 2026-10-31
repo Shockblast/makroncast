@@ -511,7 +511,14 @@ CrossProduct(const vec3_t v1, const vec3_t v2, vec3_t cross)
 vec_t
 VectorLengthSquared(vec3_t v)
 {
+#ifdef __sh__
+	/* FIPR magnitude-squared (exact use: squared-distance compares
+	 * in SV_ClipToClients-style culling; ~1% tolerance at the
+	 * threshold is invisible, and callers compare against squares). */
+	return shz_mag_sqr3f(v[0], v[1], v[2]);
+#else
 	return (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+#endif
 }
 
 double sqrt(double x);

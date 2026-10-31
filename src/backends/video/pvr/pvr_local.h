@@ -375,6 +375,14 @@ extern image_t *pvr_bound_texture;
  *==========================================================================*/
 #define PVR_NEAR_CLIP_EPSILON 1e-4f
 #define PVR_MAX_POLY_VERTS 64
+/* 1/w for perspective divide: FSRRA + 1 Newton step on SH-4 (same
+ * pattern as PVR_EmitAliasPrim / SubmitVert), plain FDIV on PC.
+ * w > 0 required (all call sites are near-clipped). */
+#ifdef __sh__
+#define PVR_EMITV_INVW(w, invw) do { (invw) = shz_invf(w); (invw) = (invw) * (2.0f - (w) * (invw)); } while (0)
+#else
+#define PVR_EMITV_INVW(w, invw) ((invw) = 1.0f / (w))
+#endif
 void     PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
                                    float u0, float v0, float u1, float v1,
                                    float u2, float v2,

@@ -131,6 +131,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 		float rdt = r_newrefdef.time;
 		float scroll = 0.0f;
 		float *base = p->verts[0];
+		float iw, ih;
 		int n = p->numverts, i;
 
 		if (s->texinfo->flags & SURF_FLOWING)
@@ -140,6 +141,11 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
+
+		/* Hoisted: w/h are per-surface constants, so 2 FDIVs per
+		 * surface instead of 2 per vertex. */
+		iw = 1.0f / w;
+		ih = 1.0f / h;
 
 		for (i = 0; i < n; i++)
 		{
@@ -154,8 +160,8 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			 * texture once per `width`/`height` world units. A hardcoded 64
 			 * over-tiles (miniature pattern) on any texture that is not
 			 * exactly 64x64, and the warp sine is lost in the noise. */
-			uu[i] = s2 * (1.0f / w);
-			vv[i] = t2 * (1.0f / h);
+			uu[i] = s2 * iw;
+			vv[i] = t2 * ih;
 			col[i] = argb;
 		}
 
