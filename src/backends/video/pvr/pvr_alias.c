@@ -18,7 +18,6 @@
 #include "pvr_local.h"
 #include "../../../common/header/mcmd.h"
 #include "../../../common/header/memory.h"
-
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
@@ -147,7 +146,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	if (allvis && !is_fan) {
 		/* triangle strip: emit all verts, last with EOL */
 		for (i = 0; i < count; i++) {
-#ifdef __sh__
+#ifdef PLATFORM_DC
 			/* FSRRA + 1 Newton step: ~float-exact at ~1/4 the
 			 * cost of an FDIV. w > 0 here (near-clipped). */
 			float invw = shz_invf(prim[i].w);

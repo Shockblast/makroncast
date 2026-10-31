@@ -1353,7 +1353,7 @@ ClientEndServerFrame(edict_t *ent)
 	}
 
 	bobcycle = (int)bobtime;
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	/* FSCA instead of double libm sin(): this runs in render paths
 	 * where a double op risks the FTRV PR=1 window (see cpu_dc.c).
 	 * PC path untouched. */

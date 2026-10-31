@@ -43,6 +43,7 @@ baseq2/maps/base3.*
 baseq2/maps/train.*
 baseq2/maps/waste1.*
 baseq2/maps/power2.*
+baseq2/maps/security.*
 baseq2/maps/bench*.*
 
 # ── Optional sub-exclusions within included directories ──

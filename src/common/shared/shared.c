@@ -417,7 +417,7 @@ VectorNormalize(vec3_t v)
 {
 	float len2;
 	float length;
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	float ilength;
 
 	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
@@ -511,7 +511,7 @@ CrossProduct(const vec3_t v1, const vec3_t v2, vec3_t cross)
 vec_t
 VectorLengthSquared(vec3_t v)
 {
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	/* FIPR magnitude-squared (exact use: squared-distance compares
 	 * in SV_ClipToClients-style culling; ~1% tolerance at the
 	 * threshold is invisible, and callers compare against squares). */
@@ -527,7 +527,7 @@ vec_t
 VectorLength(const vec3_t v)
 {
 	float len2;
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	float ilength;
 
 	/* Same FSRRA + Newton treatment as VectorNormalize. On DC this

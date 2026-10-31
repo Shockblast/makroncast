@@ -894,7 +894,7 @@ store:
 				   1.0 */
 				if (max > 255)
 				{
-#ifdef __sh__
+#ifdef PLATFORM_DC
 					float t = 255.0f * shz_invf((float)max);
 #else
 					float t = 255.0F / max;
@@ -985,7 +985,7 @@ store:
 				   1.0 */
 				if (max > 255)
 				{
-#ifdef __sh__
+#ifdef PLATFORM_DC
 					float t = 255.0f * shz_invf((float)max);
 #else
 					float t = 255.0F / max;

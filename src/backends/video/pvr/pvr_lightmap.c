@@ -23,7 +23,6 @@
  */
 
 #include "pvr_local.h"
-
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
@@ -42,6 +41,13 @@ static byte *pvr_lm_dyn_ram;
 static image_t *pvr_lm_dyn_img;
 static int pvr_lm_dyn_n;
 static qboolean pvr_lm_dyn_dead;
+/* Persistent RGB565 pack scratch (A: was a 32KB Z_TagMalloc+free every lit
+ * frame) + dirty row range for partial packing (B: only rows covered by
+ * this frame's placements are sampled by the deferred emit, so clean rows
+ * keep last frame's values and are never packed). */
+static uint16_t *pvr_lm_dyn_packed;
+static int pvr_lm_dyn_tmin;
+static int pvr_lm_dyn_tmax;
 
 /* Rebuild budget (r_dlights_surfsmax): caps fresh R_BuildLightMap bakes per
  * frame. Over budget (or OOM/full atlas) the caller falls back to the static
@@ -127,7 +133,15 @@ static void PVR_LM_FreeAll(void)
 		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
 		pvr_lm_dyn_img = NULL;
 	}
+	if (pvr_lm_dyn_packed)
+	{
+		Z_Free(pvr_lm_dyn_packed);
+		pvr_lm_dyn_packed = NULL;
+	}
+
 	pvr_lm_dyn_n = 0;
+	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
+	pvr_lm_dyn_tmax = 0;
 	pvr_lm_dyn_dead = false;
 }
 
@@ -464,6 +478,8 @@ void PVR_LM_BeginDynamic(void)
 {
 	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
+	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
+	pvr_lm_dyn_tmax = 0;
 }
 
 qboolean PVR_LM_AllocDynamic(msurface_t *surf)
@@ -525,6 +541,12 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
 	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
 	PVR_LM_ApplyBakeScale(base, smax, tmax);
+	/* Dirty row range for the partial pack in UploadDynamic:
+	 * rows [dlight_t, dlight_t + tmax) were just baked. */
+	if (surf->dlight_t < pvr_lm_dyn_tmin)
+		pvr_lm_dyn_tmin = surf->dlight_t;
+	if (surf->dlight_t + tmax > pvr_lm_dyn_tmax)
+		pvr_lm_dyn_tmax = surf->dlight_t + tmax;
 	pvr_lm_dyn_n++;
 	return true;
 }
@@ -532,8 +554,7 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 void PVR_LM_UploadDynamic(void)
 {
 	size_t pixels;
-	uint16_t *packed;
-	size_t k;
+	int y, x;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
 		return;
@@ -576,18 +597,41 @@ void PVR_LM_UploadDynamic(void)
 	}
 
 	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
-	packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP, TAG_RENDER_TEMP);
-	if (!packed)
-		return;
 
-	for (k = 0; k < pixels; k++)
+	/* Persistent pack scratch (was Z_TagMalloc + Z_Free every lit
+	 * frame: allocator churn on the managed heap). */
+	if (!pvr_lm_dyn_packed)
 	{
-		packed[k] = PVR_PackRGB565Pixel(pvr_lm_dyn_ram[k * 4 + 0], pvr_lm_dyn_ram[k * 4 + 1], pvr_lm_dyn_ram[k * 4 + 2]);
+		pvr_lm_dyn_packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP,
+			TAG_RENDERER);
+		if (!pvr_lm_dyn_packed)
+			return;
 	}
 
-	pvr_txr_load_ex(packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,
+	/* Pack only the rows baked this frame. The deferred emit samples
+	 * exactly the placements recorded above, so untouched rows are
+	 * never read this frame and keep their previous upload. KOS has
+	 * no sub-rect upload (always full w x h twiddled), hence the
+	 * full pvr_txr_load_ex below stays. Empty range cannot happen
+	 * with dyn_n > 0, but fall back to full pack if it ever does. */
+	if (pvr_lm_dyn_tmax <= pvr_lm_dyn_tmin)
+	{
+		pvr_lm_dyn_tmin = 0;
+		pvr_lm_dyn_tmax = PVR_LM_BLOCK;
+	}
+	for (y = pvr_lm_dyn_tmin; y < pvr_lm_dyn_tmax; y++)
+	{
+		byte *row = pvr_lm_dyn_ram + (size_t)y * PVR_LM_BLOCK * PVR_LM_RAM_BPP;
+		uint16_t *dst = pvr_lm_dyn_packed + (size_t)y * PVR_LM_BLOCK;
+
+		for (x = 0; x < PVR_LM_BLOCK; x++)
+		{
+			dst[x] = PVR_PackRGB565Pixel(row[x * 4 + 0], row[x * 4 + 1], row[x * 4 + 2]);
+		}
+	}
+
+	pvr_txr_load_ex(pvr_lm_dyn_packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,
 		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
-	Z_Free(packed);
 }
 
 image_t *PVR_LM_DynamicImage(void)

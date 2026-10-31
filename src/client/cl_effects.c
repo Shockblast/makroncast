@@ -970,10 +970,13 @@ CL_BigTeleportParticles(vec3_t org)
 	float time;
 
 	time = (float)cl.time;
-	float angle, dist;
-#ifdef __sh__
+	float dist;
+#ifdef PLATFORM_DC
 	shz_sincos_t sc;
+#else
+	float angle;
 #endif
+
 	static int colortable[4] = {2 * 8, 13 * 8, 21 * 8, 18 * 8};
 
 	for (i = 0; i < 4096; i++)
@@ -990,8 +993,7 @@ CL_BigTeleportParticles(vec3_t org)
 
 		p->time = time;
 		p->color = colortable[randk() & 3];
-
-#ifdef __sh__
+#ifdef PLATFORM_DC
 		/* One FSCA pair per particle instead of up to 6 double libm
 		 * calls (GCC can't CSE libm with errno). Spawn-time burst. */
 		sc = shz_sincosf(SHZ_F_PI * 2.0f * (float)(randk() & 1023) / 1023.0f);
@@ -1634,11 +1636,13 @@ CL_FlyParticles(vec3_t origin, int count)
 {
 	int i;
 	cparticle_t *p;
-	float angle;
 	float sp, sy, cp, cy;
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	shz_sincos_t sc;
+#else
+	float angle;
 #endif
+
 	vec3_t forward;
 	float dist = 64;
 	float ltime;
@@ -1665,7 +1669,7 @@ CL_FlyParticles(vec3_t origin, int count)
 
 	for (i = 0; i < count; i += 2)
 	{
-#ifdef __sh__
+#ifdef PLATFORM_DC
 		/* Two FSCA pairs instead of 4 double libm calls, per
 		 * particle per frame while the effect lives. */
 		sc = shz_sincosf(ltime * avelocities[i][0]);
@@ -1698,8 +1702,7 @@ CL_FlyParticles(vec3_t origin, int count)
 		active_particles = p;
 
 		p->time = time;
-
-#ifdef __sh__
+#ifdef PLATFORM_DC
 		dist = shz_sinf(ltime + (float)i) * 64.0f;
 #else
 		dist = (float)sin(ltime + i) * 64;
@@ -1765,11 +1768,13 @@ CL_BfgParticles(entity_t *ent)
 {
 	int i;
 	cparticle_t *p;
-	float angle;
 	float sp, sy, cp, cy;
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	shz_sincos_t sc;
+#else
+	float angle;
 #endif
+
 	vec3_t forward;
 	float dist = 64;
 	vec3_t v;
@@ -1792,7 +1797,7 @@ CL_BfgParticles(entity_t *ent)
 
 	for (i = 0; i < NUMVERTEXNORMALS; i++)
 	{
-#ifdef __sh__
+#ifdef PLATFORM_DC
 		/* Two FSCA pairs instead of 4 double libm calls, per
 		 * particle per frame while the effect lives. */
 		sc = shz_sincosf(ltime * avelocities[i][0]);
@@ -1825,8 +1830,7 @@ CL_BfgParticles(entity_t *ent)
 		active_particles = p;
 
 		p->time = time;
-
-#ifdef __sh__
+#ifdef PLATFORM_DC
 		dist = shz_sinf(ltime + (float)i) * 64.0f;
 #else
 		dist = (float)sin(ltime + i) * 64;

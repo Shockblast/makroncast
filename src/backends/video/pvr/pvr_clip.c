@@ -11,7 +11,6 @@
  */
 
 #include "pvr_local.h"
-
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
@@ -86,7 +85,7 @@ static inline void ClipEdge(const clipvert_t *v1, const clipvert_t *v2, clipvert
 
 static inline void SubmitVert(const clipvert_t *cv, uint32_t flags)
 {
-#ifdef __sh__
+#ifdef PLATFORM_DC
 	/* FSRRA + 1 Newton step (see PVR_EmitAliasPrim): w > 0, near-clipped. */
 	float invw = shz_invf(cv->pos.w);
 	invw = invw * (2.0f - cv->pos.w * invw);
