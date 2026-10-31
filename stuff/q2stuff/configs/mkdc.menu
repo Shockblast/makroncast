@@ -61,6 +61,8 @@ color = disabled #7f7f7f
 
 [singleplayer]
     banner = m_banner_game
+    action "continue..." "forcemenuoff; vmu_continue"
+    blank
     action easy "skill 0; deathmatch 0; coop 0; maxclients 1; newgame"
     action medium "skill 1; deathmatch 0; coop 0; maxclients 1; newgame"
     action hard "skill 2; deathmatch 0; coop 0; maxclients 1; newgame"
@@ -264,12 +266,21 @@ color = disabled #7f7f7f
 [loadgame]
     banner = m_banner_load_game
     _vmuheader
+    action "refresh list" "menu_vmu_refresh"
+    blank
+    separator "Controller A"
     _vmucard a1
     _vmucard a2
+    blank
+    separator "Controller B"
     _vmucard b1
     _vmucard b2
+    blank
+    separator "Controller C"
     _vmucard c1
     _vmucard c2
+    blank
+    separator "Controller D"
     _vmucard d1
     _vmucard d2
     blank
@@ -283,22 +294,25 @@ color = disabled #7f7f7f
     _loadgame save7
     _loadgame save8
     _loadgame save9
-    _loadgame save10
-    _loadgame save11
-    _loadgame save12
-    _loadgame save13
-    _loadgame save14
-    _loadgame save15
 
 [savegame]
     banner = m_banner_save_game
     _vmuheader
+    action "refresh list" "menu_vmu_refresh"
+    blank
+    separator "Controller A"
     _vmucard a1
     _vmucard a2
+    blank
+    separator "Controller B"
     _vmucard b1
     _vmucard b2
+    blank
+    separator "Controller C"
     _vmucard c1
     _vmucard c2
+    blank
+    separator "Controller D"
     _vmucard d1
     _vmucard d2
     blank
@@ -312,12 +326,6 @@ color = disabled #7f7f7f
     _savegame save7
     _savegame save8
     _savegame save9
-    _savegame save10
-    _savegame save11
-    _savegame save12
-    _savegame save13
-    _savegame save14
-    _savegame save15
 
 [addressbook]
     banner = m_banner_addressbook
