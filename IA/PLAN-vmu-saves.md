@@ -410,3 +410,9 @@ por `GAME_FreeTags` en `savegame.c:1186,1504`).
   slots; Enter sobre slot → sub-menú de acción
   (load|save|delete|copy) → confirm modal existente. Requiere widget
   o sub-menú nuevo; el modal YES/NO ya es reutilizable.
+
+## 13. Icono: aparcado (2026-10-31)
+
+3 frames es el tope BIOS (4 = red-X), velocidad 8, fondo oliva 4b5b27.
+La rotación con 3 frames no convence: pendiente de rediseño (2 frames
+ping-pong, otro arte, o estático). Sin cambios de código hasta entonces.
