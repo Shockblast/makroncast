@@ -314,6 +314,16 @@ InitAllocations(void)
 {
 	int num_c = maxclients->value;
 	int num_e = maxentities->value;
+	/* Persistent edict/client arrays (idlog-abort crash fix): the
+	 * 606KB edict block freed at ShutdownGame gets carved by small
+	 * post-free allocs (savegame spill, FS, cvars), so the same-size
+	 * re-alloc fails and the next server runs on g_edicts == NULL.
+	 * Keep the arrays across games under TAG_SYSTEM (never freed by
+	 * ShutdownGame) and reuse them when big enough; grow only. */
+	static edict_t *kept_edicts;
+	static gclient_t *kept_clients;
+	static int kept_maxentities;
+	static int kept_maxclients;
 
 	if (num_c < 1)
 	{
@@ -337,15 +347,49 @@ InitAllocations(void)
 		Cvar_ForceSet("maxentities", va("%d", MAX_EDICTS));
 	}
 
-	g_edicts = GAME_TagMalloc (num_e * sizeof(g_edicts[0]), TAG_GAME);
-	game.maxentities = num_e;
+	if (kept_edicts && kept_maxentities >= num_e &&
+	    kept_clients && kept_maxclients >= num_c)
+	{
+		/* Reuse: same or bigger arrays, just clear them. SpawnEntities
+		 * Mem_Zero's g_edicts again anyway; clients are read in full. */
+		Mem_Zero(kept_edicts, kept_maxentities * sizeof(kept_edicts[0]));
+		Mem_Zero(kept_clients, kept_maxclients * sizeof(kept_clients[0]));
+		g_edicts = kept_edicts;
+		game.clients = kept_clients;
+	}
+	else
+	{
+		if (kept_edicts)
+		{
+			Z_Free(kept_edicts);
+			kept_edicts = NULL;
+		}
+		if (kept_clients)
+		{
+			Z_Free(kept_clients);
+			kept_clients = NULL;
+		}
+		kept_maxentities = 0;
+		kept_maxclients = 0;
+		g_edicts = GAME_TagMalloc(num_e * sizeof(g_edicts[0]), TAG_SYSTEM);
+		game.clients = GAME_TagMalloc(num_c * sizeof(game.clients[0]), TAG_SYSTEM);
+		if (!g_edicts || !game.clients)
+		{
+			GAME_Error("%s: out of memory for %d edicts: edicts=%p clients=%p",
+				__func__, num_e, (void *)g_edicts, (void *)game.clients);
+			return;
+		}
+		kept_edicts = g_edicts;
+		kept_clients = game.clients;
+		kept_maxentities = num_e;
+		kept_maxclients = num_c;
+	}
 
-	g_edicts = g_edicts;
+	game.maxentities = num_e;
+	game.maxclients = num_c;
 	num_edicts = num_c + 1;
 	max_edicts = num_e;
 
-	game.clients = GAME_TagMalloc (num_c * sizeof(game.clients[0]), TAG_GAME);
-	game.maxclients = num_c;
 }
 
 /*
