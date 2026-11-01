@@ -1284,6 +1284,10 @@ R_RenderView(refdef_t *fd)
 
 	R_RenderDlights();
 
+	/* Q3 blob after the opaque entities (see R_RenderDlightsQ3): world +
+	 * brush-model depth is complete for the EQUAL test. */
+	R_RenderDlightsQ3();
+
 	Metrics_Begin("R_Shadows");
 	R_DrawBlobShadows(R_DrawBlobShadowQuad);
 	Metrics_End();   /* R_Shadows */
@@ -1322,9 +1326,10 @@ R_RenderView(refdef_t *fd)
 
 	if (r_speeds->value)
 	{
-		Com_Printf("%4i wpoly %4i epoly %i tex %i lmaps\n",
+		Com_Printf("%4i wpoly %4i epoly %i tex %i lmaps %i q3m %i q3s %i q3t\n",
 				c_brush_polys, c_alias_polys, c_visible_textures,
-				c_visible_lightmaps);
+				c_visible_lightmaps, c_q3blob_marked, c_q3blob_surfs,
+				c_q3blob_tris);
 	}
 
 	switch (gl_state.stereo_mode) {

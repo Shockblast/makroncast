@@ -219,6 +219,9 @@ extern int gl_tex_solid_format;
 extern int gl_tex_alpha_format;
 
 extern int c_visible_lightmaps;
+extern int c_q3blob_marked;
+extern int c_q3blob_surfs;
+extern int c_q3blob_tris;
 extern int c_visible_textures;
 
 extern float r_world_matrix[16];
@@ -240,6 +243,7 @@ extern model_t *r_worldmodel;
 extern int registration_sequence;
 
 void R_RenderDlights(void);
+void R_RenderDlightsQ3(void);
 void R_DrawAlphaSurfaces(void);
 void R_SubdivideSurface(model_t *loadmodel, msurface_t *fa);
 void R_RotateForEntity(entity_t *e);

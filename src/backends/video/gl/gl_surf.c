@@ -37,6 +37,7 @@ typedef struct
 
 int c_visible_lightmaps;
 int c_visible_textures;
+int c_q3blob_marked, c_q3blob_surfs, c_q3blob_tris;
 
 gllightmapstate_t gl_lms;
 extern int cur_lm_copy;
@@ -1300,7 +1301,18 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	glColor4f(1, 1, 1, 1);
-	Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
+
+	/* Classic path only: each brush model rebuilds its own chains via
+	 * R_RenderBrushPoly below (consumed immediately by its blend pass).
+	 * Multitex chains are prebuilt once in R_DrawWorld (world walk +
+	 * R_GetBrushesLighting) and consumed after the entity pass
+	 * (R_RenderDlightsQ3); R_RenderBrushPoly doesn't re-chain in
+	 * multitex, so clearing here wipes the world chains as soon as any
+	 * brush is drawn (q3m 0 with marked surfaces). */
+	if (!gl_config.multitexture)
+	{
+		Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
+	}
 
 	VectorSubtract(r_newrefdef.vieworg, currententity->origin, modelorg);
 
@@ -1441,19 +1453,28 @@ R_GetBrushesLighting(void)
  *
  * Port of ioq3 ProjectDlightTexture (renderergl1/tr_shade.c) to Q2 polys:
  * per (surface, dlight) the light is folded to model space (Q2DOS,
- * surf->entity), UVs are projected as 0.5 + dist.xy/radius, vertex colors
- * carry lightColor * height-modulate(|dist.z|), fan triangles fully
+ * surf->entity), UVs are projected on a planar basis of the plane
+ * (circular pool on any orientation), vertex colors carry
+ * lightColor * height-modulate(perp distance), fan triangles fully
  * outside the blob are clipped, and the 16x16 inverse-square ***dlight***
- * blob is added under ONE,ONE with DEPTHFUNC_EQUAL -- the pool
+ * blob is multiplied under DST_COLOR,ONE with LEQUAL + polygon offset -- the pool
  * is per-pixel (texture) instead of per-vertex, so big walls keep a
  * circular falloff. No per-frame bake, pack or upload.
+ *
+ * Runs from R_RenderFrame AFTER the opaque entities: brush models draw
+ * after R_DrawWorld, so only then is their depth in the buffer for the
+ * EQUAL test (world surfaces would pass earlier; doors would not).
  */
-static void
+void
 R_RenderDlightsQ3(void)
 {
 	int i, lnum;
 	float cutoff;
 	int limit;
+
+	c_q3blob_marked = 0;
+	c_q3blob_surfs = 0;
+	c_q3blob_tris = 0;
 
 	if (!r_dynamic || r_dynamic->value != 2)
 	{
@@ -1472,6 +1493,12 @@ R_RenderDlightsQ3(void)
 	(void)cutoff;
 	limit = R_DlightWorldLimit();
 
+	/* Brush entities draw multitextured and leave TMU1 enabled with a
+	 * stale lightmap bound: a single-unit draw would MODULATE the pool
+	 * with foreign texels (irregular patchy pools, view-dependent).
+	 * Force single-texturing like the post-world state (idempotent). */
+	R_EnableMultitexture(false);
+
 	R_Bind(r_dlighttexture->texnum);
 	R_TexEnv(GL_MODULATE);
 
@@ -1484,11 +1511,18 @@ R_RenderDlightsQ3(void)
 
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
-	/* Q3 faithful: DST_COLOR,ONE -- the pool scales with the base
-	 * (respects darkness, never blows out). Tradeoff: pitch-black
-	 * corners barely lift (dst ~ 0 adds ~ 0). */
+	/* Reverted to Q3 faithful (requested): DST_COLOR,ONE -- the pool
+	 * scales with the base (respects darkness, never blows out).
+	 * Tradeoff: pitch-black corners barely lift (dst ~ 0 adds ~ 0). */
 	glBlendFunc(GL_DST_COLOR, GL_ONE);
-	glDepthFunc(GL_EQUAL);
+	/* Decal-style depth: the pool re-emits the base polys, so EQUAL
+	 * should hold -- but depth precision varies with angle/distance
+	 * and EQUAL is fragile there (pool vanishes at a turn). LEQUAL
+	 * with a small negative offset is the robust classic: coplanar
+	 * passes, anything truly in front still wins. */
+	glDepthFunc(GL_LEQUAL);
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(-1.0f, -1.0f);
 
 	for (i = 0; i < MAX_LIGHTMAPS; i++)
 	{
@@ -1500,14 +1534,17 @@ R_RenderDlightsQ3(void)
 		{
 			glpoly_t *p;
 			const struct entity_s *ent;
+			entity_t tmpent;
 			vec3_t forward, right, up;
-			vec3_t planeU, planeV;
+			vec3_t planeU, planeV, ref;
 			qboolean rotated;
+			qboolean drew;
 
 			if (surf->dlightframe != r_framecount)
 			{
 				continue;
 			}
+			c_q3blob_marked++;
 			if (!surf->polys)
 			{
 				continue;
@@ -1536,18 +1573,28 @@ R_RenderDlightsQ3(void)
 			 * that interpolates linearly and the pool streaks upward.
 			 * Project on an orthonormal basis of the plane instead:
 			 * circular pool on any orientation, same cost. */
-			{
-				vec3_t ref = {0.0f, 0.0f, 1.0f};
+			VectorSet(ref, 0.0f, 0.0f, 1.0f);
 
-				if (surf->plane->normal[2] > 0.9f ||
-					surf->plane->normal[2] < -0.9f)
-				{
-					ref[0] = 1.0f;
-					ref[2] = 0.0f;
-				}
-				CrossProduct(surf->plane->normal, ref, planeU);
-				VectorNormalize(planeU);
-				CrossProduct(surf->plane->normal, planeU, planeV);
+			if (surf->plane->normal[2] > 0.9f ||
+				surf->plane->normal[2] < -0.9f)
+			{
+				ref[0] = 1.0f;
+				ref[2] = 0.0f;
+			}
+			CrossProduct(surf->plane->normal, ref, planeU);
+			VectorNormalize(planeU);
+			CrossProduct(surf->plane->normal, planeU, planeV);
+
+			/* Brush polys are model-local: load the entity MVP or the
+			 * pool lands at the unmoved (closed) pose. Copy + negate
+			 * pitch/roll like R_DrawBrushModel (original untouched). */
+			if (ent)
+			{
+				tmpent = *ent;
+				tmpent.angles[0] = -tmpent.angles[0];
+				tmpent.angles[2] = -tmpent.angles[2];
+				glPushMatrix();
+				R_RotateForEntity(&tmpent);
 			}
 
 			for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
@@ -1597,6 +1644,7 @@ R_RenderDlightsQ3(void)
 				fcolor[1] = dl->color[1] * 255.0f;
 				fcolor[2] = dl->color[2] * 255.0f;
 
+				drew = false;
 				for (p = surf->polys; p != NULL; p = p->chain)
 				{
 					float *v;
@@ -1691,6 +1739,10 @@ R_RenderDlightsQ3(void)
 							}
 						}
 						vclip[j] = (byte)clip;
+						/* Vertex color carries height-modulate only; the
+						 * blob texel (zero border ring) does the circular
+						 * cutoff. Blacking clipped verts here would cut
+						 * dark wedges into the pool on coarse fans. */
 						vcol[j][0] = (byte)(fcolor[0] * modulate);
 						vcol[j][1] = (byte)(fcolor[1] * modulate);
 						vcol[j][2] = (byte)(fcolor[2] * modulate);
@@ -1745,12 +1797,23 @@ R_RenderDlightsQ3(void)
 					glDisableClientState(GL_COLOR_ARRAY);
 					glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 					glDisableClientState(GL_VERTEX_ARRAY);
+					c_q3blob_tris += nout / 3;
+					drew = true;
 				}
+				if (drew)
+				{
+					c_q3blob_surfs++;
+				}
+			}
+			if (ent)
+			{
+				glPopMatrix();
 			}
 		}
 	}
 
 	glDepthFunc(GL_LEQUAL);
+	glDisable(GL_POLYGON_OFFSET_FILL);
 	glDisable(GL_BLEND);
 	glDepthMask(GL_TRUE);
 	glColor4f(1, 1, 1, 1);
@@ -1821,7 +1884,6 @@ R_DrawWorld(void)
 	R_RegenAllLightmaps();
 	R_DrawTextureChains();
 	R_BlendLightmaps(r_worldmodel);
-	R_RenderDlightsQ3();
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
 	R_DrawFaceOutlines();
