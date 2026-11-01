@@ -91,17 +91,22 @@ PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
 
-# Sound backend selected by SND_BACKEND (default aldc, fallback):
-#   aldc → OpenAL via ALDC (AL/al_dc + AL/al_shared, -lAL -lpthread)
+# Sound backend selected by SND_BACKEND (default aica, native):
 #   aica → native KOS snd_sfx_* (aica/aica_dc, no ALDC; music/cine stay in
 #           kos_stream.o, longs in sfx_stream.o via SOUND_CORE_OBJS_).
+#   aldc → OpenAL via ALDC (AL/al_dc + AL/al_shared, -lAL -lpthread).
+#   off  → silent (no platform objects; objs_common.mk links snd_null).
 ifeq ($(SND_BACKEND),aica)
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/kos_stream.o \
 	$(MAKRONCAST_SRC)/backends/sound/aica/aica_dc.o
-else
+else ifeq ($(SND_BACKEND),aldc)
 SOUND_PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/sound/kos_stream.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_dc.o \
 	$(MAKRONCAST_SRC)/backends/sound/AL/al_shared.o
+else
+# SND_BACKEND=off: no platform sound objects (silent build links
+# snd_null.o + music_null.o from objs_common.mk instead).
+SOUND_PLATFORM_OBJS_ :=
 endif

@@ -52,7 +52,7 @@ cdi_cmd.flag("--force",      type="bool",  desc="Rebuild the minimal tree")
 cdi_cmd.flag("--update-bin", type="bool",  desc="Refresh bins + boot files, repack")
 cdi_cmd.flag("--dry-run", type="bool", desc="Plan only: assemble temp stage, print mkdcdisc args, pack nothing")
 cdi_cmd.flag("--rend", type="value", desc="Boot renderer: pvr (default) or gldc (game ELF as 1ST_READ.BIN)")
-cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: aica (default), aldc or off")
+cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: config.mk SND_BACKEND (default aica), aldc or off")
 cdi_cmd.flag("--release", type="bool",  desc="Release ELF (default: debug)")
 
 strip_cmd = CommandDef("strip", "Strip debug assets")

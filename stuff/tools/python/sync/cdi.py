@@ -8,6 +8,7 @@ import config
 from model.paths import get_resolver
 from lib.manifest import parse_manifest, matches
 from lib import naming
+from lib.mkconfig import default_snd
 
 
 # ── Canonical "what goes on the DC disc" view (B0: single source of truth).
@@ -142,9 +143,9 @@ def _normalize_boot_rend(rend) -> str:
 
 
 def _normalize_boot_snd(snd) -> str:
-    """Validate --snd for CDI boot. Default (None) is native AICA."""
+    """Validate --snd for CDI boot. Default (None) is config.mk SND_BACKEND (aica)."""
     if not snd:
-        return "aica"
+        return default_snd(config.cfg.PROJECT_ROOT)
     s = str(snd).lower()
     if s not in _BOOT_SNDS:
         print(f"Error: --snd must be {'|'.join(_BOOT_SNDS)}, got '{snd}'")

@@ -3,8 +3,9 @@ import sys
 from pathlib import Path
 
 from config import cfg, enter_container
-from lib.batch_flags import CommandDef
 from lib import naming
+from lib.batch_flags import CommandDef
+from lib.mkconfig import default_snd
 
 
 def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = ()) -> CommandDef:
@@ -110,7 +111,7 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 def cmd_dc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
         print("Usage: ./mkdc dc [--release] [--rend gldc|pvr] [--snd off|aldc|aica]")
-        print("  Compile Dreamcast binaries -> quake2/ (pvr + aica by default).")
+        print("  Compile Dreamcast binaries -> quake2/ (pvr + config.mk SND_BACKEND, default aica).")
         print()
         print("Examples:")
         print("  ./mkdc dc")
@@ -118,10 +119,10 @@ def cmd_dc(args: list[str]):
         print("  ./mkdc dc --rend gldc --snd aldc")
         return
     flags = _parse_common(args, _DC_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
-    # Sin flags se compila el default (pvr + aica nativo); --rend/--snd
-    # explícitos compilan solo esa variante (gldc/aldc/off siguen disponibles).
+    # Sin --snd se honra config.mk (SND_BACKEND); el default del Makefile
+    # es aica nativo. --rend/--snd explícitos compilan solo esa variante.
     rends = ("pvr",) if flags["rend"] is None else (flags["rend"],)
-    snds = ("aica",) if flags["snd"] is None else (flags["snd"],)
+    snds = (default_snd(cfg.PROJECT_ROOT),) if flags["snd"] is None else (flags["snd"],)
     for rend in rends:
         rend_targets = {
             ("debug", "gldc"): ("debug.gl",),
@@ -162,9 +163,12 @@ def cmd_pc(args: list[str]):
     extra = f"PC_ARCH={flags['arch']}"
     if flags["editor"]:
         extra += " EDITOR=1"
-    # PC has no --snd flag: aldc keeps the legacy desktop-OpenAL
-    # behavior (aica is Dreamcast-only, rejected by the Makefile).
-    extra += " SND_BACKEND=aldc"
+    # PC has no --snd flag: honor config.mk (aica is Dreamcast-only, so it
+    # falls back to the legacy desktop-OpenAL aldc, as before).
+    pc_snd = default_snd(cfg.PROJECT_ROOT)
+    if pc_snd == "aica":
+        pc_snd = "aldc"
+    extra += f" SND_BACKEND={pc_snd}"
     if flags["arch"]:
         _make("pc", f"{extra} {make_targets}")
     else:
@@ -264,7 +268,7 @@ def _rmtree(p: Path):
 def cmd_build(args: list[str]):
     if args and args[0] in ("--help", "-h"):
         print("Usage: ./mkdc build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--skip-assets]")
-        print("  Full Dreamcast build: renderer x sound backend + assets + CDI (pvr + aica by default).")
+        print("  Full Dreamcast build: renderer x sound backend + assets + CDI (pvr + config.mk SND_BACKEND, default aica).")
         print()
         print("Examples:")
         print("  ./mkdc build")
@@ -275,9 +279,9 @@ def cmd_build(args: list[str]):
     release = flags["type"] == "release"
     skip_assets = "--skip-assets" in args
     rends = ("pvr",) if flags["rend"] is None else (flags["rend"],)
-    snds = ("aica",) if flags["snd"] is None else (flags["snd"],)
+    snds = (default_snd(cfg.PROJECT_ROOT),) if flags["snd"] is None else (flags["snd"],)
 
-    # Default: pvr + aica nativo. --rend/--snd explícitos limitan la matriz.
+    # Default: pvr + config.mk SND_BACKEND. --rend/--snd explícitos limitan la matriz.
     for rend in rends:
         rend_targets = ("gl",) if rend == "gldc" else ("pvr",)
         if not release:

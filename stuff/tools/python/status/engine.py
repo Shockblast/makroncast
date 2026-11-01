@@ -100,10 +100,13 @@ def _bins_section(mirror: Path) -> list:
 
 def _cdis_section() -> list:
     from sync.cdi import direct_cdi_path
+    from config import cfg
+    from lib.mkconfig import default_snd
 
     lines = ["== discs:"]
-    for label, path in (("direct", direct_cdi_path(False, "pvr", "debug", "aica")),
-                        ("minimal", direct_cdi_path(True, "pvr", "debug", "aica"))):
+    def_snd = default_snd(cfg.PROJECT_ROOT)
+    for label, path in (("direct", direct_cdi_path(False, "pvr", "debug", def_snd)),
+                        ("minimal", direct_cdi_path(True, "pvr", "debug", def_snd))):
         if path.exists():
             try:
                 st = path.stat()

@@ -87,11 +87,11 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 Usage: ./mkdc <command> [options]
 
 Build commands:
-  dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]   Compile Dreamcast binary → quake2/ (pvr + aica by default)
+  dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]   Compile Dreamcast binary → quake2/ (pvr + config.mk SND_BACKEND, default aica)
   pc [--release] [--rend gl]       Compile PC binaries → quake2/
   pc --arch 32                     Compile PC 32-bit (default: 64)
   clean [--debug] [--release] [...]     Remove build artifacts
-  build [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--skip-assets]   Full Dreamcast build (pvr + aica + assets + CDI by default)
+  build [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--skip-assets]   Full Dreamcast build (pvr + config.mk SND_BACKEND + assets + CDI by default)
 
 Run commands:
   runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
@@ -119,7 +119,7 @@ Asset commands:
   cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
   cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
   cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
-  cdi --rend pvr|gldc [--snd aica|aldc|off] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, pvr+aica by default; own output name)
+  cdi --rend pvr|gldc [--snd aica|aldc|off] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, pvr+config.mk SND_BACKEND by default; own output name)
   strip [--keep-png]                          Strip debug assets from quake2/
 
 Check/view commands:

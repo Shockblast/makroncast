@@ -5,6 +5,7 @@ from pathlib import Path
 from config import cfg, enter_container
 from lib.batch_flags import CommandDef
 from lib import naming
+from lib.mkconfig import default_snd
 
 
 def _run_cmd(name: str, desc: str) -> CommandDef:
@@ -21,7 +22,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd.flag("--cdi", type="bool", desc="Force CDI mode (nitrocast)")
     cmd.flag("--minimal", type="bool", desc="Minimal quick-test tree/disc")
     cmd.flag("--emulator", type="value", desc="nitrocast|flycast|nulldc3|deecy")
-    cmd.flag("--snd", type="value", desc="Sound backend: aica (default), aldc or off (DC only)")
+    cmd.flag("--snd", type="value", desc="Sound backend: config.mk SND_BACKEND (default aica), aldc or off (DC only)")
     return cmd
 
 
@@ -54,7 +55,7 @@ class RunFlags:
         if self.rend is not None and self.rend not in ("gl", "gldc", "pvr"):
             print("Error: --rend must be gl (PC only), gldc or pvr (default)")
             sys.exit(1)
-        self.snd = f.get("--snd") or "aica"
+        self.snd = f.get("--snd") or default_snd(cfg.PROJECT_ROOT)
         if self.snd not in ("off", "aldc", "aica"):
             print("Error: --snd must be off, aldc or aica")
             sys.exit(1)

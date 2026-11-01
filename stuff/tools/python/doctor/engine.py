@@ -271,16 +271,18 @@ def _check_mirror_bin(id_: str, label: str, mirror_path, build_path,
 def check_bins() -> list:
     from config import cfg
     from lib import naming
+    from lib.mkconfig import default_snd
 
     out = []
-    # Default build outputs (pvr + aica, both modes). Explicit
-    # gldc/aldc/off builds sync extra variants; doctor only tracks
+    # Default build outputs (pvr + config.mk SND_BACKEND). Explicit
+    # --rend/--snd builds sync extra variants; doctor only tracks
     # what plain `./mkdc dc` produces.
+    def_snd = default_snd(cfg.PROJECT_ROOT)
     for type_ in ("debug", "release"):
-        name = naming.dc_bin("pvr", "aica", type_)
+        name = naming.dc_bin("pvr", def_snd, type_)
         rel = ["--release"] if type_ == "release" else []
         out.append(_check_mirror_bin(
-            f"bin.dc-pvr-aica-{type_}", f"DC pvr+aica {type_}",
+            f"bin.dc-pvr-{def_snd}-{type_}", f"DC pvr+{def_snd} {type_}",
             cfg.QUAKE2_DIR / name, cfg.BUILD_DIR / name,
             " ".join(["./mkdc", "dc", *rel])))
     for arch in (32, 64):

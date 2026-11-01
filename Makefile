@@ -84,7 +84,7 @@ endif
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST_DEBUG) \
                    $(PLAT_RAMCAST) \
-                   $(WRAP_LDFLAGS) -lz -lGL -lopenal
+                   $(WRAP_LDFLAGS) -lz -lGL
   RENDER_LIBS   :=
 else
   PLATFORM_DC := 1
@@ -104,10 +104,6 @@ else
   ifeq ($(filter off aldc aica,$(SND_BACKEND)),)
     $(error SND_BACKEND must be off, aldc or aica (got '$(SND_BACKEND)'))
   endif
-  # Binary suffix: aldc keeps the legacy suffix-less names; aica/off
-  # binaries carry a suffix so all variants coexist. (Rule mirrored in
-  # stuff/tools/python/lib/naming.py; keep both in sync.)
-  SND_SUFFIX := $(if $(filter aica,$(SND_BACKEND)),_aica,$(if $(filter off,$(SND_BACKEND)),_off))
   # Raw KOS heap headroom above the ramcast pool (KB, from config.mk).
   # Backward compat: old configs used KOS_HEADROOM_MB.
   ifdef KOS_HEADROOM_MB
@@ -167,6 +163,10 @@ endif
 # Pure-clean goals don't compile: skip validation so `make cleanall'
 # works with any config.mk combo (mkdc clean runs bare `make cleanall').
 _CLEAN_GOALS := $(strip $(if $(MAKECMDGOALS),$(filter-out clean cleanall clean-pc32 clean-pc64 clean-dc config,$(MAKECMDGOALS)),build))
+# Binary/object suffix: aldc keeps the legacy suffix-less names; aica/off
+# carry a suffix so all variants (binaries AND object dirs) coexist.
+# (Rule mirrored in stuff/tools/python/lib/naming.py; keep both in sync.)
+SND_SUFFIX := $(if $(filter aica,$(SND_BACKEND)),_aica,$(if $(filter off,$(SND_BACKEND)),_off))
 ifeq ($(SND_BACKEND),aica)
   ifneq ($(PLATFORM_DC), 1)
     ifneq ($(_CLEAN_GOALS),)
@@ -180,7 +180,9 @@ else
   BASE_CFLAGS += -DUSE_OPENAL
   ifeq ($(PLATFORM_PC), 1)
     BASE_CFLAGS += -DDEFAULT_OPENAL_DRIVER='"libopenal.so.1"' -DNO_ALEXT
-	# OpenAL loaded via OS
+    # Desktop OpenAL linked from the system (dlopen at runtime); silent
+    # builds (off) skip it so `off` really means no sound dependency.
+    PLAT_LIBS += -lopenal
   endif
   ifeq ($(PLATFORM_DC), 1)
     ifeq ($(SND_BACKEND),aica)
@@ -275,8 +277,11 @@ FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLA
 # DC objects live in dc/ (Maple default) or dc-sdl2/ (WITH_SDL2=yes): the
 # object SET differs per branch, so sharing one dir let make consider a
 # stale .elf up to date and skip the relink when switching branches.
+# The sound backend also gets its own dir (SND_SUFFIX): off/aica/aldc
+# objects and cflags differ, so sharing one dir forced a full recompile
+# on every switch and left stale backend objects behind.
 OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 32,$(PC_ARCH)),pc32,pc64),dc$(if $(filter yes,$(WITH_SDL2)),-sdl2,))
-OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)
+OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)$(SND_SUFFIX)
 LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
 
 ifeq ($(PLATFORM_PC), 1)
