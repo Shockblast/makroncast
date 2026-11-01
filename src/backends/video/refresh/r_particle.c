@@ -90,28 +90,47 @@ R_ParticleTextureData(qboolean square, byte out[16][16][4])
 
 /* Q3 R_CreateDlightImage: centered inverse-square falloff blob for the
  * r_dynamic 2 projected pass. White RGB, alpha opaque (MODULATE carries
- * the color, DST_COLOR,ONE carries the blend). Edges are 0 so the
- * default repeat wrap is harmless inside the clipped [0,1] UVs. */
+ * the color, DST_COLOR,ONE carries the blend). The outer ring is forced
+ * to 0 so CLAMPED sampling past [0,1] (partial tris on coarse polys)
+ * fades out instead of smearing the dim (up to ~94) natural border
+ * into streaks. Ordered 4x4 Bayer dither (+-4 LSB): invisible on RGBA8,
+ * and breaks the RGB565 contour banding on PVR (5-bit channels show
+ * rings on big smooth pools otherwise). */
 #define DLIGHT_SIZE 16
+
+static const int dlight_bayer[4][4] = {
+	{ 0, 8, 2, 10 },
+	{ 12, 4, 14, 6 },
+	{ 3, 11, 1, 9 },
+	{ 15, 7, 13, 5 }
+};
 
 void
 R_DlightTextureData(byte out[DLIGHT_SIZE][DLIGHT_SIZE][4])
 {
 	int x, y;
+	float d;
+	int b;
 
 	for (x = 0; x < DLIGHT_SIZE; x++)
 	{
 		for (y = 0; y < DLIGHT_SIZE; y++)
 		{
-			float d = (DLIGHT_SIZE / 2 - 0.5f - x) * (DLIGHT_SIZE / 2 - 0.5f - x) +
+			d = (DLIGHT_SIZE / 2 - 0.5f - x) * (DLIGHT_SIZE / 2 - 0.5f - x) +
 				(DLIGHT_SIZE / 2 - 0.5f - y) * (DLIGHT_SIZE / 2 - 0.5f - y);
-			int b = (int)(4000.0f / d);
+			b = (int)(4000.0f / d) +
+				(dlight_bayer[y & 3][x & 3] - 8) / 2;
 
 			if (b > 255)
 			{
 				b = 255;
 			}
 			else if (b < 75)
+			{
+				b = 0;
+			}
+			if (x == 0 || y == 0 ||
+			    x == DLIGHT_SIZE - 1 || y == DLIGHT_SIZE - 1)
 			{
 				b = 0;
 			}

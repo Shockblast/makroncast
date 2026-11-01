@@ -424,6 +424,7 @@ void     PVR_RenderLensFlares(void);
 void     R_DrawWorld_PVR(void);
 void     PVR_WorldLightmapsBegin(void);
 void     PVR_DrawWorldLightmaps(void);
+void     PVR_DrawDlightsQ3(void);
 void     PVR_DrawWorldGlow(void);
 void     PVR_DrawEntityLightmaps(void);
 void     PVR_EntityLightmapsReset(void);

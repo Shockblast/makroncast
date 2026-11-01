@@ -253,6 +253,8 @@ void R_RenderFrame(refdef_t *fd)
 
 	PVR_DrawEntityLightmaps();   /* deferred entity multiply (TR) */
 
+	PVR_DrawDlightsQ3();           /* Q3 projected blob (r_dynamic 2, TR) */
+
 	PVR_DrawWorldGlow();           /* additive *_glow overlays (TR) */
 
 	PVR_DrawAliasGlows();          /* deferred entity glow overlays (TR) */

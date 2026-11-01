@@ -474,51 +474,18 @@ void PVR_LM_Shutdown(void)
 
 static int pvr_lm_dyn_alloc[PVR_LM_BLOCK];
 
-/* Q3 dynamic mode (r_dynamic == 2): static multiply stays (VRAM resident),
- * dynamic per-luxel bake is skipped entirely -- dlights fall back to the
- * per-vertex path (PVR_AddDynamicLightsVertex) + flashblend discs, like Q3.
- * No per-frame bake, pack or DMA; the dynamic RAM/VRAM copy is freed. */
+/* Q3 dynamic mode (r_dynamic == 2): dlights skip the dynamic atlas
+ * (blob + vertex paths own them); animated styles still bake here so
+ * flicker keeps animating. The bake below suppresses dlights in this
+ * mode (stashed dlightframe, GL regen parity). */
 static qboolean
 PVR_LM_Q3Dynamics(void)
 {
 	return r_dynamic && r_dynamic->value == 2;
 }
 
-static void
-PVR_LM_FreeDynamic(void)
-{
-	if (pvr_lm_dyn_ram)
-	{
-		Z_Free(pvr_lm_dyn_ram);
-		pvr_lm_dyn_ram = NULL;
-	}
-	if (pvr_lm_dyn_packed)
-	{
-		Z_Free(pvr_lm_dyn_packed);
-		pvr_lm_dyn_packed = NULL;
-	}
-	if (pvr_lm_dyn_img)
-	{
-		PVR_FreeTexture(pvr_lm_dyn_img);
-		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
-		pvr_lm_dyn_img = NULL;
-	}
-	pvr_lm_dyn_n = 0;
-	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
-	pvr_lm_dyn_tmax = 0;
-	pvr_lm_dyn_dead = false;
-}
-
 void PVR_LM_BeginDynamic(void)
 {
-	/* Mode switch needs no vid_restart: drop the dynamic copy on the
-	 * first frame in mode 2; returning to 1 reallocates on demand. */
-	if (PVR_LM_Q3Dynamics())
-	{
-		PVR_LM_FreeDynamic();
-		R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
-		return;
-	}
 	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
@@ -530,10 +497,7 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	byte *base;
 	int smax, tmax;
 	int limit;
-
-	/* Q3 mode: no per-luxel bake -- caller falls back to static. */
-	if (PVR_LM_Q3Dynamics())
-		return false;
+	int df;
 
 	if (pvr_lm_dyn_dead)
 		return false;
@@ -578,13 +542,19 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 		(surf->dlight_t * PVR_LM_BLOCK + surf->dlight_s) * PVR_LM_RAM_BPP;
 
 	/* dlightframe == frame here, so the shared baker folds the dynamic
-	 * lights in (same content GL uploads to its dynamic atlas). NOTE: no
-	 * R_SetCacheState here on purpose (mirrors the GLdc dynamic path):
-	 * the style gate (LM_StyleMoved) compares against the BAKED values,
-	 * and the static atlas IS the bake - so fallback-to-static is
+	 * lights in (same content GL uploads to its dynamic atlas). Q3 mode
+	 * owns dlights in the blob pass: stash the marker for a style-only
+	 * bake (GL regen parity), restore it right away for blob/vertex.
+	 * NOTE: no R_SetCacheState here on purpose (mirrors the GLdc dynamic
+	 * path): the style gate (LM_StyleMoved) compares against the BAKED
+	 * values, and the static atlas IS the bake - so fallback-to-static is
 	 * exactly correct whenever the gate is closed. Updating the cache
 	 * would freeze dark phases after a single rebuilt frame. */
+	df = surf->dlightframe;
+	if (PVR_LM_Q3Dynamics())
+		surf->dlightframe = 0;
 	R_BuildLightMap(surf, base, PVR_LM_BLOCK * PVR_LM_RAM_BPP, PVR_LM_RAM_BPP);
+	surf->dlightframe = df;
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
 	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
 	PVR_LM_ApplyBakeScale(base, smax, tmax);
@@ -602,10 +572,6 @@ void PVR_LM_UploadDynamic(void)
 {
 	size_t pixels;
 	int y, x;
-
-	/* Q3 mode: nothing was baked (Begin freed the copy), no upload. */
-	if (PVR_LM_Q3Dynamics())
-		return;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
 		return;
