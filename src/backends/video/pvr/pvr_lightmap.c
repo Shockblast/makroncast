@@ -202,8 +202,15 @@ LM_BeginBuildingLightmaps(model_t *m)
 
 	r_newrefdef.lightstyles = lightstyles;
 
-	if (!PVR_LM_AllocAtlas())
-		Com_Error(ERR_DROP, "%s: out of memory for atlas 0", __func__);
+	/* pvr_lightmaps 0 (vertex mode): no static bake at all -- no RAM,
+	 * no VRAM. The multiply pass stays off (resident == 0) and the
+	 * vertex path owns all lighting. Reload with pvr_lightmaps 1 +
+	 * vid_restart (or a fresh map load). */
+	if (pvr_lightmaps && pvr_lightmaps->value)
+	{
+		if (!PVR_LM_AllocAtlas())
+			Com_Error(ERR_DROP, "%s: out of memory for atlas 0", __func__);
+	}
 }
 
 /* Forward: defined after PVR_LM_UploadAtlas below. */
@@ -258,6 +265,8 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 	byte *base;
 	if (surf->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
 		return;
+	if (pvr_lm_used <= 0)
+		return;	/* vertex mode: no bake (see Begin) */
 
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
 	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
@@ -424,6 +433,15 @@ R_RebuildWorldLightmaps(model_t *mod)
 
 	if (!mod || mod->type != mod_brush)
 		return;
+
+	/* pvr_lightmaps 0: purge VRAM/RAM and stay vertex-lit (covers the
+	 * 1->0 + vid_restart toggle; without a restart the stale VRAM from
+	 * the previous bake persists). */
+	if (!pvr_lightmaps || !pvr_lightmaps->value)
+	{
+		PVR_LM_FreeAll();
+		return;
+	}
 
 	if (pvr_lm_resident > 0)
 		return;
