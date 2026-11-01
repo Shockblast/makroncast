@@ -446,6 +446,15 @@ static void PVR_SubmitWhitePoly(glpoly_t *p, int lm_uv, float du, float dv)
  * frame in R_DrawWorld_PVR from the cvar + atlas residency (OOM-safe). */
 static int s_lightmap_pass;
 
+/* The dynamic atlas (dlights + animated styles) is part of the multiply
+ * pass: in vertex mode the base already carries both per-vertex, so
+ * allocating/emitting it there would double the light. */
+qboolean
+PVR_StaticMultiplyActive(void)
+{
+	return (s_lightmap_pass != 0);
+}
+
 /* Dynamic-lit surfaces deferred to the second lightmap walk (bound to the
  * per-frame dynamic atlas). Bounded: extras fall back to static emit. */
 static msurface_t *s_lm_dyn[PVR_LM_DYN_MAX];
@@ -1389,9 +1398,9 @@ void R_DrawWorld_PVR(void)
 	 * classic per-vertex colors below, no multiply pass). Forced off by
 	 * r_fullbright (flat textured world via white verts) and r_fulldark
 	 * (black world via zeroed lightstyles), mirroring the GL build.
-	 * Applies to the STATIC multiply only: dynamic-lit surfaces always
-	 * go through the dynamic atlas below (smooth per-luxel dlights,
-	 * like the GL build) while r_dynamic is on. */
+	 * The dynamic atlas (dlights + animated styles) belongs to the
+	 * multiply pass too: in vertex mode the base already carries both
+	 * per-vertex, so AllocDynamic refuses (no double light). */
 	s_lightmap_pass = (pvr_lightmaps && pvr_lightmaps->value &&
 			PVR_LightmapsResident() &&
 			!(r_fullbright && r_fullbright->value) &&

@@ -486,6 +486,33 @@ PVR_LM_Q3Dynamics(void)
 
 void PVR_LM_BeginDynamic(void)
 {
+	/* Vertex mode owns dlights/styles per-vertex: drop any leftover
+	 * dynamic copy (e.g. after toggling pvr_lightmaps 1->0); the gated
+	 * AllocDynamic below won't reallocate it. */
+	if (!PVR_StaticMultiplyActive())
+	{
+		if (pvr_lm_dyn_ram)
+		{
+			Z_Free(pvr_lm_dyn_ram);
+			pvr_lm_dyn_ram = NULL;
+		}
+		if (pvr_lm_dyn_packed)
+		{
+			Z_Free(pvr_lm_dyn_packed);
+			pvr_lm_dyn_packed = NULL;
+		}
+		if (pvr_lm_dyn_img)
+		{
+			PVR_FreeTexture(pvr_lm_dyn_img);
+			Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
+			pvr_lm_dyn_img = NULL;
+		}
+		pvr_lm_dyn_n = 0;
+		pvr_lm_dyn_tmin = PVR_LM_BLOCK;
+		pvr_lm_dyn_tmax = 0;
+		pvr_lm_dyn_dead = false;
+		return;
+	}
 	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
@@ -498,6 +525,13 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	int smax, tmax;
 	int limit;
 	int df;
+
+	/* Multiply-only: in vertex mode the base already carries dlights
+	 * and styles per-vertex; baking here would draw them twice. The
+	 * callers fall back to static emit (skipped without s_lightmap_pass,
+	 * where the vertex base is already complete). */
+	if (!PVR_StaticMultiplyActive())
+		return false;
 
 	if (pvr_lm_dyn_dead)
 		return false;
