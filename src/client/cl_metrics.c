@@ -84,8 +84,12 @@ void SCR_DrawProfilingOverlay(void)
 		if (!ShouldDisplayTimer(m->name, mode)) continue;
 
 		char buf[128];
-		snprintf(buf, sizeof(buf), "%-16s: %7.4f (%u)",
-				m->name, m->total_time_ms, (unsigned)m->count);
+		if (m->is_timer)
+			snprintf(buf, sizeof(buf), "%-16s: %7.4f (%u)",
+					m->name, m->frame_value, (unsigned)m->frame_count);
+		else
+			snprintf(buf, sizeof(buf), "%-16s: %7.0f (%u)",
+					m->name, m->frame_value, (unsigned)m->frame_count);
 		DrawStringScaled(x, y, buf, scale);
 		y += 10;
 	}

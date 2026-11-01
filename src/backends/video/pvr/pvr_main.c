@@ -225,9 +225,11 @@ void R_RenderFrame(refdef_t *fd)
 
 	R_SetupFrame_PVR();
 	PVR_SetupGLMatrices(0);
+	Metrics_Begin("R_FrameSetup");
 	R_MarkLeaves();
 
 	R_PushDlights(r_worldmodel);      /* mark surfaces for per-vertex dlights */
+	Metrics_End();   /* R_FrameSetup */
 
 	PVR_DrawSky();                 /* behind the world (no-op sin sky) */
 
@@ -249,17 +251,29 @@ void R_RenderFrame(refdef_t *fd)
 	PVR_DrawEntitiesOnList();
 
 	/* TR phase: everything translucent/additive, in dependency order. */
+	Metrics_Begin("R_WorldLightmap");
 	PVR_DrawWorldLightmaps();      /* deferred static/dynamic multiply */
+	Metrics_End();   /* R_WorldLightmap */
 
+	Metrics_Begin("R_EntLightmap");
 	PVR_DrawEntityLightmaps();   /* deferred entity multiply (TR) */
+	Metrics_End();   /* R_EntLightmap */
 
+	Metrics_Begin("R_Dlights");
 	PVR_DrawDlightsQ3();           /* Q3 projected blob (r_dynamic 2, TR) */
+	Metrics_End();   /* R_Dlights */
 
+	Metrics_Begin("R_WorldGlow");
 	PVR_DrawWorldGlow();           /* additive *_glow overlays (TR) */
+	Metrics_End();   /* R_WorldGlow */
 
+	Metrics_Begin("R_GlowEmit");
 	PVR_DrawAliasGlows();          /* deferred entity glow overlays (TR) */
+	Metrics_End();   /* R_GlowEmit */
 
+	Metrics_Begin("R_Flash");
 	PVR_RenderDlights();           /* flashblend discs (additive, TR) */
+	Metrics_End();   /* R_Flash */
 
 	Metrics_Begin("R_Shadows");
 	R_DrawBlobShadows(PVR_DrawBlobShadowQuad);
@@ -271,19 +285,25 @@ void R_RenderFrame(refdef_t *fd)
 	 * like the GL double-pass) doubles TA vertices for nothing -- with
 	 * MAX_PARTICLES that alone is ~786 KB against a 640 KB vertex
 	 * buffer, starving the later flare/lens submissions. */
+	Metrics_Begin("R_AlphaSurf");
 	PVR_DrawAlphaSurfaces();
+	Metrics_End();   /* R_AlphaSurf */
 
 	/* Particles (depth-tested against the water). */
 	PVR_DrawParticles();
 
+	Metrics_Begin("R_Flares");
 	PVR_RenderFlares();           /* additive glow billboards (TR, no depth test) */
 
 	PVR_RenderLensFlares();       /* lens ghosts over the gun (TR, no depth test) */
+	Metrics_End();   /* R_Flares */
 
 	/* Fullscreen blend last in the 3D view (GL runs R_Flash after the
 	 * lens pass): damage flash, underwater, quad/suit tints. The PT HUD
 	 * drawn later covers it back. */
+	Metrics_Begin("R_PolyBlend");
 	PVR_PolyBlend();
+	Metrics_End();   /* R_PolyBlend */
 
 	Metrics_End();
 }

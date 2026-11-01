@@ -93,24 +93,54 @@ PVR_AliasScratch(void)
 typedef struct {
 	entity_t ent;
 	const model_t *model;
+	/* Post-lerp vertex snapshot (num_xyz * 4 floats) taken in the OP
+	 * pass right after R_LerpVerts, while s_lerp still holds this
+	 * entity. The TR glow pass re-emits from the snapshot instead of
+	 * re-running MCMD_EnsureFrames + R_LerpVerts (slots 0/1 are
+	 * clobbered by later entities and the pool evicts, so the legacy
+	 * re-decode cost ~4ms/glow). TAG_RENDER_TEMP, freed after the
+	 * glow flush (or at the next reset). NULL = OOM: legacy
+	 * re-decode path. */
+	float *lerp_snap;
+	int nverts;
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
 
 void PVR_AliasGlowsReset(void)
 {
+	int i;
+
+	/* Free snapshots orphaned by a frame that recorded but never
+	 * flushed (e.g. r_glow toggled mid-frame). The normal path frees
+	 * them in PVR_DrawAliasGlows right after the submit. */
+	for (i = 0; i < s_glow_n; i++)
+	{
+		if (s_glow_queue[i].lerp_snap)
+		{
+			Z_Free(s_glow_queue[i].lerp_snap);
+			s_glow_queue[i].lerp_snap = NULL;
+		}
+	}
 	s_glow_n = 0;
 }
 
 static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
-				 int frame, int oldframe)
+				 int frame, int oldframe, int nverts)
 {
+	float *snap;
+
 	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
 		return;
+	snap = Z_TagMalloc(nverts * 4 * sizeof(float), TAG_RENDER_TEMP);
+	if (snap)
+		CPU_Memcpy32(snap, s_lerp, nverts * 4 * sizeof(float));
 	s_glow_queue[s_glow_n].ent = *ent;
 	s_glow_queue[s_glow_n].ent.frame = frame;
 	s_glow_queue[s_glow_n].ent.oldframe = oldframe;
 	s_glow_queue[s_glow_n].model = model;
+	s_glow_queue[s_glow_n].lerp_snap = snap;
+	s_glow_queue[s_glow_n].nverts = nverts;
 	s_glow_n++;
 }
 
@@ -549,7 +579,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		}
 		if (glow_skin && glow_skin->pvr_vram)
 			PVR_RecordAliasGlow(currententity, currentmodel,
-					    save_frame, save_oldframe);
+					    save_frame, save_oldframe,
+					    paliashdr->num_xyz);
 	}
 
 	/* The entity MVP was loaded above: restore the world MVP so later
@@ -569,14 +600,18 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 }
 
 /*
- * Glow-only submit for one deferred opaque entity. Re-runs the entity
- * setup (MVP incl. weapon path, frame validation, MCMD slots, lerp)
- * and emits the matching *_glow skin unlit-white in TR (ONE/ONE). Same
- * geometry as the base pass, so it depth-tests GEQUAL against it.
+ * Glow-only submit for one deferred opaque entity. Fast path: re-emits
+ * the OP-pass lerp snapshot (same geometry, so it depth-tests GEQUAL
+ * against the base). Fallback (snapshot OOM): re-runs the entity setup
+ * (MVP incl. weapon path, frame validation, MCMD slots, lerp) like the
+ * base pass. Either way emits the matching *_glow skin unlit-white in
+ * TR (ONE/ONE).
  */
 static void
-PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
+PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 {
+	entity_t *e;
+	const model_t *model;
 	int i;
 	dmdl_t *paliashdr;
 	image_t *glow_skin = NULL;
@@ -589,6 +624,9 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 	qboolean is_mcmd;
 	float frontlerp;
 
+	e = &g->ent;
+	model = g->model;
+
 	if (!PVR_AliasScratch())
 		return;
 
@@ -596,36 +634,16 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 	if (!Mod_AliasHeaderValid(paliashdr))
 		return;
 
-	backlerp = e->backlerp;
-	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
-	save_frame = e->frame;
-	save_oldframe = e->oldframe;
-	if (is_mcmd)
-	{
-		MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
-		e->frame = 1;
-		e->oldframe = 0;
-	}
-
-	if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
-	{
-		e->frame = 0;
-		e->oldframe = 0;
-	}
-	if ((e->oldframe >= paliashdr->num_frames) || (e->oldframe < 0))
-	{
-		e->frame = 0;
-		e->oldframe = 0;
-	}
-
 	if (e->skin)
-		goto restore_frames;  /* custom player skin: no glow twin (GL parity) */
+		return;  /* custom player skin: no glow twin (GL parity) */
 	if (e->skinnum < MAX_MD2SKINS)
 		glow_skin = model->glowskins[e->skinnum];
 	else
 		glow_skin = model->glowskins[0];
 	if (!glow_skin || !glow_skin->pvr_vram)
-		goto restore_frames;
+		return;
+
+	backlerp = e->backlerp;
 
 	e->angles[PITCH] = -e->angles[PITCH];
 	if (e->flags & RF_WEAPONMODEL)
@@ -648,46 +666,85 @@ PVR_DrawAliasGlowOne(entity_t *e, const model_t *model)
 
 	Metrics_AccumulateCount("R_GlowDraw", 1);
 
-	frame = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
-				  + e->frame * paliashdr->framesize);
-	verts = v = frame->verts;
-	oldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
-				     + e->oldframe * paliashdr->framesize);
-	ov = oldframe->verts;
-
-	frontlerp = 1.0f - backlerp;
-
-	VectorSubtract(e->oldorigin, e->origin, delta);
-	AngleVectors(e->angles, vectors[0], vectors[1], vectors[2]);
-
-	move[0] = DotProduct(delta, vectors[0]);
-	move[1] = -DotProduct(delta, vectors[1]);
-	move[2] = DotProduct(delta, vectors[2]);
-
-	VectorAdd(move, oldframe->translate, move);
-
-	for (i = 0; i < 3; i++)
-		move[i] = backlerp * move[i] + frontlerp * frame->translate[i];
-	for (i = 0; i < 3; i++)
+	if (g->lerp_snap && g->nverts == paliashdr->num_xyz)
 	{
-		frontv[i] = frontlerp * frame->scale[i];
-		backv[i] = backlerp * oldframe->scale[i];
-	}
+		/* Fast path: OP-pass lerp snapshot. No Ensure (slots were
+		 * clobbered by later entities), no frame validation (same
+		 * header the base pass validated), no re-lerp. White mode
+		 * never reads the verts pointer (lighting skipped), so the
+		 * snapshot rides in s_lerp, which Walk consumes. */
+		float *saved_lerp = s_lerp;
 
-	R_LerpVerts(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
-		    move, frontv, backv);
-	PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1);
+		Metrics_AccumulateCount("R_GlowSnap", 1);
+		s_lerp = g->lerp_snap;
+		PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1);
+		s_lerp = saved_lerp;
+	}
+	else
+	{
+		/* Fallback (snapshot OOM at record time): legacy re-decode. */
+		Metrics_AccumulateCount("R_GlowRebuild", 1);
+		is_mcmd = (paliashdr->ident == MCMD_MAGIC);
+		save_frame = e->frame;
+		save_oldframe = e->oldframe;
+		if (is_mcmd)
+		{
+			MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
+			e->frame = 1;
+			e->oldframe = 0;
+		}
+
+		if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
+		{
+			e->frame = 0;
+			e->oldframe = 0;
+		}
+		if ((e->oldframe >= paliashdr->num_frames) || (e->oldframe < 0))
+		{
+			e->frame = 0;
+			e->oldframe = 0;
+		}
+
+		frame = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+					  + e->frame * paliashdr->framesize);
+		verts = v = frame->verts;
+		oldframe = (daliasframe_t *)((byte *)paliashdr + paliashdr->ofs_frames
+					     + e->oldframe * paliashdr->framesize);
+		ov = oldframe->verts;
+
+		frontlerp = 1.0f - backlerp;
+
+		VectorSubtract(e->oldorigin, e->origin, delta);
+		AngleVectors(e->angles, vectors[0], vectors[1], vectors[2]);
+
+		move[0] = DotProduct(delta, vectors[0]);
+		move[1] = -DotProduct(delta, vectors[1]);
+		move[2] = DotProduct(delta, vectors[2]);
+
+		VectorAdd(move, oldframe->translate, move);
+
+		for (i = 0; i < 3; i++)
+			move[i] = backlerp * move[i] + frontlerp * frame->translate[i];
+		for (i = 0; i < 3; i++)
+		{
+			frontv[i] = frontlerp * frame->scale[i];
+			backv[i] = backlerp * oldframe->scale[i];
+		}
+
+		R_LerpVerts(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
+			    move, frontv, backv);
+		PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1);
+
+		if (is_mcmd)
+		{
+			e->frame = save_frame;
+			e->oldframe = save_oldframe;
+		}
+	}
 
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 	pvr_depth_bias = 0.0f;
-
-restore_frames:
-	if (is_mcmd)
-	{
-		e->frame = save_frame;
-		e->oldframe = save_oldframe;
-	}
 }
 
 /* TR-phase submit of all opaque-entity glow overlays recorded during the
@@ -699,7 +756,7 @@ PVR_DrawAliasGlows(void)
 
 	if (!r_glow || !r_glow->value)
 	{
-		s_glow_n = 0;
+		PVR_AliasGlowsReset();   /* frees any recorded snapshots */
 		return;
 	}
 	if (s_glow_n <= 0)
@@ -708,7 +765,18 @@ PVR_DrawAliasGlows(void)
 	PVR_RestoreWorldMatrix();
 
 	for (i = 0; i < s_glow_n; i++)
-		PVR_DrawAliasGlowOne(&s_glow_queue[i].ent, s_glow_queue[i].model);
+		PVR_DrawAliasGlowOne(&s_glow_queue[i]);
+
+	/* Snapshots are single-frame TEMP: free at flush (Reset covers a
+	 * frame that recorded but never flushed). */
+	for (i = 0; i < s_glow_n; i++)
+	{
+		if (s_glow_queue[i].lerp_snap)
+		{
+			Z_Free(s_glow_queue[i].lerp_snap);
+			s_glow_queue[i].lerp_snap = NULL;
+		}
+	}
 
 	s_glow_n = 0;
 	PVR_RestoreWorldMatrix();

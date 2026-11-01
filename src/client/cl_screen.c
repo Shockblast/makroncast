@@ -1842,19 +1842,25 @@ SCR_UpdateScreen(void)
 			R_EndWorldRenderpass();
 
 			Metrics_Begin("SCR_2D");
+			Metrics_Begin("SCR_Stats");
 			SCR_DrawGameCrosshair();
 
 			SCR_DrawStats();
 			SCR_DrawSpeed();
+			Metrics_End();   /* SCR_Stats */
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
 			{
+				Metrics_Begin("SCR_Layout");
 				SCR_DrawLayout();
+				Metrics_End();   /* SCR_Layout */
 			}
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 2)
 			{
+				Metrics_Begin("SCR_Inv");
 				CL_DrawInventory();
+				Metrics_End();   /* SCR_Inv */
 			}
 
 			SCR_DrawNet();
@@ -1872,7 +1878,9 @@ SCR_UpdateScreen(void)
 			}
 
 			SCR_DrawPause();
+			Metrics_Begin("SCR_Console");
 			SCR_DrawConsole();
+			Metrics_End();   /* SCR_Console */
 
 #ifdef RENDERER_GL
 			{
@@ -1880,7 +1888,9 @@ SCR_UpdateScreen(void)
 				R_ApplyGLBuffer();
 			}
 #endif
+			Metrics_Begin("SCR_Menu");
 			M_Draw();
+			Metrics_End();   /* SCR_Menu */
 
 			SCR_DrawLoading();
 			Metrics_End();

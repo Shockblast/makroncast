@@ -26,6 +26,16 @@ typedef struct {
 	double min_time_ms;
 	double max_time_ms;
 	qboolean is_gauge;        /* NEW: distinguishes gauges from timers/counters */
+	/* Dual reading for persistent counters/timers (see
+	 * IA/PLAN-metricas-timers-vs-acumulados.md). Per-frame timers
+	 * (Begin/End) only carry the last-frame values; persistent
+	 * Accumulate* entries carry both: last frame + lifetime. */
+	qboolean is_timer;        /* timer (ms) vs counter (raw integer) */
+	qboolean is_persistent;   /* lifetime Accumulate* entry (has totals) */
+	double frame_value;       /* last-frame sum (ms if timer, raw if counter) */
+	uint32_t frame_count;     /* last-frame events */
+	double total_value;       /* lifetime sum (persistent entries only) */
+	uint32_t total_count;     /* lifetime events (persistent entries only) */
 } metric_display_t;
 
 #if ENABLE_METRICS
@@ -93,7 +103,7 @@ extern cvar_t *cl_metrics_profiling;
 extern cvar_t *cl_metrics_mem;
 
 /* Per-feature filter for the profiling overlay. Hides timers whose
- * total_time (microseconds) is strictly less than this value. Useful to
+ * last-frame time (microseconds) is strictly less than this value. Useful to
  * suppress noise from sub-millisecond functions that flood the overlay.
  * Only applies to is_timer entries, NOT to gauges. 0 = disabled. */
 extern cvar_t *cl_metrics_threshold;
