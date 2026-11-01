@@ -109,7 +109,7 @@ def _ensure_minimal_tree(flags, game_rend: str):
     bin_name = _dc_bin_name(game_rend, flags.type, flags.snd)
     if not (stage / bin_name).exists():
         print(f"Error: {bin_name} is not in the minimal tree.")
-        print("  The minimal tree only ships the default pvr+aica debug binary.")
+        print("  The minimal tree only ships the whitelisted debug binaries (minimum.txt).")
         print("  Run without --minimal, or whitelist the binary first.")
         sys.exit(1)
     return stage

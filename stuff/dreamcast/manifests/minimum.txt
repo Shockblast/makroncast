@@ -8,9 +8,10 @@
 #   prefix*.ext   -> glob by name + extension
 #   !path         -> exclude from an included directory (must come after it)
 
-# Boot binary for direct-boot discs (raw --execute loads it from the tree;
+# Boot binaries for direct-boot discs (raw --execute loads them from the tree;
 # CDI mode embeds the ELF from build/ via --main-elf)
 makroncast_dc_pvr_aica_debug.bin
+makroncast_dc_pvr_off_debug.bin
 
 # Engine core files
 baseq2/config.cfg
