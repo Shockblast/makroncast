@@ -1589,6 +1589,8 @@ R_RendererFreeUnusedImages(void)
 		r_notexture->registration_sequence = registration_sequence;
 	if (r_particletexture)
 		r_particletexture->registration_sequence = registration_sequence;
+	if (r_dlighttexture)
+		r_dlighttexture->registration_sequence = registration_sequence;
 
 	if (numgltextures > MAX_GLTEXTURES) {
 		Sys_DebugPrintf("WARNING: numgltextures (%d) exceeds MAX_GLTEXTURES!\n", numgltextures);

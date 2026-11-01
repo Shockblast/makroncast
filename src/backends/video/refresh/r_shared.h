@@ -587,6 +587,7 @@ extern byte R_LightPackGamma(int v);
 extern refdef_t r_newrefdef;
 extern image_t *r_notexture;
 extern image_t *r_particletexture;
+extern image_t *r_dlighttexture; /* 16x16 Q3-style inverse-square blob */
 extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 extern int r_framecount;
 extern int r_visframecount;

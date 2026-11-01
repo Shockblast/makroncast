@@ -150,7 +150,7 @@ R_RegisterShared(void)
 	r_particle_method = Cvar_Get("r_particle_method", "0", CVAR_ARCHIVE);
 	r_intensity = Cvar_Get("r_intensity", "1", CVAR_ARCHIVE);
 
-	r_dynamic = Cvar_Get("r_dynamic", "1", 0);
+	r_dynamic = Cvar_Get("r_dynamic", "1", 0); /* 0=off, 1=Q2 per-luxel bake, 2=Q3 additive (no dynamic atlas) */
 	r_dlights_atlasmax = Cvar_Get("r_dlights_atlasmax", "4", CVAR_ARCHIVE);
 	r_dlights_surfsmax = Cvar_Get("r_dlights_surfsmax", "256", CVAR_ARCHIVE);
 	r_dlight_cutoff = Cvar_Get("r_dlight_cutoff", "64", CVAR_ARCHIVE);

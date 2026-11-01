@@ -474,8 +474,51 @@ void PVR_LM_Shutdown(void)
 
 static int pvr_lm_dyn_alloc[PVR_LM_BLOCK];
 
+/* Q3 dynamic mode (r_dynamic == 2): static multiply stays (VRAM resident),
+ * dynamic per-luxel bake is skipped entirely -- dlights fall back to the
+ * per-vertex path (PVR_AddDynamicLightsVertex) + flashblend discs, like Q3.
+ * No per-frame bake, pack or DMA; the dynamic RAM/VRAM copy is freed. */
+static qboolean
+PVR_LM_Q3Dynamics(void)
+{
+	return r_dynamic && r_dynamic->value == 2;
+}
+
+static void
+PVR_LM_FreeDynamic(void)
+{
+	if (pvr_lm_dyn_ram)
+	{
+		Z_Free(pvr_lm_dyn_ram);
+		pvr_lm_dyn_ram = NULL;
+	}
+	if (pvr_lm_dyn_packed)
+	{
+		Z_Free(pvr_lm_dyn_packed);
+		pvr_lm_dyn_packed = NULL;
+	}
+	if (pvr_lm_dyn_img)
+	{
+		PVR_FreeTexture(pvr_lm_dyn_img);
+		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
+		pvr_lm_dyn_img = NULL;
+	}
+	pvr_lm_dyn_n = 0;
+	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
+	pvr_lm_dyn_tmax = 0;
+	pvr_lm_dyn_dead = false;
+}
+
 void PVR_LM_BeginDynamic(void)
 {
+	/* Mode switch needs no vid_restart: drop the dynamic copy on the
+	 * first frame in mode 2; returning to 1 reallocates on demand. */
+	if (PVR_LM_Q3Dynamics())
+	{
+		PVR_LM_FreeDynamic();
+		R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
+		return;
+	}
 	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
@@ -487,6 +530,10 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	byte *base;
 	int smax, tmax;
 	int limit;
+
+	/* Q3 mode: no per-luxel bake -- caller falls back to static. */
+	if (PVR_LM_Q3Dynamics())
+		return false;
 
 	if (pvr_lm_dyn_dead)
 		return false;
@@ -555,6 +602,10 @@ void PVR_LM_UploadDynamic(void)
 {
 	size_t pixels;
 	int y, x;
+
+	/* Q3 mode: nothing was baked (Begin freed the copy), no upload. */
+	if (PVR_LM_Q3Dynamics())
+		return;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
 		return;

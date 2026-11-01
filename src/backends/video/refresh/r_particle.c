@@ -23,6 +23,7 @@
 
 image_t *r_notexture;        /* use for bad textures */
 image_t *r_particletexture;  /* little dot for particles */
+image_t *r_dlighttexture;    /* Q3-style inverse-square blob for r_dynamic 2 */
 
 static const byte r_dottexture[16][16] = {
 	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -87,6 +88,41 @@ R_ParticleTextureData(qboolean square, byte out[16][16][4])
 	}
 }
 
+/* Q3 R_CreateDlightImage: centered inverse-square falloff blob for the
+ * r_dynamic 2 projected pass. White RGB, alpha opaque (MODULATE carries
+ * the color, DST_COLOR,ONE carries the blend). Edges are 0 so the
+ * default repeat wrap is harmless inside the clipped [0,1] UVs. */
+#define DLIGHT_SIZE 16
+
+void
+R_DlightTextureData(byte out[DLIGHT_SIZE][DLIGHT_SIZE][4])
+{
+	int x, y;
+
+	for (x = 0; x < DLIGHT_SIZE; x++)
+	{
+		for (y = 0; y < DLIGHT_SIZE; y++)
+		{
+			float d = (DLIGHT_SIZE / 2 - 0.5f - x) * (DLIGHT_SIZE / 2 - 0.5f - x) +
+				(DLIGHT_SIZE / 2 - 0.5f - y) * (DLIGHT_SIZE / 2 - 0.5f - y);
+			int b = (int)(4000.0f / d);
+
+			if (b > 255)
+			{
+				b = 255;
+			}
+			else if (b < 75)
+			{
+				b = 0;
+			}
+			out[y][x][0] = (byte)b;
+			out[y][x][1] = (byte)b;
+			out[y][x][2] = (byte)b;
+			out[y][x][3] = 255;
+		}
+	}
+}
+
 float
 R_ParticleScaleFactor(const particle_t *p)
 {
@@ -121,6 +157,7 @@ R_InitParticleTexture(void)
 {
 	byte partData[16][16][4];
 	byte notexData[8][8][4];
+	byte dlightData[DLIGHT_SIZE][DLIGHT_SIZE][4];
 	int x, y;
 	qboolean square = (r_particle_square) ? (r_particle_square->value != 0) : false;
 
@@ -150,4 +187,13 @@ R_InitParticleTexture(void)
 			8, 0, 8, 0, 8 * 8, it_wall, 32);
 	if (r_notexture)
 		r_notexture->registration_sequence = registration_sequence;
+
+	/* Q3 dlight blob for the r_dynamic 2 projected pass (same lifetime
+	 * discipline as the particle texture: rebuilt on init/restart). */
+	R_DlightTextureData(dlightData);
+
+	r_dlighttexture = R_LoadPic("***dlight***", (byte *)dlightData, NULL,
+			DLIGHT_SIZE, 0, DLIGHT_SIZE, 0, DLIGHT_SIZE * DLIGHT_SIZE, it_wall, 32);
+	if (r_dlighttexture)
+		r_dlighttexture->registration_sequence = registration_sequence;
 }

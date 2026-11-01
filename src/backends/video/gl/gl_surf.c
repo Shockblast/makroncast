@@ -330,8 +330,9 @@ R_BlendLightmaps(const model_t *currentmodel)
 		}
 	}
 
-	/* render dynamic lightmaps */
-	if (r_dynamic->value)
+	/* render dynamic lightmaps (Q2 bake only: r_dynamic == 1;
+	 * Q3 mode (2) keeps the static pages + flashblend/vertex). */
+	if (r_dynamic->value == 1)
 	{
 #ifdef DC_GLDC
 		(void)newdrawsurf;
@@ -558,7 +559,10 @@ R_RenderBrushPoly(msurface_t *fa, const entity_t *ent)
 	{
 	dynamic:
 
-		if (r_dynamic->value)
+		/* Q2 bake only (== 1): Q3 mode (2) leaves the surface on its
+		 * static page (correct light, no dlight) for the PC test path;
+		 * on PVR the vertex path still adds the dlight. */
+		if (r_dynamic->value == 1)
 		{
 			if (!(fa->texinfo->flags &
 				  (SURF_SKY | SURF_TRANS33 |
@@ -879,6 +883,24 @@ R_RegenAllLightmaps()
 			}
 
 dynamic_surf:
+			/* Q3 mode (r_dynamic == 2) owns all dlight rendering: static
+			 * texels must never contain dlights, or flicker walls
+			 * double-light (baked + blob) and 1->2 toggles leave baked
+			 * pools behind. Lit surfaces are left alone -- remembered
+			 * via dirty for the single clean rebuild once the light
+			 * dies (self-healing, no replay needed). */
+			if (r_dynamic->value == 2 && !LM_StyleMoved(surf))
+			{
+				if (surf->dlightframe == r_framecount)
+				{
+					surf->dirty_lightmap = true;
+					continue;
+				}
+				if (!surf->dirty_lightmap)
+				{
+					continue;
+				}
+			}
 			affected_lightmap = true;
 
 			current.left = surf->light_s;
@@ -889,8 +911,19 @@ dynamic_surf:
 			base = gl_lms.lightmap_buffer[i];
 			base += (current.top * BLOCK_WIDTH + current.left) * gl_lightmap_bytes;
 
-			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
-					gl_lightmap_bytes);
+			{
+				int df = surf->dlightframe;
+				if (r_dynamic->value == 2)
+				{
+					/* Style-only bake: the Q3 pass owns dlights. */
+					surf->dlightframe = 0;
+				}
+
+				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+						gl_lightmap_bytes);
+
+				surf->dlightframe = df;
+			}
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
 			if (!surf->dirty_lightmap || gl_config.tilerendering)
@@ -1403,6 +1436,326 @@ R_GetBrushesLighting(void)
 	}
 }
 
+/*
+ * Q3-style dynamic pass for r_dynamic == 2 (additive, no lightmap rebake).
+ *
+ * Port of ioq3 ProjectDlightTexture (renderergl1/tr_shade.c) to Q2 polys:
+ * per (surface, dlight) the light is folded to model space (Q2DOS,
+ * surf->entity), UVs are projected as 0.5 + dist.xy/radius, vertex colors
+ * carry lightColor * height-modulate(|dist.z|), fan triangles fully
+ * outside the blob are clipped, and the 16x16 inverse-square ***dlight***
+ * blob is added under ONE,ONE with DEPTHFUNC_EQUAL -- the pool
+ * is per-pixel (texture) instead of per-vertex, so big walls keep a
+ * circular falloff. No per-frame bake, pack or upload.
+ */
+static void
+R_RenderDlightsQ3(void)
+{
+	int i, lnum;
+	float cutoff;
+	int limit;
+
+	if (!r_dynamic || r_dynamic->value != 2)
+	{
+		return;
+	}
+	if (!r_worldmodel || !r_worldmodel->lightdata)
+	{
+		return;
+	}
+	if ((r_fullbright && r_fullbright->value) || !r_dlighttexture)
+	{
+		return;
+	}
+
+	cutoff = R_DlightCutoff();
+	(void)cutoff;
+	limit = R_DlightWorldLimit();
+
+	R_Bind(r_dlighttexture->texnum);
+	R_TexEnv(GL_MODULATE);
+
+	/* The blob must clamp: with the default REPEAT wrap, UVs outside
+	 * [0,1] on partially covered polys tile the blob across the wall
+	 * (repeated pools + light past the radius). Q3 uploads it
+	 * CLAMPTOEDGE for the same reason. */
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND);
+	/* Q3 faithful: DST_COLOR,ONE -- the pool scales with the base
+	 * (respects darkness, never blows out). Tradeoff: pitch-black
+	 * corners barely lift (dst ~ 0 adds ~ 0). */
+	glBlendFunc(GL_DST_COLOR, GL_ONE);
+	glDepthFunc(GL_EQUAL);
+
+	for (i = 0; i < MAX_LIGHTMAPS; i++)
+	{
+		msurface_t *surf;
+
+		for (surf = gl_lms.lightmap_surfaces[i];
+			 surf != NULL;
+			 surf = surf->lightmapchain)
+		{
+			glpoly_t *p;
+			const struct entity_s *ent;
+			vec3_t forward, right, up;
+			vec3_t planeU, planeV;
+			qboolean rotated;
+
+			if (surf->dlightframe != r_framecount)
+			{
+				continue;
+			}
+			if (!surf->polys)
+			{
+				continue;
+			}
+			if (surf->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
+			{
+				continue;
+			}
+			if (surf->texinfo->flags &
+				(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+			{
+				continue;
+			}
+
+			ent = surf->entity;
+			rotated = false;
+			if (ent && (ent->angles[0] || ent->angles[1] || ent->angles[2]))
+			{
+				rotated = true;
+				AngleVectors(ent->angles, forward, right, up);
+			}
+
+			/* Planar projection basis: Q3 projects UVs on the world
+			 * X/Y axes, so on walls the vertical falloff is left to
+			 * per-vertex modulate -- on Q2's giant single-poly walls
+			 * that interpolates linearly and the pool streaks upward.
+			 * Project on an orthonormal basis of the plane instead:
+			 * circular pool on any orientation, same cost. */
+			{
+				vec3_t ref = {0.0f, 0.0f, 1.0f};
+
+				if (surf->plane->normal[2] > 0.9f ||
+					surf->plane->normal[2] < -0.9f)
+				{
+					ref[0] = 1.0f;
+					ref[2] = 0.0f;
+				}
+				CrossProduct(surf->plane->normal, ref, planeU);
+				VectorNormalize(planeU);
+				CrossProduct(surf->plane->normal, planeU, planeV);
+			}
+
+			for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
+			{
+				dlight_t *dl;
+				vec3_t dlorigin, tmp;
+				float radius, scale;
+				float fcolor[3];
+
+				if (lnum >= limit)
+				{
+					break;
+				}
+				if (!(surf->dlightbits & (1 << lnum)))
+				{
+					continue;
+				}
+
+				dl = &r_newrefdef.dlights[lnum];
+				radius = dl->intensity;
+
+				if (radius < 1.0f)
+				{
+					continue;
+				}
+				scale = 1.0f / radius;
+
+				if (ent)
+				{
+					VectorSubtract(dl->origin, ent->origin, dlorigin);
+					if (rotated)
+					{
+						VectorCopy(dlorigin, tmp);
+						dlorigin[0] = DotProduct(tmp, forward);
+						dlorigin[1] = -DotProduct(tmp, right);
+						dlorigin[2] = DotProduct(tmp, up);
+					}
+				}
+				else
+				{
+					VectorCopy(dl->origin, dlorigin);
+				}
+
+				/* Q3 source levels (color x255, blob texel): the
+				 * multiply blend caps itself at 2x dst. */
+				fcolor[0] = dl->color[0] * 255.0f;
+				fcolor[1] = dl->color[1] * 255.0f;
+				fcolor[2] = dl->color[2] * 255.0f;
+
+				for (p = surf->polys; p != NULL; p = p->chain)
+				{
+					float *v;
+					int n, j, nout;
+					/* Fan (0, j-1, j) clipped to blob space, emitted
+					 * as a triangle list. 64-vert cap (PVR precedent). */
+					float vuv[64][2];
+					byte vcol[64][4];
+					byte vclip[64];
+					float xyz[62 * 3 * 3];
+					float uv[62 * 3 * 2];
+					byte col[62 * 3 * 4];
+					float *vv;
+
+					n = p->numverts;
+					if (n > 64)
+					{
+						n = 64;
+					}
+					if (n < 3)
+					{
+						continue;
+					}
+
+					v = p->verts[0];
+					for (j = 0; j < n; j++)
+					{
+						vec3_t dist;
+						float modulate = 0.0f;
+						float side, perp;
+						qboolean backface;
+						int clip = 0;
+
+						VectorSubtract(dlorigin, v, dist);
+
+						/* Planar UVs: in-plane coords, circular pool
+						 * on walls, floors and ceilings alike. */
+						vuv[j][0] = 0.5f + DotProduct(dist, planeU) * scale;
+						vuv[j][1] = 0.5f + DotProduct(dist, planeV) * scale;
+
+						/* Backface clip on the visible side: PLANEBACK
+						 * surfaces are seen from -normal, so the
+						 * sign flips (Q3 has no planeback: its
+						 * normals always face the viewer). */
+						side = dist[0] * surf->plane->normal[0] +
+							dist[1] * surf->plane->normal[1] +
+							dist[2] * surf->plane->normal[2];
+						backface = (surf->flags & SURF_PLANEBACK) ?
+							(side > 0.0f) : (side < 0.0f);
+
+						if (backface)
+						{
+							clip = 63;
+						}
+						else
+						{
+							if (vuv[j][0] < 0.0f)
+							{
+								clip |= 1;
+							}
+							else if (vuv[j][0] > 1.0f)
+							{
+								clip |= 2;
+							}
+							if (vuv[j][1] < 0.0f)
+							{
+								clip |= 4;
+							}
+							else if (vuv[j][1] > 1.0f)
+							{
+								clip |= 8;
+							}
+
+							/* Height falloff from the perpendicular
+							 * distance to the plane (uniform across
+							 * the wall now that the texture carries
+							 * the in-plane circle). */
+							perp = (side < 0.0f) ? -side : side;
+
+							if (perp > radius)
+							{
+								clip |= 16;
+								modulate = 0.0f;
+							}
+							else if (perp < radius * 0.5f)
+							{
+								modulate = 1.0f;
+							}
+							else
+							{
+								modulate = 2.0f * (radius - perp) * scale;
+							}
+						}
+						vclip[j] = (byte)clip;
+						vcol[j][0] = (byte)(fcolor[0] * modulate);
+						vcol[j][1] = (byte)(fcolor[1] * modulate);
+						vcol[j][2] = (byte)(fcolor[2] * modulate);
+						vcol[j][3] = 255;
+						v += VERTEXSIZE;
+					}
+
+					nout = 0;
+					for (j = 2; j < n; j++)
+					{
+						int a = 0, b = j - 1, c = j;
+						int k, idx[3];
+
+						if (vclip[a] & vclip[b] & vclip[c])
+						{
+							continue;
+						}
+
+						idx[0] = a;
+						idx[1] = b;
+						idx[2] = c;
+						vv = p->verts[0];
+						for (k = 0; k < 3; k++)
+						{
+							float *sv = vv + idx[k] * VERTEXSIZE;
+
+							xyz[nout * 3 + 0] = sv[0];
+							xyz[nout * 3 + 1] = sv[1];
+							xyz[nout * 3 + 2] = sv[2];
+							uv[nout * 2 + 0] = vuv[idx[k]][0];
+							uv[nout * 2 + 1] = vuv[idx[k]][1];
+							col[nout * 4 + 0] = vcol[idx[k]][0];
+							col[nout * 4 + 1] = vcol[idx[k]][1];
+							col[nout * 4 + 2] = vcol[idx[k]][2];
+							col[nout * 4 + 3] = 255;
+							nout++;
+						}
+					}
+
+					if (!nout)
+					{
+						continue;
+					}
+
+					glEnableClientState(GL_VERTEX_ARRAY);
+					glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+					glEnableClientState(GL_COLOR_ARRAY);
+					glVertexPointer(3, GL_FLOAT, 0, xyz);
+					glTexCoordPointer(2, GL_FLOAT, 0, uv);
+					glColorPointer(4, GL_UNSIGNED_BYTE, 0, col);
+					glDrawArrays(GL_TRIANGLES, 0, nout);
+					glDisableClientState(GL_COLOR_ARRAY);
+					glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+					glDisableClientState(GL_VERTEX_ARRAY);
+				}
+			}
+		}
+	}
+
+	glDepthFunc(GL_LEQUAL);
+	glDisable(GL_BLEND);
+	glDepthMask(GL_TRUE);
+	glColor4f(1, 1, 1, 1);
+}
+
 void
 R_DrawWorld(void)
 {
@@ -1468,6 +1821,7 @@ R_DrawWorld(void)
 	R_RegenAllLightmaps();
 	R_DrawTextureChains();
 	R_BlendLightmaps(r_worldmodel);
+	R_RenderDlightsQ3();
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
 	R_DrawFaceOutlines();

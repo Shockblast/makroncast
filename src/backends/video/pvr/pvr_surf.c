@@ -509,7 +509,9 @@ PVR_EntityLightMode(entity_t *e, msurface_t *s)
 		return 0;
 	if (!PVR_LightmapImage(s->lightmaptexturenum))
 		return 0;
-	if (r_dynamic && r_dynamic->value &&
+	/* Q2 bake only (r_dynamic == 1): Q3 mode (2) skips the dynamic atlas
+	 * and keeps vertex dlights, so no per-luxel alloc here. */
+	if (r_dynamic && r_dynamic->value == 1 &&
 	    !(r_fullbright && r_fullbright->value) &&
 	    (s->dlightframe == r_dlightframecount || LM_StyleMoved(s)))
 	{
@@ -582,8 +584,9 @@ void PVR_DrawWorldLightmaps(void)
 			 * the dynamic atlas (deferred emit below) instead of the
 			 * static one. Full atlas / dead dynamic state falls back
 			 * to static. Off in fullbright (GL parity: R_BlendLightmaps
-			 * returns early, flat world stays flat). */
-			if (r_dynamic && r_dynamic->value &&
+			 * returns early, flat world stays flat). Q2 bake only
+			 * (r_dynamic == 1): Q3 mode (2) uses vertex dlights. */
+			if (r_dynamic && r_dynamic->value == 1 &&
 			    !(r_fullbright && r_fullbright->value) &&
 			    (s->dlightframe == r_dlightframecount ||
 			     LM_StyleMoved(s)) &&
