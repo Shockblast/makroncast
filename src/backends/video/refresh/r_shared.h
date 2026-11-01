@@ -248,6 +248,7 @@ extern float R_ParticleScaleFactor(const particle_t *p);
 extern void R_ParticleAxes(vec3_t up, vec3_t right, const particle_t *p);
 extern void R_ParticleColorGamma(const particle_t *p, byte out[4]);
 extern void R_InitParticleTexture(void);
+extern void R_InitDlightTexture(void);
 
 /* Shared models struct */
 

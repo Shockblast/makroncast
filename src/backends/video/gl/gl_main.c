@@ -1746,6 +1746,8 @@ R_Init(void)
 	Sys_DebugPrintf("Mod Init\n");
 	R_InitParticleTexture();
 	Sys_DebugPrintf("R Init Particle Texture\n");
+	R_InitDlightTexture();
+	Sys_DebugPrintf("R Init Dlight Texture\n");
 	R_InitBlobShadow();
 	Sys_DebugPrintf("R Init Blob Shadow\n");
 	Draw_InitLocal();

@@ -1046,3 +1046,76 @@ R_BuildMinlightTable(void)
 		}
 	}
 }
+
+/* Q3 R_CreateDlightImage: centered inverse-square falloff blob for the
+ * r_dynamic 2 projected pass. White RGB, alpha opaque (MODULATE carries
+ * the color, DST_COLOR,ONE carries the blend). The outer ring is forced
+ * to 0 so CLAMPED sampling past [0,1] (partial tris on coarse polys)
+ * fades out instead of smearing the dim (up to ~94) natural border
+ * into streaks. Ordered 4x4 Bayer dither (+-4 LSB): invisible on RGBA8,
+ * and breaks the RGB565 contour banding on PVR (5-bit channels show
+ * rings on big smooth pools otherwise). */
+
+image_t *r_dlighttexture;    /* Q3-style inverse-square blob for r_dynamic 2 */
+
+#define DLIGHT_SIZE 16
+
+static const int dlight_bayer[4][4] = {
+	{ 0, 8, 2, 10 },
+	{ 12, 4, 14, 6 },
+	{ 3, 11, 1, 9 },
+	{ 15, 7, 13, 5 }
+};
+
+static void
+R_DlightTextureData(byte out[DLIGHT_SIZE][DLIGHT_SIZE][4])
+{
+	int x, y;
+	float d;
+	int b;
+
+	for (x = 0; x < DLIGHT_SIZE; x++)
+	{
+		for (y = 0; y < DLIGHT_SIZE; y++)
+		{
+			d = (DLIGHT_SIZE / 2 - 0.5f - x) * (DLIGHT_SIZE / 2 - 0.5f - x) +
+				(DLIGHT_SIZE / 2 - 0.5f - y) * (DLIGHT_SIZE / 2 - 0.5f - y);
+			b = (int)(4000.0f / d) +
+				(dlight_bayer[y & 3][x & 3] - 8) / 2;
+
+			if (b > 255)
+			{
+				b = 255;
+			}
+			else if (b < 75)
+			{
+				b = 0;
+			}
+			if (x == 0 || y == 0 ||
+			    x == DLIGHT_SIZE - 1 || y == DLIGHT_SIZE - 1)
+			{
+				b = 0;
+			}
+			out[y][x][0] = (byte)b;
+			out[y][x][1] = (byte)b;
+			out[y][x][2] = (byte)b;
+			out[y][x][3] = 255;
+		}
+	}
+}
+
+void
+R_InitDlightTexture(void)
+{
+	byte dlightData[DLIGHT_SIZE][DLIGHT_SIZE][4];
+
+	R_DlightTextureData(dlightData);
+
+	r_dlighttexture = R_LoadPic("***dlight***", (byte *)dlightData, NULL,
+			DLIGHT_SIZE, 0, DLIGHT_SIZE, 0, DLIGHT_SIZE * DLIGHT_SIZE, it_wall, 32);
+	/* Same pinning discipline as the particle texture (the PVR
+	 * R_LoadPic does not stamp the sequence): the slot survives
+	 * R_FreeUnusedImages mid-registration on both renderers. */
+	if (r_dlighttexture)
+		r_dlighttexture->registration_sequence = registration_sequence;
+}

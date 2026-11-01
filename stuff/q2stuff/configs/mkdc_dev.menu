@@ -178,7 +178,7 @@ color = disabled #7f7f7f
     wide
     range "lens distance"          $r_lens_dist 0 1024 32
     separator "dynamic lights"
-    toggle "dlight discs (r_dynamic)" $r_dynamic
+    values "dlight mode (r_dynamic)" $r_dynamic "0-off" "1-q2 bake" "2-q3 blob"
     toggle "flashblend discs"      $r_flashblend
     toggle "world glow (r_glow)"   $r_glow
     blank

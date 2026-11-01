@@ -36,6 +36,7 @@ void PVR_InitRendererImages(void)
 	 * built here. */
 	R_BuildMinlightTable();
 	R_InitParticleTexture();
+	R_InitDlightTexture();
 }
 
 struct image_s *
