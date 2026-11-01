@@ -1,11 +1,18 @@
-# PLAN: Métricas — separar timers de frame vs contadores acumulados
+# PLAN: Métricas + optimización por métricas (frame 103ms → ?)
 
-Estado: **aprobado — en implementación**
+Estado: **en curso — rama `optimization_20261101`** (master intacto)
 Fecha: 2026-11-01
-Categoría: observabilidad (metrics bridge)
+Categoría: observabilidad + optimización guiada por datos (renderer PVR/DC)
 Origen: dump `metrics_dump` donde `MCMD_Cold 772.000 (772)` parecía del último
 frame pero era acumulado desde el reset, mientras `R_MCMDDecode 40.574 (6)` sí
 era del frame. Sin esta separación, toda optimización posterior es a ciegas.
+
+Historial de dumps (peor ángulo, consola cerrada):
+- Base: CL 103.5 = Render 102.2 (Entities 46.5 [MCMDDecode 40.6] + resto
+  sin explicar ~51) + 2D 12.1
+- Tras glow-snapshot: CL 73.6 = Render 58.4 (Entities 43.2 [MCMDDecode 35.7,
+  Emit 7.4] + WorldLightmap 3.8 + GlowEmit 4.1 + Flares 1.8) + 2D 7.2
+  (Stats 7.2) + gap 7.4 sin explicar
 
 ---
 
@@ -119,11 +126,32 @@ enteros. Los lifetime quedan solo en el dump (el overlay es por frame).
       al grabar el glow; el pase TR re-emite desde el snapshot
       (`R_GlowSnap`) con fallback legacy (`R_GlowRebuild`) si OOM.
       Esperado: `R_GlowEmit` 37ms → ~4ms.
-- [ ] Fase 4b-2 — tras ver dump: hoist de `MCMD_EnsureFrames`,
-      `SCR_Stats`/2D batching, `R_WorldLightmap`, gap ~7ms `SCR_UpdateScreen`.
+- [x] Fase 4b-1 (verificada en dump) — glow sin re-decode:
+      `pvr_alias.c`: snapshot post-lerp de `s_lerp` en `TAG_RENDER_TEMP`
+      al grabar el glow; el pase TR re-emite desde el snapshot
+      (`R_GlowSnap`) con fallback legacy (`R_GlowRebuild`) si OOM.
+      Resultado: `R_GlowEmit` 37.3 → 4.1ms, `R_GlowSnap 8/8`, 0 rebuilds,
+      frame 103.5 → 73.6ms.
+- [ ] Fase 5 — pool MCMD 8→12 (escalón barato punto 1). Un `#define` en
+      `mcmd2.h:25`, build, dump. Éxito = `MCMD_Steps`/frame cae sin que la
+      memoria residente se dispare. Taxonomía: v_* (1 instancia, secuencial)
+      y g_* (estáticos) ya van por vía rápida; el dolor son los `tris`
+      enemigos con N instancias en N fases.
+- [ ] Fase 6 — contador del gap 7.4ms (`TileClear`/CPU-vista/cierre-mundo).
+- [ ] Fase 7 — emisor 2D por rachas (`pvr_draw.c`): un header por racha del
+      mismo estado en vez de uno por quad. Ataca `SCR_Stats` + consola + menú.
+      El atlas (UI/conchars) ahorra textura/VRAM, no llamadas: ortogonal.
+- [ ] Fase 8 — confirmar flares con `r_flare 0` (dump del usuario, sin código).
+- [ ] Fase 9 — agrupar `R_WorldLightmap` por imagen de lightmap del frame
+      (estáticas con estáticas, dinámicas con dinámicas: la luz de disparos
+      sigue correcta porque cada superficie conserva sus UVs).
+- [ ] Fase 10 (solo si Fase 5 no basta) — híbrido: expandir en carga solo los
+      `tris` con >1 instancia activa. Números en disco: 44 tris = 6.2MB
+      comprimidos (~9.5MB expandidos, no caben todos); por mapa hay 3-6
+      tipos (~1-1.5MB). Resto sigue MCMD.
 
-Fuera de alcance: cambiar callsites (no hace falta), gauges RAM/VRAM,
-`cl_metrics_threshold` (sigue aplicando solo a timers).
+Fuera de alcance: cambiar callsites de métricas (no hace falta), gauges
+RAM/VRAM, `cl_metrics_threshold` (sigue aplicando solo a timers).
 
 ---
 
@@ -131,5 +159,8 @@ Fuera de alcance: cambiar callsites (no hace falta), gauges RAM/VRAM,
 
 - `metric_display_t` lo leen `cl_metrics.c` y `metrics.c`: ambos se actualizan
   juntos; release lo ve como no-op igual que hoy.
-- `MAX_METRICS 64`: no crece (sin nombres nuevos).
+- `MAX_METRICS` 64→96 (los ~17 timers/counters nuevos lo exigían).
 - `FindMetric` por nombre: sin cambios; cada nombre sigue teniendo un kind.
+- Pool 12: +~16KB por modelo alias residente (slots de ~4KB). Reversible.
+- Híbrido (Fase 10): toca memoria residente de verdad; solo con datos de
+  Fase 5 que lo justifiquen.

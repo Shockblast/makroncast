@@ -21,8 +21,11 @@
  * 2.. are pure cache for entities sharing a model at different animation
  * phases. Was 2 (pair only): every shared-model draw re-integrated from
  * the run head (~10 bit-serial VLC steps ~= ms on SH-4). 8 covers ~6
- * cached phases; per-model hunk cost grows by (POOL-2) slots. */
-#define MCMD_POOL_SLOTS 8
+ * cached phases; 12 (Fase 5, optimization_20261101) covers ~10 for enemy
+ * tris with N instances at N phases; per-model hunk cost grows by
+ * (POOL-2) slots (~4KB/slot at 1000 verts). Revert to 8 if the dump shows
+ * no Steps/frame drop. */
+#define MCMD_POOL_SLOTS 12
 
 typedef struct
 {
