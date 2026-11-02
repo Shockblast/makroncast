@@ -236,6 +236,7 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	}
 
 	/* 1. Search in the existing list (extension-agnostic) */
+	Metrics_AccumulateCount("R_ImgScan", 1);
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
 		if (!image->name[0])
@@ -279,6 +280,7 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	 * the final hardware/buffer upload.
 	 */
 	image = R_LoadPicBridge(clean_name, type);
+	Metrics_AccumulateCount("R_ImgLoad", 1);
 	if (image)
 		FindImage_CacheFill(lookup_name, type, image);
 
