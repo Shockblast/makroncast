@@ -320,3 +320,19 @@ void Metrics_AccumulateCount(const char *name, uint64_t count) {
 	metrics[id].frame_total += count;
 	metrics[id].frame_count++;
 }
+
+/* Hot-callsite fast path: id resolved once (same registry slot as
+ * AccumulateCount), then per-event update with no name scan. */
+int Metrics_CounterId(const char *name) {
+	return FindMetric(name, true, false, false);
+}
+
+void Metrics_CountById(int id, uint64_t count) {
+	if (id < 0 || id >= num_metrics)
+		return;
+
+	metrics[id].total_time += count;
+	metrics[id].count++;
+	metrics[id].frame_total += count;
+	metrics[id].frame_count++;
+}

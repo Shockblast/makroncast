@@ -48,6 +48,11 @@ typedef struct {
 	void Metrics_AccumulateTime(const char *name, uint64_t us);
 	void Metrics_AccumulateCount(const char *name, uint64_t count);
 
+	/* Fast path for hot callsites (per-prim/per-vert): resolve once,
+	 * count by id afterward (no per-call registry scan). */
+	int Metrics_CounterId(const char *name);
+	void Metrics_CountById(int id, uint64_t count);
+
 	/* Display readback (used by cl_metrics.c) */
 	int Metrics_GetCount(void);
 	const metric_display_t* Metrics_GetDisplay(int index);
@@ -63,6 +68,8 @@ typedef struct {
 	#define Metrics_EndFrame()                        ((void)0)
 	#define Metrics_AccumulateTime(name, us)          ((void)0)
 	#define Metrics_AccumulateCount(name, count)      ((void)0)
+	#define Metrics_CounterId(name)                   (-1)
+	#define Metrics_CountById(id, count)              ((void)0)
 
 	#define Metrics_GetCount()                        0
 	#define Metrics_GetDisplay(i)                     NULL

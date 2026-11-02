@@ -35,6 +35,23 @@ static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
 				     * verts ~2x, so per-index FTRV here
 				     * recomputes the same transform) */
 
+/* Hot-counter ids (per-prim/per-vert callsites): resolved once, counted
+ * by id. A registry scan per prim (~90 strncmp) cost more than the prim
+ * itself (~20ms/frame of pure instrumentation overhead). */
+static int mid_prims = -1;
+static int mid_idx = -1;
+static int mid_drop = -1;
+static int mid_clip = -1;
+static int mid_fanfast = -1;
+
+static void
+PVR_MetricCount(int *id, const char *name, uint64_t n)
+{
+	if (*id < 0)
+		*id = Metrics_CounterId(name);
+	Metrics_CountById(*id, n);
+}
+
 /* Alias scratch in StaticPool (not BSS): two named buffers under
  * TAG_RENDERER, visible in Mem_Analyze/RAMView. Renderer lifetime
  * (created once, never freed, like gl_mesh.c s_lerped_buf). */
@@ -172,7 +189,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 
 	if (!anyvis)
 	{
-		Metrics_AccumulateCount("R_AliasDrop", 1);
+		PVR_MetricCount(&mid_drop, "R_AliasDrop", 1);
 		return 1;                    /* whole primitive behind near */
 	}
 
@@ -183,7 +200,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		 * the per-triangle clip math -- visibility is already proven
 		 * above. The TA has no fan primitive, so each triangle goes
 		 * out EOL-terminated on its own. */
-		Metrics_AccumulateCount("R_AliasFanFast", 1);
+		PVR_MetricCount(&mid_fanfast, "R_AliasFanFast", 1);
 		for (i = 0; i < count - 2; i++)
 		{
 			shz_vec4_t tri[3];
@@ -251,7 +268,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	 * Strip parity: odd strip triangles wind backwards (GL flips them
 	 * internally), so swap b/c there -- otherwise HW culling eats
 	 * every other triangle of the strip. */
-	Metrics_AccumulateCount("R_AliasClip", 1);
+	PVR_MetricCount(&mid_clip, "R_AliasClip", 1);
 	for (i = 0; i < count - 2; i++) {
 		if (is_fan) {
 			a = 0; b = i + 1; c = i + 2;
@@ -347,8 +364,8 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		} while (n < count);
 
 		PVR_EmitAliasPrim(count, is_fan, s_clip, idx, tex, col);
-		Metrics_AccumulateCount("R_AliasPrims", 1);
-		Metrics_AccumulateCount("R_AliasIdx", n);
+		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
+		PVR_MetricCount(&mid_idx, "R_AliasIdx", n);
 	}
 }
 
