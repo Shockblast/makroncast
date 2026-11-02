@@ -143,6 +143,11 @@ R_StripExt(const char *in, char *out, size_t outsize)
 	out[len] = '\0';
 }
 
+/* Diagnostic (Fase 7d): log each distinct cache-miss name once per boot.
+ * Ring-deduped so a systematic miss prints once, not 60/sec. Temporary. */
+static uint32_t miss_logged[32];
+static int miss_logged_n = 0;
+
 /* MRU cache for R_FindImage (HUD/status pics resolve by name every
  * frame; the scan is linear over all slots with strip+strcmp per slot).
  * Direct-mapped by djb2(lookup_name). Hits verify by name so slot
@@ -204,6 +209,8 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	findimage_cache_t *slot;
 	uint32_t h;
 	int i;
+	int k;
+	int seen;
 
 	if (!name || !name[0])
 		return NULL;
@@ -239,6 +246,21 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 
 	/* 1. Search in the existing list (extension-agnostic) */
 	Metrics_AccumulateCount("R_ImgScan", 1);
+	seen = 0;
+	for (k = 0; k < miss_logged_n; k++)
+	{
+		if (miss_logged[k] == h)
+		{
+			seen = 1;
+			break;
+		}
+	}
+	if (!seen)
+	{
+		Com_DPrintf("R_FindImage miss: '%s' (type %d)\n", lookup_name, (int)type);
+		if (miss_logged_n < 32)
+			miss_logged[miss_logged_n++] = h;
+	}
 	for (i = 0, image = r_images; i < numr_images; i++, image++)
 	{
 		if (!image->name[0])
