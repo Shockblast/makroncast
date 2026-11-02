@@ -38,8 +38,10 @@ void *Hunk_Begin_f(size_t maxsize) {
 	}
 
 	/* Snapshot island usage so Hunk_End_f can compute the delta
-	   (only this model's allocations, not the entire pool). */
-	hunk_begin_used = MEM_GetIslandUsed(TAG_MAP);
+	   (only this model's allocations, not the entire pool).
+	   Mark is O(1) on the handle; GetIslandUsed(TAG_MAP) walks stats
+	   and assumes a single island per tag. */
+	hunk_begin_used = MEM_IslandMark(hunk_island);
 
 	/* Return current bump position as a marker (0-byte alloc does not advance). */
 	return MEM_IslandAlloc(hunk_island, 0);
@@ -76,7 +78,7 @@ void *Hunk_Alloc_f(size_t size) {
 
 size_t Hunk_End_f(void) {
 	if (!hunk_island) return 0;
-	size_t current = MEM_GetIslandUsed(TAG_MAP);
+	size_t current = MEM_IslandMark(hunk_island);
 	hunk_size_at_end = current - hunk_begin_used;
 	return hunk_size_at_end;
 }

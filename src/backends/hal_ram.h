@@ -127,10 +127,18 @@ mem_island_t MEM_CreateIsland(const char *name, size_t size, int tag, mem_type_t
 void *   MEM_IslandAlloc(mem_island_t island, size_t size);
 void     MEM_ClearIsland(mem_island_t island);
 void     MEM_EraseIsland(mem_island_t island);
+size_t   MEM_IslandMark(mem_island_t island);
+int      MEM_IslandRelease(mem_island_t island, size_t mark);
 void     MEM_DestroyIsland(mem_island_t island);
 void     MEM_SetFallback(mem_island_t primary, mem_island_t fallback);
 /* Finds an island by name ("System" = managed heap). NULL if not found. */
 mem_island_t MEM_FindIsland(const char *name);
+
+/* Ownership queries (snapshot, no lock). For malloc/free wrappers. */
+int      MEM_Owns(const void *ptr);
+int      MEM_IsManaged(const void *ptr);
+int      MEM_IsIslandPtr(const void *ptr);
+int      MEM_IsReady(void);
 
 size_t   MEM_GetIslandUsed(int tag);
 size_t   MEM_GetIslandCapacity(int tag);

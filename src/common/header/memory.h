@@ -45,9 +45,15 @@
 #define Mem_IslandAlloc             MEM_IslandAlloc
 #define Mem_ClearIsland             MEM_ClearIsland
 #define Mem_EraseIsland             MEM_EraseIsland
+#define Mem_IslandMark              MEM_IslandMark
+#define Mem_IslandRelease           MEM_IslandRelease
 #define Mem_DestroyIsland           MEM_DestroyIsland
 #define Mem_SetFallback             MEM_SetFallback
 #define Mem_FindIsland              MEM_FindIsland
+#define Mem_Owns                    MEM_Owns
+#define Mem_IsManaged               MEM_IsManaged
+#define Mem_IsIslandPtr             MEM_IsIslandPtr
+#define Mem_IsReady                 MEM_IsReady
 
 #define Mem_GetIslandUsed           MEM_GetIslandUsed
 #define Mem_GetIslandCapacity       MEM_GetIslandCapacity

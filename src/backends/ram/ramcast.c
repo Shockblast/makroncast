@@ -110,6 +110,16 @@ void MEM_EraseIsland(mem_island_t island)
 	Mem_EraseIsland(island);
 }
 
+size_t MEM_IslandMark(mem_island_t island)
+{
+	return Mem_IslandMark((ramcast_island_t)island);
+}
+
+int MEM_IslandRelease(mem_island_t island, size_t mark)
+{
+	return Mem_IslandRelease((ramcast_island_t)island, mark);
+}
+
 void MEM_DestroyIsland(mem_island_t island)
 {
 	Mem_DestroyIsland(island);
@@ -123,6 +133,26 @@ void MEM_SetFallback(mem_island_t primary, mem_island_t fallback)
 mem_island_t MEM_FindIsland(const char *name)
 {
 	return (mem_island_t)Mem_FindIsland(name);
+}
+
+int MEM_Owns(const void *ptr)
+{
+	return Mem_Owns(ptr);
+}
+
+int MEM_IsManaged(const void *ptr)
+{
+	return Mem_IsManaged(ptr);
+}
+
+int MEM_IsIslandPtr(const void *ptr)
+{
+	return Mem_IsIslandPtr(ptr);
+}
+
+int MEM_IsReady(void)
+{
+	return Mem_IsReady();
 }
 
 size_t MEM_GetIslandUsed(int tag)
