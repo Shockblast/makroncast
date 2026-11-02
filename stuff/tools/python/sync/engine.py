@@ -173,6 +173,93 @@ def _walk_and_copy(staging_dir: str, out_dir: Path, exts: set, subdirs: list = N
     return count
 
 
+def _is_flare_json(fname: str) -> bool:
+    """Staged flare curation JSON (maps/<map>.json), not fusemap sidecars."""
+    n = fname.lower()
+    return n.endswith(".json") and not n.endswith(".fusemap.json")
+
+
+def _walk_and_copy_flares(staging_dir: str, out_dir: Path, dry: bool = False):
+    """Copy flare binaries + curated JSONs (engine + PC editor).
+
+    Narrower than a blanket .json walk: *.fusemap.json sidecars belong
+    to --mcbsp and are never dragged in by --flare.
+    """
+    maps_dir = os.path.join(staging_dir, "maps")
+    baseq2_dir = out_dir / "baseq2"
+    if not dry:
+        baseq2_dir.mkdir(parents=True, exist_ok=True)
+    if not os.path.isdir(maps_dir):
+        print(f"  {'Would copy' if dry else 'Copied'} 0 flare files")
+        return 0
+    count = 0
+    for root, _, files in os.walk(maps_dir):
+        for f in files:
+            if not (f.lower().endswith(".flare") or _is_flare_json(f)):
+                continue
+            count += 1
+            if dry:
+                continue
+            rel = os.path.relpath(os.path.join(root, f), staging_dir)
+            dst = os.path.join(str(baseq2_dir), rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(os.path.join(root, f), dst)
+    print(f"  {'Would copy' if dry else 'Copied'} {count} flare files (.flare + curated .json)")
+    return count
+
+
+def _remove_flares(out_dir: Path, dry: bool = False) -> dict | None:
+    baseq2_dir = out_dir / "baseq2"
+    if not baseq2_dir.exists():
+        return None
+    maps_dir = baseq2_dir / "maps"
+    if not maps_dir.exists():
+        return {"count": 0, "bytes": 0, "skipped": 0}
+    count = total_bytes = skipped = 0
+    for root, _, files in os.walk(str(maps_dir)):
+        for f in files:
+            if not (f.lower().endswith(".flare") or _is_flare_json(f)):
+                continue
+            full = os.path.join(root, f)
+            rel = os.path.relpath(full, str(baseq2_dir))
+            if _is_protected(rel):
+                skipped += 1
+                continue
+            total_bytes += os.path.getsize(full)
+            if not dry:
+                os.remove(full)
+            count += 1
+    return {"count": count, "bytes": total_bytes, "skipped": skipped}
+
+
+def _drop_shadowed_bsp(out_dir: Path, dry: bool = False) -> int:
+    """Delete mirror raw .bsp files shadowed by a .mcbsp sibling.
+
+    The renderer prefers .bsp while collision prefers .mcbsp, so both
+    would run against different data generations (see _audit_mcbsp).
+    Runs only when --mcbsp syncs, so bench/dev raw maps without a
+    .mcbsp sibling are never touched.
+    """
+    maps_dir = out_dir / "baseq2/maps"
+    if not maps_dir.is_dir():
+        return 0
+    dropped = 0
+    for f in maps_dir.iterdir():
+        if f.suffix.lower() != ".bsp":
+            continue
+        if not (maps_dir / (f.stem + ".mcbsp")).exists():
+            continue
+        if _is_protected(f.name):
+            continue
+        if not dry:
+            f.unlink()
+        dropped += 1
+    if dropped:
+        print(f"  [MCBSP] {'Would drop' if dry else 'Dropped'} {dropped} "
+              f"shadowed raw .bsp file(s) (a .mcbsp sibling wins)")
+    return dropped
+
+
 def _sync_blob(out_dir: Path, dry: bool = False):
     from model.paths import get_resolver
 
@@ -277,6 +364,8 @@ def _remove_one_mirror(flags: dict, out_dir: Path, dry: bool = False) -> dict | 
 
     if flags.get("ent"):
         _accum(_remove_from_mirror(out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS), dry=dry))
+    if flags.get("flare") or flags.get("flares"):
+        _accum(_remove_flares(out_dir, dry=dry))
     if flags.get("mcbsp"):
         _accum(_remove_from_mirror(out_dir, {".mcbsp", ".fusemap.json"},
                                    list(MIRROR_MAP_SUBDIRS), dry=dry))
@@ -318,13 +407,14 @@ def _cmd_sync_copy(flags: dict, out_dir: Path | None = None):
 
     if flags.get("ent"):
         _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
-    if flags.get("flare"):
+    if flags.get("flare") or flags.get("flares"):
         # Binary for the engine + curated JSON for the PC editor.
-        _walk_and_copy(staging_dir, out_dir, {".flare", ".json"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
+        _walk_and_copy_flares(staging_dir, out_dir, dry=dry)
     if flags.get("mcbsp"):
         # Fusemap sidecars share the review loop (editor marks -> bake).
         _walk_and_copy(staging_dir, out_dir, {".mcbsp", ".fusemap.json"},
                        list(MIRROR_MAP_SUBDIRS), dry=dry)
+        _drop_shadowed_bsp(out_dir, dry=dry)
 
     if flags.get("atlas"):
         _sync_atlas(out_dir, staging_dir, dry=dry)

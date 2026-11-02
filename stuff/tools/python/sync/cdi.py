@@ -18,7 +18,11 @@ from lib.mkconfig import default_snd
 DC_DISC_SYNC_FLAGS = {
     "lowercase": True, "q2": True,
     "wal": False, "pcx": False, "tga": False,
-    "bsp": True, "md2": True, "mcmd2": True,
+    # Regular maps ship ONLY as .mcbsp: a raw .bsp sibling would shadow
+    # it (renderer prefers .bsp, collision prefers .mcbsp -- see
+    # _audit_mcbsp). Bench/dev raw maps arrive via bench, not here.
+    "bsp": False, "md2": True, "mcmd2": True,
+    "ent": True, "mcbsp": True, "flare": True,
     "wav": True, "ogg": True, "cin": True,
     "png": False, "dxt": False, "pvr": True, "dt": False,
     "adpcm": True, "roq": True,

@@ -13,7 +13,7 @@ cook_cmd.group("tex",         ["--png", "--pvr", "--dxt", "--dt"])
 cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
-cook_cmd.group("flare",       ["--flares"])
+cook_cmd.group("flare",       ["--flare", "--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
 cook_cmd.group("mcmd2",       ["--mcmd2"])
 
@@ -34,7 +34,7 @@ cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--md2", "--mcmd2", "--ent", "--mcbsp",
+    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--flares", "--md2", "--mcmd2", "--ent", "--mcbsp",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
@@ -208,6 +208,8 @@ def _cmd_cook(args: list[str]):
         print("Examples:")
         print("  ./mkdc cook --png --pvr             All UI/world textures (DC)")
         print("  ./mkdc cook --adpcm                 All audio (DC)")
+        print("  ./mkdc cook --flares                Compile curated flare JSONs -> maps/*.flare")
+        print("  ./mkdc cook --flares --import       Rebuild curated JSONs from staging BSPs")
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
         print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
         print("  ./mkdc cook --roq                   All cinematics")
@@ -320,11 +322,13 @@ def _cmd_cook(args: list[str]):
 
 def _apply_cook_preset(f: dict, groups: set) -> None:
     """M5.1: --dc/--pc expand to fine flags. Presets only turn things ON,
-    so they compose with explicit flags (and --remove/--force/--jobs)."""
+    so they compose with explicit flags (and --remove/--force/--jobs).
+    --dc includes the flare group (JSON -> .flare compile; import stays
+    explicit via --import)."""
     if f.get("--dc"):
         for k in ("--png", "--pvr", "--adpcm", "--roq"):
             f[k] = True
-        groups.update({"tex", "snd", "vid", "mcbsp"})
+        groups.update({"tex", "snd", "vid", "mcbsp", "flare"})
     if f.get("--pc"):
         f["--dxt"] = True
         groups.add("tex")
@@ -348,7 +352,8 @@ def _cmd_sync(args: list[str]):
         print(sync_cmd.help())
         print("Examples:")
         print("  ./mkdc sync --dc                    Full DC mirror view (preset)")
-        print("  ./mkdc sync --pvr --adpcm --roq --mcbsp --core --cfg   DC view (manual)")
+        print("  ./mkdc sync --pvr --adpcm --roq --mcbsp --flare --core --cfg   DC view (manual)")
+        print("  ./mkdc sync --flare                 Flare binaries + curated JSONs")
         print("  ./mkdc sync --core --cfg          Engine files + menus")
         print("  ./mkdc sync --mcbsp               Pre-parsed maps only")
         print("  ./mkdc sync --mcmd2               Compressed models only")
@@ -375,7 +380,7 @@ def _cmd_sync(args: list[str]):
         "pcx": f["--pcx"],
         "tga": f["--tga"],
         "bsp": f["--bsp"],
-        "flare": f["--flare"],
+        "flare": f["--flare"] or f["--flares"],
         "ent": f["--ent"],
         "mcbsp": f["--mcbsp"],
         "md2": f["--md2"],

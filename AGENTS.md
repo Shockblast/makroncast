@@ -104,12 +104,14 @@ Asset commands:
   cook --roq [--name NAME]                     Video
   cook --mcbsp [--jobs N] [--force] [--name NAME]   Bake IBSP38 → MCB1 .mcbsp (pre-parsed maps)
   cook --mcmd2 [--jobs N] [--force] [--name NAME]   Bake MD2 → MCMD .mcmd2 (compressed models, best v1/Q per file)
+  cook --flares [--import] [--name NAME] [--force]  Compile curated flare JSONs (q2stuff/flares/maps/) → staging maps/*.flare
   cook --lower-case                            Lowercase staging
   dedup [--json] [--db PATH]                   Analyze texture duplicates (measurement, read-only)
   dedup --apply                                Move duplicates to textures/common/ (staging + mirror)
   sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
   sync --mcmd2                                Compressed models → quake2/ (engine prefers over .md2)
   sync --mcbsp                                Pre-parsed maps → quake2/
+  sync --flare                                Flare binaries + curated JSONs → quake2/ (both spellings --flare/--flares)
   sync --wav|--ogg|--cin                       Audio & video → quake2/
   sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
   sync --core|--cfg|--bench                    Core files, configs, bench

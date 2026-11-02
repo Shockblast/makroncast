@@ -22,6 +22,7 @@ MODEL_MCMD2 = FormatGroup("mcmd2", frozenset({".mcmd2"}))
 MAP_BSP = FormatGroup("bsp", frozenset({".bsp"}))
 MAP_ENT = FormatGroup("ent", frozenset({".ent"}))
 MAP_MCBSP = FormatGroup("mcbsp", frozenset({".mcbsp"}))
+MAP_FLARE = FormatGroup("flare", frozenset({".flare"}))
 SND_SOURCE_WAV = FormatGroup("wav", frozenset({".wav"}))
 SND_SOURCE_OGG = FormatGroup("ogg", frozenset({".ogg"}))
 SND_ADPCM = FormatGroup("adpcm", frozenset({".adpcm"}))
@@ -47,7 +48,7 @@ FLAG_TO_FORMAT = {
     "png": TEX_INTERMEDIATE, "pvr": TEX_DREAMCAST_PVR, "dt": TEX_DREAMCAST_DT,
     "dxt": TEX_PC_DDS, "md2": MODEL_MD2, "mcmd2": MODEL_MCMD2,
     "bsp": MAP_BSP, "ent": MAP_ENT,
-    "mcbsp": MAP_MCBSP,
+    "mcbsp": MAP_MCBSP, "flare": MAP_FLARE, "flares": MAP_FLARE,
     "wav": SND_SOURCE_WAV, "ogg": SND_SOURCE_OGG, "adpcm": SND_ADPCM,
     "cin": VID_SOURCE_CIN, "roq": VID_ROQ, "q2": Q2_NATIVE,
 }
