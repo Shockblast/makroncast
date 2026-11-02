@@ -149,9 +149,11 @@ R_StripExt(const char *in, char *out, size_t outsize)
  * reuse/wipe can never return a stale image; misses fall through.
  * 256 slots (Fase 7b): 64 thrashed with ~35 HUD names/frame (birthday
  * collisions → full linear scan per lookup ≈ 0.6ms each on SH-4;
- * crosshair alone read 0.66ms). 6KB BSS. Revert to 6 if the dump
+ * crosshair alone read 0.66ms). 1024 in the 7c test (Fase 7c): 256 still
+ * showed 13 scans/frame with 0 loads, so either capacity or systematic
+ * misses -- this distinguishes it. 24KB BSS. Revert to 6 if the dump
  * doesn't move SCR_HUDLayout. */
-#define FINDIMAGE_CACHE_BITS 8
+#define FINDIMAGE_CACHE_BITS 10
 #define FINDIMAGE_CACHE_SIZE (1u << FINDIMAGE_CACHE_BITS)
 
 typedef struct {
