@@ -176,8 +176,53 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		return 1;                    /* whole primitive behind near */
 	}
 
-	if (allvis && !is_fan) {
-		/* triangle strip: emit all verts, last with EOL */
+	if (allvis && is_fan)
+	{
+		/* Fully-visible fan: same triangles the slow path would emit
+		 * (0,i,i+1 in fan order, winding kept: no parity swap), minus
+		 * the per-triangle clip math -- visibility is already proven
+		 * above. The TA has no fan primitive, so each triangle goes
+		 * out EOL-terminated on its own. */
+		Metrics_AccumulateCount("R_AliasFanFast", 1);
+		for (i = 0; i < count - 2; i++)
+		{
+			shz_vec4_t tri[3];
+			float tu[3], tv[3];
+			uint32_t tc[3];
+			pvr_vertex_t *vp;
+			int k2;
+
+			a = 0; b = i + 1; c = i + 2;
+			tri[0] = prim[a]; tri[1] = prim[b]; tri[2] = prim[c];
+			tu[0] = tex[a * 2]; tv[0] = tex[a * 2 + 1];
+			tu[1] = tex[b * 2]; tv[1] = tex[b * 2 + 1];
+			tu[2] = tex[c * 2]; tv[2] = tex[c * 2 + 1];
+			tc[0] = col[a]; tc[1] = col[b]; tc[2] = col[c];
+
+			for (k2 = 0; k2 < 3; k2++)
+			{
+#ifdef PLATFORM_DC
+				float invw = shz_invf(tri[k2].w);
+				invw = invw * (2.0f - tri[k2].w * invw);
+#else
+				float invw = 1.0f / tri[k2].w;
+#endif
+				vp = pvr_dr_target(NULL);
+				vp->flags = (k2 == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+				vp->x = tri[k2].x * invw;
+				vp->y = tri[k2].y * invw;
+				vp->z = invw + pvr_depth_bias;
+				vp->u = tu[k2];
+				vp->v = tv[k2];
+				vp->argb = tc[k2];
+				vp->oargb = 0;
+				pvr_dr_commit(vp);
+			}
+		}
+		return 0;
+	}
+
+	if (allvis && !is_fan) {		/* triangle strip: emit all verts, last with EOL */
 		for (i = 0; i < count; i++) {
 #ifdef PLATFORM_DC
 			/* FSRRA + 1 Newton step: ~float-exact at ~1/4 the
