@@ -1854,10 +1854,17 @@ SCR_UpdateScreen(void)
 
 			Metrics_Begin("SCR_2D");
 			Metrics_Begin("SCR_Stats");
+			Metrics_Begin("SCR_Crosshair");
 			SCR_DrawGameCrosshair();
+			Metrics_End();   /* SCR_Crosshair */
 
+			Metrics_Begin("SCR_HUDLayout");
 			SCR_DrawStats();
+			Metrics_End();   /* SCR_HUDLayout */
+
+			Metrics_Begin("SCR_Speed");
 			SCR_DrawSpeed();
+			Metrics_End();   /* SCR_Speed */
 			Metrics_End();   /* SCR_Stats */
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
