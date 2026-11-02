@@ -556,6 +556,19 @@ void PVR_WorldLightmapsBegin(void)
 	PVR_LM_BeginDynamic();
 }
 
+/* Hot counters for the lightmap multiply (per-surface callsites):
+ * resolved once, counted by id (same FindMetric-scan issue as alias). */
+static int mid_lmsurf = -1;
+static int mid_lmvert = -1;
+
+static void
+PVR_LMMetricCount(int *id, const char *name, uint64_t n)
+{
+	if (*id < 0)
+		*id = Metrics_CounterId(name);
+	Metrics_CountById(*id, n);
+}
+
 void PVR_DrawWorldLightmaps(void)
 {
 	int i;
@@ -627,6 +640,8 @@ void PVR_DrawWorldLightmaps(void)
 			}
 			PVR_BindTexture(lm);
 			PVR_FlushState();
+			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
+			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
 			PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
 		}
 	}
@@ -657,7 +672,11 @@ void PVR_DrawWorldLightmaps(void)
 				float dv = (float)(s->dlight_t - s->light_t) *
 					PVR_LM_BLOCK_UV_INV;
 				if (s->polys)
+				{
+					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
+					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
 					PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+				}
 			}
 		}
 	}
