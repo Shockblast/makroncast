@@ -182,6 +182,23 @@ R_DrawCharScaled(int x, int y, int num, float scale)
 		draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl));
 }
 
+/* Row text (see Draw_StringRow in vid.c): plain per-char loop on GL --
+ * no TA state cost here, pixels identical by construction. */
+void
+R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, int xor)
+{
+	int i;
+
+	if (!s || n <= 0)
+		return;
+
+	for (i = 0; i < n; i++)
+	{
+		R_DrawCharScaled(x, y, s[i] ^ xor, scale);
+		x += adv;
+	}
+}
+
 void
 R_DrawStretchPic(int x, int y, int w, int h, const char *pic)
 {

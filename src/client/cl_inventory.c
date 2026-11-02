@@ -40,12 +40,7 @@ CL_ParseInventory(void)
 static void
 Inv_DrawStringScaled(int x, int y, char *string, float factor)
 {
-	while (*string)
-	{
-		Draw_CharScaled(x, y, *string, factor);
-		x += factor*8;
-		string++;
-	}
+	Draw_StringRow(x, y, string, strlen(string), factor, (int)(factor * 8), 0);
 }
 
 static void

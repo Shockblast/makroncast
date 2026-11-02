@@ -441,12 +441,21 @@ SCR_DrawCenterString(void)
 
 		for (j = 0; j < l; j++, x += char_unscaled_width)
 		{
-			Draw_CharScaled(x * scale, y * scale, start[j], scale);
-
 			if (!remaining--)
 			{
-				return;
+				break;
 			}
+		}
+
+		/* j chars fit the remaining budget: one batched row from the
+		 * line start (x backed up by the counted advance). */
+		Draw_StringRow((x - j * char_unscaled_width) * scale, y * scale,
+				start, j, scale,
+				char_unscaled_width * scale, 0);
+
+		if (j < l)
+		{
+			return; /* budget exhausted: skip the rest, as before */
 		}
 
 		SCR_AddDirtyPoint(x, y + char_unscaled_height);
@@ -1026,11 +1035,7 @@ DrawHUDStringScaled(const char *string, int x, int y, int centerwidth, int xor, 
 			x = margin;
 		}
 
-		for (i = 0; i < width; i++)
-		{
-			Draw_CharScaled(x, y, line[i] ^ xor, factor);
-			x += 8*factor;
-		}
+		Draw_StringRow(x, y, line, width, factor, (int)(8*factor), xor);
 
 		if (*string)
 		{

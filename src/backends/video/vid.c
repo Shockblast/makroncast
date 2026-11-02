@@ -55,6 +55,17 @@ void Draw_CharScaled(int x, int y, int num, float scale)
 	R_DrawCharScaled(x, y, num, scale);
 }
 
+/* Row-batched text: one TA state setup for the whole run (PVR), plain
+ * per-char loop on GL (no perf need there, same pixels). adv = pixel
+ * advance per char (callers pass exactly what their old loop added:
+ * (int)(8*scale), (int)(char_w*scale)); xor transforms the glyph index
+ * (0 normal, 0x80 alt). Skips spaces and fully-offscreen rows, like the
+ * per-char path. */
+void Draw_StringRow(int x, int y, const char *s, int n, float scale, int adv, int xor)
+{
+	R_DrawStringRow(x, y, s, n, scale, adv, xor);
+}
+
 void Draw_TileClear(int x, int y, int w, int h, const char *name)
 {
 	R_DrawTileClear(x, y, w, h, name);

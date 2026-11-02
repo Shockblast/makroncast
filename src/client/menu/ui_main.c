@@ -137,10 +137,7 @@ int UI_MenuDepth(void) {
 static void Draw_String(int x, int y, const char *s, int char_w) {
 	if (!s) return;
 	float scale = SCR_GetMenuScale();
-	int i;
-	for (i = 0; s[i]; i++) {
-		R_DrawCharScaled(x + (i * char_w * scale), y, s[i], scale);
-	}
+	R_DrawStringRow(x, y, s, strlen(s), scale, (int)(char_w * scale), 0);
 }
 
 // ========================================================================

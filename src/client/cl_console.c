@@ -38,23 +38,13 @@ extern int key_linepos;
 void
 DrawStringScaled(int x, int y, const char *s, float factor)
 {
-	while (*s)
-	{
-		Draw_CharScaled(x, y, *s, factor);
-		x += 8*factor;
-		s++;
-	}
+	Draw_StringRow(x, y, s, strlen(s), factor, (int)(8 * factor), 0);
 }
 
 void
 DrawAltStringScaled(int x, int y, const char *s, float factor)
 {
-	while (*s)
-	{
-		Draw_CharScaled(x, y, *s ^ 0x80, factor);
-		x += 8*factor;
-		s++;
-	}
+	Draw_StringRow(x, y, s, strlen(s), factor, (int)(8 * factor), 0x80);
 }
 
 void
@@ -480,6 +470,8 @@ Con_DrawInput(void)
 	size_t txtlen;
 	int linepos;
 	int draw_icon;
+	char row[MAXCMDLINE];
+	int w;
 
 	if (cls.key_dest == key_menu)
 	{
@@ -514,7 +506,15 @@ Con_DrawInput(void)
 
 	txtlen = strlen(text);
 
-	for (i = 0; i < (con.linewidth - draw_icon); i++)
+	/* resolve the whole visible row (blink cursor included) and emit
+	 * it in one batched call instead of per-char submits */
+	w = con.linewidth - draw_icon;
+	if (w > MAXCMDLINE - 1)
+		w = MAXCMDLINE - 1;
+	if (w < 0)
+		w = 0;
+
+	for (i = 0; i < w; i++)
 	{
 		if (i == linepos)
 		{
@@ -536,8 +536,11 @@ Con_DrawInput(void)
 			ch = text[i];
 		}
 
-		Draw_CharScaled(((i + 1 + draw_icon) << 3) * scale, con.vislines - 22 * scale, ch, scale);
+		row[i] = ch;
 	}
+
+	Draw_StringRow(((1 + draw_icon) << 3) * scale,
+		con.vislines - 22 * scale, row, w, scale, (int)(8 * scale), 0);
 }
 
 /*
@@ -580,10 +583,8 @@ Con_DrawNotify(void)
 
 		text = con.text + (i % con.totallines) * con.linewidth;
 
-		for (x = 0; x < con.linewidth; x++)
-		{
-			Draw_CharScaled(((x + 1) << 3) * scale, v * scale, text[x], scale);
-		}
+		Draw_StringRow((8 * scale), v * scale, text, con.linewidth,
+				scale, (int)(8 * scale), 0);
 
 		v += 8;
 	}
@@ -612,9 +613,11 @@ Con_DrawNotify(void)
 
 		while (s[x])
 		{
-			Draw_CharScaled(((x + skip) << 3) * scale, v * scale, s[x], scale);
 			x++;
 		}
+
+		Draw_StringRow(((skip) << 3) * scale, v * scale, s, x,
+				scale, (int)(8 * scale), 0);
 
 		Draw_CharScaled(((x + skip) << 3) * scale, v * scale, 10 + ((cls.realtime >> 8) & 1), scale);
 		v += 8;
@@ -670,10 +673,10 @@ Con_DrawConsole(float frac)
 
 	verLen = strlen(version);
 
-	for (x = 0; x < verLen; x++)
-	{
-		Draw_CharScaled(viddef.width - ((verLen*8+5) * scale) + x * 8 * scale, lines - 35 * scale, 128 + version[x], scale);
-	}
+	/* 128+c == c^0x80 for ASCII: same glyphs, one batched call */
+	Draw_StringRow(viddef.width - ((verLen*8+5) * scale),
+			lines - 35 * scale, version, verLen, scale,
+			(int)(8 * scale), 0x80);
 
 	t = time(NULL);
 	today = localtime(&t);
@@ -681,10 +684,8 @@ Con_DrawConsole(float frac)
 
 	Com_sprintf(tmpbuf, sizeof(tmpbuf), "%s", timebuf);
 
-	for (x = 0; x < 21; x++)
-	{
-		Draw_CharScaled(viddef.width - (173 * scale) + x * 8 * scale, lines - 25 * scale, 128 + tmpbuf[x], scale);
-	}
+	Draw_StringRow(viddef.width - (173 * scale), lines - 25 * scale,
+			tmpbuf, 21, scale, (int)(8 * scale), 0x80);
 
 	/* draw the text */
 	con.vislines = lines;
@@ -721,10 +722,8 @@ Con_DrawConsole(float frac)
 
 		text = con.text + (row % con.totallines) * con.linewidth;
 
-		for (x = 0; x < con.linewidth; x++)
-		{
-			Draw_CharScaled(((x + 1) << 3) * scale, y * scale, text[x], scale);
-		}
+		Draw_StringRow(((0 + 1) << 3) * scale, y * scale, text,
+				con.linewidth, scale, (int)(8 * scale), 0);
 	}
 
 	/* draw the download bar, figure out width */
@@ -796,10 +795,8 @@ Con_DrawConsole(float frac)
 		/* draw it */
 		y = (lines - 12 * scale) / scale;
 
-		for (i = 0; i < strlen(dlbar); i++)
-		{
-			Draw_CharScaled(((i + 1) << 3) * scale, y * scale, dlbar[i], scale);
-		}
+		Draw_StringRow(((0 + 1) << 3) * scale, y * scale, dlbar,
+				strlen(dlbar), scale, (int)(8 * scale), 0);
 	}
 
 	/* draw the input prompt, user text, and cursor if desired */

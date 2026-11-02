@@ -402,6 +402,121 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 		       draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl));
 }
 
+/* Row-batched text (see Draw_StringRow in vid.c): one TA state setup
+ * for the whole run, then raw vertex emission per glyph. Pixel-identical
+ * to N x R_DrawCharScaled calls: same UV math, same space skip, same
+ * whole-row y cull, same int x accumulation. Spaces advance without
+ * emitting. Wrap/filter handling mirrors PVR_Draw2DQuad (wrap inherited,
+ * unfiltered decided once for the shared conchars texture). */
+void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, int xor)
+{
+	pvr_vertex_t *vp;
+	float fx, size, scaledSize;
+	float su, sv, shu, shv;
+	int i, row, col;
+	int num;
+	int gsize;
+	qboolean unfiltered;
+
+	if (!s || n <= 0 || scale <= 0.0f)
+		return;
+	if (!draw_chars || !draw_chars->pvr_vram)
+		return;
+
+	scaledSize = PVR_GLYPH_PX * scale;
+	if (y <= -PVR_GLYPH_PX)
+		return;
+
+	/* int truncation like R_DrawCharScaled's (int)scaledSize: pixel
+	 * positions identical to the per-char path at every scale. */
+	gsize = (int)scaledSize;
+	unfiltered = PVR_Unfiltered2D(draw_chars);	if (unfiltered)
+		PVR_SetFilter(PVR_FILTER_NEAREST);
+
+	PVR_ListBegin(PVR_LIST_PT_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
+	PVR_BindTexture(draw_chars);
+	PVR_FlushState();
+
+	su = draw_chars->sl;
+	sv = draw_chars->tl;
+	shu = draw_chars->sh;
+	shv = draw_chars->th;
+	size = PVR_GLYPH_UV;
+	fx = (float)x;
+
+	for (i = 0; i < n; i++)
+	{
+		float fcol, frow, x0, x1, y1;
+		float u0, u1, v0, v1;
+
+		num = (s[i] ^ xor) & PVR_CHANNEL_MAX;
+		if ((num & 127) == 32)
+		{
+			fx += adv;
+			continue;                        /* space */
+		}
+
+		row = num >> 4;
+		col = num & 15;
+		fcol = col * size;
+		frow = row * size;
+		u0 = su + fcol * (shu - su);
+		v0 = sv + frow * (shv - sv);
+		u1 = su + (fcol + size) * (shu - su);
+		v1 = sv + (frow + size) * (shv - sv);
+
+		x0 = fx;
+		x1 = fx + gsize;
+		y1 = y + gsize;
+
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX;
+		vp->x = x0; vp->y = (float)y; vp->z = PVR_2D_Z;
+		vp->u = u0; vp->v = v0;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX;
+		vp->x = x1; vp->y = (float)y; vp->z = PVR_2D_Z;
+		vp->u = u1; vp->v = v0;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX_EOL;
+		vp->x = x1; vp->y = y1; vp->z = PVR_2D_Z;
+		vp->u = u1; vp->v = v1;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX;
+		vp->x = x0; vp->y = (float)y; vp->z = PVR_2D_Z;
+		vp->u = u0; vp->v = v0;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX;
+		vp->x = x1; vp->y = y1; vp->z = PVR_2D_Z;
+		vp->u = u1; vp->v = v1;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+		vp = pvr_dr_target(NULL);
+		vp->flags = PVR_CMD_VERTEX_EOL;
+		vp->x = x0; vp->y = y1; vp->z = PVR_2D_Z;
+		vp->u = u0; vp->v = v1;
+		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
+		pvr_dr_commit(vp);
+
+		pvr2d_quads++;
+		pvr2d_verts += 6;
+		fx += adv;
+	}
+
+	if (unfiltered)
+		PVR_ApplyTextureMode();            /* restore user pref */
+}
+
 void R_DrawTileClear(int x, int y, int w, int h, const char *pic)
 {
 	image_t *gl = R_FindPic(pic, (findimage_t)R_FindImage);
