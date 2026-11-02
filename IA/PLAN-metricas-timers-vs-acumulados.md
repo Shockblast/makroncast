@@ -137,10 +137,11 @@ enteros. Los lifetime quedan solo en el dump (el overlay es por frame).
       en ángulo 2 (20 alias) Steps 93 con 5 integraciones — mejora neta
       también. SE QUEDA (revertir solo si la memoria residente protesta).
 - [ ] Fase 6 — contador del gap 7.4ms (`TileClear`/CPU-vista/cierre-mundo).
-- [x] Fase 7e (VERIFICADA en dump) — atlas `pics/` + batching texto:
-      `R_ImgScan` 13→0, `SCR_HUDLayout` 7.9→0.26ms, crosshair 0.65→0.026.
-      Frame zona mala: 103.5→~25ms. Nota menor abierta: gauge 2D a 0 en
-      estado sin-mundo (los timers cuadran; no bloquea).
+- [x] Fase 7f (VERIFICADA, hallazgo gordo) — los contadores hacían FindMetric
+      (barrido + strcmp × ~90) POR primitiva: ~22ms de sobrecarga del
+      instrumento. Fix: ids cacheados (`Metrics_CounterId/CountById`).
+      Emit real: 31→8.25ms, GlowEmit 21.9→4.5ms (mismos prims).
+      Frame escena pesada: 65→26ms. Total desde inicio: 103.5→~26ms (4x).
 - [ ] Fase 8 — confirmar flares con `r_flare 0` (dump del usuario, sin código).
 - [ ] Fase 9 — agrupar `R_WorldLightmap` por imagen de lightmap del frame
       (estáticas con estáticas, dinámicas con dinámicas: la luz de disparos
