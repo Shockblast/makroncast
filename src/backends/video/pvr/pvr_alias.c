@@ -219,7 +219,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 			for (k2 = 0; k2 < 3; k2++)
 			{
 #ifdef PLATFORM_DC
-				float invw = shz_invf(tri[k2].w);
+				float invw = shz_invf_fsrra(tri[k2].w);
 				invw = invw * (2.0f - tri[k2].w * invw);
 #else
 				float invw = 1.0f / tri[k2].w;
@@ -244,7 +244,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 #ifdef PLATFORM_DC
 			/* FSRRA + 1 Newton step: ~float-exact at ~1/4 the
 			 * cost of an FDIV. w > 0 here (near-clipped). */
-			float invw = shz_invf(prim[i].w);
+			float invw = shz_invf_fsrra(prim[i].w);
 			invw = invw * (2.0f - prim[i].w * invw);
 #else
 			float invw = 1.0f / prim[i].w;

@@ -378,7 +378,7 @@ extern image_t *pvr_bound_texture;
  * pattern as PVR_EmitAliasPrim / SubmitVert), plain FDIV on PC.
  * w > 0 required (all call sites are near-clipped). */
 #ifdef PLATFORM_DC
-#define PVR_EMITV_INVW(w, invw) do { (invw) = shz_invf(w); (invw) = (invw) * (2.0f - (w) * (invw)); } while (0)
+#define PVR_EMITV_INVW(w, invw) do { (invw) = shz_invf_fsrra(w); (invw) = (invw) * (2.0f - (w) * (invw)); } while (0)
 #else
 #define PVR_EMITV_INVW(w, invw) ((invw) = 1.0f / (w))
 #endif
