@@ -257,7 +257,10 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	}
 	if (!seen)
 	{
-		Com_DPrintf("R_FindImage miss: '%s' (type %d)\n", lookup_name, (int)type);
+		Com_DPrintf("R_FindImage miss: '%s' (type %d) slot[h=%d seq=%d/%d type=%d img=%p]\n",
+			lookup_name, (int)type, slot->hash == h,
+			slot->sequence, registration_sequence,
+			(int)slot->type, (void *)slot->image);
 		if (miss_logged_n < 32)
 			miss_logged[miss_logged_n++] = h;
 	}
