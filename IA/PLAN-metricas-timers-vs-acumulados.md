@@ -132,15 +132,15 @@ enteros. Los lifetime quedan solo en el dump (el overlay es por frame).
       (`R_GlowSnap`) con fallback legacy (`R_GlowRebuild`) si OOM.
       Resultado: `R_GlowEmit` 37.3 → 4.1ms, `R_GlowSnap 8/8`, 0 rebuilds,
       frame 103.5 → 73.6ms.
-- [ ] Fase 5 — pool MCMD 8→12 (escalón barato punto 1). Un `#define` en
-      `mcmd2.h:25`, build, dump. Éxito = `MCMD_Steps`/frame cae sin que la
-      memoria residente se dispare. Taxonomía: v_* (1 instancia, secuencial)
-      y g_* (estáticos) ya van por vía rápida; el dolor son los `tris`
-      enemigos con N instancias en N fases.
+- [x] Fase 5 — pool MCMD 8→12. Resultado: MCMDDecode 35.7→0.16ms,
+      Steps 230→0, Resume 5→0, PoolHit 3→7 en ángulo 1 (frame 73.6→39.3ms);
+      en ángulo 2 (20 alias) Steps 93 con 5 integraciones — mejora neta
+      también. SE QUEDA (revertir solo si la memoria residente protesta).
 - [ ] Fase 6 — contador del gap 7.4ms (`TileClear`/CPU-vista/cierre-mundo).
-- [ ] Fase 7 — emisor 2D por rachas (`pvr_draw.c`): un header por racha del
-      mismo estado en vez de uno por quad. Ataca `SCR_Stats` + consola + menú.
-      El atlas (UI/conchars) ahorra textura/VRAM, no llamadas: ortogonal.
+- [x] Fase 7e (VERIFICADA en dump) — atlas `pics/` + batching texto:
+      `R_ImgScan` 13→0, `SCR_HUDLayout` 7.9→0.26ms, crosshair 0.65→0.026.
+      Frame zona mala: 103.5→~25ms. Nota menor abierta: gauge 2D a 0 en
+      estado sin-mundo (los timers cuadran; no bloquea).
 - [ ] Fase 8 — confirmar flares con `r_flare 0` (dump del usuario, sin código).
 - [ ] Fase 9 — agrupar `R_WorldLightmap` por imagen de lightmap del frame
       (estáticas con estáticas, dinámicas con dinámicas: la luz de disparos

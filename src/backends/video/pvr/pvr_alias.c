@@ -298,6 +298,8 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		} while (n < count);
 
 		PVR_EmitAliasPrim(count, is_fan, s_clip, idx, tex, col);
+		Metrics_AccumulateCount("R_AliasPrims", 1);
+		Metrics_AccumulateCount("R_AliasIdx", n);
 	}
 }
 
