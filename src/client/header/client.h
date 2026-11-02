@@ -396,7 +396,6 @@ extern cvar_t *cfg_unbindall;
 
 /* Input/backend cvars (defined elsewhere, extern'd for client access) */
 extern cvar_t *lookstrafe;
-extern cvar_t *joy_layout;
 extern cvar_t *gyro_mode;
 extern cvar_t *m_pitch;
 extern cvar_t *m_yaw;

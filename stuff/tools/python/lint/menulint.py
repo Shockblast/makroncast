@@ -20,6 +20,7 @@ from pathlib import Path
 WIDGETS = {
     "action", "range", "toggle", "bitmap", "blank", "separator",
     "style", "values", "pairs", "field", "bind", "row", "wide", "col", "model",
+    "models", "skins",
     "align", "_loadgame", "_savegame", "_strings",
 }
 # Minimum argc (command counted) mirrored from the C Parse_* guards.

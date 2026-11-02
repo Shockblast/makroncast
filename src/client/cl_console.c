@@ -95,7 +95,7 @@ Con_ToggleConsole_f(void)
 		Cvar_Set("paused", "0");
 
 		/* play music */
-		if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+		if (Cvar_VariableValue("s_music_pausewithgame") == 1 &&
 		    Music_Status() == PAUSE)
 		{
 		    Cbuf_AddText("music toggle\n");
@@ -112,7 +112,7 @@ Con_ToggleConsole_f(void)
 			Cvar_Set("paused", "1");
 
 			/* pause music */
-			if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+			if (Cvar_VariableValue("s_music_pausewithgame") == 1 &&
 			    Music_Status() == PLAY)
 			{
 			    Cbuf_AddText("music toggle\n");

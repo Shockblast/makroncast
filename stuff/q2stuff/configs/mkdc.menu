@@ -51,9 +51,6 @@ color = disabled #7f7f7f
 [game]
     background = #0000ff20
     style --compact
-    action "browse q2servers.com" pushmenu servers "+http://q2servers.com/?raw=2"
-    action "browse address book" pushmenu servers "favorites://" "file:///servers.lst" "broadcast://"
-    action "browse demos" pushmenu demos
     action "single player" pushmenu singleplayer
     action "options" pushmenu options
     action "disconnect" disconnect
@@ -85,10 +82,8 @@ color = disabled #7f7f7f
     action "video setup" pushmenu video
     action "sound setup" pushmenu sound
     action "effects setup" pushmenu effects
-    action "debug options" pushmenu debug
     blank
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
-    action "console" "forcemenuoff; toggleconsole"
 
 [video]
     banner = m_banner_video
@@ -98,7 +93,7 @@ color = disabled #7f7f7f
     char_w = 6
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
     range "brightness" $vid_gamma 0.1 2.0 0.1
-    range "overbrightbits" $sw_overbrightbits 1.0 4.0 0.1
+    range "overbrightbits" $r_overbrightbits 0 4 1
     range "field of view" $fov 60 120 1
     range "field of view weapon" $r_gunfov 50 100 2
     values "ui scale" $r_hudscale auto 1x 2x 3x 4x 5x 6x custom
@@ -112,20 +107,20 @@ color = disabled #7f7f7f
 [sound]
     title = "Sound Setup"
     range "sfx volume" $s_volume 0 1
-    range "music volume" $ogg_volume 0 1
-    toggle "enable music" $ogg_enable
-    toggle "shuffle tracks" $ogg_shuffle
+    range "music volume" $s_music_volume 0 1
+    toggle "enable music" $s_music
+    toggle "shuffle tracks" $s_music_shuffle
+    toggle "pause with game" $s_music_pausewithgame
 
 [effects]
     title = "Effects Setup"
     toggle "particles" $cl_particles
     toggle "draw gun" $cl_gun
     toggle "footsteps" $cl_footsteps
-    values "shadows" $r_shadows "none" "simple" "blob"
+    values "shadows" $r_shadows "none" "planar" "blob"
     toggle "screen blend" $cl_blend
     toggle "dynamic lights" $cl_lights 0 1
 #ifdef RENDERER_GL
-    title = "OpenGL"
     toggle "polyblend" $r_polyblend
     range "znear" $gl_znear 0.1 10
 #endif
@@ -133,7 +128,6 @@ color = disabled #7f7f7f
 [joy]
     title = "Gamepad Setup"
     range "look sensitivity" $joy_sensitivity 0 8 1
-    toggle "show advanced" $joy_advanced
     toggle "invert pitch" $joy_invertpitch
     range "rumble intensity" $joy_haptic_magnitude 0 2
     blank
@@ -143,20 +137,12 @@ color = disabled #7f7f7f
 
 [sticks]
     title = "Sticks Configuration"
-    values "layout" $joy_layout "default" "southpaw" "legacy" "legacy southpaw" "flick stick" "flick stick spaw"
+    range "yaw speed" $joy_yawspeed 0 400 10
+    range "pitch speed" $joy_pitchspeed 0 300 10
     blank
-    separator "left stick"
-    range "expo" $joy_left_expo 1 5
-    range "snap to axis" $joy_left_snapaxis 0 0.5 0.01
+    separator "stick"
+    range "expo" $joy_left_expo 1 5 0.2
     range "deadzone" $joy_left_deadzone 0 0.5 0.01
-    blank
-    separator "right stick"
-    range "expo" $joy_right_expo 1 5
-    range "snap to axis" $joy_right_snapaxis 0 0.5 0.01
-    range "deadzone" $joy_right_deadzone 0 0.5 0.01
-    blank
-    separator "both sticks"
-    range "outer thresh" $joy_outer_threshold 0 0.3 0.01
 
 [controller_buttons]
     title = "Customize Buttons"
@@ -230,7 +216,7 @@ color = disabled #7f7f7f
     bind "wave 4" "wave 4"
 
 [players]
-    banner = m_banner_plauer_setup
+    banner = m_banner_player_setup
     field "name" $name
     bitmap $skin
     model $skin
@@ -242,26 +228,6 @@ color = disabled #7f7f7f
     values "hand" $hand right left center
     separator "connect speed"
     pairs "rate" $rate "28.8 Modem" 2500 "33.6 Modem" 3200 "Single ISDN" 5000 "Dual ISDN" 10000 "T1/LAN" 25000
-
-[debug]
-    title = "Debug Options"
-    toggle "fullbright" $r_fullbright
-    toggle "draw entities" $r_drawentities
-    toggle "flash blend" $r_flashblend
-    range "timescale" $timescale 0.1 10
-    action "timedemo" "timedemo 1; demo demo1"
-    toggle "test lights" $cl_testlights
-    toggle "test entities" $cl_testentities
-    toggle "test particles" $cl_testparticles
-    toggle "test blend" $cl_testblend
-    values "show mem stats" $cl_metrics_mem off pools tags kos vram aica all
-    values "show profiling" $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
-    toggle "show fps" $cl_showfps
-    blank
-    action "reset counters"      "metrics_reset"
-    action "recompute vram"      "vram_recompute"
-    blank
-    action "DEV menu (mkdc_dev.menu)" "menu_load mkdc_dev.menu"
 
 [loadgame]
     banner = m_banner_load_game

@@ -331,7 +331,7 @@ case SDL_JOYBUTTONDOWN:
 							Cvar_SetValue("paused", 1);
 						}
 
-						if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+						if (Cvar_VariableValue("s_music_pausewithgame") == 1 &&
 							Music_Status() == PLAY && cl.attractloop == false)
 						{
 							Cbuf_AddText("music toggle\n");
@@ -363,7 +363,7 @@ case SDL_JOYBUTTONDOWN:
 							Cvar_SetValue("paused", 0);
 						}
 
-						if (Cvar_VariableValue("ogg_pausewithgame") == 1 &&
+						if (Cvar_VariableValue("s_music_pausewithgame") == 1 &&
 							Music_Status() == PAUSE && cl.attractloop == false &&
 							cl_paused->value == 0)
 						{
