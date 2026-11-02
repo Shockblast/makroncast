@@ -1840,7 +1840,9 @@ SCR_UpdateScreen(void)
 			SCR_TileClear();
 			Metrics_End();   /* SCR_Tile */
 
+			Metrics_Begin("V_View");
 			V_RenderView(separation[i]);
+			Metrics_End();   /* V_View (CPU vista + R_RenderFrame dentro) */
 			Metrics_Begin("R_EndWorld");
 			R_EndWorldRenderpass();
 			Metrics_End();   /* R_EndWorld */
@@ -1901,6 +1903,7 @@ SCR_UpdateScreen(void)
 		}
 	}
 
+	Metrics_Begin("SCR_Overlay");
 	if (cl_metrics_mem && cl_metrics_mem->value)
 	{
 		SCR_DrawMemOverlay();
@@ -1910,6 +1913,7 @@ SCR_UpdateScreen(void)
 	{
 		SCR_DrawProfilingOverlay();
 	}
+	Metrics_End();   /* SCR_Overlay (overlays de métricas, 2D lento) */
 
 	SCR_Framecounter();
 	Metrics_End();
