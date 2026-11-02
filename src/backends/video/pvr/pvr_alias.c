@@ -171,7 +171,10 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	}
 
 	if (!anyvis)
+	{
+		Metrics_AccumulateCount("R_AliasDrop", 1);
 		return 1;                    /* whole primitive behind near */
+	}
 
 	if (allvis && !is_fan) {
 		/* triangle strip: emit all verts, last with EOL */
@@ -203,6 +206,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	 * Strip parity: odd strip triangles wind backwards (GL flips them
 	 * internally), so swap b/c there -- otherwise HW culling eats
 	 * every other triangle of the strip. */
+	Metrics_AccumulateCount("R_AliasClip", 1);
 	for (i = 0; i < count - 2; i++) {
 		if (is_fan) {
 			a = 0; b = i + 1; c = i + 2;
