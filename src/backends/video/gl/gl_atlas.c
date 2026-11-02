@@ -201,7 +201,9 @@ void R_InitAtlas(const char *def_path)
 				continue;
 			}
 
-			Q_strlcpy(image->name, name, sizeof(image->name));
+			/* Full lookup key (same as the PVR atlas): scan + cache verify
+			 * compare against "pics/<name>". */
+			Com_sprintf(image->name, sizeof(image->name), "pics/%s", name);
 			image->texnum = texnum;
 			image->type = it_pic;
 			image->registration_sequence = registration_sequence;

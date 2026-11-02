@@ -275,7 +275,13 @@ void R_InitAtlas(const char *def_path)
 			if (!image)
 				continue;
 
-			Q_strlcpy(image->name, name, sizeof(image->name));
+			/* Full lookup key: the linear scan and the cache verify compare
+			 * against "pics/<name>" (R_FindPic prepends pics/+ext, R_StripExt
+			 * removes the ext). With the bare def name the scan never matched,
+			 * the cache never hit, and every HUD pic paid a full list scan
+			 * per frame. entries[] keeps the short def name (R_FindImageAtlas
+			 * strips the prefix before comparing). */
+			Com_sprintf(image->name, sizeof(image->name), "pics/%s", name);
 			image->type = it_pic;
 			image->registration_sequence = registration_sequence;
 			image->width = w - PVR_ATLAS_BORDER * 2;      /* visible size (for GetPicSize) */
