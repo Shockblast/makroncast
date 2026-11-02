@@ -146,8 +146,12 @@ R_StripExt(const char *in, char *out, size_t outsize)
 /* MRU cache for R_FindImage (HUD/status pics resolve by name every
  * frame; the scan is linear over all slots with strip+strcmp per slot).
  * Direct-mapped by djb2(lookup_name). Hits verify by name so slot
- * reuse/wipe can never return a stale image; misses fall through. */
-#define FINDIMAGE_CACHE_BITS 6
+ * reuse/wipe can never return a stale image; misses fall through.
+ * 256 slots (Fase 7b): 64 thrashed with ~35 HUD names/frame (birthday
+ * collisions → full linear scan per lookup ≈ 0.6ms each on SH-4;
+ * crosshair alone read 0.66ms). 6KB BSS. Revert to 6 if the dump
+ * doesn't move SCR_HUDLayout. */
+#define FINDIMAGE_CACHE_BITS 8
 #define FINDIMAGE_CACHE_SIZE (1u << FINDIMAGE_CACHE_BITS)
 
 typedef struct {
