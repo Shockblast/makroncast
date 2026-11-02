@@ -14,9 +14,10 @@ int               r_numflares = 0;
 #define FLARE_FADE_RATE    0.2f
 /* Hide debounce: a grazing ray flips blocked/clear nearly every frame
  * as the view moves, faster than any fade can smooth (visible shimmer).
- * Require this many CONSECUTIVE blocked frames before reporting hidden;
- * a single clear frame resets. Appearing stays immediate. */
-#define FLARE_HIDE_GRACE   6
+ * Require this many CONSECUTIVE blocked traces before reporting hidden;
+ * a single clear trace resets. Appearing stays immediate. Traces run 1
+ * in FLARE_TRACE_EVERY frames, so 2 traced frames ~= 6 real frames. */
+#define FLARE_HIDE_GRACE   2
 /* Grace applies only to flares that are actually on screen: a hidden
  * flare (fade below this) reports blocked immediately, so a newly
  * revealed section never flashes its lights through walls during the
@@ -24,6 +25,16 @@ int               r_numflares = 0;
 #define FLARE_GRACE_MINFADE 0.5f
 float r_flarefade[MAX_FLARES];
 uint8_t r_flarehide[MAX_FLARES];
+
+/* Staggered LOS cache (Fase 10): an SV_Trace per flare per frame dominates
+ * the flare pass (~1.8ms for ~30 flares on SH-4). The fade + hide-grace
+ * already smooth transitions, so the occlusion target is recomputed 1 in
+ * 3 frames per flare (round-robin by index) and reused in between.
+ * r_framecount (bumped per R_RenderFrame in both backends) drives the
+ * stagger. Reset in R_ClearFlares (per map load). */
+static float s_flare_target[MAX_FLARES];
+static int s_flare_target_frame[MAX_FLARES];
+#define FLARE_TRACE_EVERY 3
 
 image_t *r_flaretexs[MAX_FLARE_TEX];
 int      r_numflaretex = 0;
@@ -40,12 +51,19 @@ void R_InitFlares(void) {
 }
 
 void R_ClearFlares(void) {
+	int i;
+
 	r_numflares = 0;
 	if (r_flares) {
 		Mem_Zero(r_flares, MAX_FLARES * sizeof(mk_flare_entry_t));
 	}
 	Mem_Zero(r_flarefade, sizeof(r_flarefade));
 	Mem_Zero(r_flarehide, sizeof(r_flarehide));
+	for (i = 0; i < MAX_FLARES; i++)
+	{
+		s_flare_target[i] = 1.0f;
+		s_flare_target_frame[i] = -1000000;
+	}
 }
 
 void R_LoadMapFlares(const char *mapname) {
@@ -203,6 +221,15 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	int target = 1;
 	int idx = (r_flares && fl >= r_flares && fl < r_flares + MAX_FLARES)
 		? (int)(fl - r_flares) : -1;
+	float result;
+
+	/* Staggered LOS: each flare retraces 1 in FLARE_TRACE_EVERY frames,
+	 * round-robin by index so the traces spread evenly (no spike frame).
+	 * A fresh target (traced at least once) is reused in between; the
+	 * fade smooths the <=3-frame staleness. Skips PVS + trace alike. */
+	if (idx >= 0 && s_flare_target_frame[idx] >= 0 &&
+	    (r_framecount + idx) % FLARE_TRACE_EVERY != 0)
+		return s_flare_target[idx];
 
 	/* PVS gate */
 	if (r_worldmodel && r_worldmodel->vis && (r_viewcluster >= 0) &&
@@ -211,7 +238,8 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 		const byte *pvs = Mod_ClusterPVS(r_viewcluster, r_worldmodel);
 
 		if (!(pvs[fl->cluster >> 3] & (1 << (fl->cluster & 7)))) {
-			return 0;
+			result = 0;
+			goto store;
 		}
 	}
 
@@ -262,9 +290,13 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 				else if (r_flarehide[idx] < FLARE_HIDE_GRACE)
 					r_flarehide[idx]++;
 				if (r_flarehide[idx] < FLARE_HIDE_GRACE)
-					return 1;
+				{
+					result = 1;
+					goto store;
+				}
 			}
-			return 0;
+			result = 0;
+			goto store;
 		}
 	}
 
@@ -278,7 +310,16 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	if (idx >= 0)
 		r_flarehide[idx] = 0;
 
-	return target;
+	result = target;
+
+store:
+	if (idx >= 0)
+	{
+		s_flare_target[idx] = result;
+		s_flare_target_frame[idx] = r_framecount;
+	}
+
+	return result;
 }
 
 /*
