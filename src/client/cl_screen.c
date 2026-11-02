@@ -1836,10 +1836,14 @@ SCR_UpdateScreen(void)
 			}
 
 			SCR_CalcVrect();
+			Metrics_Begin("SCR_Tile");
 			SCR_TileClear();
+			Metrics_End();   /* SCR_Tile */
 
 			V_RenderView(separation[i]);
+			Metrics_Begin("R_EndWorld");
 			R_EndWorldRenderpass();
+			Metrics_End();   /* R_EndWorld */
 
 			Metrics_Begin("SCR_2D");
 			Metrics_Begin("SCR_Stats");
