@@ -84,7 +84,7 @@ static const char *UI_CvarName(const char *s) {
 static void UI_LinkMenu(menuFrameWork_t *menu) {
 	if (!menu) return;
 	if (menu->nitems) {
-		Com_Printf("  Parsed menu '%s' with %d items.\n", menu->name, menu->nitems);
+		Com_DPrintf("  Parsed menu '%s' with %d items.\n", menu->name, menu->nitems);
 		menu->next = ui_menus;
 		ui_menus = menu;
 	}
@@ -262,10 +262,10 @@ static void Parse_Models(menuFrameWork_t *menu) {
 	if (nmodels > 0) {
 		s->items = models;
 		s->nitems = nmodels;
-		Com_Printf("  models: %d found, e.g. '%s'\n", nmodels, models[0]);
+		Com_DPrintf("  models: %d found, e.g. '%s'\n", nmodels, models[0]);
 	} else {
 		UI_FreeNameList(models, nmodels);
-		Com_Printf("  models: none found under players/\n");
+		Com_DPrintf("  models: none found under players/\n");
 	}
 	s->generic.draw = ModelSkin_Draw;
 	s->generic.keydown = ModelSkin_Keydown;
@@ -479,15 +479,18 @@ static void Parse_Bitmap(menuFrameWork_t *menu) {
 	b->generic.type = MTYPE_BITMAP;
 	b->generic.name = UI_CopyString(Cmd_Argv(1));
 	b->picName = UI_CopyString(Cmd_Argv(1));
-	if (Cmd_Argc() >= 3) b->cmd = UI_CopyString(UI_ArgsFrom(2));
-	else {
+
+	if (Cmd_Argc() >= 3) {
+		b->cmd = UI_CopyString(UI_ArgsFrom(2));
+	} else {
 		b->cmd = NULL;
 		b->generic.flags |= QMF_DISABLED;
 	}
+
 	b->generic.draw = Bitmap_Draw;
 	b->generic.keydown = Bitmap_Keydown;
 
-	if (b->cmd) Com_Printf("Debug: Parsing bitmap %s cmd %s\n", b->generic.name, b->cmd);
+	if (b->cmd) Com_DPrintf("Debug: Parsing bitmap %s cmd %s\n", b->generic.name, b->cmd);
 	Menu_AddItem(menu, b);
 }
 
