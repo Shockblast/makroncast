@@ -124,8 +124,81 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
  * rescale on overflow. Dynamic lights are added on top at the vertex
  * (world surfaces only, marked by R_PushDlights).
  * Returns ARGB for MODULATE.
+ *
+ * Surface-uniform inputs (cvar reads, style scales, boost/overbright/
+ * saturation, dynamic flag) are hoisted into pvr_lightctx_t once per
+ * surface by PVR_LightCtxInit; the per-vertex function only samples the
+ * luxel and folds it through the precomputed scales.
  *------------------------------------------------------------------------*/
-static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
+typedef struct {
+	float scale[MAXLIGHTMAPS][3];
+	int nmaps;
+	float boost;
+	float obb;
+	float sat;
+	qboolean dyn;
+	qboolean unlit;
+} pvr_lightctx_t;
+
+static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
+{
+	int maps;
+	float modulate;
+	float boost;
+	float obb;
+	float sat;
+
+	ctx->nmaps = 0;
+	ctx->boost = PVR_INTENSITY_FLOOR;
+	ctx->obb = PVR_INTENSITY_FLOOR;
+	ctx->sat = 1.0f;
+	ctx->dyn = false;
+	ctx->unlit = true;
+
+	if (!surf || !surf->samples || !r_worldmodel->lightdata)
+		return;          /* unlit -> fullbright */
+	if (r_fullbright && r_fullbright->value)
+		return;          /* debug isolation: no lighting */
+	ctx->unlit = false;
+
+	modulate = r_modulate->value;
+	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != PVR_STYLE_NONE; maps++) {
+		ctx->scale[maps][0] = modulate *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[0];
+		ctx->scale[maps][1] = modulate *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[1];
+		ctx->scale[maps][2] = modulate *
+			r_newrefdef.lightstyles[surf->styles[maps]].rgb[2];
+	}
+	ctx->nmaps = maps;
+
+	boost = (r_intensity) ? r_intensity->value : PVR_INTENSITY_FLOOR;
+	if (boost < PVR_INTENSITY_FLOOR)
+		boost = PVR_INTENSITY_FLOOR;
+	ctx->boost = boost;
+	if (r_overbrightbits && r_overbrightbits->value > 1)
+	{
+		obb = r_overbrightbits->value;
+		if (obb > 4.0f)
+			obb = 4.0f;
+		ctx->obb = obb;
+	}
+	sat = 1.0f;
+	if (r_lightmap_saturation)
+	{
+		sat = r_lightmap_saturation->value;
+		if (sat < 0.0f)
+			sat = 0.0f;
+		if (sat > 1.0f)
+			sat = 1.0f;
+	}
+	ctx->sat = sat;
+
+	if (r_dynamic && r_dynamic->value && surf->dlightframe == r_dlightframecount)
+		ctx->dyn = true;
+}
+
+static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_lightctx_t *ctx)
 {
 	mtexinfo_t *tex;
 	int smax, tmax, size, ls, lt, maps;
@@ -134,11 +207,8 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	float obb;
 	unsigned racc, gacc, bacc;
 
-	if (!surf || !surf->samples || !r_worldmodel->lightdata)
+	if (ctx->unlit)
 		return PVR_WHITE_ARGB;          /* unlit -> fullbright */
-
-	if (r_fullbright->value)
-		return PVR_WHITE_ARGB;          /* debug isolation: no lighting */
 
 	tex  = surf->texinfo;
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
@@ -155,22 +225,16 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 	 * R/G/B channels as successive luxels and reads across style maps,
 	 * producing mottled brightness and white blowouts. */
 	racc = gacc = bacc = 0;
-	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != PVR_STYLE_NONE; maps++) {
+	for (maps = 0; maps < ctx->nmaps; maps++) {
 		const byte *lm = surf->samples +
 			(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
-		float sr = r_modulate->value *
-			r_newrefdef.lightstyles[surf->styles[maps]].rgb[0];
-		float sg = r_modulate->value *
-			r_newrefdef.lightstyles[surf->styles[maps]].rgb[1];
-		float sb = r_modulate->value *
-			r_newrefdef.lightstyles[surf->styles[maps]].rgb[2];
-		racc += (unsigned)(lm[0] * sr);
-		gacc += (unsigned)(lm[1] * sg);
-		bacc += (unsigned)(lm[2] * sb);
+		racc += (unsigned)(lm[0] * ctx->scale[maps][0]);
+		gacc += (unsigned)(lm[1] * ctx->scale[maps][1]);
+		bacc += (unsigned)(lm[2] * ctx->scale[maps][2]);
 	}
 
 	/* dynamic lights (rockets/explosions/muzzle flash), world surfaces only */
-	if (r_dynamic->value && surf->dlightframe == r_dlightframecount)
+	if (ctx->dyn)
 		PVR_AddDynamicLightsVertex(surf, v, &racc, &gacc, &bacc);
 
 	{
@@ -180,11 +244,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		 * vertex color instead -- MODULATE is linear, making this
 		 * exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable.
 		 * Lightmap atlases and texture uploads ignore it. */
-		float boost = (r_intensity) ? r_intensity->value : PVR_INTENSITY_FLOOR;
+		float boost = ctx->boost;
 		unsigned m;
 		int r, g, b;
-		if (boost < PVR_INTENSITY_FLOOR)
-			boost = PVR_INTENSITY_FLOOR;
 		racc = (unsigned)(racc * boost);
 		gacc = (unsigned)(gacc * boost);
 		bacc = (unsigned)(bacc * boost);
@@ -193,27 +255,14 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v)
 		 * vertex accumulators like the intensity boost above. <1 behaves
 		 * as 1 (off). Lightmap mode never reaches here (white base +
 		 * atlas multiply), so nothing double-counts. */
-		if (r_overbrightbits && r_overbrightbits->value > 1)
-		{
-			obb = r_overbrightbits->value;
-			if (obb > 4.0f)
-				obb = 4.0f;
-			racc = (unsigned)(racc * obb);
-			gacc = (unsigned)(gacc * obb);
-			bacc = (unsigned)(bacc * obb);
-		}
+		obb = ctx->obb;
+		racc = (unsigned)(racc * obb);
+		gacc = (unsigned)(gacc * obb);
+		bacc = (unsigned)(bacc * obb);
 		/* jitlight saturation (Q2P): desaturate the accumulators
 		 * before the proportional rescale, same order as
 		 * R_BuildLightMap; default 1.0 is an exact no-op. */
-		sat = 1.0f;
-		if (r_lightmap_saturation)
-		{
-			sat = r_lightmap_saturation->value;
-			if (sat < 0.0f)
-				sat = 0.0f;
-			if (sat > 1.0f)
-				sat = 1.0f;
-		}
+		sat = ctx->sat;
 		if (sat < 1.0f)
 		{
 			fgrey = racc * 0.33f + gacc * 0.34f + bacc * 0.33f;
@@ -323,7 +372,7 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	float *base = p->verts[0];
 	/* 64-bit mask: PVR_MAX_POLY_VERTS is 64, so 1u << i is UB for i >= 32 */
 	uint64_t vismask = 0, allvis;
-	int i;
+	int i, convex;
 
 	if (n < PVR_MIN_POLY_VERTS)
 		return;
@@ -341,7 +390,18 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		return;                        /* whole poly behind the near plane */
 
 	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
-	if (vismask == allvis && PVR_RingIsConvex(base, n)) {
+	/* Convexity is static geometry: compute once, reuse every frame.
+	 * The fast-path zig-zag strip is only valid for convex rings; the
+	 * baker emits only fan-valid rings, so concave takes the clip path. */
+	if (!(p->flags & POLY_CVX_VALID))
+	{
+		if (PVR_RingIsConvex(base, n))
+			p->flags |= (POLY_CVX_VALID | POLY_CVX_CONVEX);
+		else
+			p->flags |= POLY_CVX_VALID;
+	}
+	convex = (p->flags & POLY_CVX_CONVEX) != 0;
+	if (vismask == allvis && convex) {
 		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
 		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */
 		int lo = 2, hi = n - 1, emitted = 0;
@@ -385,15 +445,17 @@ static void PVR_SubmitLitPoly(glpoly_t *p, msurface_t *surf)
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
+	pvr_lightctx_t lctx;
 	int n = p->numverts, i;
 
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
+	PVR_LightCtxInit(surf, &lctx);
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = v[3];
 		vv[i] = v[4];
-		col[i] = PVR_LightVertex(surf, v);
+		col[i] = PVR_LightVertex(surf, v, &lctx);
 	}
 	PVR_EmitPoly(p, uu, vv, col);
 }
@@ -404,16 +466,18 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
+	pvr_lightctx_t lctx;
 	int n = p->numverts, i;
 	uint32_t a = PVR_Alpha8(alpha);
 
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
+	PVR_LightCtxInit(surf, &lctx);
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = v[3];
 		vv[i] = v[4];
-		col[i] = (PVR_LightVertex(surf, v) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
+		col[i] = (PVR_LightVertex(surf, v, &lctx) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
 	}
 	PVR_EmitPoly(p, uu, vv, col);
 }
@@ -560,6 +624,11 @@ void PVR_WorldLightmapsBegin(void)
  * resolved once, counted by id (same FindMetric-scan issue as alias). */
 static int mid_lmsurf = -1;
 static int mid_lmvert = -1;
+static int mid_worldverts = -1;
+static int mid_glowverts = -1;
+static int mid_entlmvert = -1;
+static int mid_entlmsetup = -1;
+static int mid_entlmdyn = -1;
 
 static void
 PVR_LMMetricCount(int *id, const char *name, uint64_t n)
@@ -567,6 +636,18 @@ PVR_LMMetricCount(int *id, const char *name, uint64_t n)
 	if (*id < 0)
 		*id = Metrics_CounterId(name);
 	Metrics_CountById(*id, n);
+}
+
+/* Intended verts submitted by the opaque world base (warp subdivisions
+ * excluded: PVR_DrawWaterSurface re-emits its own mesh). */
+static void
+PVR_WorldVertCount(glpoly_t *p)
+{
+	int nv = p ? p->numverts : 0;
+	if (nv > PVR_MAX_POLY_VERTS)
+		nv = PVR_MAX_POLY_VERTS;
+	if (nv > 0)
+		PVR_LMMetricCount(&mid_worldverts, "R_WorldVerts", nv);
 }
 
 void PVR_DrawWorldLightmaps(void)
@@ -1064,6 +1145,7 @@ static void PVR_SubmitGlowPoly(glpoly_t *p)
 
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
+	PVR_LMMetricCount(&mid_glowverts, "R_GlowVertsW", n);
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
 		uu[i] = v[3];
@@ -1085,6 +1167,13 @@ PVR_DrawEntityLightmaps(void)
 {
 	int k, tr_open = 0;
 	int need_dyn = 0;
+	entity_t *last_e = NULL;	/* entity MVP hoist: entries from one
+					 * brush entity are contiguous, so the
+					 * translate + 3 rotates run once per
+					 * entity, not once per surface.
+					 * XMTRX is untouched between entries
+					 * (emit only reads it), so caching
+					 * by pointer is exact. */
 
 	/* Same GL parity as the world multiply above: lightmaps stay bilinear. */
 	PVR_SetFilter(PVR_FILTER_BILINEAR);
@@ -1103,7 +1192,11 @@ PVR_DrawEntityLightmaps(void)
 	}
 
 	if (need_dyn)
+	{
+		Metrics_Begin("R_EntLMUp");
 		PVR_LM_UploadDynamic();
+		Metrics_End();   /* R_EntLMUp */
+	}
 
 	for (k = 0; k < s_lm_ent_n; k++)
 	{
@@ -1135,10 +1228,19 @@ PVR_DrawEntityLightmaps(void)
 				PVR_LM_BLOCK_UV_INV;
 			dv = (float)(s->dlight_t - s->light_t) *
 				PVR_LM_BLOCK_UV_INV;
-			PVR_SetupBrushMatrices(e);
+			if (e != last_e)
+			{
+				PVR_SetupBrushMatrices(e);
+				last_e = e;
+				PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
+			}
 			PVR_BindTexture(dyn);
 			PVR_FlushState();
 			PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+			PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
+			PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
+				s->polys->numverts > PVR_MAX_POLY_VERTS ?
+				PVR_MAX_POLY_VERTS : s->polys->numverts);
 			continue;
 		}
 
@@ -1153,10 +1255,18 @@ PVR_DrawEntityLightmaps(void)
 			PVR_SetWrap(PVR_WRAP_CLAMP);
 			tr_open = 1;
 		}
-		PVR_SetupBrushMatrices(e);
+		if (e != last_e)
+		{
+			PVR_SetupBrushMatrices(e);
+			last_e = e;
+			PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
+		}
 		PVR_BindTexture(lm);
 		PVR_FlushState();
 		PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
+		PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
+			s->polys->numverts > PVR_MAX_POLY_VERTS ?
+			PVR_MAX_POLY_VERTS : s->polys->numverts);
 	}
 
 	if (s_lm_ent_n > 0)
@@ -1381,6 +1491,7 @@ static void R_DrawPVRChains(void)
 					PVR_SubmitWhitePoly(s->polys, 0, 0.0f, 0.0f);
 				else
 					PVR_SubmitLitPoly(s->polys, s);
+				PVR_WorldVertCount(s->polys);
 			}
 		}
 

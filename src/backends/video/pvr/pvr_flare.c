@@ -22,8 +22,22 @@
  * table (refresh/r_flare.h); this file only emits the PVR quads.
  * Same layout as the GL backend. */
 
+/* Hot counter (per-quad callsite): resolved once, counted by id. */
+static int mid_flarequads = -1;
+
+static void
+PVR_FlareMetricCount(int *id, const char *name, uint64_t n)
+{
+	if (*id < 0)
+		*id = Metrics_CounterId(name);
+	Metrics_CountById(*id, n);
+}
+
 /* Camera-facing textured quad (vright/vup) into the TR list, additive.
- * tex = image with sl/tl/sh/th; argb = per-vertex color (fade + tint). */
+ * tex = image with sl/tl/sh/th; argb = per-vertex color (fade + tint).
+ * List/blend/texenv/wrap are pass-level state (identical for every quad
+ * in the pass, set once by the caller); only the texture bind varies
+ * per quad and stays here. */
 static void PVR_FlareQuad(const vec3_t origin, float size,
 			  image_t *tex, uint32_t argb)
 {
@@ -36,16 +50,11 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	if (!tex || !tex->pvr_vram || size <= 0.0f)
 		return;
 
+	PVR_FlareMetricCount(&mid_flarequads, "R_FlareQuads", 1);
+
 	VectorScale(vright, size, right);
 	VectorScale(vup, size, up);
 
-	PVR_ListBegin(PVR_LIST_TR_POLY);
-	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE);      /* additive */
-	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO:
-					    * plain MODULATE takes alpha from
-					    * the texture only and drops the
-					    * vertex fade (binary pop). */
-	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* full-quad 0..1 must not tile */
 	PVR_BindTexture(tex);
 	PVR_FlushState();
 
@@ -155,6 +164,16 @@ void PVR_RenderFlares(void)
 	 * global cache and must never leak into the next pass. */
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
 
+	/* Pass-level state, identical for every quad below (texturing only
+	 * varies per flare variant, bound per quad in PVR_FlareQuad). */
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE);      /* additive */
+	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO:
+					    * plain MODULATE takes alpha from
+					    * the texture only and drops the
+					    * vertex fade (binary pop). */
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* full-quad 0..1 must not tile */
+
 	for (i = 0; i < r_numflares; i++)
 	{
 		mk_flare_entry_t *fl = &r_flares[i];
@@ -222,6 +241,13 @@ void PVR_RenderLensFlares(void)
 	/* Ghosts render over the gun and over monsters (GL parity): depth
 	 * test off, both restored after the loop so nothing leaks. */
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
+
+	/* Same pass-level state as the main flare pass (one glow texture
+	 * for all ghosts, bound per quad in PVR_FlareQuad). */
+	PVR_ListBegin(PVR_LIST_TR_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE);      /* additive */
+	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
+	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* full-quad 0..1 must not tile */
 
 	for (i = 0; i < r_numflares; i++)
 	{

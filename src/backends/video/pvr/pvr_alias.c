@@ -43,6 +43,7 @@ static int mid_idx = -1;
 static int mid_drop = -1;
 static int mid_clip = -1;
 static int mid_fanfast = -1;
+static int mid_glowverts = -1;
 
 static void
 PVR_MetricCount(int *id, const char *name, uint64_t n)
@@ -166,14 +167,19 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
  * go out as one strip, anything touching the near plane is clipped
  * per-triangle through PVR_ClipAndSubmitTriangle. Abandoning a strip
  * mid-way (committed verts without EOL) desyncs the TA stream and
- * corrupts every primitive submitted after it. Returns 1 if the whole
- * primitive was behind the near plane (dropped). */
+ * corrupts every primitive submitted after it. Returns the intended verts
+ * submitted to the TA (pre-clip: triangles fully behind the near plane
+ * submit nothing and quads submit 4, both rare near-plane-only cases). */
 static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 			     const int *idx, const float *tex, const uint32_t *col)
 {
 	shz_vec4_t prim[PVR_ALIAS_MAX_PRIM];
+	float sx[PVR_ALIAS_MAX_PRIM], sy[PVR_ALIAS_MAX_PRIM], sz[PVR_ALIAS_MAX_PRIM];
 	int anyvis = 0, allvis = 1;
-	int i, a, b, c;
+	int i, a, b, c, k, k2;
+	int tri_idx[3];
+	pvr_vertex_t *vp;
+	float invw;
 
 	if (count < PVR_MIN_POLY_VERTS || count > PVR_ALIAS_MAX_PRIM)
 		return 0;
@@ -190,7 +196,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 	if (!anyvis)
 	{
 		PVR_MetricCount(&mid_drop, "R_AliasDrop", 1);
-		return 1;                    /* whole primitive behind near */
+		return 0;                    /* whole primitive behind near */
 	}
 
 	if (allvis && is_fan)
@@ -199,44 +205,43 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		 * (0,i,i+1 in fan order, winding kept: no parity swap), minus
 		 * the per-triangle clip math -- visibility is already proven
 		 * above. The TA has no fan primitive, so each triangle goes
-		 * out EOL-terminated on its own. */
+		 * out EOL-terminated on its own. invw + screen projection are
+		 * hoisted to one FSRRA+Newton per prim vert: vert 0 used to
+		 * pay it once per triangle. */
 		PVR_MetricCount(&mid_fanfast, "R_AliasFanFast", 1);
+		for (i = 0; i < count; i++)
+		{
+#ifdef PLATFORM_DC
+			invw = shz_invf_fsrra(prim[i].w);
+			invw = invw * (2.0f - prim[i].w * invw);
+#else
+			invw = 1.0f / prim[i].w;
+#endif
+			sx[i] = prim[i].x * invw;
+			sy[i] = prim[i].y * invw;
+			sz[i] = invw + pvr_depth_bias;
+		}
 		for (i = 0; i < count - 2; i++)
 		{
-			shz_vec4_t tri[3];
-			float tu[3], tv[3];
-			uint32_t tc[3];
-			pvr_vertex_t *vp;
-			int k2;
-
-			a = 0; b = i + 1; c = i + 2;
-			tri[0] = prim[a]; tri[1] = prim[b]; tri[2] = prim[c];
-			tu[0] = tex[a * 2]; tv[0] = tex[a * 2 + 1];
-			tu[1] = tex[b * 2]; tv[1] = tex[b * 2 + 1];
-			tu[2] = tex[c * 2]; tv[2] = tex[c * 2 + 1];
-			tc[0] = col[a]; tc[1] = col[b]; tc[2] = col[c];
-
+			tri_idx[0] = 0;
+			tri_idx[1] = i + 1;
+			tri_idx[2] = i + 2;
 			for (k2 = 0; k2 < 3; k2++)
 			{
-#ifdef PLATFORM_DC
-				float invw = shz_invf_fsrra(tri[k2].w);
-				invw = invw * (2.0f - tri[k2].w * invw);
-#else
-				float invw = 1.0f / tri[k2].w;
-#endif
+				k = tri_idx[k2];
 				vp = pvr_dr_target(NULL);
 				vp->flags = (k2 == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = tri[k2].x * invw;
-				vp->y = tri[k2].y * invw;
-				vp->z = invw + pvr_depth_bias;
-				vp->u = tu[k2];
-				vp->v = tv[k2];
-				vp->argb = tc[k2];
+				vp->x = sx[k];
+				vp->y = sy[k];
+				vp->z = sz[k];
+				vp->u = tex[k * 2];
+				vp->v = tex[k * 2 + 1];
+				vp->argb = col[k];
 				vp->oargb = 0;
 				pvr_dr_commit(vp);
 			}
 		}
-		return 0;
+		return 3 * (count - 2);
 	}
 
 	if (allvis && !is_fan) {		/* triangle strip: emit all verts, last with EOL */
@@ -244,12 +249,12 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 #ifdef PLATFORM_DC
 			/* FSRRA + 1 Newton step: ~float-exact at ~1/4 the
 			 * cost of an FDIV. w > 0 here (near-clipped). */
-			float invw = shz_invf_fsrra(prim[i].w);
+			invw = shz_invf_fsrra(prim[i].w);
 			invw = invw * (2.0f - prim[i].w * invw);
 #else
-			float invw = 1.0f / prim[i].w;
+			invw = 1.0f / prim[i].w;
 #endif
-			pvr_vertex_t *vp = pvr_dr_target(NULL);
+			vp = pvr_dr_target(NULL);
 			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 			vp->x = prim[i].x * invw;
 			vp->y = prim[i].y * invw;
@@ -260,7 +265,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 			vp->oargb = 0;
 			pvr_dr_commit(vp);
 		}
-		return 0;
+		return count;
 	}
 
 	/* fan -> triangles (0, i, i+1); strip -> consecutive triples
@@ -283,7 +288,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 					  tex[c * 2], tex[c * 2 + 1],
 					  col[a], col[b], col[c]);
 	}
-	return 0;
+	return 3 * (count - 2);
 }
 
 /* Walk the glcommand list emitting each primitive. white=0 uses directional
@@ -298,6 +303,7 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
 	float l;
 	int j;
+	int ev;
 
 	if (!white)
 	{
@@ -363,7 +369,9 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			n++;
 		} while (n < count);
 
-		PVR_EmitAliasPrim(count, is_fan, s_clip, idx, tex, col);
+		ev = PVR_EmitAliasPrim(count, is_fan, s_clip, idx, tex, col);
+		if (white)
+			PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
 		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
 		PVR_MetricCount(&mid_idx, "R_AliasIdx", n);
 	}

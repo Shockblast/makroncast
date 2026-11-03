@@ -238,6 +238,15 @@ static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
 			  (b >> PVR_R5_LOSS));
 }
 
+/* Poly convexity cache (PVR_EmitPoly fast-path gate). Stored in the
+ * otherwise-unused high bits of glpoly_t.flags: surface writers (classic
+ * loader, MCBSP baker + DRAWSKY fixup) only ever set the low byte
+ * (PLANEBACK/DRAWSKY/DRAWTURB/...), and nothing reads poly->flags at all,
+ * so VALID/CONVEX here cost zero bytes. Set lazily on first emit;
+ * geometry is static, so the result never changes. */
+#define POLY_CVX_VALID  0x100
+#define POLY_CVX_CONVEX 0x200
+
 /* Hot-path light pack: clamp + minlight floor + gamma per channel, then
  * ARGB pack. Inlines R_LightPackGamma (extern call, 3x per lit vertex) --
  * bit-identical result, no call overhead. pal_gammatable/r_minlighttable

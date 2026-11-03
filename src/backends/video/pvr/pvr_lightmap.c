@@ -41,6 +41,22 @@ static byte *pvr_lm_dyn_ram;
 static image_t *pvr_lm_dyn_img;
 static int pvr_lm_dyn_n;
 static qboolean pvr_lm_dyn_dead;
+/* Upload generation guard: UploadDynamic runs twice per frame (world
+ * multiply, then entity multiply) but dynamic blocks are only allocated
+ * in the OP passes and the world loop, strictly before the first upload.
+ * Identical n at the second call means identical atlas content, so it
+ * skips the pack + full 128x128 twiddled DMA. Reset in BeginDynamic. */
+static int pvr_lm_dyn_uploaded_n;
+/* Cross-frame content skip: the pack loop checksums the packed dirty
+ * rows (FNV-1a, inline, no extra pass). If range and checksum match the
+ * last upload, VRAM is already current and the DMA is skipped. Animated
+ * styles only change at 10Hz (CL_RunLightStyles) while frames run at
+ * 30-60Hz, so most frames skip with zero visual difference; any real
+ * change (dlight, style step) mismatches and uploads. Sentinel on
+ * image (re)creation forces the first upload. */
+static int pvr_lm_dyn_up_tmin;
+static int pvr_lm_dyn_up_tmax;
+static uint32_t pvr_lm_dyn_up_sum;
 /* Persistent RGB565 pack scratch (A: was a 32KB Z_TagMalloc+free every lit
  * frame) + dirty row range for partial packing (B: only rows covered by
  * this frame's placements are sampled by the deferred emit, so clean rows
@@ -529,12 +545,14 @@ void PVR_LM_BeginDynamic(void)
 		pvr_lm_dyn_tmin = PVR_LM_BLOCK;
 		pvr_lm_dyn_tmax = 0;
 		pvr_lm_dyn_dead = false;
+		pvr_lm_dyn_uploaded_n = -1;
 		return;
 	}
 	R_LMDynBegin(pvr_lm_dyn_alloc, PVR_LM_BLOCK);
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
 	pvr_lm_dyn_tmax = 0;
+	pvr_lm_dyn_uploaded_n = -1;
 }
 
 qboolean PVR_LM_AllocDynamic(msurface_t *surf)
@@ -624,8 +642,15 @@ void PVR_LM_UploadDynamic(void)
 {
 	size_t pixels;
 	int y, x;
+	uint32_t sum;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
+		return;
+
+	/* Same-frame duplicate upload: the entity multiply runs strictly
+	 * after the world multiply with no allocation in between (see the
+	 * declaration note), so the atlas on VRAM is already current. */
+	if (pvr_lm_dyn_n == pvr_lm_dyn_uploaded_n)
 		return;
 
 	/* First lit frame: own the slot + VRAM (reused, re-uploaded in place
@@ -663,6 +688,11 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_img->vram_bytes =
 			PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
 		pvr_lm_dyn_img->registration_sequence = registration_sequence;
+		/* Fresh VRAM: force the upload below (stale range/sum must
+		 * never match). */
+		pvr_lm_dyn_up_tmin = -1;
+		pvr_lm_dyn_up_tmax = -1;
+		pvr_lm_dyn_up_sum = 0;
 	}
 
 	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
@@ -688,19 +718,42 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_tmin = 0;
 		pvr_lm_dyn_tmax = PVR_LM_BLOCK;
 	}
+	/* FNV-1a over the packed dirty rows, accumulated inline (no
+	 * extra pass). Static content between style steps (10Hz data
+	 * at 30-60fps) checksums identical and skips the DMA below. */
+	sum = 2166136261u;
 	for (y = pvr_lm_dyn_tmin; y < pvr_lm_dyn_tmax; y++)
 	{
 		byte *row = pvr_lm_dyn_ram + (size_t)y * PVR_LM_BLOCK * PVR_LM_RAM_BPP;
 		uint16_t *dst = pvr_lm_dyn_packed + (size_t)y * PVR_LM_BLOCK;
+		uint16_t px;
 
 		for (x = 0; x < PVR_LM_BLOCK; x++)
 		{
-			dst[x] = PVR_PackRGB565Pixel(row[x * 4 + 0], row[x * 4 + 1], row[x * 4 + 2]);
+			px = PVR_PackRGB565Pixel(row[x * 4 + 0], row[x * 4 + 1], row[x * 4 + 2]);
+			dst[x] = px;
+			sum ^= px;
+			sum *= 16777619u;
 		}
 	}
+	if (pvr_lm_dyn_tmin == pvr_lm_dyn_up_tmin &&
+	    pvr_lm_dyn_tmax == pvr_lm_dyn_up_tmax &&
+	    sum == pvr_lm_dyn_up_sum)
+	{
+		/* VRAM already holds this exact content: skip the
+		 * twiddle + DMA, mark current for the same-frame
+		 * generation guard. Emits sample this frame's
+		 * placements against identical texels. */
+		pvr_lm_dyn_uploaded_n = pvr_lm_dyn_n;
+		return;
+	}
+	pvr_lm_dyn_up_tmin = pvr_lm_dyn_tmin;
+	pvr_lm_dyn_up_tmax = pvr_lm_dyn_tmax;
+	pvr_lm_dyn_up_sum = sum;
 
 	pvr_txr_load_ex(pvr_lm_dyn_packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,
 		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
+	pvr_lm_dyn_uploaded_n = pvr_lm_dyn_n;
 }
 
 image_t *PVR_LM_DynamicImage(void)
