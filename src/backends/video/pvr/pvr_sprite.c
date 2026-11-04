@@ -6,8 +6,9 @@
  * A sprite is a camera-facing quad built from the frame's width/height/origin
  * and the camera axes (vup/vright), drawn with the world MVP (no entity
  * transform -- billboards are already in world space). Mirrors the GL
- * R_DrawSpriteModel (gl_main.c). Opaque sprites go to the OP list, translucent
- * (alpha) to the TR list with SRCALPHA blending.
+ * R_DrawSpriteModel (gl_main.c). Alpha skins go to the TR list with
+ * SRCALPHA blending (texel alpha drives, GL alpha-test parity); only
+ * fully-opaque skins use the OP list, where the TA ignores texel alpha.
  */
 
 #include "pvr_local.h"
@@ -18,7 +19,34 @@
 #define PVR_SPRITE_ALPHA_SRC PVR_GL_SRC_ALPHA
 #define PVR_SPRITE_ALPHA_DST PVR_GL_ONE_MINUS_SRC_ALPHA
 
-void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
+/* Pass gate helper: an opaque entity whose current frame skin carries
+ * alpha must be drawn in the translucent pass (TR list, texel alpha
+ * drives the blend). The OP list ignores texel alpha, so drawing it in
+ * the opaque pass would show the transparent texels as a black quad.
+ * Read-only (unlike the draw path, it must not renumber the frame). */
+qboolean
+PVR_SpriteNeedsBlend(const entity_t *e, const model_t *m)
+{
+	dsprite_t *psprite;
+	int f;
+	image_t *skin;
+
+	if ((e->flags & RF_TRANSLUCENT) != 0)
+		return true;
+	if (!m)
+		return false;
+	psprite = (dsprite_t *)m->extradata;
+	if (!psprite || psprite->numframes <= 0)
+		return false;
+	f = e->frame % psprite->numframes;
+	if (f < 0)
+		f += psprite->numframes;
+	skin = m->skins[f];
+	return skin && skin->transparent;
+}
+
+void
+PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 {
 	dsprite_t *psprite;
 	dsprframe_t *frame;
@@ -66,8 +94,13 @@ void PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	/* world MVP is loaded for the world pass; billboards use it directly */
 	PVR_RestoreWorldMatrix();
 
-	if (alpha < PVR_ALPHA_OPAQUE)
+	if (alpha < PVR_ALPHA_OPAQUE || skin->transparent)
 	{
+		/* Translucent entity, or opaque entity with an alpha-carrying
+		 * skin (e.g. BFG projectile/blast sprites, which have no
+		 * RF_TRANSLUCENT): texel alpha drives the blend. The OP list
+		 * ignores texel alpha, which shows the transparent texels as
+		 * a black quad (GL parity: R_DrawSpriteModel alpha-test). */
 		PVR_ListBegin(PVR_LIST_TR_POLY);
 		PVR_SetBlend(PVR_SPRITE_ALPHA_SRC, PVR_SPRITE_ALPHA_DST);
 	}

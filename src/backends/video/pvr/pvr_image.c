@@ -531,6 +531,13 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 				(type == it_pic || type == it_sprite));
 	}
 
+	/* SP2 skins always carry transparency (PCX index 255 / RGBA alpha);
+	 * the sprite pass reads this to route opaque entities with alpha
+	 * skins through blending instead of the OP list (black quad). A
+	 * fully-opaque skin mislabeled here renders identically via TR. */
+	if (type == it_sprite)
+		image->transparent = true;
+
 	return image;
 }
 

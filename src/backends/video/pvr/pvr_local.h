@@ -313,6 +313,10 @@ void     PVR_DrawAliasGlows(void);
  * sprite  (pvr_sprite.c)  -- SP2 billboards
  *==========================================================================*/
 void     PVR_DrawSpriteModel(entity_t *e, const model_t *m);
+/* True when this sprite must go to the TR list even with entity alpha
+ * opaque (alpha-carrying skin: the OP list ignores texel alpha). Used
+ * by the entity pass gate so each pass still opens a single list. */
+qboolean   PVR_SpriteNeedsBlend(const entity_t *e, const model_t *m);
 
 /*============================================================================
  * particle  (pvr_particle.c)  -- colored quads (TR list)

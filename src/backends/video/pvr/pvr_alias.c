@@ -1037,9 +1037,12 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 							   translucent);
 				break;
 			case mod_sprite:
-				/* opaque + translucent sprites handled internally;
-				 * gate by flag so each pass opens one list only */
-				if (((currententity->flags & RF_TRANSLUCENT) != 0)
+				/* Sprites pick their pass internally: RF_TRANSLUCENT by
+				 * flag, others by skin alpha (alpha skins blend in TR
+				 * even with entity alpha opaque -- the OP list ignores
+				 * texel alpha). Gate by the same rule so each pass opens
+				 * a single list. */
+				if (PVR_SpriteNeedsBlend(currententity, currentmodel)
 				    == translucent)
 					PVR_DrawSpriteModel(currententity, currentmodel);
 				break;

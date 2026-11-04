@@ -407,6 +407,13 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 					   pvr_fmt_16bpp, w, h);
 	}
 
+	/* Cutout info for the sprite pass (pvr_sprite.c): an opaque entity
+	 * with an alpha-carrying skin must blend (TR list, texel alpha
+	 * drives) instead of going to the OP list, where the TA ignores
+	 * texel alpha and the transparent texels show as a black quad. */
+	image->transparent = (fmt == PVRT_FMT_ARGB1555 ||
+			      fmt == PVRT_FMT_ARGB4444);
+
 	FS_FreeFile(raw);
 	return image;
 #else
