@@ -41,11 +41,17 @@ static byte *pvr_lm_dyn_ram;
 static image_t *pvr_lm_dyn_img;
 static int pvr_lm_dyn_n;
 static qboolean pvr_lm_dyn_dead;
+/* Linear (NONTWIDDLED) VRAM layout: rows are contiguous, so the upload
+ * copies only dirty rows via pvr_txr_load instead of twiddling the full
+ * 128x128 (see UploadDynamic). The packed scratch is 32B-aligned for
+ * the SQ copy (src wants 8B+; 32B takes the fast path). */
+static byte *pvr_lm_dyn_packed_raw;
+static uint16_t *pvr_lm_dyn_packed;
 /* Upload generation guard: UploadDynamic runs twice per frame (world
  * multiply, then entity multiply) but dynamic blocks are only allocated
  * in the OP passes and the world loop, strictly before the first upload.
  * Identical n at the second call means identical atlas content, so it
- * skips the pack + full 128x128 twiddled DMA. Reset in BeginDynamic. */
+ * skips the pack + row copy. Reset in BeginDynamic. */
 static int pvr_lm_dyn_uploaded_n;
 /* Cross-frame content skip: the pack loop checksums the packed dirty
  * rows (FNV-1a, inline, no extra pass). If range and checksum match the
@@ -57,11 +63,9 @@ static int pvr_lm_dyn_uploaded_n;
 static int pvr_lm_dyn_up_tmin;
 static int pvr_lm_dyn_up_tmax;
 static uint32_t pvr_lm_dyn_up_sum;
-/* Persistent RGB565 pack scratch (A: was a 32KB Z_TagMalloc+free every lit
- * frame) + dirty row range for partial packing (B: only rows covered by
- * this frame's placements are sampled by the deferred emit, so clean rows
- * keep last frame's values and are never packed). */
-static uint16_t *pvr_lm_dyn_packed;
+/* Dirty row range for partial packing: only rows covered by this frame's
+ * placements are sampled by the deferred emit, so clean rows keep last
+ * frame's values and are never packed. */
 static int pvr_lm_dyn_tmin;
 static int pvr_lm_dyn_tmax;
 
@@ -149,9 +153,10 @@ static void PVR_LM_FreeAll(void)
 		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
 		pvr_lm_dyn_img = NULL;
 	}
-	if (pvr_lm_dyn_packed)
+	if (pvr_lm_dyn_packed_raw)
 	{
-		Z_Free(pvr_lm_dyn_packed);
+		Z_Free(pvr_lm_dyn_packed_raw);
+		pvr_lm_dyn_packed_raw = NULL;
 		pvr_lm_dyn_packed = NULL;
 	}
 
@@ -530,9 +535,10 @@ void PVR_LM_BeginDynamic(void)
 			Z_Free(pvr_lm_dyn_ram);
 			pvr_lm_dyn_ram = NULL;
 		}
-		if (pvr_lm_dyn_packed)
+		if (pvr_lm_dyn_packed_raw)
 		{
-			Z_Free(pvr_lm_dyn_packed);
+			Z_Free(pvr_lm_dyn_packed_raw);
+			pvr_lm_dyn_packed_raw = NULL;
 			pvr_lm_dyn_packed = NULL;
 		}
 		if (pvr_lm_dyn_img)
@@ -643,6 +649,7 @@ void PVR_LM_UploadDynamic(void)
 	size_t pixels;
 	int y, x;
 	uint32_t sum;
+	int umin, umax;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
 		return;
@@ -684,7 +691,10 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_img->sl = pvr_lm_dyn_img->tl = 0.0f;
 		pvr_lm_dyn_img->sh = pvr_lm_dyn_img->th = 1.0f;
 		pvr_lm_dyn_img->pvr_vram = vram;
-		pvr_lm_dyn_img->pvr_fmt = PVR_TXRFMT_TWIDDLED | PVR_TXRFMT_RGB565;
+		/* Linear VRAM layout (same convention as PVR_UploadTexture):
+		 * 128x128 POT needs no stride register, UV 0..1 maps the
+		 * full block, and the pass already samples with CLAMP. */
+		pvr_lm_dyn_img->pvr_fmt = PVR_TXRFMT_NONTWIDDLED | PVR_TXRFMT_RGB565;
 		pvr_lm_dyn_img->vram_bytes =
 			PVR_VRAM_ROUND((size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_BPP);
 		pvr_lm_dyn_img->registration_sequence = registration_sequence;
@@ -697,32 +707,39 @@ void PVR_LM_UploadDynamic(void)
 
 	pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
 
-	/* Persistent pack scratch (was Z_TagMalloc + Z_Free every lit
-	 * frame: allocator churn on the managed heap). */
+	/* Persistent pack scratch, 32B-aligned for the SQ copy below
+	 * (was Z_TagMalloc + Z_Free every lit frame: allocator churn
+	 * on the managed heap). */
 	if (!pvr_lm_dyn_packed)
 	{
-		pvr_lm_dyn_packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP,
-			TAG_RENDERER);
-		if (!pvr_lm_dyn_packed)
+		pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
+			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
+		if (!pvr_lm_dyn_packed_raw)
 			return;
+		pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
+			PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
 	}
 
-	/* Pack only the rows baked this frame. The deferred emit samples
-	 * exactly the placements recorded above, so untouched rows are
-	 * never read this frame and keep their previous upload. KOS has
-	 * no sub-rect upload (always full w x h twiddled), hence the
-	 * full pvr_txr_load_ex below stays. Empty range cannot happen
-	 * with dyn_n > 0, but fall back to full pack if it ever does. */
+	/* Pack only the rows baked this frame, plus a 1-row margin each
+	 * side so bilinear border bleed samples fresh texels. The deferred
+	 * emit samples exactly the placements recorded above, so untouched
+	 * rows are never read this frame and keep their previous upload.
+	 * Linear VRAM layout: the dirty rows are one contiguous chunk,
+	 * copied below with a single SQ memcpy (no twiddle scatter).
+	 * Empty range cannot happen with dyn_n > 0, but fall back to
+	 * full pack if it ever does. */
 	if (pvr_lm_dyn_tmax <= pvr_lm_dyn_tmin)
 	{
 		pvr_lm_dyn_tmin = 0;
 		pvr_lm_dyn_tmax = PVR_LM_BLOCK;
 	}
-	/* FNV-1a over the packed dirty rows, accumulated inline (no
+	umin = pvr_lm_dyn_tmin > 0 ? pvr_lm_dyn_tmin - 1 : 0;
+	umax = pvr_lm_dyn_tmax < PVR_LM_BLOCK ? pvr_lm_dyn_tmax + 1 : PVR_LM_BLOCK;
+	/* FNV-1a over the packed upload rows, accumulated inline (no
 	 * extra pass). Static content between style steps (10Hz data
-	 * at 30-60fps) checksums identical and skips the DMA below. */
+	 * at 30-60fps) checksums identical and skips the copy below. */
 	sum = 2166136261u;
-	for (y = pvr_lm_dyn_tmin; y < pvr_lm_dyn_tmax; y++)
+	for (y = umin; y < umax; y++)
 	{
 		byte *row = pvr_lm_dyn_ram + (size_t)y * PVR_LM_BLOCK * PVR_LM_RAM_BPP;
 		uint16_t *dst = pvr_lm_dyn_packed + (size_t)y * PVR_LM_BLOCK;
@@ -736,23 +753,24 @@ void PVR_LM_UploadDynamic(void)
 			sum *= 16777619u;
 		}
 	}
-	if (pvr_lm_dyn_tmin == pvr_lm_dyn_up_tmin &&
-	    pvr_lm_dyn_tmax == pvr_lm_dyn_up_tmax &&
+	if (umin == pvr_lm_dyn_up_tmin &&
+	    umax == pvr_lm_dyn_up_tmax &&
 	    sum == pvr_lm_dyn_up_sum)
 	{
-		/* VRAM already holds this exact content: skip the
-		 * twiddle + DMA, mark current for the same-frame
-		 * generation guard. Emits sample this frame's
-		 * placements against identical texels. */
+		/* VRAM already holds this exact content: skip the copy,
+		 * mark current for the same-frame generation guard. Emits
+		 * sample this frame's placements against identical texels. */
 		pvr_lm_dyn_uploaded_n = pvr_lm_dyn_n;
 		return;
 	}
-	pvr_lm_dyn_up_tmin = pvr_lm_dyn_tmin;
-	pvr_lm_dyn_up_tmax = pvr_lm_dyn_tmax;
+	pvr_lm_dyn_up_tmin = umin;
+	pvr_lm_dyn_up_tmax = umax;
 	pvr_lm_dyn_up_sum = sum;
 
-	pvr_txr_load_ex(pvr_lm_dyn_packed, (pvr_ptr_t)pvr_lm_dyn_img->pvr_vram,
-		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
+	pvr_txr_load(pvr_lm_dyn_packed + (size_t)umin * PVR_LM_BLOCK,
+		(pvr_ptr_t)((byte *)pvr_lm_dyn_img->pvr_vram +
+			(size_t)umin * PVR_LM_BLOCK * PVR_LM_BPP),
+		(size_t)(umax - umin) * PVR_LM_BLOCK * PVR_LM_BPP);
 	pvr_lm_dyn_uploaded_n = pvr_lm_dyn_n;
 }
 

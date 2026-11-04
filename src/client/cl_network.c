@@ -504,7 +504,7 @@ CL_Changing_f(void)
 	}
 
 #ifdef DEBUG_BUILD
-	Com_Printf("CL_Changing: state=%d\n", cls.state);
+	Com_DPrintf("CL_Changing: state=%d\n", cls.state);
 #endif
 	SCR_BeginLoadingPlaque();
 	cls.state = ca_connected; /* not active anymore, but not disconnected */

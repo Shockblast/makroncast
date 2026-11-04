@@ -807,11 +807,52 @@ SV_DumpEdict_f(void)
 		e->maxs[0], e->maxs[1], e->maxs[2]);
 }
 
+/* Read-only server-edict sanity sweep. The client already warns about
+ * garbage frame at draw time (R_CullAliasModel "no such frame"); this
+ * tells whether the garbage originates in the server edicts (hunk,
+ * no canaries: invisible to mem_check) or downstream in client
+ * parse/merge. Only server-visible fields are touched (the game-side
+ * tail of edict_t is opaque here). Legit frames are small ints;
+ * abs() > 100000 (or modelindex outside MAX_MODELS) is corruption. */
+static void
+SV_CheckEdicts_f(void)
+{
+	int n, bad = 0, shown = 0;
+	edict_t *e;
+
+	for (n = 0; n < num_edicts; n++)
+	{
+		int badframe, badmodel, badorg;
+		e = EDICT_NUM(n);
+		if (!e->inuse)
+			continue;
+		badframe = (e->s.frame < 0 || e->s.frame > 100000);
+		badmodel = (e->s.modelindex < 0 || e->s.modelindex >= MAX_MODELS);
+		badorg = (fabsf(e->s.origin[0]) > 65536.0f ||
+			fabsf(e->s.origin[1]) > 65536.0f ||
+			fabsf(e->s.origin[2]) > 65536.0f);
+		if (!(badframe || badmodel || badorg))
+			continue;
+		bad++;
+		if (shown < 10)
+		{
+			shown++;
+			Com_Printf("edict %d: modelindex=%d frame=%d "
+				"origin=(%.0f %.0f %.0f)\n",
+				n, e->s.modelindex, e->s.frame,
+				e->s.origin[0], e->s.origin[1], e->s.origin[2]);
+		}
+	}
+
+	Com_Printf("sv_check_edicts: %d bad edict(s) of %d\n", bad, num_edicts);
+}
+
 void
 SV_InitOperatorCommands(void)
 {
 	Cmd_AddCommand("gamemode", SV_Gamemode_f);
 	Cmd_AddCommand("dumpent", SV_DumpEdict_f);
+	Cmd_AddCommand("sv_check_edicts", SV_CheckEdicts_f);
 
 	Cmd_AddCommand("heartbeat", SV_Heartbeat_f);
 	Cmd_AddCommand("kick", SV_Kick_f);

@@ -131,7 +131,7 @@ SV_BroadcastCommand(const char *fmt, ...)
 #ifdef DEBUG_BUILD
 	if (!strcmp(string, "reconnect\n") || !strcmp(string, "changing\n"))
 	{
-		Com_Printf("SV_Broadcast: %s", string);
+		Com_DPrintf("SV_Broadcast: %s", string);
 	}
 #endif
 

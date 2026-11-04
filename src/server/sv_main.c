@@ -786,4 +786,10 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 	}
 
 	Mem_Zero(&svs, sizeof(svs));
+
+	/* Post-shutdown guard sweep (no panic): if the killserver /
+	 * shutdown frees corrupted the heap, it shows here, before the
+	 * re-init allocs detonate it elsewhere. */
+	Com_Printf("[memsweep] post-shutdown: %d violation(s)\n",
+		MEM_CheckAllGuards());
 }

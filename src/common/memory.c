@@ -122,6 +122,16 @@ void Mem_Analyze_f(void) {
 	Com_Printf("=====================================\n");
 }
 
+/* On-demand guard sweep (ramcast canaries): prints live violations
+ * without aborting. Use to bisect a corruption window: run after boot,
+ * after the suspect spawn, after killserver, after re-init. First phase
+ * reporting violations owns the overflow. */
+void Mem_Check_f(void) {
+	int bad = MEM_CheckAllGuards();
+
+	Com_Printf("mem_check: %d guard violation(s)\n", bad);
+}
+
 void Mem_Buffers_f(void)
 {
 	if (Cmd_Argc() > 1)

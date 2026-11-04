@@ -166,6 +166,7 @@ void OS_Init(void)
 	   registering both adds duplicate console entries. Release keeps
 	   them here so the commands exist without metrics. */
 	Cmd_AddCommand("mem_analyze", Mem_Analyze_f);
+	Cmd_AddCommand("mem_check", Mem_Check_f);
 	Cmd_AddCommand("mem_buffers", Mem_Buffers_f);
 	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
 #endif

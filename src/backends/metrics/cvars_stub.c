@@ -63,6 +63,7 @@ void Metrics_CvarsInit(void) {
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
 	Cmd_AddCommand("metrics_dump", Metrics_Dump_f);
 	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
+	Cmd_AddCommand("mem_check",     Mem_Check_f);
 	Cmd_AddCommand("mem_buffers",   Mem_Buffers_f);
 	Cmd_AddCommand("mem_buffer_find", Mem_BufferFind_f);
 	Cmd_AddCommand("mem_regions",   Mem_Regions_f);

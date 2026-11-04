@@ -207,7 +207,11 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		 * above. The TA has no fan primitive, so each triangle goes
 		 * out EOL-terminated on its own. invw + screen projection are
 		 * hoisted to one FSRRA+Newton per prim vert: vert 0 used to
-		 * pay it once per triangle. */
+		 * pay it once per triangle.
+		 * NOTE: a zig-zag strip here (like the world fast path) was
+		 * tried and reverted: MD2 fans are non-planar 3D patches, not
+		 * BSP boundary rings, and several models (incl. the view
+		 * weapon) rendered eaten triangles. */
 		PVR_MetricCount(&mid_fanfast, "R_AliasFanFast", 1);
 		for (i = 0; i < count; i++)
 		{

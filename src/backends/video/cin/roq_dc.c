@@ -203,6 +203,15 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	}
 	roq_frame_count++;
 
+	/* First decoded frame guard sweep (no panic): clean here means
+	 * the ROQ setup is innocent and the corruption lands mid-decode
+	 * (or in a racing thread); dirty here means it predates the
+	 * first frame (shutdown / spawn / stale decoder state). */
+	if (roq_frame_count == 1) {
+		Com_Printf("[memsweep] roq-first-frame: %d violation(s)\n",
+			MEM_CheckAllGuards());
+	}
+
 	float expected_time = roq_video_delay + (roq_frame_count * frame_dur);
 
 	if (KOS_Stream_IsActive()) {
@@ -391,6 +400,12 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 
 	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
 
+	/* Entry sweep (no panic): clean here means the client-connect /
+	 * precache path left the heap intact; the corruption lands in
+	 * cinema setup / stream start / decoder below. */
+	Com_Printf("[memsweep] roq-entry: %d violation(s)\n",
+		MEM_CheckAllGuards());
+
 	fileHandle_t ft_check;
 	FS_FOpenFile(roq_name, &ft_check, false);
 	if (ft_check) {
@@ -398,22 +413,25 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 
 		Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
 		ft_os = fopen(os_path, "rb");
+
 		if (!ft_os) {
 			Com_sprintf(os_path, sizeof(os_path), "/cd/baseq2/%s", roq_name);
 			ft_os = fopen(os_path, "rb");
 		}
+
 		if (!ft_os) {
 			/* FS sees it (pak/pk3/search path) but dreamroq only
 			 * reads loose files off /cd: report instead of
 			 * hanging on a bogus path and skipping silently. */
-			Com_Printf("ROQ: %s on search path but not on disc, skipping\n", roq_name);
+			Com_DPrintf("ROQ: %s on search path but not on disc, skipping\n", roq_name);
 			SCR_FinishCinematic();
 			cl.cinematictime = 0;
 			return true;
 		}
+
 		fclose(ft_os);
 
-		Com_Printf("ROQ: playing %s\n", os_path);
+		Com_DPrintf("ROQ: playing %s\n", os_path);
 		SCR_EndLoadingPlaque();
 		cls.state = ca_active;
 		
@@ -427,8 +445,12 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_entry_state = cls.state;
 		roq_entry_servercount = cl.servercount;
 		roq_busy = 1;
+		/* Pre-decode sweep (no panic): clean here pins the
+		 * corruption inside dreamroq setup / first-frame decode. */
+		Com_Printf("[memsweep] roq-predecode: %d violation(s)\n",
+			MEM_CheckAllGuards());
 		roq_rc = roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
-		Com_Printf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
+		Com_DPrintf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
 			os_path, roq_rc, roq_frame_count, roq_audio_samples);
 		roq_busy = 0;
 		KOS_Stream_EndCinema();
