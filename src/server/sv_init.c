@@ -422,12 +422,6 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	MEM_GameStackNote();
 	MEM_KOSSbrkHighWater();
 
-	/* Post-spawn guard sweep (no panic): clean here + dirty later
-	 * means the corruption happens after re-init (cinematic /
-	 * first frames), not in the spawn itself. */
-	Com_Printf("[memsweep] post-spawn: %d violation(s)\n",
-		MEM_CheckAllGuards());
-
 	Com_Printf("------------------------------------\n\n");
 }
 
