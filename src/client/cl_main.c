@@ -41,16 +41,6 @@ void CL_CheckForResend(void);
 client_static_t cls;
 client_state_t cl;
 
-/* initialize the entities array to at least this many entities */
-#define ALLOC_ENTITIES_MIN 32
-
-/* Grow the entity array in fixed steps instead of powers of two.
-   Worst-case slack is STEP-1 slots (vs nearly 50% with doubling when just
-   over a power of two: 513 live entities reserved 1024). Reallocs stay in
-   single digits per map load, and CL_ClearEntities frees everything per
-   map so nothing accumulates across maps. */
-#define CL_ENTITY_ALLOC_STEP 64
-
 centity_t *cl_entities;
 int cl_numentities;
 
@@ -96,12 +86,44 @@ extern cvar_t *allow_download_sounds;
 extern cvar_t *allow_download_maps;
 extern cvar_t *s_updaterate;
 
+/* Session-lifetime entity table (managed heap, never reallocated).
+   The old step-growth (Z_Realloc 704 -> 768 = ~215 KB contiguous) cannot be
+   served by a fragmented 2.5 MB Dreamcast heap late-map: security spawns
+   past edict 700 in the supertank event and the realloc returned NULL,
+   installing garbage that read back as stable garbage prev.frame while the
+   parse ring stayed sane. A single MAX_EDICTS table (1024 x 280 B = 280 KB)
+   allocated once while the heap is fresh removes mid-map growth entirely;
+   the server caps num_edicts at MAX_EDICTS so a compliant server can never
+   overflow it. Out-of-range entnums take the existing dummy path. */
+static mem_buffer_t cl_entities_buf = NULL;
+
+static void
+CL_EnsureEntitiesBuffer(void)
+{
+	if (!cl_entities_buf) {
+		size_t sz = MAX_EDICTS * sizeof(centity_t);
+		cl_entities_buf = Mem_BufferCreateDynamic(
+									"cls_entities",
+									sz, sz,
+									TAG_CLIENT
+								);
+
+		cl_entities = Mem_BufferData(cl_entities_buf);
+		Mem_Zero(cl_entities, sz);
+	}
+}
+
 void
 CL_ClearEntities(void)
 {
-	if (cl_entities)
+	CL_EnsureEntitiesBuffer();
+
+	if (cl_entities_buf)
 	{
-		Z_Free(cl_entities);
+		Mem_Zero(cl_entities, MAX_EDICTS * sizeof(centity_t));
+	}
+	else
+	{
 		cl_entities = NULL;
 	}
 
@@ -111,36 +133,19 @@ CL_ClearEntities(void)
 centity_t *
 CL_AllocEntity(int entnum)
 {
-	int cap;
+	CL_EnsureEntitiesBuffer();
 
-	if ((entnum < 0) || (entnum > MAX_CL_ENTNUM))
+	if (!cl_entities_buf || (entnum < 0) || (entnum >= MAX_EDICTS))
 	{
 		return NULL;
 	}
 
+	/* High-water mark only: storage is pre-zeroed, so unseen slots
+	   already read as zero baselines (matching the server's zero/NULL
+	   baseline for slots without SV_CreateBaseline data). */
 	if (entnum >= cl_numentities)
 	{
-		int need = entnum + 1;
-		int old = cl_numentities;
-
-		if (need <= ALLOC_ENTITIES_MIN)
-		{
-			cap = ALLOC_ENTITIES_MIN;
-		}
-		else
-		{
-			cap = ((need + CL_ENTITY_ALLOC_STEP - 1) / CL_ENTITY_ALLOC_STEP) * CL_ENTITY_ALLOC_STEP;
-		}
-
-		cl_entities = Z_Realloc(cl_entities, cap * sizeof(centity_t));
-
-		/* Zero the fresh tail: baseline/prev/current of unseen edicts
-		   must read as zero (matching the server's zero/NULL baseline
-		   for slots without SV_CreateBaseline data). Unzeroed heap here
-		   makes CL_DeltaEntity merge deltas onto garbage, producing
-		   stable garbage frame/oldframe in the renderer. */
-		Mem_Zero(&cl_entities[old], (cap - old) * sizeof(centity_t));
-		cl_numentities = cap;
+		cl_numentities = entnum + 1;
 	}
 
 	return &cl_entities[entnum];

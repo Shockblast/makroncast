@@ -46,6 +46,9 @@ CL_AddPacketEntities(frame_t *frame)
 	int autoanim;
 	clientinfo_t *ci;
 	unsigned int effects, renderfx;
+	static int probe_frame = -1;
+	static int probe_total = 0;
+	static int probe_stale = 0;
 
 	/* To distinguish baseq2, xatrix and rogue. */
 	static const cvar_t *game = NULL;
@@ -57,6 +60,13 @@ CL_AddPacketEntities(frame_t *frame)
 
 	/* bonus items rotate at a fixed rate */
 	autorotate = anglemod(cl.time * 0.1f);
+
+	if (frame->serverframe != probe_frame)
+	{
+		probe_frame = frame->serverframe;
+		probe_total = 0;
+		probe_stale = 0;
+	}
 
 	/* brush models can auto animate their frames */
 	autoanim = 2 * cl.time / 1000;
@@ -133,6 +143,24 @@ CL_AddPacketEntities(frame_t *frame)
 
 		ent.oldframe = cent->prev.frame;
 		ent.backlerp = 1.0f - cl.lerpfrac;
+
+		/* Parser-stamp invariant: every entity listed in this frame was
+		 * just written by CL_DeltaEntity with serverframe == cur.
+		 * A mismatch means the slot was overwritten after the stamp
+		 * (wild writer between parse and render) or never stamped
+		 * (alloc path), independent of the garbage-frame check below. */
+		if (cent->serverframe != frame->serverframe)
+		{
+			probe_stale++;
+		}
+
+		/* Garbage-oldframe census (debug): the renderer rejects these
+		 * downstream ("no such oldframe"). Counts only; per-slot detail
+		 * lives in git history if it ever recurs. */
+		if (ent.oldframe < -1 || ent.oldframe > 100000)
+		{
+			probe_total++;
+		}
 
 		if ((renderfx & RF_BEAM) &&
 			(cl.frame.serverframe - cent->serverframe_created) >= LASERLERP_NSKIPS)
@@ -626,6 +654,13 @@ CL_AddPacketEntities(frame_t *frame)
 		}
 
 		VectorCopy(ent.origin, cent->lerp_origin);
+	}
+
+	if ((probe_total > 0) || (probe_stale > 0))
+	{
+		Com_Printf("CL_AddPacketEntities: frame %d: %d garbage, %d stale-srv of %d ents (cap=%d)\n",
+			frame->serverframe, probe_total, probe_stale,
+			frame->num_entities, cl_numentities);
 	}
 }
 
