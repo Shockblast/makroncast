@@ -1,3 +1,7 @@
+/*
+ * Makroncast - arch.c
+ */
+
 #ifndef COMMON_ARCH_H
 #define COMMON_ARCH_H
 

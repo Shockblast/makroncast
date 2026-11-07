@@ -1,3 +1,7 @@
+/*
+ * Makroncast - arch_sh4.c
+ */
+
 #ifndef ARCH_SH4_H
 #define ARCH_SH4_H
 

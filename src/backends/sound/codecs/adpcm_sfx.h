@@ -1,3 +1,7 @@
+/*
+ * Makroncast - adpcm_sfx.h
+ */
+
 #ifndef ADPCM_SFX_H
 #define ADPCM_SFX_H
 

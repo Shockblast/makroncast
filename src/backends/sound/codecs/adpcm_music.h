@@ -1,3 +1,8 @@
+/*
+ * Makroncast - adpcm_music.h
+ *
+ */
+
 #ifndef ADPCM_MUSIC_H
 #define ADPCM_MUSIC_H
 

@@ -1,4 +1,6 @@
 /*
+ * Makroncast - ramcast.c 
+ *
  * RAM backend - platform-independent implementation.
  * Thin wrappers that delegate every call to the ramcast library.
  * Shared verbatim by both PC and Dreamcast (only the ramcast
@@ -10,6 +12,7 @@
  * The __always_inline guard keeps ramcast's RAMCAST_INLINE usable even
  * when the C library headers (glibc / newlib) don't pre-define it.
  */
+
 #ifndef __always_inline
 #define __always_inline
 #endif

@@ -1,8 +1,11 @@
 /*
+ * Makroncast - arch.c
+ *
  * Adaptation for KallistiOS (Dreamcast) using only kos/net.h
  * IPv4 and loopback support only
  */
-#include <kos/net.h>
+
+ #include <kos/net.h>
 #include "../../common/header/common.h"
 #include "../../common/header/memory.h"
 #include <errno.h>

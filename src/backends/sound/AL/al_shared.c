@@ -1,3 +1,8 @@
+/*
+ * Makroncast - al_shared.c 
+ *
+ */
+
 #include "al_common.h"
 #include "../../hal_sound.h"
 #include "../../../client/sound/header/local.h"

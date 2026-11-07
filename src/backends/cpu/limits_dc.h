@@ -6,11 +6,8 @@
  * Optimized for 16MB RAM environment.
  */
 
-#define MAX_CLIENTS     4      /* Limit to 4 for split-screen */
-#define MAX_EDICTS      1024   /* Stock parity: heavy maps (security ~755
-                                  static persistents + fight dynamics) exhaust
-                                  anything lower with "no free edicts".
-                                  Costs ~180KB TAG_GAME vs 768. */
+#define MAX_CLIENTS     4
+#define MAX_EDICTS      1024
 #define MAX_LIGHTSTYLES 256
 #define MAX_MODELS      256
 #define MAX_SOUNDS      256
