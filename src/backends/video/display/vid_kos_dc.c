@@ -98,3 +98,10 @@ qboolean Display_GetDesktopMode(int *pwidth, int *pheight)
 }
 
 void Display_GrabInput(qboolean grab) { (void)grab; }
+
+void Display_SetVSync(qboolean enabled)
+{
+	/* KOS GLdc directo: vblank es HW (vid_set_mode 60Hz), sin intervalo
+	 * configurable. No-op por el mismo motivo que en vid_sdl_dc.c. */
+	(void)enabled;
+}

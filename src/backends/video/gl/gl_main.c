@@ -27,6 +27,7 @@
 #include "header/local.h"
 #include "../../../common/header/metrics.h"
 #include "../display/header/hal_gfx.h"
+#include "../display/header/hal_video.h"
 
 
 #define NUM_BEAM_SEGS 6
@@ -1929,6 +1930,7 @@ void R_BeginFrame(float camera_separation)
 
 	if (r_vsync->modified)
 	{
+		Display_SetVSync(r_vsync->value != 0);
 		r_vsync->modified = false;
 	}
 
@@ -2085,7 +2087,16 @@ int R_PrepareForWindow(void)
 
 int R_InitContext(void* win)
 {
-	return GFX_Init();
+	int ok;
+	(void)win;
+	ok = GFX_Init() ? 1 : 0;
+
+	if (ok && r_vsync)
+	{
+		Display_SetVSync(r_vsync->value != 0);
+	}
+
+	return ok;
 }
 
 void R_GetDrawableSize(int *width, int *height)
@@ -2100,7 +2111,7 @@ void R_ShutdownContext(void)
 
 qboolean R_IsVSyncActive(void)
 {
-	return true;
+	return (r_vsync && r_vsync->value) ? true : false;
 }
 
 void R_EndFrame(void)

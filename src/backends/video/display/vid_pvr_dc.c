@@ -51,5 +51,11 @@ qboolean Display_GetDesktopMode(int *pwidth, int *pheight)
 
 void Display_GrabInput(qboolean grab) { (void)grab; }
 
+void Display_SetVSync(qboolean enabled)
+{
+	/* PVR nativo: pvr_scene_finish sincroniza a 60Hz HW. No-op. */
+	(void)enabled;
+}
+
 #endif /* RENDERER_PVR */
 #endif /* PLATFORM_DC */

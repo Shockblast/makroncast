@@ -94,4 +94,49 @@ void Display_GrabInput(qboolean grab) {
 	}
 }
 
-float Display_GetRefreshRate(void) { return 60.0f; }
+void Display_SetVSync(qboolean enabled)
+{
+	if (!window || !gl_context)
+	{
+		return;
+	}
+
+	if (SDL_GL_SetSwapInterval(enabled ? 1 : 0) < 0)
+	{
+		Com_Printf("Video-Backend: SDL_GL_SetSwapInterval(%d) failed: %s\n",
+			enabled ? 1 : 0, SDL_GetError());
+	}
+}
+
+float Display_GetRefreshRate(void)
+{
+	extern cvar_t *vid_displayrefreshrate;
+
+	if (vid_displayrefreshrate &&
+		(vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified))
+	{
+		vid_displayrefreshrate->modified = false;
+		return vid_displayrefreshrate->value;
+	}
+
+	if (window)
+	{
+		SDL_DisplayMode mode;
+
+		if (SDL_GetWindowDisplayMode(window, &mode) == 0 && mode.refresh_rate > 0)
+		{
+			return (float)mode.refresh_rate;
+		}
+	}
+
+	{
+		SDL_DisplayMode mode;
+
+		if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0)
+		{
+			return (float)mode.refresh_rate;
+		}
+	}
+
+	return 60.0f;
+}

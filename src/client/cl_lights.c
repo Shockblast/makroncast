@@ -200,6 +200,7 @@ CL_AllocDlight(int key)
 		{
 			Mem_Zero(dl, sizeof(*dl));
 			dl->key = key;
+			dl->additive = 1;
 			return dl;
 		}
 	}
@@ -218,6 +219,7 @@ CL_AllocDlight(int key)
 	/* Clean the structure to avoid inheriting stale color/decay values */
 	Mem_Zero(dl, sizeof(*dl));
 	dl->key = key;
+	dl->additive = 1;
 
 	return dl;
 }
@@ -283,6 +285,13 @@ CL_AddDLights(void)
 			continue;
 		}
 
-		V_AddLight(dl->origin, dl->radius, dl->color[0], dl->color[1], dl->color[2]);
+		if (dl->additive)
+		{
+			V_AddAdditiveLight(dl->origin, dl->radius, dl->color[0], dl->color[1], dl->color[2]);
+		}
+		else
+		{
+			V_AddLight(dl->origin, dl->radius, dl->color[0], dl->color[1], dl->color[2]);
+		}
 	}
 }

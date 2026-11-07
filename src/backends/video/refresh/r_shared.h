@@ -643,6 +643,8 @@ extern cvar_t *r_dlights_atlasmax; /* world-dlight budget for the atlas/vertex p
 extern cvar_t *r_dlights_surfsmax; /* dynamic-atlas rebuild budget per frame */
 extern cvar_t *r_dlight_cutoff; /* runtime DLIGHT_CUTOFF (Q2DOS r_lightcutoff) */
 extern cvar_t *r_dlight_fastcull; /* Q2P squared-distance cull instead of AABB */
+extern cvar_t *r_dlight_q3_blend; /* Q3 blob blend: 0 = DST_COLOR,ONE, 1 = SRC_ALPHA,ONE global, 2 = por luz (additive: ONE,ONE) */
+extern cvar_t *r_dlight_gain; /* master de intensidad del modo 1 (multiplica el alpha, 1 = igual que ONE,ONE) */
 extern cvar_t *r_lightmap_saturation; /* jitlight desaturation (1 = off) */
 extern cvar_t *r_lightstyle_epsilon; /* animated-style rebuild band over the baked value (0 = exact) */
 extern cvar_t *r_polyblend;
@@ -735,7 +737,7 @@ extern mtexinfo_t *R_TextureAnimationFrame(const mtexinfo_t *tex, int frame);
 extern qboolean R_AreaVisible(const byte *areabits, mleaf_t *pleaf);
 
 extern cvar_t *r_shadows;
-extern cvar_t *r_shadowalpha;
+extern cvar_t *r_shadow_alpha;
 extern cvar_t *r_laser_2d;
 
 /* Blob Shadows (r_shadows == 2) */

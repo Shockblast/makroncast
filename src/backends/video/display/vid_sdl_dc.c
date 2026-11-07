@@ -116,3 +116,11 @@ qboolean Display_GetDesktopMode(int *pwidth, int *pheight)
 }
 
 void Display_GrabInput(qboolean grab) {}
+
+void Display_SetVSync(qboolean enabled)
+{
+	/* GLdc via SDL on Dreamcast: vblank es HW (VGA 640x480@60Hz), sin
+	 * intervalo configurable. No-op: R_IsVSyncActive() ya refleja r_vsync
+	 * para el pacing de frame.c, el swap recorta a 60 de todos modos. */
+	(void)enabled;
+}

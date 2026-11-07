@@ -96,12 +96,12 @@ R_CalcBlobShadow(const entity_t *ent, blobshadow_t *out)
 	VectorCopy(trace.endpos, out->origin);
 	VectorCopy(trace.plane.normal, out->normal);
 
-	/* Opacity: r_shadowalpha at ground level, fading to 0.1 as the
+	/* Opacity: r_shadow_alpha at ground level, fading to 0.1 as the
 	   entity gets higher (trace.fraction grows with height). */
-	if (r_shadowalpha)
+	if (r_shadow_alpha)
 	{
-		out->alpha = r_shadowalpha->value
-			- (r_shadowalpha->value - 0.1f) * trace.fraction;
+		out->alpha = r_shadow_alpha->value
+			- (r_shadow_alpha->value - 0.1f) * trace.fraction;
 	}
 	else
 	{

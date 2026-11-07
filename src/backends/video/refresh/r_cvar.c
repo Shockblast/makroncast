@@ -44,7 +44,7 @@ cvar_t *r_palettedtexture;
 cvar_t *r_retexturing;
 cvar_t *r_scale8bittextures;
 cvar_t *r_shadow_dist; /* max blob shadow distance from view (0 = unlimited) */
-cvar_t *r_shadowalpha; /* blob shadow opacity at ground, fades to 0.5 with height */
+cvar_t *r_shadow_alpha; /* blob shadow opacity at ground, fades to 0.5 with height */
 cvar_t *r_shadows;   /* 0=none, 1=planar projection (Q2), 2=blob */
 cvar_t *r_speeds;
 cvar_t *r_texturemode;
@@ -74,6 +74,8 @@ cvar_t *r_dlights_atlasmax;
 cvar_t *r_dlights_surfsmax;
 cvar_t *r_dlight_cutoff;
 cvar_t *r_dlight_fastcull;
+cvar_t *r_dlight_q3_blend;
+cvar_t *r_dlight_gain;
 cvar_t *r_lightmap_saturation;
 cvar_t *r_lightstyle_epsilon;
 cvar_t *r_polyblend;
@@ -123,7 +125,7 @@ R_RegisterShared(void)
 	r_lockpvs = Cvar_Get("r_lockpvs", "0", 0);
 	r_lightmap_format = Cvar_Get("r_lightmap_format", "0", CVAR_ARCHIVE);
 	r_shadows = Cvar_Get("r_shadows", "2", CVAR_ARCHIVE);
-	r_shadowalpha = Cvar_Get("r_shadowalpha", "0.75", CVAR_ARCHIVE);
+	r_shadow_alpha = Cvar_Get("r_shadow_alpha", "0.75", CVAR_ARCHIVE);
 	r_max_blob_shadows = Cvar_Get("r_max_blob_shadows", "32", CVAR_ARCHIVE);
 	r_shadow_dist = Cvar_Get("r_shadow_dist", "768", CVAR_ARCHIVE);
 	r_laser_2d = Cvar_Get("r_laser_2d", "1", CVAR_ARCHIVE);
@@ -155,13 +157,15 @@ R_RegisterShared(void)
 	r_dlights_surfsmax = Cvar_Get("r_dlights_surfsmax", "256", CVAR_ARCHIVE);
 	r_dlight_cutoff = Cvar_Get("r_dlight_cutoff", "64", CVAR_ARCHIVE);
 	r_dlight_fastcull = Cvar_Get("r_dlight_fastcull", "0", CVAR_ARCHIVE);
+	r_dlight_q3_blend = Cvar_Get("r_dlight_q3_blend", "0", CVAR_ARCHIVE);
+	r_dlight_gain = Cvar_Get("r_dlight_gain", "1", CVAR_ARCHIVE);
 	r_lightmap_saturation = Cvar_Get("r_lightmap_saturation", "1", CVAR_ARCHIVE);
 	r_lightstyle_epsilon = Cvar_Get("r_lightstyle_epsilon", "0.3", CVAR_ARCHIVE);
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
 	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
 	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);
 	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
-	r_weaponlight = Cvar_Get("r_weaponlight", "1", CVAR_ARCHIVE);
+	r_weaponlight = Cvar_Get("r_weaponlight", "0.1", CVAR_ARCHIVE);
 	r_minlight = Cvar_Get("r_minlight", "0", CVAR_ARCHIVE);
 	r_clear = Cvar_Get("r_clear", "0", 0);
 	/* textures that should always be filtered, even if r_2D_unfiltered or an unfiltered gl mode is used */

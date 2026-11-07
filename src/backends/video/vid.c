@@ -194,8 +194,8 @@ VID_CheckChanges(void)
 void 
 VID_WriteScreenshot(int width, int height, int comp, const void* data)
 {
-	/* EXPERIMENTAL (uncommitted): minimal TGA writer so the r_shot_after
-	 * A/B scaffolding produces files. Names: <gamedir>/scrnshot/shotNNNN.tga */
+	/* Minimal TGA writer for the screenshot command.
+	 * Names: <gamedir>/scrnshot/shotNNNN.tga */
 	char path[MAX_OSPATH];
 	char dir[MAX_OSPATH];
 	FILE *f;

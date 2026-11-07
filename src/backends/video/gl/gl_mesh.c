@@ -277,6 +277,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	image_t *skin;
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
+	float minlight;
 	static int warn_count;
 
 	if (!(currententity->flags & RF_WEAPONMODEL))
@@ -396,21 +397,26 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		}
 	}
 
-	if (currententity->flags & RF_MINLIGHT && r_weaponlight->value)
+	if (currententity->flags & RF_MINLIGHT)
 	{
-		for (i = 0; i < 3; i++)
-		{
-			if (shadelight[i] > 0.1)
-			{
-				break;
-			}
-		}
+		minlight = Q_clamp(r_weaponlight->value, 0.0f, 1.0f);
 
-		if (i == 3)
+		if (minlight > 0.0f)
 		{
-			shadelight[0] = 0.1;
-			shadelight[1] = 0.1;
-			shadelight[2] = 0.1;
+			for (i = 0; i < 3; i++)
+			{
+				if (shadelight[i] > minlight)
+				{
+					break;
+				}
+			}
+
+			if (i == 3)
+			{
+				shadelight[0] = minlight;
+				shadelight[1] = minlight;
+				shadelight[2] = minlight;
+			}
 		}
 	}
 

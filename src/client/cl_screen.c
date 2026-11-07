@@ -1006,8 +1006,6 @@ static void
 DrawHUDStringScaled(const char *string, int x, int y, int centerwidth, int xor, float factor)
 {
 	int margin;
-	int i;
-
 	margin = x;
 
 	while (*string)
@@ -1929,45 +1927,6 @@ SCR_UpdateScreen(void)
 
 	SCR_Framecounter();
 	Metrics_End();
-
-	/* NOTE: must run BEFORE R_EndFrame (swap): glReadPixels reads the
-	 * back buffer, whose content is undefined after the swap. */
-
-	/* EXPERIMENTAL auto-screenshot (uncommitted scaffolding): r_shot_after N
-	 * takes a screenshot after N ready in-world frames. For visual A/B of
-	 * map variants (e.g. base1 vs base1v2) without typing in the emulator. */
-	{
-		static cvar_t *shot_after;
-		static int shot_left;
-
-		if (!shot_after)
-		{
-			shot_after = Cvar_Get("r_shot_after", "0", 0);
-		}
-
-		if (shot_after && shot_after->value > 0.0f && shot_left == 0)
-		{
-			shot_left = (int)shot_after->value;
-			Cvar_SetValue("r_shot_after", 0.0f);
-		}
-
-		/* Count only ready in-world frames so load/menu/precache time
-		 * doesn't eat the budget. Keep the console forced shut while
-		 * armed so the capture shows the world, not the console. */
-		if (shot_left > 0 && cls.state == ca_active && cl.refresh_prepped)
-		{
-			con.display = 0;
-			con.current = 0;
-			cls.key_dest = key_game;
-			scr_con_current = 0.0f; /* snap the console shut */
-			shot_left--;
-
-			if (shot_left == 0)
-			{
-				R_ScreenShot();
-			}
-		}
-	}
 
 	Metrics_Begin("R_EndFrame");
 	R_EndFrame();

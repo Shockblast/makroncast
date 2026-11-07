@@ -62,6 +62,7 @@ typedef struct {
 	vec3_t	origin;
 	vec3_t	color;
 	float	intensity;
+	int		additive; /* Q3: 1 = ONE,ONE pool, 0 = DST_COLOR,ONE pool */
 } dlight_t;
 
 typedef struct {

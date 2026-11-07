@@ -767,14 +767,57 @@ void PVR_DrawWorldLightmaps(void)
 
 /* Q3 projected dlight blob for r_dynamic == 2 (PVR): per-pixel pools
  * over the static multiply, same projection as the GL R_RenderDlightsQ3
- * (planar basis from the plane normal, inverse-square ***dlight*** blob,
- * DST_COLOR,ONE). World walk plus deferred brush-entity entries (doors,
- * platforms: same blob under the entity MVP). Whole-fan emit via PVR_EmitPoly (TA strip discipline + near-clip stay
+ * (planar basis from the plane normal, inverse-square ***dlight*** blob).
+ * Blend follows r_dlight_q3_blend like the GL pass: 0 = DST_COLOR,ONE,
+ * 1 = SRC_ALPHA,ONE global (vertex alpha = modulate x r_dlight_gain),
+ * 2 = per-light Q3 (additive: ONE,ONE, gain premultiplied in RGB).
+ * Whole-fan emit via PVR_EmitPoly (TA strip discipline + near-clip stay
  * in the proven path); CLAMP makes out-of-blob verts sample the dark
  * border instead of tiling. Vertex dlights stay on underneath (the PVR
  * base is vertex-lit), so the blob gain is halved to avoid double-hot
  * centers. */
 #define PVR_DLIGHTQ3_GAIN 0.5f
+
+/* Blend selector mirror of the GL Q3 pass (r_dlight_q3_blend):
+ * 0 = DST_COLOR,ONE; 1 = SRC_ALPHA,ONE global; 2 = per-light Q3
+ * (additive: ONE,ONE). r_dlight_gain scales mode 1 (vertex alpha)
+ * and mode-2 additive pools (premultiplied RGB), like the GL fill. */
+static int
+PVR_DlightQ3Blend(const dlight_t *dl)
+{
+	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+	{
+		return 1;
+	}
+	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2 && dl->additive)
+	{
+		return 2;
+	}
+	return 0;
+}
+
+static void
+PVR_DlightQ3ApplyBlend(int mode, int *cur)
+{
+	if (mode == *cur)
+	{
+		return;
+	}
+	if (mode == 1)
+	{
+		PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE);
+	}
+	else if (mode == 2)
+	{
+		PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);
+	}
+	else
+	{
+		PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ONE);
+	}
+	*cur = mode;
+	PVR_FlushState();
+}
 
 void
 PVR_DrawDlightsQ3(void)
@@ -794,8 +837,11 @@ PVR_DrawDlightsQ3(void)
 	byte vclip[PVR_MAX_POLY_VERTS];
 	uint64_t andbits;
 	float *v;
+	float gain, alpha;
 	int tr_open = 0;
-	unsigned r, g, b;
+	int blend_cur = -1;
+	int bmode = 0;
+	unsigned r, g, b, a;
 	qboolean backface;
 	qboolean rotated;
 	int clip;
@@ -812,6 +858,7 @@ PVR_DrawDlightsQ3(void)
 		return;
 
 	limit = R_DlightWorldLimit();
+	gain = (r_dlight_gain) ? r_dlight_gain->value : 1.0f;
 
 	/* World-space pass: never depend on caller matrix state. */
 	PVR_RestoreWorldMatrix();
@@ -862,6 +909,7 @@ PVR_DrawDlightsQ3(void)
 				if (radius < 1.0f)
 					continue;
 				scale = 1.0f / radius;
+				bmode = PVR_DlightQ3Blend(dl);
 
 				VectorCopy(dl->origin, dlorigin);
 
@@ -921,9 +969,30 @@ PVR_DrawDlightsQ3(void)
 							}
 						}
 
-						fr = fcol[0] * modulate;
-						fg = fcol[1] * modulate;
-						fb = fcol[2] * modulate;
+						if (bmode == 1)
+						{
+							alpha = modulate * gain;
+
+							if (alpha > 1.0f)
+							{
+								alpha = 1.0f;
+							}
+							fr = fcol[0];
+							fg = fcol[1];
+							fb = fcol[2];
+						}
+						else if (bmode == 2)
+						{
+							fr = fcol[0] * modulate * gain;
+							fg = fcol[1] * modulate * gain;
+							fb = fcol[2] * modulate * gain;
+						}
+						else
+						{
+							fr = fcol[0] * modulate;
+							fg = fcol[1] * modulate;
+							fb = fcol[2] * modulate;
+						}
 						if (fr < 0.0f)
 							fr = 0.0f;
 						else if (fr > 255.0f)
@@ -939,7 +1008,15 @@ PVR_DrawDlightsQ3(void)
 						r = (unsigned)fr;
 						g = (unsigned)fg;
 						b = (unsigned)fb;
-						col[j] = PVR_PackARGB(255u, r, g, b);
+						if (bmode == 1)
+						{
+							a = (unsigned)(alpha * 255.0f);
+						}
+						else
+						{
+							a = 255u;
+						}
+						col[j] = PVR_PackARGB(a, r, g, b);
 						vclip[j] = (byte)clip;
 						andbits &= (uint64_t)vclip[j];
 						v += VERTEXSIZE;
@@ -950,11 +1027,11 @@ PVR_DrawDlightsQ3(void)
 					if (!tr_open)
 					{
 						PVR_ListBegin(PVR_LIST_TR_POLY);
-						PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ONE);
 						PVR_SetTexEnv(PVR_GL_MODULATE);
 						PVR_SetWrap(PVR_WRAP_CLAMP);
 						tr_open = 1;
 					}
+					PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
 					PVR_BindTexture(r_dlighttexture);
 					PVR_FlushState();
 					PVR_EmitPoly(p, uu, vv, col);
@@ -1019,6 +1096,7 @@ PVR_DrawDlightsQ3(void)
 			if (radius < 1.0f)
 				continue;
 			scale = 1.0f / radius;
+			bmode = PVR_DlightQ3Blend(dl);
 
 			VectorSubtract(dl->origin, e->origin, dlorigin);
 			if (rotated)
@@ -1085,9 +1163,30 @@ PVR_DrawDlightsQ3(void)
 						}
 					}
 
-					fr = fcol[0] * modulate;
-					fg = fcol[1] * modulate;
-					fb = fcol[2] * modulate;
+					if (bmode == 1)
+					{
+						alpha = modulate * gain;
+
+						if (alpha > 1.0f)
+						{
+							alpha = 1.0f;
+						}
+						fr = fcol[0];
+						fg = fcol[1];
+						fb = fcol[2];
+					}
+					else if (bmode == 2)
+					{
+						fr = fcol[0] * modulate * gain;
+						fg = fcol[1] * modulate * gain;
+						fb = fcol[2] * modulate * gain;
+					}
+					else
+					{
+						fr = fcol[0] * modulate;
+						fg = fcol[1] * modulate;
+						fb = fcol[2] * modulate;
+					}
 					if (fr < 0.0f)
 						fr = 0.0f;
 					else if (fr > 255.0f)
@@ -1103,7 +1202,15 @@ PVR_DrawDlightsQ3(void)
 					r = (unsigned)fr;
 					g = (unsigned)fg;
 					b = (unsigned)fb;
-					col[j] = PVR_PackARGB(255u, r, g, b);
+					if (bmode == 1)
+					{
+						a = (unsigned)(alpha * 255.0f);
+					}
+					else
+					{
+						a = 255u;
+					}
+					col[j] = PVR_PackARGB(a, r, g, b);
 					vclip[j] = (byte)clip;
 					andbits &= (uint64_t)vclip[j];
 					v += VERTEXSIZE;
@@ -1114,11 +1221,11 @@ PVR_DrawDlightsQ3(void)
 				if (!tr_open)
 				{
 					PVR_ListBegin(PVR_LIST_TR_POLY);
-					PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ONE);
 					PVR_SetTexEnv(PVR_GL_MODULATE);
 					PVR_SetWrap(PVR_WRAP_CLAMP);
 					tr_open = 1;
 				}
+				PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
 				PVR_SetupBrushMatrices(e);
 				PVR_BindTexture(r_dlighttexture);
 				PVR_FlushState();

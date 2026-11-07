@@ -31,6 +31,9 @@ void     Display_SwapBuffers(void);
 float    Display_GetRefreshRate(void);
 qboolean Display_GetDesktopMode(int *pwidth, int *pheight);
 
+/* VSync control (PC: SDL swap interval; DC: no-op, vblank es HW) */
+void     Display_SetVSync(qboolean enabled);
+
 /* App State */
 void     Display_AppActivate(qboolean active);
 void     Display_GrabInput(qboolean grab);

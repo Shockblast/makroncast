@@ -1470,6 +1470,7 @@ R_RenderDlightsQ3(void)
 {
 	int i, lnum;
 	float cutoff;
+	float gain, alpha, g0, g1, g2;
 	int limit;
 
 	c_q3blob_marked = 0;
@@ -1492,6 +1493,7 @@ R_RenderDlightsQ3(void)
 	cutoff = R_DlightCutoff();
 	(void)cutoff;
 	limit = R_DlightWorldLimit();
+	gain = (r_dlight_gain) ? r_dlight_gain->value : 1.0f;
 
 	/* Brush entities draw multitextured and leave TMU1 enabled with a
 	 * stale lightmap bound: a single-unit draw would MODULATE the pool
@@ -1511,10 +1513,18 @@ R_RenderDlightsQ3(void)
 
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
-	/* Reverted to Q3 faithful (requested): DST_COLOR,ONE -- the pool
-	 * scales with the base (respects darkness, never blows out).
-	 * Tradeoff: pitch-black corners barely lift (dst ~ 0 adds ~ 0). */
-	glBlendFunc(GL_DST_COLOR, GL_ONE);
+	/* r_dlight_q3_blend (en caliente, se lee por frame):
+	 * 0 (default): Q3 fiel DST_COLOR,ONE en todas.
+	 * 1: SRC_ALPHA,ONE global (alpha = modulate x r_dlight_gain).
+	 * 2: por luz como Q3 (dl->additive: ONE,ONE; resto: DST_COLOR,ONE). */
+	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+	{
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	}
+	else
+	{
+		glBlendFunc(GL_DST_COLOR, GL_ONE);
+	}
 	/* Decal-style depth: the pool re-emits the base polys, so EQUAL
 	 * should hold -- but depth precision varies with angle/distance
 	 * and EQUAL is fragile there (pool vanishes at a turn). LEQUAL
@@ -1621,6 +1631,19 @@ R_RenderDlightsQ3(void)
 					continue;
 				}
 				scale = 1.0f / radius;
+
+				/* Modo 2 (por luz, Q3): las aditivas van ONE,ONE. */
+				if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2)
+				{
+					if (dl->additive)
+					{
+						glBlendFunc(GL_ONE, GL_ONE);
+					}
+					else
+					{
+						glBlendFunc(GL_DST_COLOR, GL_ONE);
+					}
+				}
 
 				if (ent)
 				{
@@ -1739,14 +1762,57 @@ R_RenderDlightsQ3(void)
 							}
 						}
 						vclip[j] = (byte)clip;
-						/* Vertex color carries height-modulate only; the
-						 * blob texel (zero border ring) does the circular
-						 * cutoff. Blacking clipped verts here would cut
-						 * dark wedges into the pool on coarse fans. */
-						vcol[j][0] = (byte)(fcolor[0] * modulate);
-						vcol[j][1] = (byte)(fcolor[1] * modulate);
-						vcol[j][2] = (byte)(fcolor[2] * modulate);
-						vcol[j][3] = 255;
+						/* Modo 1 (SRC_ALPHA,ONE global): el RGB lleva el tinte y el
+						 * alpha la intensidad (lineal en modulate x gain).
+						 * Modo 2 + luz aditiva (ONE,ONE, ignora A): el gain
+						 * va premultiplicado en el RGB (clamp 255).
+						 * Resto (0, o 2 no-aditiva): RGB lleva tinte x
+						 * modulate. No apagar el RGB en verts clipados evita
+						 * cortes en abanicos gruesos; el borde cero del blob
+						 * hace el recorte circular. */
+						if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+						{
+							alpha = modulate * gain;
+
+							if (alpha > 1.0f)
+							{
+								alpha = 1.0f;
+							}
+							vcol[j][0] = (byte)fcolor[0];
+							vcol[j][1] = (byte)fcolor[1];
+							vcol[j][2] = (byte)fcolor[2];
+							vcol[j][3] = (byte)(alpha * 255.0f);
+						}
+						else if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2 && dl->additive)
+						{
+							g0 = fcolor[0] * modulate * gain;
+							g1 = fcolor[1] * modulate * gain;
+							g2 = fcolor[2] * modulate * gain;
+
+							if (g0 > 255.0f)
+							{
+								g0 = 255.0f;
+							}
+							if (g1 > 255.0f)
+							{
+								g1 = 255.0f;
+							}
+							if (g2 > 255.0f)
+							{
+								g2 = 255.0f;
+							}
+							vcol[j][0] = (byte)g0;
+							vcol[j][1] = (byte)g1;
+							vcol[j][2] = (byte)g2;
+							vcol[j][3] = (byte)(modulate * 255.0f);
+						}
+						else
+						{
+							vcol[j][0] = (byte)(fcolor[0] * modulate);
+							vcol[j][1] = (byte)(fcolor[1] * modulate);
+							vcol[j][2] = (byte)(fcolor[2] * modulate);
+							vcol[j][3] = (byte)(modulate * 255.0f);
+						}
 						v += VERTEXSIZE;
 					}
 
@@ -1777,7 +1843,7 @@ R_RenderDlightsQ3(void)
 							col[nout * 4 + 0] = vcol[idx[k]][0];
 							col[nout * 4 + 1] = vcol[idx[k]][1];
 							col[nout * 4 + 2] = vcol[idx[k]][2];
-							col[nout * 4 + 3] = 255;
+							col[nout * 4 + 3] = vcol[idx[k]][3];
 							nout++;
 						}
 					}
