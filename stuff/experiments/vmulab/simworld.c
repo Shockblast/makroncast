@@ -47,6 +47,17 @@ mkworld(world_t *w, uint8_t map_id)
 	w->max_health = 100;
 	w->weapon = 7;
 	w->nitems = 42;
+
+	for (i = 0; i < 42; i++)
+	{
+		w->inv[i] = (uint16_t)((i * 37) % 301);
+	}
+
+	for (i = 0; i < 6; i++)
+	{
+		w->caps[i] = mkvl_cap_defaults[i];
+	}
+	w->caps[1] = 150;	/* bandolier: tope subido */
 	strcpy(w->spawnpoint, "start");
 	w->porg[0] = 100.0f;
 	w->porg[1] = -200.0f;

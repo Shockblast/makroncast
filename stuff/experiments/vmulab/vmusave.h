@@ -33,6 +33,17 @@
 #define MKVL_K5REC_SIZE 14	/* kind u8 + item u8 + org 12 */
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
+/* Bits de pflags (cola de jugador): no cambian el tamaño. */
+#define MKVL_PFLAG_ONGROUND 1
+#define MKVL_PFLAG_EXACT 2
+#define MKVL_PFLAG_DUCKED 4
+
+/* Topes de munición (cola tras el jugador; 6x u16 LE). Ausentes en
+   saves viejos -> defaults de InitClientPersistant. */
+#define MKVL_CAP_COUNT 6
+
+extern const uint16_t mkvl_cap_defaults[MKVL_CAP_COUNT];
+
 /* Contenedor VMS (KOS): cabecera 128 B + icono 512 B + payload a 512 */
 #define MKVL_VMS_HDR 128
 #define MKVL_VMS_ICON 512
@@ -89,6 +100,8 @@ typedef struct {
 	float porigin[3];
 	float pitch, yaw;
 	uint8_t pflags;		/* bit0 onground, bit1 exact-respawn */
+	uint16_t caps[MKVL_CAP_COUNT];	/* topes munición (cola opcional) */
+	int has_caps;		/* 0 = ausentes (defaults al aplicar) */
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */

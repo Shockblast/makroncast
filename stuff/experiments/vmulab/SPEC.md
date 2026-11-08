@@ -94,6 +94,13 @@ completa + todos los monstruos vivos.
 ..  k5count u16 + records de 14 B (kind u8=5, item u8, origin 3xf32):
       items dropeados por el jugador (típico 0 en SP)
 ..  player: origin 3xf32 + pitch,yaw 2xf32 + pflags u8 (21 B)
+..  caps: 6x u16 topes de munición (bullets/shells/rockets/grenades/
+      cells/slugs, 12 B). Cola opcional: ausente en saves v0
+      tempranos → defaults `{200,100,50,50,200,50}` (InitClientPersistant).
+      El parse tolera la cola ausente pero rechaza restos de otro tamaño
+      (extensibilidad sin bump de versión). Sin topes, el apply dejaba
+      `max_*` a 0 y el engine rechazaba todos los pickups (bug real
+      cazado jugando en PC).
       bit0 = onground al guardar; bit1 = exact-respawn permitido
       (aire/caída → fallback a la entrada del nivel, nunca una caída mortal)
 ```

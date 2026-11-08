@@ -74,8 +74,12 @@ def main():
     p += 2
     mask = pay[p:p + (entcount + 7) // 8]
     bits = [i for i in range(entcount) if mask[i >> 3] & (1 << (i & 7))]
+    caps = ()
+    if p + (entcount + 7) // 8 + 12 <= len(pay):
+        caps = struct.unpack_from("<6H", pay, p + (entcount + 7) // 8)
     print("hp %d/%d weapon %d items %d mons %d/%d ents %d maskbits %s" %
           (hp, maxhp, weap, itemcount, len(rec), moncount, entcount, bits))
+    print("caps:", caps if caps else "(defaults)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

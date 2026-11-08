@@ -817,16 +817,32 @@ SV_CheckVMU_f(void)
 		Com_Printf("    hp %d/%d weapon %d items %d mons %d ents %d k2 %d k5 %d\n",
 			s.health, s.max_health, s.weapon, s.itemcount,
 			s.moncount, s.entcount, s.k2count, s.k5count);
+		Com_Printf("    caps %d/%d/%d/%d/%d/%d%s\n",
+			s.caps[0], s.caps[1], s.caps[2],
+			s.caps[3], s.caps[4], s.caps[5],
+			s.has_caps ? "" : " (defaults)");
 
 		{
 			int b, nbits = 0;
+			int same = VMU_SpawnReady() &&
+				(mkvl_map_id(sv.name) == u.map_ids[i]);
 
 			for (b = 0; b < s.entcount; b++)
 			{
-				if (s.mask[b >> 3] & (uint8_t)(1 << (b & 7)))
+				if (!(s.mask[b >> 3] & (uint8_t)(1 << (b & 7))))
 				{
-					nbits++;
+					continue;
 				}
+
+				if ((nbits < 40) && same)
+				{
+					const char *cn = G_VMU_LumpClass(b);
+
+					Com_Printf("      bit %d: %s\n", b,
+						cn ? cn : "?");
+				}
+
+				nbits++;
 			}
 
 			Com_Printf("    changed bits: %d\n", nbits);

@@ -14,6 +14,9 @@ const char *const mkvl_map_names[] = {
 	"ware1", "ware2", "waste1", "waste2", "waste3"
 };
 
+const uint16_t mkvl_cap_defaults[MKVL_CAP_COUNT] =
+	{ 200, 100, 50, 50, 200, 50 };
+
 const int mkvl_map_count =
 	(int)(sizeof(mkvl_map_names) / sizeof(mkvl_map_names[0]));
 
@@ -253,7 +256,8 @@ mkvl_payload_len(const mkvl_save_t *s)
 	return MKVL_BASE_SIZE + (size_t)s->itemcount * 2 + 2 +
 		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
 		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
-		(size_t)s->k5count * MKVL_K5REC_SIZE + MKVL_PLAYER_SIZE;
+		(size_t)s->k5count * MKVL_K5REC_SIZE + MKVL_PLAYER_SIZE +
+		MKVL_CAP_COUNT * 2;
 }
 
 size_t
@@ -341,6 +345,11 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 	mkvl_put_f32(buf, &pos, cap, s->pitch, &ok);
 	mkvl_put_f32(buf, &pos, cap, s->yaw, &ok);
 	mkvl_put_u8(buf, &pos, cap, s->pflags, &ok);
+
+	for (i = 0; i < MKVL_CAP_COUNT; i++)
+	{
+		mkvl_put_u16(buf, &pos, cap, s->caps[i], &ok);
+	}
 
 	if (!ok)
 	{
@@ -488,11 +497,36 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->yaw = mkvl_get_f32(buf, &pos, len, &ok);
 	s->pflags = mkvl_get_u8(buf, &pos, len, &ok);
 
-	if (!ok || pos != len)
+	if (!ok)
 	{
 		return -14;
 	}
 
+	/* cola de topes: tolerante (ausente en saves viejos -> defaults) */
+	s->has_caps = 0;
+
+	if (pos == len)
+	{
+		memcpy(s->caps, mkvl_cap_defaults, sizeof(s->caps));
+		return 0;
+	}
+
+	if (pos + MKVL_CAP_COUNT * 2 != len)
+	{
+		return -15;
+	}
+
+	for (i = 0; i < MKVL_CAP_COUNT; i++)
+	{
+		s->caps[i] = mkvl_get_u16(buf, &pos, len, &ok);
+	}
+
+	if (!ok)
+	{
+		return -16;
+	}
+
+	s->has_caps = 1;
 	return 0;
 }
 

@@ -125,7 +125,9 @@ world_build(const world_t *w, mkvl_save_t *s, wscratch_t *ws)
 	s->porigin[2] = w->porg[2];
 	s->pitch = w->pitch;
 	s->yaw = w->yaw;
-	s->pflags = (uint8_t)((w->onground ? 1 : 0) | 2);
+	s->pflags = (uint8_t)((w->onground ? MKVL_PFLAG_ONGROUND : 0) |
+		MKVL_PFLAG_EXACT);
+	memcpy(s->caps, w->caps, sizeof(s->caps));
 
 	return 0;
 }
@@ -325,7 +327,11 @@ world_apply(world_t *w, const uint8_t *payload, size_t len, int world_only)
 		w->porg[2] = s.porigin[2];
 		w->pitch = s.pitch;
 		w->yaw = s.yaw;
-		w->onground = (s.pflags & 1) != 0;
+		w->onground = (s.pflags & MKVL_PFLAG_ONGROUND) != 0;
+		if (!world_only)
+		{
+			memcpy(w->caps, s.caps, sizeof(w->caps));
+		}
 		w->health = s.health;
 		w->max_health = s.max_health;
 		w->weapon = s.weapon;
@@ -405,7 +411,8 @@ world_diff(const world_t *a, const world_t *b, int world_only)
 			!feq(a->porg[2], b->porg[2]) ||
 			!feq(a->pitch, b->pitch) || !feq(a->yaw, b->yaw) ||
 			a->onground != b->onground || a->health != b->health ||
-			a->weapon != b->weapon)
+			a->weapon != b->weapon ||
+			memcmp(a->caps, b->caps, sizeof(a->caps)) != 0)
 		{
 			printf("diff jugador\n");
 			bad++;

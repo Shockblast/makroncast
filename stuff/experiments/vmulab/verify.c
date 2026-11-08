@@ -77,6 +77,10 @@ mkfill(mkvl_save_t *s, const char *map, int skill,
 	s->pitch = -5.0f;
 	s->yaw = 90.0f;
 	s->pflags = 3;
+	for (i = 0; i < MKVL_CAP_COUNT; i++)
+	{
+		s->caps[i] = mkvl_cap_defaults[i];
+	}
 }
 
 static void
@@ -101,6 +105,8 @@ t_one(const char *name, const char *map, int skill,
 		back.health == s.health && back.itemcount == s.itemcount &&
 		back.weapon == s.weapon && back.pflags == s.pflags,
 		"%s: cabecera difiere", name);
+	CHECK(memcmp(back.caps, s.caps, sizeof(s.caps)) == 0,
+		"%s: topes difieren", name);
 	CHECK(back.moncount == s.moncount && back.entcount == s.entcount,
 		"%s: conteos difieren", name);
 	CHECK(strcmp(back.spawnpoint, s.spawnpoint) == 0,
@@ -158,7 +164,7 @@ t_corrupt(void)
 	/* CRC roto. */
 	len = mkvl_build(buf, sizeof(buf), &s);
 	CHECK(len > 0, "corrupt: build2 falló");
-	buf[len - 1] ^= 0xFF;
+	buf[10] ^= 0xFF;	/* health (100): flip visible en mod-255 */
 	memset(&back, 0, sizeof(back));
 	rc = mkvl_parse(buf, len, &back);
 	CHECK(rc == -5, "corrupt: fletcher rc=%d, espero -5", rc);

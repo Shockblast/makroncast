@@ -256,6 +256,12 @@ VMU_SpawnReady(void)
 	return (qboolean)vmu_ready;
 }
 
+const char *
+G_VMU_LumpClass(int lumpidx)
+{
+	return VMU_SpawnClassName(lumpidx);
+}
+
 int
 VMU_SpawnIndex(int edictnum)
 {

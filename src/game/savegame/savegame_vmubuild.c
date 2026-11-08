@@ -118,6 +118,13 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		return 0;
 	}
 
+	s.caps[0] = (uint16_t)cl->pers.max_bullets;
+	s.caps[1] = (uint16_t)cl->pers.max_shells;
+	s.caps[2] = (uint16_t)cl->pers.max_rockets;
+	s.caps[3] = (uint16_t)cl->pers.max_grenades;
+	s.caps[4] = (uint16_t)cl->pers.max_cells;
+	s.caps[5] = (uint16_t)cl->pers.max_slugs;
+
 	s.itemcount = (uint16_t)itemcount;
 
 	if (strlen(game.spawnpoint) >= MKVL_SPAWNPOINT_LEN)

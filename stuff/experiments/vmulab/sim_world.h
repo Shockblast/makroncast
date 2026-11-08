@@ -58,6 +58,7 @@ typedef struct {
 	float porg[3], pitch, yaw;
 	int onground;
 	uint8_t health, max_health, weapon, skill, serverflags;	char spawnpoint[MKVL_SPAWNPOINT_LEN];
+	uint16_t caps[6];
 	uint16_t inv[MKVL_MAX_INVENTORY];
 	uint16_t nitems;
 	uint8_t map_id;

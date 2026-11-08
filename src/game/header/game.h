@@ -123,6 +123,7 @@ void G_VMU_PreSpawn(int serverflags);	/* continúa sesión */
 void G_VMU_SetAutosaved(qboolean v);
 int G_VMU_ServerFlags(void);
 qboolean G_VMU_CanBuild(void);	/* hay jugador vivo para guardar */
+const char *G_VMU_LumpClass(int lumpidx);	/* classname del lump */
 void G_VMU_Stat(void);
 qboolean VMU_SpawnReady(void);
 int VMU_SpawnLumpCount(void);

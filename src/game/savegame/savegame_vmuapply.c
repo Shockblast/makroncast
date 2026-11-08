@@ -242,6 +242,12 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		pers->power_cubes = 0;
 		pers->score = 0;
+		pers->max_bullets = (int)s.caps[0];
+		pers->max_shells = (int)s.caps[1];
+		pers->max_rockets = (int)s.caps[2];
+		pers->max_grenades = (int)s.caps[3];
+		pers->max_cells = (int)s.caps[4];
+		pers->max_slugs = (int)s.caps[5];
 		pers->selected_item = -1;
 		pers->game_helpchanged = 0;
 		pers->helpchanged = 0;
