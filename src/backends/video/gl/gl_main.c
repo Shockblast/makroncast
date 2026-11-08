@@ -1733,28 +1733,16 @@ R_Init(void)
 
 	Arch_InitConfig();
 
-	// ----
-
-	R_SetDefaultState();
-	Sys_DebugPrintf("Set Default State\n");
-	
+	R_SetDefaultState();	
 	Scrap_Init();
-	Sys_DebugPrintf("Scrap Init\n");
 	R_InitImages();         /* Unified manager */
 	R_InitRendererImages(); /* GL implementation */
-	Sys_DebugPrintf("R Init Images\n");
 	Mod_Init();
-	Sys_DebugPrintf("Mod Init\n");
 	R_InitParticleTexture();
-	Sys_DebugPrintf("R Init Particle Texture\n");
 	R_InitDlightTexture();
-	Sys_DebugPrintf("R Init Dlight Texture\n");
 	R_InitBlobShadow();
-	Sys_DebugPrintf("R Init Blob Shadow\n");
 	Draw_InitLocal();
-	Sys_DebugPrintf("Draw Init Local\n");
 	R_InitGLBuffer();
-	Sys_DebugPrintf("R Init GL Buffer\n");
 
 	return true;
 }

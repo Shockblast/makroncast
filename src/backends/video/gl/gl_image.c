@@ -638,7 +638,7 @@ R_LightScaleTexture(unsigned *in, int inwidth,
 {
 	static int log_count = 0;
 	if (log_count < 10) {
-		Com_Printf("R_LightScaleTexture: size %dx%d, only_gamma=%d\n", inwidth, inheight, only_gamma);
+		Com_DPrintf("R_LightScaleTexture: size %dx%d, only_gamma=%d\n", inwidth, inheight, only_gamma);
 		log_count++;
 	}
 
@@ -1690,13 +1690,13 @@ R_InitRendererImages(void)
 		// Set the shared palette for raw texture (used by cinematics)
 		// We use glColorTableEXT directly because it's already gamma corrected
 		glColorTableEXT(GL_TEXTURE_2D, GL_RGBA8, 256, GL_RGBA, GL_UNSIGNED_BYTE, pal_rgba);
-		Com_Printf("R_InitImages: Set palette for gl_raw_texnum\n");
+		Com_DPrintf("R_InitImages: Set palette for gl_raw_texnum\n");
 	}
 
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
-	Com_Printf("R_InitImages: gl_raw_texnum = %d\n", gl_raw_texnum);
+	Com_DPrintf("R_InitImages: gl_raw_texnum = %d\n", gl_raw_texnum);
 }
 
 void

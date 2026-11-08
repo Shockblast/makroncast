@@ -101,6 +101,7 @@ void OS_Error(const char *string)
 #ifndef DEDICATED_ONLY
 	CL_Shutdown();
 #endif
+	Qcommon_MarkCrashed();
 	Qcommon_Shutdown();
 
 	fprintf(stderr, "Error: %s\n", string);

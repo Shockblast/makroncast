@@ -96,7 +96,7 @@ void R_LoadMapFlares(const char *mapname) {
 	mk_flare_header_t *hdr = (mk_flare_header_t *)buffer;
 
 	if (memcmp(hdr->magic, MK_FLARE_MAGIC, 4) != 0 || hdr->version != MK_FLARE_VERSION) {
-		Com_Printf("[FLARE] Corrupt file or incompatible version: %s\n", name);
+		Com_DPrintf("[FLARE] Corrupt file or incompatible version: %s\n", name);
 		FS_FreeFile(buffer);
 		return;
 	}
@@ -110,9 +110,9 @@ void R_LoadMapFlares(const char *mapname) {
 		mk_flare_entry_t *entries = (mk_flare_entry_t *)(buffer + sizeof(mk_flare_header_t));
 		memcpy(r_flares, entries, count * sizeof(mk_flare_entry_t));
 		r_numflares = count;
-		Com_Printf("[FLARE] Loaded %d light flares from %s\n", r_numflares, name);
+		Com_DPrintf("[FLARE] Loaded %d light flares from %s\n", r_numflares, name);
 	} else {
-		Com_Printf("[FLARE] Inconsistent file size: %s\n", name);
+		Com_DPrintf("[FLARE] Inconsistent file size: %s\n", name);
 	}
 
 	FS_FreeFile(buffer);
@@ -174,7 +174,7 @@ void R_LoadFlareTextures(void)
 	}
 
 	/* Loader proof (also visible on serial): indexed f_* variants. */
-	Com_Printf("[FLARE] Textures: %d glow + %d lens variants\n",
+	Com_DPrintf("[FLARE] Textures: %d glow + %d lens variants\n",
 		   r_numflaretex, r_numlenstex);
 }
 

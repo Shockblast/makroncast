@@ -571,7 +571,7 @@ ED_LoadFlares(const char *mapname)
 	Mem_Zero(r_flarehide, sizeof(r_flarehide));
 
 	FS_FreeFile(buffer);
-	Com_Printf("[FLARE] Loaded %d light flares from %s\n", r_numflares, path);
+	Com_DPrintf("[FLARE] Loaded %d light flares from %s\n", r_numflares, path);
 	return true;
 
 fail:

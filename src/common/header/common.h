@@ -758,6 +758,9 @@ void Qcommon_Init(int argc, char **argv);
 void Qcommon_ExecConfigs(qboolean addEarlyCmds);
 const char* Qcommon_GetInitialGame(void);
 void Qcommon_Shutdown(void);
+/* Marks the shutdown as crash-driven so the debug crash dump only
+   prints on real crashes (never an empty header on clean quits). */
+void Qcommon_MarkCrashed(void);
 
 /* RAMView debug companion (PC-only; no-ops elsewhere). */
 void RAMView_Init(void);

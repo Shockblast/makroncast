@@ -39,7 +39,7 @@ void R_InitImages(void)
 	if (r_images)
 		return;
 
-	Com_Printf("R_InitImages: Initializing unified resource manager (%d slots)\n", MAX_RIMAGES);
+	Com_DPrintf("R_InitImages: Initializing unified resource manager (%d slots)\n", MAX_RIMAGES);
 	
 	size_t alloc_size = sizeof(image_t) * MAX_RIMAGES;
 	

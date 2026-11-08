@@ -85,6 +85,16 @@ char userGivenGame[MAX_QPATH];
 // Hack for the signal handlers.
 qboolean quitnextframe;
 
+/* Set when shutting down from a fatal error (OS_Error). The debug
+   crash dump only prints in that case, never on clean quits. */
+static qboolean com_crashed = false;
+
+void
+Qcommon_MarkCrashed(void)
+{
+	com_crashed = true;
+}
+
 static void Qcommon_Frame(int usec);
 
 // ----
@@ -832,7 +842,11 @@ Qcommon_Shutdown(void)
 
 #ifdef DEBUG_BUILD
 	Mem_DebugLeakReport();
-	Mem_DebugCrashDump();
+
+	if (com_crashed)
+	{
+		Mem_DebugCrashDump();
+	}
 #endif
 
 #ifdef PLATFORM_PC

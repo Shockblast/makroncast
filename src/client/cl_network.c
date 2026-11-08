@@ -542,7 +542,7 @@ CL_Reconnect_f(void)
 	}
 
 #ifdef DEBUG_BUILD
-	Com_Printf("CL_Reconnect: state=%d servername=%s\n", cls.state, cls.servername);
+	Com_DPrintf("CL_Reconnect: state=%d servername=%s\n", cls.state, cls.servername);
 #endif
 	S_StopAllSounds();
 
