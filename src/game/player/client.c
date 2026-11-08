@@ -1190,7 +1190,7 @@ SelectCoopSpawnPoint(const edict_t *ent)
 /*
  * Chooses a player start, deathmatch start, coop start, etc
  */
-static void
+void
 SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles)
 {
 	edict_t *spot = NULL;

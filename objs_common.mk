@@ -40,6 +40,7 @@ COMMON_OBJS_ := \
 	$(MAKRONCAST_SRC)/common/movemsg.o \
 	$(MAKRONCAST_SRC)/common/netchan.o \
 	$(MAKRONCAST_SRC)/common/pmove.o \
+	$(MAKRONCAST_SRC)/common/vmusave.o \
 	$(MAKRONCAST_SRC)/common/shared/rand.o \
 	$(MAKRONCAST_SRC)/common/shared/flash.o \
 	$(MAKRONCAST_SRC)/common/shared/shared.o
@@ -90,7 +91,10 @@ GAME_OBJS_ := \
 	$(MAKRONCAST_SRC)/game/player/trail.o \
 	$(MAKRONCAST_SRC)/game/player/view.o \
 	$(MAKRONCAST_SRC)/game/player/weapon.o \
-	$(MAKRONCAST_SRC)/game/savegame/savegame.o
+	$(MAKRONCAST_SRC)/game/savegame/savegame.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmu.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmubuild.o \
+	$(MAKRONCAST_SRC)/game/savegame/savegame_vmuapply.o
 
 # Client
 CLIENT_OBJS_ := \
@@ -130,6 +134,7 @@ SERVER_OBJS_ := \
 	$(MAKRONCAST_SRC)/server/sv_init.o \
 	$(MAKRONCAST_SRC)/server/sv_main.o \
 	$(MAKRONCAST_SRC)/server/sv_save.o \
+	$(MAKRONCAST_SRC)/server/sv_savevmu.o \
 	$(MAKRONCAST_SRC)/server/sv_send.o \
 	$(MAKRONCAST_SRC)/server/sv_user.o \
 	$(MAKRONCAST_SRC)/server/sv_world.o

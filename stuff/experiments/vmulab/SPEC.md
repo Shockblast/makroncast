@@ -121,6 +121,11 @@ Restore: `switch (classname del lump en i)`:
   eliminados por killtarget. Sin bit, un campo apagado por evento
   restauraría encendido (bloqueo). Coste cero: la máscara ya es
   tamaño fijo.
+- `func_rotating` con START_ON → sin bit (auto-animado; en fresco
+  sigue girando solo). Sin esta excepción el snap lo congelaba.
+- Monstruos dormidos (`SVF_NOCLIENT`, trigger-spawn) → sin record y
+  el cull los perdona (en fresco esperan igual; borrarlos rompería
+  el trigger).
 - `misc_explobox` (144 barriles, 22 mapas) → bit = destruido
   (si no, respawnean). `turret_breach` (brush `*N`) → bit = destruida;
   `turret_base` (brush indestructible) → sin acción; `turret_driver`
@@ -170,6 +175,12 @@ primero (build→pack→write→read→apply), la chrome después.
   nivel (crear en transición, wipe en juego nuevo / wipe de unidad /
   carga de unit-save; fallos no-fatales). Nada en hunk ni en
   StaticPool (512 KB, para persistentes).
+- Tracking edict↔lump: arrays **estáticos** dimensionados por
+  `VMU_MAX_LUMP` (2048; peor mapa power2 = 1658), no en zone:
+  en PC el `Z_TagMalloc`+wipe+realloc por nivel corrompía la
+  free-list del heap (crash determinista en el 2.º `gamemap`,
+  cazado por bisección; en BSS cero problemas). Con gracia:
+  índices fuera de cota se ignoran con aviso.
 - Checklist HW: no se duplica aquí; la fuente es `wiring.py`
   (misma versión siempre): city3 com3–7, jail1 t35–119, boss1 arena,
   barriles (22 mapas), torretas (jail1/strike).

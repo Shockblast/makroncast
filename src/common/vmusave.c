@@ -1,0 +1,697 @@
+/*
+ * codec MKVL v0 / MKLU (de vmulab; solo libc, sin dependencias).
+ * Compartido por game y server en ambas plataformas.
+ */
+
+#include "header/vmusave.h"
+
+const char *const mkvl_map_names[] = {
+	"base1", "base2", "base3", "biggun", "boss1", "boss2", "bunk1",
+	"city1", "city2", "city3", "command", "cool1", "fact1", "fact2",
+	"fact3", "hangar1", "hangar2", "jail1", "jail2", "jail3", "jail4",
+	"jail5", "lab", "mine1", "mine2", "mine3", "mine4", "mintro",
+	"power1", "power2", "security", "space", "strike", "train",
+	"ware1", "ware2", "waste1", "waste2", "waste3"
+};
+
+const int mkvl_map_count =
+	(int)(sizeof(mkvl_map_names) / sizeof(mkvl_map_names[0]));
+
+const char *const mkvl_monster_names[] = {
+	"monster_berserk", "monster_boss2", "monster_boss3_stand",
+	"monster_brain", "monster_chick", "monster_commander_body",
+	"monster_flipper", "monster_floater", "monster_flyer",
+	"monster_gladiator", "monster_gunner", "monster_hover",
+	"monster_infantry", "monster_jorg", "monster_makron",
+	"monster_medic", "monster_mutant", "monster_parasite",
+	"monster_soldier", "monster_soldier_light", "monster_soldier_ss",
+	"monster_supertank", "monster_tank", "monster_tank_commander",
+	"misc_insane"
+};
+
+const int mkvl_monster_count =
+	(int)(sizeof(mkvl_monster_names) / sizeof(mkvl_monster_names[0]));
+
+int
+mkvl_map_id(const char *mapname)
+{
+	int i;
+
+	if (!mapname)
+	{
+		return -1;
+	}
+
+	for (i = 0; i < mkvl_map_count; i++)
+	{
+		if (strcmp(mapname, mkvl_map_names[i]) == 0)
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+int
+mkvl_monster_id(const char *classname)
+{
+	int i;
+
+	if (!classname)
+	{
+		return -1;
+	}
+
+	for (i = 0; i < mkvl_monster_count; i++)
+	{
+		if (strcmp(classname, mkvl_monster_names[i]) == 0)
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+uint16_t
+mkvl_fletcher16(const uint8_t *data, size_t len)
+{
+	uint16_t sum1 = 0, sum2 = 0;
+	size_t i;
+
+	for (i = 0; i < len; i++)
+	{
+		sum1 = (uint16_t)((sum1 + data[i]) % 255);
+		sum2 = (uint16_t)((sum2 + sum1) % 255);
+	}
+
+	return (uint16_t)((sum2 << 8) | sum1);
+}
+
+uint16_t
+mkvl_crc16(const uint8_t *data, size_t len)
+{
+	/* Loop literal de net_crc16ccitt() (kernel/net/net_crc.c)
+	   con start = 0, como lo llama vmu_pkg_build/parse. */
+	uint16_t rv = 0, tmp;
+	size_t n;
+
+	for (n = 0; n < len; n++)
+	{
+		tmp = (uint16_t)((rv >> 8) ^ data[n]);
+		tmp ^= (uint16_t)(tmp >> 4);
+		rv = (uint16_t)((rv << 8) ^ (tmp << 12) ^
+			(tmp << 5) ^ tmp);
+	}
+
+	return rv;
+}
+
+size_t
+mkvl_blocks(size_t payload_len, int icon_cnt)
+{
+	size_t raw;
+
+	if (icon_cnt < 1)
+	{
+		icon_cnt = 1;
+	}
+
+	raw = MKVL_VMS_HDR + (size_t)icon_cnt * MKVL_VMS_ICON +
+		payload_len;
+
+	return (raw + MKVL_VMS_BLOCK - 1) / MKVL_VMS_BLOCK;
+}
+
+void
+mkvl_put_u8(uint8_t *b, size_t *p, size_t cap, uint8_t v, int *ok)
+{
+	if (*p + 1 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	b[(*p)++] = v;
+}
+
+void
+mkvl_put_u16(uint8_t *b, size_t *p, size_t cap, uint16_t v, int *ok)
+{
+	if (*p + 2 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	b[(*p)++] = (uint8_t)(v & 0xFF);
+	b[(*p)++] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+void
+mkvl_put_f32(uint8_t *b, size_t *p, size_t cap, float v, int *ok)
+{
+	uint32_t u;
+
+	if (*p + 4 > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	memcpy(&u, &v, sizeof(u));
+	b[(*p)++] = (uint8_t)(u & 0xFF);
+	b[(*p)++] = (uint8_t)((u >> 8) & 0xFF);
+	b[(*p)++] = (uint8_t)((u >> 16) & 0xFF);
+	b[(*p)++] = (uint8_t)((u >> 24) & 0xFF);
+}
+
+void
+mkvl_put_bytes(uint8_t *b, size_t *p, size_t cap, const void *s,
+	size_t n, int *ok)
+{
+	if (*p + n > cap)
+	{
+		*ok = 0;
+		return;
+	}
+
+	memcpy(b + *p, s, n);
+	*p += n;
+}
+
+uint8_t
+mkvl_get_u8(const uint8_t *b, size_t *p, size_t len, int *ok)
+{
+	if (*p + 1 > len)
+	{
+		*ok = 0;
+		return 0;
+	}
+
+	return b[(*p)++];
+}
+
+uint16_t
+mkvl_get_u16(const uint8_t *b, size_t *p, size_t len, int *ok)
+{
+	uint16_t v;
+
+	if (*p + 2 > len)
+	{
+		*ok = 0;
+		return 0;
+	}
+
+	v = (uint16_t)b[*p] | ((uint16_t)b[*p + 1] << 8);
+	*p += 2;
+	return v;
+}
+
+float
+mkvl_get_f32(const uint8_t *b, size_t *p, size_t len, int *ok)
+{
+	uint32_t u;
+	float v;
+
+	if (*p + 4 > len)
+	{
+		*ok = 0;
+		return 0.0f;
+	}
+
+	u = (uint32_t)b[*p] | ((uint32_t)b[*p + 1] << 8) |
+		((uint32_t)b[*p + 2] << 16) | ((uint32_t)b[*p + 3] << 24);
+	*p += 4;
+	memcpy(&v, &u, sizeof(v));
+	return v;
+}
+
+size_t
+mkvl_payload_len(const mkvl_save_t *s)
+{
+	size_t maskbytes;
+
+	if (!s || s->skill > 3 || s->map_id >= (uint8_t)mkvl_map_count)
+	{
+		return 0;
+	}
+
+	if (s->itemcount > MKVL_MAX_INVENTORY)
+	{
+		return 0;
+	}
+
+	if (strlen(s->spawnpoint) >= MKVL_SPAWNPOINT_LEN)
+	{
+		return 0;
+	}
+
+	maskbytes = ((size_t)s->entcount + 7) / 8;
+
+	return MKVL_BASE_SIZE + (size_t)s->itemcount * 2 + 2 +
+		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
+		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
+		(size_t)s->k5count * MKVL_K5REC_SIZE + MKVL_PLAYER_SIZE;
+}
+
+size_t
+mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
+{
+	size_t pos = 0, crcpos;
+	size_t i, maskbytes;
+	int ok = 1;
+	uint16_t crc;
+
+	if (!buf || mkvl_payload_len(s) == 0 || cap < mkvl_payload_len(s))
+	{
+		return 0;
+	}
+
+	mkvl_put_u8(buf, &pos, cap, MKVL_MAGIC_0, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKVL_MAGIC_1, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKVL_MAGIC_2, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKVL_MAGIC_3, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKVL_VERSION, &ok);
+	crcpos = pos;
+	mkvl_put_u16(buf, &pos, cap, 0, &ok);	/* hueco del Fletcher */
+	mkvl_put_u8(buf, &pos, cap, s->skill, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->map_id, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->serverflags, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->health, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->max_health, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->weapon, &ok);
+	mkvl_put_u16(buf, &pos, cap, s->itemcount, &ok);
+	mkvl_put_bytes(buf, &pos, cap, s->spawnpoint, MKVL_SPAWNPOINT_LEN, &ok);
+
+	for (i = 0; i < s->itemcount; i++)
+	{
+		mkvl_put_u16(buf, &pos, cap, s->inventory[i], &ok);
+	}
+
+	mkvl_put_u16(buf, &pos, cap, s->moncount, &ok);
+
+	for (i = 0; i < s->moncount; i++)
+	{
+		const mkvl_mon_t *m = &s->mons[i];
+
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->cls, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->health, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->origin[0], &ok);
+		mkvl_put_f32(buf, &pos, cap, m->origin[1], &ok);
+		mkvl_put_f32(buf, &pos, cap, m->origin[2], &ok);
+		mkvl_put_f32(buf, &pos, cap, m->yaw, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->mflags, &ok);
+	}
+
+	mkvl_put_u16(buf, &pos, cap, s->entcount, &ok);
+	maskbytes = ((size_t)s->entcount + 7) / 8;
+
+	if (maskbytes > 0 && !s->mask)
+	{
+		return 0;
+	}
+
+	mkvl_put_bytes(buf, &pos, cap, s->mask, maskbytes, &ok);
+	mkvl_put_u16(buf, &pos, cap, s->k2count, &ok);
+
+	for (i = 0; i < s->k2count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 2, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k2[i].spawn_idx, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k2[i].health, &ok);
+	}
+
+	mkvl_put_u16(buf, &pos, cap, s->k5count, &ok);
+
+	for (i = 0; i < s->k5count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 5, &ok);
+		mkvl_put_u8(buf, &pos, cap, s->k5[i].item, &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k5[i].origin[0], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k5[i].origin[1], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k5[i].origin[2], &ok);
+	}
+
+	mkvl_put_f32(buf, &pos, cap, s->porigin[0], &ok);
+	mkvl_put_f32(buf, &pos, cap, s->porigin[1], &ok);
+	mkvl_put_f32(buf, &pos, cap, s->porigin[2], &ok);
+	mkvl_put_f32(buf, &pos, cap, s->pitch, &ok);
+	mkvl_put_f32(buf, &pos, cap, s->yaw, &ok);
+	mkvl_put_u8(buf, &pos, cap, s->pflags, &ok);
+
+	if (!ok)
+	{
+		return 0;
+	}
+
+	crc = mkvl_fletcher16(buf + crcpos + 2, pos - crcpos - 2);
+	buf[crcpos] = (uint8_t)(crc & 0xFF);
+	buf[crcpos + 1] = (uint8_t)((crc >> 8) & 0xFF);
+
+	return pos;
+}
+
+int
+mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
+{
+	size_t pos = 0, i, maskbytes;
+	int ok = 1;
+	uint16_t want, got;
+	uint8_t m0, m1, m2, m3, ver;
+
+	if (!buf || !s || len < MKVL_BASE_SIZE)
+	{
+		return -1;
+	}
+
+	m0 = mkvl_get_u8(buf, &pos, len, &ok);
+	m1 = mkvl_get_u8(buf, &pos, len, &ok);
+	m2 = mkvl_get_u8(buf, &pos, len, &ok);
+	m3 = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || m0 != MKVL_MAGIC_0 || m1 != MKVL_MAGIC_1 ||
+		m2 != MKVL_MAGIC_2 || m3 != MKVL_MAGIC_3)
+	{
+		return -2;
+	}
+
+	ver = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || ver != MKVL_VERSION)
+	{
+		return -3;
+	}
+
+	want = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok)
+	{
+		return -4;
+	}
+
+	got = mkvl_fletcher16(buf + pos, len - pos);
+
+	if (got != want)
+	{
+		return -5;
+	}
+
+	/* A partir de aquí los punteros internos referencian el buffer. */
+	s->skill = mkvl_get_u8(buf, &pos, len, &ok);
+	s->map_id = mkvl_get_u8(buf, &pos, len, &ok);
+	s->serverflags = mkvl_get_u8(buf, &pos, len, &ok);
+	s->health = mkvl_get_u8(buf, &pos, len, &ok);
+	s->max_health = mkvl_get_u8(buf, &pos, len, &ok);
+	s->weapon = mkvl_get_u8(buf, &pos, len, &ok);
+	s->itemcount = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || s->skill > 3 || s->itemcount > MKVL_MAX_INVENTORY ||
+		s->map_id >= (uint8_t)mkvl_map_count)
+	{
+		return -6;
+	}
+
+	if (pos + MKVL_SPAWNPOINT_LEN > len)
+	{
+		return -7;
+	}
+
+	memcpy(s->spawnpoint, buf + pos, MKVL_SPAWNPOINT_LEN);
+	pos += MKVL_SPAWNPOINT_LEN;
+	s->spawnpoint[MKVL_SPAWNPOINT_LEN - 1] = '\0';
+
+	if (pos + (size_t)s->itemcount * 2 > len)
+	{
+		return -8;
+	}
+
+	for (i = 0; i < s->itemcount; i++)
+	{
+		s->inventory[i] = mkvl_get_u16(buf, &pos, len, &ok);
+	}
+
+	s->moncount = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->moncount * MKVL_MONREC_SIZE > len)
+	{
+		return -9;
+	}
+
+	/* Records crudos: el parse fino por campo lo hace el game al aplicar.
+	   El lab solo valida longitudes (el verify sí chequea un mon). */
+	s->mons = (const mkvl_mon_t *)(const void *)(buf + pos);
+	pos += (size_t)s->moncount * MKVL_MONREC_SIZE;
+
+	s->entcount = mkvl_get_u16(buf, &pos, len, &ok);
+	maskbytes = ((size_t)s->entcount + 7) / 8;
+
+	if (!ok || pos + maskbytes > len)
+	{
+		return -10;
+	}
+
+	s->mask = maskbytes ? buf + pos : NULL;
+	pos += maskbytes;
+
+	s->k2count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k2count * MKVL_K2REC_SIZE > len)
+	{
+		return -11;
+	}
+
+	s->k2 = (const mkvl_k2_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k2count * MKVL_K2REC_SIZE;
+
+	s->k5count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k5count * MKVL_K5REC_SIZE > len)
+	{
+		return -12;
+	}
+
+	s->k5 = (const mkvl_k5_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k5count * MKVL_K5REC_SIZE;
+
+	if (pos + MKVL_PLAYER_SIZE > len)
+	{
+		return -13;
+	}
+
+	s->porigin[0] = mkvl_get_f32(buf, &pos, len, &ok);
+	s->porigin[1] = mkvl_get_f32(buf, &pos, len, &ok);
+	s->porigin[2] = mkvl_get_f32(buf, &pos, len, &ok);
+	s->pitch = mkvl_get_f32(buf, &pos, len, &ok);
+	s->yaw = mkvl_get_f32(buf, &pos, len, &ok);
+	s->pflags = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || pos != len)
+	{
+		return -14;
+	}
+
+	return 0;
+}
+
+void
+mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m)
+{
+	size_t pos = 0;
+	int ok = 1;
+
+	if (!rec || !m)
+	{
+		return;
+	}
+
+	m->spawn_idx = mkvl_get_u16(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->cls = rec[2];
+	pos = 3;
+	m->health = mkvl_get_u16(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->origin[0] = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->origin[1] = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->origin[2] = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->yaw = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->mflags = rec[21];
+
+	if (!ok)
+	{
+		memset(m, 0, sizeof(*m));
+	}
+}
+
+size_t
+mkvl_unit_len(const mkvl_unit_t *u)
+{
+	size_t total;
+	int i;
+
+	if (!u || u->nmaps == 0 || u->nmaps > MKLU_MAX_MAPS ||
+		u->curmap >= u->nmaps)
+	{
+		return 0;
+	}
+
+	total = MKLU_BASE_SIZE + u->nmaps + (size_t)u->nmaps * 2;
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		if (!u->payloads[i] || u->lens[i] == 0)
+		{
+			return 0;
+		}
+
+		total += u->lens[i];
+	}
+
+	return total;
+}
+
+size_t
+mkvl_unit_build(uint8_t *buf, size_t cap, const mkvl_unit_t *u)
+{
+	size_t pos = 0, crcpos;
+	int ok = 1, i;
+	uint16_t crc;
+
+	if (!buf || mkvl_unit_len(u) == 0 || cap < mkvl_unit_len(u))
+	{
+		return 0;
+	}
+
+	mkvl_put_u8(buf, &pos, cap, MKLU_MAGIC_0, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKLU_MAGIC_1, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKLU_MAGIC_2, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKLU_MAGIC_3, &ok);
+	mkvl_put_u8(buf, &pos, cap, MKLU_VERSION, &ok);
+	crcpos = pos;
+	mkvl_put_u16(buf, &pos, cap, 0, &ok);
+	mkvl_put_u8(buf, &pos, cap, u->skill, &ok);
+	mkvl_put_u8(buf, &pos, cap, u->serverflags, &ok);
+	mkvl_put_u8(buf, &pos, cap, u->nmaps, &ok);
+	mkvl_put_u8(buf, &pos, cap, u->curmap, &ok);
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, u->map_ids[i], &ok);
+	}
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		mkvl_put_u16(buf, &pos, cap, u->lens[i], &ok);
+	}
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		mkvl_put_bytes(buf, &pos, cap, u->payloads[i], u->lens[i], &ok);
+	}
+
+	if (!ok)
+	{
+		return 0;
+	}
+
+	crc = mkvl_fletcher16(buf + crcpos + 2, pos - crcpos - 2);
+	buf[crcpos] = (uint8_t)(crc & 0xFF);
+	buf[crcpos + 1] = (uint8_t)((crc >> 8) & 0xFF);
+
+	return pos;
+}
+
+int
+mkvl_unit_parse(const uint8_t *buf, size_t len, mkvl_unit_t *u)
+{
+	size_t pos = 0;
+	int ok = 1, i;
+	uint16_t want, got;
+	uint8_t m0, m1, m2, m3, ver;
+
+	if (!buf || !u || len < MKLU_BASE_SIZE + 1 + 2)
+	{
+		return -1;
+	}
+
+	m0 = mkvl_get_u8(buf, &pos, len, &ok);
+	m1 = mkvl_get_u8(buf, &pos, len, &ok);
+	m2 = mkvl_get_u8(buf, &pos, len, &ok);
+	m3 = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || m0 != MKLU_MAGIC_0 || m1 != MKLU_MAGIC_1 ||
+		m2 != MKLU_MAGIC_2 || m3 != MKLU_MAGIC_3)
+	{
+		return -2;
+	}
+
+	ver = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || ver != MKLU_VERSION)
+	{
+		return -3;
+	}
+
+	want = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok)
+	{
+		return -4;
+	}
+
+	got = mkvl_fletcher16(buf + pos, len - pos);
+
+	if (got != want)
+	{
+		return -5;
+	}
+
+	u->skill = mkvl_get_u8(buf, &pos, len, &ok);
+	u->serverflags = mkvl_get_u8(buf, &pos, len, &ok);
+	u->nmaps = mkvl_get_u8(buf, &pos, len, &ok);
+	u->curmap = mkvl_get_u8(buf, &pos, len, &ok);
+
+	if (!ok || u->nmaps == 0 || u->nmaps > MKLU_MAX_MAPS ||
+		u->curmap >= u->nmaps)
+	{
+		return -6;
+	}
+
+	if (pos + u->nmaps + (size_t)u->nmaps * 2 > len)
+	{
+		return -7;
+	}
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		u->map_ids[i] = mkvl_get_u8(buf, &pos, len, &ok);
+	}
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		u->lens[i] = mkvl_get_u16(buf, &pos, len, &ok);
+	}
+
+	if (!ok)
+	{
+		return -8;
+	}
+
+	for (i = 0; i < u->nmaps; i++)
+	{
+		if (pos + u->lens[i] > len)
+		{
+			return -9;
+		}
+
+		u->payloads[i] = buf + pos;
+		pos += u->lens[i];
+	}
+
+	if (pos != len)
+	{
+		return -10;
+	}
+
+	return 0;
+}

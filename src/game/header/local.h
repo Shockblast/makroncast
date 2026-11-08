@@ -608,6 +608,7 @@ extern const int itemlist_len;
 void ClientBegin(edict_t *ent);
 void ClientDisconnect(edict_t *ent);
 void ClientUserinfoChanged(edict_t *ent, char *userinfo);
+void SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
 

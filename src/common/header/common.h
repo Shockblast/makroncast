@@ -32,6 +32,7 @@
 #include "shared.h"
 #include "crc.h"
 #include "memory.h"
+#include "vmusave.h"
 #include "metrics.h"
 #include "zone.h"
 

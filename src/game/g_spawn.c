@@ -26,6 +26,7 @@
 
 #include "header/local.h"
 #include "savegame/tables/spawnfunc_decs.h"
+#include "savegame/savegame_vmu.h"
 
 typedef struct
 {
@@ -351,6 +352,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 {
 	edict_t *ent;
 	int inhibit;
+	int lumpidx;
 	const char *com_token;
 	int i;
 	float skill_level;
@@ -381,6 +383,9 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	GAME_FreeTags(TAG_LEVEL);
 
+	/* tracking VMU: índice del lump por edict (vive con el nivel) */
+	VMU_SpawnBegin();
+
 	Mem_Zero(&level, sizeof(level));
 	Mem_Zero(g_edicts, game.maxentities * sizeof(g_edicts[0]));
 	G_ResetFreeLists();
@@ -397,6 +402,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	ent = NULL;
 	inhibit = 0;
+	lumpidx = 0;
 
 	/* parse ents */
 	while (1)
@@ -471,6 +477,15 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		}
 
 		ED_CallSpawn(ent);
+
+		/* tracking VMU (solo live; el índice del lump es estable) */
+		if (ent->inuse)
+		{
+			VMU_SpawnRecord((int)(ent - g_edicts), lumpidx,
+				ent->classname, ent->spawnflags);
+		}
+
+		lumpidx++;
 	}
 
 	/* in case the last entity in the entstring has spawntemp fields */

@@ -207,6 +207,16 @@ void SV_WriteLevelFile(void);
 void SV_WriteServerFile(qboolean autosave);
 void SV_Loadgame_f(void);
 void SV_Savegame_f(void);
+/* VMU checkpoint saves (sv_savevmu.c). */
+void SV_SaveVMU_f(void);
+void SV_LoadVMU_f(void);
+void SV_CheckVMU_f(void);
+void SV_StatVMU_f(void);
+void SV_FinishVMU_f(void);
+void SV_VMU_StashWipe(void);
+void SV_VMU_OnGameMap(const char *map);
+void SV_VMU_OnFreshMap(void);
+void SV_VMU_PostSpawn(void);
 void SV_ClearWorld(void);
 void SV_UnlinkEdict(edict_t *ent);
 void SV_LinkEdict(edict_t *ent);

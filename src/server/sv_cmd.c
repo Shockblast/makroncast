@@ -195,6 +195,9 @@ SV_GameMap_f(void)
 
 	FS_CreatePath(va("%s/save/current/", FS_Gamedir()));
 
+	/* VMU: stash si es misma unidad, wipe si es nueva */
+	SV_VMU_OnGameMap(mapvalue);
+
 	/* check for clearing the current savegame */
 	strcpy(mapvalue, Cmd_Argv(1));
 	map = mapvalue;
@@ -317,6 +320,7 @@ SV_Map_f(void)
 
 	sv.state = ss_dead; /* don't save current level when changing */
 	SV_WipeSavegame("current");
+	SV_VMU_OnFreshMap();
 	SV_GameMap_f();
 }
 
@@ -876,6 +880,11 @@ SV_InitOperatorCommands(void)
 
 	Cmd_AddCommand("save", SV_Savegame_f);
 	Cmd_AddCommand("load", SV_Loadgame_f);
+	Cmd_AddCommand("savevmu", SV_SaveVMU_f);
+	Cmd_AddCommand("loadvmu", SV_LoadVMU_f);
+	Cmd_AddCommand("vmu_check", SV_CheckVMU_f);
+	Cmd_AddCommand("vmustat", SV_StatVMU_f);
+	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

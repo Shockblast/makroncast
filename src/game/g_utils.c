@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "savegame/savegame_vmu.h"
 
 #define MAXCHOICES 8
 
@@ -614,6 +615,9 @@ G_Spawn(void)
 	{
 		GAME_Error("%s: no free edicts", __func__);
 	}
+
+	/* tracking VMU: los spawns en partida nacen sin lump */
+	VMU_SpawnClear((int)(e - g_edicts));
 
 	return e;
 }
