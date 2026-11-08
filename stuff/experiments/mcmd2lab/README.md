@@ -1,50 +1,51 @@
-# mcmd2lab — banco de pruebas del formato MCMD2
+# mcmd2lab — MCMD2 format test bench
 
-Miniproyecto separado de makroncast para validar el contenedor MCMD2
-(Makroncast Compressed MD2, spec en `SPEC.md`) antes de tocar el engine.
+Standalone mini-project, separate from makroncast, to validate the MCMD2
+container (Makroncast Compressed MD2, spec in `SPEC.md`) before touching
+the engine.
 
-## Piezas
+## Pieces
 
-| Fichero | Rol | Dependencias |
+| File | Role | Dependencies |
 |---|---|---|
-| `SPEC.md` | spec del contenedor v1 | — |
-| `enc_mcmd2.py` | encoder MD2 → MCMD2 | python3 |
-| `mcmd2.h` / `mcmd2.c` | **decoder; el que un día entra a `src/`** | solo libc |
-| `verify.c` | CLI: decode + memcmp bit-exact vs MD2 | mcmd2.c |
-| `view.c` | visor SDL2+GL: playback 10 Hz, lerp como el engine, glcmds, PCX, fullbright/wireframe, selfcheck md2-vs-mcmd2 por frame | SDL2, GL |
+| `SPEC.md` | v1 container spec | — |
+| `enc_mcmd2.py` | MD2 → MCMD2 encoder | python3 |
+| `mcmd2.h` / `mcmd2.c` | **decoder; the one that enters `src/` one day** | libc only |
+| `verify.c` | CLI: decode + bit-exact memcmp vs MD2 | mcmd2.c |
+| `view.c` | SDL2+GL viewer: 10 Hz playback, lerp like the engine, glcmds, PCX, fullbright/wireframe, md2-vs-mcmd2 selfcheck per frame | SDL2, GL |
 
-## Uso
+## Usage
 
 ```
 make                       # verify + view
 python3 enc_mcmd2.py a.md2 # -> a.mcmd2 v1 (+ ratio)
-python3 enc_mcmd2.py --q a.md2 # -> mejor de v1/v2 por fichero
-./verify a.mcmd2 a.md2      # v1: 0 = bit-exact; v2: error mundo vs cap
+python3 enc_mcmd2.py --q a.md2 # -> best of v1/v2 per file
+./verify a.mcmd2 a.md2      # v1: 0 = bit-exact; v2: world error vs cap
 ./view a.md2 --skin s.pcx --mcmd2 a.mcmd2
-make smoke                  # encode male + verify + 60 frames bajo xvfb
+make smoke                  # encode male + verify + 60 frames under xvfb
 ```
 
-Teclas del visor: espacio pausa · n/p grupo · [ ] o ,/. paso de frame ·
-t md2/mcmd2 · w wireframe · f fullbright · +/− zoom · q salir ·
-r auto-rotación on/off · arrastrar ratón órbita (apaga auto) · rueda zoom.
-`--frames N` rinde N frames y sale; `--shot f.ppm` guarda captura.
-`--at N` frame fijo, `--angle G` ángulo fijo (comparativas).
-`--skin` acepta PCX (paleta embebida) y PNG/JPG/TGA (vía `stb_image.h`,
-mismo enfoque que makroncast); los .dds/.pvr del mirror no valen.
+Viewer keys: space pause · n/p group · [ ] or ,/. frame step ·
+t md2/mcmd2 · w wireframe · f fullbright · +/− zoom · q quit ·
+r auto-rotation on/off · drag mouse to orbit (turns auto off) · wheel zoom.
+`--frames N` renders N frames and exits; `--shot f.ppm` saves a capture.
+`--at N` fixed frame, `--angle G` fixed angle (comparisons).
+`--skin` accepts PCX (embedded palette) and PNG/JPG/TGA (via `stb_image.h`,
+same approach as makroncast); mirror .dds/.pvr files are not valid.
 
-## Estado (2026-10-21)
+## Status (2026-10-21)
 
-- m0 spec: hecha (`SPEC.md` v1).
-- m1 encoder: hecho; catálogo baseq2 16,23 → ~10,7 MB (−33,9%).
-- m2 decoder + verify: **198/198 modelos bit-exact**. Encontró y corrigió
-  un bug real (grupos no contiguos, p. ej. `attak` en boss3/rider:
-  los grupos son rachas contiguas, SPEC § Grupos).
-- m3 viewer: playback 10 Hz + lerp + glcmds + PCX/PNG; selfcheck maxdiff=0.
-  Ambas fuentes reproducen en bucle dentro del grupo (el MD2 deriva sus
-  grupos con la misma regla que el encoder). Ojo: los s,t del glcmd YA
-  vienen normalizados (engine: `gl_mesh.c:161-162`); no dividir por skin.
-- m4 diff vs renderer makroncast: pendiente (gold, opcional).
+- m0 spec: done (`SPEC.md` v1).
+- m1 encoder: done; baseq2 catalog 16.23 → ~10.7 MB (−33.9%).
+- m2 decoder + verify: **198/198 bit-exact models**. Found and fixed
+  a real bug (non-contiguous groups, e.g. `attak` in boss3/rider:
+  groups are contiguous runs, SPEC § Groups).
+- m3 viewer: 10 Hz playback + lerp + glcmds + PCX/PNG; selfcheck maxdiff=0.
+  Both sources loop within the group (the MD2 derives its
+  groups with the same rule as the encoder). Note: the glcmd s,t come
+  already normalized (engine: `gl_mesh.c:161-162`); do not divide by skin.
+- m4 diff vs makroncast renderer: pending (gold, optional).
 
-Notas: la iluminación no se imita en el visor (el LNI lo cubre `verify`);
-`mcmd_decode` integra desde la cabeza del grupo (O(distancia), no thread-safe,
-documentado en `mcmd2.h`).
+Notes: lighting is not mimicked in the viewer (the LNI is covered by
+`verify`); `mcmd_decode` integrates from the group head (O(distance), not
+thread-safe, documented in `mcmd2.h`).

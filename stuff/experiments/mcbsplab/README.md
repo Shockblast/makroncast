@@ -1,11 +1,11 @@
-# mcbsplab — visor y marcador de caras fusionables (formato MCB1)
+# mcbsplab — viewer and fusable-face marker (MCB1 format)
 
-Experimento (no es parte del build): abre un `.mcbsp`, deja volar por el
-mapa, marca caras candidatas a fusión y exporta el JSON de review que
-consume `cook --mcbsp --apply`. Sigue el patrón de `../mcmd2lab/view.c`
-(ventana SDL+GL, `--shot`/`--frames` headless bajo xvfb).
+Experiment (not part of the build): opens an `.mcbsp`, lets you fly through
+the map, marks candidate faces for fusion and exports the review JSON that
+`cook --mcbsp --apply` consumes. Follows the `../mcmd2lab/view.c` pattern
+(SDL+GL window, `--shot`/`--frames` headless under xvfb).
 
-## Uso (desde la raíz del repo)
+## Usage (from the repo root)
 
 ```
 stuff/experiments/mcbsplab/mcbsplab gamedata/quake2/baseq2/maps/base1.mcbsp \
@@ -13,37 +13,40 @@ stuff/experiments/mcbsplab/mcbsplab gamedata/quake2/baseq2/maps/base1.mcbsp \
   --outdir /tmp/mcbsplab/base1 --mkdc ./mkdc
 ```
 
-- `--texdir`: base con `textures/<nombre>.png` (por defecto el mirror
-  `gamedata/quake2/baseq2`, que trae DDS/PVR: verás gris + aviso).
-- `--bsp`: .bsp origen para el checksum del JSON (por defecto el hermano
-  del .mcbsp). Sin checksum válido `cook` rechaza el review.
-- `--mkdc`: comando de bake para `f` (por defecto `./mkdc`, corre el lab
-  desde la raíz del repo).
-- `--outdir`: subcarpeta del mapa (`marks.json`, `trial.mcbsp`).
-- `--shot out.ppm`, `--frames N`: modo headless.
-- `--pos x y z --yaw d [--pitch d]`: cámara determinista (shots).
+- `--texdir`: base with `textures/<name>.png` (default is the mirror
+  `gamedata/quake2/baseq2`, which ships DDS/PVR: you'll see gray + warning).
+- `--bsp`: source .bsp for the JSON checksum (default is the sibling
+  of the .mcbsp). Without a valid checksum `cook` rejects the review.
+- `--mkdc`: bake command for `f` (default `./mkdc`, runs the lab
+  from the repo root).
+- `--outdir`: map subfolder (`marks.json`, `trial.mcbsp`).
+- `--shot out.ppm`, `--frames N`: headless mode.
+- `--pos x y z --yaw d [--pitch d]`: deterministic camera (shots).
 
-## Controles
+## Controls
 
-WASD mueve, Q/E baja/sube, Shift rápido, arrastrar = mirar, rueda = velocidad. FOV horizontal 90 (estilo Quake). Ventana redimensionable/maximizable (frustum y picking siguen al tamaño).
-Click = marcar/desmarcar cara. `n` grupo nuevo, `m` cicla método
-(auto→single→split→off), `c` limpia grupo, `x` limpia todo.
-`f` = guardar JSON + hornear trial + cargarlo. `t` = orig/trial.
-`r` = descartar trial (vuelve al original). `p` = guardar JSON (solo eso).
-`TAB` cicla vista: textura → bordes (estilo showedge, solo contornos) → tris (triangulacion completa con diagonales). `v` = texturas on/off. `z` = ocultar/mostrar triggers (`trig*`). `h` = ayuda. ESC = salir.
-Solo se marcan caras iluminables (ni sky ni warp); el resto se ignora.
+WASD moves, Q/E down/up, Shift fast, drag = look, wheel = speed. Horizontal
+FOV 90 (Quake style). Resizable/maximizable window (frustum and picking
+follow the size). Click = mark/unmark face. `n` new group, `m` cycles method
+(auto→single→split→off), `c` clears group, `x` clears all.
+`f` = save JSON + bake trial + load it. `t` = orig/trial.
+`r` = discard trial (back to original). `p` = save JSON (just that).
+`TAB` cycles view: texture → edges (showedge style, outlines only) → tris
+(full triangulation with diagonals). `v` = textures on/off. `z` = hide/show
+triggers (`trig*`). `h` = help. ESC = quit.
+Only lightable faces can be marked (no sky nor warp); the rest is ignored.
 
-## Flujo recomendado
+## Recommended flow
 
-1. Marca grupos con click (+`m` para método si no es `auto`).
-2. `f`: fusiona y previsualiza el trial (no toca el bake real).
-3. `t` alterna orig/trial, `TAB` compara aristas. Si no convence, `r`.
-4. `p` persiste `marks.json`; `cook --mcbsp --apply <marks> --name <map>`
-   lo aplica de verdad (tras `--force`, verificar en engine).
+1. Mark groups with click (+`m` for method if not `auto`).
+2. `f`: fuse and preview the trial (does not touch the real bake).
+3. `t` toggles orig/trial, `TAB` compares edges. If not convinced, `r`.
+4. `p` persists `marks.json`; `cook --mcbsp --apply <marks> --name <map>`
+   applies it for real (after `--force`, verify in engine).
 
-## Notas
+## Notes
 
-- El visor dibuja TRIANGLE_FAN como el engine: lo que ves es lo que sale.
-- Las marcas son índices de cara del mapa cargado; al cargar un trial
-  se ocultan (pertenecen al original). El checksum invalida marks viejos.
-- Sin luz (fullbright): la corrección de luz la valida el engine con A/B.
+- The viewer draws TRIANGLE_FAN like the engine: what you see is what you get.
+- Marks are indices into the loaded map's faces; loading a trial
+  hides them (they belong to the original). The checksum invalidates stale marks.
+- No light (fullbright): light correctness is validated by the engine with A/B.
