@@ -20,6 +20,7 @@ este lab entra a `src/` hasta que el formato mida ≤ presupuesto, pase
 | `sim_world.h` / `sim_world.c` | **simulador PC guardar+cargar**: mundo jugable, build/apply/diff, stash de transición (volver al mapa anterior) | solo libc |
 | `simworld.c` | CLI: escaramuza full + backtrack + unit MKLU (sale 0 si diff 0) | sim_world.c, vmusave.c |
 | `wiring.py` | chequeo de cableado: qué activa cada `target_laser` (fuente del checklist HW, no se duplica) | python3 |
+| `dump.py` | inspecciona un `MKQ2U` real contra su `.bsp` (pers, records, bits con classname) | python3 |
 | `analyze_classic.py` | censo: `.bsp` (ents/monstruos) + `.sav` clásicos → proyección de bloques | python3 |
 | `Makefile` | `all` / `smoke` / `clean` | gcc, python3 |
 
