@@ -11,12 +11,14 @@
 
 #include "header/server.h"
 
-/* Nombres de fichero (PC: save/<slot>/MKQ2U; DC: 12 MAYÚS). */
+/* Nombres de fichero (PC: save/<slot>/MKQ2U; DC: slot en MAYÚS,
+   máx 12, sin prefijo para no comerse el presupuesto). */
 #define VMU_UNIT_FILE "MKQ2U"
 #define VMU_AUTO_SLOT "AUTO"
 #define VMU_SYS_FILE "MKQ2_SYS"
-#define VMU_DC_AUTO "MKQ2_AUTO"
+#define VMU_DC_AUTO "AUTO"
 #define VMU_DC_SYS "MKQ2_SYS"
+#define VMU_DC_NAME_MAX 12
 
 /* Stash de unidad: payloads por mapa en zone (tope 8, evict-oldest). */
 typedef struct
@@ -172,12 +174,35 @@ VMU_SlotPath(char *out, size_t outlen, const char *slot)
 static qboolean
 VMU_SlotSafe(const char *slot)
 {
-	if (!slot || !slot[0] || (strlen(slot) >= 32))
+	size_t i, n;
+
+	if (!slot || !slot[0])
 	{
 		return false;
 	}
 
-	if (strstr(slot, "..") || strstr(slot, "/") || strstr(slot, "\\"))
+	/* Una sola regla para PC y DC: el nombre debe valer también
+	   como fichero VMU (12 MAYÚS, sin relleno). */
+	n = strlen(slot);
+
+	if ((n == 0) || (n > VMU_DC_NAME_MAX))
+	{
+		return false;
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		char c = slot[i];
+		int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+			(c >= '0' && c <= '9') || (c == '_');
+
+		if (!ok)
+		{
+			return false;
+		}
+	}
+
+	if (strstr(slot, ".."))
 	{
 		return false;
 	}
@@ -219,7 +244,9 @@ VMU_Device(void)
 static void
 VMU_DCName(char *out, size_t outlen, const char *slot)
 {
-	/* 12 MAYÚS: slots s0-s9, AUTO, SYS */
+	size_t i;
+
+	/* El slot ya viene validado (charset + 12 máx): solo mayúsculas. */
 	if (!strcmp(slot, VMU_AUTO_SLOT))
 	{
 		Q_strlcpy(out, VMU_DC_AUTO, outlen);
@@ -230,7 +257,15 @@ VMU_DCName(char *out, size_t outlen, const char *slot)
 	}
 	else
 	{
-		Com_sprintf(out, outlen, "MKQ2_%s", slot);
+		Q_strlcpy(out, slot, outlen);
+	}
+
+	for (i = 0; out[i]; i++)
+	{
+		if ((out[i] >= 'a') && (out[i] <= 'z'))
+		{
+			out[i] -= 32;
+		}
 	}
 }
 
