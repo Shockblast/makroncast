@@ -616,7 +616,7 @@ G_Spawn(void)
 		GAME_Error("%s: no free edicts", __func__);
 	}
 
-	/* tracking VMU: los spawns en partida nacen sin lump */
+	/* VMU tracking: in-game spawns are born lump-less */
 	VMU_SpawnClear((int)(e - g_edicts));
 
 	return e;

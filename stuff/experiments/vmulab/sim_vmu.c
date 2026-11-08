@@ -1,5 +1,5 @@
 /*
- * vmulab — implementación del simulador VMS. Solo libc.
+ * vmulab — VMS simulator implementation. Libc only.
  */
 
 #include <string.h>
@@ -88,7 +88,7 @@ simvms_pack(uint8_t *out, size_t cap,
 
 	memset(out, 0, need);
 
-	/* Descriptores: espacios (corto/largo), ceros (app_id) — como KOS. */
+	/* Descriptors: spaces (short/long), zeros (app_id) — like KOS. */
 	memset(out + O_SHORT, 32, 16);
 	memset(out + O_LONG, 32, 32);
 	sl = desc_short ? strlen(desc_short) : 0;
@@ -139,7 +139,7 @@ simvms_pack(uint8_t *out, size_t cap,
 		}
 	}
 
-	/* Iconos: patrón determinista (el engine pondrá el .ico real). */
+	/* Icons: deterministic pattern (the engine will use the real .ico). */
 	pos = SIMVMS_HDR_SIZE;
 
 	for (i = 0; i < (size_t)icon_cnt * SIMVMS_ICON_FRAME; i++)
@@ -150,7 +150,7 @@ simvms_pack(uint8_t *out, size_t cap,
 	memcpy(out + pos + (size_t)icon_cnt * SIMVMS_ICON_FRAME,
 		payload, payload_len);
 
-	/* CRC con el campo a cero, seed 0 — idéntico a KOS. */
+	/* CRC with the field zeroed, seed 0 — identical to KOS. */
 	crc = mkvl_crc16(out, need);
 	put_u16(out, O_CRC, crc);
 
@@ -212,7 +212,7 @@ simvms_unpack(uint8_t *file, size_t file_len,
 		return -3;
 	}
 
-	/* Como vmu_pkg_parse: cero en el campo, CRC sobre total, restaura. */
+	/* Like vmu_pkg_parse: zero the field, CRC over total, restore. */
 	want = get_u16(file, O_CRC);
 	save = want;
 	file[O_CRC] = 0;

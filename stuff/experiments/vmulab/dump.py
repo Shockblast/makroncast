@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""vmulab — inspecciona un MKQ2U real contra su .bsp.
+"""vmulab — inspect a real MKQ2U against its .bsp.
 
 Uso:
     python3 dump.py <MKQ2U> <mapa.bsp>
 
-Decodifica cabecera MKLU + payload MKVL del mapa en curso y lista:
-pers, inventario no-cero, monstruos con/sin record y bits de máscara
-con su classname del lump (alineación por orden de parse, sin las
+Decode the MKLU header + current-map MKVL payload and list:
+pers, nonzero inventory, monsters with/without record and mask bits
+with their lump classname (parse-order alignment, minus the
 inhibidas por skill: usa --skill N, default 1/medium).
 """
 
@@ -73,10 +73,14 @@ def main():
     entcount = struct.unpack_from("<H", pay, p)[0]
     p += 2
     mask = pay[p:p + (entcount + 7) // 8]
+    p += (entcount + 7) // 8
+    k2n = struct.unpack_from("<H", pay, p)[0]
+    p += 2 + k2n * 5
+    k5n = struct.unpack_from("<H", pay, p)[0]
+    p += 2 + k5n * 14
+    p += 21  # player tail
+    caps = struct.unpack_from("<6H", pay, p) if p + 12 <= len(pay) else ()
     bits = [i for i in range(entcount) if mask[i >> 3] & (1 << (i & 7))]
-    caps = ()
-    if p + (entcount + 7) // 8 + 12 <= len(pay):
-        caps = struct.unpack_from("<6H", pay, p + (entcount + 7) // 8)
     print("hp %d/%d weapon %d items %d mons %d/%d ents %d maskbits %s" %
           (hp, maxhp, weap, itemcount, len(rec), moncount, entcount, bits))
     print("caps:", caps if caps else "(defaults)")

@@ -1,5 +1,5 @@
 /*
- * vmulab — implementación del simulador de mundo. Solo libc.
+ * vmulab — world simulator implementation. Libc only.
  */
 
 #include <stdio.h>
@@ -50,7 +50,7 @@ world_build(const world_t *w, mkvl_save_t *s, wscratch_t *ws)
 			}
 			else if (e->live == 2)
 			{
-				/* dañado-no-destruido: excepción k2, no bit */
+				/* damaged-not-destroyed: k2 exception, no bit */
 				if (nk2 >= W_MAXK2)
 				{
 					return -2;
@@ -222,7 +222,7 @@ world_apply(world_t *w, const uint8_t *payload, size_t len, int world_only)
 		}
 	}
 
-	/* 2. Muros dañados (k2). */
+	/* 2. Damaged walls (k2). */
 	for (i = 0; i < s.k2count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k2 +

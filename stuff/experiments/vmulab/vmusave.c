@@ -1,5 +1,5 @@
 /*
- * vmulab — implementación del codec MKVL v0. Solo libc.
+ * vmulab — MKVL v0 codec implementation. Libc only.
  */
 
 #include "vmusave.h"
@@ -94,8 +94,8 @@ mkvl_fletcher16(const uint8_t *data, size_t len)
 uint16_t
 mkvl_crc16(const uint8_t *data, size_t len)
 {
-	/* Loop literal de net_crc16ccitt() (kernel/net/net_crc.c)
-	   con start = 0, como lo llama vmu_pkg_build/parse. */
+	/* Literal net_crc16ccitt() loop (kernel/net/net_crc.c)
+	   with start = 0, as vmu_pkg_build/parse call it. */
 	uint16_t rv = 0, tmp;
 	size_t n;
 
@@ -407,7 +407,7 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 		return -5;
 	}
 
-	/* A partir de aquí los punteros internos referencian el buffer. */
+	/* From here on the internal pointers reference the buffer. */
 	s->skill = mkvl_get_u8(buf, &pos, len, &ok);
 	s->map_id = mkvl_get_u8(buf, &pos, len, &ok);
 	s->serverflags = mkvl_get_u8(buf, &pos, len, &ok);
@@ -448,8 +448,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 		return -9;
 	}
 
-	/* Records crudos: el parse fino por campo lo hace el game al aplicar.
-	   El lab solo valida longitudes (el verify sí chequea un mon). */
+	/* Raw records: per-field parsing happens game-side on apply.
+	   The lab only validates lengths (verify does check one mon). */
 	s->mons = (const mkvl_mon_t *)(const void *)(buf + pos);
 	pos += (size_t)s->moncount * MKVL_MONREC_SIZE;
 

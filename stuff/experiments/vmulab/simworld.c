@@ -3,13 +3,13 @@
  *
  * Escenarios:
  *   1. escaramuza full: puerta abierta, item recogido, muro roto,
- *      muro dañado (k2), monstruo muerto, monstruos vivos con pose,
- *      láser apagado por trigger_once, láser eliminado, drop (k5).
+ *      damaged wall (k2), dead monster, live monsters with pose,
+ *      laser switched off by trigger_once, removed laser, drop (k5).
  *   2. backtrack: stash de A, se juega B, se vuelve a A (world-only).
  *   3. unit-save MKLU con 3 mapas.
  *
- * Sale 0 solo si todo diff da 0 (los desperfectos se verían aquí,
- * en PC, antes de HW).
+ * Exits 0 only if every diff is 0 (defects would show up here,
+ * on PC, before HW).
  */
 
 #include <stdio.h>
@@ -33,7 +33,7 @@ static int fails = 0;
 		} \
 	} while (0)
 
-/* Mundo de prueba: 8 entidades + jugador. */
+/* Test world: 8 entities + player. */
 static void
 mkworld(world_t *w, uint8_t map_id)
 {
@@ -95,7 +95,7 @@ mkworld(world_t *w, uint8_t map_id)
 	w->ents[4].live = 1;
 	w->ents[4].hp = 175;
 	w->ents[4].maxhp = 175;
-	/* 5: láser START_ON */
+	/* 5: START_ON laser */
 	w->ents[5].cls = "target_laser";
 	w->ents[5].kind = W_LASER;
 	w->ents[5].laser_on = 1;
@@ -110,31 +110,31 @@ mkworld(world_t *w, uint8_t map_id)
 	w->ents[7].maxhp = 20;
 }
 
-/* Juega el mundo: muta live como lo haría una partida. */
+/* Play the world: mutate live state like a real game would. */
 static void
 play(world_t *w)
 {
-	w->ents[0].live = 1;	/* puerta abierta */
-	w->ents[1].live = 1;	/* cartuchos recogidos */
-	w->ents[2].live = 2;	/* muro dañado-no-destruido */
+	w->ents[0].live = 1;	/* open door */
+	w->ents[1].live = 1;	/* shells picked up */
+	w->ents[2].live = 2;	/* damaged-not-destroyed wall */
 	w->ents[2].hp = 60;
-	w->ents[7].live = 1;	/* barril reventado */
-	w->ents[3].live = 0;	/* soldier muerto */
-	w->ents[4].hp = 90;	/* gunner herido, movido, aggro */
+	w->ents[7].live = 1;	/* exploded barrel */
+	w->ents[3].live = 0;	/* dead soldier */
+	w->ents[4].hp = 90;	/* wounded, moved, aggro gunner */
 	w->ents[4].org[0] = 512.0f;
 	w->ents[4].org[1] = -64.0f;
 	w->ents[4].org[2] = 32.0f;
 	w->ents[4].yaw = 180.0f;
 	w->ents[4].aggro = 1;
-	w->ents[5].live = 0;	/* láser apagado por el once */
-	w->ents[6].live = 1;	/* ...que ya disparó */
+	w->ents[5].live = 0;	/* laser switched off by the once */
+	w->ents[6].live = 1;	/* ...which already fired */
 	w->porg[0] = 700.0f;
 	w->porg[1] = 100.0f;
 	w->porg[2] = 24.0f;
 	w->yaw = 270.0f;
 	w->health = 61;
-	w->inv[7] = 12;		/* algún pickup */
-	w->ndrops = 1;		/* drop del jugador */
+	w->inv[7] = 12;		/* some pickup */
+	w->ndrops = 1;		/* player drop */
 	w->drops[0].item = 9;
 	w->drops[0].org[0] = 690.0f;
 	w->drops[0].org[1] = 100.0f;
@@ -154,11 +154,11 @@ t_skirmish(void)
 	memcpy(&fresh, &live, sizeof(live));
 	world_spawn_reset(&fresh);
 
-	CHECK(world_build(&live, &s, &ws) == 0, "build falló");
+	CHECK(world_build(&live, &s, &ws) == 0, "build failed");
 	len = mkvl_build(pbuf, sizeof(pbuf), &s);
-	CHECK(len > 0, "encode falló");
+	CHECK(len > 0, "encode failed");
 
-	/* El reset borra hasta al jugador; el apply full lo restaura. */
+	/* Reset wipes even the player; full apply restores it. */
 	CHECK(world_apply(&fresh, pbuf, len, 0) == 0, "apply rc");
 	CHECK(world_diff(&live, &fresh, 0) == 0, "diff != 0");
 	printf("ok skirmish payload %u B\n", (unsigned)len);
@@ -172,27 +172,27 @@ t_backtrack(void)
 	mkvl_save_t s;
 	size_t lenA;
 
-	/* Mapa A jugado, stash al salir. */
+	/* Map A played, stash on exit. */
 	mkworld(&A, 1);
 	play(&A);
 	CHECK(world_build(&A, &s, &ws) == 0, "build A");
 	lenA = mkvl_build(pbuf, sizeof(pbuf), &s);
 	CHECK(lenA > 0, "encode A");
 
-	/* Se juega B (irrelevante) y se vuelve a A fresco. */
+	/* B is played (irrelevant) and we return to a fresh A. */
 	mkworld(&B, 2);
 	(void)B;
 	memcpy(&ret, &A, sizeof(A));
 	world_spawn_reset(&ret);
-	/* El jugador entra por la entrada: centinela que no debe moverse. */
+	/* The player enters through the entry: sentinel that must not move. */
 	ret.porg[0] = -999.0f;
 	ret.health = 100;
 
 	CHECK(world_apply(&ret, pbuf, lenA, 1) == 0, "apply world-only");
-	/* Mundo igual, jugador intacto (centinela). */
+	/* Same world, intact player (sentinel). */
 	CHECK(world_diff(&A, &ret, 1) == 0, "diff mundo != 0");
 	CHECK(ret.porg[0] == -999.0f && ret.health == 100,
-		"backtrack tocó al jugador");
+		"backtrack touched the player");
 	printf("ok backtrack stash %u B\n", (unsigned)lenA);
 }
 

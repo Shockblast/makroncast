@@ -1,10 +1,10 @@
 /*
- * vmulab — verify: roundtrip + presupuesto de bloques.
+ * vmulab — verify: roundtrip + block budget.
  *
- * Perfiles sintéticos con los peores casos medidos en la sesión
- * anterior (PLAN-vmu-saves §9): city3 = 75 monstruos / 1162 ents,
- * inventario give-all con topes que obligan u16.
- * Sale 0 solo si todo roundtrip es idéntico y cabe en presupuesto.
+ * Synthetic profiles with the worst cases measured in the previous
+ * session (PLAN-vmu-saves §9): city3 = 75 monsters / 1162 ents,
+ * give-all inventory with caps forcing u16.
+ * Exits 0 only if every roundtrip is identical and fits the budget.
  */
 
 #include <stdio.h>
@@ -30,7 +30,7 @@ static int fails = 0;
 		} \
 	} while (0)
 
-/* Rellena un save sintético determinista. */
+/* Fill a deterministic synthetic save. */
 static void
 mkfill(mkvl_save_t *s, const char *map, int skill,
 	uint16_t nmon, uint16_t nent, uint16_t nitem)
@@ -94,7 +94,7 @@ t_one(const char *name, const char *map, int skill,
 
 	mkfill(&s, map, skill, nmon, nent, nitem);
 	len = mkvl_build(buf, sizeof(buf), &s);
-	CHECK(len > 0, "%s: build falló", name);
+	CHECK(len > 0, "%s: build failed", name);
 	CHECK(len == mkvl_payload_len(&s), "%s: len %u != calc %u",
 		name, (unsigned)len, (unsigned)mkvl_payload_len(&s));
 
@@ -104,18 +104,18 @@ t_one(const char *name, const char *map, int skill,
 	CHECK(back.skill == s.skill && back.map_id == s.map_id &&
 		back.health == s.health && back.itemcount == s.itemcount &&
 		back.weapon == s.weapon && back.pflags == s.pflags,
-		"%s: cabecera difiere", name);
+		"%s: header differs", name);
 	CHECK(memcmp(back.caps, s.caps, sizeof(s.caps)) == 0,
 		"%s: topes difieren", name);
 	CHECK(back.moncount == s.moncount && back.entcount == s.entcount,
-		"%s: conteos difieren", name);
+		"%s: counts differ", name);
 	CHECK(strcmp(back.spawnpoint, s.spawnpoint) == 0,
-		"%s: spawnpoint difiere", name);
+		"%s: spawnpoint differs", name);
 	maskbytes = ((size_t)nent + 7) / 8;
 	CHECK(memcmp(back.mask, s.mask, maskbytes) == 0,
-		"%s: máscara difiere", name);
+		"%s: mask differs", name);
 	CHECK(memcmp(back.inventory, s.inventory, (size_t)nitem * 2) == 0,
-		"%s: inventario difiere", name);
+		"%s: inventory differs", name);
 	for (i = 0; i < nmon; i++)
 	{
 		const uint8_t *base = (const uint8_t *)back.mons +
@@ -135,7 +135,7 @@ t_one(const char *name, const char *map, int skill,
 		back.porigin[1] == s.porigin[1] &&
 		back.porigin[2] == s.porigin[2] &&
 		back.pitch == s.pitch && back.yaw == s.yaw,
-		"%s: jugador difiere", name);
+		"%s: player differs", name);
 
 	blocks = mkvl_blocks(len, 1);
 	printf("ok %-8s payload %4u B -> %u bloques (tope %u)\n",
@@ -155,30 +155,30 @@ t_corrupt(void)
 
 	/* Magia rota. */
 	len = mkvl_build(buf, sizeof(buf), &s);
-	CHECK(len > 0, "corrupt: build falló");
+	CHECK(len > 0, "corrupt: build failed");
 	buf[0] = 'X';
 	memset(&back, 0, sizeof(back));
 	rc = mkvl_parse(buf, len, &back);
-	CHECK(rc == -2, "corrupt: magia rc=%d, espero -2", rc);
+	CHECK(rc == -2, "corrupt: magic rc=%d, want -2", rc);
 
 	/* CRC roto. */
 	len = mkvl_build(buf, sizeof(buf), &s);
-	CHECK(len > 0, "corrupt: build2 falló");
+	CHECK(len > 0, "corrupt: build2 failed");
 	buf[10] ^= 0xFF;	/* health (100): flip visible en mod-255 */
 	memset(&back, 0, sizeof(back));
 	rc = mkvl_parse(buf, len, &back);
-	CHECK(rc == -5, "corrupt: fletcher rc=%d, espero -5", rc);
+	CHECK(rc == -5, "corrupt: fletcher rc=%d, want -5", rc);
 
 	/* Truncado. */
 	len = mkvl_build(buf, sizeof(buf), &s);
-	CHECK(len > 0, "corrupt: build3 falló");
+	CHECK(len > 0, "corrupt: build3 failed");
 	memset(&back, 0, sizeof(back));
 	rc = mkvl_parse(buf, len - 10, &back);
-	CHECK(rc != 0, "corrupt: truncado rc=%d, espero error", rc);
+	CHECK(rc != 0, "corrupt: truncated rc=%d, want error", rc);
 
-	/* Vector CRC-16/CCITT-XModem (seed 0, como KOS). */
+	/* CRC-16/CCITT-XModem vector (seed 0, like KOS). */
 	CHECK(mkvl_crc16((const uint8_t *)"123456789", 9) == 0x31C3,
-		"corrupt: crc16=%04X, espero 31C3",
+		"corrupt: crc16=%04X, want 31C3",
 		mkvl_crc16((const uint8_t *)"123456789", 9));
 
 	printf("ok corrupt  magia/crc/truncado/vector-ccitt\n");
@@ -203,7 +203,7 @@ t_jail(void)
 	{
 		mkfill(&s, maps[m], 2, counts[m][0], counts[m][1], 42);
 		lens[m] = mkvl_build(buf, sizeof(buf), &s);
-		CHECK(lens[m] > 0, "jail: build %s falló", maps[m]);
+		CHECK(lens[m] > 0, "jail: build %s failed", maps[m]);
 		total += lens[m];
 	}
 
@@ -213,13 +213,13 @@ t_jail(void)
 		"jail5", (unsigned)total, (unsigned)u, (unsigned)b);
 	CHECK(total <= 12 * 1024, "jail: %u B > 12 KB",
 		(unsigned)total);
-	CHECK(b <= 24, "jail: %u bloques > 24", (unsigned)b);
+	CHECK(b <= 24, "jail: %u blocks > 24", (unsigned)b);
 }
 
 static void
 t_sim(void)
 {
-	/* Payload MKVL real -> contenedor VMS -> "tarjeta" -> vuelta. */
+	/* Real MKVL payload -> VMS container -> "card" -> back. */
 	static uint8_t packed[8192];
 	static uint8_t card[8192];
 	mkvl_save_t s;
@@ -230,7 +230,7 @@ t_sim(void)
 
 	mkfill(&s, "base1", 2, 8, 640, 42);
 	len = mkvl_build(buf, sizeof(buf), &s);
-	CHECK(len > 0, "sim: build falló");
+	CHECK(len > 0, "sim: build failed");
 
 	plen = simvms_pack(packed, sizeof(packed),
 		"QUAKE II", "Slot 0 base1", "MAKRONCAST_Q2",
@@ -239,39 +239,39 @@ t_sim(void)
 		(unsigned)plen, (unsigned)(128 + 512 + len));
 
 	clen = simvms_to_card(card, sizeof(card), packed, plen);
-	CHECK(clen % 512 == 0, "sim: tarjeta no múltiplo de 512");
+	CHECK(clen % 512 == 0, "sim: card not a multiple of 512");
 	blocks = clen / 512;
-	CHECK(blocks == mkvl_blocks(len, 1), "sim: %u bloques != %u",
+	CHECK(blocks == mkvl_blocks(len, 1), "sim: %u blocks != %u",
 		(unsigned)blocks, (unsigned)mkvl_blocks(len, 1));
 
 	rc = simvms_unpack(card, clen, &out, &olen);
 	CHECK(rc == 0, "sim: unpack rc=%d", rc);
 	CHECK(olen == len && memcmp(out, buf, len) == 0,
-		"sim: payload no idéntico (data_len manda, no el padding)");
+		"sim: payload mismatch (data_len rules, not the padding)");
 
-	/* Corrupción en tarjeta se detecta. */
+	/* Card corruption is detected. */
 	card[200] ^= 0xFF;
 	rc = simvms_unpack(card, clen, &out, &olen);
-	CHECK(rc == -4, "sim: crc corrupto rc=%d, espero -4", rc);
+	CHECK(rc == -4, "sim: corrupt crc rc=%d, want -4", rc);
 	card[200] ^= 0xFF;
 
-	/* Icono animado de 3 frames (el del stack anterior). */
+	/* 3-frame animated icon (the old stack's one). */
 	plen = simvms_pack(packed, sizeof(packed),
 		"QUAKE II", "Slot 0 base1", "MAKRONCAST_Q2",
 		3, NULL, buf, (uint32_t)len);
 	clen = simvms_to_card(card, sizeof(card), packed, plen);
 	CHECK(clen / 512 == mkvl_blocks(len, 3),
-		"sim: 3 frames %u bloques != %u",
+		"sim: 3 frames %u blocks != %u",
 		(unsigned)(clen / 512), (unsigned)mkvl_blocks(len, 3));
 	rc = simvms_unpack(card, clen, &out, &olen);
 	CHECK(rc == 0 && olen == len && memcmp(out, buf, len) == 0,
-		"sim: roundtrip 3 frames falló");
+		"sim: 3-frame roundtrip failed");
 
-	CHECK(simvms_name_ok("MKQ2_S0"), "sim: nombre válido rechazado");
+	CHECK(simvms_name_ok("MKQ2_S0"), "sim: valid name rejected");
 	CHECK(!simvms_name_ok("minusculas_toolong"),
-		"sim: nombre largo aceptado");
+		"sim: long name accepted");
 	CHECK(!simvms_name_ok("CON ESPACIO"),
-		"sim: nombre con espacio aceptado");
+		"sim: spaced name accepted");
 
 	printf("ok simvms   pack/unpack/crc/nombres\n");
 }
@@ -279,14 +279,14 @@ t_sim(void)
 int
 main(void)
 {
-	/* Típicos por mapa (medidos 2026-10-29/30 en PC). */
+	/* Typical per map (measured 2026-10-29/30 on PC). */
 	t_one("base1", "base1", 2, 8, 640, 42, 4);
 	t_one("train", "train", 2, 20, 900, 42, 5);
 
-	/* Peor mapa: city3 (75 mons, 1162 ents). */
+	/* Worst map: city3 (75 mons, 1162 ents). */
 	t_one("city3", "city3", 2, 75, 1162, 42, 6);
 
-	/* Unidad jail (5 mapas): suma de payloads + cabecera unit (SPEC §5). */
+	/* Jail unit (5 maps): payload sum + unit header (SPEC §5). */
 	t_jail();
 
 	if (fails == 0)

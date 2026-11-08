@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""vmulab — censo: .bsp reales + .sav clásicos -> proyección MKVL.
+"""vmulab — census: real .bsps + classic .savs -> MKVL projection.
 
 Uso:
     python3 analyze_classic.py <dir-maps-bsp> [dir-save]
 
 Por cada .bsp cuenta entidades (lump 0) y monstruos por classname, y
-proyecta payload/bloques MKVL con la fórmula de SPEC §1-2:
+projects MKVL payload/blocks with the SPEC §1-2 formula:
 
     payload = 79 + itemcount*2 + 2 + moncount*22 + 2 + ceil(ent/8) +
-              2 + 2 + 21          (sin k2/k5, caso común)
+              2 + 2 + 21          (no k2/k5, common case)
     bloques = 2 + ceil(payload / 512)
 
-Si se pasa dir-save, mide los .sav/.ssv clásicos y su ratio gzip
-(por qué el snapshot no cabe en VMU).
+With a save dir, it measures the classic .sav/.ssv files and their gzip
+ratio (why the snapshot cannot fit on a VMU).
 """
 
 import gzip
@@ -57,7 +57,7 @@ def project(nent, nmon, nitem=ITEMCOUNT, icons=1):
 
 
 def parse_edges(path):
-    """(changelevel targets, unit-cut targets) de un .bsp."""
+    """(changelevel targets, unit-cut targets) of a .bsp."""
     with open(path, "rb") as f:
         data = f.read()
     if len(data) < 8 or data[:4] != b"IBSP":
@@ -146,7 +146,7 @@ def main():
         units.append(cur)
 
     print("")
-    print(f"{'unidad':6} {'mapas':>5} {'payload':>8} {'vms1':>7} {'blq1':>4} "
+    print(f"{'unit':6} {'maps':>5} {'payload':>8} {'vms1':>7} {'blk1':>4} "
           f"{'vms3':>7} {'blq3':>4}  contenido")
     for i, u in enumerate(units, 1):
         pay = 11 + len(u) + 2 * len(u) + sum(bymap[m][2] for m in u)
@@ -157,7 +157,7 @@ def main():
 
     if savedir and os.path.isdir(savedir):
         print("")
-        print(f"{'save clásico':40} {'bytes':>9} {'gzip%':>6} {'bloq':>5}")
+        print(f"{'classic save':40} {'bytes':>9} {'gzip%':>6} {'blks':>5}")
         for root, _, files in os.walk(savedir):
             for fn in sorted(files):
                 if not fn.endswith((".sav", ".ssv")):

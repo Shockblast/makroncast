@@ -231,7 +231,7 @@ SV_CheckForSavegame(qboolean isautosave)
 	}
 
 	/* VMU: aplica pendiente/backtrack y refresca el AUTO.
-	   Va antes del .sav clásico (que retorna si no hay .sav). */
+	   Goes before the classic .sav (which returns when there is no .sav). */
 	SV_VMU_PostSpawn();
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sav",

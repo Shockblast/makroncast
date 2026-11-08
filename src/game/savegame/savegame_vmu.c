@@ -3,16 +3,16 @@
  *
  * VMU checkpoint saves: tracking edict <-> lump + dispatch.
  *
- * La correspondencia se construye durante SpawnEntities (parse en
- * orden = índice del lump). Los arrays son ESTÁTICOS dimensionados
- * por VMU_MAX_LUMP (cota superior de entidades en un lump; power2,
- * el peor mapa, tiene 1658): el tracking vive y muere con el nivel,
- * sin tráfico de heap en el hot path de spawn. Índices fuera de cota
- * se ignoran con aviso (gracia, nunca crash).
+ * The mapping is built during SpawnEntities (parse order = lump
+ * index). Arrays are STATIC sized by VMU_MAX_LUMP (upper bound of
+ * entities in a lump; power2, the worst map, has 1658): tracking
+ * lives and dies with the level, with zero heap traffic on the hot
+ * spawn path. Out-of-range indices are ignored with a warning
+ * (graceful, never crash).
  *
- * Los frees en partida no invalidan nada: build solo lee edicts
- * live. Los spawns en partida (proyectiles, monstruos de spawner)
- * nacen sin lump vía el hook en G_Spawn.
+ * In-game frees invalidate nothing: build only reads live edicts.
+ * In-game spawns (projectiles, spawner monsters) are born lump-less
+ * via the G_Spawn hook.
  */
 
 #include "savegame_vmu.h"

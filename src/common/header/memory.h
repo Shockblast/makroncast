@@ -160,9 +160,9 @@
 #define TAG_GLOBALS			(RAM_TAG_USER_BASE + 20)
 #define TAG_SYSTEM			(RAM_TAG_USER_BASE + 21)
 
-/* VMU saves: payload ANSI C en heap gestionado (10 KB típico, stash de
-   unidad con tope ~20 KB). Transitorio: se libera tras escribir a VMU
-   (payload) o en juego nuevo / wipe / carga (stash). Nunca en hunk. */
+/* VMU saves: plain-C payload on the managed heap (10 KB typical,
+   unit stash capped ~20 KB). Transient: freed after writing to VMU
+   (payload) or on new game / wipe / load (stash). Never on hunk. */
 #define TAG_SAVEGAME		(RAM_TAG_USER_BASE + 23)
 
 /*

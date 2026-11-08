@@ -1,12 +1,12 @@
 /*
  * Copyright (C) 2026 Makroncast
  *
- * VMU checkpoint saves: aplicación del payload sobre un mapa fresco.
+ * VMU checkpoint saves: payload apply onto a fresh map.
  *
- * El mapa se carga fresco (SpawnEntities) y aquí se muta al estado
- * guardado: pers+shell del jugador, monstruos (pose/cull), máscara
- * por clase, k2 (vida exacta), k5 (drops), jugador (exacto o entrada).
- * world_only=1 (backtrack) deja pers/posición del jugador intactos.
+ * The map loads fresh (SpawnEntities) and is mutated here into the
+ * saved state: player pers+shell, monsters (pose/cull), per-class
+ * mask, k2 (exact health), k5 (drops), player (exact or entry).
+ * world_only=1 (backtrack) leaves player pers/position intact.
  */
 
 #include "savegame_vmu.h"
@@ -38,7 +38,7 @@ VMU_SpawnMonsterByType(int type_id)
 		return NULL;
 	}
 
-	/* G_Spawn limpia el tracking: esto nace sin lump a propósito */
+	/* G_Spawn clears the tracking: born lump-less on purpose */
 	ent->classname = (char *)mkvl_monster_names[type_id];
 
 	switch (type_id)
@@ -213,7 +213,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		/* slate fresco (como PutClientInServer): punteros rancios
-		   del mapa anterior colgarían la primera frame */
+		   from the previous map would hang the first frame */
 		Q_strlcpy(userinfo, cl->pers.userinfo, sizeof(userinfo));
 		Q_strlcpy(netname, cl->pers.netname, sizeof(netname));
 		hand = cl->pers.hand;
@@ -266,13 +266,13 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		pers->lastweapon = weap;
 		cl->resp.coop_respawn = *pers;
 
-		/* carga explícita = la sesión continúa con este estado */
+		/* explicit load = the session continues with this state */
 		game.autosaved = true;
 	}
 
 	/* --- shell del cuerpo (siempre: en backtrack el respawn
-	   dejó g_edicts[1] sin inuse y ClientConnect necesita el
-	   cuerpo para "tomarlo". En world-only usa el pers vivo. --- */
+	   left g_edicts[1] without inuse and ClientConnect needs the
+	   body to "take" it. On world-only it uses the live pers. --- */
 	{
 		gclient_t *cl = &game.clients[0];
 		client_persistant_t *pers = &cl->pers;
@@ -340,8 +340,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		cl->ps.stats[STAT_HEALTH] = pers->health;
 
 		/* vitalidad del edict desde pers (lo que PutClientInServer
-		   hace vía FetchClientEntData: sin esto el shell nace
-		   con 0 hp y el código de muerte corre sobre el jugador) */
+		   does via FetchClientEntData: without it the shell is
+		   born with 0 hp and the death code runs on the player) */
 		pent->health = pers->health;
 		pent->max_health = pers->max_health;
 		pent->flags |= pers->savedFlags;
@@ -443,7 +443,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* --- máscara por clase --- */
+	/* --- per-class mask --- */
 	for (i = 0; i < lumpcount; i++)
 	{
 		const char *cn;
@@ -518,7 +518,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* --- k2: muros dañados (vida exacta) --- */
+	/* --- k2: damaged walls (exact health) --- */
 	for (i = 0; i < s.k2count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k2 +

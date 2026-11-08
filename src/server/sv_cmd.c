@@ -195,7 +195,7 @@ SV_GameMap_f(void)
 
 	FS_CreatePath(va("%s/save/current/", FS_Gamedir()));
 
-	/* VMU: stash si es misma unidad, wipe si es nueva */
+	/* VMU: stash on same unit, wipe on new one */
 	SV_VMU_OnGameMap(mapvalue);
 
 	/* check for clearing the current savegame */

@@ -119,7 +119,7 @@ size_t G_BuildVMUSave(uint8_t *buf, size_t cap);
 qboolean G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	char *err, size_t errlen);
 void G_VMU_OnFreshMap(void);
-void G_VMU_PreSpawn(int serverflags);	/* continúa sesión */
+void G_VMU_PreSpawn(int serverflags);	/* continuing session */
 void G_VMU_SetAutosaved(qboolean v);
 int G_VMU_ServerFlags(void);
 qboolean G_VMU_CanBuild(void);	/* hay jugador vivo para guardar */

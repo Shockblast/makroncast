@@ -383,7 +383,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 	GAME_FreeTags(TAG_LEVEL);
 
-	/* tracking VMU: índice del lump por edict (vive con el nivel) */
+	/* VMU tracking: lump index per edict (lives with the level) */
 	VMU_SpawnBegin();
 
 	Mem_Zero(&level, sizeof(level));
@@ -478,7 +478,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 
 		ED_CallSpawn(ent);
 
-		/* tracking VMU (solo live; el índice del lump es estable) */
+		/* VMU tracking (live only; lump index is stable) */
 		if (ent->inuse)
 		{
 			VMU_SpawnRecord((int)(ent - g_edicts), lumpidx,

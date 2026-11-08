@@ -1,20 +1,20 @@
 /*
  * Copyright (C) 2026 Makroncast
  *
- * VMU checkpoint saves: construcción del payload desde edicts vivos.
+ * VMU checkpoint saves: payload build from live edicts.
  *
  * Reglas (SPEC §2-3, formato MKVL v0):
- *  - monstruos vivos -> records (Tier 1 + bit aggro);
- *    muertos/ausentes -> sin record (apply los da de baja).
- *  - bit i <=> lump i en estado distinto del spawn (puertas
- *    abiertas, consumidos/destruidos, láser conmutado).
- *  - muros dañados-no-destruidos -> k2; drops del jugador -> k5.
- *  - jugador: respawn exacto solo si onground (si no, entrada).
+ *  - live monsters -> records (Tier 1 + aggro bit);
+ *    dead/missing -> no record (apply culls them).
+ *  - bit i <=> lump i in non-spawn state (open doors,
+ *    consumed/destroyed, toggled laser).
+ *  - damaged-not-destroyed walls -> k2; player drops -> k5.
+ *  - player: exact respawn only if onground (else entry).
  */
 
 #include "savegame_vmu.h"
 
-/* Scratch por llamada (~2 KB, estática: save/cmd no son reentrantes). */
+/* Per-call scratch (~2 KB, static: save/cmd are non-reentrant). */
 typedef struct
 {
 	uint8_t mask[(2048 + 7) / 8];
@@ -34,8 +34,8 @@ door_moved(const edict_t *ent)
 		return false;
 	}
 
-	/* rest: linear = pos1; rotating = pos1 ángulos;
-	   plat con target = pos1, sin target = pos2 (SPEC §3). */
+	/* rest: linear = pos1; rotating = pos1 angles;
+	   targeted plat = pos1, untargeted = pos2 (SPEC §3). */
 	if (strcmp(ent->classname, "func_door_rotating") == 0)
 	{
 		return (qboolean)!VectorCompare(ent->s.angles,
@@ -96,8 +96,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		255 : player->max_health);
 
 	weap = (gitem_t *)cl->pers.weapon;
-	/* índice directo: el blaster (siempre poseído, nunca en el
-	   mundo) no tiene pickup y un gate por pickup lo vetaría */
+	/* direct index: the blaster (always owned, never in the world)
+	   has no pickup, and a pickup gate would veto it */
 	if (weap)
 	{
 		int wi = (int)ITEM_INDEX(weap);
@@ -109,8 +109,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		s.weapon = 0;
 	}
 
-	/* game.num_items está en desuso (siempre 0): la tabla de
-	   items es estática, itemlist_len manda (SPEC §2). */
+	/* game.num_items is unused (always 0): the item table is
+	   static, itemlist_len rules (SPEC §2). */
 	itemcount = itemlist_len;
 
 	if ((itemcount <= 0) || (itemcount > MKVL_MAX_INVENTORY))

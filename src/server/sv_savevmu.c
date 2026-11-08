@@ -3,16 +3,16 @@
  *
  * VMU checkpoint saves: transporte server-side (stash + comandos).
  *
- * El formato (MKVL/MKLU) y el build/apply viven en game + codec común;
- * aquí solo: stash de unidad en zone, ficheros (PC: sidecar en
- * save/<slot>/; DC: paquete VMS vía vmufs) y comandos.
- * Sin VMU/bloques/errores: mensaje, nunca crash. Nada es fatal.
+ * The format (MKVL/MKLU) plus build/apply live in game + common codec;
+ * here only: unit stash in zone, files (PC: sidecar in save/<slot>/;
+ * DC: VMS package via vmufs) and commands.
+ * Without VMU/blocks/errors: message, never crash. Nothing is fatal.
  */
 
 #include "header/server.h"
 
 /* Nombres de fichero (PC: save/<slot>/MKQ2U; DC: slot en MAYÚS,
-   máx 12, sin prefijo para no comerse el presupuesto). */
+   12 max, no prefix to save the budget). */
 #define VMU_UNIT_FILE "MKQ2U"
 #define VMU_AUTO_SLOT "AUTO"
 #define VMU_SYS_FILE "MKQ2_SYS"
@@ -106,7 +106,7 @@ VMU_StashCurrent(void)
 	{
 		if (vmu_stash.nmaps >= MKLU_MAX_MAPS)
 		{
-			/* evict-oldest: la unidad real máxima es 7 */
+			/* evict-oldest: the real max unit is 7 */
 			Z_Free(vmu_stash.pay[0]);
 			memmove(&vmu_stash.pay[0], &vmu_stash.pay[1],
 				sizeof(vmu_stash.pay[0]) * (MKLU_MAX_MAPS - 1));
@@ -181,8 +181,8 @@ VMU_SlotSafe(const char *slot)
 		return false;
 	}
 
-	/* Una sola regla para PC y DC: el nombre debe valer también
-	   como fichero VMU (12 MAYÚS, sin relleno). */
+	/* Single rule for PC and DC: the name must also work
+	   as a VMU file (12 UPPERCASE, no padding). */
 	n = strlen(slot);
 
 	if ((n == 0) || (n > VMU_DC_NAME_MAX))
@@ -211,9 +211,9 @@ VMU_SlotSafe(const char *slot)
 }
 
 #ifdef PLATFORM_DREAMCAST
-/* Transporte DC: paquete VMS vía vmufs (misma semántica que el
-   simulador del lab: cabecera 128 B + iconos + payload, CRC con el
-   campo a cero, data_len exacto). */
+/* DC transport: VMS package via vmufs (same semantics as the
+   lab simulator: 128 B header + icons + payload, CRC with the
+   field zeroed, exact data_len). */
 #include <dc/maple.h>
 #include <dc/vmufs.h>
 
@@ -246,7 +246,7 @@ VMU_DCName(char *out, size_t outlen, const char *slot)
 {
 	size_t i;
 
-	/* El slot ya viene validado (charset + 12 máx): solo mayúsculas. */
+	/* The slot already comes validated (charset + 12 max): uppercase only. */
 	if (!strcmp(slot, VMU_AUTO_SLOT))
 	{
 		Q_strlcpy(out, VMU_DC_AUTO, outlen);
@@ -288,7 +288,7 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 
 	VMU_DCName(name, sizeof(name), slot);
 
-	/* icon_cnt = 0 (placeholder; el arte va en fichero aparte) */
+	/* icon_cnt = 0 (placeholder; art lives in a separate file) */
 	need = 128 + len;
 	packed = Z_TagMalloc(need, TAG_SAVEGAME);
 
@@ -519,8 +519,8 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 		return 0;
 	}
 
-	/* el stash ya trae el mapa en curso si hubo transición previa;
-	   aquí manda el estado vivo */
+	/* the stash already holds the current map if a transition happened;
+	   here the live state rules */
 	idx = VMU_StashFind((uint8_t)id);
 
 	if (idx < 0)
@@ -732,9 +732,9 @@ VMU_DoLoad(const char *slot, int isauto)
 
 	memcpy(vmu_pending, u.payloads[u.curmap], u.lens[u.curmap]);
 	vmu_pending_len = u.lens[u.curmap];
-	vmu_pending_world = 0;	/* carga explícita: full */
+	vmu_pending_world = 0;	/* explicit load: full */
 
-	/* serverflags antes del spawn; spawnpoint vía map$spot */
+	/* serverflags before spawn; spawnpoint via map$spot */
 	G_VMU_PreSpawn(u.serverflags);
 	Com_sprintf(spot, sizeof(spot), "%s",
 		(const char *)u.payloads[u.curmap] + 15);
@@ -751,7 +751,7 @@ VMU_DoLoad(const char *slot, int isauto)
 			sizeof(mapcmd));
 	}
 
-	/* como el load clásico: reinicia server y entra al mapa */
+	/* like the classic load: restart server and enter the map */
 	SV_InitGame();
 	sv.state = ss_dead; /* no guardes el nivel actual al cambiar */
 	SV_Map(false, mapcmd, true, false);
@@ -901,8 +901,8 @@ SV_StatVMU_f(void)
 	G_VMU_Stat();
 }
 
-/* SYS: finished global (lo escribe el game al completar la campaña;
-   aquí el comando para test). */
+/* SYS: global finished flag (written by the game on campaign
+   completion; here the command is for testing). */
 void
 SV_FinishVMU_f(void)
 {
@@ -915,7 +915,7 @@ SV_FinishVMU_f(void)
 /* hooks del flujo (transiciones y post-spawn)                          */
 /* ------------------------------------------------------------------ */
 
-/* ¿El target del gamemap abre unidad nueva? (eouN.cin+*map$spot) */
+/* Does the gamemap target open a new unit? (eouN.cin+*map$spot) */
 static qboolean
 VMU_IsNewUnit(const char *map)
 {

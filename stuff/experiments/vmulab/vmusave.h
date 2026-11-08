@@ -1,9 +1,9 @@
 /*
- * vmulab — codec del contenedor MKVL v0 (lab, solo libc).
- *
- * El que un día entra a src/. Todo LE explícito con cursores: nunca
- * dereferenciar structs sobre el buffer (offsets no alineados = UB
- * en SH-4). Incluible desde game, server y herramientas.
+ * MKVL v0 container codec (from vmulab; libc only, no dependencies).
+ * Shared by game, server and tools on every platform. All multibyte
+ * fields are little-endian, read/written with the cursor helpers
+ * (never dereference structs over the buffer: unaligned offsets
+ * are UB on SH-4).
  */
 
 #ifndef VMULAB_VMUSAVE_H
@@ -25,7 +25,7 @@
 #define MKVL_SPAWN_NONE 0xFFFFu
 #define MKVL_MAX_UNIT_MAPS 8
 
-/* Cabecera fija: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
+/* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79
 
 #define MKVL_MONREC_SIZE 22	/* idx u16 + cls u8 + hp u16 + org 12 + yaw 4 + fl 1 */
@@ -33,18 +33,18 @@
 #define MKVL_K5REC_SIZE 14	/* kind u8 + item u8 + org 12 */
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
-/* Bits de pflags (cola de jugador): no cambian el tamaño. */
+/* pflags bits (player tail): zero size cost. */
 #define MKVL_PFLAG_ONGROUND 1
 #define MKVL_PFLAG_EXACT 2
 #define MKVL_PFLAG_DUCKED 4
 
-/* Topes de munición (cola tras el jugador; 6x u16 LE). Ausentes en
-   saves viejos -> defaults de InitClientPersistant. */
+/* Ammo caps (tail after the player; 6x u16 LE). Missing in old
+   saves -> InitClientPersistant defaults. */
 #define MKVL_CAP_COUNT 6
 
 extern const uint16_t mkvl_cap_defaults[MKVL_CAP_COUNT];
 
-/* Contenedor VMS (KOS): cabecera 128 B + icono 512 B + payload a 512 */
+/* VMS container (KOS): 128 B header + 512 B icon + 512-padded payload */
 #define MKVL_VMS_HDR 128
 #define MKVL_VMS_ICON 512
 #define MKVL_VMS_BLOCK 512
@@ -57,7 +57,7 @@ extern "C" {
 #endif
 
 /* ---------------------------------------------------------------- */
-/* La mitad grabable del mundo (entrada del codec, memoria viva)      */
+/* The savable half of the world (codec input, live memory)            */
 /* ---------------------------------------------------------------- */
 
 typedef struct {
@@ -100,7 +100,7 @@ typedef struct {
 	float porigin[3];
 	float pitch, yaw;
 	uint8_t pflags;		/* bit0 onground, bit1 exact-respawn */
-	uint16_t caps[MKVL_CAP_COUNT];	/* topes munición (cola opcional) */
+	uint16_t caps[MKVL_CAP_COUNT];	/* ammo caps (optional tail) */
 	int has_caps;		/* 0 = ausentes (defaults al aplicar) */
 } mkvl_save_t;
 
@@ -108,33 +108,33 @@ typedef struct {
 /* API                                                               */
 /* ---------------------------------------------------------------- */
 
-/* Tamaño del payload serializado (0 = inválido). */
+/* Serialized payload size (0 = invalid). */
 size_t mkvl_payload_len(const mkvl_save_t *s);
 
-/* Serializa en buf[cap]; devuelve len o 0 si no cabe / inválido. */
+/* Serialize into buf[cap]; returns len, or 0 if it doesn't fit / invalid. */
 size_t mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s);
 
-/* Parsea buf[len] a s (punteros internos al buffer: no liberar).
-   Devuelve 0 si OK, <0 si error (magia/versión/CRC/truncado). */
+/* Parse buf[len] into s (internal pointers into the buffer: do not free).
+   Returns 0 on OK, <0 on error (magic/version/CRC/truncated). */
 int mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s);
 
-/* Bloques VMU que ocupa el payload con contenedor VMS de icon_cnt
-   frames (512 B/frame; el stack anterior usó 3 animados).
-   En tarjeta: align_up(128 + 512*icon_cnt + payload) — `vmufs_write`
-   redondea a bloques (`vmufs.c`), el payload exacto lo da data_len
-   de la cabecera, NUNCA el tamaño del fichero (viene con padding). */
+/* VMU blocks taken by the payload with a VMS container of icon_cnt
+   frames (512 B/frame; the old stack used 3 animated ones).
+   On card: align_up(128 + 512*icon_cnt + payload) — `vmufs_write`
+   rounds up to blocks (`vmufs.c`); the exact payload comes from the
+   header data_len, NEVER from the file size (it carries padding). */
 size_t mkvl_blocks(size_t payload_len, int icon_cnt);
 
-/* Fletcher-16 (cero tablas, sin heap). */
+/* Fletcher-16 (no tables, no heap). */
 uint16_t mkvl_fletcher16(const uint8_t *data, size_t len);
 
-/* CRC-16/CCITT estilo KOS (`net_crc16ccitt(x, n, 0)`: seed 0, no
-   0xFFFF). Copia literal del loop de kernel/net/net_crc.c para ser
-   bit-exact con `vmu_pkg_build`/`vmu_pkg_parse`. Vector: "123456789"
-   -> 0x31C3. Se calcula con el campo CRC a cero (como KOS). */
+/* KOS-style CRC-16/CCITT (`net_crc16ccitt(x, n, 0)`: seed 0, not
+   0xFFFF). Literal copy of the kernel/net/net_crc.c loop to stay
+   bit-exact with `vmu_pkg_build`/`vmu_pkg_parse`. Vector: "123456789"
+   -> 0x31C3. Computed with the CRC field zeroed (like KOS). */
 uint16_t mkvl_crc16(const uint8_t *data, size_t len);
 
-/* Tablas canónicas (orden estable = IDs estables). */
+/* Canonical tables (stable order = stable IDs). */
 extern const char *const mkvl_map_names[];
 extern const int mkvl_map_count;
 extern const char *const mkvl_monster_names[];
@@ -143,7 +143,7 @@ int mkvl_map_id(const char *mapname);
 int mkvl_monster_id(const char *classname);
 
 /* ---------------------------------------------------------------- */
-/* Unit-save MKLU (SPEC §5): cabecera + N payloads MKVL                */
+/* MKLU unit-save (SPEC §5): header + N MKVL payloads                   */
 /* ---------------------------------------------------------------- */
 
 #define MKLU_MAGIC_0 'M'
@@ -153,14 +153,14 @@ int mkvl_monster_id(const char *classname);
 #define MKLU_VERSION 0
 #define MKLU_MAX_MAPS 8
 
-/* Cabecera fija: 4 + 1 + 2 + 1 + 1 + 1 + 1 */
+/* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 1 */
 #define MKLU_BASE_SIZE 11
 
 typedef struct {
 	uint8_t skill;
 	uint8_t serverflags;
 	uint8_t nmaps;
-	uint8_t curmap;		/* índice del mapa en curso */
+	uint8_t curmap;		/* index of the current map */
 	uint8_t map_ids[MKLU_MAX_MAPS];
 	uint16_t lens[MKLU_MAX_MAPS];
 	const uint8_t *payloads[MKLU_MAX_MAPS];
@@ -170,16 +170,15 @@ size_t mkvl_unit_len(const mkvl_unit_t *u);
 size_t mkvl_unit_build(uint8_t *buf, size_t cap, const mkvl_unit_t *u);
 int mkvl_unit_parse(const uint8_t *buf, size_t len, mkvl_unit_t *u);
 
-/* Decodifica un record crudo de 22 B (del parse con alias) a struct.
-   Es lo que usará el game al aplicar. */
+/* Decode a raw 22 B record (from aliasing parse) into a struct.
+   This is what the game uses on apply. */
 void mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m);
 
-/* Cursores LE (alignment-safe). */
+/* LE cursors (alignment-safe). */
 void mkvl_put_u8(uint8_t *b, size_t *p, size_t cap, uint8_t v, int *ok);
 void mkvl_put_u16(uint8_t *b, size_t *p, size_t cap, uint16_t v, int *ok);
 void mkvl_put_f32(uint8_t *b, size_t *p, size_t cap, float v, int *ok);
-void mkvl_put_bytes(uint8_t *b, size_t *p, size_t cap, const void *s,
-	size_t n, int *ok);
+void mkvl_put_bytes(uint8_t *b, size_t *p, size_t cap, const void *s, size_t n, int *ok);
 uint8_t mkvl_get_u8(const uint8_t *b, size_t *p, size_t len, int *ok);
 uint16_t mkvl_get_u16(const uint8_t *b, size_t *p, size_t len, int *ok);
 float mkvl_get_f32(const uint8_t *b, size_t *p, size_t len, int *ok);

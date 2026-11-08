@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""vmulab — chequeo de cableado: ¿qué activa cada target_laser?
+"""vmulab — wiring check: what activates each target_laser?
 
-Por cada .bsp SP lista cada target_laser con su cadena de activación
-hacia atrás (quién lo triggerea, y quién triggerea a ese, ...).
-Marca RIESGO cuando la cadena pasa por un one-shot (trigger_once,
-trigger_counter): al restaurar, el trigger ya disparado no re-dispara
-y el láser vuelve a su estado de spawn.
+For each SP .bsp, list every target_laser with its activation chain
+backwards (who triggers it, and who triggers that, ...).
+Flag RISK when the chain goes through a one-shot (trigger_once,
+trigger_counter): on restore, the already-fired trigger does not refire
+and the laser returns to its spawn state.
 
 Uso:
     python3 wiring.py <dir-maps-bsp> [--laser-only|--all]
@@ -17,7 +17,7 @@ import struct
 import sys
 
 ONESHOT = {"trigger_once", "trigger_counter"}
-# Activables por el jugador en cualquier momento (raíz re-disparable).
+# Player-activatable at any time (refireable root).
 REFIRE_ROOT = {"func_button", "trigger_multiple", "func_door",
                "func_door_rotating", "func_train", "func_plat"}
 LASER_FLAGS = {1: "START_ON", 2: "RED", 4: "GREEN", 8: "BLUE",
@@ -70,12 +70,12 @@ def main():
         for L in lasers:
             nlas += 1
             tn = L.get("targetname", "")
-            # Quién me activa (una o varias aristas).
+            # Who activates me (one or several edges).
             srcs = [e for e in ents if e.get("target", "") == tn and tn]
-            # ¿Me borra alguien? (killtarget)
+            # Does anyone delete me? (killtarget)
             kills = [e.get("classname", "?") for e in ents
                      if e.get("killtarget", "") == tn and tn]
-            # Camino hacia atrás: ¿hay one-shot?
+            # Walk backwards: any one-shot?
             chain, seen, stack = [], set(), list(srcs)
             risky, roots = [], []
             while stack:
@@ -100,7 +100,7 @@ def main():
                   f"{[e.get('classname') for e in srcs] or ['(nadie)']}"
                   + (f" via {chain[1:]!r}" if len(chain) > 1 else "")
                   + (f" KILLBY={kills}" if kills else ""))
-    print(f"-- {nlas} laseres, {nrisk} con one-shot en la cadena")
+    print(f"-- {nlas} lasers, {nrisk} with one-shot upstream")
     return 0
 
 
