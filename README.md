@@ -1,44 +1,80 @@
 # Makroncast
 
 **Makroncast** is a fork of **Yamagi Quake II** tailored for the **Sega Dreamcast**.
-The goal of this project is to bring the stability, bug fixes, and improvements of Yamagi Quake II to the Dreamcast platform while adapting the codebase for the console's specific constraints.
+It brings Yamagi's stability, bug fixes, and improvements to the console: two renderers
+(OpenGL/GLdc and native PowerVR), a native AICA sound backend, pre-cooked asset containers
+(MCBSP maps, MCMD2 models) that fit the 16 MB RAM, VMU checkpoint saves, and a Python
+asset/build pipeline (`./mkdc`) that produces bootable CDI discs.
+
+All engine code lives in `src/` (standalone Makroncast files; `yquake2/` is kept only
+as a reference submodule and is never compiled).
+
+## Features
+
+- **Two renderers, link-time selected** (`./mkdc --rend pvr|gldc`): native PowerVR
+  (default on DC, TA submission with near-plane clipping) and GLdc; OpenGL on PC.
+  Shared core (`refresh/`: world/cull/sky/warp, Q3-style additive dlights, light flares,
+  blob shadows) plus per-renderer submission (`gl/`, `pvr/`).
+- **Three sound backends** (`SND_BACKEND`): native AICA (default on DC, KOS `snd_sfx_*`
+  + gapless `snd_stream` music/cinema + long-SFX pool), ALDC OpenAL fallback, and `off`.
+- **Cooked assets for 16 MB**: maps ship as streamed `MCB1` `.mcbsp` (seek-per-section,
+  no whole-file buffer), animated models as resident `MCMD` `.mcmd2` (~65% of MD2),
+  textures as PVR (VQ/raw + `MKOO` orig-dims chunk), audio as IMA ADPCM. Duplicated
+  textures dedup into `textures/common/`.
+- **VMU checkpoint saves** (`MKQ2U`): compact per-map checkpoints in the `MKVL` v1
+  container (~10 KB budget, one VMU block) instead of multi-MB classic `.sav` dumps.
+- **Dev tooling**: `./mkdc` pipeline (`unpack` → `cook` → `sync` → `cdi` → `runpc/rundc`),
+  SH-4 lint, in-game flare editor (PC), dev menu (`menu_load mkdc_dev.menu`), debug-only
+  metrics (`metrics_dump`, bound to `p`).
+
+## Quickstart
+
+```sh
+# Full Dreamcast disc (binaries + assets + CDI)
+./mkdc build --release
+
+# Quick iteration: compile + run in Flycast
+./mkdc dc && ./mkdc rundc --minimal
+
+# PC build
+./mkdc pc
+
+# Re-cook audio after changing sources
+./mkdc cook --adpcm && ./mkdc sync --adpcm
+
+# Sanity checks
+./mkdc status / ./mkdc doctor
+```
+
+Per-command flags: `./mkdc <command> --help`. Build options live in `config.mk`
+(platform, `SND_BACKEND`, `USE_ROQ`, RAM, serial, ramcast).
+
+You need the Quake II game data (PAKs) — see `unpack` and the manifests in
+`stuff/dreamcast/manifests/`.
+
+## Layout
+
+- `src/` — engine: `client/`, `server/`, `game/`, `common/`, `backends/` (HAL:
+  cpu, filesystem, input, net, os, ram, sound, system, video), `editor/`.
+- `stuff/tools/python/` — the `./mkdc` toolchain (build, run, cook, sync, cdi…).
+- `stuff/experiments/` — reference labs: `mcmd2lab/`, `mcbsplab/`, `vmulab/`.
+- `stuff/q2stuff/` — curated assets (menus, flare data, blob-shadow model, cfgs).
+- `gamedata/quake2/` — single run mirror (suffixed `_debug`/`_release` binaries + assets).
+
+See `AGENTS.md` for the full architecture reference (for AI agents and contributors).
 
 ## Credits & Acknowledgments
 
-This project stands on the shoulders of giants. We gratefully acknowledge the hard work and dedication of the following projects and teams, whose efforts have made Makroncast possible:
+This project stands on the shoulders of giants:
 
 *   **id Software**: Creators of Quake II.
 *   **Yamagi Quake II**: [Website](https://www.yamagi.org/quake2/) | [GitHub](https://github.com/yquake2/yquake2)
-*   **KallistiOS**: The Independent Dreamcast Development Environment used as the SDK for this project. [Website](https://gamedev.allusion.net/softprj/kos/) | [GitHub](https://github.com/KallistiOS/KallistiOS)
-*   **Flycast**: A multi-platform Sega Dreamcast emulator used for testing and debugging. [GitHub](https://github.com/flyinghead/flycast)
+*   **KallistiOS**: The Independent Dreamcast Development Environment used as the SDK. [Website](https://gamedev.allusion.net/softprj/kos/) | [GitHub](https://github.com/KallistiOS/KallistiOS)
+*   **Flycast**: Multi-platform Dreamcast emulator used for testing and debugging. [GitHub](https://github.com/flyinghead/flycast)
 
 ## About Yamagi Quake II
 
 Yamagi Quake II is an enhanced client for id Software's Quake II with a focus on offline and coop gameplay. It features many bug fixes, reliable support for high framerates, and a 64-bit clean codebase. Makroncast adapts this robust foundation for the Dreamcast hardware.
-
-## Development Strategy: The 4 Tiers of Adaptation
-
-To maintain synchronization with Yamagi Quake II while optimizing for Dreamcast hardware, we follow a tiered approach to modifications. **Crucially, the `yquake2/` directory should remain unmodified.**
-
-### Tier 1: Global Overrides (C-Flags)
-Used for redefining constants (RAM savings) or standard macros across the entire engine.
-- **Mechanism:** `-include src/common/header/common.h` in `WRAP_CFLAGS`.
-- **Use case:** Changing `MAX_EDICTS`, optimizing syscalls, or forcing SH-4 floating point math.
-
-### Tier 2: Linker Wrappers (`--wrap`)
-Used for replacing specific global functions without replacing the whole file.
-- **Mechanism:** Implement `__wrap_function_name` in a dedicated `.c` file and add `-Wl,--wrap=...` to `WRAP_LDFLAGS`.
-- **Use case:** Isolated logic like `SV_PrepWorldFrame` or `Key_SetBinding`.
-
-### Tier 3: Proxy Includes (Virtual Forking)
-Used for files with complex internal logic and many `static` functions that need partial overrides.
-- **Mechanism:** Create a file in `src/` that `#defines` original function names, `#includes` the Yamagi `.c` file, and then `#undefs` and implements the new logic.
-- **Use case:** `cl_screen`, `cl_console`, or modules where we need to override internal behaviors while keeping the rest of Yamagi's logic.
-
-### Tier 4: Full Module Replacement
-The last resort when the original architecture is incompatible with Dreamcast.
-- **Mechanism:** Completely replacing the Yamagi `.o` with a Makroncast `.o` in `objs.mk`.
-- **Use case:** Renderer cores or heavily Dreamcast-specific modules like `cl_main.c`.
 
 ## License
 

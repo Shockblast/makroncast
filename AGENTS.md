@@ -3,22 +3,14 @@
 
 ## Project Overview
 **Makroncast** is a high-performance fork of **Yamagi Quake II** targetted at the **Sega Dreamcast**.
-The core objective is to optimize the software renderer and engine for the **SH-4 CPU** architecture using **KallistiOS (KOS)**.
+The core objective is to run the full game at speed on the **SH-4 CPU** architecture using **KallistiOS (KOS)**,
+with two renderers (OpenGL/GLdc and native PowerVR), a native AICA sound backend, and pre-cooked
+asset containers (MCBSP maps, MCMD2 models) that fit the console's 16 MB RAM.
 
 ## Architecture: Standalone Codebase
 
-Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strategy to keep `yquake2/` unmodified. Over time, **all code was migrated to standalone Makroncast files** - the Tier system is no longer used.
-
-### What remains from the original architecture:
-
-| Mechanism | Current Status | Purpose |
-|---|---|---|
-| Tier 3: Proxy Includes (`#define` + `#include` + `#undef`) | ❌ Eliminated | All previous proxies converted to standalone files |
-| Tier 4: Full Module Replacement | ❌ Obsolete | All files are now native Makroncast; no replacements needed |
-
-### Current file structure
-
-**All source code lives in `src/`.** No objects are compiled from `yquake2/src/`. The yquake2 submodule remains only for:
+**All source code lives in `src/`.** No objects are compiled from `yquake2/src/`.
+The yquake2 submodule remains only for:
 - Reference headers (included via `-I` paths for compatibility)
 - Tooling references (documentation, build scripts, game assets)
 
@@ -26,7 +18,7 @@ Makroncast started as a fork of Yamagi Quake II with a 4-tier adaptation strateg
 
 All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
-### Build matrix (3 renderers x 2 sound backends)
+### Build matrix (2 renderers x 3 sound backends)
 
 | # | Plataforma | `--rend` | `--snd` | Binario | Renderer / Sonido |
 |---|---|---|---|---|---|
@@ -44,11 +36,11 @@ from desktop GL. `gl` is PC-only; on DC the renderer is always `gldc` (no alias)
 ### File Structure
 The build is split into three object-definition files, included by the `Makefile` based on platform:
 
-| File                | Purpose                                                                                            |
-| ---------------------| ----------------------------------------------------------------------------------------------------|
-| `objs_common.mk`    | Object lists shared by both platforms (common, game, client, server, sound, refresh, metrics)      |
-| `objs_pc.mk`        | PC/Linux-specific object lists (`PLATFORM_OBJS_`, `CLIENT_PLATFORM_OBJS_`, `SOUND_PLATFORM_OBJS_`) |
-| `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories)                                                  |
+| File                | Purpose                                                                                                      |
+| ---------------------| --------------------------------------------------------------------------------------------------------------|
+| `objs_common.mk`    | Object lists shared by both platforms (backend, common, game, client, server, sound, refresh files/loaders/managers, GL, metrics) |
+| `objs_pc.mk`        | PC/Linux-specific object lists (`PLATFORM_OBJS_`, `CLIENT_PLATFORM_OBJS_`, `SOUND_PLATFORM_OBJS_`, `EDITOR_OBJS_`) |
+| `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories + `PVR_OBJS_`, `DC_DISPLAY_OBJS_`, `INPUT_DC_OBJS_`)          |
 
 ### Configuration
 `config.mk` (included by `Makefile`) and `config.py.example` (Python defaults):
@@ -57,8 +49,14 @@ The build is split into three object-definition files, included by the `Makefile
 # config.mk
 PLATFORM := pc           # dreamcast or pc
 SND_BACKEND := aica      # aica | aldc | off (aica = Dreamcast native AICA, default)
-PC_RAM_MB := 512         # Memory pool size for PC
+USE_ROQ := yes           # RoQ video playback
+USE_CURL := no           # HTTP downloads via libcurl (PC only)
+PC_RAM_MB := 32          # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
+KOS_HEADROOM_KB := 16    # Top-of-RAM reserve for KOS raw heap (DC)
+WITH_SERIAL := yes       # SCIF serial debug (no = safe for DreamShell/SD)
+WITH_RAMCAST_WRAP := yes # Route third-party malloc/free through ramcast (no = Valgrind/ASAN)
+WITH_RAMCAST_DEBUG := yes # libramcast_debug heap canaries/leak detection (debug mode)
 ```
 
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
@@ -82,52 +80,26 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 - `make pvr` - Dreamcast release (PVR, default)
 - `make debug.pvr` - Dreamcast debug (PVR)
 
-**Dev tool (`./mkdc`)** - single entry point for all operations:
+**Dev tool (`./mkdc`)** - single entry point for all operations (pipeline: `unpack` → `cook` → `sync` → `cdi` → `runpc/rundc`):
 ```
-Usage: ./mkdc <command> [options]
+Build commands:  dc, pc, clean, build
+Check commands:  lint, lint-menu, doctor, status
+Run commands:    runpc, rundc, shell
+Asset commands:  cook, dedup, sync, cdi, strip, unpack
 
-Build commands:
-  dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]   Compile Dreamcast binary → quake2/ (pvr + config.mk SND_BACKEND, default aica)
-  pc [--release] [--rend gl]       Compile PC binaries → quake2/
-  pc --arch 32                     Compile PC 32-bit (default: 64)
-  clean [--debug] [--release] [...]     Remove build artifacts
-  build [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--skip-assets]   Full Dreamcast build (pvr + config.mk SND_BACKEND + assets + CDI by default)
+Recipes:
+  fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)
+  quick test ....... ./mkdc dc && ./mkdc rundc --minimal
+  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --adpcm
+```
+Full flag reference: `./mkdc <command> --help`. Highlights:
 
-Run commands:
-  runpc [--debug|--release] [--rend gl] [--arch 32|64] [--gdb]
-  rundc [--debug|--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--emulator flycast] [--minimal] [--gdb] [--cdi]
-  shell [<cmd>]
-
-Asset commands:
-  cook --png [--pvr] [--dxt] [--jobs N]  Textures
-  cook --adpcm [--wav] [--ogg] [--jobs N]     Audio
-  cook --roq [--name NAME]                     Video
-  cook --mcbsp [--jobs N] [--force] [--name NAME]   Bake IBSP38 → MCB1 .mcbsp (pre-parsed maps)
-  cook --mcmd2 [--jobs N] [--force] [--name NAME]   Bake MD2 → MCMD .mcmd2 (compressed models, best v1/Q per file)
-  cook --flares [--import] [--name NAME] [--force]  Compile curated flare JSONs (q2stuff/flares/maps/) → staging maps/*.flare
-  cook --lower-case                            Lowercase staging
-  dedup [--json] [--db PATH]                   Analyze texture duplicates (measurement, read-only)
-  dedup --apply                                Move duplicates to textures/common/ (staging + mirror)
-  sync --wal|--pcx|--tga|--bsp|--md2           Game assets → quake2/
-  sync --mcmd2                                Compressed models → quake2/ (engine prefers over .md2)
-  sync --mcbsp                                Pre-parsed maps → quake2/
-  sync --flare                                Flare binaries + curated JSONs → quake2/ (both spellings --flare/--flares)
-  sync --wav|--ogg|--cin                       Audio & video → quake2/
-  sync --png|--dxt|--adpcm|--roq               Converted formats → quake2/
-  sync --core|--cfg|--bench                    Core files, configs, bench
-  sync --blob-shadows                          Blob shadow assets → quake2/ (copy from q2stuff, direct)
-  sync [flags] --remove                        Remove instead of copy
-  unpack                                      Extract PAKs to staging
-  cdi                                         Package CDI from sources (B5; escape: MKDC_CDI_LEGACY_STAGE=1)
-  cdi --minimal                               Quick-test CDI (whitelist from minimum.txt + dc-exclude.txt, no mirror changes)
-  cdi --update-bin                            Quick-test CDI, refresh binaries + boot menus/cfgs from sources (no full rebuild)
-  cdi --rend pvr|gldc [--snd aica|aldc|off] [--release]   Direct-boot CDI (game ELF as 1ST_READ.BIN, pvr+config.mk SND_BACKEND by default; own output name)
-  strip [--keep-png]                          Strip debug assets from quake2/
-
-Check/view commands:
-  lint          Audit SH-4 vector-macro operand types (short/int misuse)
-  doctor [--json]  Read-only sanity checks (env, tools, bins, manifests, menus, reproducibility)
-  status [--minimal] [--json]  Read-only census: staging vs mirror per format, bins, CDIs
+- `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]` (default `pvr` + `config.mk` SND_BACKEND)
+- `pc [--release] [--rend gl] [--arch 32|64]`
+- `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --mcmd2 | --flares | --atlas | presets --dc/--pc`
+- `sync` per-format flags (`--wal --pcx --tga --bsp --md2 --mcmd2 --mcbsp --wav --ogg --cin --png --dxt --pvr --adpcm --roq --flare(s) --core --cfg --bench --blob-shadows`, presets `--dc/--pc`) + `--remove`
+- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; escape: `MKDC_CDI_LEGACY_STAGE=1`)
+- `lint` (SH-4 vector-macro operand types), `lint-menu` (menu syntax), `doctor`, `status`
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
 `stuff/dreamcast/manifests/minimum.txt` (minimal whitelist), `core.txt` (sync --core
@@ -144,29 +116,33 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 
 | List | Contents |
 |------|----------|
+| `BACKEND_OBJS_` | HAL glue shared by both platforms |
 | `COMMON_OBJS_` | Core engine (memory, filesystem, system, cpu, netchan, pmove, unzip) |
 | `GAME_OBJS_` | Game logic (mostly Yamagi, some Makroncast overrides) |
 | `CLIENT_OBJS_` | Client (input, screen, console, menu, cin/roq video, metrics) |
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
-| `SOUND_CORE_OBJS_` | Sound engine + decoders (ogg, wav, adpcm) - always except `SND_BACKEND=off` |
+| `SOUND_CORE_OBJS_` | Sound engine + ADPCM/WAV decoders + `kos_stream`/`sfx_stream` (DC) - always except `SND_BACKEND=off` |
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
-| `REFRESH_FILES_OBJS_` | Shared file decoders (pcx, wal, stb, palette, particles, models, pvs, common) |
-| `REFRESH_MANAGER_OBJS_` | Shared renderer logic (image, model, light, cull, sky, warp, misc, cvar) |
-| `GL_OBJS_` | GL1 renderer (atlas, buffer, cvar, draw, image, light, lightmap, main, mesh, misc, model, scrap, surf, warp) |
+| `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `mcmd2`, `particles`, `pvs`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`) |
+| `REFRESH_LOADER_OBJS_` | Renderer-agnostic geometry builders: `r_bsp`, `r_mcbsp`, `r_lightmap` |
+| `REFRESH_MANAGER_OBJS_` | Shared renderer logic (17 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_merge`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
+| `GL_OBJS_` | GL renderer (`gl_atlas`, `gl_buffer`, `gl_cvar`, `gl_draw`, `gl_flare`, `gl_image`, `gl_light`, `gl_lightmap`, `gl_main`, `gl_mesh`, `gl_misc`, `gl_scrap`, `gl_surf`, `gl_warp`) |
+| `PVR_OBJS_` | Native PVR renderer, DC-only (`objs_dreamcast.mk`: 20 modules incl. `pvr_flare`, `pvr_shadow`, `pvr_glstub`) |
+| `EDITOR_OBJS_` | In-game flare editor, PC-only (`src/editor/`, linked with `make EDITOR=1` → `-DFLARE_EDITOR`) |
 | `METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
 | `METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
-| `CORE_OBJS_LIST` | Aggregate of all the above (used as base for both render targets) |
+| `CORE_OBJS_LIST` | Aggregate of all the above except the renderers (renderer appended at link per `BUILD_TYPE`) |
 
 ### Platform Object Selection
 
-| List                    | PC (`objs_pc.mk`)                                                                        | Dreamcast (`objs_dreamcast.mk`)                                                           |
-| -------------------------| ------------------------------------------------------------------------------------------| -------------------------------------------------------------------------------------------|
-| `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o`   | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o`   |
-| `CLIENT_PLATFORM_OBJS_` | `in_pc.o`, `in_sdl_common.o`, `vid_sdl_common.o`, `vid_sdl_pc.o`, `gfx_gl_pc.o`, `dds.o` | `in_sdl_dc.o` (`WITH_SDL2=yes`) or `in_maple_dc.o` (default), `in_sdl_common.o` or `vid_kos_common.o`, `vid_sdl_dc.o` or `vid_kos_dc.o`, `gfx_gl_dc.o`/`gfx_pvr_dc.o`, `pvr.o` |
-| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                                                 | `al_dc.o`, `al_shared.o` (aldc) / `aica_dc.o` (aica, `SND_BACKEND=aica`: sin `-lAL`/`-lpthread`) |
+| List                    | PC (`objs_pc.mk`)                                              | Dreamcast (`objs_dreamcast.mk`)                                                                                       |
+| -------------------------| ----------------------------------------------------------------| ---------------------------------------------------------------------------------------------------------------------|
+| `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o` | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o` |
+| `CLIENT_PLATFORM_OBJS_` | input (`in_pc` + `in_sdl_common`), display (`vid_sdl_common/pc`, `gfx_gl_pc`), `roq_pc/null` | `INPUT_DC_OBJS_` (`in_sdl_dc` if `WITH_SDL2=yes`, else `in_maple_dc`) + `VID_COMMON_DC_OBJS_` + `DC_DISPLAY_OBJS_` (per rend: `pvr→vid_pvr_dc+gfx_pvr_dc`; `gl→vid_sdl_dc or vid_kos_dc + gfx_gl_dc`), `roq_dc/null` |
+| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                       | `aica_dc.o` (`SND_BACKEND=aica`, no `-lAL`) / `al_dc.o` + `al_shared.o` (`aldc`, `-lAL -lpthread`) / nothing (`off`)   |
 
-- `REFRESH_MANAGER_OBJS_` is shared and always linked (via `CORE_OBJS_LIST`).
-- `GL_OBJS_` linked when `BUILD_TYPE=gl` (the only renderer; the soft renderer was removed).
+- `REFRESH_MANAGER_OBJS_` + `REFRESH_LOADER_OBJS_` are shared and always linked (via `CORE_OBJS_LIST`).
+- Renderer appended at link per `BUILD_TYPE`: `gl` → `GL_OBJS_` (`-DRENDERER_GL`; DC target `*_gldc_*` + `-DDC_GLDC`), `pvr` → `PVR_OBJS_` (`-DRENDERER_PVR`, strips `-lGL`; `pvr_glstub.c` satisfies stray GL refs). PC is always `gl`.
 
 ### Platform Detection (`arch.h`)
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
@@ -189,37 +165,40 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 
 ---
 
-## Renderer Architecture (2 Layers)
+## Renderer Architecture (3 Layers)
 
-The refresh (renderer) system has two layers, selected at link time:
+The refresh (renderer) system has a shared core plus two submission backends, selected at link time
+via `BUILD_TYPE` (`./mkdc --rend pvr|gldc`; `gl` is PC-only):
 
 ```
-                           ┌──────────────────────────────┐
-                           │  r_shared.h / r_local.h       │  Shared types & decls
-                           │  r_cvar.c / r_image.c         │  Shared implementations
-                           │  r_model.c / r_cull.c         │
-                           │  r_light.c / r_sky.c          │
-                           │  r_warp.c / r_misc.c          │
-                           │  r_shadows.c                  │
-                           └──────────────────────────────┘
-                                       │
-                                       ▼
-                     ┌──────────────────────────────┐
-                     │  gl1/  (OpenGL / GLdc)       │
-                     │  gl1_cvar.c                  │
-                     │  gl1_main.c                  │
-                     │  gl1_image.c, ...            │
-                     │  header/local.h              │
-                     │  gl1_atlas.c                 │
-                     └──────────────────────────────┘
+                    ┌──────────────────────────────────────┐
+                    │  refresh/  (shared, always linked)    │  r_shared.h / r_local.h
+                    │  managers: r_image, r_model, r_alias, │  + r_cvar, r_light, r_lmdyn,
+                    │  r_world, r_cull, r_sky, r_warp,      │    r_lmatlas, r_merge, r_misc,
+                    │  r_flare, r_shadows, r_particle, ...  │    r_palette, r_flare.h
+                    │  loaders:  r_bsp, r_mcbsp, r_lightmap │
+                    │  files: models/, textures/, utils/    │
+                    └──────────────────────────────────────┘
+                              │                  │
+               ┌──────────────┘                  └──────────────┐
+               ▼                                                ▼
+ ┌─────────────────────────────┐               ┌─────────────────────────────────┐
+ │  gl/  (OpenGL / GLdc)       │               │  pvr/  (native PowerVR, DC-only) │
+ │  gl_main, gl_surf, gl_warp, │               │  pvr_main, pvr_surf, pvr_warp,   │
+ │  gl_image, gl_lightmap, ... │               │  pvr_image, pvr_lightmap, ...    │
+ │  header/local.h             │               │  pvr_local.h (+ pvr_glstub)      │
+ └─────────────────────────────┘               └─────────────────────────────────┘
 ```
 
-- **Shared layer** (`src/backends/video/refresh/r_*.c`): Always linked (via `REFRESH_MANAGER_OBJS_` in `CORE_OBJS_LIST`).
-- **GL1 layer** (`src/backends/video/gl/`): Linked when building the GL target. This is the only renderer; the software renderer was removed.
+- **Shared layer** (`src/backends/video/refresh/` + `models/` + `textures/` + `utils/`): always linked
+  (`REFRESH_MANAGER_OBJS_` + `REFRESH_LOADER_OBJS_` + `REFRESH_FILES_OBJS_` in `CORE_OBJS_LIST`).
+- **GL layer** (`src/backends/video/gl/`, 14 files): linked when `BUILD_TYPE=gl`.
+- **PVR layer** (`src/backends/video/pvr/`, 20 files): linked when `BUILD_TYPE=pvr` (DC-only).
 
 The include chain is:
 ```
   gl/header/local.h  ──→  r_local.h  ──→  r_shared.h  ──→  ref.h
+  pvr/pvr_local.h    ──→  r_local.h  ──→  r_shared.h  ──→  ref.h
 ```
 
 ### CVAR System
@@ -228,19 +207,17 @@ Cvars are registered by dedicated files:
 
 | File | Function | Scope |
 |------|----------|-------|
-| `r_cvar.c` | `R_RegisterShared()` | Shared renderer cvars |
+| `refresh/r_cvar.c` | `R_RegisterShared()` | Shared renderer cvars (`r_*`) |
 | `gl/gl_cvar.c` | `R_RegisterGL()` | GL-only cvars |
+| `pvr/pvr_cvar.c` | `R_RegisterPVR()` | PVR-only cvars (`pvr_*`) |
 
-`R_RegisterGL()` calls `R_RegisterShared()` first, so shared cvars are always registered before renderer-specific ones:
+`R_RegisterGL()` / `R_RegisterPVR()` call `R_RegisterShared()` first. Historic `gl_*` cvars
+were migrated to `r_*` (aliases in `gl/header/local.h`).
 
-```
-  R_RegisterGL() → calls R_RegisterShared() → registers shared cvars + commands
-                 → then registers GL-specific cvars
-```
-
-The shared command list (`imagelist`, `screenshot`, `modellist`) is registered once by `R_RegisterShared()`.
-
-**Naming convention**: Shared cvar pointers use the `r_` prefix (e.g., `r_lefthand`, `r_lightmap`). GL code that historically used `gl_lefthand` or `gl_lightmap` now has `#define` aliases in `gl/header/local.h`.
+Key shared cvars: `r_dynamic` (dlights: `0`=off, `1`=Q2 per-luxel bake, `2`=Q3 additive default),
+`r_shadows` (`0`=none, `1`=planar, `2`=blob default), `r_flare`/`r_lens` (light flares),
+`r_lightmap*` (lightmap modes), `r_cull`, `r_intensity`. PVR adds `pvr_lightmaps` (static
+lightmap multiply gate).
 
 ### The `ri` Interface (`refimport_t`)
 
@@ -284,26 +261,60 @@ reader that is bit-exact vs the lab loop — differential harness:
 240 shipped files, 37k full + 195k resume decodes identical — plus a
 `steps_decoded` diagnostic counter).
 
-### GL1 Renderer Files
+### GL Renderer Files
 
-Located in `src/backends/video/gl/`:
+Located in `src/backends/video/gl/` (14 files, `gl_*.c`):
 
 | File | Purpose |
 |------|---------|
-| `gl1_main.c` | Entry point, `ri` interface, `R_RegisterGL()` |
-| `gl1_cvar.c` | GL-specific cvars |
-| `gl1_atlas.c` | Texture atlas packing / lightmap atlas |
-| `gl1_image.c` | Texture upload, binding, lighting |
-| `gl1_lightmap.c` | Lightmap management |
-| `gl1_model.c` | Model drawing (alias, brush, sprite) |
-| `gl1_mesh.c` | Mesh/subdivision drawing |
-| `gl1_surf.c` | Surface / world rendering |
-| `gl1_warp.c` | Warped surfaces (water, lava, etc.) |
-| `gl1_draw.c` | Draw functions (pic, char, fill) |
-| `gl1_light.c` | Dynamic lighting |
-| `gl1_misc.c` | Miscellaneous GL state, gamma |
-| `gl1_scrap.c` | Scrap texture atlas allocation |
-| `gl1_buffer.c` | Vertex buffer management |
+| `gl_main.c` | Entry point, `ri` interface, `R_RegisterGL()` |
+| `gl_cvar.c` | GL-specific cvars |
+| `gl_atlas.c` | Texture atlas packing / lightmap atlas |
+| `gl_image.c` | Texture upload, binding, lighting |
+| `gl_lightmap.c` | Lightmap management |
+| `gl_surf.c` | Surface / world rendering |
+| `gl_mesh.c` | Mesh/subdivision drawing |
+| `gl_warp.c` | Warped surfaces (water, lava, etc.) |
+| `gl_draw.c` | Draw functions (pic, char, fill) |
+| `gl_light.c` | Dynamic lighting |
+| `gl_flare.c` | Flare/lens emitters |
+| `gl_misc.c` | Miscellaneous GL state, gamma |
+| `gl_scrap.c` | Scrap texture atlas allocation |
+| `gl_buffer.c` | Vertex buffer management |
+
+### PVR Renderer Files (native, DC-only)
+
+Located in `src/backends/video/pvr/` (20 files, `pvr_*.c`, `PVR_OBJS_`):
+
+| File | Purpose |
+|------|---------|
+| `pvr_main.c` | Entry point, `ri` interface, `R_RegisterPVR()` |
+| `pvr_cvar.c` | PVR-specific cvars (`pvr_*`) |
+| `pvr_backend.c` / `pvr_context.c` / `pvr_alloc.c` | TA submission, frame context, PVR allocators |
+| `pvr_surf.c` | Surface / world rendering (3 dlight paths per `r_dynamic`) |
+| `pvr_alias.c` / `pvr_sprite.c` | Alias models, sprites |
+| `pvr_image.c` / `pvr_lightmap.c` | Texture upload, lightmap upload (`LM_Begin/Create/End`) |
+| `pvr_light.c` | Dynamic lighting |
+| `pvr_flare.c` | Flare/lens emitters |
+| `pvr_shadow.c` | Blob-shadow quads |
+| `pvr_draw.c` / `pvr_particle.c` / `pvr_sky.c` / `pvr_warp.c` | 2D draw, particles, sky, warped surfaces |
+| `pvr_clip.c` / `pvr_rmath.c` | Near-plane clip (`PVR_ClipAndSubmitTriangle`), SH-4 math |
+| `pvr_glstub.c` | Stubs for stray GL refs (PVR builds link no `-lGL`) |
+
+### Light flares (`r_flare`)
+
+Shared table/logic in `refresh/r_flare.c/.h` (`r_flare`, `r_flare_intens/dist`, `r_lens`,
+`r_lens_dist/intens`), per-renderer emitters (`gl/gl_flare.c`, `pvr/pvr_flare.c`).
+LOS traces are staggered 1-in-3 round-robin (shared, both renderers).
+Authoring: curated JSONs in `q2stuff/flares/maps/` → `cook --flares` bakes `maps/*.flare` →
+`sync --flare` installs. In-game PC-only editor in `src/editor/` (`make EDITOR=1`).
+
+### Blob shadows (`r_shadows`)
+
+Shared pool/selection in `refresh/r_shadows.c`: `r_shadows` (`0`=none, `1`=planar Q2,
+`2`=blob default), `r_shadow_alpha`, `r_shadow_dist`, `r_max_blob_shadows` (priority-selected).
+Uses asset `models/objects/blob_shadow/tris.md2` (`sync --blob-shadows`). Per-renderer
+emitters: `R_DrawBlobShadowQuad` (GL) / `PVR_DrawBlobShadowQuad` (`pvr_shadow.c`).
 
 ### MCBSP Map Loading (streamed)
 
@@ -365,14 +376,14 @@ Engine code  →  *_main.c dispatcher  →  HAL_*() calls  →  *_pc.c / *_dc.c
 
 | Bridge Header | Purpose | Key Functions |
 |---|---|---|
-| `hal_cpu.h` | CPU intrinsics, memory ops | `CPU_SetupFPU()`, `CPU_Memcpy32()`, `CPU_FlushCache()` |
-| `hal_fs.h` | Low-level file I/O | `IO_FOpen/FRead/FSeek/FTell/FClose()` |
-| `hal_gfx.h` | Graphics HAL (2D/3D) | Textures, state (blend/cull/depth), frame lifecycle, palette, world/entity draw |
-| `hal_input.h` | Input polling | `HID_Init/Shutdown/Update/Read()` - returns `input_state_t` (mouse, joystick) |
-| `hal_ram.h` | Memory allocation system | `MEM_Alloc/Calloc/Realloc/Free()`, island management, tagged alloc, optimized SH-4 ops (Store Queue), stats |
-| `hal_sound.h` | Audio HAL | `SND_Init/Paint/Update/Submit/GetSamples()` + music streaming |
-| `hal_system.h` | OS services | `OS_Milliseconds/DebugPrintf/Error/Quit/Reboot()` |
-| `hal_video.h` | Windowing, context | `Display_Init/InitGraphics/SwapBuffers/GetDesktopMode()` |
+| `backends/hal_cpu.h` | CPU intrinsics, memory ops | `CPU_SetupFPU()`, `CPU_Memcpy32()`, `CPU_FlushCache()` |
+| `backends/hal_fs.h` | Low-level file I/O | `IO_FOpen/FRead/FSeek/FTell/FClose()` |
+| `backends/hal_input.h` | Input polling | `HID_Init/Shutdown/Update/Read()` - returns `input_state_t` (mouse, joystick) |
+| `backends/hal_ram.h` | Memory allocation system | `MEM_Alloc/Calloc/Realloc/Free()`, island management, tagged alloc, optimized SH-4 ops (Store Queue), stats |
+| `backends/hal_sound.h` | Audio HAL | `SND_Init/Paint/Update/Submit/GetSamples()` + music streaming |
+| `backends/hal_system.h` | OS services | `OS_Milliseconds/DebugPrintf/Error/Quit/Reboot()` |
+| `video/display/header/hal_video.h` | Windowing, context | `Display_Init/InitGraphics/SwapBuffers/GetDesktopMode()` |
+| `video/display/header/hal_gfx.h` | Graphics HAL (2D/3D) | Textures, state (blend/cull/depth), frame lifecycle, palette, world/entity draw |
 
 **Notable exception**: Networking (`net/`) has no bridge header - `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time.
 
@@ -392,40 +403,39 @@ Each `src/backends/<subsystem>/` follows this pattern:
 | `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | Minimal KOS UDP                                      |     |
 | `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
 | `ram/`        | `ram_main.c`, `ramcast.c`, `ramview.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
-| `sound/`      | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `music/music_main.c`, `music/music_null.c`, `codecs/stb_vorbis.c`, `codecs/stb_vorbis.h`, `codecs/adpcm_sfx.c`, `codecs/adpcm_music.c`, `files/ogg.c`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c)       | OpenAL output via ALDC (AL/al_dc.c + AL/al_shared.c) |     |
+| `sound/`      | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `kos_stream.c/.h`, `sfx_stream.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `aica/aica_dc.c`, `music/music_main.c`, `music/music_null.c`, `codecs/adpcm_sfx.c/.h`, `codecs/adpcm_music.c/.h`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c, dlopen libopenal) | AICA nativo (aica_dc.c + kos_stream, default) / ALDC (al_dc.c + al_shared.c, fallback) / null (`off`) |     |
 | `system/`     | `sys_main.c`, `sys_pc.c`, `sys_dc.c`                                                                                                                                                                                                                                                            | XDG, dlopen, dir listing                          | KOS timing, serial debug                             |     |
-| `video/`      | `vid_main.c`, `vid_sdl_common.c`, `vid_sdl_pc.c`, `vid_sdl_dc.c`, `gfx_gl_pc.c`, `gfx_pvr_dc.c`, `files/*` (see below)                                                                                                                                                                          | GL + SDL                                          | PVR + SDL                                            |     |
+| `video/`      | `vid.c`, `vid.h`, `ref.h`, `cin/` (cin, player, roq_pc/dc/null), `display/` (vid_main, vid_sdl_common/pc/dc, vid_kos_common/dc, vid_pvr_dc, gfx_gl_pc/dc, gfx_pvr_dc, metrics_vram/pvr), `gl/` (14), `pvr/` (20, DC), `refresh/` (managers+loaders), `models/` (models, mcmd2, particles, pvs), `textures/` (pcx, wal, loader, dds PC / pvr DC), `utils/` (common, resize) | GL + SDL | PVR nativo / GLdc + SDL o KOS |     |
 
 ### Graphics Backend
 
 The video subsystem has multiple layers:
 
-1. **`hal_video.h`** - Windowing layer: `Display_Init/InitGraphics/SwapBuffers()`. Implemented by `vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c`.
+1. **`display/header/hal_video.h`** - Windowing layer: `Display_Init/InitGraphics/SwapBuffers()`. Implemented by `display/vid_sdl_common.c` (shared) + `vid_sdl_pc.c` / `vid_sdl_dc.c` / `vid_kos_common.c` / `vid_kos_dc.c` / `vid_pvr_dc.c`.
 
-2. **`hal_gfx.h`** - Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `gfx_gl_pc.c` (OpenGL) / `gfx_pvr_dc.c` (PVR via GLdc).
+2. **`display/header/hal_gfx.h`** - Graphics rendering HAL: textures, state, frame lifecycle, palette, draw calls. Implemented by `display/gfx_gl_pc.c` / `gfx_gl_dc.c` (OpenGL/GLdc) / `gfx_pvr_dc.c` (native PVR).
 
-3. **`vid_main.c`** - Glue layer connecting the engine's `GLimp_*` interface to the bridges:
+3. **`display/vid_main.c`** - Glue layer connecting the engine's `GLimp_*` interface to the bridges:
    - `GLimp_Init()` → `Display_Init()`
    - `GLimp_EndFrame()` → `GFX_EndScene()` + `Display_SwapBuffers()`
 
-### Video File Decoders
+### Video Decoders & Loaders
 
-Located in `src/backends/video/files/`:
-
-| Decoder | Format | Platform |
-|---------|--------|----------|
-| `pcx.c` | PCX images | Both |
-| `wal.c` | WAL textures (Quake 2 native) | Both |
-| `stb.c` | PNG, JPEG, TGA, BMP via stb_image | Both |
-| `dds.c` | DDS (DirectDraw Surface) | PC only |
-| `pvr.c` | PVR (PowerVR native) | Dreamcast only |
-| `cin.c` | CIN cinematics (Quake 2) | Both |
-| `roq.c` | RoQ cinematics (Dreamcast) | Dreamcast only |
-| `palette.c` | Palette loading + gamma tables | Both |
-| `models.c` | MD2 model loader | Both |
-| `pvs.c` | PVS (Potentially Visible Set) data | Both |
-| `particles.c` | Particle texture management | Both |
-| `common.c` | Shared file I/O utilities | Both |
+| Dir | File | Format / Role | Platform |
+|-----|------|---------------|----------|
+| `textures/` | `pcx.c` | PCX images | Both |
+| `textures/` | `wal.c` | WAL textures (Quake 2 native) | Both |
+| `textures/` | `loader.c` | Unified texture loader (PNG/JPEG/TGA/BMP via stb + format dispatch) | Both |
+| `textures/` | `dds.c` | DDS (DirectDraw Surface) | PC only |
+| `textures/` | `pvr.c` | PVR (PowerVR native,incl. `MKOO` orig-dims chunk + twiddled raw uploads) | DC only |
+| `models/` | `models.c` | MD2/SP2 model loader | Both |
+| `models/` | `mcmd2.c/.h` | MCMD2 compressed-model decoder (resident containers) | Both |
+| `models/` | `particles.c` | Particle texture management | Both |
+| `models/` | `pvs.c` | PVS (Potentially Visible Set) data | Both |
+| `utils/` | `common.c` / `resize.c` | Shared file I/O utilities, image rescaling | Both |
+| `cin/` | `cin.c` / `player.c` | CIN cinematics (Quake 2) | Both |
+| `cin/` | `roq_pc.c` / `roq_dc.c` / `roq_null.c` | RoQ cinematics (`USE_ROQ`, `roq_*` per platform or null) | per `USE_ROQ` |
+| `refresh/` | `r_palette.c` | Palette loading + gamma tables | Both |
 
 ### Input Subsystem
 
@@ -443,26 +453,29 @@ Located in `src/backends/video/files/`:
 
 ### Sound Subsystem
 
-Both platforms use **OpenAL** for audio output. No native KOS audio backend exists.
+Three backends via `SND_BACKEND` (`config.mk`, default `aica`; `off` links `snd_null` + `music_null`):
 
 | Sound File | Role |
 |---|---|
-| `client/sound/sound.c` | Engine-level sound API: `S_Init`, `S_StartSound`, `S_Update`, spatial audio (habla `AL_*` bajo `USE_OPENAL` en ambas variantes DC) |
+| `client/sound/sound.c` | Engine-level sound API: `S_Init`, `S_StartSound`, `S_Update`, spatial audio |
 | `snd_main.c` | Backend dispatcher: `Backend_Snd_*` / `Backend_Mus_*` wrappers |
-| `snd_cvar.c` | Sound/music CVAR registration |
-| `AL/al_shared.c` | Shared OpenAL logic (solo ALDC): buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
-| `AL/al_pc.c` | PC OpenAL device init + `SND_*` implementation |
-| `AL/al_dc.c` | Dreamcast ALDC: device init + `SND_*` + `AL_*` playback (fallback, `SND_BACKEND=aldc`) |
+| `snd_cvar.c` | Sound/music CVAR registration (`s_*`, `s_music_*`) |
+| `AL/al_shared.c` | Shared OpenAL logic: buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
+| `AL/al_pc.c` | PC OpenAL device init + `SND_*` (dlopen libopenal) |
+| `AL/al_dc.c` | Dreamcast ALDC fallback (`SND_BACKEND=aldc`, `-lAL -lpthread`) |
 | `AL/al_common.h` | Shared OpenAL header (format helpers) |
-| `aica/aica_dc.c` | Dreamcast AICA nativo: `SND_*` + `AL_*` sobre KOS `snd_sfx_*` (`SND_BACKEND=aica`; música/cine/longs reutilizan `kos_stream`/`sfx_stream`) |
-| `music/music_main.c` | Music streaming: track list, OGG/ADPCM decode, `MUS_*` implementation |
+| `aica/aica_dc.c` | Dreamcast native AICA (`SND_BACKEND=aica`, default): `SND_*` + `AL_*` over KOS `snd_sfx_*` (mono Yamaha-ADPCM); no OpenAL link |
+| `kos_stream.c/.h` | DC gapless music/cinematic streaming via KOS `snd_stream` circular SPU buffer (ADPCM→PCM16, cinema small-buffer mode) |
+| `sfx_stream.c` | DC long-SFX pool (past the 65534-sample AICA limit): resident 4-bit ADPCM in per-map Hunk arena, 3 `snd_stream` voices |
+| `music/music_main.c` | Music streaming: track list, ADPCM decode, `MUS_*` implementation |
 | `music/music_null.c` | Music stubs (when `SND_BACKEND=off`) |
-| `codecs/stb_vorbis.c` / `.h` | Ogg Vorbis decoder (stb_vorbis, bundled single-file library) |
-| `codecs/adpcm_sfx.c` / `adpcm_music.c` | IMA ADPCM SFX/music decoders |
-| `files/ogg.c` | OGG-to-WAV bulk decoder (`Music_LoadAsWav`) |
-| `files/wav.c` | WAV file loader |
-| `files/adpcm.c` | IMA ADPCM file loader |
+| `codecs/adpcm_sfx.c/.h` | IMA ADPCM SFX decoder (`ADPCM_Decode`) |
+| `codecs/adpcm_music.c/.h` | IMA ADPCM music struct decoder (`ADPCM_Music_Read`) |
+| `files/wav.c` | WAVE subset loader |
+| `files/adpcm.c` | Native ADPCM loader (11025 Hz mono) |
 | `snd_null.c` | No-op sound backend + engine API stubs (when `SND_BACKEND=off`) |
+
+Cooked audio ships as IMA ADPCM (`cook --adpcm`, `s_khz` default 11 kHz mono).
 
 ### Metrics Subsystem (Debug-only)
 
@@ -492,7 +505,7 @@ Makroncast **completely replaces** Yamagi's zone.c memory system with the **ramc
 | `src/common/header/memory.h`  | Memory abstraction layer. Blocks `zone.h` via `#define CO_ZONE_H`. Provides `Z_Malloc`/`Z_TagMalloc`/`Z_Free` as inline wrappers around `MEM_*`. Defines memory tags (`TAG_MODEL`, `TAG_TEXTURE`, etc.). Overrides `malloc/free/calloc/realloc` via linker `--wrap`. |
 | `src/common/memory.c`         | Native module: Hunk wrappers, `Mem_Analyze_f()`, `Hunk_Begin_f/Alloc_f/End_f()`                                                                                                                                                                                      |
 | `src/backends/hal_ram.h`      | Bridge API: island management, tagged alloc, SH-4 Store Queue ops, stats                                                                                                                                                                                             |
-| `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC 512MB+). Compiled **without** the forced include to avoid header conflicts.                                                                                |
+| `src/backends/ram/ram_main.c` | Shared island definitions + `MEM_InitIslands()` with platform-specific RAM distribution (16MB / 32MB / PC per `PC_RAM_MB`). Compiled **without** the forced include to avoid header conflicts. |
 | `src/backends/ram/ramcast.c`  | `MEM_*` thin wrappers - delegate to ramcast library (identical on both platforms)                                                                                                                                                                                    |
 
 ### Memory Islands
@@ -533,9 +546,31 @@ Legacy Yamagi tags `TAG_GAME` (765) and `TAG_LEVEL` (766) are intercepted in `Z_
 
 ---
 
+## VMU Checkpoint Saves (MKVL)
+
+Classic Quake II `.sav` files (full edict dump, ~MBs) don't fit a 128 KB VMU. Makroncast instead
+stores a compact **checkpoint** per map in the `MKVL` v1 container (`MKQ2U` file + `AUTO`/`MKQ2_SYS`
+on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
+
+- `src/common/vmusave.c` + `src/common/header/vmusave.h` — libc-only LE codec: map/monster
+  name↔id tables (40 maps, 25 classes), MONREC/K2REC/K5REC/PLAYER records, pflags/mflags bits,
+  ammo-cap tail. `VMU_IMPL_VERSION 3`.
+- `src/game/savegame/savegame_vmu*.c/.h` — game side: edict↔lump tracking built during
+  `SpawnEntities` (static 2048-entry arrays, zero heap on hot path) + classification
+  (`vmucls_t`: DOOR/TRAIN/WALL/ITEM/TRIG1/MON/LASER); `vmubuild` snapshots live edicts
+  (bitmask for non-spawn state, k2 damaged walls, k5 player drops); `vmuapply` restores
+  onto a fresh map (incl. `world_only` for backtrack).
+- `src/server/sv_savevmu.c` — server transport: unit stash in zone (≤8 maps, evict-oldest),
+  VMU file I/O, console commands; never fatal on missing VMU/blocks/errors.
+- `src/client/vmu_q2.xbm` — 48×32 1-bit save icon art.
+- Reference lab outside the hot path: `stuff/experiments/vmulab/` (SPEC, codec, KOS VMS
+  simulator, world simulator, `dump.py` inspector against real `MKQ2U` + `.bsp`).
+
+---
+
 ## Palette Interface
 
-The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is the core of the Software renderer's color pipeline:
+The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) feeds both renderers' color pipeline:
 
 - `pal_base[256]` - original palette from the game assets.
 - `pal_gammatable[256]` - gamma-corrected lookup.
@@ -547,15 +582,16 @@ The palette system (in `src/backends/video/files/palette.c` / `r_shared.h`) is t
 
 ## Key Components & Files
 - **`yquake2/`**: Upstream source (submodule, no longer compiled). Kept for reference headers, tooling, and game assets.
-- **`src/`**: All Makroncast source code (client, server, game, common, backends).
-- **`objs_common.mk`**: Shared source-to-object mapping.
-- **`objs_pc.mk`**: PC-specific object lists.
-- **`objs_dreamcast.mk`**: Dreamcast-specific object lists.
-- **`config.mk`**: Build configuration (Platform, Features, RAM, Arch).
+- **`src/`**: All Makroncast source code (`client/`, `server/`, `game/`, `common/`, `backends/`, `editor/` — PC-only flare editor).
+- **`objs_common.mk` / `objs_pc.mk` / `objs_dreamcast.mk`**: Source-to-object mapping (shared / PC / DC).
+- **`config.mk`**: Build configuration (platform, sound backend, ROQ/curl, RAM, serial, ramcast options).
 - **`config.py.example`**: Python defaults for tooling (paths, texture formats, container, sound, video).
 - **`config.local.py`**: Local overrides (gitignored).
-- **`mkdc`**: Thin bash wrapper (~5 lines) that calls the Python toolchain.
-- **`stuff/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, libs). Per-platform homes: `stuff/dreamcast/` (manifests, emu, DC converters), `stuff/pc/` (pc-exclude, DDS converter) — future `ps2/`, `gamecube/` follow the dreamcast shape.
+- **`mkdc`**: Thin bash wrapper that calls the Python toolchain (`./mkdc <cmd> --help`).
+- **`stuff/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, lint, doctor, status).
+- **`stuff/experiments/`**: Reference labs outside the engine: `mcmd2lab/` (MCMD2 encoder/decoder/verify), `mcbsplab/` (MCB1 viewer + face-fusion review), `vmulab/` (VMU save codec/simulators).
+- **`stuff/q2stuff/`**: Curated assets: `configs/` (`mkdc.menu` prod, `mkdc_dev.menu` dev, `mkq2.cfg`), `flares/maps/` (curated flare JSONs), blob-shadow model.
+- **`stuff/dreamcast/` + `stuff/pc/`**: Per-platform homes (manifests, emu, converters).
 
 ## Build Instructions
 - `./mkdc pc` or `./mkdc pc --arch 32` - PC build
