@@ -18,7 +18,7 @@ The yquake2 submodule remains only for:
 
 All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
-### Build matrix (2 renderers x 3 sound backends)
+### Build matrix (2 renderers x 3 sound backends; renderer appended at link — see Renderer Architecture)
 
 | # | Plataforma | `--rend` | `--snd` | Binario | Renderer / Sonido |
 |---|---|---|---|---|---|
@@ -30,6 +30,22 @@ All runtime files (assets and binaries) live in a single `gamedata/quake2/` dire
 
 The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
 from desktop GL. `gl` is PC-only; on DC the renderer is always `gldc` (no alias).
+
+## Orientation (read this first)
+
+Entry chain: `main()` (`src/backends/os/main_pc.c:43`, `main_dc.c:132`)
+→ `Qcommon_Init()` → `Qcommon_Mainloop()` (`src/common/frame.c:180`, `while(1)` + `Qcommon_Frame`).
+Init order inside: `Qcommon_Init → Sys_Init → OS_Init` (register console commands there).
+
+Suggested read order for a new task: `AGENTS.md` (this file) → `config.mk` →
+`objs_common.mk` + `objs_{pc,dreamcast}.mk` → the subsystem section below matching your task →
+`stuff/experiments/*/SPEC.md` if touching MCMD2/MCBSP/VMU (authoritative format specs).
+
+Conventions:
+- Commits follow `area: description` (e.g. `pvr: …`, `vmu: …`, `docs: …`, `cook: …`).
+- Anti-rot rule for this file: prefer pointers (`see <file>`) over copying inventories.
+  File-by-file lists rot; rules and entry points don't. Verify claims against the tree
+  before extending any table.
 
 ## Build System
 
@@ -142,7 +158,8 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                       | `aica_dc.o` (`SND_BACKEND=aica`, no `-lAL`) / `al_dc.o` + `al_shared.o` (`aldc`, `-lAL -lpthread`) / nothing (`off`)   |
 
 - `REFRESH_MANAGER_OBJS_` + `REFRESH_LOADER_OBJS_` are shared and always linked (via `CORE_OBJS_LIST`).
-- Renderer appended at link per `BUILD_TYPE`: `gl` → `GL_OBJS_` (`-DRENDERER_GL`; DC target `*_gldc_*` + `-DDC_GLDC`), `pvr` → `PVR_OBJS_` (`-DRENDERER_PVR`, strips `-lGL`; `pvr_glstub.c` satisfies stray GL refs). PC is always `gl`.
+- Renderer appended at link per `BUILD_TYPE` — see Renderer Architecture
+  (`gl` → `GL_OBJS_`, PC always; `pvr` → `PVR_OBJS_`, DC-only).
 
 ### Platform Detection (`arch.h`)
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
@@ -169,31 +186,17 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 
 The refresh (renderer) system has a shared core plus two submission backends, selected at link time
 via `BUILD_TYPE` (`./mkdc --rend pvr|gldc`; `gl` is PC-only):
+`gl` → `GL_OBJS_` + `-DRENDERER_GL` (DC target `*_gldc_*` + `-DDC_GLDC`);
+`pvr` → `PVR_OBJS_` + `-DRENDERER_PVR`, strips `-lGL` (`pvr_glstub.c` satisfies stray GL refs).
 
-```
-                    ┌──────────────────────────────────────┐
-                    │  refresh/  (shared, always linked)    │  r_shared.h / r_local.h
-                    │  managers: r_image, r_model, r_alias, │  + r_cvar, r_light, r_lmdyn,
-                    │  r_world, r_cull, r_sky, r_warp,      │    r_lmatlas, r_merge, r_misc,
-                    │  r_flare, r_shadows, r_particle, ...  │    r_palette, r_flare.h
-                    │  loaders:  r_bsp, r_mcbsp, r_lightmap │
-                    │  files: models/, textures/, utils/    │
-                    └──────────────────────────────────────┘
-                              │                  │
-               ┌──────────────┘                  └──────────────┐
-               ▼                                                ▼
- ┌─────────────────────────────┐               ┌─────────────────────────────────┐
- │  gl/  (OpenGL / GLdc)       │               │  pvr/  (native PowerVR, DC-only) │
- │  gl_main, gl_surf, gl_warp, │               │  pvr_main, pvr_surf, pvr_warp,   │
- │  gl_image, gl_lightmap, ... │               │  pvr_image, pvr_lightmap, ...    │
- │  header/local.h             │               │  pvr_local.h (+ pvr_glstub)      │
- └─────────────────────────────┘               └─────────────────────────────────┘
-```
-
-- **Shared layer** (`src/backends/video/refresh/` + `models/` + `textures/` + `utils/`): always linked
-  (`REFRESH_MANAGER_OBJS_` + `REFRESH_LOADER_OBJS_` + `REFRESH_FILES_OBJS_` in `CORE_OBJS_LIST`).
-- **GL layer** (`src/backends/video/gl/`, 14 files): linked when `BUILD_TYPE=gl`.
-- **PVR layer** (`src/backends/video/pvr/`, 20 files): linked when `BUILD_TYPE=pvr` (DC-only).
+- **Shared** (`refresh/` + `models/` + `textures/` + `utils/`, always linked):
+  managers (`r_image`, `r_model`, `r_alias`, `r_world`, `r_cull`, `r_sky`, `r_warp`,
+  `r_flare`, `r_shadows`, `r_particle`, `r_cvar`, `r_light`, `r_lmdyn`, `r_lmatlas`,
+  `r_merge`, `r_misc`, `r_palette`), loaders (`r_bsp`, `r_mcbsp`, `r_lightmap`).
+- **GL** (`gl/`, `BUILD_TYPE=gl`): `gl_main`, `gl_surf`, `gl_warp`, `gl_image`,
+  `gl_lightmap`, … (see GL Renderer Files).
+- **PVR** (`pvr/`, `BUILD_TYPE=pvr`, DC-only): `pvr_main`, `pvr_surf`, `pvr_warp`,
+  `pvr_image`, `pvr_lightmap`, … (see PVR Renderer Files).
 
 The include chain is:
 ```
@@ -263,43 +266,20 @@ reader that is bit-exact vs the lab loop — differential harness:
 
 ### GL Renderer Files
 
-Located in `src/backends/video/gl/` (14 files, `gl_*.c`):
-
-| File | Purpose |
-|------|---------|
-| `gl_main.c` | Entry point, `ri` interface, `R_RegisterGL()` |
-| `gl_cvar.c` | GL-specific cvars |
-| `gl_atlas.c` | Texture atlas packing / lightmap atlas |
-| `gl_image.c` | Texture upload, binding, lighting |
-| `gl_lightmap.c` | Lightmap management |
-| `gl_surf.c` | Surface / world rendering |
-| `gl_mesh.c` | Mesh/subdivision drawing |
-| `gl_warp.c` | Warped surfaces (water, lava, etc.) |
-| `gl_draw.c` | Draw functions (pic, char, fill) |
-| `gl_light.c` | Dynamic lighting |
-| `gl_flare.c` | Flare/lens emitters |
-| `gl_misc.c` | Miscellaneous GL state, gamma |
-| `gl_scrap.c` | Scrap texture atlas allocation |
-| `gl_buffer.c` | Vertex buffer management |
+`src/backends/video/gl/` (14 files, `gl_*.c`, `GL_OBJS_`). Key files:
+`gl_main.c` (entry, `ri` interface), `gl_surf.c` (world), `gl_cvar.c`, `gl_image.c` /
+`gl_lightmap.c` (upload), `gl_flare.c` (flares). The rest mirror the shared modules
+1:1 (`draw`, `light`, `mesh`, `misc`, `scrap`, `warp`, `atlas`, `buffer`).
 
 ### PVR Renderer Files (native, DC-only)
 
-Located in `src/backends/video/pvr/` (20 files, `pvr_*.c`, `PVR_OBJS_`):
-
-| File | Purpose |
-|------|---------|
-| `pvr_main.c` | Entry point, `ri` interface, `R_RegisterPVR()` |
-| `pvr_cvar.c` | PVR-specific cvars (`pvr_*`) |
-| `pvr_backend.c` / `pvr_context.c` / `pvr_alloc.c` | TA submission, frame context, PVR allocators |
-| `pvr_surf.c` | Surface / world rendering (3 dlight paths per `r_dynamic`) |
-| `pvr_alias.c` / `pvr_sprite.c` | Alias models, sprites |
-| `pvr_image.c` / `pvr_lightmap.c` | Texture upload, lightmap upload (`LM_Begin/Create/End`) |
-| `pvr_light.c` | Dynamic lighting |
-| `pvr_flare.c` | Flare/lens emitters |
-| `pvr_shadow.c` | Blob-shadow quads |
-| `pvr_draw.c` / `pvr_particle.c` / `pvr_sky.c` / `pvr_warp.c` | 2D draw, particles, sky, warped surfaces |
-| `pvr_clip.c` / `pvr_rmath.c` | Near-plane clip (`PVR_ClipAndSubmitTriangle`), SH-4 math |
-| `pvr_glstub.c` | Stubs for stray GL refs (PVR builds link no `-lGL`) |
+`src/backends/video/pvr/` (20 files, `pvr_*.c`, `PVR_OBJS_`). Key files:
+`pvr_main.c` (entry, `ri` interface), `pvr_surf.c` (world, 3 dlight paths per
+`r_dynamic`), `pvr_cvar.c` (`pvr_*`), `pvr_backend.c` / `pvr_context.c` / `pvr_alloc.c`
+(TA submission, frame context), `pvr_clip.c` / `pvr_rmath.c` (near-plane clip,
+SH-4 math), `pvr_image.c` / `pvr_lightmap.c` (upload), `pvr_flare.c`, `pvr_shadow.c`,
+`pvr_glstub.c` (stubs for stray GL refs — PVR builds link no `-lGL`). The rest mirror
+the shared modules (`alias`, `sprite`, `draw`, `particle`, `sky`, `warp`, `light`).
 
 ### Light flares (`r_flare`)
 
@@ -403,9 +383,9 @@ Each `src/backends/<subsystem>/` follows this pattern:
 | `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | Minimal KOS UDP                                      |     |
 | `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
 | `ram/`        | `ram_main.c`, `ramcast.c`, `ramview.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
-| `sound/`      | `snd_main.c`, `snd_null.c`, `snd_cvar.c`, `kos_stream.c/.h`, `sfx_stream.c`, `AL/al_shared.c`, `AL/al_pc.c`, `AL/al_dc.c`, `AL/al_common.h`, `aica/aica_dc.c`, `music/music_main.c`, `music/music_null.c`, `codecs/adpcm_sfx.c/.h`, `codecs/adpcm_music.c/.h`, `files/wav.c`, `files/adpcm.c` | OpenAL output (AL/al_pc.c + AL/al_shared.c, dlopen libopenal) | AICA nativo (aica_dc.c + kos_stream, default) / ALDC (al_dc.c + al_shared.c, fallback) / null (`off`) |     |
+| `sound/`      | `snd_main/cvar/null`, `kos_stream`, `sfx_stream`, `AL/`, `aica/`, `music/`, `codecs/`, `files/` (see Sound Subsystem) | OpenAL output (dlopen libopenal) | AICA nativo (default) / ALDC (fallback) / null (`off`) |     |
 | `system/`     | `sys_main.c`, `sys_pc.c`, `sys_dc.c`                                                                                                                                                                                                                                                            | XDG, dlopen, dir listing                          | KOS timing, serial debug                             |     |
-| `video/`      | `vid.c`, `vid.h`, `ref.h`, `cin/` (cin, player, roq_pc/dc/null), `display/` (vid_main, vid_sdl_common/pc/dc, vid_kos_common/dc, vid_pvr_dc, gfx_gl_pc/dc, gfx_pvr_dc, metrics_vram/pvr), `gl/` (14), `pvr/` (20, DC), `refresh/` (managers+loaders), `models/` (models, mcmd2, particles, pvs), `textures/` (pcx, wal, loader, dds PC / pvr DC), `utils/` (common, resize) | GL + SDL | PVR nativo / GLdc + SDL o KOS |     |
+| `video/`      | `vid.c/h`, `ref.h`, `cin/`, `display/`, `gl/` (14), `pvr/` (20, DC), `refresh/`, `models/`, `textures/`, `utils/` (see Renderer Architecture + Decoders) | GL + SDL | PVR nativo / GLdc + SDL o KOS |     |
 
 ### Graphics Backend
 
@@ -608,6 +588,25 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - **Compiler**: gcc (PC) / sh-elf-gcc (Dreamcast via KOS)
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
 
+### Development notes
+- No DC toolchain in the dev container: verify with `gcc -fsyntax-only`
+  on PC-compilable TUs, review DC-only diffs by hand, and let the user
+  run `./mkdc dc` + `cdi --update-bin`.
+- Serial logs need a `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`
+  (current default `yes`; set `no` for DreamShell/SD, where SCIF traffic can
+  disturb the SD card in SPI mode). KOS stdout routes through dbgio; without
+  dcload the `null` fallback also mutes the Flycast terminal, so
+  `WITH_SERIAL=yes` forces `scif` outside dcload-ip. `Com_Printf`
+  auto-echoes to serial via `Sys_ConsoleOutput`, so never add a second
+  `Sys_DebugPrintf` for the same line.
+- The user can't type in the emulator: expose test hooks as menu entries and
+  switch at runtime with `menu_load mkdc_dev.menu` (back with
+  `menu_load mkdc.menu`) — no rebuild, no repackaging needed. Menus are
+  versioned in `stuff/q2stuff/configs/` (`sync --cfg` installs both);
+  `cdi --update-bin` refreshes binaries + boot menus/cfgs from sources.
+- Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
+  commands there. `Sys_InitCPU()` is defined but never called.
+
 ## Code Style
 - No anonymous (bare `{}`) blocks to scope locals mid-function or inside
   `case` labels: declare all locals at the top of the function, next to the
@@ -616,9 +615,11 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 
 ---
 
-## Debugging Methodology (distilled Oct-2026 render-fix session)
+## Debugging Methodology
 
-Apply this workflow to any "works on PC, broken on DC" or renderer bug:
+General principles for any "works on PC, broken on DC" or renderer bug.
+Environment facts (serial setup, toolchain, dev menus) live under
+Environment Constants; past SH-4 bugs live under SH-4 / Dreamcast Pitfalls.
 
 ### 1. Discriminate by what WORKS
 - **UI ok, world broken** → bug is in the shared world path (`r_lightmap.c`,
@@ -635,40 +636,34 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
 ### 2. Verify before synthesizing
 - Read the exact lines (`file:line`), don't trust summaries. Check git
   history (`git log -S`, `git blame`) for WHEN a behavior changed.
-- Prefer serial logs over in-game console (it scrolls). Serial needs a
-  `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`; `Com_Printf`
-  auto-echoes to serial via `Sys_ConsoleOutput`, so never add a second
-  `Sys_DebugPrintf` for the same line (double output).
-- No DC toolchain in the dev container: verify with `gcc -fsyntax-only`
-  on PC-compilable TUs, review DC-only diffs by hand, and let the user
-  run `./mkdc dc` + `cdi --update-bin`.
-- `Sys_InitCPU()` is DEAD CODE (defined, never called). Init lives in
-  `Qcommon_Init → Sys_Init → OS_Init`; register console commands there.
+- For view-dependent symptoms, correlate log timestamps with camera.
+  Prefer serial logs over the in-game console (it scrolls) — see Development notes.
 
-### 3. SH-4 pitfalls checklist (all bitten before)
+## SH-4 / Dreamcast Pitfalls
+
+Distilled from bugs fixed in this repo. Each item is a rule plus why it matters and the fix.
+Gate: run `./mkdc lint` before concluding any DC-vs-PC behavioral bug is not type-related,
+and after touching physics/prediction/message code.
+
 - **FPSCR.PR=1 + FTRV/FIPR**: sh4zam inline asm requires PR=0 but the
   compiler doesn't know it. Any `double` (constants like `40.0`, `M_PI`,
   `cos/sin/tan`, `GLdouble` math) in a function that also runs FTRV/FIPR
   — directly or via macros like `DotProduct` — lets the scheduler place
-  the FPU op inside the PR=1 window. Flycast warns
-  `FTRV with FPSCR.PR=1`; real HW hangs the TA. Fix: float-only
+  the FPU op inside the PR=1 window (`FTRV with FPSCR.PR=1` on Flycast;
+  TA hang on real HW). Fix: float-only
   (`40.0f`, `(float)M_PI`, `cosf/sinf/tanf/sqrtf/fabsf`) in render paths.
   `PVR_BeginFrame` re-asserts PR=0 and counts violations on serial.
 - **TA strip discipline**: every submitted strip must end with EOL. Never
   `return`/`break`/`goto` out of a vertex loop after committing non-EOL
-  verts — it desyncs the TA stream and corrupts LATER primitives
-  (classic: wall↔sky texture swaps changing with camera). Route all
-  near-plane cases through `PVR_ClipAndSubmitTriangle` (drop / fast-path /
+  verts — it desyncs the TA stream and corrupts later primitives.
+  Route all near-plane cases through `PVR_ClipAndSubmitTriangle` (drop / fast-path /
   clip, always terminated). Audit any new emitter for this.
 - **Recompute beats caching past the operand cache**: the D-cache is ~16 KB.
-  A per-draw clip cache (extra 32 KB streaming pass + indexed gathers)
-  measured net-zero vs transform-on-the-fly: the evictions cost more than
-  the saved FTRVs. Cache only working sets that fit; stream the rest.
+  Cache only working sets that fit; stream the rest (a 32 KB per-draw clip cache
+  measured net-zero vs transform-on-the-fly: the evictions cost more than the saved FTRVs).
 - **Column-major bank slips**: sh4zam matrices use `elem2D[c][r]`.
-  When filling by hand, verify EACH element against the spec comment
-  (the `im_c` in `CPU_RotatePointAroundVector` stored `m` instead of
-  `m^T`, skewing all frustum planes — caught by term-by-term comparison
-  with the `cpu_pc.c` reference, not by testing).
+  When filling by hand, verify each element against the spec; on mismatch,
+  compare term by term with the `cpu_pc.c` reference implementation.
 - **Bitmask width**: `1u << i` is UB for `i >= 32` (`PVR_MAX_POLY_VERTS`
   is 64). Use `uint64_t` + `1ull`.
 - **KOS asserts POT texture dims**: `pvr_poly_compile` aborts
@@ -685,12 +680,8 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   world/water pass uses MODULATEALPHA so vertex alpha (TRANS33=0.33,
   TRANS66=0.66, like GL) drives blending.
 - **Duplicate symbols**: `-Wl,--allow-multiple-definition` lets a stub
-  (e.g. `R_SetSky` in `pvr_main.c`) shadow real code by link order.
+  shadow real code by link order.
   One definition per symbol; check `objs_*.mk` order when in doubt.
-- **Silent serial**: KOS stdout (fd 1) routes through dbgio; the
-  `dbgio_dev_select("null")` fallback (no dcload) mutes the Flycast
-  terminal too. `WITH_SERIAL=yes` forces `scif` outside dcload-ip.
-  Default `no` stays safe for DreamShell/SD (SCIF/SPI conflict).
 - **Cull-vs-project**: if `r_cull 0` fixes disappearing surfaces, the
   frustum planes (built via `CPU_*` SH-4 paths) disagree with the
   projection — compare against the `cpu_pc.c` reference implementation
@@ -700,21 +691,10 @@ Apply this workflow to any "works on PC, broken on DC" or renderer bug:
   ops. The generic PC macros are element-wise and type-agnostic, so passing
   `short[3]` (`pmove.origin/velocity`, `cmd->angles`, `predicted_origins`)
   or `int[3]` works on PC and silently over-reads/overwrites 6 bytes on DC.
-  Fingerprint: sane values on PC vs garbage-scale values on DC from the
+  Symptom: sane values on PC vs garbage-scale values on DC from the
   same code (e.g. `prediction miss: -16714367`, impossible as a sum of
   shorts). Fix: explicit element-wise ops at those callsites (precedents:
   the NOTE comments in `CL_BaseMove` (`cl_input.c:475`) and `PM_SnapPosition`
-  (`pmove.c:1175`)). Gate (mandatory, not optional): `./mkdc lint` fails on
-  any short/int operand to those six macros — run it before concluding any
-  DC-vs-PC behavioral bug is not type-related, and after touching
-  physics/prediction/message code.
+  (`pmove.c:1175`)).
   Sibling of the same family: `long` is 32-bit on SH-4 (ILP32) vs 64-bit
   on PC (LP64) — never use it for 64-bit quantities or pointer tagging.
-- **Dev-menu testing**: the user can't type in the emulator; expose test
-  hooks as menu entries and switch at runtime with `menu_load mkdc_dev.menu`
-  (back with `menu_load mkdc.menu`) — no rebuild, no repackaging needed.
-  Menus are versioned in `stuff/q2stuff/configs/` (`mkdc.menu` prod,
-  `mkdc_dev.menu` dev; `sync --cfg` installs both). `cdi --update-bin`
-  refreshes `*.bin` + boot menus/cfgs from sources, so menu edits ship
-  without `--force` (the old stale-menu footgun is gone; pre-B3 minimal
-  trees still need `cdi --minimal --force` once).
