@@ -49,6 +49,7 @@ color = disabled #7f7f7f
     bitmap m_main_quit quit
 
 [game]
+    cursor = glyph
     background = #0000ff20
     style --compact
     action "single player" pushmenu singleplayer
@@ -57,6 +58,7 @@ color = disabled #7f7f7f
     action "quit" quit
 
 [singleplayer]
+    cursor = glyph
     banner = m_banner_game
     action "continue..." "forcemenuoff; vmu_continue"
     blank
@@ -69,6 +71,7 @@ color = disabled #7f7f7f
     action "save game..." pushmenu savegame
 
 [multiplayer]
+    cursor = glyph
     banner = m_banner_multiplayer
     action "join network server" pushmenu joinserver
     action "start network server" pushmenu startserver
@@ -76,6 +79,7 @@ color = disabled #7f7f7f
     action "customize controls" pushmenu multiplayer_keys
 
 [options]
+    cursor = glyph
     banner = m_banner_options
     action "customize controls" pushmenu keys
     action "gamepad setup" pushmenu joy
@@ -86,6 +90,7 @@ color = disabled #7f7f7f
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
 
 [video]
+    cursor = glyph
     banner = m_banner_video
     // Override for video menu to be tighter
     item_h = 10
@@ -105,6 +110,7 @@ color = disabled #7f7f7f
     action "apply changes" "vid_restart"
 
 [sound]
+    cursor = glyph
     title = "Sound Setup"
     range "sfx volume" $s_volume 0 1
     range "music volume" $s_music_volume 0 1
@@ -113,6 +119,7 @@ color = disabled #7f7f7f
     toggle "pause with game" $s_music_pausewithgame
 
 [effects]
+    cursor = glyph
     title = "Effects Setup"
     toggle "particles" $cl_particles
     toggle "draw gun" $cl_gun
@@ -126,6 +133,7 @@ color = disabled #7f7f7f
 #endif
 
 [joy]
+    cursor = glyph
     title = "Gamepad Setup"
     range "look sensitivity" $joy_sensitivity 0 8 1
     toggle "invert pitch" $joy_invertpitch
@@ -136,6 +144,7 @@ color = disabled #7f7f7f
     action "custom. alt buttons" pushmenu controller_alt_buttons
 
 [sticks]
+    cursor = glyph
     title = "Sticks Configuration"
     range "yaw speed" $joy_yawspeed 0 400 10
     range "pitch speed" $joy_pitchspeed 0 300 10
@@ -145,6 +154,7 @@ color = disabled #7f7f7f
     range "deadzone" $joy_left_deadzone 0 0.5 0.01
 
 [controller_buttons]
+    cursor = glyph
     title = "Customize Buttons"
     bind "attack" "+attack"
     bind "up / jump" "+moveup"
@@ -167,6 +177,7 @@ color = disabled #7f7f7f
     bind "alt modifier" "+joyaltselector"
 
 [controller_alt_buttons]
+    cursor = glyph
     title = "Custom. Alt Buttons"
     bind "next weapon" "weapnext"
     bind "previous weapon" "weapprev"
@@ -179,6 +190,7 @@ color = disabled #7f7f7f
     bind "use quad" "use quad damage"
 
 [keys]
+    cursor = glyph
     title = "Key Bindings"
     bind "attack" +attack
     bind "next weapon" weapnext
@@ -206,6 +218,7 @@ color = disabled #7f7f7f
     bind "help computer" "cmd help"
 
 [multiplayer_keys]
+    cursor = glyph
     title = "Multiplayer Bindings"
     bind "score" score
     bind "chat" messagemode
@@ -216,6 +229,7 @@ color = disabled #7f7f7f
     bind "wave 4" "wave 4"
 
 [players]
+    cursor = glyph
     banner = m_banner_player_setup
     field "name" $name
     bitmap $skin
@@ -230,6 +244,7 @@ color = disabled #7f7f7f
     pairs "rate" $rate "28.8 Modem" 2500 "33.6 Modem" 3200 "Single ISDN" 5000 "Dual ISDN" 10000 "T1/LAN" 25000
 
 [loadgame]
+    cursor = glyph
     banner = m_banner_load_game
     action "refresh list" "menu_vmu_refresh"
     blank
@@ -254,6 +269,7 @@ color = disabled #7f7f7f
     _loadgame save9
 
 [savegame]
+    cursor = glyph
     banner = m_banner_save_game
     action "refresh list" "menu_vmu_refresh"
     blank
@@ -277,6 +293,7 @@ color = disabled #7f7f7f
     _savegame save9
 
 [addressbook]
+    cursor = glyph
     banner = m_banner_addressbook
     field --width 32 $adr0
     field --width 32 $adr1
@@ -296,11 +313,13 @@ color = disabled #7f7f7f
     field --width 32 $adr15
 
 [joinserver]
+    cursor = glyph
     banner = m_banner_multiplayer
     action "address book" pushmenu addressbook
     action "refresh" "refresh"
 
 [startserver]
+    cursor = glyph
     banner = m_banner_start_server
     _strings "initial map" _ui_nextserver $$com_maplist
     values "rules" $coop deathmatch cooperative

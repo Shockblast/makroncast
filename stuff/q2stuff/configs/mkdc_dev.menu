@@ -20,6 +20,7 @@ color = selection #0f90eb64
 color = disabled #7f7f7f
 
 [main]
+    cursor = glyph
     title = "MAKRONCAST DEV MODE"
     blank
     action "benchmark maps..."    pushmenu dev_maps
@@ -35,6 +36,7 @@ color = disabled #7f7f7f
     action "quit to bios"          quit
 
 [dev_maps]
+    cursor = glyph
     title = "Benchmark Suite"
     action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
     action ">> WASTE1 START <<"       "skill 3 ; map waste1"
@@ -54,6 +56,7 @@ color = disabled #7f7f7f
     action "11. transparency overlap"    "map bench_overlap"
 
 [diagnostics]
+    cursor = glyph
     title = "Diagnostics & Metrics"
     values "show fps"            $cl_showfps off fps fps+ fps+ms
     values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
@@ -88,6 +91,7 @@ color = disabled #7f7f7f
     action "console"             "forcemenuoff; toggleconsole"
 
 [testing]
+    cursor = glyph
     title = "Cheats & Testing"
     blank
     action "give everything"     "give all"
@@ -101,6 +105,7 @@ color = disabled #7f7f7f
     action "timedemo (demo1)"    "timedemo 1; demo demo1"
 
 [options]
+    cursor = glyph
     banner = m_banner_options
     action "video setup"         pushmenu video
     action "sound setup"         pushmenu sound
@@ -108,6 +113,7 @@ color = disabled #7f7f7f
     action "gamepad setup"       pushmenu joy
 
 [video]
+    cursor = glyph
     title = "Video Setup"
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1
     range "brightness" $vid_gamma 0.5 2.5 0.1
@@ -120,6 +126,7 @@ color = disabled #7f7f7f
     action "> APPLY CHANGES <"       "vid_restart; wait; wait; wait; wait; wait; wait; wait; wait; wait; wait; imagelist; pvr_stats; menu_info"
 
 [sound]
+    cursor = glyph
     title = "Sound Setup"
     range "sfx volume"           $s_volume 0 1 0.1
     range "music volume"         $s_music_volume 0 1 0.1
@@ -128,6 +135,7 @@ color = disabled #7f7f7f
     toggle "pause with game"     $s_music_pausewithgame
 
 [effects]
+    cursor = glyph
     title = "Effects Setup"
     toggle "particles"           $cl_particles
     toggle "draw gun"            $cl_gun
@@ -142,12 +150,14 @@ color = disabled #7f7f7f
 #endif
 
 [joy]
+    cursor = glyph
     title = "Gamepad Setup"
     range "look sensitivity"     $joy_sensitivity 0.5 20 0.25
     toggle "invert pitch"        $joy_invertpitch
     action "sticks config..."    pushmenu sticks
 
 [sticks]
+    cursor = glyph
     title = "Sticks Configuration"
     range "yaw speed" $joy_yawspeed 0 400 10
     range "pitch speed" $joy_pitchspeed 0 300 10
@@ -157,6 +167,7 @@ color = disabled #7f7f7f
     range "deadzone" $joy_left_deadzone 0 0.5 0.01
 
 [testfx]
+    cursor = glyph
     title = "FX & Light Tests"
     // Grid demo: 2 columns. Pads inherit global space (x/y) when omitted.
     // `cell <col> <row> [span]` pins one widget; `row` forces a line break.

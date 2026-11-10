@@ -166,6 +166,13 @@ typedef struct menuFrameWork_s {
 	char *logoName;
 	int logo_width, logo_height;
 
+	/* Per-menu cursor spec (NULL = inherit global uis.cursorText).
+	   "glyph" = conchars 12/13 blink (original submenu cursor),
+	   "none" = no cursor, otherwise an animated pic series
+	   (trailing digits = frame slot, e.g. "m_cursor0") or a
+	   literal text drawn when no pics match. */
+	char *cursorName;
+
 	// Function pointers - adapted from Q2Pro
 	qboolean (*push)(struct menuFrameWork_s *);
 	void (*pop)(struct menuFrameWork_s *);

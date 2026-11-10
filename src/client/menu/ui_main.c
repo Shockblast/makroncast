@@ -265,15 +265,29 @@ void Field_Draw(menuCommon_t *item) {
 void Bitmap_Draw(menuCommon_t *item) {
 	menuBitmap_t *b = (menuBitmap_t *)item;
 	float scale = SCR_GetMenuScale();
+	const char *pic = NULL;
 	int bx = 0;
 	int by = 0;
 	int bw = 0;
 	int bh = 0;
+	int sw = 0;
+	int sh = 0;
+	static char sel[128];
 
 	if (!b->picName) return;
 	UI_BitmapBox(item, &bx, &by, &bw, &bh);
+	pic = UI_BitmapPic(b);
+	/* Original _sel swap: focused bitmap shows <pic>_sel when it exists.
+	   $-references (skin preview) and missing assets keep the base pic. */
+	if (b->picName[0] != '$' && item->parent &&
+		item->parent->cursor >= 0 && item->parent->cursor < item->parent->nitems &&
+		item->parent->items[item->parent->cursor] == (void *)item) {
+		Com_sprintf(sel, sizeof(sel), "%s_sel", b->picName);
+		R_DrawGetPicSize(&sw, &sh, sel);
+		if (sw > 0) pic = sel;
+	}
 	if (bw > 0) {
-		R_DrawPicScaled(bx, by, UI_BitmapPic(b), scale);
+		R_DrawPicScaled(bx, by, pic, scale);
 	} else {
 		int cw = b->generic.parent->spacing.char_w ? b->generic.parent->spacing.char_w : uis.spacing.char_w;
 		int center_x = UI_CellCenterX(item);
@@ -1464,6 +1478,11 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	int iy = 0;
 	int bx = 0;
 	int by = 0;
+	const char *spec = NULL;
+	qboolean want_glyph = false;
+	qboolean want_none = false;
+	int edge = 0;
+	int n = 0;
 
 	/* Cached layout: recompute only on resolution change. */
 	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height)
@@ -1506,34 +1525,71 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		if (iy > viddef.height) break;
 		item->y = iy;
 
-		// Draw Cursor
+		// Draw Cursor (per-menu spec, NULL = global).
+		// "glyph" = original submenu cursor (conchars 12/13 blink),
+		// "none" = hidden, otherwise an animated pic series whose
+		// trailing digits are the frame slot ("m_cursor0"), with a
+		// literal-text fallback when no pics match.
 		if (i == menu->cursor) {
+			spec = menu->cursorName ? menu->cursorName : uis.cursorText;
+			want_glyph = spec && !strcmp(spec, "glyph");
+			want_none = !spec || !*spec || !strcmp(spec, "none");
 			cursor_w = 0;
 			ch = 0;
 			frame = (int)(uis.realtime / 100) % 15;
 			cursor_x = 0;
-			sprintf(cursorName, "m_cursor%d", frame);
-
-			R_DrawGetPicSize(&cursor_w, &ch, cursorName);
-			if (cursor_w <= 0 && frame > 0) {
-				R_DrawGetPicSize(&cursor_w, &ch, "m_cursor0");
-				if (cursor_w > 0) Q_strlcpy(cursorName, "m_cursor0", sizeof(cursorName));
-			}
+			cursorName[0] = 0;
+			edge = 0;
+			n = 0;
 
 			if (item->type == MTYPE_BITMAP) {
 				UI_BitmapBox(item, &bx, &by, &pic_w, &pic_h);
-				cursor_x = bx - (cursor_w * scale) - (8 * scale);
+				edge = bx;
 			} else {
 				text_len = item->name ? strlen(item->name) : 0;
-				cursor_x = UI_LabelX(item, text_len, cw, scale) - (cursor_w * scale) - (8 * scale);
+				edge = UI_LabelX(item, text_len, cw, scale);
+			}
+
+			if (!want_none) {
+				if (want_glyph) {
+					cursor_w = 8;
+					ch = 8;
+				} else {
+					n = strlen(spec);
+					while (n > 0 && spec[n - 1] >= '0' && spec[n - 1] <= '9') n--;
+					if (n > 0 && n < 60) {
+						memcpy(cursorName, spec, n);
+						cursorName[n] = 0;
+						Com_sprintf(cursorName + n, sizeof(cursorName) - n, "%d", frame);
+						R_DrawGetPicSize(&cursor_w, &ch, cursorName);
+						if (cursor_w <= 0 && frame > 0) {
+							Com_sprintf(cursorName + n, sizeof(cursorName) - n, "0");
+							R_DrawGetPicSize(&cursor_w, &ch, cursorName);
+						}
+					}
+					if (cursor_w <= 0) cursorName[0] = 0;
+				}
+				cursor_x = edge - (cursor_w * scale) - (8 * scale);
 			}
 
 			if (cursor_x < 0) cursor_x = 4 * scale;
 
-			if (cursor_w > 0) {
+			if (want_none) {
+				/* hidden */
+			} else if (want_glyph && item->type == MTYPE_BITMAP) {
+				/* Bitmaps already flag focus via their _sel swap
+				   (original Menu_Draw skipped them too). */
+			} else if (want_glyph) {
+				/* Top-aligned with the text row (original Menu_Draw
+				   drew at menu->y + item->y, not centered: text rows
+				   are 8*scale tall while the item box can be much
+				   shorter, e.g. item_h = 2). */
+				R_DrawCharScaled(cursor_x, item->y,
+					12 + ((uis.realtime / 250) & 1), scale);
+			} else if (cursor_w > 0) {
 				R_DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * scale) / 2, cursorName, scale);
 			} else {
-				Draw_String(cursor_x, item->y, uis.cursorText, cw);
+				Draw_String(cursor_x, item->y, spec, cw);
 			}
 		}
 
@@ -1750,11 +1806,30 @@ void UI_ForceMenuOff(void) {
 }
 
 static void UI_Precache(void) {
-	int w, h;
-	for (int i = 0; i < 15; i++) {
-		char name[32];
+	int w = 0;
+	int h = 0;
+	int i = 0;
+	menuFrameWork_t *m = NULL;
+	menuCommon_t *it = NULL;
+	menuBitmap_t *b = NULL;
+	char sel[128];
+	char name[32];
+	for (i = 0; i < 15; i++) {
 		sprintf(name, "m_cursor%i", i);
 		R_DrawGetPicSize(&w, &h, name);
+	}
+	/* Focused bitmap variants (<pic>_sel), probed like the draw path. */
+	for (m = ui_menus; m; m = m->next) {
+		if (!m->items) continue;
+		for (i = 0; i < m->nitems; i++) {
+			it = (menuCommon_t *)m->items[i];
+			if (!it || it->type != MTYPE_BITMAP) continue;
+			b = (menuBitmap_t *)it;
+			if (!b->picName || b->picName[0] == '$') continue;
+			R_DrawGetPicSize(&w, &h, b->picName);
+			Com_sprintf(sel, sizeof(sel), "%s_sel", b->picName);
+			R_DrawGetPicSize(&w, &h, sel);
+		}
 	}
 }
 
@@ -1777,11 +1852,11 @@ void UI_Init(void) {
 
 	Q_strlcpy(uis.cursorText, "->", sizeof(uis.cursorText));
 
-	// Precache cursor
-	UI_Precache();
-
 	// Load the script
 	UI_LoadScript();
+
+	// Precache cursor + _sel variants (needs the parsed menus)
+	UI_Precache();
 	
 	Cmd_AddCommand("togglemenu", UI_Menu_Main_f);
 	Cmd_AddCommand("menu_main", UI_Menu_Main_f);

@@ -36,7 +36,7 @@ V1_MENU = {"begin", "end", "title", "background", "banner", "plaque",
 V1_GLOBAL = {"begin", "end", "background", "color", "space", "item_h",
              "cursor", "font", "weapon"}
 SETTINGS_MENU = {"grid", "flow", "origin", "item_h", "spacing_y", "val_x",
-                 "char_w", "margin", "pad_x", "pad_y",
+                 "char_w", "margin", "pad_x", "pad_y", "cursor",
                  "title", "background", "banner", "plaque"}
 SETTINGS_GLOBAL = {"background", "color", "cursor", "item_h",
                    "spacing_y", "val_x", "char_w", "margin"}

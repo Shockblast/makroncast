@@ -211,10 +211,13 @@ static void UI_ApplySetting(menuFrameWork_t *menu, const char *key, const char *
 		}
 	}
 	else if (!strcmp(key, "cursor")) {
-		if (menu) {
-			Com_Printf("  %s:%d: 'cursor' only in [global]\n", path, lineno);
-		} else if (argc >= 3) {
-			Q_strlcpy(uis.cursorText, Cmd_Argv(2), sizeof(uis.cursorText));
+		if (argc >= 3) {
+			if (menu) {
+				if (menu->cursorName) Z_Free(menu->cursorName);
+				menu->cursorName = UI_CopyString(Cmd_Argv(2));
+			} else {
+				Q_strlcpy(uis.cursorText, Cmd_Argv(2), sizeof(uis.cursorText));
+			}
 		}
 	}
 	else if (!strcmp(key, "color")) {
@@ -1005,6 +1008,7 @@ void UI_ClearMenus(void) {
 		if (m->bannerName) Z_Free(m->bannerName);
 		if (m->plaqueName) Z_Free(m->plaqueName);
 		if (m->logoName) Z_Free(m->logoName);
+		if (m->cursorName) Z_Free(m->cursorName);
 
 		Z_Free(m);
 		m = next;
