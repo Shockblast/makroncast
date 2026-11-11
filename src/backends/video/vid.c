@@ -286,16 +286,20 @@ VID_Restart_f(void)
 void 
 VID_Init(void)
 {
+	const char *default_renderer;
 
 #ifdef RENDERER_PVR
-	const char *default_renderer = "pvr";
-#elif defined(RENDERER_GL)
-	const char *default_renderer = "gl";
+	default_renderer = "pvr";
 #else
-	const char *default_renderer = "soft";
+	default_renderer = "gl";
 #endif
 
 	vid_renderer = Cvar_Get("vid_renderer", default_renderer, CVAR_ARCHIVE);
+	/* Static link: exactly one renderer per binary. Pin the cvar so a
+	 * stale archived value (e.g. "gl" saved by the GLdc binary) can't
+	 * mislabel -- or misgate -- the linked renderer. */
+	if (strcmp(vid_renderer->string, default_renderer) != 0)
+		Cvar_Set("vid_renderer", default_renderer);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_displayrefreshrate = Cvar_Get("vid_displayrefreshrate", "-1", CVAR_ARCHIVE);
 
