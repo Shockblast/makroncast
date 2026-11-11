@@ -35,6 +35,16 @@ void S_Cvar_Init(void)
 {
 	s_volume              = Cvar_Get("s_volume", "0.7", CVAR_ARCHIVE);
 	s_khz                 = Cvar_Get("s_khz", "11", CVAR_ARCHIVE);
+
+#ifdef PLATFORM_DC
+	/* DC assets are cooked at 11025 Hz and both DC backends mix in
+	 * hardware at the file's own rate (SFX) or 44100 (music/cinema);
+	 * s_khz only feeds the "Sound sampling rate" label. Pin it so a
+	 * PC-carried config (s_khz 44) can't mislabel it. */
+	if (strcmp(s_khz->string, "11") != 0)
+		Cvar_Set("s_khz", "11");
+#endif
+
 	s_updaterate          = Cvar_Get("s_updaterate", "60", CVAR_ARCHIVE);
 	s_mixahead            = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
 	s_show                = Cvar_Get("s_show", "0", 0);
