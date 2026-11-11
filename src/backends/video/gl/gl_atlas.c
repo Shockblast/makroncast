@@ -254,7 +254,7 @@ void R_ShutdownAtlas(void)
 	if (!r_atlas.initialized)
 		return;
 
-	Com_Printf("R_ShutdownAtlas: Releasing atlas resources\n");
+	Com_DPrintf("R_ShutdownAtlas: Releasing atlas resources\n");
 
 	if (r_atlas.num_entries > 0 && r_atlas.entries[0].image)
 	{
@@ -273,5 +273,5 @@ void R_ShutdownAtlas(void)
 
 	Mem_Zero(&r_atlas, sizeof(r_atlas));
 
-	Com_Printf("R_ShutdownAtlas: Done\n");
+	Com_DPrintf("R_ShutdownAtlas: Done\n");
 }

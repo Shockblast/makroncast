@@ -183,7 +183,7 @@ CL_CheckForResend(void)
 	Com_Printf("Connecting to %s...\n", cls.servername);
 
 #ifdef DEBUG_BUILD
-	Com_Printf("CL_Resend: getchallenge to %s (state=%d)\n", cls.servername, cls.state);
+	Com_DPrintf("CL_Resend: getchallenge to %s (state=%d)\n", cls.servername, cls.state);
 #endif
 	Netchan_OutOfBandPrint(NS_CLIENT, adr, "getchallenge\n");
 }
@@ -780,7 +780,7 @@ CL_ConnectionlessPacket(void)
 	{
 		cls.challenge = (int)strtol(Cmd_Argv(1), (char **)NULL, 10);
 #ifdef DEBUG_BUILD
-		Com_Printf("CL_Challenge: got it, sending connect\n");
+		Com_DPrintf("CL_Challenge: got it, sending connect\n");
 #endif
 		CL_SendConnectPacket();
 		return;
