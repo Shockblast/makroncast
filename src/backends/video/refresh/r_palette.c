@@ -15,8 +15,6 @@
 uint32_t *pal_base;
 uint8_t *pal_gammatable;
 uint32_t *pal_rgba;
-uint16_t *pal_rgb565;
-uint16_t *pal_argb1555;
 uint32_t *pal_current_rgba;
 uint8_t *pal_quant5;
 qboolean pal_custom_active = false;
@@ -41,13 +39,11 @@ void Palette_Init(void)
 	pal_base = AlignedAlloc32(256 * sizeof(uint32_t));
 	pal_gammatable = AlignedAlloc32(256);
 	pal_rgba = AlignedAlloc32(256 * sizeof(uint32_t));
-	pal_rgb565 = AlignedAlloc32(256 * sizeof(uint16_t));
-	pal_argb1555 = AlignedAlloc32(256 * sizeof(uint16_t));
 	pal_current_rgba = AlignedAlloc32(256 * sizeof(uint32_t));
 	pal_quant5 = AlignedAlloc32(256);
 
-	if (!pal_base || !pal_gammatable || !pal_rgba || !pal_rgb565 ||
-		!pal_argb1555 || !pal_current_rgba || !pal_quant5)
+	if (!pal_base || !pal_gammatable || !pal_rgba ||
+		!pal_current_rgba || !pal_quant5)
 	{
 		Com_Error(ERR_FATAL, "%s: Out of memory for palette arrays", __func__);
 	}
@@ -159,63 +155,10 @@ static void Palette_BuildRGBA(void)
 }
 
 /**
- * Palette_BuildRGB565
- * Transforms the final 32-bit palette into the PVR optimized 16-bit Opaque Cache.
- */
-static void Palette_BuildRGB565(void)
-{
-	int i;
-	
-	for (i = 0; i < 256; i++)
-	{
-		uint32_t final = pal_current_rgba[i];
-		byte r, g, b;
-		
-		r = (final >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-		g = (final >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-		b = (final >> PAL_SHIFT_B) & PAL_COLOR_MASK;
-		
-		/* Generate RGB565 (Opaque Textures) */
-		int r5 = (r * 31 + 127) / 255;
-		int g6 = (g * 63 + 127) / 255;
-		int b5 = (b * 31 + 127) / 255;
-		
-		pal_rgb565[i] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
-	}
-}
-
-/**
- * Palette_BuildARGB1555
- * Transforms the base 32-bit palette into the PVR optimized 16-bit Translucent Cache.
- */
-static void Palette_BuildARGB1555(void)
-{
-	int i;
-	
-	for (i = 0; i < 256; i++)
-	{
-		uint32_t final = pal_current_rgba[i];
-		byte r, g, b, a;
-		
-		r = (final >> PAL_SHIFT_R) & PAL_COLOR_MASK;
-		g = (final >> PAL_SHIFT_G) & PAL_COLOR_MASK;
-		b = (final >> PAL_SHIFT_B) & PAL_COLOR_MASK;
-		a = (final >> PAL_SHIFT_A) & PAL_COLOR_MASK;
-		
-		/* Generate ARGB1555 (Translucent Textures) */
-		int r5 = (r * 31 + 127) / 255;
-		int g5 = (g * 31 + 127) / 255;
-		int b5 = (b * 31 + 127) / 255;
-		int a1 = (a > 128) ? 1 : 0;
-		
-		pal_argb1555[i] = (uint16_t)((a1 << 15) | (r5 << 10) | (g5 << 5) | b5);
-	}
-}
-
-/**
  * Palette_UpdateGamma
- * Recalculates the gamma lookup table (pal_gammatable) scaling and then 
- * reconstructs the AOT format caches (pal_rgb565, pal_argb1555) using it.
+ * Recalculates the gamma lookup table (pal_gammatable) scaling and then
+ * rebuilds the 32-bit palette (pal_rgba). The hardware tables follow via
+ * Palette_Sync16 -> GFX_SetPalette (palette RAM on PVR, glColorTable on GL).
  * Replaces RI_UpdateGamma (ref_gl) and R_GammaCorrectAndSetPalette (ref_soft).
  */
 void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
@@ -237,15 +180,14 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 
 /**
  * Palette_Sync16
- * Synchronizes the 16-bit LUTs with the current pal_current_rgba.
+ * Pushes pal_current_rgba to the hardware (PVR palette RAM bank 0 via
+ * GFX_SetPalette, shared glColorTable on GL). The PVR backend also
+ * refreshes its custom-palette banks (if any) inside GFX_SetPalette.
  */
 #include "../display/header/hal_gfx.h"
 
 void Palette_Sync16(void)
 {
-	Palette_BuildRGB565();
-	Palette_BuildARGB1555();
-	
 	/* Notify hardware of the new 32-bit palette */
 	GFX_SetPalette(pal_current_rgba);
 }

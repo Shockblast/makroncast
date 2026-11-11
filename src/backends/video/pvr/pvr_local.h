@@ -112,9 +112,17 @@
 #define PVR_VRAM_ALIGN         31u
 #define PVR_VRAM_ROUND(b)      (((b) + 31u) & ~31u)
 
-/* Palette RAM (256 entries per bank, ARGB1555). */
+/* Palette RAM (4x256 entries, one global format: ARGB1555 for full-speed
+ * filtering). Bank 0 holds the standard Quake palette; banks 1..3 are a
+ * small exact-match cache for custom 8-bit palettes (SP2/local PCX), so
+ * POT custom-paletted textures stay indexed (1 B/px, live gamma) instead
+ * of expanding to 16bpp. More than 3 distinct customs fall back to
+ * expansion (correctness first). */
 #define PVR_PAL_ENTRIES        256
 #define PVR_PAL_BANK_STD       0
+#define PVR_PAL_BANK_CUSTOM_BASE 1
+#define PVR_PAL_BANK_COUNT     4
+#define PVR_PAL_BANK_CUSTOM_MAX (PVR_PAL_BANK_COUNT - PVR_PAL_BANK_CUSTOM_BASE)
 #define PVR_PAL_ALPHA_THRESH   128
 #define PVR_PAL_R_SHIFT        10
 #define PVR_PAL_G_SHIFT        5
@@ -368,6 +376,13 @@ void    *PVR_VramAllocStalePurge(unsigned bytes); /* OOM: purge stale + retry (p
  *==========================================================================*/
 void     PVR_PaletteInit(void);
 void     PVR_PaletteSetBank(int bank, const uint32_t *rgba256);
+/* Custom-palette bank cache (PVR-only, pvr_image.c): exact-match lookup
+ * over banks 1..3. Returns the bank or -1 when full (caller expands).
+ * Refresh reprograms occupied banks after a gamma change; Reset drops
+ * them (palette RAM dies with the backend on vid_restart). */
+int      PVR_PaletteFindOrAllocCustom(const uint32_t *table256);
+void     PVR_PaletteRefreshCustom(void);
+void     PVR_PaletteResetCustom(void);
 void     PVR_InitRendererImages(void);
 void     PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
                              uint32_t fmt_16bpp, int w, int h);

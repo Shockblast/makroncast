@@ -52,10 +52,12 @@ void GFX_SetCull(gfx_cull_t mode)   { (void)mode; }
 void GFX_SetDepth(qboolean test, qboolean write) { (void)test; (void)write; }
 void GFX_SetScissor(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 
-/* Palette RAM bank 0 (shared palette). */
+/* Palette RAM bank 0 (shared palette) + custom banks 1..3 (exact-match
+ * cache in pvr_image.c, reprogrammed here so gamma follows for them too). */
 void GFX_SetPalette(const uint32_t *pal256)
 {
 	PVR_PaletteSetBank(PVR_PAL_BANK_STD, pal256);
+	PVR_PaletteRefreshCustom();
 }
 
 /* Not used by the native renderer (world/entities draw via pvr_surf/pvr_*). */

@@ -126,6 +126,66 @@ void R_GetScreenPixels(byte *buffer, int w, int h)
 void PVR_PaletteInit(void)
 {
 	pvr_set_pal_format(PVR_PAL_ARGB1555);
+	PVR_PaletteResetCustom();
+}
+
+/* Custom-palette bank cache (banks 1..3): source tables pre-gamma in
+ * PAL_SHIFT layout, so a gamma change just reprograms from these. */
+static uint32_t pvr_custom_src[PVR_PAL_BANK_CUSTOM_MAX][PVR_PAL_ENTRIES];
+static int pvr_custom_used = 0;
+
+static void PVR_PaletteProgramCustom(int bank, const uint32_t *src256)
+{
+	uint32_t base = (uint32_t)bank * PVR_PAL_ENTRIES;
+	int i;
+
+	for (i = 0; i < PVR_PAL_ENTRIES; i++) {
+		uint32_t e = src256[i];
+		uint32_t r = pal_gammatable[(e >> PAL_SHIFT_R) & PAL_COLOR_MASK] >> PVR_PAL_CHAN_SHIFT;
+		uint32_t g = pal_gammatable[(e >> PAL_SHIFT_G) & PAL_COLOR_MASK] >> PVR_PAL_CHAN_SHIFT;
+		uint32_t b = pal_gammatable[(e >> PAL_SHIFT_B) & PAL_COLOR_MASK] >> PVR_PAL_CHAN_SHIFT;
+		uint32_t a = (((e >> PAL_SHIFT_A) & PAL_COLOR_MASK) >= PVR_PAL_ALPHA_THRESH) ? 1u : 0u;
+		pvr_set_pal_entry(base + i, (a << PVR_PAL_A_SHIFT) | (r << PVR_PAL_R_SHIFT) | (g << PVR_PAL_G_SHIFT) | b);
+	}
+}
+
+int PVR_PaletteFindOrAllocCustom(const uint32_t *table256)
+{
+	int i, bank;
+
+	if (!table256)
+		return -1;
+
+	for (i = 0; i < pvr_custom_used; i++) {
+		if (!memcmp(pvr_custom_src[i], table256,
+			    PVR_PAL_ENTRIES * sizeof(uint32_t)))
+			return PVR_PAL_BANK_CUSTOM_BASE + i;
+	}
+
+	if (pvr_custom_used >= PVR_PAL_BANK_CUSTOM_MAX)
+		return -1;
+
+	memcpy(pvr_custom_src[pvr_custom_used], table256,
+	       PVR_PAL_ENTRIES * sizeof(uint32_t));
+	bank = PVR_PAL_BANK_CUSTOM_BASE + pvr_custom_used;
+	PVR_PaletteProgramCustom(bank, table256);
+	pvr_custom_used++;
+
+	return bank;
+}
+
+void PVR_PaletteRefreshCustom(void)
+{
+	int i;
+
+	for (i = 0; i < pvr_custom_used; i++)
+		PVR_PaletteProgramCustom(PVR_PAL_BANK_CUSTOM_BASE + i,
+					 pvr_custom_src[i]);
+}
+
+void PVR_PaletteResetCustom(void)
+{
+	pvr_custom_used = 0;
 }
 
 void PVR_PaletteSetBank(int bank, const uint32_t *rgba256)
@@ -409,7 +469,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 		   imagetype_t type, int bits)
 {
 	image_t *image;
-	int i;
+	int i, palbank;
 	qboolean want_indexed;
 	const char *fallback_reason;
 	const unsigned *table;
@@ -460,13 +520,15 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 		 * the hardware guards. VQ world textures never reach this
 		 * (LoadPVR path); this covers UI/pics and WAL fallback.
 		 * Guards: POT dims (paletted is always twiddled, stride is
-		 * incompatible per KOS) and standard-or-NULL palette (only
-		 * BANK_STD is populated, a custom local palette has nowhere
-		 * to go). fmt/paletted are tagged so imagelist shows PAL vs
-		 * expanded (FMT_RAW) per texture. */
+		 * incompatible per KOS). Standard palette goes to BANK_STD;
+		 * a custom local palette takes a BANK_CUSTOM slot (1..3,
+		 * exact-match cache, gamma reprogrammed with the rest) and
+		 * only expands when the 3 slots are full. fmt/paletted are
+		 * tagged so imagelist shows PAL vs expanded (FMT_RAW). */
 		want_indexed = (!r_palettedtexture ||
 				r_palettedtexture->value != 0);
 		fallback_reason = NULL;
+		palbank = PVR_PAL_BANK_STD;
 		if (want_indexed)
 		{
 			if (width <= 0 || height <= 0 ||
@@ -480,8 +542,20 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 				   memcmp(palette, pal_base,
 					  256 * sizeof(uint32_t)) != 0))
 			{
-				want_indexed = false;
-				fallback_reason = "custom palette";
+				if (!pal_base)
+				{
+					want_indexed = false;
+					fallback_reason = "no base palette";
+				}
+				else
+				{
+					palbank = PVR_PaletteFindOrAllocCustom(palette);
+					if (palbank < 0)
+					{
+						want_indexed = false;
+						fallback_reason = "custom palette (banks full)";
+					}
+				}
 			}
 		}
 		if (!want_indexed && !fallback_reason)
@@ -491,7 +565,7 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 		if (want_indexed)
 		{
 			PVR_UploadTextureIndexed(image, pic, width, height,
-						 PVR_PAL_BANK_STD);
+						 palbank);
 			image->fmt = FMT_PAL;
 			image->paletted = true;
 		}

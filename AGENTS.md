@@ -554,9 +554,8 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 
 - `pal_base[256]` - original palette from the game assets.
 - `pal_gammatable[256]` - gamma-corrected lookup.
-- `pal_rgba[256]`, `pal_rgb565[256]`, `pal_argb1555[256]` - pre-computed color tables.
-- `pal_current_rgba[256]` - active palette (gamma + overbright applied).
-- `Palette_UpdateGamma()` - rebuilds tables when `vid_gamma` or overbright changes.
+- `pal_rgba[256]` - gamma-corrected 32-bit table; `pal_current_rgba[256]` - active palette (gamma + overbright applied).
+- `Palette_UpdateGamma()` - rebuilds tables when `vid_gamma` or overbright changes. PVR programs palette RAM (bank 0 standard + banks 1..3 custom-palette cache, see `pvr/pvr_image.c`); GL uses `glColorTable`.
 
 ---
 

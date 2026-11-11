@@ -191,8 +191,6 @@ qboolean R_ImageHasFreeSpace(void);
 extern uint32_t *pal_base;
 extern uint8_t *pal_gammatable;
 extern uint32_t *pal_rgba;
-extern uint16_t *pal_rgb565;
-extern uint16_t *pal_argb1555;
 extern uint32_t *pal_current_rgba;
 extern uint8_t *pal_quant5;
 extern qboolean pal_custom_active;
