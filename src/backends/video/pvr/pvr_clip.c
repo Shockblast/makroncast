@@ -3,7 +3,7 @@
  *
  * Near-plane clipping for PVR direct rendering. The PVR has no near-plane
  * clipper; vertices behind the eye (w <= 0) blow up under the 1/w perspective
- * divide and hang the TA (hard reboot). With shz_xmtrx_apply_perspective the
+ * divide and hang the TA (hard reboot). With shz_xmtrx_perspective the
  * projection gives clip.w = -z_eye and clip.z = near, so a vertex is in front
  * of the near plane when w >= z. We test each vertex, fast-path fully-visible
  * polygons, drop fully-behind ones, and clip straddling ones in clip space

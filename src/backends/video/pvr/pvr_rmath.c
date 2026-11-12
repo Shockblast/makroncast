@@ -19,7 +19,12 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#define PVR_DEG2RAD(d) ((d) * (float)M_PI / PVR_DEG2RAD_DIV)
+/* Degrees to FSCA binary angle (65536 units/turn). The shz_xmtrx_rotate_*_u16
+ * variants take this straight to FSCA, skipping the float DEG2RAD multiply
+ * plus the radians->FSCA rescale inside the float path (which truncates via
+ * FTRC and can land 1 LSB short). Negative angles wrap mod 65536, matching
+ * FSCA's own wraparound. Requires SH4ZAM >= 0.10.0 (see arch_sh4.h gate). */
+#define PVR_DEG2U16(d) ((uint16_t)(int32_t)((d) * SHZ_FSCA_DEG_FACTOR))
 
 #define PVR_NEARCLIP 4.0f
 
@@ -55,9 +60,9 @@ static void PVR_ApplyEntityTransform(entity_t *e)
 	float sf = e->scale;
 
 	shz_xmtrx_translate(e->origin[0], e->origin[1], e->origin[2]);
-	shz_xmtrx_rotate_z(PVR_DEG2RAD( e->angles[1]));
-	shz_xmtrx_rotate_y(PVR_DEG2RAD(-e->angles[0]));
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-e->angles[2]));
+	shz_xmtrx_rotate_z_u16(PVR_DEG2U16( e->angles[1]));
+	shz_xmtrx_rotate_y_u16(PVR_DEG2U16(-e->angles[0]));
+	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-e->angles[2]));
 	if (sf != PVR_ZERO_SCALE && sf != PVR_IDENTITY_SCALE)
 		shz_xmtrx_scale(sf, sf, sf);
 }
@@ -104,7 +109,7 @@ void PVR_SetupGunMatrices(void)
 	float vh = (float)r_newrefdef.height;
 
 	shz_xmtrx_init_identity();
-	shz_xmtrx_apply_screen(vw, vh);
+	shz_xmtrx_screen(vw, vh);
 
 	/* lefthand mirrors the gun in CLIP space (GL does glScalef(-1,1,1)
 	 * on the projection matrix): horizontal flip, placement and forward
@@ -112,16 +117,16 @@ void PVR_SetupGunMatrices(void)
 	if (r_lefthand && r_lefthand->value == PVR_LEFTHAND_VALUE)
 		shz_xmtrx_scale(PVR_MIRROR_X, 1.0f, 1.0f);
 
-	shz_xmtrx_apply_perspective(fov * (float)M_PI / PVR_DEG2RAD_DIV, vw / vh, PVR_NEARCLIP);
+	shz_xmtrx_perspective(SHZ_DEG_TO_RAD(fov), vw / vh, PVR_NEARCLIP);
 
 	/* put Z going up */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-PVR_ZUP_ANGLE));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD( PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_z_u16(PVR_DEG2U16( PVR_ZUP_ANGLE));
 
 	/* view angles (same as the world pass) */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));
-	shz_xmtrx_rotate_y(PVR_DEG2RAD(-r_newrefdef.viewangles[0]));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD(-r_newrefdef.viewangles[1]));
+	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-r_newrefdef.viewangles[2]));
+	shz_xmtrx_rotate_y_u16(PVR_DEG2U16(-r_newrefdef.viewangles[0]));
+	shz_xmtrx_rotate_z_u16(PVR_DEG2U16(-r_newrefdef.viewangles[1]));
 
 	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
 			    -r_newrefdef.vieworg[2]);
@@ -131,35 +136,35 @@ void PVR_SetupGunMatrices(void)
 
 /*
  * Build the world MVP into the XMTRX bank. Mirrors R_SetupGL/R_SetPerspective:
- *   - apply_screen(vw, vh): NDC -> screen px (viewport scale/bias, Y flip).
- *   - apply_perspective(fov_y, aspect, near): clip.w = -z_eye, clip.z = near,
+ *   - screen(vw, vh): NDC -> screen px (viewport scale/bias, Y flip).
+ *   - perspective(fov_y, aspect, near): clip.w = -z_eye, clip.z = near,
  *     so the near-plane test is w >= z (see pvr_clip.c) and depth is 1/w.
  *   - put Z going up (glRotatef(-90,1,0,0); glRotatef(90,0,0,1)).
  *   - view angles (roll/pitch/yaw), then -vieworg translation.
  * sh4zam post-multiplies (M = M * X) like glRotatef/glTranslatef.
- * Because apply_screen is folded in, emitted clip.x*invw is already screen px.
+ * Because screen is folded in, emitted clip.x*invw is already screen px.
  */
 void PVR_SetupGLMatrices(int scale)
 {
 	float vw = (float)r_newrefdef.width;
 	float vh = (float)r_newrefdef.height;
-	float fovy_rad = r_newrefdef.fov_y * (float)M_PI / PVR_DEG2RAD_DIV;
+	float fovy_rad = SHZ_DEG_TO_RAD(r_newrefdef.fov_y);
 	float aspect = vw / vh;
 
 	(void)scale;   /* r_scale downsampling not applied on the PVR path */
 
 	shz_xmtrx_init_identity();
-	shz_xmtrx_apply_screen(vw, vh);
-	shz_xmtrx_apply_perspective(fovy_rad, aspect, PVR_NEARCLIP);
+	shz_xmtrx_screen(vw, vh);
+	shz_xmtrx_perspective(fovy_rad, aspect, PVR_NEARCLIP);
 
 	/* put Z going up */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-PVR_ZUP_ANGLE));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD( PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-PVR_ZUP_ANGLE));
+	shz_xmtrx_rotate_z_u16(PVR_DEG2U16( PVR_ZUP_ANGLE));
 
 	/* view angles: roll (X), pitch (Y), yaw (Z) -- negated, like R_SetupGL */
-	shz_xmtrx_rotate_x(PVR_DEG2RAD(-r_newrefdef.viewangles[2]));
-	shz_xmtrx_rotate_y(PVR_DEG2RAD(-r_newrefdef.viewangles[0]));
-	shz_xmtrx_rotate_z(PVR_DEG2RAD(-r_newrefdef.viewangles[1]));
+	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-r_newrefdef.viewangles[2]));
+	shz_xmtrx_rotate_y_u16(PVR_DEG2U16(-r_newrefdef.viewangles[0]));
+	shz_xmtrx_rotate_z_u16(PVR_DEG2U16(-r_newrefdef.viewangles[1]));
 
 	/* move the world so the camera sits at the origin */
 	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
@@ -171,7 +176,7 @@ void PVR_SetupGLMatrices(int scale)
 /*
  * Transform a world-space position to a screen-space pvr_vertex_t (fills x, y =
  * screen px, z = 1/w for depth; caller sets flags, u, v, argb). The screen
- * mapping is already baked into XMTRX via apply_screen, so this is a single
+ * mapping is already baked into XMTRX via screen, so this is a single
  * FTRV + perspective divide.
  */
 void PVR_TransformVertex(pvr_vertex_t *out, const float pos[3])

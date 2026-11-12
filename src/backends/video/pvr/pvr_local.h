@@ -35,6 +35,7 @@
 #include <dc/pvr/pvr_pal.h>
 #include <sh4zam/shz_matrix.h>
 #include <sh4zam/shz_vector.h>
+#include <sh4zam/shz_trig.h>
 
 #include "../refresh/r_shared.h"
 #include "../ref.h"
