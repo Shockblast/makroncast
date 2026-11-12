@@ -280,7 +280,8 @@ def cmd_cook_mcmd2(flags: dict):
         return
 
     sources = []
-    for dirpath, _dirs, files in os.walk(staging):
+    for dirpath, dirnames, files in os.walk(staging):
+        dirnames.sort()
         for entry in sorted(files):
             if not entry.lower().endswith('.md2'):
                 continue
@@ -293,7 +294,7 @@ def cmd_cook_mcmd2(flags: dict):
             dst = os.path.join(dirpath, os.path.splitext(entry)[0] + '.mcmd2')
             if (not force and os.path.exists(dst)
                     and os.path.getmtime(dst) >= os.path.getmtime(src)):
-                print(report.conv_skip(entry, 'MD2', 'mcmd2 up to date'))
+                print(report.conv_skip(rel, 'MD2', 'mcmd2 up to date'))
                 continue
             sources.append((src, dst))
 
@@ -314,6 +315,7 @@ def cmd_cook_mcmd2(flags: dict):
     ok = fail = 0
     tot_md2 = tot_mcmd = 0
     for r in results:
+        rel = os.path.relpath(r['src'], staging)
         if r['ok']:
             ok += 1
             tot_md2 += r['md2_size']
@@ -321,12 +323,12 @@ def cmd_cook_mcmd2(flags: dict):
             extra = f" v{r['ver']}"
             if r['ver'] == MCMD_V2:
                 extra += f" err={r['maxerr']:.3f}u"
-            print(report.conv_line(os.path.basename(r['src']), 'MD2',
+            print(report.conv_line(rel, 'MD2',
                                    r['md2_size'], 'MCMD2' + extra,
                                    r['mcmd_size']))
         else:
             fail += 1
-            print(f"  [MCMD2] SKIP {os.path.basename(r['src'])}: {r['err']}")
+            print(f"  [MCMD2] SKIP {rel}: {r['err']}")
     if tot_md2:
         print(f"[MCMD2] {ok} baked, {fail} skipped: "
               f"{report.human_size(tot_md2)} -> {report.human_size(tot_mcmd)} "
