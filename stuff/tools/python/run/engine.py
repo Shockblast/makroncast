@@ -225,7 +225,7 @@ def cmd_rundc(args: list[str]):
         print("                      [Deecy T2] dc-tool-ser: loads .bin from mirror + chroot /pc/")
         print("  --gdb               [Nitrocast] GDB server on port 3263")
         print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
-        print("                      [Nulldc3] not supported (no GDB stub documented)")
+        print("                      [Nulldc3] DevTools web (ELF con simbolos + StartPaused)")
         print("  --headless           Run without video (nitrocast/nulldc3)")
         print()
         print("Examples:")
@@ -336,21 +336,53 @@ def cmd_rundc(args: list[str]):
         if not nulldc3.exists():
             print(f"Error: {nulldc3} not found.")
             sys.exit(1)
-        if flags.gdb:
-            print("Error: Nulldc3 has no GDB stub documented. Use --emulator nitrocast for GDB.")
-            sys.exit(1)
         if flags.dcload or flags.scif:
             print("Error: Nulldc3 dcload/PTY mode not wired yet (direct .bin uses reios, no dcload needed).")
             sys.exit(1)
 
-        headless_cfg = ["--config", "config:Headless=yes"] if flags.headless else []
+        # --config admite varias claves separadas por "," como palabra propia:
+        # --config a=yes , b=yes  (ver nulldc3 --help).
+        cfg_keys = []
+        if flags.headless:
+            cfg_keys.append("config:Headless=yes")
+        if flags.gdb:
+            # Sin stub GDB: debugger web DevTools. Los simbolos los aporta
+            # el .elf (el .bin scramblado no lleva tabla); StartPaused ~= -n.
+            cfg_keys += ["Debugger:Enabled=yes", "Debugger:StartPaused=yes"]
+            if flags.headless:
+                print("Warning: el servidor DevTools no arranca en modo headless;"
+                      " quita --headless para usar el debugger.")
+        cfg_args: list[str] = []
+        if cfg_keys:
+            cfg_args = ["--config"]
+            for i, k in enumerate(cfg_keys):
+                if i:
+                    cfg_args.append(",")
+                cfg_args.append(k)
+
         if flags.cdi:
             cdi = _cdi_path()
             if not cdi.exists():
                 print(f"Error: {cdi} not found. Build it first.")
                 sys.exit(1)
-            print(f"===> Nulldc3 with CDI {cdi.name}")
-            null_args = [str(nulldc3)] + headless_cfg + [str(cdi)]
+            if flags.gdb:
+                print("Note: el CDI no lleva simbolos (1ST_READ.BIN scramblado);"
+                      " para debug con simbolos usa arranque directo (sin --cdi).")
+            print(f"===> Nulldc3 with CDI {cdi.name} (DevTools web)")
+            null_args = [str(nulldc3)] + cfg_args + [str(cdi)]
+        elif flags.gdb:
+            # Arranque directo del ELF: reios lo carga y publica su tabla
+            # de simbolos al debugger. Mismo footprint en RAM que el .bin
+            # (solo los segmentos LOAD se mapean; .debug_* queda en host).
+            elf_path = cfg.BUILD_DIR / _dc_elf_name(game_rend, flags.type, flags.snd)
+            if not elf_path.exists():
+                rel = " --release" if flags.type == "release" else ""
+                print(f"Error: {elf_path} not found. Build it first:")
+                print(f"  ./mkdc dc --rend {game_rend} --snd {flags.snd}{rel}")
+                sys.exit(1)
+            print(f"===> Nulldc3 direct {elf_path.name} (reios, simbolos ELF + DevTools web)")
+            print("      La URL del debugger la imprime el emulador al arrancar.")
+            null_args = [str(nulldc3)] + cfg_args + [str(elf_path)]
         else:
             mirror = run_dir
             bin_name = _dc_bin_name(game_rend, flags.type, flags.snd)
@@ -359,7 +391,7 @@ def cmd_rundc(args: list[str]):
                 print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {game_rend} --snd {flags.snd}")
                 sys.exit(1)
             print(f"===> Nulldc3 direct {bin_path.name} (reios, no dcload)")
-            null_args = [str(nulldc3)] + headless_cfg + [str(bin_path)]
+            null_args = [str(nulldc3)] + cfg_args + [str(bin_path)]
 
         print(f"  CMD: {' '.join(str(a) for a in null_args)}")
         os.execv(str(nulldc3), null_args)
