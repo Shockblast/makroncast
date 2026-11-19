@@ -109,55 +109,77 @@ LM_PointInside(float x, float y, const float *qx, const float *qy, int n)
 	return 0;
 }
 
+/* Diagonal containment on an explicit ring: midpoint of (p0,p1) inside
+ * (catches diagonals spanning an empty bay, which no vert blocks) and no
+ * proper crossing with the ring boundary. Edges touching either endpoint
+ * (skipA/skipB) are ignored: sharing a vert is not a crossing. Used by
+ * both the fan-origin gate (baked ring) and the ear search (alive
+ * polygon, compacted by the caller). */
+static int
+LM_DiagStaysInside(float p0x, float p0y, float p1x, float p1y,
+	const float *qx, const float *qy, int n, int skipA, int skipB)
+{
+	int e, f, bad;
+	float mx, my;
+
+	mx = (p0x + p1x) * 0.5f;
+	my = (p0y + p1y) * 0.5f;
+
+	bad = !LM_PointInside(mx, my, qx, qy, n);
+
+	for (e = 0; e < n && !bad; e++)
+	{
+		f = (e + 1) % n;
+
+		if ((e == skipA) || (e == skipB) ||
+			(f == skipA) || (f == skipB))
+		{
+			continue;
+		}
+
+		if (LM_SegCross(p0x, p0y, p1x, p1y,
+				qx[e], qy[e], qx[f], qy[f]))
+		{
+			bad = 1;
+		}
+	}
+
+	return !bad;
+}
+
 static int
 LM_FanValidAt(const float *qx, const float *qy, int n, int off)
 {
-	int j, k, k2, oj, o0;
-	float mx, my;
+	int j, oj, o0;
 
 	o0 = off % n;
 
 	for (j = 2; j < n - 1; j++)
 	{
 		oj = (off + j) % n;
-		mx = (qx[o0] + qx[oj]) * 0.5f;
-		my = (qy[o0] + qy[oj]) * 0.5f;
 
-		if (!LM_PointInside(mx, my, qx, qy, n))
+		if (!LM_DiagStaysInside(qx[o0], qy[o0], qx[oj], qy[oj],
+				qx, qy, n, o0, oj))
 		{
 			return 0;
-		}
-
-		for (k = 0; k < n; k++)
-		{
-			k2 = (k + 1) % n;
-
-			if ((k == o0) || (k == oj) || (k2 == o0) || (k2 == oj))
-			{
-				continue;
-			}
-
-			if (LM_SegCross(qx[o0], qy[o0], qx[oj], qy[oj],
-					qx[k], qy[k], qx[k2], qy[k2]))
-			{
-				return 0;
-			}
 		}
 	}
 
 	return 1;
 }
 
-/* Fan coverage check (catches what the midpoint/segment gate misses when
- * a diagonal grazes a reflex vertex): the sum of |fan-tri areas| must
- * match the ring area. Relative epsilon keeps sub-pixel slivers (which
- * rasterize identically either way) on the cheap single-fan path.
- * Double accumulators: map coords are integers (exact in float32), and
- * double shoelace sums stay bit-close to exact, so float rounding never
- * masquerades as a ghost (or hides one). Safe on SH-4: load-time code,
- * no FTRV interleaved (same as the existing sin/cos warp-table init). */
+/* Coverage check shared by the fan gate and the ear post-hoc: the sum of
+ * |tri areas| must match the ring area. Same shoelace expression order as
+ * the inline code it replaces, so verdicts are bit-identical. Relative
+ * epsilon keeps sub-pixel slivers (which rasterize identically either
+ * way) on the cheap single-fan path. Double accumulators: map coords are
+ * integers (exact in float32), and double sums stay bit-close to exact,
+ * so float rounding never masquerades as a ghost (or hides one). Safe on
+ * SH-4: load-time code, no FTRV interleaved (same as the existing sin/cos
+ * warp-table init). */
 static int
-LM_FanCovers(const float *qx, const float *qy, int n, int off)
+LM_CoversRing(const float *qx, const float *qy, int n,
+	const int tris[][3], int nt)
 {
 	double poly, fan, t, diff;
 	int i, a, b, c;
@@ -166,9 +188,9 @@ LM_FanCovers(const float *qx, const float *qy, int n, int off)
 
 	for (i = 0; i < n; i++)
 	{
-		int j = (i + 1) % n;
-		poly += (double)qx[i] * (double)qy[j] -
-			(double)qx[j] * (double)qy[i];
+		int u = (i + 1) % n;
+		poly += (double)qx[i] * (double)qy[u] -
+			(double)qx[u] * (double)qy[i];
 	}
 
 	if (poly < 0.0)
@@ -185,11 +207,11 @@ LM_FanCovers(const float *qx, const float *qy, int n, int off)
 
 	fan = 0.0;
 
-	for (i = 1; i < n - 1; i++)
+	for (i = 0; i < nt; i++)
 	{
-		a = off % n;
-		b = (off + i) % n;
-		c = (off + i + 1) % n;
+		a = tris[i][0];
+		b = tris[i][1];
+		c = tris[i][2];
 		t = (double)qx[a] * (double)qy[b] - (double)qx[b] * (double)qy[a] +
 			(double)qx[b] * (double)qy[c] - (double)qx[c] * (double)qy[b] +
 			(double)qx[c] * (double)qy[a] - (double)qx[a] * (double)qy[c];
@@ -211,6 +233,25 @@ LM_FanCovers(const float *qx, const float *qy, int n, int off)
 	}
 
 	return diff <= poly * 1e-3;
+}
+
+/* Fan coverage check (catches what the midpoint/segment gate misses when
+ * a diagonal grazes a reflex vertex): the implicit fan (off,i,i+1) is
+ * materialized once and checked by the shared LM_CoversRing. */
+static int
+LM_FanCovers(const float *qx, const float *qy, int n, int off)
+{
+	int fantris[LM_FANROTATE_MAX][3];
+	int i;
+
+	for (i = 0; i < n - 2; i++)
+	{
+		fantris[i][0] = off % n;
+		fantris[i][1] = (off + i + 1) % n;
+		fantris[i][2] = (off + i + 2) % n;
+	}
+
+	return LM_CoversRing(qx, qy, n, fantris, n - 2);
 }
 
 /* Usable fan origin: midpoint gate (baker parity) AND coverage gate
@@ -360,113 +401,72 @@ LM_EarIsEmpty(const float *qx, const float *qy, int n, const int *alive,
 }
 
 /* Diagonal containment: the new diagonal (p,r) must stay inside the
- * current (alive) polygon — midpoint inside (catches diagonals spanning
- * an empty bay, which no vert blocks) and no proper crossing with the
- * current alive boundary (walked in order, not the baked order).
- * Returns 1 when the diagonal is usable. */
+ * current (alive) polygon, walked in order (not the baked order), via
+ * the shared LM_DiagStaysInside gate. The idx[] translation is gone:
+ * compacting only drops dead verts, so the alive boundary edge touches
+ * p/r exactly at the compacted endpoints. Returns 1 when usable. */
 static int
 LM_EarDiagOK(const float *qx, const float *qy, int n, const int *alive,
 	int p, int r)
 {
-	int e, f, m2, e0, e1, bad;
+	int e, m2, cp, cr;
 	float cx2[LM_FANROTATE_MAX], cy2[LM_FANROTATE_MAX];
-	int idx[LM_FANROTATE_MAX];
-	float mx, my;
 
 	m2 = 0;
+	cp = -1;
+	cr = -1;
 
 	for (e = 0; e < n; e++)
 	{
 		if (alive[e])
 		{
+			if (e == p)
+			{
+				cp = m2;
+			}
+
+			if (e == r)
+			{
+				cr = m2;
+			}
+
 			cx2[m2] = qx[e];
 			cy2[m2] = qy[e];
-			idx[m2] = e;
 			m2++;
 		}
 	}
 
-	mx = (qx[p] + qx[r]) * 0.5f;
-	my = (qy[p] + qy[r]) * 0.5f;
-
-	bad = !LM_PointInside(mx, my, cx2, cy2, m2);
-
-	if (!bad)
-	{
-		for (e = 0; e < m2 && !bad; e++)
-		{
-			f = (e + 1) % m2;
-			e0 = idx[e];
-			e1 = idx[f];
-
-			if ((e0 == p) || (e0 == r) ||
-				(e1 == p) || (e1 == r))
-			{
-				continue;
-			}
-
-			if (LM_SegCross(qx[p], qy[p], qx[r], qy[r],
-					qx[e0], qy[e0], qx[e1], qy[e1]))
-			{
-				bad = 1;
-			}
-		}
-	}
-
-	return !bad;
-}
-
-/* Post-hoc verification: the emitted set must tile the ring exactly
- * (coverage match + no proper tri/ring-edge crossings). Anything
- * uncertain keeps the legacy fan instead of risking a wrong
- * triangulation. Double accumulators like LM_FanCovers: load-time only,
- * immune to float-sum noise on big floors. Returns 1 when exact. */
-static int
-LM_EarVerify(const float *qx, const float *qy, int n,
-	const int tris[][3], int nt)
-{
-	double poly, fan, diff;
-	double ax, ay, bx, by, cx, cy, tt;
-	float p0x, p0y, p1x, p1y;
-	int t, e, k, k2;
-
-	poly = 0.0;
-
-	for (t = 0; t < n; t++)
-	{
-		int u = (t + 1) % n;
-		poly += (double)qx[t] * (double)qy[u] -
-			(double)qx[u] * (double)qy[t];
-	}
-
-	if (poly < 0.0)
-	{
-		poly = -poly;
-	}
-
-	poly *= 0.5;
-
-	if (poly <= 0.0)
+	if ((cp < 0) || (cr < 0))
 	{
 		return 0;
 	}
 
-	fan = 0.0;
+	return LM_DiagStaysInside(qx[p], qy[p], qx[r], qy[r],
+		cx2, cy2, m2, cp, cr);
+}
+
+/* Post-hoc verification: the emitted set must tile the ring exactly
+ * (shared coverage check + no proper tri/ring-edge crossings). Anything
+ * uncertain keeps the legacy fan instead of risking a wrong
+ * triangulation. Returns 1 when exact. */
+static int
+LM_EarVerify(const float *qx, const float *qy, int n,
+	const int tris[][3], int nt)
+{
+	double ax, ay, bx, by, cx, cy;
+	float p0x, p0y, p1x, p1y;
+	int t, e, k, k2;
+
+	if (!LM_CoversRing(qx, qy, n, tris, nt))
+	{
+		return 0;
+	}
 
 	for (t = 0; t < nt; t++)
 	{
 		ax = qx[tris[t][0]]; ay = qy[tris[t][0]];
 		bx = qx[tris[t][1]]; by = qy[tris[t][1]];
 		cx = qx[tris[t][2]]; cy = qy[tris[t][2]];
-		tt = ax * by - bx * ay + bx * cy - cx * by +
-			cx * ay - ax * cy;
-
-		if (tt < 0.0)
-		{
-			tt = -tt;
-		}
-
-		fan += tt;
 
 		/* every tri edge must touch the ring exactly at shared
 		 * verts: no proper crossing with any ring edge. */
@@ -509,15 +509,7 @@ LM_EarVerify(const float *qx, const float *qy, int n,
 		}
 	}
 
-	fan *= 0.5;
-	diff = fan - poly;
-
-	if (diff < 0.0)
-	{
-		diff = -diff;
-	}
-
-	return diff <= 1e-3 * poly;
+	return 1;
 }
 
 /* Ear-clipping triangulation for rings with no usable fan origin
