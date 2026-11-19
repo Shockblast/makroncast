@@ -29,6 +29,14 @@ extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 #define SURF_SKIP_MASK (SURF_DRAWSKY)
 #define BACKFACE_EPSILON 0.15
 
+/* Strip-path counters (fast zig-zag vs fan/clip path, per poly per frame).
+ * Resolved lazily via PVR_LMMetricCount (defined below); debug-only, the
+ * Metrics_* calls are stubs in release. */
+static int mid_stripfast = -1;
+static int mid_stripfan = -1;
+static void PVR_LMMetricCount(int *id, const char *name, uint64_t n);
+static int PVR_WorldCullMode(void);
+
 /*--------------------------------------------------------------------------
  * PVR_AddDynamicLightsVertex -- accumulate dynamic lights at a world-space
  * vertex. Mirrors R_AddDynamicLights (gl_light.c) but sampled once per vertex
@@ -317,7 +325,7 @@ static int
 PVR_RingIsConvex(const float *base, int n)
 {
 	float nx, ny, nz, ax, ay, az, bx, by, bz, ex1, ey1, ex2, ey2;
-	float l1, l2, cr, sgn;
+	float l1sq, l2sq, cr, sgn;
 	float qx0, qy0, qx1, qy1, qx2, qy2;
 	int i, drop;
 	nx = 0.0f;
@@ -350,12 +358,23 @@ PVR_RingIsConvex(const float *base, int n)
 		ey1 = qy1 - qy0;
 		ex2 = qx2 - qx1;
 		ey2 = qy2 - qy1;
-		l1 = sqrtf(ex1 * ex1 + ey1 * ey1);
-		l2 = sqrtf(ex2 * ex2 + ey2 * ey2);
-		if (l1 < 1e-12f || l2 < 1e-12f)
+		/* Degenerate corner (duplicated verts): squared-length test, no
+		 * sqrtf needed on this once-per-poly cached path. 1e-24f is
+		 * (1e-12f)^2, the old linear threshold squared. */
+		l1sq = ex1 * ex1 + ey1 * ey1;
+		l2sq = ex2 * ex2 + ey2 * ey2;
+		if (l1sq < 1e-24f || l2sq < 1e-24f)
 			continue;
-		cr = (ex1 * ey2 - ey1 * ex2) / (l1 * l2);
-		if (cr > -1e-9f && cr < 1e-9f)
+		/* Raw cross product (same sign as the old normalized sin, since
+		 * l1*l2 > 0 here). Exact == 0.0f skips only truly colinear
+		 * corners (T-junction splits fused edges sit exactly on the
+		 * edge: integer map coords are float-exact below 2^24). The old
+		 * |sin| < 1e-9 deadband also swallowed shallow-but-real reflex
+		 * notches and misclassified them convex, so the zig-zag strip
+		 * emitted slivers outside the polygon. Anything even slightly
+		 * reflex now takes the (correct) fan path instead. */
+		cr = ex1 * ey2 - ey1 * ex2;
+		if (cr == 0.0f)
 			continue;
 		if (sgn == 0.0f)
 			sgn = (cr > 0.0f) ? 1.0f : -1.0f;
@@ -401,7 +420,13 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 			p->flags |= POLY_CVX_VALID;
 	}
 	convex = (p->flags & POLY_CVX_CONVEX) != 0;
-	if (vismask == allvis && convex) {
+	/* pvr_strip_fast 0 forces the fan path (GL_TRIANGLE_FAN parity) for
+	 * every poly: diagnostic gate + safety net for any fused ring the
+	 * convexity test above still lets through. NULL-guarded like the
+	 * other pvr_* cvars (registration order). */
+	if (vismask == allvis && convex &&
+	    (!pvr_strip_fast || pvr_strip_fast->value)) {
+		PVR_LMMetricCount(&mid_stripfast, "R_StripFast", 1);
 		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
 		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */
 		int lo = 2, hi = n - 1, emitted = 0;
@@ -427,10 +452,12 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		}
 #undef EMITV
 	} else {
-		/* fan-triangle path: near-clipped polys, plus all-visible
-		 * concave rings (invalid for the zig-zag strip). The baker only
-		 * emits rings that are fan-valid from verts[0], so (0, i, i+1)
-		 * tiles the polygon exactly. */
+		/* fan-triangle path: near-clipped polys, strip disabled via
+		 * pvr_strip_fast, plus all-visible concave rings (invalid for
+		 * the zig-zag strip). The baker only emits rings that are
+		 * fan-valid from verts[0], so (0, i, i+1) tiles the polygon
+		 * exactly. */
+		PVR_LMMetricCount(&mid_stripfan, "R_StripFan", 1);
 		for (i = 1; i < n - 1; i++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
 						   uu[0], vv[0], uu[i], vv[i],
@@ -439,25 +466,32 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	}
 }
 
-/* Fill a surface poly's per-vertex texcoords + lit colors, then emit. */
-static void PVR_SubmitLitPoly(glpoly_t *p, msurface_t *surf)
+/* Fill a surface's per-vertex texcoords + lit colors, then emit each poly
+ * (ear-clipped surfaces chain several triangles; single-fan surfaces
+ * keep exactly one, unchanged path). */
+static void PVR_SubmitLitPoly(msurface_t *surf)
 {
-	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-	uint32_t col[PVR_MAX_POLY_VERTS];
-	float *base = p->verts[0];
-	pvr_lightctx_t lctx;
-	int n = p->numverts, i;
+	glpoly_t *p;
 
-	if (n > PVR_MAX_POLY_VERTS)
-		n = PVR_MAX_POLY_VERTS;
-	PVR_LightCtxInit(surf, &lctx);
-	for (i = 0; i < n; i++) {
-		float *v = base + i * VERTEXSIZE;
-		uu[i] = v[3];
-		vv[i] = v[4];
-		col[i] = PVR_LightVertex(surf, v, &lctx);
+	for (p = surf->polys; p; p = p->next)
+	{
+		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+		uint32_t col[PVR_MAX_POLY_VERTS];
+		float *base = p->verts[0];
+		pvr_lightctx_t lctx;
+		int n = p->numverts, i;
+
+		if (n > PVR_MAX_POLY_VERTS)
+			n = PVR_MAX_POLY_VERTS;
+		PVR_LightCtxInit(surf, &lctx);
+		for (i = 0; i < n; i++) {
+			float *v = base + i * VERTEXSIZE;
+			uu[i] = v[3];
+			vv[i] = v[4];
+			col[i] = PVR_LightVertex(surf, v, &lctx);
+		}
+		PVR_EmitPoly(p, uu, vv, col);
 	}
-	PVR_EmitPoly(p, uu, vv, col);
 }
 
 /* Like PVR_SubmitLitPoly but with a surface alpha (translucent TR pass). */
@@ -482,27 +516,33 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	PVR_EmitPoly(p, uu, vv, col);
 }
 
-/* Fill a surface poly's texcoords + WHITE vertex colors, then emit. lm_uv
- * selects the set: 0 = world UVs (verts[3],[4], opaque base in lightmap
- * mode: framebuffer gets the raw texel) vs 1 = lightmap UVs (verts[5],[6],
- * baked by the shared LM_BuildPolygonFromSurface, for the multiply pass).
- * du/dv shift the lightmap UVs (dynamic-atlas remap, 0 for static). */
-static void PVR_SubmitWhitePoly(glpoly_t *p, int lm_uv, float du, float dv)
+/* Fill a surface's texcoords + WHITE vertex colors, then emit each poly.
+ * lm_uv selects the set: 0 = world UVs (verts[3],[4], opaque base in
+ * lightmap mode: framebuffer gets the raw texel) vs 1 = lightmap UVs
+ * (verts[5],[6], baked by the shared LM_BuildPolygonFromSurface, for
+ * the multiply pass). du/dv shift the lightmap UVs (dynamic-atlas
+ * remap, 0 for static). */
+static void PVR_SubmitWhitePoly(msurface_t *surf, int lm_uv, float du, float dv)
 {
-	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-	uint32_t col[PVR_MAX_POLY_VERTS];
-	float *base = p->verts[0];
-	int n = p->numverts, i;
+	glpoly_t *p;
 
-	if (n > PVR_MAX_POLY_VERTS)
-		n = PVR_MAX_POLY_VERTS;
-	for (i = 0; i < n; i++) {
-		float *v = base + i * VERTEXSIZE;
-		uu[i] = (lm_uv ? v[5] : v[3]) + du;
-		vv[i] = (lm_uv ? v[6] : v[4]) + dv;
-		col[i] = PVR_WHITE_ARGB;
+	for (p = surf->polys; p; p = p->next)
+	{
+		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+		uint32_t col[PVR_MAX_POLY_VERTS];
+		float *base = p->verts[0];
+		int n = p->numverts, i;
+
+		if (n > PVR_MAX_POLY_VERTS)
+			n = PVR_MAX_POLY_VERTS;
+		for (i = 0; i < n; i++) {
+			float *v = base + i * VERTEXSIZE;
+			uu[i] = (lm_uv ? v[5] : v[3]) + du;
+			vv[i] = (lm_uv ? v[6] : v[4]) + dv;
+			col[i] = PVR_WHITE_ARGB;
+		}
+		PVR_EmitPoly(p, uu, vv, col);
 	}
-	PVR_EmitPoly(p, uu, vv, col);
 }
 
 /* 1 when the frame renders world lighting via the lightmap pass (white
@@ -671,6 +711,13 @@ void PVR_DrawWorldLightmaps(void)
 	 * force bilinear for the multiply pass, restore the user pref below. */
 	PVR_SetFilter(PVR_FILTER_BILINEAR);
 
+	/* Same HW culling as the opaque base (R_DrawPVRChains): the multiply
+	 * re-emits the base polys, so it must cover exactly the base pixels.
+	 * Under NONE it would also draw tris the base culled (concave-fan
+	 * ghosts), painting lightmap where no base texel exists. Restored
+	 * to NONE below (glow/alpha/translucent passes stay double-sided). */
+	PVR_SetCulling(PVR_WorldCullMode());
+
 	for (i = 0, img = r_images; i < numr_images; i++, img++) {
 		if (!img->registration_sequence || !img->texturechain)
 			continue;
@@ -723,7 +770,7 @@ void PVR_DrawWorldLightmaps(void)
 			PVR_FlushState();
 			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
-			PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
+			PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 		}
 	}
 
@@ -756,12 +803,13 @@ void PVR_DrawWorldLightmaps(void)
 				{
 					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
-					PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+					PVR_SubmitWhitePoly(s, 1, du, dv);
 				}
 			}
 		}
 	}
 
+	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
 }
 
@@ -1240,26 +1288,31 @@ PVR_DrawDlightsQ3(void)
 	PVR_ApplyTextureMode();            /* restore user pref */
 }
 
-/* Fill a surface poly's texcoords + full-bright WHITE colors, then emit.
- * Used by the additive glow pass (mirrors the gl_surf.c glow pass): no
- * lightmap term, so the glow is independent of the scene lighting. */
-static void PVR_SubmitGlowPoly(glpoly_t *p)
+/* Fill a surface's texcoords + full-bright WHITE colors, then emit each
+ * poly. Used by the additive glow pass (mirrors the gl_surf.c glow pass):
+ * no lightmap term, so the glow is independent of the scene lighting. */
+static void PVR_SubmitGlowPoly(msurface_t *surf)
 {
-	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-	uint32_t col[PVR_MAX_POLY_VERTS];
-	float *base = p->verts[0];
-	int n = p->numverts, i;
+	glpoly_t *p;
 
-	if (n > PVR_MAX_POLY_VERTS)
-		n = PVR_MAX_POLY_VERTS;
-	PVR_LMMetricCount(&mid_glowverts, "R_GlowVertsW", n);
-	for (i = 0; i < n; i++) {
-		float *v = base + i * VERTEXSIZE;
-		uu[i] = v[3];
-		vv[i] = v[4];
-		col[i] = PVR_WHITE_ARGB;
+	for (p = surf->polys; p; p = p->next)
+	{
+		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
+		uint32_t col[PVR_MAX_POLY_VERTS];
+		float *base = p->verts[0];
+		int n = p->numverts, i;
+
+		if (n > PVR_MAX_POLY_VERTS)
+			n = PVR_MAX_POLY_VERTS;
+		PVR_LMMetricCount(&mid_glowverts, "R_GlowVertsW", n);
+		for (i = 0; i < n; i++) {
+			float *v = base + i * VERTEXSIZE;
+			uu[i] = v[3];
+			vv[i] = v[4];
+			col[i] = PVR_WHITE_ARGB;
+		}
+		PVR_EmitPoly(p, uu, vv, col);
 	}
-	PVR_EmitPoly(p, uu, vv, col);
 }
 
 /*
@@ -1284,6 +1337,11 @@ PVR_DrawEntityLightmaps(void)
 
 	/* Same GL parity as the world multiply above: lightmaps stay bilinear. */
 	PVR_SetFilter(PVR_FILTER_BILINEAR);
+
+	/* Same HW culling as the entity opaque base (PVR_DrawBrushModel runs
+	 * under PVR_WorldCullMode): the deferred multiply must cover exactly
+	 * the base pixels, never the tris the base culled. Restored below. */
+	PVR_SetCulling(PVR_WorldCullMode());
 
 	/* Dynamic entries need their blocks in this frame's dynamic atlas
 	   before anything is emitted. The world pass already uploaded once
@@ -1343,7 +1401,7 @@ PVR_DrawEntityLightmaps(void)
 			}
 			PVR_BindTexture(dyn);
 			PVR_FlushState();
-			PVR_SubmitWhitePoly(s->polys, 1, du, dv);
+			PVR_SubmitWhitePoly(s, 1, du, dv);
 			PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
 			PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
 				s->polys->numverts > PVR_MAX_POLY_VERTS ?
@@ -1370,7 +1428,7 @@ PVR_DrawEntityLightmaps(void)
 		}
 		PVR_BindTexture(lm);
 		PVR_FlushState();
-		PVR_SubmitWhitePoly(s->polys, 1, 0.0f, 0.0f);
+		PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 		PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
 			s->polys->numverts > PVR_MAX_POLY_VERTS ?
 			PVR_MAX_POLY_VERTS : s->polys->numverts);
@@ -1379,6 +1437,7 @@ PVR_DrawEntityLightmaps(void)
 	if (s_lm_ent_n > 0)
 		PVR_RestoreWorldMatrix();
 
+	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
 }
 
@@ -1435,7 +1494,7 @@ void PVR_DrawWorldGlow(void)
 			}
 			PVR_BindTexture(glow);
 			PVR_FlushState();
-			PVR_SubmitGlowPoly(s->polys);
+			PVR_SubmitGlowPoly(s);
 		}
 		img->texturechain = NULL;      /* chains are rebuilt every frame */
 	}
@@ -1472,7 +1531,7 @@ void PVR_DrawWorldGlow(void)
 		PVR_SetupBrushMatrices(e);
 		PVR_BindTexture(glow);
 		PVR_FlushState();
-		PVR_SubmitGlowPoly(s->polys);
+		PVR_SubmitGlowPoly(s);
 	}
 
 	if (s_lm_ent_n > 0)
@@ -1595,9 +1654,9 @@ static void R_DrawPVRChains(void)
 			}
 			if (s->polys) {
 				if (s_lightmap_pass)
-					PVR_SubmitWhitePoly(s->polys, 0, 0.0f, 0.0f);
+					PVR_SubmitWhitePoly(s, 0, 0.0f, 0.0f);
 				else
-					PVR_SubmitLitPoly(s->polys, s);
+					PVR_SubmitLitPoly(s);
 				PVR_WorldVertCount(s->polys);
 			}
 		}
@@ -1874,13 +1933,13 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 
 				if (mode != 0 && PVR_RecordEntitySurf(currententity, s, mode))
 				{
-					PVR_SubmitWhitePoly(s->polys, 0, 0.0f, 0.0f);
+					PVR_SubmitWhitePoly(s, 0, 0.0f, 0.0f);
 				}
 				else
 				{
 					if (!(currententity->flags & RF_TRANSLUCENT))
 						PVR_RecordEntitySurf(currententity, s, 0);
-					PVR_SubmitLitPoly(s->polys, s);
+					PVR_SubmitLitPoly(s);
 				}
 			}
 		}

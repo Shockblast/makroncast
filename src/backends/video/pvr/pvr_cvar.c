@@ -17,6 +17,7 @@
 cvar_t *pvr_lightmaps;
 cvar_t *pvr_cullalias;
 cvar_t *pvr_cullworld;
+cvar_t *pvr_strip_fast;
 cvar_t *r_dither;
 
 void R_RegisterPVR(void)
@@ -40,6 +41,13 @@ void R_RegisterPVR(void)
 	 * submitted poly is already front-facing, so this only guards
 	 * future emitters. Separate cvar to bisect winding issues. */
 	pvr_cullworld = Cvar_Get("pvr_cullworld", "1", CVAR_ARCHIVE);
+
+	/* Convex zig-zag strip fast-path in PVR_EmitPoly (pvr_surf.c): 1 = on
+	 * (n verts per convex poly), 0 = force the fan-triangle path for every
+	 * poly (3*(n-2) verts, exactly what GL draws as GL_TRIANGLE_FAN).
+	 * Diagnostic + safety gate: if fused concave polys ever slip past the
+	 * convexity test, 0 renders them correctly at a vertex cost. */
+	pvr_strip_fast = Cvar_Get("pvr_strip_fast", "1", CVAR_ARCHIVE);
 
 	/* 0 = no menu backdrop (transparent, diagnostic), 1 = classic
 	 * DST_COLOR/ZERO multiply stipple, 2 = alpha-blended stipple

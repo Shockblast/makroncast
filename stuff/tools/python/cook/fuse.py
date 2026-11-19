@@ -23,6 +23,7 @@ import os
 import random
 import struct
 import sys
+from collections import deque
 from math import floor, ceil
 
 from cook.mcbsp import (BspSource, L_FACES, L_EDGES, L_SURFEDGES, L_VERTEXES,
@@ -34,7 +35,8 @@ S_DNODE = struct.Struct('<i2i3h3hHH')
 
 # Bump when the fusion algorithm changes: baked .fusemap.json files and
 # review marks tied to older revisions are rejected, not mistranslated.
-FUSE_REV = 1
+# rev 2: gap-fill dilation of uncovered bounding-rect luxels (was black).
+FUSE_REV = 2
 
 
 def _default_mapsdir():
@@ -231,7 +233,7 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
         for i in idxs:
             islands.setdefault((k, uf.f(i)), []).append(i)
     multi = {k2: v for k2, v in islands.items() if len(v) > 1}
-    print(f"{srcname}: faces={nf} grupos={len(groups)} islas_multi={len(multi)}")
+    print(f"{srcname}: faces={nf} groups={len(groups)} multi_islands={len(multi)}")
 
     # True original block sizes from lump layout (sorted DISTINCT lightofs
     # deltas). The lump is not a clean packing: faces share/overlap blocks,
@@ -479,6 +481,13 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
             if lo0 != -1:
                 # Luxels are RGB triplets (3 B), styles packed style-major.
                 block = bytearray(mw * mh * ns * 3)
+                # Per-member copy spans clipped to the merged rect. Members
+                # can overshoot it: spike tails (zero-area QBSP edges) cancel
+                # out of the walked loop but stay in the member extents, so
+                # the raw rect may stick out past the loop bbox on any side.
+                # Clipping also keeps every block exactly mw*mh*ns*3 (the old
+                # slice-assign quirk silently grew overlong blocks here).
+                spans = []
                 for i in pmembers:
                     f = faces[i]
                     (t0, t1), (e0, e1) = ext[i]
@@ -490,11 +499,68 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
                                    w * h * ns * 3]
                     assert len(old) == w * h * ns * 3, \
                         (srcname, i, w, h, ns)
+                    x0 = dx if dx > 0 else 0
+                    y0 = dy if dy > 0 else 0
+                    x1 = dx + w if dx + w < mw else mw
+                    y1 = dy + h if dy + h < mh else mh
+                    spans.append((old, w, h, dx, dy, x0, y0, x1, y1))
                     for s_idx in range(ns):
-                        for y in range(h):
-                            so = (s_idx * w * h + y * w) * 3
-                            do = (s_idx * mw * mh + (dy + y) * mw + dx) * 3
-                            block[do:do + w * 3] = old[so:so + w * 3]
+                        for y in range(y0, y1):
+                            so = (s_idx * w * h + (y - dy) * w +
+                                  (x0 - dx)) * 3
+                            do = (s_idx * mw * mh + y * mw + x0) * 3
+                            n3 = (x1 - x0) * 3
+                            block[do:do + n3] = old[so:so + n3]
+                # Gap fill: concave unions leave bounding-rect luxels no
+                # member covers (zeros = black above). Bilinear sampling at
+                # the inner edges bleeds them in as dark shimmering specks
+                # in atlas mode (vertex mode only samples member verts, so
+                # it never saw them). Flood-fill every gap from the nearest
+                # covered luxel, per style: deterministic, offline, no
+                # runtime cost, and GL improves identically.
+                for s_idx in range(ns):
+                    base = s_idx * mw * mh
+                    seen = bytearray(mw * mh)
+                    q = deque()
+                    for old, w, h, dx, dy, x0, y0, x1, y1 in spans:
+                        for y in range(y0, y1):
+                            for x in range(x0, x1):
+                                c = y * mw + x
+                                if not seen[c]:
+                                    seen[c] = 1
+                                    q.append(c)
+                    while q:
+                        c = q.popleft()
+                        cx, cy = c % mw, c // mw
+                        so = (base + c) * 3
+                        if cx > 0:
+                            n = c - 1
+                            if not seen[n]:
+                                seen[n] = 1
+                                block[(base + n) * 3:(base + n) * 3 + 3] = \
+                                    block[so:so + 3]
+                                q.append(n)
+                        if cx + 1 < mw:
+                            n = c + 1
+                            if not seen[n]:
+                                seen[n] = 1
+                                block[(base + n) * 3:(base + n) * 3 + 3] = \
+                                    block[so:so + 3]
+                                q.append(n)
+                        if cy > 0:
+                            n = c - mw
+                            if not seen[n]:
+                                seen[n] = 1
+                                block[(base + n) * 3:(base + n) * 3 + 3] = \
+                                    block[so:so + 3]
+                                q.append(n)
+                        if cy + 1 < mh:
+                            n = c + mw
+                            if not seen[n]:
+                                seen[n] = 1
+                                block[(base + n) * 3:(base + n) * 3 + 3] = \
+                                    block[so:so + 3]
+                                q.append(n)
                 block = bytes(block)
             else:
                 block = None
@@ -652,10 +718,10 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
                 split_faces += 1
         fused += 1
 
-    print(f"fusionadas={fused} (convexas+rotadas, {split_faces} piezas "
-          f"de descompuestas) skipped_walk/multi={sk_walk} "
+    print(f"fused={fused} (convex+rotated, {split_faces} split "
+          f"pieces) skipped_walk/multi={sk_walk} "
           f"skipped[mix={sk_mix} 867={sk_867} exact={sk_exact} fan={sk_fan}] "
-          f"absorbidas={len(absorbed)}")
+          f"absorbed={len(absorbed)}")
 
     # Second pass: pairwise fusion over leftovers. A pair sharing exactly
     # one edge always forms a single loop, recovering fusions from islands
@@ -700,14 +766,18 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
             continue
         merged = merged_list[0]  # pairs never split (allow_split=False)
         merged_by_node.setdefault(face_node[a], []).append(merged)
-        pf_used.add(a)
-        pf_used.add(b)
-        absorbed.add(a)
-        absorbed.add(b)
-        pf_fused += 1
+        # Absorb only what the merge actually claims: the exactness
+        # prefilter can shrink the pair to a single member, and absorbing
+        # the dropped partner would leave it unmapped (leaffaces remap
+        # asserts). The survivor stays available for other pairs.
+        for i in merged['members']:
+            pf_used.add(i)
+            absorbed.add(i)
+        if len(merged['members']) > 1:
+            pf_fused += 1
 
-    print(f"parejas: fusionadas={pf_fused} skipped={pf_skip} "
-          f"absorbidas={len(absorbed)}")
+    print(f"pairs: fused={pf_fused} skipped={pf_skip} "
+          f"absorbed={len(absorbed)}")
 
     # Forced groups from the review JSON (editor marks): exact subsets
     # attempted with the requested method. Vetoed faces never reach any
@@ -717,17 +787,17 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
         members = [i for i in members
                    if not (tiflags[faces[i]['ti']] & (0x8 | 0x4))]
         if not members:
-            print(f"  grupo {gid}: vacio (warp/sky), omitido")
+            print(f"  group {gid}: empty (warp/sky), skipped")
             ap_skipped += 1
             continue
         if any(i in veto for i in members):
-            print(f"  grupo {gid}: contiene caras vetadas, omitido")
+            print(f"  group {gid}: contains vetoed faces, skipped")
             ap_skipped += 1
             continue
-        # Particiona por clave (plano/textura/nodo/submodelo): solo los
-        # subconjuntos homogeneos pueden fusionarse. Se informa la
-        # dimension que bloquea (p. ej. nodos distintos => el culling
-        # por PVS impediria dibujar la cara fusionada).
+        # Split by key (plane/texture/node/submodel): only homogeneous
+        # subsets can fuse. The blocking dimension is reported (e.g.
+        # different nodes => PVS culling would prevent drawing the fused
+        # face).
         bykey = {}
         for i in members:
             bykey.setdefault(key(i), []).append(i)
@@ -739,43 +809,43 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
                     if a == b:
                         continue
                     if a[0] != b[0]:
-                        kinds.add('plano')
+                        kinds.add('plane')
                     elif a[1] != b[1]:
-                        kinds.add('lado')
+                        kinds.add('side')
                     elif a[2] != b[2]:
-                        kinds.add('textura')
+                        kinds.add('texture')
                     elif a[4] != b[4]:
-                        kinds.add('submodelo')
+                        kinds.add('submodel')
                     elif a[5] != b[5]:
-                        kinds.add('nodo')
-            print(f"  grupo {gid}: {len(members)} caras en "
-                  f"{len(bykey)} claves distintas "
-                  f"({', '.join(sorted(kinds))}), se intenta por partes")
+                        kinds.add('node')
+            print(f"  group {gid}: {len(members)} faces in "
+                  f"{len(bykey)} distinct keys "
+                  f"({', '.join(sorted(kinds))}), trying per part")
         allow = method in ('split', 'auto')
         for sub in sorted(bykey.values(), key=lambda s: -len(s)):
             if len(sub) < 2:
-                print(f"    subgrupo {[sub[0]]}: cara sola, nada que "
-                      f"fusionar")
+                print(f"    subgroup {[sub[0]]}: single face, nothing to "
+                      f"fuse")
                 ap_skipped += 1
                 continue
             if all(i in absorbed for i in sub):
-                print(f"    subgrupo {sub}: ya fusionado por el auto, "
-                      f"omitido")
+                print(f"    subgroup {sub}: already fused by auto, "
+                      f"skipped")
                 ap_skipped += 1
                 continue
             rest = [i for i in sub if i not in absorbed]
             if len(rest) < len(sub):
-                print(f"    subgrupo {sub}: parcial (algunas ya "
-                      f"fusionadas), intenta resto {rest}")
+                print(f"    subgroup {sub}: partial (some already "
+                      f"fused), trying rest {rest}")
                 sub = rest
                 if len(sub) < 2:
-                    print(f"    subgrupo: resto unitario, nada que "
-                          f"fusionar")
+                    print(f"    subgroup: single-face rest, nothing to "
+                          f"fuse")
                     ap_skipped += 1
                     continue
             merged_list, reason = fuse_candidate(sub, allow_split=allow)
             if merged_list is None:
-                print(f"    subgrupo {sub}: rechazado ({reason})")
+                print(f"    subgroup {sub}: rejected ({reason})")
                 ap_skipped += 1
                 continue
             for merged in merged_list:
@@ -783,13 +853,13 @@ def fuse_bsp(raw: bytes, srcname='map', marks=None, fused_map=None):
                     merged)
                 for i in merged['members']:
                     absorbed.add(i)
-            print(f"    subgrupo {sub}: fusionado en "
-                  f"{len(merged_list)} cara(s)")
+            print(f"    subgroup {sub}: fused into "
+                  f"{len(merged_list)} face(s)")
             ap_fused += 1
     if forced or veto:
-        print(f"review: {len(forced)} grupos forzados "
-              f"({ap_fused} fusionados, {ap_skipped} omitidos), "
-              f"{len(veto)} caras vetadas")
+        print(f"review: {len(forced)} forced groups "
+              f"({ap_fused} fused, {ap_skipped} skipped), "
+              f"{len(veto)} vetoed faces")
 
     # Assemble: per submodel -> per node (lump order) -> untouched + merged.
     # Keeps BOTH node ranges and submodel ranges contiguous (required by
@@ -947,7 +1017,7 @@ def main(srcname='base1', mapsdir=None, out=None, apply=None,
     if out:
         with open(out, 'wb') as f:
             f.write(outb)
-        print(f"escrito {out}: {len(outb) / 1024:.0f} KB")
+        print(f"wrote {out}: {len(outb) / 1024:.0f} KB")
 
 
 if __name__ == '__main__':

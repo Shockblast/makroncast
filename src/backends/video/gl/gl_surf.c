@@ -56,9 +56,7 @@ R_DrawGLPoly(msurface_t *fa)
 {
 	int i, nv;
 	float *v, scroll;
-
-	v = fa->polys->verts[0];
-	nv = fa->polys->numverts;
+	glpoly_t *p;
 
 	if (fa->texinfo->flags & SURF_FLOWING)
 	{
@@ -77,12 +75,20 @@ R_DrawGLPoly(msurface_t *fa)
 		scroll = 0.0f;
 	}
 
-	R_SetBufferIndices(GL_TRIANGLE_FAN, nv);
-
-	for ( i = 0; i < nv; i++, v += VERTEXSIZE )
+	/* Ear-clipped surfaces chain several triangle polys off fa->polys;
+	 * draw each (single-fan surfaces keep exactly one, unchanged path). */
+	for (p = fa->polys; p; p = p->next)
 	{
-		GLBUFFER_VERTEX( v[0], v[1], v[2] )
-		GLBUFFER_SINGLETEX( v[3] + scroll, v[4] )
+		v = p->verts[0];
+		nv = p->numverts;
+
+		R_SetBufferIndices(GL_TRIANGLE_FAN, nv);
+
+		for (i = 0; i < nv; i++, v += VERTEXSIZE)
+		{
+			GLBUFFER_VERTEX(v[0], v[1], v[2])
+			GLBUFFER_SINGLETEX(v[3] + scroll, v[4])
+		}
 	}
 }
 
@@ -759,13 +765,13 @@ void R_DrawAlphaSurfaces(void)
 static void
 R_RenderLightmappedPoly(msurface_t *surf)
 {
-	const int nv = surf->polys->numverts;
+	int nv;
 	int i;
 	float scroll;
 	float *v;
+	glpoly_t *p;
 
 	c_brush_polys++;
-	v = surf->polys->verts[0];
 
 	if (surf->texinfo->flags & SURF_FLOWING)
 	{
@@ -782,12 +788,20 @@ R_RenderLightmappedPoly(msurface_t *surf)
 		scroll = 0.0f;
 	}
 
-	R_SetBufferIndices(GL_TRIANGLE_FAN, nv);
-
-	for (i = 0; i < nv; i++, v += VERTEXSIZE)
+	/* Ear-clipped surfaces chain several triangle polys off surf->polys
+	 * (single-fan surfaces keep exactly one, unchanged path). */
+	for (p = surf->polys; p; p = p->next)
 	{
-		GLBUFFER_VERTEX( v[0], v[1], v[2] )
-		GLBUFFER_MULTITEX( v[3] + scroll, v[4], v[5], v[6] )
+		nv = p->numverts;
+		v = p->verts[0];
+
+		R_SetBufferIndices(GL_TRIANGLE_FAN, nv);
+
+		for (i = 0; i < nv; i++, v += VERTEXSIZE)
+		{
+			GLBUFFER_VERTEX( v[0], v[1], v[2] )
+			GLBUFFER_MULTITEX( v[3] + scroll, v[4], v[5], v[6] )
+		}
 	}
 }
 

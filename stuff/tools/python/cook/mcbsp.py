@@ -1030,8 +1030,8 @@ def cmd_cook_mcbsp(flags: dict):
                 tot_light_src += r['light_src']
                 tot_light_bak += r['light_baked']
                 tot_ram_save += ram_save
-                applied = f" | aplicados {r['applied']}" if r.get('applied') else ""
-                vetoed = f" | vetadas {r['vetoed']}" if r.get('vetoed') else ""
+                applied = f" | applied {r['applied']}" if r.get('applied') else ""
+                vetoed = f" | vetoed {r['vetoed']}" if r.get('vetoed') else ""
                 print(f"    fused {r['faces_src']}->{r['faces_baked']} faces | "
                       f"light {r['light_src'] // 1024}->"
                       f"{r['light_baked'] // 1024}KB | "

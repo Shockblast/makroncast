@@ -507,6 +507,13 @@ extern struct msurface_s *warpface;
  * mergeable-surface estimate. Gated by r_subdivide_size/r_merge_surfaces). */
 extern cvar_t *r_subdivide_size;
 extern cvar_t *r_merge_surfaces;
+/* Fan-origin rotation + ear-clip fallback for non-fan-valid rings
+ * (r_lightmap.c builder): 1 = fix invalid fans (default), 0 = legacy. */
+extern cvar_t *r_fanrotate;
+/* Hunk headroom for ear-clipped triangle polys (reserved per map load;
+ * both brush loaders add this to their hunk estimate). */
+#define LM_EARCLIP_SLACK (128 * 1024)
+void LM_EarClipReset(void);
 void R_WarpStats_Reset(void);
 void R_WarpStats_Report(const char *mapname);
 void R_MergeStats_Report(struct model_s *loadmodel);

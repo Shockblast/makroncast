@@ -233,6 +233,8 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	// so just assume 48k per face to be safe
 	ret += numWarpFaces * MEM_KB(48);
 	ret += MEM_KB(256); // and 256KB extra just in case (REDUCED from 5MB)
+	ret += LM_EARCLIP_SLACK; /* ear-clipped tris (LM_BuildPolygonFromSurface) */
+	ret += LM_EARCLIP_SLACK; /* ear-clipped tris (r_fanrotate path) */
 
 	return ret;
 }
@@ -485,6 +487,9 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 
 	mod->extradata = Hunk_Begin(hunkSize);
 	mod->type = mod_brush;
+
+	/* reset the ear-clip hunk guard (fresh map load) */
+	LM_EarClipReset();
 
 	/* load into heap */
 	Mod_LoadVertexes(mod->name, &mod->vertexes, &mod->numvertexes, mod_base,

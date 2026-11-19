@@ -849,6 +849,7 @@ MCBSP_CalcFacesSize(int nti)
 
 	ret += numWarpFaces * MEM_KB(48);
 	ret += MEM_KB(256);
+	ret += LM_EARCLIP_SLACK; /* ear-clipped tris (r_fanrotate path) */
 
 	return ret;
 }
@@ -974,6 +975,9 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	mod->extradata = Hunk_Begin(hunkSize);
 	mod->type = mod_brush;
+
+	/* reset the ear-clip hunk guard (fresh map load) */
+	LM_EarClipReset();
 
 	/* load into heap - order matters: later stages take pointers into
 	   arrays allocated by earlier ones */

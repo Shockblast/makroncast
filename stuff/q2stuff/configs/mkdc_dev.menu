@@ -68,12 +68,14 @@ color = disabled #7f7f7f
     toggle "dynamic lights"      $cl_lights
     toggle "draw particles"      $cl_particles
     toggle "frustum culling"     $r_cull
+    toggle "fan-origin rotation"  $r_fanrotate
     toggle "retexturing (.pvr)"    $r_retexturing
     toggle "fullbright (no light)" $r_fullbright
     toggle "lightmap only (gl)"   $r_lightmap
     toggle "world lightmaps (pvr)" $pvr_lightmaps
     values "md2 culling (pvr)" $pvr_cullalias "0-off" "1-ccw" "2-cw"
     values "world culling (pvr)" $pvr_cullworld "0-off" "1-ccw" "2-cw"
+    toggle "convex strip fast-path (pvr)" $pvr_strip_fast
     action "fx & light tests..."   pushmenu testfx
     blank
 
