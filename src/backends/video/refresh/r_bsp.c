@@ -233,7 +233,6 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 	// so just assume 48k per face to be safe
 	ret += numWarpFaces * MEM_KB(48);
 	ret += MEM_KB(256); // and 256KB extra just in case (REDUCED from 5MB)
-	ret += LM_EARCLIP_SLACK; /* ear-clipped tris (LM_BuildPolygonFromSurface) */
 	ret += LM_EARCLIP_SLACK; /* ear-clipped tris (r_fanrotate path) */
 
 	return ret;
