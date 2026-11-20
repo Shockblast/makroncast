@@ -2,6 +2,21 @@
 #define SND_OPENAL_COMMON_H
 
 #include "../../../common/header/common.h"
+
+#ifdef USE_AICA
+/* Native AICA build (DC, SND_BACKEND=aica): no OpenAL headers available.
+ * This header stays includable so shared TUs don't need per-backend
+ * guards; only the AL-free compat surface is exposed. The AL-dependent
+ * API (al_music_source, AL_Common_GetFormat, ...) is unavailable here —
+ * DC music/SFX go through kos_stream/sfx_stream instead. */
+extern int al_music_queued;
+void AL_Platform_Update(void);
+#define AL_UnpackVector(v) -v[1], v[2], -v[0]
+#ifndef AL_FORMAT_MONO_YAMAHA_ADPCM_ALDC
+#define AL_FORMAT_MONO_YAMAHA_ADPCM_ALDC 0xDC00
+#define AL_FORMAT_STEREO_YAMAHA_ADPCM_ALDC 0xDC01
+#endif
+#else
 #include <AL/al.h>
 #include <AL/alc.h>
 
@@ -35,5 +50,7 @@ static inline ALenum AL_Common_GetFormat(int width, int channels)
 	if (width == 1) return (channels == 1) ? AL_FORMAT_MONO8 : AL_FORMAT_STEREO8;
 	return (channels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
 }
+
+#endif /* USE_AICA */
 
 #endif /* SND_OPENAL_COMMON_H */

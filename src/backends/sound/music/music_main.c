@@ -2,7 +2,9 @@
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
 #include "../codecs/adpcm_music.h"
+#ifndef USE_AICA
 #include "../AL/al_common.h"
+#endif
 #ifdef PLATFORM_DC
 #include "../kos_stream.h"
 #endif
