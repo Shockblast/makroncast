@@ -216,7 +216,7 @@ def cmd_rundc(args: list[str]):
         print("  --snd aica|aldc|off  Sound backend: native AICA (default), ALDC wrapper, or silent")
         print("  --emulator flycast   Flycast with CDI")
         print("  --emulator nitrocast Nitrocast with --execute (default)")
-        print("  --emulator nulldc3   Nulldc3 direct .bin (default) or CDI with --cdi")
+        print("  --emulator nulldc3   Nulldc3 CDI (datos) o directo .bin/.elf nodisk (solo arranque)")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
         print("  --minimal            Use the minimal quick-test tree/disc instead of the full mirror")
         print("  --scif              [Deecy T1] Start Deecy with dcload CDI + --scif")
@@ -225,7 +225,7 @@ def cmd_rundc(args: list[str]):
         print("                      [Deecy T2] dc-tool-ser: loads .bin from mirror + chroot /pc/")
         print("  --gdb               [Nitrocast] GDB server on port 3263")
         print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
-        print("                      [Nulldc3] DevTools web (ELF con simbolos + StartPaused)")
+        print("                      [Nulldc3] DevTools web (simbolos solo en directo .elf nodisk)")
         print("  --headless           Run without video (nitrocast/nulldc3)")
         print()
         print("Examples:")
@@ -341,7 +341,14 @@ def cmd_rundc(args: list[str]):
             sys.exit(1)
 
         # --config admite varias claves separadas por "," como palabra propia:
-        # --config a=yes , b=yes  (ver nulldc3 --help).
+        # --config a=yes , b=yes  (ver nulldc3 --help y docs/nulldc3/automated-runs.md).
+        # Ojo: el arranque directo (.bin/.elf) es nodisk (cl.cpp: Item::Program
+        # fuerza image=nodisk) y ContentPath NO es un montaje (son dirs de
+        # escaneo de la GUI, libswirl.cpp). Datos => solo via CDI con la BIOS
+        # real. El combo CDI+reios:ElfFile NO sirve: reios no localiza el
+        # bootfile en el CDI ("Failed to locate bootfile", verificado hasta
+        # con Utopia) y su HLE GDROM no satisface el cdrom_reinit de KOS
+        # (ret 3 tambien con .iso plana). Limitacion del emulador, no nuestra.
         cfg_keys = []
         if flags.headless:
             cfg_keys.append("config:Headless=yes")
@@ -352,6 +359,46 @@ def cmd_rundc(args: list[str]):
             if flags.headless:
                 print("Warning: el servidor DevTools no arranca en modo headless;"
                       " quita --headless para usar el debugger.")
+
+        def _need_elf() -> Path:
+            # El ELF de build/ (con debug_info) es codigo + simbolos para reios.
+            elf_path = cfg.BUILD_DIR / _dc_elf_name(game_rend, flags.type, flags.snd)
+            if not elf_path.exists():
+                rel = " --release" if flags.type == "release" else ""
+                print(f"Error: {elf_path} not found. Build it first:")
+                print(f"  ./mkdc dc --rend {game_rend} --snd {flags.snd}{rel}")
+                sys.exit(1)
+            return elf_path
+
+        if flags.cdi:
+            cdi = _cdi_path()
+            if not cdi.exists():
+                print(f"Error: {cdi} not found. Build it first.")
+                sys.exit(1)
+            boot = cdi
+            if flags.gdb:
+                # DevTools sin simbolos: la BIOS real bootea el 1ST_READ.BIN
+                # scramblado. No forzar reios ni ElfFile: ese combo deja /cd
+                # sin datos (ver comentario de arriba). Debug a nivel asm.
+                print(f"===> Nulldc3 with CDI {cdi.name} (DevTools web, SIN simbolos: assembly)")
+            else:
+                print(f"===> Nulldc3 with CDI {cdi.name}")
+        elif flags.gdb:
+            elf_path = _need_elf()
+            print(f"===> Nulldc3 direct {elf_path.name} (reios, simbolos ELF + DevTools web, SIN disco: /cd vacio)")
+            print("      La URL del debugger la imprime el emulador al arrancar.")
+            boot = elf_path
+        else:
+            mirror = run_dir
+            bin_name = _dc_bin_name(game_rend, flags.type, flags.snd)
+            bin_path = mirror / bin_name
+            if not bin_path.exists():
+                print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {game_rend} --snd {flags.snd}")
+                sys.exit(1)
+            print(f"===> Nulldc3 direct {bin_path.name} (reios nodisk, SIN datos: solo arranque/init)")
+            print("      Para el juego completo usa --cdi (el arranque directo no monta /cd).")
+            boot = bin_path
+
         cfg_args: list[str] = []
         if cfg_keys:
             cfg_args = ["--config"]
@@ -360,38 +407,7 @@ def cmd_rundc(args: list[str]):
                     cfg_args.append(",")
                 cfg_args.append(k)
 
-        if flags.cdi:
-            cdi = _cdi_path()
-            if not cdi.exists():
-                print(f"Error: {cdi} not found. Build it first.")
-                sys.exit(1)
-            if flags.gdb:
-                print("Note: el CDI no lleva simbolos (1ST_READ.BIN scramblado);"
-                      " para debug con simbolos usa arranque directo (sin --cdi).")
-            print(f"===> Nulldc3 with CDI {cdi.name} (DevTools web)")
-            null_args = [str(nulldc3)] + cfg_args + [str(cdi)]
-        elif flags.gdb:
-            # Arranque directo del ELF: reios lo carga y publica su tabla
-            # de simbolos al debugger. Mismo footprint en RAM que el .bin
-            # (solo los segmentos LOAD se mapean; .debug_* queda en host).
-            elf_path = cfg.BUILD_DIR / _dc_elf_name(game_rend, flags.type, flags.snd)
-            if not elf_path.exists():
-                rel = " --release" if flags.type == "release" else ""
-                print(f"Error: {elf_path} not found. Build it first:")
-                print(f"  ./mkdc dc --rend {game_rend} --snd {flags.snd}{rel}")
-                sys.exit(1)
-            print(f"===> Nulldc3 direct {elf_path.name} (reios, simbolos ELF + DevTools web)")
-            print("      La URL del debugger la imprime el emulador al arrancar.")
-            null_args = [str(nulldc3)] + cfg_args + [str(elf_path)]
-        else:
-            mirror = run_dir
-            bin_name = _dc_bin_name(game_rend, flags.type, flags.snd)
-            bin_path = mirror / bin_name
-            if not bin_path.exists():
-                print(f"Error: {bin_path} not found. Sync binaries first with ./mkdc dc --rend {game_rend} --snd {flags.snd}")
-                sys.exit(1)
-            print(f"===> Nulldc3 direct {bin_path.name} (reios, no dcload)")
-            null_args = [str(nulldc3)] + cfg_args + [str(bin_path)]
+        null_args = [str(nulldc3)] + cfg_args + [str(boot)]
 
         print(f"  CMD: {' '.join(str(a) for a in null_args)}")
         os.execv(str(nulldc3), null_args)
