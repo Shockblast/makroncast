@@ -2,7 +2,19 @@
 # Makefile for the "Makroncast Quake 2 Client"           #
 # ------------------------------------------------------ #
 
+ifeq ($(wildcard config.mk),)
+$(info config.mk not found, using config.mk.example defaults - copy it to config.mk to customize)
+include config.mk.example
+else
 include config.mk
+endif
+
+# Safety net: wrapping third-party malloc/free through ramcast is the
+# documented default (AGENTS.md, config.mk.example). Never let a local
+# config.mk without the flag silently disable it: unwrapped third-party
+# allocations (e.g. libdreamroq decode frames) bypass the managed heap
+# accounting and the cinema arena, failing on fragmented heaps.
+WITH_RAMCAST_WRAP ?= yes
 
 # ------------------------------------------------------ #
 # Toolchain & sources                                     #

@@ -57,6 +57,12 @@ cvar_t *fs_debug;
 
 fsRawPath_t *fs_rawPath;
 
+/* Bounded retries for transient GD-ROM stalls (DMA-overlap storm during
+ * precache, debugger halt mid-transfer): KOS returns 0 bytes without EOF
+ * while the in-flight DMA completes. Genuine media errors persist past
+ * the retries and still go FATAL below. */
+#define FS_READ_RETRIES 3
+
 // --------
 
 /*
@@ -572,6 +578,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	byte *buf = (byte *)buffer;
 	int r;
 	int remaining = size;
+	int stalled = 0;
 	fsHandle_t *handle;
 
 	if (size <= 0)
@@ -613,6 +620,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 		{
 			remaining -= r;
 			buf += r;
+			stalled = 0;
 		}
 		else
 		{
@@ -625,6 +633,17 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 			if (handle->zip && r == 0)
 			{
 				break;
+			}
+
+			/* No data and no EOF: transient stall, not a real error
+			 * yet. Re-issue a few times; the pending DMA usually lands
+			 * meanwhile. Progress resets the budget so a slow-but-alive
+			 * drive never trips this. */
+			if (++stalled <= FS_READ_RETRIES)
+			{
+				Com_DPrintf("FS_Read: stalled read %d/%d of '%s', retry %d\n",
+					size - remaining, size, handle->name, stalled);
+				continue;
 			}
 
 			// Critical read error
@@ -806,8 +825,13 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 	byte *buf; /* Buffer. */
 	int size; /* File size. */
 	fileHandle_t f; /* File handle. */
+	const char *load_path; /* File actually opened (alt on fallback). */
+	char load_path_buf[MAX_OSPATH];
+	int got; /* Bytes actually read. */
+	fileHandle_t rf; /* Retry handle. */
 
 	buf = NULL;
+	load_path = path;
 	size = FS_FOpenFile(path, &f, false);
 
 	if (size <= 0)
@@ -866,7 +890,11 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			}
 
 			if (fallbacks[i].can_load)
+			{
+				Q_strlcpy(load_path_buf, alt_path, sizeof(load_path_buf));
+				load_path = load_path_buf;
 				goto load_file;
+			}
 
 			FS_FCloseFile(f);
 			size = -1;
@@ -918,8 +946,38 @@ load_file:
 
 	*buffer = buf;
 
-	FS_Read(buf, size, f);
+	got = FS_Read(buf, size, f);
 	FS_FCloseFile(f);
+
+	if (got != size)
+	{
+		/* Short GD-ROM read (DMA-overlap storm during precache, or a
+		 * debugger halt mid-transfer): bytes past `got` are zeros, which
+		 * surfaces downstream as bogus magic ("unknown fileid"). A fresh
+		 * open resets the driver state, so reread once into the same
+		 * buffer before giving up. */
+		Com_DPrintf("FS_LoadFile: short read %d/%d of '%s', retrying\n",
+			got, size, load_path);
+		rf = 0;
+
+		if (FS_FOpenFile(load_path, &rf, false) > 0)
+		{
+			got = FS_Read(buf, size, rf);
+			FS_FCloseFile(rf);
+		}
+
+		if (got != size)
+		{
+			/* Persistent short read: fail like a missing file (the hunk
+			 * block can't be freed; it is reclaimed on the next clear).
+			 * Callers already handle NULL ("not found" DROP or graceful
+			 * fallback), both clearer than a magic mismatch. */
+			if (buffer)
+				*buffer = NULL;
+
+			return -1;
+		}
+	}
 
 	return size;
 }

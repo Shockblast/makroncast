@@ -246,6 +246,14 @@ size_t Hunk_End_f(void);
 #define Hunk_End()						Hunk_End_f()
 
 /*
+ * Cinema arena (see wrappers.c): while a blocking cinematic player runs,
+ * large third-party mallocs are served from the hunk instead of the
+ * managed heap. Set around roq_play; the free side needs no handling
+ * (island pointers are no-ops in __wrap_free).
+ */
+void MEM_CinemaArena(qboolean on);
+
+/*
  * Statistics
  */
 #define Mem_Check   MEM_Check

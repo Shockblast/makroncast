@@ -3150,6 +3150,22 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	numentitychars = 0;
 	map_name[0] = 0;
 
+	/*
+	 * CRITICAL: Clear the Hunk Island for the new level.
+	 * This must be done ONCE per map, before loading any server or client data.
+	 * It lives ahead of the cinematic early-return below: otherwise the
+	 * previous (possibly heavy) map stays resident through the cinematic
+	 * and starves everything a movie needs (stream ring, decode frames).
+	 */
+	Mem_InvalidateHunkBuffers();
+	Mem_ClearIsland(hunk_island);
+
+#ifdef PLATFORM_PC
+	/* Drop stale named regions from the previous map (they pointed into the
+	   old hunk). RAMView debug-only; no-op otherwise. */
+	Mem_RegionClear(hunk_island);
+#endif
+
 	if (!name[0])
 	{
 		numleafs = 1;
@@ -3166,19 +3182,6 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 		*portalopen = 0;
 		return &map_cmodels[0]; /* cinematic servers won't have anything at all */
 	}
-
-	/* 
-	 * CRITICAL: Clear the Hunk Island for the new level.
-	 * This must be done ONCE per map, before loading any server or client data.
-	 */
-	Mem_InvalidateHunkBuffers();
-	Mem_ClearIsland(hunk_island);
-
-#ifdef PLATFORM_PC
-	/* Drop stale named regions from the previous map (they pointed into the
-	   old hunk). RAMView debug-only; no-op otherwise. */
-	Mem_RegionClear(hunk_island);
-#endif
 
 	mcb_active = false;
 

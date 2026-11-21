@@ -373,8 +373,79 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 }
 #endif
 
+#ifdef PLATFORM_DC
+/* Pre-scan: the lib frees its decode buffers unconditionally at the end
+ * of roq_play, so a file that never yields an INFO chunk (empty,
+ * truncated, garbage) used to corrupt the heap (fixed in the lib, but
+ * the installed .a may predate it). Reject such files here with a clear
+ * log instead of playing 0 frames. */
+static qboolean
+roq_has_info(const char *os_path)
+{
+	FILE *f;
+	unsigned char hdr[8];
+	unsigned char info[4];
+	int n;
+	int id;
+	unsigned int size;
+	int w, h;
+
+	f = fopen(os_path, "rb");
+
+	if (!f)
+		return false;
+
+	if (fread(hdr, 8, 1, f) != 1)
+	{
+		fclose(f);
+		return false;
+	}
+
+	if ((hdr[0] | (hdr[1] << 8)) != 0x1084)
+	{
+		fclose(f);
+		return false;
+	}
+
+	for (n = 0; n < 4096; n++)
+	{
+		if (fread(hdr, 8, 1, f) != 1)
+			break;
+
+		id = hdr[0] | (hdr[1] << 8);
+		size = (unsigned int)hdr[2] | ((unsigned int)hdr[3] << 8) |
+			((unsigned int)hdr[4] << 16) | ((unsigned int)hdr[5] << 24);
+
+		if (id == 0x1001)
+		{
+			if (fread(info, 4, 1, f) != 1)
+				break;
+
+			w = info[0] | (info[1] << 8);
+			h = info[2] | (info[3] << 8);
+			fclose(f);
+			return (w >= 8 && w <= 1024 && h >= 8 && h <= 1024 &&
+				!(w & 15) && !(h & 15));
+		}
+
+		/* Payloads are at most 64 KB; anything larger means garbage. */
+		if (size > (64u * 1024u))
+			break;
+
+		if (fseek(f, (long)size, SEEK_CUR) != 0)
+			break;
+	}
+
+	fclose(f);
+	return false;
+}
+#endif
+
 qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 #ifdef PLATFORM_DC
+	/* A previous abnormal exit (Com_Error inside roq_play) may have left
+	 * the cinema arena armed; disarm so only this playback diverts. */
+	MEM_CinemaArena(false);
 	if (roq_busy) {
 		/* Nested request (e.g. a loop-alias firing from the Cbuf pump in
 		 * the menu loop): refuse instead of recursing roq_play. Returning
@@ -416,6 +487,17 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 
 		fclose(ft_os);
 
+		if (!roq_has_info(os_path))
+		{
+			/* Empty/truncated/garbage file: the decoder would play 0
+			 * frames (and heap-corrupt on libs predating the frame-init
+			 * fix). Skip like a missing file, but say why. */
+			Com_DPrintf("ROQ: %s has no valid INFO chunk, skipping\n", roq_name);
+			SCR_FinishCinematic();
+			cl.cinematictime = 0;
+			return true;
+		}
+
 		Com_DPrintf("ROQ: playing %s\n", os_path);
 		SCR_EndLoadingPlaque();
 		cls.state = ca_active;
@@ -430,7 +512,13 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_entry_state = cls.state;
 		roq_entry_servercount = cl.servercount;
 		roq_busy = 1;
+		/* Decode frames (2 x stride*texh*2) come from the lib's plain
+		 * malloc: divert large blocks to the hunk arena, which is
+		 * nearly empty during cinematic servers, instead of the
+		 * fragmented 2.5 MB managed heap (see MEM_CinemaArena). */
+		MEM_CinemaArena(true);
 		roq_rc = roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
+		MEM_CinemaArena(false);
 		Com_DPrintf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
 			os_path, roq_rc, roq_frame_count, roq_audio_samples);
 		roq_busy = 0;
