@@ -70,6 +70,7 @@ typedef struct
 	sizebuf_t multicast;
 	byte multicast_buf[MAX_MSGLEN];
 	fileHandle_t demofile;
+	int demofile_left;
 	qboolean timedemo;
 } server_t;
 
