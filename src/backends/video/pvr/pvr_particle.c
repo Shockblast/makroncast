@@ -7,7 +7,9 @@
  * the GL R_DrawParticles2 path: size from R_ParticleAxes
  * (r_particle_size * 0.0375 * distance scale), color from
  * R_ParticleColorGamma (palette + gamma + alpha), UVs with the same 1-pixel
- * inset the GL build uses for CLAMP. The PVR has no point primitives, so this
+ * inset the GL build uses for CLAMP. Texenv is MODULATEALPHA so the
+ * per-particle lifetime fade (vertex alpha) multiplies the dot texture,
+ * exactly like GL_MODULATE does (A_tex * A_vert). The PVR has no point primitives, so this
  * is the always-on equivalent of r_particle_method == 1; the att_a/b/c and
  * min/max cvars only drive the GL_POINT path and are intentionally ignored
  * here, exactly like the GL quad path ignores them.
@@ -62,7 +64,10 @@ void PVR_DrawParticles(void)
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_PART_BLEND_SRC, PVR_PART_BLEND_DST);
-	PVR_SetTexEnv(PVR_GL_MODULATE);            /* texel * vertex color */
+	PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA); /* texel * vertex, ALPHA TOO:
+						 * plain MODULATE takes alpha from
+						 * the texture only and drops the
+						 * per-particle lifetime fade. */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                   /* full-quad 0..1 UVs */
 	if (r_particletexture && r_particletexture->pvr_vram)
 		PVR_BindTexture(r_particletexture);
