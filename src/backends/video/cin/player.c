@@ -80,6 +80,9 @@ static byte *read_next_frame(byte *target) {
 }
 
 void SCR_RunCinematic(void) {
+	const char *ns;
+	qboolean chained;
+
 	if (cl.cinematictime <= 0 || cl.cinematicframe == -1) return;
 
 	if (cls.key_dest != key_game) {
@@ -106,7 +109,16 @@ void SCR_RunCinematic(void) {
 	pic_pending2 = read_next_frame(free_buf);
 
 	if (!pic && !pic_pending) {
+		ns = Cvar_VariableString("nextserver");
+		chained = (ns && ns[0]) ? true : false;
 		SCR_FinishCinematic();
+		if (!chained)
+		{
+			/* Terminal: same vanilla parity as the ROQ tail (see
+			 * roq_dc.c): an empty nextserver would make the server
+			 * kill itself instead of idling the cinematic server. */
+			Cbuf_AddText("killserver\n");
+		}
 		cl.cinematictime = -1;
 		free_buffers();
 		SCR_BeginLoadingPlaque();

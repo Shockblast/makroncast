@@ -555,10 +555,13 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 				if (cl.cinematictime == -1)
 					cl.cinematictime = 0;
 			} else {
-				/* Terminal: nobody follows. A plaque here would set
-				 * disable_screen with no EndLoadingPlaque coming to
-				 * clear it (frozen "loading" until the 120s backstop).
-				 * Same cleanup, no plaque. */
+				/* Terminal: nobody follows. Vanilla sends
+				 * `nextserver %i` and the server answers with
+				 * killserver when the cvar is empty (clean
+				 * disconnect back to console) instead of leaving
+				 * the cinematic server idling on a black frame.
+				 * Replicate that locally. */
+				Cbuf_AddText("killserver\n");
 				SCR_StopCinematic();
 			}
 		}
