@@ -26,7 +26,7 @@
 #define MKVL_MAX_UNIT_MAPS 8
 
 /* Engine implementation tag (bump on behavior changes; printed by
-   vmustat and vmu_check so saves/reports trace back to a binary). */
+   vmu_stat and vmu_check so saves/reports trace back to a binary). */
 #define VMU_IMPL_VERSION 9
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */

@@ -106,7 +106,7 @@ color = disabled #7f7f7f
     action "save vmu quick"    "savevmu quick_vmu"
     action "load vmu quick"    "loadvmu quick_vmu"
     action "check vmu quick"   "vmu_check quick_vmu"
-    action "vmu stat"           "vmustat"
+    action "vmu stat"           "vmu_stat"
     blank
     range "timescale"            $timescale 0.1 5 0.1
     range "gravity"              $sv_gravity 0 1600 100
