@@ -254,6 +254,12 @@ size_t Hunk_End_f(void);
 void MEM_CinemaArena(qboolean on);
 
 /*
+ * Wrap policy (see wrappers.c): registers TAG_LIBS plus the cinema-arena
+ * fallback with libramcast_wrap. Call once after MEM_InitIslands().
+ */
+void MEM_WrapInit(void);
+
+/*
  * Statistics
  */
 #define Mem_Check   MEM_Check

@@ -72,6 +72,7 @@ ifeq ($(PC_ARCH), 32)
   PLAT_CFLAGS   += -m32 -DYQ2ARCH=\"i386\"
   PLAT_LDFLAGS  += -m32
   PLAT_RAMCAST  := -lramcast_pc32
+  PLAT_RAMCAST_WRAP := -lramcast_wrap_pc32
   ifeq ($(WITH_RAMCAST_DEBUG), yes)
     PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc32 -Wl,--no-whole-archive
   endif
@@ -82,6 +83,7 @@ ifeq ($(PC_ARCH), 32)
 else
   PLAT_CFLAGS   += -DYQ2ARCH=\"x86_64\"
   PLAT_RAMCAST  := -lramcast_pc
+  PLAT_RAMCAST_WRAP := -lramcast_wrap_pc
   ifeq ($(WITH_RAMCAST_DEBUG), yes)
     PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_pc -Wl,--no-whole-archive
   endif
@@ -95,6 +97,7 @@ endif
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST_DEBUG) \
+                   $(PLAT_RAMCAST_WRAP) \
                    $(PLAT_RAMCAST) \
                    $(WRAP_LDFLAGS) -lz -lGL
   RENDER_LIBS   :=
@@ -144,12 +147,12 @@ ifeq ($(WITH_SDL2),yes)
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST_DEBUG) \
-                   -lramcast_dc -lsh4zam -ldreamroq \
+                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq \
                    $(WRAP_LDFLAGS) -lz
 else
   PLAT_INC      :=
   PLAT_LIBS     := $(PLAT_RAMCAST_DEBUG) \
-                   -lramcast_dc -lsh4zam -ldreamroq \
+                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq \
                    $(WRAP_LDFLAGS) -lz
 endif
 

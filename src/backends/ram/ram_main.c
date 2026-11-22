@@ -53,6 +53,10 @@ extern uint32_t _arch_mem_top;
 extern size_t ramcast_pool_total;
 extern uint8_t *ramcast_pool;
 
+/* Wrap policy (wrappers.c): TAG_LIBS + cinema fallback. Defined there to
+ * keep this TU free of common.h (which conflicts with ramcast.h). */
+void MEM_WrapInit(void);
+
 /*
  *  MEM_InitIslands
  *
@@ -127,6 +131,12 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	Mem_Init(&config);
 
+	/* Third-party malloc/free routing (libramcast_wrap): TAG_LIBS plus
+	 * the cinema-arena fallback. No-op when WITH_RAMCAST_WRAP=no (the
+	 * wrap lib is linked but --wrap flags are off, so plain malloc
+	 * never reaches it). */
+	MEM_WrapInit();
+
 	if (ramcast_pool_total < MEM_MB(8)) {
 		fprintf(stderr, "CRITICAL: ramcast pool too small: %zu KB (min 8 MB)\n",
 			ramcast_pool_total / 1024);
@@ -140,10 +150,10 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	   power2 +common models needs ~10.6 MB of hunk on a 16 MB pool. Do not raise without
 	   re-measuring: this margin is what stands between the hunk island
 	   and the internal universe. */
-	/* NOTE: the installed libramcast_dc.a is built with
-	   RAMCAST_INTERNAL_KB=16 (game uses ~0 KB, see mem_peaks
-	   "Internal"). Rebuilding the toolchain lib with the 32 KB default
-	   silently costs 16 KB of hunk here. */
+	/* NOTE: the ramcast libs are built with RAMCAST_INTERNAL_KB=32
+	   (game release uses ~3 KB for buffer headers, see mem_peaks
+	   "Internal"). Rebuilding the toolchain lib with a larger value
+	   (e.g. 512 for full tracker sessions) shrinks the hunk 1:1 here. */
 	const size_t HUNK_MARGIN = MEM_KB(1);
 	size_t pool_total = ramcast_pool_total ? ramcast_pool_total : total_ram;
 

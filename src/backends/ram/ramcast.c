@@ -64,9 +64,7 @@ void *MEM_AllocTagged(size_t size, int tag)
 
 void *MEM_CallocTagged(size_t n, size_t size, int tag)
 {
-	void *ptr = Mem_AllocTagged(n * size, tag);
-	if (ptr) Mem_Zero(ptr, n * size);
-	return ptr;
+	return Mem_CallocTagged(n, size, tag);
 }
 
 void MEM_FreeTag(int tag)

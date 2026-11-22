@@ -5,6 +5,11 @@
 MAKRONCAST_SRC := src
 
 ifeq ($(WITH_RAMCAST_WRAP), yes)
+# Linker --wrap routing: third-party malloc/free/calloc/realloc/memalign go
+# through libramcast_wrap_* (generic interceptors, ramcast repo) with
+# Makroncast policy (TAG_LIBS + cinema fallback) registered by
+# MEM_WrapInit() in wrappers.c. WITH_RAMCAST_WRAP=no keeps the libs linked
+# but drops the --wrap flags (pure libc: Valgrind/ASAN clean).
 WRAP_LDFLAGS := -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=memalign
 else
 WRAP_LDFLAGS :=

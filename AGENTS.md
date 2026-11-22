@@ -580,7 +580,7 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 - `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
 - `./mkdc sync --wal --bsp --md2` - Sync original assets to mirror
 
-The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc`) to route heap allocations through ramcast.
+The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc --wrap=memalign`) to route heap allocations through ramcast. The generic interceptors live in `libramcast_wrap_*` (ramcast repo, `src/wrap/`); Makroncast policy (`TAG_LIBS` + cinema-arena fallback, registered by `MEM_WrapInit()`) lives in `src/common/wrappers.c`.
 
 ## Environment Constants
 - **OS**: Linux (Development) / KallistiOS (Target)
