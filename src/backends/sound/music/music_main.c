@@ -210,7 +210,16 @@ static void Music_Cmd(void)
 		Music_HelpMsg();
 		return;
 	}
+
+	if (!ogg_started)
+	{
+		Com_Printf("Music disabled (s_music is %i). Set s_music 1 and run snd_restart.\n",
+			(int)s_music->value);
+		return;
+	}
+
 	const char *cmd = Cmd_Argv(1);
+
 	if (!Q_stricmp(cmd, "info"))
 	{
 		Music_Info();
@@ -219,7 +228,7 @@ static void Music_Cmd(void)
 	{
 		if (Cmd_Argc() != 3)
 		{
-			Com_Printf("mus play <track> : Play <track>\n");
+			Com_Printf("music play <track> : Play <track>\n");
 			return;
 		}
 		Music_PlayTrack(Cmd_Argv(2), false, true);
@@ -247,8 +256,15 @@ static void Music_Cmd(void)
 
 void Music_Init(void)
 {
+	/* Always register: gating on s_music here used to leave the
+	 * command undefined when s_music was 0 at boot (archived in
+	 * config.cfg), with no way back except editing the config. */
+	if (!Cmd_Exists("music"))
+	{
+		Cmd_AddCommand("music", Music_Cmd);
+	}
+
 	if (s_music->value != 1) return;
-	Cmd_AddCommand("music", Music_Cmd);
 	Music_InitTrackList();
 	ogg_started = true;
 }
