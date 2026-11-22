@@ -39,6 +39,8 @@ extern void SelectSpawnPoint(const edict_t *ent, vec3_t origin,
 extern void door_go_down(edict_t *self);
 extern void plat_go_up(edict_t *self);
 extern void plat_go_down(edict_t *self);
+extern void monster_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void monster_start_go(edict_t *self);
 
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
@@ -643,6 +645,27 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		ent->s.frame = (int)m.frame;
 		ent->s.skinnum = (int)m.skin;
 
+		/* trigger-spawned (dormant) fresh copy, but the record says
+		   it was out in the world: promote with the vanilla wake
+		   delta (solid/movetype/visibility/use + start_go for the
+		   think/move). Without this a restored woken monster keeps
+		   SVF_NOCLIENT + MOVETYPE_NONE forever (invisible; MIDDEATH
+		   replays freeze mid-fall), and only a crosslevel re-wake
+		   (backtrack entries) would accidentally fix it. A record
+		   exists iff it was awake at save (dormant get none), so
+		   this never touches the still-dormant. */
+		if ((ent->svflags & SVF_NOCLIENT) &&
+			(ent->movetype == MOVETYPE_NONE) &&
+			(ent->solid == SOLID_NOT))
+		{
+			ent->solid = SOLID_BBOX;
+			ent->movetype = MOVETYPE_STEP;
+			ent->svflags &= ~SVF_NOCLIENT;
+			ent->air_finished = level.time + 12;
+			ent->use = monster_use;
+			monster_start_go(ent);
+		}
+
 		if (m.mflags & MKVL_MFLAG_DEAD)
 		{
 			/* corpse: visible body, no AI (vanilla keeps
@@ -795,9 +818,16 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		   Fresh spawns at rest, so the saved "near" position
 		   is not in the payload: to_end = 1 is the open/end
 		   side (untargeted plats rest at end -> 0).
-		   Relaunch lives in snap_door. */
+		   Relaunch lives in snap_door. Backtrack entries leave
+		   lifts at rest (fresh spawn pose): the entry is
+		   authored expecting them there. */
 		{
 			int to_end = 1;
+
+			if (world_only && VMU_IsLift(ent))
+			{
+				break;
+			}
 
 			/* secret doors run their own cycle on offsets from
 			   rest (0,0,0) and are renamed to func_door by
@@ -1214,6 +1244,15 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		ent = &g_edicts[byspawn[idx]];
 
 		if (!ent->inuse || !ent->classname || !MV(ent))
+		{
+			continue;
+		}
+
+		/* backtrack entries leave lifts at rest (fresh spawn
+		   pose): the entry is authored expecting them there,
+		   and resuming mid-shaft strands or teleports the
+		   player (see the base1 t4 case) */
+		if (world_only && VMU_IsLift(ent))
 		{
 			continue;
 		}

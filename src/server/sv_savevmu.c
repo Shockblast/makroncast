@@ -862,9 +862,8 @@ VMU_DoLoad(const char *slot, int isauto)
 	vmu_pending_len = u.lens[u.curmap];
 	vmu_pending_world = 0;	/* explicit load: full */
 
-	/* serverflags before spawn; spawnpoint from the parsed
-	   payload (never a raw +15: that bypasses CRC/length checks) */
-	G_VMU_PreSpawn(u.serverflags);
+	/* spawnpoint from the parsed payload (never a raw +15: that
+	   bypasses CRC/length checks) */
 	{
 		mkvl_save_t cur;
 
@@ -894,8 +893,12 @@ VMU_DoLoad(const char *slot, int isauto)
 			sizeof(mapcmd));
 	}
 
-	/* like the classic load: restart server and enter the map */
+	/* like the classic load: restart server and enter the map.
+	   PreSpawn AFTER SV_InitGame: the restart runs ShutdownGame/
+	   InitGame, which zeroes the game struct (serverflags with it).
+	   Before it, the flags never reached the spawn. */
 	SV_InitGame();
+	G_VMU_PreSpawn(u.serverflags);
 	sv.state = ss_dead; /* no guardes el nivel actual al cambiar */
 	SV_Map(false, mapcmd, true, false);
 	Q_strlcpy(svs.mapcmd, mapcmd, sizeof(svs.mapcmd));

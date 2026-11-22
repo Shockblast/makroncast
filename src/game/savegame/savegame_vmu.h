@@ -26,6 +26,7 @@ typedef enum
 
 vmucls_t VMU_Classify(const char *classname);
 qboolean VMU_IsMonsterClass(const char *classname);
+qboolean VMU_IsLift(const edict_t *ent);
 qboolean VMU_Debug(void);	/* trazas save/apply (cvar vmu_debug) */
 
 /* mover states, same values as g_func.c (TOP 0 BOTTOM 1 UP 2 DOWN 3) */

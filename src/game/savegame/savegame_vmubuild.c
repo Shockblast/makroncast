@@ -553,8 +553,13 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			}
 
 			/* fired-but-not-yet-freed (1-frame race): the free
-			   is already scheduled, the trigger is consumed */
-			if (ent->think == G_FreeEdict)
+			   is already scheduled, the trigger is consumed.
+			   trigger_key never frees itself: firing clears its
+			   use, so a live one with use == NULL is spent
+			   (one-shot key gate, e.g. the base3 t138 door). */
+			if (ent->think == G_FreeEdict ||
+				((strcmp(ent->classname, "trigger_key") == 0) &&
+				(ent->use == NULL)))
 			{
 				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 			}

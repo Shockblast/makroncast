@@ -67,7 +67,10 @@ VMU_Classify(const char *classname)
 	}
 
 	if (strcmp(classname, "trigger_once") == 0 ||
-		strcmp(classname, "trigger_counter") == 0)
+		strcmp(classname, "trigger_counter") == 0 ||
+		strcmp(classname, "trigger_key") == 0 ||
+		strcmp(classname, "target_crosslevel_target") == 0 ||
+		strcmp(classname, "target_crosslevel_trigger") == 0)
 	{
 		return VMUCLS_TRIG1;
 	}
@@ -106,6 +109,47 @@ qboolean
 VMU_IsMonsterClass(const char *classname)
 {
 	return (qboolean)(mkvl_monster_id(classname) >= 0);
+}
+
+/* Elevator or not: func_plat* always, plus func_door with a
+   dominant vertical travel (like the t4 lift). Stay-open gates
+   (wait -1, e.g. the base3 key door) are NOT lifts: they never
+   auto-return, so a backtrack entry must keep them open instead
+   of resetting them shut (progress would be lost with no way
+   back). Used on backtrack loads so lifts reset instead of
+   resuming mid-shaft. */
+qboolean
+VMU_IsLift(const edict_t *ent)
+{
+	vec3_t d;
+	float dx, dy, dz;
+
+	if (!ent || !ent->move_data)
+	{
+		return false;
+	}
+
+	if (ent->wait == -1)
+	{
+		return false;
+	}
+
+	if (strncmp(ent->classname, "func_plat", 9) == 0)
+	{
+		return true;
+	}
+
+	if (strcmp(ent->classname, "func_door") != 0)
+	{
+		return false;
+	}
+
+	VectorSubtract(MV(ent)->end_origin, MV(ent)->start_origin, d);
+	dx = d[0] * d[0];
+	dy = d[1] * d[1];
+	dz = d[2] * d[2];
+
+	return (qboolean)((dz > dx) && (dz > dy));
 }
 
 void

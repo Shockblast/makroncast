@@ -631,6 +631,16 @@ monster_use(edict_t *self, edict_t *other /* unused */, edict_t *activator)
 		return;
 	}
 
+	/* DelayedUse chains (e.g. crosslevel targets, which free
+	   themselves right after scheduling the delay) can deliver a
+	   freed activator: G_FreeEdict zeroes it and frees ai_data,
+	   so any MI()/client read below would fault. A freed
+	   activator can't attribute enemy/score: skip. */
+	if (!activator->inuse)
+	{
+		return;
+	}
+
 	if (self->enemy)
 	{
 		return;

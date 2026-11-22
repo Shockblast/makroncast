@@ -137,6 +137,11 @@ Restore: `switch (lump classname at i)`:
   `s.angles` for rotating): the apply puts them back on the saved
   spot and resumes the same leg via `Move_Calc`/`AngleMove_Calc`
   (PC-like), so a half-open door neither snaps nor reopens.
+  Backtrack entries leave lifts at rest instead (`VMU_IsLift`:
+  `func_plat*` or vertical `func_door`, except `wait -1` stay-open
+  gates which persist; k7 + mask skipped on
+  world-only): entries are authored expecting them there, and
+  resuming mid-shaft strands the player. Explicit loads keep k7.
   Doors already at an end keep the old rule: displaced-from-rest
   sets the bit (snap + relaunch), moving back toward rest sets no
   bit (fresh already matches). Unmarked plain/rotating doors are
@@ -180,7 +185,14 @@ Restore: `switch (lump classname at i)`:
   finishes the stroke after load.
 - Destroyed `func_wall/explosive`, fired `trigger_once/counter`
   (live with `think == G_FreeEdict` counts as fired: the free is
-  already scheduled — closes the 1-frame save/load race),
+  already scheduled — closes the 1-frame save/load race;
+  `trigger_key` never frees itself, so live with `use == NULL`
+  counts as fired, e.g. the base3 t138 key door), fired
+  `target_crosslevel_target/trigger` (one-shot entry logic: freed
+  after firing, so missing counts as fired; without the bit every
+  load would re-run the entry wake and resurrect gibbed
+  trigger-spawns, e.g. the base2 t77 flyers),
+  counts as fired, e.g. the base3 t138 key door),
   picked-up `item/weapon/ammo/key` → `G_FreeEdict`. A live wall
   with `think == barrel_explode` counts as destroyed too (fuse
   lit via `barrel_delay`, blows in 0.2 s; benign persistent thinks
@@ -212,6 +224,16 @@ Restore: `switch (lump classname at i)`:
   setting `enemy`: a set enemy with a fresh stand move never re-engages
   (`ai_stand` without `AI_STAND_GROUND` only calls `FindTarget`,
   which returns true without hunting when the enemy is already set).
+  Trigger-spawned (dormant) fresh copies with a record are promoted
+  with the vanilla wake delta (`SOLID_BBOX`/`STEP`, clear `NOCLIENT`,
+  `use = monster_use`, `monster_start_go` for think/move): a record
+  exists iff awake at save, so the still-dormant stay dormant.
+  Without it the restored monster keeps `NOCLIENT`+`NONE` forever
+  (invisible; `MIDDEATH` replays freeze) and only a crosslevel re-wake
+  would accidentally fix it. Corpses inherit the promotion (visible).
+  Explicit loads set `serverflags` via `PreSpawn` AFTER `SV_InitGame`:
+  the restart zeroes the game struct, before it the flags never
+  reached the spawn and crosslevels never fired.
 - `target_laser` → bit = state differs from spawn (switched off or
   `killtarget`-removed). Measured with `wiring.py`: 150 lasers in
   18 maps; 27 with one-shot upstream (city3 com3–com7,

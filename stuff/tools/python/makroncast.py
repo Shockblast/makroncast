@@ -34,7 +34,7 @@ cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--flares", "--md2", "--mcmd2", "--ent", "--mcbsp",
+    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--flares", "--md2", "--mcmd2", "--sp2", "--ent", "--mcbsp",
     "--wav", "--ogg", "--cin",
     "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
     "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
@@ -42,8 +42,8 @@ sync_cmd.group("sync_fmt", [
 sync_cmd.flag("--remove",    type="bool",  desc="Remove instead of copy")
 sync_cmd.flag("--lowercase", type="bool",  desc="Lowercase all paths")
 sync_cmd.group("preset", ["--dc", "--pc"])
-sync_cmd.flag("--dc", type="bool", desc="Preset: DC mirror view (pvr+md2+adpcm+roq+mcbsp+ent+core+cfg+blob+bench)")
-sync_cmd.flag("--pc", type="bool", desc="Preset: PC mirror view (dxt+wav+ogg+md2+bsp+core+cfg+bench)")
+sync_cmd.flag("--dc", type="bool", desc="Preset: DC mirror view (pvr+md2+mcmd2+sp2+adpcm+roq+mcbsp+ent+core+cfg+blob+bench)")
+sync_cmd.flag("--pc", type="bool", desc="Preset: PC mirror view (dxt+wav+ogg+md2+mcmd2+sp2+bsp+core+cfg+bench)")
 sync_cmd.flag("--dry-run", type="bool", desc="List actions without writing")
 
 cdi_cmd = CommandDef("cdi", "Package CDI image")
@@ -339,11 +339,11 @@ def _apply_sync_preset(f: dict) -> None:
     (regular maps ship as .mcbsp; bench test maps come via --bench)."""
     f["--lowercase"] = True
     if f.get("--dc"):
-        for k in ("pvr", "md2", "mcmd2", "adpcm", "roq", "mcbsp", "ent", "flare",
+        for k in ("pvr", "md2", "mcmd2", "sp2", "adpcm", "roq", "mcbsp", "ent", "flare",
                   "core", "cfg", "blob", "bench"):
             f[f"--{k}"] = True
     if f.get("--pc"):
-        for k in ("dxt", "wav", "ogg", "md2", "mcmd2", "bsp", "core", "cfg", "bench"):
+        for k in ("dxt", "wav", "ogg", "md2", "mcmd2", "sp2", "bsp", "core", "cfg", "bench"):
             f[f"--{k}"] = True
 
 
@@ -385,6 +385,7 @@ def _cmd_sync(args: list[str]):
         "mcbsp": f["--mcbsp"],
         "md2": f["--md2"],
         "mcmd2": f["--mcmd2"],
+        "sp2": f["--sp2"],
         "wav": f["--wav"],
         "ogg": f["--ogg"],
         "cin": f["--cin"],

@@ -51,7 +51,8 @@ def main():
     pos += nmaps
     lens = struct.unpack_from("<%dH" % nmaps, raw, pos)
     pos += 2 * nmaps
-    pay = raw[pos:pos + lens[cur]]
+    off = pos + sum(lens[:cur])
+    pay = raw[off:off + lens[cur]]
     assert pay[:4] == b"MKVL", pay[:4]
     print("skill %d serverflags %02x maps %d cur %d (%s)" %
           (pay[7], pay[9], nmaps, cur, args[0]))
@@ -79,6 +80,8 @@ def main():
     p += 2 + k2n * 5
     k5n = struct.unpack_from("<H", pay, p)[0]
     p += 2 + k5n * 14
+    pox, poy, poz = struct.unpack_from("<fff", pay, p)
+    print("player at (%.0f %.0f %.0f)" % (pox, poy, poz))
     p += 21  # player tail
     caps = struct.unpack_from("<6H", pay, p) if p + 12 <= len(pay) else ()
     p += 12 if caps else 0
