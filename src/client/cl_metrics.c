@@ -111,8 +111,9 @@ static qboolean ShouldDisplayMemGauge(const char *name, int mode)
 				strncmp(name, "RAM_Global_",  11) == 0);
 	}
 	if (mode == 2) {
-		/* RAM_TAG_* granularity moved to ramcast's RAMView; overlay keeps
-		   only the live pool triad. Nothing tag-scoped is published now. */
+		/* Reserved: per-tag granularity lives in ramcast's named
+		   regions/buffers (see Mem_DumpBuffers/Mem_DumpTag). The
+		   overlay keeps only the live pool triad. */
 		return false;
 	}
 	if (mode == 3) {
@@ -160,7 +161,7 @@ void SCR_DrawMemOverlay(void)
 
 	if (!any_gauges_for_mode) {
 		const char *hint = NULL;
-		if (mode == 2) hint = "(RAM_TAG_* moved to RAMView: set ramview_enable 1)";
+		if (mode == 2) hint = "(per-tag detail: Mem_DumpTag in debug builds)";
 		else if (mode == 3) hint = "(KOS gauges are DC-only)";
 		else if (mode == 4) hint = "(VRAM bridge not loaded)";
 		else if (mode == 5) hint = "(SRAM bridge not loaded)";

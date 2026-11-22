@@ -54,7 +54,7 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
 }
 
 /* Alias scratch in StaticPool (not BSS): two named buffers under
- * TAG_RENDERER, visible in Mem_Analyze/RAMView. Renderer lifetime
+ * TAG_RENDERER, visible in Mem_Analyze/mem_regions. Renderer lifetime
  * (created once, never freed, like gl_mesh.c s_lerped_buf). */
 static qboolean
 PVR_AliasScratch(void)

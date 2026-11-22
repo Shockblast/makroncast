@@ -15,9 +15,9 @@
  *   RAM_KOS_*            (DC only) heap used, sbrk peak, headroom, static
  *
  * NOTE: the finer per-tag (RAM_TAG_*) and hunk sub-breakdown gauges were
- * removed - that granularity now lives natively in ramcast's RAMView
- * (named regions/buffers + per-tag stats over the IPC tree). The mem_tags[]
- * table below is retained ONLY so `mem_snapshot` / `mem_peaks` can report
+ * removed - that granularity lives in ramcast's named regions/buffers
+ * (inspect with mem_dumptag/mem_regions/mem_buffers in debug builds).
+ * The mem_tags[] table below is retained ONLY so `mem_snapshot` / `mem_peaks` can report
  * tag growth between maps.
  *
  * Every island reports the uniform triad Used / Cap / Free so the overlay
@@ -172,8 +172,8 @@ void MEM_PublishMetrics(void) {
 	Metrics_SetGauge("RAM_Global_Buf",    (double)Mem_GetUsedByTag(TAG_MODEL));
 
 	/* Zone tags + Other are NOT published as gauges anymore - that granular
-	   breakdown now lives natively in ramcast's RAMView mem-tree (named
-	   regions/buffers + per-tag stats). mem_tags[] below is only kept so
+	   breakdown lives in ramcast's named regions/buffers (mem_dumptag /
+	   mem_regions in debug builds). mem_tags[] below is only kept so
 	   `mem_snapshot` / `mem_peaks` can still report tag growth between maps.
 	 */
 

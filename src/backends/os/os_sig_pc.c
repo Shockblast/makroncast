@@ -133,10 +133,9 @@ registerHandler(void)
 	signal(SIGABRT, signalhandler);
 	signal(SIGBUS, signalhandler);
 
-	/* Ignore broken pipe. Without this, a closed IPC/socket peer (e.g. the
-	   RAMView debug client) delivering EPIPE via SIGPIPE would kill the whole
-	   process from the ramcast IPC server thread. Writes now return EPIPE and
-	   are handled without terminating the game. */
+	/* Ignore broken pipe. Without this, a closed socket peer delivering
+	   EPIPE via SIGPIPE would kill the whole process. Writes now return
+	   EPIPE and are handled without terminating the game. */
 	signal(SIGPIPE, SIG_IGN);
 
 	/* User abort */

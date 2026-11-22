@@ -225,7 +225,7 @@ void MEM_IslandUnlock(mem_island_t island);
 
 /* ================================================================
  *  NAMED REGION API (hierarchical sub-range tagging inside an island)
- *  Zero-cost if unused. Fed to the RAMView mem-tree on PC/debug.
+ *  Zero-cost if unused. Inspect on PC/debug via mem_regions.
  * ================================================================ */
 
 /* Create a named region over [base, base+size) inside `island`. */

@@ -219,13 +219,13 @@ void Mem_Regions_f(void)
 /*
  * MEM_ZoneRegionTrack / MEM_ZoneRegionUntrack
  *
- * Names a managed-heap ("zone") allocation for the RAMView mem-tree by
+ * Names a managed-heap ("zone") allocation for the mem-tree by
  * anchoring a region on ramcast's internal "System" island and committing
  * it immediately (so `used` reads live from the start, unlike load-scoped
  * hunk regions that fill in as the loader advances).
  *
  * Off-PC (Dreamcast) this is a no-op returning NULL: region nodes would
- * only cost internal-island memory there, and no IPC server reads them.
+ * only cost internal-island memory there. Inspect on PC with mem_regions.
  */
 mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
                                  int tag)

@@ -36,7 +36,7 @@ extern gllightmapstate_t gl_lms;
 
 int gl_lightmap_bytes = 4;
 
-/* Named zone regions for the lightmap atlas buffers (RAMView mem-tree).
+/* Named zone regions for the lightmap atlas buffers (mem-tree).
    Paired with the buffers below: created on alloc, untracked on free. */
 static mem_region_t lm_regions[MAX_LIGHTMAPS];
 

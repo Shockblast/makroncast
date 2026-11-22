@@ -762,11 +762,6 @@ void Qcommon_Shutdown(void);
    prints on real crashes (never an empty header on clean quits). */
 void Qcommon_MarkCrashed(void);
 
-/* RAMView debug companion (PC-only; no-ops elsewhere). */
-void RAMView_Init(void);
-void RAMView_Poll(void);
-void RAMView_Shutdown(void);
-
 #define NUMVERTEXNORMALS 162
 extern vec3_t bytedirs[NUMVERTEXNORMALS];
 

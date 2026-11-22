@@ -221,7 +221,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 #ifdef PLATFORM_PC
 				/* Named region for the world brush model's lightdata on
-				   the hunk island. RAMView debug-only; cleared on the
+				   the hunk island. Debug-only; cleared on the
 				   next map's Mem_ClearIsland. */
 				if (mod->lightdata && mod->lightdata_filelen > 0)
 				{
@@ -382,7 +382,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 #ifdef PLATFORM_PC
 	/* Named region for the world brush model's lightdata on the hunk island.
-	   RAMView debug-only; cleared on the next map's Mem_ClearIsland. */
+	   Debug-only; cleared on the next map's Mem_ClearIsland. */
 	if (mod->type == mod_brush && mod->lightdata && mod->lightdata_filelen > 0)
 	{
 		mem_region_t lr = Mem_RegionCreate(hunk_island, "lightmap",

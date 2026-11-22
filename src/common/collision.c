@@ -3162,7 +3162,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 
 #ifdef PLATFORM_PC
 	/* Drop stale named regions from the previous map (they pointed into the
-	   old hunk). RAMView debug-only; no-op otherwise. */
+	   old hunk). Debug-only; no-op otherwise. */
 	Mem_RegionClear(hunk_island);
 #endif
 
@@ -3279,7 +3279,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 
 #ifdef PLATFORM_PC
 	/* Named region covering the parsed collision arrays on the hunk island
-	   (used = CM_GetHunkBytes). Feeds the RAMView mem-tree on PC. */
+	   (used = CM_GetHunkBytes). Visible via mem_regions on PC. */
 	if (map_cmodels)
 	{
 		mem_region_t cr = Mem_RegionCreate(hunk_island, "collision",

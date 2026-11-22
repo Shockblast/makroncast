@@ -13,7 +13,7 @@
 image_t *r_images = NULL;
 int numr_images = 0;
 
-/* Named zone region for the image array (RAMView mem-tree). Tracked here
+/* Named zone region for the image array (mem-tree). Tracked here
    because the array lives in the managed heap, which has no other naming. */
 static mem_region_t r_images_region = NULL;
 

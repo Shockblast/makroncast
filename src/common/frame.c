@@ -334,10 +334,6 @@ Qcommon_Init(int argc, char **argv)
 
 	Metrics_Init();
 
-#ifdef PLATFORM_PC
-	RAMView_Init();
-#endif
-
 	/* we need to add the early commands twice, because
 	   a basedir or cddir needs to be set before execing
 	   config files, but we want other parms to override
@@ -424,9 +420,6 @@ static void
 Qcommon_Frame(int usec)
 {
 	Metrics_StartFrame();
-#ifdef PLATFORM_PC
-	RAMView_Poll();
-#endif
 	// Used for the dedicated server console.
 
 	char *s;
@@ -735,9 +728,6 @@ static void
 Qcommon_Frame(int usec)
 {
 	Metrics_StartFrame();
-#ifdef PLATFORM_PC
-	RAMView_Poll();
-#endif
 	// For the dedicated server terminal console.
 
 	char *s;
@@ -847,9 +837,5 @@ Qcommon_Shutdown(void)
 	{
 		Mem_DebugCrashDump();
 	}
-#endif
-
-#ifdef PLATFORM_PC
-	RAMView_Shutdown();
 #endif
 }

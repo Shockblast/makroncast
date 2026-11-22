@@ -19,8 +19,8 @@
  *   - VRAM_Over   (0/1, binary overage flag vs budget)
  * are pushed via Metrics_SetGauge() from the private PushAllGauges()
  * helper, called at the end of each Account/Disaccount/AccountLightmap/ResetLightmaps/Recompute.
- * No console logs: overage is visible on the overlay (VRAM_Over) and
- * RAMView, and the crossing log used float prints (dtoa needs heap).
+ * No console logs: overage is visible on the overlay (VRAM_Over); the
+ * crossing log used float prints (dtoa needs heap).
  *
  * Compiled in MODE=debug; in release the hooks are no-ops.
  *
