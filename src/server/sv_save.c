@@ -26,6 +26,8 @@
 
 #include "header/server.h"
 
+#ifdef USE_CLASSIC_SAVES
+
 void CM_ReadPortalState(fileHandle_t f);
 
 /*
@@ -461,6 +463,10 @@ SV_Loadgame_f(void)
 
 	Com_Printf("Savegame: %s\n", Cmd_Argv(1));
 
+	/* Classic load: drop the live VMU session (stash + pending)
+	   so a stale backtrack can't apply over the classic state. */
+	SV_VMU_ResetLive();
+
 	if (strcmp(Cmd_Argv(1), "save0") == 0 ||
 		strcmp(Cmd_Argv(1), "current") == 0)
 	{
@@ -540,4 +546,21 @@ SV_Savegame_f(void)
 
 	Com_Printf("Done.\n");
 }
+
+#else
+/* Classic saves stripped (VMU-only build): friendly stubs keep the
+   save/load command names valid for menus and configs. */
+void
+SV_Savegame_f(void)
+{
+	Com_Printf("Classic saves disabled in this build (VMU only).\n");
+}
+
+void
+SV_Loadgame_f(void)
+{
+	Com_Printf("Classic saves disabled in this build (VMU only).\n");
+}
+
+#endif
 

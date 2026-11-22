@@ -16,6 +16,8 @@
 static uint8_t buf[MKVL_MAX_PAYLOAD * 2];
 static uint8_t mask[2048];
 static mkvl_mon_t mons[128];
+static mkvl_k6_t k6ws[4];
+static mkvl_k7_t k7ws[4];
 static uint16_t inv[MKVL_MAX_INVENTORY];
 
 static int fails = 0;
@@ -62,6 +64,8 @@ mkfill(mkvl_save_t *s, const char *map, int skill,
 		mons[i].origin[2] = 24.0f;
 		mons[i].yaw = (float)i * 3.0f;
 		mons[i].mflags = (uint8_t)(i & 1);
+		mons[i].frame = (uint16_t)(i * 7);
+		mons[i].skin = (uint16_t)(i & 1);
 	}
 	s->mons = mons;
 	s->entcount = nent;
@@ -71,6 +75,22 @@ mkfill(mkvl_save_t *s, const char *map, int skill,
 	s->k2 = NULL;
 	s->k5count = 0;
 	s->k5 = NULL;
+	s->k6count = 1;
+	k6ws[0].spawn_idx = 7;
+	k6ws[0].flags = 1;
+	k6ws[0].corner = 9;
+	k6ws[0].origin[0] = 11.0f;
+	k6ws[0].origin[1] = -22.0f;
+	k6ws[0].origin[2] = 33.0f;
+	k6ws[0].waitleft = 1.5f;
+	s->k6 = k6ws;
+	s->k7count = 1;
+	k7ws[0].spawn_idx = 12;
+	k7ws[0].dest = 1;
+	k7ws[0].origin[0] = 1.0f;
+	k7ws[0].origin[1] = -2.0f;
+	k7ws[0].origin[2] = 30.0f;
+	s->k7 = k7ws;
 	s->porigin[0] = 100.0f;
 	s->porigin[1] = -200.0f;
 	s->porigin[2] = 24.0f;
@@ -81,6 +101,8 @@ mkfill(mkvl_save_t *s, const char *map, int skill,
 	{
 		s->caps[i] = mkvl_cap_defaults[i];
 	}
+	s->secrets = 3;
+	s->goals = 1;
 }
 
 static void
@@ -107,6 +129,61 @@ t_one(const char *name, const char *map, int skill,
 		"%s: header differs", name);
 	CHECK(memcmp(back.caps, s.caps, sizeof(s.caps)) == 0,
 		"%s: topes difieren", name);
+	CHECK(back.secrets == s.secrets && back.goals == s.goals &&
+		back.has_stats == 1,
+		"%s: stats differ", name);
+	CHECK(back.k6count == s.k6count && back.k6count == 1,
+		"%s: k6count=%u", name, (unsigned)back.k6count);
+	{
+		const uint8_t *kbase = (const uint8_t *)back.k6;
+		size_t qp = 0;
+		int qok = 1;
+		uint8_t qkind = mkvl_get_u8(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		uint16_t qspawn = mkvl_get_u16(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		uint8_t qflags = mkvl_get_u8(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		uint16_t qcorner = mkvl_get_u16(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		float qox = mkvl_get_f32(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		float qoy = mkvl_get_f32(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		float qoz = mkvl_get_f32(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		float qwl = mkvl_get_f32(kbase, &qp,
+			MKVL_K6REC_SIZE, &qok);
+		CHECK(qok && (qkind == 6) && (qspawn == 7) &&
+			(qflags == 1) && (qcorner == 9) &&
+			(qox == 11.0f) && (qoy == -22.0f) &&
+			(qoz == 33.0f) && (qwl == 1.5f),
+			"%s: k6 differs", name);
+	}
+	CHECK(back.k7count == s.k7count && back.k7count == 1,
+		"%s: k7count=%u", name, (unsigned)back.k7count);
+	{
+		const uint8_t *kbase = (const uint8_t *)back.k7;
+		size_t qp = 0;
+		int qok = 1;
+		uint8_t qkind = mkvl_get_u8(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		uint16_t qspawn = mkvl_get_u16(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		uint8_t qdest = mkvl_get_u8(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		float qox = mkvl_get_f32(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		float qoy = mkvl_get_f32(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		float qoz = mkvl_get_f32(kbase, &qp,
+			MKVL_K7REC_SIZE, &qok);
+		CHECK(qok && (qkind == 7) && (qspawn == 12) &&
+			(qdest == 1) &&
+			(qox == 1.0f) && (qoy == -2.0f) &&
+			(qoz == 30.0f),
+			"%s: k7 differs", name);
+	}
 	CHECK(back.moncount == s.moncount && back.entcount == s.entcount,
 		"%s: counts differ", name);
 	CHECK(strcmp(back.spawnpoint, s.spawnpoint) == 0,
@@ -130,6 +207,9 @@ t_one(const char *name, const char *map, int skill,
 		CHECK(m.health == (uint16_t)(100 - i),
 			"%s: mon[%u].hp=%u", name, (unsigned)i,
 			(unsigned)m.health);
+		CHECK(m.frame == (uint16_t)(i * 7) &&
+			m.skin == (uint16_t)(i & 1),
+			"%s: mon[%u] frame/skin", name, (unsigned)i);
 	}
 	CHECK(back.porigin[0] == s.porigin[0] &&
 		back.porigin[1] == s.porigin[1] &&
@@ -181,7 +261,49 @@ t_corrupt(void)
 		"corrupt: crc16=%04X, want 31C3",
 		mkvl_crc16((const uint8_t *)"123456789", 9));
 
-	printf("ok corrupt  magia/crc/truncado/vector-ccitt\n");
+	printf("ok corrupt  magic/crc/truncated/vector-ccitt\n");
+}
+
+static void
+t_corpse(void)
+{
+	mkvl_save_t s, back;
+	size_t len;
+	int rc;
+
+	/* dead monster present: record with hp 0 + DEAD bit */
+	mkfill(&s, "base1", 2, 2, 200, 42);
+	mons[0].health = 0;
+	mons[0].mflags = 2;
+	mons[0].frame = 77;
+	mons[0].skin = 1;
+	s.moncount = 1;
+	len = mkvl_build(buf, sizeof(buf), &s);
+	CHECK(len > 0, "corpse: build failed");
+	memset(&back, 0, sizeof(back));
+	rc = mkvl_parse(buf, len, &back);
+	CHECK(rc == 0, "corpse: parse rc=%d", rc);
+	CHECK(back.moncount == 1, "corpse: moncount");
+	{
+		const uint8_t *base = (const uint8_t *)back.mons;
+		mkvl_mon_t m;
+
+		mkvl_decode_mon(base, &m);
+		CHECK(m.health == 0 && (m.mflags & 2) &&
+			m.frame == 77 && m.skin == 1,
+			"corpse: fields");
+	}
+
+	/* version gate: only 0 and 1 parse */
+	mkfill(&s, "base1", 2, 1, 200, 42);
+	len = mkvl_build(buf, sizeof(buf), &s);
+	CHECK(len > 0, "corpse: build2 failed");
+	buf[4] = 2;
+	memset(&back, 0, sizeof(back));
+	rc = mkvl_parse(buf, len, &back);
+	CHECK(rc == -3, "corpse: bad version rc=%d, want -3", rc);
+
+	printf("ok corpse   dead records + version gate\n");
 }
 
 static void
@@ -229,6 +351,7 @@ t_sim(void)
 	int rc;
 
 	mkfill(&s, "base1", 2, 8, 640, 42);
+	s.pflags |= MKVL_PFLAG_GOD | MKVL_PFLAG_NOCLIP;
 	len = mkvl_build(buf, sizeof(buf), &s);
 	CHECK(len > 0, "sim: build failed");
 
@@ -292,6 +415,11 @@ main(void)
 	if (fails == 0)
 	{
 		t_corrupt();
+	}
+
+	if (fails == 0)
+	{
+		t_corpse();
 	}
 
 	if (fails == 0)

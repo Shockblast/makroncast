@@ -20,11 +20,11 @@
 
 #include "vmusave.h"
 
-/* Clases de entidad para el dispatch (SPEC §3). */
-#define W_DOOR 0	/* func_door/rotating/plat/train: 0 cerrada, 1 abierta */
+/* Entity classes for the dispatch (SPEC §3). */
+#define W_DOOR 0	/* func_door/rotating/plat/train: 0 closed, 1 open */
 #define W_ITEM 1	/* item/ammo/weapon/key: 0 present, 1 taken */
-#define W_WALL 2	/* wall/explosive/explobox/breach: 0 intact, 1 broken, 2 damaged */
-#define W_MON 3		/* monster: alive (hp/org/yaw/aggro) or dead */
+#define W_WALL 2	/* wall/explosive/explobox/breach: 0 intact, 1 broken, 2 damaged, 3 doomed */
+#define W_MON 3		/* monster: 1 alive, 0 corpse, 4 gibbed/freed (no record) */
 #define W_LASER 4	/* target_laser: bit0 on, bit1 killtarget-removed */
 #define W_TRIG1 5	/* trigger_once/counter: 0/1 fired */
 #define W_FREE 6	/* refireable/stateless: no bit (buttons, relays...) */
@@ -38,11 +38,12 @@
 typedef struct {
 	const char *cls;
 	int kind;
-	int spawn;		/* estado de spawn (0/1) */
+	int spawn;		/* spawn state (0/1) */
 	int live;		/* live state (per-kind semantics) */
 	uint16_t hp, maxhp;	/* damaged W_WALL, live W_MON */
-	float org[3], yaw;	/* W_MON vivo */
-	int aggro;		/* W_MON vivo */
+	float org[3], yaw;	/* live W_MON */
+	int aggro;		/* live W_MON */
+	int frame, skin;	/* live W_MON (anim + pain skin) */
 	int laser_on;		/* W_LASER spawn: 1 = START_ON */
 } went_t;
 
@@ -54,7 +55,7 @@ typedef struct {
 typedef struct {
 	went_t ents[W_MAXENTS];
 	int nents;
-	/* Jugador. */
+	/* Player. */
 	float porg[3], pitch, yaw;
 	int onground;
 	uint8_t health, max_health, weapon, skill, serverflags;	char spawnpoint[MKVL_SPAWNPOINT_LEN];
@@ -62,7 +63,7 @@ typedef struct {
 	uint16_t inv[MKVL_MAX_INVENTORY];
 	uint16_t nitems;
 	uint8_t map_id;
-	/* Drops del jugador (k5). */
+	/* Player drops (k5). */
 	wdrop_t drops[W_MAXDROPS];
 	int ndrops;
 } world_t;

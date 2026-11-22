@@ -3,7 +3,8 @@
  *
  * Escenarios:
  *   1. escaramuza full: puerta abierta, item recogido, muro roto,
- *      damaged wall (k2), dead monster, live monsters with pose,
+ *      damaged wall (k2), dead monster, gibbed monster (sin record),
+ *      live monsters with pose,
  *      laser switched off by trigger_once, removed laser, drop (k5).
  *   2. backtrack: stash de A, se juega B, se vuelve a A (world-only).
  *   3. unit-save MKLU con 3 mapas.
@@ -71,7 +72,7 @@ mkworld(world_t *w, uint8_t map_id)
 		w->inv[i] = (uint16_t)((i * 37) % 301);
 	}
 
-	w->nents = 8;
+	w->nents = 10;
 	/* 0: puerta cerrada */
 	w->ents[0].cls = "func_door";
 	w->ents[0].kind = W_DOOR;
@@ -83,6 +84,10 @@ mkworld(world_t *w, uint8_t map_id)
 	w->ents[2].kind = W_WALL;
 	w->ents[2].hp = 200;
 	w->ents[2].maxhp = 200;
+	w->ents[8].cls = "func_wall";
+	w->ents[8].kind = W_WALL;
+	w->ents[8].hp = 200;
+	w->ents[8].maxhp = 200;
 	/* 3: monstruo vivo */
 	w->ents[3].cls = "monster_soldier";
 	w->ents[3].kind = W_MON;
@@ -108,6 +113,12 @@ mkworld(world_t *w, uint8_t map_id)
 	w->ents[7].kind = W_WALL;
 	w->ents[7].hp = 20;
 	w->ents[7].maxhp = 20;
+	/* 9: monstruo vivo (se gibea en play) */
+	w->ents[9].cls = "monster_soldier";
+	w->ents[9].kind = W_MON;
+	w->ents[9].live = 1;
+	w->ents[9].hp = 30;
+	w->ents[9].maxhp = 30;
 }
 
 /* Play the world: mutate live state like a real game would. */
@@ -118,16 +129,25 @@ play(world_t *w)
 	w->ents[1].live = 1;	/* shells picked up */
 	w->ents[2].live = 2;	/* damaged-not-destroyed wall */
 	w->ents[2].hp = 60;
+	/* extra: wall with the fuse lit (doomed -> destroyed on load) */
+	w->ents[8].cls = "func_wall";
+	w->ents[8].kind = W_WALL;
+	w->ents[8].live = 3;
+	w->ents[8].hp = 10;
+	w->ents[8].maxhp = 200;
 	w->ents[7].live = 1;	/* exploded barrel */
 	w->ents[3].live = 0;	/* dead soldier */
+	w->ents[9].live = 4;	/* gibbed soldier: no record, stays gone */
 	w->ents[4].hp = 90;	/* wounded, moved, aggro gunner */
 	w->ents[4].org[0] = 512.0f;
 	w->ents[4].org[1] = -64.0f;
 	w->ents[4].org[2] = 32.0f;
 	w->ents[4].yaw = 180.0f;
 	w->ents[4].aggro = 1;
+	w->ents[4].frame = 33;
+	w->ents[4].skin = 1;
 	w->ents[5].live = 0;	/* laser switched off by the once */
-	w->ents[6].live = 1;	/* ...which already fired */
+	w->ents[6].live = 2;	/* fired, free pending next frame (race) */
 	w->porg[0] = 700.0f;
 	w->porg[1] = 100.0f;
 	w->porg[2] = 24.0f;

@@ -176,8 +176,10 @@ static void
 SV_GameMap_f(void)
 {
 	char *map, mapvalue[MAX_QPATH];
+#ifdef USE_CLASSIC_SAVES
 	int i;
 	edict_t *clent;
+#endif
 
 	if (Cmd_Argc() != 2)
 	{
@@ -193,23 +195,31 @@ SV_GameMap_f(void)
 
 	Com_DPrintf("%s(%s)\n", __func__, Cmd_Argv(1));
 
+	/* mapvalue must be set before any use (OnGameMap reads it) */
+	strcpy(mapvalue, Cmd_Argv(1));
+
+#ifdef USE_CLASSIC_SAVES
 	FS_CreatePath(va("%s/save/current/", FS_Gamedir()));
+#endif
 
 	/* VMU: stash on same unit, wipe on new one */
 	SV_VMU_OnGameMap(mapvalue);
 
 	/* check for clearing the current savegame */
-	strcpy(mapvalue, Cmd_Argv(1));
 	map = mapvalue;
 
 	if (map[0] == '*')
 	{
+#ifdef USE_CLASSIC_SAVES
 		/* wipe all the *.sav files */
 		SV_WipeSavegame("current");
+#endif
 	}
 	else
 	{
-		/* save the map just exited */
+#ifdef USE_CLASSIC_SAVES
+		/* save the map just exited (classic .sav snapshot;
+		   compiled out on VMU-only builds) */
 		if (sv.state == ss_game)
 		{
 			bitlist_t savedInuse[BITLIST_SIZE(MAX_CLIENTS)];
@@ -240,6 +250,7 @@ SV_GameMap_f(void)
 					BITLIST_ISSET(savedInuse, i) ? true : false;
 			}
 		}
+#endif
 	}
 
 	// it's possible to start a map with the wrong case, e.g. "/map BASE1"
@@ -280,12 +291,14 @@ SV_GameMap_f(void)
 	/* archive server state */
 	Q_strlcpy(svs.mapcmd, map, sizeof(svs.mapcmd));
 
+#ifdef USE_CLASSIC_SAVES
 	/* copy off the level to the autosave slot */
 	if (!dedicated->value)
 	{
 		SV_WriteServerFile(true);
 		SV_CopySaveGame("current", "save0");
 	}
+#endif
 }
 
 /*
@@ -319,7 +332,9 @@ SV_Map_f(void)
 	}
 
 	sv.state = ss_dead; /* don't save current level when changing */
+#ifdef USE_CLASSIC_SAVES
 	SV_WipeSavegame("current");
+#endif
 	SV_VMU_OnFreshMap();
 	SV_GameMap_f();
 }
@@ -884,6 +899,8 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("loadvmu", SV_LoadVMU_f);
 	Cmd_AddCommand("vmu_check", SV_CheckVMU_f);
 	Cmd_AddCommand("vmustat", SV_StatVMU_f);
+	Cmd_AddCommand("menu_vmu_refresh", SV_VMURefresh_f);
+	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);

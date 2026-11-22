@@ -1,5 +1,5 @@
 /*
- * MKVL v0 / MKLU codec (from vmulab; libc only, no dependencies).
+ * MKVL v1 codec implementation (from vmulab; libc only).
  * Shared by game and server on both platforms.
  */
 
@@ -257,7 +257,9 @@ mkvl_payload_len(const mkvl_save_t *s)
 		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
 		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
 		(size_t)s->k5count * MKVL_K5REC_SIZE + MKVL_PLAYER_SIZE +
-		MKVL_CAP_COUNT * 2;
+		MKVL_CAP_COUNT * 2 + 4 + 2 +
+		(size_t)s->k6count * MKVL_K6REC_SIZE + 2 +
+		(size_t)s->k7count * MKVL_K7REC_SIZE;
 }
 
 size_t
@@ -308,6 +310,8 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_f32(buf, &pos, cap, m->origin[2], &ok);
 		mkvl_put_f32(buf, &pos, cap, m->yaw, &ok);
 		mkvl_put_u8(buf, &pos, cap, m->mflags, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->frame, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->skin, &ok);
 	}
 
 	mkvl_put_u16(buf, &pos, cap, s->entcount, &ok);
@@ -349,6 +353,35 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 	for (i = 0; i < MKVL_CAP_COUNT; i++)
 	{
 		mkvl_put_u16(buf, &pos, cap, s->caps[i], &ok);
+	}
+
+	mkvl_put_u16(buf, &pos, cap, s->secrets, &ok);
+	mkvl_put_u16(buf, &pos, cap, s->goals, &ok);
+
+	mkvl_put_u16(buf, &pos, cap, s->k6count, &ok);
+
+	for (i = 0; i < s->k6count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 6, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k6[i].spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, s->k6[i].flags, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k6[i].corner, &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k6[i].origin[0], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k6[i].origin[1], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k6[i].origin[2], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k6[i].waitleft, &ok);
+	}
+
+	mkvl_put_u16(buf, &pos, cap, s->k7count, &ok);
+
+	for (i = 0; i < s->k7count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 7, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k7[i].spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, s->k7[i].dest, &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[0], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[1], &ok);
+		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[2], &ok);
 	}
 
 	if (!ok)
@@ -449,8 +482,12 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 		return -9;
 	}
 
-	/* Raw records: per-field parsing happens game-side on apply.
-	   The lab only validates lengths (verify does check one mon). */
+	/* Raw records: packed wire bytes, NOT structs. The cast below
+	   only carries the buffer address: field access MUST go through
+	   mkvl_decode_mon / cursor reads with MKVL_*REC_SIZE strides.
+	   Direct s->mons[i].health dereference would misread (struct
+	   padding: sizeof(mkvl_mon_t) != MKVL_MONREC_SIZE) and fault
+	   unaligned on SH-4. The lab only validates lengths. */
 	s->mons = (const mkvl_mon_t *)(const void *)(buf + pos);
 	pos += (size_t)s->moncount * MKVL_MONREC_SIZE;
 
@@ -504,14 +541,17 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	/* cola de topes: tolerante (ausente en saves viejos -> defaults) */
 	s->has_caps = 0;
+	s->has_stats = 0;
 
 	if (pos == len)
 	{
 		memcpy(s->caps, mkvl_cap_defaults, sizeof(s->caps));
+		s->secrets = 0;
+		s->goals = 0;
 		return 0;
 	}
 
-	if (pos + MKVL_CAP_COUNT * 2 != len)
+	if (pos + MKVL_CAP_COUNT * 2 > len)
 	{
 		return -15;
 	}
@@ -527,6 +567,71 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	}
 
 	s->has_caps = 1;
+
+	/* stats opcionales (saves viejos con caps terminan acá) */
+	if (pos == len)
+	{
+		s->secrets = 0;
+		s->goals = 0;
+		s->has_stats = 0;
+		return 0;
+	}
+
+	if (pos + 4 > len)
+	{
+		return -17;
+	}
+
+	s->secrets = mkvl_get_u16(buf, &pos, len, &ok);
+	s->goals = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok)
+	{
+		return -18;
+	}
+
+	s->has_stats = 1;
+	s->k6count = 0;
+	s->k6 = NULL;
+
+	if (pos == len)
+	{
+		return 0;	/* save viejo sin k6 */
+	}
+
+	s->k6count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k6count * MKVL_K6REC_SIZE > len)
+	{
+		return -19;
+	}
+
+	s->k6 = (const mkvl_k6_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k6count * MKVL_K6REC_SIZE;
+
+	s->k7count = 0;
+	s->k7 = NULL;
+
+	if (pos == len)
+	{
+		return 0;	/* save viejo sin k7 */
+	}
+
+	s->k7count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k7count * MKVL_K7REC_SIZE > len)
+	{
+		return -21;
+	}
+
+	s->k7 = (const mkvl_k7_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k7count * MKVL_K7REC_SIZE;
+
+	if (pos != len)
+	{
+		return -22;
+	}
+
 	return 0;
 }
 
@@ -550,6 +655,9 @@ mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m)
 	m->origin[2] = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
 	m->yaw = mkvl_get_f32(rec, &pos, MKVL_MONREC_SIZE, &ok);
 	m->mflags = rec[21];
+	pos = 22;
+	m->frame = mkvl_get_u16(rec, &pos, MKVL_MONREC_SIZE, &ok);
+	m->skin = mkvl_get_u16(rec, &pos, MKVL_MONREC_SIZE, &ok);
 
 	if (!ok)
 	{

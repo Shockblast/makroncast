@@ -18,24 +18,37 @@ typedef enum
 	VMUCLS_WALL,		/* wall/explosive/explobox/breach (broken = free) */
 	VMUCLS_ITEM,		/* picked up = free */
 	VMUCLS_TRIG1,		/* once/counter (fired = gone) */
+	VMUCLS_BODY,		/* decorative bodies/gibs (gibbed = gone) */
+	VMUCLS_BUTTON,		/* buttons (depressed = spent, not freed) */
 	VMUCLS_MON,		/* records */
 	VMUCLS_LASER		/* differs from spawn */
 } vmucls_t;
 
 vmucls_t VMU_Classify(const char *classname);
 qboolean VMU_IsMonsterClass(const char *classname);
+qboolean VMU_Debug(void);	/* trazas save/apply (cvar vmu_debug) */
+
+/* mover states, same values as g_func.c (TOP 0 BOTTOM 1 UP 2 DOWN 3) */
+#define VMU_MSTATE_TOP 0
+#define VMU_MSTATE_BOTTOM 1
+#define VMU_MSTATE_UP 2
+#define VMU_MSTATE_DOWN 3
+
+/* train spawnflags, same value as g_func.c (TRAIN_START_ON 1) */
+#define VMU_TRAIN_START_ON 1
 
 /* Edict <-> lump-index identity (built during SpawnEntities). */
 void VMU_SpawnBegin(void);	/* after the TAG_LEVEL wipe */
 void VMU_SpawnFree(void);
 void VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
-	int spawnflags);
+	int spawnflags, int spawnhealth);
 void VMU_SpawnClear(int edictnum);	/* in-game G_Spawn: no lump */
 qboolean VMU_SpawnReady(void);
 int VMU_SpawnIndex(int edictnum);	/* -1 = no lump (spawner/temp) */
 int VMU_SpawnLumpCount(void);
 const char *VMU_SpawnClassName(int lumpidx);
 int VMU_SpawnFlags(int lumpidx);	/* spawnflags at spawn time (laser) */
+int VMU_SpawnHealth(int lumpidx);	/* health at spawn time (k2 base) */
 
 /* Public game-side API (called by the server). */
 size_t G_BuildVMUSave(uint8_t *buf, size_t cap);

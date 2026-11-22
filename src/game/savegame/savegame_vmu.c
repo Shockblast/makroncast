@@ -23,6 +23,7 @@
 static uint16_t vmu_spawn_idx[VMU_MAX_LUMP];
 static const char *vmu_spawn_class[VMU_MAX_LUMP];
 static uint8_t vmu_spawn_flags[VMU_MAX_LUMP];
+static uint16_t vmu_spawn_hp[VMU_MAX_LUMP];
 static int vmu_ready = 0;
 static int vmu_lump_count = 0;
 
@@ -71,9 +72,26 @@ VMU_Classify(const char *classname)
 		return VMUCLS_TRIG1;
 	}
 
+	/* decorative bodies: deadsoldiers (gibbed, never freed by
+	   their die) and map-placed gibs (shot away via gib_die) */
+	if (strcmp(classname, "misc_deadsoldier") == 0 ||
+		strcmp(classname, "misc_gib_arm") == 0 ||
+		strcmp(classname, "misc_gib_leg") == 0 ||
+		strcmp(classname, "misc_gib_head") == 0)
+	{
+		return VMUCLS_BODY;
+	}
+
 	if (strcmp(classname, "target_laser") == 0)
 	{
 		return VMUCLS_LASER;
+	}
+
+	/* buttons: pressed state is spent (wait -1 never comes back
+	   on its own, so a fresh copy would wrongly re-arm it) */
+	if (strcmp(classname, "func_button") == 0)
+	{
+		return VMUCLS_BUTTON;
 	}
 
 	if (VMU_IsMonsterClass(classname))
@@ -100,10 +118,20 @@ VMU_SpawnBegin(void)
 		vmu_spawn_idx[i] = MKVL_SPAWN_NONE;
 		vmu_spawn_class[i] = NULL;
 		vmu_spawn_flags[i] = 0;
+		vmu_spawn_hp[i] = 0;
 	}
 
 	vmu_lump_count = 0;
 	vmu_ready = 1;
+
+	/* existe siempre (el menú dev lo conmuta sin escribir) */
+	Cvar_Get("vmu_debug", "0", 0);
+}
+
+qboolean
+VMU_Debug(void)
+{
+	return (qboolean)(Cvar_VariableValue("vmu_debug") != 0);
 }
 
 void
@@ -162,6 +190,7 @@ void
 G_VMU_Stat(void)
 {
 	int i, live = 0, mons = 0, items = 0;
+	const gitem_t *w;
 
 	if (!vmu_ready)
 	{
@@ -191,19 +220,33 @@ G_VMU_Stat(void)
 		}
 	}
 
-	Com_Printf("VMU: lump %d live %d monsters %d items %d\n",
-		vmu_lump_count, live, mons, items);
+	Com_Printf("VMU impl v%d: lump %d live %d monsters %d items %d\n",
+		VMU_IMPL_VERSION, vmu_lump_count, live, mons, items);
 	Com_Printf("VMU: pers hp %d/%d weapon %d skill %d serverflags %02x autosaved %d\n",
 		game.clients[0].pers.health, game.clients[0].pers.max_health,
 		game.clients[0].pers.weapon ?
 			(int)ITEM_INDEX(game.clients[0].pers.weapon) : 0,
 		(int)Cvar_VariableValue("skill"), game.serverflags & 0xFF,
 		game.autosaved ? 1 : 0);
+	Com_Printf("VMU: level secrets %d/%d goals %d/%d kills %d/%d\n",
+		level.found_secrets, level.total_secrets,
+		level.found_goals, level.total_goals,
+		level.killed_monsters, level.total_monsters);
+
+	/* gun-identity check: which view model the server thinks
+	   the gun is (client guninfo must show the same index). */
+	w = game.clients[0].pers.weapon;
+
+	Com_Printf("VMU: gunitem %s view %s idx %d (ps.gunindex %d)\n",
+		w ? w->classname : "(none)",
+		(w && w->view_model) ? w->view_model : "(none)",
+		(w && w->view_model) ? SV_ModelIndex(w->view_model) : -1,
+		game.clients[0].ps.gunindex);
 }
 
 void
 VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
-	int spawnflags)
+	int spawnflags, int spawnhealth)
 {
 	if (!vmu_ready)
 	{
@@ -226,6 +269,7 @@ VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
 	vmu_spawn_idx[edictnum] = (uint16_t)lumpidx;
 	vmu_spawn_class[lumpidx] = classname;
 	vmu_spawn_flags[lumpidx] = (uint8_t)(spawnflags & 1);
+	vmu_spawn_hp[lumpidx] = (uint16_t)(spawnhealth & 0xFFFF);
 
 	if (lumpidx >= vmu_lump_count)
 	{
@@ -314,4 +358,15 @@ VMU_SpawnFlags(int lumpidx)
 	}
 
 	return vmu_spawn_flags[lumpidx];
+}
+
+int
+VMU_SpawnHealth(int lumpidx)
+{
+	if (!vmu_ready || (lumpidx < 0) || (lumpidx >= VMU_MAX_LUMP))
+	{
+		return 0;
+	}
+
+	return (int)vmu_spawn_hp[lumpidx];
 }

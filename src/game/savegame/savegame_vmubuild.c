@@ -14,6 +14,10 @@
 
 #include "savegame_vmu.h"
 
+extern void barrel_explode(edict_t *self);
+extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void train_next(edict_t *self);
+
 /* Per-call scratch (~2 KB, static: save/cmd are non-reentrant). */
 typedef struct
 {
@@ -21,6 +25,8 @@ typedef struct
 	mkvl_mon_t mons[320];
 	mkvl_k2_t k2[16];
 	mkvl_k5_t k5[16];
+	mkvl_k6_t k6[8];
+	mkvl_k7_t k7[8];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -32,6 +38,15 @@ door_moved(const edict_t *ent)
 	if (!ent || !ent->move_data)
 	{
 		return false;
+	}
+
+	/* secret doors run on offsets from rest (0,0,0) and are
+	   renamed to func_door by their SP: origin==pos1 never
+	   holds for them, so an untouched secret would always
+	   read as moved. Their use function survives the rename. */
+	if (ent->use == door_secret_use)
+	{
+		return (qboolean)!VectorCompare(ent->s.origin, vec3_origin);
 	}
 
 	/* rest: linear = pos1; rotating = pos1 angles;
@@ -51,6 +66,124 @@ door_moved(const edict_t *ent)
 	return (qboolean)!VectorCompare(ent->s.origin, ent->pos1);
 }
 
+/* mover bit iff displaced from rest and not already heading back:
+   a mid-close save resolves to fresh (silent); completing the close
+   in the apply would visibly reopen it. START_OPEN doors rest open,
+   so their home-bound direction is inverted. Sets the mask directly
+   (trace included); secrets keep their own rest test in door_moved. */
+static void
+VMU_MoverBit(edict_t *ent, int sidx)
+{
+	int so = 0;
+	int st;
+	int moved;
+
+	if ((strcmp(ent->classname, "func_door") == 0) ||
+		(strcmp(ent->classname, "func_door_rotating") == 0))
+	{
+		so = VMU_SpawnFlags(sidx) & 1;
+	}
+
+	moved = door_moved(ent) ? 1 : 0;
+	st = MV(ent)->state;
+
+	if (moved && (((st == VMU_MSTATE_DOWN) && !so) ||
+		((st == VMU_MSTATE_UP) && so)))
+	{
+		moved = 0;
+	}
+
+	if (moved)
+	{
+		vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+	}
+
+	if (VMU_Debug())
+	{
+		Com_Printf("VMU dbg build: lump %d %s secret %d org %.0f %.0f %.0f pos1 %.0f %.0f %.0f moved %d st %d so %d\n",
+			sidx, ent->classname,
+			(ent->use == door_secret_use) ? 1 : 0,
+			ent->s.origin[0], ent->s.origin[1],
+			ent->s.origin[2], ent->pos1[0], ent->pos1[1],
+			ent->pos1[2], moved, st, so);
+	}
+}
+
+/* mid-travel mover (state UP/DOWN): exact spot + dest side, so the
+   apply resumes the same leg from the same point (PC-like) instead
+   of snapping to an end. Secrets excluded (scripted 5-step cycle,
+   completed by the mask path). Plats run inverted (UP goes home to
+   start). Returns true when a k7 slot was taken (mask bit skipped);
+   on a full table returns false so the caller falls back to the bit. */
+static qboolean
+VMU_MoverK7(edict_t *ent, int sidx, int *nk7)
+{
+	int st, dest, is_rot, is_plat;
+
+	if (!ent || !ent->move_data || (sidx < 0) || !nk7)
+	{
+		return false;
+	}
+
+	st = MV(ent)->state;
+
+	if ((st != VMU_MSTATE_UP) && (st != VMU_MSTATE_DOWN))
+	{
+		return false;
+	}
+
+	if (ent->use == door_secret_use)
+	{
+		return false;
+	}
+
+	is_rot = (strcmp(ent->classname, "func_door_rotating") == 0);
+	is_plat = (strncmp(ent->classname, "func_plat", 9) == 0);
+
+	if (st == VMU_MSTATE_UP)
+	{
+		dest = is_plat ? 0 : 1;
+	}
+	else
+	{
+		dest = is_plat ? 1 : 0;
+	}
+
+	if (*nk7 >= 8)
+	{
+		return false;
+	}
+
+	vmub.k7[*nk7].spawn_idx = (uint16_t)sidx;
+	vmub.k7[*nk7].dest = (uint8_t)dest;
+
+	if (is_rot)
+	{
+		vmub.k7[*nk7].origin[0] = ent->s.angles[0];
+		vmub.k7[*nk7].origin[1] = ent->s.angles[1];
+		vmub.k7[*nk7].origin[2] = ent->s.angles[2];
+	}
+	else
+	{
+		vmub.k7[*nk7].origin[0] = ent->s.origin[0];
+		vmub.k7[*nk7].origin[1] = ent->s.origin[1];
+		vmub.k7[*nk7].origin[2] = ent->s.origin[2];
+	}
+
+	(*nk7)++;
+
+	if (VMU_Debug())
+	{
+		Com_Printf("VMU dbg build: k7 lump %d %s st %d dest %d pos %.0f %.0f %.0f\n",
+			sidx, ent->classname, st, dest,
+			vmub.k7[*nk7 - 1].origin[0],
+			vmub.k7[*nk7 - 1].origin[1],
+			vmub.k7[*nk7 - 1].origin[2]);
+	}
+
+	return true;
+}
+
 size_t
 G_BuildVMUSave(uint8_t *buf, size_t cap)
 {
@@ -58,7 +191,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	gclient_t *cl;
 	edict_t *player;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, itemcount, lumpcount;
+	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
 	{
@@ -125,6 +259,10 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.caps[4] = (uint16_t)cl->pers.max_cells;
 	s.caps[5] = (uint16_t)cl->pers.max_slugs;
 
+	/* descubrimientos del nivel (el total se recuenta en SpawnEntities) */
+	s.secrets = (uint16_t)level.found_secrets;
+	s.goals = (uint16_t)level.found_goals;
+
 	s.itemcount = (uint16_t)itemcount;
 
 	if (strlen(game.spawnpoint) >= MKVL_SPAWNPOINT_LEN)
@@ -148,6 +286,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	nmon = 0;
 	nk2 = 0;
 	nk5 = 0;
+	nk6 = 0;
+	nk7 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -185,9 +325,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		switch (cls)
 		{
 		case VMUCLS_MON:
-			if ((ent->health <= 0) || (ent->svflags & SVF_NOCLIENT))
+			if (ent->svflags & SVF_NOCLIENT)
 			{
-				break;	/* muerto: sin record */
+				break;	/* dormant: not really in the world */
 			}
 
 			if (nmon >= 320)
@@ -199,14 +339,47 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				(uint16_t)sidx : MKVL_SPAWN_NONE;
 			vmub.mons[nmon].cls = (sidx >= 0) ? 0 :
 				(uint8_t)(mkvl_monster_id(ent->classname) + 1);
-			vmub.mons[nmon].health = (uint16_t)(ent->health > 0xFFFF ?
-				0xFFFF : ent->health);
+
+			if (ent->health <= 0)
+			{
+				if (ent->health <= ent->gib_health)
+				{
+					break;	/* gibbed/vaporized: gone for good
+						   (same die threshold: health <=
+						   gib_health gibs, no corpse left).
+						   No record: the cull frees the
+						   fresh copy. */
+				}
+
+				/* corpse, not gib (gibbed leave no record:
+				   the cull keeps them gone) */
+				vmub.mons[nmon].health = 0;
+
+				/* MIDDEATH only while the death move is still
+				   running (frame < lastframe of currentmove):
+				   a settled corpse keeps a stale think/
+				   nextthink forever, which would replay the
+				   death anim on EVERY load instead of once. */
+				vmub.mons[nmon].mflags = (uint8_t)(MKVL_MFLAG_DEAD |
+					(((MI(ent)->currentmove != NULL) &&
+					(ent->s.frame <
+						MI(ent)->currentmove->lastframe)) ?
+						MKVL_MFLAG_MIDDEATH : 0));
+			}
+			else
+			{
+				vmub.mons[nmon].health = (uint16_t)(ent->health > 0xFFFF ?
+					0xFFFF : ent->health);
+				vmub.mons[nmon].mflags =
+					(uint8_t)((ent->enemy == player) ? MKVL_MFLAG_AGGRO : 0);
+			}
+
 			vmub.mons[nmon].origin[0] = ent->s.origin[0];
 			vmub.mons[nmon].origin[1] = ent->s.origin[1];
 			vmub.mons[nmon].origin[2] = ent->s.origin[2];
 			vmub.mons[nmon].yaw = ent->s.angles[YAW];
-			vmub.mons[nmon].mflags =
-				(uint8_t)((ent->enemy == player) ? 1 : 0);
+			vmub.mons[nmon].frame = (uint16_t)ent->s.frame;
+			vmub.mons[nmon].skin = (uint16_t)ent->s.skinnum;
 			nmon++;
 			break;
 
@@ -221,19 +394,143 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			if ((strcmp(ent->classname, "func_rotating") == 0) &&
 				(VMU_SpawnFlags(sidx) & 1))
 			{
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg build: lump %d %s fan, no bit\n",
+						sidx, ent->classname);
+				}
+
 				break;
 			}
 
-			if (door_moved(ent))
+			/* a mitad de recorrido: posicion exacta (k7); en un
+			   extremo vale la regla del bit (VMU_MoverBit) */
+			if (!VMU_MoverK7(ent, sidx, &nk7))
 			{
-				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				VMU_MoverBit(ent, sidx);
 			}
+
 			break;
 
+		case VMUCLS_BUTTON:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			if (!VMU_MoverK7(ent, sidx, &nk7))
+			{
+				VMU_MoverBit(ent, sidx);
+			}
+
+			break;
+
+		case VMUCLS_TRAIN:
+		{
+			edict_t *target;
+			int tidx = -1;
+			int waiting = 0;
+			int finished = 0;
+
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			target = ent->target_ent;
+
+			if (!target)
+			{
+				break;	/* never engaged: fresh waits the same */
+			}
+
+			tidx = VMU_SpawnIndex((int)(target - g_edicts));
+
+			if ((tidx < 0) || (tidx >= lumpcount))
+			{
+				break;
+			}
+
+			if (ent->think == train_next)
+			{
+				waiting = 1;
+			}
+			else if (!(ent->spawnflags & VMU_TRAIN_START_ON))
+			{
+				finished = 1;
+			}
+
+			if (nk6 >= 8)
+			{
+				return 0;
+			}
+
+			vmub.k6[nk6].spawn_idx = (uint16_t)sidx;
+			vmub.k6[nk6].flags =
+				(uint8_t)((waiting ? 1 : 0) |
+					(finished ? 2 : 0));
+			vmub.k6[nk6].corner = (uint16_t)tidx;
+			vmub.k6[nk6].origin[0] = ent->s.origin[0];
+			vmub.k6[nk6].origin[1] = ent->s.origin[1];
+			vmub.k6[nk6].origin[2] = ent->s.origin[2];
+			vmub.k6[nk6].waitleft = 0.0f;
+
+			if (waiting)
+			{
+				float left =
+					(float)(ent->nextthink - level.time);
+
+				vmub.k6[nk6].waitleft =
+					left > 0.0f ? left : 0.0f;
+			}
+
+			nk6++;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg build: train lump %d corner %d waiting %d finished %d\n",
+					sidx, tidx, waiting, finished);
+			}
+			break;
+		}
+
 		case VMUCLS_WALL:
-			if ((sidx >= 0) && (ent->health > 0) &&
-				(ent->health < ent->max_health) &&
-				(ent->max_health > 0))
+		{
+			int spawn_hp = (sidx >= 0) ? VMU_SpawnHealth(sidx) : 0;
+			int spawn_flags = (sidx >= 0) ? VMU_SpawnFlags(sidx) : 0;
+
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* live but doomed (fuse lit): same as destroyed
+			   once it runs out. ONLY barrel_explode counts:
+			   resting misc_explobox keeps M_droptofloor
+			   forever and live turret_breach keeps its
+			   think; a broad think != NULL would wipe all
+			   intact barrels/breaches on every load. */
+			if (ent->think == barrel_explode)
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				break;
+			}
+
+			/* trigger-spawned and currently solid: a fresh
+			   copy would be non-solid (invisible), so make
+			   the apply respawn it */
+			if ((spawn_flags & 1) && !(spawn_flags & 4) &&
+				(ent->solid != SOLID_NOT))
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				break;
+			}
+
+			/* damaged-not-destroyed: k2 exception, no bit.
+			   Compared against SPAWN health (exploboxes have
+			   no max_health set) */
+			if ((ent->health > 0) &&
+				(spawn_hp > 0) && (ent->health < spawn_hp))
 			{
 				if (nk2 >= 16)
 				{
@@ -244,7 +541,23 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				vmub.k2[nk2].health = (uint16_t)ent->health;
 				nk2++;
 			}
-			/* destruido = ausente: lo marca el pase de abajo */
+			/* destroyed = missing: covered by the absentee
+			   pass below */
+			break;
+		}
+
+		case VMUCLS_TRIG1:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* fired-but-not-yet-freed (1-frame race): the free
+			   is already scheduled, the trigger is consumed */
+			if (ent->think == G_FreeEdict)
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+			}
 			break;
 
 		case VMUCLS_LASER:
@@ -258,6 +571,27 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 					vmub.mask[sidx / 8] |=
 						(uint8_t)(1u << (sidx % 8));
 				}
+			}
+			break;
+
+		case VMUCLS_BODY:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* gibbed deadsoldier: misc_deadsoldier_die throws
+			   gibs at health <= -80 but never frees the edict,
+			   so a destroyed body is still live here. Same
+			   "gibbed = gone" rule as gibbed monsters: mark it
+			   and the apply frees the fresh copy. Map-placed
+			   misc_gib_* have no intermediate state (gib_die
+			   frees them outright), so only the absentee pass
+			   below applies to them. */
+			if ((strcmp(ent->classname, "misc_deadsoldier") == 0) &&
+				(ent->health <= -80))
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 			}
 			break;
 
@@ -287,10 +621,26 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		{
 		case VMUCLS_ITEM:
 		case VMUCLS_TRIG1:
-		case VMUCLS_WALL:
 		case VMUCLS_LASER:
+		case VMUCLS_BODY:
+		case VMUCLS_BUTTON:
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			break;
+
+		case VMUCLS_WALL:
+		{
+			int sflags = VMU_SpawnFlags(i);
+
+			/* trigger-spawned walls vanish by design when
+			   untriggered; a missing one here means
+			   destroyed (a never-spawned one needs no bit,
+			   fresh copies already lack it) */
+			if (!((sflags & 1) && !(sflags & 4)))
+			{
+				vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			}
+			break;
+		}
 
 		default:
 			break;
@@ -345,6 +695,10 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k2 = vmub.k2;
 	s.k5count = (uint16_t)nk5;
 	s.k5 = vmub.k5;
+	s.k6count = (uint16_t)nk6;
+	s.k6 = vmub.k6;
+	s.k7count = (uint16_t)nk7;
+	s.k7 = vmub.k7;
 
 	/* --- jugador --- */
 	s.porigin[0] = player->s.origin[0];
@@ -354,7 +708,26 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.yaw = player->client->v_angle[YAW];
 	s.pflags = (uint8_t)(((player->groundentity != NULL) ?
 		MKVL_PFLAG_ONGROUND : 0) | MKVL_PFLAG_EXACT |
-		((cl->ps.pmove.pm_flags & PMF_DUCKED) ? MKVL_PFLAG_DUCKED : 0));
+		((cl->ps.pmove.pm_flags & PMF_DUCKED) ? MKVL_PFLAG_DUCKED : 0) |
+		((player->flags & FL_GODMODE) ? MKVL_PFLAG_GOD : 0) |
+		((player->flags & FL_NOTARGET) ? MKVL_PFLAG_NOTARGET : 0) |
+		((player->flags & FL_POWER_ARMOR) ? MKVL_PFLAG_POWERARMOR : 0) |
+		((player->movetype == MOVETYPE_NOCLIP) ? MKVL_PFLAG_NOCLIP : 0));
+
+	if (VMU_Debug())
+	{
+		for (i = 0; i < lumpcount; i++)
+		{
+			if (!(vmub.mask[i / 8] & (uint8_t)(1 << (i % 8))))
+			{
+				continue;
+			}
+
+			dbgcn = VMU_SpawnClassName(i);
+			Com_Printf("VMU dbg build: bit %d %s\n",
+				i, dbgcn ? dbgcn : "?");
+		}
+	}
 
 	return mkvl_build(buf, cap, &s);
 }

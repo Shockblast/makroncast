@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -6,6 +8,40 @@ from config import cfg, enter_container
 from lib.batch_flags import CommandDef
 from lib import naming
 from lib.mkconfig import default_snd
+
+# Shared tmux session for joint debug: one gdb/process, both parties
+# see it (owner drives, guest reads + send-keys on demand).
+TMUX_SESSION = "mkdc-q2"
+
+
+def _exec_shared(dir_, cmd):
+    """Run cmd in the shared tmux session, then attach to it.
+
+    Portable attach-or-create (old tmux lacks `new-session -A`):
+    create detached on first use, attach on later ones. Replaces
+    the current process; never returns.
+
+    NOTE: under tmux the game's argv[0] is the absolute path instead
+    of the bare name; the engine ignores argv[0] (only +set args matter).
+    """
+    if shutil.which("tmux") is None:
+        print("Error: tmux not found. Install it with:")
+        print("  sudo apt install tmux")
+        sys.exit(1)
+
+    has = subprocess.run(["tmux", "has-session", "-t", TMUX_SESSION],
+                         stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL).returncode == 0
+
+    if not has:
+        print(f"      shared tmux: {TMUX_SESSION} (re-attach: tmux attach -t {TMUX_SESSION})")
+        subprocess.run(["tmux", "new-session", "-d", "-s", TMUX_SESSION,
+                        "-c", str(dir_)] + cmd, check=True)
+    else:
+        print(f"      attaching to shared tmux: {TMUX_SESSION}")
+        print(f"      (reset it with: tmux kill-session -t {TMUX_SESSION})")
+
+    os.execvp("tmux", ["tmux", "attach-session", "-t", TMUX_SESSION])
 
 
 def _run_cmd(name: str, desc: str) -> CommandDef:
@@ -16,6 +52,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd.flag("--rend", type="value", desc="Renderer: pvr (default) or gldc")
     cmd.flag("--arch", type="value", desc="PC arch 32|64 (runpc only)")
     cmd.flag("--gdb", type="bool", desc="Debug (GDB / stub)")
+    cmd.flag("--tmux", type="bool", desc="Run inside shared tmux session mkdc-q2")
     cmd.flag("--headless", type="bool", desc="Run without video (nitrocast)")
     cmd.flag("--scif", type="bool", desc="[Deecy T1] dcload CDI + --scif")
     cmd.flag("--dcload", type="bool", desc="dcload chroot / dc-tool-ser")
@@ -70,6 +107,7 @@ class RunFlags:
                 print("Error: --arch must be 32 or 64")
                 sys.exit(1)
         self.gdb = f["--gdb"]
+        self.tmux = f["--tmux"]
         self.headless = f["--headless"]
         self.scif = f["--scif"]
         self.dcload = f["--dcload"]
@@ -156,11 +194,13 @@ def cmd_runpc(args: list[str]):
         print("  --rend gl           Renderer (default: gl)")
         print("  --arch 32|64         Architecture (default: 64)")
         print("  --gdb                Run under GDB")
+        print("  --tmux               Shared tmux session mkdc-q2 (joint debug)")
         print("  -- <args>            Extra args for the game")
         print()
         print("Examples:")
         print("  ./mkdc runpc")
         print("  ./mkdc runpc --release -- +map base1")
+        print("  ./mkdc runpc --arch 32 --gdb --tmux   (joint debug session)")
         return
 
     flags = RunFlags(args)
@@ -199,11 +239,21 @@ def cmd_runpc(args: list[str]):
     if flags.gdb:
         print(f"===> Debugging PC {flags.arch}-bit {rend} binary ({flags.type})...")
         print(f"      cwd: {dir_}")
-        gdb_args = ["gdb", "--args"] + game_args
-        os.execvp("gdb", gdb_args)
+        cmd = ["gdb", "--args"] + game_args
+
+        if flags.tmux:
+            _exec_shared(dir_, cmd)
+
+        os.execvp(cmd[0], cmd)
     else:
         print(f"===> Running PC {flags.arch}-bit {rend} binary ({flags.type})...")
         print(f"      cwd: {dir_}")
+
+        if flags.tmux:
+            _exec_shared(dir_, [str(bin_path)] + game_args[1:])
+
+        # NOTE: direct path keeps execv(path, game_args) semantics
+        # (argv[0] = bare name).
         os.execv(str(bin_path), game_args)
 
 

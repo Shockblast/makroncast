@@ -217,6 +217,15 @@ ifeq ($(USE_CURL), yes)
   endif
 endif
 
+# Classic savegames (original PC system). Stripped on DC (VMU-only):
+# the whole sv_save.c (~6.5 KB .text, no .bss) plus the transition
+# dumps and the CheckForSavegame legacy branch compile out.
+# Unset (older config.mk) defaults to yes = today's behavior.
+USE_CLASSIC_SAVES ?= yes
+ifeq ($(USE_CLASSIC_SAVES),yes)
+  BASE_CFLAGS += -DUSE_CLASSIC_SAVES
+endif
+
 # ------------------------------------------------------ #
 # Renderer / BUILD_TYPE                                   #
 # ------------------------------------------------------ #

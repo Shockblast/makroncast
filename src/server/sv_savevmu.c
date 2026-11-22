@@ -366,16 +366,29 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 		return -1;
 	}
 
-	/* valida como vmu_pkg_parse: total = data_len + 128 */
+	/* valida como vmu_pkg_parse: total = hdr + data_len,
+	   hdr = 128 + 512*icon_cnt (icon_cnt en 64..65, LE) */
 	if (fsize < 128)
 	{
 		free(file);
 		return -1;
 	}
 
+	{
+		uint32_t icons = (uint32_t)file[64] |
+			((uint32_t)file[65] << 8);
+
+		if (icons > 4)
+		{
+			free(file);
+			return -1;
+		}
+
+		hdr = 128 + (size_t)icons * 512;
+	}
+
 	dlen = (uint32_t)file[72] | ((uint32_t)file[73] << 8) |
 		((uint32_t)file[74] << 16) | ((uint32_t)file[75] << 24);
-	hdr = 128;
 	total = hdr + dlen;
 
 	if ((total > (size_t)fsize) || (file[68] != 0))
@@ -398,12 +411,67 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 		return -1;
 	}
 
-	*out = file;	/* el llamante libera con free() (heap KOS) */
-	*outlen = total;
+	*out = file;	/* payload al frente; el llamante libera con
+			   free() (heap KOS). memmove conserva la base. */
+	*outlen = (size_t)dlen;
+
+	if (hdr != 0)
+	{
+		memmove(file, file + hdr, (size_t)dlen);
+	}
+
 	return 0;
 }
 
+/* Lista el contenido de la tarjeta (botón "refresh list" del menú).
+   Solo enumera; el detalle por slot sigue en vmu_check. */
+static void
+VMU_ListFiles(void)
+{
+	maple_device_t *dev;
+	vmu_dir_t *dirs = NULL;
+	int ndirs = 0;
+	int i;
+	char fn[VMU_FILENAME_SIZE + 1];
+
+	dev = VMU_Device();
+
+	if (!dev)
+	{
+		Com_Printf("VMU: no memory card.\n");
+		return;
+	}
+
+	if (vmufs_readdir(dev, &dirs, &ndirs) < 0)
+	{
+		Com_Printf("VMU: can't read directory.\n");
+		return;
+	}
+
+	Com_Printf("VMU card %s: %d file(s), %d blocks free.\n",
+		Cvar_VariableString("vmu_port"), ndirs,
+		vmufs_free_blocks(dev));
+
+	for (i = 0; i < ndirs; i++)
+	{
+		if (dirs[i].filetype == 0x00)
+		{
+			continue;
+		}
+
+		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+		fn[VMU_FILENAME_SIZE] = '\0';
+		Com_Printf("  %s (%d blocks)\n", fn,
+			(int)dirs[i].filesize);
+	}
+
+	free(dirs);
+	Com_Printf("Use: vmu_check <slot> for details.\n");
+}
+
 #else /* PC: sidecar en el gamedir */
+
+#include <dirent.h>
 
 static qboolean
 VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
@@ -479,6 +547,54 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	*out = buf;
 	*outlen = (size_t)len;
 	return 0;
+}
+
+/* Lista save/<slot>/MKQ2U (botón "refresh list" del menú).
+   Solo enumera; el detalle por slot sigue en vmu_check. */
+static void
+VMU_ListFiles(void)
+{
+	char dirpath[MAX_OSPATH];
+	DIR *d;
+	struct dirent *e;
+
+	Com_sprintf(dirpath, sizeof(dirpath), "%s/save", FS_Gamedir());
+	d = opendir(dirpath);
+
+	if (!d)
+	{
+		Com_Printf("VMU: no saves yet.\n");
+		return;
+	}
+
+	while ((e = readdir(d)) != NULL)
+	{
+		char path[MAX_OSPATH];
+		FILE *f;
+		long len;
+
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+		{
+			continue;
+		}
+
+		Com_sprintf(path, sizeof(path), "%s/%s/%s",
+			dirpath, e->d_name, VMU_UNIT_FILE);
+		f = Q_fopen(path, "rb");
+
+		if (!f)
+		{
+			continue;
+		}
+
+		fseek(f, 0, SEEK_END);
+		len = ftell(f);
+		fclose(f);
+		Com_Printf("  %s (%ld B)\n", e->d_name, len);
+	}
+
+	closedir(d);
+	Com_Printf("Use: vmu_check <slot> for details.\n");
 }
 
 #endif /* PLATFORM_DREAMCAST */
@@ -662,10 +778,22 @@ VMU_DoLoad(const char *slot, int isauto)
 
 	Mem_Zero(&u, sizeof(u));
 
-	if (mkvl_unit_parse(file, flen, &u) != 0)
 	{
-		Com_Printf("VMU: corrupt save.\n");
-		goto freeret;
+		int urc = mkvl_unit_parse(file, flen, &u);
+
+		if (urc != 0)
+		{
+			if (urc == -3)
+			{
+				Com_Printf("VMU: unsupported unit version.\n");
+			}
+			else
+			{
+				Com_Printf("VMU: corrupt save.\n");
+			}
+
+			goto freeret;
+		}
 	}
 
 	/* gates antes de tocar nada vivo */
@@ -734,10 +862,25 @@ VMU_DoLoad(const char *slot, int isauto)
 	vmu_pending_len = u.lens[u.curmap];
 	vmu_pending_world = 0;	/* explicit load: full */
 
-	/* serverflags before spawn; spawnpoint via map$spot */
+	/* serverflags before spawn; spawnpoint from the parsed
+	   payload (never a raw +15: that bypasses CRC/length checks) */
 	G_VMU_PreSpawn(u.serverflags);
-	Com_sprintf(spot, sizeof(spot), "%s",
-		(const char *)u.payloads[u.curmap] + 15);
+	{
+		mkvl_save_t cur;
+
+		Mem_Zero(&cur, sizeof(cur));
+		Mem_Zero(spot, sizeof(spot));
+
+		if (mkvl_parse(u.payloads[u.curmap], u.lens[u.curmap],
+			&cur) == 0)
+		{
+			Q_strlcpy(spot, cur.spawnpoint, sizeof(spot));
+		}
+		else
+		{
+			Com_Printf("VMU: current payload corrupt, entry spawn.\n");
+		}
+	}
 	spot[MKVL_SPAWNPOINT_LEN - 1] = '\0';
 
 	if (spot[0])
@@ -826,14 +969,24 @@ SV_CheckVMU_f(void)
 		return;
 	}
 
-	if (mkvl_unit_parse(file, flen, &u) != 0)
 	{
-		Com_Printf("VMU: %s corrupt.\n", slot);
-		goto done;
+		int urc = mkvl_unit_parse(file, flen, &u);
+
+		if (urc == -3)
+		{
+			Com_Printf("VMU: %s unsupported unit version.\n", slot);
+			goto done;
+		}
+
+		if (urc != 0)
+		{
+			Com_Printf("VMU: %s corrupt.\n", slot);
+			goto done;
+		}
 	}
 
-	Com_Printf("VMU %s: skill %d serverflags %02x maps %d cur %d\n",
-		slot, u.skill, u.serverflags, u.nmaps, u.curmap);
+	Com_Printf("VMU %s (impl v%d): skill %d serverflags %02x maps %d cur %d\n",
+		slot, VMU_IMPL_VERSION, u.skill, u.serverflags, u.nmaps, u.curmap);
 
 	for (i = 0; i < u.nmaps; i++)
 	{
@@ -843,19 +996,99 @@ SV_CheckVMU_f(void)
 			mkvl_map_names[u.map_ids[i]], u.lens[i],
 			(i == u.curmap) ? " (cur)" : "");
 
-		if (mkvl_parse(u.payloads[i], u.lens[i], &s) != 0)
 		{
-			Com_Printf("    (payload corrupt)\n");
-			continue;
+			int prc = mkvl_parse(u.payloads[i], u.lens[i], &s);
+
+			if (prc == -3)
+			{
+				Com_Printf("    (payload version mismatch)\n");
+				continue;
+			}
+
+			if (prc != 0)
+			{
+				Com_Printf("    (payload corrupt)\n");
+				continue;
+			}
 		}
 
-		Com_Printf("    hp %d/%d weapon %d items %d mons %d ents %d k2 %d k5 %d\n",
+		Com_Printf("    hp %d/%d weapon %d items %d mons %d ents %d k2 %d k5 %d k6 %d%s\n",
 			s.health, s.max_health, s.weapon, s.itemcount,
-			s.moncount, s.entcount, s.k2count, s.k5count);
+			s.moncount, s.entcount, s.k2count, s.k5count,
+			s.k6count, s.has_caps ? "" : " (no caps)");
 		Com_Printf("    caps %d/%d/%d/%d/%d/%d%s\n",
 			s.caps[0], s.caps[1], s.caps[2],
 			s.caps[3], s.caps[4], s.caps[5],
 			s.has_caps ? "" : " (defaults)");
+		Com_Printf("    secrets %d goals %d%s\n",
+			s.secrets, s.goals,
+			s.has_stats ? "" : " (old save)");
+		Com_Printf("    pflags %02x%s%s%s%s%s%s org %.0f %.0f %.0f yaw %.0f\n",
+			s.pflags,
+			(s.pflags & 1) ? " onground" : " air",
+			(s.pflags & 2) ? " exact" : "",
+			(s.pflags & 4) ? " duck" : "",
+			(s.pflags & 8) ? " GOD" : "",
+			(s.pflags & 16) ? " NOTARGET" : "",
+			(s.pflags & 64) ? " NOCLIP" : "",
+			s.porigin[0], s.porigin[1], s.porigin[2], s.yaw);
+
+		if (s.moncount > 0)
+		{
+			int m;
+
+			Com_Printf("    monsters:\n");
+
+			for (m = 0; m < s.moncount && m < 40; m++)
+			{
+				const uint8_t *base = (const uint8_t *)s.mons +
+					(size_t)m * MKVL_MONREC_SIZE;
+				mkvl_mon_t mon;
+
+				mkvl_decode_mon(base, &mon);
+				Com_Printf("      #%d idx %d cls %d hp %d flags %d(%s%s%s) frame %d skin %d org %.0f %.0f %.0f yaw %.0f\n",
+					m, mon.spawn_idx, mon.cls, mon.health,
+					mon.mflags,
+					(mon.mflags & 1) ? " aggro" : "",
+					(mon.mflags & 2) ? " DEAD" : "",
+					(mon.mflags & 8) ? " middeath" : "",
+					mon.frame, mon.skin,
+					mon.origin[0], mon.origin[1],
+					mon.origin[2], mon.yaw);
+			}
+
+			if (s.moncount >= 40)
+			{
+				Com_Printf("      ... (%d more)\n",
+					s.moncount - 40);
+			}
+		}
+
+		if (s.k2count > 0)
+		{
+			int k;
+
+			Com_Printf("    damaged walls:\n");
+
+			for (k = 0; k < s.k2count && k < 16; k++)
+			{
+				const uint8_t *base = (const uint8_t *)s.k2 +
+					(size_t)k * MKVL_K2REC_SIZE;
+				size_t q = 1;
+				int isok = 1;
+				uint16_t idx, hp;
+
+				mkvl_get_u8(base, &q, MKVL_K2REC_SIZE, &isok);
+				idx = mkvl_get_u16(base, &q, MKVL_K2REC_SIZE, &isok);
+				hp = mkvl_get_u16(base, &q, MKVL_K2REC_SIZE, &isok);
+
+				if (isok)
+				{
+					Com_Printf("      #%d lump %d hp %d\n",
+						k, idx, hp);
+				}
+			}
+		}
 
 		{
 			int b, nbits = 0;
@@ -869,12 +1102,19 @@ SV_CheckVMU_f(void)
 					continue;
 				}
 
-				if ((nbits < 40) && same)
+				if (nbits < 40)
 				{
-					const char *cn = G_VMU_LumpClass(b);
+					if (same)
+					{
+						const char *cn = G_VMU_LumpClass(b);
 
-					Com_Printf("      bit %d: %s\n", b,
-						cn ? cn : "?");
+						Com_Printf("      bit %d: %s\n", b,
+							cn ? cn : "?");
+					}
+					else
+					{
+						Com_Printf("      bit %d\n", b);
+					}
 				}
 
 				nbits++;
@@ -899,6 +1139,27 @@ void
 SV_StatVMU_f(void)
 {
 	G_VMU_Stat();
+}
+
+/* Botón "refresh list" del menú: enumera la tarjeta (DC) o save/ (PC). */
+void
+SV_VMURefresh_f(void)
+{
+	VMU_ListFiles();
+}
+
+/* Entrada "continue..." del menú: carga el checkpoint AUTO. */
+void
+SV_VMUContinue_f(void)
+{
+	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
+	{
+		Com_Printf("VMU saves are single player only.\n");
+		return;
+	}
+
+	Com_Printf("Loading VMU checkpoint...\n");
+	VMU_DoLoad(VMU_AUTO_SLOT, 1);
 }
 
 /* SYS: global finished flag (written by the game on campaign
@@ -981,27 +1242,32 @@ SV_VMU_OnFreshMap(void)
 }
 
 /* Post-spawn (desde SV_CheckForSavegame): aplica pendiente o
-   backtrack, y refresca el AUTO. Nunca fatal. */
-void
+   backtrack, y refresca el AUTO. Nunca fatal. Devuelve true si la
+   VMU reclamó este spawn (pendiente consumido o backtrack con hit):
+   el llamador debe saltarse la vía clásica .sav para no mezclar
+   dos sistemas (el ClearWorld clásico borraría el mundo recién
+   restaurado). */
+qboolean
 SV_VMU_PostSpawn(void)
 {
 	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
 	size_t ulen;
 	int id;
+	qboolean handled = false;
 
 	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
 	{
-		return;
+		return false;
 	}
 
 	if (sv.state != ss_game)
 	{
-		return;
+		return false;
 	}
 
 	if (!VMU_SpawnReady())
 	{
-		return;
+		return false;
 	}
 
 	id = mkvl_map_id(sv.name);
@@ -1009,6 +1275,11 @@ SV_VMU_PostSpawn(void)
 	if (vmu_pending)
 	{
 		char err[128] = {0};
+
+		/* carga explícita: el pendiente manda aunque falle el
+		   apply (mundo fresco + mensaje, nunca un frankenstein
+		   clásico encima) */
+		handled = true;
 
 		if ((id >= 0) && G_ApplyVMUSave(vmu_pending, vmu_pending_len,
 			vmu_pending_world, err, sizeof(err)))
@@ -1035,6 +1306,9 @@ SV_VMU_PostSpawn(void)
 		{
 			char err[128] = {0};
 
+			/* backtrack con hit: la VMU reclama el spawn */
+			handled = true;
+
 			/* backtrack: mundo del stash, jugador vivo */
 			if (G_ApplyVMUSave(sp, slen, 1, err, sizeof(err)))
 			{
@@ -1052,7 +1326,7 @@ SV_VMU_PostSpawn(void)
 	/* AUTO = estado al entrar (stash + mapa en curso) */
 	if (!G_VMU_CanBuild())
 	{
-		return;
+		return handled;
 	}
 
 	ulen = VMU_BuildUnit(unit, sizeof(unit), NULL);
@@ -1061,4 +1335,23 @@ SV_VMU_PostSpawn(void)
 	{
 		VMU_WriteFile(VMU_AUTO_SLOT, unit, ulen);
 	}
+
+	return handled;
+}
+
+/* Classic `load`: abandona la sesión VMU viva (stash + pendiente)
+   para que un backtrack rancio no se aplique sobre el estado
+   clásico recién copiado a current/. */
+void
+SV_VMU_ResetLive(void)
+{
+	SV_VMU_StashWipe();
+
+	if (vmu_pending)
+	{
+		Z_Free(vmu_pending);
+		vmu_pending = NULL;
+	}
+
+	vmu_pending_len = 0;
 }

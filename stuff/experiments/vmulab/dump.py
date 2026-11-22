@@ -68,8 +68,9 @@ def main():
         hp2 = struct.unpack_from("<H", pay, p + 3)[0]
         ox, oy, oz, yaw = struct.unpack_from("<ffff", pay, p + 5)
         fl = pay[p + 21]
-        rec[sidx] = (cls, hp2, ox, oy, oz, yaw, fl)
-        p += 22
+        fr, sk = struct.unpack_from("<HH", pay, p + 22)
+        rec[sidx] = (cls, hp2, ox, oy, oz, yaw, fl, fr, sk)
+        p += 26
     entcount = struct.unpack_from("<H", pay, p)[0]
     p += 2
     mask = pay[p:p + (entcount + 7) // 8]
@@ -80,10 +81,32 @@ def main():
     p += 2 + k5n * 14
     p += 21  # player tail
     caps = struct.unpack_from("<6H", pay, p) if p + 12 <= len(pay) else ()
+    p += 12 if caps else 0
+    stats = struct.unpack_from("<2H", pay, p) if p + 4 == len(pay) or p + 4 + 2 <= len(pay) else ()
+    p += 4 if stats else 0
+    k6 = []
+    if p + 2 <= len(pay):
+        k6n = struct.unpack_from("<H", pay, p)[0]
+        p += 2
+        if p + k6n * 22 <= len(pay):
+            k6 = [struct.unpack_from("<BHBHffff", pay, p + i * 22)
+                  for i in range(k6n)]
+            p += k6n * 22
+    k7 = []
+    if p + 2 <= len(pay):
+        k7n = struct.unpack_from("<H", pay, p)[0]
+        p += 2
+        if p + k7n * 16 <= len(pay):
+            k7 = [struct.unpack_from("<BHBfff", pay, p + i * 16)
+                  for i in range(k7n)]
+            p += k7n * 16
     bits = [i for i in range(entcount) if mask[i >> 3] & (1 << (i & 7))]
     print("hp %d/%d weapon %d items %d mons %d/%d ents %d maskbits %s" %
           (hp, maxhp, weap, itemcount, len(rec), moncount, entcount, bits))
     print("caps:", caps if caps else "(defaults)")
+    print("stats (secrets, goals):", stats if stats else "(old save)")
+    print("k6 trains:", k6 if k6 else "(none)")
+    print("k7 mid-travel:", k7 if k7 else "(none)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

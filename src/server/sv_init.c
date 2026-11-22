@@ -216,9 +216,11 @@ SV_CreateBaseline(void)
 static void
 SV_CheckForSavegame(qboolean isautosave)
 {
+#ifdef USE_CLASSIC_SAVES
 	char name[MAX_OSPATH];
 	FILE *f;
 	int i;
+#endif
 
 	if (sv_noreload->value)
 	{
@@ -231,8 +233,15 @@ SV_CheckForSavegame(qboolean isautosave)
 	}
 
 	/* VMU: aplica pendiente/backtrack y refresca el AUTO.
-	   Goes before the classic .sav (which returns when there is no .sav). */
-	SV_VMU_PostSpawn();
+	   Goes before the classic .sav (which returns when there is no .sav).
+	   Si la VMU reclamó el spawn, la vía clásica se salta: su
+	   ClearWorld borraría el mundo recién restaurado. */
+	if (SV_VMU_PostSpawn())
+	{
+		return;
+	}
+
+#ifdef USE_CLASSIC_SAVES
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sav",
 			FS_Gamedir(), sv.name);
@@ -266,6 +275,14 @@ SV_CheckForSavegame(qboolean isautosave)
 
 		sv.state = previousState;
 	}
+#endif
+
+	/* A classic restore carries a raw ps.gunindex from the file; if the
+	   model table precached in a different order than at save time, the
+	   index points at another model (e.g. armor rendered as the view
+	   weapon). Recompute it from pers like PutClientInServer does.
+	   Idempotent + null-safe: also fine (no-op) on VMU/fresh paths. */
+	G_RefreshViewGunindex();
 }
 
 /*

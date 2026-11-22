@@ -15,12 +15,35 @@
 /* moveinfo states (g_func.c los define igual: TOP = fin, BOTTOM = rest) */
 #define VMU_STATE_TOP 0
 #define VMU_STATE_BOTTOM 1
+#define VMU_STATE_UP 2
+#define VMU_STATE_DOWN 3
 
 extern void target_laser_on(edict_t *self);
 extern void target_laser_off(edict_t *self);
+extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void door_secret_move4(edict_t *self);
+extern void button_return(edict_t *self);
+extern void button_wait(edict_t *self);
+extern void button_done(edict_t *self);
+extern void train_next(edict_t *self);
+extern void train_wait(edict_t *self);
+extern void Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *));
+extern void AngleMove_Calc(edict_t *ent, void (*func)(edict_t *));
 extern void door_use_areaportals(edict_t *self, qboolean open);
+extern void door_hit_top(edict_t *self);
+extern void door_hit_bottom(edict_t *self);
+extern void plat_hit_top(edict_t *self);
+extern void plat_hit_bottom(edict_t *self);
+extern void SelectSpawnPoint(const edict_t *ent, vec3_t origin,
+	vec3_t angles);
+extern void door_go_down(edict_t *self);
+extern void plat_go_up(edict_t *self);
+extern void plat_go_down(edict_t *self);
 
-/* Spawner: crea un monstruo por id de mkvl_monster_names[]. */
+/* spawnflags bit: door waits in both states for a trigger (no auto) */
+#define VMU_DOOR_TOGGLE 32
+
+/* Spawner: creates a monster by mkvl_monster_names[] id. */
 static edict_t *
 VMU_SpawnMonsterByType(int type_id)
 {
@@ -78,13 +101,26 @@ static void
 snap_door(edict_t *ent, int to_end)
 {
 	moveinfo_t *mv = MV(ent);
+	qboolean is_rot, is_plat, is_secret;
 
 	if (!mv)
 	{
 		return;
 	}
 
-	if (strcmp(ent->classname, "func_door_rotating") == 0)
+	is_rot = (strcmp(ent->classname, "func_door_rotating") == 0);
+	is_plat = (strncmp(ent->classname, "func_plat", 9) == 0);
+	is_secret = (strcmp(ent->classname, "func_door_secret") == 0);
+
+	/* un snap es un teletransporte: la velocidad heredada del
+	   spawn fresco (p. ej. el auto-open por spawn-touch en vuelo
+	   cuando cae el apply) seguiría integrándose vía
+	   SV_Physics_Pusher y lanzaría la puerta fuera de su
+	   recorrido. A cero: el relaunch pendiente la conduce. */
+	VectorClear(ent->velocity);
+	VectorClear(ent->avelocity);
+
+	if (is_rot)
 	{
 		if (to_end)
 		{
@@ -109,18 +145,189 @@ snap_door(edict_t *ent, int to_end)
 		VectorCopy(ent->s.origin, ent->s.old_origin);
 	}
 
-	mv->state = to_end ? VMU_STATE_TOP : VMU_STATE_BOTTOM;
-	ent->think = NULL;
-	ent->nextthink = 0.0f;
-
-	if ((strcmp(ent->classname, "func_door") == 0) ||
-		(strcmp(ent->classname, "func_door_rotating") == 0))
+	if (to_end)
 	{
-		door_use_areaportals(ent, to_end ? true : false);
+		/* doors/rotating: TOP = open end; plats: BOTTOM = down end */
+		mv->state = is_plat ? VMU_STATE_BOTTOM : VMU_STATE_TOP;
+
+		if (!is_plat)
+		{
+			door_use_areaportals(ent, true);
+		}
+
+		/* resume auto-close like door_hit_top does; a killed
+		   think would freeze the door open forever */
+		if (!is_secret && !is_plat &&
+			!(ent->spawnflags & VMU_DOOR_TOGGLE) &&
+			(MV(ent)->wait >= 0))
+		{
+			ent->think = door_go_down;
+			ent->nextthink = level.time + MV(ent)->wait;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: %s relaunch close in %.0f\n",
+					ent->classname, MV(ent)->wait);
+			}
+		}
+		else if (is_plat && !ent->targetname)
+		{
+			/* untargeted loopers: resume the cycle upward */
+			ent->think = plat_go_up;
+			ent->nextthink = level.time + 3.0;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: %s relaunch plat_go_up\n",
+					ent->classname);
+			}
+		}
+		else
+		{
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+		}
+	}
+	else
+	{
+		mv->state = is_plat ? VMU_STATE_TOP : VMU_STATE_BOTTOM;
+
+		if (!is_plat)
+		{
+			door_use_areaportals(ent, false);
+		}
+
+		if (is_plat && !ent->targetname)
+		{
+			ent->think = plat_go_down;
+			ent->nextthink = level.time + 3.0;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: %s relaunch plat_go_down\n",
+					ent->classname);
+			}
+		}
+		else
+		{
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+		}
 	}
 
 	KillBox(ent);
 	SV_LinkEdict(ent);
+}
+
+/* Rest pose for an unmarked mover (the save says rest): undo any
+   settle-frame motion that ran between SpawnEntities and the apply.
+   The two G_RunFrame in SV_SpawnServer simulate the fresh map before
+   PostSpawn: a spawn touch (e.g. a monster born overlapping the
+   trigger field, like base1 lump 250) can set a shut door moving,
+   and the apply would otherwise leave it open. k7 (later loop)
+   overrides where it applies.
+   Plain doors + rotating doors only (no secrets, no plats, no fans:
+   plats loop by design, fans auto-spin, the rest can't self-move).
+   START_OPEN rests open (pos1 post-swap) with portals open. */
+static void
+snap_rest(edict_t *ent, int lumpidx)
+{
+	moveinfo_t *mv = MV(ent);
+	int so;
+
+	if (!mv)
+	{
+		return;
+	}
+
+	so = (ent->spawnflags & 1);
+
+	if (strcmp(ent->classname, "func_door_rotating") == 0)
+	{
+		VectorCopy(mv->start_angles, ent->s.angles);
+	}
+	else
+	{
+		VectorCopy(mv->start_origin, ent->s.origin);
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+	}
+
+	mv->state = VMU_STATE_BOTTOM;
+	ent->think = NULL;
+	ent->nextthink = 0.0f;
+	VectorClear(ent->velocity);
+	VectorClear(ent->avelocity);
+
+	if (!(ent->flags & FL_TEAMSLAVE))
+	{
+		ent->s.sound = 0;
+	}
+
+	door_use_areaportals(ent, (qboolean)(so != 0));
+	SV_LinkEdict(ent);
+
+	if (VMU_Debug())
+	{
+		Com_Printf("VMU dbg apply: lump %d %s rest\n",
+			lumpidx, ent->classname);
+	}
+}
+
+/* Exact restore can land the player inside a snapped brush
+   (KillBox only clears edicts, never world/brushes): the camera
+   ends up inside a wall (fullscreen face). Walk straight up until
+   free. Never fall back to entry here: that would look like a
+   "returned to start" bug. */
+static void
+VMU_ResolvePlayerEmbedding(edict_t *pent)
+{
+	trace_t trace;
+	int mask, nudges;
+
+	if (!pent || !pent->inuse || !pent->client)
+	{
+		return;
+	}
+
+	if (pent->movetype == MOVETYPE_NOCLIP)
+	{
+		return;
+	}
+
+	mask = pent->clipmask ? pent->clipmask : MASK_SOLID;
+	nudges = 0;
+
+	while (nudges < 16)
+	{
+		trace = SV_Trace(pent->s.origin, pent->mins, pent->maxs,
+			pent->s.origin, pent, mask);
+
+		if (!trace.startsolid)
+		{
+			break;
+		}
+
+		pent->s.origin[2] += 8.0f;
+		nudges++;
+	}
+
+	if (nudges == 0)
+	{
+		return;
+	}
+
+	VectorCopy(pent->s.origin, pent->s.old_origin);
+	pent->client->ps.pmove.origin[2] = (short)(pent->s.origin[2] * 8.0f);
+	SV_LinkEdict(pent);
+
+	/* loud: an embedding means save/load put the player inside
+	   solid (fullscreen face). The cause hunt needs this line. */
+	Com_Printf("VMU: player un-stuck nudged up %d\n", nudges * 8);
+
+	if (trace.startsolid)
+	{
+		Com_Printf("VMU: player STILL stuck after nudge\n");
+	}
 }
 
 qboolean
@@ -130,16 +337,34 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	mkvl_save_t s;
 	int16_t *byspawn = NULL;
 	uint8_t *kept = NULL;
-	int i, e, lumpcount;
+	int i, e, lumpcount, culled = 0, maskfreed = 0;
 
 	if (!buf || !VMU_SpawnReady())
 	{
 		goto applyfail;
 	}
 
-	if (mkvl_parse(buf, len, &s) != 0)
 	{
-		goto applyfail;
+		int prc = mkvl_parse(buf, len, &s);
+
+		if (prc != 0)
+		{
+			if (err && errlen && !err[0])
+			{
+				if (prc == -3)
+				{
+					Q_strlcpy(err, "version mismatch (old save)",
+						errlen);
+				}
+				else
+				{
+					Q_strlcpy(err, "payload truncated",
+						errlen);
+				}
+			}
+
+			goto applyfail;
+		}
 	}
 
 	/* gates duros: skill e itemlist definen el lump */
@@ -179,6 +404,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	{
 		byspawn[i] = -1;
 	}
+
+	Mem_Zero(kept, (lumpcount + 7) / 8);
 
 	for (e = 1; e < num_edicts; e++)
 	{
@@ -229,6 +456,21 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		pers->health = (short)s.health;
 		pers->max_health = (short)(s.max_health ? s.max_health : 100);
 		pers->savedFlags = 0;
+
+		if (s.pflags & MKVL_PFLAG_GOD)
+		{
+			pers->savedFlags |= FL_GODMODE;
+		}
+
+		if (s.pflags & MKVL_PFLAG_NOTARGET)
+		{
+			pers->savedFlags |= FL_NOTARGET;
+		}
+
+		if (s.pflags & MKVL_PFLAG_POWERARMOR)
+		{
+			pers->savedFlags |= FL_POWER_ARMOR;
+		}
 
 		for (i = 0; i < s.itemcount; i++)
 		{
@@ -398,17 +640,69 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		ent->s.angles[PITCH] = 0.0f;
 		ent->s.angles[YAW] = m.yaw;
 		ent->s.angles[ROLL] = 0.0f;
+		ent->s.frame = (int)m.frame;
+		ent->s.skinnum = (int)m.skin;
+
+		if (m.mflags & MKVL_MFLAG_DEAD)
+		{
+			/* corpse: visible body, no AI (vanilla keeps
+			   corpses solid + shootable). Lying box like the
+			   *_dead endfuncs (tall standing box would absorb
+			   shots that visually miss); TOSS lets it settle */
+			ent->health = 0;
+			ent->takedamage = DAMAGE_YES;
+			ent->solid = SOLID_BBOX;
+			ent->movetype = MOVETYPE_TOSS;
+			ent->maxs[2] = ent->mins[2] + 16;
+			ent->enemy = NULL;
+			ent->svflags |= SVF_DEADMONSTER;
+
+			if ((m.mflags & MKVL_MFLAG_MIDDEATH) && !ent->deathtarget)
+			{
+				/* died mid-anim: replay it to completion
+				   instead of freezing mid-fall (settled
+				   corpses keep think NULL and stay put).
+				   die() needs deadflag clear (every die
+				   early-outs on DEAD_DEAD) and the fresh
+				   think (monster_think) to advance the
+				   move to its *_dead endfunc. */
+				ent->deadflag = DEAD_NO;
+				ent->enemy = &g_edicts[1];
+				ent->die(ent, &g_edicts[0], &g_edicts[1],
+					0, ent->s.origin);
+				SV_LinkEdict(ent);
+				continue;
+			}
+
+			ent->deadflag = DEAD_DEAD;
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+
+			SV_LinkEdict(ent);
+			continue;
+		}
 
 		SV_LinkEdict(ent);
 
-		if ((m.mflags & 1) && !world_only)
+		if ((m.mflags & MKVL_MFLAG_AGGRO) && !world_only)
 		{
+			/* resume the hunt properly: HuntTarget picks the
+			   run move (or stand for stand-ground), faces the
+			   enemy and plays the sight sound. Just setting
+			   enemy left them standing dumb (ai_stand without
+			   AI_STAND_GROUND never re-engages). */
 			ent->enemy = &g_edicts[1];
-			ent->show_hostile = level.time + 1.0f;
+			FoundTarget(ent);
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: aggro resume lump %d\n",
+					(int)m.spawn_idx);
+			}
 		}
 	}
 
-	/* muertos al guardar no tienen record: cull */
+	/* no record and no corpse: gibbed or missing -> cull */
 	for (e = 1; e < num_edicts; e++)
 	{
 		edict_t *ent = &g_edicts[e];
@@ -440,6 +734,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		if (!(kept[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
 		{
 			G_FreeEdict(ent);
+			culled++;
 		}
 	}
 
@@ -448,11 +743,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	{
 		const char *cn;
 		edict_t *ent;
+		int marked;
 
-		if (!(s.mask[i >> 3] & (uint8_t)(1 << (i & 7))))
-		{
-			continue;
-		}
+		marked = (s.mask[i >> 3] & (uint8_t)(1 << (i & 7))) != 0;
 
 		cn = VMU_SpawnClassName(i);
 
@@ -475,19 +768,119 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
+		/* Sin marca y puerta simple: forzar reposo. Los settle
+		   frames ya simularon el mapa fresco y un toque de
+		   spawn (p. ej. el soldado que nace sobre el trigger
+		   de la puerta base1 lump 250) la pudo poner en marcha;
+		   el save dice reposo. k7 (loop posterior) prevalece
+		   donde aplique. */
+		if (!marked &&
+			((strcmp(ent->classname, "func_door") == 0) ||
+			(strcmp(ent->classname, "func_door_rotating") == 0)) &&
+			(ent->use != door_secret_use) && MV(ent))
+		{
+			snap_rest(ent, i);
+			continue;
+		}
+
+		if (!marked)
+		{
+			continue;
+		}
+
 		switch (VMU_Classify(cn))
 		{
 		case VMUCLS_DOOR:
-		/* difiere del spawn: snap al extremo alterno. Fresco
-		   arranca en rest, luego el bit es "abierto/arriba",
-		   salvo plats sin target (rest = abajo -> arriba). */
+		/* differs from spawn: snap to the alternate end.
+		   Fresh spawns at rest, so the saved "near" position
+		   is not in the payload: to_end = 1 is the open/end
+		   side (untargeted plats rest at end -> 0).
+		   Relaunch lives in snap_door. */
 		{
 			int to_end = 1;
 
-			if ((strcmp(ent->classname, "func_plat") == 0) &&
+			/* secret doors run their own cycle on offsets from
+			   rest (0,0,0) and are renamed to func_door by
+			   their SP, so generic snap (which keys on
+			   classname) would force portals open + replay
+			   sounds on an unmoved door. Complete the opening
+			   instead, then resume the close timer (wait -1
+			   holds open). move4..move6 always finish the
+			   cycle, so this never leaves a stuck door. */
+			if (ent->use == door_secret_use)
+			{
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg apply: lump %d secret -> open, wait %.0f\n",
+						i, ent->wait);
+				}
+
+				VectorCopy(ent->pos2, ent->s.origin);
+				VectorCopy(ent->s.origin, ent->s.old_origin);
+				door_use_areaportals(ent, true);
+				KillBox(ent);
+				SV_LinkEdict(ent);
+
+				if (ent->wait == -1)
+				{
+					ent->think = NULL;
+					ent->nextthink = 0.0f;
+				}
+				else
+				{
+					ent->think = door_secret_move4;
+					ent->nextthink = level.time + ent->wait;
+				}
+
+				break;
+			}
+
+			/* START_OPEN doors rest open (pos1 post-swap): an
+			   away bit means shut. Snap shut with portals
+			   closed and no relaunch (vanilla stays shut until
+			   used again); relaunching door_go_down here would
+			   reopen it by itself after wait seconds. */
+			if (((strcmp(ent->classname, "func_door") == 0) ||
+				(strcmp(ent->classname, "func_door_rotating") == 0)) &&
+				(VMU_SpawnFlags(i) & 1))
+			{
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg apply: lump %d %s START_OPEN shut\n",
+						i, ent->classname);
+				}
+
+				if (strcmp(ent->classname,
+					"func_door_rotating") == 0)
+				{
+					VectorCopy(ent->pos2, ent->s.angles);
+				}
+				else
+				{
+					VectorCopy(ent->pos2, ent->s.origin);
+					VectorCopy(ent->s.origin,
+						ent->s.old_origin);
+				}
+
+				MV(ent)->state = VMU_STATE_BOTTOM;
+				door_use_areaportals(ent, false);
+				KillBox(ent);
+				SV_LinkEdict(ent);
+				ent->think = NULL;
+				ent->nextthink = 0.0f;
+				break;
+			}
+
+			if ((strncmp(ent->classname, "func_plat", 9) == 0) &&
 				!ent->targetname)
 			{
 				to_end = 0;
+			}
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: lump %d %s snap to_end %d\n",
+					i, ent->classname, to_end);
 			}
 
 			snap_door(ent, to_end);
@@ -496,10 +889,74 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		case VMUCLS_ITEM:
 		case VMUCLS_TRIG1:
-		case VMUCLS_WALL:
-			/* consumido/disparado/destruido */
+		case VMUCLS_BODY:
+		case VMUCLS_TRAIN:
 			G_FreeEdict(ent);
+			maskfreed++;
 			break;
+
+		case VMUCLS_BUTTON:
+		{
+			/* pressed at save: complete the press, then resume
+			   the return (wait -1 holds: stays down, spent, so
+			   a one-shot secret behind it can't be re-earned) */
+			VectorCopy(ent->pos2, ent->s.origin);
+			VectorCopy(ent->s.origin, ent->s.old_origin);
+			MV(ent)->state = VMU_STATE_TOP;
+			ent->s.frame = 1;
+			ent->s.effects &= ~EF_ANIM01;
+			ent->s.effects |= EF_ANIM23;
+			SV_LinkEdict(ent);
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: lump %d button spent\n",
+					i);
+			}
+
+			if (ent->wait == -1)
+			{
+				ent->think = NULL;
+				ent->nextthink = 0.0f;
+			}
+			else
+			{
+				ent->think = button_return;
+				ent->nextthink = level.time + ent->wait;
+			}
+
+			break;
+		}
+
+		case VMUCLS_WALL:
+		{
+			/* trigger-spawned walls marked solid need a
+			   respawn (a fresh copy would be non-solid);
+			   plain destroyed ones stay freed */
+			int sflags = VMU_SpawnFlags(i);
+
+			if ((sflags & 1) && !(sflags & 4))
+			{
+				ent->solid = (strcmp(ent->classname,
+					"misc_explobox") == 0) ?
+					SOLID_BBOX : SOLID_BSP;
+				ent->svflags &= ~SVF_NOCLIENT;
+
+				if (!(sflags & 2))
+				{
+					ent->use = NULL;
+				}
+
+				KillBox(ent);
+				SV_LinkEdict(ent);
+			}
+			else
+			{
+				G_FreeEdict(ent);
+				maskfreed++;
+			}
+			break;
+		}
 
 		case VMUCLS_LASER:
 			/* difiere del spawn: conmuta una vez */
@@ -529,7 +986,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (base[0] != 2)
 		{
-			goto applyfail;
+			continue;
 		}
 
 		idx = mkvl_get_u16(base, &q, MKVL_K2REC_SIZE, &isok);
@@ -543,12 +1000,19 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		{
 			edict_t *ent = &g_edicts[byspawn[idx]];
 
-			if (ent->inuse && ent->classname &&
-				((strcmp(ent->classname, "func_wall") == 0) ||
-				(strcmp(ent->classname, "func_explosive") == 0)))
+			if (!ent->inuse || !ent->classname)
 			{
-				ent->health = (int)hp;
+				continue;
 			}
+
+			/* any destructible wall class (func_wall,
+			   func_explosive, explobox, turret_breach) */
+			if (VMU_Classify(ent->classname) != VMUCLS_WALL)
+			{
+				continue;
+			}
+
+			ent->health = (int)hp;
 		}
 	}
 
@@ -564,7 +1028,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (base[0] != 5)
 		{
-			goto applyfail;
+			continue;
 		}
 
 		{
@@ -609,12 +1073,245 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
+	/* descubrimientos del nivel (ambos modos: son estado del
+	   mundo, no del jugador; los totales se recuentan en el
+	   SpawnEntities fresco) */
+	if (s.has_stats)
+	{
+		level.found_secrets = (int)s.secrets;
+		level.found_goals = (int)s.goals;
+	}
+
+	/* --- k6: trenes (retoman recorrido) --- */
+	for (i = 0; i < s.k6count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k6 +
+			(size_t)i * MKVL_K6REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, corner;
+		uint8_t flags;
+		float ox, oy, oz, wl;
+		edict_t *ent, *cent;
+		vec3_t dest;
+
+		if (base[0] != 6)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K6REC_SIZE, &isok);
+		flags = mkvl_get_u8(base, &q, MKVL_K6REC_SIZE, &isok);
+		corner = (int)mkvl_get_u16(base, &q, MKVL_K6REC_SIZE, &isok);
+		ox = mkvl_get_f32(base, &q, MKVL_K6REC_SIZE, &isok);
+		oy = mkvl_get_f32(base, &q, MKVL_K6REC_SIZE, &isok);
+		oz = mkvl_get_f32(base, &q, MKVL_K6REC_SIZE, &isok);
+		wl = mkvl_get_f32(base, &q, MKVL_K6REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(corner < 0) || (corner >= lumpcount) ||
+			(byspawn[idx] < 0) || (byspawn[corner] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+		cent = &g_edicts[byspawn[corner]];
+
+		if (!ent->inuse || !cent->inuse || !ent->classname ||
+			(VMU_Classify(ent->classname) != VMUCLS_TRAIN))
+		{
+			continue;
+		}
+
+		/* reanuda donde iba: la esquina destino manda */
+		ent->s.origin[0] = ox;
+		ent->s.origin[1] = oy;
+		ent->s.origin[2] = oz;
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+		ent->target = cent->target;
+		ent->target_ent = cent;
+		MV(ent)->wait = cent->wait;
+		MV(ent)->state = VMU_STATE_TOP;
+		ent->activator = &g_edicts[1];
+		SV_LinkEdict(ent);
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: train lump %d corner %d%s\n",
+				idx, corner,
+				(flags & 2) ? " stopped" :
+				((flags & 1) ? " waiting" : " rolling"));
+		}
+
+		if (flags & 2)
+		{
+			ent->spawnflags &= ~VMU_TRAIN_START_ON;
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+			ent->s.sound = 0;
+		}
+		else if (flags & 1)
+		{
+			ent->spawnflags |= VMU_TRAIN_START_ON;
+			ent->think = train_next;
+			ent->nextthink = level.time + wl;
+			ent->s.sound = 0;
+		}
+		else
+		{
+			ent->spawnflags |= VMU_TRAIN_START_ON;
+			if (!(ent->flags & FL_TEAMSLAVE))
+			{
+				if (MV(ent)->sound_start)
+				{
+					GAME_StartSound(ent,
+						CHAN_NO_PHS_ADD + CHAN_VOICE,
+						MV(ent)->sound_start, 1,
+						ATTN_STATIC, 0);
+				}
+
+				ent->s.sound = MV(ent)->sound_middle;
+			}
+
+			VectorSubtract(cent->s.origin, ent->mins, dest);
+			VectorCopy(ent->s.origin,
+				MV(ent)->start_origin);
+			VectorCopy(dest, MV(ent)->end_origin);
+			Move_Calc(ent, dest, train_wait);
+		}
+	}
+
+	/* --- k7: movers a mitad de recorrido (retoman la pierna) --- */
+	for (i = 0; i < s.k7count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k7 +
+			(size_t)i * MKVL_K7REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, dest;
+		float ox, oy, oz;
+		edict_t *ent;
+		int is_rot, is_plat, is_button;
+
+		if (base[0] != 7)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K7REC_SIZE, &isok);
+		dest = (int)mkvl_get_u8(base, &q, MKVL_K7REC_SIZE, &isok);
+		ox = mkvl_get_f32(base, &q, MKVL_K7REC_SIZE, &isok);
+		oy = mkvl_get_f32(base, &q, MKVL_K7REC_SIZE, &isok);
+		oz = mkvl_get_f32(base, &q, MKVL_K7REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0) || ((dest != 0) && (dest != 1)))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname || !MV(ent))
+		{
+			continue;
+		}
+
+		is_rot = (strcmp(ent->classname,
+			"func_door_rotating") == 0);
+		is_plat = (strncmp(ent->classname, "func_plat", 9) == 0);
+		is_button = (strcmp(ent->classname, "func_button") == 0);
+
+		if ((!is_rot && !is_plat && !is_button &&
+			(strcmp(ent->classname, "func_door") != 0)) ||
+			(ent->use == door_secret_use))
+		{
+			continue;
+		}
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k7 lump %d %s dest %d pos %.0f %.0f %.0f\n",
+				idx, ent->classname, dest, ox, oy, oz);
+		}
+
+		/* mismas cajas que el viaje original: la puerta
+		   empuja (KillBox); si el jugador estorba, el
+		   door_blocked vainilla lo resuelve (daño + reversa) */
+		if (is_rot)
+		{
+			ent->s.angles[0] = ox;
+			ent->s.angles[1] = oy;
+			ent->s.angles[2] = oz;
+			MV(ent)->state = dest ? VMU_STATE_UP : VMU_STATE_DOWN;
+
+			if (!(ent->flags & FL_TEAMSLAVE))
+			{
+				ent->s.sound = MV(ent)->sound_middle;
+			}
+
+			AngleMove_Calc(ent,
+				dest ? door_hit_top : door_hit_bottom);
+		}
+		else
+		{
+			ent->s.origin[0] = ox;
+			ent->s.origin[1] = oy;
+			ent->s.origin[2] = oz;
+			VectorCopy(ent->s.origin, ent->s.old_origin);
+			MV(ent)->state = dest ? VMU_STATE_UP : VMU_STATE_DOWN;
+
+			if (!(ent->flags & FL_TEAMSLAVE))
+			{
+				ent->s.sound = MV(ent)->sound_middle;
+			}
+
+			if (is_plat)
+			{
+				Move_Calc(ent,
+					dest ? MV(ent)->end_origin :
+						MV(ent)->start_origin,
+					dest ? plat_hit_bottom : plat_hit_top);
+			}
+			else if (is_button)
+			{
+				Move_Calc(ent,
+					dest ? MV(ent)->end_origin :
+						MV(ent)->start_origin,
+					dest ? button_wait : button_done);
+			}
+			else
+			{
+				/* abriendo o cerrando: el portal queda
+				   abierto hasta el extremo (lo cierra
+				   door_hit_bottom al llegar) */
+				door_use_areaportals(ent, true);
+				Move_Calc(ent,
+					dest ? MV(ent)->end_origin :
+						MV(ent)->start_origin,
+					dest ? door_hit_top : door_hit_bottom);
+			}
+		}
+
+		KillBox(ent);
+		SV_LinkEdict(ent);
+	}
+
 	/* --- jugador: exacto o entrada --- */
 	{
 		edict_t *pent = &g_edicts[1];
 
 		if (world_only)
 		{
+			/* Backtrack re-entry: vanilla transition placement
+			   at the entry spot (game.spawnpoint from the
+			   map$spot). The shell short-circuits
+			   ClientBegin->PutClientInServer (body already
+			   inuse), so without this the player stays at the
+			   shell origin (map origin) instead of the entry. */
+			PutClientInServer(pent);
+			VMU_ResolvePlayerEmbedding(pent);
 			goto done;
 		}
 
@@ -668,12 +1365,20 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			}
 		}
 
-		if (!KillBox(pent))
+		if (s.pflags & MKVL_PFLAG_NOCLIP)
+		{
+			/* testing: keep flying through walls; KillBox
+			   would telefrag the player out of geometry */
+			pent->movetype = MOVETYPE_NOCLIP;
+		}
+		else if (!KillBox(pent))
 		{
 			Com_DPrintf("%s: spawn spot blocked\n", __func__);
 		}
 
 		SV_LinkEdict(pent);
+
+		VMU_ResolvePlayerEmbedding(pent);
 
 		pent->client->newweapon = pent->client->pers.weapon;
 		ChangeWeapon(pent);
@@ -685,6 +1390,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	}
 
 done:
+	Com_Printf("VMU: applied %s (mons %d culled %d mask %d k2 %d k5 %d k6 %d k7 %d).\n",
+		world_only ? "world-only" : "full", s.moncount, culled,
+		maskfreed, s.k2count, s.k5count, s.k6count, s.k7count);
 	Com_DPrintf("%s: applied world_only=%d org=(%.0f %.0f %.0f)\n",
 		__func__, world_only, g_edicts[1].s.origin[0],
 		g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);

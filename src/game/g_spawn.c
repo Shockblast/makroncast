@@ -482,7 +482,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		if (ent->inuse)
 		{
 			VMU_SpawnRecord((int)(ent - g_edicts), lumpidx,
-				ent->classname, ent->spawnflags);
+				ent->classname, ent->spawnflags, ent->health);
 		}
 
 		lumpidx++;

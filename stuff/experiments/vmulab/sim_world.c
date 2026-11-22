@@ -44,9 +44,9 @@ world_build(const world_t *w, mkvl_save_t *s, wscratch_t *ws)
 			changed = (e->live == 1);
 			break;
 		case W_WALL:
-			if (e->live == 1)
+			if ((e->live == 1) || (e->live == 3))
 			{
-				changed = 1;	/* destruido */
+				changed = 1;	/* destroyed, or doomed (fuse lit) */
 			}
 			else if (e->live == 2)
 			{
@@ -62,31 +62,48 @@ world_build(const world_t *w, mkvl_save_t *s, wscratch_t *ws)
 			}
 			break;
 		case W_MON:
+			if (e->live == 4)
+			{
+				break;	/* gibbed/freed: no record (engine:
+					   health <= gib_health). The cull
+					   keeps the fresh copy gone. */
+			}
+
+			if (nmon >= W_MAXMONS)
+			{
+				return -3;
+			}
+
 			if (e->live == 1)
 			{
-				if (nmon >= W_MAXMONS)
-				{
-					return -3;
-				}
-
-				ws->mons[nmon].spawn_idx = (uint16_t)i;
-				ws->mons[nmon].cls = 0;
 				ws->mons[nmon].health = e->hp;
-				ws->mons[nmon].origin[0] = e->org[0];
-				ws->mons[nmon].origin[1] = e->org[1];
-				ws->mons[nmon].origin[2] = e->org[2];
-				ws->mons[nmon].yaw = e->yaw;
 				ws->mons[nmon].mflags = (uint8_t)(e->aggro & 1);
-				nmon++;
 			}
-			/* muerto: sin record (restaura muerto) */
+			else
+			{
+				/* corpse present: pose record, DEAD bit */
+				ws->mons[nmon].health = 0;
+				ws->mons[nmon].mflags = 2;
+			}
+
+			ws->mons[nmon].spawn_idx = (uint16_t)i;
+			ws->mons[nmon].cls = 0;
+			ws->mons[nmon].origin[0] = e->org[0];
+			ws->mons[nmon].origin[1] = e->org[1];
+			ws->mons[nmon].origin[2] = e->org[2];
+			ws->mons[nmon].yaw = e->yaw;
+			ws->mons[nmon].frame = (uint16_t)e->frame;
+			ws->mons[nmon].skin = (uint16_t)e->skin;
+			nmon++;
 			break;
 		case W_LASER:
 			changed = ((e->live & 1) != e->laser_on) ||
 				((e->live & 2) != 0);
 			break;
 		case W_TRIG1:
-			changed = (e->live == 1);
+			/* fired = gone; fired-pending-free (1-frame race)
+			   counts as consumed too (the free is scheduled) */
+			changed = (e->live == 1) || (e->live == 2);
 			break;
 		default:
 			break;
@@ -248,7 +265,8 @@ world_apply(world_t *w, const uint8_t *payload, size_t len, int world_only)
 		w->ents[idx].hp = hp;
 	}
 
-	/* 3. Monstruos: con record = vivos con pose; sin record = muertos. */
+	/* 3. Monsters: record = as saved (live pose or corpse);
+	   no record = gone (gibbed/removed). */
 	for (i = 0; i < w->nents; i++)
 	{
 		if (w->ents[i].kind == W_MON)
@@ -272,13 +290,23 @@ world_apply(world_t *w, const uint8_t *payload, size_t len, int world_only)
 			return -6;
 		}
 
-		w->ents[m.spawn_idx].live = 1;
+		if (m.mflags & 2)
+		{
+			w->ents[m.spawn_idx].live = 0;	/* corpse stays */
+		}
+		else
+		{
+			w->ents[m.spawn_idx].live = 1;
+		}
+
 		w->ents[m.spawn_idx].hp = m.health;
 		w->ents[m.spawn_idx].org[0] = m.origin[0];
 		w->ents[m.spawn_idx].org[1] = m.origin[1];
 		w->ents[m.spawn_idx].org[2] = m.origin[2];
 		w->ents[m.spawn_idx].yaw = m.yaw;
 		w->ents[m.spawn_idx].aggro = m.mflags & 1;
+		w->ents[m.spawn_idx].frame = m.frame;
+		w->ents[m.spawn_idx].skin = m.skin;
 	}
 
 	/* 4. Drops del jugador (k5). */
@@ -362,18 +390,44 @@ world_diff(const world_t *a, const world_t *b, int world_only)
 		const went_t *x = &a->ents[i], *y = &b->ents[i];
 		int same = x->live == y->live;
 
+		/* pending-free counts as consumed (the free is scheduled) */
+		if (x->kind == W_TRIG1 && x->live == 2 && y->live == 1)
+		{
+			same = 1;
+		}
+
 		if (x->kind == W_MON && x->live == 1)
 		{
 			same = same && x->hp == y->hp &&
 				feq(x->org[0], y->org[0]) &&
 				feq(x->org[1], y->org[1]) &&
 				feq(x->org[2], y->org[2]) &&
-				feq(x->yaw, y->yaw) && x->aggro == y->aggro;
+				feq(x->yaw, y->yaw) && x->aggro == y->aggro &&
+				x->frame == y->frame && x->skin == y->skin;
+		}
+
+		if (x->kind == W_MON && x->live == 0)
+		{
+			same = same && x->frame == y->frame &&
+				x->skin == y->skin;
+		}
+
+		/* gibbed at save restores gone (no record; apply
+		   zeroes every monster, records bring back the rest) */
+		if (x->kind == W_MON && x->live == 4)
+		{
+			same = (y->live == 0);
 		}
 
 		if (x->kind == W_WALL && x->live == 2)
 		{
 			same = same && x->hp == y->hp;
+		}
+
+		/* doomed at save restores destroyed (fuse already lit) */
+		if (x->kind == W_WALL && x->live == 3 && y->live == 1)
+		{
+			same = 1;
 		}
 
 		if (!same)

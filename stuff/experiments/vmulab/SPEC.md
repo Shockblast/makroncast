@@ -1,4 +1,4 @@
-# MKVL v0 — VMU save container spec (lab)
+# MKVL v1 — VMU save container spec (lab)
 
 Derived from `IA/PLAN-vmu-saves.md` (reverted in `ba3bd400`) and
 `vmu.h` v2. Checked against the reference KOS
@@ -18,7 +18,7 @@ Derived from `IA/PLAN-vmu-saves.md` (reverted in `ba3bd400`) and
 - `serverflags` (`0xFF` mask) and `spawnpoint` (64 B) **are saved**
   (proven softlocks without them: `base3$base2a` vs `base3$train`).
 - Name/controls/graphics stay out (they live in `config.cfg`).
-- Corpses/gibs/projectiles out (cosmetic). Trains reset to
+- Gibs/projectiles out (cosmetic). Trains reset to
   start. Half-moved doors snap to the near end.
 
 ## 1. Budget: 10 KB
@@ -53,26 +53,26 @@ the archived maps — `SV_GameMap_f`):
 
 | Unit | Maps | Payload | VMS 1 icon | VMS 3 icons |
 |---|---|---|---|---|
-| U1 base (base1-3, train) | 4 | 5190 B | 6272 B / 12 blk | 7296 B / 14 blk |
-| U2 bunker (bunk1, ware1-2) | 3 | 4482 B | 5248 B / 10 blk | 6272 B / 12 blk |
-| U3 jail (jail1-5, security) | 6 | 7191 B | 8320 B / 16 blk | 9344 B / 18 blk |
-| U4 mines (mintro, mine1-4) | 5 | 5386 B | 6272 B / 12 blk | 7296 B / 14 blk |
-| U5 factory (fact1-3) | 3 | 2628 B | 3712 B / 7 blk | 4736 B / 9 blk |
-| U6 plant (power1-2, cool1, waste1-3) | 6 | 7609 B | 8320 B / 16 blk | 9344 B / 18 blk |
-| U7 biggun | 1 | 528 B | 1664 B / 3 blk | 2688 B / 5 blk |
-| U8 hangar (hangar1-2, lab, command, strike, space) | 6 | 8182 B | 8832 B / 17 blk | 9856 B / 19 blk |
-| U9 city (city1-3) | 3 | 5785 B | 6784 B / 13 blk | 7808 B / 15 blk |
-| U10 bosses (boss1-2) | 2 | 810 B | 1664 B / 3 blk | 2688 B / 5 blk |
+| U1 base (base1-3, train) | 4 | 5962 B | 6784 B / 13 blk | 7808 B / 15 blk |
+| U2 bunker (bunk1, ware1-2) | 3 | 5154 B | 6272 B / 12 blk | 7296 B / 14 blk |
+| U3 jail (jail1-5, security) | 6 | 8235 B | 9344 B / 18 blk | 10368 B / 20 blk |
+| U4 mines (mintro, mine1-4) | 5 | 6154 B | 7296 B / 14 blk | 8320 B / 16 blk |
+| U5 factory (fact1-3) | 3 | 2984 B | 3712 B / 7 blk | 4736 B / 9 blk |
+| U6 plant (power1-2, cool1, waste1-3) | 6 | 8725 B | 9856 B / 19 blk | 10880 B / 21 blk |
+| U7 biggun | 1 | 588 B | 1664 B / 3 blk | 2688 B / 5 blk |
+| U8 hangar (hangar1-2, lab, command, strike, space) | 6 | 9390 B | 10368 B / 20 blk | 11392 B / 22 blk |
+| U9 city (city1-3) | 3 | 6689 B | 7808 B / 15 blk | 8832 B / 17 blk |
+| U10 bosses (boss1-2) | 2 | 882 B | 1664 B / 3 blk | 2688 B / 5 blk |
 
-Signed v1 ceiling: **typical ≤ 10 KB** (better than expected; the worst
-real unit is 8.8 KB with 1 icon). Upper bounds: full mask + every
-monster alive.
+Signed v1 ceiling: **typical ≤ 10 KB** (worst real unit U8: 10.1 KB
+with 1 icon — at the edge; typical units sit at 4–8 KB). Upper bounds:
+full mask + every monster alive.
 
 ## 2. Payload layout (all LE, explicit offsets)
 
 ```
  0  magic[4]      "MKVL"
- 4  version u8    (= 0)
+ 4  version u8    (= 1; older rejected loudly, never shipped)
  5  fletcher u16  Fletcher-16 of bytes [7..len)
  7  skill u8      0-3
  8  map_id u8     index into the §4 table
@@ -83,9 +83,12 @@ monster alive.
 13  itemcount u16 number of inventory entries that follow
 15  spawnpoint[64] (never truncate: >63 → reject)
 79  inventory u16[itemcount]
-..  moncount u16 + 22 B records:
-      spawn_idx u16, cls u8, health u16, origin 3xf32, yaw f32, mflags u8
-      bit0 mflags = aggro (enemy = player, immediate hunt)
+..  moncount u16 + records (26 B v1 / 22 B v0):
+      spawn_idx u16, cls u8, health u16, origin 3xf32, yaw f32,
+      mflags u8, frame u16, skin u16 (frame/skin v1 only)
+      bit0 mflags = aggro (enemy = player, immediate hunt via
+      FoundTarget on apply); bit1 = corpse (health ignored, exact
+      pose + death frame, no AI)
       spawner escape: spawn_idx = 0xFFFF, cls = type_id + 1 (§4 table)
 ..  entcount u16 + ceil(entcount/8) mask bytes
       bit i = lump entity i in alternate/consumed state (§3)
@@ -94,6 +97,9 @@ monster alive.
 ..  k5count u16 + 14 B records (kind u8=5, item u8, origin 3xf32):
       player-dropped items (typically 0 in SP)
 ..  player: origin 3xf32 + pitch,yaw 2xf32 + pflags u8 (21 B)
+      bit0 = onground; bit1 = exact-respawn; testing cheats:
+      bit2 ducked, bit3 god, bit4 notarget, bit5 powerarmor,
+      bit6 noclip (zero size cost)
 ..  caps: 6x u16 ammo caps (bullets/shells/rockets/grenades/
       cells/slugs, 12 B). Optional tail: missing in early v0
       saves → defaults `{200,100,50,50,200,50}` (InitClientPersistant).
@@ -105,22 +111,107 @@ monster alive.
       (air/falling → fallback to the level entry, never a fatal fall)
 ```
 
-Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 22,
-`VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_PLAYER_SIZE` = 21.
+Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
+`VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_K6REC_SIZE` = 22,
+`VMU_K7REC_SIZE` = 16, `VMU_PLAYER_SIZE` = 21.
 `VMU_MAX_PAYLOAD` = 4096 (one map never exceeds it; worst measured ~2 KB).
+Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
+defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
+absent → 0, keep the fresh counts) + k6 (`u16` count + `k6`
+records, tolerant: absent → 0) + k7 (`u16` count + `k7`
+records, tolerant: absent → 0). Totals are recomputed by the fresh
+spawn; only the found counts persist.
 
 ## 3. Mask semantics (bit i ↔ lump entity i, stable order)
 
 Build: for each edict of a listed class with non-spawn state → 1.
 Restore: `switch (lump classname at i)`:
 
-- `func_door/rotating/plat/train` in alternate → snap to open/extended/end.
-- Destroyed `func_wall/explosive`, fired `trigger_once/counter`,
-  picked-up `item/weapon/ammo/key` → `G_FreeEdict`.
+- `func_door/rotating/plat` in alternate → snap to the
+  alternate end (open/end side; untargeted plats rest at end).
+  Doors: open end = TOP + portal open + auto-close
+  relaunched like `door_hit_top` (killing the think would freeze an
+  auto-close door open forever); closed end = BOTTOM + portal closed.
+  Mid-travel movers (state UP/DOWN at save) take a k7 record
+  (`spawn_idx u16` + `dest u8`, 1 = end side + exact `origin[3]`,
+  `s.angles` for rotating): the apply puts them back on the saved
+  spot and resumes the same leg via `Move_Calc`/`AngleMove_Calc`
+  (PC-like), so a half-open door neither snaps nor reopens.
+  Doors already at an end keep the old rule: displaced-from-rest
+  sets the bit (snap + relaunch), moving back toward rest sets no
+  bit (fresh already matches). Unmarked plain/rotating doors are
+  forced to rest anyway (`snap_rest`: the 2 settle frames before
+  PostSpawn already simulated the fresh map and a spawn touch —
+  e.g. a monster born overlapping the trigger field, like base1
+  lump 250's soldier — may have set a shut door moving).
+  START_OPEN doors rest open, so
+  their home-bound direction is inverted (`spawnflags & 1` is
+  already recorded per lump). Secrets keep the mask path (their
+  5-step cycle always completes to open).
+  Plats: TOP = up end, BOTTOM = down end; untargeted loopers resume
+  their cycle (`plat_go_up/down` in 3 s like the hit funcs). No
+  anti-trap freeze: a relaunch that would hit the exactly-placed
+  player is resolved the vanilla way (`door_blocked`/`plat_blocked`
+  damage + reverse instead of telefragging or trapping; `KillBox`
+  only runs before the player is placed, so it can never hit them).
+  Exact placement inside a snapped brush is walked straight up until free
+  (`KillBox` only clears edicts, never brushes).
+- `func_train` engaged (target corner latched) → k6 record
+  (`spawn_idx u16` + `flags u8`, bit0 = waiting, bit1 = stopped +
+  `corner u16`, lump of the target `path_corner` + `origin[3]` +
+  `waitleft f32`, remaining dwell): resume toward that corner
+  (`Move_Calc` mirrors `train_next`; waiting re-arms `train_next`
+  after the remaining dwell; stopped stays put). Never-engaged
+  trains carry nothing (fresh spawns wait the same); missing
+  (killtarget-freed) ones free their fresh copy via mask bit.
+- Backtrack re-entry (world-only, no pending): the player is
+  placed by `PutClientInServer` at the entry spot
+  (`game.spawnpoint` from the `map$spot`), i.e. vanilla transition
+  placement. (The PostSpawn shell would otherwise short-circuit
+  `ClientBegin` and leave the player at the shell origin.) World
+  comes from the stash; `AUTO` still refreshes (now with a real
+  player position).
+- `func_button` pressed at save → bit: restore depressed (`pos2`,
+  TOP + return relaunch, `wait -1` holds with no think). A spent
+  one-shot secret behind it can't be re-earned after load; a
+  missing (killtarget-freed) button frees its fresh copy. Untouched
+  buttons need nothing (fresh spawns out). A button caught
+  mid-press/return (state UP/DOWN) takes a k7 record instead and
+  finishes the stroke after load.
+- Destroyed `func_wall/explosive`, fired `trigger_once/counter`
+  (live with `think == G_FreeEdict` counts as fired: the free is
+  already scheduled — closes the 1-frame save/load race),
+  picked-up `item/weapon/ammo/key` → `G_FreeEdict`. A live wall
+  with `think == barrel_explode` counts as destroyed too (fuse
+  lit via `barrel_delay`, blows in 0.2 s; benign persistent thinks
+  like `M_droptofloor` on resting barrels or `turret_breach_think`
+  never count).
+- Damaged-not-destroyed walls → k2 with exact health, compared
+  against SPAWN health (exploboxes never set `max_health`). A lit
+  fuse (`think == barrel_explode`) can't be unfired. Trigger-spawned walls
+  (`spawnflags & 1`, not `START_ON`)
+  that are missing were never triggered — no bit (fresh copies lack
+  them too); if solid at save they get a bit and the apply respawns
+  them instead of freeing.
 - `func_button`, relays, `target_*`, timers, water, areaportals → no
   action (stateless or derived: portals follow doors,
   `crosslevel_target` follows `serverflags`).
-- Monsters → never bit (they go in records). `entcount` ≠ lump → reject.
+- Monsters → never bit by themselves (live ones go in records with
+  pose + frame + pain skin; dead-but-present ones go as corpse records
+  with exact pose + death frame + lying box, no AI). Gibbed
+  (health <= gib_health, same threshold the die funcs use) leave no
+  record: vaporized, the cull keeps them gone. Mid-death corpses
+  (death move still running at save: frame < lastframe of
+  currentmove) replay `die()` on load to completion instead of
+  freezing mid-fall; settled ones stay frozen.
+  Gibbed/freed ones stay culled (gone). `entcount` ≠ lump → reject.
+  Lying bbox like the `*_dead` endfuncs (`maxs[2] = mins[2] + 16`,
+  TOSS to settle); a tall standing box would absorb shots that
+  visually miss. Gibbed/freed ones stay culled (gone).
+  Aggro restores via `FoundTarget` (hunt/run/sight), not by just
+  setting `enemy`: a set enemy with a fresh stand move never re-engages
+  (`ai_stand` without `AI_STAND_GROUND` only calls `FindTarget`,
+  which returns true without hunting when the enemy is already set).
 - `target_laser` → bit = state differs from spawn (switched off or
   `killtarget`-removed). Measured with `wiring.py`: 150 lasers in
   18 maps; 27 with one-shot upstream (city3 com3–com7,
@@ -131,6 +222,18 @@ Restore: `switch (lump classname at i)`:
 - `func_rotating` with START_ON → no bit (self-animated; on a fresh
   map it keeps spinning on its own). Without this exception the snap
   would freeze it.
+- `func_door_secret` (renamed to `func_door` by its SP, runs on
+  offsets from rest 0,0,0: `origin == pos1` never holds) → bit =
+  `origin != 0` only, detected via `use == door_secret_use`.
+  Without this an untouched secret reads as moved on every save.
+  Restore completes the opening (`pos2`, portals open) and resumes
+  the close timer (`door_secret_move4` + `wait`, `wait -1` holds);
+  a generic snap would force portals open + replay sounds on an
+  unmoved door seconds after load.
+- `func_door/rotating` with START_OPEN (rest = open `pos1`) saved
+  shut → snap shut with portals closed and no relaunch (vanilla
+  stays shut until used); relaunching `door_go_down` there would
+  reopen it by itself after `wait` seconds.
 - Sleeping monsters (`SVF_NOCLIENT`, trigger-spawn) → no record and
   the cull spares them (on fresh they wait the same; deleting them
   would break the trigger).
@@ -189,6 +292,10 @@ first (build→pack→write→read→apply), the chrome later.
   heap free-list (deterministic crash on the 2nd `gamemap`,
   caught by bisection; zero issues in BSS). Graceful:
   out-of-range indices are ignored with a warning.
+  Every spawn path clears the slot (`G_InitEdict` is the choke
+  point: gibs/debris/noise bypass `G_Spawn` via
+  `G_SpawnOptional`, and a stale lump would fake a freed entity
+  as present and clear its mask bit on the next save).
 - HW checklist: not duplicated here; the source is `wiring.py`
   (always the same version): city3 com3–com7, jail1 t35–119, boss1 arena,
   barrels (22 maps), turrets (jail1/strike).

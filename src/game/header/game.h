@@ -134,6 +134,7 @@ void ClientDisconnect(edict_t *ent);
 void ClientCommand(edict_t *ent);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
 void G_RunFrame(void);
+void G_RefreshViewGunindex(void);
 void ServerCommand(void);
 
 /* global variables shared between the game and the server */

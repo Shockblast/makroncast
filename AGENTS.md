@@ -638,6 +638,21 @@ Environment Constants; past SH-4 bugs live under SH-4 / Dreamcast Pitfalls.
 - For view-dependent symptoms, correlate log timestamps with camera.
   Prefer serial logs over the in-game console (it scrolls) — see Development notes.
 
+### 3. Joint live debug (PC)
+The game client ignores stdin (`Sys_ConsoleInput` only runs dedicated), so a
+debugger drives it via `call (void)Cbuf_AddText("cmd\n")` while stopped.
+`runpc --tmux` shares one live session between owner (plays) and guest
+(inspects); impl in `stuff/tools/python/run/engine.py` (`_exec_shared`
+uses only ancient tmux primitives: `has-session` + `new -d` + `attach`).
+Owner's terminal IS the session (`mkdc-q2`); guest uses
+`tmux capture-pane -t mkdc-q2 -p` (read) + `send-keys` (write).
+Re-attach with `tmux attach -t mkdc-q2`, reset with `tmux kill-session`.
+Protocol: guest never touches a running game unannounced — owner says
+"mira", guest inspects (`p`/`call`/backtrace), guest says "sigue".
+While the guest holds it stopped, the game (and its clock) is frozen.
+(No gdbserver path: a second tracer can never attach to a ptraced
+process, and tmux already covers the joint case with a better UX.)
+
 ## SH-4 / Dreamcast Pitfalls
 
 Distilled from bugs fixed in this repo. Each item is a rule plus why it matters and the fix.

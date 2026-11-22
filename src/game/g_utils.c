@@ -527,6 +527,12 @@ G_InitEdict(edict_t *e)
 	e->health = 0;
 	e->takedamage = DAMAGE_NO;
 	e->deadflag = DEAD_NO;
+
+	/* VMU tracking: a reused slot must not inherit its previous
+	   occupant's lump (gibs/debris/noise bypass G_Spawn via
+	   G_SpawnOptional; a stale lump would fake the entity as
+	   present and clear its mask bit on the next save). */
+	VMU_SpawnClear((int)(e - g_edicts));
 }
 
 /*
@@ -620,6 +626,27 @@ G_Spawn(void)
 	VMU_SpawnClear((int)(e - g_edicts));
 
 	return e;
+}
+
+/*
+ * Classic restores carry a raw ps.gunindex from the file; if the model
+ * table precached in a different order than at save time, the index
+ * points at another model (e.g. armor rendered as the view weapon).
+ * Recompute it from pers like PutClientInServer does.
+ */
+void
+G_RefreshViewGunindex(void)
+{
+	edict_t *pent = &g_edicts[1];
+
+	if (!pent->inuse || !pent->client || !pent->client->pers.weapon ||
+		!pent->client->pers.weapon->view_model)
+	{
+		return;
+	}
+
+	pent->client->ps.gunindex =
+		SV_ModelIndex(pent->client->pers.weapon->view_model);
 }
 
 /*

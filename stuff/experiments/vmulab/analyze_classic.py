@@ -49,8 +49,8 @@ def parse_bsp(path):
 
 
 def project(nent, nmon, nitem=ITEMCOUNT, icons=1):
-    payload = (79 + nitem * 2 + 2 + nmon * 22 + 2 +
-               (nent + 7) // 8 + 2 + 2 + 21 + 12)
+    payload = (79 + nitem * 2 + 2 + nmon * 26 + 2 +
+               (nent + 7) // 8 + 2 + 2 + 21 + 12 + 4 + 2)
     # En tarjeta: align_up(128 + 512*icons + payload), cf. SPEC §1.
     blocks = (128 + 512 * icons + payload + 511) // 512
     return payload, blocks

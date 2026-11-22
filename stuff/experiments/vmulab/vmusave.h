@@ -1,5 +1,5 @@
 /*
- * MKVL v0 container codec (from vmulab; libc only, no dependencies).
+ * MKVL v1 container codec (from vmulab; libc only, no dependencies).
  * Shared by game, server and tools on every platform. All multibyte
  * fields are little-endian, read/written with the cursor helpers
  * (never dereference structs over the buffer: unaligned offsets
@@ -17,7 +17,7 @@
 #define MKVL_MAGIC_1 'K'
 #define MKVL_MAGIC_2 'V'
 #define MKVL_MAGIC_3 'L'
-#define MKVL_VERSION 0
+#define MKVL_VERSION 1
 
 #define MKVL_SPAWNPOINT_LEN 64
 #define MKVL_MAX_INVENTORY 256
@@ -25,18 +25,35 @@
 #define MKVL_SPAWN_NONE 0xFFFFu
 #define MKVL_MAX_UNIT_MAPS 8
 
+/* Engine implementation tag (bump on behavior changes; printed by
+   vmustat and vmu_check so saves/reports trace back to a binary). */
+#define VMU_IMPL_VERSION 9
+
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79
 
-#define MKVL_MONREC_SIZE 22	/* idx u16 + cls u8 + hp u16 + org 12 + yaw 4 + fl 1 */
+#define MKVL_MONREC_SIZE 26	/* idx u16 + cls u8 + hp u16 + org 12 + yaw 4 + fl 1 + frame u16 + skin u16 */
 #define MKVL_K2REC_SIZE 5	/* kind u8 + idx u16 + hp u16 */
 #define MKVL_K5REC_SIZE 14	/* kind u8 + item u8 + org 12 */
+#define MKVL_K6REC_SIZE 22	/* kind u8 + idx u16 + flags u8 + corner u16 + org 12 + waitleft 4 */
+#define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
 #define MKVL_PFLAG_ONGROUND 1
 #define MKVL_PFLAG_EXACT 2
 #define MKVL_PFLAG_DUCKED 4
+#define MKVL_PFLAG_GOD 8		/* testing: godmode */
+#define MKVL_PFLAG_NOTARGET 16	/* testing: notarget */
+#define MKVL_PFLAG_POWERARMOR 32	/* testing: protection */
+#define MKVL_PFLAG_NOCLIP 64		/* testing: noclip */
+#define MKVL_PFLAG_CHEATS (MKVL_PFLAG_GOD | MKVL_PFLAG_NOTARGET | \
+	MKVL_PFLAG_POWERARMOR | MKVL_PFLAG_NOCLIP)
+
+/* mflags bits */
+#define MKVL_MFLAG_AGGRO 1	/* saw the player, hunts on load */
+#define MKVL_MFLAG_DEAD 2	/* corpse: pose record, no AI */
+#define MKVL_MFLAG_MIDDEATH 8	/* death anim still running: re-die on load */
 
 /* Ammo caps (tail after the player; 6x u16 LE). Missing in old
    saves -> InitClientPersistant defaults. */
@@ -61,12 +78,14 @@ extern "C" {
 /* ---------------------------------------------------------------- */
 
 typedef struct {
-	uint16_t spawn_idx;	/* 0xFFFF = escape spawner */
-	uint8_t cls;		/* 0 = lump; si no, type_id + 1 */
+	uint16_t spawn_idx;	/* 0xFFFF = spawner escape */
+	uint8_t cls;		/* 0 = lump; else type_id + 1 */
 	uint16_t health;
 	float origin[3];
 	float yaw;
-	uint8_t mflags;		/* bit0 = aggro */
+	uint8_t mflags;		/* bit0 = aggro, bit1 = corpse */
+	uint16_t frame;
+	uint16_t skin;
 } mkvl_mon_t;
 
 typedef struct {
@@ -78,6 +97,20 @@ typedef struct {
 	uint8_t item;
 	float origin[3];
 } mkvl_k5_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t flags;		/* bit0 = waiting (think==train_next) */
+	uint16_t corner;	/* lump idx of the target path_corner */
+	float origin[3];
+	float waitleft;		/* remaining dwell (waiting only) */
+} mkvl_k6_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t dest;		/* 1 = end side, 0 = start side */
+	float origin[3];	/* s.origin; s.angles for func_door_rotating */
+} mkvl_k7_t;
 
 typedef struct {
 	uint8_t skill;
@@ -97,11 +130,18 @@ typedef struct {
 	const mkvl_k2_t *k2;
 	uint16_t k5count;
 	const mkvl_k5_t *k5;
+	uint16_t k6count;
+	const mkvl_k6_t *k6;
+	uint16_t k7count;
+	const mkvl_k7_t *k7;
 	float porigin[3];
 	float pitch, yaw;
 	uint8_t pflags;		/* bit0 onground, bit1 exact-respawn */
 	uint16_t caps[MKVL_CAP_COUNT];	/* ammo caps (optional tail) */
 	int has_caps;		/* 0 = ausentes (defaults al aplicar) */
+	uint16_t secrets;	/* level.found_secrets (optional tail) */
+	uint16_t goals;		/* level.found_goals (optional tail) */
+	int has_stats;		/* 0 = save viejo (se deja el conteo fresco) */
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */
