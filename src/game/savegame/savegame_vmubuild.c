@@ -18,14 +18,14 @@ extern void barrel_explode(edict_t *self);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void train_next(edict_t *self);
 
-/* Per-call scratch (~2 KB, static: save/cmd are non-reentrant). */
+/* Per-call scratch (~3 KB, static: save/cmd are non-reentrant). */
 typedef struct
 {
 	uint8_t mask[(2048 + 7) / 8];
 	mkvl_mon_t mons[320];
 	mkvl_k2_t k2[16];
 	mkvl_k5_t k5[16];
-	mkvl_k6_t k6[8];
+	mkvl_k6_t k6[48];
 	mkvl_k7_t k7[8];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
@@ -462,7 +462,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				finished = 1;
 			}
 
-			if (nk6 >= 8)
+			if (nk6 >= 48)
 			{
 				return 0;
 			}
