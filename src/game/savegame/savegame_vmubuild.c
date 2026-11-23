@@ -608,6 +608,23 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			}
 			break;
 
+		case VMUCLS_PORTAL:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* areaportals spawn closed (count 0, Use_Areaportal
+			   toggles): an open one needs the bit or the next
+			   load shuts it for good while its one-shot opener
+			   (explosive, relay...) is already spent, e.g. the
+			   cool1 t157 black window. */
+			if (ent->count)
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+			}
+			break;
+
 		case VMUCLS_BODY:
 			if (sidx < 0)
 			{

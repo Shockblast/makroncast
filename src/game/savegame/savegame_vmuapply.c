@@ -1022,6 +1022,14 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			}
 			break;
 
+		case VMUCLS_PORTAL:
+			/* abierta al guardar (fresco spawnea cerrada y el
+			   opener ya esta gastado): reabrir sin tocar use
+			   (los toggles repetibles siguen funcionando). */
+			ent->count = 1;
+			CM_SetAreaPortalState(ent->style, true);
+			break;
+
 		default:
 			break;
 		}

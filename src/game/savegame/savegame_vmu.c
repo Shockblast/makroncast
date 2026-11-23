@@ -96,6 +96,15 @@ VMU_Classify(const char *classname)
 		return VMUCLS_LASER;
 	}
 
+	if (strcmp(classname, "func_areaportal") == 0)
+	{
+		/* stateful window (Use_Areaportal toggles count):
+		   door-driven ones never touch count (doors set
+		   server state directly), so only relay/explosive
+		   toggled ones mark. */
+		return VMUCLS_PORTAL;
+	}
+
 	/* buttons: pressed state is spent (wait -1 never comes back
 	   on its own, so a fresh copy would wrongly re-arm it) */
 	if (strcmp(classname, "func_button") == 0)

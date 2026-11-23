@@ -221,9 +221,14 @@ Restore: `switch (lump classname at i)`:
   non-plain wall, so bit 0 alone can't tell them apart) and bumps
   the payload to MKVL v2: old payloads are rejected as version
   mismatch, never half-applied.
-- `func_button`, relays, `target_*`, timers, water, areaportals → no
-  action (stateless or derived: portals follow doors,
-  `crosslevel_target` follows `serverflags`).
+- `func_button`, relays, `target_*`, timers, water → no action
+  (stateless or derived: `crosslevel_target` follows `serverflags`).
+- `func_areaportal` opened by `use` (relay/explosive-toggled, never
+  door-driven: doors set server state directly without touching
+  `count`) → bit when open at save; the apply reopens it. Without
+  the bit every load shuts it for good while its one-shot opener
+  is already spent (cool1 t157 black window). Door-driven portals
+  need nothing: the door snaps already drive them.
 - Monsters → never bit by themselves (live ones go in records with
   pose + frame + pain skin; dead-but-present ones go as corpse records
   with exact pose + death frame + lying box, no AI). Gibbed

@@ -21,7 +21,8 @@ typedef enum
 	VMUCLS_BODY,		/* decorative bodies/gibs (gibbed = gone) */
 	VMUCLS_BUTTON,		/* buttons (depressed = spent, not freed) */
 	VMUCLS_MON,		/* records */
-	VMUCLS_LASER		/* differs from spawn */
+	VMUCLS_LASER,		/* differs from spawn */
+	VMUCLS_PORTAL		/* differs from spawn */
 } vmucls_t;
 
 vmucls_t VMU_Classify(const char *classname);
