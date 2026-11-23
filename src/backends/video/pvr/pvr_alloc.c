@@ -64,18 +64,31 @@ void *PVR_VramAlloc(unsigned bytes)
 		return NULL;
 	}
 
+	for (i = 0; i < pvr_alloc_count; i++) {
+		if (!pvr_alloc_table[i].ptr)
+			break;
+	}
+	if (i < pvr_alloc_count) {
+		/* Reuse a freed hole in place: count is a high-water mark,
+		 * it only grows on append. Bumping it here used to inflate
+		 * the table by one slot per reuse; after a few map loads
+		 * the table hit PVR_ALLOC_MAX and every later alloc took
+		 * the untracked path below -- whose ptr PVR_VramFree then
+		 * refuses to pvr_mem_free (double-free guard). From that
+		 * point nothing was ever freed: tracked bytes froze near
+		 * the heap size and the next map OOMed (longrun VRAM leak). */
+		pvr_alloc_table[i].ptr = ptr;
+		pvr_alloc_table[i].size = bytes;
+		pvr_alloc_used += bytes;
+		return ptr;
+	}
 	if (pvr_alloc_count >= PVR_ALLOC_MAX) {
 		/* Table full: stop tracking but keep the allocation (no OOM). */
 		pvr_alloc_used += bytes;
 		return ptr;
 	}
-
-	for (i = 0; i < pvr_alloc_count; i++) {
-		if (!pvr_alloc_table[i].ptr)
-			break;
-	}
-	pvr_alloc_table[i].ptr = ptr;
-	pvr_alloc_table[i].size = bytes;
+	pvr_alloc_table[pvr_alloc_count].ptr = ptr;
+	pvr_alloc_table[pvr_alloc_count].size = bytes;
 	pvr_alloc_count++;
 	pvr_alloc_used += bytes;
 	return ptr;
