@@ -20,6 +20,8 @@
 
 extern void target_laser_on(edict_t *self);
 extern void target_laser_off(edict_t *self);
+extern void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void door_secret_move4(edict_t *self);
 extern void button_return(edict_t *self);
@@ -997,6 +999,14 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 				{
 					ent->use = NULL;
 				}
+				else if (!ent->use)
+				{
+					/* damaged by an old build (it cleared
+					   use on solid START_ON walls):
+					   flippable again, TOGGLE never
+					   spends use */
+					ent->use = func_wall_use;
+				}
 
 				SV_LinkEdict(ent);
 			}
@@ -1011,7 +1021,10 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		case VMUCLS_LASER:
 			/* difiere del spawn: conmuta una vez (solo bit 0;
 			   el registro guarda los 3 bits bajos para los
-			   muros, ver VMU_SpawnRecord) */
+			   muros, ver VMU_SpawnRecord). El apply cancela
+			   el start pendiente, asi que repone use (el
+			   start siempre lo pone); sin esto un load deja
+			   el laser inconmutable. */
 			if (VMU_SpawnFlags(i) & 1)
 			{
 				target_laser_off(ent);
@@ -1020,6 +1033,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			{
 				target_laser_on(ent);
 			}
+
+			ent->use = target_laser_use;
 			break;
 
 		case VMUCLS_PORTAL:
