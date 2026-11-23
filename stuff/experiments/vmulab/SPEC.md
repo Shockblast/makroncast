@@ -158,7 +158,10 @@ Restore: `switch (lump classname at i)`:
   already recorded per lump). Secrets keep the mask path (their
   5-step cycle always completes to open).
   Plats: TOP = up end, BOTTOM = down end; untargeted loopers resume
-  their cycle (`plat_go_up/down` in 3 s like the hit funcs). No
+  their cycle (`plat_go_up/down` in 3 s like the hit funcs). Targeted
+  plats snapped down resume upward like `plat_hit_bottom` unless
+  they hold there (`wait -1`); a killed think would freeze a
+  wait-and-return lift down forever (ware2 elevators rest UP). No
   anti-trap freeze: a relaunch that would hit the exactly-placed
   player is resolved the vanilla way (`door_blocked`/`plat_blocked`
   damage + reverse instead of telefragging or trapping; `KillBox`

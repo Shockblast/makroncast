@@ -187,6 +187,31 @@ snap_door(edict_t *ent, int to_end)
 					ent->classname);
 			}
 		}
+		else if (is_plat)
+		{
+			/* targeted plat snapped down: hold it only if it
+			   waits forever (wait -1, e.g. a lift called
+			   down); otherwise relaunch upward like
+			   plat_hit_bottom does. A killed think would
+			   freeze a wait-and-return lift down forever
+			   (ware2 elevators rest UP). */
+			if (MV(ent)->wait >= 0)
+			{
+				ent->think = plat_go_up;
+				ent->nextthink = level.time + MV(ent)->wait;
+
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg apply: %s relaunch plat_go_up in %.0f\n",
+						ent->classname, MV(ent)->wait);
+				}
+			}
+			else
+			{
+				ent->think = NULL;
+				ent->nextthink = 0.0f;
+			}
+		}
 		else
 		{
 			ent->think = NULL;
