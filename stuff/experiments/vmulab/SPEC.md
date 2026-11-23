@@ -192,6 +192,9 @@ Restore: `switch (lump classname at i)`:
   after firing, so missing counts as fired; without the bit every
   load would re-run the entry wake and resurrect gibbed
   trigger-spawns, e.g. the base2 t77 flyers),
+  fired `target_secret` (frees itself on fire, so missing counts
+  as fired; without the bit every load resurrects it live and a
+  stale trigger re-fire double-counts, e.g. waste3 t117 at 5/4),
   counts as fired, e.g. the base3 t138 key door),
   picked-up `item/weapon/ammo/key` → `G_FreeEdict`. A live wall
   with `think == barrel_explode` counts as destroyed too (fuse

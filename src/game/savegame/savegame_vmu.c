@@ -70,8 +70,14 @@ VMU_Classify(const char *classname)
 		strcmp(classname, "trigger_counter") == 0 ||
 		strcmp(classname, "trigger_key") == 0 ||
 		strcmp(classname, "target_crosslevel_target") == 0 ||
-		strcmp(classname, "target_crosslevel_trigger") == 0)
+		strcmp(classname, "target_crosslevel_trigger") == 0 ||
+		strcmp(classname, "target_secret") == 0)
 	{
+		/* one-shot (fired = gone): secrets free themselves
+		   on fire (use_target_secret), so missing counts
+		   as fired; without the bit every load resurrects
+		   the secret live and it can double-count (waste3
+		   t117 reached 5/4). */
 		return VMUCLS_TRIG1;
 	}
 
