@@ -110,6 +110,11 @@ def main():
     print("stats (secrets, goals):", stats if stats else "(old save)")
     print("k6 trains:", k6 if k6 else "(none)")
     print("k7 mid-travel:", k7 if k7 else "(none)")
+    if p + 2 <= len(pay):
+        kills = struct.unpack_from("<H", pay, p)[0]
+        print("kills:", kills)
+    else:
+        print("kills: (old save)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

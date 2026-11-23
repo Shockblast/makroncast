@@ -119,7 +119,9 @@ Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
 defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
 absent → 0, keep the fresh counts) + k6 (`u16` count + `k6`
 records, tolerant: absent → 0) + k7 (`u16` count + `k7`
-records, tolerant: absent → 0). Totals are recomputed by the fresh
+records, tolerant: absent → 0) + kills (`u16 level.killed_monsters`,
+tolerant: absent → keep the fresh count like the rest).
+Totals are recomputed by the fresh
 spawn; only the found counts persist.
 
 ## 3. Mask semantics (bit i ↔ lump entity i, stable order)

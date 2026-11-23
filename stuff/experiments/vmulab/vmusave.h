@@ -142,6 +142,8 @@ typedef struct {
 	uint16_t secrets;	/* level.found_secrets (optional tail) */
 	uint16_t goals;		/* level.found_goals (optional tail) */
 	int has_stats;		/* 0 = save viejo (se deja el conteo fresco) */
+	uint16_t kills;		/* level.killed_monsters (optional tail) */
+	int has_kills;		/* 0 = save viejo (se deja el conteo fresco) */
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */

@@ -258,7 +258,7 @@ mkvl_payload_len(const mkvl_save_t *s)
 		(size_t)s->k5count * MKVL_K5REC_SIZE + MKVL_PLAYER_SIZE +
 		MKVL_CAP_COUNT * 2 + 4 + 2 +
 		(size_t)s->k6count * MKVL_K6REC_SIZE + 2 +
-		(size_t)s->k7count * MKVL_K7REC_SIZE;
+		(size_t)s->k7count * MKVL_K7REC_SIZE + 2;
 }
 
 size_t
@@ -382,6 +382,9 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[1], &ok);
 		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[2], &ok);
 	}
+
+	/* kills al final (cola opcional: los saves viejos terminan en k7) */
+	mkvl_put_u16(buf, &pos, cap, s->kills, &ok);
 
 	if (!ok)
 	{
@@ -541,6 +544,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	/* cola de topes: tolerante (ausente en saves viejos -> defaults) */
 	s->has_caps = 0;
 	s->has_stats = 0;
+	s->has_kills = 0;
+	s->kills = 0;
 
 	if (pos == len)
 	{
@@ -626,10 +631,28 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->k7 = (const mkvl_k7_t *)(const void *)(buf + pos);
 	pos += (size_t)s->k7count * MKVL_K7REC_SIZE;
 
-	if (pos != len)
+	/* kills (cola opcional: los saves viejos terminan en k7) */
+	s->has_kills = 0;
+	s->kills = 0;
+
+	if (pos == len)
 	{
-		return -22;
+		return 0;
 	}
+
+	if (pos + 2 > len)
+	{
+		return -23;
+	}
+
+	s->kills = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (pos != len))
+	{
+		return -23;
+	}
+
+	s->has_kills = 1;
 
 	return 0;
 }

@@ -259,9 +259,11 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.caps[4] = (uint16_t)cl->pers.max_cells;
 	s.caps[5] = (uint16_t)cl->pers.max_slugs;
 
-	/* descubrimientos del nivel (el total se recuenta en SpawnEntities) */
+	/* descubrimientos y bajas del nivel (los totales se recuentan
+	   en SpawnEntities) */
 	s.secrets = (uint16_t)level.found_secrets;
 	s.goals = (uint16_t)level.found_goals;
+	s.kills = (uint16_t)level.killed_monsters;
 
 	s.itemcount = (uint16_t)itemcount;
 

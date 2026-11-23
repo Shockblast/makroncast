@@ -298,7 +298,7 @@ t_corpse(void)
 	mkfill(&s, "base1", 2, 1, 200, 42);
 	len = mkvl_build(buf, sizeof(buf), &s);
 	CHECK(len > 0, "corpse: build2 failed");
-	buf[4] = 2;
+	buf[4] = (uint8_t)(MKVL_VERSION + 1);
 	memset(&back, 0, sizeof(back));
 	rc = mkvl_parse(buf, len, &back);
 	CHECK(rc == -3, "corpse: bad version rc=%d, want -3", rc);

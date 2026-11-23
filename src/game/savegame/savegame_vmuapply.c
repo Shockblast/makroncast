@@ -1134,6 +1134,11 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		level.found_goals = (int)s.goals;
 	}
 
+	if (s.has_kills)
+	{
+		level.killed_monsters = (int)s.kills;
+	}
+
 	/* --- k6: trenes (retoman recorrido) --- */
 	for (i = 0; i < s.k6count; i++)
 	{
