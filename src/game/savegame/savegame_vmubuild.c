@@ -3,7 +3,7 @@
  *
  * VMU checkpoint saves: payload build from live edicts.
  *
- * Reglas (SPEC §2-3, formato MKVL v0):
+ * Rules (SPEC §2-3, MKVL v0 format):
  *  - live monsters -> records (Tier 1 + aggro bit);
  *    dead/missing -> no record (apply culls them).
  *  - bit i <=> lump i in non-spawn state (open doors,
@@ -260,8 +260,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.caps[4] = (uint16_t)cl->pers.max_cells;
 	s.caps[5] = (uint16_t)cl->pers.max_slugs;
 
-	/* descubrimientos y bajas del nivel (los totales se recuentan
-	   en SpawnEntities) */
+	/* level discoveries and kills (totals are recounted
+	   in SpawnEntities) */
 	s.secrets = (uint16_t)level.found_secrets;
 	s.goals = (uint16_t)level.found_goals;
 	s.kills = (uint16_t)level.killed_monsters;
@@ -280,7 +280,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		s.inventory[i] = (uint16_t)(cl->pers.inventory[i] & 0xFFFF);
 	}
 
-	/* --- censo: lump -> edictnum --- */
+	/* --- census: lump -> edictnum --- */
 	for (i = 0; i < lumpcount; i++)
 	{
 		vmub.seen[i] = -1;
@@ -317,7 +317,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		}
 		else
 		{
-			/* spawner/temporal: solo monstruos importan */
+			/* spawner/temporal: only monsters matter */
 			if (!VMU_IsMonsterClass(ent->classname))
 			{
 				continue;
@@ -393,8 +393,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				break;
 			}
 
-			/* rotating con START_ON: auto-animado; en fresco
-			   sigue girando solo, sin bit */
+			/* rotating with START_ON: self-animated; fresh
+			   keeps spinning on its own, no bit */
 			if ((strcmp(ent->classname, "func_rotating") == 0) &&
 				(VMU_SpawnFlags(sidx) & 1))
 			{
@@ -407,8 +407,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				break;
 			}
 
-			/* a mitad de recorrido: posicion exacta (k7); en un
-			   extremo vale la regla del bit (VMU_MoverBit) */
+			/* mid-travel: exact position (k7); at an end the
+			   bit rule applies (VMU_MoverBit) */
 			if (!VMU_MoverK7(ent, sidx, &nk7))
 			{
 				VMU_MoverBit(ent, sidx);
@@ -698,7 +698,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		}
 	}
 
-	/* --- ausentes: consumidos/destruidos/eliminados --- */
+	/* --- absent: consumed/destroyed/removed --- */
 	for (i = 0; i < lumpcount; i++)
 	{
 		const char *cn;
@@ -748,7 +748,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		}
 	}
 
-	/* --- drops del jugador (k5): items del suelo sin lump --- */
+	/* --- player drops (k5): floor items without lump --- */
 	for (i = 1; i < num_edicts; i++)
 	{
 		edict_t *ent = &g_edicts[i];
@@ -803,7 +803,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k8count = (uint16_t)nk8;
 	s.k8 = vmub.k8;
 
-	/* --- jugador --- */
+	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];
 	s.porigin[1] = player->s.origin[1];
 	s.porigin[2] = player->s.origin[2];

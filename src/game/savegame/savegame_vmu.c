@@ -17,7 +17,7 @@
 
 #include "savegame_vmu.h"
 
-/* Cota: peor lump medido (power2, 1658) + margen. */
+/* Bound: worst lump measured (power2, 1658) + margin. */
 #define VMU_MAX_LUMP 2048
 
 static uint16_t vmu_spawn_idx[VMU_MAX_LUMP];
@@ -192,7 +192,7 @@ VMU_SpawnBegin(void)
 	vmu_lump_count = 0;
 	vmu_ready = 1;
 
-	/* existe siempre (el menú dev lo conmuta sin escribir) */
+	/* always exists (the dev menu toggles it without writing) */
 	Cvar_Get("vmu_debug", "0", 0);
 }
 

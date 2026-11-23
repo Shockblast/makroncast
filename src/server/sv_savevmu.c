@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 Makroncast
  *
- * VMU checkpoint saves: transporte server-side (stash + comandos).
+ * VMU checkpoint saves: server-side transport (stash + commands).
  *
  * The format (MKVL/MKLU) plus build/apply live in game + common codec;
  * here only: unit stash in zone, files (PC: sidecar in save/<slot>/;
@@ -11,7 +11,7 @@
 
 #include "header/server.h"
 
-/* Nombres de fichero (PC: save/<slot>/MKQ2U; DC: slot en MAYÚS,
+/* File names (PC: save/<slot>/MKQ2U; DC: UPPERCASE slot,
    12 max, no prefix to save the budget). */
 #define VMU_UNIT_FILE "MKQ2U"
 #define VMU_AUTO_SLOT "AUTO"
@@ -20,7 +20,7 @@
 #define VMU_DC_SYS "MKQ2_SYS"
 #define VMU_DC_NAME_MAX 12
 
-/* Stash de unidad: payloads por mapa en zone (tope 8, evict-oldest). */
+/* Unit stash: per-map payloads in zone (cap 8, evict-oldest). */
 typedef struct
 {
 	int nmaps;
@@ -73,7 +73,7 @@ VMU_StashFind(uint8_t map_id)
 	return -1;
 }
 
-/* Guarda el mapa en curso en el stash (transiciones y savevmu). */
+/* Stashes the current map (transitions and savevmu). */
 static qboolean
 VMU_StashCurrent(void)
 {
@@ -161,7 +161,7 @@ VMU_StashGet(uint8_t map_id, size_t *len)
 }
 
 /* ------------------------------------------------------------------ */
-/* ficheros (PC sidecar; DC paquete VMS)                               */
+/* files (PC sidecar; DC VMS package)                               */
 /* ------------------------------------------------------------------ */
 
 static void
@@ -307,7 +307,7 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 	packed[67] = 0;
 	packed[68] = 0;	/* EC_NONE */
 	packed[69] = 0;
-	/* crc en 70..71 se calcula abajo */
+	/* crc at 70..71 computed below */
 	packed[72] = (uint8_t)(len & 0xFF);
 	packed[73] = (uint8_t)((len >> 8) & 0xFF);
 	packed[74] = (uint8_t)((len >> 16) & 0xFF);
@@ -366,8 +366,8 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 		return -1;
 	}
 
-	/* valida como vmu_pkg_parse: total = hdr + data_len,
-	   hdr = 128 + 512*icon_cnt (icon_cnt en 64..65, LE) */
+	/* validates like vmu_pkg_parse: total = hdr + data_len,
+	   hdr = 128 + 512*icon_cnt (icon_cnt at 64..65, LE) */
 	if (fsize < 128)
 	{
 		free(file);
@@ -411,8 +411,8 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 		return -1;
 	}
 
-	*out = file;	/* payload al frente; el llamante libera con
-			   free() (heap KOS). memmove conserva la base. */
+	*out = file;	/* payload first; the caller frees with
+			   free() (KOS heap). memmove keeps the base. */
 	*outlen = (size_t)dlen;
 
 	if (hdr != 0)
@@ -423,8 +423,8 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	return 0;
 }
 
-/* Lista el contenido de la tarjeta (botón "refresh list" del menú).
-   Solo enumera; el detalle por slot sigue en vmu_check. */
+/* Lists the card contents ("refresh list" menu button).
+   Only enumerates; per-slot details stay in vmu_check. */
 static void
 VMU_ListFiles(void)
 {
@@ -549,8 +549,8 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	return 0;
 }
 
-/* Lista save/<slot>/MKQ2U (botón "refresh list" del menú).
-   Solo enumera; el detalle por slot sigue en vmu_check. */
+/* Lists save/<slot>/MKQ2U ("refresh list" menu button).
+   Only enumerates; per-slot details stay in vmu_check. */
 static void
 VMU_ListFiles(void)
 {
@@ -600,7 +600,7 @@ VMU_ListFiles(void)
 #endif /* PLATFORM_DREAMCAST */
 
 /* ------------------------------------------------------------------ */
-/* unit: stash + mapa en curso                                         */
+/* unit: stash + current map                                         */
 /* ------------------------------------------------------------------ */
 
 static size_t
@@ -690,7 +690,7 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 }
 
 /* ------------------------------------------------------------------ */
-/* comandos                                                            */
+/* commands                                                            */
 /* ------------------------------------------------------------------ */
 
 void
@@ -757,7 +757,7 @@ SV_SaveVMU_f(void)
 	Com_Printf("Done.\n");
 }
 
-/* Carga: el post-spawn (CheckForSavegame) aplica el pendiente. */
+/* Load: post-spawn (from CheckForSavegame) applies the pending. */
 static void
 VMU_DoLoad(const char *slot, int isauto)
 {
@@ -796,7 +796,7 @@ VMU_DoLoad(const char *slot, int isauto)
 		}
 	}
 
-	/* gates antes de tocar nada vivo */
+	/* gates before touching anything live */
 	for (i = 0; i < u.nmaps; i++)
 	{
 		if (mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0)
@@ -811,7 +811,7 @@ VMU_DoLoad(const char *slot, int isauto)
 		Cvar_ForceSet("skill", va("%d", u.skill));
 	}
 
-	/* stash = resto de la unidad; pendiente = mapa en curso */
+	/* stash = rest of the unit; pending = current map */
 	SV_VMU_StashWipe();
 
 	for (i = 0; i < u.nmaps; i++)
@@ -1144,14 +1144,14 @@ SV_StatVMU_f(void)
 	G_VMU_Stat();
 }
 
-/* Botón "refresh list" del menú: enumera la tarjeta (DC) o save/ (PC). */
+/* "refresh list" menu button: enumerates the card (DC) or save/ (PC). */
 void
 SV_VMURefresh_f(void)
 {
 	VMU_ListFiles();
 }
 
-/* Entrada "continue..." del menú: carga el checkpoint AUTO. */
+/* "continue..." menu entry: loads the AUTO checkpoint. */
 void
 SV_VMUContinue_f(void)
 {
@@ -1176,7 +1176,7 @@ SV_FinishVMU_f(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* hooks del flujo (transiciones y post-spawn)                          */
+/* flow hooks (transitions and post-spawn)                          */
 /* ------------------------------------------------------------------ */
 
 /* Does the gamemap target open a new unit? (eouN.cin+*map$spot) */
@@ -1200,7 +1200,7 @@ VMU_IsNewUnit(const char *map)
 
 	dollar = strchr(m, '$');
 
-	/* '*' antes del $ (o del fin) = unidad nueva */
+	/* '*' before the $ (or the end) = new unit */
 	if (dollar)
 	{
 		while (m < dollar)
@@ -1244,12 +1244,12 @@ SV_VMU_OnFreshMap(void)
 	G_VMU_OnFreshMap();
 }
 
-/* Post-spawn (desde SV_CheckForSavegame): aplica pendiente o
-   backtrack, y refresca el AUTO. Nunca fatal. Devuelve true si la
-   VMU reclamó este spawn (pendiente consumido o backtrack con hit):
-   el llamador debe saltarse la vía clásica .sav para no mezclar
-   dos sistemas (el ClearWorld clásico borraría el mundo recién
-   restaurado). */
+/* Post-spawn (from SV_CheckForSavegame): applies pending or
+   backtrack, and refreshes AUTO. Never fatal. Returns true if the
+   VMU claimed this spawn (pending consumed or backtrack with hit):
+   the caller must skip the classic .sav path to avoid mixing
+   two systems (the classic ClearWorld would wipe the freshly
+   restored world). */
 qboolean
 SV_VMU_PostSpawn(void)
 {
@@ -1279,9 +1279,9 @@ SV_VMU_PostSpawn(void)
 	{
 		char err[128] = {0};
 
-		/* carga explícita: el pendiente manda aunque falle el
-		   apply (mundo fresco + mensaje, nunca un frankenstein
-		   clásico encima) */
+		/* explicit load: the pending wins even if the
+		   apply fails (fresh world + message, never a
+		   classic frankenstein on top) */
 		handled = true;
 
 		if ((id >= 0) && G_ApplyVMUSave(vmu_pending, vmu_pending_len,
@@ -1309,10 +1309,10 @@ SV_VMU_PostSpawn(void)
 		{
 			char err[128] = {0};
 
-			/* backtrack con hit: la VMU reclama el spawn */
+			/* backtrack with hit: the VMU claims the spawn */
 			handled = true;
 
-			/* backtrack: mundo del stash, jugador vivo */
+			/* backtrack: stash world, live player */
 			if (G_ApplyVMUSave(sp, slen, 1, err, sizeof(err)))
 			{
 				Com_Printf("VMU: backtrack %s restored.\n",
@@ -1326,7 +1326,7 @@ SV_VMU_PostSpawn(void)
 		}
 	}
 
-	/* AUTO = estado al entrar (stash + mapa en curso) */
+	/* AUTO = state on entry (stash + current map) */
 	if (!G_VMU_CanBuild())
 	{
 		return handled;
@@ -1342,9 +1342,9 @@ SV_VMU_PostSpawn(void)
 	return handled;
 }
 
-/* Classic `load`: abandona la sesión VMU viva (stash + pendiente)
-   para que un backtrack rancio no se aplique sobre el estado
-   clásico recién copiado a current/. */
+/* Classic `load`: drops the live VMU session (stash + pending)
+   so a stale backtrack never applies over the freshly copied
+   classic state in current/. */
 void
 SV_VMU_ResetLive(void)
 {

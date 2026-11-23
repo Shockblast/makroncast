@@ -12,7 +12,7 @@
 #include "savegame_vmu.h"
 #include "tables/spawnfunc_decs.h"
 
-/* moveinfo states (g_func.c los define igual: TOP = fin, BOTTOM = rest) */
+/* moveinfo states (g_func.c defines them the same: TOP = end, BOTTOM = rest) */
 #define VMU_STATE_TOP 0
 #define VMU_STATE_BOTTOM 1
 #define VMU_STATE_UP 2
@@ -117,11 +117,11 @@ snap_door(edict_t *ent, int to_end)
 	is_plat = (strncmp(ent->classname, "func_plat", 9) == 0);
 	is_secret = (strcmp(ent->classname, "func_door_secret") == 0);
 
-	/* un snap es un teletransporte: la velocidad heredada del
-	   spawn fresco (p. ej. el auto-open por spawn-touch en vuelo
-	   cuando cae el apply) seguiría integrándose vía
-	   SV_Physics_Pusher y lanzaría la puerta fuera de su
-	   recorrido. A cero: el relaunch pendiente la conduce. */
+	/* a snap is a teleport: the inherited velocity from the
+	   fresh spawn (e.g. the mid-air auto-open by spawn touch
+	   when the apply lands) would keep integrating via
+	   SV_Physics_Pusher and throw the door off its track.
+	   Zeroed: the pending relaunch drives it. */
 	VectorClear(ent->velocity);
 	VectorClear(ent->avelocity);
 
@@ -372,7 +372,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* gates duros: skill e itemlist definen el lump */
+	/* hard gates: skill and itemlist define the lump */
 	if ((s.skill != (uint8_t)Cvar_VariableValue("skill")) ||
 		(s.itemcount != itemlist_len) ||
 		(s.map_id != (uint8_t)mkvl_map_id(level.mapname)))
@@ -422,7 +422,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* --- pers (solo full; backtrack no toca nada vivo) --- */
+	/* --- pers (full only; backtrack touches no live state) --- */
 	if (!world_only)
 	{
 		gclient_t *cl = &game.clients[0];
@@ -444,7 +444,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			goto applyfail;
 		}
 
-		/* slate fresco (como PutClientInServer): punteros rancios
+		/* fresh slate (like PutClientInServer): stale pointers
 		   from the previous map would hang the first frame */
 		Q_strlcpy(userinfo, cl->pers.userinfo, sizeof(userinfo));
 		Q_strlcpy(netname, cl->pers.netname, sizeof(netname));
@@ -517,7 +517,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		game.autosaved = true;
 	}
 
-	/* --- shell del cuerpo (siempre: en backtrack el respawn
+	/* --- body shell (always: on backtrack the respawn
 	   left g_edicts[1] without inuse and ClientConnect needs the
 	   body to "take" it. On world-only it uses the live pers. --- */
 	{
@@ -532,7 +532,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			pers = &cl->pers;
 		}
 
-		/* shell del cuerpo (espejo de PutClientInServer, SP) */
+		/* body shell (mirror of PutClientInServer, SP) */
 		pent = &g_edicts[1];
 		pent->client = cl;
 		pent->inuse = true;
@@ -586,7 +586,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		cl->ps.stats[STAT_HEALTH] = pers->health;
 
-		/* vitalidad del edict desde pers (lo que PutClientInServer
+		/* edict vitality from pers (what PutClientInServer
 		   does via FetchClientEntData: without it the shell is
 		   born with 0 hp and the death code runs on the player) */
 		pent->health = pers->health;
@@ -594,7 +594,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		pent->flags |= pers->savedFlags;
 	}
 
-	/* --- monstruos: pose + cull --- */
+	/* --- monsters: pose + cull --- */
 	for (i = 0; i < s.moncount; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.mons +
@@ -782,8 +782,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (byspawn[i] < 0)
 		{
-			/* ausente en fresco = imposible (el mapa trae
-			   todo); el bit vale para el caso inverso */
+			/* absent in fresh = impossible (the map brings
+			   everything); the bit is for the inverse case */
 			continue;
 		}
 
@@ -794,12 +794,11 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
-		/* Sin marca y puerta simple: forzar reposo. Los settle
-		   frames ya simularon el mapa fresco y un toque de
-		   spawn (p. ej. el soldado que nace sobre el trigger
-		   de la puerta base1 lump 250) la pudo poner en marcha;
-		   el save dice reposo. k7 (loop posterior) prevalece
-		   donde aplique. */
+		/* Unmarked plain door: force rest. The settle frames
+		   already simulated the fresh map and a spawn touch
+		   (e.g. the soldier born over the base1 lump 250 door
+		   trigger) may have set it moving; the save says rest.
+		   k7 (later loop) wins where it applies. */
 		if (!marked &&
 			((strcmp(ent->classname, "func_door") == 0) ||
 			(strcmp(ent->classname, "func_door_rotating") == 0)) &&
@@ -1020,12 +1019,12 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		case VMUCLS_LASER:
-			/* difiere del spawn: conmuta una vez (solo bit 0;
-			   el registro guarda los 3 bits bajos para los
-			   muros, ver VMU_SpawnRecord). El apply cancela
-			   el start pendiente, asi que repone use (el
-			   start siempre lo pone); sin esto un load deja
-			   el laser inconmutable. */
+			/* differs from spawn: toggle once (bit 0 only;
+			   the record keeps the low 3 bits for walls,
+			   see VMU_SpawnRecord). The apply cancels the
+			   pending start, so it restores use (start
+			   always sets it); without this a load leaves
+			   the laser untoggleable. */
 			if (VMU_SpawnFlags(i) & 1)
 			{
 				target_laser_off(ent);
@@ -1039,9 +1038,10 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			break;
 
 		case VMUCLS_PORTAL:
-			/* abierta al guardar (fresco spawnea cerrada y el
-			   opener ya esta gastado): reabrir sin tocar use
-			   (los toggles repetibles siguen funcionando). */
+			/* open at save (fresh spawns closed and the
+			   opener is already spent): reopen without
+			   touching use (repeatable toggles keep
+			   working). */
 			ent->count = 1;
 			CM_SetAreaPortalState(ent->style, true);
 			break;
@@ -1103,7 +1103,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* --- k5: drops del jugador --- */
+	/* --- k5: player drops --- */
 	for (i = 0; i < s.k5count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k5 +
@@ -1160,9 +1160,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* descubrimientos del nivel (ambos modos: son estado del
-	   mundo, no del jugador; los totales se recuentan en el
-	   SpawnEntities fresco) */
+	/* level discoveries (both modes: world state, not player
+	   state; totals are recounted by the fresh SpawnEntities) */
 	if (s.has_stats)
 	{
 		level.found_secrets = (int)s.secrets;
@@ -1174,7 +1173,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		level.killed_monsters = (int)s.kills;
 	}
 
-	/* --- k6: trenes (retoman recorrido) --- */
+	/* --- k6: trains (resume their run) --- */
 	for (i = 0; i < s.k6count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k6 +
@@ -1216,7 +1215,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
-		/* reanuda donde iba: la esquina destino manda */
+		/* resume where it was going: the target corner wins */
 		ent->s.origin[0] = ox;
 		ent->s.origin[1] = oy;
 		ent->s.origin[2] = oz;
@@ -1274,7 +1273,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
-	/* --- k7: movers a mitad de recorrido (retoman la pierna) --- */
+	/* --- k7: mid-travel movers (resume the leg) --- */
 	for (i = 0; i < s.k7count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k7 +
@@ -1337,9 +1336,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 				idx, ent->classname, dest, ox, oy, oz);
 		}
 
-		/* mismas cajas que el viaje original: la puerta
-		   empuja (KillBox); si el jugador estorba, el
-		   door_blocked vainilla lo resuelve (daño + reversa) */
+		/* same boxes as the original trip: the door
+		   pushes (KillBox); if the player is in the way, the
+		   vanilla door_blocked resolves it (damage + reverse) */
 		if (is_rot)
 		{
 			ent->s.angles[0] = ox;
@@ -1384,9 +1383,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			}
 			else
 			{
-				/* abriendo o cerrando: el portal queda
-				   abierto hasta el extremo (lo cierra
-				   door_hit_bottom al llegar) */
+				/* opening or closing: the portal stays
+				   open until the end (door_hit_bottom
+				   closes it on arrival) */
 				door_use_areaportals(ent, true);
 				Move_Calc(ent,
 					dest ? MV(ent)->end_origin :
@@ -1399,7 +1398,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		SV_LinkEdict(ent);
 	}
 
-	/* --- k8: trigger-spawn items revelados sin coger --- */
+	/* --- k8: revealed trigger-spawn items, unpicked --- */
 	for (i = 0; i < s.k8count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k8 +
@@ -1450,7 +1449,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		SV_LinkEdict(ent);
 	}
 
-	/* --- jugador: exacto o entrada --- */
+	/* --- player: exact or entry --- */
 	{
 		edict_t *pent = &g_edicts[1];
 

@@ -385,7 +385,7 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_f32(buf, &pos, cap, s->k7[i].origin[2], &ok);
 	}
 
-	/* kills al final (cola opcional: los saves viejos terminan en k7) */
+	/* kills last (optional tail: old saves end at k7) */
 	mkvl_put_u16(buf, &pos, cap, s->kills, &ok);
 
 	mkvl_put_u16(buf, &pos, cap, s->k8count, &ok);
@@ -551,7 +551,7 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 		return -14;
 	}
 
-	/* cola de topes: tolerante (ausente en saves viejos -> defaults) */
+	/* tolerant tail: missing in old saves -> defaults */
 	s->has_caps = 0;
 	s->has_stats = 0;
 	s->has_kills = 0;
@@ -643,7 +643,7 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->k7 = (const mkvl_k7_t *)(const void *)(buf + pos);
 	pos += (size_t)s->k7count * MKVL_K7REC_SIZE;
 
-	/* kills (cola opcional: los saves viejos terminan en k7) */
+	/* kills (optional tail: old saves end at k7) */
 	s->has_kills = 0;
 	s->kills = 0;
 
@@ -666,7 +666,7 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->has_kills = 1;
 
-	/* k8 (cola opcional: ausente en saves viejos) */
+	/* k8 (optional tail: missing in old saves) */
 	if (pos == len)
 	{
 		return 0;

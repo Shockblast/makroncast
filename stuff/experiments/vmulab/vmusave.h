@@ -143,12 +143,12 @@ typedef struct {
 	float pitch, yaw;
 	uint8_t pflags;		/* bit0 onground, bit1 exact-respawn */
 	uint16_t caps[MKVL_CAP_COUNT];	/* ammo caps (optional tail) */
-	int has_caps;		/* 0 = ausentes (defaults al aplicar) */
+	int has_caps;		/* 0 = old save (defaults on apply) */
 	uint16_t secrets;	/* level.found_secrets (optional tail) */
 	uint16_t goals;		/* level.found_goals (optional tail) */
-	int has_stats;		/* 0 = save viejo (se deja el conteo fresco) */
+	int has_stats;		/* 0 = old save (keep the fresh counts) */
 	uint16_t kills;		/* level.killed_monsters (optional tail) */
-	int has_kills;		/* 0 = save viejo (se deja el conteo fresco) */
+	int has_kills;		/* 0 = old save (keep the fresh count) */
 	uint16_t k8count;
 	const mkvl_k8_t *k8;
 } mkvl_save_t;
