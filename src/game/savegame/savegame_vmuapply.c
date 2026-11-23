@@ -22,6 +22,7 @@ extern void target_laser_on(edict_t *self);
 extern void target_laser_off(edict_t *self);
 extern void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void Use_Multi(edict_t *ent, edict_t *other, edict_t *activator);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void door_secret_move4(edict_t *self);
 extern void button_return(edict_t *self);
@@ -1045,6 +1046,17 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			CM_SetAreaPortalState(ent->style, true);
 			break;
 
+		case VMUCLS_TRIG:
+			/* armed at save (dormant at spawn): re-arm the
+			   touch field (fresh spawns dormant with the
+			   armer already spent, e.g. bunk1 t165
+			   elevator). Idempotent: touching it again just
+			   re-fires its targets. */
+			ent->solid = SOLID_TRIGGER;
+			ent->use = Use_Multi;
+			SV_LinkEdict(ent);
+			break;
+
 		default:
 			break;
 		}
@@ -1384,6 +1396,57 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		KillBox(ent);
+		SV_LinkEdict(ent);
+	}
+
+	/* --- k8: trigger-spawn items revelados sin coger --- */
+	for (i = 0; i < s.k8count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k8 +
+			(size_t)i * MKVL_K8REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx;
+		edict_t *ent;
+
+		if (base[0] != 8)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K8REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(VMU_Classify(ent->classname) != VMUCLS_ITEM))
+		{
+			continue;
+		}
+
+		/* mirror Use_Item (minus its activator bookkeeping):
+		   visible + touchable again, one-shot spent so the
+		   relay can't double-fire it. */
+		ent->svflags &= ~SVF_NOCLIENT;
+		ent->use = NULL;
+
+		if (ent->spawnflags & ITEM_NO_TOUCH)
+		{
+			ent->solid = SOLID_BBOX;
+			ent->touch = NULL;
+		}
+		else
+		{
+			ent->solid = SOLID_TRIGGER;
+			ent->touch = Touch_Item;
+		}
+
 		SV_LinkEdict(ent);
 	}
 

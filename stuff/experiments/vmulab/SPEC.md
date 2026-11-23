@@ -120,7 +120,9 @@ defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
 absent → 0, keep the fresh counts) + k6 (`u16` count + `k6`
 records, tolerant: absent → 0) + k7 (`u16` count + `k7`
 records, tolerant: absent → 0) + kills (`u16 level.killed_monsters`,
-tolerant: absent → keep the fresh count like the rest).
+tolerant: absent → keep the fresh count like the rest) + k8
+(`u16` count + `k8` records [`kind u8` = 8 + `spawn_idx u16`],
+tolerant: absent → 0).
 Totals are recomputed by the fresh
 spawn; only the found counts persist.
 
@@ -223,6 +225,16 @@ Restore: `switch (lump classname at i)`:
   mismatch, never half-applied.
 - `func_button`, relays, `target_*`, timers, water → no action
   (stateless or derived: `crosslevel_target` follows `serverflags`).
+- `trigger_multiple` armed (`TRIGGER_SPAWN` dormant at spawn, live
+  and `SOLID_TRIGGER` at save) → bit; the apply re-arms it. Without
+  the bit every load disarms it with the armer already spent
+  (bunk1 t165 elevator). Repeatables never free themselves, so live
+  + dormant-at-spawn + solid can only mean armed.
+- Trigger-spawned items revealed but not picked up → k8 record
+  (`spawn_idx`); the apply re-reveals (`Use_Item` mirror, one-shot
+  `use` stays NULL). The mask bit can't express it: missing already
+  means picked up. Without the record every load hides the item
+  again with the relay already spent (ware2 power cubes).
 - `func_areaportal` opened by `use` (relay/explosive-toggled, never
   door-driven: doors set server state directly without touching
   `count`) → bit when open at save; the apply reopens it. Without

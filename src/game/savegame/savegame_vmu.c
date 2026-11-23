@@ -112,6 +112,15 @@ VMU_Classify(const char *classname)
 		return VMUCLS_BUTTON;
 	}
 
+	if (strcmp(classname, "trigger_multiple") == 0)
+	{
+		/* repeatable relays: TRIGGERED ones start dormant
+		   (solid NOT, use = trigger_enable); armed ones
+		   need the bit or the next load disarms them with
+		   the armer already spent (bunk1 t165 elevator). */
+		return VMUCLS_TRIG;
+	}
+
 	if (VMU_IsMonsterClass(classname))
 	{
 		return VMUCLS_MON;

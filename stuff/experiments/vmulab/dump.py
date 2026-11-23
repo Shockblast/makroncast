@@ -114,7 +114,16 @@ def main():
         kills = struct.unpack_from("<H", pay, p)[0]
         print("kills:", kills)
     else:
+        kills = None
         print("kills: (old save)")
+    k8 = []
+    if kills is not None and p + 4 <= len(pay):
+        k8n = struct.unpack_from("<H", pay, p + 2)[0]
+        q = p + 4
+        if q + k8n * 4 <= len(pay):
+            k8 = [struct.unpack_from("<BH", pay, q + i * 4)
+                  for i in range(k8n)]
+    print("k8 revealed/armed:", k8 if k8 else "(none)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

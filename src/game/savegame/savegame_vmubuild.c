@@ -27,6 +27,7 @@ typedef struct
 	mkvl_k5_t k5[16];
 	mkvl_k6_t k6[48];
 	mkvl_k7_t k7[8];
+	mkvl_k8_t k8[32];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -191,7 +192,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	gclient_t *cl;
 	edict_t *player;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, nk6, nk7, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, nk8, itemcount, lumpcount;
 	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
@@ -290,6 +291,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	nk5 = 0;
 	nk6 = 0;
 	nk7 = 0;
+	nk8 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -625,6 +627,26 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			}
 			break;
 
+		case VMUCLS_TRIG:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* TRIGGER_SPAWN multiples start dormant (solid
+			   NOT, use = trigger_enable); an armed one stays
+			   live and touchable, so it needs the bit or the
+			   next load disarms it with the armer already
+			   spent (bunk1 t165 elevator). Repeatables never
+			   free themselves, so live + TRIGGERED + solid
+			   can only mean armed. */
+			if ((VMU_SpawnFlags(sidx) & 4) &&
+				(ent->solid == SOLID_TRIGGER))
+			{
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+			}
+			break;
+
 		case VMUCLS_BODY:
 			if (sidx < 0)
 			{
@@ -643,6 +665,31 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				(ent->health <= -80))
 			{
 				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+			}
+			break;
+
+		case VMUCLS_ITEM:
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			/* trigger-spawned item revealed but not picked up:
+			   fresh spawns hidden (SOLID_NOT + use intact),
+			   so the revealed state needs a k8 record (the
+			   mask bit is taken: missing means picked up).
+			   Without it every load hides it again with the
+			   relay already spent, e.g. ware2 power cubes. */
+			if ((VMU_SpawnFlags(sidx) & 1) &&
+				(ent->solid != SOLID_NOT))
+			{
+				if (nk8 >= 32)
+				{
+					return 0;
+				}
+
+				vmub.k8[nk8].spawn_idx = (uint16_t)sidx;
+				nk8++;
 			}
 			break;
 
@@ -753,6 +800,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k6 = vmub.k6;
 	s.k7count = (uint16_t)nk7;
 	s.k7 = vmub.k7;
+	s.k8count = (uint16_t)nk8;
+	s.k8 = vmub.k8;
 
 	/* --- jugador --- */
 	s.porigin[0] = player->s.origin[0];

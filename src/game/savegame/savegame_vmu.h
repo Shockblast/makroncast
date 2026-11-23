@@ -22,7 +22,8 @@ typedef enum
 	VMUCLS_BUTTON,		/* buttons (depressed = spent, not freed) */
 	VMUCLS_MON,		/* records */
 	VMUCLS_LASER,		/* differs from spawn */
-	VMUCLS_PORTAL		/* differs from spawn */
+	VMUCLS_PORTAL,		/* differs from spawn */
+	VMUCLS_TRIG		/* armed trigger_multiple (dormant at spawn) */
 } vmucls_t;
 
 vmucls_t VMU_Classify(const char *classname);

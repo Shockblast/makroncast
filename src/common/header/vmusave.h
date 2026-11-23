@@ -37,6 +37,7 @@
 #define MKVL_K5REC_SIZE 14	/* kind u8 + item u8 + org 12 */
 #define MKVL_K6REC_SIZE 22	/* kind u8 + idx u16 + flags u8 + corner u16 + org 12 + waitleft 4 */
 #define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
+#define MKVL_K8REC_SIZE 3	/* kind u8 + idx u16 */
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
@@ -113,6 +114,10 @@ typedef struct {
 } mkvl_k7_t;
 
 typedef struct {
+	uint16_t spawn_idx;	/* revealed trigger-spawn item, else armed trigger */
+} mkvl_k8_t;
+
+typedef struct {
 	uint8_t skill;
 	uint8_t map_id;
 	uint8_t serverflags;
@@ -144,6 +149,8 @@ typedef struct {
 	int has_stats;		/* 0 = save viejo (se deja el conteo fresco) */
 	uint16_t kills;		/* level.killed_monsters (optional tail) */
 	int has_kills;		/* 0 = save viejo (se deja el conteo fresco) */
+	uint16_t k8count;
+	const mkvl_k8_t *k8;
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */
