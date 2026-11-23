@@ -250,8 +250,16 @@ Restore: `switch (lump classname at i)`:
   (health <= gib_health, same threshold the die funcs use) leave no
   record: vaporized, the cull keeps them gone. Mid-death corpses
   (death move still running at save: frame < lastframe of
-  currentmove) replay `die()` on load to completion instead of
-  freezing mid-fall; settled ones stay frozen.
+  currentmove) complete the death synchronously on load instead
+  of freezing mid-fall: run `die()` to pick the death move, snap
+  to its end pose and run its endfunc (skipping the frame actions,
+  so a BossExplode-style finale doesn't gib on every load). A
+  think-based replay is fragile (dormant spawns never establish
+  `monster_think`, and anything that clears it freezes the corpse
+  mid-anim — then every save re-captures MIDDEATH and every load
+  replays forever). Settled corpses keep think NULL and stay put;
+  `die()` never fires deathtarget (only `Killed()` does), so this
+  is safe for endboss-style monsters too.
   Gibbed/freed ones stay culled (gone). `entcount` ≠ lump → reject.
   Lying bbox like the `*_dead` endfuncs (`maxs[2] = mins[2] + 16`,
   TOSS to settle); a tall standing box would absorb shots that

@@ -708,19 +708,38 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			ent->enemy = NULL;
 			ent->svflags |= SVF_DEADMONSTER;
 
-			if ((m.mflags & MKVL_MFLAG_MIDDEATH) && !ent->deathtarget)
+			if (m.mflags & MKVL_MFLAG_MIDDEATH)
 			{
-				/* died mid-anim: replay it to completion
-				   instead of freezing mid-fall (settled
-				   corpses keep think NULL and stay put).
-				   die() needs deadflag clear (every die
-				   early-outs on DEAD_DEAD) and the fresh
-				   think (monster_think) to advance the
-				   move to its *_dead endfunc. */
+				/* complete the death synchronously instead of
+				   replaying it over frames: the think a replay
+				   needs is fragile (a dormant-spawned fresh copy
+				   never establishes it, and anything that clears
+				   it freezes the corpse mid-anim — then every
+				   save re-captures MIDDEATH and every load
+				   replays forever, e.g. the security supertank
+				   stuck at frame 0). die() picks the death move;
+				   snap to its end pose and run its endfunc like
+				   M_MoveFrame would at the end (skipping the
+				   frame actions, so no BossExplode gib shower
+				   on load). */
 				ent->deadflag = DEAD_NO;
 				ent->enemy = &g_edicts[1];
 				ent->die(ent, &g_edicts[0], &g_edicts[1],
 					0, ent->s.origin);
+
+				if (MI(ent)->currentmove)
+				{
+					ent->s.frame = MI(ent)->currentmove->lastframe;
+
+					if (MI(ent)->currentmove->endfunc)
+					{
+						MI(ent)->currentmove->endfunc(ent);
+					}
+				}
+
+				ent->deadflag = DEAD_DEAD;
+				ent->think = NULL;
+				ent->nextthink = 0.0f;
 				SV_LinkEdict(ent);
 				continue;
 			}
