@@ -312,7 +312,13 @@ VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
 
 	vmu_spawn_idx[edictnum] = (uint16_t)lumpidx;
 	vmu_spawn_class[lumpidx] = classname;
-	vmu_spawn_flags[lumpidx] = (uint8_t)(spawnflags & 1);
+	/* low 3 bits: SP_func_wall forces TRIGGER_SPAWN (bit 0) on
+	   every non-plain wall, so bit 0 alone can't tell a
+	   trigger-spawned OFF wall from a START_ON one (e.g. jail3
+	   t72: 2054 -> 2055 at runtime). TOGGLE (bit 1) + START_ON
+	   (bit 2) disambiguate them; bit 0 keeps its meaning for
+	   doors (START_OPEN), lasers, fans and trains. */
+	vmu_spawn_flags[lumpidx] = (uint8_t)(spawnflags & 7);
 	vmu_spawn_hp[lumpidx] = (uint16_t)(spawnhealth & 0xFFFF);
 
 	if (lumpidx >= vmu_lump_count)

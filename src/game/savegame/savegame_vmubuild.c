@@ -498,11 +498,17 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		{
 			int spawn_hp = (sidx >= 0) ? VMU_SpawnHealth(sidx) : 0;
 			int spawn_flags = (sidx >= 0) ? VMU_SpawnFlags(sidx) : 0;
+			int is_wall;
 
 			if (sidx < 0)
 			{
 				break;
 			}
+
+			/* START_ON/TOGGLE only mean something on func_wall
+			   (explosives share the class with different
+			   spawnflag meanings: keep their exact old path). */
+			is_wall = (strcmp(ent->classname, "func_wall") == 0);
 
 			/* live but doomed (fuse lit): same as destroyed
 			   once it runs out. ONLY barrel_explode counts:
@@ -519,11 +525,32 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			/* trigger-spawned and currently solid: a fresh
 			   copy would be non-solid (invisible), so make
 			   the apply respawn it */
-			if ((spawn_flags & 1) && !(spawn_flags & 4) &&
-				(ent->solid != SOLID_NOT))
+			if ((spawn_flags & 1) && (ent->solid != SOLID_NOT) &&
+				(!is_wall || !(spawn_flags & 4)))
 			{
 				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				break;
+			}
+
+			if (is_wall && (spawn_flags & 4))
+			{
+				/* START_ON wall toggled off (one-shot or
+				   TOGGLE): fresh spawns solid, so the OFF
+				   state needs the bit (the apply restores
+				   it instead of freeing; without it every
+				   load resurrects the field, e.g. jail3
+				   t72). A solid wall with cleared use marks
+				   too: only a previous apply could have
+				   cleared it (SP always sets it, one-shot
+				   fire leaves it OFF), so it is old damage
+				   and the apply repairs it to OFF. */
+				if ((ent->solid == SOLID_NOT) ||
+					(ent->use == NULL))
+				{
+					vmub.mask[sidx / 8] |=
+						(uint8_t)(1u << (sidx % 8));
+					break;
+				}
 			}
 
 			/* damaged-not-destroyed: k2 exception, no bit.
@@ -569,7 +596,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			if (sidx >= 0)
 			{
 				int live_on = (ent->spawnflags & 1) ? 1 : 0;
-				int spawn_on = VMU_SpawnFlags(sidx);
+				int spawn_on = VMU_SpawnFlags(sidx) & 1;
 
 				if (live_on != spawn_on)
 				{
@@ -635,12 +662,15 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		case VMUCLS_WALL:
 		{
 			int sflags = VMU_SpawnFlags(i);
+			int is_wall = (strcmp(cn, "func_wall") == 0);
 
 			/* trigger-spawned walls vanish by design when
 			   untriggered; a missing one here means
 			   destroyed (a never-spawned one needs no bit,
-			   fresh copies already lack it) */
-			if (!((sflags & 1) && !(sflags & 4)))
+			   fresh copies already lack it; START_ON only
+			   applies to func_wall, explosives keep the
+			   exact old test) */
+			if (!((sflags & 1) && (!is_wall || !(sflags & 4))))
 			{
 				vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			}

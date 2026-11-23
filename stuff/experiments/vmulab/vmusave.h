@@ -17,7 +17,7 @@
 #define MKVL_MAGIC_1 'K'
 #define MKVL_MAGIC_2 'V'
 #define MKVL_MAGIC_3 'L'
-#define MKVL_VERSION 1
+#define MKVL_VERSION 2
 
 #define MKVL_SPAWNPOINT_LEN 64
 #define MKVL_MAX_INVENTORY 256
@@ -27,7 +27,7 @@
 
 /* Engine implementation tag (bump on behavior changes; printed by
    vmu_stat and vmu_check so saves/reports trace back to a binary). */
-#define VMU_IMPL_VERSION 9
+#define VMU_IMPL_VERSION 10
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79

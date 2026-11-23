@@ -962,10 +962,14 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		{
 			/* trigger-spawned walls marked solid need a
 			   respawn (a fresh copy would be non-solid);
-			   plain destroyed ones stay freed */
+			   START_ON func_walls marked OFF restore OFF
+			   (fresh spawns solid); plain destroyed ones
+			   stay freed */
 			int sflags = VMU_SpawnFlags(i);
+			int is_wall = (strcmp(ent->classname,
+				"func_wall") == 0);
 
-			if ((sflags & 1) && !(sflags & 4))
+			if ((sflags & 1) && (!is_wall || !(sflags & 4)))
 			{
 				ent->solid = (strcmp(ent->classname,
 					"misc_explobox") == 0) ?
@@ -980,6 +984,22 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 				KillBox(ent);
 				SV_LinkEdict(ent);
 			}
+			else if (is_wall && (sflags & 4))
+			{
+				/* OFF at save (or old damage repaired by the
+				   build): keep it down instead of freeing.
+				   TOGGLE walls stay flippable; one-shots
+				   keep use NULL so they can't be re-earned. */
+				ent->solid = SOLID_NOT;
+				ent->svflags |= SVF_NOCLIENT;
+
+				if (!(sflags & 2))
+				{
+					ent->use = NULL;
+				}
+
+				SV_LinkEdict(ent);
+			}
 			else
 			{
 				G_FreeEdict(ent);
@@ -989,8 +1009,10 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		case VMUCLS_LASER:
-			/* difiere del spawn: conmuta una vez */
-			if (VMU_SpawnFlags(i))
+			/* difiere del spawn: conmuta una vez (solo bit 0;
+			   el registro guarda los 3 bits bajos para los
+			   muros, ver VMU_SpawnRecord) */
+			if (VMU_SpawnFlags(i) & 1)
 			{
 				target_laser_off(ent);
 			}

@@ -204,7 +204,18 @@ Restore: `switch (lump classname at i)`:
   (`spawnflags & 1`, not `START_ON`)
   that are missing were never triggered — no bit (fresh copies lack
   them too); if solid at save they get a bit and the apply respawns
-  them instead of freeing.
+  them instead of freeing. `START_ON` `func_wall`s toggled OFF at
+  save get a bit too and the apply restores OFF (`SOLID_NOT` +
+  `NOCLIENT`, `TOGGLE` keeps `use`, one-shots clear it); a solid
+  `START_ON` wall with cleared `use` marks as well (only a previous
+  apply could have cleared it: pre-v10 damage, repaired to OFF).
+  Without the bit every load resurrects the field (jail3 t72);
+  without the restore the apply freed the wall and severed the
+  door↔wall linkage. This needs the low 3 spawnflag bits recorded
+  per lump (impl v10: `SP_func_wall` forces `TRIGGER_SPAWN` on every
+  non-plain wall, so bit 0 alone can't tell them apart) and bumps
+  the payload to MKVL v2: old payloads are rejected as version
+  mismatch, never half-applied.
 - `func_button`, relays, `target_*`, timers, water, areaportals → no
   action (stateless or derived: portals follow doors,
   `crosslevel_target` follows `serverflags`).
