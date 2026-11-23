@@ -62,11 +62,13 @@ The build is split into three object-definition files, included by the `Makefile
 `config.mk` (included by `Makefile`) and `config.py.example` (Python defaults):
 
 ```
-# config.mk
+# config.mk (tracked; config.mk.example is identical — diff clean)
 PLATFORM := pc           # dreamcast or pc
-SND_BACKEND := aica      # aica | aldc | off (aica = Dreamcast native AICA, default)
+SND_BACKEND := aica      # off | aldc (fallback) | aica (DC native, no -lAL; current default)
 USE_ROQ := yes           # RoQ video playback
-USE_CURL := no           # HTTP downloads via libcurl (PC only)
+USE_CURL := yes          # HTTP downloads via libcurl (PC only)
+USE_CLASSIC_SAVES := yes/no # classic .sav saves: yes on PC, no on DC (ifeq PLATFORM)
+WITH_SDL2 := no          # DC input/video: yes = SDL2 fallback, no = native Maple/KOS (default)
 PC_RAM_MB := 32          # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
 KOS_HEADROOM_KB := 16    # Top-of-RAM reserve for KOS raw heap (DC)
