@@ -121,6 +121,14 @@ VMU_Classify(const char *classname)
 		return VMUCLS_TRIG;
 	}
 
+	if (strcmp(classname, "func_object") == 0)
+	{
+		/* falling rock (e.g. the mine4 crusher): origin
+		   rides in k6 (corner 0xFFFF, flags bit2); missing
+		   means killtarget-freed (free the fresh copy). */
+		return VMUCLS_OBJECT;
+	}
+
 	if (VMU_IsMonsterClass(classname))
 	{
 		return VMUCLS_MON;
@@ -323,6 +331,578 @@ G_VMU_Stat(void)
 		(w && w->view_model) ? w->view_model : "(none)",
 		(w && w->view_model) ? SV_ModelIndex(w->view_model) : -1,
 		game.clients[0].ps.gunindex);
+}
+
+/* Audit: what would a save right now LOSE? Builds the real payload
+   and cross-checks it against the live world: absent lumps with no
+   mask bit (would resurrect), toggled timers/speakers with no k10
+   record, engaged trains / fired objects with no k6 record, and
+   scheduled NONE-class edicts (transients the format ignores).
+   Covered-by-design cases stay silent: monsters (culled via kept),
+   never-engaged trigger-spawns (fresh matches), both covered in
+   SPEC §3. Run it after playing each map: `vmu_audit`. */
+int
+G_VMU_Audit(void)
+{
+	static uint8_t abuf[MKVL_MAX_PAYLOAD];
+	static int16_t aseen[VMU_MAX_LUMP];
+	static uint8_t k6have[(VMU_MAX_LUMP + 7) / 8];
+	static uint8_t k10have[(VMU_MAX_LUMP + 7) / 8];
+	mkvl_save_t s;
+	size_t len;
+	int i, e, lumpcount, maskbits, dirty;
+	int shown;
+
+	if (!vmu_ready)
+	{
+		Com_Printf("VMU audit: no spawn tracking.\n");
+		return -1;
+	}
+
+	if (!G_VMU_CanBuild())
+	{
+		Com_Printf("VMU audit: no live player, nothing to audit.\n");
+		return -1;
+	}
+
+	lumpcount = vmu_lump_count;
+
+	if ((lumpcount <= 0) || (lumpcount > VMU_MAX_LUMP))
+	{
+		Com_Printf("VMU audit: bad lump count.\n");
+		return -1;
+	}
+
+	for (i = 0; i < VMU_MAX_LUMP; i++)
+	{
+		aseen[i] = -1;
+	}
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		int sidx = VMU_SpawnIndex(e);
+
+		if ((sidx >= 0) && (sidx < lumpcount) && g_edicts[e].inuse)
+		{
+			aseen[sidx] = (int16_t)e;
+		}
+	}
+
+	Mem_Zero(&s, sizeof(s));
+	len = G_BuildVMUSave(abuf, sizeof(abuf));
+
+	if (!len)
+	{
+		Com_Printf("VMU audit: build failed (table overflow?).\n");
+		return -1;
+	}
+
+	if (mkvl_parse(abuf, len, &s) != 0)
+	{
+		Com_Printf("VMU audit: self-parse failed.\n");
+		return -1;
+	}
+
+	maskbits = 0;
+
+	for (i = 0; i < lumpcount; i++)
+	{
+		if (s.mask[i >> 3] & (uint8_t)(1 << (i & 7)))
+		{
+			maskbits++;
+		}
+	}
+
+	Mem_Zero(k6have, sizeof(k6have));
+	Mem_Zero(k10have, sizeof(k10have));
+
+	for (i = 0; i < s.k6count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k6 +
+			(size_t)i * MKVL_K6REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx;
+
+		if (base[0] != 6)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K6REC_SIZE, &isok);
+		mkvl_get_u8(base, &q, MKVL_K6REC_SIZE, &isok);
+
+		if (isok && (idx >= 0) && (idx < lumpcount))
+		{
+			k6have[idx >> 3] |= (uint8_t)(1 << (idx & 7));
+		}
+	}
+
+	for (i = 0; i < s.k10count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k10 +
+			(size_t)i * MKVL_K10REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx;
+
+		if (base[0] != 10)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K10REC_SIZE, &isok);
+		mkvl_get_u8(base, &q, MKVL_K10REC_SIZE, &isok);
+
+		if (isok && (idx >= 0) && (idx < lumpcount))
+		{
+			k10have[idx >> 3] |= (uint8_t)(1 << (idx & 7));
+		}
+	}
+
+	Com_Printf("VMU audit %s: lump %d payload %d B (mons %d mask %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d)\n",
+		level.mapname, lumpcount, (int)len, s.moncount, maskbits,
+		s.k2count, s.k5count, s.k6count, s.k7count, s.k8count,
+		s.k9count, s.k10count);
+
+	dirty = 0;
+
+	/* A. absent lumps with no mask bit: fresh would resurrect them.
+	   Monsters ride the kept-cull, never the mask; never-engaged
+	   trigger-spawn walls/items match fresh as-is (SPEC §3).
+	   Lump 0 is the worldspawn (no edict by construction). */
+	for (i = 1; i < lumpcount; i++)
+	{
+		const char *cn = vmu_spawn_class[i];
+		int sflags;
+
+		if ((aseen[i] >= 0) || !cn)
+		{
+			continue;
+		}
+
+		if (s.mask[i >> 3] & (uint8_t)(1 << (i & 7)))
+		{
+			continue;
+		}
+
+		if (VMU_IsMonsterClass(cn))
+		{
+			continue;
+		}
+
+		sflags = vmu_spawn_flags[i];
+
+		if (((strcmp(cn, "func_wall") == 0) ||
+			(strcmp(cn, "func_explosive") == 0)) &&
+			(sflags & 1) && !(sflags & 4))
+		{
+			continue;
+		}
+
+		if (VMU_Classify(cn) == VMUCLS_ITEM)
+		{
+			continue;
+		}
+
+		Com_Printf("VMU audit UNSAVED-GONE lump %d %s (will resurrect)\n",
+			i, cn);
+		dirty++;
+	}
+
+	/* B. toggled timers/speakers with no k10 record. */
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+		int sidx;
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || (sidx >= lumpcount))
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "func_timer") == 0)
+		{
+			int running = (ent->nextthink != 0) ? 1 : 0;
+			int spawn_on = (vmu_spawn_flags[sidx] & 1) ? 1 : 0;
+
+			if (((running ? 1 : 0) != (spawn_on ? 1 : 0)) &&
+				!(k10have[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-TOGGLE lump %d func_timer %s\n",
+					sidx, running ? "running" : "stopped");
+				dirty++;
+			}
+		}
+		else if (strcmp(ent->classname, "target_speaker") == 0)
+		{
+			if (vmu_spawn_flags[sidx] & 3)
+			{
+				int sounding = (ent->s.sound != 0) ? 1 : 0;
+				int spawn_on =
+					(vmu_spawn_flags[sidx] & 1) ? 1 : 0;
+
+				if (((sounding ? 1 : 0) != (spawn_on ? 1 : 0)) &&
+					!(k10have[sidx >> 3] &
+					(uint8_t)(1 << (sidx & 7))))
+				{
+					Com_Printf("VMU audit UNSAVED-TOGGLE lump %d target_speaker %s\n",
+						sidx, sounding ? "on" : "off");
+					dirty++;
+				}
+			}
+		}
+		else if (strcmp(ent->classname, "trigger_multiple") == 0)
+		{
+			if ((vmu_spawn_flags[sidx] & 4) &&
+				(ent->solid == SOLID_TRIGGER) &&
+				!(k10have[sidx >> 3] &
+				(uint8_t)(1 << (sidx & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-TOGGLE lump %d trigger_multiple armed\n",
+					sidx);
+				dirty++;
+			}
+		}
+	}
+
+	/* C. scheduled NONE-class edicts (transients the format skips:
+	   earthquake shakes, etc.). Timers live in B; DelayedUse has
+	   no lump (k9 covers it). Informational. */
+	shown = 0;
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+		int sidx;
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || (sidx >= lumpcount))
+		{
+			continue;
+		}
+
+		if ((ent->nextthink == 0) ||
+			(VMU_Classify(ent->classname) != VMUCLS_NONE) ||
+			(strcmp(ent->classname, "func_timer") == 0))
+		{
+			continue;
+		}
+
+		if (shown < 10)
+		{
+			Com_Printf("VMU audit scheduled lump %d %s\n",
+				sidx, ent->classname);
+		}
+
+		shown++;
+	}
+
+	if (shown > 10)
+	{
+		Com_Printf("VMU audit scheduled: ... %d more\n", shown - 10);
+	}
+
+	/* D. engaged trains / fired objects with no k6 record. */
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+		int sidx;
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || (sidx >= lumpcount))
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "func_train") == 0)
+		{
+			if (ent->target_ent &&
+				!(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-TRAIN lump %d engaged, no k6\n",
+					sidx);
+				dirty++;
+			}
+		}
+		else if (strcmp(ent->classname, "func_object") == 0)
+		{
+			if (!((vmu_spawn_flags[sidx] & 1) &&
+				(ent->solid == SOLID_NOT)) &&
+				!(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-OBJECT lump %d fired, no k6\n",
+					sidx);
+				dirty++;
+			}
+		}
+	}
+
+	Com_Printf("VMU audit: %s (%d issues)\n",
+		dirty ? "DIRTY" : "CLEAN", dirty);
+
+	return dirty;
+}
+
+/* Selftest setup (vmu_selftest phase 1): drops a quad at the player,
+   stops one running START_ON timer and silences one sounding
+   looped-on speaker, then checks the artifact carries them
+   (k5 >= 1, k10 == toggles made). All synchronous: no physics runs
+   between the drop and the build. Returns 1 on success. */
+int
+G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
+	int *k5n, int *k10n)
+{
+	static uint8_t tbuf[MKVL_MAX_PAYLOAD];
+	mkvl_save_t s;
+	edict_t *player;
+	gitem_t *it;
+	edict_t *dropped;
+	size_t len;
+	int e, sidx, want10;
+
+	if (!vmu_ready || !G_VMU_CanBuild())
+	{
+		return 0;
+	}
+
+	if (!qorg || !timer_lump || !speaker_lump || !k5n || !k10n)
+	{
+		return 0;
+	}
+
+	player = &g_edicts[1];
+	*timer_lump = -1;
+	*speaker_lump = -1;
+
+	it = FindItemByClassname("item_quad");
+
+	if (!it)
+	{
+		return 0;
+	}
+
+	dropped = Drop_Item(player, it);
+
+	if (!dropped || !dropped->inuse)
+	{
+		return 0;
+	}
+
+	qorg[0] = dropped->s.origin[0];
+	qorg[1] = dropped->s.origin[1];
+	qorg[2] = dropped->s.origin[2];
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "func_timer") != 0)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || !(vmu_spawn_flags[sidx] & 1) ||
+			(ent->nextthink == 0))
+		{
+			continue;
+		}
+
+		ent->nextthink = 0;
+		*timer_lump = sidx;
+		break;
+	}
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "target_speaker") != 0)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || !(vmu_spawn_flags[sidx] & 1) ||
+			(ent->s.sound == 0))
+		{
+			continue;
+		}
+
+		ent->s.sound = 0;
+		*speaker_lump = sidx;
+		break;
+	}
+
+	Mem_Zero(&s, sizeof(s));
+	len = G_BuildVMUSave(tbuf, sizeof(tbuf));
+
+	if (!len || (mkvl_parse(tbuf, len, &s) != 0))
+	{
+		return 0;
+	}
+
+	*k5n = (int)s.k5count;
+	*k10n = (int)s.k10count;
+	want10 = ((*timer_lump >= 0) ? 1 : 0) +
+		((*speaker_lump >= 0) ? 1 : 0);
+
+	if ((s.k5count < 1) || (s.k10count != want10))
+	{
+		return 0;
+	}
+
+	return 1;
+}
+
+/* Selftest verify (phase 3, runs in PostSpawn after the test load
+   applied): the dropped quad is back near the setup origin, the
+   timer is parked and the speaker silent, and the audit is clean.
+   Returns 1 on PASS. */
+int
+G_VMU_TestVerify(const float *qorg, int timer_lump, int speaker_lump,
+	char *msg, size_t msglen)
+{
+	int e, found, timer_ok, speaker_ok, audit;
+	float dx, dy, dz;
+
+	if (!msg || !msglen)
+	{
+		return 0;
+	}
+
+	msg[0] = 0;
+
+	if (!vmu_ready || !qorg)
+	{
+		Q_strlcpy(msg, "no tracking", msglen);
+		return 0;
+	}
+
+	found = 0;
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (VMU_SpawnIndex(e) >= 0)
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "item_quad") != 0)
+		{
+			continue;
+		}
+
+		dx = ent->s.origin[0] - qorg[0];
+		dy = ent->s.origin[1] - qorg[1];
+		dz = ent->s.origin[2] - qorg[2];
+
+		if ((dx * dx + dy * dy + dz * dz) <= (96.0f * 96.0f))
+		{
+			found = 1;
+			break;
+		}
+	}
+
+	timer_ok = (timer_lump < 0);
+
+	if (timer_lump >= 0)
+	{
+		for (e = 1; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if ((VMU_SpawnIndex(e) == timer_lump) &&
+				(strcmp(ent->classname, "func_timer") == 0) &&
+				(ent->nextthink == 0))
+			{
+				timer_ok = 1;
+				break;
+			}
+		}
+	}
+
+	speaker_ok = (speaker_lump < 0);
+
+	if (speaker_lump >= 0)
+	{
+		for (e = 1; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if ((VMU_SpawnIndex(e) == speaker_lump) &&
+				(strcmp(ent->classname, "target_speaker") == 0) &&
+				(ent->s.sound == 0))
+			{
+				speaker_ok = 1;
+				break;
+			}
+		}
+	}
+
+	audit = G_VMU_Audit();
+
+	Com_Printf("VMU selftest verify: quad %s timer %s speaker %s audit %d\n",
+		found ? "back" : "MISSING", timer_ok ? "parked" : "BAD",
+		speaker_ok ? "silent" : "BAD", audit);
+
+	if (found && timer_ok && speaker_ok && (audit == 0))
+	{
+		Q_strlcpy(msg, "roundtrip exact", msglen);
+		return 1;
+	}
+
+	Q_strlcpy(msg, "state mismatch (see verify line)", msglen);
+	return 0;
 }
 
 void

@@ -34,6 +34,7 @@ typedef struct
 	mkvl_k7_t k7[8];
 	mkvl_k8_t k8[32];
 	mkvl_k9_t k9[MKVL_MAX_K9];
+	mkvl_k10_t k10[MKVL_MAX_K10];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -198,7 +199,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	gclient_t *cl;
 	edict_t *player;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, itemcount, lumpcount;
 	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
@@ -299,6 +300,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	nk7 = 0;
 	nk8 = 0;
 	nk9 = 0;
+	nk10 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -550,6 +552,48 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			break;
 		}
 
+		case VMUCLS_OBJECT:
+		{
+			/* falling rock (func_object, e.g. mine4 *60): the
+			   engine has no record for it, so a load respawns
+			   it at the ceiling and it falls again. Save the
+			   origin in k6 with corner 0xFFFF + flags bit2
+			   (static placement, no train resume). Untriggered
+			   trigger-spawns need nothing (fresh waits same). */
+			if (sidx < 0)
+			{
+				break;
+			}
+
+			if ((VMU_SpawnFlags(sidx) & 1) &&
+				(ent->solid == SOLID_NOT))
+			{
+				break;
+			}
+
+			if (nk6 >= 48)
+			{
+				return 0;
+			}
+
+			vmub.k6[nk6].spawn_idx = (uint16_t)sidx;
+			vmub.k6[nk6].flags = 4;
+			vmub.k6[nk6].corner = 0xFFFF;
+			vmub.k6[nk6].origin[0] = ent->s.origin[0];
+			vmub.k6[nk6].origin[1] = ent->s.origin[1];
+			vmub.k6[nk6].origin[2] = ent->s.origin[2];
+			vmub.k6[nk6].waitleft = 0.0f;
+			nk6++;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg build: object lump %d pos %.0f %.0f %.0f\n",
+					sidx, ent->s.origin[0], ent->s.origin[1],
+					ent->s.origin[2]);
+			}
+			break;
+		}
+
 		case VMUCLS_WALL:
 		{
 			int spawn_hp = (sidx >= 0) ? VMU_SpawnHealth(sidx) : 0;
@@ -687,15 +731,29 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 			/* TRIGGER_SPAWN multiples start dormant (solid
 			   NOT, use = trigger_enable); an armed one stays
-			   live and touchable, so it needs the bit or the
-			   next load disarms it with the armer already
-			   spent (bunk1 t165 elevator). Repeatables never
-			   free themselves, so live + TRIGGERED + solid
-			   can only mean armed. */
+			   live and touchable. The armed state rides k10
+			   (explicit state): the mask bit already means
+			   gone (missing) and the apply frees on it, so a
+			   shared bit would re-arm a should-be-gone trigger
+			   (e.g. train redkeygate/trig1, killtarget-freed
+			   by their relays, resurrected armed otherwise). */
 			if ((VMU_SpawnFlags(sidx) & 4) &&
 				(ent->solid == SOLID_TRIGGER))
 			{
-				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				if (nk10 >= MKVL_MAX_K10)
+				{
+					return 0;
+				}
+
+				vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+				vmub.k10[nk10].state = 1;
+				nk10++;
+
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg build: k10 trigger lump %d armed\n",
+						sidx);
+				}
 			}
 			break;
 
@@ -748,6 +806,66 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		default:
 			break;
 		}
+
+		/* toggles (k10): timer on/off + looped-speaker sounding
+		   differ from spawn. The mask bit can't carry them:
+		   it already means gone (missing) and the apply frees
+		   on it, so a toggled-live lump would load wrong
+		   (e.g. a silenced ambience restarts, a stopped timer
+		   refires). k10 carries the explicit live state. */
+		if ((sidx >= 0) && (sidx < lumpcount))
+		{
+			if (strcmp(ent->classname, "func_timer") == 0)
+			{
+				int running = (ent->nextthink != 0) ? 1 : 0;
+				int spawn_on = (VMU_SpawnFlags(sidx) & 1) ? 1 : 0;
+
+				if (running != spawn_on)
+				{
+					if (nk10 >= MKVL_MAX_K10)
+					{
+						return 0;
+					}
+
+					vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+					vmub.k10[nk10].state = (uint8_t)running;
+					nk10++;
+
+					if (VMU_Debug())
+					{
+						Com_Printf("VMU dbg build: k10 timer lump %d %s\n",
+							sidx, running ? "running" : "stopped");
+					}
+				}
+			}
+			else if (strcmp(ent->classname, "target_speaker") == 0)
+			{
+				if (VMU_SpawnFlags(sidx) & 3)
+				{
+					int sounding = (ent->s.sound != 0) ? 1 : 0;
+					int spawn_on =
+						(VMU_SpawnFlags(sidx) & 1) ? 1 : 0;
+
+					if (sounding != spawn_on)
+					{
+						if (nk10 >= MKVL_MAX_K10)
+						{
+							return 0;
+						}
+
+						vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+						vmub.k10[nk10].state = (uint8_t)sounding;
+						nk10++;
+
+						if (VMU_Debug())
+						{
+							Com_Printf("VMU dbg build: k10 speaker lump %d %s\n",
+								sidx, sounding ? "on" : "off");
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/* --- absent: consumed/destroyed/removed --- */
@@ -774,6 +892,16 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		case VMUCLS_LASER:
 		case VMUCLS_BODY:
 		case VMUCLS_BUTTON:
+		case VMUCLS_OBJECT:
+		case VMUCLS_TRIG:
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			break;
+
+		case VMUCLS_TRAIN:
+			/* killtarget-freed train (e.g. ware1 t43 cut by
+			   its relay): trains never unspawn themselves,
+			   so missing means removed. Live engaged ones
+			   ride k6, never the mask. */
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			break;
 
@@ -827,6 +955,21 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			   removed. */
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
+
+		if ((strcmp(cn, "target_speaker") == 0) ||
+			(strcmp(cn, "trigger_relay") == 0) ||
+			((strncmp(cn, "target_", 7) == 0) &&
+			(VMU_Classify(cn) == VMUCLS_NONE)))
+		{
+			/* killtarget-freed infrastructure (e.g. the mine4
+			   drill speakers cut by the rock relay, relays
+			   spent by relays in city1/ware1): none of these
+			   unspawn themselves (relay use just forwards,
+			   targets stay), so missing means removed. The
+			   TRIG1/LASER targets keep their own rules
+			   (excluded via the NONE test above). */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
 	}
 
 	/* --- player drops (k5): floor items without lump --- */
@@ -850,7 +993,11 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			continue;
 		}
 
-		it = FindItem(ent->classname);
+		/* classname lookup (never FindItem: that matches the
+		   display pickup_name, e.g. "Quad Damage", so every
+		   dropped item was silently skipped and the mine4
+		   tank quad never rode along). */
+		it = FindItemByClassname(ent->classname);
 
 		if (!it)
 		{
@@ -944,6 +1091,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k8 = vmub.k8;
 	s.k9count = (uint16_t)nk9;
 	s.k9 = vmub.k9;
+	s.k10count = (uint16_t)nk10;
+	s.k10 = vmub.k10;
 
 	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];

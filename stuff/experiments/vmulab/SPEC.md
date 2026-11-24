@@ -113,7 +113,7 @@ full mask + every monster alive.
 
 Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
 `VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_K6REC_SIZE` = 22,
-`VMU_K7REC_SIZE` = 16, `VMU_PLAYER_SIZE` = 21.
+`VMU_K7REC_SIZE` = 16, `VMU_K10REC_SIZE` = 4, `VMU_PLAYER_SIZE` = 21.
 `VMU_MAX_PAYLOAD` = 4096 (one map never exceeds it; worst measured ~2 KB).
 Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
 defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
@@ -122,7 +122,10 @@ records, tolerant: absent → 0) + k7 (`u16` count + `k7`
 records, tolerant: absent → 0) + kills (`u16 level.killed_monsters`,
 tolerant: absent → keep the fresh count like the rest) + k8
 (`u16` count + `k8` records [`kind u8` = 8 + `spawn_idx u16`],
-tolerant: absent → 0).
+tolerant: absent → 0) + k9 (`u16` count + `k9` DelayedUse records,
+tolerant: absent → 0) + k10 (`u16` count + `k10` toggle records
+[`kind u8` = 10 + `spawn_idx u16` + `state u8`], tolerant:
+absent → 0).
 Totals are recomputed by the fresh
 spawn; only the found counts persist.
 
@@ -178,9 +181,17 @@ Restore: `switch (lump classname at i)`:
   stale `Move_Begin/Final` think, `nextthink` 0). The old test keyed
   on the `START_ON` flag, which `train_next` sets on the first leg,
   so a finished train never qualified and re-ran as rolling on load
-  (the mine4 rock fell again). Never-engaged
+  (the mine4 drill train fell again). Never-engaged
   trains carry nothing (fresh spawns wait the same); missing
   (killtarget-freed) ones free their fresh copy via mask bit.
+- `func_object` rock (e.g. mine4 *60 above the tank: `dmg 9999`,
+  rests on the ceiling doors, then crushes): `VMUCLS_NONE` never
+  recorded it, so every load respawned it at the ceiling and it
+  fell again. Now a k6 record with `flags` bit2 + `corner 0xFFFF`
+  (static placement, no corner): the apply parks it at the saved
+  origin (`MOVETYPE_TOSS`, velocity cleared, `touch =
+  func_object_touch`). Untriggered trigger-spawns carry nothing;
+  missing (killtarget-freed) ones free their fresh copy via mask.
 - Backtrack re-entry (world-only, no pending): the player is
   placed by `PutClientInServer` at the entry spot
   (`game.spawnpoint` from the `map$spot`), i.e. vanilla transition
@@ -241,10 +252,15 @@ Restore: `switch (lump classname at i)`:
   and the apply frees the fresh copy instead of resurrecting it
   (running / dealing invisible damage over a drained pool).
 - `trigger_multiple` armed (`TRIGGER_SPAWN` dormant at spawn, live
-  and `SOLID_TRIGGER` at save) → bit; the apply re-arms it. Without
-  the bit every load disarms it with the armer already spent
-  (bunk1 t165 elevator). Repeatables never free themselves, so live
-  + dormant-at-spawn + solid can only mean armed.
+  and `SOLID_TRIGGER` at save) → k10 record (`state` 1); the apply
+  re-arms it. Without the record every load disarms it with the
+  armer already spent (bunk1 t165 elevator). Repeatables never
+  free themselves, so live + dormant-at-spawn + solid can only
+  mean armed. Missing (killtarget-freed, e.g. the train
+  redkeygate/trig1 pair cut by their relays) → mask bit, the
+  apply frees the fresh copy. The bit can't serve both: it already
+  means gone, so a shared bit would re-arm a should-be-gone
+  trigger (resurrected armed otherwise).
 - Trigger-spawned items revealed but not picked up → k8 record
   (`spawn_idx`); the apply re-reveals (`Use_Item` mirror, one-shot
   `use` stays NULL). The mask bit can't express it: missing already
@@ -345,6 +361,27 @@ Restore: `switch (lump classname at i)`:
   (point entity, spawns infantry) → monster records.
   `func_clock` ignored (cosmetic). Verified in the lumps:
   breach/base carry `model: *74/*75` (jail1), the driver has no model.
+- `func_timer` on/off → k10 record (`kind` 10 + lump + `state`:
+  running vs `START_ON` mismatch). A mask bit can't carry it (the
+  bit already means gone, and the apply frees on it). The apply
+  sets the state explicitly (running reschedules one period out,
+  stopped parks `nextthink` 0): no toggle, so turning on never
+  fires the targets immediately. Missing (killtarget-freed) keeps
+  the old mask path (free the fresh copy). 383 timers, 272 START_ON.
+- Armed `trigger_multiple` (dormant at spawn, live + solid) → k10
+  record (`state` 1, same reason: the mask bit means gone, see the
+  §3 bullet). 203 in 39 maps.
+- Looped `target_speaker` on/off → k10 record (sounding vs
+  looped-on mismatch; non-looped one-shots have no state). Apply
+  sets `s.sound` directly. Missing (killtarget-freed, e.g. the
+  mine4 drill cut by the rock relay) keeps the mask path. 3452
+  looped-on, 191 looped-off, 474 one-shots.
+- `trigger_relay`, `target_spawner/explosion/...` (any `target_*`
+  that stays `VMUCLS_NONE`: lasers/secrets/crosslevels keep their
+  own rules) → bit = missing (killtarget-freed; none of them
+  unspawn themselves, so missing means removed), apply frees.
+  Without it every load resurrects spent infrastructure and it can
+  double-fire.
 
 ## 4. Canonical tables (stable order = stable IDs)
 
@@ -369,7 +406,7 @@ entry). Backtrack rule: `game.autosaved=1` when applying stash so
 ## 6. Transport (implemented in src/, lab keeps the reference)
 
 Proposed v1 scope (to confirm): manual slots + AUTO +
-`MKQ2_SYS` (finished), commands `savevmu`/`loadvmu`/`vmu_check`.
+`MKQ2_SYS` (finished), commands `savevmu`/`loadvmu`/`vmu_check`/`vmu_stat`/`vmu_audit`.
 No in-game browser (menu entries stay as placeholders);
 the rest of the old stack returns by iteration. The bug that killed
 the old stack (security freeze) rules: the minimal testable loop

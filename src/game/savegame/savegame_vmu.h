@@ -23,7 +23,8 @@ typedef enum
 	VMUCLS_MON,		/* records */
 	VMUCLS_LASER,		/* differs from spawn */
 	VMUCLS_PORTAL,		/* differs from spawn */
-	VMUCLS_TRIG		/* armed trigger_multiple (dormant at spawn) */
+	VMUCLS_TRIG,		/* armed trigger_multiple (dormant at spawn) */
+	VMUCLS_OBJECT		/* func_object rock (origin saved via k6) */
 } vmucls_t;
 
 vmucls_t VMU_Classify(const char *classname);

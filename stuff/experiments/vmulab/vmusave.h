@@ -43,6 +43,8 @@
    nul-padded (over-long ones are never recorded). */
 #define MKVL_K9REC_SIZE 198
 #define MKVL_MAX_K9 16
+#define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
+#define MKVL_MAX_K10 64
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
@@ -131,6 +133,11 @@ typedef struct {
 } mkvl_k9_t;
 
 typedef struct {
+	uint16_t spawn_idx;
+	uint8_t state;		/* 1 = on (timer running / looped speaker sounding) */
+} mkvl_k10_t;
+
+typedef struct {
 	uint8_t skill;
 	uint8_t map_id;
 	uint8_t serverflags;
@@ -166,6 +173,8 @@ typedef struct {
 	const mkvl_k8_t *k8;
 	uint16_t k9count;
 	const mkvl_k9_t *k9;
+	uint16_t k10count;
+	const mkvl_k10_t *k10;
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */

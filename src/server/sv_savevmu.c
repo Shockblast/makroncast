@@ -1144,6 +1144,87 @@ SV_StatVMU_f(void)
 	G_VMU_Stat();
 }
 
+void
+SV_AuditVMU_f(void)
+{
+	int dirty = G_VMU_Audit();
+
+	(void)dirty;
+}
+
+#define VMU_TEST_SLOT "selftest"
+
+/* Selftest roundtrip (vmu_selftest): game drops a quad + parks a
+   timer/speaker, server saves to the selftest slot and reloads it,
+   PostSpawn verifies. Catches build/apply regressions without
+   playing (the mine4 rock/quad class of bugs). Async: the verify
+   runs on the next spawn. */
+static struct {
+	int active;
+	float qx, qy, qz;
+	int timer_lump;
+	int speaker_lump;
+} vmu_test;
+
+void
+SV_SelfTestVMU_f(void)
+{
+	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
+	size_t ulen;
+	float q[3];
+	int tl, sl, k5n, k10n;
+
+	if (vmu_test.active)
+	{
+		Com_Printf("VMU selftest already running.\n");
+		return;
+	}
+
+	if (sv.state != ss_game)
+	{
+		Com_Printf("You must be in a game to selftest.\n");
+		return;
+	}
+
+	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
+	{
+		Com_Printf("VMU saves are single player only.\n");
+		return;
+	}
+
+	if (!G_VMU_CanBuild())
+	{
+		Com_Printf("\nCan't selftest while dead!\n");
+		return;
+	}
+
+	if (!G_VMU_TestSetup(q, &tl, &sl, &k5n, &k10n))
+	{
+		Com_Printf("VMU selftest: setup failed.\n");
+		return;
+	}
+
+	ulen = VMU_BuildUnit(unit, sizeof(unit), NULL);
+
+	if (!ulen || !VMU_WriteFile(VMU_TEST_SLOT, unit, ulen))
+	{
+		Com_Printf("VMU selftest: save failed.\n");
+		return;
+	}
+
+	vmu_test.active = 1;
+	vmu_test.qx = q[0];
+	vmu_test.qy = q[1];
+	vmu_test.qz = q[2];
+	vmu_test.timer_lump = tl;
+	vmu_test.speaker_lump = sl;
+
+	Com_Printf("VMU selftest: setup k5=%d k10=%d (timer %d speaker %d), reloading...\n",
+		k5n, k10n, tl, sl);
+
+	VMU_DoLoad(VMU_TEST_SLOT, 0);
+}
+
 /* "refresh list" menu button: enumerates the card (DC) or save/ (PC). */
 void
 SV_VMURefresh_f(void)
@@ -1327,6 +1408,31 @@ SV_VMU_PostSpawn(void)
 	}
 
 	/* AUTO = state on entry (stash + current map) */
+	if (vmu_test.active)
+	{
+		char msg[128] = {0};
+		float q[3];
+		int ok = 0;
+
+		vmu_test.active = 0;
+		q[0] = vmu_test.qx;
+		q[1] = vmu_test.qy;
+		q[2] = vmu_test.qz;
+
+		if (handled)
+		{
+			ok = G_VMU_TestVerify(q, vmu_test.timer_lump,
+				vmu_test.speaker_lump, msg, sizeof(msg));
+		}
+		else
+		{
+			Q_strlcpy(msg, "load did not apply", sizeof(msg));
+		}
+
+		Com_Printf("VMU selftest: %s (%s)\n",
+			ok ? "PASS" : "FAIL", msg[0] ? msg : "?");
+	}
+
 	if (!G_VMU_CanBuild())
 	{
 		return handled;

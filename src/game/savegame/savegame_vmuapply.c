@@ -46,6 +46,9 @@ extern void plat_go_up(edict_t *self);
 extern void plat_go_down(edict_t *self);
 extern void monster_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void monster_start_go(edict_t *self);
+extern void func_object_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
+extern void func_timer_think(edict_t *self);
 
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
@@ -1001,6 +1004,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		case VMUCLS_TRIG1:
 		case VMUCLS_BODY:
 		case VMUCLS_TRAIN:
+		case VMUCLS_OBJECT:
 			G_FreeEdict(ent);
 			maskfreed++;
 			break;
@@ -1125,14 +1129,14 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			break;
 
 		case VMUCLS_TRIG:
-			/* armed at save (dormant at spawn): re-arm the
-			   touch field (fresh spawns dormant with the
-			   armer already spent, e.g. bunk1 t165
-			   elevator). Idempotent: touching it again just
-			   re-fires its targets. */
-			ent->solid = SOLID_TRIGGER;
-			ent->use = Use_Multi;
-			SV_LinkEdict(ent);
+			/* missing at save (killtarget-freed: repeatables
+			   never unspawn themselves): keep it gone instead
+			   of resurrecting it armed. The live armed state
+			   rides k10 now (the old mask re-arm would revive
+			   a should-be-gone trigger, e.g. the train
+			   redkeygate/trig1 pair). */
+			G_FreeEdict(ent);
+			maskfreed++;
 			break;
 
 		default:
@@ -1164,6 +1168,20 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			/* killtarget-freed hurt field (build marks missing
 			   ones, hurts never unspawn themselves): keep it
 			   gone instead of resurrecting invisible damage. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if ((strcmp(cn, "target_speaker") == 0) ||
+			(strcmp(cn, "trigger_relay") == 0) ||
+			((strncmp(cn, "target_", 7) == 0) &&
+			(VMU_Classify(cn) == VMUCLS_NONE)))
+		{
+			/* killtarget-freed infrastructure (build marks
+			   missing ones, none of these unspawn themselves):
+			   keep it gone instead of resurrecting it. The
+			   TRIG1/LASER targets keep their own rules
+			   (excluded via the NONE test above). */
 			G_FreeEdict(ent);
 			maskfreed++;
 		}
@@ -1307,8 +1325,61 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		wl = mkvl_get_f32(base, &q, MKVL_K6REC_SIZE, &isok);
 
 		if (!isok || (idx < 0) || (idx >= lumpcount) ||
-			(corner < 0) || (corner >= lumpcount) ||
-			(byspawn[idx] < 0) || (byspawn[corner] < 0))
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		/* func_object rock (corner 0xFFFF, flags bit2): static
+		   placement, no train resume. Without this the mine4
+		   crusher respawns at the ceiling and falls again on
+		   every load (func_object has no train state to key
+		   on, so the build saves only the origin). */
+		if ((flags & 4) && (corner == 0xFFFF))
+		{
+			edict_t *oent = &g_edicts[byspawn[idx]];
+
+			if (!oent->inuse || !oent->classname ||
+				(VMU_Classify(oent->classname) != VMUCLS_OBJECT))
+			{
+				continue;
+			}
+
+			/* trigger-spawn that already fired: fresh waits
+			   SOLID_NOT with use intact, so activate it */
+			if ((VMU_SpawnFlags(idx) & 1) &&
+				(oent->solid == SOLID_NOT))
+			{
+				oent->solid = SOLID_BSP;
+				oent->svflags &= ~SVF_NOCLIENT;
+				oent->use = NULL;
+				KillBox(oent);
+			}
+
+			oent->s.origin[0] = ox;
+			oent->s.origin[1] = oy;
+			oent->s.origin[2] = oz;
+			VectorCopy(oent->s.origin, oent->s.old_origin);
+			VectorClear(oent->velocity);
+			oent->movetype = MOVETYPE_TOSS;
+			oent->solid = SOLID_BSP;
+			oent->svflags &= ~SVF_NOCLIENT;
+			oent->touch = func_object_touch;
+			oent->think = NULL;
+			oent->nextthink = 0.0f;
+			SV_LinkEdict(oent);
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: object lump %d pos %.0f %.0f %.0f\n",
+					idx, ox, oy, oz);
+			}
+
+			continue;
+		}
+
+		if ((corner < 0) || (corner >= lumpcount) ||
+			(byspawn[corner] < 0))
 		{
 			continue;
 		}
@@ -1600,6 +1671,91 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
+	/* --- k10: toggles (explicit on/off state) --- */
+	for (i = 0; i < s.k10count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k10 +
+			(size_t)i * MKVL_K10REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, on;
+		edict_t *ent;
+
+		if (base[0] != 10)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K10REC_SIZE, &isok);
+		on = (int)mkvl_get_u8(base, &q, MKVL_K10REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0) || ((on != 0) && (on != 1)))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "func_timer") == 0)
+		{
+			/* explicit state, no toggle: a toggle would fire
+			   the targets immediately when turning on (the
+			   func_timer_use path runs think at once with no
+			   delay). On restores the period wait, off parks. */
+			if (on)
+			{
+				float w = ent->wait > 0.0f ? ent->wait : 1.0f;
+
+				ent->think = func_timer_think;
+				ent->nextthink = level.time + w;
+				ent->activator = &g_edicts[1];
+			}
+			else
+			{
+				ent->nextthink = 0.0f;
+			}
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 timer lump %d %s\n",
+					idx, on ? "running" : "stopped");
+			}
+		}
+		else if (strcmp(ent->classname, "target_speaker") == 0)
+		{
+			ent->s.sound = on ? ent->noise_index : 0;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 speaker lump %d %s\n",
+					idx, on ? "on" : "off");
+			}
+		}
+		else if (strcmp(ent->classname, "trigger_multiple") == 0)
+		{
+			/* armed at save (dormant at spawn): re-arm the
+			   touch field (fresh spawns dormant with the
+			   armer already spent, e.g. bunk1 t165
+			   elevator). Idempotent: touching it again just
+			   re-fires its targets. */
+			ent->solid = SOLID_TRIGGER;
+			ent->use = Use_Multi;
+			SV_LinkEdict(ent);
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 trigger lump %d armed\n",
+					idx);
+			}
+		}
+	}
+
 	/* --- player: exact or entry --- */
 	{
 		edict_t *pent = &g_edicts[1];
@@ -1692,9 +1848,10 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	}
 
 done:
-	Com_Printf("VMU: applied %s (mons %d culled %d mask %d k2 %d k5 %d k6 %d k7 %d).\n",
+	Com_Printf("VMU: applied %s (mons %d culled %d mask %d k2 %d k5 %d k6 %d k7 %d k10 %d).\n",
 		world_only ? "world-only" : "full", s.moncount, culled,
-		maskfreed, s.k2count, s.k5count, s.k6count, s.k7count);
+		maskfreed, s.k2count, s.k5count, s.k6count, s.k7count,
+		s.k10count);
 	Com_DPrintf("%s: applied world_only=%d org=(%.0f %.0f %.0f)\n",
 		__func__, world_only, g_edicts[1].s.origin[0],
 		g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);

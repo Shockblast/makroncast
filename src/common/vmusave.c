@@ -276,6 +276,12 @@ mkvl_payload_len(const mkvl_save_t *s)
 		}
 	}
 
+	if ((s->k10count > MKVL_MAX_K10) ||
+		((s->k10count > 0) && !s->k10))
+	{
+		return 0;
+	}
+
 	return MKVL_BASE_SIZE + (size_t)s->itemcount * 2 + 2 +
 		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
 		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
@@ -284,7 +290,8 @@ mkvl_payload_len(const mkvl_save_t *s)
 		(size_t)s->k6count * MKVL_K6REC_SIZE + 2 +
 		(size_t)s->k7count * MKVL_K7REC_SIZE + 2 +
 		2 + (size_t)s->k8count * MKVL_K8REC_SIZE + 2 +
-		(size_t)s->k9count * MKVL_K9REC_SIZE;
+		(size_t)s->k9count * MKVL_K9REC_SIZE + 2 +
+		(size_t)s->k10count * MKVL_K10REC_SIZE;
 }
 
 size_t
@@ -436,6 +443,16 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_bytes(buf, &pos, cap, m->message,
 			sizeof(m->message), &ok);
 		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k10 toggles (optional tail: old saves end at k9) */
+	mkvl_put_u16(buf, &pos, cap, s->k10count, &ok);
+
+	for (i = 0; i < s->k10count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 10, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k10[i].spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, s->k10[i].state, &ok);
 	}
 
 	if (!ok)
@@ -754,9 +771,33 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->k9 = (const mkvl_k9_t *)(const void *)(buf + pos);
 	pos += (size_t)s->k9count * MKVL_K9REC_SIZE;
 
+	/* k10 toggles (optional tail: missing in old saves) */
+	s->k10count = 0;
+	s->k10 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -26;
+	}
+
+	s->k10count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k10count * MKVL_K10REC_SIZE > len)
+	{
+		return -26;
+	}
+
+	s->k10 = (const mkvl_k10_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k10count * MKVL_K10REC_SIZE;
+
 	if (pos != len)
 	{
-		return -25;
+		return -26;
 	}
 
 	return 0;

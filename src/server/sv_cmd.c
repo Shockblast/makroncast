@@ -899,6 +899,8 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("loadvmu", SV_LoadVMU_f);
 	Cmd_AddCommand("vmu_check", SV_CheckVMU_f);
 	Cmd_AddCommand("vmu_stat", SV_StatVMU_f);
+	Cmd_AddCommand("vmu_audit", SV_AuditVMU_f);
+	Cmd_AddCommand("vmu_selftest", SV_SelfTestVMU_f);
 	Cmd_AddCommand("menu_vmu_refresh", SV_VMURefresh_f);
 	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
