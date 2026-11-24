@@ -580,6 +580,8 @@ static msurface_t *s_lm_ent_s[PVR_LM_ENT_MAX];
  * dynamic multiply (white base, dynamic-atlas block allocated). */
 static int s_lm_ent_mode[PVR_LM_ENT_MAX];
 static int s_lm_ent_n;
+/* Entity-multiply accounting (r_speeds 1, printed per frame below). */
+static int lm_c_edynhole, lm_c_eatlasmiss;
 
 void
 PVR_EntityLightmapsReset(void)
@@ -696,6 +698,14 @@ void PVR_DrawWorldLightmaps(void)
 	int tr_open = 0;
 	image_t *img;
 	msurface_t *s;
+	/* Per-frame multiply accounting (r_speeds 1): every skip branch is
+	 * counted, so a session log shows exactly why surfaces stay white
+	 * (no atlas? no VRAM? no pass? dynamic hole?) instead of guessing. */
+	static int lm_c_static, lm_c_dyndef, lm_c_lmnull, lm_c_novram,
+		lm_c_nopass, lm_c_dynemit, lm_c_dynhole;
+
+	lm_c_static = lm_c_dyndef = lm_c_lmnull = lm_c_novram =
+		lm_c_nopass = lm_c_dynemit = lm_c_dynhole = 0;
 
 	/* NOTE: s_lm_dyn_n / dynamic allocator were reset in
 	 * PVR_WorldLightmapsBegin (pre-entities); entity dynamic blocks
@@ -710,6 +720,12 @@ void PVR_DrawWorldLightmaps(void)
 	/* GL parity (gl_lightmap.c uploads LINEAR regardless of r_texturemode):
 	 * force bilinear for the multiply pass, restore the user pref below. */
 	PVR_SetFilter(PVR_FILTER_BILINEAR);
+
+	/* World-space pass: never depend on caller matrix state (a leaked
+	 * entity MVP would displace the whole multiply, like the glow bug
+	 * in dccd1088 -- the base was emitted under the world MVP but this
+	 * pass runs after the entity OP pass). */
+	PVR_RestoreWorldMatrix();
 
 	/* Same HW culling as the opaque base (R_DrawPVRChains): the multiply
 	 * re-emits the base polys, so it must cover exactly the base pixels.
@@ -746,16 +762,28 @@ void PVR_DrawWorldLightmaps(void)
 			    PVR_LM_AllocDynamic(s))
 			{
 				s_lm_dyn[s_lm_dyn_n++] = s;
+				lm_c_dyndef++;
 				continue;
 			}
 			lm = PVR_LightmapImage(s->lightmaptexturenum);
-			if (!lm || !lm->pvr_vram)
+			if (!lm)
+			{
+				lm_c_lmnull++;
 				continue;          /* unbaked (OOM fallback path) */
+			}
+			if (!lm->pvr_vram)
+			{
+				lm_c_novram++;
+				continue;          /* atlas lost VRAM mid-game */
+			}
 			if (!s_lightmap_pass)
+			{
+				lm_c_nopass++;
 				continue;      /* no static multiply (fullbright/
 						  fulldark/unresident): the base is
 						  already covered by vertex colors,
 						  dynamics still go below */
+			}
 			/* Post-OP pass (called after every OP submit): opening TR
 			 * here is safe. Kept lazy so a map with no static
 			 * multiply leaves the list state untouched. */
@@ -768,6 +796,7 @@ void PVR_DrawWorldLightmaps(void)
 			}
 			PVR_BindTexture(lm);
 			PVR_FlushState();
+			lm_c_static++;
 			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
 			PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
@@ -780,7 +809,10 @@ void PVR_DrawWorldLightmaps(void)
 	if (s_lm_dyn_n > 0)
 	{
 		image_t *dyn = PVR_LM_DynamicImage();
-		if (dyn)
+		if (!dyn)
+			lm_c_dynhole += s_lm_dyn_n; /* deferred but no atlas:
+						     * white bases stay white */
+		else
 		{
 			int k;
 			if (!tr_open) {
@@ -801,6 +833,7 @@ void PVR_DrawWorldLightmaps(void)
 					PVR_LM_BLOCK_UV_INV;
 				if (s->polys)
 				{
+					lm_c_dynemit++;
 					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
 					PVR_SubmitWhitePoly(s, 1, du, dv);
@@ -811,6 +844,14 @@ void PVR_DrawWorldLightmaps(void)
 
 	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
+
+	if (r_speeds && r_speeds->value)
+		Com_Printf("lmap: pass %d atl %d static %d dyndef %d dynemit %d dynhole %d lmnull %d novram %d nopass %d ent %d vram %u/%u\n",
+			s_lightmap_pass, PVR_LightmapsResident(), lm_c_static,
+			lm_c_dyndef, lm_c_dynemit, lm_c_dynhole, lm_c_lmnull,
+			lm_c_novram, lm_c_nopass, s_lm_ent_n,
+			(unsigned)pvr_mem_available(),
+			(unsigned)PVR_VramTrackedBytes());
 }
 
 /* Q3 projected dlight blob for r_dynamic == 2 (PVR): per-pixel pools
@@ -1378,9 +1419,12 @@ PVR_DrawEntityLightmaps(void)
 			float du, dv;
 
 			if (!dyn || !dyn->pvr_vram)
+			{
+				lm_c_edynhole++;
 				continue;      /* dynamic upload failed: skip this
 						  surface (white base stays, same
 						  hole as the world pass has) */
+			}
 			if (!tr_open)
 			{
 				PVR_ListBegin(PVR_LIST_TR_POLY);
@@ -1411,7 +1455,10 @@ PVR_DrawEntityLightmaps(void)
 
 		lm = PVR_LightmapImage(s->lightmaptexturenum);
 		if (!lm || !lm->pvr_vram)
-			continue;          /* atlas dropped since record: skip */
+		{
+			lm_c_eatlasmiss++;
+			continue;  /* atlas dropped since record: skip */
+		}
 		if (!tr_open)
 		{
 			PVR_ListBegin(PVR_LIST_TR_POLY);
@@ -1439,6 +1486,11 @@ PVR_DrawEntityLightmaps(void)
 
 	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
+
+	if (r_speeds && r_speeds->value && (lm_c_edynhole || lm_c_eatlasmiss))
+		Com_Printf("lmap-ent: dynhole %d atlasmiss %d (white bases stay)\n",
+			lm_c_edynhole, lm_c_eatlasmiss);
+	lm_c_edynhole = lm_c_eatlasmiss = 0;
 }
 
 /*
@@ -1647,6 +1699,10 @@ static void R_DrawPVRChains(void)
 				CPU_Prefetch(s->polys);
 			if (s->flags & SURF_SKIP_MASK)
 				continue;              /* sky: skybox pass */
+			if (pvr_showlightmap && pvr_showlightmap->value)
+				continue;      /* multiply-only debug view: keep
+						  the chains (glow/multiply walk
+						  them), skip the opaque base */
 			if (s->flags & SURF_DRAWTURB) {
 				/* warped liquid (opaque): sine-warped texcoords */
 				PVR_DrawWaterSurface(s);

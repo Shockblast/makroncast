@@ -1019,7 +1019,7 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 
 		if (currententity->flags & RF_BEAM)
 		{
-			/* beams are additive TR: translucent pass only */
+			/* beams are alpha-blended TR: translucent pass only */
 			if (translucent)
 				PVR_DrawBeam(currententity);
 			continue;

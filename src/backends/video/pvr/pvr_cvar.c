@@ -18,6 +18,7 @@ cvar_t *pvr_lightmaps;
 cvar_t *pvr_cullalias;
 cvar_t *pvr_cullworld;
 cvar_t *pvr_strip_fast;
+cvar_t *pvr_showlightmap;
 cvar_t *r_dither;
 
 void R_RegisterPVR(void)
@@ -48,6 +49,12 @@ void R_RegisterPVR(void)
 	 * Diagnostic + safety gate: if fused concave polys ever slip past the
 	 * convexity test, 0 renders them correctly at a vertex cost. */
 	pvr_strip_fast = Cvar_Get("pvr_strip_fast", "1", CVAR_ARCHIVE);
+
+	/* Lightmap-only debug view: 1 = skip the opaque white base (and warp
+	 * water), leaving just the multiply + glow over clear. A displaced
+	 * multiply (MVP leak) or shifted UVs show as moved light blobs on
+	 * black instead of hiding inside the textured world. Default 0. */
+	pvr_showlightmap = Cvar_Get("pvr_showlightmap", "0", CVAR_ARCHIVE);
 
 	/* 0 = no menu backdrop (transparent, diagnostic), 1 = classic
 	 * DST_COLOR/ZERO multiply stipple, 2 = alpha-blended stipple

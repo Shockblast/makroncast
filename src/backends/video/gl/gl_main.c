@@ -1982,6 +1982,7 @@ R_DrawBeam(const entity_t *e)
 		R_EnableMultitexture(false);
 		glDisable(GL_TEXTURE_2D);
 		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDepthMask(GL_FALSE);
 
 		clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;
@@ -2026,6 +2027,7 @@ R_DrawBeam(const entity_t *e)
 	R_EnableMultitexture(false);
 	glDisable(GL_TEXTURE_2D);
 	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDepthMask(GL_FALSE);
 
 	clr[0] = (LittleLong(pal_base[e->skinnum & 0xFF])) & 0xFF;

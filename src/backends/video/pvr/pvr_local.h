@@ -279,6 +279,7 @@ extern cvar_t *pvr_lightmaps;   /* 1 = lightmap multiply pass (default), 0 = ver
 extern cvar_t *pvr_cullalias;   /* MD2 HW backface cull: 0 = off, 1 = CCW (default), 2 = CW */
 extern cvar_t *pvr_cullworld;   /* world/brush HW backface cull: same encoding */
 extern cvar_t *pvr_strip_fast;  /* convex zig-zag strip fast-path: 1 = on (default), 0 = fan path */
+extern cvar_t *pvr_showlightmap; /* 1 = multiply-only debug view (no opaque base) */
 extern cvar_t *r_dither;        /* menu backdrop: 0 = off (transparent), 1 = multiply stipple, 2 = alpha stipple */
 /* Renderer-shared cvars are declared in r_shared.h (r_cvar.c registers them
  * as r_*) and read directly by both the GL and PVR builds. */

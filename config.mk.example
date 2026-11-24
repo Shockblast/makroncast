@@ -73,4 +73,4 @@ WITH_RAMCAST_WRAP := yes
 # Build and link libramcast_debug_pc{32,}.a for heap canaries, leak
 # detection, and crash dumps in debug mode. Requires ramcast repo
 # built with './ramcast pc32' or './ramcast pc'.
-WITH_RAMCAST_DEBUG := yes
+WITH_RAMCAST_DEBUG := no
