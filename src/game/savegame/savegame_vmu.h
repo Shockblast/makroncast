@@ -28,6 +28,10 @@ typedef enum
 
 vmucls_t VMU_Classify(const char *classname);
 qboolean VMU_IsMonsterClass(const char *classname);
+/* BossExplode finale (supertank/boss2/jorg): their death move always
+   ends with BossExplode -> ThrowHead, which recycles the edict into
+   the head gib and frees it. No corpse ever remains live. */
+qboolean VMU_IsExplodingBoss(const char *classname);
 qboolean VMU_IsLift(const edict_t *ent);
 qboolean VMU_Debug(void);	/* trazas save/apply (cvar vmu_debug) */
 

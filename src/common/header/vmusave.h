@@ -27,7 +27,7 @@
 
 /* Engine implementation tag (bump on behavior changes; printed by
    vmu_stat and vmu_check so saves/reports trace back to a binary). */
-#define VMU_IMPL_VERSION 10
+#define VMU_IMPL_VERSION 12
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79

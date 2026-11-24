@@ -6,6 +6,9 @@
  * Rules (SPEC §2-3, MKVL v0 format):
  *  - live monsters -> records (Tier 1 + aggro bit);
  *    dead/missing -> no record (apply culls them).
+ *  - dead BossExplode bosses (supertank/boss2/jorg) -> no record
+ *    + mask bit (gone for good: their death always ends gone,
+ *    a corpse record would resurrect a body live never has).
  *  - bit i <=> lump i in non-spawn state (open doors,
  *    consumed/destroyed, toggled laser).
  *  - damaged-not-destroyed walls -> k2; player drops -> k5.
@@ -15,6 +18,7 @@
 #include "savegame_vmu.h"
 
 extern void barrel_explode(edict_t *self);
+extern void BossExplode(edict_t *self);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void train_next(edict_t *self);
 
@@ -334,6 +338,28 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				break;	/* dormant: not really in the world */
 			}
 
+			if ((ent->health <= 0) && VMU_IsExplodingBoss(ent->classname))
+			{
+				/* BossExplode finale (supertank/boss2/jorg): the
+				   death move always ends with BossExplode ->
+				   ThrowHead, which recycles the edict into the
+				   head gib and frees it. No corpse ever remains
+				   live (e.g. the security supertank: anim,
+				   explosions, gibs, then nothing), so record
+				   none and mark the lump gone instead: a corpse
+				   record here would resurrect a permanent body
+				   on load that live never has. The bit (not the
+				   missing record) carries it because the cull
+				   keeps dormant fresh copies, which would
+				   otherwise re-wake at full health. */
+				if (sidx >= 0)
+				{
+					vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				}
+
+				break;
+			}
+
 			if (nmon >= 320)
 			{
 				return 0;
@@ -393,15 +419,31 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				break;
 			}
 
-			/* rotating with START_ON: self-animated; fresh
-			   keeps spinning on its own, no bit */
-			if ((strcmp(ent->classname, "func_rotating") == 0) &&
-				(VMU_SpawnFlags(sidx) & 1))
+			/* spinner (func_rotating, unlike rotating doors): its
+			   angles wrap forever, so position is meaningless;
+			   only spinning vs stopped matters. START_ON spins
+			   from spawn, the rest wait for their use; a
+			   mismatch against spawn gets the bit and the apply
+			   toggles once. Never K7/MoverBit: those would snap
+			   a spinner to zero angles with a linear-door think
+			   (the mine1 fans vanished that way). */
+			if (strcmp(ent->classname, "func_rotating") == 0)
 			{
+				int spawn_on = VMU_SpawnFlags(sidx) & 1;
+				int live_on = VectorCompare(ent->avelocity,
+					vec3_origin) ? 0 : 1;
+
+				if (live_on != spawn_on)
+				{
+					vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				}
+
 				if (VMU_Debug())
 				{
-					Com_Printf("VMU dbg build: lump %d %s fan, no bit\n",
-						sidx, ent->classname);
+					Com_Printf("VMU dbg build: lump %d %s fan %s (spawn %s)\n",
+						sidx, ent->classname,
+						live_on ? "spinning" : "stopped",
+						spawn_on ? "on" : "off");
 				}
 
 				break;
@@ -745,6 +787,35 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 		default:
 			break;
+		}
+
+		if (VMU_IsExplodingBoss(cn))
+		{
+			/* died live: BossExplode -> ThrowHead recycled the
+			   edict into the head gib and freed it, so the lump
+			   is absent. No corpse ever remains: mark it gone
+			   (a dormant one is present, never absent). */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if (strcmp(cn, "func_timer") == 0)
+		{
+			/* killtarget-freed timer (e.g. the mine1 t162
+			   ambience timer stopped by the t77 button):
+			   resurrected running on load otherwise. Timers
+			   never unspawn themselves, so missing means
+			   removed. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if (strcmp(cn, "trigger_hurt") == 0)
+		{
+			/* killtarget-freed hurt field (e.g. the mine1 kp1
+			   acid damage drained by ventilation): resurrected
+			   as invisible damage on load otherwise. Hurts
+			   never unspawn themselves, so missing means
+			   removed. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 	}
 

@@ -135,6 +135,19 @@ VMU_IsMonsterClass(const char *classname)
 	return (qboolean)(mkvl_monster_id(classname) >= 0);
 }
 
+qboolean
+VMU_IsExplodingBoss(const char *classname)
+{
+	if (!classname)
+	{
+		return false;
+	}
+
+	return (qboolean)((strcmp(classname, "monster_supertank") == 0) ||
+		(strcmp(classname, "monster_boss2") == 0) ||
+		(strcmp(classname, "monster_jorg") == 0));
+}
+
 /* Elevator or not: func_plat* always, plus func_door with a
    dominant vertical travel (like the t4 lift). Stay-open gates
    (wait -1, e.g. the base3 key door) are NOT lifts: they never

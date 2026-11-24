@@ -226,8 +226,15 @@ Restore: `switch (lump classname at i)`:
   non-plain wall, so bit 0 alone can't tell them apart) and bumps
   the payload to MKVL v2: old payloads are rejected as version
   mismatch, never half-applied.
-- `func_button`, relays, `target_*`, timers, water → no action
+- `func_button` (pressed), relays, `target_*`, water → no action
   (stateless or derived: `crosslevel_target` follows `serverflags`).
+  Exceptions (killed infrastructure that never unspawns itself):
+  a `func_timer` missing live was `killtarget`-freed
+  (e.g. the mine1 t162 ambience timer stopped by the t77 button),
+  and a missing `trigger_hurt` was `killtarget`-freed too
+  (e.g. the mine1 kp1 acid damage drained by ventilation) → bit,
+  and the apply frees the fresh copy instead of resurrecting it
+  (running / dealing invisible damage over a drained pool).
 - `trigger_multiple` armed (`TRIGGER_SPAWN` dormant at spawn, live
   and `SOLID_TRIGGER` at save) → bit; the apply re-arms it. Without
   the bit every load disarms it with the armer already spent
@@ -246,14 +253,24 @@ Restore: `switch (lump classname at i)`:
   need nothing: the door snaps already drive them.
 - Monsters → never bit by themselves (live ones go in records with
   pose + frame + pain skin; dead-but-present ones go as corpse records
-  with exact pose + death frame + lying box, no AI). Gibbed
-  (health <= gib_health, same threshold the die funcs use) leave no
-  record: vaporized, the cull keeps them gone. Mid-death corpses
+  with exact pose + death frame + lying box, no AI), except dead
+  BossExplode bosses (`monster_supertank`, `monster_boss2`,
+  `monster_jorg`): their death move always ends with `BossExplode` →
+  `ThrowHead`, which recycles the edict into the head gib and frees
+  it, so no corpse ever remains live (security supertank: anim,
+  explosions, gibs, then nothing). A dead one leaves no record and
+  marks its lump gone-for-good (an absent one marks too: a dormant
+  one is present, never absent); the apply frees the fresh copy even
+  if still dormant (the cull keeps dormant copies, which would
+  otherwise re-wake at full health). Pre-fix DEAD records for these
+  classes (MIDDEATH or settled) free on load too, so old saves heal.
+  Gibbed (health <= gib_health, same threshold the die funcs use)
+  leave no record: vaporized, the cull keeps them gone. Mid-death corpses
   (death move still running at save: frame < lastframe of
   currentmove) complete the death synchronously on load instead
   of freezing mid-fall: run `die()` to pick the death move, snap
   to its end pose and run its endfunc (skipping the frame actions,
-  so a BossExplode-style finale doesn't gib on every load). A
+  so no per-load gib shower). A
   think-based replay is fragile (dormant spawns never establish
   `monster_think`, and anything that clears it freezes the corpse
   mid-anim — then every save re-captures MIDDEATH and every load
@@ -285,9 +302,13 @@ Restore: `switch (lump classname at i)`:
   removed by killtarget. Without the bit, a field switched off by an
   event would restore switched on (blocker). Zero cost: the mask is
   already fixed-size.
-- `func_rotating` with START_ON → no bit (self-animated; on a fresh
-  map it keeps spinning on its own). Without this exception the snap
-  would freeze it.
+- `func_rotating` spinners → bit = spinning state differs from spawn
+  (START_ON or not: angles wrap forever so position is meaningless,
+  only on/off matters). The apply toggles once via `rotating_use`
+  (fresh already spins/rests correctly, so unmarked need nothing).
+  Without this the generic door snap zeroes the angles and parks a
+  linear-door think on the spinner (the mine1 ventilation fans
+  vanished that way).
 - `func_door_secret` (renamed to `func_door` by its SP, runs on
   offsets from rest 0,0,0: `origin == pos1` never holds) → bit =
   `origin != 0` only, detected via `use == door_secret_use`.

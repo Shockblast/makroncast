@@ -21,6 +21,7 @@
 extern void target_laser_on(edict_t *self);
 extern void target_laser_off(edict_t *self);
 extern void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void rotating_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void Use_Multi(edict_t *ent, edict_t *other, edict_t *activator);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
@@ -656,6 +657,18 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			}
 		}
 
+		if ((m.mflags & MKVL_MFLAG_DEAD) && VMU_IsExplodingBoss(ent->classname))
+		{
+			/* pre-fix saves recorded these as corpses (MIDDEATH
+			   replay or settled pose); live they always end
+			   gone (BossExplode -> ThrowHead recycles the edict
+			   into the head gib, then G_FreeEdict). Free the
+			   fresh copy instead of posing a body. */
+			G_FreeEdict(ent);
+			culled++;
+			continue;
+		}
+
 		ent->health = m.health;
 
 		if (ent->max_health <= 0)
@@ -717,11 +730,14 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 				   it freezes the corpse mid-anim — then every
 				   save re-captures MIDDEATH and every load
 				   replays forever, e.g. the security supertank
-				   stuck at frame 0). die() picks the death move;
-				   snap to its end pose and run its endfunc like
-				   M_MoveFrame would at the end (skipping the
-				   frame actions, so no BossExplode gib shower
-				   on load). */
+				   stuck at frame 0). Exploding bosses
+				   (supertank/boss2/jorg) never reach here: they
+				   are freed above, since live they always end
+				   gone (BossExplode -> ThrowHead). die() picks
+				   the death move; snap to its end pose and run
+				   its endfunc like M_MoveFrame would at the end
+				   (skipping the frame actions, so no per-load
+				   gib shower). */
 				ent->deadflag = DEAD_NO;
 				ent->enemy = &g_edicts[1];
 				ent->die(ent, &g_edicts[0], &g_edicts[1],
@@ -872,6 +888,23 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 			if (world_only && VMU_IsLift(ent))
 			{
+				break;
+			}
+
+			/* spinner state differs from spawn (the build only
+			   marks them for that): one toggle restores it. No
+			   snap, no think surgery, no portals — angles wrap
+			   forever on a spinner and the fresh copy already
+			   spins (START_ON) or rests correctly. */
+			if (strcmp(ent->classname, "func_rotating") == 0)
+			{
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg apply: lump %d fan toggle\n",
+						i);
+				}
+
+				rotating_use(ent, NULL, NULL);
 				break;
 			}
 
@@ -1103,6 +1136,35 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		default:
 			break;
+		}
+
+		if (VMU_IsExplodingBoss(cn))
+		{
+			/* gone-for-good marker (build sets it for dead or
+			   freed ones; nothing else ever marks a monster
+			   lump): free the fresh copy even if still dormant
+			   (the cull keeps dormant copies, which would
+			   otherwise re-wake at full health). */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (strcmp(cn, "func_timer") == 0)
+		{
+			/* killtarget-freed timer (build marks missing ones,
+			   timers never unspawn themselves): keep it gone
+			   instead of resurrecting it running. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (strcmp(cn, "trigger_hurt") == 0)
+		{
+			/* killtarget-freed hurt field (build marks missing
+			   ones, hurts never unspawn themselves): keep it
+			   gone instead of resurrecting invisible damage. */
+			G_FreeEdict(ent);
+			maskfreed++;
 		}
 	}
 
