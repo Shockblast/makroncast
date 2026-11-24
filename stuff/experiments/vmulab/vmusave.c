@@ -1,5 +1,6 @@
 /*
  * MKVL v1 codec implementation (from vmulab; libc only).
+ * Shared by game and server on both platforms.
  */
 
 #include "vmusave.h"
@@ -233,7 +234,7 @@ mkvl_get_f32(const uint8_t *b, size_t *p, size_t len, int *ok)
 size_t
 mkvl_payload_len(const mkvl_save_t *s)
 {
-	size_t maskbytes;
+	size_t i, maskbytes;
 
 	if (!s || s->skill > 3 || s->map_id >= (uint8_t)mkvl_map_count)
 	{
@@ -252,6 +253,29 @@ mkvl_payload_len(const mkvl_save_t *s)
 
 	maskbytes = ((size_t)s->entcount + 7) / 8;
 
+	if (s->k9count > MKVL_MAX_K9)
+	{
+		return 0;
+	}
+
+	if ((s->k9count > 0) && !s->k9)
+	{
+		return 0;
+	}
+
+	for (i = 0; i < s->k9count; i++)
+	{
+		const mkvl_k9_t *m = &s->k9[i];
+
+		if (!memchr(m->target, 0, sizeof(m->target)) ||
+			!memchr(m->killtarget, 0, sizeof(m->killtarget)) ||
+			!memchr(m->message, 0, sizeof(m->message)) ||
+			(m->target[0] == 0))
+		{
+			return 0;
+		}
+	}
+
 	return MKVL_BASE_SIZE + (size_t)s->itemcount * 2 + 2 +
 		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
 		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
@@ -259,7 +283,8 @@ mkvl_payload_len(const mkvl_save_t *s)
 		MKVL_CAP_COUNT * 2 + 4 + 2 +
 		(size_t)s->k6count * MKVL_K6REC_SIZE + 2 +
 		(size_t)s->k7count * MKVL_K7REC_SIZE + 2 +
-		2 + (size_t)s->k8count * MKVL_K8REC_SIZE;
+		2 + (size_t)s->k8count * MKVL_K8REC_SIZE + 2 +
+		(size_t)s->k9count * MKVL_K9REC_SIZE;
 }
 
 size_t
@@ -395,6 +420,24 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_u16(buf, &pos, cap, s->k8[i].spawn_idx, &ok);
 	}
 
+	/* k9 (optional tail: old saves end at k8) */
+	mkvl_put_u16(buf, &pos, cap, s->k9count, &ok);
+
+	for (i = 0; i < s->k9count; i++)
+	{
+		const mkvl_k9_t *m = &s->k9[i];
+
+		mkvl_put_u8(buf, &pos, cap, 9, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->actplayer, &ok);
+		mkvl_put_bytes(buf, &pos, cap, m->target,
+			sizeof(m->target), &ok);
+		mkvl_put_bytes(buf, &pos, cap, m->killtarget,
+			sizeof(m->killtarget), &ok);
+		mkvl_put_bytes(buf, &pos, cap, m->message,
+			sizeof(m->message), &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
 	if (!ok)
 	{
 		return 0;
@@ -495,10 +538,11 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	/* Raw records: packed wire bytes, NOT structs. The cast below
 	   only carries the buffer address: field access MUST go through
-	   mkvl_decode_mon / cursor reads with MKVL_*REC_SIZE strides.
-	   Direct s->mons[i].health dereference would misread (struct
-	   padding: sizeof(mkvl_mon_t) != MKVL_MONREC_SIZE) and fault
-	   unaligned on SH-4. The lab only validates lengths. */
+	   mkvl_decode_mon / mkvl_decode_k9 / cursor reads with
+	   MKVL_*REC_SIZE strides. Direct s->mons[i].health dereference
+	   would misread (struct padding: sizeof(mkvl_mon_t) !=
+	   MKVL_MONREC_SIZE, same for mkvl_k9_t) and fault unaligned
+	   on SH-4. The lab only validates lengths. */
 	s->mons = (const mkvl_mon_t *)(const void *)(buf + pos);
 	pos += (size_t)s->moncount * MKVL_MONREC_SIZE;
 
@@ -686,9 +730,33 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->k8 = (const mkvl_k8_t *)(const void *)(buf + pos);
 	pos += (size_t)s->k8count * MKVL_K8REC_SIZE;
 
+	/* k9 (optional tail: missing in old saves) */
+	s->k9count = 0;
+	s->k9 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -25;
+	}
+
+	s->k9count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || pos + (size_t)s->k9count * MKVL_K9REC_SIZE > len)
+	{
+		return -25;
+	}
+
+	s->k9 = (const mkvl_k9_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k9count * MKVL_K9REC_SIZE;
+
 	if (pos != len)
 	{
-		return -24;
+		return -25;
 	}
 
 	return 0;
@@ -719,6 +787,56 @@ mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m)
 	m->skin = mkvl_get_u16(rec, &pos, MKVL_MONREC_SIZE, &ok);
 
 	if (!ok)
+	{
+		memset(m, 0, sizeof(*m));
+	}
+}
+
+void
+mkvl_decode_k9(const uint8_t *rec, mkvl_k9_t *m)
+{
+	size_t pos = 0;
+	int ok = 1;
+	uint8_t kind;
+
+	if (!rec || !m)
+	{
+		return;
+	}
+
+	memset(m, 0, sizeof(*m));
+
+	kind = mkvl_get_u8(rec, &pos, MKVL_K9REC_SIZE, &ok);
+	m->actplayer = mkvl_get_u8(rec, &pos, MKVL_K9REC_SIZE, &ok);
+
+	if (!ok || (kind != 9))
+	{
+		memset(m, 0, sizeof(*m));
+		return;
+	}
+
+	/* fixed-size nul-padded strings: memcpy is alignment-safe,
+	   but the record is only valid with a nul inside each field */
+	memcpy(m->target, rec + pos, 31);
+	m->target[31] = 0;
+	pos += 32;
+	memcpy(m->killtarget, rec + pos, 31);
+	m->killtarget[31] = 0;
+	pos += 32;
+	memcpy(m->message, rec + pos, 127);
+	m->message[127] = 0;
+	pos += 128;
+
+	if (!memchr(rec + 2, 0, 32) || !memchr(rec + 34, 0, 32) ||
+		!memchr(rec + 66, 0, 128))
+	{
+		memset(m, 0, sizeof(*m));
+		return;
+	}
+
+	m->waitleft = mkvl_get_f32(rec, &pos, MKVL_K9REC_SIZE, &ok);
+
+	if (!ok || (pos != MKVL_K9REC_SIZE) || (m->target[0] == 0))
 	{
 		memset(m, 0, sizeof(*m));
 	}

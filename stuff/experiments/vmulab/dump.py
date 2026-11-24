@@ -117,13 +117,29 @@ def main():
         kills = None
         print("kills: (old save)")
     k8 = []
+    k8n = 0
+    q = p + 4
     if kills is not None and p + 4 <= len(pay):
         k8n = struct.unpack_from("<H", pay, p + 2)[0]
-        q = p + 4
         if q + k8n * 4 <= len(pay):
             k8 = [struct.unpack_from("<BH", pay, q + i * 4)
                   for i in range(k8n)]
     print("k8 revealed/armed:", k8 if k8 else "(none)")
+    k9 = []
+    r = q + k8n * 4
+    if kills is not None and r + 2 <= len(pay):
+        k9n = struct.unpack_from("<H", pay, r)[0]
+        r += 2
+        if r + k9n * 198 <= len(pay):
+            for i in range(k9n):
+                b = r + i * 198
+                kind, act = pay[b], pay[b + 1]
+                tgt = pay[b + 2:b + 34].split(b"\0")[0].decode()
+                kil = pay[b + 34:b + 66].split(b"\0")[0].decode()
+                msg = pay[b + 66:b + 194].split(b"\0")[0].decode()
+                wl = struct.unpack_from("<f", pay, b + 194)[0]
+                k9.append((kind, act, tgt, kil, msg, round(wl, 2)))
+    print("k9 delayed:", k9 if k9 else "(none)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

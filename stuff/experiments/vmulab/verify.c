@@ -18,6 +18,7 @@ static uint8_t mask[2048];
 static mkvl_mon_t mons[128];
 static mkvl_k6_t k6ws[4];
 static mkvl_k7_t k7ws[4];
+static mkvl_k9_t k9ws[3];
 static uint16_t inv[MKVL_MAX_INVENTORY];
 
 static int fails = 0;
@@ -91,6 +92,8 @@ mkfill(mkvl_save_t *s, const char *map, int skill,
 	k7ws[0].origin[1] = -2.0f;
 	k7ws[0].origin[2] = 30.0f;
 	s->k7 = k7ws;
+	s->k9count = 0;
+	s->k9 = NULL;
 	s->porigin[0] = 100.0f;
 	s->porigin[1] = -200.0f;
 	s->porigin[2] = 24.0f;
@@ -307,6 +310,66 @@ t_corpse(void)
 }
 
 static void
+t_delayed(void)
+{
+	mkvl_save_t s, back;
+	size_t len, blocks;
+	int rc;
+	mkvl_k9_t m0, m1, m2;
+	const uint8_t *kbase;
+
+	mkfill(&s, "base1", 2, 2, 200, 42);
+	s.k9count = 3;
+	k9ws[0].actplayer = 1;
+	strcpy(k9ws[0].target, "t736");
+	strcpy(k9ws[0].killtarget, "");
+	strcpy(k9ws[0].message, "boom");
+	k9ws[0].waitleft = 1.5f;
+	k9ws[1].actplayer = 0;
+	strcpy(k9ws[1].target, "t161");
+	strcpy(k9ws[1].killtarget, "t162");
+	strcpy(k9ws[1].message, "");
+	k9ws[1].waitleft = 0.25f;
+	k9ws[2].actplayer = 1;
+	strcpy(k9ws[2].target, "t2");
+	strcpy(k9ws[2].killtarget, "");
+	strcpy(k9ws[2].message, "");
+	k9ws[2].waitleft = 9.75f;
+	s.k9 = k9ws;
+	len = mkvl_build(buf, sizeof(buf), &s);
+	CHECK(len > 0, "delayed: build failed");
+	CHECK(len == mkvl_payload_len(&s), "delayed: len %u != calc %u",
+		(unsigned)len, (unsigned)mkvl_payload_len(&s));
+	memset(&back, 0, sizeof(back));
+	rc = mkvl_parse(buf, len, &back);
+	CHECK(rc == 0, "delayed: parse rc=%d", rc);
+	CHECK(back.k9count == 3, "delayed: k9count=%u",
+		(unsigned)back.k9count);
+	kbase = (const uint8_t *)back.k9;
+	mkvl_decode_k9(kbase, &m0);
+	mkvl_decode_k9(kbase + MKVL_K9REC_SIZE, &m1);
+	mkvl_decode_k9(kbase + 2 * MKVL_K9REC_SIZE, &m2);
+	CHECK(m0.actplayer == 1 && strcmp(m0.target, "t736") == 0 &&
+		strcmp(m0.killtarget, "") == 0 &&
+		strcmp(m0.message, "boom") == 0 && m0.waitleft == 1.5f,
+		"delayed: k9[0] differs");
+	CHECK(m1.actplayer == 0 && strcmp(m1.target, "t161") == 0 &&
+		strcmp(m1.killtarget, "t162") == 0 && m1.message[0] == 0 &&
+		m1.waitleft == 0.25f,
+		"delayed: k9[1] differs");
+	CHECK(m2.actplayer == 1 && strcmp(m2.target, "t2") == 0 &&
+		m2.killtarget[0] == 0 && m2.message[0] == 0 &&
+		m2.waitleft == 9.75f,
+		"delayed: k9[2] differs");
+
+	blocks = mkvl_blocks(len, 1);
+	printf("ok delayed  3x k9 %4u B -> %u bloques (tope 4)\n",
+		(unsigned)len, (unsigned)blocks);
+	CHECK(blocks <= 4, "delayed: %u bloques > presupuesto 4",
+		(unsigned)blocks);
+}
+
+static void
 t_jail(void)
 {
 	size_t lens[5] = { 0, 0, 0, 0, 0 };
@@ -420,6 +483,11 @@ main(void)
 	if (fails == 0)
 	{
 		t_corpse();
+	}
+
+	if (fails == 0)
+	{
+		t_delayed();
 	}
 
 	if (fails == 0)

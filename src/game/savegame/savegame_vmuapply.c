@@ -22,6 +22,7 @@ extern void target_laser_on(edict_t *self);
 extern void target_laser_off(edict_t *self);
 extern void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void rotating_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void Think_Delay(edict_t *self);
 extern void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void Use_Multi(edict_t *ent, edict_t *other, edict_t *activator);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
@@ -1553,6 +1554,50 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		SV_LinkEdict(ent);
+	}
+
+	/* --- k9: pending delayed uses (re-schedule the fire) --- */
+	for (i = 0; i < s.k9count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k9 +
+			(size_t)i * MKVL_K9REC_SIZE;
+		mkvl_k9_t m;
+		edict_t *delayed;
+
+		mkvl_decode_k9(base, &m);
+
+		if (!m.target[0])
+		{
+			continue;
+		}
+
+		delayed = G_Spawn();
+
+		if (!delayed)
+		{
+			continue;
+		}
+
+		/* mirror G_UseTargets' DelayedUse: fire target (and
+		   killtarget/message) after the remaining delay, with
+		   the player as activator when one caused it. Without
+		   this a save between press and fire swallows the
+		   toggle (e.g. the mine4 laser relays at +1/+10s). */
+		delayed->classname = "DelayedUse";
+		delayed->think = Think_Delay;
+		delayed->nextthink = level.time + m.waitleft;
+		delayed->activator = m.actplayer ? &g_edicts[1] : NULL;
+		delayed->message = m.message[0] ?
+			G_CopyString(m.message) : NULL;
+		delayed->target = G_CopyString(m.target);
+		delayed->killtarget = m.killtarget[0] ?
+			G_CopyString(m.killtarget) : NULL;
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k9 '%s' in %.1f\n",
+				m.target, m.waitleft);
+		}
 	}
 
 	/* --- player: exact or entry --- */

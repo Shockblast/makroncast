@@ -21,8 +21,9 @@ extern void barrel_explode(edict_t *self);
 extern void BossExplode(edict_t *self);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void train_next(edict_t *self);
+extern void Think_Delay(edict_t *self);
 
-/* Per-call scratch (~3 KB, static: save/cmd are non-reentrant). */
+/* Per-call scratch (~7 KB, static: save/cmd are non-reentrant). */
 typedef struct
 {
 	uint8_t mask[(2048 + 7) / 8];
@@ -32,6 +33,7 @@ typedef struct
 	mkvl_k6_t k6[48];
 	mkvl_k7_t k7[8];
 	mkvl_k8_t k8[32];
+	mkvl_k9_t k9[MKVL_MAX_K9];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -196,7 +198,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	gclient_t *cl;
 	edict_t *player;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, nk6, nk7, nk8, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, itemcount, lumpcount;
 	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
@@ -296,6 +298,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	nk6 = 0;
 	nk7 = 0;
 	nk8 = 0;
+	nk9 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -866,6 +869,65 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		nk5++;
 	}
 
+	/* --- pending delayed uses (k9): in-flight relay/timer delays.
+	   Without records their fire time is lost on load (a pressed
+	   button whose toggles fire at +1/+10s would never toggle). */
+	for (i = 1; i < num_edicts; i++)
+	{
+		edict_t *ent = &g_edicts[i];
+		size_t tl, kl, ml;
+		float wl;
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if ((strcmp(ent->classname, "DelayedUse") != 0) ||
+			(ent->think != Think_Delay))
+		{
+			continue;
+		}
+
+		if (!ent->target || ((tl = strlen(ent->target)) == 0) ||
+			(tl > 31))
+		{
+			continue;
+		}
+
+		kl = ent->killtarget ? strlen(ent->killtarget) : 0;
+		ml = ent->message ? strlen(ent->message) : 0;
+
+		if ((kl > 31) || (ml > 127))
+		{
+			continue;
+		}
+
+		if (nk9 >= MKVL_MAX_K9)
+		{
+			Com_DPrintf("%s: k9 lleno, se ignora el resto\n",
+				__func__);
+			break;
+		}
+
+		wl = (float)(ent->nextthink - level.time);
+
+		Mem_Zero(&vmub.k9[nk9], sizeof(vmub.k9[nk9]));
+		vmub.k9[nk9].actplayer = (uint8_t)((ent->activator &&
+			ent->activator->inuse && ent->activator->client) ?
+			1 : 0);
+		Q_strlcpy(vmub.k9[nk9].target, ent->target,
+			sizeof(vmub.k9[nk9].target));
+		Q_strlcpy(vmub.k9[nk9].killtarget,
+			ent->killtarget ? ent->killtarget : "",
+			sizeof(vmub.k9[nk9].killtarget));
+		Q_strlcpy(vmub.k9[nk9].message,
+			ent->message ? ent->message : "",
+			sizeof(vmub.k9[nk9].message));
+		vmub.k9[nk9].waitleft = wl > 0.0f ? wl : 0.0f;
+		nk9++;
+	}
+
 	s.moncount = (uint16_t)nmon;
 	s.mons = vmub.mons;
 	s.entcount = (uint16_t)lumpcount;
@@ -880,6 +942,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k7 = vmub.k7;
 	s.k8count = (uint16_t)nk8;
 	s.k8 = vmub.k8;
+	s.k9count = (uint16_t)nk9;
+	s.k9 = vmub.k9;
 
 	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];

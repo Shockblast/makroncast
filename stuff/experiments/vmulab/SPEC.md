@@ -250,6 +250,16 @@ Restore: `switch (lump classname at i)`:
   `use` stays NULL). The mask bit can't express it: missing already
   means picked up. Without the record every load hides the item
   again with the relay already spent (ware2 power cubes).
+- Pending delayed uses (`G_UseTargets` with `delay`, `DelayedUse`
+  edicts) → k9 records (`act u8`, nul-padded `target[32]` +
+  `killtarget[32]` + `message[128]` + remaining `waitleft f32`);
+  the apply respawns them with `Think_Delay` at now + remaining
+  (player as activator when a client caused it, else world).
+  Without them a save between press and fire swallows the toggle
+  (e.g. the mine4 laser relays at +1/+10s: the laser would stay
+  however it was at save time instead of completing the sequence).
+  Over-long strings are skipped (best-effort transient, never fail
+  the save); at most 16 ride along.
 - `func_areaportal` opened by `use` (relay/explosive-toggled, never
   door-driven: doors set server state directly without touching
   `count`) → bit when open at save; the apply reopens it. Without

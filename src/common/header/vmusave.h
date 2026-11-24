@@ -27,7 +27,7 @@
 
 /* Engine implementation tag (bump on behavior changes; printed by
    vmu_stat and vmu_check so saves/reports trace back to a binary). */
-#define VMU_IMPL_VERSION 13
+#define VMU_IMPL_VERSION 14
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79
@@ -38,6 +38,11 @@
 #define MKVL_K6REC_SIZE 22	/* kind u8 + idx u16 + flags u8 + corner u16 + org 12 + waitleft 4 */
 #define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
 #define MKVL_K8REC_SIZE 3	/* kind u8 + idx u16 */
+/* k9 (pending DelayedUse): kind u8 + act u8 + target[32] +
+   killtarget[32] + message[128] + waitleft f32. Fixed-size strings,
+   nul-padded (over-long ones are never recorded). */
+#define MKVL_K9REC_SIZE 198
+#define MKVL_MAX_K9 16
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
@@ -118,6 +123,14 @@ typedef struct {
 } mkvl_k8_t;
 
 typedef struct {
+	uint8_t actplayer;	/* 1 = activator was a client (restored as player) */
+	char target[32];
+	char killtarget[32];
+	char message[128];
+	float waitleft;	/* remaining delay */
+} mkvl_k9_t;
+
+typedef struct {
 	uint8_t skill;
 	uint8_t map_id;
 	uint8_t serverflags;
@@ -151,6 +164,8 @@ typedef struct {
 	int has_kills;		/* 0 = old save (keep the fresh count) */
 	uint16_t k8count;
 	const mkvl_k8_t *k8;
+	uint16_t k9count;
+	const mkvl_k9_t *k9;
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */
@@ -219,9 +234,14 @@ size_t mkvl_unit_len(const mkvl_unit_t *u);
 size_t mkvl_unit_build(uint8_t *buf, size_t cap, const mkvl_unit_t *u);
 int mkvl_unit_parse(const uint8_t *buf, size_t len, mkvl_unit_t *u);
 
-/* Decode a raw 22 B record (from aliasing parse) into a struct.
+/* Decode a raw 26 B MONREC (from aliasing parse) into a struct.
    This is what the game uses on apply. */
 void mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m);
+
+/* Decode a raw MKVL_K9REC_SIZE BLOB (from aliasing parse) into a
+   struct. Zeroes the struct when the kind byte or any string
+   misses its nul terminator inside the field. */
+void mkvl_decode_k9(const uint8_t *rec, mkvl_k9_t *m);
 
 /* LE cursors (alignment-safe). */
 void mkvl_put_u8(uint8_t *b, size_t *p, size_t cap, uint8_t v, int *ok);
