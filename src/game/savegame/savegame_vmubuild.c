@@ -501,8 +501,15 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			{
 				waiting = 1;
 			}
-			else if (!(ent->spawnflags & VMU_TRAIN_START_ON))
+			else if (ent->nextthink <= 0)
 			{
+				/* engaged with nothing scheduled: the one-shot
+				   run is over (wait -1 end, no toggle). The old
+				   spawnflags test never fired: train_next sets
+				   START_ON on the first leg while the stale
+				   think (Move_Begin/Final) never equals
+				   train_next, so every finished train re-ran as
+				   rolling on load (the mine4 rock fell again). */
 				finished = 1;
 			}
 

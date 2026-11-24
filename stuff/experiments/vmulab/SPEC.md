@@ -173,7 +173,12 @@ Restore: `switch (lump classname at i)`:
   `corner u16`, lump of the target `path_corner` + `origin[3]` +
   `waitleft f32`, remaining dwell): resume toward that corner
   (`Move_Calc` mirrors `train_next`; waiting re-arms `train_next`
-  after the remaining dwell; stopped stays put). Never-engaged
+  after the remaining dwell; stopped stays put). Stopped = engaged
+  with nothing scheduled (one-shot run over at a wait -1 corner:
+  stale `Move_Begin/Final` think, `nextthink` 0). The old test keyed
+  on the `START_ON` flag, which `train_next` sets on the first leg,
+  so a finished train never qualified and re-ran as rolling on load
+  (the mine4 rock fell again). Never-engaged
   trains carry nothing (fresh spawns wait the same); missing
   (killtarget-freed) ones free their fresh copy via mask bit.
 - Backtrack re-entry (world-only, no pending): the player is
