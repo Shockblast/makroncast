@@ -268,6 +268,81 @@ def resolve_checksum_source(src_path: str) -> tuple:
         return f.read(), 'bsp'
 
 
+# ── Quake II CRC-16/CCITT (matches src/common/crc.c CRC_Block) ─────────
+
+def _crc16_table():
+    tab = []
+    for i in range(256):
+        crc = i << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+        tab.append(crc)
+    return tab
+
+
+_CRC16_TAB = _crc16_table()
+
+
+def crc_block_q2(data: bytes) -> int:
+    """CRC_Block(): init 0xFFFF, byte loop from crc.c."""
+    crc = 0xFFFF
+    for b in data:
+        crc = ((crc << 8) ^ _CRC16_TAB[(crc >> 8) ^ b]) & 0xFFFF
+    return crc
+
+
+def _mapfixes_dir():
+    # stuff/tools/python/cook/mcbsp.py -> project root ->
+    # stuff/q2stuff/mapfixes/baseq2 (tracked Yamagi fixes)
+    d = os.path.abspath(__file__)
+    for _ in range(5):
+        d = os.path.dirname(d)
+    return os.path.join(d, 'stuff', 'q2stuff', 'mapfixes', 'baseq2')
+
+
+def resolve_entity_fix(mapname: str, bsp_ent_bytes: bytes):
+    """Fixed entity string for the bake, or None.
+
+    Mirrors the engine lookup (collision.c CMod_TryExternalEnts):
+    <map>@<crc>.ent where crc = CRC_Block(entlump[:-1]). A fix pinned
+    to a different CRC aborts the bake instead of the engine's silent
+    <map>.ent fallback: a stale fix on a new .bsp must never ship.
+    Returns (bytes, source_tag).
+    """
+    if len(bsp_ent_bytes) >= MAX_MAP_ENTSTRING:
+        raise ValueError("entity string too large")
+
+    crc = crc_block_q2(bsp_ent_bytes[:-1]) if bsp_ent_bytes else 0
+    fixdir = _mapfixes_dir()
+
+    if os.path.isdir(fixdir):
+        pinned = os.path.join(fixdir, "%s@%04x.ent" % (mapname, crc))
+
+        if os.path.isfile(pinned):
+            with open(pinned, 'rb') as f:
+                fixed = f.read()
+
+            if not fixed or len(fixed) >= MAX_MAP_ENTSTRING:
+                raise ValueError("entity fix %s rejected by size" %
+                                 os.path.basename(pinned))
+
+            return fixed, "mapfix@%04x" % crc
+
+        stale = sorted(e for e in os.listdir(fixdir)
+                       if e.startswith(mapname + "@") and
+                       e.endswith(".ent"))
+
+        if stale:
+            raise ValueError(
+                "entity fix CRC mismatch for %s: baked CRC %04x, have %s" %
+                (mapname, crc, ",".join(stale)))
+
+    return None, "bsp"
+
+
 # ── BSP lump access ───────────────────────────────────────────────────
 
 class BspSource:
@@ -307,7 +382,7 @@ class BspSource:
 
 # ── Collision bake (mirrors src/common/collision.c CMod_Load*) ───────
 
-def bake_collision(bsp: BspSource, ctx: dict) -> None:
+def bake_collision(bsp: BspSource, ctx: dict, ent_fix=None) -> None:
     n_planes = bsp.count(L_PLANES, 20)
     n_nodes = bsp.count(L_NODES, 28)
     n_leafs = bsp.count(L_LEAFS, 28)
@@ -424,7 +499,7 @@ def bake_collision(bsp: BspSource, ctx: dict) -> None:
         raise ValueError("visibility lump too large")
     ctx['sections'][SEC_VIS] = vis
 
-    ents = bsp.lump_bytes(L_ENTITIES)
+    ents = ent_fix if ent_fix is not None else bsp.lump_bytes(L_ENTITIES)
     if len(ents) >= MAX_MAP_ENTSTRING:
         raise ValueError("entity string too large")
     ctx['sections'][SEC_ENTSTRING] = ents
@@ -822,7 +897,15 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'counts': counts,
         'movable': movable or set(),
     }
-    bake_collision(bsp, ctx)
+
+    # Entity fixes bake offline: the runtime .ent override becomes the
+    # SEC_ENTSTRING itself (CRC-pinned to the source .bsp; stale pins
+    # abort here instead of the engine's silent <map>.ent fallback).
+    mapname = os.path.splitext(os.path.basename(src_path))[0]
+    ent_fix, ent_src = resolve_entity_fix(
+        mapname, BspSource.from_bytes(orig).lump_bytes(L_ENTITIES))
+    ctx['stats']['ent_source'] = ent_src
+    bake_collision(bsp, ctx, ent_fix)
     bake_render(bsp, ctx)
 
     blob = assemble(ctx)
@@ -863,6 +946,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'ram_poly_bak': bak_poly,
         'applied': fuse_stats.get('applied', 0),
         'vetoed': fuse_stats.get('vetoed', 0),
+        'ent_source': ctx['stats'].get('ent_source', 'bsp'),
     }
 
 
@@ -1021,6 +1105,8 @@ def cmd_cook_mcbsp(flags: dict):
             tot_peak_f3 += r['peak_f3']
             print(report.conv_line(r['src_name'], 'BSP', r['bsp_size'],
                                    'MCBSP', r['mcbsp_size']))
+            if r.get('ent_source', 'bsp') != 'bsp':
+                print(f"    entities: baked fix {r['ent_source']}")
             if r.get('fused'):
                 ram_save = (r['ram_msurf_src'] - r['ram_msurf_bak'] +
                             r['ram_poly_src'] - r['ram_poly_bak'] +

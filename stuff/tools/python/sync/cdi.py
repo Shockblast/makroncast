@@ -22,7 +22,8 @@ DC_DISC_SYNC_FLAGS = {
     # it (renderer prefers .bsp, collision prefers .mcbsp -- see
     # _audit_mcbsp). Bench/dev raw maps arrive via bench, not here.
     "bsp": False, "md2": True, "mcmd2": True,
-    "ent": True, "mcbsp": True, "flare": True,
+    # ent baked into the .mcbsp offline (cook --mcbsp); never shipped.
+    "ent": False, "mcbsp": True, "flare": True,
     "wav": True, "ogg": True, "cin": True,
     "png": False, "dxt": False, "pvr": True, "dt": False,
     "adpcm": True, "roq": True,
@@ -404,8 +405,10 @@ def build_dc_stage_from_sources() -> Path:
     (minimum.txt) and dc-exclude.txt apply unchanged.
 
     Sources per class:
-      staging/ : pvr, adpcm (audio dirs), roq (video), mcbsp/ent/flare
+      staging/ : pvr, adpcm (audio dirs), roq (video), mcbsp/flare
                  (maps), md2, core.txt files, default.cfg/maps.lst.
+                 Entity fixes ship baked inside the .mcbsp
+                 (cook --mcbsp), never as .ent files.
       q2stuff/ : menus/cfgs (via cmd_sync_cfg), bench maps, blob shadows.
       build/   : dc bins (same names as _sync_dc_binaries).
       mirror   : survival set only (see _MIRROR_CARRY + _FALLBACK_EXTS).
@@ -433,7 +436,7 @@ def build_dc_stage_from_sources() -> Path:
                    ["sound", "music", "players"])
     _walk_and_copy(staging_dir, stage, {".roq"}, ["video"])
     _walk_and_copy(staging_dir, stage, {".mcbsp"}, ["maps"])
-    _walk_and_copy(staging_dir, stage, {".ent", ".flare"}, ["maps"])
+    _walk_and_copy(staging_dir, stage, {".flare"}, ["maps"])
 
     # 2. Versioned metadata: core files, menus/cfgs, blob shadows, bench.
     _core_files(stage, "copy")

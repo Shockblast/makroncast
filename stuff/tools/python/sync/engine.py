@@ -406,7 +406,11 @@ def _cmd_sync_copy(flags: dict, out_dir: Path | None = None):
             _walk_and_copy(staging_dir, out_dir, exts, list(MIRROR_VIDEO_SUBDIRS), dry=dry)
 
     if flags.get("ent"):
-        _walk_and_copy(staging_dir, out_dir, {".ent"}, list(MIRROR_MAP_SUBDIRS), dry=dry)
+        # No-op by design: entity fixes bake offline into the .mcbsp
+        # (cook --mcbsp resolves mapfixes/<map>@<crc>.ent), so raw
+        # .ent files no longer ship. The --remove path above still
+        # cleans stale mirror copies.
+        pass
     if flags.get("flare") or flags.get("flares"):
         # Binary for the engine + curated JSON for the PC editor.
         _walk_and_copy_flares(staging_dir, out_dir, dry=dry)
