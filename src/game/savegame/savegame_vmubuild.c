@@ -35,6 +35,7 @@ typedef struct
 	mkvl_k8_t k8[32];
 	mkvl_k9_t k9[MKVL_MAX_K9];
 	mkvl_k10_t k10[MKVL_MAX_K10];
+	mkvl_k11_t k11[MKVL_MAX_K11];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -199,7 +200,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	gclient_t *cl;
 	edict_t *player;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, itemcount, lumpcount;
 	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
@@ -301,6 +302,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	nk8 = 0;
 	nk9 = 0;
 	nk10 = 0;
+	nk11 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -1075,6 +1077,53 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 		nk9++;
 	}
 
+	/* --- light styles (k11): live CS_LIGHTS strings rewritten
+	   since spawn (lightramp runs, switchable-light toggles).
+	   Without records every load resets the lighting to the
+	   spawn defaults (e.g. the ware1 bank stays dark). */
+	for (i = VMU_LightstyleDirtyNext(0);
+		i >= 0; i = VMU_LightstyleDirtyNext(i + 1))
+	{
+		const char *live;
+		size_t slen;
+
+		if (nk11 >= MKVL_MAX_K11)
+		{
+			return 0;
+		}
+
+		live = SV_VMU_GetLightstyle(i);
+
+		if (!live)
+		{
+			continue;
+		}
+
+		slen = strlen(live);
+
+		if (slen >= MKVL_K11_TEXT)
+		{
+			return 0;
+		}
+
+		vmub.k11[nk11].style = (uint8_t)i;
+		vmub.k11[nk11].len = (uint8_t)slen;
+		Mem_Zero(vmub.k11[nk11].text, sizeof(vmub.k11[nk11].text));
+
+		if (slen > 0)
+		{
+			memcpy(vmub.k11[nk11].text, live, slen);
+		}
+
+		nk11++;
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg build: k11 style %d '%s'\n",
+				i, live);
+		}
+	}
+
 	s.moncount = (uint16_t)nmon;
 	s.mons = vmub.mons;
 	s.entcount = (uint16_t)lumpcount;
@@ -1093,6 +1142,8 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	s.k9 = vmub.k9;
 	s.k10count = (uint16_t)nk10;
 	s.k10 = vmub.k10;
+	s.k11count = (uint16_t)nk11;
+	s.k11 = vmub.k11;
 
 	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];

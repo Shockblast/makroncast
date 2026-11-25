@@ -58,6 +58,11 @@ const char *VMU_SpawnClassName(int lumpidx);
 int VMU_SpawnFlags(int lumpidx);	/* spawnflags at spawn time (laser) */
 int VMU_SpawnHealth(int lumpidx);	/* health at spawn time (k2 base) */
 
+/* Light-style dirty set (target_lightramp_think / light_use mark
+   here; cleared at SpawnBegin; the build records the live strings). */
+void VMU_MarkLightstyle(int style);
+int VMU_LightstyleDirtyNext(int from);	/* next dirty style >= from, else -1 */
+
 /* Public game-side API (called by the server). */
 size_t G_BuildVMUSave(uint8_t *buf, size_t cap);
 qboolean G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,

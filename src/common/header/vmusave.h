@@ -27,7 +27,7 @@
 
 /* Engine implementation tag (bump on behavior changes; printed by
    vmu_stat and vmu_check so saves/reports trace back to a binary). */
-#define VMU_IMPL_VERSION 18
+#define VMU_IMPL_VERSION 19
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79
@@ -45,6 +45,11 @@
 #define MKVL_MAX_K9 16
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
 #define MKVL_MAX_K10 64
+/* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
+   (NUL-padded; fixed stride like every other tail). */
+#define MKVL_K11REC_SIZE 67
+#define MKVL_K11_TEXT 64	/* text cap (incl. NUL) */
+#define MKVL_MAX_K11 8
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
@@ -134,8 +139,14 @@ typedef struct {
 
 typedef struct {
 	uint16_t spawn_idx;
-	uint8_t state;		/* 1 = on (timer running / looped speaker sounding) */
+	uint8_t state;		/* 1 = on/running/sounding/armed */
 } mkvl_k10_t;
+
+typedef struct {
+	uint8_t style;			/* light style 0-255 */
+	uint8_t len;			/* bytes of live text (no NUL on wire) */
+	char text[MKVL_K11_TEXT];	/* live CS_LIGHTS+style string */
+} mkvl_k11_t;
 
 typedef struct {
 	uint8_t skill;
@@ -175,6 +186,8 @@ typedef struct {
 	const mkvl_k9_t *k9;
 	uint16_t k10count;
 	const mkvl_k10_t *k10;
+	uint16_t k11count;
+	const mkvl_k11_t *k11;
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */

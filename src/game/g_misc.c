@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "savegame/savegame_vmu.h"
 
 int debristhisframe;
 int gibsthisframe;
@@ -786,6 +787,8 @@ light_use(edict_t *self, edict_t *other /* unused */, edict_t *activator /* unus
 		GAME_Configstring(CS_LIGHTS + self->style, "a");
 		self->spawnflags |= START_OFF;
 	}
+
+	VMU_MarkLightstyle(self->style);
 }
 
 void

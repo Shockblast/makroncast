@@ -1152,6 +1152,18 @@ SV_AuditVMU_f(void)
 	(void)dirty;
 }
 
+/* Live CS_LIGHTS+style string for the VMU k11 records. */
+const char *
+SV_VMU_GetLightstyle(int style)
+{
+	if ((style < 0) || (CS_LIGHTS + style >= MAX_CONFIGSTRINGS))
+	{
+		return "";
+	}
+
+	return sv.configstrings[CS_LIGHTS + style];
+}
+
 #define VMU_TEST_SLOT "selftest"
 
 /* Selftest roundtrip (vmu_selftest): game drops a quad + parks a
@@ -1164,6 +1176,8 @@ static struct {
 	float qx, qy, qz;
 	int timer_lump;
 	int speaker_lump;
+	int style_idx;
+	char style_text[64];
 } vmu_test;
 
 void
@@ -1172,7 +1186,8 @@ SV_SelfTestVMU_f(void)
 	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
 	size_t ulen;
 	float q[3];
-	int tl, sl, k5n, k10n;
+	int tl, sl, si, k5n, k10n, k11n;
+	char stext[64];
 
 	if (vmu_test.active)
 	{
@@ -1198,7 +1213,9 @@ SV_SelfTestVMU_f(void)
 		return;
 	}
 
-	if (!G_VMU_TestSetup(q, &tl, &sl, &k5n, &k10n))
+	stext[0] = 0;
+
+	if (!G_VMU_TestSetup(q, &tl, &sl, &si, stext, &k5n, &k10n, &k11n))
 	{
 		Com_Printf("VMU selftest: setup failed.\n");
 		return;
@@ -1218,9 +1235,11 @@ SV_SelfTestVMU_f(void)
 	vmu_test.qz = q[2];
 	vmu_test.timer_lump = tl;
 	vmu_test.speaker_lump = sl;
+	vmu_test.style_idx = si;
+	Q_strlcpy(vmu_test.style_text, stext, sizeof(vmu_test.style_text));
 
-	Com_Printf("VMU selftest: setup k5=%d k10=%d (timer %d speaker %d), reloading...\n",
-		k5n, k10n, tl, sl);
+	Com_Printf("VMU selftest: setup k5=%d k10=%d k11=%d (timer %d speaker %d style %d), reloading...\n",
+		k5n, k10n, k11n, tl, sl, si);
 
 	VMU_DoLoad(VMU_TEST_SLOT, 0);
 }
@@ -1422,7 +1441,8 @@ SV_VMU_PostSpawn(void)
 		if (handled)
 		{
 			ok = G_VMU_TestVerify(q, vmu_test.timer_lump,
-				vmu_test.speaker_lump, msg, sizeof(msg));
+				vmu_test.speaker_lump, vmu_test.style_idx,
+				vmu_test.style_text, msg, sizeof(msg));
 		}
 		else
 		{

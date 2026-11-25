@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""vmulab — inspect a real MKQ2U against its .bsp.
+"""vmulab — inspect a real MKQ2U against its map entities.
 
 Uso:
-    python3 dump.py <MKQ2U> <mapa.bsp>
+    python3 dump.py <MKQ2U> <mapa.mcbsp|mapa.bsp>
 
 Decode the MKLU header + current-map MKVL payload and list:
 pers, nonzero inventory, monsters with/without record and mask bits
-with their lump classname (parse-order alignment, minus the
+with their lump classname. Entities come from the .mcbsp container
+(SEC_ENTSTRING: the baked runtime string, fixes included) or, for a
+raw .bsp, from its entity lump. Parse-order alignment, minus the
 inhibidas por skill: usa --skill N, default 1/medium).
 """
 
@@ -20,10 +22,26 @@ NOT_SKILL = {0: 0x100, 1: 0x200, 2: 0x400, 3: 0x400}
 def parse_bsp(path, skill):
     with open(path, "rb") as f:
         data = f.read()
-    if data[:4] != b"IBSP":
-        raise SystemExit("no es IBSP")
-    ofs, ln = struct.unpack_from("<ii", data, 8)
-    lump = data[ofs:ofs + ln].decode("ascii", "ignore")
+    if data[:4] == b"MCB1":
+        # .mcbsp container: SEC_ENTSTRING (12) is the baked runtime
+        # string (fixes included), same bytes the engine spawns.
+        magic, ver, flags, bsp_size, crc, nsec, chk, _ = \
+            struct.unpack_from("<4sIIIIIII", data, 0)
+        off = 32
+        lump = None
+        for _ in range(nsec):
+            sid, soff, ssize = struct.unpack_from("<III", data, off)
+            off += 12
+            if sid == 12:
+                lump = data[soff:soff + ssize].decode("ascii", "ignore")
+                break
+        if lump is None:
+            raise SystemExit("mcbsp without SEC_ENTSTRING")
+    elif data[:4] == b"IBSP":
+        ofs, ln = struct.unpack_from("<ii", data, 8)
+        lump = data[ofs:ofs + ln].decode("ascii", "ignore")
+    else:
+        raise SystemExit("no es IBSP ni MCB1")
     ents = re.findall(r"\{[^{}]*\}", lump)
     live = []
     for e in ents:
@@ -142,6 +160,7 @@ def main():
                 k9.append((kind, act, tgt, kil, msg, round(wl, 2)))
     print("k9 delayed:", k9 if k9 else "(none)")
     k10 = []
+    k10n = 0
     r2 = r + k9n * 198
     if kills is not None and r2 + 2 <= len(pay):
         k10n = struct.unpack_from("<H", pay, r2)[0]
@@ -151,6 +170,18 @@ def main():
                 kind, idx, st = struct.unpack_from("<BHB", pay, r2 + i * 4)
                 k10.append((kind, idx, st))
     print("k10 toggles:", k10 if k10 else "(none)")
+    k11 = []
+    r3 = r2 + k10n * 4
+    if kills is not None and r3 + 2 <= len(pay):
+        k11n = struct.unpack_from("<H", pay, r3)[0]
+        r3 += 2
+        if r3 + k11n * 67 <= len(pay):
+            for i in range(k11n):
+                b = r3 + i * 67
+                kind, style, slen = struct.unpack_from("<BBB", pay, b)
+                txt = pay[b + 3:b + 3 + slen].decode()
+                k11.append((kind, style, txt))
+    print("k11 styles:", k11 if k11 else "(none)")
     live = parse_bsp(args[1], skill)
     print("lump(parse, skill %d): %d ents" % (skill, len(live)))
     if len(live) != entcount:

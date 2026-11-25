@@ -17,6 +17,10 @@
 
 #include "savegame_vmu.h"
 
+extern void target_lightramp_use(edict_t *self, edict_t *other, edict_t *activator);
+extern void target_lightramp_think(edict_t *self);
+extern void light_use(edict_t *self, edict_t *other, edict_t *activator);
+
 /* Bound: worst lump measured (power2, 1658) + margin. */
 #define VMU_MAX_LUMP 2048
 
@@ -26,6 +30,39 @@ static uint8_t vmu_spawn_flags[VMU_MAX_LUMP];
 static uint16_t vmu_spawn_hp[VMU_MAX_LUMP];
 static int vmu_ready = 0;
 static int vmu_lump_count = 0;
+
+/* Light styles rewritten since spawn (256-bit set, 0-255). Only the
+   two runtime writers mark here (target_lightramp_think, light_use);
+   spawn writes (worldspawn presets, SP_light defaults) run after the
+   clear in VMU_SpawnBegin and never mark. */
+static uint8_t vmu_style_dirty[32];
+
+void
+VMU_MarkLightstyle(int style)
+{
+	if ((style < 0) || (style > 255))
+	{
+		return;
+	}
+
+	vmu_style_dirty[style >> 3] |= (uint8_t)(1 << (style & 7));
+}
+
+int
+VMU_LightstyleDirtyNext(int from)
+{
+	int s;
+
+	for (s = (from < 0) ? 0 : from; s < 256; s++)
+	{
+		if (vmu_style_dirty[s >> 3] & (uint8_t)(1 << (s & 7)))
+		{
+			return s;
+		}
+	}
+
+	return -1;
+}
 
 vmucls_t
 VMU_Classify(const char *classname)
@@ -210,6 +247,7 @@ VMU_SpawnBegin(void)
 		vmu_spawn_hp[i] = 0;
 	}
 
+	Mem_Zero(vmu_style_dirty, sizeof(vmu_style_dirty));
 	vmu_lump_count = 0;
 	vmu_ready = 1;
 
@@ -348,6 +386,7 @@ G_VMU_Audit(void)
 	static int16_t aseen[VMU_MAX_LUMP];
 	static uint8_t k6have[(VMU_MAX_LUMP + 7) / 8];
 	static uint8_t k10have[(VMU_MAX_LUMP + 7) / 8];
+	static uint8_t k11have[32];
 	mkvl_save_t s;
 	size_t len;
 	int i, e, lumpcount, maskbits, dirty;
@@ -415,6 +454,7 @@ G_VMU_Audit(void)
 
 	Mem_Zero(k6have, sizeof(k6have));
 	Mem_Zero(k10have, sizeof(k10have));
+	Mem_Zero(k11have, sizeof(k11have));
 
 	for (i = 0; i < s.k6count; i++)
 	{
@@ -460,10 +500,32 @@ G_VMU_Audit(void)
 		}
 	}
 
-	Com_Printf("VMU audit %s: lump %d payload %d B (mons %d mask %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d)\n",
+	for (i = 0; i < s.k11count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k11 +
+			(size_t)i * MKVL_K11REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int style;
+
+		if (base[0] != 11)
+		{
+			continue;
+		}
+
+		style = (int)mkvl_get_u8(base, &q, MKVL_K11REC_SIZE, &isok);
+		mkvl_get_u8(base, &q, MKVL_K11REC_SIZE, &isok);
+
+		if (isok && (style >= 0) && (style < 256))
+		{
+			k11have[style >> 3] |= (uint8_t)(1 << (style & 7));
+		}
+	}
+
+	Com_Printf("VMU audit %s: lump %d payload %d B (mons %d mask %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d k11 %d)\n",
 		level.mapname, lumpcount, (int)len, s.moncount, maskbits,
 		s.k2count, s.k5count, s.k6count, s.k7count, s.k8count,
-		s.k9count, s.k10count);
+		s.k9count, s.k10count, s.k11count);
 
 	dirty = 0;
 
@@ -657,6 +719,17 @@ G_VMU_Audit(void)
 		}
 	}
 
+	/* E. rewritten light styles with no k11 record. */
+	for (i = VMU_LightstyleDirtyNext(0);
+		i >= 0; i = VMU_LightstyleDirtyNext(i + 1))
+	{
+		if (!(k11have[i >> 3] & (uint8_t)(1 << (i & 7))))
+		{
+			Com_Printf("VMU audit UNSAVED-STYLE style %d (no k11)\n", i);
+			dirty++;
+		}
+	}
+
 	Com_Printf("VMU audit: %s (%d issues)\n",
 		dirty ? "DIRTY" : "CLEAN", dirty);
 
@@ -664,13 +737,14 @@ G_VMU_Audit(void)
 }
 
 /* Selftest setup (vmu_selftest phase 1): drops a quad at the player,
-   stops one running START_ON timer and silences one sounding
-   looped-on speaker, then checks the artifact carries them
-   (k5 >= 1, k10 == toggles made). All synchronous: no physics runs
-   between the drop and the build. Returns 1 on success. */
+   stops one running START_ON timer, silences one sounding
+   looped-on speaker and fires one lightramp (or toggles one
+   switchable light), then checks the artifact carries them
+   (k5 >= 1, k10/k11 == toggles made). All synchronous: no physics
+   runs between the drop and the build. Returns 1 on success. */
 int
 G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
-	int *k5n, int *k10n)
+	int *style_idx, char *style_text, int *k5n, int *k10n, int *k11n)
 {
 	static uint8_t tbuf[MKVL_MAX_PAYLOAD];
 	mkvl_save_t s;
@@ -678,14 +752,16 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 	gitem_t *it;
 	edict_t *dropped;
 	size_t len;
-	int e, sidx, want10;
+	int e, sidx, want10, want11;
+	edict_t *cand;
 
 	if (!vmu_ready || !G_VMU_CanBuild())
 	{
 		return 0;
 	}
 
-	if (!qorg || !timer_lump || !speaker_lump || !k5n || !k10n)
+	if (!qorg || !timer_lump || !speaker_lump || !style_idx ||
+		!style_text || !k5n || !k10n || !k11n)
 	{
 		return 0;
 	}
@@ -693,6 +769,8 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 	player = &g_edicts[1];
 	*timer_lump = -1;
 	*speaker_lump = -1;
+	*style_idx = -1;
+	style_text[0] = 0;
 
 	it = FindItemByClassname("item_quad");
 
@@ -766,6 +844,90 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 		break;
 	}
 
+	/* fire one lightramp with a resolvable target (marks its style
+	   dirty); else toggle one switchable light. A ramp whose target
+	   resolves to nothing would free itself: pre-check first so the
+	   test never manufactures an UNSAVED-GONE. */
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *ent = &g_edicts[e];
+		edict_t *tgt;
+
+		if (!ent->inuse || !ent->classname || !ent->target)
+		{
+			continue;
+		}
+
+		if (strcmp(ent->classname, "target_lightramp") != 0)
+		{
+			continue;
+		}
+
+		tgt = NULL;
+
+		while ((tgt = G_Find(tgt, FOFS(targetname), ent->target)) != NULL)
+		{
+			if (strcmp(tgt->classname, "light") == 0)
+			{
+				break;
+			}
+		}
+
+		if (!tgt)
+		{
+			continue;
+		}
+
+		target_lightramp_use(ent, NULL, player);
+		cand = ent->enemy;
+
+		if (cand && cand->inuse)
+		{
+			*style_idx = cand->style;
+
+			/* mid-ramp save: rewind the start half a period
+			   and run the frame think once. Same code path
+			   as live frames (timestamp math + mark), so the
+			   artifact carries a genuinely mid-transition
+			   value instead of the ramp head. */
+			if (ent->speed > 0.0f)
+			{
+				ent->timestamp = level.time - ent->speed * 0.5f;
+				target_lightramp_think(ent);
+			}
+		}
+
+		break;
+	}
+
+	if (*style_idx < 0)
+	{
+		for (e = 1; e < num_edicts; e++)
+		{
+			edict_t *ent = &g_edicts[e];
+
+			if (!ent->inuse || !ent->classname)
+			{
+				continue;
+			}
+
+			if (strcmp(ent->classname, "light") != 0)
+			{
+				continue;
+			}
+
+			light_use(ent, NULL, NULL);
+			*style_idx = ent->style;
+			break;
+		}
+	}
+
+	if (*style_idx >= 0)
+	{
+		Q_strlcpy(style_text, SV_VMU_GetLightstyle(*style_idx),
+			MKVL_K11_TEXT);
+	}
+
 	Mem_Zero(&s, sizeof(s));
 	len = G_BuildVMUSave(tbuf, sizeof(tbuf));
 
@@ -776,10 +938,13 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 
 	*k5n = (int)s.k5count;
 	*k10n = (int)s.k10count;
+	*k11n = (int)s.k11count;
 	want10 = ((*timer_lump >= 0) ? 1 : 0) +
 		((*speaker_lump >= 0) ? 1 : 0);
+	want11 = (*style_idx >= 0) ? 1 : 0;
 
-	if ((s.k5count < 1) || (s.k10count != want10))
+	if ((s.k5count < 1) || (s.k10count != want10) ||
+		(s.k11count != want11))
 	{
 		return 0;
 	}
@@ -789,13 +954,13 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 
 /* Selftest verify (phase 3, runs in PostSpawn after the test load
    applied): the dropped quad is back near the setup origin, the
-   timer is parked and the speaker silent, and the audit is clean.
-   Returns 1 on PASS. */
+   timer is parked, the speaker silent, the light style restored,
+   and the audit is clean. Returns 1 on PASS. */
 int
 G_VMU_TestVerify(const float *qorg, int timer_lump, int speaker_lump,
-	char *msg, size_t msglen)
+	int style_idx, const char *style_text, char *msg, size_t msglen)
 {
-	int e, found, timer_ok, speaker_ok, audit;
+	int e, found, timer_ok, speaker_ok, style_ok, audit;
 	float dx, dy, dz;
 
 	if (!msg || !msglen)
@@ -889,13 +1054,22 @@ G_VMU_TestVerify(const float *qorg, int timer_lump, int speaker_lump,
 		}
 	}
 
+	style_ok = (style_idx < 0);
+
+	if ((style_idx >= 0) && style_text)
+	{
+		style_ok = (strcmp(SV_VMU_GetLightstyle(style_idx),
+			style_text) == 0);
+	}
+
 	audit = G_VMU_Audit();
 
-	Com_Printf("VMU selftest verify: quad %s timer %s speaker %s audit %d\n",
+	Com_Printf("VMU selftest verify: quad %s timer %s speaker %s style %s audit %d\n",
 		found ? "back" : "MISSING", timer_ok ? "parked" : "BAD",
-		speaker_ok ? "silent" : "BAD", audit);
+		speaker_ok ? "silent" : "BAD",
+		style_ok ? "restored" : "BAD", audit);
 
-	if (found && timer_ok && speaker_ok && (audit == 0))
+	if (found && timer_ok && speaker_ok && style_ok && (audit == 0))
 	{
 		Q_strlcpy(msg, "roundtrip exact", msglen);
 		return 1;

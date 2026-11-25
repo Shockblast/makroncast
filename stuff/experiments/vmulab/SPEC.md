@@ -113,7 +113,8 @@ full mask + every monster alive.
 
 Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
 `VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_K6REC_SIZE` = 22,
-`VMU_K7REC_SIZE` = 16, `VMU_K10REC_SIZE` = 4, `VMU_PLAYER_SIZE` = 21.
+`VMU_K7REC_SIZE` = 16, `VMU_K10REC_SIZE` = 4, `VMU_K11REC_SIZE` = 67,
+`VMU_PLAYER_SIZE` = 21.
 `VMU_MAX_PAYLOAD` = 4096 (one map never exceeds it; worst measured ~2 KB).
 Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
 defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
@@ -125,7 +126,9 @@ tolerant: absent → keep the fresh count like the rest) + k8
 tolerant: absent → 0) + k9 (`u16` count + `k9` DelayedUse records,
 tolerant: absent → 0) + k10 (`u16` count + `k10` toggle records
 [`kind u8` = 10 + `spawn_idx u16` + `state u8`], tolerant:
-absent → 0).
+absent → 0) + k11 (`u16` count + `k11` light-style records
+[`kind u8` = 11 + `style u8` + `len u8` + 64 B NUL-padded text],
+tolerant: absent → 0).
 Totals are recomputed by the fresh
 spawn; only the found counts persist.
 
@@ -371,6 +374,15 @@ Restore: `switch (lump classname at i)`:
 - Armed `trigger_multiple` (dormant at spawn, live + solid) → k10
   record (`state` 1, same reason: the mask bit means gone, see the
   §3 bullet). 203 in 39 maps.
+- Rewritten light styles (`CS_LIGHTS+n` changed by `target_lightramp`
+  runs or switchable-light toggles, e.g. the ware1 bank going dark
+  on the first power cube) → k11 record (`kind` 11 + `style` +
+  exact live string, NUL-padded to 64 B). Without it every load
+  resets the lighting to the spawn defaults. Mid-ramp saves freeze
+  at the saved value (no resume: the upstream is spent). A later
+  manual toggle of a `light_use` light after a save/load may invert
+  (the spawnflags START_OFF bit is not carried); the visible state
+  itself is exact. 10 lightramps in 5 maps + switchables.
 - Looped `target_speaker` on/off → k10 record (sounding vs
   looped-on mismatch; non-looped one-shots have no state). Apply
   sets `s.sound` directly. Missing (killtarget-freed, e.g. the

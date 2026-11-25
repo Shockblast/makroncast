@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "savegame/savegame_vmu.h"
 
 #define TARGET_HELP_PRIMARY 1
 #define TARGET_HELP_THINK_DELAY 0.3f
@@ -1072,6 +1073,7 @@ target_lightramp_think(edict_t *self)
 			   (level.time - self->timestamp) / FRAMETIME * self->movedir[2];
 	style[1] = 0;
 	GAME_Configstring(CS_LIGHTS + self->enemy->style, style);
+	VMU_MarkLightstyle(self->enemy->style);
 
 	if ((level.time - self->timestamp) < self->speed)
 	{

@@ -126,11 +126,11 @@ qboolean G_VMU_CanBuild(void);	/* hay jugador vivo para guardar */
 const char *G_VMU_LumpClass(int lumpidx);	/* classname del lump */
 void G_VMU_Stat(void);
 int G_VMU_Audit(void);	/* que perderia un save ahora mismo (0 = limpio) */
-/* selftest (vmu_selftest): monta drops/toggles, devuelve el artefacto. */
+/* selftest (vmu_selftest): monta drops/toggles/estilos, devuelve el artefacto. */
 int G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
-	int *k5n, int *k10n);
+	int *style_idx, char *style_text, int *k5n, int *k10n, int *k11n);
 int G_VMU_TestVerify(const float *qorg, int timer_lump, int speaker_lump,
-	char *msg, size_t msglen);
+	int style_idx, const char *style_text, char *msg, size_t msglen);
 qboolean VMU_SpawnReady(void);
 int VMU_SpawnLumpCount(void);
 qboolean ClientConnect(edict_t *ent, char *userinfo);

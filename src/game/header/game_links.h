@@ -39,6 +39,7 @@ void GAME_setmodel(edict_t *ent, const char *name);
 qboolean GAME_inPVS(vec3_t p1, vec3_t p2);
 qboolean GAME_inPHS(vec3_t p1, vec3_t p2);
 void GAME_Configstring(int index, const char *val);
+const char *SV_VMU_GetLightstyle(int style);	/* live CS_LIGHTS+style */
 void GAME_StartSound(const edict_t *entity, int channel, int sound_num,
 		float volume, float attenuation, float timeofs);
 void *GAME_TagMalloc(int size, int tag);

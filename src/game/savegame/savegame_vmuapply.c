@@ -1756,6 +1756,47 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 	}
 
+	/* --- k11: light styles (exact strings) --- */
+	for (i = 0; i < s.k11count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k11 +
+			(size_t)i * MKVL_K11REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int style, slen;
+		char text[MKVL_K11_TEXT];
+
+		if (base[0] != 11)
+		{
+			continue;
+		}
+
+		style = (int)mkvl_get_u8(base, &q, MKVL_K11REC_SIZE, &isok);
+		slen = (int)mkvl_get_u8(base, &q, MKVL_K11REC_SIZE, &isok);
+
+		if (!isok || (slen < 0) || (slen >= MKVL_K11_TEXT) ||
+			(q + (size_t)slen > MKVL_K11REC_SIZE))
+		{
+			continue;
+		}
+
+		memcpy(text, base + q, (size_t)slen);
+		text[slen] = 0;
+
+		/* mid-ramp saves freeze at the saved value (no resume:
+		   the one-shot upstream is spent, vanilla would only
+		   complete it). Re-mark the dirty set: without it the
+		   style looks clean and the next save drops it. */
+		GAME_Configstring(CS_LIGHTS + style, text);
+		VMU_MarkLightstyle(style);
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k11 style %d '%s'\n",
+				style, text);
+		}
+	}
+
 	/* --- player: exact or entry --- */
 	{
 		edict_t *pent = &g_edicts[1];
@@ -1848,10 +1889,10 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	}
 
 done:
-	Com_Printf("VMU: applied %s (mons %d culled %d mask %d k2 %d k5 %d k6 %d k7 %d k10 %d).\n",
+	Com_Printf("VMU: applied %s (mons %d culled %d mask %d k2 %d k5 %d k6 %d k7 %d k10 %d k11 %d).\n",
 		world_only ? "world-only" : "full", s.moncount, culled,
 		maskfreed, s.k2count, s.k5count, s.k6count, s.k7count,
-		s.k10count);
+		s.k10count, s.k11count);
 	Com_DPrintf("%s: applied world_only=%d org=(%.0f %.0f %.0f)\n",
 		__func__, world_only, g_edicts[1].s.origin[0],
 		g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);
