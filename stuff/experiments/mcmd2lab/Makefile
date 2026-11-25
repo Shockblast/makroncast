@@ -11,8 +11,17 @@ verify: verify.c mcmd2.c mcmd2.h
 view: view.c mcmd2.c mcmd2.h
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ view.c mcmd2.c $(SDL_LIBS)
 
+fanstrip_verify: fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
+	$(CC) $(CFLAGS) -DPLATFORM_PC -DFANSTRIP_DEBUG -I../../.. -I../../../src -I../../../yquake2/src -o $@ fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
+
+# Fan->strip corpus check: every baseq2 MD2 + MCMD2 through the engine's
+# own converter + lockstep validator, with TA-vertex totals. Nonzero
+# exit = a model failed validation (kept legacy in-game, but investigate).
+fanstrip-check: fanstrip_verify
+	./fanstrip_verify $$(find $(Q2) -name 'tris.md2' -o -name '*.mcmd2' | sort)
+
 clean:
-	rm -f verify view
+	rm -f verify view fanstrip_verify
 
 # Humo: codifica el player, verifica bit-exact y rinde 60 frames sin display.
 Q2 ?= /home/daniel/Documents/projects/makroncast/gamedata/quake2/baseq2

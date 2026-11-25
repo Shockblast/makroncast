@@ -399,6 +399,8 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		 * the per-triangle clip math -- visibility is already proven
 		 * above. The TA has no fan primitive, so each triangle goes
 		 * out EOL-terminated on its own.
+		 * (r_fanstrip converts fans at load, so this path now only
+		 * runs with r_fanstrip 0 or unconverted streams.)
 		 * NOTE: a zig-zag strip here (like the world fast path) was
 		 * tried and reverted: MD2 fans are non-planar 3D patches, not
 		 * BSP boundary rings, and several models (incl. the view

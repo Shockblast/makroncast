@@ -49,3 +49,14 @@ same approach as makroncast); mirror .dds/.pvr files are not valid.
 Notes: lighting is not mimicked in the viewer (the LNI is covered by
 `verify`); `mcmd_decode` integrates from the group head (O(distance), not
 thread-safe, documented in `mcmd2.h`).
+
+## fanstrip bench (glcmd fan -> strip rewrite)
+
+`fanstrip_verify.c` + `Makefile` target `fanstrip-check`: builds the REAL
+engine file (`src/backends/video/models/fanstrip.c`, `r_fanstrip`) with
+libc stubs and runs `Mod_ConvertFanStrips` over every baseq2 MD2+MCMD2.
+The engine's own lockstep validator already proves triangle-identity per
+model (any mismatch aborts loud and keeps the legacy stream); the bench
+adds TA-vertex accounting (`fan n -> 3*(n-2)` vs `strip n -> n`) so the
+win is measurable. Exit status = models that failed validation (0 = all
+green; `kept-legacy (no fans)` is not a failure).

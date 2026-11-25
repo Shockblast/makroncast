@@ -48,4 +48,5 @@ __pycache__/
 stuff/experiments/*/verify
 stuff/experiments/*/simworld
 stuff/experiments/*/view
+stuff/experiments/*/fanstrip_verify
 stuff/experiments/*/mcbsplab

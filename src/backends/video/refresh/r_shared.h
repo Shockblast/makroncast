@@ -536,6 +536,10 @@ extern cvar_t *r_merge_surfaces;
 /* Fan-origin rotation + ear-clip fallback for non-fan-valid rings
  * (r_lightmap.c builder): 1 = fix invalid fans (default), 0 = legacy. */
 extern cvar_t *r_fanrotate;
+/* Load-time fan -> strip rewrite of alias glcmds (fanstrip.c): 1 = convert
+ * (default, identical triangles, ~1/3 fewer TA verts per fan), 0 = keep
+ * legacy fans. Takes effect on map (re)load (models parse once). */
+extern cvar_t *r_fanstrip;
 /* Hunk headroom for ear-clipped triangle polys (reserved per map load;
  * both brush loaders add this to their hunk estimate). */
 #define LM_EARCLIP_SLACK (128 * 1024)
@@ -723,6 +727,10 @@ extern void *Mod_LoadMCMD2 (const char *mod_name, void *buffer, int modfilelen,
 extern void MCMD_EnsureFrames (void *hdr, int oldframe, int frame);
 extern void *Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	struct image_s **skins, findimage_t find_image, modtype_t *type);
+/* Fan -> strip rewrite of an alias glcmd stream (fanstrip.c, r_fanstrip).
+ * buf_end is one past the file image. Returns extra hunk bytes allocated
+ * (0 = kept original / disabled). */
+extern int Mod_ConvertFanStrips(dmdl_t *hdr, const byte *file_start, const byte *file_end, const char *mod_name);
 extern int Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image,
 	void *extradata, modtype_t type);
 extern void Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,

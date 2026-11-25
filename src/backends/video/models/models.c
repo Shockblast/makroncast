@@ -177,6 +177,16 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 		poutcmd[i] = LittleLong(pincmd[i]);
 	}
 
+	/* Fan -> strip rewrite (r_fanstrip; same triangles, ~1/3 fewer TA
+	   verts per fan). Converted bytes live past the in-place buffer and
+	   are NOT covered by mod->extradatasize (set to modfilelen below);
+	   the gap is a few KB per model, freed with the map hunk. */
+	Mod_ConvertFanStrips(pheader, (const byte *)buffer, (const byte *)buffer + modfilelen, mod_name);
+
+	/* Re-resolve: the rewrite repoints ofs_glcmds/num_glcmds at the new
+	   stream (the converted one always ends in 0 by construction; the
+	   legacy one is checked as before). */
+	poutcmd = (int *)((byte *)pheader + pheader->ofs_glcmds);
 	if (pheader->num_glcmds > 0 && poutcmd[pheader->num_glcmds - 1] != 0)
 	{
 		Com_Printf("%s: Entity %s has possible last element issues with %d verts.\n",
@@ -546,6 +556,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	byte *file;
 	float sc[3], tr[3];
 	int slottize, scaf_len, f, v, a, i;
+	int conv;
 	float w;
 
 	if (MCMD_OpenBuffer(&m, buffer, modfilelen) != 0)
@@ -566,6 +577,8 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 		mm->slot_frame[i] = -1;
 	mm->mcmd = m;
 
+	conv = 0;
+
 	file = buffer;
 	mm->hdr.ident = MCMD_MAGIC;
 	mm->hdr.version = ALIAS_VERSION;
@@ -584,6 +597,9 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	mm->hdr.ofs_frames = sizeof(*mm);
 	mm->hdr.ofs_glcmds = (int)((file + m.ofs_glcmds) - (byte *)mm);
 	mm->hdr.ofs_end = scaf_len;
+
+	/* Fan -> strip rewrite (r_fanstrip); folded into resident_out below. */
+	conv = Mod_ConvertFanStrips(&mm->hdr, file, file + modfilelen, mod_name);
 
 	if (mm->hdr.num_skins > MAX_MD2SKINS)
 	{
@@ -633,7 +649,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 
 	*type = mod_alias;
 	if (resident_out)
-		*resident_out = scaf_len;
+		*resident_out = scaf_len + conv;
 	return mm;
 }
 
