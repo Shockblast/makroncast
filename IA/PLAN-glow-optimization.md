@@ -54,11 +54,14 @@ same viewpoint before/after.
 - [ ] **P1. LOD + per-frame cap on entity glows** (distance/screen-area
   cull, cap 4-6, largest first). Predictable return ~0.5-0.7 ms per capped
   glow; bounds the worst case. Few lines.
-- [ ] **P2. World glow: pre-filtered list + one bind per `glow_image`**
-  (CONFIRMED by P0-D2: 84 polys / 2 images in security). Group world +
-  brush-entity loops (`s_lm_ent_*`) under the same grouping; skip
-  `FlushState` when header unchanged; keep the §6.7 NULL-sweep intact.
-  Removes ~80 bind+flush per frame.
+- [x] **P2. World glow grouping — RE-IMPLEMENTED 2026-11-25 for user
+  testing** (collect-then-submit, one bind+flush per image; `R_GlowImgs`
+  counts the groups). NOTE: HW measured 0.635 → 0.635 ms with binds
+  84 → 2 — state changes cost nothing (FlushState cache absorbs runs);
+  the 0.6 ms is per-vert re-transform + emit. Reverted once for that
+  reason; restored verbatim at user request. If the new tests confirm
+  no gain, revert again and treat world glow as vertex-bound (only
+  LOD/distance cull would move it).
 - [x] **P3-engine. Masked glow walk (PVR)** DONE 2026-11-25, compiles:
   sidecar format `GLMS v1` (`./mkdc cook --glowmask`; per skin: count +
   `(u,v float, xyz u16)` tri soup in glcmd winding order), `glowmask_t` in
@@ -75,10 +78,23 @@ same viewpoint before/after.
   flush prims 558 → 132 (`R_AliasPrims` 1194 → 744 = 612 base + 132 glow,
   exact), glow bill on/off 5.98 → 3.86 ms (**−2.1 ms**). Record untouched
   (`R_GlowSnapAlloc` 1.88 still there — pool is P4).
-- [ ] **P4. Transformed-vert replay pool** (frame-reset linear pool, replay
-  via SQ). Most invasive (touches clip/emit); only if P1-P3 fall short —
-  removes FTRV + walk, not the per-vertex emission which profiling shows
-  is the bulk.
+- [x] **P4-pool. Frame-local snapshot pool** DONE 2026-11-25, compiles
+  (HW: StaticPool too small → moved to HunkPool, see below): named buffer
+  `pvr_glow_pool` (TAG_RENDERER, `Mem_BufferCreate`, no raw statics),
+  worst case precalculated per map (`S_max` = max `num_xyz`*16 over loaded
+  glow-capable alias models, walk once per `registration_sequence`;
+  pool = 16 slots × S_max, 16B-aligned bump, rewind in
+  `PVR_AliasGlowsReset`). Hunk island is transient (wiped per map), so
+  recreate is find-then-destroy (never touch a dead handle). Overflow
+  records and pool-creation failure fall back to `Z_TagMalloc` (flag
+  `pooled` in the queue entry; frees filtered accordingly). New counters
+  `R_GlowPool` (pooled) / `R_GlowPoolMiss` (fallback). Static untouched;
+  hunk typical +~230 KB of ~10 MB.
+  HW 2026-11-25: pool creado (`16 slots x 936 verts`, 234 KB), `R_GlowPool`
+  7/7, `R_GlowPoolMiss` ausente (= 0), `R_GlowSnapAlloc` desaparece del dump
+  (cero llamadas), `R_AliasEmit` 5.78 → 3.87 ms (**−1.9 ms**, exacto).
+  Render con glow 20.92 → 18.92 ms. Bill restante ~2.0 ms = flush 1.07 +
+  mundo 0.63 + copy 0.11 + xform.
 - [ ] **PARKED. PT-list glow**: needs asset re-cook with alpha
   (luminance → alpha for every glow). Revisit only with a texture
   pipeline change.

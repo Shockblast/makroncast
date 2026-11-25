@@ -109,6 +109,32 @@ PVR_AliasScratch(void)
  * Bounded: overflow extras keep their base and skip the overlay (same
  * policy as the deferred entity lightmap table). */
 #define PVR_ALIAS_GLOW_MAX 256
+/* P4 frame-local snapshot pool. Replaces one Z_TagMalloc + Z_Free per
+ * glowing entity per frame (0.26 ms each under ramcast debug canaries)
+ * with a bump pointer into a HunkPool named buffer ("pvr_glow_pool",
+ * TAG_RENDERER, Mem_Buffer API like s_lerp_buf but on the transient
+ * island: hunk has MBs, StaticPool doesn't). Reset (used = 0) every frame
+ * in PVR_AliasGlowsReset; snapshots are valid within the frame only,
+ * exactly like before. Map change wipes the island, so recreation is
+ * keyed on registration_sequence (find-then-destroy avoids touching a
+ * dead handle).
+ *
+ * Worst case is precalculated per map, not guessed: S_max = max num_xyz
+ * over loaded alias models able to glow, pool = SLOTS * S_max. Slots is
+ * the only tuning knob (records depend on future frames): 16 = ~2x the
+ * observed max (9); overflow records fall back to Z_TagMalloc, so
+ * correctness never depends on it. Pool creation failure (tight hunk on
+ * the biggest maps) degrades to today's malloc path for the whole map.
+ */
+#define GLOW_POOL_SLOTS	16
+static mem_buffer_t s_glowpool_buf = NULL;static byte *s_glowpool = NULL;
+static size_t s_glowpool_size = 0;
+static size_t s_glowpool_used = 0;
+static int s_glowpool_reg = -1;
+static int mid_poolhit = -1;
+static int mid_poolmiss = -1;
+
+static void PVR_GlowPoolEnsure(void);
 typedef struct {
 	entity_t ent;
 	const model_t *model;
@@ -117,11 +143,13 @@ typedef struct {
 	 * entity. The TR glow pass re-emits from the snapshot instead of
 	 * re-running MCMD_EnsureFrames + R_LerpVerts (slots 0/1 are
 	 * clobbered by later entities and the pool evicts, so the legacy
-	 * re-decode cost ~4ms/glow). TAG_RENDER_TEMP, freed after the
-	 * glow flush (or at the next reset). NULL = OOM: legacy
+	 * re-decode cost ~4ms/glow). Pooled snapshots live in s_glowpool
+	 * (no free needed); fallback ones use TAG_RENDER_TEMP, freed after
+	 * the glow flush (or at the next reset). NULL = OOM: legacy
 	 * re-decode path. */
 	float *lerp_snap;
 	int nverts;
+	qboolean pooled;
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
@@ -130,30 +158,153 @@ void PVR_AliasGlowsReset(void)
 {
 	int i;
 
-	/* Free snapshots orphaned by a frame that recorded but never
-	 * flushed (e.g. r_glow toggled mid-frame). The normal path frees
-	 * them in PVR_DrawAliasGlows right after the submit. */
+	PVR_GlowPoolEnsure();
+
+	/* Free fallback snapshots orphaned by a frame that recorded but
+	 * never flushed (e.g. r_glow toggled mid-frame). Pooled snapshots
+	 * need no free: the bump pointer rewinds below. The normal path
+	 * frees fallback snaps in PVR_DrawAliasGlows right after submit. */
 	for (i = 0; i < s_glow_n; i++)
 	{
-		if (s_glow_queue[i].lerp_snap)
+		if (s_glow_queue[i].lerp_snap && !s_glow_queue[i].pooled)
 		{
 			Z_Free(s_glow_queue[i].lerp_snap);
 			s_glow_queue[i].lerp_snap = NULL;
 		}
 	}
 	s_glow_n = 0;
+	s_glowpool_used = 0;
+}
+
+/* Per-map worst-case snapshot: max num_xyz over loaded alias models able
+ * to glow (mask present or any glow twin). Runs once per map (first Reset
+ * after a registration change); O(hundreds), negligible. */
+static void
+PVR_GlowPoolEnsure(void)
+{
+	int i, k, smax, nverts;
+	model_t *mod;
+	dmdl_t *hdr;
+	mem_island_t st;
+
+	if (s_glowpool_reg == registration_sequence)
+		return;
+	s_glowpool_reg = registration_sequence;
+
+	/* Hunk island is transient (wiped per map): never destroy a handle
+	 * across a registration change, it may already be dead. Find first:
+	 * wipe => NULL (just recreate); still alive => destroy properly. */
+	st = Mem_FindIsland("HunkPool");
+	if (st)
+	{
+		mem_buffer_t old;
+		old = Mem_BufferFind(st, "pvr_glow_pool");
+		if (old)
+			Mem_BufferDestroy(old);
+	}
+	s_glowpool_buf = NULL;
+	s_glowpool = NULL;
+	s_glowpool_size = 0;
+	s_glowpool_used = 0;
+
+	smax = 0;
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		int glows;
+
+		if (mod->type != mod_alias || !mod->extradata)
+			continue;
+		if (mod->glowmask)
+			glows = 1;
+		else
+		{
+			glows = 0;
+			for (k = 0; k < MAX_MD2SKINS; k++)
+			{
+				if (mod->glowskins[k])
+				{
+					glows = 1;
+					break;
+				}
+			}
+		}
+		if (!glows)
+			continue;
+		hdr = (dmdl_t *)mod->extradata;
+		nverts = hdr->num_xyz;
+		if (nverts > 0 && nverts <= MAX_VERTS && nverts > smax)
+			smax = nverts;
+	}
+	if (smax <= 0)
+	{
+		Com_Printf("PVR_GlowPool: no glowing models (reg %d)\n",
+			registration_sequence);
+		return;		/* no glowing models: pool stays NULL (malloc path) */
+	}
+
+	st = Mem_FindIsland("HunkPool");
+	if (!st)
+	{
+		Com_Printf("PVR_GlowPool: no HunkPool island\n");
+		return;
+	}
+	s_glowpool_buf = Mem_BufferCreate(st, "pvr_glow_pool",
+		(size_t)GLOW_POOL_SLOTS * (size_t)smax * 4 * sizeof(float),
+		TAG_RENDERER);
+	if (!s_glowpool_buf)
+	{
+		Com_Printf("PVR_GlowPool: create failed (%d slots x %d verts)\n",
+			GLOW_POOL_SLOTS, smax);
+		return;		/* tight hunk: malloc fallback for this map */
+	}
+	Com_Printf("PVR_GlowPool: %d slots x %d verts (%d KB, reg %d)\n",
+		GLOW_POOL_SLOTS, smax,
+		(int)(GLOW_POOL_SLOTS * smax * 4 * sizeof(float) / 1024),
+		registration_sequence);
+	s_glowpool = Mem_BufferData(s_glowpool_buf);
+	s_glowpool_size = Mem_BufferSize(s_glowpool_buf);
+	if (s_glowpool)
+	{
+		/* 16B bump alignment (cache line / SQ friendly). */
+		uintptr_t base = (uintptr_t)s_glowpool;
+		uintptr_t aligned = (base + 15) & ~(uintptr_t)15;
+		s_glowpool_used = aligned - base;
+		s_glowpool_size -= s_glowpool_used;
+	}
+	else
+	{
+		s_glowpool_buf = NULL;
+		s_glowpool_size = 0;
+	}
 }
 
 static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 				 int frame, int oldframe, int nverts)
 {
 	float *snap;
+	size_t need;
+	qboolean pooled;
 
 	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
 		return;
-	Metrics_Begin("R_GlowSnapAlloc");
-	snap = Z_TagMalloc(nverts * 4 * sizeof(float), TAG_RENDER_TEMP);
-	Metrics_End();   /* R_GlowSnapAlloc */
+	need = (size_t)nverts * 4 * sizeof(float);
+	need = (need + 15) & ~(size_t)15;
+	pooled = false;
+	snap = NULL;
+	if (s_glowpool && s_glowpool_used + need <= s_glowpool_size)
+	{
+		snap = (float *)(s_glowpool + s_glowpool_used);
+		s_glowpool_used += need;
+		pooled = true;
+		PVR_MetricCount(&mid_poolhit, "R_GlowPool", 1);
+	}
+	else
+	{
+		Metrics_Begin("R_GlowSnapAlloc");
+		snap = Z_TagMalloc(nverts * 4 * sizeof(float), TAG_RENDER_TEMP);
+		Metrics_End();   /* R_GlowSnapAlloc (fallback: pool full/absent) */
+		PVR_MetricCount(&mid_poolmiss, "R_GlowPoolMiss", 1);
+	}
 	if (snap)
 	{
 		Metrics_Begin("R_GlowSnapCopy");
@@ -166,6 +317,7 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	s_glow_queue[s_glow_n].model = model;
 	s_glow_queue[s_glow_n].lerp_snap = snap;
 	s_glow_queue[s_glow_n].nverts = nverts;
+	s_glow_queue[s_glow_n].pooled = pooled;
 	s_glow_n++;
 }
 
@@ -929,11 +1081,12 @@ PVR_DrawAliasGlows(void)
 	for (i = 0; i < s_glow_n; i++)
 		PVR_DrawAliasGlowOne(&s_glow_queue[i]);
 
-	/* Snapshots are single-frame TEMP: free at flush (Reset covers a
-	 * frame that recorded but never flushed). */
+	/* Snapshots are single-frame TEMP: free fallback ones at flush
+	 * (Reset covers a frame that recorded but never flushed). Pooled
+	 * snapshots need no free: the bump pointer rewinds in Reset. */
 	for (i = 0; i < s_glow_n; i++)
 	{
-		if (s_glow_queue[i].lerp_snap)
+		if (s_glow_queue[i].lerp_snap && !s_glow_queue[i].pooled)
 		{
 			Z_Free(s_glow_queue[i].lerp_snap);
 			s_glow_queue[i].lerp_snap = NULL;
