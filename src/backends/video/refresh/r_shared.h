@@ -681,6 +681,7 @@ extern cvar_t *r_lightstyle_epsilon; /* animated-style rebuild band over the bak
 extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;
+extern cvar_t *r_glow_dist; /* 0 = off: record glow at any distance (default) */
 extern cvar_t *r_item_lightpulse;
 extern cvar_t *r_weaponlight;
 extern cvar_t *r_minlight;

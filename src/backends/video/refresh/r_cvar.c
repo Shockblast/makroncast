@@ -81,6 +81,7 @@ cvar_t *r_lightstyle_epsilon;
 cvar_t *r_polyblend;
 cvar_t *r_flashblend;
 cvar_t *r_glow;
+cvar_t *r_glow_dist;
 cvar_t *r_item_lightpulse;
 cvar_t *r_weaponlight;
 cvar_t *r_minlight;
@@ -165,6 +166,7 @@ R_RegisterShared(void)
 	r_polyblend = Cvar_Get("r_polyblend", "1", 0);
 	r_flashblend = Cvar_Get("r_flashblend", "0", 0);
 	r_glow = Cvar_Get("r_glow", "1", CVAR_ARCHIVE);
+	r_glow_dist = Cvar_Get("r_glow_dist", "0", CVAR_ARCHIVE);
 	r_item_lightpulse = Cvar_Get("r_item_lightpulse", "1", CVAR_ARCHIVE);
 	r_weaponlight = Cvar_Get("r_weaponlight", "0.1", CVAR_ARCHIVE);
 	r_minlight = Cvar_Get("r_minlight", "0", CVAR_ARCHIVE);

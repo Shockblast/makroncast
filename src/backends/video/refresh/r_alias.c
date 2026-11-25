@@ -95,6 +95,51 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 {
 	int i;
 
+	/* Single-frame fast path: frame == oldframe (static items, paused
+	 * poses) decodes to translate + v*scale with half the loads/mults.
+	 * v and ov then point at the same frame verts (PVR remaps MCMD
+	 * slots 0/1 apart, so this only triggers for classic MD2 -- the
+	 * generic path below stays bit-identical for everything else).
+	 * NOTE: frontv/backv are frontlerp/backlerp-weighted, so the scale
+	 * is their SUM (frontlerp+backlerp == 1), not frontv alone. */
+	if (v == ov)
+	{
+		float sc0, sc1, sc2;
+
+		sc0 = frontv[0] + backv[0];
+		sc1 = frontv[1] + backv[1];
+		sc2 = frontv[2] + backv[2];
+
+		if (currententity->flags &
+			(RF_SHELL_RED | RF_SHELL_GREEN |
+			 RF_SHELL_BLUE | RF_SHELL_DOUBLE |
+			 RF_SHELL_HALF_DAM))
+		{
+			for (i = 0; i < nverts; i++, v++, lerp += 4)
+			{
+				float *normal = r_avertexnormals[verts[i].lightnormalindex];
+
+				lerp[0] = move[0] + v->v[0] * sc0 +
+						normal[0] * POWERSUIT_SCALE;
+				lerp[1] = move[1] + v->v[1] * sc1 +
+						normal[1] * POWERSUIT_SCALE;
+				lerp[2] = move[2] + v->v[2] * sc2 +
+						normal[2] * POWERSUIT_SCALE;
+			}
+		}
+		else
+		{
+			for (i = 0; i < nverts; i++, v++, lerp += 4)
+			{
+				lerp[0] = move[0] + v->v[0] * sc0;
+				lerp[1] = move[1] + v->v[1] * sc1;
+				lerp[2] = move[2] + v->v[2] * sc2;
+			}
+		}
+
+		return;
+	}
+
 	if (currententity->flags &
 		(RF_SHELL_RED | RF_SHELL_GREEN |
 		 RF_SHELL_BLUE | RF_SHELL_DOUBLE |
