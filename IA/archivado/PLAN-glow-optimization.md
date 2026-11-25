@@ -12,9 +12,10 @@ awaiting HW measurement); rest planning-only
 
 Glow (additive `ONE/ONE` overlays from `<name>_glow` twin textures, `r_glow`
 default 1) costs **~6.3 ms of a ~20.4 ms frame in base1** and **~5 ms of a
-~23.2 ms frame in security** (debug build, Flycast). It is the second-largest
-cost after the world lightmap multiply. The cost is NOT vertex-bound: it is
-per-draw CPU work (record + re-walk + state flushes).
+~23.2 ms frame in security** (debug build, Flycast). It was the second-largest
+cost after the world lightmap multiply. The cost IS vertex-bound: per-draw
+CPU work (record + re-walk + re-transform + emit). State changes measured
+~free (P2: binds 84→2, time unchanged).
 
 ## 1. Task List (ordered by priority — reviewed 2026-11-25)
 
@@ -52,8 +53,10 @@ same viewpoint before/after.
   just 2 distinct images. Grouping by `glow_image` (P2) removes ~80
   bind+flush per frame. P2 CONFIRMED, no longer conditional.
 - [ ] **P1. LOD + per-frame cap on entity glows** (distance/screen-area
-  cull, cap 4-6, largest first). Predictable return ~0.5-0.7 ms per capped
-  glow; bounds the worst case. Few lines.
+  cull, cap 4-6, largest first). Return now ~0.15-0.2 ms per capped glow
+  (post-mask/pool; was 0.5-0.7). Still the only item that deletes whole
+  draws and bounds the worst case. Keep hysteresis; viewmodel out of the
+  cap.
 - [x] **P2. World glow grouping — RE-IMPLEMENTED 2026-11-25 for user
   testing** (collect-then-submit, one bind+flush per image; `R_GlowImgs`
   counts the groups). NOTE: HW measured 0.635 → 0.635 ms with binds
@@ -95,12 +98,38 @@ same viewpoint before/after.
   (cero llamadas), `R_AliasEmit` 5.78 → 3.87 ms (**−1.9 ms**, exacto).
   Render con glow 20.92 → 18.92 ms. Bill restante ~2.0 ms = flush 1.07 +
   mundo 0.63 + copy 0.11 + xform.
-- [ ] **PARKED. PT-list glow**: needs asset re-cook with alpha
-  (luminance → alpha for every glow). Revisit only with a texture
-  pipeline change.
+- [x] **P5. Prefetch en masked walk — REVERTED 2026-11-25.** Medido en
+  security: `R_AliasXform` 0.246 → 0.348 ms (+40%), `R_GlowEmit` +0.1 ms.
+  El transform no estaba limitado por caché (snapshot en L1); el prefetch
+  solo añadió instrucciones al loop. Hipótesis falsada, código retirado.
+- [x] **REJECTED. PT-list glow** (2026-11-25, structural, no texture work
+  needed to decide). Three independent kills:
+  1. List discipline: each TA list opens once per scene in HW order
+     (`PVR_ListBegin`, `pvr_backend.c:152`); reopening is silently dropped.
+     PT glow mid-frame would close TR and **erase every later TR pass**
+     (flash, blob shadows, water, particles, flares).
+  2. HW order is OP → TR → PT (`pvr_main.c:242`): the only legal PT slot
+     (end of frame) overdraws all translucents — flares sit exactly on
+     glow fixtures (19 in security), water stops occluding lamps.
+  3. The alternative slot (before any TR) lets the `DST_COLOR` lightmap
+     multiply darken the glow → kills the fullbright invariant.
+  Plus: PT cannot beat TR on measured costs anyway (vertex-bound flush,
+  ~free state changes). Do not revisit without a full frame redesign.
+- [ ] **D4. Split `PVR_SubmitGlowPoly` timers** (UV gather vs transform vs
+  clip+emit). Decide whether open problem #4 (share the lightmap
+  multiply's transformed verts — same TR pass, new header, white color)
+  is viable: only if transform dominates. Lesson applied: instrument
+  before implementing.
+- [ ] **Stripify baked soup (optional, small)**. Verified in code: the
+  masked walk emits 3 verts/tri and transforms once per unique xyz
+  (`s_maskseen` guard — already optimal, no index cache needed). Baker
+  could chain adjacent tris into strips (~30% fewer emitted verts), but a
+  fixed ~0.04 ms/draw overhead (7 draws ≈ 0.28 of 1.08 ms) caps the gain
+  at ~0.2 ms. Low priority vs P1/D4.
 - [ ] **PARKED. Fullbright baking**: valid only for high-coverage fixtures
   (>60% glow texels); destroys the door-strip effect in dark halls; saves
-  little lightmap (few polys excluded).
+  little lightmap (few polys excluded). `g_v` vertex-weight mode likewise
+  deprioritized: at ~0.15 ms/glow the bleed risk isn't worth it.
 
 ---
 
@@ -143,9 +172,11 @@ World floor with entities off: `DrawWorld 2.9` + `WorldLightmap 2.75` +
 | `R_Flares` (19 quads) | 1.67 | 0.77 (4) |
 | `R_EntLightmap` (5 setup, 8 dyn) | 0.36 | 0.00 |
 
-Per-glow-entity cost is stable across maps (~0.47 ms here too: 3.27/7).
-`R_WorldGlow` 0.60 ms for 448 verts ⇒ **state-change dominated**
-(~7.5 µs per small poly), not vertex-bound. Note `R_WorldLightmap` 6.07 ms
+Per-glow-entity cost was stable across maps (~0.47 ms pre-mask).
+`R_WorldGlow` 0.60 ms for 448 verts ⇒ measured **vertex-bound, not
+state-change dominated** (P2: binds 84→2 with zero time change; the
+`FlushState` cache already absorbs runs). ~1.3 µs/vert including
+re-transform + emit. Note `R_WorldLightmap` 6.07 ms
 for 252 surfs vs 2.75 ms for 274 in base1 — adjacent suspect (per-page state
 changes / dynamic entries), out of scope here but shares the TR budget.
 
@@ -324,15 +355,11 @@ coverage measurement per `<name>_glow` (>~60% ⇒ bake, else additive path),
 plus prefix/list overrides. Side benefit would be small lightmap-multiply
 savings, not the goal.
 
-### 5.7 PT-list glow [PARKED — needs asset re-cook]
+### 5.7 PT-list glow [REJECTED 2026-11-25 — structural, see §1]
 
-Punch-through alpha-test glow in PT: no autosort, free texture ordering,
-depth buffer resolves visibility, frees TR budget. BLOCKER: current glow
-textures have opaque black backgrounds (harmless under ONE/ONE, fatal under
-PT — black would replace the base). Requires cooking alpha from luminance
-for every glow texture. Loses additive overbright (replaces instead of adds).
-Also verify list resolve order (OP→TR→PT) so the lightmap multiply doesn't
-darken PT glow. Revisit only with a texture pipeline change.
+Superseded: no correct slot exists in this frame design (list discipline +
+HW order + multiply interaction), and PT cannot beat TR on the measured
+(vertex-bound) costs anyway.
 
 ---
 
@@ -395,3 +422,106 @@ console dumps compared pairwise:
 Watch `R_GlowEmit`, `R_AliasEmit` delta, `R_WorldGlow`, `R_GlowVertsA/W`,
 `R_GlowDraw/Snap`. Keep `r_shadows`/`r_flare` constant; note entity counts
 (`R_AliasEmit (N)`) — PVS changes invalidate the comparison.
+
+---
+
+## 10. Bench Log (before/after, same-viewpoint pairs only)
+
+Intra-session on/off deltas are the clean comparisons (entity counts drift
+15–17 between sessions as monsters wander). All debug Flycast, console open.
+
+### base1 (Outer Base)
+
+| # | Condición | CL | Render | AliasEmit (N) | GlowEmit | WorldGlow |
+|---|---|---|---|---|---|---|
+| 1 | base `glow 1` | 22.01 | 20.45 | 7.59 (14) | 4.33 | 0.04–0.08 |
+| 2 | `r_glow 0` | 18.03 | 14.14 | 5.67 (14) | 0.00 | 0.04 |
+| 3 | `r_shadows 0` (+glow on) | 21.49 | 19.96 | 7.57 (11*) | 4.26 | 0.08 |
+| 4 | `r_drawentities 0` | 8.40 | 6.83 | — (stale) | 0.00 | 0.09 |
+| 5 | restore | 22.01 | 20.43 | 7.59 (14) | 4.34 | 0.08 |
+
+(*) 11 entities — something left the PVS; 1↔2↔5 is the clean A/B.
+**Glow bill base1: 20.45 − 14.14 = 6.3 ms** (4.33 flush + ~1.9 record).
+
+### security (Grid Control)
+
+| # | Condición | Render | AliasEmit (N) | GlowEmit | WorldGlow | Prims (base+glow) |
+|---|---|---|---|---|---|---|
+| 6 | pre-mask, glow on | ~23.2 | 5.49–7.59 (14–17) | 3.27 | 0.60 | 1194 = 636+558 |
+| 7 | pre-mask, glow off | ~17.3–17.5 | 3.80 | 0.00 | 0.05 | 636 |
+| 8 | **P3 mask**, glow on | 20.63 | 5.65 (15) | **1.08** | 0.63 | **744 = 612+132** |
+| 9 | **P3 mask**, glow off | 16.77 | 3.52 | 0.00 | 0.04 | 612 |
+| 10 | **P4 pool**, glow on | **18.92** | **3.87** (17) | 1.07 | 0.63 | 768 |
+| 11 | P2 grouped test | — | — | — | 0.635 → **0.635** | (binds 84→2) |
+| 12 | P5 prefetch test | — | Xform 0.246 → **0.348** | 1.07 → 1.17 | — | — |
+
+Bill del glow en security: **5.98 (#6−#7) → 3.86 (#8−#9, máscara, −2.1)**.
+#10 no tiene pareja glow-off en su sesión (17 entidades vs 15 en #9), así
+que 18.92 − 16.77 mezcla dos efectos; el ~2.0 ms por componentes (flush
+1.1 + mundo 0.6 + copy 0.1 + xform tras pool) es la cifra fiable.
+P2: sin cambio (revertido). P5: peor (revertido).
+
+---
+
+## 9. Fresh-Eyes Handoff (state of the hunt + open problems)
+
+For whoever picks this up next (human or Claude). Read §1 first — this is
+the "what's left to invent" companion.
+
+### Where the glow bill stands (security, debug Flycast, all verified A/B)
+
+Started at ~6.0 ms/frame: flush 3.3 + record 1.9 (1.8 malloc) + world 0.6.
+Now at ~2.0 ms/frame: flush 1.1 (P3 mask) + record 0.1 (P4 pool kills the
+malloc) + world 0.6 + xform 0.1. Remaining is almost entirely *unavoidable
+per-vertex emission of tris that genuinely glow* — every idea below must
+remove WORK (fewer tris/verts/entities), not reorganize it.
+
+### Proven dead (with evidence, do not re-propose without new data)
+
+- **World-glow grouping** (P2): binds 84→2, time 0.635→0.635. Cost is
+  per-vert re-transform + emit, not state (`FlushState` cache already
+  absorbs runs). Reverted.
+- **Prefetch in masked walk** (P5): Xform 0.246→0.348 ms. Snapshots live
+  in L1; extra instructions only. Reverted.
+- **PT-list glow**: no legal slot (list discipline + HW order + multiply
+  interaction — §1). Rejected, not parked.
+- **Palette-bank sharing**: DC assets are truecolor (rgb565/VQ); banks
+  serve only UI/procedurals, 3 custom slots. Rejected.
+- **Fullbright baking as a general solution**: destroys door-strip glow in
+  dark halls (the effect's whole point).
+
+### Open problems (ranked by expected return)
+
+1. **P1 LOD + cap** (not implemented): distance/screen-area cull + cap
+   4–6, largest first. Only remaining idea that deletes whole draws
+   (~0.15–0.2 ms per capped glow at current costs).
+2. **Adjacent, bigger than glow: `R_WorldLightmap` 6.1 ms** in security
+   (252 surfs vs 2.75 ms for 274 in base1 — per-surface cost 2.4x).
+   Independent of glow (6.07 on vs 6.16 off). Proposed next step, mirroring
+   D1: a diagnostic plan with internal multiply timers (lightmap UV,
+   per-page binds, style updates, dynamic uploads) before touching anything.
+   Solving it frees more than the entire remaining glow bill.
+3. **Vertex-weight far mode** (§5.4, untested): DEPRIORITIZED 2026-11-25 —
+   at ~0.15 ms/glow the bleed risk on low-poly meshes isn't worth it.
+4. Share the multiply's transformed verts with the world-glow pass (same
+   TR pass, new header, white color — no blend fusion, just shared geometry
+   work). Conditional on **D4**: only viable if transform dominates
+   `PVR_SubmitGlowPoly`. Marked hard, high value (~0.5 ms if cracked).
+
+### Hard constraints cheat-sheet (violating any of these broke a past attempt)
+
+- TA lists open once per scene, HW order OP → TR → PT; reopening is
+  silently dropped (`PVR_ListBegin`, `pvr_backend.c:152`).
+- TR writes no depth, autosorts; multiply is a framebuffer DST_COLOR
+  product (anything drawn before it gets darkened, including PT).
+- FlushState caches on (texture, list, VRAM) — repeated binds are ~free;
+  don't "optimize" state without measuring (see P2).
+- Snapshot verts fit L1; access is streaming — cache tricks need proof
+  of misses first (see P5).
+- SH-4: float-only in render paths (FPSCR.PR=1 + FTRV/FIPR hazard),
+  no `1u << i` for i ≥ 32, D-cache 16 KB (streaming ok, caching working
+  sets past it is not — measured net-zero).
+- Metrics timers go stale with zero calls (display keeps last value);
+  persistent counters show true per-frame zeros — trust counters.
+- Debug Flycast ratios transfer to HW; absolutes don't. Validate on
+  real Dreamcast before calling anything done.
