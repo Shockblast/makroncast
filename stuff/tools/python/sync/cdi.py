@@ -429,8 +429,9 @@ def build_dc_stage_from_sources() -> Path:
     _walk_and_copy(staging_dir, stage, {".pvr"})
     # Models ship ONLY as .mcmd2 (engine resolves x.md2 -> x.mcmd2);
     # mirror-only .md2 without a staged .mcmd2 sibling still arrive via
-    # the extension fallback below (see _FALLBACK_EXTS).
-    _walk_and_copy(staging_dir, stage, {".mcmd2"})
+    # the extension fallback below (see _FALLBACK_EXTS). Baked glow-triangle
+    # masks ride with the models (engine falls back gracefully when absent).
+    _walk_and_copy(staging_dir, stage, {".mcmd2", ".glowmask"})
     _walk_and_copy(staging_dir, stage, {".sp2"})
     _walk_and_copy(staging_dir, stage, {".adpcm"},
                    ["sound", "music", "players"])

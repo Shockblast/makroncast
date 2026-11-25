@@ -386,10 +386,28 @@ typedef struct msurface_s
 	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
 } msurface_t;
 
+/* P3 baked glow-triangle masks (.glowmask sidecar, hunk-resident with the
+   model). One soup per skin slot: flat (u,v float + xyz) triples in glcmd
+   winding order. NULL mask = unbaked model: glow falls back to the
+   full-glcmd redraw. A present-but-empty section means "nothing glows":
+   the record is skipped entirely. */
+typedef struct
+{
+	int nskins;
+	int *ntris;		/* [nskins] tri counts per skin slot */
+	byte **soup;		/* [nskins] flat tri soups, 36B/tri */
+} glowmask_t;
+#define GLOWMASK_TRI_SIZE	36
+extern void Mod_LoadGlowMask(struct model_s *mod);
+/* Tri count for this skin's mask section: -1 = no mask (legacy full
+   redraw), 0 = masked-empty (skip the record), >0 = masked walk with
+   *soupOut set (NULL soupOut allowed). */
+extern int Mod_GlowMaskTris(const struct model_s *mod, int skinnum,
+	const byte **soupOut);
+
 typedef struct model_s
 {
 	char name[MAX_QPATH];
-
 	int registration_sequence;
 
 	modtype_t type;
@@ -449,6 +467,14 @@ typedef struct model_s
 	/* for alias models and skins */
 	struct image_s *skins[MAX_MD2SKINS];
 	struct image_s *glowskins[MAX_MD2SKINS]; /* additive glow overlays */
+
+	/* P3 baked glow-triangle masks (offline .glowmask sidecar, see
+	   glow_coverage.py --bake). NULL = unbaked model: glow falls back to
+	   the full-glcmd redraw. A present-but-empty section means "nothing
+	   glows for this skin": the record is skipped entirely. Hunk-resident
+	   with the model (freed per map like the geometry). */
+	glowmask_t *glowmask;
+	int glowmask_size;	/* hunk bytes of the mask block (0 = none) */
 
 	int extradatasize;
 	void *extradata;

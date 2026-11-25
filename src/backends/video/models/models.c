@@ -27,7 +27,10 @@
 #include "../refresh/r_shared.h"
 #include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
+#include "../../../backends/filesystem/header/filesystem.h"
 #include "mcmd2.h"
+
+#include <string.h>
 
 /*
 =================
@@ -775,6 +778,137 @@ void Mod_SetParent(mnode_t *node, mnode_t *parent)
 		return;
 	Mod_SetParent (node->children[0], node);
 	Mod_SetParent (node->children[1], node);
+}
+
+/*
+ * P3 baked glow-triangle masks (.glowmask sidecars, see
+ * glow_coverage.py --bake and IA/PLAN-glow-optimization.md). Layout, all
+ * little-endian: u32 magic 'GLMS', u32 version (1), u32 nskins,
+ * nskins * u32 counts, then concatenated soups of
+ * ntris * 3 verts of (f32 u, f32 v, u16 xyz, u16 pad) = 36B/tri in
+ * glcmd winding order.
+ *
+ * Loaded hunk-resident next to the model (freed with it per map) and
+ * validated against the classic dmdl_t image (both MD2 and MCMD2 expand
+ * to it). Missing/stale file = NULL mask: glow keeps the legacy full
+ * redraw, so unbaked content always works.
+ */
+#define GLOWMASK_MAGIC		(('S' << 24) + ('M' << 16) + ('L' << 8) + 'G')
+#define GLOWMASK_VERSION	1
+
+void
+Mod_LoadGlowMask(model_t *mod)
+{
+	char sidecar[MAX_QPATH];
+	char *dot;
+	byte *buf;
+	byte *p;
+	byte *src;
+	int len, i, v, nskins, ntris;
+	size_t n, soupbytes, need;
+	dmdl_t *hdr;
+	glowmask_t *gm;
+
+	if (!mod)
+		return;
+	mod->glowmask = NULL;
+	mod->glowmask_size = 0;
+	if (mod->type != mod_alias || !mod->extradata)
+		return;
+
+	Q_strlcpy(sidecar, mod->name, sizeof(sidecar));
+	dot = strrchr(sidecar, '.');
+	if (!dot)
+		return;
+	Com_sprintf(dot, sizeof(sidecar) - (dot - sidecar), ".glowmask");
+
+	len = FS_LoadFile(sidecar, (void **)&buf);
+	if (len <= 0 || !buf)
+		return;		/* unbaked: legacy full redraw */
+
+	hdr = (dmdl_t *)mod->extradata;
+	nskins = hdr->num_skins;
+	if (len < 12 || memcmp(buf, "GLMS", 4) != 0 ||
+	    LittleLong(((int *)buf)[1]) != GLOWMASK_VERSION ||
+	    LittleLong(((int *)buf)[2]) != nskins ||
+	    nskins <= 0 || nskins > MAX_MD2SKINS)
+	{
+		FS_FreeFile(buf);
+		return;		/* stale or foreign file: ignore */
+	}
+
+	p = buf + 12;
+	soupbytes = 0;
+	for (i = 0; i < nskins; i++)
+	{
+		ntris = LittleLong(((int *)p)[i]);
+		if (ntris < 0 || ntris > hdr->num_tris)
+		{
+			FS_FreeFile(buf);
+			return;
+		}
+		soupbytes += (size_t)ntris * GLOWMASK_TRI_SIZE;
+	}
+	if ((size_t)len != 12 + (size_t)nskins * 4 + soupbytes)
+	{
+		FS_FreeFile(buf);
+		return;
+	}
+
+	p += nskins * 4;
+	for (i = 0; i < nskins; i++)
+	{
+		ntris = LittleLong(((int *)(buf + 12))[i]);
+		for (v = 0; v < ntris * 3; v++)
+		{
+			int xyz = p[v * 12 + 8] | (p[v * 12 + 9] << 8);
+			if (xyz < 0 || xyz >= hdr->num_xyz)
+			{
+				FS_FreeFile(buf);
+				return;
+			}
+		}
+		p += ntris * GLOWMASK_TRI_SIZE;
+	}
+
+	need = sizeof(glowmask_t) + (size_t)nskins * (sizeof(int) + sizeof(byte *))
+		+ soupbytes;
+	gm = Hunk_Alloc(need);
+	gm->nskins = nskins;
+	gm->ntris = (int *)(gm + 1);
+	gm->soup = (byte **)(gm->ntris + nskins);
+	p = (byte *)(gm->soup + nskins);
+	src = buf + 12 + nskins * 4;
+	for (i = 0; i < nskins; i++)
+	{
+		ntris = LittleLong(((int *)(buf + 12))[i]);
+		n = (size_t)ntris * GLOWMASK_TRI_SIZE;
+		gm->ntris[i] = ntris;
+		gm->soup[i] = p;
+		if (n)
+			memcpy(p, src, n);
+		p += n;
+		src += n;
+	}
+	FS_FreeFile(buf);
+	mod->glowmask = gm;
+	mod->glowmask_size = (int)need;
+}
+
+int
+Mod_GlowMaskTris(const model_t *mod, int skinnum, const byte **soupOut)
+{
+	glowmask_t *gm;
+
+	if (soupOut)
+		*soupOut = NULL;
+	if (!mod || !(gm = mod->glowmask))
+		return -1;	/* unbaked: legacy full redraw */
+	if (skinnum < 0 || skinnum >= gm->nskins)
+		return -1;
+	if (soupOut)
+		*soupOut = gm->soup[skinnum];
+	return gm->ntris[skinnum];
 }
 
 

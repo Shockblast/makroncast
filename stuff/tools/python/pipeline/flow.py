@@ -60,6 +60,11 @@ class AssetPipeline:
         cmd_cook_mcmd2(flags)
 
     @staticmethod
+    def cook_glowmask(flags: dict):
+        from cook.glowmask import cmd_cook_glowmask
+        cmd_cook_glowmask(flags)
+
+    @staticmethod
     def cook_atlas(flags: dict):
         from cook.atlas import cmd_cook_atlas
         cmd_cook_atlas(flags)

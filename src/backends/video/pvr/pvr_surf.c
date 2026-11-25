@@ -668,6 +668,7 @@ static int mid_lmsurf = -1;
 static int mid_lmvert = -1;
 static int mid_worldverts = -1;
 static int mid_glowverts = -1;
+static int mid_glowimgs = -1;
 static int mid_entlmvert = -1;
 static int mid_entlmsetup = -1;
 static int mid_entlmdyn = -1;
@@ -1493,6 +1494,29 @@ PVR_DrawEntityLightmaps(void)
 	lm_c_edynhole = lm_c_eatlasmiss = 0;
 }
 
+/* Distinct-glow-image diagnostic (P0-D2): counts how many different glow
+ * textures the world pass binds per frame. Few distinct (5-10) => sorting
+ * by glow_image wins; ~80 distinct => per-poly emit dominates, skip it.
+ * Linear scan is fine (bounded, tiny N). */
+#define PVR_GLOWSEEN_MAX 128
+static image_t *s_glowseen[PVR_GLOWSEEN_MAX];
+static int s_glowseen_n;
+
+static void
+PVR_GlowSeenNote(image_t *glow)
+{
+	int i;
+
+	for (i = 0; i < s_glowseen_n; i++)
+	{
+		if (s_glowseen[i] == glow)
+			return;
+	}
+	if (s_glowseen_n < PVR_GLOWSEEN_MAX)
+		s_glowseen[s_glowseen_n++] = glow;
+	PVR_LMMetricCount(&mid_glowimgs, "R_GlowImgs", 1);
+}
+
 /*
  * Additive world glow pass (mirrors the gl_surf.c glow pass): redraws brush
  * surfaces carrying a *_glow overlay with that texture only. Runs in the TR
@@ -1509,6 +1533,8 @@ void PVR_DrawWorldGlow(void)
 	msurface_t *s;
 	image_t *img;
 	int do_glow = (r_glow && r_glow->value);
+
+	s_glowseen_n = 0;   /* per-frame distinct-image set (P0-D2) */
 
 	/* World-space pass: never depend on caller matrix state (a leaked
 	 * entity MVP would orbit world glow around the entity). */
@@ -1544,6 +1570,7 @@ void PVR_DrawWorldGlow(void)
 				PVR_SetWrap(PVR_WRAP_REPEAT);
 				tr_open = 1;
 			}
+			PVR_GlowSeenNote(glow);
 			PVR_BindTexture(glow);
 			PVR_FlushState();
 			PVR_SubmitGlowPoly(s);
@@ -1581,6 +1608,7 @@ void PVR_DrawWorldGlow(void)
 			tr_open = 1;
 		}
 		PVR_SetupBrushMatrices(e);
+		PVR_GlowSeenNote(glow);
 		PVR_BindTexture(glow);
 		PVR_FlushState();
 		PVR_SubmitGlowPoly(s);

@@ -148,6 +148,11 @@ R_DrawBlobShadows(shadow_draw_quad_fn draw_quad)
 
 	if (!r_shadows || r_shadows->value != 2.0f)
 		return;
+	/* Entity-derived pass: hidden together with the entities so
+	 * r_drawentities 0 isolates the world cost (both renderers call
+	 * this outside their DrawEntitiesOnList early-out). */
+	if (!r_drawentities || !r_drawentities->value)
+		return;
 	if (!r_worldmodel)
 		return;
 	if (!r_max_blob_shadows)

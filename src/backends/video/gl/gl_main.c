@@ -261,12 +261,14 @@ static void R_DrawEntitiesOnList(qboolean translucent)
 {
 	int i;
 
+	Metrics_Begin(translucent ? "R_DrawEntitiesOnList(T)" : "R_DrawEntitiesOnList(O)");
+
 	if (!r_drawentities->value)
 	{
+		Metrics_End();
 		return;
 	}
 
-	Metrics_Begin(translucent ? "R_DrawEntitiesOnList(T)" : "R_DrawEntitiesOnList(O)");
 
 
 	if (!translucent)

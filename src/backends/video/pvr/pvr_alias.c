@@ -22,6 +22,7 @@
 #ifdef RENDERER_PVR
 
 #include <math.h>
+#include <string.h>
 
 #define PVR_NUM_BEAM_SEGS 6
 
@@ -150,9 +151,15 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 
 	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
 		return;
+	Metrics_Begin("R_GlowSnapAlloc");
 	snap = Z_TagMalloc(nverts * 4 * sizeof(float), TAG_RENDER_TEMP);
+	Metrics_End();   /* R_GlowSnapAlloc */
 	if (snap)
+	{
+		Metrics_Begin("R_GlowSnapCopy");
 		CPU_Memcpy32(snap, s_lerp, nverts * 4 * sizeof(float));
+		Metrics_End();   /* R_GlowSnapCopy */
+	}
 	s_glow_queue[s_glow_n].ent = *ent;
 	s_glow_queue[s_glow_n].ent.frame = frame;
 	s_glow_queue[s_glow_n].ent.oldframe = oldframe;
@@ -657,7 +664,9 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			else
 				glow_skin = currentmodel->glowskins[0];
 		}
-		if (glow_skin && glow_skin->pvr_vram)
+		if (glow_skin && glow_skin->pvr_vram &&
+		    Mod_GlowMaskTris(currentmodel, currententity->skinnum,
+				     NULL) != 0)
 			PVR_RecordAliasGlow(currententity, currentmodel,
 					    save_frame, save_oldframe,
 					    paliashdr->num_xyz);
@@ -679,6 +688,73 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	}
 }
 
+/* P3 masked glow walk: emit only the baked glowing tris instead of the
+ * full glcmd list. The soup holds (u,v float + xyz) triples in glcmd
+ * winding order, so culling and UVs match the legacy redraw exactly;
+ * only the non-glowing prims are skipped. Transform is hoisted to one
+ * FTRV per unique masked vert (like the full walk). Floats/shorts are
+ * copied out with memcpy: the hunk soup has no alignment guarantee and
+ * the file is little-endian (native order here).
+ */
+static byte s_maskseen[MAX_VERTS];
+
+static void
+PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
+{
+	int t, k;
+	int idx[3];
+	float tex[6];
+	uint32_t col[3];
+	int ev;
+	const byte *p;
+
+	if (!soup || ntris <= 0)
+		return;
+	if (paliashdr->num_xyz <= 0 || paliashdr->num_xyz > MAX_VERTS)
+		return;
+
+	memset(s_maskseen, 0, sizeof(s_maskseen));
+
+	Metrics_Begin("R_AliasXform");
+	p = soup;
+	for (t = 0; t < ntris; t++)
+	{
+		for (k = 0; k < 3; k++)
+		{
+			uint16_t x;
+			const float *lp;
+			memcpy(&x, p + k * 12 + 8, sizeof(x));
+			if (x < (uint16_t)paliashdr->num_xyz && !s_maskseen[x])
+			{
+				s_maskseen[x] = 1;
+				lp = &s_lerp[x * 4];
+				s_clip[x] = shz_xmtrx_transform_vec4(
+					shz_vec4_init(lp[0], lp[1], lp[2], 1.0f));
+			}
+		}
+		p += GLOWMASK_TRI_SIZE;
+	}
+	Metrics_End();   /* R_AliasXform */
+
+	p = soup;
+	for (t = 0; t < ntris; t++)
+	{
+		for (k = 0; k < 3; k++)
+		{
+			uint16_t x;
+			memcpy(&x, p + k * 12 + 8, sizeof(x));
+			memcpy(&tex[k * 2], p + k * 12, sizeof(float) * 2);
+			idx[k] = x;
+			col[k] = PVR_WHITE_ARGB;
+		}
+		ev = PVR_EmitAliasPrim(3, 1, s_clip, idx, tex, col);
+		PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
+		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
+		PVR_MetricCount(&mid_idx, "R_AliasIdx", 3);
+		p += GLOWMASK_TRI_SIZE;
+	}
+}
+
 /*
  * Glow-only submit for one deferred opaque entity. Fast path: re-emits
  * the OP-pass lerp snapshot (same geometry, so it depth-tests GEQUAL
@@ -695,6 +771,8 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	int i;
 	dmdl_t *paliashdr;
 	image_t *glow_skin = NULL;
+	const byte *soup;
+	int ntris;
 	vec3_t move, delta, vectors[3];
 	vec3_t frontv, backv;
 	daliasframe_t *frame, *oldframe;
@@ -757,7 +835,11 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 
 		Metrics_AccumulateCount("R_GlowSnap", 1);
 		s_lerp = g->lerp_snap;
-		PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1);
+		ntris = Mod_GlowMaskTris(model, e->skinnum, &soup);
+		if (ntris > 0)
+			PVR_WalkAliasGlowMasked(paliashdr, soup, ntris);
+		else
+			PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1);
 		s_lerp = saved_lerp;
 	}
 	else
@@ -1059,13 +1141,16 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 
 void PVR_DrawEntitiesOnList(void)
 {
+	Metrics_Begin("R_DrawEntities");
+
 	PVR_EntityLightmapsReset();
 	/* NOTE: glow queue reset lives in R_RenderFrame (before the
 	 * viewmodel): the viewmodel records first, entities append. */
 	if (!r_drawentities->value)
+	{
+		Metrics_End();
 		return;
-
-	Metrics_Begin("R_DrawEntities");
+	}
 
 	PVR_DrawEntitiesPass(false);   /* opaque: stays in OP (glows deferred) */
 	PVR_DrawEntitiesPass(true);    /* translucent: OP done, TR opens once */
@@ -1082,15 +1167,21 @@ void PVR_DrawViewModel(void)
 {
 	int i;
 
+	Metrics_Begin("R_DrawViewModel");
+
 	if (!r_drawentities->value)
+	{
+		Metrics_End();
 		return;
+	}
 
 	/* hand 2 hides the view weapon (mirrors GL's r_lefthand == 2 early
 	 * out in R_DrawAliasModel). */
 	if (r_lefthand && r_lefthand->value == 2.0f)
+	{
+		Metrics_End();
 		return;
-
-	Metrics_Begin("R_DrawViewModel");
+	}
 
 	for (i = 0; i < r_newrefdef.num_entities; i++)
 	{

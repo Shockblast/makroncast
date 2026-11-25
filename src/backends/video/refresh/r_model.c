@@ -311,6 +311,9 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
 				mod->extradata, (findimage_t)R_FindImage, mod->type);
 
+			/* P3 baked glow-triangle masks (hunk-resident with the model). */
+			Mod_LoadGlowMask(mod);
+
 			/* File plus scaffolding (header + 2 draw slots). */
 			mod->extradatasize = modfilelen + resident_len;
 
@@ -372,6 +375,9 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	Mod_ResolveGlowSkins((struct image_s **)mod->glowskins, mod->extradata,
 		(findimage_t)R_FindImage, mod->type);
 
+	/* P3 baked glow-triangle masks (hunk-resident with the model). */
+	Mod_LoadGlowMask(mod);
+
 	mod->extradatasize = Hunk_End();
 
 	/* MD2/SP2 are parsed in-place into the hunk-resident file buffer (no
@@ -428,10 +434,13 @@ void Mod_Modellist_f(void)
 	int brush_total = 0, alias_total = 0, sprite_total = 0;
 	int brush_count = 0, alias_count = 0, sprite_count = 0;
 	int mcmd_total = 0, mcmd_count = 0;
+	int mask_total = 0, mask_count = 0;
+	char maskbuf[32];
 	model_t *mod;
 
 	total = 0;
 	used = 0;
+	maskbuf[0] = 0;
 	Com_Printf("Loaded models:\n");
 
 	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
@@ -447,6 +456,15 @@ void Mod_Modellist_f(void)
 		}
 
 		if (!mod->name[0]) continue;
+
+		maskbuf[0] = 0;
+		if (mod->type == mod_alias && mod->glowmask_size > 0)
+		{
+			Com_sprintf(maskbuf, sizeof(maskbuf), " +%dB mask",
+				mod->glowmask_size);
+			mask_total += mod->glowmask_size;
+			mask_count++;
+		}
 
 		switch (mod->type) {
 		case mod_brush:
@@ -491,11 +509,11 @@ void Mod_Modellist_f(void)
 		}
 
 		if (size < 1024)
-			Com_Printf("  %s %4dB : %s %s\n", tag, size,                 mod->name, in_use);
+			Com_Printf("  %s %4dB : %s %s%s\n", tag, size,                 mod->name, in_use, maskbuf);
 		else if (size < 1024 * 1024)
-			Com_Printf("  %s %4dK : %s %s\n", tag, size / 1024,          mod->name, in_use);
+			Com_Printf("  %s %4dK : %s %s%s\n", tag, size / 1024,          mod->name, in_use, maskbuf);
 		else
-			Com_Printf("  %s %4dM : %s %s\n", tag, size / (1024 * 1024), mod->name, in_use);
+			Com_Printf("  %s %4dM : %s %s%s\n", tag, size / (1024 * 1024), mod->name, in_use, maskbuf);
 
 		total += size;
 	}
@@ -519,6 +537,11 @@ void Mod_Modellist_f(void)
 			mcmd_count, mcmd_total,
 			(float)mcmd_total / 1024,
 			(float)mcmd_total / (1024 * 1024));
+	if (mask_count)
+		Com_Printf("  MASK: %d model(s), %d bytes (%.2f KB)\n",
+			mask_count, mask_total,
+			(float)mask_total / 1024);
+	total += mask_total;
 	if (alias_count + mcmd_count)
 		Com_Printf("  Models (no map/sprites): %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			alias_count + mcmd_count, alias_total + mcmd_total,

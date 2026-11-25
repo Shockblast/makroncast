@@ -16,6 +16,7 @@ cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("flare",       ["--flare", "--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
 cook_cmd.group("mcmd2",       ["--mcmd2"])
+cook_cmd.group("glowmask",    ["--glowmask"])
 
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
@@ -212,6 +213,7 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --flares --import       Rebuild curated JSONs from staging BSPs")
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
         print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
+        print("  ./mkdc cook --glowmask                 Bake glow-triangle masks")
         print("  ./mkdc cook --roq                   All cinematics")
         return
     parsed = cook_cmd.parse(args)
@@ -230,7 +232,7 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "tex", "snd", "vid")
+                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "tex", "snd", "vid")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={}, dt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"], f["--dt"]),
@@ -239,7 +241,8 @@ def _cmd_cook(args: list[str]):
                   "vid": "(roq={})".format(f["--roq"]),
                   "flare": "(import={}, name={})".format(f["--import"], f["--name"]),
                   "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"]),
-                  "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"])}
+                  "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"]),
+                  "glowmask": "(name={}, force={})".format(f["--name"], f["--force"])}
         print("[DRY-RUN] would cook groups: " +
               (", ".join(f"{g} {detail.get(g, '')}".rstrip() for g in plan)
                or "(none)"))
@@ -283,6 +286,14 @@ def _cmd_cook(args: list[str]):
             "name": f["--name"],
         }
         AssetPipeline.cook_mcmd2(flags)
+    if "glowmask" in groups:
+        flags = {
+            "jobs": int(f["--jobs"]) if f["--jobs"] else None,
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        }
+        AssetPipeline.cook_glowmask(flags)
     if "tex" in groups:
         flags = {
             "png": f["--png"],
