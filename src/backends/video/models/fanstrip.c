@@ -223,7 +223,7 @@ FS_Walk(fstrip_t *st, const int *in, const int *end, qboolean *converted)
 			return false;
 		count = *p++;
 		if (count == 0)
-			return p == end;
+			return true;
 		n = count < 0 ? -count : count;
 		if (n < 1 || n > 4096 || p + 3 * n > end)
 			return false;
@@ -482,9 +482,11 @@ FS_Validate(const int *in, const int *in_end, const int *out, const int *out_end
 		} while (FS_IsDegen(to));
 		if (!ie && !oe)
 		{
-			qboolean ok = ei.p == ei.end && eo.p == eo.end &&
-				ei.p > in && ei.p[-1] == 0 &&
-				eo.p > out && eo.p[-1] == 0;
+			/* output must end exactly; input may carry trailing
+			 * garbage past its terminator (legacy renderers stop
+			 * at the first 0, so it never draws) */
+			qboolean ok = eo.p == eo.end && eo.p > out && eo.p[-1] == 0 &&
+				ei.p <= ei.end && ei.p > in && ei.p[-1] == 0;
 #ifdef FANSTRIP_DEBUG
 			if (!ok)
 				Com_Printf("fanstrip: end mismatch (in %ld/%ld last %d, out %ld/%ld last %d)\n",

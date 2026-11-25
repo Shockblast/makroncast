@@ -60,3 +60,11 @@ model (any mismatch aborts loud and keeps the legacy stream); the bench
 adds TA-vertex accounting (`fan n -> 3*(n-2)` vs `strip n -> n`) so the
 win is measurable. Exit status = models that failed validation (0 = all
 green; `kept-legacy (no fans)` is not a failure).
+
+`fanstrip_diff.py` + `Makefile` target `fanstrip-diff`: differential test
+between the C engine converter (via `fanstrip_verify --dump`) and the
+cook port (`cook/fanstrip.py`), byte-for-byte over the corpus plus
+hand-built edge cases (huge fans/strips over the 64-vert chunk cap,
+degenerate prims, unterminated/trailing-garbage streams, closed rings,
+UV seams). Any divergence fails loudly. Run it after touching either
+implementation.

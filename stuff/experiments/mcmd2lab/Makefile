@@ -20,6 +20,11 @@ fanstrip_verify: fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
 fanstrip-check: fanstrip_verify
 	./fanstrip_verify $$(find $(Q2) -name 'tris.md2' -o -name '*.mcmd2' | sort)
 
+# Differential: C engine converter vs Python cook port must agree
+# byte-for-byte (converted streams and kept-legacy passthrough).
+fanstrip-diff: fanstrip_verify fanstrip_diff.py
+	python3 fanstrip_diff.py $$(find $(Q2) -name 'tris.md2' -o -name '*.mcmd2' | sort)
+
 clean:
 	rm -f verify view fanstrip_verify
 

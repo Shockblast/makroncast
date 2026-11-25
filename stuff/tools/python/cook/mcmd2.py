@@ -9,6 +9,12 @@ Encoding logic is vendored from the mcmd2lab reference encoder
 The C decoder (src/backends/video/models/mcmd2.c) is validated there
 (verify: 198/198 bit-exact for v1).
 
+Two-phase per model (see cook/fanstrip.py for the why):
+  1. glcmd fans are rewritten to strips in the staging .md2 itself
+     (idempotent: no fans found -> file untouched, mtime preserved).
+  2. the .mcmd2 container is baked from the stripped file, so its
+     glcmd section is already strips (offsets recompute naturally).
+
 Policy: best-of per file (v1 lossless vs v2/Q unified grid); Q is kept
 only when smaller AND its worst world-space error stays under
 MCMD_Q_MAXERR. If the .mcmd2 would expand, the MD2 is left unbaked
@@ -27,6 +33,7 @@ import sys
 from collections import defaultdict
 
 from lib import report
+from cook import fanstrip
 
 MCMD_MAGIC = 0x444D434D  # 'MCMD'
 MCMD_V1 = 1
@@ -279,7 +286,7 @@ def cmd_cook_mcmd2(flags: dict):
         _remove_mcmd2(staging)
         return
 
-    sources = []
+    candidates = []
     for dirpath, dirnames, files in os.walk(staging):
         dirnames.sort()
         for entry in sorted(files):
@@ -291,12 +298,46 @@ def cmd_cook_mcmd2(flags: dict):
             rel = os.path.relpath(src, staging)
             if name_filter and name_filter.lower() not in rel.lower():
                 continue
-            dst = os.path.join(dirpath, os.path.splitext(entry)[0] + '.mcmd2')
-            if (not force and os.path.exists(dst)
-                    and os.path.getmtime(dst) >= os.path.getmtime(src)):
-                print(report.conv_skip(rel, 'MD2', 'mcmd2 up to date'))
-                continue
-            sources.append((src, dst))
+            candidates.append(src)
+
+    if not candidates:
+        print("[MCMD2] Nothing to do.")
+        return
+
+    # Phase 1: strip glcmd fans in the staging .md2 files themselves.
+    # Idempotent (no fans -> file untouched, mtime preserved), so the
+    # up-to-date checks below stay stable across runs.
+    stripped = 0
+    for src in candidates:
+        rel = os.path.relpath(src, staging)
+        try:
+            status, detail = fanstrip.rewrite_md2_file(src)
+        except OSError as e:
+            print(report.conv_error(rel, 'MD2', f'strip pass I/O error: {e}'))
+            continue
+        if status == 'converted':
+            stripped += 1
+            print(report.conv_line(rel, 'MD2', detail[0] * 4,
+                                   'MD2+strip', detail[1] * 4))
+        elif status == 'failed-validation':
+            # internal bug (own output rejected): loud, keep legacy
+            print(report.conv_error(rel, 'MD2',
+                                    f'strip validation failed: {detail}'))
+    if stripped:
+        print(f"[MCMD2] Stripped fans in {stripped} model(s).")
+
+    # Phase 2: bake containers (reads the stripped files, so glcmds
+    # land in the container already as strips).
+    sources = []
+    for src in candidates:
+        rel = os.path.relpath(src, staging)
+        dst = os.path.join(os.path.dirname(src),
+                           os.path.splitext(os.path.basename(src))[0] + '.mcmd2')
+        if (not force and os.path.exists(dst)
+                and os.path.getmtime(dst) >= os.path.getmtime(src)):
+            print(report.conv_skip(rel, 'MD2', 'mcmd2 up to date'))
+            continue
+        sources.append((src, dst))
 
     if not sources:
         print("[MCMD2] Nothing to do.")
@@ -337,7 +378,9 @@ def cmd_cook_mcmd2(flags: dict):
 
 def main():
     ap = argparse.ArgumentParser(
-        description='Bake MD2 models into MCMD .mcmd2 containers')
+        description='Bake MD2 models into MCMD .mcmd2 containers '
+                    '(glcmd fans are rewritten to strips in the staging '
+                    '.md2 first; see cook/fanstrip.py)')
     ap.add_argument('--dir', default=None, help='Directory with .md2 files')
     ap.add_argument('--jobs', '-j', type=int, default=None)
     ap.add_argument('--force', action='store_true')

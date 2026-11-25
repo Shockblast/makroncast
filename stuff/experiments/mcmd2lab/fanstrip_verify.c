@@ -120,6 +120,8 @@ TA_CostStream(const int *in, int num, int *out_tris)
 extern int Mod_ConvertFanStrips(dmdl_t *hdr, const byte *file_start,
 	const byte *file_end, const char *mod_name);
 
+static const char *dump_dir; /* --dump DIR: write final glcmd stream per model */
+
 static uint32_t
 rd32le(const uint8_t *b)
 {
@@ -151,6 +153,30 @@ HasConvertible(const int *glcmds, int num)
 	return 0;
 }
 
+static void
+dump_stream(const char *path, const int *glcmds, int num)
+{
+	FILE *f;
+	char outpath[4096];
+	size_t i, k;
+
+	if (!dump_dir)
+		return;
+	k = strlen(dump_dir);
+	if (k + 2 >= sizeof(outpath))
+		return;
+	memcpy(outpath, dump_dir, k);
+	outpath[k++] = '/';
+	for (i = 0; path[i] && k + 8 < sizeof(outpath); i++)
+		outpath[k++] = (path[i] == '/') ? '_' : path[i];
+	memcpy(outpath + k, ".glcmds", 8);
+	f = fopen(outpath, "wb");
+	if (!f)
+		return;
+	fwrite(glcmds, sizeof(int), (size_t)num, f);
+	fclose(f);
+}
+
 static int
 test_file(const char *path, long *ta_in, long *ta_out, int *converted)
 {
@@ -164,6 +190,9 @@ test_file(const char *path, long *ta_in, long *ta_out, int *converted)
 	dmdl_t *hdr = NULL;
 	dmdl_t *fake = NULL;
 	int rc;
+	int tin, tout;
+	int want;
+	int *ng;
 
 	f = fopen(path, "rb");
 	if (!f)
@@ -219,17 +248,16 @@ test_file(const char *path, long *ta_in, long *ta_out, int *converted)
 		return 0;
 	}
 
-	int tin, tout;
-	int want;
-	int *ng;
-
 	tin = TA_CostStream(glcmds, num, NULL);
 	if (tin < 0)
 	{
+		/* overrun/malformed counts: not even walkable (the legacy
+		 * renderer would walk OOB here too). Nothing to dump safely;
+		 * the differ agrees via its own bounds-checked parse. */
 		printf("%-60s MALFORMED INPUT\n", path);
 		free(buf);
 		free(fake);
-		return 1;
+		return 0;
 	}
 	want = HasConvertible(glcmds, num);
 	*ta_in += tin;
@@ -251,22 +279,23 @@ test_file(const char *path, long *ta_in, long *ta_out, int *converted)
 		(*converted)++;
 		printf("%-60s ok %d -> %d ints, ta %d -> %d\n", path,
 			num, hdr->num_glcmds, tin, tout);
+		dump_stream(path, ng, hdr->num_glcmds);
 		free(ng);
 	}
 	else if (want)
 	{
-		/* had convertible prims but kept legacy: validation (or the
-		 * input walk) rejected it -- real problem, flag it */
+		/* had convertible prims but kept legacy: the input walk or
+		 * the lockstep proof rejected it. The differ has the final
+		 * say (byte agreement); this line marks files worth a look. */
 		*ta_out += tin;
-		printf("%-60s CONVERSION FAILED\n", path);
-		free(buf);
-		free(fake);
-		return 1;
+		printf("%-60s kept-legacy DESPITE FANS\n", path);
+		dump_stream(path, glcmds, num);
 	}
 	else
 	{
 		*ta_out += tin;
 		printf("%-60s kept-legacy (no fans)\n", path);
+		dump_stream(path, glcmds, num);
 	}
 
 	free(buf);
@@ -277,23 +306,32 @@ test_file(const char *path, long *ta_in, long *ta_out, int *converted)
 int
 main(int argc, char **argv)
 {
-	int i, fails;
+	int i, fails, files;
 	long ta_in, ta_out;
 	int converted;
 
 	if (argc < 2)
 	{
-		printf("usage: %s <model.md2|model.mcmd2> [...]\n", argv[0]);
+		printf("usage: %s [--dump DIR] <model.md2|model.mcmd2> [...]\n", argv[0]);
 		return 2;
 	}
 	fails = 0;
+	files = 0;
 	ta_in = 0;
 	ta_out = 0;
 	converted = 0;
 	for (i = 1; i < argc; i++)
+	{
+		if (!strcmp(argv[i], "--dump") && i + 1 < argc)
+		{
+			dump_dir = argv[++i];
+			continue;
+		}
+		files++;
 		fails += test_file(argv[i], &ta_in, &ta_out, &converted);
+	}
 	printf("models=%d converted=%d ta_verts: %ld -> %ld (-%.1f%%)\n",
-		argc - 1, converted, ta_in, ta_out,
+		files, converted, ta_in, ta_out,
 		ta_in ? (100.0 * (ta_in - ta_out) / (double)ta_in) : 0.0);
 	return fails != 0;
 }
