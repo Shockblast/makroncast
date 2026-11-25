@@ -378,11 +378,15 @@ Restore: `switch (lump classname at i)`:
   runs or switchable-light toggles, e.g. the ware1 bank going dark
   on the first power cube) → k11 record (`kind` 11 + `style` +
   exact live string, NUL-padded to 64 B). Without it every load
-  resets the lighting to the spawn defaults. Mid-ramp saves freeze
-  at the saved value (no resume: the upstream is spent). A later
+  resets the lighting to the spawn defaults. A ramp caught
+  mid-flight records its END char instead of the mid value: the
+  one-shot upstream is spent and vanilla would only complete it,
+  so freezing mid-way would leave the bank half-lit forever. A later
   manual toggle of a `light_use` light after a save/load may invert
-  (the spawnflags START_OFF bit is not carried); the visible state
-  itself is exact. 10 lightramps in 5 maps + switchables.
+  (the spawnflags START_OFF bit is not carried); re-firing a TOGGLE
+  ramp replays leg-1 instead of the reversed leg-2 (movedir is spawn
+  state on the fresh map). Settled ramps are exact. 10 lightramps
+  in 5 maps + switchables.
 - Looped `target_speaker` on/off → k10 record (sounding vs
   looped-on mismatch; non-looped one-shots have no state). Apply
   sets `s.sound` directly. Missing (killtarget-freed, e.g. the

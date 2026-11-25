@@ -22,6 +22,7 @@ extern void BossExplode(edict_t *self);
 extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void train_next(edict_t *self);
 extern void Think_Delay(edict_t *self);
+extern void target_lightramp_think(edict_t *self);
 
 /* Per-call scratch (~7 KB, static: save/cmd are non-reentrant). */
 typedef struct
@@ -1080,19 +1081,66 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	/* --- light styles (k11): live CS_LIGHTS strings rewritten
 	   since spawn (lightramp runs, switchable-light toggles).
 	   Without records every load resets the lighting to the
-	   spawn defaults (e.g. the ware1 bank stays dark). */
+	   spawn defaults (e.g. the ware1 bank stays lit). A ramp
+	   caught mid-flight records its END char instead of the
+	   mid value: the one-shot upstream is spent and vanilla
+	   would only complete it, so freezing mid-way would leave
+	   the bank half-lit forever. */
 	for (i = VMU_LightstyleDirtyNext(0);
 		i >= 0; i = VMU_LightstyleDirtyNext(i + 1))
 	{
 		const char *live;
 		size_t slen;
+		int e, end;
+		char endtext[2];
 
 		if (nk11 >= MKVL_MAX_K11)
 		{
 			return 0;
 		}
 
-		live = SV_VMU_GetLightstyle(i);
+		end = -1;
+
+		for (e = 1; e < num_edicts; e++)
+		{
+			edict_t *rent = &g_edicts[e];
+
+			if (!rent->inuse || !rent->classname ||
+				(rent->think != target_lightramp_think) ||
+				(rent->nextthink == 0) || !rent->enemy)
+			{
+				continue;
+			}
+
+			if (strcmp(rent->classname, "target_lightramp") != 0)
+			{
+				continue;
+			}
+
+			if (rent->enemy->style == i)
+			{
+				end = (int)('a' + rent->movedir[1]);
+
+				if ((end < 'a') || (end > 'z'))
+				{
+					end = -1;
+					break;
+				}
+
+				break;
+			}
+		}
+
+		if (end >= 0)
+		{
+			endtext[0] = (char)end;
+			endtext[1] = 0;
+			live = endtext;
+		}
+		else
+		{
+			live = SV_VMU_GetLightstyle(i);
+		}
 
 		if (!live)
 		{

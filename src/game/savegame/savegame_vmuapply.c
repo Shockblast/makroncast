@@ -1783,9 +1783,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		memcpy(text, base + q, (size_t)slen);
 		text[slen] = 0;
 
-		/* mid-ramp saves freeze at the saved value (no resume:
-		   the one-shot upstream is spent, vanilla would only
-		   complete it). Re-mark the dirty set: without it the
+		/* mid-flight ramps arrive here already completed
+		   (the build records the END char): set and park, no
+		   resume needed. Re-mark the dirty set: without it the
 		   style looks clean and the next save drops it. */
 		GAME_Configstring(CS_LIGHTS + style, text);
 		VMU_MarkLightstyle(style);

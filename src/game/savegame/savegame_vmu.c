@@ -637,7 +637,8 @@ G_VMU_Audit(void)
 
 	/* C. scheduled NONE-class edicts (transients the format skips:
 	   earthquake shakes, etc.). Timers live in B; DelayedUse has
-	   no lump (k9 covers it). Informational. */
+	   no lump (k9 covers it); mid-flight lightramps are covered
+	   too (k11 carries the END char). Informational. */
 	shown = 0;
 
 	for (e = 1; e < num_edicts; e++)
@@ -659,7 +660,8 @@ G_VMU_Audit(void)
 
 		if ((ent->nextthink == 0) ||
 			(VMU_Classify(ent->classname) != VMUCLS_NONE) ||
-			(strcmp(ent->classname, "func_timer") == 0))
+			(strcmp(ent->classname, "func_timer") == 0) ||
+			(strcmp(ent->classname, "target_lightramp") == 0))
 		{
 			continue;
 		}
@@ -888,12 +890,21 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 			/* mid-ramp save: rewind the start half a period
 			   and run the frame think once. Same code path
 			   as live frames (timestamp math + mark), so the
-			   artifact carries a genuinely mid-transition
-			   value instead of the ramp head. */
+			   build sees a genuinely in-flight ramp. The
+			   artifact carries the END char (k11 completes
+			   in-flight ramps instead of freezing them). */
 			if (ent->speed > 0.0f)
 			{
+				int endc = (int)('a' + ent->movedir[1]);
+
 				ent->timestamp = level.time - ent->speed * 0.5f;
 				target_lightramp_think(ent);
+
+				if ((endc >= 'a') && (endc <= 'z'))
+				{
+					style_text[0] = (char)endc;
+					style_text[1] = 0;
+				}
 			}
 		}
 
@@ -922,7 +933,7 @@ G_VMU_TestSetup(float *qorg, int *timer_lump, int *speaker_lump,
 		}
 	}
 
-	if (*style_idx >= 0)
+	if (*style_idx >= 0 && !style_text[0])
 	{
 		Q_strlcpy(style_text, SV_VMU_GetLightstyle(*style_idx),
 			MKVL_K11_TEXT);
