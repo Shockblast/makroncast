@@ -261,6 +261,11 @@ def _update_minimal_tree(force: bool = False) -> Path:
 
     _refresh_minimal_boot_files(stage, patterns)
 
+    # Demos are mirror-side recordings (sync --bench / in-game `record`):
+    # the persistent tree would otherwise keep testing a stale set (or
+    # none) across --update-bin repackages. Cheap copy, no stage build.
+    _refresh_minimal_demos(stage)
+
     # Asset-freshness probe: --update-bin refreshes bins + boot files only.
     # After a re-cook the tree keeps testing OLD maps/textures unless the
     # user passes --force. Comparing two sentinel maps is cheap and catches
@@ -268,6 +273,30 @@ def _update_minimal_tree(force: bool = False) -> Path:
     # staging from Oct).
     _warn_tree_asset_staleness(stage)
     return stage
+
+
+def _refresh_minimal_demos(stage: Path) -> None:
+    """Copy mirror demos/ into the persistent minimal tree.
+
+    Runs on both full rebuilds (via the stage carry) and --update-bin
+    (directly, since no stage is built there).
+    """
+    mirror_demos = config.cfg.QUAKE2_DIR / "baseq2" / "demos"
+    if not mirror_demos.is_dir():
+        return
+    dst_dir = stage / "baseq2" / "demos"
+    count = 0
+    for f in sorted(mirror_demos.iterdir()):
+        if not f.is_file() or not f.name.lower().endswith(".dm2"):
+            continue
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        dst = dst_dir / f.name
+        if dst.exists() and dst.stat().st_mtime >= f.stat().st_mtime:
+            continue
+        shutil.copy2(str(f), str(dst))
+        count += 1
+    if count:
+        print(f"[MINIMAL] Updated {count} demo(s) from mirror")
 
 
 def _warn_tree_asset_staleness(stage: Path) -> None:
@@ -512,6 +541,15 @@ _MIRROR_CARRY = (
     "baseq2/pics/pop.lmp",
 )
 
+# Mirror-only directories carried wholesale into the stage (recordings and
+# runtime state live only in the mirror: `sync --bench` drops .dm2 here
+# and in-game `record` writes here too; neither exists in staging/q2stuff
+# as a source of truth). Without this, every from-sources CDI rebuild
+# wipes the demos. Only *.dm2 files are carried.
+_MIRROR_CARRY_DIRS = (
+    "baseq2/demos/",
+)
+
 # Product extensions assembled from staging first; any mirror file with
 # these extensions that is STILL missing afterwards is copied over and
 # counted as fallback (staging incomplete — doctor B4 reports it).
@@ -538,6 +576,24 @@ def _carry_mirror_survival_set(stage: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(src), str(dst))
         print(f"  [STAGE] carried from mirror: {rel}")
+
+    for rel_dir in _MIRROR_CARRY_DIRS:
+        src_dir = mirror / rel_dir
+        if not src_dir.is_dir():
+            continue
+        carried = 0
+        for root, _d, files in os.walk(str(src_dir)):
+            for f in files:
+                if not f.lower().endswith(".dm2"):
+                    continue
+                src = os.path.join(root, f)
+                rel = os.path.relpath(src, str(mirror)).replace("\\", "/")
+                dst = stage / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, str(dst))
+                carried += 1
+        if carried:
+            print(f"  [STAGE] carried from mirror: {rel_dir} ({carried} demo(s))")
 
     # Extension fallback: mirror products missing from the fresh stage.
     stage_files = set()

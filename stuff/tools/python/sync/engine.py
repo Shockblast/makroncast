@@ -604,7 +604,7 @@ def main():
     parser.add_argument("--core", action="store_true", help="Engine-critical files")
     parser.add_argument("--atlas", action="store_true", help="Sync UI atlas")
     parser.add_argument("--cfg", action="store_true", help="Inject configs")
-    parser.add_argument("--bench", action="store_true", help="Copy benchmark maps")
+    parser.add_argument("--bench", action="store_true", help="Copy benchmark maps + demos (demos/ -> baseq2/demos/)")
     parser.add_argument("--blob-shadows", action="store_true", help="Copy blob shadow assets directly from q2stuff")
     args = parser.parse_args()
     cmd_sync(vars(args))
