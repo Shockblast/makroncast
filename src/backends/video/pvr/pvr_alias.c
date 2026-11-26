@@ -66,51 +66,57 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
 	Metrics_CountById(*id, n);
 }
 
-/* Alias scratch in StaticPool (not BSS): two named buffers under
- * TAG_RENDERER, visible in Mem_Analyze/mem_regions. Renderer lifetime
- * (created once, never freed, like gl_mesh.c s_lerped_buf). */
+/* Alias scratch in the managed heap (Mem_BufferCreateDynamic, NOT
+ * StaticPool and not BSS): four named buffers under TAG_RENDERER,
+ * visible in Mem_Analyze/mem_regions. Renderer lifetime (created once,
+ * never freed, like gl_mesh.c s_lerped_buf). StaticPool is bump-only
+ * with ~2KB headroom on power2 (mem_peaks Global 510/512): 96KB of
+ * permanent scratch cannot live there; the heap has room and the
+ * OOM path below (skip draw) stays as the safety net. */
 static qboolean
 PVR_AliasScratch(void)
 {
-	mem_island_t st;
+	size_t sz;
 
 	if (s_lerp && s_colU && s_clip && s_scrx)
 		return true;
 
-	st = Mem_FindIsland("StaticPool");
-
-	if (st && !s_lerp_buf)
+	if (!s_lerp_buf)
 	{
-		s_lerp_buf = Mem_BufferCreate(st, "pvr_alias_lerp",
-			sizeof(float) * 4 * MAX_VERTS, TAG_RENDERER);
+		sz = sizeof(float) * 4 * MAX_VERTS;
+		s_lerp_buf = Mem_BufferCreateDynamic("pvr_alias_lerp", sz, sz,
+			TAG_RENDERER);
 		s_lerp = Mem_BufferData(s_lerp_buf);
 	}
 
-	if (st && !s_colU_buf)
+	if (!s_colU_buf)
 	{
-		s_colU_buf = Mem_BufferCreate(st, "pvr_alias_colu",
-			sizeof(uint32_t) * MAX_VERTS, TAG_RENDERER);
+		sz = sizeof(uint32_t) * MAX_VERTS;
+		s_colU_buf = Mem_BufferCreateDynamic("pvr_alias_colu", sz, sz,
+			TAG_RENDERER);
 		s_colU = Mem_BufferData(s_colU_buf);
 	}
 
-	if (st && !s_clip_buf)
+	if (!s_clip_buf)
 	{
 		/* +16 over-alloc: shz_vec4_t wants 16B alignment and the
-		 * island's guarantee is unknown, so align manually. */
-		s_clip_buf = Mem_BufferCreate(st, "pvr_alias_clip",
-			sizeof(shz_vec4_t) * MAX_VERTS + 16, TAG_RENDERER);
+		 * allocator's guarantee is unknown, so align manually. */
+		sz = sizeof(shz_vec4_t) * MAX_VERTS + 16;
+		s_clip_buf = Mem_BufferCreateDynamic("pvr_alias_clip", sz, sz,
+			TAG_RENDERER);
 		s_clip = (shz_vec4_t *)(((uintptr_t)Mem_BufferData(s_clip_buf)
 			+ 15u) & ~(uintptr_t)15u);
 	}
 
-	if (st && !s_scr_buf)
+	if (!s_scr_buf)
 	{
 		/* Screen-space hoist (2): clip.x*invw, clip.y*invw and
 		 * invw+bias per UNIQUE vert. The per-index emit only gathers
 		 * (~2x expansion: R_AliasIdx ~= 2x num_xyz per frame), so this
 		 * cuts ~half the frame's FSRRA+Newton. */
-		s_scr_buf = Mem_BufferCreate(st, "pvr_alias_scr",
-			sizeof(float) * 3 * MAX_VERTS + 16, TAG_RENDERER);
+		sz = sizeof(float) * 3 * MAX_VERTS + 16;
+		s_scr_buf = Mem_BufferCreateDynamic("pvr_alias_scr", sz, sz,
+			TAG_RENDERER);
 		if (Mem_BufferData(s_scr_buf))
 		{
 			uintptr_t base = (uintptr_t)Mem_BufferData(s_scr_buf);
