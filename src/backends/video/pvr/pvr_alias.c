@@ -55,6 +55,7 @@ static int mid_idx = -1;
 static int mid_drop = -1;
 static int mid_clip = -1;
 static int mid_fanfast = -1;
+static int mid_glowfan = -1;
 static int mid_glowverts = -1;
 
 static void
@@ -364,11 +365,15 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
  * Screen hoist (2): scrx/scry/scrz arrive precomputed per UNIQUE
  * vert (clip*invw + bias in the Xform), so the allvis fast paths only
  * gather -- no per-index FSRRA (~2x expansion from the glcmd stream).
- * The clip path uses clip-space with the divide in SubmitVert. */
+ * The clip path uses clip-space with the divide in SubmitVert.
+ * glow = 1: masked-glow overlay tri (own counter: these 3-vert "fans"
+ * are baked tris, not model fans -- keeps R_AliasFanFast meaningful
+ * for the fan-vs-strip diagnostic). */
 static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 			     const float *scrx, const float *scry, const float *scrz,
 			     const byte *vis,
-			     const int *idx, const float *tex, const uint32_t *col)
+			     const int *idx, const float *tex, const uint32_t *col,
+			     qboolean glow)
 {
 	shz_vec4_t prim[PVR_ALIAS_MAX_PRIM];
 	int anyvis = 0, allvis = 1;
@@ -405,7 +410,8 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		 * tried and reverted: MD2 fans are non-planar 3D patches, not
 		 * BSP boundary rings, and several models (incl. the view
 		 * weapon) rendered eaten triangles. */
-		PVR_MetricCount(&mid_fanfast, "R_AliasFanFast", 1);
+		PVR_MetricCount(glow ? &mid_glowfan : &mid_fanfast,
+			glow ? "R_GlowFan" : "R_AliasFanFast", 1);
 		for (i = 0; i < count - 2; i++)
 		{
 			tri_idx[0] = 0;
@@ -649,7 +655,7 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		} while (n < count);
 
 		ev = PVR_EmitAliasPrim(count, is_fan, s_clip,
-			s_scrx, s_scry, s_scrz, s_vis, idx, tex, col);
+			s_scrx, s_scry, s_scrz, s_vis, idx, tex, col, false);
 		if (white)
 			PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
 		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
@@ -1049,7 +1055,7 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
 			col[k] = PVR_WHITE_ARGB;
 		}
 		ev = PVR_EmitAliasPrim(3, 1, s_clip, s_scrx, s_scry, s_scrz,
-			s_vis, idx, tex, col);
+			s_vis, idx, tex, col, true);
 		PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
 		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
 		PVR_MetricCount(&mid_idx, "R_AliasIdx", 3);

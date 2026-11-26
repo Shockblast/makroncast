@@ -35,6 +35,13 @@ uint8_t r_flarehide[MAX_FLARES];
 static float s_flare_target[MAX_FLARES];
 static int s_flare_target_frame[MAX_FLARES];
 #define FLARE_TRACE_EVERY 3
+/* Billboard sphere radius factor for frustum culling (below): the
+ * camera-facing quad's corners sit at size*sqrt(2) from the origin, so
+ * 1.5x always contains it -- a culled flare can never pop at a screen
+ * edge, it just skips work. */
+#define FLARE_CULL_RADIUS 1.5f
+
+static qboolean R_FlareCulled(const mk_flare_entry_t *fl, float dist);
 
 image_t *r_flaretexs[MAX_FLARE_TEX];
 int      r_numflaretex = 0;
@@ -202,23 +209,23 @@ R_LensTextureFor(const mk_flare_entry_t *fl)
 /*
  * R_FlareOcclusionTarget
  *
- * Returns the desired fade level (0..1) for a flare. Two occlusion stages:
- *   1. PVS: if the flare's leaf cluster is not reachable from the viewer's
+ * Returns the desired fade level (0..1) for a flare. Cheap gates first,
+ * expensive LOS trace last:
+ *   0. Distance (r_flare_dist, 0 = unlimited): past it the target is 0.
+ *   1. Frustum (R_FlareCulled): off-screen billboards skip everything;
+ *      the per-frame fade decays them out and back in smoothly.
+ *   2. PVS: if the flare's leaf cluster is not reachable from the viewer's
  *      cluster the flare is considered hidden and fades out.
- *   2. LOS: traces a ray from the viewer to a point 1 unit in front of the
+ *   3. LOS: traces a ray from the viewer to a point 1 unit in front of the
  *      emitting surface using the server collision model (SV_Trace, world +
  *      entity hulls, MASK_VISIBILITY). If anything is between the viewer and
  *      that point - a wall when the viewer is on its back side, or any moving
  *      brush (elevator/door) or entity - the flare is hidden. This removes the
  *      through-wall glow that coarse PVS cannot catch and keeps moving
  *      geometry from leaving a glowing halo around itself.
- * A distance cvar (r_flare_dist, 0 = unlimited) additionally fades out
- * distant flares. The LOS trace only runs for flares that already passed the
- * PVS gate (cheap first filter, keeps the per-frame trace count low).
  */
 float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 {
-	int target = 1;
 	int idx = (r_flares && fl >= r_flares && fl < r_flares + MAX_FLARES)
 		? (int)(fl - r_flares) : -1;
 	float result;
@@ -230,6 +237,26 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	if (idx >= 0 && s_flare_target_frame[idx] >= 0 &&
 	    (r_framecount + idx) % FLARE_TRACE_EVERY != 0)
 		return s_flare_target[idx];
+
+	/* r_flare_dist gate first: a flare past the distance fades to 0
+	 * anyway, so skip the PVS + LOS work entirely. Mirrors the PVS-gate
+	 * path below: direct 0 store, no hide-grace bookkeeping. */
+	if (r_flare_dist && r_flare_dist->value > 0.0f &&
+	    dist > r_flare_dist->value)
+	{
+		result = 0;
+		goto store;
+	}
+
+	/* Frustum cull (shared helper below): off-screen billboards skip
+	 * the LOS trace; the per-frame fade below decays them out and back
+	 * in smoothly, so culled-then-visible transitions never pop. */
+	if (R_FlareCulled(fl, dist))
+	{
+		Metrics_AccumulateCount("R_FlareCull", 1);
+		result = 0;
+		goto store;
+	}
 
 	/* PVS gate */
 	if (r_worldmodel && r_worldmodel->vis && (r_viewcluster >= 0) &&
@@ -300,17 +327,11 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 		}
 	}
 
-	if (r_flare_dist && (r_flare_dist->value > 0) &&
-		(dist > r_flare_dist->value))
-	{
-		target = 0;
-	}
-
 	/* Any call that gets here saw a clear ray: end of a blocked streak. */
 	if (idx >= 0)
 		r_flarehide[idx] = 0;
 
-	result = target;
+	result = 1.0f;
 
 store:
 	if (idx >= 0)
@@ -351,6 +372,42 @@ R_FlareBillboardSize(const mk_flare_entry_t *fl, float dist)
 	if (!fl)
 		return 0.0f;
 	return dist * ((float)fl->size * 0.005f);
+}
+
+/*
+ * Frustum cull for one flare billboard (shared by both backends through
+ * R_FlareOcclusionTarget above, which runs before any PVS/LOS work).
+ * Gated by r_cull like every other frustum test (r_cull 0 disables all
+ * culling). The sphere always contains the camera-facing quad
+ * (FLARE_CULL_RADIUS covers the half-diagonal), so a culled flare can
+ * never pop at a screen edge -- it just skips the trace. Behind-camera
+ * points are culled explicitly: the 4 frustum side planes form an
+ * infinite double wedge and never reject them on their own.
+ */
+static qboolean
+R_FlareCulled(const mk_flare_entry_t *fl, float dist)
+{
+	vec3_t mins, maxs, d;
+	float r;
+
+	if (!r_cull || !r_cull->value)
+		return false;
+	if (!fl)
+		return true;
+	/* fully behind the camera plane (grazing quads fall through to the
+	 * box test; near-plane crossings are clipped at emit, never dropped
+	 * mid-strip, so no TA desync is possible either way) */
+	VectorSubtract(fl->origin, r_origin, d);
+	r = R_FlareBillboardSize(fl, dist) * FLARE_CULL_RADIUS;
+	if (DotProduct(d, vpn) < -r)
+		return true;
+	mins[0] = fl->origin[0] - r;
+	mins[1] = fl->origin[1] - r;
+	mins[2] = fl->origin[2] - r;
+	maxs[0] = fl->origin[0] + r;
+	maxs[1] = fl->origin[1] + r;
+	maxs[2] = fl->origin[2] + r;
+	return R_CullBox(mins, maxs, frustum);
 }
 
 float
