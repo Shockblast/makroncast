@@ -194,6 +194,17 @@ VMU_MoverK7(edict_t *ent, int sidx, int *nk7)
 	return true;
 }
 
+/* Build abort line: a failed save must name its table, or the next
+   audit is a guessing game (the security supertank event tripped an
+   unknown cap at ~4 KB). Loud on purpose: every abort is a lost save. */
+static void
+VMU_BuildAbort(const char *table, size_t n, size_t cap)
+{
+	Com_Printf("VMU build abort: %s full (%u >= %u) on %s\n",
+		table ? table : "?", (unsigned)n, (unsigned)cap,
+		level.mapname[0] ? level.mapname : "?");
+}
+
 size_t
 G_BuildVMUSave(uint8_t *buf, size_t cap)
 {
@@ -202,6 +213,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 	edict_t *player;
 	gitem_t *weap;
 	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, itemcount, lumpcount;
+	size_t need;
 	const char *dbgcn;
 
 	if (!buf || !VMU_SpawnReady())
@@ -370,6 +382,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 			if (nmon >= 320)
 			{
+				VMU_BuildAbort("mons", (size_t)nmon, 320);
 				return 0;
 			}
 
@@ -523,6 +536,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 			if (nk6 >= 48)
 			{
+				VMU_BuildAbort("k6", (size_t)nk6, 48);
 				return 0;
 			}
 
@@ -576,6 +590,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 			if (nk6 >= 48)
 			{
+				VMU_BuildAbort("k6", (size_t)nk6, 48);
 				return 0;
 			}
 
@@ -664,6 +679,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			{
 				if (nk2 >= 16)
 				{
+					VMU_BuildAbort("k2", (size_t)nk2, 16);
 					return 0;
 				}
 
@@ -745,6 +761,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			{
 				if (nk10 >= MKVL_MAX_K10)
 				{
+					VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
 					return 0;
 				}
 
@@ -798,6 +815,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			{
 				if (nk8 >= 32)
 				{
+					VMU_BuildAbort("k8", (size_t)nk8, 32);
 					return 0;
 				}
 
@@ -827,6 +845,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				{
 					if (nk10 >= MKVL_MAX_K10)
 					{
+						VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
 						return 0;
 					}
 
@@ -853,6 +872,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 					{
 						if (nk10 >= MKVL_MAX_K10)
 						{
+							VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
 							return 0;
 						}
 
@@ -959,6 +979,35 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
+		if (strcmp(cn, "trigger_push") == 0)
+		{
+			/* PUSH_ONCE frees itself on touch (trigger_push_touch
+			   -> G_FreeEdict); the rest never unspawn themselves,
+			   so missing means fired (ware1 t104) or killtarget-
+			   freed. Without the bit every load resurrects the
+			   push. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if (VMU_Classify(cn) == VMUCLS_DOOR)
+		{
+			/* killtarget-freed mover (e.g. fact1 t23 cut by its
+			   relay, biggun t76 x5, city2 trap_gun, power2 t359,
+			   strike podkill): movers never unspawn themselves,
+			   so missing means removed. k8, not mask: the mask
+			   bit already means moved (the apply snaps to an
+			   end), and fresh always respawns the door, so one
+			   bit can't say snap vs free. */
+			if (nk8 >= 32)
+			{
+				VMU_BuildAbort("k8", (size_t)nk8, 32);
+				return 0;
+			}
+
+			vmub.k8[nk8].spawn_idx = (uint16_t)i;
+			nk8++;
+		}
+
 		if ((strcmp(cn, "target_speaker") == 0) ||
 			(strcmp(cn, "trigger_relay") == 0) ||
 			((strncmp(cn, "target_", 7) == 0) &&
@@ -1009,6 +1058,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 		if (nk5 >= 16)
 		{
+			VMU_BuildAbort("k5", (size_t)nk5, 16);
 			return 0;
 		}
 
@@ -1096,6 +1146,7 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 		if (nk11 >= MKVL_MAX_K11)
 		{
+			VMU_BuildAbort("k11", (size_t)nk11, MKVL_MAX_K11);
 			return 0;
 		}
 
@@ -1220,6 +1271,19 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			Com_Printf("VMU dbg build: bit %d %s\n",
 				i, dbgcn ? dbgcn : "?");
 		}
+	}
+
+	/* payload ceiling (not a table): name it too, or the next
+	   security-scale event is a guessing game again. */
+	need = mkvl_payload_len(&s);
+
+	if ((need == 0) || (need > cap))
+	{
+		Com_Printf("VMU build abort: payload %u > cap %u on %s (mons %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d k11 %d)\n",
+			(unsigned)need, (unsigned)cap,
+			level.mapname[0] ? level.mapname : "?",
+			nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11);
+		return 0;
 	}
 
 	return mkvl_build(buf, cap, &s);

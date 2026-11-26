@@ -21,7 +21,7 @@
 
 #define MKVL_SPAWNPOINT_LEN 64
 #define MKVL_MAX_INVENTORY 256
-#define MKVL_MAX_PAYLOAD 4096
+#define MKVL_MAX_PAYLOAD 8192
 #define MKVL_SPAWN_NONE 0xFFFFu
 #define MKVL_MAX_UNIT_MAPS 8
 
@@ -49,7 +49,7 @@
    (NUL-padded; fixed stride like every other tail). */
 #define MKVL_K11REC_SIZE 67
 #define MKVL_K11_TEXT 64	/* text cap (incl. NUL) */
-#define MKVL_MAX_K11 8
+#define MKVL_MAX_K11 32
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */

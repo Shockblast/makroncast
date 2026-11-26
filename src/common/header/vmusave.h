@@ -21,7 +21,12 @@
 
 #define MKVL_SPAWNPOINT_LEN 64
 #define MKVL_MAX_INVENTORY 256
-#define MKVL_MAX_PAYLOAD 4096
+/* Per-map payload ceiling (8 KB): the security supertank event peaks
+   near 4 KB (full k9 alone is 16x198 B), so 4 KB fails legit gameplay.
+   Stash/file/parse paths already handle up to 2x via their own buffers;
+   the audit/test buffers derive from here, so they match the real path.
+   Unit budget still holds (worst unit grows ~2 KB, VMU file is 128 KB). */
+#define MKVL_MAX_PAYLOAD 8192
 #define MKVL_SPAWN_NONE 0xFFFFu
 #define MKVL_MAX_UNIT_MAPS 8
 
@@ -46,10 +51,12 @@
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
 #define MKVL_MAX_K10 64
 /* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
-   (NUL-padded; fixed stride like every other tail). */
+   (NUL-padded; fixed stride like every other tail). Cap 32: the
+   security supertank event dirties 12 styles at once (cap 8 aborted
+   every build mid-event); each record is 67 B, worst +1.6 KB. */
 #define MKVL_K11REC_SIZE 67
 #define MKVL_K11_TEXT 64	/* text cap (incl. NUL) */
-#define MKVL_MAX_K11 8
+#define MKVL_MAX_K11 32
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */

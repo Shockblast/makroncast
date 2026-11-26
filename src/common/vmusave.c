@@ -29,7 +29,13 @@ const char *const mkvl_monster_names[] = {
 	"monster_medic", "monster_mutant", "monster_parasite",
 	"monster_soldier", "monster_soldier_light", "monster_soldier_ss",
 	"monster_supertank", "monster_tank", "monster_tank_commander",
-	"misc_insane"
+	"misc_insane",
+	/* turret_driver last: the missile-turret gunner (jail1) is a real
+	   enemy (health 100, SVF_MONSTER, aims/fires the breach via its
+	   think). Appended, never inserted: old lump-bound ids stay
+	   stable (§4). It always gibs (gib_health 0), so it only ever
+	   takes alive records; the apply must unchain it when culled. */
+	"turret_driver"
 };
 
 const int mkvl_monster_count =

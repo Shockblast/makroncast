@@ -537,7 +537,7 @@ stores a compact **checkpoint** per map in the `MKVL` v1 container (`MKQ2U` file
 on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
 
 - `src/common/vmusave.c` + `src/common/header/vmusave.h` — libc-only LE codec: map/monster
-  name↔id tables (40 maps, 25 classes), MONREC/K2REC/K5REC/PLAYER records, pflags/mflags bits,
+  name↔id tables (40 maps, 26 classes), MONREC/K2REC/K5REC/PLAYER records, pflags/mflags bits,
   ammo-cap tail. `VMU_IMPL_VERSION 3`.
 - `src/game/savegame/savegame_vmu*.c/.h` — game side: edict↔lump tracking built during
   `SpawnEntities` (static 2048-entry arrays, zero heap on hot path) + classification

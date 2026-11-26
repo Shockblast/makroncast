@@ -53,6 +53,67 @@ extern void func_timer_think(edict_t *self);
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
 
+/* Unchain a turret driver without killing it (cull / DEAD-restore path):
+   mirrors the unlink half of turret_driver_die. A culled driver must not
+   stay linked: the breach keeps owner -> freed edict (use-after-free on
+   the next think). A restored corpse must not stay linked either: the
+   breach would keep aiming/firing a dead gunner. Drivers are always
+   linked by settle (turret_driver_link runs a frame after spawn), so by
+   apply time teammaster/target_ent are set; the guards are for foreign
+   maps only. */
+static void
+VMU_DriverUnchain(edict_t *driver)
+{
+	edict_t *breach, *tm, *ent;
+	int guard;
+
+	if (!driver || !driver->inuse)
+	{
+		return;
+	}
+
+	if (strcmp(driver->classname, "turret_driver") != 0)
+	{
+		return;
+	}
+
+	breach = driver->target_ent;
+	tm = driver->teammaster;
+
+	if (!breach || !breach->inuse || !tm || !tm->inuse)
+	{
+		return;
+	}
+
+	if (!(driver->flags & FL_TEAMSLAVE))
+	{
+		return;
+	}
+
+	guard = 0;
+
+	for (ent = tm;
+		ent && (ent->teamchain != driver) && (guard < MAX_EDICTS);
+		ent = ent->teamchain)
+	{
+		guard++;
+	}
+
+	if (ent)
+	{
+		ent->teamchain = NULL;
+	}
+
+	driver->teammaster = NULL;
+	driver->flags &= ~FL_TEAMSLAVE;
+	breach->owner = NULL;
+
+	if (breach->teammaster && breach->teammaster->inuse)
+	{
+		breach->teammaster->owner = NULL;
+	}
+}
+
 /* Spawner: creates a monster by mkvl_monster_names[] id. */
 static edict_t *
 VMU_SpawnMonsterByType(int type_id)
@@ -768,6 +829,11 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			ent->think = NULL;
 			ent->nextthink = 0.0f;
 
+			/* unreachable-by-construction (a driver always gibs:
+			   gib_health 0), but a chained corpse would keep the
+			   breach aiming/firing. die() above unchains itself. */
+			VMU_DriverUnchain(ent);
+
 			SV_LinkEdict(ent);
 			continue;
 		}
@@ -823,6 +889,9 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (!(kept[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
 		{
+			/* gibbed driver: unchain first or the breach keeps
+			   owner -> freed edict (next think uses it). */
+			VMU_DriverUnchain(ent);
 			G_FreeEdict(ent);
 			culled++;
 		}
@@ -1168,6 +1237,15 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			/* killtarget-freed hurt field (build marks missing
 			   ones, hurts never unspawn themselves): keep it
 			   gone instead of resurrecting invisible damage. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (strcmp(cn, "trigger_push") == 0)
+		{
+			/* fired PUSH_ONCE or killtarget-freed (build marks
+			   missing ones): keep it gone instead of
+			   resurrecting the push. */
 			G_FreeEdict(ent);
 			maskfreed++;
 		}
@@ -1576,7 +1654,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		SV_LinkEdict(ent);
 	}
 
-	/* --- k8: revealed trigger-spawn items, unpicked --- */
+	/* --- k8: idx-only exceptions (revealed trigger-spawn items,
+	   unpicked; killtarget-freed movers, removed) --- */
 	for (i = 0; i < s.k8count; i++)
 	{
 		const uint8_t *base = (const uint8_t *)s.k8 +
@@ -1601,8 +1680,22 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		ent = &g_edicts[byspawn[idx]];
 
-		if (!ent->inuse || !ent->classname ||
-			(VMU_Classify(ent->classname) != VMUCLS_ITEM))
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (VMU_Classify(ent->classname) == VMUCLS_DOOR)
+		{
+			/* killtarget-freed mover (the build files absent
+			   ones here, never in the mask): keep it gone
+			   instead of resurrecting it. */
+			G_FreeEdict(ent);
+			maskfreed++;
+			continue;
+		}
+
+		if (VMU_Classify(ent->classname) != VMUCLS_ITEM)
 		{
 			continue;
 		}

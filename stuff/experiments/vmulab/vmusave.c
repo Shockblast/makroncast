@@ -29,7 +29,7 @@ const char *const mkvl_monster_names[] = {
 	"monster_medic", "monster_mutant", "monster_parasite",
 	"monster_soldier", "monster_soldier_light", "monster_soldier_ss",
 	"monster_supertank", "monster_tank", "monster_tank_commander",
-	"misc_insane"
+	"misc_insane", "turret_driver"
 };
 
 const int mkvl_monster_count =

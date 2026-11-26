@@ -385,6 +385,7 @@ G_VMU_Audit(void)
 	static uint8_t abuf[MKVL_MAX_PAYLOAD];
 	static int16_t aseen[VMU_MAX_LUMP];
 	static uint8_t k6have[(VMU_MAX_LUMP + 7) / 8];
+	static uint8_t k8have[(VMU_MAX_LUMP + 7) / 8];
 	static uint8_t k10have[(VMU_MAX_LUMP + 7) / 8];
 	static uint8_t k11have[32];
 	mkvl_save_t s;
@@ -432,7 +433,7 @@ G_VMU_Audit(void)
 
 	if (!len)
 	{
-		Com_Printf("VMU audit: build failed (table overflow?).\n");
+		Com_Printf("VMU audit: build failed (payload full or table overflow?).\n");
 		return -1;
 	}
 
@@ -453,6 +454,7 @@ G_VMU_Audit(void)
 	}
 
 	Mem_Zero(k6have, sizeof(k6have));
+	Mem_Zero(k8have, sizeof(k8have));
 	Mem_Zero(k10have, sizeof(k10have));
 	Mem_Zero(k11have, sizeof(k11have));
 
@@ -475,6 +477,27 @@ G_VMU_Audit(void)
 		if (isok && (idx >= 0) && (idx < lumpcount))
 		{
 			k6have[idx >> 3] |= (uint8_t)(1 << (idx & 7));
+		}
+	}
+
+	for (i = 0; i < s.k8count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k8 +
+			(size_t)i * MKVL_K8REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx;
+
+		if (base[0] != 8)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K8REC_SIZE, &isok);
+
+		if (isok && (idx >= 0) && (idx < lumpcount))
+		{
+			k8have[idx >> 3] |= (uint8_t)(1 << (idx & 7));
 		}
 	}
 
@@ -564,6 +587,31 @@ G_VMU_Audit(void)
 
 		if (VMU_Classify(cn) == VMUCLS_ITEM)
 		{
+			continue;
+		}
+
+		/* point targets freed by design before gameplay starts:
+		   info_null frees itself in SP, info_notnull is consumed
+		   by turret_breach_finish_init a frame later (it computes
+		   the muzzle offset from it, then frees it). Fresh matches
+		   (settle re-frees it before apply), so no bit needed. */
+		if ((strcmp(cn, "info_null") == 0) ||
+			(strcmp(cn, "info_notnull") == 0))
+		{
+			continue;
+		}
+
+		/* killtarget-freed mover without a k8 record (the build
+		   files absent doors in k8, never in the mask). */
+		if (VMU_Classify(cn) == VMUCLS_DOOR)
+		{
+			if (!(k8have[i >> 3] & (uint8_t)(1 << (i & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-GONE lump %d %s (will resurrect)\n",
+					i, cn);
+				dirty++;
+			}
+
 			continue;
 		}
 

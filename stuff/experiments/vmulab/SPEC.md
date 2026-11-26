@@ -115,7 +115,9 @@ Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
 `VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_K6REC_SIZE` = 22,
 `VMU_K7REC_SIZE` = 16, `VMU_K10REC_SIZE` = 4, `VMU_K11REC_SIZE` = 67,
 `VMU_PLAYER_SIZE` = 21.
-`VMU_MAX_PAYLOAD` = 4096 (one map never exceeds it; worst measured ~2 KB).
+`VMU_MAX_PAYLOAD` = 8192 (raised from 4096: the security supertank
+event peaks near 4 KB with a full k9 alone costing 16x198 B; worst
+measured then ~4.5 KB, worst synthetic (81 mons + full k9) ~6.2 KB).
 Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
 defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
 absent → 0, keep the fresh counts) + k6 (`u16` count + `k6`
@@ -269,6 +271,11 @@ Restore: `switch (lump classname at i)`:
   `use` stays NULL). The mask bit can't express it: missing already
   means picked up. Without the record every load hides the item
   again with the relay already spent (ware2 power cubes).
+  Killtarget-freed movers (doors/plats/spinners cut by relays: fact1
+  t23, biggun t76 x5, city2 trap_gun, power2 t359, strike podkill)
+  ride k8 too (`spawn_idx`; the apply frees the fresh copy): the
+  mask bit already means moved (snap to an end) and fresh always
+  respawns the door, so one bit can't say snap vs free.
 - Pending delayed uses (`G_UseTargets` with `delay`, `DelayedUse`
   edicts) → k9 records (`act u8`, nul-padded `target[32]` +
   `killtarget[32]` + `message[128]` + remaining `waitleft f32`);
@@ -403,7 +410,10 @@ Restore: `switch (lump classname at i)`:
 
 - `map_id` ↔ 39 SP maps (`base1`…`waste3`, no `q2dm*` nor bench).
   Unknown/custom → reject with message.
-- `type_id` ↔ 25 monster classes (`monster_berserk`…`misc_insane`).
+- `type_id` ↔ 26 monster classes (`monster_berserk`…`misc_insane`,
+  plus `turret_driver` last: the missile-turret gunner is a real enemy,
+  saved as a lump-bound record like any monster; it always gibs, so the
+  apply unchains it from the breach when culled).
 
 ## 5. Unit-save (header + N payloads)
 
