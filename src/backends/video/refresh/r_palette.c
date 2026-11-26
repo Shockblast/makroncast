@@ -36,6 +36,20 @@ void Palette_Init(void)
 	byte	*pal = NULL;
 	int		i, bitsPerPixel;
 
+	/* StaticPool (globals_island) is bump-only: Mem_IslandAlloc has no
+	 * free (only Mark/Release/Clear). R_Shutdown never tears the palette
+	 * down, so a second Palette_Init on vid_restart would leak 5 more
+	 * blocks and eventually OOM ("Out of memory for palette arrays").
+	 * The tables survive the restart in the persistent island, so init
+	 * once and re-derive the gamma tables on later calls. */
+	if (pal_base && pal_gammatable && pal_rgba &&
+	    pal_current_rgba && pal_quant5)
+	{
+		pal_custom_active = false;
+		Palette_UpdateGamma(1.0f, 1.0f);
+		return;
+	}
+
 	pal_base = AlignedAlloc32(256 * sizeof(uint32_t));
 	pal_gammatable = AlignedAlloc32(256);
 	pal_rgba = AlignedAlloc32(256 * sizeof(uint32_t));
