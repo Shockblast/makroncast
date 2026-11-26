@@ -3330,6 +3330,19 @@ CM_EntityString(void)
 	return map_entitystring;
 }
 
+/*
+ * Name passed to the last CM_LoadMap ("maps/x.bsp" form, "" when the
+ * collision world is empty: cinematic/demo/pic servers and map
+ * transitions). Lets world-less callers (e.g. the renderer's flare LOS
+ * fallback) verify the collision map is the one being rendered before
+ * tracing against it.
+ */
+const char *
+CM_GetMapName(void)
+{
+	return map_name;
+}
+
 size_t
 CM_GetHunkBytes(void)
 {

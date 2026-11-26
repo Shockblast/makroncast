@@ -207,6 +207,56 @@ R_LensTextureFor(const mk_flare_entry_t *fl)
 }
 
 /*
+ * World-LOS probe for one flare (shared by both backends through
+ * R_FlareOcclusionTarget below).
+ *
+ * Prefers the server collision world (SV_Trace: world + entity hulls,
+ * so moving brushes, elevators/doors and entities occlude too). During
+ * demo/cinematic/pic playback -- and mid map-change -- there is no
+ * server world (SV_SpawnServer loads an empty map for ss_demo and
+ * friends), so it falls back to the client's own collision model
+ * (loaded from the demo's svc_serverdata for prediction): world hull
+ * only, but exact for static geometry. The map-name guard keeps
+ * transition frames honest: if the collision map isn't the rendered
+ * one (or nothing is loaded), occlusion can't be proven, so the flare
+ * stays visible exactly like before this fallback existed.
+ */
+static qboolean
+R_FlareTraceBlocked(const vec3_t start, const vec3_t end)
+{
+	typedef struct edict_s edict_t;
+	extern trace_t SV_Trace(
+						const vec3_t start,
+						const vec3_t mins,
+						const vec3_t maxs,
+						const vec3_t end,
+						const edict_t *passedict,
+						int contentmask
+					);
+	extern qboolean SV_WorldReady(void);
+	trace_t tr;
+	const char *cmname;
+
+	if (SV_WorldReady())
+	{
+		tr = SV_Trace(start, vec3_origin, vec3_origin, end, NULL,
+				MASK_VISIBILITY);
+		return tr.fraction < 1.0f;
+	}
+
+	/* No server world (demo/cinematic/pic/map change): client
+	   fallback, world hull only. */
+	if (!r_worldmodel || !r_worldmodel->name[0])
+		return false;
+	cmname = CM_GetMapName();
+	if (!cmname || !cmname[0] || strcmp(cmname, r_worldmodel->name) != 0)
+		return false;
+	tr = CM_BoxTrace(start, end, vec3_origin, vec3_origin, 0,
+			MASK_VISIBILITY);
+	return tr.fraction < 1.0f;
+}
+
+/*
  * R_FlareOcclusionTarget
  *
  * Returns the desired fade level (0..1) for a flare. Cheap gates first,
@@ -217,10 +267,11 @@ R_LensTextureFor(const mk_flare_entry_t *fl)
  *   2. PVS: if the flare's leaf cluster is not reachable from the viewer's
  *      cluster the flare is considered hidden and fades out.
  *   3. LOS: traces a ray from the viewer to a point 1 unit in front of the
- *      emitting surface using the server collision model (SV_Trace, world +
- *      entity hulls, MASK_VISIBILITY). If anything is between the viewer and
- *      that point - a wall when the viewer is on its back side, or any moving
- *      brush (elevator/door) or entity - the flare is hidden. This removes the
+ *      emitting surface (R_FlareTraceBlocked: server world with entity
+ *      hulls when available, client world hull during demo / cinematic /
+ *      pic playback). If anything is between the viewer and that point -
+ *      a wall when the viewer is on its back side, or any moving brush
+ *      (elevator/door) or entity - the flare is hidden. This removes the
  *      through-wall glow that coarse PVS cannot catch and keeps moving
  *      geometry from leaving a glowing halo around itself.
  */
@@ -229,6 +280,8 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 	int idx = (r_flares && fl >= r_flares && fl < r_flares + MAX_FLARES)
 		? (int)(fl - r_flares) : -1;
 	float result;
+	vec3_t end;
+	qboolean blocked;
 
 	/* Staggered LOS: each flare retraces 1 in FLARE_TRACE_EVERY frames,
 	 * round-robin by index so the traces spread evenly (no spike frame).
@@ -270,61 +323,34 @@ float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 		}
 	}
 
-		/* LOS raycast against the server collision model (world + entity
-	   hulls, like q2p's ri.IsVisible). fl->origin is 2 units in front of
-	   the wall, so fl->origin - normal lands 1 unit in front of the
-	   surface: a viewer on the emitting side reaches it (fraction == 1),
-	   a viewer behind the wall is blocked by the wall itself, and any
-	   moving brush (elevator/door) or entity between viewer and flare
-	   blocks it too. */
-	{
-		typedef struct edict_s edict_t;
-		extern trace_t SV_Trace(
-							const vec3_t start,
-							const vec3_t mins,
-							const vec3_t maxs,
-							const vec3_t end,
-							const edict_t *passedict,
-							int contentmask
-						);
-		extern qboolean SV_WorldReady(void);
+	/* LOS raycast, 1 unit in front of the emitting surface (fl->origin
+	   sits 2 units out). R_FlareTraceBlocked prefers the server world
+	   (entity hulls included); without one (demos) it falls back to
+	   the client's collision model. */
+	VectorMA(fl->origin, -1.0f, fl->normal, end);
+	blocked = R_FlareTraceBlocked(r_origin, end);
 
-		/* During a map change the server collision tree (sv_areanodes) is
-		   zeroed and rebuilt; tracing into the half-cleared world crashes
-		   (SV_AreaEdicts_r). Skip the LOS test until the server world is
-		   ready again. */
-		if (!SV_WorldReady())
-			return 1;
-
-		vec3_t end;
-		trace_t tr;
-
-		VectorMA(fl->origin, -1.0f, fl->normal, end);
-		tr = SV_Trace(r_origin, vec3_origin, vec3_origin, end, NULL,
-				MASK_VISIBILITY);
-
-		if (tr.fraction < 1.0f) {
-			/* Debounce: a grazing ray flips blocked/clear nearly
-			 * every frame; hide only when it stays blocked. But
-			 * only shown flares earn grace -- a hidden one (fade
-			 * below threshold, e.g. a just-revealed section)
-			 * hides instantly instead of flashing through the
-			 * wall for the grace window. Saturates (never wraps
-			 * back to visible). */
-			if (idx >= 0) {
-				if (r_flarefade[idx] < FLARE_GRACE_MINFADE)
-					r_flarehide[idx] = FLARE_HIDE_GRACE;
-				else if (r_flarehide[idx] < FLARE_HIDE_GRACE)
-					r_flarehide[idx]++;
-				if (r_flarehide[idx] < FLARE_HIDE_GRACE)
-				{
-					result = 1;
-					goto store;
-				}
+	if (blocked) {
+		/* Debounce: a grazing ray flips blocked/clear nearly
+		 * every frame; hide only when it stays blocked. But
+		 * only shown flares earn grace -- a hidden one (fade
+		 * below threshold, e.g. a just-revealed section)
+		 * hides instantly instead of flashing through the
+		 * wall for the grace window. Saturates (never wraps
+		 * back to visible). */
+		if (idx >= 0) {
+			if (r_flarefade[idx] < FLARE_GRACE_MINFADE)
+				r_flarehide[idx] = FLARE_HIDE_GRACE;
+			else if (r_flarehide[idx] < FLARE_HIDE_GRACE)
+				r_flarehide[idx]++;
+			if (r_flarehide[idx] < FLARE_HIDE_GRACE)
+			{
+				result = 1;
+				goto store;
 			}
-			result = 0;
-			goto store;
 		}
+		result = 0;
+		goto store;
 	}
 
 	/* Any call that gets here saw a clear ray: end of a blocked streak. */

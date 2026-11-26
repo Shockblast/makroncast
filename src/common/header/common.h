@@ -614,6 +614,7 @@ cmodel_t *CM_InlineModel(const char *name);       /* *1, *2, etc */
 int CM_NumClusters(void);
 int CM_NumInlineModels(void);
 char *CM_EntityString(void);
+const char *CM_GetMapName(void); /* name of the last CM_LoadMap ("", empty when none) */
 
 /* Bytes the collision model allocated on the hunk island (parsed arrays
    only; excludes the raw BSP file which lives in the renderer model). */
