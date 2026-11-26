@@ -89,6 +89,24 @@ static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
 static int cl_roq_quit_cb() {
 	IN_Update();
 
+	/* The blocking player starves the main loop, so deferred commands
+	 * would otherwise land AFTER the abort below is read: opening the
+	 * console from a gamepad binding queues `toggleconsole` through
+	 * Cbuf (unlike the K_CONSOLE key, which toggles inline), so the
+	 * keypress marked abort_cinematic while key_dest was still
+	 * key_game and the movie died into nextserver instead of pausing.
+	 * Pump Cbuf here like the main loop does, so UI toggles take
+	 * effect before the abort is evaluated. Game-flow lines stay
+	 * deferred by the ROQ guard and unwind below exactly like in the
+	 * park loop. */
+	Cbuf_Execute();
+	if (Cbuf_ConsumeRoqDeferred() ||
+	    cls.state != roq_entry_state ||
+	    cl.servercount != roq_entry_servercount) {
+		roq_unwound = 1;
+		return 1;
+	}
+
 	/* Pause with the menu/console open (original Q2 behavior). The decode
 	 * loop stays parked here, so the movie can neither advance in the
 	 * background (a loop-alias would otherwise hit EOF and re-fire while
