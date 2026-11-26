@@ -50,34 +50,14 @@ LM_SegCross(float px1, float py1, float px2, float py2,
 		(u > 1e-9f) && (u < 1.0f - 1e-9f);
 }
 
-/* Ray-cast point-in-ring, boundary counts as inside (same rule as the
- * baker gate cook/fuse.py _inside, so fused-ring verdicts agree). */
+/* Boundary test: point on (or epsilon-touching) any ring edge. Split
+ * from LM_PointInside so the ear tip gate can demand strict interior
+ * (centroid on the boundary grazes out: power2:7341). */
 static int
-LM_PointInside(float x, float y, const float *qx, const float *qy, int n)
+LM_PointOnEdge(float x, float y, const float *qx, const float *qy, int n)
 {
-	int j, inside;
+	int j;
 	float x1, y1, x2, y2, ex, ey, dx, lx, hx, ly, hy;
-
-	inside = 0;
-
-	for (j = 0; j < n; j++)
-	{
-		x1 = qx[j];
-		y1 = qy[j];
-		x2 = qx[(j + 1) % n];
-		y2 = qy[(j + 1) % n];
-
-		if (((y1 > y) != (y2 > y)) &&
-			(x < (x2 - x1) * (y - y1) / (y2 - y1) + x1))
-		{
-			inside = !inside;
-		}
-	}
-
-	if (inside)
-	{
-		return 1;
-	}
 
 	for (j = 0; j < n; j++)
 	{
@@ -107,6 +87,38 @@ LM_PointInside(float x, float y, const float *qx, const float *qy, int n)
 	}
 
 	return 0;
+}
+
+/* Ray-cast point-in-ring, boundary counts as inside (same rule as the
+ * baker gate cook/fuse.py _inside, so fused-ring verdicts agree). */
+static int
+LM_PointInside(float x, float y, const float *qx, const float *qy, int n)
+{
+	int j, inside;
+	float x1, y1, x2, y2;
+
+	inside = 0;
+
+	for (j = 0; j < n; j++)
+	{
+		x1 = qx[j];
+		y1 = qy[j];
+		x2 = qx[(j + 1) % n];
+		y2 = qy[(j + 1) % n];
+
+		if (((y1 > y) != (y2 > y)) &&
+			(x < (x2 - x1) * (y - y1) / (y2 - y1) + x1))
+		{
+			inside = !inside;
+		}
+	}
+
+	if (inside)
+	{
+		return 1;
+	}
+
+	return LM_PointOnEdge(x, y, qx, qy, n);
 }
 
 /* Diagonal containment on an explicit ring: midpoint of (p0,p1) inside
@@ -445,6 +457,61 @@ LM_EarDiagOK(const float *qx, const float *qy, int n, const int *alive,
 		cx2, cy2, m2, cp, cr);
 }
 
+/* Full ear-tip verdict: flat rail tips (zero-area, tiling-preserving)
+ * clip unconditionally; anything else needs a strictly-inside centroid
+ * (a centroid on the boundary grazes out even when the diagonal only
+ * touches: power2:7341), an empty triangle, and a contained diagonal.
+ * Returns 1 when the ear is safe to clip. */
+static int
+LM_EarTipOK(const float *qx, const float *qy, int n, const int *alive,
+	int p, int q, int r)
+{
+	int e, m2;
+	float cx2[LM_FANROTATE_MAX], cy2[LM_FANROTATE_MAX];
+	float mx, my;
+	double ax, ay, bx, by, cx, cy, tarea, tscale;
+
+	ax = (double)qx[p]; ay = (double)qy[p];
+	bx = (double)qx[q]; by = (double)qy[q];
+	cx = (double)qx[r]; cy = (double)qy[r];
+	tarea = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+	tscale = (bx - ax) * (bx - ax) + (by - ay) * (by - ay) +
+		(cx - ax) * (cx - ax) + (cy - ay) * (cy - ay) + 1.0;
+
+	if ((tarea <= 1e-9 * tscale) && (tarea >= -1e-9 * tscale))
+	{
+		return 1; /* flat or sliver: removes nothing visible */
+	}
+
+	m2 = 0;
+
+	for (e = 0; e < n; e++)
+	{
+		if (alive[e])
+		{
+			cx2[m2] = qx[e];
+			cy2[m2] = qy[e];
+			m2++;
+		}
+	}
+
+	mx = (qx[p] + qx[q] + qx[r]) / 3.0f;
+	my = (qy[p] + qy[q] + qy[r]) / 3.0f;
+
+	if (!LM_PointInside(mx, my, cx2, cy2, m2) ||
+		LM_PointOnEdge(mx, my, cx2, cy2, m2))
+	{
+		return 0;
+	}
+
+	if (LM_EarIsEmpty(qx, qy, n, alive, p, q, r))
+	{
+		return 0;
+	}
+
+	return LM_EarDiagOK(qx, qy, n, alive, p, r);
+}
+
 /* Post-hoc verification: the emitted set must tile the ring exactly
  * (shared coverage check + no proper tri/ring-edge crossings). Anything
  * uncertain keeps the legacy fan instead of risking a wrong
@@ -571,7 +638,7 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 	while (remaining > 3)
 	{
 		int ear, a, b, c;
-		float cr;
+		double dcr, ddx1, ddy1, ddx2, ddy2, dscale, dtol;
 
 		ear = -1;
 
@@ -599,24 +666,36 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 				r = (r + 1) % n;
 			} while (!alive[r]);
 
-			/* strictly convex corner (same sign as the ring) */
-			cr = (qx[q] - qx[p]) * (qy[r] - qy[q]) -
-				(qy[q] - qy[p]) * (qx[r] - qx[q]);
+			/* corner shape in double precision (same tolerance as
+			 * LM_DropColinear): clearly-turning reflex corners
+			 * stay out; convex corners clip; (near-)colinear
+			 * middles clip to a harmless zero-area tri. The
+			 * latter unstalls rails that only emerge mid-clip
+			 * (oblique when baked, colinear when alive): the
+			 * flat tri cannot change the tiled area, and the
+			 * empty/diagonal/post-hoc gates still vet the cut. */
+			ddx1 = (double)qx[q] - (double)qx[p];
+			ddy1 = (double)qy[q] - (double)qy[p];
+			ddx2 = (double)qx[r] - (double)qx[q];
+			ddy2 = (double)qy[r] - (double)qy[q];
+			dcr = ddx1 * ddy2 - ddy1 * ddx2;
+			dscale = ddx1 * ddx1 + ddy1 * ddy1 +
+				ddx2 * ddx2 + ddy2 * ddy2 + 1.0;
+			dtol = 1e-9 * dscale;
 
-			if ((area2 > 0.0f && cr <= 0.0f) ||
-				(area2 < 0.0f && cr >= 0.0f))
+			if ((dcr > dtol) && (area2 < 0.0f))
 			{
-				continue;
+				continue; /* reflex left-turn in a CW ring */
 			}
 
-			/* empty ear + diagonal inside the current polygon
-			 * (see LM_EarIsEmpty / LM_EarDiagOK) */
-			if (LM_EarIsEmpty(qx, qy, n, alive, p, q, r))
+			if ((dcr < -dtol) && (area2 > 0.0f))
 			{
-				continue;
+				continue; /* reflex right-turn in a CCW ring */
 			}
 
-			if (!LM_EarDiagOK(qx, qy, n, alive, p, r))
+			/* full tip verdict (flat bypass + strict centroid +
+			 * empty + diagonal: see LM_EarTipOK) */
+			if (!LM_EarTipOK(qx, qy, n, alive, p, q, r))
 			{
 				continue;
 			}
