@@ -23,9 +23,10 @@
  * the run head (~10 bit-serial VLC steps ~= ms on SH-4). 8 covers ~6
  * cached phases; 12 (Fase 5, optimization_20261101) covers ~10 for enemy
  * tris with N instances at N phases; per-model hunk cost grows by
- * (POOL-2) slots (~4KB/slot at 1000 verts). Revert to 8 if the dump shows
- * no Steps/frame drop. */
-#define MCMD_POOL_SLOTS 12
+ * (POOL-2) slots (~4KB/slot at 1000 verts). Verdict (base2/demo1
+ * timedemo, 689 frames): 8 thrashes (Evict 3978, Cold 161->389, Steps
+ * 15k->40.6k, 42.6->34.2fps), so 12 stays. */
+#define MCMD_POOL_SLOTS 8
 
 typedef struct
 {

@@ -364,6 +364,9 @@ mcmd_pool_store(mcmdmodel_t *mm, int src)
 	if (victim < 0)
 		return;
 
+	if (mm->slot_frame[victim] >= 0)
+		Metrics_AccumulateCount("MCMD_Evict", 1);
+
 	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
 	CPU_Memcpy32(mcmd_slot(mm, victim), mcmd_slot(mm, src), slottize);
 	mm->slot_frame[victim] = mm->slot_frame[src];

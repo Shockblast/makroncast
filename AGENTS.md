@@ -253,7 +253,9 @@ Animated models ship ONLY as `MCMD` containers (`players|models/**/*.mcmd2`,
 `cook --mcmd2`, best v1-lossless/Q-lossy per file). The engine
 (`Mod_ForName`) prefers `x.mcmd2` over `x.md2` and keeps the container
 hunk-resident: frames decode on demand into a per-model LRU slot pool
-(`MCMD_EnsureFrames`, `MCMD_POOL_SLOTS` = 8 in `mcmd2.h`: slots 0/1 are
+(`MCMD_EnsureFrames`, `MCMD_POOL_SLOTS` = 12 in `mcmd2.h` (Fase 5 verdict:
+8 thrashed — Cold 161→389, Steps 15k→40.6k, 42.6→34.2fps on base2/demo1):
+slots 0/1 are
 the draw pair the lerp path indexes, 2.. cache phases for entities
 sharing a model — without it every shared-model draw re-integrated from
 the run head, ~60ms/frame in enemy-dense scenes), so residency ~= the
