@@ -47,6 +47,9 @@ baseq2/maps/power2.*
 baseq2/maps/security.*
 baseq2/maps/bench*.*
 
+# Recorded demos (timedemo / verification, shipped raw from benchmaps/)
+baseq2/demos/
+
 # ── Optional sub-exclusions within included directories ──
 #!baseq2/models/monsters/parasite/tip/
 #!baseq2/models/weapons/g_disint/

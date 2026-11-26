@@ -552,9 +552,12 @@ def _sync_benchmarks(out_dir: Path, dry: bool = False):
     count = 0
     for f in sorted(src_dir.iterdir()):
         if f.suffix == ".dm2":
-            # Demos have no bake step; ship raw.
+            # Demos have no bake step; ship raw into demos/ (the engine's
+            # `demo` command reads baseq2/demos/<name>.dm2, not maps/).
+            demos_dir = out_dir / "baseq2" / "demos"
             if not dry:
-                shutil.copy2(str(f), str(dst_dir / f.name))
+                demos_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(f), str(demos_dir / f.name))
             count += 1
             continue
         if f.suffix != ".bsp":
