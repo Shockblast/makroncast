@@ -1197,6 +1197,8 @@ target_earthquake_think(edict_t *self)
 {
 	int i;
 	edict_t *e;
+	float shake;
+	float sev;
 
 	if (!self)
 	{
@@ -1210,27 +1212,88 @@ target_earthquake_think(edict_t *self)
 		self->last_move_time = level.time + 0.5;
 	}
 
-	for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
+	if (g_old_earthquake && g_old_earthquake->value)
 	{
-		if (!e->inuse)
+		for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
 		{
-			continue;
+			if (!e->inuse)
+			{
+				continue;
+			}
+
+			if (!e->client)
+			{
+				continue;
+			}
+
+			if (!e->groundentity)
+			{
+				continue;
+			}
+
+			e->groundentity = NULL;
+			e->velocity[0] += crandom() * 150;
+			e->velocity[1] += crandom() * 150;
+			e->velocity[2] = self->speed * (100.0 / e->mass);
+		}
+	}
+	else
+	{
+		shake = 1.0f;
+		sev = 1.0f;
+
+		if (g_earthquake_shake_intensity)
+		{
+			shake = g_earthquake_shake_intensity->value;
+
+			if (shake < 0.0f)
+			{
+				shake = 0.0f;
+			}
+
+			if (shake > 1.0f)
+			{
+				shake = 1.0f;
+			}
 		}
 
-		if (!e->client)
+		if (self->speed > 0)
 		{
-			continue;
+			sev = self->speed / 200.0f;
+
+			if (sev < 0.0f)
+			{
+				sev = 0.0f;
+			}
+
+			if (sev > 3.0f)
+			{
+				sev = 3.0f;
+			}
 		}
 
-		if (!e->groundentity)
+		if (shake > 0.0f)
 		{
-			continue;
-		}
+			for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
+			{
+				if (!e->inuse)
+				{
+					continue;
+				}
 
-		e->groundentity = NULL;
-		e->velocity[0] += crandom() * 150;
-		e->velocity[1] += crandom() * 150;
-		e->velocity[2] = self->speed * (100.0 / e->mass);
+				if (!e->client)
+				{
+					continue;
+				}
+
+				e->client->kick_angles[0] += crandom() * 1.5f * sev * shake;
+				e->client->kick_angles[1] += crandom() * 1.5f * sev * shake;
+				e->client->kick_angles[2] += crandom() * 1.0f * sev * shake;
+				e->client->kick_origin[0] += crandom() * 0.75f * sev * shake;
+				e->client->kick_origin[1] += crandom() * 0.75f * sev * shake;
+				e->client->kick_origin[2] += crandom() * 0.75f * sev * shake;
+			}
+		}
 	}
 
 	if (level.time < self->timestamp)

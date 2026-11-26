@@ -559,6 +559,8 @@ extern cvar_t *aimfix;
 extern cvar_t *g_machinegun_norecoil;
 extern cvar_t *g_quick_weap;
 extern cvar_t *g_swap_speed;
+extern cvar_t *g_old_earthquake;
+extern cvar_t *g_earthquake_shake_intensity;
 
 #define world (&g_edicts[0])
 

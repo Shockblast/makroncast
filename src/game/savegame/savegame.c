@@ -459,6 +459,8 @@ InitGame(void)
 	g_machinegun_norecoil = Cvar_Get("g_machinegun_norecoil", "0", CVAR_ARCHIVE);
 	g_quick_weap = Cvar_Get("g_quick_weap", "1", CVAR_ARCHIVE);
 	g_swap_speed = Cvar_Get("g_swap_speed", "1", CVAR_ARCHIVE);
+	g_old_earthquake = Cvar_Get("g_old_earthquake", "0", CVAR_ARCHIVE);
+	g_earthquake_shake_intensity = Cvar_Get("g_earthquake_shake_intensity", "1", CVAR_ARCHIVE);
 
 	Mem_Zero(&game, sizeof(game));
 
