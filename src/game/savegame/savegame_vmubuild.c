@@ -932,6 +932,35 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 					}
 				}
 			}
+			else if (strcmp(ent->classname, "trigger_counter") == 0)
+			{
+				/* absolute remaining count (spawn default is 2 unless
+				   the map sets "count"; max seen is 4): a partial
+				   counter has no other record, and a fresh spawn
+				   always resets to the map default. Fired ones
+				   (think already G_FreeEdict) keep the old mask
+				   path. Without the count, leaving with one key
+				   inserted and coming back with the other can
+				   never complete the counter (city2 t184). */
+				if (ent->think != G_FreeEdict)
+				{
+					if (nk10 >= MKVL_MAX_K10)
+					{
+						VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
+						return 0;
+					}
+
+					vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+					vmub.k10[nk10].state = (uint8_t)(ent->count & 0xFF);
+					nk10++;
+
+					if (VMU_Debug())
+					{
+						Com_Printf("VMU dbg build: k10 counter lump %d left %d\n",
+							sidx, ent->count);
+					}
+				}
+			}
 		}
 	}
 

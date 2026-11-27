@@ -419,6 +419,12 @@ Restore: `switch (lump classname at i)`:
 - Armed `trigger_multiple` (dormant at spawn, live + solid) → k10
   record (`state` 1, same reason: the mask bit means gone, see the
   §3 bullet). 203 in 39 maps.
+- `trigger_counter` absolute remaining count → k10 record (`state` =
+  count: spawn default is 2 unless the map sets `count`, max seen 4).
+  Partial progress has no other record (fired ones keep the mask
+  path); a fresh spawn always resets to the map default, so without
+  it leaving with one input done and coming back with the other can
+  never complete the counter (city2 t184 needs both keys).
 - Rewritten light styles (`CS_LIGHTS+n` changed by `target_lightramp`
   runs or switchable-light toggles, e.g. the ware1 bank going dark
   on the first power cube) → k11 record (`kind` 11 + `style` +

@@ -1847,8 +1847,11 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		idx = (int)mkvl_get_u16(base, &q, MKVL_K10REC_SIZE, &isok);
 		on = (int)mkvl_get_u8(base, &q, MKVL_K10REC_SIZE, &isok);
 
+		/* Toggles carry 0/1; counters carry the absolute remaining
+		   count (any u8). The branch below dispatches on classname,
+		   so no cross-talk is possible. */
 		if (!isok || (idx < 0) || (idx >= lumpcount) ||
-			(byspawn[idx] < 0) || ((on != 0) && (on != 1)))
+			(byspawn[idx] < 0))
 		{
 			continue;
 		}
@@ -1944,6 +1947,20 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			{
 				Com_Printf("VMU dbg apply: k10 trigger lump %d armed\n",
 					idx);
+			}
+		}
+		else if (strcmp(ent->classname, "trigger_counter") == 0)
+		{
+			/* absolute remaining count (fresh always respawns
+			   at the map default). Without it a save between
+			   the first and the last input resets the counter
+			   and the sequence can never complete. */
+			ent->count = on;
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 counter lump %d left %d\n",
+					idx, on);
 			}
 		}
 	}
