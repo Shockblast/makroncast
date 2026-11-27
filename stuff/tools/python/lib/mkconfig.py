@@ -38,3 +38,27 @@ def default_snd(project_root: Path) -> str:
                 return snd
             break
     return _FALLBACK_SND
+
+
+_VALID_Q2SAVE = ("yes", "no")
+
+_Q2SAVE_RE = re.compile(r"^\s*USE_CLASSIC_SAVES\s*[:?+]?=\s*([A-Za-z0-9_]+)")
+
+
+def default_q2save(project_root: Path) -> bool:
+    """Return True when classic .sav saves are configured on.
+
+    Reads PROJECT_ROOT/config.mk, line `USE_CLASSIC_SAVES := yes|no`
+    (`=` / `?=` spellings also accepted, trailing comments stripped).
+    Missing file or missing/invalid value means False (VMU-only is the
+    default; opt in per build with --with-q2save)."""
+    try:
+        text = (project_root / "config.mk").read_text()
+    except OSError:
+        return False
+    for line in text.splitlines():
+        line = line.split("#", 1)[0]
+        m = _Q2SAVE_RE.match(line)
+        if m:
+            return m.group(1).strip().lower() == "yes"
+    return False

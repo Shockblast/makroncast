@@ -601,6 +601,17 @@ G_VMU_Audit(void)
 			continue;
 		}
 
+		/* spawn spots for other modes (freed at spawn when the
+		   mode is off: deathmatch spots without deathmatch, coop
+		   spots without coop). Fresh spawns free them too. */
+		if (((strcmp(cn, "info_player_deathmatch") == 0) &&
+			!deathmatch->value) ||
+			((strcmp(cn, "info_player_coop") == 0) &&
+			!coop->value))
+		{
+			continue;
+		}
+
 		/* killtarget-freed mover without a k8 record (the build
 		   files absent doors in k8, never in the mask). */
 		if (VMU_Classify(cn) == VMUCLS_DOOR)
@@ -679,6 +690,23 @@ G_VMU_Audit(void)
 				Com_Printf("VMU audit UNSAVED-TOGGLE lump %d trigger_multiple armed\n",
 					sidx);
 				dirty++;
+			}
+		}
+		else if (strcmp(ent->classname, "trigger_hurt") == 0)
+		{
+			if (vmu_spawn_flags[sidx] & 2)
+			{
+				int live_on = (ent->solid == SOLID_TRIGGER) ? 1 : 0;
+				int spawn_on = (vmu_spawn_flags[sidx] & 1) ? 0 : 1;
+
+				if (((live_on ? 1 : 0) != (spawn_on ? 1 : 0)) &&
+					!(k10have[sidx >> 3] &
+					(uint8_t)(1 << (sidx & 7))))
+				{
+					Com_Printf("VMU audit UNSAVED-TOGGLE lump %d trigger_hurt %s\n",
+						sidx, live_on ? "on" : "off");
+					dirty++;
+				}
 			}
 		}
 	}
@@ -1198,6 +1226,50 @@ qboolean
 VMU_SpawnReady(void)
 {
 	return (qboolean)vmu_ready;
+}
+
+/* Classic loads (ReadLevel) Mem_Zero the edicts and re-read them from
+   disk, bypassing SpawnEntities: the string arena (TAG_LEVEL) is freed
+   and reused, so every tracked classname pointer dangles into unrelated
+   strings (audit garbage + poisoned builds). Re-point from the live
+   edicts; NULL the lumps with no live edict (audit/build skip NULL
+   instead of lying). Flags/hp/idx survive untouched (plain values,
+   same map, same slots). */
+void
+G_VMU_RepairAfterLoad(void)
+{
+	int i, e;
+	edict_t *ent;
+	int sidx;
+
+	if (!vmu_ready)
+	{
+		return;
+	}
+
+	for (i = 0; i < VMU_MAX_LUMP; i++)
+	{
+		vmu_spawn_class[i] = NULL;
+	}
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		ent = &g_edicts[e];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		sidx = VMU_SpawnIndex(e);
+
+		if ((sidx < 0) || (sidx >= VMU_MAX_LUMP))
+		{
+			continue;
+		}
+
+		vmu_spawn_class[sidx] = ent->classname;
+	}
 }
 
 const char *

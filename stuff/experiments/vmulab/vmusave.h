@@ -44,7 +44,7 @@
 #define MKVL_K9REC_SIZE 198
 #define MKVL_MAX_K9 16
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
-#define MKVL_MAX_K10 64
+#define MKVL_MAX_K10 128
 /* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
    (NUL-padded; fixed stride like every other tail). */
 #define MKVL_K11REC_SIZE 67

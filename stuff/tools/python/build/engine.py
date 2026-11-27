@@ -5,7 +5,17 @@ from pathlib import Path
 from config import cfg, enter_container
 from lib import naming
 from lib.batch_flags import CommandDef
-from lib.mkconfig import default_snd
+from lib.mkconfig import default_snd, default_q2save
+
+
+def _q2save_opt(explicit: bool) -> str:
+    """Resolve USE_CLASSIC_SAVES for the make CLI.
+
+    Explicit --with-q2save wins; otherwise honor config.mk so a local
+    `USE_CLASSIC_SAVES := yes` keeps working; unset means VMU-only."""
+    if explicit:
+        return "yes"
+    return "yes" if default_q2save(cfg.PROJECT_ROOT) else "no"
 
 
 def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = ()) -> CommandDef:
@@ -15,6 +25,7 @@ def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = (
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")
     cmd.flag("--rend", type="value", desc=f"Renderer ({'/'.join(rend_options)})")
     cmd.flag("--arch", type="value", desc="PC arch 32|64 (pc only)")
+    cmd.flag("--with-q2save", type="bool", desc="Classic Q2 saves (.sav): opt-in legacy system (default: VMU-only)")
     if snd_options:
         cmd.flag("--snd", type="value", desc=f"Sound backend ({'/'.join(snd_options)}, DC only)")
     return cmd
@@ -49,7 +60,7 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend, allowed_snd=(
         sys.exit(1)
 
     f = parsed.flags
-    flags = {"type": "debug", "rend": None, "snd": None, "arch": 64, "editor": False}
+    flags = {"type": "debug", "rend": None, "snd": None, "arch": 64, "editor": False, "q2save": False}
     if f.get("--release"):
         flags["type"] = "release"
     if f.get("--rend") is not None:
@@ -73,6 +84,8 @@ def _parse_common(args: list[str], spec: CommandDef, allowed_rend, allowed_snd=(
             sys.exit(1)
     if f.get("--editor"):
         flags["editor"] = True
+    if f.get("--with-q2save"):
+        flags["q2save"] = True
     return flags
 
 
@@ -110,8 +123,9 @@ def _sync_pc_binaries(arch: int, out_dir: Path):
 
 def cmd_dc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc dc [--release] [--rend gldc|pvr] [--snd off|aldc|aica]")
+        print("Usage: ./mkdc dc [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--with-q2save]")
         print("  Compile Dreamcast binaries -> quake2/ (pvr + config.mk SND_BACKEND, default aica).")
+        print("  VMU-only by default; --with-q2save also compiles classic .sav support.")
         print()
         print("Examples:")
         print("  ./mkdc dc")
@@ -135,18 +149,21 @@ def cmd_dc(args: list[str]):
             sys.exit(1)
         for make_target in rend_targets:
             for snd in snds:
-                _make("dreamcast", make_target, f"SND_BACKEND={snd}")
+                _make("dreamcast", make_target,
+                      f"SND_BACKEND={snd} USE_CLASSIC_SAVES={_q2save_opt(flags['q2save'])}")
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 
 
 def cmd_pc(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc pc [--release] [--rend gl] [--arch 32|64] [--editor]")
-        print("  Compile PC binaries -> quake2/ (64-bit debug by default).")
+        print("Usage: ./mkdc pc [--release] [--rend gl] [--arch 32|64] [--editor] [--with-q2save]")
+        print("  Compile PC binaries -> quake2/ (64-bit debug by default, VMU-only by default).")
+        print("  --with-q2save also compiles classic .sav support (F5/F9).")
         print()
         print("Examples:")
         print("  ./mkdc pc")
         print("  ./mkdc pc --release --arch 32")
+        print("  ./mkdc pc --arch 32 --with-q2save   (PC with classic saves)")
         print("  ./mkdc pc --editor --arch 32   (flare editor build)")
         return
     flags = _parse_common(args, _PC_CMD, ("gl",))
@@ -169,6 +186,7 @@ def cmd_pc(args: list[str]):
     if pc_snd == "aica":
         pc_snd = "aldc"
     extra += f" SND_BACKEND={pc_snd}"
+    extra += f" USE_CLASSIC_SAVES={_q2save_opt(flags['q2save'])}"
     if flags["arch"]:
         _make("pc", f"{extra} {make_targets}")
     else:
@@ -267,8 +285,9 @@ def _rmtree(p: Path):
 
 def cmd_build(args: list[str]):
     if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--skip-assets]")
+        print("Usage: ./mkdc build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--skip-assets] [--with-q2save]")
         print("  Full Dreamcast build: renderer x sound backend + assets + CDI (pvr + config.mk SND_BACKEND, default aica).")
+        print("  VMU-only by default; --with-q2save also compiles classic .sav support.")
         print()
         print("Examples:")
         print("  ./mkdc build")
@@ -288,7 +307,8 @@ def cmd_build(args: list[str]):
             rend_targets = tuple(f"debug.{t}" for t in rend_targets)
         for make_target in rend_targets:
             for snd in snds:
-                _make("dreamcast", make_target, f"SND_BACKEND={snd}")
+                _make("dreamcast", make_target,
+                      f"SND_BACKEND={snd} USE_CLASSIC_SAVES={_q2save_opt(flags['q2save'])}")
 
     _sync_dc_binaries(cfg.QUAKE2_DIR)
 

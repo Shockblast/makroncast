@@ -67,6 +67,7 @@
 #include "../../common/header/common.h" // YQ2ARCH
 #include "../header/local.h"
 #include "savegame.h"
+#include "savegame_vmu.h"
 
 /*
  * When ever the savegame version is changed, q2 will refuse to
@@ -1635,4 +1636,9 @@ ReadLevel(const char *filename)
 			}
 		}
 	}
+
+	/* The edicts were re-read from disk without SpawnEntities: the
+	   string arena was freed and reused, so the VMU lump tracking
+	   dangles. Re-point it before anything audits or builds. */
+	G_VMU_RepairAfterLoad();
 }

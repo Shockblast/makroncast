@@ -67,7 +67,7 @@ PLATFORM := pc           # dreamcast or pc
 SND_BACKEND := aica      # off | aldc (fallback) | aica (DC native, no -lAL; current default)
 USE_ROQ := yes           # RoQ video playback
 USE_CURL := yes          # HTTP downloads via libcurl (PC only)
-USE_CLASSIC_SAVES := yes/no # classic .sav saves: yes on PC, no on DC (ifeq PLATFORM)
+USE_CLASSIC_SAVES := yes/no # classic .sav saves: VMU-only by default (no); opt in per build (./mkdc pc/dc/build --with-q2save) or per config (:= yes)
 WITH_SDL2 := no          # DC input/video: yes = SDL2 fallback, no = native Maple/KOS (default)
 PC_RAM_MB := 32          # Memory pool size for PC
 PC_ARCH := 64            # 64 (native) or 32
@@ -112,8 +112,8 @@ Recipes:
 ```
 Full flag reference: `./mkdc <command> --help`. Highlights:
 
-- `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off]` (default `pvr` + `config.mk` SND_BACKEND)
-- `pc [--release] [--rend gl] [--arch 32|64]`
+- `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--with-q2save]` (default `pvr` + `config.mk` SND_BACKEND)
+- `pc [--release] [--rend gl] [--arch 32|64] [--with-q2save]`
 - `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --mcmd2 | --flares | --atlas | presets --dc/--pc`
 - `sync` per-format flags (`--wal --pcx --tga --bsp --md2 --mcmd2 --mcbsp --wav --ogg --cin --png --dxt --pvr --adpcm --roq --flare(s) --core --cfg --bench --blob-shadows`, presets `--dc/--pc`) + `--remove`
 - `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; escape: `MKDC_CDI_LEGACY_STAGE=1`)
@@ -543,7 +543,9 @@ on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
   `SpawnEntities` (static 2048-entry arrays, zero heap on hot path) + classification
   (`vmucls_t`: DOOR/TRAIN/WALL/ITEM/TRIG1/MON/LASER); `vmubuild` snapshots live edicts
   (bitmask for non-spawn state, k2 damaged walls, k5 player drops); `vmuapply` restores
-  onto a fresh map (incl. `world_only` for backtrack).
+  onto a fresh map (incl. `world_only` for backtrack). `G_VMU_RepairAfterLoad`
+  re-points the class table after a classic `ReadLevel` (which bypasses SpawnEntities
+  and frees the string arena, dangling every tracked pointer).
 - `src/server/sv_savevmu.c` — server transport: unit stash in zone (≤8 maps, evict-oldest),
   VMU file I/O, console commands; never fatal on missing VMU/blocks/errors.
 - `src/client/vmu_q2.xbm` — 48×32 1-bit save icon art.

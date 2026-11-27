@@ -49,6 +49,8 @@ extern void monster_start_go(edict_t *self);
 extern void func_object_touch(edict_t *self, edict_t *other,
 	const cplane_t *plane, const csurface_t *surf);
 extern void func_timer_think(edict_t *self);
+extern void hurt_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
 
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
@@ -1250,8 +1252,17 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			maskfreed++;
 		}
 
+		if (strcmp(cn, "misc_blackhole") == 0)
+		{
+			/* consumed one-shot flash (build marks missing
+			   ones): keep it gone instead of replaying it. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
 		if ((strcmp(cn, "target_speaker") == 0) ||
 			(strcmp(cn, "trigger_relay") == 0) ||
+			(strcmp(cn, "light") == 0) ||
 			((strncmp(cn, "target_", 7) == 0) &&
 			(VMU_Classify(cn) == VMUCLS_NONE)))
 		{
@@ -1827,6 +1838,40 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			if (VMU_Debug())
 			{
 				Com_Printf("VMU dbg apply: k10 speaker lump %d %s\n",
+					idx, on ? "on" : "off");
+			}
+		}
+		else if (strcmp(ent->classname, "trigger_hurt") == 0)
+		{
+			/* explicit on/off (fresh always spawns the spawn
+			   state): set solid + relink. Enabling also runs
+			   one immediate damage pass like hurt_use does,
+			   for whoever stands inside at load. */
+			if (on)
+			{
+				int n, num;
+				edict_t *touch[MAX_EDICTS], *hurtme;
+
+				ent->solid = SOLID_TRIGGER;
+				num = SV_AreaEdicts(ent->absmin, ent->absmax,
+					touch, MAX_EDICTS, AREA_SOLID);
+
+				for (n = 0; n < num; n++)
+				{
+					hurtme = touch[n];
+					hurt_touch(ent, hurtme, NULL, NULL);
+				}
+			}
+			else
+			{
+				ent->solid = SOLID_NOT;
+			}
+
+			SV_LinkEdict(ent);
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 hurt lump %d %s\n",
 					idx, on ? "on" : "off");
 			}
 		}

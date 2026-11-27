@@ -19,16 +19,15 @@ USE_ROQ := yes
 USE_CURL := yes
 
 # Classic savegames (original PC system: save/load + save/current/*.sav).
+# VMU-only by default (no): the checkpoint system owns saves, and a stale
+# classic .sav auto-loads on map entry (used to desync VMU tracking).
+# Opt in per build (./mkdc pc --arch 32 --with-q2save) or per config:
+#     USE_CLASSIC_SAVES := yes
 # yes: active alongside VMU (F5/F9 keep working on PC).
-# no: stripped at compile time (VMU-only). Default no on Dreamcast:
-#     a 200KB+ .sav cannot fit a 128KB VMU, and every transition
-#     would trash the card for zero benefit (the DC menus already
-#     use VMU slots via menu_vmu_refresh).
-ifeq ($(PLATFORM),dreamcast)
+# DC stays no: a 200KB+ .sav cannot fit a 128KB VMU, and every transition
+# would trash the card for zero benefit (the DC menus already
+# use VMU slots via menu_vmu_refresh).
 USE_CLASSIC_SAVES := no
-else
-USE_CLASSIC_SAVES := yes
-endif
 
 # --- Input / Video Backend (Dreamcast) ---
 # SDL2-DC fallback (native Maple is the default).

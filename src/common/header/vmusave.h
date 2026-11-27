@@ -49,7 +49,10 @@
 #define MKVL_K9REC_SIZE 198
 #define MKVL_MAX_K9 16
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
-#define MKVL_MAX_K10 64
+/* Cap 128: command flips 71 at once (16 countdown timers started +
+   55 looped ambience speakers silenced by the endgame sequence).
+   Each record is 4 B, worst +256 B. */
+#define MKVL_MAX_K10 128
 /* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
    (NUL-padded; fixed stride like every other tail). Cap 32: the
    security supertank event dirties 12 styles at once (cap 8 aborted

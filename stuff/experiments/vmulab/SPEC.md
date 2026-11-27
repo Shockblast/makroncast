@@ -276,6 +276,8 @@ Restore: `switch (lump classname at i)`:
   ride k8 too (`spawn_idx`; the apply frees the fresh copy): the
   mask bit already means moved (snap to an end) and fresh always
   respawns the door, so one bit can't say snap vs free.
+- One-shot `misc_blackhole` teleporter flashes (freed on first use)
+  → bit = missing, apply frees (same fired-gone rule as TRIG1).
 - Pending delayed uses (`G_UseTargets` with `delay`, `DelayedUse`
   edicts) → k9 records (`act u8`, nul-padded `target[32]` +
   `killtarget[32]` + `message[128]` + remaining `waitleft f32`);
@@ -378,6 +380,16 @@ Restore: `switch (lump classname at i)`:
   stopped parks `nextthink` 0): no toggle, so turning on never
   fires the targets immediately. Missing (killtarget-freed) keeps
   the old mask path (free the fresh copy). 383 timers, 272 START_ON.
+- TOGGLE `trigger_hurt` on/off (lever-flipped, e.g. the fact1 t77
+  lava field) → k10 record (`state` = live `SOLID_TRIGGER` vs
+  `START_OFF` mismatch): fresh always spawns the spawn state (a
+  parse-time `trigger_always` hits nothing, its targets spawn
+  later), so without the record every load forces the spawn state
+  (damage where the drained lava was, or silence where it burns).
+  The apply sets `solid` + relinks (enabling also runs one
+  immediate damage pass like `hurt_use`). Non-TOGGLE hurts never
+  change (SP gives them no `use`); missing (killtarget-freed) keeps
+  the mask path. 6 in 39 maps.
 - Armed `trigger_multiple` (dormant at spawn, live + solid) → k10
   record (`state` 1, same reason: the mask bit means gone, see the
   §3 bullet). 203 in 39 maps.
@@ -401,10 +413,11 @@ Restore: `switch (lump classname at i)`:
   looped-on, 191 looped-off, 474 one-shots.
 - `trigger_relay`, `target_spawner/explosion/...` (any `target_*`
   that stays `VMUCLS_NONE`: lasers/secrets/crosslevels keep their
-  own rules) → bit = missing (killtarget-freed; none of them
-  unspawn themselves, so missing means removed), apply frees.
-  Without it every load resurrects spent infrastructure and it can
-  double-fire.
+  own rules) and killtarget-freed `light` banks (e.g. the lab t277
+  style-34 bank cut by its t58 relay) → bit = missing
+  (killtarget-freed; none of them unspawn themselves, so missing
+  means removed), apply frees. Without it every load resurrects
+  spent infrastructure and it can double-fire.
 
 ## 4. Canonical tables (stable order = stable IDs)
 

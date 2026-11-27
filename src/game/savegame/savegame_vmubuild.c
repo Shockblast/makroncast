@@ -888,6 +888,42 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 					}
 				}
 			}
+			else if (strcmp(ent->classname, "trigger_hurt") == 0)
+			{
+				/* TOGGLE hurt flipped by its lever (e.g. fact1 t77
+				   lava field): fresh always spawns the spawn state
+				   (a parse-time trigger_always hits nothing, its
+				   targets spawn later), so a flipped-live field
+				   needs the explicit state. Non-TOGGLE ones never
+				   change (SP gives them no use); killtarget-freed
+				   ones ride the mask. */
+				if (VMU_SpawnFlags(sidx) & 2)
+				{
+					int live_on =
+						(ent->solid == SOLID_TRIGGER) ? 1 : 0;
+					int spawn_on =
+						(VMU_SpawnFlags(sidx) & 1) ? 0 : 1;
+
+					if (live_on != spawn_on)
+					{
+						if (nk10 >= MKVL_MAX_K10)
+						{
+							VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
+							return 0;
+						}
+
+						vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+						vmub.k10[nk10].state = (uint8_t)live_on;
+						nk10++;
+
+						if (VMU_Debug())
+						{
+							Com_Printf("VMU dbg build: k10 hurt lump %d %s\n",
+								sidx, live_on ? "on" : "off");
+						}
+					}
+				}
+			}
 		}
 	}
 
@@ -989,6 +1025,14 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
+		if (strcmp(cn, "misc_blackhole") == 0)
+		{
+			/* one-shot teleporter flash (misc_blackhole_use frees
+			   it on the first teleport through): missing means
+			   consumed. Without the bit every load replays it. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
 		if (VMU_Classify(cn) == VMUCLS_DOOR)
 		{
 			/* killtarget-freed mover (e.g. fact1 t23 cut by its
@@ -1010,12 +1054,14 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 
 		if ((strcmp(cn, "target_speaker") == 0) ||
 			(strcmp(cn, "trigger_relay") == 0) ||
+			(strcmp(cn, "light") == 0) ||
 			((strncmp(cn, "target_", 7) == 0) &&
 			(VMU_Classify(cn) == VMUCLS_NONE)))
 		{
 			/* killtarget-freed infrastructure (e.g. the mine4
 			   drill speakers cut by the rock relay, relays
-			   spent by relays in city1/ware1): none of these
+			   spent by relays in city1/ware1, the lab t277
+			   light bank cut by its t58 relay): none of these
 			   unspawn themselves (relay use just forwards,
 			   targets stay), so missing means removed. The
 			   TRIG1/LASER targets keep their own rules

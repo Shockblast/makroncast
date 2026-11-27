@@ -220,11 +220,12 @@ ifeq ($(USE_CURL), yes)
   endif
 endif
 
-# Classic savegames (original PC system). Stripped on DC (VMU-only):
-# the whole sv_save.c (~6.5 KB .text, no .bss) plus the transition
-# dumps and the CheckForSavegame legacy branch compile out.
-# Unset (older config.mk) defaults to yes = today's behavior.
-USE_CLASSIC_SAVES ?= yes
+# Classic savegames (original PC system). VMU-only by default (no):
+# opt in per build with USE_CLASSIC_SAVES=yes (./mkdc pc/dc/build
+# --with-q2save) or per config file. The whole sv_save.c classic block
+# plus the transition dumps and the CheckForSavegame legacy branch
+# compile out when off. Unset (older config.mk) defaults to no.
+USE_CLASSIC_SAVES ?= no
 ifeq ($(USE_CLASSIC_SAVES),yes)
   BASE_CFLAGS += -DUSE_CLASSIC_SAVES
 endif

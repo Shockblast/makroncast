@@ -45,7 +45,11 @@ qboolean VMU_Debug(void);	/* trazas save/apply (cvar vmu_debug) */
 /* train spawnflags, same value as g_func.c (TRAIN_START_ON 1) */
 #define VMU_TRAIN_START_ON 1
 
-/* Edict <-> lump-index identity (built during SpawnEntities). */
+/* Edict <-> lump tracking is built from live edicts (savegame_vmu.c).
+   Classic loads (ReadLevel) are the exception: they Mem_Zero the
+   edicts and re-read them from disk without going through
+   SpawnEntities, so a repair pass re-points them here. */
+void G_VMU_RepairAfterLoad(void);
 void VMU_SpawnBegin(void);	/* after the TAG_LEVEL wipe */
 void VMU_SpawnFree(void);
 void VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
