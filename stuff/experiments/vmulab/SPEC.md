@@ -95,7 +95,8 @@ full mask + every monster alive.
 ..  k2count u16 + 5 B records (kind u8=2, idx u16, health u16):
       damaged-not-destroyed walls/explosives
 ..  k5count u16 + 14 B records (kind u8=5, item u8, origin 3xf32):
-      player-dropped items (typically 0 in SP)
+      player-dropped items (typically 0 in SP; cap 32, a GOD-mode
+      inventory shuffle parks 20+)
 ..  player: origin 3xf32 + pitch,yaw 2xf32 + pflags u8 (21 B)
       bit0 = onground; bit1 = exact-respawn; testing cheats:
       bit2 ducked, bit3 god, bit4 notarget, bit5 powerarmor,
@@ -118,6 +119,13 @@ Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
 `VMU_MAX_PAYLOAD` = 8192 (raised from 4096: the security supertank
 event peaks near 4 KB with a full k9 alone costing 16x198 B; worst
 measured then ~4.5 KB, worst synthetic (81 mons + full k9) ~6.2 KB).
+Table caps (all sized from a static sweep of the 39 maps — absolute
+upper bounds, not tuning): mons 320 (max 81), k2 24 (max 17),
+k5 48 (max 32 monster-dropped + player tosses), k6 48 (max 40),
+k8 32 (max 3), k10 320 (max 259), k11 48 (max 31). k7 (8) falls
+back to the mask bit instead of failing; k9 (16) truncates
+(transient delays) instead of failing; everything else aborts the
+build loudly with the table name (`VMU build abort`).
 Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
 defaults) + stats (`found_secrets u16` + `found_goals u16`, tolerant:
 absent → 0, keep the fresh counts) + k6 (`u16` count + `k6`

@@ -39,27 +39,39 @@
 
 #define MKVL_MONREC_SIZE 26	/* idx u16 + cls u8 + hp u16 + org 12 + yaw 4 + fl 1 + frame u16 + skin u16 */
 #define MKVL_K2REC_SIZE 5	/* kind u8 + idx u16 + hp u16 */
+/* Cap 24: absolute static max is 17 destructibles (command/waste2/waste3);
+   k2 needs them damaged-not-destroyed at the same instant, so live peaks
+   stay far below; 24 is cheap insurance (+40 B worst). */
+#define MKVL_MAX_K2 24
 #define MKVL_K5REC_SIZE 14	/* kind u8 + item u8 + org 12 */
+/* Cap 48: map max is 32 monster-dropped items (city1, exact fit) plus
+   room for player tosses on top. Each record is 14 B, worst +224 B. */
+#define MKVL_MAX_K5 48
 #define MKVL_K6REC_SIZE 22	/* kind u8 + idx u16 + flags u8 + corner u16 + org 12 + waitleft 4 */
+/* Cap 48: absolute static max is 40 trains/objects; only engaged ones
+   ride along. */
+#define MKVL_MAX_K6 48
 #define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
 #define MKVL_K8REC_SIZE 3	/* kind u8 + idx u16 */
+/* Cap 32: absolute static max is 3 revealed trigger-spawn items. */
+#define MKVL_MAX_K8 32
 /* k9 (pending DelayedUse): kind u8 + act u8 + target[32] +
    killtarget[32] + message[128] + waitleft f32. Fixed-size strings,
    nul-padded (over-long ones are never recorded). */
 #define MKVL_K9REC_SIZE 198
 #define MKVL_MAX_K9 16
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
-/* Cap 128: command flips 71 at once (16 countdown timers started +
-   55 looped ambience speakers silenced by the endgame sequence).
-   Each record is 4 B, worst +256 B. */
-#define MKVL_MAX_K10 128
+/* Cap 320: absolute static max is 259 flippables (power2); every timer,
+   looped speaker, armed trigger and toggle-hurt fits with headroom.
+   Each record is 4 B, worst +768 B. */
+#define MKVL_MAX_K10 320
 /* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
-   (NUL-padded; fixed stride like every other tail). Cap 32: the
-   security supertank event dirties 12 styles at once (cap 8 aborted
-   every build mid-event); each record is 67 B, worst +1.6 KB. */
+   (NUL-padded; fixed stride like every other tail). Cap 48: absolute
+   static max is 31 dirtyable styles (hangar2); each record is 67 B,
+   worst +1.1 KB over the old 32. */
 #define MKVL_K11REC_SIZE 67
 #define MKVL_K11_TEXT 64	/* text cap (incl. NUL) */
-#define MKVL_MAX_K11 32
+#define MKVL_MAX_K11 48
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */

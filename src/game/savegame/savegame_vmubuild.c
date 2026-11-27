@@ -29,11 +29,11 @@ typedef struct
 {
 	uint8_t mask[(2048 + 7) / 8];
 	mkvl_mon_t mons[320];
-	mkvl_k2_t k2[16];
-	mkvl_k5_t k5[16];
-	mkvl_k6_t k6[48];
+	mkvl_k2_t k2[MKVL_MAX_K2];
+	mkvl_k5_t k5[MKVL_MAX_K5];
+	mkvl_k6_t k6[MKVL_MAX_K6];
 	mkvl_k7_t k7[8];
-	mkvl_k8_t k8[32];
+	mkvl_k8_t k8[MKVL_MAX_K8];
 	mkvl_k9_t k9[MKVL_MAX_K9];
 	mkvl_k10_t k10[MKVL_MAX_K10];
 	mkvl_k11_t k11[MKVL_MAX_K11];
@@ -534,9 +534,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				finished = 1;
 			}
 
-			if (nk6 >= 48)
+			if (nk6 >= MKVL_MAX_K6)
 			{
-				VMU_BuildAbort("k6", (size_t)nk6, 48);
+				VMU_BuildAbort("k6", (size_t)nk6, MKVL_MAX_K6);
 				return 0;
 			}
 
@@ -588,9 +588,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 				break;
 			}
 
-			if (nk6 >= 48)
+			if (nk6 >= MKVL_MAX_K6)
 			{
-				VMU_BuildAbort("k6", (size_t)nk6, 48);
+				VMU_BuildAbort("k6", (size_t)nk6, MKVL_MAX_K6);
 				return 0;
 			}
 
@@ -677,9 +677,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			if ((ent->health > 0) &&
 				(spawn_hp > 0) && (ent->health < spawn_hp))
 			{
-				if (nk2 >= 16)
+				if (nk2 >= MKVL_MAX_K2)
 				{
-					VMU_BuildAbort("k2", (size_t)nk2, 16);
+					VMU_BuildAbort("k2", (size_t)nk2, MKVL_MAX_K2);
 					return 0;
 				}
 
@@ -813,9 +813,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			if ((VMU_SpawnFlags(sidx) & 1) &&
 				(ent->solid != SOLID_NOT))
 			{
-				if (nk8 >= 32)
+				if (nk8 >= MKVL_MAX_K8)
 				{
-					VMU_BuildAbort("k8", (size_t)nk8, 32);
+					VMU_BuildAbort("k8", (size_t)nk8, MKVL_MAX_K8);
 					return 0;
 				}
 
@@ -1042,9 +1042,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			   bit already means moved (the apply snaps to an
 			   end), and fresh always respawns the door, so one
 			   bit can't say snap vs free. */
-			if (nk8 >= 32)
+			if (nk8 >= MKVL_MAX_K8)
 			{
-				VMU_BuildAbort("k8", (size_t)nk8, 32);
+				VMU_BuildAbort("k8", (size_t)nk8, MKVL_MAX_K8);
 				return 0;
 			}
 
@@ -1102,9 +1102,9 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			continue;
 		}
 
-		if (nk5 >= 16)
+		if (nk5 >= MKVL_MAX_K5)
 		{
-			VMU_BuildAbort("k5", (size_t)nk5, 16);
+			VMU_BuildAbort("k5", (size_t)nk5, MKVL_MAX_K5);
 			return 0;
 		}
 
