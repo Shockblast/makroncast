@@ -657,9 +657,20 @@ monster_use(edict_t *self, edict_t *other /* unused */, edict_t *activator)
 		return;
 	}
 
-	if (!(activator->client) && !(MI(activator)->aiflags & AI_GOOD_GUY))
+	if (!(activator->client))
 	{
-		return;
+		/* only good-guy monsters can provoke through use:
+		   anyone else (timers, lasers, relays...) has no
+		   monsterinfo (ai_data is NULL outside monsters)
+		   and must not be MI()'d. Killed() stores any
+		   attacker as enemy without type check, so a
+		   death_use chain can deliver one here (e.g. the
+		   city2 laser-timer crash). */
+		if (!(activator->svflags & SVF_MONSTER) ||
+			!(MI(activator)->aiflags & AI_GOOD_GUY))
+		{
+			return;
+		}
 	}
 
 	/* delay reaction so if the monster is

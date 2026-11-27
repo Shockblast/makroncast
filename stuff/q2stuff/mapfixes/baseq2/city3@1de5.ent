@@ -10,6 +10,16 @@
 //
 // A Grenade Launcher and Grenades (99, 104) are located in a room
 // only accessible in DM. Set their spawnflags from 0 to 1792.
+//
+// 3. Defused t145 START_OPEN+TOGGLE trap (Makroncast)
+//
+// t145 rests open and both its openers are one-shot (an unnamed
+// trigger_once plus t156, armed by a crosslevel that may never fire
+// on the player's entry path). TOGGLE means the first firing shuts
+// the fresh-open door, the onces are spent, and the save persists
+// "shut + spent" forever. Drop TOGGLE (2089 -> 2057) and give it
+// wait 4 (was -1): the door returns to open by itself, so it can
+// never trap the player.
 {
 "nextmap" "boss1"
 "sky" "unit9_"
@@ -4576,12 +4586,12 @@
 {
 "model" "*122"
 "sounds" "4"
-"spawnflags" "2089"
+"spawnflags" "2057"
 "classname" "func_door"
 "angle" "-2"
 "lip" "128"
 "targetname" "t145"
-"wait" "-1"
+"wait" "4"
 "_minlight" "0.1"
 }
 {
