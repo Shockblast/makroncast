@@ -52,6 +52,11 @@ qboolean VMU_Debug(void);	/* trazas save/apply (cvar vmu_debug) */
 void G_VMU_RepairAfterLoad(void);
 void VMU_SpawnBegin(void);	/* after the TAG_LEVEL wipe */
 void VMU_SpawnFree(void);
+/* Woken-trigger-spawn tracking (runtime set, cleared per map): an absent
+   lump with the bit set was woken live and gibbed (gone for good);
+   without it a missing trigger-spawn is just never-engaged. */
+void VMU_MarkWoken(int lumpidx);
+int VMU_WasWoken(int lumpidx);
 void VMU_SpawnRecord(int edictnum, int lumpidx, const char *classname,
 	int spawnflags, int spawnhealth);
 void VMU_SpawnClear(int edictnum);	/* in-game G_Spawn: no lump */

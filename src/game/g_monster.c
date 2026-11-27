@@ -25,6 +25,7 @@
  */
 
 #include "header/local.h"
+#include "savegame/savegame_vmu.h"
 
 void monster_start_go(edict_t *self);
 
@@ -709,6 +710,12 @@ monster_triggered_spawn_use(edict_t *self, edict_t *other /* unused */, edict_t 
 	   don't telefrag the guy who activated us */
 	self->think = monster_triggered_spawn;
 	self->nextthink = level.time + FRAMETIME;
+
+	/* VMU checkpoints respawn trigger-spawns dormant: without this mark
+	   a woken-then-gibbed one is indistinguishable from never-engaged,
+	   and every load resurrects it into a re-trippable trigger zone
+	   (city1 hovers farmed the kill counter this way). */
+	VMU_MarkWoken(VMU_SpawnIndex((int)(self - g_edicts)));
 
 	if (activator->client)
 	{

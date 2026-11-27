@@ -338,6 +338,14 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			}
 
 			cls = VMU_Classify(ent->classname);
+
+			/* misc_viper rides the train run once used (its use
+			   swaps in train_use and it flies path_corners like
+			   a func_train): the k6 block below handles both. */
+			if (!strcmp(ent->classname, "misc_viper"))
+			{
+				cls = VMUCLS_TRAIN;
+			}
 		}
 		else
 		{
@@ -1025,11 +1033,39 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
+		if (VMU_IsMonsterClass(cn) && VMU_WasWoken(i))
+		{
+			/* consumed trigger-spawn (woken live, gibbed: no corpse
+			   record and no live edict). Without the bit every
+			   load respawns it dormant into a still-armed trigger
+			   zone and the next touch re-fires the whole sequence
+			   (city1 hovers farmed the kill counter this way). */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
 		if (strcmp(cn, "misc_blackhole") == 0)
 		{
 			/* one-shot teleporter flash (misc_blackhole_use frees
 			   it on the first teleport through): missing means
 			   consumed. Without the bit every load replays it. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if (strcmp(cn, "misc_viper_bomb") == 0)
+		{
+			/* dropped bomb (misc_viper_bomb_use arms it, touch
+			   explodes via BecomeExplosion2 which frees it):
+			   missing means exploded. Without the bit every
+			   load restocks it. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if (strcmp(cn, "misc_viper") == 0)
+		{
+			/* killtarget-freed flyby (e.g. strike t146 cut by
+			   its relay): vipers never unspawn themselves, so
+			   missing means removed. Live engaged ones ride k6
+			   (shared train path via the cls override above). */
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 

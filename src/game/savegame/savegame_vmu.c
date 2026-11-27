@@ -28,6 +28,10 @@ static uint16_t vmu_spawn_idx[VMU_MAX_LUMP];
 static const char *vmu_spawn_class[VMU_MAX_LUMP];
 static uint8_t vmu_spawn_flags[VMU_MAX_LUMP];
 static uint16_t vmu_spawn_hp[VMU_MAX_LUMP];
+/* Trigger-spawns woken live, per lump (set on the wake think, cleared
+   per map): lets the build tell a consumed spawn (gibbed after waking:
+   mask it gone) from a never-engaged one (fresh waits dormant). */
+static uint8_t vmu_spawn_woke[(VMU_MAX_LUMP + 7) / 8];
 static int vmu_ready = 0;
 static int vmu_lump_count = 0;
 
@@ -248,6 +252,7 @@ VMU_SpawnBegin(void)
 	}
 
 	Mem_Zero(vmu_style_dirty, sizeof(vmu_style_dirty));
+	Mem_Zero(vmu_spawn_woke, sizeof(vmu_spawn_woke));
 	vmu_lump_count = 0;
 	vmu_ready = 1;
 
@@ -259,6 +264,28 @@ qboolean
 VMU_Debug(void)
 {
 	return (qboolean)(Cvar_VariableValue("vmu_debug") != 0);
+}
+
+void
+VMU_MarkWoken(int lumpidx)
+{
+	if ((lumpidx < 0) || (lumpidx >= VMU_MAX_LUMP))
+	{
+		return;
+	}
+
+	vmu_spawn_woke[lumpidx >> 3] |= (uint8_t)(1 << (lumpidx & 7));
+}
+
+int
+VMU_WasWoken(int lumpidx)
+{
+	if ((lumpidx < 0) || (lumpidx >= VMU_MAX_LUMP))
+	{
+		return 0;
+	}
+
+	return (vmu_spawn_woke[lumpidx >> 3] & (uint8_t)(1 << (lumpidx & 7))) ? 1 : 0;
 }
 
 void
@@ -737,7 +764,9 @@ G_VMU_Audit(void)
 		if ((ent->nextthink == 0) ||
 			(VMU_Classify(ent->classname) != VMUCLS_NONE) ||
 			(strcmp(ent->classname, "func_timer") == 0) ||
-			(strcmp(ent->classname, "target_lightramp") == 0))
+			(strcmp(ent->classname, "target_lightramp") == 0) ||
+			((strcmp(ent->classname, "misc_viper") == 0) &&
+			(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7)))))
 		{
 			continue;
 		}
@@ -774,13 +803,14 @@ G_VMU_Audit(void)
 			continue;
 		}
 
-		if (strcmp(ent->classname, "func_train") == 0)
+		if ((strcmp(ent->classname, "func_train") == 0) ||
+			(strcmp(ent->classname, "misc_viper") == 0))
 		{
 			if (ent->target_ent &&
 				!(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
 			{
-				Com_Printf("VMU audit UNSAVED-TRAIN lump %d engaged, no k6\n",
-					sidx);
+				Com_Printf("VMU audit UNSAVED-TRAIN lump %d %s engaged, no k6\n",
+					sidx, ent->classname);
 				dirty++;
 			}
 		}
@@ -1251,6 +1281,10 @@ G_VMU_RepairAfterLoad(void)
 	{
 		vmu_spawn_class[i] = NULL;
 	}
+
+	/* wake history belongs to the wiped timeline: without this a stale
+	   woken bit would cull a never-engaged trigger-spawn. */
+	Mem_Zero(vmu_spawn_woke, sizeof(vmu_spawn_woke));
 
 	for (e = 1; e < num_edicts; e++)
 	{

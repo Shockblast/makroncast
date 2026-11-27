@@ -197,6 +197,15 @@ Restore: `switch (lump classname at i)`:
   (the mine4 drill train fell again). Never-engaged
   trains carry nothing (fresh spawns wait the same); missing
   (killtarget-freed) ones free their fresh copy via mask bit.
+  `misc_viper` flybys ride the same k6 once used (their use swaps in
+  `train_use` and they fly `path_corner`s like trains): dormant
+  ones need nothing, engaged ones resume, killtarget-freed ones
+  (e.g. strike t146 cut by its relay) free their fresh copy via
+  mask. The apply unhides them (`SVF_NOCLIENT` off, `use` to
+  `train_use`) since fresh spawns dormant. `misc_viper_bomb`
+  (dropped bomb: use arms it, touch explodes via `BossExplode`-style
+  `BecomeExplosion2` which frees it) → bit = missing (exploded),
+  apply frees.
 - `func_object` rock (e.g. mine4 *60 above the tank: `dmg 9999`,
   rests on the ceiling doors, then crushes): `VMUCLS_NONE` never
   recorded it, so every load respawned it at the ceiling and it
@@ -346,6 +355,15 @@ Restore: `switch (lump classname at i)`:
   Explicit loads set `serverflags` via `PreSpawn` AFTER `SV_InitGame`:
   the restart zeroes the game struct, before it the flags never
   reached the spawn and crosslevels never fired.
+- Consumed trigger-spawns (woken live, then gibbed: no corpse record,
+  no live edict) → bit = gone-for-good. The wake runs through
+  `monster_triggered_spawn_use`, which marks a per-lump woken bit
+  (cleared per map): absent + woken means consumed, absent without it
+  means the fresh copy waits dormant as usual. Without the bit every
+  load respawns the consumed spawn dormant into a still-armed trigger
+  zone and the next touch re-fires the whole sequence (city1 hovers
+  farmed the kill counter this way: 72 vs 66 countable). The apply
+  frees the fresh copy on the bit instead of leaving it dormant.
 - `target_laser` → bit = state differs from spawn (switched off or
   `killtarget`-removed). Measured with `wiring.py`: 150 lasers in
   18 maps; 27 with one-shot upstream (city3 com3–com7,

@@ -32,6 +32,7 @@ extern void button_wait(edict_t *self);
 extern void button_done(edict_t *self);
 extern void train_next(edict_t *self);
 extern void train_wait(edict_t *self);
+extern void train_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *));
 extern void AngleMove_Calc(edict_t *ent, void (*func)(edict_t *));
 extern void door_use_areaportals(edict_t *self, qboolean open);
@@ -1260,6 +1261,33 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			maskfreed++;
 		}
 
+		if (strcmp(cn, "misc_viper_bomb") == 0)
+		{
+			/* exploded bomb (build marks missing ones): keep it
+			   gone instead of restocking it. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (strcmp(cn, "misc_viper") == 0)
+		{
+			/* killtarget-freed flyby (build marks missing
+			   ones): keep it gone instead of resurrecting it.
+			   Engaged ones ride k6 (below), never the mask. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (VMU_IsMonsterClass(cn) && !VMU_IsExplodingBoss(cn))
+		{
+			/* consumed trigger-spawn (woken live, gibbed, mask
+			   bit set): keep it gone instead of resurrecting it
+			   dormant into a still-armed trigger zone. Exploding
+			   bosses keep their own handler below. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
 		if ((strcmp(cn, "target_speaker") == 0) ||
 			(strcmp(cn, "trigger_relay") == 0) ||
 			(strcmp(cn, "light") == 0) ||
@@ -1394,7 +1422,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			(size_t)i * MKVL_K6REC_SIZE;
 		size_t q = 1;
 		int isok = 1;
-		int idx, corner;
+		int idx, corner, is_train;
 		uint8_t flags;
 		float ox, oy, oz, wl;
 		edict_t *ent, *cent;
@@ -1477,9 +1505,24 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		cent = &g_edicts[byspawn[corner]];
 
 		if (!ent->inuse || !cent->inuse || !ent->classname ||
-			(VMU_Classify(ent->classname) != VMUCLS_TRAIN))
+			((VMU_Classify(ent->classname) != VMUCLS_TRAIN) &&
+			(strcmp(ent->classname, "misc_viper") != 0)))
 		{
 			continue;
+		}
+
+		/* START_ON is train-only state (vipers never read it);
+		   keep it off them so nobody mistakes it for meaning. */
+		is_train = (VMU_Classify(ent->classname) == VMUCLS_TRAIN);
+
+		/* engaged viper (fresh spawns dormant): unhide it and hand
+		   it the train use, or the k6 resume below parks a ghost
+		   the player never sees while the run silently dies. */
+		if (!is_train)
+		{
+			ent->svflags &= ~SVF_NOCLIENT;
+			ent->use = train_use;
+			SV_LinkEdict(ent);
 		}
 
 		/* resume where it was going: the target corner wins */
@@ -1504,21 +1547,32 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (flags & 2)
 		{
-			ent->spawnflags &= ~VMU_TRAIN_START_ON;
+			if (is_train)
+			{
+				ent->spawnflags &= ~VMU_TRAIN_START_ON;
+			}
+
 			ent->think = NULL;
 			ent->nextthink = 0.0f;
 			ent->s.sound = 0;
 		}
 		else if (flags & 1)
 		{
-			ent->spawnflags |= VMU_TRAIN_START_ON;
+			if (is_train)
+			{
+				ent->spawnflags |= VMU_TRAIN_START_ON;
+			}
+
 			ent->think = train_next;
 			ent->nextthink = level.time + wl;
 			ent->s.sound = 0;
 		}
 		else
 		{
-			ent->spawnflags |= VMU_TRAIN_START_ON;
+			if (is_train)
+			{
+				ent->spawnflags |= VMU_TRAIN_START_ON;
+			}
 			if (!(ent->flags & FL_TEAMSLAVE))
 			{
 				if (MV(ent)->sound_start)
