@@ -512,17 +512,34 @@ VMU_DoorOpenerAlive(const char *doorname)
 			continue;
 		}
 
-		/* dormant brush trigger (named, waiting to be armed):
-		   only counts with a live armer behind it. Point
-		   entities (relays, timers...) fire whenever used. */
-		if ((o->solid == SOLID_NOT) && o->targetname &&
+		/* A named trigger only fires when something uses it:
+		   key slots (fired by a touch volume or relay) and dormant
+		   brush triggers (waiting to be armed) count only with a
+		   live user behind them. Unnamed relays and timers fire
+		   whenever used. */
+		if (o->targetname &&
 			((strcmp(o->classname, "trigger_once") == 0) ||
 			(strcmp(o->classname, "trigger_multiple") == 0)))
 		{
-			if (!VMU_ArmerAlive(o->targetname))
+			if ((o->solid == SOLID_NOT) &&
+				!VMU_ArmerAlive(o->targetname))
 			{
 				continue;
 			}
+
+			return 1;
+		}
+
+		if (strcmp(o->classname, "trigger_key") == 0)
+		{
+			/* keys fire only when used by name; an unnamed one
+			   can never be reached. */
+			if (!o->targetname || !VMU_ArmerAlive(o->targetname))
+			{
+				continue;
+			}
+
+			return 1;
 		}
 
 		return 1;
@@ -1825,14 +1842,15 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		SV_LinkEdict(ent);
 	}
 
-	/* --- B3: shut START_OPEN doors with no viable opener left
-	   restore open. A START_OPEN door rests open; shut plus
-	   exhausted one-shot openers is a dead end no load can ever
-	   leave (city3 t145: the approach once spent itself closing
-	   it, the crosslevel armer went with the one-shot entry
-	   logic). Vanilla avoids it because every visit spawns
-	   fresh-open; the stash restores shut. Only START_OPEN: shut
-	   is the authored rest pose for other doors. */
+	/* --- B3: shut named doors with no viable opener left restore
+	   open. A shut door with exhausted one-shot openers is a dead
+	   end no load can ever leave (city3 t145: the approach once
+	   spent itself closing it, the crosslevel armer went with the
+	   one-shot entry logic). Vanilla avoids it because every visit
+	   spawns fresh; the stash restores shut. Spent-key doors heal
+	   too (e.g. t81 with the pass consumed): the key was
+	   legitimately spent, reopening is QoL, not a skip. Secrets,
+	   lifts and shootables keep their own rules below. */
 	for (i = 0; i < lumpcount; i++)
 	{
 		edict_t *ent;
@@ -1873,8 +1891,13 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
-		if (!(ent->spawnflags & 1) || !ent->targetname ||
-			!ent->targetname[0])
+		if (!ent->targetname || !ent->targetname[0])
+		{
+			continue;
+		}
+
+		/* in-flight (relaunch scheduled): let the motion finish. */
+		if (ent->think)
 		{
 			continue;
 		}

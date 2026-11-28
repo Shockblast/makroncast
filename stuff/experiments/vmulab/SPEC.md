@@ -394,13 +394,16 @@ Restore: `switch (lump classname at i)`:
 - `func_door/rotating` with START_OPEN (rest = open `pos1`) saved
   shut → snap shut with portals closed and no relaunch (vanilla
   stays shut until used); relaunching `door_go_down` there would
-  reopen it by itself after `wait` seconds. B3 rescue: shut with no
-  viable opener left (no live edict targeting it that can still fire
-  — spent one-shots, corpses and dormant-without-armer don't count;
-  shootable doors don't need it, the player is the opener) restores
-  open instead via the rest snap. Shut + exhausted openers is a dead
-  end no load can ever leave (city3 t145) and vanilla only avoids it
-  because every visit spawns fresh-open.
+  reopen it by itself after `wait` seconds. B3 rescue: any named
+  shut door with no viable opener left (no live edict targeting it
+  that can still fire — spent one-shots, corpses,
+  dormant-without-armer and key slots without a live user don't
+  count; in-flight thinks, shootable doors and untargeted doors
+  keep the player or the motion as the opener) restores open instead
+  via the rest snap. Shut + exhausted openers is a dead end no load can ever leave (city3 t145) and
+  vanilla only avoids it because every visit spawns fresh. Spent-key
+  doors heal too: the key was legitimately consumed, reopening is
+  QoL, not a skip.
 - Sleeping monsters (`SVF_NOCLIENT`, trigger-spawn) → no record and
   the cull spares them (on fresh they wait the same; deleting them
   would break the trigger).
