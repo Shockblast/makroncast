@@ -429,6 +429,108 @@ VMU_ResolvePlayerEmbedding(edict_t *pent)
 	}
 }
 
+/* B3 anti-softlock helpers: is there anyone left alive who can
+   still fire the named door? A shut START_OPEN door whose openers
+   are all exhausted is a dead end no load can ever leave (city3
+   t145: the approach once spent itself closing it, the crosslevel
+   armer went with the one-shot entry logic). */
+static int
+VMU_ArmerAlive(const char *targetname)
+{
+	int e;
+
+	if (!targetname || !targetname[0])
+	{
+		return 0;
+	}
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *a = &g_edicts[e];
+
+		if (!a->inuse || !a->target ||
+			(strcmp(a->target, targetname) != 0))
+		{
+			continue;
+		}
+
+		/* pending think (e.g. a crosslevel target about to
+		   arm) counts: it will fire. Depth 1, no recursion. */
+		if (a->use || a->think)
+		{
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
+static int
+VMU_DoorOpenerAlive(const char *doorname)
+{
+	int e;
+
+	if (!doorname || !doorname[0])
+	{
+		return 0;
+	}
+
+	for (e = 1; e < num_edicts; e++)
+	{
+		edict_t *o = &g_edicts[e];
+
+		if (!o->inuse || !o->classname)
+		{
+			continue;
+		}
+
+		if (VMU_IsMonsterClass(o->classname))
+		{
+			int aims = (o->target &&
+					(strcmp(o->target, doorname) == 0)) ||
+				(o->deathtarget &&
+					(strcmp(o->deathtarget, doorname) == 0));
+
+			/* corpses already fired on death; only the
+			   living can still open it (by dying). */
+			if (aims && (o->health > 0))
+			{
+				return 1;
+			}
+
+			continue;
+		}
+
+		if (!o->target || (strcmp(o->target, doorname) != 0))
+		{
+			continue;
+		}
+
+		/* spent one-shots clear use on fire. */
+		if (!o->use && !o->think)
+		{
+			continue;
+		}
+
+		/* dormant brush trigger (named, waiting to be armed):
+		   only counts with a live armer behind it. Point
+		   entities (relays, timers...) fire whenever used. */
+		if ((o->solid == SOLID_NOT) && o->targetname &&
+			((strcmp(o->classname, "trigger_once") == 0) ||
+			(strcmp(o->classname, "trigger_multiple") == 0)))
+		{
+			if (!VMU_ArmerAlive(o->targetname))
+			{
+				continue;
+			}
+		}
+
+		return 1;
+	}
+
+	return 0;
+}
+
 qboolean
 G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	char *err, size_t errlen)
@@ -1721,6 +1823,80 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		KillBox(ent);
 		SV_LinkEdict(ent);
+	}
+
+	/* --- B3: shut START_OPEN doors with no viable opener left
+	   restore open. A START_OPEN door rests open; shut plus
+	   exhausted one-shot openers is a dead end no load can ever
+	   leave (city3 t145: the approach once spent itself closing
+	   it, the crosslevel armer went with the one-shot entry
+	   logic). Vanilla avoids it because every visit spawns
+	   fresh-open; the stash restores shut. Only START_OPEN: shut
+	   is the authored rest pose for other doors. */
+	for (i = 0; i < lumpcount; i++)
+	{
+		edict_t *ent;
+		const char *cn;
+
+		if (!(s.mask[i / 8] & (uint8_t)(1 << (i % 8))))
+		{
+			continue;
+		}
+
+		if (byspawn[i] < 0)
+		{
+			continue;
+		}
+
+		cn = VMU_SpawnClassName(i);
+
+		if (!cn || ((strcmp(cn, "func_door") != 0) &&
+			(strcmp(cn, "func_door_rotating") != 0)))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[i]];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if (ent->use == door_secret_use)
+		{
+			continue;
+		}
+
+		if (world_only && VMU_IsLift(ent))
+		{
+			continue;
+		}
+
+		if (!(ent->spawnflags & 1) || !ent->targetname ||
+			!ent->targetname[0])
+		{
+			continue;
+		}
+
+		/* shootable: the player is the opener. */
+		if (ent->health > 0)
+		{
+			continue;
+		}
+
+		if (VMU_DoorOpenerAlive(ent->targetname))
+		{
+			continue;
+		}
+
+		snap_rest(ent, i);
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: lump %d %s shut with no opener, restored open\n",
+				i, ent->classname);
+		}
 	}
 
 	/* --- k8: idx-only exceptions (revealed trigger-spawn items,
