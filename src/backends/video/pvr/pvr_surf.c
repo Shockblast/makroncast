@@ -927,7 +927,7 @@ PVR_DrawDlightsQ3(void)
 	byte vclip[PVR_MAX_POLY_VERTS];
 	uint64_t andbits;
 	float *v;
-	float gain, alpha;
+	float gain, alpha = 1.0f;
 	int tr_open = 0;
 	int blend_cur = -1;
 	int bmode = 0;

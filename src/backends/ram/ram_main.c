@@ -186,10 +186,10 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 						ISL_TRANSIENT
 					);
 
+#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
 	void *stat_probe = globals_island ? Mem_IslandAlloc(globals_island, 1) : NULL;
 	void *hunk_probe = hunk_island    ? Mem_IslandAlloc(hunk_island, 1)    : NULL;
 
-#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
 	/* Dump layout to stderr (ram_main has no access to Com_Printf) */
 	fprintf(stderr, "\n=== RAMCAST MEMORY LAYOUT (ram_main) ===\n");
 	fprintf(stderr, "Mem_Init done. pool_size=%zu MB heap_size=%zu MB\n",

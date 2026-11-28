@@ -164,12 +164,14 @@ VMU_StashGet(uint8_t map_id, size_t *len)
 /* files (PC sidecar; DC VMS package)                               */
 /* ------------------------------------------------------------------ */
 
+#ifndef PLATFORM_DREAMCAST
 static void
 VMU_SlotPath(char *out, size_t outlen, const char *slot)
 {
 	Com_sprintf(out, outlen, "%s/save/%s/%s", FS_Gamedir(), slot,
 		VMU_UNIT_FILE);
 }
+#endif
 
 static qboolean
 VMU_SlotSafe(const char *slot)

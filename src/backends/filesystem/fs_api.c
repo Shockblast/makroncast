@@ -90,6 +90,9 @@ FS_FileLength(FILE *f)
 {
 	int pos; /* Current position. */
 	int end; /* End of file. */
+#if ENABLE_METRICS
+	uint64_t start;
+#endif
 
 	pos = IO_FTell(f);
 	if (pos < 0)
@@ -98,9 +101,10 @@ FS_FileLength(FILE *f)
 		return -1;
 	}
 
+#if ENABLE_METRICS
 	if (Metrics_Enabled())
 	{
-		uint64_t start = Sys_Microseconds();
+		start = Sys_Microseconds();
 		if (IO_FSeek(f, 0, SEEK_END))
 		{
 			Com_Printf("%s: seek failed", __func__);
@@ -109,6 +113,7 @@ FS_FileLength(FILE *f)
 		Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 	}
 	else
+#endif
 	{
 		if (IO_FSeek(f, 0, SEEK_END))
 		{
@@ -119,9 +124,10 @@ FS_FileLength(FILE *f)
 
 	end = IO_FTell(f);
 
+#if ENABLE_METRICS
 	if (Metrics_Enabled())
 	{
-		uint64_t start = Sys_Microseconds();
+		start = Sys_Microseconds();
 		if (IO_FSeek(f, pos, SEEK_SET))
 		{
 			Com_Printf("%s: seek failed", __func__);
@@ -130,6 +136,7 @@ FS_FileLength(FILE *f)
 		Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 	}
 	else
+#endif
 	{
 		if (IO_FSeek(f, pos, SEEK_SET))
 		{
@@ -336,6 +343,9 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	fsPack_t *pack;
 	fsSearchPath_t *search;
 	int input, output;
+#if ENABLE_METRICS
+	uint64_t start;
+#endif
 
 	// Remove self references and empty dirs from the requested path.
 	// ZIPs and PAKs don't support them, but they may be hardcoded in
@@ -454,26 +464,30 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						file_from_protected_pak = true;
 					}
 
+#if ENABLE_METRICS
 					if (Metrics_Enabled())
 					{
-						uint64_t start = Sys_Microseconds();
+						start = Sys_Microseconds();
 						handle->file = IO_FOpen(pack->name, "rb");
 						Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 					}
 					else
+#endif
 					{
 						handle->file = IO_FOpen(pack->name, "rb");
 					}
 
 					if (handle->file)
 					{
+#if ENABLE_METRICS
 						if (Metrics_Enabled())
 						{
-							uint64_t start = Sys_Microseconds();
+							start = Sys_Microseconds();
 							IO_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
 							Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
 						}
 						else
+#endif
 						{
 							IO_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
 						}
@@ -518,13 +532,15 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 			/* Search in a directory tree. */
 			Com_sprintf(path, sizeof(path), "%s/%s", search->path, handle->name);
 
+#if ENABLE_METRICS
 			if (Metrics_Enabled())
 			{
-				uint64_t start = Sys_Microseconds();
+				start = Sys_Microseconds();
 				handle->file = IO_FOpen(path, "rb");
 				Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 			}
 			else
+#endif
 			{
 				handle->file = IO_FOpen(path, "rb");
 			}
@@ -534,13 +550,15 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 				Com_sprintf(lwrName, sizeof(lwrName), "%s", handle->name);
 				Q_strlwr(lwrName);
 				Com_sprintf(path, sizeof(path), "%s/%s", search->path, lwrName);
+#if ENABLE_METRICS
 				if (Metrics_Enabled())
 				{
-					uint64_t start = Sys_Microseconds();
+					start = Sys_Microseconds();
 					handle->file = IO_FOpen(path, "rb");
 					Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
 				}
 				else
+#endif
 				{
 					handle->file = IO_FOpen(path, "rb");
 				}
@@ -580,6 +598,9 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	int remaining = size;
 	int stalled = 0;
 	fsHandle_t *handle;
+#if ENABLE_METRICS
+	uint64_t start_time = 0;
+#endif
 
 	if (size <= 0)
 	{
@@ -594,11 +615,12 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	}
 
 	/* Performance metrics: Once per call at start */
-	uint64_t start_time = 0;
+#if ENABLE_METRICS
 	if (Metrics_Enabled())
 	{
 		start_time = Sys_Microseconds();
 	}
+#endif
 
 	// Loop for partial reads handling
 	while (remaining > 0)
@@ -652,11 +674,13 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	}
 
 	// Accumulate metrics after complete read
+#if ENABLE_METRICS
 	if (Metrics_Enabled())
 	{
 		Metrics_AccumulateTime("FS Read Time", Sys_Microseconds() - start_time);
 		Metrics_AccumulateCount("FS Read Bytes", (size - remaining));
 	}
+#endif
 
 	return size - remaining;
 }
