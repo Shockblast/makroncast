@@ -85,6 +85,7 @@ extern cvar_t *allow_download_models;
 extern cvar_t *allow_download_sounds;
 extern cvar_t *allow_download_maps;
 extern cvar_t *s_updaterate;
+extern cvar_t *timescale;
 
 /* Session-lifetime entity table (managed heap, never reallocated).
    The old step-growth (Z_Realloc 704 -> 768 = ~215 KB contiguous) cannot be
@@ -811,6 +812,7 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	static int lasttimecalled;
 	static int audio_acc = 0;
 	float audio_rate;
+	float ts;
 
 	// Dedicated?
 	if (dedicated->value)
@@ -826,8 +828,17 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		}
 	}
 
-	// Calculate simulation time.
-	cls.nframetime = packetdelta / 1000000.0f;
+	// Calculate simulation time. nframetime drives cmd->msec
+	// (player movement integration), so it must follow the same
+	// scaled clock as the server: packetdelta is real time, and
+	// with timescale != 1 the world would otherwise outrun (or
+	// underrun) the player while everything else speeds up.
+	// yquake2 scales usec up front; here the split accumulators
+	// keep packetdelta real, so scale here. The 0.5 s cap below
+	// stays as hitch protection, now on scaled time.
+	ts = (timescale && (timescale->value > 0.0f)) ?
+		timescale->value : 1.0f;
+	cls.nframetime = (packetdelta / 1000000.0f) * ts;
 	cls.rframetime = renderdelta / 1000000.0f;
 	cls.realtime = curtime;
 	cl.time += timedelta / 1000;
