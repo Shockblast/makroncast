@@ -19,7 +19,27 @@
 // the fresh-open door, the onces are spent, and the save persists
 // "shut + spent" forever. Drop TOGGLE (2089 -> 2057) and give it
 // wait 4 (was -1): the door returns to open by itself, so it can
-// never trap the player.
+// never trap the player. (Superseded by 5: the door now rests
+// shut and the gate is the only opener.)
+//
+// 4. Reprogrammed-spinner gate on t145 (Makroncast)
+//
+// The west approach once (*113) closed the START_OPEN door on first
+// touch and spent itself; the remote once (t156) never armed. *113
+// feeds the t156 key-relay (single firing is enough: the door
+// stays open), which checks for key_data_spinner2 WITHOUT consuming
+// it (spawnflags 0x4000, engine NOCONSUME) nor spending itself, and
+// only then uses t145. The t163 panel slot takes the new item too,
+// so the pre-reprogram spinner no longer skips the counter quest.
+//
+// 5. t145 rests shut, opens only via the gate (Makroncast)
+//
+// START_OPEN dropped (2057 -> 2056, wait back to -1): the door
+// spawns shut and the spawner-free gate is the only opener. B3 was
+// extended to any named shut door with no viable opener, so even a
+// mixed-era payload (shut + exhausted openers) restores open instead
+// of softlocking. Spent-key doors (e.g. t81) also heal: the key was
+// legitimately consumed, reopening is QoL, not a skip.
 {
 "nextmap" "boss1"
 "sky" "unit9_"
@@ -4170,8 +4190,9 @@
 "model" "*112"
 "target" "t145"
 "targetname" "t156"
-"spawnflags" "2052"
-"classname" "trigger_once"
+"spawnflags" "18436"
+"item" "key_data_spinner2"
+"classname" "trigger_key"
 }
 {
 "origin" "632 680 256"
@@ -4184,7 +4205,7 @@
 "origin" "528 956 256"
 "delay" "2"
 "targetname" "t163"
-"item" "key_data_spinner"
+"item" "key_data_spinner2"
 "classname" "trigger_key"
 "target" "t257"
 }
@@ -4228,8 +4249,8 @@
 {
 "model" "*113"
 "spawnflags" "2048"
-"target" "t145"
-"classname" "trigger_once"
+"target" "t156"
+"classname" "trigger_multiple"
 }
 {
 "spawnflags" "2048"
@@ -4586,12 +4607,12 @@
 {
 "model" "*122"
 "sounds" "4"
-"spawnflags" "2057"
+"spawnflags" "2056"
 "classname" "func_door"
 "angle" "-2"
 "lip" "128"
 "targetname" "t145"
-"wait" "4"
+"wait" "-1"
 "_minlight" "0.1"
 }
 {
