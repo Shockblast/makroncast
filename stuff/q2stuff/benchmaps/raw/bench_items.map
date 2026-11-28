@@ -1,3 +1,6 @@
+// Game: Quake 2
+// Format: Quake2
+// Generator: TrenchBroom 2026.2 (Build v2026.2 Release Linux)
 // entity 0
 {
 "classname" "worldspawn"
@@ -538,7 +541,7 @@
 // entity 79
 {
 "classname" "item_armor_body"
-"origin" "-240 -272 0"
+"origin" "-256 -272 0"
 "_tb_layer" "4"
 }
 // entity 80
