@@ -17,6 +17,7 @@ cook_cmd.group("flare",       ["--flare", "--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
 cook_cmd.group("mcmd2",       ["--mcmd2"])
 cook_cmd.group("glowmask",    ["--glowmask"])
+cook_cmd.group("spinner2",    ["--spinner2"])
 
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
@@ -232,7 +233,7 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "tex", "snd", "vid")
+                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "spinner2", "tex", "snd", "vid")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={}, dt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"], f["--dt"]),
@@ -242,7 +243,8 @@ def _cmd_cook(args: list[str]):
                   "flare": "(import={}, name={})".format(f["--import"], f["--name"]),
                   "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"]),
                   "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"]),
-                  "glowmask": "(name={}, force={})".format(f["--name"], f["--force"])}
+                  "glowmask": "(name={}, force={})".format(f["--name"], f["--force"]),
+                  "spinner2": "(force={})".format(f["--force"])}
         print("[DRY-RUN] would cook groups: " +
               (", ".join(f"{g} {detail.get(g, '')}".rstrip() for g in plan)
                or "(none)"))
@@ -294,6 +296,14 @@ def _cmd_cook(args: list[str]):
             "name": f["--name"],
         }
         AssetPipeline.cook_glowmask(flags)
+    if "spinner2" in groups:
+        flags = {
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+            "dry_run": f.get("--dry-run", False),
+        }
+        AssetPipeline.cook_spinner2(flags)
     if "tex" in groups:
         flags = {
             "png": f["--png"],
