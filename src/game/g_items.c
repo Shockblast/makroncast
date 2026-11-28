@@ -2587,6 +2587,34 @@ static const gitem_t gameitemlist[] = {
 		"items/s_health.wav items/n_health.wav items/l_health.wav items/m_health.wav"
 	},
 
+	/* QUAKED key_data_spinner2 (0 .5 .8) (-16 -16 -16) (16 16 16)
+	   reprogrammed data spinner (city2 counter output). Same
+	   model as the plain spinner, alternate skins living next
+	   to it (models/items/keys/spinner2/); the icon is its own
+	   pic (k_dataspin2). Appended at the end of the list on
+	   purpose: pers.inventory is index-addressed in saves, so
+	   inserting mid-list would shift every later item. */
+	{
+		"key_data_spinner2",
+		Pickup_Key,
+		NULL,
+		Drop_General,
+		NULL,
+		"items/pkup.wav",
+		"models/items/keys/spinner2/tris.md2", EF_ROTATE,
+		NULL,
+		"k_dataspin2",
+		"Reprogrammed Data Spinner",
+		2,
+		0,
+		NULL,
+		IT_STAY_COOP | IT_KEY,
+		0,
+		NULL,
+		0,
+		""
+	},
+
 	/* end of list marker */
 	{NULL}
 };

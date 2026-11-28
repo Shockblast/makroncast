@@ -353,74 +353,91 @@ trigger_key_use(edict_t *self, edict_t *other /* unused */,
 		return;
 	}
 
-	GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex( "misc/keyuse.wav"), 1, ATTN_NORM, 0);
-
-	if (coop->value)
+	/* reusable NOCONSUME checks would spam this every touch
+	   while the player camps the volume: the opening door is
+	   feedback enough. The fail branch keeps its (debounced)
+	   keytry sound. */
+	if (!(self->spawnflags & TRIGGER_KEY_NOCONSUME))
 	{
-		int player;
-		edict_t *ent;
+		GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex( "misc/keyuse.wav"), 1, ATTN_NORM, 0);
+	}
 
-		if (strcmp(self->item->classname, "key_power_cube") == 0)
+	/* NOCONSUME gates (city3 t156 door check) verify possession
+	   without taking the item: the player still needs it for its
+	   real slot. */
+	if (!(self->spawnflags & TRIGGER_KEY_NOCONSUME))
+	{
+		if (coop->value)
 		{
-			int cube;
+			int player;
+			edict_t *ent;
 
-			for (cube = 0; cube < 8; cube++)
+			if (strcmp(self->item->classname, "key_power_cube") == 0)
 			{
-				if (activator->client->pers.power_cubes & (1 << cube))
+				int cube;
+
+				for (cube = 0; cube < 8; cube++)
 				{
-					break;
+					if (activator->client->pers.power_cubes & (1 << cube))
+					{
+						break;
+					}
+				}
+
+				for (player = 1; player <= game.maxclients; player++)
+				{
+					ent = &g_edicts[player];
+
+					if (!ent->inuse)
+					{
+						continue;
+					}
+
+					if (!ent->client)
+					{
+						continue;
+					}
+
+					if (ent->client->pers.power_cubes & (1 << cube))
+					{
+						ent->client->pers.inventory[index]--;
+						ent->client->pers.power_cubes &= ~(1 << cube);
+					}
 				}
 			}
-
-			for (player = 1; player <= game.maxclients; player++)
+			else
 			{
-				ent = &g_edicts[player];
-
-				if (!ent->inuse)
+				for (player = 1; player <= game.maxclients; player++)
 				{
-					continue;
-				}
+					ent = &g_edicts[player];
 
-				if (!ent->client)
-				{
-					continue;
-				}
+					if (!ent->inuse)
+					{
+						continue;
+					}
 
-				if (ent->client->pers.power_cubes & (1 << cube))
-				{
-					ent->client->pers.inventory[index]--;
-					ent->client->pers.power_cubes &= ~(1 << cube);
+					if (!ent->client)
+					{
+						continue;
+					}
+
+					ent->client->pers.inventory[index] = 0;
 				}
 			}
 		}
 		else
 		{
-			for (player = 1; player <= game.maxclients; player++)
-			{
-				ent = &g_edicts[player];
-
-				if (!ent->inuse)
-				{
-					continue;
-				}
-
-				if (!ent->client)
-				{
-					continue;
-				}
-
-				ent->client->pers.inventory[index] = 0;
-			}
+			activator->client->pers.inventory[index]--;
 		}
 	}
-	else
-	{
-		activator->client->pers.inventory[index]--;
-	}
+
+	/* one-shot doors/keys spend themselves on a successful check.
+	   NOCONSUME gates skip the inventory take above but still
+	   retire after firing once: otherwise they would nag forever
+	   after the objective is done (the key is gone for good). */
+	self->use = NULL;
 
 	G_UseTargets(self, activator);
-
-	self->use = NULL;
 }
 
 void

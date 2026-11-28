@@ -61,6 +61,11 @@
 #define SPAWNFLAG_NOT_DEATHMATCH 0x00000800
 #define SPAWNFLAG_NOT_COOP 0x00001000
 
+/* trigger_key with this bit checks the key without consuming it
+   (gate semantics: the player keeps the item for its real slot).
+   Free bit: the skill filter above only reads 0x100-0x1000. */
+#define TRIGGER_KEY_NOCONSUME 0x00004000
+
 #define FL_FLY 0x00000001
 #define FL_SWIM 0x00000002 /* implied immunity to drowining */
 #define FL_IMMUNE_LASER 0x00000004
