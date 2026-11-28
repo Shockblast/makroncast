@@ -1283,7 +1283,11 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			/* consumed trigger-spawn (woken live, gibbed, mask
 			   bit set): keep it gone instead of resurrecting it
 			   dormant into a still-armed trigger zone. Exploding
-			   bosses keep their own handler below. */
+			   bosses keep their own handler below. Re-stamp the
+			   woken bit: it is runtime-only (cleared per map at
+			   SpawnBegin), so without this the next save loses
+			   the mask and the following load resurrects. */
+			VMU_MarkWoken(i);
 			G_FreeEdict(ent);
 			maskfreed++;
 		}

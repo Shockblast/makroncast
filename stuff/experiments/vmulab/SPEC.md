@@ -364,6 +364,11 @@ Restore: `switch (lump classname at i)`:
   zone and the next touch re-fires the whole sequence (city1 hovers
   farmed the kill counter this way: 72 vs 66 countable). The apply
   frees the fresh copy on the bit instead of leaving it dormant.
+  Refined: a gibbed husk is still live (seen), so the absentee rule
+  never runs for it — the build sets the bit directly on a gibbed-live
+  monster (the cull only covers awake fresh copies). And the apply
+  re-stamps `woken` when freeing on the bit (it is cleared per map),
+  or the next save loses the mask and the following load resurrects.
 - `target_laser` → bit = state differs from spawn (switched off or
   `killtarget`-removed). Measured with `wiring.py`: 150 lasers in
   18 maps; 27 with one-shot upstream (city3 com3–com7,

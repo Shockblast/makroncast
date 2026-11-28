@@ -403,11 +403,22 @@ G_BuildVMUSave(uint8_t *buf, size_t cap)
 			{
 				if (ent->health <= ent->gib_health)
 				{
-					break;	/* gibbed/vaporized: gone for good
-						   (same die threshold: health <=
-						   gib_health gibs, no corpse left).
-						   No record: the cull frees the
-						   fresh copy. */
+					/* gibbed/vaporized: gone for good (same die
+					   threshold: health <= gib_health gibs, no
+					   corpse left). No record, but the lump still
+					   needs the mask bit: the husk is live (seen),
+					   so the absentee rule never runs for it, and
+					   a dormant fresh copy would survive the cull
+					   (which skips dormant) and resurrect
+					   re-trippable (city1 trigger hovers farmed
+					   kills this way). The cull keeps active fresh
+					   copies gone as before. */
+					if (sidx >= 0)
+					{
+						vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+					}
+
+					break;
 				}
 
 				/* corpse, not gib (gibbed leave no record:
