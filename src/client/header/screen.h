@@ -66,6 +66,7 @@ void SCR_FinishCinematic(void);
 float SCR_GetHUDScale(void);
 float SCR_GetConsoleScale(void);
 float SCR_GetMenuScale(void);
+float SCR_GetMenuTextScale(void);
 
 void SCR_DrawGameCrosshair(void);
 void SCR_DrawMemOverlay(void);

@@ -104,6 +104,7 @@ cvar_t *scr_drawall;
 cvar_t *r_hudscale;
 cvar_t *r_consolescale;
 cvar_t *r_menuscale;
+cvar_t *r_menu_text_scale;
 
 /* console cvars */
 cvar_t *con_notifytime;
@@ -207,6 +208,7 @@ CL_Cvar_Init(void)
 	r_hudscale = Cvar_Get("r_hudscale", "-1", CVAR_ARCHIVE);
 	r_consolescale = Cvar_Get("r_consolescale", "-1", CVAR_ARCHIVE);
 	r_menuscale = Cvar_Get("r_menuscale", "-1", CVAR_ARCHIVE);
+	r_menu_text_scale = Cvar_Get("r_menu_text_scale", "1", CVAR_ARCHIVE);
 
 	/* console */
 	con_notifytime = Cvar_Get("con_notifytime", "3", 0);

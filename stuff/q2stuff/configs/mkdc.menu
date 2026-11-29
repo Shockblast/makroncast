@@ -105,6 +105,7 @@ color = disabled #7f7f7f
     range "field of view" $fov 60 120 1
     range "field of view weapon" $r_gunfov 50 100 2
     values "ui scale" $r_hudscale auto 1x 2x 3x 4x 5x 6x custom
+    pairs "menu text scale" $r_menu_text_scale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
     toggle "vertical sync" $r_vsync
     values "aniso filtering" $r_anisotropic off 2x 4x 8x 16x
     values "multisampling" $r_msaa_samples off 2x 4x 8x 16x

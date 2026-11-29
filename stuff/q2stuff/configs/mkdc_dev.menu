@@ -133,6 +133,7 @@ color = disabled #7f7f7f
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1
     range "brightness" $vid_gamma 0.5 2.5 0.1
     toggle "vsync"     $r_vsync
+    pairs "menu text scale" $r_menu_text_scale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
     blank
     /* Diagnóstico restart negro (menu-only): tras vid_restart vuelca el
        estado del renderer y del menú al serial ~10 frames después

@@ -148,6 +148,10 @@ typedef struct menuFrameWork_s {
 	int grid_flow;
 	int sized_w;
 	int sized_h;
+	/* Layout cache key: Menu_Size reruns when the resolution or
+	   either scale changes (stale item->y + fresh draw scale = overlap). */
+	float sized_scale;
+	float sized_tscale;
 
 	/* Scrolling: scroll = pixel offset of the visible window top.
 	   content_h = total layout height (max item bottom).

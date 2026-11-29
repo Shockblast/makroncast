@@ -9,6 +9,7 @@ menuFrameWork_t *ui_menus = NULL; // Linked list head
 
 static int UI_CellCenterX(menuCommon_t *item);
 static int UI_LabelX(menuCommon_t *item, int len, int cw, float scale);
+static int UI_ValueX(menuCommon_t *item, int len, int cw, float tscale);
 static void UI_BitmapBox(menuCommon_t *item, int *bx, int *by, int *bw, int *bh);
 extern void R_SetGL2D(void);
 
@@ -136,7 +137,7 @@ int UI_MenuDepth(void) {
 
 static void Draw_String(int x, int y, const char *s, int char_w) {
 	if (!s) return;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	R_DrawStringRow(x, y, s, strlen(s), scale, (int)(char_w * scale), 0);
 }
 
@@ -146,7 +147,7 @@ static void Draw_String(int x, int y, const char *s, int char_w) {
 
 void Separator_Draw(menuCommon_t *item) {
     if (!item->name) return;
-    float scale = SCR_GetMenuScale();
+    float scale = SCR_GetMenuTextScale();
     int cw = item->parent->spacing.char_w ? item->parent->spacing.char_w : uis.spacing.char_w;
     int len = strlen(item->name);
     Draw_String(UI_LabelX(item, len, cw, scale), item->y, item->name, cw);
@@ -154,7 +155,7 @@ void Separator_Draw(menuCommon_t *item) {
 
 void Action_Draw(menuCommon_t *item) {
 	menuAction_t *a = (menuAction_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = a->generic.parent->spacing.char_w ? a->generic.parent->spacing.char_w : uis.spacing.char_w;
 	int len = strlen(a->generic.name);
 	Draw_String(UI_LabelX(item, len, cw, scale), a->generic.y, a->generic.name, cw);
@@ -162,10 +163,8 @@ void Action_Draw(menuCommon_t *item) {
 
 void Slider_Draw(menuCommon_t *item) {
 	menuSlider_t *s = (menuSlider_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 
 	Draw_String(UI_LabelX(item, len, cw, scale), s->generic.y, s->generic.name, cw);
@@ -173,15 +172,13 @@ void Slider_Draw(menuCommon_t *item) {
 	if (s->cvarname) s->curvalue = Cvar_VariableValue(s->cvarname);
 	char val_buf[64];
 	Com_sprintf(val_buf, sizeof(val_buf), "%.4f", s->curvalue);
-	Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
+	Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, val_buf, cw);
 }
 
 void SpinControl_Draw(menuCommon_t *item) {
 	menuSpinControl_t *s = (menuSpinControl_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 	float v = s->cvarname ? Cvar_VariableValue(s->cvarname) : 0;
 	int cur_idx = -1;
@@ -216,22 +213,20 @@ void SpinControl_Draw(menuCommon_t *item) {
 
 	// Safety check for itemnames index
 	if (s->itemnames && cur_idx >= 0 && cur_idx < s->numItems) {
-		Draw_String(center_x + (isx * scale), s->generic.y, s->itemnames[cur_idx], cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, s->itemnames[cur_idx], cw);
 	} else if (s->itemnames && s->numItems > 0) {
-		Draw_String(center_x + (isx * scale), s->generic.y, "???", cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, "???", cw);
 	} else {
 		char val_buf[128];
 		Com_sprintf(val_buf, sizeof(val_buf), "%.1f", v);
-		Draw_String(center_x + (isx * scale), s->generic.y, val_buf, cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, val_buf, cw);
 	}
 }
 
 void Field_Draw(menuCommon_t *item) {
 	menuField_t *f = (menuField_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = f->generic.parent->spacing.char_w ? f->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int isx = f->generic.parent->spacing.val_spacing_x ? f->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(f->generic.name);
 	int vx = 0;
 	int start = 0;
@@ -241,7 +236,7 @@ void Field_Draw(menuCommon_t *item) {
 
 	Draw_String(UI_LabelX(item, len, cw, scale), f->generic.y, f->generic.name, cw);
 
-	vx = (int)(center_x + (isx * scale));
+	vx = (int)(UI_ValueX(item, len, cw, scale));
 	if (f->cursor > 24) start = f->cursor - 24;
 	vlen = strlen(f->buffer + start);
 	if (vlen > 25) vlen = 25;
@@ -548,10 +543,8 @@ void ModelPreview_Draw(menuCommon_t *item) {
 
 void Keybind_Draw(menuCommon_t *item) {
 	menuKeybind_t *k = (menuKeybind_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = k->generic.parent->spacing.char_w ? k->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int isx = k->generic.parent->spacing.val_spacing_x ? k->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(k->generic.name);
 	char keyName[128];
 
@@ -577,7 +570,7 @@ void Keybind_Draw(menuCommon_t *item) {
 			}
 		}
 	}
-	Draw_String(center_x + (isx * scale), k->generic.y, keyName, cw);
+	Draw_String(UI_ValueX(item, len, cw, scale), k->generic.y, keyName, cw);
 }
 
 /* Split "model/skin" into parts (male/grunt fallback). */
@@ -646,21 +639,19 @@ static int UI_ModelSkinCur(menuModelSkin_t *s) {
 
 void ModelSkin_Draw(menuCommon_t *item) {
 	menuModelSkin_t *s = (menuModelSkin_t *)item;
-	float scale = SCR_GetMenuScale();
+	float scale = SCR_GetMenuTextScale();
 	int cw = s->generic.parent->spacing.char_w ? s->generic.parent->spacing.char_w : uis.spacing.char_w;
-	int isx = s->generic.parent->spacing.val_spacing_x ? s->generic.parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
-	int center_x = UI_CellCenterX(item);
 	int len = strlen(s->generic.name);
 	int cur_idx = UI_ModelSkinCur(s);
 
 	Draw_String(UI_LabelX(item, len, cw, scale), s->generic.y, s->generic.name, cw);
 
 	if (s->items && cur_idx >= 0 && cur_idx < s->nitems) {
-		Draw_String(center_x + (isx * scale), s->generic.y, s->items[cur_idx], cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, s->items[cur_idx], cw);
 	} else if (s->nitems > 0) {
-		Draw_String(center_x + (isx * scale), s->generic.y, "???", cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, "???", cw);
 	} else {
-		Draw_String(center_x + (isx * scale), s->generic.y, "none", cw);
+		Draw_String(UI_ValueX(item, len, cw, scale), s->generic.y, "none", cw);
 	}
 }
 
@@ -988,6 +979,41 @@ static int UI_LabelX(menuCommon_t *item, int len, int cw, float scale) {
 	return cell_x + (cell_w - tw) / 2;
 }
 
+/* Value column honoring long labels: the classic fixed offset from the
+   cell center, pushed right (one glyph gap) when the label rendered at
+   text scale would run into it. Short labels keep the classic look. */
+static int UI_ValueX(menuCommon_t *item, int len, int cw, float tscale) {
+	int isx = 0;
+	int center_x = 0;
+	int label_end = 0;
+	int vx = 0;
+	int need = 0;
+	if (item && item->parent)
+		isx = item->parent->spacing.val_spacing_x ?
+			item->parent->spacing.val_spacing_x : uis.spacing.val_spacing_x;
+	else
+		isx = uis.spacing.val_spacing_x;
+	center_x = UI_CellCenterX(item);
+	label_end = UI_LabelX(item, len, cw, tscale) + (int)(len * cw * tscale);
+	vx = center_x + (int)(isx * tscale);
+	need = label_end + (int)(8 * tscale);
+	if (vx < need)
+		vx = need;
+	return vx;
+}
+
+/* Text-kind rows (draw glyphs): everything except bitmaps, the model
+   preview and blank spacers. Named separators draw text. */
+static qboolean UI_IsTextRow(menuCommon_t *item) {
+	if (!item)
+		return false;
+	if (item->type == MTYPE_BITMAP || item->type == MTYPE_MODEL)
+		return false;
+	if (item->type == MTYPE_SEPARATOR && !item->name)
+		return false;
+	return true;
+}
+
 /* Bitmap box: pinned overlays use their stored box; in-flow bitmaps are
    placed inside their cell (fullscreen when width == 0) by halign. */
 static void UI_BitmapBox(menuCommon_t *item, int *bx, int *by, int *bw, int *bh) {
@@ -1028,12 +1054,14 @@ static void UI_BitmapBox(menuCommon_t *item, int *bx, int *by, int *bw, int *bh)
 
 /* Pinned overlay (valign top/bottom): screen-relative box, takes no flow
    space. middle = in-flow (handled by the normal layout below). */
-static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scale, int margin, int origin_y) {
+static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scale, float tscale, int margin, int origin_y) {
 	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
 	int cw = menu->spacing.char_w ? menu->spacing.char_w : uis.spacing.char_w;
 	int bw = 0;
 	int bh = 0;
 	int len = 0;
+	if (ih < 8)
+		ih = 8;
 	if (item->type == MTYPE_BITMAP) {
 		menuBitmap_t *b = (menuBitmap_t *)item;
 		int pic_w = 0;
@@ -1048,8 +1076,8 @@ static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scal
 		}
 	} else {
 		len = item->name ? strlen(item->name) : 0;
-		bw = (int)(len * cw * scale);
-		bh = (int)(ih * scale);
+		bw = (int)(len * cw * tscale);
+		bh = (int)(ih * tscale);
 	}
 	if (item->halign == MA_LEFT) item->x = margin;
 	else if (item->halign == MA_RIGHT) item->x = viddef.width - margin - bw;
@@ -1062,6 +1090,7 @@ static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scal
 
 void Menu_Size(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
+	float tscale = SCR_GetMenuTextScale();
 	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
 	int isy = menu->spacing.item_spacing_y ? menu->spacing.item_spacing_y : uis.spacing.item_spacing_y;
 	/* Text rows draw 8px glyphs: a smaller box overlaps the next row.
@@ -1092,6 +1121,9 @@ void Menu_Size(menuFrameWork_t *menu) {
 	int span = 1;
 	int item_h = 0;
 	int sep_adv = 0;
+	float gscale = 0;
+	int has_text = 0;
+	int ti = 0;
 	int pic_w = 0;
 	int pic_h = 0;
 	int bot = 0;
@@ -1126,11 +1158,25 @@ void Menu_Size(menuFrameWork_t *menu) {
 	margin = (int)(((menu->spacing.margin ? menu->spacing.margin : uis.spacing.margin)) * scale);
 	if (margin < 0) margin = 0;
 
+	/* Gap scale follows content: menus with text rows need
+	   tscale-sized gaps/blank lines, bitmap-only menus keep
+	   menu-scale gaps so pics don't drift apart. */
+	has_text = 0;
+	for (ti = 0; ti < menu->nitems; ti++)
+	{
+		if (UI_IsTextRow((menuCommon_t *)menu->items[ti]))
+		{
+			has_text = 1;
+			break;
+		}
+	}
+	gscale = has_text ? tscale : scale;
+
 	/* Pinned overlays don't participate in flow. */
 	for (i = 0; i < menu->nitems; i++) {
 		item = (menuCommon_t *)menu->items[i];
 		if (item->valign != MA_MIDDLE)
-			UI_PlacePinned(menu, item, scale, margin, y);
+			UI_PlacePinned(menu, item, scale, tscale, margin, y);
 	}
 
 	/* Legacy single column: keep exact behavior, tag items fullscreen.
@@ -1180,11 +1226,14 @@ void Menu_Size(menuFrameWork_t *menu) {
 				item_h = 0;
 #endif
 			} else {
-				item_h = ih * scale;
+				/* Text rows follow the text scale so glyphs fit. */
+				item_h = ih * tscale;
 			}
 			item->height = item_h;
 
-			if (item->type == MTYPE_SEPARATOR && !item->name)
+			if (item->type == MTYPE_SEPARATOR && !item->name && has_text)
+				y += (menu->compact ? ih : ih + isy) * gscale;
+			else if (item->type == MTYPE_SEPARATOR && !item->name)
 				y += (menu->compact ? (isy / 2) : isy) * scale;
 			else if (item->type == MTYPE_SEPARATOR)
 			{
@@ -1192,13 +1241,15 @@ void Menu_Size(menuFrameWork_t *menu) {
 				sep_adv = menu->compact ? (isy / 2) : isy;
 				if (sep_adv < 8)
 					sep_adv = 8;
-				y += sep_adv * scale;
+				y += sep_adv * gscale;
 			}
 			else
-				y += item_h + (menu->compact ? 0 : isy * scale);
+				y += item_h + (menu->compact ? 0 : isy * gscale);
 		}
 		menu->sized_w = viddef.width;
 		menu->sized_h = viddef.height;
+		menu->sized_scale = scale;
+		menu->sized_tscale = tscale;
 		menu->content_h = y;
 		return;
 	}
@@ -1208,7 +1259,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 	   proportions (e.g. grid 40 60). */
 	cols = menu->grid_cols;
 	pad_x = menu->grid_pad_x ? (int)(menu->grid_pad_x * scale) : (int)(8 * scale);
-	pad_y = menu->grid_pad_y ? (int)(menu->grid_pad_y * scale) : (int)(isy * scale);
+	pad_y = menu->grid_pad_y ? (int)(menu->grid_pad_y * scale) : (int)(isy * gscale);
 	auto_col = 0;
 	auto_row = 0;
 	if (cols < 2) cols = 2;
@@ -1250,13 +1301,16 @@ void Menu_Size(menuFrameWork_t *menu) {
 					else item_h = (int)((ih + 6) * scale);
 				}
 			} else if (item->type == MTYPE_SEPARATOR && !item->name) {
-				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+				if (has_text)
+					item_h = (int)((menu->compact ? ih : ih + isy) * gscale);
+				else
+					item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
 			} else if (item->type == MTYPE_SEPARATOR) {
 				/* Named separators draw text: reserve a glyph row. */
 				sep_adv = menu->compact ? (isy / 2) : isy;
 				if (sep_adv < 8)
 					sep_adv = 8;
-				item_h = (int)(sep_adv * scale);
+				item_h = (int)(sep_adv * gscale);
 			} else if (item->type == MTYPE_MODEL) {
 #ifdef PLATFORM_PC
 				item_h = (int)(168 * scale);
@@ -1264,7 +1318,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 				item_h = 0;
 #endif
 			} else {
-				item_h = (int)(ih * scale);
+				item_h = (int)(ih * tscale);
 			}
 			item->height = item_h;
 			if ((item->type == MTYPE_SEPARATOR && item->name) ||
@@ -1313,6 +1367,8 @@ void Menu_Size(menuFrameWork_t *menu) {
 		}
 		menu->sized_w = viddef.width;
 		menu->sized_h = viddef.height;
+		menu->sized_scale = scale;
+		menu->sized_tscale = tscale;
 		return;
 	}
 	for (r = 0; r < max_rows; r++) row_h[r] = 0;
@@ -1392,13 +1448,16 @@ void Menu_Size(menuFrameWork_t *menu) {
 					else item_h = (int)((ih + 6) * scale);
 				}
 			} else if (item->type == MTYPE_SEPARATOR && !item->name) {
-				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+				if (has_text)
+					item_h = (int)((menu->compact ? ih : ih + isy) * gscale);
+				else
+					item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
 			} else if (item->type == MTYPE_SEPARATOR) {
 				/* Named separators draw text: reserve a glyph row. */
 				sep_adv = menu->compact ? (isy / 2) : isy;
 				if (sep_adv < 8)
 					sep_adv = 8;
-				item_h = (int)(sep_adv * scale);
+				item_h = (int)(sep_adv * gscale);
 			} else if (item->type == MTYPE_MODEL) {
 #ifdef PLATFORM_PC
 				item_h = (int)(168 * scale);
@@ -1406,7 +1465,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 				item_h = 0;
 #endif
 			} else {
-				item_h = (int)(ih * scale);
+				item_h = (int)(ih * tscale);
 			}
 			item->height = item_h;
 			if (row < max_rows && item_h > row_h[row])
@@ -1438,6 +1497,8 @@ void Menu_Size(menuFrameWork_t *menu) {
 		}
 		menu->sized_w = viddef.width;
 		menu->sized_h = viddef.height;
+		menu->sized_scale = scale;
+		menu->sized_tscale = tscale;
 }
 
 static void UI_ClampScrollToCursor(menuFrameWork_t *menu) {
@@ -1485,6 +1546,8 @@ static void UI_ClampScrollToCursor(menuFrameWork_t *menu) {
 
 static void Menu_Draw(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
+	float tscale = SCR_GetMenuTextScale();
+	float cs = 0;
 	int cw = menu->spacing.char_w ? menu->spacing.char_w : uis.spacing.char_w;
 	int i = 0;
 	int y = 0;
@@ -1509,8 +1572,9 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	int edge = 0;
 	int n = 0;
 
-	/* Cached layout: recompute only on resolution change. */
-	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height)
+	/* Cached layout: recompute on resolution or scale change. */
+	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height ||
+		menu->sized_scale != scale || menu->sized_tscale != tscale)
 		Menu_Size(menu);
 
 	/* Keep the cursor visible: the scroll window follows it. */
@@ -1527,7 +1591,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			R_DrawPicScaled((viddef.width - w * scale) / 2, y, menu->bannerName, scale);
 		}
 	} else if (menu->title) {
-		Draw_String((viddef.width - strlen(menu->title) * cw * scale) / 2, y, menu->title, cw);
+		Draw_String((viddef.width - strlen(menu->title) * cw * tscale) / 2, y, menu->title, cw);
 	}
 
 	// 2. Plaque
@@ -1572,8 +1636,12 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 				edge = bx;
 			} else {
 				text_len = item->name ? strlen(item->name) : 0;
-				edge = UI_LabelX(item, text_len, cw, scale);
+				edge = UI_LabelX(item, text_len, cw, tscale);
 			}
+
+			/* Cursor tracks its row kind: bitmap rows use menu scale,
+			   text rows use the text scale. */
+			cs = (item->type == MTYPE_BITMAP) ? scale : tscale;
 
 			if (!want_none) {
 				if (want_glyph) {
@@ -1594,10 +1662,10 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 					}
 					if (cursor_w <= 0) cursorName[0] = 0;
 				}
-				cursor_x = edge - (cursor_w * scale) - (8 * scale);
+				cursor_x = edge - (cursor_w * cs) - (8 * cs);
 			}
 
-			if (cursor_x < 0) cursor_x = 4 * scale;
+			if (cursor_x < 0) cursor_x = 4 * cs;
 
 			if (want_none) {
 				/* hidden */
@@ -1610,9 +1678,9 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 				   are 8*scale tall and Menu_Size guarantees the box
 				   fits them, so this matches the glyph origin). */
 				R_DrawCharScaled(cursor_x, item->y,
-					12 + ((uis.realtime / 250) & 1), scale);
+					12 + ((uis.realtime / 250) & 1), cs);
 			} else if (cursor_w > 0) {
-				R_DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * scale) / 2, cursorName, scale);
+				R_DrawPicScaled(cursor_x, item->y + (item->height / 2) - (ch * cs) / 2, cursorName, cs);
 			} else {
 				Draw_String(cursor_x, item->y, spec, cw);
 			}
@@ -1645,9 +1713,9 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	// Scroll markers (conchars-safe glyphs).
 	if (menu->content_h > viddef.height) {
 		if (menu->scroll > 0)
-			Draw_String(viddef.width - 2 * cw * scale, 2 * scale, "^", cw);
+			Draw_String(viddef.width - 2 * cw * tscale, 2 * tscale, "^", cw);
 		if (menu->scroll + viddef.height < menu->content_h)
-			Draw_String(viddef.width - 2 * cw * scale, viddef.height - 10 * scale, "v", cw);
+			Draw_String(viddef.width - 2 * cw * tscale, viddef.height - 10 * tscale, "v", cw);
 	}
 }
 
@@ -1756,10 +1824,11 @@ void UI_Menu_Info_f(void) {
 		return;
 	}
 	active = menu_stack[menu_depth - 1];
-	Com_Printf("menu '%s': nitems=%d cursor=%d scroll=%d content_h=%d grid=%d sized=%dx%d\n",
+	Com_Printf("menu '%s': nitems=%d cursor=%d scroll=%d content_h=%d grid=%d sized=%dx%d scale=%.2f tscale=%.2f\n",
 		active->name ? active->name : "?", active->nitems, active->cursor,
 		active->scroll, active->content_h, active->grid_cols,
-		active->sized_w, active->sized_h);
+		active->sized_w, active->sized_h,
+		SCR_GetMenuScale(), SCR_GetMenuTextScale());
 	for (i = 0; i < active->nitems; i++) {
 		item = (menuCommon_t *)active->items[i];
 		Com_Printf("  [%d] type=%d x=%d y=%d w=%d h=%d '%s'\n", i, item->type,

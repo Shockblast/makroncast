@@ -388,6 +388,7 @@ extern cvar_t *scr_drawall;
 extern cvar_t *r_hudscale;
 extern cvar_t *r_consolescale;
 extern cvar_t *r_menuscale;
+extern cvar_t *r_menu_text_scale;
 
 /* Console cvars (defined in cl_cvar.c) */
 extern cvar_t *con_notifytime;

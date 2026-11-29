@@ -1714,6 +1714,42 @@ SCR_GetMenuScale(void)
 	return scale;
 }
 
+/* Text-only menu multiplier (CRT readability): menu scale times
+   r_menu_text_scale (1..4). 1 = identical to SCR_GetMenuScale().
+   Resolution is NOT re-clamped: text may exceed the 320x240-virtual
+   box, callers center it and the layout reserves tscale-sized rows. */
+float
+SCR_GetMenuTextScale(void)
+{
+	float scale;
+	float t;
+
+	if (!scr_initialized)
+	{
+		scale = 1;
+	}
+	else
+	{
+		scale = SCR_GetMenuScale();
+
+		t = r_menu_text_scale->value;
+
+		if (t < 1)
+		{
+			t = 1;
+		}
+
+		if (t > 4)
+		{
+			t = 4;
+		}
+
+		scale *= t;
+	}
+
+	return scale;
+}
+
 void
 SCR_UpdateScreen(void)
 {
