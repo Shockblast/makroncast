@@ -734,7 +734,8 @@ void R_DrawAlphaSurfaces(void)
 				alpha = 1.0f;
 			}
 
-			R_UpdateGLBuffer(buf_alpha, buckets[b].texnum, 0, 0, alpha);
+			R_UpdateGLBuffer(buf_alpha, buckets[b].texnum, 0,
+				(s->flags & SURF_DRAWTURB) ? SURF_DRAWTURB : 0, alpha);
 
 			if (s->flags & SURF_DRAWTURB)
 			{

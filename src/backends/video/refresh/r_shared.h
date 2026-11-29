@@ -827,5 +827,10 @@ qboolean R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8],
 extern float r_turbsin[WARP_CYCLE];
 void R_InitWarpTables(void);
 float R_GetTurbSin(int index, float amplitude);
+/* Unlit liquid brightness (0..1) shared by both renderers: warp polys carry
+ * no lightmap, so they render as texture * this flat gray. Normalized against
+ * the video-menu brightness span (vid_gamma 0.1-2.0) so the whole slider
+ * travel maps to 1/255..1 instead of saturating at 1.0. */
+float R_WaterBrightness(void);
 
 #endif /* SRC_CLIENT_REFRESH_REF_SHARED_H_ */

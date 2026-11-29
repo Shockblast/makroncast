@@ -64,6 +64,30 @@ R_SubdivSize(void)
 
 float r_turbsin[WARP_CYCLE];
 
+/* Brightness-slider span the unlit water gray is normalized against.
+ * Mirrors the video menu (vid_gamma 0.1-2.0). Shared by both renderers
+ * so GL and PVR liquids track the slider identically. */
+#define WATER_GAMMA_MIN 0.1f
+#define WATER_GAMMA_MAX 2.0f
+
+float
+R_WaterBrightness(void)
+{
+	float g = (vid_gamma) ? vid_gamma->value : 1.0f;
+	float b;
+
+	if (g < WATER_GAMMA_MIN)
+		g = WATER_GAMMA_MIN;
+	if (g > WATER_GAMMA_MAX)
+		g = WATER_GAMMA_MAX;
+	b = (g - WATER_GAMMA_MIN) / (WATER_GAMMA_MAX - WATER_GAMMA_MIN);
+	if (b * 255.0f < 1.0f)
+		return 1.0f / 255.0f;
+	if (b > 1.0f)
+		b = 1.0f;
+	return b;
+}
+
 /* Face being subdivided (glpoly_t chain target). Shared by the GL and PVR
  * builds: R_SubdivideSurface builds the warped poly chain during map load. */
 msurface_t *warpface;
