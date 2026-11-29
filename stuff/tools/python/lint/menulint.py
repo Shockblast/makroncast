@@ -139,9 +139,47 @@ def lint_file(path):
     ifdepth = 0
     in_block = False
 
+    # Glyph geometry the C layout assumes (8px font): boxes narrower
+    # than this overlap when scaled, so flag them at author time.
+    GLYPH_PX = 8
+    glob_spacing = {"item_h": 12, "spacing_y": 4, "char_w": 8}
+    sec_spacing = {}
+    sec_compact = set()
+
+    def eff(sec, key):
+        return sec_spacing.get(sec, {}).get(key, glob_spacing[key])
+
+    def check_spacing(name, lineno, label):
+        ih = eff(name, "item_h")
+        sy = eff(name, "spacing_y")
+        cw = eff(name, "char_w")
+        if cw < GLYPH_PX:
+            warns.append(
+                f"{path}:{lineno}: {label} char_w={cw} < glyph {GLYPH_PX}: "
+                f"chars overlap (advance {cw}*scale vs quad {GLYPH_PX}*scale)"
+            )
+        if name in sec_compact:
+            if ih < GLYPH_PX:
+                errors.append(
+                    f"{path}:{lineno}: {label} compact + item_h={ih} < glyph {GLYPH_PX}: "
+                    "rows overlap (compact drops spacing_y)"
+                )
+        elif ih + sy < GLYPH_PX:
+            errors.append(
+                f"{path}:{lineno}: {label} item_h={ih} + spacing_y={sy} < glyph {GLYPH_PX}: "
+                "rows overlap"
+            )
+        elif ih < GLYPH_PX:
+            warns.append(
+                f"{path}:{lineno}: {label} item_h={ih} < glyph {GLYPH_PX}: "
+                "relies on spacing_y gap; compact menus need item_h >= 8"
+            )
+
     def close_section(lineno):
         if section is not None and section != "global" and items == 0:
             errors.append(f"{path}:{lineno}: section '[{section}]' has no widgets")
+        if section is not None and section != "global":
+            check_spacing(section, lineno, f"[{section}]")
 
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
@@ -185,6 +223,16 @@ def lint_file(path):
                 errors.append(f"{path}:{idx}: unknown setting '{key}'")
             if key == "grid" and section not in (None, "global"):
                 grid = True
+            if key in ("item_h", "spacing_y", "char_w"):
+                try:
+                    val = int(toks[2])
+                except ValueError:
+                    val = None
+                if val is not None:
+                    if section not in (None, "global"):
+                        sec_spacing.setdefault(section, {})[key] = val
+                    else:
+                        glob_spacing[key] = val
             continue
         if section in (None, "global"):
             if cmd in WIDGETS:
@@ -213,6 +261,8 @@ def lint_file(path):
             continue
         if cmd in GRID_ONLY and not grid:
             warns.append(f"{path}:{idx}: '{cmd}' without grid in this menu")
+        if cmd == "style" and "--compact" in toks and section not in (None, "global"):
+            sec_compact.add(section)
         if cmd in CVAR_SLOT and len(toks) >= 3 and not toks[2].startswith("$"):
             warns.append(f"{path}:{idx}: cvar '{toks[2]}' without $ sigil (style)")
         if cmd in CVAR_FIRST and len(toks) >= 2 and not toks[1].startswith("$"):
@@ -226,6 +276,7 @@ def lint_file(path):
     if ifdepth > 0:
         errors.append(f"{path}:{ifdepth}: unclosed #if (depth {ifdepth})")
     close_section(len(lines) + 1)
+    check_spacing(None, len(lines) + 1, "[global]")
     for lineno, target in push_targets:
         if target not in sections:
             errors.append(f"{path}:{lineno}: pushmenu '{target}' has no [{target}] in this file")

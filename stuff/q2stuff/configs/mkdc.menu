@@ -2,10 +2,12 @@
  * Makroncast DC Menu Definition
  */
 
-// Global spacing configuration
+// Global spacing: base px (x scale). Glyphs are 8px, so text rows need
+// item_h >= 8 on their own (compact drops spacing_y, it can't help).
+// Step stays 8 + 2 = 10 like before, but boxes now fit the glyph.
 val_x = 80
-spacing_y = 8
-item_h = 2
+spacing_y = 2
+item_h = 8
 char_w = 8
 
 background = dither
@@ -52,6 +54,7 @@ color = disabled #7f7f7f
     cursor = glyph
     background = #0000ff20
     style --compact
+    item_h = 8
     action "single player" pushmenu singleplayer
     action "options" pushmenu options
     action "disconnect" disconnect
@@ -95,7 +98,7 @@ color = disabled #7f7f7f
     // Override for video menu to be tighter
     item_h = 10
     spacing_y = 2
-    char_w = 6
+    char_w = 8
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1 "Auto" 2 "Custom" 3
     range "brightness" $vid_gamma 0.1 2.0 0.1
     range "overbrightbits" $r_overbrightbits 0 4 1

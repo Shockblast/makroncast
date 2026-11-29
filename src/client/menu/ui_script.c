@@ -136,7 +136,16 @@ static void UI_ApplySetting(menuFrameWork_t *menu, const char *key, const char *
 	else if (!strcmp(key, "item_h")) { if (argc >= 3) *ih = atoi(Cmd_Argv(2)); }
 	else if (!strcmp(key, "spacing_y")) { if (argc >= 3) *isy = atoi(Cmd_Argv(2)); }
 	else if (!strcmp(key, "val_x")) { if (argc >= 3) *ivx = atoi(Cmd_Argv(2)); }
-	else if (!strcmp(key, "char_w")) { if (argc >= 3) *icw = atoi(Cmd_Argv(2)); }
+	else if (!strcmp(key, "char_w")) {
+		if (argc >= 3) {
+			/* Glyphs are fixed 8px wide; a smaller advance overlaps. */
+			*icw = atoi(Cmd_Argv(2));
+			if (*icw < 8) {
+				Com_Printf("  %s:%d: 'char_w' %d < glyph 8, clamped\n", path, lineno, *icw);
+				*icw = 8;
+			}
+		}
+	}
 	else if (!strcmp(key, "margin")) {
 		int *m = menu ? &menu->spacing.margin : &uis.spacing.margin;
 		if (argc >= 3) *m = atoi(Cmd_Argv(2));

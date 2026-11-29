@@ -1064,6 +1064,10 @@ void Menu_Size(menuFrameWork_t *menu) {
 	float scale = SCR_GetMenuScale();
 	int ih = menu->spacing.item_h ? menu->spacing.item_h : uis.spacing.item_h;
 	int isy = menu->spacing.item_spacing_y ? menu->spacing.item_spacing_y : uis.spacing.item_spacing_y;
+	/* Text rows draw 8px glyphs: a smaller box overlaps the next row.
+	   Bitmap/model rows size from their asset and are untouched. */
+	if (ih < 8)
+		ih = 8;
 	int i;
 	int y = 20 * scale;
 	int w = 0;
@@ -1087,6 +1091,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 	int row = 0;
 	int span = 1;
 	int item_h = 0;
+	int sep_adv = 0;
 	int pic_w = 0;
 	int pic_h = 0;
 	int bot = 0;
@@ -1179,8 +1184,16 @@ void Menu_Size(menuFrameWork_t *menu) {
 			}
 			item->height = item_h;
 
-			if (item->type == MTYPE_SEPARATOR)
+			if (item->type == MTYPE_SEPARATOR && !item->name)
 				y += (menu->compact ? (isy / 2) : isy) * scale;
+			else if (item->type == MTYPE_SEPARATOR)
+			{
+				/* Named separators draw text: reserve a glyph row. */
+				sep_adv = menu->compact ? (isy / 2) : isy;
+				if (sep_adv < 8)
+					sep_adv = 8;
+				y += sep_adv * scale;
+			}
 			else
 				y += item_h + (menu->compact ? 0 : isy * scale);
 		}
@@ -1236,8 +1249,14 @@ void Menu_Size(menuFrameWork_t *menu) {
 					if (pic_h > 0) item_h = (int)(pic_h * scale);
 					else item_h = (int)((ih + 6) * scale);
 				}
-			} else if (item->type == MTYPE_SEPARATOR) {
+			} else if (item->type == MTYPE_SEPARATOR && !item->name) {
 				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+			} else if (item->type == MTYPE_SEPARATOR) {
+				/* Named separators draw text: reserve a glyph row. */
+				sep_adv = menu->compact ? (isy / 2) : isy;
+				if (sep_adv < 8)
+					sep_adv = 8;
+				item_h = (int)(sep_adv * scale);
 			} else if (item->type == MTYPE_MODEL) {
 #ifdef PLATFORM_PC
 				item_h = (int)(168 * scale);
@@ -1372,8 +1391,14 @@ void Menu_Size(menuFrameWork_t *menu) {
 					if (pic_h > 0) item_h = (int)(pic_h * scale);
 					else item_h = (int)((ih + 6) * scale);
 				}
-			} else if (item->type == MTYPE_SEPARATOR) {
+			} else if (item->type == MTYPE_SEPARATOR && !item->name) {
 				item_h = (int)((menu->compact ? (isy / 2) : isy) * scale);
+			} else if (item->type == MTYPE_SEPARATOR) {
+				/* Named separators draw text: reserve a glyph row. */
+				sep_adv = menu->compact ? (isy / 2) : isy;
+				if (sep_adv < 8)
+					sep_adv = 8;
+				item_h = (int)(sep_adv * scale);
 			} else if (item->type == MTYPE_MODEL) {
 #ifdef PLATFORM_PC
 				item_h = (int)(168 * scale);
@@ -1582,8 +1607,8 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 			} else if (want_glyph) {
 				/* Top-aligned with the text row (original Menu_Draw
 				   drew at menu->y + item->y, not centered: text rows
-				   are 8*scale tall while the item box can be much
-				   shorter, e.g. item_h = 2). */
+				   are 8*scale tall and Menu_Size guarantees the box
+				   fits them, so this matches the glyph origin). */
 				R_DrawCharScaled(cursor_x, item->y,
 					12 + ((uis.realtime / 250) & 1), scale);
 			} else if (cursor_w > 0) {

@@ -3,10 +3,12 @@
  * Optimized for 320x240 Resolution
  */
 
-// Global spacing configuration (Compact)
+// Global spacing: base px (x scale). Glyphs are 8px, so text rows need
+// item_h >= 8 on their own (compact drops spacing_y, it can't help).
+// Step stays 8 + 2 = 10 like before, but boxes now fit the glyph.
 val_x = 80
-spacing_y = 8
-item_h = 2
+spacing_y = 2
+item_h = 8
 char_w = 8
 
 background = dither
@@ -185,7 +187,7 @@ color = disabled #7f7f7f
     // Grid demo: 2 columns. Pads inherit global space (x/y) when omitted.
     // `cell <col> <row> [span]` pins one widget; `row` forces a line break.
     grid = 2
-    char_w = 6
+    char_w = 8
     val_x = 32
     separator "flares & lens"
     toggle "flares"                $r_flare
