@@ -562,3 +562,52 @@ image_t *R_FindImageAtlas(const char *name)
 
 	return NULL;
 }
+
+/*
+ * R_UploadNolerp
+ *
+ * Shared nolerp rule for cooked loaders (DDS/PVR/DT), which bypass the
+ * PCX/WAL upload in R_LoadPic. Mirrors R_LoadPic's decision
+ * (gl_image.c), but also matches the extensionless namewe: cooked files
+ * carry a different extension than the entries in r_nolerp_list /
+ * r_lerp_list (e.g. pics/conchars.dds vs pics/conchars.pcx), so matching
+ * the full name alone would silently miss.
+ *
+ * r_nolerp_list is GL-registered; looked up by string so builds that
+ * never register it (native PVR) simply see "" instead of a link error.
+ */
+qboolean
+R_UploadNolerp(const char *name, const char *namewe, imagetype_t type)
+{
+	const char *lerp_list;
+	const char *nolerp_list;
+
+	if (r_2D_unfiltered && r_2D_unfiltered->value && (type == it_pic))
+	{
+		lerp_list = (r_lerp_list && r_lerp_list->string) ? r_lerp_list->string : NULL;
+
+		if (!lerp_list || !lerp_list[0])
+			return true;
+
+		if (name && strstr(lerp_list, name))
+			return false;
+
+		if (namewe && strstr(lerp_list, namewe))
+			return false;
+
+		return true;
+	}
+
+	nolerp_list = Cvar_VariableString("r_nolerp_list");
+
+	if (nolerp_list && nolerp_list[0])
+	{
+		if (name && strstr(nolerp_list, name))
+			return true;
+
+		if (namewe && strstr(nolerp_list, namewe))
+			return true;
+	}
+
+	return false;
+}

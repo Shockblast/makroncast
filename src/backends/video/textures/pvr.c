@@ -433,6 +433,16 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 
+	/* Nolerp parity with R_LoadPic: cooked files bypass the PCX/WAL
+	 * upload, which bakes NEAREST for unfiltered 2D. Without this every
+	 * vid_restart re-uploads LINEAR and the effect is lost until
+	 * R_TextureMode re-runs (cvar toggle). */
+	if (R_UploadNolerp(name, namewe, type))
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	}
+
 	/* GLdc keeps a single error flag (glGetError pops it). A failed upload
 	 * elsewhere (e.g. an unsupported lightmap format) would otherwise poison
 	 * this check, making every LoadPVR fail. Drain stale errors first. */
@@ -575,6 +585,16 @@ LoadDT(const char *name, const char* namewe, imagetype_t type)
 	glBindTexture(GL_TEXTURE_2D, texnum);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+	/* Nolerp parity with R_LoadPic: cooked files bypass the PCX/WAL
+	 * upload, which bakes NEAREST for unfiltered 2D. Without this every
+	 * vid_restart re-uploads LINEAR and the effect is lost until
+	 * R_TextureMode re-runs (cvar toggle). */
+	if (R_UploadNolerp(name, namewe, type))
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	}
 
 	/* Drain stale GL errors before uploading (see LoadPVR). */
 	while (glGetError() != GL_NO_ERROR)

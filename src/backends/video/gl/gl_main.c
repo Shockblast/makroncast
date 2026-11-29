@@ -1746,6 +1746,23 @@ R_Init(void)
 	Draw_InitLocal();
 	R_InitGLBuffer();
 
+	/* Filter-state hardening: cooked loaders used to bake LINEAR at
+	 * upload (fixed at the loaders too), and any upload path that misses
+	 * the nolerp rule would otherwise stay wrong until a cvar toggle:
+	 * R_TextureMode only runs on modified. Flag a re-apply for the first
+	 * frame so a vid_restart can never leave stale baked filters behind
+	 * (smooth conchars/crosshair until 0->1 toggle). */
+	if (r_texturemode)
+		r_texturemode->modified = true;
+	if (r_2D_unfiltered)
+		r_2D_unfiltered->modified = true;
+	if (r_lerp_list)
+		r_lerp_list->modified = true;
+	if (r_videos_unfiltered)
+		r_videos_unfiltered->modified = true;
+	if (gl_nolerp_list)
+		gl_nolerp_list->modified = true;
+
 	return true;
 }
 

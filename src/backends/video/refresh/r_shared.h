@@ -154,6 +154,7 @@ int R_GetImageGeneration(void);
 void R_InitAtlas(const char *def_path);
 image_t *R_FindImageAtlas(const char *name);
 void R_ShutdownAtlas(void);
+qboolean R_UploadNolerp(const char *name, const char *namewe, imagetype_t type);
 
 /* Atlas state (shared between r_image.c and gl_atlas.c) */
 #define MAX_ATLAS_ENTRIES 256

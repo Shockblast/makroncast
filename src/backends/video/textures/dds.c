@@ -442,6 +442,16 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_max);
 	}
 
+	/* Nolerp parity with R_LoadPic (gl_image.c): cooked files bypass the
+	 * PCX/WAL upload, which bakes NEAREST for unfiltered 2D. Without this
+	 * every vid_restart re-uploads LINEAR and the effect is lost until
+	 * R_TextureMode re-runs (cvar toggle). */
+	if (R_UploadNolerp(name, namewe, type))
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	}
+
 	/* Create image_t entry */
 	struct image_s *image = R_FindFreeImage();
 	if (!image) {
