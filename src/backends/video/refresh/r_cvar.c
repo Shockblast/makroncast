@@ -91,7 +91,6 @@ cvar_t *r_2D_unfiltered;
 cvar_t *r_videos_unfiltered;
 cvar_t *r_ui_atlas;
 cvar_t *r_subdivide_size; /* warp tessellation step (default 64, Q2 vanilla) */
-cvar_t *r_merge_surfaces; /* 0=off, 1=report mergeable-surface stats at load */
 cvar_t *r_fanrotate; /* 1=rotate non-fan-valid rings to a valid origin (default) */
 cvar_t *r_fanstrip; /* 1=rewrite alias glcmd fans as strips at load (default) */
 
@@ -181,9 +180,8 @@ R_RegisterShared(void)
 
 	r_ui_atlas = Cvar_Get("r_ui_atlas", "1", CVAR_ARCHIVE);
 
-	/* Surface-fusion / subdivision experiments (measurement scaffolding). */
+	/* Warp subdivision step (live tessellation tuning). */
 	r_subdivide_size = Cvar_Get("r_subdivide_size", "64", CVAR_ARCHIVE);
-	r_merge_surfaces = Cvar_Get("r_merge_surfaces", "0", 0);
 	r_fanrotate = Cvar_Get("r_fanrotate", "1", CVAR_ARCHIVE);
 	r_fanstrip = Cvar_Get("r_fanstrip", "1", CVAR_ARCHIVE);
 

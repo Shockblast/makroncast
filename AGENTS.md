@@ -143,7 +143,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
 | `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `mcmd2`, `particles`, `pvs`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`) |
 | `REFRESH_LOADER_OBJS_` | Renderer-agnostic geometry builders: `r_bsp`, `r_mcbsp`, `r_lightmap` |
-| `REFRESH_MANAGER_OBJS_` | Shared renderer logic (17 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_merge`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
+| `REFRESH_MANAGER_OBJS_` | Shared renderer logic (16 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
 | `GL_OBJS_` | GL renderer (`gl_atlas`, `gl_buffer`, `gl_cvar`, `gl_draw`, `gl_flare`, `gl_image`, `gl_light`, `gl_lightmap`, `gl_main`, `gl_mesh`, `gl_misc`, `gl_scrap`, `gl_surf`, `gl_warp`) |
 | `PVR_OBJS_` | Native PVR renderer, DC-only (`objs_dreamcast.mk`: 20 modules incl. `pvr_flare`, `pvr_shadow`, `pvr_glstub`) |
 | `EDITOR_OBJS_` | In-game flare editor, PC-only (`src/editor/`, linked with `make EDITOR=1` → `-DFLARE_EDITOR`) |
@@ -194,7 +194,7 @@ via `BUILD_TYPE` (`./mkdc --rend pvr|gldc`; `gl` is PC-only):
 - **Shared** (`refresh/` + `models/` + `textures/` + `utils/`, always linked):
   managers (`r_image`, `r_model`, `r_alias`, `r_world`, `r_cull`, `r_sky`, `r_warp`,
   `r_flare`, `r_shadows`, `r_particle`, `r_cvar`, `r_light`, `r_lmdyn`, `r_lmatlas`,
-  `r_merge`, `r_misc`, `r_palette`), loaders (`r_bsp`, `r_mcbsp`, `r_lightmap`).
+  `r_misc`, `r_palette`), loaders (`r_bsp`, `r_mcbsp`, `r_lightmap`).
 - **GL** (`gl/`, `BUILD_TYPE=gl`): `gl_main`, `gl_surf`, `gl_warp`, `gl_image`,
   `gl_lightmap`, … (see GL Renderer Files).
 - **PVR** (`pvr/`, `BUILD_TYPE=pvr`, DC-only): `pvr_main`, `pvr_surf`, `pvr_warp`,

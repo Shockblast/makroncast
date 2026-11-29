@@ -13,34 +13,6 @@
 
 #define MAX_SUBDIVIDE_VERTS 60
 
-/* Warp-subdivision load stats (experimental scaffolding, see r_merge.c).
- * Reset per map load, reported once faces are built. */
-static int r_warp_faces;
-static int r_warp_subpolys;
-static int r_warp_bytes;
-
-void
-R_WarpStats_Reset(void)
-{
-	r_warp_faces = 0;
-	r_warp_subpolys = 0;
-	r_warp_bytes = 0;
-}
-
-void
-R_WarpStats_Report(const char *mapname)
-{
-	float subd = 64.0f;
-
-	if (r_subdivide_size)
-	{
-		subd = r_subdivide_size->value;
-	}
-
-	Com_Printf("[warp] %s: warp faces=%d subpolys=%d polys-RAM=%d KB (r_subdivide_size=%.0f)\n",
-			mapname, r_warp_faces, r_warp_subpolys, r_warp_bytes / 1024, subd);
-}
-
 /* Tessellation step for the warp cut-up. Q2 vanilla uses 64; exposed as a
  * cvar so the VRAM/RAM cost of water subdivision can be tested live.
  * Clamped: values outside [16..512] fall back to 64. */
@@ -230,8 +202,6 @@ R_SubdividePolygon(int numverts, float *verts)
 
 	/* add a point in the center to help keep warp valid */
 	poly = Hunk_Alloc(sizeof(glpoly_t) + ((numverts - 4) + 2) * VERTEXSIZE * sizeof(float));
-	r_warp_subpolys++;
-	r_warp_bytes += (sizeof(glpoly_t) + ((numverts - 4) + 2) * VERTEXSIZE * (int)sizeof(float) + 31) & ~31;
 	poly->next = warpface->polys;
 	warpface->polys = poly;
 	poly->numverts = numverts + 2;
@@ -271,7 +241,6 @@ R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
 	float *vec;
 
 	warpface = fa;
-	r_warp_faces++;
 
 	/* convert edges back to a normal polygon */
 	numverts = 0;
