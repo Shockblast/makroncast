@@ -156,6 +156,7 @@ void PVR_ResetState(void)
 	st_lastvram = NULL;
 	st_lastlist = PVR_LIST_NONE;
 	st_filter = PVR_FILTER_BILINEAR;               /* default magnification */
+	st_depthtest = PVR_DEPTH_ON;                   /* world expects GEQUAL */
 	st_depthwrite = -1;                            /* auto: OP writes, TR doesn't */
 	st_cull = PVR_CULLING_NONE;                    /* alias restores it per entity */
 	st_dirty = true;

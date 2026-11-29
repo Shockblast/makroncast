@@ -64,6 +64,12 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
 	PVR_BindTexture(img);
+	/* GL parity (gl_draw.c disables depth for 2D): painter's order via
+	 * submission, not GEQUAL on a shared 1.0 depth. With GEQUAL every 2D
+	 * quad ties at PVR_2D_Z and the order is left to depth precision /
+	 * autosort tie-breaks, which differ between Flycast and real HW
+	 * (conchars text over menu). ALWAYS + write keeps the submit order. */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushState();
 
 	pvr2d_quads++;
@@ -96,6 +102,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 		}
 	}
 
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	if (unfiltered)
 		PVR_ApplyTextureMode();            /* restore user pref */
 }
@@ -116,6 +123,8 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	PVR_ListBegin(PVR_LIST_PT_POLY);
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_BindTexture(NULL);            /* untextured: pvr_poly_cxt_col */
+	/* Same GL-parity depth-off as the textured quad above. */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushState();
 
 	pvr2d_quads++;
@@ -142,6 +151,8 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 			pvr_dr_commit(vp);
 		}
 	}
+
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 }
 
 /*--------------------------------------------------------------------------
@@ -443,6 +454,8 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
 	PVR_BindTexture(draw_chars);
+	/* Same GL-parity depth-off as the quad emitters above. */
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushState();
 
 	su = draw_chars->sl;
@@ -519,6 +532,7 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 		fx += adv;
 	}
 
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	if (unfiltered)
 		PVR_ApplyTextureMode();            /* restore user pref */
 }
