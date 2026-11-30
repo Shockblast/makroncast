@@ -869,6 +869,10 @@ SV_CheckEdicts_f(void)
 void
 SV_InitOperatorCommands(void)
 {
+	/* VMU card selector (ports A-D, expansion units 1-2; the menus
+	   offer the same set, default A1). Archived: it survives restarts. */
+	Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
+
 	Cmd_AddCommand("gamemode", SV_Gamemode_f);
 	Cmd_AddCommand("dumpent", SV_DumpEdict_f);
 	Cmd_AddCommand("sv_check_edicts", SV_CheckEdicts_f);
@@ -902,6 +906,7 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_audit", SV_AuditVMU_f);
 	Cmd_AddCommand("vmu_selftest", SV_SelfTestVMU_f);
 	Cmd_AddCommand("menu_vmu_refresh", SV_VMURefresh_f);
+	Cmd_AddCommand("vmu_dir", SV_VMUDir_f);
 	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
 

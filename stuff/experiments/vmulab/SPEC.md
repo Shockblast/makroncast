@@ -490,9 +490,15 @@ entry). Backtrack rule: `game.autosaved=1` when applying stash so
 
 ## 6. Transport (implemented in src/, lab keeps the reference)
 
-Proposed v1 scope (to confirm): manual slots + AUTO +
-`MKQ2_SYS` (finished), commands `savevmu`/`loadvmu`/`vmu_check`/`vmu_stat`/`vmu_audit`.
-No in-game browser (menu entries stay as placeholders);
+Proposed v1 scope (to confirm): manual slots SLOT0..SLOT7 + AUTO +
+`MKQ2_SYS` (finished), commands `savevmu`/`loadvmu`/`vmu_check`/`vmu_dir`/`vmu_stat`/`vmu_audit`.
+Browser-lite: [loadgame]/[savegame] wire the 8 slots as actions
+(one save per file, no per-slot menu state); "refresh list" shows the
+per-file summary (skill/maps/cur) + free blocks, the BIOS tells saves
+apart by per-slot descs. `vmu_dir` stays as the console alias. The card is picked with
+`vmu_port` (same A1..D2 set in the menus, default A1, archived):
+each VMU holds its own AUTO + slots.
+Overwriting a slot reuses its own blocks in the free-space check.
 the rest of the old stack returns by iteration. The bug that killed
 the old stack (security freeze) rules: the minimal testable loop
 first (build→pack→write→read→apply), the chrome later.

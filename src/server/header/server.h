@@ -216,6 +216,7 @@ void SV_StatVMU_f(void);
 void SV_AuditVMU_f(void);
 void SV_SelfTestVMU_f(void);
 void SV_VMURefresh_f(void);
+void SV_VMUDir_f(void);
 void SV_VMUContinue_f(void);
 void SV_FinishVMU_f(void);
 void SV_VMU_StashWipe(void);

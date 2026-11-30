@@ -110,6 +110,7 @@ color = disabled #7f7f7f
     action "save vmu quick"    "savevmu quick_vmu"
     action "load vmu quick"    "loadvmu quick_vmu"
     action "check vmu quick"   "vmu_check quick_vmu"
+    action "vmu dir"            "vmu_dir"
     action "vmu stat"           "vmu_stat"
     action "vmu audit"          "vmu_audit"
     action "vmu selftest"       "vmu_selftest"

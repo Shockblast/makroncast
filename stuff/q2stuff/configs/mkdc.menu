@@ -250,51 +250,39 @@ color = disabled #7f7f7f
 [loadgame]
     cursor = glyph
     banner = m_banner_load_game
+    pairs "VMU port" $vmu_port "A1" a1 "A2" a2 "B1" b1 "B2" b2 "C1" c1 "C2" c2 "D1" d1 "D2" d2
     action "refresh list" "menu_vmu_refresh"
     blank
-    separator "Controller A"
+    separator "AUTO checkpoint"
+    action "continue..." "forcemenuoff; vmu_continue"
     blank
-    separator "Controller B"
-    blank
-    separator "Controller C"
-    blank
-    separator "Controller D"
-    blank
-    _loadgame save0
-    blank
-    _loadgame save1
-    _loadgame save2
-    _loadgame save3
-    _loadgame save4
-    _loadgame save5
-    _loadgame save6
-    _loadgame save7
-    _loadgame save8
-    _loadgame save9
+    separator "manual slots (one save each)"
+    action "slot 0" "forcemenuoff; loadvmu SLOT0"
+    action "slot 1" "forcemenuoff; loadvmu SLOT1"
+    action "slot 2" "forcemenuoff; loadvmu SLOT2"
+    action "slot 3" "forcemenuoff; loadvmu SLOT3"
+    action "slot 4" "forcemenuoff; loadvmu SLOT4"
+    action "slot 5" "forcemenuoff; loadvmu SLOT5"
+    action "slot 6" "forcemenuoff; loadvmu SLOT6"
+    action "slot 7" "forcemenuoff; loadvmu SLOT7"
 
 [savegame]
     cursor = glyph
     banner = m_banner_save_game
+    pairs "VMU port" $vmu_port "A1" a1 "A2" a2 "B1" b1 "B2" b2 "C1" c1 "C2" c2 "D1" d1 "D2" d2
     action "refresh list" "menu_vmu_refresh"
     blank
-    separator "Controller A"
+    separator "manual slots (one save each)"
+    action "slot 0" "savevmu SLOT0"
+    action "slot 1" "savevmu SLOT1"
+    action "slot 2" "savevmu SLOT2"
+    action "slot 3" "savevmu SLOT3"
+    action "slot 4" "savevmu SLOT4"
+    action "slot 5" "savevmu SLOT5"
+    action "slot 6" "savevmu SLOT6"
+    action "slot 7" "savevmu SLOT7"
     blank
-    separator "Controller B"
-    blank
-    separator "Controller C"
-    blank
-    separator "Controller D"
-    blank
-    _savegame save0
-    _savegame save1
-    _savegame save2
-    _savegame save3
-    _savegame save4
-    _savegame save5
-    _savegame save6
-    _savegame save7
-    _savegame save8
-    _savegame save9
+    separator "AUTO rewrites itself"
 
 [addressbook]
     cursor = glyph

@@ -20,6 +20,12 @@
 #define VMU_DC_SYS "MKQ2_SYS"
 #define VMU_DC_NAME_MAX 12
 
+/* Manual slots shown in the menus (SLOT0..SLOT7): 8 x worst unit
+   (20 blocks) + AUTO (20) = 180 of 200 blocks. "refresh list"
+   reports the real free count, so a fuller card simply fails
+   with a message. */
+#define VMU_MENU_SLOTS 8
+
 /* Unit stash: per-map payloads in zone (cap 8, evict-oldest). */
 typedef struct
 {
@@ -212,6 +218,63 @@ VMU_SlotSafe(const char *slot)
 	return true;
 }
 
+/* Reserved VMU file names (compared case-insensitively: the DC side
+   uppercases every slot, so "auto"/"sys" collide with AUTO/SYS even
+   though VMU_SlotSafe allows lowercase). Manual saves may never take
+   these: AUTO is the rolling checkpoint, SYS/MKQ2_SYS the finished
+   flag. */
+static qboolean
+VMU_SlotReserved(const char *slot)
+{
+	if (!slot || !slot[0])
+	{
+		return true;
+	}
+
+	if (!Q_stricmp(slot, VMU_AUTO_SLOT) ||
+		!Q_stricmp(slot, "SYS") ||
+		!Q_stricmp(slot, VMU_SYS_FILE))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+/* One-line summary of a unit payload for the refresh listing
+   (never fatal: prints what it can, tags the rest). */
+static void
+VMU_Describe(const char *tag, const uint8_t *data, size_t len, int blocks)
+{
+	mkvl_unit_t u;
+
+	if ((len == 9) && !memcmp(data, "MKQ2_SYS", 8))
+	{
+		Com_Printf("  %s (%d blocks): campaign finished flag\n",
+			tag, blocks);
+		return;
+	}
+
+	Mem_Zero(&u, sizeof(u));
+
+	if ((mkvl_unit_parse(data, len, &u) != 0) || (u.curmap >= u.nmaps))
+	{
+		Com_Printf("  %s (%d blocks): not a Quake II save\n",
+			tag, blocks);
+		return;
+	}
+
+	if (u.map_ids[u.curmap] >= (uint8_t)mkvl_map_count)
+	{
+		Com_Printf("  %s (%d blocks): unknown map id\n", tag, blocks);
+		return;
+	}
+
+	Com_Printf("  %s (%d blocks): skill %d maps %d cur %s\n", tag,
+		blocks, u.skill, u.nmaps,
+		mkvl_map_names[u.map_ids[u.curmap]]);
+}
+
 #ifdef PLATFORM_DREAMCAST
 /* DC transport: VMS package via vmufs (same semantics as the
    lab simulator: 128 B header + icons + payload, CRC with the
@@ -271,6 +334,43 @@ VMU_DCName(char *out, size_t outlen, const char *slot)
 	}
 }
 
+/* Blocks already held by this file on the card (0 = missing/unreadable).
+   Overwriting reuses them, so the free-space check must count them. */
+static int
+VMU_ExistingBlocks(maple_device_t *dev, const char *name)
+{
+	vmu_dir_t *dirs = NULL;
+	int ndirs = 0;
+	int i;
+	int blocks = 0;
+	char fn[VMU_FILENAME_SIZE + 1];
+
+	if (vmufs_readdir(dev, &dirs, &ndirs) < 0)
+	{
+		return 0;
+	}
+
+	for (i = 0; i < ndirs; i++)
+	{
+		if (dirs[i].filetype == 0x00)
+		{
+			continue;
+		}
+
+		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+		fn[VMU_FILENAME_SIZE] = '\0';
+
+		if (!strcmp(fn, name))
+		{
+			blocks = (int)dirs[i].filesize;
+			break;
+		}
+	}
+
+	free(dirs);
+	return blocks;
+}
+
 static qboolean
 VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 {
@@ -279,6 +379,10 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 	uint8_t *packed;
 	size_t need, padded;
 	uint16_t crc;
+	char dlong[32];
+	char tmp[64];
+	size_t sn;
+	int wr;
 
 	dev = VMU_Device();
 
@@ -299,9 +403,36 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 		return false;
 	}
 
+	/* Per-slot BIOS descriptions (space-padded, no NUL: the slot
+	   always fits at the front, the map may truncate). Shared
+	   before: every file said the same and the BIOS couldn't tell
+	   saves apart. */
 	Mem_Zero(packed, need);
-	memcpy(packed, "MAKRONCAST_Q2     ", 16);
-	memcpy(packed + 16, "Quake II VMU save               ", 32);
+	memset(packed, ' ', 5);
+	memcpy(packed, "Q2 ", 3);
+	sn = strlen(slot);
+
+	if (sn > 12)
+	{
+		sn = 12;
+	}
+
+	memcpy(packed + 3, slot, sn);
+	memset(dlong, ' ', sizeof(dlong));
+	Q_strlcpy(tmp, "Quake2 ", sizeof(tmp));
+	Q_strlcat(tmp, slot, sizeof(tmp));
+	Q_strlcat(tmp, " ", sizeof(tmp));
+	Q_strlcat(tmp, sv.name, sizeof(tmp));
+	sn = strlen(tmp);
+
+	if (sn > sizeof(dlong))
+	{
+		sn = sizeof(dlong);
+	}
+
+	memcpy(dlong, tmp, sn);
+	memcpy(packed + 16, dlong, 32);
+	memset(packed + 48, 0, 16);
 	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
 	packed[64] = 0;	/* icon_cnt */
 	packed[65] = 0;
@@ -322,7 +453,11 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 
 	padded = (need + 511) / 512;
 
-	if (vmufs_free_blocks(dev) < (int)padded)
+	/* Overwriting reuses the file's own blocks: without this a nearly
+	   full card refuses to re-save the same slot. (KOS itself also
+	   counts them in the overwrite branch; this is the early message
+	   before touching the card.) */
+	if (vmufs_free_blocks(dev) + VMU_ExistingBlocks(dev, name) < (int)padded)
 	{
 		Com_Printf("VMU: need %d blocks, not enough free.\n",
 			(int)padded);
@@ -330,8 +465,18 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 		return false;
 	}
 
-	if (vmufs_write(dev, name, packed, (int)need,
-		VMUFS_OVERWRITE) < 0)
+	wr = vmufs_write(dev, name, packed, (int)need,
+		VMUFS_OVERWRITE);
+
+	if (wr == -7)
+	{
+		Com_Printf("VMU: need %d blocks, not enough free.\n",
+			(int)padded);
+		Z_Free(packed);
+		return false;
+	}
+
+	if (wr < 0)
 	{
 		Com_Printf("VMU: write failed.\n");
 		Z_Free(packed);
@@ -343,36 +488,20 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 	return true;
 }
 
+/* Validates a raw VMS file (128 B header + icons + payload, CRC
+   with the field zeroed) and slides the payload to the base.
+   Shared by the single-slot read and vmu_dir. */
 static int
-VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
+VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
 {
-	char name[16];
-	maple_device_t *dev;
-	uint8_t *file;
-	int fsize;
 	uint16_t want, save, got;
 	uint32_t dlen;
 	size_t hdr, total;
 
-	dev = VMU_Device();
-
-	if (!dev)
-	{
-		return -1;
-	}
-
-	VMU_DCName(name, sizeof(name), slot);
-
-	if (vmufs_read(dev, name, (void **)&file, &fsize) < 0)
-	{
-		return -1;
-	}
-
 	/* validates like vmu_pkg_parse: total = hdr + data_len,
 	   hdr = 128 + 512*icon_cnt (icon_cnt at 64..65, LE) */
-	if (fsize < 128)
+	if (!file || (fsize < 128))
 	{
-		free(file);
 		return -1;
 	}
 
@@ -382,7 +511,6 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 
 		if (icons > 4)
 		{
-			free(file);
 			return -1;
 		}
 
@@ -395,7 +523,6 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 
 	if ((total > (size_t)fsize) || (file[68] != 0))
 	{
-		free(file);
 		return -1;
 	}
 
@@ -409,26 +536,63 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 
 	if (got != want)
 	{
-		free(file);
 		return -1;
 	}
-
-	*out = file;	/* payload first; the caller frees with
-			   free() (KOS heap). memmove keeps the base. */
-	*outlen = (size_t)dlen;
 
 	if (hdr != 0)
 	{
 		memmove(file, file + hdr, (size_t)dlen);
 	}
 
+	*paylen = (size_t)dlen;
 	return 0;
 }
 
-/* Lists the card contents ("refresh list" menu button).
-   Only enumerates; per-slot details stay in vmu_check. */
+static int
+VMU_ReadFileExact(const char *name, uint8_t **out, size_t *outlen)
+{
+	maple_device_t *dev;
+	uint8_t *file = NULL;
+	int fsize = 0;
+	size_t paylen = 0;
+
+	dev = VMU_Device();
+
+	if (!dev)
+	{
+		return -1;
+	}
+
+	if (vmufs_read(dev, name, (void **)&file, &fsize) < 0)
+	{
+		return -1;
+	}
+
+	if (VMU_StripVMS(file, fsize, &paylen) != 0)
+	{
+		free(file);
+		return -1;
+	}
+
+	*out = file;	/* payload first; the caller frees with
+			   free() (KOS heap). memmove keeps the base. */
+	*outlen = paylen;
+	return 0;
+}
+
+static int
+VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
+{
+	char name[16];
+
+	VMU_DCName(name, sizeof(name), slot);
+	return VMU_ReadFileExact(name, out, outlen);
+}
+
+/* Lists the card contents ("refresh list" menu button): per-file
+   unit summary plus free blocks, so a slot with room can be picked. */
 static void
-VMU_ListFiles(void)
+VMU_DirFiles(void)
 {
 	maple_device_t *dev;
 	vmu_dir_t *dirs = NULL;
@@ -456,6 +620,10 @@ VMU_ListFiles(void)
 
 	for (i = 0; i < ndirs; i++)
 	{
+		uint8_t *file = NULL;
+		int fsize = 0;
+		size_t flen = 0;
+
 		if (dirs[i].filetype == 0x00)
 		{
 			continue;
@@ -463,8 +631,24 @@ VMU_ListFiles(void)
 
 		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
 		fn[VMU_FILENAME_SIZE] = '\0';
-		Com_Printf("  %s (%d blocks)\n", fn,
-			(int)dirs[i].filesize);
+
+		/* read_dirent reuses the dir entry: no per-file rescan. */
+		if ((vmufs_read_dirent(dev, &dirs[i], (void **)&file,
+			&fsize) < 0) || (VMU_StripVMS(file, fsize, &flen) != 0))
+		{
+			Com_Printf("  %s (%d blocks): can't read\n", fn,
+				(int)dirs[i].filesize);
+
+			if (file)
+			{
+				free(file);
+			}
+
+			continue;
+		}
+
+		VMU_Describe(fn, file, flen, (int)dirs[i].filesize);
+		free(file);
 	}
 
 	free(dirs);
@@ -551,10 +735,10 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	return 0;
 }
 
-/* Lists save/<slot>/MKQ2U ("refresh list" menu button).
-   Only enumerates; per-slot details stay in vmu_check. */
+/* PC side of the refresh: per-slot unit summary, so an occupied
+   slot can be told apart from a free one. */
 static void
-VMU_ListFiles(void)
+VMU_DirFiles(void)
 {
 	char dirpath[MAX_OSPATH];
 	DIR *d;
@@ -571,28 +755,26 @@ VMU_ListFiles(void)
 
 	while ((e = readdir(d)) != NULL)
 	{
-		char path[MAX_OSPATH];
-		FILE *f;
-		long len;
+		uint8_t *file = NULL;
+		size_t flen = 0;
 
 		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
 		{
 			continue;
 		}
 
-		Com_sprintf(path, sizeof(path), "%s/%s/%s",
-			dirpath, e->d_name, VMU_UNIT_FILE);
-		f = Q_fopen(path, "rb");
-
-		if (!f)
+		if (VMU_ReadFile(e->d_name, &file, &flen) != 0)
 		{
 			continue;
 		}
 
-		fseek(f, 0, SEEK_END);
-		len = ftell(f);
-		fclose(f);
-		Com_Printf("  %s (%ld B)\n", e->d_name, len);
+		VMU_Describe(e->d_name, file, flen,
+			(int)((128 + 512 + flen + 511) / 512));
+
+		if (file)
+		{
+			Z_Free(file);
+		}
 	}
 
 	closedir(d);
@@ -728,9 +910,9 @@ SV_SaveVMU_f(void)
 
 	slot = Cmd_Argv(1);
 
-	if (!VMU_SlotSafe(slot) || !strcmp(slot, VMU_AUTO_SLOT))
+	if (!VMU_SlotSafe(slot) || VMU_SlotReserved(slot))
 	{
-		Com_Printf("Bad slot.\n");
+		Com_Printf("Bad slot (AUTO/SYS are reserved).\n");
 		return;
 	}
 
@@ -1246,11 +1428,19 @@ SV_SelfTestVMU_f(void)
 	VMU_DoLoad(VMU_TEST_SLOT, 0);
 }
 
-/* "refresh list" menu button: enumerates the card (DC) or save/ (PC). */
+/* "refresh list" menu button: per-file unit summary + free blocks
+   (card on DC, save/ on PC). Per-slot details stay in vmu_check. */
 void
 SV_VMURefresh_f(void)
 {
-	VMU_ListFiles();
+	VMU_DirFiles();
+}
+
+/* "details" menu button: per-file unit summary + free blocks. */
+void
+SV_VMUDir_f(void)
+{
+	VMU_DirFiles();
 }
 
 /* "continue..." menu entry: loads the AUTO checkpoint. */
