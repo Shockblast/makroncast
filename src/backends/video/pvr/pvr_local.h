@@ -302,7 +302,6 @@ extern float    pvr_depth_bias;           /* added to submitted 1/w (weapon) */
  * rmath  (pvr_rmath.c)
  *==========================================================================*/
 void     PVR_SetupGLMatrices(int scale);  /* world MVP from r_refdef -> XMTRX */
-void     PVR_TransformVertex(pvr_vertex_t *out, const float pos[3]);
 void     PVR_StoreWorldMatrix(void);
 void     PVR_RestoreWorldMatrix(void);
 void     PVR_SetupEntityMatrices(entity_t *e);

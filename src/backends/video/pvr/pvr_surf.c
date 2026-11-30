@@ -920,7 +920,7 @@ PVR_DrawDlightsQ3(void)
 	glpoly_t *p;
 	vec3_t planeU, planeV, ref, dist, dlorigin;
 	vec3_t forward, right, up, tmp;
-	float radius, scale, side, perp, modulate, len;
+	float radius, scale, side, perp, modulate, len, inv;
 	float fcol[3], fr, fg, fb;
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
@@ -983,7 +983,10 @@ PVR_DrawDlightsQ3(void)
 			len = DotProduct(planeU, planeU);
 			if (len < 1e-12f)
 				continue;
-			len = 1.0f / sqrtf(len);
+			/* FSRRA + 1 Newton step (cf. VectorNormalize in shared.c):
+			 * len holds the squared length (> 1e-12 above). */
+			inv = shz_inv_sqrtf(len);
+			len = inv * (3.0f - len * inv * inv) * 0.5f;
 			VectorScale(planeU, len, planeU);
 			CrossProduct(s->plane->normal, planeU, planeV);
 
@@ -998,7 +1001,9 @@ PVR_DrawDlightsQ3(void)
 				radius = dl->intensity;
 				if (radius < 1.0f)
 					continue;
-				scale = 1.0f / radius;
+				/* FSRRA + 1 Newton step: radius >= 1.0 above, never zero. */
+				scale = shz_invf_fsrra(radius);
+				scale = scale * (2.0f - radius * scale);
 				bmode = PVR_DlightQ3Blend(dl);
 
 				VectorCopy(dl->origin, dlorigin);
@@ -1170,7 +1175,10 @@ PVR_DrawDlightsQ3(void)
 		len = DotProduct(planeU, planeU);
 		if (len < 1e-12f)
 			continue;
-		len = 1.0f / sqrtf(len);
+		/* FSRRA + 1 Newton step (cf. VectorNormalize in shared.c):
+		 * len holds the squared length (> 1e-12 above). */
+		inv = shz_inv_sqrtf(len);
+		len = inv * (3.0f - len * inv * inv) * 0.5f;
 		VectorScale(planeU, len, planeU);
 		CrossProduct(s->plane->normal, planeU, planeV);
 
@@ -1185,7 +1193,9 @@ PVR_DrawDlightsQ3(void)
 			radius = dl->intensity;
 			if (radius < 1.0f)
 				continue;
-			scale = 1.0f / radius;
+			/* FSRRA + 1 Newton step: radius >= 1.0 above, never zero. */
+			scale = shz_invf_fsrra(radius);
+			scale = scale * (2.0f - radius * scale);
 			bmode = PVR_DlightQ3Blend(dl);
 
 			VectorSubtract(dl->origin, e->origin, dlorigin);

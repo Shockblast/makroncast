@@ -6,8 +6,8 @@
  * The world->screen transform is built straight into the SH-4 hardware matrix
  * bank (XMTRX) with sh4zam, mirroring the gl/ renderer's R_SetupGL + R_SetPerspective:
  * screen * perspective * (Z-up rotations, view angles, camera translation). With
- * the MVP resident in XMTRX the per-vertex transform in PVR_TransformVertex is a
- * single FTRV -- no main-memory matrix math.
+ * the MVP resident in XMTRX each emitter's per-vertex transform is a single
+ * FTRV -- no main-memory matrix math.
  *
  * The perspective is derived from r_newrefdef.fov_y and the vrect aspect (same
  * data as R_SetPerspective), so the render frustum matches the cull frustum
@@ -28,13 +28,18 @@
 
 #define PVR_NEARCLIP 4.0f
 
-static shz_mat4x4_t pvr_world_mvp;   /* saved world MVP for entity matrices */
-static shz_mat4x4_t pvr_gun_mvp;     /* saved gun MVP for the weapon (own slot:
+/* 32-byte aligned: shz_xmtrx_store_aligned32_4x4 uses MOVCA.L, which
+ * allocates both cache lines WITHOUT fetching -- any sibling data
+ * sharing those lines is lost. At 64 bytes + 32B alignment each matrix
+ * spans exactly 2 full lines, so nothing is shared. Never drop the
+ * attribute without reverting the stores below to shz_xmtrx_store_4x4. */
+static shz_mat4x4_t pvr_world_mvp __attribute__((aligned(32)));   /* saved world MVP for entity matrices */
+static shz_mat4x4_t pvr_gun_mvp __attribute__((aligned(32)));     /* saved gun MVP for the weapon (own slot:
 				      * the world base must never be clobbered) */
 
 void PVR_StoreWorldMatrix(void)
 {
-	shz_xmtrx_store_4x4(&pvr_world_mvp);
+	shz_xmtrx_store_aligned32_4x4(&pvr_world_mvp);
 }
 
 void PVR_RestoreWorldMatrix(void)
@@ -131,7 +136,7 @@ void PVR_SetupGunMatrices(void)
 	shz_xmtrx_translate(-r_newrefdef.vieworg[0], -r_newrefdef.vieworg[1],
 			    -r_newrefdef.vieworg[2]);
 
-	shz_xmtrx_store_4x4(&pvr_gun_mvp);   /* gun slot: world base stays intact */
+	shz_xmtrx_store_aligned32_4x4(&pvr_gun_mvp);   /* gun slot: world base stays intact */
 }
 
 /*
@@ -171,23 +176,6 @@ void PVR_SetupGLMatrices(int scale)
 			    -r_newrefdef.vieworg[2]);
 
 	PVR_StoreWorldMatrix();
-}
-
-/*
- * Transform a world-space position to a screen-space pvr_vertex_t (fills x, y =
- * screen px, z = 1/w for depth; caller sets flags, u, v, argb). The screen
- * mapping is already baked into XMTRX via screen, so this is a single
- * FTRV + perspective divide.
- */
-void PVR_TransformVertex(pvr_vertex_t *out, const float pos[3])
-{
-	shz_vec4_t in = shz_vec4_init(pos[0], pos[1], pos[2], 1.0f);
-	shz_vec4_t clip = shz_xmtrx_transform_vec4(in);   /* FTRV */
-	float invw = 1.0f / clip.w;
-
-	out->x = clip.x * invw;
-	out->y = clip.y * invw;
-	out->z = invw;                                    /* PVR depth = 1/w */
 }
 
 #endif /* RENDERER_PVR */
