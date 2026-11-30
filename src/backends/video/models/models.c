@@ -295,12 +295,34 @@ mcmd_pool_find(mcmdmodel_t *mm, int frame)
 	return -1;
 }
 
-/* Largest cached frame at or below target: resume hint for
-   MCMD_DecodeFrom, which falls back to the run head when the hint is
-   unusable. The destination slot is excluded: ref and out must not
-   alias across integration steps. */
+/* First frame of the run (group) containing target, or -1 when the
+   frame belongs to no run. DecodeFrom can only resume from a cached
+   frame inside the same run: a cross-run hint falls back to the run
+   head, so it must neither be picked nor counted as Resume. */
 static int
-mcmd_pool_best(mcmdmodel_t *mm, int target, int exclude)
+mcmd_run_base(mcmdmodel_t *mm, int target)
+{
+	uint32_t g;
+
+	if (target < 0)
+		return -1;
+
+	for (g = 0; g < mm->mcmd.num_groups; g++)
+	{
+		if ((uint32_t)target >= mm->mcmd.groups[g].first &&
+			(uint32_t)target < mm->mcmd.groups[g].first +
+			mm->mcmd.groups[g].count)
+			return (int)mm->mcmd.groups[g].first;
+	}
+
+	return -1;
+}
+
+/* Largest cached frame of the same run at or below target: resume hint
+   for MCMD_DecodeFrom. The destination slot is excluded: ref and out
+   must not alias across integration steps. */
+static int
+mcmd_pool_best(mcmdmodel_t *mm, int target, int exclude, int base)
 {
 	int s, best, bestframe;
 
@@ -316,7 +338,7 @@ mcmd_pool_best(mcmdmodel_t *mm, int target, int exclude)
 
 		sf = mm->slot_frame[s];
 
-		if (sf < 0 || sf > target || sf <= bestframe)
+		if (sf < base || sf > target || sf <= bestframe)
 			continue;
 
 		best = s;
@@ -389,7 +411,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 	mcmdmodel_t *mm;
 	byte *s0, *s1;
 	float sc[3], tr[3];
-	int slottize, hint, found;
+	int slottize, hint, found, base_old, base_frame;
 #if ENABLE_METRICS
 	uint32_t steps_before;
 #endif
@@ -419,7 +441,10 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 
 		if (found > 0)
 		{
-			/* Cached by an earlier draw: slot copy only. */
+			/* Cached by an earlier draw: slot copy only. The frame
+			   is already in the cache zone (found slot), so there
+			   is no store-back: that copy would only evict another
+			   phase to duplicate this one. */
 			CPU_Memcpy32(s0, mcmd_slot(mm, found), slottize);
 			mm->slot_frame[0] = oldframe;
 			mcmd_pool_touch(mm, 0);
@@ -429,9 +454,11 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 		else
 		{
 			/* Pool miss: integrate, resuming from the best cached
-			   frame at or below oldframe (DecodeFrom falls back
-			   to the run head when the hint is unusable). */
-			hint = mcmd_pool_best(mm, oldframe, 0);
+			   frame of the SAME run (DecodeFrom falls back to
+			   the run head when the hint is unusable). */
+			base_old = mcmd_run_base(mm, oldframe);
+			hint = (base_old < 0) ? -1 :
+				mcmd_pool_best(mm, oldframe, 0, base_old);
 			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
 
 			if (hint >= 0)
@@ -484,6 +511,9 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 
 		if (found >= 0 && found != 1)
 		{
+			/* Slot copy only: the frame is already cached
+			   (see the oldframe path above for why there is
+			   no store-back). */
 			CPU_Memcpy32(s1, mcmd_slot(mm, found), slottize);
 			mm->slot_frame[1] = frame;
 			mcmd_pool_touch(mm, 1);
@@ -492,7 +522,9 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 		}
 		else
 		{
-			hint = mcmd_pool_best(mm, frame, 1);
+			base_frame = mcmd_run_base(mm, frame);
+			hint = (base_frame < 0) ? -1 :
+				mcmd_pool_best(mm, frame, 1, base_frame);
 			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
 
 			if (hint < 0)

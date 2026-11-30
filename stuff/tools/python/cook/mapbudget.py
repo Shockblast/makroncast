@@ -12,7 +12,7 @@ models + sounds and wall textures against a baseq2 tree, and estimates:
 
   hunk_map   ~= render sections + collision sections (VIS counted once:
                 baker v3+ drops the renderer copy, engine shares sec 11)
-              + lightdata + MCMD model pool (8 slots x (40 + nxyz*4))
+              + lightdata + MCMD model pool (12 slots x (40 + nxyz*4))
   stream_set : sounds with > 65534 samples (SFXSTREAM_MAX_SAMPLES,
                src/backends/sound/sfx_stream.c:38) divert to the 512KB /
                12-slot hunk arena. ADPCM 4-bit mono assumed (arena comment,
@@ -252,7 +252,7 @@ def analyze_map(mappath, base):
             continue
         model_disk += size
         model_slots += MCMD_SLOT_HDR + (nxyz or 0) * 4
-    # pool cost is per resolved model: 8 slots each (mcmd2.h:25)
+    # pool cost is per resolved model: 12 slots each (mcmd2.h)
     pool = sum(
         MCMD_POOL_SLOTS * (MCMD_SLOT_HDR + (model_info(base, m)[1] or 0) * 4)
         for m in models if model_info(base, m)[0] is not None
@@ -395,7 +395,7 @@ def main():
     for combo, a, b in sorted(worst, reverse=True)[:10]:
         print("#   %-10s -> %-10s  hunk(a)+hunk(b) = %.0fKB" % (a, b, kb(combo)))
 
-    print("\n# notes: hunk ~= sections + models + 8-slot MCMD pool/model.",
+    print("\n# notes: hunk ~= sections + models + 12-slot MCMD pool/model.",
           "Textures go to image/VRAM (shown separately).",
           "Stream set must fit 512KB/12 slots or maps fall back to silence.",
           "Item/ammo/misc world models are code-precached: counted as",

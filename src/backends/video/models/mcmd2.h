@@ -26,7 +26,7 @@
  * (POOL-2) slots (~4KB/slot at 1000 verts). Verdict (base2/demo1
  * timedemo, 689 frames): 8 thrashes (Evict 3978, Cold 161->389, Steps
  * 15k->40.6k, 42.6->34.2fps), so 12 stays. */
-#define MCMD_POOL_SLOTS 8
+#define MCMD_POOL_SLOTS 12
 
 typedef struct
 {
