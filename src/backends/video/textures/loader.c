@@ -638,6 +638,14 @@ GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 	glowname[len] = '\0';
 	Q_strlcat(glowname, "_glow.wal", sizeof(glowname));
 
+	/* Glow allowlist (cook --glowlist): if the set is loaded and this
+	 * query is absent, the twin is not on disc — skip both FS probes.
+	 * Without the set (old discs) probe as always. */
+	if (!R_GlowAllowed(glowname))
+	{
+		return NULL;
+	}
+
 	image = find_image(glowname, type);
 
 	/* Dedup fallback, mirroring GetTexImage: a stale per-folder glow name

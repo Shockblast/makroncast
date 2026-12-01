@@ -100,6 +100,163 @@ void R_ShutdownImages(void)
 }
 
 /*
+ * Glow allowlist (cook --glowlist -> textures/glow.list).
+ *
+ * Pre-baked set of "<dir>/<stem>_glow.wal" query strings (one per line,
+ * sorted, "glowlist v1" magic first). GetGlowImage consults it before
+ * touching FS: a name absent from the set has no twin on disc, so the
+ * per-texinfo/per-skin GD-ROM probes are skipped. Missing/unreadable file
+ * (old discs) = legacy probing (always allowed); a valid but empty file
+ * means "no glows on disc" (always denied). Loaded once per session into
+ * the zone (session lifetime, ~15 KB); never freed.
+ */
+#define GLOWLIST_PATH "textures/glow.list"
+#define GLOWLIST_MAGIC "glowlist v1"
+
+static char *r_glow_buf;
+static char **r_glow_idx;
+static int r_glow_n;
+static qboolean r_glow_tried;
+
+static int
+R_GlowCompare(const void *a, const void *b)
+{
+	return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void
+R_GlowLoad(void)
+{
+	byte *raw;
+	int raw_size;
+	int i, n;
+	char *dst;
+	char *line;
+	char *end;
+
+	r_glow_tried = true;
+	raw = NULL;
+	raw_size = FS_LoadFile(GLOWLIST_PATH, (void **)&raw);
+
+	if (!raw || (raw_size <= 0))
+	{
+		return; /* old disc: legacy probing */
+	}
+
+	if (((size_t)raw_size < sizeof(GLOWLIST_MAGIC)) ||
+		memcmp(raw, GLOWLIST_MAGIC, sizeof(GLOWLIST_MAGIC) - 1) != 0)
+	{
+		FS_FreeFile(raw);
+		return;
+	}
+
+	/* Own zone copy: the FS buffer is freed below. */
+	dst = (char *)Mem_AllocTagged((size_t)raw_size + 1, TAG_RENDERER);
+	if (!dst)
+	{
+		FS_FreeFile(raw);
+		return;
+	}
+
+	memcpy(dst, raw, (size_t)raw_size);
+	dst[raw_size] = '\0';
+	FS_FreeFile(raw);
+
+	/* Count lines to size the index (magic line included). */
+	n = 0;
+	for (i = 0; i < raw_size; i++)
+	{
+		if (dst[i] == '\n')
+		{
+			n++;
+		}
+	}
+
+	/* At least the slot array address: 0 entries + non-NULL idx =
+	 * valid empty set (deny all), NULL idx = legacy probing. */
+	r_glow_idx = (char **)Mem_AllocTagged(
+		(size_t)((n > 1 ? n - 1 : 1)) * sizeof(char *), TAG_RENDERER);
+	if (!r_glow_idx)
+	{
+		Z_Free(dst);
+		return;
+	}
+
+	/* Skip the magic line, NUL-split the rest (\r-tolerant). */
+	line = strchr(dst, '\n');
+	line = line ? line + 1 : dst + raw_size;
+	r_glow_n = 0;
+	while (*line)
+	{
+		end = strchr(line, '\n');
+		if (end)
+		{
+			*end = '\0';
+		}
+
+		i = (int)strlen(line);
+		if ((i > 0) && (line[i - 1] == '\r'))
+		{
+			line[i - 1] = '\0';
+			i--;
+		}
+
+		if (i > 0)
+		{
+			r_glow_idx[r_glow_n++] = line;
+		}
+
+		if (!end)
+		{
+			break;
+		}
+		line = end + 1;
+	}
+
+	qsort(r_glow_idx, (size_t)r_glow_n, sizeof(char *), R_GlowCompare);
+	r_glow_buf = dst;
+}
+
+qboolean
+R_GlowAllowed(const char *glowname)
+{
+	char key[MAX_QPATH];
+	char *k;
+	const char *nk;
+	char *hit;
+
+	if (!r_glow_tried)
+	{
+		R_GlowLoad();
+	}
+
+	if (!r_glow_idx)
+	{
+		return true; /* legacy probing */
+	}
+
+	/* Normalize like R_FindImage: backslash + lowercase (cooked files
+	 * are always lowercase; skin names from MD2 may carry either). */
+	Q_strlcpy(key, glowname, sizeof(key));
+	for (k = key; *k; k++)
+	{
+		if (*k == '\\')
+		{
+			*k = '/';
+		}
+		else if ((*k >= 'A') && (*k <= 'Z'))
+		{
+			*k = (char)(*k + ('a' - 'A'));
+		}
+	}
+
+	nk = key;
+	hit = (char *)bsearch(&nk, r_glow_idx, (size_t)r_glow_n,
+		sizeof(char *), R_GlowCompare);
+	return hit != NULL;
+}
+
+/*
  * R_FindFreeImage
  * 
  * Returns a pointer to an unused image_t slot.

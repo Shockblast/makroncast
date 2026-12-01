@@ -20,6 +20,7 @@ CORE_FILES_DEFAULT = [
     "maps.lst",
     "pics/colormap.pcx",
     "pics/conchars.pcx",
+    "textures/glow.list",
 ]
 # Kept as alias: former hardcoded name. New code should call _load_core_files().
 CORE_FILES = CORE_FILES_DEFAULT

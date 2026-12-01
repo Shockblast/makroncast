@@ -17,3 +17,4 @@ default.cfg
 maps.lst
 pics/colormap.pcx
 pics/conchars.pcx
+textures/glow.list

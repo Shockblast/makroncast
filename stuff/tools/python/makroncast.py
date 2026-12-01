@@ -17,6 +17,7 @@ cook_cmd.group("flare",       ["--flare", "--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
 cook_cmd.group("mcmd2",       ["--mcmd2"])
 cook_cmd.group("glowmask",    ["--glowmask"])
+cook_cmd.group("glowlist",    ["--glowlist"])
 cook_cmd.group("spinner2",    ["--spinner2"])
 
 cook_cmd.group("atlas",       ["--atlas"])
@@ -215,6 +216,7 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
         print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
         print("  ./mkdc cook --glowmask                 Bake glow-triangle masks")
+        print("  ./mkdc cook --glowlist                 Bake glow allowlist (textures/glow.list)")
         print("  ./mkdc cook --roq                   All cinematics")
         return
     parsed = cook_cmd.parse(args)
@@ -233,7 +235,7 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "spinner2", "tex", "snd", "vid")
+                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={}, dt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"], f["--dt"]),
@@ -244,6 +246,7 @@ def _cmd_cook(args: list[str]):
                   "mcbsp": "(name={}, force={})".format(f["--name"], f["--force"]),
                   "mcmd2": "(name={}, force={})".format(f["--name"], f["--force"]),
                   "glowmask": "(name={}, force={})".format(f["--name"], f["--force"]),
+                  "glowlist": "(name={}, force={})".format(f["--name"], f["--force"]),
                   "spinner2": "(force={})".format(f["--force"])}
         print("[DRY-RUN] would cook groups: " +
               (", ".join(f"{g} {detail.get(g, '')}".rstrip() for g in plan)
@@ -296,6 +299,12 @@ def _cmd_cook(args: list[str]):
             "name": f["--name"],
         }
         AssetPipeline.cook_glowmask(flags)
+    if "glowlist" in groups:
+        AssetPipeline.cook_glowlist({
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        })
     if "spinner2" in groups:
         flags = {
             "remove": f["--remove"],
@@ -349,7 +358,7 @@ def _apply_cook_preset(f: dict, groups: set) -> None:
     if f.get("--dc"):
         for k in ("--png", "--pvr", "--adpcm", "--roq"):
             f[k] = True
-        groups.update({"tex", "snd", "vid", "mcbsp", "flare"})
+        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowlist"})
     if f.get("--pc"):
         f["--dxt"] = True
         groups.add("tex")

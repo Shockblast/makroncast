@@ -178,6 +178,10 @@ void R_FreeUnusedImages(void);
 void R_RendererFreeUnusedImages(void);
 image_t *R_FindFreeImage(void);
 void R_ImageList_f(void);
+/* Glow allowlist (cook --glowlist -> textures/glow.list): pre-baked set
+ * of "<dir>/<stem>_glow.wal" query strings. Consulted by GetGlowImage
+ * before touching FS; missing file = legacy probing (always allowed). */
+qboolean R_GlowAllowed(const char *glowname);
 void R_ScreenShot(void);
 void R_GetScreenPixels(byte *buffer, int w, int h);
 qboolean R_ImageHasFreeSpace(void);
