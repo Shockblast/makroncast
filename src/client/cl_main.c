@@ -27,6 +27,7 @@
 
 #include <errno.h>
 #include "header/client.h"
+#include "../backends/metrics/metrics_load.h"
 #include "menu/header/local.h"
 #include "input/header/input.h"
 
@@ -594,6 +595,9 @@ CL_Precache_f(void)
 		   from the previous map become dangling pointers. */
 		Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
+#if ENABLE_METRICS
+		MLOAD_Reset(cl.configstrings[CS_MODELS + 1]);
+#endif
 		CL_RegisterSounds();
 		CL_PrepRefresh();
 		return;

@@ -45,6 +45,7 @@ cvar_t *cl_metrics_threshold = NULL;
  */
 __attribute__((weak)) void VRAM_CvarsInit(void) { /* Plan 2: override */ }
 __attribute__((weak)) void PVRStats_CvarsInit(void) { }  /* display/metrics_pvr.c */
+__attribute__((weak)) void MLOAD_CvarsInit(void) { }     /* metrics_load.c (TEMP Fase 0b) */
                    void MEM_CvarsInit(void); /* declared in metrics_ram.c */
 __attribute__((weak)) void MEM_CvarsInit(void) { }
 /* __attribute__((weak)) void SNDMetrics_CvarsInit(void) { } */  /* future */
@@ -72,6 +73,7 @@ void Metrics_CvarsInit(void) {
 	 * No guard needed: the weak stub guarantees the symbol always exists. */
 	VRAM_CvarsInit();
 	PVRStats_CvarsInit();
+	MLOAD_CvarsInit();
 	MEM_CvarsInit();
 	/* SNDMetrics_CvarsInit(); */
 	/* Bridge_KOS_CvarsInit(); */

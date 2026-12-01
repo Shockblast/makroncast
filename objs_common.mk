@@ -226,6 +226,7 @@ REFRESH_LOADER_OBJS_ := \
 ifeq ($(MODE),debug)
 	METRICS_OBJS_ := \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
+		$(MAKRONCAST_SRC)/backends/metrics/metrics_load.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
 		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o \

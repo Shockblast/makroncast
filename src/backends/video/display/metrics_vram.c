@@ -221,13 +221,13 @@ void VRAM_Recompute(void) {
 	size_t used   = vram_bytes_used + lightmap_vram_bytes;
 	size_t budget = ComputeBudget();
 #ifdef RENDERER_PVR
-	Com_Printf("VRAM recomputed: %.2f MB used (budget: %u MB, %.0f%%; allocator tracked: %.2f MB)\n",
+	Com_DPrintf("VRAM recomputed: %.2f MB used (budget: %u MB, %.0f%%; allocator tracked: %.2f MB)\n",
 		used / 1048576.0,
 		(unsigned)(budget / 1048576),
 		budget ? (double)used * 100.0 / budget : 0.0,
 		PVR_VramTrackedBytes() / 1048576.0);
 #else
-	Com_Printf("VRAM recomputed: %.2f MB used (budget: %u MB, %.0f%%)\n",
+	Com_DPrintf("VRAM recomputed: %.2f MB used (budget: %u MB, %.0f%%)\n",
 		used / 1048576.0,
 		(unsigned)(budget / 1048576),
 		budget ? (double)used * 100.0 / budget : 0.0);

@@ -92,6 +92,8 @@ color = disabled #7f7f7f
     action "texture list"        "imagelist"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
+    action "load report"            "loadreport"
+    action "save load report (vmu)" "loadreport_save"
     action "cvarlist"            "cvarlist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"

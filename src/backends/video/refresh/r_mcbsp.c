@@ -20,6 +20,22 @@
 #include "../../../common/header/files.h"
 #include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
+#include "../../metrics/metrics_load.h"
+
+/* TEMPORAL Fase 0b: per-section world-load split (GD-ROM vs SH-4).
+ * In release MLOAD_Record is a no-op and this is a bare call. */
+#if ENABLE_METRICS
+#define MCBSP_MEASURED(sec, tag, stmt) \
+	do { \
+		int mcb_t0 = Sys_Milliseconds(); \
+		stmt; \
+		MLOAD_Record(MLOAD_MCB, tag, \
+			(unsigned)mcbr_sec_len[sec], \
+			(unsigned)(Sys_Milliseconds() - mcb_t0)); \
+	} while (0)
+#else
+#define MCBSP_MEASURED(sec, tag, stmt) stmt
+#endif
 
 #define MCBR_MAX_SECTIONS 26
 
@@ -459,6 +475,9 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	int i, count, n;
 	msurface_t **sorted;
 	int nsorted, k;
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 
 	count = MCBR_Count(MCB_SEC_RFACE, (int)sizeof(mcb_rface_t));
 	out = Hunk_Alloc(count * sizeof(*out));
@@ -526,6 +545,9 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	 * Large surfaces allocate first (fewer atlases, less VRAM);
 	 * polygon construction stays in map order. */
 	LM_BeginBuildingLightmaps(loadmodel);
+#if ENABLE_METRICS
+	mload_t0 = Sys_Milliseconds();
+#endif
 	out = loadmodel->surfaces;
 
 	sorted = NULL;
@@ -553,6 +575,13 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	}
 
 	LM_EndBuildingLightmaps();
+#if ENABLE_METRICS
+	/* Bake+seal (pack RGB565 + VRAM upload included): the SH-4 CPU
+	 * share of the world load. Bytes unknown here (atlas-owned); the
+	 * ms is the signal, rate is skipped for 0-byte rows. */
+	MLOAD_Record(MLOAD_LM, "lm:bake", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 }
 
 static void
@@ -973,18 +1002,18 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	/* load into heap - order matters: later stages take pointers into
 	   arrays allocated by earlier ones */
-	MCBSP_LoadVertexes(mod);
-	MCBSP_LoadEdges(mod);
-	MCBSP_LoadSurfedges(mod);
-	MCBSP_LoadLightdata(mod);
-	MCBSP_LoadPlanes(mod);
-	MCBSP_LoadTexinfo(mod);
-	MCBSP_LoadFaces(mod);
-	MCBSP_LoadMarksurfaces(mod);
-	MCBSP_LoadVisibility(mod);
-	MCBSP_LoadLeafs(mod);
-	MCBSP_LoadNodes(mod);
-	MCBSP_LoadSubmodels(mod);
+	MCBSP_MEASURED(MCB_SEC_RVERTEX, "mcbsp:vertex", MCBSP_LoadVertexes(mod));
+	MCBSP_MEASURED(MCB_SEC_REDGE, "mcbsp:edge", MCBSP_LoadEdges(mod));
+	MCBSP_MEASURED(MCB_SEC_RSURFEDGE, "mcbsp:surfedge", MCBSP_LoadSurfedges(mod));
+	MCBSP_MEASURED(MCB_SEC_LIGHTDATA, "mcbsp:lightdata", MCBSP_LoadLightdata(mod));
+	MCBSP_MEASURED(MCB_SEC_RPLANE, "mcbsp:plane", MCBSP_LoadPlanes(mod));
+	MCBSP_MEASURED(MCB_SEC_RTEXINFO, "mcbsp:texinfo", MCBSP_LoadTexinfo(mod));
+	MCBSP_MEASURED(MCB_SEC_RFACE, "mcbsp:face", MCBSP_LoadFaces(mod));
+	MCBSP_MEASURED(MCB_SEC_RMARKSURF, "mcbsp:marksurf", MCBSP_LoadMarksurfaces(mod));
+	MCBSP_MEASURED(MCB_SEC_RVIS, "mcbsp:vis", MCBSP_LoadVisibility(mod));
+	MCBSP_MEASURED(MCB_SEC_RLEAF, "mcbsp:leaf", MCBSP_LoadLeafs(mod));
+	MCBSP_MEASURED(MCB_SEC_RNODE, "mcbsp:node", MCBSP_LoadNodes(mod));
+	MCBSP_MEASURED(MCB_SEC_RSUBMODEL, "mcbsp:submodel", MCBSP_LoadSubmodels(mod));
 
 	FS_FCloseFile(f);
 

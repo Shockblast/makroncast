@@ -1,4 +1,5 @@
 #include "r_shared.h"
+#include "../../metrics/metrics_load.h"
 #include "../display/metrics_vram.h"
 #include "../../../common/header/mcbsp.h"
 #include "../../../common/header/mcmd.h"
@@ -636,6 +637,9 @@ R_ResolveBrushTextures(model_t *mod)
 void R_BeginRegistration(const char *model)
 {
 	char fullname[MAX_QPATH];
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 
 	registration_sequence++;
 	r_oldviewcluster = -1; /* force markleafs */
@@ -662,7 +666,17 @@ void R_BeginRegistration(const char *model)
 		}
 	}
 
+#if ENABLE_METRICS
+	/* Window opened earlier at the precache sites (before CL_RegisterSounds)
+	 * so SND rows survive; do NOT reset here (would wipe them). */
+	mload_t0 = Sys_Milliseconds();
+#endif
 	r_worldmodel = Mod_ForName(fullname, NULL, true);
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_MODEL, fullname,
+		(unsigned)r_worldmodel->extradatasize,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 	r_viewcluster = -1;
 
 	R_LoadMapFlares(model);
@@ -676,8 +690,20 @@ void R_BeginRegistration(const char *model)
 struct model_s *R_RegisterModel(const char *name)
 {
 	model_t *mod;
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 
+#if ENABLE_METRICS
+	mload_t0 = Sys_Milliseconds();
+#endif
 	mod = Mod_ForName(name, r_worldmodel, false);
+#if ENABLE_METRICS
+	if (mod)
+		MLOAD_Record(MLOAD_MODEL, name,
+			(unsigned)mod->extradatasize,
+			(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 	if (mod)
 	{
 		mod->registration_sequence = registration_sequence;
@@ -719,6 +745,7 @@ void R_EndRegistration(void)
 
 #if ENABLE_METRICS
 	VRAM_Recompute();   /* Safety hook: detects counter drift */
+	MLOAD_FinishMap();  /* TEMPORAL Fase 0b: close the registration window */
 #endif
 }
 

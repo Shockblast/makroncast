@@ -124,7 +124,7 @@ PVR_AliasScratch(void)
 			s_scrx = (float *)aligned;
 			s_scry = s_scrx + MAX_VERTS;
 			s_scrz = s_scry + MAX_VERTS;
-			Com_Printf("PVR_AliasScr: screen-hoist + LUT>%d on\n",
+			Com_DPrintf("PVR_AliasScr: screen-hoist + LUT>%d on\n",
 				PVR_ALIAS_LUT_MIN);
 		}
 	}
@@ -275,7 +275,7 @@ PVR_GlowPoolEnsure(void)
 	}
 	if (smax <= 0)
 	{
-		Com_Printf("PVR_GlowPool: no glowing models (reg %d)\n",
+		Com_DPrintf("PVR_GlowPool: no glowing models (reg %d)\n",
 			registration_sequence);
 		return;		/* no glowing models: pool stays NULL (malloc path) */
 	}
@@ -283,7 +283,7 @@ PVR_GlowPoolEnsure(void)
 	st = Mem_FindIsland("HunkPool");
 	if (!st)
 	{
-		Com_Printf("PVR_GlowPool: no HunkPool island\n");
+		Com_DPrintf("PVR_GlowPool: no HunkPool island\n");
 		return;
 	}
 	s_glowpool_buf = Mem_BufferCreate(st, "pvr_glow_pool",
@@ -291,11 +291,11 @@ PVR_GlowPoolEnsure(void)
 		TAG_RENDERER);
 	if (!s_glowpool_buf)
 	{
-		Com_Printf("PVR_GlowPool: create failed (%d slots x %d verts)\n",
+		Com_DPrintf("PVR_GlowPool: create failed (%d slots x %d verts)\n",
 			GLOW_POOL_SLOTS, smax);
 		return;		/* tight hunk: malloc fallback for this map */
 	}
-	Com_Printf("PVR_GlowPool: %d slots x %d verts (%d KB, reg %d)\n",
+	Com_DPrintf("PVR_GlowPool: %d slots x %d verts (%d KB, reg %d)\n",
 		GLOW_POOL_SLOTS, smax,
 		(int)(GLOW_POOL_SLOTS * smax * 4 * sizeof(float) / 1024),
 		registration_sequence);

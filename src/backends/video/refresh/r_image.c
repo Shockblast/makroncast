@@ -9,6 +9,7 @@
  */
 
 #include "r_shared.h"
+#include "../../metrics/metrics_load.h"
 
 image_t *r_images = NULL;
 int numr_images = 0;
@@ -204,6 +205,9 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	findimage_cache_t *slot;
 	uint32_t h;
 	int i;
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 
 	if (!name || !name[0])
 		return NULL;
@@ -281,7 +285,20 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	 * will eventually call R_LoadImage from stb.c and perform 
 	 * the final hardware/buffer upload.
 	 */
+	/* TEMPORAL Fase 0b: per-asset load timing (real loads only --
+	 * the cache-hit paths above return before this point). Bytes are
+	 * the texel upload equivalent (asset dims x 16 bpp); VQ file bytes
+	 * are smaller, GD-ROM vs SH-4 attribution comes from the rate. */
+#if ENABLE_METRICS
+	mload_t0 = Sys_Milliseconds();
+#endif
 	image = R_LoadPicBridge(clean_name, type);
+#if ENABLE_METRICS
+	if (image)
+		MLOAD_Record(MLOAD_TEX, lookup_name,
+			(unsigned)(image->asset_width * image->asset_height * 2),
+			(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 	Metrics_AccumulateCount("R_ImgLoad", 1);
 	if (image)
 		FindImage_CacheFill(lookup_name, type, image);

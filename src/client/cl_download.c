@@ -25,6 +25,7 @@
  */
 
 #include "header/client.h"
+#include "../backends/metrics/metrics_load.h"
 
 extern cvar_t *allow_download;
 extern cvar_t *allow_download_players;
@@ -542,6 +543,9 @@ CL_RequestNextDownload(void)
 	dlquirks.filelist = true;
 #endif
 
+#if ENABLE_METRICS
+	MLOAD_Reset(cl.configstrings[CS_MODELS + 1]);
+#endif
 	CL_RegisterSounds();
 	CL_PrepRefresh();
 

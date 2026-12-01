@@ -34,6 +34,7 @@
 #include <ramcast/ramcast_debug.h>
 #endif
 #include "../header/client.h"
+#include "../../backends/metrics/metrics_load.h"
 #include "../../backends/sound/music/music_main.h"
 #include "../../backends/sound/music/music_main.h"
 
@@ -842,6 +843,12 @@ S_EndRegistration(void)
 {
 	int i;
 	sfx_t *sfx;
+#if ENABLE_METRICS
+	int mload_t0;
+	sfxcache_t *mload_sc;
+	qboolean mload_fresh;
+	unsigned mload_bytes;
+#endif
 
 	/* free any sounds not from this registration sequence */
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
@@ -872,7 +879,28 @@ S_EndRegistration(void)
 			continue;
 		}
 
+#if ENABLE_METRICS
+		/* Fresh loads only: already-cached (snd_restart, same-session
+		 * re-prep) and failed loads would only add noise rows. */
+		mload_fresh = (sfx->cache == NULL);
+		mload_t0 = Sys_Milliseconds();
+#endif
+#if ENABLE_METRICS
+		mload_sc = S_LoadSound(sfx);
+#else
 		S_LoadSound(sfx);
+#endif
+#if ENABLE_METRICS
+		if (mload_fresh && mload_sc)
+		{
+			mload_bytes = 0;
+#if USE_OPENAL
+			mload_bytes = (unsigned)mload_sc->size;
+#endif
+			MLOAD_Record(MLOAD_SND, sfx->name, mload_bytes,
+				(unsigned)(Sys_Milliseconds() - mload_t0));
+		}
+#endif
 	}
 
 	s_registering = false;
