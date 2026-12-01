@@ -418,6 +418,8 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 		}
 		for (k = 0; k < n; k++, in++, out++, i++)
 		{
+		struct image_s *image;
+		const char *ti_name = names + i * MCB_TEXNAME_SIZE;
 		int next = LittleLong(in->next_idx);
 
 		for (int j = 0; j < 4; j++)
@@ -430,38 +432,13 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 		out->numframes = LittleLong(in->numframes);
 		out->next = (next >= 0) ? loadmodel->texinfo + next : NULL;
 
-		/* Images resolve in a later pass (MCBSP_ResolveTexinfoImages),
-		 * after the .mcbsp is closed: R_FindImage opens one .pvr per
-		 * material, and doing that mid-stream turns every texture
-		 * into a GD-ROM seek-out/seek-in pair. Nothing between here
-		 * and the resolve pass dereferences texinfo->image (faces,
-		 * subdivisions and lightmaps are pure geometry). */
-		out->image = NULL;
-		out->glow_image = NULL;
-		}
-	}
-}
-
-/*
- * Second texinfo pass: resolve images with the .mcbsp already closed.
- * Runs once per world load, before any draw can reference the world.
- * Missing textures keep the classic fallback (r_notexture + message).
- */
-static void
-MCBSP_ResolveTexinfoImages(model_t *loadmodel)
-{
-	mtexinfo_t *out;
-	const char *names;
-	int i;
-
-	out = loadmodel->texinfo;
-	names = loadmodel->texnames;
-
-	for (i = 0; i < loadmodel->numtexinfo; i++, out++)
-	{
-		struct image_s *image;
-		const char *ti_name = names + i * MCB_TEXNAME_SIZE;
-
+		/* NOTE: images MUST resolve here, not in a later pass.
+		 * LM_BuildPolygonFromSurface (faces, below) bakes texture UVs
+		 * as s/width t/height via LM_FillPolyVert: with image still
+		 * NULL the polygons get infinite UVs and sample the clamped
+		 * edge texel (flat world, warp water unaffected). Deferring
+		 * R_FindImage past the faces pass is not an option without
+		 * splitting vert-build from UV-normalize. */
 		image = NULL;
 		if (ti_name[0])
 		{
@@ -487,6 +464,7 @@ MCBSP_ResolveTexinfoImages(model_t *loadmodel)
 		else
 		{
 			out->glow_image = NULL;
+		}
 		}
 	}
 }
@@ -1045,12 +1023,6 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	MCBSP_MEASURED(MCB_SEC_RSUBMODEL, "mcbsp:submodel", MCBSP_LoadSubmodels(mod));
 
 	FS_FCloseFile(f);
-
-	/* Images resolve with the container closed: each R_FindImage opens
-	 * its own .pvr, and interleaving that with the section streaming
-	 * above turns every material into a GD-ROM seek-out/seek-in pair.
-	 * Nothing before this point dereferences texinfo->image. */
-	MCBSP_ResolveTexinfoImages(mod);
 
 	/* Load-time scratch no longer needed - free it (see the alloc note). */
 	Z_Free(mcbr_scratch);

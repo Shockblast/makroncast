@@ -94,8 +94,14 @@ Discos viejos siguen funcionando (más lentos).
   final y 18 pegado a 17; validador relajado a contigüidad en orden de
   directorio; trial base1 verificado: 24 secciones en orden, contiguo).
   Requiere re-bake total + re-medir en HW. Discos viejos siguen valiendo.
-- [x] 3.1 Texturas diferidas implementado (`MCBSP_ResolveTexinfoImages`
-  tras `FS_FCloseFile`; verificado: nada en construcción usa `image`).
+- [x] 3.1 Texturas diferidas: REVERTIDO (dic-2026, con lección). El pase
+  diferido dejaba `texinfo->image = NULL` durante `MCBSP_LoadFaces`, y
+  `LM_FillPolyVert` hornea los UV como `s/width t/height` en tiempo de
+  construcción → UVs infinitos → sampling clampado al borde = mundo plano
+  (agua warp a salvo por `R_SubdivideSurface`, modelos por skins).
+  Confirmado en captura de Flycast. Los UV horneados exigen imagen resuelta
+  antes de faces; diferir requeriría partir vert-build de UV-normalize
+  (item futuro, solo si GD-ROM lo justifica con números).
 - [ ] 3.2 Anillo 64→128/256 KB si la zona lo permite (validar en HW con mem
   stats; el comentario dice que 320 KB no cabía en 2ª carga).
 - Esperado: MCB 8.5 s → ~3-4 s (suelo 2.2 MB ≈ 2 s). El mayor mordisco
