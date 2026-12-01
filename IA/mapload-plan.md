@@ -171,6 +171,8 @@ Implementado dic-2026 (pendiente medir en HW):
   subido a 64 (`MAX_QPATH`).
 - Contadores `FS_Stat` (probes de existencia) y `DL_Start` (descargas
   iniciadas) para separar stats de transfers en el precache.
+- Filas `PHASE` (`phase:endreg`, `phase:sky`) para las zonas ciegas del
+  registro (purge VRAM, probes de sky fallidos).
 
 Hallazgo dic-2026: la ventana completa revela que el titular real en
 serial-SD es ~92 s, no 17 s: ~66 s sin atribuir entre `CL_Precache_f` y

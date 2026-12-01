@@ -193,6 +193,11 @@ MLOAD_KindName(int kind)
 		return "LM";
 	}
 
+	if (kind == MLOAD_PHASE)
+	{
+		return "PHASE";
+	}
+
 	return "MAP";
 }
 

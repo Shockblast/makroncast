@@ -23,7 +23,7 @@ Stdlib only. Never modifies the input.
 import re
 import sys
 
-ENTRY = re.compile(r"MLOAD (TEX|MODEL|SND|MCB|LM|MAP) (\d+) (\d+) (\S+)\s*$")
+ENTRY = re.compile(r"MLOAD (TEX|MODEL|SND|MCB|LM|MAP|PHASE) (\d+) (\d+) (\S+)\s*$")
 SUMMARY = re.compile(r"MLOAD-SUMMARY (.*)$")
 WORST = re.compile(r"MLOAD-WORST (.*)$")
 COUNTER = re.compile(r"MLOAD-COUNTER (.*)$")

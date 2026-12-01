@@ -24,7 +24,8 @@ typedef enum {
 	MLOAD_MCB = 3,    /* one MCBSP render-section convert (world-internal split) */
 	MLOAD_LM = 4,     /* lightmap bake+seal for the world (world-internal split) */
 	MLOAD_MAP = 5,    /* whole RegisterSounds..R_EndRegistration window */
-	MLOAD_KINDS = 6
+	MLOAD_PHASE = 6,  /* sub-phase aggregate (endreg purge, sky probes) */
+	MLOAD_KINDS = 7
 } mload_kind_t;
 
 #if ENABLE_METRICS

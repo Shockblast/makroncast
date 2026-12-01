@@ -27,6 +27,7 @@
 #include "header/client.h"
 #include "input/header/input.h"
 #include "../backends/video/refresh/r_shared.h"
+#include "../backends/metrics/metrics_load.h"
 
 /* development tools for weapons */
 int gun_frame;
@@ -283,6 +284,9 @@ CL_PrepRefresh(void)
 	char *name;
 	float rotate;
 	vec3_t axis;
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 
 	if (!cl.configstrings[CS_MODELS + 1][0])
 	{
@@ -365,7 +369,15 @@ CL_PrepRefresh(void)
 	 * stale VRAM from the previous map is released first, so the sky
 	 * faces (uploaded last, ~110KB) don't starve behind it. The sky
 	 * images just registered carry the current sequence and are kept. */
+#if ENABLE_METRICS
+	mload_t0 = Sys_Milliseconds();
+#endif
 	R_EndRegistration();
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_PHASE, "phase:endreg", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+	mload_t0 = Sys_Milliseconds();
+#endif
 
 	/* set sky textures and speed */
 	Com_Printf("sky\r");
@@ -373,6 +385,10 @@ CL_PrepRefresh(void)
 	rotate = (float)strtod(cl.configstrings[CS_SKYROTATE], (char **)NULL);
 	sscanf(cl.configstrings[CS_SKYAXIS], "%f %f %f", &axis[0], &axis[1], &axis[2]);
 	R_SetSky(cl.configstrings[CS_SKY], rotate, axis);
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_PHASE, "phase:sky", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 
 	Com_Printf("                                     \r");
 
