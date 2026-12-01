@@ -577,8 +577,8 @@ Mod_LoadMCMD2
 
 Phase 2: parse the hunk-resident container in place (no copy, no
 expand). Only the 68 B header + 2 slots stay resident besides the
-file itself. Bounds are computed by decoding every frame once here
-(load time); the draw cache starts empty.
+file itself. Bounds come from the record grids (no vert decode);
+the draw cache starts empty.
 =================
 */
 void *
@@ -589,10 +589,8 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	mcmd_t m;
 	mcmdmodel_t *mm;
 	byte *file;
-	float sc[3], tr[3];
-	int slottize, scaf_len, f, v, a, i;
+	int slottize, scaf_len, f, a, i;
 	int conv;
-	float w;
 
 	if (MCMD_OpenBuffer(&m, buffer, modfilelen) != 0)
 	{
@@ -649,35 +647,79 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 			it_skin);
 	}
 
-	/* Exact bounds: decode every frame once (load time only). Both
-	   platforms are little-endian, so in-file sections need no swap,
-	   same as the in-place MD2 path. */
+	/* Bounds from the record grids (no vert decode). Decoded world is
+	 * tr + byte*sc with byte in [0,255], so every frame lies inside
+	 * its grid by construction: v1 carries the tight MD2 grids per
+	 * frame (exact except degenerate tool-quirk frames), v2 carries
+	 * the group union boxes (looser but safe: a superset only culls
+	 * less, never wrongly). boundcheck in mcmd2lab verified this over
+	 * the shipped corpus (154/160 exact, 6 degenerate-but-contained).
+	 * Both platforms are little-endian, so in-file floats need no
+	 * swap; memcpy keeps the possibly-unaligned record reads safe
+	 * on SH-4. */
 	for (a = 0; a < 3; a++)
 	{
 		mins[a] = 1e30f;
 		maxs[a] = -1e30f;
 	}
 
-	for (f = 0; f < mm->hdr.num_frames; f++)
+	if (m.version == MCMD_VERSION_1)
 	{
-		byte *verts;
-
-		verts = mcmd_slot(mm, 0) + MCMD_SLOT_HDR;
-		if (MCMD_Decode(&mm->mcmd, f, sc, tr, verts) != 0)
+		for (f = 0; (uint32_t)f < m.num_frames; f++)
 		{
-			Com_Printf("%s: %s frame %d: %s\n", __func__, mod_name, f,
-				mm->mcmd.error ? mm->mcmd.error : "decode failed");
-			return NULL;
+			const byte *rec;
+			float gsc[3], gtr[3];
+
+			/* Structural fail-fast (replaces the old full-decode
+			 * validation): kind byte + offset inside the file.
+			 * Payload overruns stay bounded by the decoder's
+			 * avail-limited bit reader and freeze gracefully
+			 * at draw time, same as before. */
+			if (m.framedir[f] >= (uint32_t)modfilelen ||
+				m.framedir[f] + 25 > (uint32_t)modfilelen ||
+				file[m.framedir[f]] > 1)
+			{
+				Com_Printf("%s: %s frame %d: bad record\n",
+					__func__, mod_name, f);
+				return NULL;
+			}
+
+			rec = file + m.framedir[f];
+			memcpy(gsc, rec + 1, 12);
+			memcpy(gtr, rec + 13, 12);
+			for (a = 0; a < 3; a++)
+			{
+				if (gtr[a] < mins[a])
+					mins[a] = gtr[a];
+				if (gtr[a] + 255.0f * gsc[a] > maxs[a])
+					maxs[a] = gtr[a] + 255.0f * gsc[a];
+			}
 		}
-		for (v = 0; v < mm->hdr.num_xyz; v++)
+	}
+	else
+	{
+		/* v2 grids live in the group table (validated by OpenBuffer);
+		 * still fail fast on truncated/garbage frame records. */
+		for (f = 0; (uint32_t)f < m.num_frames; f++)
+		{
+			if (m.framedir[f] >= (uint32_t)modfilelen ||
+				m.framedir[f] + 1 > (uint32_t)modfilelen ||
+				file[m.framedir[f]] > 1)
+			{
+				Com_Printf("%s: %s frame %d: bad record\n",
+					__func__, mod_name, f);
+				return NULL;
+			}
+		}
+
+		for (i = 0; (uint32_t)i < m.num_groups; i++)
 		{
 			for (a = 0; a < 3; a++)
 			{
-				w = tr[a] + verts[v * 4 + a] * sc[a];
-				if (w < mins[a])
-					mins[a] = w;
-				if (w > maxs[a])
-					maxs[a] = w;
+				if (m.gtrans[i * 3 + a] < mins[a])
+					mins[a] = m.gtrans[i * 3 + a];
+				if (m.gtrans[i * 3 + a] + 255.0f * m.gscale[i * 3 + a] > maxs[a])
+					maxs[a] = m.gtrans[i * 3 + a] + 255.0f * m.gscale[i * 3 + a];
 			}
 		}
 	}

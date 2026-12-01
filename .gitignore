@@ -46,6 +46,7 @@ __pycache__/
 .opencode
 # experiment labs (standalone, build with make)
 stuff/experiments/*/verify
+stuff/experiments/*/boundcheck
 stuff/experiments/*/simworld
 stuff/experiments/*/view
 stuff/experiments/*/fanstrip_verify

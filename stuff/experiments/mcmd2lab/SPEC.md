@@ -108,3 +108,10 @@ rest (-255..255) : `111` + 9 bits
   (there are 4–5 tiny models where VLC expands, e.g. `deadbods/dude`).
 - v1 does not touch geometry, skins or glcmds: the saving comes only
   from frames (~92–97% of the file in practice).
+- Grids are bounds: the engine reads per-frame (v1) / per-group (v2)
+  scale/translate as the model bbox without decoding verts. World is
+  `tr + byte*sc` with byte in [0,255], so every frame is contained in
+  its grid by construction. Encoders must preserve this: v1 grids stay
+  the tight MD2 ones (exact except degenerate tool-quirk frames, which
+  only cull marginally less), v2 grids stay the group union box.
+  Gate: `make boundcheck-check` (160/160 shipped files contained).
