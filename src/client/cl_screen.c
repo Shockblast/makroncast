@@ -692,6 +692,16 @@ SCR_DrawConsole(void)
 
 	if ((cls.state == ca_disconnected) || (cls.state == ca_connecting))
 	{
+		/* Fullscreen console, unless the menu owns a disconnected
+		 * screen (boot menu): translucent menu panels can't cover PT
+		 * text on every TA (lists render OP, TR, PT in fixed order),
+		 * so the menu would sit under its own console. Connecting
+		 * keeps the console (progress text matters there). */
+		if (cls.key_dest == key_menu && cls.state == ca_disconnected)
+		{
+			return;
+		}
+
 		/* forced full screen console */
 		Con_DrawConsole(1.0);
 		return;
@@ -1888,17 +1898,23 @@ SCR_UpdateScreen(void)
 
 			Metrics_Begin("SCR_2D");
 			Metrics_Begin("SCR_Stats");
-			Metrics_Begin("SCR_Crosshair");
-			SCR_DrawGameCrosshair();
-			Metrics_End();   /* SCR_Crosshair */
+			/* Game HUD only exists with a live view: at boot/menu
+			 * without gameplay there is no crosshair, health or ammo
+			 * (stale cl.frame would show dummy values instead). */
+			if (cls.state == ca_active && cl.refresh_prepped)
+			{
+				Metrics_Begin("SCR_Crosshair");
+				SCR_DrawGameCrosshair();
+				Metrics_End();   /* SCR_Crosshair */
 
-			Metrics_Begin("SCR_HUDLayout");
-			SCR_DrawStats();
-			Metrics_End();   /* SCR_HUDLayout */
+				Metrics_Begin("SCR_HUDLayout");
+				SCR_DrawStats();
+				Metrics_End();   /* SCR_HUDLayout */
 
-			Metrics_Begin("SCR_Speed");
-			SCR_DrawSpeed();
-			Metrics_End();   /* SCR_Speed */
+				Metrics_Begin("SCR_Speed");
+				SCR_DrawSpeed();
+				Metrics_End();   /* SCR_Speed */
+			}
 			Metrics_End();   /* SCR_Stats */
 
 			if (cl.frame.playerstate.stats[STAT_LAYOUTS] & 1)
