@@ -584,6 +584,13 @@ CL_InvalidateDrawModels(void)
 static void
 CL_Precache_f(void)
 {
+#if ENABLE_METRICS
+	/* Window start (single point: download resumes re-enter
+	 * CL_RequestNextDownload directly and must NOT reset). Covers the
+	 * skin-sniffing loop below, so phantom reads land in the table.
+	 * MAP titular grows to include the precache loop itself. */
+	MLOAD_Reset(cl.configstrings[CS_MODELS + 1]);
+#endif
 	/* Yet another hack to let old demos work */
 	if (Cmd_Argc() < 2)
 	{
@@ -595,9 +602,6 @@ CL_Precache_f(void)
 		   from the previous map become dangling pointers. */
 		Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
 		CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
-#if ENABLE_METRICS
-		MLOAD_Reset(cl.configstrings[CS_MODELS + 1]);
-#endif
 		CL_RegisterSounds();
 		CL_PrepRefresh();
 		return;

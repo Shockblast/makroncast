@@ -86,6 +86,10 @@ CL_RequestNextDownload(void)
 	unsigned int map_checksum; /* for detecting cheater maps */
 	char fn[MAX_OSPATH];
 	dmdl_t *pheader;
+#if ENABLE_METRICS
+	int mload_t0;
+	int mload_size;
+#endif
 
 	if (precacherIteration == 0)
 	{
@@ -184,8 +188,28 @@ CL_RequestNextDownload(void)
 				/* checking for skins in the model */
 				if (!precache_model)
 				{
+#if ENABLE_METRICS
+					/* Phantom read: full model load just to enumerate
+					 * skin names for the downloader. Timed separately
+					 * (":sniff" suffix so dedup keeps the real
+					 * registration row too). Only the local,
+					 * no-download path records: download resumes
+					 * return early below. */
+					mload_t0 = Sys_Milliseconds();
+					mload_size = FS_LoadFile(cl.configstrings[precache_check],
+							(void **)&precache_model);
+					if ((mload_size > 0) && precache_model)
+					{
+						MLOAD_Record(MLOAD_MODEL,
+							va("%s:sniff",
+								cl.configstrings[precache_check]),
+							(unsigned)mload_size,
+							(unsigned)(Sys_Milliseconds() - mload_t0));
+					}
+#else
 					FS_LoadFile(cl.configstrings[precache_check],
 							(void **)&precache_model);
+#endif
 
 					if (!precache_model)
 					{
@@ -543,9 +567,6 @@ CL_RequestNextDownload(void)
 	dlquirks.filelist = true;
 #endif
 
-#if ENABLE_METRICS
-	MLOAD_Reset(cl.configstrings[CS_MODELS + 1]);
-#endif
 	CL_RegisterSounds();
 	CL_PrepRefresh();
 
