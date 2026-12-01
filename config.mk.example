@@ -61,7 +61,7 @@ KOS_HEADROOM_KB := 16
 # no (default, safe): dbgio stays null without dcload and all serial
 #      writes are compiled out. Use this for DreamShell / SD-adapter
 #      boots, where SCIF traffic can disturb the SD card in SPI mode.
-WITH_SERIAL := yes
+WITH_SERIAL := no
 
 # --- Memory Wrapping ---
 # Route third-party malloc/free through ramcast for unified memory metrics.

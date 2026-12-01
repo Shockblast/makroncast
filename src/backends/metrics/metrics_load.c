@@ -63,6 +63,10 @@ static char mload_map[MLOAD_NAMELEN];
 static int mload_map_t0;
 static int mload_map_ms;
 static qboolean mload_map_done;
+/* Run context (medium/setup), set by hand per run: menu field or
+ * `set mload_note sdserial` (archived). Single token (spaces -> '_'). */
+static char mload_note[MLOAD_NAMELEN];
+static cvar_t *mload_note_cvar;
 
 /* Counter names (existing timers) quoted in the report. */
 static const char *mload_watched[] = {
@@ -109,6 +113,8 @@ MLOAD_Reset(const char *map)
 {
 	const char *base;
 	const char *dot;
+	const char *note;
+	char *k;
 
 	mload_count = 0;
 	mload_overflow = false;
@@ -124,6 +130,16 @@ MLOAD_Reset(const char *map)
 	if (dot)
 	{
 		*(char *)dot = '\0';
+	}
+	note = (mload_note_cvar && mload_note_cvar->string) ?
+		mload_note_cvar->string : "";
+	Q_strlcpy(mload_note, note, sizeof(mload_note));
+	for (k = mload_note; *k; k++)
+	{
+		if (*k <= ' ')
+		{
+			*k = '_';
+		}
 	}
 	mload_map_t0 = Sys_Milliseconds();
 }
@@ -352,8 +368,9 @@ MLOAD_Report(void)
 	int i;
 	int kind;
 
-	Com_Printf("MLOAD-BEGIN map=%s rows=%d%s\n",
-		mload_map, mload_count, mload_overflow ? " OVERFLOW" : "");
+	Com_Printf("MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
+		mload_map, mload_count, mload_note,
+		mload_overflow ? " OVERFLOW" : "");
 
 	/* Full per-entry table: console/serial only, never the VMU file. */
 	for (i = 0; i < mload_count; i++)
@@ -553,8 +570,9 @@ MLOAD_SaveVMU(void)
 	mload_vmupos = 0;
 	mload_vmubuf[0] = '\0';
 
-	Com_sprintf(line, sizeof(line), "MLOAD-BEGIN map=%s rows=%d%s\n",
-		mload_map, mload_count, mload_overflow ? " OVERFLOW" : "");
+	Com_sprintf(line, sizeof(line), "MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
+		mload_map, mload_count, mload_note,
+		mload_overflow ? " OVERFLOW" : "");
 	MLOAD_EmitVMU(line);
 
 	/* Full per-entry table (fits: ~70 B/row; base1 ~450 rows ~= 32 KB).
@@ -607,6 +625,7 @@ MLOAD_CvarsInit(void)
 {
 	Cmd_AddCommand("loadreport", MLOAD_Report_f);
 	Cmd_AddCommand("loadreport_save", MLOAD_SaveVMU_f);
+	mload_note_cvar = Cvar_Get("mload_note", "", CVAR_ARCHIVE);
 }
 
 #endif /* ENABLE_METRICS */

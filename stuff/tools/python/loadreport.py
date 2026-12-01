@@ -3,7 +3,7 @@
 
 The device prints parse-friendly lines (TEMPORAL Fase 0b, see
 IA/PLAN-sh4der-pvr.md):
-  MLOAD-BEGIN map=<name> rows=<n>[ OVERFLOW]
+  MLOAD-BEGIN map=<name> rows=<n> note=<run-note>[ OVERFLOW]
   MLOAD <KIND> <ms> <bytes> <name>      (full table; serial only)
   MLOAD-SUMMARY KIND=<k> count=.. total_ms=.. avg_ms=.. min_ms=.. ...
   MLOAD-WORST kbs=.. ms=.. bytes=.. kind=.. name=..
