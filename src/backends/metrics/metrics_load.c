@@ -44,7 +44,7 @@
 #if ENABLE_METRICS
 
 #define MLOAD_MAX 2048
-#define MLOAD_NAMELEN 48
+#define MLOAD_NAMELEN 64
 #define MLOAD_WORST 15
 #define MLOAD_VMU_NAME "MKLOAD"
 #define MLOAD_VMU_BUFSIZE (90 * 1024)
@@ -72,6 +72,7 @@ static cvar_t *mload_note_cvar;
 static const char *mload_watched[] = {
 	"R_ImgLoad", "R_ImgScan",
 	"MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit", "MCMD_Steps",
+	"FS_Stat", "DL_Start",
 	NULL
 };
 

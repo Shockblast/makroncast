@@ -851,6 +851,10 @@ CL_CheckOrDownloadFile(const char *filename)
 		MSG_WriteString(&cls.netchan.message, va("download %s", cls.downloadname));
 	}
 
+	/* Download actually started (resume or fresh): the wait that
+	 * follows (server roundtrips / HTTP) is invisible in the per-file
+	 * rows, so count starts to tell stats apart from transfers. */
+	Metrics_AccumulateCount("DL_Start", 1);
 	cls.downloadnumber++;
 	cls.forcePacket = true;
 

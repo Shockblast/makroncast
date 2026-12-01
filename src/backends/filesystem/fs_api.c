@@ -941,6 +941,11 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 
 	if (buffer == NULL)
 	{
+		/* Pure existence/size probe (FS_FileExists): no bytes move,
+		 * but the open + size probe + close still costs syscalls
+		 * (and GD-ROM seeks) per call. Counted separately from
+		 * real reads so the precache storm can be attributed. */
+		Metrics_AccumulateCount("FS_Stat", 1);
 		FS_FCloseFile(f);
 		return size;
 	}

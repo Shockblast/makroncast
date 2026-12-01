@@ -166,7 +166,18 @@ Implementado dic-2026 (pendiente medir en HW):
 - Ventana al inicio de `CL_Precache_f` (cubre el loop de sniffing; los
   resumes de `CL_RequestNextDownload` ya no la resetean).
 - Filas `:sniff` (`MODEL <modelo>:sniff`, bytes = tamaño) que aíslan la
-  lectura fantasma sin colisionar con la fila de registro.
+  lectura fantasma. OJO: `MLOAD_NAMELEN` era 48 y truncaba nombres largos
+  (`:sniff` incluido) rompiendo atribuciones y colisionando en dedup;
+  subido a 64 (`MAX_QPATH`).
+- Contadores `FS_Stat` (probes de existencia) y `DL_Start` (descargas
+  iniciadas) para separar stats de transfers en el precache.
+
+Hallazgo dic-2026: la ventana completa revela que el titular real en
+serial-SD es ~92 s, no 17 s: ~66 s sin atribuir entre `CL_Precache_f` y
+`R_EndRegistration` (stats `FS_FileExists` por configstring + posibles
+esperas de descarga; el sniff suma solo ~1.4 s). Próximo reporte lo
+desglosa; candidatos según salga: cachear stats del precache, filtrar
+descargas en local, o timeouts HTTP.
 Queda: 5.2 colapsar opens en `Mod_ForName` (1 open + 1 read por modelo).
 
 - [ ] 5.1 Eliminar la lectura fantasma de `CL_RequestNextDownload`
