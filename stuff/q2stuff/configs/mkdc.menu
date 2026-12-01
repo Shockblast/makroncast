@@ -91,6 +91,8 @@ color = disabled #7f7f7f
     action "effects setup" pushmenu effects
     blank
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
+    blank
+    action "DEV mode" "menu_load mkdc_dev.menu"
 
 [video]
     cursor = glyph
