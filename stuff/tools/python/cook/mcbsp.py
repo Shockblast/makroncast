@@ -724,9 +724,29 @@ FLAG_HAS_RENDER = 1 << 1
 FLAG_HAS_LIGHTDATA = 1 << 2
 
 
+# ── On-disc section order (read order, not ID order) ─────────────────
+#
+# The engine streams each pass once (collision, then render); the old
+# sorted-by-ID layout made both passes seek back and forth (~47 seeks
+# for 2.2 MB on base1, ~550 KB/s effective). Explicit directory offsets
+# keep old files loading; new bakes sweep. Render reads LIGHTDATA(25)
+# 4th (bulk, 1 op anywhere) so it sits 4th for a single sweep.
+READ_ORDER = [
+    # collision pass (CM_TryLoadMCBSP call order)
+    SEC_CMAPSURFACE, SEC_CLEAF, SEC_CLEAFBRUSH, SEC_CPLANE,
+    SEC_CBRUSH, SEC_CBRUSHSIDE, SEC_CNODE, SEC_CMODEL,
+    SEC_CAREA, SEC_CAREAPORTAL, SEC_VIS, SEC_ENTSTRING,
+    # render pass (Mod_LoadBrushModelMCBSP call order; 21 obsolete)
+    SEC_RVERTEX, SEC_REDGE, SEC_RSURFEDGE, SEC_LIGHTDATA,
+    SEC_RPLANE, SEC_RTEXINFO, SEC_RTEXNAME, SEC_RFACE,
+    SEC_RMARKSURF, SEC_RLEAF, SEC_RNODE, SEC_RSUBMODEL,
+]
+
+
 def assemble(ctx: dict) -> bytes:
     sections = ctx['sections']
-    ids = sorted(sections)
+    ids = [s for s in READ_ORDER if s in sections]
+    ids += sorted(s for s in sections if s not in READ_ORDER)
     flags = 0
     if SEC_CMODEL in sections:
         flags |= FLAG_HAS_COLLISION
@@ -768,12 +788,14 @@ def parse_mcbsp(data: bytes) -> dict:
     for _ in range(nsec):
         sid, soff, ssize = F_DIR_ENTRY.unpack_from(data, off)
         off += DIR_ENTRY_SIZE
-        sections[sid] = (soff, ssize)
-    for sid, (soff, ssize) in sorted(sections.items()):
+        # Contiguity in directory order (not ID order: since the
+        # read-order layout, sections tile the file as listed).
         if soff != end:
-            raise ValueError(f"section {sid}: non-contiguous offset")
+            raise ValueError(f"section {sid}: non-contiguous offset "
+                             f"(want {end}, got {soff})")
         if sid in SECTION_STRIDE and ssize % SECTION_STRIDE[sid]:
             raise ValueError(f"section {sid}: size not multiple of stride")
+        sections[sid] = (soff, ssize)
         end = soff + ssize + ((-ssize) % ALIGN)
     return {'version': ver, 'flags': flags, 'bsp_size': bsp_size,
             'crc': crc, 'checksum': checksum, 'sections': sections}
