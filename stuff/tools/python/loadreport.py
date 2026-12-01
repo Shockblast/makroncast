@@ -14,6 +14,8 @@ Usage:
   python3 loadreport.py serial.log        # full table + checks
   python3 loadreport.py MKLOAD            # VMU file (summary only)
   python3 loadreport.py --check serial.log  # exit 1 on OVERFLOW / parse error
+  python3 loadreport.py --sort MKLOAD.vms > disc-sort.txt
+                                          # mkdcdisc -S sort file (load order)
 
 Stdlib only. Never modifies the input.
 """
@@ -37,12 +39,61 @@ def parse_kv(text):
     return out
 
 
+def sort_paths(kind, name):
+    """MLOAD row -> candidate disc paths (disc-root-relative).
+
+    Load order in the report becomes placement order: the generator
+    assigns outer-edge weights in first-seen order. Unmatched candidates
+    only produce mkdcdisc warnings, so ambiguous codecs emit both.
+    """
+    if kind == "TEX":
+        return [f"/baseq2/{name}.pvr"]
+    if kind == "MODEL":
+        n = name[:-len(":sniff")] if name.endswith(":sniff") else name
+        if not n or n.startswith("*"):
+            return []
+        if n.endswith(".bsp"):
+            return [f"/baseq2/{n[:-len('.bsp')]}.mcbsp"]
+        if n.endswith(".md2"):
+            return [f"/baseq2/{n[:-len('.md2')]}.mcmd2"]
+        if n.endswith(".sp2"):
+            return [f"/baseq2/{n}"]
+        return []
+    if kind == "SND":
+        n = name[1:] if name.startswith("#") else name
+        for ext in (".adpcm", ".wav", ".ogg"):
+            if n.lower().endswith(ext):
+                n = n[: -len(ext)]
+                break
+        return [f"/baseq2/sound/{n}{e}" for e in (".adpcm", ".wav")]
+    return []
+
+
+def emit_sort(entries):
+    """Print a mkdcdisc -S sort file: load order -> outer edge."""
+    print("# mkdcdisc sort file generated from MLOAD load order.")
+    print("# Higher lines load first; all weights negative (outer edge).")
+    print("# Unmatched paths only warn; duplicates share the top weight.")
+    seen = set()
+    weight = -10000
+    for kind, _ms, _by, name in entries:
+        for p in sort_paths(kind, name):
+            if p in seen:
+                continue
+            seen.add(p)
+            print(f"{p} {weight}")
+            weight += 10
+
+
 def main(argv):
     check = False
+    sort = False
     paths = []
     for a in argv[1:]:
         if a == "--check":
             check = True
+        elif a == "--sort":
+            sort = True
         elif a in ("-h", "--help"):
             print(__doc__)
             return 0
@@ -63,6 +114,9 @@ def main(argv):
             continue
 
         entries = [m.groups() for m in (ENTRY.search(l) for l in lines) if m]
+        if sort:
+            emit_sort(entries)
+            continue
         begins = [m.group(1) for m in (BEGIN.search(l) for l in lines) if m]
         overflows = [l for l in lines if "OVERFLOW" in l and l.startswith("MLOAD-BEGIN")]
         ends = [l for l in lines if l.startswith("MLOAD-END")]

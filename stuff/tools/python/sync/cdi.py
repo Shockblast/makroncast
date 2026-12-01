@@ -661,7 +661,8 @@ def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
                   f"{os.path.relpath(str(main_elf), os.getcwd())} "
                   f"--directory-contents <stage> --output "
                   f"{os.path.relpath(str(cdi_path), os.getcwd())} "
-                  "--allow-overwrite " + " ".join(meta_args))
+                  "--allow-overwrite " + " ".join(meta_args) +
+                  (f" --sort-file {flags['sort_file']}" if flags.get("sort_file") else ""))
         finally:
             shutil.rmtree(str(stage), ignore_errors=True)
         return
@@ -694,6 +695,11 @@ def cmd_cdi(flags: dict = {}):
 
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     cdi_path = direct_cdi_path(minimal, rend, type_, snd)
+
+    sort_file = flags.get("sort_file")
+    if sort_file and not Path(str(sort_file)).is_file():
+        print(f"Error: sort file not found: {sort_file}")
+        sys.exit(2)
 
     if flags.get("dry_run", False):
         _cmd_cdi_dry_run(flags, main_elf, cdi_path)
@@ -736,6 +742,11 @@ def cmd_cdi(flags: dict = {}):
         "--output", rel_cdi,
         "--allow-overwrite",
     ] + meta_args
+    if sort_file:
+        # Load-order placement (see loadreport.py --sort). Unmatched
+        # paths only warn; default weight 0 keeps the rest in place.
+        args += ["--sort-file", os.path.relpath(str(sort_file), os.getcwd())]
+        print(f"[CDI] sort file: {sort_file}")
     if minimal:
         # Imagen chica para iterar rápido; el full deja padding ON.
         args.append("--disable-data-track-padding")

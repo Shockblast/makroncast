@@ -74,7 +74,7 @@ subsumidos; no borrar (desactivación por build, hito M5 del plan SH4DER).
       en disco, cachear el fd del pack abierto durante la carga.
 - Criterio: contador 1.2 baja N opens ≥30% sin cambiar assets.
 
-## 3. Streaming MCBSP: secuencial (investigación cerrada, pendiente implementar)
+## 3. Streaming MCBSP: secuencial (implementado, pendiente medir)
 
 Hallazgo dic-2026: el baker (`mcbsp.py:assemble`) escribe secciones
 **ordenadas por ID** (1→25, contiguas; `parse_mcbsp` lo exige), pero los
@@ -89,14 +89,15 @@ efectivos contra techo ~1.2 MB/s):
 El engine solo usa offsets del directorio: el orden físico es libre.
 Discos viejos siguen funcionando (más lentos).
 
-- [ ] 3.0 Reordenar el bake al orden de lectura: bloque C en orden de
-      colisión, bloque R en orden de render (25 al final, 18 pegado a 17).
-      Relajar `parse_mcbsp` (contigüidad sin exigir IDs ordenados) +
-      re-bake total. Cada pasada = 1 barrido secuencial. Sin cambio de engine.
-- [ ] 3.1 Diferir resolución de texturas (con 3.0 hace el barrido limpio):
-      pase 1 convierte geometría, pase 2 `R_FindImage` con `mcbr_f` cerrado.
+- [x] 3.0 Reorden al orden de lectura implementado (`mcbsp.py:READ_ORDER`:
+  bloque C en orden de colisión, bloque R en orden de render con 25 al
+  final y 18 pegado a 17; validador relajado a contigüidad en orden de
+  directorio; trial base1 verificado: 24 secciones en orden, contiguo).
+  Requiere re-bake total + re-medir en HW. Discos viejos siguen valiendo.
+- [x] 3.1 Texturas diferidas implementado (`MCBSP_ResolveTexinfoImages`
+  tras `FS_FCloseFile`; verificado: nada en construcción usa `image`).
 - [ ] 3.2 Anillo 64→128/256 KB si la zona lo permite (validar en HW con mem
-      stats; el comentario dice que 320 KB no cabía en 2ª carga).
+  stats; el comentario dice que 320 KB no cabía en 2ª carga).
 - Esperado: MCB 8.5 s → ~3-4 s (suelo 2.2 MB ≈ 2 s). El mayor mordisco
   restante aislado (~4-5 s).
 
@@ -114,23 +115,32 @@ ya no hay probes que eliminar aquí.
       sin probes de glow el dispatch es 1-2 opens por textura real.
 - Criterio: cumplido (4.0).
 
-### 4.4 Sort-file mkdcdisc (investigación cerrada, pendiente implementar)
+### 4.4 Sort-file mkdcdisc (infraestructura lista, pendiente validar en disco)
 
 `mkdcdisc -S/--sort-file` existe (`reference/mkdcdisc/docs/topics/sort-file.md`):
 `ruta peso` por línea, paths relativos a raíz del disco (`/baseq2/...`),
 negativo = borde exterior (más velocidad en CAV), directorios recursivos,
 sin match = warning, duplicados comparten extent con el peso mayor.
-Enganche: 1 flag en `cdi.py` (~l.726, lista plana de args).
 
-Diseño: `loadreport.py --sort` emite pesos en orden de carga desde la tabla
-MLOAD de la VMU (mapa+texturas+sonidos adyacentes, hacia fuera); `cdi.py`
-lo pasa con `-S`. Loop medir→generar→rebuild→re-medir.
+Implementado dic-2026: `loadreport.py --sort` emite el sort-file desde la
+tabla MLOAD (496 paths en orden de carga, pesos −10000+paso 10, todo
+outer); `cdi --sort-file <path>` lo pasa a mkdcdisc (verificado en
+`--dry-run`). Enganche: 1 flag en `cdi.py` + flag CLI.
 Matiz: un disco = un orden. Validar primero con sort mínimo manual
 (`maps/base1.mcbsp` + `textures/e1u1/` outer); si mueve aguja, orden global
 por campaña (`common/` siempre pronto). Solo full (padding ON); riesgo ~0
 (peso 0 = disco igual que hoy).
 
-## 5. Modelos MCMD: menos lecturas, menos CPU en carga (bounds ✓, I/O pendiente)
+## 5. Modelos MCMD: menos lecturas, menos CPU en carga (bounds ✓, I/O en curso)
+
+Línea temporal base1 (HW real): 82.9 s → 23.3 s → 17.4 s.
+Implementado dic-2026 (pendiente medir en HW):
+- Ventana al inicio de `CL_Precache_f` (cubre el loop de sniffing; los
+  resumes de `CL_RequestNextDownload` ya no la resetean).
+- Filas `:sniff` (`MODEL <modelo>:sniff`, bytes = tamaño fichero) que
+  aíslan la lectura fantasma sin colisionar con la fila de registro
+  (dedup por kind+nombre).
+Queda: 5.2 colapsar opens en `Mod_ForName` (1 open + 1 read).
 
 Línea temporal base1 (HW real): 82.9 s → 23.3 s (glow.list) → **17.4 s**
 (bounds). Non-world MODEL: 11.1 s → 5.3 s. Top soldier 5.3 s → 1.1 s
@@ -146,9 +156,12 @@ walk estructural (kind+offset) que preserva el fail-fast de carga.
 Gate permanente: `make boundcheck-check` en mcmd2lab + invariante en
 SPEC.md ("Grids are bounds").
 
-Queda (I/O puro, sin CPU): 5.1 (lectura fantasma del precache, aún sin
-medir — mover Reset a `CL_Precache_f`) y 5.2 (colapsar opens en
-`Mod_ForName`: 1 open + 1 read por modelo).
+Implementado dic-2026 (pendiente medir en HW):
+- Ventana al inicio de `CL_Precache_f` (cubre el loop de sniffing; los
+  resumes de `CL_RequestNextDownload` ya no la resetean).
+- Filas `:sniff` (`MODEL <modelo>:sniff`, bytes = tamaño) que aíslan la
+  lectura fantasma sin colisionar con la fila de registro.
+Queda: 5.2 colapsar opens en `Mod_ForName` (1 open + 1 read por modelo).
 
 - [ ] 5.1 Eliminar la lectura fantasma de `CL_RequestNextDownload`
       (`cl_download.c:186-236`): lee cada `.md2` entero para enumerar skins

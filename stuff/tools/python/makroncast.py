@@ -57,6 +57,7 @@ cdi_cmd.flag("--dry-run", type="bool", desc="Plan only: assemble temp stage, pri
 cdi_cmd.flag("--rend", type="value", desc="Boot renderer: pvr (default) or gldc (game ELF as 1ST_READ.BIN)")
 cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: config.mk SND_BACKEND (default aica), aldc or off")
 cdi_cmd.flag("--release", type="bool",  desc="Release ELF (default: debug)")
+cdi_cmd.flag("--sort-file", type="value", desc="mkdcdisc -S sort file (load-order placement, see loadreport.py --sort)")
 
 strip_cmd = CommandDef("strip", "Strip debug assets")
 strip_cmd.flag("--keep-png", type="bool", desc="Keep PNG sources")
@@ -166,7 +167,8 @@ def main():
                            "dry_run": f["--dry-run"],
                            "rend": f["--rend"],
                            "snd": f["--snd"],
-                           "release": f["--release"]})
+                           "release": f["--release"],
+                           "sort_file": f["--sort-file"]})
     elif cmd == "strip":
         if args and args[0] in ("--help", "-h"):
             print("Usage: ./mkdc strip [--keep-png]")
