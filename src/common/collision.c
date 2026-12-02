@@ -1504,10 +1504,10 @@ CMod_LoadLeafs(lump_t *l)
 		Com_Error(ERR_DROP, "%s: Map with no leafs", __func__);
 	}
 
-	/* need to save space for box planes */
-	if (count > MAX_MAP_PLANES)
+	/* Reserve one leaf for the box hull. */
+	if (count >= MAX_MAP_LEAFS)
 	{
-		Com_Error(ERR_DROP, "Map has too many planes");
+		Com_Error(ERR_DROP, "Map has too many leafs");
 	}
 
 	map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t)); /* +1 for box hull leaf (CM_InitBoxHull) */
@@ -1734,9 +1734,9 @@ CMod_LoadAreaPortals(lump_t *l)
 
 	count = l->filelen / sizeof(*in);
 
-	if (count > MAX_MAP_AREAS)
+	if (count > MAX_MAP_AREAPORTALS)
 	{
-		Com_Error(ERR_DROP, "Map has too many areas");
+		Com_Error(ERR_DROP, "Map has too many area portals");
 	}
 
 	map_areaportals = Hunk_Alloc((count ? count : 1) * sizeof(dareaportal_t));
@@ -2080,8 +2080,8 @@ MCB_LoadLeafs(int ofs, int len)
 
 	count = len / (int)sizeof(mcb_leaf_t);
 
-	/* upstream quirk kept: leafs checked against MAX_MAP_PLANES */
-	if (count > MAX_MAP_PLANES)
+	/* +1 leaf reserved for the box hull (CM_InitBoxHull) */
+	if (count >= MAX_MAP_LEAFS)
 	{
 		return false;
 	}
@@ -2491,8 +2491,7 @@ MCB_LoadAreaPortals(int ofs, int len)
 
 	count = len / (int)sizeof(dareaportal_t);
 
-	/* upstream quirk kept: checked against MAX_MAP_AREAS */
-	if (count > MAX_MAP_AREAS)
+	if (count > MAX_MAP_AREAPORTALS)
 	{
 		return false;
 	}
