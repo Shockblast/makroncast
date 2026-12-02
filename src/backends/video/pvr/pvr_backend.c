@@ -23,21 +23,12 @@ static float    pvr_clear[3] = { 0.0f, 0.0f, 0.0f };
  * heavy scenes don't flicker at tile boundaries. 640KB matches GLdc
  * (PVR_VERTEX_BUF_SIZE 2560*256) and leaves ~4.3MB for textures.
  *
- * NOTE: designated initializers on purpose -- KOS has extended this struct
- * before (e.g. vbuf_doublebuf_disabled) and may do so again. Positional init
- * would silently misassign fields after such a change; designated init keeps
- * each value bound to its field and zero-fills anything new (all current
- * opt-in fields default to 0 = KOS-recommended behavior). */
-static pvr_init_params_t pvr_params = {
-	.opb_sizes = { PVR_BINSIZE_8, PVR_BINSIZE_0, PVR_BINSIZE_8,
-			PVR_BINSIZE_0, PVR_BINSIZE_8 }, /* OP, OP-mod, TR, TR-mod, PT */
-	.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H,	/* 640KB VRAM */
-	.dma_enabled = 0,		/* store queues, no vertex DMA */
-	.fsaa_enabled = 0,
-	.autosort_disabled = 0,		/* 0 = PVR autosorts translucents */
-	.opb_overflow_count = 2,
-	.vbuf_doublebuf_disabled = 0,	/* keep vertex double-buffering */
-};
+ * NOTE: start from pvr_default_params at init (not a static initializer) so
+ * a future KOS field with a nonzero recommended value is picked up
+ * automatically -- a static initializer would silently zero-fill it.
+ * Overrides below stay designated-by-assignment per field for the same
+ * reason positional init is avoided. */
+static pvr_init_params_t pvr_params;
 
 void PVR_Backend_Init(void)
 {
@@ -57,6 +48,19 @@ void PVR_Backend_Init(void)
 		break;
 	}
 	vid_init(dm, PM_RGB565);
+
+	pvr_params = pvr_default_params;
+	pvr_params.opb_sizes[0] = PVR_BINSIZE_8;	/* OP */
+	pvr_params.opb_sizes[1] = PVR_BINSIZE_0;	/* OP-mod */
+	pvr_params.opb_sizes[2] = PVR_BINSIZE_8;	/* TR */
+	pvr_params.opb_sizes[3] = PVR_BINSIZE_0;	/* TR-mod */
+	pvr_params.opb_sizes[4] = PVR_BINSIZE_8;	/* PT */
+	pvr_params.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H;	/* 640KB VRAM */
+	pvr_params.dma_enabled = 0;		/* store queues, no vertex DMA */
+	pvr_params.fsaa_enabled = 0;
+	pvr_params.autosort_disabled = 0;	/* 0 = PVR autosorts translucents */
+	pvr_params.opb_overflow_count = 2;
+	pvr_params.vbuf_doublebuf_disabled = 0;	/* keep vertex double-buffering */
 
 	if (pvr_init(&pvr_params) < 0)
 		Sys_Error("PVR_Backend_Init: pvr_init failed");
