@@ -764,6 +764,8 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 	}
 	else
 	{
+		/* Braced the way C has always parsed it, so the pain chances
+		   stay as shipped: ~64% at 111-150 damage, none above. */
 		if (damage <= 150)
 		{
 			if (random() <= 0.45)
@@ -771,10 +773,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
 			}
-		}
-		else
-		{
-			if (random() <= 0.35)
+			else if (random() <= 0.35)
 			{
 				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
