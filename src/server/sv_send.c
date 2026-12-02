@@ -149,12 +149,13 @@ SV_BroadcastCommand(const char *fmt, ...)
  * MULTICAST_PHS	send to clients potentially hearable from org
  */
 static qboolean
-SV_WereConnected(int cluster, int area2, vec3_t origin,
-		 const byte *mask, int area1)
+SV_WereConnected(int cluster, int area2, const byte *mask, int area1,
+		 size_t mask_size, qboolean underwater, int water_cluster, int water_area)
 {
 	// cluster can be -1 if we're in the void (or sometimes just at a wall)
 	// and using a negative index into mask[] would be invalid
-	if (cluster >= 0 && (mask[cluster >> 3] & (1 << (cluster & 7))))
+	if (cluster >= 0 && ((cluster >> 3) < mask_size) &&
+	    (mask[cluster >> 3] & (1 << (cluster & 7))))
 	{
 		if (CM_AreasConnected(area1, area2))
 		{
@@ -163,30 +164,12 @@ SV_WereConnected(int cluster, int area2, vec3_t origin,
 	}
 
 	// if the client is currently in water, do a second check
-	if (CM_PointContents(origin, 0) & MASK_WATER)
+	if (underwater && water_cluster >= 0 && ((water_cluster >> 3) < mask_size) &&
+	    (mask[water_cluster >> 3] & (1 << (water_cluster & 7))))
 	{
-		vec3_t origin2;
-		int leafnum2, cluster2;
-
-		// if the client is half-submerged in opaque water so its origin
-		// is below the water, but the head/camera is still above the water
-		// and thus should be able to see/hear explosions or similar
-		// that are above the water.
-		// so try again at a slightly higher position
-		// FIXME: OTOH, we have a similar problem if we're over water and shoot under water (near water level) => can't see explosion
-
-		VectorCopy(origin, origin2);
-		origin2[2] += 32.0f;
-
-		leafnum2 = CM_PointLeafnum(origin2);
-		cluster2 = CM_LeafCluster(leafnum2);
-
-		if (cluster2 >= 0 && (mask[cluster2 >> 3] & (1 << (cluster2 & 7))))
+		if (CM_AreasConnected(area1, water_area))
 		{
-			if (CM_AreasConnected(area1, CM_LeafArea(leafnum2)))
-			{
-				return true;
-			}
+			return true;
 		}
 	}
 
@@ -215,10 +198,11 @@ SV_GetClientLeafCache(client_t *client, int *area, int *cluster)
 void
 SV_Multicast(const vec3_t origin, multicast_t to)
 {
-	int leafnum, cluster, area1 = 0, j;
-	qboolean reliable;
+	int leafnum = 0, cluster, area1 = 0, water_area = 0, water_cluster = -1, j;
+	qboolean reliable, underwater = false;
 	client_t *client;
-	byte *mask;
+	const byte *mask;
+	size_t mask_size = 0;
 
 	reliable = false;
 
@@ -245,7 +229,6 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 		case MULTICAST_PHS_R:
 			reliable = true; /* intentional fallthrough */
 		case MULTICAST_PHS:
-			leafnum = CM_PointLeafnum(origin);
 			cluster = CM_LeafCluster(leafnum);
 			mask = CM_ClusterPHS(cluster);
 			break;
@@ -253,7 +236,6 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 		case MULTICAST_PVS_R:
 			reliable = true; /* intentional fallthrough */
 		case MULTICAST_PVS:
-			leafnum = CM_PointLeafnum(origin);
 			cluster = CM_LeafCluster(leafnum);
 			mask = CM_ClusterPVS(cluster);
 			break;
@@ -261,6 +243,25 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 		default:
 			mask = NULL;
 			Com_Error(ERR_FATAL, "%s: bad to:%i", __func__, to);
+			return;
+	}
+
+	if (mask)
+	{
+		mask_size = (CM_NumClusters() + 7) >> 3;
+	}
+
+	if (mask && (CM_PointContents(origin, 0) & MASK_WATER))
+	{
+		vec3_t origin2;
+		int water_leafnum;
+
+		VectorCopy(origin, origin2);
+		origin2[2] += 32.0f;
+		water_leafnum = CM_PointLeafnum(origin2);
+		water_cluster = CM_LeafCluster(water_leafnum);
+		water_area = CM_LeafArea(water_leafnum);
+		underwater = true;
 	}
 
 	/* send the data to all relevent clients */
@@ -281,7 +282,8 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 			int area2, cluster2;
 			SV_GetClientLeafCache(client, &area2, &cluster2);
 
-			if (!SV_WereConnected(cluster2, area2, CL_EDICT(client)->s.origin, mask, area1))
+			if (!SV_WereConnected(cluster2, area2, mask, area1, mask_size,
+					underwater, water_cluster, water_area))
 			{
 				continue;
 			}

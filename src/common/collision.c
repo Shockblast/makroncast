@@ -250,6 +250,20 @@ FloodArea_r(carea_t *area, int floodnum)
 
 	for (i = 0; i < area->numareaportals; i++, p++)
 	{
+		if (LittleLong(p->portalnum) >= numareaportals)
+		{
+			Com_Error(ERR_DROP, "%s: No such portal open %d > %d",
+				__func__, LittleLong(p->portalnum), numareaportals);
+			return;
+		}
+
+		if (LittleLong(p->otherarea) >= numareas)
+		{
+			Com_Error(ERR_DROP, "%s: No such area %d > %d",
+				__func__, LittleLong(p->otherarea), numareas);
+			return;
+		}
+
 		if (portalopen[LittleLong(p->portalnum)])
 		{
 			FloodArea_r(&map_areas[LittleLong(p->otherarea)], floodnum);
@@ -288,7 +302,9 @@ CM_SetAreaPortalState(int portalnum, qboolean open)
 {
 	if (portalnum > numareaportals)
 	{
-		Com_Error(ERR_DROP, "areaportal > numareaportals");
+		Com_Printf("%s: areaportal > numareaportals %d > %d\n",
+			__func__, portalnum, numareaportals);
+		return;
 	}
 
 	portalopen[portalnum] = open;
@@ -305,7 +321,7 @@ CM_AreasConnected(int area1, int area2)
 
 	if ((area1 > numareas) || (area2 > numareas))
 	{
-		Com_Error(ERR_DROP, "area > numareas");
+		Com_Error(ERR_DROP, "%s: area > numareas", __func__);
 	}
 
 	if (map_areas[area1].floodnum == map_areas[area2].floodnum)
@@ -434,7 +450,8 @@ CM_InitBoxHull(void)
 		(numbrushsides + 6 > MAX_MAP_BRUSHSIDES) ||
 		(numplanes + 12 > MAX_MAP_PLANES))
 	{
-		Com_Error(ERR_DROP, "Not enough room for box tree");
+		Com_Printf("%s: Not enough room for box tree\n", __func__);
+		return;
 	}
 
 	box_brush = &map_brushes[numbrushes];
@@ -572,7 +589,7 @@ CM_PointLeafnum_r(const vec3_t p, int num)
 int
 CM_PointLeafnum(const vec3_t p)
 {
-	if (!numplanes)
+	if (!numplanes || !numnodes || !map_nodes)
 	{
 		return 0; /* sound may call this without map loaded */
 	}
@@ -600,6 +617,11 @@ CM_BoxLeafnums_r(int nodenum)
 			}
 
 			leaf_list[leaf_count++] = -1 - nodenum;
+			return;
+		}
+
+		if (nodenum >= numnodes + 6)
+		{
 			return;
 		}
 
@@ -726,7 +748,7 @@ CM_ClipBoxToBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 	leavefrac = 1;
 	clipplane = NULL;
 
-	if (!brush->numsides)
+	if (!brush->numsides || !map_brushsides)
 	{
 		return;
 	}
@@ -741,6 +763,13 @@ CM_ClipBoxToBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 
 	for (i = 0; i < brush->numsides; i++)
 	{
+		if ((brush->firstbrushside + i) >= (numbrushsides + 6))
+		{
+			Com_DPrintf("%s: Incorrect brushside %d\n",
+				__func__, brush->firstbrushside + i);
+			break;
+		}
+
 		side = &map_brushsides[brush->firstbrushside + i];
 		plane = side->plane;
 
@@ -916,12 +945,26 @@ static void
 CM_TraceToLeaf(int leafnum)
 {
 	const cleaf_t *leaf;
-	int k;
+	int k, maxleaf;
+
+	if (leafnum < 0 || leafnum > numleafs)
+	{
+		Com_DPrintf("%s: Incorrect leaf number!\n", __func__);
+	}
 
 	leaf = &map_leafs[leafnum];
 
-	if (!(leaf->contents & trace_contents))
+	if (!(leaf->contents & trace_contents) || !numleafbrushes)
 	{
+		return;
+	}
+
+	maxleaf = leaf->firstleafbrush + leaf->numleafbrushes;
+
+	if (maxleaf > numleafbrushes + 1)
+	{
+		Com_Error(ERR_FATAL, "%s: broken leaf! %d > %d\n",
+			__func__, maxleaf, numleafbrushes + 1);
 		return;
 	}
 
@@ -932,6 +975,13 @@ CM_TraceToLeaf(int leafnum)
 		cbrush_t *b;
 
 		brushnum = map_leafbrushes[leaf->firstleafbrush + k];
+
+		if (brushnum < 0 || brushnum > numbrushes)
+		{
+			Com_Error(ERR_FATAL, "%s: incorrect brushnum in leaf!\n", __func__);
+			return;
+		}
+
 		b = &map_brushes[brushnum];
 
 		if (b->checkcount == checkcount)
@@ -960,12 +1010,26 @@ static void
 CM_TestInLeaf(int leafnum)
 {
 	const cleaf_t *leaf;
-	int k;
+	int k, maxleaf;
+
+	if (leafnum < 0 || leafnum > numleafs)
+	{
+		Com_DPrintf("%s: Incorrect leaf number!\n", __func__);
+	}
 
 	leaf = &map_leafs[leafnum];
 
-	if (!(leaf->contents & trace_contents))
+	if (!(leaf->contents & trace_contents) || !numleafbrushes)
 	{
+		return;
+	}
+
+	maxleaf = leaf->firstleafbrush + leaf->numleafbrushes;
+
+	if (maxleaf > numleafbrushes + 1)
+	{
+		Com_Error(ERR_FATAL, "%s: broken leaf! %d > %d\n",
+			__func__, maxleaf, numleafbrushes + 1);
 		return;
 	}
 
@@ -976,6 +1040,13 @@ CM_TestInLeaf(int leafnum)
 		cbrush_t *b;
 
 		brushnum = map_leafbrushes[leaf->firstleafbrush + k];
+
+		if (brushnum < 0 || brushnum > numbrushes)
+		{
+			Com_Error(ERR_FATAL, "%s: incorrect brushnum in leaf!\n", __func__);
+			return;
+		}
+
 		b = &map_brushes[brushnum];
 
 		if (b->checkcount == checkcount)
@@ -3413,9 +3484,11 @@ CM_DecompressVis(byte *in, byte *out)
 	int c;
 	byte *out_p;
 	int row;
+	const byte *end;
 
 	row = (numclusters + 7) >> 3;
 	out_p = out;
+	end = map_visibility + numvisibility;
 
 	if (!in || !numvisibility)
 	{
@@ -3431,10 +3504,22 @@ CM_DecompressVis(byte *in, byte *out)
 
 	do
 	{
-		if (*in)
+		if ((in < end) && *in)
 		{
 			*out_p++ = *in++;
 			continue;
+		}
+
+		if (in >= end)
+		{
+			/* not enough data, make the rest visible */
+			while (out_p - out < row)
+			{
+				*out_p++ = 0xff;
+			}
+
+			Com_DPrintf("%s: warning: Vis has not enough data to decompress\n", __func__);
+			return;
 		}
 
 		c = in[1];
