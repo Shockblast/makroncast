@@ -101,6 +101,10 @@ endif
                    $(PLAT_RAMCAST) \
                    $(WRAP_LDFLAGS) -lz -lGL
   RENDER_LIBS   :=
+  # Same archive-tracking as the DC branch (installed ramcast only;
+  # system libs like SDL2/OpenAL are the distro's business).
+  # realpath drops anything that doesn't resolve (see DC branch).
+  LINK_PREREQS := $(realpath $(wildcard /usr/local/lib/libramcast*.a))
 else
   PLATFORM_DC := 1
 
@@ -158,6 +162,22 @@ endif
 
   TARGET_PREFIX := $(TARGET)_dc
   RENDER_LIBS   :=
+
+  # Static-archive link prerequisites. make tracks game objects and flag
+  # changes (cflags.stamp) but NOT the archives it links against: rebuilding
+  # KOS/kos-ports/ramcast and then the game silently kept the old archive
+  # bytes with zero warning (found during the Dec-2026 KOS PVR bisection:
+  # two KOS reverts never reached any test binary). Listing the archives
+  # as link prerequisites forces a relink whenever any of them is newer
+  # than the .elf. Relink is seconds; over-triggering is harmless.
+  # Wildcard: survives KOS addon churn, and missing dirs/vars expand to
+  # nothing (never an error on hosts without the toolchain layout).
+  # realpath: drops dangling symlinks (e.g. kos-ports' unbuilt libGLU.a),
+  # which wildcard matches but make cannot stat -- without the filter the
+  # build dies with "No rule to make target".
+  LINK_PREREQS := $(realpath $(wildcard $(KOS_BASE)/lib/dreamcast/*.a \
+                                         $(KOS_BASE)/addons/lib/dreamcast/*.a \
+                                         $(KOS_PORTS)/lib/*.a))
 endif
 
 # ------------------------------------------------------ #
@@ -396,7 +416,7 @@ $(CFLAGS_STAMP): force-cflags-check
 	@echo '$(CFLAGS_WANT)' | cmp -s - $@ 2>/dev/null || \
 		{ echo "===> CFLAGS changed, forcing recompile"; echo '$(CFLAGS_WANT)' > $@; }
 
-$(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DIRTY)
+$(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DIRTY) $(LINK_PREREQS)
 	@echo "Linking $@"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 	$(if $(BRANCH_STAMP),@echo "$(BRANCH_WANT)" > $(BRANCH_STAMP))
