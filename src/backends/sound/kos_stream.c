@@ -253,7 +253,13 @@ int KOS_Stream_Init(void)
 	if (stream_hnd != SND_STREAM_INVALID)
 		return 0;
 
-	if (snd_stream_init() != 0)
+	/* Sized init: the sep scratch must hold the largest callback quantum
+	 * (32KB: music/cinema full scratch; sfx peaks at 4KB), so cap it
+	 * there instead of the 64KB default -- saves 32KB of main-RAM
+	 * scratch. Channels stay at 2 (stereo music/cinema needs the pair);
+	 * SPU per-stream sizes come from each snd_stream_alloc bufsize and
+	 * are untouched by this call. */
+	if (snd_stream_init_ex(2, 32 * 1024) != 0)
 		return -1;
 
 	stream_hnd = snd_stream_alloc(adpcm_cb, stream_bufsize());
