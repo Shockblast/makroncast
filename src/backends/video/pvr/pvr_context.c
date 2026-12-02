@@ -225,6 +225,16 @@ void PVR_FlushState(void)
 	 * sense before flushing (everything else stays double-sided). */
 	cxt.gen.culling = st_cull;
 	cxt.gen.fog_type = PVR_FOG_DISABLE;
+	/* Long world strips: the TA splits each strip into pieces of at most
+	 * strip_len triangles, repeating the header + 2 verts per piece in
+	 * the vertex buffer with one object-list entry per tile. 6 (max)
+	 * minimizes that pressure (KOS's bruces_balls: +7.6% PPS on HW);
+	 * KOS default is PVR_STRIP_LEN_2. Validated on Flycast Dec-2026
+	 * (J_len6: demo renders clean, no tiling artifacts); if any artifact
+	 * ever appears on other scenes, revert to STRIP_LEN_2 (tiny 1-2 tri
+	 * headers in pvr_backend/pvr_draw/roq keep the default:
+	 * unaffected either way). */
+	cxt.gen.strip_len = PVR_STRIP_LEN_6;
 
 	pvr_poly_compile(&st_hdr, &cxt);
 	pvr_prim(&st_hdr, sizeof(st_hdr));
