@@ -192,6 +192,9 @@ qboolean R_ImageHasFreeSpace(void);
 #ifndef YQ2_ALIGNAS_SIZE
 #define YQ2_ALIGNAS_SIZE(x) __attribute__((aligned(x)))
 #endif
+#ifndef YQ2_PACKED
+#define YQ2_PACKED __attribute__((packed))
+#endif
 
 extern uint32_t *pal_base;
 extern uint8_t *pal_gammatable;

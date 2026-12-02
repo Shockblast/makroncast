@@ -82,6 +82,7 @@ typedef enum {
 
 #define MEM_ALIGNAS_SIZE(SIZE)  __attribute__((__aligned__(SIZE)))
 #define MEM_ALIGNAS_TYPE(TYPE)  __attribute__((__aligned__(__alignof__(TYPE))))
+#define MEM_PACKED              __attribute__((packed))
 
 /* ── Branch prediction ── */
 #define MEM_LIKELY(x)   __builtin_expect(!!(x), 1)

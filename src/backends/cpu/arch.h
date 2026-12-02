@@ -28,6 +28,10 @@
 #define YQ2_ALIGNAS_TYPE(TYPE)		MEM_ALIGNAS_TYPE(TYPE)
 #endif
 
+#ifndef YQ2_PACKED
+#define YQ2_PACKED					MEM_PACKED
+#endif
+
 #ifndef YQ2_ATTR_NORETURN
 #define YQ2_ATTR_NORETURN			__attribute__((noreturn))
 #endif
