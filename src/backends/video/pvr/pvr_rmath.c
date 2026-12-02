@@ -33,8 +33,8 @@
  * sharing those lines is lost. At 64 bytes + 32B alignment each matrix
  * spans exactly 2 full lines, so nothing is shared. Never drop the
  * attribute without reverting the stores below to shz_xmtrx_store_4x4. */
-static shz_mat4x4_t pvr_world_mvp __attribute__((aligned(32)));   /* saved world MVP for entity matrices */
-static shz_mat4x4_t pvr_gun_mvp __attribute__((aligned(32)));     /* saved gun MVP for the weapon (own slot:
+static shz_mat4x4_t pvr_world_mvp YQ2_ALIGNAS_SIZE(32);   /* saved world MVP for entity matrices */
+static shz_mat4x4_t pvr_gun_mvp YQ2_ALIGNAS_SIZE(32);     /* saved gun MVP for the weapon (own slot:
 				      * the world base must never be clobbered) */
 
 void PVR_StoreWorldMatrix(void)
