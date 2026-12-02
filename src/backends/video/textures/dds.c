@@ -79,7 +79,7 @@ typedef struct {
 	} ddsCaps;
 
 	uint32_t dwReserved2;
-} __attribute__((packed)) dds_header_t;
+} YQ2_PACKED dds_header_t;
 
 static GLenum
 PickFormat(uint32_t fourcc)

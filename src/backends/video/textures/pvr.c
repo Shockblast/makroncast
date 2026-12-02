@@ -43,14 +43,14 @@ typedef struct {
 	uint32_t type;
 	uint16_t w;
 	uint16_t h;
-} __attribute__((packed)) pvr_header_t;
+} YQ2_PACKED pvr_header_t;
 
 typedef struct {
 	char	fourcc[4];
 	uint32_t len;
 	uint32_t gbix;
 	uint32_t pad;
-} __attribute__((packed)) pvr_gbix_t;
+} YQ2_PACKED pvr_gbix_t;
 
 /* Trailing orig-dims chunk (cook-written when file dims != original dims):
  * magic + len + orig_w + orig_h (u16 LE each). Lets the engine bake UVs
