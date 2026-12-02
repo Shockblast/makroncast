@@ -100,7 +100,7 @@ static int  raw_channels = 2;
 static union {
 	short adpcm[STREAM_SCRATCH_SHORTS];
 	byte raw[STREAM_SCRATCH_SHORTS * 2];
-} stream_scratch __attribute__((aligned(32)));
+} stream_scratch MEM_ALIGNAS_SIZE(32);
 
 static int stream_bufsize(void)
 {

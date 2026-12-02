@@ -73,7 +73,7 @@ typedef struct {
 	unsigned int start_ms;
 	unsigned int end_ms;
 	snd_stream_hnd_t hnd;
-	short scratch[SFXSTREAM_SCRATCH_SAMPLES] __attribute__((aligned(32)));
+	short scratch[SFXSTREAM_SCRATCH_SAMPLES] MEM_ALIGNAS_SIZE(32);
 } sfxvoice_t;
 
 static byte *sfx_arena = NULL;
