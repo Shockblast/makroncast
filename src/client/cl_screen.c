@@ -1912,8 +1912,13 @@ SCR_UpdateScreen(void)
 			Metrics_Begin("SCR_Stats");
 			/* Game HUD only exists with a live view: at boot/menu
 			 * without gameplay there is no crosshair, health or ammo
-			 * (stale cl.frame would show dummy values instead). */
-			if (cls.state == ca_active && cl.refresh_prepped)
+			 * (stale cl.frame would show dummy values instead). It is
+			 * also skipped while the menu owns the screen: HUD quads are
+			 * submitted before M_Draw, and on a real TA they composite
+			 * over the menu (fixed OP, TR, PT order) while Flycast keeps
+			 * submit order — same artifact as the console cases above. */
+			if (cls.state == ca_active && cl.refresh_prepped &&
+				cls.key_dest != key_menu)
 			{
 				Metrics_Begin("SCR_Crosshair");
 				SCR_DrawGameCrosshair();
