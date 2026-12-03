@@ -709,7 +709,19 @@ SCR_DrawConsole(void)
 
 	if ((cls.state != ca_active) || !cl.refresh_prepped)
 	{
-		/* connected, but can't render */
+		/* Connected, but can't render (ROQ parked with the menu open,
+		 * loading, cinematic server): the menu owns the screen, so it
+		 * gets no console underneath — same rule as the disconnected
+		 * boot above. PT console text composites over the menu on a
+		 * real TA (lists render OP, TR, PT in fixed order) while
+		 * Flycast keeps submit order, so only the text would wrongly
+		 * survive. Skipping also restores PC parity: there a RoQ/.cin
+		 * with the menu open draws M_Draw only (cinematic path), never
+		 * this forced half console. */
+		if (cls.key_dest == key_menu)
+		{
+			return;
+		}
 		Con_DrawConsole(0.5);
 		Draw_Fill(0, viddef.height / 2, viddef.width, viddef.height / 2, 0);
 		return;
