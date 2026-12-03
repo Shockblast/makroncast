@@ -76,7 +76,15 @@ void SCR_DrawProfilingOverlay(void)
 	if (count == 0) return;
 
 	float scale = SCR_GetConsoleScale();
+	/* Row step tracks the glyph size (8px * scale) with vanilla
+	 * 2px leading: the old fixed 10px step overlapped rows as soon
+	 * as the console scale went above 1. */
+	int step = (int)(10 * scale);
 	int x = 8, y = 8;
+	if (step < 1)
+	{
+		step = 1;
+	}
 
 	for (int i = 0; i < count; i++) {
 		const metric_display_t *m = Metrics_GetDisplay(i);
@@ -91,7 +99,7 @@ void SCR_DrawProfilingOverlay(void)
 			snprintf(buf, sizeof(buf), "%-16s: %7.0f (%u)",
 					m->name, m->frame_value, (unsigned)m->frame_count);
 		DrawStringScaled(x, y, buf, scale);
-		y += 10;
+		y += step;
 	}
 }
 
@@ -137,9 +145,15 @@ void SCR_DrawMemOverlay(void)
 	if (count == 0) return;
 
 	float scale = SCR_GetConsoleScale();
+	/* Same scale-tracking row step as the profiling overlay above. */
+	int step = (int)(10 * scale);
 
 	int y = 8;
 	int any_gauges_for_mode = 0;
+	if (step < 1)
+	{
+		step = 1;
+	}
 
 	for (int i = 0; i < count; i++) {
 		const metric_display_t *m = Metrics_GetDisplay(i);
@@ -156,7 +170,7 @@ void SCR_DrawMemOverlay(void)
 		snprintf(buf, sizeof(buf), "%-20s: %8.0f KB", m->name, bytes / 1024.0);
 
 		DrawStringScaled(8, y, buf, scale);
-		y += 10;
+		y += step;
 	}
 
 	if (!any_gauges_for_mode) {
