@@ -112,9 +112,43 @@ corrida = censo completo (mundo + skins + pics).
   se conserva siempre. Al cerrar Fase 0b (hito M5) se verifica el binario
   release sin rastro; el código queda desactivado por build, no se elimina.
   Implementado: `loadreport` (consola/serial, tabla completa),
-  `loadreport_save` (resumen a VMU `MKLOAD` + espejo en consola), entradas
-  en `mkdc_dev.menu > diagnostics`, parser
-  `stuff/tools/python/loadreport.py`.
+  `loadreport_save` (tabla completa + resumen a VMU `MKLOAD`, espejo en
+  consola), entradas en `mkdc_dev.menu > diagnostics`, parser
+  `stuff/tools/python/loadreport.py` (acepta filas con/sin t0 + waterfall
+  con tiempos exclusivos).
+  Implementado (2ª oleada): columna t0 por fila (offset desde Reset, sin
+  cambios en callsites) + waterfall en el parser con tiempos exclusivos.
+  3 corridas base1 archivadas (~93.8 s, ±1 %, determinista). Waterfall del
+  primer run con t0: sniff 0–2 s, **silencio 2–75 s**, SND 76–78 s, mundo
+  78–87 s (MCB+TEX anidados dentro), LM bake + entidades 85–87 s, sky/endreg.
+  Implementado (3ª oleada): los 3 hooks PHASE previos estaban en la rama
+  `Argc<2` de `CL_Precache_f` (solo demos viejas, nunca corren en `map`);
+  reubicados al path real en `cl_download.c`: `phase:cmclient` (CM lado
+  cliente, 0 ms: comparte hunk con el servidor), `phase:texcheck` (loop WAL
+  por texinfo: **73.4 s en frío / 0.2 s en caliente, 637 checks**),
+  `phase:sounds`/`phase:refresh`. Añadidos breadcrumbs de entrada de sección
+  (`phase:at-models/sounds/images/skins/env`, t0 puro) + contadores
+  `TEXCHECK_ONE/N` y `FS Open/Seek/Read Time` para la siguiente corrida.
+  Hallazgo run10: `texcheck` 73 s → 0.2 s (caché FS: 115 ms → 0.35 ms por
+  open), pero el MAP no bajó: hay 73 s de silencio [2 s, 75 s] SIN filas.
+  Añadido `phase:envcheck` (único código sin instrumentar en el hueco) +
+  contador `DLCALL_N` (detector de re-entradas): 1 = pasada única. Hallazgo del
+  primer waterfall (run t0): **73.4 s exclusivos en `phase:texcheck`** (79 %
+  de la carga): el loop `textures/<name>.wal` vía `CL_CheckOrDownloadFile`
+  con 0 downloads. Añadidos contadores `FS Open/Seek/Read Time` (ya
+  existían en `fs_api.c`) + `TEXCHECK_ONE/N` por check para diseccionar el
+  mecanismo en el próximo run. Run8+emu lo sentenciaron: sin hueco en
+  emulador (5.5 s) = latencia de almacenamiento, no lógica; `DLCALL_N == 1`
+  = pasada única.
+  FIX IMPLEMENTADO (no solo medición): el loop WAL se salta cuando hay
+  servidor local (`!Com_ServerState()` en el gate del while): comparte
+  nuestro FS, un miss de cliente es igualmente miss de servidor y ninguna
+  descarga podría tener éxito. Servidores remotos intactos (el loop corre
+  igual). El avance de `precache_check` está fuera del gate: la state
+  machine no cambia. **VERIFICADO EN HW FRÍO: `phase:texcheck` 73 s → 0 ms,
+  MAP 92.7 s → 19.5 s (−79 %). Todas las categorías intactas
+  (107 MODEL / 232 TEX / 111 SND / 12 MCB); `phase:envcheck` 31 ms
+  (inocente), `DLCALL_N == 1`.**
 
 ### Reporte en HW real (contra estructural)
 
