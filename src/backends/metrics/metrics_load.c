@@ -74,6 +74,8 @@ static const char *mload_watched[] = {
 	"R_ImgLoad", "R_ImgScan",
 	"MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit", "MCMD_Steps",
 	"FS_Stat", "DL_Start",
+	"FS Open Time", "FS Seek Time", "FS Read Time",
+	"TEXCHECK_ONE", "TEXCHECK_N", "DLCALL_N",
 	NULL
 };
 

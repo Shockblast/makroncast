@@ -89,6 +89,8 @@ CL_RequestNextDownload(void)
 #if ENABLE_METRICS
 	int mload_t0;
 	int mload_size;
+	/* TEMPORAL Fase 0b: re-entrancy detector (1 = single pass). */
+	Metrics_AccumulateCount("DLCALL_N", 1);
 #endif
 
 	if (precacherIteration == 0)
@@ -141,6 +143,12 @@ CL_RequestNextDownload(void)
 	if (precache_check == CS_MODELS)
 	{
 		precache_check = CS_MODELS + 2;
+
+#if ENABLE_METRICS
+		/* TEMPORAL Fase 0b: section-entry breadcrumb (t0 only, 0 ms).
+		 * Dedup keeps the first pass; later maps reset the table. */
+		MLOAD_Record(MLOAD_PHASE, "phase:at-models", 0, 0);
+#endif
 
 		if (allow_download_maps->value)
 		{
@@ -272,6 +280,9 @@ CL_RequestNextDownload(void)
 	if ((precache_check >= CS_SOUNDS) &&
 		(precache_check < CS_SOUNDS + MAX_SOUNDS))
 	{
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:at-sounds", 0, 0);
+#endif
 		if (allow_download_sounds->value)
 		{
 			if (precache_check == CS_SOUNDS)
@@ -304,6 +315,9 @@ CL_RequestNextDownload(void)
 	if ((precache_check >= CS_IMAGES) &&
 		(precache_check < CS_IMAGES + MAX_IMAGES))
 	{
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:at-images", 0, 0);
+#endif
 		if (precache_check == CS_IMAGES)
 		{
 			precache_check++;
@@ -340,6 +354,9 @@ CL_RequestNextDownload(void)
 	if ((precache_check >= CS_PLAYERSKINS) &&
 		(precache_check < CS_PLAYERSKINS + MAX_CLIENTS * PLAYER_MULT))
 	{
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:at-skins", 0, 0);
+#endif
 		if (allow_download_players->value)
 		{
 			while (precache_check < CS_PLAYERSKINS + MAX_CLIENTS * PLAYER_MULT)
@@ -479,7 +496,17 @@ CL_RequestNextDownload(void)
 	}
 
 	Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
+#if ENABLE_METRICS
+	/* TEMPORAL Fase 0b: split the unattributed MAP window. Same PHASE
+	 * names as the old-demo branch in CL_Precache_f (dedup keeps the
+	 * first; only one path runs per load). */
+	mload_t0 = Sys_Milliseconds();
+#endif
 	CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_PHASE, "phase:cmclient", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 
 	if (map_checksum != (int)strtol(cl.configstrings[CS_MAPCHECKSUM], (char **)NULL, 10))
 	{
@@ -490,6 +517,10 @@ CL_RequestNextDownload(void)
 
 	if ((precache_check > ENV_CNT) && (precache_check < TEXTURE_CNT))
 	{
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:at-env", 0, 0);
+		mload_t0 = Sys_Milliseconds();
+#endif
 		if (allow_download->value && allow_download_maps->value)
 		{
 			while (precache_check < TEXTURE_CNT)
@@ -515,6 +546,10 @@ CL_RequestNextDownload(void)
 		}
 
 		precache_check = TEXTURE_CNT;
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:envcheck", 0,
+			(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 	}
 
 	if (precache_check == TEXTURE_CNT)
@@ -530,6 +565,10 @@ CL_RequestNextDownload(void)
 		extern mapsurface_t *map_surfaces;
 
 		if (allow_download->value && allow_download_maps->value)
+#if ENABLE_METRICS
+		/* TEMPORAL Fase 0b: hundreds of WAL existence checks, one row. */
+		mload_t0 = Sys_Milliseconds();
+#endif
 		{
 			while (precache_tex < numtexinfo)
 			{
@@ -538,12 +577,27 @@ CL_RequestNextDownload(void)
 				sprintf(fn, "textures/%s.wal",
 						map_surfaces[precache_tex++].rname);
 
+#if ENABLE_METRICS
+				/* TEMPORAL Fase 0b: per-check cost (N + avg). Units are
+				 * microseconds to match the other AccumulateTime
+				 * callers (fs_api uses Sys_Microseconds). */
+				mload_t0 = Sys_Milliseconds();
+#endif
 				if (!CL_CheckOrDownloadFile(fn))
 				{
 					return; /* started a download */
 				}
+#if ENABLE_METRICS
+				Metrics_AccumulateTime("TEXCHECK_ONE",
+					(uint64_t)(Sys_Milliseconds() - mload_t0) * 1000u);
+				Metrics_AccumulateCount("TEXCHECK_N", 1);
+#endif
 			}
 		}
+#if ENABLE_METRICS
+		MLOAD_Record(MLOAD_PHASE, "phase:texcheck", 0,
+			(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 
 		precache_check = TEXTURE_CNT + 999;
 	}
@@ -567,8 +621,22 @@ CL_RequestNextDownload(void)
 	dlquirks.filelist = true;
 #endif
 
+#if ENABLE_METRICS
+	/* TEMPORAL Fase 0b: same names as CL_Precache_f's old-demo branch.
+	 * Baseline set here (not reused): re-entrant across download frames. */
+	mload_t0 = Sys_Milliseconds();
+#endif
 	CL_RegisterSounds();
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_PHASE, "phase:sounds", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+	mload_t0 = Sys_Milliseconds();
+#endif
 	CL_PrepRefresh();
+#if ENABLE_METRICS
+	MLOAD_Record(MLOAD_PHASE, "phase:refresh", 0,
+		(unsigned)(Sys_Milliseconds() - mload_t0));
+#endif
 
 	/* ensure ClientUserinfoChanged is called on reconnect
 	   and player skin config string gets broadcasted */
