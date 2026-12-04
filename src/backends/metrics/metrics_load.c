@@ -53,6 +53,7 @@ typedef struct {
 	char name[MLOAD_NAMELEN];
 	unsigned bytes;
 	unsigned ms;
+	unsigned t0;   /* start offset (ms) from MLOAD_Reset; waterfall/exclusive */
 	int kind;
 } mload_entry_t;
 
@@ -80,6 +81,8 @@ void
 MLOAD_Record(int kind, const char *name, unsigned bytes, unsigned ms)
 {
 	int i;
+	unsigned now;
+	unsigned t0;
 
 	if (!name || !name[0])
 	{
@@ -105,6 +108,11 @@ MLOAD_Record(int kind, const char *name, unsigned bytes, unsigned ms)
 	Q_strlcpy(mload_table[mload_count].name, name, MLOAD_NAMELEN);
 	mload_table[mload_count].bytes = bytes;
 	mload_table[mload_count].ms = ms;
+	/* Start offset, derived so callsites stay untouched (no extra
+	 * Sys_Milliseconds per hook): the interval ended now. */
+	now = (unsigned)Sys_Milliseconds() - (unsigned)mload_map_t0;
+	t0 = (now >= ms) ? (now - ms) : 0;
+	mload_table[mload_count].t0 = t0;
 	mload_table[mload_count].kind = kind;
 	mload_count++;
 }
@@ -378,11 +386,12 @@ MLOAD_Report(void)
 		mload_map, mload_count, mload_note,
 		mload_overflow ? " OVERFLOW" : "");
 
-	/* Full per-entry table: console/serial only, never the VMU file. */
+	/* Full per-entry table (t0 = start offset for the PC waterfall). */
 	for (i = 0; i < mload_count; i++)
 	{
-		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %s\n",
+		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %u %s\n",
 			MLOAD_KindName(mload_table[i].kind),
+			mload_table[i].t0,
 			mload_table[i].ms, mload_table[i].bytes,
 			mload_table[i].name);
 		Com_Printf("%s", line);
@@ -399,7 +408,7 @@ MLOAD_Report(void)
 }
 
 #ifdef PLATFORM_DC
-/* VMU export: summary only (per-entry table stays on serial/console).
+/* VMU export: full table + summary, same text as the console report.
  * Minimal VMS package, icon-less, same layout as VMU_WriteFile
  * (sv_savevmu.c): 128 B header + payload, CRC over the whole need. */
 static qboolean
@@ -585,8 +594,9 @@ MLOAD_SaveVMU(void)
 	 * Truncates gracefully at MLOAD_VMU_BUFSIZE via MLOAD_EmitVMU. */
 	for (i = 0; i < mload_count; i++)
 	{
-		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %s\n",
+		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %u %s\n",
 			MLOAD_KindName(mload_table[i].kind),
+			mload_table[i].t0,
 			mload_table[i].ms, mload_table[i].bytes,
 			mload_table[i].name);
 		MLOAD_EmitVMU(line);
