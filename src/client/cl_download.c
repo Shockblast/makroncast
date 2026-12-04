@@ -564,12 +564,18 @@ CL_RequestNextDownload(void)
 		extern int numtexinfo;
 		extern mapsurface_t *map_surfaces;
 
-		if (allow_download->value && allow_download_maps->value)
+		if (allow_download->value && allow_download_maps->value
+			&& !Com_ServerState())
 #if ENABLE_METRICS
 		/* TEMPORAL Fase 0b: hundreds of WAL existence checks, one row. */
 		mload_t0 = Sys_Milliseconds();
 #endif
 		{
+			/* Listen server shares our filesystem: a client-side
+			 * miss is equally a server-side miss, so no download
+			 * could succeed. Skipping ~637 WAL probes that cost
+			 * 73 s cold on slow storage (see phase:texcheck).
+			 * Remote servers are unaffected (loop runs as before). */
 			while (precache_tex < numtexinfo)
 			{
 				char fn[MAX_OSPATH];
