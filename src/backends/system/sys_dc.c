@@ -106,7 +106,8 @@ void OS_Quit(void)
 	Sys_DebugPrintf("------------------------------------\n");
 	
 	Sys_DebugPrintf("Exiting to BIOS...\n");
-	arch_exit(); /* Return to loader/BIOS */
+	arch_set_exit_path(ARCH_EXIT_MENU);
+	arch_exit(); /* BIOS system menu (was: loader return) */
 }
 
 static void Mem_DumpTag_f(void)
