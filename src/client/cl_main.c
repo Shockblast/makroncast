@@ -664,6 +664,8 @@ CL_InitLocal(void)
 
 	Cmd_AddCommand("currentmap", CL_CurrentMap_f);
 
+	FrzReport_Init();
+
 	/* forward to server commands
 	 * the only thing this does is allow command completion
 	 * to work -- all unknown commands are automatically

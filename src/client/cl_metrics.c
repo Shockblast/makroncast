@@ -22,6 +22,13 @@
 
 #include "header/client.h"
 #include "../common/header/metrics.h"
+#include "../common/header/vmusave.h"
+
+#ifdef PLATFORM_DC
+#include <dc/maple.h>
+#include <dc/vmufs.h>
+#include <dc/pvr.h>
+#endif
 
 void DrawStringScaled(int x, int y, const char *s, float factor);
 float SCR_GetConsoleScale(void);
@@ -183,4 +190,390 @@ void SCR_DrawMemOverlay(void)
 			DrawStringScaled(8, 8, hint, scale);
 		}
 	}
+}
+
+/* ========================================================================
+ * FREEZE REPORT (VMU): grouped metrics_dump + mapname + viewpos.
+ * VMU-only by design: the overlay is untouched (x1.5 shows only a few
+ * rows). Reuses the MKLOAD pattern (metrics_load.c): same minimal
+ * icon-less VMS package (128 B header + payload, CRC, VMUFS_OVERWRITE),
+ * own MKFRZ file so the load report is not overwritten.
+ * ======================================================================== */
+
+#define FRZ_VMU_NAME "MKFRZ"
+#define FRZ_VMU_BUFSIZE (16 * 1024)
+#define FRZ_PACKED_MAX (128 + FRZ_VMU_BUFSIZE)
+
+extern int r_dlight_marked;
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+__attribute__((weak)) size_t PVR_VramTrackedBytes(void);
+#endif
+
+static char frz_buf[FRZ_VMU_BUFSIZE];
+static int frz_pos;
+static qboolean frz_in_save;
+static qboolean frz_pending_vmu;
+#ifdef PLATFORM_DC
+static uint8_t frz_packed[FRZ_PACKED_MAX];
+#endif
+
+static void
+Frz_Emit(const char *line)
+{
+	int room;
+	int n;
+
+	room = FRZ_VMU_BUFSIZE - frz_pos - 1;
+	if (room <= 1)
+		return;
+	n = (int)strlen(line);
+	if (n > room)
+		n = room;
+	memcpy(frz_buf + frz_pos, line, (size_t)n);
+	frz_pos += n;
+	frz_buf[frz_pos] = '\0';
+}
+
+/* File-only grouping (overlay unchanged). Emit order:
+ * PVR TA -> alias/entities -> world -> lights -> frame/misc. */
+static int
+Frz_Group(const char *name)
+{
+	if (!strncmp(name, "PVR_", 4))
+		return 1;
+	if (!strncmp(name, "MCMD_", 5))
+		return 2;
+	if (!strncmp(name, "RAM_", 4) || !strncmp(name, "VRAM_", 5) ||
+	    !strncmp(name, "SRAM_", 5) || !strncmp(name, "MEM_", 4))
+		return 3;
+	if (!strncmp(name, "R_Alias", 7) || !strncmp(name, "R_Glow", 6) ||
+	    !strncmp(name, "R_DrawEntities", 14) ||
+	    !strncmp(name, "R_DrawViewModel", 15) ||
+	    !strncmp(name, "R_Beam", 6) || !strncmp(name, "R_Sprite", 8))
+		return 4;
+	if (!strncmp(name, "R_DrawWorld", 11) || !strncmp(name, "R_World", 7) ||
+	    !strncmp(name, "R_Brush", 7) || !strncmp(name, "R_Strip", 7) ||
+	    !strncmp(name, "R_AlphaSurf", 11) || !strncmp(name, "R_EntLM", 7))
+		return 5;
+	if (!strncmp(name, "R_Dlight", 8) || !strncmp(name, "R_Flash", 7) ||
+	    !strncmp(name, "R_Light", 7) || !strncmp(name, "R_Shad", 6) ||
+	    !strncmp(name, "R_Flare", 7) || !strncmp(name, "R_PolyBlend", 11) ||
+	    !strncmp(name, "R_WorldLightmap", 15) ||
+	    !strncmp(name, "R_EntLightmap", 14) ||
+	    !strncmp(name, "R_WorldGlow", 11) || !strncmp(name, "R_GlowEmit", 10))
+		return 6;
+	if (!strncmp(name, "R_Render", 8) || !strncmp(name, "R_Frame", 7) ||
+	    !strncmp(name, "R_Begin", 7) || !strncmp(name, "R_End", 5))
+		return 7;
+	if (!strncmp(name, "R_", 2))
+		return 8;
+	return 9;
+}
+
+static const char *
+Frz_GroupName(int g)
+{
+	const char *n;
+
+	n = "misc";
+	if (g == 1)
+		n = "pvr-ta";
+	else if (g == 2)
+		n = "mcmd";
+	else if (g == 3)
+		n = "mem";
+	else if (g == 4)
+		n = "alias-entities";
+	else if (g == 5)
+		n = "world";
+	else if (g == 6)
+		n = "lights";
+	else if (g == 7)
+		n = "frame";
+	else if (g == 8)
+		n = "render-other";
+	return n;
+}
+
+static void
+Frz_Build(void)
+{
+	char line[256];
+	char mapname[MAX_QPATH];
+	const char *csmap;
+	const char *dot;
+	int count;
+	int i;
+	int g;
+	int shown;
+
+	frz_pos = 0;
+	frz_buf[0] = '\0';
+
+	Q_strlcpy(mapname, "?", sizeof(mapname));
+	csmap = cl.configstrings[CS_MODELS + 1];
+	if (csmap && csmap[0]) {
+		if (!strncmp(csmap, "maps/", 5))
+			csmap += 5;
+		Q_strlcpy(mapname, csmap, sizeof(mapname));
+		dot = strchr(mapname, '.');
+		if (dot)
+			*(char *)dot = '\0';
+	}
+
+	Com_sprintf(line, sizeof(line),
+		"FRZ-BEGIN map=%s view=(%.0f %.0f %.0f) ang=(%.0f %.0f %.0f) "
+		"ent=%d dl=%d part=%d marked=%d\n",
+		mapname,
+		cl.refdef.vieworg[0], cl.refdef.vieworg[1], cl.refdef.vieworg[2],
+		cl.refdef.viewangles[0], cl.refdef.viewangles[1],
+		cl.refdef.viewangles[2],
+		cl.refdef.num_entities, cl.refdef.num_dlights,
+		cl.refdef.num_particles, r_dlight_marked);
+	Frz_Emit(line);
+
+#ifdef PLATFORM_DC
+	{
+		pvr_stats_t st;
+		int ok;
+		float regms;
+		float rndms;
+		float framems;
+
+		ok = (pvr_get_stats(&st) == 0);
+		if (ok) {
+			regms = (float)st.reg_last_time / 1000000.0f;
+			rndms = (float)st.rnd_last_time / 1000000.0f;
+			framems = (float)st.frame_last_time / 1000000.0f;
+			Com_sprintf(line, sizeof(line),
+				"FRZ-PVR reg=%.3fms rnd=%.3fms frame=%.3fms fps=%.1f "
+				"vtx=%luKB max=%luKB frames=%lu",
+				regms, rndms, framems, (double)st.frame_rate,
+				(unsigned long)(st.vtx_buffer_used / 1024),
+				(unsigned long)(st.vtx_buffer_used_max / 1024),
+				(unsigned long)st.frame_count);
+			Frz_Emit(line);
+#if defined(RENDERER_PVR)
+			{
+				unsigned long availkb;
+				char line2[128];
+
+				availkb = (unsigned long)(pvr_mem_available() / 1024);
+				if (PVR_VramTrackedBytes)
+					Com_sprintf(line2, sizeof(line2),
+						" avail=%luKB tracked=%luKB\n", availkb,
+						(unsigned long)(PVR_VramTrackedBytes() / 1024));
+				else
+					Com_sprintf(line2, sizeof(line2),
+						" avail=%luKB tracked=?\n", availkb);
+				Frz_Emit(line2);
+			}
+#else
+			Com_sprintf(line, sizeof(line), "\n");
+			Frz_Emit(line);
+#endif
+		} else {
+			Com_sprintf(line, sizeof(line), "FRZ-PVR (no stats)\n");
+			Frz_Emit(line);
+		}
+	}
+#else
+	Com_sprintf(line, sizeof(line), "FRZ-PVR (PC: sin TA)\n");
+	Frz_Emit(line);
+#endif
+
+	count = Metrics_GetCount();
+	for (g = 1; g <= 9; g++) {
+		shown = 0;
+		for (i = 0; i < count; i++) {
+			const metric_display_t *m;
+			m = Metrics_GetDisplay(i);
+			if (!m || !m->name[0])
+				continue;
+			if (Frz_Group(m->name) != g)
+				continue;
+			if (!shown) {
+				Com_sprintf(line, sizeof(line), "FRZ-GROUP %s\n",
+					Frz_GroupName(g));
+				Frz_Emit(line);
+				shown = 1;
+			}
+			if (m->is_gauge)
+				Com_sprintf(line, sizeof(line), "FRZ %s %.0f\n",
+					m->name, m->total_time_ms);
+			else if (m->is_timer)
+				Com_sprintf(line, sizeof(line), "FRZ %s %.4f (%u)\n",
+					m->name, m->frame_value,
+					(unsigned)m->frame_count);
+			else
+				Com_sprintf(line, sizeof(line), "FRZ %s %.0f (%u)\n",
+					m->name, m->frame_value,
+					(unsigned)m->frame_count);
+			Frz_Emit(line);
+		}
+	}
+	Com_sprintf(line, sizeof(line), "FRZ-END map=%s\n", mapname);
+	Frz_Emit(line);
+}
+
+static void
+Frz_Report_f(void)
+{
+	Frz_Build();
+	Com_Printf("%s", frz_buf);
+}
+
+#ifdef PLATFORM_DC
+/* No malloc: static buffer. With a heap leak Z_TagMalloc can fail right
+ * when the report is needed most. vmufs_readdir can fail too (internal
+ * malloc) but that is not fatal: the write goes ahead anyway. */
+static qboolean
+Frz_VMUWrite(const char *text, size_t len)
+{
+	maple_device_t *dev;
+	cvar_t *port;
+	int p;
+	int u;
+	char name[16];
+	uint8_t *packed;
+	size_t need;
+	size_t padded;
+	uint16_t crc;
+	int wr;
+	vmu_dir_t *dirs;
+	int ndirs;
+	int i;
+	int existing;
+	char fn[VMU_FILENAME_SIZE + 1];
+
+	if (!text || len == 0)
+		return false;
+	if (len > FRZ_VMU_BUFSIZE - 1)
+		len = FRZ_VMU_BUFSIZE - 1;
+	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
+	if (!port || strlen(port->string) < 2) {
+		Com_Printf("frzreport_save: no VMU port configured.\n");
+		return false;
+	}
+	p = (port->string[0] | 32) - 'a';
+	u = port->string[1] - '0';
+	if (p < 0 || p > 3 || u < 0 || u > 5) {
+		Com_Printf("frzreport_save: bad vmu_port '%s'.\n", port->string);
+		return false;
+	}
+	dev = maple_enum_dev(p, u);
+	if (!dev) {
+		Com_Printf("frzreport_save: no memory card.\n");
+		return false;
+	}
+	Q_strlcpy(name, FRZ_VMU_NAME, sizeof(name));
+	need = 128 + len;
+	packed = frz_packed;
+	Mem_Zero(packed, need);
+	memset(packed, ' ', 5);
+	memcpy(packed, "Q2 FRZ ", 7);
+	memset(packed + 16, ' ', 32);
+	memcpy(packed + 16, "Quake2 freeze report", 20);
+	memset(packed + 48, 0, 16);
+	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
+	packed[64] = 0;
+	packed[65] = 0;
+	packed[66] = 1;
+	packed[67] = 0;
+	packed[68] = 0;
+	packed[69] = 0;
+	packed[72] = (uint8_t)(len & 0xFF);
+	packed[73] = (uint8_t)((len >> 8) & 0xFF);
+	packed[74] = (uint8_t)((len >> 16) & 0xFF);
+	packed[75] = (uint8_t)((len >> 24) & 0xFF);
+	memcpy(packed + 128, text, len);
+	crc = mkvl_crc16(packed, need);
+	packed[70] = (uint8_t)(crc & 0xFF);
+	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
+	padded = (need + 511) / 512;
+	existing = 0;
+	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0) {
+		for (i = 0; i < ndirs; i++) {
+			if (dirs[i].filetype == 0x00)
+				continue;
+			memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+			fn[VMU_FILENAME_SIZE] = '\0';
+			if (!strcmp(fn, name)) {
+				existing = (int)dirs[i].filesize;
+				break;
+			}
+		}
+		free(dirs);
+	}
+	if (vmufs_free_blocks(dev) + existing < (int)padded) {
+		Com_Printf("frzreport_save: need %d blocks, not enough free.\n",
+			(int)padded);
+		return false;
+	}
+	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
+	if (wr < 0) {
+		Com_Printf("frzreport_save: write failed.\n");
+		return false;
+	}
+	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
+		name, (int)padded);
+	return true;
+}
+#endif
+
+static void
+Frz_SaveVMU_f(void)
+{
+	if (frz_in_save)
+		return;
+	frz_in_save = true;
+	Frz_Build();
+	Com_Printf("%s", frz_buf);
+#ifdef PLATFORM_DC
+	if (!Frz_VMUWrite(frz_buf, strlen(frz_buf)))
+		Com_Printf("frzreport_save: VMU export failed; console text above.\n");
+#else
+	Com_Printf("frzreport_save: VMU export is Dreamcast-only; "
+		"full report above (qconsole.log).\n");
+#endif
+	frz_in_save = false;
+	frz_pending_vmu = false;
+}
+
+void
+FrzReport_Init(void)
+{
+	Cmd_AddCommand("frzreport", Frz_Report_f);
+	Cmd_AddCommand("frzreport_save", Frz_SaveVMU_f);
+}
+
+/* Two-phase auto-save. Phase 1 (render path, cheap, heap-free):
+ * snapshot into the static buffer + serial, mark the VMU dump pending.
+ * Phase 2 (FrzReport_Flush, from PVR_EndFrame): the heavy Maple I/O
+ * outside BeginFrame. Phase 1 still works under a heap leak. */
+void
+FrzReport_AutoHook(void)
+{
+	if (frz_in_save)
+		return;
+	Com_Printf("FRZ: stall detected, snapshot...\n");
+	Frz_Build();
+	Com_Printf("%s", frz_buf);
+	frz_pending_vmu = true;
+}
+
+void
+FrzReport_Flush(void)
+{
+	if (!frz_pending_vmu || frz_in_save)
+		return;
+	frz_in_save = true;
+#ifdef PLATFORM_DC
+	if (!Frz_VMUWrite(frz_buf, strlen(frz_buf)))
+		Com_Printf("frzreport_save: VMU export failed; console text above.\n");
+#else
+	Com_Printf("frzreport: VMU export is Dreamcast-only.\n");
+#endif
+	frz_in_save = false;
+	frz_pending_vmu = false;
 }

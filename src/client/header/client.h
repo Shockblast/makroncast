@@ -427,6 +427,9 @@ void SCR_Init(void);
 /* Screen / HUD */
 void SCR_DrawMemOverlay(void);
 void SCR_DrawProfilingOverlay(void);
+void FrzReport_Init(void);
+void FrzReport_AutoHook(void);
+void FrzReport_Flush(void);
 void CL_AddNetgraph(void);
 
 /* Renderer */
