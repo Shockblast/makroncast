@@ -137,6 +137,8 @@ void PVR_RenderFlares(void)
 
 	if (!r_flare || !r_flare->value)
 		return;
+	if (PVR_TAHot())
+		return;
 	if (r_numflares <= 0 || !r_flares)
 		return;
 	if (!r_worldmodel)
@@ -221,6 +223,8 @@ void PVR_RenderLensFlares(void)
 	int i;
 
 	if (!r_lens || !r_lens->value)
+		return;
+	if (PVR_TAHot())
 		return;
 	if (r_numflares <= 0 || !r_flares)
 		return;

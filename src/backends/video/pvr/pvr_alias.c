@@ -57,6 +57,7 @@ static int mid_clip = -1;
 static int mid_fanfast = -1;
 static int mid_glowfan = -1;
 static int mid_glowverts = -1;
+static int mid_distcull = -1;
 
 static void
 PVR_MetricCount(int *id, const char *name, uint64_t n)
@@ -715,6 +716,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
 	static int warn_count;
+	vec3_t shedd;
+	float shedd2, shedmax2;
 
 	if (!PVR_AliasScratch())
 		return;	/* OOM: skip draw (same policy as blob shadows) */
@@ -737,6 +740,23 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	}
 
 	Metrics_End();   /* R_AliasCull */
+
+	/* TA-overload shed: while the vertex buffer is hot, skip far alias
+	 * models outright (few pixels on screen; near ones stay). Only
+	 * engages under extreme pressure, so normal scenes render
+	 * pixel-identical. Placed before MCMD decode: skipped entities
+	 * save their decode + lerp + emit. */
+	if (PVR_TAHot() && r_alias_maxdist && r_alias_maxdist->value > 0.0f)
+	{
+		VectorSubtract(currententity->origin, r_origin, shedd);
+		shedd2 = DotProduct(shedd, shedd);
+		shedmax2 = r_alias_maxdist->value * r_alias_maxdist->value;
+		if (shedd2 > shedmax2)
+		{
+			PVR_MetricCount(&mid_distcull, "R_AliasDistCull", 1);
+			return;
+		}
+	}
 
 	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
@@ -1230,9 +1250,10 @@ PVR_DrawAliasGlows(void)
 {
 	int i;
 
-	if (!r_glow || !r_glow->value)
+	if (!PVR_GlowAllowed())
 	{
-		PVR_AliasGlowsReset();   /* frees any recorded snapshots */
+		PVR_AliasGlowsReset();   /* gated off: drop this frame's overlays
+					  * (Reset frees the orphans) */
 		return;
 	}
 	if (s_glow_n <= 0)

@@ -1546,6 +1546,13 @@ void PVR_DrawWorldGlow(void)
 
 	s_glowseen_n = 0;   /* per-frame distinct-image set (P0-D2) */
 
+	if (do_glow && PVR_TAHot())
+		do_glow = 0;   /* TA nearly full: skip additive overlays.
+				  * No entity-count gate here: map glow cost
+				  * follows visible glowing surfaces, not
+				  * entities (that gate lives in
+				  * PVR_GlowAllowed, entity glow only). */
+
 	/* World-space pass: never depend on caller matrix state (a leaked
 	 * entity MVP would orbit world glow around the entity). */
 	PVR_RestoreWorldMatrix();
