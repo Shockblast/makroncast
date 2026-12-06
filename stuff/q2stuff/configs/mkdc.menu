@@ -89,10 +89,21 @@ color = disabled #7f7f7f
     action "video setup" pushmenu video
     action "sound setup" pushmenu sound
     action "effects setup" pushmenu effects
+    action "diagnostics..." pushmenu diagnostics
     blank
     action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
     blank
     action "DEV mode" "menu_load mkdc_dev.menu"
+
+[diagnostics]
+    cursor = glyph
+    title = "Diagnostics"
+    action "freeze report" "frzreport"
+    action "save freeze report (vmu)" "frzreport_save"
+    action "metrics dump" "metrics_dump"
+    action "pvr stats" "pvr_stats"
+    blank
+    action "console" "forcemenuoff; toggleconsole"
 
 [video]
     cursor = glyph
@@ -133,6 +144,8 @@ color = disabled #7f7f7f
     values "shadows" $r_shadows "none" "planar" "blob"
     toggle "screen blend" $cl_blend
     toggle "dynamic lights" $cl_lights 0 1
+    range "entity glow max (0=off)" $r_glow_maxents 0 64 1
+    range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
 #ifdef RENDERER_GL
     toggle "polyblend" $r_polyblend
     range "znear" $gl_znear 0.1 10

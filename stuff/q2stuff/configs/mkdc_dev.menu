@@ -92,6 +92,8 @@ color = disabled #7f7f7f
     action "texture list"        "imagelist"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
+    action "freeze report"        "frzreport"
+    action "save freeze report (vmu)" "frzreport_save"
     field "run note (1 token)"      $mload_note
     action "load report"            "loadreport"
     action "save load report (vmu)" "loadreport_save"
@@ -206,6 +208,8 @@ color = disabled #7f7f7f
     values "dlight mode (r_dynamic)" $r_dynamic "0-off" "1-q2 bake" "2-q3 blob"
     toggle "flashblend discs"      $r_flashblend
     toggle "world glow (r_glow)"   $r_glow
+    range "entity glow max (0=off)" $r_glow_maxents 0 64 1
+    range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
     blank
     separator "test maps"
     action "fx & particles"        "map bench_effects"
