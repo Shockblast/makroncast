@@ -13,15 +13,26 @@
 int     pvr_frame_list = PVR_LIST_NONE;
 float   pvr_depth_bias = 0.0f;   /* added to submitted 1/w (view weapon) */
 
+__attribute__((weak)) void FrzReport_AutoHook(void);
+__attribute__((weak)) void FrzReport_Flush(void);
+
 static unsigned pvr_lists_done;  /* bitmask of lists already finished */
 static qboolean pvr_inited;
 static float    pvr_clear[3] = { 0.0f, 0.0f, 0.0f };
+static qboolean frz_dumped;
+static unsigned long frz_last_frame;
+static qboolean frz_have_last;
+static int frz_stall_n;
 
-/* PVR TA config (validated by QuakeSpasm-DC / GLdc): small 8-word OPBs, 640KB
+#define FRZ_STALL_FRAMES 30
+
+/* PVR TA config (validated by QuakeSpasm-DC / GLdc): small 8-word OPBs, 1 MB
  * TA vertex buffer (doubled by KOS's 2 TA buffers), store queues
  * (dma_enabled = 0), hardware autosort for the TR list, 2 OPB-overflow sets so
- * heavy scenes don't flicker at tile boundaries. 640KB matches GLdc
- * (PVR_VERTEX_BUF_SIZE 2560*256) and leaves ~4.3MB for textures.
+ * heavy scenes don't flicker at tile boundaries. 640 KB matched GLdc
+ * (PVR_VERTEX_BUF_SIZE 2560*256) but bench_enemies pegged vtx/max at 640 KB
+ * (26 entities, 6409 prims/34k idx ~= 1 MB); VRAM had ~3.3 MB free, so 1 MB
+ * leaves ~2.5 MB for textures.
  *
  * NOTE: start from pvr_default_params at init (not a static initializer) so
  * a future KOS field with a nonzero recommended value is picked up
@@ -55,7 +66,7 @@ void PVR_Backend_Init(void)
 	pvr_params.opb_sizes[2] = PVR_BINSIZE_8;	/* TR */
 	pvr_params.opb_sizes[3] = PVR_BINSIZE_0;	/* TR-mod */
 	pvr_params.opb_sizes[4] = PVR_BINSIZE_8;	/* PT */
-	pvr_params.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H;	/* 640KB VRAM */
+	pvr_params.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H;	/* 1 MB VRAM */
 	pvr_params.dma_enabled = 0;		/* store queues, no vertex DMA */
 	pvr_params.fsaa_enabled = 0;
 	pvr_params.autosort_disabled = 0;	/* 0 = PVR autosorts translucents */
@@ -127,7 +138,59 @@ void PVR_DrawTestTriangle(void)
  *------------------------------------------------------------------------*/
 void PVR_BeginFrame(void)
 {
-	pvr_wait_ready();
+	int wr;
+	pvr_stats_t st;
+	int have_stats;
+	static int fpscr_bad_frames = 0;
+
+	wr = pvr_wait_ready();
+	if (wr < 0) {
+		if (!frz_dumped) {
+			frz_dumped = true;
+			Com_Printf("PVR_BeginFrame: pvr_wait_ready timeout (TA hung?)\n");
+			if (FrzReport_AutoHook)
+				FrzReport_AutoHook();
+		}
+		frz_have_last = false;
+		frz_stall_n = 0;
+	} else if (!frz_dumped) {
+		/* Render-stall detector: the TA still accepts scenes (wait_ready
+		 * ok) but the ISP/TSP never completes -> frame_count stalls,
+		 * the screen stays frozen while the game runs slow. The TA
+		 * timeout hook never fires in that case. */
+		have_stats = (pvr_get_stats(&st) == 0);
+		if (have_stats) {
+			if (!frz_have_last) {
+				frz_last_frame = st.frame_count;
+				frz_have_last = true;
+				frz_stall_n = 0;
+			} else if (st.frame_count == frz_last_frame) {
+				frz_stall_n++;
+				if (frz_stall_n >= FRZ_STALL_FRAMES) {
+					frz_dumped = true;
+					Com_Printf("PVR_BeginFrame: render stall (%d frames without completing)\n",
+						frz_stall_n);
+					if (FrzReport_AutoHook)
+						FrzReport_AutoHook();
+				}
+			} else {
+				frz_last_frame = st.frame_count;
+				frz_stall_n = 0;
+			}
+		}
+	} else {
+		/* Already dumped for this stall: only re-arm on progress. */
+		have_stats = (pvr_get_stats(&st) == 0);
+		if (have_stats && frz_have_last && st.frame_count != frz_last_frame) {
+			frz_dumped = false;
+			frz_last_frame = st.frame_count;
+			frz_stall_n = 0;
+		} else if (have_stats && !frz_have_last) {
+			frz_last_frame = st.frame_count;
+			frz_have_last = true;
+			frz_stall_n = 0;
+		}
+	}
 	pvr_scene_begin();
 	pvr_frame_list = PVR_LIST_NONE;
 	pvr_lists_done = 0;
@@ -143,7 +206,6 @@ void PVR_BeginFrame(void)
 	 * TA). Re-assert PR=0 instead of only warning. (Com_Printf already
 	 * echoes to serial via Sys_ConsoleOutput, so never add a second
 	 * Sys_DebugPrintf for the same line.) */
-	static int fpscr_bad_frames = 0;
 
 	if (__builtin_sh_get_fpscr() & (1u << PVR_FPSCR_PR_BIT)) {
 		extern void CPU_SetupFPU(void);
@@ -151,6 +213,52 @@ void PVR_BeginFrame(void)
 		fpscr_bad_frames++;
 	}
 
+}
+
+/* TA budget guard: true when the last completed frame used >= 80% of the
+ * vertex buffer (pvr_get_stats lags one frame by design, which is fine as
+ * a same-viewpoint predictor). Hysteresis: engages at 80%, releases below
+ * 60%, so borderline scenes don't flicker the gated passes on/off every
+ * frame. Pure eye candy (glow/flares/lens) checks this; world/entities/
+ * particles never skip. Keeps the fanstrip + skin-sort fast paths
+ * untouched. */
+qboolean
+PVR_TAHot(void)
+{
+	pvr_stats_t st;
+	size_t budget;
+	size_t used;
+	static qboolean hot = false;
+
+	if (!pvr_inited)
+		return false;
+	if (pvr_get_stats(&st) < 0)
+		return hot;
+	budget = (size_t)pvr_params.vertex_buf_size;
+	if (budget == 0)
+		return hot;
+	used = (size_t)st.vtx_buffer_used;
+	if (!hot && used >= budget - budget / 5)
+		hot = true;
+	else if (hot && used < budget * 3 / 5)
+		hot = false;
+	return hot;
+}
+
+/* Entity-glow gate: stable entity-count pre-gate over the reactive TA
+ * guard. r_glow_maxents <= 0 disables the count gate (legacy: glow
+ * whenever r_glow is on). PVR-only; the GL build never calls this.
+ * World (map) glow bypasses the count gate (its cost follows glowing
+ * surfaces, not entities) and honors only the TA guard at its site. */
+qboolean
+PVR_GlowAllowed(void)
+{
+	if (!r_glow || !r_glow->value)
+		return false;
+	if (r_glow_maxents && r_glow_maxents->value > 0.0f &&
+	    r_newrefdef.num_entities > (int)r_glow_maxents->value)
+		return false;
+	return !PVR_TAHot();
 }
 
 void PVR_ListBegin(int list)
@@ -182,6 +290,9 @@ void PVR_EndFrame(void)
 		pvr_frame_list = PVR_LIST_NONE;
 	}
 	pvr_scene_finish();
+	/* Deferred VMU flush: heavy Maple I/O outside BeginFrame. */
+	if (FrzReport_Flush)
+		FrzReport_Flush();
 }
 
 #endif /* RENDERER_PVR */

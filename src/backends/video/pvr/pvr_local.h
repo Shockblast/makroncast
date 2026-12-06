@@ -149,9 +149,11 @@
 #define PVR_ZERO_SCALE         0.0f
 #define PVR_HOMOG_W            1.0f
 
-/* TA / framebuffer sizing. */
-#define PVR_VERTBUF_W          2560
-#define PVR_VERTBUF_H          256
+/* TA / framebuffer sizing. Vertex buffer is 1 MB (upped from 640 KB after
+ * the bench_enemies MKFRZ showed vtx/max pegged at 640 KB on 26 entities:
+ * 6409 alias prims / 34k idx alone are ~1 MB; VRAM had 3.3 MB free). */
+#define PVR_VERTBUF_W          2048
+#define PVR_VERTBUF_H          512
 #define PVR_FB_W               640
 #define PVR_FB_H               480
 #define PVR_FB_BPP             2
@@ -291,6 +293,8 @@ void     PVR_Backend_Init(void);          /* vid_init + pvr_init + palette */
 void     PVR_Backend_Shutdown(void);
 void     PVR_BeginFrame(void);            /* pvr_scene_begin */
 void     PVR_EndFrame(void);              /* pvr_scene_finish (submit + swap) */
+qboolean PVR_TAHot(void);                 /* last frame >= 80% vertex buffer */
+qboolean PVR_GlowAllowed(void);            /* entity gate + TA guard for glow */
 void     PVR_ListBegin(int list);         /* lazy open, enforce OP->TR->PT */
 void     PVR_SetClearColor(float r, float g, float b);
 void     PVR_DrawTestTriangle(void);      /* pipeline smoke test */
