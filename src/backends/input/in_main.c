@@ -16,6 +16,9 @@ static cvar_t *joy_left_deadzone;
 static cvar_t *joy_left_expo;
 static cvar_t *joy_invertpitch;
 static cvar_t *joy_haptic_magnitude;
+static cvar_t *joy_menu_deadzone;
+static cvar_t *joy_menu_delay;
+static cvar_t *joy_menu_repeat;
 
 cvar_t *m_yaw;
 cvar_t *m_pitch;
@@ -23,6 +26,10 @@ cvar_t *m_pitch;
 /* Internal State */
 static float mouse_dx, mouse_dy;
 static int   joy_x, joy_y;
+
+/* Menu analog repeat state: 0=up, 1=down, 2=left, 3=right */
+static qboolean menu_held[4];
+static int menu_next[4];
 
 /*
  ==============================================================================
@@ -43,6 +50,9 @@ void IN_Init(void)
 	joy_left_expo = Cvar_Get("joy_left_expo", "1.5", CVAR_ARCHIVE);
 	joy_invertpitch = Cvar_Get("joy_invertpitch", "0", CVAR_ARCHIVE);
 	joy_haptic_magnitude = Cvar_Get("joy_haptic_magnitude", "1.0", CVAR_ARCHIVE);
+	joy_menu_deadzone = Cvar_Get("joy_menu_deadzone", "0.35", CVAR_ARCHIVE);
+	joy_menu_delay = Cvar_Get("joy_menu_delay", "350", CVAR_ARCHIVE);
+	joy_menu_repeat = Cvar_Get("joy_menu_repeat", "130", CVAR_ARCHIVE);
 
 	if (!HID_Init()) {
 		Com_Printf("Input: Bridge initialization failed.\n");
@@ -52,6 +62,66 @@ void IN_Init(void)
 void IN_Shutdown(void)
 {
 	HID_Shutdown();
+}
+
+/*
+ * Analog stick menu navigation (shared, both platforms).
+ * Converts left/right stick deflection into repeated Key_Event taps
+ * (K_UPARROW/DOWN/LEFT/RIGHT, down+up pair like the wheel) while a
+ * menu is open. Immediate step on deflection, then delay -> repeat.
+ */
+static void IN_MenuAnalogUpdate(int ax, int ay, int ax2, int ay2)
+{
+	static const int keys[4] = {K_UPARROW, K_DOWNARROW, K_LEFTARROW, K_RIGHTARROW};
+	float deadzone;
+	float delay;
+	float repeat;
+	float thresh;
+	int now;
+	qboolean pressed[4];
+	int i;
+	qboolean was;
+	if (cls.key_dest != key_menu) {
+		for (i = 0; i < 4; i++) {
+			menu_held[i] = false;
+			menu_next[i] = 0;
+		}
+		return;
+	}
+	deadzone = joy_menu_deadzone ? joy_menu_deadzone->value : 0.35f;
+	delay = joy_menu_delay ? joy_menu_delay->value : 350.0f;
+	repeat = joy_menu_repeat ? joy_menu_repeat->value : 130.0f;
+	if (deadzone < 0.1f) {
+		deadzone = 0.1f;
+	}
+	if (deadzone > 0.9f) {
+		deadzone = 0.9f;
+	}
+	if (delay < 0.0f) {
+		delay = 0.0f;
+	}
+	if (repeat < 30.0f) {
+		repeat = 30.0f;
+	}
+	thresh = deadzone * 128.0f;
+	now = Sys_Milliseconds();
+	pressed[0] = (ay < -thresh || ay2 < -thresh) ? true : false;
+	pressed[1] = (ay > thresh || ay2 > thresh) ? true : false;
+	pressed[2] = (ax < -thresh || ax2 < -thresh) ? true : false;
+	pressed[3] = (ax > thresh || ax2 > thresh) ? true : false;
+	for (i = 0; i < 4; i++) {
+		if (!pressed[i]) {
+			menu_held[i] = false;
+			continue;
+		}
+		was = menu_held[i];
+		if (!was || now >= menu_next[i]) {
+			Key_Event(keys[i], true, true);
+			Key_Event(keys[i], false, true);
+			menu_held[i] = true;
+			menu_next[i] = now + (int)(was ? repeat : delay);
+		}
+	}
 }
 
 void IN_Update(void)
@@ -77,6 +147,8 @@ void IN_Update(void)
 	mouse_dy += state.mouse_dy;
 	joy_x = state.joy_x;
 	joy_y = state.joy_y;
+
+	IN_MenuAnalogUpdate(state.joy_x, state.joy_y, state.joy2_x, state.joy2_y);
 }
 
 static float IN_ApplyExpo(float value, float deadzone, float expo) {
