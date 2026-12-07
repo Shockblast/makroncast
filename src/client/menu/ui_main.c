@@ -44,6 +44,31 @@ static const char *UI_BitmapPic(menuBitmap_t *b) {
 	return resolved;
 }
 
+/* CRT safe-area inset for menus, mirroring the HUD scr_padding_x/y
+   (virtual 320x240 px). X follows the menu scale (column chrome), Y the
+   text scale (row rhythm). Symmetric top/bottom. */
+static int UI_MenuPadX(void) {
+	float scale = SCR_GetMenuScale();
+	float v = scr_padding_x ? scr_padding_x->value : 0.0f;
+	int pad;
+	if (v < 0.0f) v = 0.0f;
+	pad = (int)(v * scale);
+	if (pad > viddef.width / 2 - 8) pad = viddef.width / 2 - 8;
+	if (pad < 0) pad = 0;
+	return pad;
+}
+
+static int UI_MenuPadY(void) {
+	float tscale = SCR_GetMenuTextScale();
+	float v = scr_padding_y ? scr_padding_y->value : 0.0f;
+	int pad;
+	if (v < 0.0f) v = 0.0f;
+	pad = (int)(v * tscale);
+	if (pad * 2 > viddef.height - 40) pad = (viddef.height - 40) / 2;
+	if (pad < 0) pad = 0;
+	return pad;
+}
+
 #define MAX_MENU_STACK 8
 static menuFrameWork_t *menu_stack[MAX_MENU_STACK];
 static int menu_depth = 0;
@@ -1084,7 +1109,7 @@ static void UI_PlacePinned(menuFrameWork_t *menu, menuCommon_t *item, float scal
 	else item->x = (viddef.width - bw) / 2;
 	item->width = bw;
 	if (item->valign == MA_TOP) item->y = origin_y;
-	else item->y = viddef.height - margin - bh;
+	else item->y = viddef.height - margin - UI_MenuPadY() - bh;
 	item->height = bh;
 }
 
@@ -1128,6 +1153,7 @@ void Menu_Size(menuFrameWork_t *menu) {
 	int pic_h = 0;
 	int bot = 0;
 	int my = 0;
+	int pad_top = 0;
 	menuCommon_t *item = NULL;
 	menuBitmap_t *b = NULL;
 	static int row_h[256];
@@ -1153,6 +1179,12 @@ void Menu_Size(menuFrameWork_t *menu) {
 
 	menu->content_h = 0;
 	if (menu->origin_y > 0) y = (int)(menu->origin_y * scale);
+
+	/* CRT safe-area: the flow starts below the top overscan pad so the
+	   first row is never hidden on a TV. */
+	pad_top = UI_MenuPadY();
+	if (y < pad_top) y = pad_top;
+	menu->sized_pady = pad_top;
 
 	/* Margin in px (x scale); menu value wins, 0 falls back to global. */
 	margin = (int)(((menu->spacing.margin ? menu->spacing.margin : uis.spacing.margin)) * scale);
@@ -1507,24 +1539,35 @@ static void UI_ClampScrollToCursor(menuFrameWork_t *menu) {
 	int bottom = 0;
 	int maxscroll = 0;
 	int j = 0;
+	int pad = 0;
+	int view_top = 0;
+	int view_bottom = 0;
 	qboolean below = false;
 	qboolean above = false;
 	if (!menu || menu->nitems <= 0) return;
 	if (menu->cursor < 0) menu->cursor = 0;
 	if (menu->cursor >= menu->nitems) menu->cursor = menu->nitems - 1;
-	if (menu->content_h <= viddef.height) {
+	/* CRT safe-area: the cursor must stay inside the unclipped viewport,
+	   not just anywhere on the physical screen. */
+	pad = UI_MenuPadY();
+	view_top = pad;
+	view_bottom = viddef.height - pad;
+	if (view_bottom < view_top + 40) view_bottom = view_top + 40;
+	if (menu->content_h <= view_bottom - view_top) {
 		menu->scroll = 0;
 		return;
 	}
 	if (menu->scroll < 0) menu->scroll = 0;
-	maxscroll = menu->content_h - viddef.height;
+	maxscroll = menu->content_h - view_bottom;
 	if (menu->scroll > maxscroll) menu->scroll = maxscroll;
 	item = (menuCommon_t *)menu->items[menu->cursor];
 	top = item->y;
 	bottom = item->y + item->height;
-	if (top < menu->scroll) menu->scroll = top;
-	else if (bottom > menu->scroll + viddef.height)
-		menu->scroll = bottom - viddef.height;
+	if (top - menu->scroll < view_top) menu->scroll = top - view_top;
+	else if (bottom - menu->scroll > view_bottom)
+		menu->scroll = bottom - view_bottom;
+	if (menu->scroll < 0) menu->scroll = 0;
+	if (menu->scroll > maxscroll) menu->scroll = maxscroll;
 	/* Snap to the very bottom when nothing selectable lies below,
 	   to the very top when nothing lies above, so the trailing gap
 	   never keeps a marker lit. */
@@ -1571,18 +1614,26 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	qboolean want_none = false;
 	int edge = 0;
 	int n = 0;
+	int pad_top = 0;
+	int pad_bottom = 0;
+	int pad_x = 0;
 
-	/* Cached layout: recompute on resolution or scale change. */
+	/* Cached layout: recompute on resolution, scale or safe-area change. */
 	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height ||
-		menu->sized_scale != scale || menu->sized_tscale != tscale)
+		menu->sized_scale != scale || menu->sized_tscale != tscale ||
+		menu->sized_pady != UI_MenuPadY())
 		Menu_Size(menu);
 
 	/* Keep the cursor visible: the scroll window follows it. */
 	UI_ClampScrollToCursor(menu);
 	yoff = menu->scroll;
+	pad_top = UI_MenuPadY();
+	pad_bottom = pad_top;
+	pad_x = UI_MenuPadX();
 
 	// 1. Banner
 	y = 20 * scale;
+	if (y < pad_top) y = pad_top;
 	if (menu->bannerName) {
 		w = 0;
 		h = 0;
@@ -1610,8 +1661,8 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		item = (menuCommon_t *)menu->items[i];
 
 		iy = item->y - yoff;
-		if (iy + item->height <= 0) continue;
-		if (iy > viddef.height) break;
+		if (iy + item->height <= pad_top) continue;
+		if (iy >= viddef.height - pad_bottom) break;
 		item->y = iy;
 
 		// Draw Cursor (per-menu spec, NULL = global).
@@ -1710,12 +1761,12 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		item->y = iy + yoff;
 	}
 
-	// Scroll markers (conchars-safe glyphs).
-	if (menu->content_h > viddef.height) {
+	// Scroll markers (conchars-safe glyphs), inside the safe area.
+	if (menu->content_h > viddef.height - pad_top - pad_bottom) {
 		if (menu->scroll > 0)
-			Draw_String(viddef.width - 2 * cw * tscale, 2 * tscale, "^", cw);
-		if (menu->scroll + viddef.height < menu->content_h)
-			Draw_String(viddef.width - 2 * cw * tscale, viddef.height - 10 * tscale, "v", cw);
+			Draw_String(viddef.width - pad_x - 2 * cw * tscale, pad_top + 2 * tscale, "^", cw);
+		if (menu->scroll + viddef.height - pad_bottom < menu->content_h)
+			Draw_String(viddef.width - pad_x - 2 * cw * tscale, viddef.height - pad_bottom - 10 * tscale, "v", cw);
 	}
 }
 

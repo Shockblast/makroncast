@@ -152,6 +152,9 @@ typedef struct menuFrameWork_s {
 	   either scale changes (stale item->y + fresh draw scale = overlap). */
 	float sized_scale;
 	float sized_tscale;
+	/* CRT safe-area pad (device px, from scr_padding_y) baked into the
+	   layout: Menu_Size reruns when it changes. */
+	int sized_pady;
 
 	/* Scrolling: scroll = pixel offset of the visible window top.
 	   content_h = total layout height (max item bottom).
