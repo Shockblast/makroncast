@@ -1256,6 +1256,16 @@ PVR_DrawAliasGlows(void)
 					  * (Reset frees the orphans) */
 		return;
 	}
+	/* Count gate over *glowing* entities (recorded this frame), not
+	 * total entities: a horde where few models carry glow twins keeps
+	 * its glow; only truly glow-heavy frames drop it. Drop-all (vs
+	 * first-N) stays stable as entities spawn/die. */
+	if (r_glow_maxents && r_glow_maxents->value > 0.0f &&
+	    s_glow_n > (int)r_glow_maxents->value)
+	{
+		PVR_AliasGlowsReset();   /* too many glowing entities */
+		return;
+	}
 	if (s_glow_n <= 0)
 		return;
 

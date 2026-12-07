@@ -688,7 +688,7 @@ extern cvar_t *r_polyblend;
 extern cvar_t *r_flashblend;
 extern cvar_t *r_glow;
 extern cvar_t *r_glow_dist; /* 0 = off: record glow at any distance (default) */
-extern cvar_t *r_glow_maxents; /* 0 = off: skip glow past this many entities (default 16) */
+extern cvar_t *r_glow_maxents; /* 0 = off: skip entity glow past this many glowing entities (default 16) */
 extern cvar_t *r_alias_maxdist; /* 0 = off: skip far alias models while TA-hot (default 1200) */
 extern cvar_t *r_item_lightpulse;
 extern cvar_t *r_weaponlight;

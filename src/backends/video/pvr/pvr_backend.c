@@ -245,18 +245,17 @@ PVR_TAHot(void)
 	return hot;
 }
 
-/* Entity-glow gate: stable entity-count pre-gate over the reactive TA
- * guard. r_glow_maxents <= 0 disables the count gate (legacy: glow
- * whenever r_glow is on). PVR-only; the GL build never calls this.
- * World (map) glow bypasses the count gate (its cost follows glowing
- * surfaces, not entities) and honors only the TA guard at its site. */
+/* Entity-glow gate: r_glow on/off plus the reactive TA guard.
+ * The count gate over *glowing* entities lives at the alias-flush site
+ * (it owns s_glow_n); counting total entities here would kill glow in
+ * scenes with many entities of which few actually glow. PVR-only; the
+ * GL build never calls this. World (map) glow bypasses the count gate
+ * (its cost follows glowing surfaces, not entities) and honors only
+ * the TA guard at its site. */
 qboolean
 PVR_GlowAllowed(void)
 {
 	if (!r_glow || !r_glow->value)
-		return false;
-	if (r_glow_maxents && r_glow_maxents->value > 0.0f &&
-	    r_newrefdef.num_entities > (int)r_glow_maxents->value)
 		return false;
 	return !PVR_TAHot();
 }
