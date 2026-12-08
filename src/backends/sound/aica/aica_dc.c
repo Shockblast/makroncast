@@ -683,6 +683,7 @@ void AL_Platform_Update(void)
 	paintedtime = cls.realtime;
 
 	/* update spatialization for dynamic sounds */
+	Metrics_Begin("S_Voices");
 	ch = channels;
 
 	for (i = 0; i < s_numchannels; i++, ch++) {
@@ -734,11 +735,14 @@ void AL_Platform_Update(void)
 
 		AICA_RefreshVoice(i, ch);
 	}
+	Metrics_End();   /* S_Voices */
 
 	s_framecount++;
 
 	/* add loopsounds */
+	Metrics_Begin("S_Loops");
 	AICA_AddLoopSounds();
+	Metrics_End();   /* S_Loops */
 
 	/* add music */
 	Metrics_Begin("S_Music");
