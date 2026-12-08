@@ -848,6 +848,18 @@ CL_CheckOrDownloadFile(const char *filename)
 	char name[MAX_OSPATH];
 	char *ptr;
 
+	/* Listen servers share our filesystem (single player and local
+	 * coop): a client-side miss is equally a server-side miss, so no
+	 * download could succeed. Skip every existence probe, temp-file
+	 * check and download attempt; the real load (sniff / R_FindImage
+	 * / S_LoadSound) fails gracefully on truly missing files.
+	 * Remote servers are unaffected (servername differs). */
+	if (!strcmp(cls.servername, "localhost") ||
+	    !strcmp(cls.servername, "127.0.0.1"))
+	{
+		return true;
+	}
+
 	/* fix backslashes - this is mostly für UNIX comaptiblity */
 	while ((ptr = (char *)strchr(filename, '\\')))
 	{
