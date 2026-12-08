@@ -700,6 +700,17 @@ SV_KillServer_f(void)
 }
 
 /*
+ * Fallback when a dedicated server boots with no + commands
+ * (frame.c). No map was requested, so there is nothing to start:
+ * say so instead of "Unknown command".
+ */
+static void
+SV_DedicatedStart_f(void)
+{
+	Com_Printf("Dedicated server running, use 'map <mapname>' to start.\n");
+}
+
+/*
  * Let the game dll handle a command
  */
 static void
@@ -911,6 +922,8 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
+
+	Cmd_AddCommand("dedicated_start", SV_DedicatedStart_f);
 
 	Cmd_AddCommand("sv", SV_ServerCommand_f);
 }
