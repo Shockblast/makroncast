@@ -69,6 +69,27 @@ static int UI_MenuPadY(void) {
 	return pad;
 }
 
+/* Bottom of the fixed header (title/banner) in screen coords. Scrolled
+   rows are culled above it so they never overdraw the title: on a TV the
+   safe-area pad pushes the title down into the scroll path. Falls back
+   to the pad when there is no header. */
+static int UI_HeaderBottom(menuFrameWork_t *menu) {
+	float scale = SCR_GetMenuScale();
+	float tscale = SCR_GetMenuTextScale();
+	int ty = (int)(20 * scale);
+	int pad = UI_MenuPadY();
+	int w = 0;
+	int h = 0;
+	if (ty < pad) ty = pad;
+	if (menu->bannerName) {
+		R_DrawGetPicSize(&w, &h, menu->bannerName);
+		if (w > 0) return ty + (int)(h * scale);
+	} else if (menu->title) {
+		return ty + (int)(8 * tscale);
+	}
+	return pad;
+}
+
 #define MAX_MENU_STACK 8
 static menuFrameWork_t *menu_stack[MAX_MENU_STACK];
 static int menu_depth = 0;
@@ -1548,9 +1569,9 @@ static void UI_ClampScrollToCursor(menuFrameWork_t *menu) {
 	if (menu->cursor < 0) menu->cursor = 0;
 	if (menu->cursor >= menu->nitems) menu->cursor = menu->nitems - 1;
 	/* CRT safe-area: the cursor must stay inside the unclipped viewport,
-	   not just anywhere on the physical screen. */
+	   below the fixed header so scrolled rows never cover the title. */
 	pad = UI_MenuPadY();
-	view_top = pad;
+	view_top = UI_HeaderBottom(menu);
 	view_bottom = viddef.height - pad;
 	if (view_bottom < view_top + 40) view_bottom = view_top + 40;
 	if (menu->content_h <= view_bottom - view_top) {
@@ -1617,6 +1638,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	int pad_top = 0;
 	int pad_bottom = 0;
 	int pad_x = 0;
+	int clip_top = 0;
 
 	/* Cached layout: recompute on resolution, scale or safe-area change. */
 	if (menu->sized_w != viddef.width || menu->sized_h != viddef.height ||
@@ -1630,6 +1652,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 	pad_top = UI_MenuPadY();
 	pad_bottom = pad_top;
 	pad_x = UI_MenuPadX();
+	clip_top = UI_HeaderBottom(menu);
 
 	// 1. Banner
 	y = 20 * scale;
@@ -1661,7 +1684,7 @@ static void Menu_Draw(menuFrameWork_t *menu) {
 		item = (menuCommon_t *)menu->items[i];
 
 		iy = item->y - yoff;
-		if (iy + item->height <= pad_top) continue;
+		if (iy + item->height <= clip_top) continue;
 		if (iy >= viddef.height - pad_bottom) break;
 		item->y = iy;
 
