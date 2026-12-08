@@ -69,6 +69,14 @@ static unsigned int precacherIteration;
    skip over a texture missing on the server. */
 static qboolean dont_restart_texture_stage;
 
+#if ENABLE_METRICS
+/* Texcheck loop total. The per-iteration mload_t0 reset below means a
+ * phase row would only show the last slice; accumulate the whole loop
+ * instead (survives download resumes across frames). Reset together
+ * with precache_tex at TEXTURE_CNT entry. */
+static unsigned mload_tex_total_ms;
+#endif
+
 // r1q2 searches the global filelist at /, q2pro at /gamedir...
 static qboolean gamedirForFilelist;
 
@@ -556,6 +564,11 @@ CL_RequestNextDownload(void)
 	{
 		precache_check = TEXTURE_CNT + 1;
 		precache_tex = 0;
+#if ENABLE_METRICS
+		/* Reset with the loop cursor: download resumes re-enter below
+		 * and must keep accumulating, not restart the total. */
+		mload_tex_total_ms = 0;
+#endif
 	}
 
 	/* confirm existance of textures, download any that don't exist */
@@ -564,18 +577,20 @@ CL_RequestNextDownload(void)
 		extern int numtexinfo;
 		extern mapsurface_t *map_surfaces;
 
+		/* Listen servers share our filesystem (single player and
+		 * local coop): a client-side miss is equally a server-side
+		 * miss, so no download could succeed. Skip the ~228 WAL
+		 * probes (tens of seconds cold on slow storage).
+		 * NOTE: Com_ServerState() is NOT a reliable test here; it
+		 * still reads 0 while precache runs (the phase row proved
+		 * the old check never fired). The client-side servername is
+		 * ("localhost" for `map`). Remote servers are unaffected
+		 * (loop runs as before). */
 		if (allow_download->value && allow_download_maps->value
-			&& !Com_ServerState())
-#if ENABLE_METRICS
-		/* TEMPORAL Fase 0b: hundreds of WAL existence checks, one row. */
-		mload_t0 = Sys_Milliseconds();
-#endif
+			&& strcmp(cls.servername, "localhost"))
 		{
-			/* Listen server shares our filesystem: a client-side
-			 * miss is equally a server-side miss, so no download
-			 * could succeed. Skipping ~637 WAL probes that cost
-			 * 73 s cold on slow storage (see phase:texcheck).
-			 * Remote servers are unaffected (loop runs as before). */
+			/* Remote servers only (see above): verify each texture,
+			 * downloading what the client lacks. */
 			while (precache_tex < numtexinfo)
 			{
 				char fn[MAX_OSPATH];
@@ -597,12 +612,12 @@ CL_RequestNextDownload(void)
 				Metrics_AccumulateTime("TEXCHECK_ONE",
 					(uint64_t)(Sys_Milliseconds() - mload_t0) * 1000u);
 				Metrics_AccumulateCount("TEXCHECK_N", 1);
+				mload_tex_total_ms += (unsigned)(Sys_Milliseconds() - mload_t0);
 #endif
 			}
 		}
 #if ENABLE_METRICS
-		MLOAD_Record(MLOAD_PHASE, "phase:texcheck", 0,
-			(unsigned)(Sys_Milliseconds() - mload_t0));
+		MLOAD_Record(MLOAD_PHASE, "phase:texcheck", 0, mload_tex_total_ms);
 #endif
 
 		precache_check = TEXTURE_CNT + 999;
