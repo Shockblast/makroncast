@@ -115,7 +115,12 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 
 	uint8_t *buf = Mem_BufferData(adpcm_buf_handle);
 
-	/* Read left (or mono) channel */
+	/* Read left (or mono) channel.
+	 * NOTE: a 16KB-per-half read-ahead cache was tried here and
+	 * reverted: on blocking storage (serial SD) it concentrated I/O
+	 * into periodic ~100ms hitches, perceptually worse than spread
+	 * small reads. Worst-case frame time rules here, not average
+	 * throughput; batching synchronous reads is the wrong trade. */
 	fseek(s->file, pos, SEEK_SET);
 	if ((int)fread(buf, 1, to_read, s->file) != to_read)
 		return 0;
