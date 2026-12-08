@@ -380,6 +380,7 @@ void UI_Key_Event(int key);
 
 // Commands
 void UI_Menu_Main_f(void);
+void UI_Menu_LoadGame_f(void);
 void UI_Menu_Push_f(void);
 void UI_Menu_Pop_f(void);
 void UI_Menu_Load_f(void);

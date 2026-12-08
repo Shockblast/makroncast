@@ -20,6 +20,45 @@ static char *UI_ArgsFrom(int start) {
 	return buf;
 }
 
+/* Built-in defines for #ifdef/#ifndef (evaluated before the cvar
+ * fallback below). The RENDERER and PLATFORM names are compile-time,
+ * so menu authors can gate entries that don't exist on some builds
+ * (e.g. GL-only cvars on the PVR renderer). Unknown names keep the
+ * old behavior: test cvar existence. */
+static int
+UI_IfdefBuiltin(const char *name)
+{
+	if (!strcmp(name, "RENDERER_GL")) {
+#ifdef RENDERER_GL
+		return 1;
+#else
+		return 0;
+#endif
+	}
+	if (!strcmp(name, "RENDERER_PVR")) {
+#ifdef RENDERER_PVR
+		return 1;
+#else
+		return 0;
+#endif
+	}
+	if (!strcmp(name, "PLATFORM_PC")) {
+#ifdef PLATFORM_PC
+		return 1;
+#else
+		return 0;
+#endif
+	}
+	if (!strcmp(name, "PLATFORM_DC")) {
+#ifdef PLATFORM_DC
+		return 1;
+#else
+		return 0;
+#endif
+	}
+	return -1;
+}
+
 // HELPER: UI_FindMenu
 menuFrameWork_t *UI_FindMenu(const char *name) {
 	menuFrameWork_t *m;
@@ -676,14 +715,26 @@ static qboolean Parse_File(const char *path, int depth) {
 			cmd = Cmd_Argv(0);
 
 			if (cmd[0] == '#') {
+				int builtin;
+				cvar_t *c;
 				if (!strcmp(cmd, "#ifdef") && Cmd_Argc() >= 2) {
 					ifdef_depth++;
-					cvar_t *c = Cvar_Get(Cmd_Argv(1), NULL, 0);
-					if (!c) ifdef_skip = true;
+					builtin = UI_IfdefBuiltin(Cmd_Argv(1));
+					if (builtin >= 0) {
+						if (!builtin) ifdef_skip = true;
+					} else {
+						c = Cvar_Get(Cmd_Argv(1), NULL, 0);
+						if (!c) ifdef_skip = true;
+					}
 				} else if (!strcmp(cmd, "#ifndef") && Cmd_Argc() >= 2) {
 					ifdef_depth++;
-					cvar_t *c = Cvar_Get(Cmd_Argv(1), NULL, 0);
-					if (c) ifdef_skip = true;
+					builtin = UI_IfdefBuiltin(Cmd_Argv(1));
+					if (builtin >= 0) {
+						if (builtin) ifdef_skip = true;
+					} else {
+						c = Cvar_Get(Cmd_Argv(1), NULL, 0);
+						if (c) ifdef_skip = true;
+					}
 				} else if (!strcmp(cmd, "#else")) {
 					if (ifdef_depth > 0) ifdef_skip = !ifdef_skip;
 				} else if (!strcmp(cmd, "#endif")) {

@@ -1814,6 +1814,19 @@ void UI_Menu_Main_f(void) {
 	}
 }
 
+// Command: menu_loadgame (game DLL, single-player death: open the load
+// menu so the run can continue from a checkpoint/slot; the dev menu has
+// no loadgame section, fall back to main there).
+void UI_Menu_LoadGame_f(void) {
+	menuFrameWork_t *m = UI_FindMenu("loadgame");
+	if (m) {
+		UI_PushMenu(m);
+		S_StartLocalSound("misc/menu1.wav");
+	} else {
+		UI_Menu_Main_f();
+	}
+}
+
 // ========================================================================
 // CORE
 // ========================================================================
@@ -2028,6 +2041,7 @@ void UI_Init(void) {
 	
 	Cmd_AddCommand("togglemenu", UI_Menu_Main_f);
 	Cmd_AddCommand("menu_main", UI_Menu_Main_f);
+	Cmd_AddCommand("menu_loadgame", UI_Menu_LoadGame_f);
 	Cmd_AddCommand("pushmenu", UI_Menu_Push_f);
 	Cmd_AddCommand("popmenu", UI_Menu_Pop_f);
 	Cmd_AddCommand("menu_load", UI_Menu_Load_f);
