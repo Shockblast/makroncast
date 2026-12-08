@@ -92,6 +92,7 @@ color = disabled #7f7f7f
     action "texture list"        "imagelist"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
+    action "save metrics dump (vmu)" "metrics_dump_vmu"
     action "freeze report"        "frzreport"
     action "save freeze report (vmu)" "frzreport_save"
     field "run note (1 token)"      $mload_note
@@ -123,7 +124,7 @@ color = disabled #7f7f7f
     range "timescale"            $timescale 0.1 5 0.1
     range "gravity"              $sv_gravity 0 1600 100
     blank
-    action "timedemo (demo1)"    "timedemo 1; demo demo1"
+    action "timedemo (demo1)"    "timedemo 1; demomap demo1.dm2"
 
 [options]
     cursor = glyph
@@ -136,9 +137,13 @@ color = disabled #7f7f7f
 [video]
     cursor = glyph
     title = "Video Setup"
+#ifndef RENDERER_PVR
     pairs "video mode" $r_mode "320x240" 0 "640x480" 1
+#endif
     range "brightness" $vid_gamma 0.5 2.5 0.1
+#ifdef PLATFORM_PC
     toggle "vsync"     $r_vsync
+#endif
     pairs "menu text scale" $r_menu_text_scale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
     blank
     /* Diagnóstico restart negro (menu-only): tras vid_restart vuelca el
