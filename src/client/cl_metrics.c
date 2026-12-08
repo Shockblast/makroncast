@@ -197,7 +197,7 @@ void SCR_DrawMemOverlay(void)
  * VMU-only by design: the overlay is untouched (x1.5 shows only a few
  * rows). Reuses the MKLOAD pattern (metrics_load.c): same minimal
  * icon-less VMS package (128 B header + payload, CRC, VMUFS_OVERWRITE),
- * own MKFRZ file so the load report is not overwritten.
+ * own MKFRZnn file (first free 00..99) so the load report is not overwritten.
  * ======================================================================== */
 
 #define FRZ_VMU_NAME "MKFRZ"
@@ -295,13 +295,45 @@ Frz_GroupName(int g)
 	return n;
 }
 
+/* Map + view context shared by the reports (freeze uses it above,
+ * metrics_dump via metrics.c). Strong impl: cl state lives here. */
+void
+Metrics_ViewContext(char *map, size_t mapsize, vec3_t org, vec3_t ang)
+{
+	const char *csmap;
+	const char *dot;
+
+	if (map && mapsize) {
+		Q_strlcpy(map, "?", mapsize);
+		csmap = cl.configstrings[CS_MODELS + 1];
+		if (csmap && csmap[0]) {
+			if (!strncmp(csmap, "maps/", 5))
+				csmap += 5;
+			Q_strlcpy(map, csmap, mapsize);
+			dot = strchr(map, '.');
+			if (dot)
+				*(char *)dot = '\0';
+		}
+	}
+	if (org) {
+		org[0] = cl.refdef.vieworg[0];
+		org[1] = cl.refdef.vieworg[1];
+		org[2] = cl.refdef.vieworg[2];
+	}
+	if (ang) {
+		ang[0] = cl.refdef.viewangles[0];
+		ang[1] = cl.refdef.viewangles[1];
+		ang[2] = cl.refdef.viewangles[2];
+	}
+}
+
 static void
 Frz_Build(void)
 {
 	char line[256];
 	char mapname[MAX_QPATH];
-	const char *csmap;
-	const char *dot;
+	float vieworg[3];
+	float viewang[3];
 	int count;
 	int i;
 	int g;
@@ -310,24 +342,14 @@ Frz_Build(void)
 	frz_pos = 0;
 	frz_buf[0] = '\0';
 
-	Q_strlcpy(mapname, "?", sizeof(mapname));
-	csmap = cl.configstrings[CS_MODELS + 1];
-	if (csmap && csmap[0]) {
-		if (!strncmp(csmap, "maps/", 5))
-			csmap += 5;
-		Q_strlcpy(mapname, csmap, sizeof(mapname));
-		dot = strchr(mapname, '.');
-		if (dot)
-			*(char *)dot = '\0';
-	}
+	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
 
 	Com_sprintf(line, sizeof(line),
 		"FRZ-BEGIN map=%s view=(%.0f %.0f %.0f) ang=(%.0f %.0f %.0f) "
 		"ent=%d dl=%d part=%d marked=%d\n",
 		mapname,
-		cl.refdef.vieworg[0], cl.refdef.vieworg[1], cl.refdef.vieworg[2],
-		cl.refdef.viewangles[0], cl.refdef.viewangles[1],
-		cl.refdef.viewangles[2],
+		vieworg[0], vieworg[1], vieworg[2],
+		viewang[0], viewang[1], viewang[2],
 		cl.refdef.num_entities, cl.refdef.num_dlights,
 		cl.refdef.num_particles, r_dlight_marked);
 	Frz_Emit(line);
@@ -426,7 +448,9 @@ Frz_Report_f(void)
 #ifdef PLATFORM_DC
 /* No malloc: static buffer. With a heap leak Z_TagMalloc can fail right
  * when the report is needed most. vmufs_readdir can fail too (internal
- * malloc) but that is not fatal: the write goes ahead anyway. */
+ * malloc) but that is not fatal: the write goes ahead anyway (fallback
+ * to the fixed base name). On a readable directory, the first free
+ * MKFRZ00..99 slot is used so repeated saves don't overwrite. */
 static qboolean
 Frz_VMUWrite(const char *text, size_t len)
 {
@@ -443,6 +467,8 @@ Frz_VMUWrite(const char *text, size_t len)
 	vmu_dir_t *dirs;
 	int ndirs;
 	int i;
+	int slot;
+	int taken;
 	int existing;
 	char fn[VMU_FILENAME_SIZE + 1];
 
@@ -493,17 +519,29 @@ Frz_VMUWrite(const char *text, size_t len)
 	padded = (need + 511) / 512;
 	existing = 0;
 	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0) {
-		for (i = 0; i < ndirs; i++) {
-			if (dirs[i].filetype == 0x00)
-				continue;
-			memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-			fn[VMU_FILENAME_SIZE] = '\0';
-			if (!strcmp(fn, name)) {
-				existing = (int)dirs[i].filesize;
-				break;
+		for (slot = 0; slot <= 99; slot++) {
+			Com_sprintf(name, sizeof(name), "%s%02d",
+				FRZ_VMU_NAME, slot);
+			taken = 0;
+			for (i = 0; i < ndirs; i++) {
+				if (dirs[i].filetype == 0x00)
+					continue;
+				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+				fn[VMU_FILENAME_SIZE] = '\0';
+				if (!strcmp(fn, name)) {
+					taken = 1;
+					break;
+				}
 			}
+			if (!taken)
+				break;
 		}
 		free(dirs);
+		if (slot > 99) {
+			Com_Printf("frzreport_save: no free slot "
+				"(MKFRZ00..99 used).\n");
+			return false;
+		}
 	}
 	if (vmufs_free_blocks(dev) + existing < (int)padded) {
 		Com_Printf("frzreport_save: need %d blocks, not enough free.\n",

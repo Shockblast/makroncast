@@ -23,10 +23,10 @@
  *
  * Real-hardware reporting: no console, no .log export, no dcload on a
  * stock console. The full table + summary are aggregated on-device and
- * written as plain text to VMU file MKLOAD (up to 96 KB payload, icon-less
- * VMS, VMUFS_OVERWRITE), then copied to SD with DreamShell. Same text is
- * always printed to the console too (serial + toggleconsole screenshot
- * fallback).
+ * written as plain text to VMU file MKLOADnn (first free 00..99, up to
+ * 96 KB payload, icon-less VMS, VMUFS_OVERWRITE), then copied to SD
+ * with DreamShell. Same text is always printed to the console too
+ * (serial + toggleconsole screenshot fallback).
  */
 
 #include "../../common/header/common.h"
@@ -412,7 +412,9 @@ MLOAD_Report(void)
 #ifdef PLATFORM_DC
 /* VMU export: full table + summary, same text as the console report.
  * Minimal VMS package, icon-less, same layout as VMU_WriteFile
- * (sv_savevmu.c): 128 B header + payload, CRC over the whole need. */
+ * (sv_savevmu.c): 128 B header + payload, CRC over the whole need.
+ * Auto slot: first free MKLOAD00..99, so repeated saves don't overwrite.
+ * If the directory can't be read, falls back to the fixed base name. */
 static qboolean
 MLOAD_VMUWrite(const char *text, size_t len)
 {
@@ -429,6 +431,8 @@ MLOAD_VMUWrite(const char *text, size_t len)
 	vmu_dir_t *dirs;
 	int ndirs;
 	int i;
+	int slot;
+	int taken;
 	int existing;
 	char fn[VMU_FILENAME_SIZE + 1];
 
@@ -497,29 +501,50 @@ MLOAD_VMUWrite(const char *text, size_t len)
 
 	padded = (need + 511) / 512;
 
-	/* Reuse this file's own blocks in the free-space check. */
+	/* Numbered slots are always new files; the own-blocks reuse only
+	 * applies to the readdir-failure fallback (fixed base name). */
 	existing = 0;
 
 	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0)
 	{
-		for (i = 0; i < ndirs; i++)
+		for (slot = 0; slot <= 99; slot++)
 		{
-			if (dirs[i].filetype == 0x00)
+			Com_sprintf(name, sizeof(name), "%s%02d",
+				MLOAD_VMU_NAME, slot);
+			taken = 0;
+
+			for (i = 0; i < ndirs; i++)
 			{
-				continue;
+				if (dirs[i].filetype == 0x00)
+				{
+					continue;
+				}
+
+				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+				fn[VMU_FILENAME_SIZE] = '\0';
+
+				if (!strcmp(fn, name))
+				{
+					taken = 1;
+					break;
+				}
 			}
 
-			memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-			fn[VMU_FILENAME_SIZE] = '\0';
-
-			if (!strcmp(fn, name))
+			if (!taken)
 			{
-				existing = (int)dirs[i].filesize;
 				break;
 			}
 		}
 
 		free(dirs);
+
+		if (slot > 99)
+		{
+			Com_Printf("loadreport_save: no free slot "
+				"(MKLOAD00..99 used).\n");
+			Z_Free(packed);
+			return false;
+		}
 	}
 
 	if (vmufs_free_blocks(dev) + existing < (int)padded)

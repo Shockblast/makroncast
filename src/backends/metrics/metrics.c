@@ -22,6 +22,16 @@
 #endif
 
 #include "metrics_common.h"
+#include "../../common/header/vmusave.h"
+
+#ifdef PLATFORM_DC
+#include <dc/maple.h>
+#include <dc/vmufs.h>
+#endif
+
+#define METRICS_VMU_NAME "MKMETR"
+#define METRICS_VMU_BUFSIZE (16 * 1024)
+#define METRICS_PACKED_MAX (128 + METRICS_VMU_BUFSIZE)
 
 #define MAX_METRICS 96
 #define METRICS_FRAME_INTERVAL 60
@@ -32,6 +42,12 @@ typedef struct {
 	uint64_t total_time;
 	uint64_t min_time;
 	uint64_t max_time;
+	/* Session peak (single worst sample). Unlike min/max above it is
+	 * NOT cleared per frame: it survives in the display struct as
+	 * max_time_ms so one dump reveals spikes without catching the
+	 * exact frame (e.g. occasional S_Music I/O stalls). Cleared only
+	 * by metrics_reset. */
+	uint64_t peak_time;
 	uint32_t count;
 	int active_depth;
 	qboolean persistent;
@@ -60,6 +76,7 @@ void Metrics_Reset_f(void) {
 		metrics[i].count = 0;
 		metrics[i].min_time = -1;
 		metrics[i].max_time = 0;
+		metrics[i].peak_time = 0;
 		metrics[i].frame_total = 0;
 		metrics[i].frame_count = 0;
 	}
@@ -75,36 +92,118 @@ void Metrics_Reset_f(void) {
  *   3. lifetime counters (Accumulate* totals since reset, raw).
  * Counter gauges ("PVR_2D.." / "PVR_Vtx.." prefixes) print as integers;
  * other gauges live in the mem overlay.
- * See IA/PLAN-metricas-timers-vs-acumulados.md. */
-void Metrics_Dump_f(void) {
-	int i, shown = 0;
+ * Timer lines carry max=<session peak ms>: spikes are visible without
+ * catching the exact frame (cleared only by metrics_reset, so reset on
+ * each A/B state or the peak mixes both).
+ * See IA/PLAN-metricas-timers-vs-acumulados.md.
+ *
+ * VMU export shares the exact same text via Metrics_DumpEmit:
+ * metrics_dump (console) vs metrics_dump_vmu / metrics_dump_save (VMU
+ * file MKMETR, same minimal icon-less VMS package as MKLOAD/MKFRZ). */
+static char metrics_vmubuf[METRICS_VMU_BUFSIZE];
+static int metrics_vmupos;
+#ifdef PLATFORM_DC
+static uint8_t metrics_packed[METRICS_PACKED_MAX];
+#endif
 
-	Com_Printf("metrics last frame timers (ms):\n");
+static void
+Metrics_EmitConsole(const char *line)
+{
+	Com_Printf("%s", line);
+}
+
+static void
+Metrics_EmitVMU(const char *line)
+{
+	int room;
+	int n;
+
+	room = METRICS_VMU_BUFSIZE - metrics_vmupos - 1;
+	if (room <= 1)
+		return;
+	n = (int)strlen(line);
+	if (n > room)
+		n = room;
+	memcpy(metrics_vmubuf + metrics_vmupos, line, (size_t)n);
+	metrics_vmupos += n;
+	metrics_vmubuf[metrics_vmupos] = '\0';
+}
+
+/* Map + view context. The strong impl lives in cl_metrics.c (it owns
+ * cl.refdef); this weak "?" fallback keeps dedicated builds linking. */
+__attribute__((weak)) void
+Metrics_ViewContext(char *map, size_t mapsize, vec3_t org, vec3_t ang)
+{
+	if (map && mapsize)
+		Q_strlcpy(map, "?", mapsize);
+	if (org) {
+		org[0] = 0;
+		org[1] = 0;
+		org[2] = 0;
+	}
+	if (ang) {
+		ang[0] = 0;
+		ang[1] = 0;
+		ang[2] = 0;
+	}
+}
+
+static void
+Metrics_DumpEmit(void (*emit)(const char *))
+{
+	char line[128];
+	char mapname[MAX_QPATH];
+	vec3_t vieworg;
+	vec3_t viewang;
+	int i;
+	int shown;
+
+	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
+	Com_sprintf(line, sizeof(line),
+		"METRICS-BEGIN map=%s view=(%.0f %.0f %.0f) ang=(%.0f %.0f %.0f)\n",
+		mapname,
+		vieworg[0], vieworg[1], vieworg[2],
+		viewang[0], viewang[1], viewang[2]);
+	emit(line);
+
+	Com_sprintf(line, sizeof(line), "metrics last frame timers (ms):\n");
+	emit(line);
+	shown = 0;
 	for (i = 0; i < num_metrics_display; i++) {
 		const metric_display_t *m = &metrics_display[i];
 		if (m->is_gauge || !m->is_timer)
 			continue;
-		Com_Printf("  %-16s %7.3f (%u)\n", m->name, m->frame_value,
-			   (unsigned)m->frame_count);
+		Com_sprintf(line, sizeof(line), "  %-16s %7.3f (%u) max=%7.3f\n",
+			m->name, m->frame_value, (unsigned)m->frame_count,
+			m->max_time_ms);
+		emit(line);
 		shown++;
 	}
-	if (!shown)
-		Com_Printf("  (none -- enable cl_metrics_profiling)\n");
+	if (!shown) {
+		Com_sprintf(line, sizeof(line),
+			"  (none -- enable cl_metrics_profiling)\n");
+		emit(line);
+	}
 
-	Com_Printf("metrics last frame counters:\n");
+	Com_sprintf(line, sizeof(line), "metrics last frame counters:\n");
+	emit(line);
 	shown = 0;
 	for (i = 0; i < num_metrics_display; i++) {
 		const metric_display_t *m = &metrics_display[i];
 		if (m->is_gauge || m->is_timer)
 			continue;
-		Com_Printf("  %-16s %7.0f (%u)\n", m->name, m->frame_value,
-			   (unsigned)m->frame_count);
+		Com_sprintf(line, sizeof(line), "  %-16s %7.0f (%u)\n", m->name,
+			m->frame_value, (unsigned)m->frame_count);
+		emit(line);
 		shown++;
 	}
-	if (!shown)
-		Com_Printf("  (none)\n");
+	if (!shown) {
+		Com_sprintf(line, sizeof(line), "  (none)\n");
+		emit(line);
+	}
 
-	Com_Printf("metrics lifetime counters:\n");
+	Com_sprintf(line, sizeof(line), "metrics lifetime counters:\n");
+	emit(line);
 	shown = 0;
 	for (i = 0; i < num_metrics_display; i++) {
 		const metric_display_t *m = &metrics_display[i];
@@ -113,17 +212,21 @@ void Metrics_Dump_f(void) {
 		if (m->total_count == 0)
 			continue;
 		if (m->is_timer)
-			Com_Printf("  %-16s %7.3f (%u)\n", m->name, m->total_value,
-				   (unsigned)m->total_count);
+			Com_sprintf(line, sizeof(line), "  %-16s %7.3f (%u)\n",
+				m->name, m->total_value, (unsigned)m->total_count);
 		else
-			Com_Printf("  %-16s %7.0f (%u)\n", m->name, m->total_value,
-				   (unsigned)m->total_count);
+			Com_sprintf(line, sizeof(line), "  %-16s %7.0f (%u)\n",
+				m->name, m->total_value, (unsigned)m->total_count);
+		emit(line);
 		shown++;
 	}
-	if (!shown)
-		Com_Printf("  (none)\n");
+	if (!shown) {
+		Com_sprintf(line, sizeof(line), "  (none)\n");
+		emit(line);
+	}
 
-	Com_Printf("metrics counters:\n");
+	Com_sprintf(line, sizeof(line), "metrics counters:\n");
+	emit(line);
 	shown = 0;
 	for (i = 0; i < num_metrics_display; i++) {
 		const metric_display_t *m = &metrics_display[i];
@@ -134,11 +237,153 @@ void Metrics_Dump_f(void) {
 		if (strncmp(m->name, "PVR_2D", 6) != 0 &&
 		    strncmp(m->name, "PVR_Vtx", 7) != 0)
 			continue;
-		Com_Printf("  %-16s %.0f\n", m->name, m->total_time_ms);
+		Com_sprintf(line, sizeof(line), "  %-16s %.0f\n", m->name,
+			m->total_time_ms);
+		emit(line);
 		shown++;
 	}
-	if (!shown)
-		Com_Printf("  (none)\n");
+	if (!shown) {
+		Com_sprintf(line, sizeof(line), "  (none)\n");
+		emit(line);
+	}
+
+	Com_sprintf(line, sizeof(line), "METRICS-END map=%s\n", mapname);
+	emit(line);
+}
+
+void Metrics_Dump_f(void) {
+	Metrics_DumpEmit(Metrics_EmitConsole);
+}
+
+#ifdef PLATFORM_DC
+/* Same minimal icon-less VMS package as MKLOAD (metrics_load.c) and
+ * MKFRZ (cl_metrics.c): 128 B header + payload, CRC over the whole
+ * need, VMUFS_OVERWRITE. Static packed buffer: no heap use.
+ * Auto slot: first free MKMETR00..99, so repeated dumps don't overwrite.
+ * If the directory can't be read, falls back to the fixed base name. */
+static qboolean
+Metrics_VMUWrite(const char *text, size_t len)
+{
+	maple_device_t *dev;
+	cvar_t *port;
+	int p;
+	int u;
+	char name[16];
+	uint8_t *packed;
+	size_t need;
+	size_t padded;
+	uint16_t crc;
+	int wr;
+	vmu_dir_t *dirs;
+	int ndirs;
+	int i;
+	int slot;
+	int taken;
+	int existing;
+	char fn[VMU_FILENAME_SIZE + 1];
+
+	if (!text || len == 0)
+		return false;
+	if (len > METRICS_VMU_BUFSIZE - 1)
+		len = METRICS_VMU_BUFSIZE - 1;
+	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
+	if (!port || strlen(port->string) < 2) {
+		Com_Printf("metrics_dump_save: no VMU port configured.\n");
+		return false;
+	}
+	p = (port->string[0] | 32) - 'a';
+	u = port->string[1] - '0';
+	if (p < 0 || p > 3 || u < 0 || u > 5) {
+		Com_Printf("metrics_dump_save: bad vmu_port '%s'.\n",
+			port->string);
+		return false;
+	}
+	dev = maple_enum_dev(p, u);
+	if (!dev) {
+		Com_Printf("metrics_dump_save: no memory card.\n");
+		return false;
+	}
+	Q_strlcpy(name, METRICS_VMU_NAME, sizeof(name));
+	need = 128 + len;
+	packed = metrics_packed;
+	Mem_Zero(packed, need);
+	memset(packed, ' ', 5);
+	memcpy(packed, "Q2 METR", 7);
+	memset(packed + 16, ' ', 32);
+	memcpy(packed + 16, "Quake2 metrics dump", 19);
+	memset(packed + 48, 0, 16);
+	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
+	packed[64] = 0;
+	packed[65] = 0;
+	packed[66] = 1;
+	packed[67] = 0;
+	packed[68] = 0;
+	packed[69] = 0;
+	packed[72] = (uint8_t)(len & 0xFF);
+	packed[73] = (uint8_t)((len >> 8) & 0xFF);
+	packed[74] = (uint8_t)((len >> 16) & 0xFF);
+	packed[75] = (uint8_t)((len >> 24) & 0xFF);
+	memcpy(packed + 128, text, len);
+	crc = mkvl_crc16(packed, need);
+	packed[70] = (uint8_t)(crc & 0xFF);
+	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
+	padded = (need + 511) / 512;
+	existing = 0;
+	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0) {
+		for (slot = 0; slot <= 99; slot++) {
+			Com_sprintf(name, sizeof(name), "%s%02d",
+				METRICS_VMU_NAME, slot);
+			taken = 0;
+			for (i = 0; i < ndirs; i++) {
+				if (dirs[i].filetype == 0x00)
+					continue;
+				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
+				fn[VMU_FILENAME_SIZE] = '\0';
+				if (!strcmp(fn, name)) {
+					taken = 1;
+					break;
+				}
+			}
+			if (!taken)
+				break;
+		}
+		free(dirs);
+		if (slot > 99) {
+			Com_Printf("metrics_dump_save: no free slot "
+				"(MKMETR00..99 used).\n");
+			return false;
+		}
+	}
+	if (vmufs_free_blocks(dev) + existing < (int)padded) {
+		Com_Printf("metrics_dump_save: need %d blocks, not enough free.\n",
+			(int)padded);
+		return false;
+	}
+	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
+	if (wr < 0) {
+		Com_Printf("metrics_dump_save: write failed.\n");
+		return false;
+	}
+	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
+		name, (int)padded);
+	return true;
+}
+#endif
+
+void Metrics_Dump_SaveVMU_f(void) {
+	/* Console mirror first: serial + toggleconsole screenshot fallback. */
+	Metrics_Dump_f();
+	metrics_vmupos = 0;
+	metrics_vmubuf[0] = '\0';
+	Metrics_DumpEmit(Metrics_EmitVMU);
+#ifdef PLATFORM_DC
+	if (!Metrics_VMUWrite(metrics_vmubuf, strlen(metrics_vmubuf)))
+		Com_Printf("metrics_dump_save: VMU export failed; "
+			"console text above.\n");
+#else
+	Com_Printf("metrics_dump_save: VMU export is Dreamcast-only; "
+		"full report above (qconsole.log).\n");
+#endif
 }
 
 void Metrics_Init(void) {
@@ -205,7 +450,9 @@ void Metrics_EndFrame(void) {
 				if (metrics[i].is_timer) {
 					metrics_display[display_idx].total_time_ms = (double)metrics[i].total_time / 1000.0;
 					metrics_display[display_idx].min_time_ms = (metrics[i].min_time == (uint64_t)-1) ? 0 : (double)metrics[i].min_time / 1000.0;
-					metrics_display[display_idx].max_time_ms = (double)metrics[i].max_time / 1000.0;
+					/* Session peak (not per-frame max): reveals spikes
+					 * without catching the exact frame. */
+					metrics_display[display_idx].max_time_ms = (double)metrics[i].peak_time / 1000.0;
 				} else {
 					metrics_display[display_idx].total_time_ms = (double)metrics[i].total_time;
 					metrics_display[display_idx].min_time_ms = 0;
@@ -296,6 +543,7 @@ void _Metrics_End(void) {
 
 		if (elapsed < metrics[id].min_time) metrics[id].min_time = elapsed;
 		if (elapsed > metrics[id].max_time) metrics[id].max_time = elapsed;
+		if (elapsed > metrics[id].peak_time) metrics[id].peak_time = elapsed;
 
 		metrics[id].active_depth--;
 	}

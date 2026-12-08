@@ -430,6 +430,9 @@ void SCR_DrawProfilingOverlay(void);
 void FrzReport_Init(void);
 void FrzReport_AutoHook(void);
 void FrzReport_Flush(void);
+/* Map + view context for reports (strong impl in cl_metrics.c; metrics.c
+ * carries a weak "?" fallback so dedicated builds still link). */
+void Metrics_ViewContext(char *map, size_t mapsize, vec3_t org, vec3_t ang);
 void CL_AddNetgraph(void);
 
 /* Renderer */

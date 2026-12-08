@@ -54,6 +54,7 @@ __attribute__((weak)) void MEM_CvarsInit(void) { }
 /* Forward declaration of Metrics_Reset_f (defined in metrics.c) */
 extern void Metrics_Reset_f(void);
 extern void Metrics_Dump_f(void);
+extern void Metrics_Dump_SaveVMU_f(void);
 
 void Metrics_CvarsInit(void) {
 	/* Shared cvars of the metrics subsystem.
@@ -63,6 +64,8 @@ void Metrics_CvarsInit(void) {
 	cl_metrics_threshold = Cvar_Get("cl_metrics_threshold", "0", 0);
 	Cmd_AddCommand("metrics_reset", Metrics_Reset_f);
 	Cmd_AddCommand("metrics_dump", Metrics_Dump_f);
+	Cmd_AddCommand("metrics_dump_save", Metrics_Dump_SaveVMU_f);
+	Cmd_AddCommand("metrics_dump_vmu", Metrics_Dump_SaveVMU_f);
 	Cmd_AddCommand("mem_analyze",   Mem_Analyze_f);
 	Cmd_AddCommand("mem_check",     Mem_Check_f);
 	Cmd_AddCommand("mem_buffers",   Mem_Buffers_f);
