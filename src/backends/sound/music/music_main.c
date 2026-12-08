@@ -110,6 +110,40 @@ void Music_InitTrackList(void)
 
 void Music_Stream(void)
 {
+	/* Live s_music toggle (no snd_restart): enabling resumes the
+	 * current map track right away; disabling stops playback but keeps
+	 * the track list cached so re-enabling doesn't rescan the disc.
+	 * The restart used to be needed because Music_Init (track list)
+	 * only ran from S_Init. */
+	if (s_music && s_music->modified)
+	{
+		s_music->modified = false;
+
+		if (s_music->value == 1)
+		{
+			char trackbuf[8];
+
+			if (!ogg_started)
+			{
+				Com_Printf("MUSIC: enabled, scanning tracks...\n");
+				Music_InitTrackList();
+				ogg_started = true;
+			}
+
+			if (ogg_mapcdtrack >= 2 &&
+			    !(ogg_status == PLAY && ogg_curfile == ogg_mapcdtrack))
+			{
+				Com_sprintf(trackbuf, sizeof(trackbuf),
+					"%d", ogg_mapcdtrack);
+				Music_PlayTrack(trackbuf, true, true);
+			}
+		}
+		else
+		{
+			Music_Stop();
+		}
+	}
+
 	if (!ogg_started || s_music->value != 1) return;
 	if (ogg_status == PLAY)
 	{
@@ -124,14 +158,19 @@ void Music_Stream(void)
 
 void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 {
-	if (sound_started == SS_NOT || !ogg_started) return;
 	int trackNo = (int)strtol(track, NULL, 10);
+
+	/* Record the map track even while disabled (early return below):
+	 * the live s_music toggle resumes it on re-enable. */
+	if (cdtrack)
+		ogg_mapcdtrack = trackNo;
+
+	if (sound_started == SS_NOT || !ogg_started) return;
 	if (trackNo == 0 && s_music_ignoretrack0->value == 0)
 	{
 		Music_Stop();
 		return;
 	}
-	if (cdtrack) ogg_mapcdtrack = trackNo;
 	if (trackNo < 2 || trackNo > ogg_maxfileindex || !ogg_tracks[trackNo])
 	{
 		Com_Printf("MUSIC: Track %d not found.\n", trackNo);
@@ -213,7 +252,7 @@ static void Music_Cmd(void)
 
 	if (!ogg_started)
 	{
-		Com_Printf("Music disabled (s_music is %i). Set s_music 1 and run snd_restart.\n",
+		Com_Printf("Music disabled (s_music is %i). Set s_music 1 to enable.\n",
 			(int)s_music->value);
 		return;
 	}

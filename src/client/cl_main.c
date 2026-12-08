@@ -970,7 +970,9 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 
 		if (audio_rate <= 0.0f || audio_acc >= (int)(1000000.0f / audio_rate))
 		{
+			Metrics_Begin("S_Update");
 			S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
+			Metrics_End();   /* S_Update */
 			audio_acc = 0;
 		}
 

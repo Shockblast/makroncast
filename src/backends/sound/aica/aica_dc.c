@@ -741,16 +741,22 @@ void AL_Platform_Update(void)
 	AICA_AddLoopSounds();
 
 	/* add music */
+	Metrics_Begin("S_Music");
 	Music_Stream();
 
 	/* refill the KOS streaming buffer (music / cinematics) */
 	KOS_Stream_Poll();
+	Metrics_End();   /* S_Music */
 
 	/* refill long-SFX stream voices, age out finished one-shots */
+	Metrics_Begin("S_SfxStream");
 	SFXStream_Update();
+	Metrics_End();   /* S_SfxStream */
 
 	/* start any pending playsounds */
+	Metrics_Begin("S_Issue");
 	AICA_IssuePlaysounds();
+	Metrics_End();   /* S_Issue */
 }
 
 void AL_Underwater(void)
