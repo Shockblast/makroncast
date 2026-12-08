@@ -571,26 +571,16 @@ CL_RequestNextDownload(void)
 #endif
 	}
 
-	/* confirm existance of textures, download any that don't exist */
+	/* confirm existance of textures, download any that don't exist.
+	 * The localhost skip lives in CL_CheckOrDownloadFile (single
+	 * point for all precache loops); here just the download gates. */
 	if (precache_check == TEXTURE_CNT + 1)
 	{
 		extern int numtexinfo;
 		extern mapsurface_t *map_surfaces;
 
-		/* Listen servers share our filesystem (single player and
-		 * local coop): a client-side miss is equally a server-side
-		 * miss, so no download could succeed. Skip the ~228 WAL
-		 * probes (tens of seconds cold on slow storage).
-		 * NOTE: Com_ServerState() is NOT a reliable test here; it
-		 * still reads 0 while precache runs (the phase row proved
-		 * the old check never fired). The client-side servername is
-		 * ("localhost" for `map`). Remote servers are unaffected
-		 * (loop runs as before). */
-		if (allow_download->value && allow_download_maps->value
-			&& strcmp(cls.servername, "localhost"))
+		if (allow_download->value && allow_download_maps->value)
 		{
-			/* Remote servers only (see above): verify each texture,
-			 * downloading what the client lacks. */
 			while (precache_tex < numtexinfo)
 			{
 				char fn[MAX_OSPATH];
