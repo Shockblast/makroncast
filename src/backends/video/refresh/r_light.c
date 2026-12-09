@@ -180,30 +180,33 @@ void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 	cutoff = R_DlightCutoff();
 
 	/* [Makroncast Optimization: SH-4 Prefetch]
-	 * Pull both BSP children into the operand cache before evaluating the
-	 * FPU load/math. Hides memory latency through spatial evaluation.
+	 * Single prefetch of the child about to be visited (one in flight
+	 * only: back-to-back prefs stall, the SH-4 has no prefetch queue).
+	 * Issued after the side test so the prefetched child is the one
+	 * actually recursed into.
 	 */
-	CPU_Prefetch(node->children[0]);
-	CPU_Prefetch(node->children[1]);
-
 	dist = DotProduct(light->origin, splitplane->normal) - splitplane->dist;
 	intensity = light->intensity;
 
 	if (dist > intensity - cutoff)
 	{
+		CPU_Prefetch(node->children[0]);
 		R_MarkLights(light, bit, node->children[0], lightframecount, mark_surface_lights);
 		return;
 	}
 
 	if (dist < -intensity + cutoff)
 	{
+		CPU_Prefetch(node->children[1]);
 		R_MarkLights(light, bit, node->children[1], lightframecount, mark_surface_lights);
 		return;
 	}
 
 	mark_surface_lights(light, bit, node, lightframecount);
 
+	CPU_Prefetch(node->children[0]);
 	R_MarkLights(light, bit, node->children[0], lightframecount, mark_surface_lights);
+	CPU_Prefetch(node->children[1]);
 	R_MarkLights(light, bit, node->children[1], lightframecount, mark_surface_lights);
 }
 

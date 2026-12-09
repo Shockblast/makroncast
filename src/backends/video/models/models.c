@@ -1397,20 +1397,20 @@ Mod_PointInLeaf(const vec3_t p, mnode_t *node)
 		}
 
 		// [Makroncast Optimization]
-		// Prefetch children nodes while the FPU is busy calculating the DotProduct.
-		// This hides memory latency for the next hop in the BSP tree.
-		CPU_Prefetch(node->children[0]);
-		CPU_Prefetch(node->children[1]);
-
+		// Single prefetch of the child about to be taken (one in flight
+		// only: back-to-back prefs stall, the SH-4 has no prefetch queue).
+		// Issued after the side test so it warms the taken hop.
 		plane = node->plane;
 		d = DotProduct(p, plane->normal) - plane->dist;
 
 		if (d > 0)
 		{
+			CPU_Prefetch(node->children[0]);
 			node = node->children[0];
 		}
 		else
 		{
+			CPU_Prefetch(node->children[1]);
 			node = node->children[1];
 		}
 	}

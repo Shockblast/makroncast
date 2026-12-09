@@ -1736,10 +1736,11 @@ static void R_DrawPVRChains(void)
 
 		for (s = img->texturechain; s; s = s->texturechain) {
 			s->entity = NULL;	/* world owner: identity transform */
-			/* Prefetch the next chain link + this surface's polys
-			 * while the current one submits (hint only, no behavior
-			 * change; the walk is the per-frame world bottleneck). */
-			CPU_Prefetch(s->texturechain);
+			/* Single prefetch of this surface's polys while the header
+			 * checks run (hint only, no behavior change; the walk is
+			 * the per-frame world bottleneck). One in flight only:
+			 * the SH-4 has no prefetch queue, a second back-to-back
+			 * pref stalls the pipeline until the first completes. */
 			if (s->polys)
 				CPU_Prefetch(s->polys);
 			if (s->flags & SURF_SKIP_MASK)
