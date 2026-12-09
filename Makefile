@@ -135,6 +135,11 @@ else
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
   PLAT_CFLAGS   += -DKOS_HEADROOM_KB=$(KOS_HEADROOM_KB)
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+  # kos-ports archives (zlib, sh4zam fallback) live in $(KOS_PORTS)/lib,
+  # which KOS_LDFLAGS does not search (only kos/lib, addons/lib, sysroot).
+  # LINK_PREREQS below already watches that dir; without this -L the link
+  # dies with "cannot find -lz".
+  PLAT_LDFLAGS  += $(if $(KOS_PORTS),-L$(KOS_PORTS)/lib)
 
   ifeq ($(WITH_RAMCAST_DEBUG), yes)
     PLAT_RAMCAST_DEBUG := -Wl,--whole-archive -lramcast_debug_dc -Wl,--no-whole-archive
