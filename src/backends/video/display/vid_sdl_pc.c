@@ -1,6 +1,7 @@
 #include "header/hal_video.h"
 #include "../ref.h"
 #include <SDL2/SDL.h>
+#include <GL/gl.h>
 
 extern SDL_Window* window;
 
@@ -61,6 +62,15 @@ void Display_ShutdownGraphics(void)
 	if (window)
 	{
 		R_ShutdownContext();
+		/* Drain in-flight work and disarm vsync while the old
+		 * context/drawable are still alive, then unbind before
+		 * delete. NVIDIA's vsync wait (drmSyncobjTimelineWait)
+		 * wedges (~5s/frame, black screen) on windows recreated
+		 * after a vsync-armed teardown; Mesa tolerates it.
+		 * R_InitContext re-arms per r_vsync via Display_SetVSync. */
+		glFinish();
+		SDL_GL_SetSwapInterval(0);
+		SDL_GL_MakeCurrent(window, NULL);
 		if (gl_context)
 		{
 			SDL_GL_DeleteContext(gl_context);

@@ -2094,15 +2094,26 @@ int R_PrepareForWindow(void)
 	return 0;
 }
 
+/* Frames to present unblocked after (re-)init before arming the
+ * configured swap interval. Set by R_InitContext, consumed by R_EndFrame. */
+static int r_vsync_arm_frames = 0;
+
 int R_InitContext(void* win)
 {
 	int ok;
 	(void)win;
 	ok = GFX_Init() ? 1 : 0;
 
-	if (ok && r_vsync)
+	if (ok)
 	{
-		Display_SetVSync(r_vsync->value != 0);
+		/* Arm vsync deferred: the new window presents its first frames
+		 * unblocked, then R_EndFrame enables the configured interval.
+		 * Arming GLX swap-interval on a just-recreated window wedges
+		 * NVIDIA's vblank wait (drmSyncobjTimelineWait+ETIME, ~5s/frame,
+		 * black screen) while the server/compositor still retires the
+		 * old window; Mesa tolerates it. See R_EndFrame. */
+		Display_SetVSync(false);
+		r_vsync_arm_frames = 2;
 	}
 
 	return ok;
@@ -2127,6 +2138,16 @@ void R_EndFrame(void)
 {
 	R_ApplyGLBuffer();
 	GFX_EndFrame();
+
+	/* Deferred vsync arming (see R_InitContext): enable the configured
+	 * interval only after the new window has presented clean frames. */
+	if (r_vsync_arm_frames > 0)
+	{
+		if (--r_vsync_arm_frames == 0 && r_vsync && r_vsync->value)
+		{
+			Display_SetVSync(true);
+		}
+	}
 }
 
 int R_GetFrameworkVersion(void)

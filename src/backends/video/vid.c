@@ -322,5 +322,11 @@ VID_Shutdown(void)
 {
 	R_Shutdown();
 
+	/* Explicit ordered teardown first (drain + disarm vsync + unbind +
+	 * delete context + destroy window). Relying on SDL_QuitSubSystem
+	 * below destroys the window implicitly while the still-current GL
+	 * context leaks, which wedges NVIDIA's vsync wait on the next
+	 * window (drmSyncobjTimelineWait+ETIME, ~5s/frame). */
+	GLimp_ShutdownGraphics();
 	GLimp_Shutdown();
 }
