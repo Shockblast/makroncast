@@ -21,12 +21,11 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-#include <math.h>
-
 /* Flashblend rim trig table (item 3): 17 fixed angles, cos/sin interleaved.
  * Lives in managed RAM (TAG_RENDERER, 136 B, measurable in Mem_Stats) instead
  * of .rodata, per RAM-budget policy (power2 16 MB). Built once, read-only
- * afterwards. Falls back to cosf/sinf if the alloc fails. */
+ * afterwards. Falls back to shz_sinf/cosf (FSCA, flag-independent) if the
+ * alloc fails. */
 static mem_buffer_t pvr_dlight_trig_buf = NULL;
 static float *pvr_dlight_trig = NULL;
 
@@ -49,8 +48,8 @@ PVR_DlightTrigEnsure(void)
 	for (j = 0; j <= PVR_DLIGHT_FAN_SEGS; j++)
 	{
 		float a = (float)j / (float)PVR_DLIGHT_FAN_SEGS * 6.2831853f;
-		t[j * 2 + 0] = cosf(a);
-		t[j * 2 + 1] = sinf(a);
+		t[j * 2 + 0] = shz_cosf(a);
+		t[j * 2 + 1] = shz_sinf(a);
 	}
 	pvr_dlight_trig = t;
 }
@@ -124,8 +123,8 @@ void PVR_RenderDlights(void)
 			else
 			{
 				float a = (float)j / (float)PVR_DLIGHT_FAN_SEGS * 6.2831853f;
-				ca = cosf(a);
-				sa = sinf(a);
+				ca = shz_cosf(a);
+				sa = shz_sinf(a);
 			}
 			x = l->origin[0] + vright[0] * ca * rad + vup[0] * sa * rad;
 			y = l->origin[1] + vright[1] * ca * rad + vup[1] * sa * rad;
