@@ -112,6 +112,15 @@ AL_StreamDie(void)
 		AL_RemoveBuffer(buffer);
 		active_buffers--;
 	}
+
+	/* The queue is now empty by construction: reset the manual counter
+	 * (ALdc lacks AL_BUFFERS_QUEUED, so MUS_Update trusts it). Without
+	 * this, a focus-loss mute (S_Activate(false) on window recreation)
+	 * or stopsound nukes the music buffers while the counter still
+	 * claims a full queue: MUS_Update never refills, the source plays
+	 * empty, ogg_status stays PLAY and Music_PlayTrack early-returns
+	 * forever -> permanent silence after vid_restart. */
+	al_music_queued = 0;
 }
 
 /*
