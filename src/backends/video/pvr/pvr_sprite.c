@@ -52,6 +52,7 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	dsprframe_t *frame;
 	image_t *skin;
 	vec3_t point[4];
+	shz_vec4_t clip[4];
 	float alpha = PVR_ALPHA_OPAQUE;
 	float *up, *right;
 	uint32_t argb;
@@ -94,6 +95,20 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	/* world MVP is loaded for the world pass; billboards use it directly */
 	PVR_RestoreWorldMatrix();
 
+	/* TA strip discipline: a sprite fully behind the near plane drops
+	 * both tris in the clipper below, leaving a header with zero verts
+	 * (permanent wedge, no IRQ). All four corners behind is exactly the
+	 * full-drop case, so skip before opening any list. */
+	for (i = 0; i < 4; i++) {
+		shz_vec4_t in = shz_vec4_init(point[i][0], point[i][1], point[i][2], 1.0f);
+		clip[i] = shz_xmtrx_transform_vec4(in);
+	}
+	for (i = 0; i < 4; i++)
+		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
+			break;
+	if (i == 4)
+		return;
+
 	if (alpha < PVR_ALPHA_OPAQUE || skin->transparent)
 	{
 		/* Translucent entity, or opaque entity with an alpha-carrying
@@ -125,13 +140,7 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 			{0, 1}, {0, 0}, {1, 0}, {1, 1}
 		};
 		static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
-		shz_vec4_t clip[4];
 		int tri;
-
-		for (i = 0; i < 4; i++) {
-			shz_vec4_t in = shz_vec4_init(point[i][0], point[i][1], point[i][2], 1.0f);
-			clip[i] = shz_xmtrx_transform_vec4(in);
-		}
 
 		for (tri = 0; tri < 2; tri++) {
 			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];

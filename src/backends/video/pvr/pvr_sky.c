@@ -89,6 +89,16 @@ void PVR_DrawSky(void)
 			clip[k] = shz_xmtrx_transform_vec4(in);
 		}
 
+		/* TA strip discipline: a face fully behind the near plane drops
+		 * both tris in the clipper, leaving a header with zero verts
+		 * (permanent wedge, no IRQ). All four corners behind is exactly
+		 * the full-drop case, so skip before bind/flush. */
+		for (k = 0; k < PVR_SKY_CORNERS; k++)
+			if (clip[k].w >= clip[k].z + PVR_NEAR_CLIP_EPSILON)
+				break;
+		if (k == PVR_SKY_CORNERS)
+			continue;
+
 		PVR_BindTexture(img);
 		PVR_FlushState();
 

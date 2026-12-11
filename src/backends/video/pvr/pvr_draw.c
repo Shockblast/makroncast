@@ -434,6 +434,7 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 	int num;
 	int gsize;
 	qboolean unfiltered;
+	qboolean started;
 
 	if (!s || n <= 0 || scale <= 0.0f)
 		return;
@@ -447,16 +448,14 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 	/* int truncation like R_DrawCharScaled's (int)scaledSize: pixel
 	 * positions identical to the per-char path at every scale. */
 	gsize = (int)scaledSize;
-	unfiltered = PVR_Unfiltered2D(draw_chars);	if (unfiltered)
-		PVR_SetFilter(PVR_FILTER_NEAREST);
+	unfiltered = PVR_Unfiltered2D(draw_chars);
 
-	PVR_ListBegin(PVR_LIST_PT_POLY);
-	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
-	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
-	PVR_BindTexture(draw_chars);
-	/* Same GL-parity depth-off as the quad emitters above. */
-	PVR_SetDepthTest(PVR_DEPTH_OFF);
-	PVR_FlushState();
+	/* TA strip discipline: a header followed by zero verts (e.g. an
+	 * all-spaces console row) leaves an unterminated strip that wedges
+	 * the TA with no IRQ (no DONE ever arrives, every later wait_ready
+	 * times out). Flush lazily on the first visible glyph instead; empty
+	 * rows touch no TA state at all. */
+	started = false;
 
 	su = draw_chars->sl;
 	sv = draw_chars->tl;
@@ -475,6 +474,22 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 		{
 			fx += adv;
 			continue;                        /* space */
+		}
+
+		if (!started)
+		{
+			if (unfiltered)
+				PVR_SetFilter(PVR_FILTER_NEAREST);
+
+			PVR_ListBegin(PVR_LIST_PT_POLY);
+			PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+			PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
+			PVR_BindTexture(draw_chars);
+			/* Same GL-parity depth-off as the quad emitters above. */
+			PVR_SetDepthTest(PVR_DEPTH_OFF);
+			PVR_FlushState();
+
+			started = true;
 		}
 
 		row = num >> 4;
@@ -532,9 +547,12 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 		fx += adv;
 	}
 
-	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
-	if (unfiltered)
-		PVR_ApplyTextureMode();            /* restore user pref */
+	if (started)
+	{
+		PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
+		if (unfiltered)
+			PVR_ApplyTextureMode();            /* restore user pref */
+	}
 }
 
 void R_DrawTileClear(int x, int y, int w, int h, const char *pic)

@@ -66,16 +66,24 @@ void PVR_RenderDlights(void)
 	dlight_t *l;
 	shz_vec4_t clip[PVR_DLIGHT_FAN_SEGS + 2];
 	int rim[PVR_DLIGHT_FAN_SEGS + 1];
+	qboolean started;
 
 	if (!r_flashblend->value)
 		return;
 
 	PVR_DlightTrigEnsure();
 
+	/* TA strip discipline (see R_DrawStringRow): the per-light cull and
+	 * center-front tests below skip lights that would emit nothing, so
+	 * flush lazily on the first light that passes -- a header followed
+	 * by zero verts wedges the TA with no IRQ. A front center guarantees
+	 * emission (every fan tri contains it, the clipper emits clipped or
+	 * whole), so flushing here is airtight. */
+	started = false;
+
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);      /* additive */
 	PVR_BindTexture(NULL);             /* untextured: pvr_poly_cxt_col */
-	PVR_FlushState();
 
 	PVR_RestoreWorldMatrix();
 
@@ -108,6 +116,12 @@ void PVR_RenderDlights(void)
 		}
 		if (clip[0].w < clip[0].z + PVR_NEAR_CLIP_EPSILON)
 			continue;
+
+		if (!started)
+		{
+			PVR_FlushState();
+			started = true;
+		}
 
 		/* rim vertices (already in clip space) */
 		for (j = 0; j <= PVR_DLIGHT_FAN_SEGS; j++)

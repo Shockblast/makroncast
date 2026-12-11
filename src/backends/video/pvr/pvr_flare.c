@@ -50,13 +50,8 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	if (!tex || !tex->pvr_vram || size <= 0.0f)
 		return;
 
-	PVR_FlareMetricCount(&mid_flarequads, "R_FlareQuads", 1);
-
 	VectorScale(vright, size, right);
 	VectorScale(vup, size, up);
-
-	PVR_BindTexture(tex);
-	PVR_FlushState();
 
 	/* BL, BR, TR, TL */
 	VectorSubtract(origin, right, p[0]), VectorSubtract(p[0], up, p[0]);
@@ -71,6 +66,22 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 		shz_vec4_t in = shz_vec4_init(p[tri][0], p[tri][1], p[tri][2], 1.0f);
 		clip[tri] = shz_xmtrx_transform_vec4(in);
 	}
+
+	/* TA strip discipline: a quad fully behind the near plane drops both
+	 * tris in the clipper, leaving a header with zero verts (permanent
+	 * wedge, no IRQ). All four corners behind is exactly the full-drop
+	 * case, so skip before bind/flush. */
+	for (tri = 0; tri < 4; tri++)
+		if (clip[tri].w >= clip[tri].z + PVR_NEAR_CLIP_EPSILON)
+			break;
+	if (tri == 4)
+		return;
+
+	PVR_FlareMetricCount(&mid_flarequads, "R_FlareQuads", 1);
+
+	PVR_BindTexture(tex);
+	PVR_FlushState();
+
 	for (tri = 0; tri < 2; tri++) {
 		int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
 		float ua = (a == 0 || a == 3) ? tex->sl : tex->sh;
