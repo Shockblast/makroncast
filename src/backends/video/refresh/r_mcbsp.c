@@ -972,7 +972,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	   getter (no reload happens in between). */
 	share_planes = (CM_GetPlanes(NULL) != NULL);
 
-	mcbr_scratch = Z_TagMalloc(MCBR_CHUNK_BYTES, TAG_TEMP);
+	mcbr_scratch = Mem_GetMCBScratch(MCBR_CHUNK_BYTES);
 	mcbr_scratch_len = MCBR_CHUNK_BYTES;
 
 	if (!mcbr_scratch)
@@ -1036,8 +1036,9 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	FS_FCloseFile(f);
 
-	/* Load-time scratch no longer needed - free it (see the alloc note). */
-	Z_Free(mcbr_scratch);
+	/* Load-time scratch stays cached (Mem_GetMCBScratch, see the alloc
+	 * note): collision already allocated it this load cycle, and a
+	 * free+realloc here is what failed on DC after the precache. */
 	mcbr_scratch = NULL;
 	mcbr_scratch_len = 0;
 

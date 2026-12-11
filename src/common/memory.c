@@ -84,6 +84,25 @@ size_t Hunk_End_f(void) {
 }
 
 /*
+ * Mem_GetMCBScratch
+ *
+ * Single cached streaming scratch shared by the collision and renderer
+ * MCBSP loaders (both want 64 KB, sequential use only). Allocated once
+ * on the first map load — collision runs first, while the zone is still
+ * empty — and kept resident: the previous alloc/free cycle failed on DC
+ * at the renderer load, after the client precache had consumed/fragmented
+ * the zone ("no zone for 64 KB scratch"), then succeeded on retry after
+ * the ERR_DROP cleanup freed it. Never freed (see memory.h).
+ */
+byte *Mem_GetMCBScratch(int bytes) {
+	static byte *mcb_scratch_cache;
+
+	if (!mcb_scratch_cache)
+		mcb_scratch_cache = Z_TagMalloc((size_t)bytes, TAG_TEMP);
+	return mcb_scratch_cache;
+}
+
+/*
  * Mem_InvalidateHunkBuffers
  *
  * Nulls the handles of the hunk-resident scratch buffers (fatpvs,

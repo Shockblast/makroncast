@@ -2687,7 +2687,7 @@ CM_TryLoadMCBSP(const char *name)
 	   stride-sized pieces (see MCB_CHUNK_COUNT), bulk sections bypass
 	   it via MCB_ReadDirect. A section-sized scratch (up to ~320 KB)
 	   no longer fits the zone on second map loads. */
-	mcb_scratch = Z_TagMalloc(MCB_CHUNK_BYTES, TAG_TEMP);
+	mcb_scratch = Mem_GetMCBScratch(MCB_CHUNK_BYTES);
 	mcb_scratch_len = MCB_CHUNK_BYTES;
 
 	if (!mcb_scratch)
@@ -2736,11 +2736,10 @@ CM_TryLoadMCBSP(const char *name)
 	   yields exactly that per-platform result without swapping. */
 	mcb_checksum = ((const mcb_header_t *)hdrbuf)->block_checksum;
 
-	/* Load-time scratch: no longer needed once the collision arrays are
-	   parsed. Free it now - the hunk is a bump allocator (no individual
-	   free) and would otherwise keep this up to ~600 KB resident for the
-	   whole map session. The zone reclaims it right after the load. */
-	Z_Free(mcb_scratch);
+	/* Load-time scratch stays cached (Mem_GetMCBScratch): the renderer
+	   loader reuses the same block right after this load, and freeing
+	   here made its re-allocation fail on DC once the client precache
+	   had consumed/fragmented the zone. */
 	mcb_scratch = NULL;
 	mcb_scratch_len = 0;
 
@@ -2749,7 +2748,6 @@ CM_TryLoadMCBSP(const char *name)
 
 fail:
 	FS_FCloseFile(f);
-	Z_Free(mcb_scratch);
 	mcb_scratch = NULL;
 	mcb_scratch_len = 0;
 	Com_DPrintf("%s: unusable collision data, falling back to BSP\n",

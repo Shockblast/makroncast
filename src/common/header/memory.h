@@ -245,6 +245,12 @@ size_t Hunk_End_f(void);
 #define Hunk_Free(ptr)					((void)(ptr))
 #define Hunk_End()						Hunk_End_f()
 
+/* Shared MCBSP streaming scratch (collision + renderer loaders):
+ * one cached zone block, allocated on first map load and reused by
+ * every load. Never freed: alloc/free per load fails on DC once the
+ * precache has fragmented/consumed the zone (64 KB contiguous). */
+byte *Mem_GetMCBScratch(int bytes);
+
 /*
  * Cinema arena (see wrappers.c): while a blocking cinematic player runs,
  * large third-party mallocs are served from the hunk instead of the
