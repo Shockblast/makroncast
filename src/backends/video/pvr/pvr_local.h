@@ -438,6 +438,7 @@ void     PVR_RenderDlights(void);
  *==========================================================================*/
 void     PVR_LM_Shutdown(void);
 void     PVR_LM_PinImages(void);
+void     PVR_LM_PrewarmScratch(void);
 void     PVR_LM_BeginDynamic(void);
 qboolean PVR_LM_AllocDynamic(struct msurface_s *surf);
 void     PVR_LM_UploadDynamic(void);

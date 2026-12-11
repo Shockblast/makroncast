@@ -126,17 +126,21 @@ static qboolean PVR_LM_AllocBlock(int w, int h, int *x, int *y)
 		w, h, x, y);
 }
 
+/* Cached load-time scratch (one block each, allocated once by
+ * PVR_LM_PrewarmScratch at backend init while the zone is empty and
+ * reused forever): per-map alloc/free of these 64 KB blocks failed on
+ * DC under precache zone pressure ("out of memory for atlas 0"). */
+static byte *pvr_lm_ram_cache;
+
 static void PVR_LM_FreeAll(void)
 {
 	int i;
 
 	for (i = 0; i < PVR_LM_MAX_ATLAS; i++)
 	{
-		if (pvr_lm_ram[i])
-		{
+		if (pvr_lm_ram[i] && pvr_lm_ram[i] != pvr_lm_ram_cache)
 			Z_Free(pvr_lm_ram[i]);
-			pvr_lm_ram[i] = NULL;
-		}
+		pvr_lm_ram[i] = NULL;
 		if (pvr_lm_image[i])
 		{
 			PVR_FreeTexture(pvr_lm_image[i]);
@@ -147,22 +151,13 @@ static void PVR_LM_FreeAll(void)
 	pvr_lm_used = 0;
 	pvr_lm_resident = 0;
 
-	if (pvr_lm_dyn_ram)
-	{
-		Z_Free(pvr_lm_dyn_ram);
-		pvr_lm_dyn_ram = NULL;
-	}
+	/* dyn RAM/pack scratch stay cached across maps (same rationale as
+	 * the atlas cache above): pointers kept, counters reset below. */
 	if (pvr_lm_dyn_img)
 	{
 		PVR_FreeTexture(pvr_lm_dyn_img);
 		Mem_Zero(pvr_lm_dyn_img, sizeof(*pvr_lm_dyn_img));
 		pvr_lm_dyn_img = NULL;
-	}
-	if (pvr_lm_dyn_packed_raw)
-	{
-		Z_Free(pvr_lm_dyn_packed_raw);
-		pvr_lm_dyn_packed_raw = NULL;
-		pvr_lm_dyn_packed = NULL;
 	}
 
 	pvr_lm_dyn_n = 0;
@@ -190,17 +185,46 @@ static qboolean PVR_LM_AllocAtlas(void)
 {
 	if (pvr_lm_used >= PVR_LM_MAX_ATLAS)
 		return false;
-	pvr_lm_ram[pvr_lm_used] = (byte *)Z_TagMalloc(
-		(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP,
-		TAG_RENDER_TEMP);
-	if (!pvr_lm_ram[pvr_lm_used])
-		return false;
+	if (!pvr_lm_ram_cache)
+	{
+		pvr_lm_ram_cache = (byte *)Z_TagMalloc(
+			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP,
+			TAG_RENDER_TEMP);
+		if (!pvr_lm_ram_cache)
+			return false;
+	}
+	pvr_lm_ram[pvr_lm_used] = pvr_lm_ram_cache;
 	/* Gaps to white (modulate-neutral), not black: LINEAR sampling bleeds
 	 * block edges into the unpacked texels between blocks. */
 	Mem_Set(pvr_lm_ram[pvr_lm_used],
 		0xFF, (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
 	pvr_lm_used++;
 	return true;
+}
+
+/* Pre-allocate the cached load scratch at backend init (zone empty):
+ * MCBSP ring (shared with collision), atlas RAM, dyn RAM + pack. */
+void PVR_LM_PrewarmScratch(void)
+{
+	size_t pixels = (size_t)PVR_LM_BLOCK * PVR_LM_BLOCK;
+
+	(void)Mem_GetMCBScratch(64 * 1024);
+
+	if (!pvr_lm_ram_cache)
+		pvr_lm_ram_cache = (byte *)Z_TagMalloc(
+			pixels * PVR_LM_RAM_BPP, TAG_RENDER_TEMP);
+
+	if (!pvr_lm_dyn_ram)
+		pvr_lm_dyn_ram = (byte *)Z_Malloc(pixels * PVR_LM_RAM_BPP);
+
+	if (!pvr_lm_dyn_packed_raw)
+	{
+		pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
+			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
+		if (pvr_lm_dyn_packed_raw)
+			pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
+				PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
+	}
 }
 
 void
@@ -235,7 +259,11 @@ LM_BeginBuildingLightmaps(model_t *m)
 	if (pvr_lightmaps && pvr_lightmaps->value)
 	{
 		if (!PVR_LM_AllocAtlas())
-			Com_Error(ERR_DROP, "%s: out of memory for atlas 0", __func__);
+		{
+			/* Degrade like the seal-fail path: stay in vertex mode
+			 * for this map instead of dropping the game. */
+			Com_DPrintf("%s: atlas 0 OOM, staying in vertex mode\n", __func__);
+		}
 	}
 }
 
@@ -415,7 +443,8 @@ PVR_LM_SealAtlas(int idx)
 	slot->registration_sequence = registration_sequence;
 	pvr_lm_image[idx] = slot;
 
-	Z_Free(pvr_lm_ram[idx]);
+	if (pvr_lm_ram[idx] != pvr_lm_ram_cache)
+		Z_Free(pvr_lm_ram[idx]);
 	pvr_lm_ram[idx] = NULL;
 
 	pvr_lm_resident++;

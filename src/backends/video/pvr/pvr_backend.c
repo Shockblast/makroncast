@@ -119,6 +119,7 @@ void PVR_Backend_Init(void)
 	pvr_set_bg_color(pvr_clear[0], pvr_clear[1], pvr_clear[2]);
 	PVR_PaletteInit();
 	PVR_TexAlloc_Init();
+	PVR_LM_PrewarmScratch();   /* cached load scratch while zone is empty */
 	PVR_HookTAErrors();
 	Com_Printf("PVR backend: TA-error hooks installed (diag experiment 1)\n");
 	pvr_inited = true;
