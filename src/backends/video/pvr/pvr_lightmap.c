@@ -615,6 +615,14 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	if (!surf)
 		return false;
 
+	/* Non-lit surfaces must never reach R_BuildLightMap (it ERR_DROPs
+	 * on them): the static bake list excludes them, but the dyn
+	 * callers (world/entity gates) only filtered TRANS33/66, letting
+	 * WARP (and SKY by texinfo) brush surfaces through. */
+	if (surf->texinfo && (surf->texinfo->flags &
+		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
+		return false;
+
 	/* Rebuild budget (r_dlights_surfsmax): past the cap the caller falls
 	 * back to the static block (safe, historical). */
 	limit = PVR_LMDynSurfLimit();
