@@ -187,9 +187,13 @@ static qboolean PVR_LM_AllocAtlas(void)
 		return false;
 	if (!pvr_lm_ram_cache)
 	{
+		/* TAG_TEMP, NOT TAG_RENDER_TEMP: R_BeginRegistration sweeps
+		 * TAG_RENDER_TEMP every map load, which would free this cache
+		 * and let the allocator hand the block to e.g. sorted[] —
+		 * bake writes then overwrite live pointers. */
 		pvr_lm_ram_cache = (byte *)Z_TagMalloc(
 			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP,
-			TAG_RENDER_TEMP);
+			TAG_TEMP);
 		if (!pvr_lm_ram_cache)
 			return false;
 	}
@@ -212,7 +216,7 @@ void PVR_LM_PrewarmScratch(void)
 
 	if (!pvr_lm_ram_cache)
 		pvr_lm_ram_cache = (byte *)Z_TagMalloc(
-			pixels * PVR_LM_RAM_BPP, TAG_RENDER_TEMP);
+			pixels * PVR_LM_RAM_BPP, TAG_TEMP);   /* see AllocAtlas */
 
 	if (!pvr_lm_dyn_ram)
 		pvr_lm_dyn_ram = (byte *)Z_Malloc(pixels * PVR_LM_RAM_BPP);
@@ -321,6 +325,22 @@ LM_CreateSurfaceLightmap(msurface_t *surf)
 		return;
 	if (pvr_lm_used <= 0)
 		return;	/* vertex mode: no bake (see Begin) */
+
+	/* DIAG: flagged texinfo reaching the static bake (sort should have
+	 * excluded it) — print identity instead of dying inside R_BuildLightMap. */
+	if (!surf->texinfo)
+		Com_DPrintf("PVR bake: NULL texinfo surf %p\n", (void *)surf);
+	if (surf->texinfo && (surf->texinfo->flags &
+		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
+	{
+		Com_DPrintf("PVR bake: flagged surf %p idx %ld texinfo %p flags 0x%x extents %d %d surfFlags 0x%x\n",
+			(void *)surf,
+			(r_worldmodel && surf >= r_worldmodel->surfaces &&
+			 surf < r_worldmodel->surfaces + r_worldmodel->numsurfaces) ?
+				(long)(surf - r_worldmodel->surfaces) : -1L,
+			(void *)surf->texinfo, surf->texinfo->flags,
+			surf->extents[0], surf->extents[1], surf->flags);
+	}
 
 	smax = (surf->extents[0] >> PVR_LUXEL_SHIFT) + 1;
 	tmax = (surf->extents[1] >> PVR_LUXEL_SHIFT) + 1;
@@ -621,7 +641,12 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 	 * WARP (and SKY by texinfo) brush surfaces through. */
 	if (surf->texinfo && (surf->texinfo->flags &
 		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP)))
+	{
+		Com_DPrintf("%s: rejecting non-lit surface texinfo flags 0x%x image %s\n",
+			__func__, surf->texinfo->flags,
+			surf->texinfo->image ? surf->texinfo->image->name : "(null)");
 		return false;
+	}
 
 	/* Rebuild budget (r_dlights_surfsmax): past the cap the caller falls
 	 * back to the static block (safe, historical). */

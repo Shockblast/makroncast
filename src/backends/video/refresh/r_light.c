@@ -682,6 +682,12 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 	if (surf->texinfo->flags &
 		(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
 	{
+		Com_DPrintf("%s: surf %p texinfo %p flags 0x%x image %s extents %d %d styles %d %d %d %d ret %p surfFlags 0x%x\n",
+			__func__, (void *)surf, (void *)surf->texinfo, surf->texinfo->flags,
+			surf->texinfo->image ? surf->texinfo->image->name : "(null)",
+			surf->extents[0], surf->extents[1],
+			surf->styles[0], surf->styles[1], surf->styles[2], surf->styles[3],
+			__builtin_return_address(0), surf->flags);
 		Com_Error(ERR_DROP, "%s called for non-lit surface", __func__);
 	}
 
