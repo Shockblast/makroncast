@@ -38,6 +38,8 @@
 
 #define PVR_NS_TO_MS(ns) ((double)(ns) / 1000000.0)
 
+static void PVRTestTri_f(void);
+static void PVRTaReg_f(void);
 static void PVRStats_Print_f(void)
 {
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
@@ -56,6 +58,19 @@ static void PVRStats_Print_f(void)
 		   (unsigned long)(st.vtx_buffer_used / 1024),
 		   (unsigned long)(st.vtx_buffer_used_max / 1024),
 		   (unsigned long)st.frame_count);
+	/* Diag (experiment 1): vbl_count avanza con el IRQ de vblank aunque la
+	 * TA no complete; frames solo avanza con pageflip (render completo).
+	 * vbl corriendo + frames parado = DONE de la TA perdidos (fallo TA o
+	 * IRQ ASIC); vbl parado tambien = entrega global de IRQ rota. mask es
+	 * el bitmask de listas habilitadas en pvr_init (OP|TR|PT = 0x15).
+	 * ta_ready es pvr_check_ready(): 0 = TA libre ahora mismo (el registro
+	 * completo), <0 = ocupada. wait_ready con timeout + ta libre aqui =
+	 * el atasco esta en render/pageflip, no en registro. */
+	Com_Printf("PVR IRQ: vbl %lu, frames %lu, listmask 0x%lx, ta_ready %d\n",
+		   (unsigned long)st.vbl_count,
+		   (unsigned long)st.frame_count,
+		   (unsigned long)st.enabled_list_mask,
+		   pvr_check_ready());
 	Com_Printf("PVR 2D: %d quads, %d verts since last publish\n",
 		   PVR_2DStatQuads(), PVR_2DStatVerts());
 #else
@@ -67,6 +82,119 @@ void PVRStats_CvarsInit(void)
 {
 	if (!ENABLE_METRICS) return;
 	Cmd_AddCommand("pvr_stats", PVRStats_Print_f);
+	Cmd_AddCommand("pvr_testtri", PVRTestTri_f);
+	Cmd_AddCommand("pvr_tareg", PVRTaReg_f);
+}
+
+/* TA register probe (diag experiment 1): dumps the Tile Accelerator input
+ * pointers. Run it, wait a few frames, run it again:
+ *   VERTBUF_POS frozen at START  : the TA ingests nothing (input path dead
+ *     -- SQ mapping / TA_INIT / sync). Headers+verts vanish.
+ *   VERTBUF_POS advancing, no DONE: the TA ingests but never completes a
+ *     list (open strip / misparse swallowing EOLs). Data poison.
+ * OPB_POS shows object-buffer pressure (overflow without the IRQ would
+ * also wedge silently). */
+static void PVRTaReg_f(void)
+{
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+	uint32_t vb_start, vb_pos, vb_end;
+	uint32_t opb_start, opb_pos, opb_end, opb_init;
+
+	vb_start = PVR_GET(PVR_TA_VERTBUF_START);
+	vb_pos = PVR_GET(PVR_TA_VERTBUF_POS);
+	vb_end = PVR_GET(PVR_TA_VERTBUF_END);
+	opb_start = PVR_GET(PVR_TA_OPB_START);
+	opb_pos = PVR_GET(PVR_TA_OPB_POS);
+	opb_end = PVR_GET(PVR_TA_OPB_END);
+	opb_init = PVR_GET(PVR_TA_OPB_INIT);
+
+	Com_Printf("PVR TA regs: VERTBUF start=0x%08lx pos=0x%08lx end=0x%08lx (+%lu KB)\n",
+		(unsigned long)vb_start, (unsigned long)vb_pos,
+		(unsigned long)vb_end,
+		(unsigned long)((vb_pos - vb_start) / 1024));
+	Com_Printf("PVR TA regs: OPB start=0x%08lx pos=0x%08lx end=0x%08lx init=0x%08lx\n",
+		(unsigned long)opb_start, (unsigned long)opb_pos,
+		(unsigned long)opb_end, (unsigned long)opb_init);
+#endif
+}
+
+/* Minimal-scene probe (diag experiment 1): submits a standalone scene with
+ * a single KNOWN-GOOD triangle (OP, untextured, EOL-terminated -- the same
+ * shape as KOS's pvrmark) OUTSIDE the main frame, then the user re-reads
+ * pvr_stats. Commands run between frames, never inside SCR_UpdateScreen's
+ * scene, so this interleaves cleanly.
+ *
+ *   pvr_testtri        clean triangle. frames 1->2+ : the TA completes good
+ *                      data (infra alive, our frame data is the poison).
+ *                      frames stuck : infra wedged (buffers/config/IRQ).
+ *   pvr_testtri empty  poison probe: OP header with ZERO verts (what an
+ *                      all-spaces R_DrawStringRow emits). If frames freeze
+ *                      after this (reboot first), empty strips wedge the TA.
+ *                      Deliberately wedges: reboot after running it.
+ *   pvr_emptyscene     recovery probe: standalone scene with NO lists at all
+ *                      (KOS auto-fills blanks). frames advance : the TA still
+ *                      completes clean streams (wedge is data-dependent and
+ *                      recoverable -- bisect which submit poisons). frames
+ *                      stuck : permanent wedge (init/config/state); try
+ *                      single-buffer / strip_len 2 next. */
+static void PVRTestTri_f(void)
+{
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+	pvr_poly_hdr_t hdr;
+	pvr_poly_cxt_t cxt;
+	pvr_vertex_t v;
+	pvr_stats_t st;
+	float xs[3];
+	float ys[3];
+	int empty;
+	int nosubmit;
+	int i;
+
+	empty = (Cmd_Argc() > 1 && !strcmp(Cmd_Argv(1), "empty"));
+	nosubmit = (Cmd_Argc() > 1 && !strcmp(Cmd_Argv(1), "nosubmit"));
+
+	if (pvr_get_stats(&st) < 0) {
+		Com_Printf("pvr_testtri: PVR not initialized\n");
+		return;
+	}
+	Com_Printf("pvr_testtri: before frames=%lu vbl=%lu ta_ready=%d mode=%s\n",
+		(unsigned long)st.frame_count, (unsigned long)st.vbl_count,
+		pvr_check_ready(), empty ? "empty-strip" : (nosubmit ? "nosubmit" : "clean"));
+
+	pvr_wait_ready();
+	pvr_scene_begin();
+	if (!nosubmit) {
+		if (pvr_list_begin(PVR_LIST_OP_POLY) < 0) {
+			Com_Printf("pvr_testtri: list_begin failed\n");
+			pvr_scene_finish();
+			return;
+		}
+		pvr_poly_cxt_col(&cxt, PVR_LIST_OP_POLY);
+		pvr_poly_compile(&hdr, &cxt);
+		pvr_prim(&hdr, sizeof(hdr));
+
+		if (!empty) {
+			xs[0] = 320.0f; ys[0] = 80.0f;
+			xs[1] = 560.0f; ys[1] = 400.0f;
+			xs[2] = 80.0f; ys[2] = 400.0f;
+			for (i = 0; i < 3; i++) {
+				v.flags = (i == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+				v.x = xs[i];
+				v.y = ys[i];
+				v.z = 10.0f;
+				v.u = 0.0f;
+				v.v = 0.0f;
+				v.argb = 0xffff0000;
+				v.oargb = 0;
+				pvr_prim(&v, sizeof(v));
+			}
+		}
+
+		pvr_list_finish();
+	}
+	pvr_scene_finish();
+	Com_Printf("pvr_testtri: submitted, re-run pvr_stats in ~2s\n");
+#endif
 }
 
 void PVR_PublishMetrics(void)

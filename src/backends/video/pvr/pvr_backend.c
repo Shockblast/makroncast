@@ -9,6 +9,7 @@
 
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
+#include <dc/asic.h>
 
 int     pvr_frame_list = PVR_LIST_NONE;
 float   pvr_depth_bias = 0.0f;   /* added to submitted 1/w (view weapon) */
@@ -23,6 +24,44 @@ static qboolean frz_dumped;
 static unsigned long frz_last_frame;
 static qboolean frz_have_last;
 static int frz_stall_n;
+
+/* TA error IRQs (experiment 1): KOS only hooks ISP_OUTOFMEM / STRIP_HALT /
+ * OPB_OUTOFMEM / TA_INPUT_ERR / TA_INPUT_OVERFLOW under PVR_RENDER_DBG, so on
+ * a stock KOS a faulted TA dies silently (ta_busy stuck, every wait_ready
+ * times out at ~100 ms). Hook them unconditionally; the handler only sets
+ * bits (IRQ context), the report runs deferred in PVR_BeginFrame. */
+static volatile unsigned pvr_err_mask;
+
+static void PVR_ErrHook(uint32_t code, void *data)
+{
+	(void)data;
+
+	if (code == ASIC_EVT_PVR_STRIP_HALT)
+		pvr_err_mask |= 1u;
+	else if (code == ASIC_EVT_PVR_TA_INPUT_ERR)
+		pvr_err_mask |= 2u;
+	else if (code == ASIC_EVT_PVR_TA_INPUT_OVERFLOW)
+		pvr_err_mask |= 4u;
+	else if (code == ASIC_EVT_PVR_OPB_OUTOFMEM)
+		pvr_err_mask |= 8u;
+	else if (code == ASIC_EVT_PVR_ISP_OUTOFMEM)
+		pvr_err_mask |= 16u;
+}
+
+static void PVR_HookTAErrors(void)
+{
+	pvr_err_mask = 0;
+	asic_evt_set_handler(ASIC_EVT_PVR_STRIP_HALT, PVR_ErrHook, NULL);
+	asic_evt_enable(ASIC_EVT_PVR_STRIP_HALT, ASIC_IRQ_DEFAULT);
+	asic_evt_set_handler(ASIC_EVT_PVR_TA_INPUT_ERR, PVR_ErrHook, NULL);
+	asic_evt_enable(ASIC_EVT_PVR_TA_INPUT_ERR, ASIC_IRQ_DEFAULT);
+	asic_evt_set_handler(ASIC_EVT_PVR_TA_INPUT_OVERFLOW, PVR_ErrHook, NULL);
+	asic_evt_enable(ASIC_EVT_PVR_TA_INPUT_OVERFLOW, ASIC_IRQ_DEFAULT);
+	asic_evt_set_handler(ASIC_EVT_PVR_OPB_OUTOFMEM, PVR_ErrHook, NULL);
+	asic_evt_enable(ASIC_EVT_PVR_OPB_OUTOFMEM, ASIC_IRQ_DEFAULT);
+	asic_evt_set_handler(ASIC_EVT_PVR_ISP_OUTOFMEM, PVR_ErrHook, NULL);
+	asic_evt_enable(ASIC_EVT_PVR_ISP_OUTOFMEM, ASIC_IRQ_DEFAULT);
+}
 
 #define FRZ_STALL_FRAMES 30
 
@@ -79,10 +118,19 @@ void PVR_Backend_Init(void)
 	pvr_set_bg_color(pvr_clear[0], pvr_clear[1], pvr_clear[2]);
 	PVR_PaletteInit();
 	PVR_TexAlloc_Init();
+	PVR_HookTAErrors();
+	Com_Printf("PVR backend: TA-error hooks installed (diag experiment 1)\n");
 	pvr_inited = true;
 
 	Com_Printf("PVR backend: VRAM avail=%zu (%zu bytes vertex/frames)\n",
 		   pvr_mem_available(), PVR_VERTBUF_W * PVR_VERTBUF_H * 2 + 2 * PVR_FB_W * PVR_FB_H * PVR_FB_BPP);
+	Com_Printf("PVR backend: cfg bufmode=%s strip=%d vbuf=%luKB opb=%d,%d,%d overflow=%d diaground=%d (diag experiment 1)\n",
+		   pvr_params.vbuf_doublebuf_disabled ? "single" : "double",
+		   (int)PVR_STRIP_LEN_6,
+		   (unsigned long)pvr_params.vertex_buf_size / 1024,
+		   pvr_params.opb_sizes[0], pvr_params.opb_sizes[2],
+		   pvr_params.opb_sizes[4], pvr_params.opb_overflow_count,
+		   PVR_DIAG_ROUND);
 }
 
 void PVR_Backend_Shutdown(void)
@@ -190,6 +238,15 @@ void PVR_BeginFrame(void)
 			frz_have_last = true;
 			frz_stall_n = 0;
 		}
+	}
+	/* Deferred TA-fault report (see PVR_ErrHook): one line per frame
+	 * while the fault bit persists, so a hung TA also shows a serial
+	 * heartbeat instead of dying silently. */
+	if (pvr_err_mask) {
+		unsigned errbits = pvr_err_mask;
+		pvr_err_mask = 0;
+		Com_Printf("PVR-ERR TA fault mask=0x%x (1=STRIP_HALT 2=INPUT_ERR 4=OVERFLOW 8=OPB_OOM 16=ISP_OOM)\n",
+			errbits);
 	}
 	pvr_scene_begin();
 	pvr_frame_list = PVR_LIST_NONE;

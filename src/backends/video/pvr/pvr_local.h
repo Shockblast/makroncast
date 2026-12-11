@@ -70,6 +70,11 @@
 #define PVR_DEPTH_ON      1
 #define PVR_LIST_NONE     (-1)
 
+/* DIAG build fingerprint: bump every time the diag/emitter patch set
+ * changes, so a serial boot line proves which experiments are in the
+ * running binary (stale-disc confusion already cost one round). */
+#define PVR_DIAG_ROUND 7
+
 /* ARGB packing. */
 #define PVR_WHITE_ARGB         0xffffffffu
 #define PVR_OPAQUE_BLACK_ARGB  0xff000000u

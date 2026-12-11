@@ -162,6 +162,43 @@ void PVR_ResetState(void)
 	st_dirty = true;
 }
 
+/* Header-dims validator (experiment 1): the TA header USIZE/VSIZE fields
+ * only encode POT 8..1024 (see KOS strided_texture: NPOT needs padded POT
+ * dims + X32_STRIDE + stride register + scaled UVs, none of which this
+ * pipeline sets). A NPOT header does not abort on a stock KOS (asserts
+ * compile out) -- it faults the TA silently (STRIP_HALT/INPUT_ERR, unhooked
+ * by KOS) and every later wait_ready times out. Validate before compile:
+ * fall back to untextured (white, UVs ignored) so the TA stays alive and
+ * the serial names the texture instead of hanging. One line per image. */
+#define PVR_BAD_MAX 8
+static const image_t *pvr_bad_seen[PVR_BAD_MAX];
+static int pvr_bad_n;
+
+static qboolean PVR_HeaderDimsOK(image_t *tex)
+{
+	int i;
+	int uw;
+	int uh;
+
+	if (!tex || !tex->pvr_vram)
+		return false;
+	uw = tex->upload_width;
+	uh = tex->upload_height;
+	if (uw < 8 || uh < 8 || uw > 1024 || uh > 1024 ||
+	    (uw & (uw - 1)) || (uh & (uh - 1))) {
+		for (i = 0; i < pvr_bad_n; i++) {
+			if (pvr_bad_seen[i] == tex)
+				return false;
+		}
+		Com_Printf("PVR: BAD header dims %s %dx%d fmt 0x%x (untextured fallback)\n",
+			tex->name, uw, uh, (unsigned)tex->pvr_fmt);
+		if (pvr_bad_n < PVR_BAD_MAX)
+			pvr_bad_seen[pvr_bad_n++] = tex;
+		return false;
+	}
+	return true;
+}
+
 void PVR_FlushState(void)
 {
 	pvr_poly_cxt_t cxt;
@@ -171,6 +208,14 @@ void PVR_FlushState(void)
 
 	if (list == PVR_LIST_NONE)
 		return;                    /* no list open; nothing to submit into */
+
+	/* Invalid textured header would fault the TA (see above): drop to
+	 * untextured for this flush. The bind stays so the next flush with
+	 * the same texture retries the check (already-logged, silent). */
+	if (tex && curvram && !PVR_HeaderDimsOK(tex)) {
+		tex = NULL;
+		curvram = NULL;
+	}
 
 	/* NOTE: the VRAM pointer is part of the cache key, not just the image
 	 * slot pointer. image_t slots are recycled: if a slot is freed and
