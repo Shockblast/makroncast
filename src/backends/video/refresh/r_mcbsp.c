@@ -907,12 +907,16 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if (length <= 0)
 	{
+		strcpy(mcbr_failreason, "open failed");
+		Com_DPrintf("%s: %s open failed (len %d)\n", __func__, dcname, length);
 		return false;
 	}
 
 	/* Stream the header + section directory (not the whole container). */
 	if (FS_Read(hdrbuf, MCB1_HEADER_SIZE, f) != MCB1_HEADER_SIZE)
 	{
+		strcpy(mcbr_failreason, "short header read");
+		Com_DPrintf("%s: %s short header read\n", __func__, dcname);
 		FS_FCloseFile(f);
 		return false;
 	}
@@ -921,6 +925,8 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if ((nsec <= 0) || (nsec > 64))
 	{
+		strcpy(mcbr_failreason, "bad section count");
+		Com_DPrintf("%s: %s bad section count %d\n", __func__, dcname, nsec);
 		FS_FCloseFile(f);
 		return false;
 	}
@@ -929,12 +935,17 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 			nsec * MCB1_DIR_ENTRY_SIZE, f) !=
 		nsec * MCB1_DIR_ENTRY_SIZE)
 	{
+		strcpy(mcbr_failreason, "short directory read");
+		Com_DPrintf("%s: %s short directory read\n", __func__, dcname);
 		FS_FCloseFile(f);
 		return false;
 	}
 
 	if (!MCBR_FindSections(hdrbuf, length))
 	{
+		strcpy(mcbr_failreason, "section directory invalid");
+		Com_DPrintf("%s: %s section directory invalid (len %d, nsec %d)\n",
+			__func__, dcname, length, nsec);
 		FS_FCloseFile(f);
 		return false;
 	}
@@ -966,9 +977,10 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if (!mcbr_scratch)
 	{
+		strcpy(mcbr_failreason, "no zone for scratch");
 		FS_FCloseFile(f);
-		Com_DPrintf("%s: no zone for %d KB scratch\n",
-				__func__, (int)(MCBR_CHUNK_BYTES / 1024));
+		Com_DPrintf("%s: %s no zone for %d KB scratch\n",
+				__func__, dcname, (int)(MCBR_CHUNK_BYTES / 1024));
 		return false;
 	}
 
