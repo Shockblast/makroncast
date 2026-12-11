@@ -182,7 +182,8 @@ endif
   # build dies with "No rule to make target".
   LINK_PREREQS := $(realpath $(wildcard $(KOS_BASE)/lib/dreamcast/*.a \
                                          $(KOS_BASE)/addons/lib/dreamcast/*.a \
-                                         $(KOS_PORTS)/lib/*.a))
+                                         $(KOS_PORTS)/lib/*.a \
+                                         $(KOS_SYSROOT)/lib/*.a))
 endif
 
 # ------------------------------------------------------ #

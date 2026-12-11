@@ -223,9 +223,11 @@ void MEM_Check(const char *msg)
 
 int MEM_AnalyzeFragmentation(size_t *largest_free_block, size_t *total_free_bytes)
 {
-	if (largest_free_block) *largest_free_block = 0;
-	if (total_free_bytes)   *total_free_bytes = 0;
-	return 0;
+	MemStats stats;
+	Mem_GetStats(&stats);
+	if (largest_free_block) *largest_free_block = stats.largest_free_block;
+	if (total_free_bytes)   *total_free_bytes = stats.managed_free;
+	return stats.fragmentation_score;
 }
 
 /* ---- Optimized memory ops ---- */
