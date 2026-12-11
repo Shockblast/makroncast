@@ -2,6 +2,11 @@
 # Makroncast PC/Linux Object Definitions
 # ----------
 
+# libdreamroq checkout holding the PC RoQ core (compiled below when
+# USE_ROQ; see cin/roq_pc.c). Override in config.mk or on the command
+# line if the checkout lives elsewhere.
+DREAMROQ_DIR ?= ../reference/libdreamroq
+
 # Platform Backend (PC/Linux)
 PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/os/main_pc.o \
@@ -22,6 +27,9 @@ CLIENT_PLATFORM_OBJS_ := \
 
 ifeq ($(USE_ROQ), yes)
 CLIENT_PLATFORM_OBJS_ += $(MAKRONCAST_SRC)/backends/video/cin/roq_pc.o
+# libdreamroq core, compiled from the sibling checkout with this
+# build's own flags (arch included) instead of an installed archive.
+CLIENT_PLATFORM_OBJS_ += $(DREAMROQ_DIR)/src/dreamroqlib.o
 else
 CLIENT_PLATFORM_OBJS_ += $(MAKRONCAST_SRC)/backends/video/cin/roq_null.o
 endif

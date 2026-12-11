@@ -31,8 +31,10 @@ extern void R_SetGL2D(void);
 static pvr_ptr_t roq_textures[2] = {0, 0};
 #endif
 
-int roq_free_texture() { return 1; }
-int roq_free_audio() { return 1; }
+/* No roq_free_texture/roq_free_audio stubs: libdreamroq's cleanup hooks
+ * are weak references now, so the core links without the DC player object
+ * (and without duplicating these symbols). The textures this file
+ * allocates are freed in the SCR_PlayRoq tail below. */
 
 #ifdef PLATFORM_DC
 static int roq_current_frame = 0;
@@ -86,7 +88,7 @@ static int cl_roq_audio_cb(unsigned char *buf, int size, int channels) {
 	return ROQ_SUCCESS;
 }
 
-static int cl_roq_quit_cb() {
+static int cl_roq_quit_cb(void) {
 	IN_Update();
 
 	/* The blocking player starves the main loop, so deferred commands

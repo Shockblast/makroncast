@@ -246,6 +246,16 @@ ifeq ($(USE_CURL), yes)
   endif
 endif
 
+# RoQ cinematics on PC decode through the libdreamroq core (pull API,
+# see cin/roq_pc.c). objs_pc.mk compiles the core object straight
+# from the sibling checkout (DREAMROQ_DIR), so no installed archive
+# has to match PC_ARCH; only its headers need a path here.
+ifeq ($(USE_ROQ), yes)
+  ifeq ($(PLATFORM_PC), 1)
+    PLAT_INC += -I$(DREAMROQ_DIR)/include
+  endif
+endif
+
 # Classic savegames (original PC system). VMU-only by default (no):
 # opt in per build with USE_CLASSIC_SAVES=yes (./mkdc pc/dc/build
 # --with-q2save) or per config file. The whole sv_save.c classic block
