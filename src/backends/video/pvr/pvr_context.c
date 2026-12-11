@@ -23,8 +23,8 @@ static int st_depthwrite = -1;     /* -1 = auto (OP writes, TR doesn't) */
 static int st_cull = PVR_CULLING_NONE;  /* MD2 HW backface cull; rest stays NONE */
 static image_t *st_lasttex;
 static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
-static uint32_t st_lastfmt;   /* fmt/dims baked into the header (same slot +
-static int st_lastw, st_lastgh; /* same VRAM ptr can be re-uploaded differently) */
+static uint32_t st_lastfmt;   /* fmt baked into the compiled header */
+static int st_lastw, st_lastgh; /* upload dims baked into the header */
 static int st_lastlist = PVR_LIST_NONE;
 static qboolean st_dirty = true;
 
