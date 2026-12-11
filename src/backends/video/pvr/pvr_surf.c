@@ -840,8 +840,37 @@ void PVR_DrawWorldLightmaps(void)
 	{
 		image_t *dyn = PVR_LM_DynamicImage();
 		if (!dyn)
-			lm_c_dynhole += s_lm_dyn_n; /* deferred but no atlas:
-						     * white bases stay white */
+		{
+			int k;
+
+			lm_c_dynhole += s_lm_dyn_n; /* deferred but no dyn atlas */
+			/* Static fallback instead of white bases: multiply by
+			 * the baked static block (dynamics lost this frame,
+			 * lighting/brightness preserved). */
+			for (k = 0; k < s_lm_dyn_n; k++)
+			{
+				image_t *lm;
+
+				s = s_lm_dyn[k];
+				if (!s->polys)
+					continue;
+				lm = PVR_LightmapImage(s->lightmaptexturenum);
+				if (!lm || !lm->pvr_vram)
+					continue;
+				if (!tr_open) {
+					PVR_ListBegin(PVR_LIST_TR_POLY);
+					PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);
+					PVR_SetTexEnv(PVR_GL_MODULATE);
+					PVR_SetWrap(PVR_WRAP_CLAMP);
+					tr_open = 1;
+				}
+				PVR_BindTexture(lm);
+				lm_c_static++;
+				PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
+				PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
+				PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
+			}
+		}
 		else
 		{
 			int k;
@@ -1461,37 +1490,37 @@ PVR_DrawEntityLightmaps(void)
 			image_t *dyn = PVR_LM_DynamicImage();
 			float du, dv;
 
-			if (!dyn || !dyn->pvr_vram)
+			if (dyn && dyn->pvr_vram)
 			{
-				lm_c_edynhole++;
-				continue;      /* dynamic upload failed: skip this
-						  surface (white base stays, same
-						  hole as the world pass has) */
+				if (!tr_open)
+				{
+					PVR_ListBegin(PVR_LIST_TR_POLY);
+					PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);
+					PVR_SetTexEnv(PVR_GL_MODULATE);
+					PVR_SetWrap(PVR_WRAP_CLAMP);
+					tr_open = 1;
+				}
+				du = (float)(s->dlight_s - s->light_s) *
+					PVR_LM_BLOCK_UV_INV;
+				dv = (float)(s->dlight_t - s->light_t) *
+					PVR_LM_BLOCK_UV_INV;
+				if (e != last_e)
+				{
+					PVR_SetupBrushMatrices(e);
+					last_e = e;
+					PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
+				}
+				PVR_BindTexture(dyn);
+				PVR_SubmitWhitePoly(s, 1, du, dv);
+				PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
+				PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
+					PVR_SurfaceVertCount(s->polys));
+				continue;
 			}
-			if (!tr_open)
-			{
-				PVR_ListBegin(PVR_LIST_TR_POLY);
-				PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ZERO);
-				PVR_SetTexEnv(PVR_GL_MODULATE);
-				PVR_SetWrap(PVR_WRAP_CLAMP);
-				tr_open = 1;
-			}
-			du = (float)(s->dlight_s - s->light_s) *
-				PVR_LM_BLOCK_UV_INV;
-			dv = (float)(s->dlight_t - s->light_t) *
-				PVR_LM_BLOCK_UV_INV;
-			if (e != last_e)
-			{
-				PVR_SetupBrushMatrices(e);
-				last_e = e;
-				PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
-			}
-			PVR_BindTexture(dyn);
-			PVR_SubmitWhitePoly(s, 1, du, dv);
-			PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
-			PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
-				PVR_SurfaceVertCount(s->polys));
-			continue;
+			/* Dynamic upload failed: count the hole, then fall
+			 * through to the static multiply below instead of
+			 * leaving the white base unmultiplied. */
+			lm_c_edynhole++;
 		}
 
 		lm = PVR_LightmapImage(s->lightmaptexturenum);
@@ -1527,7 +1556,7 @@ PVR_DrawEntityLightmaps(void)
 	PVR_ApplyTextureMode();            /* restore user pref */
 
 	if (r_speeds && r_speeds->value && (lm_c_edynhole || lm_c_eatlasmiss))
-		Com_Printf("lmap-ent: dynhole %d atlasmiss %d (white bases stay)\n",
+		Com_Printf("lmap-ent: dynhole %d atlasmiss %d (static fallback when resident)\n",
 			lm_c_edynhole, lm_c_eatlasmiss);
 	lm_c_edynhole = lm_c_eatlasmiss = 0;
 }

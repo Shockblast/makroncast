@@ -563,10 +563,6 @@ void PVR_LM_BeginDynamic(void)
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
 	pvr_lm_dyn_tmax = 0;
-	/* Retry after a transient OOM latch instead of staying dead until
-	 * a map change: allocation failures here are per-frame resource
-	 * pressure, and AllocDynamic fails fast until one succeeds. */
-	pvr_lm_dyn_dead = false;
 	pvr_lm_dyn_uploaded_n = -1;
 }
 
@@ -661,7 +657,13 @@ void PVR_LM_UploadDynamic(void)
 	int umin, umax;
 
 	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_dead || !pvr_lm_dyn_ram)
+	{
+		/* Invalidate any previous-frame upload marker: a coincidental
+		 * dyn_n equality must never make DynamicImage vouch for VRAM
+		 * that this frame did not upload. */
+		pvr_lm_dyn_uploaded_n = -1;
 		return;
+	}
 
 	/* Same-frame duplicate upload: the entity multiply runs strictly
 	 * after the world multiply with no allocation in between (see the
@@ -724,7 +726,13 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
 			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
 		if (!pvr_lm_dyn_packed_raw)
+		{
+			/* Same latch as the other OOM exits: without it every
+			 * frame retries the alloc while DynamicImage hands
+			 * out never-uploaded VRAM as if it were current. */
+			pvr_lm_dyn_dead = true;
 			return;
+		}
 		pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
 			PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
 	}
@@ -785,7 +793,11 @@ void PVR_LM_UploadDynamic(void)
 
 image_t *PVR_LM_DynamicImage(void)
 {
-	if (pvr_lm_dyn_n <= 0 || !pvr_lm_dyn_img || !pvr_lm_dyn_img->pvr_vram)
+	/* Only vouch for VRAM this frame actually uploaded (or checksum-
+	 * matched): a created-but-never-uploaded atlas (pack OOM) or a
+	 * previous frame's texels would otherwise be sampled as current. */
+	if (pvr_lm_dyn_n <= 0 || pvr_lm_dyn_uploaded_n != pvr_lm_dyn_n ||
+	    !pvr_lm_dyn_img || !pvr_lm_dyn_img->pvr_vram)
 		return NULL;
 	return pvr_lm_dyn_img;
 }
