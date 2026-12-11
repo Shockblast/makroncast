@@ -38,7 +38,7 @@ R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, int *y)
 
 	best = bh;
 
-	for (i = 0; i < bw - w; i++)
+	for (i = 0; i <= bw - w; i++)
 	{
 		best2 = 0;
 
