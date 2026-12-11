@@ -73,7 +73,9 @@ void PVR_DrawParticles(void)
 		PVR_BindTexture(r_particletexture);
 	else
 		PVR_BindTexture(NULL);    /* VRAM OOM fallback: untextured quad */
-	PVR_FlushState();
+	/* No flush: the clipper flushes lazily on the first particle in
+	 * front of the near plane (all-dropped particles must not strand
+	 * a header). */
 
 	PVR_RestoreWorldMatrix();
 

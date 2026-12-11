@@ -121,6 +121,12 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 	if (vismask == PVR_VIS_NONE)
 		return;                    /* entirely behind the near plane */
 
+	/* Lazy header flush: submit the pending poly header only once this
+	 * triangle is known to emit, so a dropped triangle can never leave
+	 * a header followed by zero vertices (TA strip discipline). Callers
+	 * that flushed early (guarded sites) hit the cache here instead. */
+	PVR_FlushState();
+
 	if (vismask == PVR_VIS_ALL)              /* fully visible: fast path */
 	{
 		SubmitVert(&verts[0], PVR_CMD_VERTEX);

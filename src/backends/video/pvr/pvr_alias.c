@@ -404,6 +404,11 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		return 0;                    /* whole primitive behind near */
 	}
 
+	/* Lazy header flush (see PVR_ClipAndSubmitTriangle): callers must
+	 * not flush before the walk, or a fully-behind model leaves a
+	 * header followed by zero vertices. */
+	PVR_FlushState();
+
 	if (allvis && is_fan)
 	{
 		/* Fully-visible fan: same triangles the slow path would emit
@@ -842,9 +847,17 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	{
 		/* OOM fallback: restore before leaving, the entity MVP is
 		 * already loaded (same leak as the fixed end-of-function
-		 * case, only hits when VRAM is exhausted). */
+		 * case, only hits when VRAM is exhausted). The MCMD frame
+		 * remap and any weapon depth bias must go too, or the entity
+		 * keeps slot indices 1/0 and the bias leaks into later draws. */
 		Metrics_End();   /* R_AliasSetup */
 		PVR_RestoreWorldMatrix();
+		if (is_mcmd)
+		{
+			currententity->frame = save_frame;
+			currententity->oldframe = save_oldframe;
+		}
+		pvr_depth_bias = 0.0f;
 		return;
 	}
 
@@ -867,7 +880,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	/* HW backface cull, scoped to this entity (sprites/beams/particles
 	 * stay double-sided: the reset at the end restores NONE). */
 	PVR_SetCulling(PVR_AliasCullMode((currententity->flags & RF_WEAPONMODEL) != 0));
-	PVR_FlushState();
+	/* No flush: PVR_EmitAliasPrim flushes lazily on the first visible
+	 * primitive (a fully-behind model must not strand a header). */
 
 	/* frame lerp setup (same math as gl_mesh.c R_DrawAliasFrameLerp).
 	 * R_CullAliasModel already validated frame/oldframe, except for
@@ -1154,7 +1168,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	PVR_SetWrap(PVR_WRAP_REPEAT);
 	PVR_SetCulling(PVR_AliasCullMode((e->flags & RF_WEAPONMODEL) != 0));
 	PVR_BindTexture(glow_skin);
-	PVR_FlushState();
+	/* No flush: PVR_EmitAliasPrim flushes lazily (the masked glow subset can be wholly behind even when the base emitted). */
 
 	Metrics_AccumulateCount("R_GlowDraw", 1);
 
@@ -1342,8 +1356,7 @@ static void PVR_DrawBeam(const entity_t *e)
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_SetTexEnv(PVR_GL_MODULATE); /* untextured: ignored, never inherit CLAMP */
 	PVR_SetCulling(PVR_CULLING_NONE); /* beams stay double-sided, like sprites */
-	PVR_BindTexture(NULL);             /* untextured */
-	PVR_FlushState();
+	PVR_BindTexture(NULL);             /* untextured; clipper flushes lazily */
 
 	Metrics_AccumulateCount("R_BeamDraw", 1);
 

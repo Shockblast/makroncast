@@ -23,6 +23,8 @@ static int st_depthwrite = -1;     /* -1 = auto (OP writes, TR doesn't) */
 static int st_cull = PVR_CULLING_NONE;  /* MD2 HW backface cull; rest stays NONE */
 static image_t *st_lasttex;
 static void *st_lastvram;     /* VRAM pointer baked into the compiled header */
+static uint32_t st_lastfmt;   /* fmt/dims baked into the header (same slot +
+static int st_lastw, st_lastgh; /* same VRAM ptr can be re-uploaded differently) */
 static int st_lastlist = PVR_LIST_NONE;
 static qboolean st_dirty = true;
 
@@ -154,7 +156,11 @@ void PVR_ResetState(void)
 {
 	st_lasttex = NULL;
 	st_lastvram = NULL;
+	st_lastfmt = 0;
+	st_lastw = 0;
+	st_lastgh = 0;
 	st_lastlist = PVR_LIST_NONE;
+	st_wrap = PVR_WRAP_REPEAT;                     /* world tiling default */
 	st_filter = PVR_FILTER_BILINEAR;               /* default magnification */
 	st_depthtest = PVR_DEPTH_ON;                   /* world expects GEQUAL */
 	st_depthwrite = -1;                            /* auto: OP writes, TR doesn't */
@@ -205,6 +211,8 @@ void PVR_FlushState(void)
 	image_t *tex = pvr_bound_texture;
 	int list = pvr_frame_list;
 	void *curvram = (tex && tex->pvr_vram) ? tex->pvr_vram : NULL;
+	uint32_t wantfmt;
+	int wantw, wanth;
 
 	if (list == PVR_LIST_NONE)
 		return;                    /* no list open; nothing to submit into */
@@ -216,6 +224,9 @@ void PVR_FlushState(void)
 		tex = NULL;
 		curvram = NULL;
 	}
+	wantfmt = tex ? tex->pvr_fmt : 0;
+	wantw = tex ? tex->upload_width : 0;
+	wanth = tex ? tex->upload_height : 0;
 
 	/* NOTE: the VRAM pointer is part of the cache key, not just the image
 	 * slot pointer. image_t slots are recycled: if a slot is freed and
@@ -223,7 +234,8 @@ void PVR_FlushState(void)
 	 * compiled header still references the OLD VRAM (particles sampling
 	 * the blaster bolt skin is the observed symptom). */
 	if (!st_dirty && tex == st_lasttex && list == st_lastlist &&
-	    curvram == st_lastvram)
+	    curvram == st_lastvram && wantfmt == st_lastfmt &&
+	    wantw == st_lastw && wanth == st_lastgh)
 		return;
 
 	if (tex && tex->pvr_vram) {
@@ -286,6 +298,9 @@ void PVR_FlushState(void)
 
 	st_lasttex = tex;
 	st_lastvram = curvram;
+	st_lastfmt = wantfmt;
+	st_lastw = wantw;
+	st_lastgh = wanth;
 	st_lastlist = list;
 	st_dirty = false;
 }

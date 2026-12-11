@@ -29,6 +29,8 @@ cplane_t frustum[4];
 
 static qboolean pvr_inited;
 
+extern cvar_t *gl_stereo;   /* client/header/client.h (not included here) */
+
 static void R_SetupFrame_PVR(void)
 {
 	mleaf_t *leaf;
@@ -79,6 +81,16 @@ qboolean R_Init(void)
 
 	R_RegisterPVR();              /* shared (r_cvar.c) + PVR-specific cvars */
 
+	/* Stereo is GL-only here: SCR calls R_BeginFrame twice with
+	 * gl_stereo on, and a second pvr_scene_begin() without finishing
+	 * the first appends to the same unterminated TA stream. Force
+	 * mono on this renderer (an archived gl_stereo 1 must not wedge). */
+	if (gl_stereo && gl_stereo->value)
+	{
+		Com_Printf("PVR: gl_stereo unsupported, forcing mono\n");
+		Cvar_Set("gl_stereo", "0");
+	}
+
 	Palette_Init();
 	/* A vid_restart re-runs R_Init: Palette_Init() above resets the
 	 * tables to gamma 1.0, which would silently drop a live gamma or
@@ -125,6 +137,9 @@ void R_Shutdown(void)
 	r_notexture = NULL;
 	r_particletexture = NULL;
 	PVR_ResetState();
+	/* Cinematic VRAM/RAM scratch: cached statics in pvr_draw.c would
+	 * go stale across the backend shutdown below (pool freed). */
+	R_DrawFreeCinematicBuffer();
 	/* Lightmap slots first (PVR_FreeTexture needs the pool alive),
 	 * then the backend (frees the pool itself). */
 	PVR_LM_Shutdown();
@@ -178,12 +193,21 @@ qboolean R_IsVSyncActive(void) { return false; }
 /*--------------------------------------------------------------------------
  * Frame rendering -- world only for the POC.
  *------------------------------------------------------------------------*/
+/* One world render per scene: timerefresh submits 128 R_RenderFrame
+ * calls inside a single Begin/End, and reopening finished OP/TR lists
+ * would splice verts into the wrong list. Re-arm in R_BeginFrame. */
+static qboolean pvr_frame_rendered;
+
 void R_RenderFrame(refdef_t *fd)
 {
 	r_newrefdef = *fd;
 
 	if (!r_worldmodel && !(r_newrefdef.rdflags & RDF_NOWORLDMODEL))
 		return;                    /* loading plaque: no world yet */
+
+	if (pvr_frame_rendered)
+		return;                    /* timerefresh repeat: lists already closed */
+	pvr_frame_rendered = true;
 
 	Metrics_Begin("R_RenderFrame");
 
@@ -314,6 +338,8 @@ void R_BeginFrame(float camera_separation)
 	static int lm_obb_built = -1;
 
 	(void)camera_separation;
+
+	pvr_frame_rendered = false;
 
 	/* Live brightness (GL parity, gl_main.c R_BeginFrame): rebuild the
 	 * shared tables when their cvars change. Indexed textures follow via

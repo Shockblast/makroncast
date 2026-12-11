@@ -96,6 +96,11 @@ qboolean PVR_LightmapsResident(void)
 	return pvr_lm_resident > 0;
 }
 
+int PVR_LightmapAtlasCount(void)
+{
+	return pvr_lm_resident;
+}
+
 image_t *PVR_LightmapImage(int atlas)
 {
 	if (atlas < 0 || atlas >= pvr_lm_resident)
@@ -558,6 +563,10 @@ void PVR_LM_BeginDynamic(void)
 	pvr_lm_dyn_n = 0;
 	pvr_lm_dyn_tmin = PVR_LM_BLOCK;
 	pvr_lm_dyn_tmax = 0;
+	/* Retry after a transient OOM latch instead of staying dead until
+	 * a map change: allocation failures here are per-frame resource
+	 * pressure, and AllocDynamic fails fast until one succeeds. */
+	pvr_lm_dyn_dead = false;
 	pvr_lm_dyn_uploaded_n = -1;
 }
 

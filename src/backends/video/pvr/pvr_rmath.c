@@ -114,6 +114,11 @@ void PVR_SetupGunMatrices(void)
 	float vh = (float)r_newrefdef.height;
 
 	shz_xmtrx_init_identity();
+	/* Viewport offset (viewsize < 100): GL anchors via glViewport(x,y);
+	 * here the offset is leftmost in the product (applied after the
+	 * screen fold, in pixels). */
+	if (r_newrefdef.x || r_newrefdef.y)
+		shz_xmtrx_translate((float)r_newrefdef.x, (float)r_newrefdef.y, 0.0f);
 	shz_xmtrx_screen(vw, vh);
 
 	/* lefthand mirrors the gun in CLIP space (GL does glScalef(-1,1,1)
@@ -159,6 +164,10 @@ void PVR_SetupGLMatrices(int scale)
 	(void)scale;   /* r_scale downsampling not applied on the PVR path */
 
 	shz_xmtrx_init_identity();
+	/* Viewport offset first (leftmost, applied last in pixel space):
+	 * glViewport parity for viewsize < 100 (see PVR_SetupGunMatrices). */
+	if (r_newrefdef.x || r_newrefdef.y)
+		shz_xmtrx_translate((float)r_newrefdef.x, (float)r_newrefdef.y, 0.0f);
 	shz_xmtrx_screen(vw, vh);
 	shz_xmtrx_perspective(fovy_rad, aspect, PVR_NEARCLIP);
 

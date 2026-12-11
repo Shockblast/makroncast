@@ -29,8 +29,16 @@ static int blob_shadow_model_generation = -1;   /* invalid: forces first load */
 void PVR_DrawBlobShadowQuad(const blobshadow_t *shadow)
 {
 	entity_t ent;
+	int gen;
 
 	if (!shadow || !shadow->valid || shadow->radius <= 0.0f)
+		return;
+
+	/* Failed registration this generation: don't retry per quad. The
+	 * !blob_shadow_model clause below would otherwise re-enter the
+	 * load block for every shadow of every frame. */
+	gen = R_GetImageGeneration();
+	if (!blob_shadow_model && blob_shadow_model_generation == gen)
 		return;
 
 	if (!blob_shadow_model ||
@@ -41,7 +49,13 @@ void PVR_DrawBlobShadowQuad(const blobshadow_t *shadow)
 	{
 		blob_shadow_model = R_RegisterModel("models/objects/blob_shadow/tris.md2");
 		if (!blob_shadow_model)
+		{
+			/* Record the attempt: without it every shadow quad in
+			 * the frame retries registration/load. A later image
+			 * generation change re-arms the retry. */
+			blob_shadow_model_generation = R_GetImageGeneration();
 			return;
+		}
 		blob_shadow_model_generation = R_GetImageGeneration();
 	}
 

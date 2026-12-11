@@ -408,6 +408,12 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	if (vismask == 0)
 		return;                        /* whole poly behind the near plane */
 
+	/* Lazy header flush (see PVR_ClipAndSubmitTriangle): the pending
+	 * header goes out only now that this poly is known to emit, so
+	 * callers must not flush before EmitPoly/Submit* (a dropped poly
+	 * would leave header + zero verts and desync the TA stream). */
+	PVR_FlushState();
+
 	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
 	/* Convexity is static geometry: compute once, reuse every frame.
 	 * The fast-path zig-zag strip is only valid for convex rings; the
@@ -472,18 +478,20 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 static void PVR_SubmitLitPoly(msurface_t *surf)
 {
 	glpoly_t *p;
+	pvr_lightctx_t lctx;
+
+	/* Surface-uniform (styles/scales): init once, not per ear poly. */
+	PVR_LightCtxInit(surf, &lctx);
 
 	for (p = surf->polys; p; p = p->next)
 	{
 		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 		uint32_t col[PVR_MAX_POLY_VERTS];
 		float *base = p->verts[0];
-		pvr_lightctx_t lctx;
 		int n = p->numverts, i;
 
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
-		PVR_LightCtxInit(surf, &lctx);
 		for (i = 0; i < n; i++) {
 			float *v = base + i * VERTEXSIZE;
 			uu[i] = v[3];
@@ -618,6 +626,11 @@ PVR_EntityLightMode(entity_t *e, msurface_t *s)
 {
 	if (!s_lightmap_pass)
 		return 0;
+	/* Record capacity first: a mode 1/2 without a deferred record would
+	 * leave a white base unlit, and AllocDynamic below would bake a
+	 * block nobody samples. Mode 0 (lit verts) is the fallback. */
+	if (s_lm_ent_n >= PVR_LM_ENT_MAX)
+		return 0;
 	if (e->flags & RF_TRANSLUCENT)
 		return 0;
 	if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66))
@@ -681,14 +694,31 @@ PVR_LMMetricCount(int *id, const char *name, uint64_t n)
 	Metrics_CountById(*id, n);
 }
 
+/* Intended verts over a whole surface poly chain (ear-clipped surfaces
+ * chain several triangles; counting only the head poly undercounts every
+ * LM/world denominator). Per-poly cap matches PVR_EmitPoly emission. */
+static int
+PVR_SurfaceVertCount(glpoly_t *p)
+{
+	int total = 0;
+
+	for (; p; p = p->next)
+	{
+		int nv = p->numverts;
+		if (nv > PVR_MAX_POLY_VERTS)
+			nv = PVR_MAX_POLY_VERTS;
+		if (nv > 0)
+			total += nv;
+	}
+	return total;
+}
+
 /* Intended verts submitted by the opaque world base (warp subdivisions
  * excluded: PVR_DrawWaterSurface re-emits its own mesh). */
 static void
 PVR_WorldVertCount(glpoly_t *p)
 {
-	int nv = p ? p->numverts : 0;
-	if (nv > PVR_MAX_POLY_VERTS)
-		nv = PVR_MAX_POLY_VERTS;
+	int nv = PVR_SurfaceVertCount(p);
 	if (nv > 0)
 		PVR_LMMetricCount(&mid_worldverts, "R_WorldVerts", nv);
 }
@@ -796,10 +826,9 @@ void PVR_DrawWorldLightmaps(void)
 				tr_open = 1;
 			}
 			PVR_BindTexture(lm);
-			PVR_FlushState();
 			lm_c_static++;
 			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
-			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
+			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 			PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 		}
 	}
@@ -824,7 +853,6 @@ void PVR_DrawWorldLightmaps(void)
 				tr_open = 1;
 			}
 			PVR_BindTexture(dyn);
-			PVR_FlushState();
 			for (k = 0; k < s_lm_dyn_n; k++)
 			{
 				s = s_lm_dyn[k];
@@ -836,7 +864,7 @@ void PVR_DrawWorldLightmaps(void)
 				{
 					lm_c_dynemit++;
 					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
-					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", s->polys->numverts);
+					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 					PVR_SubmitWhitePoly(s, 1, du, dv);
 				}
 			}
@@ -848,7 +876,7 @@ void PVR_DrawWorldLightmaps(void)
 
 	if (r_speeds && r_speeds->value)
 		Com_Printf("lmap: pass %d atl %d static %d dyndef %d dynemit %d dynhole %d lmnull %d novram %d nopass %d ent %d vram %u/%u\n",
-			s_lightmap_pass, PVR_LightmapsResident(), lm_c_static,
+			s_lightmap_pass, PVR_LightmapAtlasCount(), lm_c_static,
 			lm_c_dyndef, lm_c_dynemit, lm_c_dynhole, lm_c_lmnull,
 			lm_c_novram, lm_c_nopass, s_lm_ent_n,
 			(unsigned)pvr_mem_available(),
@@ -906,7 +934,10 @@ PVR_DlightQ3ApplyBlend(int mode, int *cur)
 		PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ONE);
 	}
 	*cur = mode;
-	PVR_FlushState();
+	/* No flush here: the caller binds the dlight texture next, and
+	 * flushing now would emit a header carrying the previous texture
+	 * with zero vertices before the correct one. PVR_EmitPoly flushes
+	 * lazily on the first emitted poly. */
 }
 
 void
@@ -1128,7 +1159,6 @@ PVR_DrawDlightsQ3(void)
 					}
 					PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
 					PVR_BindTexture(r_dlighttexture);
-					PVR_FlushState();
 					PVR_EmitPoly(p, uu, vv, col);
 				}
 			}
@@ -1181,6 +1211,10 @@ PVR_DrawDlightsQ3(void)
 		len = inv * (3.0f - len * inv * inv) * 0.5f;
 		VectorScale(planeU, len, planeU);
 		CrossProduct(s->plane->normal, planeU, planeV);
+
+		/* Entity MVP once per entry (EmitPoly/clipper never change
+		 * XMTRX): was re-setup per poly. */
+		PVR_SetupBrushMatrices(e);
 
 		for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 		{
@@ -1326,9 +1360,7 @@ PVR_DrawDlightsQ3(void)
 					tr_open = 1;
 				}
 				PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
-				PVR_SetupBrushMatrices(e);
 				PVR_BindTexture(r_dlighttexture);
-				PVR_FlushState();
 				PVR_EmitPoly(p, uu, vv, col);
 			}
 		}
@@ -1455,12 +1487,10 @@ PVR_DrawEntityLightmaps(void)
 				PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
 			}
 			PVR_BindTexture(dyn);
-			PVR_FlushState();
 			PVR_SubmitWhitePoly(s, 1, du, dv);
 			PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
 			PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
-				s->polys->numverts > PVR_MAX_POLY_VERTS ?
-				PVR_MAX_POLY_VERTS : s->polys->numverts);
+				PVR_SurfaceVertCount(s->polys));
 			continue;
 		}
 
@@ -1485,11 +1515,9 @@ PVR_DrawEntityLightmaps(void)
 			PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
 		}
 		PVR_BindTexture(lm);
-		PVR_FlushState();
 		PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 		PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
-			s->polys->numverts > PVR_MAX_POLY_VERTS ?
-			PVR_MAX_POLY_VERTS : s->polys->numverts);
+			PVR_SurfaceVertCount(s->polys));
 	}
 
 	if (s_lm_ent_n > 0)
@@ -1523,8 +1551,12 @@ PVR_GlowSeenNote(image_t *glow)
 			return;
 	}
 	if (s_glowseen_n < PVR_GLOWSEEN_MAX)
+	{
 		s_glowseen[s_glowseen_n++] = glow;
-	PVR_LMMetricCount(&mid_glowimgs, "R_GlowImgs", 1);
+		PVR_LMMetricCount(&mid_glowimgs, "R_GlowImgs", 1);
+	}
+	/* Past the cap the counter saturates at PVR_GLOWSEEN_MAX distinct
+	 * images instead of recounting on every repeat. */
 }
 
 /*
@@ -1589,7 +1621,6 @@ void PVR_DrawWorldGlow(void)
 			}
 			PVR_GlowSeenNote(glow);
 			PVR_BindTexture(glow);
-			PVR_FlushState();
 			PVR_SubmitGlowPoly(s);
 		}
 		img->texturechain = NULL;      /* chains are rebuilt every frame */
@@ -1627,7 +1658,6 @@ void PVR_DrawWorldGlow(void)
 		PVR_SetupBrushMatrices(e);
 		PVR_GlowSeenNote(glow);
 		PVR_BindTexture(glow);
-		PVR_FlushState();
 		PVR_SubmitGlowPoly(s);
 	}
 
@@ -1676,7 +1706,6 @@ void PVR_DrawAlphaSurfaces(void)
 			continue;
 
 		PVR_BindTexture(img);
-		PVR_FlushState();
 
 		if (s->flags & SURF_DRAWTURB)
 			PVR_DrawWaterSurfaceAlpha(s, alpha);   /* warped liquid */
@@ -1732,7 +1761,9 @@ static void R_DrawPVRChains(void)
 			continue;                  /* not uploaded (OOM fallback) */
 
 		PVR_BindTexture(img);
-		PVR_FlushState();              /* compile header if state changed */
+		/* No flush here: the per-surface skips below (sky, showlightmap,
+		 * null polys) and EmitPoly's own drop must not strand a header.
+		 * PVR_EmitPoly/PVR_ClipAndSubmitTriangle flush lazily. */
 
 		for (s = img->texturechain; s; s = s->texturechain) {
 			s->entity = NULL;	/* world owner: identity transform */
@@ -1982,9 +2013,9 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 				PVR_ListBegin(PVR_LIST_OP_POLY);
 				PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);
 				PVR_SetTexEnv(PVR_GL_MODULATE);
+				PVR_SetWrap(PVR_WRAP_REPEAT);
 			}
 			PVR_BindTexture(img);
-			PVR_FlushState();
 			if (alpha < PVR_ALPHA_OPAQUE)
 				PVR_DrawWaterSurfaceAlpha(s, alpha);
 			else
@@ -2004,7 +2035,6 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 			PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
 			PVR_SetWrap(PVR_WRAP_REPEAT);
 			PVR_BindTexture(img);
-			PVR_FlushState();
 			if (s->polys)
 			{
 				/* glow-only candidacy (translucent: single-textured
@@ -2021,7 +2051,6 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 			PVR_SetTexEnv(PVR_GL_MODULATE);
 			PVR_SetWrap(PVR_WRAP_REPEAT);        /* (see above) */
 			PVR_BindTexture(img);
-			PVR_FlushState();
 			if (s->polys)
 			{
 				/* white base + deferred multiply when the atlas is

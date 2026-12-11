@@ -63,6 +63,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	PVR_ListBegin(PVR_LIST_PT_POLY);
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
+	PVR_SetWrap(PVR_WRAP_CLAMP);               /* 0..1 pic UVs must not wrap-sample texel 0 */
 	PVR_BindTexture(img);
 	/* GL parity (gl_draw.c disables depth for 2D): painter's order via
 	 * submission, not GEQUAL on a shared 1.0 depth. With GEQUAL every 2D
@@ -484,6 +485,7 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 			PVR_ListBegin(PVR_LIST_PT_POLY);
 			PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
 			PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
+			PVR_SetWrap(PVR_WRAP_CLAMP);             /* conchars 0..1 UVs (glyph cells) */
 			PVR_BindTexture(draw_chars);
 			/* Same GL-parity depth-off as the quad emitters above. */
 			PVR_SetDepthTest(PVR_DEPTH_OFF);

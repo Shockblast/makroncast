@@ -122,7 +122,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 		float iw, ih;
 		int n = p->numverts, i;
 
-		if (s->texinfo->flags & SURF_FLOWING)
+		if (s->texinfo && (s->texinfo->flags & SURF_FLOWING))
 		{
 			scroll = PVR_FLOW_DIST * ((rdt * PVR_FLOW_RATE) - (float)(int)(rdt * PVR_FLOW_RATE));
 		}

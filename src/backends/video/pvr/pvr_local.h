@@ -443,6 +443,7 @@ qboolean PVR_LM_AllocDynamic(struct msurface_s *surf);
 void     PVR_LM_UploadDynamic(void);
 struct image_s *PVR_LM_DynamicImage(void);
 qboolean PVR_LightmapsResident(void);
+int      PVR_LightmapAtlasCount(void);
 struct image_s *PVR_LightmapImage(int atlas);
 size_t   PVR_LightmapsVRAMBytes(void);
 

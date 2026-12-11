@@ -24,6 +24,7 @@ static qboolean frz_dumped;
 static unsigned long frz_last_frame;
 static qboolean frz_have_last;
 static int frz_stall_n;
+static qboolean pvr_scene_open;
 
 /* TA error IRQs (experiment 1): KOS only hooks ISP_OUTOFMEM / STRIP_HALT /
  * OPB_OUTOFMEM / TA_INPUT_ERR / TA_INPUT_OVERFLOW under PVR_RENDER_DBG, so on
@@ -248,7 +249,13 @@ void PVR_BeginFrame(void)
 		Com_Printf("PVR-ERR TA fault mask=0x%x (1=STRIP_HALT 2=INPUT_ERR 4=OVERFLOW 8=OPB_OOM 16=ISP_OOM)\n",
 			errbits);
 	}
+	/* Defensive: a second BeginFrame without EndFrame (stereo path in
+	 * shared cl_screen) would append to the open TA stream. Finish the
+	 * previous scene first so the stream is never spliced. */
+	if (pvr_scene_open)
+		PVR_EndFrame();
 	pvr_scene_begin();
+	pvr_scene_open = true;
 	pvr_frame_list = PVR_LIST_NONE;
 	pvr_lists_done = 0;
 	pvr_depth_bias = 0.0f;
@@ -346,6 +353,7 @@ void PVR_EndFrame(void)
 		pvr_frame_list = PVR_LIST_NONE;
 	}
 	pvr_scene_finish();
+	pvr_scene_open = false;
 	/* Deferred VMU flush: heavy Maple I/O outside BeginFrame. */
 	if (FrzReport_Flush)
 		FrzReport_Flush();

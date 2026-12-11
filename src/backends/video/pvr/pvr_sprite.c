@@ -31,7 +31,10 @@ PVR_SpriteNeedsBlend(const entity_t *e, const model_t *m)
 	int f;
 	image_t *skin;
 
-	if ((e->flags & RF_TRANSLUCENT) != 0)
+	/* Mirror the draw decision exactly: a translucent entity with
+	 * alpha == 1.0 and an opaque skin draws in OP, so the gate must
+	 * not route it to the TR pass (where the OP reopen is dropped). */
+	if ((e->flags & RF_TRANSLUCENT) != 0 && e->alpha < PVR_ALPHA_OPAQUE)
 		return true;
 	if (!m)
 		return false;
@@ -63,6 +66,8 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 		return;
 
 	currententity->frame %= psprite->numframes;
+	if (currententity->frame < 0)
+		currententity->frame += psprite->numframes;
 	frame = &psprite->frames[currententity->frame];
 
 	if (currententity->flags & RF_TRANSLUCENT)

@@ -4,7 +4,8 @@
  * VRAM texture pool for the PVR renderer. F0: thin wrapper over KOS
  * pvr_mem_malloc/pvr_mem_free with a light tracking list for stats. The
  * page-aware bitmask sub-allocator of QuakeSpasm-DC (2KB blocks) is a later
- * refinement. No hard cap on entries (a map loads hundreds of textures).
+ * refinement. Entries are capped at PVR_ALLOC_MAX live allocations; past
+ * that, allocations fail cleanly (NULL) rather than going untracked.
  * OOM returns NULL; callers fall back to color-only headers instead of crashing.
  */
 
@@ -83,9 +84,12 @@ void *PVR_VramAlloc(unsigned bytes)
 		return ptr;
 	}
 	if (pvr_alloc_count >= PVR_ALLOC_MAX) {
-		/* Table full: stop tracking but keep the allocation (no OOM). */
-		pvr_alloc_used += bytes;
-		return ptr;
+		/* Table full (4096 live allocations, no holes): fail clean
+		 * instead of returning an untracked ptr that PVR_VramFree
+		 * would refuse to free forever (permanent VRAM leak).
+		 * Callers treat NULL as OOM and fall back gracefully. */
+		pvr_mem_free(ptr);
+		return NULL;
 	}
 	pvr_alloc_table[pvr_alloc_count].ptr = ptr;
 	pvr_alloc_table[pvr_alloc_count].size = bytes;

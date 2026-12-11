@@ -68,7 +68,7 @@ void PVR_RenderDlights(void)
 	int rim[PVR_DLIGHT_FAN_SEGS + 1];
 	qboolean started;
 
-	if (!r_flashblend->value)
+	if (!r_flashblend || !r_flashblend->value)
 		return;
 
 	PVR_DlightTrigEnsure();
