@@ -229,7 +229,11 @@ void PVR_PublishMetrics(void)
 	Metrics_SetGauge("PVR_FrameMs", PVR_NS_TO_MS(st.frame_last_time));
 	Metrics_SetGauge("PVR_Fps",     (double)st.frame_rate);
 
-	if (st.frame_last_time > frame_peak_ns)
+	/* Clamp: frame_last_time is garbage-huge across load screens
+	 * (no completed frames for seconds) and would pin the peak
+	 * forever. 250 ms ceiling is far above any real gameplay dip. */
+	if (st.frame_last_time > frame_peak_ns &&
+	    st.frame_last_time < 250000000ULL)
 		frame_peak_ns = st.frame_last_time;
 	Metrics_SetGauge("PVR_FrameMsMax", PVR_NS_TO_MS(frame_peak_ns));
 	Metrics_SetGauge("PVR_FpsMin",
