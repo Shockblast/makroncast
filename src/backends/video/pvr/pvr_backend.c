@@ -38,6 +38,20 @@ static qboolean pvr_scene_open;
  * times out at ~100 ms). Hook them unconditionally; the handler only sets
  * bits (IRQ context), the report runs deferred in PVR_BeginFrame. */
 static volatile unsigned pvr_err_mask;
+static unsigned pvr_err_counts[5];   /* per fault bit, by bit position */
+
+/* Occurrence count for one fault bit (1/2/4/8/16), for metrics dumps. */
+unsigned
+PVR_ErrCount(unsigned bitmask)
+{
+	int b = 0;
+
+	while (b < 5 && !(bitmask & (1u << b)))
+		b++;
+	if (b >= 5)
+		return 0;
+	return pvr_err_counts[b];
+}
 
 static void PVR_ErrHook(uint32_t code, void *data)
 {
@@ -246,22 +260,26 @@ void PVR_BeginFrame(void)
 			frz_stall_n = 0;
 		}
 	}
-	/* Deferred TA-fault report (see PVR_ErrHook): rate-limited to
-	 * 1/s -- a persistent fault (e.g. ISP_OOM on every muzzle flash)
-	 * otherwise spams a line per frame. Mask still clears every
-	 * frame so distinct faults are not coalesced away silently:
-	 * bits dropped by the limiter are folded into the next print. */
+	/* Deferred TA-fault report (see PVR_ErrHook): count silently,
+	 * print only the first occurrence. Console/serial output on DC
+	 * costs milliseconds per line -- a per-shot fault (ISP_OOM on
+	 * every muzzle flash) must not hitch gameplay to inform about
+	 * itself. Counts are published as PVR_Err* gauges for dumps. */
 	if (pvr_err_mask) {
-		static unsigned err_accum;
-		static int err_last_ms;
+		static qboolean err_printed;
+		int b;
 
-		err_accum |= pvr_err_mask;
+		for (b = 0; b < 5; b++)
+		{
+			if (pvr_err_mask & (1u << b))
+				pvr_err_counts[b]++;
+		}
 		pvr_err_mask = 0;
-		if (Sys_Milliseconds() - err_last_ms >= 1000) {
-			err_last_ms = Sys_Milliseconds();
-			Com_Printf("PVR-ERR TA fault mask=0x%x (1=STRIP_HALT 2=INPUT_ERR 4=OVERFLOW 8=OPB_OOM 16=ISP_OOM)\n",
-				err_accum);
-			err_accum = 0;
+
+		if (!err_printed)
+		{
+			err_printed = true;
+			Com_Printf("PVR-ERR TA fault reported (counts in metrics dump)\n");
 		}
 	}
 	/* Defensive: a second BeginFrame without EndFrame (stereo path in

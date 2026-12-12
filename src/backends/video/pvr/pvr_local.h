@@ -299,6 +299,7 @@ void     PVR_Backend_Shutdown(void);
 void     PVR_BeginFrame(void);            /* pvr_scene_begin */
 void     PVR_EndFrame(void);              /* pvr_scene_finish (submit + swap) */
 qboolean PVR_TAHot(void);                 /* last frame >= 80% vertex buffer */
+unsigned PVR_ErrCount(unsigned bitmask);  /* TA fault occurrences (1..16) */
 qboolean PVR_GlowAllowed(void);            /* entity gate + TA guard for glow */
 void     PVR_ListBegin(int list);         /* lazy open, enforce OP->TR->PT */
 void     PVR_SetClearColor(float r, float g, float b);

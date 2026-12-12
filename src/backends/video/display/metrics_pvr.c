@@ -243,6 +243,11 @@ void PVR_PublishMetrics(void)
 	Metrics_SetGauge("PVR_OpbOver", (double)st.opb_overflow_used);
 	Metrics_SetGauge("PVR_OpbOverMax", (double)st.opb_overflow_used_max);
 
+	Metrics_SetGauge("PVR_ErrISP", (double)PVR_ErrCount(16));
+	Metrics_SetGauge("PVR_ErrTotal",
+		(double)(PVR_ErrCount(1) + PVR_ErrCount(2) + PVR_ErrCount(4) +
+			PVR_ErrCount(8) + PVR_ErrCount(16)));
+
 	/* 2D submit volume for this frame (diagnostic counters). */
 	Metrics_SetGauge("PVR_2DQuads", (double)quads);
 	Metrics_SetGauge("PVR_2DVerts", (double)verts);
