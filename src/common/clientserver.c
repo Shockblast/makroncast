@@ -33,6 +33,8 @@
 
 FILE *logfile;
 cvar_t *logfile_active;  /* 1 = buffer log, 2 = flush after each print */
+cvar_t *log_serial;      /* 1 = echo Com_Printf to serial (SCIF is slow:
+                          * ~87us/char blocking -- set 0 for clean HW perf runs) */
 jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 int server_state;
 cvar_t *color_terminal;
@@ -150,7 +152,8 @@ Com_VPrintf(int print_level, const char *fmt, va_list argptr)
 		}
 
 		/* also echo to debugging console */
-		Sys_ConsoleOutput(msg);
+		if (!log_serial || log_serial->value)
+			Sys_ConsoleOutput(msg);
 
 		/* logfile */
 		if (logfile_active && logfile_active->value)
