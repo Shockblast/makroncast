@@ -3,7 +3,10 @@
 Fecha: 2026-12-11. Sesión de auditoría nacida de «quedan métricas pendientes
 consumiendo CPU; no recuerdo qué medía cada una (carga de archivos, KOS,
 sh4zam)». Este documento es el punto de continuación: lo aplicado, la
-evidencia y lo que queda.
+evidencia y lo que queda. **Actualizado 2026-12-12** (§8): ronda A/B en
+viewpoint fijo con protocolo validado (reset + `sys/game` + VMU completa),
+coste del multiply/glow/flares cuantificado, y nota lateral sobre el reset
+de TA estilo Katana.
 
 ## 1. Mapa del sistema (verificado en código)
 
@@ -279,7 +282,11 @@ siempre enlazado con ~32 KB de BSS en DC).
   mantiene como medición en cada carga.
 - [ ] **FPS bajos en bench_items**: separar coste real de instrumentación
   debug (overlay x2 = 4.7 ms medidos; scans de registro con profiling
-  activo) con un `metrics_dump` en gameplay.
+  activo) con un `metrics_dump` en gameplay. *Estado 2026-12-12*: coste
+  del overlay cuantificado en viewpoint fijo — modo `all` 5.15–5.51 ms,
+  modo `sys/game` 0.43 ms (graba igual con el gate ≠0 y apenas dibuja;
+  ver §8). El dump en bench_items sigue pendiente; es la siguiente
+  medición acordada (decide si el cuello allí es `reg`/CPU o `rnd`/TA).
 - [x] **Trazas temporales retiradas** (`addbaseline`, `createbaseline`,
   `baseline ent=`, `ALIAS SKIP`, `ENT SKIP`) tras confirmar las
   resoluciones en logs. Se quedan como diagnóstico permanente solo
@@ -337,11 +344,25 @@ casi llena en gameplay (`zone_free` 11–28 KB medido con sonda).
 1. Confirmar lightmaps visuales en power2 y el efecto del prefetch de
    superficie sobre `HW_DCMiss`/`PVR_RegMs` en el mismo punto de base1
    (perfiling activo ~30 s antes de dumpear; comparar con 184K/frame).
+   *Estado 2026-12-12*: ronda en viewpoint fijo completada (§8) —
+   `HW_DCMiss` LM-on en viewpoint fijo = 73.3K/publish (solo la ventana
+   de rotación completa, slot 00); el baseline de 184K era de sesión
+   completa pre-prefetch con mezcla de escenas, así que el prefetch
+   **no queda aislado** (faltaría el mismo viewpoint con binario
+   pre-prefetch). `FrzDC` en viewpoint fijo = ~1.65M ciclos/frame,
+   invariante entre estados. Power2 visual: sigue pendiente.
 2. FPS bajos en bench_items: `metrics_dump` en gameplay (secciones
    `R_AliasEmit/R_MCMDDecode/SCR_UpdateScreen` + `HW_*`).
+   *Estado 2026-12-12*: protocolo validado en base1 (§8); dump en
+   bench_items = siguiente medición acordada.
 3. ISP_OOM correlacionado con fogonazo/chaingun y cambios de zona
    (sin artefacto visual, solo conteo `PVR_ErrISP`); discriminadores
    pendientes: armas concretas, `r_glow 0`, `r_flare 0`.
+   *Estado 2026-12-12*: discriminadores corridos en viewpoint quieto
+   (glow/flare/LM toggles) — **0 errores ISP nuevos** en toda la
+   sesión (los 26 de `PVR_ErrISP` son previos al primer dump; el
+   contador es de sesión y `metrics_reset` no lo toca). Falta la
+   escena de combate (chaingun/fogonazo) para reproducirlo.
 4. Presión de zone en gameplay (solo 11–28 KB libres medidos): revisar
    con `mem_analyze` qué retiene el heap en power2 y si alguna reserva
    permanente puede bajar o salir de zone.
@@ -349,8 +370,154 @@ casi llena en gameplay (`zone_free` 11–28 KB medido con sonda).
    puede que ya no falle; comprobar en log.
 6. `tesla.wav`/`disrupthit.wav` ausentes de todos los stages (cook).
 
-**Cómo retomar**: leer este fichero + `git log --oneline -15` en ambos
-repos. El sistema de métricas actual: timers/contadores gateados por
+## 8. Actualización 2026-12-12 — ronda A/B en viewpoint fijo
+
+Dos tandas de dumps nuevos en la raíz del repo (sin trackear):
+`NEWMKMETR00/01.vms` (sesión solo-vertexlight) y **`vmu001.vmd`**
+(VMU completa Flycast, 128 KB). Los `.vms` individuales son tediosos;
+la imagen entera se parsea con el script ya existente
+`stuff/tools/python/vmu_extract.py` (raíz en bloque 255, directorio
+hacia atrás desde `dir_loc` — en esta imagen bloque 253 —, FAT en
+254; dirent: `firstblk` u16 en +2, nombre en +4, bloques en +24).
+Los 5 payloads quedaron extraídos en `IA/dumps-20261212/MKMETR0{0..4}.txt`.
+Ojo: la imagen contiene además 2 payloads stale (bloques 133/146,
+bloques free) de sesiones anteriores — fuera de ninguna cadena FAT.
+
+### Lección de la tanda vertex (`NEWMKMETR00/01`)
+
+Ambos dumps eran **la misma acumulación**: lifetimes idénticos al
+entero entre uno y otro (1363 frames de diferencia solo en la línea
+`FRZ-PVR`). Causa: el profiling se apagó desde la UI entre dumps
+(overlay `all` ilegible sobre el menú) y el gate `cl_metrics_profiling
+!= 0` apaga también la grabación (§2, Punto 1). Síntoma diagnóstico
+para futuras tandas: si el segundo dump no difiere en lifetimes, no
+hubo acumulación entre medias. Tampoco hubo `metrics_reset` (FS
+lifetime desde boot). Aun así la sesión dejó: `rnd` 21.49 → ~13.6 ms
+en el mismo viewpoint (techo del modo vertex, confirmado por el
+usuario: sesión solo-vertexlight), y la primera aparición de
+`HW_FrzDC/FrzIC/FPU/BrTaken` en lifetimes (885.9M/600 = 1.48M
+ciclos de freeze por frame-ventana en mezcla de escenas).
+
+### Protocolo validado (viewpoint fijo, `vmu001.vmd`)
+
+Viewpoint idéntico en los 5 slots: base1 `(688 452 −222)` ángulos
+`(2 145 0)`, `ent=5` en todos. Disco debug fresco
+(`cdi --minimal --update-bin` sin `--release`), menú dev, profiling
+en **`sys/game`** (graba con gate ≠0 dibujando pocas filas:
+`SCR_Overlay` 0.43 ms medido, vs 5.15–5.51 con `all`), `metrics_reset`
+por estado, ~30–60 s quietos en partida, dump a VMU. Limpieza
+verificable: `FRZ-LIFE FS *` ≈ 0 calls por ventana. Los gauges
+`RAM_*/VRAM_*` no aparecen (publisher gateado por `cl_metrics_mem`,
+que iba off) — sin coste para esta ronda.
+
+Slots por contenido (el orden ejecutado fue A, flare-off, LM-off,
+glow-off, A — B y D cruzados respecto a la numeración pedida, sin
+consecuencia porque el contenido los identifica):
+
+| Slot | Estado | Evidencia |
+|---|---|---|
+| `MKMETR00` | A baseline (ventana rotación completa) | LM+glow+flares on |
+| `MKMETR01` | D `r_flare 0` | `R_Flares 0.003`, sin `FlareQuads` en lifetime |
+| `MKMETR02` | C `pvr_lightmaps 0` | `R_WorldLightmap 0.359`, sin `WorldLMSurfs` |
+| `MKMETR03` | B `r_glow 0` | `R_GlowEmit 0.005`, sin contadores glow |
+| `MKMETR04` | A repetido | control de reproducibilidad |
+
+Reproducibilidad A vs A₂: `reg` 13.155/13.158, `rnd` 22.068/21.949,
+timers ±0.02 ms. Single-sample de `reg`/`rnd` de cabecera: ruido
+~±0.1 ms en `rnd` (A/A₂) pero ±1 ms visto en D (muestra globalmente
+ligera, `reg` y `rnd` bajan juntos).
+
+### Resultados (viewpoint fijo, baseline = media A/A₂)
+
+| Variable | Δ `rnd` (TA) | Δ `reg` | Δ CPU (timers) | Veredicto |
+|---|---|---|---|---|
+| Multiply LM (A→C) | **22.01 → 14.97 (−7.0 ms, −32 %)**; frame 33.3 → 16.6 ms / 60 fps | 13.16 → 13.71 (≈0) | wash: base lit +3.84 ≈ LM −3.44; `RenderFrame` 11.88 → 12.44 | El multiply cuesta fragmentos TA, no CPU neta |
+| Glow (A→B) | 22.01 → 21.99 (nil) | ≈0 | **0.22 ms total** (`GlowEmit` .114 + `WorldGlow` .060 + record .04) | Cerrado; ~2 % aquí (1 ent/frame, 2 tris) |
+| Flares (A→D) | −0.98 (muestra ruidosa, ≤1 ms) | −1.10 (misma muestra) | **−1.07 ms** (`R_Flares` 1.069 → 0.003; ~9 quads + ~21 trazas LOS/frame) | CPU recuperable más grande de esta vista |
+
+Corrección a la sesión anterior: el `R_WorldLightmap 7.605` del
+freeze `MKMETR00` (2026-12-11) era un **frame-hitch** (el dump era el
+auto-hook de stall); en viewpoint fijo el timer LM vale **3.80 ms**
+(216 surfs/frame × 5.82 verts). La estimación «vertex ahorra 4.4 ms de
+CPU de mundo» de aquella comparación era artefacto de ese frame.
+
+HW (tasas por frame en ventana del evento = lifetime/publishes;
+ventanas cortas sin fase DCMiss salvo M00 — rotación de 6 eventos
+cada 300 frames):
+
+| Estado | DCMiss | ICMiss | FrzDC | FrzIC | FPU |
+|---|---|---|---|---|---|
+| A | 73 316 | 25 086 | 1 696 784 | 660 663 | 348 416 |
+| A₂ | — | 23 287 | 1 648 078 | 475 988 | — |
+| B glow-off | — | 22 676 | 1 678 228 | 653 763 | 397 375 |
+| C LM-off | — | — | 1 509 232 | 533 695 | 491 670 |
+| D flare-off | — | 20 295 | 1 652 302 | 583 359 | 313 219 |
+
+`FrzDC` ≈ **1.65M ciclos/frame invariante** entre estados (LM-off
+−9 %): los stalls vienen del streaming base común (walk por imagen
+hacia superficies dispersas, gather de polys, alias), no de las
+pasadas extra.
+Quitar el multiply arregla la TA, no la caché; en LM-off el frame
+cabe en 16.7 ms *a pesar* de los stalls. `FPU` sube 41 % en vertex
+(matematica de `PVR_LightVertex`). `PVR_ErrISP` = 26 en los cinco
+dumps (contador de sesión, no reseteado por `metrics_reset`): cero
+errores nuevos en toda la tanda. `PVR_OpbOver` instantáneo ~12.8 KB
+LM-on vs 7.8 KB LM-off (máx. sesión 31.9 KB, previo).
+
+### Prioridad acordada (con bench_items como desempate)
+
+1. **TA / multiply — decisión de producto**: `rnd` 22 ms es el único
+   bloque que separa de 60 fps en vista tranquila; el multiply son
+   7.0 ms de él y no son recuperables conservando LM (single-texture).
+   Opciones: vertex por defecto en DC, auto-degradación con histéresis
+   sobre el `pvr_frame_stats` ya cacheado por frame en
+   `PVR_BeginFrame`, o aceptar 30 fps bloqueados con LM.
+2. **Streaming / `FrzDC` (`reg`)**: siguiente muro (13.2 ms = 79 % del
+   presupuesto 60 fps en vista tranquila). Ataque: lista compacta de
+   superficies visibles grabada en el walk base + sub-timers D4 para
+   dimensionar antes de construir replay. **Previo**: dump en
+   bench_items (mismo protocolo) para saber si allí manda `reg` —
+   si sí, esto pasa a prioridad 1.
+3. **Flares LOS**: caché por flare con histéresis de movimiento;
+   quick win aislado (~1 ms aquí).
+4. Fuera de lista: glow (cerrado), MCMD (resuelto), memoria (sana).
+
+### Nota lateral (2026-12-12): reset de TA estilo Katana
+
+Comentario de Discord rescatado por el usuario: el SDK oficial de
+Sega (Katana) exponía `kmSetTimeOutCount()` (timeout de render en
+VBlanks, chequeado desde el callback de vsync) y resets separados
+`kmyResetTA()` / `kmyResetRenderer()` / `kmResetRenderer()` +
+`kmyAbortDMA()`. Correspondencia en KOS/PVR2: no hay API, pero los
+registros existen — `PVR_RESET_TA` (0x1) y `PVR_RESET_ISPTSP` (0x2)
+en `PVR_RESET` (`pvr_regs.h:225-226`, incluso comentados en el init
+de KOS, `pvr_misc.c:166`); `pvr_wait_ready` ya devuelve timeout a
+~100 unidades pero deja `ta_busy` pegado (ver comentario en
+`pvr_backend.c:37-38`: sin DONE, cada espera agota timeout para
+siempre). Nosotros ya detectamos mejor que Katana (doble detector:
+`wait_ready < 0` + `frame_count` parado 30 frames, `pvr_backend.c:87,
+214-262`, con forense MKFRZ) pero **no recuperamos**: hoy un wedge de
+TA en HW = reinicio de consola. Diseño esbozado (parked tras perf):
+pulso `RESET_TA|ISPTSP` en `PVR_BeginFrame` tras stall confirmado,
+saltando el `PVR_EndFrame` de la escena abandonada, una vez por
+episodio con re-armado por progreso + gauge `PVR_TAReset`; matiz —
+la detección Katana vivía en IRQ de vblank porque un wedge a mitad
+de escena puede bloquear el hilo en `sq_lock`/`pvr_dr_commit` sin
+llegar nunca a `BeginFrame`. Validación en HW con el probe ya
+existente `pvr_testtri empty` (`metrics_pvr.c`, wedge deliberado).
+`kmyAbortDMA` no aplica (SQ, `dma_enabled=0`). Revisados además los
+18 ejemplos PVR de KOS: ninguno usa reset ni comprueba `wait_ready`;
+robables menores: `pvrmark*` como sonda de techo de throughput TA
+en HW, `strided_texture` (`X32_STRIDE`, valor bajo hoy con VRAM al
+26 %), `cheap_shadow`/modifier volumes como feature reservada.
+
+**Cómo retomar**: leer este fichero (sobre todo §8) + `git log
+--oneline -15` en ambos repos. Dumps de la ronda en
+`IA/dumps-20261212/` (extraíbles de cualquier VMU completa con
+`stuff/tools/python/vmu_extract.py`), `vmu001.vmd` en la raíz.
+El sistema de métricas actual: timers/contadores gateados por
 `cl_metrics_profiling`, gauges por bridges (RAM/VRAM/PVR/perfctr),
 dump unificado a consola/VMU (`MKMETR`) con espejo a SD (`/sd`), y
 `loadreport` (MKLOAD) intacto como herramienta de cargas debug-only.
+Siguiente paso acordado: dump en bench_items; después, profundizar
+en lightmaps (coste del multiply: TA sí, CPU en lavado).
