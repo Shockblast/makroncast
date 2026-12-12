@@ -623,11 +623,17 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
   No mechanism for the difference was found in the KOS thread code —
   scheduling, wakes, priority and FPU context are identical for both
   thread kinds; only stack address and reent/TLS placement differ.
-  Measured heap-stack peak via `mem_peaks`: 32 KB on HW in legacy mode
-  across menu/cinematics, base1 (±`give all`) and Flycast power2/base1
-  sessions — the 64 KB size keeps 2x margin and frees 64 KB of managed
-  heap vs the old 128 KB (Zone runs near-full on power2). Do not shrink
-  to 32 KB (zero margin over the measured peak). Caveat: the Flycast
+  Measured heap-stack peak via `mem_peaks` (post-BSS-opt, 2026-12-12):
+  menu 13 KB, base1 14 KB, power2+`give all` 17 KB, +unit1/train 21 KB,
+  and cinematics in the same session leave the peak at 21 KB — the old
+  32 KB peak was the 32 KiB `Con_CheckResize` stack `tbuf`, removed by
+  the DC `CON_TEXTSIZE 8192`. The game stack is now 32 KB (was 64 KB;
+  briefly 48 KiB) with a per-frame detector (`MEM_GameStackOverflowed()`
+  checked in `Qcommon_Mainloop`) that prints a one-time console+serial
+  `ERROR` when the high-water comes within 1 KiB of the bottom: 11 KB
+  of margin over everything measured, and a loud signal instead of
+  silent heap corruption if a future path goes deeper (Zone runs
+  near-full on power2, hence the reclaim). Caveat: the Flycast
   fidelity observation below was made under the unified build —
   re-verify emulator fps behavior under the legacy thread before
   trusting Flycast timedemos again.
