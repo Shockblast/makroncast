@@ -209,17 +209,41 @@ void SCR_DrawMemOverlay(void)
 extern int r_dlight_marked;
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
 __attribute__((weak)) size_t PVR_VramTrackedBytes(void);
+__attribute__((weak)) int PVR_VramAllocCount(void);
+__attribute__((weak)) int PVR_VramAllocPeak(void);
+__attribute__((weak)) int PVR_AliasGlowPeak(void);
 #endif
 
-static char frz_buf[FRZ_VMU_BUFSIZE];
+/* Zone buffers, allocated lazily (see Frz_EnsureBuf): the freeze paths
+   are rare diagnostic commands, so 32 KiB should not sit in BSS forever.
+   frz_buf is freed by every synchronous consumer and by the phase-2
+   flush; the packed VMU image is alloc/freed inside Frz_VMUWrite. */
+static char *frz_buf;
 static int frz_pos;
 static qboolean frz_in_save;
 static qboolean frz_pending_vmu;
-#ifdef PLATFORM_DC
-static uint8_t frz_packed[FRZ_PACKED_MAX];
-#endif
 
 static void (*frz_sink)(const char *);
+
+static qboolean
+Frz_EnsureBuf(void)
+{
+	if (!frz_buf)
+		frz_buf = Z_TagMalloc(FRZ_VMU_BUFSIZE, TAG_CLIENT);
+
+	return frz_buf != NULL;
+}
+
+static void
+Frz_FreeBuf(void)
+{
+	if (frz_buf)
+	{
+		Z_Free(frz_buf);
+		frz_buf = NULL;
+	}
+	frz_pos = 0;
+}
 
 static void
 Frz_Append(const char *line)
@@ -227,6 +251,8 @@ Frz_Append(const char *line)
 	int room;
 	int n;
 
+	if (!frz_buf)
+		return;
 	room = FRZ_VMU_BUFSIZE - frz_pos - 1;
 	if (room <= 1)
 		return;
@@ -357,7 +383,15 @@ Frz_Build(void)
 	int shown;
 
 	frz_pos = 0;
-	frz_buf[0] = '\0';
+
+	/* Sink mode (metrics_dump) streams line by line and never touches
+	   frz_buf; only the capture paths need the zone buffer. */
+	if (!frz_sink)
+	{
+		if (!Frz_EnsureBuf())
+			return;
+		frz_buf[0] = '\0';
+	}
 
 	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
 
@@ -406,6 +440,14 @@ Frz_Build(void)
 					Com_sprintf(line2, sizeof(line2),
 						" avail=%luKB tracked=?\n", availkb);
 				Frz_Emit(line2);
+				if (PVR_VramAllocCount && PVR_VramAllocPeak && PVR_AliasGlowPeak)
+				{
+					Com_sprintf(line2, sizeof(line2),
+						" allocs=%d (peak %d) glowpeak=%d\n",
+						PVR_VramAllocCount(), PVR_VramAllocPeak(),
+						PVR_AliasGlowPeak());
+					Frz_Emit(line2);
+				}
 			}
 #else
 			Com_sprintf(line, sizeof(line), "\n");
@@ -570,15 +612,21 @@ static void
 Frz_Report_f(void)
 {
 	Frz_Build();
-	Com_Printf("%s", frz_buf);
+	if (frz_buf)
+		Com_Printf("%s", frz_buf);
+	else
+		Com_Printf("(frz: report unavailable, heap OOM)\n");
+	Frz_FreeBuf();
 }
 
 #ifdef PLATFORM_DC
-/* No malloc: static buffer. With a heap leak Z_TagMalloc can fail right
- * when the report is needed most. vmufs_readdir can fail too (internal
- * malloc) but that is not fatal: the write goes ahead anyway (fallback
- * to the fixed base name). On a readable directory, the first free
- * MKFRZ00..99 slot is used so repeated saves don't overwrite. */
+/* The packed VMU image is a zone buffer alloc/freed per write: this is
+ * a rare diagnostic path, so it must not hold 16 KiB of BSS forever.
+ * OOM fails the export with a message (console text still shown),
+ * never fatal. vmufs_readdir can fail too (internal malloc) but that
+ * is not fatal: the write goes ahead anyway (fallback to the fixed
+ * base name). On a readable directory, the first free MKFRZ00..99
+ * slot is used so repeated saves don't overwrite. */
 static qboolean
 Frz_VMUWrite(const char *text, size_t len)
 {
@@ -599,6 +647,7 @@ Frz_VMUWrite(const char *text, size_t len)
 	int taken;
 	int existing;
 	char fn[VMU_FILENAME_SIZE + 1];
+	qboolean ok;
 
 	if (!text || len == 0)
 		return false;
@@ -622,7 +671,11 @@ Frz_VMUWrite(const char *text, size_t len)
 	}
 	Q_strlcpy(name, FRZ_VMU_NAME, sizeof(name));
 	need = 128 + len;
-	packed = frz_packed;
+	packed = Z_TagMalloc(FRZ_PACKED_MAX, TAG_CLIENT);
+	if (!packed) {
+		Com_Printf("frzreport_save: OOM packing report.\n");
+		return false;
+	}
 	Mem_Zero(packed, need);
 	memset(packed, ' ', 5);
 	memcpy(packed, "Q2 FRZ ", 7);
@@ -668,22 +721,29 @@ Frz_VMUWrite(const char *text, size_t len)
 		if (slot > 99) {
 			Com_Printf("frzreport_save: no free slot "
 				"(MKFRZ00..99 used).\n");
-			return false;
+			goto fail;
 		}
 	}
 	if (vmufs_free_blocks(dev) + existing < (int)padded) {
 		Com_Printf("frzreport_save: need %d blocks, not enough free.\n",
 			(int)padded);
-		return false;
+		goto fail;
 	}
 	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
 	if (wr < 0) {
 		Com_Printf("frzreport_save: write failed.\n");
-		return false;
+		goto fail;
 	}
 	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
 		name, (int)padded);
-	return true;
+	ok = true;
+	goto done;
+
+fail:
+	ok = false;
+done:
+	Z_Free(packed);
+	return ok;
 }
 #endif
 
@@ -694,6 +754,13 @@ Frz_SaveVMU_f(void)
 		return;
 	frz_in_save = true;
 	Frz_Build();
+	if (!frz_buf)
+	{
+		Com_Printf("(frz: report unavailable, heap OOM)\n");
+		frz_in_save = false;
+		frz_pending_vmu = false;
+		return;
+	}
 	Com_Printf("%s", frz_buf);
 	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
 #ifdef PLATFORM_DC
@@ -705,6 +772,7 @@ Frz_SaveVMU_f(void)
 #endif
 	frz_in_save = false;
 	frz_pending_vmu = false;
+	Frz_FreeBuf();
 }
 
 void
@@ -714,10 +782,12 @@ FrzReport_Init(void)
 	Cmd_AddCommand("frzreport_save", Frz_SaveVMU_f);
 }
 
-/* Two-phase auto-save. Phase 1 (render path, cheap, heap-free):
- * snapshot into the static buffer + serial, mark the VMU dump pending.
- * Phase 2 (FrzReport_Flush, from PVR_EndFrame): the heavy Maple I/O
- * outside BeginFrame. Phase 1 still works under a heap leak. */
+/* Two-phase auto-save. Phase 1 (render path, cheap): snapshot into
+ * the zone buffer + serial, mark the VMU dump pending. Phase 2
+ * (FrzReport_Flush, from PVR_EndFrame): the heavy Maple I/O outside
+ * BeginFrame, then the buffer is freed. If the phase-1 alloc fails
+ * (e.g. under the heap leak this report exists to diagnose) the
+ * snapshot is skipped loudly instead of flushing garbage. */
 void
 FrzReport_AutoHook(void)
 {
@@ -725,8 +795,15 @@ FrzReport_AutoHook(void)
 		return;
 	Com_Printf("FRZ: stall detected, snapshot...\n");
 	Frz_Build();
-	Com_Printf("%s", frz_buf);
-	frz_pending_vmu = true;
+	if (frz_buf)
+	{
+		Com_Printf("%s", frz_buf);
+		frz_pending_vmu = true;
+	}
+	else
+	{
+		Com_Printf("(frz: snapshot lost, heap OOM)\n");
+	}
 }
 
 void
@@ -734,6 +811,11 @@ FrzReport_Flush(void)
 {
 	if (!frz_pending_vmu || frz_in_save)
 		return;
+	if (!frz_buf)
+	{
+		frz_pending_vmu = false;
+		return;
+	}
 	frz_in_save = true;
 	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
 #ifdef PLATFORM_DC
@@ -744,4 +826,5 @@ FrzReport_Flush(void)
 #endif
 	frz_in_save = false;
 	frz_pending_vmu = false;
+	Frz_FreeBuf();
 }
