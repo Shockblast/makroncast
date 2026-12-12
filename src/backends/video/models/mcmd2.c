@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../../common/header/memory.h"
+#include "../../../common/header/metrics.h"   /* ENABLE_METRICS (steps gate below) */
 
 static uint32_t
 mcmd_rd32(const uint8_t *p)
@@ -298,7 +299,9 @@ mcmd_decode_record(mcmd_t *m, const uint8_t *rec, size_t avail, const uint8_t *r
 		return -1;
 	}
 
+#if ENABLE_METRICS
 	m->steps_decoded++;	/* diagnostic only, not part of the decode */
+#endif
 
 	nbits = mcmd_rd32(body);
 	r.next = body + 4;

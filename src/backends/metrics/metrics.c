@@ -33,7 +33,11 @@
 #define METRICS_VMU_BUFSIZE (16 * 1024)
 #define METRICS_PACKED_MAX (128 + METRICS_VMU_BUFSIZE)
 
-#define MAX_METRICS 96
+/* Registry capacity. The PVR-DC build registers ~125 unique names
+ * (timers + accumulators + by-id counters + gauges); at 96 the tail
+ * (MCMD_*, alias sub-timers) silently never registers -- see base1
+ * metrics_dump sparseness. 160 leaves headroom; debug-only BSS. */
+#define MAX_METRICS 160
 #define METRICS_FRAME_INTERVAL 60
 
 typedef struct {
@@ -522,7 +526,19 @@ void Metrics_SetGauge(const char *name, double value) {
 
 /* Instrumentation functions (no #ifdef -- the .o is debug-only) */
 void _Metrics_Begin(const char *name) {
-	int id = FindMetric(name, false, true, false);
+	int id;
+
+	/* Recording gate: with profiling off, skip the registry scan and
+	 * the clock read entirely (the fs_api precedent). A -1 sentinel
+	 * keeps End paired if the cvar flips mid-frame. Gauges stay
+	 * ungated: SetGauge feeds cl_metrics_mem, not this cvar. */
+	if (!Metrics_Enabled()) {
+		if (stack_ptr < MAX_METRICS)
+			current_metric_stack[stack_ptr++] = -1;
+		return;
+	}
+
+	id = FindMetric(name, false, true, false);
 	if (id == -1) return;
 
 	if (stack_ptr < MAX_METRICS) {
@@ -535,8 +551,14 @@ void _Metrics_Begin(const char *name) {
 void _Metrics_End(void) {
 	if (stack_ptr > 0) {
 		int id = current_metric_stack[--stack_ptr];
-		uint64_t end_time = Sys_Microseconds();
-		uint64_t elapsed = end_time - metrics[id].start_time;
+		uint64_t end_time;
+		uint64_t elapsed;
+
+		if (id < 0)
+			return;   /* sentinel from a disabled _Metrics_Begin */
+
+		end_time = Sys_Microseconds();
+		elapsed = end_time - metrics[id].start_time;
 
 		metrics[id].total_time += elapsed;
 		metrics[id].count++;
@@ -550,7 +572,12 @@ void _Metrics_End(void) {
 }
 
 void Metrics_AccumulateTime(const char *name, uint64_t us) {
-	int id = FindMetric(name, true, true, false);
+	int id;
+
+	if (!Metrics_Enabled())
+		return;
+
+	id = FindMetric(name, true, true, false);
 	if (id == -1) return;
 
 	metrics[id].total_time += us;
@@ -560,7 +587,12 @@ void Metrics_AccumulateTime(const char *name, uint64_t us) {
 }
 
 void Metrics_AccumulateCount(const char *name, uint64_t count) {
-	int id = FindMetric(name, true, false, false);
+	int id;
+
+	if (!Metrics_Enabled())
+		return;
+
+	id = FindMetric(name, true, false, false);
 	if (id == -1) return;
 
 	metrics[id].total_time += count;
@@ -576,7 +608,7 @@ int Metrics_CounterId(const char *name) {
 }
 
 void Metrics_CountById(int id, uint64_t count) {
-	if (id < 0 || id >= num_metrics)
+	if (!Metrics_Enabled() || id < 0 || id >= num_metrics)
 		return;
 
 	metrics[id].total_time += count;
