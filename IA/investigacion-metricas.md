@@ -288,7 +288,10 @@ siempre enlazado con ~32 KB de BSS en DC).
   read), fallo de upload de atlas/lightmap, fallo de subida SFX sin
   ninguna vía viable, fallback de bake sin sort, y el resumen de una
   línea de `S_EndRegistration`.
-- [ ] **M5 Fase 0b**: verificación de binario release sin rastro.
+- [x] **M5 Fase 0b**: verificado sobre el ELF release — sin símbolos
+  `_Metrics_/_MLOAD_/_PerfCtr` ni strings `MLOAD-/MKMETR/MKLOAD`
+  (solo stubs de cvars y el esqueleto de freeze-report siempre
+  enlazado en `cl_metrics.c`, por diseño).
 - [ ] (Menor) `tesla.wav`/`disrupthit.wav` no existen en ningún stage
   (ni wav ni adpcm): hueco de unpack/cook, no del engine.
 
@@ -303,3 +306,51 @@ siempre enlazado con ~32 KB de BSS en DC).
   localizada (scratch de alias), fix aplicado, verificación en Flycast
   pendiente. FPS en bench_items: sin diagnosticar (pedir `metrics_dump`
   en gameplay; sospecha: coste debug + uploads reales post-scratch).
+
+## 7. Cierre de la sesión 2026-12-11 (para continuar en otro chat)
+
+**Commits** (Makroncast): `530010df` metrics gate+registro ·
+`42097146` fs scratch · `3a392992` negative cache 512 ·
+`39e6e10e` server baselines NULL · `3971ea91` pvr load-time allocs ·
+`e0f34b8e` sound subida manual/expulsión/re-promoción ·
+`6c4e9e6f` volcado illegible · `a315c675` este doc ·
+`fb5c988` *(repo ramcast)* first-fit default ·
+`2184db30` caché stats TA por frame · `33b294ea` dump unificado ·
+`98676282` bridge perfctr + OPB gauges · `66296e8a` pico de frame de
+sesión · `aec9bf30` menús (gates debug + fuera grid testfx) ·
+`89f976e0` rate-limit fault TA · `e296727f` clamp pico de frame ·
+`f445c364` dumps espejo a SD · `5b79ef09` faults contados en silencio ·
+`4a736a59` gate `log_serial` · `579fc436` toggle profiling en menú prod ·
+`0deb0656` SD por SCI · `83b76dfe` prefetch siguiente superficie.
+
+**Confirmado en HW por el usuario**: illegible resuelto; modelos
+visibles desde la primera carga; lightmaps funcionan (bench y, tras el
+fix de pack+sort+MAX_ATLAS, por verificar visual en power2); ambientes
+audibles con la subida manual (sin `stealing` masivo); precarga medida
+0.95 MB/185 sfx. Datos HW de referencia (base1, dumps VMU): frame
+33.28 ms vsync-locked, `reg` 10.6–12.6 ms (submit, sospecha de stalls
+por caché D), `rnd` 17–22 ms (TA, cuello principal), `HW_DCMiss`
+~184K/frame, vtx overview 0 errores de VRAM (2.3 MB/5.6 MB), zone
+casi llena en gameplay (`zone_free` 11–28 KB medido con sonda).
+
+**Pendiente de verificación/continuación** (orden sugerido):
+1. Confirmar lightmaps visuales en power2 y el efecto del prefetch de
+   superficie sobre `HW_DCMiss`/`PVR_RegMs` en el mismo punto de base1
+   (perfiling activo ~30 s antes de dumpear; comparar con 184K/frame).
+2. FPS bajos en bench_items: `metrics_dump` en gameplay (secciones
+   `R_AliasEmit/R_MCMDDecode/SCR_UpdateScreen` + `HW_*`).
+3. ISP_OOM correlacionado con fogonazo/chaingun y cambios de zona
+   (sin artefacto visual, solo conteo `PVR_ErrISP`); discriminadores
+   pendientes: armas concretas, `r_glow 0`, `r_flare 0`.
+4. Presión de zone en gameplay (solo 11–28 KB libres medidos): revisar
+   con `mem_analyze` qué retiene el heap en power2 y si alguna reserva
+   permanente puede bajar o salir de zone.
+5. Sniff del soldier (332 KB > scratch FS de 128 KB): con first-fit
+   puede que ya no falle; comprobar en log.
+6. `tesla.wav`/`disrupthit.wav` ausentes de todos los stages (cook).
+
+**Cómo retomar**: leer este fichero + `git log --oneline -15` en ambos
+repos. El sistema de métricas actual: timers/contadores gateados por
+`cl_metrics_profiling`, gauges por bridges (RAM/VRAM/PVR/perfctr),
+dump unificado a consola/VMU (`MKMETR`) con espejo a SD (`/sd`), y
+`loadreport` (MKLOAD) intacto como herramienta de cargas debug-only.
