@@ -33,9 +33,8 @@
 mem_island_t globals_island = NULL;
 mem_island_t hunk_island    = NULL;
 
-/* Main-thread stack region for high-water measurement. Set by main_dc.c
-   to the enlarged kernel stack at the top of RAM; scanned by
-   MEM_GameStackHighWater(). */
+/* Game-thread stack region for high-water measurement. Set by main_dc.c
+   after carving the stack; scanned by MEM_GameStackHighWater(). */
 void  *g_game_stack_base = NULL;
 size_t g_game_stack_size = 0;
 
@@ -97,8 +96,8 @@ void MEM_WrapInit(void);
  *   (cls_parse_entities, r_particles, cls_particles, cl_lightstyle) moved to
  *   the managed heap, and only the hunk scratch buffers (fatpvs,
  *   pvs_decompressed) went to hunk_island, so 512 KB leaves ~115 KB of
- *   headroom on the DC tier. The DC tier fits after ELF BSS (~3 MB) and the
- *   kernel stack enlarged at runtime by main_dc.c (MAKRONCAST_KERNEL_STACK_SIZE).
+ *   headroom on the DC tier. The DC tier fits after ELF BSS (~3 MB) and KOS
+ *   kernel stack (64 KB).
  *
  *  Returns 0 on success, -1 on failure.
  */
@@ -215,7 +214,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 }
 
 /*
- * Main-thread stack high-water. The stack grows down from
+ * Game-thread stack high-water. The stack grows down from
  * base+size; the first word (from the bottom) that no longer holds
  * the fill pattern marks the deepest excursion. Word pattern (not
  * byte): a stray data byte must match a full word to fool the scan.

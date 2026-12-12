@@ -611,16 +611,33 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
   `cdi --update-bin` refreshes binaries + boot menus/cfgs from sources.
 - Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
   commands there. `Sys_InitCPU()` is defined but never called.
-- Main-thread stack (DC): the engine runs on the KOS kernel (main) thread
-  with its stack enlarged at runtime to 128 KB (kthread fields patched +
-  ramcast `stack_margin` raised in `main_dc.c`; no KOS rebuild). Measured
-  side effect in Flycast: emulation is now performance-faithful — zones
-  that drop to ~15 fps on real hardware no longer hold ~56 fps in the
-  emulator, so Flycast timedemos are a valid proxy again. Pre-change
-  emulator fps figures are not comparable. The `mm_sbrk` ceiling compiled
-  into KOS still guards at top-64 KB, so post-pool heap growth into the
-  enlarged stack region relies on the audited ~0 growth (watch
-  `mem_peaks`).
+- Stack/boot mode (DC): the engine runs on a dedicated game thread with a
+  64 KB heap stack while the KOS kernel thread waits in `thd_join`
+  (`main_dc.c`). An alternative unified mode (engine on the kernel thread
+  with its stack enlarged at runtime by patching kthread fields + ramcast
+  `stack_margin`; no KOS rebuild) was A/B-tested on HW and **rejected
+  and removed**: it showed PVR tile-square artifacts, lightmap flicker
+  and cinematic artifacts that the dedicated thread does not, at
+  identical fps and identical PVR error counters (ISP_OUTOFMEM/OPB
+  overflow events occur in both modes and are not the artifact cause).
+  No mechanism for the difference was found in the KOS thread code —
+  scheduling, wakes, priority and FPU context are identical for both
+  thread kinds; only stack address and reent/TLS placement differ.
+  Measured heap-stack peak via `mem_peaks`: 32 KB on HW in legacy mode
+  across menu/cinematics, base1 (±`give all`) and Flycast power2/base1
+  sessions — the 64 KB size keeps 2x margin and frees 64 KB of managed
+  heap vs the old 128 KB (Zone runs near-full on power2). Do not shrink
+  to 32 KB (zero margin over the measured peak). Caveat: the Flycast
+  fidelity observation below was made under the unified build —
+  re-verify emulator fps behavior under the legacy thread before
+  trusting Flycast timedemos again.
+  Measured side effect in Flycast (unified build): emulation was
+  performance-faithful — zones that drop to ~15 fps on real hardware no
+  longer held ~56 fps in the emulator, so Flycast timedemos were a valid
+  proxy again. Pre-change emulator fps figures are not comparable. The
+  `mm_sbrk` ceiling compiled into KOS guards at top-64 KB (the stock
+  kernel stack), and post-pool heap growth relies on the audited ~0
+  growth (watch `mem_peaks`).
 
 ## Code Style
 - No anonymous (bare `{}`) blocks to scope locals mid-function or inside

@@ -24,6 +24,7 @@
 #include "../../../client/input/header/input.h"
 
 extern cvar_t *vid_renderer;
+extern cvar_t *busywait;
 extern int abort_cinematic;
 extern void R_SetGL2D(void);
 
@@ -44,6 +45,23 @@ static int roq_frame_count = 0;
 static int roq_audio_samples = 0;
 static int roq_audio_started = 0;
 static int roq_paused = 0;
+/* ROQ timing telemetry (ms, Sys_Milliseconds): decode is estimated as
+   callback-entry minus previous callback-exit (the lib decodes between
+   callbacks); wait = pacing loop; present = upload+submit after the
+   wait. Printed at movie end to tell decode-bound judder (decode >71 ms
+   frame budget) apart from pacing-bound judder. Reset per movie. */
+static int roq_prev_exit_ms;
+static int roq_dec_total_ms, roq_dec_max_ms, roq_dec_frames;
+static int roq_late_frames, roq_late_max_ms;
+static int roq_wait_total_ms, roq_wait_max_ms;
+static int roq_pres_total_ms, roq_pres_max_ms, roq_pres_frames;
+#ifdef RENDERER_PVR
+/* Vblank count at the current delay anchor (lazily set at frame_count==1):
+   the PVR pacing grid origin for vblank-quantized submits. */
+static int roq_vbl_epoch = -1;
+static int roq_vbl_next;
+static int roq_vbl_acc; /* Bresenham remainder, units of 1/10000 vblank */
+#endif
 /* GLdc present: stride-cropped RGB565 copy, TIGHT width×height rows (no POT
  * padding here; gl_draw pads for upload). Tight layout so the explicit
  * cache flush below covers exactly the bytes the driver will read. */
@@ -63,6 +81,18 @@ static int roq_entry_servercount = -1;
  * loop's d2, which would hijack back to idlog) while the deferred chain
  * carries its own nextserver (e.g. gamemap base1 after ntro). */
 static int roq_unwound = 0;
+
+/* Pace-wait yield following the engine busywait knob, so one menu toggle
+   A/Bs gameplay spin and cinematic pacing together (the ROQ loops used
+   to hardcode thd_pass): 2 = thd_pass (full context switch to self),
+   otherwise HW spin via Sys_CpuPause (5 us). */
+static void roq_yield(void)
+{
+	if (busywait && (int)busywait->value == 2)
+		thd_pass();
+	else
+		Sys_CpuPause();
+}
 
 /* Cbuf ROQ-park guard (see Cbuf_SetRoqGuard): reports whether the blocking
  * player owns the main thread. Registered once, always safe to call. */
@@ -159,7 +189,7 @@ static int cl_roq_quit_cb(void) {
 			 * menu beeps never submit (S_Update) and the stream starves. */
 			S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
 			KOS_Stream_Poll();
-			thd_pass();
+			roq_yield();
 			/* Swallow navigation aborts every lap, not just on entry:
 			 * arrows keep arriving while browsing. */
 			abort_cinematic = INT_MAX;
@@ -192,6 +222,12 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	 * bursty, silence-padded delivery and oscillated frame to frame. */
 	const float frame_dur = 1.0f / 14.0f;
 	float now = (float)Sys_Milliseconds() / 1000.0f;
+	int cb_entry_ms;
+	int cb_wait_end_ms;
+	int cb_d;
+#ifdef RENDERER_PVR
+	int cb_entry_vbl;
+#endif
 
 	if (!roq_audio_started) {
 		if (KOS_Stream_IsActive()) {
@@ -222,6 +258,28 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		roq_video_delay = now;
 	}
 	roq_frame_count++;
+#ifdef RENDERER_PVR
+	if (roq_frame_count == 1) {
+		roq_vbl_epoch = pvr_get_vbl_count();
+		roq_vbl_next = roq_vbl_epoch;
+		roq_vbl_acc = 0;
+	}
+#endif
+
+	/* Decode estimate for this frame: entry minus previous present exit. */
+	cb_entry_ms = Sys_Milliseconds();
+#ifdef RENDERER_PVR
+	cb_entry_vbl = pvr_get_vbl_count();
+#endif
+	if (roq_prev_exit_ms) {
+		cb_d = cb_entry_ms - roq_prev_exit_ms;
+		if (cb_d > 0) {
+			roq_dec_total_ms += cb_d;
+			roq_dec_frames++;
+			if (cb_d > roq_dec_max_ms)
+				roq_dec_max_ms = cb_d;
+		}
+	}
 
 	float expected_time = roq_video_delay + (roq_frame_count * frame_dur);
 
@@ -239,15 +297,79 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 		expected_time += corr;
 	}
 
+#ifdef RENDERER_PVR
+	/* Vblank-quantized pacing: the PVR flips at the vblank grid, so
+	   submitting on the wall-clock grid made each 14 fps frame hold for
+	   a jittery 4/5 vblanks as the submit phase drifted (visible cuts;
+	   audio rides the SPU clock and is unaffected). Target the first
+	   vblank at/after the NOMINAL slot instead of expected_time:
+	   feeding the A/V servo correction (+-3 ms, sawtoothing with the
+	   ring level) into the quantizer shifted slots by +-1 vblank
+	   irregularly at rounding boundaries — same visible cuts. The
+	   servo still runs for the GL path; on PVR the nominal grid keeps
+	   holds at a regular 4/5 pattern. Slots advance by Bresenham at
+	   the real vblank rate (59.94 Hz: 59.94/14 = 4.2814 vblanks per
+	   frame) — assuming 60.000 made slots drift +0.12% against the
+	   display over a long movie. Integer math only (FPSCR.PR). */
+	int target_vbl;
+
+	if (roq_vbl_epoch < 0) {
+		roq_vbl_epoch = pvr_get_vbl_count();
+		roq_vbl_next = roq_vbl_epoch;
+		roq_vbl_acc = 0;
+	}
+	roq_vbl_acc += 42814; /* 4.2814 vblanks/frame, scaled x10000 */
+	roq_vbl_next += roq_vbl_acc / 10000;
+	roq_vbl_acc %= 10000;
+	target_vbl = roq_vbl_next;
+
+	/* Late-frame accounting in the vblank domain: entry past this
+	   frame's slot edge. (Wall-domain lateness just measures the
+	   59.94-vs-60 grid mismatch accumulated over the movie.) */
+	cb_d = cb_entry_vbl - target_vbl;
+	if (cb_d > 0) {
+		roq_late_frames++;
+		if (cb_d > roq_late_max_ms)
+			roq_late_max_ms = cb_d;
+	}
+	while ((int32_t)(pvr_get_vbl_count() - target_vbl) < 0) {
+		/* Poll only well before the slot: near the edge a blocking DMA
+		   refill inside KOS_Stream_Poll would delay exit detection past
+		   the vblank and slip the flip by a whole vblank (visible cut). */
+		if ((int32_t)(target_vbl - pvr_get_vbl_count()) > 2)
+			KOS_Stream_Poll();
+		roq_yield();
+		if ((float)Sys_Milliseconds() / 1000.0f > expected_time + 0.25f)
+			break; /* vblank IRQ stalled: don't park the movie */
+	}
+#else
+	/* Late-frame accounting (GL path, wall domain): entry past slot. */
+	cb_d = cb_entry_ms - (int)(expected_time * 1000.0f + 0.5f);
+	if (cb_d > 0) {
+		roq_late_frames++;
+		if (cb_d > roq_late_max_ms)
+			roq_late_max_ms = cb_d;
+	}
 	float current_time = (float)Sys_Milliseconds() / 1000.0f;
 	while (current_time < expected_time) {
 		/* roq_play() blocks the main loop so the per-frame KOS_Stream_Poll
 		 * never runs: refill at video cadence too, otherwise the SPU
 		 * drains mid-wait (micro-cuts that sound like desync). */
 		KOS_Stream_Poll();
-		thd_pass();
+		roq_yield();
 		current_time = (float)Sys_Milliseconds() / 1000.0f;
 	}
+#endif
+
+	cb_wait_end_ms = Sys_Milliseconds();
+	cb_d = cb_wait_end_ms - cb_entry_ms;
+	if (cb_d > 0) {
+		roq_wait_total_ms += cb_d;
+		if (cb_d > roq_wait_max_ms)
+			roq_wait_max_ms = cb_d;
+	}
+	if (cb_d > 100)
+		Com_Printf("ROQ long wait %d ms at frame %d\n", cb_d, roq_frame_count);
 
 	/* The direct-PVR path is the ONLY correct one on the native PVR renderer:
 	 * it owns a self-contained scene per frame (scene_begin -> quad ->
@@ -289,6 +411,11 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 		if (roq_textures[roq_current_frame] && roq_hdrs_valid) {
 			pvr_txr_load(buf, roq_textures[roq_current_frame], stride * tex_height * 2);
+			/* Drain the store queues before the TA can read the texture:
+			   SQ writes are posted — without this the tail of the upload
+			   can still be in flight when rendering starts (HW-only
+			   partial-texture artifacts; Flycast copies instantly). */
+			sq_wait();
 			pvr_prim(&roq_hdrs[roq_current_frame], sizeof(pvr_poly_hdr_t));
 		} else {
 			/* VRAM exhausted: solid black frame instead of crashing the upload. */
@@ -389,6 +516,15 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 		R_EndFrame();
 	}
+
+	cb_d = Sys_Milliseconds() - cb_wait_end_ms;
+	if (cb_d > 0) {
+		roq_pres_total_ms += cb_d;
+		if (cb_d > roq_pres_max_ms)
+			roq_pres_max_ms = cb_d;
+	}
+	roq_pres_frames++;
+	roq_prev_exit_ms = Sys_Milliseconds();
 	return ROQ_SUCCESS;
 }
 #endif
@@ -526,6 +662,11 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		roq_audio_samples = 0;
 		roq_audio_started = 0;
 		roq_paused = 0;
+		roq_prev_exit_ms = 0;
+		roq_dec_total_ms = roq_dec_max_ms = roq_dec_frames = 0;
+		roq_late_frames = roq_late_max_ms = 0;
+		roq_wait_total_ms = roq_wait_max_ms = 0;
+		roq_pres_total_ms = roq_pres_max_ms = roq_pres_frames = 0;
 		roq_first_frame_t = (float)Sys_Milliseconds() / 1000.0f;
 		KOS_Stream_BeginCinema();
 		Cbuf_SetRoqGuard(SCR_RoqBusy);
@@ -541,6 +682,14 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		MEM_CinemaArena(false);
 		Com_DPrintf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
 			os_path, roq_rc, roq_frame_count, roq_audio_samples);
+		Com_Printf("ROQ timing: decode avg %d ms max %d (%d frames), wait avg %d max %d, present avg %d max %d (budget 71 ms), late %d frames max %d (vbl PVR / ms GL)\n",
+			roq_dec_frames ? roq_dec_total_ms / roq_dec_frames : 0,
+			roq_dec_max_ms, roq_dec_frames,
+			roq_pres_frames ? roq_wait_total_ms / roq_pres_frames : 0,
+			roq_wait_max_ms,
+			roq_pres_frames ? roq_pres_total_ms / roq_pres_frames : 0,
+			roq_pres_max_ms,
+			roq_late_frames, roq_late_max_ms);
 		roq_busy = 0;
 		KOS_Stream_EndCinema();
 

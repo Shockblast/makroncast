@@ -25,6 +25,7 @@
 #include "pvr_local.h"
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
+#include <dc/sq.h>
 
 static byte *pvr_lm_ram[PVR_LM_MAX_ATLAS];
 /* Baked atlases live in real image_t slots ("***lmN***") so the stock bind,
@@ -884,6 +885,10 @@ void PVR_LM_UploadDynamic(void)
 		(pvr_ptr_t)((byte *)pvr_lm_dyn_img->pvr_vram +
 			(size_t)umin * PVR_LM_BLOCK * PVR_LM_BPP),
 		(size_t)(umax - umin) * PVR_LM_BLOCK * PVR_LM_BPP);
+	/* Drain SQ posted writes before the TA samples these texels this
+	   same frame (partial-upload flicker on HW; Flycast copies
+	   instantly). Same guard as the ROQ texture upload. */
+	sq_wait();
 	pvr_lm_dyn_uploaded_n = pvr_lm_dyn_n;
 }
 

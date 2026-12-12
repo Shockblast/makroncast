@@ -24,15 +24,9 @@ extern size_t                  ramcast_pool_total;
 extern struct ramcast_block_s *ramcast_fast_head;
 extern uint8_t                *ramcast_managed_heap_end;
 
-/* Main-thread stack region (owned by ram_main.c high-water tracker):
-   points into the enlarged kernel stack at the top of RAM (see main()). */
+/* Game-thread stack region (owned by ram_main.c high-water tracker) */
 extern void   *g_game_stack_base;
 extern size_t  g_game_stack_size;
-
-/* Enlarged main-thread stack. KOS ships a 64 KB kernel stack that the
-   engine overruns during map load; main() widens it at runtime by
-   repointing the kernel thread record (see main()). */
-#define MAKRONCAST_KERNEL_STACK_SIZE (128 * 1024)
 
 // Initialize KallistiOS flags in global scope to be visible at startup.
 // We deliberately exclude INIT_NET: the BBA hardware detection that KOS runs
@@ -116,12 +110,27 @@ static void halt_execution(void) {
 	while(1) { thd_sleep(1000); }
 }
 
-/* The engine runs on the KOS kernel (main) thread. Its stock stack
-   (THD_KERNEL_STACK_SIZE, 64 KB) is too small for the engine's map load
-   (deep BSP/collision recursion: "Thread stack underrun"), so main()
-   enlarges it at runtime before Qcommon_Init; see there. */
+/* The engine runs entirely on this dedicated thread. The KOS kernel thread
+   (main) has only THD_KERNEL_STACK_SIZE (64 KB), which the engine's map load
+   (deep BSP/collision recursion) overruns ("Thread stack underrun"). Running
+   the game on a thread with a larger custom stack (carved from the managed
+   heap) avoids touching KOS. (A unified kernel-thread boot was A/B-tested
+   on HW and rejected: PVR tile-square/lightmap/cinematic artifacts that
+   this mode does not show, mechanism unfound in the KOS thread code.) */
 static char *dc_argv[] = { "quake2", NULL };
 static int  dc_argc = 1;
+
+static void *
+game_thread_main(void *param)
+{
+	(void)param;
+	/* Configure SH-4 FPU (PR=0 single precision, SZ=0, DN=1) on the game thread.
+	   KOS creates threads with its default context (PR=1 double precision),
+	   which breaks SH-4 FTRV matrix transforms and causes 3D vertex glitches. */
+	CPU_SetupFPU();
+	Qcommon_Init(dc_argc, dc_argv);
+	return NULL;
+}
 
 int main(int argc, char **argv)
 {
@@ -169,7 +178,7 @@ int main(int argc, char **argv)
 	 *              │  (audited)         │     pool_size = (_arch_mem_top - stack_margin) - sbrk(0)
 	 *              │                  │     (minus RAMCAST_INTERNAL_KB carved off the top)
 	 *              ├─────────────────────┤  ← _arch_mem_top - stack_margin
-	 *              │  main stack        │  stack_margin = MAKRONCAST_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM
+	 *              │  KOS heap margin   │  stack_margin = THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM
 	 *              │                  │  KOS_HEAP_HEADROOM = KOS_HEADROOM_KB (config.mk,
 	 *              │                  │  default 4096; PVR tested down to 1 KB)
 	 *   0x8D000000 ───────────────────────  _arch_mem_top (16 MB)
@@ -206,38 +215,8 @@ int main(int argc, char **argv)
 #endif
 #define KOS_HEAP_HEADROOM ((size_t)KOS_HEADROOM_KB * 1024)
 
-	/* Enlarge the kernel (main) thread stack at runtime. KOS recorded
-	   64 KB at thd_init (compiled THD_KERNEL_STACK_SIZE), but the initial
-	   SP is already _arch_mem_top and the scheduler's underrun check and
-	   the stack unwinder read thd_current->stack/stack_size dynamically,
-	   so repointing them here — before any deep call — widens the usable
-	   stack without rebuilding KOS. The ramcast margin below keeps the
-	   pool out of the enlarged region. */
-	kthread_t *kern = thd_get_current();
-	uintptr_t kernel_stack_base;
-	uintptr_t cur_sp;
-	uint32_t *fill_words;
-	uint32_t *fill_end;
-
-	if (!kern || MAKRONCAST_KERNEL_STACK_SIZE >= total_ram)
-		early_fatal_error("Could not enlarge kernel thread stack.");
-
-	kernel_stack_base = (uintptr_t)_arch_mem_top - MAKRONCAST_KERNEL_STACK_SIZE;
-	kern->stack = (void *)kernel_stack_base;
-	kern->stack_size = MAKRONCAST_KERNEL_STACK_SIZE;
-
-	/* Pattern-fill below the live SP (frames at/above it are ours and
-	   must stay intact) for the high-water tracker in ram_main.c. */
-	__asm__ volatile("mov r15, %0" : "=r"(cur_sp));
-	fill_words = (uint32_t *)kernel_stack_base;
-	fill_end = (uint32_t *)(cur_sp & ~(uintptr_t)3);
-	for (; fill_words < fill_end; fill_words++)
-		*fill_words = 0xA5A5A5A5u;
-	g_game_stack_base = (void *)kernel_stack_base;
-	g_game_stack_size = MAKRONCAST_KERNEL_STACK_SIZE;
-
 	early_puts("--- MEM_InitIslands ... ---\n");
-	if (MEM_InitIslands(total_ram, 0, MAKRONCAST_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
+	if (MEM_InitIslands(total_ram, 0, THD_KERNEL_STACK_SIZE + 64 + KOS_HEAP_HEADROOM) != 0) {
 		early_fatal_error("Could not create Memory Islands.");
 		return -1;
 	}
@@ -261,20 +240,56 @@ int main(int argc, char **argv)
 	   the space (power1 is tight on a 16 MB machine). The filesystem works
 	   fine without it, as proven by the PC build. */
 
-	early_puts("--- calling Qcommon_Init (main thread) ... ---\n");
+	early_puts("--- calling Qcommon_Init (game thread) ... ---\n");
 
 	setbuf(stdout, NULL);
 	setbuf(stderr, NULL);
-	/* Configure SH-4 FPU (PR=0 single precision, SZ=0, DN=1) on this
-	   thread. KOS creates threads with its default context (PR=1 double
-	   precision), which breaks SH-4 FTRV matrix transforms and causes
-	   3D vertex glitches. */
 	CPU_SetupFPU();
 
-	/* Qcommon_Init enters the mainloop and never returns on the happy
-	   path; it runs on the kernel (main) thread with the enlarged
-	   stack patched in above. */
-	Qcommon_Init(dc_argc, dc_argv);
+	/* Run the game on a dedicated thread with a larger stack than the KOS
+	   kernel thread's 64 KB (which the engine overruns during map load).
+	   64 KB heap stack: mem_peaks measured a 32 KB peak on HW (legacy
+	   mode, cinematics + base1), so this keeps 2x margin and frees
+	   64 KB of managed heap vs the old 128 KB size. */
+	const size_t game_stack_size = 64 * 1024;
+	void *game_stack = Mem_Alloc(game_stack_size);
+	uint32_t *stack_words;
+	size_t stack_nwords;
+	size_t stack_i;
+	kthread_attr_t gattr;
+	kthread_t *game;
+	void *rv = NULL;
+
+	if (!game_stack)
+	{
+		early_puts("CRITICAL ERROR: Could not allocate game thread stack.\n");
+		return -1;
+	}
+
+	/* Pattern-fill for high-water measurement (ram_main.c scans
+	   for the first non-pattern word from the bottom). */
+	stack_words = (uint32_t *)game_stack;
+	stack_nwords = game_stack_size / 4;
+	for (stack_i = 0; stack_i < stack_nwords; stack_i++)
+		stack_words[stack_i] = 0xA5A5A5A5u;
+	g_game_stack_base = game_stack;
+	g_game_stack_size = game_stack_size;
+
+	memset(&gattr, 0, sizeof(gattr));
+	gattr.create_detached = 0;
+	gattr.stack_size = game_stack_size;
+	gattr.stack_ptr  = game_stack;
+	gattr.prio       = PRIO_DEFAULT;
+	gattr.label      = "game";
+
+	game = thd_create_ex(&gattr, game_thread_main, NULL);
+	if (!game)
+	{
+		early_puts("CRITICAL ERROR: Could not create game thread.\n");
+		return -1;
+	}
+
+	thd_join(game, &rv);
 
 	early_puts("=== main() returned (UNEXPECTED) ===\n");
 

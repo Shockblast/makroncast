@@ -121,16 +121,25 @@ void PVR_Backend_Init(void)
 	vid_init(dm, PM_RGB565);
 
 	pvr_params = pvr_default_params;
-	pvr_params.opb_sizes[0] = PVR_BINSIZE_8;	/* OP */
+	/* OPB sizing (measured on HW metrics dumps, base1 heavy views):
+	   8-word bins + 2 overflow sets (~57.6 KB) fired ISP_OUTOFMEM
+	   repeatedly (up to 887 events, overflow peak 45.9 KB = 80%).
+	   16-word bins + 4 sets cut overflow usage ~3x at the same view
+	   (29.6 KB -> 19.5 KB peak) and the event rate ~8x, but 32-word
+	   bins gave no further visual improvement (tile-square artifacts
+	   in motion persisted unchanged at 16 and 32), so the events are
+	   per-tile overflow notifications, not the artifact cause; 16 is
+	   the measured sweet spot. VRAM sits at ~25% used. */
+	pvr_params.opb_sizes[0] = PVR_BINSIZE_16;	/* OP */
 	pvr_params.opb_sizes[1] = PVR_BINSIZE_0;	/* OP-mod */
-	pvr_params.opb_sizes[2] = PVR_BINSIZE_8;	/* TR */
+	pvr_params.opb_sizes[2] = PVR_BINSIZE_16;	/* TR */
 	pvr_params.opb_sizes[3] = PVR_BINSIZE_0;	/* TR-mod */
-	pvr_params.opb_sizes[4] = PVR_BINSIZE_8;	/* PT */
+	pvr_params.opb_sizes[4] = PVR_BINSIZE_16;	/* PT */
 	pvr_params.vertex_buf_size = PVR_VERTBUF_W * PVR_VERTBUF_H;	/* 1 MB VRAM */
 	pvr_params.dma_enabled = 0;		/* store queues, no vertex DMA */
 	pvr_params.fsaa_enabled = 0;
 	pvr_params.autosort_disabled = 0;	/* 0 = PVR autosorts translucents */
-	pvr_params.opb_overflow_count = 2;
+	pvr_params.opb_overflow_count = 4;
 	pvr_params.vbuf_doublebuf_disabled = 0;	/* keep vertex double-buffering */
 
 	if (pvr_init(&pvr_params) < 0)

@@ -117,15 +117,15 @@ static graphsamp_t values[2024];
 void
 SCR_DebugGraph(float value, int color)
 {
-	values[current & 2023].value = value;
-	values[current & 2023].color = color;
+	values[current & 1023].value = value;
+	values[current & 1023].color = color;
 	current++;
 }
 
 static void
 SCR_DrawDebugGraph(void)
 {
-	int a, x, y, w, i, h;
+	int a, x, y, w, i, h, window;
 	float v;
 	int color;
 
@@ -133,13 +133,20 @@ SCR_DrawDebugGraph(void)
 	w = scr_vrect.width;
 
 	x = scr_vrect.x;
-	y = scr_vrect.y + scr_vrect.height;
+	/* Raised above the bottom HUD row (was flush with the screen edge,
+	   overlapping the fps counter/HUD numbers): one tenth of the view
+	   height (~48 px at 480p), scaling with the video mode. */
+	y = scr_vrect.y + scr_vrect.height - scr_vrect.height / 10;
 	Draw_Fill(x, y - scr_graphheight->value,
 			w, scr_graphheight->value, 8);
 
+	/* Show only the newest 128 samples stretched across the width: the
+	   vanilla 1-sample-per-column window spans ~49 s at 13 fps, which
+	   reads as lagging/stale bars long after the fps has recovered. */
+	window = 128;
 	for (a = 0; a < w; a++)
 	{
-		i = (current - 1 - a + 1024) & 1023;
+		i = (current - 1 - ((w - 1 - a) * window) / w) & 1023;
 		v = values[i].value;
 		color = values[i].color;
 		v = v * scr_graphscale->value + scr_graphshift->value;
@@ -1953,7 +1960,9 @@ SCR_UpdateScreen(void)
 
 			if (scr_timegraph->value)
 			{
-				SCR_DebugGraph(cls.rframetime * 300, 0);
+				/* Yellow (0xd0, same as netgraph ping): color 0 read as a
+				   flat gray bar on DC/TV at menu frame times. */
+				SCR_DebugGraph(cls.rframetime * 300, 0xd0);
 			}
 
 			if (scr_debuggraph->value || scr_timegraph->value ||

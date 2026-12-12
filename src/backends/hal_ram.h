@@ -257,11 +257,11 @@ mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
 void         MEM_ZoneRegionUntrack(mem_region_t region);
 
 /* ================================================================
- *  MAIN-THREAD STACK & KOS SBRK HIGH-WATER (DC measurement)
+ *  GAME-THREAD STACK & KOS SBRK HIGH-WATER (DC measurement)
  *  Backed by ram_main.c (always linked). PC: stubs returning 0.
- *  DC: pattern-filled main stack (main_dc.c) + sbrk peak tracking.
+ *  DC: pattern-filled game stack (main_dc.c) + sbrk peak tracking.
  * ================================================================ */
-void   MEM_GameStackNote(void);       /* sample main-stack high-water */
+void   MEM_GameStackNote(void);       /* sample game-stack high-water */
 size_t MEM_GameStackHighWater(void);  /* bytes touched since fill */
 size_t MEM_GameStackCapacity(void);   /* registered stack size */
 size_t MEM_GameStackPeak(void);       /* session peak of HighWater */

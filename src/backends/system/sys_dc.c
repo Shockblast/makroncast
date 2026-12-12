@@ -130,6 +130,29 @@ static void Mem_Stats_f(void)
 	MEM_Stats();
 }
 
+/* Scheduler tick override (dev experiment): thd_set_hz(1) effectively
+   disables periodic preemption — scheduling then happens only at
+   block/wake points (genwait/sem/pvr waits), which is the closest
+   supported thing to running without the KOS scheduler. Lets us A/B
+   whether the 100 Hz tick is implicated in low-fps judder on HW.
+   Runtime-only; does not persist across reboot. */
+static void Sys_ThdHz_f(void)
+{
+	int hz;
+	int rc;
+
+	if (Cmd_Argc() < 2) {
+		Com_Printf("thd_hz: current %u Hz (usage: thd_hz <1-1000>)\n", thd_get_hz());
+		return;
+	}
+	hz = atoi(Cmd_Argv(1));
+	rc = thd_set_hz((unsigned int)hz);
+	if (rc == 0)
+		Com_Printf("thd_hz: scheduler tick now %u Hz\n", thd_get_hz());
+	else
+		Com_Printf("thd_hz: rejected %d (valid 1-1000)\n", hz);
+}
+
 void OS_Init(void)
 {
 	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
@@ -151,6 +174,7 @@ void OS_Init(void)
 #endif
 
 	Cmd_AddCommand("reboot", OS_Reboot);
+	Cmd_AddCommand("thd_hz", Sys_ThdHz_f);
 
 	// Maple devices initialization
 	// IN_Init(); // Removed: Handled by client/input/maple.c 

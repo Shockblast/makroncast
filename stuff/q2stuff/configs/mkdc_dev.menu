@@ -28,7 +28,6 @@ color = disabled #7f7f7f
     action "benchmark maps..."    pushmenu dev_maps
     action "performance tools..."  pushmenu diagnostics
     action "cheats & testing..."   pushmenu testing
-    action "fx & light tests..."   pushmenu testfx
     blank
     action "system settings..."    pushmenu options
     blank
@@ -40,9 +39,11 @@ color = disabled #7f7f7f
 [dev_maps]
     cursor = glyph
     title = "Benchmark Suite"
-    action ">> CAMPAIGN START <<"       "skill 3 ; map base1"
+    action ">> CAMPAIGN START <<"     "skill 3 ; map base1"
     action ">> WASTE1 START <<"       "skill 3 ; map waste1"
     action ">> POWER2 START <<"       "skill 3 ; map POWER2"
+    action ">> PLAY IDLOG <<"         "map idlog.cin"
+    action ">> PLAY INTRO <<"         "map ntro.cin"
     blank
     action "0.  Bottleneck Simple Cube"  "map bench_simple"
     action "1.  items & weapons"         "map bench_items"
@@ -59,14 +60,16 @@ color = disabled #7f7f7f
 
 [diagnostics]
     cursor = glyph
-    title = "Diagnostics & Metrics"
-    values "show fps"            $cl_showfps off fps fps+ fps+ms
-#ifdef ENABLE_METRICS
-    values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
-    values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
-#endif
-    toggle "show network"        $cl_shownet
+    title = "Performance Tools"
+    action "graphics settings..."  pushmenu perf_graphics
+    action "metrics settings..."   pushmenu perf_metrics
+    action "reports..."            pushmenu perf_reports
     blank
+    action "console"             "forcemenuoff; toggleconsole"
+
+[perf_graphics]
+    cursor = glyph
+    title = "Graphics Settings"
     separator "renderer stress"
     toggle "draw entities"       $cl_entities
     toggle "dynamic lights"      $cl_lights
@@ -82,16 +85,62 @@ color = disabled #7f7f7f
     toggle "convex strip fast-path (pvr)" $pvr_strip_fast
     toggle "lightmap only (pvr)" $pvr_showlightmap
     toggle "show speeds" $r_speeds
-    action "fx & light tests..."   pushmenu testfx
     blank
+    separator "flares & lens"
+    toggle "flares"                $r_flare
+    toggle "lens ghosts"           $r_lens
+    range "flare intensity"        $r_flare_intens 0 3 0.1
+    range "lens intensity"         $r_lens_intens 0 3 0.1
+    range "lens distance"          $r_lens_dist 0 1024 32
+    blank
+    separator "dynamic lights"
+    values "dlight mode (r_dynamic)" $r_dynamic "0-off" "1-q2 bake" "2-q3 blob"
+    toggle "flashblend discs"      $r_flashblend
+    toggle "world glow (r_glow)"   $r_glow
+    range "entity glow max (0=off)" $r_glow_maxents 0 64 1
+    range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
+    blank
+    separator "pacing"
+    values "busywait"            $busywait "0-sleep" "1-spin" "2-yield"
+    blank
+    separator "test maps"
+    action "fx & particles"        "map bench_effects"
+    action "dynamic lights"        "map bench_lights"
+    action "campaign (base1)"      "skill 3 ; map base1"
+    blank
+    action "restart video"       "vid_restart"
 
+[perf_metrics]
+    cursor = glyph
+    title = "Metrics Settings"
+    values "show fps"            $cl_showfps off fps fps+ fps+ms
+    toggle "frame time graph"  $timegraph
+    toggle "show network"        $cl_shownet
+#ifdef ENABLE_METRICS
+    values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
+    values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    blank
+    action "reset counters"      "metrics_reset"
+    action "recompute vram"      "vram_recompute"
+#endif
+#ifdef PLATFORM_DC
+    blank
+    separator "scheduler experiments"
+    action "sched hz 100"        "thd_hz 100"
+    action "sched hz 10"         "thd_hz 10"
+    action "sched hz 1"          "thd_hz 1"
+#endif
+
+[perf_reports]
+    cursor = glyph
+    title = "Reports"
 #ifdef PLATFORM_DC
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
 #endif
 #ifdef ENABLE_METRICS
-    action "reset counters"      "metrics_reset"
-    action "recompute vram"      "vram_recompute"
+    action "mem peaks"             "mem_peaks"
+    action "mem stack"             "mem_stack"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
     action "save metrics dump (vmu)" "metrics_dump_vmu"
@@ -105,8 +154,6 @@ color = disabled #7f7f7f
     action "freeze report"        "frzreport"
     action "save freeze report (vmu)" "frzreport_save"
     action "cvarlist"            "cvarlist"
-    action "restart video"       "vid_restart"
-    action "console"             "forcemenuoff; toggleconsole"
 
 [testing]
     cursor = glyph
@@ -199,25 +246,3 @@ color = disabled #7f7f7f
     range "expo" $joy_left_expo 1 5 0.2
     range "deadzone" $joy_left_deadzone 0 0.5 0.01
 
-[testfx]
-    cursor = glyph
-    title = "FX & Light Tests"
-    // Single column: the menu scrolls now, no grid needed.
-    char_w = 8
-    separator "flares & lens"
-    toggle "flares"                $r_flare
-    toggle "lens ghosts"           $r_lens
-    range "flare intensity"        $r_flare_intens 0 3 0.1
-    range "lens intensity"         $r_lens_intens 0 3 0.1
-    range "lens distance"          $r_lens_dist 0 1024 32
-    separator "dynamic lights"
-    values "dlight mode (r_dynamic)" $r_dynamic "0-off" "1-q2 bake" "2-q3 blob"
-    toggle "flashblend discs"      $r_flashblend
-    toggle "world glow (r_glow)"   $r_glow
-    range "entity glow max (0=off)" $r_glow_maxents 0 64 1
-    range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
-    blank
-    separator "test maps"
-    action "fx & particles"        "map bench_effects"
-    action "dynamic lights"        "map bench_lights"
-    action "campaign (base1)"      "skill 3 ; map base1"
