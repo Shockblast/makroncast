@@ -1,0 +1,287 @@
+# Investigación de métricas — estado y pendientes
+
+Fecha: 2026-12-11. Sesión de auditoría nacida de «quedan métricas pendientes
+consumiendo CPU; no recuerdo qué medía cada una (carga de archivos, KOS,
+sh4zam)». Este documento es el punto de continuación: lo aplicado, la
+evidencia y lo que queda.
+
+## 1. Mapa del sistema (verificado en código)
+
+- Núcleo: `src/backends/metrics/metrics.c` + `src/common/header/metrics.h`
+  (macros Tier-1). Solo se enlaza en `MODE=debug` (`Makefile`, `objs_common.mk`
+  `METRICS_OBJS_`); en release todo se expande a no-op. `cvars_stub.c` sí va
+  siempre enlazado (punteros NULL en release).
+- Cvars: `cl_metrics_profiling` (timers/contadores), `cl_metrics_mem`
+  (gauges), `cl_metrics_threshold` (filtro de timers pequeños).
+- Inventario de nombres en el árbol: 58 timers `Metrics_Begin/End`,
+  21 `Accumulate*` + ~22 contadores por-id (`PVR_MetricCount` y familia),
+  31 gauges (RAM 18 incl. KOS 4, VRAM 5, PVR/TA 8). Total ~125 únicos en
+  build PVR-DC.
+- Bridges con publicación: `metrics_ram.c` (gauges RAM/KOS/SRAM, por frame
+  vía dispatcher; peaks siempre), `metrics_vram.c` (event-driven en
+  upload/free de texturas), `metrics_pvr.c` (`PVR_RegMs/RndMs/FrameMs/Fps/
+  VtxBuf/2D*` desde `pvr_get_stats()` de KOS).
+- Salidas en HW/emulador: overlays en `cl_metrics.c`, `metrics_dump`
+  (consola/serial) y `metrics_dump_save` (VMU `MKMETR`), freeze-report
+  `frzreport[_save]` (`MKFRZ`, auto-hook por stall en `pvr_backend.c`),
+  `loadreport[_save]` (VMU `MKLOAD`, Fase 0b, §4).
+
+## 2. Cambios aplicados en esta sesión
+
+### Punto 1 — Gate de grabación (ahorro en builds debug)
+
+`_Metrics_Begin/_End`, `Metrics_AccumulateTime/Count` y `Metrics_CountById`
+(`metrics.c`) ahora retornan de inmediato si `cl_metrics_profiling == 0`:
+sin escaneo `FindMetric` ni lectura de reloj por callsite (antes pagaban
+ambos siempre en debug, overlay apagado incluido). `_Metrics_Begin` apila
+un centinela `-1` para mantener emparejado el stack si el cvar cambia a
+mitad de frame. `Metrics_SetGauge` queda **sin gate** a propósito (alimenta
+`cl_metrics_mem`, no el cvar de profiling).
+
+⚠️ **Cambio semántico**: con profiling apagado ya no se acumulan timers ni
+contadores — `metrics_dump`, el freeze-report y los contadores citados por
+`loadreport` (MCMD_*, FS_*, TEXCHECK) exigen `cl_metrics_profiling 1`
+activo durante la escena medida. Los timers FS ya exigían esto
+(`fs_api.c` gatea con `Metrics_Enabled()` desde antes). Confirmado en vivo
+por el usuario: dump funciona, overlay a x2 no muestra acumulados (solo
+valores del último frame; a x2 son ~47 filas y el propio overlay costaba
+4.7 ms/frame en debug).
+
+### Punto 4 — Restos diagnósticos siempre-activos en release, ahora bajo `#if ENABLE_METRICS`
+
+- `pvr2d_quads/verts` (`pvr_draw.c`): incrementos guardados (sin reset en
+  release; el reset solo existía en el publisher debug).
+- Contadores `lm_c_*` (`pvr_surf.c`, pase de lightmaps): declaraciones,
+  incrementos y prints `r_speeds` guardados.
+- `steps_decoded++` (`mcmd2.c`): guardado (el lector en `models.c` ya lo
+  estaba).
+- `fpscr_bad_frames` (`pvr_backend.c`): el contador era mudo (nadie lo
+  leía); ahora imprime una línea por boot al detectar PR=1 (el re-assert
+  PR=0 no cambia).
+- **No tocado a propósito**: `PVR_TAHot()`/`pvr_get_stats()` por frame y
+  el detector de stall (ver §5, punto 3).
+
+### Punto 2 — Saturación del registro (confirmada en vivo)
+
+`MAX_METRICS` 96 → **160** (`metrics.c`). Evidencia: en un `metrics_dump`
+real de base1 faltaban por completo `MCMD_*` y los sub-timers de alias
+(`R_AliasEmit/Xform/Cull/...`) pese a `R_DrawEntities` activo — el registro
+se llenaba antes de la primera entidad dibujada y el resto nunca se
+registraba (y cada llamada seguía escaneando las 96 entradas). El build
+PVR-DC registra ~125 nombres; PC-GL ~74 (cabía). Coste: BSS solo-debug.
+
+### Relacionados (misma sesión, no son métricas pero salieron de los dumps)
+
+- **Negative cache de `LoadPVR`** (`pvr.c`): `PVR_FAILED_MAX` 64 → 512.
+  Un mapa completo acumula ~240 nombres ausentes (twins `_glow` sin arte);
+  a 64 se reintentaban en cada resolve (23× el mismo texture en base1).
+- **Diagnóstico de `FS_LoadFile`** (`fs_api.c`): prints `Com_DPrintf` del
+  motivo de -1 (open / alloc zone|hunk / short read persistido) en rutas
+  de carga real. Permanente, solo camino de error.
+- **Scratch transitorio en `FS_LoadFile`** (`fs_api.c`): reserva única de
+  128 KB asignada en el primer load zone (heap íntegro) que sirve de
+  fallback cuando el `Z_Malloc` del buffer falla por fragmentación
+  externa. `FS_FreeFile` lo reconoce y no libera. Restricción documentada:
+  el consumidor debe ser síncrono (LoadPVR/ADPCM/parsers lo son).
+  Pendiente conocido: el sniff de precache carga `.md2` de hasta ~332 KB
+  (`soldier/tris.md2` sigue fallando a propósito >128 KB). Subir el
+  scratch a 512 KB costaría ~17% del managed heap reservado; alternativa:
+  sniff por hunk.
+- **Bug `SV_AllocBaseline` (causa del `Illegible server message`)**:
+  `Z_Realloc` de crecimiento devolvía NULL en heap fragmentado (restart
+  de mapa) y el código seguía con `sv.baselines = NULL`, operando sobre
+  `NULL+i*84` (en Flycast no crashea: devuelve floats de lo mapeado ahí).
+  Entidades con `number > SHRT_MAX` hacen que `MSG_WriteDeltaEntity`
+  retorne tras el byte de comando → stream desincronizado en cliente.
+  Fix: si el realloc falla se conserva bloque y capacidad previos; las
+  entidades fuera de capacidad quedan sin baseline (fallback NULL ya
+  soportado por `SV_EmitPacketEntities`). **Confirmado resuelto en log**
+  (0 illegible/bad-cmd tras el fix). El `memset` cacheado en el zero del
+  tail (antes `Mem_Zero` SQ) se mantiene como parte del mismo parche.
+- **Trazas temporales aún puestas** (retirar tras verificar): `addbaseline`
+  (`sv_user.c`), `createbaseline` (`sv_init.c`), `baseline ent=` en
+  `CL_ParseBaseline`. El volcado `CL_DumpMessageTail` en illegible
+  (`cl_parse.c`) se queda como forense permanente (solo camino de error).
+
+### Análisis de ramcast (sospechoso inicial, exonerado en lo principal)
+
+Revisados los commits 2026-12-10/11 (next-fit `8654e9d`, default `471b6e1`,
+híbrido `3e3e9b1`): búsqueda, split, coalesce, cursor y `Mem_Realloc`
+correctos a lectura; stress en PC contra `libramcast_debug_pc` imitando
+el patrón de baselines (crecer por realloc + churn + liberar ×60...) pasa;
+el `Mem_Realloc` instalado en el sysroot DC coincide con el repo;
+`Mem_Copy` es el `memcpy` de newlib (cacheado, desensamblado verificado).
+Los fallos de alloc >16 KB en precache son OOM por fragmentación según
+diseño (best-fit devuelve NULL si el hueco mayor < petición) — de ahí el
+scratch. Queda sin ejercitar en PC todo lo SQ/D-cache específico de DC
+(`shz_memset8`, `dc_mem_copy_sq`): si en HW real nunca pasó, la parte
+SQ del zero de baselines pudo ser divergencia de emulación `movca.l` en
+Flycast; el `memset` cacheado lo cubre en ambos mundos.
+
+**Resolución (2026-12-11, a petición del usuario)**: el default de
+búsqueda de ramcast vuelve a **first-fit** (el híbrido next-fit queda
+opt-in con `-DRAMCAST_NEXT_FIT`). Causa raíz de la cascada de fallos de
+alloc del día: la adopción del híbrido el 10–11 dic (commits
+`471b6e1`/`3e3e9b1`, instalado 11-dic 05:45, coincidiendo con el
+commit de Makroncast `871f9224` que lo hizo enlazar de verdad). En el
+pattern de precache del juego (heap gestionado de ~2.5 MB, churn masivo
++ caches retenidas), el cursor errante fragmenta el tail hasta dejar
+huecos <14–32 KB en el pico de registro; con first-fit el heap se
+empaqueta desde la cabeza y el hueco grande final queda disponible,
+como antes de diciembre. Los parches de Makroncast de esta sesión
+(scratch precalentados, carga perezosa de sfx, expulsión SRAM,
+re-promoción, chequeo de NULL en baselines) se mantienen como defensa
+en profundidad independiente del buscador. Verificación A/B pendiente
+por el usuario con `mem_analyze` (score + `largest_free_block`) tras
+precache en power2/base1/bench_items.
+
+## 3. Evidencia de los dumps (qué se estaba midiendo y para qué)
+
+| Bloque | Qué medía | Para qué / resolución |
+|---|---|---|
+| `FS Open/Seek/Read Time`, `FS_Stat`, `FS Read Bytes` | Coste GD-ROM por tipo de operación en precache | Tormenta de precache: seeks 150–300 ms/ud en HW real. FS Open lifetime en base1: 1991 ms/7353 ud; Read 1398 ms/448 ud (5.7 MB). |
+| `TEXCHECK_ONE/N`, `DL_Start`, `DLCALL_N` | Loop de chequeo de texturas del precache | 637 checks; en frío costó 73.4 s en el estudio Fase 0b. |
+| `RAM_KOS_Used/Sbrk/Headroom/Static` + peaks | sbrk de KOS vs islas ramcast en 16 MB | Dimensionado de islas; `mem_peaks` tras jugar. |
+| `PVR_RegMs` vs `PVR_RndMs`, `PVR_FrameMs/Fps`, `PVR_VtxBuf`, `pvr_stats`, `pvr_tareg`, `pvr_testtri` | Submit CPU (SQ) vs render TA: fill-bound vs vertex-bound | Diagnóstico pantalla negra/hang TA: era lib KOS obsoleta (`eb8a0243`); strips vacíos cuelgan la TA. Nota: en Flycast `vtx_buffer_used` vale 0 (el registro `PVR_TA_VERTBUF_POS` no se modela; el propio KOS lo comenta) → `PVR_TAHot()` nunca se activa bajo emulador. |
+| `R_AliasXform` vs `R_AliasEmit` (shade/emit) | Transform FTRV vs emisión en alias | Hoists + FSRRA del plan sh4zam (emit submit/SQ-bound). |
+| `MCMD_Cold/Resume/Hit/PoolHit/Evict/Steps` | Trabajo de decode MCMD y aciertos de pool | Decisión pool=12 slots (Fase 5); sin pool eran ~60 ms/frame en escenas densas. |
+| `R_GlowSnapAlloc/Copy`, `R_GlowSnap/Rebuild` | Coste del snapshot de glow | Pool de glow y fast-paths posteriores. |
+| Split `SCR_Crosshair/HUDLayout/Speed` | Bisect de un 8.5 ms en UI | Atribución del coste de HUD. |
+| `peak_time` de sesión en timers | Espigas sin cazar el frame exacto | Picos tipo `S_Music` (I/O); `CL_Frame max=4574 ms` en el dump = la propia carga del mapa. `metrics_reset` por escena A/B. |
+| Freeze-report `MKFRZ` + auto-hook | Foto del estado ante stall de render | Consolida PVR TA + grupos de métricas + contexto de vista en VMU. |
+
+## 4. Fase 0b — medición de carga de assets (campaña cerrada, código desactivado)
+
+`metrics_load.{c,h}` + parser `stuff/tools/python/loadreport.py` (se
+conserva siempre). Ventana `MLOAD_Reset` (precache) → `MLOAD_FinishMap`
+(`R_EndRegistration`). Kinds: TEX (load real por textura), MODEL
+(registro, incl. fila `:sniff`), SND (solo cargas frescas), MCB (sección
+MCBSP: split GD-ROM vs SH-4), LM (bake+seal), MAP (total), PHASE
+(`cmclient/envcheck/texcheck/sounds/refresh/endreg/sky` + breadcrumbs
+`at-*`). Todos los callsites bajo `#if ENABLE_METRICS` (verificado).
+
+Resultado ya aplicado (`IA/mapload-plan.md`): base1 en HW real 82.9 s →
+17.4 s (glow.list pre-bakeada −59.6 s; bounds-from-grids −5.8 s). El
+waterfall atribuyó el grueso a `texcheck` en frío y al sniff de modelos.
+**Pendiente formal**: hito M5 de `IA/PLAN-sh4der-pvr.md` — verificar el
+binario release «sin rastro» (`nm`/`strings` buscando MLOAD/MKMETR;
+ojo: `frzreport` **sí** está en release a propósito, `cl_metrics.c` va
+siempre enlazado con ~32 KB de BSS en DC).
+
+## 5. Pendiente / siguientes pasos
+
+- [ ] **Punto 3 (no aplicado)**: cachear `pvr_get_stats()` una vez por
+  frame y compartirlo entre stall-detector (`PVR_BeginFrame`),
+  `PVR_TAHot()` (hoy: llamada **por entidad** en `pvr_alias.c:754`) y el
+  publisher. Beneficio real solo en HW (en Flycast el campo vale 0).
+- [ ] **Sniff >128 KB**: `soldier/tris.md2` (332 KB) sigue fallando el
+  alloc en precache → sus skins no se precargan por esa ruta. Decidir:
+  scratch mayor vs sniff por hunk.
+- [x] **Modelos no visualizados en primera carga (proceso fresco),
+  visibles en la segunda**: causa raíz hallada y parche aplicado
+  (pendiente de verificación del usuario). `PVR_AliasScratch()`
+  asignaba sus 4 buffers (~96 KB) perezosamente en el primer draw;
+  tras el churn del precache el hueco mayor del zone no daba para
+  32 KB y devolvía falso en silencio → skip de TODO modelo alias
+  durante la primera sesión. Al cambiar de mapa se liberan bloques
+  (baselines/configstrings) y la reasignación ya cabe. Fix: alloc
+  eager en `R_Init` tras `PVR_Backend_Init` + aviso único si falla.
+  Confirmado por descarte en log: sin `ALIAS SKIP` (el skip por
+  `pvr_vram` NULL no se tomaba; era el de scratch, sin print).
+  Ojo espejo en GL: `gl_mesh.c` asigna `s_lerped_buf` perezoso y sin
+  guarda — en GLdc un fallo ahí sería crash, no skip silencioso.
+- [x] **Lightmaps no cargaban (solo vertexlight)**: tres fallos
+  encadenados según el mapa, todos por presión de zone en el registro:
+  (1) el temp de empaquetado del atlas (32 KB transitorio en
+  `PVR_LM_UploadAtlas`) fallaba al sellar → fix: pack buffer
+  precalentado en `PVR_LM_PrewarmScratch` (mismo patrón que el pack
+  dinámico y el scratch de atlas RAM); (2) el alloc temporal del sort
+  de superficies (`R_LMSortLitSurfaces`, ~64 KB) fallaba en silencio →
+  `nsorted=0`, bake vacío, 1 atlas vacío sellado → fix: sort directo
+  sobre el array del caller (sin tmp) + fallback sin sort en
+  `r_mcbsp.c`/`r_bsp.c` si el array del caller también falla;
+  (3) `PVR_LM_MAX_ATLAS=32` corto para power2 (1055 KB de lightdata)
+  → fix: 64. Prints de diagnóstico en cada rama (pack/VRAM/slot y
+  fallback sin sort). Verificación del usuario en curso.
+- [x] **Sonidos ambiente mudos**: la SRAM del AICA (2 MB vía
+  `snd_mem_malloc` de KOS) se llenaba subiendo TODOS los sfx en
+  `S_EndRegistration` (el set de un mapa supera la pool útil);
+  `snd_sfx_load_raw_buf` devolvía inválido en silencio desde
+  `items/damage.wav` en adelante (battle*, water, fan, hums...) y
+  esos sfx quedaban sin cache para siempre. Fix (solo AICA): no
+  precargar en registro; carga perezosa en el primer uso (one-shots
+  ya lo hacían vía `S_LoadSound`; loops vía `AICA_AddLoopSounds`
+  que ahora llama `S_LoadSound` si `!cache`). ALDC/PC conservan la
+  precarga. Aun así quedaban ~6 sonidos por SRAM en tiempo de
+  reproducción (amb4, spark2, rg_hum...): segunda línea aplicada —
+  si `snd_sfx_load_raw_buf` falla, `AL_UploadSfx` deriva el sonido
+  al pool de stream (`SFXStream_Load`, arena residente de 256 KB;
+  se eliminó su guarda de longitud mínima, que era solo para largos).
+  Tercera línea (la definitiva, tras medir 760 `stealing voice` en un
+  log: los loops derivados se robaban las 3 voces de stream entre sí
+  y se atascaban): **expulsión LRU de buffers estáticos** en
+  `AL_UploadSfx` — ante SRAM llena se expulsa el buffer estático más
+  antiguo que no esté sonando (tracking con back-pointer a `sfx_t`)
+  y se reintenta la subida estática; la derivación a stream queda
+  como último recurso tras agotar víctimas. Cuarta línea (tras
+  medir 2919 `stealing voice` en un log: los loops derivados se
+  degradaban permanentemente a stream y se robaban las 3 voces en
+  bucle): **re-promoción periódica** en `S_LoadSound` — si la cache
+  es stream, cada >3 s (global) se suelta y se recarga, con lo que
+  la subida reintenta estática+expulsión cuando la SRAM ya tiene
+  hueco. Quinta línea (refino de la cuarta): `snd_sfx_load_raw_buf`
+  de KOS puede fallar también por su tmp interno en RAM
+  (`aligned_alloc`), no solo por falta de hueco SPU; expulsar
+  buffers SPU no ayuda en ese caso y solo destruye caché. Ahora la
+  expulsión solo corre mientras `snd_mem_available()` (hueco SPU
+  mayor) < necesario, con UN reintento tras expulsar; y la
+  re-promoción exige además `AL_GetTotalBytes() < 1.5 MB` para no
+  ciclar derivaciones (spark2 se re-derivaba cada 3 s). Diagnóstico
+  definitivo (sonda en el momento del fallo): `probe=0x0` siempre,
+  `zone_largest` clavado en 13568/15136 B y `zone_free` total en
+  11–28 KB durante todo el gameplay — el zone está genuinamente
+  lleno y el tmp interno de KOS (`aligned_alloc`, que acaba en zone
+  vía `--wrap=memalign`) no cabe. Solución aplicada: **subida
+  manual sin tmp** (`AICA_UploadDirect`): `snd_mem_malloc` +
+  `spu_memload_sq` desde el buffer del llamante, con efecto
+  fabricado espejo de `snd_sfxmgr.c` (verificado en el ELF:
+  `snd_sfx_unload` termina en `__wrap_free` de ramcast, y el
+  `LIST_REMOVE` se neutraliza con le_prev autosink). Orden final
+  aplicado: para ADPCM mono la subida manual es el **primer**
+  intento (con expulsión propia si `snd_mem_malloc` falla), KOS
+  queda de respaldo y el stream (arena en hunk vía `SFXStream_Load`)
+  como último recurso; los >65534 samples siguen a stream por
+  límite físico del canal AICA. **Decisión final (medido por el
+  usuario)**: precarga restaurada en `S_EndRegistration` para todos
+  los backends — el set completo precargado mide **0.95 MB / 185
+  sonidos**, sobrado en la SRAM de 2 MB, así que el lazy load queda
+  revertido (sin hitches de primer uso en gameplay) y la subida
+  manual + expulsión quedan como red de seguridad. El resumen
+  `S_EndRegistration: N/M sfx static resident, KB tracked` se
+  mantiene como medición en cada carga.
+- [ ] **FPS bajos en bench_items**: separar coste real de instrumentación
+  debug (overlay x2 = 4.7 ms medidos; scans de registro con profiling
+  activo) con un `metrics_dump` en gameplay.
+- [x] **Trazas temporales retiradas** (`addbaseline`, `createbaseline`,
+  `baseline ent=`, `ALIAS SKIP`, `ENT SKIP`) tras confirmar las
+  resoluciones en logs. Se quedan como diagnóstico permanente solo
+  los avisos de camino de error: volcado de illegible
+  (`CL_DumpMessageTail`), fallos de `FS_LoadFile` (open/alloc/short
+  read), fallo de upload de atlas/lightmap, fallo de subida SFX sin
+  ninguna vía viable, fallback de bake sin sort, y el resumen de una
+  línea de `S_EndRegistration`.
+- [ ] **M5 Fase 0b**: verificación de binario release sin rastro.
+- [ ] (Menor) `tesla.wav`/`disrupthit.wav` no existen en ningún stage
+  (ni wav ni adpcm): hueco de unpack/cook, no del engine.
+
+## 6. Estado de verificación
+
+- Cambios de esta sesión: sintaxis PC verificada por TU
+  (`gcc -fsyntax-only`); builds DC ejecutados por el usuario.
+- Confirmado en log por el usuario: illegible/bad-cmd a 0 tras el fix de
+  baselines; alloc-fails de FS_LoadFile reducidos a 1 (soldier 332 KB).
+- Bug de baselines: confirmado resuelto en log (0 illegible/bad-cmd,
+  `addbaseline` sano en restart). Modelos invisibles: causa raíz
+  localizada (scratch de alias), fix aplicado, verificación en Flycast
+  pendiente. FPS en bench_items: sin diagnosticar (pedir `metrics_dump`
+  en gameplay; sospecha: coste debug + uploads reales post-scratch).
