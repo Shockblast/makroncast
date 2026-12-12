@@ -206,6 +206,7 @@ typedef struct {
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
+static int s_glow_peak;	/* max queue depth in any frame since boot (cap sizing) */
 
 void PVR_AliasGlowsReset(void)
 {
@@ -372,6 +373,13 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	s_glow_queue[s_glow_n].nverts = nverts;
 	s_glow_queue[s_glow_n].pooled = pooled;
 	s_glow_n++;
+	if (s_glow_n > s_glow_peak)
+		s_glow_peak = s_glow_n;
+}
+
+int PVR_AliasGlowPeak(void)
+{
+	return s_glow_peak;
 }
 
 /* Emit one glcommand primitive (count<0 = fan, else strip). Every path

@@ -23,12 +23,14 @@ typedef struct {
 
 static pvr_alloc_ent_t pvr_alloc_table[PVR_ALLOC_MAX];
 static int pvr_alloc_count;
+static int pvr_alloc_peak;	/* high-water of pvr_alloc_count since Init (cap sizing) */
 static size_t pvr_alloc_used;
 static qboolean pvr_alloc_inited;
 
 void PVR_TexAlloc_Init(void)
 {
 	pvr_alloc_count = 0;
+	pvr_alloc_peak = 0;
 	pvr_alloc_used = 0;
 	pvr_alloc_inited = true;
 }
@@ -94,6 +96,8 @@ void *PVR_VramAlloc(unsigned bytes)
 	pvr_alloc_table[pvr_alloc_count].ptr = ptr;
 	pvr_alloc_table[pvr_alloc_count].size = bytes;
 	pvr_alloc_count++;
+	if (pvr_alloc_count > pvr_alloc_peak)
+		pvr_alloc_peak = pvr_alloc_count;
 	pvr_alloc_used += bytes;
 	return ptr;
 }
@@ -129,6 +133,17 @@ size_t PVR_VramTrackedBytes(void)
 	/* Ground truth: exact bytes currently handed out (32B-rounded),
 	 * for cross-checking the estimator displays (imagelist/UI). */
 	return pvr_alloc_used;
+}
+
+int PVR_VramAllocCount(void)
+{
+	/* Table slots in use; monotonic high-water incl. freed holes. */
+	return pvr_alloc_count;
+}
+
+int PVR_VramAllocPeak(void)
+{
+	return pvr_alloc_peak;
 }
 
 #endif /* RENDERER_PVR */

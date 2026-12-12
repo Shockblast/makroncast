@@ -329,6 +329,7 @@ void     PVR_DrawEntitiesOnList(void);
 void     PVR_DrawViewModel(void);
 void     PVR_AliasGlowsReset(void);
 void     PVR_DrawAliasGlows(void);
+int      PVR_AliasGlowPeak(void);         /* max glow queue depth/frame since boot (cap sizing) */
 
 /*============================================================================
  * sprite  (pvr_sprite.c)  -- SP2 billboards
@@ -382,6 +383,8 @@ void    *PVR_VramAlloc(unsigned bytes);   /* pvr_ptr_t; NULL on OOM */
 void     PVR_VramFree(void *ptr);
 size_t   PVR_VramFreeBytes(void);
 size_t   PVR_VramTrackedBytes(void);      /* exact live bytes (estimator cross-check) */
+int      PVR_VramAllocCount(void);        /* table slots (high-water incl. holes) */
+int      PVR_VramAllocPeak(void);         /* max slots since TexAlloc_Init (cap sizing) */
 void    *PVR_VramAllocStalePurge(unsigned bytes); /* OOM: purge stale + retry (pvr_image.c) */
 
 /*============================================================================

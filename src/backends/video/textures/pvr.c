@@ -9,6 +9,7 @@
  */
 
 #include "../refresh/r_shared.h"
+#include "../../../common/header/memory.h"	/* Mem_BufferCreate/globals_island for pvr_failed (both branches; PVR got it via pvr_local.h) */
 
 #ifdef PLATFORM_DC
 
@@ -151,6 +152,17 @@ SmallVQCodebookSize(int size_pixels, int mip)
 	return 256;
 }
 
+/* Negative-cache storage, allocated on first miss (was a 32 KiB static
+   array): the cached names live for the process by design (see
+   LoadPVR), but the 512 slots should not sit in BSS forever. Persistent
+   placement is the StaticPool (globals_island) slack, not the zone:
+   mem_peaks on power2 put the ManagedHeap at 2543/2560 KB while Global
+   sat at 413/512 KB. Zone alloc is only the fallback if the island
+   create fails; NULL everywhere simply disables the cache. */
+#define PVR_FAILED_MAX 512
+static char (*pvr_failed)[MAX_QPATH];
+static int pvr_failed_count;
+
 /*
  * LoadPVR
  *
@@ -173,12 +185,24 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	 * renderer restart (acceptable -- the disc is cooked ahead of runtime).
 	 * Cap 512: one full map misses ~240 names (every texture without glow
 	 * art); at 64 the tail re-probed FS on every surface resolve. */
-#define PVR_FAILED_MAX 512
-	static char pvr_failed[PVR_FAILED_MAX][MAX_QPATH];
-	static int pvr_failed_count;
 	int fi;
+	mem_buffer_t failed_buf;
 
-	for (fi = 0; fi < pvr_failed_count; fi++)
+	if (!pvr_failed)
+	{
+		failed_buf = Mem_BufferCreate(globals_island, "pvr_failed",
+			PVR_FAILED_MAX * MAX_QPATH, TAG_TEXTURE);
+		if (failed_buf)
+		{
+			pvr_failed = Mem_BufferData(failed_buf);
+			if (pvr_failed)
+				Mem_Zero(pvr_failed, PVR_FAILED_MAX * MAX_QPATH);
+		}
+		if (!pvr_failed)
+			pvr_failed = Z_TagMalloc(PVR_FAILED_MAX * MAX_QPATH, TAG_TEXTURE);
+	}
+
+	for (fi = 0; pvr_failed && (fi < pvr_failed_count); fi++)
 	{
 		if (!strcmp(pvr_failed[fi], name))
 			return NULL;
@@ -212,14 +236,13 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	{
 		Com_DPrintf("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
 			   name, raw_size);
-		if (pvr_failed_count < PVR_FAILED_MAX)
+		if (pvr_failed && (pvr_failed_count < PVR_FAILED_MAX))
 		{
 			Q_strlcpy(pvr_failed[pvr_failed_count], name, MAX_QPATH);
 			pvr_failed_count++;
 		}
 		return NULL;
 	}
-#undef PVR_FAILED_MAX
 
 	byte *ptr = raw;
 	int remaining = raw_size;

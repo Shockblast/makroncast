@@ -77,6 +77,9 @@ static void PVRStats_Print_f(void)
 		   pvr_check_ready());
 	Com_Printf("PVR 2D: %d quads, %d verts since last publish\n",
 		   PVR_2DStatQuads(), PVR_2DStatVerts());
+	Com_Printf("PVR VRAM allocs: slots %d (peak %d, cap 4096), "
+		   "glow queue peak %d/frame (cap 256)\n",
+		   PVR_VramAllocCount(), PVR_VramAllocPeak(), PVR_AliasGlowPeak());
 #else
 	Com_Printf("pvr_stats: PVR renderer only\n");
 #endif
