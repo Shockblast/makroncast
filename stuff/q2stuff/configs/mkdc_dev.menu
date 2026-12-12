@@ -61,8 +61,10 @@ color = disabled #7f7f7f
     cursor = glyph
     title = "Diagnostics & Metrics"
     values "show fps"            $cl_showfps off fps fps+ fps+ms
+#ifdef ENABLE_METRICS
     values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
     values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+#endif
     toggle "show network"        $cl_shownet
     blank
     separator "renderer stress"
@@ -83,21 +85,25 @@ color = disabled #7f7f7f
     action "fx & light tests..."   pushmenu testfx
     blank
 
+#ifdef PLATFORM_DC
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
+#endif
+#ifdef ENABLE_METRICS
     action "reset counters"      "metrics_reset"
     action "recompute vram"      "vram_recompute"
-    action "soundlist"           "soundlist"
-    action "music info"           "music info"
-    action "texture list"        "imagelist"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
     action "save metrics dump (vmu)" "metrics_dump_vmu"
-    action "freeze report"        "frzreport"
-    action "save freeze report (vmu)" "frzreport_save"
     field "run note (1 token)"      $mload_note
     action "load report"            "loadreport"
     action "save load report (vmu)" "loadreport_save"
+#endif
+    action "soundlist"           "soundlist"
+    action "music info"           "music info"
+    action "texture list"        "imagelist"
+    action "freeze report"        "frzreport"
+    action "save freeze report (vmu)" "frzreport_save"
     action "cvarlist"            "cvarlist"
     action "restart video"       "vid_restart"
     action "console"             "forcemenuoff; toggleconsole"
@@ -196,18 +202,13 @@ color = disabled #7f7f7f
 [testfx]
     cursor = glyph
     title = "FX & Light Tests"
-    // Grid demo: 2 columns. Pads inherit global space (x/y) when omitted.
-    // `cell <col> <row> [span]` pins one widget; `row` forces a line break.
-    grid = 2
+    // Single column: the menu scrolls now, no grid needed.
     char_w = 8
-    val_x = 32
     separator "flares & lens"
     toggle "flares"                $r_flare
     toggle "lens ghosts"           $r_lens
     range "flare intensity"        $r_flare_intens 0 3 0.1
     range "lens intensity"         $r_lens_intens 0 3 0.1
-    // v2: 'cell 0 3 2' -> row/wide
-    wide
     range "lens distance"          $r_lens_dist 0 1024 32
     separator "dynamic lights"
     values "dlight mode (r_dynamic)" $r_dynamic "0-off" "1-q2 bake" "2-q3 blob"

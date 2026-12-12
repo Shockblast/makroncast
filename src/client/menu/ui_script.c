@@ -56,6 +56,13 @@ UI_IfdefBuiltin(const char *name)
 		return 0;
 #endif
 	}
+	if (!strcmp(name, "ENABLE_METRICS")) {
+#if ENABLE_METRICS
+		return 1;
+#else
+		return 0;
+#endif
+	}
 	return -1;
 }
 

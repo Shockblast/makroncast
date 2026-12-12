@@ -100,9 +100,11 @@ color = disabled #7f7f7f
     title = "Diagnostics"
     action "freeze report" "frzreport"
     action "save freeze report (vmu)" "frzreport_save"
+#ifdef ENABLE_METRICS
     action "metrics dump" "metrics_dump"
     action "save metrics dump (vmu)" "metrics_dump_vmu"
     action "pvr stats" "pvr_stats"
+#endif
     blank
     action "console" "forcemenuoff; toggleconsole"
 
