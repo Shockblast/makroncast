@@ -38,7 +38,11 @@
 /* number of console command lines saved in history,
  * must be a power of two, because we use & (NUM_KEY_LINES-1)
  * instead of % so -1 wraps to NUM_KEY_LINES-1 */
+#ifdef PLATFORM_DC
+#define NUM_KEY_LINES 8	/* DC: console history depth only; was 32 KiB of BSS at 32 lines */
+#else
 #define NUM_KEY_LINES 32
+#endif
 
 /*
  * the joystick altselector key is pressed

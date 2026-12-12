@@ -33,7 +33,11 @@
 #define CON_INPUT_CURSOR 11
 
 #define	NUM_CON_TIMES 4
+#ifdef PLATFORM_DC
+#define	CON_TEXTSIZE	8192	/* DC: the serial log is the scrollback that matters; was 32 KiB of BSS */
+#else
 #define	CON_TEXTSIZE	32768
+#endif
 
 /* =========== Typedefs =========== */
 

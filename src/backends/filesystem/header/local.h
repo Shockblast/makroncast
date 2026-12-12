@@ -4,7 +4,11 @@
 #include "../../../common/header/common.h"
 #include "../unzip/unzip.h"
 
+#ifdef PLATFORM_DC
+#define MAX_HANDLES 128	/* DC: pak search paths + a few open files; 512 is the PC download-era margin (was 38 KiB of BSS) */
+#else
 #define MAX_HANDLES 512
+#endif
 #define MAX_MODS 32
 #define MAX_PAKS 100
 
