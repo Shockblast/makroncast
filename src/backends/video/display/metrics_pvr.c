@@ -20,6 +20,8 @@
  *   PVR_VtxBufMax high-water vertex bytes since pvr_init
  *   PVR_OpbOver   OPB overflow bytes used last frame
  *   PVR_OpbOverMax high-water overflow bytes since pvr_init
+ *   PVR_FrameMsMax worst frame time since boot (peak, survives the dip)
+ *   PVR_FpsMin    worst sustained fps implied by that peak
  *
  * NOTE: the mem overlay formats every gauge as MB/KB, so the ms gauges
  * read with the wrong unit letter there (2.5 "KB" = 2.5 ms). The
@@ -204,6 +206,10 @@ void PVR_PublishMetrics(void)
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
 	pvr_stats_t st;
 	int quads, verts;
+	/* Session peak frame time: the instantaneous PVR_Fps is useless
+	 * if the dump happens after the dip passed; the peak survives
+	 * until the next dump session reads it. */
+	static uint64_t frame_peak_ns;
 
 	if (!ENABLE_METRICS) return;
 
@@ -222,6 +228,12 @@ void PVR_PublishMetrics(void)
 	Metrics_SetGauge("PVR_RndMs",   PVR_NS_TO_MS(st.rnd_last_time));
 	Metrics_SetGauge("PVR_FrameMs", PVR_NS_TO_MS(st.frame_last_time));
 	Metrics_SetGauge("PVR_Fps",     (double)st.frame_rate);
+
+	if (st.frame_last_time > frame_peak_ns)
+		frame_peak_ns = st.frame_last_time;
+	Metrics_SetGauge("PVR_FrameMsMax", PVR_NS_TO_MS(frame_peak_ns));
+	Metrics_SetGauge("PVR_FpsMin",
+		frame_peak_ns ? 1000000000.0 / (double)frame_peak_ns : 0.0);
 	Metrics_SetGauge("PVR_VtxBuf",  (double)st.vtx_buffer_used);
 	Metrics_SetGauge("PVR_VtxBufMax", (double)st.vtx_buffer_used_max);
 	Metrics_SetGauge("PVR_OpbOver", (double)st.opb_overflow_used);
