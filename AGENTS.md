@@ -611,6 +611,16 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
   `cdi --update-bin` refreshes binaries + boot menus/cfgs from sources.
 - Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
   commands there. `Sys_InitCPU()` is defined but never called.
+- Main-thread stack (DC): the engine runs on the KOS kernel (main) thread
+  with its stack enlarged at runtime to 128 KB (kthread fields patched +
+  ramcast `stack_margin` raised in `main_dc.c`; no KOS rebuild). Measured
+  side effect in Flycast: emulation is now performance-faithful — zones
+  that drop to ~15 fps on real hardware no longer hold ~56 fps in the
+  emulator, so Flycast timedemos are a valid proxy again. Pre-change
+  emulator fps figures are not comparable. The `mm_sbrk` ceiling compiled
+  into KOS still guards at top-64 KB, so post-pool heap growth into the
+  enlarged stack region relies on the audited ~0 growth (watch
+  `mem_peaks`).
 
 ## Code Style
 - No anonymous (bare `{}`) blocks to scope locals mid-function or inside

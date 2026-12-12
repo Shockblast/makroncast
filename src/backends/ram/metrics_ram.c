@@ -295,6 +295,6 @@ static void Cmd_MemStack_f(void)
 		MEM_GameStackCapacity() / 1024,
 		MEM_GameStackPeak() / 1024);
 #else
-	Com_Printf("[RAM] GameStack: PC builds run on the main thread (no-op)\n");
+	Com_Printf("[RAM] GameStack: tracking is Dreamcast-only (no registered stack region)\n");
 #endif
 }

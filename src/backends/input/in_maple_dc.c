@@ -35,7 +35,7 @@ static qboolean maple_trig_right_pressed = false;
  * press/release pair entirely (stuck key, "sin parar"). The driver's
  * event handler instead fires in IRQ context on EVERY transition, so
  * it only records flags here; HID_UpdateKeyboard() drains them on the
- * game thread. No malloc/printf/maple calls in IRQ context: plain
+ * main thread. No malloc/printf/maple calls in IRQ context: plain
  * byte stores only. */
 static volatile uint8_t maple_kb_down[256];
 static volatile uint8_t maple_kb_up[256];
