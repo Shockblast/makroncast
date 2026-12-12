@@ -170,8 +170,10 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	 * loader every frame when the renderer has no .pcx fallback. Remember the
 	 * failed names and bail out silently (no FS_LoadFile, no VRAM/console spam).
 	 * The cache lives for the process; a cooked asset added later needs a
-	 * renderer restart (acceptable -- the disc is cooked ahead of runtime). */
-#define PVR_FAILED_MAX 64
+	 * renderer restart (acceptable -- the disc is cooked ahead of runtime).
+	 * Cap 512: one full map misses ~240 names (every texture without glow
+	 * art); at 64 the tail re-probed FS on every surface resolve. */
+#define PVR_FAILED_MAX 512
 	static char pvr_failed[PVR_FAILED_MAX][MAX_QPATH];
 	static int pvr_failed_count;
 	int fi;
