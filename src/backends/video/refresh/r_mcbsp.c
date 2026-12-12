@@ -1059,7 +1059,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	mod->numframes = 2; /* regular and alternate animation */
 
-	Com_Printf("%s: loaded via MCB1 container (%d sections, hunk ~%d KB)\n",
+	Com_DPrintf("%s: loaded via MCB1 container (%d sections, hunk ~%d KB)\n",
 			mod->name, count_sections(), hunkSize / 1024);
 
 	/* Same late-registration rule as the classic path: the loading plaque
