@@ -18,6 +18,8 @@
  *   PVR_Fps       KOS frame rate
  *   PVR_VtxBuf    TA vertex bytes used last frame
  *   PVR_VtxBufMax high-water vertex bytes since pvr_init
+ *   PVR_OpbOver   OPB overflow bytes used last frame
+ *   PVR_OpbOverMax high-water overflow bytes since pvr_init
  *
  * NOTE: the mem overlay formats every gauge as MB/KB, so the ms gauges
  * read with the wrong unit letter there (2.5 "KB" = 2.5 ms). The
@@ -222,6 +224,8 @@ void PVR_PublishMetrics(void)
 	Metrics_SetGauge("PVR_Fps",     (double)st.frame_rate);
 	Metrics_SetGauge("PVR_VtxBuf",  (double)st.vtx_buffer_used);
 	Metrics_SetGauge("PVR_VtxBufMax", (double)st.vtx_buffer_used_max);
+	Metrics_SetGauge("PVR_OpbOver", (double)st.opb_overflow_used);
+	Metrics_SetGauge("PVR_OpbOverMax", (double)st.opb_overflow_used_max);
 
 	/* 2D submit volume for this frame (diagnostic counters). */
 	Metrics_SetGauge("PVR_2DQuads", (double)quads);

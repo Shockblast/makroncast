@@ -230,7 +230,8 @@ ifeq ($(MODE),debug)
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
 		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o \
-		$(MAKRONCAST_SRC)/backends/video/display/metrics_pvr.o
+		$(MAKRONCAST_SRC)/backends/video/display/metrics_pvr.o \
+		$(MAKRONCAST_SRC)/backends/video/display/metrics_perfctr.o
 else
 	METRICS_OBJS_ :=
 endif

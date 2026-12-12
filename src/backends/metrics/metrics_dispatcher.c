@@ -33,12 +33,14 @@
  */
 __attribute__((weak)) void MEM_PublishMetrics(void);   /* metrics_ram.c */
 __attribute__((weak)) void PVR_PublishMetrics(void);   /* display/metrics_pvr.c (PVR TA stats) */
+__attribute__((weak)) void PerfCtr_PublishMetrics(void); /* display/metrics_perfctr.c (SH4 PMCR) */
 /* __attribute__((weak)) void SNDMetrics_PublishMetrics(void); */  /* future */
 /* __attribute__((weak)) void Bridge_KOS_PublishMetrics(void); */    /* future */
 
 void Metrics_DispatchAll(void) {
 	if (MEM_PublishMetrics)  MEM_PublishMetrics();
 	if (PVR_PublishMetrics)  PVR_PublishMetrics();
+	if (PerfCtr_PublishMetrics) PerfCtr_PublishMetrics();
 	/* if (SNDMetrics_PublishMetrics) SNDMetrics_PublishMetrics(); */
 	/* if (Bridge_KOS_PublishMetrics) Bridge_KOS_PublishMetrics(); */
 }
