@@ -101,6 +101,7 @@ color = disabled #7f7f7f
     action "freeze report" "frzreport"
     action "save freeze report (vmu)" "frzreport_save"
 #ifdef ENABLE_METRICS
+    values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
     action "metrics dump" "metrics_dump"
     action "save metrics dump (vmu)" "metrics_dump_vmu"
     action "pvr stats" "pvr_stats"
