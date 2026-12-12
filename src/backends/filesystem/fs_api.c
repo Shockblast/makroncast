@@ -843,6 +843,29 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
  * Filename are reletive to the quake search path. A null buffer will just
  * return the file length without loading.
  */
+/* Transient-load scratch: fallback when the zone allocator cannot
+ * satisfy a load buffer (external fragmentation after precache churn
+ * leaves no hole >= ~14 KB despite free megabytes). Reserved once,
+ * at the first zone load, while the heap is still intact -- a late
+ * 128 KB request would fail for the same reason. Never freed.
+ * Callers must consume the buffer synchronously before the next
+ * FS_LoadFile (LoadPVR uploads, parsers advance): do NOT retain a
+ * scratch-backed pointer. 128 KB covers the observed transient
+ * class (skins/sounds/lists <= ~32 KB); larger loads keep zone. */
+#define FS_LOAD_SCRATCH_SIZE (128 * 1024)
+static byte *fs_load_scratch;
+static qboolean fs_load_scratch_tried;
+
+static void
+FS_EnsureLoadScratch(void)
+{
+	if (!fs_load_scratch_tried)
+	{
+		fs_load_scratch_tried = true;
+		fs_load_scratch = Z_Malloc(FS_LOAD_SCRATCH_SIZE);
+	}
+}
+
 static int
 FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 {
@@ -936,6 +959,11 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			*buffer = NULL;
 		}
 
+		/* Load attempts only (buffer != NULL): silent -1 here hid
+		 * real drops (present-on-disc files failing to load). */
+		if (size < 0 && buffer)
+			Com_DPrintf("FS_LoadFile: open failed for '%s'\n", path);
+
 		return size;
 	}
 
@@ -960,9 +988,16 @@ load_file:
 	if (use_hunk)
 		buf = Hunk_Alloc(size + pad);
 	else
+	{
+		FS_EnsureLoadScratch();
 		buf = Z_Malloc(size + pad);
+		if (!buf && (size + pad) <= FS_LOAD_SCRATCH_SIZE)
+			buf = fs_load_scratch;   /* fragmented zone: serve from reserve */
+	}
 
 	if (!buf) {
+		Com_DPrintf("FS_LoadFile: alloc %d failed for '%s' (%s)\n",
+			size + pad, path, use_hunk ? "hunk" : "zone");
 		FS_FCloseFile(f);
 		if (buffer) *buffer = NULL;
 		return -1;
@@ -1001,6 +1036,8 @@ load_file:
 			 * block can't be freed; it is reclaimed on the next clear).
 			 * Callers already handle NULL ("not found" DROP or graceful
 			 * fallback), both clearer than a magic mismatch. */
+			Com_DPrintf("FS_LoadFile: short read %d/%d persisted for '%s'\n",
+				got, size, load_path);
 			if (buffer)
 				*buffer = NULL;
 
@@ -1043,6 +1080,9 @@ FS_FreeFile(void *buffer)
 		FS_DPrintf("FS_FreeFile: NULL buffer.\n");
 		return;
 	}
+
+	if (buffer == fs_load_scratch)
+		return;   /* transient-load reserve: never freed */
 
 	Z_Free(buffer);
 }
