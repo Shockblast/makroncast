@@ -966,7 +966,7 @@ S_EndRegistration(void)
 		if (sfx->cache && !sfx->cache->is_stream)
 			resident++;
 	}
-	Com_Printf("S_EndRegistration: %i/%i sfx static resident, %u KB tracked in SRAM\n",
+	Com_DPrintf("S_EndRegistration: %i/%i sfx static resident, %u KB tracked in SRAM\n",
 		resident, num_sfx, (unsigned)(AL_GetTotalBytes() / 1024));
 #endif
 
