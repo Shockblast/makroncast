@@ -73,8 +73,10 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushState();
 
+#if ENABLE_METRICS
 	pvr2d_quads++;
 	pvr2d_verts += 6;
+#endif
 
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;
@@ -128,8 +130,10 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushState();
 
+#if ENABLE_METRICS
 	pvr2d_quads++;
 	pvr2d_verts += 6;
+#endif
 
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;
@@ -544,8 +548,10 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
 		pvr_dr_commit(vp);
 
+#if ENABLE_METRICS
 		pvr2d_quads++;
 		pvr2d_verts += 6;
+#endif
 		fx += adv;
 	}
 

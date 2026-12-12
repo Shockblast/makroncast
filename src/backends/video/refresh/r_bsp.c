@@ -327,11 +327,27 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			nsorted = R_LMSortLitSurfaces(loadmodel, sorted, count);
 	}
 
-	for (k = 0; k < nsorted; k++)
-		LM_CreateSurfaceLightmap(sorted[k]);
-
 	if (sorted)
+	{
+		for (k = 0; k < nsorted; k++)
+			LM_CreateSurfaceLightmap(sorted[k]);
+
 		Mem_Free(sorted);
+	}
+	else
+	{
+		/* Sorted-array alloc failed: bake unsorted (more atlases,
+		 * still correct) instead of silently dropping the bake. */
+		Com_Printf("LM bake: sorted array alloc failed, baking unsorted\n");
+		out = loadmodel->surfaces;
+		for (i = 0; i < count; i++, out++)
+		{
+			if (out->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
+				continue;
+			LM_CreateSurfaceLightmap(out);
+		}
+		out = loadmodel->surfaces;
+	}
 
 	for (surfnum = 0; surfnum < count; surfnum++, in++, out++)
 	{

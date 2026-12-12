@@ -47,6 +47,12 @@ static qboolean pvr_lm_dyn_dead;
  * the SQ copy (src wants 8B+; 32B takes the fast path). */
 static byte *pvr_lm_dyn_packed_raw;
 static uint16_t *pvr_lm_dyn_packed;
+/* Static-atlas pack scratch: same prewarm rationale as the dynamic
+ * pack above. The per-seal Z_TagMalloc(32KB) failed under precache
+ * zone pressure on every map whose bake landed after the texture
+ * churn, dropping all lightmaps to vertex mode. */
+static byte *pvr_lm_pack_raw;
+static uint16_t *pvr_lm_pack;
 /* Upload generation guard: UploadDynamic runs twice per frame (world
  * multiply, then entity multiply) but dynamic blocks are only allocated
  * in the OP passes and the world loop, strictly before the first upload.
@@ -229,6 +235,15 @@ void PVR_LM_PrewarmScratch(void)
 			pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
 				PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
 	}
+
+	if (!pvr_lm_pack_raw)
+	{
+		pvr_lm_pack_raw = (byte *)Z_TagMalloc(
+			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
+		if (pvr_lm_pack_raw)
+			pvr_lm_pack = (uint16_t *)(((uintptr_t)pvr_lm_pack_raw +
+				PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
+	}
 }
 
 void
@@ -399,9 +414,22 @@ static void *PVR_LM_UploadAtlas(const byte *rgba)
 	void *vram;
 	size_t k;
 
-	packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP, TAG_RENDER_TEMP);
-	if (!packed)
-		return NULL;
+	/* Prewarmed pack scratch preferred (see PVR_LM_PrewarmScratch);
+	 * transient zone alloc only as fallback. */
+	if (pvr_lm_pack)
+	{
+		packed = pvr_lm_pack;
+	}
+	else
+	{
+		packed = (uint16_t *)Z_TagMalloc(pixels * PVR_LM_BPP, TAG_RENDER_TEMP);
+		if (!packed)
+		{
+			Com_Printf("PVR_LM_UploadAtlas: pack temp %u B alloc failed\n",
+				(unsigned)(pixels * PVR_LM_BPP));
+			return NULL;
+		}
+	}
 
 	for (k = 0; k < pixels; k++)
 	{
@@ -411,13 +439,17 @@ static void *PVR_LM_UploadAtlas(const byte *rgba)
 	vram = PVR_VramAllocStalePurge((unsigned)(pixels * PVR_LM_BPP));
 	if (!vram)
 	{
-		Z_Free(packed);
+		Com_Printf("PVR_LM_UploadAtlas: VRAM alloc %u B failed (tracked %zu)\n",
+			(unsigned)(pixels * PVR_LM_BPP), PVR_VramTrackedBytes());
+		if (packed != pvr_lm_pack)
+			Z_Free(packed);
 		return NULL;
 	}
 
 	pvr_txr_load_ex(packed, (pvr_ptr_t)vram,
 		PVR_LM_BLOCK, PVR_LM_BLOCK, PVR_TXRLOAD_16BPP);
-	Z_Free(packed);
+	if (packed != pvr_lm_pack)
+		Z_Free(packed);
 	return vram;
 }
 
@@ -445,6 +477,8 @@ PVR_LM_SealAtlas(int idx)
 	slot = R_FindFreeImage();
 	if (!slot)
 	{
+		Com_Printf("PVR_LM_SealAtlas: no free image slot (numr_images=%i)\n",
+			numr_images);
 		PVR_VramFree(vram);
 		return false;
 	}

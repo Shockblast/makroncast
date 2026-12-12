@@ -76,21 +76,17 @@ R_LMAtlasAlloc(int *allocated, int bw, int bh, int w, int h, int *x, int *y)
 	return true;
 }
 
-typedef struct
-{
-	struct msurface_s *surf;
-	int area;
-} lm_sortentry_t;
-
 static int
 R_LMSortCompare(const void *a, const void *b)
 {
-	const lm_sortentry_t *sa = (const lm_sortentry_t *)a;
-	const lm_sortentry_t *sb = (const lm_sortentry_t *)b;
+	const struct msurface_s *sa = *(struct msurface_s *const *)a;
+	const struct msurface_s *sb = *(struct msurface_s *const *)b;
+	int area_a = (int)sa->extents[0] * (int)sa->extents[1];
+	int area_b = (int)sb->extents[0] * (int)sb->extents[1];
 
-	if (sa->area > sb->area)
+	if (area_a > area_b)
 		return -1;
-	if (sa->area < sb->area)
+	if (area_a < area_b)
 		return 1;
 	return 0;
 }
@@ -102,37 +98,27 @@ R_LMSortCompare(const void *a, const void *b)
 int
 R_LMSortLitSurfaces(struct model_s *mod, struct msurface_s **out, int maxout)
 {
-	lm_sortentry_t *tmp;
 	int i, n;
 
 	if (!mod || !out || maxout <= 0 || !mod->surfaces || mod->numsurfaces <= 0)
 		return 0;
 
-	tmp = (lm_sortentry_t *)Mem_AllocTagged(
-		(size_t)mod->numsurfaces * sizeof(*tmp), TAG_TEMP);
-	if (!tmp)
-		return 0;
-
+	/* Sort the caller's pointer array in place: no scratch alloc.
+	 * The old tmp alloc (numsurfaces * 16B, TAG_TEMP) failed under
+	 * precache zone pressure on big maps and silently dropped the
+	 * whole bake (0 surfaces sorted -> 1 empty atlas sealed). */
 	n = 0;
-	for (i = 0; i < mod->numsurfaces; i++)
+	for (i = 0; i < mod->numsurfaces && n < maxout; i++)
 	{
 		struct msurface_s *surf = mod->surfaces + i;
 
 		if (surf->texinfo->flags & (SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
 			continue;
 
-		tmp[n].surf = surf;
-		tmp[n].area = (int)surf->extents[0] * (int)surf->extents[1];
-		n++;
+		out[n++] = surf;
 	}
 
-	qsort(tmp, (size_t)n, sizeof(*tmp), R_LMSortCompare);
+	qsort(out, (size_t)n, sizeof(*out), R_LMSortCompare);
 
-	if (n > maxout)
-		n = maxout;
-	for (i = 0; i < n; i++)
-		out[i] = tmp[i].surf;
-
-	Mem_Free(tmp);
 	return n;
 }

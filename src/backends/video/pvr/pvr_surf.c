@@ -589,7 +589,9 @@ static msurface_t *s_lm_ent_s[PVR_LM_ENT_MAX];
 static int s_lm_ent_mode[PVR_LM_ENT_MAX];
 static int s_lm_ent_n;
 /* Entity-multiply accounting (r_speeds 1, printed per frame below). */
+#if ENABLE_METRICS
 static int lm_c_edynhole, lm_c_eatlasmiss;
+#endif
 
 void
 PVR_EntityLightmapsReset(void)
@@ -732,11 +734,13 @@ void PVR_DrawWorldLightmaps(void)
 	/* Per-frame multiply accounting (r_speeds 1): every skip branch is
 	 * counted, so a session log shows exactly why surfaces stay white
 	 * (no atlas? no VRAM? no pass? dynamic hole?) instead of guessing. */
+#if ENABLE_METRICS
 	static int lm_c_static, lm_c_dyndef, lm_c_lmnull, lm_c_novram,
 		lm_c_nopass, lm_c_dynemit, lm_c_dynhole;
 
 	lm_c_static = lm_c_dyndef = lm_c_lmnull = lm_c_novram =
 		lm_c_nopass = lm_c_dynemit = lm_c_dynhole = 0;
+#endif
 
 	/* NOTE: s_lm_dyn_n / dynamic allocator were reset in
 	 * PVR_WorldLightmapsBegin (pre-entities); entity dynamic blocks
@@ -793,23 +797,31 @@ void PVR_DrawWorldLightmaps(void)
 			    PVR_LM_AllocDynamic(s))
 			{
 				s_lm_dyn[s_lm_dyn_n++] = s;
+#if ENABLE_METRICS
 				lm_c_dyndef++;
+#endif
 				continue;
 			}
 			lm = PVR_LightmapImage(s->lightmaptexturenum);
 			if (!lm)
 			{
+#if ENABLE_METRICS
 				lm_c_lmnull++;
+#endif
 				continue;          /* unbaked (OOM fallback path) */
 			}
 			if (!lm->pvr_vram)
 			{
+#if ENABLE_METRICS
 				lm_c_novram++;
+#endif
 				continue;          /* atlas lost VRAM mid-game */
 			}
 			if (!s_lightmap_pass)
 			{
+#if ENABLE_METRICS
 				lm_c_nopass++;
+#endif
 				continue;      /* no static multiply (fullbright/
 						  fulldark/unresident): the base is
 						  already covered by vertex colors,
@@ -826,7 +838,9 @@ void PVR_DrawWorldLightmaps(void)
 				tr_open = 1;
 			}
 			PVR_BindTexture(lm);
+#if ENABLE_METRICS
 			lm_c_static++;
+#endif
 			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 			PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
@@ -843,7 +857,9 @@ void PVR_DrawWorldLightmaps(void)
 		{
 			int k;
 
+#if ENABLE_METRICS
 			lm_c_dynhole += s_lm_dyn_n; /* deferred but no dyn atlas */
+#endif
 			/* Static fallback instead of white bases: multiply by
 			 * the baked static block (dynamics lost this frame,
 			 * lighting/brightness preserved). */
@@ -865,7 +881,9 @@ void PVR_DrawWorldLightmaps(void)
 					tr_open = 1;
 				}
 				PVR_BindTexture(lm);
+#if ENABLE_METRICS
 				lm_c_static++;
+#endif
 				PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 				PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 				PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
@@ -891,7 +909,9 @@ void PVR_DrawWorldLightmaps(void)
 					PVR_LM_BLOCK_UV_INV;
 				if (s->polys)
 				{
+#if ENABLE_METRICS
 					lm_c_dynemit++;
+#endif
 					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
 					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 					PVR_SubmitWhitePoly(s, 1, du, dv);
@@ -903,6 +923,7 @@ void PVR_DrawWorldLightmaps(void)
 	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
 
+#if ENABLE_METRICS
 	if (r_speeds && r_speeds->value)
 		Com_Printf("lmap: pass %d atl %d static %d dyndef %d dynemit %d dynhole %d lmnull %d novram %d nopass %d ent %d vram %u/%u\n",
 			s_lightmap_pass, PVR_LightmapAtlasCount(), lm_c_static,
@@ -910,6 +931,7 @@ void PVR_DrawWorldLightmaps(void)
 			lm_c_novram, lm_c_nopass, s_lm_ent_n,
 			(unsigned)pvr_mem_available(),
 			(unsigned)PVR_VramTrackedBytes());
+#endif
 }
 
 /* Q3 projected dlight blob for r_dynamic == 2 (PVR): per-pixel pools
@@ -1520,13 +1542,17 @@ PVR_DrawEntityLightmaps(void)
 			/* Dynamic upload failed: count the hole, then fall
 			 * through to the static multiply below instead of
 			 * leaving the white base unmultiplied. */
+#if ENABLE_METRICS
 			lm_c_edynhole++;
+#endif
 		}
 
 		lm = PVR_LightmapImage(s->lightmaptexturenum);
 		if (!lm || !lm->pvr_vram)
 		{
+#if ENABLE_METRICS
 			lm_c_eatlasmiss++;
+#endif
 			continue;  /* atlas dropped since record: skip */
 		}
 		if (!tr_open)
@@ -1555,10 +1581,12 @@ PVR_DrawEntityLightmaps(void)
 	PVR_SetCulling(PVR_CULLING_NONE);      /* restore double-sided default */
 	PVR_ApplyTextureMode();            /* restore user pref */
 
+#if ENABLE_METRICS
 	if (r_speeds && r_speeds->value && (lm_c_edynhole || lm_c_eatlasmiss))
 		Com_Printf("lmap-ent: dynhole %d atlasmiss %d (static fallback when resident)\n",
 			lm_c_edynhole, lm_c_eatlasmiss);
 	lm_c_edynhole = lm_c_eatlasmiss = 0;
+#endif
 }
 
 /* Distinct-glow-image diagnostic (P0-D2): counts how many different glow

@@ -275,7 +275,8 @@ void PVR_BeginFrame(void)
 	if (__builtin_sh_get_fpscr() & (1u << PVR_FPSCR_PR_BIT)) {
 		extern void CPU_SetupFPU(void);
 		CPU_SetupFPU();
-		fpscr_bad_frames++;
+		if (++fpscr_bad_frames == 1)
+			Com_Printf("PVR_BeginFrame: FPSCR.PR=1 detected, re-asserted PR=0 (double math in a render path?)\n");
 	}
 
 }

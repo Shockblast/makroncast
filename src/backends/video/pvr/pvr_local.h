@@ -108,7 +108,7 @@
 /* Lightmap atlases (shared by pvr_surf.c UV remap + pvr_lightmap.c baker). */
 #define PVR_LM_BLOCK           128
 #define PVR_LM_BLOCK_UV_INV    (1.0f / 128.0f)
-#define PVR_LM_MAX_ATLAS       32
+#define PVR_LM_MAX_ATLAS       64
 #define PVR_LM_BPP             2
 #define PVR_LM_RAM_BPP         4
 #define PVR_LM_DYN_MAX         256
@@ -323,6 +323,7 @@ void     PVR_SetupGunMatrices(void);
  *==========================================================================*/
 void     PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			     qboolean translucent);
+qboolean PVR_AliasScratch(void);   /* eager-alloc at R_Init (see pvr_alias.c) */
 void     PVR_DrawEntitiesOnList(void);
 void     PVR_DrawViewModel(void);
 void     PVR_AliasGlowsReset(void);

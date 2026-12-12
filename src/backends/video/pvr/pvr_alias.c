@@ -74,7 +74,7 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
  * with ~2KB headroom on power2 (mem_peaks Global 510/512): 96KB of
  * permanent scratch cannot live there; the heap has room and the
  * OOM path below (skip draw) stays as the safety net. */
-static qboolean
+qboolean
 PVR_AliasScratch(void)
 {
 	size_t sz;
@@ -130,7 +130,21 @@ PVR_AliasScratch(void)
 		}
 	}
 
-	return s_lerp && s_colU && s_clip && s_scrx;
+	if (!s_lerp || !s_colU || !s_clip || !s_scrx)
+	{
+		static qboolean scratch_warned;
+
+		if (!scratch_warned)
+		{
+			scratch_warned = true;
+			Com_Printf("PVR_AliasScr: scratch alloc failed (lerp=%p colu=%p clip=%p scr=%p) -- alias models will be skipped\n",
+				(void *)s_lerp, (void *)s_colU,
+				(void *)s_clip, (void *)s_scrx);
+		}
+		return false;
+	}
+
+	return true;
 }
 
 #define PVR_ALIAS_MAX_PRIM 64
