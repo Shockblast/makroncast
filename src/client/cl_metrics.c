@@ -508,19 +508,30 @@ Metrics_WriteTextToSD(const char *name, const char *text, size_t len)
 	if (!sd_tried)
 	{
 		kos_blockdev_t bd;
+		/* Dreamcast SD adapters live on the SCI (expansion bay)
+		 * interface; sd_init()'s SCIF default is the modem port.
+		 * Try SCI first, SCIF as fallback for serial-port cards. */
+		static const sd_init_params_t sd_params[2] = {
+			{ SD_IF_SCI, true },
+			{ SD_IF_SCIF, true },
+		};
+		int attempt;
 
 		sd_tried = true;
-		if (sd_init() == 0 &&
-		    sd_blockdev_for_device(&bd) == 0 &&
-		    fs_fat_init() == 0 &&
-		    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
+		for (attempt = 0; attempt < 2 && !sd_ok; attempt++)
 		{
-			sd_ok = true;
+			if (sd_init_ex(&sd_params[attempt]) == 0 &&
+			    sd_blockdev_for_device(&bd) == 0 &&
+			    fs_fat_init() == 0 &&
+			    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
+			{
+				sd_ok = true;
+				Com_Printf("metrics: SD mounted (%s)\n",
+					attempt ? "SCIF" : "SCI");
+			}
 		}
-		else
-		{
+		if (!sd_ok)
 			Com_Printf("metrics: SD unavailable, VMU only\n");
-		}
 	}
 
 	if (!sd_ok || !text || !len)
