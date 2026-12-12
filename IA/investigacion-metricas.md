@@ -170,10 +170,28 @@ siempre enlazado con ~32 KB de BSS en DC).
 
 ## 5. Pendiente / siguientes pasos
 
-- [ ] **Punto 3 (no aplicado)**: cachear `pvr_get_stats()` una vez por
-  frame y compartirlo entre stall-detector (`PVR_BeginFrame`),
-  `PVR_TAHot()` (hoy: llamada **por entidad** en `pvr_alias.c:754`) y el
-  publisher. Beneficio real solo en HW (en Flycast el campo vale 0).
+- [x] **Punto 3 aplicado**: `pvr_get_stats()` se pide una vez por
+  frame en `PVR_BeginFrame` (tras `pvr_wait_ready`) y se cachea para
+  el stall-detector y `PVR_TAHot()` (antes: llamada por entidad).
+  El publisher por frame de `metrics_pvr.c` conserva su lectura
+  (una por frame, despreciable).
+- [x] **Dump unificado frame+freeze**: un solo emisor agrupado
+  (`Metrics_DumpUnifiedEmit` en `cl_metrics.c`, weak en `metrics.c`
+  con fallback plano para builds sin cliente): cabecera de contexto
+  + línea PVR + grupos por subsistema (con grupo `hw-counters`
+  nuevo) + sección de lifetimes. Lo usan `metrics_dump`,
+  `metrics_dump_save`, `frzreport[_save]` y el auto-hook de stall.
+- [x] **Bridge de contadores hardware SH-4** (`metrics_perfctr.c`,
+  PRFC1 libre de KOS; PRFC0 queda para el timer de KOS): rota 6
+  eventos (misses de caché D/I, freezes de pipeline por miss,
+  FPU, branches) cada ~300 frames publicando `HW_*` como
+  contadores acumulativos. Gauges `PVR_OpbOver[Max]` añadidos desde
+  `pvr_stats_t`. En Flycast los PMCR pueden no modelarse (ceros);
+  en HW son exactos.
+- [x] **M5 verificado**: binario release sin símbolos
+  `_Metrics_/_MLOAD_/_PerfCtr` ni strings `MLOAD-/MKMETR/MKLOAD`
+  (solo quedan los stubs de cvars y el esqueleto de freeze-report
+  siempre enlazado en `cl_metrics.c`, por diseño).
 - [ ] **Sniff >128 KB**: `soldier/tris.md2` (332 KB) sigue fallando el
   alloc en precache → sus skins no se precargan por esa ruta. Decidir:
   scratch mayor vs sniff por hunk.
