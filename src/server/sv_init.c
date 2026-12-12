@@ -50,6 +50,7 @@ static entity_state_t *
 SV_AllocBaseline(int entnum)
 {
 	int cap;
+	entity_state_t *nb;
 
 	if ((entnum < 0) || (entnum > MAX_SV_ENTNUM))
 	{
@@ -70,15 +71,32 @@ SV_AllocBaseline(int entnum)
 			cap = ((need + SV_BASELINE_ALLOC_STEP - 1) / SV_BASELINE_ALLOC_STEP) * SV_BASELINE_ALLOC_STEP;
 		}
 
-		sv.baselines = Z_Realloc(sv.baselines, cap * sizeof(entity_state_t));
+		nb = Z_Realloc(sv.baselines, cap * sizeof(entity_state_t));
+		if (!nb)
+		{
+			/* Growth failed (fragmented zone after a prior map):
+			 * keep the old block and capacity. Entities at or
+			 * past the old cap get no baseline (SV_EmitPacketEntities
+			 * falls back to a NULL base); assigning NULL here made
+			 * capture/send operate on NULL+i*84 -- garbage slots,
+			 * garbage entnums, illegible client stream. */
+			if (entnum < sv.numbaselines && sv.baselines)
+				return &sv.baselines[entnum];
+			return NULL;
+		}
+		sv.baselines = nb;
 
 		/* Zero the fresh tail: slots never assigned by SV_CreateBaseline
 		   (gaps free at level start, edicts spawned mid-game) must read
 		   as a zero baseline, matching the client's zeroed baseline and
 		   the NULL-base path in SV_EmitPacketEntities. Unzeroed heap
 		   here makes the server send diffs against garbage, which the
-		   client then merges onto its own (different) garbage. */
-		Mem_Zero(&sv.baselines[old], (cap - old) * sizeof(entity_state_t));
+		   client then merges onto its own (different) garbage.
+		   memset, not Mem_Zero: the SQ zero path (shz_memset8) leaves
+		   stale D-cache lines on this slot range after a restart, so
+		   uncaptured slots read back the previous occupant's floats
+		   (garbage entnums -> illegible baselines on map restart). */
+		memset(&sv.baselines[old], 0, (cap - old) * sizeof(entity_state_t));
 		sv.numbaselines = cap;
 	}
 
