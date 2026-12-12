@@ -42,6 +42,14 @@ static uint8_t *vmu_pending = NULL;	/* payload curmap pendiente */
 static size_t vmu_pending_len = 0;
 static int vmu_pending_world = 1;	/* 0 = full, 1 = world-only */
 
+/* Shared serialization scratch (was 3x unit + tmp + cur = 225 KiB BSS):
+   unit is filled by VMU_BuildUnit and consumed synchronously by the
+   caller (console save/selftest, post-spawn AUTO refresh) on the
+   single server thread, never nested; the payload scratch is copied
+   into the zone stash before returning. One copy of each suffices. */
+static uint8_t vmu_unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
+static uint8_t vmu_scratch[MKVL_MAX_PAYLOAD * 2];	/* tmp (stash) + cur (build) */
+
 /* ------------------------------------------------------------------ */
 /* stash                                                               */
 /* ------------------------------------------------------------------ */
@@ -83,7 +91,6 @@ VMU_StashFind(uint8_t map_id)
 static qboolean
 VMU_StashCurrent(void)
 {
-	static uint8_t tmp[MKVL_MAX_PAYLOAD * 2];
 	size_t len;
 	int id, idx;
 
@@ -99,7 +106,7 @@ VMU_StashCurrent(void)
 		return false;
 	}
 
-	len = G_BuildVMUSave(tmp, sizeof(tmp));
+	len = G_BuildVMUSave(vmu_scratch, sizeof(vmu_scratch));
 
 	if (len == 0)
 	{
@@ -139,7 +146,7 @@ VMU_StashCurrent(void)
 		return false;
 	}
 
-	memcpy(vmu_stash.pay[idx], tmp, len);
+	memcpy(vmu_stash.pay[idx], vmu_scratch, len);
 	vmu_stash.map_ids[idx] = (uint8_t)id;
 	vmu_stash.lens[idx] = (uint16_t)len;
 	vmu_stash.skill = (int)Cvar_VariableValue("skill");
@@ -791,7 +798,6 @@ static size_t
 VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 {
 	mkvl_unit_t u;
-	static uint8_t cur[MKVL_MAX_PAYLOAD * 2];
 	size_t curlen;
 	int id, idx, i;
 
@@ -811,7 +817,7 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 		return 0;
 	}
 
-	curlen = G_BuildVMUSave(cur, sizeof(cur));
+	curlen = G_BuildVMUSave(vmu_scratch, sizeof(vmu_scratch));
 
 	if (curlen == 0)
 	{
@@ -847,7 +853,7 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 		return 0;
 	}
 
-	memcpy(vmu_stash.pay[idx], cur, curlen);
+	memcpy(vmu_stash.pay[idx], vmu_scratch, curlen);
 	vmu_stash.map_ids[idx] = (uint8_t)id;
 	vmu_stash.lens[idx] = (uint16_t)curlen;
 	vmu_stash.skill = (int)Cvar_VariableValue("skill");
@@ -880,7 +886,6 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 void
 SV_SaveVMU_f(void)
 {
-	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
 	char *slot;
 	size_t ulen;
 
@@ -924,7 +929,7 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	ulen = VMU_BuildUnit(unit, sizeof(unit), NULL);
+	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
 
 	if (ulen == 0)
 	{
@@ -932,7 +937,7 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	if (!VMU_WriteFile(slot, unit, ulen))
+	if (!VMU_WriteFile(slot, vmu_unit, ulen))
 	{
 		return;
 	}
@@ -1367,7 +1372,6 @@ static struct {
 void
 SV_SelfTestVMU_f(void)
 {
-	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
 	size_t ulen;
 	float q[3];
 	int tl, sl, si, k5n, k10n, k11n;
@@ -1405,9 +1409,9 @@ SV_SelfTestVMU_f(void)
 		return;
 	}
 
-	ulen = VMU_BuildUnit(unit, sizeof(unit), NULL);
+	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
 
-	if (!ulen || !VMU_WriteFile(VMU_TEST_SLOT, unit, ulen))
+	if (!ulen || !VMU_WriteFile(VMU_TEST_SLOT, vmu_unit, ulen))
 	{
 		Com_Printf("VMU selftest: save failed.\n");
 		return;
@@ -1545,7 +1549,6 @@ SV_VMU_OnFreshMap(void)
 qboolean
 SV_VMU_PostSpawn(void)
 {
-	static uint8_t unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
 	size_t ulen;
 	int id;
 	qboolean handled = false;
@@ -1650,11 +1653,11 @@ SV_VMU_PostSpawn(void)
 		return handled;
 	}
 
-	ulen = VMU_BuildUnit(unit, sizeof(unit), NULL);
+	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
 
 	if (ulen > 0)
 	{
-		VMU_WriteFile(VMU_AUTO_SLOT, unit, ulen);
+		VMU_WriteFile(VMU_AUTO_SLOT, vmu_unit, ulen);
 	}
 
 	return handled;
