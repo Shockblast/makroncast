@@ -181,6 +181,9 @@ Qcommon_Mainloop(void)
 {
 	long long newtime;
 	long long oldtime = Sys_Microseconds();
+#ifdef PLATFORM_DC
+	int stack_overflow_warned = 0;
+#endif
 
 	/* The mainloop. The legend. */
 	while (1)
@@ -220,6 +223,18 @@ Qcommon_Mainloop(void)
 
 		Qcommon_Frame(newtime - oldtime);
 		oldtime = newtime;
+
+#ifdef PLATFORM_DC
+		if (!stack_overflow_warned && MEM_GameStackOverflowed())
+		{
+			stack_overflow_warned = 1;
+			Com_Printf("ERROR: game stack overflow risk: %u KiB used of %u KiB capacity "
+				"— a deeper call corrupted (or will corrupt) the heap below the stack. "
+				"Please report this line with your mem_peaks output.\n",
+				(unsigned)(MEM_GameStackHighWater() / 1024),
+				(unsigned)(MEM_GameStackCapacity() / 1024));
+		}
+#endif
 	}
 }
 

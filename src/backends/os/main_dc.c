@@ -251,7 +251,16 @@ int main(int argc, char **argv)
 	   64 KB heap stack: mem_peaks measured a 32 KB peak on HW (legacy
 	   mode, cinematics + base1), so this keeps 2x margin and frees
 	   64 KB of managed heap vs the old 128 KB size. */
-	const size_t game_stack_size = 64 * 1024;
+	/* 32 KiB (was 64, briefly 48): HW peaks post-BSS-opt measured
+	   13 KiB menu / 14 base1 / 17 power2+give all / 21 unit1+train
+	   (2026-12-12). User accepted the tighter size because
+	   MEM_GameStackOverflowed() is now checked every frame in
+	   Qcommon_Mainloop and prints a loud one-time ERROR (console +
+	   serial via Com_Printf) when the high-water comes within 1 KiB
+	   of the bottom, instead of corrupting the heap silently.
+	   Cinematic peak still to measure — the warning is the safety
+	   net until then. */
+	const size_t game_stack_size = 32 * 1024;
 	void *game_stack = Mem_Alloc(game_stack_size);
 	uint32_t *stack_words;
 	size_t stack_nwords;

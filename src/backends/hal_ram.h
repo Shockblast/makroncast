@@ -265,6 +265,7 @@ void   MEM_GameStackNote(void);       /* sample game-stack high-water */
 size_t MEM_GameStackHighWater(void);  /* bytes touched since fill */
 size_t MEM_GameStackCapacity(void);   /* registered stack size */
 size_t MEM_GameStackPeak(void);       /* session peak of HighWater */
+int    MEM_GameStackOverflowed(void); /* 1 when high-water is within 1 KiB of capacity (DC) */
 size_t MEM_KOSSbrkHighWater(void);    /* peak sbrk(0), samples on call */
 size_t MEM_KOSHeadroomLeft(void);     /* _arch_mem_top - sbrk peak */
 size_t MEM_KOSSbrkUsed(void);         /* sbrk peak relative to RAM base */

@@ -257,6 +257,23 @@ size_t MEM_GameStackPeak(void)
 	return game_stack_peak;
 }
 
+/* Stack-overflow early warning (DC): 1 when the watermark comes within
+   1 KiB of the stack bottom. A real overflow past the base saturates
+   the scan at full capacity, so it also trips this on the next check. */
+int MEM_GameStackOverflowed(void)
+{
+#ifdef PLATFORM_DC
+	size_t used;
+
+	if (!g_game_stack_base || !g_game_stack_size)
+		return 0;
+	used = MEM_GameStackHighWater();
+	return (used + 1024 >= g_game_stack_size);
+#else
+	return 0;
+#endif
+}
+
 /*
  * KOS sbrk high-water. Samples _arch_mem_top-relative growth on every
  * call (per-frame from MEM_PublishMetrics in debug builds, plus map
