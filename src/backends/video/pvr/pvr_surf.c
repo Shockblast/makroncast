@@ -1849,6 +1849,14 @@ static void R_DrawPVRChains(void)
 					PVR_SubmitLitPoly(s);
 				PVR_WorldVertCount(s->polys);
 			}
+			/* Prefetch the NEXT surface struct during this
+			 * iteration's tail work: texture chains scatter
+			 * surfaces across the hunk, so the link deref at
+			 * loop increment is a guaranteed D-cache miss
+			 * (HW_DCMiss ~184K/frame on HW). Spaced by the
+			 * submit above, honoring one-pref-in-flight. */
+			if (s->texturechain)
+				CPU_Prefetch(s->texturechain);
 		}
 
 		/* NOTE: texturechain is NOT cleared here anymore: the additive
