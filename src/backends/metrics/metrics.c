@@ -136,6 +136,7 @@ Metrics_EmitVMU(const char *line)
 /* Unified grouped dump emitter (strong impl in cl_metrics.c, always
  * linked there; absent on dedicated builds -> flat fallback below). */
 __attribute__((weak)) void Metrics_DumpUnifiedEmit(void (*emit)(const char *));
+__attribute__((weak)) qboolean Metrics_WriteTextToSD(const char *name, const char *text, size_t len);
 
 /* Map + view context. The strong impl lives in cl_metrics.c (it owns
  * cl.refdef); this weak "?" fallback keeps dedicated builds linking. */
@@ -392,6 +393,8 @@ void Metrics_Dump_SaveVMU_f(void) {
 	metrics_vmupos = 0;
 	metrics_vmubuf[0] = '\0';
 	Metrics_DumpEmit(Metrics_EmitVMU);
+	if (Metrics_WriteTextToSD)
+		Metrics_WriteTextToSD("MKMETR", metrics_vmubuf, strlen(metrics_vmubuf));
 #ifdef PLATFORM_DC
 	if (!Metrics_VMUWrite(metrics_vmubuf, strlen(metrics_vmubuf)))
 		Com_Printf("metrics_dump_save: VMU export failed; "

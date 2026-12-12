@@ -156,12 +156,12 @@ ifeq ($(WITH_SDL2),yes)
   PLAT_INC      := $(SDL2_CFLAGS)
   PLAT_LIBS     := $(SDL2_LDFLAGS) \
                    $(PLAT_RAMCAST_DEBUG) \
-                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq \
+                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq -lkosfat \
                    $(WRAP_LDFLAGS) -lz
 else
   PLAT_INC      :=
   PLAT_LIBS     := $(PLAT_RAMCAST_DEBUG) \
-                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq \
+                   -lramcast_wrap_dc -lramcast_dc -lsh4zam -ldreamroq -lkosfat \
                    $(WRAP_LDFLAGS) -lz
 endif
 

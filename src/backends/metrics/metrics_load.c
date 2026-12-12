@@ -33,6 +33,9 @@
 #include "../../common/header/metrics.h"
 #include "metrics_load.h"
 
+/* Strong impl in cl_metrics.c (always linked); SD mirror of VMU dumps. */
+extern qboolean Metrics_WriteTextToSD(const char *name, const char *text, size_t len);
+
 #ifdef PLATFORM_DC
 #include <dc/maple.h>
 #include <dc/vmufs.h>
@@ -639,6 +642,8 @@ MLOAD_SaveVMU(void)
 
 	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
 	MLOAD_EmitVMU(line);
+
+	Metrics_WriteTextToSD("MKLOAD", mload_vmubuf, strlen(mload_vmubuf));
 
 #ifdef PLATFORM_DC
 	if (!MLOAD_VMUWrite(mload_vmubuf, strlen(mload_vmubuf)))

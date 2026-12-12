@@ -28,6 +28,8 @@
 #include <dc/maple.h>
 #include <dc/vmufs.h>
 #include <dc/pvr.h>
+#include <dc/sd.h>
+#include <fat/fs_fat.h>
 #endif
 
 void DrawStringScaled(int x, int y, const char *s, float factor);
@@ -488,6 +490,71 @@ Metrics_DumpUnifiedEmit(void (*emit)(const char *))
 	frz_sink = NULL;
 }
 
+#ifdef PLATFORM_DC
+/* Dump-to-SD: same text payload as the VMU saves, written to /sd as
+ * <NAME>NN.txt (first free slot). Mount is attempted once; absent
+ * card/driver just skips silently (VMU remains the fallback).
+ * Note: SD-adapter SPI shares the serial port on some setups --
+ * dumps are rare, short writes, unlike continuous serial logging. */
+qboolean
+Metrics_WriteTextToSD(const char *name, const char *text, size_t len)
+{
+	static qboolean sd_tried;
+	static qboolean sd_ok;
+	char path[64];
+	FILE *f;
+	int slot;
+
+	if (!sd_tried)
+	{
+		kos_blockdev_t bd;
+
+		sd_tried = true;
+		if (sd_init() == 0 &&
+		    sd_blockdev_for_device(&bd) == 0 &&
+		    fs_fat_init() == 0 &&
+		    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
+		{
+			sd_ok = true;
+		}
+		else
+		{
+			Com_Printf("metrics: SD unavailable, VMU only\n");
+		}
+	}
+
+	if (!sd_ok || !text || !len)
+		return false;
+
+	for (slot = 0; slot <= 99; slot++)
+	{
+		Com_sprintf(path, sizeof(path), "/sd/%s%02d.txt", name, slot);
+		f = fopen(path, "r");
+		if (!f)
+			break;
+		fclose(f);
+	}
+	if (slot > 99)
+		return false;
+
+	f = fopen(path, "w");
+	if (!f)
+		return false;
+	fwrite(text, 1, len, f);
+	fclose(f);
+	fs_fat_sync("/sd");
+	Com_Printf("SD: wrote %s (%u KB)\n", path, (unsigned)(len / 1024));
+	return true;
+}
+#else
+qboolean
+Metrics_WriteTextToSD(const char *name, const char *text, size_t len)
+{
+	(void)name; (void)text; (void)len;
+	return false;
+}
+#endif
+
 static void
 Frz_Report_f(void)
 {
@@ -617,6 +684,7 @@ Frz_SaveVMU_f(void)
 	frz_in_save = true;
 	Frz_Build();
 	Com_Printf("%s", frz_buf);
+	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
 #ifdef PLATFORM_DC
 	if (!Frz_VMUWrite(frz_buf, strlen(frz_buf)))
 		Com_Printf("frzreport_save: VMU export failed; console text above.\n");
@@ -656,6 +724,7 @@ FrzReport_Flush(void)
 	if (!frz_pending_vmu || frz_in_save)
 		return;
 	frz_in_save = true;
+	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
 #ifdef PLATFORM_DC
 	if (!Frz_VMUWrite(frz_buf, strlen(frz_buf)))
 		Com_Printf("frzreport_save: VMU export failed; console text above.\n");
