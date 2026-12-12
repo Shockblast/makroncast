@@ -246,14 +246,23 @@ void PVR_BeginFrame(void)
 			frz_stall_n = 0;
 		}
 	}
-	/* Deferred TA-fault report (see PVR_ErrHook): one line per frame
-	 * while the fault bit persists, so a hung TA also shows a serial
-	 * heartbeat instead of dying silently. */
+	/* Deferred TA-fault report (see PVR_ErrHook): rate-limited to
+	 * 1/s -- a persistent fault (e.g. ISP_OOM on every muzzle flash)
+	 * otherwise spams a line per frame. Mask still clears every
+	 * frame so distinct faults are not coalesced away silently:
+	 * bits dropped by the limiter are folded into the next print. */
 	if (pvr_err_mask) {
-		unsigned errbits = pvr_err_mask;
+		static unsigned err_accum;
+		static int err_last_ms;
+
+		err_accum |= pvr_err_mask;
 		pvr_err_mask = 0;
-		Com_Printf("PVR-ERR TA fault mask=0x%x (1=STRIP_HALT 2=INPUT_ERR 4=OVERFLOW 8=OPB_OOM 16=ISP_OOM)\n",
-			errbits);
+		if (Sys_Milliseconds() - err_last_ms >= 1000) {
+			err_last_ms = Sys_Milliseconds();
+			Com_Printf("PVR-ERR TA fault mask=0x%x (1=STRIP_HALT 2=INPUT_ERR 4=OVERFLOW 8=OPB_OOM 16=ISP_OOM)\n",
+				err_accum);
+			err_accum = 0;
+		}
 	}
 	/* Defensive: a second BeginFrame without EndFrame (stereo path in
 	 * shared cl_screen) would append to the open TA stream. Finish the
