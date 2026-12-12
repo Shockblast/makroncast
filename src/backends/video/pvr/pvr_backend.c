@@ -24,6 +24,12 @@ static qboolean frz_dumped;
 static unsigned long frz_last_frame;
 static qboolean frz_have_last;
 static int frz_stall_n;
+/* Per-frame stats cache: fetched once in PVR_BeginFrame (stall
+ * detector) and reused by PVR_TAHot, which is called per entity/flare
+ * pass -- pvr_get_stats per call was pure waste. Stats describe the
+ * last completed frame (1-frame lag, already the design). */
+static pvr_stats_t pvr_frame_stats;
+static qboolean pvr_frame_stats_valid;
 static qboolean pvr_scene_open;
 
 /* TA error IRQs (experiment 1): KOS only hooks ISP_OUTOFMEM / STRIP_HALT /
@@ -189,11 +195,11 @@ void PVR_DrawTestTriangle(void)
 void PVR_BeginFrame(void)
 {
 	int wr;
-	pvr_stats_t st;
-	int have_stats;
 	static int fpscr_bad_frames = 0;
 
 	wr = pvr_wait_ready();
+	pvr_frame_stats_valid = (wr >= 0 &&
+		pvr_get_stats(&pvr_frame_stats) == 0);
 	if (wr < 0) {
 		if (!frz_dumped) {
 			frz_dumped = true;
@@ -208,13 +214,12 @@ void PVR_BeginFrame(void)
 		 * ok) but the ISP/TSP never completes -> frame_count stalls,
 		 * the screen stays frozen while the game runs slow. The TA
 		 * timeout hook never fires in that case. */
-		have_stats = (pvr_get_stats(&st) == 0);
-		if (have_stats) {
+		if (pvr_frame_stats_valid) {
 			if (!frz_have_last) {
-				frz_last_frame = st.frame_count;
+				frz_last_frame = pvr_frame_stats.frame_count;
 				frz_have_last = true;
 				frz_stall_n = 0;
-			} else if (st.frame_count == frz_last_frame) {
+			} else if (pvr_frame_stats.frame_count == frz_last_frame) {
 				frz_stall_n++;
 				if (frz_stall_n >= FRZ_STALL_FRAMES) {
 					frz_dumped = true;
@@ -224,19 +229,19 @@ void PVR_BeginFrame(void)
 						FrzReport_AutoHook();
 				}
 			} else {
-				frz_last_frame = st.frame_count;
+				frz_last_frame = pvr_frame_stats.frame_count;
 				frz_stall_n = 0;
 			}
 		}
 	} else {
 		/* Already dumped for this stall: only re-arm on progress. */
-		have_stats = (pvr_get_stats(&st) == 0);
-		if (have_stats && frz_have_last && st.frame_count != frz_last_frame) {
+		if (pvr_frame_stats_valid && frz_have_last &&
+		    pvr_frame_stats.frame_count != frz_last_frame) {
 			frz_dumped = false;
-			frz_last_frame = st.frame_count;
+			frz_last_frame = pvr_frame_stats.frame_count;
 			frz_stall_n = 0;
-		} else if (have_stats && !frz_have_last) {
-			frz_last_frame = st.frame_count;
+		} else if (pvr_frame_stats_valid && !frz_have_last) {
+			frz_last_frame = pvr_frame_stats.frame_count;
 			frz_have_last = true;
 			frz_stall_n = 0;
 		}
@@ -298,12 +303,21 @@ PVR_TAHot(void)
 
 	if (!pvr_inited)
 		return false;
-	if (pvr_get_stats(&st) < 0)
+	if (pvr_frame_stats_valid)
+	{
+		used = (size_t)pvr_frame_stats.vtx_buffer_used;
+	}
+	else if (pvr_get_stats(&st) == 0)
+	{
+		used = (size_t)st.vtx_buffer_used;
+	}
+	else
+	{
 		return hot;
+	}
 	budget = (size_t)pvr_params.vertex_buf_size;
 	if (budget == 0)
 		return hot;
-	used = (size_t)st.vtx_buffer_used;
 	if (!hot && used >= budget - budget / 5)
 		hot = true;
 	else if (hot && used < budget * 3 / 5)
