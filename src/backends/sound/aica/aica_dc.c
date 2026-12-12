@@ -31,6 +31,7 @@
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
 #include "../../hal_sound.h"
+#include "../../hal_ram.h"
 #include "../kos_stream.h"
 
 extern void Music_Stream(void);
@@ -50,7 +51,7 @@ int al_music_queued = 0;
 /* Buffer tracker: static SPU bytes per uploaded sfx (for soundinfo /
  * metrics, same role as al_buftrack in AL/al_shared.c). */
 #define AICA_MAX_BUFTRACK 512
-static struct { unsigned int hnd; size_t size; } aica_buftrack[AICA_MAX_BUFTRACK];
+static struct { unsigned int hnd; size_t size; sfx_t *sfx; } aica_buftrack[AICA_MAX_BUFTRACK];
 static int aica_buftrack_count;
 
 static int aica_initialized = false;
@@ -75,11 +76,12 @@ static int aica_last_pan[MAX_CHANNELS];
 /* Buffer tracking                                                     */
 /* ----------------------------------------------------------------- */
 
-static void aica_track_add(unsigned int hnd, size_t size)
+static void aica_track_add(unsigned int hnd, size_t size, sfx_t *sfx)
 {
 	if (aica_buftrack_count < AICA_MAX_BUFTRACK) {
 		aica_buftrack[aica_buftrack_count].hnd = hnd;
 		aica_buftrack[aica_buftrack_count].size = size;
+		aica_buftrack[aica_buftrack_count].sfx = sfx;
 		aica_buftrack_count++;
 	}
 }
@@ -109,7 +111,7 @@ static size_t aica_track_total(void)
 
 void AL_TrackBuffer(unsigned int buf, size_t size)
 {
-	aica_track_add(buf, size);
+	aica_track_add(buf, size, NULL);
 }
 
 void AL_RemoveBuffer(unsigned int buf)
@@ -167,6 +169,132 @@ static byte *AICA_MakePlanar(const byte *data, int samples, int width)
 	return out;
 }
 
+/* Evict the oldest tracked static buffer that is not currently
+ * playing, freeing its SPU RAM for a retry. Track order is load
+ * order (removals swap the tail in), a serviceable LRU approximation.
+ * Only on the SRAM-full path: cold one-shots give way to loops and
+ * newer sounds instead of those diverting to the 3 stream voices
+ * and stealing them from each other (audible stutter). */
+static qboolean
+AICA_EvictOldestStatic(sfx_t *except)
+{
+	int i, c;
+
+	for (i = 0; i < aica_buftrack_count; i++)
+	{
+		sfx_t *cand = aica_buftrack[i].sfx;
+		sfxcache_t *csc;
+
+		if (!cand || cand == except)
+			continue;
+
+		csc = cand->cache;
+		if (!csc || csc->is_stream)
+			continue;
+		if ((unsigned int)(uintptr_t)csc->bufnum != aica_buftrack[i].hnd)
+			continue;
+
+		for (c = 0; c < s_numchannels; c++)
+		{
+			if (channels[c].sfx == cand &&
+			    (channels[c].autosound ||
+			     channels[c].end > paintedtime))
+				break;
+		}
+		if (c < s_numchannels)
+			continue;   /* currently playing */
+
+		snd_sfx_unload((sfxhnd_t)(uintptr_t)aica_buftrack[i].hnd);
+		aica_track_remove(aica_buftrack[i].hnd);
+		active_buffers--;
+		Z_Free(csc);
+		cand->cache = NULL;
+		return true;
+	}
+
+	return false;
+}
+
+/* Manual static upload bypassing KOS snd_sfx_load_raw_buf: that
+ * function stages through an aligned_alloc(size) RAM tmp that fails
+ * whenever the zone's largest hole is below the sound size (zone is
+ * near-full during gameplay), even with most of the SPU free. Here
+ * we snd_mem_malloc the SPU block and spu_memload_sq straight from
+ * the caller's RAM buffer -- no tmp. The effect struct layout mirrors
+ * snd_sfxmgr.c's private snd_effect_t as of this KOS version
+ * (locl,locr,len,rate,used,fmt,stereo,list); it is deliberately NOT
+ * linked into KOS's effect list (le_prev self-sink makes the
+ * LIST_REMOVE in snd_sfx_unload a no-op write into itself), and the
+ * trailing free() in unload resolves to ramcast (__wrap_free, verified
+ * in the final ELF), matching the Z_TagMalloc allocation. */
+typedef struct {
+	uint32_t locl, locr, len, rate, used, fmt;
+	uint16_t stereo;
+	uint16_t pad;
+	void *le_next;
+	void **le_prev;
+} aica_fake_effect_t;
+
+static sfxcache_t *
+AICA_UploadDirect(sfx_t *s, wavinfo_t *s_info, const byte *data,
+	short volume, size_t spu_size,
+	int begin_length, int end_length,
+	int attack_length, int fade_length)
+{
+	aica_fake_effect_t *eff;
+	sfxcache_t *sc;
+	uint32_t locl;
+
+	locl = snd_mem_malloc(spu_size);
+	while (!locl && AICA_EvictOldestStatic(s))
+		locl = snd_mem_malloc(spu_size);
+	if (!locl)
+		return NULL;
+
+	spu_memload_sq(locl, data, spu_size);
+
+	eff = (aica_fake_effect_t *)Z_TagMalloc(sizeof(*eff), TAG_SOUND);
+	if (!eff)
+	{
+		snd_mem_free(locl);
+		return NULL;
+	}
+
+	memset(eff, 0, sizeof(*eff));
+	eff->locl = locl;
+	eff->len = (uint32_t)s_info->samples;
+	eff->rate = (uint32_t)s_info->rate;
+	eff->fmt = 2;	/* AICA_SM_ADPCM */
+	eff->stereo = 0;
+	eff->le_prev = &eff->le_next;
+
+	sc = s->cache = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
+	if (!sc)
+	{
+		snd_sfx_unload((sfxhnd_t)(uintptr_t)eff);
+		return NULL;
+	}
+
+	sc->length = (int)(((uint64_t)s_info->samples * 1000) / (uint64_t)s_info->rate);
+	sc->loopstart = s_info->loopstart;
+	sc->width = 2;
+	sc->size = (int)spu_size;
+	sc->format = s_info->format;
+	sc->bufnum = (int)(intptr_t)eff;
+	sc->stereo = 0;
+	sc->is_stream = 0;
+	sc->volume = volume;
+	sc->begin = begin_length * 1000 / s_info->rate;
+	sc->end = end_length * 1000 / s_info->rate;
+	sc->fade = fade_length * 1000 / s_info->rate;
+	sc->attack = attack_length * 1000 / s_info->rate;
+
+	active_buffers++;
+	aica_track_add((unsigned int)(uintptr_t)eff, spu_size, s);
+
+	return sc;
+}
+
 sfxcache_t *
 AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	     int begin_length, int end_length,
@@ -177,6 +305,8 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	size_t spu_size = 0;
 	byte *planar = NULL;
 	const byte *src = data;
+	int load_bits;
+	int load_chans;
 
 	if (!s || !s_info || !data)
 		return NULL;
@@ -200,8 +330,16 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		if (!spu_size)
 			return NULL;
 
-		hnd = snd_sfx_load_raw_buf((char *)data, spu_size,
-					   (uint32_t)s_info->rate, 4, 1);
+		src = data;
+		load_bits = 4;
+		load_chans = 1;
+
+		/* Direct-to-SRAM first: no staging tmp, so no zone-hole
+		 * dependency. KOS load below remains as fallback. */
+		sc = AICA_UploadDirect(s, s_info, data, volume, spu_size,
+			begin_length, end_length, attack_length, fade_length);
+		if (sc)
+			return sc;
 	} else {
 		if (s_info->width != 1 && s_info->width != 2)
 			return NULL;
@@ -222,17 +360,62 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 			src = planar;
 		}
 
-		hnd = snd_sfx_load_raw_buf((char *)src, spu_size,
-					   (uint32_t)s_info->rate,
-					   (uint16_t)(s_info->width * 8),
-					   (uint16_t)s_info->channels);
-
-		if (planar)
-			Z_Free(planar);
+		load_bits = s_info->width * 8;
+		load_chans = s_info->channels;
 	}
 
+	hnd = snd_sfx_load_raw_buf((char *)src, spu_size,
+				   (uint32_t)s_info->rate,
+				   (uint16_t)load_bits, (uint16_t)load_chans);
 	if (hnd == SFXHND_INVALID)
+	{
+		/* Distinguish SPU-full from KOS's internal RAM tmp failing:
+		 * evict only while the largest SPU hole is too small. If
+		 * the hole already fits and the load still failed, the
+		 * failure is the RAM staging buffer inside KOS -- evicting
+		 * more buffers cannot help and just destroys the cache. */
+		size_t need = spu_size / (size_t)load_chans;
+
+		while (snd_mem_available() < need && AICA_EvictOldestStatic(s))
+			;
+		if (snd_mem_available() >= need)
+		{
+			hnd = snd_sfx_load_raw_buf((char *)src, spu_size,
+						   (uint32_t)s_info->rate,
+						   (uint16_t)load_bits,
+						   (uint16_t)load_chans);
+		}
+	}
+
+	if (planar)
+		Z_Free(planar);
+
+	if (hnd == SFXHND_INVALID)
+	{
+		/* KOS load failed (its RAM staging alloc is the usual
+		 * suspect: zone's largest hole sits below the sound size
+		 * all gameplay long). Bypass it: direct SPU upload needs
+		 * no staging buffer at all. */
+		if (s_info->format == ADPCM_FORMAT && s_info->channels == 1)
+		{
+			sc = AICA_UploadDirect(s, s_info, data, volume, spu_size,
+				begin_length, end_length, attack_length,
+				fade_length);
+			if (sc)
+				return sc;
+		}
+
+		/* Last resort: stream pool (3 voices) instead of silence. */
+		if (s_info->format == ADPCM_FORMAT)
+		{
+			sc = SFXStream_Load(s, s_info, data, volume);
+			if (sc)
+				return sc;
+		}
+		Com_DPrintf("AL_UploadSfx: snd_sfx_load_raw_buf failed for %s (%u bytes)\n",
+			s->name, (unsigned)spu_size);
 		return NULL;
+	}
 
 	sc = s->cache = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
 	sc->length = (int)(((uint64_t)s_info->samples * 1000) / (uint64_t)s_info->rate);
@@ -250,7 +433,7 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 	sc->attack = attack_length * 1000 / s_info->rate;
 
 	active_buffers++;
-	aica_track_add((unsigned int)(uintptr_t)hnd, spu_size);
+	aica_track_add((unsigned int)(uintptr_t)hnd, spu_size, s);
 
 	return sc;
 }
@@ -604,7 +787,14 @@ AICA_AddLoopSounds(void)
 		sc = sfx->cache;
 
 		if (!sc)
-			continue;
+		{
+			/* Lazy load: registration no longer preloads into SPU
+			 * RAM (2 MB fills before the ambient set is reached);
+			 * upload on the first frame the loop is audible. */
+			sc = S_LoadSound(sfx);
+			if (!sc)
+				continue;
+		}
 
 		num = (cl.frame.parse_entities + i) & (MAX_PARSE_ENTITIES - 1);
 		ent = &cl_parse_entities[num];

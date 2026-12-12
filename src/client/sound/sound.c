@@ -407,6 +407,13 @@ S_LoadSound(sfx_t *s)
 	int fade_length = 0;
 	int end_length = 0;
 	char *name;
+#ifdef USE_AICA
+	/* Re-promotion throttle ring (see cache-hit branch below). */
+	static struct { sfx_t *sfx; int last; } repromote_log[32];
+	static int repromote_next;
+	int ri;
+	qboolean repromote_tried;
+#endif
 
 	if (s->name[0] == '*')
 	{
@@ -415,6 +422,48 @@ S_LoadSound(sfx_t *s)
 
 	/* see if still in memory */
 	sc = s->cache;
+
+#ifdef USE_AICA
+	/* Stream-diverted caches are a last resort (3 stream voices,
+	 * loops steal them from each other audibly). Periodically try
+	 * to promote back to a static buffer: SRAM room changes as
+	 * sounds come and go, and the upload path evicts cold buffers
+	 * when full. Throttled globally; on failure the reload below
+	 * re-diverts to stream, so worst case is one file read per
+	 * interval per diverted sound. */
+	/* Only short diverted sounds can ever promote: genuine longs
+	 * (>65534 samples = >32767 ADPCM bytes) can never fit a static
+	 * voice, and re-reading their files here would be pure seek
+	 * waste on every playsound. */
+	if (sc && sc->is_stream && sc->size <= 32767)
+	{
+		/* Per-sfx throttle (ring of recent attempts): a global
+		 * throttle let one frequently-played sound (spark2) win
+		 * every attempt slot and starve the actual loops. */
+		repromote_tried = false;
+
+		for (ri = 0; ri < 32; ri++)
+		{
+			if (repromote_log[ri].sfx == s)
+			{
+				repromote_tried = (paintedtime - repromote_log[ri].last <= 3000);
+				break;
+			}
+		}
+
+		if (!repromote_tried &&
+		    AL_GetTotalBytes() < (size_t)(1536 * 1024))
+		{
+			repromote_log[repromote_next].sfx = s;
+			repromote_log[repromote_next].last = paintedtime;
+			repromote_next = (repromote_next + 1) & 31;
+			AL_DeleteSfx(s);
+			Z_Free(sc);
+			s->cache = NULL;
+			sc = NULL;
+		}
+	}
+#endif
 
 	if (sc)
 	{
@@ -843,6 +892,9 @@ S_EndRegistration(void)
 {
 	int i;
 	sfx_t *sfx;
+#ifdef USE_AICA
+	int resident;
+#endif
 #if ENABLE_METRICS
 	int mload_t0;
 	sfxcache_t *mload_sc;
@@ -871,7 +923,11 @@ S_EndRegistration(void)
 		}
 	}
 
-	/* load everything in */
+	/* Load everything in. On native AICA the uploads now go direct
+	 * (no RAM staging tmp) with SRAM eviction as backstop, so the
+	 * full set fits or degrades by eviction instead of failing --
+	 * measured at the end of this function. (The interim lazy-load
+	 * experiment is reverted pending that measurement.) */
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
 	{
 		if (!sfx->name[0])
@@ -902,6 +958,17 @@ S_EndRegistration(void)
 		}
 #endif
 	}
+
+#ifdef USE_AICA
+	resident = 0;
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+	{
+		if (sfx->cache && !sfx->cache->is_stream)
+			resident++;
+	}
+	Com_Printf("S_EndRegistration: %i/%i sfx static resident, %u KB tracked in SRAM\n",
+		resident, num_sfx, (unsigned)(AL_GetTotalBytes() / 1024));
+#endif
 
 	s_registering = false;
 }

@@ -572,8 +572,9 @@ sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
 	    info->rate != 11025)
 		return NULL;
 
-	if (info->samples <= SFXSTREAM_MAX_SAMPLES)
-		return NULL;
+	/* No minimum-length gate here: the long-sound caller already
+	 * filters by length, and AL_UploadSfx diverts SHORT sounds whose
+	 * static upload failed on SRAM-full through this same path. */
 
 	bytes = info->samples >> 1;
 
