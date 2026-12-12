@@ -21,6 +21,23 @@ lightmap atlas). The two known ways out are:
      styles and r_dynamic 1 keep working): one pass, VRAM unchanged,
      pays in vertices instead.
 
+Classification layers (per lit surface, from its lightdata samples):
+
+  L1 flat: luminance stddev at/below --flat-std (default 5/255) -> the
+      base can carry the light as a vertex color and the multiply pass
+      is skipped for that surface. Styles and dynamic lights stay live
+      (the vertex path samples them at runtime).
+  L2 bake: the remaining single-style surfaces, ranked by world area
+      per baked byte and filled greedily up to --bake-budget-mb
+      (default 2 MB): those get tex*LM(+glow) baked at cook time,
+      one pass, at the cost of freezing their (single) style.
+      Multi-style surfaces are excluded from L2.
+
+Areas are world-units^2 (texel extent x texinfo scale): a proxy for
+screen pixels and therefore for multiply-pass fragments saved, not a
+viewpoint measurement. The measured viewpoint remains the ground
+truth for absolute ms (IA/investigacion-metricas.md section 8).
+
 Estimates (all RGB565 = 2 B/texel unless noted):
 
   lm_atlas   : today's lightmap cost. luxels = (ext>>4 + 1) per axis,
@@ -110,7 +127,8 @@ def section_blob(data, secs, sid):
 
 
 def parse_faces(blob):
-    """Yield (firstedge, numedges, texinfo_idx, texmins, extents, lightofs)."""
+    """Yield (firstedge, numedges, flags, texinfo_idx, texmins, extents,
+    styles, lightofs)."""
     n = len(blob) // FACE_STRIDE
     for i in range(n):
         off = i * FACE_STRIDE
@@ -118,9 +136,35 @@ def parse_faces(blob):
             struct.unpack_from("<iHHIi", blob, off)
         texmin_s, texmin_t, ext_s, ext_t = \
             struct.unpack_from("<hhhh", blob, off + 16)
+        styles = blob[off + 24:off + 28]
         lightofs, = struct.unpack_from("<i", blob, off + 28)
         yield (firstedge, numedges, flags, texinfo_idx,
-               texmin_s, texmin_t, ext_s, ext_t, lightofs)
+               texmin_s, texmin_t, ext_s, ext_t, styles, lightofs)
+
+
+def lm_stats(lightdata, lightofs, lx, ly):
+    """(mean, stddev, min, max) of luminance over the first style map.
+
+    Same sampling the engine does in PVR_LightVertex: texel (x, y) at
+    lightofs + (y * lx + x) * 3, RGB triplets. Sampling is strided to at
+    most ~2048 texels per face; the estimate is for classification, not
+    for baking.
+    """
+    count = lx * ly
+    if count <= 0 or lightofs < 0 or lightofs + count * 3 > len(lightdata):
+        return None
+    step = max(1, count // 2048)
+    vals = []
+    base = lightofs
+    for i in range(0, count, step):
+        o = base + i * 3
+        vals.append((lightdata[o] + lightdata[o + 1] +
+                     lightdata[o + 2]) / 3.0)
+    if not vals:
+        return None
+    mean = sum(vals) / len(vals)
+    var = sum((v - mean) * (v - mean) for v in vals) / len(vals)
+    return (mean, math.sqrt(var), min(vals), max(vals))
 
 
 def parse_texinfo(blob):
@@ -166,12 +210,13 @@ def find_texture(dirs, name):
     return None
 
 
-def analyze(map_path, tex_dirs, verbose=False):
+def analyze(map_path, tex_dirs):
     data, secs = read_mcbsp(map_path)
     faces = list(parse_faces(section_blob(data, secs, SEC_RFACE)))
     texinfo = parse_texinfo(section_blob(data, secs, SEC_RTEXINFO))
     names = parse_texnames(section_blob(data, secs, SEC_RTEXNAME))
-    lightdata = len(section_blob(data, secs, SEC_LIGHTDATA))
+    lightblob = section_blob(data, secs, SEC_LIGHTDATA)
+    lightdata = len(lightblob)
 
     n_lit = 0
     luxels = 0
@@ -181,8 +226,11 @@ def analyze(map_path, tex_dirs, verbose=False):
     verts_b = {n: 0 for n in SUBDIV_STEPS}
     reps = []
     missing_tex = set()
+    # classification records: (stddev, range, world area, a2 texels, nstyles)
+    cls = []
 
-    for (firstedge, numedges, flags, ti, tms, tmt, es, et, lightofs) in faces:
+    for (firstedge, numedges, flags, ti, tms, tmt, es, et,
+         styles, lightofs) in faces:
         if lightofs < 0 or es <= 0 or et <= 0:
             continue          # unlit (sky/trigger/vertex-lit) surface
         n_lit += 1
@@ -199,7 +247,7 @@ def analyze(map_path, tex_dirs, verbose=False):
 
         verts_now += numedges
 
-        # B: world extent from texinfo scale, then a 16-unit grid
+        # B: world extent from texinfo scale, then a subdivision grid
         if 0 <= ti < len(texinfo):
             sl, tl = texinfo[ti]
         else:
@@ -210,6 +258,14 @@ def analyze(map_path, tex_dirs, verbose=False):
             gx = int(ws // step) + 2
             gy = int(wt // step) + 2
             verts_b[step] += gx * gy
+
+        # classification record for the flat/bake layers
+        nstyles = sum(1 for b in styles if b != 0xFF)
+        st = lm_stats(lightblob, lightofs, lx, ly)
+        if st is not None:
+            _mean, std, lo, hi = st
+            area = max(ws * wt, 1.0)
+            cls.append((std, hi - lo, area, tb, max(nstyles, 1)))
 
         # repetition factor of the texture over this surface
         tn = names[ti] if 0 <= ti < len(names) else ""
@@ -231,8 +287,55 @@ def analyze(map_path, tex_dirs, verbose=False):
         "reps": reps,
         "missing": missing_tex,
         "lightdata": lightdata,
+        "cls": cls,
         "name": os.path.basename(map_path),
     }
+
+
+def classify(cls, flat_std, budget_bytes, vq=False):
+    """Layer estimates from the per-surface records.
+
+    Flat: stddev <= flat_std -> fold into the base vertex color, no
+    multiply pass (styles/dynamics stay live in the vertex path).
+    Bake: the remaining single-style surfaces, ranked by world area per
+    baked byte (TA fragments saved per VRAM byte), filled greedily
+    until the budget is exhausted. Multi-style surfaces are excluded
+    (their summed styles freeze badly).
+
+    Returns (flat_area_pct, baked_area_pct, baked_count, baked_mb,
+    area_by_stddev_bucket).
+    """
+    total_area = sum(c[2] for c in cls)
+    if not total_area:
+        return (0.0, 0.0, 0, 0.0, [])
+
+    buckets = [0.0] * 6
+    edges = (2.0, 5.0, 10.0, 20.0, 40.0)
+    for (std, _rng, area, _tb, _ns) in cls:
+        for i, e in enumerate(edges):
+            if std <= e:
+                buckets[i] += area
+                break
+        else:
+            buckets[5] += area
+
+    flat_area = sum(c[2] for c in cls if c[0] <= flat_std)
+    bpp = 0.5 if vq else float(RGB565_BYTES)
+    cands = [(c[2] / (c[3] * bpp), c) for c in cls
+             if c[0] > flat_std and c[4] == 1]
+    cands.sort(key=lambda t: -t[0])
+    spent = 0.0
+    baked_area = 0.0
+    baked_n = 0
+    for _ratio, c in cands:
+        cost = c[3] * bpp
+        if spent + cost > budget_bytes:
+            continue        # greedy with skip: smaller wins may still fit
+        spent += cost
+        baked_area += c[2]
+        baked_n += 1
+    return (pct(flat_area, total_area), pct(baked_area, total_area),
+            baked_n, mb(spent), [pct(b, total_area) for b in buckets])
 
 
 def vmult(now, then):
@@ -247,7 +350,7 @@ def pct(x, total):
     return 100.0 * x / total if total else 0.0
 
 
-def report(r, verbose=False):
+def report(r, verbose=False, flat_std=5.0, bake_budget_mb=2.0):
     if not r["lit"]:
         print(f"{r['name']:20s} no lit surfaces")
         return
@@ -308,6 +411,22 @@ def report(r, verbose=False):
         print(f"        {step:2d}u grid: {vf:6.0f} verts/frame, "
               f"world CPU ~{lo:.1f}-{hi:.1f} ms "
               f"(today ~{today_ms:.1f} ms, 2 passes)")
+    # classification layers: flat stddev buckets (area-weighted) and the
+    # budgeted bake subset. Area is world units^2 (texel extent x texinfo
+    # scale): a proxy for screen pixels, not a viewpoint measurement.
+    budget = int(bake_budget_mb * 1024 * 1024)
+    fa, ba, bn, bmp, bucks = classify(r["cls"], flat_std, budget)
+    _fa2, ba_vq, bn_vq, _bmp2, _b2 = classify(r["cls"], flat_std,
+                                              budget, vq=True)
+    print(f"   L1 flat (std<={flat_std:g})   : {fa:5.1f}% of lit area "
+          f"-> fold to vertex color, multiply pass skipped")
+    print(f"   L2 bake <= {bake_budget_mb:g} MB : +{ba:4.1f}% RGB565 "
+          f"({bn} surfs, {bmp:.2f} MB) / +{ba_vq:4.1f}% VQ "
+          f"({bn_vq} surfs) -- combined removable "
+          f"~{fa + ba:.0f}% (RGB565) / ~{fa + ba_vq:.0f}% (VQ) of "
+          f"multiply fragments")
+    print(f"      stddev area buckets <=2/2-5/5-10/10-20/20-40/>40: " +
+          "/".join(f"{b:.0f}" for b in bucks) + "%")
     if r["missing"]:
         print(f"   textures unresolved: {len(r['missing'])} of "
               f"{len(reps) + len(r['missing'])} "
@@ -333,6 +452,11 @@ def main(argv):
         repo, "gamedata", "assets"),
         help="staging tree with original-dim PNGs (repetition factor)")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--flat-std", type=float, default=5.0,
+                    help="luminance stddev at/below which a surface "
+                         "counts as flat (0-255 scale)")
+    ap.add_argument("--bake-budget-mb", type=float, default=2.0,
+                    help="VRAM budget for the selective-bake layer")
     ap.add_argument("names", nargs="*", help="map names (default: all)")
     args = ap.parse_args(argv[1:])
 
@@ -357,7 +481,8 @@ def main(argv):
             rc = 1
             continue
         try:
-            report(analyze(p, [args.tex, args.base], args.verbose), args.verbose)
+            report(analyze(p, [args.tex, args.base]), args.verbose,
+                   args.flat_std, args.bake_budget_mb)
         except ValueError as e:
             print(f"{p}: {e}")
             rc = 1
