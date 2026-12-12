@@ -1336,6 +1336,20 @@ CL_ParseStartSoundPacket(void)
 			volume, attenuation, ofs);
 }
 
+/* Illegible-message forensics: hex around the desync point. */
+static void
+CL_DumpMessageTail(int cmd)
+{
+	int i;
+
+	Com_Printf("bad cmd %i at readcount %i/%i seq=%u around:",
+		cmd, net_message.readcount, net_message.cursize,
+		cls.netchan.incoming_sequence);
+	for (i = 0; i < net_message.cursize && i < 1400; i++)
+		Com_Printf(" %02x", net_message.data[i]);
+	Com_Printf("\n");
+}
+
 void
 CL_ParseServerMessage(void)
 {
@@ -1377,6 +1391,7 @@ CL_ParseServerMessage(void)
 		switch (cmd)
 		{
 			default:
+				CL_DumpMessageTail(cmd);
 				Com_Error(ERR_DROP, "%s: Illegible server message\n",
 					__func__);
 				return;
