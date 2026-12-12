@@ -217,8 +217,10 @@ static qboolean frz_pending_vmu;
 static uint8_t frz_packed[FRZ_PACKED_MAX];
 #endif
 
+static void (*frz_sink)(const char *);
+
 static void
-Frz_Emit(const char *line)
+Frz_Append(const char *line)
 {
 	int room;
 	int n;
@@ -232,6 +234,15 @@ Frz_Emit(const char *line)
 	memcpy(frz_buf + frz_pos, line, (size_t)n);
 	frz_pos += n;
 	frz_buf[frz_pos] = '\0';
+}
+
+static void
+Frz_Emit(const char *line)
+{
+	if (frz_sink)
+		frz_sink(line);
+	else
+		Frz_Append(line);
 }
 
 /* File-only grouping (overlay unchanged). Emit order:
@@ -265,9 +276,11 @@ Frz_Group(const char *name)
 	if (!strncmp(name, "R_Render", 8) || !strncmp(name, "R_Frame", 7) ||
 	    !strncmp(name, "R_Begin", 7) || !strncmp(name, "R_End", 5))
 		return 7;
+	if (!strncmp(name, "HW_", 3))
+		return 9;
 	if (!strncmp(name, "R_", 2))
 		return 8;
-	return 9;
+	return 10;
 }
 
 static const char *
@@ -292,6 +305,8 @@ Frz_GroupName(int g)
 		n = "frame";
 	else if (g == 8)
 		n = "render-other";
+	else if (g == 9)
+		n = "hw-counters";
 	return n;
 }
 
@@ -405,7 +420,7 @@ Frz_Build(void)
 #endif
 
 	count = Metrics_GetCount();
-	for (g = 1; g <= 9; g++) {
+	for (g = 1; g <= 10; g++) {
 		shown = 0;
 		for (i = 0; i < count; i++) {
 			const metric_display_t *m;
@@ -424,9 +439,9 @@ Frz_Build(void)
 				Com_sprintf(line, sizeof(line), "FRZ %s %.0f\n",
 					m->name, m->total_time_ms);
 			else if (m->is_timer)
-				Com_sprintf(line, sizeof(line), "FRZ %s %.4f (%u)\n",
+				Com_sprintf(line, sizeof(line), "FRZ %s %.4f (%u) max=%.3f\n",
 					m->name, m->frame_value,
-					(unsigned)m->frame_count);
+					(unsigned)m->frame_count, m->max_time_ms);
 			else
 				Com_sprintf(line, sizeof(line), "FRZ %s %.0f (%u)\n",
 					m->name, m->frame_value,
@@ -434,8 +449,43 @@ Frz_Build(void)
 			Frz_Emit(line);
 		}
 	}
+	/* Lifetime totals (persistent counters only): the grouped pass
+	 * above shows last-frame values; session totals live here. */
+	Frz_Emit("FRZ-GROUP lifetime\n");
+	shown = 0;
+	for (i = 0; i < count; i++) {
+		const metric_display_t *m;
+		m = Metrics_GetDisplay(i);
+		if (!m || !m->name[0] || m->is_gauge || !m->is_persistent)
+			continue;
+		if (m->total_count == 0)
+			continue;
+		shown = 1;
+		if (m->is_timer)
+			Com_sprintf(line, sizeof(line), "FRZ-LIFE %s %.3f (%u)\n",
+				m->name, m->total_value,
+				(unsigned)m->total_count);
+		else
+			Com_sprintf(line, sizeof(line), "FRZ-LIFE %s %.0f (%u)\n",
+				m->name, m->total_value,
+				(unsigned)m->total_count);
+		Frz_Emit(line);
+	}
+	if (!shown)
+		Frz_Emit("FRZ-LIFE (none)\n");
+
 	Com_sprintf(line, sizeof(line), "FRZ-END map=%s\n", mapname);
 	Frz_Emit(line);
+}
+
+/* Unified dump emitter for metrics.c (metrics_dump): same grouped
+ * snapshot as the freeze report, through the caller's sink. */
+void
+Metrics_DumpUnifiedEmit(void (*emit)(const char *))
+{
+	frz_sink = emit;
+	Frz_Build();
+	frz_sink = NULL;
 }
 
 static void

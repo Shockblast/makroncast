@@ -133,6 +133,10 @@ Metrics_EmitVMU(const char *line)
 	metrics_vmubuf[metrics_vmupos] = '\0';
 }
 
+/* Unified grouped dump emitter (strong impl in cl_metrics.c, always
+ * linked there; absent on dedicated builds -> flat fallback below). */
+__attribute__((weak)) void Metrics_DumpUnifiedEmit(void (*emit)(const char *));
+
 /* Map + view context. The strong impl lives in cl_metrics.c (it owns
  * cl.refdef); this weak "?" fallback keeps dedicated builds linking. */
 __attribute__((weak)) void
@@ -161,6 +165,14 @@ Metrics_DumpEmit(void (*emit)(const char *))
 	vec3_t viewang;
 	int i;
 	int shown;
+
+	/* Unified grouped snapshot (same content as the freeze report:
+	 * context header, PVR line, subsystem groups, lifetime totals). */
+	if (Metrics_DumpUnifiedEmit)
+	{
+		Metrics_DumpUnifiedEmit(emit);
+		return;
+	}
 
 	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
 	Com_sprintf(line, sizeof(line),
