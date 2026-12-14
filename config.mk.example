@@ -73,4 +73,7 @@ WITH_RAMCAST_WRAP := yes
 # Build and link libramcast_debug_pc{32,}.a for heap canaries, leak
 # detection, and crash dumps in debug mode. Requires ramcast repo installed in kosaio
 # built with './ramcast pc32' or './ramcast pc'.
-WITH_RAMCAST_DEBUG := yes
+# Keep 'no' by default: canary builds abort on heap corruption without a
+# visible serial terminal (silent freeze on SD/DreamShell boots). Turn on
+# only for a debugging session with a serial capture.
+WITH_RAMCAST_DEBUG := no
