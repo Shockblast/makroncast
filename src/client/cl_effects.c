@@ -1420,15 +1420,33 @@ CL_RocketTrail(vec3_t start, vec3_t end, centity_t *old)
 	}
 }
 
+/* Particle budget per rail trail. Stock Q2 spawns ~1 spark per map unit
+ * plus ~1 core particle per unit (the second loop advances 0.75 but the
+ * int counter decrements 1), i.e. ~2 per unit: a long shot (1000+ units)
+ * eats the whole 2048-particle pool, truncating the beam and leaving
+ * nothing for other effects. On PVR that is ~21 ms in R_DrawParticles
+ * plus a ~100 ms TA/autosort tail (measured: bench_simple, MKMETR00).
+ * Spreading a fixed budget over the beam keeps the full trail, looks the
+ * same (spark sprites are several units wide) and caps the cost. */
+#ifdef PLATFORM_DC
+#define RAIL_MAX_SPARKS 224
+#define RAIL_MAX_CORE   112
+#endif
+
 void
 CL_RailTrail(vec3_t start, vec3_t end)
 {
 	vec3_t move;
 	vec3_t vec;
+	vec3_t step;
 	int len;
+	int nparticles;
 	int j;
 	cparticle_t *p;
+	float stride;
+#ifndef PLATFORM_DC
 	float dec;
+#endif
 	vec3_t right, up;
 	int i;
 	float d, c, s;
@@ -1447,7 +1465,15 @@ CL_RailTrail(vec3_t start, vec3_t end)
 
 	MakeNormalVectors(vec, right, up);
 
-	for (i = 0; i < len; i++)
+#ifdef PLATFORM_DC
+	nparticles = (len > RAIL_MAX_SPARKS) ? RAIL_MAX_SPARKS : len;
+#else
+	nparticles = len;
+#endif
+	stride = (nparticles > 0) ? (float)len / (float)nparticles : 1.0f;
+	VectorScale(vec, stride, step);
+
+	for (i = 0; i < nparticles; i++)
 	{
 		if (!free_particles)
 		{
@@ -1462,15 +1488,17 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		p->time = time;
 		VectorClear(p->accel);
 
+		/* Helix pitch follows distance travelled, not the particle
+		 * index, so the budgeted (DC) and stock (PC) trails look
+		 * alike. */
+		d = (float)i * stride * 0.1f;
 #ifdef PLATFORM_DC
 		/* One FSCA pair per particle per rocket per frame instead of
 		 * 2 double libm calls (same pattern as the teleport splash). */
-		d = i * 0.1f;
 		sc = shz_sincosf(d);
 		c = sc.cos;
 		s = sc.sin;
 #else
-		d = i * 0.1f;
 		c = (float)cos(d);
 		s = (float)sin(d);
 #endif
@@ -1488,13 +1516,28 @@ CL_RailTrail(vec3_t start, vec3_t end)
 			p->vel[j] = dir[j] * 6;
 		}
 
-		VectorAdd(move, vec, move);
+		VectorAdd(move, step, move);
 	}
 
-	dec = 0.75;
-	VectorScale(vec, dec, vec);
+	/* Core glow along the beam: same budget approach. Stock advances
+	 * 0.75 per particle over 0.75*len, so the core hugs the first
+	 * three quarters -- preserved (stride_core spans the same segment
+	 * with the DC cap). */
 	VectorCopy(start, move);
-
+#ifdef PLATFORM_DC
+	nparticles = (len > RAIL_MAX_CORE) ? RAIL_MAX_CORE : len;
+	stride = (nparticles > 0) ? (0.75f * (float)len / (float)nparticles)
+				  : 0.75f;
+	VectorScale(vec, stride, step);
+	for (i = 0; i < nparticles; i++)
+	{
+		if (!free_particles)
+		{
+			return;
+		}
+#else
+	dec = 0.75f;
+	VectorScale(vec, dec, vec);
 	while (len > 0)
 	{
 		len -= dec;
@@ -1503,6 +1546,7 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		{
 			return;
 		}
+#endif
 
 		p = free_particles;
 		free_particles = p->next;
@@ -1523,7 +1567,11 @@ CL_RailTrail(vec3_t start, vec3_t end)
 			p->accel[j] = 0;
 		}
 
+#ifdef PLATFORM_DC
+		VectorAdd(move, step, move);
+#else
 		VectorAdd(move, vec, move);
+#endif
 	}
 }
 
