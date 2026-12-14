@@ -7,12 +7,13 @@
 # PLATFORM: dreamcast, pc
 PLATFORM := pc
 
-# --- Sound Backend ---
-# off: silent build (null backends) | aldc: OpenAL wrapper (default, fallback)
+# --- Sound Backend (Dreamcast, on PC the default is OpenAL) ---
+# off: silent build (null backends)
+# aldc: OpenAL wrapper (default, fallback)
 # aica: native KOS AICA (Dreamcast only, no -lAL/-lpthread)
 SND_BACKEND := aica
 
-# Enable ROQ video playback
+# Enable ROQ video playback (PC/DC, highly recommended for DC)
 USE_ROQ := yes
 
 # Enable HTTP downloads via libcurl (PC only, requires libcurl-dev)
@@ -30,10 +31,10 @@ USE_CURL := yes
 USE_CLASSIC_SAVES := no
 
 # --- Input / Video Backend (Dreamcast) ---
-# SDL2-DC fallback (native Maple is the default).
+# Maple is the default
+# SDL2-DC fallback
 # yes: current SDL2 implementation (in_sdl_dc + vid_sdl_dc).
 # no (default, route B): native Maple/KOS (in_maple_dc + vid_kos_dc);
-#      the link breaks on purpose until F1.
 WITH_SDL2 := no
 
 # --- PC Specifics ---
@@ -41,7 +42,7 @@ WITH_SDL2 := no
 PC_RAM_MB := 32
 
 # Target architecture: 64 (native) or 32 (32-bit compat).
-PC_ARCH := 64
+PC_ARCH := 32
 
 # --- Dreamcast Specifics ---
 # Top-of-RAM reserve (KB) for KOS's own raw heap, above the ramcast pool.
@@ -70,6 +71,6 @@ WITH_RAMCAST_WRAP := yes
 
 # --- Ramcast Debug Companion ---
 # Build and link libramcast_debug_pc{32,}.a for heap canaries, leak
-# detection, and crash dumps in debug mode. Requires ramcast repo
+# detection, and crash dumps in debug mode. Requires ramcast repo installed in kosaio
 # built with './ramcast pc32' or './ramcast pc'.
-WITH_RAMCAST_DEBUG := no
+WITH_RAMCAST_DEBUG := yes
