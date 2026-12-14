@@ -569,10 +569,23 @@ Metrics_EnsureSDMounted(void)
 			{ SD_IF_SCI, true },
 			{ SD_IF_SCIF, true },
 		};
+		char work[MAX_OSPATH];
+		qboolean live_sd;
 		int attempt;
 		uint8_t ptype;
 
 		sd_tried = true;
+
+		/* Never bring up a second FAT driver over the card the game
+		 * itself is running from. DreamShell/mounting quirks aside, two
+		 * libkosfat mounts (or a mount racing the loader's view) can
+		 * corrupt the directory: the field report was a game folder
+		 * that vanished after writing a report and powering off. If
+		 * /sd is already mounted we just adopt it (normal I/O); if it
+		 * is not and the game lives there, fall back to VMU-only. */
+		Sys_GetWorkDir(work, sizeof(work));
+		live_sd = (strncmp(work, "/sd", 3) == 0);
+
 		/* Sys_DCMountSD may already have mounted /sd at boot. A
 		 * second fs_fat_mount("/sd") always fails in the VFS
 		 * handler add (and its shutdown path frees the fresh
@@ -580,9 +593,13 @@ Metrics_EnsureSDMounted(void)
 		if (stat("/sd", &sd_stat) == 0 && S_ISDIR(sd_stat.st_mode))
 		{
 			sd_ok = true;
-			Com_Printf("metrics: SD already mounted\n");
+			Com_Printf("metrics: SD already mounted%s\n",
+				live_sd ? " (live game card, adopt only)" : "");
 		}
-		for (attempt = 0; attempt < 2 && !sd_ok; attempt++)
+		if (!sd_ok && live_sd)
+			Com_Printf("metrics: game lives on /sd, not remounting the live card (VMU only)\n");
+
+		for (attempt = 0; attempt < 2 && !sd_ok && !live_sd; attempt++)
 		{
 			/* Partition-0 blockdev: see Sys_DCMountSD. The
 			 * whole-device variant (start_block=0) makes
