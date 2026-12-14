@@ -113,7 +113,8 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 		// Pause if single player
 		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
 		qboolean is_multiplayer = (maxclients && maxclients->value > 1);
-		if (!is_multiplayer && !cl.attractloop) {
+		if (!is_multiplayer && !cl.attractloop &&
+		    (!cl_unpaused_menus || !cl_unpaused_menus->value)) {
 			Cvar_Set("paused", "1");
 		}
 	}

@@ -107,7 +107,8 @@ Con_ToggleConsole_f(void)
 		cls.key_dest = key_console;
 
 		if ((Cvar_VariableValue("maxclients") == 1) &&
-			Com_ServerState())
+			Com_ServerState() &&
+			(!cl_unpaused_menus || !cl_unpaused_menus->value))
 		{
 			Cvar_Set("paused", "1");
 
