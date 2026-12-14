@@ -19,6 +19,14 @@ size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 }
 
 /*
+ * IO_FWrite
+ */
+size_t IO_FWrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
+{
+	return fwrite(ptr, size, nmemb, stream);
+}
+
+/*
  * IO_FSeek
  */
 int IO_FSeek(FILE *stream, long offset, int whence)

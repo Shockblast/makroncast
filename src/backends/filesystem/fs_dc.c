@@ -27,7 +27,13 @@ FILE *IO_FOpen(const char *path, const char *mode)
 	}
 	else if (strchr(mode, 'a'))
 	{
-		kos_mode = (has_plus ? O_RDWR : O_WRONLY) | O_CREAT | O_APPEND;
+		/* Never pass O_APPEND to the VFS: libkosfat's write-side
+		 * mode check (mode & O_MODE_MASK == 0x0f, append bit 0x08
+		 * inside the mask) rejects every write on append fds
+		 * with EBADF -- writes silently vanish. Emulate append
+		 * here instead: O_RDWR|O_CREAT, then seek to end once
+		 * the fd is open (COMPLETED below). */
+		kos_mode = O_RDWR | O_CREAT;
 	}
 	else if (strchr(mode, 'r'))
 	{
@@ -39,6 +45,10 @@ FILE *IO_FOpen(const char *path, const char *mode)
 	{
 		return NULL;
 	}
+
+	/* Append emulation (see 'a' branch above): start at EOF. */
+	if (strchr(mode, 'a'))
+		fs_seek(fd, 0, SEEK_END);
 
 	// Shift file descriptor by +1 to prevent fd == 0 (valid descriptor)
 	// from being cast and returned as NULL (0), which would indicate failure.
@@ -81,6 +91,30 @@ size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 	}
 
 	return (size_t)bytes_read / size;
+}
+
+/*
+ * IO_FWrite (Dreamcast Native VFS)
+ */
+size_t IO_FWrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
+{
+	ssize_t bytes_written;
+
+	if (!stream || !ptr || size == 0 || nmemb == 0)
+	{
+		return 0;
+	}
+
+	/* The stream is a shifted file descriptor, not a stdio FILE. */
+	file_t fd = (file_t)(intptr_t)stream - 1;
+
+	bytes_written = fs_write(fd, ptr, size * nmemb);
+	if (bytes_written < 0)
+	{
+		return 0;
+	}
+
+	return (size_t)bytes_written / size;
 }
 
 /*

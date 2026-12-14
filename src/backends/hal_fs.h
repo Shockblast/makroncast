@@ -10,6 +10,7 @@
 
 FILE*  IO_FOpen(const char *path, const char *mode);
 size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream);
+size_t IO_FWrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 int    IO_FSeek(FILE *stream, long offset, int whence);
 long   IO_FTell(FILE *stream);
 int    IO_FClose(FILE *stream);
