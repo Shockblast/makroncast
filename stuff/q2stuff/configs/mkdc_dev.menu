@@ -42,6 +42,7 @@ color = disabled #7f7f7f
     action ">> CAMPAIGN START <<"     "skill 3 ; map base1"
     action ">> WASTE1 START <<"       "skill 3 ; map waste1"
     action ">> POWER2 START <<"       "skill 3 ; map POWER2"
+    action ">> TRAIN START <<"       "skill 3 ; map train"
     action ">> PLAY IDLOG <<"         "map idlog.cin"
     action ">> PLAY INTRO <<"         "map ntro.cin"
     blank
@@ -137,6 +138,7 @@ color = disabled #7f7f7f
 #ifdef PLATFORM_DC
     action "memory map"          "mem_map"
     action "memory stats"        "mem_stats"
+    action "memory check (guards)" "mem_check"
 #endif
 #ifdef ENABLE_METRICS
     action "mem peaks"             "mem_peaks"
@@ -166,6 +168,7 @@ color = disabled #7f7f7f
     blank
     separator "vmu saves"
     toggle "vmu debug traces"  $vmu_debug
+    toggle "status checkpoints (SD)" $cl_status_vmu
     action "save vmu quick"    "savevmu quick_vmu"
     action "load vmu quick"    "loadvmu quick_vmu"
     action "check vmu quick"   "vmu_check quick_vmu"
