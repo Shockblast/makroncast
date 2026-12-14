@@ -623,8 +623,19 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	if (ft_check) {
 		FS_FCloseFile(ft_check);
 
-		Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
+		/* dreamroq reads loose OS files only, so resolve against
+		 * the real basedir first (SD loose boots: /sd/quake2; CDI
+		 * boots: /cd) -- hardcoding /cd silently skipped every
+		 * cinematic when booting from SD. The /cd forms remain as
+		 * fallbacks for basedir mismatches. */
+		Com_sprintf(os_path, sizeof(os_path), "%s/%s/%s",
+			Cvar_VariableString("basedir"), FS_Gamedir(), roq_name);
 		ft_os = fopen(os_path, "rb");
+
+		if (!ft_os) {
+			Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
+			ft_os = fopen(os_path, "rb");
+		}
 
 		if (!ft_os) {
 			Com_sprintf(os_path, sizeof(os_path), "/cd/baseq2/%s", roq_name);
@@ -633,7 +644,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 
 		if (!ft_os) {
 			/* FS sees it (pak/pk3/search path) but dreamroq only
-			 * reads loose files off /cd: report instead of
+			 * reads loose files: report instead of
 			 * hanging on a bogus path and skipping silently. */
 			Com_DPrintf("ROQ: %s on search path but not on disc, skipping\n", roq_name);
 			SCR_FinishCinematic();
