@@ -178,7 +178,7 @@ def _load_config() -> Config:
     dcemu = stuff / "dreamcast" / "emu"
     kwargs.setdefault("DEE_BIN", dcemu / "Deecy")
     kwargs.setdefault("NULLDC3_BIN", dcemu / "nulldc3")
-    kwargs.setdefault("DC_TOOL_SER", dcemu / "dc-tool-ser")
+    kwargs.setdefault("DC_TOOL_SER", stuff / "dreamcast" / "tools" / "dc-tool-ser")
     kwargs.setdefault("DCLOAD_CDI", dcemu / "dcload-serial.cdi")
     kwargs.setdefault("DC_TOOLS_DIR", stuff / "dreamcast" / "tools")
     kwargs.setdefault("OTHERS_DIR", stuff / "tools" / "extra")
