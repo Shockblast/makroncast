@@ -194,6 +194,7 @@
 #define PVR_VIS_V0             1
 #define PVR_VIS_V1             2
 #define PVR_VIS_V2             4
+#define PVR_VIS_V3             8
 #define PVR_VIS_ALL            7
 #define PVR_CLIP_PARALLEL_EPS  1e-8f
 #define PVR_MIN_POLY_VERTS     3
@@ -430,6 +431,16 @@ void     PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
                                    float u0, float v0, float u1, float v1,
                                    float u2, float v2,
                                    uint32_t c0, uint32_t c1, uint32_t c2);
+/* Camera-facing quad as ONE 4-vertex strip (2 triangles) when fully in
+ * front of the near plane: 4 verts + 1 sorter object instead of the 6
+ * verts + 2 objects the two-triangle path costs. Falls back to the
+ * triangle clipper when any corner straddles the near plane. */
+void     PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
+                               shz_vec4_t p2, shz_vec4_t p3,
+                               float u0, float v0, float u1, float v1,
+                               float u2, float v2, float u3, float v3,
+                               uint32_t c0, uint32_t c1,
+                               uint32_t c2, uint32_t c3);
 void     PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
                       const uint32_t *col);
 

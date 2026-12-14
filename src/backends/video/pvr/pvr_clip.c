@@ -183,5 +183,54 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 	}
 }
 
+/*
+ * Camera-facing quad as one strip. PVR has no quad primitive: the
+ * hardware work unit is a triangle strip, so two triangles belong in
+ * ONE 4-vertex strip (1 poly header / 1 sort object) instead of two
+ * independently terminated triangles (6 submitted vertices, 2
+ * objects). Strip triangles are (v0,v1,v2) and (v2,v1,v3), so a quad
+ * given in ring order A,B,C,D must be emitted as A,B,D,C to keep both
+ * triangles' winding identical to the classic (A,B,C)+(A,C,D) split.
+ * Only taken when all four corners are in front of the near plane;
+ * straddling quads (rare, camera-facing sprites near the eye) keep
+ * the triangle clipper.
+ */
+void PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
+			   shz_vec4_t p2, shz_vec4_t p3,
+			   float u0, float v0, float u1, float v1,
+			   float u2, float v2, float u3, float v3,
+			   uint32_t c0, uint32_t c1, uint32_t c2, uint32_t c3)
+{
+	clipvert_t v[4];
+	unsigned mask = 0;
+
+	v[0].pos = p0; v[0].u = u0; v[0].v = v0; v[0].argb = c0;
+	v[1].pos = p1; v[1].u = u1; v[1].v = v1; v[1].argb = c1;
+	v[2].pos = p2; v[2].u = u2; v[2].v = v2; v[2].argb = c2;
+	v[3].pos = p3; v[3].u = u3; v[3].v = v3; v[3].argb = c3;
+
+	if (v[0].pos.w >= v[0].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V0;
+	if (v[1].pos.w >= v[1].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V1;
+	if (v[2].pos.w >= v[2].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V2;
+	if (v[3].pos.w >= v[3].pos.z + PVR_NEAR_CLIP_EPSILON) mask |= PVR_VIS_V3;
+
+	if (mask != (PVR_VIS_V0 | PVR_VIS_V1 | PVR_VIS_V2 | PVR_VIS_V3))
+	{
+		/* Slow path: the triangle clipper owns every partial case. */
+		PVR_ClipAndSubmitTriangle(p0, p1, p2, u0, v0, u1, v1, u2, v2,
+					  c0, c1, c2);
+		PVR_ClipAndSubmitTriangle(p0, p2, p3, u0, v0, u2, v2, u3, v3,
+					  c0, c2, c3);
+		return;
+	}
+
+	PVR_FlushState();
+
+	SubmitVert(&v[0], PVR_CMD_VERTEX);
+	SubmitVert(&v[1], PVR_CMD_VERTEX);
+	SubmitVert(&v[3], PVR_CMD_VERTEX);      /* ring order A,B,D,C */
+	SubmitVert(&v[2], PVR_CMD_VERTEX_EOL);
+}
+
 #endif /* RENDERER_PVR */
 #endif /* PLATFORM_DC */

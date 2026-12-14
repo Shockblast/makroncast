@@ -101,27 +101,27 @@ void PVR_DrawParticles(void)
 		VectorAdd(quad[1], right, quad[2]);
 		VectorAdd(p->origin, right, quad[3]);
 
-		/* Quad as 2 triangles through the shared clipper: a particle
-		 * crossing the near plane is clipped, never abandoned
+		/* Quad as ONE 4-vertex strip through the shared clipper
+		 * (PVR_ClipAndSubmitQuad): 4 vertices and one sort object
+		 * instead of 6 vertices and two objects for the same two
+		 * triangles. A particle crossing the near plane is still
+		 * clipped by the triangle fallback, never abandoned
 		 * mid-strip (an unterminated strip desyncs the TA stream). */
 		{
-			static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
 			shz_vec4_t cpts[4];
-			int vi, tri;
+			int vi;
 
 			for (vi = 0; vi < 4; vi++) {
 				shz_vec4_t in = shz_vec4_init(quad[vi][0], quad[vi][1], quad[vi][2], 1.0f);
 				cpts[vi] = shz_xmtrx_transform_vec4(in);
 			}
 
-			for (tri = 0; tri < 2; tri++) {
-				int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
-				PVR_ClipAndSubmitTriangle(cpts[a], cpts[b], cpts[c],
-							  tex[a][0], tex[a][1],
-							  tex[b][0], tex[b][1],
-							  tex[c][0], tex[c][1],
-							  argb, argb, argb);
-			}
+			PVR_ClipAndSubmitQuad(cpts[0], cpts[1], cpts[2], cpts[3],
+					      tex[0][0], tex[0][1],
+					      tex[1][0], tex[1][1],
+					      tex[2][0], tex[2][1],
+					      tex[3][0], tex[3][1],
+					      argb, argb, argb, argb);
 		}
 	}
 
