@@ -50,10 +50,15 @@ static void decode_byte(uint8_t byte, int16_t *out, int16_t *history, int16_t *s
 	int8_t nib0 = (int8_t)(byte << 4) >> 4;
 	int8_t nib1 = (int8_t)byte >> 4;
 
-	*history = (int16_t)((int)*history * 254 / 256);
+	/* NOTE: no history*254/256 "high pass" here. The reference KOS/superctr
+	 * decoder applies one, but the wav2adpcm encoder that produced every
+	 * shipped .adpcm does NOT model it, so encoder and decoder stop being
+	 * inverses: the leak shows up as accumulated error (~13 dB SNR loss on
+	 * a 1 kHz tone, 7-20 dB in the audible band). We decode to PCM in
+	 * software (AICA gets PCM), so there is no hardware behaviour to match;
+	 * omitting the leak keeps decode == encode and restores the bass.
+	 * See adpcm_sfx.c for the same change in the SFX decoders. */
 	out[0] = ymz_decode_step((uint8_t)nib0, history, step_size);
-
-	*history = (int16_t)((int)*history * 254 / 256);
 	out[1] = ymz_decode_step((uint8_t)nib1, history, step_size);
 }
 

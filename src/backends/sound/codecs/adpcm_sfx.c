@@ -2,7 +2,11 @@
  * Makroncast - adpcm_sfx.c
  *
  * Software ADPCM decode for SFX (Yamaha/AICA 4-bit -> 16-bit PCM).
- * Algorithm matches KOS wav2adpcm / AICA hardware (ymz_step).
+ * ymz_step matches KOS wav2adpcm / AICA hardware, but the reference
+ * decoder's per-sample history*254/256 "high pass" is deliberately
+ * omitted: the encoder never models it, so keeping it would make the
+ * decoder the non-inverse of the encoder and add audible distortion
+ * (see the NOTE in adpcm_music.c decode_byte()).
  * Reference: https://github.com/KallistiOS/KallistiOS/blob/master/utils/wav2adpcm/wav2adpcm.c
  */
 
@@ -54,13 +58,10 @@ void ADPCM_Decode(const uint8_t *in, int16_t *out, int num_samples)
 		int8_t nib0 = (int8_t)(byte << 4) >> 4;
 		int8_t nib1 = (int8_t)byte >> 4;
 
-		history = (int16_t)((int)history * 254 / 256);
-
 		out[i] = ymz_decode_sample((uint8_t)nib0, &history, &step_size);
 
 		if (i + 1 < num_samples)
 		{
-			history = (int16_t)((int)history * 254 / 256);
 			out[i + 1] = ymz_decode_sample((uint8_t)nib1, &history, &step_size);
 		}
 	}
@@ -85,7 +86,6 @@ void ADPCM_DecodeStream(adpcm_state_t *st, const uint8_t *in, int16_t *out,
 		uint8_t byte = in[pos >> 1];
 		uint8_t code = (pos & 1) ? (byte >> 4) : (byte & 0x0F);
 
-		history = (int16_t)((int)history * 254 / 256);
 		out[i] = ymz_decode_sample(code, &history, &step_size);
 	}
 
