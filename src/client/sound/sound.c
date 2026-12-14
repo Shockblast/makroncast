@@ -520,6 +520,10 @@ S_LoadSound(sfx_t *s)
 	if (!data)
 	{
 		s->cache = NULL;
+		/* latch like upload failures: a missing file stays missing this
+		   session, and loop sounds retry S_LoadSound every frame while
+		   audible (measured ~70 ms/frame of disc probes in base3). */
+		s->load_failed = true;
 		Com_DPrintf("Couldn't load %s\n", namebuffer);
 		return NULL;
 	}

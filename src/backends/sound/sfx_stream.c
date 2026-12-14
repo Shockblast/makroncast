@@ -19,7 +19,9 @@
  *   non-playing one-shot is evicted (its cache cleared, reloads on demand).
  *   Active loop voices are never evicted.
  * - Pool size 3: SND_STREAM_MAX is 4 and music owns one handle. If more longs
- *   overlap, the oldest non-loop voice is stolen (never a loop).
+ *   overlap, the oldest non-loop voice is stolen; loops never steal from
+ *   loops (extra loops stay silent until a voice frees — stealing loops
+ *   ping-pongs every frame), one-shots may force-steal a loop last.
  * - Volume/distance attenuation is applied per frame in software; pan is
  *   centered (mono). Pitch is fixed at 1.0.
  */
@@ -385,7 +387,7 @@ static void voice_release(sfxvoice_t *v)
 	v->data = NULL;
 }
 
-static sfxvoice_t *voice_alloc(void)
+static sfxvoice_t *voice_alloc(qboolean want_loop)
 {
 	int i, victim = -1;
 	unsigned int oldest = 0xFFFFFFFFu;
@@ -406,7 +408,11 @@ static sfxvoice_t *voice_alloc(void)
 		}
 	}
 
-	if (victim < 0)
+	/* Loops never steal from loops: with >= VOICES audible loops the
+	   fallback below ping-pongs every frame (measured: per-frame steals
+	   of world/drip_amb.wav + ~70 ms S_Loops frames in base3). A loop
+	   that finds only loop voices stays silent until one frees. */
+	if (victim < 0 && !want_loop)
 	{
 		for (i = 0; i < SFXSTREAM_VOICES; i++)
 		{
@@ -668,7 +674,7 @@ void SFXStream_Play(channel_t *ch)
 	if (!sl)
 		return;
 
-	v = voice_alloc();
+	v = voice_alloc(ch->autosound);
 
 	if (!v)
 		return;
