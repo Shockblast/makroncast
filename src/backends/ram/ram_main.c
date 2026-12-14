@@ -57,6 +57,14 @@ extern uint8_t *ramcast_pool;
  * keep this TU free of common.h (which conflicts with ramcast.h). */
 void MEM_WrapInit(void);
 
+#ifdef PLATFORM_DC
+/* Ramcast debug-log capture (cl_metrics.c): on a canary PANIC the
+ * callback flushes captured lines to the VMU before abort(). Weak
+ * setter: absent (NULL) when libramcast_debug is not linked. */
+extern void Mem_SetDebugCallback(void (*fn)(int level, const char *msg)) __attribute__((weak));
+extern void Frz_RamcastLogCapture(int level, const char *msg);
+#endif
+
 /*
  *  MEM_InitIslands
  *
@@ -130,6 +138,11 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	};
 
 	Mem_Init(&config);
+
+#ifdef PLATFORM_DC
+	if (Mem_SetDebugCallback)
+		Mem_SetDebugCallback(Frz_RamcastLogCapture);
+#endif
 
 	/* Third-party malloc/free routing (libramcast_wrap): TAG_LIBS plus
 	 * the cinema-arena fallback. No-op when WITH_RAMCAST_WRAP=no (the

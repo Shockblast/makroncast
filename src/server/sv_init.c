@@ -403,6 +403,10 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 				false, &checksum);
 	}
 
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("collision_done", server);
+#endif
+
 	Com_sprintf(sv.configstrings[CS_MAPCHECKSUM],
 			sizeof(sv.configstrings[CS_MAPCHECKSUM]),
 			"%i", checksum);
@@ -424,12 +428,20 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		sv.models[i + 1] = CM_InlineModel(sv.configstrings[CS_MODELS + 1 + i]);
 	}
 
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("clear_done", server);
+#endif
+
 	/* spawn the rest of the entities on the map */
 	sv.state = ss_loading;
 	Com_SetServerState(sv.state);
 
 	/* load and spawn all other entities */
 	SpawnEntities(sv.name, CM_EntityString(), spawnpoint);
+
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("spawn_done", server);
+#endif
 
 	/* run two frames to allow everything to settle */
 	G_RunFrame();
@@ -709,6 +721,10 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 
 	ext = (l <= 4) ? NULL : level + l - 4;
 
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("load_start", level);
+#endif
+
 	if (ext && !strcmp(ext, ".cin"))
 	{
 #ifndef DEDICATED_ONLY
@@ -753,6 +769,10 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SV_SpawnServer(level, spawnpoint, ss_game, attractloop, loadgame, isautosave);
 		Cbuf_CopyToDefer();
 	}
+
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("load_end", level);
+#endif
 
 	SV_BroadcastCommand("reconnect\n");
 }

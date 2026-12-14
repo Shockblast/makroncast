@@ -671,6 +671,9 @@ void R_BeginRegistration(const char *model)
 	 * so SND rows survive; do NOT reset here (would wipe them). */
 	mload_t0 = Sys_Milliseconds();
 #endif
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("brush_start", model);
+#endif
 	r_worldmodel = Mod_ForName(fullname, NULL, true);
 #if ENABLE_METRICS
 	MLOAD_Record(MLOAD_MODEL, fullname,
@@ -685,6 +688,10 @@ void R_BeginRegistration(const char *model)
 	   rebuild anything tied to GL context state that was torn down (lightmap
 	   atlas). The hook self-guards: it is a no-op for fresh loads. */
 	R_RebuildWorldLightmaps(r_worldmodel);
+
+#ifndef DEDICATED_ONLY
+	Frz_StatusReport("brush_end", model);
+#endif
 }
 
 struct model_s *R_RegisterModel(const char *name)

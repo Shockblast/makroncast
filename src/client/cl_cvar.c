@@ -28,6 +28,8 @@ cvar_t *cl_showmiss;
 cvar_t *cl_showclamp;
 
 cvar_t *cl_paused;
+cvar_t *cl_unpaused_menus;
+cvar_t *cl_status_vmu;
 cvar_t *cl_loadpaused;
 cvar_t *cl_audiopaused;
 cvar_t *cl_unpaused_scvis;
@@ -144,6 +146,10 @@ CL_Cvar_Init(void)
 	cl_showclamp = Cvar_Get("showclamp", "0", 0);
 	cl_timeout = Cvar_Get("cl_timeout", "120", 0);
 	cl_paused = Cvar_Get("paused", "0", 0);
+	/* 1 = menus/console don't pause (live-frame metrics dumps from
+	   menus); 0 = stock pause behavior. */
+	cl_unpaused_menus = Cvar_Get("cl_unpaused_menus", "0", CVAR_ARCHIVE);
+	cl_status_vmu = Cvar_Get("cl_status_vmu", "0", CVAR_ARCHIVE);
 	cl_loadpaused = Cvar_Get("cl_loadpaused", "1", CVAR_ARCHIVE);
 	cl_audiopaused = Cvar_Get("cl_audiopaused", "1", CVAR_ARCHIVE);
 	cl_unpaused_scvis = Cvar_Get("cl_unpaused_scvis", "1", CVAR_ARCHIVE);

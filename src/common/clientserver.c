@@ -28,6 +28,11 @@
 #include <stdlib.h>
 #include <setjmp.h>
 
+#ifdef PLATFORM_DC
+/* cl_metrics.c, weak: absent in dedicated builds. */
+extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
+#endif
+
 // [DC] Reduced to 1024 to save stack space on Dreamcast
 #define MAXPRINTMSG 1024
 
@@ -295,6 +300,11 @@ Com_Error(int code, const char *fmt, ...)
 		fclose(logfile);
 		logfile = NULL;
 	}
+
+#ifdef PLATFORM_DC
+	if (Frz_CrashReport)
+		Frz_CrashReport("com_error", msg);
+#endif
 
 	Sys_Error("%s", msg);
 	recursive = false;

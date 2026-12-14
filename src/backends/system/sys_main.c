@@ -4,6 +4,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#ifdef PLATFORM_DC
+/* cl_metrics.c, weak: absent in dedicated builds. */
+extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
+#endif
+
 /*
  * Sys_Init
  */
@@ -42,6 +47,11 @@ void Sys_Error(const char *error, ...)
 	va_start(argptr, error);
 	vsnprintf(string, 1024, error, argptr);
 	va_end(argptr);
+
+#ifdef PLATFORM_DC
+	if (Frz_CrashReport)
+		Frz_CrashReport("sys_error", string);
+#endif
 
 	OS_Error(string);
 	abort();

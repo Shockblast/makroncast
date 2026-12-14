@@ -777,6 +777,7 @@ void CL_Shutdown(void);
 void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe);
 void Con_Print(char *text);
 void SCR_BeginLoadingPlaque(void);
+void Frz_StatusReport(const char *phase, const char *level);	/* cl_metrics.c; DC SD load checkpoint, PC no-op */
 
 void SV_Init(void);
 void SV_Shutdown(char *finalmsg, qboolean reconnect);

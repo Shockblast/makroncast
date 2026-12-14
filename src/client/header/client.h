@@ -317,6 +317,8 @@ extern cvar_t *cl_nodelta;
 extern cvar_t *cl_nodownload_list;
 extern cvar_t *cl_noskins;
 extern cvar_t *cl_paused;
+extern cvar_t *cl_unpaused_menus;	/* 1 = menus/console don't pause (live-frame metrics dumps) */
+extern cvar_t *cl_status_vmu;	/* 1 = SD load-boundary checkpoints (diagnostics; off by default) */
 extern cvar_t *cl_pitchspeed;
 extern cvar_t *cl_predict;
 extern cvar_t *cl_r1q2_lightstyle;
@@ -430,6 +432,7 @@ void SCR_DrawProfilingOverlay(void);
 void FrzReport_Init(void);
 void FrzReport_AutoHook(void);
 void FrzReport_Flush(void);
+void Frz_CrashReport(const char *kind, const char *text);	/* DC: one-shot VMU crash report (fatal errors) */
 /* Map + view context for reports (strong impl in cl_metrics.c; metrics.c
  * carries a weak "?" fallback so dedicated builds still link). */
 void Metrics_ViewContext(char *map, size_t mapsize, vec3_t org, vec3_t ang);
