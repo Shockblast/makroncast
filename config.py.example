@@ -114,16 +114,18 @@ TEX_MAX_SIZE_MODELS   = 256  # models/, players/, env/ (skins)
 TEX_MAX_SIZE_UI       = 512  # pics/, sprites/ (menu/HUD backgrounds)
 
 # --- Sound conversion defaults ---
-# 0 = auto-detect from source file.
+# 0 = auto. SFX auto-detects from the source; OST auto uses the engine
+# music playback rate (44100, fixed in music_main.c) because the raw .adpcm
+# container has no rate header.
 # 11025 | 22050 | 44100
 # Bits: 4 = ADPCM 4-bit (Dreamcast format, expanded to 16-bit on PC)
 SND_SFX_RATE    = 11025  # Sample rate for SFX (0 = auto)
-SND_OST_RATE    = 0      # Sample rate for OST (0 = auto)
+SND_OST_RATE    = 0      # Sample rate for OST (0 = playback rate, 44100)
 SND_SFX_BITS    = 4      # 4 = ADPCM 4-bit
 SND_OST_BITS    = 4      # 4 = ADPCM 4-bit
 SND_SFX_MONO    = True   # Force mono for SFX
 SND_OST_STEREO  = True   # Preserve stereo for OST
-SND_NORMALIZE   = False  # Normalize volume before encoding
+SND_NORMALIZE   = False  # EBU R128 loudness-normalize music (OST) to -16 LUFS / -2 dBTP
 
 # --- Video conversion defaults ---
 VID_BRIGHTNESS  = 0.06    # Brightness for CIN→RoQ

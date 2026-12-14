@@ -4,12 +4,50 @@ import subprocess
 import struct
 import multiprocessing
 import tempfile
+import json
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import config
 from model.formats import SND_COOK_SUBDIRS
 from lib import report
+
+
+# EBU R128 targets for SND_NORMALIZE (music/OST only). linear=true applies a
+# single gain, so dynamics are untouched; the -2 dBTP ceiling is what gives
+# the AICA mixer (and the 4-bit ADPCM) headroom over the current ~0/+1 dBTP
+# masters. Quiet tracks are not boosted past the TP ceiling (no limiting).
+SND_NORM_I = -16.0
+SND_NORM_TP = -2.0
+SND_NORM_LRA = 11.0
+_LOUDNORM_JSON = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.S)
+
+
+def _loudnorm_filter(source: str):
+    """Two-pass EBU R128: measure, then return a linear-gain loudnorm filter.
+    Returns None if measurement fails (cook then runs unnormalized)."""
+    ffmpeg = str(config.cfg.FFMPEG_PATH)
+    base = f"loudnorm=I={SND_NORM_I}:TP={SND_NORM_TP}:LRA={SND_NORM_LRA}"
+    try:
+        res = subprocess.run(
+            [ffmpeg, "-hide_banner", "-nostats", "-i", source,
+             "-af", f"{base}:print_format=json", "-f", "null", "-"],
+            capture_output=True, text=True, check=True)
+    except subprocess.CalledProcessError:
+        return None
+    m = _LOUDNORM_JSON.search(res.stderr)
+    if not m:
+        return None
+    try:
+        d = json.loads(m.group(0))
+        return (f"{base}:measured_I={d['input_i']}"
+                f":measured_TP={d['input_tp']}"
+                f":measured_LRA={d['input_lra']}"
+                f":measured_thresh={d['input_thresh']}"
+                f":offset={d['target_offset']}:linear=true")
+    except (ValueError, KeyError):
+        return None
 
 
 def _wav_info(path: str) -> dict:
@@ -29,11 +67,16 @@ def _ogg_info(path: str) -> dict:
     try:
         with open(path, "rb") as f:
             data = f.read(1024)
-        idx = data.find(b"vorbis")
+        # Vorbis identification packet: 0x01 "vorbis" version(4) channels(1)
+        # rate(4). Match the packet signature, not the bare "vorbis" string,
+        # and use offsets from the 0x01 byte: "vorbis"=+1..+6, version=
+        # +7..+10, channels=+11, rate=+12..+15. (The old find(b"vorbis")
+        # offsets were one byte early, so every parse failed validation and
+        # silently fell back to 44100/2.)
+        idx = data.find(b"\x01vorbis")
         if idx >= 0:
-            version = struct.unpack("<I", data[idx+6:idx+10])[0]
-            channels = data[idx+11]
-            rate = struct.unpack("<I", data[idx+12:idx+16])[0]
+            channels = data[idx + 11]
+            rate = struct.unpack("<I", data[idx + 12:idx + 16])[0]
             if 8000 <= rate <= 192000 and 1 <= channels <= 8:
                 return {"rate": rate, "channels": channels}
     except Exception:
@@ -69,8 +112,15 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
         src_size = os.path.getsize(source)
         pcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
         pcm_tmp.close()
+
+        af_args = []
+        if normalize:
+            norm = _loudnorm_filter(source)
+            if norm:
+                af_args = ["-af", norm]
+
         subprocess.run(
-            [ffmpeg, "-y", "-i", source,
+            [ffmpeg, "-y", "-i", source, *af_args,
              "-acodec", "pcm_s16le",
              "-ar", str(rate),
              "-ac", str(channels),
@@ -139,7 +189,7 @@ def _convert_sfx_to_adpcm(sound_dir: str, workers: int, force: bool = False):
             r = rate if rate else info.get("rate", 22050)
             ch = 1 if mono else info.get("channels", 1)
             dst = os.path.splitext(wav_path)[0] + ".adpcm"
-            futures[pool.submit(_wav2adpcm_convert, wav_path, dst, r, ch, config.cfg.SND_NORMALIZE)] = wav_path
+            futures[pool.submit(_wav2adpcm_convert, wav_path, dst, r, ch, False)] = wav_path
 
         for future in as_completed(futures):
             r = future.result()
@@ -172,13 +222,22 @@ def _convert_ost_to_adpcm(staging_dir: str, force: bool = False):
     if not oggs:
         return 0, 0, 0, 0
 
-    rate = config.cfg.SND_OST_RATE or 0
+    # Music playback is fixed at 44100 Hz (music_main.c MUS_Play on PC and
+    # KOS_Stream_PlayAdpcm on DC; the raw .adpcm container carries no rate
+    # header), so the default target is the PLAYBACK rate, not the source
+    # rate. A 48 kHz OGG (e.g. d_ddtblu) must be resampled down or it would
+    # play ~9% slow and low. _ogg_info() still reports the real source rate
+    # so the resample is visible instead of silent.
+    rate = config.cfg.SND_OST_RATE or 44100
     stereo = config.cfg.SND_OST_STEREO
     ok = fail = total_src = total_dst = 0
 
     for ogg_path in oggs:
         info = _ogg_info(ogg_path)
-        r = rate if rate else info.get("rate", 44100)
+        r = rate
+        src_rate = info.get("rate", 0)
+        if src_rate and src_rate != r:
+            print(f"[SND] {os.path.basename(ogg_path)}: resampling {src_rate} Hz -> {r} Hz")
         ch = 2 if stereo else 1
         dst = os.path.join(music_dir, os.path.splitext(os.path.basename(ogg_path))[0] + ".adpcm")
         result = _wav2adpcm_convert(ogg_path, dst, r, ch, config.cfg.SND_NORMALIZE)
