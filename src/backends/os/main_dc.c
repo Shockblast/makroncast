@@ -248,18 +248,16 @@ int main(int argc, char **argv)
 
 	/* Run the game on a dedicated thread with a larger stack than the KOS
 	   kernel thread's 64 KB (which the engine overruns during map load).
-	   64 KB heap stack: mem_peaks measured a 32 KB peak on HW (legacy
-	   mode, cinematics + base1), so this keeps 2x margin and frees
-	   64 KB of managed heap vs the old 128 KB size. */
-	/* 32 KiB (was 64, briefly 48): HW peaks post-BSS-opt measured
-	   13 KiB menu / 14 base1 / 17 power2+give all / 21 unit1+train
-	   (2026-12-12). User accepted the tighter size because
-	   MEM_GameStackOverflowed() is now checked every frame in
-	   Qcommon_Mainloop and prints a loud one-time ERROR (console +
-	   serial via Com_Printf) when the high-water comes within 1 KiB
-	   of the bottom, instead of corrupting the heap silently.
-	   Cinematic peak still to measure — the warning is the safety
-	   net until then. */
+	   32 KiB heap stack (was 128 -> 64 -> 48 -> 32, with a final
+	   128 KiB exclusion test): HW peaks measured 13 menu / 14 base1 /
+	   17 power2+give all / 21 unit1+train+cinematics KiB (2026-12-12,
+	   post BSS-opt; the old 32 KiB peak was the 32 KiB Con_CheckResize
+	   stack tbuf, since reduced to 8 KiB). Sizes 48, 64 and 128 KiB
+	   all freeze identically inside SpawnEntities on train, ruling
+	   stack depth out definitively; the hang is heap corruption
+	   surfacing as an allocator/parse loop (see PLAN-bss §29).
+	   MEM_GameStackOverflowed() stays as the safety net: checked
+	   every frame, one-time ERROR within 1 KiB of the bottom. */
 	const size_t game_stack_size = 32 * 1024;
 	void *game_stack = Mem_Alloc(game_stack_size);
 	uint32_t *stack_words;

@@ -11,6 +11,8 @@
 #include <dirent.h>
 #include <arch/arch.h>
 #include <arch/timer.h>
+#include <dc/sd.h>
+#include <fat/fs_fat.h>
 #include "../hal_ram.h"
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
@@ -463,17 +465,88 @@ void *Sys_LoadLibrary(const char *path, const char *sym, void **handle)
 	return NULL;
 }
 
+/* SD game layouts, in preference order: consolidated /sd/quake2 first,
+ * then legacy /sd root. Returns the basedir string or NULL. */
+static const char *
+Sys_DCProbeSDBase(void)
+{
+	DIR *d;
+
+	d = opendir("/sd/quake2/baseq2");
+	if (d)
+	{
+		closedir(d);
+		return "/sd/quake2";
+	}
+	d = opendir("/sd/baseq2");
+	if (d)
+	{
+		closedir(d);
+		return "/sd";
+	}
+	return NULL;
+}
+
+/* DreamShell unmounts the SD when launching a binary, leaving /sd
+ * unreachable until the app mounts it (the metrics SD dump does it
+ * lazily, too late for basedir detection). Try mounting it here,
+ * SCI first then SCIF, mirroring Metrics_WriteTextToSD. */
+static qboolean
+Sys_DCMountSD(void)
+{
+	/* Static on purpose: libkosfat stores the blockdev pointer in
+	 * the mounted fs (fat_fs_init_ex: rv->dev = bd, no copy), so a
+	 * stack bd would leave the live mount pointing at this dead
+	 * frame -- the next calls at this stack depth overwrite it and
+	 * every later SD read dereferences garbage (boot hang). The
+	 * bd must outlive the mount; dev_data is freed by the fat
+	 * shutdown paths on failed attempts and recreated next loop. */
+	static kos_blockdev_t bd;
+	static const sd_init_params_t sd_params[2] = {
+		{ SD_IF_SCI, true },
+		{ SD_IF_SCIF, true },
+	};
+	int attempt;
+	uint8_t ptype;
+
+	for (attempt = 0; attempt < 2; attempt++)
+	{
+		/* Partition-0 blockdev (start_block = partition LBA): the
+		 * whole-device variant reads the MBR as the FAT boot
+		 * sector on partitioned cards, so libkosfat rejects it
+		 * (bps=0) and every mount fails. Fall back to the raw
+		 * device only for unpartitioned ("superfloppy") cards. */
+		if (sd_init_ex(&sd_params[attempt]) != 0)
+			continue;
+		if (sd_blockdev_for_partition(0, &bd, &ptype) != 0 &&
+		    sd_blockdev_for_device(&bd) != 0)
+			continue;
+		if (fs_fat_init() == 0 &&
+		    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void Sys_GetWorkDir(char *buffer, size_t len)
 {
 	static qboolean detected = false;
 	if (!detected) {
 		DIR *d = opendir("/pc");
+		const char *sd_base = NULL;
+
 		if (d) {
 			closedir(d);
 			Q_strlcpy(basedir, "/pc", sizeof(basedir));
 		} else {
-			d = opendir("/sd");
-			if (d) {
+			sd_base = Sys_DCProbeSDBase();
+			if (!sd_base && Sys_DCMountSD())
+				sd_base = Sys_DCProbeSDBase();
+			if (sd_base) {
+				Q_strlcpy(basedir, sd_base, sizeof(basedir));
+			} else if ((d = opendir("/sd")) != NULL) {
 				closedir(d);
 				Q_strlcpy(basedir, "/sd", sizeof(basedir));
 			} else {
