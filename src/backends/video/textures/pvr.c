@@ -152,14 +152,16 @@ SmallVQCodebookSize(int size_pixels, int mip)
 	return 256;
 }
 
-/* Negative-cache storage, allocated on first miss (was a 32 KiB static
-   array): the cached names live for the process by design (see
-   LoadPVR), but the 512 slots should not sit in BSS forever. Persistent
-   placement is the StaticPool (globals_island) slack, not the zone:
-   mem_peaks on power2 put the ManagedHeap at 2543/2560 KB while Global
-   sat at 413/512 KB. Zone alloc is only the fallback if the island
-   create fails; NULL everywhere simply disables the cache. */
-#define PVR_FAILED_MAX 512
+/* Negative-cache storage, allocated on first miss (was a static array):
+   the cached names live for the process by design (see LoadPVR), but
+   the slots should not sit in BSS forever. Persistent placement is the
+   StaticPool (globals_island) slack, not the zone: mem_peaks on power2
+   put the ManagedHeap at 2543/2560 KB while Global sat at 413/512 KB.
+   Zone alloc is only the fallback if the island create fails; NULL
+   everywhere simply disables the cache. 1024 slots = 64 KiB: misses
+   accumulate across maps in one session (~240/map), so 512 saturated
+   by base3/train and the tail re-probed FS every frame. */
+#define PVR_FAILED_MAX 1024
 static char (*pvr_failed)[MAX_QPATH];
 static int pvr_failed_count;
 
@@ -183,8 +185,9 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	 * failed names and bail out silently (no FS_LoadFile, no VRAM/console spam).
 	 * The cache lives for the process; a cooked asset added later needs a
 	 * renderer restart (acceptable -- the disc is cooked ahead of runtime).
-	 * Cap 512: one full map misses ~240 names (every texture without glow
-	 * art); at 64 the tail re-probed FS on every surface resolve. */
+	 * Cap 1024: one full map misses ~240 names (every texture without
+	 * glow art), accumulating across maps in a session; at 512 the
+	 * tail re-probed FS on every surface resolve by base3/train. */
 	int fi;
 	mem_buffer_t failed_buf;
 
