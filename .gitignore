@@ -44,6 +44,8 @@ __pycache__/
 *.swo
 .antigravityignore
 .opencode
+# HW diagnostics dumps copied from the SD card (SDSTATUS/SDMKFRZ/SDLAB...)
+/logs/
 # experiment labs (standalone, build with make)
 stuff/experiments/*/verify
 stuff/experiments/*/boundcheck
