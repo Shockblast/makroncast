@@ -1,8 +1,15 @@
 #include "../../common/header/common.h"
 #include "../hal_fs.h"
 #include <kos.h>
+#include <kos/mutex.h>
 #include <stdio.h>
 #include <stdint.h>
+
+/* libkosfat has fat_mutex, but the SD SPI driver / DreamShell mounts may
+ * not be thread-safe. All engine raw I/O goes through IO_*; the music I/O
+ * thread and the main thread's lazy loads share this lock so they can
+ * never call fs_* concurrently on the same device. Held per call only. */
+static mutex_t io_mutex = MUTEX_INITIALIZER;
 
 /*
  * IO_FOpen (Dreamcast Native VFS)
@@ -40,15 +47,18 @@ FILE *IO_FOpen(const char *path, const char *mode)
 		kos_mode = has_plus ? O_RDWR : O_RDONLY;
 	}
 
-	file_t fd = fs_open(safe_path, kos_mode);
+	file_t fd;
+	/* Append emulation (see 'a' branch above): start at EOF. */
+	mutex_lock(&io_mutex);
+	fd = fs_open(safe_path, kos_mode);
 	if (fd == FILEHND_INVALID)
 	{
+		mutex_unlock(&io_mutex);
 		return NULL;
 	}
-
-	/* Append emulation (see 'a' branch above): start at EOF. */
 	if (strchr(mode, 'a'))
 		fs_seek(fd, 0, SEEK_END);
+	mutex_unlock(&io_mutex);
 
 	// Shift file descriptor by +1 to prevent fd == 0 (valid descriptor)
 	// from being cast and returned as NULL (0), which would indicate failure.
@@ -77,7 +87,9 @@ size_t IO_FRead(void *ptr, size_t size, size_t nmemb, FILE *stream)
 
 	for (attempt = 0; attempt < 8; attempt++)
 	{
+		mutex_lock(&io_mutex);
 		bytes_read = fs_read(fd, ptr, size * nmemb);
+		mutex_unlock(&io_mutex);
 		if (bytes_read >= 0)
 		{
 			break;
@@ -108,7 +120,9 @@ size_t IO_FWrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
 	/* The stream is a shifted file descriptor, not a stdio FILE. */
 	file_t fd = (file_t)(intptr_t)stream - 1;
 
+	mutex_lock(&io_mutex);
 	bytes_written = fs_write(fd, ptr, size * nmemb);
+	mutex_unlock(&io_mutex);
 	if (bytes_written < 0)
 	{
 		return 0;
@@ -139,7 +153,11 @@ int IO_FSeek(FILE *stream, long offset, int whence)
 		kos_whence = SEEK_END;
 	}
 
-	off_t res = fs_seek(fd, (off_t)offset, kos_whence);
+	off_t res;
+
+	mutex_lock(&io_mutex);
+	res = fs_seek(fd, (off_t)offset, kos_whence);
+	mutex_unlock(&io_mutex);
 	return (res >= 0) ? 0 : -1;
 }
 
@@ -154,8 +172,12 @@ long IO_FTell(FILE *stream)
 	}
 
 	file_t fd = (file_t)(intptr_t)stream - 1;
+	long pos;
 
-	return (long)fs_tell(fd);
+	mutex_lock(&io_mutex);
+	pos = (long)fs_tell(fd);
+	mutex_unlock(&io_mutex);
+	return pos;
 }
 
 /*
@@ -163,6 +185,8 @@ long IO_FTell(FILE *stream)
  */
 int IO_FClose(FILE *stream)
 {
+	int rv;
+
 	if (!stream)
 	{
 		return -1;
@@ -170,7 +194,10 @@ int IO_FClose(FILE *stream)
 
 	file_t fd = (file_t)(intptr_t)stream - 1;
 
-	return fs_close(fd);
+	mutex_lock(&io_mutex);
+	rv = fs_close(fd);
+	mutex_unlock(&io_mutex);
+	return rv;
 }
 
 /*

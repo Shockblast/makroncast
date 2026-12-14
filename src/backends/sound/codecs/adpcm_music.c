@@ -16,6 +16,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "../../../client/header/client.h"
+#include "../../hal_fs.h"
 #include "adpcm_music.h"
 
 #define CLAMP(x, low, high) (((x) > (high)) ? (high) : (((x) < (low)) ? (low) : (x)))
@@ -75,16 +76,16 @@ adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
 	s->step_size[0] = 127;
 	s->step_size[1] = 127;
 
-	s->file = fopen(filename, "rb");
+	s->file = IO_FOpen(filename, "rb");
 	if (!s->file) {
 		Z_Free(s);
 		return NULL;
 	}
 
-	fseek(s->file, 0, SEEK_END);
-	s->file_size = ftell(s->file);
+	IO_FSeek(s->file, 0, SEEK_END);
+	s->file_size = IO_FTell(s->file);
 	s->half = (channels == 2) ? (int)(s->file_size / 2) : (int)s->file_size;
-	fseek(s->file, 0, SEEK_SET);
+	IO_FSeek(s->file, 0, SEEK_SET);
 
 	return s;
 }
@@ -93,7 +94,7 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 {
 	if (!s || !s->file) return 0;
 
-	long pos = ftell(s->file);
+	long pos = IO_FTell(s->file);
 	if (pos >= s->half) return 0;
 
 	int max_read = (max_samples + 1) / (2 * s->channels); /* bytes per channel */
@@ -126,20 +127,20 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 	 * into periodic ~100ms hitches, perceptually worse than spread
 	 * small reads. Worst-case frame time rules here, not average
 	 * throughput; batching synchronous reads is the wrong trade. */
-	fseek(s->file, pos, SEEK_SET);
-	if ((int)fread(buf, 1, to_read, s->file) != to_read)
+	IO_FSeek(s->file, pos, SEEK_SET);
+	if ((int)IO_FRead(buf, 1, to_read, s->file) != to_read)
 		return 0;
 
 	uint8_t *buf_r = Mem_BufferData(adpcm_buf_r_handle);
 	if (s->channels == 2)
 	{
-		fseek(s->file, pos + s->half, SEEK_SET);
-		if ((int)fread(buf_r, 1, to_read, s->file) != to_read)
+		IO_FSeek(s->file, pos + s->half, SEEK_SET);
+		if ((int)IO_FRead(buf_r, 1, to_read, s->file) != to_read)
 			return 0;
 	}
 
 	/* Advance file position for next call */
-	fseek(s->file, pos + to_read, SEEK_SET);
+	IO_FSeek(s->file, pos + to_read, SEEK_SET);
 
 	/* Decode left/mono channel */
 	int16_t *dec = Mem_BufferData(adpcm_dec_handle);
@@ -181,10 +182,65 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 	}
 }
 
+/* Read n bytes from one planar half [base, base+half), wrapping to base at
+ * the end. The file is treated as a loop; the AICA's decoder state cannot be
+ * reset at the wrap, but the byte stream stays contiguous (no truncation). */
+static int read_half_wrap(FILE *f, long base, long pos, uint8_t *dst, int n, long half)
+{
+	int first = n;
+
+	if (pos >= half)
+		pos = 0;
+	if (pos + first > half)
+		first = (int)(half - pos);
+
+	if (first > 0)
+	{
+		IO_FSeek(f, base + pos, SEEK_SET);
+		if ((int)IO_FRead(dst, 1, first, f) != first)
+			return 0;
+	}
+	if (first < n)
+	{
+		int rest = n - first;
+		IO_FSeek(f, base, SEEK_SET);
+		if ((int)IO_FRead(dst + first, 1, rest, f) != rest)
+			return 0;
+	}
+	return n;
+}
+
+int ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int bytes)
+{
+	long pos;
+
+	if (!s || !s->file || bytes <= 0 || s->half <= 0)
+		return 0;
+	if (bytes > s->half)
+		bytes = s->half;
+
+	pos = IO_FTell(s->file);
+	if (pos < 0 || pos >= s->half)
+		pos = 0;
+
+	if (!read_half_wrap(s->file, 0, pos, (uint8_t *)left, bytes, s->half))
+		return 0;
+	if (s->channels == 2 &&
+	    !read_half_wrap(s->file, s->half, pos, (uint8_t *)right, bytes, s->half))
+		return 0;
+
+	pos += bytes;
+	if (pos >= s->half)
+		pos -= s->half;
+	IO_FSeek(s->file, pos, SEEK_SET);
+
+	return bytes;
+}
+
 void ADPCM_Music_SeekStart(adpcm_stream_t *s)
 {
 	if (!s || !s->file) return;
-	fseek(s->file, 0, SEEK_SET);
+	IO_FSeek(s->file, 0, SEEK_SET);
 	s->history[0] = 0;
 	s->history[1] = 0;
 	s->step_size[0] = 127;
@@ -194,7 +250,7 @@ void ADPCM_Music_SeekStart(adpcm_stream_t *s)
 void ADPCM_Music_Close(adpcm_stream_t *s)
 {
 	if (!s) return;
-	if (s->file) fclose(s->file);
+	if (s->file) IO_FClose(s->file);
 	Mem_Zero(s, sizeof(*s));
 	Z_Free(s);
 }

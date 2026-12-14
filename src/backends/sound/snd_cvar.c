@@ -22,6 +22,12 @@ cvar_t *s_music_volume;
 cvar_t *s_music_ignoretrack0;
 cvar_t *s_music_pausewithgame;
 cvar_t *s_music_buffersize;
+#ifdef PLATFORM_DC
+/* 1 = stream the raw 4-bit ADPCM to the AICA and let its hardware decoder
+ * play it (no SH-4 decode, 4x less data to the SPU ring); 0 = software
+ * decode to PCM16 (the pre-hardware-path behaviour). */
+cvar_t *s_music_hwadpcm;
+#endif
 
 #ifdef PLATFORM_PC
 cvar_t *s_underwater;
@@ -59,6 +65,10 @@ void S_Cvar_Init(void)
 	s_music_ignoretrack0  = Cvar_Get("s_music_ignoretrack0", "1", CVAR_ARCHIVE);
 	s_music_pausewithgame = Cvar_Get("s_music_pausewithgame", "0", CVAR_ARCHIVE);
 	s_music_buffersize    = Cvar_Get("s_music_buffersize", "16", CVAR_ARCHIVE);
+
+	#ifdef PLATFORM_DC
+	s_music_hwadpcm       = Cvar_Get("s_music_hwadpcm", "1", CVAR_ARCHIVE);
+	#endif
 
 	#ifdef PLATFORM_PC
 	s_doppler             = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE);

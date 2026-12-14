@@ -9,7 +9,12 @@
  * place, so playback is continuous.
  *
  * Two sources share the single stream:
- *   - SRC_ADPCM: music decoded to interleaved 16-bit PCM (ADPCM_Music_Read).
+ *   - SRC_ADPCM / SRC_ADPCM_HW: music. SRC_ADPCM decodes to interleaved
+ *     16-bit PCM on the SH-4 (ADPCM_Music_Read) and streams PCM16;
+ *     SRC_ADPCM_HW hands the raw planar 4-bit data to the two AICA channels
+ *     (snd_stream direct callback) so the AICA hardware decodes it. The
+ *     latter is the default (s_music_hwadpcm) and saves the SH-4 decode,
+ *     75% of the SPU-ring traffic and lets the ring shrink 4x.
  *   - SRC_RAW:   cinematic raw samples pushed with SND_RawSamples, drained
  *                from a byte ring buffer by the stream callback.
  */
@@ -26,6 +31,12 @@
  * 0.74s @22050 / 0.37s @44100 ring per channel (plenty of headroom) and
  * keeps the max fill request (buffer/2 x 2 ch) within the scratch buffers. */
 #define KOS_STREAM_BUFSIZE (32 * 1024)
+
+/* Hardware-ADPCM music ring: KB per channel (s_music_buffersize, default
+ * 16). 8KB = 0.37s (max SPU saving), 16KB = 0.74s (default), 32KB = 1.49s
+ * (max underrun margin). 4-bit halves the bytes vs PCM16 for the same time,
+ * so 8KB/ch is the same 0.37s the old 32KB/ch PCM16 ring gave. */
+#define KOS_STREAM_ADPCM_BUFSIZE (16 * 1024)
 
 /* Pending raw samples (cinema): byte ring buffer in main RAM. Large enough
  * to absorb the bursty ROQ audio delivery and short decode stalls without
@@ -62,13 +73,30 @@
 enum stream_src {
 	SRC_NONE = 0,
 	SRC_ADPCM,
+	SRC_ADPCM_HW,
 	SRC_RAW
 };
 
 static snd_stream_hnd_t stream_hnd = SND_STREAM_INVALID;
-static enum stream_src   src_mode  = SRC_NONE;
+static volatile enum stream_src src_mode = SRC_NONE;
 static qboolean          active    = false;
 static int               stream_vol = 255;
+static int               cur_ring_size = 0;
+
+/* Music I/O thread (hardware-ADPCM path only). The SD SPI driver is slow
+ * and CPU-driven (~230 KB/s); doing the music file reads inside S_Update
+ * blocked the frame for tens to hundreds of ms and starved the SPU ring
+ * whenever the main thread hit a lazy load. The thread polls/refills the
+ * stream independently; the main thread only starts/stops/volumes it.
+ * stream_lock is recursive: public control entries lock it and call each
+ * other (Play -> Stop, BeginCinema -> Stop, ...). */
+#define MUSIC_THREAD_STACK    (16 * 1024)
+#define MUSIC_THREAD_SLEEP_MS 8
+static mutex_t   stream_lock;
+static qboolean  stream_lock_inited = false;
+static kthread_t *music_thread = NULL;
+static void     *music_thread_stack = NULL;
+static volatile qboolean music_thread_stop = false;
 
 /* ADPCM music source */
 static adpcm_stream_t *adpcm_stream = NULL;
@@ -102,11 +130,27 @@ static union {
 	byte raw[STREAM_SCRATCH_SHORTS * 2];
 } stream_scratch MEM_ALIGNAS_SIZE(32);
 
-static int stream_bufsize(void)
+static int music_bufsize(void)
 {
-	(void)s_music_buffersize;
+	if (s_music_hwadpcm && s_music_hwadpcm->value) {
+		/* HW ADPCM ring, KB per channel (s_music_buffersize was ignored on
+		 * DC before). Default 16 KB = 0.74 s, double the old 8 KB half-ring
+		 * margin: a menu hitch that delays KOS_Stream_Poll lets the AICA
+		 * re-read the ring, which with ADPCM can pop loudly (PCM16 only
+		 * repeated). 8 = 0.37 s (max SPU saving), 32 = 1.49 s (max margin). */
+		int kb = (s_music_buffersize && s_music_buffersize->value > 0)
+			? (int)s_music_buffersize->value
+			: (KOS_STREAM_ADPCM_BUFSIZE / 1024);
+		if (kb < 8)
+			kb = 8;
+		if (kb > 32)
+			kb = 32;
+		return kb * 1024;
+	}
 	return KOS_STREAM_BUFSIZE;
 }
+
+static qboolean stream_realloc(int bufsize);
 
 /* ------------------------------------------------------------------ */
 /* Callbacks                                                            */
@@ -172,6 +216,48 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	return stream_scratch.adpcm;
 }
 
+/* Hardware-ADPCM music: copy the two planar halves straight into the AICA's
+ * channel buffers. snd_stream passes the P2 (uncached) destination addresses
+ * and the total byte count for both channels (size_req/2 per channel). No
+ * SH-4 decode happens here; the AICA decodes the 4-bit data itself.
+ *
+ * NOTE: the hardware decoder state cannot be reset at a file wrap, so the
+ * loop point may click once per track (the software path resets its history
+ * via ADPCM_Music_SeekStart). */
+static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
+                          uintptr_t right, size_t size_req)
+{
+	int per_ch = (int)(size_req / 2);
+	byte *l, *r;
+
+	(void)hnd;
+
+	if (!adpcm_stream || per_ch <= 0)
+		return 0;
+
+	if (per_ch > (int)sizeof(stream_scratch.raw) / 2)
+		per_ch = (int)sizeof(stream_scratch.raw) / 2;
+
+	l = stream_scratch.raw;
+	r = l + per_ch;
+
+	if (!ADPCM_Music_ReadPlanarRaw(adpcm_stream, l, r, per_ch))
+	{
+		/* Read error: feed silence so the AICA never loops stale audio. */
+		memset(l, 0, per_ch);
+		memset(r, 0, per_ch);
+	}
+
+	/* The callback gets P2 (0xA08xxxxx) addresses; spu_memload_sq() wants
+	 * the 0x008xxxxx SPU-RAM alias. Buffers and lengths are 32-byte
+	 * aligned/multiples, so the store-queue path is safe. */
+	spu_memload_sq(left & 0x00FFFFFF, l, per_ch);
+	if (right)
+		spu_memload_sq(right & 0x00FFFFFF, r, per_ch);
+
+	return (size_t)per_ch * 2;
+}
+
 static void *raw_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 {
 	int avail = raw_count;
@@ -235,11 +321,24 @@ static void stream_start(enum stream_src mode, int freq, int width, int channels
 	src_mode = mode;
 
 	if (mode == SRC_RAW)
+	{
 		snd_stream_reinit(stream_hnd, raw_cb);
+	}
+	else if (mode == SRC_ADPCM_HW)
+	{
+		/* No get_data callback: the planar 4-bit data goes straight to
+		 * the two AICA channels and the hardware decodes it. */
+		snd_stream_reinit(stream_hnd, NULL);
+		snd_stream_set_callback_direct(stream_hnd, adpcm_hw_cb);
+	}
 	else
+	{
 		snd_stream_reinit(stream_hnd, adpcm_cb);
+	}
 
-	if (width == 1)
+	if (mode == SRC_ADPCM_HW)
+		snd_stream_start_adpcm(stream_hnd, freq, (channels == 2));
+	else if (width == 1)
 		snd_stream_start_pcm8(stream_hnd, freq, (channels == 2));
 	else
 		snd_stream_start(stream_hnd, freq, (channels == 2));
@@ -248,10 +347,41 @@ static void stream_start(enum stream_src mode, int freq, int width, int channels
 	active = true;
 }
 
+/* Music I/O thread: only the AICA hardware-ADPCM path (SRC_ADPCM_HW) is
+ * moved off the main thread. The software decoder path stays on the main
+ * thread (it allocates its decode buffers via ramcast, which is not meant
+ * to be used from another thread); RAW/cinema stays main-thread too. */
+static void *music_io_thread(void *param)
+{
+	(void)param;
+	CPU_SetupFPU();
+
+	while (!music_thread_stop)
+	{
+		mutex_lock(&stream_lock);
+		if (stream_hnd != SND_STREAM_INVALID && active &&
+		    src_mode == SRC_ADPCM_HW)
+			snd_stream_poll(stream_hnd);
+		mutex_unlock(&stream_lock);
+		thd_sleep(MUSIC_THREAD_SLEEP_MS);
+	}
+	return NULL;
+}
+
 int KOS_Stream_Init(void)
 {
+	if (!stream_lock_inited)
+	{
+		mutex_init(&stream_lock, MUTEX_TYPE_RECURSIVE);
+		stream_lock_inited = true;
+	}
+
+	mutex_lock(&stream_lock);
 	if (stream_hnd != SND_STREAM_INVALID)
+	{
+		mutex_unlock(&stream_lock);
 		return 0;
+	}
 
 	/* Sized init: the sep scratch must hold the largest callback quantum
 	 * (32KB: music/cinema full scratch; sfx peaks at 4KB), so cap it
@@ -260,21 +390,73 @@ int KOS_Stream_Init(void)
 	 * SPU per-stream sizes come from each snd_stream_alloc bufsize and
 	 * are untouched by this call. */
 	if (snd_stream_init_ex(2, 32 * 1024) != 0)
+	{
+		mutex_unlock(&stream_lock);
 		return -1;
+	}
 
-	stream_hnd = snd_stream_alloc(adpcm_cb, stream_bufsize());
-	if (stream_hnd == SND_STREAM_INVALID)
+	if (!stream_realloc(music_bufsize()))
+	{
+		mutex_unlock(&stream_lock);
 		return -1;
+	}
 
+	if (!music_thread)
+	{
+		music_thread_stack = Mem_Alloc(MUSIC_THREAD_STACK);
+		if (music_thread_stack)
+		{
+			kthread_attr_t tattr;
+			memset(&tattr, 0, sizeof(tattr));
+			tattr.create_detached = 0;
+			tattr.stack_size = MUSIC_THREAD_STACK;
+			tattr.stack_ptr  = music_thread_stack;
+			tattr.prio       = PRIO_DEFAULT;
+			tattr.label      = "music";
+			music_thread_stop = false;
+			music_thread = thd_create_ex(&tattr, music_io_thread, NULL);
+			if (!music_thread)
+			{
+				Mem_Free(music_thread_stack);
+				music_thread_stack = NULL;
+			}
+		}
+		if (!music_thread)
+			Com_Printf("KOS_Stream: music I/O thread unavailable (main-thread refill)\n");
+	}
+
+	mutex_unlock(&stream_lock);
 	return 0;
 }
 
 void KOS_Stream_Shutdown(void)
 {
+	void *rv = NULL;
+
+	if (!stream_lock_inited)
+		return;
+
+	/* Stop/join the music thread BEFORE destroying the stream it polls.
+	 * Do not hold stream_lock while joining: the thread may be waiting
+	 * for it inside its poll loop. */
+	if (music_thread)
+	{
+		music_thread_stop = true;
+		thd_join(music_thread, &rv);
+		music_thread = NULL;
+		if (music_thread_stack)
+		{
+			Mem_Free(music_thread_stack);
+			music_thread_stack = NULL;
+		}
+	}
+
+	mutex_lock(&stream_lock);
 	if (stream_hnd != SND_STREAM_INVALID) {
 		snd_stream_destroy(stream_hnd);
 		stream_hnd = SND_STREAM_INVALID;
 	}
+	cur_ring_size = 0;
 
 	snd_stream_shutdown();
 	src_mode = SRC_NONE;
@@ -285,27 +467,55 @@ void KOS_Stream_Shutdown(void)
 		Z_Free(cin_ring);
 		cin_ring = NULL;
 	}
+	mutex_unlock(&stream_lock);
 }
 
 qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 {
-	if (stream_hnd == SND_STREAM_INVALID)
+	qboolean hw;
+
+	(void)loop;
+
+	if (!stream_lock_inited)
 		return false;
 
-	KOS_Stream_Stop();
+	mutex_lock(&stream_lock);
+	if (stream_hnd == SND_STREAM_INVALID)
+	{
+		mutex_unlock(&stream_lock);
+		return false;
+	}
+
+	KOS_Stream_Stop();  /* recursive lock */
+
+	/* 32KB PCM16 ring for the software path, s_music_buffersize KB/channel
+	 * for the AICA hardware decoder (default 16 = 0.74s). */
+	if (!stream_realloc(music_bufsize()))
+	{
+		mutex_unlock(&stream_lock);
+		return false;
+	}
+
+	hw = (s_music_hwadpcm && s_music_hwadpcm->value) ? true : false;
 
 	adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
 	if (!adpcm_stream) {
 		Com_Printf("KOS_Stream: Failed to open ADPCM music %s\n", filename);
+		mutex_unlock(&stream_lock);
 		return false;
 	}
 
-	stream_start(SRC_ADPCM, 44100, 2, 2);
+	stream_start(hw ? SRC_ADPCM_HW : SRC_ADPCM, 44100, 2, 2);
+	mutex_unlock(&stream_lock);
 	return true;
 }
 
 void KOS_Stream_Stop(void)
 {
+	if (!stream_lock_inited)
+		return;
+
+	mutex_lock(&stream_lock);
 	if (stream_hnd != SND_STREAM_INVALID && active)
 		snd_stream_stop(stream_hnd);
 
@@ -317,20 +527,31 @@ void KOS_Stream_Stop(void)
 	raw_head = raw_tail = raw_count = 0;
 	src_mode = SRC_NONE;
 	active = false;
+	mutex_unlock(&stream_lock);
 }
 
 void KOS_Stream_Pause(qboolean pause)
 {
-	if (stream_hnd == SND_STREAM_INVALID || !active)
+	if (!stream_lock_inited)
 		return;
+
+	mutex_lock(&stream_lock);
+	if (stream_hnd == SND_STREAM_INVALID || !active)
+	{
+		mutex_unlock(&stream_lock);
+		return;
+	}
 
 	if (pause) {
 		snd_stream_stop(stream_hnd);
 		active = false;
+		mutex_unlock(&stream_lock);
 		return;
 	}
 
-	if (src_mode == SRC_ADPCM) {
+	if (src_mode == SRC_ADPCM_HW) {
+		snd_stream_start_adpcm(stream_hnd, 44100, 1);
+	} else if (src_mode == SRC_ADPCM) {
 		snd_stream_start(stream_hnd, 44100, 1);
 	} else if (src_mode == SRC_RAW) {
 		if (raw_width == 1)
@@ -341,6 +562,7 @@ void KOS_Stream_Pause(qboolean pause)
 
 	snd_stream_volume(stream_hnd, stream_vol);
 	active = true;
+	mutex_unlock(&stream_lock);
 }
 
 void KOS_Stream_SetVolume(float volume)
@@ -348,16 +570,38 @@ void KOS_Stream_SetVolume(float volume)
 	if (volume > 1.0f) volume = 1.0f;
 	if (volume < 0.0f) volume = 0.0f;
 
+	if (!stream_lock_inited)
+	{
+		stream_vol = (int)(255.0f * volume);
+		return;
+	}
+
+	mutex_lock(&stream_lock);
 	stream_vol = (int)(255.0f * volume);
 
 	if (stream_hnd != SND_STREAM_INVALID && active)
 		snd_stream_volume(stream_hnd, stream_vol);
+	mutex_unlock(&stream_lock);
 }
 
 void KOS_Stream_Poll(void)
 {
+	if (!stream_lock_inited)
+		return;
+
+	/* The music I/O thread owns the hardware-ADPCM poll. Main thread
+	 * only polls RAW (cinema), the software ADPCM fallback, or
+	 * everything when the thread could not be created. Read src_mode
+	 * without the lock on purpose: S_Update must never wait behind the
+	 * thread's slow SD read. */
+	if (music_thread &&
+	    (src_mode == SRC_ADPCM_HW || src_mode == SRC_NONE))
+		return;
+
+	mutex_lock(&stream_lock);
 	if (stream_hnd != SND_STREAM_INVALID && active)
 		snd_stream_poll(stream_hnd);
+	mutex_unlock(&stream_lock);
 }
 
 qboolean KOS_Stream_IsActive(void)
@@ -373,18 +617,32 @@ int KOS_Stream_RawLevel(void)
 static qboolean stream_realloc(int bufsize)
 {
 	if (stream_hnd != SND_STREAM_INVALID) {
+		if (cur_ring_size == bufsize) {
+			if (active)
+				snd_stream_stop(stream_hnd);
+			return true;
+		}
 		if (active)
 			snd_stream_stop(stream_hnd);
 		snd_stream_destroy(stream_hnd);
 		stream_hnd = SND_STREAM_INVALID;
+		cur_ring_size = 0;
 	}
 
 	stream_hnd = snd_stream_alloc(adpcm_cb, bufsize);
-	return (stream_hnd != SND_STREAM_INVALID);
+	if (stream_hnd == SND_STREAM_INVALID)
+		return false;
+	cur_ring_size = bufsize;
+	return true;
 }
 
 qboolean KOS_Stream_BeginCinema(void)
 {
+	if (!stream_lock_inited)
+		return false;
+
+	mutex_lock(&stream_lock);
+
 	/* SCR_PlayCinematic entry ran Music_Stop, so the stream should be
 	 * idle; stop defensively anyway. Destroying a live handle in
 	 * stream_realloc below would orphan SPU state. */
@@ -411,15 +669,21 @@ qboolean KOS_Stream_BeginCinema(void)
 
 	if (!stream_realloc(KOS_STREAM_CINEMA_BUFSIZE)) {
 		/* Best effort: restore the default buffer so audio keeps working. */
-		stream_realloc(KOS_STREAM_BUFSIZE);
+		stream_realloc(music_bufsize());
+		mutex_unlock(&stream_lock);
 		return false;
 	}
 
+	mutex_unlock(&stream_lock);
 	return true;
 }
 
 void KOS_Stream_EndCinema(void)
 {
+	if (!stream_lock_inited)
+		return;
+
+	mutex_lock(&stream_lock);
 	if (adpcm_stream) {
 		ADPCM_Music_Close(adpcm_stream);
 		adpcm_stream = NULL;
@@ -440,7 +704,8 @@ void KOS_Stream_EndCinema(void)
 	raw_head = raw_tail = raw_count = 0;
 	src_mode = SRC_NONE;
 	active = false;
-	stream_realloc(KOS_STREAM_BUFSIZE);
+	stream_realloc(music_bufsize());
+	mutex_unlock(&stream_lock);
 }
 
 void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
@@ -448,9 +713,18 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 {
 	int bytes;
 	int head;
+	(void)volume;
+
+	if (!stream_lock_inited)
+		return;
+
+	mutex_lock(&stream_lock);
 
 	if (stream_hnd == SND_STREAM_INVALID || samples <= 0)
+	{
+		mutex_unlock(&stream_lock);
 		return;
+	}
 
 	/* Decoder paths that bypass BeginCinema (software CIN) allocate the
 	 * ring lazily here; hunk when roomy, heap otherwise (mirrors
@@ -465,7 +739,10 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 		if (!cin_ring) {
 			cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
 			if (!cin_ring)
+			{
+				mutex_unlock(&stream_lock);
 				return;
+			}
 		}
 		raw_head = raw_tail = raw_count = 0;
 	}
@@ -486,11 +763,17 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 
 	bytes = samples * width * channels;
 	if (bytes <= 0 || bytes > RAW_RING_BYTES)
+	{
+		mutex_unlock(&stream_lock);
 		return;
+	}
 
 	/* Drop the chunk if the ring is full (severe stall); never backlog. */
 	if (raw_count + bytes > RAW_RING_BYTES)
+	{
+		mutex_unlock(&stream_lock);
 		return;
+	}
 
 	head = raw_head;
 	if (head + bytes <= RAW_RING_BYTES) {
@@ -509,4 +792,5 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 	 * a cushion against short decode stalls. */
 	if (!active && raw_count >= RAW_START_THRESHOLD)
 		stream_start(SRC_RAW, rate, width, channels);
+	mutex_unlock(&stream_lock);
 }

@@ -216,6 +216,9 @@ color = disabled #7f7f7f
     toggle "enable music"        $s_music
     toggle "shuffle tracks"      $s_music_shuffle
     toggle "pause with game"     $s_music_pausewithgame
+    toggle "music HW ADPCM"      $s_music_hwadpcm
+    range "music ring KB"        $s_music_buffersize 8 32 8
+    action "> reload music <"    "s_music 0; wait; wait; s_music 1"
 
 [effects]
     cursor = glyph

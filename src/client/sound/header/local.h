@@ -228,6 +228,9 @@ extern cvar_t *s_music_volume;
 extern cvar_t *s_music_ignoretrack0;
 extern cvar_t *s_music_pausewithgame;
 extern cvar_t *s_music_buffersize;
+#ifdef PLATFORM_DC
+extern cvar_t *s_music_hwadpcm;
+#endif
 extern cvar_t *s_show;
 extern cvar_t *s_mixahead;
 extern cvar_t *s_testsound;

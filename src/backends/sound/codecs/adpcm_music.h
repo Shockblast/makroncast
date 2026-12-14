@@ -21,6 +21,10 @@ typedef struct {
 
 adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate);
 int  ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples);
+/* Hardware path: copy one planar chunk (left/right halves) without decoding,
+ * so the AICA can decode the 4-bit data itself. Wraps at the end of each
+ * half (the file is a loop). Returns bytes per channel or 0 on error. */
+int  ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int bytes);
 void ADPCM_Music_SeekStart(adpcm_stream_t *s);
 void ADPCM_Music_Close(adpcm_stream_t *s);
 
