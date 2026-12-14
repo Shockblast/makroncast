@@ -105,6 +105,12 @@ ED_NewString(const char *string)
 	l = strlen(string) + 1;
 
 	newb = GAME_TagMalloc(l, TAG_LEVEL);
+	if (!newb)
+	{
+		/* OOM here used to strcpy() into NULL (trap/hang on HW);
+		   drop the map instead, like every other load failure. */
+		GAME_Error("%s: out of memory (%zu bytes)", __func__, l);
+	}
 
 	new_p = newb;
 
@@ -142,6 +148,8 @@ ED_ParseField(const char *key, const char *value, edict_t *ent)
 	const field_t *f;
 	void *b;
 	vec_t *vec;
+	int int_val;
+	int i;
 
 	if (!ent || !value || !key)
 	{
@@ -180,7 +188,17 @@ ED_ParseField(const char *key, const char *value, edict_t *ent)
 			}
 			break;
 		case F_INT:
-			*(int *)b = (int)strtol(value, (char **)NULL, 10);
+			int_val = (int)strtol(value, (char **)NULL, 10);
+			/* Not *(int *)b: F_INT also targets short/byte
+			   fields (count, dmg, sounds), and a word store
+			   to a 2-mod-4 offset traps on SH-4 (edict.count
+			   sits at 2 mod 4 -- the train load freeze).
+			   Byte-wise store is alignment-safe everywhere;
+			   spawn parsing is not hot. It also keeps the
+			   original semantics of spilling into padding
+			   next to short fields, as on x86. */
+			for (i = 0; i < (int)sizeof(int_val); i++)
+				((byte *)b)[i] = ((byte *)&int_val)[i];
 			break;
 		case F_FLOAT:
 			*(float *)b = (float)strtod(value, (char **)NULL);
@@ -207,6 +225,7 @@ static char *
 ED_ParseEdict(char *data, edict_t *ent)
 {
 	qboolean init;
+	const char *prev_data;
 
 	if (!ent)
 	{
@@ -214,6 +233,7 @@ ED_ParseEdict(char *data, edict_t *ent)
 	}
 
 	init = false;
+	prev_data = NULL;
 	Mem_Zero(&st, sizeof(st));
 
 	/* go through all the dictionary pairs */
@@ -221,6 +241,15 @@ ED_ParseEdict(char *data, edict_t *ent)
 	{
 		const char *com_token;
 		char keyname[256];
+
+		/* Progress guard: COM_Parse always advances or ends the
+		   buffer; a stuck pointer here means a corrupt entstring
+		   copy would spin forever instead of dropping the map. */
+		if (prev_data && (data == prev_data))
+		{
+			GAME_Error("%s: parser made no progress", __func__);
+		}
+		prev_data = data;
 
 		/* parse key */
 		com_token = COM_Parse(&data);

@@ -492,6 +492,10 @@ G_CopyString(const char *in)
 	}
 
 	out = GAME_TagMalloc(strlen(in) + 1, TAG_LEVEL);
+	if (!out)
+	{
+		GAME_Error("%s: out of memory", __func__);
+	}
 	strcpy(out, in);
 	return out;
 }
