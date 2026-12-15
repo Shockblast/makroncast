@@ -63,10 +63,10 @@ static void decode_byte(uint8_t byte, int16_t *out, int16_t *history, int16_t *s
 	out[1] = ymz_decode_step((uint8_t)nib1, history, step_size);
 }
 
-adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
+int ADPCM_Music_Init(adpcm_stream_t *s, const char *filename, int channels, int rate)
 {
-	adpcm_stream_t *s = (adpcm_stream_t *)Z_TagMalloc(sizeof(*s), TAG_SOUND);
-	if (!s) return NULL;
+	if (!s || !filename)
+		return 0;
 
 	Mem_Zero(s, sizeof(*s));
 	s->channels = channels;
@@ -77,15 +77,26 @@ adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
 	s->step_size[1] = 127;
 
 	s->file = IO_FOpen(filename, "rb");
-	if (!s->file) {
-		Z_Free(s);
-		return NULL;
-	}
+	if (!s->file)
+		return 0;
 
 	IO_FSeek(s->file, 0, SEEK_END);
 	s->file_size = IO_FTell(s->file);
 	s->half = (channels == 2) ? (int)(s->file_size / 2) : (int)s->file_size;
 	IO_FSeek(s->file, 0, SEEK_SET);
+
+	return 1;
+}
+
+adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate)
+{
+	adpcm_stream_t *s = (adpcm_stream_t *)Z_TagMalloc(sizeof(*s), TAG_SOUND);
+	if (!s) return NULL;
+
+	if (!ADPCM_Music_Init(s, filename, channels, rate)) {
+		Z_Free(s);
+		return NULL;
+	}
 
 	return s;
 }
@@ -247,10 +258,19 @@ void ADPCM_Music_SeekStart(adpcm_stream_t *s)
 	s->step_size[1] = 127;
 }
 
+void ADPCM_Music_CloseFile(adpcm_stream_t *s)
+{
+	if (!s) return;
+	if (s->file) {
+		IO_FClose(s->file);
+		s->file = NULL;
+	}
+	Mem_Zero(s, sizeof(*s));
+}
+
 void ADPCM_Music_Close(adpcm_stream_t *s)
 {
 	if (!s) return;
-	if (s->file) IO_FClose(s->file);
-	Mem_Zero(s, sizeof(*s));
+	ADPCM_Music_CloseFile(s);
 	Z_Free(s);
 }

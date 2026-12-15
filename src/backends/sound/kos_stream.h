@@ -3,9 +3,10 @@
  *
  * Dreamcast streaming audio via KallistiOS snd_stream (circular SPU loop,
  * gapless playback). Handles music (4-bit ADPCM: AICA hardware-decoded in
- * the default path — file I/O and poll run in a dedicated KOS thread — or
- * SH-4-decoded to PCM16 with s_music_hwadpcm=0) and cinematic raw samples
- * through a single stream, switching source on demand.
+ * the default path — file I/O, start/prefill, poll, pause and volume run in
+ * a dedicated KOS thread — or SH-4-decoded to PCM16 with
+ * s_music_hwadpcm=0) and cinematic raw samples through a single stream,
+ * switching source on demand.
  */
 
 #ifndef MAKRONCAST_KOS_STREAM_H

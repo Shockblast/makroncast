@@ -20,6 +20,10 @@ typedef struct {
 } adpcm_stream_t;
 
 adpcm_stream_t *ADPCM_Music_Open(const char *filename, int channels, int rate);
+/* Same as Open, but for a caller-owned struct (no heap allocation: used by
+ * the DC music I/O thread, which must not call ramcast). */
+int  ADPCM_Music_Init(adpcm_stream_t *s, const char *filename, int channels, int rate);
+void ADPCM_Music_CloseFile(adpcm_stream_t *s);
 int  ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples);
 /* Hardware path: copy one planar chunk (left/right halves) without decoding,
  * so the AICA can decode the 4-bit data itself. Wraps at the end of each
