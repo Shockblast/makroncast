@@ -29,6 +29,7 @@
 #include <setjmp.h>
 
 #ifdef PLATFORM_DC
+#include "../backends/hal_fs.h"
 /* cl_metrics.c, weak: absent in dedicated builds. */
 extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
 #endif
@@ -175,6 +176,11 @@ Com_VPrintf(int print_level, const char *fmt, va_list argptr)
 			{
 				Com_sprintf(name, sizeof(name), "%s/qconsole.log", FS_Gamedir());
 
+#ifdef PLATFORM_DC
+				/* Raw VFS: IO_FWrite is unbuffered and goes through the
+				 * engine io_mutex shared with the music I/O thread. */
+				logfile = IO_FOpen(name, (logfile_active->value > 2) ? "a" : "w");
+#else
 				if (logfile_active->value > 2)
 				{
 					logfile = Q_fopen(name, "a");
@@ -184,17 +190,24 @@ Com_VPrintf(int print_level, const char *fmt, va_list argptr)
 				{
 					logfile = Q_fopen(name, "w");
 				}
+#endif
 			}
 
 			if (logfile)
 			{
+#ifdef PLATFORM_DC
+				IO_FWrite(msg, 1, strlen(msg), logfile);
+#else
 				fprintf(logfile, "%s", msg);
+#endif
 			}
 
+#ifndef PLATFORM_DC
 			if (logfile_active->value > 1)
 			{
 				fflush(logfile);  /* force it to save every time */
 			}
+#endif
 		}
 	}
 }
@@ -297,7 +310,11 @@ Com_Error(int code, const char *fmt, ...)
 
 	if (logfile)
 	{
+#ifdef PLATFORM_DC
+		IO_FClose(logfile);
+#else
 		fclose(logfile);
+#endif
 		logfile = NULL;
 	}
 

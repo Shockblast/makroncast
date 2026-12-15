@@ -13,6 +13,7 @@
 #include <arch/timer.h>
 #include <dc/sd.h>
 #include <fat/fs_fat.h>
+#include "../hal_fs.h"
 #include "../hal_ram.h"
 #include "../../common/header/common.h"
 #include "../../common/header/glob.h"
@@ -101,7 +102,7 @@ void OS_Quit(void)
 
 	if (logfile)
 	{
-		fclose(logfile);
+		IO_FClose(logfile);
 		logfile = NULL;
 	}
 	Qcommon_Shutdown();

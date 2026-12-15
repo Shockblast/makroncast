@@ -199,11 +199,3 @@ int IO_FClose(FILE *stream)
 	mutex_unlock(&io_mutex);
 	return rv;
 }
-
-/*
- * Bridge_Q_fopen (Standard wrapper needed by engine)
- */
-FILE *Q_fopen(const char *file, const char *mode)
-{
-	return IO_FOpen(file, mode);
-}

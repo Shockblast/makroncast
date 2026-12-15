@@ -1369,6 +1369,17 @@ FILE *Q_fopen(const char *file, const char *mode)
 	return NULL;
 }
 #else
+#ifdef PLATFORM_DC
+/* Dreamcast: return a real FILE* straight from stdio. The common callers
+ * (config.cfg write, stats, classic saves, demos) expect stdio, and not
+ * every KOS mount implements stat(); the qconsole logfile uses IO_* on DC
+ * for the io_mutex. This replaces fs_dc.c's old Q_fopen, which returned a
+ * shifted raw fd cast to FILE* and broke every stdio caller. */
+FILE *Q_fopen(const char *file, const char *mode)
+{
+	return fopen(file, mode);
+}
+#else
 #include <sys/stat.h>
 #include <errno.h>
 FILE *Q_fopen(const char *file, const char *mode)
@@ -1383,6 +1394,7 @@ FILE *Q_fopen(const char *file, const char *mode)
 	}
 	return fopen(file, mode);
 }
+#endif
 #endif
 
 int
