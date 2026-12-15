@@ -204,6 +204,18 @@
  * composites them behind menus/HUD/console, while staying above all
  * legit world depth (1/w tops out at 1/near = 0.25). */
 #define PVR_WEAPON_DEPTH_BIAS  0.1f
+/* Extra bias for the deferred glow overlay of the view weapon. The base
+ * is drawn in OP as strips, the masked glow in TR as standalone tris;
+ * exact-equal depth is fragile in the PVR fixed-point rasterizer, so the
+ * glow sits a hair nearer and passes GEQUAL cleanly (no z-fighting). */
+#define PVR_WEAPON_GLOW_DEPTH_BIAS 0.001f
+/* Same idea for non-weapon alias glow, scaled with the entity's 1/w so
+ * far models do not get a large absolute depth offset (which would make
+ * their glow bleed through close occluders). MIN keeps a few depth LSBs
+ * of separation at long range; MAX caps the relative shift near camera. */
+#define PVR_ENTITY_GLOW_DEPTH_REL 0.004f
+#define PVR_ENTITY_GLOW_DEPTH_MIN 0.00003f
+#define PVR_ENTITY_GLOW_DEPTH_MAX 0.0005f
 #define PVR_FLARE_DEPTH_BIAS   0.5f
 
 /* Dlight fan + beam + shadow tuning. */

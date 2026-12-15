@@ -1126,6 +1126,35 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
 }
 
 /*
+ * Adaptive depth bias for a non-weapon alias glow. Must be called right
+ * after PVR_SetupEntityMatrices: the current matrix is world * entity,
+ * so model origin (0,0,0) maps to the entity's world origin, whose clip
+ * w gives the local 1/w depth scale.
+ */
+static float
+PVR_EntityGlowDepthBias(void)
+{
+	shz_vec4_t c;
+	float invw, bias;
+
+	c = shz_xmtrx_transform_vec4(shz_vec4_init(0.0f, 0.0f, 0.0f, 1.0f));
+	if (c.w <= PVR_NEAR_CLIP_EPSILON)
+		return PVR_ENTITY_GLOW_DEPTH_MAX;
+#ifdef PLATFORM_DC
+	invw = shz_invf_fsrra(c.w);
+	invw = invw * (2.0f - c.w * invw);
+#else
+	invw = 1.0f / c.w;
+#endif
+	bias = invw * PVR_ENTITY_GLOW_DEPTH_REL;
+	if (bias < PVR_ENTITY_GLOW_DEPTH_MIN)
+		bias = PVR_ENTITY_GLOW_DEPTH_MIN;
+	else if (bias > PVR_ENTITY_GLOW_DEPTH_MAX)
+		bias = PVR_ENTITY_GLOW_DEPTH_MAX;
+	return bias;
+}
+
+/*
  * Glow-only submit for one deferred opaque entity. Fast path: re-emits
  * the OP-pass lerp snapshot (same geometry, so it depth-tests GEQUAL
  * against the base). Fallback (snapshot OOM): re-runs the entity setup
@@ -1177,11 +1206,15 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	if (e->flags & RF_WEAPONMODEL)
 	{
 		PVR_SetupGunMatrices();
-		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS;
+		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS +
+			PVR_WEAPON_GLOW_DEPTH_BIAS;
 		PVR_SetupWeaponMatrices(e);
 	}
 	else
+	{
 		PVR_SetupEntityMatrices(e);
+		pvr_depth_bias = PVR_EntityGlowDepthBias();
+	}
 	e->angles[PITCH] = -e->angles[PITCH];
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
