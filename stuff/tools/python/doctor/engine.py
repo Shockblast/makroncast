@@ -50,7 +50,7 @@ def check_dirs() -> list:
         ("dirs.assets", "ASSETS_DIR", cfg.ASSETS_DIR, "./mkdc unpack (staging)"),
         ("dirs.quake2", "QUAKE2_DIR", cfg.QUAKE2_DIR, "./mkdc sync (mirror)"),
         ("dirs.baseq2", "QUAKE2_DIR/baseq2", cfg.QUAKE2_DIR / "baseq2",
-         "./mkdc sync --core"),
+         "./mkdc sync --only core"),
     ]
     out = []
     for id_, label, path, maker in wanted:
@@ -103,13 +103,13 @@ def check_manifests() -> list:
     r = get_resolver()
     return [
         _check_file("cfg.mkdc-dev", "CFG_MKDC_DEV", cfg.CFG_MKDC_DEV,
-                    "WARN", "Needed for ./mkdc sync --cfg (dev menu)"),
+                    "WARN", "Needed for ./mkdc sync --only cfg (dev menu)"),
         _check_file("cfg.mkdc-prod", "CFG_MKDC_PROD", cfg.CFG_MKDC_PROD,
-                    "WARN", "Needed for ./mkdc sync --cfg (prod menu)"),
+                    "WARN", "Needed for ./mkdc sync --only cfg (prod menu)"),
         _check_file("cfg.mkq2", "CFG_MKQ2", cfg.CFG_MKQ2,
-                    "WARN", "Needed for ./mkdc sync --cfg"),
+                    "WARN", "Needed for ./mkdc sync --only cfg"),
         _check_file("cfg.benchmaps", "BENCHMAPS_DIR", cfg.BENCHMAPS_DIR,
-                    "WARN", "Needed for ./mkdc sync --bench only"),
+                    "WARN", "Needed for ./mkdc sync --only bench"),
         _check_manifest("manifest.minimum", "minimum.txt",
                         r.minimum_manifest(), required=True),
         _check_manifest("manifest.core", "core.txt",
@@ -306,7 +306,7 @@ def check_mirror_sanity() -> list:
     baseq2 = cfg.QUAKE2_DIR / "baseq2"
     if not baseq2.is_dir():
         return [_warn("sanity.maps", "bsp/mcbsp shadow",
-                      f"no baseq2 dir ({baseq2})", "./mkdc sync --core")]
+                      f"no baseq2 dir ({baseq2})", "./mkdc sync --only core")]
 
     shadows = []
     dds_count = 0
@@ -358,7 +358,7 @@ def check_mirror_sanity() -> list:
     if dds_count:
         out.append(_warn("sanity.dds", ".dds in mirror",
                          f"{dds_count} PC texture(s) present",
-                         "Expected after sync --dxt; never ship on the DC disc"))
+                         "Expected after `sync pc`; never ship on the DC disc"))
     else:
         out.append(_ok("sanity.dds", ".dds in mirror", "none"))
 
@@ -468,10 +468,10 @@ def check_menus() -> list:
         got = _read_lf(cfg.QUAKE2_DIR / rel)
         if got is None:
             out.append(_warn(id_, rel, f"not installed in mirror",
-                             "./mkdc sync --cfg"))
+                             "./mkdc sync --only cfg"))
         elif got != want:
             out.append(_warn(id_, rel, "mirror differs from versioned source",
-                             f"Edit {src} + ./mkdc sync --cfg (mirror is not source)"))
+                             f"Edit {src} + ./mkdc sync --only cfg (mirror is not source)"))
         else:
             out.append(_ok(id_, rel, "matches versioned source"))
     return out
@@ -533,7 +533,7 @@ def check_reproducibility() -> list:
     staging = cfg.ASSETS_DIR
     if not mirror.is_dir():
         return [_warn("repro.missing-mirror", "mirror", "no mirror dir",
-                      "./mkdc sync (full) to populate it")]
+                      "./mkdc sync to populate it")]
     if not staging.is_dir():
         return [_warn("repro.missing-staging", "staging", "no staging dir",
                       "./mkdc unpack to populate it")]

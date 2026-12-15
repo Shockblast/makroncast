@@ -72,8 +72,8 @@ sound/makron/*.pk
 sound/world/*.pk
 sound/misc/*.map
 
-# Unused music from remaster?
-music/D_DDTBLU.ogg
+# Unused music from remaster (secret level, not in the original Q2)
+music/d_ddtblu.*
 
 # Loose configs from PAKs (replaced by stuff/configs/ - see sync --cfg)
 *.cfg

@@ -37,6 +37,9 @@ makroncast_pc*
 *.png
 *.tga
 
+# Remaster-only music (secret level not in the original game)
+baseq2/music/d_ddtblu.*
+
 # Engine-critical exceptions (runtime-required, survive the sweep above)
 !baseq2/pics/colormap.pcx
 !baseq2/pics/conchars.pcx

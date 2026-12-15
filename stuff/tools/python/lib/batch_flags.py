@@ -50,13 +50,15 @@ class CommandDef:
         self._groups: list[tuple[str, list[str]]] = []
         self._flags: dict[str, dict] = {}
 
-    def group(self, name: str, flags: list[str]):
+    def group(self, name: str, flags: list[str], hidden: bool = False):
         """Define a format group. e.g., group("tex", ["--png", "--pvr"])"""
-        self._groups.append((name, flags))
+        self._groups.append((name, flags, hidden))
 
-    def flag(self, name: str, type: str = "bool", short: str | None = None, desc: str = ""):
+    def flag(self, name: str, type: str = "bool", short: str | None = None,
+             desc: str = "", hidden: bool = False):
         """Define a modifier flag. type: "bool" or "value"."""
-        self._flags[name] = {"type": type, "short": short, "desc": desc}
+        self._flags[name] = {"type": type, "short": short, "desc": desc,
+                             "hidden": hidden}
 
     def parse(self, args: list[str]) -> ParseResult:
         result = ParseResult()
@@ -99,7 +101,7 @@ class CommandDef:
 
             # Check group flags
             found_group = False
-            for gname, gflags in self._groups:
+            for gname, gflags, _hidden in self._groups:
                 if a in gflags:
                     result.groups.add(gname)
                     result.flags[a] = True
@@ -131,7 +133,7 @@ class CommandDef:
         for name, info in self._flags.items():
             if name not in result.flags:
                 result.flags[name] = False if info["type"] == "bool" else None
-        for _, gflags in self._groups:
+        for _, gflags, _hidden in self._groups:
             for name in gflags:
                 if name not in result.flags:
                     result.flags[name] = False
@@ -146,15 +148,19 @@ class CommandDef:
         lines.append(f"Usage: ./mkdc {self.name} <option> [options]")
         lines.append("")
 
-        if self._groups:
+        visible_groups = [(gname, gflags) for gname, gflags, hidden in self._groups
+                          if not hidden]
+        if visible_groups:
             lines.append("Format options:")
-            for gname, gflags in self._groups:
+            for gname, gflags in visible_groups:
                 lines.append(f"  {' '.join(gflags)}")
             lines.append("")
 
-        if self._flags:
+        visible_flags = [(n, i) for n, i in self._flags.items()
+                         if not i.get("hidden")]
+        if visible_flags:
             lines.append("Modifiers:")
-            for name, info in self._flags.items():
+            for name, info in visible_flags:
                 short = info.get("short", "")
                 desc = info.get("desc", "")
                 prefix = f"  {name}"

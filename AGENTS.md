@@ -108,25 +108,41 @@ Asset commands:  cook, dedup, sync, cdi, strip, unpack
 Recipes:
   fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)
   quick test ....... ./mkdc dc && ./mkdc rundc --minimal
-  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --adpcm
+  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --only audio
 ```
 Full flag reference: `./mkdc <command> --help`. Highlights:
 
 - `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--with-q2save]` (default `pvr` + `config.mk` SND_BACKEND)
 - `pc [--release] [--rend gl] [--arch 32|64] [--with-q2save]`
 - `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --mcmd2 | --flares | --atlas | presets --dc/--pc`
-- `sync` per-format flags (`--wal --pcx --tga --bsp --md2 --mcmd2 --mcbsp --wav --ogg --cin --png --dxt --pvr --adpcm --roq --flare(s) --core --cfg --bench --blob-shadows`, presets `--dc/--pc`) + `--remove`
+- `sync [dc|pc] --only <groups> --prune [--prune-other] --dry-run` — product-based views (`sync/views.py`):
+  default `dc`; groups `textures,pics,models,maps,audio,video,core,cfg,bench`.
+  One product per logical asset: models `mcmd2 > md2` + `.glowmask`, maps
+  `mcbsp > bsp`, pics atlas (`ui_atlas.def` entries) + `STANDALONE_PICS` +
+  metadata, flares `.flare` only on DC (curated `.json` on PC; `.fusemap.json`
+  only with hidden `--with-fusemap`). `sync`, `build` and `cdi` share the view.
+  `--prune` deletes stale mirror files of the selected view/groups (loose
+  non-atlas pics, DC JSON/fusemap, orphan models/maps/audio/video); respects
+  `--dry-run` and leaves the other platform's formats in the shared mirror.
+  `--prune-other` (implies `--prune`) also deletes the other platform's
+  exclusive formats in the selected groups (`dds`/`wav`/`ogg` on DC,
+  `pvr`/`adpcm` on PC; including the blob-shadow skin). `q2stuff` cook inputs
+  (blob_shadow, crosshair, flares/sprites+maps JSON, glow.pk3, spinner2) are
+  staged into `assets/` at unpack completion and at cook start, before atlas
+  and texture conversion; configs/bench/mapfixes stay in sync/cook-mcbsp.
+  Legacy per-format flags (`--pvr`, `--adpcm`, `--mcbsp`, `--dc/--pc`, `--remove`)
+  were removed (no backward compatibility).
 - `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; escape: `MKDC_CDI_LEGACY_STAGE=1`)
 - `lint` (SH-4 vector-macro operand types), `lint-menu` (menu syntax), `doctor`, `status`
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
-`stuff/dreamcast/manifests/minimum.txt` (minimal whitelist), `core.txt` (sync --core
+`stuff/dreamcast/manifests/minimum.txt` (minimal whitelist), `core.txt` (sync `--only core`
 file list, fallback built-in), `dc-exclude.txt` (never-on-DC filter with `!`
 exceptions for engine-critical files), `pc-exclude.txt` (draft, unenforced).
 Disc stages assemble from sources (staging + q2stuff + build/); the mirror
 is a run/dev dir, not the disc source. Mirror-only survivors carried
-explicitly: `config.cfg` (runtime state), `pics/pop.lmp`, mirror-only `.md2`
-(extra asset packs removed from `unpack`) — see `_MIRROR_CARRY`/`_FALLBACK_EXTS` in `sync/cdi.py`.
+explicitly: `config.cfg` (runtime state), `pics/pop.lmp`, recorded `.dm2` demos
+— see `_MIRROR_CARRY`/`_MIRROR_CARRY_DIRS` in `sync/cdi.py`.
 
 All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
 
@@ -291,13 +307,15 @@ Shared table/logic in `refresh/r_flare.c/.h` (`r_flare`, `r_flare_intens/dist`, 
 `r_lens_dist/intens`), per-renderer emitters (`gl/gl_flare.c`, `pvr/pvr_flare.c`).
 LOS traces are staggered 1-in-3 round-robin (shared, both renderers).
 Authoring: curated JSONs in `q2stuff/flares/maps/` → `cook --flares` bakes `maps/*.flare` →
-`sync --flare` installs. In-game PC-only editor in `src/editor/` (`make EDITOR=1`).
+`sync` installs `.flare` everywhere; curated `maps/*.json` only in the PC view
+(editor source). In-game PC-only editor in `src/editor/` (`make EDITOR=1`).
 
 ### Blob shadows (`r_shadows`)
 
 Shared pool/selection in `refresh/r_shadows.c`: `r_shadows` (`0`=none, `1`=planar Q2,
 `2`=blob default), `r_shadow_alpha`, `r_shadow_dist`, `r_max_blob_shadows` (priority-selected).
-Uses asset `models/objects/blob_shadow/tris.md2` (`sync --blob-shadows`). Per-renderer
+Uses asset `models/objects/blob_shadow/tris.md2` (staged from `q2stuff` before
+cook, then shipped as a normal model+texture). Per-renderer
 emitters: `R_DrawBlobShadowQuad` (GL) / `PVR_DrawBlobShadowQuad` (`pvr_shadow.c`).
 
 ### MCBSP Map Loading (streamed)
@@ -584,7 +602,7 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 - `./mkdc build` - Full Dreamcast build (binaries + assets + CDI)
 - `make pc` or `make pc.gl` - Direct Makefile targets
 - `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
-- `./mkdc sync --wal --bsp --md2` - Sync original assets to mirror
+- `./mkdc sync` - Sync DC mirror view (default); `./mkdc sync pc` for PC
 
 The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc --wrap=memalign`) to route heap allocations through ramcast. The generic interceptors live in `libramcast_wrap_*` (ramcast repo, `src/wrap/`); Makroncast policy (`TAG_LIBS` + cinema-arena fallback, registered by `MEM_WrapInit()`) lives in `src/common/wrappers.c`.
 
@@ -607,7 +625,7 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - The user can't type in the emulator: expose test hooks as menu entries and
   switch at runtime with `menu_load mkdc_dev.menu` (back with
   `menu_load mkdc.menu`) — no rebuild, no repackaging needed. Menus are
-  versioned in `stuff/q2stuff/configs/` (`sync --cfg` installs both);
+  versioned in `stuff/q2stuff/configs/` (`sync --only cfg` installs both);
   `cdi --update-bin` refreshes binaries + boot menus/cfgs from sources.
 - Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
   commands there. `Sys_InitCPU()` is defined but never called.

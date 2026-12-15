@@ -72,6 +72,14 @@ def is_blob_shadow(path: str) -> bool:
     parts = PurePosixPath(path.replace("\\", "/")).parts
     return any(sd in parts for sd in BLOB_SHADOW_SUBDIRS)
 
+# Pics excluded from the UI atlas (atlas_pack.py --preset menu). These are
+# loaded loose at runtime (palette/font/menu backgrounds/inventory/screens)
+# and must ship alongside the atlas textures. Shared by cook/atlas_pack and
+# the sync pics resolver so the two cannot drift.
+STANDALONE_PICS = frozenset({
+    "quit", "conback", "victory", "colormap", "inventory", "conchars", "help",
+})
+
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 
 PROTECTED_PATTERNS = [

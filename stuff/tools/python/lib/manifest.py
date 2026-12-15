@@ -32,12 +32,17 @@ def parse_manifest(path):
 
 
 def matches(pattern: str, rel_path: str) -> bool:
-    """Return True when rel_path matches a single manifest pattern."""
-    rel_path = rel_path.replace("\\", "/")
-    pat = pattern.replace("\\", "/")
+    """Return True when rel_path matches a single manifest pattern.
+
+    Case-insensitive: source PAKs/dirs may carry upper-case names (e.g.
+    D_DDTBLU.ogg) while staging/cooking lowercases everything to match the
+    Dreamcast filesystem.
+    """
+    rel_path = rel_path.replace("\\", "/").lower()
+    pat = pattern.replace("\\", "/").lower()
     if pat.endswith("/"):
         return rel_path.startswith(pat) or rel_path == pat.rstrip("/")
-    return fnmatch.fnmatch(rel_path, pat)
+    return fnmatch.fnmatchcase(rel_path, pat)
 
 
 def classify(patterns, rel_path: str):

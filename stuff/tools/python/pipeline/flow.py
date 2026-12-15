@@ -7,8 +7,8 @@ class AssetPipeline:
 
     NOTE (M5.3): the old full_build() (inline flag dicts) is gone:
     build/engine.py::cmd_build is the single full-build entry point, and
-    the flag sets live once in sync/cdi.py (DC_DISC_SYNC_FLAGS /
-    DC_DISC_COOK_TEX_FLAGS).
+    the asset view lives once in sync/views.py (dc/pc), consumed by
+    sync, build and cdi's from-sources stage.
     """
 
     @staticmethod

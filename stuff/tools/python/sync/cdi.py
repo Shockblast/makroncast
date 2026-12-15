@@ -11,25 +11,8 @@ from lib import naming
 from lib.mkconfig import default_snd
 
 
-# ── Canonical "what goes on the DC disc" view (B0: single source of truth).
-# Previously duplicated inline in pipeline/flow.py::full_build and
-# build/engine.py::cmd_build. Both now reference these constants, and B2's
-# from-sources stage builder assembles exactly this set.
-DC_DISC_SYNC_FLAGS = {
-    "lowercase": True, "q2": True,
-    "wal": False, "pcx": False, "tga": False,
-    # Regular maps ship ONLY as .mcbsp: a raw .bsp sibling would shadow
-    # it (renderer prefers .bsp, collision prefers .mcbsp -- see
-    # _audit_mcbsp). Bench/dev raw maps arrive via bench, not here.
-    "bsp": False, "md2": True, "mcmd2": True,
-    # ent baked into the .mcbsp offline (cook --mcbsp); never shipped.
-    "ent": False, "mcbsp": True, "flare": True,
-    "wav": True, "ogg": True, "cin": True,
-    "png": False, "dxt": False, "pvr": True, "dt": False,
-    "adpcm": True, "roq": True,
-    "core": True, "cfg": True, "bench": False,
-    "blob": True,
-}
+# Cook flag set for the DC disc textures (asset selection lives in
+# sync/views.py; this is only the cook invocation).
 DC_DISC_COOK_TEX_FLAGS = {"png": True, "pvr": True, "dxt": False, "jobs": None}
 
 
@@ -198,7 +181,7 @@ def _refresh_minimal_boot_files(stage: Path, patterns) -> int:
         dst = stage / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         data = src.read_bytes()
-        # Same LF rule as sync --cfg so sources stay byte-stable.
+        # Same LF rule as sync --only cfg so sources stay byte-stable.
         data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
         if dst.is_file() and dst.read_bytes() == data:
             continue
@@ -261,7 +244,7 @@ def _update_minimal_tree(force: bool = False) -> Path:
 
     _refresh_minimal_boot_files(stage, patterns)
 
-    # Demos are mirror-side recordings (sync --bench / in-game `record`):
+    # Demos are mirror-side recordings (sync --only bench / in-game `record`):
     # the persistent tree would otherwise keep testing a stale set (or
     # none) across --update-bin repackages. Cheap copy, no stage build.
     _refresh_minimal_demos(stage)
@@ -434,58 +417,38 @@ def build_dc_stage_from_sources() -> Path:
     (minimum.txt) and dc-exclude.txt apply unchanged.
 
     Sources per class:
-      staging/ : pvr, adpcm (audio dirs), roq (video), mcbsp/flare
-                 (maps), md2, core.txt files, default.cfg/maps.lst.
-                 Entity fixes ship baked inside the .mcbsp
-                 (cook --mcbsp), never as .ent files.
-      q2stuff/ : menus/cfgs (via cmd_sync_cfg), bench maps, blob shadows.
+      staging/ : canonical DC view (sync/views.py): pvr (pics: atlas +
+                 standalone only), adpcm, roq, mcbsp fallback to bsp,
+                 mcmd2 fallback to md2 + glowmask, compiled flare, core.
+      q2stuff/ : menus/cfgs (via cmd_sync_cfg), bench maps; cook inputs
+                 (blob/crosshair/flares/glow/spinner2) are already staged.
       build/   : dc bins (same names as _sync_dc_binaries).
-      mirror   : survival set only (see _MIRROR_CARRY + _FALLBACK_EXTS).
+      mirror   : runtime-only carry (see _MIRROR_CARRY/_MIRROR_CARRY_DIRS).
 
     Staging is already lowercase (cook --lower-case), so the temp stage
     inherits it without an extra pass. Caller must rmtree after packaging.
     """
     import tempfile
-    from sync.engine import (_walk_and_copy, _core_files, _sync_blob,
-                             _sync_benchmarks)
-    from sync.cfg import cmd_sync_cfg
+    from sync.engine import sync_view
     from build.engine import _sync_dc_binaries
 
     stage = Path(tempfile.mkdtemp(prefix="mkdc_src_stage_"))
-    staging_dir = str(config.cfg.ASSETS_DIR)
 
-    # 1. Cooked DC formats out of staging.
-    _walk_and_copy(staging_dir, stage, {".pvr"})
-    # Models ship ONLY as .mcmd2 (engine resolves x.md2 -> x.mcmd2);
-    # mirror-only .md2 without a staged .mcmd2 sibling still arrive via
-    # the extension fallback below (see _FALLBACK_EXTS). Baked glow-triangle
-    # masks ride with the models (engine falls back gracefully when absent).
-    _walk_and_copy(staging_dir, stage, {".mcmd2", ".glowmask"})
-    _walk_and_copy(staging_dir, stage, {".sp2"})
-    _walk_and_copy(staging_dir, stage, {".adpcm"},
-                   ["sound", "music", "players"])
-    _walk_and_copy(staging_dir, stage, {".roq"}, ["video"])
-    _walk_and_copy(staging_dir, stage, {".mcbsp"}, ["maps"])
-    _walk_and_copy(staging_dir, stage, {".flare"}, ["maps"])
+    # 1. Canonical DC view (single source of truth in sync/views.py):
+    # one model product (mcmd2 > md2), one map product (mcbsp > bsp),
+    # atlas+standalone pics only, compiled flares only, audio/video/core/
+    # cfg/bench. Lowercase is skipped: cook already lowercases staging.
+    sync_view("dc", out_dir=stage, dry_run=False, lowercase=False)
 
-    # 2. Versioned metadata: core files, menus/cfgs, blob shadows, bench.
-    _core_files(stage, "copy")
-    _copy_pics_metadata(stage)
-    cmd_sync_cfg(out_dir=stage)
-    _sync_blob(stage)
-    _sync_benchmarks(stage)
-
-    # 3. Fresh binaries straight out of build/.
+    # 2. Fresh binaries straight out of build/.
     _sync_dc_binaries(stage)
 
-    # 4. Mirror survival set (documented, WARNed; see _MIRROR_CARRY).
+    # 3. Mirror survival set (documented, WARNed; see _MIRROR_CARRY).
     _carry_mirror_survival_set(stage)
 
-    # 5. dc-exclude sweep (defense in depth): drops anything the manifest
-    # forbids on disc (e.g. skin.pcx carried in by _sync_blob, which copies
-    # the whole blob_shadow dir). Mirrors the legacy _build_dc_stage filter;
-    # the extension walks above already skip most of it, but unfiltered
-    # copies (blob, survival set, fallback) must not leak PC sources.
+    # 4. dc-exclude sweep (defense in depth): drops anything the manifest
+    # forbids on disc (survival set / legacy fallback must not leak PC
+    # sources). The DC view resolvers already select only DC products.
     _prune_dc_excluded(stage)
 
     total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
@@ -512,26 +475,6 @@ def _prune_dc_excluded(stage: Path) -> None:
         print(f"  [STAGE] pruned {removed} dc-excluded file(s)")
 
 
-# Small engine/atlas metadata cooked into staging pics/ that the old disc
-# shipped (via mirror) but no format walk picks up. Explicit names on
-# purpose: _sync_atlas() is NOT used here, it would prefer .dds textures
-# (ATLAS_FORMAT_PRIORITY) which must never reach the DC disc.
-_PICS_METADATA = ("ui_atlas.def", "16to8.dat")
-
-
-def _copy_pics_metadata(stage: Path) -> None:
-    pics = config.cfg.ASSETS_DIR / "pics"
-    for name in _PICS_METADATA:
-        src = pics / name
-        if not src.is_file():
-            print(f"  [STAGE] WARN: pics metadata missing in staging: {name}")
-            continue
-        dst = stage / "baseq2" / "pics" / name
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(str(src), str(dst))
-    print(f"  [PICS] metadata -> baseq2/pics/")
-
-
 # Files that live ONLY in the mirror (no source anywhere else) and the old
 # disc shipped: carried over file-by-file so cutover never loses them.
 # config.cfg is engine runtime state (written on quit); pop.lmp is an engine
@@ -542,25 +485,16 @@ _MIRROR_CARRY = (
 )
 
 # Mirror-only directories carried wholesale into the stage (recordings and
-# runtime state live only in the mirror: `sync --bench` drops .dm2 here
-# and in-game `record` writes here too; neither exists in staging/q2stuff
-# as a source of truth). Without this, every from-sources CDI rebuild
-# wipes the demos. Only *.dm2 files are carried.
+# runtime state live only in the mirror: `sync --only bench` drops .dm2
+# here and in-game `record` writes here too; neither exists in
+# staging/q2stuff as a source of truth). Without this, every from-sources
+# CDI rebuild wipes the demos. Only *.dm2 files are carried.
 _MIRROR_CARRY_DIRS = (
     "baseq2/demos/",
 )
 
-# Product extensions assembled from staging first; any mirror file with
-# these extensions that is STILL missing afterwards is copied over and
-# counted as fallback (staging incomplete — doctor B4 reports it).
-# .md2: the extra packs (fullmd2/n64) were removed from unpack, so 46
-#   mirror-only models survive solely through this fallback. Do not
-#   "clean" them. A mirror .md2 whose stem already staged as .mcmd2 is
-#   skipped (the engine prefers .mcmd2; shipping both wastes disc).
-# .adpcm: until `cook --adpcm` is (re)run, staging holds sources only.
-_FALLBACK_EXTS = (".md2", ".adpcm")
-
-
+# Mirror-only runtime state carried verbatim into the stage (no staging
+# source exists for these): config.cfg, pop.lmp, recorded demos.
 def _carry_mirror_survival_set(stage: Path) -> None:
     mirror = config.cfg.QUAKE2_DIR
     if not mirror.is_dir():
@@ -594,33 +528,6 @@ def _carry_mirror_survival_set(stage: Path) -> None:
                 carried += 1
         if carried:
             print(f"  [STAGE] carried from mirror: {rel_dir} ({carried} demo(s))")
-
-    # Extension fallback: mirror products missing from the fresh stage.
-    stage_files = set()
-    for root, _d, files in os.walk(str(stage)):
-        for f in files:
-            stage_files.add(os.path.relpath(os.path.join(root, f),
-                                            str(stage)).replace("\\", "/"))
-    fell_back = 0
-    for root, _d, files in os.walk(str(mirror)):
-        for f in files:
-            if not f.lower().endswith(_FALLBACK_EXTS):
-                continue
-            rel = os.path.relpath(os.path.join(root, f),
-                                  str(mirror)).replace("\\", "/")
-            if rel in stage_files:
-                continue
-            if rel.lower().endswith(".md2"):
-                stem_mcmd2 = rel[:-len(".md2")] + ".mcmd2"
-                if stem_mcmd2 in stage_files:
-                    continue
-            dst = stage / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(os.path.join(root, f), str(dst))
-            fell_back += 1
-    if fell_back:
-        print(f"  [STAGE] WARN: {fell_back} mirror fallback file(s) "
-              f"{_FALLBACK_EXTS} (staging incomplete — see doctor)")
 
 
 def _cdi_metadata_args() -> list:

@@ -36,18 +36,11 @@ cook_cmd.flag("--out",        type="value",               desc="MCBSP: trial out
 cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON import (default: JSON->.flare compile)")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
-sync_cmd.group("sync_fmt", [
-    "--wal", "--pcx", "--tga", "--bsp", "--flare", "--flares", "--md2", "--mcmd2", "--sp2", "--ent", "--mcbsp",
-    "--wav", "--ogg", "--cin",
-    "--png", "--dxt", "--pvr", "--dt", "--adpcm", "--roq",
-    "--atlas", "--core", "--cfg", "--bench", "--q2", "--blob-shadows",
-])
-sync_cmd.flag("--remove",    type="bool",  desc="Remove instead of copy")
-sync_cmd.flag("--lowercase", type="bool",  desc="Lowercase all paths")
-sync_cmd.group("preset", ["--dc", "--pc"])
-sync_cmd.flag("--dc", type="bool", desc="Preset: DC mirror view (pvr+md2+mcmd2+sp2+adpcm+roq+mcbsp+ent+core+cfg+blob+bench)")
-sync_cmd.flag("--pc", type="bool", desc="Preset: PC mirror view (dxt+wav+ogg+md2+mcmd2+sp2+bsp+core+cfg+bench)")
+sync_cmd.flag("--only", type="value", desc="Comma-separated groups: textures,pics,models,maps,audio,video,core,cfg,bench")
+sync_cmd.flag("--prune", type="bool", desc="Delete mirror files no longer belonging to the selected view/groups")
+sync_cmd.flag("--prune-other", type="bool", desc="Also delete the other platform's asset formats (e.g. .dds on DC)")
 sync_cmd.flag("--dry-run", type="bool", desc="List actions without writing")
+sync_cmd.flag("--with-fusemap", type="bool", desc="Include .fusemap.json review sidecars (dev)", hidden=True)
 
 cdi_cmd = CommandDef("cdi", "Package CDI image")
 cdi_cmd.flag("--minimal",    type="bool",  desc="Quick-test disc from the minimal tree")
@@ -235,6 +228,18 @@ def _cmd_cook(args: list[str]):
 
     _apply_cook_preset(f, groups)
 
+    if (not groups and not f.get("--lower-case")
+            and not f.get("--delete-unused") and not f.get("--dry-run")):
+        print()
+        print(cook_cmd.help())
+        sys.exit(1)
+
+    # Stage all curated q2stuff inputs (textures/models/JSON/pk3) before
+    # any cook group so atlas and texture conversion see them.
+    from cook.q2stuff import stage_q2stuff
+    stage_q2stuff(dry_run=bool(f.get("--dry-run", False)),
+                  force=bool(f.get("--force", False)))
+
     if f.get("--dry-run"):
         plan = sorted(g for g in
                       ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid")
@@ -263,7 +268,16 @@ def _cmd_cook(args: list[str]):
     delete_unused = f.get("--delete-unused", False)
 
     # M4.4: every active group runs (e.g. cook --png --adpcm cooks both).
-    # Order preserved from the old elif chain.
+    # Order: spinner2 before atlas (its icon must be in staging pics for the
+    # atlas packer), atlas before tex (generated atlas PNGs get converted).
+    if "spinner2" in groups:
+        flags = {
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+            "dry_run": f.get("--dry-run", False),
+        }
+        AssetPipeline.cook_spinner2(flags)
     if "atlas" in groups:
         AssetPipeline.cook_atlas(f)
     if "flare" in groups:
@@ -307,14 +321,6 @@ def _cmd_cook(args: list[str]):
             "force": f["--force"],
             "name": f["--name"],
         })
-    if "spinner2" in groups:
-        flags = {
-            "remove": f["--remove"],
-            "force": f["--force"],
-            "name": f["--name"],
-            "dry_run": f.get("--dry-run", False),
-        }
-        AssetPipeline.cook_spinner2(flags)
     if "tex" in groups:
         flags = {
             "png": f["--png"],
@@ -340,10 +346,6 @@ def _cmd_cook(args: list[str]):
         flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"], "force": f["--force"],
                  "jobs": int(f["--jobs"]) if f["--jobs"] else None}
         AssetPipeline.cook_vid(flags)
-    elif not groups and not lower_case and not delete_unused:
-        print()
-        print(cook_cmd.help())
-        sys.exit(1)
 
     if lower_case:
         AssetPipeline.lowercase_staging()
@@ -366,74 +368,73 @@ def _apply_cook_preset(f: dict, groups: set) -> None:
         groups.add("tex")
 
 
-def _apply_sync_preset(f: dict) -> None:
-    """M5.1: mirror-view presets. --dc deliberately omits raw --bsp
-    (regular maps ship as .mcbsp; bench test maps come via --bench)."""
-    f["--lowercase"] = True
-    if f.get("--dc"):
-        for k in ("pvr", "md2", "mcmd2", "sp2", "adpcm", "roq", "mcbsp", "ent", "flare",
-                  "core", "cfg", "blob", "bench"):
-            f[f"--{k}"] = True
-    if f.get("--pc"):
-        for k in ("dxt", "wav", "ogg", "md2", "mcmd2", "sp2", "bsp", "core", "cfg", "bench"):
-            f[f"--{k}"] = True
+def _sync_help():
+    from sync.views import SYNC_GROUPS
+    print("Sync cooked assets from staging to the run mirror (or a stage).")
+    print()
+    print("Usage: ./mkdc sync [dc|pc] [options]")
+    print()
+    print("Views:")
+    print("  dc    (default) DC run mirror: pvr, mcmd2/md2 fallback, adpcm, roq,")
+    print("        mcbsp/bsp fallback, compiled flares, atlas pics, core/cfg/bench")
+    print("  pc    PC run mirror: dds, same model/map selection, wav+ogg, roq,")
+    print("        compiled flares + curated JSON for the editor, atlas pics")
+    print()
+    print("Options:")
+    print("  --only GROUPS   Comma-separated subset of: " + ",".join(SYNC_GROUPS))
+    print("  --prune         Delete mirror files no longer belonging to the view/groups")
+    print("  --prune-other   Also delete the other platform's formats (.dds on DC, .pvr on PC)")
+    print("  --dry-run       Show the plan without writing")
+    print()
+    print("Examples:")
+    print("  ./mkdc sync                     Sync full DC mirror (incremental)")
+    print("  ./mkdc sync --prune             Sync + clean stale loose pics/JSON/etc")
+    print("  ./mkdc sync --prune-other       Same + remove PC .dds/.wav/.ogg (DC-only mirror)")
+    print("  ./mkdc sync pc                  Sync full PC mirror")
+    print("  ./mkdc sync --only audio        Re-sync DC audio after cook --adpcm")
+    print("  ./mkdc sync --only maps,models  Re-sync maps+models only")
+    print("  ./mkdc sync --prune --dry-run   Preview copy + prune plan")
 
 
 def _cmd_sync(args: list[str]):
     if len(args) == 1 and args[0] in ("--help", "-h"):
-        print(sync_cmd.help())
-        print("Examples:")
-        print("  ./mkdc sync --dc                    Full DC mirror view (preset)")
-        print("  ./mkdc sync --pvr --adpcm --roq --mcbsp --flare --core --cfg   DC view (manual)")
-        print("  ./mkdc sync --flare                 Flare binaries + curated JSONs")
-        print("  ./mkdc sync --core --cfg          Engine files + menus")
-        print("  ./mkdc sync --mcbsp               Pre-parsed maps only")
-        print("  ./mkdc sync --mcmd2               Compressed models only")
+        _sync_help()
         return
+
     from sync.engine import cmd_sync
+    from sync.views import DEFAULT_VIEW
 
     parsed = sync_cmd.parse(args)
     if not parsed.ok:
         for e in parsed.errors:
             print(f"Error: {e}")
         print()
-        print(sync_cmd.help())
+        _sync_help()
         sys.exit(1)
 
     f = parsed.flags
-    _apply_sync_preset(f)
-    flags = {
-        "lowercase": f["--lowercase"],
-        "remove": f["--remove"],
-        "q2": f["--q2"],
-        "cfg": f["--cfg"],
-        "bench": f["--bench"],
-        "wal": f["--wal"],
-        "pcx": f["--pcx"],
-        "tga": f["--tga"],
-        "bsp": f["--bsp"],
-        "flare": f["--flare"] or f["--flares"],
-        "ent": f["--ent"],
-        "mcbsp": f["--mcbsp"],
-        "md2": f["--md2"],
-        "mcmd2": f["--mcmd2"],
-        "sp2": f["--sp2"],
-        "wav": f["--wav"],
-        "ogg": f["--ogg"],
-        "cin": f["--cin"],
-        "png": f["--png"],
-        "dxt": f["--dxt"],
-        "pvr": f["--pvr"],
-        "dt": f["--dt"],
-        "adpcm": f["--adpcm"],
-        "roq": f["--roq"],
-        "atlas": f["--atlas"],
-        "core": f["--core"],
-        "blob": f["--blob-shadows"],
-        "dry_run": f["--dry-run"],
-    }
+    rest = list(parsed.rest)
+    view = DEFAULT_VIEW
+    if rest:
+        tok = rest[0].lower()
+        if tok in ("dc", "pc"):
+            view = tok
+            rest = rest[1:]
+        else:
+            print(f"Error: unknown sync view '{rest[0]}' (expected: dc or pc)")
+            sys.exit(1)
+    if rest:
+        print(f"Error: unexpected argument '{rest[0]}'")
+        sys.exit(1)
 
-    cmd_sync(flags)
+    cmd_sync({
+        "view": view,
+        "only": f.get("--only"),
+        "dry_run": bool(f.get("--dry-run", False)),
+        "prune": bool(f.get("--prune", False)),
+        "prune_other": bool(f.get("--prune-other", False)),
+        "fusemap_json": bool(f.get("--with-fusemap", False)),
+    })
 
 
 def show_help():
@@ -463,7 +464,7 @@ def show_help():
     print("Recipes:")
     print("  fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)")
     print("  quick test ....... ./mkdc dc && ./mkdc rundc --minimal")
-    print("  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --adpcm")
+    print("  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --only audio")
     print("  inspect .......... ./mkdc status / ./mkdc doctor")
     print()
     print("For detailed flag reference, use:  ./mkdc <command> --help")

@@ -11,14 +11,17 @@ import sys
 
 from PIL import Image
 
+# Single source of truth for loose (non-atlas) pics lives in model.formats;
+# make the toolchain importable when this script is run directly.
+_TOOLS_PY = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python"))
+if _TOOLS_PY not in sys.path:
+    sys.path.insert(0, _TOOLS_PY)
+from model.formats import STANDALONE_PICS as EXCLUDED
+
 
 _preset = "none"
 _atlas_size = 512
 _def_ext = ""
-
-EXCLUDED = frozenset({
-    "quit", "conback", "victory", "colormap", "inventory", "conchars", "help",
-})
 
 
 class MaxRects:

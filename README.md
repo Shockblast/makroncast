@@ -40,7 +40,17 @@ as a reference submodule and is never compiled).
 ./mkdc pc
 
 # Re-cook audio after changing sources
-./mkdc cook --adpcm && ./mkdc sync --adpcm
+./mkdc cook --adpcm && ./mkdc sync --only audio
+
+# Sync the DC mirror (default) or the PC mirror
+./mkdc sync
+./mkdc sync pc
+
+# Sync + remove stale artifacts no longer belonging to the DC view
+./mkdc sync --prune
+
+# DC-only mirror: also remove PC formats (.dds, .wav, .ogg, ...)
+./mkdc sync --prune-other
 
 # Sanity checks
 ./mkdc status / ./mkdc doctor

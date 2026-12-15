@@ -315,11 +315,13 @@ def cmd_build(args: list[str]):
     if skip_assets:
         return
 
+    from cook.q2stuff import stage_q2stuff
     from cook.tex import cmd_cook_tex
-    from sync.engine import cmd_sync
-    from sync.cdi import cmd_cdi, DC_DISC_SYNC_FLAGS, DC_DISC_COOK_TEX_FLAGS
+    from sync.engine import sync_view
+    from sync.cdi import cmd_cdi, DC_DISC_COOK_TEX_FLAGS
 
+    stage_q2stuff()
     cmd_cook_tex(dict(DC_DISC_COOK_TEX_FLAGS))
 
-    cmd_sync(dict(DC_DISC_SYNC_FLAGS))
+    sync_view("dc")
     cmd_cdi({})

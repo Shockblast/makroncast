@@ -44,9 +44,15 @@ def cmd_unpack(flags: dict):
     else:
         print("  [WARN] No PAK files found in baseq2/")
 
+    # Stage curated q2stuff inputs (blob/crosshair/flare sprites/glow.pk3/
+    # spinner2/flare JSONs) BEFORE cook runs so the texture pipeline
+    # converts their PNG/PCX to PVR/DDS like any other source asset.
+    from cook.q2stuff import stage_q2stuff
+    stage_q2stuff(dry_run=False)
+
     # NOTE: fullmd2/n64/chaingun PAK extraction removed (unused; the extra
-    # packs caused glow-texture problems). Mirror-only .md2 models survive
-    # via the stage fallback in sync/cdi.py — do not clean them.
+    # packs caused glow-texture problems). Keep q2stuff staging complete
+    # so cook can resolve every model/texture from staging.
     _fix_pcx_palette_marker(staging_dir)
 
     if flags.get("delete_unused"):
