@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <dirent.h>
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
 #include "../codecs/adpcm_music.h"
@@ -43,9 +44,78 @@ static int getMappedGOGtrack(int track, enum GameType gameType)
 	}
 }
 
+/*
+ * Match a music file name against the six naming patterns the old
+ * Sys_IsFile() probe accepted:
+ *   trackNN.ogg, NN.ogg, TrackNN.ogg,
+ *   trackNN.adpcm, NN.adpcm, TrackNN.adpcm
+ * Returns 1 and fills *num / *prio (lower = preferred) on a match.
+ */
+static int
+Music_TrackNameParse(const char *name, int *num, int *prio)
+{
+	const char *p = name;
+	const char *digits;
+	char numbuf[8];
+	int prefix;
+	int ext;
+	int val = 0;
+	int ndigits = 0;
+
+	if (!strncmp(p, "track", 5))
+	{
+		prefix = 0;
+		p += 5;
+	}
+	else if (!strncmp(p, "Track", 5))
+	{
+		prefix = 2;
+		p += 5;
+	}
+	else if (*p >= '0' && *p <= '9')
+	{
+		prefix = 1;
+	}
+	else
+	{
+		return 0;
+	}
+
+	digits = p;
+	while (*p >= '0' && *p <= '9')
+	{
+		val = val * 10 + (*p - '0');
+		p++;
+		ndigits++;
+		if (ndigits > 3)
+			return 0;
+	}
+	if (ndigits == 0)
+		return 0;
+
+	/* Must match the "%02i" spelling (2 digits below 100, 3 from 100). */
+	snprintf(numbuf, sizeof(numbuf), "%02d", val);
+	if ((int)strlen(numbuf) != ndigits ||
+	    strncmp(digits, numbuf, (size_t)ndigits) != 0)
+		return 0;
+
+	if (!strcmp(p, ".ogg"))
+		ext = 0;
+	else if (!strcmp(p, ".adpcm"))
+		ext = 1;
+	else
+		return 0;
+
+	*num = val;
+	*prio = ext * 3 + prefix;
+	return 1;
+}
+
 void Music_InitTrackList(void)
 {
-	for (int i=0; i<MAX_NUM_OGGTRACKS; ++i)
+	int i;
+
+	for (i = 0; i < MAX_NUM_OGGTRACKS; ++i)
 	{
 		if (ogg_tracks[i] != NULL) {
 			free(ogg_tracks[i]);
@@ -76,33 +146,78 @@ void Music_InitTrackList(void)
 		for (const char* rawPath = FS_GetNextRawPath(NULL); rawPath != NULL; rawPath = FS_GetNextRawPath(rawPath))
 		{
 			char fullMusicPath[MAX_OSPATH];
+			char *cand[MAX_NUM_OGGTRACKS];
+			int cand_prio[MAX_NUM_OGGTRACKS];
+			DIR *dir;
+			struct dirent *e;
+			qboolean has_probe = false;
+
 			snprintf(fullMusicPath, MAX_OSPATH, "%s/%s", rawPath, potMusicDirs[d]);
-			if(!Sys_IsDir(fullMusicPath)) continue;
-			char testFile[MAX_OSPATH + 64];
-			snprintf(testFile, sizeof(testFile), "%strack02.ogg", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s02.ogg", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack02.ogg", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%strack02.adpcm", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s02.adpcm", fullMusicPath);
-			if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack02.adpcm", fullMusicPath);
-			if(Sys_IsFile(testFile))
+
+			/* One directory read instead of hundreds of Sys_IsFile()
+			 * fopen/close probes on the (slow) Dreamcast SD card.
+			 * First dir that contains a track02.* probe wins, same as
+			 * the old probe. */
+			dir = opendir(fullMusicPath);
+			if (!dir)
+				continue;
+
+			memset(cand, 0, sizeof(cand));
+			for (i = 0; i < MAX_NUM_OGGTRACKS; i++)
+				cand_prio[i] = 99;
+
+			while ((e = readdir(dir)) != NULL)
 			{
-				for(int i = 2; i < MAX_NUM_OGGTRACKS; ++i)
+				char pathbuf[MAX_OSPATH];
+				int num;
+				int prio;
+
+				if (!Music_TrackNameParse(e->d_name, &num, &prio))
+					continue;
+
+				if (num == 2)
+					has_probe = true;
+
+				snprintf(pathbuf, sizeof(pathbuf), "%s%s",
+				         fullMusicPath, e->d_name);
+				for (i = 2; i < MAX_NUM_OGGTRACKS; i++)
 				{
-					int gog = getMappedGOGtrack(i, gameType);
-					snprintf(testFile, sizeof(testFile), "%strack%02i.ogg", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s%02i.ogg", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack%02i.ogg", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%strack%02i.adpcm", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%s%02i.adpcm", fullMusicPath, gog);
-					if(!Sys_IsFile(testFile)) snprintf(testFile, sizeof(testFile), "%sTrack%02i.adpcm", fullMusicPath, gog);
-					if(Sys_IsFile(testFile))
+					char *dup;
+
+					if (getMappedGOGtrack(i, gameType) != num)
+						continue;
+					if (prio >= cand_prio[i])
+						continue;
+
+					dup = strdup(pathbuf);
+					if (!dup)
+						continue;
+					if (cand[i])
+						free(cand[i]);
+					cand[i] = dup;
+					cand_prio[i] = prio;
+				}
+			}
+			closedir(dir);
+
+			if (has_probe)
+			{
+				for (i = 2; i < MAX_NUM_OGGTRACKS; i++)
+				{
+					if (cand[i])
 					{
-						ogg_tracks[i] = strdup(testFile);
-						ogg_maxfileindex = i;
+						ogg_tracks[i] = cand[i];
+						if (i > ogg_maxfileindex)
+							ogg_maxfileindex = i;
 					}
 				}
 				return;
+			}
+
+			for (i = 0; i < MAX_NUM_OGGTRACKS; i++)
+			{
+				if (cand[i])
+					free(cand[i]);
 			}
 		}
 	}
