@@ -854,6 +854,7 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
  * class (skins/sounds/lists <= ~32 KB); larger loads keep zone. */
 #define FS_LOAD_SCRATCH_SIZE (128 * 1024)
 static byte *fs_load_scratch;
+static mem_buffer_t fs_load_scratch_buf;
 static qboolean fs_load_scratch_tried;
 
 static void
@@ -862,7 +863,16 @@ FS_EnsureLoadScratch(void)
 	if (!fs_load_scratch_tried)
 	{
 		fs_load_scratch_tried = true;
-		fs_load_scratch = Z_Malloc(FS_LOAD_SCRATCH_SIZE);
+		/* Long-lived, never freed: park it in StaticPool first so the
+		 * 128 KiB does not permanently reduce the scarce managed heap
+		 * (map-load zone pressure). Fall back to zone if the island
+		 * has no room. */
+		fs_load_scratch_buf = Mem_BufferCreate(globals_island,
+			"fs_load_scratch", FS_LOAD_SCRATCH_SIZE, TAG_FILESYSTEM);
+		if (fs_load_scratch_buf)
+			fs_load_scratch = (byte *)Mem_BufferData(fs_load_scratch_buf);
+		if (!fs_load_scratch)
+			fs_load_scratch = Z_Malloc(FS_LOAD_SCRATCH_SIZE);
 	}
 }
 

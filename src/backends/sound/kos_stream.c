@@ -92,7 +92,14 @@ static int               cur_ring_size = 0;
  * update; the main thread only posts requests through a small mailbox and
  * never blocks on stream_lock or the SD. stream_lock is recursive so the
  * main-thread control entries (BeginCinema/EndCinema/Shutdown) can call
- * the stream helpers freely. */
+ * the stream helpers freely.
+ *
+ * The stack is carved from StaticPool (TAG_GLOBALS) first: it lives for
+ * the whole session and the 2.5 MB managed heap is the scarce island
+ * (16 KiB there is one more fs_open/sound-cache allocation denied under
+ * map-load pressure). Mem_AllocTagged falls back to the managed heap if
+ * the island cannot fit it; release only frees managed blocks (island
+ * pointers are bump-only no-ops). */
 #define MUSIC_THREAD_STACK    (16 * 1024)
 #define MUSIC_THREAD_SLEEP_MS 8
 static mutex_t   stream_lock;
@@ -100,6 +107,16 @@ static qboolean  stream_lock_inited = false;
 static kthread_t *music_thread = NULL;
 static void     *music_thread_stack = NULL;
 static volatile qboolean music_thread_stop = false;
+
+static void
+music_thread_stack_free(void)
+{
+	if (!music_thread_stack)
+		return;
+	if (!Mem_IsIslandPtr(music_thread_stack))
+		Mem_Free(music_thread_stack);
+	music_thread_stack = NULL;
+}
 
 /* Request mailbox (main -> music thread): protected by its own mutex so
  * posting a request never waits for the thread's SD I/O. The thread copies
@@ -560,10 +577,7 @@ int KOS_Stream_Init(void)
 			music_thread_stop = false;
 			music_thread = thd_create_ex(&tattr, music_io_thread, NULL);
 			if (!music_thread)
-			{
-				Mem_Free(music_thread_stack);
-				music_thread_stack = NULL;
-			}
+				music_thread_stack_free();
 		}
 		if (!music_thread)
 			Com_Printf("KOS_Stream: music I/O thread unavailable (main-thread refill)\n");
@@ -588,11 +602,7 @@ void KOS_Stream_Shutdown(void)
 		music_thread_stop = true;
 		thd_join(music_thread, &rv);
 		music_thread = NULL;
-		if (music_thread_stack)
-		{
-			Mem_Free(music_thread_stack);
-			music_thread_stack = NULL;
-		}
+		music_thread_stack_free();
 	}
 
 	mutex_lock(&stream_lock);

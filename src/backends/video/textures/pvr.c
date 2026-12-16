@@ -162,8 +162,23 @@ SmallVQCodebookSize(int size_pixels, int mip)
    accumulate across maps in one session (~240/map), so 512 saturated
    by base3/train and the tail re-probed FS every frame. */
 #define PVR_FAILED_MAX 1024
-static char (*pvr_failed)[MAX_QPATH];
+/* 32-bit FNV-1a hashes instead of 64-byte names: 4 KiB in StaticPool
+   instead of 64 KiB, leaving room there for the fs load scratch. */
+static uint32_t *pvr_failed;
 static int pvr_failed_count;
+
+static uint32_t
+PVR_NameHash(const char *s)
+{
+	uint32_t h = 2166136261u;
+
+	while (s && *s)
+	{
+		h ^= (uint8_t)*s++;
+		h *= 16777619u;
+	}
+	return h;
+}
 
 /*
  * LoadPVR
@@ -189,25 +204,28 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	 * glow art), accumulating across maps in a session; at 512 the
 	 * tail re-probed FS on every surface resolve by base3/train. */
 	int fi;
+	uint32_t nhash;
 	mem_buffer_t failed_buf;
 
 	if (!pvr_failed)
 	{
 		failed_buf = Mem_BufferCreate(globals_island, "pvr_failed",
-			PVR_FAILED_MAX * MAX_QPATH, TAG_TEXTURE);
+			PVR_FAILED_MAX * sizeof(uint32_t), TAG_TEXTURE);
 		if (failed_buf)
 		{
-			pvr_failed = Mem_BufferData(failed_buf);
+			pvr_failed = (uint32_t *)Mem_BufferData(failed_buf);
 			if (pvr_failed)
-				Mem_Zero(pvr_failed, PVR_FAILED_MAX * MAX_QPATH);
+				Mem_Zero(pvr_failed, PVR_FAILED_MAX * sizeof(uint32_t));
 		}
 		if (!pvr_failed)
-			pvr_failed = Z_TagMalloc(PVR_FAILED_MAX * MAX_QPATH, TAG_TEXTURE);
+			pvr_failed = (uint32_t *)Z_TagMalloc(
+				PVR_FAILED_MAX * sizeof(uint32_t), TAG_TEXTURE);
 	}
 
+	nhash = PVR_NameHash(name);
 	for (fi = 0; pvr_failed && (fi < pvr_failed_count); fi++)
 	{
-		if (!strcmp(pvr_failed[fi], name))
+		if (pvr_failed[fi] == nhash)
 			return NULL;
 	}
 
@@ -237,12 +255,14 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	if (!raw || raw_size <= 0)
 	{
-		Com_DPrintf("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
+		Com_LogFailure("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
 			   name, raw_size);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		if (pvr_failed && (pvr_failed_count < PVR_FAILED_MAX))
 		{
-			Q_strlcpy(pvr_failed[pvr_failed_count], name, MAX_QPATH);
-			pvr_failed_count++;
+			pvr_failed[pvr_failed_count++] = nhash;
 		}
 		return NULL;
 	}

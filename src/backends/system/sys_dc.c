@@ -107,24 +107,99 @@ void OS_Quit(void)
 	arch_exit(); /* BIOS system menu (was: loader return) */
 }
 
+/*
+ * Console buffer for ramcast reports: the emit wrappers format lines and
+ * append them here (no Com_Printf inside the ramcast lock), then the buffer
+ * is re-emitted through Com_Printf in 1 KB chunks so it reaches the Quake
+ * console, serial output, qconsole.log and the RAM log ring.
+ */
+#define SYS_CAP_SIZE 4096
+static char sys_cap_buf[SYS_CAP_SIZE];
+static int sys_cap_len;
+static qboolean sys_cap_truncated;
+static int sys_cap_tag;
+static size_t sys_cap_min_size;
+
+static void Sys_CapLine(const char *line)
+{
+	int len, avail, n;
+
+	if (!line)
+		return;
+	len = (int)strlen(line);
+	avail = SYS_CAP_SIZE - 1 - sys_cap_len;
+	n = (len < avail) ? len : avail;
+	if (n < len)
+		sys_cap_truncated = true;
+	if (n > 0)
+	{
+		memcpy(sys_cap_buf + sys_cap_len, line, (size_t)n);
+		sys_cap_len += n;
+	}
+}
+
+static void Sys_CapFlush(void)
+{
+	char tmp[1001];
+	int len;
+	int chunk;
+	size_t off;
+
+	len = sys_cap_len;
+	sys_cap_buf[len] = '\0';
+	off = 0;
+	while (off < (size_t)len)
+	{
+		chunk = len - (int)off;
+		if (chunk > 1000)
+		{
+			chunk = 1000;
+		}
+		memcpy(tmp, sys_cap_buf + off, (size_t)chunk);
+		tmp[chunk] = '\0';
+		Com_Printf("%s", tmp);
+		off += (size_t)chunk;
+	}
+	if (sys_cap_truncated || len >= SYS_CAP_SIZE - 1)
+	{
+		Com_Printf("\n(capture truncated at %d bytes)\n", SYS_CAP_SIZE - 1);
+	}
+	sys_cap_len = 0;
+	sys_cap_truncated = false;
+	sys_cap_buf[0] = '\0';
+}
+
+static void Sys_CapReset(void)
+{
+	sys_cap_len = 0;
+	sys_cap_truncated = false;
+}
+
 static void Mem_DumpTag_f(void)
 {
 	/* mem_dumptag <tag> [min_bytes]: list live managed blocks of a tag.
 	 * Tags (memory.h, base 1025): VAR 1042, TEMP 1041, GAME 1043,
-	 * LEVEL 1044, RENDER_TEMP 1033, LIBS 1039. Output goes to serial. */
-	int tag = (Cmd_Argc() > 1) ? atoi(Cmd_Argv(1)) : 0;
-	size_t min_size = (Cmd_Argc() > 2) ? (size_t)strtoul(Cmd_Argv(2), NULL, 0) : 0;
-	MEM_DumpTag(tag, min_size);
+	 * LEVEL 1044, RENDER_TEMP 1033, LIBS 1039. */
+	sys_cap_tag = (Cmd_Argc() > 1) ? atoi(Cmd_Argv(1)) : 0;
+	sys_cap_min_size = (Cmd_Argc() > 2) ?
+		(size_t)strtoul(Cmd_Argv(2), NULL, 0) : 0;
+	Sys_CapReset();
+	MEM_DumpTagEmit(sys_cap_tag, sys_cap_min_size, Sys_CapLine);
+	Sys_CapFlush();
 }
 
 static void Mem_DumpMap_f(void)
 {
-	MEM_DumpMap();
+	Sys_CapReset();
+	MEM_DumpMapEmit(Sys_CapLine);
+	Sys_CapFlush();
 }
 
 static void Mem_Stats_f(void)
 {
-	MEM_Stats();
+	Sys_CapReset();
+	MEM_StatsEmit(Sys_CapLine);
+	Sys_CapFlush();
 }
 
 /* Scheduler tick override (dev experiment): thd_set_hz(1) effectively

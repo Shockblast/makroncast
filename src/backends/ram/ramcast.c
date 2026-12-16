@@ -16,7 +16,11 @@
 #ifndef __always_inline
 #define __always_inline
 #endif
+#include <stdio.h>
+#include <string.h>
 #include <ramcast/ramcast.h>
+
+typedef void (*mem_emit_fn)(const char *line);
 
 size_t MEM_GetTotalRAM(void)
 {
@@ -310,6 +314,232 @@ void MEM_DumpMap(void)
 void MEM_DumpTag(int tag, size_t min_size)
 {
 	Mem_DumpTag(tag, min_size);
+}
+
+/*
+ * Streaming variants for the engine console/log: ramcast's own Mem_Stats and
+ * Mem_DumpTag print through stdio (printf/fprintf(stdout)), which on DC does
+ * not reach dbgio or Com_Printf. Callers pass an emit callback that appends
+ * lines to their console/log buffer (no Com_Printf/IO is called under the
+ * ramcast lock; MEM_DumpTagEmit invokes emit while holding it).
+ */
+void MEM_StatsEmit(mem_emit_fn emit)
+{
+	MemStats st;
+	struct ramcast_island_s *curr;
+	char line[160];
+
+	if (!emit)
+		return;
+	if (!ramcast_pool)
+	{
+		emit("Memory system not initialized.\n");
+		return;
+	}
+	Mem_GetStats(&st);
+
+	emit("\n--- ramcast Memory Statistics ---\n");
+	snprintf(line, sizeof(line), "Total Available: %s\n",
+		ramcast_format_size(st.total_ram));
+	emit(line);
+	snprintf(line, sizeof(line), "Stack Margin   : %s\n",
+		ramcast_format_size(ramcast_stack_margin));
+	emit(line);
+	snprintf(line, sizeof(line), "\nActive Islands (%zu):\n",
+		st.total_islands);
+	emit(line);
+	emit("----------------------------------------------------------------------\n");
+
+	curr = ramcast_island_head;
+	while (curr)
+	{
+		size_t used;
+
+		if (curr->magic != RAMCAST_ISLAND_MAGIC)
+			break;
+		used = curr->used;
+		if (curr->strategy == MEM_STRATEGY_MANAGED &&
+		    curr->tag == RC_TAG_NONE)
+			used = st.managed_used;
+		snprintf(line, sizeof(line),
+			"  %-16s [%c] Tag %-6d %-12s / %-12s\n",
+			curr->name[0] ? curr->name : "NONAME",
+			curr->type == ISL_STATIC ? 'S' : 'T',
+			curr->tag,
+			ramcast_format_size(used),
+			ramcast_format_size(curr->size));
+		emit(line);
+		curr = curr->next;
+	}
+
+	emit("----------------------------------------------------------------------\n");
+	snprintf(line, sizeof(line), "Total Used  : %s\n",
+		ramcast_format_size(st.total_used));
+	emit(line);
+	snprintf(line, sizeof(line), "Reserved    : %s\n",
+		ramcast_format_size(st.total_reserved));
+	emit(line);
+	snprintf(line, sizeof(line), "Total Free  : %s\n",
+		ramcast_format_size(st.total_free));
+	emit(line);
+	if (st.fragmentation_score >= 0)
+	{
+		snprintf(line, sizeof(line), "Fragmentation: %d/100\n",
+			st.fragmentation_score);
+		emit(line);
+	}
+#ifdef PLATFORM_DREAMCAST
+	{
+		size_t floor_used = (size_t)(ramcast_current_floor - ramcast_pool);
+		size_t kos_overhead = (size_t)(ramcast_pool -
+			(uint8_t *)0x8C000000u);
+
+		snprintf(line, sizeof(line), "KOS + Binary: %s\n",
+			ramcast_format_size(kos_overhead));
+		emit(line);
+		snprintf(line, sizeof(line), "Total Reserved: %s\n",
+			ramcast_format_size(floor_used + kos_overhead));
+		emit(line);
+	}
+#endif
+	emit("---------------------------------\n\n");
+}
+
+void MEM_DumpTagEmit(int tag, size_t min_size, mem_emit_fn emit)
+{
+	ramcast_block_t *block;
+	char line[192];
+
+	if (!emit)
+		return;
+	snprintf(line, sizeof(line),
+		"--- Memory Dump (Tag %d, Min Size %zu) ---\n",
+		tag, min_size);
+	emit(line);
+
+	RAMCAST_LOCK();
+	block = ramcast_fast_head;
+	while (block)
+	{
+		if (!block->free && block->tag == tag &&
+		    block->size >= min_size)
+		{
+			uint8_t *data = (uint8_t *)(block + 1);
+			size_t i;
+			int off;
+
+			off = snprintf(line, sizeof(line), "  %p: %zu bytes | ",
+				(void *)data, block->size);
+			if (off < 0)
+				off = 0;
+			for (i = 0; i < 8 && i < block->size &&
+			     off < (int)sizeof(line) - 4; i++)
+			{
+				int n = snprintf(line + off,
+					sizeof(line) - (size_t)off,
+					"%02x ", data[i]);
+				if (n > 0)
+					off += n;
+			}
+			if (off < (int)sizeof(line) - 1)
+			{
+				line[off++] = '\n';
+				line[off] = '\0';
+			}
+			emit(line);
+		}
+		block = block->next;
+	}
+	RAMCAST_UNLOCK();
+}
+
+void MEM_DumpMapEmit(mem_emit_fn emit)
+{
+#ifdef PLATFORM_DREAMCAST
+	extern uint32_t _arch_mem_top;
+	extern char end[];
+	const int SECTORS_PER_LINE = 8;
+	const size_t SECTOR_SIZE = RAMCAST_KB(128);
+	const uintptr_t linker_end = (uintptr_t)end;
+	const uintptr_t mem_top = (uintptr_t)_arch_mem_top;
+	const uintptr_t stack_boundary = mem_top - ramcast_stack_margin;
+	const size_t ram_total = (size_t)(mem_top - RAMCAST_RAM_BASE);
+	const int total_mb = (int)((ram_total + RAMCAST_MB(1) - 1) /
+		RAMCAST_MB(1));
+	char line[192];
+	int mb;
+
+	if (!emit)
+		return;
+	snprintf(line, sizeof(line),
+		"\n--- Physical RAM Map (%zuMB Grid) ---\n",
+		ram_total / RAMCAST_MB(1));
+	emit(line);
+	emit("Legend: [B]inary, [H]eap(KOS), [I]sland, [M]anaged, [f]ree, [S]tack, [.]Empty\n");
+	emit("Line = 1MB | Character = 128KB\n\n");
+
+	for (mb = 0; mb < total_mb; mb++)
+	{
+		int s;
+
+		snprintf(line, sizeof(line), "%02dMB: [", mb);
+		emit(line);
+		for (s = 0; s < SECTORS_PER_LINE; s++)
+		{
+			uintptr_t addr = (uintptr_t)RAMCAST_RAM_BASE +
+				((uintptr_t)mb * RAMCAST_MB(1)) +
+				((uintptr_t)s * SECTOR_SIZE);
+			char c = '.';
+
+			if (addr < linker_end)
+			{
+				c = 'B';
+			}
+			else if (addr < (uintptr_t)ramcast_pool)
+			{
+				c = 'H';
+			}
+			else if (addr >= stack_boundary)
+			{
+				c = 'S';
+			}
+			else
+			{
+				struct ramcast_island_s *isl = ramcast_island_head;
+				while (isl)
+				{
+					uintptr_t isl_end = (uintptr_t)isl->base +
+						isl->size;
+					if (addr >= (uintptr_t)isl->base &&
+					    addr < isl_end)
+					{
+						c = (isl->strategy ==
+						     RAMCAST_STRATEGY_MANAGED) ?
+							'M' : 'I';
+						break;
+					}
+					isl = isl->next;
+				}
+				if (c == '.' &&
+				    addr >= (uintptr_t)ramcast_pool &&
+				    addr < (uintptr_t)ramcast_current_floor)
+				{
+					c = 'f';
+				}
+			}
+			snprintf(line, sizeof(line), "%c", c);
+			emit(line);
+		}
+		if ((mb + 1) % 4 == 0)
+			emit("] \n");
+		else
+			emit("] ");
+	}
+	emit("\n-------------------------------\n\n");
+#else
+	if (emit)
+		emit("(memory map is Dreamcast-only)\n");
+#endif
 }
 
 const char *MEM_FormatSize(size_t bytes)

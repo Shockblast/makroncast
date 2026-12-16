@@ -151,21 +151,46 @@ void Mem_Check_f(void) {
 	Com_Printf("mem_check: %d guard violation(s)\n", bad);
 }
 
+static void Mem_DumpBuffersConsole(mem_island_t island, const char *label)
+{
+	mem_buffer_t b;
+
+	if (!island)
+	{
+		return;
+	}
+	b = MEM_BufferFirst(island);
+	if (!b)
+	{
+		return;
+	}
+	Com_Printf("[%s buffers]\n", label);
+	for (; b; b = MEM_BufferNext(b))
+	{
+		Com_Printf("  [BUF] '%-32s' tag=%d type=%s size=%u cap=%u\n",
+			MEM_BufferName(b), MEM_BufferTag(b),
+			(MEM_BufferType(b) == BUF_STATIC) ? "STATIC" : "DYNAMIC",
+			(unsigned)MEM_BufferSize(b),
+			(unsigned)MEM_BufferCapacity(b));
+	}
+}
+
 void Mem_Buffers_f(void)
 {
 	if (Cmd_Argc() > 1)
 	{
 		const char *name = Cmd_Argv(1);
 		if (!Q_stricmp(name, "static") || !Q_stricmp(name, "globals"))
-			Mem_DumpBuffers(globals_island);
+			Mem_DumpBuffersConsole(globals_island, "StaticPool");
 		else if (!Q_stricmp(name, "hunk"))
-			Mem_DumpBuffers(hunk_island);
+			Mem_DumpBuffersConsole(hunk_island, "HunkPool");
 		else
 			Com_Printf("Unknown island: %s (use: static, hunk, or no arg for all)\n", name);
 	}
 	else
 	{
-		Mem_DumpAllBuffers();
+		Mem_DumpBuffersConsole(globals_island, "StaticPool");
+		Mem_DumpBuffersConsole(hunk_island, "HunkPool");
 	}
 }
 
@@ -203,7 +228,11 @@ void Mem_BufferFind_f(void)
 static void DumpRegions(mem_island_t island, const char *label)
 {
 	mem_region_t r = Mem_RegionFirst(island);
-	if (!r) return;
+	if (!r)
+	{
+		Com_Printf("[%s regions] (none)\n", label);
+		return;
+	}
 
 	Com_Printf("[%s regions]\n", label);
 	for (; r; r = Mem_RegionNext(r))

@@ -610,6 +610,8 @@ sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
 	}
 
 	sc = s->cache = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
+	if (!sc)
+		return NULL;
 	sc->length = ((uint64_t)info->samples * 1000) / info->rate;
 	sc->loopstart = info->loopstart;
 	sc->width = 1;

@@ -225,18 +225,6 @@ void PVR_LM_PrewarmScratch(void)
 		pvr_lm_ram_cache = (byte *)Z_TagMalloc(
 			pixels * PVR_LM_RAM_BPP, TAG_TEMP);   /* see AllocAtlas */
 
-	if (!pvr_lm_dyn_ram)
-		pvr_lm_dyn_ram = (byte *)Z_Malloc(pixels * PVR_LM_RAM_BPP);
-
-	if (!pvr_lm_dyn_packed_raw)
-	{
-		pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
-			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
-		if (pvr_lm_dyn_packed_raw)
-			pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
-				PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
-	}
-
 	if (!pvr_lm_pack_raw)
 	{
 		pvr_lm_pack_raw = (byte *)Z_TagMalloc(
@@ -244,6 +232,24 @@ void PVR_LM_PrewarmScratch(void)
 		if (pvr_lm_pack_raw)
 			pvr_lm_pack = (uint16_t *)(((uintptr_t)pvr_lm_pack_raw +
 				PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
+	}
+
+	/* The dynamic atlas only runs in render frames after the static
+	 * bake has uploaded/sealed its atlases, so its RAM and pack
+	 * scratches can share the static ones (never concurrently
+	 * active). Saves 64+32 KiB of managed heap on DC. */
+	if (pvr_lm_ram_cache)
+	{
+		if (pvr_lm_dyn_ram && pvr_lm_dyn_ram != pvr_lm_ram_cache)
+			Z_Free(pvr_lm_dyn_ram);
+		pvr_lm_dyn_ram = pvr_lm_ram_cache;
+	}
+	if (pvr_lm_pack_raw)
+	{
+		if (pvr_lm_dyn_packed_raw && pvr_lm_dyn_packed_raw != pvr_lm_pack_raw)
+			Z_Free(pvr_lm_dyn_packed_raw);
+		pvr_lm_dyn_packed_raw = pvr_lm_pack_raw;
+		pvr_lm_dyn_packed = pvr_lm_pack;
 	}
 }
 
@@ -619,14 +625,18 @@ void PVR_LM_BeginDynamic(void)
 	 * AllocDynamic below won't reallocate it. */
 	if (!PVR_StaticMultiplyActive())
 	{
+		/* Dynamic scratch normally aliases the static scratch; only
+		 * free it if it was a separate fallback allocation. */
 		if (pvr_lm_dyn_ram)
 		{
-			Z_Free(pvr_lm_dyn_ram);
+			if (pvr_lm_dyn_ram != pvr_lm_ram_cache)
+				Z_Free(pvr_lm_dyn_ram);
 			pvr_lm_dyn_ram = NULL;
 		}
 		if (pvr_lm_dyn_packed_raw)
 		{
-			Z_Free(pvr_lm_dyn_packed_raw);
+			if (pvr_lm_dyn_packed_raw != pvr_lm_pack_raw)
+				Z_Free(pvr_lm_dyn_packed_raw);
 			pvr_lm_dyn_packed_raw = NULL;
 			pvr_lm_dyn_packed = NULL;
 		}
@@ -691,8 +701,15 @@ qboolean PVR_LM_AllocDynamic(msurface_t *surf)
 
 	if (!pvr_lm_dyn_ram)
 	{
-		pvr_lm_dyn_ram = (byte *)Z_Malloc(
-			(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
+		if (pvr_lm_ram_cache)
+		{
+			pvr_lm_dyn_ram = pvr_lm_ram_cache;
+		}
+		else
+		{
+			pvr_lm_dyn_ram = (byte *)Z_Malloc(
+				(size_t)PVR_LM_BLOCK * PVR_LM_BLOCK * PVR_LM_RAM_BPP);
+		}
 		if (!pvr_lm_dyn_ram)
 		{
 			pvr_lm_dyn_dead = true;
@@ -820,9 +837,20 @@ void PVR_LM_UploadDynamic(void)
 	 * on the managed heap). */
 	if (!pvr_lm_dyn_packed)
 	{
-		pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
-			pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
-		if (!pvr_lm_dyn_packed_raw)
+		if (pvr_lm_pack_raw && pvr_lm_pack)
+		{
+			pvr_lm_dyn_packed_raw = pvr_lm_pack_raw;
+			pvr_lm_dyn_packed = pvr_lm_pack;
+		}
+		else
+		{
+			pvr_lm_dyn_packed_raw = (byte *)Z_TagMalloc(
+				pixels * PVR_LM_BPP + PVR_VRAM_ALIGN, TAG_RENDERER);
+			if (pvr_lm_dyn_packed_raw)
+				pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
+					PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
+		}
+		if (!pvr_lm_dyn_packed_raw || !pvr_lm_dyn_packed)
 		{
 			/* Same latch as the other OOM exits: without it every
 			 * frame retries the alloc while DynamicImage hands
@@ -830,8 +858,6 @@ void PVR_LM_UploadDynamic(void)
 			pvr_lm_dyn_dead = true;
 			return;
 		}
-		pvr_lm_dyn_packed = (uint16_t *)(((uintptr_t)pvr_lm_dyn_packed_raw +
-			PVR_VRAM_ALIGN) & ~(uintptr_t)PVR_VRAM_ALIGN);
 	}
 
 	/* Pack only the rows baked this frame, plus a 1-row margin each

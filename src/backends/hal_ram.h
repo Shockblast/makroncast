@@ -184,6 +184,10 @@ void     MEM_Upload8to16(void *vram_dest, const void *src_8bpp,
 void          MEM_Stats(void);
 void          MEM_DumpMap(void);
 void          MEM_DumpTag(int tag, size_t min_size);
+typedef void (*mem_emit_fn)(const char *line);
+void          MEM_StatsEmit(mem_emit_fn emit);
+void          MEM_DumpTagEmit(int tag, size_t min_size, mem_emit_fn emit);
+void          MEM_DumpMapEmit(mem_emit_fn emit);
 const char *  MEM_FormatSize(size_t bytes);
 
 /* ================================================================
