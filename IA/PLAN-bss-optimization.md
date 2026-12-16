@@ -2207,3 +2207,45 @@ config, tools, menus, lab sdlab, docs). `logs/` generado no se
 commitea. Pendiente abierto: presión de zone en power2
 (2557/2560 en load_end; repro train→power2 en la misma sesión
 contra fuga/rebalanceo del carve) y spikes de railgun en bench.
+
+## 77. Addendum 66: railgun — atribución por pase y presupuesto de partículas del trail
+
+Mapas bench: seis independientes (simple=sala vacía, effects=simple+
+target_splash, overlap=250 caras, enemies=25 monstruos, items=94
+ítems, entities=141). La prueba de railgun se hizo en bench_simple
+(MKMETR00). Atribución del disparo: R_DrawParticles 0.6 -> **21 ms**
+(max), R_BeginFrame **100.6 ms** (incluye pvr_wait_ready: cola de
+TA/autosort del frame anterior, miles de quads TR), frame máx 168 ms.
+CL_RailTrail genera ~2 partículas por unidad (bucle 1: len; bucle 2:
+len iteraciones avanzando 0.75), así que un disparo de 1000+ unidades
+satura MAX_PARTICLES=2048: el beam queda truncado y sin presupuesto
+para otros efectos. Fix DC (PC intacto, stride=1 cuando len<=budget):
+presupuesto fijo repartido sobre el haz, RAIL_MAX_SPARKS 224 +
+RAIL_MAX_CORE 112 (576 partículas, 28% del pool), paso helicoidal
+por distancia (i*stride*0.1) para mantener el aspecto. Builds OK.
+Pendiente HW: repetir con metrics reset tras la carga + disparos y
+comparar max de R_DrawParticles/R_BeginFrame. Si sigue habiendo
+pico, bajar presupuesto (96/48) o pasar el haz a ribbon (1 quad por
+segmento en vez de partículas).
+
+## 78. Addendum 67: railgun resuelto — presupuesto de trail + quad como strip (medido en HW)
+
+Medición en bench_simple (MKMETR00 con profiling, tras reset, con
+disparos): R_DrawParticles max 20.95 -> **4.17 ms**, R_BeginFrame
+max 100.60 -> **26.58 ms**, R_RenderFrame max 25.55 -> **9.30 ms**,
+PVR_FrameMsMax 168 -> **99** (arrastra el pico de carga: los gauges
+no los resetea metrics_reset), PVR_FpsMin 5 -> **10**. Dos
+aclaraciones de lectura: (1) R_BeginFrame ~23.7 ms en régimen
+estable es la espera de vblank del cap a 30 fps (frame=33.3 ms
+exactos), no trabajo; (2) el MKFRZ00 de la misma sesión lo generó
+el detector de stall tras un tirón de 1510 ms (CL_Frame max), que
+es el propio fs_fat_sync del volcado a SD sobre SPI bloqueando
+~1.5 s: el PVR sigue completando frames pero el juego no envía, y
+el detector de frame_count lo interpreta como render stall.
+Diagnóstico, no gameplay. Contenido: presupuesto de partículas del
+trail (224+112) y quad de partícula como un único strip de 4
+vértices (A,B,D,C para conservar winding), con fallback al clipper
+de triángulos si cruza el near plane. Commits c8fcea2e y e44e7dc3.
+Queda como opción futura (B): haz texturado en cinta (8-16 quads)
+si se quiere coste casi nulo; el target_splash de bench_effects
+(1996 partículas legítimas) seguiría pesando, por diseño del mapa.
