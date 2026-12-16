@@ -1,21 +1,24 @@
-"""Glow allowlist baker: staging *_glow.* -> textures/glow.list.
+"""Glow/glowmask allowlist baker: staging *_glow.* + *.glowmask -> textures/glow.list.
 
 Scans the staging textures/models/players/sprites trees for glow twins
 (<stem>_glow.<ext>, any extension: staged source or cooked artifact) and
-emits the sorted query set the engine consults in GetGlowImage before
-touching FS (see R_GlowAllowed in refresh/r_image.c).
+baked model glow-triangle masks (*.glowmask), and emits the sorted query
+set the engine consults in GetGlowImage / Mod_LoadGlowMask before touching
+FS (see R_GlowAllowed in refresh/r_image.c).
 
 Format (text, platform-independent logical names):
     glowlist v1
     models/items/adrenal/skin_glow.wal
+    models/objects/explode/tris.glowmask
     textures/e1u1/support1_1_glow.wal
     ...
 
-One entry per twin: "<reldir>/<file-without-ext>.wal", lowercased with
-forward slashes -- exactly the query string the engine builds (it
-normalizes case/separators the same way before lookup). A twin whose
-entry is absent (stale list) only loses its glow; a listed twin missing
-on disc only costs one legacy probe. Both directions fail safe.
+One entry per twin: "<reldir>/<file-without-ext>.wal" for glows, and the
+literal "<reldir>/<name>.glowmask" path for masks; lowercased with forward
+slashes -- exactly the query strings the engine builds (it normalizes
+case/separators the same way before lookup). A twin/mask whose entry is
+absent (stale list) only loses that effect optimization; a listed file
+missing on disc only costs one legacy probe. Both directions fail safe.
 
 Usage:
     ./mkdc cook --glowlist [--force] [--name SUBSTR] [--remove]
@@ -35,6 +38,8 @@ SCAN_DIRS = ("textures", "models", "players", "sprites")
 def _collect_entries(staging, name_filter=None):
     """Walk SCAN_DIRS, return sorted logical query strings."""
     entries = set()
+    glow_exts = {}   # stem -> set of extensions present
+    glow_mtime = {}  # stem -> newest mtime among its files
     newest = 0
     for sub in SCAN_DIRS:
         root = os.path.join(staging, sub)
@@ -44,20 +49,44 @@ def _collect_entries(staging, name_filter=None):
             dirnames.sort()
             for entry in sorted(files):
                 low = entry.lower()
-                if "_glow." not in low:
+                is_mask = low.endswith(".glowmask")
+                if not is_mask and "_glow." not in low:
                     continue
                 src = os.path.join(dirpath, entry)
                 rel = os.path.relpath(src, staging)
                 if name_filter and name_filter.lower() not in rel.lower():
                     continue
-                stem, _ = os.path.splitext(rel)
-                entries.add(stem.replace(os.sep, "/").lower() + ".wal")
-                try:
-                    m = os.path.getmtime(src)
-                    if m > newest:
-                        newest = m
-                except OSError:
-                    pass
+                rel_slash = rel.replace(os.sep, "/").lower()
+                if is_mask:
+                    entries.add(rel_slash)
+                    try:
+                        m = os.path.getmtime(src)
+                        if m > newest:
+                            newest = m
+                    except OSError:
+                        pass
+                else:
+                    stem, ext = os.path.splitext(rel_slash)
+                    glow_exts.setdefault(stem, set()).add(ext)
+                    try:
+                        m = os.path.getmtime(src)
+                        if m > glow_mtime.get(stem, 0):
+                            glow_mtime[stem] = m
+                    except OSError:
+                        pass
+
+    # Only list twins that actually have a cooked artifact for a sync view
+    # (.pvr on DC / .dds on PC). Staging can hold source-only PNGs restored
+    # by q2stuff/glow.pk3 after dedup moved the cooked copy to common/, or
+    # from models excluded from the shipped set; listing those would make
+    # the engine probe files that are not on disc.
+    for stem, exts in glow_exts.items():
+        if ".pvr" not in exts and ".dds" not in exts:
+            continue
+        entries.add(stem + ".wal")
+        m = glow_mtime.get(stem, 0)
+        if m > newest:
+            newest = m
     return sorted(entries), newest
 
 

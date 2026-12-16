@@ -609,10 +609,14 @@ extern int r_dlight_dynbuilds;
  * colors (it has no lightmap upload pass to bake them into). */
 extern byte r_intensitytable[256];
 extern byte r_minlighttable[256];
+/* Combined LUT: pal_gammatable[r_minlighttable[v]]. Rebuilt only when
+ * vid_gamma or r_minlight changes, so the hot light-packing paths pay a
+ * single lookup per channel even when r_minlight != 0. */
+extern byte r_lightpacktable[256];
 extern void R_BuildIntensityTable(void);
 extern void R_BuildMinlightTable(void);
-/* Fold one 0..255 channel through the minlight floor + gamma table, the same
- * order R_BuildLightMap and the GL entity path apply them. */
+extern void R_BuildLightPackTable(void);
+/* Fold one 0..255 channel through the combined minlight + gamma LUT. */
 extern byte R_LightPackGamma(int v);
 
 

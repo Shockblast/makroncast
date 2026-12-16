@@ -168,6 +168,7 @@ def _minimal_boot_refresh_candidates() -> list:
         (cfg.CFG_MKDC_DEV, "baseq2/mkdc_dev.menu"),
         (cfg.CFG_MKDC_PROD, "baseq2/mkdc.menu"),
         (cfg.CFG_MKQ2, "baseq2/mkq2.cfg"),
+        (cfg.ASSETS_DIR / "textures/glow.list", "baseq2/textures/glow.list"),
     ]
 
 

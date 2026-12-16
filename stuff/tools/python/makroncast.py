@@ -211,7 +211,7 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
         print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
         print("  ./mkdc cook --glowmask                 Bake glow-triangle masks")
-        print("  ./mkdc cook --glowlist                 Bake glow allowlist (textures/glow.list)")
+        print("  ./mkdc cook --glowlist                 Bake glow/glowmask allowlist (textures/glow.list)")
         print("  ./mkdc cook --roq                   All cinematics")
         return
     parsed = cook_cmd.parse(args)
@@ -315,23 +315,25 @@ def _cmd_cook(args: list[str]):
             "name": f["--name"],
         }
         AssetPipeline.cook_glowmask(flags)
-    if "glowlist" in groups:
-        AssetPipeline.cook_glowlist({
-            "remove": f["--remove"],
-            "force": f["--force"],
-            "name": f["--name"],
-        })
     if "tex" in groups:
         flags = {
             "png": f["--png"],
             "pvr": f["--pvr"],
             "dxt": f["--dxt"],
-            "dt": f["--dt"],
             "jobs": int(f["--jobs"]) if f["--jobs"] else None,
             "remove": f["--remove"],
             "force": f["--force"],
         }
         AssetPipeline.cook_tex(flags)
+    if "glowlist" in groups:
+        # After tex + glowmask: the allowlist only includes glows with a
+        # cooked .pvr/.dds artifact plus baked .glowmask sidecars, so dead
+        # q2stuff source PNGs (deduped/excluded) are not listed.
+        AssetPipeline.cook_glowlist({
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        })
     if "snd" in groups:
         flags = {
             "adpcm": f["--adpcm"],
@@ -362,7 +364,7 @@ def _apply_cook_preset(f: dict, groups: set) -> None:
     if f.get("--dc"):
         for k in ("--png", "--pvr", "--adpcm", "--roq"):
             f[k] = True
-        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowlist"})
+        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowmask", "glowlist"})
     if f.get("--pc"):
         f["--dxt"] = True
         groups.add("tex")

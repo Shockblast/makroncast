@@ -443,6 +443,8 @@ void R_LightPoint(const entity_t *currententity, vec3_t p, vec3_t color)
 
 byte r_intensitytable[256];
 byte r_minlighttable[256];
+byte r_lightpacktable[256];
+static qboolean r_minlight_ready;
 
 void
 R_BuildIntensityTable(void)
@@ -469,6 +471,29 @@ R_BuildIntensityTable(void)
 	}
 }
 
+void
+R_BuildLightPackTable(void)
+{
+	int i;
+
+	if (!pal_gammatable)
+		return;
+
+	if (!r_minlight_ready)
+	{
+		for (i = 0; i < 256; i++)
+		{
+			r_lightpacktable[i] = pal_gammatable[i];
+		}
+		return;
+	}
+
+	for (i = 0; i < 256; i++)
+	{
+		r_lightpacktable[i] = pal_gammatable[r_minlighttable[i]];
+	}
+}
+
 byte
 R_LightPackGamma(int v)
 {
@@ -476,7 +501,7 @@ R_LightPackGamma(int v)
 		v = 0;
 	if (v > 255)
 		v = 255;
-	return pal_gammatable[r_minlighttable[v]];
+	return r_lightpacktable[v];
 }
 
 /* Shared lightmap builder core (moved verbatim from gl/gl_light.c so both
@@ -915,18 +940,13 @@ store:
 					a = (int)(a * t);
 				}
 
-				/* Minlight floor via the shared table (identity when
-				 * r_minlight is 0). Gamma + 5-bit quant per the
-				 * GL_LIGHTMAP_PACK_RGB1555 convention. */
-				r = r_minlighttable[r];
-				g = r_minlighttable[g];
-				b = r_minlighttable[b];
-
+				/* Combined minlight + gamma LUT, then 5-bit quant
+				 * per the GL_LIGHTMAP_PACK_RGB1555 convention. */
 				*dest16++ = (uint16_t)
 					((((a > 0) ? 1 : 0) << 15) |
-					 (pal_quant5[pal_gammatable[r]] << 10) |
-					 (pal_quant5[pal_gammatable[g]] << 5) |
-					 pal_quant5[pal_gammatable[b]]);
+					 (pal_quant5[r_lightpacktable[r]] << 10) |
+					 (pal_quant5[r_lightpacktable[g]] << 5) |
+					 pal_quant5[r_lightpacktable[b]]);
 
 				bl += 3;
 			}
@@ -1006,16 +1026,10 @@ store:
 					a = (int)(a * t);
 				}
 
-				/* Minlight floor via the shared table (identity when
-				 * r_minlight is 0, so the old minlight_set branch is
-				 * folded in), then gamma (GL parity). */
-				r = r_minlighttable[r];
-				g = r_minlighttable[g];
-				b = r_minlighttable[b];
-
-				dest[0] = pal_gammatable[r];
-				dest[1] = pal_gammatable[g];
-				dest[2] = pal_gammatable[b];
+				/* Combined minlight + gamma LUT (single lookup). */
+				dest[0] = r_lightpacktable[r];
+				dest[1] = r_lightpacktable[g];
+				dest[2] = r_lightpacktable[b];
 				dest[3] = (byte)a;
 				dest += 4;
 
@@ -1030,15 +1044,11 @@ R_BuildMinlightTable(void)
 {
 	int i, m;
 
-	if (!r_minlight)
-		return;
+	m = r_minlight ? Q_clamp((int)r_minlight->value, 0, 255) : 0;
 
-	// I know, minimum light level's calculation is much simpler than gamma.
-	// But will still need a vid_restart to apply its values to currently loaded
-	// lightmaps. Also, memory is cheaper than CPU.
-	m = Q_clamp((int)r_minlight->value, 0, 255);
-
-	if (m == 0)	// minlight == 0
+	/* minlight != 0 still needs a vid_restart to affect lightmaps that are
+	 * already baked; vertex-lit geometry follows the live table. */
+	if (m == 0)
 	{
 		for (i = 0; i < 256; i++)
 		{
@@ -1054,6 +1064,9 @@ R_BuildMinlightTable(void)
 			r_minlighttable[i] = (byte)inf;
 		}
 	}
+
+	r_minlight_ready = true;
+	R_BuildLightPackTable();
 }
 
 /* Q3 R_CreateDlightImage: centered inverse-square falloff blob for the

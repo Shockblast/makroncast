@@ -276,19 +276,18 @@ static inline uint16_t PVR_PackRGB565Pixel(unsigned r, unsigned g, unsigned b)
 #define POLY_CVX_VALID  0x100
 #define POLY_CVX_CONVEX 0x200
 
-/* Hot-path light pack: clamp + minlight floor + gamma per channel, then
- * ARGB pack. Inlines R_LightPackGamma (extern call, 3x per lit vertex) --
- * bit-identical result, no call overhead. pal_gammatable/r_minlighttable
- * come from r_shared.h. */
+/* Hot-path light pack: clamp + combined minlight/gamma LUT + ARGB pack.
+ * r_lightpacktable is a single lookup per channel (no double table walk);
+ * it is rebuilt when vid_gamma or r_minlight changes. */
 static inline uint32_t PVR_PackLightGamma(int r, int g, int b, unsigned a)
 {
 	if (r < 0) r = 0; else if (r > PVR_CHANNEL_MAX) r = PVR_CHANNEL_MAX;
 	if (g < 0) g = 0; else if (g > PVR_CHANNEL_MAX) g = PVR_CHANNEL_MAX;
 	if (b < 0) b = 0; else if (b > PVR_CHANNEL_MAX) b = PVR_CHANNEL_MAX;
 	return ((a << PVR_ALPHA_SHIFT) |
-		((uint32_t)pal_gammatable[r_minlighttable[r]] << PVR_RED_SHIFT) |
-		((uint32_t)pal_gammatable[r_minlighttable[g]] << PVR_GREEN_SHIFT) |
-		(uint32_t)pal_gammatable[r_minlighttable[b]]);
+		((uint32_t)r_lightpacktable[r] << PVR_RED_SHIFT) |
+		((uint32_t)r_lightpacktable[g] << PVR_GREEN_SHIFT) |
+		(uint32_t)r_lightpacktable[b]);
 }
 
 /*============================================================================

@@ -1629,8 +1629,6 @@ R_RendererFreeUnusedImages(void)
 void
 R_InitRendererImages(void)
 {
-	float m;
-
 #ifdef GL_GAMMATABLE
 	float	g = vid_gamma->value;
 #else
@@ -1664,11 +1662,9 @@ R_InitRendererImages(void)
 
 	Palette_UpdateGamma(g, 1.0f);
 
-	/* shared brightness tables (r_light.c); minlight_set keeps its
-	 * GL-only meaning for the lightmap/entity paths below. */
+	/* Shared brightness tables (r_light.c): rebuilds the combined
+	 * minlight/gamma LUT used by lightmaps and entity vertex colors. */
 	R_BuildMinlightTable();
-	m = Q_clamp(r_minlight->value, 0, 255);
-	gl_state.minlight_set = (m != 0);
 
 	/* Only enable the shared palette extension if paletted textures are
 	 * actually in use. Enabling it unconditionally confuses the PVR when

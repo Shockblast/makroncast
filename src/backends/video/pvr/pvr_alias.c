@@ -173,17 +173,21 @@ PVR_AliasScratch(void)
  * dead handle).
  *
  * Worst case is precalculated per map, not guessed: S_max = max num_xyz
- * over loaded alias models able to glow, pool = SLOTS * S_max. Slots is
- * the only tuning knob (records depend on future frames): 16 = ~2x the
- * observed max (9); overflow records fall back to Z_TagMalloc, so
- * correctness never depends on it. Pool creation failure (tight hunk on
- * the biggest maps) degrades to today's malloc path for the whole map.
+ * over loaded alias models able to glow, pool = slots * S_max. Slots
+ * tracks r_glow_maxents (+1 for the exempt view weapon, capped at the
+ * menu maximum of 64+1); maxents=0 (uncapped) keeps the legacy 16-slot
+ * pool. If the cvar changes mid-map the pool is recreated on the next
+ * frame reset. Overflow records still fall back to Z_TagMalloc, so
+ * correctness never depends on the pool; creation failure (tight hunk
+ * on the biggest maps) degrades to the malloc path for the whole map.
  */
-#define GLOW_POOL_SLOTS	16
+#define GLOW_POOL_SLOTS_DEFAULT 16
+#define GLOW_POOL_SLOTS_MAX	65
 static mem_buffer_t s_glowpool_buf = NULL;static byte *s_glowpool = NULL;
 static size_t s_glowpool_size = 0;
 static size_t s_glowpool_used = 0;
 static int s_glowpool_reg = -1;
+static int s_glowpool_slots = 0;
 static int mid_poolhit = -1;
 static int mid_poolmiss = -1;
 
@@ -191,18 +195,23 @@ static void PVR_GlowPoolEnsure(void);
 typedef struct {
 	entity_t ent;
 	const model_t *model;
-	/* Post-lerp vertex snapshot (num_xyz * 4 floats) taken in the OP
-	 * pass right after R_LerpVerts, while s_lerp still holds this
-	 * entity. The TR glow pass re-emits from the snapshot instead of
-	 * re-running MCMD_EnsureFrames + R_LerpVerts (slots 0/1 are
-	 * clobbered by later entities and the pool evicts, so the legacy
-	 * re-decode cost ~4ms/glow). Pooled snapshots live in s_glowpool
-	 * (no free needed); fallback ones use TAG_RENDER_TEMP, freed after
-	 * the glow flush (or at the next reset). NULL = OOM: legacy
-	 * re-decode path. */
+	/* Per-unique-vert snapshot (num_xyz * 4 floats) taken in the OP
+	 * pass after the base walk. Masked models store post-transform
+	 * clip-space coords from s_clip (TR skips the FTRV); legacy models
+	 * store the lerped model-space verts from s_lerp. The TR glow pass
+	 * re-emits from the snapshot instead of re-running MCMD_EnsureFrames
+	 * + R_LerpVerts (slots 0/1 are clobbered by later entities and the
+	 * pool evicts, so the legacy re-decode cost ~4ms/glow). Pooled
+	 * snapshots live in s_glowpool (no free needed); fallback ones use
+	 * TAG_RENDER_TEMP, freed after the glow flush (or at the next
+	 * reset). NULL = OOM: legacy re-decode path. */
 	float *lerp_snap;
 	int nverts;
 	qboolean pooled;
+	qboolean active;	/* false = displaced by the nearest-N cap */
+	qboolean preclip;	/* snapshot holds clip-space, not lerp verts */
+	float depth_bias;	/* glow depth bias computed in the OP pass */
+	float dist2;		/* view distance^2 (non-weapon cap selection) */
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
@@ -230,20 +239,39 @@ void PVR_AliasGlowsReset(void)
 	s_glowpool_used = 0;
 }
 
+static int
+PVR_GlowPoolSlotCount(void)
+{
+	int slots;
+
+	if (!r_glow_maxents || r_glow_maxents->value <= 0.0f)
+		return GLOW_POOL_SLOTS_DEFAULT;
+	slots = (int)r_glow_maxents->value + 1;	/* exempt view weapon */
+	if (slots < 1)
+		slots = 1;
+	if (slots > GLOW_POOL_SLOTS_MAX)
+		slots = GLOW_POOL_SLOTS_MAX;
+	return slots;
+}
+
 /* Per-map worst-case snapshot: max num_xyz over loaded alias models able
  * to glow (mask present or any glow twin). Runs once per map (first Reset
- * after a registration change); O(hundreds), negligible. */
+ * after a registration change) or when the configured slot count changes
+ * (r_glow_maxents edited mid-map); O(hundreds), negligible. */
 static void
 PVR_GlowPoolEnsure(void)
 {
-	int i, k, smax, nverts;
+	int i, k, smax, nverts, slots;
 	model_t *mod;
 	dmdl_t *hdr;
 	mem_island_t st;
 
-	if (s_glowpool_reg == registration_sequence)
+	slots = PVR_GlowPoolSlotCount();
+	if (s_glowpool_reg == registration_sequence &&
+	    s_glowpool_slots == slots)
 		return;
 	s_glowpool_reg = registration_sequence;
+	s_glowpool_slots = slots;
 
 	/* Hunk island is transient (wiped per map): never destroy a handle
 	 * across a registration change, it may already be dead. Find first:
@@ -303,17 +331,17 @@ PVR_GlowPoolEnsure(void)
 		return;
 	}
 	s_glowpool_buf = Mem_BufferCreate(st, "pvr_glow_pool",
-		(size_t)GLOW_POOL_SLOTS * (size_t)smax * 4 * sizeof(float),
+		(size_t)slots * (size_t)smax * 4 * sizeof(float),
 		TAG_RENDERER);
 	if (!s_glowpool_buf)
 	{
 		Com_DPrintf("PVR_GlowPool: create failed (%d slots x %d verts)\n",
-			GLOW_POOL_SLOTS, smax);
+			slots, smax);
 		return;		/* tight hunk: malloc fallback for this map */
 	}
 	Com_DPrintf("PVR_GlowPool: %d slots x %d verts (%d KB, reg %d)\n",
-		GLOW_POOL_SLOTS, smax,
-		(int)(GLOW_POOL_SLOTS * smax * 4 * sizeof(float) / 1024),
+		slots, smax,
+		(int)(slots * smax * 4 * sizeof(float) / 1024),
 		registration_sequence);
 	s_glowpool = Mem_BufferData(s_glowpool_buf);
 	s_glowpool_size = Mem_BufferSize(s_glowpool_buf);
@@ -332,20 +360,115 @@ PVR_GlowPoolEnsure(void)
 	}
 }
 
+/*
+ * Adaptive depth bias for a non-weapon alias glow. Must be called while
+ * the entity's matrix is loaded in XMTRX (OP base pass, right before the
+ * record call): the current matrix is world * entity, so model origin
+ * (0,0,0) maps to the entity's world origin, whose clip w gives the
+ * local 1/w depth scale.
+ */
+static float
+PVR_EntityGlowDepthBias(void)
+{
+	shz_vec4_t c;
+	float invw, bias;
+
+	c = shz_xmtrx_transform_vec4(shz_vec4_init(0.0f, 0.0f, 0.0f, 1.0f));
+	if (c.w <= PVR_NEAR_CLIP_EPSILON)
+		return PVR_ENTITY_GLOW_DEPTH_MAX;
+#ifdef PLATFORM_DC
+	invw = shz_invf_fsrra(c.w);
+	invw = invw * (2.0f - c.w * invw);
+#else
+	invw = 1.0f / c.w;
+#endif
+	bias = invw * PVR_ENTITY_GLOW_DEPTH_REL;
+	if (bias < PVR_ENTITY_GLOW_DEPTH_MIN)
+		bias = PVR_ENTITY_GLOW_DEPTH_MIN;
+	else if (bias > PVR_ENTITY_GLOW_DEPTH_MAX)
+		bias = PVR_ENTITY_GLOW_DEPTH_MAX;
+	return bias;
+}
+
 static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
-				 int frame, int oldframe, int nverts)
+				 int frame, int oldframe, int nverts,
+				 qboolean preclip)
 {
 	float *snap;
+	float *reuse_snap;
 	size_t need;
 	qboolean pooled;
+	qboolean is_weapon;
+	const void *src;
+	vec3_t d;
+	float dist2;
+	float far_d2;
+	int i, far, maxn, count;
+	pvr_alias_glow_t *q;
 
 	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
 		return;
+
+	is_weapon = (ent->flags & RF_WEAPONMODEL) != 0;
+	dist2 = 0.0f;
+	if (!is_weapon)
+	{
+		VectorSubtract(ent->origin, r_newrefdef.vieworg, d);
+		dist2 = DotProduct(d, d);
+	}
+
+	/* Cap non-weapon glows to the nearest N candidates. The view weapon
+	 * is always kept and never counts toward r_glow_maxents. Candidates
+	 * farther than every kept entry are rejected before any snapshot
+	 * copy; a closer one displaces the farthest kept entry. */
+	reuse_snap = NULL;
+	if (!is_weapon && r_glow_maxents && r_glow_maxents->value > 0.0f)
+	{
+		maxn = (int)r_glow_maxents->value;
+		far = -1;
+		far_d2 = -1.0f;
+		count = 0;
+		for (i = 0; i < s_glow_n; i++)
+		{
+			q = &s_glow_queue[i];
+			if (!q->active ||
+			    (q->ent.flags & RF_WEAPONMODEL))
+				continue;
+			count++;
+			if (q->dist2 > far_d2)
+			{
+				far_d2 = q->dist2;
+				far = i;
+			}
+		}
+		if (count >= maxn && far >= 0)
+		{
+			if (dist2 >= far_d2)
+				return;	/* farther than every kept glow */
+			q = &s_glow_queue[far];
+			if (q->lerp_snap)
+			{
+				if (!q->pooled)
+					Z_Free(q->lerp_snap);
+				else if (q->nverts >= nverts)
+					reuse_snap = q->lerp_snap;
+			}
+			q->lerp_snap = NULL;
+			q->nverts = 0;
+			q->active = false;
+		}
+	}
+
 	need = (size_t)nverts * 4 * sizeof(float);
 	need = (need + 15) & ~(size_t)15;
 	pooled = false;
-	snap = NULL;
-	if (s_glowpool && s_glowpool_used + need <= s_glowpool_size)
+	snap = reuse_snap;
+	if (snap)
+	{
+		pooled = true;
+		PVR_MetricCount(&mid_poolhit, "R_GlowPool", 1);
+	}
+	else if (s_glowpool && s_glowpool_used + need <= s_glowpool_size)
 	{
 		snap = (float *)(s_glowpool + s_glowpool_used);
 		s_glowpool_used += need;
@@ -361,17 +484,25 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	}
 	if (snap)
 	{
+		src = preclip ? (const void *)s_clip : (const void *)s_lerp;
 		Metrics_Begin("R_GlowSnapCopy");
-		CPU_Memcpy32(snap, s_lerp, nverts * 4 * sizeof(float));
+		CPU_Memcpy32(snap, src, nverts * 4 * sizeof(float));
 		Metrics_End();   /* R_GlowSnapCopy */
 	}
-	s_glow_queue[s_glow_n].ent = *ent;
-	s_glow_queue[s_glow_n].ent.frame = frame;
-	s_glow_queue[s_glow_n].ent.oldframe = oldframe;
-	s_glow_queue[s_glow_n].model = model;
-	s_glow_queue[s_glow_n].lerp_snap = snap;
-	s_glow_queue[s_glow_n].nverts = nverts;
-	s_glow_queue[s_glow_n].pooled = pooled;
+	q = &s_glow_queue[s_glow_n];
+	q->ent = *ent;
+	q->ent.frame = frame;
+	q->ent.oldframe = oldframe;
+	q->model = model;
+	q->lerp_snap = snap;
+	q->nverts = nverts;
+	q->pooled = pooled;
+	q->active = true;
+	q->preclip = preclip;
+	q->depth_bias = is_weapon
+		? (PVR_WEAPON_DEPTH_BIAS + PVR_WEAPON_GLOW_DEPTH_BIAS)
+		: PVR_EntityGlowDepthBias();
+	q->dist2 = dist2;
 	s_glow_n++;
 	if (s_glow_n > s_glow_peak)
 		s_glow_peak = s_glow_n;
@@ -539,7 +670,7 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		{
 			/* (3) Directional shade + minlight floor + gamma as a
 			 * per-entity LUT over the 256 normal indices (mirrors the GL
-			 * entity path: minlight[] then pal_gammatable). Per-vert cost
+			 * entity path: combined r_lightpacktable[]). Per-vert cost
 			 * drops from 3 float mults + pack to one table lookup. No
 			 * intensity boost either: GL only boosts textures, never
 			 * entity vertex colors. */
@@ -741,6 +872,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	float backlerp = currententity->backlerp;
 	uint32_t vtx_alpha = PVR_OPAQUE_BLACK_ARGB;
 	int save_frame, save_oldframe;
+	int masktris;
 	qboolean is_mcmd;
 	static int warn_count;
 	vec3_t shedd;
@@ -990,7 +1122,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	 * PVR_DrawAliasGlows (TR, post-OP). Submitting ONE/ONE inline here
 	 * would open TR mid-OP-pass and poison every later opaque entity
 	 * (see above). Translucent entities never glow (GL parity). */
-	if (r_glow && r_glow->value && !(currententity->flags & RF_TRANSLUCENT))
+	if (PVR_GlowAllowed() && !(currententity->flags & RF_TRANSLUCENT))
 	{
 		image_t *glow_skin = NULL;
 		qboolean glow_far = false;
@@ -1019,12 +1151,17 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 				else
 					glow_skin = currentmodel->glowskins[0];
 			}
-			if (glow_skin && glow_skin->pvr_vram &&
-			    Mod_GlowMaskTris(currentmodel, currententity->skinnum,
-					     NULL) != 0)
-				PVR_RecordAliasGlow(currententity, currentmodel,
-						    save_frame, save_oldframe,
-						    paliashdr->num_xyz);
+			if (glow_skin && glow_skin->pvr_vram)
+			{
+				masktris = Mod_GlowMaskTris(currentmodel,
+					currententity->skinnum, NULL);
+				if (masktris != 0)
+					PVR_RecordAliasGlow(currententity,
+						currentmodel, save_frame,
+						save_oldframe,
+						paliashdr->num_xyz,
+						masktris > 0);
+			}
 		}
 	}
 
@@ -1047,15 +1184,17 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 /* P3 masked glow walk: emit only the baked glowing tris instead of the
  * full glcmd list. The soup holds (u,v float + xyz) triples in glcmd
  * winding order, so culling and UVs match the legacy redraw exactly;
- * only the non-glowing prims are skipped. Transform is hoisted to one
- * FTRV per unique masked vert (like the full walk). Floats/shorts are
- * copied out with memcpy: the hunk soup has no alignment guarantee and
- * the file is little-endian (native order here).
+ * only the non-glowing prims are skipped. With preclip (normal OP
+ * snapshot) the transform is skipped entirely (clip-space came from the
+ * base pass); legacy/OOM snapshots still FTRV once per unique masked
+ * vert. Floats/shorts are copied out with memcpy: the hunk soup has no
+ * alignment guarantee and the file is little-endian (native order here).
  */
 static byte s_maskseen[MAX_VERTS];
 
 static void
-PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
+PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
+			const float *preclip)
 {
 	int t, k;
 	int idx[3];
@@ -1085,9 +1224,19 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
 			if (x < (uint16_t)paliashdr->num_xyz && !s_maskseen[x])
 			{
 				s_maskseen[x] = 1;
-				lp = &s_lerp[x * 4];
-				c = shz_xmtrx_transform_vec4(
-					shz_vec4_init(lp[0], lp[1], lp[2], 1.0f));
+				if (preclip)
+				{
+					lp = &preclip[x * 4];
+					c = shz_vec4_init(lp[0], lp[1],
+						lp[2], lp[3]);
+				}
+				else
+				{
+					lp = &s_lerp[x * 4];
+					c = shz_xmtrx_transform_vec4(
+						shz_vec4_init(lp[0], lp[1],
+							lp[2], 1.0f));
+				}
 				s_clip[x] = c;
 #ifdef PLATFORM_DC
 				invw = shz_invf_fsrra(c.w);
@@ -1126,41 +1275,13 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris)
 }
 
 /*
- * Adaptive depth bias for a non-weapon alias glow. Must be called right
- * after PVR_SetupEntityMatrices: the current matrix is world * entity,
- * so model origin (0,0,0) maps to the entity's world origin, whose clip
- * w gives the local 1/w depth scale.
- */
-static float
-PVR_EntityGlowDepthBias(void)
-{
-	shz_vec4_t c;
-	float invw, bias;
-
-	c = shz_xmtrx_transform_vec4(shz_vec4_init(0.0f, 0.0f, 0.0f, 1.0f));
-	if (c.w <= PVR_NEAR_CLIP_EPSILON)
-		return PVR_ENTITY_GLOW_DEPTH_MAX;
-#ifdef PLATFORM_DC
-	invw = shz_invf_fsrra(c.w);
-	invw = invw * (2.0f - c.w * invw);
-#else
-	invw = 1.0f / c.w;
-#endif
-	bias = invw * PVR_ENTITY_GLOW_DEPTH_REL;
-	if (bias < PVR_ENTITY_GLOW_DEPTH_MIN)
-		bias = PVR_ENTITY_GLOW_DEPTH_MIN;
-	else if (bias > PVR_ENTITY_GLOW_DEPTH_MAX)
-		bias = PVR_ENTITY_GLOW_DEPTH_MAX;
-	return bias;
-}
-
-/*
  * Glow-only submit for one deferred opaque entity. Fast path: re-emits
- * the OP-pass lerp snapshot (same geometry, so it depth-tests GEQUAL
- * against the base). Fallback (snapshot OOM): re-runs the entity setup
- * (MVP incl. weapon path, frame validation, MCMD slots, lerp) like the
- * base pass. Either way emits the matching *_glow skin unlit-white in
- * TR (ONE/ONE).
+ * the OP-pass snapshot (same geometry, so it depth-tests GEQUAL against
+ * the base). Masked models carry clip-space coords and skip the matrix
+ * setup + FTRV entirely. Fallback (snapshot OOM): re-runs the entity
+ * setup (MVP incl. weapon path, frame validation, MCMD slots, lerp)
+ * like the base pass. Either way emits the matching *_glow skin
+ * unlit-white in TR (ONE/ONE).
  */
 static void
 PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
@@ -1179,6 +1300,9 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	float backlerp;
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
+	qboolean use_snap;
+	qboolean preclip_ok;
+	float *saved_lerp;
 	float frontlerp;
 
 	e = &g->ent;
@@ -1202,20 +1326,23 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 
 	backlerp = e->backlerp;
 
-	e->angles[PITCH] = -e->angles[PITCH];
-	if (e->flags & RF_WEAPONMODEL)
+	ntris = Mod_GlowMaskTris(model, e->skinnum, &soup);
+	use_snap = (g->lerp_snap && g->nverts == paliashdr->num_xyz &&
+		(!g->preclip || ntris > 0));
+	preclip_ok = (use_snap && g->preclip);
+	if (!preclip_ok)
 	{
-		PVR_SetupGunMatrices();
-		pvr_depth_bias = PVR_WEAPON_DEPTH_BIAS +
-			PVR_WEAPON_GLOW_DEPTH_BIAS;
-		PVR_SetupWeaponMatrices(e);
+		e->angles[PITCH] = -e->angles[PITCH];
+		if (e->flags & RF_WEAPONMODEL)
+		{
+			PVR_SetupGunMatrices();
+			PVR_SetupWeaponMatrices(e);
+		}
+		else
+			PVR_SetupEntityMatrices(e);
+		e->angles[PITCH] = -e->angles[PITCH];
 	}
-	else
-	{
-		PVR_SetupEntityMatrices(e);
-		pvr_depth_bias = PVR_EntityGlowDepthBias();
-	}
-	e->angles[PITCH] = -e->angles[PITCH];
+	pvr_depth_bias = g->depth_bias;
 
 	PVR_ListBegin(PVR_LIST_TR_POLY);
 	PVR_SetBlend(PVR_GL_ONE, PVR_GL_ONE);  /* additive */
@@ -1227,23 +1354,34 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 
 	Metrics_AccumulateCount("R_GlowDraw", 1);
 
-	if (g->lerp_snap && g->nverts == paliashdr->num_xyz)
+	if (use_snap)
 	{
-		/* Fast path: OP-pass lerp snapshot. No Ensure (slots were
+		/* Fast path: OP-pass snapshot. No Ensure (slots were
 		 * clobbered by later entities), no frame validation (same
-		 * header the base pass validated), no re-lerp. White mode
-		 * never reads the verts pointer (lighting skipped), so the
-		 * snapshot rides in s_lerp, which Walk consumes. */
-		float *saved_lerp = s_lerp;
-
+		 * header the base pass validated), no re-lerp. Masked
+		 * models reuse the base pass clip-space verts (no FTRV);
+		 * legacy models ride model-space s_lerp. */
 		Metrics_AccumulateCount("R_GlowSnap", 1);
-		s_lerp = g->lerp_snap;
-		ntris = Mod_GlowMaskTris(model, e->skinnum, &soup);
+		saved_lerp = s_lerp;
 		if (ntris > 0)
-			PVR_WalkAliasGlowMasked(paliashdr, soup, ntris);
+		{
+			if (preclip_ok)
+				PVR_WalkAliasGlowMasked(paliashdr, soup, ntris,
+					g->lerp_snap);
+			else
+			{
+				s_lerp = g->lerp_snap;
+				PVR_WalkAliasGlowMasked(paliashdr, soup, ntris,
+					NULL);
+				s_lerp = saved_lerp;
+			}
+		}
 		else
+		{
+			s_lerp = g->lerp_snap;
 			PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1);
-		s_lerp = saved_lerp;
+			s_lerp = saved_lerp;
+		}
 	}
 	else
 	{
@@ -1325,23 +1463,16 @@ PVR_DrawAliasGlows(void)
 					  * (Reset frees the orphans) */
 		return;
 	}
-	/* Count gate over *glowing* entities (recorded this frame), not
-	 * total entities: a horde where few models carry glow twins keeps
-	 * its glow; only truly glow-heavy frames drop it. Drop-all (vs
-	 * first-N) stays stable as entities spawn/die. */
-	if (r_glow_maxents && r_glow_maxents->value > 0.0f &&
-	    s_glow_n > (int)r_glow_maxents->value)
-	{
-		PVR_AliasGlowsReset();   /* too many glowing entities */
-		return;
-	}
 	if (s_glow_n <= 0)
 		return;
 
 	PVR_RestoreWorldMatrix();
 
 	for (i = 0; i < s_glow_n; i++)
-		PVR_DrawAliasGlowOne(&s_glow_queue[i]);
+	{
+		if (s_glow_queue[i].active)
+			PVR_DrawAliasGlowOne(&s_glow_queue[i]);
+	}
 
 	/* Snapshots are single-frame TEMP: free fallback ones at flush
 	 * (Reset covers a frame that recorded but never flushed). Pooled

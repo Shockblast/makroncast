@@ -915,6 +915,13 @@ Mod_LoadGlowMask(model_t *mod)
 		return;
 	Com_sprintf(dot, sizeof(sidecar) - (dot - sidecar), ".glowmask");
 
+	/* Allowlist (cook --glowlist) lists every baked .glowmask on disc:
+	 * absent = no sidecar, skip the failed FS open/seek per model.
+	 * Without a list (old discs) R_GlowAllowed() returns true and the
+	 * legacy probe path below is kept. */
+	if (!R_GlowAllowed(sidecar))
+		return;
+
 	len = FS_LoadFile(sidecar, (void **)&buf);
 	if (len <= 0 || !buf)
 		return;		/* unbaked: legacy full redraw */

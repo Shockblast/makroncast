@@ -181,6 +181,9 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 
 	Palette_BuildGammaTable(gamma_intensity, overbright_intensity);
 
+	/* Keep the combined minlight + gamma light-packing LUT in sync. */
+	R_BuildLightPackTable();
+
 	/* Precompute 8-bit to 5-bit quantization LUT for lightmap packing */
 	for (i = 0; i < 256; i++)
 		pal_quant5[i] = (i * 31 + 127) / 255;

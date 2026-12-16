@@ -91,16 +91,16 @@ void R_RegisterGL(void);
 #define GL_LIGHTMAP_INTERNAL_16 GL_RGBA
 #define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
 	((((a) > 0 ? 1 : 0) << 15) | \
-	 (pal_quant5[pal_gammatable[r]] << 10) | \
-	 (pal_quant5[pal_gammatable[g]] << 5)  | \
-	 (pal_quant5[pal_gammatable[b]]))
+	 (pal_quant5[r_lightpacktable[r]] << 10) | \
+	 (pal_quant5[r_lightpacktable[g]] << 5)  | \
+	 (pal_quant5[r_lightpacktable[b]]))
 #else
 #define GL_LIGHTMAP_INTERNAL_16 GL_RGB5_A1
 #define GL_LIGHTMAP_PACK_RGB1555(r, g, b, a) \
 	((((a) > 0 ? 1 : 0) << 15) | \
-	 (pal_quant5[pal_gammatable[r]] << 10) | \
-	 (pal_quant5[pal_gammatable[g]] << 5)  | \
-	 (pal_quant5[pal_gammatable[b]]))
+	 (pal_quant5[r_lightpacktable[r]] << 10) | \
+	 (pal_quant5[r_lightpacktable[g]] << 5)  | \
+	 (pal_quant5[r_lightpacktable[b]]))
 #endif
 
 #define GL_LIGHTMAP_FORMAT GL_RGBA
@@ -281,6 +281,11 @@ int Scrap_AllocBlock(int w, int h, int *x, int *y);
 	gl_buf.clr[gl_buf.cl] = pal_gammatable[R]; gl_buf.clr[gl_buf.cl+1] = pal_gammatable[G]; \
 	gl_buf.clr[gl_buf.cl+2] = pal_gammatable[B]; gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
 
+/* Color already passed through the combined light-pack LUT. */
+#define GLBUFFER_COLOR_RAW(R, G, B, A) \
+	gl_buf.clr[gl_buf.cl] = (R); gl_buf.clr[gl_buf.cl+1] = (G); \
+	gl_buf.clr[gl_buf.cl+2] = (B); gl_buf.clr[gl_buf.cl+3] = A; gl_buf.cl += 4;
+
 
 void R_ApplyGLBuffer(void);
 //void R_ReportGLBufferUsage(void);
@@ -329,7 +334,6 @@ typedef struct
 {
 	float inverse_intensity;
 	float sw_gamma;	// Software gamma value
-	qboolean minlight_set;	// is r_minlight > 0 ?
 	qboolean fullscreen;
 
 	int prev_mode;

@@ -34,7 +34,7 @@ typedef float vec4_t[4];
 static vec4_t *s_lerped;
 static mem_buffer_t s_lerped_buf = NULL;
 extern vec3_t lightspot;
-/* minlight table lives in refresh/r_light.c as r_minlighttable[] */
+/* combined minlight/gamma LUT lives in refresh/r_light.c */
 
 /*
  * Interpolates between two frames and origins
@@ -142,15 +142,12 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 					idx[i] = Q_clamp(idx[i], 0, 255);
 				}
 
-				if (gl_state.minlight_set)
+				for (i = 0; i < 3; i++)
 				{
-					for (i = 0; i < 3; i++)
-					{
-						idx[i] = r_minlighttable[idx[i]];
-					}
+					idx[i] = r_lightpacktable[idx[i]];
 				}
 
-				GLBUFFER_COLOR(idx[0], idx[1], idx[2], alpha * 255)
+				GLBUFFER_COLOR_RAW(idx[0], idx[1], idx[2], alpha * 255)
 			}
 			while (--count);
 		}
@@ -179,15 +176,12 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 					idx[i] = Q_clamp(idx[i], 0, 255);
 				}
 
-				if (gl_state.minlight_set)
+				for (i = 0; i < 3; i++)
 				{
-					for (i = 0; i < 3; i++)
-					{
-						idx[i] = r_minlighttable[idx[i]];
-					}
+					idx[i] = r_lightpacktable[idx[i]];
 				}
 
-				GLBUFFER_COLOR(idx[0], idx[1], idx[2], alpha * 255)
+				GLBUFFER_COLOR_RAW(idx[0], idx[1], idx[2], alpha * 255)
 			}
 			while (--count);
 		}

@@ -37,6 +37,17 @@ static int mid_stripfan = -1;
 static void PVR_LMMetricCount(int *id, const char *name, uint64_t n);
 static int PVR_WorldCullMode(void);
 
+#if ENABLE_METRICS
+/* D4: low-overhead per-frame split of world glow (gather / transform /
+ * emit). Accumulated with raw timer reads inside the glow path and
+ * published once per frame (avoids a FindMetric scan per poly). Off
+ * unless cl_metrics_profiling is enabled; release compiles it out. */
+static uint64_t s_glow_gather_us;
+static uint64_t s_glow_xform_us;
+static uint64_t s_glow_emit_us;
+static qboolean s_glow_timing;
+#endif
+
 /*--------------------------------------------------------------------------
  * PVR_AddDynamicLightsVertex -- accumulate dynamic lights at a world-space
  * vertex. Mirrors R_AddDynamicLights (gl_light.c) but sampled once per vertex
@@ -392,21 +403,39 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	/* 64-bit mask: PVR_MAX_POLY_VERTS is 64, so 1u << i is UB for i >= 32 */
 	uint64_t vismask = 0, allvis;
 	int i, convex;
+#if ENABLE_METRICS
+	qboolean timing = false;
+	uint64_t t0 = 0;
+#endif
 
 	if (n < PVR_MIN_POLY_VERTS)
 		return;
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
 
+#if ENABLE_METRICS
+	timing = s_glow_timing && Metrics_Enabled();
+	if (timing)
+		t0 = (uint64_t)Sys_Microseconds();
+#endif
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
 			vismask |= (1ull << i);
 	}
+#if ENABLE_METRICS
+	if (timing)
+		s_glow_xform_us += (uint64_t)Sys_Microseconds() - t0;
+#endif
 
 	if (vismask == 0)
 		return;                        /* whole poly behind the near plane */
+
+#if ENABLE_METRICS
+	if (timing)
+		t0 = (uint64_t)Sys_Microseconds();
+#endif
 
 	/* Lazy header flush (see PVR_ClipAndSubmitTriangle): the pending
 	 * header goes out only now that this poly is known to emit, so
@@ -470,6 +499,10 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 						   uu[i + 1], vv[i + 1],
 						   col[0], col[i], col[i + 1]);
 	}
+#if ENABLE_METRICS
+	if (timing)
+		s_glow_emit_us += (uint64_t)Sys_Microseconds() - t0;
+#endif
 }
 
 /* Fill a surface's per-vertex texcoords + lit colors, then emit each poly
@@ -683,7 +716,9 @@ static int mid_lmsurf = -1;
 static int mid_lmvert = -1;
 static int mid_worldverts = -1;
 static int mid_glowverts = -1;
+#if ENABLE_METRICS
 static int mid_glowimgs = -1;
+#endif
 static int mid_entlmvert = -1;
 static int mid_entlmsetup = -1;
 static int mid_entlmdyn = -1;
@@ -1429,7 +1464,14 @@ PVR_DrawDlightsQ3(void)
 static void PVR_SubmitGlowPoly(msurface_t *surf)
 {
 	glpoly_t *p;
+#if ENABLE_METRICS
+	qboolean timing = false;
+	uint64_t t0 = 0;
+#endif
 
+#if ENABLE_METRICS
+	timing = Metrics_Enabled();
+#endif
 	for (p = surf->polys; p; p = p->next)
 	{
 		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
@@ -1440,13 +1482,25 @@ static void PVR_SubmitGlowPoly(msurface_t *surf)
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
 		PVR_LMMetricCount(&mid_glowverts, "R_GlowVertsW", n);
+#if ENABLE_METRICS
+		if (timing)
+			t0 = (uint64_t)Sys_Microseconds();
+#endif
 		for (i = 0; i < n; i++) {
 			float *v = base + i * VERTEXSIZE;
 			uu[i] = v[3];
 			vv[i] = v[4];
 			col[i] = PVR_WHITE_ARGB;
 		}
+#if ENABLE_METRICS
+		if (timing)
+			s_glow_gather_us += (uint64_t)Sys_Microseconds() - t0;
+		s_glow_timing = timing;
+#endif
 		PVR_EmitPoly(p, uu, vv, col);
+#if ENABLE_METRICS
+		s_glow_timing = false;
+#endif
 	}
 }
 
@@ -1589,10 +1643,13 @@ PVR_DrawEntityLightmaps(void)
 #endif
 }
 
+#if ENABLE_METRICS
 /* Distinct-glow-image diagnostic (P0-D2): counts how many different glow
  * textures the world pass binds per frame. Few distinct (5-10) => sorting
  * by glow_image wins; ~80 distinct => per-poly emit dominates, skip it.
- * Linear scan is fine (bounded, tiny N). */
+ * Linear scan is fine (bounded, tiny N). Debug-only: the release build
+ * must not pay a per-surface scan for a diagnostic whose question
+ * (grouping) was already answered. */
 #define PVR_GLOWSEEN_MAX 128
 static image_t *s_glowseen[PVR_GLOWSEEN_MAX];
 static int s_glowseen_n;
@@ -1615,6 +1672,7 @@ PVR_GlowSeenNote(image_t *glow)
 	/* Past the cap the counter saturates at PVR_GLOWSEEN_MAX distinct
 	 * images instead of recounting on every repeat. */
 }
+#endif
 
 /*
  * Additive world glow pass (mirrors the gl_surf.c glow pass): redraws brush
@@ -1633,7 +1691,13 @@ void PVR_DrawWorldGlow(void)
 	image_t *img;
 	int do_glow = (r_glow && r_glow->value);
 
+#if ENABLE_METRICS
 	s_glowseen_n = 0;   /* per-frame distinct-image set (P0-D2) */
+	s_glow_gather_us = 0;
+	s_glow_xform_us = 0;
+	s_glow_emit_us = 0;
+	s_glow_timing = false;
+#endif
 
 	if (do_glow && PVR_TAHot())
 		do_glow = 0;   /* TA nearly full: skip additive overlays.
@@ -1676,7 +1740,9 @@ void PVR_DrawWorldGlow(void)
 				PVR_SetWrap(PVR_WRAP_REPEAT);
 				tr_open = 1;
 			}
+#if ENABLE_METRICS
 			PVR_GlowSeenNote(glow);
+#endif
 			PVR_BindTexture(glow);
 			PVR_SubmitGlowPoly(s);
 		}
@@ -1713,13 +1779,21 @@ void PVR_DrawWorldGlow(void)
 			tr_open = 1;
 		}
 		PVR_SetupBrushMatrices(e);
+#if ENABLE_METRICS
 		PVR_GlowSeenNote(glow);
+#endif
 		PVR_BindTexture(glow);
 		PVR_SubmitGlowPoly(s);
 	}
 
 	if (s_lm_ent_n > 0)
 		PVR_RestoreWorldMatrix();
+
+#if ENABLE_METRICS
+	Metrics_AccumulateTime("R_WorldGlowGather", s_glow_gather_us);
+	Metrics_AccumulateTime("R_WorldGlowXform", s_glow_xform_us);
+	Metrics_AccumulateTime("R_WorldGlowEmit", s_glow_emit_us);
+#endif
 }
 
 /*
