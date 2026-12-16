@@ -19,6 +19,8 @@ static cvar_t *joy_haptic_magnitude;
 static cvar_t *joy_menu_deadzone;
 static cvar_t *joy_menu_delay;
 static cvar_t *joy_menu_repeat;
+static cvar_t *joy_console_delay;
+static cvar_t *joy_console_repeat;
 
 cvar_t *m_yaw;
 cvar_t *m_pitch;
@@ -30,6 +32,10 @@ static int   joy_x, joy_y;
 /* Menu analog repeat state: 0=up, 1=down, 2=left, 3=right */
 static qboolean menu_held[4];
 static int menu_next[4];
+
+/* Console scrollback repeat state: 0=up, 1=down */
+static qboolean con_scroll_held[2];
+static int con_scroll_next[2];
 
 /*
  ==============================================================================
@@ -53,6 +59,8 @@ void IN_Init(void)
 	joy_menu_deadzone = Cvar_Get("joy_menu_deadzone", "0.35", CVAR_ARCHIVE);
 	joy_menu_delay = Cvar_Get("joy_menu_delay", "350", CVAR_ARCHIVE);
 	joy_menu_repeat = Cvar_Get("joy_menu_repeat", "130", CVAR_ARCHIVE);
+	joy_console_delay = Cvar_Get("joy_console_delay", "250", CVAR_ARCHIVE);
+	joy_console_repeat = Cvar_Get("joy_console_repeat", "80", CVAR_ARCHIVE);
 
 	if (!HID_Init()) {
 		Com_Printf("Input: Bridge initialization failed.\n");
@@ -124,6 +132,69 @@ static void IN_MenuAnalogUpdate(int ax, int ay, int ax2, int ay2)
 	}
 }
 
+/*
+ * Console scrollback on gamepad (D-pad up/down and either analog stick),
+ * only while the console is actually shown (open over the game, or the
+ * forced fullscreen console when disconnected/connecting). D-pad state
+ * comes from keydown[] (HID emits K_DPAD_UP/DOWN transitions); analog is
+ * level-based like text mode. Immediate step, then delay -> repeat.
+ */
+static void IN_ConsoleScrollUpdate(int ax, int ay, int ax2, int ay2)
+{
+	float deadzone;
+	float delay;
+	float repeat;
+	float thresh;
+	int now;
+	qboolean pressed[2];
+	int i;
+	qboolean was;
+	qboolean in_console;
+
+	in_console = (cls.key_dest == key_console) ||
+		(cls.key_dest == key_game &&
+		 (cls.state == ca_disconnected || cls.state == ca_connecting));
+	if (!in_console) {
+		for (i = 0; i < 2; i++) {
+			con_scroll_held[i] = false;
+			con_scroll_next[i] = 0;
+		}
+		return;
+	}
+
+	deadzone = joy_left_deadzone ? joy_left_deadzone->value : 0.15f;
+	delay = joy_console_delay ? joy_console_delay->value : 250.0f;
+	repeat = joy_console_repeat ? joy_console_repeat->value : 80.0f;
+	if (deadzone < 0.1f) {
+		deadzone = 0.1f;
+	}
+	if (deadzone > 0.9f) {
+		deadzone = 0.9f;
+	}
+	if (delay < 0.0f) {
+		delay = 0.0f;
+	}
+	if (repeat < 30.0f) {
+		repeat = 30.0f;
+	}
+	thresh = deadzone * 128.0f;
+	now = Sys_Milliseconds();
+	pressed[0] = (keydown[K_DPAD_UP] || ay < -thresh || ay2 < -thresh) ? true : false;
+	pressed[1] = (keydown[K_DPAD_DOWN] || ay > thresh || ay2 > thresh) ? true : false;
+	for (i = 0; i < 2; i++) {
+		if (!pressed[i]) {
+			con_scroll_held[i] = false;
+			continue;
+		}
+		was = con_scroll_held[i];
+		if (!was || now >= con_scroll_next[i]) {
+			Con_Scroll(i == 0 ? -2 : 2);
+			con_scroll_held[i] = true;
+			con_scroll_next[i] = now + (int)(was ? repeat : delay);
+		}
+	}
+}
+
 void IN_Update(void)
 {
 	input_state_t state;
@@ -149,6 +220,7 @@ void IN_Update(void)
 	joy_y = state.joy_y;
 
 	IN_MenuAnalogUpdate(state.joy_x, state.joy_y, state.joy2_x, state.joy2_y);
+	IN_ConsoleScrollUpdate(state.joy_x, state.joy_y, state.joy2_x, state.joy2_y);
 }
 
 static float IN_ApplyExpo(float value, float deadzone, float expo) {

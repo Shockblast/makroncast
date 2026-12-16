@@ -150,6 +150,39 @@ Con_Clear_f(void)
 }
 
 /*
+ * Scroll the console scrollback by delta lines (positive = newer lines).
+ * Shared by keyboard PgUp/PgDn and gamepad scrolling; clamps to the lines
+ * still present in the ring buffer.
+ */
+void
+Con_Scroll(int delta)
+{
+	int min;
+
+	if (!delta)
+	{
+		return;
+	}
+
+	con.display += delta;
+
+	if (con.display > con.current)
+	{
+		con.display = con.current;
+	}
+
+	min = con.current - con.totallines + 1;
+	if (min < 0)
+	{
+		min = 0;
+	}
+	if (con.display < min)
+	{
+		con.display = min;
+	}
+}
+
+/*
  * Save the console contents out to a file
  */
 void
@@ -268,7 +301,7 @@ void
 Con_CheckResize(void)
 {
 	int i, j, width, oldwidth, oldtotallines, numlines, numchars;
-	char tbuf[CON_TEXTSIZE];
+	char *tbuf;
 	float scale = SCR_GetConsoleScale();
 
 	/* We need to clamp the line width to MAXCMDLINE - 2,
@@ -313,17 +346,28 @@ Con_CheckResize(void)
 			numchars = con.linewidth;
 		}
 
-		CPU_Memcpy32(tbuf, con.text, CON_TEXTSIZE);
-		Mem_Set(con.text, ' ', CON_TEXTSIZE);
-
-		for (i = 0; i < numlines; i++)
+		/* Heap-allocated on demand so the resize copy does not consume
+		 * the 32 KiB DC game stack. */
+		tbuf = Z_Malloc(CON_TEXTSIZE);
+		if (tbuf)
 		{
-			for (j = 0; j < numchars; j++)
+			CPU_Memcpy32(tbuf, con.text, CON_TEXTSIZE);
+			Mem_Set(con.text, ' ', CON_TEXTSIZE);
+
+			for (i = 0; i < numlines; i++)
 			{
-				con.text[(con.totallines - 1 - i) * con.linewidth + j] =
-					tbuf[((con.current - i + oldtotallines) %
-						  oldtotallines) * oldwidth + j];
+				for (j = 0; j < numchars; j++)
+				{
+					con.text[(con.totallines - 1 - i) * con.linewidth + j] =
+						tbuf[((con.current - i + oldtotallines) %
+							  oldtotallines) * oldwidth + j];
+				}
 			}
+			Z_Free(tbuf);
+		}
+		else
+		{
+			Mem_Set(con.text, ' ', CON_TEXTSIZE);
 		}
 
 		Con_ClearNotify();

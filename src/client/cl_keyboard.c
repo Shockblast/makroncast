@@ -645,20 +645,14 @@ Key_Console(int key)
 	if ((key == K_PGUP) || (key == K_KP_PGUP) || (key == K_MWHEELUP) ||
 		(key == K_MOUSE4))
 	{
-		con.display -= 2;
+		Con_Scroll(-2);
 		return;
 	}
 
 	if ((key == K_PGDN) || (key == K_KP_PGDN) || (key == K_MWHEELDOWN) ||
 		(key == K_MOUSE5))
 	{
-		con.display += 2;
-
-		if (con.display > con.current)
-		{
-			con.display = con.current;
-		}
-
+		Con_Scroll(2);
 		return;
 	}
 
@@ -667,6 +661,10 @@ Key_Console(int key)
 		if (keydown[K_CTRL])
 		{
 			con.display = con.current - con.totallines + 10;
+			if (con.display < 0)
+			{
+				con.display = 0;
+			}
 		}
 
 		else
@@ -1293,6 +1291,10 @@ Key_Init(void)
 	consolekeys[K_MWHEELDOWN] = true;
 	consolekeys[K_MOUSE4] = true;
 	consolekeys[K_MOUSE5] = true;
+	/* Gamepad D-pad scrolls the console (IN_ConsoleScrollUpdate); keep
+	 * it from triggering bound game actions while the console is up. */
+	consolekeys[K_DPAD_UP] = true;
+	consolekeys[K_DPAD_DOWN] = true;
 
 	consolekeys['`'] = false;
 	consolekeys['~'] = false;

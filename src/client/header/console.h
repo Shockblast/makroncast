@@ -70,6 +70,7 @@ void Con_CenteredPrint(char *text);
 void Con_DrawNotify(void);
 void Con_ClearNotify(void);
 void Con_Clear_f(void);
+void Con_Scroll(int delta);
 void Con_ToggleConsole_f(void);
 
 #endif
