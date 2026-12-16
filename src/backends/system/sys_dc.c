@@ -11,8 +11,6 @@
 #include <dirent.h>
 #include <arch/arch.h>
 #include <arch/timer.h>
-#include <dc/sd.h>
-#include <fat/fs_fat.h>
 #include "../hal_fs.h"
 #include "../hal_ram.h"
 #include "../../common/header/common.h"
@@ -152,6 +150,8 @@ static void Sys_ThdHz_f(void)
 		Com_Printf("thd_hz: rejected %d (valid 1-1000)\n", hz);
 }
 
+static void Sys_SDInfo_f(void);
+
 void OS_Init(void)
 {
 	Sys_DebugPrintf("DEBUG: Sys_Init called. Initializing system...\n");
@@ -162,6 +162,8 @@ void OS_Init(void)
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_dumptag", Mem_DumpTag_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
+	Cmd_AddCommand("logflush", Com_FlushLog_f);
+	Cmd_AddCommand("sdinfo", Sys_SDInfo_f);
 #ifndef DEBUG_BUILD
 	/* mem_analyze/buffers/find also live in cvars_stub (debug builds):
 	   registering both adds duplicate console entries. Release keeps
@@ -484,48 +486,25 @@ Sys_DCProbeSDBase(void)
 	return NULL;
 }
 
-/* DreamShell unmounts the SD when launching a binary, leaving /sd
- * unreachable until the app mounts it (the metrics SD dump does it
- * lazily, too late for basedir detection). Try mounting it here,
- * SCI first then SCIF, mirroring Metrics_WriteTextToSD. */
-static qboolean
-Sys_DCMountSD(void)
+static void
+Sys_SDInfo_f(void)
 {
-	/* Static on purpose: libkosfat stores the blockdev pointer in
-	 * the mounted fs (fat_fs_init_ex: rv->dev = bd, no copy), so a
-	 * stack bd would leave the live mount pointing at this dead
-	 * frame -- the next calls at this stack depth overwrite it and
-	 * every later SD read dereferences garbage (boot hang). The
-	 * bd must outlive the mount; dev_data is freed by the fat
-	 * shutdown paths on failed attempts and recreated next loop. */
-	static kos_blockdev_t bd;
-	static const sd_init_params_t sd_params[2] = {
-		{ SD_IF_SCI, true },
-		{ SD_IF_SCIF, true },
-	};
-	int attempt;
-	uint8_t ptype;
+	char work[MAX_OSPATH];
+	unsigned cluster_kb;
+	int old_cache;
+	int new_cache;
+	unsigned saved_kb;
 
-	for (attempt = 0; attempt < 2; attempt++)
-	{
-		/* Partition-0 blockdev (start_block = partition LBA): the
-		 * whole-device variant reads the MBR as the FAT boot
-		 * sector on partitioned cards, so libkosfat rejects it
-		 * (bps=0) and every mount fails. Fall back to the raw
-		 * device only for unpartitioned ("superfloppy") cards. */
-		if (sd_init_ex(&sd_params[attempt]) != 0)
-			continue;
-		if (sd_blockdev_for_partition(0, &bd, &ptype) != 0 &&
-		    sd_blockdev_for_device(&bd) != 0)
-			continue;
-		if (fs_fat_init() == 0 &&
-		    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
-		{
-			return true;
-		}
-	}
-	return false;
+	FS_SD_GetInfo(&cluster_kb, &old_cache, &new_cache);
+	saved_kb = (unsigned)((old_cache > new_cache ?
+		(old_cache - new_cache) : 0) * cluster_kb);
+
+	Sys_GetWorkDir(work, sizeof(work));
+	Com_Printf("SD: workdir=%s gamedir=%s\n", work, FS_Gamedir());
+	Com_Printf("SD: cluster=%u KB, FAT cluster cache=%d->%d (saved %u KB)\n",
+		cluster_kb, old_cache, new_cache, saved_kb);
 }
+
 
 void Sys_GetWorkDir(char *buffer, size_t len)
 {
@@ -539,7 +518,7 @@ void Sys_GetWorkDir(char *buffer, size_t len)
 			Q_strlcpy(basedir, "/pc", sizeof(basedir));
 		} else {
 			sd_base = Sys_DCProbeSDBase();
-			if (!sd_base && Sys_DCMountSD())
+			if (!sd_base && FS_SD_Init())
 				sd_base = Sys_DCProbeSDBase();
 			if (sd_base) {
 				Q_strlcpy(basedir, sd_base, sizeof(basedir));
@@ -548,6 +527,13 @@ void Sys_GetWorkDir(char *buffer, size_t len)
 				Q_strlcpy(basedir, "/sd", sizeof(basedir));
 			} else {
 				Q_strlcpy(basedir, "/cd", sizeof(basedir));
+			}
+			if (strncmp(basedir, "/sd", 3) == 0 &&
+			    (basedir[3] == '\0' || basedir[3] == '/'))
+			{
+				/* Also trims a /sd mount left in place by the loader
+				 * (FS_SD_Init already trims ours). */
+				FS_SD_TrimFATCache();
 			}
 		}
 		detected = true;

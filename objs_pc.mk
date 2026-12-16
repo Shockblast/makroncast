@@ -12,6 +12,7 @@ PLATFORM_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/os/main_pc.o \
 	$(MAKRONCAST_SRC)/backends/system/sys_pc.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_pc.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/fs_sd.o \
 	$(MAKRONCAST_SRC)/backends/os/os_sig_pc.o \
 	$(MAKRONCAST_SRC)/backends/net/net_pc.o \
 	$(MAKRONCAST_SRC)/backends/cpu/cpu_pc.o \

@@ -22,24 +22,14 @@
  * the backend buffer size (USE_OPENAL); SDL builds record ms only.
  *
  * Real-hardware reporting: no console, no .log export, no dcload on a
- * stock console. The full table + summary are aggregated on-device and
- * written as plain text to VMU file MKLOADnn (first free 00..99, up to
- * 96 KB payload, icon-less VMS, VMUFS_OVERWRITE), then copied to SD
- * with DreamShell. Same text is always printed to the console too
- * (serial + toggleconsole screenshot fallback).
+ * stock console. The full table + summary are streamed as plain text to
+ * /sd/quake2/MKLOADnn.txt (first free 00..99) through fs_sd. Same text
+ * is always printed to the console too (serial + qconsole fallback).
  */
 
 #include "../../common/header/common.h"
 #include "../../common/header/metrics.h"
 #include "metrics_load.h"
-
-/* Strong impl in cl_metrics.c (always linked); SD mirror of VMU dumps. */
-extern qboolean Metrics_WriteTextToSD(const char *name, const char *text, size_t len);
-
-#ifdef PLATFORM_DC
-#include <dc/maple.h>
-#include <dc/vmufs.h>
-#endif
 
 /* The no-op macros in metrics_load.h collide with the definitions below
  * when (ab)used with ENABLE_METRICS=0. This TU only links in debug, but
@@ -49,8 +39,7 @@ extern qboolean Metrics_WriteTextToSD(const char *name, const char *text, size_t
 #define MLOAD_MAX 2048
 #define MLOAD_NAMELEN 64
 #define MLOAD_WORST 15
-#define MLOAD_VMU_NAME "MKLOAD"
-#define MLOAD_VMU_BUFSIZE (90 * 1024)
+#define MLOAD_SD_NAME "MKLOAD"
 
 typedef struct {
 	char name[MLOAD_NAMELEN];
@@ -214,7 +203,7 @@ MLOAD_KindName(int kind)
 	return "MAP";
 }
 
-/* One summary line per kind. Shared by console and VMU emitters. */
+/* One summary line per kind. Shared by console and SD emitters. */
 static void
 MLOAD_SummaryLine(int kind, void (*emit)(const char *))
 {
@@ -412,198 +401,45 @@ MLOAD_Report(void)
 	Com_Printf("MLOAD-END map=%s\n", mload_map);
 }
 
-#ifdef PLATFORM_DC
-/* VMU export: full table + summary, same text as the console report.
- * Minimal VMS package, icon-less, same layout as VMU_WriteFile
- * (sv_savevmu.c): 128 B header + payload, CRC over the whole need.
- * Auto slot: first free MKLOAD00..99, so repeated saves don't overwrite.
- * If the directory can't be read, falls back to the fixed base name. */
-static qboolean
-MLOAD_VMUWrite(const char *text, size_t len)
-{
-	maple_device_t *dev;
-	cvar_t *port;
-	int p;
-	int u;
-	char name[16];
-	uint8_t *packed;
-	size_t need;
-	size_t padded;
-	uint16_t crc;
-	int wr;
-	vmu_dir_t *dirs;
-	int ndirs;
-	int i;
-	int slot;
-	int taken;
-	int existing;
-	char fn[VMU_FILENAME_SIZE + 1];
 
-	if (!text || (len == 0))
-	{
-		return false;
-	}
-
-	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
-
-	if (!port || (strlen(port->string) < 2))
-	{
-		Com_Printf("loadreport_save: no VMU port configured.\n");
-		return false;
-	}
-
-	p = (port->string[0] | 32) - 'a';
-	u = port->string[1] - '0';
-
-	if ((p < 0) || (p > 3) || (u < 0) || (u > 5))
-	{
-		Com_Printf("loadreport_save: bad vmu_port '%s'.\n", port->string);
-		return false;
-	}
-
-	dev = maple_enum_dev(p, u);
-
-	if (!dev)
-	{
-		Com_Printf("loadreport_save: no memory card.\n");
-		return false;
-	}
-
-	Q_strlcpy(name, MLOAD_VMU_NAME, sizeof(name));
-	need = 128 + len;
-	packed = Z_TagMalloc(need, TAG_SAVEGAME);
-
-	if (!packed)
-	{
-		return false;
-	}
-
-	Mem_Zero(packed, need);
-	memset(packed, ' ', 5);
-	memcpy(packed, "Q2 LOAD", 7);
-	memset(packed + 16, ' ', 32);
-	memcpy(packed + 16, "Quake2 load report", 18);
-	memset(packed + 48, 0, 16);
-	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
-	packed[64] = 0;   /* icon_cnt */
-	packed[65] = 0;
-	packed[66] = 1;   /* anim speed */
-	packed[67] = 0;   /* EC_NONE */
-	packed[68] = 0;
-	packed[69] = 0;
-	/* crc at 70..71 computed below, field zeroed */
-	packed[72] = (uint8_t)(len & 0xFF);
-	packed[73] = (uint8_t)((len >> 8) & 0xFF);
-	packed[74] = (uint8_t)((len >> 16) & 0xFF);
-	packed[75] = (uint8_t)((len >> 24) & 0xFF);
-	memcpy(packed + 128, text, len);
-
-	crc = mkvl_crc16(packed, need);
-	packed[70] = (uint8_t)(crc & 0xFF);
-	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
-
-	padded = (need + 511) / 512;
-
-	/* Numbered slots are always new files; the own-blocks reuse only
-	 * applies to the readdir-failure fallback (fixed base name). */
-	existing = 0;
-
-	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0)
-	{
-		for (slot = 0; slot <= 99; slot++)
-		{
-			Com_sprintf(name, sizeof(name), "%s%02d",
-				MLOAD_VMU_NAME, slot);
-			taken = 0;
-
-			for (i = 0; i < ndirs; i++)
-			{
-				if (dirs[i].filetype == 0x00)
-				{
-					continue;
-				}
-
-				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-				fn[VMU_FILENAME_SIZE] = '\0';
-
-				if (!strcmp(fn, name))
-				{
-					taken = 1;
-					break;
-				}
-			}
-
-			if (!taken)
-			{
-				break;
-			}
-		}
-
-		free(dirs);
-
-		if (slot > 99)
-		{
-			Com_Printf("loadreport_save: no free slot "
-				"(MKLOAD00..99 used).\n");
-			Z_Free(packed);
-			return false;
-		}
-	}
-
-	if (vmufs_free_blocks(dev) + existing < (int)padded)
-	{
-		Com_Printf("loadreport_save: need %d blocks, not enough free.\n",
-			(int)padded);
-		Z_Free(packed);
-		return false;
-	}
-
-	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
-	Z_Free(packed);
-
-	if (wr < 0)
-	{
-		Com_Printf("loadreport_save: write failed.\n");
-		return false;
-	}
-
-	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
-		name, (int)padded);
-	return true;
-}
-#endif /* PLATFORM_DC */
-
-/* VMU-bound emitter: bounded static buffer, summary only. */
-static char mload_vmubuf[MLOAD_VMU_BUFSIZE];
-static int mload_vmupos;
+/* SD streaming emitter: writes lines directly to the open slot file. */
+static fs_sd_file_t mload_sd_file;
 
 static void
-MLOAD_EmitVMU(const char *line)
+MLOAD_EmitSD(const char *line)
 {
-	int room;
-	int n;
+	if (mload_sd_file.fp && mload_sd_file.status == FS_SD_OK)
+		FS_SD_Write(&mload_sd_file, line, strlen(line));
+}
 
-	room = MLOAD_VMU_BUFSIZE - mload_vmupos - 1;
-
-	if (room <= 1)
+static void
+MLOAD_PrintSDResult(const char *who, const fs_sd_file_t *f)
+{
+	if (f->status == FS_SD_OK)
 	{
-		return;
+		Com_Printf("SD: wrote %s (%u KB)\n", f->path,
+			(unsigned)(f->written / 1024));
 	}
-
-	n = (int)strlen(line);
-
-	if (n > room)
+	else
 	{
-		n = room;
+		if (f->err)
+		{
+			Com_Printf("%s: SD %s%s%s (errno=%d %s)\n", who,
+				FS_SD_StatusName(f->status),
+				f->path[0] ? " for " : "",
+				f->path, f->err, FS_SD_ErrName(f->err));
+		}
+		else
+		{
+			Com_Printf("%s: SD %s%s%s\n", who,
+				FS_SD_StatusName(f->status),
+				f->path[0] ? " for " : "", f->path);
+		}
 	}
-
-	memcpy(mload_vmubuf + mload_vmupos, line, (size_t)n);
-	mload_vmupos += n;
-	mload_vmubuf[mload_vmupos] = '\0';
 }
 
 void
-MLOAD_SaveVMU(void)
+MLOAD_SaveSD(void)
 {
 	char line[192];
 	int kind;
@@ -612,16 +448,17 @@ MLOAD_SaveVMU(void)
 	/* Console mirror first: serial + toggleconsole screenshot fallback. */
 	MLOAD_Report();
 
-	mload_vmupos = 0;
-	mload_vmubuf[0] = '\0';
+	if (!FS_SD_OpenSlot(MLOAD_SD_NAME, &mload_sd_file))
+	{
+		MLOAD_PrintSDResult("loadreport_save", &mload_sd_file);
+		return;
+	}
 
 	Com_sprintf(line, sizeof(line), "MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
 		mload_map, mload_count, mload_note,
 		mload_overflow ? " OVERFLOW" : "");
-	MLOAD_EmitVMU(line);
+	MLOAD_EmitSD(line);
 
-	/* Full per-entry table (fits: ~70 B/row; base1 ~450 rows ~= 32 KB).
-	 * Truncates gracefully at MLOAD_VMU_BUFSIZE via MLOAD_EmitVMU. */
 	for (i = 0; i < mload_count; i++)
 	{
 		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %u %s\n",
@@ -629,31 +466,22 @@ MLOAD_SaveVMU(void)
 			mload_table[i].t0,
 			mload_table[i].ms, mload_table[i].bytes,
 			mload_table[i].name);
-		MLOAD_EmitVMU(line);
+		MLOAD_EmitSD(line);
 	}
 
 	for (kind = 0; kind < MLOAD_KINDS; kind++)
 	{
-		MLOAD_SummaryLine(kind, MLOAD_EmitVMU);
+		MLOAD_SummaryLine(kind, MLOAD_EmitSD);
 	}
 
-	MLOAD_WorstLines(MLOAD_EmitVMU, MLOAD_WORST);
-	MLOAD_CounterLines(MLOAD_EmitVMU);
+	MLOAD_WorstLines(MLOAD_EmitSD, MLOAD_WORST);
+	MLOAD_CounterLines(MLOAD_EmitSD);
 
 	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
-	MLOAD_EmitVMU(line);
+	MLOAD_EmitSD(line);
 
-	Metrics_WriteTextToSD("MKLOAD", mload_vmubuf, strlen(mload_vmubuf));
-
-#ifdef PLATFORM_DC
-	if (!MLOAD_VMUWrite(mload_vmubuf, strlen(mload_vmubuf)))
-	{
-		Com_Printf("loadreport_save: VMU export failed; console text above.\n");
-	}
-#else
-	Com_Printf("loadreport_save: VMU export is Dreamcast-only; "
-		"full report above (qconsole.log).\n");
-#endif
+	FS_SD_Close(&mload_sd_file);
+	MLOAD_PrintSDResult("loadreport_save", &mload_sd_file);
 }
 
 static void
@@ -663,16 +491,16 @@ MLOAD_Report_f(void)
 }
 
 static void
-MLOAD_SaveVMU_f(void)
+MLOAD_SaveSD_f(void)
 {
-	MLOAD_SaveVMU();
+	MLOAD_SaveSD();
 }
 
 void
 MLOAD_CvarsInit(void)
 {
 	Cmd_AddCommand("loadreport", MLOAD_Report_f);
-	Cmd_AddCommand("loadreport_save", MLOAD_SaveVMU_f);
+	Cmd_AddCommand("loadreport_save", MLOAD_SaveSD_f);
 	mload_note_cvar = Cvar_Get("mload_note", "", CVAR_ARCHIVE);
 }
 

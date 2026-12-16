@@ -22,14 +22,11 @@
 
 #include "header/client.h"
 #include "../common/header/metrics.h"
-#include "../common/header/vmusave.h"
 
 #ifdef PLATFORM_DC
-#include <dc/maple.h>
-#include <dc/vmufs.h>
+#include "../backends/hal_fs.h"
+#include <errno.h>
 #include <dc/pvr.h>
-#include <dc/sd.h>
-#include <fat/fs_fat.h>
 #include <sys/stat.h>
 #endif
 
@@ -196,16 +193,12 @@ void SCR_DrawMemOverlay(void)
 }
 
 /* ========================================================================
- * FREEZE REPORT (VMU): grouped metrics_dump + mapname + viewpos.
- * VMU-only by design: the overlay is untouched (x1.5 shows only a few
- * rows). Reuses the MKLOAD pattern (metrics_load.c): same minimal
- * icon-less VMS package (128 B header + payload, CRC, VMUFS_OVERWRITE),
- * own MKFRZnn file (first free 00..99) so the load report is not overwritten.
+ * FREEZE REPORT (SD): grouped metrics_dump + mapname + viewpos.
+ * SD-only (debug): streamed via fs_sd to /sd/quake2/MKFRZnn.txt.
  * ======================================================================== */
 
-#define FRZ_VMU_NAME "MKFRZ"
-#define FRZ_VMU_BUFSIZE (16 * 1024)
-#define FRZ_PACKED_MAX (128 + FRZ_VMU_BUFSIZE)
+#define FRZ_SD_NAME "MKFRZ"
+#define FRZ_BUFSIZE (16 * 1024)
 
 extern int r_dlight_marked;
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
@@ -215,18 +208,14 @@ __attribute__((weak)) int PVR_VramAllocPeak(void);
 __attribute__((weak)) int PVR_AliasGlowPeak(void);
 #endif
 
-/* Zone buffers, allocated lazily (see Frz_EnsureBuf): the freeze paths
-   are rare diagnostic commands, so 32 KiB should not sit in BSS forever.
+/* Zone buffer, allocated lazily (see Frz_EnsureBuf): the freeze paths
+   are rare diagnostic commands, so 16 KiB should not sit in BSS forever.
    frz_buf is freed by every synchronous consumer and by the phase-2
-   flush; the packed VMU image is alloc/freed inside Frz_VMUWrite. */
+   SD flush. */
 static char *frz_buf;
 static int frz_pos;
 static qboolean frz_in_save;
-static qboolean frz_pending_vmu;
-/* Static VMU packing buffer for the crash/status paths: writing those
-   reports must not depend on a 16 KiB zone alloc succeeding while the
-   heap is the thing that just failed (power2 peaked 2543/2560 KB). */
-static uint8_t frz_crash_packed[FRZ_PACKED_MAX];
+static qboolean frz_pending_sd;
 
 static void (*frz_sink)(const char *);
 
@@ -234,7 +223,7 @@ static qboolean
 Frz_EnsureBuf(void)
 {
 	if (!frz_buf)
-		frz_buf = Z_TagMalloc(FRZ_VMU_BUFSIZE, TAG_CLIENT);
+		frz_buf = Z_TagMalloc(FRZ_BUFSIZE, TAG_CLIENT);
 
 	return frz_buf != NULL;
 }
@@ -258,7 +247,7 @@ Frz_Append(const char *line)
 
 	if (!frz_buf)
 		return;
-	room = FRZ_VMU_BUFSIZE - frz_pos - 1;
+	room = FRZ_BUFSIZE - frz_pos - 1;
 	if (room <= 1)
 		return;
 	n = (int)strlen(line);
@@ -538,135 +527,211 @@ Metrics_DumpUnifiedEmit(void (*emit)(const char *))
 }
 
 #ifdef PLATFORM_DC
-/* Dump-to-SD: same text payload as the VMU saves, written to /sd/quake2 as
- * <NAME>NN.txt (first free slot). Mount is attempted once; absent
- * card/driver just skips silently (VMU remains the fallback for
- * crash reports). Payload I/O goes through the HAL IO_* layer
- * (fs_dc/fs_pc); only mount adoption and fs_fat_sync durability
- * flushing stay libkosfat-specific here. Note: SD-adapter SPI
- * shares the serial port on some setups -- dumps are rare, short
- * writes, unlike continuous serial logging. Diagnostics are
- * boundary-level only (crash/stall dumps, load checkpoints):
- * per-entity/per-field traces were removed after the train
- * investigation -- future traces go through these dump functions,
- * not scattered call sites. */
-static qboolean
-Metrics_EnsureSDMounted(void)
+/*
+ * "save logs to SD" dev command: reports mount/path/log diagnostics both
+ * on the Quake console and in /sd/quake2/SDLOG.txt (fallback /sd/SDLOG.txt).
+ * All SD writes go through fs_sd; this function only gathers the info and
+ * formats the report (static buffers: works even when the zone is full).
+ */
+void
+Metrics_SaveLogs_f(void)
 {
-	static qboolean sd_tried;
-	static qboolean sd_ok;
+	static char report[2048];
+	char work[MAX_OSPATH];
+	char qpath[MAX_OSPATH];
+	char tried[2][64];
+	struct stat st;
+	int len;
+	int sync_rv;
+	int sync_err;
+	int q_open_err;
+	int sd_rc;
+	int sd_err;
+	int dir_rc;
+	int dir_err;
+	int sd_ready;
+	int diag_ok;
+	int diag_err;
+	int close_rc;
+	int i;
+	const char *ring1;
+	const char *ring2;
+	size_t ring1_len;
+	size_t ring2_len;
+	fs_sd_file_t f;
+	extern FILE *logfile;
+	extern cvar_t *logfile_active;
 
-	if (!sd_tried)
+	Sys_GetWorkDir(work, sizeof(work));
+	Com_sprintf(qpath, sizeof(qpath), "%s/qconsole.log", FS_Gamedir());
+
+	sd_ready = FS_SD_Ensure();
+
+	/* Write any buffered qconsole text first (without fsync) so the
+	 * header below reports the real logfile state. */
+	errno = 0;
+	(void)Com_LogFlush(0);
+
+	errno = 0;
+	Com_Printf("sdlog: basedir=%s gamedir=%s logfile_cvar=%s logfile_open=%s sd=%s\n",
+		work, FS_Gamedir(),
+		logfile_active ? logfile_active->string : "(null)",
+		logfile ? "yes" : "no",
+		sd_ready ? "yes" : "no");
+	q_open_err = logfile ? 0 : errno;
+
+	errno = 0;
+	sd_rc = stat("/sd", &st);
+	sd_err = errno;
+	Com_Printf("sdlog: stat /sd -> %s (errno=%d %s)\n",
+		sd_rc == 0 ? "OK" : "FAILED", sd_err,
+		FS_SD_ErrName(sd_err));
+
+	errno = 0;
+	dir_rc = stat("/sd/quake2", &st);
+	dir_err = errno;
+	Com_Printf("sdlog: stat /sd/quake2 -> %s (errno=%d %s)\n",
+		dir_rc == 0 ? "OK" : "FAILED", dir_err,
+		FS_SD_ErrName(dir_err));
+
+	sync_rv = 0;
+	sync_err = 0;
+	errno = 0;
+	sync_rv = Com_LogFlush(1);
+	sync_err = errno;
+	Com_Printf("sdlog: qconsole flush+sync -> %s (rc=%d errno=%d %s) %s\n",
+		sync_rv == 0 ? "OK" : "FAILED", sync_rv, sync_err,
+		FS_SD_ErrName(sync_err), qpath);
+
+	len = snprintf(report, sizeof(report),
+		"SDLOG diagnostic\n"
+		"basedir=%s\ngamedir=%s\nqconsole=%s\n"
+		"logfile_cvar=%s logfile_open=%s qconsole_open_errno=%d\n"
+		"zone=%u/%u KB global=%u/%u KB hunk=%u/%u KB\n"
+		"stat(/sd)=%d errno=%d %s\n"
+		"stat(/sd/quake2)=%d errno=%d %s\n"
+		"qconsole_sync=%s rc=%d errno=%d %s\n",
+		work, FS_Gamedir(), qpath,
+		logfile_active ? logfile_active->string : "(null)",
+		logfile ? "yes" : "no", q_open_err,
+		(unsigned)(MEM_GetManagedUsed() / 1024),
+		(unsigned)(MEM_GetManagedCapacity() / 1024),
+		(unsigned)(MEM_GetIslandUsed(TAG_GLOBALS) / 1024),
+		(unsigned)(MEM_GetIslandCapacity(TAG_GLOBALS) / 1024),
+		(unsigned)(MEM_GetIslandUsed(TAG_MAP) / 1024),
+		(unsigned)(MEM_GetIslandCapacity(TAG_MAP) / 1024),
+		sd_rc, sd_err, FS_SD_ErrName(sd_err),
+		dir_rc, dir_err, FS_SD_ErrName(dir_err),
+		sync_rv == 0 ? "OK" : "FAILED",
+		sync_rv, sync_err, FS_SD_ErrName(sync_err));
+	if (len < 0)
+		len = 0;
+	if (len >= (int)sizeof(report))
+		len = (int)sizeof(report) - 1;
+
+	Com_sprintf(tried[0], sizeof(tried[0]), "/sd/quake2/SDLOG.txt");
+	Com_sprintf(tried[1], sizeof(tried[1]), "/sd/SDLOG.txt");
+
+	diag_ok = 0;
+	diag_err = 0;
+	Com_LogRingChunks(&ring1, &ring1_len, &ring2, &ring2_len);
+	for (i = 0; i < 2 && !diag_ok; i++)
 	{
-		/* Static for the same lifetime reason as Sys_DCMountSD:
-		 * libkosfat keeps the bd pointer in the mounted fs. */
-		static kos_blockdev_t bd;
-		struct stat sd_stat;
-		/* Dreamcast SD adapters live on the SCI (expansion bay)
-		 * interface; sd_init()'s SCIF default is the modem port.
-		 * Try SCI first, SCIF as fallback for serial-port cards. */
-		static const sd_init_params_t sd_params[2] = {
-			{ SD_IF_SCI, true },
-			{ SD_IF_SCIF, true },
-		};
-		char work[MAX_OSPATH];
-		qboolean live_sd;
-		int attempt;
-		uint8_t ptype;
-
-		sd_tried = true;
-
-		/* Never bring up a second FAT driver over the card the game
-		 * itself is running from. DreamShell/mounting quirks aside, two
-		 * libkosfat mounts (or a mount racing the loader's view) can
-		 * corrupt the directory: the field report was a game folder
-		 * that vanished after writing a report and powering off. If
-		 * /sd is already mounted we just adopt it (normal I/O); if it
-		 * is not and the game lives there, fall back to VMU-only. */
-		Sys_GetWorkDir(work, sizeof(work));
-		live_sd = (strncmp(work, "/sd", 3) == 0);
-
-		/* Sys_DCMountSD may already have mounted /sd at boot. A
-		 * second fs_fat_mount("/sd") always fails in the VFS
-		 * handler add (and its shutdown path frees the fresh
-		 * blockdev), so just adopt the existing mount. */
-		if (stat("/sd", &sd_stat) == 0 && S_ISDIR(sd_stat.st_mode))
+		if (!FS_SD_OpenFixed(tried[i], &f))
 		{
-			sd_ok = true;
-			Com_Printf("metrics: SD already mounted%s\n",
-				live_sd ? " (live game card, adopt only)" : "");
+			diag_err = f.err;
+			Com_Printf("sdlog: open %s FAILED (%s errno=%d %s)\n",
+				tried[i], FS_SD_StatusName(f.status),
+				diag_err, FS_SD_ErrName(diag_err));
+			continue;
 		}
-		if (!sd_ok && live_sd)
-			Com_Printf("metrics: game lives on /sd, not remounting the live card (VMU only)\n");
-
-		for (attempt = 0; attempt < 2 && !sd_ok && !live_sd; attempt++)
+		if (!FS_SD_Write(&f, report, (size_t)len))
 		{
-			/* Partition-0 blockdev: see Sys_DCMountSD. The
-			 * whole-device variant (start_block=0) makes
-			 * libkosfat parse the MBR as the FAT boot sector
-			 * on partitioned cards, failing every mount. */
-			if (sd_init_ex(&sd_params[attempt]) != 0)
-				continue;
-			if (sd_blockdev_for_partition(0, &bd, &ptype) != 0 &&
-			    sd_blockdev_for_device(&bd) != 0)
-				continue;
-			if (fs_fat_init() == 0 &&
-			    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
+			diag_err = f.err;
+			close_rc = FS_SD_Close(&f);
+			Com_Printf("sdlog: write header %s FAILED (%s errno=%d %s)\n",
+				tried[i], FS_SD_StatusName(f.status),
+				diag_err, FS_SD_ErrName(diag_err));
+			continue;
+		}
+		if (ring1_len > 0)
+		{
+			if (!FS_SD_Write(&f, "---- console ring ----\n", 23) ||
+			    !FS_SD_Write(&f, ring1, ring1_len) ||
+			    (ring2_len > 0 && !FS_SD_Write(&f, ring2, ring2_len)))
 			{
-				sd_ok = true;
-				Com_Printf("metrics: SD mounted (%s)\n",
-					attempt ? "SCIF" : "SCI");
+				diag_err = f.err;
+				close_rc = FS_SD_Close(&f);
+				Com_Printf("sdlog: write ring %s FAILED (%s errno=%d %s)\n",
+					tried[i], FS_SD_StatusName(f.status),
+					diag_err, FS_SD_ErrName(diag_err));
+				continue;
 			}
 		}
-		if (!sd_ok)
-			Com_Printf("metrics: SD unavailable, VMU only\n");
+		close_rc = FS_SD_Close(&f);
+		if (close_rc != FS_SD_OK)
+		{
+			diag_err = f.err;
+			Com_Printf("sdlog: close/sync %s FAILED (%s errno=%d %s)\n",
+				tried[i], FS_SD_StatusName(f.status),
+				diag_err, FS_SD_ErrName(diag_err));
+			continue;
+		}
+		diag_ok = 1;
+		Com_Printf("sdlog: OK wrote %s (%d bytes + %d ring bytes)\n",
+			tried[i], len, (int)(ring1_len + ring2_len));
 	}
-	return sd_ok;
-}
-
-qboolean
-Metrics_WriteTextToSD(const char *name, const char *text, size_t len)
-{
-	char path[64];
-	FILE *f;
-	int slot;
-
-	if (!Metrics_EnsureSDMounted() || !text || !len)
-		return false;
-
-	/* Game folder on SD (created on first dump; exists when booting
-	   loose files from /sd/quake2, see Sys_GetWorkDir). */
-	mkdir("/sd/quake2", 0777);
-
-	for (slot = 0; slot <= 99; slot++)
+	if (!diag_ok)
 	{
-		Com_sprintf(path, sizeof(path), "/sd/quake2/%s%02d.txt", name, slot);
-		f = IO_FOpen(path, "rb");
-		if (!f)
-			break;
-		IO_FClose(f);
+		Com_Printf("sdlog: FAILED could not write SD diagnostic (last errno=%d %s)\n",
+			diag_err, FS_SD_ErrName(diag_err));
 	}
-	if (slot > 99)
-		return false;
 
-	f = IO_FOpen(path, "wb");
-	if (!f)
-		return false;
-	IO_FWrite(text, 1, len, f);
-	IO_FClose(f);
-	fs_fat_sync("/sd");
-	Com_Printf("SD: wrote %s (%u KB)\n", path, (unsigned)(len / 1024));
-	return true;
-}
+	/* Final flush+sync so the result lines above land in qconsole.log too. */
+	errno = 0;
+	sync_rv = Com_LogFlush(1);
+	if (sync_rv != 0)
+	{
+		Com_Printf("sdlog: final qconsole flush+sync FAILED rc=%d errno=%d %s\n",
+			sync_rv, errno, FS_SD_ErrName(errno));
+	}
 
-#else
-qboolean
-Metrics_WriteTextToSD(const char *name, const char *text, size_t len)
-{
-	(void)name; (void)text; (void)len;
-	return false;
+	/* If invoked from the menu, reveal the result on screen immediately:
+	 * close the menu and switch to the console (also works disconnected,
+	 * unlike the legacy toggleconsole path). */
+	if (cls.key_dest == key_menu)
+	{
+		M_ForceMenuOff();
+		cls.key_dest = key_console;
+	}
 }
 #endif
+
+static void
+Frz_PrintSDResult(const char *who, int ok, const fs_sd_result_t *res)
+{
+	if (ok)
+	{
+		Com_Printf("SD: wrote %s (%u KB)\n", res->path,
+			(unsigned)(res->written / 1024));
+	}
+	else
+	{
+		if (res->err)
+		{
+			Com_Printf("%s: SD %s%s%s (errno=%d %s)\n", who,
+				FS_SD_StatusName(res->status),
+				res->path[0] ? " for " : "",
+				res->path, res->err, FS_SD_ErrName(res->err));
+		}
+		else
+		{
+			Com_Printf("%s: SD %s%s%s\n", who,
+				FS_SD_StatusName(res->status),
+				res->path[0] ? " for " : "", res->path);
+		}
+	}
+}
 
 static void
 Frz_Report_f(void)
@@ -679,145 +744,12 @@ Frz_Report_f(void)
 	Frz_FreeBuf();
 }
 
-#ifdef PLATFORM_DC
-/* The packed VMU image is a zone buffer alloc/freed per write: this is
- * a rare diagnostic path, so it must not hold 16 KiB of BSS forever.
- * OOM fails the export with a message (console text still shown),
- * never fatal. vmufs_readdir can fail too (internal malloc) but that
- * is not fatal: the write goes ahead anyway (fallback to the fixed
- * base name). On a readable directory, the first free MKFRZ00..99
- * slot is used so repeated saves don't overwrite. */
-static qboolean
-Frz_VMUWrite(const char *text, size_t len, uint8_t *packed_static, const char *force_name)
-{
-	maple_device_t *dev;
-	cvar_t *port;
-	int p;
-	int u;
-	char name[16];
-	uint8_t *packed;
-	size_t need;
-	size_t padded;
-	uint16_t crc;
-	int wr;
-	vmu_dir_t *dirs;
-	int ndirs;
-	int i;
-	int slot;
-	int taken;
-	int existing;
-	char fn[VMU_FILENAME_SIZE + 1];
-	qboolean ok;
-
-	if (!text || len == 0)
-		return false;
-	if (len > FRZ_VMU_BUFSIZE - 1)
-		len = FRZ_VMU_BUFSIZE - 1;
-	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
-	if (!port || strlen(port->string) < 2) {
-		Com_Printf("frzreport_save: no VMU port configured.\n");
-		return false;
-	}
-	p = (port->string[0] | 32) - 'a';
-	u = port->string[1] - '0';
-	if (p < 0 || p > 3 || u < 0 || u > 5) {
-		Com_Printf("frzreport_save: bad vmu_port '%s'.\n", port->string);
-		return false;
-	}
-	dev = maple_enum_dev(p, u);
-	if (!dev) {
-		Com_Printf("frzreport_save: no memory card.\n");
-		return false;
-	}
-	Q_strlcpy(name, FRZ_VMU_NAME, sizeof(name));
-	need = 128 + len;
-	if (packed_static)
-		packed = packed_static;
-	else
-	{
-		packed = Z_TagMalloc(FRZ_PACKED_MAX, TAG_CLIENT);
-		if (!packed) {
-			Com_Printf("frzreport_save: OOM packing report.\n");
-			return false;
-		}
-	}
-	Mem_Zero(packed, need);
-	memset(packed, ' ', 5);
-	memcpy(packed, "Q2 FRZ ", 7);
-	memset(packed + 16, ' ', 32);
-	memcpy(packed + 16, "Quake2 freeze report", 20);
-	memset(packed + 48, 0, 16);
-	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
-	packed[64] = 0;
-	packed[65] = 0;
-	packed[66] = 1;
-	packed[67] = 0;
-	packed[68] = 0;
-	packed[69] = 0;
-	packed[72] = (uint8_t)(len & 0xFF);
-	packed[73] = (uint8_t)((len >> 8) & 0xFF);
-	packed[74] = (uint8_t)((len >> 16) & 0xFF);
-	packed[75] = (uint8_t)((len >> 24) & 0xFF);
-	memcpy(packed + 128, text, len);
-	crc = mkvl_crc16(packed, need);
-	packed[70] = (uint8_t)(crc & 0xFF);
-	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
-	padded = (need + 511) / 512;
-	existing = 0;
-	if (force_name)
-		Q_strlcpy(name, force_name, sizeof(name));
-	else if (vmufs_readdir(dev, &dirs, &ndirs) >= 0) {
-		for (slot = 0; slot <= 99; slot++) {
-			Com_sprintf(name, sizeof(name), "%s%02d",
-				FRZ_VMU_NAME, slot);
-			taken = 0;
-			for (i = 0; i < ndirs; i++) {
-				if (dirs[i].filetype == 0x00)
-					continue;
-				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-				fn[VMU_FILENAME_SIZE] = '\0';
-				if (!strcmp(fn, name)) {
-					taken = 1;
-					break;
-				}
-			}
-			if (!taken)
-				break;
-		}
-		free(dirs);
-		if (slot > 99) {
-			Com_Printf("frzreport_save: no free slot "
-				"(MKFRZ00..99 used).\n");
-			goto fail;
-		}
-	}
-	if (vmufs_free_blocks(dev) + existing < (int)padded) {
-		Com_Printf("frzreport_save: need %d blocks, not enough free.\n",
-			(int)padded);
-		goto fail;
-	}
-	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
-	if (wr < 0) {
-		Com_Printf("frzreport_save: write failed.\n");
-		goto fail;
-	}
-	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
-		name, (int)padded);
-	ok = true;
-	goto done;
-
-fail:
-	ok = false;
-done:
-	if (!packed_static)
-		Z_Free(packed);
-	return ok;
-}
-#endif
-
 static void
-Frz_SaveVMU_f(void)
+Frz_SaveSD_f(void)
 {
+	fs_sd_result_t res;
+	int ok;
+
 	if (frz_in_save)
 		return;
 	frz_in_save = true;
@@ -826,15 +758,14 @@ Frz_SaveVMU_f(void)
 	{
 		Com_Printf("(frz: report unavailable, heap OOM)\n");
 		frz_in_save = false;
-		frz_pending_vmu = false;
+		frz_pending_sd = false;
 		return;
 	}
 	Com_Printf("%s", frz_buf);
-	/* SD only: the duplicate VMU export cost a synchronous Maple
-	 * write on a render-path flush (visible stutter). */
-	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
+	ok = FS_SD_SaveSlotText(FRZ_SD_NAME, frz_buf, strlen(frz_buf), &res);
+	Frz_PrintSDResult("frzreport_save", ok, &res);
 	frz_in_save = false;
-	frz_pending_vmu = false;
+	frz_pending_sd = false;
 	Frz_FreeBuf();
 }
 
@@ -842,7 +773,10 @@ void
 FrzReport_Init(void)
 {
 	Cmd_AddCommand("frzreport", Frz_Report_f);
-	Cmd_AddCommand("frzreport_save", Frz_SaveVMU_f);
+	Cmd_AddCommand("frzreport_save", Frz_SaveSD_f);
+#ifdef PLATFORM_DC
+	Cmd_AddCommand("savelogs", Metrics_SaveLogs_f);
+#endif
 }
 
 /* Two-phase auto-save. Phase 1 (render path, cheap): snapshot into
@@ -861,7 +795,7 @@ FrzReport_AutoHook(void)
 	if (frz_buf)
 	{
 		Com_Printf("%s", frz_buf);
-		frz_pending_vmu = true;
+		frz_pending_sd = true;
 	}
 	else
 	{
@@ -872,24 +806,28 @@ FrzReport_AutoHook(void)
 void
 FrzReport_Flush(void)
 {
-	if (!frz_pending_vmu || frz_in_save)
+	fs_sd_result_t res;
+	int ok;
+
+	if (!frz_pending_sd || frz_in_save)
 		return;
 	if (!frz_buf)
 	{
-		frz_pending_vmu = false;
+		frz_pending_sd = false;
 		return;
 	}
 	frz_in_save = true;
-	/* SD only (see Frz_SaveVMU_f): no synchronous VMU write here. */
-	Metrics_WriteTextToSD("MKFRZ", frz_buf, strlen(frz_buf));
+	ok = FS_SD_SaveSlotText(FRZ_SD_NAME, frz_buf, strlen(frz_buf), &res);
+	if (!ok)
+		Frz_PrintSDResult("frzreport_save", ok, &res);
 	frz_in_save = false;
-	frz_pending_vmu = false;
+	frz_pending_sd = false;
 	Frz_FreeBuf();
 }
 
 #ifdef PLATFORM_DC
 /* Ramcast debug-log capture (canary builds): ring of recent log lines;
- * on the PANIC line, flushes them to the VMU via Frz_CrashReport
+ * on the PANIC line, flushes them to SD via Frz_CrashReport
  * before ramcast aborts. Best-effort synchronous write from the panic
  * context — the process is dying anyway; the crash latch inside
  * Frz_CrashReport keeps re-entrant panics single-shot. */
@@ -922,13 +860,12 @@ Frz_RamcastLogCapture(int level, const char *line)
 		Frz_CrashReport("canary_panic", frz_panic_log);
 }
 
-/* One-shot VMU/SD crash report for fatal engine errors (hooked from
+/* One-shot SD crash report for fatal engine errors (hooked from
  * Com_Error ERR_FATAL in clientserver.c and Sys_Error in sys_main.c).
  * The text buffer is static BSS on purpose: on a crash path the heap
- * may be the problem, so the report must not depend on allocating it
- * (the VMU packing buffer is the static frz_crash_packed).
+ * may be the problem, so the report must not depend on allocating it.
  * Latched: the Com_Error -> Sys_Error sequence fires both hooks for a
- * single crash and must produce exactly one VMU slot. Hardware
+ * single crash and must produce exactly one SD slot. Hardware
  * exceptions (SH-4 traps owned by the KOS kernel) are out of scope:
  * drivers may be mid-transfer and no safe write is possible there. */
 void
@@ -939,21 +876,28 @@ Frz_CrashReport(const char *kind, const char *text)
 	char mapname[MAX_QPATH];
 	float vieworg[3];
 	float viewang[3];
+	fs_sd_result_t res;
 	size_t len;
+	int ok;
+	int qrc;
+	int qerr = 0;
 
 	if (crash_report_done)
 		return;
 	crash_report_done = 1;
 
+	qrc = Com_LogLastFlush(&qerr);
 	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
 	Com_sprintf(report, sizeof(report),
 		"CRASH %s\n%s\n"
+		"qconsole_flush=%s errno=%d %s\n"
 		"stack used=%zu cap=%zu peak=%zu KiB\n"
 		"zone used=%zu cap=%zu KiB hunk used=%zu cap=%zu KiB "
 		"global used=%zu cap=%zu KiB\n"
 		"map=%s view=(%.0f %.0f %.0f) ang=(%.0f %.0f %.0f)\n",
 		kind ? kind : "?",
 		text ? text : "(no message)",
+		qrc == 0 ? "OK" : "FAILED", qerr, FS_SD_ErrName(qerr),
 		MEM_GameStackHighWater() / 1024,
 		MEM_GameStackCapacity() / 1024,
 		MEM_GameStackPeak() / 1024,
@@ -968,18 +912,16 @@ Frz_CrashReport(const char *kind, const char *text)
 	len = strlen(report);
 
 	Com_Printf("%s", report);
-	Metrics_WriteTextToSD("CRASH", report, len);
-	if (!Frz_VMUWrite(report, len, frz_crash_packed, NULL))
-		Com_Printf("crash report: VMU export failed; serial text above.\n");
+	ok = FS_SD_SaveSlotText("CRASH", report, len, &res);
+	if (!ok)
+		Frz_PrintSDResult("crash report", ok, &res);
 }
 /* Load-boundary checkpoint (SV_Map hooks in sv_init.c): writes a STATUS
  * text file to SD as each map load starts/ends. If a load dies by HW
  * trap or driver abort — paths no error hook can survive — the last
  * STATUS file brackets the crash (load_start without its load_end)
- * and carries the island/stack state at load entry. SD-only since
- * the SD mount works at boot: synchronous VMU (Maple) writes here
- * taxed every load and could stutter gameplay; SD dumps under
- * /sd/quake2/STATUS* are the diagnostic channel now. */
+ * and carries the island/stack state at load entry. SD-only
+ * (/sd/quake2/STATUS*), debug diagnostics. */
 static void
 Frz_StatusReportImpl(const char *phase, const char *level)
 {
@@ -988,7 +930,8 @@ Frz_StatusReportImpl(const char *phase, const char *level)
 	float vieworg[3];
 	float viewang[3];
 	size_t len;
-	qboolean ok;
+	fs_sd_result_t res;
+	int ok;
 
 	Metrics_ViewContext(mapname, sizeof(mapname), vieworg, viewang);
 	Com_sprintf(status, sizeof(status),
@@ -1011,10 +954,9 @@ Frz_StatusReportImpl(const char *phase, const char *level)
 		mapname, vieworg[0], vieworg[1], vieworg[2],
 		viewang[0], viewang[1], viewang[2]);
 	len = strlen(status);
-	ok = Metrics_WriteTextToSD("STATUS", status, len);
+	ok = FS_SD_SaveSlotText("STATUS", status, len, &res);
 	if (!ok)
-		Com_Printf("status checkpoint: SD write failed (phase %s).\n",
-			phase ? phase : "?");
+		Frz_PrintSDResult("status checkpoint", ok, &res);
 }
 
 void

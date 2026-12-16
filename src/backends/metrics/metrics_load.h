@@ -3,7 +3,7 @@
  *
  * TEMPORAL Fase 0b (see IA/PLAN-sh4der-pvr.md): per-asset load timing
  * (textures / models / sounds / refresh registration) with a min/avg/max
- * report and a VMU export for real hardware (no console, no dcload there).
+ * report and an SD export for real hardware (no console, no dcload there).
  *
  * Window: MLOAD_Reset at the two precache sites (before CL_RegisterSounds,
  * so SND rows survive) .. MLOAD_FinishMap in R_EndRegistration.
@@ -33,14 +33,14 @@ void MLOAD_Record(int kind, const char *name, unsigned bytes, unsigned ms);
 void MLOAD_Reset(const char *map);
 void MLOAD_FinishMap(void);
 void MLOAD_Report(void);      /* full table to console/serial */
-void MLOAD_SaveVMU(void);     /* summary to VMU MKLOAD (+ console mirror) */
+void MLOAD_SaveSD(void);      /* stream full table to SD MKLOAD (+ console mirror) */
 void MLOAD_CvarsInit(void);   /* loadreport / loadreport_save */
 #else
 #define MLOAD_Record(kind, name, bytes, ms) ((void)0)
 #define MLOAD_Reset(map) ((void)0)
 #define MLOAD_FinishMap() ((void)0)
 #define MLOAD_Report() ((void)0)
-#define MLOAD_SaveVMU() ((void)0)
+#define MLOAD_SaveSD() ((void)0)
 #define MLOAD_CvarsInit() ((void)0)
 #endif
 

@@ -22,16 +22,6 @@
 #endif
 
 #include "metrics_common.h"
-#include "../../common/header/vmusave.h"
-
-#ifdef PLATFORM_DC
-#include <dc/maple.h>
-#include <dc/vmufs.h>
-#endif
-
-#define METRICS_VMU_NAME "MKMETR"
-#define METRICS_VMU_BUFSIZE (16 * 1024)
-#define METRICS_PACKED_MAX (128 + METRICS_VMU_BUFSIZE)
 
 /* Registry capacity. The PVR-DC build registers ~125 unique names
  * (timers + accumulators + by-id counters + gauges); at 96 the tail
@@ -101,14 +91,9 @@ void Metrics_Reset_f(void) {
  * each A/B state or the peak mixes both).
  * See IA/PLAN-metricas-timers-vs-acumulados.md.
  *
- * VMU export shares the exact same text via Metrics_DumpEmit:
- * metrics_dump (console) vs metrics_dump_vmu / metrics_dump_save (VMU
- * file MKMETR, same minimal icon-less VMS package as MKLOAD/MKFRZ). */
-static char metrics_vmubuf[METRICS_VMU_BUFSIZE];
-static int metrics_vmupos;
-#ifdef PLATFORM_DC
-static uint8_t metrics_packed[METRICS_PACKED_MAX];
-#endif
+ * SD export (debug) streams the exact same text via Metrics_DumpEmit:
+ * metrics_dump (console) vs metrics_dump_save (file MKMETR in SD). */
+static fs_sd_file_t metrics_sd_file;
 
 static void
 Metrics_EmitConsole(const char *line)
@@ -117,26 +102,15 @@ Metrics_EmitConsole(const char *line)
 }
 
 static void
-Metrics_EmitVMU(const char *line)
+Metrics_EmitSD(const char *line)
 {
-	int room;
-	int n;
-
-	room = METRICS_VMU_BUFSIZE - metrics_vmupos - 1;
-	if (room <= 1)
-		return;
-	n = (int)strlen(line);
-	if (n > room)
-		n = room;
-	memcpy(metrics_vmubuf + metrics_vmupos, line, (size_t)n);
-	metrics_vmupos += n;
-	metrics_vmubuf[metrics_vmupos] = '\0';
+	if (metrics_sd_file.fp && metrics_sd_file.status == FS_SD_OK)
+		FS_SD_Write(&metrics_sd_file, line, strlen(line));
 }
 
 /* Unified grouped dump emitter (strong impl in cl_metrics.c, always
  * linked there; absent on dedicated builds -> flat fallback below). */
 __attribute__((weak)) void Metrics_DumpUnifiedEmit(void (*emit)(const char *));
-__attribute__((weak)) qboolean Metrics_WriteTextToSD(const char *name, const char *text, size_t len);
 
 /* Map + view context. The strong impl lives in cl_metrics.c (it owns
  * cl.refdef); this weak "?" fallback keeps dedicated builds linking. */
@@ -272,137 +246,44 @@ void Metrics_Dump_f(void) {
 	Metrics_DumpEmit(Metrics_EmitConsole);
 }
 
-#ifdef PLATFORM_DC
-/* Same minimal icon-less VMS package as MKLOAD (metrics_load.c) and
- * MKFRZ (cl_metrics.c): 128 B header + payload, CRC over the whole
- * need, VMUFS_OVERWRITE. Static packed buffer: no heap use.
- * Auto slot: first free MKMETR00..99, so repeated dumps don't overwrite.
- * If the directory can't be read, falls back to the fixed base name. */
-static qboolean
-Metrics_VMUWrite(const char *text, size_t len)
+static void
+Metrics_PrintSDResult(const char *who, const fs_sd_file_t *f)
 {
-	maple_device_t *dev;
-	cvar_t *port;
-	int p;
-	int u;
-	char name[16];
-	uint8_t *packed;
-	size_t need;
-	size_t padded;
-	uint16_t crc;
-	int wr;
-	vmu_dir_t *dirs;
-	int ndirs;
-	int i;
-	int slot;
-	int taken;
-	int existing;
-	char fn[VMU_FILENAME_SIZE + 1];
-
-	if (!text || len == 0)
-		return false;
-	if (len > METRICS_VMU_BUFSIZE - 1)
-		len = METRICS_VMU_BUFSIZE - 1;
-	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
-	if (!port || strlen(port->string) < 2) {
-		Com_Printf("metrics_dump_save: no VMU port configured.\n");
-		return false;
+	if (f->status == FS_SD_OK)
+	{
+		Com_Printf("SD: wrote %s (%u KB)\n", f->path,
+			(unsigned)(f->written / 1024));
 	}
-	p = (port->string[0] | 32) - 'a';
-	u = port->string[1] - '0';
-	if (p < 0 || p > 3 || u < 0 || u > 5) {
-		Com_Printf("metrics_dump_save: bad vmu_port '%s'.\n",
-			port->string);
-		return false;
-	}
-	dev = maple_enum_dev(p, u);
-	if (!dev) {
-		Com_Printf("metrics_dump_save: no memory card.\n");
-		return false;
-	}
-	Q_strlcpy(name, METRICS_VMU_NAME, sizeof(name));
-	need = 128 + len;
-	packed = metrics_packed;
-	Mem_Zero(packed, need);
-	memset(packed, ' ', 5);
-	memcpy(packed, "Q2 METR", 7);
-	memset(packed + 16, ' ', 32);
-	memcpy(packed + 16, "Quake2 metrics dump", 19);
-	memset(packed + 48, 0, 16);
-	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
-	packed[64] = 0;
-	packed[65] = 0;
-	packed[66] = 1;
-	packed[67] = 0;
-	packed[68] = 0;
-	packed[69] = 0;
-	packed[72] = (uint8_t)(len & 0xFF);
-	packed[73] = (uint8_t)((len >> 8) & 0xFF);
-	packed[74] = (uint8_t)((len >> 16) & 0xFF);
-	packed[75] = (uint8_t)((len >> 24) & 0xFF);
-	memcpy(packed + 128, text, len);
-	crc = mkvl_crc16(packed, need);
-	packed[70] = (uint8_t)(crc & 0xFF);
-	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
-	padded = (need + 511) / 512;
-	existing = 0;
-	if (vmufs_readdir(dev, &dirs, &ndirs) >= 0) {
-		for (slot = 0; slot <= 99; slot++) {
-			Com_sprintf(name, sizeof(name), "%s%02d",
-				METRICS_VMU_NAME, slot);
-			taken = 0;
-			for (i = 0; i < ndirs; i++) {
-				if (dirs[i].filetype == 0x00)
-					continue;
-				memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-				fn[VMU_FILENAME_SIZE] = '\0';
-				if (!strcmp(fn, name)) {
-					taken = 1;
-					break;
-				}
-			}
-			if (!taken)
-				break;
+	else
+	{
+		if (f->err)
+		{
+			Com_Printf("%s: SD %s%s%s (errno=%d %s)\n", who,
+				FS_SD_StatusName(f->status),
+				f->path[0] ? " for " : "",
+				f->path, f->err, FS_SD_ErrName(f->err));
 		}
-		free(dirs);
-		if (slot > 99) {
-			Com_Printf("metrics_dump_save: no free slot "
-				"(MKMETR00..99 used).\n");
-			return false;
+		else
+		{
+			Com_Printf("%s: SD %s%s%s\n", who,
+				FS_SD_StatusName(f->status),
+				f->path[0] ? " for " : "", f->path);
 		}
 	}
-	if (vmufs_free_blocks(dev) + existing < (int)padded) {
-		Com_Printf("metrics_dump_save: need %d blocks, not enough free.\n",
-			(int)padded);
-		return false;
-	}
-	wr = vmufs_write(dev, name, packed, need, VMUFS_OVERWRITE);
-	if (wr < 0) {
-		Com_Printf("metrics_dump_save: write failed.\n");
-		return false;
-	}
-	Com_Printf("VMU: wrote %s (%d blocks). Copy to SD with DreamShell.\n",
-		name, (int)padded);
-	return true;
 }
-#endif
 
-void Metrics_Dump_SaveVMU_f(void) {
-	/* Console mirror first: serial + toggleconsole screenshot fallback. */
+void Metrics_Dump_Save_f(void) {
+	/* Console mirror first: serial + qconsole screenshot fallback. */
 	Metrics_Dump_f();
-	metrics_vmupos = 0;
-	metrics_vmubuf[0] = '\0';
-	Metrics_DumpEmit(Metrics_EmitVMU);
-	if (Metrics_WriteTextToSD)
-		Metrics_WriteTextToSD("MKMETR", metrics_vmubuf, strlen(metrics_vmubuf));
-#ifdef PLATFORM_DC
-	if (!Metrics_VMUWrite(metrics_vmubuf, strlen(metrics_vmubuf)))
-		Com_Printf("metrics_dump_save: VMU export failed; "
-			"console text above.\n");
-#else
-	Com_Printf("metrics_dump_save: VMU export is Dreamcast-only; "
-		"full report above (qconsole.log).\n");
-#endif
+
+	if (!FS_SD_OpenSlot("MKMETR", &metrics_sd_file))
+	{
+		Metrics_PrintSDResult("metrics_dump_save", &metrics_sd_file);
+		return;
+	}
+	Metrics_DumpEmit(Metrics_EmitSD);
+	FS_SD_Close(&metrics_sd_file);
+	Metrics_PrintSDResult("metrics_dump_save", &metrics_sd_file);
 }
 
 void Metrics_Init(void) {
