@@ -1860,14 +1860,30 @@ CMod_TryExternalEnts(const char *name, unsigned short crc)
 
 	snprintf(entname, sizeof(entname) - 1, "%s@%04x.ent", namewe, crc);
 
-	bufLen = FS_LoadFile(entname, (void **)&buffer);
+	/* Existence probe first: FS_LoadFile with a buffer reports a loud
+	 * load failure for every optional .ent miss. */
+	if (FS_FileExists(entname))
+	{
+		bufLen = FS_LoadFile(entname, (void **)&buffer);
+	}
+	else
+	{
+		bufLen = -1;
+	}
 
 	if (buffer == NULL)
 	{
-		Com_Printf("No fixes found as '%s'\n", entname);
+		Com_DPrintf("No fixes found as '%s'\n", entname);
 
 		snprintf(entname, sizeof(entname) - 1, "%s.ent", namewe);
-		bufLen = FS_LoadFile(entname, (void **)&buffer);
+		if (FS_FileExists(entname))
+		{
+			bufLen = FS_LoadFile(entname, (void **)&buffer);
+		}
+		else
+		{
+			bufLen = -1;
+		}
 
 		if (buffer != NULL && bufLen > 1)
 		{
@@ -2594,7 +2610,7 @@ MCB_LoadVisibility(int ofs, int len)
 }
 
 static void
-MCB_LoadEntityString(int ofs, int len, const char *name)
+MCB_LoadEntityString(int ofs, int len)
 {
 	numentitychars = len;
 	map_entitystring = Hunk_Alloc(len + 1);
@@ -2607,20 +2623,10 @@ MCB_LoadEntityString(int ofs, int len, const char *name)
 	/* jit entity bug - null terminate the entity string! */
 	map_entitystring[len] = 0;
 
-	if (sv_entfile->value)
-	{
-		unsigned short crc = 0;
-
-		if (len > 0)
-		{
-			crc = CRC_Block((const byte *)map_entitystring, len - 1);
-		}
-
-		if (CMod_TryExternalEnts(name, crc))
-		{
-			return;
-		}
-	}
+	/* No external .ent override for MCBSP: map fixes are baked into
+	 * SEC_ENTSTRING at cook time (cook/mcbsp.py resolve_entity_fix), and
+	 * probing maps/<name>@<crc>.ent / <name>.ent here only produced
+	 * guaranteed-failing FS lookups on the console. */
 }
 
 static qboolean
@@ -2726,7 +2732,7 @@ CM_TryLoadMCBSP(const char *name)
 	MCB_LoadVisibility(mcb_sec_ofs[MCB_SEC_VIS],
 			mcb_sec_len[MCB_SEC_VIS]);
 	MCB_LoadEntityString(mcb_sec_ofs[MCB_SEC_ENTSTRING],
-			mcb_sec_len[MCB_SEC_ENTSTRING], name);
+			mcb_sec_len[MCB_SEC_ENTSTRING]);
 
 	FS_FCloseFile(f);
 
