@@ -86,7 +86,17 @@ static const char *env_suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
 
 /* ENV_CNT is map load, ENV_CNT+1 is first env map */
 #define ENV_CNT (CS_PLAYERSKINS + MAX_CLIENTS * PLAYER_MULT)
-#define TEXTURE_CNT (ENV_CNT + 13)
+#define TEXTURE_CNT (ENV_CNT + 7)
+
+/* Listen/local servers share our filesystem: no client-side miss can be
+ * downloaded from the server. Used to skip the whole existence/skin-sniff
+ * pass (which otherwise zone-loads every model just to read its skin list). */
+static qboolean
+CL_IsLocalServer(void)
+{
+	return (!strcmp(cls.servername, "localhost") ||
+		!strcmp(cls.servername, "127.0.0.1")) ? true : false;
+}
 
 void
 CL_RequestNextDownload(void)
@@ -94,12 +104,15 @@ CL_RequestNextDownload(void)
 	unsigned int map_checksum; /* for detecting cheater maps */
 	char fn[MAX_OSPATH];
 	dmdl_t *pheader;
+	qboolean local_server;
 #if ENABLE_METRICS
 	int mload_t0;
 	int mload_size;
 	/* TEMPORAL Fase 0b: re-entrancy detector (1 = single pass). */
 	Metrics_AccumulateCount("DLCALL_N", 1);
 #endif
+
+	local_server = CL_IsLocalServer();
 
 	if (precacherIteration == 0)
 	{
@@ -143,7 +156,8 @@ CL_RequestNextDownload(void)
 		return;
 	}
 
-	if (!allow_download->value && (precache_check < ENV_CNT))
+	if ((!allow_download->value || local_server) &&
+	    (precache_check < ENV_CNT))
 	{
 		precache_check = ENV_CNT;
 	}
@@ -529,22 +543,15 @@ CL_RequestNextDownload(void)
 		MLOAD_Record(MLOAD_PHASE, "phase:at-env", 0, 0);
 		mload_t0 = Sys_Milliseconds();
 #endif
-		if (allow_download->value && allow_download_maps->value)
+		if (allow_download->value && allow_download_maps->value &&
+		    !local_server)
 		{
 			while (precache_check < TEXTURE_CNT)
 			{
 				int n = precache_check++ - ENV_CNT - 1;
 
-				if (n & 1)
-				{
-					Com_sprintf(fn, sizeof(fn), "env/%s%s.pcx",
-							cl.configstrings[CS_SKY], env_suf[n / 2]);
-				}
-				else
-				{
-					Com_sprintf(fn, sizeof(fn), "env/%s%s.tga",
-							cl.configstrings[CS_SKY], env_suf[n / 2]);
-				}
+				Com_sprintf(fn, sizeof(fn), "env/%s%s.pcx",
+						cl.configstrings[CS_SKY], env_suf[n]);
 
 				if (!CL_CheckOrDownloadFile(fn))
 				{
@@ -579,7 +586,8 @@ CL_RequestNextDownload(void)
 		extern int numtexinfo;
 		extern mapsurface_t *map_surfaces;
 
-		if (allow_download->value && allow_download_maps->value)
+		if (allow_download->value && allow_download_maps->value &&
+		    !local_server)
 		{
 			while (precache_tex < numtexinfo)
 			{
@@ -663,7 +671,16 @@ CL_DownloadFileName(char *dest, int destlen, char *fn)
 {
 	if (strncmp(fn, "players", 7) == 0)
 	{
+#ifdef PLATFORM_DC
+		/* DC has no reliable cwd (the loader may start us anywhere);
+		 * BASEDIRNAME-relative writes landed outside the game tree.
+		 * Use the detected workdir + baseq2 explicitly. */
+		char work[MAX_OSPATH];
+		Sys_GetWorkDir(work, sizeof(work));
+		Com_sprintf(dest, destlen, "%s/%s/%s", work, BASEDIRNAME, fn);
+#else
 		Com_sprintf(dest, destlen, "%s/%s", BASEDIRNAME, fn);
+#endif
 	}
 
 	else
@@ -844,8 +861,7 @@ CL_CheckOrDownloadFile(const char *filename)
 	 * check and download attempt; the real load (sniff / R_FindImage
 	 * / S_LoadSound) fails gracefully on truly missing files.
 	 * Remote servers are unaffected (servername differs). */
-	if (!strcmp(cls.servername, "localhost") ||
-	    !strcmp(cls.servername, "127.0.0.1"))
+	if (CL_IsLocalServer())
 	{
 		return true;
 	}
