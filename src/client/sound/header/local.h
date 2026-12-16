@@ -230,6 +230,7 @@ extern cvar_t *s_music_pausewithgame;
 extern cvar_t *s_music_buffersize;
 #ifdef PLATFORM_DC
 extern cvar_t *s_music_hwadpcm;
+extern cvar_t *s_music_iothread;
 #endif
 extern cvar_t *s_show;
 extern cvar_t *s_mixahead;

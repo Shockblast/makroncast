@@ -27,6 +27,11 @@ cvar_t *s_music_buffersize;
  * play it (no SH-4 decode, 4x less data to the SPU ring); 0 = software
  * decode to PCM16 (the pre-hardware-path behaviour). */
 cvar_t *s_music_hwadpcm;
+/* 1 = run music open/prefill/poll in a dedicated KOS thread (better frame
+ * pacing, but unsafe with the current SCIF SPI SD driver: another thread
+ * can preempt a bit-banged block transfer and the SD fails with EIO).
+ * 0 = main-thread music I/O (safe default on hardware). */
+cvar_t *s_music_iothread;
 #endif
 
 #ifdef PLATFORM_PC
@@ -68,6 +73,7 @@ void S_Cvar_Init(void)
 
 	#ifdef PLATFORM_DC
 	s_music_hwadpcm       = Cvar_Get("s_music_hwadpcm", "1", CVAR_ARCHIVE);
+	s_music_iothread      = Cvar_Get("s_music_iothread", "0", CVAR_ARCHIVE);
 	#endif
 
 	#ifdef PLATFORM_PC

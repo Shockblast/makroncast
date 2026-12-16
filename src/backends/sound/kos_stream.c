@@ -562,9 +562,13 @@ int KOS_Stream_Init(void)
 	mutex_unlock(&req_lock);
 	vol_dirty = false;
 
-	if (!music_thread)
+	/* s_music_iothread: 0 (default on DC) keeps all SD music I/O on the
+	 * game thread; a separate thread can be preempted mid-SCIF-SPI block
+	 * transfer by the game thread and wedge the SD. 1 restores the
+	 * dedicated I/O thread when the driver/environment allows it. */
+	if (!music_thread && s_music_iothread && s_music_iothread->value)
 	{
-		music_thread_stack = Mem_Alloc(MUSIC_THREAD_STACK);
+		music_thread_stack = Mem_AllocTagged(MUSIC_THREAD_STACK, TAG_GLOBALS);
 		if (music_thread_stack)
 		{
 			kthread_attr_t tattr;
