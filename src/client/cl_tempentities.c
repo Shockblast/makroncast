@@ -100,24 +100,15 @@ static struct sfx_s *cl_sfx_grenexp;
 static struct sfx_s *cl_sfx_watrexp;
 static struct sfx_s *cl_sfx_footsteps[NUM_FOOTSTEP_SFX];
 
-static struct sfx_s *cl_sfx_lightning;
-static struct sfx_s *cl_sfx_disrexp;
-
 /* models */
 static struct model_s *cl_mod_explode;
 static struct model_s *cl_mod_smoke;
 static struct model_s *cl_mod_flash;
 static struct model_s *cl_mod_parasite_segment;
-static struct model_s *cl_mod_grapple_cable;
-static struct model_s *cl_mod_parasite_tip;
 static struct model_s *cl_mod_explo4;
 static struct model_s *cl_mod_bfg_explo;
 static struct model_s *cl_mod_powerscreen;
 static struct model_s *cl_mod_plasmaexplo;
-
-static struct model_s *cl_mod_lightning;
-static struct model_s *cl_mod_heatbeam;
-static struct model_s *cl_mod_explo4_big;
 
 /*
  * Utility functions
@@ -257,9 +248,6 @@ CL_RegisterTEntSounds(void)
 		Com_sprintf(name, sizeof(name), "player/step%i.wav", i + 1);
 		cl_sfx_footsteps[i] = S_RegisterSound(name);
 	}
-
-	cl_sfx_lightning = S_RegisterSound("weapons/tesla.wav");
-	cl_sfx_disrexp = S_RegisterSound("weapons/disrupthit.wav");
 }
 
 void
@@ -269,17 +257,9 @@ CL_RegisterTEntModels(void)
 	cl_mod_smoke = R_RegisterModel("models/objects/smoke/tris.md2");
 	cl_mod_flash = R_RegisterModel("models/objects/flash/tris.md2");
 	cl_mod_parasite_segment = R_RegisterModel("models/monsters/parasite/segment/tris.md2");
-	cl_mod_grapple_cable = R_RegisterModel("models/ctf/segment/tris.md2");
-	cl_mod_parasite_tip = R_RegisterModel("models/monsters/parasite/tip/tris.md2");
 	cl_mod_explo4 = R_RegisterModel("models/objects/r_explode/tris.md2");
 	cl_mod_bfg_explo = R_RegisterModel("sprites/s_bfg2.sp2");
 	cl_mod_powerscreen = R_RegisterModel("models/items/armor/effect/tris.md2");
-
-
-
-	cl_mod_explo4_big = R_RegisterModel("models/objects/r_explode2/tris.md2");
-	cl_mod_lightning = R_RegisterModel("models/proj/lightning/tris.md2");
-	cl_mod_heatbeam = R_RegisterModel("models/proj/beam/tris.md2");
 }
 
 /*
@@ -306,9 +286,6 @@ CL_ClearTEntSoundVars(void)
 	{
 		cl_sfx_footsteps[i] = NULL;
 	}
-
-	cl_sfx_lightning = NULL;
-	cl_sfx_disrexp = NULL;
 }
 
 static void
@@ -318,16 +295,10 @@ CL_ClearTEntModelVars(void)
 	cl_mod_smoke = NULL;
 	cl_mod_flash = NULL;
 	cl_mod_parasite_segment = NULL;
-	cl_mod_grapple_cable = NULL;
-	cl_mod_parasite_tip = NULL;
 	cl_mod_explo4 = NULL;
 	cl_mod_bfg_explo = NULL;
 	cl_mod_powerscreen = NULL;
 	cl_mod_plasmaexplo = NULL;
-
-	cl_mod_lightning = NULL;
-	cl_mod_heatbeam = NULL;
-	cl_mod_explo4_big = NULL;
 }
 
 void
@@ -446,51 +417,14 @@ CL_ParseBeam(struct model_s *model, qboolean with_offset)
 static void
 CL_ParseHeatBeam(qboolean is_monster)
 {
-	static const vec3_t plofs = {2, 7, -3};
-	const vec_t *ofs;
-	int ent;
 	vec3_t start, end;
-	beam_t *b;
-	int tm;
 
-	ent = MSG_ReadShort(&net_message);
-
+	/* Heatbeam model is expansion-only (not shipped): consume the
+	 * payload so the net message stays in sync, then drop the effect. */
+	(void)is_monster;
+	(void)MSG_ReadShort(&net_message);
 	MSG_ReadPos(&net_message, start);
 	MSG_ReadPos(&net_message, end);
-
-	if (!cl_mod_heatbeam)
-	{
-		return;
-	}
-
-	ofs = (!is_monster) ?
-		plofs : vec3_origin;
-
-	tm = 200;
-
-	/* Override any beam with the same entity
-	   For player beams, we only want one per
-	   player (entity) so... */
-	b = CL_Beams_SameEnt(cl_heatbeams, ent, -1);
-
-	if (!b)
-	{
-		b = CL_Beams_NextFree(cl_heatbeams);
-
-		if (!b)
-		{
-			Com_Printf("beam list overflow!\n");
-			return;
-		}
-
-		/* this needs to be 100 to
-		   prevent multiple heatbeams
-		*/
-		tm = 100;
-	}
-
-	CL_Beams_Set(b, ent, 0, cl_mod_heatbeam,
-		start, end, ofs, tm);
 }
 
 static unsigned
@@ -931,14 +865,8 @@ CL_ParseTEnt(void)
 			ex->lightcolor[2] = 0.5;
 			ex->ent.angles[1] = (float)(randk() % 360);
 
-			if (type != TE_EXPLOSION1_BIG)
-			{
-				ex->ent.model = cl_mod_explo4;
-			}
-			else
-			{
-				ex->ent.model = cl_mod_explo4_big;
-			}
+			/* r_explode2 is expansion-only; use base r_explode. */
+			ex->ent.model = cl_mod_explo4;
 
 			if (frandk() < 0.5)
 			{
@@ -1008,7 +936,8 @@ CL_ParseTEnt(void)
 			break;
 
 		case TE_GRAPPLE_CABLE:
-			CL_ParseBeam(cl_mod_grapple_cable, true);
+			/* CTF model not shipped; consume the payload. */
+			CL_ParseBeam(NULL, true);
 			break;
 
 		case TE_WELDING_SPARKS:
@@ -1114,9 +1043,8 @@ CL_ParseTEnt(void)
 			break;
 
 		case TE_LIGHTNING:
-			ent = CL_ParseLightning(cl_mod_lightning);
-			S_StartSound(NULL, ent, CHAN_WEAPON, cl_sfx_lightning,
-				1, ATTN_NORM, 0);
+			/* Model not shipped; CL_ParseLightning consumes the payload. */
+			ent = CL_ParseLightning(NULL);
 			break;
 
 		case TE_DEBUGTRAIL:
@@ -1229,7 +1157,6 @@ CL_ParseTEnt(void)
 			MSG_ReadPos(&net_message, pos);
 			CL_ColorFlash(pos, 0, 150, -1, -1, -1);
 			CL_ColorExplosionParticles(pos, 0, 1);
-			S_StartSound(pos, 0, 0, cl_sfx_disrexp, 1, ATTN_NORM, 0);
 			break;
 
 		case TE_TELEPORT_EFFECT:
@@ -1350,57 +1277,19 @@ CL_AddBeams(void)
 		/* add new entities for the beams */
 		d = VectorNormalize(dist);
 
-		if (b->model == cl_mod_lightning)
-		{
-			model_length = 35.0;
-			d -= 20.0; /* correction so it doesn't end in middle of tesla */
-		}
-		else
-		{
-			model_length = 30.0;
-		}
+		model_length = 30.0;
 
 		steps = (float)ceil(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
 		Mem_Zero(&ent, sizeof(ent));
 
-		/* special case for lightning model .. if the real length
-		   is shorter than the model, flip it around & draw it
-		   from the end to the start. This prevents the model from
-		   going through the tesla mine (instead it goes through
-		   the target) */
-		if ((b->model == cl_mod_lightning) && (d <= model_length))
-		{
-			VectorCopy(b->end, ent.origin);
-			ent.model = b->model;
-			ent.flags = RF_FULLBRIGHT;
-
-			ent.angles[0] = pitch;
-			ent.angles[1] = yaw;
-			ent.angles[2] = (float)(randk() % 360);
-
-			V_AddEntity(&ent);
-
-			continue;
-		}
-
 		while (d > 0)
 		{
 			VectorCopy(org, ent.origin);
 			ent.model = b->model;
-
-			if (b->model == cl_mod_lightning)
-			{
-				ent.angles[0] = -pitch;
-				ent.angles[1] = yaw + 180.0f;
-			}
-			else
-			{
-				ent.angles[0] = pitch;
-				ent.angles[1] = yaw;
-			}
-
+			ent.angles[0] = pitch;
+			ent.angles[1] = yaw;
 			ent.angles[2] = (float)(randk() % 360);
 
 			V_AddEntity(&ent);

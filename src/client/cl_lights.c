@@ -31,7 +31,6 @@ typedef struct
 {
 	int length;
 	float value[3];
-	float map[MAX_QPATH];
 } clightstyle_t;
 
 /* 
@@ -105,14 +104,22 @@ CL_RunLightStyles(void)
 			continue;
 		}
 
-		if (ls->length == 1)
 		{
-			ls->value[0] = ls->value[1] = ls->value[2] = ls->map[0];
-		}
+			const char *s = cl.configstrings[CS_LIGHTS + i];
+			int len = (int)strlen(s);
+			char c;
+			float v;
 
-		else
-		{
-			ls->value[0] = ls->value[1] = ls->value[2] = ls->map[ofs % ls->length];
+			if (!len)
+			{
+				ls->length = 0;
+				ls->value[0] = ls->value[1] = ls->value[2] = 1.0;
+				continue;
+			}
+			ls->length = len;
+			c = s[(len == 1) ? 0 : (ofs % len)];
+			v = (float)(c - 'a') / (float)('m' - 'a');
+			ls->value[0] = ls->value[1] = ls->value[2] = v;
 		}
 	}
 }
@@ -121,7 +128,7 @@ void
 CL_SetLightstyle(int i)
 {
 	char *s;
-	int j, k;
+	int j;
 
 	if (!cl_lightstyle || i < 0 || i >= MAX_LIGHTSTYLES)
 		return;
@@ -130,11 +137,6 @@ CL_SetLightstyle(int i)
 
 	j = (int)strlen(s);
 	cl_lightstyle[i].length = j;
-
-	for (k = 0; k < j; k++)
-	{
-		cl_lightstyle[i].map[k] = (float)(s[k] - 'a') / (float)('m' - 'a');
-	}
 }
 
 void
