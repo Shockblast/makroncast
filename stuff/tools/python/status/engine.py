@@ -19,14 +19,14 @@ from pathlib import Path
 # ext -> short format label, mirroring model/formats.py FLAG_TO_FORMAT.
 EXT_TO_FMT = {
     ".wal": "wal", ".pcx": "pcx", ".tga": "tga", ".png": "png",
-    ".pvr": "pvr", ".dt": "dt", ".dds": "dxt",
+    ".pvr": "pvr", ".dds": "dxt",
     ".md2": "md2", ".mcmd2": "mcmd2", ".glowmask": "mcmd2",
     ".bsp": "bsp", ".ent": "ent", ".mcbsp": "mcbsp", ".flare": "flare",
     ".wav": "wav", ".ogg": "ogg", ".adpcm": "adpcm",
     ".cin": "cin", ".roq": "roq",
 }
 GROUPS = (
-    ("textures", ("wal", "pcx", "tga", "png", "pvr", "dt", "dxt")),
+    ("textures", ("wal", "pcx", "tga", "png", "pvr", "dxt")),
     ("models", ("md2", "mcmd2")),
     ("maps", ("bsp", "ent", "mcbsp", "flare")),
     ("sound", ("wav", "ogg", "adpcm")),

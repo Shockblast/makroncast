@@ -47,23 +47,9 @@ void R_SetSky(const char *name, float rotate, vec3_t axis)
 		char	fullname[MAX_QPATH];
 		const char *side = suf[i];
 
-		/* Try env/name_rt.tga */
-		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.tga", basename, side);
-		image = R_FindImage(fullname, it_sky);
-
 		/* Try env/name_rt.pcx */
-		if (!image)
-		{
-			Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
-
-		/* Try env/namert.tga */
-		if (!image)
-		{
-			Com_sprintf(fullname, sizeof(fullname), "env/%s%s.tga", basename, side);
-			image = R_FindImage(fullname, it_sky);
-		}
+		Com_sprintf(fullname, sizeof(fullname), "env/%s_%s.pcx", basename, side);
+		image = R_FindImage(fullname, it_sky);
 
 		/* Try env/namert.pcx (Standard Quake 2) */
 		if (!image)

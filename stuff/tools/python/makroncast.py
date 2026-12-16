@@ -9,7 +9,7 @@ from pipeline.flow import AssetPipeline
 
 
 cook_cmd = CommandDef("cook", "Cook/process game assets")
-cook_cmd.group("tex",         ["--png", "--pvr", "--dxt", "--dt"])
+cook_cmd.group("tex",         ["--png", "--pvr", "--dxt"])
 cook_cmd.group("snd",         ["--adpcm", "--wav", "--ogg"])
 cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
@@ -244,8 +244,8 @@ def _cmd_cook(args: list[str]):
         plan = sorted(g for g in
                       ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid")
                       if g in groups)
-        detail = {"tex": "(png={}, pvr={}, dxt={}, dt={})".format(
-                      f["--png"], f["--pvr"], f["--dxt"], f["--dt"]),
+        detail = {"tex": "(png={}, pvr={}, dxt={})".format(
+                      f["--png"], f["--pvr"], f["--dxt"]),
                   "snd": "(adpcm={}, wav={}, ogg={})".format(
                       f["--adpcm"], f["--wav"], f["--ogg"]),
                   "vid": "(roq={})".format(f["--roq"]),

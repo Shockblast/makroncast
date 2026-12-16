@@ -388,7 +388,7 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 
 #ifdef PLATFORM_DC
 	/* Extensionless requests (e.g. R_FindImage("sprites/f_flare0")) never
-	 * match the pcx/wal/m8/m32 branches below, so on a cooked disc they
+	 * match the pcx/wal branches below, so on a cooked disc they
 	 * always missed (PC resolves them via its retexturing branch, which
 	 * keys off namewe regardless of ext). Try the cooked formats first;
 	 * on failure fall through to the ext dispatch as before. */
@@ -398,12 +398,6 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 		Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
 		Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
 		image = LoadPVR(pvr_name, namewe, type);
-		if (!image)
-		{
-			Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
-			Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
-			image = LoadDT(pvr_name, namewe, type);
-		}
 		if (image)
 			return image;
 	}
@@ -480,12 +474,6 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 			Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
 			Q_strlcat(pvr_name, ".pvr", sizeof(pvr_name));
 			image = LoadPVR(pvr_name, namewe, type);
-			if (!image)
-			{
-				Q_strlcpy(pvr_name, namewe, sizeof(pvr_name));
-				Q_strlcat(pvr_name, ".dt", sizeof(pvr_name));
-				image = LoadDT(pvr_name, namewe, type);
-			}
 			return image;
 		}
 	#endif
@@ -493,14 +481,6 @@ R_LoadImage(const char *name, const char* namewe, const char *ext, imagetype_t t
 			{
 				image = LoadWal(namewe, type, load_image);
 			}
-		}
-		else if (!strcmp(ext, "m8"))
-		{
-			image = LoadM8(namewe, type, load_image);
-		}
-		else if (!strcmp(ext, "m32"))
-		{
-			image = LoadM32(namewe, type, load_image);
 		}
 	}
 
@@ -519,21 +499,6 @@ GetSkyImage(const char *skyname, const char* surfname, qboolean palettedtexture,
 			skyname, surfname);
 	image = find_image(pathname, it_sky);
 
-	/* Heretic 2 */
-	if (!image)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "pics/Skies/%s%s.m32",
-			skyname, surfname);
-		image = find_image(pathname, it_sky);
-	}
-
-	if (!image)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "pics/Skies/%s%s.m8",
-			skyname, surfname);
-		image = find_image(pathname, it_sky);
-	}
-
 	return image;
 }
 
@@ -549,19 +514,6 @@ GetTexImage(const char *name, findimage_t find_image)
 	/* Quake 2 */
 	Com_sprintf(pathname, sizeof(pathname), "textures/%s.wal", name);
 	image = find_image(pathname, it_wall);
-
-	/* Heretic 2 */
-	if (!image)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "textures/%s.m32", name);
-		image = find_image(pathname, it_wall);
-	}
-
-	if (!image)
-	{
-		Com_sprintf(pathname, sizeof(pathname), "textures/%s.m8", name);
-		image = find_image(pathname, it_wall);
-	}
 
 	/* Dedup fallback: textures relocated to textures/common/ by
 	   `mkdc dedup --apply` (with the mcbsp texinfo rewrite covering
@@ -580,18 +532,6 @@ GetTexImage(const char *name, findimage_t find_image)
 
 			Com_sprintf(pathname, sizeof(pathname), "textures/%s.wal", common);
 			image = find_image(pathname, it_wall);
-
-			if (!image)
-			{
-				Com_sprintf(pathname, sizeof(pathname), "textures/%s.m32", common);
-				image = find_image(pathname, it_wall);
-			}
-
-			if (!image)
-			{
-				Com_sprintf(pathname, sizeof(pathname), "textures/%s.m8", common);
-				image = find_image(pathname, it_wall);
-			}
 		}
 	}
 
@@ -701,19 +641,6 @@ R_FindPic(const char *name, findimage_t find_image)
 		/* Quake 2 */
 		Com_sprintf(pathname, sizeof(pathname), "pics/%s.pcx", name);
 		image = find_image(pathname, it_pic);
-
-		/* Heretic 2 */
-		if (!image)
-		{
-			Com_sprintf(pathname, sizeof(pathname), "pics/misc/%s.m32", name);
-			image = find_image(pathname, it_pic);
-		}
-
-		if (!image)
-		{
-			Com_sprintf(pathname, sizeof(pathname), "pics/misc/%s.m8", name);
-			image = find_image(pathname, it_pic);
-		}
 	}
 	else
 	{

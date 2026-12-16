@@ -67,11 +67,6 @@ typedef struct {
 #define PVRT_FMT_RGB565   1
 #define PVRT_FMT_ARGB4444 2
 
-/* DcTx fmt byte (note: order differs from PVRT). */
-#define DT_FMT_RGB565   0
-#define DT_FMT_ARGB1555 1
-#define DT_FMT_ARGB4444 2
-
 /* Sanity / layout. */
 #define PVR_TEX_MAX_EDGE 2048
 #define PVR_FOURCC_LEN 4
@@ -88,11 +83,6 @@ enum {
 	TEXPVR_VQ_TWID_MIP = 4,
 	TEXPVR_SMALL_VQ_TWID   = 16,
 	TEXPVR_SMALL_VQ_TWID_MIP = 17,
-};
-
-enum {
-	TEXDT_RAW    = 0,
-	TEXDT_VQ     = 0xFF,
 };
 
 #define PVR_CB_ENTRY_SIZE 8	/* 4 texels x 16-bit per codebook entry */
@@ -575,162 +565,12 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 #endif
 
 fail:
+	Com_LogFailure("LoadPVR: failed for %s\n", name);
+#ifdef PLATFORM_DC
+	Com_RequestLogFlush();
+#endif
 	FS_FreeFile(raw);
 	return NULL;
-}
-
-/*
- * LoadDT
- *
- * Reads a .dt file (DcTx format). Structure:
- *   bytes  0-3:  "DcTx" fourcc
- *   bytes  4-7:  total file size (uint32)
- *   bytes  8-11: type (byte0=fmt, byte2=VQ flag)
- *   bytes 12-13: width (uint16)
- *   bytes 14-15: height (uint16)
- *   bytes 16-19: flags
- *   bytes 20+:  pixel / VQ data
- *
- * Supports both VQ compressed and raw RGB stride textures (NPOT).
- */
-struct image_s*
-LoadDT(const char *name, const char* namewe, imagetype_t type)
-{
-#ifdef RENDERER_PVR
-	/* .dt (DcTx, UI atlas) uses the GLdc path; not needed for the F0 world
-	 * POC. The loader falls back to the WAL/PNG -> R_LoadPic (PVR) path. */
-	(void)name; (void)namewe; (void)type;
-	return NULL;
-#else
-	byte *raw = NULL;
-	int raw_size = FS_LoadFile(name, (void**)&raw);
-	if (!raw || raw_size <= 0)
-		return NULL;
-
-	/* Validate DcTx header (min 20 bytes: 12 hdr + 8 meta) */
-	if (raw_size < 20)
-		goto fail;
-	if (memcmp(raw, "DcTx", PVR_FOURCC_LEN) != 0)
-		goto fail;
-
-	uint32_t typ = *(uint32_t*)(raw + 8);
-	int vq_flag = (typ >> 16) & PVR_BYTE_MASK;
-	int fmt_byte = typ & PVR_BYTE_MASK;
-	uint16_t w = *(uint16_t*)(raw + 12);
-	uint16_t h = *(uint16_t*)(raw + 14);
-
-	/* Pixel data starts after 20-byte header */
-	byte *pixel_data = raw + 20;
-	int pixel_size = raw_size - 20;
-
-	if (w <= 0 || h <= 0 || w > PVR_TEX_MAX_EDGE || h > PVR_TEX_MAX_EDGE)
-		goto fail;
-
-	int q2id = qGL_NewTextureID();
-	if (q2id == 0)
-		goto fail;
-	GLuint texnum = qGL_TextureID(q2id);
-	glBindTexture(GL_TEXTURE_2D, texnum);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-
-	/* Nolerp parity with R_LoadPic: cooked files bypass the PCX/WAL
-	 * upload, which bakes NEAREST for unfiltered 2D. Without this every
-	 * vid_restart re-uploads LINEAR and the effect is lost until
-	 * R_TextureMode re-runs (cvar toggle). */
-	if (R_UploadNolerp(name, namewe, type))
-	{
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	}
-
-	/* Drain stale GL errors before uploading (see LoadPVR). */
-	while (glGetError() != GL_NO_ERROR)
-	{
-		/* discard */
-	}
-
-	if (vq_flag == TEXDT_VQ)
-	{
-		/* VQ compressed */
-		GLenum glfmt;
-		switch (fmt_byte) {
-		case DT_FMT_RGB565: glfmt = GL_COMPRESSED_RGB_565_VQ_TWID_KOS; break;
-		case DT_FMT_ARGB1555: glfmt = GL_COMPRESSED_ARGB_1555_VQ_TWID_KOS; break;
-		case DT_FMT_ARGB4444: glfmt = GL_COMPRESSED_ARGB_4444_VQ_TWID_KOS; break;
-		default: goto fail;
-		}
-
-		glCompressedTexImage2DARB(GL_TEXTURE_2D, 0, glfmt,
-			w, h, 0, pixel_size, pixel_data);
-	}
-	else
-	{
-		/* Raw RGB - use glTexImage2D */
-		GLenum glfmt, gltype;
-		switch (fmt_byte) {
-		case 0:
-			glfmt = GL_RGB;
-			gltype = GL_UNSIGNED_SHORT_5_6_5;
-			break;
-		case 1:
-			glfmt = GL_RGBA;
-			gltype = GL_UNSIGNED_SHORT_1_5_5_5_REV;
-			break;
-		case 2:
-			glfmt = GL_RGBA;
-			gltype = GL_UNSIGNED_SHORT_4_4_4_4;
-			break;
-		default:
-			goto fail;
-		}
-
-		/* Disable twiddle for NPOT (stride) textures */
-		glEnable(GL_TEXTURE_TWIDDLE_KOS);
-		if ((w & (w - 1)) != 0 || (h & (h - 1)) != 0)
-			glDisable(GL_TEXTURE_TWIDDLE_KOS);
-
-		glTexImage2D(GL_TEXTURE_2D, 0, glfmt, w, h, 0, glfmt, gltype, pixel_data);
-	}
-
-	if (glGetError() != GL_NO_ERROR)
-	{
-		qGL_ReleaseTextureID(q2id);
-		goto fail;
-	}
-
-	struct image_s *image = R_FindFreeImage();
-	if (!image)
-	{
-		qGL_ReleaseTextureID(q2id);
-		goto fail;
-	}
-
-	Q_strlcpy(image->name, name, sizeof(image->name));
-	image->type = type;
-	image->width = w;
-	image->height = h;
-	image->asset_width = w;
-	image->asset_height = h;
-	image->upload_width = w;
-	image->upload_height = h;
-	image->scale_u = 1.0f;
-	image->scale_v = 1.0f;
-	image->sl = 0.0f;
-	image->tl = 0.0f;
-	image->sh = 1.0f;
-	image->th = 1.0f;
-	image->texnum = q2id;
-	image->fmt = (vq_flag == TEXDT_VQ) ? FMT_VQ : FMT_NONE;
-	image->registration_sequence = registration_sequence;
-
-	FS_FreeFile(raw);
-	return image;
-
-fail:
-	FS_FreeFile(raw);
-	return NULL;
-#endif /* RENDERER_PVR */
 }
 
 #endif /* PLATFORM_DC */

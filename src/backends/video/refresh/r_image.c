@@ -383,9 +383,9 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	{
 		/* NOTE: only positive results are cached. A NULL (miss) is
 		 * never stored: callers like R_SetSky probe several
-		 * extensions that strip to the same key (a.tga then a.pcx),
-		 * and a cached miss from the .tga attempt would block the
-		 * .pcx attempt that succeeds. */
+		 * extensions that strip to the same key, and a cached miss
+		 * from the first attempt would block the later one that
+		 * succeeds. */
 		image = slot->image;
 		if (image)
 		{

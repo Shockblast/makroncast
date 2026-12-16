@@ -742,7 +742,6 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SV_SpawnServer(level, spawnpoint, ss_demo, attractloop, loadgame, isautosave);
 	}
 	else if (ext && (!strcmp(ext, ".pcx") ||
-					!strcmp(ext, ".tga") ||
 					!strcmp(ext, ".jpg") ||
 					!strcmp(ext, ".png")))
 	{

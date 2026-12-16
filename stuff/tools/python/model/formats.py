@@ -15,7 +15,6 @@ TEX_SOURCE_PCX = FormatGroup("pcx", frozenset({".pcx"}))
 TEX_SOURCE_TGA = FormatGroup("tga", frozenset({".tga"}))
 TEX_INTERMEDIATE = FormatGroup("png", frozenset({".png"}))
 TEX_DREAMCAST_PVR = FormatGroup("pvr", frozenset({".pvr"}))
-TEX_DREAMCAST_DT = FormatGroup("dt", frozenset({".dt"}))
 TEX_PC_DDS = FormatGroup("dxt", frozenset({".dds"}))
 MODEL_MD2 = FormatGroup("md2", frozenset({".md2", ".glowmask"}))
 MODEL_MCMD2 = FormatGroup("mcmd2", frozenset({".mcmd2", ".glowmask"}))
@@ -31,7 +30,7 @@ VID_SOURCE_CIN = FormatGroup("cin", frozenset({".cin"}))
 VID_ROQ = FormatGroup("roq", frozenset({".roq"}))
 
 TEX_FORMAT_GROUPS = (Q2_NATIVE, TEX_SOURCE_WAL, TEX_SOURCE_PCX, TEX_SOURCE_TGA,
-                     TEX_INTERMEDIATE, TEX_DREAMCAST_PVR, TEX_DREAMCAST_DT, TEX_PC_DDS,
+                     TEX_INTERMEDIATE, TEX_DREAMCAST_PVR, TEX_PC_DDS,
                      MODEL_MD2, MODEL_MCMD2, MODEL_SP2, MAP_BSP)
 SND_FORMAT_GROUPS = (Q2_NATIVE, SND_SOURCE_WAV, SND_SOURCE_OGG, SND_ADPCM)
 VID_FORMAT_GROUPS = (Q2_NATIVE, VID_SOURCE_CIN, VID_ROQ)
@@ -46,7 +45,7 @@ MIRROR_MAP_SUBDIRS = ("maps",)
 
 FLAG_TO_FORMAT = {
     "wal": TEX_SOURCE_WAL, "pcx": TEX_SOURCE_PCX, "tga": TEX_SOURCE_TGA,
-    "png": TEX_INTERMEDIATE, "pvr": TEX_DREAMCAST_PVR, "dt": TEX_DREAMCAST_DT,
+    "png": TEX_INTERMEDIATE, "pvr": TEX_DREAMCAST_PVR,
     "dxt": TEX_PC_DDS, "md2": MODEL_MD2, "mcmd2": MODEL_MCMD2, "sp2": MODEL_SP2,
     "bsp": MAP_BSP, "ent": MAP_ENT,
     "mcbsp": MAP_MCBSP, "flare": MAP_FLARE, "flares": MAP_FLARE,

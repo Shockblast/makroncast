@@ -201,7 +201,7 @@ void SCR_PlayCinematic(char *arg) {
 	cl.cinematicframe = 0;
 	dot = strstr(arg, ".");
 
-	if (dot && (!strcmp(dot, ".pcx") || !strcmp(dot, ".tga") ||
+	if (dot && (!strcmp(dot, ".pcx") ||
 		!strcmp(dot, ".jpg") || !strcmp(dot, ".png"))) {
 		cvar_t *r_retexturing = Cvar_Get("r_retexturing", "1", CVAR_ARCHIVE);
 		char namewe[256];
@@ -211,8 +211,7 @@ void SCR_PlayCinematic(char *arg) {
 
 		if (r_retexturing->value) {
 			int w=0,h=0,bpp=32;
-			pic = load_hicolor(namewe, "tga", &w, &h, &palette, &bpp);
-			if (!pic) pic = load_hicolor(namewe, "jpg", &w, &h, &palette, &bpp);
+			pic = load_hicolor(namewe, "jpg", &w, &h, &palette, &bpp);
 			if (!pic) pic = load_hicolor(namewe, "png", &w, &h, &palette, &bpp);
 #ifdef PLATFORM_PC
 			if (!pic) {

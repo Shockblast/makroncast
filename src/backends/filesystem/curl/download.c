@@ -401,7 +401,7 @@ static void CL_CheckAndQueueDownload(char *path)
 
 	// Filter out all filetypes not understood by Quake II.
 	if (!pak && strcmp(ext, "pcx") && strcmp(ext, "wal") && strcmp(ext, "wav") && strcmp(ext, "md2") &&
-		strcmp(ext, "sp2") && strcmp(ext, "tga") && strcmp(ext, "png") && strcmp(ext, "jpg") &&
+		strcmp(ext, "sp2") && strcmp(ext, "png") && strcmp(ext, "jpg") &&
 		strcmp(ext, "bsp") && strcmp(ext, "ent") && strcmp(ext, "txt") && strcmp(ext, "dm2") &&
 		strcmp(ext, "loc"))
 	{

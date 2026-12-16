@@ -32,7 +32,7 @@ void R_ScreenShot(void)
 	/* Bridge to active renderer implementation */
 	R_GetScreenPixels(buffer, w, h);
 
-	/* Pass to engine core to write the file (scr00.pcx, etc) */
+	/* Pass to engine core to write the file (scrnshot/shotNNNN.tga) */
 	VID_WriteScreenshot(w, h, 3, buffer);
 
 	Mem_Free(buffer);

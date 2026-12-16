@@ -57,7 +57,7 @@ GLuint qGL_TextureID(int q2id)
  * The Dreamcast refresh remaps every glBindTexture() through qGL_TextureID()
  * (see gl/header/local.h), so textures created externally with a raw
  * glGenTextures() id would be rebound to a different, empty texture on draw
- * (rendering white). LoadPVR/LoadDT must go through this registry instead.
+ * (rendering white). LoadPVR must go through this registry instead.
  */
 int
 qGL_NewTextureID(void)

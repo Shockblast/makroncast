@@ -356,17 +356,6 @@ def convert_single(file_info):
         if kw.get("dither", 0.0):
             cmd.extend(["-d", str(kw["dither"])])
 
-    elif output_fmt == "dt":
-        ext = ".dt"
-        fmt_dt = kw.get("fmt", "AUTO")
-        cmd = [pvr_tool, "-i", filename, "-o", base_name + ext, "-f", fmt_dt]
-        if not pot:
-            cmd.append("-s")
-        if kw.get("mip", False):
-            cmd.append("-m")
-        if kw.get("dither", 0.0):
-            cmd.extend(["-d", str(kw["dither"])])
-
     else:
         return {"ok": False, "rel": rel, "src_ext": "PNG", "error": f"unknown format {output_fmt}"}
 
@@ -443,7 +432,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="PNG → PVR/DT/DDS converter")
     parser.add_argument("directory", nargs="?", default=".")
-    parser.add_argument("--fmt", default="pvr", choices=["pvr", "dt", "dds"])
+    parser.add_argument("--fmt", default="pvr", choices=["pvr", "dds"])
     parser.add_argument("--tex-fmt", default="rgb565")
     parser.add_argument("--no-vq", action="store_true")
     parser.add_argument("--cb", default="256")

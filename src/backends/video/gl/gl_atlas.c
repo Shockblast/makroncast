@@ -128,16 +128,10 @@ void R_InitAtlas(const char *def_path)
 				}
 
 #ifdef PLATFORM_DC
-				// Try .pvr first, then .dt
 				{
 					char load_path[ATLAS_PVR_PATH_MAX];
 					Com_sprintf(load_path, sizeof(load_path), "%s%s.pvr", dir, atlas_pvr);
 					image_t *atlas_img = LoadPVR(load_path, "ui_atlas", it_pic);
-					if (!atlas_img)
-					{
-						Com_sprintf(load_path, sizeof(load_path), "%s%s.dt", dir, atlas_pvr);
-						atlas_img = LoadDT(load_path, "ui_atlas", it_pic);
-					}
 					if (!atlas_img)
 					{
 						Com_DPrintf("R_InitAtlas: Failed to load '%s'\n", atlas_pvr);

@@ -901,7 +901,6 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 		} fallbacks[] = {
 			{".wav",  ".adpcm",  false},
 			{".pcx",  ".dds",    false},
-			{".tga",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".mcbsp",   true},
 			{".md2",  ".mcmd2",   true},
@@ -916,7 +915,6 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 		} fallbacks[] = {
 			{".wav",  ".adpcm",  false},
 			{".pcx",  ".pvr",    false},
-			{".tga",  ".pvr",    false},
 			{".wal",  ".pvr",    false},
 			{".bsp",  ".mcbsp",   true},
 			{".md2",  ".mcmd2",   true},

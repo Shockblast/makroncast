@@ -5,7 +5,7 @@ define all flags once and get structured parsing + auto-help.
 
 Usage:
     cook_cmd = CommandDef("cook", "Convert/process game assets")
-    cook_cmd.group("tex", ["--png", "--pvr", "--dxt", "--dt"])
+    cook_cmd.group("tex", ["--png", "--pvr", "--dxt"])
     cook_cmd.group("snd", ["--adpcm", "--wav", "--ogg"])
     cook_cmd.flag("--jobs", type="value", short="-j")
     cook_cmd.flag("--remove", type="bool")
