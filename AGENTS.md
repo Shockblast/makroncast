@@ -161,7 +161,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | `REFRESH_LOADER_OBJS_` | Renderer-agnostic geometry builders: `r_bsp`, `r_mcbsp`, `r_lightmap` |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (16 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
 | `GL_OBJS_` | GL renderer (`gl_atlas`, `gl_buffer`, `gl_cvar`, `gl_draw`, `gl_flare`, `gl_image`, `gl_light`, `gl_lightmap`, `gl_main`, `gl_mesh`, `gl_misc`, `gl_scrap`, `gl_surf`, `gl_warp`) |
-| `PVR_OBJS_` | Native PVR renderer, DC-only (`objs_dreamcast.mk`: 20 modules incl. `pvr_flare`, `pvr_shadow`, `pvr_glstub`) |
+| `PVR_OBJS_` | Native PVR renderer, DC-only (`objs_dreamcast.mk`: 19 modules incl. `pvr_flare`, `pvr_shadow`; `pvr_glstub` only with `WITH_SDL2=yes`) |
 | `EDITOR_OBJS_` | In-game flare editor, PC-only (`src/editor/`, linked with `make EDITOR=1` → `-DFLARE_EDITOR`) |
 | `METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
 | `METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
@@ -205,7 +205,7 @@ Both modes compile into the same `quake2/` mirror with suffixed names:
 The refresh (renderer) system has a shared core plus two submission backends, selected at link time
 via `BUILD_TYPE` (`./mkdc --rend pvr|gldc`; `gl` is PC-only):
 `gl` → `GL_OBJS_` + `-DRENDERER_GL` (DC target `*_gldc_*` + `-DDC_GLDC`);
-`pvr` → `PVR_OBJS_` + `-DRENDERER_PVR`, strips `-lGL` (`pvr_glstub.c` satisfies stray GL refs).
+`pvr` → `PVR_OBJS_` + `-DRENDERER_PVR`, strips `-lGL` (`pvr_glstub.c` only linked with `WITH_SDL2=yes` to satisfy SDL2-DC GL refs).
 
 - **Shared** (`refresh/` + `models/` + `textures/` + `utils/`, always linked):
   managers (`r_image`, `r_model`, `r_alias`, `r_world`, `r_cull`, `r_sky`, `r_warp`,
@@ -298,7 +298,7 @@ reader that is bit-exact vs the lab loop — differential harness:
 `r_dynamic`), `pvr_cvar.c` (`pvr_*`), `pvr_backend.c` / `pvr_context.c` / `pvr_alloc.c`
 (TA submission, frame context), `pvr_clip.c` / `pvr_rmath.c` (near-plane clip,
 SH-4 math), `pvr_image.c` / `pvr_lightmap.c` (upload), `pvr_flare.c`, `pvr_shadow.c`,
-`pvr_glstub.c` (stubs for stray GL refs — PVR builds link no `-lGL`). The rest mirror
+`pvr_glstub.c` (stubs for SDL2-DC GL refs, linked only with `WITH_SDL2=yes` — PVR links no `-lGL`). The rest mirror
 the shared modules (`alias`, `sprite`, `draw`, `particle`, `sky`, `warp`, `light`).
 
 ### Light flares (`r_flare`)

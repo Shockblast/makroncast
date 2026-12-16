@@ -89,8 +89,15 @@ PVR_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_flare.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_sky.o \
 	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_draw.o \
-	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o \
-	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
+	$(MAKRONCAST_SRC)/backends/video/pvr/pvr_lightmap.o
+
+# SDL2-DC's static library references GLdc/GL symbols even for the native PVR
+# renderer (which filters -lGL). pvr_glstub.c only exists to satisfy those
+# references when WITH_SDL2=yes; default Maple/PVR builds link no SDL2 and
+# don't compile/link the stub.
+ifeq ($(WITH_SDL2),yes)
+PVR_OBJS_ += $(MAKRONCAST_SRC)/backends/video/pvr/pvr_glstub.o
+endif
 
 # Sound backend selected by SND_BACKEND (default aica, native):
 #   aica → native KOS snd_sfx_* (aica/aica_dc, no ALDC; music/cine stay in
