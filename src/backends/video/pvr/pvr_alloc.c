@@ -64,6 +64,9 @@ void *PVR_VramAlloc(unsigned bytes)
 	if (!ptr) {
 		Com_Printf("PVR_VramAlloc FAIL %u bytes (avail=%zu tracked=%zu)\n",
 			   bytes, pvr_mem_available(), pvr_alloc_used);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		return NULL;
 	}
 

@@ -2,6 +2,7 @@
 #include "../hal_fs.h"
 #include <kos.h>
 #include <kos/mutex.h>
+#include <fat/fs_fat.h>
 #include <stdio.h>
 #include <stdint.h>
 
@@ -196,6 +197,22 @@ int IO_FClose(FILE *stream)
 
 	mutex_lock(&io_mutex);
 	rv = fs_close(fd);
+	mutex_unlock(&io_mutex);
+	return rv;
+}
+
+/*
+ * IO_FSync (Dreamcast SD flush)
+ * Durability barrier for qconsole.log: fs_fat_sync flushes libkosfat's
+ * dirty clusters/directory entries so logs survive a reset or crash.
+ * Takes io_mutex so it cannot race the music I/O thread's fs_* calls.
+ */
+int IO_FSync(void)
+{
+	int rv;
+
+	mutex_lock(&io_mutex);
+	rv = fs_fat_sync("/sd");
 	mutex_unlock(&io_mutex);
 	return rv;
 }

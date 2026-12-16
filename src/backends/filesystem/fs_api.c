@@ -962,7 +962,12 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 		/* Load attempts only (buffer != NULL): silent -1 here hid
 		 * real drops (present-on-disc files failing to load). */
 		if (size < 0 && buffer)
-			Com_DPrintf("FS_LoadFile: open failed for '%s'\n", path);
+		{
+			Com_LogFailure("FS_LoadFile: open failed for '%s'\n", path);
+#ifdef PLATFORM_DC
+			Com_RequestLogFlush();
+#endif
+		}
 
 		return size;
 	}
@@ -996,8 +1001,11 @@ load_file:
 	}
 
 	if (!buf) {
-		Com_DPrintf("FS_LoadFile: alloc %d failed for '%s' (%s)\n",
+		Com_LogFailure("FS_LoadFile: alloc %d failed for '%s' (%s)\n",
 			size + pad, path, use_hunk ? "hunk" : "zone");
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		FS_FCloseFile(f);
 		if (buffer) *buffer = NULL;
 		return -1;
@@ -1036,8 +1044,11 @@ load_file:
 			 * block can't be freed; it is reclaimed on the next clear).
 			 * Callers already handle NULL ("not found" DROP or graceful
 			 * fallback), both clearer than a magic mismatch. */
-			Com_DPrintf("FS_LoadFile: short read %d/%d persisted for '%s'\n",
+			Com_LogFailure("FS_LoadFile: short read %d/%d persisted for '%s'\n",
 				got, size, load_path);
+#ifdef PLATFORM_DC
+			Com_RequestLogFlush();
+#endif
 			if (buffer)
 				*buffer = NULL;
 

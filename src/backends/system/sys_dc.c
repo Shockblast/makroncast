@@ -64,6 +64,7 @@ void OS_DebugPrintf(const char *fmt, va_list args) {
 void OS_Reboot(void)
 {
 	CL_Shutdown();
+	Com_LogFlushClose();
 	Qcommon_Shutdown();
 	Sys_DebugPrintf("Rebooting...\n");
 	arch_reboot();
@@ -99,12 +100,7 @@ void OS_Error(const char *error_msg)
 void OS_Quit(void)
 {
 	CL_Shutdown();
-
-	if (logfile)
-	{
-		IO_FClose(logfile);
-		logfile = NULL;
-	}
+	Com_LogFlushClose();
 	Qcommon_Shutdown();
 	Sys_DebugPrintf("------------------------------------\n");
 	

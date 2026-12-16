@@ -227,6 +227,9 @@ void PVR_UploadTextureVQ(image_t *img, const void *vq_data, size_t vq_size,
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes)\n",
 			   img->name, w, h, vq_size);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		img->pvr_fmt = 0;
 		img->vram_bytes = 0;
 		return;
@@ -265,6 +268,9 @@ void PVR_UploadTextureRawStride(image_t *img, const void *raw_data,
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, %zu bytes raw)\n",
 			   img->name, w, h, raw_size);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		img->pvr_fmt = 0;
 		img->vram_bytes = 0;
 		return;
@@ -369,6 +375,9 @@ void PVR_UploadTexture(image_t *img, const void *rgba, int w, int h, int has_alp
 	vram = PVR_VramAllocStalePurge((unsigned)size);
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d)\n", img->name, w, h);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		Z_Free(buf);
 		img->pvr_fmt = 0;
 		img->vram_bytes = 0;
@@ -422,6 +431,9 @@ void PVR_UploadTextureIndexed(image_t *img, const byte *indices, int w, int h,
 	if (!vram) {
 		Com_Printf("PVR: out of VRAM for %s (%dx%d, paletted)\n",
 			   img->name, w, h);
+#ifdef PLATFORM_DC
+		Com_RequestLogFlush();
+#endif
 		img->pvr_fmt = 0;
 		img->vram_bytes = 0;
 		return;

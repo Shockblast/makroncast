@@ -14,5 +14,8 @@ size_t IO_FWrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 int    IO_FSeek(FILE *stream, long offset, int whence);
 long   IO_FTell(FILE *stream);
 int    IO_FClose(FILE *stream);
+#ifdef PLATFORM_DC
+int    IO_FSync(void);
+#endif
 
 #endif /* BRIDGE_FS_H */

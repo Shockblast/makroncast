@@ -60,6 +60,11 @@ Con_ToggleConsole_f(void)
 	/* Makroncast: if console is open, always allow closing */
 	if (cls.key_dest == key_console)
 	{
+#ifdef PLATFORM_DC
+		/* Persist anything printed to the console (reports, mem_stats,
+		 * load failures) before returning to the game. */
+		Com_SyncLog();
+#endif
 		M_ForceMenuOff();
 		Cvar_Set("paused", "0");
 		return;

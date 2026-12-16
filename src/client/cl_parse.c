@@ -860,6 +860,14 @@ CL_ParseFrame(void)
 
 			cl.sound_prepped = true;
 
+#ifdef PLATFORM_DC
+			/* All client precaches/loads are done by the time the first
+			 * active frame arrives: persist the map-load log to SD so a
+			 * later HW trap/reset still leaves it on the card. Also enables
+			 * debounced failure flushes for post-load lazy-load errors. */
+			Com_LogMapReady();
+#endif
+
 			if (paused_at_load)
 			{
 				if (cl_loadpaused->value == 1)

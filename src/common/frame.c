@@ -225,6 +225,10 @@ Qcommon_Mainloop(void)
 		oldtime = newtime;
 
 #ifdef PLATFORM_DC
+		/* Persist deferred load-failure log lines (debounced in
+		 * clientserver.c; only does I/O when a failure was logged). */
+		Com_LogFlushTick();
+
 		if (!stack_overflow_warned && MEM_GameStackOverflowed())
 		{
 			stack_overflow_warned = 1;

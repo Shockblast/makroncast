@@ -5,8 +5,10 @@
 #include <stdio.h>
 
 #ifdef PLATFORM_DC
+#include "../hal_fs.h"
 /* cl_metrics.c, weak: absent in dedicated builds. */
 extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
+extern FILE *logfile;
 #endif
 
 /*
@@ -49,8 +51,18 @@ void Sys_Error(const char *error, ...)
 	va_end(argptr);
 
 #ifdef PLATFORM_DC
-	if (Frz_CrashReport)
-		Frz_CrashReport("sys_error", string);
+	/* Flush fatal text first so CRASH can record the qconsole status,
+	 * then let the crash report append to the console log and flush/close
+	 * before OS_Error. Com_Error(ERR_FATAL) already closed it. */
+	if (!Com_LogIsClosed())
+	{
+		Com_Printf("FATAL ERROR: %s\n", string);
+		(void)Com_LogFlush(1);
+		if (Frz_CrashReport)
+			Frz_CrashReport("sys_error", string);
+		(void)Com_LogFlush(1);
+		Com_LogFlushClose();
+	}
 #endif
 
 	OS_Error(string);
