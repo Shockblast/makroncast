@@ -400,6 +400,75 @@ SV_ShutdownGameProgs(void)
 /*
  * Init the game subsystem for a new map
  */
+/*
+ * Per-map string arena (TAG_LEVEL).
+ *
+ * Entity spawn strings are tiny (mostly 4-20 bytes). The managed heap
+ * charges a 32-byte header + 32-byte minimum payload per block, so power2's
+ * ~2600 entity strings cost ~163 KiB instead of ~24 KiB of real bytes.
+ * Carve them from 4 KiB TAG_LEVEL chunks instead; GAME_FreeTags(TAG_LEVEL)
+ * resets the arena and frees every chunk wholesale at map change.
+ * Individual Z_Free() users (ai_data/move_data/VMU temp) keep using
+ * GAME_TagMalloc so they remain ordinary freeable blocks.
+ */
+#define LEVEL_STRING_CHUNK		4096u
+#define LEVEL_STRING_MAX_CHUNKS	64
+
+static int level_string_chunks;
+static byte *level_string_cur;
+static size_t level_string_left;
+
+static void
+GAME_LevelStringsReset(void)
+{
+	level_string_chunks = 0;
+	level_string_cur = NULL;
+	level_string_left = 0;
+}
+
+void *
+GAME_LevelStringAlloc(size_t size)
+{
+	size_t need;
+	byte *p;
+
+	if (size == 0)
+	{
+		return NULL;
+	}
+
+	need = (size + 3u) & ~(size_t)3u;
+
+	/* Oversized string: rare; let the regular tag allocator own it. */
+	if (need > LEVEL_STRING_CHUNK)
+	{
+		return Z_TagMalloc(size, TAG_LEVEL);
+	}
+
+	if (!level_string_cur || level_string_left < need)
+	{
+		if (level_string_chunks >= LEVEL_STRING_MAX_CHUNKS)
+		{
+			return NULL;
+		}
+
+		p = Z_TagMalloc(LEVEL_STRING_CHUNK, TAG_LEVEL);
+		if (!p)
+		{
+			return NULL;
+		}
+
+		level_string_chunks++;
+		level_string_cur = p;
+		level_string_left = LEVEL_STRING_CHUNK;
+	}
+
+	p = level_string_cur;
+	level_string_cur += need;
+	level_string_left -= need;
+	return p;
+}
+
 void *
 GAME_TagMalloc(int size, int tag)
 {
@@ -430,6 +499,11 @@ GAME_FreeTags(int tag)
 			__func__, tag);
 
 		return;
+	}
+
+	if (tag == TAG_LEVEL)
+	{
+		GAME_LevelStringsReset();
 	}
 
 	Z_FreeTags((unsigned short)tag);

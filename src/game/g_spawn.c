@@ -104,7 +104,7 @@ ED_NewString(const char *string)
 
 	l = strlen(string) + 1;
 
-	newb = GAME_TagMalloc(l, TAG_LEVEL);
+	newb = GAME_LevelStringAlloc(l);
 	if (!newb)
 	{
 		/* OOM here used to strcpy() into NULL (trap/hang on HW);

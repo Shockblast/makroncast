@@ -43,6 +43,7 @@ const char *SV_VMU_GetLightstyle(int style);	/* live CS_LIGHTS+style */
 void GAME_StartSound(const edict_t *entity, int channel, int sound_num,
 		float volume, float attenuation, float timeofs);
 void *GAME_TagMalloc(int size, int tag);
+void *GAME_LevelStringAlloc(size_t size);
 void GAME_FreeTags(int tag);
 void GAME_WriteChar(int c);
 void GAME_WriteByte(int c);

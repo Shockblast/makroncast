@@ -852,7 +852,8 @@ ReadString(FILE *f, int len, int tag)
 		return NULL;
 	}
 
-	s = GAME_TagMalloc(len + 1, tag);
+	s = (tag == TAG_LEVEL) ? GAME_LevelStringAlloc((size_t)len + 1) :
+		GAME_TagMalloc(len + 1, tag);
 	if (!s)
 	{
 		fclose(f);
