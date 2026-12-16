@@ -29,6 +29,7 @@ color = disabled #7f7f7f
     action "performance tools..."  pushmenu diagnostics
     action "cheats & testing..."   pushmenu testing
     blank
+    toggle "Developer"             $developer
     action "system settings..."    pushmenu options
     blank
     action "PROD menu (mkdc.menu)" "menu_load mkdc.menu"
@@ -40,9 +41,9 @@ color = disabled #7f7f7f
     cursor = glyph
     title = "Benchmark Suite"
     action ">> CAMPAIGN START <<"     "skill 3 ; map base1"
-    action ">> WASTE1 START <<"       "skill 3 ; map waste1"
     action ">> POWER2 START <<"       "skill 3 ; map POWER2"
-    action ">> TRAIN START <<"       "skill 3 ; map train"
+    action ">> All Maps <<"           "pushmenu allmaps"
+    blank
     action ">> PLAY IDLOG <<"         "map idlog.cin"
     action ">> PLAY INTRO <<"         "map ntro.cin"
     blank
@@ -58,6 +59,49 @@ color = disabled #7f7f7f
     action "9.  npot textures"           "map bench_npot"
     action "10. fog test"                "map bench_fog"
     action "11. transparency overlap"    "map bench_overlap"
+
+[allmaps]
+    cursor = glyph
+    title = "All Maps"
+    action "Outer Base"         "skill 3 ; map base1"
+    action "Installation"       "skill 3 ; map base2"
+    action "Comm Center"        "skill 3 ; map base3"
+    action "Lost Station"       "skill 3 ; map train"
+    action "Ammo Depot"         "skill 3 ; map bunk1"
+    action "Supply Station"     "skill 3 ; map ware1"
+    action "Warehouse"          "skill 3 ; map ware2"
+    action "Main Gate"          "skill 3 ; map jail1"
+    action "Detention Center"   "skill 3 ; map jail2"
+    action "Security Complex"   "skill 3 ; map jail3"
+    action "Torture Chambers"   "skill 3 ; map jail4"
+    action "Guard House"        "skill 3 ; map jail5"
+    action "Grid Control"       "skill 3 ; map security"
+    action "Mine Entrance"      "skill 3 ; map mintro"
+    action "Upper Mines"        "skill 3 ; map mine1"
+    action "Bore Hole"          "skill 3 ; map mine2"
+    action "Drilling Area"      "skill 3 ; map mine3"
+    action "Lower Mines"        "skill 3 ; map mine4"
+    action "Receiving Center"   "skill 3 ; map fact1"
+    action "Processing Plant"   "skill 3 ; map fact2"
+    action "Sudden Death"       "skill 3 ; map fact3"
+    action "Power Plant"        "skill 3 ; map power1"
+    action "The Reactor"        "skill 3 ; map power2"
+    action "Cooling Facility"   "skill 3 ; map cool1"
+    action "Toxic Waste Dump"   "skill 3 ; map waste1"
+    action "Pumping Station 1"  "skill 3 ; map waste2"
+    action "Pumping Station 2"  "skill 3 ; map waste3"
+    action "Big Gun"            "skill 3 ; map biggun"
+    action "Outer Hangar"       "skill 3 ; map hangar1"
+    action "Inner Hangar"       "skill 3 ; map hangar2"
+    action "Research Lab"       "skill 3 ; map lab"
+    action "Launch Command"     "skill 3 ; map command"
+    action "Outlands"           "skill 3 ; map strike"
+    action "Comm Satellite"     "skill 3 ; map space"
+    action "Outer Courts"       "skill 3 ; map city1"
+    action "Lower Palace"       "skill 3 ; map city2"
+    action "Upper Palace"       "skill 3 ; map city3"
+    action "Inner Chamber"      "skill 3 ; map boss1"
+    action "Final Showdown"     "skill 3 ; map boss2"
 
 [diagnostics]
     cursor = glyph
@@ -143,18 +187,30 @@ color = disabled #7f7f7f
 #ifdef ENABLE_METRICS
     action "mem peaks"             "mem_peaks"
     action "mem stack"             "mem_stack"
+    action "mem buffers (static)"  "mem_buffers static"
+    action "mem regions (static)"  "mem_regions static"
+    action "mem fragmentation"     "mem_analyze"
+    action "fs paths + open handles" "path"
     action "pvr stats"           "pvr_stats"
     action "metrics dump"         "metrics_dump"
-    action "save metrics dump (vmu)" "metrics_dump_vmu"
+    action "save metrics dump (SD)" "metrics_dump_save"
     field "run note (1 token)"      $mload_note
     action "load report"            "loadreport"
-    action "save load report (vmu)" "loadreport_save"
+    action "save load report (SD)" "loadreport_save"
 #endif
+#ifdef PLATFORM_DC
+    values "log file (SD)"        $logfile "0-off" "1-overwrite" "2-overwrite" "3-append"
+    action "save logs to SD (diagnose)" "savelogs"
+    action "flush log to SD"      "logflush"
+    action "SD info"              "sdinfo"
+#endif
+    action "soundinfo (SPU)"      "soundinfo"
     action "soundlist"           "soundlist"
     action "music info"           "music info"
     action "texture list"        "imagelist"
+    action "model list"        "modellist"
     action "freeze report"        "frzreport"
-    action "save freeze report (vmu)" "frzreport_save"
+    action "save freeze report (SD)" "frzreport_save"
     action "cvarlist"            "cvarlist"
 
 [testing]
@@ -165,6 +221,7 @@ color = disabled #7f7f7f
     action "god mode"            "god"
     action "noclip"              "noclip"
     action "notarget"            "notarget"
+    values "music (s_music)"     $s_music "0-off" "1-on"
     blank
     separator "vmu saves"
     toggle "vmu debug traces"  $vmu_debug
@@ -201,6 +258,7 @@ color = disabled #7f7f7f
     toggle "vsync"     $r_vsync
 #endif
     pairs "menu text scale" $r_menu_text_scale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
+    pairs "console text scale" $r_consolescale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
     blank
     /* Diagnóstico restart negro (menu-only): tras vid_restart vuelca el
        estado del renderer y del menú al serial ~10 frames después
@@ -217,8 +275,10 @@ color = disabled #7f7f7f
     toggle "shuffle tracks"      $s_music_shuffle
     toggle "pause with game"     $s_music_pausewithgame
     toggle "music HW ADPCM"      $s_music_hwadpcm
+    toggle "music I/O thread"    $s_music_iothread
     range "music ring KB"        $s_music_buffersize 8 32 8
     action "> reload music <"    "s_music 0; wait; wait; s_music 1"
+    action "> APPLY CHANGES <"   "snd_restart; wait; wait; wait; wait; wait; wait; wait; wait; wait; wait; imagelist; pvr_stats; menu_info"
 
 [effects]
     cursor = glyph
