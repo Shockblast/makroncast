@@ -321,7 +321,8 @@ void Bitmap_Draw(menuCommon_t *item) {
 	pic = UI_BitmapPic(b);
 	/* Original _sel swap: focused bitmap shows <pic>_sel when it exists.
 	   $-references (skin preview) and missing assets keep the base pic. */
-	if (b->picName[0] != '$' && item->parent &&
+	if (b->picName[0] != '$' && b->cmd && !(item->flags & QMF_DISABLED) &&
+		item->parent &&
 		item->parent->cursor >= 0 && item->parent->cursor < item->parent->nitems &&
 		item->parent->items[item->parent->cursor] == (void *)item) {
 		Com_sprintf(sel, sizeof(sel), "%s_sel", b->picName);
@@ -451,7 +452,7 @@ int UI_ScanPlayerModels(char ***out) {
 /* Skin names of one model: files <skin>_i.<ext> with an existing body.
    Cooked and source extensions both count. */
 int UI_ScanModelSkins(const char *model, char ***out) {
-	static const char *exts[] = { "pcx", "dds", "pvr", "tga", NULL };
+	static const char *exts[] = { "pcx", "dds", "pvr", NULL };
 	char subdir[MAX_QPATH];
 	char **found = NULL;
 	int nfound = 0;
@@ -2009,6 +2010,10 @@ static void UI_Precache(void) {
 			b = (menuBitmap_t *)it;
 			if (!b->picName || b->picName[0] == '$') continue;
 			R_DrawGetPicSize(&w, &h, b->picName);
+			/* Only selectable bitmaps can ever show the _sel variant;
+			 * decorative art (plaque, logo) has no _sel asset and
+			 * probing it only logged bogus load failures. */
+			if (!b->cmd || (it->flags & QMF_DISABLED)) continue;
 			Com_sprintf(sel, sizeof(sel), "%s_sel", b->picName);
 			R_DrawGetPicSize(&w, &h, sel);
 		}
