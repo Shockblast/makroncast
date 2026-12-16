@@ -382,6 +382,7 @@ void Sys_ThreadYield(void)
 static DIR *f_dir = NULL;
 static char f_dirpath[MAX_OSPATH];
 static char f_pattern[MAX_OSPATH];
+static char f_findpath[MAX_OSPATH];
 
 char *Sys_FindFirst(const char *path, unsigned musthave, unsigned canhave)
 {
@@ -446,7 +447,13 @@ char *Sys_FindNext(unsigned musthave, unsigned canhave)
 		if ((canhave & SFF_SUBDIR) == 0 && (d->d_type & DT_DIR))
 			continue;
 
-		return d->d_name;
+		/* Match the PC backend contract: return the full path, not the
+		 * bare dirent name. FS_ListFiles2 (map/mod lists), SV_WipeSavegame
+		 * and FS_ListMods all slice or reuse the returned path assuming
+		 * the directory prefix is present. */
+		Com_sprintf(f_findpath, sizeof(f_findpath), "%s/%s",
+			f_dirpath, d->d_name);
+		return f_findpath;
 	}
 
 	return NULL;

@@ -614,6 +614,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	FILE *ft_os;
 	int roq_rc;
 	const char *ns;
+	const char *basedir;
 	qboolean chained;
 
 	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
@@ -623,17 +624,20 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	if (ft_check) {
 		FS_FCloseFile(ft_check);
 
-		/* dreamroq reads loose OS files only, so resolve against
-		 * the real basedir first (SD loose boots: /sd/quake2; CDI
-		 * boots: /cd) -- hardcoding /cd silently skipped every
-		 * cinematic when booting from SD. The /cd forms remain as
-		 * fallbacks for basedir mismatches. */
-		Com_sprintf(os_path, sizeof(os_path), "%s/%s/%s",
-			Cvar_VariableString("basedir"), FS_Gamedir(), roq_name);
+		/* dreamroq reads loose OS files only. FS_Gamedir() is already
+		 * absolute (e.g. /sd/quake2/baseq2 or /cd/baseq2), so use it
+		 * directly first, then baseq2 under the basedir (for mods) and
+		 * the legacy CDI path as fallbacks. Do NOT prepend basedir to
+		 * FS_Gamedir(): that duplicated the prefix and made every
+		 * cinematic skip on SD boots. */
+		Com_sprintf(os_path, sizeof(os_path), "%s/%s",
+			FS_Gamedir(), roq_name);
 		ft_os = fopen(os_path, "rb");
 
-		if (!ft_os) {
-			Com_sprintf(os_path, sizeof(os_path), "/cd/%s/%s", FS_Gamedir(), roq_name);
+		basedir = Cvar_VariableString("basedir");
+		if (!ft_os && basedir && basedir[0]) {
+			Com_sprintf(os_path, sizeof(os_path), "%s/baseq2/%s",
+				basedir, roq_name);
 			ft_os = fopen(os_path, "rb");
 		}
 
@@ -646,7 +650,9 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 			/* FS sees it (pak/pk3/search path) but dreamroq only
 			 * reads loose files: report instead of
 			 * hanging on a bogus path and skipping silently. */
-			Com_DPrintf("ROQ: %s on search path but not on disc, skipping\n", roq_name);
+			Com_LogFailure("ROQ: %s found in FS but not loose (%s/baseq2), skipping\n",
+				roq_name, basedir ? basedir : "?");
+			SCR_EndLoadingPlaque();
 			SCR_FinishCinematic();
 			cl.cinematictime = 0;
 			return true;
@@ -659,7 +665,8 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 			/* Empty/truncated/garbage file: the decoder would play 0
 			 * frames (and heap-corrupt on libs predating the frame-init
 			 * fix). Skip like a missing file, but say why. */
-			Com_DPrintf("ROQ: %s has no valid INFO chunk, skipping\n", roq_name);
+			Com_LogFailure("ROQ: %s has no valid INFO chunk, skipping\n", roq_name);
+			SCR_EndLoadingPlaque();
 			SCR_FinishCinematic();
 			cl.cinematictime = 0;
 			return true;
@@ -693,7 +700,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		MEM_CinemaArena(false);
 		Com_DPrintf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
 			os_path, roq_rc, roq_frame_count, roq_audio_samples);
-		Com_Printf("ROQ timing: decode avg %d ms max %d (%d frames), wait avg %d max %d, present avg %d max %d (budget 71 ms), late %d frames max %d (vbl PVR / ms GL)\n",
+		Com_DPrintf("ROQ timing: decode avg %d ms max %d (%d frames), wait avg %d max %d, present avg %d max %d (budget 71 ms), late %d frames max %d (vbl PVR / ms GL)\n",
 			roq_dec_frames ? roq_dec_total_ms / roq_dec_frames : 0,
 			roq_dec_max_ms, roq_dec_frames,
 			roq_pres_frames ? roq_wait_total_ms / roq_pres_frames : 0,

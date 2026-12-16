@@ -25,6 +25,9 @@
  */
 
 #include "header/common.h"
+#ifdef PLATFORM_DC
+#include "../backends/hal_fs.h"
+#endif
 
 #include <stddef.h>
 
@@ -657,9 +660,46 @@ void
 Cvar_WriteVariables(const char *path)
 {
 	const cvar_t *var;
+
+#ifdef PLATFORM_DC
+	FILE *f;
+	char line[512];
+	int n;
+
+	/* Dreamcast: append via IO_* (libkosfat's O_APPEND path rejects
+	 * writes; IO_FOpen emulates append with seek-to-EOF as r+). Q_fopen
+	 * is stdio (real FILE*) and cannot be mixed with IO_FWrite. */
+	f = IO_FOpen(path, "a");
+	if (!f)
+	{
+		return;
+	}
+	for (var = cvar_vars; var; var = var->next)
+	{
+		if (!(var->flags & CVAR_ARCHIVE))
+		{
+			continue;
+		}
+		n = snprintf(line, sizeof(line), "set %s \"%s\"\n",
+			var->name, var->string);
+		if (n > 0)
+		{
+			if (n >= (int)sizeof(line))
+			{
+				n = (int)sizeof(line) - 1;
+			}
+			IO_FWrite(line, 1, (size_t)n, f);
+		}
+	}
+	IO_FClose(f);
+#else
 	FILE *f;
 
 	f = Q_fopen(path, "a");
+	if (!f)
+	{
+		return;
+	}
 
 	for (var = cvar_vars; var; var = var->next)
 	{
@@ -670,6 +710,7 @@ Cvar_WriteVariables(const char *path)
 	}
 
 	fclose(f);
+#endif
 }
 
 static void

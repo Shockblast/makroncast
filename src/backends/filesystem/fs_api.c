@@ -2157,6 +2157,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	char path[MAX_OSPATH] = {0};
 	int i;
 	fsRawPath_t *search;
+	fsRawPath_t *last_raw;
 
 #ifndef DEDICATED_ONLY
 	// Write the config. Otherwise changes made by the
@@ -2178,11 +2179,26 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 		return;
 	}
 
+	/* The generic search path adds raw paths head-to-tail, and each
+	 * FS_AddDirToSearchPath() overwrites fs_gamedir, so the final
+	 * gamedir comes from the LAST raw path, not fs_rawPath (which can
+	 * be cddir=/cd on DC). Walk to the tail once and use it both for
+	 * the changed-check and for the baseq2 reset below. */
+	last_raw = fs_rawPath;
+	if (!last_raw)
+	{
+		return;
+	}
+	while (last_raw->next)
+	{
+		last_raw = last_raw->next;
+	}
+
 	// Skip if the gamedir hasn't actually changed
 	if (fs_gamedir[0] != '\0')
 	{
 		char expected[MAX_OSPATH];
-		Com_sprintf(expected, sizeof(expected), "%s/%s", fs_rawPath->path, dir);
+		Com_sprintf(expected, sizeof(expected), "%s/%s", last_raw->path, dir);
 		if (Q_stricmp(expected, fs_gamedir) == 0)
 		{
 			return;
@@ -2216,7 +2232,7 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 
 		// fs_gamedir must be reset to the last
 		// dir of the generic search path.
-		Com_sprintf(path, sizeof(path), "%s/%s", fs_rawPath->path, BASEDIRNAME);
+		Com_sprintf(path, sizeof(path), "%s/%s", last_raw->path, BASEDIRNAME);
 		Q_strlcpy(fs_gamedir, path, sizeof(fs_gamedir));
 	} else {
 		Cvar_FullSet("gamedir", dir, CVAR_SERVERINFO | CVAR_NOSET);
@@ -2333,6 +2349,7 @@ FS_BuildRawPath(void)
 {
 	// Home directory logic removed as it is not applicable for Dreamcast
 
+#ifndef PLATFORM_DC
 	// Add binary dir. Required, because the renderer
 	// libraries are loaded from it.
 	const char *binarydir = Sys_GetBinaryDir();
@@ -2341,6 +2358,13 @@ FS_BuildRawPath(void)
 	{
 		FS_AddDirToRawPath(binarydir, false, true);
 	}
+#else
+	/* DC renderer is statically linked and cwd is unreliable (DreamShell
+	 * launches from whatever directory the loader was in). Adding it as a
+	 * raw path made it the LAST entry in FS_BuildGenericSearchPath, so
+	 * fs_gamedir (and FS_Gamedir()) ended up as "./baseq2" instead of
+	 * basedir/baseq2: qconsole.log/config writes failed silently. */
+#endif
 
 	// Add data dir. Required, when the user gives us
 	// a data dir he expects it in a working state.

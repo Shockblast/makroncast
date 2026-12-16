@@ -23,12 +23,21 @@ static void SetExecutablePath(char *exePath)
 static qboolean
 Sys_GetCwd(char *buf, size_t size)
 {
+	size_t len;
+
 	if (getcwd(buf, size) == NULL)
 	{
 		return false;
 	}
 
-	return Q_strlcat(buf, "/", size) == 1;
+	/* Q_strlcat returns the resulting length, not 1. Avoid a double
+	 * slash if getcwd already ended with one. */
+	len = strlen(buf);
+	if (len > 0 && buf[len - 1] != '/' && len + 1 < size)
+	{
+		Q_strlcat(buf, "/", (int)size);
+	}
+	return true;
 }
 
 const char *Sys_GetBinaryDir(void)
@@ -47,9 +56,8 @@ const char *Sys_GetBinaryDir(void)
 		if (Sys_GetCwd(exeDir, sizeof(exeDir)) == false)
 		{
 			Q_strlcpy(exeDir, "./", sizeof(exeDir));
+			Com_Printf("Couldn't determine executable path. Using %s instead.\n", exeDir);
 		}
-
-		Com_Printf("Couldn't determine executable path. Using %s instead.\n", exeDir);
 	}
 	else
 	{

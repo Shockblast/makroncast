@@ -267,6 +267,10 @@ void SCR_PlayCinematic(char *arg) {
 	FS_FOpenFile(name, &cl.cinematic_file, false);
 	if (!cl.cinematic_file) {
 		Com_Printf("CIN: %s not found on disc, skipping\n", name);
+		/* Clear CL_Init's disable_screen / loading plaque: skipping a
+		 * boot cinematic must not leave SCR_UpdateScreen wedged for
+		 * the 120 s plaque timeout. */
+		SCR_EndLoadingPlaque();
 		SCR_FinishCinematic(); cl.cinematictime = 0; return;
 	}
 

@@ -417,6 +417,21 @@ Qcommon_Init(int argc, char **argv)
 		}
 
 		Cbuf_Execute();
+
+#ifndef DEDICATED_ONLY
+		/* If the boot demo/cinematic aliases (d1...) were disabled or are
+		 * missing, no local server starts and CL_Init's initial
+		 * disable_screen stays latched: SCR_UpdateScreen keeps returning
+		 * early (black screen) and Start/Esc is ignored by the
+		 * !disable_screen guard in Key_Event. Clear the plaque and open
+		 * the main menu so the game is usable without the demo loop. */
+		if (!dedicated->value && !Com_ServerState())
+		{
+			SCR_EndLoadingPlaque();
+			Cbuf_AddText("menu_main\n");
+			Cbuf_Execute();
+		}
+#endif
 	}
 #ifndef DEDICATED_ONLY
 	else
@@ -442,6 +457,9 @@ Qcommon_Frame(int usec)
 	// Used for the dedicated server console.
 
 	char *s;
+#ifdef PLATFORM_DC
+	char stats_path[MAX_OSPATH];
+#endif
 
 	// Statistics.
 	int time_before = 0;
@@ -509,7 +527,13 @@ Qcommon_Frame(int usec)
 				log_stats_file = 0;
 			}
 
+#ifdef PLATFORM_DC
+			Com_sprintf(stats_path, sizeof(stats_path), "%s/stats.log",
+				FS_Gamedir());
+			log_stats_file = Q_fopen(stats_path, "w");
+#else
 			log_stats_file = Q_fopen("stats.log", "w");
+#endif
 
 			if (log_stats_file)
 			{
