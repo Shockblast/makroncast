@@ -1,10 +1,45 @@
 # Plan: ramcast (optimización + integración), reservas de memoria y análisis de hilos
 
-Fecha: 2026-12-15
-Estado: análisis cerrado, pendiente de ejecución cuando se retome
+Fecha: 2026-12-15 (actualizado 2026-12-17)
+Estado: **Fase 0 RESUELTA en ramcast** (`554b40c`, unlock en éxito);
+cambios de presión de memoria DC **ya commiteados** (`61cb09a3`, más
+`19f1159b` e9b0be0d/etc.), **pendientes de validación en HW**; resto de
+fases pendiente.
 Alcance: Makroncast (`src/`), ramcast (`/home/daniel/Documents/projects/ramcast`),
-KallistiOS (`/home/daniel/Documents/projects/reference/KallistiOS`).
-No hay cambios de código aplicados por este análisis; este documento es el plan de trabajo.
+KallistiOS (`/home/daniel/Documents/projects/reference/KallistiOS`),
+sh4zam (`/home/daniel/Documents/projects/reference/sh4zam`).
+Este documento es el plan de trabajo; los cambios de código citados son de
+los commits del proyecto, no de este documento.
+
+### Actualización 2026-12-17
+
+- **ramcast**: `554b40c fix: release managed lock on successful allocation`
+  añade `MANAGED_UNLOCK()` antes del `return ptr;` de
+  `Mem_AllocTaggedInternal()` (`src/managed.c:216`). La lib del sysroot KOS
+  coincide con la del repo (`md5 42695398...`, 16-dic 03:20). **Sigue sin
+  añadirse el test PC multihilo** de regresión; el resto de tareas de
+  ramcast (Mem_Copy/sh4zam, `RAMCAST_INTERNAL_KB`, MemStats ABI, hooks
+  debug, etc.) siguen pendientes.
+- **Makroncast memoria**: `61cb09a3` commitea `fs_load_scratch` 128 KiB a
+  StaticPool, quita `audio_mix` 64 KiB en DC, `pvr_failed` a hashes 4 KiB,
+  comparte scratch estático/dinámico de lightmaps PVR (ahorra 64+32 KiB de
+  zone) y añade wrappers `MEM_*Emit`. `19f1159b` añade `s_music_iothread`
+  **default 0**: el I/O de música vuelve al hilo de juego; el hilo dedicado
+  (y su stack de 16 KiB en StaticPool) solo existe con cvar=1. Sigue
+  pendiente re-medir HW (`mem_peaks`, `mem_buffers static`) y las fases
+  2/3/4/5.
+- **sh4zam**: `reference/sh4zam` está en `aaa10ea` (15 commits sobre
+  `f82f2d5`); el sysroot KOS sigue con headers de `f82f2d5` (sin
+  `shz_cdefs_sh4.inl.h`), aunque la lib del sysroot es nueva (16-dic).
+  Ver 1.5.
+- **Pendientes de análisis previos**: el bug PVR del beam 3D (`r_laser_2d 0`,
+  XMTRX clobber) sigue presente en `pvr_alias.c:1592-1601`; `NDEBUG` sigue
+  ausente en release; gate `SHZ_VERSION` sigue en 0.10.0; `Mem_CopySQ` sigue
+  con `src & 31`; `PerpendicularVector` sigue con `fabs` double y
+  `cl_tempentities.c` con `atan2/sqrt/ceil/floor` double; `sv_init.c` (sin
+  commitear) amplía el workaround `memset` a `svs.clients`/`client_entities`.
+  `IA/PLAN-bss-optimization.md`, `IA/PLAN-flares-v2-ram.md` y
+  `IA/plan-sh4zam-0.11-sweep.md` están movidos a `IA/archivado/`.
 
 ---
 
@@ -12,23 +47,29 @@ No hay cambios de código aplicados por este análisis; este documento es el pla
 
 Hallazgo más importante, bloqueante para cualquier medición fiable:
 
-1. **CRÍTICO — ramcast `Mem_AllocTaggedInternal()` no hace `MANAGED_UNLOCK()` en el
-   camino de éxito** (`ramcast/src/managed.c:12` toma el lock; `:212` hace
-   `return ptr;` sin soltarlo). En PC el mutex recursivo hace que el mismo hilo
-   funcione, pero cualquier otro hilo que asigne se bloquea para siempre
-   (reproducido con `libramcast_pc.a`: deadlock, timeout rc=124). En Dreamcast
-   `RAMCAST_LOCK()` deshabilita IRQs (`SR |= 0xF0`, `IMASK=15`) y el depth del
-   lock no vuelve a 0, dejando el SR del hilo de juego con interrupciones
-   enmascaradas. La lib instalada en el sysroot de KOS tiene el mismo md5 que
-   `ramcast/lib/libramcast_dc.a` (`90d0fb40088df20aea4132752424583a`), así que el
-   binario actual enlaza esta versión.
+1. **RESUELTO — ramcast `Mem_AllocTaggedInternal()` no hacía `MANAGED_UNLOCK()` en el
+   camino de éxito** (`ramcast/src/managed.c:12` tomaba el lock; `:212` hacía
+   `return ptr;` sin soltarlo). En PC el mutex recursivo hacía que el mismo hilo
+   funcionara, pero cualquier otro hilo que asignara se bloqueaba para siempre
+   (reproducido con el `libramcast_pc.a` viejo: deadlock, timeout rc=124). En
+   Dreamcast `RAMCAST_LOCK()` deshabilita IRQs (`SR |= 0xF0`, `IMASK=15`) y el
+   depth del lock no volvía a 0, dejando el SR del hilo de juego con
+   interrupciones enmascaradas. **Fix aplicado en el commit `554b40c`**
+   (`src/managed.c:216`, `MANAGED_UNLOCK()` antes del `return ptr;`); la lib
+   del sysroot KOS (`md5 4269539874075e335c54641a4b5c754b`, 16-dic 03:20)
+   coincide con `ramcast/lib/libramcast_dc.a`. Falta el test PC multihilo de
+   regresión en `tests/`.
 
-2. **Presión de memoria**: el ManagedHeap (2.5 MiB) está al límite (pico
-   power2/load_end ~2557/2560 KiB). Los cambios sin commitear del árbol actual
-   (`fs_load_scratch` 128 KiB + stack de música 16 KiB a StaticPool, quitar
-   `audio_mix` 64 KiB de DC, `pvr_failed` a hashes 4 KiB) deberían ahorrar
-   ~144 KiB de Zone; hay que verificarlo en hardware y cuidar que StaticPool
-   (~512 KiB, bump-only) no se desborde.
+2. **Presión de memoria**: el ManagedHeap (2.5 MiB) estaba al límite (pico
+   power2/load_end ~2557/2560 KiB en la medición 2026-12-12). Los cambios de
+   `61cb09a3` (16-dic) ya están commiteados: `fs_load_scratch` 128 KiB a
+   StaticPool, `audio_mix` 64 KiB fuera de DC, `pvr_failed` a hashes 4 KiB, y
+   scratch de lightmaps PVR estático/dinámico compartido (64+32 KiB menos de
+   Zone) ⇒ **~224 KiB menos de Zone** (~2557 → ~2333/2560 si el baseline
+   aplica, pendiente de medir). El stack de música 16 KiB solo se asigna si se
+   activa `s_music_iothread` (default 0 desde `19f1159b`). Hay que validar en
+   HW `mem_peaks`/`mem_buffers static` y vigilar el margen de StaticPool
+   (~512 KiB, bump-only).
 
 3. **Hilos**: la teoría de la otra IA es correcta. El hilo kernel bloqueado en
    `thd_join()` no está en `run_queue`, no consume CPU ni afecta al scheduler;
@@ -37,6 +78,9 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
    al modo actual (64 KiB kernel stack + 32 KiB heap stack = 96 KiB vs 128 KiB),
    y además el modo unificado ya fue rechazado en HW por artefactos PVR/lightmap/
    cinemática a FPS y contadores PVR idénticos (`b21fcbbb`). No unificar.
+   Actualización: `19f1159b` deja el I/O de música en el hilo de juego por
+   defecto (`s_music_iothread=0`), así que el hilo de música ya no está activo
+   por defecto; el opt-in 1 lo recrea con stack en StaticPool.
 
 4. **Calidad de la integración**: buena base (islas O(1), Hunk bump, MCBSP
    streamed, buffers nombrados, wrap de terceros). Riesgos a corregir: mismatch
@@ -45,14 +89,17 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
    lock en `Mem_AllocTagged`, y first-fit lineal bajo IRQ-off en heaps con
    muchos bloques.
 
-5. **sh4zam memoria**: la referencia local ya está en v0.11.0-6-gf82f2d5 y los
-   headers del sysroot son idénticos, así que `shz_memcpy` está disponible.
+5. **sh4zam memoria**: la referencia local ya está en `aaa10ea` (15 commits
+   sobre `f82f2d5`, sigue declarando 0.11.0), pero los **headers del sysroot
+   KOS siguen siendo los de `f82f2d5`** (falta `shz_cdefs_sh4.inl.h`); hay que
+   rebuild/install de sh4zam en KOSAIO (la lib del sysroot sí es nueva, 16-dic).
    Makroncast/ramcast sólo aprovechan `shz_memset8` (zero), `shz_memmove` y
    `shz_memcpy32` en `dc_mem_copy_sq`; `Mem_Copy`/`ramcast_mem_copy_fast` sigue
    siendo `memcpy` de newlib y `Mem_CopySQ` exige `src & 31` en vez de `& 7`.
    Ojo: `shz_memcpy32` es la ruta cacheada (no SQ), y `shz_sq_memcpy32` es la
    ruta SQ para VRAM/TA; no confundirlas. Además los builds release no definen
-   `-DNDEBUG`, por lo que los `assert()` de sh4zam siguen activos.
+   `-DNDEBUG`, por lo que los `assert()` de sh4zam siguen activos (la referencia
+   nueva añade asserts FPSCR.SZ a las rutinas de memoria).
 
 ---
 
@@ -154,18 +201,21 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
 
 #### Problemas y riesgos
 
-1. **BUG CRÍTICO: falta `MANAGED_UNLOCK()` en éxito de alloc**
-   - `ramcast/src/managed.c:12` lock; `:212` return sin unlock;
-     `:14`, `:27`, `:171` sí desbloquean en errores.
-   - PC: deadlock entre hilos (reproducido: hilo 2 bloqueado en `Mem_Alloc`).
-   - DC: `RAMCAST_LOCK` deshabilita IRQ (`SR |= 0xF0`) y `ram_irq_depth` queda
-     >0; el SR restaurado del hilo de juego mantiene `IMASK=15`. Puede parecer
+1. **RESUELTO: faltaba `MANAGED_UNLOCK()` en éxito de alloc**
+   - Antes: `ramcast/src/managed.c:12` lock; `:212` return sin unlock;
+     `:14`, `:27`, `:171` sí desbloqueaban en errores.
+   - PC: deadlock entre hilos (reproducido con la lib vieja: hilo 2 bloqueado
+     en `Mem_Alloc`, timeout rc=124).
+   - DC: `RAMCAST_LOCK` deshabilita IRQ (`SR |= 0xF0`) y `ram_irq_depth` quedaba
+     >0; el SR restaurado del hilo de juego mantenía `IMASK=15`. Podía parecer
      que el juego avanza porque el scheduler cambia de contexto en `thd_pass`
      y otras hebras restauran su SR, pero es incorrecto y contamina
-     rendimiento/audio/timers.
-   - Arreglo: `MANAGED_UNLOCK()` antes de `return ptr;` y test PC multihilo
-     (hilo B hace `Mem_Alloc` tras alloc del hilo A) que falle hoy y pase tras
-     el fix.
+     rendimiento/audio/timers (en particular el hilo de música/libkosfat).
+   - **Arreglo aplicado en `554b40c`** (`src/managed.c:216`, `MANAGED_UNLOCK()`
+     antes de `return ptr;`); libs `libramcast_dc.a`/`pc*` reconstruidas e
+     instaladas en el sysroot (`md5 4269539874075e335c54641a4b5c754b`).
+   - **Falta** el test PC multihilo de regresión en `tests/` y la re-medición
+     HW del SR/IRQ y audio/música con el fix.
 
 2. **ABI mismatch de `MemStats` (latente)**
    - `src/backends/hal_ram.h:8-16`: 7 campos.
@@ -250,23 +300,39 @@ Lectura:
 - **Zone es el cuello de botella**: 3 KiB libres en power2 load_end.
 - **Hunk** deja ~410 KiB de aire en power2.
 - **Internal** desperdicia ~29–31 KiB.
-- **StaticPool** tras los cambios sin commitear quedará justo; verificar.
+- **StaticPool** tras los cambios ya commiteados está en el límite; verificar
+  en HW (`mem_buffers static`).
+- **ManagedHeap** debería tener ~200 KiB más de margen tras `61cb09a3` +
+  `19f1159b` (pendiente de medir en HW).
 
-Cambios sin commitear actuales (dirección correcta, pendientes de validar en HW):
+Cambios ya aplicados (commits `61cb09a3` y `19f1159b`, 16-dic; pendientes de
+validar en HW):
 
 - `src/client/sound/sound.c`: `audio_mix` (64 KiB) fuera de StaticPool en DC.
 - `src/backends/video/textures/pvr.c`: `pvr_failed` pasa de 1024×64 B
   (64 KiB) a 1024×4 B hashes (4 KiB) en StaticPool.
-- `src/backends/filesystem/fs_api.c`: `fs_load_scratch` (128 KiB) intenta
-  StaticPool y cae a Zone si no cabe.
-- `src/backends/sound/kos_stream.c`: stack del hilo de música (16 KiB) pasa
-  de `Mem_Alloc` a `Mem_AllocTagged(..., TAG_GLOBALS)` (StaticPool), con
-  `music_thread_stack_free()` que libera sólo si cayó al heap.
+- `src/backends/filesystem/fs_api.c`: `fs_load_scratch` (128 KiB) pasa a
+  buffer de StaticPool (`Mem_BufferCreate(globals_island, ...)`) con fallback
+  a Zone si no cabe.
+- `src/backends/sound/kos_stream.c`: stack del hilo de música (16 KiB) usa
+  `TAG_GLOBALS`/StaticPool, con `music_thread_stack_free()` que libera sólo
+  si cayó al heap. **Pero** `19f1159b` añade `s_music_iothread` **default 0**:
+  el I/O de música vuelve al hilo de juego (evita wedge de SD por
+  preempción entre bloques SCIF-SPI); el hilo y su stack de 16 KiB sólo se
+  crean con `s_music_iothread 1`.
+- `src/backends/video/pvr/pvr_lightmap.c`: el scratch dinámico de lightmaps
+  aliasa los buffers estáticos (`pvr_lm_ram_cache`, `pvr_lm_pack_raw`) cuando
+  ya existen; ahorra las asignaciones dinámicas duplicadas (~64+32 KiB de
+  Zone; el alias es seguro porque no se usan concurrentemente).
+- Extras de `61cb09a3`: guardas OOM en caché de sonido; wrappers
+  `MEM_StatsEmit`/`MEM_DumpTagEmit`/`MEM_DumpMapEmit` que emiten por callback
+  en vez de `printf`/stdio.
 
-Efecto esperado en Zone si todos entran en StaticPool: −144 KiB
-(~2557 → ~2410/2560, margen ~150 KiB). Riesgo: StaticPool (512 KiB) queda con
-poco margen (~estimado 450–490/512); `model_registry` (`Sys_Error` si falla),
-`loopbacks` (`Sys_Error`), paleta (`Com_Error`) y `sfx_registry` no deben
+Efecto esperado en Zone: con `61cb09a3` (128+64+60+~96 KiB) y sin stack de
+música por defecto, el margen debería pasar de ~3 KiB a >300 KiB
+(~2557 → ~2200–2300/2560), a confirmar con `mem_peaks` real. Riesgo: StaticPool
+(512 KiB) queda con menos margen al recibir `fs_load_scratch`; los buffers
+críticos (`model_registry`, `loopbacks`, paleta, `sfx_registry`) no deben
 quedarse sin sitio. Verificar con `mem_buffers static` y `mem_peaks`.
 
 ### 1.4 Teoría de hilos: verificación con KOS
@@ -286,11 +352,15 @@ La teoría de la otra IA es correcta en lo esencial:
 - `thread.c:764-770` + `sys_dc.c:447-449`: `thd_pass`/`Sys_ThreadYield` pasan
   por el scheduler; si música no está lista vuelve al mismo hilo. El hilo
   kernel bloqueado no altera el recorrido.
-- Hilo de música: existe en ambos modos, `music_io_thread` duerme 8 ms
-  (`kos_stream.c:519`), necesario para streaming AICA; no quitar.
-- Coste del hilo extra: 32 KiB stack + `kthread_t` (`thread.c:374`: 256 B
-  `irq_context_t` + 256 B label + 256 B pwd + `_reent` + TLS + campos) + TLS
-  de `arch_tls_setup_data`; total del orden de ~1–2 KiB extra además del stack.
+- Hilo de música: **desde `19f1159b` (16-dic) no existe por defecto**
+  (`s_music_iothread=0`): el I/O de música (open/prefill/poll) corre en el hilo
+  de juego para no wedgar la SD si el hilo es preemptado a mitad de un bloque
+  SCIF-SPI. Con `s_music_iothread 1` se crea el hilo dedicado, que duerme 8 ms
+  (`kos_stream.c`) para streaming AICA y usa 16 KiB de stack en StaticPool.
+- Coste del hilo extra (sólo con `s_music_iothread=1`): 16 KiB stack + 
+  `kthread_t` (`thread.c:374`: 256 B `irq_context_t` + 256 B label + 256 B pwd
+  + `_reent` + TLS + campos) + TLS de `arch_tls_setup_data`; total del orden de
+  ~1–2 KiB extra además del stack.
 
 Matices:
 
@@ -319,9 +389,11 @@ Matices:
   los headers de `.../dreamcast/include/sh4zam/` son los de `f82f2d5`
   (falta el nuevo `inline/sh4/shz_cdefs_sh4.inl.h`, `shz_mem_sh4.inl.h`
   difiere, y también hay cambios en xmtrx/matrix/scalar/vector/etc.).
-  `libsh4zam.a` del sysroot es del 13-dic. Para compilar contra `aaa10ea` hay
-  que reconstruir/instalar sh4zam en el contenedor KOSAIO (`make install`
-  del checkout de sh4zam, que ahora enlaza también en
+  `libsh4zam.a` del sysroot tiene fecha 16-dic 23:06 (posiblemente ya
+  reconstruida, pero sin garantía de que corresponda a `aaa10ea` porque los
+  headers instalados no coinciden). Para compilar contra `aaa10ea` hay que
+  reconstruir/instalar sh4zam en el contenedor KOSAIO (`make install` del
+  checkout de sh4zam, que ahora enlaza también en
   `$(KOS_BASE)/sysroot/dreamcast/{lib,include}`) y **reconstruir ramcast**
   (por si cambia el asm/libs) antes de rebuild de Makroncast.
 - Cambios de `f82f2d5..aaa10ea` relevantes:
@@ -530,18 +602,23 @@ Hallazgos pendientes:
 
 Tareas:
 
-- [ ] En `ramcast/src/managed.c`, añadir `MANAGED_UNLOCK();` antes del
+- [x] En `ramcast/src/managed.c`, añadir `MANAGED_UNLOCK();` antes del
       `return ptr;` de éxito en `Mem_AllocTaggedInternal()`.
+      (**Hecho en `554b40c`**, `src/managed.c:216`.)
 - [ ] Auditar el resto de caminos de error/éxito de todos los locks de
       ramcast (`managed.c`, `island.c`, `buffer.c`, `core.c`, `stats.c`) por
-      si hay más desbalances (en especial con retornos tempranos).
+      si hay más desbalances (en especial con retornos tempranos). Nota: tras
+      el fix se han añadido commits de búsqueda del heap (`815c8a9`..`fb5c988`,
+      first-fit default con next-fit híbrido opt-in); revisar también los
+      locks nuevos de esa lógica.
 - [ ] Añadir test PC multihilo en `tests/` (o extender `test_stress.c`):
       hilo A asigna y mantiene un bloque; hilo B hace `Mem_Alloc`/`Mem_Free`;
       con timeout para detectar deadlock. Debe fallar antes y pasar después.
-- [ ] Reconstruir `libramcast_pc*`, `libramcast_dc.a` y wrappers; instalar en
-      sysroot de KOS y verificar md5 nuevo. Cuidado: `--internal-kb` y
-      `WITH_RAMCAST_DEBUG` forman parte de la config de build; hacer rebuild
-      limpio de la base.
+- [x] Reconstruir `libramcast_pc*`, `libramcast_dc.a` y wrappers; instalar en
+      sysroot de KOS y verificar md5 nuevo. Hecho 16-dic 03:20; el sysroot
+      coincide con el repo (`md5 4269539874075e335c54641a4b5c754b`).
+      Cuidado: `--internal-kb` y `WITH_RAMCAST_DEBUG` forman parte de la config
+      de build; hacer rebuild limpio de la base.
 - [ ] Recompilar binarios DC (PVR y idealmente GLdc) y re-medir rendimiento/
       estabilidad de audio/música, porque el SR del hilo de juego deja de estar
       enmascarado.
@@ -558,10 +635,11 @@ Criterios de aceptación:
 
 Tareas:
 
-- [ ] Verificar en HW con los cambios sin commitear:
-      - `mem_peaks`: esperado Zone ~2410/2560 tras liberar 128 KiB
-        (`fs_load_scratch`) + 16 KiB (stack música) si ambos entran en
-        StaticPool.
+- [ ] Verificar en HW con los cambios ya commiteados (`61cb09a3`, `19f1159b`):
+      - `mem_peaks`: esperado Zone ~2200–2300/2560 tras liberar 64 KiB
+        (`audio_mix`) + 60 KiB (`pvr_failed`) + 128 KiB (`fs_load_scratch` a
+        StaticPool) + ~96 KiB (scratch lightmaps compartido), y sin stack de
+        música por defecto (sólo con `s_music_iothread 1`).
       - `mem_buffers static`: confirmar que todos los buffers críticos existen
         (`model_registry`, `mod_novis`, `sfx_registry`, `loopbacks`,
         `cmd_text`, `cmd_defer`, `pvr_failed`, `fs_load_scratch`, paleta) y que
@@ -723,9 +801,14 @@ Criterios de aceptación:
 
 ## 3. Referencias rápidas
 
-- Bug crítico: `ramcast/src/managed.c:12`, `:212` (unlock faltante),
-  `:14/:27/:171` (unlocks de error); `include/ramcast/dreamcast/internal/lock.h:20-21`;
+- Bug crítico (corregido en `554b40c`): `ramcast/src/managed.c:216`
+  (`MANAGED_UNLOCK()` antes del `return ptr;`); antes faltaba y los errores
+  desbloqueaban en `:14/:27/:171`; locks en
+  `include/ramcast/dreamcast/internal/lock.h:20-21` y
   `include/ramcast/linux/internal/lock.h:9-10`.
+- Búsqueda del managed heap: `ramcast/src/managed.c` first-fit default
+  (`fb5c988`), next-fit híbrido opt-in `RAMCAST_NEXT_FIT` (`3e3e9b1`), stats
+  `largest_free_block` (`fd3a2ef`); bench `tests/dreamcast/test_heap_bench.c`.
 - Layout/reservas: `src/backends/ram/ram_main.c:112-226`;
   `src/backends/os/main_dc.c:170-219`, `:261-299`.
 - Hunk: `src/common/memory.c:33-84`, `:120-123`;
@@ -742,10 +825,15 @@ Criterios de aceptación:
   `kernel/thread/genwait.c:71-105`; `kernel/arch/dreamcast/include/arch/stack.h:47,52`.
 - Decisión hilos: `b21fcbbb` (revert unified boot), `11b64f0a` (unified
   experimental), `26905359` (game stack 32 KiB + detector).
-- Cambios sin commitear relevantes para memoria (a validar en Fase 1):
-  `src/common/memory.c`, `src/backends/filesystem/fs_api.c`,
-  `src/client/sound/sound.c`, `src/backends/sound/kos_stream.c`,
-  `src/backends/video/textures/pvr.c`, `IA/PLAN-bss-optimization.md`.
+- Cambios de memoria a validar en Fase 1 (ya commiteados): `61cb09a3`
+  (StaticPool/Zone, `src/backends/ram/ramcast.c`, `fs_api.c`, `pvr.c`,
+  `pvr_lightmap.c`, `sound.c`, `kos_stream.c`, wrappers `MEM_*Emit`) y
+  `19f1159b` (`s_music_iothread` default 0). Planes archivados:
+  `IA/archivado/PLAN-bss-optimization.md`, `IA/archivado/PLAN-flares-v2-ram.md`,
+  `IA/archivado/plan-sh4zam-0.11-sweep.md`.
+- Cambios sin commitear observados (no de memoria): `src/common/movemsg.c`
+  (guard `number < 0`) y `src/server/sv_init.c` (clamp `maxclients` +
+  workaround `memset` para `svs.clients`/`client_entities`).
 - sh4zam (`/home/daniel/Documents/projects/reference/sh4zam`, HEAD
   `aaa10ea`, 2026-12-15; versión 0.11.0): `include/sh4zam/shz_mem.h`,
   `include/sh4zam/inline/sh4/shz_mem_sh4.inl.h`,
