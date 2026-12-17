@@ -805,8 +805,8 @@ MSG_WriteDeltaEntity(const entity_state_t *from,
 		to = &es_nullstate;
 	}
 
-	/* entnums are sent in 16-bit form */
-	if (to->number > SHRT_MAX)
+	/* entnums are sent in 16-bit form and must be positive */
+	if (to->number < 0 || to->number > SHRT_MAX)
 	{
 		return;
 	}

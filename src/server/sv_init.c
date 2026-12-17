@@ -582,7 +582,12 @@ SV_InitGame(void)
 		{
 			Cvar_FullSet("maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH);
 		}
-		else if (maxclients->value > MAX_CLIENTS)
+
+		/* Always clamp after the default above: on Dreamcast
+		 * MAX_CLIENTS is 4, so a SP->DM start must not stay at 8
+		 * (svs.clients/client_entities and client arrays are sized
+		 * for MAX_CLIENTS). */
+		if (maxclients->value > MAX_CLIENTS)
 		{
 			Cvar_FullSet("maxclients", va("%i", MAX_CLIENTS), CVAR_SERVERINFO | CVAR_LATCH);
 		}
@@ -604,13 +609,18 @@ SV_InitGame(void)
 	svs.clients = Z_TagMalloc(sizeof(client_t) * (int)maxclients->value, TAG_CLIENT);
 
 	if (svs.clients)
-		MEM_Zero(svs.clients, sizeof(client_t) * (int)maxclients->value);
+		/* memset, not MEM_Zero: the SQ zero path can leave stale D-cache
+		 * lines on reused slot ranges after a server/map restart. */
+		memset(svs.clients, 0, sizeof(client_t) * (int)maxclients->value);
 
 	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
 	svs.client_entities = Z_TagMalloc(sizeof(entity_state_t) * svs.num_client_entities, TAG_CLIENT);
 
 	if (svs.client_entities)
-		MEM_Zero(svs.client_entities, sizeof(entity_state_t) * svs.num_client_entities);
+		/* Same stale-D-cache hazard as sv.baselines (SV_AllocBaseline):
+		 * garbage entity_state_t numbers here desync the client's
+		 * packet-entity stream (CL_ParsePacketEntities: bad entity). */
+		memset(svs.client_entities, 0, sizeof(entity_state_t) * svs.num_client_entities);
 
 	/* init network stuff */
 	if (dedicated->value)
