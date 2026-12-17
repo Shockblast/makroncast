@@ -16,9 +16,11 @@ LUMP_LEAFS = 8
 # Global palette, lazily loaded
 GLOBAL_PALETTE = None
 
-# ── .flare format ──
+# ── .flare format (v2) ──
 MK_FLARE_MAGIC = b"MCFL"
-MK_FLARE_VERSION = 1
+MK_FLARE_VERSION = 2
+FLARE_HEADER_SIZE = 8
+FLARE_ENTRY_SIZE = 16
 
 # BSP surface flags
 SURF_LIGHT = 0x1
@@ -475,12 +477,56 @@ def list_flare_jsons(name_filter=None):
     return names
 
 
+def _clamp_int(value, lo, hi):
+    v = int(round(value))
+    if v < lo:
+        return lo
+    if v > hi:
+        return hi
+    return v
+
+
+def _q_origin(value):
+    """Fixed point 1/4 unit: range +-8192, max error +-0.125."""
+    return _clamp_int(float(value) * 4.0, -32768, 32767)
+
+
+def _q_normal(value):
+    """Signed int8 scale x127."""
+    return _clamp_int(float(value) * 127.0, -127, 127)
+
+
+def _flare_file_is_v2(path):
+    """True when the existing binary is a valid-shaped v2 file."""
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(FLARE_HEADER_SIZE)
+    except OSError:
+        return False
+    if len(head) < FLARE_HEADER_SIZE:
+        return False
+    version = head[4]
+    reserved = head[5]
+    return (head[:4] == MK_FLARE_MAGIC and
+            version == MK_FLARE_VERSION and reserved == 0)
+
+
 def write_flare_bin_file(flare_path, flares):
-    """Writes the binary .flare file (Header 16B + N * 32B)."""
+    """Writes the v2 binary .flare (8B header + N * 16B); removes stale file
+    when the map has no flares."""
+    if not flares:
+        try:
+            os.remove(flare_path)
+        except FileNotFoundError:
+            pass
+        return
+
+    if len(flares) > 0xFFFF:
+        raise ValueError("too many flares for v2 header")
+
     with open(flare_path, 'wb') as f:
-        # Header: magic (4s), version (I), num_flares (I), reserved (I)
-        header = struct.pack('<4sIII', MK_FLARE_MAGIC, MK_FLARE_VERSION, len(flares), 0)
-        f.write(header)
+        f.write(struct.pack('<4sBBH', MK_FLARE_MAGIC, MK_FLARE_VERSION, 0,
+                            len(flares)))
 
         for fl in flares:
             ox, oy, oz = fl['origin']
@@ -490,12 +536,15 @@ def write_flare_bin_file(flare_path, flares):
             cl = fl['cluster']
             flg = fl.get('flags', 0)
 
-            # Entry (32B): origin(3f=12B), color(3B)+size(1B)=4B, normal(3f=12B), cluster+flags(2H=4B) = 32B total
-            entry = struct.pack('<3f4B3f2H',
-                                ox, oy, oz,
-                                cr, cg, cb, sz,
-                                nx, ny, nz,
-                                cl, flg)
+            entry = struct.pack('<3hH4B3bB',
+                                _q_origin(ox), _q_origin(oy), _q_origin(oz),
+                                _clamp_int(cl, 0, 65535),
+                                _clamp_int(cr, 0, 255),
+                                _clamp_int(cg, 0, 255),
+                                _clamp_int(cb, 0, 255),
+                                _clamp_int(sz, 0, 255),
+                                _q_normal(nx), _q_normal(ny), _q_normal(nz),
+                                _clamp_int(flg, 0, 255))
             f.write(entry)
 
 
@@ -556,11 +605,17 @@ def cmd_compile_flares(name_filter=None, force=False):
             shutil.copy2(str(src), str(staged))
         flare_path = os.path.join(str(maps_dir), f"{mapname}.flare")
         if (not force and os.path.isfile(flare_path)
+                and _flare_file_is_v2(flare_path)
                 and os.path.getmtime(flare_path) >= staged.stat().st_mtime):
             print(f"[FLARE] Skip {mapname}.flare (up to date, --force to redo)")
             continue
         flares = read_flare_json(mapname)
         if flares is None:
+            continue
+        if not flares:
+            if os.path.isfile(flare_path):
+                os.remove(flare_path)
+            print(f"[FLARE] Skip {mapname}.flare (0 flares, no file)")
             continue
         write_flare_bin_file(flare_path, flares)
         print(f"[FLARE] Compiled {mapname}.flare: {len(flares)} flares "
@@ -584,6 +639,11 @@ def process_bsp_flares(bsp_path, output_dir=None):
     mapname = os.path.splitext(os.path.basename(bsp_path))[0]
     out_dir = output_dir or os.path.dirname(bsp_path)
     flare_path = os.path.join(out_dir, f"{mapname}.flare")
+    if not flares:
+        if os.path.isfile(flare_path):
+            os.remove(flare_path)
+        print(f"[FLARE] Skip {mapname}.flare (0 flares, no file)")
+        return True
     write_flare_bin_file(flare_path, flares)
 
     print(f"[FLARE] Generated {mapname}.flare: {len(flares)} flares ({os.path.getsize(flare_path)} bytes)")
@@ -610,8 +670,13 @@ if __name__ == '__main__':
                 out_dir = args.output_dir or str(get_resolver().staging_maps())
                 os.makedirs(out_dir, exist_ok=True)
                 fp = os.path.join(out_dir, f"{base}.flare")
-                write_flare_bin_file(fp, flares)
-                print(f"[FLARE] Compiled {base}.flare: {len(flares)} flares")
+                if not flares:
+                    if os.path.isfile(fp):
+                        os.remove(fp)
+                    print(f"[FLARE] Skip {base}.flare (0 flares, no file)")
+                else:
+                    write_flare_bin_file(fp, flares)
+                    print(f"[FLARE] Compiled {base}.flare: {len(flares)} flares")
         else:
             cmd_compile_flares(args.name)
     elif args.import_only and args.input:

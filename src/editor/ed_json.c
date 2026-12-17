@@ -128,8 +128,8 @@ ED_SaveJson(const char *mapname)
 		return;
 	}
 
-	memcpy(sorted, r_flares, n * sizeof(*sorted));
-	memcpy(sorted_values, ed_values, n * sizeof(*sorted_values));
+	Mem_Copy(sorted, r_flares, n * sizeof(*sorted));
+	Mem_Copy(sorted_values, ed_values, n * sizeof(*sorted_values));
 
 	/* Insertion sort keeps values attached (parallel swap). */
 	for (i = 1; i < n; i++)
@@ -493,6 +493,13 @@ ED_LoadFlares(const char *mapname)
 		return false;
 	}
 
+	if (!R_FlareReserve(MAX_FLARES))
+	{
+		FS_FreeFile(buffer);
+		Com_Printf("[FLARE] Out of memory for flare list.\n");
+		return false;
+	}
+
 	j.p = (const char *)buffer;
 	j.end = j.p + len;
 
@@ -567,8 +574,7 @@ ED_LoadFlares(const char *mapname)
 
 	r_numflares = i;
 	ed_selected = -1;
-	Mem_Zero(r_flarefade, sizeof(r_flarefade));
-	Mem_Zero(r_flarehide, sizeof(r_flarehide));
+	R_FlareResetState();
 
 	FS_FreeFile(buffer);
 	Com_DPrintf("[FLARE] Loaded %d light flares from %s\n", r_numflares, path);

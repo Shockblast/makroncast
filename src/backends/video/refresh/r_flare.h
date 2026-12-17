@@ -6,18 +6,28 @@
 #include "r_shared.h"
 
 #define MK_FLARE_MAGIC   "MCFL"
-#define MK_FLARE_VERSION 1
-#define MAX_FLARES       1024
+#define MK_FLARE_VERSION 2
 
-// 16-byte binary header
+// 8-byte binary header (v2, little-endian)
 typedef struct {
     char     magic[4];       // "MCFL"
-    uint32_t version;        // 1
-    uint32_t num_flares;     // Total number of flares
-    uint32_t reserved;       // Reserved (0)
+    uint8_t  version;        // 2
+    uint8_t  reserved;       // 0
+    uint16_t num_flares;     // Total number of flares (0..MAX_FLARES)
 } mk_flare_header_t;
 
-// 32-byte binary flare entry (aligned)
+// 16-byte on-disk flare entry (v2, little-endian, quantized)
+typedef struct {
+    int16_t  origin[3];      // 3D position, fixed point 1/4 unit
+    uint16_t cluster;        // PVS cluster of the leaf
+    uint8_t  color[3];       // RGB color (0-255)
+    uint8_t  size;           // Billboard size (10-35)
+    int8_t   normal[3];      // Normal vector, quantized x127
+    uint8_t  flags;          // Flags (glow/lens variant index)
+} mk_flare_entry_v2_t;
+
+// 32-byte runtime flare entry (floats decoded on map load)
+#define MAX_FLARES       1024
 typedef struct {
     float    origin[3];      // 3D position
     uint8_t  color[3];       // RGB color (0-255)
@@ -32,6 +42,8 @@ extern int               r_numflares;
 
 void R_InitFlares(void);
 void R_ClearFlares(void);
+void R_FlareResetState(void);
+qboolean R_FlareReserve(int capacity);
 void R_LoadMapFlares(const char *mapname);
 qboolean R_IsFlareVisible(const vec3_t vieworg, const mk_flare_entry_t *flare);
 
@@ -54,10 +66,10 @@ void ED_NoteMap(const char *mapname);
  * flags == 0 keep working). */
 #define FLARE_FADE_RATE 0.2f
 #define MAX_FLARE_TEX 4
-extern float r_flarefade[MAX_FLARES];
+extern float *r_flarefade;
 /* Consecutive LOS-blocked frames per flare (hide debounce). Reset with
  * the fades on map load. */
-extern uint8_t r_flarehide[MAX_FLARES];
+extern uint8_t *r_flarehide;
 extern image_t *r_flaretexs[MAX_FLARE_TEX];
 extern int r_numflaretex;
 extern image_t *r_lenstexs[MAX_FLARE_TEX];

@@ -49,6 +49,12 @@ ED_AddOne(const vec3_t center, const vec3_t normal,
 		return;
 	}
 
+	if (!R_FlareReserve(MAX_FLARES))
+	{
+		Com_Printf("[FLARE-ED] Out of memory for flare list.\n");
+		return;
+	}
+
 	idx = r_numflares;
 	fl = &r_flares[idx];
 
@@ -321,8 +327,7 @@ ED_FlareRemove_f(void)
 
 	r_numflares--;
 	ed_selected = -1;
-	Mem_Zero(r_flarefade, sizeof(r_flarefade));
-	Mem_Zero(r_flarehide, sizeof(r_flarehide));
+	R_FlareResetState();
 }
 
 void
@@ -475,8 +480,7 @@ ED_DedupeCore(float threshold, float dot_min,
 	}
 
 	/* Fade arrays are position-indexed: reset after reordering. */
-	Mem_Zero(r_flarefade, sizeof(r_flarefade));
-	Mem_Zero(r_flarehide, sizeof(r_flarehide));
+	R_FlareResetState();
 
 	r_numflares = kept;
 	ed_selected = -1;

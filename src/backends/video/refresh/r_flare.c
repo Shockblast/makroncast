@@ -23,8 +23,8 @@ int               r_numflares = 0;
  * revealed section never flashes its lights through walls during the
  * grace window. */
 #define FLARE_GRACE_MINFADE 0.5f
-float r_flarefade[MAX_FLARES];
-uint8_t r_flarehide[MAX_FLARES];
+float *r_flarefade = NULL;
+uint8_t *r_flarehide = NULL;
 
 /* Staggered LOS cache (Fase 10): an SV_Trace per flare per frame dominates
  * the flare pass (~1.8ms for ~30 flares on SH-4). The fade + hide-grace
@@ -32,8 +32,15 @@ uint8_t r_flarehide[MAX_FLARES];
  * 3 frames per flare (round-robin by index) and reused in between.
  * r_framecount (bumped per R_RenderFrame in both backends) drives the
  * stagger. Reset in R_ClearFlares (per map load). */
-static float s_flare_target[MAX_FLARES];
-static int s_flare_target_frame[MAX_FLARES];
+static float *s_flare_target = NULL;
+static int *s_flare_target_frame = NULL;
+
+/* Per-map dynamic block: entries + fade + target + target_frame + hide,
+ * 45 B/entry, freed on map change (no permanent heap or BSS). */
+#define FLARE_BLOCK_BYTES(cap) ((size_t)(cap) * (sizeof(mk_flare_entry_t) + \
+	2 * sizeof(float) + sizeof(int) + sizeof(uint8_t)))
+static byte *s_flare_block = NULL;
+static int s_flare_capacity = 0;
 #define FLARE_TRACE_EVERY 3
 /* Billboard sphere radius factor for frustum culling (below): the
  * camera-facing quad's corners sit at size*sqrt(2) from the origin, so
@@ -49,36 +56,118 @@ image_t *r_lenstexs[MAX_FLARE_TEX];
 int      r_numlenstex = 0;
 static int r_flaretex_generation = -1;
 
-void R_InitFlares(void) {
-	if (!r_flares) {
-		// Allocate a static buffer of 1024 entries in GlobalPersist tagged with TAG_RENDERER
-		r_flares = (mk_flare_entry_t *)Z_TagMalloc(MAX_FLARES * sizeof(mk_flare_entry_t), TAG_RENDERER);
+/* Float/state defaults; Mem_Set32 works on 32-bit element counts. */
+#define FLARE_FADE_ONE_BITS     0x3F800000u      /* 1.0f (IEEE 754) */
+#define FLARE_TARGET_FRAME_INIT (-1000000)
+#define FLARE_TARGET_FRAME_BITS ((uint32_t)FLARE_TARGET_FRAME_INIT)
+
+void R_FlareResetState(void) {
+	size_t n;
+
+	if (s_flare_capacity <= 0 || !r_flarefade)
+		return;
+	n = (size_t)s_flare_capacity;
+	/* Fade starts at 0 like the old R_ClearFlares: hidden/distant flares
+	 * must not start fully visible and fade out over the first frames. */
+	Mem_Zero(r_flarefade, n * sizeof(*r_flarefade));
+	Mem_Set32(s_flare_target, FLARE_FADE_ONE_BITS, n);
+	Mem_Set32(s_flare_target_frame, FLARE_TARGET_FRAME_BITS, n);
+	Mem_Set(r_flarehide, 0, n);
+}
+
+qboolean R_FlareReserve(int capacity) {
+	byte *block;
+	mk_flare_entry_t *entries;
+	float *fade, *target;
+	int *target_frame;
+	uint8_t *hide;
+	int old_cap;
+	size_t n_new;
+
+	if (capacity < 0)
+		capacity = 0;
+	if (capacity > MAX_FLARES)
+		capacity = MAX_FLARES;
+	if (capacity <= s_flare_capacity)
+		return true;
+	if (capacity == 0)
+		return true;
+
+	/* Non-zeroing tagged alloc: every byte is initialised below
+	 * (old state copied, new slots zeroed/defaulted). */
+	block = (byte *)Mem_AllocTagged(FLARE_BLOCK_BYTES(capacity), TAG_RENDERER);
+	if (!block)
+		return false;
+
+	entries = (mk_flare_entry_t *)block;
+	fade = (float *)(block + (size_t)capacity * sizeof(mk_flare_entry_t));
+	target = (float *)(block + (size_t)capacity *
+		(sizeof(mk_flare_entry_t) + sizeof(float)));
+	target_frame = (int *)(block + (size_t)capacity *
+		(sizeof(mk_flare_entry_t) + 2 * sizeof(float)));
+	hide = block + (size_t)capacity *
+		(sizeof(mk_flare_entry_t) + 2 * sizeof(float) + sizeof(int));
+
+	old_cap = s_flare_capacity;
+	if (old_cap > 0 && s_flare_block) {
+		Mem_Copy(entries, r_flares, (size_t)old_cap * sizeof(*entries));
+		Mem_Copy(fade, r_flarefade, (size_t)old_cap * sizeof(*fade));
+		Mem_Copy(target, s_flare_target, (size_t)old_cap * sizeof(*target));
+		Mem_Copy(target_frame, s_flare_target_frame,
+			(size_t)old_cap * sizeof(*target_frame));
+		Mem_Copy(hide, r_flarehide, (size_t)old_cap * sizeof(*hide));
+	} else {
+		old_cap = 0;
 	}
+
+	if (capacity > old_cap) {
+		n_new = (size_t)(capacity - old_cap);
+		Mem_Zero(entries + old_cap, n_new * sizeof(*entries));
+		Mem_Zero(fade + old_cap, n_new * sizeof(*fade));
+		Mem_Set32(target + old_cap, FLARE_FADE_ONE_BITS, n_new);
+		Mem_Set32(target_frame + old_cap, FLARE_TARGET_FRAME_BITS, n_new);
+		Mem_Set(hide + old_cap, 0, n_new);
+	}
+
+	if (s_flare_block)
+		Mem_Free(s_flare_block);
+
+	s_flare_block = block;
+	s_flare_capacity = capacity;
+	r_flares = entries;
+	r_flarefade = fade;
+	s_flare_target = target;
+	s_flare_target_frame = target_frame;
+	r_flarehide = hide;
+	return true;
+}
+
+void R_InitFlares(void) {
 	R_ClearFlares();
 }
 
 void R_ClearFlares(void) {
-	int i;
-
+	if (s_flare_block)
+		Mem_Free(s_flare_block);
+	s_flare_block = NULL;
+	s_flare_capacity = 0;
+	r_flares = NULL;
+	r_flarefade = NULL;
+	r_flarehide = NULL;
+	s_flare_target = NULL;
+	s_flare_target_frame = NULL;
 	r_numflares = 0;
-	if (r_flares) {
-		Mem_Zero(r_flares, MAX_FLARES * sizeof(mk_flare_entry_t));
-	}
-	Mem_Zero(r_flarefade, sizeof(r_flarefade));
-	Mem_Zero(r_flarehide, sizeof(r_flarehide));
-	for (i = 0; i < MAX_FLARES; i++)
-	{
-		s_flare_target[i] = 1.0f;
-		s_flare_target_frame[i] = -1000000;
-	}
 }
 
 void R_LoadMapFlares(const char *mapname) {
 	char name[MAX_QPATH];
 	byte *buffer = NULL;
 	int len;
+	mk_flare_header_t hdr;
+	const byte *entries;
+	int count, i;
 
-	R_InitFlares();
+	R_ClearFlares();
 
 	if (!mapname || !mapname[0])
 		return;
@@ -100,27 +189,72 @@ void R_LoadMapFlares(const char *mapname) {
 		return;
 	}
 
-	mk_flare_header_t *hdr = (mk_flare_header_t *)buffer;
+	Mem_Copy(&hdr, buffer, sizeof(hdr));
 
-	if (memcmp(hdr->magic, MK_FLARE_MAGIC, 4) != 0 || hdr->version != MK_FLARE_VERSION) {
+	if (memcmp(hdr.magic, MK_FLARE_MAGIC, 4) != 0 ||
+	    hdr.version != MK_FLARE_VERSION || hdr.reserved != 0) {
 		Com_DPrintf("[FLARE] Corrupt file or incompatible version: %s\n", name);
 		FS_FreeFile(buffer);
 		return;
 	}
 
-	int count = (int)hdr->num_flares;
-	if (count > MAX_FLARES) {
-		count = MAX_FLARES;
+	count = (int)hdr.num_flares;
+	if (count > MAX_FLARES ||
+	    len != (int)(sizeof(mk_flare_header_t) +
+		(size_t)count * sizeof(mk_flare_entry_v2_t))) {
+		Com_DPrintf("[FLARE] Inconsistent file size: %s\n", name);
+		FS_FreeFile(buffer);
+		return;
 	}
 
-	if (len >= (int)(sizeof(mk_flare_header_t) + count * sizeof(mk_flare_entry_t))) {
-		mk_flare_entry_t *entries = (mk_flare_entry_t *)(buffer + sizeof(mk_flare_header_t));
-		memcpy(r_flares, entries, count * sizeof(mk_flare_entry_t));
-		r_numflares = count;
-		Com_DPrintf("[FLARE] Loaded %d light flares from %s\n", r_numflares, name);
-	} else {
-		Com_DPrintf("[FLARE] Inconsistent file size: %s\n", name);
+	if (count <= 0) {
+		FS_FreeFile(buffer);
+		return;
 	}
+
+	if (!R_FlareReserve(count)) {
+		Com_DPrintf("[FLARE] Out of memory for %d flares: %s\n", count, name);
+		FS_FreeFile(buffer);
+		return;
+	}
+
+	entries = buffer + sizeof(mk_flare_header_t);
+	for (i = 0; i < count; i++) {
+		mk_flare_entry_v2_t src;
+		mk_flare_entry_t *dst = &r_flares[i];
+		float nx, ny, nz, nlen;
+
+		Mem_Copy(&src, entries + (size_t)i * sizeof(src), sizeof(src));
+		dst->origin[0] = (float)src.origin[0] * 0.25f;
+		dst->origin[1] = (float)src.origin[1] * 0.25f;
+		dst->origin[2] = (float)src.origin[2] * 0.25f;
+		dst->color[0] = src.color[0];
+		dst->color[1] = src.color[1];
+		dst->color[2] = src.color[2];
+		dst->size = src.size;
+		dst->cluster = src.cluster;
+		dst->flags = (uint16_t)src.flags;
+
+		nx = (float)src.normal[0] / 127.0f;
+		ny = (float)src.normal[1] / 127.0f;
+		nz = (float)src.normal[2] / 127.0f;
+		nlen = sqrtf(nx * nx + ny * ny + nz * nz);
+		if (nlen > 1e-6f) {
+			nx /= nlen;
+			ny /= nlen;
+			nz /= nlen;
+		} else {
+			nx = 0.0f;
+			ny = 0.0f;
+			nz = 1.0f;
+		}
+		dst->normal[0] = nx;
+		dst->normal[1] = ny;
+		dst->normal[2] = nz;
+	}
+
+	r_numflares = count;
+	Com_DPrintf("[FLARE] Loaded %d light flares from %s\n", r_numflares, name);
 
 	FS_FreeFile(buffer);
 }
@@ -277,7 +411,8 @@ R_FlareTraceBlocked(const vec3_t start, const vec3_t end)
  */
 float R_FlareOcclusionTarget(const mk_flare_entry_t *fl, float dist)
 {
-	int idx = (r_flares && fl >= r_flares && fl < r_flares + MAX_FLARES)
+	int idx = (r_flares && r_numflares > 0 &&
+		fl >= r_flares && fl < r_flares + r_numflares)
 		? (int)(fl - r_flares) : -1;
 	float result;
 	vec3_t end;
@@ -441,7 +576,7 @@ R_FlareUpdateFade(int idx, float target)
 {
 	float fade;
 
-	if (idx < 0 || idx >= MAX_FLARES)
+	if (idx < 0 || idx >= r_numflares || !r_flarefade)
 		return target;
 	fade = r_flarefade[idx];
 	fade += (target - fade) * FLARE_FADE_RATE;
