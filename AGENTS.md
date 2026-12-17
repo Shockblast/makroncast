@@ -479,20 +479,52 @@ Three backends via `SND_BACKEND` (`config.mk`, default `aica`; `off` links `snd_
 
 Cooked audio ships as IMA ADPCM (`cook --adpcm`, `s_khz` default 11 kHz mono).
 
-### Metrics Subsystem (Debug-only)
+### Diagnostics, Logs & Metrics (Debug-only)
 
-Debug-only performance instrumentation, linked when `MODE=debug` (`-DENABLE_METRICS=1`):
+Plan/estado detallado: `IA/PLAN-diagnostico-logs-reportes-metricas.md`.
+Release no enlaza nada de diagnóstico: `DIAG_OBJS_`/`METRICS_OBJS_` solo se
+añaden con `MODE=debug` (`objs_common.mk`); callsites en release quedan en
+no-op/gateados (`metrics.h`, `ENABLE_METRICS`). `fs_vmu` sí es siempre-linked
+para los guardados de partida (API en `filesystem.h`, sin header propio).
 
-| File | Role |
-|---|---|
-| `metrics.c` | Core: timer/gauge registration, `Metrics_Begin/End`, `Metrics_StartFrame/EndFrame`, `Metrics_SetGauge` |
-| `metrics_common.h` | Runtime API: gauges, dispatch, cvar init |
-| `metrics_dispatcher.c` | Per-frame publisher: calls `MEM_PublishMetrics()` via weak stubs |
-| `cvars_stub.c` | Always-linked: `cl_metrics_profiling`, `cl_metrics_mem`, `cl_metrics_threshold`, `cl_metrics_ram` |
-
-Additional metrics modules:
-- `src/backends/ram/metrics_ram.c` - RAM usage gauges per tag
-- `src/backends/video/metrics_vram.c` - VRAM tracking
+- **Núcleo aislado**: `src/backends/diag/diag.{c,h}` (callbacks emit/tiempo/
+  contexto) y `diag_report.{c,h}` (registro de tipos de reporte + sink de
+  streaming con límite/truncado). Sin cabeceras de Quake ni `Com_Printf`.
+- **Adaptador Quake**: `src/client/cl_diag.c` conecta `Diag`/`DiagReport` con
+  `Com_Printf`, `cl.refdef`/`r_dlight_marked` y `fs_sd`; registra los tipos
+  (`MKMETR`, `MKFRZ`, `MKLOAD`, `CRASH`, `STATUS`, `SDLOG`) y concentra
+  FRZ/crash/status/savelogs/`sdinfo`/comandos. Los overlays viven solos en
+  `src/client/cl_metrics.c`.
+- **Almacenamiento**: `src/backends/filesystem/fs_sd.c` (debug, DC) escribe
+  reportes de texto en `/sd/quake2/<ID>nn.txt` (primer hueco `00..99`) y
+  `SDLOG.txt` (fallback `/sd/SDLOG.txt`); en PC `fs_sd` es stub y el texto
+  queda en consola/qconsole/serial. Nada de diagnóstico usa VMU.
+- **Logs**: `Com_Printf`/`Com_DPrintf` son el embudo estándar de Quake
+  (`src/common/clientserver.c`; sin `Com_VPrintf`/`Com_LogFailure`).
+  `Sys_DebugPrintf` enruta al pipeline tras `Com_LogReady()`; antes va crudo
+  a `OS_DebugPrintf`. `qconsole.log` es común PC/DC: `logfile` `0=off`,
+  `1=overwrite` (default, buffered), `2=append`; `log_sync 1` hace
+  flush+sync por línea (opt-in, caro en DC); `log_serial` controla el eco
+  serial/stdout; sin timestamps. Ring de 16 KiB, `logflush`/`savelogs`/
+  `sdinfo` solo debug DC. En DC, `Com_Error(ERR_FATAL)`/`Sys_Error` flushan
+  el log, escriben `CRASHnn.txt` si hay SD (debug) y cierran el log sin
+  truncarlo; en PC sigue el cierre estándar.
+- **Métricas**: catálogo declarativo en `src/backends/metrics/metrics.c`
+  (`kind` timer/counter/gauge, `unit`, `category`, `persistent`); snapshot/
+  macros/resolved IDs en `src/common/header/metrics.h`. Publishers por
+  bridge declarados una sola vez en `metrics_bridges.inc` (RAM, VRAM, PVR,
+  SRAM, dispatcher). `metrics_load.c` mantiene la tabla compacta `MLOAD` de
+  512 filas; `loadreport` es independiente de `cl_metrics_profiling` (salvo
+  `MLOAD-COUNTER`). Overlays: `cl_metrics_mem` (memoria compacta: `0=off`,
+  `1=pools`, `2=reservado`, `3=kos`, `4=vram`, `5=sram`, `6=all`),
+  `cl_metrics_profiling` (perfilado estable entre FPS y HUD, orden fijo,
+  top-N) y `cl_metrics_threshold` (µs; oculta timers por debajo).
+- **Comandos/menu debug**: `mkdc_dev.menu` secciones `[perf_metrics]` y
+  `[perf_reports]` (medidores, dump/save de métricas, load/freeze reports,
+  logfile/log_sync, `savelogs`/`logflush`/`sdinfo`, herramientas `mem_*`).
+  `stuff/tools/python/loadreport.py` parsea `MLOAD*` (serial/qconsole/SD).
+  `fs_vmu`/comandos `vmu_*` y `savevmu`/`loadvmu` son de partidas, no de
+  diagnóstico.
 
 ---
 

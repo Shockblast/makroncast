@@ -1666,7 +1666,9 @@ R_Init(void)
 	int j;
 	extern float r_turbsin[256];
 
-	Metrics_Init();
+	/* Metrics_Init already runs once in Qcommon_Init; re-running it here
+	 * (and on vid_restart) wiped session metrics and re-registered all
+	 * metrics/console commands, printing Cmd_AddCommand duplicate warnings. */
 	Swap_Init();
 	Mem_Zero(&gl_state, sizeof(gl_state));
 	Mem_Zero(&gl_config, sizeof(gl_config));

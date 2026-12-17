@@ -1,10 +1,10 @@
 # PLAN — Diagnóstico aislado: logs, reportes y métricas
 
-**Estado:** Fases 1 (1a + 1b), 2, 3 y 4 implementadas y compiladas en PC/DC
-(incluida la poda de métricas acordada); verificación funcional HW/emu
-pendiente. Fase 0 aparcada por indicación del usuario (§7 queda como
-referencia). Fase 5 pendiente.
-**Fecha:** 2026-12-17 (actualizado tras completar Fase 4)
+**Estado:** Fases 1 (1a + 1b), 2, 3, 4 y 5 implementadas y compiladas en
+PC/DC (incluida la poda de métricas acordada y la verificación de release/
+parser/docs); verificación funcional HW/emu pendiente. Fase 0 aparcada por
+indicación del usuario (§7 queda como referencia).
+**Fecha:** 2026-12-17 (actualizado tras completar Fase 5)
 **Ámbito:** `src/common/clientserver.c`, `src/client/cl_metrics.c`,
 `src/backends/metrics/*`, `src/backends/system/*`, `src/backends/filesystem/*`,
 `src/backends/video/display/metrics_*`, `src/server/sv_savevmu.c`,
@@ -104,7 +104,29 @@ herramientas Python de parseo.
     41,404 B); grabación independiente de `cl_metrics_profiling` documentada
     (MLOAD-COUNTER sigue requiriendo profiling).
   - Builds PC/DC debug/release OK; release sigue limpio de diagnóstico.
-- **Fase 5:** pendiente según §5 (verificación final, parser/docs).
+- **Fase 5 — implementada:**
+  - Verificación de release PC/DC (`nm`/`strings`/`size`): sin símbolos
+    `Diag_*`/`Metrics_*`/`MLOAD_*`/`Frz_*`/`FS_SD_*`/`diag_report_*`, sin
+    strings `MKMETR`/`MKFRZ`/`MKLOAD`/`MLOAD`/`FRZ-`/`frzreport`/
+    `metrics_dump`/`loadreport`/`savelogs`/`logflush`/`sdinfo`/`SDLOG`; BSS y
+    objetos de diagnóstico solo en debug. `Com_Printf`/`Com_DPrintf`/
+    `Com_Error`/`Sys_Error`/`SCR_UpdateScreen` estándar presentes; `fs_vmu`
+    sigue en release (guardados).
+  - Eliminada la segunda llamada a `Metrics_Init()` en `R_Init()`
+    (`gl_main.c`): `Qcommon_Init` ya la ejecuta una vez; volver a llamarla
+    borraba métricas de sesión y re-registraba todos los comandos (avisos
+    `Cmd_AddCommand: ... already defined` en cada init/vid_restart GL debug).
+  - `loadreport.py` actualizado a reportes SD (`/sd/quake2/MKLOADnn.txt`,
+    formato con `note=`/`t0`, tope 512 filas/`OVERFLOW`) y verificado con
+    salida real de `loadreport` más casos sintéticos (`--check/--waterfall`).
+  - Documentación: `AGENTS.md` con punteros a núcleo `diag`/`diag_report`,
+    adaptador `cl_diag`, `fs_sd`/`fs_vmu`, logs (`logfile`/`log_sync`),
+    catálogo/publishers de métricas, overlays y comandos de `mkdc_dev.menu`.
+  - Smokes PC: `logfile 0/1/2` (off no escribe, overwrite trunca a una sesión,
+    append acumula), `log_sync`, `metrics_dump`/`loadreport`/`frzreport`/
+    `metrics_reset` emiten por qconsole y comandos debug presentes; harness
+    C de `diag_report` verifica límite/truncado y cierre; `./mkdc lint-menu`
+    OK. Pruebas de interacción visual y HW/emu pendientes por el usuario.
 
 ---
 
@@ -732,13 +754,21 @@ pendiente.
   `SCR_*`) se conservan por ahora; `MEM_*` se mantiene como gauges individuales
   por legibilidad (el ahorro real vendría de bajar `MAX_METRICS`/catálogo).
 
-### Fase 5 — Cierre de release y herramientas
+### Fase 5 — Cierre de release y herramientas — IMPLEMENTADA
 - Verificar con `nm`/`strings`/tamaño que release no tiene símbolos,
   strings ni BSS de diagnóstico; que solo quedan fps/prints estándar.
 - Actualizar `loadreport.py`/parser genérico si cambia algo; documentar
   comandos de debug y `AGENTS.md` (punteros, no inventarios).
 - Pruebas en PC (sintaxis/build + smokes de log/truncado/métricas) y
   verificación HW/emu por el usuario.
+
+Estado: implementada (2026-12-17). Builds PC/DC debug+release compilan y
+enlazan; release verificado con `nm`/`strings`/`size`; `loadreport.py`
+actualizado y probado con salida real/sintética; `AGENTS.md` actualizado;
+smokes PC de `logfile`/`log_sync` 0/1/2, `metrics_dump`/`loadreport`/
+`frzreport`/`metrics_reset` y harness de `diag_report` (límite/truncado)
+OK. Queda la verificación funcional en HW/emulador por el usuario
+(partidas `vmu_*`, reportes SD, crash/status, overlays y logs).
 
 ---
 

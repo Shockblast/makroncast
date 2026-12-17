@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse a Makroncast MLOAD load report (serial log or VMU MKLOAD file).
+"""Parse a Makroncast MLOAD load report (serial log, qconsole.log or SD file).
 
 Device format (TEMPORAL Fase 0b, see IA/PLAN-sh4der-pvr.md):
   MLOAD-BEGIN map=<name> rows=<n>[ note=<tag>][ OVERFLOW]
@@ -9,13 +9,16 @@ Device format (TEMPORAL Fase 0b, see IA/PLAN-sh4der-pvr.md):
   MLOAD-COUNTER name=.. count=.. total=..
   MLOAD-END map=<name>
 
-With t0 the parser also builds a waterfall: rows sorted by start, an
-ASCII timeline, and exclusive time per row (duration minus nested rows),
-so parent windows (MODEL world, MCB texinfo) stop hiding their children.
+The debug DC build streams this text to /sd/quake2/MKLOADnn.txt via fs_sd
+(512-row cap; OVERFLOW is reported in MLOAD-BEGIN) and also prints it to
+the console/serial. With t0 the parser also builds a waterfall: rows sorted
+by start, an ASCII timeline, and exclusive time per row (duration minus
+nested rows), so parent windows (MODEL world, MCB texinfo) stop hiding
+their children.
 
 Usage:
   python3 loadreport.py serial.log        # full table + checks
-  python3 loadreport.py MKLOAD            # VMU file (same text)
+  python3 loadreport.py MKLOADnn.txt      # SD report file (same text)
   python3 loadreport.py --check file      # exit 1 on OVERFLOW / parse error
   python3 loadreport.py --waterfall file  # timeline + exclusive times
 
