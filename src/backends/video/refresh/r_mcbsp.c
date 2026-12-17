@@ -55,11 +55,6 @@ static int mcbr_scratch_len;
    never reaches a fatal-error report). */
 static char mcbr_failreason[128] = "unknown";
 
-/* First silently-failed bulk read (MCBR_ReadDirect callers ignore the
-   return). Surfaced alongside the next hard failure: the checked section
-   read is often NOT the first broken one. */
-static int mcbr_direct_failed = -1;
-
 static void
 MCBR_ResetSections(void)
 {
@@ -76,7 +71,8 @@ MCBR_FindSections(const byte *base, int length)
 	MCBR_ResetSections();
 
 	if ((length < MCB1_HEADER_SIZE) ||
-		(memcmp(base, "MCB1", 4) != 0))
+		(memcmp(base, "MCB1", 4) != 0) ||
+		(LittleLong(*(const uint32_t *)(base + 4)) != MCB1_VERSION))
 	{
 		return false;
 	}
@@ -200,34 +196,20 @@ MCBR_Count(int id, int stride)
  * Reads a section straight into a caller-supplied destination (bulk
  * copy where the baked layout is already the runtime layout: vertexes,
  * edges, surfedges, lightdata, vis, texnames). No scratch involved.
+ * A failed seek/short read is fatal: silently continuing would leave the
+ * destination zero-filled (collapsed map / missing lightdata).
  */
-static int
+static void
 MCBR_ReadDirect(int id, void *dst, int len)
 {
 	int ofs = mcbr_sec_ofs[id];
 
-	if (len > mcbr_sec_len[id])
+	if ((len > mcbr_sec_len[id]) ||
+		(FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0) ||
+		(FS_Read(dst, len, mcbr_f) != len))
 	{
-		if (mcbr_direct_failed < 0)
-			mcbr_direct_failed = id;
-		return 0;
+		Com_Error(ERR_DROP, "MCBSP: failed reading section %d", id);
 	}
-
-	if (FS_FSeek(mcbr_f, ofs, FS_SEEK_SET) != 0)
-	{
-		if (mcbr_direct_failed < 0)
-			mcbr_direct_failed = id;
-		return 0;
-	}
-
-	if (FS_Read(dst, len, mcbr_f) != len)
-	{
-		if (mcbr_direct_failed < 0)
-			mcbr_direct_failed = id;
-		return 0;
-	}
-
-	return 1;
 }
 
 static int
@@ -273,9 +255,9 @@ MCBSP_LoadEdges(model_t *loadmodel)
 
 	count = MCBR_Count(MCB_SEC_REDGE, (int)sizeof(mcb_redge_t));
 
-	/* +1 slot like Mod_LoadEdges' extra=1 (skybox safety) */
+	/* +1 slot like Mod_LoadEdges' extra=1 (skybox safety); Hunk_Alloc
+	 * already zero-fills the allocation, including the extra slot. */
 	out = Hunk_Alloc((count + 1) * sizeof(*out));
-	Mem_Zero(out, (count + 1) * sizeof(*out));
 
 	loadmodel->edges = out;
 	loadmodel->numedges = count;
@@ -966,7 +948,6 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	}
 
 	mcbr_f = f;
-	mcbr_direct_failed = -1;
 	strcpy(mcbr_failreason, "unknown");
 
 	/* Fixed 64 KB streaming ring (see MCBR_DataRange): converters pull
@@ -1002,12 +983,12 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	nv = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
 	ne = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
 	nse = mcbr_sec_len[MCB_SEC_RSURFEDGE] / (int)sizeof(int);
-	np = mcbr_sec_len[MCB_SEC_RPLANE] / (int)sizeof(cplane_t);
+	np = mcbr_sec_len[MCB_SEC_RPLANE] / (int)sizeof(mcb_plane_t);
 	nti = mcbr_sec_len[MCB_SEC_RTEXINFO] / (int)sizeof(mcb_rtexinfo_t);
-	nm = mcbr_sec_len[MCB_SEC_RMARKSURF] / (int)sizeof(void *);
-	nl = mcbr_sec_len[MCB_SEC_RLEAF] / (int)sizeof(mleaf_t);
-	nn = mcbr_sec_len[MCB_SEC_RNODE] / (int)sizeof(mnode_t);
-	ns = mcbr_sec_len[MCB_SEC_RSUBMODEL] / (int)sizeof(model_t);
+	nm = mcbr_sec_len[MCB_SEC_RMARKSURF] / (int)sizeof(uint32_t);
+	nl = mcbr_sec_len[MCB_SEC_RLEAF] / (int)sizeof(mcb_rleaf_t);
+	nn = mcbr_sec_len[MCB_SEC_RNODE] / (int)sizeof(mcb_rnode_t);
+	ns = mcbr_sec_len[MCB_SEC_RSUBMODEL] / (int)sizeof(mcb_rsubmodel_t);
 
 	hunkSize += HUNK_ALIGN_SIZE(nv * sizeof(mvertex_t));
 	hunkSize += HUNK_ALIGN_SIZE((ne + 1) * sizeof(medge_t));

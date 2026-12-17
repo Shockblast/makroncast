@@ -1145,7 +1145,6 @@ def cmd_cook_mcbsp(flags: dict):
                       f"{r['light_baked'] // 1024}KB | "
                       f"RAMest ~{ram_save // 1024}KB{applied}{vetoed}")
             saved_f2 = r['peak_now'] - r['peak_f2']
-            saved_f2 = r['peak_now'] - r['peak_f2']
             saved_f3 = r['peak_now'] - r['peak_f3']
             print(f"    col {report.human_size(r['col_sec'])} | "
                   f"ren {report.human_size(r['ren_sec'])} | "
