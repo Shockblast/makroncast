@@ -138,10 +138,10 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 
 /*--------------------------------------------------------------------------
  * PVR_LightVertex -- per-vertex Gouraud light from the static lightmap.
- * Mirrors the BSP lightmap sampling: nearest luxel, lightstyle animation via
- * r_newrefdef.lightstyles[].rgb (like R_BuildLightMap), proportional
- * rescale on overflow. Dynamic lights are added on top at the vertex
- * (world surfaces only, marked by R_PushDlights).
+ * Mirrors the BSP lightmap sampling: bilinear (or nearest, cvar-off) luxel
+ * sample, lightstyle animation via r_newrefdef.lightstyles[].rgb (like
+ * R_BuildLightMap), proportional rescale on overflow. Dynamic lights are
+ * added on top at the vertex (world surfaces only, marked by R_PushDlights).
  * Returns ARGB for MODULATE.
  *
  * Surface-uniform inputs (cvar reads, style scales, boost/overbright/
@@ -157,6 +157,7 @@ typedef struct {
 	float sat;
 	qboolean dyn;
 	qboolean unlit;
+	qboolean bilinear;
 } pvr_lightctx_t;
 
 static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
@@ -173,12 +174,14 @@ static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
 	ctx->sat = 1.0f;
 	ctx->dyn = false;
 	ctx->unlit = true;
+	ctx->bilinear = false;
 
 	if (!surf || !surf->samples || !r_worldmodel->lightdata)
 		return;          /* unlit -> fullbright */
 	if (r_fullbright && r_fullbright->value)
 		return;          /* debug isolation: no lighting */
 	ctx->unlit = false;
+	ctx->bilinear = (pvr_vertexlight_bilineal && pvr_vertexlight_bilineal->value) ? true : false;
 
 	modulate = r_modulate->value;
 	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != PVR_STYLE_NONE; maps++) {
@@ -225,6 +228,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 	float sat, fgrey;
 	float obb;
 	unsigned racc, gacc, bacc;
+	int ls0, ls1, lt0, lt1, ix, iy, rx, ry;
+	int o00, o10, o01, o11, w00, w10, w01, w11;
+	int nr, ng, nb;
 
 	if (ctx->unlit)
 		return PVR_WHITE_ARGB;          /* unlit -> fullbright */
@@ -236,20 +242,73 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 
 	s = DotProduct(v, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
 	t = DotProduct(v, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
-	ls = (int)(s * PVR_LUXEL_INV); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
-	lt = (int)(t * PVR_LUXEL_INV); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
 
 	/* Lightdata stores RGB triplets per luxel per style (see the baker +
 	 * R_BuildLightMap): index with *3. A single-byte stride walks the
 	 * R/G/B channels as successive luxels and reads across style maps,
 	 * producing mottled brightness and white blowouts. */
 	racc = gacc = bacc = 0;
-	for (maps = 0; maps < ctx->nmaps; maps++) {
-		const byte *lm = surf->samples +
-			(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
-		racc += (unsigned)(lm[0] * ctx->scale[maps][0]);
-		gacc += (unsigned)(lm[1] * ctx->scale[maps][1]);
-		bacc += (unsigned)(lm[2] * ctx->scale[maps][2]);
+	if (ctx->bilinear) {
+		/* Luxel centers sit at s = 16*i (the shared polygon builder's
+		 * +8 is the half-texel GL center offset), so the continuous
+		 * texel coordinate is s/16 directly. Integer 8-bit weights
+		 * (sum 256) keep this cheap on SH-4: 4 byte loads per channel
+		 * + 4 imuls per channel per style, no libm floorf. */
+		float fu = s * PVR_LUXEL_INV;
+		float fv = t * PVR_LUXEL_INV;
+
+		ls0 = (int)fu;
+		if ((float)ls0 > fu) ls0--;
+		lt0 = (int)fv;
+		if ((float)lt0 > fv) lt0--;
+
+		ix = (int)((fu - (float)ls0) * 256.0f + 0.5f);
+		iy = (int)((fv - (float)lt0) * 256.0f + 0.5f);
+		if (ix < 0) ix = 0; else if (ix > 256) ix = 256;
+		if (iy < 0) iy = 0; else if (iy > 256) iy = 256;
+		rx = 256 - ix;
+		ry = 256 - iy;
+
+		ls1 = ls0 + 1;
+		if (ls0 < 0) ls0 = 0; else if (ls0 >= smax) ls0 = smax - 1;
+		if (ls1 < 0) ls1 = 0; else if (ls1 >= smax) ls1 = smax - 1;
+		lt1 = lt0 + 1;
+		if (lt0 < 0) lt0 = 0; else if (lt0 >= tmax) lt0 = tmax - 1;
+		if (lt1 < 0) lt1 = 0; else if (lt1 >= tmax) lt1 = tmax - 1;
+
+		o00 = (lt0 * smax + ls0) * PVR_LUXEL_BYTES;
+		o10 = (lt0 * smax + ls1) * PVR_LUXEL_BYTES;
+		o01 = (lt1 * smax + ls0) * PVR_LUXEL_BYTES;
+		o11 = (lt1 * smax + ls1) * PVR_LUXEL_BYTES;
+		w00 = rx * ry;
+		w10 = ix * ry;
+		w01 = rx * iy;
+		w11 = ix * iy;
+
+		for (maps = 0; maps < ctx->nmaps; maps++) {
+			const byte *lm = surf->samples +
+				(size_t)maps * size * PVR_LUXEL_BYTES;
+			nr = (lm[o00] * w00 + lm[o10] * w10 +
+			      lm[o01] * w01 + lm[o11] * w11 + 32768) >> 16;
+			ng = (lm[o00 + 1] * w00 + lm[o10 + 1] * w10 +
+			      lm[o01 + 1] * w01 + lm[o11 + 1] * w11 + 32768) >> 16;
+			nb = (lm[o00 + 2] * w00 + lm[o10 + 2] * w10 +
+			      lm[o01 + 2] * w01 + lm[o11 + 2] * w11 + 32768) >> 16;
+			racc += (unsigned)(nr * ctx->scale[maps][0]);
+			gacc += (unsigned)(ng * ctx->scale[maps][1]);
+			bacc += (unsigned)(nb * ctx->scale[maps][2]);
+		}
+	} else {
+		ls = (int)(s * PVR_LUXEL_INV); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
+		lt = (int)(t * PVR_LUXEL_INV); if (lt < 0) lt = 0; if (lt >= tmax) lt = tmax - 1;
+
+		for (maps = 0; maps < ctx->nmaps; maps++) {
+			const byte *lm = surf->samples +
+				(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
+			racc += (unsigned)(lm[0] * ctx->scale[maps][0]);
+			gacc += (unsigned)(lm[1] * ctx->scale[maps][1]);
+			bacc += (unsigned)(lm[2] * ctx->scale[maps][2]);
+		}
 	}
 
 	/* dynamic lights (rockets/explosions/muzzle flash), world surfaces only */
@@ -329,7 +388,10 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
  * Transforms each vertex to clip space against the XMTRX MVP, flags which are
  * in front of the near plane (w >= z), then: drop if none visible; fast-path
  * the all-visible case as a triangle strip over the fan (n verts, not
- * 3*(n-2)); otherwise clip each fan triangle in clip space.
+ * 3*(n-2)); near-clipped CONVEX rings clip those same zig-zag triangles
+ * (keeping the interior diagonal stable as vertices cross the plane, so
+ * Gouraud colors do not pop); concave rings (and strip_fast 0) clip the
+ * per-fan-triangle path in clip space.
  * uu/vv = per-vertex texcoords, col = per-vertex ARGB colors (arrays >= numverts).
  *------------------------------------------------------------------------*/
 static int
@@ -402,7 +464,9 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	float *base = p->verts[0];
 	/* 64-bit mask: PVR_MAX_POLY_VERTS is 64, so 1u << i is UB for i >= 32 */
 	uint64_t vismask = 0, allvis;
-	int i, convex;
+	int i, convex, use_strip;
+	int lo, hi, emitted, m, a, b, c, tmp;
+	int seq[PVR_MAX_POLY_VERTS];
 #if ENABLE_METRICS
 	qboolean timing = false;
 	uint64_t t0 = 0;
@@ -459,12 +523,14 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	 * every poly: diagnostic gate + safety net for any fused ring the
 	 * convexity test above still lets through. NULL-guarded like the
 	 * other pvr_* cvars (registration order). */
-	if (vismask == allvis && convex &&
-	    (!pvr_strip_fast || pvr_strip_fast->value)) {
+	use_strip = convex && (!pvr_strip_fast || pvr_strip_fast->value);
+	if (vismask == allvis && use_strip) {
 		PVR_LMMetricCount(&mid_stripfast, "R_StripFast", 1);
 		/* fast path: one triangle STRIP over the convex fan (zig-zag order:
 		 * 0, 1, n-1, 2, n-2, 3, ...) -- n verts, not 3*(n-2). */
-		int lo = 2, hi = n - 1, emitted = 0;
+		lo = 2;
+		hi = n - 1;
+		emitted = 0;
 
 #define EMITV(idx) do {                                                   \
 			pvr_vertex_t *vp = pvr_dr_target(NULL);                  \
@@ -486,12 +552,43 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 			if (lo <= hi) { EMITV(lo); lo++; }
 		}
 #undef EMITV
+	} else if (use_strip) {
+		/* Near-clipped convex ring: clip the SAME zig-zag triangles the
+		 * all-visible strip path draws above. Gouraud color is interpolated
+		 * per triangle, so switching to the fan diagonal at the near plane
+		 * made lighting pop/creep as the camera moved; clipping the strip's
+		 * own triangles keeps the diagonal identical on both sides of the
+		 * plane. Only convex rings reach here (concave rings stay on the
+		 * fan-valid path below -- no ghost/overlap triangles). Strip
+		 * triangle winding alternates: swap two verts on odd triangles so
+		 * each standalone clip submit keeps the ring's winding. */
+		PVR_LMMetricCount(&mid_stripfan, "R_StripFan", 1);
+		m = 0;
+		seq[m++] = 0;
+		seq[m++] = 1;
+		lo = 2;
+		hi = n - 1;
+		while (lo <= hi) {
+			seq[m++] = hi; hi--;
+			if (lo <= hi) { seq[m++] = lo; lo++; }
+		}
+		for (i = 0; i < n - 2; i++) {
+			a = seq[i];
+			b = seq[i + 1];
+			c = seq[i + 2];
+			if (i & 1) {
+				tmp = b; b = c; c = tmp;
+			}
+			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
+						  uu[a], vv[a], uu[b], vv[b],
+						  uu[c], vv[c],
+						  col[a], col[b], col[c]);
+		}
 	} else {
-		/* fan-triangle path: near-clipped polys, strip disabled via
-		 * pvr_strip_fast, plus all-visible concave rings (invalid for
-		 * the zig-zag strip). The baker only emits rings that are
-		 * fan-valid from verts[0], so (0, i, i+1) tiles the polygon
-		 * exactly. */
+		/* fan-triangle path: concave rings (including near-clipped), plus
+		 * strip disabled via pvr_strip_fast. The baker only emits rings
+		 * that are fan-valid from verts[0], so (0, i, i+1) tiles the
+		 * polygon exactly. */
 		PVR_LMMetricCount(&mid_stripfan, "R_StripFan", 1);
 		for (i = 1; i < n - 1; i++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],

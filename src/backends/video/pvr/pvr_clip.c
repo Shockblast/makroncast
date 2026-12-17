@@ -216,11 +216,15 @@ void PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
 
 	if (mask != (PVR_VIS_V0 | PVR_VIS_V1 | PVR_VIS_V2 | PVR_VIS_V3))
 	{
-		/* Slow path: the triangle clipper owns every partial case. */
-		PVR_ClipAndSubmitTriangle(p0, p1, p2, u0, v0, u1, v1, u2, v2,
-					  c0, c1, c2);
-		PVR_ClipAndSubmitTriangle(p0, p2, p3, u0, v0, u2, v2, u3, v3,
-					  c0, c2, c3);
+		/* Slow path: the triangle clipper owns every partial case, using
+		 * the SAME interior diagonal as the fast strip above (A-B-D /
+		 * B-C-D). Gouraud colors interpolate per triangle, so the old
+		 * A-C split made vertex-lit quads change shading when a corner
+		 * crossed the near plane as the camera moved. */
+		PVR_ClipAndSubmitTriangle(p0, p1, p3, u0, v0, u1, v1, u3, v3,
+					  c0, c1, c3);
+		PVR_ClipAndSubmitTriangle(p1, p2, p3, u1, v1, u2, v2, u3, v3,
+					  c1, c2, c3);
 		return;
 	}
 

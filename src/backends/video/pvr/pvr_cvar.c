@@ -15,6 +15,7 @@
 #ifdef RENDERER_PVR
 
 cvar_t *pvr_lightmaps;
+cvar_t *pvr_vertexlight_bilineal;
 cvar_t *pvr_cullalias;
 cvar_t *pvr_cullworld;
 cvar_t *pvr_strip_fast;
@@ -30,6 +31,11 @@ void R_RegisterPVR(void)
 	 * vertex mode automatically when the atlases don't fit),
 	 * 0 = per-vertex lighting (cheapest VRAM). */
 	pvr_lightmaps = Cvar_Get("pvr_lightmaps", "1", CVAR_ARCHIVE);
+
+	/* Vertex-light sampling (pvr_lightmaps 0 / atlas-OOM fallback):
+	 * 1 = bilinear blend of the 4 surrounding luxels at each vertex,
+	 * 0 = legacy nearest-texel sample (cheaper on SH-4). */
+	pvr_vertexlight_bilineal = Cvar_Get("pvr_vertexlight_bilineal", "0", CVAR_ARCHIVE);
 
 	/* MD2 HW backface cull (mirrors GL's glCullFace(GL_FRONT)): 0 = off
 	 * (legacy double-sided), 1 = cull CCW (default), 2 = cull CW.

@@ -295,6 +295,7 @@ static inline uint32_t PVR_PackLightGamma(int r, int g, int b, unsigned a)
  *==========================================================================*/
 void     R_RegisterPVR(void);
 extern cvar_t *pvr_lightmaps;   /* 1 = lightmap multiply pass (default), 0 = vertex lighting */
+extern cvar_t *pvr_vertexlight_bilineal; /* 1 = bilinear luxel sample at vertex-light vertices */
 extern cvar_t *pvr_cullalias;   /* MD2 HW backface cull: 0 = off, 1 = CCW (default), 2 = CW */
 extern cvar_t *pvr_cullworld;   /* world/brush HW backface cull: same encoding */
 extern cvar_t *pvr_strip_fast;  /* convex zig-zag strip fast-path: 1 = on (default), 0 = fan path */
