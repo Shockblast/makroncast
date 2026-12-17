@@ -20,6 +20,7 @@ cvar_t *showtrace;
 /* From clientserver.c (declared there, registered here) */
 extern cvar_t *color_terminal;
 extern cvar_t *logfile_active;
+extern cvar_t *log_sync;
 extern cvar_t *log_serial;
 
 /* From cl_cvar.c (moved here - cl_ prefixed but engine-owned) */
@@ -45,6 +46,7 @@ Engine_Cvar_Init(void)
 
 	color_terminal = Cvar_Get("colorterminal", "1", CVAR_ARCHIVE);
 	logfile_active = Cvar_Get("logfile", "1", CVAR_ARCHIVE);
+	log_sync = Cvar_Get("log_sync", "0", CVAR_ARCHIVE);
 	log_serial = Cvar_Get("log_serial", "1", CVAR_ARCHIVE);
 
 	cl_maxfps = Cvar_Get("cl_maxfps", "-1", CVAR_ARCHIVE);

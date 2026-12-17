@@ -650,7 +650,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 			/* FS sees it (pak/pk3/search path) but dreamroq only
 			 * reads loose files: report instead of
 			 * hanging on a bogus path and skipping silently. */
-			Com_LogFailure("ROQ: %s found in FS but not loose (%s/baseq2), skipping\n",
+			Com_Printf("ROQ: %s found in FS but not loose (%s/baseq2), skipping\n",
 				roq_name, basedir ? basedir : "?");
 			SCR_EndLoadingPlaque();
 			SCR_FinishCinematic();
@@ -665,7 +665,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 			/* Empty/truncated/garbage file: the decoder would play 0
 			 * frames (and heap-corrupt on libs predating the frame-init
 			 * fix). Skip like a missing file, but say why. */
-			Com_LogFailure("ROQ: %s has no valid INFO chunk, skipping\n", roq_name);
+			Com_Printf("ROQ: %s has no valid INFO chunk, skipping\n", roq_name);
 			SCR_EndLoadingPlaque();
 			SCR_FinishCinematic();
 			cl.cinematictime = 0;

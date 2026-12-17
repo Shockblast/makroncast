@@ -1,11 +1,110 @@
 # PLAN — Diagnóstico aislado: logs, reportes y métricas
 
-**Estado:** borrador de trabajo (ronda 2 de lluvia de ideas)
-**Fecha:** 2026-12-16
+**Estado:** Fases 1 (1a + 1b), 2, 3 y 4 implementadas y compiladas en PC/DC
+(incluida la poda de métricas acordada); verificación funcional HW/emu
+pendiente. Fase 0 aparcada por indicación del usuario (§7 queda como
+referencia). Fase 5 pendiente.
+**Fecha:** 2026-12-17 (actualizado tras completar Fase 4)
 **Ámbito:** `src/common/clientserver.c`, `src/client/cl_metrics.c`,
 `src/backends/metrics/*`, `src/backends/system/*`, `src/backends/filesystem/*`,
 `src/backends/video/display/metrics_*`, `src/server/sv_savevmu.c`,
 herramientas Python de parseo.
+
+---
+
+## Estado de implementación (2026-12-16)
+
+- **Fase 1a — implementada:**
+  - `fs_sd.c` centraliza SD (probe SCI/SCIF, mount/adopción, slots `00..99`,
+    escritura de reportes en `/sd/quake2/`); API en `filesystem.h`, stub PC.
+  - Diagnóstico sin VMU: eliminados `Metrics_VMUWrite`, `MLOAD_VMUWrite`,
+    `Frz_VMUWrite`, `metrics_dump_vmu` y la dependencia de `maple`/`vmufs`
+    en los TUs de diagnóstico. Reportes solo SD + consola/qconsole/serial.
+  - Ruta fatal DC corregida (`Com_Error(ERR_FATAL)`/`Sys_Error`): el mensaje
+    fatal se registra antes de cerrar `qconsole.log`, el crash report escribe
+    `CRASHnn.txt` en SD y el log se sincroniza/cierra sin reabrirse con `"w"`.
+  - El buffer de captura `FRZ` marca explícitamente `FRZ-TRUNCATED (buffer full)`
+    al llenarse (ya no trunca en silencio). `fs_sd` no recorta la caché FAT:
+    `FS_SD_ProbeFATCache()` solo registra su geometría para `sdinfo` (se
+    conserva la caché stock de libkosfat de 8 entradas).
+- **Fase 1b — implementada:**
+  - `fs_vmu.c` centraliza el empaquetado VMS, `mkvl_crc16`, cálculo de
+    bloques, nombres/reservas de slots y transporte (PC sidecar en
+    `save/<slot>/MKQ2U`; DC paquete VMS vía `vmufs`).
+  - API declarada en **`filesystem.h`** (no se creó `fs_vmu.h`), añadida a
+    `PLATFORM_OBJS_` de PC y DC.
+  - `sv_savevmu.c` queda como lógica MKVL/MKLU, stash y mensajes de usuario;
+    ya no incluye `dc/maple.h` ni `dc/vmufs.h` ni implementa CRC/VMS/slots.
+- **Fase 2 — implementada:**
+  - Núcleo aislado en `src/backends/diag/`: `diag.c/.h` (callbacks de salida,
+    tiempo monotónico y contexto) y `diag_report.c/.h` (registro de tipos de
+    reporte, sink de streaming y formateo común de resultados); sin cabeceras
+    de Quake ni `Com_Printf` interno.
+  - Adaptador `src/client/cl_diag.c`: conecta `emit` con `Com_Printf`,
+    contexto con `cl.refdef`/`r_dlight_marked`, almacenamiento con `fs_sd` y
+    concentra FRZ/crash/status/savelogs/`Metrics_ViewContext`/comandos.
+  - `src/client/cl_metrics.c` queda solo con los overlays.
+  - Builders `FRZ`/`MLOAD`/`METRICS` migrados a `Diag_Emit`/`DiagReport_*`
+    conservando el texto y nombres de archivo (`MKMETR`, `MKFRZ`, `MKLOAD`,
+    `CRASH`, `STATUS`, `SDLOG`). `metrics.c` y `metrics_load.c` ya no acceden
+    a `fs_sd` ni a `Com_Printf`.
+  - Release limpio real: `DIAG_OBJS_`/`METRICS_OBJS_` solo en `MODE=debug`
+    (`diag`, `diag_report`, `cl_diag`, `cl_metrics`, `fs_sd`, `cvars_stub`,
+    metrics y bridges). Callsites de release quedan en no-op/gateados
+    (`Frz_StatusReport` macro, crash hooks, overlays, auto-Hook PVR,
+    `CL_DiagInit`/`FrzReport_Init`).
+  - El montaje SD de arranque salió de `fs_sd.c` a `fs_dc.c`
+    (`FS_DC_MountSD`/`FS_DC_ProbeFATCache`/`FS_DC_GetSDInfo`), porque
+    `Sys_GetWorkDir` lo necesita también en release; `fs_sd.c` queda solo
+    como almacenamiento de diagnóstico debug y `sdinfo` es debug-only.
+- **Verificación hecha:** `./mkdc pc`, `./mkdc pc --release`, `./mkdc dc` y
+  `./mkdc dc --release` compilan y enlazan. En release (PC y DC) `nm`/`strings`
+  ya no muestran `Diag*`, `Frz*`, `Metrics_*`, `MLOAD`, `FS_SD_*`,
+  `MKMETR`/`MKFRZ`/`MKLOAD`/`frzreport`/`metrics_dump`/`loadreport`/`savelogs`/
+  `sdinfo`; el BSS de diagnóstico de release desaparece. `fs_vmu` sigue en
+  release porque pertenece a los guardados de partida.
+- **Verificación pendiente (HW/emu):** Fase 1 (reportes SD/crash/sin VMU diag;
+  savevmu/loadvmu/vmu_check/vmu_dir/vmu_selftest/vmu_continue) y Fase 2
+  (comandos `metrics_dump*`/`loadreport*`/`frzreport*`/`savelogs` con la nueva
+  salida común, y que release debug no cambie el comportamiento estándar).
+- **Fase 3 — implementada:**
+  - `Com_Printf`/`Com_DPrintf` preservados como embudo original de Quake;
+    eliminados `Com_VPrintf` y `Com_LogFailure`; callsites de fallos de carga
+    pasan a `Com_Printf`.
+  - `Com_Printf` usa un sink crudo (`OS_ConsoleOutput`) y `Sys_DebugPrintf`
+    enruta por `Com_Printf` tras `Com_LogReady()` (boot temprano sigue crudo).
+  - `qconsole.log` unificado PC/DC: `logfile 0=off/1=overwrite/2=append`,
+    `log_sync 0/1` separado (sin legacy `3`); DC mantiene pending buffer de
+    4 KiB desde hilo de juego, sin hilo de fondo ni sync periódica.
+  - Ring de 16 KiB solo debug DC; `logflush`/`savelogs`/`sdinfo` debug-only.
+  - Banner de build capturado y reemitido al logger al estar listo; `printf`
+    de layout de `ram_main` solo debug; hooks vacíos (`Com_LogMapReady`,
+    `Com_RequestLogFlush`, `Com_LogFlushTick`) eliminados.
+  - Sin timestamps en salida estándar (decisión Fase 3); menú dev actualizado
+    a `0-off/1-overwrite/2-append` + toggle `log_sync`.
+- **Verificación Fase 3:** `./mkdc pc`, `./mkdc pc --release`, `./mkdc dc`,
+  `./mkdc dc --release` y `./mkdc lint-menu` OK; release PC/DC sin símbolos ni
+  strings de `diag`/`metrics`/`frz`/`fs_sd`/ring/`logflush`/`savelogs`/`sdinfo`.
+- **Fase 4 — implementada (incluida poda acordada):**
+  - Registro con catálogo declarativo de **123 métricas** tras podar 17
+    (`DL_Start`, `DLCALL_N`, `TEXCHECK_N/ONE`, `R_GlowSnapAlloc/Copy/Snap/
+    Rebuild`, `PVR_2DQuads/Verts`, `PVR_OpbOver/Max`, `R_WorldLMSurfs/Verts`,
+    `R_EntLMSetup/Dyn/Verts`); nombres hasta 64 con aviso explícito (sin
+    truncado silencioso); APIs de IDs resueltos (`Metrics_TimerId/CounterId/
+    GaugeId`, `BeginId`, `Accumulate*Id`, `SetGaugeId`) + caché hash.
+  - `MAX_METRICS` 192→160 (123 catálogo + margen extra); `metrics.o` BSS
+    33,596→28,476 B.
+  - Corregidos centinela de `_Metrics_Begin` en fallo/overflow, `EndFrame`
+    con `DispatchAll` primero, snapshot limpio por frame (sin valores stale),
+    gauges actualizados cada frame vía listener (VRAM incluido), `Reset` de
+    display/gauges; formateo por unidad (`ms/us/KB-MB/fps/%/count`).
+  - Overlays y `Frz_Build` filtran/agrupan por `category` y `unit`; publishers
+    unificados con X-macro `metrics_bridges.inc`.
+  - `MLOAD` reducido de 2048 a 512 filas (tabla 40 KiB; `metrics_load.o` BSS
+    41,404 B); grabación independiente de `cl_metrics_profiling` documentada
+    (MLOAD-COUNTER sigue requiriendo profiling).
+  - Builds PC/DC debug/release OK; release sigue limpio de diagnóstico.
+- **Fase 5:** pendiente según §5 (verificación final, parser/docs).
 
 ---
 
@@ -50,6 +149,10 @@ Decisiones tomadas con el usuario:
 
 ## 1. Inventario actual (verificado en código)
 
+> **Nota:** este inventario describe el estado previo a Fase 1/2 y se conserva
+> como referencia histórica. El estado vigente está en «Estado de implementación»
+> arriba.
+
 ### 1.1 Pipeline de logging actual
 
 Cadena principal en `src/common/clientserver.c`:
@@ -93,40 +196,40 @@ Piezas adicionales:
 | Comando / ruta | Texto | SD actual | VMU actual (a eliminar) | Build actual | Implementación |
 |---|---|---|---|---|---|
 | `metrics_dump` | sí, emisor agrupado | — | — | debug | `metrics.c` + `cl_metrics.c` (`Metrics_DumpUnifiedEmit`) |
-| `metrics_dump_save` / `metrics_dump_vmu` | sí | `MKMETRnn.txt` | `MKMETR` | debug | `metrics.c:390-404` |
-| `frzreport` | sí | — | — | debug+release | `cl_metrics.c:953` |
-| `frzreport_save` | sí | `MKFRZnn.txt` | no (ya se quitó) | debug+release | `cl_metrics.c:1100` |
+| `metrics_dump_save` | sí | `MKMETRnn.txt` | — | debug | `metrics.c` |
+| `frzreport` | sí | — | — | debug | `cl_diag.c` (antes `cl_metrics.c`) |
+| `frzreport_save` | sí | `MKFRZnn.txt` | — | debug | `cl_diag.c` |
 | `loadreport` | sí | — | — | debug | `metrics_load.c:604` |
-| `loadreport_save` | sí | `MKLOADnn.txt` | `MKLOAD` | debug | `metrics_load.c:606-658` |
-| Crash fatal | sí | `CRASHnn.txt` | `CRASH` | debug+release DC | `cl_metrics.c:1219` |
-| Status checkpoints (`cl_status_vmu`) | no | `STATUSnn.txt` | no | debug+release DC | `cl_metrics.c:1268` |
-| `savelogs` | sí | `SDLOG.txt` + ring | — | DC | `cl_metrics.c:725` |
+| `loadreport_save` | sí | `MKLOADnn.txt` | — | debug | `metrics_load.c` |
+| Crash fatal | sí | `CRASHnn.txt` | — | debug DC | `cl_diag.c` |
+| Status checkpoints (`cl_status_vmu`) | no | `STATUSnn.txt` | no | debug DC | `cl_diag.c` |
+| `savelogs` | sí | `SDLOG.txt` + ring | — | debug DC | `cl_diag.c` |
 | Auto-freeze por stall de PVR | sí | `MKFRZ` vía `FrzReport_Flush` | — | PVR | `pvr_backend.c:230,251,410` |
 
 Notas:
 
-- Todo lo marcado como “VMU actual (a eliminar)” se elimina del
-  diagnóstico: el sistema no escribirá en VMU para reportes. Si no hay SD
-  disponible, el reporte queda solo en consola/qconsole/serial.
+- La columna VMU se eliminó en Fase 1a: el diagnóstico no escribe en VMU.
+  Si no hay SD disponible, el reporte queda solo en consola/qconsole/serial.
 - `cl_status_vmu` es nombre legado: ya escribe en SD; se renombrará.
-- `metrics_dump_vmu` es alias engañoso (escribe SD + VMU); desaparece.
-- Menú dev: etiquetas “(vmu)” para `frzreport_save`/`loadreport_save` se
-  corrigen a SD.
+- `metrics_dump_vmu` desapareció en Fase 1a; el menú dev ya etiqueta los
+  reportes como SD.
 
-Empaquetado VMS/VMU hoy duplicado:
+Empaquetado VMS/VMU (estado tras Fase 1):
 
-- `src/backends/metrics/metrics.c:282` (`Metrics_VMUWrite`) → **eliminar** (diagnóstico).
-- `src/backends/metrics/metrics_load.c:422` (`MLOAD_VMUWrite`) → **eliminar** (diagnóstico).
-- `src/client/cl_metrics.c:972` (`Frz_VMUWrite`) → **eliminar** (diagnóstico).
-- `src/server/sv_savevmu.c:443` → **partida**: migrar a `fs_vmu` compartido.
+- Diagnóstico (`metrics.c`, `metrics_load.c`, `cl_metrics.c`): las escrituras
+  VMU/VMS se eliminaron en Fase 1a.
+- Partidas: `src/server/sv_savevmu.c` ya no empaqueta VMS ni llama a `vmufs`;
+  usa `fs_vmu.c` (API en `filesystem.h`).
 
-Gestión SD duplicada (a unificar en `fs_sd`):
+Gestión SD (unificada en `fs_sd`):
 
-- `Sys_DCMountSD`, `Sys_DCTrimFATCache`, `Sys_DCIsEmulator`,
-  `Sys_DCSCIProbe` en `sys_dc.c`.
-- `Metrics_EnsureSDMounted` + `Metrics_WriteTextToSD` en `cl_metrics.c:556-700`.
-- `Metrics_SaveLogs_f` (`cl_metrics.c:725`) vuelve a hacer stat/open/write/
-  sync de SD y escribe el ring (`Com_LogRingChunks`).
+- `fs_sd.c` contiene probe SCI/SCIF, mount/adopción, `FS_SD_Ensure`,
+  `FS_SD_OpenSlot`/`OpenFixed` y escritura/sync con códigos de error.
+- `sys_dc.c` conserva la detección de workdir (`Sys_DCProbeSDBase`) y el
+  comando `sdinfo`; `FS_SD_ProbeFATCache` registra la geometría de caché.
+- `Metrics_SaveLogs_f` sigue siendo el emisor de `SDLOG.txt`, ahora usando
+  `FS_SD_OpenFixed`/`FS_SD_Write`/`FS_SD_Close` (pendiente de simplificar en
+  Fase 2/3).
 
 Formato de reportes:
 
@@ -164,20 +267,19 @@ Formato de reportes:
   - `Frz_Group` (`cl_metrics.c:286`)
   - Listas de prefijos independientes y sensibles al orden.
 - `metrics_load.c` (debug-only): tabla propia `mload_table[2048]`
-  (~80 B/entrada ≈ 160 KiB BSS), `mload_vmubuf[90 KiB]` estático (~92 KiB
-  BSS), dedup O(n²), `MLOAD_VMUWrite` con alloc en zone de hasta 90 KiB.
-  `MLOAD_Record` no consulta `cl_metrics_profiling`; sus `MLOAD-COUNTER`
-  leen métricas que sí dependen de ese cvar.
+  (~80 B/entrada ≈ 160 KiB BSS), dedup O(n²). `mload_vmubuf` y
+  `MLOAD_VMUWrite` ya se eliminaron en Fase 1a. `MLOAD_Record` no consulta
+  `cl_metrics_profiling`; sus `MLOAD-COUNTER` leen métricas que sí dependen
+  de ese cvar.
 - Memoria:
   - `cl_metrics.c` va siempre enlazado (release incluido): `frz_crash_packed`
     16.5 KiB + `frz_panic_log` 2 KiB + estáticos ≈ 20 KiB BSS de diagnóstico
     en release en DC.
-  - En debug se suman `metrics_load` (~256 KiB BSS), `metrics_packed`
-    (~16.5 KiB), arrays de métricas/display (~2 × 160 × ~100 B), ring 16 KiB,
-    `mload_*`, etc. Al eliminar VMU de diagnóstico desaparecen los buffers
-    de empaquetado VMS (`metrics_packed`, `frz_crash_packed` y el alloc de
-    90 KiB de `MLOAD_VMUWrite`) y `mload_vmubuf` puede quedarse en streaming
-    SD o resumen pequeño.
+  - En debug se suman `metrics_load` (~160 KiB de tabla), arrays de
+    métricas/display (~2 × 160 × ~100 B), ring 16 KiB, `mload_*`, etc.
+    Los buffers de empaquetado VMS (`metrics_packed`, `frz_crash_packed`),
+    `MLOAD_VMUWrite` y `mload_vmubuf` ya desaparecieron en Fase 1a; queda
+    podar la tabla `mload_table` (Fase 4).
 - Comandos de memoria repartidos según build/plataforma:
   - `mem_snapshot`, `mem_peaks`, `mem_stack`: solo debug (`metrics_ram.c`
     en `METRICS_OBJS_`).
@@ -192,7 +294,7 @@ Formato de reportes:
 ## 2. Hallazgos y bugs concretos
 
 ### Logging
-1. **Crash fatal DC trunca el log**: `Com_Error(ERR_FATAL)` cierra
+1. **Crash fatal DC trunca el log** *(resuelto en Fase 1a)*: `Com_Error(ERR_FATAL)` cierra
    `logfile` y lo pone NULL (`clientserver.c:608-617`), luego llama a
    `Frz_CrashReport` (`clientserver.c:620`) que hace `Com_Printf`
    (`cl_metrics.c:1254`), y `Com_VPrintf` reabre `qconsole.log` con `"w"`
@@ -214,17 +316,20 @@ Formato de reportes:
    duplicada, depende de `extern FILE *logfile` y `logfile_active`.
 
 ### Reportes / almacenamiento
-8. **3 copias de empaquetado VMS/VMU en diagnóstico** (a eliminar) y 2
-   caminos de guardado SD; divergen en límites, asignación, errores y
-   destinos (menú dice “(vmu)” para reportes que solo escriben SD,
-   `cl_status_vmu` escribe SD, etc.). `sv_savevmu.c` tiene una cuarta copia
-   para partidas que se migrará a `fs_vmu`.
+8. **3 copias de empaquetado VMS/VMU en diagnóstico** *(resuelto en Fase 1:
+   diagnóstico eliminado; partidas en `fs_vmu`)* y 2 caminos de guardado SD;
+   divergen en límites, asignación, errores y destinos (menú dice “(vmu)”
+   para reportes que solo escriben SD, `cl_status_vmu` escribe SD, etc.).
+   `sv_savevmu.c` tenía una cuarta copia para partidas, ya migrada a `fs_vmu`..
 9. **Truncado silencioso** en `Frz_Append`, `Metrics_EmitVMU` y
-   `MLOAD_EmitVMU` al llenar el buffer.
-10. **Presión de memoria**: `MLOAD_VMUWrite` aloca hasta 90 KiB en zone
-    (`metrics_load.c:480`); `mload_table` + `mload_vmubuf` ≈ 256 KiB BSS
-    debug; `cl_metrics.c` deja ~20 KiB BSS en release. Al quitar VMU de
-    diagnóstico se reduce bastante, pero MLOAD sigue necesitando poda.
+   `MLOAD_EmitVMU` al llenar el buffer. *(Fase 1a: VMU eliminado y `FRZ`
+   marca `FRZ-TRUNCATED`; quedan revisar buffers estáticos de
+   crash/status/savelogs en Fase 2).*
+10. **Presión de memoria**: *(Fase 1a eliminó `MLOAD_VMUWrite`,
+    `mload_vmubuf` y los buffers de empaquetado VMS de diagnóstico;
+    siguen pendientes la tabla `mload_table` de ~160 KiB y el drenaje de
+    `cl_metrics.c`/`fs_sd.o`/`fs_vmu.o` en release)*. La tabla MLOAD sigue
+    necesitando poda/streaming (Fase 4).
 11. **Formatos ad-hoc sin parser unificado**; `loadreport.py` solo entiende
     `MLOAD`.
 12. **Comandos/registro de memoria inconsistentes** entre PC/DC y
@@ -317,7 +422,7 @@ Aparte, para partidas (no diagnóstico):
 
 ### 3.2 Logging estándar y logs de diagnóstico
 
-- Mantener `Com_Printf`/`Com_VPrintf` como columna estándar de Quake.
+- Mantener `Com_Printf`/`Com_DPrintf` originales como embudo estándar de Quake; eliminar `Com_VPrintf` y `Com_LogFailure` (decisión Fase 3).
 - Corregir la ruta fatal: el mensaje de `Com_Error`/`Sys_Error` debe
   imprimirse/registrarse antes de cerrar `qconsole.log`; el crash report no
   debe reabrir el log con `"w"`.
@@ -340,14 +445,17 @@ Aparte, para partidas (no diagnóstico):
 
 ### 3.3 Almacenamiento unificado: `fs_sd` para diagnóstico, `fs_vmu` para partidas
 
-Crear dos módulos de bajo nivel (propuesta de ubicación:
-`src/backends/filesystem/fs_sd.c` (declaraciones en `header/filesystem.h`) y `fs_vmu.c/.h`, o
-`src/backends/storage/` si preferís separarlos del FS de Quake):
+Crear dos módulos de bajo nivel:
+`src/backends/filesystem/fs_sd.c` y `src/backends/filesystem/fs_vmu.c`, ambos
+con API en `src/backends/filesystem/header/filesystem.h` (no se crea
+`fs_vmu.h`; así lo pidió el usuario).
 
 **`fs_sd`** (DC; stub PC):
-- Mover desde `sys_dc.c`/`cl_metrics.c`: detección de emulador, probe
-  SCI/SCIF, `sd_init_ex`, blockdev por partición, `fs_fat_mount`, trim de
-  caché FAT, adopción de `/sd` de DreamShell sin remontar la tarjeta viva.
+- Movido desde `sys_dc.c`/`cl_metrics.c`: detección de emulador, probe
+  SCI/SCIF, `sd_init_ex`, blockdev por partición, `fs_fat_mount`, adopción de
+  `/sd` de DreamShell sin remontar la tarjeta viva. **No** se recorta la caché
+  FAT: se conserva la stock de 8 entradas (un trim a 4 encareció cada carga
+  ~244 ms en HW); `FS_SD_ProbeFATCache` solo registra su geometría para `sdinfo`.
 - Detectar/diferenciar origen de SD: adaptador serial (SCI/SCIF) vs
   GDEMU/ODE (ver §7). Exponer `SD_Init/IsAvailable`, `SD_SaveText` con
   política de slot (`NN`) o nombre fijo, y escritura en streaming para no
@@ -357,10 +465,12 @@ Crear dos módulos de bajo nivel (propuesta de ubicación:
 - Solo se usa para diagnósticos debug; si no hay SD, el reporte queda en
   consola/qconsole/serial y se informa el fallo (sin fallback a VMU).
 
-**`fs_vmu`** (DC; stub PC) — **solo partidas**:
-- Centraliza el empaquetado VMS (cabecera, CRC `mkvl_crc16`,
-  `VMUFS_OVERWRITE`, cálculo de bloques, slots) que hoy vive en
-  `sv_savevmu.c` y deja el camino listo para reutilizar en otros saves.
+**`fs_vmu`** (DC; lado PC en el mismo módulo) — **solo partidas** (Fase 1b):
+- Implementado en `fs_vmu.c`, API en `filesystem.h` (sin header propio).
+- Centraliza empaquetado VMS (cabecera, CRC `mkvl_crc16`, `VMUFS_OVERWRITE`,
+  cálculo de bloques, validación/reserva de slots, `FS_VMU_List`) y el
+  transporte PC (`save/<slot>/MKQ2U`) / DC (`vmufs`).
+- `sv_savevmu.c` ya solo conserva formato MKVL/MKLU, stash y mensajes.
 - El código de diagnóstico NO lo enlaza ni lo llama.
 
 **Política de reportes (solo SD en debug):**
@@ -416,39 +526,50 @@ Crear dos módulos de bajo nivel (propuesta de ubicación:
 
 ---
 
-## 4. Presupuesto de memoria (propuesta inicial)
+## 4. Presupuesto de memoria (actualizado 2026-12-17, medido en DC PVR/AICA debug 32-bit)
 
-| Componente | Release | Debug objetivo |
+Medido con `size`/`nm -S` sobre los objetos debug de DC (BSS; `clientserver.o`
+incluye además la cola estándar de log, no solo diagnóstico):
+
+| Componente | Release | Debug medido |
 |---|---:|---:|
-| `diag` core + métricas (registro/display) | 0 | ≤ 24 KiB BSS |
-| Ring de log | 0 | 8-16 KiB BSS |
-| Buffer de empaquetado VMS de diagnóstico | 0 | 0 (eliminado; solo `fs_vmu` para partidas) |
-| `MLOAD` tabla + buffers | 0 | Tabla compacta (~40-48 KiB para 512 filas) o scratch en Hunk debug ≤ 128-256 KiB, a medir en power2 |
-| Buffers de reporte | 0 | Línea en stack + streaming SD; sin `mload_vmubuf` de 90 KiB |
+| `diag` core + report + `cl_diag` + overlays + cvars/fs_sd (`diag.o`, `diag_report.o`, `cl_diag.o`, `cl_metrics.o`, `cvars_stub.o`, `fs_sd.o`) | 0 | **7,208 B** BSS (~7.0 KiB): diag 16 + report 96 + cl_diag 7,088 (buffers estáticos de crash/status/savelogs/FRZ) + cvars 12 + fs_sd 8; overlays 0 BSS. Cumple el objetivo ≤24 KiB |
+| Registro/display de métricas + bridges (`metrics.o` + `metrics_ram/pvr/vram/perfctr.o`) | 0 | **28,616 B** BSS (~27.9 KiB): `metrics.o` 28,476 (160 slots registro/display + caché + stack; catálogo de 123 métricas ~2.5 KiB en rodata) + bridges 140. Queda ~3.9 KiB sobre el objetivo previo de 24 KiB; se puede recortar más slots/caché si se necesita |
+| Ring de log | 0 | **16,384 B** (dentro de `clientserver.o`; solo debug DC) |
+| Buffer pendiente de qconsole (log estándar, no diagnóstico) | 4 KiB | 4 KiB + `log_early` 2 KiB (banner) |
+| Buffer de empaquetado VMS de diagnóstico | 0 | 0 (eliminado; `fs_vmu` es de partidas) |
+| `MLOAD` tabla + buffers (`metrics_load.o`) | 0 | **41,404 B** BSS: tabla `512 × 80 B = 40,960 B` + estado/reportes; objetivo 40-48 KiB cumplido |
+| Buffer de reportes FRZ | 0 | `frz_buf` 16 KiB en zona (asignación perezosa, liberada tras uso); sin `mload_vmubuf` de 90 KiB |
 
 - Objetivo release: **0 bytes de código/BSS/comandos de diagnóstico**
-  (el BSS actual ~20 KiB de `cl_metrics.c` desaparece).
-- Hunk 256 KiB solo debug es aceptable como techo si se mide en power2 y si
-  falla el alloc degrada con aviso (nunca crash). Recomendación: reducir
-  `MLOAD` a tabla compacta + streaming SD para no necesitar 256 KiB; dejar
-  el espacio de hunk para lo que realmente se mida.
+  (verificado: release PC/DC sin símbolos ni strings de diagnóstico; BSS
+  total release DC ~805.6 KB frente a ~904.9 KB debug, diferencia que incluye
+  ring/pending/métricas/MLOAD y otros BSS debug).
+- Hunk 256 KiB ya no es necesario para `MLOAD`: la tabla compacta de 40 KiB
+  cumple sin scratch en Hunk; el ahorro frente a los 160 KiB previos es
+  ~120 KiB de BSS debug.
 - `fs_vmu` pertenece a saves; su presupuesto es el de partidas, no el de
   diagnóstico.
+- Tras la poda acordada: catálogo 123, `MAX_METRICS 160`; registro/display
+  quedó en ~27.9 KiB BSS (vs 32.9 KiB antes). Si se quiere bajar de 24 KiB,
+  recortar caché (128→64) y/o `MAX_METRICS` (~144) en otra pasada; medir
+  `power2` en HW cuando se pruebe en consola.
 
 ---
 
 ## 5. Fases de implementación
 
-### Fase 0 — Contrato y poda (esta ronda)
+### Fase 0 — Contrato y poda (APLAZADA por indicación del usuario)
 - Cerrar decisiones abiertas de §7.
 - Lista concreta de comandos/reportes/métricas a conservar, unificar o
   eliminar.
 - Definir nombres de archivos/slots SD y nivel de log; documentar `logfile`.
 
-### Fase 1 — Almacenamiento (`fs_sd` + limpieza VMU; `fs_vmu` para saves)
+### Fase 1 — Almacenamiento (`fs_sd` + limpieza VMU; `fs_vmu` para saves) — IMPLEMENTADA
 
-Se parte en dos entregas para verificar primero un cambio acotado y de bajo
-riesgo sin tocar el guardado de partidas:
+Estado: 1a y 1b implementadas en código (2026-12-16). Falta verificación
+HW/emu y build/link completo. Los bullets de 1a se conservan como registro
+del alcance implementado y de las pruebas pendientes.
 
 **Fase 1a — SD único para diagnóstico + crash path (primera verificación)**
 - Crear `fs_sd.c` (API en `header/filesystem.h`) moviendo desde `sys_dc.c`/`cl_metrics.c`:
@@ -476,12 +597,14 @@ riesgo sin tocar el guardado de partidas:
     logfile antes de `OS_Error`;
   - quitar `frz_crash_packed` y el buffer de empaquetado VMU (el crash
     escribe líneas directamente a SD con buffer estático pequeño).
-- No tocar todavía `sv_savevmu.c` ni `fs_vmu` (se aísla el riesgo de saves).
+- No tocar `sv_savevmu.c` ni `fs_vmu` en 1a (aislar el riesgo de saves);
+  quedó migrado después en Fase 1b.
 
 **Verificación de Fase 1a**
 1. En dev (PC): `gcc -fsyntax-only` sobre los TUs PC-compilables tocados
-   (`fs_sd.c`, `clientserver.c`, `cl_metrics.c`, `sys_dc.c` no compila en
-   PC por KOS; revisar aparte) y build PC debug/release (`./mkdc pc`).
+   (`fs_sd.c`, `cl_metrics.c`, `clientserver.c`, `sv_savevmu.c`, `fs_vmu.c`;
+   `sys_dc.c` no compila en PC por KOS; revisar aparte). Build PC debug/release
+   completo pendiente en entorno con toolchain/config (`./mkdc pc`).
 2. En DC (usuario):
    - build debug: ejecutar `metrics_dump_save`, `loadreport_save`,
      `frzreport_save`, `savelogs` con SD y comprobar que aparecen
@@ -501,38 +624,113 @@ riesgo sin tocar el guardado de partidas:
    reportes SD actuales siguen siendo consumibles por las mismas
    herramientas.
 
-**Fase 1b — `fs_vmu` para partidas**
-- Implementar `fs_vmu` con el empaquetado VMS/CRC/slots compartido y migrar
-  `sv_savevmu.c`; sin relación con diagnóstico.
-- Verificar con los comandos existentes de savegame (`vmu_check`,
-  `vmu_selftest`, guardar/cargar partida) en HW/emulador; se puede hacer en
-  una entrega separada para no mezclar con la verificación de SD.
+**Fase 1b — `fs_vmu` para partidas — IMPLEMENTADA**
+- `fs_vmu.c` con empaquetado VMS/CRC/slots compartido; API en
+  `filesystem.h` (sin `fs_vmu.h`) y añadida a `objs_pc.mk`/`objs_dreamcast.mk`.
+- `sv_savevmu.c` migrado: ya no usa `maple.h`/`vmufs.h` directamente;
+  conserva formato MKVL/MKLU, stash y mensajes de usuario.
+- Verificación pendiente con `vmu_check`, `vmu_selftest`, `vmu_dir`,
+  `savevmu`/`loadvmu`/`vmu_continue` en HW/emulador.
 
-### Fase 2 — Librería de diagnóstico y reportes
-- Crear `diag` (adaptador Quake + tipos de reporte + contexto común) y
-  `diag_report` (streaming, registro de tipos, guardado SD).
-- Sacar de `cl_metrics.c` todo lo que no sea overlay: crash/status/reportes/
-  guardado pasan a `diag`/`report`.
-- Hacer que todo el diagnóstico sea debug-only real; en release compilar
-  fuera `diag`, `metrics`, `report`, `fs_sd`, etc.
-- Migrar los builders `FRZ`/`MLOAD`/`METRICS` al emisor común sin cambiar
-  texto (compatibilidad de parsers).
+### Fase 2 — Librería de diagnóstico y reportes — IMPLEMENTADA
+- Implementado `src/backends/diag/diag.c/.h` (adapter de Quake por callbacks
+  emit/now_ms/context + contexto común) y `diag_report.c/.h` (streaming,
+  registro de tipos, sink storage/SD y formateo común de resultados).
+- `cl_metrics.c` quedó solo con overlays; `cl_diag.c` es el adaptador Quake y
+  concentra FRZ/crash/status/savelogs + comandos + `Metrics_ViewContext`.
+- Diagnóstico debug-only real: `DIAG_OBJS_` + `METRICS_OBJS_` solo en
+  `MODE=debug`; release ya no enlaza `diag`, `diag_report`, `cl_diag`,
+  `cl_metrics`, `metrics`, `metrics_load`, `cvars_stub`, bridges
+  `metrics_*` ni `fs_sd`. `fs_sd` de diagnóstico quedó fuera de release; el
+  mount SD de arranque vive en `fs_dc.c` (`FS_DC_*`) porque `Sys_GetWorkDir`
+  lo usa en release.
+- Builders `FRZ`/`MLOAD`/`METRICS` migrados a `Diag_Emit`/`DiagReport_*`
+  conservando texto y nombres de archivo para los parsers/consumidores.
 
-### Fase 3 — Limpieza de logs
-- Pipeline único de log; adapter diag → `Com_Printf`; enrutar
-  `Sys_DebugPrintf`/diagnósticos de `sys_dc`/`ram_main`/GFX al mismo bus
-  (dejando solo un early print mínimo pre-init).
-- Arreglar semántica `logfile`, `log_serial`, `Com_LogFailure`; decidir
-  timestamps relativos/niveles/componentes y ring.
-- Banner de build al log; eliminar o encapsular captura dbgio.
-- Guardado/export de logs por `fs_sd` (debug) sin lógica duplicada.
+### Fase 3 — Limpieza de logs — IMPLEMENTADA
 
-### Fase 4 — Métricas con metadatos y poda
-- Nuevo registro con metadatos, IDs resueltos, fixes de Begin/End,
-  display/Reset, categorías/unidades y publishers unificados.
-- Migrar overlays y `Frz_Build` a metadatos.
-- Podar métricas obsoletas con el usuario; ajustar `mload` a tabla compacta
-  + hunk/streaming.
+Decisiones tomadas:
+
+- **Embudo único `Com_Printf`/`Com_DPrintf` originales**: preservar las dos
+  APIs de Quake; eliminar la API pública `Com_VPrintf` y `Com_LogFailure`.
+  - `Com_Printf`: formatea, aplica `rd_target`, `Con_Print`, sanitización,
+    `Sys_ConsoleOutput` crudo, `qconsole.log` y ring (debug).
+  - `Com_DPrintf`: forma original (`developer` gate + formato a buffer +
+    `Com_Printf("%s", msg)`).
+  - `R_Printf` (`backends/video/utils/common.c`) deja de usar `Com_VPrintf`:
+    formatea y llama a `Com_Printf` o `Com_DPrintf` según `level`.
+  - Reemplazar todos los callsites de `Com_LogFailure` por `Com_Printf`
+    (los fallos de carga pasan a verse también en PC con `developer 0`).
+- **Sink físico separado del embudo**: `Com_Printf` escribe por una salida
+  cruda (`OS_ConsoleWriteRaw`/`Sys_ConsoleOutput` raw), no por
+  `Sys_DebugPrintf`; `Sys_DebugPrintf` antes del logger va directo a
+  `OS_DebugPrintf` y después del logger (`FS_InitFilesystem` +
+  `Engine_Cvar_Init`) enruta a `Com_Printf`, sin recursión.
+- **Unificar `qconsole.log` PC/DC** con una capa común:
+  - `logfile`: `0=off, 1=overwrite (buffered, default), 2=append (buffered)`.
+    Sin valor legacy `3`.
+  - `log_sync`: `0=buffered` (default), `1=flush/sync por línea` (opt-in,
+    caro en DC; documentar).
+  - `log_serial`: solo controla el eco serial/stdout, independiente de
+    `logfile`.
+  - PC: `Q_fopen`/`fprintf`/`fflush`; DC: buffer pendiente de 4 KiB desde el
+    hilo de juego (sin hilo de fondo, sin sync periódica de FAT; `IO_FSync`
+    solo en explícito/fatal/salida).
+  - Actualizar menú dev (`0-off`, `1-overwrite`, `2-append`, toggle
+    `log_sync`) y documentar la tabla.
+- **Sin timestamps por defecto** (la Dreamcast no tiene reloj con batería y la
+  fecha se repite). No añadir niveles/componentes al `Com_Printf` estándar
+  para no romper parsers (`^MLOAD`, etc.). Si en el futuro se añade soporte PC,
+  será cvar opt-in `log_timestamps` default off con tiempo monotónico relativo
+  (`+12345ms`), nunca fecha/hora de consola, y actualizando los parsers para
+  aceptar el prefijo opcional.
+- **Ring y comandos**: ring de 16 KiB **solo debug** en DC (sin BSS en
+  release); `savelogs` ya es debug-only y sigue sobre `DiagReport`/`fs_sd`;
+  `logflush` pasa a **debug-only**; `sdinfo` ya es debug-only.
+- **Boot y `printf` sueltos**:
+  - Banner de `Qcommon_Buildstring` se captura/intenta reemitir por el
+    logger cuando está listo (alternativa: mover la llamada después de
+    `Engine_Cvar_Init`/`FS_InitFilesystem`; conservar orden visible en serial).
+  - `Sys_DebugPrintf` de runtime (`fs_dc`, `gfx_*`, `net_dc`, `gl_image`, etc.)
+    pasa por el pipeline una vez listo el logger; solo queda early print crudo
+    antes de `FS_InitFilesystem`/`Engine_Cvar_Init`.
+  - `ram_main.c` `fprintf(stderr)` de layout de islas a `Sys_DebugPrintf` o
+    solo debug; mantener `OS_Error`/crash handlers crudos a propósito.
+  - `Sys_Cap*` de `sys_dc.c` para `mem_*` queda solo para comandos de memoria
+    debug y con marcador de truncado explícito (no se puede llamar a
+    `Com_Printf` bajo el lock de ramcast).
+- **Limpieza de hooks**: eliminar o dejar sin uso `Com_LogMapReady`,
+  `Com_RequestLogFlush`, `Com_LogFlushTick` y los callsites de
+  `Com_RequestLogFlush` asociados a los antiguos `Com_LogFailure`.
+
+Estado: implementada y compilada en PC/DC debug/release. Release conserva
+`Com_Printf`/`Com_DPrintf` + `qconsole.log` estándar y ya no contiene
+ring/savelogs/logflush ni diagnóstico propio. Verificación funcional HW/emu
+pendiente.
+
+### Fase 4 — Métricas con metadatos y poda — IMPLEMENTADA
+- Registro con catálogo declarativo de 123 métricas (`kind`, `unit`,
+  `category`, `persistent`) y validación/aviso en registro (sin truncado
+  silencioso); IDs resueltos (`Metrics_TimerId/CounterId/GaugeId`, `*Id`) con
+  caché hash.
+- Corregidos: sentinela en `_Metrics_Begin` ante fallo de registro/overflow;
+  `EndFrame` despacha publishers primero, limpia/oculta valores no
+  actualizados y separa frame/lifetime/peak/count; `Metrics_Reset_f` limpia
+  display y gauges; gauges se publican cada frame (VRAM añadido al dispatcher
+  X-macro); formato por unidad.
+- Overlays (`cl_metrics.c`) y `Frz_Build` (`cl_diag.c`) migrados a
+  categoría/unidad; publishers con `metrics_bridges.inc` (una sola lista).
+- `MLOAD`: tabla compacta de 512 filas (~40 KiB; antes ~160 KiB); MLOAD es
+  independiente de `cl_metrics_profiling` (documentado; MLOAD-COUNTER sigue
+  requiriendo profiling).
+- Poda realizada (17 entradas acordadas): `DL_Start`, `DLCALL_N`,
+  `TEXCHECK_N`, `TEXCHECK_ONE`, `R_GlowSnapAlloc`, `R_GlowSnapCopy`,
+  `R_GlowSnap`, `R_GlowRebuild`, `PVR_2DQuads`, `PVR_2DVerts`, `PVR_OpbOver`,
+  `PVR_OpbOverMax`, `R_WorldLMSurfs`, `R_WorldLMVerts`, `R_EntLMSetup`,
+  `R_EntLMDyn`, `R_EntLMVerts`. Candidatos extra revisados por historial
+  (`FS_Stat`, `R_Strip*`, `R_Flare*`, `R_Alias*`, `R_Brush*`, `R_EntLMUp`,
+  `SCR_*`) se conservan por ahora; `MEM_*` se mantiene como gauges individuales
+  por legibilidad (el ahorro real vendría de bajar `MAX_METRICS`/catálogo).
 
 ### Fase 5 — Cierre de release y herramientas
 - Verificar con `nm`/`strings`/tamaño que release no tiene símbolos,
@@ -565,6 +763,9 @@ riesgo sin tocar el guardado de partidas:
 
 ## 7. Decisiones abiertas / lluvia de ideas
 
+> **Nota:** estas decisiones están aparcadas por indicación del usuario
+> (no bloquean Fase 1/2; retomar antes de cerrar Fases 3-4).
+
 1. **Origen de SD**: ¿cómo distinguir en runtime SD por serial
    (adaptador SCI/SCIF) vs SD de GDEMU/ODE? No hay GDEMU para probar.
    ¿Basta con que `fs_sd` detecte/use solo la SD montable por serial y, si
@@ -577,9 +778,11 @@ riesgo sin tocar el guardado de partidas:
    `MKLOADnn.txt`, `CRASHnn.txt`, `STATUSnn.txt`, `SDLOG.txt` — ¿se
    conservan o se renombran a algo más descriptivo? ¿Se borra
    `metrics_dump_vmu` y etiquetas “(vmu)”?
-4. **Logs**: ¿formato de timestamp relativo (`+12345ms`), nivel y
-   componente? ¿Ring solo debug (propuesto)? ¿`logfile` 2 significa flush
-   o append?
+4. **Logs**: decidido en Fase 3 — sin timestamps (la DC no tiene RTC con
+   batería; futuro opt-in PC sería monotónico relativo); `logfile`
+   `0=off/1=overwrite/2=append` y `log_sync` separado, sin legacy `3`; ring
+   16 KiB solo debug DC; `logflush` debug-only; se preservan `Com_Printf` /
+   `Com_DPrintf` y se eliminan `Com_VPrintf` y `Com_LogFailure`.
 5. **Métricas**: confirmar lista de métricas a conservar/podar; ¿algún
    gauge mínimo en release? (acordado: no). ¿Nombres actuales con espacios
    se renombran o se mantiene compatibilidad?
@@ -589,5 +792,5 @@ riesgo sin tocar el guardado de partidas:
 7. **Crash report en release**: con “release limpio”, se elimina también de
    release (dejando solo `Com_Error`/`Sys_Error` estándar con pantalla/serial
    de error actual). Confirmar.
-8. **`fs_vmu`**: ¿migrar ya `sv_savevmu.c` a `fs_vmu` en la Fase 1 o dejarlo
-   para una fase posterior de saves, para no mezclar con diagnóstico?
+8. **`fs_vmu`**: resuelto en Fase 1b — `sv_savevmu.c` ya está migrado a
+   `fs_vmu.c` con la API en `filesystem.h` (sin header propio).

@@ -245,10 +245,9 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 	if (!raw || raw_size <= 0)
 	{
-		Com_LogFailure("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
+		Com_Printf("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
 			   name, raw_size);
 #ifdef PLATFORM_DC
-		Com_RequestLogFlush();
 #endif
 		if (pvr_failed && (pvr_failed_count < PVR_FAILED_MAX))
 		{
@@ -565,9 +564,8 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 #endif
 
 fail:
-	Com_LogFailure("LoadPVR: failed for %s\n", name);
+	Com_Printf("LoadPVR: failed for %s\n", name);
 #ifdef PLATFORM_DC
-	Com_RequestLogFlush();
 #endif
 	FS_FreeFile(raw);
 	return NULL;

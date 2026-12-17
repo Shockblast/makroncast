@@ -4,27 +4,18 @@
  * VMU checkpoint saves: server-side transport (stash + commands).
  *
  * The format (MKVL/MKLU) plus build/apply live in game + common codec;
- * here only: unit stash in zone, files (PC: sidecar in save/<slot>/;
- * DC: VMS package via vmufs) and commands.
+ * the storage transport (PC sidecar in save/<slot>/; DC VMS package,
+ * CRC, slots) lives in fs_vmu.c. Here only: unit stash in zone,
+ * user-facing messages and commands.
  * Without VMU/blocks/errors: message, never crash. Nothing is fatal.
  */
 
 #include "header/server.h"
 
-/* File names (PC: save/<slot>/MKQ2U; DC: UPPERCASE slot,
-   12 max, no prefix to save the budget). */
-#define VMU_UNIT_FILE "MKQ2U"
-#define VMU_AUTO_SLOT "AUTO"
-#define VMU_SYS_FILE "MKQ2_SYS"
-#define VMU_DC_AUTO "AUTO"
-#define VMU_DC_SYS "MKQ2_SYS"
-#define VMU_DC_NAME_MAX 12
-
-/* Manual slots shown in the menus (SLOT0..SLOT7): 8 x worst unit
-   (20 blocks) + AUTO (20) = 180 of 200 blocks. "refresh list"
-   reports the real free count, so a fuller card simply fails
-   with a message. */
-#define VMU_MENU_SLOTS 8
+/* Slot names follow the shared fs_vmu rules (API in filesystem.h).
+   PC: save/<slot>/MKQ2U; DC: UPPERCASE slot, 12 max, no prefix to
+   save the budget. */
+#define VMU_AUTO_SLOT FS_VMU_AUTO_SLOT
 
 /* Unit stash: per-map payloads in zone (cap 8, evict-oldest). */
 typedef struct
@@ -174,79 +165,8 @@ VMU_StashGet(uint8_t map_id, size_t *len)
 }
 
 /* ------------------------------------------------------------------ */
-/* files (PC sidecar; DC VMS package)                               */
+/* save transport adapter (fs_vmu)                                   */
 /* ------------------------------------------------------------------ */
-
-#ifndef PLATFORM_DREAMCAST
-static void
-VMU_SlotPath(char *out, size_t outlen, const char *slot)
-{
-	Com_sprintf(out, outlen, "%s/save/%s/%s", FS_Gamedir(), slot,
-		VMU_UNIT_FILE);
-}
-#endif
-
-static qboolean
-VMU_SlotSafe(const char *slot)
-{
-	size_t i, n;
-
-	if (!slot || !slot[0])
-	{
-		return false;
-	}
-
-	/* Single rule for PC and DC: the name must also work
-	   as a VMU file (12 UPPERCASE, no padding). */
-	n = strlen(slot);
-
-	if ((n == 0) || (n > VMU_DC_NAME_MAX))
-	{
-		return false;
-	}
-
-	for (i = 0; i < n; i++)
-	{
-		char c = slot[i];
-		int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') || (c == '_');
-
-		if (!ok)
-		{
-			return false;
-		}
-	}
-
-	if (strstr(slot, ".."))
-	{
-		return false;
-	}
-
-	return true;
-}
-
-/* Reserved VMU file names (compared case-insensitively: the DC side
-   uppercases every slot, so "auto"/"sys" collide with AUTO/SYS even
-   though VMU_SlotSafe allows lowercase). Manual saves may never take
-   these: AUTO is the rolling checkpoint, SYS/MKQ2_SYS the finished
-   flag. */
-static qboolean
-VMU_SlotReserved(const char *slot)
-{
-	if (!slot || !slot[0])
-	{
-		return true;
-	}
-
-	if (!Q_stricmp(slot, VMU_AUTO_SLOT) ||
-		!Q_stricmp(slot, "SYS") ||
-		!Q_stricmp(slot, VMU_SYS_FILE))
-	{
-		return true;
-	}
-
-	return false;
-}
 
 /* One-line summary of a unit payload for the refresh listing
    (never fatal: prints what it can, tags the rest). */
@@ -282,513 +202,149 @@ VMU_Describe(const char *tag, const uint8_t *data, size_t len, int blocks)
 		mkvl_map_names[u.map_ids[u.curmap]]);
 }
 
-#ifdef PLATFORM_DREAMCAST
-/* DC transport: VMS package via vmufs (same semantics as the
-   lab simulator: 128 B header + icons + payload, CRC with the
-   field zeroed, exact data_len). */
-#include <dc/maple.h>
-#include <dc/vmufs.h>
-
-static maple_device_t *
-VMU_Device(void)
-{
-	cvar_t *port;
-	int p, u;
-
-	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
-
-	if (!port || strlen(port->string) < 2)
-	{
-		return NULL;
-	}
-
-	p = (port->string[0] | 32) - 'a';
-	u = port->string[1] - '0';
-
-	if ((p < 0) || (p > 3) || (u < 0) || (u > 5))
-	{
-		return NULL;
-	}
-
-	return maple_enum_dev(p, u);
-}
-
-static void
-VMU_DCName(char *out, size_t outlen, const char *slot)
-{
-	size_t i;
-
-	/* The slot already comes validated (charset + 12 max): uppercase only. */
-	if (!strcmp(slot, VMU_AUTO_SLOT))
-	{
-		Q_strlcpy(out, VMU_DC_AUTO, outlen);
-	}
-	else if (!strcmp(slot, "SYS"))
-	{
-		Q_strlcpy(out, VMU_DC_SYS, outlen);
-	}
-	else
-	{
-		Q_strlcpy(out, slot, outlen);
-	}
-
-	for (i = 0; out[i]; i++)
-	{
-		if ((out[i] >= 'a') && (out[i] <= 'z'))
-		{
-			out[i] -= 32;
-		}
-	}
-}
-
-/* Blocks already held by this file on the card (0 = missing/unreadable).
-   Overwriting reuses them, so the free-space check must count them. */
+/* Save transport uses fs_vmu (fs_vmu.c; API in filesystem.h). This
+   file only keeps the user-facing messages and the VMU save format
+   logic above the transport. */
 static int
-VMU_ExistingBlocks(maple_device_t *dev, const char *name)
+VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 {
-	vmu_dir_t *dirs = NULL;
-	int ndirs = 0;
-	int i;
-	int blocks = 0;
-	char fn[VMU_FILENAME_SIZE + 1];
-
-	if (vmufs_readdir(dev, &dirs, &ndirs) < 0)
-	{
-		return 0;
-	}
-
-	for (i = 0; i < ndirs; i++)
-	{
-		if (dirs[i].filetype == 0x00)
-		{
-			continue;
-		}
-
-		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-		fn[VMU_FILENAME_SIZE] = '\0';
-
-		if (!strcmp(fn, name))
-		{
-			blocks = (int)dirs[i].filesize;
-			break;
-		}
-	}
-
-	free(dirs);
-	return blocks;
+	return FS_VMU_ReadFile(slot, out, outlen);
 }
 
 static qboolean
 VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 {
-	char name[16];
-	maple_device_t *dev;
-	uint8_t *packed;
-	size_t need, padded;
-	uint16_t crc;
-	char dlong[32];
-	char tmp[64];
-	size_t sn;
-	int wr;
+	fs_vmu_result_t res;
+	int rc;
 
-	dev = VMU_Device();
-
-	if (!dev)
+	rc = FS_VMU_WriteFile(slot, sv.name, data, len, &res);
+	if (rc != FS_VMU_OK)
 	{
-		Com_Printf("VMU: no memory card.\n");
+		if (rc == FS_VMU_ERR_NO_CARD)
+		{
+			Com_Printf("VMU: no memory card.\n");
+		}
+		else if (rc == FS_VMU_ERR_NO_SPACE)
+		{
+			Com_Printf("VMU: need %d blocks, not enough free.\n",
+				(int)res.blocks);
+		}
+		else if (rc == FS_VMU_ERR_NO_MEM)
+		{
+			Com_Printf("VMU: out of memory.\n");
+		}
+		else if (rc == FS_VMU_ERR_OPEN)
+		{
+#ifdef PLATFORM_DC
+			Com_Printf("VMU: write failed.\n");
+#else
+			Com_Printf("Couldn't write %s\n", res.path);
+#endif
+		}
+		else if (rc == FS_VMU_ERR_WRITE)
+		{
+#ifdef PLATFORM_DC
+			Com_Printf("VMU: write failed.\n");
+#else
+			Com_Printf("Couldn't write %s\n", res.path);
+#endif
+		}
+		else
+		{
+			Com_Printf("VMU: write failed (%s).\n",
+				FS_VMU_StatusName(rc));
+		}
 		return false;
 	}
 
-	VMU_DCName(name, sizeof(name), slot);
-
-	/* icon_cnt = 0 (placeholder; art lives in a separate file) */
-	need = 128 + len;
-	packed = Z_TagMalloc(need, TAG_SAVEGAME);
-
-	if (!packed)
-	{
-		return false;
-	}
-
-	/* Per-slot BIOS descriptions (space-padded, no NUL: the slot
-	   always fits at the front, the map may truncate). Shared
-	   before: every file said the same and the BIOS couldn't tell
-	   saves apart. */
-	Mem_Zero(packed, need);
-	memset(packed, ' ', 5);
-	memcpy(packed, "Q2 ", 3);
-	sn = strlen(slot);
-
-	if (sn > 12)
-	{
-		sn = 12;
-	}
-
-	memcpy(packed + 3, slot, sn);
-	memset(dlong, ' ', sizeof(dlong));
-	Q_strlcpy(tmp, "Quake2 ", sizeof(tmp));
-	Q_strlcat(tmp, slot, sizeof(tmp));
-	Q_strlcat(tmp, " ", sizeof(tmp));
-	Q_strlcat(tmp, sv.name, sizeof(tmp));
-	sn = strlen(tmp);
-
-	if (sn > sizeof(dlong))
-	{
-		sn = sizeof(dlong);
-	}
-
-	memcpy(dlong, tmp, sn);
-	memcpy(packed + 16, dlong, 32);
-	memset(packed + 48, 0, 16);
-	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
-	packed[64] = 0;	/* icon_cnt */
-	packed[65] = 0;
-	packed[66] = 1;	/* anim speed */
-	packed[67] = 0;
-	packed[68] = 0;	/* EC_NONE */
-	packed[69] = 0;
-	/* crc at 70..71 computed below */
-	packed[72] = (uint8_t)(len & 0xFF);
-	packed[73] = (uint8_t)((len >> 8) & 0xFF);
-	packed[74] = (uint8_t)((len >> 16) & 0xFF);
-	packed[75] = (uint8_t)((len >> 24) & 0xFF);
-	memcpy(packed + 128, data, len);
-
-	crc = mkvl_crc16(packed, need);
-	packed[70] = (uint8_t)(crc & 0xFF);
-	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
-
-	padded = (need + 511) / 512;
-
-	/* Overwriting reuses the file's own blocks: without this a nearly
-	   full card refuses to re-save the same slot. (KOS itself also
-	   counts them in the overwrite branch; this is the early message
-	   before touching the card.) */
-	if (vmufs_free_blocks(dev) + VMU_ExistingBlocks(dev, name) < (int)padded)
-	{
-		Com_Printf("VMU: need %d blocks, not enough free.\n",
-			(int)padded);
-		Z_Free(packed);
-		return false;
-	}
-
-	wr = vmufs_write(dev, name, packed, (int)need,
-		VMUFS_OVERWRITE);
-
-	if (wr == -7)
-	{
-		Com_Printf("VMU: need %d blocks, not enough free.\n",
-			(int)padded);
-		Z_Free(packed);
-		return false;
-	}
-
-	if (wr < 0)
-	{
-		Com_Printf("VMU: write failed.\n");
-		Z_Free(packed);
-		return false;
-	}
-
-	Z_Free(packed);
-	Com_Printf("VMU: wrote %s (%d blocks).\n", name, (int)padded);
+#ifdef PLATFORM_DC
+	Com_Printf("VMU: wrote %s (%d blocks).\n",
+		res.path, (int)res.blocks);
+#else
+	Com_Printf("Wrote %s (%d blocks).\n",
+		res.path, (int)res.blocks);
+#endif
 	return true;
 }
 
-/* Validates a raw VMS file (128 B header + icons + payload, CRC
-   with the field zeroed) and slides the payload to the base.
-   Shared by the single-slot read and vmu_dir. */
-static int
-VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
+typedef struct
 {
-	uint16_t want, save, got;
-	uint32_t dlen;
-	size_t hdr, total;
+	fs_vmu_list_info_t *info;
+	int header_printed;
+} vmu_dir_ctx_t;
 
-	/* validates like vmu_pkg_parse: total = hdr + data_len,
-	   hdr = 128 + 512*icon_cnt (icon_cnt at 64..65, LE) */
-	if (!file || (fsize < 128))
+static void
+VMU_DirHeader(vmu_dir_ctx_t *ctx)
+{
+	if (ctx->header_printed)
 	{
-		return -1;
+		return;
 	}
-
-	{
-		uint32_t icons = (uint32_t)file[64] |
-			((uint32_t)file[65] << 8);
-
-		if (icons > 4)
-		{
-			return -1;
-		}
-
-		hdr = 128 + (size_t)icons * 512;
-	}
-
-	dlen = (uint32_t)file[72] | ((uint32_t)file[73] << 8) |
-		((uint32_t)file[74] << 16) | ((uint32_t)file[75] << 24);
-	total = hdr + dlen;
-
-	if ((total > (size_t)fsize) || (file[68] != 0))
-	{
-		return -1;
-	}
-
-	want = (uint16_t)file[70] | ((uint16_t)file[71] << 8);
-	save = want;
-	file[70] = 0;
-	file[71] = 0;
-	got = mkvl_crc16(file, total);
-	file[70] = (uint8_t)(save & 0xFF);
-	file[71] = (uint8_t)((save >> 8) & 0xFF);
-
-	if (got != want)
-	{
-		return -1;
-	}
-
-	if (hdr != 0)
-	{
-		memmove(file, file + hdr, (size_t)dlen);
-	}
-
-	*paylen = (size_t)dlen;
-	return 0;
+	ctx->header_printed = 1;
+#ifdef PLATFORM_DC
+	Com_Printf("VMU card %s: %d file(s), %d blocks free.\n",
+		Cvar_VariableString("vmu_port"),
+		ctx->info->files, ctx->info->free_blocks);
+#endif
 }
 
-static int
-VMU_ReadFileExact(const char *name, uint8_t **out, size_t *outlen)
+static void
+VMU_DirEntry(void *user, const fs_vmu_entry_t *e)
 {
-	maple_device_t *dev;
-	uint8_t *file = NULL;
-	int fsize = 0;
-	size_t paylen = 0;
+	vmu_dir_ctx_t *ctx = (vmu_dir_ctx_t *)user;
 
-	dev = VMU_Device();
-
-	if (!dev)
+	VMU_DirHeader(ctx);
+	if (e->status != FS_VMU_OK)
 	{
-		return -1;
+#ifdef PLATFORM_DC
+		Com_Printf("  %s (%d blocks): can't read\n",
+			e->name, e->blocks);
+#endif
+		return;
 	}
 
-	if (vmufs_read(dev, name, (void **)&file, &fsize) < 0)
-	{
-		return -1;
-	}
-
-	if (VMU_StripVMS(file, fsize, &paylen) != 0)
-	{
-		free(file);
-		return -1;
-	}
-
-	*out = file;	/* payload first; the caller frees with
-			   free() (KOS heap). memmove keeps the base. */
-	*outlen = paylen;
-	return 0;
+	VMU_Describe(e->name, e->data, e->len, e->blocks);
 }
 
-static int
-VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
-{
-	char name[16];
-
-	VMU_DCName(name, sizeof(name), slot);
-	return VMU_ReadFileExact(name, out, outlen);
-}
-
-/* Lists the card contents ("refresh list" menu button): per-file
-   unit summary plus free blocks, so a slot with room can be picked. */
+/* Lists the save slots ("refresh list" menu button): per-file unit
+   summary + free blocks on DC, save/ sidecars on PC. Per-slot details
+   stay in vmu_check. */
 static void
 VMU_DirFiles(void)
 {
-	maple_device_t *dev;
-	vmu_dir_t *dirs = NULL;
-	int ndirs = 0;
-	int i;
-	char fn[VMU_FILENAME_SIZE + 1];
+	fs_vmu_list_info_t info;
+	vmu_dir_ctx_t ctx;
+	int rc;
 
-	dev = VMU_Device();
+	memset(&info, 0, sizeof(info));
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.info = &info;
 
-	if (!dev)
+	rc = FS_VMU_List(VMU_DirEntry, &ctx, &info);
+#ifdef PLATFORM_DC
+	if (rc == FS_VMU_ERR_NO_CARD)
 	{
 		Com_Printf("VMU: no memory card.\n");
 		return;
 	}
-
-	if (vmufs_readdir(dev, &dirs, &ndirs) < 0)
+	if (rc != FS_VMU_OK)
 	{
 		Com_Printf("VMU: can't read directory.\n");
 		return;
 	}
-
-	Com_Printf("VMU card %s: %d file(s), %d blocks free.\n",
-		Cvar_VariableString("vmu_port"), ndirs,
-		vmufs_free_blocks(dev));
-
-	for (i = 0; i < ndirs; i++)
+	if (!ctx.header_printed)
 	{
-		uint8_t *file = NULL;
-		int fsize = 0;
-		size_t flen = 0;
-
-		if (dirs[i].filetype == 0x00)
-		{
-			continue;
-		}
-
-		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
-		fn[VMU_FILENAME_SIZE] = '\0';
-
-		/* read_dirent reuses the dir entry: no per-file rescan. */
-		if ((vmufs_read_dirent(dev, &dirs[i], (void **)&file,
-			&fsize) < 0) || (VMU_StripVMS(file, fsize, &flen) != 0))
-		{
-			Com_Printf("  %s (%d blocks): can't read\n", fn,
-				(int)dirs[i].filesize);
-
-			if (file)
-			{
-				free(file);
-			}
-
-			continue;
-		}
-
-		VMU_Describe(fn, file, flen, (int)dirs[i].filesize);
-		free(file);
+		VMU_DirHeader(&ctx);
 	}
-
-	free(dirs);
-	Com_Printf("Use: vmu_check <slot> for details.\n");
-}
-
-#else /* PC: sidecar en el gamedir */
-
-#include <dirent.h>
-
-static qboolean
-VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
-{
-	char path[MAX_OSPATH];
-	FILE *f;
-
-	VMU_SlotPath(path, sizeof(path), slot);
-	FS_CreatePath(path);
-	f = Q_fopen(path, "wb");
-
-	if (!f)
-	{
-		Com_Printf("Couldn't write %s\n", path);
-		return false;
-	}
-
-	if (fwrite(data, 1, len, f) != len)
-	{
-		Com_Printf("Couldn't write %s\n", path);
-		fclose(f);
-		return false;
-	}
-
-	fclose(f);
-	Com_Printf("Wrote %s (%d blocks).\n", path,
-		(int)((128 + 512 + len + 511) / 512));
-	return true;
-}
-
-static int
-VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
-{
-	char path[MAX_OSPATH];
-	FILE *f;
-	long len;
-	uint8_t *buf;
-
-	VMU_SlotPath(path, sizeof(path), slot);
-	f = Q_fopen(path, "rb");
-
-	if (!f)
-	{
-		return -1;
-	}
-
-	fseek(f, 0, SEEK_END);
-	len = ftell(f);
-	fseek(f, 0, SEEK_SET);
-
-	if ((len <= 0) || (len > 65536))
-	{
-		fclose(f);
-		return -1;
-	}
-
-	buf = Z_TagMalloc(len, TAG_SAVEGAME);
-
-	if (!buf)
-	{
-		fclose(f);
-		return -1;
-	}
-
-	if (fread(buf, 1, len, f) != (size_t)len)
-	{
-		Z_Free(buf);
-		fclose(f);
-		return -1;
-	}
-
-	fclose(f);
-	*out = buf;
-	*outlen = (size_t)len;
-	return 0;
-}
-
-/* PC side of the refresh: per-slot unit summary, so an occupied
-   slot can be told apart from a free one. */
-static void
-VMU_DirFiles(void)
-{
-	char dirpath[MAX_OSPATH];
-	DIR *d;
-	struct dirent *e;
-
-	Com_sprintf(dirpath, sizeof(dirpath), "%s/save", FS_Gamedir());
-	d = opendir(dirpath);
-
-	if (!d)
+#else
+	if (rc != FS_VMU_OK)
 	{
 		Com_Printf("VMU: no saves yet.\n");
 		return;
 	}
-
-	while ((e = readdir(d)) != NULL)
-	{
-		uint8_t *file = NULL;
-		size_t flen = 0;
-
-		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-		{
-			continue;
-		}
-
-		if (VMU_ReadFile(e->d_name, &file, &flen) != 0)
-		{
-			continue;
-		}
-
-		VMU_Describe(e->d_name, file, flen,
-			(int)((128 + 512 + flen + 511) / 512));
-
-		if (file)
-		{
-			Z_Free(file);
-		}
-	}
-
-	closedir(d);
+#endif
 	Com_Printf("Use: vmu_check <slot> for details.\n");
 }
-
-#endif /* PLATFORM_DREAMCAST */
 
 /* ------------------------------------------------------------------ */
 /* unit: stash + current map                                         */
@@ -915,7 +471,7 @@ SV_SaveVMU_f(void)
 
 	slot = Cmd_Argv(1);
 
-	if (!VMU_SlotSafe(slot) || VMU_SlotReserved(slot))
+	if (!FS_VMU_SlotSafe(slot) || FS_VMU_SlotReserved(slot))
 	{
 		Com_Printf("Bad slot (AUTO/SYS are reserved).\n");
 		return;
@@ -1093,14 +649,7 @@ VMU_DoLoad(const char *slot, int isauto)
 	Q_strlcpy(svs.mapcmd, mapcmd, sizeof(svs.mapcmd));
 
 freeret:
-#ifdef PLATFORM_DREAMCAST
-	free(file);	/* heap KOS */
-#else
-	if (file)
-	{
-		Z_Free(file);
-	}
-#endif
+	FS_VMU_Free(file);
 }
 
 void
@@ -1122,7 +671,7 @@ SV_LoadVMU_f(void)
 
 	slot = Cmd_Argv(1);
 
-	if (!VMU_SlotSafe(slot))
+	if (!FS_VMU_SlotSafe(slot))
 	{
 		Com_Printf("Bad slot.\n");
 		return;
@@ -1149,7 +698,7 @@ SV_CheckVMU_f(void)
 
 	slot = Cmd_Argv(1);
 
-	if (!VMU_SlotSafe(slot))
+	if (!FS_VMU_SlotSafe(slot))
 	{
 		Com_Printf("Bad slot.\n");
 		return;
@@ -1317,14 +866,7 @@ SV_CheckVMU_f(void)
 	}
 
 done:
-#ifdef PLATFORM_DREAMCAST
-	free(file);
-#else
-	if (file)
-	{
-		Z_Free(file);
-	}
-#endif
+	FS_VMU_Free(file);
 }
 
 void
@@ -1468,7 +1010,7 @@ SV_FinishVMU_f(void)
 {
 	static const uint8_t sys[] = { 'M', 'K', 'Q', '2', '_', 'S', 'Y', 'S', 1 };
 
-	VMU_WriteFile("SYS", sys, sizeof(sys));
+	VMU_WriteFile(FS_VMU_SYS_SLOT, sys, sizeof(sys));
 }
 
 /* ------------------------------------------------------------------ */

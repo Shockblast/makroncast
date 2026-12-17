@@ -116,7 +116,6 @@ CLIENT_OBJS_ := \
 	$(MAKRONCAST_SRC)/client/cl_keyboard.o \
 	$(MAKRONCAST_SRC)/client/cl_lights.o \
 	$(MAKRONCAST_SRC)/client/cl_main.o \
-	$(MAKRONCAST_SRC)/client/cl_metrics.o \
 	$(MAKRONCAST_SRC)/client/cl_network.o \
 	$(MAKRONCAST_SRC)/client/cl_parse.o \
 	$(MAKRONCAST_SRC)/client/cl_particles.o \
@@ -222,31 +221,35 @@ REFRESH_LOADER_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_mcbsp.o \
 	$(MAKRONCAST_SRC)/backends/video/refresh/r_lightmap.o
 
-# Bridge metrics (debug-only objects)
+# Diagnostics + metrics (debug-only objects; release has none of this)
 ifeq ($(MODE),debug)
+	DIAG_OBJS_ := \
+		$(MAKRONCAST_SRC)/backends/diag/diag.o \
+		$(MAKRONCAST_SRC)/backends/diag/diag_report.o \
+		$(MAKRONCAST_SRC)/client/cl_diag.o \
+		$(MAKRONCAST_SRC)/client/cl_metrics.o \
+		$(MAKRONCAST_SRC)/backends/filesystem/fs_sd.o
 	METRICS_OBJS_ := \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_load.o \
 		$(MAKRONCAST_SRC)/backends/metrics/metrics_dispatcher.o \
+		$(MAKRONCAST_SRC)/backends/metrics/cvars_stub.o \
 		$(MAKRONCAST_SRC)/backends/ram/metrics_ram.o \
 		$(MAKRONCAST_SRC)/backends/video/display/metrics_vram.o \
 		$(MAKRONCAST_SRC)/backends/video/display/metrics_pvr.o \
 		$(MAKRONCAST_SRC)/backends/video/display/metrics_perfctr.o
 else
+	DIAG_OBJS_ :=
 	METRICS_OBJS_ :=
 endif
-
-# cvars_stub siempre-enlazado (los 100+ callsites referencian cl_stats_*)
-METRICS_STUB_OBJS_ := \
-	$(MAKRONCAST_SRC)/backends/metrics/cvars_stub.o
 
 # Composite lists
 CORE_OBJS_LIST = \
 	$(PLATFORM_OBJS_) \
 	$(BACKEND_OBJS_) \
 	$(COMMON_OBJS_) \
+	$(DIAG_OBJS_) \
 	$(METRICS_OBJS_) \
-	$(METRICS_STUB_OBJS_) \
 	$(CLIENT_OBJS_) \
 	$(CLIENT_PLATFORM_OBJS_) \
 	$(GAME_OBJS_) \

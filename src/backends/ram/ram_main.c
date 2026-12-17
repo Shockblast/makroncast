@@ -57,10 +57,9 @@ extern uint8_t *ramcast_pool;
  * keep this TU free of common.h (which conflicts with ramcast.h). */
 void MEM_WrapInit(void);
 
-#ifdef PLATFORM_DC
-/* Ramcast debug-log capture (cl_metrics.c): on a canary PANIC the
- * callback flushes captured lines to the VMU before abort(). Weak
- * setter: absent (NULL) when libramcast_debug is not linked. */
+#if defined(PLATFORM_DC) && defined(DEBUG_BUILD)
+/* Ramcast debug-log capture (cl_diag.c): debug-only. Weak setter: absent
+ * (NULL) when libramcast_debug is not linked. */
 extern void Mem_SetDebugCallback(void (*fn)(int level, const char *msg)) __attribute__((weak));
 extern void Frz_RamcastLogCapture(int level, const char *msg);
 #endif
@@ -139,7 +138,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 
 	Mem_Init(&config);
 
-#ifdef PLATFORM_DC
+#if defined(PLATFORM_DC) && defined(DEBUG_BUILD)
 	if (Mem_SetDebugCallback)
 		Mem_SetDebugCallback(Frz_RamcastLogCapture);
 #endif
@@ -175,7 +174,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	else
 		hunk_size = pool_total - globals_size - heap_size - HUNK_MARGIN;
 
-#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
+#ifdef DEBUG_BUILD
 	fprintf(stderr, "Warning HunkPool: size=%zu KB (pool=%zu KB)\n",
 		hunk_size / 1024, pool_total / 1024);
 #endif
@@ -199,7 +198,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 						ISL_TRANSIENT
 					);
 
-#if !defined(PLATFORM_DC) || defined(DEBUG_BUILD)
+#ifdef DEBUG_BUILD
 	void *stat_probe = globals_island ? Mem_IslandAlloc(globals_island, 1) : NULL;
 	void *hunk_probe = hunk_island    ? Mem_IslandAlloc(hunk_island, 1)    : NULL;
 

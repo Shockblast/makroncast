@@ -38,10 +38,21 @@ qboolean stdin_active = false;
 static qboolean color_active = false;
 char cfgdir[MAX_OSPATH] = "/";
 static char basedir[MAX_OSPATH] = "/cd";
-extern FILE *logfile;
 
 // Global frame time
 int sys_frame_time;
+
+void OS_ConsoleOutput(const char *string)
+{
+#if defined(DC_DEBUG) && defined(WITH_SERIAL)
+	if (string)
+	{
+		write(1, string, strlen(string));
+	}
+#else
+	(void)string;
+#endif
+}
 
 void OS_DebugPrintf(const char *fmt, va_list args) {
 #if defined(DC_DEBUG) && defined(WITH_SERIAL)
@@ -52,7 +63,7 @@ void OS_DebugPrintf(const char *fmt, va_list args) {
 	   boots SCIF traffic can disturb the SD card in SPI mode. */
 	static char buffer[2048];
 	vsnprintf(buffer, sizeof(buffer), fmt, args);
-	write(1, buffer, strlen(buffer));
+	OS_ConsoleOutput(buffer);
 #else
 	(void)fmt;
 	(void)args;
@@ -225,7 +236,9 @@ static void Sys_ThdHz_f(void)
 		Com_Printf("thd_hz: rejected %d (valid 1-1000)\n", hz);
 }
 
+#if ENABLE_METRICS
 static void Sys_SDInfo_f(void);
+#endif
 
 void OS_Init(void)
 {
@@ -237,8 +250,10 @@ void OS_Init(void)
 	Cmd_AddCommand("mem_map", Mem_DumpMap_f);
 	Cmd_AddCommand("mem_dumptag", Mem_DumpTag_f);
 	Cmd_AddCommand("mem_stats", Mem_Stats_f);
+#if ENABLE_METRICS
 	Cmd_AddCommand("logflush", Com_FlushLog_f);
 	Cmd_AddCommand("sdinfo", Sys_SDInfo_f);
+#endif
 #ifndef DEBUG_BUILD
 	/* mem_analyze/buffers/find also live in cvars_stub (debug builds):
 	   registering both adds duplicate console entries. Release keeps
@@ -568,6 +583,7 @@ Sys_DCProbeSDBase(void)
 	return NULL;
 }
 
+#if ENABLE_METRICS
 static void
 Sys_SDInfo_f(void)
 {
@@ -577,7 +593,7 @@ Sys_SDInfo_f(void)
 	int new_cache;
 	unsigned saved_kb;
 
-	FS_SD_GetInfo(&cluster_kb, &old_cache, &new_cache);
+	FS_DC_GetSDInfo(&cluster_kb, &old_cache, &new_cache);
 	saved_kb = (unsigned)((old_cache > new_cache ?
 		(old_cache - new_cache) : 0) * cluster_kb);
 
@@ -586,6 +602,7 @@ Sys_SDInfo_f(void)
 	Com_Printf("SD: cluster=%u KB, FAT cluster cache=%d->%d (saved %u KB)\n",
 		cluster_kb, old_cache, new_cache, saved_kb);
 }
+#endif
 
 
 void Sys_GetWorkDir(char *buffer, size_t len)
@@ -600,7 +617,7 @@ void Sys_GetWorkDir(char *buffer, size_t len)
 			Q_strlcpy(basedir, "/pc", sizeof(basedir));
 		} else {
 			sd_base = Sys_DCProbeSDBase();
-			if (!sd_base && FS_SD_Init())
+			if (!sd_base && FS_DC_MountSD())
 				sd_base = Sys_DCProbeSDBase();
 			if (sd_base) {
 				Q_strlcpy(basedir, sd_base, sizeof(basedir));
@@ -613,9 +630,9 @@ void Sys_GetWorkDir(char *buffer, size_t len)
 			if (strncmp(basedir, "/sd", 3) == 0 &&
 			    (basedir[3] == '\0' || basedir[3] == '/'))
 			{
-				/* Also trims a /sd mount left in place by the loader
-				 * (FS_SD_Init already trims ours). */
-				FS_SD_TrimFATCache();
+				/* Record /sd cache geometry for sdinfo (the loader
+				 * left the mount in place; FS_DC_MountSD already probed). */
+				FS_DC_ProbeFATCache();
 			}
 		}
 		detected = true;

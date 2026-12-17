@@ -99,17 +99,18 @@ typedef struct {
 const char *FS_SD_StatusName(int status);
 const char *FS_SD_ErrName(int err);
 
-/* SD mount/adoption. FS_SD_Init: try to mount the SD card (SCI/SCIF).
- * FS_SD_Ensure: adopt an already-mounted SD / workdir under /sd or call
- * Init. Both return 1 if /sd is available, 0 otherwise. */
-int FS_SD_Init(void);
+#ifdef PLATFORM_DC
+/* Dreamcast SD mount/adoption (fs_dc.c, always linked: Sys_GetWorkDir uses
+ * it to locate /sd game data in release too). Not diagnostic storage. */
+int FS_DC_MountSD(void);
+void FS_DC_ProbeFATCache(void);
+void FS_DC_GetSDInfo(unsigned *cluster_kb, int *old_entries, int *new_entries);
+#endif
+
+/* Debug-only diagnostic SD storage (fs_sd.c; compiled only in MODE=debug).
+ * FS_SD_Ensure adopts an already-mounted SD / workdir under /sd or calls
+ * FS_DC_MountSD. */
 int FS_SD_Ensure(void);
-
-/* Trim libkosfat's FAT cluster cache (DC). No-op on PC. */
-void FS_SD_TrimFATCache(void);
-
-/* `sdinfo` data: cluster size in KiB and FAT cache size before/after. */
-void FS_SD_GetInfo(unsigned *cluster_kb, int *old_entries, int *new_entries);
 
 /* Writing: /sd/quake2/<name>NN.txt slot (00..99) or a fixed path. */
 int FS_SD_OpenSlot(const char *name, fs_sd_file_t *f);
@@ -121,5 +122,61 @@ int FS_SD_SaveSlotText(const char *name, const char *text, size_t len,
 		fs_sd_result_t *res);
 int FS_SD_SaveFixedText(const char *path, const char *text, size_t len,
 		fs_sd_result_t *res);
+
+/* VMU save storage (fs_vmu.c; PC sidecar in <gamedir>/save/<slot>/).
+ * Saves only: independent from diagnostics. API lives here (no separate
+ * fs_vmu.h header). */
+#define FS_VMU_NAME_MAX 12
+#define FS_VMU_PATH_MAX 256
+#define FS_VMU_AUTO_SLOT "AUTO"
+#define FS_VMU_SYS_SLOT "SYS"
+#define FS_VMU_SYS_FILE "MKQ2_SYS"
+
+enum {
+	FS_VMU_OK = 0,
+	FS_VMU_ERR_NO_CARD,
+	FS_VMU_ERR_NO_SPACE,
+	FS_VMU_ERR_WRITE,
+	FS_VMU_ERR_READ,
+	FS_VMU_ERR_BAD_SAVE,
+	FS_VMU_ERR_OPEN,
+	FS_VMU_ERR_NO_MEM,
+	FS_VMU_ERR_BAD_SLOT,
+	FS_VMU_ERR_RESERVED,
+	FS_VMU_ERR_LIST,
+	FS_VMU_ERR_INVALID
+};
+
+typedef struct {
+	int status;
+	int err;
+	size_t blocks;             /* blocks required (write) / occupied (list) */
+	char path[FS_VMU_PATH_MAX]; /* PC path or DC card filename */
+} fs_vmu_result_t;
+
+typedef struct {
+	int status;                /* FS_VMU_OK or per-entry read/format error */
+	const char *name;          /* DC card filename or PC slot */
+	const uint8_t *data;       /* decoded payload; valid during callback only */
+	size_t len;
+	int blocks;
+} fs_vmu_entry_t;
+
+typedef void (*fs_vmu_list_cb_t)(void *user, const fs_vmu_entry_t *entry);
+
+typedef struct {
+	int status;                /* FS_VMU_OK or listing-level error */
+	int files;                 /* directory entries (DC) / saves listed (PC) */
+	int free_blocks;           /* DC free blocks; -1 on PC */
+} fs_vmu_list_info_t;
+
+const char *FS_VMU_StatusName(int status);
+int FS_VMU_SlotSafe(const char *slot);
+int FS_VMU_SlotReserved(const char *slot);
+int FS_VMU_WriteFile(const char *slot, const char *label,
+		const uint8_t *data, size_t len, fs_vmu_result_t *res);
+int FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen);
+void FS_VMU_Free(void *data);
+int FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info);
 
 #endif /* FILESYSTEM_H */

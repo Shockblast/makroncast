@@ -6,9 +6,10 @@
 
 #ifdef PLATFORM_DC
 #include "../hal_fs.h"
-/* cl_metrics.c, weak: absent in dedicated builds. */
+#if ENABLE_METRICS
+/* cl_diag.c, debug-only. */
 extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
-extern FILE *logfile;
+#endif
 #endif
 
 /*
@@ -58,11 +59,15 @@ void Sys_Error(const char *error, ...)
 	{
 		Com_Printf("FATAL ERROR: %s\n", string);
 		(void)Com_LogFlush(1);
+#if ENABLE_METRICS
 		if (Frz_CrashReport)
 			Frz_CrashReport("sys_error", string);
+#endif
 		(void)Com_LogFlush(1);
 		Com_LogFlushClose();
 	}
+#else
+	Com_LogFlushClose();
 #endif
 
 	OS_Error(string);
@@ -94,7 +99,7 @@ void Sys_Reboot(void)
  * STUBS and Passthrough for now
  */
 void Sys_ConsoleOutput(char *string) {
-	Sys_DebugPrintf("%s", string);
+	OS_ConsoleOutput(string);
 }
 
 /* Add other Sys_ functions as needed, calling Bridge_HW versions */

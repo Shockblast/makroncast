@@ -11,6 +11,11 @@
  * Deactivation, not deletion: this TU only links in MODE=debug
  * (METRICS_OBJS_ in objs_common.mk). In release every call below
  * compiles to a no-op.
+ *
+ * Runtime gate: MLOAD recording is independent of cl_metrics_profiling
+ * (load reports are useful without per-frame profiling). The MLOAD-COUNTER
+ * summary reads metrics registry counters, which do require
+ * cl_metrics_profiling=1.
  */
 #ifndef METRICS_LOAD_H
 #define METRICS_LOAD_H

@@ -1702,6 +1702,12 @@ SCR_GetHUDScale(void)
 }
 
 float
+SCR_GetHUDPadY(float scale)
+{
+	return SCR_HUDPadY(scale);
+}
+
+float
 SCR_GetConsoleScale(void)
 {
 	float scale;
@@ -1992,6 +1998,7 @@ SCR_UpdateScreen(void)
 	}
 
 	Metrics_Begin("SCR_Overlay");
+#if ENABLE_METRICS
 	if (cl_metrics_mem && cl_metrics_mem->value)
 	{
 		SCR_DrawMemOverlay();
@@ -2001,6 +2008,7 @@ SCR_UpdateScreen(void)
 	{
 		SCR_DrawProfilingOverlay();
 	}
+#endif
 	Metrics_End();   /* SCR_Overlay (overlays de métricas, 2D lento) */
 
 	SCR_Framecounter();

@@ -43,6 +43,9 @@ extern cvar_t *cl_timedemo;
 
 extern cvar_t *color_terminal;
 extern cvar_t *logfile_active;
+#if ENABLE_METRICS && !defined(DEDICATED_ONLY)
+void CL_DiagInit(void);
+#endif
 extern jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 
 #ifndef DEDICATED_ONLY
@@ -109,71 +112,71 @@ Qcommon_Buildstring(void)
 	const char *title = "Makroncast Quake II Dreamcast v" YQ2VERSION;
 	verLen = strlen(title);
 
-	printf("\n%s\n", title);
+	Com_LogEarlyPrintf("\n%s\n", title);
 
 	for (i = 0; i < verLen; ++i)
 	{
-		printf("=");
+		Com_LogEarlyPrintf("=");
 	}
 
-	printf("\n");
+	Com_LogEarlyPrintf("\n");
 
 
 #ifndef DEDICATED_ONLY
-	printf("Client build options:\n");
+	Com_LogEarlyPrintf("Client build options:\n");
 
 #ifdef USE_CURL
-	printf(" + cURL HTTP downloads\n");
+	Com_LogEarlyPrintf(" + cURL HTTP downloads\n");
 #else
-	printf(" - cURL HTTP downloads\n");
+	Com_LogEarlyPrintf(" - cURL HTTP downloads\n");
 #endif
 
 #ifdef USE_OPENAL
 #ifdef PLATFORM_DC
-	printf(" + ALDC audio (Sega Dreamcast)\n");
+	Com_LogEarlyPrintf(" + ALDC audio (Sega Dreamcast)\n");
 #else
-	printf(" + OpenAL audio (Native PC)\n");
+	Com_LogEarlyPrintf(" + OpenAL audio (Native PC)\n");
 #endif
 #else
-	printf(" - OpenAL audio\n");
+	Com_LogEarlyPrintf(" - OpenAL audio\n");
 #endif
 
 #ifdef RENDERER_PVR
-	printf(" * Video Render PVR (Sega Dreamcast)\n");
+	Com_LogEarlyPrintf(" * Video Render PVR (Sega Dreamcast)\n");
 #elif defined(RENDERER_GL)
 #ifdef DC_GLDC
-	printf(" * Video Render GLDC (GL 1.2 wrapper)\n");
+	Com_LogEarlyPrintf(" * Video Render GLDC (GL 1.2 wrapper)\n");
 #else
-	printf(" * Video Render OpenGL (PC Native)\n");
+	Com_LogEarlyPrintf(" * Video Render OpenGL (PC Native)\n");
 #endif
 #else
-	printf(" * Video Render SOFTWARE\n");
+	Com_LogEarlyPrintf(" * Video Render SOFTWARE\n");
 #endif
 
 #ifdef SYSTEMWIDE
-	printf(" + Systemwide installation\n");
+	Com_LogEarlyPrintf(" + Systemwide installation\n");
 #else
-	printf(" - Systemwide installation\n");
+	Com_LogEarlyPrintf(" - Systemwide installation\n");
 #endif
 #endif
 
 #ifdef USE_XDG
-	printf(" + XDG directory support\n");
+	Com_LogEarlyPrintf(" + XDG directory support\n");
 #else
-	printf(" - XDG directory support\n");
+	Com_LogEarlyPrintf(" - XDG directory support\n");
 #endif
 
 
 	// Detect RAM size at runtime
 	size_t total_ram = Mem_GetTotalRAM();
 	if (total_ram > MEM_MB(16)) {
-		printf(" * 32MB RAM mode (Modded Dreamcast / Emulator) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+		Com_LogEarlyPrintf(" * 32MB RAM mode (Modded Dreamcast / Emulator) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
 	} else {
-		printf(" * 16MB RAM mode (Default) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
+		Com_LogEarlyPrintf(" * 16MB RAM mode (Default) - Detected: %u MB\n", (unsigned int)(total_ram / (1024*1024)));
 	}
 
-	printf("Platform: %s\n", YQ2OSTYPE);
-	printf("Architecture: %s\n", YQ2ARCH);
+	Com_LogEarlyPrintf("Platform: %s\n", YQ2OSTYPE);
+	Com_LogEarlyPrintf("Architecture: %s\n", YQ2ARCH);
 }
 
 static void
@@ -227,7 +230,6 @@ Qcommon_Mainloop(void)
 #ifdef PLATFORM_DC
 		/* Persist deferred load-failure log lines (debounced in
 		 * clientserver.c; only does I/O when a failure was logged). */
-		Com_LogFlushTick();
 
 		if (!stack_overflow_warned && MEM_GameStackOverflowed())
 		{
@@ -351,6 +353,9 @@ Qcommon_Init(int argc, char **argv)
 	Key_Init();
 #endif
 
+#if ENABLE_METRICS && !defined(DEDICATED_ONLY)
+	CL_DiagInit();
+#endif
 	Metrics_Init();
 
 	/* we need to add the early commands twice, because
@@ -387,6 +392,10 @@ Qcommon_Init(int argc, char **argv)
 
 	// cvars
 	Engine_Cvar_Init();
+
+	/* From here on Com_Printf / Sys_DebugPrintf share the standard log
+	 * pipeline (qconsole.log is available; early banner is replayed). */
+	Com_LogReady();
 
 	// We can't use the clients "quit" command when running dedicated.
 	if (dedicated->value)

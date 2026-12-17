@@ -109,7 +109,6 @@ CL_RequestNextDownload(void)
 	int mload_t0;
 	int mload_size;
 	/* TEMPORAL Fase 0b: re-entrancy detector (1 = single pass). */
-	Metrics_AccumulateCount("DLCALL_N", 1);
 #endif
 
 	local_server = CL_IsLocalServer();
@@ -607,9 +606,6 @@ CL_RequestNextDownload(void)
 					return; /* started a download */
 				}
 #if ENABLE_METRICS
-				Metrics_AccumulateTime("TEXCHECK_ONE",
-					(uint64_t)(Sys_Milliseconds() - mload_t0) * 1000u);
-				Metrics_AccumulateCount("TEXCHECK_N", 1);
 				mload_tex_total_ms += (unsigned)(Sys_Milliseconds() - mload_t0);
 #endif
 			}
@@ -961,7 +957,6 @@ CL_CheckOrDownloadFile(const char *filename)
 	/* Download actually started (resume or fresh): the wait that
 	 * follows (server roundtrips / HTTP) is invisible in the per-file
 	 * rows, so count starts to tell stats apart from transfers. */
-	Metrics_AccumulateCount("DL_Start", 1);
 	cls.downloadnumber++;
 	cls.forcePacket = true;
 

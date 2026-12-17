@@ -8,7 +8,10 @@
  * What it records: one row per first-seen (kind, name) with file/texel
  * bytes and elapsed ms. Dedup keeps the FIRST occurrence, so re-resolves
  * (skins reloaded per model, cache probes) don't inflate the table, and
- * the 2048-row cap stops recording instead of wrapping.
+ * the 512-row compact cap stops recording (report marks OVERFLOW) instead
+ * of wrapping. This table is independent of cl_metrics_profiling: load
+ * timings should always be captured in debug; the MLOAD-COUNTER section
+ * that reads the metrics registry still needs cl_metrics_profiling=1.
  *
  * What it does NOT record: MCMD frame decodes. Those happen on first
  * draw, outside registration, through MCMD_EnsureFrames (multi-return
@@ -30,13 +33,15 @@
 #include "../../common/header/common.h"
 #include "../../common/header/metrics.h"
 #include "metrics_load.h"
+#include "../diag/diag.h"
+#include "../diag/diag_report.h"
 
 /* The no-op macros in metrics_load.h collide with the definitions below
  * when (ab)used with ENABLE_METRICS=0. This TU only links in debug, but
  * stay compilable in both modes anyway. */
 #if ENABLE_METRICS
 
-#define MLOAD_MAX 2048
+#define MLOAD_MAX 512
 #define MLOAD_NAMELEN 64
 #define MLOAD_WORST 15
 #define MLOAD_SD_NAME "MKLOAD"
@@ -65,9 +70,8 @@ static cvar_t *mload_note_cvar;
 static const char *mload_watched[] = {
 	"R_ImgLoad", "R_ImgScan",
 	"MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit", "MCMD_Steps",
-	"FS_Stat", "DL_Start",
+	"FS_Stat",
 	"FS Open Time", "FS Seek Time", "FS Read Time",
-	"TEXCHECK_ONE", "TEXCHECK_N", "DLCALL_N",
 	NULL
 };
 
@@ -104,7 +108,7 @@ MLOAD_Record(int kind, const char *name, unsigned bytes, unsigned ms)
 	mload_table[mload_count].ms = ms;
 	/* Start offset, derived so callsites stay untouched (no extra
 	 * Sys_Milliseconds per hook): the interval ended now. */
-	now = (unsigned)Sys_Milliseconds() - (unsigned)mload_map_t0;
+	now = Diag_NowMs() - (unsigned)mload_map_t0;
 	t0 = (now >= ms) ? (now - ms) : 0;
 	mload_table[mload_count].t0 = t0;
 	mload_table[mload_count].kind = kind;
@@ -144,13 +148,13 @@ MLOAD_Reset(const char *map)
 			*k = '_';
 		}
 	}
-	mload_map_t0 = Sys_Milliseconds();
+	mload_map_t0 = (int)Diag_NowMs();
 }
 
 void
 MLOAD_FinishMap(void)
 {
-	mload_map_ms = Sys_Milliseconds() - mload_map_t0;
+	mload_map_ms = (int)Diag_NowMs() - mload_map_t0;
 	mload_map_done = true;
 	MLOAD_Record(MLOAD_MAP, mload_map, 0, (unsigned)mload_map_ms);
 }
@@ -364,21 +368,16 @@ MLOAD_CounterLines(void (*emit)(const char *))
 }
 
 static void
-MLOAD_EmitConsole(const char *line)
-{
-	Com_Printf("%s", line);
-}
-
-void
-MLOAD_Report(void)
+MLOAD_EmitReport(void (*emit)(const char *))
 {
 	char line[192];
 	int i;
 	int kind;
 
-	Com_Printf("MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
+	Com_sprintf(line, sizeof(line), "MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
 		mload_map, mload_count, mload_note,
 		mload_overflow ? " OVERFLOW" : "");
+	emit(line);
 
 	/* Full per-entry table (t0 = start offset for the PC waterfall). */
 	for (i = 0; i < mload_count; i++)
@@ -388,100 +387,42 @@ MLOAD_Report(void)
 			mload_table[i].t0,
 			mload_table[i].ms, mload_table[i].bytes,
 			mload_table[i].name);
-		Com_Printf("%s", line);
+		emit(line);
 	}
 
 	for (kind = 0; kind < MLOAD_KINDS; kind++)
 	{
-		MLOAD_SummaryLine(kind, MLOAD_EmitConsole);
+		MLOAD_SummaryLine(kind, emit);
 	}
 
-	MLOAD_WorstLines(MLOAD_EmitConsole, MLOAD_WORST);
-	MLOAD_CounterLines(MLOAD_EmitConsole);
-	Com_Printf("MLOAD-END map=%s\n", mload_map);
+	MLOAD_WorstLines(emit, MLOAD_WORST);
+	MLOAD_CounterLines(emit);
+	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
+	emit(line);
 }
 
-
-/* SD streaming emitter: writes lines directly to the open slot file. */
-static fs_sd_file_t mload_sd_file;
-
-static void
-MLOAD_EmitSD(const char *line)
+void
+MLOAD_Report(void)
 {
-	if (mload_sd_file.fp && mload_sd_file.status == FS_SD_OK)
-		FS_SD_Write(&mload_sd_file, line, strlen(line));
+	MLOAD_EmitReport(Diag_Emit);
 }
 
+static diag_report_file_t mload_report_file;
+
 static void
-MLOAD_PrintSDResult(const char *who, const fs_sd_file_t *f)
+MLOAD_EmitReportLine(const char *line)
 {
-	if (f->status == FS_SD_OK)
-	{
-		Com_Printf("SD: wrote %s (%u KB)\n", f->path,
-			(unsigned)(f->written / 1024));
-	}
-	else
-	{
-		if (f->err)
-		{
-			Com_Printf("%s: SD %s%s%s (errno=%d %s)\n", who,
-				FS_SD_StatusName(f->status),
-				f->path[0] ? " for " : "",
-				f->path, f->err, FS_SD_ErrName(f->err));
-		}
-		else
-		{
-			Com_Printf("%s: SD %s%s%s\n", who,
-				FS_SD_StatusName(f->status),
-				f->path[0] ? " for " : "", f->path);
-		}
-	}
+	Diag_Emit(line);
+	DiagReport_Write(&mload_report_file, line);
 }
 
 void
 MLOAD_SaveSD(void)
 {
-	char line[192];
-	int kind;
-	int i;
-
-	/* Console mirror first: serial + toggleconsole screenshot fallback. */
-	MLOAD_Report();
-
-	if (!FS_SD_OpenSlot(MLOAD_SD_NAME, &mload_sd_file))
-	{
-		MLOAD_PrintSDResult("loadreport_save", &mload_sd_file);
-		return;
-	}
-
-	Com_sprintf(line, sizeof(line), "MLOAD-BEGIN map=%s rows=%d note=%s%s\n",
-		mload_map, mload_count, mload_note,
-		mload_overflow ? " OVERFLOW" : "");
-	MLOAD_EmitSD(line);
-
-	for (i = 0; i < mload_count; i++)
-	{
-		Com_sprintf(line, sizeof(line), "MLOAD %s %u %u %u %s\n",
-			MLOAD_KindName(mload_table[i].kind),
-			mload_table[i].t0,
-			mload_table[i].ms, mload_table[i].bytes,
-			mload_table[i].name);
-		MLOAD_EmitSD(line);
-	}
-
-	for (kind = 0; kind < MLOAD_KINDS; kind++)
-	{
-		MLOAD_SummaryLine(kind, MLOAD_EmitSD);
-	}
-
-	MLOAD_WorstLines(MLOAD_EmitSD, MLOAD_WORST);
-	MLOAD_CounterLines(MLOAD_EmitSD);
-
-	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
-	MLOAD_EmitSD(line);
-
-	FS_SD_Close(&mload_sd_file);
-	MLOAD_PrintSDResult("loadreport_save", &mload_sd_file);
+	DiagReport_OpenSlot(MLOAD_SD_NAME, &mload_report_file);
+	MLOAD_EmitReport(MLOAD_EmitReportLine);
+	DiagReport_Close(&mload_report_file);
+	DiagReport_PrintResult("loadreport_save", &mload_report_file);
 }
 
 static void

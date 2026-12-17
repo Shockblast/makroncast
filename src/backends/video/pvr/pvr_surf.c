@@ -712,16 +712,11 @@ void PVR_WorldLightmapsBegin(void)
 
 /* Hot counters for the lightmap multiply (per-surface callsites):
  * resolved once, counted by id (same FindMetric-scan issue as alias). */
-static int mid_lmsurf = -1;
-static int mid_lmvert = -1;
 static int mid_worldverts = -1;
 static int mid_glowverts = -1;
 #if ENABLE_METRICS
 static int mid_glowimgs = -1;
 #endif
-static int mid_entlmvert = -1;
-static int mid_entlmsetup = -1;
-static int mid_entlmdyn = -1;
 
 static void
 PVR_LMMetricCount(int *id, const char *name, uint64_t n)
@@ -876,8 +871,6 @@ void PVR_DrawWorldLightmaps(void)
 #if ENABLE_METRICS
 			lm_c_static++;
 #endif
-			PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
-			PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 			PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 		}
 	}
@@ -919,8 +912,6 @@ void PVR_DrawWorldLightmaps(void)
 #if ENABLE_METRICS
 				lm_c_static++;
 #endif
-				PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
-				PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 				PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
 			}
 		}
@@ -947,8 +938,6 @@ void PVR_DrawWorldLightmaps(void)
 #if ENABLE_METRICS
 					lm_c_dynemit++;
 #endif
-					PVR_LMMetricCount(&mid_lmsurf, "R_WorldLMSurfs", 1);
-					PVR_LMMetricCount(&mid_lmvert, "R_WorldLMVerts", PVR_SurfaceVertCount(s->polys));
 					PVR_SubmitWhitePoly(s, 1, du, dv);
 				}
 			}
@@ -1547,9 +1536,7 @@ PVR_DrawEntityLightmaps(void)
 
 	if (need_dyn)
 	{
-		Metrics_Begin("R_EntLMUp");
 		PVR_LM_UploadDynamic();
-		Metrics_End();   /* R_EntLMUp */
 	}
 
 	for (k = 0; k < s_lm_ent_n; k++)
@@ -1584,13 +1571,9 @@ PVR_DrawEntityLightmaps(void)
 				{
 					PVR_SetupBrushMatrices(e);
 					last_e = e;
-					PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
 				}
 				PVR_BindTexture(dyn);
 				PVR_SubmitWhitePoly(s, 1, du, dv);
-				PVR_LMMetricCount(&mid_entlmdyn, "R_EntLMDyn", 1);
-				PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
-					PVR_SurfaceVertCount(s->polys));
 				continue;
 			}
 			/* Dynamic upload failed: count the hole, then fall
@@ -1621,12 +1604,9 @@ PVR_DrawEntityLightmaps(void)
 		{
 			PVR_SetupBrushMatrices(e);
 			last_e = e;
-			PVR_LMMetricCount(&mid_entlmsetup, "R_EntLMSetup", 1);
 		}
 		PVR_BindTexture(lm);
 		PVR_SubmitWhitePoly(s, 1, 0.0f, 0.0f);
-		PVR_LMMetricCount(&mid_entlmvert, "R_EntLMVerts",
-			PVR_SurfaceVertCount(s->polys));
 	}
 
 	if (s_lm_ent_n > 0)

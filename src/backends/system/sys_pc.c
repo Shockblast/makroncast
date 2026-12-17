@@ -52,9 +52,6 @@ qboolean stdin_active = true;
 // Terminal supports colors
 static qboolean color_active = false;
 
-// Console logfile
-extern FILE	*logfile;
-
 // Config dir name
 char cfgdir[MAX_OSPATH] = CFGDIRNAME;
 static qboolean user_cfgdir = false;
@@ -115,11 +112,7 @@ void OS_Quit(void)
 	CL_Shutdown();
 #endif
 
-	if (logfile)
-	{
-		fclose(logfile);
-		logfile = NULL;
-	}
+	Com_LogFlushClose();
 
 	Qcommon_Shutdown();
 	if (fcntl(fileno(stdin), F_SETFL, fcntl(0, F_GETFL, 0) & ~FNDELAY))
@@ -147,7 +140,7 @@ void OS_Init(void)
 		snprintf(buf, sizeof(buf),
 			"\2Terminal supports colors: TERM='%s'\n", envvar);
 
-		Sys_ConsoleOutput(buf);
+		OS_ConsoleOutput(buf);
 		return;
 	}
 
@@ -158,7 +151,7 @@ void OS_Init(void)
 		color_active = true;
 		snprintf(buf, sizeof(buf),
 			"\2Terminal supports colors: COLORTERM='%s'\n", envvar);
-		Sys_ConsoleOutput(buf);
+		OS_ConsoleOutput(buf);
 	}
 }
 
@@ -243,7 +236,7 @@ Sys_ConsoleInput(void)
 }
 
 void
-Sys_ConsoleOutput(char *string)
+OS_ConsoleOutput(const char *string)
 {
 	if ((string[0] == 0x01) || (string[0] == 0x02))
 	{

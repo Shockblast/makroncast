@@ -128,6 +128,13 @@ static void PushAllGauges(void) {
 	Metrics_SetGauge("VRAM_Over",   (double)over);
 }
 
+/* Per-frame publisher (also keeps gauges fresh when event-driven updates
+ * did not happen this frame). */
+void VRAM_PublishMetrics(void) {
+	if (!ENABLE_METRICS) return;
+	PushAllGauges();
+}
+
 /* === Renderer hooks (called from gl_image.c, gl_lightmap.c) === */
 
 void VRAM_Account(const image_t *img) {

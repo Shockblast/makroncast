@@ -526,9 +526,8 @@ S_LoadSound(sfx_t *s)
 		   session, and loop sounds retry S_LoadSound every frame while
 		   audible (measured ~70 ms/frame of disc probes in base3). */
 		s->load_failed = true;
-		Com_LogFailure("Couldn't load %s\n", namebuffer);
+		Com_Printf("Couldn't load %s\n", namebuffer);
 #ifdef PLATFORM_DC
-		Com_RequestLogFlush();
 #endif
 		return NULL;
 	}
@@ -571,10 +570,9 @@ S_LoadSound(sfx_t *s)
 			if (!sc)
 			{
 				s->load_failed = true;
-				Com_LogFailure("S_LoadSound: SFXStream upload failed for %s\n",
+				Com_Printf("S_LoadSound: SFXStream upload failed for %s\n",
 					namebuffer);
 #ifdef PLATFORM_DC
-				Com_RequestLogFlush();
 #endif
 				FS_FreeFile(data);
 				return NULL;
@@ -592,10 +590,9 @@ S_LoadSound(sfx_t *s)
 		if (!sc)
 		{
 			s->load_failed = true;
-			Com_LogFailure("S_LoadSound: upload failed for %s\n",
+			Com_Printf("S_LoadSound: upload failed for %s\n",
 				namebuffer);
 #ifdef PLATFORM_DC
-			Com_RequestLogFlush();
 #endif
 			FS_FreeFile(data);
 			return NULL;

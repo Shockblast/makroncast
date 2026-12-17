@@ -865,7 +865,6 @@ CL_ParseFrame(void)
 			 * active frame arrives: persist the map-load log to SD so a
 			 * later HW trap/reset still leaves it on the card. Also enables
 			 * debounced failure flushes for post-load lazy-load errors. */
-			Com_LogMapReady();
 #endif
 
 			if (paused_at_load)

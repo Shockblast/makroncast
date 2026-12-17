@@ -344,8 +344,10 @@ extern cvar_t *cl_yawspeed;
 extern cvar_t *cl_timedemo;
 
 /* Metrics stubs (defined in cvars_stub.c) */
+#if ENABLE_METRICS
 extern cvar_t *cl_metrics_mem;
 extern cvar_t *cl_metrics_profiling;
+#endif
 
 /* Dangling - referenced by client.h but not yet defined anywhere */
 extern cvar_t *cl_blendalpha;
@@ -432,8 +434,8 @@ void SCR_DrawProfilingOverlay(void);
 void FrzReport_Init(void);
 void FrzReport_AutoHook(void);
 void FrzReport_Flush(void);
-void Frz_CrashReport(const char *kind, const char *text);	/* DC: one-shot VMU crash report (fatal errors) */
-/* Map + view context for reports (strong impl in cl_metrics.c; metrics.c
+void Frz_CrashReport(const char *kind, const char *text);	/* DC debug: one-shot SD crash report (fatal errors) */
+/* Map + view context for reports (strong impl in cl_diag.c; metrics.c
  * carries a weak "?" fallback so dedicated builds still link). */
 void Metrics_ViewContext(char *map, size_t mapsize, vec3_t org, vec3_t ang);
 void CL_AddNetgraph(void);

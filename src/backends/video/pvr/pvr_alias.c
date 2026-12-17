@@ -477,17 +477,13 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	}
 	else
 	{
-		Metrics_Begin("R_GlowSnapAlloc");
 		snap = Z_TagMalloc(nverts * 4 * sizeof(float), TAG_RENDER_TEMP);
-		Metrics_End();   /* R_GlowSnapAlloc (fallback: pool full/absent) */
 		PVR_MetricCount(&mid_poolmiss, "R_GlowPoolMiss", 1);
 	}
 	if (snap)
 	{
 		src = preclip ? (const void *)s_clip : (const void *)s_lerp;
-		Metrics_Begin("R_GlowSnapCopy");
 		CPU_Memcpy32(snap, src, nverts * 4 * sizeof(float));
-		Metrics_End();   /* R_GlowSnapCopy */
 	}
 	q = &s_glow_queue[s_glow_n];
 	q->ent = *ent;
@@ -1361,7 +1357,6 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		 * header the base pass validated), no re-lerp. Masked
 		 * models reuse the base pass clip-space verts (no FTRV);
 		 * legacy models ride model-space s_lerp. */
-		Metrics_AccumulateCount("R_GlowSnap", 1);
 		saved_lerp = s_lerp;
 		if (ntris > 0)
 		{
@@ -1386,7 +1381,6 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	else
 	{
 		/* Fallback (snapshot OOM at record time): legacy re-decode. */
-		Metrics_AccumulateCount("R_GlowRebuild", 1);
 		is_mcmd = (paliashdr->ident == MCMD_MAGIC);
 		save_frame = e->frame;
 		save_oldframe = e->oldframe;

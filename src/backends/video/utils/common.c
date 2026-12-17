@@ -13,7 +13,18 @@ refdef_t r_newrefdef;
 void R_Printf(int level, const char* msg, ...)
 {
 	va_list argptr;
+	char buffer[1024];
+
 	va_start(argptr, msg);
-	Com_VPrintf(level, msg, argptr);
+	vsnprintf(buffer, sizeof(buffer), msg, argptr);
 	va_end(argptr);
+
+	if (level == PRINT_DEVELOPER)
+	{
+		Com_DPrintf("%s", buffer);
+	}
+	else
+	{
+		Com_Printf("%s", buffer);
+	}
 }

@@ -162,8 +162,9 @@ color = disabled #7f7f7f
     toggle "frame time graph"  $timegraph
     toggle "show network"        $cl_shownet
 #ifdef ENABLE_METRICS
-    values "show mem stats"      $cl_metrics_mem off pools tags kos vram aica all
+    pairs "show mem stats"       $cl_metrics_mem "off" 0 "pools" 1 "kos" 3 "vram" 4 "sram" 5 "all" 6
     values "show profiling"      $cl_metrics_profiling off "sys/game" "3d/world" "2d/ui" sound all
+    range "timer threshold (us)" $cl_metrics_threshold 0 10000 100
     blank
     action "reset counters"      "metrics_reset"
     action "recompute vram"      "vram_recompute"
@@ -199,10 +200,13 @@ color = disabled #7f7f7f
     action "save load report (SD)" "loadreport_save"
 #endif
 #ifdef PLATFORM_DC
-    values "log file (SD)"        $logfile "0-off" "1-overwrite" "2-overwrite" "3-append"
+    values "log file (SD)"        $logfile "0-off" "1-overwrite" "2-append"
+    toggle "log sync per line"    $log_sync
+#ifdef ENABLE_METRICS
     action "save logs to SD (diagnose)" "savelogs"
     action "flush log to SD"      "logflush"
     action "SD info"              "sdinfo"
+#endif
 #endif
     action "soundinfo (SPU)"      "soundinfo"
     action "soundlist"           "soundlist"

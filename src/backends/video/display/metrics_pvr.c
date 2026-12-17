@@ -18,15 +18,12 @@
  *   PVR_Fps       KOS frame rate
  *   PVR_VtxBuf    TA vertex bytes used last frame
  *   PVR_VtxBufMax high-water vertex bytes since pvr_init
- *   PVR_OpbOver   OPB overflow bytes used last frame
- *   PVR_OpbOverMax high-water overflow bytes since pvr_init
  *   PVR_FrameMsMax worst frame time since boot (peak, survives the dip)
  *   PVR_FpsMin    worst sustained fps implied by that peak
  *
- * NOTE: the mem overlay formats every gauge as MB/KB, so the ms gauges
- * read with the wrong unit letter there (2.5 "KB" = 2.5 ms). The
- * `pvr_stats` console command prints proper units to console+serial
- * (serial is the reliable channel: it never scrolls away).
+ * Units are carried in the metric metadata (ms/fps/bytes/count) so the
+ * mem overlay formats them correctly. The `pvr_stats` console command
+ * prints proper units to console+serial.
  *
  * Compiled in MODE=debug; in release METRICS_OBJS_ is empty and the
  * dispatcher/cvars weak stubs keep the link clean. On non-PVR builds
@@ -208,7 +205,6 @@ void PVR_PublishMetrics(void)
 {
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
 	pvr_stats_t st;
-	int quads, verts;
 	/* Session peak frame time: the instantaneous PVR_Fps is useless
 	 * if the dump happens after the dip passed; the peak survives
 	 * until the next dump session reads it. */
@@ -216,10 +212,7 @@ void PVR_PublishMetrics(void)
 
 	if (!ENABLE_METRICS) return;
 
-	/* 2D counters reset every frame even when not publishing, or the
-	 * first enabled frame would report the whole session. */
-	quads = PVR_2DStatQuads();
-	verts = PVR_2DStatVerts();
+	/* Keep the 2D submit counters fresh for pvr_stats. */
 	PVR_2DStatReset();
 
 	/* Ungated (debug-only file): the serial dump needs these with the
@@ -243,16 +236,10 @@ void PVR_PublishMetrics(void)
 		frame_peak_ns ? 1000000000.0 / (double)frame_peak_ns : 0.0);
 	Metrics_SetGauge("PVR_VtxBuf",  (double)st.vtx_buffer_used);
 	Metrics_SetGauge("PVR_VtxBufMax", (double)st.vtx_buffer_used_max);
-	Metrics_SetGauge("PVR_OpbOver", (double)st.opb_overflow_used);
-	Metrics_SetGauge("PVR_OpbOverMax", (double)st.opb_overflow_used_max);
 
 	Metrics_SetGauge("PVR_ErrISP", (double)PVR_ErrCount(16));
 	Metrics_SetGauge("PVR_ErrTotal",
 		(double)(PVR_ErrCount(1) + PVR_ErrCount(2) + PVR_ErrCount(4) +
 			PVR_ErrCount(8) + PVR_ErrCount(16)));
-
-	/* 2D submit volume for this frame (diagnostic counters). */
-	Metrics_SetGauge("PVR_2DQuads", (double)quads);
-	Metrics_SetGauge("PVR_2DVerts", (double)verts);
 #endif
 }

@@ -693,8 +693,6 @@ void Com_BeginRedirect(int target, char *buffer, int buffersize, void (*flush)(i
 void Com_EndRedirect(void);
 void Com_Printf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 void Com_DPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
-void Com_LogFailure(const char *fmt, ...) PRINTF_ATTR(1, 2);
-void Com_VPrintf(int print_level, const char *fmt, va_list argptr); /* print_level is PRINT_ALL or PRINT_DEVELOPER */
 void Com_MDPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
 YQ2_ATTR_NORETURN_FUNCPTR void Com_Error(int code, const char *fmt, ...) PRINTF_ATTR(2, 3);
 YQ2_ATTR_NORETURN void Com_Quit(void);
@@ -778,7 +776,11 @@ void CL_Shutdown(void);
 void CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, qboolean renderframe);
 void Con_Print(char *text);
 void SCR_BeginLoadingPlaque(void);
-void Frz_StatusReport(const char *phase, const char *level);	/* cl_metrics.c; DC SD load checkpoint, PC no-op */
+#if ENABLE_METRICS
+void Frz_StatusReport(const char *phase, const char *level);	/* cl_diag.c; DC SD load checkpoint */
+#else
+#define Frz_StatusReport(phase, level) ((void)0)
+#endif
 
 void SV_Init(void);
 void SV_Shutdown(char *finalmsg, qboolean reconnect);
@@ -804,17 +806,17 @@ void *Sys_GetProcAddress(void *handle, const char *sym);
 void Sys_FreeLibrary(void *handle);
 void *Sys_LoadLibrary(const char *path, const char *sym, void **handle);
 void Sys_GetWorkDir(char *buffer, size_t len);
-#ifdef PLATFORM_DC
 void Com_SyncLog(void);
 int Com_LogFlush(int do_sync);
 int Com_LogLastFlush(int *err);
 void Com_LogFlushClose(void);
 qboolean Com_LogIsClosed(void);
-void Com_LogMapReady(void);
+void Com_LogReady(void);
+qboolean Com_LogIsReady(void);
+void Com_LogEarlyPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
+#if defined(PLATFORM_DC) && ENABLE_METRICS
 void Com_LogRingChunks(const char **first, size_t *first_len,
 	const char **second, size_t *second_len);
-void Com_RequestLogFlush(void);
-void Com_LogFlushTick(void);
 void Com_FlushLog_f(void);
 #endif
 qboolean Sys_SetWorkDir(char *path);

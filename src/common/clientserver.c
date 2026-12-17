@@ -32,38 +32,51 @@
 #ifdef PLATFORM_DC
 #include <kos.h>
 #include "../backends/hal_fs.h"
-/* cl_metrics.c, weak: absent in dedicated builds. */
+#if ENABLE_METRICS
+/* cl_diag.c, debug-only. */
 extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
+#endif
 #endif
 
 // [DC] Reduced to 1024 to save stack space on Dreamcast
 #define MAXPRINTMSG 1024
 
 FILE *logfile;
-cvar_t *logfile_active;  /* 1 = buffer log, 2 = flush after each print */
+cvar_t *logfile_active;  /* 0 = off, 1 = overwrite, 2 = append */
+cvar_t *log_sync;        /* 1 = flush/sync after each log line (expensive on DC) */
 cvar_t *log_serial;      /* 1 = echo Com_Printf to serial (SCIF is slow:
                           * ~87us/char blocking -- set 0 for clean HW perf runs) */
 jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 int server_state;
 cvar_t *color_terminal;
 
-#ifdef PLATFORM_DC
-/* DC qconsole.log is buffered in RAM and written from the game thread only.
- * No background log thread and no periodic FAT sync: the SCIF SPI SD driver
- * bit-bangs block transfers without preemption protection, so another SD
- * thread can wedge the card; syncs also hold io_mutex ~1.5 s and stall music
- * and lazy loads. The buffer is flushed to disk on fill, explicit commands,
- * fatal errors and exit; IO_FSync is only used on explicit/fatal/exit paths. */
-#define LOG_PENDING_SIZE (4 * 1024)
-static char log_pending[LOG_PENDING_SIZE];
-static int log_pending_len;
+/* qconsole.log backend shared by PC and DC.
+ *
+ * DC: buffered in RAM and written from the game thread only. No background
+ * log thread and no periodic FAT sync: the SCIF SPI SD driver bit-bangs
+ * block transfers without preemption protection, so another SD thread can
+ * wedge the card; syncs also hold io_mutex ~1.5 s and stall music and lazy
+ * loads. The buffer is flushed to disk on fill, explicit commands, fatal
+ * errors and exit; IO_FSync is only used on explicit/fatal/exit paths.
+ * PC: stdio file; same logfile/log_sync semantics.
+ */
 static qboolean log_closed;
 static qboolean log_last_flush_valid;
 static int log_last_flush_rc;
 static int log_last_flush_errno;
+static qboolean log_ready;
 
-/* RAM ring with the recent console text. The "save logs to SD" dev command
- * dumps it to SD even if qconsole.log could not be opened/synced. */
+#define LOG_EARLY_SIZE (2 * 1024)
+static char log_early[LOG_EARLY_SIZE];
+static int log_early_len;
+
+#ifdef PLATFORM_DC
+#define LOG_PENDING_SIZE (4 * 1024)
+static char log_pending[LOG_PENDING_SIZE];
+static int log_pending_len;
+
+#if ENABLE_METRICS
+/* Debug-only RAM ring with recent console text (savelogs/crash diagnostics). */
 #define LOG_RING_SIZE (16 * 1024)
 static char log_ring[LOG_RING_SIZE];
 static int log_ring_pos;
@@ -90,7 +103,9 @@ Com_LogRingAppend(const char *s)
 		}
 	}
 }
+#endif
 
+#if ENABLE_METRICS
 void
 Com_LogRingChunks(const char **first, size_t *first_len,
 	const char **second, size_t *second_len)
@@ -123,6 +138,8 @@ Com_LogRingChunks(const char **first, size_t *first_len,
 		*second_len = (size_t)(log_ring_len - (LOG_RING_SIZE - start));
 	}
 }
+#endif
+#endif /* PLATFORM_DC */
 
 static int
 Com_LogOpenFile(void)
@@ -140,9 +157,10 @@ Com_LogOpenFile(void)
 		return -1;
 	}
 
-	mode = (logfile_active && logfile_active->value > 2) ? "a" : "w";
+	mode = (logfile_active && logfile_active->value >= 2) ? "a" : "w";
 	Com_sprintf(name, sizeof(name), "%s/qconsole.log", FS_Gamedir());
 	errno = 0;
+#ifdef PLATFORM_DC
 	logfile = IO_FOpen(name, mode);
 	if (!logfile && strcmp(name, "/sd/quake2/qconsole.log") != 0)
 	{
@@ -151,9 +169,13 @@ Com_LogOpenFile(void)
 		errno = 0;
 		logfile = IO_FOpen("/sd/quake2/qconsole.log", mode);
 	}
+#else
+	logfile = Q_fopen(name, mode);
+#endif
 	return logfile ? 0 : -1;
 }
 
+#ifdef PLATFORM_DC
 static int
 Com_LogWritePending(void)
 {
@@ -193,6 +215,7 @@ Com_LogWritePending(void)
 	log_pending_len = 0;
 	return 0;
 }
+#endif
 
 int
 Com_LogFlush(int do_sync)
@@ -200,6 +223,7 @@ Com_LogFlush(int do_sync)
 	int rv = 0;
 
 	errno = 0;
+#ifdef PLATFORM_DC
 	if (!log_closed && Com_LogWritePending() != 0)
 	{
 		rv = -1;
@@ -212,6 +236,17 @@ Com_LogFlush(int do_sync)
 			rv = -1;
 		}
 	}
+#else
+	if (!log_closed && logfile)
+	{
+		errno = 0;
+		if (fflush(logfile) != 0)
+		{
+			rv = -1;
+		}
+	}
+	(void)do_sync;
+#endif
 	if (rv != 0 && errno == 0)
 	{
 		errno = EIO;
@@ -252,6 +287,7 @@ Com_LogFlushClose(void)
 	}
 	rv = Com_LogFlush(1);
 	err = log_last_flush_errno;
+#ifdef PLATFORM_DC
 	if (logfile)
 	{
 		errno = 0;
@@ -271,6 +307,18 @@ Com_LogFlushClose(void)
 			}
 		}
 	}
+#else
+	if (logfile)
+	{
+		errno = 0;
+		if (fclose(logfile) != 0 && rv == 0)
+		{
+			rv = -1;
+			err = errno ? errno : EIO;
+		}
+		logfile = NULL;
+	}
+#endif
 	log_last_flush_rc = rv;
 	log_last_flush_errno = err;
 	log_last_flush_valid = true;
@@ -283,6 +331,7 @@ Com_LogIsClosed(void)
 	return log_closed;
 }
 
+#ifdef PLATFORM_DC
 static void
 Com_LogBufferAppend(const char *s)
 {
@@ -326,6 +375,37 @@ Com_LogBufferAppend(const char *s)
 	memcpy(log_pending + log_pending_len, s, len);
 	log_pending_len += (int)len;
 }
+#endif
+
+static void
+Com_LogFileWrite(const char *msg)
+{
+	if (!msg || !msg[0])
+	{
+		return;
+	}
+	if (!logfile_active || !logfile_active->value)
+	{
+		return;
+	}
+#ifdef PLATFORM_DC
+	Com_LogBufferAppend(msg);
+	if (log_sync && log_sync->value)
+	{
+		(void)Com_LogFlush(1);
+	}
+#else
+	if (Com_LogOpenFile() != 0 || !logfile)
+	{
+		return;
+	}
+	fprintf(logfile, "%s", msg);
+	if (log_sync && log_sync->value)
+	{
+		(void)Com_LogFlush(0);
+	}
+#endif
+}
 
 void
 Com_SyncLog(void)
@@ -337,23 +417,60 @@ Com_SyncLog(void)
 }
 
 void
-Com_LogMapReady(void)
+Com_LogReady(void)
 {
-	/* No automatic map-ready FAT sync (see the block comment above). */
+	if (log_ready)
+	{
+		return;
+	}
+	log_ready = true;
+	if (log_early_len > 0)
+	{
+		log_early[log_early_len < LOG_EARLY_SIZE ? log_early_len : LOG_EARLY_SIZE - 1] = '\0';
+		Com_LogFileWrite(log_early);
+#if defined(PLATFORM_DC) && ENABLE_METRICS
+		Com_LogRingAppend(log_early);
+#endif
+		log_early_len = 0;
+	}
+}
+
+qboolean
+Com_LogIsReady(void)
+{
+	return log_ready;
 }
 
 void
-Com_RequestLogFlush(void)
+Com_LogEarlyPrintf(const char *fmt, ...)
 {
-	/* Automatic failure flushes removed: buffer writes happen on fill
-	 * or explicit/fatal/exit paths from the game thread. */
+	char buf[512];
+	va_list argptr;
+	int len;
+
+	if (!fmt)
+	{
+		return;
+	}
+	va_start(argptr, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, argptr);
+	va_end(argptr);
+	if (log_ready)
+	{
+		Com_Printf("%s", buf);
+		return;
+	}
+	fputs(buf, stdout);
+	fflush(stdout);
+	len = (int)strlen(buf);
+	if (log_early_len + len < LOG_EARLY_SIZE)
+	{
+		memcpy(log_early + log_early_len, buf, (size_t)len);
+		log_early_len += len;
+	}
 }
 
-void
-Com_LogFlushTick(void)
-{
-}
-
+#if defined(PLATFORM_DC) && ENABLE_METRICS
 void
 Com_FlushLog_f(void)
 {
@@ -418,147 +535,93 @@ Com_EndRedirect(void)
  * to the apropriate place.
  */
 void
-Com_VPrintf(int print_level, const char *fmt, va_list argptr)
-{
-	if((print_level == PRINT_DEVELOPER) && (!developer || !developer->value))
-	{
-		return; /* don't confuse non-developers with techie stuff... */
-	}
-	else
-	{
-		int i;
-		char msg[MAXPRINTMSG];
-
-		int msgLen = vsnprintf(msg, MAXPRINTMSG, fmt, argptr);
-		if (msgLen >= MAXPRINTMSG || msgLen < 0) {
-			msgLen = MAXPRINTMSG-1;
-			msg[msgLen] = '\0';
-		}
-
-		if (rd_target)
-		{
-			if ((msgLen + strlen(rd_buffer)) > (rd_buffersize - 1))
-			{
-				rd_flush(rd_target, rd_buffer);
-				*rd_buffer = 0;
-			}
-
-			strcat(rd_buffer, msg);
-			return;
-		}
-
-	#ifndef DEDICATED_ONLY
-		Con_Print(msg);
-	#endif
-
-		if ((msg[0] == 0x01 || msg[0] == 0x02) &&
-		    color_terminal && color_terminal->value)
-		{
-			// skip color marker
-			i = 1;
-		}
-		else
-		{
-			i = 0;
-		}
-
-		// remove unprintable characters
-		for(; i<msgLen; ++i)
-		{
-			char c = msg[i];
-
-			if(c < ' ' && (c < '\t' || c > '\r'))
-			{
-				switch(c)
-				{
-					// no idea if the following two are ever sent here, but in conchars.pcx they look like this
-					// so do the replacements.. won't hurt I guess..
-					case 0x10:
-						msg[i] = '[';
-						break;
-					case 0x11:
-						msg[i] = ']';
-						break;
-					// horizontal line chars
-					case 0x1D:
-					case 0x1F:
-						msg[i] = '-';
-						break;
-					case 0x1E:
-						msg[i] = '=';
-						break;
-					default: // just replace all other unprintable chars with space, should be good enough
-						msg[i] = ' ';
-				}
-			}
-		}
-
-		/* also echo to debugging console */
-		if (!log_serial || log_serial->value)
-			Sys_ConsoleOutput(msg);
-
-#ifdef PLATFORM_DC
-		if ((msg[0] == 0x01) || (msg[0] == 0x02))
-		{
-			// remove color marker
-			msg[0] = ' ';
-		}
-		if (logfile_active && logfile_active->value)
-		{
-			Com_LogBufferAppend(msg);
-		}
-		Com_LogRingAppend(msg);
-#else
-		/* logfile */
-		if (logfile_active && logfile_active->value)
-		{
-			char name[MAX_OSPATH];
-
-			if ((msg[0] == 0x01) || (msg[0] == 0x02))
-			{
-				// remove color marker
-				msg[0] = ' ';
-			}
-
-			if (!logfile)
-			{
-				Com_sprintf(name, sizeof(name), "%s/qconsole.log", FS_Gamedir());
-
-				if (logfile_active->value > 2)
-				{
-					logfile = Q_fopen(name, "a");
-				}
-
-				else
-				{
-					logfile = Q_fopen(name, "w");
-				}
-			}
-
-			if (logfile)
-			{
-				fprintf(logfile, "%s", msg);
-				if (logfile_active->value > 1)
-				{
-					fflush(logfile);  /* force it to save every time */
-				}
-			}
-		}
-#endif
-	}
-}
-
-/*
- * Both client and server can use this, and it will output
- * to the apropriate place.
- */
-void
 Com_Printf(const char *fmt, ...)
 {
 	va_list argptr;
+	char msg[MAXPRINTMSG];
+	int i;
+	int msgLen;
+
 	va_start(argptr, fmt);
-	Com_VPrintf(PRINT_ALL, fmt, argptr);
+	msgLen = vsnprintf(msg, MAXPRINTMSG, fmt, argptr);
 	va_end(argptr);
+	if (msgLen >= MAXPRINTMSG || msgLen < 0) {
+		msgLen = MAXPRINTMSG-1;
+		msg[msgLen] = '\0';
+	}
+
+	if (rd_target)
+	{
+		if ((msgLen + strlen(rd_buffer)) > (rd_buffersize - 1))
+		{
+			rd_flush(rd_target, rd_buffer);
+			*rd_buffer = 0;
+		}
+
+		strcat(rd_buffer, msg);
+		return;
+	}
+
+#ifndef DEDICATED_ONLY
+	Con_Print(msg);
+#endif
+
+	if ((msg[0] == 0x01 || msg[0] == 0x02) &&
+	    color_terminal && color_terminal->value)
+	{
+		// skip color marker
+		i = 1;
+	}
+	else
+	{
+		i = 0;
+	}
+
+	// remove unprintable characters
+	for(; i<msgLen; ++i)
+	{
+		char c = msg[i];
+
+		if(c < ' ' && (c < '\t' || c > '\r'))
+		{
+			switch(c)
+			{
+				// no idea if the following two are ever sent here, but in conchars.pcx they look like this
+				// so do the replacements.. won't hurt I guess..
+				case 0x10:
+					msg[i] = '[';
+					break;
+				case 0x11:
+					msg[i] = ']';
+					break;
+				// horizontal line chars
+				case 0x1D:
+				case 0x1F:
+					msg[i] = '-';
+					break;
+				case 0x1E:
+					msg[i] = '=';
+					break;
+				default: // just replace all other unprintable chars with space, should be good enough
+					msg[i] = ' ';
+			}
+		}
+	}
+
+	/* also echo to debugging console */
+	if (!log_serial || log_serial->value)
+		Sys_ConsoleOutput(msg);
+
+	if ((msg[0] == 0x01) || (msg[0] == 0x02))
+	{
+		// remove color marker
+		msg[0] = ' ';
+	}
+
+	Com_LogFileWrite(msg);
+#if defined(PLATFORM_DC) && ENABLE_METRICS
+	Com_LogRingAppend(msg);
+#endif
 }
 
 /*
@@ -568,28 +631,18 @@ void
 Com_DPrintf(const char *fmt, ...)
 {
 	va_list argptr;
-	va_start(argptr, fmt);
-	Com_VPrintf(PRINT_DEVELOPER, fmt, argptr);
-	va_end(argptr);
-}
+	char msg[MAXPRINTMSG];
 
-/*
- * Diagnostics for failed asset loads (lazy textures/models/sounds, OOM).
- * Dreamcast runs with developer=0 by default, so these must reach the
- * console buffer and qconsole.log regardless of that cvar; on PC keep the
- * upstream developer-only behavior.
- */
-void
-Com_LogFailure(const char *fmt, ...)
-{
-	va_list argptr;
+	if (!developer || !developer->value)
+	{
+		return; /* don't confuse non-developers with techie stuff... */
+	}
+
 	va_start(argptr, fmt);
-#ifdef PLATFORM_DC
-	Com_VPrintf(PRINT_ALL, fmt, argptr);
-#else
-	Com_VPrintf(PRINT_DEVELOPER, fmt, argptr);
-#endif
+	vsnprintf(msg, MAXPRINTMSG, fmt, argptr);
 	va_end(argptr);
+
+	Com_Printf("%s", msg);
 }
 
 /*
@@ -680,16 +733,14 @@ Com_Error(int code, const char *fmt, ...)
 	 * result, then let the crash report append to the console log and
 	 * flush/close once more before Sys_Error renders OS_Error. */
 	(void)Com_LogFlush(1);
+#if ENABLE_METRICS
 	if (Frz_CrashReport)
 		Frz_CrashReport("com_error", msg);
+#endif
 	(void)Com_LogFlush(1);
 	Com_LogFlushClose();
 #else
-	if (logfile)
-	{
-		fclose(logfile);
-		logfile = NULL;
-	}
+	Com_LogFlushClose();
 #endif
 
 	Sys_Error("%s", msg);

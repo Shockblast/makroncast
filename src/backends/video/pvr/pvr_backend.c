@@ -14,16 +14,20 @@
 int     pvr_frame_list = PVR_LIST_NONE;
 float   pvr_depth_bias = 0.0f;   /* added to submitted 1/w (view weapon) */
 
+#if ENABLE_METRICS
 __attribute__((weak)) void FrzReport_AutoHook(void);
 __attribute__((weak)) void FrzReport_Flush(void);
+#endif
 
 static unsigned pvr_lists_done;  /* bitmask of lists already finished */
 static qboolean pvr_inited;
 static float    pvr_clear[3] = { 0.0f, 0.0f, 0.0f };
+#if ENABLE_METRICS
 static qboolean frz_dumped;
 static unsigned long frz_last_frame;
 static qboolean frz_have_last;
 static int frz_stall_n;
+#endif
 /* Per-frame stats cache: fetched once in PVR_BeginFrame (stall
  * detector) and reused by PVR_TAHot, which is called per entity/flare
  * pass -- pvr_get_stats per call was pure waste. Stats describe the
@@ -223,6 +227,7 @@ void PVR_BeginFrame(void)
 	wr = pvr_wait_ready();
 	pvr_frame_stats_valid = (wr >= 0 &&
 		pvr_get_stats(&pvr_frame_stats) == 0);
+#if ENABLE_METRICS
 	if (wr < 0) {
 		if (!frz_dumped) {
 			frz_dumped = true;
@@ -269,6 +274,15 @@ void PVR_BeginFrame(void)
 			frz_stall_n = 0;
 		}
 	}
+#else
+	if (wr < 0) {
+		static qboolean wait_timed_out;
+		if (!wait_timed_out) {
+			wait_timed_out = true;
+			Com_Printf("PVR_BeginFrame: pvr_wait_ready timeout (TA hung?)\n");
+		}
+	}
+#endif
 	/* Deferred TA-fault report (see PVR_ErrHook): count silently,
 	 * print only the first occurrence. Console/serial output on DC
 	 * costs milliseconds per line -- a per-shot fault (ISP_OOM on
@@ -406,9 +420,11 @@ void PVR_EndFrame(void)
 	}
 	pvr_scene_finish();
 	pvr_scene_open = false;
-	/* Deferred VMU flush: heavy Maple I/O outside BeginFrame. */
+	/* Deferred SD flush: heavy I/O outside BeginFrame. */
+#if ENABLE_METRICS
 	if (FrzReport_Flush)
 		FrzReport_Flush();
+#endif
 }
 
 #endif /* RENDERER_PVR */
