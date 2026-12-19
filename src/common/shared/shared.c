@@ -137,10 +137,10 @@ PerpendicularVector(vec3_t dst, const vec3_t src)
 	/* find the smallest magnitude axially aligned vector */
 	for (pos = 0, i = 0; i < 3; i++)
 	{
-		if (fabs(src[i]) < minelem)
+		if (fabsf(src[i]) < minelem)
 		{
 			pos = i;
-			minelem = (float)fabs(src[i]);
+			minelem = fabsf(src[i]);
 		}
 	}
 
@@ -157,23 +157,32 @@ PerpendicularVector(vec3_t dst, const vec3_t src)
 void
 R_ConcatRotations(const float in1[3][3], const float in2[3][3], float out[3][3])
 {
-	out[0][0] = in1[0][0] * in2[0][0] + in1[0][1] * in2[1][0] +
+	out[0][0] = in1[0][0] * in2[0][0] +
+				in1[0][1] * in2[1][0] +
 				in1[0][2] * in2[2][0];
-	out[0][1] = in1[0][0] * in2[0][1] + in1[0][1] * in2[1][1] +
+	out[0][1] = in1[0][0] * in2[0][1] +
+				in1[0][1] * in2[1][1] +
 				in1[0][2] * in2[2][1];
-	out[0][2] = in1[0][0] * in2[0][2] + in1[0][1] * in2[1][2] +
+	out[0][2] = in1[0][0] * in2[0][2] +
+				in1[0][1] * in2[1][2] +
 				in1[0][2] * in2[2][2];
-	out[1][0] = in1[1][0] * in2[0][0] + in1[1][1] * in2[1][0] +
+	out[1][0] = in1[1][0] * in2[0][0] +
+				in1[1][1] * in2[1][0] +
 				in1[1][2] * in2[2][0];
-	out[1][1] = in1[1][0] * in2[0][1] + in1[1][1] * in2[1][1] +
+	out[1][1] = in1[1][0] * in2[0][1] +
+				in1[1][1] * in2[1][1] +
 				in1[1][2] * in2[2][1];
-	out[1][2] = in1[1][0] * in2[0][2] + in1[1][1] * in2[1][2] +
+	out[1][2] = in1[1][0] * in2[0][2] +
+				in1[1][1] * in2[1][2] +
 				in1[1][2] * in2[2][2];
-	out[2][0] = in1[2][0] * in2[0][0] + in1[2][1] * in2[1][0] +
+	out[2][0] = in1[2][0] * in2[0][0] +
+				in1[2][1] * in2[1][0] +
 				in1[2][2] * in2[2][0];
-	out[2][1] = in1[2][0] * in2[0][1] + in1[2][1] * in2[1][1] +
+	out[2][1] = in1[2][0] * in2[0][1] +
+				in1[2][1] * in2[1][1] +
 				in1[2][2] * in2[2][1];
-	out[2][2] = in1[2][0] * in2[0][2] + in1[2][1] * in2[1][2] +
+	out[2][2] = in1[2][0] * in2[0][2] +
+				in1[2][1] * in2[1][2] +
 				in1[2][2] * in2[2][2];
 }
 
@@ -288,51 +297,67 @@ BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p)
 	switch (p->signbits)
 	{
 		case 0:
-			dist1 = p->normal[0] * emaxs[0] + p->normal[1] * emaxs[1] +
+			dist1 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emaxs[2];
-			dist2 = p->normal[0] * emins[0] + p->normal[1] * emins[1] +
+			dist2 = p->normal[0] * emins[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emins[2];
 			break;
 		case 1:
-			dist1 = p->normal[0] * emins[0] + p->normal[1] * emaxs[1] +
+			dist1 = p->normal[0] * emins[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emaxs[2];
-			dist2 = p->normal[0] * emaxs[0] + p->normal[1] * emins[1] +
+			dist2 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emins[2];
 			break;
 		case 2:
-			dist1 = p->normal[0] * emaxs[0] + p->normal[1] * emins[1] +
+			dist1 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emaxs[2];
-			dist2 = p->normal[0] * emins[0] + p->normal[1] * emaxs[1] +
+			dist2 = p->normal[0] * emins[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emins[2];
 			break;
 		case 3:
-			dist1 = p->normal[0] * emins[0] + p->normal[1] * emins[1] +
+			dist1 = p->normal[0] * emins[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emaxs[2];
-			dist2 = p->normal[0] * emaxs[0] + p->normal[1] * emaxs[1] +
+			dist2 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emins[2];
 			break;
 		case 4:
-			dist1 = p->normal[0] * emaxs[0] + p->normal[1] * emaxs[1] +
+			dist1 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emins[2];
-			dist2 = p->normal[0] * emins[0] + p->normal[1] * emins[1] +
+			dist2 = p->normal[0] * emins[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emaxs[2];
 			break;
 		case 5:
-			dist1 = p->normal[0] * emins[0] + p->normal[1] * emaxs[1] +
+			dist1 = p->normal[0] * emins[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emins[2];
-			dist2 = p->normal[0] * emaxs[0] + p->normal[1] * emins[1] +
+			dist2 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emaxs[2];
 			break;
 		case 6:
-			dist1 = p->normal[0] * emaxs[0] + p->normal[1] * emins[1] +
+			dist1 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emins[2];
-			dist2 = p->normal[0] * emins[0] + p->normal[1] * emaxs[1] +
+			dist2 = p->normal[0] * emins[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emaxs[2];
 			break;
 		case 7:
-			dist1 = p->normal[0] * emins[0] + p->normal[1] * emins[1] +
+			dist1 = p->normal[0] * emins[0] +
+					p->normal[1] * emins[1] +
 					p->normal[2] * emins[2];
-			dist2 = p->normal[0] * emaxs[0] + p->normal[1] * emaxs[1] +
+			dist2 = p->normal[0] * emaxs[0] +
+					p->normal[1] * emaxs[1] +
 					p->normal[2] * emaxs[2];
 			break;
 		default:
@@ -532,8 +557,6 @@ VectorLengthSquared(vec3_t v)
 	return (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 #endif
 }
-
-double sqrt(double x);
 
 vec_t
 VectorLength(const vec3_t v)

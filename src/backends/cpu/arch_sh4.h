@@ -27,9 +27,9 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <sh4zam/shz_version.h>
 
-/* Makroncast requires SH4ZAM 0.10.0+ (screen/perspective renames, u16 rotations) */
-#if SHZ_VERSION < SHZ_VERSION_INIT(0, 10, 0)
-#error "SH4ZAM >= 0.10.0 required (update libsh4zam in KOSAIO)"
+/* Makroncast requires SH4ZAM 0.11.0+ (store_aligned32_4x4, u16 rotations) */
+#if SHZ_VERSION < SHZ_VERSION_INIT(0, 11, 0)
+#error "SH4ZAM >= 0.11.0 required (update libsh4zam in KOSAIO)"
 #endif
 
 /* SH4ZAM Math Bridge */

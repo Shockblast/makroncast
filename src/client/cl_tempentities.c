@@ -596,6 +596,49 @@ CL_ParseNuke(void)
 	s->nextthink = cl.time;
 }
 
+/* Float-only trig/rounding helpers (no double math in per-frame client
+ * state: FPSCR.PR=1 + FTRV/FIPR hangs real HW, and double libm switches
+ * PR). On DC use sh4zam hardware/FSCA routines; PC uses the float libm. */
+static float
+CL_AcosDeg(float x)
+{
+#ifdef PLATFORM_DC
+	return SHZ_RAD_TO_DEG(shz_acosf(x));
+#else
+	return acosf(x) * (180.0f / (float)M_PI);
+#endif
+}
+
+static float
+CL_Atan2Deg(float y, float x)
+{
+#ifdef PLATFORM_DC
+	return SHZ_RAD_TO_DEG(shz_atan2f(y, x));
+#else
+	return atan2f(y, x) * (180.0f / (float)M_PI);
+#endif
+}
+
+static float
+CL_Ceilf(float x)
+{
+#ifdef PLATFORM_DC
+	return shz_ceilf(x);
+#else
+	return ceilf(x);
+#endif
+}
+
+static float
+CL_Floorf(float x)
+{
+#ifdef PLATFORM_DC
+	return shz_floorf(x);
+#else
+	return floorf(x);
+#endif
+}
+
 static byte splash_color[] = {0x00, 0xe0, 0xb0, 0x50, 0xd0, 0xe0, 0xe8};
 
 void
@@ -767,11 +810,11 @@ CL_ParseTEnt(void)
 
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
-			ex->ent.angles[0] = (float)acos(dir[2]) / M_PI * 180;
+			ex->ent.angles[0] = CL_AcosDeg(dir[2]);
 
 			if (dir[0])
 			{
-				ex->ent.angles[1] = (float)atan2(dir[1], dir[0]) / M_PI * 180;
+				ex->ent.angles[1] = CL_Atan2Deg(dir[1], dir[0]);
 			}
 
 			else if (dir[1] > 0)
@@ -827,9 +870,9 @@ CL_ParseTEnt(void)
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
 			ex->start = cl.frame.servertime - 100.0f;
 			ex->light = 350;
-			ex->lightcolor[0] = 1.0;
-			ex->lightcolor[1] = 0.5;
-			ex->lightcolor[2] = 0.5;
+			ex->lightcolor[0] = 1.0f;
+			ex->lightcolor[1] = 0.5f;
+			ex->lightcolor[2] = 0.5f;
 			ex->ent.model = cl_mod_explo4;
 			ex->frames = 19;
 			ex->baseframe = 30;
@@ -860,15 +903,15 @@ CL_ParseTEnt(void)
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
 			ex->start = cl.frame.servertime - 100.0f;
 			ex->light = 350;
-			ex->lightcolor[0] = 1.0;
-			ex->lightcolor[1] = 0.5;
-			ex->lightcolor[2] = 0.5;
+			ex->lightcolor[0] = 1.0f;
+			ex->lightcolor[1] = 0.5f;
+			ex->lightcolor[2] = 0.5f;
 			ex->ent.angles[1] = (float)(randk() % 360);
 
 			/* r_explode2 is expansion-only; use base r_explode. */
 			ex->ent.model = cl_mod_explo4;
 
-			if (frandk() < 0.5)
+			if (frandk() < 0.5f)
 			{
 				ex->baseframe = 15;
 			}
@@ -899,9 +942,9 @@ CL_ParseTEnt(void)
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
 			ex->start = cl.frame.servertime - 100.0f;
 			ex->light = 350;
-			ex->lightcolor[0] = 0.0;
-			ex->lightcolor[1] = 1.0;
-			ex->lightcolor[2] = 0.0;
+			ex->lightcolor[0] = 0.0f;
+			ex->lightcolor[1] = 1.0f;
+			ex->lightcolor[2] = 0.0f;
 			ex->ent.model = cl_mod_bfg_explo;
 			ex->ent.flags |= RF_TRANSLUCENT;
 			ex->ent.alpha = 0.30f;
@@ -990,11 +1033,11 @@ CL_ParseTEnt(void)
 
 			ex = CL_AllocExplosion();
 			VectorCopy(pos, ex->ent.origin);
-			ex->ent.angles[0] = (float)acos(dir[2]) / M_PI * 180;
+			ex->ent.angles[0] = CL_AcosDeg(dir[2]);
 
 			if (dir[0])
 			{
-				ex->ent.angles[1] = (float)atan2(dir[1], dir[0]) / M_PI * 180;
+				ex->ent.angles[1] = CL_Atan2Deg(dir[1], dir[0]);
 			}
 			else if (dir[1] > 0)
 			{
@@ -1062,13 +1105,13 @@ CL_ParseTEnt(void)
 			ex->ent.flags = RF_FULLBRIGHT | RF_NOSHADOW;
 			ex->start = cl.frame.servertime - 100.0f;
 			ex->light = 350;
-			ex->lightcolor[0] = 1.0;
-			ex->lightcolor[1] = 0.5;
-			ex->lightcolor[2] = 0.5;
+			ex->lightcolor[0] = 1.0f;
+			ex->lightcolor[1] = 0.5f;
+			ex->lightcolor[2] = 0.5f;
 			ex->ent.angles[1] = randk() % 360;
 			ex->ent.model = cl_mod_explo4;
 
-			if (frandk() < 0.5)
+			if (frandk() < 0.5f)
 			{
 				ex->baseframe = 15;
 			}
@@ -1209,7 +1252,7 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 	{
 		if (dir[0])
 		{
-			y = ((float)atan2(dir[1], dir[0]) * 180 / M_PI);
+			y = CL_Atan2Deg(dir[1], dir[0]);
 		}
 		else if (dir[1] > 0)
 		{
@@ -1225,8 +1268,8 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 			y += 360;
 		}
 
-		forward = sqrt(dir[0] * dir[0] + dir[1] * dir[1]);
-		p = ((float)atan2(dir[2], forward) * -180.0 / M_PI);
+		forward = sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
+		p = -CL_Atan2Deg(dir[2], forward);
 
 		if (p < 0)
 		{
@@ -1277,9 +1320,9 @@ CL_AddBeams(void)
 		/* add new entities for the beams */
 		d = VectorNormalize(dist);
 
-		model_length = 30.0;
+		model_length = 30.0f;
 
-		steps = (float)ceil(d / model_length);
+		steps = CL_Ceilf(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
 		Mem_Zero(&ent, sizeof(ent));
@@ -1441,8 +1484,8 @@ CL_AddHeatBeams(void)
 		/* add new entities for the beams */
 		d = VectorNormalize(dist);
 
-		model_length = 32.0;
-		steps = ceil(d / model_length);
+		model_length = 32.0f;
+		steps = CL_Ceilf(d / model_length);
 		len = (d - model_length) / (steps - 1);
 
 		Mem_Zero(&ent, sizeof(ent));
@@ -1491,8 +1534,8 @@ CL_AddExplosions(void)
 			continue;
 		}
 
-		frac = (cl.time - ex->start) / 100.0;
-		f = (int)floor(frac);
+		frac = (cl.time - ex->start) / 100.0f;
+		f = (int)CL_Floorf(frac);
 
 		ent = &ex->ent;
 
@@ -1524,7 +1567,7 @@ CL_AddExplosions(void)
 					break;
 				}
 
-				ent->alpha = 1.0;
+				ent->alpha = 1.0f;
 				break;
 			case ex_poly:
 
@@ -1569,7 +1612,7 @@ CL_AddExplosions(void)
 					break;
 				}
 
-				ent->alpha = (5.0 - (float)f) / 5.0;
+				ent->alpha = (5.0f - (float)f) / 5.0f;
 				ent->skinnum = 0;
 				ent->flags |= RF_TRANSLUCENT;
 				break;

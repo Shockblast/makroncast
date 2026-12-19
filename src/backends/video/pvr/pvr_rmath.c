@@ -63,13 +63,21 @@ void PVR_RestoreWorldMatrix(void)
 static void PVR_ApplyEntityTransform(entity_t *e)
 {
 	float sf = e->scale;
+	shz_vec3_t pos = shz_vec3_init(e->origin[0], e->origin[1], e->origin[2]);
+	shz_vec3_t scale;
 
-	shz_xmtrx_translate(e->origin[0], e->origin[1], e->origin[2]);
-	shz_xmtrx_rotate_z_u16(PVR_DEG2U16( e->angles[1]));
-	shz_xmtrx_rotate_y_u16(PVR_DEG2U16(-e->angles[0]));
-	shz_xmtrx_rotate_x_u16(PVR_DEG2U16(-e->angles[2]));
-	if (sf != PVR_ZERO_SCALE && sf != PVR_IDENTITY_SCALE)
-		shz_xmtrx_scale(sf, sf, sf);
+	/* Fused T*Rz*Ry*Rx*S (same composition order as the old
+	 * translate + rotate_z/y/x_u16 + scale sequence). Keep the
+	 * legacy zero/identity-scale skip semantics. */
+	if (sf == PVR_ZERO_SCALE || sf == PVR_IDENTITY_SCALE)
+		sf = PVR_IDENTITY_SCALE;
+	scale = shz_vec3_init(sf, sf, sf);
+
+	shz_xmtrx_trs_zyx_u16(&pos,
+		PVR_DEG2U16( e->angles[1]),
+		PVR_DEG2U16(-e->angles[0]),
+		PVR_DEG2U16(-e->angles[2]),
+		&scale);
 }
 
 void PVR_SetupEntityMatrices(entity_t *e)

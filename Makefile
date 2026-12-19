@@ -54,7 +54,7 @@ ifeq ($(MODE), debug)
   MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g -DENABLE_METRICS=1
 else
   MODE := release
-  MODE_CFLAGS := -O2   # ENABLE_METRICS queda en 0 (default en metrics.h)
+  MODE_CFLAGS := -O2 -DNDEBUG   # ENABLE_METRICS stays 0 (default in metrics.h)
 endif
 
 # ------------------------------------------------------ #

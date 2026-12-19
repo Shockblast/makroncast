@@ -15,6 +15,9 @@
  * window (it doesn't know the asm requires PR=0) -- undefined on SH-4:
  * corrupt vertices, TA hang on real HW, Flycast "FTRV with PR=1". */
 #define DC_DEG2RAD (0.017453292519943295f)
+/* Degrees -> FSCA 16-bit binary angle (65536/turn); skips the radian
+ * multiply + FTRC used by the float-angle XMTRX initializers. */
+#define DC_DEG2U16(d) ((uint16_t)(int32_t)((d) * SHZ_FSCA_DEG_FACTOR))
 
 /*
  * CPU_SetupFPU (SH4 Optimized using GCC intrinsics)
@@ -134,11 +137,10 @@ void CPU_RotateBmodel(
 				float vup[3],
 				float entity_rotation[3][3]
 ) {
-	float yaw_rad = angles[1] * DC_DEG2RAD;
-	float pitch_rad = angles[0] * DC_DEG2RAD;
-	float roll_rad = angles[2] * DC_DEG2RAD;
-
-	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
+	shz_xmtrx_init_rotation_xyz_u16(
+		DC_DEG2U16(-angles[2]),
+		DC_DEG2U16(-angles[0]),
+		DC_DEG2U16(-angles[1]));
 
 	shz_mat3x4_t tmp;
 	shz_xmtrx_store_3x4(&tmp);
@@ -170,11 +172,10 @@ void CPU_BuildAliasTransform(
 						float aliasworldtransform[3][4],
 						float aliasoldworldtransform[3][4]
 ) {
-	float yaw_rad = angles[1] * DC_DEG2RAD;
-	float pitch_rad = angles[0] * DC_DEG2RAD;
-	float roll_rad = angles[2] * DC_DEG2RAD;
-
-	shz_xmtrx_init_rotation_xyz(-roll_rad, -pitch_rad, -yaw_rad);
+	shz_xmtrx_init_rotation_xyz_u16(
+		DC_DEG2U16(-angles[2]),
+		DC_DEG2U16(-angles[0]),
+		DC_DEG2U16(-angles[1]));
 
 	shz_mat3x4_t tmp;
 	shz_xmtrx_store_3x4(&tmp);
@@ -237,12 +238,8 @@ void CPU_AngleVectors(
 /*
  * CPU_RotatePointAroundVector (SH4 XMTRX-accelerated)
  *
- * rot = m * zrot * im  ->  dst = rot * point
- *
- * Column-major mapping (proven pattern from CPU_ConcatTransforms):
- * load_rows_3x4(m rows) sets XMTRX = m; apply() post-multiplies in the
- * column-major domain which composes row-major products left-to-right
- * once inputs are stored transposed (elem2D[c][r] = src[r][c]).
+ * Build the axis-angle rotation directly in XMTRX with sh4zam (axis
+ * normalised internally) and transform the point with one FTRV.
  */
 void CPU_RotatePointAroundVector(
 				float dst[3],
@@ -250,76 +247,9 @@ void CPU_RotatePointAroundVector(
 				const float point[3],
 				float degrees
 ) {
-	vec3_t vr, vup, vf;
-	shz_vec4_t mrows[3];
-	shz_mat3x4_t zrot_c, im_c;
-	shz_sincos_t sc;
-	float m[3][3];
-	float c, s;
-	int i;
-
-	vf[0] = dir[0];
-	vf[1] = dir[1];
-	vf[2] = dir[2];
-
-	PerpendicularVector(vr, dir);
-	CrossProduct(vr, vf, vup);
-
-	for (i = 0; i < 3; i++) {
-		m[i][0] = vr[i];
-		m[i][1] = vup[i];
-		m[i][2] = vf[i];
-	}
-
-	/* Single FSCA pair instead of 2 libm calls (same pattern as
-	 * CPU_AngleVectors): faster and no double-math inside libm that
-	 * could schedule an FPU op into the XMTRX PR=0 window below. */
-	sc = shz_sincosf(DC_DEG2RAD * degrees);
-	c = sc.cos;
-	s = sc.sin;
-
-	/* zrot stored transposed: elem2D[c][r] = zrot[r][c] */
-	zrot_c.elem2D[0][0] = c;
-	zrot_c.elem2D[0][1] = -s;
-	zrot_c.elem2D[0][2] = 0.0f;
-	zrot_c.elem2D[1][0] = s;
-	zrot_c.elem2D[1][1] = c;
-	zrot_c.elem2D[1][2] = 0.0f;
-	zrot_c.elem2D[2][0] = 0.0f;
-	zrot_c.elem2D[2][1] = 0.0f;
-	zrot_c.elem2D[2][2] = 1.0f;
-
-	/* im = m^T, stored transposed back => elem2D[c][r] = m[c][r]
-	 * (bank column c holds m's ROW c, mirroring how mrows[] loads
-	 * math rows above; storing m's columns here computes m*z*m
-	 * instead of m*z*m^T and skews every frustum plane). */
-	im_c.elem2D[0][0] = vr[0];
-	im_c.elem2D[0][1] = vup[0];
-	im_c.elem2D[0][2] = vf[0];
-	im_c.elem2D[1][0] = vr[1];
-	im_c.elem2D[1][1] = vup[1];
-	im_c.elem2D[1][2] = vf[1];
-	im_c.elem2D[2][0] = vr[2];
-	im_c.elem2D[2][1] = vup[2];
-	im_c.elem2D[2][2] = vf[2];
-
-	/* translation column zero */
-	for (i = 0; i < 3; i++) {
-		zrot_c.elem2D[3][i] = 0.0f;
-		im_c.elem2D[3][i] = 0.0f;
-	}
-
-	for (i = 0; i < 3; i++) {
-		mrows[i].x = m[i][0];
-		mrows[i].y = m[i][1];
-		mrows[i].z = m[i][2];
-		mrows[i].w = 0.0f;
-	}
-
-	shz_xmtrx_load_rows_3x4(&mrows[0], &mrows[1], &mrows[2]);
-	shz_xmtrx_apply_3x4(&zrot_c);
-	shz_xmtrx_apply_3x4(&im_c);
-
+	/* Single sh4zam rotation matrix (axis normalised internally) +
+	 * FTRV transform; replaces the basis/2x apply construction. */
+	shz_xmtrx_init_rotation(DC_DEG2RAD * degrees, dir[0], dir[1], dir[2]);
 	shz_vec3_deref(dst) = shz_xmtrx_transform_point3(shz_vec3_deref(point));
 }
 
