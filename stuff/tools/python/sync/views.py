@@ -11,7 +11,8 @@ engine loads it:
   pics   : atlas textures declared in ui_atlas.def + STANDALONE_PICS +
            metadata; never the loose per-pic copies already inside the atlas
   textures: one cooked format per view (pvr on DC, dds on PC), excluding pics
-  audio  : adpcm on DC; wav+ogg sources on PC
+  audio  : adpcm on DC; wav+ogg sources + adpcm music on PC
+           (both backends play music from .adpcm only; .ogg is source/reference)
   video  : roq on both
 
 `sync`, `build` and the from-sources CDI stage all consume these views so

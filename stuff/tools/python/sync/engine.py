@@ -426,7 +426,17 @@ def _view_resolve_audio(view, out_dir: Path, staging_dir: str, dry: bool,
     keep = set()
     for src, rel in _view_iter_files(staging_dir, list(MIRROR_AUDIO_SUBDIRS)):
         ext = os.path.splitext(rel)[1].lower()
-        if ext in SKIP_EXTS or ext not in exts:
+        if ext in SKIP_EXTS:
+            continue
+        allowed = ext in exts
+        # Both renderers/backends play music from .adpcm only (PC decodes
+        # ADPCM to PCM16 for OpenAL; Vorbis was retired). The PC view keeps
+        # wav+ogg sources, but must also ship music/.adpcm or fresh PC
+        # mirrors have no playable soundtrack.
+        if not allowed and view.name == "pc" and ext == ".adpcm" \
+                and rel.replace("\\", "/").lower().startswith("music/"):
+            allowed = True
+        if not allowed:
             continue
         pairs.append((src, _view_dst(out_dir, rel)))
         keep.add(rel)

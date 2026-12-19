@@ -379,7 +379,7 @@ def _sync_help():
     print("Views:")
     print("  dc    (default) DC run mirror: pvr, mcmd2/md2 fallback, adpcm, roq,")
     print("        mcbsp/bsp fallback, compiled flares, atlas pics, core/cfg/bench")
-    print("  pc    PC run mirror: dds, same model/map selection, wav+ogg, roq,")
+    print("  pc    PC run mirror: dds, same model/map selection, wav+ogg+adpcm music, roq,")
     print("        compiled flares + curated JSON for the editor, atlas pics")
     print()
     print("Options:")
