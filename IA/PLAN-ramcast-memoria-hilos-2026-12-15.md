@@ -3,8 +3,9 @@
 Fecha: 2026-12-15 (actualizado 2026-12-17)
 Estado: **Fase 0 RESUELTA en ramcast** (`554b40c`, unlock en éxito);
 cambios de presión de memoria DC **ya commiteados** (`61cb09a3`, más
-`19f1159b` e9b0be0d/etc.), **pendientes de validación en HW**; resto de
-fases pendiente.
+`19f1159b` e9b0be0d/etc.), **pendientes de validación en HW**; **pendientes
+de código seleccionados aplicados 2026-12-17** (ver abajo), **sin commitear**;
+usuario validará con `mem_peaks` y actualizará sh4zam en KOSAIO.
 Alcance: Makroncast (`src/`), ramcast (`/home/daniel/Documents/projects/ramcast`),
 KallistiOS (`/home/daniel/Documents/projects/reference/KallistiOS`),
 sh4zam (`/home/daniel/Documents/projects/reference/sh4zam`).
@@ -16,30 +17,70 @@ los commits del proyecto, no de este documento.
 - **ramcast**: `554b40c fix: release managed lock on successful allocation`
   añade `MANAGED_UNLOCK()` antes del `return ptr;` de
   `Mem_AllocTaggedInternal()` (`src/managed.c:216`). La lib del sysroot KOS
-  coincide con la del repo (`md5 42695398...`, 16-dic 03:20). **Sigue sin
-  añadirse el test PC multihilo** de regresión; el resto de tareas de
-  ramcast (Mem_Copy/sh4zam, `RAMCAST_INTERNAL_KB`, MemStats ABI, hooks
-  debug, etc.) siguen pendientes.
+  coincidía con la del repo antes de los cambios de abajo (`md5 42695398...`,
+  16-dic 03:20).
+- **Cambios de código aplicados por el asistente (sin commitear, 2026-12-17)**:
+  - ramcast `include/ramcast/internal/cache.h`: `ramcast_mem_copy_fast`
+    (por tanto `Mem_Copy`, `Mem_BufferLoad`, `Mem_Realloc`, `Mem_StrDup`)
+    usa `shz_memcpy` bajo `WITH_SH4ZAM && __DREAMCAST__`.
+  - ramcast `src/core.c`: `Mem_CopySQ` acepta `src` alineado a 8 B (contrato
+    de `shz_memcpy32`; el fallback es `Mem_Copy`/`shz_memcpy`), y
+    `RAMCAST_INTERNAL_KB` por defecto pasa de 32 a **8**.
+  - ramcast `Makefile` / `config.mk.example` / `ramcast` / docs: default
+    `RAMCAST_INTERNAL_KB=8`, `-DNDEBUG` en `BUILD=release` (tests conservan
+    `assert()` vía `*_TEST_CFLAGS`), documentación actualizada.
+  - Makroncast `Makefile`: `MODE_CFLAGS` release añade `-DNDEBUG`.
+  - `src/backends/cpu/arch_sh4.h`: gate `SHZ_VERSION` subido a >= 0.11.0.
+  - `src/backends/hal_ram.h`: `MemStats` igualado al de ramcast (9 campos,
+    mismo orden; añade `total_reserved` y `largest_free_block`).
+  - `src/backends/video/pvr/pvr_alias.c`: `PVR_DrawBeam` 3D construye todos
+    los vértices del tubo antes de restaurar el MVP y transformar; ya no
+    transforma con la matriz de rotación que dejaba `RotatePointAroundVector`.
+  - `src/common/shared/shared.c`: `PerpendicularVector` usa `fabsf`; quitada
+    la declaración `double sqrt(double)`; `cl_tempentities.c` pasa a helpers
+    float (`shz_acosf/atan2f/ceilf/floorf` en DC, `*f` en PC) y literales
+    float: sin `double` en el archivo.
+  - **Fix PC32 (2026-12-17, tras prueba del usuario)**: al arrancar
+    `makroncast_pc32_gl_debug` fallaba `Mod_Init: Failed to allocate
+    mod_known` porque StaticPool (512 KiB en 32 bits) quedaba en 260320 B
+    usados y `model_registry` necesita 274528 B más. Causa: el buffer
+    legacy `audio_mix` (64 KiB) seguía reservándose en PC aunque
+    `s_rawsamples` no lo lee nadie (todos los backends streamean raw samples
+    directo). Eliminado en `src/client/sound/sound.c` también en PC; el
+    binario PC32 debug ya arranca sin el error y llega al bucle normal.
+  - Verificado en PC: `make test_pc test_wrap_pc` de ramcast con
+    `RAMCAST_INTERNAL_KB=8` y release `-DNDEBUG` en verde (tests con asserts)
+    en build temporal; `gcc -fsyntax-only` OK en `cl_tempentities.c` y
+    `shared.c`; `managed.c` compila con `-DRAMCAST_NEXT_FIT`.
+  - **Hecho 2026-12-17**: `libramcast_dc.a`, `wrap_dc` y `debug_dc`
+    reconstruidos e instalados en el sysroot de KOSAIO con
+    `RAMCAST_INTERNAL_KB=8` (`md5 libramcast_dc.a = ea8cfc05...`); compilan
+    los `.o` DC de `shared.c`, `cl_tempentities.c` y `pvr_alias.c` en release
+    y `./mkdc lint` está OK. **Falta**: compilar/enlazar binarios DC finales
+    y validar en HW.
 - **Makroncast memoria**: `61cb09a3` commitea `fs_load_scratch` 128 KiB a
   StaticPool, quita `audio_mix` 64 KiB en DC, `pvr_failed` a hashes 4 KiB,
   comparte scratch estático/dinámico de lightmaps PVR (ahorra 64+32 KiB de
   zone) y añade wrappers `MEM_*Emit`. `19f1159b` añade `s_music_iothread`
   **default 0**: el I/O de música vuelve al hilo de juego; el hilo dedicado
   (y su stack de 16 KiB en StaticPool) solo existe con cvar=1. Sigue
-  pendiente re-medir HW (`mem_peaks`, `mem_buffers static`) y las fases
-  2/3/4/5.
-- **sh4zam**: `reference/sh4zam` está en `aaa10ea` (15 commits sobre
-  `f82f2d5`); el sysroot KOS sigue con headers de `f82f2d5` (sin
-  `shz_cdefs_sh4.inl.h`), aunque la lib del sysroot es nueva (16-dic).
-  Ver 1.5.
-- **Pendientes de análisis previos**: el bug PVR del beam 3D (`r_laser_2d 0`,
-  XMTRX clobber) sigue presente en `pvr_alias.c:1592-1601`; `NDEBUG` sigue
-  ausente en release; gate `SHZ_VERSION` sigue en 0.10.0; `Mem_CopySQ` sigue
-  con `src & 31`; `PerpendicularVector` sigue con `fabs` double y
-  `cl_tempentities.c` con `atan2/sqrt/ceil/floor` double; `sv_init.c` (sin
-  commitear) amplía el workaround `memset` a `svs.clients`/`client_entities`.
-  `IA/PLAN-bss-optimization.md`, `IA/PLAN-flares-v2-ram.md` y
-  `IA/plan-sh4zam-0.11-sweep.md` están movidos a `IA/archivado/`.
+  pendiente re-medir HW (`mem_peaks`, `mem_buffers static`) —el usuario
+  validará con `mem_peaks` tras cerrar los pendientes de código—.
+- **sh4zam**: `reference/sh4zam` está en `039c904` (5 commits nuevos sobre
+  `aaa10ea`; 18 commits sobre `64f92d0`/v0.11.0); el sysroot KOS sigue en
+  `64f92d0` (tag `v0.11.0`, sin `shz_cdefs_sh4.inl.h`), aunque la lib del
+  sysroot se reconstruyó (17-dic) con el tarball pineado. El usuario se
+  encarga de actualizar sh4zam en KOSAIO. Ver 1.5.
+- **Test PC multihilo del unlock**: añadido en `ramcast/tests/test_threads.c`
+  (PC-only); `test_pc` en verde en build temporal (ver Fase 0).
+- **Auditoría de locks**: hecha sobre la nueva búsqueda del heap y el resto
+  de `ramcast`; sin desbalances (detalle en 1.2).
+- **Pendientes de análisis previos**: `sv_init.c` (sin commitear) amplía el
+  workaround `memset` a `svs.clients`/`client_entities`. Quedan dobles
+  libm en otros paths cliente no incluidos en el sweep
+  (`cl_effects.c`, `cl_view.c`, `cl_entities.c`, `r_bsp.c` load-time,
+  etc.); ver 1.6. `IA/PLAN-bss-optimization.md`, `IA/PLAN-flares-v2-ram.md`
+  y `IA/plan-sh4zam-0.11-sweep.md` están movidos a `IA/archivado/`.
 
 ---
 
@@ -83,23 +124,21 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
    por defecto; el opt-in 1 lo recrea con stack en StaticPool.
 
 4. **Calidad de la integración**: buena base (islas O(1), Hunk bump, MCBSP
-   streamed, buffers nombrados, wrap de terceros). Riesgos a corregir: mismatch
-   de ABI de `MemStats` en `hal_ram.h` (latente), acoplamiento tag→isla para
-   `TAG_MAP`/`TAG_GLOBALS`, hooks de debug en camino caliente release, doble
-   lock en `Mem_AllocTagged`, y first-fit lineal bajo IRQ-off en heaps con
-   muchos bloques.
+   streamed, buffers nombrados, wrap de terceros). Riesgos a corregir:
+   mismatch de ABI de `MemStats` en `hal_ram.h` (**resuelto 2026-12-17**),
+   acoplamiento tag→isla para `TAG_MAP`/`TAG_GLOBALS`, hooks de debug en
+   camino caliente release, doble lock en `Mem_AllocTagged`, y first-fit
+   lineal bajo IRQ-off en heaps con muchos bloques.
 
-5. **sh4zam memoria**: la referencia local ya está en `aaa10ea` (15 commits
-   sobre `f82f2d5`, sigue declarando 0.11.0), pero los **headers del sysroot
-   KOS siguen siendo los de `f82f2d5`** (falta `shz_cdefs_sh4.inl.h`); hay que
-   rebuild/install de sh4zam en KOSAIO (la lib del sysroot sí es nueva, 16-dic).
-   Makroncast/ramcast sólo aprovechan `shz_memset8` (zero), `shz_memmove` y
-   `shz_memcpy32` en `dc_mem_copy_sq`; `Mem_Copy`/`ramcast_mem_copy_fast` sigue
-   siendo `memcpy` de newlib y `Mem_CopySQ` exige `src & 31` en vez de `& 7`.
-   Ojo: `shz_memcpy32` es la ruta cacheada (no SQ), y `shz_sq_memcpy32` es la
-   ruta SQ para VRAM/TA; no confundirlas. Además los builds release no definen
-   `-DNDEBUG`, por lo que los `assert()` de sh4zam siguen activos (la referencia
-   nueva añade asserts FPSCR.SZ a las rutinas de memoria).
+5. **sh4zam memoria**: la referencia local ya está en `039c904` (18 commits
+   sobre `64f92d0`/v0.11.0, sigue declarando 0.11.0), pero los **headers del
+   sysroot KOS siguen siendo los de `v0.11.0`/`64f92d0`** (falta
+   `shz_cdefs_sh4.inl.h`); el usuario se encarga de actualizar sh4zam en
+   KOSAIO.
+   **Resuelto 2026-12-17 en código**: `Mem_Copy`/`ramcast_mem_copy_fast` usa
+   `shz_memcpy` en DC; `Mem_CopySQ` acepta `src & 7`; release define
+   `-DNDEBUG` (asserts de sh4zam fuera). Ojo: `shz_memcpy32` es la ruta
+   cacheada (no SQ) y `shz_sq_memcpy32` la ruta SQ para VRAM/TA.
 
 ---
 
@@ -151,12 +190,14 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
      best-fit dentro del bin, o best-fit sólo para grandes con preservación de
      cola contigua. Mantener islas O(1).
 
-4. **`RAMCAST_INTERNAL_KB = 32` sobredimensionado en release**
+4. **`RAMCAST_INTERNAL_KB = 32` sobredimensionado en release — RESUELTO
+   2026-12-17 (default ahora 8 KiB)**
    - `src/core.c:35-44`; medido en Makroncast: Internal usado 0–1 KiB.
-   - En release sin tracker, 8 KiB (o 4–8 KiB) basta; devuelve ~24 KiB al Hunk.
+   - En release sin tracker, 8 KiB basta; devuelve ~24 KiB al Hunk.
    - OJO: el companion debug con tracker completo necesita ~192 KiB en DC /
-     ~320 KiB en PC (configurar 512 KiB). Mantener 512 sólo para builds con
-     `WITH_RAMCAST_DEBUG=yes`; en 16 MB eso come ~480 KiB del pool.
+     ~320 KiB en PC (configurar 512 KiB con `--internal-kb 512`). En 16 MB
+     eso come ~480 KiB del pool. La lib del sysroot debe reconstruirse con el
+     nuevo default 8.
 
 5. **Arrays de batch en stack**
    - `Mem_FreeTag`: `void *ptrs[512]` = 2 KiB en DC.
@@ -217,19 +258,14 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
    - **Falta** el test PC multihilo de regresión en `tests/` y la re-medición
      HW del SR/IRQ y audio/música con el fix.
 
-2. **ABI mismatch de `MemStats` (latente)**
-   - `src/backends/hal_ram.h:8-16`: 7 campos.
-   - `ramcast/include/ramcast/memory.h:13-25`: 9 campos
-     (`total_reserved`, `largest_free_block` extra).
-   - `ramcast.c` define `MEM_GetTagStats` con el `MemStats` de ramcast; un
-     caller que incluya `hal_ram.h` le pasa un struct de 7 campos:
-     `memset(..., 0, sizeof(*stats))` sobrescribe 8 B (32-bit) / 16 B (64-bit)
-     fuera del struct. Hoy no hay callers de `MEM_GetTagStats` en Makroncast
-     (sólo wrapper), pero es una bomba de tiempo.
-   - Propuesta: igualar `hal_ram.h` a `ramcast/memory.h` o retirar
-     `MEM_GetTagStats` del bridge si no se usa.
-   - También `mem_island_t`/`mem_type_t` duplicados (`void*`/enum) entre ambos
-     headers; coinciden en ABI pero conviene limpiar.
+2. **ABI mismatch de `MemStats` (latente) — RESUELTO 2026-12-17**
+   - `src/backends/hal_ram.h:7-18` ahora replica exactamente los 9 campos de
+     `ramcast/include/ramcast/memory.h` en el mismo orden
+     (`total_reserved` y `largest_free_block` incluidos). Ya no desborda el
+     struct con `MEM_GetTagStats`.
+   - Sigue pendiente limpiar `mem_island_t`/`mem_type_t` duplicados
+     (`void*`/enum) entre ambos headers; coinciden en ABI pero conviene
+     documentar que ningún TU debe incluir ambos headers.
 
 3. **Acoplamiento tag→isla peligroso**
    - `Mem_AllocTagged(size, tag)` enruta a isla bump por coincidencia de tag;
@@ -272,6 +308,42 @@ Hallazgo más importante, bloqueante para cualquier medición fiable:
      en el comentario de cabecera; `ram_main.c` comenta “margen cortado a 8 KB”
      pero `HUNK_MARGIN` es 1 KiB.
 
+#### Auditoría de locks (2026-12-17)
+
+Revisión de todos los `RAMCAST_LOCK`/`RAMCAST_UNLOCK`/`MANAGED_LOCK`/
+`MANAGED_UNLOCK` de ramcast (`managed.c`, `island.c`, `buffer.c`, `core.c`,
+`stats.c`) y de la nueva lógica de búsqueda del heap (`RAMCAST_NEXT_FIT`
+híbrido y first-fit por defecto):
+
+- **Sin desbalances**: todos los caminos de éxito y error emparejan
+  lock/unlock. En `Mem_AllocTaggedInternal()` el lock cubre validación de
+  tamaño, búsqueda, split, debug hooks y `MANAGED_UNLOCK()` antes de devolver
+  `ptr`; el OOM desbloquea antes de `Mem_GetStats`. `Mem_Free` envuelve
+  `ramcast_free_locked` con lock/unlock. `Mem_FreeTag` desbloquea antes de
+  retornar por corrupción y al final; `Mem_GetStats`, `Mem_GetTagStats`,
+  `Mem_DumpTag` y `Mem_Check` desbloquean en todos sus errores (incluido
+  `RAMCAST_ERROR`). `island.c` y `buffer.c` desbloquean en todos sus early
+  returns; `Mem_EraseTag` desbloquea antes de las fases SQ sin lock y vuelve
+  a bloquear para liberar/validar.
+- **Nueva búsqueda del heap**: `ramcast_alloc_cursor`, `ramcast_fast_head`,
+  listas `prev/next`, split y coalesce se tocan sólo bajo el lock
+  (`Mem_AllocTaggedInternal` y `ramcast_free_locked` llamado desde `Mem_Free`,
+  `Mem_FreeTag` y `Mem_EraseTag` con lock). La validación del cursor
+  (rango/magic/links) ocurre bajo lock antes de dereferenciar; no hay llamadas
+  a lock dentro de la búsqueda ni retornos tempranos nuevos. `init_managed_heap`
+  inicializa cursor antes de que haya otros hilos.
+- **Riesgos concurrentes no relacionados con el balance** (preexistentes):
+  `ramcast_internal_alloc()` no toma lock y lo usan `Mem_BufferCreateDynamic`
+  y el tracker; `Mem_BufferResize/Load/Zero/Fill` y
+  `Mem_ClearIsland/EraseIsland/IslandMark/Release` mutan sin lock (la API
+  asume un solo hilo o sincronización del llamante); `Mem_Realloc` lee
+  metadata del bloque fuera del lock. No son deadlocks/IRQs colgadas, pero a
+  vigilar si en el futuro se crean más hilos que asignen/libren buffers.
+- **Validación runtime**: PC multihilo (Fase 0) + build temporal con
+  `-DRAMCAST_NEXT_FIT` (compila; ejecutar tests también si se opta por
+  habilitarlo) + en HW `s_music_iothread=1` para forzar el hilo KOS que
+  asigna vía libkosfat envuelto (ver Fase 5/validación).
+
 ### 1.3 Reservas de memoria
 
 Layout DC 16 MB (`ram_main.c`, tier `<= 16 MB`):
@@ -279,7 +351,7 @@ Layout DC 16 MB (`ram_main.c`, tier `<= 16 MB`):
 | Pieza | Tamaño | Notas |
 |---|---:|---|
 | KOS + ELF + drivers (< sbrk(0)) | ~2464 KiB | constante, fuera del pool |
-| Internal ramcast | 32 KiB | reservado del top del pool; usado 0–1 KiB medido |
+| Internal ramcast | 8 KiB | reservado del top del pool; usado ~1–3 KiB medido (antes 32) |
 | StaticPool (`TAG_GLOBALS`) | 512 KiB | bump-only; buffers persistentes + stacks |
 | ManagedHeap | 2560 KiB (2 MiB + 512 KiB) | malloc/free/tags; el más tensionado |
 | HunkPool | resto (~10734 KiB) | bump por mapa |
@@ -299,9 +371,11 @@ Lectura:
 
 - **Zone es el cuello de botella**: 3 KiB libres en power2 load_end.
 - **Hunk** deja ~410 KiB de aire en power2.
-- **Internal** desperdicia ~29–31 KiB.
+- **Internal** pasa de 32 a 8 KiB; devuelve ~24 KiB al Hunk (el Hunk real
+  pasará de ~10734 a ~10758 KiB si la lib del sysroot se reconstruye con 8).
 - **StaticPool** tras los cambios ya commiteados está en el límite; verificar
-  en HW (`mem_buffers static`).
+  en HW (`mem_buffers static`). El usuario validará con `mem_peaks` tras
+  revisar los pendientes de código.
 - **ManagedHeap** debería tener ~200 KiB más de margen tras `61cb09a3` +
   `19f1159b` (pendiente de medir en HW).
 
@@ -383,21 +457,33 @@ Matices:
 
 #### Estado de la referencia
 
-- `reference/sh4zam`: HEAD `aaa10ea` (2026-12-15), tras `git pull`
-  `f82f2d5..aaa10ea` (15 commits; sigue declarando versión 0.11.0).
+- `reference/sh4zam`: HEAD `039c904` (2026-12-17), 5 commits nuevos sobre
+  `aaa10ea` (`066e8d6`, `865d9dd`, `f3c3c01`, `9d7d368`, `039c904`); 18
+  commits sobre `64f92d0`/v0.11.0. Sigue declarando versión 0.11.0.
+  OJO: el checkout local de `reference/sh4zam` es solo referencia de lectura;
+  no se modificó ni se ejecutó `make` allí.
 - **OJO: el sysroot de KOS está DESACTUALIZADO respecto a la referencia**:
-  los headers de `.../dreamcast/include/sh4zam/` son los de `f82f2d5`
-  (falta el nuevo `inline/sh4/shz_cdefs_sh4.inl.h`, `shz_mem_sh4.inl.h`
-  difiere, y también hay cambios en xmtrx/matrix/scalar/vector/etc.).
-  `libsh4zam.a` del sysroot tiene fecha 16-dic 23:06 (posiblemente ya
-  reconstruida, pero sin garantía de que corresponda a `aaa10ea` porque los
-  headers instalados no coinciden). Para compilar contra `aaa10ea` hay que
-  reconstruir/instalar sh4zam en el contenedor KOSAIO (`make install` del
-  checkout de sh4zam, que ahora enlaza también en
-  `$(KOS_BASE)/sysroot/dreamcast/{lib,include}`) y **reconstruir ramcast**
-  (por si cambia el asm/libs) antes de rebuild de Makroncast.
-- Cambios de `f82f2d5..aaa10ea` relevantes:
-  - **Memoria** (`shz_mem_sh4.inl.h`): sin cambios de algoritmo; se
+  el tarball/build de kos-ports corresponde a `64f92d0` (tag `v0.11.0`), no a
+  `f82f2d5`; faltan 18 commits de código hasta `039c904`, incluido
+  `shz_cdefs_sh4.inl.h` (`inline/sh4/`), y difieren xmtrx/matrix/scalar/
+  vector/mem/etc. El rango real a revisar es `64f92d0..039c904`.
+  `reference/sh4zam` es **solo referencia de lectura** (no se debe tocar ni
+  ejecutar `make install` allí). En KOSAIO, `kosaio build/apply sh4zam` usa
+  el port NG `$KOS_PORTS/sh4zam/recipe.mk` con el tarball fijado por
+  `sh4zam_GIT_HASH` (receta actual `a177557...`, tar cacheado
+  `sh4zam-64f92d...`), no el checkout de referencia; por eso el rebuild de
+  `libsh4zam.a` (fecha 17-dic) no actualizó los headers del sysroot. Para
+  compilar contra `039c904` hay que actualizar el pin de
+  `$KOS_PORTS/sh4zam/recipe.mk`, limpiar stamps/caché (`clean-sh4zam` /
+  `build-dreamcast`) y reconstruir/instalar con KOSAIO, y **reconstruir
+  ramcast** antes de rebuild de Makroncast. No modificar `reference/sh4zam`.
+- Cambios desde `64f92d0` (v0.11.0, versión real del sysroot) hasta `039c904`
+  relevantes:
+  - **Bugfix `shz_vec3_dot3`** (`4fb8aa0`): segundo FIPR con constraint `+f`
+    (antes `=f` leía FR3 stale). Makroncast usa `shz_vec3_dot` (`dot6f`
+    escalar por defecto) y `shz_vec3_dot2`, no `dot3`; no afecta a
+    `DotProduct` salvo que se active `SHZ_SH4_DOT_FIPR`.
+  - **Memoria** (`befdeb0`, `075a3dd`): sin cambios de algoritmo; se
     refactorizan los asserts (`SHZ_ASSERT_ALIGNED`) y se reparten en el nuevo
     `shz_cdefs_sh4.inl.h` (`SHZ_ASSERT_FPSCR_SZ_`, `SHZ_FSCHG`,
     `SHZ_PREFETCH_`). Se añade `SHZ_ASSERT_FPSCR_SZ_(0)` a las rutinas de
@@ -416,6 +502,21 @@ Matices:
     `SHZ_F_E/LN2/...`, clasificación (`isnanf/isinff/isfinitef/...`),
     `remquof/fremquof`, fixes de `fmodf/remainderf/remquof`, `erff` reescrito,
     optimización de `cacoshf/casechf`, y fix de `fmaf` en `shz_errff`.
+  - **Nuevos commits `066e8d6..039c904`**: `066e8d6` preserva XMTRX en
+    `shz_mat4x4_mult()` (Makroncast no llama a esa API); `865d9dd` solo C++23;
+    `f3c3c01`/`9d7d368`/`039c904` añaden **TRS fusionados** en XMTRX
+    (`shz_xmtrx_trs_*`/`init_trs_*`, órdenes XYZ/ZYX/ZXY/YXZ/YZX, `_u16`,
+    `_dir` y `_quat`), ~1.2–1.5x más rápidos que translate+rotate+scale
+    separados. **Aplicado en código 2026-12-17 (uncommitted)**:
+    `PVR_ApplyEntityTransform()` usa `shz_xmtrx_trs_zyx_u16()` (mismo
+    T*Rz*Ry*Rx*S; conserva semántica de scale 0/1 = identidad),
+    `CPU_RotateBmodel()`/`CPU_BuildAliasTransform()` usan
+    `shz_xmtrx_init_rotation_xyz_u16()` + `DC_DEG2U16`, y
+    `CPU_RotatePointAroundVector()` usa `shz_xmtrx_init_rotation()` (eje
+    normalizado) + una FTRV en vez de construir bases y 2 apply. Requiere
+    headers instalados >= `039c904` (el sysroot seguía en `64f92d0` al
+    comprobar; validado con `-I reference/sh4zam/include`), medir en HW y
+    validar paridad de bits. `shz_mat4x4_mult` no tiene callsite actual.
   - **SW backend**: limpieza del XMTRX software (`shz_xmtrx_state_` ahora usa
     `shz_mat4x4_t` directamente), sin impacto en DC salvo que se compile SW
     (PC/Valgrind).
@@ -472,18 +573,18 @@ Matices:
 `ramcast/include/ramcast/internal/cache.h`:
 - `ramcast_mem_set_fast`: usa `shz_memset8` sólo para `val==0`, `dest` 8 B
   alineado y `size % 8 == 0`; el resto va a libc `memset`.
-- `ramcast_mem_copy_fast`: **sigue siendo `memcpy` plano**. Es el fast-path de
+- `ramcast_mem_copy_fast`: **resuelto 2026-12-17** — ahora usa `shz_memcpy`
+  bajo `WITH_SH4ZAM && __DREAMCAST__` (`memcpy` en PC). Es el fast-path de
   `Mem_Copy` (27 call sites en Makroncast: `collision`, `r_world` PVS,
   `r_mcbsp`/`r_bsp` clones, `gl_draw`/`pvr_draw` filas, `cin/player`/`roq_dc`,
   `gl_image`, `net_dc`, etc.), de `Mem_BufferLoad` y de los copys internos de
   `Mem_Realloc`/`Mem_StrDup`.
 - `src/core.c` `Mem_Move`: `shz_memmove` (bien, bajo `WITH_SH4ZAM`).
 - `src/platform/dreamcast/sq.c:58-59`: `dc_mem_copy_sq` con SH4ZAM llama a
-  `shz_memcpy32` (ruta cacheada), **no** a `shz_sq_memcpy32`; el
-  `Mem_CopySQ` de `src/core.c` exige `size % 32 == 0`, `dest % 32 == 0` y
-  `src % 32 == 0`, aunque `shz_memcpy32` sólo requiere `src % 8 == 0`.
-  Además el fallback de `Mem_CopySQ` usa `Mem_Copy` (hoy libc `memcpy`), no
-  `shz_memcpy`.
+  `shz_memcpy32` (ruta cacheada), **no** a `shz_sq_memcpy32`. **Resuelto
+  2026-12-17**: `Mem_CopySQ` de `src/core.c` exige `size % 32 == 0`,
+  `dest % 32 == 0` y `src % 8 == 0` (contrato de `shz_memcpy32`), y su
+  fallback usa `Mem_Copy` (ya `shz_memcpy` en DC).
 - `CPU_Memcpy32` (`src/backends/cpu/cpu_dc.c:42-48`) hace `memcpy` si
   `bytes < 64` y `Mem_CopySQ` si `>= 64`. Todos los call sites auditados
   apuntan a RAM (colisión, modelos, paleta, imagen, FS, red, snapshots PVR),
@@ -562,34 +663,40 @@ Fortalezas:
   `./mkdc lint` verde y plan de sweep (`IA/plan-sh4zam-0.11-sweep.md`).
 
 Hallazgos pendientes:
-- **BUG PVR (`r_laser_2d 0`, tubo 3D)**: en `pvr_alias.c:1596-1607`,
-  `RotatePointAroundVector()` (DC: `CPU_RotatePointAroundVector`) **clobbea
-  XMTRX** con la matriz de rotación dentro del bucle, y acto seguido
-  `shz_xmtrx_transform_vec4()` transforma con esa matriz en vez del MVP del
-  mundo. Además deja XMTRX contaminado al salir. El path 2D por defecto no lo
-  sufre. Fix: calcular todos los `start_points`/`end_points` antes, entonces
-  `PVR_RestoreWorldMatrix()` y transformar; o rotar sin XMTRX en ese helper.
-  Regla: ningún helper que toque XMTRX dentro de un bucle de render.
-- **Gate de versión desactualizado**: `arch_sh4.h:31` exige SH4ZAM >= 0.10.0,
-  pero `shz_xmtrx_store_aligned32_4x4` es de 0.11.0; actualizar a >= 0.11.0
-  (o comprobar símbolos usados).
-- **`-DNDEBUG` ausente en release**: los `assert()` de sh4zam siguen activos
-  (incluidos `SHZ_ASSERT_FPSCR_SZ_`, `SHZ_ASSERT_ALIGNED` y asserts de
-  tamaño; la referencia nueva añade `SHZ_ASSERT_FPSCR_SZ_` a las rutinas de
-  memoria, con lo que empeora el coste en release si no se define NDEBUG);
-  añadir `-DNDEBUG` a release tras revisar asserts propios.
-- **Matemáticas double restantes fuera del sweep**: `cl_tempentities.c`
-  (`acos/atan2/sqrt/ceil/floor` double en beams/explosiones, por frame),
-  `shared.c:140/143` `PerpendicularVector` usa `fabs` double en vez de
-  `fabsf`/`shz_fabsf`. Con KOS `-m4-single` (default, no single-only) las
-  operaciones double cambian PR; revisar/portar a float/sh4zam en paths de
-  render y, si se toca, re-medir con la guardia FPSCR.PR de `PVR_BeginFrame`.
+- **BUG PVR (`r_laser_2d 0`, tubo 3D) — RESUELTO 2026-12-17**:
+  `pvr_alias.c:1590-1615` ahora calcula todos los `start_points`/`end_points`
+  primero, llama `PVR_RestoreWorldMatrix()` y luego transforma con el MVP.
+  Antes `RotatePointAroundVector()` (DC: `CPU_RotatePointAroundVector`)
+  clobbeaba XMTRX con la matriz de rotación dentro del bucle y
+  `shz_xmtrx_transform_vec4()` transformaba con esa matriz en vez del MVP,
+  dejando además XMTRX contaminado al salir. El path 2D por defecto no lo
+  sufría. Regla: ningún helper que toque XMTRX dentro de un bucle de render.
+- **Gate de versión desactualizado — RESUELTO 2026-12-17**:
+  `arch_sh4.h:31` exige ya SH4ZAM >= 0.11.0 (`shz_xmtrx_store_aligned32_4x4`
+  es de 0.11.0).
+- **`-DNDEBUG` ausente en release — RESUELTO 2026-12-17**:
+  `MODE_CFLAGS` release de Makroncast y `OPT_CFLAGS` release de ramcast
+  definen `-DNDEBUG`; los tests de ramcast usan `*_TEST_CFLAGS` sin NDEBUG
+  para conservar sus `assert()`. Revisados los asserts propios de Makroncast
+  (no tienen side effects); quedan deshabilitados en release como corresponde.
+- **Matemáticas double restantes fuera del sweep — RESUELTO 2026-12-17
+  en los paths señalados**: `cl_tempentities.c` pasa a helpers float
+  (`shz_acosf/atan2f/ceilf/floorf` en DC, `acosf/atan2f/sqrtf/ceilf/floorf`
+  en PC) y literales `f`; `PerpendicularVector` usa `fabsf` (shadow
+  `shz_fabsf` en DC) y se eliminó la declaración `double sqrt(double)` de
+  `shared.c`. Queda una auditoría más amplia de dobles libm en otros paths
+  cliente no tocados antes (`cl_effects.c` 22 usos `cos/sin/floor`,
+  `cl_view.c` `tan/atan`, `cl_entities.c` `sin`, `r_bsp.c` `floor/ceil` en
+  carga de mapa, `ui_main.c`). Con KOS `-m4-single` las operaciones double
+  pueden cambiar PR; conviene convertir a float/sh4zam y re-medir con
+  `PVR_BeginFrame`.
 - **Macros globales en `arch_sh4.h`**: `sqrtf`/`fabsf` sombrean libm por macro
   (funciona porque `math.h` se incluye antes; riesgo para futuros TUs/headers)
   y `Vector*` escriben `*(shz_vec3_t*)` (12 B, cierta fragilidad; `lint` lo
   cubre). Limpieza recomendada: usar `shz_vec3_deref` también en escritura y
   valorar helpers explícitos en vez de sombrear libm.
-- **Memoria sh4zam**: ver 1.5 (G1–G8); `Mem_Copy` sigue en `memcpy`, etc.
+- **Memoria sh4zam**: ver 1.5 (G1–G8); **resuelto 2026-12-17** `Mem_Copy`
+  → `shz_memcpy` y `Mem_CopySQ` con `src & 7`.
 - Menores: `pvr_light.c` hace `shz_cosf`+`shz_sinf` por separado pudiendo usar
   `shz_sincosf`; pasos Newton+FSRRA duplicados en varios ficheros (helper
   común opcional).
@@ -605,23 +712,31 @@ Tareas:
 - [x] En `ramcast/src/managed.c`, añadir `MANAGED_UNLOCK();` antes del
       `return ptr;` de éxito en `Mem_AllocTaggedInternal()`.
       (**Hecho en `554b40c`**, `src/managed.c:216`.)
-- [ ] Auditar el resto de caminos de error/éxito de todos los locks de
-      ramcast (`managed.c`, `island.c`, `buffer.c`, `core.c`, `stats.c`) por
-      si hay más desbalances (en especial con retornos tempranos). Nota: tras
-      el fix se han añadido commits de búsqueda del heap (`815c8a9`..`fb5c988`,
-      first-fit default con next-fit híbrido opt-in); revisar también los
-      locks nuevos de esa lógica.
-- [ ] Añadir test PC multihilo en `tests/` (o extender `test_stress.c`):
-      hilo A asigna y mantiene un bloque; hilo B hace `Mem_Alloc`/`Mem_Free`;
-      con timeout para detectar deadlock. Debe fallar antes y pasar después.
+- [x] Auditar el resto de caminos de error/éxito de todos los locks de
+      ramcast (`managed.c`, `island.c`, `buffer.c`, `core.c`, `stats.c`) y la
+      nueva lógica de búsqueda del heap (`815c8a9`..`fb5c988`, first-fit
+      default con next-fit híbrido opt-in). Resultado 2026-12-17: sin
+      desbalances; detalle y riesgos concurrentes preexistentes en 1.2
+      ("Auditoría de locks"). `managed.c` compila con `-DRAMCAST_NEXT_FIT`.
+- [x] Añadir test PC multihilo en `tests/`:
+      **`tests/test_threads.c`** (PC-only, en `PC_ONLY_TEST_SRCS` del Makefile)
+      lanza dos hilos que hacen 2000 iteraciones concurrentes de
+      `Mem_Alloc`/`Mem_AllocTagged` + `Mem_Free`, con `alarm(4)` de red de
+      seguridad (el harness `test_pc` también usa `timeout 5` y falla si
+      `rc==124`) y comprueba que tras el join el hilo principal puede alocar.
+      Pasa con la lib actual en builds con y sin `-DNDEBUG`; con el leak de
+      `MANAGED_UNLOCK()` previo a `554b40c` el otro hilo queda bloqueado y el
+      test muere por timeout.
 - [x] Reconstruir `libramcast_pc*`, `libramcast_dc.a` y wrappers; instalar en
       sysroot de KOS y verificar md5 nuevo. Hecho 16-dic 03:20; el sysroot
       coincide con el repo (`md5 4269539874075e335c54641a4b5c754b`).
-      Cuidado: `--internal-kb` y `WITH_RAMCAST_DEBUG` forman parte de la config
-      de build; hacer rebuild limpio de la base.
+      **Actualizado 2026-12-17**: libs DC reconstruidas e instaladas con
+      default 8 KiB + `shz_memcpy` + `Mem_CopySQ` (`md5 ea8cfc05...`).
 - [ ] Recompilar binarios DC (PVR y idealmente GLdc) y re-medir rendimiento/
       estabilidad de audio/música, porque el SR del hilo de juego deja de estar
-      enmascarado.
+      enmascarado. Validar con `s_music_iothread 1` además del default 0 (el
+      default mueve el I/O al hilo de juego y no ejerce la contención
+      multihilo que disparaba el bug).
 
 Criterios de aceptación:
 
@@ -635,11 +750,15 @@ Criterios de aceptación:
 
 Tareas:
 
-- [ ] Verificar en HW con los cambios ya commiteados (`61cb09a3`, `19f1159b`):
+- [ ] Verificar en HW con los cambios ya commiteados (`61cb09a3`, `19f1159b`)
+      **después de reconstruir/instalar ramcast DC con Internal=8 KiB**.
+      El usuario validará con `mem_peaks` tras cerrar los pendientes de código:
       - `mem_peaks`: esperado Zone ~2200–2300/2560 tras liberar 64 KiB
         (`audio_mix`) + 60 KiB (`pvr_failed`) + 128 KiB (`fs_load_scratch` a
         StaticPool) + ~96 KiB (scratch lightmaps compartido), y sin stack de
-        música por defecto (sólo con `s_music_iothread 1`).
+        música por defecto (sólo con `s_music_iothread 1`); Hunk esperado
+        ~+24 KiB por Internal 8 KiB (comprobar que la lib instalada es la
+        nueva).
       - `mem_buffers static`: confirmar que todos los buffers críticos existen
         (`model_registry`, `mod_novis`, `sfx_registry`, `loopbacks`,
         `cmd_text`, `cmd_defer`, `pvr_failed`, `fs_load_scratch`, paleta) y que
@@ -672,12 +791,17 @@ Criterios de aceptación:
 
 Tareas:
 
-- [ ] Bajar `RAMCAST_INTERNAL_KB` de 32 a 8 en la lib release DC (y valor
+- [x] Bajar `RAMCAST_INTERNAL_KB` de 32 a 8 en la lib release DC (y valor
       equivalente PC si aplica) y reconstruir/instalar. Gana ~24 KiB para el
-      Hunk (se recorta del top del pool).
-- [ ] Mantener 512 KiB de Internal sólo para builds con
+      Hunk (se recorta del top del pool). **Código y docs hechos 2026-12-17**
+      (default 8 en `core.c`, `Makefile`, `config.mk.example`, `ramcast`,
+      README/AGENTS); falta rebuild/install de la lib DC en el sysroot.
+- [x] Mantener 512 KiB de Internal sólo para builds con
       `WITH_RAMCAST_DEBUG=yes` (tracker) y documentarlo en `config.mk.example`
-      / `AGENTS.md` de ramcast.
+      / `AGENTS.md` de ramcast. **Docs hechos 2026-12-17**; los comandos
+      `./ramcast pc`/debug-test ya fuerzan 512; para DC usar
+      `./ramcast dc --internal-kb 512` / `install-dreamcast --internal-kb 512`
+      cuando se enlace el companion debug.
 - [ ] Confirmar `KOS_HEADROOM_KB=16` para PVR sin SDL2/GLdc (medido post-pool
       ~0); no bajar más. Recordar que GLdc/SDL2 quieren 4096.
 - [ ] Actualizar comentarios obsoletos: `ram_main.c` (“margen 8 KB” real 1 KiB),
@@ -698,11 +822,10 @@ Criterios de aceptación:
 
 Tareas:
 
-- [ ] Corregir `MemStats` en `src/backends/hal_ram.h`:
+- [x] Corregir `MemStats` en `src/backends/hal_ram.h`:
       - opción A: replicar los 9 campos de `ramcast/memory.h`
         (`total_reserved`, `largest_free_block` incluidos) y
-        `MEM_GetTagStats` seguro;
-      - opción B: eliminar `MEM_GetTagStats` del HAL si ningún TU lo usa.
+        `MEM_GetTagStats` seguro; **hecho 2026-12-17**.
 - [ ] Limpiar duplicidad de tipos (`mem_island_t`/`mem_type_t`) entre
       `hal_ram.h` y `ramcast` o documentar que ningún TU debe incluir ambos
       headers.
@@ -739,12 +862,14 @@ Tareas:
 - [ ] Medir en HW bloques escaneados/alloc y µs/op en el patrón Makroncast
       real; decidir si merece la pena listas segregadas/bins o first-fit
       mejorado.
-- [ ] **sh4zam G1**: `ramcast_mem_copy_fast` → `shz_memcpy` bajo
+- [x] **sh4zam G1**: `ramcast_mem_copy_fast` → `shz_memcpy` bajo
       `WITH_SH4ZAM && __DREAMCAST__` (cubre `Mem_Copy`, `Mem_BufferLoad`,
-      `Mem_Realloc`/`StrDup` y los 27 call sites de `Mem_Copy`).
-- [ ] **sh4zam G2**: `Mem_CopySQ` aceptar `src & 7` (no `&31`), fallback
+      `Mem_Realloc`/`StrDup` y los 27 call sites de `Mem_Copy`). **Hecho
+      2026-12-17**; falta rebuild DC lib.
+- [x] **sh4zam G2**: `Mem_CopySQ` aceptar `src & 7` (no `&31`), fallback
       `shz_memcpy`; actualizar nombre/comentario (es copia cacheada 32 B, no
       SQ); si hace falta VRAM/TA, helper separado con `shz_sq_memcpy32`.
+      **Hecho 2026-12-17**.
 - [ ] **sh4zam G3**: `CPU_Memcpy32` usar `shz_memcpy` para 32–63 B (o todo el
       rango según medición); comprobar que ningún caller apunta a VRAM.
 - [ ] **sh4zam G4**: `ramcast_mem_set_fast` con `shz_memset8` para cualquier
@@ -753,23 +878,32 @@ Tareas:
       (`r_image`, `gl_image`, `pvr_draw`, `cin/player`, `roq_dc`,
       `sfx_stream`, `kos_stream`) y enrutar por `Mem_Copy`/`shz_memcpy` sólo
       donde haya tamaño/alineación y medición que lo justifique.
-- [ ] **sh4zam G7**: añadir `-DNDEBUG` a release (Makroncast y ramcast DC)
-      tras revisar asserts propios.
+- [x] **sh4zam G7**: añadir `-DNDEBUG` a release (Makroncast y ramcast DC)
+      tras revisar asserts propios. **Hecho 2026-12-17** (tests ramcast
+      conservan asserts con `*_TEST_CFLAGS`).
 - [ ] **sh4zam G6**: re-test HW del zero de `sv.baselines` tras el fix del
       unlock de ramcast; mantener `memset` hasta entender el comentario de
       stale D-cache (shz_memset8 no usa SQ; sospecha previa de `movca.l` en
       Flycast).
-- [ ] **sh4zam G9 (bug PVR)**: corregir `PVR_DrawBeam` 3D (`r_laser_2d 0`):
+- [x] **sh4zam G9 (bug PVR)**: corregir `PVR_DrawBeam` 3D (`r_laser_2d 0`):
       `RotatePointAroundVector` clobbea XMTRX dentro del bucle; precalcular
-      geometría y restaurar MVP antes de transformar (ver 1.6).
-- [ ] **sh4zam G10**: actualizar gate de versión a >= 0.11.0; auditar dobles
+      geometría y restaurar MVP antes de transformar (ver 1.6). **Hecho
+      2026-12-17**; probar `r_laser_2d 0` en HW.
+- [x] **sh4zam G10**: actualizar gate de versión a >= 0.11.0; auditar dobles
       restantes en paths DC (`cl_tempentities.c`, `PerpendicularVector` `fabs`
       → `fabsf`); limpiar macros `sqrtf`/`fabsf` si se puede sin romper TUs.
-- [ ] **sh4zam G11 (build/sysroot)**: actualizar kos-ports/sh4zam en KOSAIO a
-      `aaa10ea` (headers nuevos + `shz_cdefs_sh4.inl.h`; el sysroot actual es
-      de `f82f2d5`), reconstruir `libsh4zam.a` e instalar; reconstruir ramcast
-      y Makroncast. Opcional: usar `shz_fipr()` donde se quiera FIPR explícito
-      (medir antes; `DotProduct` no es FIPR por defecto); evaluar nuevas APIs
+      **Gate y los dos paths señalados hechos 2026-12-17**; queda limpieza
+      opcional de macros y la auditoría amplia de otros dobles libm (ver 1.6).
+- [ ] **sh4zam G11 (build/sysroot)**: actualizar el pin de
+      `$KOS_PORTS/sh4zam/recipe.mk` en KOSAIO a `039c904` (o al menos
+      `aaa10ea` si no se usan los TRS fusionados; headers nuevos +
+      `shz_cdefs_sh4.inl.h`; el sysroot actual es `v0.11.0`/`64f92d0`, 18
+      commits por detrás), limpiar stamps/caché y reconstruir/instalar con
+      KOSAIO; reconstruir ramcast y Makroncast. **No tocar
+      `reference/sh4zam`** (solo referencia).
+      **El usuario se encarga de actualizar sh4zam**. Opcional:
+      usar `shz_fipr()` donde se quiera FIPR explícito (medir antes;
+      `DotProduct` no es FIPR por defecto); evaluar nuevas APIs
       YZX/quat/perp/exp-log-pow/clasificación solo donde haya callsite real.
 - [ ] Revisar `dc_mem_zero_sq` (recarga por burst) y coherencia cache/SQ de
       `dc_mem_copy_sq`/`shz_memcpy32` con sh4zam.
@@ -835,11 +969,12 @@ Criterios de aceptación:
   (guard `number < 0`) y `src/server/sv_init.c` (clamp `maxclients` +
   workaround `memset` para `svs.clients`/`client_entities`).
 - sh4zam (`/home/daniel/Documents/projects/reference/sh4zam`, HEAD
-  `aaa10ea`, 2026-12-15; versión 0.11.0): `include/sh4zam/shz_mem.h`,
+  `039c904`, 2026-12-17; versión 0.11.0): `include/sh4zam/shz_mem.h`,
   `include/sh4zam/inline/sh4/shz_mem_sh4.inl.h`,
   `include/sh4zam/inline/sh4/shz_cdefs_sh4.inl.h`,
   `source/sh4/shz_mem_sh4.s`, `doc/site/src/content/docs/guides/optimization.md`,
-  `AGENTS.md`. **Sysroot KOS desactualizado** (headers de `f82f2d5`, sin
-  `shz_cdefs_sh4.inl.h`): hay que rebuild/install de sh4zam en KOSAIO.
+  `AGENTS.md`. **Sysroot KOS desactualizado** (headers de `v0.11.0`/`64f92d0`,
+  sin `shz_cdefs_sh4.inl.h`): hay que actualizar el pin del port y
+  rebuild/install de sh4zam con KOSAIO (sin tocar `reference/sh4zam`).
 - Estado previo del sweep sh4zam: `IA/plan-sh4zam-0.11-sweep.md` y
   `IA/archivado/PLAN-sh4zam-fase2-gaps.md` (anexo R, actualizado por §1.5).
