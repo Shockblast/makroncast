@@ -928,6 +928,14 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			if (len <= flen || strcmp(path + len - flen, fallbacks[i].from) != 0)
 				continue;
 
+			/* r_mcmd2 0: MD2-only runtime, never substitute a container
+			 * for a missing .md2 request (the cvar is registered before
+			 * any model load; absent == disabled only in headless paths
+			 * where no alias models are loaded anyway). */
+			if (strcmp(fallbacks[i].to, ".mcmd2") == 0 &&
+				Cvar_VariableValue("r_mcmd2") == 0.0f)
+				continue;
+
 			char alt_path[MAX_OSPATH];
 			CPU_Memcpy32(alt_path, path, len - flen);
 			CPU_Memcpy32(alt_path + len - flen, fallbacks[i].to, strlen(fallbacks[i].to) + 1);

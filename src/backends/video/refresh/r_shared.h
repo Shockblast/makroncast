@@ -540,6 +540,10 @@ extern cvar_t *r_fanrotate;
  * (default, identical triangles, ~1/3 fewer TA verts per fan), 0 = keep
  * legacy fans. Takes effect on map (re)load (models parse once). */
 extern cvar_t *r_fanstrip;
+/* 1 = prefer cooked .mcmd2 over .md2 when present (default); 0 = MD2-only
+ * runtime: skip the MCMD probe/load, so no MCMD slots/scratch get allocated.
+ * Takes effect on map (re)load (models parse once). */
+extern cvar_t *r_mcmd2;
 /* Hunk headroom for ear-clipped triangle polys (reserved per map load;
  * both brush loaders add this to their hunk estimate). */
 #define LM_EARCLIP_SLACK (128 * 1024)

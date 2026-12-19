@@ -432,6 +432,8 @@ int UI_ScanPlayerModels(char ***out) {
 		char probe[MAX_QPATH];
 		Com_sprintf(probe, sizeof(probe), "players/%s/tris.md2", found[i]);
 		if (!FS_FileExists(probe)) {
+			if (Cvar_VariableValue("r_mcmd2") == 0.0f)
+				continue;
 			Com_sprintf(probe, sizeof(probe), "players/%s/tris.mcmd2", found[i]);
 			if (!FS_FileExists(probe)) continue;
 		}

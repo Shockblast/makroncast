@@ -243,8 +243,11 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	/* MCMD models: prefer the cooked x.mcmd2 over x.md2 (cook-kept,
 	   staleness-audited by sync). The container stays hunk-resident and
-	   frames decode on demand (phase 2); residency ~= the cook ratio. */
-	if ((nl >= 4) && ((strcmp(mod->name + nl - 4, ".md2") == 0) ||
+	   frames decode on demand (phase 2); residency ~= the cook ratio.
+	   r_mcmd2 0 disables the probe/load entirely (MD2-only runtime: no
+	   MCMD scratch/pools allocated; loaded models need a map reload). */
+	if ((nl >= 4) && (!r_mcmd2 || r_mcmd2->value != 0.0f) &&
+		((strcmp(mod->name + nl - 4, ".md2") == 0) ||
 		((nl >= 6) && (strcmp(mod->name + nl - 6, ".mcmd2") == 0))))
 	{
 		fileHandle_t mf;
