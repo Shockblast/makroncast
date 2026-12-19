@@ -1587,12 +1587,23 @@ static void PVR_DrawBeam(const entity_t *e)
 	PerpendicularVector(perpvec, normalized_direction);
 	VectorScale(perpvec, e->frame / PVR_BEAM_HALF, perpvec);
 
+	/* Build all ring vertices BEFORE restoring the MVP: on DC
+	 * RotatePointAroundVector (CPU_RotatePointAroundVector) clobbers
+	 * XMTRX with its rotation matrix, so transforming inside this loop
+	 * would project with the rotation instead of the world MVP and
+	 * leave XMTRX dirty for the next draw. */
 	for (i = 0; i < PVR_NUM_BEAM_SEGS; i++)
 	{
 		RotatePointAroundVector(start_points[i], normalized_direction,
 				perpvec, 60.0f * (float)i);
 		VectorAdd(start_points[i], origin, start_points[i]);
 		VectorAdd(start_points[i], direction, end_points[i]);
+	}
+
+	PVR_RestoreWorldMatrix();
+
+	for (i = 0; i < PVR_NUM_BEAM_SEGS; i++)
+	{
 		sclip[i] = shz_xmtrx_transform_vec4(
 			shz_vec4_init(start_points[i][0], start_points[i][1],
 				start_points[i][2], 1.0f));
