@@ -192,6 +192,30 @@ IN_KLookUp(void)
 	KeyUp(&in_klook);
 }
 
+/* Mouse look is always active in this input path; keep the command
+ * available so keyboard/gamepad bindings to +mlook don't error. */
+static void
+IN_MLookDown(void)
+{
+}
+
+static void
+IN_MLookUp(void)
+{
+}
+
+static void
+IN_JoyAltSelectorDown(void)
+{
+	joy_altselector_pressed = true;
+}
+
+static void
+IN_JoyAltSelectorUp(void)
+{
+	joy_altselector_pressed = false;
+}
+
 static void
 IN_UpDown(void)
 {
@@ -591,6 +615,10 @@ CL_InitInput(void)
 	Cmd_AddCommand("impulse", IN_Impulse);
 	Cmd_AddCommand("+klook", IN_KLookDown);
 	Cmd_AddCommand("-klook", IN_KLookUp);
+	Cmd_AddCommand("+mlook", IN_MLookDown);
+	Cmd_AddCommand("-mlook", IN_MLookUp);
+	Cmd_AddCommand("+joyaltselector", IN_JoyAltSelectorDown);
+	Cmd_AddCommand("-joyaltselector", IN_JoyAltSelectorUp);
 }
 
 void

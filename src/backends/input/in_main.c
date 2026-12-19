@@ -15,7 +15,6 @@ static cvar_t *joy_pitchspeed;
 static cvar_t *joy_left_deadzone;
 static cvar_t *joy_left_expo;
 static cvar_t *joy_invertpitch;
-static cvar_t *joy_haptic_magnitude;
 static cvar_t *joy_menu_deadzone;
 static cvar_t *joy_menu_delay;
 static cvar_t *joy_menu_repeat;
@@ -55,7 +54,7 @@ void IN_Init(void)
 	joy_left_deadzone = Cvar_Get("joy_left_deadzone", "0.15", CVAR_ARCHIVE);
 	joy_left_expo = Cvar_Get("joy_left_expo", "1.5", CVAR_ARCHIVE);
 	joy_invertpitch = Cvar_Get("joy_invertpitch", "0", CVAR_ARCHIVE);
-	joy_haptic_magnitude = Cvar_Get("joy_haptic_magnitude", "1.0", CVAR_ARCHIVE);
+	Cvar_Get("joy_haptic_magnitude", "1.0", CVAR_ARCHIVE);
 	joy_menu_deadzone = Cvar_Get("joy_menu_deadzone", "0.35", CVAR_ARCHIVE);
 	joy_menu_delay = Cvar_Get("joy_menu_delay", "350", CVAR_ARCHIVE);
 	joy_menu_repeat = Cvar_Get("joy_menu_repeat", "130", CVAR_ARCHIVE);
@@ -89,7 +88,7 @@ static void IN_MenuAnalogUpdate(int ax, int ay, int ax2, int ay2)
 	qboolean pressed[4];
 	int i;
 	qboolean was;
-	if (cls.key_dest != key_menu) {
+	if (cls.key_dest != key_menu || UI_KeyWaitActive()) {
 		for (i = 0; i < 4; i++) {
 			menu_held[i] = false;
 			menu_next[i] = 0;
@@ -235,6 +234,7 @@ void IN_Move(usercmd_t *cmd)
 {
 	float jx, jy;
 	float pitch_sign;
+	float joy_sens;
 
 	/* 1. Process Mouse Movement */
 	if (mouse_dx || mouse_dy) {
@@ -248,21 +248,29 @@ void IN_Move(usercmd_t *cmd)
 	jy = IN_ApplyExpo(joy_y / 128.0f, joy_left_deadzone->value, joy_left_expo->value);
 
 	if (cls.key_dest == key_game) {
+		joy_sens = joy_sensitivity ? joy_sensitivity->value : 1.0f;
+		if (joy_sens < 0.0f) {
+			joy_sens = 0.0f;
+		}
 		pitch_sign = (joy_invertpitch->value != 0) ? -1.0f : 1.0f;
-		cl.viewangles[YAW] -= jx * joy_yawspeed->value * cls.rframetime;
-		cl.viewangles[PITCH] += pitch_sign * jy * joy_pitchspeed->value * cls.rframetime;
+		cl.viewangles[YAW] -= jx * joy_sens * joy_yawspeed->value * cls.rframetime;
+		cl.viewangles[PITCH] += pitch_sign * jy * joy_sens * joy_pitchspeed->value * cls.rframetime;
 	}
 
 }
 
-void In_FlushQueue(void) {}
+void In_FlushQueue(void) { joy_altselector_pressed = false; }
 void IN_GetClipboardText(char *out, size_t n) { if (n > 0) out[0] = 0; }
 int  IN_SetClipboardText(const char *s) { return 0; }
 
-/* PC Stubs for controller feedback/rumble */
+/* Stubs for controller feedback/rumble on platforms without a native
+ * backend. The Dreamcast Maple backend implements Controller_Rumble
+ * with the Puru-Puru pack. */
+#if !defined(PLATFORM_DC) || defined(USE_SDL2)
 void Controller_Rumble(const char *name, vec3_t source, qboolean from_player, unsigned int duration, unsigned short int volume)
 {
 }
+#endif
 
 void Haptic_Feedback(const char *name, int effect_volume, int effect_duration,
 				int effect_delay, int effect_attack, int effect_fade,

@@ -306,6 +306,7 @@ color = disabled #7f7f7f
     title = "Gamepad Setup"
     range "look sensitivity"     $joy_sensitivity 0.5 20 0.25
     toggle "invert pitch"        $joy_invertpitch
+    range "rumble intensity"     $joy_haptic_magnitude 0 2 0.1
     action "sticks config..."    pushmenu sticks
 
 [sticks]

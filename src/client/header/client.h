@@ -574,11 +574,12 @@ void DrawAltStringScaled(int x, int y, const char *s, float factor);
 /* Keyboard */
 char *Key_KeynumToString(int keynum);
 char *Key_KeynumToString_Joy(int key);
-int  Key_EnumBindings(int start, char *binding);
-void Key_SetBinding(int keynum, char *binding);
+int  Key_EnumBindings(int start, const char *binding);
+void Key_SetBinding(int keynum, const char *binding);
 
 /* Menu */
 void M_Keydown(int key);
+qboolean UI_KeyWaitActive(void);
 void M_Draw(void);
 void M_Menu_Main_f(void);
 void M_ForceMenuOff(void);

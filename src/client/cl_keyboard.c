@@ -29,17 +29,33 @@
 
 #include "header/client.h"
 
-int Key_EnumBindings(int start, char *binding)
+/*
+ * Returns the key number bound to the specified command.
+ * If multiple keys are bound, start searching from 'start'.
+ * Returns -1 if no (more) keys are bound.
+ */
+int Key_EnumBindings(int start, const char *binding)
 {
 	int i;
-	for (i = start; i < 256; i++)
+
+	if (!binding || !binding[0])
 	{
-		if (keybindings[i])
+		return -1;
+	}
+
+	if (start < 0)
+	{
+		start = 0;
+	}
+
+	for (i = start; i < K_LAST; i++)
+	{
+		if (keybindings[i] && !Q_stricmp(keybindings[i], binding))
 		{
-			Q_strlcpy(binding, keybindings[i], 256);
 			return i;
 		}
 	}
+
 	return -1;
 }
 
@@ -954,12 +970,12 @@ exit_sdl:
 }
 
 void
-Key_SetBinding(int keynum, char *binding)
+Key_SetBinding(int keynum, const char *binding)
 {
 	char *new;
 	int l;
 
-	if (keynum == -1)
+	if (keynum < 0 || keynum >= K_LAST)
 	{
 		return;
 	}
@@ -971,11 +987,15 @@ Key_SetBinding(int keynum, char *binding)
 		keybindings[keynum] = NULL;
 	}
 
+	if (!binding || !binding[0])
+	{
+		return;
+	}
+
 	/* allocate memory for new binding */
 	l = strlen(binding);
 	new = Z_Malloc(l + 1);
-	strcpy(new, binding);
-	new[l] = 0;
+	memcpy(new, binding, l + 1);
 	keybindings[keynum] = new;
 }
 

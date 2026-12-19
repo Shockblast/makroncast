@@ -2145,12 +2145,32 @@ static qboolean UI_MoveGrid(menuFrameWork_t *menu, int dx, int dy) {
 	return false;
 }
 
+qboolean UI_KeyWaitActive(void) {
+	if (menu_depth <= 0) return false;
+	if (!menu_stack[menu_depth - 1]) return false;
+	return menu_stack[menu_depth - 1]->keywait ? true : false;
+}
+
 void UI_Key_Event(int key) {
 	menuFrameWork_t *active = NULL;
 	menuCommon_t *item = NULL;
 	menuSound_t s = QMS_NOTHANDLED;
 	if (menu_depth <= 0) return;
 	active = menu_stack[menu_depth - 1];
+
+	// Handle key assignment before navigation/back handling so every key
+	// (including D-pad, controller B/Back and triggers) can be captured.
+	if (active->keywait) {
+		if (active->cursor >= 0 && active->cursor < active->nitems) {
+			item = (menuCommon_t *)active->items[active->cursor];
+			if (item->type == MTYPE_KEYBIND && key != K_ESCAPE) {
+				Key_SetBinding(key, ((menuKeybind_t *)item)->cmd);
+				S_StartLocalSound("misc/menu2.wav");
+			}
+		}
+		active->keywait = false;
+		return;
+	}
 
 	// Back / Escape (K_ESCAPE, Controller B=EAST, Back)
 	if (key == K_ESCAPE || key == K_BTN_EAST || key == K_BTN_BACK) {
@@ -2212,17 +2232,6 @@ void UI_Key_Event(int key) {
 
 	if (active->cursor < 0 || active->cursor >= active->nitems) return;
 	item = (menuCommon_t *)active->items[active->cursor];
-
-	// Handle Key Assignment if waiting
-	if (active->keywait) {
-		if (item->type == MTYPE_KEYBIND) {
-			if (key != K_ESCAPE) {
-				Key_SetBinding(key, ((menuKeybind_t *)item)->cmd);
-			}
-		}
-		active->keywait = false;
-		return;
-	}
 
 	s = QMS_NOTHANDLED;
 	if (item->keydown) {

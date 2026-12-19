@@ -149,9 +149,9 @@ color = disabled #7f7f7f
 [joy]
     cursor = glyph
     title = "Gamepad Setup"
-    range "look sensitivity" $joy_sensitivity 0 8 1
+    range "look sensitivity" $joy_sensitivity 0 8 0.25
     toggle "invert pitch" $joy_invertpitch
-    range "rumble intensity" $joy_haptic_magnitude 0 2
+    range "rumble intensity" $joy_haptic_magnitude 0 2 0.1
     blank
     action "sticks config" pushmenu sticks
     action "customize buttons" pushmenu controller_buttons
@@ -170,6 +170,10 @@ color = disabled #7f7f7f
 [controller_buttons]
     cursor = glyph
     title = "Customize Buttons"
+    bind "move forward" "+forward"
+    bind "move back" "+back"
+    bind "step left" "+moveleft"
+    bind "step right" "+moveright"
     bind "attack" "+attack"
     bind "up / jump" "+moveup"
     bind "down / crouch" "+movedown"

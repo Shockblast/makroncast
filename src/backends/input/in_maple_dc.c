@@ -14,6 +14,7 @@
 #include <dc/maple/controller.h>
 #include <dc/maple/keyboard.h>
 #include <dc/maple/mouse.h>
+#include <dc/maple/purupuru.h>
 
 /* Accumulated state, mirroring in_sdl_common.c semantics:
  * HID_Update() polls hardware, HID_Read() copies out. */
@@ -87,96 +88,102 @@ static void HID_EmitButtonDiff(uint32_t buttons)
 {
 	uint32_t pressed = buttons & ~maple_prev_buttons;
 	uint32_t released = ~buttons & maple_prev_buttons;
-	int now = Sys_Milliseconds();
 
 	/* Direct CONT_* bit -> Quake 2 key map. Same assignment as the
 	 * SDL branch (in_sdl_dc.c dc_btn_map) plus the DPad, which SDL
 	 * delivered via JOYHATMOTION. C/Z/D have no mapping (as in SDL). */
 	if (pressed & CONT_B)
-		Key_Event(K_BTN_EAST, true, now);
+		Key_Event(K_BTN_EAST, true, true);
 	if (released & CONT_B)
-		Key_Event(K_BTN_EAST, false, now);
+		Key_Event(K_BTN_EAST, false, true);
 
 	if (pressed & CONT_A)
-		Key_Event(K_BTN_SOUTH, true, now);
+		Key_Event(K_BTN_SOUTH, true, true);
 	if (released & CONT_A)
-		Key_Event(K_BTN_SOUTH, false, now);
+		Key_Event(K_BTN_SOUTH, false, true);
 
 	if (pressed & CONT_START)
-		Key_Event(K_ESCAPE, true, now);
+		Key_Event(K_ESCAPE, true, true);
 	if (released & CONT_START)
-		Key_Event(K_ESCAPE, false, now);
+		Key_Event(K_ESCAPE, false, true);
 
 	if (pressed & CONT_Y)
-		Key_Event(K_BTN_NORTH, true, now);
+		Key_Event(K_BTN_NORTH, true, true);
 	if (released & CONT_Y)
-		Key_Event(K_BTN_NORTH, false, now);
+		Key_Event(K_BTN_NORTH, false, true);
 
 	if (pressed & CONT_X)
-		Key_Event(K_BTN_WEST, true, now);
+		Key_Event(K_BTN_WEST, true, true);
 	if (released & CONT_X)
-		Key_Event(K_BTN_WEST, false, now);
+		Key_Event(K_BTN_WEST, false, true);
 
 	if (pressed & CONT_DPAD_UP)
-		Key_Event(K_DPAD_UP, true, now);
+		Key_Event(K_DPAD_UP, true, true);
 	if (released & CONT_DPAD_UP)
-		Key_Event(K_DPAD_UP, false, now);
+		Key_Event(K_DPAD_UP, false, true);
 
 	if (pressed & CONT_DPAD_DOWN)
-		Key_Event(K_DPAD_DOWN, true, now);
+		Key_Event(K_DPAD_DOWN, true, true);
 	if (released & CONT_DPAD_DOWN)
-		Key_Event(K_DPAD_DOWN, false, now);
+		Key_Event(K_DPAD_DOWN, false, true);
 
 	if (pressed & CONT_DPAD_LEFT)
-		Key_Event(K_DPAD_LEFT, true, now);
+		Key_Event(K_DPAD_LEFT, true, true);
 	if (released & CONT_DPAD_LEFT)
-		Key_Event(K_DPAD_LEFT, false, now);
+		Key_Event(K_DPAD_LEFT, false, true);
 
 	if (pressed & CONT_DPAD_RIGHT)
-		Key_Event(K_DPAD_RIGHT, true, now);
+		Key_Event(K_DPAD_RIGHT, true, true);
 	if (released & CONT_DPAD_RIGHT)
-		Key_Event(K_DPAD_RIGHT, false, now);
+		Key_Event(K_DPAD_RIGHT, false, true);
 
 	maple_prev_buttons = buttons;
 }
 
-static void HID_EmitTriggers(const cont_state_t *st)
+static void HID_EmitTriggers(int ltrig, int rtrig)
 {
-	int now = Sys_Milliseconds();
-
-	if (st->rtrig >= MAPLE_TRIG_PRESS && !maple_trig_right_pressed) {
+	if (rtrig >= MAPLE_TRIG_PRESS && !maple_trig_right_pressed) {
 		maple_trig_right_pressed = true;
-		Key_Event(K_TRIG_RIGHT, true, now);
-	} else if (st->rtrig <= MAPLE_TRIG_RELEASE && maple_trig_right_pressed) {
+		Key_Event(K_TRIG_RIGHT, true, true);
+	} else if (rtrig <= MAPLE_TRIG_RELEASE && maple_trig_right_pressed) {
 		maple_trig_right_pressed = false;
-		Key_Event(K_TRIG_RIGHT, false, now);
+		Key_Event(K_TRIG_RIGHT, false, true);
 	}
 
-	if (st->ltrig >= MAPLE_TRIG_PRESS && !maple_trig_left_pressed) {
+	if (ltrig >= MAPLE_TRIG_PRESS && !maple_trig_left_pressed) {
 		maple_trig_left_pressed = true;
-		Key_Event(K_TRIG_LEFT, true, now);
-	} else if (st->ltrig <= MAPLE_TRIG_RELEASE && maple_trig_left_pressed) {
+		Key_Event(K_TRIG_LEFT, true, true);
+	} else if (ltrig <= MAPLE_TRIG_RELEASE && maple_trig_left_pressed) {
 		maple_trig_left_pressed = false;
-		Key_Event(K_TRIG_LEFT, false, now);
+		Key_Event(K_TRIG_LEFT, false, true);
 	}
 }
 
 static void HID_UpdatePad(void)
 {
 	maple_device_t *dev;
-	cont_state_t *st;
+	cont_state_t *st = NULL;
 
 	/* First controller only, same as the SDL branch (JoystickOpen(0)). */
 	dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
-	if (!dev)
-		return;
+	if (dev) {
+		st = (cont_state_t *)maple_dev_status(dev);
+	}
 
-	st = (cont_state_t *)maple_dev_status(dev);
-	if (!st)
+	if (!st) {
+		/* Controller missing or unplugged: release held buttons and
+		 * triggers and center the sticks so the view doesn't drift. */
+		HID_EmitButtonDiff(0);
+		HID_EmitTriggers(0, 0);
+		maple_current_state.joy_x = 0;
+		maple_current_state.joy_y = 0;
+		maple_current_state.joy2_x = 0;
+		maple_current_state.joy2_y = 0;
 		return;
+	}
 
 	HID_EmitButtonDiff(st->buttons);
-	HID_EmitTriggers(st);
+	HID_EmitTriggers(st->ltrig, st->rtrig);
 
 	/* Sticks report -128..127 centered on 0; IN_Move() divides by
 	 * 128.0f, matching the SDL branch's v/256 of +-32767. */
@@ -217,7 +224,6 @@ void HID_Read(input_state_t *state)
 static void HID_UpdateMouse(void)
 {
 	uint32_t buttons = 0;
-	int now = Sys_Milliseconds();
 	maple_device_t *dev;
 	int i = 0;
 
@@ -243,32 +249,32 @@ static void HID_UpdateMouse(void)
 			n = -8;
 		for (w = 0; w < (n > 0 ? n : -n); w++) {
 			int key = (n < 0) ? K_MWHEELUP : K_MWHEELDOWN;
-			Key_Event(key, true, now);
-			Key_Event(key, false, now);
+			Key_Event(key, true, true);
+			Key_Event(key, false, true);
 		}
 	}
 
 	/* Cooked state: 1 bit = pressed. Same K_* assignment as SDL
 	 * (LEFT1/RIGHT2/MIDDLE3; DC SIDE button -> K_MOUSE4, no 5th). */
 	if ((buttons & MOUSE_LEFTBUTTON) && !(maple_prev_mouse_buttons & MOUSE_LEFTBUTTON))
-		Key_Event(K_MOUSE1, true, now);
+		Key_Event(K_MOUSE1, true, true);
 	if (!(buttons & MOUSE_LEFTBUTTON) && (maple_prev_mouse_buttons & MOUSE_LEFTBUTTON))
-		Key_Event(K_MOUSE1, false, now);
+		Key_Event(K_MOUSE1, false, true);
 
 	if ((buttons & MOUSE_RIGHTBUTTON) && !(maple_prev_mouse_buttons & MOUSE_RIGHTBUTTON))
-		Key_Event(K_MOUSE2, true, now);
+		Key_Event(K_MOUSE2, true, true);
 	if (!(buttons & MOUSE_RIGHTBUTTON) && (maple_prev_mouse_buttons & MOUSE_RIGHTBUTTON))
-		Key_Event(K_MOUSE2, false, now);
+		Key_Event(K_MOUSE2, false, true);
 
 	if ((buttons & MOUSE_MIDDLEBUTTON) && !(maple_prev_mouse_buttons & MOUSE_MIDDLEBUTTON))
-		Key_Event(K_MOUSE3, true, now);
+		Key_Event(K_MOUSE3, true, true);
 	if (!(buttons & MOUSE_MIDDLEBUTTON) && (maple_prev_mouse_buttons & MOUSE_MIDDLEBUTTON))
-		Key_Event(K_MOUSE3, false, now);
+		Key_Event(K_MOUSE3, false, true);
 
 	if ((buttons & MOUSE_SIDEBUTTON) && !(maple_prev_mouse_buttons & MOUSE_SIDEBUTTON))
-		Key_Event(K_MOUSE4, true, now);
+		Key_Event(K_MOUSE4, true, true);
 	if (!(buttons & MOUSE_SIDEBUTTON) && (maple_prev_mouse_buttons & MOUSE_SIDEBUTTON))
-		Key_Event(K_MOUSE4, false, now);
+		Key_Event(K_MOUSE4, false, true);
 
 	maple_prev_mouse_buttons = buttons;
 }
@@ -457,4 +463,66 @@ static void HID_UpdateKeyboard(void)
 	if ((all_mods ^ maple_prev_mods) & KBD_MOD_ALT)
 		Key_Event(K_ALT, (all_mods & KBD_MOD_ALT) != 0, true);
 	maple_prev_mods = all_mods;
+}
+
+/* ------------------------------------------------------------------ */
+/* Haptics (Puru-Puru / Jump Pack on Maple port 0)                     */
+/* ------------------------------------------------------------------ */
+
+/* Sound-driven rumble. joy_haptic_magnitude scales the intensity (0
+ * disables it). volume is the cached effect RMS volume (0..32768) set
+ * by the sound loader; duration is milliseconds. */
+void Controller_Rumble(const char *name, vec3_t source, qboolean from_player,
+		unsigned int duration, unsigned short int volume)
+{
+	maple_device_t *puru;
+	purupuru_effect_t effect;
+	float mag;
+	float dist = 0.0f;
+	float dist_prop = 1.0f;
+	unsigned int inc;
+	float strength;
+	int fpow;
+
+	(void)name;
+
+	mag = Cvar_VariableValue("joy_haptic_magnitude");
+	if (mag <= 0.0f || volume == 0 || duration == 0) {
+		return;
+	}
+
+	if (!from_player) {
+		dist = VectorLength(source);
+
+		if (dist >= 512.0f) {
+			return;
+		}
+		dist_prop = (512.0f - dist) / 512.0f;
+	}
+
+	puru = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
+	if (!puru) {
+		return;
+	}
+
+	strength = mag * dist_prop * (float)volume / 4096.0f;
+	fpow = (int)strength;
+	if (fpow < 1) {
+		return;
+	}
+	if (fpow > 7) {
+		fpow = 7;
+	}
+
+	inc = duration * 60u / 1000u;
+	if (inc > 255u) {
+		inc = 255u;
+	}
+
+	effect.raw = 0;
+	effect.motor = 1;
+	effect.fpow = (uint8_t)fpow;
+	effect.freq = 30;
+	effect.inc = (uint8_t)inc;
+	purupuru_rumble(puru, &effect);
 }
