@@ -1,14 +1,19 @@
 """Glow-triangle mask baker: alias models -> .glowmask sidecars.
 
-For each staged model with a `<stem>_glow.png` twin, walks the glcmd
-stream (exact emitter decomposition, see glow_coverage.decompose_glcmds)
-and bakes the UV bbox test into a GLMS v1 sidecar next to the model.
+For each staged model (.mcmd2 or raw .md2) with a `<stem>_glow.png` twin
+resolved from each skin name (mirroring GetGlowImage, including skins that
+live in another folder, e.g. player view-weapon models sharing
+models/weapons/g_*), walks the glcmd stream (exact emitter decomposition,
+see glow_coverage.decompose_glcmds) and bakes the UV bbox test into a
+GLMS v1 sidecar next to the model.
 The engine loads it hunk-resident (Mod_LoadGlowMask) and re-emits only
 the glowing tris in the TR pass (P3, see IA/PLAN-glow-optimization.md).
 
-Geometry tables are verbatim MD2 copies inside .mcmd2, so either container
-bakes the same mask (.mcmd2 preferred when both exist, mirroring the
-engine's load preference).
+Geometry tables are verbatim MD2 copies inside .mcmd2, so both containers
+bake the same mask. When both exist .mcmd2 is preferred, mirroring the
+engine's load preference; raw .md2 models (static models and any model
+where the container would expand, or builds that drop .mcmd2) are baked
+directly.
 
 Usage:
     ./mkdc cook --glowmask [--jobs N] [--force] [--name SUBSTR] [--remove]
@@ -28,10 +33,10 @@ from model.glow_coverage import (
 )
 
 
-def _twin_mtimes(model_path, skins):
+def _twin_mtimes(model_path, skins, assets_root):
     times = []
     for skin in skins:
-        gp = skin_glow_path(model_path, skin)
+        gp = skin_glow_path(model_path, skin, assets_root)
         if gp is not None:
             try:
                 times.append(os.path.getmtime(gp))
@@ -41,9 +46,9 @@ def _twin_mtimes(model_path, skins):
 
 
 def _bake_worker(task):
-    src = task
+    src, assets_root = task
     try:
-        res = bake_model(src, 8)
+        res = bake_model(src, 8, assets_root)
     except Exception as e:  # noqa: BLE001 - worker reports, dispatcher prints
         return {'src': src, 'ok': False, 'err': str(e)}
     if res is None:
@@ -97,10 +102,11 @@ def cmd_cook_glowmask(flags: dict):
     tasks = []
     for dirpath, dirnames, files in os.walk(staging):
         dirnames.sort()
-        has_mcmd2 = {f for f in files if f.lower().endswith('.mcmd2')}
+        has_mcmd2 = {f[:-len('.mcmd2')].lower()
+                     for f in files if f.lower().endswith('.mcmd2')}
         for entry in sorted(files):
             low = entry.lower()
-            if low.endswith('.md2') and entry[:-len('.md2')] + '.mcmd2' in has_mcmd2:
+            if low.endswith('.md2') and entry[:-len('.md2')].lower() in has_mcmd2:
                 continue  # cooked container wins, like the engine
             if not (low.endswith('.mcmd2') or low.endswith('.md2')):
                 continue
@@ -112,13 +118,14 @@ def cmd_cook_glowmask(flags: dict):
             if not force and os.path.exists(dst):
                 try:
                     m = parse_model(src)
-                    deps = [os.path.getmtime(src)] + _twin_mtimes(src, m['skins'])
+                    deps = ([os.path.getmtime(src)]
+                            + _twin_mtimes(src, m['skins'], staging))
                     if os.path.getmtime(dst) >= max(deps):
                         print(report.conv_skip(rel, 'MDL', 'glowmask up to date'))
                         continue
                 except Exception:  # noqa: BLE001 - fall through to bake
                     pass
-            tasks.append(src)
+            tasks.append((src, staging))
 
     if not tasks:
         print("[GLOWMASK] Nothing to do.")

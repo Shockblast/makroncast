@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """P0-D3: glow triangle-coverage diagnostic (offline, zero engine risk).
 
-For each .mcmd2 model with a `<stem>_glow.png` twin in the same staging
-dir, reports which fraction of its glcmd triangles touch a non-black glow
-texel (UV bbox test). Predicts triangle-mask gain per model before
-implementing the mask (PLAN-glow-optimization P3).
+For each alias model (.mcmd2 or raw .md2) whose skins resolve to a
+`<stem>_glow.png` twin in staging, reports which fraction of its glcmd
+triangles touch a non-black glow texel (UV bbox test). Predicts
+triangle-mask gain per model before implementing the mask
+(PLAN-glow-optimization P3).
 
 Inputs (deliberately NOT the cooked containers):
-  - plain MD2 tables inside .mcmd2 (verbatim copies: skins/st/tris/glcmds,
-    see mcmd2lab/SPEC.md) — no MCMD frame decode needed (UVs don't animate)
+  - plain MD2 tables inside .mcmd2 or raw .md2 (verbatim copies:
+    skins/st/tris/glcmds, see mcmd2lab/SPEC.md) — no MCMD frame decode
+    needed (UVs don't animate)
   - staging PNG glows (pre-VQ, gamedata/assets/...) — decoding VQ codebooks
     is unnecessary work
+
+Skin glow twins are resolved from the full skin path (like GetGlowImage),
+so cross-folder skins (player view weapons) find their shared glow twin.
 
 Usage:
   python3 glow_coverage.py [MODELS...] [--assets gamedata/assets] [--threshold 8]
@@ -21,7 +26,7 @@ import argparse
 import struct
 import sys
 import zlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 MCMD_MAGIC = (ord('D') << 24) + (ord('M') << 16) + (ord('C') << 8) + ord('M')
 MD2_MAGIC = 0x32504449
@@ -202,20 +207,29 @@ def decompose_glcmds(glcmds):
     return out
 
 
-def skin_glow_path(model_path, skin_name):
-    stem = Path(skin_name.replace('\\', '/')).stem
-    cand = Path(model_path).parent / (stem + '_glow.png')
+def skin_glow_path(model_path, skin_name, assets_root=None):
+    """Staging PNG twin for a skin, resolved like GetGlowImage: the glow
+    name comes from the FULL skin path (e.g. models/weapons/g_bfg/skin),
+    not from the model's directory. assets_root is the staging root that
+    skin names are relative to; without it, fall back to the model dir."""
+    name = skin_name.replace('\\', '/')
+    stem = PurePosixPath(name).stem
+    if assets_root is not None:
+        cand = (Path(assets_root) / PurePosixPath(name).parent
+                / (stem + '_glow.png'))
+    else:
+        cand = Path(model_path).parent / (stem + '_glow.png')
     return cand if cand.is_file() else None
 
 
-def bake_model(model_path, threshold):
+def bake_model(model_path, threshold, assets_root=None):
     """Build the .glowmask sidecar; returns (path, nskins, total_tris) or None
     when no skin has a glow twin (absent file == legacy full redraw)."""
     m = parse_model(model_path)
     skins_soup = []
     any_twin = False
     for skin in m['skins']:
-        gp = skin_glow_path(model_path, skin)
+        gp = skin_glow_path(model_path, skin, assets_root)
         if gp is None:
             skins_soup.append([])
             continue
@@ -250,12 +264,12 @@ def bake_model(model_path, threshold):
     return sidecar, m['nskins'], sum(len(s) // 3 for s in skins_soup)
 
 
-def analyze(model_path, threshold):
+def analyze(model_path, threshold, assets_root=None):
     m = parse_model(model_path)
     sw, sh = m['skinw'], m['skinh']
     rows = []
     for skin in m['skins']:
-        gp = skin_glow_path(model_path, skin)
+        gp = skin_glow_path(model_path, skin, assets_root)
         if gp is None:
             rows.append((skin, None, 0, 0, 0, 0))
             continue
@@ -278,9 +292,22 @@ def analyze(model_path, threshold):
     return m, rows
 
 
+def _iter_models(roots):
+    files = []
+    for r in roots:
+        if r.is_file() and r.suffix.lower() in ('.mcmd2', '.md2'):
+            files.append(r)
+        elif r.is_dir():
+            for m in sorted(r.rglob('*.mcmd2')) + sorted(r.rglob('*.md2')):
+                if m.suffix.lower() == '.md2' and m.with_suffix('.mcmd2').is_file():
+                    continue  # cooked container wins; MD2 is stale
+                files.append(m)
+    return files
+
+
 def main():
-    ap = argparse.ArgumentParser(description='glow triangle coverage per .mcmd2')
-    ap.add_argument('models', nargs='*', help='.mcmd2 files or dirs to scan')
+    ap = argparse.ArgumentParser(description='glow triangle coverage per model (.mcmd2 or .md2)')
+    ap.add_argument('models', nargs='*', help='.mcmd2/.md2 files or dirs to scan')
     ap.add_argument('--assets', default='gamedata/assets',
                     help='staging root (default: gamedata/assets)')
     ap.add_argument('--threshold', type=int, default=8,
@@ -290,24 +317,17 @@ def main():
     ap.add_argument('--bake', action='store_true',
                     help='write .glowmask sidecars next to staged models')
     args = ap.parse_args()
+    assets_root = Path(args.assets)
 
     if args.bake:
         roots = [Path(a) for a in (args.models or
-                 [str(Path(args.assets) / 'models'),
-                  str(Path(args.assets) / 'players')])]
-        files = []
-        for r in roots:
-            if r.is_file() and r.suffix in ('.mcmd2', '.md2'):
-                files.append(r)
-            elif r.is_dir():
-                for mm in sorted(r.rglob('tris.mcmd2')) + sorted(r.rglob('tris.md2')):
-                    if mm.suffix == '.md2' and mm.with_suffix('.mcmd2').is_file():
-                        continue
-                    files.append(mm)
+                 [str(assets_root / 'models'),
+                  str(assets_root / 'players')])]
+        files = _iter_models(roots)
         wrote = tris_total = 0
         for f in files:
             try:
-                res = bake_model(str(f), args.threshold)
+                res = bake_model(str(f), args.threshold, str(assets_root))
             except Exception as e:  # noqa: BLE001 - diagnostic tool
                 print(f'{f}: SKIP ({e})', file=sys.stderr)
                 continue
@@ -323,17 +343,9 @@ def main():
     roots = [Path(a) for a in (args.models or
                                [str(Path(args.assets) / 'models'),
                                 str(Path(args.assets) / 'players')])]
-    files = []
-    for r in roots:
-        if r.is_file() and r.suffix in ('.mcmd2', '.md2'):
-            files.append(r)
-        elif r.is_dir():
-            for m in sorted(r.rglob('tris.mcmd2')) + sorted(r.rglob('tris.md2')):
-                if m.suffix == '.md2' and m.with_suffix('.mcmd2').is_file():
-                    continue  # cooked container wins; MD2 is stale
-                files.append(m)
+    files = _iter_models(roots)
     if not files:
-        print('no .mcmd2 files found', file=sys.stderr)
+        print('no models found', file=sys.stderr)
         return 1
 
     total_tris = total_glow = 0
@@ -341,7 +353,7 @@ def main():
           f'{"cov%":>6s} {"vtx":>5s} {"snapB":>7s}')
     for f in files:
         try:
-            m, rows = analyze(str(f), args.threshold)
+            m, rows = analyze(str(f), args.threshold, str(assets_root))
         except Exception as e:  # noqa: BLE001 - diagnostic tool, keep going
             print(f'{f}: SKIP ({e})', file=sys.stderr)
             continue
