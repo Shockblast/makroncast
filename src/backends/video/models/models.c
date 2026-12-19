@@ -248,11 +248,13 @@ header readers (validator, cull, reload, stats) keep working untouched.
 Frames live in a hunk slot pool, decoded on demand by
 MCMD_EnsureFrames; skins/glcmds are referenced in the hunk-resident
 file, never copied. Slots 0/1 are the draw pair (fixed layout: the draw
-path indexes ofs_frames + {0,1}*framesize); slots 2.. are LRU cache so
-entities sharing a model at different phases don't re-integrate from
-the run head on every draw. Per-model hunk cost ~= header +
-MCMD_POOL_SLOTS slots; the file itself dominates, so residency ~=
-the cook ratio (~65% of MD2).
+path indexes ofs_frames + {0,1}*framesize); slots 2.. are an LRU cache
+so entities sharing a model at different phases don't re-integrate from
+the run head on every draw. Sequential playback moves an entity's anchor
+forward in place (the slot holding its oldframe is overwritten with the
+new frame) instead of evicting another entity's phase. Per-model hunk
+cost ~= header + MCMD_POOL_SLOTS slots; the file itself dominates, so
+residency ~= the cook ratio (~65% of MD2).
 =================
 */
 typedef struct
@@ -267,8 +269,28 @@ typedef struct
 
 #define MCMD_SLOT_HDR	40
 
-/* Single chain-integration scratch (decodes are sequential). */
-static byte mcmd_chain[MCMD_MAX_VERTS * 4];
+/* Single chain-integration scratch (decodes are sequential). Allocated
+   lazily on the first resident MCMD model and kept in globals_island:
+   a pure-MD2 build reserves no bytes for it (only this pointer). */
+static byte *mcmd_chain;
+
+static byte *
+mcmd_scratch_get(void)
+{
+	mem_buffer_t buf;
+
+	if (mcmd_chain)
+		return mcmd_chain;
+
+	buf = Mem_BufferCreate(globals_island, "mcmd_chain",
+		MCMD_MAX_VERTS * 4, TAG_MODEL);
+	if (buf)
+		mcmd_chain = (byte *)Mem_BufferData(buf);
+	else
+		mcmd_chain = (byte *)Z_TagMalloc(MCMD_MAX_VERTS * 4, TAG_MODEL);
+
+	return mcmd_chain;
+}
 
 static byte *
 mcmd_slot(mcmdmodel_t *mm, int s)
@@ -277,7 +299,9 @@ mcmd_slot(mcmdmodel_t *mm, int s)
 		s * (MCMD_SLOT_HDR + mm->hdr.num_xyz * 4);
 }
 
-/* Exact frame cached in any slot, or -1. */
+/* Exact frame cached anywhere, or -1. Search cache slots before the
+   draw pair: when a frame is both in slot 1 and in the cache zone, the
+   cache slot is the entity's anchor to move forward in place. */
 static int
 mcmd_pool_find(mcmdmodel_t *mm, int frame)
 {
@@ -286,7 +310,13 @@ mcmd_pool_find(mcmdmodel_t *mm, int frame)
 	if (frame < 0)
 		return -1;
 
-	for (s = 0; s < MCMD_POOL_SLOTS; s++)
+	for (s = 2; s < MCMD_POOL_SLOTS; s++)
+	{
+		if (mm->slot_frame[s] == frame)
+			return s;
+	}
+
+	for (s = 0; s < 2; s++)
 	{
 		if (mm->slot_frame[s] == frame)
 			return s;
@@ -355,38 +385,52 @@ mcmd_pool_touch(mcmdmodel_t *mm, int s)
 	mm->slot_age[s] = mm->pool_tick;
 }
 
-/* Copy a working slot into the cache zone (empty slot first, else LRU
-   victim). Slots 0/1 are never victims: the draw path addresses them
+/* Copy a working slot into the cache zone. When replace is a cache slot
+   (>= 2), overwrite it in place: it held the previous anchor of this
+   entity/animation phase, so moving forward doesn't evict another
+   entity's phase. Otherwise use an empty slot first, else the LRU
+   victim. Slots 0/1 are never victims: the draw path addresses them
    directly. No-op when MCMD_POOL_SLOTS == 2. */
 static void
-mcmd_pool_store(mcmdmodel_t *mm, int src)
+mcmd_pool_store(mcmdmodel_t *mm, int src, int replace)
 {
-	int s, victim;
+	int s, victim, in_place;
 	unsigned oldest;
 	int slottize;
 
-	victim = -1;
-	oldest = 0;
-
-	for (s = 2; s < MCMD_POOL_SLOTS; s++)
+	in_place = 0;
+	if (replace >= 2 && replace < MCMD_POOL_SLOTS)
 	{
-		if (mm->slot_frame[s] < 0)
+		victim = replace;
+		in_place = 1;
+	}
+	else
+	{
+		victim = -1;
+		oldest = 0;
+
+		for (s = 2; s < MCMD_POOL_SLOTS; s++)
 		{
-			victim = s;
-			break;
+			if (mm->slot_frame[s] < 0)
+			{
+				victim = s;
+				break;
+			}
+
+			if (victim < 0 || mm->slot_age[s] < oldest)
+			{
+				victim = s;
+				oldest = mm->slot_age[s];
+			}
 		}
 
-		if (victim < 0 || mm->slot_age[s] < oldest)
-		{
-			victim = s;
-			oldest = mm->slot_age[s];
-		}
+		if (victim < 0)
+			return;
 	}
 
-	if (victim < 0)
-		return;
-
-	if (mm->slot_frame[victim] >= 0)
+	if (in_place)
+		Metrics_AccumulateCount("MCMD_Anchor", 1);
+	else if (mm->slot_frame[victim] >= 0)
 		Metrics_AccumulateCount("MCMD_Evict", 1);
 
 	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
@@ -412,6 +456,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 	byte *s0, *s1;
 	float sc[3], tr[3];
 	int slottize, hint, found, base_old, base_frame;
+	int old_anchor, old_miss;
 #if ENABLE_METRICS
 	uint32_t steps_before;
 #endif
@@ -433,6 +478,9 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 	steps_before = mm->mcmd.steps_decoded;
 #endif
 
+	old_anchor = -1;
+	old_miss = 0;
+
 	/* Ensure oldframe in slot 0 (the draw path reads the pair at
 	   ofs_frames + {0,1}*framesize, so the pair layout is fixed). */
 	if (mm->slot_frame[0] != oldframe)
@@ -444,11 +492,14 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			/* Cached by an earlier draw: slot copy only. The frame
 			   is already in the cache zone (found slot), so there
 			   is no store-back: that copy would only evict another
-			   phase to duplicate this one. */
+			   phase to duplicate this one. Remember the cache slot
+			   so a new frame can move this anchor forward in place. */
 			CPU_Memcpy32(s0, mcmd_slot(mm, found), slottize);
 			mm->slot_frame[0] = oldframe;
 			mcmd_pool_touch(mm, 0);
 			mcmd_pool_touch(mm, found);
+			if (found >= 2)
+				old_anchor = found;
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
 		}
 		else
@@ -485,7 +536,11 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			CPU_Memcpy32(s0 + 12, tr, 12);
 			mm->slot_frame[0] = oldframe;
 			mcmd_pool_touch(mm, 0);
-			mcmd_pool_store(mm, 0);
+			/* Defer caching oldframe: when frame also misses, only
+			   the new frame is stored (replacing this entity's
+			   previous anchor or an LRU slot). Storing both doubled
+			   cache pressure and thrashed the 10-slot cache. */
+			old_miss = 1;
 		}
 	}
 	else
@@ -495,6 +550,8 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 
 	if (frame == oldframe)
 	{
+		if (old_miss)
+			mcmd_pool_store(mm, 0, -1);
 		CPU_Memcpy32(s1, s0, slottize);
 		mm->slot_frame[1] = frame;
 		mcmd_pool_touch(mm, 1);
@@ -534,6 +591,8 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 				{
 					/* Graceful: freeze on oldframe rather
 					   than garbage. */
+					if (old_miss)
+						mcmd_pool_store(mm, 0, -1);
 					CPU_Memcpy32(s1, s0, slottize);
 					mm->slot_frame[1] = oldframe;
 					Metrics_AccumulateCount("MCMD_Steps",
@@ -548,6 +607,8 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			{
 				/* Graceful: freeze on oldframe rather
 				   than garbage. */
+				if (old_miss)
+					mcmd_pool_store(mm, 0, -1);
 				CPU_Memcpy32(s1, s0, slottize);
 				mm->slot_frame[1] = oldframe;
 				Metrics_AccumulateCount("MCMD_Steps",
@@ -559,7 +620,10 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			CPU_Memcpy32(s1 + 12, tr, 12);
 			mm->slot_frame[1] = frame;
 			mcmd_pool_touch(mm, 1);
-			mcmd_pool_store(mm, 1);
+			/* Move this entity's anchor forward in place when its
+			   oldframe was a cache entry; otherwise admit the new
+			   frame through the LRU. */
+			mcmd_pool_store(mm, 1, old_anchor);
 		}
 	}
 	else
@@ -600,7 +664,13 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	}
 
 	/* Chain scratch shared by all decodes (sequential use). */
-	m.scratch = mcmd_chain;
+	m.scratch = mcmd_scratch_get();
+	if (!m.scratch)
+	{
+		Com_Printf("%s: %s: out of memory (MCMD scratch)\n",
+			__func__, mod_name);
+		return NULL;
+	}
 
 	slottize = MCMD_SLOT_HDR + m.num_xyz * 4;
 	scaf_len = sizeof(*mm) + MCMD_POOL_SLOTS * slottize;

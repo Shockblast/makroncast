@@ -69,7 +69,8 @@ static cvar_t *mload_note_cvar;
 /* Counter names (existing timers) quoted in the report. */
 static const char *mload_watched[] = {
 	"R_ImgLoad", "R_ImgScan",
-	"MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit", "MCMD_Steps",
+	"MCMD_Anchor", "MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit",
+	"MCMD_Evict", "MCMD_Steps",
 	"FS_Stat",
 	"FS Open Time", "FS Seek Time", "FS Read Time",
 	NULL
