@@ -324,4 +324,4 @@ def cmd_build(args: list[str]):
     cmd_cook_tex(dict(DC_DISC_COOK_TEX_FLAGS))
 
     sync_view("dc")
-    cmd_cdi({})
+    cmd_cdi({"rend": rends[0], "snd": snds[0], "release": release})
