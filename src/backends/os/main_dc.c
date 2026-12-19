@@ -29,11 +29,12 @@ extern void   *g_game_stack_base;
 extern size_t  g_game_stack_size;
 
 // Initialize KallistiOS flags in global scope to be visible at startup.
-// We deliberately exclude INIT_NET: the BBA hardware detection that KOS runs
-// during arch_init_net/eth_init can hang or crash on emulators without
-// emulated broadband adapter, and our net_dc.c only uses loopback anyway.
-// Network IP sockets are lazily opened via NET_OpenIP() if the user
-// explicitly enables multiplayer.
+// We deliberately exclude INIT_NET: KOS would detect BBA/LAN/W5500 at boot
+// (which can hang emulators without a broadband adapter, and the W5500 probe
+// touches SCIF while a DreamShell SD adapter may use it) and then block in
+// DHCP for up to 60s. net_dc.c initializes the KOS network stack lazily on a
+// background thread the first time the user asks for multiplayer (or runs
+// net_up); until then only loopback traffic is used.
 
 /*
     KOS Initialization Flags (Source: kos/init.h & arch/init_flags.h)

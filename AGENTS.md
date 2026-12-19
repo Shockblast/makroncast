@@ -389,6 +389,15 @@ Engine code  →  *_main.c dispatcher  →  HAL_*() calls  →  *_pc.c / *_dc.c
 
 **Notable exception**: Networking (`net/`) has no bridge header - `net_pc.c` and `net_dc.c` each implement the full `NET_*()` API directly, selected at link time.
 
+DC networking is lazy: `KOS_INIT_FLAGS` in `main_dc.c` omits `INIT_NET` (no boot-time
+BBA/LAN/W5500/SCIF probe and no 60 s DHCP stall), and `net_dc.c` starts KOS net
+init on a 16 KiB background thread the first time multiplayer is requested
+(`NET_Config(true)` / `net_up`). `net_driver` selects `auto` (BBA→LAN→W5500,
+hardware only), `bba`, `lan`, `w5500`, `modem` (KOS libppp + `net_modem_number`,
+`net_modem_blind`, `net_ppp_user/pass`, linked with `-lppp`) or `scif` (serial
+PPP, refused with `WITH_SERIAL=yes` or SD mounted on SCIF). `netinfo` reports
+state/IP and the W5500 probe is skipped when SD is mounted on SCIF.
+
 ### Backend Directory Layout
 
 Each `src/backends/<subsystem>/` follows this pattern:
@@ -402,7 +411,7 @@ Each `src/backends/<subsystem>/` follows this pattern:
 | `cpu/`        | `cpu_pc.c`, `cpu_dc.c` + `arch.h`, `arch_pc.h`, `arch_sh4.h`, `limits_pc.h`, `limits_dc.h`                                                                                                                                                                                                      | standard memcpy, x87 FPU                          | SH-4 Store Queues, FPSCR tuning                      |     |
 | `filesystem/` | `fs_main.c`, `fs_pc.c`, `fs_dc.c`                                                                                                                                                                                                                                                               | stdio wrappers                                    | KOS native fs_* calls                                |     |
 | `input/`      | `in_main.c`, `in_pc.c`, `in_sdl_dc.c`, `in_maple_dc.c`, `in_sdl_common.c`                                                                                                                                                                                                                                            | SDL2 joystick + shared event loop                 | Maple bus polling + shared event loop                |     |
-| `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | Minimal KOS UDP                                      |     |
+| `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | KOS UDP/IPv4 + loopback; lazy stack init (BBA/LAN/W5500/PPP modem) |     |
 | `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
 | `ram/`        | `ram_main.c`, `ramcast.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
 | `sound/`      | `snd_main/cvar/null`, `kos_stream`, `sfx_stream`, `AL/`, `aica/`, `music/`, `codecs/`, `files/` (see Sound Subsystem) | OpenAL output (dlopen libopenal) | AICA nativo (default) / ALDC (fallback) / null (`off`) |     |

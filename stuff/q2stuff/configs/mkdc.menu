@@ -78,8 +78,22 @@ color = disabled #7f7f7f
     banner = m_banner_multiplayer
     action "join network server" pushmenu joinserver
     action "start network server" pushmenu startserver
+    action "network / modem setup" pushmenu network
     action "player setup" pushmenu players
     action "customize controls" pushmenu multiplayer_keys
+
+[network]
+    cursor = glyph
+    banner = m_banner_options
+    pairs "adapter" $net_driver "auto" auto "BBA" bba "LAN" lan "W5500" w5500 "modem" modem "serial PPP" scif "off" none
+    field --width 20 "modem number" $net_modem_number
+    toggle "blind dial" $net_modem_blind
+    field --width 20 "PPP user" $net_ppp_user
+    field --width 20 "PPP pass" $net_ppp_pass
+    pairs "PPP baud" $net_ppp_baud 115200 115200 57600 57600 38400 38400 19200 19200
+    blank
+    action "start / retry network" "net_up"
+    action "network status" "netinfo"
 
 [options]
     cursor = glyph

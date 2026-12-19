@@ -240,8 +240,8 @@ FS_DCWdtTimeout(void *user_data)
  * no current emulator models the WDT interval timer, while real hardware
  * fires its IRQ within microseconds. Always disable the WDT afterwards so
  * it does not keep interrupting the game. Cached. */
-static qboolean
-FS_DCIsEmulator(void)
+qboolean
+FS_DC_IsEmulator(void)
 {
 	static int cached = -1;
 	volatile int fired;
@@ -458,6 +458,23 @@ FS_DC_GetSDInfo(unsigned *cluster_kb, int *old_entries, int *new_entries)
 		*new_entries = fs_dc_cache_new;
 }
 
+/* Active SD transport, remembered for the lazy network init: probing a
+ * W5500 on SCIF while the SD card is mounted on SCIF can clobber the card
+ * pins (both share the SCIF port). 0 = none/unknown, 1 = SCI, 2 = SCIF. */
+static int fs_dc_sd_interface;
+
+int
+FS_DC_GetSDMountInterface(void)
+{
+	return fs_dc_sd_interface;
+}
+
+qboolean
+FS_DC_IsSDOnSCIF(void)
+{
+	return fs_dc_sd_interface == 2;
+}
+
 int
 FS_DC_MountSD(void)
 {
@@ -480,7 +497,7 @@ FS_DC_MountSD(void)
 	 * no emulated peripheral can stall the boot (Flycast's SCI hangs in
 	 * KOS's unbounded RDRF wait; SCIF would also reconfigure the serial
 	 * console). */
-	if (FS_DCIsEmulator())
+	if (FS_DC_IsEmulator())
 	{
 		return 0;
 	}
@@ -514,6 +531,7 @@ FS_DC_MountSD(void)
 		if (fs_fat_init() == 0 &&
 		    fs_fat_mount("/sd", &bd, FS_FAT_MOUNT_READWRITE) == 0)
 		{
+			fs_dc_sd_interface = attempt ? 2 : 1;
 			Sys_DebugPrintf("SD: mounted via %s\n",
 				attempt ? "SCIF" : "SCI");
 			FS_DC_ProbeFATCache();

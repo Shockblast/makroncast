@@ -105,6 +105,9 @@ const char *FS_SD_ErrName(int err);
 int FS_DC_MountSD(void);
 void FS_DC_ProbeFATCache(void);
 void FS_DC_GetSDInfo(unsigned *cluster_kb, int *old_entries, int *new_entries);
+qboolean FS_DC_IsEmulator(void);
+int FS_DC_GetSDMountInterface(void);
+qboolean FS_DC_IsSDOnSCIF(void);
 #endif
 
 /* Debug-only diagnostic SD storage (fs_sd.c; compiled only in MODE=debug).
