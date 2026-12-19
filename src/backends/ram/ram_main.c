@@ -94,10 +94,11 @@ extern void Frz_RamcastLogCapture(int level, const char *msg);
  *   guarantees the islands + managed heap always fit.
  *
  *   StaticPool (globals_island) fuses the former GlobalPersist (512 KB)
- *   and SystemPool (512 KB on DC). Its real residency is ~397 KB (32-bit) /
- *   ~581 KB (64-bit): model_registry + mod_novis (~205 KB 32-bit), the small
- *   persistent buffers (cmd_text/cmd_defer, audio_mix, sfx_registry,
- *   loopbacks, palette). The 256 KB fs_cache dead reservation was removed
+ *   and SystemPool (512 KB on DC). Its real residency is ~466 KB (32-bit) /
+ *   ~650 KB (64-bit): model_registry + mod_novis (~276 KB 32-bit with the
+ *   536-byte model_t and 512 slots), fs_load_scratch (128 KB), the small
+ *   persistent buffers (cmd_text/cmd_defer, sfx_registry, loopbacks,
+ *   palette); the unused audio_mix 64 KB buffer was removed. The 256 KB fs_cache dead reservation was removed
  *   from main_dc (it reserved StaticPool space nothing ever used). The
  *   renderer vertex/scrap buffers and the client per-frame buffers
  *   (cls_parse_entities, r_particles, cls_particles, cl_lightstyle) moved to
@@ -162,7 +163,7 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 	   power2 +common models needs ~10.6 MB of hunk on a 16 MB pool. Do not raise without
 	   re-measuring: this margin is what stands between the hunk island
 	   and the internal universe. */
-	/* NOTE: the ramcast libs are built with RAMCAST_INTERNAL_KB=32
+	/* NOTE: the ramcast base libs are built with RAMCAST_INTERNAL_KB=8
 	   (game release uses ~3 KB for buffer headers, see mem_peaks
 	   "Internal"). Rebuilding the toolchain lib with a larger value
 	   (e.g. 512 for full tracker sessions) shrinks the hunk 1:1 here. */
@@ -332,7 +333,7 @@ size_t MEM_KOSSbrkUsed(void)
 }
 
 /* Internal universe (buffer headers, debug tracker) actually consumed.
- * Decides whether INTERNAL_KB can drop 32 -> 16 with data. */
+ * Tracks headroom in the 8 KiB release Internal Island. */
 size_t MEM_InternalUsed(void)
 {
 #ifdef PLATFORM_DC

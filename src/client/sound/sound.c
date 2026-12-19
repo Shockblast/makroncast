@@ -77,9 +77,6 @@ int s_numchannels;
 int s_rawend;
 static int s_registration_sequence = 0;
 portable_samplepair_t *s_rawsamples;
-#ifndef PLATFORM_DC
-static mem_buffer_t s_rawsamples_buf = NULL;
-#endif
 static sfx_t *known_sfx;
 static mem_buffer_t known_sfx_buf = NULL;
 sndstarted_t sound_started = SS_NOT;
@@ -1902,18 +1899,11 @@ S_Init(void)
 	{
 		sound_started = SS_OK;
 
-#ifndef PLATFORM_DC
-		/* Legacy software mixer buffer; the DC backends (AICA/ALDC)
-		 * stream raw samples through kos_stream, so this 64 KiB
-		 * StaticPool buffer was never read there. */
-		if (!s_rawsamples_buf) {
-			s_rawsamples_buf = Mem_BufferCreate(globals_island,
-				"audio_mix", MAX_RAW_SAMPLES * sizeof(portable_samplepair_t), TAG_SOUND);
-			s_rawsamples = Mem_BufferData(s_rawsamples_buf);
-			Mem_Zero(s_rawsamples,
-				MAX_RAW_SAMPLES * sizeof(portable_samplepair_t));
-		}
-#endif
+		/* Legacy software-mixer output buffer (s_rawsamples) is unused on
+		 * both backends: ALL backends stream raw samples directly (AICA/
+		 * kos_stream on DC, OpenAL on PC). Do not reserve the 64 KiB
+		 * "audio_mix" StaticPool buffer; on the 32-bit 512 KiB tier it
+		 * left model_registry without room on PC32. */
 		if (!known_sfx_buf) {
 			known_sfx_buf = Mem_BufferCreate(globals_island,
 				"sfx_registry", MAX_SFX * sizeof(sfx_t), TAG_SOUND);

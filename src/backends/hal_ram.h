@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Memory statistics struct (mirrors ramcast MemStats) */
+/* Memory statistics struct (must stay ABI-identical to ramcast MemStats
+ * in ramcast/include/ramcast/memory.h: same fields, same order). */
 typedef struct {
 	size_t total_ram;
 	size_t total_used;
@@ -12,7 +13,9 @@ typedef struct {
 	size_t total_islands;
 	size_t managed_used;
 	size_t managed_free;
+	size_t total_reserved; /* pool carved into islands (floor offset) */
 	int    fragmentation_score;
+	size_t largest_free_block; /* largest free managed-heap block */
 } MemStats;
 
 /*
