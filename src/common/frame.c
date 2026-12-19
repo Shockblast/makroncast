@@ -131,14 +131,16 @@ Qcommon_Buildstring(void)
 	Com_LogEarlyPrintf(" - cURL HTTP downloads\n");
 #endif
 
-#ifdef USE_OPENAL
+#ifdef USE_AICA
+	Com_LogEarlyPrintf(" * AICA audio (Sega Dreamcast)\n");
+#elif defined(USE_OPENAL)
 #ifdef PLATFORM_DC
-	Com_LogEarlyPrintf(" + ALDC audio (Sega Dreamcast)\n");
+	Com_LogEarlyPrintf(" * ALDC audio (Sega Dreamcast)\n");
 #else
-	Com_LogEarlyPrintf(" + OpenAL audio (Native PC)\n");
+	Com_LogEarlyPrintf(" * OpenAL audio (Native PC)\n");
 #endif
 #else
-	Com_LogEarlyPrintf(" - OpenAL audio\n");
+	Com_LogEarlyPrintf(" * NO audio\n");
 #endif
 
 #ifdef RENDERER_PVR

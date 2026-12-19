@@ -99,9 +99,13 @@ Music_TrackNameParse(const char *name, int *num, int *prio)
 	    strncmp(digits, numbuf, (size_t)ndigits) != 0)
 		return 0;
 
-	if (!strcmp(p, ".ogg"))
+	/* ADPCM is the only playback format (PC decodes .adpcm to PCM16 for
+	 * OpenAL; DC hands it to the AICA). Prefer it over .ogg when both
+	 * twins exist, otherwise a mirror containing both picks the .ogg and
+	 * the PC backend rejects it as unsupported (silent music). */
+	if (!strcmp(p, ".adpcm"))
 		ext = 0;
-	else if (!strcmp(p, ".adpcm"))
+	else if (!strcmp(p, ".ogg"))
 		ext = 1;
 	else
 		return 0;
@@ -612,8 +616,45 @@ void MUS_Update(void)
 #endif
 }
 
-void Music_SaveState(void) {}
-void Music_RecoverState(void) {}
+/* snd_restart tears down the backend and rescans the track list; preserve
+ * the current track/status so an enabled soundtrack resumes (or stays
+ * paused) instead of silently stopping for the rest of the session. */
+static int music_saved_track = -1;
+static music_status_t music_saved_status = STOP;
+
+void Music_SaveState(void)
+{
+	music_saved_track = ogg_curfile;
+	music_saved_status = ogg_status;
+}
+
+void Music_RecoverState(void)
+{
+	music_status_t saved_status = music_saved_status;
+	int saved_track = music_saved_track;
+
+	/* Consume the snapshot: one save/restore per restart. */
+	music_saved_status = STOP;
+	music_saved_track = -1;
+
+	if (saved_status != PLAY && saved_status != PAUSE)
+		return;
+	if (sound_started == SS_NOT || !ogg_started ||
+	    !s_music || s_music->value != 1)
+		return;
+	if (saved_track < 2 || saved_track > ogg_maxfileindex ||
+	    !ogg_tracks[saved_track])
+		return;
+
+	char trackbuf[16];
+	snprintf(trackbuf, sizeof(trackbuf), "%d", saved_track);
+	Music_PlayTrack(trackbuf, false, true);
+	if (saved_status == PAUSE && ogg_status == PLAY)
+	{
+		ogg_status = PAUSE;
+		Backend_Mus_Pause(true);
+	}
+}
 
 size_t Music_GetBufferSize(void)
 {

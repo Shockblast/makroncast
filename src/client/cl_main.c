@@ -522,11 +522,10 @@ CL_Snd_Restart_f(void)
 	Music_SaveState();
 
 	S_Shutdown();
-	S_Init();
+	S_Init();   /* Music_Init() re-scans and enables the track list */
 
 	CL_RegisterSounds();
 
-	Music_InitTrackList();
 	Music_RecoverState();
 }
 
