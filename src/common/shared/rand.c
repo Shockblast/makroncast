@@ -15,7 +15,7 @@
 
 #include <stdint.h>
 
-#define QSIZE 0x40 // 512b (64 * 8 bytes)
+#define QSIZE 0x40 // 512B (64 * 8 bytes)
 #define CNG (cng = 6906969069ULL * cng + 13579)
 #define XS (xs ^= (xs << 13), xs ^= (xs >> 17), xs ^= (xs << 43))
 #define KISS (B64MWC() + CNG + XS)
@@ -45,23 +45,22 @@ B64MWC(void)
 int
 randk(void)
 {
-	int r;
+	uint32_t r;
 
-	r = (int)KISS;
-	r = (r < 0) ? (r * -1) : r;
+	r = (uint32_t)KISS & 0x7fffffffu;
 
-	return r;
+	return (int)(r ? r : 1u);
 }
 
 /*
  * Generate a pseudorandom
- * signed float between
+ * float between
  * 0 and 1.
  */
 float
 frandk(void)
 {
-	return (randk() & 32767) * (1.0f / 32767.0f);
+	return (float)(randk() & 32767) * (1.0f / 32767.0f);
 }
 
 /* Generate a pseudorandom
@@ -70,7 +69,7 @@ frandk(void)
 float
 crandk(void)
 {
-	return (randk() & 32767) * (2.0f / 32767.0f) - 1.0f;
+	return (float)(randk() & 32767) * (2.0f / 32767.0f) - 1.0f;
 }
 
 /*
@@ -80,6 +79,11 @@ void
 randk_seed(void)
 {
 	uint64_t i;
+
+	/* Reset full PRNG state */
+	j = 0;
+	carry = 0;
+	cng = 0;
 
 	/* Initialize xs to a non-zero value (Marsaglia default) */
 	xs = 1;
