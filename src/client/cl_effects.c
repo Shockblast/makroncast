@@ -1853,7 +1853,7 @@ CL_BfgParticles(entity_t *ent)
 		}
 	}
 
-	ltime = time / 1000.0;
+	ltime = time / 1000.0f;
 
 	for (i = 0; i < NUMVERTEXNORMALS; i++)
 	{
@@ -1904,7 +1904,7 @@ CL_BfgParticles(entity_t *ent)
 
 		VectorSubtract(p->org, ent->origin, v);
 		dist = VectorLength(v) / 90.0f;
-		p->color = (int)floor(0xd0 + dist * 7);
+		p->color = (int)floorf(0xd0f + dist * 7.0f);
 		p->colorvel = 0;
 		p->alpha = 1.0f - dist;
 		p->alphavel = -100;
@@ -2413,7 +2413,7 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 #endif
 	vec3_t dir;
 	float ltime;
-	float step = 32.0, rstep;
+	float step = 32.0f, rstep;
 	float start_pt;
 	float rot;
 	float variance;
@@ -2429,18 +2429,18 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 	VectorCopy(cl.v_right, right);
 	VectorCopy(cl.v_up, up);
 
-	VectorMA(move, -0.5, right, move);
-	VectorMA(move, -0.5, up, move);
+	VectorMA(move, -0.5f, right, move);
+	VectorMA(move, -0.5f, up, move);
 
 	time = (float)cl.time;
 
 	ltime = (float)cl.time / 1000.0f;
-	start_pt = (float)fmod(ltime * 96.0f, step);
+	start_pt = fmodf(ltime * 96.0f, step);
 	VectorMA(move, start_pt, vec, move);
 
 	VectorScale(vec, step, vec);
 
-	rstep = M_PI / 10.0f;
+	rstep = (float)M_PI / 10.0f;
 
 	for (i = start_pt; i < len; i += step)
 	{
@@ -2449,7 +2449,7 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 			break;
 		}
 
-		for (rot = 0; rot < M_PI * 2; rot += rstep)
+		for (rot = 0; rot < (float)M_PI * 2.0f; rot += rstep)
 		{
 			if (!free_particles)
 			{
@@ -2463,7 +2463,7 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 
 			p->time = time;
 			VectorClear(p->accel);
-			variance = 0.5;
+			variance = 0.5f;
 #ifdef PLATFORM_DC
 		/* One FSCA pair per particle instead of 2 double libm calls.
 		 * Heat beam persists across frames while firing. */
@@ -2487,8 +2487,8 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 				VectorMA(dir, s, up, dir);
 			}
 
-			p->alpha = 0.5;
-			p->alphavel = -1000.0;
+			p->alpha = 0.5f;
+			p->alphavel = -1000.0f;
 			p->color = 223 - (randk() & 7);
 
 			for (j = 0; j < 3; j++)

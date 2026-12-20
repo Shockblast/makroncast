@@ -51,8 +51,8 @@
 /* ================================================================== */
 
 /* view pitching times */
-#define DAMAGE_TIME 0.5
-#define FALL_TIME 0.3
+#define DAMAGE_TIME 0.5f
+#define FALL_TIME 0.3f
 
 /* these are set with checkboxes on each entity in the map editor */
 #define SPAWNFLAG_NOT_EASY 0x00000100

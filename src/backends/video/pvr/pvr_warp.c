@@ -75,6 +75,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	uint32_t a8 = PVR_Alpha8(alpha);
 	image_t *img;
 	float w, h;
+	int wd, hd;
 
 	if (!s->polys)
 		return;
@@ -84,13 +85,15 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	 * (GL's historic constant) instead of dividing by zero, which
 	 * yields inf UVs and drops the surface. */
 	img = s->texinfo ? s->texinfo->image : NULL;
-	w = (img && img->width > 0) ? (float)img->width : 64.0f;
-	h = (img && img->height > 0) ? (float)img->height : 64.0f;
+	wd = (img && img->width > 0) ? img->width : 64;
+	hd = (img && img->height > 0) ? img->height : 64;
+	w = (float)wd;
+	h = (float)hd;
 
 	if (!img || !img->pvr_vram)
 	{
-		Com_DPrintf("%s: no texture, using %gx%g divisor\n",
-				__func__, w, h);
+		Com_DPrintf("%s: no texture, using %dx%d divisor\n",
+				__func__, wd, hd);
 	}
 
 	/* Unlit liquid gray shared with the GL renderer

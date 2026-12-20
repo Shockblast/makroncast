@@ -46,7 +46,7 @@ SV_CalcRoll(vec3_t angles, vec3_t velocity)
 
 	side = DotProduct(velocity, right);
 	sign = side < 0 ? -1 : 1;
-	side = fabs(side);
+	side = fabsf(side);
 
 	value = sv_rollangle->value;
 
@@ -73,9 +73,9 @@ P_DamageFeedback(edict_t *player)
 	float realcount, count, kick;
 	vec3_t v;
 	int r, l;
-	static vec3_t power_color = {0.0, 1.0, 0.0};
-	static vec3_t acolor = {1.0, 1.0, 1.0};
-	static vec3_t bcolor = {1.0, 0.0, 0.0};
+	static vec3_t power_color = {0.0f, 1.0f, 0.0f};
+	static vec3_t acolor = {1.0f, 1.0f, 1.0f};
+	static vec3_t bcolor = {1.0f, 0.0f, 0.0f};
 
 	if (!player)
 	{
@@ -162,7 +162,7 @@ P_DamageFeedback(edict_t *player)
 		player->health > 0)
 	{
 		r = 1 + (randk() & 1);
-		player->pain_debounce_time = level.time + 0.7;
+		player->pain_debounce_time = level.time + 0.7f;
 
 		if (player->health < 25)
 		{
@@ -191,16 +191,16 @@ P_DamageFeedback(edict_t *player)
 		client->damage_alpha = 0;
 	}
 
-	client->damage_alpha += count * 0.01;
+	client->damage_alpha += count * 0.01f;
 
-	if (client->damage_alpha < 0.2)
+	if (client->damage_alpha < 0.2f)
 	{
-		client->damage_alpha = 0.2;
+		client->damage_alpha = 0.2f;
 	}
 
-	if (client->damage_alpha > 0.6)
+	if (client->damage_alpha > 0.6f)
 	{
-		client->damage_alpha = 0.6; /* don't go too saturated */
+		client->damage_alpha = 0.6f; /* don't go too saturated */
 	}
 
 	/* the color of the blend will vary based
@@ -231,9 +231,9 @@ P_DamageFeedback(edict_t *player)
 	{
 		kick = kick * 100 / player->health;
 
-		if (kick < count * 0.5)
+		if (kick < count * 0.5f)
 		{
-			kick = count * 0.5;
+			kick = count * 0.5f;
 		}
 
 		if (kick > 50)
@@ -245,10 +245,10 @@ P_DamageFeedback(edict_t *player)
 		VectorNormalize(v);
 
 		side = DotProduct(v, right);
-		client->v_dmg_roll = kick * side * 0.3;
+		client->v_dmg_roll = kick * side * 0.3f;
 
 		side = -DotProduct(v, forward);
-		client->v_dmg_pitch = kick * side * 0.3;
+		client->v_dmg_pitch = kick * side * 0.3f;
 
 		client->v_dmg_time = level.time + DAMAGE_TIME;
 	}
@@ -363,7 +363,7 @@ SV_CalcViewOffset(edict_t *ent)
 		ratio = 0;
 	}
 
-	v[2] -= ratio * ent->client->fall_value * 0.4;
+	v[2] -= ratio * ent->client->fall_value * 0.4f;
 
 	/* add bob height */
 	bob = bobfracsin * xyspeed * bob_up->value;
@@ -423,8 +423,8 @@ SV_CalcGunOffset(edict_t *ent)
 	}
 
 	/* gun angles from bobbing */
-	ent->client->ps.gunangles[ROLL] = xyspeed * bobfracsin * 0.005;
-	ent->client->ps.gunangles[YAW] = xyspeed * bobfracsin * 0.01;
+	ent->client->ps.gunangles[ROLL] = xyspeed * bobfracsin * 0.005f;
+	ent->client->ps.gunangles[YAW] = xyspeed * bobfracsin * 0.01f;
 
 	if (bobcycle & 1)
 	{
@@ -432,7 +432,7 @@ SV_CalcGunOffset(edict_t *ent)
 		ent->client->ps.gunangles[YAW] = -ent->client->ps.gunangles[YAW];
 	}
 
-	ent->client->ps.gunangles[PITCH] = xyspeed * bobfracsin * 0.005;
+	ent->client->ps.gunangles[PITCH] = xyspeed * bobfracsin * 0.005f;
 
 	/* gun angles from delta movement */
 	for (i = 0; i < 3; i++)
@@ -461,10 +461,10 @@ SV_CalcGunOffset(edict_t *ent)
 
 		if (i == YAW)
 		{
-			ent->client->ps.gunangles[ROLL] += 0.1 * delta;
+			ent->client->ps.gunangles[ROLL] += 0.1f * delta;
 		}
 
-		ent->client->ps.gunangles[i] += 0.2 * delta;
+		ent->client->ps.gunangles[i] += 0.2f * delta;
 	}
 
 	/* gun height */
@@ -533,15 +533,15 @@ SV_CalcBlend(edict_t *ent)
 
 	if (contents & (CONTENTS_SOLID | CONTENTS_LAVA))
 	{
-		SV_AddBlend(1.0, 0.3, 0.0, 0.6, ent->client->ps.blend);
+		SV_AddBlend(1.0f, 0.3f, 0.0f, 0.6f, ent->client->ps.blend);
 	}
 	else if (contents & CONTENTS_SLIME)
 	{
-		SV_AddBlend(0.0, 0.1, 0.05, 0.6, ent->client->ps.blend);
+		SV_AddBlend(0.0f, 0.1f, 0.05f, 0.6f, ent->client->ps.blend);
 	}
 	else if (contents & CONTENTS_WATER)
 	{
-		SV_AddBlend(0.5, 0.3, 0.2, 0.4, ent->client->ps.blend);
+		SV_AddBlend(0.5f, 0.3f, 0.2f, 0.4f, ent->client->ps.blend);
 	}
 
 	/* add for powerups */
@@ -557,7 +557,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if ((remaining > 30) || (remaining & 4))
 		{
-			SV_AddBlend(0, 0, 1, 0.08, ent->client->ps.blend);
+			SV_AddBlend(0, 0, 1, 0.08f, ent->client->ps.blend);
 		}
 	}
 	else if (ent->client->invincible_framenum > level.framenum)
@@ -572,7 +572,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if ((remaining > 30) || (remaining & 4))
 		{
-			SV_AddBlend(1, 1, 0, 0.08, ent->client->ps.blend);
+			SV_AddBlend(1, 1, 0, 0.08f, ent->client->ps.blend);
 		}
 	}
 	else if (ent->client->enviro_framenum > level.framenum)
@@ -587,7 +587,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if ((remaining > 30) || (remaining & 4))
 		{
-			SV_AddBlend(0, 1, 0, 0.08, ent->client->ps.blend);
+			SV_AddBlend(0, 1, 0, 0.08f, ent->client->ps.blend);
 		}
 	}
 	else if (ent->client->breather_framenum > level.framenum)
@@ -602,7 +602,7 @@ SV_CalcBlend(edict_t *ent)
 
 		if ((remaining > 30) || (remaining & 4))
 		{
-			SV_AddBlend(0.4, 1, 0.4, 0.04, ent->client->ps.blend);
+			SV_AddBlend(0.4f, 1, 0.4f, 0.04f, ent->client->ps.blend);
 		}
 	}
 
@@ -618,12 +618,12 @@ SV_CalcBlend(edict_t *ent)
 
 	if (ent->client->bonus_alpha > 0)
 	{
-		SV_AddBlend(0.85, 0.7, 0.3, ent->client->bonus_alpha,
+		SV_AddBlend(0.85f, 0.7f, 0.3f, ent->client->bonus_alpha,
 				ent->client->ps.blend);
 	}
 
 	/* drop the damage value */
-	ent->client->damage_alpha -= 0.06;
+	ent->client->damage_alpha -= 0.06f;
 
 	if (ent->client->damage_alpha < 0)
 	{
@@ -631,7 +631,7 @@ SV_CalcBlend(edict_t *ent)
 	}
 
 	/* drop the bonus value */
-	ent->client->bonus_alpha -= 0.1;
+	ent->client->bonus_alpha -= 0.1f;
 
 	if (ent->client->bonus_alpha < 0)
 	{
@@ -676,7 +676,7 @@ P_FallingDamage(edict_t *ent)
 		delta = ent->velocity[2] - ent->client->oldvelocity[2];
 	}
 
-	delta = delta * delta * 0.0001;
+	delta = delta * delta * 0.0001f;
 
 	/* never take falling damage if completely underwater */
 	if (ent->waterlevel == 3)
@@ -686,12 +686,12 @@ P_FallingDamage(edict_t *ent)
 
 	if (ent->waterlevel == 2)
 	{
-		delta *= 0.25;
+		delta *= 0.25f;
 	}
 
 	if (ent->waterlevel == 1)
 	{
-		delta *= 0.5;
+		delta *= 0.5f;
 	}
 
 	if (delta < 1)
@@ -705,7 +705,7 @@ P_FallingDamage(edict_t *ent)
 		return;
 	}
 
-	ent->client->fall_value = delta * 0.5;
+	ent->client->fall_value = delta * 0.5f;
 
 	if (ent->client->fall_value > 40)
 	{
@@ -1283,8 +1283,8 @@ ClientEndServerFrame(edict_t *ent)
 	   behind the body position when pushed -- "sinking into plats" */
 	for (i = 0; i < 3; i++)
 	{
-		current_client->ps.pmove.origin[i] = ent->s.origin[i] * 8.0;
-		current_client->ps.pmove.velocity[i] = ent->velocity[i] * 8.0;
+		current_client->ps.pmove.origin[i] = ent->s.origin[i] * 8.0f;
+		current_client->ps.pmove.velocity[i] = ent->velocity[i] * 8.0f;
 	}
 
 	/* If the end of unit layout is displayed, don't give
@@ -1319,7 +1319,7 @@ ClientEndServerFrame(edict_t *ent)
 
 	/* calculate speed and cycle to be used for
 	   all cyclic walking effects */
-	xyspeed = sqrt(
+	xyspeed = sqrtf(
 			ent->velocity[0] * ent->velocity[0] + ent->velocity[1] *
 			ent->velocity[1]);
 
@@ -1333,15 +1333,15 @@ ClientEndServerFrame(edict_t *ent)
 		/* so bobbing only cycles when on ground */
 		if (xyspeed > 210)
 		{
-			bobmove = 0.25;
+			bobmove = 0.25f;
 		}
 		else if (xyspeed > 100)
 		{
-			bobmove = 0.125;
+			bobmove = 0.125f;
 		}
 		else
 		{
-			bobmove = 0.0625;
+			bobmove = 0.0625f;
 		}
 	}
 
@@ -1359,7 +1359,7 @@ ClientEndServerFrame(edict_t *ent)
 	 * PC path untouched. */
 	bobfracsin = shz_fabsf(shz_sinf(SHZ_F_PI * bobtime));
 #else
-	bobfracsin = fabs(sin(bobtime * M_PI));
+	bobfracsin = fabsf(sinf(bobtime * (float)M_PI));
 #endif
 
 	/* detect hitting the floor */

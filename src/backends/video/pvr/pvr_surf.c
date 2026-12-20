@@ -57,7 +57,7 @@ static qboolean s_glow_timing;
  * surf->dlightbits marks surfaces lit by each light (R_PushDlights).
  *------------------------------------------------------------------------*/
 static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
-				       unsigned *pr, unsigned *pg, unsigned *pb)
+				       int *pr, int *pg, int *pb)
 {
 	cplane_t *plane = surf->plane;
 	int lnum, i;
@@ -130,9 +130,9 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 			continue;
 
 		bright = frad - dist;
-		*pr += (unsigned)(bright * dl->color[0] * PVR_DLIGHT_GAIN);
-		*pg += (unsigned)(bright * dl->color[1] * PVR_DLIGHT_GAIN);
-		*pb += (unsigned)(bright * dl->color[2] * PVR_DLIGHT_GAIN);
+		*pr += (int)(bright * dl->color[0] * PVR_DLIGHT_GAIN);
+		*pg += (int)(bright * dl->color[1] * PVR_DLIGHT_GAIN);
+		*pb += (int)(bright * dl->color[2] * PVR_DLIGHT_GAIN);
 	}
 }
 
@@ -227,7 +227,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 	float s, t;
 	float sat, fgrey;
 	float obb;
-	unsigned racc, gacc, bacc;
+	int racc, gacc, bacc;
 	int ls0, ls1, lt0, lt1, ix, iy, rx, ry;
 	int o00, o10, o01, o11, w00, w10, w01, w11;
 	int nr, ng, nb;
@@ -294,9 +294,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 			      lm[o01 + 1] * w01 + lm[o11 + 1] * w11 + 32768) >> 16;
 			nb = (lm[o00 + 2] * w00 + lm[o10 + 2] * w10 +
 			      lm[o01 + 2] * w01 + lm[o11 + 2] * w11 + 32768) >> 16;
-			racc += (unsigned)(nr * ctx->scale[maps][0]);
-			gacc += (unsigned)(ng * ctx->scale[maps][1]);
-			bacc += (unsigned)(nb * ctx->scale[maps][2]);
+			racc += (int)(nr * ctx->scale[maps][0]);
+			gacc += (int)(ng * ctx->scale[maps][1]);
+			bacc += (int)(nb * ctx->scale[maps][2]);
 		}
 	} else {
 		ls = (int)(s * PVR_LUXEL_INV); if (ls < 0) ls = 0; if (ls >= smax) ls = smax - 1;
@@ -305,9 +305,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 		for (maps = 0; maps < ctx->nmaps; maps++) {
 			const byte *lm = surf->samples +
 				(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
-			racc += (unsigned)(lm[0] * ctx->scale[maps][0]);
-			gacc += (unsigned)(lm[1] * ctx->scale[maps][1]);
-			bacc += (unsigned)(lm[2] * ctx->scale[maps][2]);
+			racc += (int)(lm[0] * ctx->scale[maps][0]);
+			gacc += (int)(lm[1] * ctx->scale[maps][1]);
+			bacc += (int)(lm[2] * ctx->scale[maps][2]);
 		}
 	}
 
@@ -323,20 +323,20 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 		 * exactly equivalent. Clamped to >= 1 like R_BuildIntensityTable.
 		 * Lightmap atlases and texture uploads ignore it. */
 		float boost = ctx->boost;
-		unsigned m;
+		int m;
 		int r, g, b;
-		racc = (unsigned)(racc * boost);
-		gacc = (unsigned)(gacc * boost);
-		bacc = (unsigned)(bacc * boost);
+		racc = (int)(racc * boost);
+		gacc = (int)(gacc * boost);
+		bacc = (int)(bacc * boost);
 		/* Overbright (r_overbrightbits): GL scales world lighting at draw
 		 * via RGB_SCALE; the PVR has no such stage, so fold it into the
 		 * vertex accumulators like the intensity boost above. <1 behaves
 		 * as 1 (off). Lightmap mode never reaches here (white base +
 		 * atlas multiply), so nothing double-counts. */
 		obb = ctx->obb;
-		racc = (unsigned)(racc * obb);
-		gacc = (unsigned)(gacc * obb);
-		bacc = (unsigned)(bacc * obb);
+		racc = (int)(racc * obb);
+		gacc = (int)(gacc * obb);
+		bacc = (int)(bacc * obb);
 		/* jitlight saturation (Q2P): desaturate the accumulators
 		 * before the proportional rescale, same order as
 		 * R_BuildLightMap; default 1.0 is an exact no-op. */
@@ -344,9 +344,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 		if (sat < 1.0f)
 		{
 			fgrey = racc * 0.33f + gacc * 0.34f + bacc * 0.33f;
-			racc = (unsigned)(racc * sat + fgrey * (1.0f - sat));
-			gacc = (unsigned)(gacc * sat + fgrey * (1.0f - sat));
-			bacc = (unsigned)(bacc * sat + fgrey * (1.0f - sat));
+			racc = (int)(racc * sat + fgrey * (1.0f - sat));
+			gacc = (int)(gacc * sat + fgrey * (1.0f - sat));
+			bacc = (int)(bacc * sat + fgrey * (1.0f - sat));
 		}
 		/* Rescale like R_BuildLightMap: keep 0..255, and if any
 		 * channel overflows, scale all three proportionally so hue

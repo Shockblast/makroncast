@@ -202,8 +202,11 @@ S_IsSilencedMuzzleFlash(const wavinfo_t* info, const void* raw_data, const char*
 	return true;
 }
 
+/* Float-only: shz_sqrtf() executes inline SH-4 FPI asm and asserts FPSCR.PR=0.
+ * A double here makes the compiler leave PR=1 around the inlined call, which
+ * trips the assertion (and would use the wrong precision mode on SH-4). */
 static void
-S_GetVolume(const byte *data, int sound_length, int width, double *sound_volume)
+S_GetVolume(const byte *data, int sound_length, int width, float *sound_volume)
 {
 	/* update sound volume */
 	*sound_volume = 0;
@@ -239,7 +242,7 @@ S_GetVolume(const byte *data, int sound_length, int width, double *sound_volume)
 
 static void
 S_GetStatistics(const byte *data, int sound_length, int width, int channels,
-	double sound_volume, int *begin_length, int *end_length,
+	float sound_volume, int *begin_length, int *end_length,
 	int *attack_length, int *fade_length)
 {
 	/* attack length */
@@ -400,7 +403,7 @@ S_LoadSound(sfx_t *s)
 	byte *data = NULL;
 	wavinfo_t info;
 	sfxcache_t *sc;
-	double sound_volume = 0;
+	float sound_volume = 0.0f;
 	int begin_length = 0;
 	int attack_length = 0;
 	int fade_length = 0;
