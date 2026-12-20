@@ -224,7 +224,13 @@ void PVR_BeginFrame(void)
 	int wr;
 	static int fpscr_bad_frames = 0;
 
+	/* Own timer: this is passive TA/ISP backpressure (genwait on ta_busy
+	 * until the previous scene's render can start), not CPU work. Keeping
+	 * it out of R_BeginFrame's bucket makes the dump read as CPU submit
+	 * (R_RenderFrame ≈ PVR_RegMs) vs raster wait (this) vs render (RndMs). */
+	Metrics_Begin("PVR_WaitReady");
 	wr = pvr_wait_ready();
+	Metrics_End();   /* PVR_WaitReady */
 	pvr_frame_stats_valid = (wr >= 0 &&
 		pvr_get_stats(&pvr_frame_stats) == 0);
 #if ENABLE_METRICS

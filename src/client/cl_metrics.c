@@ -3,7 +3,8 @@
  *
  * Client-side metric overlays (debug-only).
  *
- *   SCR_DrawProfilingOverlay  -- timers/counters (cl_metrics_profiling 1..5; 6 alias of 5)
+ *   SCR_DrawProfilingOverlay  -- timers/counters + render gauges (PVR_*);
+ *                                cl_metrics_profiling 1..5; 6 alias of 5
  *   SCR_DrawMemOverlay        -- compact memory/PVR gauge rows (cl_metrics_mem 1..6)
  *
  * Both use metric metadata (kind/unit/category) from metrics.c. The memory
@@ -99,9 +100,20 @@ SCR_DrawProfilingOverlay(void)
 		return;
 	}
 
-	/* Fixed order (timers by catalog name, then counters by catalog name);
-	 * never sort by frame value: rows must stay in place to be readable. */
+	/* Fixed order: render gauges first (PVR hardware stats; must stay
+	 * visible instead of falling into the "+N hidden" tail), then timers
+	 * by catalog name, then counters by catalog name. Never sort by frame
+	 * value: rows must stay in place to be readable. Memory gauges belong
+	 * to cl_metrics_mem, not here. */
 	num = 0;
+	for (i = 0; i < count && num < (int)(sizeof(list) / sizeof(list[0])); i++)
+	{
+		const metric_display_t *m = Metrics_GetDisplay(i);
+		if (!m || m->kind != METRIC_KIND_GAUGE ||
+		    m->category != METRIC_CAT_RENDER || !ShouldDisplayTimer(m, mode))
+			continue;
+		list[num++] = m;
+	}
 	for (i = 0; i < count && num < (int)(sizeof(list) / sizeof(list[0])); i++)
 	{
 		const metric_display_t *m = Metrics_GetDisplay(i);

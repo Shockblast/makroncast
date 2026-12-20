@@ -142,7 +142,8 @@ typedef struct {
 
 #if ENABLE_METRICS
 /* Overlay toggle for per-frame function timing (R_DrawWorld, SCR_UpdateScreen,
- * SV_Frame, etc.). Mode filters by name prefix in SCR_DrawProfilingOverlay:
+ * SV_Frame, etc.) plus the render-category gauges (PVR_*). Mode filters by
+ * name prefix in SCR_DrawProfilingOverlay:
  *   0=off, 1=Game/Sys/FS, 2=Render, 3=UI, 4=Sound, 5=All, 6=alias of 5
  *   (filters by metric category metadata, not by name prefix). */
 extern cvar_t *cl_metrics_profiling;
