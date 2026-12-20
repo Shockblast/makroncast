@@ -1437,6 +1437,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_End();
 
 	/* base skin pass (directional lighting) */
+	Metrics_Begin("R_AliasEmit");
+
 	Metrics_Begin("R_AliasEmit1");
 	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0, currentmodel,
 		all_front);
@@ -1489,7 +1491,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			}
 		}
 	}
-	Metrics_End();
+	Metrics_End();  /* R_AliasEmit2 (base pass; glow deferred) */
 
 
 	/* The entity MVP was loaded above: restore the world MVP so later
@@ -1497,7 +1499,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	 * matrix here displaces world geometry around the entity origin
 	 * (e.g. a glow piece visibly orbiting a spinning item). The cull
 	 * sense is per-entity state too: back to NONE for the quad passes. */
-	//Metrics_End();   /* R_AliasEmit (base pass; glow deferred) */
+	Metrics_End();   /* R_AliasEmit (base pass; glow deferred) */
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 
