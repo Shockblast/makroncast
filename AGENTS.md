@@ -751,6 +751,53 @@ While the guest holds it stopped, the game (and its clock) is frozen.
 (No gdbserver path: a second tracer can never attach to a ptraced
 process, and tmux already covers the joint case with a better UX.)
 
+### 4. Performance optimization & source-port comparison
+- **Start from measurements, not guesses**: read the latest metrics dumps
+  (`metrics_dump`/`metrics_dump_save`, `logs/MKMETR*.TXT`) and compare at the
+  same viewpoint. Normalize by workload unit (`us/index`, `us/entity`,
+  `us/frame`) because scene entity counts change between dumps. Timers nest:
+  `R_AliasEmit1` includes `R_AliasXform`; `R_AliasXform` is also reused by
+  the masked-glow walk. Debug-only instrumentation inflates dumps: timers
+  need `cl_metrics_profiling != 0`, `PVR_MetricCount` calls are compiled out
+  in release, and `SCR_Overlay`/`SCR_Menu` are debug/menu costs. When a dump
+  is taken from the menu/console, `metrics_dump` prints the last retained
+  sample (`has_value`) for metrics not updated in that frame — don't read
+  stale persistent entries as current-frame timings.
+- **Classify the bottleneck before editing**: CPU instruction count vs
+  SQ/TA submit (`PVR_RegMs`, `RndMs`) vs vertex-buffer pressure
+  (`PVR_VtxBuf`/`PVR_TAHot`, which also suppresses glows via
+  `PVR_GlowAllowed`). Past analysis (`IA/archivado/analisis-ps2.md` §8.1)
+  found alias emit submit/SQ-bound; micro-optimizing instructions when the
+  vertex buffer is near full has diminishing returns. For alias work,
+  `bench_items` stresses many small entities, `bench_enemies` stresses
+  large models + MCMD decode + TA pressure, `base1` is world/lightmap-bound.
+- **Visual-neutral first**: keep geometry, UVs, colors, primitive order and
+  EOL flags identical; put risky fast paths behind conservative tests with
+  an exact fallback (e.g. `all_front` bbox test with padded bounds, fallback
+  to per-vertex vis). Validate same `R_AliasPrims`/`R_AliasIdx`/`R_AliasClip`/
+  `R_AliasDrop` counts and test near-plane crossings, glowmasks, shell models
+  and the viewmodel. One optimization at a time, with a baseline dump and an
+  A/B dump; commit stable tested changes (`area: description`) before the
+  next experiment and leave unrelated working-tree edits out of the commit.
+- **Source-port comparison**: reference ports live under
+  `/home/daniel/Documents/projects/q2_sourceports/` (notably `quake2-ps2`,
+  `quakespasm-dc`, plus `q2dos`/`quake2-q2p`/etc.) and the platform/library
+  references (KOS, sh4zam, libdreamroq) under
+  `/home/daniel/Documents/projects/reference/`. Existing port analysis:
+  `q2_sourceports/analisis-ps2.md` (mirror in `IA/archivado/analisis-ps2.md`).
+  Compare the actual code paths, not just feature lists, and separate
+  hardware-specific ideas (PS2 VU1/DMA/GS, GLdc GL pipeline) from portable
+  ones. Concrete example: PS2/quakespasm-dc expand glcmds to triangle lists,
+  but on PVR that increases vertex count and hurts the 1 MB TA vertex buffer;
+  Makroncast strips + per-unique-vertex hoist are the right fit. Always
+  check the real PVR paths (`pvr_alias.c`, `pvr_context.c`, `pvr_surf.c`)
+  and KOS headers before porting an idea.
+- **Verification gate**: syntax-check DC-only TUs with `sh-elf-gcc` when
+  available (debug + release flags from the Makefile), `gcc -fsyntax-only`
+  for PC-compilable TUs, and run `./mkdc lint`. Final validation is user-side
+  HW/Flycast: `./mkdc dc` + `cdi --update-bin`, then check both the metrics
+  dump and the visual cases above.
+
 ## SH-4 / Dreamcast Pitfalls
 
 Distilled from bugs fixed in this repo. Each item is a rule plus why it matters and the fix.
