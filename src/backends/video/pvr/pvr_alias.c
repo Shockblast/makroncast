@@ -201,6 +201,7 @@ typedef struct {
 	qboolean preclip;	/* snapshot holds clip-space, not lerp verts */
 	float depth_bias;	/* glow depth bias computed in the OP pass */
 	float dist2;		/* view distance^2 (non-weapon cap selection) */
+	vec3_t move;		/* lerp move folded into the entity MVP */
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
@@ -381,7 +382,7 @@ PVR_EntityGlowDepthBias(void)
 
 static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 				 int frame, int oldframe, int nverts,
-				 qboolean preclip)
+				 qboolean preclip, const vec3_t move)
 {
 	float *snap;
 	float *reuse_snap;
@@ -484,6 +485,9 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	q->pooled = pooled;
 	q->active = true;
 	q->preclip = preclip;
+	q->move[0] = move[0];
+	q->move[1] = move[1];
+	q->move[2] = move[2];
 	q->depth_bias = is_weapon
 		? (PVR_WEAPON_DEPTH_BIAS + PVR_WEAPON_GLOW_DEPTH_BIAS)
 		: PVR_EntityGlowDepthBias();
@@ -687,6 +691,119 @@ PVR_AliasModelAllFront(const model_t *model)
 	return minwz >= PVR_NEAR_CLIP_EPSILON + 1e-2f;
 }
 
+/*
+ * Same as R_LerpVerts but without the model-space move translation, which
+ * the PVR caller folds into the entity MVP (shz_xmtrx_translate) instead.
+ * Saves one add/load per component per vertex in the lerp loop. On
+ * little-endian hosts with 4-byte-aligned keyframe arrays (all standard
+ * MD2/MCMD frames) it also reads each dtrivertx_t as one 32-bit word.
+ */
+static void
+PVR_LerpVertsNoMove(entity_t *currententity, int nverts, dtrivertx_t *v,
+		    dtrivertx_t *ov, dtrivertx_t *verts, float *lerp,
+		    float frontv[3], float backv[3])
+{
+	int i;
+
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+	if ((((uintptr_t)v | (uintptr_t)ov | (uintptr_t)verts) & 3u) == 0)
+	{
+		const uint32_t *wv = (const uint32_t *)(const void *)v;
+		const uint32_t *wov = (const uint32_t *)(const void *)ov;
+		const uint32_t *wverts = (const uint32_t *)(const void *)verts;
+
+		if (v == ov)
+		{
+			float sc0, sc1, sc2;
+
+			sc0 = frontv[0] + backv[0];
+			sc1 = frontv[1] + backv[1];
+			sc2 = frontv[2] + backv[2];
+
+			if (currententity->flags &
+				(RF_SHELL_RED | RF_SHELL_GREEN |
+				 RF_SHELL_BLUE | RF_SHELL_DOUBLE |
+				 RF_SHELL_HALF_DAM))
+			{
+				for (i = 0; i < nverts; i++, lerp += 4)
+				{
+					uint32_t w = wv[i];
+					float *normal = r_avertexnormals[wverts[i] >> 24];
+
+					lerp[0] = (float)(w & 0xffu) * sc0 +
+							normal[0] * POWERSUIT_SCALE;
+					lerp[1] = (float)((w >> 8) & 0xffu) * sc1 +
+							normal[1] * POWERSUIT_SCALE;
+					lerp[2] = (float)((w >> 16) & 0xffu) * sc2 +
+							normal[2] * POWERSUIT_SCALE;
+				}
+			}
+			else
+			{
+				for (i = 0; i < nverts; i++, lerp += 4)
+				{
+					uint32_t w = wv[i];
+
+					lerp[0] = (float)(w & 0xffu) * sc0;
+					lerp[1] = (float)((w >> 8) & 0xffu) * sc1;
+					lerp[2] = (float)((w >> 16) & 0xffu) * sc2;
+				}
+			}
+			return;
+		}
+
+		if (currententity->flags &
+			(RF_SHELL_RED | RF_SHELL_GREEN |
+			 RF_SHELL_BLUE | RF_SHELL_DOUBLE |
+			 RF_SHELL_HALF_DAM))
+		{
+			for (i = 0; i < nverts; i++, lerp += 4)
+			{
+				uint32_t wc = wv[i];
+				uint32_t wo = wov[i];
+				float *normal = r_avertexnormals[wverts[i] >> 24];
+
+				lerp[0] = (float)(wo & 0xffu) * backv[0] +
+						(float)(wc & 0xffu) * frontv[0] +
+						normal[0] * POWERSUIT_SCALE;
+				lerp[1] = (float)((wo >> 8) & 0xffu) * backv[1] +
+						(float)((wc >> 8) & 0xffu) * frontv[1] +
+						normal[1] * POWERSUIT_SCALE;
+				lerp[2] = (float)((wo >> 16) & 0xffu) * backv[2] +
+						(float)((wc >> 16) & 0xffu) * frontv[2] +
+						normal[2] * POWERSUIT_SCALE;
+			}
+		}
+		else
+		{
+			for (i = 0; i < nverts; i++, lerp += 4)
+			{
+				uint32_t wc = wv[i];
+				uint32_t wo = wov[i];
+
+				lerp[0] = (float)(wo & 0xffu) * backv[0] +
+						(float)(wc & 0xffu) * frontv[0];
+				lerp[1] = (float)((wo >> 8) & 0xffu) * backv[1] +
+						(float)((wc >> 8) & 0xffu) * frontv[1];
+				lerp[2] = (float)((wo >> 16) & 0xffu) * backv[2] +
+						(float)((wc >> 16) & 0xffu) * frontv[2];
+			}
+		}
+		return;
+	}
+#endif
+
+	{
+		vec3_t zero;
+
+		zero[0] = 0.0f;
+		zero[1] = 0.0f;
+		zero[2] = 0.0f;
+		R_LerpVerts(currententity, nverts, v, ov, verts, lerp,
+			zero, frontv, backv);
+	}
+}
+
 /* Slow path for primitives that cannot use the direct all-visible strip
  * emitter (fans, near-plane straddlers). Keeps the gather arrays and the
  * generic emitter out of PVR_WalkAliasGlcmds so the hot strip loop has a
@@ -879,13 +996,12 @@ PVR_EmitAliasGlcmdsWalk(const int *order, int white, qboolean all_front)
 
 static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 				uint32_t vtx_alpha, int white,
-				const model_t *model)
+				const model_t *model, qboolean all_front)
 {
 	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
 	int j, nverts;
 	int n4;
 	float bias;
-	qboolean all_front;
 	qboolean need_clip;
 
 	nverts = paliashdr->num_xyz;
@@ -941,7 +1057,6 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 	 * divide recomputed ~2x. Unrolled x4 to keep the FTRV pipe fed
 	 * (no bare blocks: straight-line sequence per AGENTS.md). */
 	Metrics_Begin("R_AliasXform");
-	all_front = PVR_AliasModelAllFront(model);
 	/* Clip-space is only needed by the straddle path (!all_front) or by
 	 * the masked-glow preclip snapshot (baked glowmask, base pass). */
 	need_clip = !all_front || (!white && model && model->glowmask);
@@ -1073,6 +1188,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	int save_frame, save_oldframe;
 	int masktris;
 	qboolean is_mcmd;
+	qboolean all_front;
 	static int warn_count;
 	vec3_t shedd;
 	float shedd2, shedmax2;
@@ -1307,15 +1423,23 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		backv[i] = backlerp * oldframe->scale[i];
 	}
 
+	/* move is folded into the entity MVP (post-multiply by T(move)),
+	 * so the lerp loop only does scale*byte (PVR_LerpVertsNoMove).
+	 * all_front is evaluated on the pre-move MVP against model bounds
+	 * (which already include the frame translate). */
+	all_front = PVR_AliasModelAllFront(currentmodel);
+	shz_xmtrx_translate(move[0], move[1], move[2]);
+
 	Metrics_End();   /* R_AliasSetup (lighting, matrices, bind, frames) */
 	Metrics_Begin("R_AliasLerp");
-	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
-		    move, frontv, backv);
+	PVR_LerpVertsNoMove(currententity, paliashdr->num_xyz, v, ov, verts, s_lerp,
+		    frontv, backv);
 	Metrics_End();
 
 	/* base skin pass (directional lighting) */
 	Metrics_Begin("R_AliasEmit1");
-	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0, currentmodel);
+	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0, currentmodel,
+		all_front);
 	Metrics_End();
 	
 	/* Additive glow overlay (mirrors gl_mesh.c): deferred to
@@ -1361,7 +1485,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 						currentmodel, save_frame,
 						save_oldframe,
 						paliashdr->num_xyz,
-						masktris > 0);
+						masktris > 0, move);
 			}
 		}
 	}
@@ -1574,6 +1698,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	qboolean is_mcmd;
 	qboolean use_snap;
 	qboolean preclip_ok;
+	qboolean all_front = false;
 	float *saved_lerp;
 	float frontlerp;
 
@@ -1613,6 +1738,11 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		else
 			PVR_SetupEntityMatrices(e);
 		e->angles[PITCH] = -e->angles[PITCH];
+		if (use_snap)
+		{
+			all_front = PVR_AliasModelAllFront(model);
+			shz_xmtrx_translate(g->move[0], g->move[1], g->move[2]);
+		}
 	}
 	pvr_depth_bias = g->depth_bias;
 
@@ -1650,7 +1780,8 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		else
 		{
 			s_lerp = g->lerp_snap;
-			PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1, model);
+			PVR_WalkAliasGlcmds(paliashdr, NULL, 0, 1, model,
+				all_front);
 			s_lerp = saved_lerp;
 		}
 	}
@@ -1704,9 +1835,12 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 			backv[i] = backlerp * oldframe->scale[i];
 		}
 
-		R_LerpVerts(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
-			    move, frontv, backv);
-		PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1, model);
+		all_front = PVR_AliasModelAllFront(model);
+		shz_xmtrx_translate(move[0], move[1], move[2]);
+		PVR_LerpVertsNoMove(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
+			    frontv, backv);
+		PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1, model,
+			all_front);
 
 		if (is_mcmd)
 		{
