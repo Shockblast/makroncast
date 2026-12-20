@@ -407,7 +407,15 @@ Frz_Build(void)
 		for (i = 0; i < count; i++) {
 			const metric_display_t *m;
 			m = Metrics_GetDisplay(i);
-			if (!m || !m->name[0] || !m->updated)
+			if (!m || !m->name[0])
+				continue;
+			/* metrics_dump is often invoked from the menu/console:
+			 * the last frame may not have run the 3D renderer, so
+			 * render timers keep updated=false but retain the last
+			 * sample in has_value/frame_value. Show that last sample
+			 * instead of dropping every timer from the dump. */
+			if (!m->updated &&
+			    !(Metrics_Enabled() && m->has_value))
 				continue;
 			if ((int)m->category != g)
 				continue;
