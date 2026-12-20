@@ -36,9 +36,7 @@ static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
 				     * the glcmd index stream repeats shared
 				     * verts ~2x, so per-index FTRV here
 				     * recomputes the same transform) */
-static float *s_scrx = NULL;      /* per-unique-vert screen x (clip.x*invw) */
-static float *s_scry = NULL;      /* per-unique-vert screen y (clip.y*invw) */
-static float *s_scrz = NULL;      /* per-unique-vert depth (invw + bias) */
+static shz_vec4_t *s_scr = NULL;  /* per-unique-vert screen x/y/z (w unused) */
 
 /* Light LUT breakeven threshold (3). The LUT costs a fixed 256 packs per
  * entity + 1 lookup per vert; the direct path costs ~1 pack per vert.
@@ -79,7 +77,7 @@ PVR_AliasScratch(void)
 {
 	size_t sz;
 
-	if (s_lerp && s_colU && s_clip && s_scrx)
+	if (s_lerp && s_colU && s_clip && s_scr)
 		return true;
 
 	if (!s_lerp_buf)
@@ -111,26 +109,22 @@ PVR_AliasScratch(void)
 
 	if (!s_scr_buf)
 	{
-		/* Screen-space hoist (2): clip.x*invw, clip.y*invw and
-		 * invw+bias per UNIQUE vert. The per-index emit only gathers
-		 * (~2x expansion: R_AliasIdx ~= 2x num_xyz per frame), so this
-		 * cuts ~half the frame's FSRRA+Newton. */
-		sz = sizeof(float) * 3 * MAX_VERTS + 16;
+		/* Screen-space hoist (2): x, y and depth (invw+bias) per
+		 * UNIQUE vert, packed as shz_vec4_t so the emit loop uses one
+		 * pointer/cache line per vertex. */
+		sz = sizeof(shz_vec4_t) * MAX_VERTS + 16;
 		s_scr_buf = Mem_BufferCreateDynamic("pvr_alias_scr", sz, sz,
 			TAG_RENDERER);
 		if (Mem_BufferData(s_scr_buf))
 		{
 			uintptr_t base = (uintptr_t)Mem_BufferData(s_scr_buf);
-			uintptr_t aligned = (base + 15u) & ~(uintptr_t)15u;
-			s_scrx = (float *)aligned;
-			s_scry = s_scrx + MAX_VERTS;
-			s_scrz = s_scry + MAX_VERTS;
+			s_scr = (shz_vec4_t *)((base + 15u) & ~(uintptr_t)15u);
 			Com_DPrintf("PVR_AliasScr: screen-hoist + LUT>%d on\n",
 				PVR_ALIAS_LUT_MIN);
 		}
 	}
 
-	if (!s_lerp || !s_colU || !s_clip || !s_scrx)
+	if (!s_lerp || !s_colU || !s_clip || !s_scr)
 	{
 		static qboolean scratch_warned;
 
@@ -139,7 +133,7 @@ PVR_AliasScratch(void)
 			scratch_warned = true;
 			Com_Printf("PVR_AliasScr: scratch alloc failed (lerp=%p colu=%p clip=%p scr=%p) -- alias models will be skipped\n",
 				(void *)s_lerp, (void *)s_colU,
-				(void *)s_clip, (void *)s_scrx);
+				(void *)s_clip, (void *)s_scr);
 		}
 		return false;
 	}
@@ -526,7 +520,7 @@ int PVR_AliasGlowPeak(void)
  * are baked tris, not model fans -- keeps R_AliasFanFast meaningful
  * for the fan-vs-strip diagnostic). */
 static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
-			     const float *scrx, const float *scry, const float *scrz,
+			     const shz_vec4_t *scr,
 			     const byte *vis,
 			     const int *idx, const float *tex, const uint32_t *col,
 			     qboolean glow)
@@ -583,9 +577,9 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 				k = tri_idx[k2];
 				vp = pvr_dr_target(NULL);
 				vp->flags = (k2 == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = scrx[idx[k]];
-				vp->y = scry[idx[k]];
-				vp->z = scrz[idx[k]];
+				vp->x = scr[idx[k]].x;
+				vp->y = scr[idx[k]].y;
+				vp->z = scr[idx[k]].z;
 				vp->u = tex[k * 2];
 				vp->v = tex[k * 2 + 1];
 				vp->argb = col[k];
@@ -600,9 +594,9 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 		for (i = 0; i < count; i++) {
 			vp = pvr_dr_target(NULL);
 			vp->flags = (i == count - 1) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-			vp->x = scrx[idx[i]];
-			vp->y = scry[idx[i]];
-			vp->z = scrz[idx[i]];
+			vp->x = scr[idx[i]].x;
+			vp->y = scr[idx[i]].y;
+			vp->z = scr[idx[i]].z;
 			vp->u = tex[i * 2];
 			vp->v = tex[i * 2 + 1];
 			vp->argb = col[i];
@@ -647,12 +641,183 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
  * shared verts across prims, so per-index lighting recomputes ~2x. */
 static byte s_vis[MAX_VERTS]; /* per-unique-vert near-plane bit (xform) */
 
+/* Slow path for primitives that cannot use the direct all-visible strip
+ * emitter (fans, near-plane straddlers). Keeps the gather arrays and the
+ * generic emitter out of PVR_WalkAliasGlcmds so the hot strip loop has a
+ * small stack frame and no per-prim function call. */
+static int __attribute__((noinline))
+PVR_EmitAliasPrimGather(int count, int is_fan, const int *order,
+			qboolean white)
+{
+	int idx[PVR_ALIAS_MAX_PRIM];
+	float tex[PVR_ALIAS_MAX_PRIM * 2];
+	uint32_t col[PVR_ALIAS_MAX_PRIM];
+	int n;
+
+	for (n = 0; n < count; n++)
+	{
+		tex[n * 2] = ((const float *)order)[0];
+		tex[n * 2 + 1] = ((const float *)order)[1];
+		idx[n] = order[2];
+		order += 3;
+		col[n] = white ? PVR_WHITE_ARGB : s_colU[idx[n]];
+	}
+
+	return PVR_EmitAliasPrim(count, is_fan, s_clip,
+		s_scr, s_vis, idx, tex, col, false);
+}
+
+/* Walk the glcmd stream and emit. Kept separate from the shading/xform
+ * setup so this loop gets its own register allocation (the x4 transform
+ * spills a lot of FP state) and caches the per-vertex scratch pointers in
+ * locals across pvr_dr_commit's memory clobber. */
+static void __attribute__((noinline))
+PVR_EmitAliasGlcmdsWalk(const int *order, int white)
+{
+	const shz_vec4_t *scr = s_scr;
+	const uint32_t *colU = s_colU;
+	const byte *vis = s_vis;
+	const int *prim_order;
+	pvr_vertex_t *vp;
+	int count, is_fan, i, vi, anyvis, allvis, ev;
+	qboolean flushed = false;
+
+	while (1)
+	{
+		count = *order++;
+		if (!count)
+			break;
+
+		if (count < 0) { count = -count; is_fan = 1; }
+		else { is_fan = 0; }
+
+		/* Over-long primitive: skip it but keep the stream in sync
+		 * (GL emits arbitrary counts via the buffer). Breaking out
+		 * here would drop the REST of the model this frame. */
+		if (count > PVR_ALIAS_MAX_PRIM)
+		{
+			Com_DPrintf("%s: prim count %d exceeds %d, skipping\n",
+					__func__, count, PVR_ALIAS_MAX_PRIM);
+			order += count * 3;
+			continue;
+		}
+
+		if (count < PVR_MIN_POLY_VERTS)
+		{
+			order += count * 3;
+			ev = 0;
+		}
+		else
+		{
+			prim_order = order;
+			anyvis = 0;
+			allvis = 1;
+			for (i = 0; i < count; i++)
+			{
+				vi = vis[prim_order[i * 3 + 2]];
+				anyvis |= vi;
+				allvis &= vi;
+			}
+
+			if (!anyvis)
+			{
+				PVR_MetricCount(&mid_drop, "R_AliasDrop", 1);
+				ev = 0;
+				order += count * 3;
+			}
+			else if (allvis && !is_fan)
+			{
+				/* Direct all-visible strip: emit straight from the
+				 * glcmd stream (no stack gather, no call). State is
+				 * constant for the whole entity walk, so the pending
+				 * poly header is flushed once, lazily, on the first
+				 * visible primitive (preserves the empty-header rule
+				 * for fully-behind models). */
+				if (!flushed)
+				{
+					PVR_FlushState();
+					flushed = true;
+				}
+				if (white)
+				{
+					for (i = 0; i < count - 1; i++)
+					{
+						vi = prim_order[i * 3 + 2];
+						vp = pvr_dr_target(NULL);
+						vp->flags = PVR_CMD_VERTEX;
+						vp->x = scr[vi].x;
+						vp->y = scr[vi].y;
+						vp->z = scr[vi].z;
+						vp->u = ((const float *)prim_order)[i * 3];
+						vp->v = ((const float *)prim_order)[i * 3 + 1];
+						vp->argb = PVR_WHITE_ARGB;
+						vp->oargb = 0;
+						pvr_dr_commit(vp);
+					}
+					vi = prim_order[(count - 1) * 3 + 2];
+					vp = pvr_dr_target(NULL);
+					vp->flags = PVR_CMD_VERTEX_EOL;
+					vp->x = scr[vi].x;
+					vp->y = scr[vi].y;
+					vp->z = scr[vi].z;
+					vp->u = ((const float *)prim_order)[(count - 1) * 3];
+					vp->v = ((const float *)prim_order)[(count - 1) * 3 + 1];
+					vp->argb = PVR_WHITE_ARGB;
+					vp->oargb = 0;
+					pvr_dr_commit(vp);
+				}
+				else
+				{
+					for (i = 0; i < count - 1; i++)
+					{
+						vi = prim_order[i * 3 + 2];
+						vp = pvr_dr_target(NULL);
+						vp->flags = PVR_CMD_VERTEX;
+						vp->x = scr[vi].x;
+						vp->y = scr[vi].y;
+						vp->z = scr[vi].z;
+						vp->u = ((const float *)prim_order)[i * 3];
+						vp->v = ((const float *)prim_order)[i * 3 + 1];
+						vp->argb = colU[vi];
+						vp->oargb = 0;
+						pvr_dr_commit(vp);
+					}
+					vi = prim_order[(count - 1) * 3 + 2];
+					vp = pvr_dr_target(NULL);
+					vp->flags = PVR_CMD_VERTEX_EOL;
+					vp->x = scr[vi].x;
+					vp->y = scr[vi].y;
+					vp->z = scr[vi].z;
+					vp->u = ((const float *)prim_order)[(count - 1) * 3];
+					vp->v = ((const float *)prim_order)[(count - 1) * 3 + 1];
+					vp->argb = colU[vi];
+					vp->oargb = 0;
+					pvr_dr_commit(vp);
+				}
+				ev = count;
+				order += count * 3;
+			}
+			else
+			{
+				ev = PVR_EmitAliasPrimGather(count, is_fan,
+					prim_order, white);
+				order += count * 3;
+				flushed = true;	/* slow path flushed too */
+			}
+		}
+
+		if (white)
+			PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
+		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
+		PVR_MetricCount(&mid_idx, "R_AliasIdx", count);
+	}
+}
+
 static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 				uint32_t vtx_alpha, int white)
 {
 	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
 	int j, nverts;
-	int ev;
 	int n4;
 	float bias;
 
@@ -743,18 +908,10 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		i2 = 1.0f / c2.w;
 		i3 = 1.0f / c3.w;
 #endif
-		s_scrx[j] = c0.x * i0;
-		s_scry[j] = c0.y * i0;
-		s_scrz[j] = i0 + bias;
-		s_scrx[j + 1] = c1.x * i1;
-		s_scry[j + 1] = c1.y * i1;
-		s_scrz[j + 1] = i1 + bias;
-		s_scrx[j + 2] = c2.x * i2;
-		s_scry[j + 2] = c2.y * i2;
-		s_scrz[j + 2] = i2 + bias;
-		s_scrx[j + 3] = c3.x * i3;
-		s_scry[j + 3] = c3.y * i3;
-		s_scrz[j + 3] = i3 + bias;
+		s_scr[j] = shz_vec4_init(c0.x * i0, c0.y * i0, i0 + bias, 0.0f);
+		s_scr[j + 1] = shz_vec4_init(c1.x * i1, c1.y * i1, i1 + bias, 0.0f);
+		s_scr[j + 2] = shz_vec4_init(c2.x * i2, c2.y * i2, i2 + bias, 0.0f);
+		s_scr[j + 3] = shz_vec4_init(c3.x * i3, c3.y * i3, i3 + bias, 0.0f);
 		s_vis[j] = (c0.w >= c0.z + PVR_NEAR_CLIP_EPSILON);
 		s_vis[j + 1] = (c1.w >= c1.z + PVR_NEAR_CLIP_EPSILON);
 		s_vis[j + 2] = (c2.w >= c2.z + PVR_NEAR_CLIP_EPSILON);
@@ -773,55 +930,12 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 #else
 		invw = 1.0f / c.w;
 #endif
-		s_scrx[j] = c.x * invw;
-		s_scry[j] = c.y * invw;
-		s_scrz[j] = invw + bias;
+		s_scr[j] = shz_vec4_init(c.x * invw, c.y * invw, invw + bias, 0.0f);
 		s_vis[j] = (c.w >= c.z + PVR_NEAR_CLIP_EPSILON);
 	}
 	Metrics_End();   /* R_AliasXform */
 
-	while (1)
-	{
-		int count, is_fan, idx[PVR_ALIAS_MAX_PRIM];
-		float tex[PVR_ALIAS_MAX_PRIM * 2];
-		uint32_t col[PVR_ALIAS_MAX_PRIM];
-		int n = 0;
-
-		count = *order++;
-		if (!count)
-			break;
-
-		if (count < 0) { count = -count; is_fan = 1; }
-		else { is_fan = 0; }
-
-		/* Over-long primitive: skip it but keep the stream in sync
-		 * (GL emits arbitrary counts via the buffer). Breaking out
-		 * here would drop the REST of the model this frame. */
-		if (count > PVR_ALIAS_MAX_PRIM)
-		{
-			Com_DPrintf("%s: prim count %d exceeds %d, skipping\n",
-					__func__, count, PVR_ALIAS_MAX_PRIM);
-			order += count * 3;
-			continue;
-		}
-
-		do {
-			tex[n * 2]     = ((float *)order)[0];
-			tex[n * 2 + 1] = ((float *)order)[1];
-			idx[n] = order[2];
-			order += 3;
-
-			col[n] = white ? PVR_WHITE_ARGB : s_colU[idx[n]];
-			n++;
-		} while (n < count);
-
-		ev = PVR_EmitAliasPrim(count, is_fan, s_clip,
-			s_scrx, s_scry, s_scrz, s_vis, idx, tex, col, false);
-		if (white)
-			PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
-		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
-		PVR_MetricCount(&mid_idx, "R_AliasIdx", n);
-	}
+	PVR_EmitAliasGlcmdsWalk(order, white);
 }
 
 /* HW backface sense for one alias entity. Mirrors GL's
@@ -1111,13 +1225,15 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_End();
 
 	/* base skin pass (directional lighting) */
-	Metrics_Begin("R_AliasEmit");
+	Metrics_Begin("R_AliasEmit1");
 	PVR_WalkAliasGlcmds(paliashdr, verts, vtx_alpha, 0);
-
+	Metrics_End();
+	
 	/* Additive glow overlay (mirrors gl_mesh.c): deferred to
 	 * PVR_DrawAliasGlows (TR, post-OP). Submitting ONE/ONE inline here
 	 * would open TR mid-OP-pass and poison every later opaque entity
 	 * (see above). Translucent entities never glow (GL parity). */
+	Metrics_Begin("R_AliasEmit2");
 	if (PVR_GlowAllowed() && !(currententity->flags & RF_TRANSLUCENT))
 	{
 		image_t *glow_skin = NULL;
@@ -1160,13 +1276,15 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			}
 		}
 	}
+	Metrics_End();
+
 
 	/* The entity MVP was loaded above: restore the world MVP so later
 	 * world-space passes (glow, water) never inherit it. A stale entity
 	 * matrix here displaces world geometry around the entity origin
 	 * (e.g. a glow piece visibly orbiting a spinning item). The cull
 	 * sense is per-entity state too: back to NONE for the quad passes. */
-	Metrics_End();   /* R_AliasEmit (base pass; glow deferred) */
+	//Metrics_End();   /* R_AliasEmit (base pass; glow deferred) */
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 
@@ -1240,9 +1358,8 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
 #else
 				invw = 1.0f / c.w;
 #endif
-				s_scrx[x] = c.x * invw;
-				s_scry[x] = c.y * invw;
-				s_scrz[x] = invw + pvr_depth_bias;
+				s_scr[x] = shz_vec4_init(c.x * invw, c.y * invw,
+					invw + pvr_depth_bias, 0.0f);
 				s_vis[x] = (c.w >= c.z + PVR_NEAR_CLIP_EPSILON);
 			}
 		}
@@ -1261,7 +1378,7 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
 			idx[k] = x;
 			col[k] = PVR_WHITE_ARGB;
 		}
-		ev = PVR_EmitAliasPrim(3, 1, s_clip, s_scrx, s_scry, s_scrz,
+		ev = PVR_EmitAliasPrim(3, 1, s_clip, s_scr,
 			s_vis, idx, tex, col, true);
 		PVR_MetricCount(&mid_glowverts, "R_GlowVertsA", ev);
 		PVR_MetricCount(&mid_prims, "R_AliasPrims", 1);
