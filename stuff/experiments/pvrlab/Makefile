@@ -39,7 +39,7 @@ LDFLAGS = -Wl,--gc-sections -T$(KOS_ROOT)/utils/ldscripts/shlelf.xc \
 	  -L$(KOS_ROOT)/sysroot/dreamcast/lib
 
 LIBS    = -lsh4zam \
-	  -Wl,--start-group -lkallisti -lm -lc -lgcc -Wl,--end-group
+	  -Wl,--start-group -lkallisti -lkosfat -lm -lc -lgcc -Wl,--end-group
 
 SRCS    = main.c lab_model.c lab_pvr.c
 GEN_SRC = $(BUILD)/lab_manifest.c $(BUILD)/lab_assets.S

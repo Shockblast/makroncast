@@ -30,7 +30,9 @@ ROSTER = [
     ("black", "models/objects/black"),
     ("boss2", "models/monsters/boss2"),
     ("v_bfg", "models/weapons/v_bfg"),
+    ("soldier", "models/monsters/soldier"),
 ]
+MAX_SKINS = 6
 
 MD2_MAGIC = 0x32504449
 MCMD_MAGIC = 0x444D434D
@@ -296,7 +298,7 @@ def pack(assets_root, build_dir, pvrtex):
                 raise ValueError("md2/mcmd2 mismatch in %s" % mdir)
             mn, mx = md2_bbox(md2, m)
             skins = md2_skins(md2, m)
-            if len(skins) > 3:
+            if len(skins) > MAX_SKINS:
                 raise ValueError("too many skins for %s" % mdir)
             skin_entries = []
             for si, skin in enumerate(skins):

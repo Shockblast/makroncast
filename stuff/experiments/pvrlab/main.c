@@ -14,7 +14,14 @@
 #include <dc/pvr.h>
 #include <dc/maple.h>
 #include <dc/maple/controller.h>
+#include <dc/sd.h>
+#include <dc/sci.h>
+#include <dc/wdt.h>
+#include <fat/fs_fat.h>
 
+#include <sys/stat.h>
+#include <unistd.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -49,6 +56,7 @@ enum {
 	IT_PHASE,
 	IT_DECMODE,
 	IT_CACHE,
+	IT_HUDMODE,
 	IT_LIGHT,
 	IT_F_BASE,
 	IT_F_TEX,
@@ -57,6 +65,7 @@ enum {
 	IT_F_MASK,
 	IT_F_ANIM,
 	IT_F_SUBMIT,
+	IT_F_DMA,
 	IT_COUNT
 };
 
@@ -72,6 +81,7 @@ typedef struct {
 	int phase;
 	int decmode;
 	int cache_slots;
+	int hud_mode;
 	int flags;
 	int light_step;		/* 0..10 -> light = step/10 */
 	float yaw, pitch, zoom;
@@ -85,8 +95,11 @@ typedef struct {
 	uint64_t sum_decode, min_decode, max_decode;
 	uint64_t sum_reg, min_reg, max_reg;
 	uint64_t sum_rnd, min_rnd, max_rnd;
+	uint64_t sum_buf, min_buf, max_buf;
 	uint64_t sum_vtx, min_vtx, max_vtx;
+	uint64_t sum_opb, min_opb, max_opb;
 	uint64_t calls, records, steps, hits, misses, evicts, cold;
+	int dma_overflow;
 } lab_capture_t;
 
 #define CAP_WARMUP 30
@@ -97,7 +110,7 @@ static int g_sel_item[ST_COUNT];
 static lab_capture_t g_cap[ST_COUNT];
 static int g_cap_active[ST_COUNT];
 static int g_cap_warmup[ST_COUNT];
-static char g_cap_label[ST_COUNT][96];
+static lab_cfg_t g_cap_cfg[ST_COUNT];
 
 static float g_center[LAB_MAX_MODELS][3];
 static float g_fit_scale[LAB_MAX_MODELS];
@@ -113,22 +126,25 @@ static lab_decode_stats_t g_last_dstats;
 static pvr_stats_t g_last_pvr;
 static int g_last_pvr_ok;
 static int g_exit_requested;
+static char g_report_msg[LAB_HUD_COLS + 1];
+static int g_sd_state;
+static kos_blockdev_t g_sd_bd;
 
 static const int items_models[] = {
 	IT_MODEL, IT_SKIN, IT_GROUP, IT_SOURCE, IT_METHOD,
-	IT_ROWS, IT_COLS, IT_MIX, IT_PHASE, IT_DECMODE, IT_LIGHT,
-	IT_F_BASE, IT_F_TEX, IT_F_LIGHT, IT_F_GLOW, IT_F_MASK,
-	IT_F_ANIM, IT_F_SUBMIT
+	IT_ROWS, IT_COLS, IT_MIX, IT_PHASE, IT_DECMODE, IT_HUDMODE,
+	IT_LIGHT, IT_F_BASE, IT_F_TEX, IT_F_LIGHT, IT_F_GLOW, IT_F_MASK,
+	IT_F_ANIM, IT_F_SUBMIT, IT_F_DMA
 };
 static const int items_decode[] = {
-	IT_MODEL, IT_GROUP, IT_SOURCE, IT_DECMODE, IT_CACHE,
+	IT_MODEL, IT_GROUP, IT_SOURCE, IT_DECMODE, IT_CACHE, IT_HUDMODE,
 	IT_ROWS, IT_COLS, IT_MIX, IT_PHASE, IT_LIGHT,
-	IT_F_ANIM, IT_F_SUBMIT, IT_F_GLOW, IT_F_TEX
+	IT_F_ANIM, IT_F_SUBMIT, IT_F_GLOW, IT_F_TEX, IT_F_DMA
 };
 static const int items_glow[] = {
 	IT_MODEL, IT_SKIN, IT_GROUP, IT_SOURCE, IT_METHOD, IT_DECMODE,
-	IT_LIGHT, IT_F_BASE, IT_F_TEX, IT_F_LIGHT, IT_F_GLOW,
-	IT_F_MASK, IT_F_ANIM, IT_F_SUBMIT
+	IT_HUDMODE, IT_LIGHT, IT_F_BASE, IT_F_TEX, IT_F_LIGHT, IT_F_GLOW,
+	IT_F_MASK, IT_F_ANIM, IT_F_SUBMIT, IT_F_DMA
 };
 
 static const char *state_name(int st)
@@ -165,6 +181,14 @@ static const char *phase_name(int p)
 	return n[p % 3];
 }
 
+static const char *hud_mode_name(int m)
+{
+	static const char *n[] = { "TRIS6", "STRIP4", "SPRITE" };
+	if (m < 0 || m >= LAB_HUD_MODE_COUNT)
+		m = 0;
+	return n[m];
+}
+
 static int
 model_nskins(int mi)
 {
@@ -197,6 +221,7 @@ cfg_defaults(int st, lab_cfg_t *c)
 	c->phase = 1;
 	c->decmode = LAB_DEC_RESUME;
 	c->cache_slots = LAB_CACHE_SLOTS_DEF;
+	c->hud_mode = LAB_HUD_TRIS6;
 	c->flags = LAB_F_BASE | LAB_F_TEXTURES | LAB_F_LIGHT |
 		LAB_F_GLOW | LAB_F_MASK | LAB_F_ANIM | LAB_F_SUBMIT;
 	c->light_step = 6;
@@ -257,6 +282,7 @@ static const char *item_name(int it)
 	case IT_PHASE: return "phase";
 	case IT_DECMODE: return "decode";
 	case IT_CACHE: return "cache";
+	case IT_HUDMODE: return "hud";
 	case IT_LIGHT: return "light";
 	case IT_F_BASE: return "BASE";
 	case IT_F_TEX: return "TEX";
@@ -265,6 +291,7 @@ static const char *item_name(int it)
 	case IT_F_MASK: return "MASK";
 	case IT_F_ANIM: return "ANIM";
 	case IT_F_SUBMIT: return "SUBMIT";
+	case IT_F_DMA: return "DMA";
 	default: return "?";
 	}
 }
@@ -308,6 +335,9 @@ item_value(const lab_cfg_t *c, int it, char *b, size_t n)
 	case IT_CACHE:
 		snprintf(b, n, "%d", c->cache_slots);
 		break;
+	case IT_HUDMODE:
+		snprintf(b, n, "%s", hud_mode_name(c->hud_mode));
+		break;
 	case IT_LIGHT:
 		snprintf(b, n, "%d.%d", c->light_step / 10,
 			c->light_step % 10);
@@ -319,6 +349,7 @@ item_value(const lab_cfg_t *c, int it, char *b, size_t n)
 	case IT_F_MASK: bit = LAB_F_MASK; break;
 	case IT_F_ANIM: bit = LAB_F_ANIM; break;
 	case IT_F_SUBMIT: bit = LAB_F_SUBMIT; break;
+	case IT_F_DMA: bit = LAB_F_DMA; break;
 	default: break;
 	}
 	if (bit)
@@ -354,6 +385,8 @@ cfg_clamp(lab_cfg_t *c)
 	if (c->cache_slots < 2) c->cache_slots = 2;
 	if (c->cache_slots > LAB_CACHE_SLOTS_MAX)
 		c->cache_slots = LAB_CACHE_SLOTS_MAX;
+	if (c->hud_mode < 0 || c->hud_mode >= LAB_HUD_MODE_COUNT)
+		c->hud_mode = LAB_HUD_TRIS6;
 	if (c->light_step < 0) c->light_step = 0;
 	if (c->light_step > 10) c->light_step = 10;
 	if (c->pitch < -80.0f) c->pitch = -80.0f;
@@ -425,6 +458,10 @@ cfg_adjust(lab_cfg_t *c, int it, int dir)
 		c->cache_slots = cache_vals[i];
 		lab_model_set_cache_slots(c->cache_slots);
 		break;
+	case IT_HUDMODE:
+		c->hud_mode = (c->hud_mode + dir + LAB_HUD_MODE_COUNT) %
+			LAB_HUD_MODE_COUNT;
+		break;
 	case IT_LIGHT:
 		c->light_step += dir;
 		break;
@@ -435,6 +472,7 @@ cfg_adjust(lab_cfg_t *c, int it, int dir)
 	case IT_F_MASK: c->flags ^= LAB_F_MASK; break;
 	case IT_F_ANIM: c->flags ^= LAB_F_ANIM; break;
 	case IT_F_SUBMIT: c->flags ^= LAB_F_SUBMIT; break;
+	case IT_F_DMA: c->flags ^= LAB_F_DMA; break;
 	default: break;
 	}
 	cfg_clamp(c);
@@ -460,14 +498,330 @@ fmt_ms_pair(char *b, size_t n, uint64_t us)
 	snprintf(b, n, "%lu.%02lu", u, f);
 }
 
+/* ---- automatic capture report to SD ------------------------------------ */
+
 static void
-cfg_label(char *b, size_t n, int st, const lab_cfg_t *c)
+rep_flags_text(uint32_t flags, char *b, size_t n)
 {
-	snprintf(b, n, "%s %s/%d %s %s g%d %dx%d%s %s %s flg%02x",
-		state_name(st), lab_models[c->model].name, c->skin,
+	static const char *names[] = {
+		"BASE", "TEXTURES", "LIGHT", "GLOW", "MASK", "ANIM",
+		"SUBMIT", "DMA"
+	};
+	static const uint32_t bits[] = {
+		LAB_F_BASE, LAB_F_TEXTURES, LAB_F_LIGHT, LAB_F_GLOW,
+		LAB_F_MASK, LAB_F_ANIM, LAB_F_SUBMIT, LAB_F_DMA
+	};
+	size_t len = 0;
+	int i;
+
+	if (!b || n < 2)
+		return;
+	b[0] = 0;
+	for (i = 0; i < 8; i++) {
+		size_t l;
+		if (!(flags & bits[i]))
+			continue;
+		if (len && len + 1 < n) {
+			b[len++] = ',';
+			b[len] = 0;
+		}
+		l = strlen(names[i]);
+		if (len + l < n) {
+			memcpy(b + len, names[i], l);
+			len += l;
+			b[len] = 0;
+		}
+	}
+	if (len == 0)
+		snprintf(b, n, "NONE");
+}
+
+static void
+lab_wdt_timeout(void *data)
+{
+	*(volatile int *)data = 1;
+}
+
+static int
+lab_sd_is_emulator(void)
+{
+	static int cached = -1;
+	volatile int fired;
+	int emu;
+
+	if (cached >= 0)
+		return cached;
+	fired = 0;
+	wdt_enable_timer(0, 1000, 15, lab_wdt_timeout, (void *)&fired);
+	thd_sleep(2);
+	wdt_disable();
+	emu = (fired == 0) ? 1 : 0;
+	cached = emu;
+	return emu;
+}
+
+/* Bounded SCI probe: KOS's SCI SPI waits forever for RDRF on emulators
+ * / missing cards; copied from the game's FS_DCSCIProbe(). */
+static int
+lab_sci_probe(void)
+{
+	volatile uint8_t *scscr1 = (volatile uint8_t *)0xFFE00008;
+	volatile uint8_t *sctdr1 = (volatile uint8_t *)0xFFE0000C;
+	volatile uint8_t *scssr1 = (volatile uint8_t *)0xFFE00010;
+	volatile uint8_t *scrdr1 = (volatile uint8_t *)0xFFE00014;
+	uint32_t timeout;
+	uint8_t status;
+
+	if (sci_init(SCI_SPI_BAUD_INIT, SCI_MODE_SPI, SCI_CLK_INT, 0) != SCI_OK)
+		return 0;
+	*scscr1 = (uint8_t)(*scscr1 | 0x30);
+	timeout = 0;
+	while (!(*scssr1 & 0x80)) {
+		if (++timeout > 100000) {
+			sci_shutdown();
+			return 0;
+		}
+	}
+	*sctdr1 = 0xFF;
+	*scssr1 &= (uint8_t)~0x80;
+	timeout = 0;
+	for (;;) {
+		status = *scssr1;
+		if (status & 0x20) {
+			*scssr1 &= (uint8_t)~0x20;
+			sci_shutdown();
+			return 0;
+		}
+		if (status & 0x40) {
+			(void)*scrdr1;
+			*scssr1 &= (uint8_t)~0x40;
+			break;
+		}
+		if (++timeout > 100000) {
+			sci_shutdown();
+			return 0;
+		}
+	}
+	sci_shutdown();
+	return 1;
+}
+
+/* Lazy SD mount, same probe/mount order as the game's FS_DC_MountSD. */
+static int
+lab_sd_ensure(void)
+{
+	static const sd_init_params_t sd_params[2] = {
+		{ SD_IF_SCI, true },
+		{ SD_IF_SCIF, true }
+	};
+	struct stat st;
+	uint8_t ptype;
+	int attempt;
+
+	if (g_sd_state > 0)
+		return 1;
+	if (g_sd_state < 0)
+		return 0;
+	if (stat("/sd", &st) == 0 && S_ISDIR(st.st_mode)) {
+		g_sd_state = 1;
+		return 1;
+	}
+	if (lab_sd_is_emulator()) {
+		g_sd_state = -1;
+		return 0;
+	}
+	for (attempt = 0; attempt < 2; attempt++) {
+		if (sd_params[attempt].interface == SD_IF_SCI &&
+		    !lab_sci_probe())
+			continue;
+		if (sd_init_ex(&sd_params[attempt]) != 0)
+			continue;
+		if (sd_blockdev_for_partition(0, &g_sd_bd, &ptype) != 0 &&
+		    sd_blockdev_for_device(&g_sd_bd) != 0)
+			continue;
+		if (fs_fat_init() == 0 &&
+		    fs_fat_mount("/sd", &g_sd_bd,
+				 FS_FAT_MOUNT_READWRITE) == 0) {
+			g_sd_state = 1;
+			return 1;
+		}
+	}
+	g_sd_state = -1;
+	return 0;
+}
+
+/* Returns 1 saved, 0 SD unavailable, -1 no slot, -2 write failed. */
+static int
+lab_sd_save_report(const char *text, char *path_out, size_t path_n)
+{
+	static const char *dirs[2] = { "/sd/quake2", "/sd" };
+	size_t len = strlen(text);
+	int d, slot;
+
+	if (!lab_sd_ensure())
+		return 0;
+	for (d = 0; d < 2; d++) {
+		if (d == 0 &&
+		    mkdir("/sd/quake2", 0777) != 0 && errno != EEXIST)
+			continue;
+		for (slot = 0; slot < 100; slot++) {
+			char path[64];
+			struct stat st;
+			FILE *f;
+
+			snprintf(path, sizeof(path), "%s/PLAB%02d.TXT",
+				dirs[d], slot);
+			if (stat(path, &st) == 0)
+				continue;
+			f = fopen(path, "wb");
+			if (!f)
+				break;			/* try next dir */
+			if (fwrite(text, 1, len, f) != len) {
+				fclose(f);
+				return -2;
+			}
+			fclose(f);
+			fs_fat_sync("/sd");
+			snprintf(path_out, path_n, "%s", path);
+			return 1;
+		}
+	}
+	return -1;
+}
+
+static int
+capture_report(char *b, size_t n, int st)
+{
+	const lab_capture_t *k = &g_cap[st];
+	const lab_cfg_t *c = &g_cap_cfg[st];
+	char fl[96], itemv[24], selstr[64];
+	int total_grid = c->rows * c->cols;
+	int eff_grid = total_grid;
+	int ng = model_ngroups(c->model, c->source);
+	const char *gname = lab_model_group_name(&lab_model_state[c->model],
+		(lab_source_t)c->source, c->group);
+	int ni = 0;
+	const int *items = state_items(st, &ni);
+	int geo = lab_pvr_last_geo_verts();
+	int hudv = lab_pvr_last_hud_verts();
+	unsigned dop, dtr, dpt;
+
+	lab_pvr_dma_buf_kb(&dop, &dtr, &dpt);
+	if (total_grid < 1)
+		total_grid = 1;
+	if ((c->flags & LAB_F_SUBMIT) && eff_grid > LAB_SUBMIT_MAX_INST)
+		eff_grid = LAB_SUBMIT_MAX_INST;
+	rep_flags_text(c->flags, fl, sizeof(fl));
+	snprintf(selstr, sizeof(selstr), "-");
+	if (items && ni) {
+		int sel = g_sel_item[st] % ni;
+		item_value(c, items[sel], itemv, sizeof(itemv));
+		snprintf(selstr, sizeof(selstr), "%d/%d %s=%s",
+			sel + 1, ni, item_name(items[sel]), itemv);
+	}
+	return snprintf(b, n,
+		"pvrlab capture report\n"
+		"state=%d name=%s\n"
+		"model=%d name=%s\n"
+		"skin=%d/%d\n"
+		"group=%d/%d name=%s\n"
+		"source=%s\n"
+		"method=%s\n"
+		"grid=%dx%d mix=%s cells=%d phase=%s\n"
+		"decode=%s cache=%d hud=%s\n"
+		"light=%d.%d\n"
+		"flags=0x%x names=%s\n"
+		"selected=%s\n"
+		"warmup_skipped=%d\n"
+		"capture_frames=%lu\n"
+		"frame_us avg=%lu min=%lu max=%lu\n"
+		"render_us avg=%lu min=%lu max=%lu\n"
+		"decode_us avg=%lu min=%lu max=%lu\n"
+		"pvr_ok=%d pvr_reg_ns_avg=%lu pvr_rnd_ns_avg=%lu\n"
+		"pvr_buf_ns avg=%lu min=%lu max=%lu\n"
+		"pvr_dma_overflow=%d bufs_kb_op=%u tr=%u pt=%u\n"
+		"pvr_vtx_buffer_used avg=%lu min=%lu max=%lu\n"
+		"pvr_opb_overflow_used avg=%lu min=%lu max=%lu\n"
+		"decoder_calls total=%lu per_frame=%lu\n"
+		"decoder_records total=%lu per_frame=%lu\n"
+		"decoder_steps total=%lu per_frame=%lu\n"
+		"decoder_hits total=%lu per_frame=%lu\n"
+		"decoder_misses total=%lu per_frame=%lu\n"
+		"decoder_evicts total=%lu per_frame=%lu\n"
+		"decoder_cold total=%lu per_frame=%lu\n"
+		"verts_total=%d verts_capacity=%d geom=%d hud=%d drawn=%d req=%d\n"
+		"texture_vram_kb used=%lu peak=%lu\n",
+		st, state_name(st),
+		c->model, lab_models[c->model].name,
+		c->skin, model_nskins(c->model),
+		c->group, ng, gname,
 		source_name(c->source), method_name(c->method),
-		c->group, c->rows, c->cols, c->mix ? "m" : "s",
-		phase_name(c->phase), decmode_name(c->decmode), c->flags);
+		c->rows, c->cols, c->mix ? "MIX" : "ONE", eff_grid,
+		phase_name(c->phase), decmode_name(c->decmode),
+		c->cache_slots, hud_mode_name(c->hud_mode),
+		c->light_step / 10, c->light_step % 10,
+		(unsigned)c->flags, fl, selstr, CAP_WARMUP,
+		(unsigned long)k->frames,
+		(unsigned long)(k->sum_frame / k->frames),
+		(unsigned long)k->min_frame, (unsigned long)k->max_frame,
+		(unsigned long)(k->sum_render / k->frames),
+		(unsigned long)k->min_render, (unsigned long)k->max_render,
+		(unsigned long)(k->sum_decode / k->frames),
+		(unsigned long)k->min_decode, (unsigned long)k->max_decode,
+		g_last_pvr_ok,
+		(unsigned long)(k->sum_reg / k->frames),
+		(unsigned long)(k->sum_rnd / k->frames),
+		(unsigned long)(k->sum_buf / k->frames),
+		(unsigned long)k->min_buf, (unsigned long)k->max_buf,
+		k->dma_overflow, dop, dtr, dpt,
+		(unsigned long)(k->sum_vtx / k->frames),
+		(unsigned long)k->min_vtx, (unsigned long)k->max_vtx,
+		(unsigned long)(k->sum_opb / k->frames),
+		(unsigned long)k->min_opb, (unsigned long)k->max_opb,
+		(unsigned long)k->calls,
+		(unsigned long)(k->calls / k->frames),
+		(unsigned long)k->records,
+		(unsigned long)(k->records / k->frames),
+		(unsigned long)k->steps,
+		(unsigned long)(k->steps / k->frames),
+		(unsigned long)k->hits,
+		(unsigned long)(k->hits / k->frames),
+		(unsigned long)k->misses,
+		(unsigned long)(k->misses / k->frames),
+		(unsigned long)k->evicts,
+		(unsigned long)(k->evicts / k->frames),
+		(unsigned long)k->cold,
+		(unsigned long)(k->cold / k->frames),
+		geo + hudv, lab_pvr_vbuf_verts(), geo, hudv,
+		lab_pvr_last_inst_drawn(), lab_pvr_last_inst_req(),
+		(unsigned long)(lab_pvr_vram_used() / 1024),
+		(unsigned long)(lab_pvr_vram_peak() / 1024));
+}
+
+static void
+save_capture_report(int st)
+{
+	static char rep[2048];
+	char path[64];
+	int len, rc;
+
+	len = capture_report(rep, sizeof(rep), st);
+	if (len < 0)
+		len = 0;
+	if (len >= (int)sizeof(rep))
+		len = (int)sizeof(rep) - 1;
+	g_report_msg[0] = 0;
+	rc = lab_sd_save_report(rep, path, sizeof(path));
+	if (rc == 1)
+		snprintf(g_report_msg, sizeof(g_report_msg),
+			"saved %.24s", path);
+	else if (rc == -1)
+		snprintf(g_report_msg, sizeof(g_report_msg),
+			"SD full (PLAB00..99)");
+	else if (rc == -2)
+		snprintf(g_report_msg, sizeof(g_report_msg), "SD write failed");
+	else
+		snprintf(g_report_msg, sizeof(g_report_msg), "SD not mounted");
 }
 
 static void
@@ -484,10 +838,12 @@ cap_start(int st, const lab_cfg_t *c)
 	lab_capture_t *k = &g_cap[st];
 	memset(k, 0, sizeof(*k));
 	k->min_frame = k->min_render = k->min_decode = ~(uint64_t)0;
-	k->min_reg = k->min_rnd = k->min_vtx = ~(uint64_t)0;
+	k->min_reg = k->min_rnd = k->min_buf = ~(uint64_t)0;
+	k->min_vtx = k->min_opb = ~(uint64_t)0;
 	g_cap_active[st] = 1;
 	g_cap_warmup[st] = CAP_WARMUP;
-	cfg_label(g_cap_label[st], sizeof(g_cap_label[st]), st, c);
+	g_cap_cfg[st] = *c;
+	g_report_msg[0] = 0;
 }
 
 static void
@@ -516,9 +872,16 @@ cap_update(int st, uint64_t frame_us, uint64_t render_us,
 			&k->min_reg, &k->max_reg);
 		set_minmax(g_last_pvr.rnd_last_time, &k->sum_rnd,
 			&k->min_rnd, &k->max_rnd);
+		if (g_last_pvr.buf_last_time != (uint64_t)-1)
+			set_minmax(g_last_pvr.buf_last_time, &k->sum_buf,
+				&k->min_buf, &k->max_buf);
 		set_minmax(g_last_pvr.vtx_buffer_used, &k->sum_vtx,
 			&k->min_vtx, &k->max_vtx);
+		set_minmax(g_last_pvr.opb_overflow_used, &k->sum_opb,
+			&k->min_opb, &k->max_opb);
 	}
+	if (lab_pvr_dma_overflow())
+		k->dma_overflow = 1;
 	k->calls += ds->calls;
 	k->records += ds->records;
 	k->steps += ds->steps;
@@ -531,6 +894,7 @@ cap_update(int st, uint64_t frame_us, uint64_t render_us,
 	 * 180 frames is plenty for both, but stop on frame count regardless. */
 	if (k->frames >= CAP_FRAMES) {
 		g_cap_active[st] = 0;
+		save_capture_report(st);
 	}
 }
 
@@ -540,7 +904,20 @@ cap_reset(int st)
 	memset(&g_cap[st], 0, sizeof(g_cap[st]));
 	g_cap_active[st] = 0;
 	g_cap_warmup[st] = 0;
-	g_cap_label[st][0] = 0;
+	memset(&g_cap_cfg[st], 0, sizeof(g_cap_cfg[st]));
+	g_report_msg[0] = 0;
+}
+
+static int
+cfg_same_settings(const lab_cfg_t *a, const lab_cfg_t *b)
+{
+	return a->model == b->model && a->skin == b->skin &&
+		a->group == b->group && a->source == b->source &&
+		a->method == b->method && a->rows == b->rows &&
+		a->cols == b->cols && a->mix == b->mix &&
+		a->phase == b->phase && a->decmode == b->decmode &&
+		a->cache_slots == b->cache_slots && a->hud_mode == b->hud_mode &&
+		a->flags == b->flags && a->light_step == b->light_step;
 }
 
 static void
@@ -548,11 +925,21 @@ hud_build(lab_hud_t *h, int st, const lab_cfg_t *c,
 	  const lab_draw_frame_t *fr)
 {
 	const lab_capture_t *k = &g_cap[st];
-	char v[32], flg[24], m1[16], m2[16], m3[16];
-	int bit;
+	char m1[16], m2[16], m3[16];
+	unsigned long f, r, d;
+	unsigned long geo = (unsigned long)lab_pvr_last_geo_verts();
+	unsigned long hv = (unsigned long)lab_pvr_last_hud_verts();
+	unsigned long vcap = (unsigned long)lab_pvr_vbuf_verts();
+	int req = lab_pvr_last_inst_req();
+	int drawn = lab_pvr_last_inst_drawn();
 	int active_cap = g_cap_active[st];
+	int showing_results = (st != ST_CAMERA && !active_cap &&
+		k->frames > 0);
 	int total_grid = (st == ST_CAMERA) ? 1 : c->rows * c->cols;
 	int eff_grid = total_grid;
+	int ng = model_ngroups(c->model, c->source);
+	const char *gname = lab_model_group_name(&lab_model_state[c->model],
+		(lab_source_t)c->source, c->group);
 
 	if ((c->flags & LAB_F_SUBMIT) && eff_grid > LAB_SUBMIT_MAX_INST)
 		eff_grid = LAB_SUBMIT_MAX_INST;
@@ -560,136 +947,140 @@ hud_build(lab_hud_t *h, int st, const lab_cfg_t *c,
 	h->n = 0;
 	hud_add(h, "[%s] %s", state_name(st), lab_models[c->model].name);
 	if (st == ST_CAMERA) {
-		hud_add(h, "skin=%d/%d grp=%d/%d src=%s",
-			c->skin, model_nskins(c->model), c->group,
-			model_ngroups(c->model, c->source),
-			source_name(c->source));
-		hud_add(h, "method=%s glow=%s tex=%s",
-			method_name(c->method),
-			(c->flags & LAB_F_GLOW) ? "on" : "off",
-			(c->flags & LAB_F_TEXTURES) ? "on" : "off");
-		hud_add(h, "stick=orbit L/R=zoom");
-		hud_add(h, "dpad LR=model UD=group");
-		hud_add(h, "A=method B=src X=glow Y=tex");
-		hud_add(h, "START=next state");
+		hud_add(h, "skin %d/%d  group %d/%d %s",
+			c->skin, model_nskins(c->model), c->group, ng, gname);
+		hud_add(h, "source %s  method %s",
+			source_name(c->source), method_name(c->method));
+		hud_add(h, "glow %s  textures %s",
+			(c->flags & LAB_F_GLOW) ? "ON" : "OFF",
+			(c->flags & LAB_F_TEXTURES) ? "ON" : "OFF");
+		hud_add(h, "STICK orbit  L/R zoom");
+		hud_add(h, "DPAD LR model UD group");
+		hud_add(h, "A method  B source");
+		hud_add(h, "X glow  Y textures");
+		hud_add(h, "START next state");
 	} else {
 		char itemv[24];
 		int ni = 0;
 		const int *items = state_items(st, &ni);
 		int sel = ni ? (g_sel_item[st] % ni) : 0;
 
-		flg[0] = 0;
-		for (bit = 0; bit < 7; bit++) {
-			static const char *fn[] = { "B", "T", "L", "G", "M", "A", "S" };
-			static const int fb[] = { LAB_F_BASE, LAB_F_TEXTURES,
-				LAB_F_LIGHT, LAB_F_GLOW, LAB_F_MASK,
-				LAB_F_ANIM, LAB_F_SUBMIT };
-			if (c->flags & fb[bit]) {
-				if (flg[0])
-					strncat(flg, ",", sizeof(flg) - strlen(flg) - 1);
-				strncat(flg, fn[bit], sizeof(flg) - strlen(flg) - 1);
-			}
-		}
-		hud_add(h, "src=%s method=%s",
+		hud_add(h, "source %s  method %s",
 			source_name(c->source), method_name(c->method));
-		hud_add(h, "grid=%dx%d %s(%d) phase=%s",
+		hud_add(h, "grid %dx%d %s %d cells %s",
 			c->rows, c->cols, c->mix ? "MIX" : "ONE", eff_grid,
 			phase_name(c->phase));
-		hud_add(h, "dec=%s cache=%d skin=%d grp=%d/%d",
-			decmode_name(c->decmode), c->cache_slots, c->skin,
-			c->group, model_ngroups(c->model, c->source));
-		hud_add(h, "light=%d.%d flags=%s",
-			c->light_step / 10, c->light_step % 10,
-			flg[0] ? flg : "-");
+		hud_add(h, "decode %s  cache %d",
+			decmode_name(c->decmode), c->cache_slots);
+		hud_add(h, "skin %d/%d  group %d/%d %s",
+			c->skin, model_nskins(c->model), c->group, ng, gname);
+		hud_add(h, "light %d.%d  features:",
+			c->light_step / 10, c->light_step % 10);
+		hud_add(h, "  %cbase %ctextures %clight",
+			(c->flags & LAB_F_BASE) ? '+' : '-',
+			(c->flags & LAB_F_TEXTURES) ? '+' : '-',
+			(c->flags & LAB_F_LIGHT) ? '+' : '-');
+		hud_add(h, "  %cglow %cmask %canim %csub %cdma",
+			(c->flags & LAB_F_GLOW) ? '+' : '-',
+			(c->flags & LAB_F_MASK) ? '+' : '-',
+			(c->flags & LAB_F_ANIM) ? '+' : '-',
+			(c->flags & LAB_F_SUBMIT) ? '+' : '-',
+			(c->flags & LAB_F_DMA) ? '+' : '-');
 		if (items && ni) {
 			item_value(c, items[sel], itemv, sizeof(itemv));
-			hud_add(h, "SEL[%d/%d] %s=%s",
-				sel + 1, ni, item_name(items[sel]), itemv);
+			hud_add(h, "item %d/%d: %s=%s", sel + 1, ni,
+				item_name(items[sel]), itemv);
 		}
-		hud_add(h, "A=cap B=reset X=glow Y=method");
-		hud_add(h, "dpad=sel/change L/R=model START=next");
+		hud_add(h, "A capture B reset X glow");
+		hud_add(h, "Y method  L/R model");
+		hud_add(h, "DPAD item  START next");
 	}
 
-	/* live metrics (ms, two decimals) */
-	{
-		unsigned long f = g_last_frame_us;
-		unsigned long r = g_last_render_us;
-		unsigned long d = g_last_decode_us;
-		hud_add(h, "live f=%lu.%02lu r=%lu.%02lu d=%lu.%02lu ms",
-			f / 1000, (f % 1000) / 10,
-			r / 1000, (r % 1000) / 10,
-			d / 1000, (d % 1000) / 10);
-	}
-	hud_add(h, "dec/f c=%lu r=%lu s=%lu h=%lu",
-		(unsigned long)g_last_dstats.calls,
-		(unsigned long)g_last_dstats.records,
-		(unsigned long)g_last_dstats.steps,
-		(unsigned long)g_last_dstats.hits);
-	hud_add(h, "      m=%lu e=%lu cold=%lu",
-		(unsigned long)g_last_dstats.misses,
-		(unsigned long)g_last_dstats.evictions,
-		(unsigned long)g_last_dstats.cold);
+	if (st != ST_CAMERA && showing_results) {
+		uint64_t ar, ax;
 
-	if (st != ST_CAMERA) {
-		if (active_cap) {
-			hud_add(h, "CAP %lu/%d warm=%d",
-				(unsigned long)k->frames, CAP_FRAMES,
-				g_cap_warmup[st]);
-		} else if (k->frames > 0) {
-			uint64_t a;
-			hud_add(h, "CAP n=%lu", (unsigned long)k->frames);
-			hud_add(h, "%s", g_cap_label[st]);
-			a = k->sum_frame / k->frames;
-			fmt_ms_pair(m1, sizeof(m1), a);
-			fmt_ms_pair(m2, sizeof(m2), k->min_frame);
-			fmt_ms_pair(m3, sizeof(m3), k->max_frame);
-			hud_add(h, "frame a=%s mn=%s mx=%s ms", m1, m2, m3);
-			a = k->sum_render / k->frames;
-			fmt_ms_pair(m1, sizeof(m1), a);
-			fmt_ms_pair(m2, sizeof(m2), k->min_render);
-			fmt_ms_pair(m3, sizeof(m3), k->max_render);
-			hud_add(h, "rendr a=%s mn=%s mx=%s ms", m1, m2, m3);
-			a = k->sum_decode / k->frames;
-			fmt_ms_pair(m1, sizeof(m1), a);
-			fmt_ms_pair(m2, sizeof(m2), k->min_decode);
-			fmt_ms_pair(m3, sizeof(m3), k->max_decode);
-			hud_add(h, "decod a=%s mn=%s mx=%s ms", m1, m2, m3);
-			hud_add(h, "dec/f c=%lu r=%lu s=%lu h=%lu m=%lu e=%lu",
-				(unsigned long)(k->calls / k->frames),
-				(unsigned long)(k->records / k->frames),
-				(unsigned long)(k->steps / k->frames),
-				(unsigned long)(k->hits / k->frames),
-				(unsigned long)(k->misses / k->frames),
-				(unsigned long)(k->evicts / k->frames));
-			if (g_last_pvr_ok)
-				hud_add(h, "PVR a reg=%lu.%03lu rnd=%lu.%03lu ms",
-					(unsigned long)(k->sum_reg / k->frames / 1000000),
-					(unsigned long)((k->sum_reg / k->frames / 1000) % 1000),
-					(unsigned long)(k->sum_rnd / k->frames / 1000000),
-					(unsigned long)((k->sum_rnd / k->frames / 1000) % 1000));
-		} else {
-			hud_add(h, "CAP idle A=start 180f (30 warm)");
-		}
-	}
-	if (g_last_pvr_ok) {
-		hud_add(h, "PVR reg=%lu.%03lu rnd=%lu.%03lu fr=%lu.%03lu ms",
-			(unsigned long)(g_last_pvr.reg_last_time / 1000000),
-			(unsigned long)((g_last_pvr.reg_last_time / 1000) % 1000),
-			(unsigned long)(g_last_pvr.rnd_last_time / 1000000),
-			(unsigned long)((g_last_pvr.rnd_last_time / 1000) % 1000),
-			(unsigned long)(g_last_pvr.frame_last_time / 1000000),
-			(unsigned long)((g_last_pvr.frame_last_time / 1000) % 1000));
-		hud_add(h, "vtx=%luKB max=%luKB VRAM=%lu/%luKB",
-			(unsigned long)(g_last_pvr.vtx_buffer_used / 1024),
-			(unsigned long)(g_last_pvr.vtx_buffer_used_max / 1024),
-			(unsigned long)(lab_pvr_vram_used() / 1024),
-			(unsigned long)(lab_pvr_vram_peak() / 1024));
+		hud_add(h, "CAPTURE %lu frames (ms)", (unsigned long)k->frames);
+		hud_add(h, "%-7s%7s%7s%7s", "metric", "avg", "min", "max");
+		fmt_ms_pair(m1, sizeof(m1), k->sum_frame / k->frames);
+		fmt_ms_pair(m2, sizeof(m2), k->min_frame);
+		fmt_ms_pair(m3, sizeof(m3), k->max_frame);
+		hud_add(h, "%-7s%7s%7s%7s", "frame", m1, m2, m3);
+		fmt_ms_pair(m1, sizeof(m1), k->sum_render / k->frames);
+		fmt_ms_pair(m2, sizeof(m2), k->min_render);
+		fmt_ms_pair(m3, sizeof(m3), k->max_render);
+		hud_add(h, "%-7s%7s%7s%7s", "render", m1, m2, m3);
+		fmt_ms_pair(m1, sizeof(m1), k->sum_decode / k->frames);
+		fmt_ms_pair(m2, sizeof(m2), k->min_decode);
+		fmt_ms_pair(m3, sizeof(m3), k->max_decode);
+		hud_add(h, "%-7s%7s%7s%7s", "decode", m1, m2, m3);
+		hud_add(h, "dec/f: calls %lu  records %lu",
+			(unsigned long)(k->calls / k->frames),
+			(unsigned long)(k->records / k->frames));
+		hud_add(h, "      steps %lu  hits %lu",
+			(unsigned long)(k->steps / k->frames),
+			(unsigned long)(k->hits / k->frames));
+		hud_add(h, "     misses %lu  evicts %lu",
+			(unsigned long)(k->misses / k->frames),
+			(unsigned long)(k->evicts / k->frames));
+		ar = k->sum_reg / k->frames;
+		ax = k->sum_rnd / k->frames;
+		hud_add(h, "PVR avg TA %lu.%03lu raster %lu.%03lu",
+			(unsigned long)(ar / 1000000),
+			(unsigned long)((ar / 1000) % 1000),
+			(unsigned long)(ax / 1000000),
+			(unsigned long)((ax / 1000) % 1000));
+		hud_add(h, "verts %lu/%lu  drawn %d/%d",
+			geo + hv, vcap, drawn, req);
+		hud_add(h, "  geom %lu  hud %lu", geo, hv);
+		if (g_report_msg[0])
+			hud_add(h, "%s", g_report_msg);
 	} else {
-		hud_add(h, "VRAM=%lu/%luKB",
-			(unsigned long)(lab_pvr_vram_used() / 1024),
-			(unsigned long)(lab_pvr_vram_peak() / 1024));
+		f = g_last_frame_us;
+		r = g_last_render_us;
+		d = g_last_decode_us;
+		hud_add(h, "live frame %lu.%02lu ms", f / 1000, (f % 1000) / 10);
+		hud_add(h, "     render %lu.%02lu ms", r / 1000, (r % 1000) / 10);
+		hud_add(h, "     decode %lu.%02lu ms", d / 1000, (d % 1000) / 10);
+		if (st != ST_CAMERA) {
+			if (g_last_pvr_ok) {
+				hud_add(h, "PVR TA %lu.%03lu raster %lu.%03lu ms",
+					(unsigned long)(g_last_pvr.reg_last_time / 1000000),
+					(unsigned long)((g_last_pvr.reg_last_time / 1000) % 1000),
+					(unsigned long)(g_last_pvr.rnd_last_time / 1000000),
+					(unsigned long)((g_last_pvr.rnd_last_time / 1000) % 1000));
+				hud_add(h, "PVR frame %lu.%03lu ms",
+					(unsigned long)(g_last_pvr.frame_last_time / 1000000),
+					(unsigned long)((g_last_pvr.frame_last_time / 1000) % 1000));
+			}
+			hud_add(h, "texture VRAM %lu/%lu KB",
+				(unsigned long)(lab_pvr_vram_used() / 1024),
+				(unsigned long)(lab_pvr_vram_peak() / 1024));
+			hud_add(h, "decoder calls %lu  records %lu",
+				(unsigned long)g_last_dstats.calls,
+				(unsigned long)g_last_dstats.records);
+			hud_add(h, "  steps %lu hits %lu misses %lu",
+				(unsigned long)g_last_dstats.steps,
+				(unsigned long)g_last_dstats.hits,
+				(unsigned long)g_last_dstats.misses);
+			hud_add(h, "  evicts %lu cold %lu",
+				(unsigned long)g_last_dstats.evictions,
+				(unsigned long)g_last_dstats.cold);
+			if (active_cap) {
+				if (g_cap_warmup[st] > 0)
+					hud_add(h, "CAPTURING warmup %d frames",
+						g_cap_warmup[st]);
+				else
+					hud_add(h, "CAPTURING %lu/%d frames",
+						(unsigned long)k->frames,
+						CAP_FRAMES);
+			} else {
+				hud_add(h, "capture: A = 180 frames");
+			}
+			hud_add(h, "verts %lu/%lu  drawn %d/%d",
+				geo + hv, vcap, drawn, req);
+			hud_add(h, "  geom %lu  hud %lu", geo, hv);
+		}
 	}
-	(void)v;
 	(void)fr;
 }
 
@@ -707,6 +1098,14 @@ run_frame(int st, lab_cfg_t *c, uint64_t *frame_us_out,
 	float base_dist;
 	int rows, cols;
 	static lab_cfg_t *last_slots_cfg;
+
+	/* Captures belong to the settings they were started with: any
+	 * setting change invalidates the running/finished capture so the
+	 * HUD numbers always match the shown configuration. */
+	if (st != ST_CAMERA &&
+	    (g_cap_active[st] || g_cap[st].frames > 0) &&
+	    !cfg_same_settings(c, &g_cap_cfg[st]))
+		cap_reset(st);
 
 	if (!last_slots_cfg || c->cache_slots != last_slots_cfg->cache_slots) {
 		/* keep cache slots synchronized even if config was edited */
@@ -829,6 +1228,7 @@ run_frame(int st, lab_cfg_t *c, uint64_t *frame_us_out,
 	fr.ninst = need_geom ? fr.ninst : 0;
 	fr.method = c->method;
 	fr.flags = c->flags;
+	fr.hud_mode = c->hud_mode;
 	fr.light = (float)c->light_step / 10.0f;
 
 	if (st == ST_CAMERA)
@@ -925,7 +1325,7 @@ lab_loop(void)
 		memset(&g_cap[i], 0, sizeof(g_cap[i]));
 		g_cap_active[i] = 0;
 		g_cap_warmup[i] = 0;
-		g_cap_label[i][0] = 0;
+		memset(&g_cap_cfg[i], 0, sizeof(g_cap_cfg[i]));
 	}
 	lab_model_set_cache_slots(g_cfg[ST_MODELS].cache_slots);
 

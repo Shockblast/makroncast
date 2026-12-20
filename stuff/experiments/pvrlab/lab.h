@@ -10,8 +10,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define LAB_MAX_MODELS       5
-#define LAB_MAX_SKINS        3
+#define LAB_MAX_MODELS       6
+#define LAB_MAX_SKINS        6
 #define LAB_MAX_VERTS        1024
 #define LAB_MAX_GROUPS       64
 #define LAB_MAX_FRAMES       1024
@@ -89,6 +89,11 @@ typedef struct {
 } lab_decode_stats_t;
 
 typedef struct {
+	uint32_t first, count;
+	char name[16];
+} lab_group_t;
+
+typedef struct {
 	const lab_model_asset_t *asset;
 	int nxyz, nst, ntris, nglcmds, nframes, nskins, skinw, skinh;
 
@@ -106,7 +111,7 @@ typedef struct {
 	const uint8_t *mc_data;
 
 	/* group tables for both sources */
-	struct { uint32_t first, count; } groups[2][LAB_MAX_GROUPS];
+	lab_group_t groups[2][LAB_MAX_GROUPS];
 	int ngroups[2];
 
 	/* per-model MCMD2 frame cache */
@@ -132,6 +137,8 @@ extern int lab_models_ready;
 void lab_model_init_all(void);
 void lab_model_set_cache_slots(int slots);
 int lab_model_groups(const lab_model_t *m, lab_source_t src);
+const char *lab_model_group_name(const lab_model_t *m, lab_source_t src,
+				 int group);
 
 void lab_model_decode_stats_reset(lab_decode_stats_t *st);
 const uint8_t *lab_model_get_frame(lab_model_t *m, lab_source_t src,

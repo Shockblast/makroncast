@@ -22,18 +22,36 @@
 #define LAB_W 640
 #define LAB_H 480
 #define LAB_NEARCLIP 4.0f
-#define LAB_GLYPH_PX 16		/* 8x8 conchars cell rendered at 2x */
-#define LAB_GLYPH_ADV 18		/* 16 px glyph + 2 px gap */
+#define LAB_GLYPH_PX 8		/* conchars cell (engine PVR_GLYPH_PX) */
 #define LAB_GLYPH_UV 0.0625f
+/* Text scaling parity with engine R_DrawStringRow: one nearest-sampled
+ * pass (no bold), glyph box/advance/line pitch = (int)(8 * scale).
+ * Engine menu exposes 1x/1.5x/2x...; shipped mkq2.cfg uses 1.5x. */
+#define LAB_HUD_SCALE 1.0f
+#define LAB_GLYPH_SIZE ((int)(LAB_GLYPH_PX * LAB_HUD_SCALE))
+#define LAB_GLYPH_ADV LAB_GLYPH_SIZE
 #define LAB_2D_Z 1.0f
 #define LAB_HUD_X 48
 #define LAB_HUD_Y 24
-#define LAB_HUD_STEP 20
-#define LAB_HUD_PANEL_X 40
-#define LAB_HUD_PANEL_Y 16
-#define LAB_HUD_PANEL_W 560
+#define LAB_HUD_STEP LAB_GLYPH_SIZE
 #define LAB_HUD_MAX_Y 456
 #define LAB_DEG2U16(d) ((uint16_t)(int32_t)((d) * (65536.0f / 360.0f)))
+#define LAB_VBUF_SIZE (2 * 1024 * 1024)	/* per TA buffer (double-buffered) */
+#define LAB_VBUF_SAFETY 128		/* reserved verts (alignment/bg/etc.) */
+#define LAB_BG_QUAD_VERTS 6
+
+/* KOS vertex-DMA buffers, one per enabled list. pvr_set_vertbuf() splits
+ * each buffer into two per-frame halves (ram_target ping-pong); the usable
+ * per-frame payload is half - 64 bytes (KOS appends a 32B blank header in
+ * DMA mode + a 32B zero end-marker). Buffers are in main RAM. */
+#define LAB_DMA_OP_BYTES (1536 * 1024)
+#define LAB_DMA_TR_BYTES (1536 * 1024)
+#define LAB_DMA_PT_BYTES (512 * 1024)
+#define LAB_DMA_MARGIN 64		/* bytes reserved per half for KOS tails */
+
+static uint8_t g_dma_buf_op[LAB_DMA_OP_BYTES] __attribute__((aligned(32)));
+static uint8_t g_dma_buf_tr[LAB_DMA_TR_BYTES] __attribute__((aligned(32)));
+static uint8_t g_dma_buf_pt[LAB_DMA_PT_BYTES] __attribute__((aligned(32)));
 
 static pvr_ptr_t g_vram_tex[LAB_MAX_MODELS][LAB_MAX_SKINS][3];
 static pvr_ptr_t g_vram_font;
@@ -46,6 +64,18 @@ static int g_font_ok;
 static int g_pvr_ready;
 static size_t g_vram_used;
 static size_t g_vram_peak;
+static int g_vbuf_verts;
+static int g_model_glcmd_verts[LAB_MAX_MODELS];
+static int g_last_inst_req;
+static int g_last_inst_drawn;
+static int g_last_geo_verts;
+static int g_last_hud_verts;
+static int g_dma_mode;			/* current frame uses vertex DMA */
+static int g_dma_overflow;		/* a list tried to overrun its buffer */
+static int g_cur_list = PVR_LIST_NONE;
+static uint8_t *g_dma_start;
+static uint8_t *g_dma_write;
+static uint8_t *g_dma_end;
 
 /* screen-space cache from the base transform, replayed by the glow pass */
 static float g_sx[LAB_SUBMIT_MAX_INST][LAB_MAX_VERTS];
@@ -58,6 +88,134 @@ static shz_mat4x4_t g_view_mvp __attribute__((aligned(32)));
 
 size_t lab_pvr_vram_used(void) { return g_vram_used; }
 size_t lab_pvr_vram_peak(void) { return g_vram_peak; }
+int lab_pvr_last_inst_req(void) { return g_last_inst_req; }
+int lab_pvr_last_inst_drawn(void) { return g_last_inst_drawn; }
+int lab_pvr_last_geo_verts(void) { return g_last_geo_verts; }
+int lab_pvr_last_hud_verts(void) { return g_last_hud_verts; }
+int lab_pvr_vbuf_verts(void) { return g_vbuf_verts; }
+int lab_pvr_dma_overflow(void) { return g_dma_overflow; }
+void lab_pvr_dma_buf_kb(unsigned *op, unsigned *tr, unsigned *pt)
+{
+	if (op) *op = LAB_DMA_OP_BYTES / 1024;
+	if (tr) *tr = LAB_DMA_TR_BYTES / 1024;
+	if (pt) *pt = LAB_DMA_PT_BYTES / 1024;
+}
+
+static size_t
+lab_dma_list_bytes(int list)
+{
+	switch (list) {
+	case PVR_LIST_OP_POLY: return LAB_DMA_OP_BYTES;
+	case PVR_LIST_TR_POLY: return LAB_DMA_TR_BYTES;
+	case PVR_LIST_PT_POLY: return LAB_DMA_PT_BYTES;
+	default: return 0;
+	}
+}
+
+static uint32_t
+lab_dma_cap_blocks(int list)
+{
+	size_t total = lab_dma_list_bytes(list);
+	if (total < LAB_DMA_MARGIN * 2)
+		return 0;
+	return (uint32_t)((total / 2 - LAB_DMA_MARGIN) / 32);
+}
+
+static void
+lab_pvr_set_dma(int on)
+{
+	pvr_set_vertbuf(PVR_LIST_OP_POLY,
+		on ? (void *)g_dma_buf_op : NULL,
+		on ? LAB_DMA_OP_BYTES : 0);
+	pvr_set_vertbuf(PVR_LIST_TR_POLY,
+		on ? (void *)g_dma_buf_tr : NULL,
+		on ? LAB_DMA_TR_BYTES : 0);
+	pvr_set_vertbuf(PVR_LIST_PT_POLY,
+		on ? (void *)g_dma_buf_pt : NULL,
+		on ? LAB_DMA_PT_BYTES : 0);
+	g_dma_mode = on;
+}
+
+static void
+lab_list_begin(int list)
+{
+	pvr_list_begin(list);
+	g_cur_list = list;
+	if (g_dma_mode) {
+		size_t total = lab_dma_list_bytes(list);
+		size_t usable = total / 2 - LAB_DMA_MARGIN;
+		g_dma_start = (uint8_t *)pvr_vertbuf_tail(list);
+		g_dma_write = g_dma_start;
+		g_dma_end = g_dma_start + usable;
+	}
+}
+
+static void
+lab_list_finish(void)
+{
+	if (g_dma_mode) {
+		size_t bytes = (size_t)(g_dma_write - g_dma_start);
+		if (bytes > 0)
+			pvr_vertbuf_written(g_cur_list, bytes);
+	}
+	pvr_list_finish();
+	g_cur_list = PVR_LIST_NONE;
+}
+
+static void
+lab_put_raw(const void *data, size_t size)
+{
+	if (!g_dma_mode) {
+		pvr_prim(data, size);
+		return;
+	}
+	if (g_dma_write + size > g_dma_end) {
+		g_dma_overflow = 1;
+		return;
+	}
+	memcpy(g_dma_write, data, size);
+	g_dma_write += size;
+}
+
+static inline void
+lab_put_vertex(uint32_t flags, float x, float y, float z, float u, float v,
+	       uint32_t argb, uint32_t oargb)
+{
+	pvr_vertex_t *vp;
+
+	if (g_dma_mode) {
+		if (g_dma_write + sizeof(pvr_vertex_t) > g_dma_end) {
+			g_dma_overflow = 1;
+			return;
+		}
+		vp = (pvr_vertex_t *)g_dma_write;
+		g_dma_write += sizeof(pvr_vertex_t);
+	} else {
+		vp = pvr_dr_target(NULL);
+	}
+	vp->flags = flags;
+	vp->x = x; vp->y = y; vp->z = z;
+	vp->u = u; vp->v = v;
+	vp->argb = argb;
+	vp->oargb = oargb;
+	if (!g_dma_mode)
+		pvr_dr_commit(vp);
+}
+
+static inline void
+lab_put_sprite(const pvr_sprite_txr_t *sp)
+{
+	if (g_dma_mode) {
+		if (g_dma_write + sizeof(*sp) > g_dma_end) {
+			g_dma_overflow = 1;
+			return;
+		}
+		memcpy(g_dma_write, sp, sizeof(*sp));
+		g_dma_write += sizeof(*sp);
+	} else {
+		pvr_prim(sp, sizeof(*sp));
+	}
+}
 
 static uint32_t
 lab_pvr_fmt(uint8_t fmt)
@@ -98,6 +256,67 @@ lab_upload_tex(const lab_tex_t *t, pvr_ptr_t *vram, uint32_t *fmt,
 	return 1;
 }
 
+static int
+lab_glcmd_vertex_count(const lab_model_t *m)
+{
+	const int32_t *order;
+	int total = 0;
+
+	if (!m || !m->glcmds)
+		return 0;
+	order = m->glcmds;
+	for (;;) {
+		int count = *order++;
+		int fan;
+		if (count == 0)
+			break;
+		fan = count < 0;
+		if (fan)
+			count = -count;
+		if (count < 3 || count > 64) {
+			order += count * 3;
+			continue;
+		}
+		total += fan ? (count - 2) * 3 : count;
+		order += count * 3;
+	}
+	return total;
+}
+
+static int
+lab_hud_blocks_per_glyph(int mode)
+{
+	if (mode == LAB_HUD_SPRITE)
+		return 2;	/* 64-byte sprite packet = 2 TA 32-byte blocks */
+	if (mode == LAB_HUD_STRIP4)
+		return 4;	/* one zig-zag 4-vertex strip */
+	return 6;		/* two explicit triangles */
+}
+
+static int
+lab_hud_vertex_count(const lab_hud_t *hud, int mode)
+{
+	int i, j, n = 0;
+	int blocks = lab_hud_blocks_per_glyph(mode);
+
+	if (!hud || !g_font_ok)
+		return 0;
+	for (i = 0; i < hud->n; i++) {
+		const char *s = hud->line[i];
+		int y = LAB_HUD_Y + i * LAB_HUD_STEP;
+		if (y + LAB_GLYPH_SIZE + 1 > LAB_HUD_MAX_Y)
+			break;
+		for (j = 0; s[j] && j < LAB_HUD_COLS; j++) {
+			unsigned char ch = (unsigned char)s[j];
+			if (ch < 32 || ch >= 128)
+				ch = '?';
+			if (ch != ' ')
+				n += blocks;
+		}
+	}
+	return n;
+}
+
 int
 lab_pvr_init(void)
 {
@@ -111,15 +330,24 @@ lab_pvr_init(void)
 	params.opb_sizes[2] = PVR_BINSIZE_16;
 	params.opb_sizes[3] = PVR_BINSIZE_0;
 	params.opb_sizes[4] = PVR_BINSIZE_16;
-	params.vertex_buf_size = 1024 * 1024;
-	params.dma_enabled = 0;
+	params.vertex_buf_size = LAB_VBUF_SIZE;
+	/* DMA-capable KOS mode: a list without pvr_set_vertbuf() falls back
+	 * to direct SQ submission, so the lab can switch SQ <-> DMA at
+	 * runtime with LAB_F_DMA. Non-DMA mode uses the hybrid path. */
+	params.dma_enabled = 1;
 	params.fsaa_enabled = 0;
 	params.autosort_disabled = 0;
 	params.opb_overflow_count = 4;
 	params.vbuf_doublebuf_disabled = 0;
 	if (pvr_init(&params) < 0)
 		return -1;
-	pvr_set_bg_color(0.5f, 0.5f, 0.5f);
+	pvr_set_bg_color(0.0f, 0.0f, 0.0f);
+	g_vbuf_verts = LAB_VBUF_SIZE / (int)sizeof(pvr_vertex_t);
+	for (i = 0; i < lab_num_models && i < LAB_MAX_MODELS; i++)
+		g_model_glcmd_verts[i] =
+			lab_glcmd_vertex_count(&lab_model_state[i]);
+	g_last_inst_req = g_last_inst_drawn = 0;
+	g_last_geo_verts = g_last_hud_verts = 0;
 	g_pvr_ready = 1;
 
 	for (i = 0; i < lab_num_models; i++) {
@@ -274,26 +502,20 @@ lab_emit_glcmds(const lab_model_t *m, int inst, const float *verts,
 				    !g_vis[inst][i2])
 					continue;
 				for (k = 0; k < 3; k++) {
-					pvr_vertex_t *vp = pvr_dr_target(NULL);
-					vp->flags = (k == 2) ?
-						PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-					vp->x = g_sx[inst][idx[k]];
-					vp->y = g_sy[inst][idx[k]];
-					vp->z = g_sz[inst][idx[k]];
-					{
-						const int32_t *q;
-						float u, v;
-						if (k == 0) q = order;
-						else if (k == 1) q = order + i * 3;
-						else q = order + (i + 1) * 3;
-						memcpy(&u, &q[0], 4);
-						memcpy(&v, &q[1], 4);
-						vp->u = u;
-						vp->v = v;
-					}
-					vp->argb = colors ? colors[idx[k]] : 0xffffffffU;
-					vp->oargb = 0;
-					pvr_dr_commit(vp);
+					const int32_t *q;
+					float u, v;
+					if (k == 0) q = order;
+					else if (k == 1) q = order + i * 3;
+					else q = order + (i + 1) * 3;
+					memcpy(&u, &q[0], 4);
+					memcpy(&v, &q[1], 4);
+					lab_put_vertex((k == 2) ? PVR_CMD_VERTEX_EOL :
+						       PVR_CMD_VERTEX,
+						g_sx[inst][idx[k]],
+						g_sy[inst][idx[k]],
+						g_sz[inst][idx[k]], u, v,
+						colors ? colors[idx[k]] : 0xffffffffU,
+						0);
 				}
 				total += 3;
 			}
@@ -310,20 +532,17 @@ lab_emit_glcmds(const lab_model_t *m, int inst, const float *verts,
 			if (allvis) {
 				for (i = 0; i < count; i++) {
 					int xyz = order[i * 3 + 2];
-					pvr_vertex_t *vp = pvr_dr_target(NULL);
 					float u, v;
 					memcpy(&u, &order[i * 3], 4);
 					memcpy(&v, &order[i * 3 + 1], 4);
-					vp->flags = (i == count - 1) ?
-						PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-					vp->x = g_sx[inst][xyz];
-					vp->y = g_sy[inst][xyz];
-					vp->z = g_sz[inst][xyz];
-					vp->u = u;
-					vp->v = v;
-					vp->argb = colors ? colors[xyz] : 0xffffffffU;
-					vp->oargb = 0;
-					pvr_dr_commit(vp);
+					lab_put_vertex((i == count - 1) ?
+						       PVR_CMD_VERTEX_EOL :
+						       PVR_CMD_VERTEX,
+						g_sx[inst][xyz],
+						g_sy[inst][xyz],
+						g_sz[inst][xyz], u, v,
+						colors ? colors[xyz] : 0xffffffffU,
+						0);
 				}
 				total += count;
 			}
@@ -358,17 +577,11 @@ lab_emit_mask(const lab_model_asset_t *ma, const lab_model_t *m, int inst,
 		if (!ok)
 			continue;
 		for (k = 0; k < 3; k++) {
-			pvr_vertex_t *vp = pvr_dr_target(NULL);
-			vp->flags = (k == 2) ?
-				PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-			vp->x = g_sx[inst][xyz[k]];
-			vp->y = g_sy[inst][xyz[k]];
-			vp->z = g_sz[inst][xyz[k]];
-			vp->u = u[k];
-			vp->v = v[k];
-			vp->argb = 0xffffffffU;
-			vp->oargb = 0;
-			pvr_dr_commit(vp);
+			lab_put_vertex((k == 2) ? PVR_CMD_VERTEX_EOL :
+				       PVR_CMD_VERTEX,
+				g_sx[inst][xyz[k]], g_sy[inst][xyz[k]],
+				g_sz[inst][xyz[k]], u[k], v[k],
+				0xffffffffU, 0);
 		}
 		total += 3;
 	}
@@ -404,7 +617,6 @@ lab_bg_quad(void)
 {
 	pvr_poly_cxt_t cxt;
 	pvr_poly_hdr_t hdr;
-	pvr_vertex_t *vp;
 	static const float xs[4] = { 0, LAB_W, LAB_W, 0 };
 	static const float ys[4] = { 0, 0, LAB_H, LAB_H };
 	static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
@@ -414,78 +626,97 @@ lab_bg_quad(void)
 		PVR_TXRENV_MODULATE, PVR_BLEND_ONE, PVR_BLEND_ZERO,
 		1, 0, 1);
 	pvr_poly_compile(&hdr, &cxt);
-	pvr_prim(&hdr, sizeof(hdr));
+	lab_put_raw(&hdr, sizeof(hdr));
 	/* Two explicit triangles, depth far behind models. */
 	for (t = 0; t < 2; t++) {
 		for (k = 0; k < 3; k++) {
 			int vi = idx[t * 3 + k];
-			vp = pvr_dr_target(NULL);
-			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL
-					     : PVR_CMD_VERTEX;
-			vp->x = xs[vi]; vp->y = ys[vi]; vp->z = 0.0001f;
-			vp->u = 0; vp->v = 0;
-			vp->argb = 0xff808080U; vp->oargb = 0;
-			pvr_dr_commit(vp);
+			lab_put_vertex((k == 2) ? PVR_CMD_VERTEX_EOL :
+				       PVR_CMD_VERTEX,
+				xs[vi], ys[vi], 0.0001f, 0, 0,
+				0xff000000U, 0);
 		}
 	}
 }
 
 static void
-lab_solid_quad(float x0, float y0, float x1, float y1, uint32_t argb)
-{
-	pvr_vertex_t *vp;
-	int tri, k;
-	float xs[4], ys[4];
-	int idx[6] = { 0, 1, 2, 0, 2, 3 };
-
-	xs[0] = x0; ys[0] = y0;
-	xs[1] = x1; ys[1] = y0;
-	xs[2] = x1; ys[2] = y1;
-	xs[3] = x0; ys[3] = y1;
-	for (tri = 0; tri < 2; tri++) {
-		for (k = 0; k < 3; k++) {
-			int vi = idx[tri * 3 + k];
-			vp = pvr_dr_target(NULL);
-			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-			vp->x = xs[vi]; vp->y = ys[vi];
-			vp->z = LAB_2D_Z; vp->u = 0; vp->v = 0;
-			vp->argb = argb; vp->oargb = 0;
-			pvr_dr_commit(vp);
-		}
-	}
-}
-
-static void
-lab_hud_draw(const lab_hud_t *hud)
+lab_hud_draw(const lab_hud_t *hud, int mode)
 {
 	pvr_poly_cxt_t cxt;
 	pvr_poly_hdr_t hdr;
-	pvr_vertex_t *vp;
-	int i, j, pass;
-	int panel_h;
-	uint32_t bg = 0xff000000U;	/* CRT: opaque black panel */
+	int i, j;
 	uint32_t white = 0xffffffffU;
 
 	if (!hud || hud->n <= 0)
 		return;
-	panel_h = 12 + hud->n * LAB_HUD_STEP;
-	if (LAB_HUD_PANEL_Y + panel_h > LAB_HUD_MAX_Y)
-		panel_h = LAB_HUD_MAX_Y - LAB_HUD_PANEL_Y;
-
-	/* opaque dark panel inside CRT safe area (two triangles) */
-	lab_pvr_begin_header(&cxt, PVR_LIST_PT_POLY, 0, 0, 0, 0,
-		PVR_TXRENV_MODULATE, PVR_BLEND_SRCALPHA,
-		PVR_BLEND_INVSRCALPHA, 0, 1, 1);
-	pvr_poly_compile(&hdr, &cxt);
-	pvr_prim(&hdr, sizeof(hdr));
-	lab_solid_quad((float)LAB_HUD_PANEL_X, (float)LAB_HUD_PANEL_Y,
-		(float)(LAB_HUD_PANEL_X + LAB_HUD_PANEL_W),
-		(float)(LAB_HUD_PANEL_Y + panel_h), bg);
-
 	if (!g_font_ok)
 		return;
 
-	/* crisp text: nearest sampling, bold by drawing each glyph at x and x+1 */
+	/* Engine R_DrawStringRow parity: nearest sampling, ONE pass, glyph
+	 * box = (int)(8 * scale). Three equivalent glyph forms for A/B:
+	 *  - TRIS6:  2 explicit triangles (baseline).
+	 *  - STRIP4: 1 four-vertex zig-zag strip TL,TR,BL,BR (shares the
+	 *            TR-BL diagonal; perimeter order TL,TR,BR,BL would share
+	 *            an edge and leave a triangular gap).
+	 *  - SPRITE: 1 64-byte TA sprite packet (fourth corner derived from
+	 *            the plane of the first three; compact 16-bit UV exact
+	 *            for 1/16 glyph cells). */
+	if (mode == LAB_HUD_SPRITE) {
+		pvr_sprite_cxt_t sc;
+		pvr_sprite_hdr_t shdr;
+
+		pvr_sprite_cxt_txr(&sc, PVR_LIST_PT_POLY, g_fmt_font,
+			lab_font_tex.w, lab_font_tex.h, g_vram_font,
+			PVR_FILTER_NEAREST);
+		sc.txr.env = PVR_TXRENV_REPLACE;
+		sc.txr.alpha = 0;
+		sc.txr.uv_clamp = PVR_UVCLAMP_UV;
+		sc.gen.culling = PVR_CULLING_NONE;
+		sc.blend.src = PVR_BLEND_SRCALPHA;
+		sc.blend.dst = PVR_BLEND_INVSRCALPHA;
+		sc.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+		sc.depth.write = PVR_DEPTHWRITE_DISABLE;
+		pvr_sprite_compile(&shdr, &sc);
+		lab_put_raw(&shdr, sizeof(shdr));
+		for (i = 0; i < hud->n; i++) {
+			const char *s = hud->line[i];
+			int y = LAB_HUD_Y + i * LAB_HUD_STEP;
+			if (y + LAB_GLYPH_SIZE + 1 > LAB_HUD_MAX_Y)
+				break;
+			for (j = 0; s[j] && j < LAB_HUD_COLS; j++) {
+				unsigned char ch = (unsigned char)s[j];
+				float u0, v0, u1, v1;
+				float x0, x1, y0, y1;
+				pvr_sprite_txr_t sp;
+				if (ch < 32 || ch >= 128)
+					ch = '?';
+				if (ch == ' ')
+					continue;
+				u0 = (ch & 15) * LAB_GLYPH_UV;
+				v0 = (ch >> 4) * LAB_GLYPH_UV;
+				u1 = u0 + LAB_GLYPH_UV;
+				v1 = v0 + LAB_GLYPH_UV;
+				x0 = (float)(LAB_HUD_X + j * LAB_GLYPH_ADV);
+				x1 = x0 + LAB_GLYPH_SIZE;
+				y0 = (float)y;
+				y1 = y0 + LAB_GLYPH_SIZE;
+				sp.flags = PVR_CMD_VERTEX_EOL;
+				/* A=bottom-left, B=top-left, C=top-right, D=bottom-right
+				 * (same corner order as KOS bumpmap sprite example). */
+				sp.ax = x0; sp.ay = y1; sp.az = LAB_2D_Z;
+				sp.bx = x0; sp.by = y0; sp.bz = LAB_2D_Z;
+				sp.cx = x1; sp.cy = y0; sp.cz = LAB_2D_Z;
+				sp.dx = x1; sp.dy = y1;
+				sp.dummy = 0;
+				sp.auv = PVR_PACK_16BIT_UV(u0, v1);
+				sp.buv = PVR_PACK_16BIT_UV(u0, v0);
+				sp.cuv = PVR_PACK_16BIT_UV(u1, v0);
+				lab_put_sprite(&sp);
+			}
+		}
+		return;
+	}
+
 	{
 		pvr_poly_cxt_t *c = &cxt;
 		pvr_poly_cxt_txr(c, PVR_LIST_PT_POLY, g_fmt_font,
@@ -500,17 +731,21 @@ lab_hud_draw(const lab_hud_t *hud)
 		c->depth.comparison = PVR_DEPTHCMP_ALWAYS;
 		c->depth.write = PVR_DEPTHWRITE_DISABLE;
 		pvr_poly_compile(&hdr, c);
-		pvr_prim(&hdr, sizeof(hdr));
+		lab_put_raw(&hdr, sizeof(hdr));
 	}
 	for (i = 0; i < hud->n; i++) {
 		const char *s = hud->line[i];
 		int y = LAB_HUD_Y + i * LAB_HUD_STEP;
-		if (y + LAB_GLYPH_PX + 1 > LAB_HUD_MAX_Y)
+		if (y + LAB_GLYPH_SIZE + 1 > LAB_HUD_MAX_Y)
 			break;
 		for (j = 0; s[j] && j < LAB_HUD_COLS; j++) {
 			unsigned char ch = (unsigned char)s[j];
 			float u0, v0, u1, v1;
 			float x0, x1, y0, y1;
+			static const int qidx[6] = { 0, 1, 2, 0, 2, 3 };
+			static const int qidx4[4] = { 0, 1, 3, 2 };
+			float qu[4], qv[4], qx[4], qy[4];
+			int k;
 			if (ch < 32 || ch >= 128)
 				ch = '?';
 			if (ch == ' ')
@@ -520,30 +755,39 @@ lab_hud_draw(const lab_hud_t *hud)
 			u1 = u0 + LAB_GLYPH_UV;
 			v1 = v0 + LAB_GLYPH_UV;
 			x0 = (float)(LAB_HUD_X + j * LAB_GLYPH_ADV);
-			x1 = x0 + LAB_GLYPH_PX;
+			x1 = x0 + LAB_GLYPH_SIZE;
 			y0 = (float)y;
-			y1 = y0 + LAB_GLYPH_PX;
-			for (pass = 0; pass < 2; pass++) {
-				float ox = x0 + (float)pass;
-				float ex = x1 + (float)pass;
-				float oy = y0 + (float)pass;
-				float ey = y1 + (float)pass;
-				vp = pvr_dr_target(NULL);
-				vp->flags = PVR_CMD_VERTEX; vp->x = ox; vp->y = oy;
-				vp->z = LAB_2D_Z; vp->u = u0; vp->v = v0;
-				vp->argb = white; vp->oargb = 0; pvr_dr_commit(vp);
-				vp = pvr_dr_target(NULL);
-				vp->flags = PVR_CMD_VERTEX; vp->x = ex; vp->y = oy;
-				vp->z = LAB_2D_Z; vp->u = u1; vp->v = v0;
-				vp->argb = white; vp->oargb = 0; pvr_dr_commit(vp);
-				vp = pvr_dr_target(NULL);
-				vp->flags = PVR_CMD_VERTEX; vp->x = ex; vp->y = ey;
-				vp->z = LAB_2D_Z; vp->u = u1; vp->v = v1;
-				vp->argb = white; vp->oargb = 0; pvr_dr_commit(vp);
-				vp = pvr_dr_target(NULL);
-				vp->flags = PVR_CMD_VERTEX_EOL; vp->x = ox; vp->y = ey;
-				vp->z = LAB_2D_Z; vp->u = u0; vp->v = v1;
-				vp->argb = white; vp->oargb = 0; pvr_dr_commit(vp);
+			y1 = y0 + LAB_GLYPH_SIZE;
+			/* quad indices: 0=TL, 1=TR, 2=BR, 3=BL */
+			qu[0] = u0; qv[0] = v0;
+			qu[1] = u1; qv[1] = v0;
+			qu[2] = u1; qv[2] = v1;
+			qu[3] = u0; qv[3] = v1;
+			qx[0] = x0; qy[0] = y0;
+			qx[1] = x1; qy[1] = y0;
+			qx[2] = x1; qy[2] = y1;
+			qx[3] = x0; qy[3] = y1;
+			if (mode == LAB_HUD_STRIP4) {
+				for (k = 0; k < 4; k++) {
+					int vi = qidx4[k];
+					lab_put_vertex((k == 3) ?
+						PVR_CMD_VERTEX_EOL :
+						PVR_CMD_VERTEX,
+						qx[vi], qy[vi], LAB_2D_Z,
+						qu[vi], qv[vi], white, 0);
+				}
+			} else {
+				int t;
+				for (t = 0; t < 2; t++) {
+					for (k = 0; k < 3; k++) {
+						int vi = qidx[t * 3 + k];
+						lab_put_vertex((k == 2) ?
+							PVR_CMD_VERTEX_EOL :
+							PVR_CMD_VERTEX,
+							qx[vi], qy[vi], LAB_2D_Z,
+							qu[vi], qv[vi], white, 0);
+					}
+				}
 			}
 		}
 	}
@@ -558,7 +802,7 @@ lab_pvr_header_op(int model, int skin, int tex_slot, int textured)
 		textured, PVR_TXRENV_MODULATE, PVR_BLEND_ONE, PVR_BLEND_ZERO,
 		1, 0, 1);
 	pvr_poly_compile(&hdr, &cxt);
-	pvr_prim(&hdr, sizeof(hdr));
+	lab_put_raw(&hdr, sizeof(hdr));
 }
 
 static void
@@ -572,7 +816,7 @@ lab_pvr_header_tr(int model, int skin, int tex_slot, int textured,
 		combined ? PVR_BLEND_SRCALPHA : PVR_BLEND_ONE,
 		PVR_BLEND_ONE, 0, 0, 0);
 	pvr_poly_compile(&hdr, &cxt);
-	pvr_prim(&hdr, sizeof(hdr));
+	lab_put_raw(&hdr, sizeof(hdr));
 }
 
 void
@@ -588,20 +832,102 @@ lab_pvr_render(const lab_draw_frame_t *fr, const lab_hud_t *hud)
 	int is_vertex = (fr->method == LAB_GLOW_VERTEX_WEIGHT);
 	int combined = (fr->method == LAB_GLOW_COMBINED_MASK);
 	int lit = light_on ? (int)(fr->light * 255.0f + 0.5f) : 255;
+	int use_glow_mask;
+	int allowed[LAB_SUBMIT_MAX_INST];
+	int req = 0, drawn = 0;
+	int planned = 0, budget_cap;
+	int op_planned, tr_planned;
+	uint32_t dma_op_cap, dma_tr_cap, dma_pt_cap;
+	int want_dma = (fr->flags & LAB_F_DMA) ? 1 : 0;
+	int draw_hud = 1;
+	int hud_v, geo_verts;
 
-	if (!g_pvr_ready)
+	g_dma_overflow = 0;
+	if (!g_pvr_ready) {
+		g_last_inst_req = 0;
+		g_last_inst_drawn = 0;
+		g_last_geo_verts = 0;
+		g_last_hud_verts = 0;
 		return;
+	}
 	if (lit < 0) lit = 0;
 	if (lit > 255) lit = 255;
 
+	need_glow = glow_on && !is_vertex && fr->ninst > 0;
+	use_glow_mask = need_glow && mask_on &&
+		(fr->method == LAB_GLOW_SEPARATE_MASK ||
+		 fr->method == LAB_GLOW_COMBINED_MASK);
+
+	/* Vertex-buffer budget: HUD + bg quad + safety are reserved, then
+	 * whole instances are admitted only while their worst-case vertex
+	 * count fits. The estimate is an upper bound (visibility may skip
+	 * more), and instances are never split mid-strip. */
+	hud_v = lab_hud_vertex_count(hud, fr->hud_mode);
+	dma_op_cap = lab_dma_cap_blocks(PVR_LIST_OP_POLY);
+	dma_tr_cap = lab_dma_cap_blocks(PVR_LIST_TR_POLY);
+	dma_pt_cap = lab_dma_cap_blocks(PVR_LIST_PT_POLY);
+	if (want_dma && (uint32_t)(1 + hud_v + 4) > dma_pt_cap) {
+		draw_hud = 0;
+		hud_v = 0;
+	}
+	budget_cap = g_vbuf_verts - hud_v - LAB_BG_QUAD_VERTS -
+		LAB_VBUF_SAFETY;
+	if (budget_cap < 0)
+		budget_cap = 0;
+	op_planned = 1 + LAB_BG_QUAD_VERTS;	/* bg header + quad */
+	tr_planned = 0;
+	for (i = 0; i < fr->ninst && i < LAB_SUBMIT_MAX_INST; i++) {
+		const lab_draw_inst_t *di = &fr->inst[i];
+		const lab_model_asset_t *ma;
+		int skin = di->skin;
+		int cost = 0, op_cost = 0, tr_cost = 0;
+
+		allowed[i] = 0;
+		if (di->model < 0 || di->model >= lab_num_models)
+			continue;
+		req++;
+		ma = &lab_models[di->model];
+		if (skin < 0 || skin >= ma->nskins)
+			skin = 0;
+		if (base_on) {
+			op_cost = 1 + g_model_glcmd_verts[di->model];
+			cost += g_model_glcmd_verts[di->model];
+		}
+		if (need_glow) {
+			if (use_glow_mask) {
+				int nt = lab_mask_for_skin(ma, skin, NULL);
+				tr_cost = 1 + (nt > 0 ? nt * 3 : 0);
+				if (nt > 0)
+					cost += nt * 3;
+			} else {
+				tr_cost = 1 + g_model_glcmd_verts[di->model];
+				cost += g_model_glcmd_verts[di->model];
+			}
+		}
+		if (planned + cost > budget_cap)
+			continue;
+		if (want_dma &&
+		    (uint32_t)(op_planned + op_cost + 4) > dma_op_cap)
+			continue;
+		if (want_dma &&
+		    (uint32_t)(tr_planned + tr_cost + 4) > dma_tr_cap)
+			continue;
+		allowed[i] = 1;
+		planned += cost;
+		op_planned += op_cost;
+		tr_planned += tr_cost;
+		drawn++;
+	}
+
+	geo_verts = LAB_BG_QUAD_VERTS;
 	lab_view_setup(fr->cam_yaw, fr->cam_pitch, fr->cam_dist);
 	pvr_wait_ready();
+	if (want_dma != g_dma_mode)
+		lab_pvr_set_dma(want_dma);
 	pvr_scene_begin();
 
-	need_glow = glow_on && !is_vertex && fr->ninst > 0;
-
 	/* OP list */
-	pvr_list_begin(PVR_LIST_OP_POLY);
+	lab_list_begin(PVR_LIST_OP_POLY);
 	lab_bg_quad();
 
 	for (i = 0; i < fr->ninst && i < LAB_SUBMIT_MAX_INST; i++) {
@@ -609,6 +935,8 @@ lab_pvr_render(const lab_draw_frame_t *fr, const lab_hud_t *hud)
 		const lab_model_t *m;
 		const lab_model_asset_t *ma;
 		int skin = di->skin;
+		if (!allowed[i])
+			continue;
 		if (di->model < 0 || di->model >= lab_num_models)
 			continue;
 		m = &lab_model_state[di->model];
@@ -637,20 +965,22 @@ lab_pvr_render(const lab_draw_frame_t *fr, const lab_hud_t *hud)
 		{
 			int slot = combined ? 2 : 0;
 			lab_pvr_header_op(di->model, skin, slot, tex_on);
-			lab_emit_glcmds(m, i, di->verts, di->scale, di->pos,
-				g_vcol);
+			geo_verts += lab_emit_glcmds(m, i, di->verts,
+				di->scale, di->pos, g_vcol);
 		}
 	}
-	pvr_list_finish();
+	lab_list_finish();
 
 	if (need_glow) {
-		pvr_list_begin(PVR_LIST_TR_POLY);
-		for (i = 0; i < fr->ninst; i++) {
+		lab_list_begin(PVR_LIST_TR_POLY);
+		for (i = 0; i < fr->ninst && i < LAB_SUBMIT_MAX_INST; i++) {
 			const lab_draw_inst_t *di = &fr->inst[i];
 			const lab_model_t *m;
 			const lab_model_asset_t *ma;
 			int skin = di->skin;
 			int slot;
+			if (!allowed[i])
+				continue;
 			if (di->model < 0 || di->model >= lab_num_models)
 				continue;
 			m = &lab_model_state[di->model];
@@ -660,23 +990,28 @@ lab_pvr_render(const lab_draw_frame_t *fr, const lab_hud_t *hud)
 			slot = combined ? 2 : 1;
 			lab_pvr_header_tr(di->model, skin, slot, tex_on,
 				combined);
-			if (mask_on && (fr->method == LAB_GLOW_SEPARATE_MASK ||
-					fr->method == LAB_GLOW_COMBINED_MASK)) {
-				lab_emit_mask(ma, m, i, skin);
+			if (use_glow_mask) {
+				geo_verts += lab_emit_mask(ma, m, i, skin);
 			} else {
-				lab_emit_glcmds(m, i, di->verts, di->scale,
-					di->pos, NULL);
+				geo_verts += lab_emit_glcmds(m, i, di->verts,
+					di->scale, di->pos, NULL);
 			}
 		}
-		pvr_list_finish();
+		lab_list_finish();
 	}
 
 	/* PT HUD (also guarantees a list after empty decode-only frames) */
-	pvr_list_begin(PVR_LIST_PT_POLY);
-	lab_hud_draw(hud);
-	pvr_list_finish();
+	lab_list_begin(PVR_LIST_PT_POLY);
+	if (draw_hud)
+		lab_hud_draw(hud, fr->hud_mode);
+	lab_list_finish();
 
 	pvr_scene_finish();
+
+	g_last_inst_req = req;
+	g_last_inst_drawn = drawn;
+	g_last_geo_verts = geo_verts;
+	g_last_hud_verts = hud_v;
 }
 
 #endif /* PLATFORM_DC */

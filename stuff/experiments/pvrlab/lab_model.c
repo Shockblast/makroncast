@@ -310,6 +310,9 @@ lab_parse_md2_groups(lab_model_t *m)
 				int g = m->ngroups[LAB_SRC_MD2]++;
 				m->groups[LAB_SRC_MD2][g].first = cur_first;
 				m->groups[LAB_SRC_MD2][g].count = cur_count;
+				memcpy(m->groups[LAB_SRC_MD2][g].name, cur,
+				       sizeof(m->groups[LAB_SRC_MD2][g].name));
+				m->groups[LAB_SRC_MD2][g].name[15] = 0;
 			}
 			memcpy(cur, name, 17);
 			cur_first = (uint32_t)f;
@@ -322,6 +325,9 @@ lab_parse_md2_groups(lab_model_t *m)
 		int g = m->ngroups[LAB_SRC_MD2]++;
 		m->groups[LAB_SRC_MD2][g].first = cur_first;
 		m->groups[LAB_SRC_MD2][g].count = cur_count;
+		memcpy(m->groups[LAB_SRC_MD2][g].name, cur,
+		       sizeof(m->groups[LAB_SRC_MD2][g].name));
+		m->groups[LAB_SRC_MD2][g].name[15] = 0;
 	}
 }
 
@@ -338,6 +344,8 @@ lab_parse_mcmd_groups(lab_model_t *m)
 		int gi = m->ngroups[LAB_SRC_MCMD2]++;
 		m->groups[LAB_SRC_MCMD2][gi].first = rd32(p + 16);
 		m->groups[LAB_SRC_MCMD2][gi].count = rd32(p + 20);
+		memcpy(m->groups[LAB_SRC_MCMD2][gi].name, p, 16);
+		m->groups[LAB_SRC_MCMD2][gi].name[15] = 0;
 	}
 }
 
@@ -420,6 +428,14 @@ int
 lab_model_groups(const lab_model_t *m, lab_source_t src)
 {
 	return m->ngroups[src];
+}
+
+const char *
+lab_model_group_name(const lab_model_t *m, lab_source_t src, int group)
+{
+	if (!m || group < 0 || group >= m->ngroups[src])
+		return "?";
+	return m->groups[src][group].name;
 }
 
 void
