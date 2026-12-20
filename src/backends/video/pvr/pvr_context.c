@@ -30,6 +30,25 @@ static qboolean st_dirty = true;
 
 static pvr_poly_hdr_t st_hdr;
 
+/* Which header kind currently terminates the TA stream. Poly and sprite
+ * headers are both 32-byte packets with their own context/layout, so the
+ * cache must force a recompile when the draw path switches kind even if
+ * no GL-style state changed. */
+enum {
+	PVR_HDRK_NONE = 0,
+	PVR_HDRK_POLY,
+	PVR_HDRK_SPRITE
+};
+static int st_active_kind = PVR_HDRK_NONE;
+
+/* Separate key for sprite headers: text/2D can alternate between polygon
+ * quads and glyph sprites without invalidating each other's cache entry. */
+static image_t *st_sptex;
+static void *st_spvram;
+static uint32_t st_spfmt;
+static int st_spw, st_sph;
+static int st_splist = PVR_LIST_NONE;
+
 /* GL blend factor -> PVR blend mode (numeric GL constants used to stay free of
  * GLdc headers; values are the standard OpenGL ones). */
 static pvr_blend_mode_t PVR_MapBlend(int glfactor)
@@ -165,6 +184,13 @@ void PVR_ResetState(void)
 	st_depthtest = PVR_DEPTH_ON;                   /* world expects GEQUAL */
 	st_depthwrite = -1;                            /* auto: OP writes, TR doesn't */
 	st_cull = PVR_CULLING_NONE;                    /* alias restores it per entity */
+	st_sptex = NULL;
+	st_spvram = NULL;
+	st_spfmt = 0;
+	st_spw = 0;
+	st_sph = 0;
+	st_splist = PVR_LIST_NONE;
+	st_active_kind = PVR_HDRK_NONE;
 	st_dirty = true;
 }
 
@@ -233,7 +259,8 @@ void PVR_FlushState(void)
 	 * reclaimed by another texture, the pointer compares equal but the
 	 * compiled header still references the OLD VRAM (particles sampling
 	 * the blaster bolt skin is the observed symptom). */
-	if (!st_dirty && tex == st_lasttex && list == st_lastlist &&
+	if (st_active_kind == PVR_HDRK_POLY && !st_dirty &&
+	    tex == st_lasttex && list == st_lastlist &&
 	    curvram == st_lastvram && wantfmt == st_lastfmt &&
 	    wantw == st_lastw && wanth == st_lastgh)
 		return;
@@ -302,6 +329,86 @@ void PVR_FlushState(void)
 	st_lastw = wantw;
 	st_lastgh = wanth;
 	st_lastlist = list;
+	st_active_kind = PVR_HDRK_POLY;
+	st_dirty = false;
+}
+
+/* Compile and submit a sprite header for the current state/texture. Mirrors
+ * PVR_FlushState, but emits the 32-byte PVR_CMD_SPRITE global packet used
+ * for the 64-byte pvr_sprite_txr_t 2D packets (glyphs). The cache is
+ * independent from the polygon cache and st_active_kind handles the
+ * poly<->sprite switch so the TA never parses packets under a stale kind. */
+void PVR_FlushSpriteState(void)
+{
+	pvr_sprite_cxt_t cxt;
+	image_t *tex = pvr_bound_texture;
+	int list = pvr_frame_list;
+	void *curvram = (tex && tex->pvr_vram) ? tex->pvr_vram : NULL;
+	uint32_t wantfmt;
+	int wantw, wanth;
+
+	if (list == PVR_LIST_NONE)
+		return;
+
+	if (tex && curvram && !PVR_HeaderDimsOK(tex)) {
+		tex = NULL;
+		curvram = NULL;
+	}
+	wantfmt = tex ? tex->pvr_fmt : 0;
+	wantw = tex ? tex->upload_width : 0;
+	wanth = tex ? tex->upload_height : 0;
+
+	if (st_active_kind == PVR_HDRK_SPRITE && !st_dirty &&
+	    tex == st_sptex && curvram == st_spvram &&
+	    wantfmt == st_spfmt && wantw == st_spw && wanth == st_sph &&
+	    list == st_splist)
+		return;
+
+	if (tex && tex->pvr_vram) {
+		pvr_filter_mode_t filt = st_filter ? PVR_FILTER_BILINEAR
+						   : PVR_FILTER_NONE;
+		pvr_sprite_cxt_txr(&cxt, (pvr_list_t)list, (int)tex->pvr_fmt,
+				   (int)tex->upload_width, (int)tex->upload_height,
+				   (pvr_ptr_t)tex->pvr_vram, filt);
+		if (st_texenv == PVR_GL_REPLACE)
+			cxt.txr.env = PVR_TXRENV_REPLACE;
+		else if (st_texenv == PVR_TEXENV_MODULATEALPHA)
+			cxt.txr.env = PVR_TXRENV_MODULATEALPHA;
+		else
+			cxt.txr.env = PVR_TXRENV_MODULATE;
+		cxt.txr.alpha = (list == PVR_LIST_OP_POLY);
+		cxt.txr.uv_clamp = st_wrap ? PVR_UVCLAMP_UV : PVR_UVCLAMP_NONE;
+	} else {
+		pvr_sprite_cxt_col(&cxt, (pvr_list_t)list);
+	}
+
+	if (list != PVR_LIST_OP_POLY) {
+		cxt.blend.src = PVR_MapBlend(st_blendsrc);
+		cxt.blend.dst = PVR_MapBlend(st_blenddst);
+	}
+
+	cxt.depth.comparison = st_depthtest ? PVR_DEPTHCMP_GEQUAL
+					   : PVR_DEPTHCMP_ALWAYS;
+	if (st_depthwrite < 0)
+		cxt.depth.write = (list == PVR_LIST_TR_POLY) ?
+			PVR_DEPTHWRITE_DISABLE : PVR_DEPTHWRITE_ENABLE;
+	else
+		cxt.depth.write = st_depthwrite ? PVR_DEPTHWRITE_ENABLE
+						: PVR_DEPTHWRITE_DISABLE;
+
+	cxt.gen.culling = st_cull;
+	cxt.gen.fog_type = PVR_FOG_DISABLE;
+
+	pvr_sprite_compile(&st_hdr, &cxt);
+	pvr_prim(&st_hdr, sizeof(st_hdr));
+
+	st_sptex = tex;
+	st_spvram = curvram;
+	st_spfmt = wantfmt;
+	st_spw = wantw;
+	st_sph = wanth;
+	st_splist = list;
+	st_active_kind = PVR_HDRK_SPRITE;
 	st_dirty = false;
 }
 

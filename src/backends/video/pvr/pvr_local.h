@@ -384,7 +384,8 @@ void     PVR_ApplyTextureMode(void); /* map shared r_texturemode (magnify part o
 void     PVR_SetDepthTest(int enable_1_disable_0); /* per-poly depth test (GL parity) */
 void     PVR_SetDepthWrite(int mode); /* depth-write override, -1 = auto */
 void     PVR_SetCulling(int cull);         /* PVR_CULLING_* (alias MD2s only) */
-void     PVR_FlushState(void);            /* compile+submit header if dirty */
+void     PVR_FlushState(void);            /* compile+submit poly header if dirty */
+void     PVR_FlushSpriteState(void);      /* compile+submit 32B sprite header if dirty */
 void     PVR_ResetState(void);            /* invalidate header cache (frame start) */
 
 /*============================================================================

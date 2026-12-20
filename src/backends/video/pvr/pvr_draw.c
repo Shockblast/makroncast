@@ -3,10 +3,11 @@
  *
  * 2D drawing (HUD/menu/console) for the native PVR renderer (Fase 2).
  *
- * Screen-space quads emitted directly as pvr_vertex_t pixels (x/y are screen
- * coordinates, z = 1.0 puts the 2D in front) into the punch-through list.
- * Mirrors gl_draw.c's R_Draw* functions. Pics are VQ/paletted textures already
- * loaded by the shared loader (image->pvr_vram).
+ * Screen-space quads submitted into the punch-through list (z = 1.0).
+ * Untextured/pic quads use pvr_vertex_t pixels (two explicit triangles);
+ * glyphs use 64-byte TA sprites (one packet per glyph, no perspective
+ * correction). Mirrors gl_draw.c's R_Draw* functions. Pics are VQ/paletted
+ * textures already loaded by the shared loader (image->pvr_vram).
  */
 
 #include "pvr_local.h"
@@ -16,9 +17,10 @@
 
 image_t *draw_chars;   /* console font (pics/conchars) */
 
-/* 2D submit volume (diagnostic): quads + verts submitted through the
- * 2D quad emitters below. Read + reset once per frame by the metrics
- * publisher; the `pvr_stats` command reads them without resetting. */
+/* 2D submit volume (diagnostic): quads + TA 32-byte blocks submitted
+ * through the 2D emitters below. Polygon quads add 6 blocks (6 vertices),
+ * glyph sprites add 2 (64-byte packet). Read + reset once per frame by the
+ * metrics publisher; the `pvr_stats` command reads them without resetting. */
 static int pvr2d_quads;
 static int pvr2d_verts;
 
@@ -42,6 +44,30 @@ static qboolean PVR_Unfiltered2D(const image_t *img)
 	if (!lerplist)
 		return true;
 	return strstr(lerplist, img->name) == NULL;
+}
+
+/* Emit one screen-space glyph as a single 64-byte TA sprite packet in the
+ * PT list. Corners follow KOS's bumpmap sprite example: A=bottom-left,
+ * B=top-left, C=top-right, D=bottom-right (D's UV/attributes come from the
+ * plane through A/B/C). Screen y grows downward, so v0 is the top row.
+ * conchars cells are 1/16 UV steps: the 16-bit packed-UV truncation (upper
+ * 16 bits of each IEEE float) is exact for every glyph cell. */
+static void
+PVR_EmitGlyphSprite(float x0, float y0, float x1, float y1,
+		    float u0, float v0, float u1, float v1)
+{
+	pvr_sprite_txr_t sp;
+
+	sp.flags = PVR_CMD_VERTEX_EOL;
+	sp.ax = x0; sp.ay = y1; sp.az = PVR_2D_Z;
+	sp.bx = x0; sp.by = y0; sp.bz = PVR_2D_Z;
+	sp.cx = x1; sp.cy = y0; sp.cz = PVR_2D_Z;
+	sp.dx = x1; sp.dy = y1;
+	sp.dummy = 0;
+	sp.auv = PVR_PACK_16BIT_UV(u0, v1);
+	sp.buv = PVR_PACK_16BIT_UV(u0, v0);
+	sp.cuv = PVR_PACK_16BIT_UV(u1, v0);
+	pvr_prim(&sp, sizeof(sp));
 }
 
 /* Emit one textured 2D quad (2 triangles) into the PT list. */
@@ -395,8 +421,10 @@ void R_DrawPicScaledCol(int x, int y, const char *pic, float factor,
 
 void R_DrawCharScaled(int x, int y, int num, float scale)
 {
-	int row, col;
+	int row, col, gsize;
 	float frow, fcol, size, scaledSize;
+	float u0, v0, u1, v1;
+	qboolean unfiltered;
 
 	num &= PVR_CHANNEL_MAX;
 
@@ -409,30 +437,55 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	if (!draw_chars || !draw_chars->pvr_vram)
 		return;
 
+	scaledSize = PVR_GLYPH_PX * scale;
+	gsize = (int)scaledSize;
+	if (gsize <= 0)
+		return;
+
 	row = num >> 4;
 	col = num & 15;
 
 	frow = row * PVR_GLYPH_UV;
 	fcol = col * PVR_GLYPH_UV;
 	size = PVR_GLYPH_UV;
-	scaledSize = PVR_GLYPH_PX * scale;
+	u0 = draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl);
+	v0 = draw_chars->tl + frow * (draw_chars->th - draw_chars->tl);
+	u1 = draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl);
+	v1 = draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl);
 
-	PVR_Draw2DQuad(x, y, (int)scaledSize, (int)scaledSize, draw_chars,
-		       draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl),
-		       draw_chars->tl + frow * (draw_chars->th - draw_chars->tl),
-		       draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl),
-		       draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl));
+	unfiltered = PVR_Unfiltered2D(draw_chars);
+	if (unfiltered)
+		PVR_SetFilter(PVR_FILTER_NEAREST);
+
+	PVR_ListBegin(PVR_LIST_PT_POLY);
+	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
+	PVR_SetTexEnv(PVR_GL_REPLACE);             /* pic texel replaces vertex */
+	PVR_SetWrap(PVR_WRAP_CLAMP);               /* 0..1 glyph UVs */
+	PVR_BindTexture(draw_chars);
+	PVR_SetDepthTest(PVR_DEPTH_OFF);
+	PVR_FlushSpriteState();
+
+	PVR_EmitGlyphSprite((float)x, (float)y, (float)(x + gsize),
+			    (float)(y + gsize), u0, v0, u1, v1);
+#if ENABLE_METRICS
+	pvr2d_quads++;
+	pvr2d_verts += 2;
+#endif
+
+	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
+	if (unfiltered)
+		PVR_ApplyTextureMode();            /* restore user pref */
 }
 
-/* Row-batched text (see Draw_StringRow in vid.c): one TA state setup
- * for the whole run, then raw vertex emission per glyph. Pixel-identical
- * to N x R_DrawCharScaled calls: same UV math, same space skip, same
- * whole-row y cull, same int x accumulation. Spaces advance without
- * emitting. Wrap/filter handling mirrors PVR_Draw2DQuad (wrap inherited,
- * unfiltered decided once for the shared conchars texture). */
+/* Row-batched text (see Draw_StringRow in vid.c): one TA sprite-header
+ * setup for the whole run, then one 64-byte sprite packet per visible
+ * glyph. Pixel-identical to N x R_DrawCharScaled calls: same UV math,
+ * same space skip, same whole-row y cull, same int x accumulation.
+ * Spaces advance without emitting. Wrap/filter handling mirrors
+ * PVR_Draw2DQuad (wrap inherited, unfiltered decided once for the shared
+ * conchars texture). */
 void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, int xor)
 {
-	pvr_vertex_t *vp;
 	float fx, size, scaledSize;
 	float su, sv, shu, shv;
 	int i, row, col;
@@ -455,11 +508,11 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 	gsize = (int)scaledSize;
 	unfiltered = PVR_Unfiltered2D(draw_chars);
 
-	/* TA strip discipline: a header followed by zero verts (e.g. an
-	 * all-spaces console row) leaves an unterminated strip that wedges
-	 * the TA with no IRQ (no DONE ever arrives, every later wait_ready
-	 * times out). Flush lazily on the first visible glyph instead; empty
-	 * rows touch no TA state at all. */
+	/* TA state discipline: a header followed by zero primitives (e.g. an
+	 * all-spaces console row) leaves an unterminated strip/sprite stream
+	 * that wedges the TA with no IRQ (no DONE ever arrives, every later
+	 * wait_ready times out). Flush lazily on the first visible glyph
+	 * instead; empty rows touch no TA state at all. */
 	started = false;
 
 	su = draw_chars->sl;
@@ -493,7 +546,7 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 			PVR_BindTexture(draw_chars);
 			/* Same GL-parity depth-off as the quad emitters above. */
 			PVR_SetDepthTest(PVR_DEPTH_OFF);
-			PVR_FlushState();
+			PVR_FlushSpriteState();
 
 			started = true;
 		}
@@ -511,46 +564,11 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 		x1 = fx + gsize;
 		y1 = y + gsize;
 
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX;
-		vp->x = x0; vp->y = (float)y; vp->z = PVR_2D_Z;
-		vp->u = u0; vp->v = v0;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX;
-		vp->x = x1; vp->y = (float)y; vp->z = PVR_2D_Z;
-		vp->u = u1; vp->v = v0;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX_EOL;
-		vp->x = x1; vp->y = y1; vp->z = PVR_2D_Z;
-		vp->u = u1; vp->v = v1;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX;
-		vp->x = x0; vp->y = (float)y; vp->z = PVR_2D_Z;
-		vp->u = u0; vp->v = v0;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX;
-		vp->x = x1; vp->y = y1; vp->z = PVR_2D_Z;
-		vp->u = u1; vp->v = v1;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
-		vp = pvr_dr_target(NULL);
-		vp->flags = PVR_CMD_VERTEX_EOL;
-		vp->x = x0; vp->y = y1; vp->z = PVR_2D_Z;
-		vp->u = u0; vp->v = v1;
-		vp->argb = PVR_WHITE_ARGB; vp->oargb = 0;
-		pvr_dr_commit(vp);
+		PVR_EmitGlyphSprite(x0, (float)y, x1, y1, u0, v0, u1, v1);
 
 #if ENABLE_METRICS
 		pvr2d_quads++;
-		pvr2d_verts += 6;
+		pvr2d_verts += 2;
 #endif
 		fx += adv;
 	}
