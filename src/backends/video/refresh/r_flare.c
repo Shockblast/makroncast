@@ -264,6 +264,27 @@ qboolean R_IsFlareVisible(const vec3_t vieworg, const mk_flare_entry_t *flare) {
 }
 
 /*
+ * Optional cooked texture probe: ask the filesystem before R_FindImage so
+ * the next variant's expected miss doesn't emit "FS_LoadFile: open failed"
+ * + "LoadPVR: FS_LoadFile failed" on every renderer init. On DC the
+ * extensionless R_FindImage resolves to .pvr, so probe that exact name.
+ * PC always allows the lookup (its loader has no missing-file spam).
+ */
+static qboolean
+R_FlareVariantExists(const char *name)
+{
+#ifdef PLATFORM_DC
+	char pvr_name[MAX_QPATH];
+
+	Com_sprintf(pvr_name, sizeof(pvr_name), "%s.pvr", name);
+	return FS_FileExists(pvr_name);
+#else
+	(void)name;
+	return true;
+#endif
+}
+
+/*
  * R_LoadFlareTextures
  *
  * Loads the indexed glow/lens sprite variants (sprites/f_flareN,
@@ -288,6 +309,8 @@ void R_LoadFlareTextures(void)
 	for (i = 0; i < MAX_FLARE_TEX; i++)
 	{
 		Com_sprintf(name, sizeof(name), "sprites/f_flare%d", i);
+		if (!R_FlareVariantExists(name))
+			break;
 		r_flaretexs[i] = R_FindImage(name, it_pic);
 		if (!r_flaretexs[i])
 			break;
@@ -303,6 +326,8 @@ void R_LoadFlareTextures(void)
 	for (i = 0; i < MAX_FLARE_TEX; i++)
 	{
 		Com_sprintf(name, sizeof(name), "sprites/f_lens%d", i);
+		if (!R_FlareVariantExists(name))
+			break;
 		r_lenstexs[i] = R_FindImage(name, it_pic);
 		if (!r_lenstexs[i])
 			break;
