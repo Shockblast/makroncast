@@ -304,13 +304,7 @@ R_StripExt(const char *in, char *out, size_t outsize)
 /* MRU cache for R_FindImage (HUD/status pics resolve by name every
  * frame; the scan is linear over all slots with strip+strcmp per slot).
  * Direct-mapped by djb2(lookup_name). Hits verify by name so slot
- * reuse/wipe can never return a stale image; misses fall through.
- * 256 slots (Fase 7b): 64 thrashed with ~35 HUD names/frame (birthday
- * collisions → full linear scan per lookup ≈ 0.6ms each on SH-4;
- * crosshair alone read 0.66ms). 1024 in the 7c test (Fase 7c): 256 still
- * showed 13 scans/frame with 0 loads, so either capacity or systematic
- * misses -- this distinguishes it. 24KB BSS. Revert to 6 if the dump
- * doesn't move SCR_HUDLayout. */
+ * reuse/wipe can never return a stale image; misses fall through. */
 #define FINDIMAGE_CACHE_BITS 6
 #define FINDIMAGE_CACHE_SIZE (1u << FINDIMAGE_CACHE_BITS)
 
@@ -442,10 +436,10 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	 * will eventually call R_LoadImage from stb.c and perform 
 	 * the final hardware/buffer upload.
 	 */
-	/* TEMPORAL Fase 0b: per-asset load timing (real loads only --
-	 * the cache-hit paths above return before this point). Bytes are
-	 * the texel upload equivalent (asset dims x 16 bpp); VQ file bytes
-	 * are smaller, GD-ROM vs SH-4 attribution comes from the rate. */
+	/* Per-asset load timing (real loads only -- the cache-hit paths
+	 * above return before this point). Bytes are the texel upload
+	 * equivalent (asset dims x 16 bpp); VQ file bytes are smaller,
+	 * GD-ROM vs SH-4 attribution comes from the rate. */
 #if ENABLE_METRICS
 	mload_t0 = Sys_Milliseconds();
 #endif

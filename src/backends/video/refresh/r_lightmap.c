@@ -7,9 +7,8 @@
  * (world geometry in CPU memory) used by BOTH renderers: the GL build
  * uploads the lightmap data to texture atlas, the native-PVR build reads
  * surf->samples directly for per-vertex lighting. This function has no GL
- * calls; it only fills shared structures. Extracted from gl_lightmap.c in
- * the Fase 1 loader split; the GL-only atlas/upload code stays in
- * gl/gl_lightmap.c.
+ * calls; it only fills shared structures. The GL-only atlas/upload code
+ * stays in gl/gl_lightmap.c.
  */
 
 #include "r_shared.h"
@@ -52,7 +51,7 @@ LM_SegCross(float px1, float py1, float px2, float py2,
 
 /* Boundary test: point on (or epsilon-touching) any ring edge. Split
  * from LM_PointInside so the ear tip gate can demand strict interior
- * (centroid on the boundary grazes out: power2:7341). */
+ * (a centroid on the boundary must be rejected). */
 static int
 LM_PointOnEdge(float x, float y, const float *qx, const float *qy, int n)
 {
@@ -459,8 +458,8 @@ LM_EarDiagOK(const float *qx, const float *qy, int n, const int *alive,
 
 /* Full ear-tip verdict: flat rail tips (zero-area, tiling-preserving)
  * clip unconditionally; anything else needs a strictly-inside centroid
- * (a centroid on the boundary grazes out even when the diagonal only
- * touches: power2:7341), an empty triangle, and a contained diagonal.
+ * (a centroid on the boundary is rejected even when the diagonal only
+ * touches), an empty triangle, and a contained diagonal.
  * Returns 1 when the ear is safe to clip. */
 static int
 LM_EarTipOK(const float *qx, const float *qy, int n, const int *alive,

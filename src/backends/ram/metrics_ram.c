@@ -1,74 +1,30 @@
 /*
  * Makroncast - metrics_ram.c
  *
- * [Native Makroncast Module]
- *
- * RAM bridge: publishes memory gauges through the metrics subsystem.
- * Invoked once per frame from Metrics_DispatchAll (metrics_dispatcher.c).
+ * RAM bridge: publishes memory gauges through the metrics subsystem,
+ * invoked once per frame from Metrics_DispatchAll.
  *
  * Gauge naming convention: <TOPIC>_<Category>_<Detail>
- *   RAM_Pool_Total       total bytes used across all islands + managed heap
- *   RAM_Global_*         globals island (persistent globals + static buffers)
- *   RAM_Zone_*           the managed heap = Quake's classic "zone" allocator
- *   RAM_Hunk_*           hunk island (map data, models, collision, vis)
- *   SRAM_*               sound memory (2 MB AICA SRAM on DC, synthetic on PC)
- *   RAM_KOS_*            (DC only) heap used, sbrk peak, headroom, static
+ *   RAM_Pool_*   total bytes used across all islands + managed heap
+ *   RAM_Global_* globals island (persistent globals + static buffers)
+ *   RAM_Zone_*   managed heap (classic "zone" allocator)
+ *   RAM_Hunk_*   hunk island (map data, models, collision, vis)
+ *   SRAM_*       sound memory (2 MB AICA SRAM on DC, synthetic on PC)
+ *   RAM_KOS_*    (DC only) heap used, sbrk peak, headroom, static
  *
- * NOTE: the finer per-tag (RAM_TAG_*) and hunk sub-breakdown gauges were
- * removed - that granularity lives in ramcast's named regions/buffers
- * (inspect with mem_dumptag/mem_regions/mem_buffers in debug builds).
- * The mem_tags[] table below is retained ONLY so `mem_snapshot` / `mem_peaks` can report
- * tag growth between maps.
+ * Every island reports the uniform triad Used / Cap / Free.
+ * Per-bridge enable: cl_metrics_mem (0/1). This file is debug-only
+ * (linked via BRIDGE_METRICS_OBJS_ when MODE=debug); the cvar pointer
+ * lives in cvars_stub.c so the early return is safe in release too.
  *
- * Every island reports the uniform triad Used / Cap / Free so the overlay
- * does not need to remember where each pool lives.
- *
- * Per-bridge enable: cl_metrics_mem (0/1). When 0, no gauges are published
- * and the memory overlay shows nothing for the RAM category.
- *
- * NOTE: this file is debug-only (linked via BRIDGE_METRICS_OBJS_ when
- * MODE=debug). The cl_metrics_mem cvar pointer lives in cvars_stub.c and
- * is always linked, so the early-return is safe in release too.
- *
- * ── Tag -> pool residency ────────────────────────────────────────────
- * Islands are keyed by tag (ramcast Mem_BufferCreate(island, ..., tag)),
- * so Mem_GetIslandUsed(TAG_X) == Mem_GetUsedByTag(TAG_X) for any tag that
- * has a dedicated island. Where each tag's bytes actually live:
- *
- *   Hunk island (TAG_MAP):            everything from Hunk_Alloc -
- *                                     renderer model extradata (parsed
- *                                     brush lumps + lightmaps + per-load
- *                                     section scratch), parsed collision
- *                                     arrays (CM_GetHunkBytes), vis/PVS
- *                                     rows, per-map scratch.
- *                                     Raw BSP/MD2/SPR file buffers that
- *                                     went through FS_LoadFileHunk also
- *                                     land here (classic/dev paths).
- *                                     Reported by RAM_Hunk_* gauges.
- *   Hunk island (TAG_SURFACE_CACHE):  software surface cache buffer
- *                                     (sw_surf.c). NOT included in
- *                                     Mem_GetIslandUsed(TAG_MAP) - its tag
- *                                     differs from the island tag, so read
- *                                     it with Mem_GetUsedByTag().
- *   Globals island (TAG_GLOBALS):     persistent globals BSS + static
- *                                     buffers: model_registry/mod_novis
- *                                     (TAG_MODEL), fs cache, cmd_text.
- *                                     Reported by RAM_Global_* gauges.
- *   Managed heap / zone (rest):       TAG_VAR (Z_Malloc/Z_Calloc/Z_Realloc),
- *                                     TAG_UI, TAG_TEMP, TAG_TEXTURE,
- *                                     TAG_RENDERER, TAG_CINEMATIC,
- *                                     TAG_FILESYSTEM, TAG_CLIENT, TAG_CVAR,
- *                                     TAG_CMD, MK_TAG_GAME, MK_TAG_LEVEL,
- *                                     TAG_SOUND, TAG_RENDER_STATIC,
- *                                     TAG_RENDER_TEMP, TAG_FRAMEBUFFER,
- *                                     TAG_SYSTEM, TAG_LIBS (wrappers.c).
- *                                     Reported by RAM_TAG_* gauges.
- *
- * RAM_TAG_Other = zone (managed heap) minus ONLY the zone-resident tags,
- * listed in mem_tags[] below. Island-resident tags (TAG_MODEL, TAG_GLOBALS,
- * TAG_SURFACE_CACHE, TAG_MAP) are excluded so "Other" keeps meaning
- * "untagged heap blocks + allocator overhead" instead of being clamped to
- * zero by cross-pool double counting.
+ * Tag -> pool residency: islands are keyed by tag (Mem_BufferCreate
+ * island + tag), so Mem_GetIslandUsed(TAG_X) == Mem_GetUsedByTag(TAG_X)
+ * for any tag with a dedicated island. RAM_TAG_Other = zone minus the
+ * zone-resident tags in mem_tags[], excluding island-resident tags
+ * (TAG_MODEL, TAG_GLOBALS, TAG_SURFACE_CACHE, TAG_MAP) so "Other" keeps
+ * meaning untagged heap blocks + allocator overhead instead of being
+ * clamped to zero by cross-pool double counting. mem_tags[] is kept so
+ * mem_snapshot/mem_peaks can report tag growth between maps.
  */
 
 #include "../../common/header/common.h"

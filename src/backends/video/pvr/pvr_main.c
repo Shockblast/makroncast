@@ -4,10 +4,9 @@
  * Entry point of the native PVR renderer. Implements the R_* interface from
  * ref.h (direct function declarations, no vtable -- only this renderer links).
  *
- * F0 (POC): world brush only. Registration/model loading goes through the
- * shared modules (r_model.c / r_image.c / the gl_* loaders); frame rendering
- * draws the world via pvr_surf.c. 2D drawing (HUD/menu/console) is a set of
- * non-crash stubs until the pvr_draw module lands in F2.
+ * Registration/model loading goes through the shared modules (r_model.c /
+ * r_image.c / the gl_* loaders); world rendering lives in pvr_surf.c and 2D
+ * drawing (HUD/menu/console) in pvr_draw.c.
  */
 
 #include "pvr_local.h"

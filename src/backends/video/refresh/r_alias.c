@@ -1,11 +1,11 @@
 /*
  * Makroncast - r_alias.c
  *
- * Shared alias-model helpers (renderer-agnostic half of MD2 drawing).
- * Extracted from gl_mesh.c (Fase 1): the vertex normal/dot tables, the
- * frame-lerp fill (R_LerpVerts), and alias bounding-box culling. Both the
- * GL1 renderer (gl_mesh.c R_DrawAliasFrameLerp) and the PVR renderer
- * (pvr_alias.c) consume these -- ONE copy, no fork-drift.
+ * Shared alias-model helpers (renderer-agnostic half of MD2 drawing):
+ * the vertex normal/dot tables, the frame-lerp fill (R_LerpVerts), and
+ * alias bounding-box culling. Both the GL1 renderer (gl_mesh.c
+ * R_DrawAliasFrameLerp) and the PVR renderer (pvr_alias.c) consume these
+ * so there is one copy to maintain.
  */
 
 #include "r_shared.h"
@@ -39,7 +39,7 @@ Mod_AliasHeaderValid(const dmdl_t *paliashdr)
 	if (!paliashdr)
 		return false;
 
-	/* Classic MD2 or phase-2 resident MCMD (classic-compatible header). */
+	/* Classic MD2 or resident MCMD (classic-compatible header). */
 	if (paliashdr->ident != IDALIASHEADER && paliashdr->ident != MCMD_MAGIC)
 		return false;
 

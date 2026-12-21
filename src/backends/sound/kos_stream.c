@@ -84,22 +84,18 @@ static volatile int       stream_vol = 255;
 static volatile qboolean  vol_dirty = false;
 static int               cur_ring_size = 0;
 
-/* Music I/O thread (hardware-ADPCM path only). The SD SPI driver is slow
- * and CPU-driven (~230 KB/s); doing the music file reads inside S_Update
- * blocked the frame for tens to hundreds of ms and starved the SPU ring
- * whenever the main thread hit a lazy load. The thread owns the whole HW
- * music stream lifecycle (start/prefill/poll/stop/pause) and the volume
- * update; the main thread only posts requests through a small mailbox and
- * never blocks on stream_lock or the SD. stream_lock is recursive so the
- * main-thread control entries (BeginCinema/EndCinema/Shutdown) can call
- * the stream helpers freely.
+/* Music I/O thread (hardware-ADPCM path only). SD SPI is slow and
+ * CPU-driven; doing music file reads inside S_Update blocked the frame
+ * and starved the SPU ring whenever the main thread hit a lazy load.
+ * The thread owns the HW music stream lifecycle (start/prefill/poll/stop/
+ * pause) and the volume update; the main thread only posts requests via
+ * a small mailbox and never blocks on stream_lock or the SD. stream_lock
+ * is recursive so main-thread control entries can call the helpers.
  *
- * The stack is carved from StaticPool (TAG_GLOBALS) first: it lives for
- * the whole session and the 2.5 MB managed heap is the scarce island
- * (16 KiB there is one more fs_open/sound-cache allocation denied under
- * map-load pressure). Mem_AllocTagged falls back to the managed heap if
- * the island cannot fit it; release only frees managed blocks (island
- * pointers are bump-only no-ops). */
+ * The stack lives in StaticPool (TAG_GLOBALS) when it fits: it lives for
+ * the session and the managed heap is the scarce island under map-load
+ * pressure. Mem_AllocTagged falls back to the managed heap if needed;
+ * release only frees managed blocks (island pointers are no-ops). */
 #define MUSIC_THREAD_STACK    (16 * 1024)
 #define MUSIC_THREAD_SLEEP_MS 8
 static mutex_t   stream_lock;
@@ -135,13 +131,9 @@ static adpcm_stream_t hw_stream_obj;
 static adpcm_stream_t *adpcm_stream = NULL;
 
 /* Pending raw samples (cinema): byte ring buffer. Sourced from the hunk
- * island when it has room (see KOS_Stream_BeginCinema): the hunk is ~11 MB
- * and nearly empty during cinematic servers, while the 2.5 MB managed heap
- * holds the ~705 KB cinematic server (full edict pool + server clients) on
- * top of the boot baseline - a heap ring + decode frames no longer fit a
- * second movie. Falls back to TAG_CINEMATIC heap when the hunk is tight
- * (previous big map still resident). Hunk memory is reclaimed at the next
- * map load / shutdown; heap memory is freed in EndCinema. */
+ * island when it has room (see KOS_Stream_BeginCinema), falling back to
+ * TAG_CINEMATIC heap when the hunk is tight. Hunk memory is reclaimed at
+ * the next map load / shutdown; heap memory is freed in EndCinema. */
 static byte *cin_ring = NULL;
 static qboolean cin_ring_on_hunk = false;
 /* Keep 1 MB of hunk air when sourcing movie buffers: a real map load fills

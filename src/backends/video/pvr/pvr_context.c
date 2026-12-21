@@ -194,7 +194,7 @@ void PVR_ResetState(void)
 	st_dirty = true;
 }
 
-/* Header-dims validator (experiment 1): the TA header USIZE/VSIZE fields
+/* Header-dims validator: the TA header USIZE/VSIZE fields
  * only encode POT 8..1024 (see KOS strided_texture: NPOT needs padded POT
  * dims + X32_STRIDE + stride register + scaled UVs, none of which this
  * pipeline sets). A NPOT header does not abort on a stock KOS (asserts

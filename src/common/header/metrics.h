@@ -15,7 +15,7 @@
 #define ENABLE_METRICS 0
 #endif
 
-/* Metric metadata (Phase 4). Kept lightweight because metrics.h is
+/* Metric metadata. Kept lightweight because metrics.h is
  * auto-included by all callsites; the declarative catalog lives in
  * backends/metrics/metrics.c. */
 typedef enum {
@@ -135,8 +135,6 @@ typedef struct {
  *   cl_metrics_mem        -- overlay toggle for GAUGES  (Metrics_SetGauge)
  *   cl_metrics_threshold  -- per-feature filter (hides small timers)
  *   cl_metrics_<bridge>   -- per-bridge enable flag (controls publishing)
- *
- * See PLAN_MEMORY_METRICS.md for the full design.
  * ============================================================================
  */
 

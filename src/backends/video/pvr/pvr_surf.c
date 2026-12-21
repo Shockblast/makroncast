@@ -3,12 +3,10 @@
  *
  * World/brush surface submission for the native PVR renderer.
  *
- * F0 (POC): a self-contained world walk (R_RecursiveWorldNode_PVR) that mirrors
- * the gl/ renderer's R_RecursiveWorldNode (gl_surf.c) but submits each visible
- * surface immediately through the PVR store queues instead of chaining into the
- * GL buffer. The glpoly_t are built by the shared loaders (r_bsp/r_mcbsp/
- * LM_BuildPolygonFromSurface). The mark/draw refactor (shared mark phase, both
- * renderers consume the same chains) lands in F1.
+ * Uses the shared world walk (r_world.c) to build per-image texture chains
+ * and the translucent chain, then submits visible surfaces through the PVR
+ * store queues. The glpoly_t are built by the shared loaders
+ * (r_bsp/r_mcbsp/LM_BuildPolygonFromSurface).
  *
  * Lighting is per-vertex (PVR_LightVertex): the BSP lightmap (surf->samples) is
  * sampled at each vertex, lightstyles accumulate via r_newrefdef.lightstyles,
@@ -38,7 +36,7 @@ static void PVR_LMMetricCount(int *id, const char *name, uint64_t n);
 static int PVR_WorldCullMode(void);
 
 #if ENABLE_METRICS
-/* D4: low-overhead per-frame split of world glow (gather / transform /
+/* Low-overhead per-frame split of world glow (gather / transform /
  * emit). Accumulated with raw timer reads inside the glow path and
  * published once per frame (avoids a FindMetric scan per poly). Off
  * unless cl_metrics_profiling is enabled; release compiles it out. */
@@ -1721,12 +1719,11 @@ PVR_DrawEntityLightmaps(void)
 }
 
 #if ENABLE_METRICS
-/* Distinct-glow-image diagnostic (P0-D2): counts how many different glow
+/* Distinct-glow-image diagnostic: counts how many different glow
  * textures the world pass binds per frame. Few distinct (5-10) => sorting
  * by glow_image wins; ~80 distinct => per-poly emit dominates, skip it.
  * Linear scan is fine (bounded, tiny N). Debug-only: the release build
- * must not pay a per-surface scan for a diagnostic whose question
- * (grouping) was already answered. */
+ * must not pay a per-surface scan for a diagnostic. */
 #define PVR_GLOWSEEN_MAX 128
 static image_t *s_glowseen[PVR_GLOWSEEN_MAX];
 static int s_glowseen_n;
@@ -1769,7 +1766,7 @@ void PVR_DrawWorldGlow(void)
 	int do_glow = (r_glow && r_glow->value);
 
 #if ENABLE_METRICS
-	s_glowseen_n = 0;   /* per-frame distinct-image set (P0-D2) */
+	s_glowseen_n = 0;   /* per-frame distinct-image set */
 	s_glow_gather_us = 0;
 	s_glow_xform_us = 0;
 	s_glow_emit_us = 0;
@@ -1947,7 +1944,7 @@ static int PVR_WorldCullMode(void)
  * Draw the opaque world chains built by the shared R_RecursiveWorldNode
  * (r_world.c). The shared walk routes sky -> R_AddSkySurface and translucent ->
  * r_alpha_surfaces; only the opaque surfaces land in image->texturechain, which
- * is exactly what we emit here (per-vertex lit). F1: translucent water/sky/PT
+ * is exactly what we emit here (per-vertex lit). Translucent water/sky/PT
  * lists consume the other chains. Chains stay alive for PVR_DrawWorldGlow
  * (additive glow overlays), which clears them.
  */
@@ -2003,8 +2000,7 @@ static void R_DrawPVRChains(void)
 			/* Prefetch the NEXT surface struct during this
 			 * iteration's tail work: texture chains scatter
 			 * surfaces across the hunk, so the link deref at
-			 * loop increment is a guaranteed D-cache miss
-			 * (HW_DCMiss ~184K/frame on HW). Spaced by the
+			 * loop increment is a D-cache miss. Spaced by the
 			 * submit above, honoring one-pref-in-flight. */
 			if (s->texturechain)
 				CPU_Prefetch(s->texturechain);

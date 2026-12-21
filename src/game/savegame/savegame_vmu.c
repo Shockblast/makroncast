@@ -21,7 +21,7 @@ extern void target_lightramp_use(edict_t *self, edict_t *other, edict_t *activat
 extern void target_lightramp_think(edict_t *self);
 extern void light_use(edict_t *self, edict_t *other, edict_t *activator);
 
-/* Bound: worst lump measured (power2, 1658) + margin. */
+/* Bound: worst lump size plus margin. */
 #define VMU_MAX_LUMP 2048
 
 static uint16_t vmu_spawn_idx[VMU_MAX_LUMP];

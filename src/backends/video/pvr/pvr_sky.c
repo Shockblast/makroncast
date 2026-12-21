@@ -1,7 +1,7 @@
 /*
  * Makroncast - pvr_sky.c
  *
- * Sky rendering for the native PVR renderer (Fase 1).
+ * Sky rendering for the native PVR renderer.
  *
  * A camera-centered cube (the sky is at infinity, so the box follows the
  * viewer) textured with the 6 env faces loaded by R_SetSky (sky_images in

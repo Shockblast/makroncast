@@ -36,7 +36,7 @@ static pvr_stats_t pvr_frame_stats;
 static qboolean pvr_frame_stats_valid;
 static qboolean pvr_scene_open;
 
-/* TA error IRQs (experiment 1): KOS only hooks ISP_OUTOFMEM / STRIP_HALT /
+/* TA error IRQs: KOS only hooks ISP_OUTOFMEM / STRIP_HALT /
  * OPB_OUTOFMEM / TA_INPUT_ERR / TA_INPUT_OVERFLOW under PVR_RENDER_DBG, so on
  * a stock KOS a faulted TA dies silently (ta_busy stuck, every wait_ready
  * times out at ~100 ms). Hook them unconditionally; the handler only sets
@@ -125,15 +125,10 @@ void PVR_Backend_Init(void)
 	vid_init(dm, PM_RGB565);
 
 	pvr_params = pvr_default_params;
-	/* OPB sizing (measured on HW metrics dumps, base1 heavy views):
-	   8-word bins + 2 overflow sets (~57.6 KB) fired ISP_OUTOFMEM
-	   repeatedly (up to 887 events, overflow peak 45.9 KB = 80%).
-	   16-word bins + 4 sets cut overflow usage ~3x at the same view
-	   (29.6 KB -> 19.5 KB peak) and the event rate ~8x, but 32-word
-	   bins gave no further visual improvement (tile-square artifacts
-	   in motion persisted unchanged at 16 and 32), so the events are
-	   per-tile overflow notifications, not the artifact cause; 16 is
-	   the measured sweet spot. VRAM sits at ~25% used. */
+	/* OPB sizing: 8-word bins + 2 overflow sets fired ISP_OUTOFMEM
+	   repeatedly; 16-word bins + 4 sets cut overflow usage and event
+	   rate substantially with no visual change, while 32-word bins
+	   gave no further gain. */
 	pvr_params.opb_sizes[0] = PVR_BINSIZE_16;	/* OP */
 	pvr_params.opb_sizes[1] = PVR_BINSIZE_0;	/* OP-mod */
 	pvr_params.opb_sizes[2] = PVR_BINSIZE_16;	/* TR */
@@ -154,12 +149,12 @@ void PVR_Backend_Init(void)
 	PVR_TexAlloc_Init();
 	PVR_LM_PrewarmScratch();   /* cached load scratch while zone is empty */
 	PVR_HookTAErrors();
-	Com_Printf("PVR backend: TA-error hooks installed (diag experiment 1)\n");
+	Com_Printf("PVR backend: TA-error hooks installed\n");
 	pvr_inited = true;
 
 	Com_Printf("PVR backend: VRAM avail=%zu (%zu bytes vertex/frames)\n",
 		   pvr_mem_available(), PVR_VERTBUF_W * PVR_VERTBUF_H * 2 + 2 * PVR_FB_W * PVR_FB_H * PVR_FB_BPP);
-	Com_Printf("PVR backend: cfg bufmode=%s strip=%d vbuf=%luKB opb=%d,%d,%d overflow=%d diaground=%d (diag experiment 1)\n",
+	Com_Printf("PVR backend: cfg bufmode=%s strip=%d vbuf=%luKB opb=%d,%d,%d overflow=%d diaground=%d\n",
 		   pvr_params.vbuf_doublebuf_disabled ? "single" : "double",
 		   (int)PVR_STRIP_LEN_6,
 		   (unsigned long)pvr_params.vertex_buf_size / 1024,

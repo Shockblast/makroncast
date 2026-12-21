@@ -21,11 +21,10 @@
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
 
-/* Flashblend rim trig table (item 3): 17 fixed angles, cos/sin interleaved.
- * Lives in managed RAM (TAG_RENDERER, 136 B, measurable in Mem_Stats) instead
- * of .rodata, per RAM-budget policy (power2 16 MB). Built once, read-only
- * afterwards. Falls back to shz_sinf/cosf (FSCA, flag-independent) if the
- * alloc fails. */
+/* Flashblend rim trig table: 17 fixed angles, cos/sin interleaved.
+ * Lives in managed RAM (TAG_RENDERER) instead of .rodata on the 16 MB
+ * target. Built once, read-only afterwards. Falls back to shz_sinf/cosf
+ * (FSCA, flag-independent) if the alloc fails. */
 static mem_buffer_t pvr_dlight_trig_buf = NULL;
 static float *pvr_dlight_trig = NULL;
 

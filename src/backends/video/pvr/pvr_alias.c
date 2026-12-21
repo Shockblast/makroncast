@@ -1,7 +1,7 @@
 /*
  * Makroncast - pvr_alias.c
  *
- * Alias (MD2) model rendering for the native PVR renderer (Fase 1).
+ * Alias (MD2) model rendering for the native PVR renderer.
  *
  * Shared helpers (r_alias.c): R_LerpVerts fills the lerped float stream,
  * R_CullAliasModel culls + validates. Per entity the world MVP is restored and
@@ -12,7 +12,7 @@
  *
  * Near-plane: any primitive with a vertex behind the near plane is dropped
  * (entities pop when the camera is inside them, but the TA never hangs). The
- * view weapon (RF_WEAPONMODEL) + depth bias are Fase 2.
+ * view weapon (RF_WEAPONMODEL) is not handled.
  */
 
 #include "pvr_local.h"
@@ -41,7 +41,7 @@ static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
 				     * recomputes the same transform) */
 static pvr_alias_scr_t *s_scr = NULL; /* per-unique-vert screen x/y/z + ARGB */
 
-/* Light LUT breakeven threshold (3). The LUT costs a fixed 256 packs per
+/* Light LUT breakeven threshold. The LUT costs a fixed 256 packs per
  * entity + 1 lookup per vert; the direct path costs ~1 pack per vert.
  * Below this nverts the direct path wins (or ties) and avoids 1 KB of
  * stack for nothing: items and small models use the bit-identical
@@ -49,8 +49,7 @@ static pvr_alias_scr_t *s_scr = NULL; /* per-unique-vert screen x/y/z + ARGB */
 #define PVR_ALIAS_LUT_MIN	384
 
 /* Hot-counter ids (per-prim/per-vert callsites): resolved once, counted
- * by id. A registry scan per prim (~90 strncmp) cost more than the prim
- * itself (~20ms/frame of pure instrumentation overhead). */
+ * by id. A registry scan per prim cost more than the prim itself. */
 static int mid_prims = -1;
 static int mid_idx = -1;
 static int mid_drop = -1;
@@ -68,13 +67,9 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
 	Metrics_CountById(*id, n);
 }
 
-/* Alias scratch in the managed heap (Mem_BufferCreateDynamic, NOT
- * StaticPool and not BSS): three named buffers under TAG_RENDERER,
- * visible in Mem_Analyze/mem_regions. Renderer lifetime (created once,
- * never freed, like gl_mesh.c s_lerped_buf). StaticPool is bump-only
- * with ~2KB headroom on power2 (mem_peaks Global 510/512): 88KB of
- * permanent scratch cannot live there; the heap has room and the
- * OOM path below (skip draw) stays as the safety net. */
+/* Alias scratch in the managed heap (named buffers, renderer lifetime,
+ * OOM path below skips draw): 88 KB of permanent scratch does not fit
+ * the bump-only StaticPool. */
 qboolean
 PVR_AliasScratch(void)
 {
@@ -104,7 +99,7 @@ PVR_AliasScratch(void)
 
 	if (!s_scr_buf)
 	{
-		/* Screen-space hoist (2): x, y, depth (invw+bias) and lit
+		/* Screen-space data: x, y, depth (invw+bias) and lit
 		 * ARGB per UNIQUE vert, packed so the emit loop uses one
 		 * pointer/cache line per vertex. */
 		sz = sizeof(pvr_alias_scr_t) * MAX_VERTS + 16;
@@ -151,25 +146,15 @@ PVR_AliasScratch(void)
  * Bounded: overflow extras keep their base and skip the overlay (same
  * policy as the deferred entity lightmap table). */
 #define PVR_ALIAS_GLOW_MAX 256
-/* P4 frame-local snapshot pool. Replaces one Z_TagMalloc + Z_Free per
- * glowing entity per frame (0.26 ms each under ramcast debug canaries)
- * with a bump pointer into a HunkPool named buffer ("pvr_glow_pool",
- * TAG_RENDERER, Mem_Buffer API like s_lerp_buf but on the transient
- * island: hunk has MBs, StaticPool doesn't). Reset (used = 0) every frame
- * in PVR_AliasGlowsReset; snapshots are valid within the frame only,
- * exactly like before. Map change wipes the island, so recreation is
- * keyed on registration_sequence (find-then-destroy avoids touching a
- * dead handle).
+/* Frame-local snapshot pool: replaces one Z_TagMalloc + Z_Free per
+ * glowing entity per frame with a bump pointer into a HunkPool named
+ * buffer, reset every frame in PVR_AliasGlowsReset. Map change wipes
+ * the island, so recreation is keyed on registration_sequence.
  *
- * Worst case is precalculated per map, not guessed: S_max = max num_xyz
- * over loaded alias models able to glow, pool = slots * S_max. Slots
- * tracks r_glow_maxents (+1 for the exempt view weapon, capped at the
- * menu maximum of 64+1); maxents=0 (uncapped) keeps the legacy 16-slot
- * pool. If the cvar changes mid-map the pool is recreated on the next
- * frame reset. Overflow records still fall back to Z_TagMalloc, so
- * correctness never depends on the pool; creation failure (tight hunk
- * on the biggest maps) degrades to the malloc path for the whole map.
- */
+ * Pool size tracks r_glow_maxents (capped at the menu maximum, 0 keeps
+ * the default); overflow records still fall back to Z_TagMalloc, so
+ * correctness never depends on the pool. Creation failure degrades to
+ * the malloc path for the whole map. */
 #define GLOW_POOL_SLOTS_DEFAULT 16
 #define GLOW_POOL_SLOTS_MAX	65
 static mem_buffer_t s_glowpool_buf = NULL;static byte *s_glowpool = NULL;
@@ -190,10 +175,9 @@ typedef struct {
 	 * store the lerped model-space verts from s_lerp. The TR glow pass
 	 * re-emits from the snapshot instead of re-running MCMD_EnsureFrames
 	 * + R_LerpVerts (slots 0/1 are clobbered by later entities and the
-	 * pool evicts, so the legacy re-decode cost ~4ms/glow). Pooled
-	 * snapshots live in s_glowpool (no free needed); fallback ones use
-	 * TAG_RENDER_TEMP, freed after the glow flush (or at the next
-	 * reset). NULL = OOM: legacy re-decode path. */
+	 * pool evicts). Pooled snapshots live in s_glowpool (no free needed);
+	 * fallback ones use TAG_RENDER_TEMP, freed after the glow flush (or
+	 * at the next reset). NULL = OOM: legacy re-decode path. */
 	float *lerp_snap;
 	int nverts;
 	qboolean pooled;
@@ -511,10 +495,10 @@ int PVR_AliasGlowPeak(void)
  * submitted to the TA (pre-clip: triangles fully behind the near plane
  * submit nothing and quads submit 4, both rare near-plane-only cases).
  *
- * Screen hoist (2): scrx/scry/scrz arrive precomputed per UNIQUE
+ * Screen data (scrx/scry/scrz) arrives precomputed per UNIQUE
  * vert (clip*invw + bias in the Xform), so the allvis fast paths only
- * gather -- no per-index FSRRA (~2x expansion from the glcmd stream).
- * The clip path uses clip-space with the divide in SubmitVert.
+ * gather -- no per-index FSRRA. The clip path uses clip-space with the
+ * divide in SubmitVert.
  * glow = 1: masked-glow overlay tri (own counter: these 3-vert "fans"
  * are baked tris, not model fans -- keeps R_AliasFanFast meaningful
  * for the fan-vs-strip diagnostic). */
@@ -642,7 +626,7 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
 /* Walk the glcommand list emitting each primitive. white=0 uses directional
  * lighting (base skin); white=1 forces full-bright white vertex colors for
  * the additive glow overlay (same lerped verts in s_lerp, same UVs).
- * Lighting is hoisted out of the strip walk (3): one 256-entry
+ * Lighting is hoisted out of the strip walk: one 256-entry
  * packed LUT per entity (shadedots[yaw] * shadelight + gamma), then one
  * table lookup per UNIQUE model vert into s_scr.argb. Strip indices repeat
  * shared verts across prims, so per-index lighting recomputes ~2x. */
@@ -1012,12 +996,10 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 
 		if (nverts > PVR_ALIAS_LUT_MIN)
 		{
-			/* (3) Directional shade + minlight floor + gamma as a
+			/* Directional shade + minlight floor + gamma as a
 			 * per-entity LUT over the 256 normal indices (mirrors the GL
-			 * entity path: combined r_lightpacktable[]). Per-vert cost
-			 * drops from 3 float mults + pack to one table lookup. No
-			 * intensity boost either: GL only boosts textures, never
-			 * entity vertex colors. */
+			 * entity path: combined r_lightpacktable[]). No intensity
+			 * boost: GL only boosts textures, never entity vertex colors. */
 			uint32_t light_lut[256];
 			float lr = shadelight[0] * PVR_CHANNEL_MAXF;
 			float lg = shadelight[1] * PVR_CHANNEL_MAXF;
@@ -1232,7 +1214,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		}
 	}
 
-	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
+	/* Resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
 	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
 	save_frame = currententity->frame;
@@ -1454,9 +1436,9 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		image_t *glow_skin = NULL;
 		qboolean glow_far = false;
 
-		/* (5) Glow distance cull: r_glow_dist > 0 skips the snapshot
+		/* Glow distance cull: r_glow_dist > 0 skips the snapshot
 		 * + TR re-emit past that distance (squared compare, no sqrt).
-		 * Default 0 = legacy behavior (always record). */
+		 * Default 0 = always record. */
 		if (r_glow_dist && r_glow_dist->value > 0.0f)
 		{
 			vec3_t d;
@@ -1510,7 +1492,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	}
 }
 
-/* P3 masked glow walk: emit only the baked glowing tris instead of the
+/* Masked glow walk: emit only the baked glowing tris instead of the
  * full glcmd list. The soup holds (u,v float + xyz) triples in glcmd
  * winding order, so culling and UVs match the legacy redraw exactly;
  * only the non-glowing prims are skipped. With preclip (normal OP
@@ -2045,7 +2027,7 @@ static void PVR_DrawBeam(const entity_t *e)
  * (beams, explosions, translucent shells mixed with opaque enemies) that
  * corrupts everything submitted after, including flares/lens.
  *
- * (5) Skin sort: the opaque alias pass groups entities by skin so
+ * Skin sort: the opaque alias pass groups entities by skin so
  * consecutive draws share the compiled poly header (PVR_FlushState only
  * submits on change). Insertion sort over <=128 entities; the TR pass
  * keeps entity order (blend order matters there, and OP is depth-tested
@@ -2075,7 +2057,7 @@ static void PVR_DrawEntitiesPass(qboolean translucent)
 		if (currententity->flags & RF_VIEWERMODEL)
 			continue;              /* shadow only, never drawn */
 		if (currententity->flags & RF_WEAPONMODEL)
-			continue;              /* view weapon: Fase 2 (depthhack) */
+			continue;              /* view weapon not drawn (needs depthhack) */
 
 		currentmodel = currententity->model;
 

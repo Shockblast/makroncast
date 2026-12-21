@@ -1,15 +1,13 @@
 """MCMD offline baker: MD2 -> MCMD (.mcmd2).
 
 Cooks Quake II alias models into the Makroncast compressed container so
-the engine temp-loads a small file and expands it to a classic MD2 image
-(phase 1: disc + load-I/O savings, RAM-neutral; renderers untouched).
+the engine loads a small file and expands it to a classic MD2 image.
 
 Encoding logic is vendored from the mcmd2lab reference encoder
 (enc_mcmd2.py), which is the source of truth alongside mcmd2lab/SPEC.md.
-The C decoder (src/backends/video/models/mcmd2.c) is validated there
-(verify: 198/198 bit-exact for v1).
+The C decoder (src/backends/video/models/mcmd2.c) is bit-identical there.
 
-Two-phase per model (see cook/fanstrip.py for the why):
+Two steps per model (see cook/fanstrip.py for the why):
   1. glcmd fans are rewritten to strips in the staging .md2 itself
      (idempotent: no fans found -> file untouched, mtime preserved).
   2. the .mcmd2 container is baked from the stripped file, so its
@@ -304,7 +302,7 @@ def cmd_cook_mcmd2(flags: dict):
         print("[MCMD2] Nothing to do.")
         return
 
-    # Phase 1: strip glcmd fans in the staging .md2 files themselves.
+    # Step 1: strip glcmd fans in the staging .md2 files themselves.
     # Idempotent (no fans -> file untouched, mtime preserved), so the
     # up-to-date checks below stay stable across runs.
     stripped = 0
@@ -326,7 +324,7 @@ def cmd_cook_mcmd2(flags: dict):
     if stripped:
         print(f"[MCMD2] Stripped fans in {stripped} model(s).")
 
-    # Phase 2: bake containers (reads the stripped files, so glcmds
+    # Step 2: bake containers (reads the stripped files, so glcmds
     # land in the container already as strips).
     sources = []
     for src in candidates:

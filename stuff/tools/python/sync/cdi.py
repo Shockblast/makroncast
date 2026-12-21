@@ -306,8 +306,8 @@ def _warn_tree_asset_staleness(stage: Path) -> None:
 # Files/dirs that must never go on the DC disc. The full mirror
 # (gamedata/quake2) holds PC + DC artifacts together; the CDI stage
 # filters them out without touching the mirror or the baseq2 backup.
-# M0.5: built-ins below are the fallback when dc-exclude.txt is missing.
-# Canonical source is now stuff/dreamcast/dc-exclude.txt.
+# Built-ins below are the fallback when dc-exclude.txt is missing.
+# Canonical source is stuff/dreamcast/dc-exclude.txt.
 _DC_EXCLUDE_DIRNAMES = {"save", "scrnshot"}
 _DC_EXCLUDE_SUFFIXES = (".dds", ".log", ".elf")
 _DC_EXCLUDE_PREFIXES = ("makroncast_pc",)
@@ -320,9 +320,8 @@ def _load_dc_exclude_patterns() -> list | None:
 
     Returns the ordered (pattern, is_exclude) list from lib/manifest so
     _is_dc_excluded() can match mirror-relative paths. None signals the
-    caller to use the hardcoded _DC_EXCLUDE_* fallback (identical behavior
-    to before M0.5). pc-exclude.txt is intentionally NOT loaded here: it
-    is a draft for the future PC view (see M1.8 doctor check).
+    caller to use the hardcoded _DC_EXCLUDE_* fallback. pc-exclude.txt is
+    intentionally NOT loaded here: it is a draft for the future PC view.
     """
     global _dc_exclude_cache
     if _dc_exclude_cache is not None:
@@ -555,7 +554,7 @@ def _cdi_metadata_args() -> list:
 
 
 def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
-    """M5.2: plan only. Full: assembles the temp stage (to measure it),
+    """Dry-run only. Full: assembles the temp stage (to measure it),
     prints the mkdcdisc argv, discards the stage, packs nothing. Minimal:
     reports tree/cdi state, touches nothing."""
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)

@@ -67,45 +67,21 @@ extern void Frz_RamcastLogCapture(int level, const char *msg);
 /*
  *  MEM_InitIslands
  *
- *  Creates the three standard memory islands based on total physical RAM.
+ *  Creates the standard memory islands based on total physical RAM.
  *  Must be called after Mem_Init.
  *
- *   RAM distribution tiers (globals and heap are fixed; hunk gets the rest):
+ *   total_ram <= 16 MB: globals 512 KB, heap 2.5 MB (if heap_size == 0).
+ *   larger:             globals 512 KB on 32-bit / 1 MB on 64-bit,
+ *                       heap 8 MB (if heap_size == 0).
+ *   The hunk gets the remainder.
  *
- *   total_ram         globals   heap     hunk       notes
- *   ---------------   -------   -------  -------    ------------------------
- *   <= 16 MB          512 KB    4 MB     resto      DC
- *   <= 32 MB          512K/1MB  8 MB     resto      DC mod 32 MB / PC 32 MB
- *   > 32 MB           512K/1MB  8 MB     resto      PC
+ *  The hunk is sized against the audited pool (ramcast_pool_total), not the
+ *  nominal total_ram, so the islands + managed heap always fit.
  *
- *   globals = 512 KB on 32-bit, 1 MB on 64-bit (sizeof(void*)). The DC 16 MB
- *   tier is always 512 KB.
- *
- *   NOTE: heap_size=0 defaults to 4 MB on the 16 MB tier and 8 MB on the
- *   rest (see below). Older versions of this table claimed 1/4/4 MB, but
- *   the code always used 8 MB everywhere until the 16 MB tier was cut to
- *   4 MB so the maps fit in the hunk (see the <= 16 MB branch).
- *
- *   The hunk is sized against the AUDITED pool (ramcast_pool_total), not the
- *   nominal total_ram. The old formula `total_ram - globals - heap - 4 MB`
- *   left a fixed nominal margin that still overcommitted the smaller usable
- *   pool on DC: Mem_CreateIsland("HunkPool") came back NULL and main_dc
- *   crashed at the MEM_IslandAlloc(hunk_island, ...). Sizing from the pool
- *   guarantees the islands + managed heap always fit.
- *
- *   StaticPool (globals_island) fuses the former GlobalPersist (512 KB)
- *   and SystemPool (512 KB on DC). Its real residency is ~466 KB (32-bit) /
- *   ~650 KB (64-bit): model_registry + mod_novis (~276 KB 32-bit with the
- *   536-byte model_t and 512 slots), fs_load_scratch (128 KB), the small
- *   persistent buffers (cmd_text/cmd_defer, sfx_registry, loopbacks,
- *   palette); the unused audio_mix 64 KB buffer was removed. The 256 KB fs_cache dead reservation was removed
- *   from main_dc (it reserved StaticPool space nothing ever used). The
- *   renderer vertex/scrap buffers and the client per-frame buffers
- *   (cls_parse_entities, r_particles, cls_particles, cl_lightstyle) moved to
- *   the managed heap, and only the hunk scratch buffers (fatpvs,
- *   pvs_decompressed) went to hunk_island, so 512 KB leaves ~115 KB of
- *   headroom on the DC tier. The DC tier fits after ELF BSS (~3 MB) and KOS
- *   kernel stack (64 KB).
+ *  StaticPool (globals_island) holds model_registry, mod_novis,
+ *  fs_load_scratch and small persistent buffers; per-frame renderer and
+ *  client buffers live in the managed heap/hunk. The DC tier fits after
+ *  ELF BSS and the KOS kernel stack.
  *
  *  Returns 0 on success, -1 on failure.
  */

@@ -4,10 +4,6 @@
 Shows, per format group, how many files (and bytes) are sitting in
 staging (gamedata/assets) vs the mirror (gamedata/quake2/baseq2),
 plus mirror-root binaries and CDI images with sizes/dates.
-
-Micro-tasks (see plan mkdc-tooling.md):
-  M2.1 status: counts per group, bins, CDIs.
-  M2.2 status --minimal: same census for gamedata/minimal.
 """
 
 import json

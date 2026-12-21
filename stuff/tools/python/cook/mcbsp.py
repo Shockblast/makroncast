@@ -1003,12 +1003,12 @@ def projections(r: dict) -> dict:
         c['leafs'] * 64
     )
     polys = r.get('polys_est', 0)
-    # Steady-state hunk footprint per phase (listen server):
-    #  now: collision loads .bsp (kept) + parsed col structs;
-    #       renderer loads .bsp again (raw_buffer kept) + fixed structs + polys
-    #  F2:  collision uses .mcbsp sections (copied into hunk, file freed);
-    #       renderer unchanged (.bsp raw_buffer still resident)
-    #  F3:  renderer also uses .mcbsp sections; .bsp no longer loaded at all
+    # Steady-state hunk footprint per loading mode (listen server):
+    #  now:  collision loads .bsp (kept) + parsed col structs;
+    #        renderer loads .bsp again (raw_buffer kept) + fixed structs + polys
+    #  col:  collision uses .mcbsp sections (copied into hunk, file freed);
+    #        renderer unchanged (.bsp raw_buffer still resident)
+    #  full: renderer also uses .mcbsp sections; .bsp no longer loaded at all
     peak_now = r['bsp_size'] * 2 + col_parsed + ren_fixed + polys
     peak_f2 = r['bsp_size'] + r['col_sec'] + ren_fixed + polys
     peak_f3 = r['col_sec'] + r['ren_sec'] + ren_fixed + polys
@@ -1151,9 +1151,9 @@ def cmd_cook_mcbsp(flags: dict):
                   f"polys~{report.human_size(r['polys'])} | "
                   f"{r['secs']}s")
             print(f"    peak RAM est: now {report.human_size(r['peak_now'])}"
-                  f" → F2 {report.human_size(r['peak_f2'])} "
+                  f" → col-mcbsp {report.human_size(r['peak_f2'])} "
                   f"(-{report.human_size(saved_f2)})"
-                  f" → F3 {report.human_size(r['peak_f3'])} "
+                  f" → full-mcbsp {report.human_size(r['peak_f3'])} "
                   f"(-{report.human_size(saved_f3)})")
         else:
             fail += 1

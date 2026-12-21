@@ -300,7 +300,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		return;
 	}
 
-	/* Phase-2 resident MCMD: decode oldframe/frame into the model slots
+	/* Resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
 	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
 	save_frame = currententity->frame;

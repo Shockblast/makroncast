@@ -1,9 +1,9 @@
 /*
  * Makroncast - metrics_load.c
  *
- * TEMPORAL Fase 0b (see IA/PLAN-sh4der-pvr.md): per-asset load timing.
+ * Per-asset load timing.
  * Debug-only TU (METRICS_OBJS_ in objs_common.mk): never linked in
- * release. Deactivation = build MODE, not deletion.
+ * release.
  *
  * What it records: one row per first-seen (kind, name) with file/texel
  * bytes and elapsed ms. Dedup keeps the FIRST occurrence, so re-resolves

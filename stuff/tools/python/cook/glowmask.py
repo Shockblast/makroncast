@@ -7,7 +7,7 @@ models/weapons/g_*), walks the glcmd stream (exact emitter decomposition,
 see glow_coverage.decompose_glcmds) and bakes the UV bbox test into a
 GLMS v1 sidecar next to the model.
 The engine loads it hunk-resident (Mod_LoadGlowMask) and re-emits only
-the glowing tris in the TR pass (P3, see IA/PLAN-glow-optimization.md).
+the glowing tris in the TR pass.
 
 Geometry tables are verbatim MD2 copies inside .mcmd2, so both containers
 bake the same mask. When both exist .mcmd2 is preferred, mirroring the

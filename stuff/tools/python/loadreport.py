@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Parse a Makroncast MLOAD load report (serial log, qconsole.log or SD file).
 
-Device format (TEMPORAL Fase 0b, see IA/PLAN-sh4der-pvr.md):
+Device format:
   MLOAD-BEGIN map=<name> rows=<n>[ note=<tag>][ OVERFLOW]
   MLOAD <KIND> [t0 ]<ms> <bytes> <name>   (t0 = start offset, newer builds)
   MLOAD-SUMMARY KIND=<k> count=.. total_ms=.. avg_ms=.. min_ms=.. ...

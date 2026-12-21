@@ -1,7 +1,7 @@
 /*
  * Makroncast - pvr_draw.c
  *
- * 2D drawing (HUD/menu/console) for the native PVR renderer (Fase 2).
+ * 2D drawing (HUD/menu/console) for the native PVR renderer.
  *
  * Screen-space quads submitted into the punch-through list (z = 1.0).
  * Untextured/pic quads use pvr_vertex_t pixels (two explicit triangles);
@@ -187,7 +187,7 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 }
 
 /*--------------------------------------------------------------------------
- * Public R_* interface (replaces the F0 stubs in pvr_main.c)
+ * Public R_* interface
  *------------------------------------------------------------------------*/
 
 static void PVR_DirForPath(const char *in, char *out, size_t outsize)

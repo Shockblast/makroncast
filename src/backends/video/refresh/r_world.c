@@ -3,11 +3,10 @@
  *
  * Shared world traversal (renderer-agnostic half of the world pass).
  *
- * Extracted from gl_surf.c (Fase 1 mark/draw refactor): the PVS walk builds
- * per-image texture chains (image->texturechain) and the translucent chain
- * (r_alpha_surfaces) that BOTH renderers consume -- the GL1 renderer draws them
- * in R_DrawTextureChains/R_DrawAlphaSurfaces, the PVR renderer in pvr_surf.c.
- * ONE copy of the walk, no fork-drift.
+ * The PVS walk builds per-image texture chains (image->texturechain) and
+ * the translucent chain (r_alpha_surfaces) that BOTH renderers consume --
+ * the GL1 renderer draws them in R_DrawTextureChains/R_DrawAlphaSurfaces,
+ * the PVR renderer in pvr_surf.c. One copy of the walk.
  *
  * The GL-only lightmap chain rebuild (gl_lms.lightmap_surfaces) stays in
  * gl_surf.c (it is GL state); the walk here only touches shared structures.

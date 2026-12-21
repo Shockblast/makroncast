@@ -12,8 +12,8 @@
  * endian conversion and produces the same hunk contents as the classic
  * IBSP loaders.
  *
- * Shared by the GL and native-PVR builds (moved from gl/ in the Fase 1
- * loader split); it contains no GL calls, only shared structures.
+ * Shared by the GL and native-PVR builds; it contains no GL calls, only
+ * shared structures.
  */
 
 #include "r_shared.h"
@@ -22,7 +22,7 @@
 #include "../../../common/header/mcbsp.h"
 #include "../../metrics/metrics_load.h"
 
-/* TEMPORAL Fase 0b: per-section world-load split (GD-ROM vs SH-4).
+/* Per-section world-load split (GD-ROM vs SH-4).
  * In release MLOAD_Record is a no-op and this is a bare call. */
 #if ENABLE_METRICS
 #define MCBSP_MEASURED(sec, tag, stmt) \

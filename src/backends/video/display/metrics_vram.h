@@ -41,8 +41,8 @@ void VRAM_Recompute(void);
 /* === Getter for current VRAM usage (used by RAM bridge tags) === */
 size_t VRAM_GetUsed(void);
 
-/* NOTE: there is no VRAM_PublishMetrics. Publishing is event-driven
- * (see §4.5): each Account/Disaccount/etc. pushes the 4 gauges via the
- * private PushAllGauges() helper in the .c. There is no per-frame dispatcher. */
+/* NOTE: there is no VRAM_PublishMetrics. Publishing is event-driven:
+ * each Account/Disaccount/etc. pushes the 4 gauges via the private
+ * PushAllGauges() helper in the .c. There is no per-frame dispatcher. */
 
 #endif /* METRICS_VRAM_H */

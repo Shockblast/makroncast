@@ -26,7 +26,7 @@ int               r_numflares = 0;
 float *r_flarefade = NULL;
 uint8_t *r_flarehide = NULL;
 
-/* Staggered LOS cache (Fase 10): an SV_Trace per flare per frame dominates
+/* Staggered LOS cache: an SV_Trace per flare per frame dominates
  * the flare pass (~1.8ms for ~30 flares on SH-4). The fade + hide-grace
  * already smooth transitions, so the occlusion target is recomputed 1 in
  * 3 frames per flare (round-robin by index) and reused in between.

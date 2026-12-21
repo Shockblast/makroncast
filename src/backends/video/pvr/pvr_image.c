@@ -309,8 +309,8 @@ static void PVR_PackARGB4444(const byte *src, uint16_t *dst, size_t pixels)
 }
 
 /*
- * Upload 32-bit RGBA source packed to 16bpp (non-twiddled). World textures in
- * F0 should take the VQ path; this covers UI/pics and non-VQ assets.
+ * Upload 32-bit RGBA source packed to 16bpp (non-twiddled). World textures
+ * take the VQ path; this covers UI/pics and non-VQ assets.
  * Brightness is gamma only: r_intensity is ignored on PVR (it lives only
  * in the vertex-light path, PVR_LightVertex). Indexed uploads skip this:
  * their palette bank already carries gamma via pal_current_rgba.

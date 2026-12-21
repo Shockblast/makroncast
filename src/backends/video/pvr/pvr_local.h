@@ -6,15 +6,14 @@
  * Replaces GLdc on the Dreamcast. Geometry is submitted straight to the PVR
  * Tile Accelerator through the store queues (pvr_dr_*), transforming one small
  * batch at a time with the SH-4 XMTRX (FTRV via sh4zam). The high-level render
- * logic (world walk, culling, glpoly_t build -- see "Frontera base compartida"
- * in the plan) is shared with the gl/ renderer; only the low-level submission
- * is PVR-specific.
+ * logic (world walk, culling, glpoly_t build) is shared with the gl/ renderer;
+ * only the low-level submission is PVR-specific.
  *
  * Frame model:
  *   PVR_BeginFrame()                      // pvr_scene_begin()
  *     PVR_ListBegin(PVR_LIST_OP_POLY)     //   opaque: world
  *       ... submit surfaces ...           //   pvr_dr_target/commit per vertex
- *     PVR_ListBegin(PVR_LIST_TR_POLY)     //   translucent (water, later)
+ *     PVR_ListBegin(PVR_LIST_TR_POLY)     //   translucent
  *   PVR_EndFrame()                        // pvr_scene_finish()
  *
  * Lists open lazily in hardware order OP -> TR -> PT; reopening a finished
@@ -41,9 +40,7 @@
 #include "../ref.h"
 
 /*============================================================================
- * Named constants (magic-number sweep) -- every unnamed literal in the PVR
- * backend had a meaning; it lives here now so callsites read as intent.
- * Values are identical to the old literals (no behavior change).
+ * Named constants so callsites read as intent.
  *==========================================================================*/
 
 /* GL-style blend factors (standard OpenGL enum values; kept numeric to stay
@@ -70,9 +67,8 @@
 #define PVR_DEPTH_ON      1
 #define PVR_LIST_NONE     (-1)
 
-/* DIAG build fingerprint: bump every time the diag/emitter patch set
- * changes, so a serial boot line proves which experiments are in the
- * running binary (stale-disc confusion already cost one round). */
+/* DIAG build fingerprint printed at boot so a serial log identifies the
+ * running binary. */
 #define PVR_DIAG_ROUND 7
 
 /* ARGB packing. */

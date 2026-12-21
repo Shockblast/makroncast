@@ -19,7 +19,7 @@ def _q2save_opt(explicit: bool) -> str:
 
 
 def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = ()) -> CommandDef:
-    """Shared parse spec for dc/pc/build (M4.1: one parser, not three loops)."""
+    """Shared parse spec for dc/pc/build (one parser, not three loops)."""
     cmd = CommandDef(name, desc)
     cmd.flag("--release", type="bool", desc="Release binary (default: debug)")
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")

@@ -142,15 +142,11 @@ SmallVQCodebookSize(int size_pixels, int mip)
 	return 256;
 }
 
-/* Negative-cache storage, allocated on first miss (was a static array):
-   the cached names live for the process by design (see LoadPVR), but
-   the slots should not sit in BSS forever. Persistent placement is the
-   StaticPool (globals_island) slack, not the zone: mem_peaks on power2
-   put the ManagedHeap at 2543/2560 KB while Global sat at 413/512 KB.
-   Zone alloc is only the fallback if the island create fails; NULL
-   everywhere simply disables the cache. 1024 slots = 64 KiB: misses
-   accumulate across maps in one session (~240/map), so 512 saturated
-   by base3/train and the tail re-probed FS every frame. */
+/* Negative-cache storage, allocated on first miss: the cached names live
+   for the process by design, in the StaticPool (globals_island) slack
+   rather than BSS/zone. Zone alloc is only the fallback if the island
+   create fails; NULL disables the cache. 1024 slots cover the misses
+   accumulated across maps in one session. */
 #define PVR_FAILED_MAX 1024
 /* 32-bit FNV-1a hashes instead of 64-byte names: 4 KiB in StaticPool
    instead of 64 KiB, leaving room there for the fs load scratch. */

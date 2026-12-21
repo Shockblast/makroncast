@@ -217,9 +217,7 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	if (roq_paused)
 		return ROQ_SUCCESS; /* menu/console open: leave its frame on screen */
 
-	/* Nominal clock: our ROQs are cooked at 14fps (cook/vid.py -r 14).
-	 * The previous measured-audio pacing (samples/frames) was derived from
-	 * bursty, silence-padded delivery and oscillated frame to frame. */
+	/* Nominal clock: our ROQs are cooked at 14fps (cook/vid.py -r 14). */
 	const float frame_dur = 1.0f / 14.0f;
 	float now = (float)Sys_Milliseconds() / 1000.0f;
 	int cb_entry_ms;
@@ -285,10 +283,10 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 
 	if (KOS_Stream_IsActive()) {
 		/* A/V servo: 1 ring byte ~= 1/88200 s of stereo-16 @22050. The SPU
-		 * clock and the wall clock drift apart (measured ~0.2%/frame on
-		 * long movies: ring grows unboundedly = audio lags video more
-		 * every minute). Pull the video grid toward the target level with
-		 * a small proportional correction (no windup: absolute grid). */
+		 * clock and the wall clock drift apart on long movies (ring grows
+		 * unboundedly = audio lags video more every minute). Pull the
+		 * video grid toward the target level with a small proportional
+		 * correction (no windup: absolute grid). */
 		int ring = KOS_Stream_RawLevel();
 		float corr = ((float)(ring - (24 * 1024)) / 88200.0f) * 0.05f;
 

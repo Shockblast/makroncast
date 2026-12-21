@@ -16,5 +16,4 @@ extents < 16384).
 Why it exists: animated styles force per-frame dynamic-atlas rebuild
 + full VRAM re-upload (`PVR_AllocDynamic` / `PVR_UploadDynamic`).
 The ranking tells which maps stress that path (top: base3, city1,
-power1, train) before touching the renderer. See Fase 11 in
-`IA/PLAN-metricas-timers-vs-acumulados.md`.
+power1, train) before touching the renderer.

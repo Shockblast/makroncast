@@ -126,7 +126,7 @@ def main():
             print()
             print(dedup_cmd.help())
             sys.exit(1)
-        # NOTE: stray positionals ignored (legacy leniency, same as before M4.3).
+        # NOTE: stray positionals are ignored for backwards compatibility.
         f = parsed.flags
         cmd_dedup({"db": f["--db"], "assets_dir": f["--assets-dir"],
                    "json": f["--json"], "apply": f["--apply"]})
@@ -152,7 +152,7 @@ def main():
             print()
             print(cdi_cmd.help())
             sys.exit(1)
-        # NOTE: stray positionals ignored (legacy leniency, same as before M4.3).
+        # NOTE: stray positionals are ignored for backwards compatibility.
         f = parsed.flags
         AssetPipeline.cdi({"minimal": f["--minimal"],
                            "force": f["--force"],
@@ -178,7 +178,7 @@ def main():
             print()
             print(strip_cmd.help())
             sys.exit(1)
-        # NOTE: stray positionals ignored (legacy leniency, same as before M4.3).
+        # NOTE: stray positionals are ignored for backwards compatibility.
         AssetPipeline.strip({"keep_png": parsed.flags["--keep-png"]})
     elif cmd == "unpack":
         if args and args[0] in ("--help", "-h"):
@@ -192,7 +192,7 @@ def main():
             print()
             print(unpack_cmd.help())
             sys.exit(1)
-        # NOTE: stray positionals ignored (legacy leniency, same as before M4.3).
+        # NOTE: stray positionals are ignored for backwards compatibility.
         AssetPipeline.unpack({})
     else:
         print(f"Error: unknown command '{cmd}'")
@@ -267,7 +267,7 @@ def _cmd_cook(args: list[str]):
     lower_case = f.get("--lower-case", False)
     delete_unused = f.get("--delete-unused", False)
 
-    # M4.4: every active group runs (e.g. cook --png --adpcm cooks both).
+    # every active group runs (e.g. cook --png --adpcm cooks both).
     # Order: spinner2 before atlas (its icon must be in staging pics for the
     # atlas packer), atlas before tex (generated atlas PNGs get converted).
     if "spinner2" in groups:
@@ -357,7 +357,7 @@ def _cmd_cook(args: list[str]):
 
 
 def _apply_cook_preset(f: dict, groups: set) -> None:
-    """M5.1: --dc/--pc expand to fine flags. Presets only turn things ON,
+    """--dc/--pc expand to fine flags. Presets only turn things ON,
     so they compose with explicit flags (and --remove/--force/--jobs).
     --dc includes the flare group (JSON -> .flare compile; import stays
     explicit via --import)."""

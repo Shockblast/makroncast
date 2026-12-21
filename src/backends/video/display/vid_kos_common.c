@@ -3,7 +3,7 @@
  *
  * Dreamcast video-common for the Maple/no-SDL branch (WITH_SDL2=no).
  * Mirrors vid_sdl_common.c minus SDL: no window, no SDL video init.
- * Display_InitGraphics and friends live in vid_kos_dc.c (F4, GLdc
+ * Display_InitGraphics and friends live in vid_kos_dc.c (GLdc
  * direct) / vid_pvr_dc.c (native PVR, already SDL-free).
  */
 
@@ -25,8 +25,8 @@ void Display_Shutdown(void)
 void Display_SwapBuffers(void)
 {
 #ifndef RENDERER_PVR
-	/* F4 (vid_kos_dc.c). On PVR this is owned by vid_pvr_dc.c and ends
-	 * up in GFX_EndFrame -> PVR_EndFrame. */
+	/* On PVR this is owned by vid_pvr_dc.c and ends up in
+	 * GFX_EndFrame -> PVR_EndFrame. */
 #endif
 }
 

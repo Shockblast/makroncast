@@ -5,10 +5,8 @@ from model.paths import get_resolver
 class AssetPipeline:
     """Orchestrates the full asset pipeline: unpack → cook → sync → cdi.
 
-    NOTE (M5.3): the old full_build() (inline flag dicts) is gone:
-    build/engine.py::cmd_build is the single full-build entry point, and
-    the asset view lives once in sync/views.py (dc/pc), consumed by
-    sync, build and cdi's from-sources stage.
+    Asset view lives once in sync/views.py (dc/pc), consumed by sync,
+    build and cdi's from-sources stage.
     """
 
     @staticmethod

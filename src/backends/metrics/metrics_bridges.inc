@@ -1,5 +1,5 @@
 /*
- * Single registration point for metrics bridges (Phase 4).
+ * Single registration point for metrics bridges.
  *
  * Included by cvars_stub.c (cvars/commands init) and metrics_dispatcher.c
  * (per-frame publishers). To add a bridge, add it here and implement the

@@ -243,7 +243,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	/* MCMD models: prefer the cooked x.mcmd2 over x.md2 (cook-kept,
 	   staleness-audited by sync). The container stays hunk-resident and
-	   frames decode on demand (phase 2); residency ~= the cook ratio.
+	   frames decode on demand; residency ~= the cook ratio.
 	   r_mcmd2 0 disables the probe/load entirely (MD2-only runtime: no
 	   MCMD scratch/pools allocated; loaded models need a map reload). */
 	if ((nl >= 4) && (!r_mcmd2 || r_mcmd2->value != 0.0f) &&
@@ -323,7 +323,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
 				mod->extradata, (findimage_t)R_FindImage, mod->type);
 
-			/* P3 baked glow-triangle masks (hunk-resident with the model). */
+			/* Baked glow-triangle masks (hunk-resident with the model). */
 			Mod_LoadGlowMask(mod);
 
 			/* File plus scaffolding (header + 2 draw slots). */
@@ -390,7 +390,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	Mod_ResolveGlowSkins((struct image_s **)mod->glowskins, mod->extradata,
 		(findimage_t)R_FindImage, mod->type);
 
-	/* P3 baked glow-triangle masks (hunk-resident with the model). */
+	/* Baked glow-triangle masks (hunk-resident with the model). */
 	Mod_LoadGlowMask(mod);
 
 	mod->extradatasize = Hunk_End();
@@ -503,7 +503,7 @@ void Mod_Modellist_f(void)
 		{
 			dmdl_t *hdr;
 
-			/* Phase-2 resident MCMD vs classic MD2. */
+			/* Resident MCMD vs classic MD2. */
 			hdr = (dmdl_t *)mod->extradata;
 			if (hdr && hdr->ident == MCMD_MAGIC)
 			{
@@ -766,7 +766,7 @@ void R_EndRegistration(void)
 
 #if ENABLE_METRICS
 	VRAM_Recompute();   /* Safety hook: detects counter drift */
-	MLOAD_FinishMap();  /* TEMPORAL Fase 0b: close the registration window */
+	MLOAD_FinishMap();  /* close the load-timing registration window */
 #endif
 }
 

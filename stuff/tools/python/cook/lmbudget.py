@@ -35,8 +35,7 @@ Classification layers (per lit surface, from its lightdata samples):
 
 Areas are world-units^2 (texel extent x texinfo scale): a proxy for
 screen pixels and therefore for multiply-pass fragments saved, not a
-viewpoint measurement. The measured viewpoint remains the ground
-truth for absolute ms (IA/investigacion-metricas.md section 8).
+viewpoint measurement. The measured viewpoint remains the ground truth for absolute ms.
 
 Estimates (all RGB565 = 2 B/texel unless noted):
 
@@ -53,7 +52,7 @@ Estimates (all RGB565 = 2 B/texel unless noted):
   B          : current polygon verts (sum of face numedges) vs a 16-unit
                subdivision grid (world extent from ext * |vecs|). Reports
                the vertex multiplier and the extra verts/frame at the
-               measured 216-lit-surfaces viewpoint (IA/dumps-20261212).
+               measured 216-lit-surfaces viewpoint.
 
 Usage:
   python3 lmbudget.py                     # default maps dir
@@ -88,7 +87,7 @@ LM_BLOCK = 128           # atlas block (PVR_LM_BLOCK)
 RGB565_BYTES = 2
 PACK_WASTE = 1.25        # skyline packing overhead, upper bound
 VRAM_TOTAL = 8 * 1024 * 1024
-# Measured viewpoint (IA/investigacion-metricas.md section 8, base1):
+# Measured viewpoint (base1):
 LIT_SURFS_FRAME = 216
 VERTS_PER_SURF = 5.82
 # Measured SH-4 cost per vertex (base1 viewpoint, same dumps):

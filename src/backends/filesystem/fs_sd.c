@@ -7,9 +7,9 @@
  * "unavailable" so diagnostic TUs still compile.
  *
  * The FAT cache is deliberately left at libkosfat's stock 8-entry size:
- * a smaller trim (4 entries) forced directory re-reads on 5+ component
- * paths and cost ~244 ms per texture load on hardware (see commit
- * 3ef32622). FS_DC_ProbeFATCache only records its geometry for sdinfo.
+ * trimming it to 4 entries forced directory re-reads on 5+ component
+ * paths and cost ~244 ms per texture load. FS_DC_ProbeFATCache only
+ * records its geometry for sdinfo.
  *
  * No Com_Printf inside this module: errors are returned through
  * fs_sd_file_t/fs_sd_result_t (status + errno) and each caller decides

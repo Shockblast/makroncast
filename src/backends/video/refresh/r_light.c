@@ -12,7 +12,7 @@ int r_dlightframecount;
 vec3_t lightspot;
 cplane_t *lightplane;
 
-/* Per-frame dlight stats (item 4): reset in R_PushDlights. */
+/* Per-frame dlight stats: reset in R_PushDlights. */
 int r_dlight_marked;
 int r_dlight_dynbuilds;
 
@@ -231,7 +231,7 @@ void R_PushDlights(const model_t *model)
 	/* because the count has already advanced for this frame */
 	r_dlightframecount = r_framecount;
 
-	/* item 4: reset per-frame stats; item 2: world-path budget */
+	/* Reset per-frame stats; apply the world-path dlight budget. */
 	r_dlight_marked = 0;
 	r_dlight_dynbuilds = 0;
 	limit = R_DlightWorldLimit();

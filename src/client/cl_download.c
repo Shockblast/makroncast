@@ -108,7 +108,7 @@ CL_RequestNextDownload(void)
 #if ENABLE_METRICS
 	int mload_t0;
 	int mload_size;
-	/* TEMPORAL Fase 0b: re-entrancy detector (1 = single pass). */
+	/* Re-entrancy detector (1 = single pass). */
 #endif
 
 	local_server = CL_IsLocalServer();
@@ -166,7 +166,7 @@ CL_RequestNextDownload(void)
 		precache_check = CS_MODELS + 2;
 
 #if ENABLE_METRICS
-		/* TEMPORAL Fase 0b: section-entry breadcrumb (t0 only, 0 ms).
+		/* Section-entry breadcrumb (t0 only, 0 ms).
 		 * Dedup keeps the first pass; later maps reset the table. */
 		MLOAD_Record(MLOAD_PHASE, "phase:at-models", 0, 0);
 #endif
@@ -518,9 +518,7 @@ CL_RequestNextDownload(void)
 
 	Mem_Zero(cl.model_clip, sizeof(cl.model_clip));
 #if ENABLE_METRICS
-	/* TEMPORAL Fase 0b: split the unattributed MAP window. Same PHASE
-	 * names as the old-demo branch in CL_Precache_f (dedup keeps the
-	 * first; only one path runs per load). */
+	/* Split the unattributed MAP window into MLOAD phase rows. */
 	mload_t0 = Sys_Milliseconds();
 #endif
 	CM_LoadMap(cl.configstrings[CS_MODELS + 1], true, &map_checksum);
@@ -596,9 +594,7 @@ CL_RequestNextDownload(void)
 						map_surfaces[precache_tex++].rname);
 
 #if ENABLE_METRICS
-				/* TEMPORAL Fase 0b: per-check cost (N + avg). Units are
-				 * microseconds to match the other AccumulateTime
-				 * callers (fs_api uses Sys_Microseconds). */
+				/* Per-check cost (N + avg). */
 				mload_t0 = Sys_Milliseconds();
 #endif
 				if (!CL_CheckOrDownloadFile(fn))
@@ -637,8 +633,7 @@ CL_RequestNextDownload(void)
 #endif
 
 #if ENABLE_METRICS
-	/* TEMPORAL Fase 0b: same names as CL_Precache_f's old-demo branch.
-	 * Baseline set here (not reused): re-entrant across download frames. */
+	/* Baseline set here (not reused): re-entrant across download frames. */
 	mload_t0 = Sys_Milliseconds();
 #endif
 	CL_RegisterSounds();

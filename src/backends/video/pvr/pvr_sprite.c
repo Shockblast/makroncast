@@ -1,7 +1,7 @@
 /*
  * Makroncast - pvr_sprite.c
  *
- * Sprite (SP2) rendering for the native PVR renderer (Fase 1).
+ * Sprite (SP2) rendering for the native PVR renderer.
  *
  * A sprite is a camera-facing quad built from the frame's width/height/origin
  * and the camera axes (vup/vright), drawn with the world MVP (no entity

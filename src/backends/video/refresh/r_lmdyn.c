@@ -6,13 +6,11 @@
  * Deferred renderers (GLdc: geometry is queued in RAM and only rasterized
  * at swap, so every queued poly samples the FINAL texture content) require
  * that a dynamic lightmap texture be written exactly once per frame.
- * Re-uploading a reused block mid-frame -- the historical GL classic-path
- * behavior -- leaves every dynamic surface sampling the last upload
- * (muzzle-flash symptom: whole faces lit) on top of costing one full
- * texture conversion + upload per flush on GLdc.
+ * Re-uploading a reused block mid-frame leaves every dynamic surface
+ * sampling the last upload (muzzle-flash symptom: whole faces lit) and
+ * costs one full texture conversion + upload per flush.
  *
- * Policy implemented here (mirrors the native-PVR dynamic atlas, which has
- * always worked this way on the same hardware):
+ * Policy implemented here (mirrors the native-PVR dynamic atlas):
  *
  *   - R_LMDynBegin() resets the per-frame block, once per frame.
  *   - R_LMDynPlace() tries to fit one surface; on success it records the

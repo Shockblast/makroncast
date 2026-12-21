@@ -1,4 +1,4 @@
-"""Texture deduplication analysis (Phase 1: measurement).
+"""Texture deduplication analysis.
 
 Scans the cooked texture staging tree (assets/textures/), fingerprints every
 PNG with SHA-256 (content identity), records the byte sizes of the matching
@@ -11,8 +11,8 @@ The analysis classifies each texture basename as:
                   these can never be merged and must stay per-folder.
 
 The report prints the dedup opportunity in file count and bytes per output
-format (PNG for staging, PVR for Dreamcast, DDS/DXT for PC). This phase does
-NOT move, rename, or rewrite anything.
+format (PNG for staging, PVR for Dreamcast, DDS/DXT for PC). This step does
+NOT move, rename or rewrite anything.
 """
 
 import os

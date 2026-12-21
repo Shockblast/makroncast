@@ -1,7 +1,7 @@
 /*
  * Makroncast - vid_kos_dc.c
  *
- * Dreamcast video driver for GLdc without SDL (WITH_SDL2=no, F4).
+ * Dreamcast video driver for GLdc without SDL (WITH_SDL2=no).
  * Replaces vid_sdl_dc.c: no window, no SDL GL context. The display
  * mode is set directly (vid_set_mode) and GLdc is initialized with
  * the exact parameters SDL2-DC used (see DREAMCAST_GL_Initialize in

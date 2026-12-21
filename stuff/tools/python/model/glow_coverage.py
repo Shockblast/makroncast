@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""P0-D3: glow triangle-coverage diagnostic (offline, zero engine risk).
+"""Glow-triangle coverage diagnostic (offline, zero engine risk).
 
 For each alias model (.mcmd2 or raw .md2) whose skins resolve to a
 `<stem>_glow.png` twin in staging, reports which fraction of its glcmd
-triangles touch a non-black glow texel (UV bbox test). Predicts
-triangle-mask gain per model before implementing the mask
-(PLAN-glow-optimization P3).
+triangles touch a non-black glow texel (UV bbox test). Predicts how much
+triangle-mask gain each model would get.
 
 Inputs (deliberately NOT the cooked containers):
-  - plain MD2 tables inside .mcmd2 or raw .md2 (verbatim copies:
-    skins/st/tris/glcmds, see mcmd2lab/SPEC.md) — no MCMD frame decode
-    needed (UVs don't animate)
+  - plain MD2 tables inside .mcmd2 or raw .md2 (skins/st/tris/glcmds) —
+    no MCMD frame decode needed (UVs don't animate)
   - staging PNG glows (pre-VQ, gamedata/assets/...) — decoding VQ codebooks
     is unnecessary work
 

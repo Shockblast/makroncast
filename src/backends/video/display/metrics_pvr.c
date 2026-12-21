@@ -1,33 +1,18 @@
 /*
  * Makroncast - metrics_pvr.c
  *
- * [Native Makroncast Module]
- *
  * PVR TA statistics publisher (debug-only). Feeds KOS's per-frame
  * hardware timings into the metrics subsystem so CPU submit vs TA
- * render time can be told apart empirically (fill-bound vs
- * vertex-bound) instead of by guessing.
+ * render time can be told apart (fill-bound vs vertex-bound).
  *
  * Source: pvr_get_stats() (dc/pvr/pvr_misc.h). All times describe the
  * last COMPLETED frame, so gauges lag one frame by design.
  *
- * Gauges (Metrics_SetGauge, visible in the mem overlay mode 6 "all"):
- *   PVR_RegMs     registration (CPU submit via SQs) in ms
- *   PVR_RndMs     render (TA+ISP) in ms
- *   PVR_FrameMs   ready-to-ready in ms
- *   PVR_Fps       KOS frame rate
- *   PVR_VtxBuf    TA vertex bytes used last frame
- *   PVR_VtxBufMax high-water vertex bytes since pvr_init
- *   PVR_FrameMsMax worst frame time since boot (peak, survives the dip)
- *   PVR_FpsMin    worst sustained fps implied by that peak
+ * Gauges: PVR_RegMs, PVR_RndMs, PVR_FrameMs, PVR_Fps, PVR_VtxBuf,
+ * PVR_VtxBufMax, PVR_FrameMsMax, PVR_FpsMin. Units are carried in the
+ * metric metadata. `pvr_stats` prints them to console+serial.
  *
- * Units are carried in the metric metadata (ms/fps/bytes/count) so the
- * mem overlay formats them correctly. The `pvr_stats` console command
- * prints proper units to console+serial.
- *
- * Compiled in MODE=debug; in release METRICS_OBJS_ is empty and the
- * dispatcher/cvars weak stubs keep the link clean. On non-PVR builds
- * the KOS calls compile out and both entry points are no-ops.
+ * Compiled in MODE=debug; on non-PVR builds the entry points are no-ops.
  */
 
 #include "../../../backends/metrics/metrics_common.h"   /* Metrics_SetGauge, ENABLE_METRICS */
@@ -59,8 +44,8 @@ static void PVRStats_Print_f(void)
 		   (unsigned long)(st.vtx_buffer_used / 1024),
 		   (unsigned long)(st.vtx_buffer_used_max / 1024),
 		   (unsigned long)st.frame_count);
-	/* Diag (experiment 1): vbl_count avanza con el IRQ de vblank aunque la
-	 * TA no complete; frames solo avanza con pageflip (render completo).
+	/* Vblank count advances with the vblank IRQ even when the TA does not
+	 * complete; frames only advance on pageflip (render complete).
 	 * vbl corriendo + frames parado = DONE de la TA perdidos (fallo TA o
 	 * IRQ ASIC); vbl parado tambien = entrega global de IRQ rota. mask es
 	 * el bitmask de listas habilitadas en pvr_init (OP|TR|PT = 0x15).
@@ -90,7 +75,7 @@ void PVRStats_CvarsInit(void)
 	Cmd_AddCommand("pvr_tareg", PVRTaReg_f);
 }
 
-/* TA register probe (diag experiment 1): dumps the Tile Accelerator input
+/* TA register probe: dumps the Tile Accelerator input
  * pointers. Run it, wait a few frames, run it again:
  *   VERTBUF_POS frozen at START  : the TA ingests nothing (input path dead
  *     -- SQ mapping / TA_INIT / sync). Headers+verts vanish.
@@ -122,7 +107,7 @@ static void PVRTaReg_f(void)
 #endif
 }
 
-/* Minimal-scene probe (diag experiment 1): submits a standalone scene with
+/* Minimal-scene probe: submits a standalone scene with
  * a single KNOWN-GOOD triangle (OP, untextured, EOL-terminated -- the same
  * shape as KOS's pvrmark) OUTSIDE the main frame, then the user re-reads
  * pvr_stats. Commands run between frames, never inside SCR_UpdateScreen's

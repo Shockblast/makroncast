@@ -1,6 +1,6 @@
 # Makroncast DC Exclude Manifest
 # Paths that must NEVER go on the Dreamcast disc.
-# Used by `cdi` (full disc stage filter) and validated by `doctor` (M1.8).
+# Used by `cdi` (full disc stage filter) and validated by `doctor`.
 # Relative to the mirror root (gamedata/quake2).
 # Same pattern language as minimum.txt:
 #   path/         -> entire directory (+ contents)

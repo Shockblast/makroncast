@@ -1,12 +1,12 @@
 /*
  * Makroncast - pvr_alloc.c
  *
- * VRAM texture pool for the PVR renderer. F0: thin wrapper over KOS
- * pvr_mem_malloc/pvr_mem_free with a light tracking list for stats. The
- * page-aware bitmask sub-allocator of QuakeSpasm-DC (2KB blocks) is a later
- * refinement. Entries are capped at PVR_ALLOC_MAX live allocations; past
- * that, allocations fail cleanly (NULL) rather than going untracked.
- * OOM returns NULL; callers fall back to color-only headers instead of crashing.
+ * VRAM texture pool for the PVR renderer. Thin wrapper over KOS
+ * pvr_mem_malloc/pvr_mem_free with a light tracking list for stats.
+ * Entries are capped at PVR_ALLOC_MAX live allocations; past that,
+ * allocations fail cleanly (NULL) rather than going untracked.
+ * OOM returns NULL; callers fall back to color-only headers instead of
+ * crashing.
  */
 
 #include "pvr_local.h"
@@ -74,14 +74,10 @@ void *PVR_VramAlloc(unsigned bytes)
 			break;
 	}
 	if (i < pvr_alloc_count) {
-		/* Reuse a freed hole in place: count is a high-water mark,
-		 * it only grows on append. Bumping it here used to inflate
-		 * the table by one slot per reuse; after a few map loads
-		 * the table hit PVR_ALLOC_MAX and every later alloc took
-		 * the untracked path below -- whose ptr PVR_VramFree then
-		 * refuses to pvr_mem_free (double-free guard). From that
-		 * point nothing was ever freed: tracked bytes froze near
-		 * the heap size and the next map OOMed (longrun VRAM leak). */
+		/* Reuse a freed hole in place: count is a high-water mark and
+		 * only grows on append. Bumping it on reuse inflated the table
+		 * until it hit PVR_ALLOC_MAX, leaving later allocations
+		 * untracked and unfreeable by PVR_VramFree (VRAM leak). */
 		pvr_alloc_table[i].ptr = ptr;
 		pvr_alloc_table[i].size = bytes;
 		pvr_alloc_used += bytes;

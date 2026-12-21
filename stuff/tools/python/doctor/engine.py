@@ -5,11 +5,8 @@ Each check is an independent, side-effect-free function returning a Check.
 `cmd_doctor` runs them in order, prints one line each plus a summary, and
 exits 1 when any check FAILs (0 otherwise). Never modifies anything.
 
-Micro-tasks (see plan mkdc-tooling.md):
-  M1.4 dirs:      BUILD/RELEASE/GAMEDATA/ASSETS/QUAKE2/baseq2 exist.
-  M1.5 manifests: config sources + minimum/core/dc-exclude parse.
-Later: M1.1 podman/container, M1.2 tool binaries, M1.3 emulators,
-  M1.6 mirror bins, M1.8 mirror sanity, M1.9 CDI freshness.
+Checks cover directories, config sources/manifests, host environment and
+tools, emulators, mirror binaries, mirror sanity, and CDI freshness.
 """
 
 import json
@@ -38,7 +35,7 @@ def _fail(id_: str, label: str, detail: str, hint: str = "") -> Check:
     return Check(id_, label, "FAIL", detail, hint)
 
 
-# ── M1.4: directories ──
+# ── directories ──
 
 def check_dirs() -> list:
     from config import cfg
@@ -62,7 +59,7 @@ def check_dirs() -> list:
     return out
 
 
-# ── M1.5: config sources + manifests ──
+# ── config sources + manifests ──
 
 def _check_file(id_: str, label: str, path, missing_level: str,
                 missing_hint: str) -> Check:
@@ -119,7 +116,7 @@ def check_manifests() -> list:
     ]
 
 
-# ── M1.1: host environment (podman + container) ──
+# ── host environment (podman + container) ──
 
 def _podman_state(container: str) -> tuple:
     """Return (status, detail) without modifying anything.
@@ -171,7 +168,7 @@ def check_env() -> list:
     return out
 
 
-# ── M1.2: tool binaries ──
+# ── tool binaries ──
 
 def _check_tool_path(id_: str, label: str, raw, hint: str) -> Check:
     """Accept a config value that may be a Path or a bare command name."""
@@ -224,7 +221,7 @@ def check_tools() -> list:
     return out
 
 
-# ── M1.3: emulators / debug probes ──
+# ── emulators / debug probes ──
 
 def check_emus() -> list:
     from config import cfg
@@ -245,7 +242,7 @@ def check_emus() -> list:
     ]
 
 
-# ── M1.6: mirror binaries (+ staleness vs build/) ──
+# ── mirror binaries (+ staleness vs build/) ──
 
 def _check_mirror_bin(id_: str, label: str, mirror_path, build_path,
                       build_hint: str) -> Check:
@@ -297,7 +294,7 @@ def check_bins() -> list:
     return out
 
 
-# ── M1.8: mirror sanity (one walk over baseq2) ──
+# ── mirror sanity (one walk over baseq2) ──
 
 def check_mirror_sanity() -> list:
     import os
@@ -374,7 +371,7 @@ def check_mirror_sanity() -> list:
     return out
 
 
-# ── M1.9: CDI freshness ──
+# ── CDI freshness ──
 
 def _newest_mtime(root) -> float | None:
     import os
@@ -441,7 +438,7 @@ def check_cdi() -> list:
     return out
 
 
-# ── B4: menu drift (mirror vs versioned sources) ──
+# ── menu drift (mirror vs versioned sources) ──
 
 def _read_lf(path) -> bytes | None:
     from pathlib import Path as _Path
@@ -463,7 +460,7 @@ def check_menus() -> list:
     out = []
     for id_, rel, src in pairs:
         if not _Path(src).is_file():
-            continue  # missing source already reported by M1.5
+            continue  # missing source already reported by check_manifests
         want = _read_lf(src)
         got = _read_lf(cfg.QUAKE2_DIR / rel)
         if got is None:
@@ -477,7 +474,7 @@ def check_menus() -> list:
     return out
 
 
-# ── B4.1: prod/dev menu divergence (intentional, but must stay visible) ──
+# ── prod/dev menu divergence (intentional, but must stay visible) ──
 
 def _menu_sections(path) -> dict:
     """name -> normalized body. Comment/blank lines ignored; v2 only."""
@@ -515,14 +512,14 @@ def check_menu_divergence() -> list:
                     "no shared section names")]
     differing = [n for n in shared if prod[n] != dev[n]]
     detail = (f"{len(shared)} shared, {len(differing)} differ "
-              f"(intentional per PLAN): " +
+              f"(intentional per manifest): " +
               ", ".join(f"{n} (prod {prod[n].count(chr(10)) + 1 if prod[n] else 0}L/"
                         f"dev {dev[n].count(chr(10)) + 1 if dev[n] else 0}L)"
                         for n in differing))
     return [_ok("menus.prod-dev-diff", "prod/dev sections", detail)]
 
 
-# ── B4: stage reproducibility (mirror products missing from sources) ──
+# ── stage reproducibility (mirror products missing from sources) ──
 
 def check_reproducibility() -> list:
     import os
@@ -587,17 +584,17 @@ def check_reproducibility() -> list:
 
 
 ALL_CHECKS = (
-    ("M1.4 directories", check_dirs),
-    ("M1.5 manifests", check_manifests),
-    ("M1.1 environment", check_env),
-    ("M1.2 tool binaries", check_tools),
-    ("M1.3 emulators", check_emus),
-    ("M1.6 mirror binaries", check_bins),
-    ("M1.8 mirror sanity", check_mirror_sanity),
-    ("M1.9 CDI freshness", check_cdi),
-    ("B4 menu drift", check_menus),
-    ("B4 menu prod/dev diff", check_menu_divergence),
-    ("B4 reproducibility", check_reproducibility),
+    ("directories", check_dirs),
+    ("manifests", check_manifests),
+    ("environment", check_env),
+    ("tool binaries", check_tools),
+    ("emulators", check_emus),
+    ("mirror binaries", check_bins),
+    ("mirror sanity", check_mirror_sanity),
+    ("CDI freshness", check_cdi),
+    ("menu drift", check_menus),
+    ("menu prod/dev diff", check_menu_divergence),
+    ("reproducibility", check_reproducibility),
 )
 
 

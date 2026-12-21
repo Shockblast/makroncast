@@ -45,7 +45,7 @@ def _exec_shared(dir_, cmd):
 
 
 def _run_cmd(name: str, desc: str) -> CommandDef:
-    """Shared parse spec for runpc/rundc (M4.2: one parser, not a hand loop)."""
+    """Shared parse spec for runpc/rundc (one parser, not a hand loop)."""
     cmd = CommandDef(name, desc)
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")
     cmd.flag("--release", type="bool", desc="Release binary")

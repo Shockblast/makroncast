@@ -1,37 +1,18 @@
 /*
  * Makroncast - metrics_vram.c
  *
- * [Native Makroncast Module]
- *
- * Dreamcast PVR2-style VRAM tracking implementation.
- * Manual byte accounting per texture using the pattern:
+ * Dreamcast PVR2-style VRAM tracking: manual byte accounting per texture
+ * and lightmap, published event-driven through Metrics_SetGauge().
  *   - DC: 2 bpp (PVR quantizes to RGBA4/RGB565)
  *   - PC: 4 bpp (RGBA8888)
  *   - +33% per mipmap chain (except it_pic and it_sky)
  *   - Scrap: only the sub-region used
  *   - Lightmaps: 128x128x128x4 BPP in the worst case (separate)
  *
- * Event-driven publishing (no per-frame dispatcher). The 5 gauges
- *   - VRAM_Used   (bytes)
- *   - VRAM_Budget (bytes, fixed 8 MB hardware size)
- *   - VRAM_Free   (bytes, Budget - Used)
- *   - VRAM_Pct    (percentage 0-∞)
- *   - VRAM_Over   (0/1, binary overage flag vs budget)
- * are pushed via Metrics_SetGauge() from the private PushAllGauges()
- * helper, called at the end of each Account/Disaccount/AccountLightmap/ResetLightmaps/Recompute.
- * No console logs: overage is visible on the overlay (VRAM_Over); the
- * crossing log used float prints (dtoa needs heap).
- *
+ * The 5 gauges (VRAM_Used, VRAM_Budget, VRAM_Free, VRAM_Pct, VRAM_Over)
+ * are pushed at the end of each Account/Disaccount/AccountLightmap/
+ * ResetLightmaps/Recompute; there is no per-frame dispatcher.
  * Compiled in MODE=debug; in release the hooks are no-ops.
- *
- * NOTE on includes: r_shared.h is included here because this is the only
- * callsite that needs the full image_t definition. The header (.h) uses
- * forward-declaration to avoid coupling.
- *
- * NOTE: engine services (Com_Printf, Cmd_AddCommand, ...) arrive via
- * r_shared.h below, not via any forced include (the old Makefile
- * `-include common.h` is gone; relying on transitive renderer-only
- * headers breaks the other targets -- see metrics_pvr.c on GLdc).
  */
 
 #include "../../../backends/metrics/metrics_common.h"           /* Metrics_SetGauge, ENABLE_METRICS */

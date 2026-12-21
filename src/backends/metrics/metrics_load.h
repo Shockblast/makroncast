@@ -1,14 +1,14 @@
 /*
  * Makroncast - metrics_load.h
  *
- * TEMPORAL Fase 0b (see IA/PLAN-sh4der-pvr.md): per-asset load timing
+ * Per-asset load timing
  * (textures / models / sounds / refresh registration) with a min/avg/max
  * report and an SD export for real hardware (no console, no dcload there).
  *
  * Window: MLOAD_Reset at the two precache sites (before CL_RegisterSounds,
  * so SND rows survive) .. MLOAD_FinishMap in R_EndRegistration.
  *
- * Deactivation, not deletion: this TU only links in MODE=debug
+ * This TU only links in MODE=debug
  * (METRICS_OBJS_ in objs_common.mk). In release every call below
  * compiles to a no-op.
  *

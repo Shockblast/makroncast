@@ -207,9 +207,9 @@ mcmd_bget(mcmd_bitr_t *r, int nbits)
 	return v;
 }
 
-/* One VLC delta. Bit patterns mirror SPEC.md and the old decoder
-   exactly (0 | 10+4b | 110+6b | 111+9b): w holds the next 12 stream
-   bits MSB-first, each arm consumes what the old loop consumed. */
+/* One VLC delta. Bit patterns (0 | 10+4b | 110+6b | 111+9b):
+   w holds the next 12 stream bits MSB-first, each arm consumes its
+   prefix. */
 static int
 mcmd_dec_delta(mcmd_bitr_t *r)
 {
