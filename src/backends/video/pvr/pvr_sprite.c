@@ -132,29 +132,29 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	PVR_SetTexEnv(PVR_GL_REPLACE);            /* skin straight */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                   /* billboard 0..1 */
 	PVR_BindTexture(skin);
-	PVR_FlushState();
 
 	argb = PVR_OPAQUE_BLACK_ARGB | (PVR_Alpha8(alpha) << PVR_ALPHA_SHIFT);
 
-	/* Quad as 2 triangles (0,1,2) + (0,2,3) through the shared clipper:
-	 * a sprite crossing the near plane is clipped, never abandoned
-	 * mid-strip (an unterminated strip desyncs the TA stream). This also
-	 * replaces the old fan table, which read past its 2-wide rows. */
+	/* Quad as one 4-vertex strip when fully in front of the near plane
+	 * (PVR_ClipAndSubmitQuad), with the clipped fallback for straddlers.
+	 * Pass corners (1,2,3,0) so the helper's shared diagonal (p1,p3)
+	 * matches the original (0,1,2)+(0,2,3) triangles and winding in both
+	 * paths. */
 	{
 		static const float tex[4][2] = {
 			{0, 1}, {0, 0}, {1, 0}, {1, 1}
 		};
-		static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
-		int tri;
 
-		for (tri = 0; tri < 2; tri++) {
-			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
-			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-						  tex[a][0], tex[a][1],
-						  tex[b][0], tex[b][1],
-						  tex[c][0], tex[c][1],
-						  argb, argb, argb);
-		}
+		/* Pass corners (1,2,3,0): PVR_ClipAndSubmitQuad emits the
+		 * shared diagonal (p1,p3), which then matches the original
+		 * (0,1,2)+(0,2,3) triangles and winding in both the strip
+		 * and the clipped fallback. */
+		PVR_ClipAndSubmitQuad(clip[1], clip[2], clip[3], clip[0],
+				      tex[1][0], tex[1][1],
+				      tex[2][0], tex[2][1],
+				      tex[3][0], tex[3][1],
+				      tex[0][0], tex[0][1],
+				      argb, argb, argb, argb);
 	}
 }
 

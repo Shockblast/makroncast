@@ -11,6 +11,7 @@
  */
 
 #include "pvr_local.h"
+#include "../../../common/header/memory.h"
 
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
@@ -46,6 +47,79 @@ static qboolean PVR_Unfiltered2D(const image_t *img)
 	return strstr(lerplist, img->name) == NULL;
 }
 
+/* Per-glyph packed UVs (A=bottom-left u0/v1, B=top-left u0/v0,
+ * C=top-right u1/v0) for conchars. The 256 cells depend only on
+ * draw_chars->sl/tl/sh/th; rebuild when those change (atlas/restart).
+ * Lazy managed-heap buffer: falls back to per-glyph math on OOM. */
+typedef struct {
+	qboolean valid;
+	float sl, tl, sh, th;
+	uint32_t auv[256];
+	uint32_t buv[256];
+	uint32_t cuv[256];
+} pvr_glyph_lut_t;
+
+static mem_buffer_t s_glyph_lut_buf;
+static pvr_glyph_lut_t *s_glyph_lut;
+static qboolean s_glyph_lut_failed;
+
+static pvr_glyph_lut_t *
+PVR_GlyphLut(void)
+{
+	int num, row, col;
+	float size, frow, fcol, u0, v0, u1, v1;
+
+	if (!draw_chars || s_glyph_lut_failed)
+		return NULL;
+	if (!s_glyph_lut)
+	{
+		if (!s_glyph_lut_buf)
+			s_glyph_lut_buf = Mem_BufferCreateDynamic("pvr_glyph_lut",
+				sizeof(pvr_glyph_lut_t), sizeof(pvr_glyph_lut_t),
+				TAG_RENDERER);
+		if (!s_glyph_lut_buf)
+		{
+			s_glyph_lut_failed = true;
+			return NULL;
+		}
+		s_glyph_lut = (pvr_glyph_lut_t *)Mem_BufferData(s_glyph_lut_buf);
+		if (!s_glyph_lut)
+		{
+			s_glyph_lut_failed = true;
+			return NULL;
+		}
+		s_glyph_lut->valid = false;
+	}
+	if (s_glyph_lut->valid &&
+	    s_glyph_lut->sl == draw_chars->sl &&
+	    s_glyph_lut->tl == draw_chars->tl &&
+	    s_glyph_lut->sh == draw_chars->sh &&
+	    s_glyph_lut->th == draw_chars->th)
+		return s_glyph_lut;
+
+	s_glyph_lut->sl = draw_chars->sl;
+	s_glyph_lut->tl = draw_chars->tl;
+	s_glyph_lut->sh = draw_chars->sh;
+	s_glyph_lut->th = draw_chars->th;
+	size = PVR_GLYPH_UV;
+	for (num = 0; num < 256; num++)
+	{
+		row = num >> 4;
+		col = num & 15;
+		frow = row * PVR_GLYPH_UV;
+		fcol = col * PVR_GLYPH_UV;
+		u0 = draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl);
+		v0 = draw_chars->tl + frow * (draw_chars->th - draw_chars->tl);
+		u1 = draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl);
+		v1 = draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl);
+		s_glyph_lut->auv[num] = PVR_PACK_16BIT_UV(u0, v1);
+		s_glyph_lut->buv[num] = PVR_PACK_16BIT_UV(u0, v0);
+		s_glyph_lut->cuv[num] = PVR_PACK_16BIT_UV(u1, v0);
+	}
+	s_glyph_lut->valid = true;
+	return s_glyph_lut;
+}
+
 /* Emit one screen-space glyph as a single 64-byte TA sprite packet in the
  * PT list. Corners follow KOS's bumpmap sprite example: A=bottom-left,
  * B=top-left, C=top-right, D=bottom-right (D's UV/attributes come from the
@@ -53,8 +127,8 @@ static qboolean PVR_Unfiltered2D(const image_t *img)
  * conchars cells are 1/16 UV steps: the 16-bit packed-UV truncation (upper
  * 16 bits of each IEEE float) is exact for every glyph cell. */
 static void
-PVR_EmitGlyphSprite(float x0, float y0, float x1, float y1,
-		    float u0, float v0, float u1, float v1)
+PVR_EmitGlyphSpritePacked(float x0, float y0, float x1, float y1,
+			  uint32_t auv, uint32_t buv, uint32_t cuv)
 {
 	pvr_sprite_txr_t sp;
 
@@ -64,10 +138,20 @@ PVR_EmitGlyphSprite(float x0, float y0, float x1, float y1,
 	sp.cx = x1; sp.cy = y0; sp.cz = PVR_2D_Z;
 	sp.dx = x1; sp.dy = y1;
 	sp.dummy = 0;
-	sp.auv = PVR_PACK_16BIT_UV(u0, v1);
-	sp.buv = PVR_PACK_16BIT_UV(u0, v0);
-	sp.cuv = PVR_PACK_16BIT_UV(u1, v0);
+	sp.auv = auv;
+	sp.buv = buv;
+	sp.cuv = cuv;
 	pvr_prim(&sp, sizeof(sp));
+}
+
+static void
+PVR_EmitGlyphSprite(float x0, float y0, float x1, float y1,
+		    float u0, float v0, float u1, float v1)
+{
+	PVR_EmitGlyphSpritePacked(x0, y0, x1, y1,
+		PVR_PACK_16BIT_UV(u0, v1),
+		PVR_PACK_16BIT_UV(u0, v0),
+		PVR_PACK_16BIT_UV(u1, v0));
 }
 
 /* Emit one textured 2D quad (2 triangles) into the PT list. */
@@ -77,6 +161,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	pvr_vertex_t *vp;
 	float xs[4], ys[4], us[4], vs[4];
 	int tri, k;
+	uint32_t dr;
 	qboolean unfiltered;
 
 	if (w <= 0 || h <= 0 || !img || !img->pvr_vram)
@@ -104,6 +189,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 	pvr2d_verts += 6;
 #endif
 
+	dr = pvr_dr_addr;
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;
 	xs[2] = x + w; ys[2] = y + h;
@@ -118,7 +204,8 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 		for (k = 0; k < 3; k++) {
 			int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
 					     : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-			vp = pvr_dr_target(NULL);
+			dr ^= 32;
+			vp = (pvr_vertex_t *)(uintptr_t)dr;
 			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 			vp->x = xs[vi];
 			vp->y = ys[vi];
@@ -130,6 +217,7 @@ static void PVR_Draw2DQuad(int x, int y, int w, int h, image_t *img,
 			pvr_dr_commit(vp);
 		}
 	}
+	pvr_dr_addr = dr;
 
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	if (unfiltered)
@@ -142,6 +230,7 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	pvr_vertex_t *vp;
 	uint32_t col;
 	int tri, k;
+	uint32_t dr;
 	float xs[4], ys[4];
 
 	if (w <= 0 || h <= 0)
@@ -161,6 +250,7 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	pvr2d_verts += 6;
 #endif
 
+	dr = pvr_dr_addr;
 	xs[0] = x;     ys[0] = y;
 	xs[1] = x + w; ys[1] = y;
 	xs[2] = x + w; ys[2] = y + h;
@@ -170,7 +260,8 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 		for (k = 0; k < 3; k++) {
 			int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
 					     : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-			vp = pvr_dr_target(NULL);
+			dr ^= 32;
+			vp = (pvr_vertex_t *)(uintptr_t)dr;
 			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 			vp->x = xs[vi];
 			vp->y = ys[vi];
@@ -182,6 +273,7 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 			pvr_dr_commit(vp);
 		}
 	}
+	pvr_dr_addr = dr;
 
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 }
@@ -424,6 +516,7 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	int row, col, gsize;
 	float frow, fcol, size, scaledSize;
 	float u0, v0, u1, v1;
+	pvr_glyph_lut_t *lut;
 	qboolean unfiltered;
 
 	num &= PVR_CHANNEL_MAX;
@@ -442,16 +535,20 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	if (gsize <= 0)
 		return;
 
-	row = num >> 4;
-	col = num & 15;
+	lut = PVR_GlyphLut();
+	if (!lut)
+	{
+		row = num >> 4;
+		col = num & 15;
 
-	frow = row * PVR_GLYPH_UV;
-	fcol = col * PVR_GLYPH_UV;
-	size = PVR_GLYPH_UV;
-	u0 = draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl);
-	v0 = draw_chars->tl + frow * (draw_chars->th - draw_chars->tl);
-	u1 = draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl);
-	v1 = draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl);
+		frow = row * PVR_GLYPH_UV;
+		fcol = col * PVR_GLYPH_UV;
+		size = PVR_GLYPH_UV;
+		u0 = draw_chars->sl + fcol * (draw_chars->sh - draw_chars->sl);
+		v0 = draw_chars->tl + frow * (draw_chars->th - draw_chars->tl);
+		u1 = draw_chars->sl + (fcol + size) * (draw_chars->sh - draw_chars->sl);
+		v1 = draw_chars->tl + (frow + size) * (draw_chars->th - draw_chars->tl);
+	}
 
 	unfiltered = PVR_Unfiltered2D(draw_chars);
 	if (unfiltered)
@@ -465,8 +562,13 @@ void R_DrawCharScaled(int x, int y, int num, float scale)
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_FlushSpriteState();
 
-	PVR_EmitGlyphSprite((float)x, (float)y, (float)(x + gsize),
-			    (float)(y + gsize), u0, v0, u1, v1);
+	if (lut)
+		PVR_EmitGlyphSpritePacked((float)x, (float)y,
+			(float)(x + gsize), (float)(y + gsize),
+			lut->auv[num], lut->buv[num], lut->cuv[num]);
+	else
+		PVR_EmitGlyphSprite((float)x, (float)y, (float)(x + gsize),
+				    (float)(y + gsize), u0, v0, u1, v1);
 #if ENABLE_METRICS
 	pvr2d_quads++;
 	pvr2d_verts += 2;
@@ -488,9 +590,11 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 {
 	float fx, size, scaledSize;
 	float su, sv, shu, shv;
+	float fcol, frow, x0, x1, y1, u0, v0, u1, v1;
 	int i, row, col;
 	int num;
 	int gsize;
+	pvr_glyph_lut_t *lut;
 	qboolean unfiltered;
 	qboolean started;
 
@@ -507,6 +611,7 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 	 * positions identical to the per-char path at every scale. */
 	gsize = (int)scaledSize;
 	unfiltered = PVR_Unfiltered2D(draw_chars);
+	lut = PVR_GlyphLut();
 
 	/* TA state discipline: a header followed by zero primitives (e.g. an
 	 * all-spaces console row) leaves an unterminated strip/sprite stream
@@ -524,9 +629,6 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 
 	for (i = 0; i < n; i++)
 	{
-		float fcol, frow, x0, x1, y1;
-		float u0, u1, v0, v1;
-
 		num = (s[i] ^ xor) & PVR_CHANNEL_MAX;
 		if ((num & 127) == 32)
 		{
@@ -551,20 +653,25 @@ void R_DrawStringRow(int x, int y, const char *s, int n, float scale, int adv, i
 			started = true;
 		}
 
-		row = num >> 4;
-		col = num & 15;
-		fcol = col * size;
-		frow = row * size;
-		u0 = su + fcol * (shu - su);
-		v0 = sv + frow * (shv - sv);
-		u1 = su + (fcol + size) * (shu - su);
-		v1 = sv + (frow + size) * (shv - sv);
-
 		x0 = fx;
 		x1 = fx + gsize;
 		y1 = y + gsize;
 
-		PVR_EmitGlyphSprite(x0, (float)y, x1, y1, u0, v0, u1, v1);
+		if (lut)
+			PVR_EmitGlyphSpritePacked(x0, (float)y, x1, y1,
+				lut->auv[num], lut->buv[num], lut->cuv[num]);
+		else
+		{
+			row = num >> 4;
+			col = num & 15;
+			fcol = col * size;
+			frow = row * size;
+			u0 = su + fcol * (shu - su);
+			v0 = sv + frow * (shv - sv);
+			u1 = su + (fcol + size) * (shu - su);
+			v1 = sv + (frow + size) * (shv - sv);
+			PVR_EmitGlyphSprite(x0, (float)y, x1, y1, u0, v0, u1, v1);
+		}
 
 #if ENABLE_METRICS
 		pvr2d_quads++;
@@ -647,6 +754,7 @@ void PVR_PolyBlend(void)
 	uint32_t argb;
 	pvr_vertex_t *vp;
 	float xs[4], ys[4];
+	uint32_t dr;
 	int tri, k;
 
 	if (a <= 0.0f)
@@ -674,11 +782,13 @@ void PVR_PolyBlend(void)
 	xs[2] = viddef.width;     ys[2] = viddef.height;
 	xs[3] = 0;                ys[3] = viddef.height;
 
+	dr = pvr_dr_addr;
 	for (tri = 0; tri < 2; tri++) {
 		for (k = 0; k < 3; k++) {
 			int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
 					    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-			vp = pvr_dr_target(NULL);
+			dr ^= 32;
+			vp = (pvr_vertex_t *)(uintptr_t)dr;
 			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 			vp->x = xs[vi];
 			vp->y = ys[vi];
@@ -690,6 +800,7 @@ void PVR_PolyBlend(void)
 			pvr_dr_commit(vp);
 		}
 	}
+	pvr_dr_addr = dr;
 
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 }
@@ -708,6 +819,7 @@ static void R_DrawDitherScreenAlpha(void)
 	static image_t *dither_img_a = NULL;
 	static int dither_a_gen = -1;
 	float tcw, tch;
+	uint32_t dr;
 
 	/* Generation-guarded: the slot dies with the image array on
 	 * vid_restart (R_ShutdownImages frees it wholesale). A name/strcmp
@@ -759,6 +871,7 @@ static void R_DrawDitherScreenAlpha(void)
 	PVR_SetDepthTest(PVR_DEPTH_OFF);
 	PVR_BindTexture(dither_img_a);
 	PVR_FlushState();
+	dr = pvr_dr_addr;
 	/* Fullscreen quad, tiled UVs (same layout as the multiply path). */
 	{
 		pvr_vertex_t *vp;
@@ -779,7 +892,8 @@ static void R_DrawDitherScreenAlpha(void)
 			for (k = 0; k < 3; k++) {
 				int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
 						    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-				vp = pvr_dr_target(NULL);
+				dr ^= 32;
+				vp = (pvr_vertex_t *)(uintptr_t)dr;
 				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 				vp->x = xs[vi];
 				vp->y = ys[vi];
@@ -791,6 +905,7 @@ static void R_DrawDitherScreenAlpha(void)
 				pvr_dr_commit(vp);
 			}
 		}
+		pvr_dr_addr = dr;
 	}
 	PVR_ApplyTextureMode();                  /* restore user pref */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
@@ -830,6 +945,7 @@ void R_DrawDitherScreen(void)
 	static image_t *dither_img = NULL;
 	static int dither_gen = -1;
 	float tcw, tch;
+	uint32_t dr;
 
 	/* Generation-guarded (same vid_restart UAF as the alpha variant
 	 * above): never strcmp a slot from a freed image array. */
@@ -881,6 +997,7 @@ void R_DrawDitherScreen(void)
 	PVR_SetDepthTest(PVR_DEPTH_OFF);               /* off, like GL */
 	PVR_BindTexture(dither_img);
 	PVR_FlushState();
+	dr = pvr_dr_addr;
 	/* Fullscreen quad, tiled UVs (Draw2DQuad can't be reused: it forces
 	 * its own SRCALPHA blend). PT executes after TR, so game + flares
 	 * behind get stippled exactly like the GL backdrop. */
@@ -903,7 +1020,8 @@ void R_DrawDitherScreen(void)
 			for (k = 0; k < 3; k++) {
 				int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
 						    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-				vp = pvr_dr_target(NULL);
+				dr ^= 32;
+				vp = (pvr_vertex_t *)(uintptr_t)dr;
 				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
 				vp->x = xs[vi];
 				vp->y = ys[vi];
@@ -915,6 +1033,7 @@ void R_DrawDitherScreen(void)
 				pvr_dr_commit(vp);
 			}
 		}
+		pvr_dr_addr = dr;
 	}
 	PVR_ApplyTextureMode();                  /* restore user pref */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
@@ -940,6 +1059,10 @@ coarse:
  *------------------------------------------------------------------------*/
 static byte *vid_buffer_raw;        /* RAM scratch: sw*sh*2 bytes RGB565 */
 static size_t vid_buffer_raw_size;
+static uint16_t *vid_raw_zero_dst;  /* last buffer layout whose padding was zeroed */
+static size_t vid_raw_zero_bytes;
+static int vid_raw_zero_sw, vid_raw_zero_sh;
+static int vid_raw_zero_cols, vid_raw_zero_rows;
 static pvr_ptr_t vid_raw_vram;      /* VRAM scratch texture */
 static int vid_raw_vram_w, vid_raw_vram_h;
 
@@ -1059,8 +1182,21 @@ void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 		return;
 
 	/* Zero the padding so bilinear filtering never bleeds stale texels in
-	 * at the UV seams (cols..sw / rows..sh). */
-	Mem_Zero(dst, (size_t)sw * sh * 2);
+	 * at the UV seams (cols..sw / rows..sh). The padding only depends on
+	 * the buffer/layout: zero it once per shape, not every frame. */
+	if (vid_raw_zero_dst != dst ||
+	    vid_raw_zero_bytes != (size_t)sw * sh * 2 ||
+	    vid_raw_zero_sw != sw || vid_raw_zero_sh != sh ||
+	    vid_raw_zero_cols != cols || vid_raw_zero_rows != rows)
+	{
+		Mem_Zero(dst, (size_t)sw * sh * 2);
+		vid_raw_zero_dst = dst;
+		vid_raw_zero_bytes = (size_t)sw * sh * 2;
+		vid_raw_zero_sw = sw;
+		vid_raw_zero_sh = sh;
+		vid_raw_zero_cols = cols;
+		vid_raw_zero_rows = rows;
+	}
 
 	if (bits == 8) {
 		for (i = 0; i < rows; i++) {
@@ -1110,6 +1246,8 @@ void R_DrawFreeCinematicBuffer(void)
 		vid_buffer_raw = NULL;
 		vid_buffer_raw_size = 0;
 	}
+	vid_raw_zero_dst = NULL;
+	vid_raw_zero_bytes = 0;
 }
 
 #endif /* RENDERER_PVR */

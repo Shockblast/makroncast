@@ -451,7 +451,7 @@ void     PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
                                uint32_t c0, uint32_t c1,
                                uint32_t c2, uint32_t c3);
 void     PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
-                      const uint32_t *col);
+                      const uint32_t *col, int uv_ofs, float du, float dv);
 
 /*============================================================================
  * light  (pvr_light.c)  -- dynamic lights: flashblend discs

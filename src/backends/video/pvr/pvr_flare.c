@@ -44,7 +44,6 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	vec3_t right, up;
 	vec3_t p[4];
 	shz_vec4_t clip[4];
-	static const int tris[2][3] = { {0, 1, 2}, {0, 2, 3} };
 	int tri;
 
 	if (!tex || !tex->pvr_vram || size <= 0.0f)
@@ -59,9 +58,9 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	VectorAdd(origin, right, p[2]), VectorAdd(p[2], up, p[2]);
 	VectorSubtract(origin, right, p[3]), VectorAdd(p[3], up, p[3]);
 
-	/* Quad as 2 triangles through the shared clipper: a flare crossing
-	 * the near plane is clipped, never abandoned mid-strip (an
-	 * unterminated strip desyncs the TA stream). */
+	/* Transform the quad corners to clip space; the shared clip helper
+	 * below drops/clips it against the near plane and keeps TA strips
+	 * EOL-terminated. */
 	for (tri = 0; tri < 4; tri++) {
 		shz_vec4_t in = shz_vec4_init(p[tri][0], p[tri][1], p[tri][2], 1.0f);
 		clip[tri] = shz_xmtrx_transform_vec4(in);
@@ -80,20 +79,17 @@ static void PVR_FlareQuad(const vec3_t origin, float size,
 	PVR_FlareMetricCount(&mid_flarequads, "R_FlareQuads", 1);
 
 	PVR_BindTexture(tex);
-	PVR_FlushState();
 
-	for (tri = 0; tri < 2; tri++) {
-		int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
-		float ua = (a == 0 || a == 3) ? tex->sl : tex->sh;
-		float va = (a == 0 || a == 1) ? tex->tl : tex->th;
-		float ub = (b == 0 || b == 3) ? tex->sl : tex->sh;
-		float vb = (b == 0 || b == 1) ? tex->tl : tex->th;
-		float uc = (c == 0 || c == 3) ? tex->sl : tex->sh;
-		float vc = (c == 0 || c == 1) ? tex->tl : tex->th;
-		PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-					  ua, va, ub, vb, uc, vc,
-					  argb, argb, argb);
-	}
+	/* Quad as one 4-vertex strip when fully in front of the near plane.
+	 * Pass corners (1,2,3,0) so the helper's shared diagonal (p1,p3)
+	 * matches the original (0,1,2)+(0,2,3) triangles and winding in both
+	 * the strip and clipped fallback. */
+	PVR_ClipAndSubmitQuad(clip[1], clip[2], clip[3], clip[0],
+			      tex->sh, tex->tl,  /* corner 1: BR */
+			      tex->sh, tex->th,  /* corner 2: TR */
+			      tex->sl, tex->th,  /* corner 3: TL */
+			      tex->sl, tex->tl,  /* corner 0: BL */
+			      argb, argb, argb, argb);
 }
 
 /* One lens ghost at flare_ndc*factor, unprojected to the flare depth plane. */

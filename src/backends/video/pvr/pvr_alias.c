@@ -1235,8 +1235,18 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
 			currententity->frame);
 		Metrics_End();   /* R_MCMDDecode */
-		currententity->frame = 1;
-		currententity->oldframe = 0;
+		/* Equal frames: map both draw slots to slot 0 so the lerp
+		 * sees v == ov and takes the single-frame fast path. */
+		if (save_frame == save_oldframe)
+		{
+			currententity->frame = 0;
+			currententity->oldframe = 0;
+		}
+		else
+		{
+			currententity->frame = 1;
+			currententity->oldframe = 0;
+		}
 	}
 
 	/* lighting (timed under R_AliasSetup: per-entity fixed cost) */
@@ -1794,8 +1804,18 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		if (is_mcmd)
 		{
 			MCMD_EnsureFrames(paliashdr, e->oldframe, e->frame);
-			e->frame = 1;
-			e->oldframe = 0;
+			/* Equal frames: alias both draw slots onto slot 0 so
+			 * the lerp takes the single-frame fast path. */
+			if (save_frame == save_oldframe)
+			{
+				e->frame = 0;
+				e->oldframe = 0;
+			}
+			else
+			{
+				e->frame = 1;
+				e->oldframe = 0;
+			}
 		}
 
 		if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
@@ -1919,7 +1939,7 @@ static void PVR_DrawBeam(const entity_t *e)
 	uint32_t argb;
 	int raw[3];
 	float alpha;
-	int i, a, b, c, tri, pointb;
+	int i, pointb;
 
 	VectorCopy(e->oldorigin, oldorigin);
 	VectorCopy(e->origin, origin);
@@ -1958,8 +1978,6 @@ static void PVR_DrawBeam(const entity_t *e)
 
 	if (r_laser_2d->value)
 	{
-		static const int tris[2][3] = { {0, 1, 2}, {1, 3, 2} };
-
 		VectorSubtract(r_origin, origin, to_camera);
 		CrossProduct(to_camera, normalized_direction, right);
 		if (VectorNormalize(right) < PVR_BEAM_PARALLEL_EPS)
@@ -1977,18 +1995,13 @@ static void PVR_DrawBeam(const entity_t *e)
 				shz_vec4_init(quad[i][0], quad[i][1], quad[i][2], 1.0f));
 		}
 
-		/* Quad as 2 triangles through the shared clipper: a beam
-		 * crossing the near plane is clipped, never dropped
-		 * mid-strip (an unterminated strip desyncs the TA stream). */
-		for (tri = 0; tri < 2; tri++)
-		{
-			a = tris[tri][0];
-			b = tris[tri][1];
-			c = tris[tri][2];
-			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-					0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-					argb, argb, argb);
-		}
+		/* Quad as one 4-vertex strip when fully visible; rotated
+		 * corners keep the original (0,1,2)+(1,3,2) triangles and
+		 * winding in both the strip and clipped fallback. */
+		PVR_ClipAndSubmitQuad(clip[0], clip[1], clip[3], clip[2],
+				      0.0f, 0.0f, 0.0f, 0.0f,
+				      0.0f, 0.0f, 0.0f, 0.0f,
+				      argb, argb, argb, argb);
 		return;
 	}
 

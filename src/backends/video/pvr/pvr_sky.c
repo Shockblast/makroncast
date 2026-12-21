@@ -69,13 +69,13 @@ void PVR_DrawSky(void)
 		image_t *img = sky_images[i];
 		vec3_t quad[4];
 		shz_vec4_t clip[4];
-		/* face as 2 triangles; routed through the shared near-plane
-		 * clipper so a face crossing the near plane is clipped, never
-		 * abandoned mid-strip (an unterminated strip desyncs the TA
-		 * stream and corrupts every primitive submitted after it). */
-		static const int tris[PVR_SKY_TRIS][3] = { {0, 1, 2}, {0, 2, 3} };
+		/* face as one 4-vertex strip when fully in front of the near
+		 * plane (PVR_ClipAndSubmitQuad), with the clipped fallback for
+		 * straddlers. Pass corners (1,2,3,0) so the helper's shared
+		 * diagonal (p1,p3) matches the original (0,1,2)+(0,2,3)
+		 * triangles and winding in both paths. */
 		static const uint32_t white = PVR_WHITE_ARGB;
-		int k, tri;
+		int k;
 
 		if (!img || !img->pvr_vram)
 			continue;
@@ -100,16 +100,13 @@ void PVR_DrawSky(void)
 			continue;
 
 		PVR_BindTexture(img);
-		PVR_FlushState();
 
-		for (tri = 0; tri < PVR_SKY_TRIS; tri++) {
-			int a = tris[tri][0], b = tris[tri][1], c = tris[tri][2];
-			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-						  s_sky_uv[i][a][0], s_sky_uv[i][a][1],
-						  s_sky_uv[i][b][0], s_sky_uv[i][b][1],
-						  s_sky_uv[i][c][0], s_sky_uv[i][c][1],
-						  white, white, white);
-		}
+		PVR_ClipAndSubmitQuad(clip[1], clip[2], clip[3], clip[0],
+				      s_sky_uv[i][1][0], s_sky_uv[i][1][1],
+				      s_sky_uv[i][2][0], s_sky_uv[i][2][1],
+				      s_sky_uv[i][3][0], s_sky_uv[i][3][1],
+				      s_sky_uv[i][0][0], s_sky_uv[i][0][1],
+				      white, white, white, white);
 	}
 
 	PVR_SetDepthWrite(-1);                   /* back to OP-writes default */

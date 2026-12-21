@@ -83,14 +83,18 @@ static inline void ClipEdge(const clipvert_t *v1, const clipvert_t *v2, clipvert
 	out->argb = LerpARGB(v1->argb, v2->argb, ti);
 }
 
-static inline void SubmitVert(const clipvert_t *cv, uint32_t flags)
+static inline void SubmitVertDR(const clipvert_t *cv, uint32_t flags,
+				uint32_t *dr)
 {
-	/* FSRRA + 1 Newton step (see PVR_EmitAliasPrim): w > 0, near-clipped. */
+	/* FSRRA + 1 Newton step (see PVR_EmitAliasPrim): w > 0, near-clipped.
+	 * dr is a local copy of pvr_dr_addr kept across the loop; the caller
+	 * syncs it back around flush/slow paths (same pattern as alias emit). */
 	float invw;
 	pvr_vertex_t *vert;
 
 	PVR_EMITV_INVW(cv->pos.w, invw);
-	vert = pvr_dr_target(NULL);
+	*dr ^= 32;
+	vert = (pvr_vertex_t *)(uintptr_t)*dr;
 
 	vert->flags = flags;
 	vert->x = cv->pos.x * invw;
@@ -111,6 +115,7 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 	clipvert_t verts[4];
 	unsigned n_verts = 3;
 	unsigned vismask;
+	uint32_t dr;
 
 	verts[0].pos = p0; verts[0].u = u0; verts[0].v = v0; verts[0].argb = c0;
 	verts[1].pos = p1; verts[1].u = u1; verts[1].v = v1; verts[1].argb = c1;
@@ -127,11 +132,14 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 	 * that flushed early (guarded sites) hit the cache here instead. */
 	PVR_FlushState();
 
+	dr = pvr_dr_addr;
+
 	if (vismask == PVR_VIS_ALL)              /* fully visible: fast path */
 	{
-		SubmitVert(&verts[0], PVR_CMD_VERTEX);
-		SubmitVert(&verts[1], PVR_CMD_VERTEX);
-		SubmitVert(&verts[2], PVR_CMD_VERTEX_EOL);
+		SubmitVertDR(&verts[0], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[1], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[2], PVR_CMD_VERTEX_EOL, &dr);
+		pvr_dr_addr = dr;
 		return;
 	}
 
@@ -170,17 +178,18 @@ void PVR_ClipAndSubmitTriangle(shz_vec4_t p0, shz_vec4_t p1, shz_vec4_t p2,
 
 	if (n_verts == 3)
 	{
-		SubmitVert(&verts[0], PVR_CMD_VERTEX);
-		SubmitVert(&verts[1], PVR_CMD_VERTEX);
-		SubmitVert(&verts[2], PVR_CMD_VERTEX_EOL);
+		SubmitVertDR(&verts[0], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[1], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[2], PVR_CMD_VERTEX_EOL, &dr);
 	}
 	else
 	{
-		SubmitVert(&verts[0], PVR_CMD_VERTEX);
-		SubmitVert(&verts[1], PVR_CMD_VERTEX);
-		SubmitVert(&verts[2], PVR_CMD_VERTEX);
-		SubmitVert(&verts[3], PVR_CMD_VERTEX_EOL);
+		SubmitVertDR(&verts[0], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[1], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[2], PVR_CMD_VERTEX, &dr);
+		SubmitVertDR(&verts[3], PVR_CMD_VERTEX_EOL, &dr);
 	}
+	pvr_dr_addr = dr;
 }
 
 /*
@@ -203,6 +212,7 @@ void PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
 {
 	clipvert_t v[4];
 	unsigned mask = 0;
+	uint32_t dr;
 
 	v[0].pos = p0; v[0].u = u0; v[0].v = v0; v[0].argb = c0;
 	v[1].pos = p1; v[1].u = u1; v[1].v = v1; v[1].argb = c1;
@@ -230,10 +240,12 @@ void PVR_ClipAndSubmitQuad(shz_vec4_t p0, shz_vec4_t p1,
 
 	PVR_FlushState();
 
-	SubmitVert(&v[0], PVR_CMD_VERTEX);
-	SubmitVert(&v[1], PVR_CMD_VERTEX);
-	SubmitVert(&v[3], PVR_CMD_VERTEX);      /* ring order A,B,D,C */
-	SubmitVert(&v[2], PVR_CMD_VERTEX_EOL);
+	dr = pvr_dr_addr;
+	SubmitVertDR(&v[0], PVR_CMD_VERTEX, &dr);
+	SubmitVertDR(&v[1], PVR_CMD_VERTEX, &dr);
+	SubmitVertDR(&v[3], PVR_CMD_VERTEX, &dr);      /* ring order A,B,D,C */
+	SubmitVertDR(&v[2], PVR_CMD_VERTEX_EOL, &dr);
+	pvr_dr_addr = dr;
 }
 
 #endif /* RENDERER_PVR */

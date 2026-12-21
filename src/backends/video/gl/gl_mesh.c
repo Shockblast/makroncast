@@ -311,8 +311,18 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		MCMD_EnsureFrames(paliashdr, currententity->oldframe,
 			currententity->frame);
 		Metrics_End();   /* R_MCMDDecode */
-		currententity->frame = 1;
-		currententity->oldframe = 0;
+		/* Equal frames: map both draw slots to slot 0 so the lerp
+		 * sees v == ov and takes the single-frame fast path. */
+		if (save_frame == save_oldframe)
+		{
+			currententity->frame = 0;
+			currententity->oldframe = 0;
+		}
+		else
+		{
+			currententity->frame = 1;
+			currententity->oldframe = 0;
+		}
 	}
 
 	/* get lighting information */

@@ -455,7 +455,29 @@ PVR_RingIsConvex(const float *base, int n)
 	return 1;
 }
 
-void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t *col)
+/* Direct-source emit: callers with a glpoly_t can pass uu/vv NULL and let
+ * the hot loops read the chosen UV pair (+du/dv) straight from the poly
+ * vertex (uv_ofs = 3 world, 5 lightmap); col NULL means white. This skips
+ * the per-poly gather copies for the white/lightmap/glow passes. */
+static inline float PVR_PolyU(const float *base, const float *uu,
+			      int uv_ofs, float du, int i)
+{
+	return uu ? uu[i] : base[i * VERTEXSIZE + uv_ofs] + du;
+}
+
+static inline float PVR_PolyV(const float *base, const float *vv,
+			      int uv_ofs, float dv, int i)
+{
+	return vv ? vv[i] : base[i * VERTEXSIZE + uv_ofs + 1] + dv;
+}
+
+static inline uint32_t PVR_PolyC(const uint32_t *col, int i)
+{
+	return col ? col[i] : PVR_WHITE_ARGB;
+}
+
+void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
+		  const uint32_t *col, int uv_ofs, float du, float dv)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
 	int n = p->numverts;
@@ -465,6 +487,8 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 	int i, convex, use_strip;
 	int lo, hi, emitted, m, a, b, c, tmp;
 	int seq[PVR_MAX_POLY_VERTS];
+	pvr_vertex_t *vp;
+	uint32_t dr;
 #if ENABLE_METRICS
 	qboolean timing = false;
 	uint64_t t0 = 0;
@@ -529,17 +553,20 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		lo = 2;
 		hi = n - 1;
 		emitted = 0;
+		dr = pvr_dr_addr;
 
 #define EMITV(idx) do {                                                   \
-			pvr_vertex_t *vp = pvr_dr_target(NULL);                  \
 			float invw;                                               \
 			PVR_EMITV_INVW(clip[idx].w, invw);                         \
+			dr ^= 32;                                                  \
+			vp = (pvr_vertex_t *)(uintptr_t)dr;                        \
 			vp->flags = (++emitted == n) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX; \
 			vp->x = clip[idx].x * invw;                             \
 			vp->y = clip[idx].y * invw;                             \
 			vp->z = invw + pvr_depth_bias;                          \
-			vp->u = uu[idx]; vp->v = vv[idx];                       \
-			vp->argb = col[idx]; vp->oargb = 0;                     \
+			vp->u = PVR_PolyU(base, uu, uv_ofs, du, idx);            \
+			vp->v = PVR_PolyV(base, vv, uv_ofs, dv, idx);            \
+			vp->argb = PVR_PolyC(col, idx); vp->oargb = 0;           \
 			pvr_dr_commit(vp);                                      \
 		} while (0)
 
@@ -550,6 +577,7 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 			if (lo <= hi) { EMITV(lo); lo++; }
 		}
 #undef EMITV
+		pvr_dr_addr = dr;
 	} else if (use_strip) {
 		/* Near-clipped convex ring: clip the SAME zig-zag triangles the
 		 * all-visible strip path draws above. Gouraud color is interpolated
@@ -578,9 +606,15 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 				tmp = b; b = c; c = tmp;
 			}
 			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-						  uu[a], vv[a], uu[b], vv[b],
-						  uu[c], vv[c],
-						  col[a], col[b], col[c]);
+						  PVR_PolyU(base, uu, uv_ofs, du, a),
+						  PVR_PolyV(base, vv, uv_ofs, dv, a),
+						  PVR_PolyU(base, uu, uv_ofs, du, b),
+						  PVR_PolyV(base, vv, uv_ofs, dv, b),
+						  PVR_PolyU(base, uu, uv_ofs, du, c),
+						  PVR_PolyV(base, vv, uv_ofs, dv, c),
+						  PVR_PolyC(col, a),
+						  PVR_PolyC(col, b),
+						  PVR_PolyC(col, c));
 		}
 	} else {
 		/* fan-triangle path: concave rings (including near-clipped), plus
@@ -590,9 +624,15 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv, const uint32_t 
 		PVR_LMMetricCount(&mid_stripfan, "R_StripFan", 1);
 		for (i = 1; i < n - 1; i++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
-						   uu[0], vv[0], uu[i], vv[i],
-						   uu[i + 1], vv[i + 1],
-						   col[0], col[i], col[i + 1]);
+						   PVR_PolyU(base, uu, uv_ofs, du, 0),
+						   PVR_PolyV(base, vv, uv_ofs, dv, 0),
+						   PVR_PolyU(base, uu, uv_ofs, du, i),
+						   PVR_PolyV(base, vv, uv_ofs, dv, i),
+						   PVR_PolyU(base, uu, uv_ofs, du, i + 1),
+						   PVR_PolyV(base, vv, uv_ofs, dv, i + 1),
+						   PVR_PolyC(col, 0),
+						   PVR_PolyC(col, i),
+						   PVR_PolyC(col, i + 1));
 	}
 #if ENABLE_METRICS
 	if (timing)
@@ -613,7 +653,6 @@ static void PVR_SubmitLitPoly(msurface_t *surf)
 
 	for (p = surf->polys; p; p = p->next)
 	{
-		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 		uint32_t col[PVR_MAX_POLY_VERTS];
 		float *base = p->verts[0];
 		int n = p->numverts, i;
@@ -622,18 +661,15 @@ static void PVR_SubmitLitPoly(msurface_t *surf)
 			n = PVR_MAX_POLY_VERTS;
 		for (i = 0; i < n; i++) {
 			float *v = base + i * VERTEXSIZE;
-			uu[i] = v[3];
-			vv[i] = v[4];
 			col[i] = PVR_LightVertex(surf, v, &lctx);
 		}
-		PVR_EmitPoly(p, uu, vv, col);
+		PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
 	}
 }
 
 /* Like PVR_SubmitLitPoly but with a surface alpha (translucent TR pass). */
 static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 {
-	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
 	pvr_lightctx_t lctx;
@@ -645,11 +681,9 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 	PVR_LightCtxInit(surf, &lctx);
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
-		uu[i] = v[3];
-		vv[i] = v[4];
 		col[i] = (PVR_LightVertex(surf, v, &lctx) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
 	}
-	PVR_EmitPoly(p, uu, vv, col);
+	PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
 }
 
 /* Fill a surface's texcoords + WHITE vertex colors, then emit each poly.
@@ -657,28 +691,14 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
  * lightmap mode: framebuffer gets the raw texel) vs 1 = lightmap UVs
  * (verts[5],[6], baked by the shared LM_BuildPolygonFromSurface, for
  * the multiply pass). du/dv shift the lightmap UVs (dynamic-atlas
- * remap, 0 for static). */
+ * remap, 0 for static). UVs are read directly by PVR_EmitPoly; no
+ * per-poly gather arrays. */
 static void PVR_SubmitWhitePoly(msurface_t *surf, int lm_uv, float du, float dv)
 {
 	glpoly_t *p;
 
 	for (p = surf->polys; p; p = p->next)
-	{
-		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-		uint32_t col[PVR_MAX_POLY_VERTS];
-		float *base = p->verts[0];
-		int n = p->numverts, i;
-
-		if (n > PVR_MAX_POLY_VERTS)
-			n = PVR_MAX_POLY_VERTS;
-		for (i = 0; i < n; i++) {
-			float *v = base + i * VERTEXSIZE;
-			uu[i] = (lm_uv ? v[5] : v[3]) + du;
-			vv[i] = (lm_uv ? v[6] : v[4]) + dv;
-			col[i] = PVR_WHITE_ARGB;
-		}
-		PVR_EmitPoly(p, uu, vv, col);
-	}
+		PVR_EmitPoly(p, NULL, NULL, NULL, lm_uv ? 5 : 3, du, dv);
 }
 
 /* 1 when the frame renders world lighting via the lightmap pass (white
@@ -1117,6 +1137,7 @@ PVR_DrawDlightsQ3(void)
 	image_t *img;
 	msurface_t *s;
 	entity_t *e;
+	entity_t *last_e = NULL;
 	dlight_t *dl;
 	glpoly_t *p;
 	vec3_t planeU, planeV, ref, dist, dlorigin;
@@ -1329,7 +1350,7 @@ PVR_DrawDlightsQ3(void)
 					}
 					PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
 					PVR_BindTexture(r_dlighttexture);
-					PVR_EmitPoly(p, uu, vv, col);
+					PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
 				}
 			}
 		}
@@ -1357,11 +1378,19 @@ PVR_DrawDlightsQ3(void)
 		if (e->flags & RF_TRANSLUCENT)
 			continue;
 
-		rotated = false;
-		if (e->angles[0] || e->angles[1] || e->angles[2])
+		if (e != last_e)
 		{
-			rotated = true;
-			AngleVectors(e->angles, forward, right, up);
+			rotated = false;
+			if (e->angles[0] || e->angles[1] || e->angles[2])
+			{
+				rotated = true;
+				AngleVectors(e->angles, forward, right, up);
+			}
+
+			/* Entity MVP once per entity (entries are contiguous):
+			 * EmitPoly/clipper never change XMTRX. */
+			PVR_SetupBrushMatrices(e);
+			last_e = e;
 		}
 
 		VectorSet(ref, 0.0f, 0.0f, 1.0f);
@@ -1381,10 +1410,6 @@ PVR_DrawDlightsQ3(void)
 		len = inv * (3.0f - len * inv * inv) * 0.5f;
 		VectorScale(planeU, len, planeU);
 		CrossProduct(s->plane->normal, planeU, planeV);
-
-		/* Entity MVP once per entry (EmitPoly/clipper never change
-		 * XMTRX): was re-setup per poly. */
-		PVR_SetupBrushMatrices(e);
 
 		for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 		{
@@ -1531,7 +1556,7 @@ PVR_DrawDlightsQ3(void)
 				}
 				PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
 				PVR_BindTexture(r_dlighttexture);
-				PVR_EmitPoly(p, uu, vv, col);
+				PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
 			}
 		}
 	}
@@ -1548,9 +1573,9 @@ PVR_DrawDlightsQ3(void)
 static void PVR_SubmitGlowPoly(msurface_t *surf)
 {
 	glpoly_t *p;
+	int n;
 #if ENABLE_METRICS
 	qboolean timing = false;
-	uint64_t t0 = 0;
 #endif
 
 #if ENABLE_METRICS
@@ -1558,30 +1583,14 @@ static void PVR_SubmitGlowPoly(msurface_t *surf)
 #endif
 	for (p = surf->polys; p; p = p->next)
 	{
-		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-		uint32_t col[PVR_MAX_POLY_VERTS];
-		float *base = p->verts[0];
-		int n = p->numverts, i;
-
+		n = p->numverts;
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
 		PVR_LMMetricCount(&mid_glowverts, "R_GlowVertsW", n);
 #if ENABLE_METRICS
-		if (timing)
-			t0 = (uint64_t)Sys_Microseconds();
-#endif
-		for (i = 0; i < n; i++) {
-			float *v = base + i * VERTEXSIZE;
-			uu[i] = v[3];
-			vv[i] = v[4];
-			col[i] = PVR_WHITE_ARGB;
-		}
-#if ENABLE_METRICS
-		if (timing)
-			s_glow_gather_us += (uint64_t)Sys_Microseconds() - t0;
 		s_glow_timing = timing;
 #endif
-		PVR_EmitPoly(p, uu, vv, col);
+		PVR_EmitPoly(p, NULL, NULL, NULL, 3, 0.0f, 0.0f);
 #if ENABLE_METRICS
 		s_glow_timing = false;
 #endif
@@ -1763,6 +1772,7 @@ void PVR_DrawWorldGlow(void)
 	int tr_open = 0;
 	msurface_t *s;
 	image_t *img;
+	entity_t *last_e = NULL;
 	int do_glow = (r_glow && r_glow->value);
 
 #if ENABLE_METRICS
@@ -1852,7 +1862,11 @@ void PVR_DrawWorldGlow(void)
 			PVR_SetWrap(PVR_WRAP_REPEAT);
 			tr_open = 1;
 		}
-		PVR_SetupBrushMatrices(e);
+		if (e != last_e)
+		{
+			PVR_SetupBrushMatrices(e);
+			last_e = e;
+		}
 #if ENABLE_METRICS
 		PVR_GlowSeenNote(glow);
 #endif
