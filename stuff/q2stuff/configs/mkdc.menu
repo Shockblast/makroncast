@@ -63,7 +63,7 @@ color = disabled #7f7f7f
 [singleplayer]
     cursor = glyph
     banner = m_banner_game
-    action "continue..." "forcemenuoff; vmu_continue"
+    action "continue..." "vmu_continue"
     blank
     action easy "skill 0; deathmatch 0; coop 0; maxclients 1; newgame"
     action medium "skill 1; deathmatch 0; coop 0; maxclients 1; newgame"
@@ -282,17 +282,17 @@ color = disabled #7f7f7f
     action "refresh list" "menu_vmu_refresh"
     blank
     separator "AUTO checkpoint"
-    action "continue..." "forcemenuoff; vmu_continue"
+    action "continue..." "vmu_continue"
     blank
     separator "manual slots (one save each)"
-    action "slot 0" "forcemenuoff; loadvmu SLOT0"
-    action "slot 1" "forcemenuoff; loadvmu SLOT1"
-    action "slot 2" "forcemenuoff; loadvmu SLOT2"
-    action "slot 3" "forcemenuoff; loadvmu SLOT3"
-    action "slot 4" "forcemenuoff; loadvmu SLOT4"
-    action "slot 5" "forcemenuoff; loadvmu SLOT5"
-    action "slot 6" "forcemenuoff; loadvmu SLOT6"
-    action "slot 7" "forcemenuoff; loadvmu SLOT7"
+    action "slot 0" "loadvmu SLOT0"
+    action "slot 1" "loadvmu SLOT1"
+    action "slot 2" "loadvmu SLOT2"
+    action "slot 3" "loadvmu SLOT3"
+    action "slot 4" "loadvmu SLOT4"
+    action "slot 5" "loadvmu SLOT5"
+    action "slot 6" "loadvmu SLOT6"
+    action "slot 7" "loadvmu SLOT7"
 
 [savegame]
     cursor = glyph
