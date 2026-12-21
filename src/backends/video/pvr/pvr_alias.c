@@ -646,7 +646,8 @@ static byte s_vis[MAX_VERTS]; /* per-unique-vert near-plane bit (xform) */
  * per-vertex path. The extra margin absorbs float rounding in the
  * interval evaluation. */
 static qboolean
-PVR_AliasModelAllFront(const model_t *model, const vec3_t delta_move)
+PVR_AliasModelAllFront(const model_t *model, const vec3_t delta_move,
+		       float backlerp)
 {
 	shz_mat4x4_t m YQ2_ALIGNAS_SIZE(8);
 	float ax, ay, az, c, minwz;
@@ -677,10 +678,12 @@ PVR_AliasModelAllFront(const model_t *model, const vec3_t delta_move)
 	minwz += (az >= 0.0f) ? az * (model->mins[2] - POWERSUIT_SCALE)
 			      : az * (model->maxs[2] + POWERSUIT_SCALE);
 
-	/* Model bounds already cover frame::translate + scale*byte, so only
-	 * the projected origin delta folded into move needs adding. */
-	minwz += ax * delta_move[0] + ay * delta_move[1] +
-		az * delta_move[2];
+	/* Model bounds already cover the convex frame::translate + scale*byte
+	 * lerp, so only the folded origin delta needs adding. move() weights
+	 * that delta by backlerp: adding it unweighted is optimistic whenever
+	 * A*delta_move > 0 and backlerp < 1. */
+	minwz += (ax * delta_move[0] + ay * delta_move[1] +
+		az * delta_move[2]) * backlerp;
 
 	return minwz >= PVR_NEAR_CLIP_EPSILON + 1e-2f;
 }
@@ -1434,7 +1437,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	 * all_front is evaluated on the pre-move MVP against model bounds
 	 * (which already include the frame translate) plus the projected
 	 * origin delta that was added into move. */
-	all_front = PVR_AliasModelAllFront(currentmodel, delta_move);
+	all_front = PVR_AliasModelAllFront(currentmodel, delta_move,
+		backlerp);
 	shz_xmtrx_translate(move[0], move[1], move[2]);
 
 	Metrics_End();   /* R_AliasSetup (lighting, matrices, bind, frames) */
@@ -1750,7 +1754,8 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		e->angles[PITCH] = -e->angles[PITCH];
 		if (use_snap)
 		{
-			all_front = PVR_AliasModelAllFront(model, g->delta_move);
+			all_front = PVR_AliasModelAllFront(model, g->delta_move,
+				backlerp);
 			shz_xmtrx_translate(g->move[0], g->move[1], g->move[2]);
 		}
 	}
@@ -1859,7 +1864,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 			backv[i] = backlerp * oldframe->scale[i];
 		}
 
-		all_front = PVR_AliasModelAllFront(model, delta_move);
+		all_front = PVR_AliasModelAllFront(model, delta_move, backlerp);
 		shz_xmtrx_translate(move[0], move[1], move[2]);
 		PVR_LerpVertsNoMove(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
 			    frontv, backv);
