@@ -186,6 +186,7 @@ typedef struct {
 	float depth_bias;	/* glow depth bias computed in the OP pass */
 	float dist2;		/* view distance^2 (non-weapon cap selection) */
 	vec3_t move;		/* lerp move folded into the entity MVP */
+	vec3_t delta_move;	/* projected origin delta inside move (not in bounds) */
 } pvr_alias_glow_t;
 static pvr_alias_glow_t s_glow_queue[PVR_ALIAS_GLOW_MAX];
 static int s_glow_n;
@@ -366,7 +367,8 @@ PVR_EntityGlowDepthBias(void)
 
 static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 				 int frame, int oldframe, int nverts,
-				 qboolean preclip, const vec3_t move)
+				 qboolean preclip, const vec3_t move,
+				 const vec3_t delta_move)
 {
 	float *snap;
 	float *reuse_snap;
@@ -472,6 +474,9 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	q->move[0] = move[0];
 	q->move[1] = move[1];
 	q->move[2] = move[2];
+	q->delta_move[0] = delta_move[0];
+	q->delta_move[1] = delta_move[1];
+	q->delta_move[2] = delta_move[2];
 	q->depth_bias = is_weapon
 		? (PVR_WEAPON_DEPTH_BIAS + PVR_WEAPON_GLOW_DEPTH_BIAS)
 		: PVR_EntityGlowDepthBias();
@@ -641,12 +646,12 @@ static byte s_vis[MAX_VERTS]; /* per-unique-vert near-plane bit (xform) */
  * per-vertex path. The extra margin absorbs float rounding in the
  * interval evaluation. */
 static qboolean
-PVR_AliasModelAllFront(const model_t *model)
+PVR_AliasModelAllFront(const model_t *model, const vec3_t delta_move)
 {
 	shz_mat4x4_t m YQ2_ALIGNAS_SIZE(8);
 	float ax, ay, az, c, minwz;
 
-	if (!model)
+	if (!model || !delta_move)
 		return false;
 	if (!(model->mins[0] <= model->maxs[0]) ||
 	    !(model->mins[1] <= model->maxs[1]) ||
@@ -671,6 +676,11 @@ PVR_AliasModelAllFront(const model_t *model)
 			      : ay * (model->maxs[1] + POWERSUIT_SCALE);
 	minwz += (az >= 0.0f) ? az * (model->mins[2] - POWERSUIT_SCALE)
 			      : az * (model->maxs[2] + POWERSUIT_SCALE);
+
+	/* Model bounds already cover frame::translate + scale*byte, so only
+	 * the projected origin delta folded into move needs adding. */
+	minwz += ax * delta_move[0] + ay * delta_move[1] +
+		az * delta_move[2];
 
 	return minwz >= PVR_NEAR_CLIP_EPSILON + 1e-2f;
 }
@@ -1161,7 +1171,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	vec3_t bbox[8];
 	image_t *skin;
 	float frontlerp;
-	vec3_t move, delta, vectors[3];
+	vec3_t move, delta, delta_move, vectors[3];
 	vec3_t frontv, backv;
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
@@ -1391,9 +1401,13 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	VectorSubtract(currententity->oldorigin, currententity->origin, delta);
 	AngleVectors(currententity->angles, vectors[0], vectors[1], vectors[2]);
 
-	move[0] = DotProduct(delta, vectors[0]);
-	move[1] = -DotProduct(delta, vectors[1]);
-	move[2] = DotProduct(delta, vectors[2]);
+	delta_move[0] = DotProduct(delta, vectors[0]);
+	delta_move[1] = -DotProduct(delta, vectors[1]);
+	delta_move[2] = DotProduct(delta, vectors[2]);
+
+	move[0] = delta_move[0];
+	move[1] = delta_move[1];
+	move[2] = delta_move[2];
 
 	VectorAdd(move, oldframe->translate, move);
 
@@ -1408,8 +1422,9 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	/* move is folded into the entity MVP (post-multiply by T(move)),
 	 * so the lerp loop only does scale*byte (PVR_LerpVertsNoMove).
 	 * all_front is evaluated on the pre-move MVP against model bounds
-	 * (which already include the frame translate). */
-	all_front = PVR_AliasModelAllFront(currentmodel);
+	 * (which already include the frame translate) plus the projected
+	 * origin delta that was added into move. */
+	all_front = PVR_AliasModelAllFront(currentmodel, delta_move);
 	shz_xmtrx_translate(move[0], move[1], move[2]);
 
 	Metrics_End();   /* R_AliasSetup (lighting, matrices, bind, frames) */
@@ -1469,7 +1484,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 						currentmodel, save_frame,
 						save_oldframe,
 						paliashdr->num_xyz,
-						masktris > 0, move);
+						masktris > 0, move,
+						delta_move);
 			}
 		}
 	}
@@ -1673,7 +1689,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	image_t *glow_skin = NULL;
 	const byte *soup;
 	int ntris;
-	vec3_t move, delta, vectors[3];
+	vec3_t move, delta, delta_move, vectors[3];
 	vec3_t frontv, backv;
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
@@ -1724,7 +1740,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		e->angles[PITCH] = -e->angles[PITCH];
 		if (use_snap)
 		{
-			all_front = PVR_AliasModelAllFront(model);
+			all_front = PVR_AliasModelAllFront(model, g->delta_move);
 			shz_xmtrx_translate(g->move[0], g->move[1], g->move[2]);
 		}
 	}
@@ -1805,9 +1821,13 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		VectorSubtract(e->oldorigin, e->origin, delta);
 		AngleVectors(e->angles, vectors[0], vectors[1], vectors[2]);
 
-		move[0] = DotProduct(delta, vectors[0]);
-		move[1] = -DotProduct(delta, vectors[1]);
-		move[2] = DotProduct(delta, vectors[2]);
+		delta_move[0] = DotProduct(delta, vectors[0]);
+		delta_move[1] = -DotProduct(delta, vectors[1]);
+		delta_move[2] = DotProduct(delta, vectors[2]);
+
+		move[0] = delta_move[0];
+		move[1] = delta_move[1];
+		move[2] = delta_move[2];
 
 		VectorAdd(move, oldframe->translate, move);
 
@@ -1819,7 +1839,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 			backv[i] = backlerp * oldframe->scale[i];
 		}
 
-		all_front = PVR_AliasModelAllFront(model);
+		all_front = PVR_AliasModelAllFront(model, delta_move);
 		shz_xmtrx_translate(move[0], move[1], move[2]);
 		PVR_LerpVertsNoMove(e, paliashdr->num_xyz, v, ov, verts, s_lerp,
 			    frontv, backv);
