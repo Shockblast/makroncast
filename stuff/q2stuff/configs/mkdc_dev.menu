@@ -35,6 +35,7 @@ color = disabled #7f7f7f
     action "PROD menu (mkdc.menu)" "menu_load mkdc.menu"
     blank
     action "return to game"        forcemenuoff
+    action "killserver"            killserver
     action "quit to bios"          quit
 
 [dev_maps]
@@ -111,6 +112,7 @@ color = disabled #7f7f7f
     action "reports..."            pushmenu perf_reports
     blank
     action "console"             "forcemenuoff; toggleconsole"
+    action "clear console"       "clear"
 
 [perf_graphics]
     cursor = glyph
