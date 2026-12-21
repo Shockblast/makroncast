@@ -19,6 +19,7 @@ cook_cmd.group("mcmd2",       ["--mcmd2"])
 cook_cmd.group("glowmask",    ["--glowmask"])
 cook_cmd.group("glowlist",    ["--glowlist"])
 cook_cmd.group("spinner2",    ["--spinner2"])
+cook_cmd.group("pak",         ["--pak"])
 
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
@@ -34,6 +35,7 @@ cook_cmd.flag("--no-fuse",    type="bool",               desc="MCBSP: skip surfa
 cook_cmd.flag("--apply",      type="value",               desc="MCBSP: review JSON (veto faces / force groups)")
 cook_cmd.flag("--out",        type="value",               desc="MCBSP: trial output path (single map, staging untouched)")
 cook_cmd.flag("--import",     type="bool",                desc="Flare: BSP->JSON import (default: JSON->.flare compile)")
+cook_cmd.flag("--pak-order",  type="value",               desc="PAK: MLOAD report used to order files (e.g. logs/MKLOAD00.TXT)")
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.flag("--only", type="value", desc="Comma-separated groups: textures,pics,models,maps,audio,video,core,cfg,bench")
@@ -213,6 +215,7 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --glowmask                 Bake glow-triangle masks")
         print("  ./mkdc cook --glowlist                 Bake glow/glowmask allowlist (textures/glow.list)")
         print("  ./mkdc cook --roq                   All cinematics")
+        print("  ./mkdc cook --pak                   Pack DC runtime baseq2 assets into pak0.pak")
         return
     parsed = cook_cmd.parse(args)
     if not parsed.ok:
@@ -242,7 +245,7 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid")
+                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid", "pak")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"]),
@@ -348,6 +351,12 @@ def _cmd_cook(args: list[str]):
         flags = {"roq": f["--roq"], "name": f["--name"], "remove": f["--remove"], "force": f["--force"],
                  "jobs": int(f["--jobs"]) if f["--jobs"] else None}
         AssetPipeline.cook_vid(flags)
+    if "pak" in groups:
+        AssetPipeline.cook_pak({
+            "remove": f["--remove"],
+            "dry_run": f.get("--dry-run", False),
+            "order": f.get("--pak-order"),
+        })
 
     if lower_case:
         AssetPipeline.lowercase_staging()

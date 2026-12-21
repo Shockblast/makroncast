@@ -8,6 +8,10 @@ FS_LoadPK3(const char *packPath)
 	int i = 0;
 	int numFiles;
 	int status;
+	size_t names_len = 0;
+	size_t name_len;
+	uint32_t name_ofs;
+	char *names;
 	fsPackFile_t *files;
 	fsPack_t *pack;
 	unzFile *handle;
@@ -38,22 +42,49 @@ FS_LoadPK3(const char *packPath)
 		return NULL;
 	}
 
-	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
-	if (!files) {
-		unzClose(handle);
-		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
-		return NULL;
-	}
-
 	status = unzGoToFirstFile(handle);
-
 	while (status == UNZ_OK)
 	{
 		char fileName[MAX_QPATH] = {0};
 
 		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
 				NULL, 0, NULL, 0);
-		Q_strlcpy(files[i].name, fileName, sizeof(files[i].name));
+		name_len = 0;
+		while ((name_len < sizeof(fileName)) && (fileName[name_len] != '\0'))
+		{
+			name_len++;
+		}
+		names_len += name_len + 1;
+		status = unzGoToNextFile(handle);
+	}
+
+	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t) + names_len,
+		TAG_FILESYSTEM);
+	if (!files) {
+		unzClose(handle);
+		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
+		return NULL;
+	}
+	names = (char *)(files + numFiles);
+	name_ofs = 0;
+
+	status = unzGoToFirstFile(handle);
+	i = 0;
+	while ((status == UNZ_OK) && (i < numFiles))
+	{
+		char fileName[MAX_QPATH] = {0};
+
+		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
+				NULL, 0, NULL, 0);
+		name_len = 0;
+		while ((name_len < sizeof(fileName)) && (fileName[name_len] != '\0'))
+		{
+			name_len++;
+		}
+		files[i].name_ofs = name_ofs;
+		memcpy(names + name_ofs, fileName, name_len);
+		names[name_ofs + name_len] = '\0';
+		name_ofs += (uint32_t)(name_len + 1);
 		files[i].offset = -1;
 		files[i].size = info.uncompressed_size;
 		i++;
@@ -72,6 +103,7 @@ FS_LoadPK3(const char *packPath)
 	pack->pk3 = handle;
 	pack->numFiles = numFiles;
 	pack->files = files;
+	pack->names = names;
 
 	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
 

@@ -78,6 +78,11 @@ class AssetPipeline:
         cmd_cook_atlas(flags)
 
     @staticmethod
+    def cook_pak(flags: dict):
+        from cook.pak import cmd_cook_pak
+        cmd_cook_pak(flags)
+
+    @staticmethod
     def sync(flags: dict):
         from sync.engine import cmd_sync
         cmd_sync(flags)

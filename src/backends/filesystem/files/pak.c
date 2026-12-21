@@ -6,6 +6,10 @@ FS_LoadPAK(const char *packPath)
 {
 	int i;
 	int numFiles;
+	size_t names_len;
+	size_t name_len;
+	uint32_t name_ofs;
+	char *names;
 	FILE *handle;
 	fsPackFile_t *files;
 	fsPack_t *pack;
@@ -50,21 +54,45 @@ FS_LoadPAK(const char *packPath)
 	info = malloc(header.dirlen);
 	YQ2_COM_CHECK_OOM(info, "malloc()", header.dirlen)
 
-	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t), TAG_FILESYSTEM);
-	if (!files) {
-		free(info);
-		IO_FClose(handle);
-		Com_Printf("%s: out of memory for %s (numFiles=%d)\n", __func__, packPath, numFiles);
-		return NULL;
-	}
-
 	IO_FSeek(handle, header.dirofs, SEEK_SET);
 	IO_FRead(info, 1, header.dirlen, handle);
 
+	names_len = 0;
 	for (i = 0; i < numFiles; i++)
 	{
-		Q_strlcpy(files[i].name, info[i].name,
-			Q_min(sizeof(files[i].name), sizeof(files[i].name)));
+		name_len = 0;
+		while ((name_len < sizeof(info[i].name)) &&
+			(info[i].name[name_len] != '\0'))
+		{
+			name_len++;
+		}
+		names_len += name_len + 1;
+	}
+
+	files = Z_TagMalloc(numFiles * sizeof(fsPackFile_t) + names_len,
+		TAG_FILESYSTEM);
+	if (!files) {
+		free(info);
+		IO_FClose(handle);
+		Com_Printf("%s: out of memory for %s (numFiles=%d)\n",
+			__func__, packPath, numFiles);
+		return NULL;
+	}
+	names = (char *)(files + numFiles);
+	name_ofs = 0;
+
+	for (i = 0; i < numFiles; i++)
+	{
+		name_len = 0;
+		while ((name_len < sizeof(info[i].name)) &&
+			(info[i].name[name_len] != '\0'))
+		{
+			name_len++;
+		}
+		files[i].name_ofs = name_ofs;
+		memcpy(names + name_ofs, info[i].name, name_len);
+		names[name_ofs + name_len] = '\0';
+		name_ofs += (uint32_t)(name_len + 1);
 		files[i].offset = LittleLong(info[i].filepos);
 		files[i].size = LittleLong(info[i].filelen);
 	}
@@ -82,6 +110,7 @@ FS_LoadPAK(const char *packPath)
 	pack->pk3 = NULL;
 	pack->numFiles = numFiles;
 	pack->files = files;
+	pack->names = names;
 
 	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
 

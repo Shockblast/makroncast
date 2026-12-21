@@ -21,6 +21,10 @@ typedef struct
 	fsMode_t mode;
 	FILE *file;
 	unzFile *zip;
+	int base_offset; /* PAK member start in pack file; 0 for loose files */
+	int file_size;   /* PAK member/file size for SEEK_END on PAK members */
+	int file_pos;    /* logical read offset inside a PAK member */
+	qboolean pack_shared; /* file aliases fsPack_t.pak; do not close */
 } fsHandle_t;
 
 typedef struct fsLink_s
@@ -33,7 +37,7 @@ typedef struct fsLink_s
 
 typedef struct
 {
-	char name[MAX_QPATH];
+	uint32_t name_ofs; /* offset into fsPack_t.names */
 	int size;
 	int offset;
 } fsPackFile_t;
@@ -46,7 +50,14 @@ typedef struct
 	unzFile *pk3;
 	qboolean isProtectedPak;
 	fsPackFile_t *files;
+	char *names;       /* NUL-terminated names, allocated with files */
 } fsPack_t;
+
+static inline const char *
+FS_PackName(const fsPack_t *pack, int i)
+{
+	return pack->names + pack->files[i].name_ofs;
+}
 
 typedef struct fsSearchPath_s
 {

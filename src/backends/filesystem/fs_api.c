@@ -267,7 +267,11 @@ FS_FCloseFile(fileHandle_t f)
 
 	if (handle->file)
 	{
-		IO_FClose(handle->file);
+		/* PAK members share the pack's already-open fd. */
+		if (!handle->pack_shared)
+		{
+			IO_FClose(handle->file);
+		}
 	}
 	else if (handle->zip)
 	{
@@ -283,20 +287,27 @@ FS_FCloseFile(fileHandle_t f)
 	Mem_Zero(handle, sizeof(*handle));
 }
 
+static const fsPack_t *fs_sort_pack;
+
 static int
 FS_SortPackCompare(const void *p1, const void *p2)
 {
-	fsPackFile_t *file1, *file2;
+	const fsPackFile_t *file1 = (const fsPackFile_t *)p1;
+	const fsPackFile_t *file2 = (const fsPackFile_t *)p2;
+	int i1 = (int)(file1 - fs_sort_pack->files);
+	int i2 = (int)(file2 - fs_sort_pack->files);
 
-	file1 = (fsPackFile_t*)p1;
-	file2 = (fsPackFile_t*)p2;
-	return Q_stricmp(file1->name, file2->name);
+	return Q_stricmp(FS_PackName(fs_sort_pack, i1),
+		FS_PackName(fs_sort_pack, i2));
 }
 
 static void
 FS_SortPack(fsPack_t *pak)
 {
-	qsort(pak->files, pak->numFiles, sizeof(fsPackFile_t), FS_SortPackCompare);
+	fs_sort_pack = pak;
+	qsort(pak->files, pak->numFiles, sizeof(fsPackFile_t),
+		FS_SortPackCompare);
+	fs_sort_pack = NULL;
 }
 
 static int
@@ -313,7 +324,7 @@ FS_PackQuickSearch(const fsPack_t *pak, const char *name)
 
 		i = start + (end - start) / 2;
 
-		res = Q_stricmp(pak->files[i].name, name);
+		res = Q_stricmp(FS_PackName(pak, i), name);
 		if (res == 0)
 		{
 			return i;
@@ -409,6 +420,10 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	handle = FS_HandleForFile(name, f);
 	Q_strlcpy(handle->name, name, sizeof(handle->name));
 	handle->mode = FS_READ;
+	handle->base_offset = 0;
+	handle->file_size = 0;
+	handle->file_pos = 0;
+	handle->pack_shared = false;
 
 	/* Search through the path, one element at a time. */
 	for (search = fs_searchPaths; search; search = search->next)
@@ -454,46 +469,25 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 				// save the name with *correct case* in the handle
 				// (relevant for savegames, when starting map with wrong case but it's still found
 				//  because it's from pak, but save/bla/MAPname.sav/sv2 will have wrong case and can't be found then)
-				Q_strlcpy(handle->name, pack->files[i].name, sizeof(handle->name));
+				Q_strlcpy(handle->name, FS_PackName(pack, i), sizeof(handle->name));
 
 				if (pack->pak)
 				{
-					/* PAK */
+					/* PAK member: reuse the pack fd opened by FS_LoadPAK
+					 * and track the member position in the handle. Reopening
+					 * pack->name per asset makes libkosfat rescan the huge
+					 * baseq2 directory (~4000 entries) on every open. */
 					if (pack->isProtectedPak)
 					{
 						file_from_protected_pak = true;
 					}
 
-#if ENABLE_METRICS
-					if (Metrics_Enabled())
-					{
-						start = Sys_Microseconds();
-						handle->file = IO_FOpen(pack->name, "rb");
-						Metrics_AccumulateTime("FS Open Time", Sys_Microseconds() - start);
-					}
-					else
-#endif
-					{
-						handle->file = IO_FOpen(pack->name, "rb");
-					}
-
-					if (handle->file)
-					{
-#if ENABLE_METRICS
-						if (Metrics_Enabled())
-						{
-							start = Sys_Microseconds();
-							IO_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
-							Metrics_AccumulateTime("FS Seek Time", Sys_Microseconds() - start);
-						}
-						else
-#endif
-						{
-							IO_FSeek(handle->file, pack->files[i].offset, SEEK_SET);
-						}
-
-						return pack->files[i].size;
-					}
+					handle->file = pack->pak;
+					handle->base_offset = pack->files[i].offset;
+					handle->file_size = pack->files[i].size;
+					handle->file_pos = 0;
+					handle->pack_shared = true;
+					return pack->files[i].size;
 				}
 				else if (pack->pk3)
 				{
@@ -515,6 +509,8 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						{
 							if (unzOpenCurrentFile(handle->zip) == UNZ_OK)
 							{
+								handle->base_offset = 0;
+								handle->file_size = pack->files[i].size;
 								return pack->files[i].size;
 							}
 						}
@@ -566,13 +562,17 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 
 			if (handle->file)
 			{
+				int size;
+
 				if (fs_debug->value)
 				{
 					Com_Printf("%s: '%s' (found in '%s').\n",
 						__func__, handle->name, search->path);
 				}
 
-				return FS_FileLength(handle->file);
+				size = FS_FileLength(handle->file);
+				handle->file_size = (size > 0) ? size : 0;
+				return size;
 			}
 		}
 	}
@@ -627,6 +627,12 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	{
 		if (handle->file)
 		{
+			if (handle->pack_shared)
+			{
+				IO_FSeek(handle->file,
+					(long)handle->base_offset + (long)handle->file_pos,
+					SEEK_SET);
+			}
 			r = IO_FRead(buf, 1, remaining, handle->file);
 		}
 		else if (handle->zip)
@@ -640,6 +646,10 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 
 		if (r > 0)
 		{
+			if (handle->pack_shared)
+			{
+				handle->file_pos += r;
+			}
 			remaining -= r;
 			buf += r;
 			stalled = 0;
@@ -647,6 +657,10 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 		else
 		{
 			// Check for EOF or actual error
+			if (handle->pack_shared)
+			{
+				break;
+			}
 			if (handle->file && feof(handle->file))
 			{
 				break; 
@@ -714,6 +728,12 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 		{
 			if (handle->file)
 			{
+				if (handle->pack_shared)
+				{
+					IO_FSeek(handle->file,
+						(long)handle->base_offset + (long)handle->file_pos,
+						SEEK_SET);
+				}
 				r = IO_FRead(buf, 1, remaining, handle->file);
 			}
 			else if (handle->zip)
@@ -746,6 +766,10 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 				return 0;
 			}
 
+			if (r > 0 && handle->pack_shared)
+			{
+				handle->file_pos += r;
+			}
 			remaining -= r;
 			buf += r;
 		}
@@ -759,8 +783,9 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 /*
  * Reposition the read offset of an open handle.
  *
- * Raw files and PAK members share a seekable FILE* (PAK entries are opened
- * as a sub-view of the .pak file), so IO_FSeek covers both. PK3 members are
+ * Raw files use their own FILE*. PAK members alias the pack's shared fd and
+ * keep a member-relative offset in the handle (FS_Read seeks lazily before
+ * reading). PK3 members are
  * decompressed through unzip; absolute SEEK_SET is emulated by reopening the
  * member and discarding `offset` bytes (defensive only - map files ship as
  * raw files / PAK members in the mirror and CDI).
@@ -777,6 +802,34 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 	if (handle->file)
 	{
 		int whence;
+		long target;
+
+		/* PAK members share the pack fd: seek lazily and only track
+		 * the member-relative position here. */
+		if (handle->pack_shared)
+		{
+			switch (origin)
+			{
+			case FS_SEEK_SET:
+				target = offset;
+				break;
+			case FS_SEEK_CUR:
+				target = (long)handle->file_pos + offset;
+				break;
+			case FS_SEEK_END:
+				target = (long)handle->file_size + offset;
+				break;
+			default:
+				return -1;
+			}
+
+			if (target < 0 || target > 0x7fffffffL)
+			{
+				return -1;
+			}
+			handle->file_pos = (int)target;
+			return 0;
+		}
 
 		switch (origin)
 		{
@@ -1139,6 +1192,16 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 		{
 			if (cur->pack->pak)
 			{
+				int i;
+
+				for (i = 0; i < MAX_HANDLES; i++)
+				{
+					if (fs_handles[i].file == cur->pack->pak)
+					{
+						Mem_Zero(&fs_handles[i],
+							sizeof(fs_handles[i]));
+					}
+				}
 				IO_FClose(cur->pack->pak);
 			}
 
@@ -1462,7 +1525,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 
 			for (i = 0, j = 0; i < search->pack->numFiles; i++)
 			{
-				if (ComparePackFiles(findname, search->pack->files[i].name,
+				if (ComparePackFiles(findname, FS_PackName(search->pack, i),
 							musthave, canthave, NULL, 0))
 				{
 					j++;
@@ -1482,7 +1545,7 @@ FS_ListFiles2(const char *findname, int *numfiles,
 
 			for (i = 0, j = nfiles - j; i < search->pack->numFiles; i++)
 			{
-				if (ComparePackFiles(findname, search->pack->files[i].name,
+				if (ComparePackFiles(findname, FS_PackName(search->pack, i),
 							musthave, canthave, path, sizeof(path)))
 				{
 					list[j++] = strdup(path);
