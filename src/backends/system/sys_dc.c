@@ -399,7 +399,7 @@ static char f_dirpath[MAX_OSPATH];
 static char f_pattern[MAX_OSPATH];
 static char f_findpath[MAX_OSPATH];
 
-char *Sys_FindFirst(const char *path, unsigned musthave, unsigned canhave)
+char *Sys_FindFirst(const char *path, unsigned musthave, unsigned canthave)
 {
 	char *p;
 
@@ -433,10 +433,10 @@ char *Sys_FindFirst(const char *path, unsigned musthave, unsigned canhave)
 		Q_strlcpy(f_pattern, "*", sizeof(f_pattern));
 	}
 
-	return Sys_FindNext(musthave, canhave);
+	return Sys_FindNext(musthave, canthave);
 }
 
-char *Sys_FindNext(unsigned musthave, unsigned canhave)
+char *Sys_FindNext(unsigned musthave, unsigned canthave)
 {
 	struct dirent *d;
 
@@ -456,10 +456,12 @@ char *Sys_FindNext(unsigned musthave, unsigned canhave)
 			continue;
 		}
 
-		// Check attributes (directory vs file)
-		if (musthave & SFF_SUBDIR && !(d->d_type & DT_DIR))
+		/* Check attributes (directory vs file): SFF_SUBDIR only filters
+		 * when requested, like the PC backend. FS_ListFiles(..., 0, 0)
+		 * must return directories too (player/model and mod scans). */
+		if ((musthave & SFF_SUBDIR) && d->d_type != DT_DIR)
 			continue;
-		if ((canhave & SFF_SUBDIR) == 0 && (d->d_type & DT_DIR))
+		if ((canthave & SFF_SUBDIR) && d->d_type == DT_DIR)
 			continue;
 
 		/* Match the PC backend contract: return the full path, not the

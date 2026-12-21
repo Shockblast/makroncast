@@ -417,9 +417,58 @@ void UI_FreeNameList(char **list, int n) {
 	Z_Free(list);
 }
 
+/* Availability probes for the player setup menu. These must not depend
+ * on r_mcmd2: the menu is about choosing a player model, while r_mcmd2 is
+ * a renderer diagnostic switch that can be toggled at runtime. */
+static qboolean UI_PlayerModelExists(const char *name) {
+	char probe[MAX_QPATH];
+	if (!name || !*name) return false;
+	Com_sprintf(probe, sizeof(probe), "players/%s/tris.mcmd2", name);
+	if (FS_FileExists(probe)) return true;
+	Com_sprintf(probe, sizeof(probe), "players/%s/tris.md2", name);
+	return FS_FileExists(probe) ? true : false;
+}
+
+static qboolean UI_PlayerSkinExists(const char *model, const char *skin) {
+	static const char *exts[] = { "pvr", "dds", "pcx", NULL };
+	char probe[MAX_QPATH];
+	int e = 0;
+	if (!model || !*model || !skin || !*skin) return false;
+	for (e = 0; exts[e]; e++) {
+		Com_sprintf(probe, sizeof(probe), "players/%s/%s.%s", model, skin, exts[e]);
+		if (FS_FileExists(probe)) return true;
+	}
+	return false;
+}
+
+/* Append a lowercase, case-insensitively unique entry to a name list. */
+static void UI_AddName(char ***names, int *count, int *cap, const char *name) {
+	char *copy = NULL;
+	int i = 0;
+	if (!name || !*name) return;
+	for (i = 0; i < *count; i++)
+		if ((*names)[i] && !Q_stricmp((*names)[i], name)) return;
+	if (*count >= *cap) {
+		int newcap = *cap ? *cap * 2 : 8;
+		char **grown = *names ? Z_Realloc(*names, newcap * sizeof(*grown)) :
+			Z_TagMalloc(newcap * sizeof(*grown), TAG_UI);
+		if (!grown) return;
+		*names = grown;
+		*cap = newcap;
+	}
+	copy = UI_CopyString(name);
+	if (!copy) return;
+	Q_strlwr(copy);
+	(*names)[(*count)++] = copy;
+}
+
 /* Player model dirs under players/ with a tris model and >= 1 iconned
-   skin. Icons (<skin>_i.<ext>) define the skin set, like q2repro. */
+   skin. Icons (<skin>_i.<ext>) define the skin set, like q2repro.
+   Standard models are always probed explicitly as a fallback: on
+   Dreamcast the ISO directory enumerator has had bugs that made a raw
+   directory scan return nothing, which left the model row empty. */
 int UI_ScanPlayerModels(char ***out) {
+	static const char *known[] = { "male", "female", "cyborg", NULL };
 	char **found = NULL;
 	int nfound = 0;
 	char **models = NULL;
@@ -429,32 +478,35 @@ int UI_ScanPlayerModels(char ***out) {
 	*out = NULL;
 	nfound = UI_ScanDir("players", "*", &found);
 	for (i = 0; i < nfound && found[i]; i++) {
-		char probe[MAX_QPATH];
-		Com_sprintf(probe, sizeof(probe), "players/%s/tris.md2", found[i]);
-		if (!FS_FileExists(probe)) {
-			if (Cvar_VariableValue("r_mcmd2") == 0.0f)
-				continue;
-			Com_sprintf(probe, sizeof(probe), "players/%s/tris.mcmd2", found[i]);
-			if (!FS_FileExists(probe)) continue;
-		}
-		if (nmodels >= cap) {
-			cap = cap ? cap * 2 : 8;
-			models = models ? Z_Realloc(models, cap * sizeof(*models)) :
-				Z_TagMalloc(cap * sizeof(*models), TAG_UI);
-		}
-		if (!models) break;
-		models[nmodels++] = UI_CopyString(found[i]);
+		if (!strcmp(found[i], ".") || !strcmp(found[i], "..")) continue;
+		if (UI_PlayerModelExists(found[i]))
+			UI_AddName(&models, &nmodels, &cap, found[i]);
 	}
 	UI_FreeNameList(found, nfound);
+	for (i = 0; known[i]; i++)
+		if (UI_PlayerModelExists(known[i]))
+			UI_AddName(&models, &nmodels, &cap, known[i]);
 	if (nmodels > 1) qsort(models, nmodels, sizeof(*models), UI_NameCmp);
 	*out = models;
 	return nmodels;
 }
 
 /* Skin names of one model: files <skin>_i.<ext> with an existing body.
-   Cooked and source extensions both count. */
+   Cooked and source extensions both count. The icon match is
+   case-insensitive because ISO9660 entries may come back upper-case. */
 int UI_ScanModelSkins(const char *model, char ***out) {
-	static const char *exts[] = { "pcx", "dds", "pvr", NULL };
+	static const struct {
+		const char *model;
+		const char *skins[16];
+	} known[] = {
+		{ "male", { "cipher", "claymore", "flak", "grunt", "howitzer",
+			"major", "nightops", "pointman", "psycho", "rampage",
+			"razor", "recon", "scout", "sniper", "viper", NULL } },
+		{ "female", { "athena", "brianna", "cobalt", "ensign", "jezebel",
+			"jungle", "lotus", "stiletto", "venus", "voodoo", NULL } },
+		{ "cyborg", { "oni911", "ps9000", "tyr574", NULL } },
+		{ NULL, { NULL } }
+	};
 	char subdir[MAX_QPATH];
 	char **found = NULL;
 	int nfound = 0;
@@ -465,34 +517,40 @@ int UI_ScanModelSkins(const char *model, char ***out) {
 	*out = NULL;
 	if (!model || !*model) return 0;
 	Com_sprintf(subdir, sizeof(subdir), "players/%s", model);
+	/* Keep the usual scan narrow (only icon files) so the transient
+	 * directory list stays tiny on DC; retry upper-case ISO names and
+	 * finally all entries only if neither icon pattern matched. */
 	nfound = UI_ScanDir(subdir, "*_i.*", &found);
+	if (nfound == 0)
+		nfound = UI_ScanDir(subdir, "*_I.*", &found);
+	if (nfound == 0)
+		nfound = UI_ScanDir(subdir, "*", &found);
 	for (i = 0; i < nfound && found[i]; i++) {
 		char *us = NULL;
 		char name[64];
-		int e = 0;
-		us = strstr(found[i], "_i.");
+		size_t nlen = 0;
+		us = Q_strcasestr(found[i], "_i.");
 		if (!us || us == found[i]) continue;
-		if ((size_t)(us - found[i]) >= sizeof(name)) continue;
-		memcpy(name, found[i], us - found[i]);
-		name[us - found[i]] = 0;
-		for (e = 0; e < nskins; e++)
-			if (!strcmp(skins[e], name)) break;
-		if (e < nskins) continue;
-		for (e = 0; exts[e]; e++) {
-			char probe[MAX_QPATH];
-			Com_sprintf(probe, sizeof(probe), "players/%s/%s.%s", model, name, exts[e]);
-			if (FS_FileExists(probe)) break;
-		}
-		if (!exts[e]) continue;
-		if (nskins >= cap) {
-			cap = cap ? cap * 2 : 8;
-			skins = skins ? Z_Realloc(skins, cap * sizeof(*skins)) :
-				Z_TagMalloc(cap * sizeof(*skins), TAG_UI);
-		}
-		if (!skins) break;
-		skins[nskins++] = UI_CopyString(name);
+		nlen = (size_t)(us - found[i]);
+		if (nlen >= sizeof(name)) continue;
+		memcpy(name, found[i], nlen);
+		name[nlen] = 0;
+		Q_strlwr(name);
+		if (!UI_PlayerSkinExists(model, name)) continue;
+		UI_AddName(&skins, &nskins, &cap, name);
 	}
 	UI_FreeNameList(found, nfound);
+	/* Defensive fallback if directory enumeration returned no icons. */
+	if (nskins == 0) {
+		for (i = 0; known[i].model; i++) {
+			int j = 0;
+			if (Q_stricmp(known[i].model, model)) continue;
+			for (j = 0; known[i].skins[j]; j++)
+				if (UI_PlayerSkinExists(model, known[i].skins[j]))
+					UI_AddName(&skins, &nskins, &cap, known[i].skins[j]);
+			break;
+		}
+	}
 	if (nskins > 1) qsort(skins, nskins, sizeof(*skins), UI_NameCmp);
 	*out = skins;
 	return nskins;
