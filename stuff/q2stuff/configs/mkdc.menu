@@ -50,16 +50,6 @@ color = disabled #7f7f7f
     align left middle
     bitmap m_main_quit quit
 
-[game]
-    cursor = glyph
-    background = #0000ff20
-    style --compact
-    item_h = 8
-    action "single player" pushmenu singleplayer
-    action "options" pushmenu options
-    action "disconnect" disconnect
-    action "quit" quit
-
 [singleplayer]
     cursor = glyph
     banner = m_banner_game
@@ -99,12 +89,14 @@ color = disabled #7f7f7f
     cursor = glyph
     banner = m_banner_options
     action "customize controls" pushmenu keys
+    action "mouse setup" pushmenu mouse
     action "gamepad setup" pushmenu joy
     action "video setup" pushmenu video
     action "sound setup" pushmenu sound
     action "effects setup" pushmenu effects
+    action "crosshair setup" pushmenu crosshair
     blank
-    action "reset to defaults" "exec default.cfg; exec mkq2.cfg"
+    action "reset to defaults" "resetall; exec default.cfg; exec mkq2.cfg"
     blank
     action "DEV mode" "menu_load mkdc_dev.menu"
 
@@ -122,14 +114,18 @@ color = disabled #7f7f7f
     range "overbrightbits" $r_overbrightbits 0 4 1
     range "field of view" $fov 60 120 1
     range "field of view weapon" $r_gunfov 50 100 2
-    values "ui scale" $r_hudscale auto 1x 2x 3x 4x 5x 6x custom
+    pairs "HUD scale" $r_hudscale "auto" -1 "hidden" 0 "1x" 1 "1.5x" 1.5 "2x" 2 "2.5x" 2.5 "3x" 3
+    pairs "menu scale" $r_menuscale "auto" -1 "1x" 1 "1.5x" 1.5 "2x" 2
     pairs "menu text scale" $r_menu_text_scale "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
+    pairs "console text scale" $r_consolescale "auto" -1 "1x" 1 "1.5x" 1.5 "2x" 2 "3x" 3 "4x" 4
+    range "frame limit" $vid_maxfps 30 300 10
 #ifdef PLATFORM_PC
+    toggle "fullscreen" $vid_fullscreen
     toggle "vertical sync" $r_vsync
 #endif
 #ifdef RENDERER_GL
-    values "aniso filtering" $r_anisotropic off 2x 4x 8x 16x
-    values "multisampling" $r_msaa_samples off 2x 4x 8x 16x
+    pairs "anisotropic" $r_anisotropic "off" 0 "2x" 2 "4x" 4 "8x" 8 "16x" 16
+    toggle "multisampling" $r_msaa_samples
 #endif
     pairs "texture filter" $r_texturemode "pixelated" GL_NEAREST "standard" GL_LINEAR_MIPMAP_NEAREST "trilinear" GL_LINEAR_MIPMAP_LINEAR
     blank
@@ -143,12 +139,29 @@ color = disabled #7f7f7f
     toggle "enable music" $s_music
     toggle "shuffle tracks" $s_music_shuffle
     toggle "pause with game" $s_music_pausewithgame
+    toggle "ambient sounds" $s_ambient
+    blank
+    action "advanced audio..." pushmenu sound_advanced
+
+[sound_advanced]
+    cursor = glyph
+    title = "Advanced Audio"
+#ifdef PLATFORM_DC
+    toggle "music HW ADPCM" $s_music_hwadpcm
+    range "music ring KB" $s_music_buffersize 8 32 8
+    action "reload music" "s_music 0; wait; s_music 1"
+#endif
+#ifdef PLATFORM_PC
+    toggle "doppler" $s_doppler
+    pairs "reverb" $s_reverb_preset "disabled" -1 "auto" -2 "generic" 0 "padded cell" 1 "room" 2 "bathroom" 3 "stone room" 5 "auditorium" 6 "concert hall" 7 "cave" 8 "arena" 9
+    range "occlusion" $s_occlusion_strength 0 1 0.1
+#endif
 
 [effects]
     cursor = glyph
     title = "Effects Setup"
     toggle "particles" $cl_particles
-    toggle "draw gun" $cl_gun
+    values "draw gun" $cl_gun "off" "normal" "always"
     toggle "footsteps" $cl_footsteps
     values "shadows" $r_shadows "none" "planar" "blob"
     toggle "screen blend" $cl_blend
@@ -159,6 +172,61 @@ color = disabled #7f7f7f
     toggle "polyblend" $r_polyblend
     range "znear" $gl_znear 0.1 10
 #endif
+    blank
+    action "advanced effects..." pushmenu effects_advanced
+
+[effects_advanced]
+    cursor = glyph
+    title = "Advanced Effects"
+    separator "dynamic lights"
+    values "light mode" $r_dynamic "off" "Q2 bake" "Q3 blob"
+    toggle "flashblend discs" $r_flashblend
+    blank
+    separator "glow"
+    toggle "world glow" $r_glow
+    range "glow distance (0=off)" $r_glow_dist 0 2048 64
+    range "glow max entities" $r_glow_maxents 0 64 1
+    range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
+    blank
+    separator "flares & lens"
+    toggle "flares" $r_flare
+    range "flare intensity" $r_flare_intens 0 3 0.1
+    range "flare distance (0=off)" $r_flare_dist 0 2048 64
+    toggle "lens ghosts" $r_lens
+    range "lens intensity" $r_lens_intens 0 3 0.1
+    range "lens distance" $r_lens_dist 0 1024 32
+    blank
+    separator "shadows"
+    values "shadows" $r_shadows "none" "planar" "blob"
+    range "shadow opacity" $r_shadow_alpha 0 1 0.05
+    range "shadow distance (0=unlimited)" $r_shadow_dist 0 2048 64
+    range "max blob shadows" $r_max_blob_shadows 0 64 1
+
+[crosshair]
+    cursor = glyph
+    title = "Crosshair Setup"
+    values "style" $crosshair "off" "style 1" "style 2" "style 3"
+    pairs "size" $crosshair_scale "auto" -1 "1x" 1 "2x" 2 "3x" 3 "4x" 4
+    toggle "3D crosshair" $crosshair_3d
+    toggle "3D glow" $crosshair_3d_glow
+#ifdef RENDERER_GL
+    blank
+    separator "crosshair color"
+    range "red" $crosshair_color_r 0 1 0.1
+    range "green" $crosshair_color_g 0 1 0.1
+    range "blue" $crosshair_color_b 0 1 0.1
+    separator "3D glow color"
+    range "glow red" $crosshair_3d_glow_r 0 8 0.5
+    range "glow green" $crosshair_3d_glow_g 0 8 0.5
+    range "glow blue" $crosshair_3d_glow_b 0 8 0.5
+#endif
+
+[mouse]
+    cursor = glyph
+    title = "Mouse Setup"
+    range "mouse sensitivity" $sensitivity 1 20 0.5
+    pairs "invert mouse" $m_pitch "normal" 0.022 "inverted" -0.022
+    toggle "always run" $cl_run
 
 [joy]
     cursor = glyph
@@ -248,6 +316,11 @@ color = disabled #7f7f7f
     bind "prev item" invprev
     bind "next item" invnext
     bind "help computer" "cmd help"
+    bind "quick save" "echo Quick Saving...; wait; save quick"
+    bind "quick load" "echo Quick Loading...; wait; load quick"
+    bind "quick save VMU" "echo Quick Saving VMU...; wait; savevmu quick_vmu"
+    bind "quick load VMU" "echo Quick Loading VMU...; wait; loadvmu quick_vmu"
+    bind "use / open" +use
 
 [multiplayer_keys]
     cursor = glyph
@@ -341,11 +414,21 @@ color = disabled #7f7f7f
 [startserver]
     cursor = glyph
     banner = m_banner_start_server
-    _strings "initial map" _ui_nextserver $$com_maplist
-    values "rules" $coop deathmatch cooperative
-    field --width 3 "time limit" $timelimit
-    field --width 3 "frag limit" $fraglimit
-    field --width 3 "max players" $maxclients
+    pairs "initial map" $ui_nextserver "Outer Base" base1 "Installation" base2 "Comm Center" base3 "Lost Station" train "Ammo Depot" bunk1 "Supply Station" ware1 "Warehouse" ware2 "Main Gate" jail1 "Detention Center" jail2 "Security Complex" jail3 "Torture Chambers" jail4 "Guard House" jail5 "Grid Control" security "Mine Entrance" mintro "Upper Mines" mine1 "Bore Hole" mine2 "Drilling Area" mine3 "Lower Mines" mine4 "Receiving Center" fact1 "Processing Plant" fact2 "Sudden Death" fact3 "Power Plant" power1 "The Reactor" power2 "Cooling Facility" cool1 "Toxic Waste Dump" waste1 "Pumping Station 1" waste2 "Pumping Station 2" waste3 "Big Gun" biggun "Outer Hangar" hangar1 "Inner Hangar" hangar2 "Research Lab" lab "Launch Command" command "Outlands" strike "Comm Satellite" space "Outer Courts" city1 "Lower Palace" city2 "Upper Palace" city3 "Inner Chamber" boss1 "Final Showdown" boss2
+    pairs "time limit" $timelimit "none" 0 "10 min" 10 "15 min" 15 "20 min" 20 "30 min" 30 "60 min" 60
+    pairs "frag limit" $fraglimit "none" 0 "10" 10 "20" 20 "30" 30 "50" 50 "100" 100
+#ifdef PLATFORM_DC
+    pairs "max players" $maxclients "1" 1 "2" 2 "3" 3 "4" 4
+#else
+    pairs "max players" $maxclients "1" 1 "2" 2 "4" 4 "8" 8 "16" 16 "32" 32
+#endif
     field --width 16 "host name" $hostname
     blank
-    action --align "begin game!" "forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; map $_ui_nextserver force"
+    separator "rules"
+    toggle "weapons stay" $dmflags 2
+    toggle "no friendly fire" $dmflags 8
+    toggle "no fall damage" $dmflags 3
+    toggle "infinite ammo" $dmflags 13
+    blank
+    action --align "start deathmatch" "forcemenuoff; deathmatch 1; coop 0; map $ui_nextserver force"
+    action --align "start cooperative" "forcemenuoff; deathmatch 0; coop 1; map $ui_nextserver force"

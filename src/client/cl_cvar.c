@@ -117,13 +117,13 @@ cvar_t *cfg_unbindall;
 void
 CL_Cvar_Init(void)
 {
-	cl_add_blend = Cvar_Get("cl_blend", "1", 0);
-	cl_add_lights = Cvar_Get("cl_lights", "1", 0);
-	cl_add_particles = Cvar_Get("cl_particles", "1", 0);
+	cl_add_blend = Cvar_Get("cl_blend", "1", CVAR_ARCHIVE);
+	cl_add_lights = Cvar_Get("cl_lights", "1", CVAR_ARCHIVE);
+	cl_add_particles = Cvar_Get("cl_particles", "1", CVAR_ARCHIVE);
 	cl_add_entities = Cvar_Get("cl_entities", "1", 0);
 	cl_kickangles = Cvar_Get("cl_kickangles", "1", 0);
 	cl_gun = Cvar_Get("cl_gun", "2", CVAR_ARCHIVE);
-	cl_footsteps = Cvar_Get("cl_footsteps", "1", 0);
+	cl_footsteps = Cvar_Get("cl_footsteps", "1", CVAR_ARCHIVE);
 	cl_noskins = Cvar_Get("cl_noskins", "0", 0);
 	cl_predict = Cvar_Get("cl_predict", "1", 0);
 	cl_showfps = Cvar_Get("cl_showfps", "0", CVAR_ARCHIVE);
@@ -215,6 +215,9 @@ CL_Cvar_Init(void)
 	r_consolescale = Cvar_Get("r_consolescale", "-1", CVAR_ARCHIVE);
 	r_menuscale = Cvar_Get("r_menuscale", "-1", CVAR_ARCHIVE);
 	r_menu_text_scale = Cvar_Get("r_menu_text_scale", "1", CVAR_ARCHIVE);
+
+	/* Start server menu: selected initial map (menu macro + restart default) */
+	Cvar_Get("ui_nextserver", "base1", CVAR_ARCHIVE);
 
 	/* console */
 	con_notifytime = Cvar_Get("con_notifytime", "3", 0);

@@ -89,7 +89,7 @@ typedef int32_t  int32;
 #define Q_signf(x) ((x) < 0.0f ? -1.0f : 1.0f)
 
 #define MAX_STRING_CHARS 2048       /* max length of a string passed to Cmd_TokenizeString */
-#define MAX_STRING_TOKENS 80        /* max tokens resulting from Cmd_TokenizeString */
+#define MAX_STRING_TOKENS 128       /* max tokens resulting from Cmd_TokenizeString */
 #define MAX_TOKEN_CHARS 1024        /* max length of an individual token */
 
 #define MAX_QPATH 64                /* max length of a quake game pathname */

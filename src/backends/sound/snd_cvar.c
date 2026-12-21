@@ -59,7 +59,7 @@ void S_Cvar_Init(void)
 	s_updaterate          = Cvar_Get("s_updaterate", "60", CVAR_ARCHIVE);
 	s_mixahead            = Cvar_Get("s_mixahead", "0.14", CVAR_ARCHIVE);
 	s_show                = Cvar_Get("s_show", "0", 0);
-	s_ambient             = Cvar_Get("s_ambient", "1", 0);
+	s_ambient             = Cvar_Get("s_ambient", "1", CVAR_ARCHIVE);
 	s_ps_sorting          = Cvar_Get("s_ps_sorting", "1", CVAR_ARCHIVE);
 	s_feedback_kind       = Cvar_Get("s_feedback_kind", "0", CVAR_ARCHIVE); //rumble controll, stub for now
 	s_bsp_soundpos        = Cvar_Get("s_bsp_soundpos", "1", CVAR_ARCHIVE);
