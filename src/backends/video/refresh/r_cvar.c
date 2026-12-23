@@ -123,7 +123,7 @@ R_RegisterShared(void)
 	r_customwidth = Cvar_Get("r_customwidth", "640", CVAR_ARCHIVE);
 	r_customheight = Cvar_Get("r_customheight", "480", CVAR_ARCHIVE);
 	r_palettedtexture = Cvar_Get("r_palettedtextures", "-1", CVAR_ARCHIVE);
-	r_texturemode = Cvar_Get("r_texturemode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
+	r_texturemode = Cvar_Get("r_texturemode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE);
 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
 	vid_smooth = Cvar_Get("vid_smooth", "0", CVAR_ARCHIVE);
