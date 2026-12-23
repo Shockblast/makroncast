@@ -22,6 +22,17 @@
 #include <math.h>
 
 #define PVR_TURBSCALE (256.0f / (2.0f * (float)M_PI))
+/* Pixels beyond the viewport kept before rejecting an all-visible poly:
+ * projection/FSRRA rounding must never cull a poly that still touches an
+ * edge. A poly whose screen bounds are entirely past one side (plus this
+ * margin) cannot cover any visible pixel. */
+#define PVR_WATER_CULL_MARGIN 16.0f
+
+typedef struct {
+	float iw, ih;
+	float rdt, scroll;
+	uint32_t argb;
+} pvr_water_surface_t;
 
 /*
  * PVR_EmitWaterPoly -- transform + emit ONE subdivided warp poly.
@@ -72,16 +83,17 @@ static int PVR_WaterFanStrip(int n, uint8_t *seq)
 	return nseq;
 }
 
-static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
-			      uint32_t argb)
+static void PVR_EmitWaterPoly(glpoly_t *p, const pvr_water_surface_t *ws)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
+	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint8_t seq[2 * PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
 	uint64_t vismask = 0, allvis;
-	uint32_t dr;
+	uint32_t dr, argb;
 	pvr_vertex_t *vp;
-	float invw;
+	float invw, minx = 0.0f, maxx = 0.0f, miny = 0.0f, maxy = 0.0f;
+	float x0, x1, y0, y1;
 	shz_vec4_t c;
 	int n = p->numverts, nseq, vi, i;
 
@@ -90,15 +102,31 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
 
-	/* R_SubdivideSurface duplicates verts[1] at verts[n-1]; transform only
-	 * the unique vertices and copy the last clip vertex/visibility bit. */
+	argb = ws->argb;
+
+	/* Warp UVs and transform only the unique vertices; R_SubdivideSurface
+	 * duplicates verts[1] at verts[n-1], so copy that last vertex's clip,
+	 * UVs and visibility bit instead of recomputing it. */
 	for (i = 0; i < n - 1; i++) {
 		float *v = base + i * VERTEXSIZE;
+		float os = v[3];
+		float ot = v[4];
+		float s2 = os + r_turbsin[(int)((ot * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK]
+			  + ws->scroll;
+		float t2 = ot + r_turbsin[(int)((os * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK];
+
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
 			vismask |= (1ull << i);
+		/* Divide by the texture's real dimension, not a hardcoded 64: the
+		 * subdivider stores raw texels, so the UV must span the texture once
+		 * per width/height world units. */
+		uu[i] = s2 * ws->iw;
+		vv[i] = t2 * ws->ih;
 	}
 	clip[n - 1] = clip[1];
+	uu[n - 1] = uu[1];
+	vv[n - 1] = vv[1];
 	if (vismask & (1ull << 1))
 		vismask |= (1ull << (n - 1));
 
@@ -113,18 +141,39 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 		 * winding, fewer emitted verts/EOLs than one strip per tri).
 		 * FSRRA alone (no Newton) is sub-pixel accurate for fully
 		 * visible polys (quakespasm-dc PVR precedent); the straddle
-		 * path keeps the precise clipped divide.
-		 * Lazy header flush: only now that this poly is known to emit. */
-		PVR_FlushState();
+		 * path keeps the precise clipped divide. */
 		for (i = 0; i < n - 1; i++) {
 			c = clip[i];
 			invw = shz_invf_fsrra(c.w);
 			clip[i].x = c.x * invw;
 			clip[i].y = c.y * invw;
 			clip[i].z = invw + pvr_depth_bias;
+			if (i == 0) {
+				minx = maxx = clip[i].x;
+				miny = maxy = clip[i].y;
+			} else {
+				if (clip[i].x < minx) minx = clip[i].x;
+				if (clip[i].x > maxx) maxx = clip[i].x;
+				if (clip[i].y < miny) miny = clip[i].y;
+				if (clip[i].y > maxy) maxy = clip[i].y;
+			}
 		}
 		clip[n - 1] = clip[1];
 
+		/* Conservative off-screen reject: all vertices past one viewport
+		 * side by the guard margin (plus the duplicate, same as vert[1])
+		 * cannot touch the screen. Lazy header flush after this reject. */
+		if (r_newrefdef.width > 0 && r_newrefdef.height > 0) {
+			x0 = (float)r_newrefdef.x - PVR_WATER_CULL_MARGIN;
+			x1 = (float)(r_newrefdef.x + r_newrefdef.width) + PVR_WATER_CULL_MARGIN;
+			y0 = (float)r_newrefdef.y - PVR_WATER_CULL_MARGIN;
+			y1 = (float)(r_newrefdef.y + r_newrefdef.height) + PVR_WATER_CULL_MARGIN;
+			if (maxx < x0 || minx > x1 || maxy < y0 || miny > y1)
+				return;
+		}
+
+		/* Lazy header flush: only now that this poly is known to emit. */
+		PVR_FlushState();
 		nseq = PVR_WaterFanStrip(n, seq);
 		dr = pvr_dr_addr;
 #define EMIT_WATER_VERT(idx, fl) do {                                         \
@@ -171,7 +220,8 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	uint32_t argb;
 	uint32_t a8 = PVR_Alpha8(alpha);
 	image_t *img;
-	float w, h, iw, ih, rdt, scroll;
+	pvr_water_surface_t ws;
+	float w, h;
 	int wd, hd;
 
 	if (!s->polys)
@@ -214,49 +264,18 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 
 	/* Per-surface constants: hoisted out of the poly loop (2 FDIVs and the
 	 * flow scroll were previously recomputed per subdivided poly). */
-	rdt = r_newrefdef.time;
-	scroll = 0.0f;
+	ws.rdt = r_newrefdef.time;
+	ws.scroll = 0.0f;
 	if (s->texinfo && (s->texinfo->flags & SURF_FLOWING))
 	{
-		scroll = PVR_FLOW_DIST * ((rdt * PVR_FLOW_RATE) - (float)(int)(rdt * PVR_FLOW_RATE));
+		ws.scroll = PVR_FLOW_DIST * ((ws.rdt * PVR_FLOW_RATE) - (float)(int)(ws.rdt * PVR_FLOW_RATE));
 	}
-	iw = 1.0f / w;
-	ih = 1.0f / h;
+	ws.iw = 1.0f / w;
+	ws.ih = 1.0f / h;
+	ws.argb = argb;
 
 	for (p = s->polys; p; p = p->next)
-	{
-		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-		float *base = p->verts[0];
-		int n = p->numverts, i;
-
-		if (n > PVR_MAX_POLY_VERTS)
-			n = PVR_MAX_POLY_VERTS;
-		if (n < PVR_MIN_POLY_VERTS)
-			continue;
-
-		/* R_SubdivideSurface writes a closing duplicate of verts[1] at
-		 * verts[n-1]; warp only the unique vertices and copy its UVs. */
-		for (i = 0; i < n - 1; i++)
-		{
-			float *v = base + i * VERTEXSIZE;
-			float os = v[3];
-			float ot = v[4];
-			float s2 = os + r_turbsin[(int)((ot * PVR_WARP_SPATIAL_FREQ + rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK]
-				  + scroll;
-			float t2 = ot + r_turbsin[(int)((os * PVR_WARP_SPATIAL_FREQ + rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK];
-			/* Divide by the texture's real dimension, not a hardcoded 64:
-			 * the subdivider stores raw texels, so the UV must span the
-			 * texture once per `width`/`height` world units. A hardcoded 64
-			 * over-tiles (miniature pattern) on any texture that is not
-			 * exactly 64x64, and the warp sine is lost in the noise. */
-			uu[i] = s2 * iw;
-			vv[i] = t2 * ih;
-		}
-		uu[n - 1] = uu[1];
-		vv[n - 1] = vv[1];
-
-		PVR_EmitWaterPoly(p, uu, vv, argb);
-	}
+		PVR_EmitWaterPoly(p, &ws);
 }
 
 /*
