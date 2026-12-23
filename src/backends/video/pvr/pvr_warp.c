@@ -33,23 +33,77 @@
  * convex boundary ring, so on this layout it emits degenerate + fan-spanning
  * triangles (corrupt water UVs on fully-visible surfaces, while near-clipped
  * ones take the correct fan-triangle slow path -- a view-dependent bug).
- * The common all-visible case emits the same fan triangles directly from
- * per-unique-vertex screen coordinates (one 1/w per vertex instead of one per
- * emitted vertex), preserving the clipper's exact triangle order/winding/EOL.
- * Straddling polys (some vertex behind the near plane) stay on the shared
- * per-triangle clipper path, which drops/clips and always EOL-terminates.
+ * The common all-visible case precomputes screen coordinates/1/w once per
+ * unique vertex and emits the same fan as one degenerate-stitched triangle
+ * strip (the greedy fan->strip pattern from models/fanstrip.c), preserving
+ * the exact fan triangle order/winding with a single EOL. Straddling polys
+ * (some vertex behind the near plane) stay on the shared per-triangle
+ * clipper path, which drops/clips and always EOL-terminates.
  */
+
+/* Fan -> strip vertex-index sequence for one subdivided water poly
+ * (R_SubdivideSurface layout: center 0, ring 1..n-2, closing duplicate n-1).
+ * Mirrors fanstrip.c's greedy stitch: consecutive fan triangles that match
+ * the strip's logical suffix append one vertex, otherwise a 2-degenerate
+ * re-align [last-ring, center, new-ring] is appended. Expanding the strip
+ * (even triangles as (v0,v1,v2), odd swapped to (v0,v2,v1)) yields the exact
+ * fan triangle sequence/winding; degenerate stitches have repeated indices
+ * and zero area. Stores indices (n <= PVR_MAX_POLY_VERTS) and returns count. */
+static int PVR_WaterFanStrip(int n, uint8_t *seq)
+{
+	int nseq = 3, g = 3;
+	int lg0 = 2, lg1 = 0, lring = 2, center = 0;
+	qboolean match;
+	int j, k;
+
+	/* [r1, r2, center] renders F_1 = (center, r1, r2) by cyclic order. */
+	seq[0] = 1;
+	seq[1] = 2;
+	seq[2] = 0;
+
+	for (j = 3; j < n; j++) {
+		k = g - 2;
+		if (k & 1)
+			match = (lg1 == center) && (lg0 == j - 1);
+		else
+			match = (lg0 == center) && (lg1 == j - 1);
+		if (match) {
+			lg0 = lg1;
+			lg1 = j;
+			lring = lg1;
+			seq[nseq++] = (uint8_t)lg1;
+			g++;
+		} else {
+			lg0 = lg1;
+			lg1 = lring;
+			seq[nseq++] = (uint8_t)lg1;
+			g++;
+			lg0 = lg1;
+			lg1 = center;
+			seq[nseq++] = (uint8_t)lg1;
+			g++;
+			lg0 = lg1;
+			lg1 = j;
+			lring = lg1;
+			seq[nseq++] = (uint8_t)lg1;
+			g++;
+		}
+	}
+	return nseq;
+}
+
 static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 			      uint32_t argb)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
+	uint8_t seq[3 * PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
 	uint64_t vismask = 0, allvis;
 	uint32_t dr;
 	pvr_vertex_t *vp;
 	float invw;
 	shz_vec4_t c;
-	int n = p->numverts, i;
+	int n = p->numverts, nseq, vi, i;
 
 	if (n < PVR_MIN_POLY_VERTS)
 		return;
@@ -69,8 +123,9 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
 	if (vismask == allvis) {
 		/* All vertices in front of the near plane: precompute screen
-		 * x/y and 1/w once per unique vertex (the fan reuses the center
-		 * and ring vertices across triangles), then submit directly.
+		 * x/y and 1/w once per unique vertex, then emit the fan as a
+		 * single degenerate-stitched strip (exact same triangles and
+		 * winding, fewer emitted verts/EOLs than one strip per tri).
 		 * Lazy header flush: only now that this poly is known to emit. */
 		PVR_FlushState();
 		for (i = 0; i < n; i++) {
@@ -81,8 +136,8 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 			clip[i].z = invw + pvr_depth_bias;
 		}
 
+		nseq = PVR_WaterFanStrip(n, seq);
 		dr = pvr_dr_addr;
-		for (i = 1; i + 1 < n; i++) {
 #define EMIT_WATER_VERT(idx, fl) do {                                         \
 			dr ^= 32;                                                     \
 			vp = (pvr_vertex_t *)(uintptr_t)dr;                           \
@@ -96,9 +151,10 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 			vp->oargb = 0;                                                \
 			pvr_dr_commit(vp);                                            \
 		} while (0)
-			EMIT_WATER_VERT(0, PVR_CMD_VERTEX);
-			EMIT_WATER_VERT(i, PVR_CMD_VERTEX);
-			EMIT_WATER_VERT(i + 1, PVR_CMD_VERTEX_EOL);
+		for (i = 0; i < nseq; i++) {
+			vi = seq[i];
+			EMIT_WATER_VERT(vi, (i + 1 == nseq) ? PVR_CMD_VERTEX_EOL
+							   : PVR_CMD_VERTEX);
 		}
 #undef EMIT_WATER_VERT
 		pvr_dr_addr = dr;
