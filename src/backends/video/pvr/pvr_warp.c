@@ -43,50 +43,30 @@
 
 /* Fan -> strip vertex-index sequence for one subdivided water poly
  * (R_SubdivideSurface layout: center 0, ring 1..n-2, closing duplicate n-1).
- * Mirrors fanstrip.c's greedy stitch: consecutive fan triangles that match
- * the strip's logical suffix append one vertex, otherwise a 2-degenerate
- * re-align [last-ring, center, new-ring] is appended. Expanding the strip
- * (even triangles as (v0,v1,v2), odd swapped to (v0,v2,v1)) yields the exact
- * fan triangle sequence/winding; degenerate stitches have repeated indices
- * and zero area. Stores indices (n <= PVR_MAX_POLY_VERTS) and returns count. */
+ * Closed form of the greedy fanstrip stitch: expanding the strip (even
+ * triangles as (v0,v1,v2), odd as (v0,v2,v1)) yields the exact fan triangle
+ * sequence/winding; repeated vertices are zero-area degenerate stitches.
+ * The closing duplicate n-1 always comes last. Stores indices (n <=
+ * PVR_MAX_POLY_VERTS, max length 2*n-4) and returns the count. */
 static int PVR_WaterFanStrip(int n, uint8_t *seq)
 {
-	int nseq = 3, g = 3;
-	int lg0 = 2, lg1 = 0, lring = 2, center = 0;
-	qboolean match;
-	int j, k;
+	int nseq = 3;
+	int a;
 
 	/* [r1, r2, center] renders F_1 = (center, r1, r2) by cyclic order. */
 	seq[0] = 1;
 	seq[1] = 2;
 	seq[2] = 0;
-
-	for (j = 3; j < n; j++) {
-		k = g - 2;
-		if (k & 1)
-			match = (lg1 == center) && (lg0 == j - 1);
-		else
-			match = (lg0 == center) && (lg1 == j - 1);
-		if (match) {
-			lg0 = lg1;
-			lg1 = j;
-			lring = lg1;
-			seq[nseq++] = (uint8_t)lg1;
-			g++;
-		} else {
-			lg0 = lg1;
-			lg1 = lring;
-			seq[nseq++] = (uint8_t)lg1;
-			g++;
-			lg0 = lg1;
-			lg1 = center;
-			seq[nseq++] = (uint8_t)lg1;
-			g++;
-			lg0 = lg1;
-			lg1 = j;
-			lring = lg1;
-			seq[nseq++] = (uint8_t)lg1;
-			g++;
+	if (n >= 4)
+		seq[nseq++] = 3;
+	if (n >= 5) {
+		seq[nseq++] = 4;
+		for (a = 4; a < n - 1; a += 2) {
+			seq[nseq++] = (uint8_t)a;
+			seq[nseq++] = 0;
+			seq[nseq++] = (uint8_t)(a + 1);
+			if (a + 2 <= n - 1)
+				seq[nseq++] = (uint8_t)(a + 2);
 		}
 	}
 	return nseq;
@@ -96,7 +76,7 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 			      uint32_t argb)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
-	uint8_t seq[3 * PVR_MAX_POLY_VERTS];
+	uint8_t seq[2 * PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
 	uint64_t vismask = 0, allvis;
 	uint32_t dr;
@@ -110,12 +90,17 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 	if (n > PVR_MAX_POLY_VERTS)
 		n = PVR_MAX_POLY_VERTS;
 
-	for (i = 0; i < n; i++) {
+	/* R_SubdivideSurface duplicates verts[1] at verts[n-1]; transform only
+	 * the unique vertices and copy the last clip vertex/visibility bit. */
+	for (i = 0; i < n - 1; i++) {
 		float *v = base + i * VERTEXSIZE;
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
 			vismask |= (1ull << i);
 	}
+	clip[n - 1] = clip[1];
+	if (vismask & (1ull << 1))
+		vismask |= (1ull << (n - 1));
 
 	if (vismask == 0)
 		return;
@@ -126,15 +111,19 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 		 * x/y and 1/w once per unique vertex, then emit the fan as a
 		 * single degenerate-stitched strip (exact same triangles and
 		 * winding, fewer emitted verts/EOLs than one strip per tri).
+		 * FSRRA alone (no Newton) is sub-pixel accurate for fully
+		 * visible polys (quakespasm-dc PVR precedent); the straddle
+		 * path keeps the precise clipped divide.
 		 * Lazy header flush: only now that this poly is known to emit. */
 		PVR_FlushState();
-		for (i = 0; i < n; i++) {
+		for (i = 0; i < n - 1; i++) {
 			c = clip[i];
-			PVR_EMITV_INVW(c.w, invw);
+			invw = shz_invf_fsrra(c.w);
 			clip[i].x = c.x * invw;
 			clip[i].y = c.y * invw;
 			clip[i].z = invw + pvr_depth_bias;
 		}
+		clip[n - 1] = clip[1];
 
 		nseq = PVR_WaterFanStrip(n, seq);
 		dr = pvr_dr_addr;
@@ -182,7 +171,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	uint32_t argb;
 	uint32_t a8 = PVR_Alpha8(alpha);
 	image_t *img;
-	float w, h;
+	float w, h, iw, ih, rdt, scroll;
 	int wd, hd;
 
 	if (!s->polys)
@@ -223,29 +212,31 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			(v << PVR_GREEN_SHIFT) | v;
 	}
 
+	/* Per-surface constants: hoisted out of the poly loop (2 FDIVs and the
+	 * flow scroll were previously recomputed per subdivided poly). */
+	rdt = r_newrefdef.time;
+	scroll = 0.0f;
+	if (s->texinfo && (s->texinfo->flags & SURF_FLOWING))
+	{
+		scroll = PVR_FLOW_DIST * ((rdt * PVR_FLOW_RATE) - (float)(int)(rdt * PVR_FLOW_RATE));
+	}
+	iw = 1.0f / w;
+	ih = 1.0f / h;
+
 	for (p = s->polys; p; p = p->next)
 	{
 		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-		float rdt = r_newrefdef.time;
-		float scroll = 0.0f;
 		float *base = p->verts[0];
-		float iw, ih;
 		int n = p->numverts, i;
-
-		if (s->texinfo && (s->texinfo->flags & SURF_FLOWING))
-		{
-			scroll = PVR_FLOW_DIST * ((rdt * PVR_FLOW_RATE) - (float)(int)(rdt * PVR_FLOW_RATE));
-		}
 
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
+		if (n < PVR_MIN_POLY_VERTS)
+			continue;
 
-		/* Hoisted: w/h are per-surface constants, so 2 FDIVs per
-		 * surface instead of 2 per vertex. */
-		iw = 1.0f / w;
-		ih = 1.0f / h;
-
-		for (i = 0; i < n; i++)
+		/* R_SubdivideSurface writes a closing duplicate of verts[1] at
+		 * verts[n-1]; warp only the unique vertices and copy its UVs. */
+		for (i = 0; i < n - 1; i++)
 		{
 			float *v = base + i * VERTEXSIZE;
 			float os = v[3];
@@ -261,6 +252,8 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			uu[i] = s2 * iw;
 			vv[i] = t2 * ih;
 		}
+		uu[n - 1] = uu[1];
+		vv[n - 1] = vv[1];
 
 		PVR_EmitWaterPoly(p, uu, vv, argb);
 	}
