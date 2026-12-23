@@ -135,6 +135,8 @@ else
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
   PLAT_CFLAGS   += -DKOS_HEADROOM_KB=$(KOS_HEADROOM_KB)
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
+  # Loose-SD directory index: intercept libkosfat's path lookup (fs_dc.c).
+  PLAT_LDFLAGS  += -Wl,--wrap=fat_find_dentry
   # kos-ports archives (zlib, sh4zam fallback) live in $(KOS_PORTS)/lib,
   # which KOS_LDFLAGS does not search (only kos/lib, addons/lib, sysroot).
   # LINK_PREREQS below already watches that dir; without this -L the link

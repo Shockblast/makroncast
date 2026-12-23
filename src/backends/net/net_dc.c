@@ -53,8 +53,10 @@ typedef struct {
 	int get, send;
 } loopback_t;
 
-loopback_t *loopbacks = NULL;
-static mem_buffer_t loopback_buf = NULL;
+/* Kept in BSS like the PC backend: 2 x 5.6 KB = 11 KB out of the
+ * StaticPool (Global), where the 32 KB loose-SD directory index needs
+ * room. The hunk still has ~400 KB of headroom on power2. */
+static loopback_t loopbacks[2];
 int ip_sockets[2];
 char *multicast_interface = NULL;
 
@@ -181,15 +183,7 @@ NET_IsDeviceIP(const byte *ip)
 /* ------------------------------------------------------------------ */
 
 void NET_Init(void) {
-	if (!loopback_buf)
-	{
-		Sys_DebugPrintf("%s: Allocating loopbacks (%d KB) from globals_island\n", __func__, (int)(sizeof(loopback_t) * 2 / 1024));
-		loopback_buf = Mem_BufferCreate(globals_island, "loopbacks", sizeof(loopback_t) * 2, TAG_CLIENT);
-		if (!loopback_buf)
-			Sys_Error("NET_Init: Failed to allocate loopbacks from globals_island");
-		loopbacks = Mem_BufferData(loopback_buf);
-		Mem_Zero(loopbacks, sizeof(loopback_t) * 2);
-	}
+	Mem_Zero(loopbacks, sizeof(loopbacks));
 
 	/* Initialize local address as Loopback until the stack is up. */
 	Mem_Zero(&net_local_adr, sizeof(net_local_adr));
