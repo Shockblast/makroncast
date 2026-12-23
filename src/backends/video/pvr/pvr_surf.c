@@ -1155,7 +1155,7 @@ PVR_DrawDlightsQ3(void)
 	int bmode = 0;
 	unsigned r, g, b, a;
 	qboolean backface;
-	qboolean rotated;
+	qboolean rotated = false;
 	int clip;
 
 	if (!r_dynamic || r_dynamic->value != 2)
