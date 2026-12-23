@@ -200,12 +200,17 @@ def _f32_len(x: float, y: float, z: float) -> float:
 
 
 def _clean_ring_indices(ring):
-    """Conservative render-ring cleanup (mirror of lab_clean_ring).
+    """Conservative local render-ring cleanup (mirror of lab_clean_ring).
 
     Removes exact consecutive duplicates, zero-area spikes A->B->A and
     continuing-collinear vertices (dot > 0, cross ~0). Index 0 is never
     removed (fan origin of fused/door faces) and each pass stops at 3
     vertices. Returns the list of surviving ring indices in order.
+
+    This is only the *local* pass. The caller must keep a removed vertex
+    whenever the same position is structural in another face (T-junction):
+    dropping it alone leaves a long edge against split neighbour edges and
+    opens single-pixel sky cracks. bake_render arbitrates that globally.
     """
     n = len(ring)
     if n <= 0:
@@ -650,7 +655,63 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     poly_est = 0
     render_verts_raw = 0
     render_verts_clean = 0
+    render_verts_tj_kept = 0
     poly_ram_saved = 0
+
+    # Pass 1: local cleanup candidates, then global T-junction arbitration.
+    # A collinear vertex on face A is kept if its position is structural on
+    # another face B (B keeps it locally): A's long edge would otherwise meet
+    # B's split edges and leave subpixel sky cracks when the camera moves.
+    # If every face containing the position removes it, all sides collapse to
+    # the same long edge and it is safe to drop.
+    local_keeps = []
+    removed_candidates = []
+    keep_owner = {}
+    keep_shared = set()
+    for i in range(nf_faces):
+        planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
+            F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
+        if planenum >= n_planes:
+            raise ValueError(f"face {i}: plane {planenum} >= {n_planes}")
+        if ti < 0 or ti >= n_tex:
+            raise ValueError(f"face {i}: bad texinfo {ti}")
+        if firstedge + numedges > nse:
+            raise ValueError(f"face {i}: edges [{firstedge}.."
+                             f"{firstedge + numedges}) > {nse}")
+
+        ring = []
+        for se in surfedges[firstedge:firstedge + numedges]:
+            ei = se if se >= 0 else -se
+            vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
+            ring.append((verts[vi * 3], verts[vi * 3 + 1],
+                         verts[vi * 3 + 2]))
+
+        keep = _clean_ring_indices(ring)
+        local_keeps.append(keep)
+        keep_set = set(keep)
+        for k in keep:
+            p = ring[k]
+            owner = keep_owner.get(p)
+            if owner is None:
+                keep_owner[p] = i
+            elif owner != i:
+                keep_shared.add(p)
+        removed_candidates.append(
+            [(k, ring[k]) for k in range(numedges) if k not in keep_set])
+
+    final_keeps = []
+    for i in range(nf_faces):
+        keep = local_keeps[i]
+        protected = []
+        for k, p in removed_candidates[i]:
+            owner = keep_owner.get(p)
+            if owner is not None and (owner != i or p in keep_shared):
+                protected.append(k)
+        if protected:
+            keep = sorted(keep + protected)
+            render_verts_tj_kept += len(protected)
+        final_keeps.append(keep)
+
     for i in range(nf_faces):
         planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
             F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
@@ -705,7 +766,7 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
             tmins = (bmin0 * 16, bmin1 * 16)
             extents = ((bmax0 - bmin0) * 16, (bmax1 - bmin1) * 16)
 
-        keep = _clean_ring_indices(ring)
+        keep = final_keeps[i]
         clean_firstedge = len(new_surfedges)
         clean_numedges = len(keep)
         for k in keep:
@@ -729,6 +790,7 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     ctx['stats']['render_verts_raw'] = render_verts_raw
     ctx['stats']['render_verts_clean'] = render_verts_clean
     ctx['stats']['render_verts_removed'] = render_verts_raw - render_verts_clean
+    ctx['stats']['render_verts_tj_kept'] = render_verts_tj_kept
     ctx['stats']['poly_ram_saved'] = poly_ram_saved
     ctx['counts']['surfedges'] = len(new_surfedges)
     ctx['sections'][SEC_RFACE] = bytes(out)
@@ -1064,6 +1126,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'render_verts_raw': ctx['stats'].get('render_verts_raw', 0),
         'render_verts_clean': ctx['stats'].get('render_verts_clean', 0),
         'render_verts_removed': ctx['stats'].get('render_verts_removed', 0),
+        'render_verts_tj_kept': ctx['stats'].get('render_verts_tj_kept', 0),
     }
 
 
@@ -1230,6 +1293,9 @@ def cmd_cook_mcbsp(flags: dict):
                 pct = rem_v * 100.0 / raw_v
                 print(f"    clean {raw_v}->{raw_v - rem_v} render verts "
                       f"(-{rem_v}, -{pct:.1f}%)")
+            tj_v = r.get('render_verts_tj_kept', 0)
+            if tj_v:
+                print(f"    topology: kept {tj_v} T-junction verts")
             if r.get('fused'):
                 ram_save = (r['ram_msurf_src'] - r['ram_msurf_bak'] +
                             r['ram_poly_src'] - r['ram_poly_bak'] +
