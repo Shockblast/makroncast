@@ -199,6 +199,69 @@ def _f32_len(x: float, y: float, z: float) -> float:
     return _f32(sqrt(d))
 
 
+def _clean_ring_indices(ring):
+    """Conservative render-ring cleanup (mirror of lab_clean_ring).
+
+    Removes exact consecutive duplicates, zero-area spikes A->B->A and
+    continuing-collinear vertices (dot > 0, cross ~0). Index 0 is never
+    removed (fan origin of fused/door faces) and each pass stops at 3
+    vertices. Returns the list of surviving ring indices in order.
+    """
+    n = len(ring)
+    if n <= 0:
+        return []
+    alive = [True] * n
+    count = n
+    if n < 3:
+        return list(range(n))
+    changed = True
+    while changed and count > 3:
+        changed = False
+        for i in range(1, n):
+            if count <= 3:
+                break
+            if not alive[i]:
+                continue
+            p = i
+            while True:
+                p = (p + n - 1) % n
+                if alive[p]:
+                    break
+            r = i
+            while True:
+                r = (r + 1) % n
+                if alive[r]:
+                    break
+            if p == i or r == i or p == r:
+                continue
+            vp, vq, vr = ring[p], ring[i], ring[r]
+            if vq == vp or vq == vr:          # exact duplicate neighbour
+                alive[i] = False
+                count -= 1
+                changed = True
+                continue
+            if vp == vr:                       # zero-area spike A->B->A
+                alive[i] = False
+                count -= 1
+                changed = True
+                continue
+            ax, ay, az = vq[0] - vp[0], vq[1] - vp[1], vq[2] - vp[2]
+            bx, by, bz = vr[0] - vq[0], vr[1] - vq[1], vr[2] - vq[2]
+            l1 = ax * ax + ay * ay + az * az
+            l2 = bx * bx + by * by + bz * bz
+            dot = ax * bx + ay * by + az * bz
+            cx = ay * bz - az * by
+            cy = az * bx - ax * bz
+            cz = ax * by - ay * bx
+            cr2 = cx * cx + cy * cy + cz * cz
+            if (dot > 0.0 and l1 > 1e-12 and l2 > 1e-12 and
+                    cr2 <= 1e-6 * l1 * l2):
+                alive[i] = False
+                count -= 1
+                changed = True
+    return [i for i in range(n) if alive[i]]
+
+
 def _s32(v: int) -> int:
     """Wrap to signed 32-bit like a C int assignment."""
     v &= 0xFFFFFFFF
@@ -535,7 +598,7 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     for i in range(ne):
         out += F_REDGE.pack(edges[i * 2], edges[i * 2 + 1], 0)
     ctx['sections'][SEC_REDGE] = bytes(out)
-    ctx['sections'][SEC_RSURFEDGE] = bsp.lump_bytes(L_SURFEDGES)
+    new_surfedges = array.array('i')
     for i, e in enumerate(surfedges):
         if abs(e) >= ne:
             raise ValueError(f"surfedge {i}: edge ref {e} >= {ne}")
@@ -585,6 +648,9 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     out = bytearray()
     n_warp = 0
     poly_est = 0
+    render_verts_raw = 0
+    render_verts_clean = 0
+    poly_ram_saved = 0
     for i in range(nf_faces):
         planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
             F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
@@ -603,22 +669,28 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
         if warped:
             flags |= SURF_DRAWTURB
 
+        entries = [surfedges[firstedge + k] for k in range(numedges)]
+        ring = []
+        for se in entries:
+            ei = se if se >= 0 else -se
+            vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
+            ring.append((verts[vi * 3], verts[vi * 3 + 1],
+                         verts[vi * 3 + 2]))
+
         if warped:
             # Mod_LoadFaces forces these on warp surfaces
             tmins = (-8192, -8192)
             extents = (16384, 16384)
             n_warp += 1
         else:
+            # Texture extents must stay computed from the original ring: the
+            # baked lightdata grid is tied to them even if cln drops a
+            # zero-area spike vertex from the render ring.
             mins = [999999.0, 999999.0]
             maxs = [-99999.0, -99999.0]
             tv0 = vecs_list[ti][0:4]
             tv1 = vecs_list[ti][4:8]
-            for e_i in range(firstedge, firstedge + numedges):
-                se = surfedges[e_i]
-                ei = se if se >= 0 else -se
-                vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
-                px, py, pz = verts[vi * 3], verts[vi * 3 + 1], \
-                    verts[vi * 3 + 2]
+            for px, py, pz in ring:
                 for j, tv in enumerate((tv0, tv1)):
                     val = _f32(_f32(_f32(_f32(px * tv[0]) +
                                          _f32(py * tv[1])) +
@@ -633,15 +705,34 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
             tmins = (bmin0 * 16, bmin1 * 16)
             extents = ((bmax0 - bmin0) * 16, (bmax1 - bmin1) * 16)
 
-        out += F_RFACE.pack(firstedge, numedges, flags, planenum, ti,
+        keep = _clean_ring_indices(ring)
+        clean_firstedge = len(new_surfedges)
+        clean_numedges = len(keep)
+        for k in keep:
+            new_surfedges.append(entries[k])
+        render_verts_raw += numedges
+        render_verts_clean += clean_numedges
+        if not warped:
+            raw_poly = (136 + max(0, numedges - 4) * 28 + 31) & ~31
+            new_poly = (136 + max(0, clean_numedges - 4) * 28 + 31) & ~31
+            poly_ram_saved += raw_poly - new_poly
+
+        out += F_RFACE.pack(clean_firstedge, clean_numedges, flags,
+                            planenum, ti,
                             tmins[0], tmins[1], extents[0], extents[1],
                             s0, s1, s2, s3, lightofs)
 
         # glpoly estimate (calcTexinfoAndFacesSize logic, DC-sized)
-        poly_est += (128 + max(0, numedges - 4) * 28 + 31) & ~31
+        poly_est += (128 + max(0, clean_numedges - 4) * 28 + 31) & ~31
     poly_est += n_warp * (48 * 1024) + 256 * 1024  # reservation slack
     ctx['stats']['polys_est'] = poly_est
+    ctx['stats']['render_verts_raw'] = render_verts_raw
+    ctx['stats']['render_verts_clean'] = render_verts_clean
+    ctx['stats']['render_verts_removed'] = render_verts_raw - render_verts_clean
+    ctx['stats']['poly_ram_saved'] = poly_ram_saved
+    ctx['counts']['surfedges'] = len(new_surfedges)
     ctx['sections'][SEC_RFACE] = bytes(out)
+    ctx['sections'][SEC_RSURFEDGE] = new_surfedges.tobytes()
 
     # marksurfaces
     marks = array.array('H')
@@ -929,6 +1020,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
     ctx['stats']['ent_source'] = ent_src
     bake_collision(bsp, ctx, ent_fix)
     bake_render(bsp, ctx)
+    bak_poly = max(0, bak_poly - ctx['stats'].get('poly_ram_saved', 0))
 
     blob = assemble(ctx)
     parsed = parse_mcbsp(blob)  # structural re-parse
@@ -969,6 +1061,9 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'applied': fuse_stats.get('applied', 0),
         'vetoed': fuse_stats.get('vetoed', 0),
         'ent_source': ctx['stats'].get('ent_source', 'bsp'),
+        'render_verts_raw': ctx['stats'].get('render_verts_raw', 0),
+        'render_verts_clean': ctx['stats'].get('render_verts_clean', 0),
+        'render_verts_removed': ctx['stats'].get('render_verts_removed', 0),
     }
 
 
@@ -1129,6 +1224,12 @@ def cmd_cook_mcbsp(flags: dict):
                                    'MCBSP', r['mcbsp_size']))
             if r.get('ent_source', 'bsp') != 'bsp':
                 print(f"    entities: baked fix {r['ent_source']}")
+            raw_v = r.get('render_verts_raw', 0)
+            rem_v = r.get('render_verts_removed', 0)
+            if raw_v and rem_v:
+                pct = rem_v * 100.0 / raw_v
+                print(f"    clean {raw_v}->{raw_v - rem_v} render verts "
+                      f"(-{rem_v}, -{pct:.1f}%)")
             if r.get('fused'):
                 ram_save = (r['ram_msurf_src'] - r['ram_msurf_bak'] +
                             r['ram_poly_src'] - r['ram_poly_bak'] +
