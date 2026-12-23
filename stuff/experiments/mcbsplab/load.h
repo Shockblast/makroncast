@@ -1,8 +1,9 @@
 /* mcbsplab - visor/marcador de superficies fusionables (formato MCB1).
  *
- * Lee SOLO geometria render (secciones R*): vertexes, edges, surfedges,
- * planes, texinfos + nombres, faces. Sin colision, sin entidades, sin luz
- * (fullbright): lo necesario para juzgar fusiones, como el lab mcmd2.
+ * Lee SOLO geometria render (secciones R*, MCB1 v3): vertexes, indices
+ * directos de vertice por anillo, planes, texinfos + nombres, faces.
+ * Sin colision, sin entidades, sin luz (fullbright): lo necesario para
+ * juzgar fusiones, como el lab mcmd2.
  */
 #ifndef MCBSLAB_LOAD_H
 #define MCBSLAB_LOAD_H
@@ -12,10 +13,6 @@
 typedef struct {
     float pos[3];
 } ml_vert_t;
-
-typedef struct {
-    uint16_t v[2];
-} ml_edge_t;
 
 typedef struct {
     float normal[3];
@@ -39,10 +36,8 @@ typedef struct {
 typedef struct {
     ml_vert_t *verts;
     int nverts;
-    ml_edge_t *edges;
-    int nedges;
-    int32_t *surfedges;
-    int nsurfedges;
+    uint16_t *ringverts;
+    int nringverts;
     ml_plane_t *planes;
     int nplanes;
     ml_texinfo_t *texinfos;

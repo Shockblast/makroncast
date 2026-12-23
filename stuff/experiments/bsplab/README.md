@@ -17,9 +17,9 @@ Implemented:
   `_glow.pvr` twins, sky env faces and `pics/conchars.pvr`.
 - Map switching at runtime (L/R triggers or START) without recompiling;
   VRAM/map arena freed and reloaded per map.
-- MCBSP render loader: vertices/edges/surfedges/planes/texinfo/faces/
-  marksurfaces/leaves/nodes, compressed PVS (section 11), raw lightdata
-  kept for the lightmap pass.
+- MCBSP v3 render loader: vertices/direct uint16 ring vertex indexes/
+  planes/texinfo/faces/marksurfaces/leaves/nodes, compressed PVS
+  (section 11), raw lightdata kept for the lightmap pass.
 - PVR texture upload (VQ full/small codebook code 3/4/16/17 + raw
   stride, RGB565), glow `_glow.pvr` resolution and loading, logical
   `MKOO` dims for UV math. VRAM allocations are aligned to 2 KB

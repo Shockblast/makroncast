@@ -11,8 +11,7 @@
 #include <string.h>
 
 #define SEC_RVERTEX   13 /* {3f position}                                        12B */
-#define SEC_REDGE     14 /* {H v0, H v1, I cachededgeoffset(=0)}                 8B */
-#define SEC_RSURFEDGE 15 /* i[]                                                  4B */
+#define SEC_RSURFEDGE 15 /* v3: H[] vertex index per face ring entry             2B */
 #define SEC_RPLANE    16 /* {3f normal, f dist, B type, B signbits, 2x pad}      20B */
 #define SEC_RTEXINFO  17 /* {8f vecs, i flags, i numframes, i next_idx}         44B */
 #define SEC_RTEXNAME  18 /* char[32] slots                                      32B */
@@ -84,7 +83,7 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
         free(d);
         FAIL("no es MCB1: %s", path);
     }
-    if (rd32(d + 4) != 2)
+    if (rd32(d + 4) != 3)
     {
         free(d);
         FAIL("version MCB no soportada: %s", path);
@@ -110,7 +109,6 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
 
 #define NEED(id) do { if (!ssize[id]) { free(d); FAIL("falta seccion %d", id); } } while (0)
     NEED(SEC_RVERTEX);
-    NEED(SEC_REDGE);
     NEED(SEC_RSURFEDGE);
     NEED(SEC_RPLANE);
     NEED(SEC_RTEXINFO);
@@ -137,19 +135,10 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
         m->verts[i].pos[2] = rdf32(p + 8);
     }
 
-    m->nedges = ssize[SEC_REDGE] / 8;
-    m->edges = malloc(sizeof(ml_edge_t) * (m->nedges ? m->nedges : 1));
-    for (i = 0; i < (uint32_t)m->nedges; i++)
-    {
-        const uint8_t *p = d + soff[SEC_REDGE] + i * 8;
-        m->edges[i].v[0] = rd16(p);
-        m->edges[i].v[1] = rd16(p + 2);
-    }
-
-    m->nsurfedges = ssize[SEC_RSURFEDGE] / 4;
-    m->surfedges = malloc(sizeof(int32_t) * (m->nsurfedges ? m->nsurfedges : 1));
-    for (i = 0; i < (uint32_t)m->nsurfedges; i++)
-        m->surfedges[i] = (int32_t)rd32(d + soff[SEC_RSURFEDGE] + i * 4);
+    m->nringverts = ssize[SEC_RSURFEDGE] / 2;
+    m->ringverts = malloc(sizeof(uint16_t) * (m->nringverts ? m->nringverts : 1));
+    for (i = 0; i < (uint32_t)m->nringverts; i++)
+        m->ringverts[i] = rd16(d + soff[SEC_RSURFEDGE] + i * 2);
 
     m->nplanes = ssize[SEC_RPLANE] / 20;
     m->planes = malloc(sizeof(ml_plane_t) * (m->nplanes ? m->nplanes : 1));
@@ -188,32 +177,25 @@ ml_load_mcbsp(const char *path, ml_map_t *m, char *errbuf, int errlen)
     {
         const uint8_t *p = d + soff[SEC_RFACE] + i * 32;
         ml_face_t *f = &m->faces[i];
-        int e, nv, vi;
+        int e, nv;
         int32_t firstedge = (int32_t)rd32(p);
         uint16_t ne = rd16(p + 4);
         f->firstedge = firstedge;
         f->numedges = ne;
         f->plane = (int)rd32(p + 8);
         f->texinfo = (int)rd32(p + 12);
-        /* resuelve el loop a indices de vertice (como LM_BuildPolygon) */
+        /* v3: SEC_RSURFEDGE ya contiene indices directos de vertice */
         nv = 0;
         f->loop = malloc(sizeof(int) * (ne ? ne : 1));
         for (e = 0; e < ne; e++)
         {
-            int32_t se = 0;
-            int ei, v0, v1;
-            if (firstedge + e < 0 || firstedge + e >= m->nsurfedges)
+            uint16_t vi;
+            if (firstedge + e < 0 || firstedge + e >= m->nringverts)
                 break;
-            se = m->surfedges[firstedge + e];
-            ei = se >= 0 ? se : -se;
-            if (ei < 0 || ei >= m->nedges)
+            vi = m->ringverts[firstedge + e];
+            if ((int)vi < 0 || (int)vi >= m->nverts)
                 break;
-            v0 = m->edges[ei].v[0];
-            v1 = m->edges[ei].v[1];
-            vi = (se >= 0) ? v0 : v1;
-            if (vi < 0 || vi >= m->nverts)
-                break;
-            f->loop[nv++] = vi;
+            f->loop[nv++] = (int)vi;
         }
         f->nloop = nv;
         f->node = -1;
@@ -342,8 +324,7 @@ ml_free(ml_map_t *m)
     if (!m)
         return;
     free(m->verts);
-    free(m->edges);
-    free(m->surfedges);
+    free(m->ringverts);
     free(m->planes);
     free(m->texinfos);
     free(m->texnames);

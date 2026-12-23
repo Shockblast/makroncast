@@ -22,8 +22,7 @@
 #define SEC_ENTSTRING 12
 #define SEC_VIS       11
 #define SEC_RVERTEX   13
-#define SEC_REDGE     14
-#define SEC_RSURFEDGE 15
+#define SEC_RSURFEDGE 15 /* v3: uint16 vertex index per ring entry */
 #define SEC_RPLANE    16
 #define SEC_RTEXINFO  17
 #define SEC_RTEXNAME  18
@@ -41,11 +40,6 @@
 typedef struct __attribute__((packed)) {
 	float pos[3];
 } raw_vert_t;
-
-typedef struct __attribute__((packed)) {
-	uint16_t v[2];
-	uint32_t cached;
-} raw_edge_t;
 
 typedef struct __attribute__((packed)) {
 	int32_t firstedge;
@@ -690,7 +684,7 @@ lab_map_load(lab_map_t *m, lab_pak_t *pak, const bs_map_desc_t *desc,
 		FAIL("bundle missing %s", desc->map_entry);
 	m->raw = raw;
 	m->raw_size = sz;
-	if (sz < 32 || memcmp(raw, "MCB1", 4) != 0 || rd32(raw + 4) != 2)
+	if (sz < 32 || memcmp(raw, "MCB1", 4) != 0 || rd32(raw + 4) != 3)
 		FAIL("bad MCB1 header in %s", desc->map_entry);
 	nsec = rd32(raw + 20);
 	if (nsec > 64)
@@ -710,7 +704,6 @@ lab_map_load(lab_map_t *m, lab_pak_t *pak, const bs_map_desc_t *desc,
 		slen[sid] = (int32_t)len;
 	}
 	if (!sec_ok(SEC_RVERTEX, soff, slen) ||
-	    !sec_ok(SEC_REDGE, soff, slen) ||
 	    !sec_ok(SEC_RSURFEDGE, soff, slen) ||
 	    !sec_ok(SEC_RPLANE, soff, slen) ||
 	    !sec_ok(SEC_RTEXINFO, soff, slen) ||
@@ -722,10 +715,8 @@ lab_map_load(lab_map_t *m, lab_pak_t *pak, const bs_map_desc_t *desc,
 
 	m->verts = (const float *)(raw + soff[SEC_RVERTEX]);
 	m->nverts = slen[SEC_RVERTEX] / 12;
-	m->edges = raw + soff[SEC_REDGE];
-	m->nedges = slen[SEC_REDGE] / 8;
-	m->surfedges = (const int32_t *)(raw + soff[SEC_RSURFEDGE]);
-	m->nsurfedges = slen[SEC_RSURFEDGE] / 4;
+	m->ringverts = (const uint16_t *)(raw + soff[SEC_RSURFEDGE]);
+	m->nringverts = slen[SEC_RSURFEDGE] / 2;
 	m->planes = (const lab_plane_t *)(raw + soff[SEC_RPLANE]);
 	m->nplanes = slen[SEC_RPLANE] / 20;
 
@@ -950,23 +941,16 @@ lab_map_load(lab_map_t *m, lab_pak_t *pak, const bs_map_desc_t *desc,
 		    m->images[to->image].tex.width > 0)
 			s->image = to->image;
 		for (e = 0; e < rf->numedges; e++) {
-			int32_t se;
-			uint32_t ei, vi;
-			const raw_edge_t *edge;
+			uint32_t vi;
 			const raw_vert_t *v;
 			float *dst = m->polyverts +
 				(size_t)m->npolyverts * BS_VERTEXSIZE;
 			float invw = 1.0f / 64.0f, invh = 1.0f / 64.0f;
 			float s0, t0;
 			if (rf->firstedge + e < 0 ||
-			    rf->firstedge + e >= m->nsurfedges)
+			    rf->firstedge + e >= m->nringverts)
 				break;
-			se = m->surfedges[rf->firstedge + e];
-			ei = (uint32_t)(se >= 0 ? se : -se);
-			if (ei >= (uint32_t)m->nedges)
-				break;
-			edge = (const raw_edge_t *)(m->edges + ei * 8);
-			vi = (se >= 0) ? edge->v[0] : edge->v[1];
+			vi = m->ringverts[rf->firstedge + e];
 			if (vi >= (uint32_t)m->nverts)
 				break;
 			v = (const raw_vert_t *)(m->verts + vi * 3);

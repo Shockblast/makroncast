@@ -106,10 +106,8 @@ typedef struct {
 
 	const float *verts;		/* 3 floats each */
 	int nverts;
-	const uint8_t *edges;		/* raw 8B: u16 v[2], u32 cached */
-	int nedges;
-	const int32_t *surfedges;
-	int nsurfedges;
+	const uint16_t *ringverts;	/* v3: one vertex index per ring entry */
+	int nringverts;
 	const lab_plane_t *planes;
 	int nplanes;
 
