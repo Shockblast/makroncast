@@ -52,5 +52,6 @@ stuff/experiments/*/boundcheck
 stuff/experiments/*/simworld
 stuff/experiments/*/view
 stuff/experiments/*/fanstrip_verify
+stuff/experiments/*/validate_check
 stuff/experiments/pvrlab/build/
 stuff/experiments/*/mcbsplab

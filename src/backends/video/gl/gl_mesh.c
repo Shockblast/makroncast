@@ -276,7 +276,8 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 	if (!(currententity->flags & RF_WEAPONMODEL))
 	{
-		if (R_CullAliasModel(currentmodel, bbox, currententity))
+		if (R_CullAliasModel(currentmodel,
+				gl_showbbox->value ? bbox : NULL, currententity))
 		{
 			return;
 		}

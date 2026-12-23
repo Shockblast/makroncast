@@ -824,6 +824,8 @@ void Mod_LogCorruptAlias(const char *name, const dmdl_t *paliashdr);
 void R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 		 dtrivertx_t *ov, dtrivertx_t *verts, float *lerp,
 		 float move[3], float frontv[3], float backv[3]);
+/* bbox may be NULL when the caller does not need the world corners
+ * (PVR passes NULL; GL passes the array only for gl_showbbox). */
 qboolean R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8],
 			  entity_t *e);
 

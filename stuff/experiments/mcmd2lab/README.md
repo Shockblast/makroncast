@@ -68,3 +68,17 @@ hand-built edge cases (huge fans/strips over the 64-vert chunk cap,
 degenerate prims, unterminated/trailing-garbage streams, closed rings,
 UV seams). Any divergence fails loudly. Run it after touching either
 implementation.
+
+## P2 load-validation bench
+
+`validate_check.c` compiles the REAL engine
+`src/backends/video/models/model_validate.c` (libc-only, same pattern as
+`fanstrip_verify`) and checks MD2/MCMD2 load validation:
+- `make validate-check`: runs `validate_check --self` (synthetic valid
+  MD2/MCMD v1/v2 plus corrupt mutations: short files, bad ident/version,
+  section/offset spans, framesize, glcmd overrun/no terminator/bad vertex
+  index, MCMD group/framedir/record/nbits errors) and validates every
+  `.md2`/`.mcmd2` under `$(Q2)` and `$(ASSETS)` (all shipped models must
+  be accepted). Nonzero exit = failure.
+- The bench covers the loader rules only; the shell-path normal clamp is
+  in the engine draw code and is checked with engine/ASAN runs.

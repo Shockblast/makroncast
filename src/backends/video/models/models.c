@@ -29,6 +29,7 @@
 #include "../../../common/header/mcbsp.h"
 #include "../../../backends/filesystem/header/filesystem.h"
 #include "mcmd2.h"
+#include "model_validate.h"
 
 #include <string.h>
 
@@ -47,10 +48,19 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 	dtriangle_t *pintri, *pouttri;
 	dstvert_t *pinst, *poutst;
 	int *pincmd, *poutcmd;
+	daliasframe_t *clampframe;
 	void *extradata;
 	int version;
 	int ofs_end;
+	int lni_bad;
 	int i, j;
+
+	if (modfilelen < (int)sizeof(dmdl_t))
+	{
+		Com_Printf("%s: model %s: file too small (%d bytes)\n",
+			__func__, mod_name, modfilelen);
+		return NULL;
+	}
 
 	pinmodel = (dmdl_t *)buffer;
 
@@ -67,6 +77,13 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 	{
 		Com_Printf("%s: model %s file size(%d) too small, should be %d",
 			__func__, mod_name, modfilelen, ofs_end);
+		return NULL;
+	}
+
+	if (!Alias_MD2ValidateFile((const byte *)buffer, modfilelen))
+	{
+		Com_Printf("%s: model %s: invalid MD2 layout or glcmd stream\n",
+			__func__, mod_name);
 		return NULL;
 	}
 
@@ -168,6 +185,29 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 		}
 		CPU_Memcpy32(poutframe->verts, pinframe->verts,
 			pheader->num_xyz * sizeof(dtrivertx_t));
+	}
+
+	/* Clamp out-of-range normal indices once at load; corrupt MD2s
+	 * otherwise read past r_avertexnormals[162] in the shell path.
+	 * MCMD2 frames stay lazy; the draw shell path clamps those. */
+	lni_bad = 0;
+	for (i = 0; i < pheader->num_frames; i++)
+	{
+		clampframe = (daliasframe_t *)((byte *)pheader + pheader->ofs_frames
+			+ i * pheader->framesize);
+		for (j = 0; j < pheader->num_xyz; j++)
+		{
+			if (clampframe->verts[j].lightnormalindex >= NUMVERTEXNORMALS)
+			{
+				clampframe->verts[j].lightnormalindex = 0;
+				lni_bad++;
+			}
+		}
+	}
+	if (lni_bad)
+	{
+		Com_Printf("%s: model %s: clamped %d lightnormalindex >= %d to 0\n",
+			__func__, mod_name, lni_bad, NUMVERTEXNORMALS);
 	}
 
 	pincmd = (int *)((byte *)pinmodel + pheader->ofs_glcmds);
@@ -654,6 +694,13 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	byte *file;
 	int slottize, scaf_len, f, a, i;
 	int conv;
+
+	if (!Alias_MCMDContainerValid((const byte *)buffer, modfilelen))
+	{
+		Com_Printf("%s: %s: invalid MCMD layout or glcmd stream\n",
+			__func__, mod_name);
+		return NULL;
+	}
 
 	if (MCMD_OpenBuffer(&m, buffer, modfilelen) != 0)
 	{

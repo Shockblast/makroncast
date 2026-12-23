@@ -94,6 +94,8 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 	    float move[3], float frontv[3], float backv[3])
 {
 	int i;
+	int lni;
+	float *normal;
 
 	/* Single-frame fast path: frame == oldframe (static items, paused
 	 * poses) decodes to translate + v*scale with half the loads/mults.
@@ -117,7 +119,10 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 		{
 			for (i = 0; i < nverts; i++, v++, lerp += 4)
 			{
-				float *normal = r_avertexnormals[verts[i].lightnormalindex];
+				lni = verts[i].lightnormalindex;
+				if (lni >= NUMVERTEXNORMALS)
+					lni = 0;
+				normal = r_avertexnormals[lni];
 
 				lerp[0] = move[0] + v->v[0] * sc0 +
 						normal[0] * POWERSUIT_SCALE;
@@ -147,7 +152,10 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 	{
 		for (i = 0; i < nverts; i++, v++, ov++, lerp += 4)
 		{
-			float *normal = r_avertexnormals[verts[i].lightnormalindex];
+			lni = verts[i].lightnormalindex;
+			if (lni >= NUMVERTEXNORMALS)
+				lni = 0;
+			normal = r_avertexnormals[lni];
 
 			lerp[0] = move[0] +
 					ov->v[0] * backv[0] +
@@ -176,16 +184,32 @@ R_LerpVerts(entity_t *currententity, int nverts, dtrivertx_t *v,
 
 /*
  * Frustum-cull an alias model against its entity bbox. Also validates the
- * frame/oldframe indices. Returns true to cull.
+ * frame/oldframe indices. Returns true to cull. `bbox` may be NULL when the
+ * caller does not need the world-space corners (skips the box transform on
+ * the early-out paths); gl_showbbox passes the array to draw it.
+ *
+ * The model bounds (exact for MD2, grid supersets for MCMD) are first tested
+ * as a bounding sphere around the entity origin, which settles almost every
+ * entity without AngleVectors (3 sin/cos pairs) or the 8 corner rotations.
+ * The radius is padded by POWERSUIT_SCALE for shell vertex inflation.
  */
 qboolean
 R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 {
 	int i;
 	vec3_t mins, maxs;
-	dmdl_t *paliashdr;
+	vec3_t wmins, wmaxs;
 	vec3_t vectors[3];
 	vec3_t angles;
+	vec3_t tmp, v;
+	dmdl_t *paliashdr;
+	qboolean need_bbox;
+	qboolean cull;
+	qboolean inside;
+	float radius;
+	float r2;
+	float ex;
+	float d;
 	static int warn_count;
 
 	paliashdr = (dmdl_t *)currentmodel->extradata;
@@ -237,11 +261,55 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 	VectorCopy(currentmodel->mins, mins);
 	VectorCopy(currentmodel->maxs, maxs);
 
-	/* compute a full bounding box */
+	need_bbox = (bbox != NULL);
+	cull = (r_cull && r_cull->value != 0);
+
+	/* r_cull 0 with no bbox requested (PVR): nothing left to do. */
+	if (!need_bbox && !cull)
+		return false;
+
+	inside = false;
+	if (cull)
+	{
+		/* Bounding sphere around the entity origin: it contains the
+		 * rotated model box for every angle (rotation + Y reflection
+		 * preserves length). model->mins/maxs bound all frames. */
+		r2 = 0.0f;
+		for (i = 0; i < 3; i++)
+		{
+			ex = fabsf(mins[i]) > fabsf(maxs[i])
+				? fabsf(mins[i]) : fabsf(maxs[i]);
+			r2 += ex * ex;
+		}
+
+		/* Shell vertices inflate along their unit normal by
+		 * POWERSUIT_SCALE after the lerp, outside these bounds. */
+		radius = sqrtf(r2) + POWERSUIT_SCALE;
+
+		inside = true;
+		for (i = 0; i < 4; i++)
+		{
+			d = DotProduct(e->origin, frustum[i].normal) -
+				frustum[i].dist;
+
+			if (d < -radius)
+				return true; /* sphere wholly behind this plane */
+			if (d < radius)
+				inside = false;
+		}
+
+		if (inside && !need_bbox)
+			return false; /* sphere wholly inside all four planes */
+	}
+
+	/* Rotate the 8 corners into world space, accumulating the world AABB
+	 * (and filling bbox when the caller asked for it) in the same pass. */
+	VectorCopy(e->angles, angles);
+	angles[YAW] = -angles[YAW];
+	AngleVectors(angles, vectors[0], vectors[1], vectors[2]);
+
 	for (i = 0; i < 8; i++)
 	{
-		vec3_t tmp;
-
 		if (i & 1) tmp[0] = mins[0];
 		else       tmp[0] = maxs[0];
 		if (i & 2) tmp[1] = mins[1];
@@ -249,48 +317,33 @@ R_CullAliasModel(const model_t *currentmodel, vec3_t bbox[8], entity_t *e)
 		if (i & 4) tmp[2] = mins[2];
 		else       tmp[2] = maxs[2];
 
-		VectorCopy(tmp, bbox[i]);
-	}
+		v[0] = DotProduct(vectors[0], tmp) + e->origin[0];
+		v[1] = -DotProduct(vectors[1], tmp) + e->origin[1];
+		v[2] = DotProduct(vectors[2], tmp) + e->origin[2];
 
-	/* rotate the bounding box */
-	VectorCopy(e->angles, angles);
-	angles[YAW] = -angles[YAW];
-	AngleVectors(angles, vectors[0], vectors[1], vectors[2]);
+		if (need_bbox)
+			VectorCopy(v, bbox[i]);
 
-	for (i = 0; i < 8; i++)
-	{
-		vec3_t tmp;
-
-		VectorCopy(bbox[i], tmp);
-
-		bbox[i][0] = DotProduct(vectors[0], tmp);
-		bbox[i][1] = -DotProduct(vectors[1], tmp);
-		bbox[i][2] = DotProduct(vectors[2], tmp);
-
-		VectorAdd(e->origin, bbox[i], bbox[i]);
-	}
-
-	{
-		int p, f;
-		vec3_t v;
-		int i2;
-
-		/* compute a full bounding box */
-		VectorCopy(bbox[0], mins);
-		VectorCopy(bbox[0], maxs);
-
-		for (i2 = 1; i2 < 8; i2++)
+		if (i == 0)
 		{
-			VectorCopy(bbox[i2], v);
-			for (p = 0; p < 3; p++)
-			{
-				if (v[p] < mins[p]) mins[p] = v[p];
-				if (v[p] > maxs[p]) maxs[p] = v[p];
-			}
+			VectorCopy(v, wmins);
+			VectorCopy(v, wmaxs);
 		}
-
-		f = r_cull->value && R_CullBox(mins, maxs, frustum);
-
-		return f;
+		else
+		{
+			if (v[0] < wmins[0]) wmins[0] = v[0];
+			if (v[1] < wmins[1]) wmins[1] = v[1];
+			if (v[2] < wmins[2]) wmins[2] = v[2];
+			if (v[0] > wmaxs[0]) wmaxs[0] = v[0];
+			if (v[1] > wmaxs[1]) wmaxs[1] = v[1];
+			if (v[2] > wmaxs[2]) wmaxs[2] = v[2];
+		}
 	}
+
+	/* inside was already settled above (and bbox was still filled for
+	 * gl_showbbox); only straddling spheres need the corner AABB test. */
+	if (cull && !inside && R_CullBox(wmins, wmaxs, frustum))
+		return true;
+
+	return false;
 }

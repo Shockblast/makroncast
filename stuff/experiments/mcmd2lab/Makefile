@@ -3,7 +3,7 @@ CFLAGS = -O2 -Wall -Wextra -std=c99
 SDL_CFLAGS = $(shell sdl2-config --cflags)
 SDL_LIBS = $(shell sdl2-config --libs) -lGL -lm
 
-all: verify view boundcheck
+all: verify view boundcheck validate_check
 
 verify: verify.c mcmd2.c mcmd2.h
 	$(CC) $(CFLAGS) -o $@ verify.c mcmd2.c
@@ -16,6 +16,15 @@ view: view.c mcmd2.c mcmd2.h
 
 fanstrip_verify: fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
 	$(CC) $(CFLAGS) -DPLATFORM_PC -DFANSTRIP_DEBUG -I../../.. -I../../../src -I../../../yquake2/src -o $@ fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
+
+validate_check: validate_check.c ../../../src/backends/video/models/model_validate.c ../../../src/backends/video/models/model_validate.h
+	$(CC) $(CFLAGS) -DPLATFORM_PC -I../../.. -I../../../src -I../../../yquake2/src -o $@ validate_check.c ../../../src/backends/video/models/model_validate.c
+
+# P2 load-validation gate: synthetic corrupt MD2/MCMD cases (--self) plus
+# every model in the live mirror + staging tree must be accepted.
+validate-check: validate_check
+	./validate_check --self
+	./validate_check $$(find $(Q2) $(ASSETS) -name '*.md2' -o -name '*.mcmd2' | sort)
 
 # Fan->strip corpus check: every baseq2 MD2 + MCMD2 through the engine's
 # own converter + lockstep validator, with TA-vertex totals. Nonzero
@@ -38,7 +47,7 @@ boundcheck-check: boundcheck
 	./boundcheck $$(find $(Q2) $(ASSETS) -name '*.mcmd2' | sort)
 
 clean:
-	rm -f verify view boundcheck fanstrip_verify
+	rm -f verify view boundcheck fanstrip_verify validate_check
 
 # Humo: codifica el player, verifica bit-exact y rinde 60 frames sin display.
 Q2 ?= /home/daniel/Documents/projects/makroncast/gamedata/quake2/baseq2

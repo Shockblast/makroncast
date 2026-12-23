@@ -701,6 +701,7 @@ PVR_LerpVertsNoMove(entity_t *currententity, int nverts, dtrivertx_t *v,
 		    float frontv[3], float backv[3])
 {
 	int i;
+	uint32_t lni;
 
 #if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 	if ((((uintptr_t)v | (uintptr_t)ov | (uintptr_t)verts) & 3u) == 0)
@@ -725,7 +726,12 @@ PVR_LerpVertsNoMove(entity_t *currententity, int nverts, dtrivertx_t *v,
 				for (i = 0; i < nverts; i++, lerp += 4)
 				{
 					uint32_t w = wv[i];
-					float *normal = r_avertexnormals[wverts[i] >> 24];
+					float *normal;
+
+					lni = wverts[i] >> 24;
+					if (lni >= NUMVERTEXNORMALS)
+						lni = 0;
+					normal = r_avertexnormals[lni];
 
 					lerp[0] = (float)(w & 0xffu) * sc0 +
 							normal[0] * POWERSUIT_SCALE;
@@ -758,7 +764,12 @@ PVR_LerpVertsNoMove(entity_t *currententity, int nverts, dtrivertx_t *v,
 			{
 				uint32_t wc = wv[i];
 				uint32_t wo = wov[i];
-				float *normal = r_avertexnormals[wverts[i] >> 24];
+				float *normal;
+
+				lni = wverts[i] >> 24;
+				if (lni >= NUMVERTEXNORMALS)
+					lni = 0;
+				normal = r_avertexnormals[lni];
 
 				lerp[0] = (float)(wo & 0xffu) * backv[0] +
 						(float)(wc & 0xffu) * frontv[0] +
@@ -1171,7 +1182,6 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 {
 	int i;
 	dmdl_t *paliashdr;
-	vec3_t bbox[8];
 	image_t *skin;
 	float frontlerp;
 	vec3_t move, delta, delta_move, vectors[3];
@@ -1194,7 +1204,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	Metrics_Begin("R_AliasCull");
 
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
-		R_CullAliasModel(currentmodel, bbox, currententity))
+		R_CullAliasModel(currentmodel, NULL, currententity))
 	{
 		Metrics_End();   /* R_AliasCull (culled) */
 		return;
