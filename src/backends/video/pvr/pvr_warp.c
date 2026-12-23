@@ -33,15 +33,22 @@
  * convex boundary ring, so on this layout it emits degenerate + fan-spanning
  * triangles (corrupt water UVs on fully-visible surfaces, while near-clipped
  * ones take the correct fan-triangle slow path -- a view-dependent bug).
- * Submit each fan triangle through the shared clipper instead: drop /
- * fast-path / clip per triangle, every submission EOL-terminated so the TA
- * stream never desyncs.
+ * The common all-visible case emits the same fan triangles directly from
+ * per-unique-vertex screen coordinates (one 1/w per vertex instead of one per
+ * emitted vertex), preserving the clipper's exact triangle order/winding/EOL.
+ * Straddling polys (some vertex behind the near plane) stay on the shared
+ * per-triangle clipper path, which drops/clips and always EOL-terminates.
  */
 static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
-			      const uint32_t *col)
+			      uint32_t argb)
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
 	float *base = p->verts[0];
+	uint64_t vismask = 0, allvis;
+	uint32_t dr;
+	pvr_vertex_t *vp;
+	float invw;
+	shz_vec4_t c;
 	int n = p->numverts, i;
 
 	if (n < PVR_MIN_POLY_VERTS)
@@ -52,13 +59,58 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const float *uu, const float *vv,
 	for (i = 0; i < n; i++) {
 		float *v = base + i * VERTEXSIZE;
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
+		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
+			vismask |= (1ull << i);
 	}
 
+	if (vismask == 0)
+		return;
+
+	allvis = (n == 64) ? ~0ull : ((1ull << n) - 1);
+	if (vismask == allvis) {
+		/* All vertices in front of the near plane: precompute screen
+		 * x/y and 1/w once per unique vertex (the fan reuses the center
+		 * and ring vertices across triangles), then submit directly.
+		 * Lazy header flush: only now that this poly is known to emit. */
+		PVR_FlushState();
+		for (i = 0; i < n; i++) {
+			c = clip[i];
+			PVR_EMITV_INVW(c.w, invw);
+			clip[i].x = c.x * invw;
+			clip[i].y = c.y * invw;
+			clip[i].z = invw + pvr_depth_bias;
+		}
+
+		dr = pvr_dr_addr;
+		for (i = 1; i + 1 < n; i++) {
+#define EMIT_WATER_VERT(idx, fl) do {                                         \
+			dr ^= 32;                                                     \
+			vp = (pvr_vertex_t *)(uintptr_t)dr;                           \
+			vp->flags = (fl);                                             \
+			vp->x = clip[idx].x;                                          \
+			vp->y = clip[idx].y;                                          \
+			vp->z = clip[idx].z;                                          \
+			vp->u = uu[idx];                                              \
+			vp->v = vv[idx];                                              \
+			vp->argb = argb;                                              \
+			vp->oargb = 0;                                                \
+			pvr_dr_commit(vp);                                            \
+		} while (0)
+			EMIT_WATER_VERT(0, PVR_CMD_VERTEX);
+			EMIT_WATER_VERT(i, PVR_CMD_VERTEX);
+			EMIT_WATER_VERT(i + 1, PVR_CMD_VERTEX_EOL);
+		}
+#undef EMIT_WATER_VERT
+		pvr_dr_addr = dr;
+		return;
+	}
+
+	/* Near-plane straddle: keep the per-triangle clipper path unchanged. */
 	for (i = 1; i + 1 < n; i++)
 		PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
 					  uu[0], vv[0], uu[i], vv[i],
 					  uu[i + 1], vv[i + 1],
-					  col[0], col[i], col[i + 1]);
+					  argb, argb, argb);
 }
 
 /*
@@ -118,7 +170,6 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	for (p = s->polys; p; p = p->next)
 	{
 		float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
-		uint32_t col[PVR_MAX_POLY_VERTS];
 		float rdt = r_newrefdef.time;
 		float scroll = 0.0f;
 		float *base = p->verts[0];
@@ -153,10 +204,9 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 			 * exactly 64x64, and the warp sine is lost in the noise. */
 			uu[i] = s2 * iw;
 			vv[i] = t2 * ih;
-			col[i] = argb;
 		}
 
-		PVR_EmitWaterPoly(p, uu, vv, col);
+		PVR_EmitWaterPoly(p, uu, vv, argb);
 	}
 }
 
