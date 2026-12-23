@@ -133,6 +133,9 @@ void     MEM_ClearIsland(mem_island_t island);
 void     MEM_EraseIsland(mem_island_t island);
 size_t   MEM_IslandMark(mem_island_t island);
 int      MEM_IslandRelease(mem_island_t island, size_t mark);
+size_t   MEM_IslandHighMark(mem_island_t island);
+void *   MEM_IslandAllocHigh(mem_island_t island, size_t size);
+int      MEM_IslandHighRelease(mem_island_t island, size_t mark);
 void     MEM_DestroyIsland(mem_island_t island);
 void     MEM_SetFallback(mem_island_t primary, mem_island_t fallback);
 /* Finds an island by name ("System" = managed heap). NULL if not found. */

@@ -83,6 +83,34 @@ size_t Hunk_End_f(void) {
 	return hunk_size_at_end;
 }
 
+size_t Hunk_HighMark_f(void) {
+	if (!hunk_island) return 0;
+	return MEM_IslandHighMark(hunk_island);
+}
+
+void *Hunk_HighAlloc_f(size_t size) {
+	if (!hunk_island) return NULL;
+	size_t aligned = ALIGN_UP(size, 32);
+	void *ptr = MEM_IslandAllocHigh(hunk_island, aligned);
+	if (ptr) {
+		Mem_Zero(ptr, aligned);
+	}
+	return ptr;
+}
+
+int Hunk_HighRelease_f(size_t mark) {
+	if (!hunk_island) return -1;
+	return MEM_IslandHighRelease(hunk_island, mark);
+}
+
+void Hunk_HighReset_f(void) {
+	if (!hunk_island) return;
+	size_t cap = MEM_GetIslandCapacity(TAG_MAP);
+	if (cap) {
+		MEM_IslandHighRelease(hunk_island, cap);
+	}
+}
+
 /*
  * Mem_GetMCBScratch
  *

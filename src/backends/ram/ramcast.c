@@ -125,6 +125,21 @@ int MEM_IslandRelease(mem_island_t island, size_t mark)
 	return Mem_IslandRelease((ramcast_island_t)island, mark);
 }
 
+size_t MEM_IslandHighMark(mem_island_t island)
+{
+	return Mem_IslandHighMark((ramcast_island_t)island);
+}
+
+void *MEM_IslandAllocHigh(mem_island_t island, size_t size)
+{
+	return Mem_IslandAllocHigh((ramcast_island_t)island, size);
+}
+
+int MEM_IslandHighRelease(mem_island_t island, size_t mark)
+{
+	return Mem_IslandHighRelease((ramcast_island_t)island, mark);
+}
+
 void MEM_DestroyIsland(mem_island_t island)
 {
 	Mem_DestroyIsland(island);

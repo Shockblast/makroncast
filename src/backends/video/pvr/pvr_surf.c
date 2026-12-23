@@ -393,7 +393,7 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
  * uu/vv = per-vertex texcoords, col = per-vertex ARGB colors (arrays >= numverts).
  *------------------------------------------------------------------------*/
 static int
-PVR_RingIsConvex(const float *base, int n)
+PVR_RingIsConvex(const glpoly_t *p, int n)
 {
 	float nx, ny, nz, ax, ay, az, bx, by, bz, ex1, ey1, ex2, ey2;
 	float l1sq, l2sq, cr, sgn;
@@ -403,12 +403,12 @@ PVR_RingIsConvex(const float *base, int n)
 	ny = 0.0f;
 	nz = 0.0f;
 	for (i = 0; i < n; i++) {
-		ax = base[i * VERTEXSIZE];
-		ay = base[i * VERTEXSIZE + 1];
-		az = base[i * VERTEXSIZE + 2];
-		bx = base[((i + 1) % n) * VERTEXSIZE];
-		by = base[((i + 1) % n) * VERTEXSIZE + 1];
-		bz = base[((i + 1) % n) * VERTEXSIZE + 2];
+		ax = GLPolyGetCoord(p, i, 0);
+		ay = GLPolyGetCoord(p, i, 1);
+		az = GLPolyGetCoord(p, i, 2);
+		bx = GLPolyGetCoord(p, (i + 1) % n, 0);
+		by = GLPolyGetCoord(p, (i + 1) % n, 1);
+		bz = GLPolyGetCoord(p, (i + 1) % n, 2);
 		nx += (ay - by) * (az + bz);
 		ny += (az - bz) * (ax + bx);
 		nz += (ax - bx) * (ay + by);
@@ -419,12 +419,12 @@ PVR_RingIsConvex(const float *base, int n)
 	drop = (ax >= ay && ax >= az) ? 0 : ((ay >= az) ? 1 : 2);
 	sgn = 0.0f;
 	for (i = 0; i < n; i++) {
-		qx0 = base[i * VERTEXSIZE + ((drop + 1) % 3)];
-		qy0 = base[i * VERTEXSIZE + ((drop + 2) % 3)];
-		qx1 = base[((i + 1) % n) * VERTEXSIZE + ((drop + 1) % 3)];
-		qy1 = base[((i + 1) % n) * VERTEXSIZE + ((drop + 2) % 3)];
-		qx2 = base[((i + 2) % n) * VERTEXSIZE + ((drop + 1) % 3)];
-		qy2 = base[((i + 2) % n) * VERTEXSIZE + ((drop + 2) % 3)];
+		qx0 = GLPolyGetCoord(p, i, (drop + 1) % 3);
+		qy0 = GLPolyGetCoord(p, i, (drop + 2) % 3);
+		qx1 = GLPolyGetCoord(p, (i + 1) % n, (drop + 1) % 3);
+		qy1 = GLPolyGetCoord(p, (i + 1) % n, (drop + 2) % 3);
+		qx2 = GLPolyGetCoord(p, (i + 2) % n, (drop + 1) % 3);
+		qy2 = GLPolyGetCoord(p, (i + 2) % n, (drop + 2) % 3);
 		ex1 = qx1 - qx0;
 		ey1 = qy1 - qy0;
 		ex2 = qx2 - qx1;
@@ -459,16 +459,16 @@ PVR_RingIsConvex(const float *base, int n)
  * the hot loops read the chosen UV pair (+du/dv) straight from the poly
  * vertex (uv_ofs = 3 world, 5 lightmap); col NULL means white. This skips
  * the per-poly gather copies for the white/lightmap/glow passes. */
-static inline float PVR_PolyU(const float *base, const float *uu,
+static inline float PVR_PolyU(const glpoly_t *p, const float *uu,
 			      int uv_ofs, float du, int i)
 {
-	return uu ? uu[i] : base[i * VERTEXSIZE + uv_ofs] + du;
+	return uu ? uu[i] : GLPolyGetCoord(p, i, uv_ofs) + du;
 }
 
-static inline float PVR_PolyV(const float *base, const float *vv,
+static inline float PVR_PolyV(const glpoly_t *p, const float *vv,
 			      int uv_ofs, float dv, int i)
 {
-	return vv ? vv[i] : base[i * VERTEXSIZE + uv_ofs + 1] + dv;
+	return vv ? vv[i] : GLPolyGetCoord(p, i, uv_ofs + 1) + dv;
 }
 
 static inline uint32_t PVR_PolyC(const uint32_t *col, int i)
@@ -481,7 +481,6 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 {
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
 	int n = p->numverts;
-	float *base = p->verts[0];
 	/* 64-bit mask: PVR_MAX_POLY_VERTS is 64, so 1u << i is UB for i >= 32 */
 	uint64_t vismask = 0, allvis;
 	int i, convex, use_strip;
@@ -505,8 +504,9 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 		t0 = (uint64_t)Sys_Microseconds();
 #endif
 	for (i = 0; i < n; i++) {
-		float *v = base + i * VERTEXSIZE;
-		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
+		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(
+			GLPolyGetCoord(p, i, 0), GLPolyGetCoord(p, i, 1),
+			GLPolyGetCoord(p, i, 2), 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
 			vismask |= (1ull << i);
 	}
@@ -535,7 +535,7 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 	 * baker emits only fan-valid rings, so concave takes the clip path. */
 	if (!(p->flags & POLY_CVX_VALID))
 	{
-		if (PVR_RingIsConvex(base, n))
+		if (PVR_RingIsConvex(p, n))
 			p->flags |= (POLY_CVX_VALID | POLY_CVX_CONVEX);
 		else
 			p->flags |= POLY_CVX_VALID;
@@ -564,8 +564,8 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 			vp->x = clip[idx].x * invw;                             \
 			vp->y = clip[idx].y * invw;                             \
 			vp->z = invw + pvr_depth_bias;                          \
-			vp->u = PVR_PolyU(base, uu, uv_ofs, du, idx);            \
-			vp->v = PVR_PolyV(base, vv, uv_ofs, dv, idx);            \
+			vp->u = PVR_PolyU(p, uu, uv_ofs, du, idx);            \
+			vp->v = PVR_PolyV(p, vv, uv_ofs, dv, idx);            \
 			vp->argb = PVR_PolyC(col, idx); vp->oargb = 0;           \
 			pvr_dr_commit(vp);                                      \
 		} while (0)
@@ -606,12 +606,12 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 				tmp = b; b = c; c = tmp;
 			}
 			PVR_ClipAndSubmitTriangle(clip[a], clip[b], clip[c],
-						  PVR_PolyU(base, uu, uv_ofs, du, a),
-						  PVR_PolyV(base, vv, uv_ofs, dv, a),
-						  PVR_PolyU(base, uu, uv_ofs, du, b),
-						  PVR_PolyV(base, vv, uv_ofs, dv, b),
-						  PVR_PolyU(base, uu, uv_ofs, du, c),
-						  PVR_PolyV(base, vv, uv_ofs, dv, c),
+						  PVR_PolyU(p, uu, uv_ofs, du, a),
+						  PVR_PolyV(p, vv, uv_ofs, dv, a),
+						  PVR_PolyU(p, uu, uv_ofs, du, b),
+						  PVR_PolyV(p, vv, uv_ofs, dv, b),
+						  PVR_PolyU(p, uu, uv_ofs, du, c),
+						  PVR_PolyV(p, vv, uv_ofs, dv, c),
 						  PVR_PolyC(col, a),
 						  PVR_PolyC(col, b),
 						  PVR_PolyC(col, c));
@@ -624,12 +624,12 @@ void PVR_EmitPoly(glpoly_t *p, const float *uu, const float *vv,
 		PVR_LMMetricCount(&mid_stripfan, "R_StripFan", 1);
 		for (i = 1; i < n - 1; i++)
 			PVR_ClipAndSubmitTriangle(clip[0], clip[i], clip[i + 1],
-						   PVR_PolyU(base, uu, uv_ofs, du, 0),
-						   PVR_PolyV(base, vv, uv_ofs, dv, 0),
-						   PVR_PolyU(base, uu, uv_ofs, du, i),
-						   PVR_PolyV(base, vv, uv_ofs, dv, i),
-						   PVR_PolyU(base, uu, uv_ofs, du, i + 1),
-						   PVR_PolyV(base, vv, uv_ofs, dv, i + 1),
+						   PVR_PolyU(p, uu, uv_ofs, du, 0),
+						   PVR_PolyV(p, vv, uv_ofs, dv, 0),
+						   PVR_PolyU(p, uu, uv_ofs, du, i),
+						   PVR_PolyV(p, vv, uv_ofs, dv, i),
+						   PVR_PolyU(p, uu, uv_ofs, du, i + 1),
+						   PVR_PolyV(p, vv, uv_ofs, dv, i + 1),
 						   PVR_PolyC(col, 0),
 						   PVR_PolyC(col, i),
 						   PVR_PolyC(col, i + 1));
@@ -654,13 +654,13 @@ static void PVR_SubmitLitPoly(msurface_t *surf)
 	for (p = surf->polys; p; p = p->next)
 	{
 		uint32_t col[PVR_MAX_POLY_VERTS];
-		float *base = p->verts[0];
 		int n = p->numverts, i;
 
 		if (n > PVR_MAX_POLY_VERTS)
 			n = PVR_MAX_POLY_VERTS;
 		for (i = 0; i < n; i++) {
-			float *v = base + i * VERTEXSIZE;
+			float v[3];
+			GLPolyDecodePos(p, i, v);
 			col[i] = PVR_LightVertex(surf, v, &lctx);
 		}
 		PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
@@ -671,7 +671,6 @@ static void PVR_SubmitLitPoly(msurface_t *surf)
 static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 {
 	uint32_t col[PVR_MAX_POLY_VERTS];
-	float *base = p->verts[0];
 	pvr_lightctx_t lctx;
 	int n = p->numverts, i;
 	uint32_t a = PVR_Alpha8(alpha);
@@ -680,7 +679,8 @@ static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
 		n = PVR_MAX_POLY_VERTS;
 	PVR_LightCtxInit(surf, &lctx);
 	for (i = 0; i < n; i++) {
-		float *v = base + i * VERTEXSIZE;
+		float v[3];
+		GLPolyDecodePos(p, i, v);
 		col[i] = (PVR_LightVertex(surf, v, &lctx) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
 	}
 	PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
@@ -1148,7 +1148,7 @@ PVR_DrawDlightsQ3(void)
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	byte vclip[PVR_MAX_POLY_VERTS];
 	uint64_t andbits;
-	float *v;
+	vec3_t pvert;
 	float gain, alpha = 1.0f;
 	int tr_open = 0;
 	int blend_cur = -1;
@@ -1242,11 +1242,13 @@ PVR_DrawDlightsQ3(void)
 					if (n < PVR_MIN_POLY_VERTS)
 						continue;
 
-					v = p->verts[0];
 					andbits = ~0ull;
 					for (j = 0; j < n; j++)
 					{
-						VectorSubtract(dlorigin, v, dist);
+						pvert[0] = GLPolyGetCoord(p, j, 0);
+						pvert[1] = GLPolyGetCoord(p, j, 1);
+						pvert[2] = GLPolyGetCoord(p, j, 2);
+						VectorSubtract(dlorigin, pvert, dist);
 						uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 						vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
 
@@ -1336,7 +1338,6 @@ PVR_DrawDlightsQ3(void)
 						col[j] = PVR_PackARGB(a, r, g, b);
 						vclip[j] = (byte)clip;
 						andbits &= (uint64_t)vclip[j];
-						v += VERTEXSIZE;
 					}
 
 					if (andbits)
@@ -1448,11 +1449,13 @@ PVR_DrawDlightsQ3(void)
 				if (n < PVR_MIN_POLY_VERTS)
 					continue;
 
-				v = p->verts[0];
 				andbits = ~0ull;
 				for (j = 0; j < n; j++)
 				{
-					VectorSubtract(dlorigin, v, dist);
+					pvert[0] = GLPolyGetCoord(p, j, 0);
+					pvert[1] = GLPolyGetCoord(p, j, 1);
+					pvert[2] = GLPolyGetCoord(p, j, 2);
+					VectorSubtract(dlorigin, pvert, dist);
 					uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 					vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
 
@@ -1542,7 +1545,6 @@ PVR_DrawDlightsQ3(void)
 					col[j] = PVR_PackARGB(a, r, g, b);
 					vclip[j] = (byte)clip;
 					andbits &= (uint64_t)vclip[j];
-					v += VERTEXSIZE;
 				}
 
 				if (andbits)

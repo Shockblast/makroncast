@@ -85,7 +85,7 @@ def _load_movable() -> set:
 # ── Format constants ──────────────────────────────────────────────────
 
 MAGIC = b"MCB1"
-VERSION = 2
+VERSION = 3
 HEADER_SIZE = 32
 DIR_ENTRY_SIZE = 12
 ALIGN = 4
@@ -106,8 +106,8 @@ SEC_VIS         = 11  # raw visibility blob
 SEC_ENTSTRING   = 12  # raw entity string bytes
 
 SEC_RVERTEX     = 13  # {3f position}                                      12B
-SEC_REDGE       = 14  # {H v0, H v1, I cachededgeoffset(=0)}                8B
-SEC_RSURFEDGE   = 15  # i[]
+SEC_REDGE       = 14  # OBSOLETE (baker v3+): replaced by direct ring verts
+SEC_RSURFEDGE   = 15  # H[] ring vertex index per face ring entry (v3+)      2B
 SEC_RPLANE      = 16  # same layout as SEC_CPLANE (renderer's own copy)
 SEC_RTEXINFO    = 17  # {8f vecs, i flags, i numframes, i next_idx}        44B
 SEC_RTEXNAME    = 18  # char[32] slots (texinfo_t.texture)
@@ -128,7 +128,7 @@ SECTION_STRIDE = {
     SEC_CMODEL: 40, SEC_CMAPSURFACE: 56, SEC_CLEAFBRUSH: 2, SEC_CBRUSHSIDE: 8,
     SEC_CBRUSH: 12, SEC_CLEAF: 16, SEC_CPLANE: 20, SEC_CNODE: 12,
     SEC_CAREA: 8, SEC_CAREAPORTAL: 8,
-    SEC_RVERTEX: 12, SEC_REDGE: 8, SEC_RSURFEDGE: 4, SEC_RPLANE: 20,
+    SEC_RVERTEX: 12, SEC_RSURFEDGE: 2, SEC_RPLANE: 20,
     SEC_RTEXINFO: 44, SEC_RTEXNAME: 32, SEC_RFACE: 32, SEC_RMARKSURF: 4,
     SEC_RLEAF: 44, SEC_RNODE: 44, SEC_RSUBMODEL: 52,
 }
@@ -181,8 +181,11 @@ F_RSUBMODEL = struct.Struct('<3f3f3ffiii') # 52
 # Renderer surface flags (r_shared.h enum; distinct from texinfo flags!)
 SURF_PLANEBACK = 0x02
 SURF_DRAWTURB = 0x10
-# Texinfo flag that triggers the warp branch in Mod_LoadFaces:
+# Texinfo flags (shared.h)
+TI_SURF_SKY = 0x4
 TI_SURF_WARP = 0x8
+TI_SURF_NODRAW = 0x80
+TI_NONOPAQUE = TI_SURF_SKY | TI_SURF_WARP | TI_SURF_NODRAW
 
 CONTENTS_SOLID = 1
 CONTENTS_NODE = -1
@@ -271,6 +274,97 @@ def _s32(v: int) -> int:
     """Wrap to signed 32-bit like a C int assignment."""
     v &= 0xFFFFFFFF
     return v - 0x100000000 if v >= 0x80000000 else v
+
+
+def _validate_tjunctions(rings, face_flags, face_submodels):
+    """Find T-junction vertices on opaque face edges.
+
+    For every edge A->B of an opaque face, look for a vertex position owned
+    by another opaque face of the same submodel that lies strictly inside
+    AB (collinear, not an endpoint, not one of the face's own vertices).
+    Uses a coarse 3D spatial grid (cells of 64 units, 3x3x3 neighbourhood
+    around samples along the edge) so the check scales to full maps.
+
+    Returns (violations, examples). This is a diagnostic oracle: preexisting
+    qbsp cracks may be present before our cleanup; the bake reports raw vs
+    final counts so regressions are visible.
+    """
+    cell = 64.0
+    inv_cell = 1.0 / cell
+    grids = {}
+    own_sets = []
+    opaque = []
+    for fi, ring in enumerate(rings):
+        flags = face_flags[fi]
+        is_opaque = (not (flags & TI_NONOPAQUE)) and len(ring) >= 3
+        opaque.append(is_opaque)
+        own_sets.append(set(ring) if is_opaque else None)
+        if not is_opaque:
+            continue
+        g = grids.setdefault(face_submodels[fi], {})
+        for p in ring:
+            key = (int(floor(p[0] * inv_cell)),
+                   int(floor(p[1] * inv_cell)),
+                   int(floor(p[2] * inv_cell)))
+            bucket = g.get(key)
+            if bucket is None:
+                bucket = set()
+                g[key] = bucket
+            bucket.add(p)
+
+    tol2 = 0.05 * 0.05
+    violations = 0
+    examples = []
+    for fi, ring in enumerate(rings):
+        if not opaque[fi]:
+            continue
+        g = grids[face_submodels[fi]]
+        own = own_sets[fi]
+        n = len(ring)
+        for ei in range(n):
+            a = ring[ei]
+            b = ring[(ei + 1) % n]
+            dx = b[0] - a[0]
+            dy = b[1] - a[1]
+            dz = b[2] - a[2]
+            l2 = dx * dx + dy * dy + dz * dz
+            if l2 <= 1e-12:
+                continue
+            steps = max(1, int(sqrt(l2) * inv_cell * 2.0))
+            cand = set()
+            for s in range(steps + 1):
+                t = s / steps
+                px = a[0] + dx * t
+                py = a[1] + dy * t
+                pz = a[2] + dz * t
+                cx = int(floor(px * inv_cell))
+                cy = int(floor(py * inv_cell))
+                cz = int(floor(pz * inv_cell))
+                for ox in (-1, 0, 1):
+                    for oy in (-1, 0, 1):
+                        for oz in (-1, 0, 1):
+                            bucket = g.get((cx + ox, cy + oy, cz + oz))
+                            if bucket:
+                                cand.update(bucket)
+            if not cand:
+                continue
+            for p in cand:
+                if p in own:
+                    continue
+                vx = p[0] - a[0]
+                vy = p[1] - a[1]
+                vz = p[2] - a[2]
+                dot = vx * dx + vy * dy + vz * dz
+                if dot <= 1e-6 * l2 or dot >= (1.0 - 1e-6) * l2:
+                    continue
+                cx = vy * dz - vz * dy
+                cy = vz * dx - vx * dz
+                cz = vx * dy - vy * dx
+                if cx * cx + cy * cy + cz * cz <= tol2 * l2:
+                    violations += 1
+                    if len(examples) < 5:
+                        examples.append((fi, ei, p))
+    return violations, examples
 
 
 # ── MD4 (Com_BlockChecksum parity with src/common/md4.c) ─────────────
@@ -597,16 +691,15 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     surfedges = array.array('i')
     surfedges.frombytes(bsp.lump_bytes(L_SURFEDGES))
 
-    # vertexes/edges/surfedges: bulk copies (needed until polys bake)
+    # vertexes: bulk copy; rings are baked below as direct uint16 vertex
+    # indexes (no edges/surfedges at runtime).
     ctx['sections'][SEC_RVERTEX] = bsp.lump_bytes(L_VERTEXES)
-    out = bytearray()
-    for i in range(ne):
-        out += F_REDGE.pack(edges[i * 2], edges[i * 2 + 1], 0)
-    ctx['sections'][SEC_REDGE] = bytes(out)
-    new_surfedges = array.array('i')
+    new_ringverts = array.array('H')
     for i, e in enumerate(surfedges):
         if abs(e) >= ne:
             raise ValueError(f"surfedge {i}: edge ref {e} >= {ne}")
+    if nv > 0xFFFF:
+        raise ValueError(f"{nv} vertexes do not fit in uint16 ring indexes")
 
     # planes (renderer copy)
     out = bytearray()
@@ -664,10 +757,24 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     # B's split edges and leave subpixel sky cracks when the camera moves.
     # If every face containing the position removes it, all sides collapse to
     # the same long edge and it is safe to drop.
+    # Face -> submodel map (for the T-junction validator: faces of another
+    # submodel, e.g. a door, must not count as structural neighbours).
+    face_submodels = [-1] * nf_faces
+    model_base = bsp.lumps[L_MODELS][0]
+    for mi in range(bsp.count(L_MODELS, 48)):
+        m = F_DMODEL.unpack_from(bsp.raw, model_base + mi * 48)
+        for fi in range(m[10], m[10] + m[11]):
+            if 0 <= fi < nf_faces:
+                face_submodels[fi] = mi
+
     local_keeps = []
     removed_candidates = []
     keep_owner = {}
     keep_shared = set()
+    raw_rings = []
+    raw_ring_vis = []
+    raw_entries = []
+    face_tiflags = []
     for i in range(nf_faces):
         planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
             F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
@@ -679,12 +786,20 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
             raise ValueError(f"face {i}: edges [{firstedge}.."
                              f"{firstedge + numedges}) > {nse}")
 
+        entries = [surfedges[firstedge + k] for k in range(numedges)]
         ring = []
-        for se in surfedges[firstedge:firstedge + numedges]:
+        ring_vi = []
+        for se in entries:
             ei = se if se >= 0 else -se
             vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
             ring.append((verts[vi * 3], verts[vi * 3 + 1],
                          verts[vi * 3 + 2]))
+            ring_vi.append(vi)
+
+        raw_rings.append(ring)
+        raw_ring_vis.append(ring_vi)
+        raw_entries.append(entries)
+        face_tiflags.append(flags_list[ti])
 
         keep = _clean_ring_indices(ring)
         local_keeps.append(keep)
@@ -712,6 +827,13 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
             render_verts_tj_kept += len(protected)
         final_keeps.append(keep)
 
+    final_rings = [[raw_rings[i][k] for k in final_keeps[i]]
+                   for i in range(nf_faces)]
+    tj_raw, tj_raw_ex = _validate_tjunctions(
+        raw_rings, face_tiflags, face_submodels)
+    tj_final, tj_final_ex = _validate_tjunctions(
+        final_rings, face_tiflags, face_submodels)
+
     for i in range(nf_faces):
         planenum, side, firstedge, numedges, ti, s0, s1, s2, s3, lightofs = \
             F_DFACE.unpack_from(bsp.raw, face_base + i * 20)
@@ -730,13 +852,8 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
         if warped:
             flags |= SURF_DRAWTURB
 
-        entries = [surfedges[firstedge + k] for k in range(numedges)]
-        ring = []
-        for se in entries:
-            ei = se if se >= 0 else -se
-            vi = edges[ei * 2] if se >= 0 else edges[ei * 2 + 1]
-            ring.append((verts[vi * 3], verts[vi * 3 + 1],
-                         verts[vi * 3 + 2]))
+        entries = raw_entries[i]
+        ring = raw_rings[i]
 
         if warped:
             # Mod_LoadFaces forces these on warp surfaces
@@ -767,10 +884,13 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
             extents = ((bmax0 - bmin0) * 16, (bmax1 - bmin1) * 16)
 
         keep = final_keeps[i]
-        clean_firstedge = len(new_surfedges)
+        clean_firstedge = len(new_ringverts)
         clean_numedges = len(keep)
         for k in keep:
-            new_surfedges.append(entries[k])
+            vi = raw_ring_vis[i][k]
+            if vi < 0 or vi >= nv:
+                raise ValueError(f"face {i}: bad vertex index {vi}")
+            new_ringverts.append(vi)
         render_verts_raw += numedges
         render_verts_clean += clean_numedges
         if not warped:
@@ -791,10 +911,16 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     ctx['stats']['render_verts_clean'] = render_verts_clean
     ctx['stats']['render_verts_removed'] = render_verts_raw - render_verts_clean
     ctx['stats']['render_verts_tj_kept'] = render_verts_tj_kept
+    ctx['stats']['tj_edges_raw'] = tj_raw
+    ctx['stats']['tj_edges_final'] = tj_final
+    if tj_raw_ex:
+        ctx['stats']['tj_examples_raw'] = tj_raw_ex
+    if tj_final_ex:
+        ctx['stats']['tj_examples_final'] = tj_final_ex
     ctx['stats']['poly_ram_saved'] = poly_ram_saved
-    ctx['counts']['surfedges'] = len(new_surfedges)
+    ctx['counts']['surfedges'] = len(new_ringverts)
     ctx['sections'][SEC_RFACE] = bytes(out)
-    ctx['sections'][SEC_RSURFEDGE] = new_surfedges.tobytes()
+    ctx['sections'][SEC_RSURFEDGE] = new_ringverts.tobytes()
 
     # marksurfaces
     marks = array.array('H')
@@ -889,8 +1015,8 @@ READ_ORDER = [
     SEC_CMAPSURFACE, SEC_CLEAF, SEC_CLEAFBRUSH, SEC_CPLANE,
     SEC_CBRUSH, SEC_CBRUSHSIDE, SEC_CNODE, SEC_CMODEL,
     SEC_CAREA, SEC_CAREAPORTAL, SEC_VIS, SEC_ENTSTRING,
-    # render pass (Mod_LoadBrushModelMCBSP call order; 21 obsolete)
-    SEC_RVERTEX, SEC_REDGE, SEC_RSURFEDGE, SEC_LIGHTDATA,
+    # render pass (Mod_LoadBrushModelMCBSP call order; 14/21 obsolete)
+    SEC_RVERTEX, SEC_RSURFEDGE, SEC_LIGHTDATA,
     SEC_RPLANE, SEC_RTEXINFO, SEC_RTEXNAME, SEC_RFACE,
     SEC_RMARKSURF, SEC_RLEAF, SEC_RNODE, SEC_RSUBMODEL,
 ]
@@ -1127,6 +1253,8 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'render_verts_clean': ctx['stats'].get('render_verts_clean', 0),
         'render_verts_removed': ctx['stats'].get('render_verts_removed', 0),
         'render_verts_tj_kept': ctx['stats'].get('render_verts_tj_kept', 0),
+        'tj_edges_raw': ctx['stats'].get('tj_edges_raw', 0),
+        'tj_edges_final': ctx['stats'].get('tj_edges_final', 0),
     }
 
 
@@ -1149,8 +1277,7 @@ def projections(r: dict) -> dict:
     )
     ren_fixed = (
         c['vertexes'] * 12 +
-        c['edges'] * 8 +
-        c['surfedges'] * 4 +
+        c['surfedges'] * 2 +
         c['lighting'] +
         c['planes'] * 20 +
         c['texinfo'] * 56 +
@@ -1296,6 +1423,10 @@ def cmd_cook_mcbsp(flags: dict):
             tj_v = r.get('render_verts_tj_kept', 0)
             if tj_v:
                 print(f"    topology: kept {tj_v} T-junction verts")
+            tj_raw = r.get('tj_edges_raw', 0)
+            tj_fin = r.get('tj_edges_final', 0)
+            if tj_raw or tj_fin:
+                print(f"    T-junction edges: raw={tj_raw} final={tj_fin}")
             if r.get('fused'):
                 ram_save = (r['ram_msurf_src'] - r['ram_msurf_bak'] +
                             r['ram_poly_src'] - r['ram_poly_bak'] +

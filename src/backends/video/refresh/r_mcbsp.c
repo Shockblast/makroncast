@@ -119,7 +119,7 @@ MCBR_FindSections(const byte *base, int length)
 	   files no longer carry the ~150-300 KB duplicate. */
 	for (i = MCB_SEC_RVERTEX; i <= MCB_SEC_RSUBMODEL; i++)
 	{
-		if ((i == MCB_SEC_RVIS) ||
+		if ((i == MCB_SEC_RVIS) || (i == MCB_SEC_REDGE) ||
 			(mcbr_sec_ofs[i] != 0) || (mcbr_sec_len[i] > 0))
 		{
 			continue;
@@ -237,7 +237,12 @@ MCBSP_LoadVertexes(model_t *loadmodel)
 	int count;
 
 	count = MCBR_Count(MCB_SEC_RVERTEX, (int)sizeof(mvertex_t));
-	out = Hunk_Alloc(count * sizeof(*out));
+	out = Hunk_HighAlloc(count * sizeof(*out));
+	if (!out)
+	{
+		Com_Printf("MCBSP: high vertex alloc failed, using hunk\n");
+		out = Hunk_Alloc(count * sizeof(*out));
+	}
 
 	loadmodel->vertexes = out;
 	loadmodel->numvertexes = count;
@@ -248,42 +253,31 @@ MCBSP_LoadVertexes(model_t *loadmodel)
 }
 
 static void
-MCBSP_LoadEdges(model_t *loadmodel)
+MCBSP_LoadRingverts(model_t *loadmodel)
 {
-	medge_t *out;
-	int count;
-
-	count = MCBR_Count(MCB_SEC_REDGE, (int)sizeof(mcb_redge_t));
-
-	/* +1 slot like Mod_LoadEdges' extra=1 (skybox safety); Hunk_Alloc
-	 * already zero-fills the allocation, including the extra slot. */
-	out = Hunk_Alloc((count + 1) * sizeof(*out));
-
-	loadmodel->edges = out;
-	loadmodel->numedges = count;
-
-	/* mcb_redge_t mirrors medge_t byte-for-byte on little-endian hosts */
-	MCBR_ReadDirect(MCB_SEC_REDGE, out, count * sizeof(mcb_redge_t));
-}
-
-static void
-MCBSP_LoadSurfedges(model_t *loadmodel)
-{
-	int *out;
+	uint16_t *out;
 	int i, count;
 
-	count = MCBR_Count(MCB_SEC_RSURFEDGE, (int)sizeof(int));
-	out = Hunk_Alloc(count * sizeof(*out));
+	count = MCBR_Count(MCB_SEC_RSURFEDGE, (int)sizeof(uint16_t));
+	out = Hunk_HighAlloc(count * sizeof(*out));
+	if (!out)
+	{
+		Com_Printf("MCBSP: high ringvert alloc failed, using hunk\n");
+		out = Hunk_Alloc(count * sizeof(*out));
+	}
 
-	loadmodel->surfedges = out;
-	loadmodel->numsurfedges = count;
+	loadmodel->ringverts = out;
+	loadmodel->numringverts = count;
 
-	MCBR_ReadDirect(MCB_SEC_RSURFEDGE, out, count * sizeof(int));
+	MCBR_ReadDirect(MCB_SEC_RSURFEDGE, out, count * sizeof(uint16_t));
 
-	/* identity on little-endian hosts; kept for portability */
 	for (i = 0; i < count; i++)
 	{
-		out[i] = LittleLong(out[i]);
+		if (out[i] >= loadmodel->numvertexes)
+		{
+			Com_Error(ERR_DROP, "MCBSP: bad ring vertex index %u",
+					(unsigned)out[i]);
+		}
 	}
 }
 
@@ -464,6 +458,7 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	int i, count, n;
 	msurface_t **sorted;
 	int nsorted, k;
+	size_t arena_bytes = 0;
 #if ENABLE_METRICS
 	int mload_t0;
 #endif
@@ -527,8 +522,17 @@ MCBSP_LoadFaces(model_t *loadmodel)
 		{
 			R_SubdivideSurface(loadmodel, out);
 		}
+		else
+		{
+			arena_bytes += (size_t)GLPolyArenaSize(out->numedges);
+		}
 		}
 	}
+
+	/* One arena allocation for all non-warp polygons (arena takes the
+	 * slack for ear-clipped triangles; warp polys keep Hunk_Alloc). */
+	arena_bytes = HUNK_ALIGN_SIZE(arena_bytes + LM_EARCLIP_SLACK);
+	LM_PolyArenaBegin(arena_bytes);
 
 	/* Second pass: build the lightmap atlas (identical to classic).
 	 * Large surfaces allocate first (fewer atlases, less VRAM);
@@ -579,6 +583,10 @@ MCBSP_LoadFaces(model_t *loadmodel)
 	}
 
 	LM_EndBuildingLightmaps();
+#ifdef DEBUG_BUILD
+	Com_Printf("MCBSP polyhash %s %08x\n", loadmodel->name,
+			(unsigned)R_PolyHash(loadmodel));
+#endif
 #if ENABLE_METRICS
 	/* Bake+seal (pack RGB565 + VRAM upload included): the SH-4 CPU
 	 * share of the world load. Bytes unknown here (atlas-owned); the
@@ -864,10 +872,8 @@ MCBSP_CalcFacesSize(int nti)
 			else
 			{
 				int numverts = LittleShort(in->numedges);
-				int polySize = sizeof(glpoly_t) +
-					(numverts - 4) * VERTEXSIZE * sizeof(float);
 
-				ret += HUNK_ALIGN_SIZE(polySize);
+				ret += GLPolyArenaSize(numverts);
 			}
 		}
 	}
@@ -886,8 +892,9 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	char dcname[MAX_QPATH];
 	fileHandle_t f;
 	int length, hunkSize = 0, nsec;
-	int nv, ne, nse, np, nti, nm, nl, nn, ns;
+	int np, nti, nm, nl, nn, ns;
 	size_t nl2;
+	size_t temp_mark;
 	qboolean share_planes;
 
 	/* Maps are referenced by their .bsp name; the pre-cooked sibling is
@@ -980,9 +987,6 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 		return false;
 	}
 
-	nv = mcbr_sec_len[MCB_SEC_RVERTEX] / (int)sizeof(mvertex_t);
-	ne = mcbr_sec_len[MCB_SEC_REDGE] / (int)sizeof(mcb_redge_t);
-	nse = mcbr_sec_len[MCB_SEC_RSURFEDGE] / (int)sizeof(int);
 	np = mcbr_sec_len[MCB_SEC_RPLANE] / (int)sizeof(mcb_plane_t);
 	nti = mcbr_sec_len[MCB_SEC_RTEXINFO] / (int)sizeof(mcb_rtexinfo_t);
 	nm = mcbr_sec_len[MCB_SEC_RMARKSURF] / (int)sizeof(uint32_t);
@@ -990,9 +994,9 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	nn = mcbr_sec_len[MCB_SEC_RNODE] / (int)sizeof(mcb_rnode_t);
 	ns = mcbr_sec_len[MCB_SEC_RSUBMODEL] / (int)sizeof(mcb_rsubmodel_t);
 
-	hunkSize += HUNK_ALIGN_SIZE(nv * sizeof(mvertex_t));
-	hunkSize += HUNK_ALIGN_SIZE((ne + 1) * sizeof(medge_t));
-	hunkSize += HUNK_ALIGN_SIZE(nse * sizeof(int));
+	/* vertexes/ringverts are high-end temporaries: they are released
+	   right after MCBSP_LoadFaces(), so they are not part of the
+	   resident hunk estimate below. */
 	hunkSize += HUNK_ALIGN_SIZE(mcbr_sec_len[MCB_SEC_LIGHTDATA]);
 	if (!share_planes)
 	{
@@ -1012,18 +1016,29 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	mod->extradata = Hunk_Begin(hunkSize);
 	mod->type = mod_brush;
 
+	/* Reset any stale high reservation (failed previous load / vid_restart)
+	   before taking our own marker. */
+	Hunk_HighReset();
+	temp_mark = Hunk_HighMark();
+
 	/* reset the ear-clip hunk guard (fresh map load) */
 	LM_EarClipReset();
 
 	/* load into heap - order matters: later stages take pointers into
 	   arrays allocated by earlier ones */
 	MCBSP_MEASURED(MCB_SEC_RVERTEX, "mcbsp:vertex", MCBSP_LoadVertexes(mod));
-	MCBSP_MEASURED(MCB_SEC_REDGE, "mcbsp:edge", MCBSP_LoadEdges(mod));
-	MCBSP_MEASURED(MCB_SEC_RSURFEDGE, "mcbsp:surfedge", MCBSP_LoadSurfedges(mod));
+	MCBSP_MEASURED(MCB_SEC_RSURFEDGE, "mcbsp:ringvert", MCBSP_LoadRingverts(mod));
 	MCBSP_MEASURED(MCB_SEC_LIGHTDATA, "mcbsp:lightdata", MCBSP_LoadLightdata(mod));
 	MCBSP_MEASURED(MCB_SEC_RPLANE, "mcbsp:plane", MCBSP_LoadPlanes(mod));
 	MCBSP_MEASURED(MCB_SEC_RTEXINFO, "mcbsp:texinfo", MCBSP_LoadTexinfo(mod));
 	MCBSP_MEASURED(MCB_SEC_RFACE, "mcbsp:face", MCBSP_LoadFaces(mod));
+	/* polygon construction was the last consumer of vertexes/ringverts:
+	   release the high-end temporaries before the models are precached */
+	Hunk_HighRelease(temp_mark);
+	mod->vertexes = NULL;
+	mod->numvertexes = 0;
+	mod->ringverts = NULL;
+	mod->numringverts = 0;
 	MCBSP_MEASURED(MCB_SEC_RMARKSURF, "mcbsp:marksurf", MCBSP_LoadMarksurfaces(mod));
 	MCBSP_MEASURED(MCB_SEC_RVIS, "mcbsp:vis", MCBSP_LoadVisibility(mod));
 	MCBSP_MEASURED(MCB_SEC_RLEAF, "mcbsp:leaf", MCBSP_LoadLeafs(mod));

@@ -25,7 +25,7 @@
 #define LM_FANROTATE_MAX 64
 
 /* Ear-clip accounting: byte size of one 3-vert triangle poly. */
-#define LM_TRISIZE (sizeof(glpoly_t) + (3 - 4) * VERTEXSIZE * sizeof(float))
+#define LM_TRISIZE GLPolyArenaSize(3)
 
 /* Proper segment crossing (touching at endpoints does not count).
  * Float-only: this runs on SH-4 at map load. */
@@ -756,26 +756,82 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 static struct model_s *lm_earmodel;
 static int lm_earbytes;
 
+static void LM_PolyArenaReset(void);
+
 void
 LM_EarClipReset(void)
 {
 	lm_earmodel = NULL;
 	lm_earbytes = 0;
+	LM_PolyArenaReset();
+}
+
+/* Per-map polygon arena: one Hunk_Alloc for all non-warp polys, bump-
+ * distributed inside with 4-byte alignment instead of the 32-byte
+ * alignment of each Hunk_Alloc call. Keeps geometry bit-identical while
+ * recovering the per-polygon padding. Warp polys continue to use the
+ * per-call Hunk_Alloc path. */
+static byte *lm_poly_cur;
+static byte *lm_poly_end;
+
+static void
+LM_PolyArenaReset(void)
+{
+	lm_poly_cur = NULL;
+	lm_poly_end = NULL;
+}
+
+void
+LM_PolyArenaBegin(size_t bytes)
+{
+	byte *p = Hunk_Alloc(bytes);
+
+	lm_poly_cur = p;
+	lm_poly_end = p + bytes;
+}
+
+static void *
+LM_PolyAlloc(size_t bytes)
+{
+	if (lm_poly_cur)
+	{
+		uintptr_t cur = (uintptr_t)lm_poly_cur;
+		uintptr_t align = (uintptr_t)GLPOLY_ARENA_ALIGN;
+		uintptr_t aligned = (cur + align - 1) & ~(align - 1);
+
+		if ((aligned + bytes) <= (uintptr_t)lm_poly_end)
+		{
+			lm_poly_cur = (byte *)(aligned + bytes);
+			return (void *)aligned;
+		}
+		Com_Printf("LM_PolyAlloc: arena overflow (%u bytes), "
+				"falling back to per-poly Hunk_Alloc\n",
+				(unsigned)bytes);
+		LM_PolyArenaReset();
+	}
+	return Hunk_Alloc(bytes);
+}
+
+/* Texture-mapped UV (normalized) for one vertex. */
+static void
+LM_TexUV(const float *vec, const mtexinfo_t *ti, float *u, float *v)
+{
+	*u = DotProduct(vec, ti->vecs[0]) + ti->vecs[0][3];
+	*u /= ti->image->width;
+	*v = DotProduct(vec, ti->vecs[1]) + ti->vecs[1][3];
+	*v /= ti->image->height;
 }
 
 /* Fill one polygon vertex: world + lightmap UVs from the shared texinfo.
  * Identical math for the single-fan and ear-clipped paths (one definition
  * so per-vertex UVs can never fork between them). */
 static void
-LM_FillPolyVert(float *dst, const float *vec, const mtexinfo_t *ti,
+LM_CalcPolyVert(float dst[VERTEXSIZE], const float *vec, const mtexinfo_t *ti,
 	const short *tmins, int light_s, int light_t)
 {
 	float s, t;
 
-	s = DotProduct(vec, ti->vecs[0]) + ti->vecs[0][3];
-	s /= ti->image->width;
-	t = DotProduct(vec, ti->vecs[1]) + ti->vecs[1][3];
-	t /= ti->image->height;
+	LM_TexUV(vec, ti, &s, &t);
 
 	dst[0] = vec[0];
 	dst[1] = vec[1];
@@ -802,8 +858,7 @@ LM_FillPolyVert(float *dst, const float *vec, const mtexinfo_t *ti,
 void
 LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 {
-	int i, lindex, lnumverts;
-	medge_t *pedges, *r_pedge;
+	int i, vi, lnumverts;
 	float *vec;
 	glpoly_t *poly;
 	vec3_t total;
@@ -814,14 +869,16 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 	 * no usable origin at all (2534/5101-class) are ear-clipped into an
 	 * exact triangulation instead. Gated by r_fanrotate (default on);
 	 * legacy order + single fan when the gate is off. */
-	int rot, drop, vi;
+	int rot, drop;
 	float qx[LM_FANROTATE_MAX], qy[LM_FANROTATE_MAX];
 	float nx, ny, nz, ax, ay, az;
 	int eartris[LM_FANROTATE_MAX][3];
 	int earcount, usable;
+	float tmp_row[VERTEXSIZE];
+	float ear_rows[3][VERTEXSIZE];
+	float min_u, max_u, min_v, max_v, u, v;
 
 	/* reconstruct the polygon */
-	pedges = currentmodel->edges;
 	lnumverts = fa->numedges;
 
 	VectorClear(total);
@@ -844,16 +901,8 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 
 		for (i = 0; i < lnumverts; i++)
 		{
-			lindex = currentmodel->surfedges[fa->firstedge + i];
-
-			if (lindex > 0)
-			{
-				vec = currentmodel->vertexes[pedges[lindex].v[0]].position;
-			}
-			else
-			{
-				vec = currentmodel->vertexes[pedges[-lindex].v[1]].position;
-			}
+			vec = currentmodel->vertexes[
+				R_SurfaceVertexIndex(currentmodel, fa, i)].position;
 
 			qx[i] = vec[(drop + 1) % 3];
 			qy[i] = vec[(drop + 2) % 3];
@@ -918,46 +967,68 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 		{
 			int k;
 
-			poly = Hunk_Alloc(sizeof(glpoly_t) +
-				(3 - 4) * VERTEXSIZE * sizeof(float));
+			poly = LM_PolyAlloc((size_t)GLPolySize(3));
 			poly->next = fa->polys;
 			poly->chain = fa->polys;
 			poly->flags = fa->flags;
 			fa->polys = poly;
 			poly->numverts = 3;
 
+			min_u = min_v = 1.0e30f;
+			max_u = max_v = -1.0e30f;
 			for (k = 0; k < 3; k++)
 			{
 				vi = eartris[i][k];
-				lindex = currentmodel->surfedges[fa->firstedge + vi];
-
-				if (lindex > 0)
-				{
-					r_pedge = &pedges[lindex];
-					vec = currentmodel->vertexes[r_pedge->v[0]].position;
-				}
-				else
-				{
-					r_pedge = &pedges[-lindex];
-					vec = currentmodel->vertexes[r_pedge->v[1]].position;
-				}
+				vec = currentmodel->vertexes[
+					R_SurfaceVertexIndex(currentmodel, fa, vi)].position;
 
 				VectorAdd(total, vec, total);
-				LM_FillPolyVert(poly->verts[k], vec, fa->texinfo,
+				LM_CalcPolyVert(ear_rows[k], vec, fa->texinfo,
 					fa->texturemins, fa->light_s, fa->light_t);
+				if (ear_rows[k][3] < min_u)
+					min_u = ear_rows[k][3];
+				if (ear_rows[k][3] > max_u)
+					max_u = ear_rows[k][3];
+				if (ear_rows[k][4] < min_v)
+					min_v = ear_rows[k][4];
+				if (ear_rows[k][4] > max_v)
+					max_v = ear_rows[k][4];
 			}
+			GLPolySetUVBase(poly, min_u, max_u, min_v, max_v);
+			for (k = 0; k < 3; k++)
+				GLPolyStoreVert(poly, k, ear_rows[k]);
 		}
 
 		return;
 	}
 
 	/* draw texture */
-	poly = Hunk_Alloc(sizeof(glpoly_t) +
-		   (lnumverts - 4) * VERTEXSIZE * sizeof(float));
+	poly = LM_PolyAlloc((size_t)GLPolySize(lnumverts));
 	poly->next = fa->polys;
 	poly->flags = fa->flags;
 	fa->polys = poly;
 	poly->numverts = lnumverts;
+
+	min_u = min_v = 1.0e30f;
+	max_u = max_v = -1.0e30f;
+	for (i = 0; i < lnumverts; i++)
+	{
+		vi = i + rot;
+		if (vi >= lnumverts)
+			vi -= lnumverts;
+		vec = currentmodel->vertexes[
+			R_SurfaceVertexIndex(currentmodel, fa, vi)].position;
+		LM_TexUV(vec, fa->texinfo, &u, &v);
+		if (u < min_u)
+			min_u = u;
+		if (u > max_u)
+			max_u = u;
+		if (v < min_v)
+			min_v = v;
+		if (v > max_v)
+			max_v = v;
+	}
+	GLPolySetUVBase(poly, min_u, max_u, min_v, max_v);
 
 	for (i = 0; i < lnumverts; i++)
 	{
@@ -968,21 +1039,72 @@ LM_BuildPolygonFromSurface(model_t *currentmodel, msurface_t *fa)
 			vi -= lnumverts;
 		}
 
-		lindex = currentmodel->surfedges[fa->firstedge + vi];
-
-		if (lindex > 0)
-		{
-			r_pedge = &pedges[lindex];
-			vec = currentmodel->vertexes[r_pedge->v[0]].position;
-		}
-		else
-		{
-			r_pedge = &pedges[-lindex];
-			vec = currentmodel->vertexes[r_pedge->v[1]].position;
-		}
+		vec = currentmodel->vertexes[
+			R_SurfaceVertexIndex(currentmodel, fa, vi)].position;
 
 		VectorAdd(total, vec, total);
-		LM_FillPolyVert(poly->verts[i], vec, fa->texinfo,
+		LM_CalcPolyVert(tmp_row, vec, fa->texinfo,
 			fa->texturemins, fa->light_s, fa->light_t);
+		GLPolyStoreVert(poly, i, tmp_row);
 	}
+}
+
+/*
+ * Deterministic hash of the final polygon geometry.
+ *
+ * Hashes, in surface order, every poly's numverts/flags and the raw float
+ * bits of every vertex component (no pointers, no padding). Used as a
+ * bit-exact non-regression oracle while changing polygon storage/loading:
+ * arena allocation, direct vertex indices and the high allocator must not
+ * alter it. In DEBUG builds MCBSP logs it after the world is loaded.
+ */
+uint32_t R_PolyHash(const model_t *mod)
+{
+	uint32_t h = 2166136261u;
+	int si, vi, k;
+
+	if (!mod)
+	{
+		return h;
+	}
+
+	for (si = 0; si < mod->numsurfaces; si++)
+	{
+		const msurface_t *fa = &mod->surfaces[si];
+		const glpoly_t *poly;
+
+		for (poly = fa->polys; poly; poly = poly->next)
+		{
+			uint32_t nv = (uint32_t)poly->numverts;
+			uint32_t fl = (uint32_t)poly->flags;
+
+			for (k = 0; k < (int)sizeof(uint32_t); k++)
+			{
+				h ^= (uint8_t)(nv >> (8 * k));
+				h *= 16777619u;
+				h ^= (uint8_t)(fl >> (8 * k));
+				h *= 16777619u;
+			}
+
+			for (vi = 0; vi < poly->numverts; vi++)
+			{
+				float v[VERTEXSIZE];
+
+				GLPolyDecodeVert(poly, vi, v);
+				for (k = 0; k < VERTEXSIZE; k++)
+				{
+					uint32_t bits;
+
+					memcpy(&bits, &v[k], sizeof(bits));
+					for (int b = 0; b < (int)sizeof(uint32_t); b++)
+					{
+						h ^= (uint8_t)(bits >> (8 * b));
+						h *= 16777619u;
+					}
+				}
+			}
+		}
+	}
+
+	return h;
 }

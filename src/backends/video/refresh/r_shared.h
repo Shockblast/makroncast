@@ -335,6 +335,34 @@ typedef struct YQ2_ALIGNAS_SIZE(32) mleaf_s
 	int		key;	/* BSP sequence number for leaf's contents */
 } mleaf_t;
 
+#ifdef RENDERER_PVR
+/* Native PVR packed vertex (14 B, naturally 2-byte aligned on SH-4):
+ *   pos:  int16 x3, fixed 1/8 world units (range +/-4095.875)
+ *   uv:   uint16 x2, delta from glpoly_t.uv_base (normalized 1/256,
+ *         warp raw texels 1/32; see GLPolyGetCoord)
+ *   luv:  uint16 x2, lightmap UV 1/256 (atlas 128 luxel centres exact)
+ */
+typedef struct glpoly_vert_s
+{
+	int16_t pos[3];
+	uint16_t uv[2];
+	uint16_t luv[2];
+} glpoly_vert_t;
+
+typedef struct glpoly_s
+{
+	struct glpoly_s *next;
+	struct glpoly_s *chain;
+	int numverts;
+	int flags;
+	int16_t uv_base[2];  /* floor(min UV) of this poly in its UV units */
+	uint8_t uv_shift[2]; /* per-axis fixed-point scale: 1 << shift */
+	uint8_t uv_pad[2];
+	glpoly_vert_t verts[4];
+} glpoly_t;
+typedef char glpoly_vert_size_check[(sizeof(glpoly_vert_t) == 14) ? 1 : -1];
+#define GLPOLY_VERTEX_BYTES ((int)sizeof(glpoly_vert_t))
+#else
 typedef struct glpoly_s
 {
 	struct glpoly_s *next;
@@ -343,6 +371,234 @@ typedef struct glpoly_s
 	int flags;
 	float verts[4][VERTEXSIZE]; /* xyz s1t1 s2t2 */
 } glpoly_t;
+#define GLPOLY_VERTEX_BYTES ((int)(VERTEXSIZE * sizeof(float)))
+#endif
+
+/* Canonical polygon allocation size (header + numverts vertices). Kept in
+ * one place so the arena, the hunk estimates and both brush loaders agree
+ * as the vertex layout evolves. */
+#define GLPOLY_ARENA_ALIGN ((int)sizeof(void *)) /* 4 DC / 8 PC pointers */
+static inline int GLPolySize(int numverts)
+{
+	return (int)sizeof(glpoly_t) +
+		(numverts - 4) * GLPOLY_VERTEX_BYTES;
+}
+static inline int GLPolyArenaSize(int numverts)
+{
+	return (GLPolySize(numverts) + GLPOLY_ARENA_ALIGN - 1) &
+		~(GLPOLY_ARENA_ALIGN - 1);
+}
+
+#ifdef RENDERER_PVR
+#define GLPOLY_POS_SCALE 8.0f
+#define GLPOLY_POS_INV_SCALE (1.0f / 8.0f)
+#define GLPOLY_UV_NORMAL_SHIFT 8 /* 1/256 normalized UV */
+#define GLPOLY_UV_WARP_SHIFT   5 /* 1/32 raw texel */
+#define GLPOLY_LM_SCALE 256.0f
+
+static const float glpoly_uv_inv_tab[9] = {
+	1.0f, 0.5f, 0.25f, 0.125f, 0.0625f,
+	0.03125f, 0.015625f, 0.0078125f, 0.00390625f
+};
+
+static inline int16_t GLPolyPackPos(float f)
+{
+	float q = f * GLPOLY_POS_SCALE;
+
+	if (q > 32767.0f)
+	{
+		q = 32767.0f;
+	}
+	else if (q < -32768.0f)
+	{
+		q = -32768.0f;
+	}
+	return (int16_t)(q >= 0.0f ? q + 0.5f : q - 0.5f);
+}
+
+static inline uint16_t GLPolyPackUV(float uv, int base, uint8_t shift)
+{
+	float d = (uv - (float)base) * (float)(1u << shift);
+
+	if (d < 0.0f)
+	{
+		d = 0.0f;
+	}
+	else if (d > 65535.0f)
+	{
+		d = 65535.0f;
+	}
+	return (uint16_t)(d + 0.5f);
+}
+
+static inline uint16_t GLPolyPackLM(float uv)
+{
+	float q = uv * GLPOLY_LM_SCALE;
+
+	if (q < 0.0f)
+	{
+		q = 0.0f;
+	}
+	else if (q > 65535.0f)
+	{
+		q = 65535.0f;
+	}
+	return (uint16_t)(q + 0.5f);
+}
+
+static inline void GLPolySetUVBase(glpoly_t *p, float min_u, float max_u,
+	float min_v, float max_v)
+{
+	int bu = (int)min_u;
+	int bv = (int)min_v;
+	uint8_t sh = (p->flags & SURF_DRAWTURB) ?
+		GLPOLY_UV_WARP_SHIFT : GLPOLY_UV_NORMAL_SHIFT;
+	uint8_t su = sh;
+	uint8_t sv = sh;
+	float ru, rv;
+
+	if ((float)bu > min_u)
+		bu--;
+	if ((float)bv > min_v)
+		bv--;
+	/* raw/normalized UV extrema in shipped maps are far inside int16 */
+	if (bu < -32768)
+		bu = -32768;
+	if (bu > 32767)
+		bu = 32767;
+	if (bv < -32768)
+		bv = -32768;
+	if (bv > 32767)
+		bv = 32767;
+	p->uv_base[0] = (int16_t)bu;
+	p->uv_base[1] = (int16_t)bv;
+
+	/* Pick the finest 16-bit fixed-point step that fits this poly's
+	   span (missing textures fall back to r_notexture 8x8, making UV
+	   spans much larger than the normal 1/256 case). */
+	ru = max_u - (float)bu;
+	rv = max_v - (float)bv;
+	while (su > 0 && ru * (float)(1u << su) >= 65535.0f)
+		su--;
+	while (sv > 0 && rv * (float)(1u << sv) >= 65535.0f)
+		sv--;
+	p->uv_shift[0] = su;
+	p->uv_shift[1] = sv;
+	p->uv_pad[0] = 0;
+	p->uv_pad[1] = 0;
+}
+
+static inline void GLPolyStoreVert(glpoly_t *p, int idx, const float v[VERTEXSIZE])
+{
+	glpoly_vert_t *d = &p->verts[idx];
+
+	d->pos[0] = GLPolyPackPos(v[0]);
+	d->pos[1] = GLPolyPackPos(v[1]);
+	d->pos[2] = GLPolyPackPos(v[2]);
+	d->uv[0] = GLPolyPackUV(v[3], p->uv_base[0], p->uv_shift[0]);
+	d->uv[1] = GLPolyPackUV(v[4], p->uv_base[1], p->uv_shift[1]);
+	d->luv[0] = GLPolyPackLM(v[5]);
+	d->luv[1] = GLPolyPackLM(v[6]);
+}
+
+static inline float GLPolyGetCoord(const glpoly_t *p, int idx, int k)
+{
+	if (k < 3)
+	{
+		return (float)p->verts[idx].pos[k] * GLPOLY_POS_INV_SCALE;
+	}
+	if (k < 5)
+	{
+		int axis = k - 3;
+		return (float)p->uv_base[axis] +
+			(float)p->verts[idx].uv[axis] *
+			glpoly_uv_inv_tab[p->uv_shift[axis] & 15];
+	}
+	return (float)p->verts[idx].luv[k - 5] * (1.0f / GLPOLY_LM_SCALE);
+}
+
+static inline void GLPolyDecodePos(const glpoly_t *p, int idx, float out[3])
+{
+	out[0] = (float)p->verts[idx].pos[0] * GLPOLY_POS_INV_SCALE;
+	out[1] = (float)p->verts[idx].pos[1] * GLPOLY_POS_INV_SCALE;
+	out[2] = (float)p->verts[idx].pos[2] * GLPOLY_POS_INV_SCALE;
+}
+
+static inline void GLPolyDecodeVert(const glpoly_t *p, int idx,
+	float out[VERTEXSIZE])
+{
+	int k;
+
+	for (k = 0; k < VERTEXSIZE; k++)
+	{
+		out[k] = GLPolyGetCoord(p, idx, k);
+	}
+}
+
+static inline void GLPolyCopyVert(glpoly_t *p, int dst, int src)
+{
+	glpoly_vert_t *d = &p->verts[dst];
+	const glpoly_vert_t *s = &p->verts[src];
+
+	/* Explicit 16-bit field copies: no 32-bit load/store at an odd
+	   (2 mod 4) vertex address on SH-4. */
+	d->pos[0] = s->pos[0];
+	d->pos[1] = s->pos[1];
+	d->pos[2] = s->pos[2];
+	d->uv[0] = s->uv[0];
+	d->uv[1] = s->uv[1];
+	d->luv[0] = s->luv[0];
+	d->luv[1] = s->luv[1];
+}
+#else
+static inline void GLPolySetUVBase(glpoly_t *p, float min_u, float max_u,
+	float min_v, float max_v)
+{
+	(void)p;
+	(void)min_u;
+	(void)max_u;
+	(void)min_v;
+	(void)max_v;
+}
+static inline void GLPolyStoreVert(glpoly_t *p, int idx, const float v[VERTEXSIZE])
+{
+	int k;
+
+	for (k = 0; k < VERTEXSIZE; k++)
+	{
+		p->verts[idx][k] = v[k];
+	}
+}
+static inline float GLPolyGetCoord(const glpoly_t *p, int idx, int k)
+{
+	return p->verts[idx][k];
+}
+static inline void GLPolyDecodePos(const glpoly_t *p, int idx, float out[3])
+{
+	out[0] = p->verts[idx][0];
+	out[1] = p->verts[idx][1];
+	out[2] = p->verts[idx][2];
+}
+static inline void GLPolyDecodeVert(const glpoly_t *p, int idx,
+	float out[VERTEXSIZE])
+{
+	int k;
+
+	for (k = 0; k < VERTEXSIZE; k++)
+	{
+		out[k] = p->verts[idx][k];
+	}
+}
+static inline void GLPolyCopyVert(glpoly_t *p, int dst, int src)
+{
+	int k;
+
+	for (k = 0; k < VERTEXSIZE; k++)
+	{
+		p->verts[dst][k] = p->verts[src][k];
+	}
+}
+#endif
 
 typedef struct msurface_s
 {
@@ -457,6 +713,12 @@ typedef struct model_s
 	int numsurfedges;
 	int *surfedges;
 
+	/* MCBSP v3+ direct ring vertex indexes: one uint16_t per face ring
+	   entry, indexed like surfedges. Classic BSP keeps this NULL and
+	   uses surfedges/edges. */
+	int numringverts;
+	uint16_t *ringverts;
+
 	int nummarksurfaces;
 	struct msurface_s **marksurfaces;
 
@@ -496,6 +758,27 @@ typedef struct model_s
 	vec3_t origin;  // for sounds or lights
 } model_t;
 
+/* Resolve the vertex index of entry `idx` in a surface ring (0..numedges-1).
+ * MCBSP v3 carries direct uint16 indexes; classic BSP uses signed
+ * surfedges + edges. Both paths yield the exact same vertex table entry. */
+static inline int R_SurfaceVertexIndex(const model_t *model,
+	const msurface_t *fa, int idx)
+{
+	int e;
+
+	if (model->ringverts)
+	{
+		return (int)model->ringverts[fa->firstedge + idx];
+	}
+
+	e = model->surfedges[fa->firstedge + idx];
+	if (e >= 0)
+	{
+		return model->edges[e].v[0];
+	}
+	return model->edges[-e].v[1];
+}
+
 /* 
  * Unified Model Management (r_model.c)
  */
@@ -524,6 +807,8 @@ void LM_BuildPolygonFromSurface(struct model_s *currentmodel, msurface_t *fa);
 void LM_BeginBuildingLightmaps(struct model_s *m);
 void LM_CreateSurfaceLightmap(msurface_t *surf);
 void LM_EndBuildingLightmaps(void);
+void LM_PolyArenaBegin(size_t bytes);
+uint32_t R_PolyHash(const struct model_s *mod);
 
 /* Warped-surface subdivision (shared r_warp.c; PVR pvr_warp.c emits) */
 void R_SubdivideSurface(struct model_s *loadmodel, msurface_t *fa);

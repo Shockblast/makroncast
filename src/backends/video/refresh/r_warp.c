@@ -133,6 +133,9 @@ R_SubdividePolygon(int numverts, float *verts)
 	float s, t;
 	vec3_t total;
 	float total_s, total_t;
+	float *ring;
+	float min_u, max_u, min_v, max_v;
+	float row[VERTEXSIZE];
 
 	if (numverts > MAX_SUBDIVIDE_VERTS)
 	{
@@ -201,34 +204,69 @@ R_SubdividePolygon(int numverts, float *verts)
 	}
 
 	/* add a point in the center to help keep warp valid */
-	poly = Hunk_Alloc(sizeof(glpoly_t) + ((numverts - 4) + 2) * VERTEXSIZE * sizeof(float));
+	poly = Hunk_Alloc((size_t)GLPolySize(numverts + 2));
 	poly->next = warpface->polys;
 	warpface->polys = poly;
 	poly->numverts = numverts + 2;
+#ifdef RENDERER_PVR
+	/* Packed UVs choose the warp (raw texel) scale from this flag. */
+	poly->flags = warpface->flags;
+#endif
+	ring = verts;
 	VectorClear(total);
 	total_s = 0;
 	total_t = 0;
+	min_u = min_v = 1.0e30f;
+	max_u = max_v = -1.0e30f;
 
 	for (i = 0; i < numverts; i++, verts += 3)
 	{
-		VectorCopy(verts, poly->verts[i + 1]);
 		s = DotProduct(verts, warpface->texinfo->vecs[0]);
 		t = DotProduct(verts, warpface->texinfo->vecs[1]);
 
 		total_s += s;
 		total_t += t;
 		VectorAdd(total, verts, total);
+		if (s < min_u)
+			min_u = s;
+		if (s > max_u)
+			max_u = s;
+		if (t < min_v)
+			min_v = t;
+		if (t > max_v)
+			max_v = t;
+	}
+	if ((total_s / numverts) < min_u)
+		min_u = total_s / numverts;
+	if ((total_s / numverts) > max_u)
+		max_u = total_s / numverts;
+	if ((total_t / numverts) < min_v)
+		min_v = total_t / numverts;
+	if ((total_t / numverts) > max_v)
+		max_v = total_t / numverts;
 
-		poly->verts[i + 1][3] = s;
-		poly->verts[i + 1][4] = t;
+	GLPolySetUVBase(poly, min_u, max_u, min_v, max_v);
+
+	VectorScale(total, (1.0 / numverts), row);
+	row[3] = total_s / numverts;
+	row[4] = total_t / numverts;
+	row[5] = 0.0f;
+	row[6] = 0.0f;
+	GLPolyStoreVert(poly, 0, row);
+
+	verts = ring;
+	for (i = 0; i < numverts; i++, verts += 3)
+	{
+		VectorCopy(verts, row);
+		row[3] = DotProduct(verts, warpface->texinfo->vecs[0]);
+		row[4] = DotProduct(verts, warpface->texinfo->vecs[1]);
+		row[5] = 0.0f;
+		row[6] = 0.0f;
+		GLPolyStoreVert(poly, i + 1, row);
 	}
 
-	VectorScale(total, (1.0 / numverts), poly->verts[0]);
-	poly->verts[0][3] = total_s / numverts;
-	poly->verts[0][4] = total_t / numverts;
-
 	/* copy first vertex to last */
-	Mem_Copy(poly->verts[i + 1], poly->verts[1], sizeof(poly->verts[0]));
+	GLPolyCopyVert(poly, i + 1, 1);
 }
 
 void
@@ -237,7 +275,6 @@ R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
 	vec3_t verts[64];
 	int numverts;
 	int i;
-	int lindex;
 	float *vec;
 
 	warpface = fa;
@@ -247,12 +284,8 @@ R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
 
 	for (i = 0; i < fa->numedges; i++)
 	{
-		lindex = loadmodel->surfedges[fa->firstedge + i];
-
-		if (lindex > 0)
-			vec = loadmodel->vertexes[loadmodel->edges[lindex].v[0]].position;
-		else
-			vec = loadmodel->vertexes[loadmodel->edges[-lindex].v[1]].position;
+		vec = loadmodel->vertexes[
+			R_SurfaceVertexIndex(loadmodel, fa, i)].position;
 
 		VectorCopy(vec, verts[numverts]);
 		numverts++;

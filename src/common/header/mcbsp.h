@@ -19,7 +19,7 @@
 	((uint32_t)(a) | ((uint32_t)(b) << 8) |								\
 	 ((uint32_t)(c) << 16) | ((uint32_t)(d) << 24))
 #define MCB1_MAGIC          MCB1_MAKE_ID('M', 'C', 'B', '1')
-#define MCB1_VERSION        2
+#define MCB1_VERSION        3
 #define MCB1_HEADER_SIZE    32
 #define MCB1_DIR_ENTRY_SIZE 12
 
@@ -43,8 +43,8 @@
 
 /* Renderer section ids */
 #define MCB_SEC_RVERTEX     13
-#define MCB_SEC_REDGE       14
-#define MCB_SEC_RSURFEDGE   15
+#define MCB_SEC_REDGE       14 /* obsolete since v3 (direct ring indexes) */
+#define MCB_SEC_RSURFEDGE   15 /* v3+: uint16_t vertex index per ring entry */
 #define MCB_SEC_RPLANE      16
 #define MCB_SEC_RTEXINFO    17
 #define MCB_SEC_RTEXNAME    18
@@ -70,12 +70,8 @@ typedef struct
 
 /* --- Baked renderer section layouts ----------------------------------- */
 
-/* MCB_SEC_REDGE: mirrors medge_t {u16 v[2]; u32 cachededgeoffset} */
-typedef struct
-{
-	uint16_t v[2];
-	uint32_t cachededgeoffset;
-} mcb_redge_t;
+/* MCB_SEC_RSURFEDGE v3+: uint16_t vertex index per face ring entry.
+   MCB_SEC_REDGE is obsolete (baker v3 no longer emits it). */
 
 /* MCB_SEC_RPLANE: mirrors cplane_t {vec3 normal; float dist;
    byte type; byte signbits; byte pad[2]} */
@@ -151,7 +147,7 @@ typedef struct
 /* Compile-time layout guards: the converters index these structs
    field-by-field, but a silent size drift would corrupt everything. */
 typedef char mcb_sz_check_1[(sizeof(mcb_header_t) == 32) ? 1 : -1];
-typedef char mcb_sz_check_2[(sizeof(mcb_redge_t) == 8) ? 1 : -1];
+typedef char mcb_sz_check_2[(sizeof(uint16_t) == 2) ? 1 : -1];
 typedef char mcb_sz_check_3[(sizeof(mcb_plane_t) == 20) ? 1 : -1];
 typedef char mcb_sz_check_4[(sizeof(mcb_rtexinfo_t) == 44) ? 1 : -1];
 typedef char mcb_sz_check_5[(sizeof(mcb_rface_t) == 32) ? 1 : -1];

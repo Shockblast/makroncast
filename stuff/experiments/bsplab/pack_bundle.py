@@ -54,7 +54,7 @@ def rd32(d, o):
 
 def parse_mcbsp(path):
     d = Path(path).read_bytes()
-    if len(d) < 32 or d[:4] != b"MCB1" or rd32(d, 4) != 2:
+    if len(d) < 32 or d[:4] != b"MCB1" or rd32(d, 4) not in (2, 3):
         raise ValueError("bad MCB1 header: %s" % path)
     nsec = rd32(d, 20)
     if nsec > 64:

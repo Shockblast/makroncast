@@ -47,6 +47,9 @@
 #define Mem_EraseIsland             MEM_EraseIsland
 #define Mem_IslandMark              MEM_IslandMark
 #define Mem_IslandRelease           MEM_IslandRelease
+#define Mem_IslandHighMark          MEM_IslandHighMark
+#define Mem_IslandAllocHigh         MEM_IslandAllocHigh
+#define Mem_IslandHighRelease       MEM_IslandHighRelease
 #define Mem_DestroyIsland           MEM_DestroyIsland
 #define Mem_SetFallback             MEM_SetFallback
 #define Mem_FindIsland              MEM_FindIsland
@@ -233,6 +236,10 @@ static inline void Z_Stats_f(void) { MEM_Stats(); }
 void *Hunk_Begin_f(size_t maxsize);
 void *Hunk_Alloc_f(size_t size);
 size_t Hunk_End_f(void);
+size_t Hunk_HighMark_f(void);
+void *Hunk_HighAlloc_f(size_t size);
+int Hunk_HighRelease_f(size_t mark);
+void Hunk_HighReset_f(void);
  
  #define Hunk_Begin(maxsize)				Hunk_Begin_f(maxsize)
  #define Hunk_BeginTag(maxsize, tag)		Hunk_Begin_f(maxsize) 
@@ -244,6 +251,10 @@ size_t Hunk_End_f(void);
  #define Hunk_TagAlloc(size, tag)		Hunk_Alloc_f(size)
 #define Hunk_Free(ptr)					((void)(ptr))
 #define Hunk_End()						Hunk_End_f()
+#define Hunk_HighMark()				Hunk_HighMark_f()
+#define Hunk_HighAlloc(size)			Hunk_HighAlloc_f(size)
+#define Hunk_HighRelease(mark)			Hunk_HighRelease_f(mark)
+#define Hunk_HighReset()				Hunk_HighReset_f()
 
 /* Shared MCBSP streaming scratch (collision + renderer loaders):
  * one cached zone block, allocated on first map load and reused by

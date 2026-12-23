@@ -222,7 +222,7 @@ static int calcTexinfoAndFacesSize(byte *mod_base, const lump_t *fl, const lump_
 		{
 			// LM_BuildPolygonFromSurface(out);
 			// => poly = Hunk_Alloc(sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float));
-			int polySize = sizeof(glpoly_t) + (numverts - 4) * VERTEXSIZE * sizeof(float);
+			int polySize = GLPolySize(numverts);
 			polySize = HUNK_ALIGN_SIZE(polySize);
 			ret += polySize;
 		}
@@ -494,6 +494,8 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 
 	mod->extradata = Hunk_Begin(hunkSize);
 	mod->type = mod_brush;
+	mod->ringverts = NULL;
+	mod->numringverts = 0;
 
 	/* reset the ear-clip hunk guard (fresh map load) */
 	LM_EarClipReset();

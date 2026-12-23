@@ -88,7 +88,6 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const pvr_water_surface_t *ws)
 	shz_vec4_t clip[PVR_MAX_POLY_VERTS];
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint8_t seq[2 * PVR_MAX_POLY_VERTS];
-	float *base = p->verts[0];
 	uint64_t vismask = 0, allvis;
 	uint32_t dr, argb;
 	pvr_vertex_t *vp;
@@ -108,12 +107,15 @@ static void PVR_EmitWaterPoly(glpoly_t *p, const pvr_water_surface_t *ws)
 	 * duplicates verts[1] at verts[n-1], so copy that last vertex's clip,
 	 * UVs and visibility bit instead of recomputing it. */
 	for (i = 0; i < n - 1; i++) {
-		float *v = base + i * VERTEXSIZE;
-		float os = v[3];
-		float ot = v[4];
-		float s2 = os + r_turbsin[(int)((ot * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK]
+		float v[VERTEXSIZE];
+		float os, ot, s2, t2;
+
+		GLPolyDecodeVert(p, i, v);
+		os = v[3];
+		ot = v[4];
+		s2 = os + r_turbsin[(int)((ot * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK]
 			  + ws->scroll;
-		float t2 = ot + r_turbsin[(int)((os * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK];
+		t2 = ot + r_turbsin[(int)((os * PVR_WARP_SPATIAL_FREQ + ws->rdt) * PVR_TURBSCALE) & PVR_WARP_TABLE_MASK];
 
 		clip[i] = shz_xmtrx_transform_vec4(shz_vec4_init(v[0], v[1], v[2], 1.0f));
 		if (clip[i].w >= clip[i].z + PVR_NEAR_CLIP_EPSILON)
