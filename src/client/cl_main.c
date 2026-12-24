@@ -519,6 +519,11 @@ CL_Userinfo_f(void)
 void
 CL_Snd_Restart_f(void)
 {
+	/* Hold the music stream paused across the whole teardown/init/rescan;
+	 * Music_RecoverState restores the track and Music_Resume starts it at
+	 * the current s_music_volume. */
+	Music_Suspend();
+
 	Music_SaveState();
 
 	S_Shutdown();
@@ -527,6 +532,7 @@ CL_Snd_Restart_f(void)
 	CL_RegisterSounds();
 
 	Music_RecoverState();
+	Music_Resume();
 }
 
 int precache_check;

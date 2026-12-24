@@ -20,6 +20,9 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate) {}
 
 void Music_Stop(void) {}
 
+void Music_Suspend(void) {}
+void Music_Resume(void) {}
+
 void Music_SaveState(void) {}
 void Music_RecoverState(void) {}
 

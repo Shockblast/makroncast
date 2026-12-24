@@ -80,6 +80,7 @@ enum stream_src {
 static snd_stream_hnd_t stream_hnd = SND_STREAM_INVALID;
 static volatile enum stream_src src_mode = SRC_NONE;
 static volatile qboolean  active    = false;
+static volatile qboolean  paused    = false;
 static volatile int       stream_vol = 255;
 static volatile qboolean  vol_dirty = false;
 static int               cur_ring_size = 0;
@@ -370,6 +371,7 @@ static void stream_start(enum stream_src mode, int freq, int width, int channels
 
 	snd_stream_volume(stream_hnd, stream_vol);
 	active = true;
+	paused = false;
 }
 
 static void music_requests_clear(void)
@@ -404,6 +406,7 @@ static void stream_stop_locked(void)
 	raw_head = raw_tail = raw_count = 0;
 	src_mode = SRC_NONE;
 	active = false;
+	paused = false;
 }
 
 /* Start a HW-ADPCM track (open + stream_realloc + prefill); caller holds
@@ -472,10 +475,14 @@ static void music_thread_process_requests(void)
 					snd_stream_stop(stream_hnd);
 					active = false;
 				}
+				paused = true;
 			} else if (!active) {
 				snd_stream_start_adpcm(stream_hnd, 44100, 1);
 				snd_stream_volume(stream_hnd, stream_vol);
 				active = true;
+				paused = false;
+			} else {
+				paused = false;
 			}
 		}
 		mutex_unlock(&stream_lock);
@@ -736,32 +743,48 @@ void KOS_Stream_Pause(qboolean pause)
 	music_requests_clear();
 
 	mutex_lock(&stream_lock);
-	if (stream_hnd == SND_STREAM_INVALID || !active)
+	if (stream_hnd == SND_STREAM_INVALID || src_mode == SRC_NONE)
 	{
 		mutex_unlock(&stream_lock);
 		return;
 	}
 
 	if (pause) {
-		snd_stream_stop(stream_hnd);
-		active = false;
+		if (active) {
+			snd_stream_stop(stream_hnd);
+			active = false;
+		}
+		paused = true;
 		mutex_unlock(&stream_lock);
 		return;
 	}
 
-	if (src_mode == SRC_ADPCM_HW) {
-		snd_stream_start_adpcm(stream_hnd, 44100, 1);
-	} else if (src_mode == SRC_ADPCM) {
-		snd_stream_start(stream_hnd, 44100, 1);
-	} else if (src_mode == SRC_RAW) {
-		if (raw_width == 1)
-			snd_stream_start_pcm8(stream_hnd, raw_rate, (raw_channels == 2));
-		else
-			snd_stream_start(stream_hnd, raw_rate, (raw_channels == 2));
+	/* Resume: without the paused gate a repeat resume would restart an
+	 * active stream (rewinding the ring and advancing the music file). The
+	 * old !active early-return also dropped every resume after a pause. */
+	if (!paused)
+	{
+		mutex_unlock(&stream_lock);
+		return;
+	}
+	paused = false;
+
+	if (!active)
+	{
+		if (src_mode == SRC_ADPCM_HW) {
+			snd_stream_start_adpcm(stream_hnd, 44100, 1);
+		} else if (src_mode == SRC_ADPCM) {
+			snd_stream_start(stream_hnd, 44100, 1);
+		} else if (src_mode == SRC_RAW) {
+			if (raw_width == 1)
+				snd_stream_start_pcm8(stream_hnd, raw_rate, (raw_channels == 2));
+			else
+				snd_stream_start(stream_hnd, raw_rate, (raw_channels == 2));
+		}
+		active = true;
 	}
 
 	snd_stream_volume(stream_hnd, stream_vol);
-	active = true;
 	mutex_unlock(&stream_lock);
 }
 
@@ -977,6 +1000,7 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 		raw_head = raw_tail = raw_count = 0;
 		src_mode = SRC_RAW;
 		active = false;
+		paused = false;
 	}
 
 	bytes = samples * width * channels;
@@ -1008,7 +1032,7 @@ void KOS_Stream_RawSamples(int samples, int rate, int width, int channels,
 	/* Start only after the ring holds a full buffer of real audio, so the
 	 * stream pre-fill picks up audio instead of silence and the stream has
 	 * a cushion against short decode stalls. */
-	if (!active && raw_count >= RAW_START_THRESHOLD)
+	if (!active && !paused && raw_count >= RAW_START_THRESHOLD)
 		stream_start(SRC_RAW, rate, width, channels);
 	mutex_unlock(&stream_lock);
 }

@@ -293,6 +293,11 @@ CL_PrepRefresh(void)
 		return;
 	}
 
+	/* Model/image (re)registration does blocking SD/VRAM work (notably on
+	 * vid_restart); keep the music stream stopped across it. The final
+	 * Music_PlayTrack below is deferred and started by Music_Resume. */
+	Music_Suspend();
+
 	SCR_AddDirtyPoint(0, 0);
 	SCR_AddDirtyPoint(viddef.width - 1, viddef.height - 1);
 
@@ -401,6 +406,7 @@ CL_PrepRefresh(void)
 
 	/* start the cd track */
 	Music_PlayTrack(cl.configstrings[CS_CDTRACK], true, true);
+	Music_Resume();
 }
 
 float

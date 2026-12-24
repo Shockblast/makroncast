@@ -15,6 +15,13 @@ static int ogg_mapcdtrack = 0;
 static music_status_t ogg_status = STOP;
 static qboolean ogg_started = false;
 
+/* Temporary suspension for blocking engine work (VMU I/O, vid/snd restart).
+ * Logical status stays PLAY so the pause-with-game/toggle state is untouched;
+ * the backend stream is stopped and restarted at the stored stream volume. */
+static int suspend_depth = 0;
+static qboolean backend_loaded = false;
+static qboolean suspended_paused = false;
+
 enum { MAX_NUM_OGGTRACKS = 128 };
 static char* ogg_tracks[MAX_NUM_OGGTRACKS];
 static int ogg_maxfileindex = 0;
@@ -227,6 +234,56 @@ void Music_InitTrackList(void)
 	}
 }
 
+/* Start the backend stream for ogg_curfile (never call while suspended). */
+static qboolean music_backend_start(void)
+{
+	if (!ogg_started || sound_started == SS_NOT)
+		return false;
+	if (ogg_curfile < 2 || ogg_curfile > ogg_maxfileindex ||
+	    !ogg_tracks[ogg_curfile])
+		return false;
+	Backend_Mus_Play(ogg_tracks[ogg_curfile], true);
+	Backend_Mus_SetVolume(s_music_volume->value);
+	backend_loaded = true;
+	return true;
+}
+
+/* Pause/resume around blocking engine work (VMU I/O, vid/snd restart).
+ * Nested calls are refcounted; the logical status stays PLAY so
+ * pause-with-game and manual toggle keep their meaning. */
+void Music_Suspend(void)
+{
+	if (suspend_depth++ > 0)
+		return;
+
+	suspended_paused = false;
+	if (ogg_status == PLAY && backend_loaded && sound_started != SS_NOT)
+	{
+		/* Stop the AICA/OpenAL stream so a stalled frame (SD/VMU I/O)
+		 * cannot leave the hardware looping stale audio. */
+		Backend_Mus_Pause(true);
+		suspended_paused = true;
+	}
+}
+
+void Music_Resume(void)
+{
+	if (suspend_depth <= 0)
+		return;
+	if (--suspend_depth > 0)
+		return;
+
+	if (ogg_status == PLAY && ogg_started && sound_started != SS_NOT &&
+	    s_music && s_music->value == 1)
+	{
+		if (!backend_loaded)
+			music_backend_start();
+		else if (suspended_paused)
+			Backend_Mus_Pause(false);
+	}
+	suspended_paused = false;
+}
+
 void Music_Stream(void)
 {
 	/* Live s_music toggle (no snd_restart): enabling resumes the
@@ -264,7 +321,7 @@ void Music_Stream(void)
 	}
 
 	if (!ogg_started || s_music->value != 1) return;
-	if (ogg_status == PLAY)
+	if (ogg_status == PLAY && suspend_depth == 0)
 	{
 		Backend_Mus_Update();
 	}
@@ -300,14 +357,23 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 	Com_Printf("MUSIC: Playing track %d (%s)\n", trackNo, ogg_tracks[trackNo]);
 	ogg_curfile = trackNo;
 	ogg_status = PLAY;
-	Backend_Mus_Play(ogg_tracks[trackNo], true);
-	Backend_Mus_SetVolume(s_music_volume->value);
+	if (suspend_depth == 0)
+		music_backend_start();
+	else
+		backend_loaded = false;	/* started by Music_Resume */
 }
 
 void Music_Stop(void)
 {
-	if (ogg_status == STOP) return;
+	if (ogg_status == STOP)
+	{
+		backend_loaded = false;
+		suspended_paused = false;
+		return;
+	}
 	Backend_Mus_Stop();
+	backend_loaded = false;
+	suspended_paused = false;
 	ogg_status = STOP;
 }
 
@@ -315,10 +381,22 @@ static void Music_TogglePlayback(void)
 {
 	if (ogg_status == PLAY) {
 		ogg_status = PAUSE;
-		Backend_Mus_Pause(true);
+		suspended_paused = false;
+		if (backend_loaded)
+			Backend_Mus_Pause(true);
 	} else if (ogg_status == PAUSE) {
 		ogg_status = PLAY;
-		Backend_Mus_Pause(false);
+		if (suspend_depth > 0)
+		{
+			/* Defer the actual resume to Music_Resume. */
+			if (backend_loaded)
+				suspended_paused = true;
+			return;
+		}
+		if (backend_loaded)
+			Backend_Mus_Pause(false);
+		else
+			music_backend_start();
 	}
 }
 
@@ -429,12 +507,19 @@ void Music_Init(void)
 
 void Music_Shutdown(void)
 {
-	if (!ogg_started) return;
+	if (!ogg_started)
+	{
+		backend_loaded = false;
+		suspended_paused = false;
+		return;
+	}
 	Music_Stop();
 	for (int i=0; i<MAX_NUM_OGGTRACKS; ++i) {
 		if (ogg_tracks[i]) { free(ogg_tracks[i]); ogg_tracks[i] = NULL; }
 	}
 	ogg_started = false;
+	backend_loaded = false;
+	suspended_paused = false;
 }
 
 int Music_Status(void) { return ogg_status; }
@@ -652,7 +737,9 @@ void Music_RecoverState(void)
 	if (saved_status == PAUSE && ogg_status == PLAY)
 	{
 		ogg_status = PAUSE;
-		Backend_Mus_Pause(true);
+		suspended_paused = false;
+		if (backend_loaded)
+			Backend_Mus_Pause(true);
 	}
 }
 

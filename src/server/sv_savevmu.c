@@ -11,6 +11,7 @@
  */
 
 #include "header/server.h"
+#include "../backends/sound/music/music_main.h"
 
 /* Slot names follow the shared fs_vmu rules (API in filesystem.h).
    PC: save/<slot>/MKQ2U; DC: UPPERCASE slot, 12 max, no prefix to
@@ -208,7 +209,15 @@ VMU_Describe(const char *tag, const uint8_t *data, size_t len, int blocks)
 static int
 VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 {
-	return FS_VMU_ReadFile(slot, out, outlen);
+	int rc;
+
+	/* VMU/SD reads block the frame: pause the music stream so the ring
+	 * is not left looping stale audio, and resume it at the stored vol. */
+	Music_Suspend();
+	rc = FS_VMU_ReadFile(slot, out, outlen);
+	Music_Resume();
+
+	return rc;
 }
 
 static qboolean
@@ -217,7 +226,12 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 	fs_vmu_result_t res;
 	int rc;
 
+	/* VMU/SD writes block the frame (manual save, AUTO refresh, selftest):
+	 * pause the music stream across the I/O and resume afterwards. */
+	Music_Suspend();
 	rc = FS_VMU_WriteFile(slot, sv.name, data, len, &res);
+	Music_Resume();
+
 	if (rc != FS_VMU_OK)
 	{
 		if (rc == FS_VMU_ERR_NO_CARD)
@@ -320,7 +334,9 @@ VMU_DirFiles(void)
 	memset(&ctx, 0, sizeof(ctx));
 	ctx.info = &info;
 
+	Music_Suspend();
 	rc = FS_VMU_List(VMU_DirEntry, &ctx, &info);
+	Music_Resume();
 #ifdef PLATFORM_DC
 	if (rc == FS_VMU_ERR_NO_CARD)
 	{

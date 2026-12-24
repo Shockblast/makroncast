@@ -164,8 +164,10 @@ VID_CheckChanges(void)
 		vid_restart_state = RESTART_NO;
 		Com_Printf("VID: Restarting renderer (Safe)...\n");
 		
+		Music_Suspend();
 		VID_Shutdown();
 		VID_Init();
+		Music_Resume();
 
 		// Reset cinematic palette state after renderer restart
 		cl.cinematicpalette_active = false;
