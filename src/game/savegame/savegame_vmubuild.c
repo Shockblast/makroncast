@@ -730,6 +730,36 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				(ent->use == NULL)))
 			{
 				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				break;
+			}
+
+			/* TRIGGERED trigger_once armed at save: like
+			   trigger_multiple it starts dormant and its armer
+			   is often a spent one-shot (city2 *87 bigredoor
+			   is armed by the crosslevel target, freed once
+			   fired; city3 *86 by the spent t163 key slot;
+			   power2 *22, *34, *35 by the crosslevel target).
+			   Without the k10 state the load frees the armer
+			   and leaves the fresh trigger dormant forever. */
+			if ((strcmp(ent->classname, "trigger_once") == 0) &&
+				(VMU_SpawnFlags(sidx) & 4) &&
+				(ent->solid == SOLID_TRIGGER))
+			{
+				if (nk10 >= MKVL_MAX_K10)
+				{
+					VMU_BuildAbort("k10", (size_t)nk10, MKVL_MAX_K10);
+					return 0;
+				}
+
+				vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
+				vmub->k10[nk10].state = 1;
+				nk10++;
+
+				if (VMU_Debug())
+				{
+					Com_Printf("VMU dbg build: k10 trigger_once lump %d armed\n",
+						sidx);
+				}
 			}
 			break;
 

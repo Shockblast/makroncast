@@ -433,7 +433,9 @@ VMU_ResolvePlayerEmbedding(edict_t *pent)
    still fire the named door? A shut START_OPEN door whose openers
    are all exhausted is a dead end no load can ever leave (city3
    t145: the approach once spent itself closing it, the crosslevel
-   armer went with the one-shot entry logic). */
+   armer went with the one-shot entry logic). Ordinary doors are
+   open when marked (the mask pass already restored them), so B3
+   must not snap them back to their shut rest pose. */
 static int
 VMU_ArmerAlive(const char *targetname)
 {
@@ -1842,15 +1844,17 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		SV_LinkEdict(ent);
 	}
 
-	/* --- B3: shut named doors with no viable opener left restore
-	   open. A shut door with exhausted one-shot openers is a dead
-	   end no load can ever leave (city3 t145: the approach once
-	   spent itself closing it, the crosslevel armer went with the
-	   one-shot entry logic). Vanilla avoids it because every visit
-	   spawns fresh; the stash restores shut. Spent-key doors heal
-	   too (e.g. t81 with the pass consumed): the key was
-	   legitimately spent, reopening is QoL, not a skip. Secrets,
-	   lifts and shootables keep their own rules below. */
+	/* --- B3: shut START_OPEN doors with no viable opener left
+	   restore open. START_OPEN rests open (pos1 post-swap), so a
+	   marked bit means the mask pass snapped it shut; with every
+	   opener exhausted that is a dead end no load can leave
+	   (city3 t145), whereas vanilla respawns it fresh-open.
+	   Only START_OPEN: for every other door rest is the shut
+	   pose, and a marked door was opened by the mask pass above.
+	   Snapping those to rest closes them again for good when
+	   their one-shot opener is spent (power2's reactor cylinder
+	   *97: wait -1, opened by the spent t161 counter chain).
+	   Secrets, lifts and shootables keep their own rules below. */
 	for (i = 0; i < lumpcount; i++)
 	{
 		edict_t *ent;
@@ -1891,7 +1895,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
-		if (!ent->targetname || !ent->targetname[0])
+		if (!(ent->spawnflags & 1) || !ent->targetname ||
+			!ent->targetname[0])
 		{
 			continue;
 		}
@@ -1917,7 +1922,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (VMU_Debug())
 		{
-			Com_Printf("VMU dbg apply: lump %d %s shut with no opener, restored open\n",
+			Com_Printf("VMU dbg apply: lump %d %s START_OPEN shut with no opener, restored open\n",
 				i, ent->classname);
 		}
 	}
@@ -2135,21 +2140,22 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 					idx, on ? "on" : "off");
 			}
 		}
-		else if (strcmp(ent->classname, "trigger_multiple") == 0)
+		else if ((strcmp(ent->classname, "trigger_multiple") == 0) ||
+			(strcmp(ent->classname, "trigger_once") == 0))
 		{
 			/* armed at save (dormant at spawn): re-arm the
 			   touch field (fresh spawns dormant with the
 			   armer already spent, e.g. bunk1 t165
-			   elevator). Idempotent: touching it again just
-			   re-fires its targets. */
+			   elevator, city2 *87 bigredoor). Idempotent:
+			   touching it again just re-fires its targets. */
 			ent->solid = SOLID_TRIGGER;
 			ent->use = Use_Multi;
 			SV_LinkEdict(ent);
 
 			if (VMU_Debug())
 			{
-				Com_Printf("VMU dbg apply: k10 trigger lump %d armed\n",
-					idx);
+				Com_Printf("VMU dbg apply: k10 %s lump %d armed\n",
+					ent->classname, idx);
 			}
 		}
 		else if (strcmp(ent->classname, "trigger_counter") == 0)

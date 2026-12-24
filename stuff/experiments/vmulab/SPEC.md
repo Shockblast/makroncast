@@ -283,6 +283,16 @@ Restore: `switch (lump classname at i)`:
   apply frees the fresh copy. The bit can't serve both: it already
   means gone, so a shared bit would re-arm a should-be-gone
   trigger (resurrected armed otherwise).
+- `trigger_once` armed (`TRIGGERED` dormant at spawn, live and
+  `SOLID_TRIGGER` at save) → same k10 record (`state` 1); the apply
+  re-arms it. Its armer is typically a spent one-shot (crosslevel
+  timers: city2 *87 bigredoor, city3 *86, power2 *22/*34/*35;
+  trigger_key slots: city3 t163) that is absent after firing and
+  whose fresh copy the mask pass frees, so without the record the
+  trigger stays dormant forever (bigredoor never opens even with
+  the Data Spinner). Fired (`think == G_FreeEdict`) still takes
+  the mask bit and frees the fresh copy; a live unarmed trigger
+  stays unarmed (its still-live armer fires again on load).
 - Trigger-spawned items revealed but not picked up → k8 record
   (`spawn_idx`); the apply re-reveals (`Use_Item` mirror, one-shot
   `use` stays NULL). The mask bit can't express it: missing already
@@ -394,16 +404,19 @@ Restore: `switch (lump classname at i)`:
 - `func_door/rotating` with START_OPEN (rest = open `pos1`) saved
   shut → snap shut with portals closed and no relaunch (vanilla
   stays shut until used); relaunching `door_go_down` there would
-  reopen it by itself after `wait` seconds. B3 rescue: any named
-  shut door with no viable opener left (no live edict targeting it
-  that can still fire — spent one-shots, corpses,
-  dormant-without-armer and key slots without a live user don't
-  count; in-flight thinks, shootable doors and untargeted doors
-  keep the player or the motion as the opener) restores open instead
-  via the rest snap. Shut + exhausted openers is a dead end no load can ever leave (city3 t145) and
-  vanilla only avoids it because every visit spawns fresh. Spent-key
-  doors heal too: the key was legitimately consumed, reopening is
-  QoL, not a skip.
+  reopen it by itself after `wait` seconds. B3 rescue: only for
+  START_OPEN doors actually shut (marked) with no viable opener left
+  (no live edict targeting it that can still fire — spent one-shots,
+  corpses, dormant-without-armer and key slots without a live user
+  don't count; in-flight thinks, shootable doors and untargeted doors
+  keep the player or the motion as the opener): restore open via the
+  rest snap (pos1). Shut + exhausted openers is a dead end no load
+  can ever leave (city3 t145) and vanilla only avoids it because
+  every visit spawns fresh. Ordinary (non-START_OPEN) doors rest
+  shut, so a marked bit means the mask pass restored them open; B3
+  must NOT touch them (rest snap would close them again — power2's
+  reactor cylinder *97 is a wait -1 named door opened by a spent
+  one-shot chain).
 - Sleeping monsters (`SVF_NOCLIENT`, trigger-spawn) → no record and
   the cull spares them (on fresh they wait the same; deleting them
   would break the trigger).
