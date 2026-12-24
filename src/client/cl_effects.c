@@ -1904,7 +1904,7 @@ CL_BfgParticles(entity_t *ent)
 
 		VectorSubtract(p->org, ent->origin, v);
 		dist = VectorLength(v) / 90.0f;
-		p->color = (int)floorf(0xd0f + dist * 7.0f);
+		p->color = (int)floorf((float)0xd0 + dist * 7.0f);
 		p->colorvel = 0;
 		p->alpha = 1.0f - dist;
 		p->alphavel = -100;
