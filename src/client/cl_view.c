@@ -39,9 +39,17 @@ static dlight_t r_dlights[MAX_DLIGHTS];
 static int r_numentities;
 static entity_t r_entities[MAX_ENTITIES];
 
-static int r_numparticles;
-static particle_t *r_particles;
+int r_numparticles;
+particle_t *r_particles;
 static mem_buffer_t r_particles_buf = NULL;
+
+/* Dev stress pool: cl_testparticles_count may exceed MAX_PARTICLES
+ * (regular gameplay stays capped at MAX_PARTICLES). Allocated lazily only
+ * when the stress hook asks for more than the normal buffer; 8192 * 20 B =
+ * 160 KiB, kept until process exit (dev/test only). */
+#define MAX_STRESS_PARTICLES 8192
+static particle_t *r_testparticles;
+static mem_buffer_t r_testparticles_buf = NULL;
 
 /* r_particles lives in the managed heap (NOT the hunk): the hunk is
    Mem_ClearIsland'd every map change, and particles are read every frame by
@@ -89,24 +97,6 @@ V_AddEntity(entity_t *ent)
 	}
 
 	r_entities[r_numentities++] = *ent;
-}
-
-void
-V_AddParticle(vec3_t org, unsigned int color, float alpha)
-{
-	particle_t *p;
-
-	V_EnsureParticleBuffer();
-
-	if (r_numparticles >= MAX_PARTICLES)
-	{
-		return;
-	}
-
-	p = &r_particles[r_numparticles++];
-	VectorCopy(org, p->origin);
-	p->color = color;
-	p->alpha = alpha;
 }
 
 void
@@ -178,23 +168,69 @@ V_GetLightstyles(void)
 }
 
 /*
- *If cl_testparticles is set, create 4096 particles in the view
+ * Dev stress particles (cl_testparticles != 0): fill the view with a
+ * 16x16 grid per depth layer, scaled to depth so every layer covers the
+ * screen. cl_testparticles_count selects the total (2048..8192; above
+ * MAX_PARTICLES uses the lazy dev pool). The old test placed particles in
+ * a thin forward cylinder that barely registered as a stress load.
  */
 static void
 V_TestParticles(void)
 {
 	particle_t *p;
+	particle_t *dst = r_particles;
 	int i, j;
-	float d, r, u;
+	int count = MAX_PARTICLES;
+	int cell, layer;
+	float d, r, u, span_x, span_y;
 
-	r_numparticles = MAX_PARTICLES;
-
-	for (i = 0; i < r_numparticles; i++)
+	if (cl_testparticles_count)
 	{
-		d = i * 0.25f;
-		r = 4 * ((i & 7) - 3.5f);
-		u = 4 * (((i >> 3) & 7) - 3.5f);
-		p = &r_particles[i];
+		count = (int)cl_testparticles_count->value;
+		if (count < 1)
+		{
+			count = 1;
+		}
+		if (count > MAX_STRESS_PARTICLES)
+		{
+			count = MAX_STRESS_PARTICLES;
+		}
+	}
+
+	if (count > MAX_PARTICLES)
+	{
+		if (!r_testparticles_buf)
+		{
+			size_t sz = (size_t)MAX_STRESS_PARTICLES * sizeof(particle_t);
+			r_testparticles_buf = Mem_BufferCreateDynamic(
+							"r_testparticles",
+							sz, sz,
+							TAG_CLIENT);
+			r_testparticles = Mem_BufferData(r_testparticles_buf);
+		}
+		if (r_testparticles)
+		{
+			dst = r_testparticles;
+		}
+		else
+		{
+			count = MAX_PARTICLES;
+		}
+	}
+
+	r_numparticles = count;
+
+	for (i = 0; i < count; i++)
+	{
+		cell = i & 255;
+		layer = i >> 8;
+		/* 16..32 distinct depths; 16x16 grid covers ~80% x ~60% of view. */
+		d = 32.0f + (float)(layer % 32) * 14.0f;
+		span_x = 0.85f * d;
+		span_y = 0.65f * d;
+		r = (((float)(cell & 15) - 7.5f) / 7.5f) * span_x;
+		u = (((float)((cell >> 4) & 15) - 7.5f) / 7.5f) * span_y;
+		p = &dst[i];
 
 		for (j = 0; j < 3; j++)
 		{
@@ -609,7 +645,7 @@ V_RenderView(float stereo_separation)
 			r_numentities = 0;
 		}
 
-		if (!cl_add_particles->value)
+		if (!cl_add_particles->value && !cl_testparticles->value)
 		{
 			r_numparticles = 0;
 		}
@@ -627,7 +663,9 @@ V_RenderView(float stereo_separation)
 		cl.refdef.num_entities = r_numentities;
 		cl.refdef.entities = r_entities;
 		cl.refdef.num_particles = r_numparticles;
-		cl.refdef.particles = r_particles;
+		cl.refdef.particles =
+			(cl_testparticles->value && r_numparticles > MAX_PARTICLES &&
+			 r_testparticles) ? r_testparticles : r_particles;
 		cl.refdef.num_dlights = r_numdlights;
 		cl.refdef.dlights = r_dlights;
 		cl.refdef.lightstyles = r_lightstyles;

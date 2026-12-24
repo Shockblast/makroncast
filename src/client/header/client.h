@@ -334,6 +334,7 @@ extern cvar_t *cl_testblend;
 extern cvar_t *cl_testentities;
 extern cvar_t *cl_testlights;
 extern cvar_t *cl_testparticles;
+extern cvar_t *cl_testparticles_count;
 extern cvar_t *cl_timeout;
 extern cvar_t *cl_unpaused_scvis;
 extern cvar_t *cl_upspeed;
@@ -446,9 +447,30 @@ void R_FreeAllImages(void);
 void Mod_FreeAll(void);
 
 /* View */
+extern int r_numparticles;
+extern particle_t *r_particles;
+
 void V_RenderView(float stereo_separation);
 void V_AddEntity(entity_t *ent);
-void V_AddParticle(vec3_t org, unsigned int color, float alpha);
+
+/* Inline hot-path (CL_AddParticles calls this once per live particle/frame).
+ * The buffer is created once by V_EnsureParticleBuffer() in V_Init(). */
+static inline void
+V_AddParticle(vec3_t org, unsigned int color, float alpha)
+{
+	particle_t *p;
+
+	if (r_numparticles >= MAX_PARTICLES)
+	{
+		return;
+	}
+
+	p = &r_particles[r_numparticles++];
+	VectorCopy(org, p->origin);
+	p->color = color;
+	p->alpha = alpha;
+}
+
 void V_AddLight(vec3_t org, float intensity, float r, float g, float b);
 void V_AddAdditiveLight(vec3_t org, float intensity, float r, float g, float b);
 void V_AddLightStyle(int style, float r, float g, float b);

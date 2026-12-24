@@ -83,6 +83,7 @@ cvar_t *crosshair_3d_glow_r;
 cvar_t *crosshair_3d_glow_g;
 cvar_t *crosshair_3d_glow_b;
 cvar_t *cl_testparticles;
+cvar_t *cl_testparticles_count;
 cvar_t *cl_testentities;
 cvar_t *cl_testlights;
 cvar_t *cl_testblend;
@@ -192,6 +193,7 @@ CL_Cvar_Init(void)
 	crosshair_3d_glow_b = Cvar_Get("crosshair_3d_glow_b", "4", CVAR_ARCHIVE);
 	cl_testblend = Cvar_Get("cl_testblend", "0", 0);
 	cl_testparticles = Cvar_Get("cl_testparticles", "0", 0);
+	cl_testparticles_count = Cvar_Get("cl_testparticles_count", "4096", 0);
 	cl_testentities = Cvar_Get("cl_testentities", "0", 0);
 	cl_testlights = Cvar_Get("cl_testlights", "0", 0);
 	cl_stats = Cvar_Get("cl_stats", "0", 0);

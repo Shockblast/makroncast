@@ -135,6 +135,16 @@ color = disabled #7f7f7f
     toggle "lightmap only (pvr)" $pvr_showlightmap
     toggle "show speeds" $r_speeds
     blank
+    separator "particles"
+    toggle "particles stress (on/off)" $cl_testparticles
+    pairs "stress particle count"       $cl_testparticles_count "2048" 2048 "4096" 4096 "8192" 8192
+    range "particle size"               $r_particle_size 10 200 10
+    toggle "square particles"         $r_particle_square
+    toggle "pvr particle fast path"   $pvr_particle_fast
+    toggle "gl particle quads"        $r_particle_quads
+    toggle "center particle UV"       $r_particle_centered
+    values "particle look"            $r_particle_look "0-classic" "1-soft"
+    blank
     separator "flares & lens"
     toggle "flares"                $r_flare
     toggle "lens ghosts"           $r_lens
@@ -151,13 +161,6 @@ color = disabled #7f7f7f
     blank
     separator "pacing"
     values "busywait"            $busywait "0-sleep" "1-spin" "2-yield"
-    blank
-    separator "test maps"
-    action "fx & particles"        "map bench_effects"
-    action "dynamic lights"        "map bench_lights"
-    action "campaign (base1)"      "skill 3 ; map base1"
-    blank
-    action "restart video"       "vid_restart"
 
 [perf_metrics]
     cursor = glyph
