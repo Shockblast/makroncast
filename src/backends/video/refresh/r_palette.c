@@ -189,6 +189,8 @@ void Palette_UpdateGamma(float gamma_intensity, float overbright_intensity)
 		pal_quant5[i] = (i * 31 + 127) / 255;
 
 	Palette_BuildRGBA();
+	/* Particle colour LUT follows the gamma-corrected palette. */
+	R_UpdateParticlePalette();
 	if (!pal_custom_active) {
 		CPU_Memcpy32(pal_current_rgba, pal_rgba, 256 * sizeof(uint32_t));
 	}

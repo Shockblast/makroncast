@@ -24,6 +24,40 @@
 image_t *r_notexture;        /* use for bad textures */
 image_t *r_particletexture;  /* little dot for particles */
 
+/* Current particle texture UV range (set by R_InitParticleTexture). */
+float r_particle_uv0 = R_PARTICLE_UV0;
+float r_particle_uv1 = R_PARTICLE_UV1;
+
+/* Gamma-corrected particle palette (R at PAL_SHIFT_R, G at PAL_SHIFT_G,
+ * B at PAL_SHIFT_B, alpha left out; per-particle alpha is added at draw).
+ * Rebuilt by R_UpdateParticlePalette() whenever Palette_UpdateGamma runs. */
+uint32_t r_particle_palette[256];
+
+#define R_PARTICLE_SOFT_DIM 32
+#define R_PARTICLE_SOFT_RADIUS 0.5714286f /* 8/14: same coverage as classic dot */
+
+void
+R_UpdateParticlePalette(void)
+{
+	int i;
+
+	if (!pal_base || !pal_gammatable)
+	{
+		return;
+	}
+
+	for (i = 0; i < 256; i++)
+	{
+		uint32_t base = pal_base[i];
+		uint32_t r = pal_gammatable[(base >> PAL_SHIFT_R) & PAL_COLOR_MASK];
+		uint32_t g = pal_gammatable[(base >> PAL_SHIFT_G) & PAL_COLOR_MASK];
+		uint32_t b = pal_gammatable[(base >> PAL_SHIFT_B) & PAL_COLOR_MASK];
+
+		r_particle_palette[i] = (r << PAL_SHIFT_R) |
+			(g << PAL_SHIFT_G) | (b << PAL_SHIFT_B);
+	}
+}
+
 static const byte r_dottexture[16][16] = {
 	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	{0, 0, 1, 2, 3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -70,9 +104,10 @@ static const byte r_notex[4][4] = {
 };
 
 void
-R_ParticleTextureData(qboolean square, byte out[16][16][4])
+R_ParticleTextureData(qboolean square, qboolean centered, byte out[16][16][4])
 {
 	int x, y;
+	int shift = centered ? 3 : 0;
 	const byte (*src)[16] = square ? r_squaretexture : r_dottexture;
 
 	for (x = 0; x < 16; x++)
@@ -82,7 +117,63 @@ R_ParticleTextureData(qboolean square, byte out[16][16][4])
 			out[y][x][0] = 255;
 			out[y][x][1] = 255;
 			out[y][x][2] = 255;
-			out[y][x][3] = (byte)(src[x][y] * 85);
+			out[y][x][3] = 0;
+		}
+	}
+
+	/* Classic table has the 8x8 dot/square at rows/cols 1..8 (quadrant).
+	 * Centered shifts it +3 texels so it sits at 4..11, symmetric inside
+	 * the 1/16..15/16 UV sampling window while keeping the same coverage. */
+	for (x = 0; x < 16; x++)
+	{
+		for (y = 0; y < 16; y++)
+		{
+			int ox = x + shift;
+			int oy = y + shift;
+
+			if (ox < 16 && oy < 16)
+			{
+				out[oy][ox][3] = (byte)(src[x][y] * 85);
+			}
+		}
+	}
+}
+
+/* Soft round particle from the PS2 generator: radial falloff
+ * (1 - (d/R)^2)^2, R = classic support fraction so apparent size matches. */
+static void
+R_ParticleSoftTextureData(byte *out, int dim)
+{
+	int x, y;
+	float centre = (float)(dim - 1) * 0.5f;
+	float half = (float)dim * 0.5f;
+	float inv_r2 = 1.0f / (R_PARTICLE_SOFT_RADIUS * R_PARTICLE_SOFT_RADIUS);
+
+	for (y = 0; y < dim; y++)
+	{
+		for (x = 0; x < dim; x++)
+		{
+			float dx = ((float)x - centre) / half;
+			float dy = ((float)y - centre) / half;
+			float d2 = (dx * dx + dy * dy) * inv_r2;
+			float falloff = 1.0f - d2;
+			byte *px = out + ((size_t)y * (size_t)dim + (size_t)x) * 4;
+			int a = 0;
+
+			if (falloff > 0.0f)
+			{
+				falloff *= falloff;
+				a = (int)(falloff * 255.0f);
+				if (a > 255)
+				{
+					a = 255;
+				}
+			}
+
+			px[0] = 255;
+			px[1] = 255;
+			px[2] = 255;
+			px[3] = (byte)a;
 		}
 	}
 }
@@ -107,27 +198,54 @@ R_ParticleAxes(vec3_t up, vec3_t right, const particle_t *p)
 void
 R_ParticleColorGamma(const particle_t *p, byte out[4])
 {
-	byte rgba[4];
+	uint32_t rgb = r_particle_palette[p->color & 0xFF];
 
-	R_GetParticleColorRGBA(p, rgba);
-	out[0] = pal_gammatable[rgba[0]];
-	out[1] = pal_gammatable[rgba[1]];
-	out[2] = pal_gammatable[rgba[2]];
-	out[3] = rgba[3];
+	out[0] = (byte)((rgb >> PAL_SHIFT_R) & PAL_COLOR_MASK);
+	out[1] = (byte)((rgb >> PAL_SHIFT_G) & PAL_COLOR_MASK);
+	out[2] = (byte)((rgb >> PAL_SHIFT_B) & PAL_COLOR_MASK);
+	out[3] = (byte)(p->alpha * 255.0f);
 }
 
 void
 R_InitParticleTexture(void)
 {
-	byte partData[16][16][4];
 	byte notexData[8][8][4];
 	int x, y;
 	qboolean square = (r_particle_square) ? (r_particle_square->value != 0) : false;
+	qboolean centered = (r_particle_centered) ? (r_particle_centered->value != 0) : false;
+	qboolean soft = (!square && r_particle_look) ? (r_particle_look->value != 0) : false;
 
-	R_ParticleTextureData(square, partData);
+	if (soft)
+	{
+		int dim = R_PARTICLE_SOFT_DIM;
+		size_t bytes = (size_t)dim * (size_t)dim * 4;
+		byte *partData = (byte *)Z_TagMalloc(bytes, TAG_RENDER_TEMP);
 
-	r_particletexture = R_LoadPic("***particle***", (byte *)partData, NULL,
-			16, 0, 16, 0, 16 * 16, it_sprite, 32);
+		if (!partData)
+		{
+			Com_Printf("R_InitParticleTexture: out of memory for %dx%d particle texture\n",
+				dim, dim);
+			return;
+		}
+
+		R_ParticleSoftTextureData(partData, dim);
+		r_particle_uv0 = 0.0f;
+		r_particle_uv1 = 1.0f;
+		r_particletexture = R_LoadPic("***particle***", partData, NULL,
+				dim, 0, dim, 0, (size_t)dim * dim, it_sprite, 32);
+		Z_Free(partData);
+	}
+	else
+	{
+		byte partData[16][16][4];
+
+		R_ParticleTextureData(square, centered, partData);
+		r_particle_uv0 = R_PARTICLE_UV0;
+		r_particle_uv1 = R_PARTICLE_UV1;
+		r_particletexture = R_LoadPic("***particle***", (byte *)partData, NULL,
+				16, 0, 16, 0, 16 * 16, it_sprite, 32);
+	}
+
 	/* The PVR R_LoadPic (unlike the GL one) does not stamp the registration
 	 * sequence; stamp it here so both renderers pin the slot identically
 	 * and R_FreeUnusedImages never recycles it mid-registration. */

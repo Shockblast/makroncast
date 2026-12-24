@@ -510,20 +510,41 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	const particle_t *p;
 	int i;
 	vec3_t up, right;
+	vec3_t base, c1, c2, c3;
 	YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
 
 	GLfloat *vtx, *tex;
 	GLubyte *clr;
+	unsigned int index_vtx = 0;
+	unsigned int index_tex = 0;
+	unsigned int index_clr = 0;
+	unsigned int j;
+	qboolean centered;
+	qboolean square;
+	qboolean soft;
+	qboolean triangle_mode;
+	unsigned int verts_per;
+	float uv0, uv1;
+
+	(void)colortable;
 
 	if (!R_ParticleScratch(num_particles, &vtx, &tex, &clr))
 	{
 		return;
 	}
 
-	unsigned int index_vtx = 0;
-	unsigned int index_tex = 0;
-	unsigned int index_clr = 0;
-	unsigned int j;
+	centered = (r_particle_centered && r_particle_centered->value != 0);
+	square = (r_particle_square && r_particle_square->value != 0);
+	soft = (r_particle_look && r_particle_look->value != 0) && !square;
+	/* Triangle mode (3 verts) covers the classic quadrant dot; a centred or
+	 * full soft texture is clipped by the single triangle, and the 8x8
+	 * square loses its outer corner (u+v > 1), so those keep the 6-vert
+	 * quad. */
+	triangle_mode = (r_particle_quads && r_particle_quads->value == 0) &&
+		!centered && !soft && !square;
+	verts_per = triangle_mode ? 3 : 6;
+	uv0 = r_particle_uv0;
+	uv1 = r_particle_uv1;
 
 	R_Bind(r_particletexture->texnum);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -538,7 +559,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 		R_ParticleAxes(up, right, p);
 		R_ParticleColorGamma(p, color);
 
-		for (j=0; j<6; j++) // Copy the color for 6 vertices
+		for (j = 0; j < verts_per; j++)
 		{
 			clr[index_clr++] = color[0];
 			clr[index_clr++] = color[1];
@@ -546,55 +567,56 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 			clr[index_clr++] = color[3];
 		}
 
-		// Quad Construction (2 Triangles)
-		// Defined by vectors: Origin, Up, Right
-		// UVs with 1-pixel inset (1/16) for CLAMP_TO_EDGE
-		
-		// Triangle 1: Origin, Up, Right
-		
-		// Vertex 0: Origin (0,0)
-		tex[index_tex++] = R_PARTICLE_UV0;
-		tex[index_tex++] = R_PARTICLE_UV0;
-		vtx[index_vtx++] = p->origin[0];
-		vtx[index_vtx++] = p->origin[1];
-		vtx[index_vtx++] = p->origin[2];
+		VectorCopy(p->origin, base);
+		if (centered)
+		{
+			VectorMA(base, -0.5f, up, base);
+			VectorMA(base, -0.5f, right, base);
+		}
+		VectorAdd(base, up, c1);
+		VectorAdd(c1, right, c2);
+		VectorAdd(base, right, c3);
 
-		// Vertex 1: Origin + Up (1,0)
-		tex[index_tex++] = R_PARTICLE_UV1;
-		tex[index_tex++] = R_PARTICLE_UV0;
-		vtx[index_vtx++] = p->origin[0] + up[0];
-		vtx[index_vtx++] = p->origin[1] + up[1];
-		vtx[index_vtx++] = p->origin[2] + up[2];
+		// Base (0,0), Base+Up (1,0), Base+Right (0,1), Base+Up+Right (1,1)
+		// Quad = 2 triangles (Base, Up, Right) + (Up, Up+Right, Right)
+		tex[index_tex++] = uv0;
+		tex[index_tex++] = uv0;
+		vtx[index_vtx++] = base[0];
+		vtx[index_vtx++] = base[1];
+		vtx[index_vtx++] = base[2];
 
-		// Vertex 2: Origin + Right (0,1)
-		tex[index_tex++] = R_PARTICLE_UV0;
-		tex[index_tex++] = R_PARTICLE_UV1;
-		vtx[index_vtx++] = p->origin[0] + right[0];
-		vtx[index_vtx++] = p->origin[1] + right[1];
-		vtx[index_vtx++] = p->origin[2] + right[2];
+		tex[index_tex++] = uv1;
+		tex[index_tex++] = uv0;
+		vtx[index_vtx++] = c1[0];
+		vtx[index_vtx++] = c1[1];
+		vtx[index_vtx++] = c1[2];
 
-		// Triangle 2: Up, Up+Right, Right
-		
-		// Vertex 3: Origin + Up (1,0) - (Same as V1)
-		tex[index_tex++] = R_PARTICLE_UV1;
-		tex[index_tex++] = R_PARTICLE_UV0;
-		vtx[index_vtx++] = p->origin[0] + up[0];
-		vtx[index_vtx++] = p->origin[1] + up[1];
-		vtx[index_vtx++] = p->origin[2] + up[2];
+		tex[index_tex++] = uv0;
+		tex[index_tex++] = uv1;
+		vtx[index_vtx++] = c3[0];
+		vtx[index_vtx++] = c3[1];
+		vtx[index_vtx++] = c3[2];
 
-		// Vertex 4: Origin + Up + Right (1,1)
-		tex[index_tex++] = R_PARTICLE_UV1;
-		tex[index_tex++] = R_PARTICLE_UV1;
-		vtx[index_vtx++] = p->origin[0] + (up[0] + right[0]);
-		vtx[index_vtx++] = p->origin[1] + (up[1] + right[1]);
-		vtx[index_vtx++] = p->origin[2] + (up[2] + right[2]);
+		if (!triangle_mode)
+		{
+			tex[index_tex++] = uv1;
+			tex[index_tex++] = uv0;
+			vtx[index_vtx++] = c1[0];
+			vtx[index_vtx++] = c1[1];
+			vtx[index_vtx++] = c1[2];
 
-		// Vertex 5: Origin + Right (0,1) - (Same as V2)
-		tex[index_tex++] = R_PARTICLE_UV0;
-		tex[index_tex++] = R_PARTICLE_UV1;
-		vtx[index_vtx++] = p->origin[0] + right[0];
-		vtx[index_vtx++] = p->origin[1] + right[1];
-		vtx[index_vtx++] = p->origin[2] + right[2];
+			tex[index_tex++] = uv1;
+			tex[index_tex++] = uv1;
+			vtx[index_vtx++] = c2[0];
+			vtx[index_vtx++] = c2[1];
+			vtx[index_vtx++] = c2[2];
+
+			tex[index_tex++] = uv0;
+			tex[index_tex++] = uv1;
+			vtx[index_vtx++] = c3[0];
+			vtx[index_vtx++] = c3[1];
+			vtx[index_vtx++] = c3[2];
+		}
 	}
 
 	glEnableClientState( GL_VERTEX_ARRAY );
@@ -604,7 +626,7 @@ R_DrawParticles2(int num_particles, const particle_t particles[],
 	glVertexPointer( 3, GL_FLOAT, 0, vtx );
 	glTexCoordPointer( 2, GL_FLOAT, 0, tex );
 	glColorPointer( 4, GL_UNSIGNED_BYTE, 0, clr );
-	glDrawArrays( GL_TRIANGLES, 0, num_particles*6 );
+	glDrawArrays( GL_TRIANGLES, 0, num_particles * verts_per );
 
 	glDisableClientState( GL_VERTEX_ARRAY );
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
@@ -633,7 +655,7 @@ R_DrawParticles(void)
 		&& !(stereo_split_tb || stereo_split_lr))
 	{
 		int i;
-		YQ2_ALIGNAS_TYPE(unsigned) byte color[4];
+		uint32_t rgb;
 		const particle_t *p;
 
 		GLfloat *vtx;
@@ -661,11 +683,11 @@ R_DrawParticles(void)
 
 		for ( i = 0, p = r_newrefdef.particles; i < r_newrefdef.num_particles; i++, p++ )
 		{
-			*(int *) color = pal_base [ p->color & 0xFF ];
-			clr[index_clr++] = pal_gammatable[color[0]];
-			clr[index_clr++] = pal_gammatable[color[1]];
-			clr[index_clr++] = pal_gammatable[color[2]];
-			clr[index_clr++] = p->alpha * 255;
+			rgb = r_particle_palette[p->color & 0xFF];
+			clr[index_clr++] = (byte)((rgb >> PAL_SHIFT_R) & PAL_COLOR_MASK);
+			clr[index_clr++] = (byte)((rgb >> PAL_SHIFT_G) & PAL_COLOR_MASK);
+			clr[index_clr++] = (byte)((rgb >> PAL_SHIFT_B) & PAL_COLOR_MASK);
+			clr[index_clr++] = (byte)(p->alpha * 255.0f);
 
 			vtx[index_vtx++] = p->origin[0];
 			vtx[index_vtx++] = p->origin[1];
@@ -1870,9 +1892,12 @@ void R_BeginFrame(float camera_separation)
 	/* go into 2D mode */
 	R_SetGL2D();
 
-	if (r_particle_square->modified)
+	if ((r_particle_square && r_particle_square->modified) ||
+	    (r_particle_centered && r_particle_centered->modified) ||
+	    (r_particle_look && r_particle_look->modified))
 	{
-		if ((int)r_particle_method->value == 0 && gl_config.pointparameters)
+		if (r_particle_square && r_particle_square->modified &&
+		    (int)r_particle_method->value == 0 && gl_config.pointparameters)
 		{
 			if (r_particle_square->value)
 			{
@@ -1883,14 +1908,17 @@ void R_BeginFrame(float camera_separation)
 				glEnable(GL_POINT_SMOOTH);
 			}
 		}
-		else
-		{
-			// particles aren't drawn as GL_POINTS, but as textured triangles
-			// => update particle texture to look square - or circle-ish
-			R_InitParticleTexture();
-		}
 
-		r_particle_square->modified = false;
+		// particles aren't drawn as GL_POINTS, but as textured triangles
+		// => rebuild particle texture for square/centered/soft look
+		R_InitParticleTexture();
+
+		if (r_particle_square)
+			r_particle_square->modified = false;
+		if (r_particle_centered)
+			r_particle_centered->modified = false;
+		if (r_particle_look)
+			r_particle_look->modified = false;
 	}
 
 	/* draw buffer stuff */

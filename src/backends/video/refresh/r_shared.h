@@ -243,7 +243,15 @@ extern void R_GetParticleColorRGBA(const particle_t *p, byte rgba[4]);
 #define R_PARTICLE_SIZE_K 0.0375f
 #define R_PARTICLE_UV0 0.0625f
 #define R_PARTICLE_UV1 0.9375f
-extern void R_ParticleTextureData(qboolean square, byte out[16][16][4]);
+/* Current particle texture UV bounds (set by R_InitParticleTexture; the soft
+ * round look fills [0,1], the classic dot/square samples [UV0,UV1]). */
+extern float r_particle_uv0;
+extern float r_particle_uv1;
+/* Gamma-corrected palette LUT for particle colours (0x00RGB, R at PAL_SHIFT_R).
+ * Rebuilt by R_UpdateParticlePalette() from Palette_UpdateGamma(). */
+extern uint32_t r_particle_palette[256];
+extern void R_UpdateParticlePalette(void);
+extern void R_ParticleTextureData(qboolean square, qboolean centered, byte out[16][16][4]);
 extern float R_ParticleScaleFactor(const particle_t *p);
 extern void R_ParticleAxes(vec3_t up, vec3_t right, const particle_t *p);
 extern void R_ParticleColorGamma(const particle_t *p, byte out[4]);
@@ -961,6 +969,9 @@ extern cvar_t *r_particle_att_b;
 extern cvar_t *r_particle_att_c;
 extern cvar_t *r_particle_square;
 extern cvar_t *r_particle_method;
+extern cvar_t *r_particle_quads;    /* GL: 1 = 6-vert quad (default), 0 = 3-vert triangle when compatible */
+extern cvar_t *r_particle_centered; /* 1 = centre dot/square in quad and quad on particle origin */
+extern cvar_t *r_particle_look;     /* 0 = classic 16x16 dot/square, 1 = soft round 32x32 */
 extern cvar_t *r_intensity;
 extern cvar_t *r_dynamic;
 extern cvar_t *r_dlights_atlasmax; /* world-dlight budget for the atlas/vertex path */

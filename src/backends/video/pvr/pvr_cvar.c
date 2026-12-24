@@ -20,6 +20,7 @@ cvar_t *pvr_cullalias;
 cvar_t *pvr_cullworld;
 cvar_t *pvr_strip_fast;
 cvar_t *pvr_showlightmap;
+cvar_t *pvr_particle_fast;
 cvar_t *r_dither;
 
 void R_RegisterPVR(void)
@@ -61,6 +62,12 @@ void R_RegisterPVR(void)
 	 * multiply (MVP leak) or shifted UVs show as moved light blobs on
 	 * black instead of hiding inside the textured world. Default 0. */
 	pvr_showlightmap = Cvar_Get("pvr_showlightmap", "0", CVAR_ARCHIVE);
+
+	/* Particle pass fast path: 1 = precompute clip-space camera axes and
+	 * transform only each particle origin (1 FTRV, shared z/w, single
+	 * near test, direct DR emit); 0 = legacy per-corner 4-FTRV path.
+	 * HW A/B validated: default 1 (dev menu toggle kept for fallback). */
+	pvr_particle_fast = Cvar_Get("pvr_particle_fast", "1", CVAR_ARCHIVE);
 
 	/* 0 = no menu backdrop (transparent, diagnostic), 1 = classic
 	 * DST_COLOR/ZERO multiply stipple, 2 = alpha-blended stipple
