@@ -352,36 +352,36 @@ color = disabled #7f7f7f
     cursor = glyph
     banner = m_banner_load_game
     pairs "VMU port" $vmu_port "A1" a1 "A2" a2 "B1" b1 "B2" b2 "C1" c1 "C2" c2 "D1" d1 "D2" d2
-    action "refresh list" "menu_vmu_refresh"
+    action "refresh list" "ui_vmu_refresh"
     blank
     separator "AUTO checkpoint"
     action "continue..." "vmu_continue"
     blank
     separator "manual slots (one save each)"
-    action "slot 0" "loadvmu SLOT0"
-    action "slot 1" "loadvmu SLOT1"
-    action "slot 2" "loadvmu SLOT2"
-    action "slot 3" "loadvmu SLOT3"
-    action "slot 4" "loadvmu SLOT4"
-    action "slot 5" "loadvmu SLOT5"
-    action "slot 6" "loadvmu SLOT6"
-    action "slot 7" "loadvmu SLOT7"
+    action "slot 0" "ui_vmu_load SLOT0"
+    action "slot 1" "ui_vmu_load SLOT1"
+    action "slot 2" "ui_vmu_load SLOT2"
+    action "slot 3" "ui_vmu_load SLOT3"
+    action "slot 4" "ui_vmu_load SLOT4"
+    action "slot 5" "ui_vmu_load SLOT5"
+    action "slot 6" "ui_vmu_load SLOT6"
+    action "slot 7" "ui_vmu_load SLOT7"
 
 [savegame]
     cursor = glyph
     banner = m_banner_save_game
     pairs "VMU port" $vmu_port "A1" a1 "A2" a2 "B1" b1 "B2" b2 "C1" c1 "C2" c2 "D1" d1 "D2" d2
-    action "refresh list" "menu_vmu_refresh"
+    action "refresh list" "ui_vmu_refresh"
     blank
     separator "manual slots (one save each)"
-    action "slot 0" "savevmu SLOT0"
-    action "slot 1" "savevmu SLOT1"
-    action "slot 2" "savevmu SLOT2"
-    action "slot 3" "savevmu SLOT3"
-    action "slot 4" "savevmu SLOT4"
-    action "slot 5" "savevmu SLOT5"
-    action "slot 6" "savevmu SLOT6"
-    action "slot 7" "savevmu SLOT7"
+    action "slot 0" "ui_vmu_save SLOT0"
+    action "slot 1" "ui_vmu_save SLOT1"
+    action "slot 2" "ui_vmu_save SLOT2"
+    action "slot 3" "ui_vmu_save SLOT3"
+    action "slot 4" "ui_vmu_save SLOT4"
+    action "slot 5" "ui_vmu_save SLOT5"
+    action "slot 6" "ui_vmu_save SLOT6"
+    action "slot 7" "ui_vmu_save SLOT7"
     blank
     separator "AUTO rewrites itself"
 

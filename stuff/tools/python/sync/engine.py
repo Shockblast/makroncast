@@ -10,6 +10,7 @@ from config import lowercase_tree
 from sync.cfg import cmd_sync_cfg
 from model.formats import (
     SKIP_EXTS, PROTECTED_PATTERNS, STANDALONE_PICS,
+    VMU_ICON_PICS, VMU_ICON_EXT,
     MIRROR_AUDIO_SUBDIRS, MIRROR_VIDEO_SUBDIRS,
 )
 from sync.views import (
@@ -253,9 +254,17 @@ def _view_resolve_pics(view, out_dir: Path, staging_dir: str, dry: bool,
         rel = f"pics/{meta}"
         keep.add(rel)
         add(rel)
+    if view.name == "dc":
+        # Raw VMU save icon frames (fs_vmu.c loads them when writing a save).
+        for name in VMU_ICON_PICS:
+            rel = f"pics/{name}{VMU_ICON_EXT}"
+            keep.add(rel)
+            add(rel, required=True)
     _view_copy_pairs(pairs, "PICS", dry)
     if prune and atlas_names:
         exts = {ext}
+        if view.name == "dc":
+            exts.add(VMU_ICON_EXT)
         if prune_other:
             exts.add(other_view(view).texture_ext)
         _view_prune(out_dir, "PICS", keep, exts, dry=dry, subdirs=["pics"])

@@ -147,7 +147,8 @@ enum {
 	FS_VMU_ERR_BAD_SLOT,
 	FS_VMU_ERR_RESERVED,
 	FS_VMU_ERR_LIST,
-	FS_VMU_ERR_INVALID
+	FS_VMU_ERR_INVALID,
+	FS_VMU_ERR_NOT_FOUND
 };
 
 typedef struct {
@@ -163,6 +164,11 @@ typedef struct {
 	const uint8_t *data;       /* decoded payload; valid during callback only */
 	size_t len;
 	int blocks;
+	int year;                  /* save card/file date/time (0 = unknown) */
+	int month;
+	int day;
+	int hour;
+	int min;
 } fs_vmu_entry_t;
 
 typedef void (*fs_vmu_list_cb_t)(void *user, const fs_vmu_entry_t *entry);
@@ -173,6 +179,40 @@ typedef struct {
 	int free_blocks;           /* DC free blocks; -1 on PC */
 } fs_vmu_list_info_t;
 
+/* Compact VMU directory snapshot for the menu (scan is asynchronous on DC:
+   the worker thread fills a snapshot while the game keeps running). */
+#define FS_VMU_SCAN_MAX 32
+
+typedef struct {
+	char name[16];
+	int status;
+	int blocks;
+	int year;
+	int month;
+	int day;
+	int hour;
+	int min;
+	int map_id;                /* MKVL current map id, -1 if not a save */
+	int skill;
+	int nmaps;
+} fs_vmu_scan_entry_t;
+
+typedef struct {
+	int status;
+	int files;
+	int free_blocks;
+	int count;
+	int truncated;
+	unsigned seq;
+	fs_vmu_scan_entry_t entries[FS_VMU_SCAN_MAX];
+} fs_vmu_scan_result_t;
+
+typedef struct {
+	fs_vmu_result_t res;
+	int tag;
+	char slot[16];
+} fs_vmu_write_done_t;
+
 const char *FS_VMU_StatusName(int status);
 int FS_VMU_SlotSafe(const char *slot);
 int FS_VMU_SlotReserved(const char *slot);
@@ -181,5 +221,15 @@ int FS_VMU_WriteFile(const char *slot, const char *label,
 int FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen);
 void FS_VMU_Free(void *data);
 int FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info);
+
+/* Async/menu helpers (PC implementations are immediate/synchronous). */
+void FS_VMU_ScanSync(fs_vmu_scan_result_t *out);
+int FS_VMU_ScanAsync(void);
+int FS_VMU_ScanPoll(fs_vmu_scan_result_t *out);
+int FS_VMU_WriteFileAsync(const char *slot, const char *label,
+		const uint8_t *data, size_t len, int tag);
+int FS_VMU_DeleteFileAsync(const char *slot, int tag);
+int FS_VMU_WritePoll(fs_vmu_write_done_t *done);
+void FS_VMU_WaitWrites(void);
 
 #endif /* FILESYSTEM_H */

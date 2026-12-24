@@ -128,6 +128,7 @@ typedef struct menuFrameWork_s {
 	qboolean compact;
 	qboolean transparent;
 	qboolean keywait;
+	qboolean confirm_modal; /* generic key handling: NO/YES toggle, default NO */
 
 	// qhandle_t image; // Replaces with image_t*
 	char *bgName;

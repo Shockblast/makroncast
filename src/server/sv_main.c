@@ -391,6 +391,10 @@ SV_Frame(int usec)
 
 	Metrics_Begin("SV_Frame");
 
+	/* Drain async VMU write completions (never blocks; card I/O is on the
+	 * vmu worker thread). */
+	SV_VMU_PollWrites();
+
 #ifndef DEDICATED_ONLY
 	time_before_game = time_after_game = 0;
 #endif

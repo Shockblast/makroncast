@@ -920,6 +920,7 @@ SV_InitOperatorCommands(void)
 	Cmd_AddCommand("vmu_dir", SV_VMUDir_f);
 	Cmd_AddCommand("vmu_continue", SV_VMUContinue_f);
 	Cmd_AddCommand("vmu_finished", SV_FinishVMU_f);
+	Cmd_AddCommand("vmu_del", SV_DelVMU_f);
 
 	Cmd_AddCommand("killserver", SV_KillServer_f);
 

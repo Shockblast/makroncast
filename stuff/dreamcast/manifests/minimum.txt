@@ -62,7 +62,7 @@ baseq2/demos/
 !baseq2/pics/k_*.*
 !baseq2/pics/w_*.*
 !baseq2/pics/p_*.*
-!baseq2/pics/m_*.*
+!baseq2/pics/m_*.pvr
 !baseq2/pics/backtile.*
 !baseq2/pics/field_3.*
 !baseq2/pics/loading.*

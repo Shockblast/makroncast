@@ -14,8 +14,9 @@
 #include "../backends/sound/music/music_main.h"
 
 /* Slot names follow the shared fs_vmu rules (API in filesystem.h).
-   PC: save/<slot>/MKQ2U; DC: UPPERCASE slot, 12 max, no prefix to
-   save the budget. */
+   PC: save/<slot>/MKQ2U; DC: Q2_-prefixed UPPERCASE card name
+   (Q2_SLOT0..7/Q2_AUTO/Q2_SYS, <=12 chars). Pre-Q2_ names are still
+   read and are deleted on overwrite. */
 #define VMU_AUTO_SLOT FS_VMU_AUTO_SLOT
 
 /* Unit stash: per-map payloads in zone (cap 8, evict-oldest). */
@@ -214,24 +215,21 @@ VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	/* VMU/SD reads block the frame: pause the music stream so the ring
 	 * is not left looping stale audio, and resume it at the stored vol. */
 	Music_Suspend();
+	FS_VMU_WaitWrites();
 	rc = FS_VMU_ReadFile(slot, out, outlen);
 	Music_Resume();
 
 	return rc;
 }
 
-static qboolean
-VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
+#define VMU_TAG_AUTO 1
+#define VMU_TAG_MANUAL 2
+#define VMU_TAG_SYS 3
+#define VMU_TAG_DELETE 4
+
+static void
+VMU_WriteReport(int rc, const fs_vmu_result_t *res)
 {
-	fs_vmu_result_t res;
-	int rc;
-
-	/* VMU/SD writes block the frame (manual save, AUTO refresh, selftest):
-	 * pause the music stream across the I/O and resume afterwards. */
-	Music_Suspend();
-	rc = FS_VMU_WriteFile(slot, sv.name, data, len, &res);
-	Music_Resume();
-
 	if (rc != FS_VMU_OK)
 	{
 		if (rc == FS_VMU_ERR_NO_CARD)
@@ -241,18 +239,22 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 		else if (rc == FS_VMU_ERR_NO_SPACE)
 		{
 			Com_Printf("VMU: need %d blocks, not enough free.\n",
-				(int)res.blocks);
+				(int)res->blocks);
 		}
 		else if (rc == FS_VMU_ERR_NO_MEM)
 		{
 			Com_Printf("VMU: out of memory.\n");
+		}
+		else if (rc == FS_VMU_ERR_NOT_FOUND)
+		{
+			Com_Printf("VMU: no save in that slot.\n");
 		}
 		else if (rc == FS_VMU_ERR_OPEN)
 		{
 #ifdef PLATFORM_DC
 			Com_Printf("VMU: write failed.\n");
 #else
-			Com_Printf("Couldn't write %s\n", res.path);
+			Com_Printf("Couldn't write %s\n", res->path);
 #endif
 		}
 		else if (rc == FS_VMU_ERR_WRITE)
@@ -260,7 +262,7 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 #ifdef PLATFORM_DC
 			Com_Printf("VMU: write failed.\n");
 #else
-			Com_Printf("Couldn't write %s\n", res.path);
+			Com_Printf("Couldn't write %s\n", res->path);
 #endif
 		}
 		else
@@ -268,17 +270,98 @@ VMU_WriteFile(const char *slot, const uint8_t *data, size_t len)
 			Com_Printf("VMU: write failed (%s).\n",
 				FS_VMU_StatusName(rc));
 		}
-		return false;
+		return;
 	}
 
 #ifdef PLATFORM_DC
 	Com_Printf("VMU: wrote %s (%d blocks).\n",
-		res.path, (int)res.blocks);
+		res->path, (int)res->blocks);
 #else
 	Com_Printf("Wrote %s (%d blocks).\n",
-		res.path, (int)res.blocks);
+		res->path, (int)res->blocks);
 #endif
+}
+
+static void
+VMU_ClientResult(const char *action, int ok)
+{
+	char cmd[64];
+
+	Com_sprintf(cmd, sizeof(cmd), "ui_vmu_result %s %d\n", action, ok);
+	Cbuf_AddText(cmd);
+}
+
+static qboolean
+VMU_WriteFileSync(const char *slot, const uint8_t *data, size_t len)
+{
+	fs_vmu_result_t res;
+	int rc;
+
+	Music_Suspend();
+	rc = FS_VMU_WriteFile(slot, sv.name, data, len, &res);
+	Music_Resume();
+
+	VMU_WriteReport(rc, &res);
+	return rc == FS_VMU_OK;
+}
+
+static qboolean
+VMU_WriteFileAsync(const char *slot, const uint8_t *data, size_t len, int tag)
+{
+	fs_vmu_result_t res;
+	int rc;
+
+	rc = FS_VMU_WriteFileAsync(slot, sv.name, data, len, tag);
+	if (rc != FS_VMU_OK)
+	{
+		memset(&res, 0, sizeof(res));
+		VMU_WriteReport(rc, &res);
+		if (tag == VMU_TAG_MANUAL)
+		{
+			VMU_ClientResult("save", 0);
+		}
+		return false;
+	}
 	return true;
+}
+
+void
+SV_VMU_PollWrites(void)
+{
+	fs_vmu_write_done_t done;
+
+	while (FS_VMU_WritePoll(&done))
+	{
+		qboolean ok = (done.res.status == FS_VMU_OK);
+
+		if (done.tag == VMU_TAG_DELETE)
+		{
+			if (ok)
+			{
+				Com_Printf("VMU: deleted slot %s.\n", done.slot);
+			}
+			else
+			{
+				VMU_WriteReport(done.res.status, &done.res);
+			}
+			continue;
+		}
+
+		VMU_WriteReport(done.res.status, &done.res);
+		if (done.tag == VMU_TAG_MANUAL)
+		{
+			if (ok)
+			{
+				if (sv.state == ss_game)
+				{
+					G_VMU_SetAutosaved(true);
+				}
+				Com_Printf("Done.\n");
+			}
+			Cbuf_AddText(ok ? "ui_vmu_result save 1\n" :
+				"ui_vmu_result save 0\n");
+		}
+	}
 }
 
 typedef struct
@@ -335,6 +418,7 @@ VMU_DirFiles(void)
 	ctx.info = &info;
 
 	Music_Suspend();
+	FS_VMU_WaitWrites();
 	rc = FS_VMU_List(VMU_DirEntry, &ctx, &info);
 	Music_Resume();
 #ifdef PLATFORM_DC
@@ -461,27 +545,31 @@ SV_SaveVMU_f(void)
 	char *slot;
 	size_t ulen;
 
-	if (sv.state != ss_game)
+	if ((sv.state != ss_game) || sv.attractloop)
 	{
 		Com_Printf("You must be in a game to save.\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
 	if (Cmd_Argc() != 2)
 	{
 		Com_Printf("USAGE: savevmu <slot>\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
 	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
 	{
 		Com_Printf("VMU saves are single player only.\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
 	if ((CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))
 	{
 		Com_Printf("\nCan't savegame while dead!\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
@@ -490,6 +578,7 @@ SV_SaveVMU_f(void)
 	if (!FS_VMU_SlotSafe(slot) || FS_VMU_SlotReserved(slot))
 	{
 		Com_Printf("Bad slot (AUTO/SYS are reserved).\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
@@ -498,6 +587,7 @@ SV_SaveVMU_f(void)
 	if (!G_VMU_CanBuild())
 	{
 		Com_Printf("\nCan't savegame while dead!\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
@@ -506,16 +596,14 @@ SV_SaveVMU_f(void)
 	if (ulen == 0)
 	{
 		Com_Printf("VMU: build failed.\n");
+		VMU_ClientResult("save", 0);
 		return;
 	}
 
-	if (!VMU_WriteFile(slot, vmu_unit, ulen))
+	if (!VMU_WriteFileAsync(slot, vmu_unit, ulen, VMU_TAG_MANUAL))
 	{
 		return;
 	}
-
-	G_VMU_SetAutosaved(true);
-	Com_Printf("Done.\n");
 }
 
 /* Load: post-spawn (from CheckForSavegame) applies the pending. */
@@ -534,6 +622,7 @@ VMU_DoLoad(const char *slot, int isauto)
 	if (VMU_ReadFile(slot, &file, &flen) != 0)
 	{
 		Com_Printf("VMU: no such save.\n");
+		Cbuf_AddText("ui_vmu_result load 0\n");
 		return;
 	}
 
@@ -552,6 +641,7 @@ VMU_DoLoad(const char *slot, int isauto)
 			{
 				Com_Printf("VMU: corrupt save.\n");
 			}
+			Cbuf_AddText("ui_vmu_result load 0\n");
 
 			goto freeret;
 		}
@@ -563,6 +653,7 @@ VMU_DoLoad(const char *slot, int isauto)
 		if (mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0)
 		{
 			Com_Printf("VMU: unknown map id %d.\n", u.map_ids[i]);
+			Cbuf_AddText("ui_vmu_result load 0\n");
 			goto freeret;
 		}
 	}
@@ -616,6 +707,7 @@ VMU_DoLoad(const char *slot, int isauto)
 	if (!vmu_pending)
 	{
 		Com_Printf("VMU: out of memory.\n");
+		Cbuf_AddText("ui_vmu_result load 0\n");
 		goto freeret;
 	}
 
@@ -676,12 +768,14 @@ SV_LoadVMU_f(void)
 	if (Cmd_Argc() != 2)
 	{
 		Com_Printf("USAGE: loadvmu <slot>\n");
+		VMU_ClientResult("load", 0);
 		return;
 	}
 
 	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
 	{
 		Com_Printf("VMU saves are single player only.\n");
+		VMU_ClientResult("load", 0);
 		return;
 	}
 
@@ -690,6 +784,7 @@ SV_LoadVMU_f(void)
 	if (!FS_VMU_SlotSafe(slot))
 	{
 		Com_Printf("Bad slot.\n");
+		VMU_ClientResult("load", 0);
 		return;
 	}
 
@@ -969,7 +1064,7 @@ SV_SelfTestVMU_f(void)
 
 	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
 
-	if (!ulen || !VMU_WriteFile(VMU_TEST_SLOT, vmu_unit, ulen))
+	if (!ulen || !VMU_WriteFileSync(VMU_TEST_SLOT, vmu_unit, ulen))
 	{
 		Com_Printf("VMU selftest: save failed.\n");
 		return;
@@ -1012,6 +1107,7 @@ SV_VMUContinue_f(void)
 	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
 	{
 		Com_Printf("VMU saves are single player only.\n");
+		VMU_ClientResult("load", 0);
 		return;
 	}
 
@@ -1026,7 +1122,36 @@ SV_FinishVMU_f(void)
 {
 	static const uint8_t sys[] = { 'M', 'K', 'Q', '2', '_', 'S', 'Y', 'S', 1 };
 
-	VMU_WriteFile(FS_VMU_SYS_SLOT, sys, sizeof(sys));
+	VMU_WriteFileAsync(FS_VMU_SYS_SLOT, sys, sizeof(sys), VMU_TAG_SYS);
+}
+
+void
+SV_DelVMU_f(void)
+{
+	char *slot;
+	fs_vmu_result_t res;
+	int rc;
+
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("USAGE: vmu_del <slot>\n");
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!FS_VMU_SlotSafe(slot) || FS_VMU_SlotReserved(slot))
+	{
+		Com_Printf("Bad slot (AUTO/SYS are reserved).\n");
+		return;
+	}
+	rc = FS_VMU_DeleteFileAsync(slot, VMU_TAG_DELETE);
+	if (rc != FS_VMU_OK)
+	{
+		memset(&res, 0, sizeof(res));
+		Q_strlcpy(res.path, slot, sizeof(res.path));
+		VMU_WriteReport(rc, &res);
+		return;
+	}
+	Com_Printf("Deleting VMU save %s...\n", slot);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1215,7 +1340,7 @@ SV_VMU_PostSpawn(void)
 
 	if (ulen > 0)
 	{
-		VMU_WriteFile(VMU_AUTO_SLOT, vmu_unit, ulen);
+		VMU_WriteFileAsync(VMU_AUTO_SLOT, vmu_unit, ulen, VMU_TAG_AUTO);
 	}
 
 	return handled;

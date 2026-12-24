@@ -22,6 +22,9 @@
 
 #define FS_VMU_UNIT_FILE "MKQ2U"
 
+#define FS_VMU_WRITE_QUEUE 4
+#define FS_VMU_DONE_QUEUE 8
+
 const char *
 FS_VMU_StatusName(int status)
 {
@@ -51,6 +54,8 @@ FS_VMU_StatusName(int status)
 			return "list failed";
 		case FS_VMU_ERR_INVALID:
 			return "invalid argument";
+		case FS_VMU_ERR_NOT_FOUND:
+			return "not found";
 		default:
 			return "unknown error";
 	}
@@ -116,36 +121,191 @@ FS_VMU_SlotReserved(const char *slot)
 	return 0;
 }
 
+/* Only menu-relevant files enter the compact scan snapshot (latest Q2_
+   names plus legacy names; other card files are ignored). */
+static qboolean
+FS_VMU_ScanKeep(const char *name)
+{
+	size_t n;
+
+	if (!name || !name[0])
+	{
+		return false;
+	}
+	if (!Q_strncasecmp(name, "Q2_", 3))
+	{
+		return true;
+	}
+	if (!Q_strcasecmp(name, "AUTO") || !Q_strcasecmp(name, "MKQ2_AUTO"))
+	{
+		return true;
+	}
+	n = strlen(name);
+	if ((n == 5) && !Q_strncasecmp(name, "SLOT", 4))
+	{
+		return true;
+	}
+	return false;
+}
+
+static void
+FS_VMU_ScanEntry(void *user, const fs_vmu_entry_t *e)
+{
+	fs_vmu_scan_result_t *scan = (fs_vmu_scan_result_t *)user;
+	fs_vmu_scan_entry_t *ent;
+	mkvl_unit_t u;
+
+	if (!scan || !e)
+	{
+		return;
+	}
+	if (!FS_VMU_ScanKeep(e->name))
+	{
+		return;
+	}
+	if (scan->count >= FS_VMU_SCAN_MAX)
+	{
+		scan->truncated = 1;
+		return;
+	}
+
+	ent = &scan->entries[scan->count++];
+	memset(ent, 0, sizeof(*ent));
+	Q_strlcpy(ent->name, e->name ? e->name : "", sizeof(ent->name));
+	ent->status = e->status;
+	ent->blocks = e->blocks;
+	ent->year = e->year;
+	ent->month = e->month;
+	ent->day = e->day;
+	ent->hour = e->hour;
+	ent->min = e->min;
+	ent->map_id = -1;
+
+	if ((e->status != FS_VMU_OK) || !e->data || (e->len == 0))
+	{
+		return;
+	}
+	if ((e->len == 9) && !memcmp(e->data, "MKQ2_SYS", 8))
+	{
+		return;
+	}
+
+	Mem_Zero(&u, sizeof(u));
+	if ((mkvl_unit_parse(e->data, e->len, &u) != 0) ||
+		(u.nmaps == 0) || (u.curmap >= u.nmaps))
+	{
+		return;
+	}
+	if (u.map_ids[u.curmap] >= (uint8_t)mkvl_map_count)
+	{
+		return;
+	}
+	ent->map_id = u.map_ids[u.curmap];
+	ent->skill = u.skill;
+	ent->nmaps = u.nmaps;
+}
+
 #ifdef PLATFORM_DC
 
+#include <kos.h>
 #include <dc/maple.h>
 #include <dc/vmufs.h>
 
-#define FS_VMU_DC_AUTO "AUTO"
-#define FS_VMU_DC_SYS "MKQ2_SYS"
+#define FS_VMU_ICON_COUNT 3
+#define FS_VMU_ICON_PALETTE_BYTES 32
+#define FS_VMU_ICON_BITMAP_BYTES 512
+#define FS_VMU_ICON_FILE_BYTES (FS_VMU_ICON_PALETTE_BYTES + FS_VMU_ICON_BITMAP_BYTES)
+
+/* Animated VMS icon frames baked by cook (raw palette+bitmap .vmi files).
+   Loaded from the disc at save time; never embedded in the executable. */
+static const char *const fs_vmu_icon_paths[FS_VMU_ICON_COUNT] = {
+	"pics/m_cursor0.vmi",
+	"pics/m_cursor2.vmi",
+	"pics/m_cursor5.vmi"
+};
+
+#define FS_VMU_DC_PREFIX "Q2_"
+#define FS_VMU_DC_AUTO "Q2_AUTO"
+#define FS_VMU_DC_SYS "Q2_SYS"
+#define FS_VMU_DC_LEGACY_AUTO "AUTO"
+#define FS_VMU_DC_LEGACY_SYS "MKQ2_SYS"
+
+static int
+FS_VMU_GetPortUnit(int *port, int *unit)
+{
+	cvar_t *cv;
+	int p, u;
+
+	cv = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
+	if (!cv || strlen(cv->string) < 2)
+	{
+		return 0;
+	}
+	p = (cv->string[0] | 32) - 'a';
+	u = cv->string[1] - '0';
+	if ((p < 0) || (p > 3) || (u < 0) || (u > 5))
+	{
+		return 0;
+	}
+	if (port)
+	{
+		*port = p;
+	}
+	if (unit)
+	{
+		*unit = u;
+	}
+	return 1;
+}
+
+static maple_device_t *
+FS_VMU_DeviceByPort(int port, int unit)
+{
+	if ((port < 0) || (port > 3) || (unit < 0) || (unit > 5))
+	{
+		return NULL;
+	}
+	return maple_enum_dev(port, unit);
+}
 
 static maple_device_t *
 FS_VMU_Device(void)
 {
-	cvar_t *port;
 	int p, u;
 
-	port = Cvar_Get("vmu_port", "a1", CVAR_ARCHIVE);
-
-	if (!port || strlen(port->string) < 2)
+	if (!FS_VMU_GetPortUnit(&p, &u))
 	{
 		return NULL;
 	}
+	return FS_VMU_DeviceByPort(p, u);
+}
 
-	p = (port->string[0] | 32) - 'a';
-	u = port->string[1] - '0';
+static void
+FS_VMU_DCLegacyName(char *out, size_t outlen, const char *slot)
+{
+	size_t i;
 
-	if ((p < 0) || (p > 3) || (u < 0) || (u > 5))
+	/* Pre-Q2_ directory names, still read for card compatibility. */
+	if (!strcmp(slot, FS_VMU_AUTO_SLOT))
 	{
-		return NULL;
+		Q_strlcpy(out, FS_VMU_DC_LEGACY_AUTO, outlen);
+	}
+	else if (!strcmp(slot, "SYS"))
+	{
+		Q_strlcpy(out, FS_VMU_DC_LEGACY_SYS, outlen);
+	}
+	else
+	{
+		Q_strlcpy(out, slot, outlen);
 	}
 
-	return maple_enum_dev(p, u);
+	for (i = 0; out[i]; i++)
+	{
+		if ((out[i] >= 'a') && (out[i] <= 'z'))
+		{
+			out[i] -= 32;
+		}
+	}
 }
 
 static void
@@ -153,7 +313,8 @@ FS_VMU_DCName(char *out, size_t outlen, const char *slot)
 {
 	size_t i;
 
-	/* The slot already comes validated (charset + 12 max): uppercase only. */
+	/* Q2_-prefixed card filenames avoid colliding with other games'
+	   generic names (SLOT0/AUTO) in the BIOS file manager. */
 	if (!strcmp(slot, FS_VMU_AUTO_SLOT))
 	{
 		Q_strlcpy(out, FS_VMU_DC_AUTO, outlen);
@@ -161,6 +322,12 @@ FS_VMU_DCName(char *out, size_t outlen, const char *slot)
 	else if (!strcmp(slot, "SYS"))
 	{
 		Q_strlcpy(out, FS_VMU_DC_SYS, outlen);
+	}
+	else if ((strlen(slot) + strlen(FS_VMU_DC_PREFIX)) <=
+		VMU_FILENAME_SIZE)
+	{
+		Q_strlcpy(out, FS_VMU_DC_PREFIX, outlen);
+		Q_strlcat(out, slot, outlen);
 	}
 	else
 	{
@@ -211,6 +378,20 @@ FS_VMU_ExistingBlocks(maple_device_t *dev, const char *name)
 
 	free(dirs);
 	return blocks;
+}
+
+/* BCD byte -> decimal (0..99), -1 when not valid BCD. */
+static int
+FS_VMU_Bcd(uint8_t v)
+{
+	int hi = (v >> 4) & 0x0F;
+	int lo = v & 0x0F;
+
+	if ((hi > 9) || (lo > 9))
+	{
+		return -1;
+	}
+	return hi * 10 + lo;
 }
 
 /* Validates a raw VMS file (128 B header + icons + payload, CRC with the
@@ -268,19 +449,65 @@ FS_VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
 	return 0;
 }
 
-int
-FS_VMU_WriteFile(const char *slot, const char *label,
-		const uint8_t *data, size_t len, fs_vmu_result_t *res)
+/* Cached cooked .vmi icon frames: loaded once from the disc on the main
+   thread (FS_LoadFile) and reused for every save package build. */
+static qboolean fs_vmu_icons_loaded = false;
+static int fs_vmu_icon_count = 0;
+static uint8_t fs_vmu_icon_pal[FS_VMU_ICON_PALETTE_BYTES];
+static uint8_t fs_vmu_icon_bmp[FS_VMU_ICON_COUNT * FS_VMU_ICON_BITMAP_BYTES];
+
+static void
+FS_VMU_LoadIcons(void)
 {
-	char name[16];
+	int i;
+	void *ibuf;
+	int ilen;
+
+	if (fs_vmu_icons_loaded)
+	{
+		return;
+	}
+	fs_vmu_icons_loaded = true;
+	fs_vmu_icon_count = 0;
+
+	for (i = 0; i < FS_VMU_ICON_COUNT; i++)
+	{
+		ibuf = NULL;
+		ilen = FS_LoadFile(fs_vmu_icon_paths[i], &ibuf);
+		if ((ilen == FS_VMU_ICON_FILE_BYTES) && ibuf)
+		{
+			if (fs_vmu_icon_count == 0)
+			{
+				memcpy(fs_vmu_icon_pal, ibuf,
+					FS_VMU_ICON_PALETTE_BYTES);
+			}
+			memcpy(fs_vmu_icon_bmp +
+				(size_t)fs_vmu_icon_count * FS_VMU_ICON_BITMAP_BYTES,
+				(const uint8_t *)ibuf + FS_VMU_ICON_PALETTE_BYTES,
+				FS_VMU_ICON_BITMAP_BYTES);
+			fs_vmu_icon_count++;
+		}
+		if (ibuf)
+		{
+			FS_FreeFile(ibuf);
+		}
+	}
+}
+
+/* Builds the complete VMS package (header + icons + payload) in main-thread
+   memory. Card I/O is done later (sync here or on the worker thread). */
+static int
+FS_VMU_BuildVMS(const char *slot, const char *label,
+	const uint8_t *data, size_t len,
+	char *name, size_t name_len, char *legacy, size_t legacy_len,
+	uint8_t **packed_out, size_t *need_out, size_t *padded_out,
+	fs_vmu_result_t *res)
+{
 	char dlong[32];
 	char tmp[64];
-	maple_device_t *dev;
 	uint8_t *packed;
-	size_t need, padded, sn;
+	size_t need, maxneed, hdr, sn;
 	uint16_t crc;
-	int wr;
-	int free_blocks;
 
 	if (res)
 	{
@@ -292,26 +519,15 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 		return FS_VMU_ERR_BAD_SLOT;
 	}
 
-	FS_VMU_DCName(name, sizeof(name), slot);
-
+	FS_VMU_DCName(name, name_len, slot);
+	FS_VMU_DCLegacyName(legacy, legacy_len, slot);
 	if (res)
 	{
 		Q_strlcpy(res->path, name, sizeof(res->path));
 	}
 
-	dev = FS_VMU_Device();
-	if (!dev)
-	{
-		if (res)
-		{
-			res->status = FS_VMU_ERR_NO_CARD;
-		}
-		return FS_VMU_ERR_NO_CARD;
-	}
-
-	/* icon_cnt = 0 (placeholder; art lives in a separate file) */
-	need = 128 + len;
-	packed = Z_TagMalloc(need, TAG_SAVEGAME);
+	maxneed = 128 + (size_t)FS_VMU_ICON_COUNT * FS_VMU_ICON_BITMAP_BYTES + len;
+	packed = Z_TagMalloc(maxneed, TAG_SAVEGAME);
 	if (!packed)
 	{
 		if (res)
@@ -321,11 +537,9 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 		return FS_VMU_ERR_NO_MEM;
 	}
 
-	/* Per-slot BIOS descriptions (space-padded, no NUL: the slot always
-	   fits at the front, the map may truncate). */
-	Mem_Zero(packed, need);
-	memset(packed, ' ', 5);
-	memcpy(packed, "Q2 ", 3);
+	Mem_Zero(packed, maxneed);
+	memset(packed, ' ', 16);
+	memcpy(packed, "Q2_", 3);
 	sn = strlen(slot);
 	if (sn > 12)
 	{
@@ -350,35 +564,64 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 	memcpy(packed + 16, dlong, 32);
 	memset(packed + 48, 0, 16);
 	memcpy(packed + 48, "MAKRONCAST_Q2", 13);
-	packed[64] = 0;	/* icon_cnt */
-	packed[65] = 0;
-	packed[66] = 1;	/* anim speed */
 	packed[67] = 0;
-	packed[68] = 0;	/* EC_NONE */
+	packed[68] = 0;	/* eyecatch_type: none */
 	packed[69] = 0;
-	/* crc at 70..71 computed below */
 	packed[72] = (uint8_t)(len & 0xFF);
 	packed[73] = (uint8_t)((len >> 8) & 0xFF);
 	packed[74] = (uint8_t)((len >> 16) & 0xFF);
 	packed[75] = (uint8_t)((len >> 24) & 0xFF);
-	memcpy(packed + 128, data, len);
+
+	FS_VMU_LoadIcons();
+	if (fs_vmu_icon_count > 0)
+	{
+		memcpy(packed + 96, fs_vmu_icon_pal,
+			FS_VMU_ICON_PALETTE_BYTES);
+		memcpy(packed + 128, fs_vmu_icon_bmp,
+			(size_t)fs_vmu_icon_count * FS_VMU_ICON_BITMAP_BYTES);
+	}
+	packed[64] = (uint8_t)(fs_vmu_icon_count & 0xFF);
+	packed[65] = 0;
+	packed[66] = 8;	/* icon_anim_speed (8/30 s per frame) */
+
+	hdr = 128 + (size_t)fs_vmu_icon_count * FS_VMU_ICON_BITMAP_BYTES;
+	need = hdr + len;
+	memcpy(packed + hdr, data, len);
 
 	crc = mkvl_crc16(packed, need);
 	packed[70] = (uint8_t)(crc & 0xFF);
 	packed[71] = (uint8_t)((crc >> 8) & 0xFF);
 
-	padded = (need + 511) / 512;
 	if (res)
 	{
-		res->blocks = padded;
+		res->blocks = (need + 511) / 512;
 	}
+	if (packed_out)
+	{
+		*packed_out = packed;
+	}
+	if (need_out)
+	{
+		*need_out = need;
+	}
+	if (padded_out)
+	{
+		*padded_out = (need + 511) / 512;
+	}
+	return FS_VMU_OK;
+}
 
-	/* Overwriting reuses the file's own blocks: without this a nearly
-	   full card refuses to re-save the same slot. */
+static int
+FS_VMU_CardWrite(maple_device_t *dev, const char *name, const char *legacy,
+	const uint8_t *packed, size_t need, size_t padded,
+	fs_vmu_result_t *res)
+{
+	int wr;
+	int free_blocks;
+
 	free_blocks = vmufs_free_blocks(dev);
 	if (free_blocks + FS_VMU_ExistingBlocks(dev, name) < (int)padded)
 	{
-		Z_Free(packed);
 		if (res)
 		{
 			res->status = FS_VMU_ERR_NO_SPACE;
@@ -386,10 +629,10 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 		return FS_VMU_ERR_NO_SPACE;
 	}
 
-	wr = vmufs_write(dev, name, packed, (int)need, VMUFS_OVERWRITE);
+	wr = vmufs_write(dev, name, (void *)packed, (int)need,
+		VMUFS_OVERWRITE);
 	if (wr == -7)
 	{
-		Z_Free(packed);
 		if (res)
 		{
 			res->status = FS_VMU_ERR_NO_SPACE;
@@ -398,7 +641,6 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 	}
 	if (wr < 0)
 	{
-		Z_Free(packed);
 		if (res)
 		{
 			res->status = FS_VMU_ERR_WRITE;
@@ -406,7 +648,11 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 		return FS_VMU_ERR_WRITE;
 	}
 
-	Z_Free(packed);
+	if (strcmp(legacy, name) != 0)
+	{
+		vmufs_delete(dev, legacy);
+	}
+
 	if (res)
 	{
 		res->status = FS_VMU_OK;
@@ -415,9 +661,44 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 }
 
 int
+FS_VMU_WriteFile(const char *slot, const char *label,
+		const uint8_t *data, size_t len, fs_vmu_result_t *res)
+{
+	char name[16];
+	char legacy[16];
+	maple_device_t *dev;
+	uint8_t *packed = NULL;
+	size_t need = 0, padded = 0;
+	int rc;
+
+	rc = FS_VMU_BuildVMS(slot, label, data, len, name, sizeof(name),
+		legacy, sizeof(legacy), &packed, &need, &padded, res);
+	if (rc != FS_VMU_OK)
+	{
+		return rc;
+	}
+
+	dev = FS_VMU_Device();
+	if (!dev)
+	{
+		Z_Free(packed);
+		if (res)
+		{
+			res->status = FS_VMU_ERR_NO_CARD;
+		}
+		return FS_VMU_ERR_NO_CARD;
+	}
+
+	rc = FS_VMU_CardWrite(dev, name, legacy, packed, need, padded, res);
+	Z_Free(packed);
+	return rc;
+}
+
+int
 FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 {
 	char name[16];
+	char legacy[16];
 	maple_device_t *dev;
 	uint8_t *file = NULL;
 	int fsize = 0;
@@ -447,6 +728,19 @@ FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	rc = vmufs_read(dev, name, (void **)&file, &fsize);
 	if (rc < 0)
 	{
+		FS_VMU_DCLegacyName(legacy, sizeof(legacy), slot);
+		if (strcmp(legacy, name) != 0)
+		{
+			if (file)
+			{
+				free(file);
+				file = NULL;
+			}
+			rc = vmufs_read(dev, legacy, (void **)&file, &fsize);
+		}
+	}
+	if (rc < 0)
+	{
 		if (file)
 		{
 			free(file);
@@ -465,14 +759,15 @@ FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	return FS_VMU_OK;
 }
 
-int
-FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
+static int
+FS_VMU_ListDev(maple_device_t *dev, fs_vmu_list_cb_t cb, void *user,
+	fs_vmu_list_info_t *info)
 {
-	maple_device_t *dev;
 	vmu_dir_t *dirs = NULL;
 	int ndirs = 0;
 	int i;
 	char fn[VMU_FILENAME_SIZE + 1];
+	int cent, year, month, day, hour, min;
 
 	if (!info)
 	{
@@ -482,7 +777,6 @@ FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 	info->free_blocks = -1;
 	info->status = FS_VMU_ERR_NO_CARD;
 
-	dev = FS_VMU_Device();
 	if (!dev)
 	{
 		return FS_VMU_ERR_NO_CARD;
@@ -516,6 +810,25 @@ FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 		memset(&e, 0, sizeof(e));
 		e.name = fn;
 		e.blocks = (int)dirs[i].filesize;
+		cent = FS_VMU_Bcd(dirs[i].timestamp.cent);
+		year = FS_VMU_Bcd(dirs[i].timestamp.year);
+		month = FS_VMU_Bcd(dirs[i].timestamp.month);
+		day = FS_VMU_Bcd(dirs[i].timestamp.day);
+		hour = FS_VMU_Bcd(dirs[i].timestamp.hour);
+		min = FS_VMU_Bcd(dirs[i].timestamp.min);
+
+		if ((cent >= 0) && (year >= 0) &&
+			(month >= 1) && (month <= 12) &&
+			(day >= 1) && (day <= 31) &&
+			(hour >= 0) && (hour <= 23) &&
+			(min >= 0) && (min <= 59))
+		{
+			e.year = cent * 100 + year;
+			e.month = month;
+			e.day = day;
+			e.hour = hour;
+			e.min = min;
+		}
 
 		read_rc = vmufs_read_dirent(dev, &dirs[i], (void **)&file, &fsize);
 		if (read_rc < 0)
@@ -557,9 +870,516 @@ FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 	return FS_VMU_OK;
 }
 
+
+int
+FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
+{
+	maple_device_t *dev;
+
+	if (!info)
+	{
+		return FS_VMU_ERR_INVALID;
+	}
+	dev = FS_VMU_Device();
+	return FS_VMU_ListDev(dev, cb, user, info);
+}
+
+/* ------------------------------------------------------------------ */
+/* DC async VMU I/O thread (scan + write queue)                       */
+/* ------------------------------------------------------------------ */
+
+#define FS_VMU_THREAD_STACK (16 * 1024)
+#define FS_VMU_THREAD_SLEEP_MS 5
+
+typedef struct {
+	int state;	/* 0 free, 1 queued, 2 busy, 3 done */
+	int op;		/* 0 = write, 1 = delete */
+	int port;
+	int unit;
+	int tag;
+	char slot[16];
+	char name[16];
+	char legacy[16];
+	uint8_t *packed;
+	size_t need;
+	size_t padded;
+	fs_vmu_result_t res;
+} fs_vmu_write_job_t;
+
+typedef struct {
+	fs_vmu_write_done_t pub;
+	uint8_t *packed;
+} fs_vmu_done_internal_t;
+
+static mutex_t fs_vmu_async_lock = MUTEX_INITIALIZER;
+static kthread_t *fs_vmu_thread = NULL;
+static void *fs_vmu_thread_stack = NULL;
+static volatile qboolean fs_vmu_thread_stop = false;
+static qboolean fs_vmu_async_inited = false;
+
+static fs_vmu_write_job_t fs_vmu_jobs[FS_VMU_WRITE_QUEUE];
+static fs_vmu_done_internal_t fs_vmu_done[FS_VMU_DONE_QUEUE];
+static int fs_vmu_done_head = 0;
+static int fs_vmu_done_tail = 0;
+static int fs_vmu_done_count = 0;
+
+static qboolean fs_vmu_scan_request = false;
+static qboolean fs_vmu_scan_ready = false;
+static unsigned fs_vmu_scan_req_gen = 0;
+static int fs_vmu_scan_port = 0;
+static int fs_vmu_scan_unit = 0;
+static fs_vmu_scan_result_t fs_vmu_scan_buf;
+
+static void
+FS_VMU_ScanDevByPort(int port, int unit, fs_vmu_scan_result_t *out)
+{
+	maple_device_t *dev;
+	fs_vmu_list_info_t info;
+	int rc;
+
+	memset(out, 0, sizeof(*out));
+	out->free_blocks = -1;
+	out->status = FS_VMU_ERR_NO_CARD;
+
+	dev = FS_VMU_DeviceByPort(port, unit);
+	if (!dev)
+	{
+		return;
+	}
+
+	memset(&info, 0, sizeof(info));
+	rc = FS_VMU_ListDev(dev, FS_VMU_ScanEntry, out, &info);
+	out->status = info.status;
+	out->files = info.files;
+	out->free_blocks = info.free_blocks;
+	if (rc != FS_VMU_OK && out->status == FS_VMU_OK)
+	{
+		out->status = rc;
+	}
+}
+
+void
+FS_VMU_ScanSync(fs_vmu_scan_result_t *out)
+{
+	int p = -1, u = -1;
+
+	if (!out)
+	{
+		return;
+	}
+	if (!FS_VMU_GetPortUnit(&p, &u))
+	{
+		memset(out, 0, sizeof(*out));
+		out->free_blocks = -1;
+		out->status = FS_VMU_ERR_NO_CARD;
+		return;
+	}
+	FS_VMU_ScanDevByPort(p, u, out);
+}
+
+static void
+FS_VMU_JobRun(fs_vmu_write_job_t *job)
+{
+	maple_device_t *dev;
+
+	dev = FS_VMU_DeviceByPort(job->port, job->unit);
+	if (!dev)
+	{
+		job->res.status = FS_VMU_ERR_NO_CARD;
+		return;
+	}
+	if (job->op == 1)
+	{
+		int a = vmufs_delete(dev, job->name);
+		int b = (strcmp(job->legacy, job->name) != 0) ?
+			vmufs_delete(dev, job->legacy) : -1;
+
+		if ((a >= 0) || (b >= 0))
+		{
+			job->res.status = FS_VMU_OK;
+		}
+		else if ((a == -2) || (b == -2))
+		{
+			job->res.status = FS_VMU_ERR_WRITE;
+		}
+		else
+		{
+			job->res.status = FS_VMU_ERR_NOT_FOUND;
+		}
+		return;
+	}
+	FS_VMU_CardWrite(dev, job->name, job->legacy, job->packed,
+		job->need, job->padded, &job->res);
+}
+
+static void *
+FS_VMU_IOTask(void *param)
+{
+	(void)param;
+	CPU_SetupFPU();
+
+	while (!fs_vmu_thread_stop)
+	{
+		int wi = -1;
+		qboolean do_scan = false;
+		int scan_port = 0;
+		int scan_unit = 0;
+		unsigned scan_gen = 0;
+		int i;
+
+		mutex_lock(&fs_vmu_async_lock);
+		for (i = 0; i < FS_VMU_WRITE_QUEUE; i++)
+		{
+			if (fs_vmu_jobs[i].state == 1)
+			{
+				fs_vmu_jobs[i].state = 2;
+				wi = i;
+				break;
+			}
+		}
+		if (wi < 0 && fs_vmu_scan_request && !fs_vmu_scan_ready)
+		{
+			fs_vmu_scan_request = false;
+			do_scan = true;
+			scan_port = fs_vmu_scan_port;
+			scan_unit = fs_vmu_scan_unit;
+			scan_gen = fs_vmu_scan_req_gen;
+		}
+		mutex_unlock(&fs_vmu_async_lock);
+
+		if (wi >= 0)
+		{
+			FS_VMU_JobRun(&fs_vmu_jobs[wi]);
+			mutex_lock(&fs_vmu_async_lock);
+			fs_vmu_jobs[wi].state = 3;
+			mutex_unlock(&fs_vmu_async_lock);
+			continue;
+		}
+
+		if (do_scan)
+		{
+			FS_VMU_ScanDevByPort(scan_port, scan_unit, &fs_vmu_scan_buf);
+			fs_vmu_scan_buf.seq = scan_gen;
+			mutex_lock(&fs_vmu_async_lock);
+			fs_vmu_scan_ready = true;
+			mutex_unlock(&fs_vmu_async_lock);
+			continue;
+		}
+
+		thd_sleep(FS_VMU_THREAD_SLEEP_MS);
+	}
+	return NULL;
+}
+
+static int
+FS_VMU_AsyncInit(void)
+{
+	kthread_attr_t tattr;
+
+	if (fs_vmu_async_inited)
+	{
+		return fs_vmu_thread ? 0 : -1;
+	}
+	fs_vmu_async_inited = true;
+
+	fs_vmu_thread_stack = Mem_Alloc(FS_VMU_THREAD_STACK);
+	if (!fs_vmu_thread_stack)
+	{
+		fs_vmu_async_inited = false;
+		return -1;
+	}
+
+	memset(&tattr, 0, sizeof(tattr));
+	tattr.create_detached = 0;
+	tattr.stack_size = FS_VMU_THREAD_STACK;
+	tattr.stack_ptr = fs_vmu_thread_stack;
+	tattr.prio = PRIO_DEFAULT;
+	tattr.label = "vmu";
+	fs_vmu_thread_stop = false;
+	fs_vmu_thread = thd_create_ex(&tattr, FS_VMU_IOTask, NULL);
+	if (!fs_vmu_thread)
+	{
+		Mem_Free(fs_vmu_thread_stack);
+		fs_vmu_thread_stack = NULL;
+		fs_vmu_async_inited = false;
+		return -1;
+	}
+	return 0;
+}
+
+static void
+FS_VMU_DrainDone(void)
+{
+	int i;
+
+	mutex_lock(&fs_vmu_async_lock);
+	for (i = 0; i < FS_VMU_WRITE_QUEUE; i++)
+	{
+		if ((fs_vmu_jobs[i].state == 3) &&
+			(fs_vmu_done_count < FS_VMU_DONE_QUEUE))
+		{
+			fs_vmu_done_internal_t *d = &fs_vmu_done[fs_vmu_done_tail];
+
+			d->pub.res = fs_vmu_jobs[i].res;
+			d->pub.tag = fs_vmu_jobs[i].tag;
+			Q_strlcpy(d->pub.slot, fs_vmu_jobs[i].slot,
+				sizeof(d->pub.slot));
+			d->packed = fs_vmu_jobs[i].packed;
+			fs_vmu_jobs[i].packed = NULL;
+			fs_vmu_jobs[i].state = 0;
+			fs_vmu_done_tail =
+				(fs_vmu_done_tail + 1) % FS_VMU_DONE_QUEUE;
+			fs_vmu_done_count++;
+		}
+	}
+	mutex_unlock(&fs_vmu_async_lock);
+}
+
+int
+FS_VMU_ScanAsync(void)
+{
+	int p = -1, u = -1;
+	unsigned gen;
+
+	if (FS_VMU_AsyncInit() != 0)
+	{
+		return -1;
+	}
+	FS_VMU_GetPortUnit(&p, &u);
+
+	mutex_lock(&fs_vmu_async_lock);
+	fs_vmu_scan_port = p;
+	fs_vmu_scan_unit = u;
+	fs_vmu_scan_req_gen++;
+	gen = fs_vmu_scan_req_gen;
+	fs_vmu_scan_request = true;
+	mutex_unlock(&fs_vmu_async_lock);
+	return (int)gen;
+}
+
+int
+FS_VMU_ScanPoll(fs_vmu_scan_result_t *out)
+{
+	int got = 0;
+
+	if (!out)
+	{
+		return 0;
+	}
+	mutex_lock(&fs_vmu_async_lock);
+	if (fs_vmu_scan_ready)
+	{
+		memcpy(out, &fs_vmu_scan_buf, sizeof(*out));
+		fs_vmu_scan_ready = false;
+		got = 1;
+	}
+	mutex_unlock(&fs_vmu_async_lock);
+	return got;
+}
+
+int
+FS_VMU_WriteFileAsync(const char *slot, const char *label,
+	const uint8_t *data, size_t len, int tag)
+{
+	char name[16];
+	char legacy[16];
+	uint8_t *packed = NULL;
+	size_t need = 0, padded = 0;
+	fs_vmu_result_t res;
+	int p = -1, u = -1;
+	int rc;
+	int i;
+	int tries = 0;
+
+	if (FS_VMU_AsyncInit() != 0)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
+
+	memset(&res, 0, sizeof(res));
+	rc = FS_VMU_BuildVMS(slot, label, data, len, name, sizeof(name),
+		legacy, sizeof(legacy), &packed, &need, &padded, &res);
+	if (rc != FS_VMU_OK)
+	{
+		return rc;
+	}
+
+	FS_VMU_GetPortUnit(&p, &u);
+
+	for (;;)
+	{
+		FS_VMU_DrainDone();
+		mutex_lock(&fs_vmu_async_lock);
+		for (i = 0; i < FS_VMU_WRITE_QUEUE; i++)
+		{
+			if (fs_vmu_jobs[i].state == 0)
+			{
+				fs_vmu_write_job_t *job = &fs_vmu_jobs[i];
+
+				memset(job, 0, sizeof(*job));
+				job->state = 1;
+				job->port = p;
+				job->unit = u;
+				job->tag = tag;
+				Q_strlcpy(job->slot, slot, sizeof(job->slot));
+				Q_strlcpy(job->name, name, sizeof(job->name));
+				Q_strlcpy(job->legacy, legacy, sizeof(job->legacy));
+				job->packed = packed;
+				job->need = need;
+				job->padded = padded;
+				job->res = res;
+				mutex_unlock(&fs_vmu_async_lock);
+				return FS_VMU_OK;
+			}
+		}
+		mutex_unlock(&fs_vmu_async_lock);
+
+		tries++;
+		if (tries > 2000)
+		{
+			Z_Free(packed);
+			return FS_VMU_ERR_NO_MEM;
+		}
+		thd_sleep(1);
+	}
+}
+
+int
+FS_VMU_WritePoll(fs_vmu_write_done_t *done)
+{
+	fs_vmu_done_internal_t d;
+	int got = 0;
+
+	if (!done)
+	{
+		return 0;
+	}
+	FS_VMU_DrainDone();
+
+	mutex_lock(&fs_vmu_async_lock);
+	if (fs_vmu_done_count > 0)
+	{
+		d = fs_vmu_done[fs_vmu_done_head];
+		fs_vmu_done[fs_vmu_done_head].packed = NULL;
+		fs_vmu_done_head =
+			(fs_vmu_done_head + 1) % FS_VMU_DONE_QUEUE;
+		fs_vmu_done_count--;
+		got = 1;
+	}
+	mutex_unlock(&fs_vmu_async_lock);
+
+	if (got)
+	{
+		*done = d.pub;
+		if (d.packed)
+		{
+			Z_Free(d.packed);
+		}
+		return 1;
+	}
+	return 0;
+}
+
+int
+FS_VMU_DeleteFileAsync(const char *slot, int tag)
+{
+	char name[16];
+	char legacy[16];
+	fs_vmu_result_t res;
+	int p = -1, u = -1;
+	int i;
+	int tries = 0;
+
+	if (!slot || !slot[0] || !FS_VMU_SlotSafe(slot))
+	{
+		return FS_VMU_ERR_BAD_SLOT;
+	}
+	if (FS_VMU_AsyncInit() != 0)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
+	FS_VMU_DCName(name, sizeof(name), slot);
+	FS_VMU_DCLegacyName(legacy, sizeof(legacy), slot);
+	FS_VMU_GetPortUnit(&p, &u);
+
+	for (;;)
+	{
+		FS_VMU_DrainDone();
+		mutex_lock(&fs_vmu_async_lock);
+		for (i = 0; i < FS_VMU_WRITE_QUEUE; i++)
+		{
+			if (fs_vmu_jobs[i].state == 0)
+			{
+				fs_vmu_write_job_t *job = &fs_vmu_jobs[i];
+
+				memset(job, 0, sizeof(*job));
+				job->state = 1;
+				job->op = 1;
+				job->port = p;
+				job->unit = u;
+				job->tag = tag;
+				Q_strlcpy(job->slot, slot, sizeof(job->slot));
+				Q_strlcpy(job->name, name, sizeof(job->name));
+				Q_strlcpy(job->legacy, legacy, sizeof(job->legacy));
+				memset(&res, 0, sizeof(res));
+				Q_strlcpy(res.path, name, sizeof(res.path));
+				res.status = FS_VMU_ERR_INVALID;
+				job->res = res;
+				mutex_unlock(&fs_vmu_async_lock);
+				return FS_VMU_OK;
+			}
+		}
+		mutex_unlock(&fs_vmu_async_lock);
+
+		tries++;
+		if (tries > 2000)
+		{
+			return FS_VMU_ERR_NO_MEM;
+		}
+		thd_sleep(1);
+	}
+}
+
+void
+FS_VMU_WaitWrites(void)
+{
+	int i;
+	qboolean busy;
+
+	if (!fs_vmu_async_inited)
+	{
+		return;
+	}
+
+	for (;;)
+	{
+		FS_VMU_DrainDone();
+		busy = false;
+		mutex_lock(&fs_vmu_async_lock);
+		for (i = 0; i < FS_VMU_WRITE_QUEUE; i++)
+		{
+			int st = fs_vmu_jobs[i].state;
+			if ((st == 1) || (st == 2))
+			{
+				busy = true;
+				break;
+			}
+		}
+		mutex_unlock(&fs_vmu_async_lock);
+		if (!busy)
+		{
+			break;
+		}
+		thd_sleep(1);
+	}
+}
+
+
 #else /* !PLATFORM_DC: PC sidecar under <gamedir>/save/<slot>/MKQ2U */
 
 #include <dirent.h>
+#include <sys/stat.h>
+#include <time.h>
 
 static void
 FS_VMU_SlotPath(char *out, size_t outlen, const char *slot)
@@ -686,6 +1506,9 @@ int
 FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 {
 	char dirpath[MAX_OSPATH];
+	char path[MAX_OSPATH];
+	struct stat st;
+	struct tm *tm;
 	DIR *d;
 	struct dirent *e;
 
@@ -729,6 +1552,19 @@ FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 		ent.data = file;
 		ent.len = flen;
 		ent.blocks = (int)((128 + 512 + flen + 511) / 512);
+		FS_VMU_SlotPath(path, sizeof(path), e->d_name);
+		if (stat(path, &st) == 0)
+		{
+			tm = localtime(&st.st_mtime);
+			if (tm)
+			{
+				ent.year = tm->tm_year + 1900;
+				ent.month = tm->tm_mon + 1;
+				ent.day = tm->tm_mday;
+				ent.hour = tm->tm_hour;
+				ent.min = tm->tm_min;
+			}
+		}
 		info->files++;
 		if (cb)
 		{
@@ -740,6 +1576,133 @@ FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info)
 	closedir(d);
 	return FS_VMU_OK;
 }
+
+/* PC async APIs: local sidecar reads/writes are fast and synchronous. */
+static fs_vmu_write_done_t fs_vmu_pc_done[FS_VMU_DONE_QUEUE];
+static int fs_vmu_pc_done_head = 0;
+static int fs_vmu_pc_done_tail = 0;
+static int fs_vmu_pc_done_count = 0;
+
+void
+FS_VMU_ScanSync(fs_vmu_scan_result_t *out)
+{
+	fs_vmu_list_info_t info;
+
+	if (!out)
+	{
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	out->free_blocks = -1;
+	out->status = FS_VMU_ERR_LIST;
+	memset(&info, 0, sizeof(info));
+	info.free_blocks = -1;
+	FS_VMU_List(FS_VMU_ScanEntry, out, &info);
+	out->status = info.status;
+	out->files = info.files;
+	out->free_blocks = info.free_blocks;
+}
+
+int
+FS_VMU_ScanAsync(void)
+{
+	return -1;
+}
+
+int
+FS_VMU_ScanPoll(fs_vmu_scan_result_t *out)
+{
+	(void)out;
+	return 0;
+}
+
+int
+FS_VMU_WriteFileAsync(const char *slot, const char *label,
+	const uint8_t *data, size_t len, int tag)
+{
+	fs_vmu_result_t res;
+	fs_vmu_write_done_t *d;
+	int rc;
+
+	rc = FS_VMU_WriteFile(slot, label, data, len, &res);
+	if (rc != FS_VMU_OK)
+	{
+		return rc;
+	}
+	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
+	d = &fs_vmu_pc_done[fs_vmu_pc_done_tail];
+	memset(d, 0, sizeof(*d));
+	d->res = res;
+	d->tag = tag;
+	Q_strlcpy(d->slot, slot ? slot : "", sizeof(d->slot));
+	fs_vmu_pc_done_tail =
+		(fs_vmu_pc_done_tail + 1) % FS_VMU_DONE_QUEUE;
+	fs_vmu_pc_done_count++;
+	return FS_VMU_OK;
+}
+
+int
+FS_VMU_WritePoll(fs_vmu_write_done_t *done)
+{
+	if (!done || (fs_vmu_pc_done_count <= 0))
+	{
+		return 0;
+	}
+	*done = fs_vmu_pc_done[fs_vmu_pc_done_head];
+	fs_vmu_pc_done_head =
+		(fs_vmu_pc_done_head + 1) % FS_VMU_DONE_QUEUE;
+	fs_vmu_pc_done_count--;
+	return 1;
+}
+
+int
+FS_VMU_DeleteFileAsync(const char *slot, int tag)
+{
+	char path[MAX_OSPATH];
+	fs_vmu_write_done_t *d;
+	fs_vmu_result_t res;
+	int rc;
+
+	if (!slot || !slot[0] || !FS_VMU_SlotSafe(slot))
+	{
+		return FS_VMU_ERR_BAD_SLOT;
+	}
+	FS_VMU_SlotPath(path, sizeof(path), slot);
+	memset(&res, 0, sizeof(res));
+	Q_strlcpy(res.path, path, sizeof(res.path));
+	if (remove(path) == 0)
+	{
+		res.status = FS_VMU_OK;
+		rc = FS_VMU_OK;
+	}
+	else
+	{
+		return FS_VMU_ERR_NOT_FOUND;
+	}
+	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
+	d = &fs_vmu_pc_done[fs_vmu_pc_done_tail];
+	memset(d, 0, sizeof(*d));
+	d->res = res;
+	d->tag = tag;
+	Q_strlcpy(d->slot, slot, sizeof(d->slot));
+	fs_vmu_pc_done_tail =
+		(fs_vmu_pc_done_tail + 1) % FS_VMU_DONE_QUEUE;
+	fs_vmu_pc_done_count++;
+	return rc;
+}
+
+
+void
+FS_VMU_WaitWrites(void)
+{
+}
+
 
 #endif /* PLATFORM_DC */
 

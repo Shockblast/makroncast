@@ -21,7 +21,9 @@ there is a single definition of the DC/PC asset set.
 
 from dataclasses import dataclass
 
-from model.formats import STANDALONE_PICS
+from model.formats import (
+    STANDALONE_PICS, VMU_ICON_PICS, VMU_ICON_EXT,
+)
 
 DEFAULT_VIEW = "dc"
 
@@ -131,6 +133,7 @@ def parse_only(value) -> tuple[str, ...]:
 
 __all__ = [
     "DEFAULT_VIEW", "SYNC_GROUPS", "SYNC_GROUP_ORDER", "PICS_METADATA",
-    "ATLAS_DEF", "FUSEMAP_JSON_SUFFIX", "STANDALONE_PICS", "ViewSpec",
+    "ATLAS_DEF", "FUSEMAP_JSON_SUFFIX", "STANDALONE_PICS",
+    "VMU_ICON_PICS", "VMU_ICON_EXT", "ViewSpec",
     "DC_VIEW", "PC_VIEW", "VIEWS", "get_view", "other_view", "parse_only",
 ]

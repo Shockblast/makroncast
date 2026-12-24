@@ -1,5 +1,6 @@
 #include "../../common/header/common.h"
 #include "../hal_system.h"
+#include "../filesystem/header/filesystem.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -70,6 +71,8 @@ void Sys_Error(const char *error, ...)
 	Com_LogFlushClose();
 #endif
 
+	/* Give queued async VMU writes a chance to finish before dying. */
+	FS_VMU_WaitWrites();
 	OS_Error(string);
 	abort();
 }
@@ -83,6 +86,7 @@ void Sys_Quit(void)
 	extern void MEM_PrintPeaks(void);
 	MEM_PrintPeaks();
 #endif
+	FS_VMU_WaitWrites();
 	OS_Quit();
 	exit(0);
 }

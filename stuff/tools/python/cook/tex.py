@@ -7,7 +7,10 @@ from pathlib import Path
 import config
 from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
-from model.formats import TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite, is_blob_shadow
+from model.formats import (
+    TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite, is_blob_shadow,
+    VMU_ICON_EXT,
+)
 
 
 def _to_container_path(host_path: str) -> str:
@@ -631,6 +634,8 @@ def cmd_cook_tex(flags: dict):
             targets["PVR"] = {".pvr"}
         if dxt:
             targets["DDS"] = {".dds"}
+        if png or pvr:
+            targets["VMU-ICON"] = {VMU_ICON_EXT}
         if targets:
             for label, exts in targets.items():
                 _remove_by_ext(staging_dir, exts, label)
@@ -640,6 +645,10 @@ def cmd_cook_tex(flags: dict):
         _convert_wal_to_png(staging_dir, jobs, force=force)
         _convert_pcx_to_png(staging_dir, jobs, force=force)
         _convert_tga_to_png(staging_dir, jobs, force=force)
+
+    if png or pvr:
+        from cook.vmuicon import cook_vmu_icons
+        cook_vmu_icons(staging_dir, force=force)
 
     for subdir in TEX_COOK_SUBDIRS:
         full = os.path.join(staging_dir, subdir)

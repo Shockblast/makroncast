@@ -161,8 +161,9 @@ def direct_cdi_path(minimal: bool, rend: str, type_: str, snd: str = "aica") -> 
 
 
 def _minimal_boot_refresh_candidates() -> list:
+    from model.formats import VMU_ICON_PICS, VMU_ICON_EXT
     cfg = config.cfg
-    return [
+    items = [
         (cfg.ASSETS_DIR / "default.cfg", "baseq2/default.cfg"),
         (cfg.ASSETS_DIR / "maps.lst", "baseq2/maps.lst"),
         (cfg.CFG_MKDC_DEV, "baseq2/mkdc_dev.menu"),
@@ -170,6 +171,14 @@ def _minimal_boot_refresh_candidates() -> list:
         (cfg.CFG_MKQ2, "baseq2/mkq2.cfg"),
         (cfg.ASSETS_DIR / "textures/glow.list", "baseq2/textures/glow.list"),
     ]
+    # Tiny cooked VMU icon frames: refresh alongside boot files so
+    # --update-bin never ships a binary expecting .vmi with a stale tree.
+    for name in VMU_ICON_PICS:
+        items.append((
+            cfg.ASSETS_DIR / f"pics/{name}{VMU_ICON_EXT}",
+            f"baseq2/pics/{name}{VMU_ICON_EXT}",
+        ))
+    return items
 
 
 def _refresh_minimal_boot_files(stage: Path, patterns) -> int:

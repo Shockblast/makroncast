@@ -607,6 +607,16 @@ on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
   and frees the string arena, dangling every tracked pointer).
 - `src/server/sv_savevmu.c` — server transport: unit stash in zone (≤8 maps, evict-oldest),
   VMU file I/O, console commands; never fatal on missing VMU/blocks/errors.
+  DC card names are `Q2_SLOT0..7`, `Q2_AUTO`, `Q2_SYS`; legacy unprefixed
+  names stay readable and are removed on overwrite. Writes and menu scans
+  run on a 16 KiB-stack worker thread (`fs_vmu.c`, mailbox, 4-write queue)
+  so the menu/runtime stay responsive; `SV_Frame` drains completions and
+  `FS_VMU_WaitWrites()` flushes before loads/quit.
+- Animated VMS icon: `cook/vmuicon.py` bakes `pics/m_cursor{0,2,5}.vmi`
+  (32 B ARGB4444 palette + 512 B 4bpp bitmap) from the m_cursor PNGs;
+  the DC `pics` view ships them loose and `fs_vmu.c` loads them with
+  `FS_LoadFile` when writing a save (3 frames, `icon_cnt=3`). No icon
+  bitmaps embedded in the executable.
 - `src/client/vmu_q2.xbm` — 48×32 1-bit save icon art.
 - Reference lab outside the hot path: `stuff/experiments/vmulab/` (SPEC, codec, KOS VMS
   simulator, world simulator, `dump.py` inspector against real `MKQ2U` + `.bsp`).

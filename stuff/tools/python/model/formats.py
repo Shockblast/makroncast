@@ -79,6 +79,13 @@ STANDALONE_PICS = frozenset({
     "quit", "conback", "victory", "colormap", "inventory", "conchars", "help",
 })
 
+# Animated VMU save icon frames (cook/vmuicon.py bakes raw .vmi from these
+# pics; shipped loose on DC so fs_vmu.c builds the VMS header at runtime
+# without embedding bitmaps in the executable).
+VMU_ICON_PICS = ("m_cursor0", "m_cursor2", "m_cursor5")
+VMU_ICON_EXT = ".vmi"
+VMU_ICON_SIZE = 32
+
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 
 PROTECTED_PATTERNS = [

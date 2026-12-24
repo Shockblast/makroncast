@@ -2,6 +2,13 @@
 #include "header/local.h"
 #include "../header/screen.h"
 #include "../../common/header/metrics.h"
+#include "../../common/header/vmusave.h"
+#include "../../backends/filesystem/header/filesystem.h"
+
+static void UI_VMU_RefreshMenu(menuFrameWork_t *menu);
+static void UI_Confirm_Draw(menuFrameWork_t *menu);
+static void UI_LoadAction_Draw(menuFrameWork_t *menu);
+static qboolean IsConfirmKey(int key);
 
 
 uiStatic_t uis;
@@ -151,6 +158,933 @@ void UI_PushMenu(menuFrameWork_t *menu) {
 
 	menu->scroll = 0;
 	menu_stack[menu_depth++] = menu;
+
+	if (menu->name && (!strcmp(menu->name, "loadgame") ||
+		!strcmp(menu->name, "savegame")))
+	{
+		UI_VMU_RefreshMenu(menu);
+	}
+}
+
+/* ================= VMU slot labels (load/save menus) =================
+   The script declares one action per manual slot (SLOT0..SLOT7) plus
+   the AUTO continue entry. Every time the menu opens or "refresh list"
+   runs, fill their labels from the card/save listing so the player can
+   see what is on the VMU and which slot is free. */
+
+typedef struct {
+	qboolean listed;
+	qboolean ok;
+	char map[32];
+	int year;
+	int month;
+	int day;
+	int hour;
+	int min;
+	int blocks;
+} ui_vmu_slot_t;
+
+typedef struct {
+	ui_vmu_slot_t auto_slot;
+	ui_vmu_slot_t slots[8];
+	int status;
+	int files;
+	int free_blocks;
+} ui_vmu_scan_t;
+
+static fs_vmu_scan_result_t ui_vmu_cache;
+static qboolean ui_vmu_cache_valid = false;
+static qboolean ui_vmu_scan_pending = false;
+static int ui_vmu_delete_pending = -1;
+static unsigned ui_vmu_delete_gen = 0;
+static char ui_vmu_delete_slot[16];
+
+static void
+UI_VMU_Convert(const fs_vmu_scan_result_t *res, ui_vmu_scan_t *scan)
+{
+	int i;
+
+	memset(scan, 0, sizeof(*scan));
+	if (!res)
+	{
+		return;
+	}
+	scan->status = res->status;
+	scan->files = res->files;
+	scan->free_blocks = res->free_blocks;
+
+	for (i = 0; i < res->count; i++)
+	{
+		const fs_vmu_scan_entry_t *e = &res->entries[i];
+		ui_vmu_slot_t *dst = NULL;
+		const char *name = e->name;
+		size_t nlen = strlen(name);
+		char pfx[5];
+		char pfx7[8];
+
+		Q_strlcpy(pfx, name, sizeof(pfx));
+		Q_strlcpy(pfx7, name, sizeof(pfx7));
+
+		if (!Q_stricmp(name, FS_VMU_AUTO_SLOT) ||
+			!Q_stricmp(name, "MKQ2_AUTO") ||
+			!Q_stricmp(name, "Q2_AUTO"))
+		{
+			dst = &scan->auto_slot;
+		}
+		else if ((nlen == 5) && !Q_stricmp(pfx, "SLOT") &&
+			(name[4] >= '0') && (name[4] <= '7'))
+		{
+			dst = &scan->slots[name[4] - '0'];
+		}
+		else if ((nlen == 8) && !Q_stricmp(pfx7, "Q2_SLOT") &&
+			(name[7] >= '0') && (name[7] <= '7'))
+		{
+			dst = &scan->slots[name[7] - '0'];
+		}
+		else
+		{
+			continue;
+		}
+
+		dst->listed = true;
+		dst->year = e->year;
+		dst->month = e->month;
+		dst->day = e->day;
+		dst->hour = e->hour;
+		dst->min = e->min;
+		dst->blocks = e->blocks;
+
+		if ((e->status != FS_VMU_OK) || (e->map_id < 0))
+		{
+			continue;
+		}
+		dst->ok = true;
+		if ((e->map_id >= 0) && (e->map_id < mkvl_map_count))
+		{
+			Q_strlcpy(dst->map, mkvl_map_names[e->map_id],
+				sizeof(dst->map));
+		}
+		else
+		{
+			Q_strlcpy(dst->map, "?", sizeof(dst->map));
+		}
+	}
+}
+
+static void
+UI_VMU_SetLabel(menuCommon_t *item, const char *text)
+{
+	char *copy;
+
+	if (!item || !text)
+	{
+		return;
+	}
+
+	copy = UI_CopyString(text);
+
+	if (!copy)
+	{
+		return;
+	}
+
+	if (item->name)
+	{
+		Z_Free(item->name);
+	}
+
+	item->name = copy;
+}
+
+static const char *
+UI_VMU_SlotText(const ui_vmu_slot_t *s)
+{
+	if (!s->listed)
+	{
+		return "empty";
+	}
+
+	if (!s->ok)
+	{
+		return "bad save";
+	}
+
+	return s->map[0] ? s->map : "save";
+}
+
+static void
+UI_VMU_DateText(const ui_vmu_slot_t *s, char *out, size_t cap)
+{
+	out[0] = 0;
+
+	if ((s->year >= 1970) && (s->month >= 1) && (s->month <= 12) &&
+		(s->day >= 1) && (s->day <= 31) &&
+		(s->hour >= 0) && (s->hour <= 23) &&
+		(s->min >= 0) && (s->min <= 59))
+	{
+		Com_sprintf(out, cap, "%02d/%02d %02d:%02d",
+			s->day, s->month, s->hour, s->min);
+	}
+}
+
+static qboolean
+UI_VMU_IsRefreshCmd(const char *cmd)
+{
+	while (cmd && (*cmd == ' '))
+	{
+		cmd++;
+	}
+	if (!cmd)
+	{
+		return false;
+	}
+	return (!strncmp(cmd, "ui_vmu_refresh", 14) ||
+		!strncmp(cmd, "menu_vmu_refresh", 16));
+}
+
+static int
+UI_VMU_CmdSlot(const char *cmd)
+{
+	const char *p = NULL;
+
+	if (!cmd)
+	{
+		return -1;
+	}
+	if (!strncmp(cmd, "loadvmu SLOT", 12))
+	{
+		p = cmd + 12;
+	}
+	else if (!strncmp(cmd, "savevmu SLOT", 12))
+	{
+		p = cmd + 12;
+	}
+	else if (!strncmp(cmd, "ui_vmu_save SLOT", 16))
+	{
+		p = cmd + 16;
+	}
+	else if (!strncmp(cmd, "ui_vmu_load SLOT", 16))
+	{
+		p = cmd + 16;
+	}
+	if (!p || (p[0] < '0') || (p[0] > '7'))
+	{
+		return -1;
+	}
+	return p[0] - '0';
+}
+
+static void
+UI_VMU_ApplyLabels(menuFrameWork_t *menu, const ui_vmu_scan_t *scan,
+	qboolean scanning)
+{
+	menuCommon_t *it;
+	menuAction_t *a;
+	const char *cmd;
+	char buf[64];
+	char date[16];
+	int i;
+	int slot;
+
+	if (!menu || !scan || !menu->name)
+	{
+		return;
+	}
+	if (strcmp(menu->name, "loadgame") && strcmp(menu->name, "savegame"))
+	{
+		return;
+	}
+
+	for (i = 0; i < menu->nitems; i++)
+	{
+		it = (menuCommon_t *)menu->items[i];
+
+		if (!it || (it->type != MTYPE_ACTION))
+		{
+			continue;
+		}
+
+		a = (menuAction_t *)it;
+		cmd = a->cmd;
+
+		if (!cmd)
+		{
+			continue;
+		}
+
+		if (UI_VMU_IsRefreshCmd(cmd))
+		{
+#ifdef PLATFORM_DC
+			if (scanning)
+			{
+				Q_strlcpy(buf, "refresh list (scanning...)",
+					sizeof(buf));
+			}
+			else if ((scan->status == FS_VMU_OK) &&
+				(scan->free_blocks >= 0))
+			{
+				Com_sprintf(buf, sizeof(buf),
+					"refresh list (%d free)",
+					scan->free_blocks);
+			}
+			else if (scan->status == FS_VMU_ERR_NO_CARD)
+			{
+				Q_strlcpy(buf, "refresh list (no card)",
+					sizeof(buf));
+			}
+			else
+			{
+				Q_strlcpy(buf, "refresh list (error)",
+					sizeof(buf));
+			}
+#else
+			Q_strlcpy(buf, "refresh list", sizeof(buf));
+#endif
+			UI_VMU_SetLabel(it, buf);
+		}
+		else if (strstr(cmd, "vmu_continue"))
+		{
+			if (!scan->auto_slot.listed)
+			{
+				Q_strlcpy(buf, "AUTO: no save", sizeof(buf));
+			}
+			else if (!scan->auto_slot.ok)
+			{
+				Q_strlcpy(buf, "AUTO: bad save", sizeof(buf));
+			}
+			else
+			{
+				UI_VMU_DateText(&scan->auto_slot, date,
+					sizeof(date));
+				if (date[0])
+				{
+					Com_sprintf(buf, sizeof(buf),
+						"AUTO: %s %db %s",
+						UI_VMU_SlotText(&scan->auto_slot),
+						scan->auto_slot.blocks, date);
+				}
+				else
+				{
+					Com_sprintf(buf, sizeof(buf),
+						"AUTO: %s %db",
+						UI_VMU_SlotText(&scan->auto_slot),
+						scan->auto_slot.blocks);
+				}
+			}
+			UI_VMU_SetLabel(it, buf);
+		}
+		else if ((slot = UI_VMU_CmdSlot(cmd)) >= 0)
+		{
+			UI_VMU_DateText(&scan->slots[slot], date, sizeof(date));
+
+			if (scan->slots[slot].listed &&
+				scan->slots[slot].ok)
+			{
+				if (date[0])
+				{
+					Com_sprintf(buf, sizeof(buf),
+						"slot %d: %s %db %s", slot,
+						UI_VMU_SlotText(&scan->slots[slot]),
+						scan->slots[slot].blocks, date);
+				}
+				else
+				{
+					Com_sprintf(buf, sizeof(buf),
+						"slot %d: %s %db", slot,
+						UI_VMU_SlotText(&scan->slots[slot]),
+						scan->slots[slot].blocks);
+				}
+			}
+			else if (scan->slots[slot].listed)
+			{
+				Com_sprintf(buf, sizeof(buf),
+					"slot %d: bad save %db", slot,
+					scan->slots[slot].blocks);
+			}
+			else
+			{
+				Com_sprintf(buf, sizeof(buf),
+					"slot %d: empty", slot);
+			}
+			UI_VMU_SetLabel(it, buf);
+		}
+	}
+}
+
+static void
+UI_VMU_RefreshMenu(menuFrameWork_t *menu)
+{
+	ui_vmu_scan_t scan;
+	fs_vmu_scan_result_t res;
+
+	if (!menu || !menu->name)
+	{
+		return;
+	}
+	if (strcmp(menu->name, "loadgame") && strcmp(menu->name, "savegame"))
+	{
+		return;
+	}
+
+	if (ui_vmu_cache_valid)
+	{
+		UI_VMU_Convert(&ui_vmu_cache, &scan);
+		UI_VMU_ApplyLabels(menu, &scan, false);
+	}
+
+#ifdef PLATFORM_DC
+	if (FS_VMU_ScanAsync() > 0)
+	{
+		int i;
+
+		ui_vmu_scan_pending = true;
+		/* Only touch the refresh row: keep cached slot labels on screen
+		   until the worker publishes the new snapshot. */
+		for (i = 0; i < menu->nitems; i++)
+		{
+			menuCommon_t *it = (menuCommon_t *)menu->items[i];
+
+			if (it && (it->type == MTYPE_ACTION))
+			{
+				menuAction_t *a = (menuAction_t *)it;
+				if (UI_VMU_IsRefreshCmd(a->cmd))
+				{
+					UI_VMU_SetLabel(it, "refresh list (scanning...)");
+				}
+			}
+		}
+		return;
+	}
+#endif
+
+	FS_VMU_ScanSync(&res);
+	ui_vmu_cache = res;
+	ui_vmu_cache_valid = true;
+	ui_vmu_scan_pending = false;
+	UI_VMU_Convert(&ui_vmu_cache, &scan);
+	UI_VMU_ApplyLabels(menu, &scan, false);
+}
+
+static void
+UI_VMU_PollScan(void)
+{
+	fs_vmu_scan_result_t res;
+	ui_vmu_scan_t scan;
+	menuFrameWork_t *active;
+
+	if (!ui_vmu_scan_pending)
+	{
+		return;
+	}
+	if (!FS_VMU_ScanPoll(&res))
+	{
+		return;
+	}
+
+	ui_vmu_cache = res;
+	ui_vmu_cache_valid = true;
+	ui_vmu_scan_pending = false;
+
+	if (ui_vmu_delete_pending >= 0)
+	{
+#ifdef PLATFORM_DC
+		if (ui_vmu_delete_gen && (res.seq < ui_vmu_delete_gen))
+		{
+			/* Stale pre-delete snapshot: wait for the requested scan. */
+			ui_vmu_scan_pending = true;
+		}
+		else
+#endif
+		{
+			UI_VMU_Convert(&ui_vmu_cache, &scan);
+			if (scan.slots[ui_vmu_delete_pending].listed)
+			{
+				S_StartLocalSound("misc/keytry.wav");
+			}
+			else
+			{
+				S_StartLocalSound("misc/power2.wav");
+			}
+			ui_vmu_delete_pending = -1;
+			ui_vmu_delete_gen = 0;
+		}
+	}
+
+	if (menu_depth <= 0)
+	{
+		return;
+	}
+	active = menu_stack[menu_depth - 1];
+	if (!active || !active->name)
+	{
+		return;
+	}
+	if (strcmp(active->name, "loadgame") && strcmp(active->name, "savegame"))
+	{
+		return;
+	}
+	UI_VMU_Convert(&ui_vmu_cache, &scan);
+	UI_VMU_ApplyLabels(active, &scan, false);
+}
+
+/* ---------------- confirmation / load-action modals ---------------- */
+
+static menuFrameWork_t ui_confirm_menu;
+static menuAction_t ui_confirm_no;
+static menuAction_t ui_confirm_yes;
+static void *ui_confirm_items[2];
+static char ui_confirm_no_cmd[] = "popmenu";
+static char ui_confirm_yes_cmd[160];
+static char ui_confirm_line1[64];
+static char ui_confirm_line2[64];
+static char ui_confirm_line3[80];
+
+static menuFrameWork_t ui_load_menu;
+static menuAction_t ui_load_act_load;
+static menuAction_t ui_load_act_delete;
+static void *ui_load_items[2];
+static char ui_load_cmd_load[128];
+static char ui_load_cmd_delete[128];
+static char ui_load_line1[64];
+static char ui_load_line2[96];
+
+static char ui_load_slot[16];
+static qboolean ui_load_pending = false;
+static unsigned ui_load_start = 0;
+#define UI_LOAD_SOUND_MS 2150
+
+static int
+UI_VMU_SlotIndex(const char *slot)
+{
+	if (!slot || Q_strncasecmp(slot, "SLOT", 4) ||
+		(slot[4] < '0') || (slot[4] > '7') || (slot[5] != 0))
+	{
+		return -1;
+	}
+	return slot[4] - '0';
+}
+
+static void
+UI_VMU_SlotDetail(const ui_vmu_slot_t *info, char *out, size_t cap)
+{
+	char date[16];
+
+	if (!out || !cap)
+	{
+		return;
+	}
+	out[0] = 0;
+	if (!info || !info->listed)
+	{
+		Q_strlcpy(out, "Existing save will be lost.", cap);
+		return;
+	}
+	if (!info->ok)
+	{
+		Q_strlcpy(out, "Existing save is unreadable.", cap);
+		return;
+	}
+
+	UI_VMU_DateText(info, date, sizeof(date));
+	if (info->map[0] && date[0])
+	{
+		Com_sprintf(out, cap, "%s %db %s", info->map,
+			info->blocks, date);
+	}
+	else if (info->map[0])
+	{
+		Com_sprintf(out, cap, "%s %db", info->map, info->blocks);
+	}
+	else
+	{
+		Q_strlcpy(out, "Existing save will be lost.", cap);
+	}
+}
+
+static void
+UI_ConfirmInit(void)
+{
+	if (ui_confirm_menu.items)
+	{
+		return;
+	}
+	memset(&ui_confirm_menu, 0, sizeof(ui_confirm_menu));
+	memset(&ui_confirm_no, 0, sizeof(ui_confirm_no));
+	memset(&ui_confirm_yes, 0, sizeof(ui_confirm_yes));
+	memset(ui_confirm_items, 0, sizeof(ui_confirm_items));
+
+	ui_confirm_no.generic.type = MTYPE_ACTION;
+	ui_confirm_no.generic.name = "NO";
+	ui_confirm_no.cmd = ui_confirm_no_cmd;
+
+	ui_confirm_yes.generic.type = MTYPE_ACTION;
+	ui_confirm_yes.generic.name = "YES";
+	ui_confirm_yes.cmd = ui_confirm_yes_cmd;
+
+	ui_confirm_items[0] = &ui_confirm_no.generic;
+	ui_confirm_items[1] = &ui_confirm_yes.generic;
+
+	ui_confirm_menu.name = "confirm";
+	ui_confirm_menu.cursorName = "glyph";
+	ui_confirm_menu.items = ui_confirm_items;
+	ui_confirm_menu.nitems = 2;
+	ui_confirm_menu.confirm_modal = true;
+	ui_confirm_menu.draw = UI_Confirm_Draw;
+	ui_confirm_menu.compact = true;
+	ui_confirm_menu.grid_cols = 1;
+}
+
+static void
+UI_PushConfirmDialog(const char *line1, const char *line2, const char *line3,
+	const char *yes_cmd)
+{
+	UI_ConfirmInit();
+	Q_strlcpy(ui_confirm_line1, line1 ? line1 : "",
+		sizeof(ui_confirm_line1));
+	Q_strlcpy(ui_confirm_line2, line2 ? line2 : "",
+		sizeof(ui_confirm_line2));
+	Q_strlcpy(ui_confirm_line3, line3 ? line3 : "",
+		sizeof(ui_confirm_line3));
+	Q_strlcpy(ui_confirm_yes_cmd, yes_cmd ? yes_cmd : "popmenu",
+		sizeof(ui_confirm_yes_cmd));
+	ui_confirm_menu.cursor = 0; /* default NO */
+	UI_PushMenu(&ui_confirm_menu);
+	S_StartLocalSound("misc/comp_up.wav");
+}
+
+static void
+UI_PushConfirm(int slot, const char *slot_arg, const ui_vmu_slot_t *info)
+{
+	char line2[64];
+	char yes_cmd[160];
+
+	Q_strlcpy(ui_confirm_line1, "Are you sure?", sizeof(ui_confirm_line1));
+	if (slot >= 0)
+	{
+		Com_sprintf(line2, sizeof(line2), "Overwrite slot %d?", slot);
+	}
+	else
+	{
+		Q_strlcpy(line2, "Overwrite this slot?", sizeof(line2));
+	}
+	UI_VMU_SlotDetail(info, ui_confirm_line3, sizeof(ui_confirm_line3));
+	Com_sprintf(yes_cmd, sizeof(yes_cmd),
+		"popmenu; savevmu %s; ui_vmu_refresh",
+		(slot_arg && slot_arg[0]) ? slot_arg : "SLOT0");
+	UI_PushConfirmDialog(ui_confirm_line1, line2, ui_confirm_line3, yes_cmd);
+}
+
+static void
+UI_LoadActionInit(void)
+{
+	if (ui_load_menu.items)
+	{
+		return;
+	}
+	memset(&ui_load_menu, 0, sizeof(ui_load_menu));
+	memset(&ui_load_act_load, 0, sizeof(ui_load_act_load));
+	memset(&ui_load_act_delete, 0, sizeof(ui_load_act_delete));
+	memset(ui_load_items, 0, sizeof(ui_load_items));
+
+	ui_load_act_load.generic.type = MTYPE_ACTION;
+	ui_load_act_load.generic.name = "load";
+	ui_load_act_load.cmd = ui_load_cmd_load;
+
+	ui_load_act_delete.generic.type = MTYPE_ACTION;
+	ui_load_act_delete.generic.name = "delete";
+	ui_load_act_delete.cmd = ui_load_cmd_delete;
+
+	ui_load_items[0] = &ui_load_act_load.generic;
+	ui_load_items[1] = &ui_load_act_delete.generic;
+
+	ui_load_menu.name = "loadaction";
+	ui_load_menu.cursorName = "glyph";
+	ui_load_menu.items = ui_load_items;
+	ui_load_menu.nitems = 2;
+	ui_load_menu.confirm_modal = true;
+	ui_load_menu.draw = UI_LoadAction_Draw;
+	ui_load_menu.compact = true;
+	ui_load_menu.grid_cols = 1;
+}
+
+static void
+UI_PushLoadAction(int slot, const char *slot_arg, const ui_vmu_slot_t *info)
+{
+	char detail[80];
+	char line2[96];
+
+	UI_LoadActionInit();
+	Q_strlcpy(ui_load_line1, "Load game?", sizeof(ui_load_line1));
+	UI_VMU_SlotDetail(info, detail, sizeof(detail));
+	if (slot >= 0)
+	{
+		Com_sprintf(line2, sizeof(line2), "slot %d: %s", slot, detail);
+	}
+	else
+	{
+		Q_strlcpy(line2, detail, sizeof(line2));
+	}
+	Q_strlcpy(ui_load_line2, line2, sizeof(ui_load_line2));
+
+	Com_sprintf(ui_load_cmd_load, sizeof(ui_load_cmd_load),
+		"popmenu; ui_vmu_start_load %s",
+		(slot_arg && slot_arg[0]) ? slot_arg : "SLOT0");
+	Com_sprintf(ui_load_cmd_delete, sizeof(ui_load_cmd_delete),
+		"ui_vmu_ask_delete %s",
+		(slot_arg && slot_arg[0]) ? slot_arg : "SLOT0");
+
+	ui_load_menu.cursor = 0; /* default load */
+	UI_PushMenu(&ui_load_menu);
+	S_StartLocalSound("misc/comp_up.wav");
+}
+
+static void
+UI_VMU_Save_f(void)
+{
+	const char *slot;
+	char cmd[160];
+	int idx = -1;
+	ui_vmu_scan_t scan;
+	ui_vmu_slot_t *info = NULL;
+	qboolean occupied = true;
+
+	if (Cmd_Argc() < 2)
+	{
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!slot || !slot[0])
+	{
+		return;
+	}
+	ui_load_pending = false;
+	idx = UI_VMU_SlotIndex(slot);
+
+	if ((idx >= 0) && ui_vmu_cache_valid)
+	{
+		UI_VMU_Convert(&ui_vmu_cache, &scan);
+		info = &scan.slots[idx];
+		occupied = info->listed;
+	}
+
+	if (!occupied)
+	{
+		Com_sprintf(cmd, sizeof(cmd),
+			"savevmu %s; ui_vmu_refresh", slot);
+		Cbuf_AddText(cmd);
+		Cbuf_AddText("\n");
+		return;
+	}
+
+	UI_PushConfirm(idx, slot, info);
+}
+
+static void
+UI_VMU_Load_f(void)
+{
+	const char *slot;
+	int idx;
+	ui_vmu_scan_t scan;
+	ui_vmu_slot_t *info = NULL;
+	qboolean valid = false;
+
+	if (Cmd_Argc() < 2)
+	{
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!slot || !slot[0])
+	{
+		return;
+	}
+	ui_load_pending = false;
+	idx = UI_VMU_SlotIndex(slot);
+	if ((idx >= 0) && ui_vmu_cache_valid)
+	{
+		UI_VMU_Convert(&ui_vmu_cache, &scan);
+		info = &scan.slots[idx];
+		valid = (info->listed && info->ok);
+	}
+	if (!valid)
+	{
+		S_StartLocalSound("misc/keytry.wav");
+		return;
+	}
+	UI_PushLoadAction(idx, slot, info);
+}
+
+static void
+UI_VMU_StartLoad_f(void)
+{
+	const char *slot;
+
+	if (Cmd_Argc() < 2)
+	{
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!slot || !slot[0])
+	{
+		return;
+	}
+	Q_strlcpy(ui_load_slot, slot, sizeof(ui_load_slot));
+	ui_load_pending = true;
+	ui_load_start = (unsigned)cls.realtime;
+	S_StartLocalSound("misc/tele_up.wav");
+}
+
+static void
+UI_VMU_AskDelete_f(void)
+{
+	const char *slot;
+	char line2[64];
+	char yes_cmd[160];
+	int idx;
+	ui_vmu_scan_t scan;
+	ui_vmu_slot_t *info = NULL;
+
+	if (Cmd_Argc() < 2)
+	{
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!slot || !slot[0])
+	{
+		return;
+	}
+	idx = UI_VMU_SlotIndex(slot);
+	if ((idx >= 0) && ui_vmu_cache_valid)
+	{
+		UI_VMU_Convert(&ui_vmu_cache, &scan);
+		info = &scan.slots[idx];
+	}
+	if (idx >= 0)
+	{
+		Com_sprintf(line2, sizeof(line2), "Delete slot %d?", idx);
+	}
+	else
+	{
+		Q_strlcpy(line2, "Delete this slot?", sizeof(line2));
+	}
+	UI_VMU_SlotDetail(info, ui_confirm_line3, sizeof(ui_confirm_line3));
+	Com_sprintf(yes_cmd, sizeof(yes_cmd),
+		"popmenu; popmenu; vmu_del %s; ui_vmu_delete_wait %s",
+		slot, slot);
+	UI_PushConfirmDialog("Are you sure?", line2, ui_confirm_line3, yes_cmd);
+}
+
+static void
+UI_VMU_DeleteWait_f(void)
+{
+	const char *slot;
+	int idx;
+
+	if (Cmd_Argc() < 2)
+	{
+		return;
+	}
+	slot = Cmd_Argv(1);
+	if (!slot || !slot[0])
+	{
+		return;
+	}
+	idx = UI_VMU_SlotIndex(slot);
+	Q_strlcpy(ui_vmu_delete_slot, slot, sizeof(ui_vmu_delete_slot));
+	ui_vmu_delete_pending = idx;
+	ui_vmu_delete_gen = 0;
+	if (menu_depth > 0)
+	{
+		UI_VMU_RefreshMenu(menu_stack[menu_depth - 1]);
+	}
+#ifdef PLATFORM_DC
+	{
+		int gen = FS_VMU_ScanAsync();
+		if (gen > 0)
+		{
+			ui_vmu_delete_gen = (unsigned)gen;
+			return;
+		}
+	}
+#endif
+	/* PC / sync fallback: cache is already refreshed. */
+	{
+		ui_vmu_scan_t scan;
+		UI_VMU_Convert(&ui_vmu_cache, &scan);
+		if (scan.slots[idx].listed)
+		{
+			S_StartLocalSound("misc/keytry.wav");
+		}
+		else
+		{
+			S_StartLocalSound("misc/power2.wav");
+		}
+		ui_vmu_delete_pending = -1;
+	}
+}
+
+static void
+UI_VMU_Result_f(void)
+{
+	const char *action = NULL;
+	const char *sound = NULL;
+	int ok = 0;
+
+	if (Cmd_Argc() < 3)
+	{
+		return;
+	}
+	action = Cmd_Argv(1);
+	ok = atoi(Cmd_Argv(2));
+	if (!Q_stricmp(action, "save"))
+	{
+		sound = ok ? "misc/keyuse.wav" : "misc/keytry.wav";
+	}
+	else if (!Q_stricmp(action, "delete"))
+	{
+		sound = ok ? "misc/power2.wav" : "misc/keytry.wav";
+	}
+	else if (!Q_stricmp(action, "load") && !ok)
+	{
+		sound = "misc/keytry.wav";
+	}
+	if (sound)
+	{
+		S_StartLocalSound(sound);
+	}
+}
+
+static void
+UI_VMU_PollPendingLoad(void)
+{
+	char cmd[64];
+
+	if (!ui_load_pending)
+	{
+		return;
+	}
+	if ((unsigned)(cls.realtime - ui_load_start) < UI_LOAD_SOUND_MS)
+	{
+		return;
+	}
+	ui_load_pending = false;
+	Com_sprintf(cmd, sizeof(cmd), "loadvmu %s", ui_load_slot);
+	Cbuf_AddText(cmd);
+	Cbuf_AddText("\n");
+}
+
+void
+UI_VMU_RefreshActive(void)
+{
+	if (menu_depth > 0)
+	{
+		UI_VMU_RefreshMenu(menu_stack[menu_depth - 1]);
+	}
+}
+
+static void
+UI_VMU_Refresh_f(void)
+{
+	UI_VMU_RefreshActive();
 }
 
 void UI_PopMenu(void) {
@@ -160,6 +1094,9 @@ void UI_PopMenu(void) {
 	
 	if (menu_depth == 0) {
 		cls.key_dest = key_game;
+		ui_load_pending = false;
+		ui_vmu_delete_pending = -1;
+		ui_vmu_delete_gen = 0;
 
 		// Unpause
 		cvar_t *maxclients = Cvar_Get("maxclients", "1", 0);
@@ -186,6 +1123,380 @@ static void Draw_String(int x, int y, const char *s, int char_w) {
 	if (!s) return;
 	float scale = SCR_GetMenuTextScale();
 	R_DrawStringRow(x, y, s, strlen(s), scale, (int)(char_w * scale), 0);
+}
+
+static int
+UI_ResolveCursor(const char *spec, char *pic, size_t piccap, float ts,
+	int *w, int *h)
+{
+	int pw = 0;
+	int ph = 0;
+	int frame = 0;
+	int n = 0;
+
+	*w = 0;
+	*h = 0;
+	if (pic && piccap)
+	{
+		pic[0] = 0;
+	}
+	if (!spec || !spec[0] || !strcmp(spec, "none"))
+	{
+		return 0;
+	}
+	if (!strcmp(spec, "glyph"))
+	{
+		*w = (int)(8.0f * ts);
+		*h = (int)(8.0f * ts);
+		return 1;
+	}
+
+	n = (int)strlen(spec);
+	while ((n > 0) && (spec[n - 1] >= '0') && (spec[n - 1] <= '9'))
+	{
+		n--;
+	}
+	if ((n > 0) && (n < 60) && pic && piccap)
+	{
+		frame = (int)(uis.realtime / 100) % 15;
+		if (n > (int)piccap - 8)
+		{
+			n = (int)piccap - 8;
+		}
+		memcpy(pic, spec, n);
+		pic[n] = 0;
+		Com_sprintf(pic + n, piccap - n, "%d", frame);
+		R_DrawGetPicSize(&pw, &ph, pic);
+		if ((pw <= 0) && (frame > 0))
+		{
+			Com_sprintf(pic + n, piccap - n, "0");
+			R_DrawGetPicSize(&pw, &ph, pic);
+		}
+		if (pw > 0)
+		{
+			*w = (int)(pw * ts);
+			*h = (int)(ph * ts);
+			return 2;
+		}
+		pic[0] = 0;
+	}
+
+	*w = (int)(strlen(spec) * 8.0f * ts);
+	*h = (int)(8.0f * ts);
+	return 3;
+}
+
+static void
+UI_Confirm_Draw(menuFrameWork_t *menu)
+{
+	const char *lines[8];
+	const char *spec = NULL;
+	char pic[64];
+	char opts[32];
+	int ctype = 0;
+	int cw = 0;
+	int chh = 0;
+	int n = 0;
+	int i = 0;
+	int maxw = 0;
+	int rows = 0;
+	int cols = 0;
+	int opt_cells = 0;
+	int opt_row = 0;
+	int opt_block_w = 0;
+	int opt_block_x = 0;
+	int opts_x = 0;
+	float ts = SCR_GetMenuTextScale();
+	int cell = (int)(8.0f * ts);
+	int gap = 0;
+	int boxw = 0;
+	int boxh = 0;
+	int bx = 0;
+	int by = 0;
+	int r = 0;
+	int c = 0;
+	qboolean selected_yes = false;
+	int curx = 0;
+	int cury = 0;
+
+	if (!menu)
+	{
+		return;
+	}
+	if (cell < 1)
+	{
+		cell = 1;
+	}
+	gap = cell;
+
+	lines[n++] = ui_confirm_line1;
+	lines[n++] = ui_confirm_line2;
+	if (ui_confirm_line3[0])
+	{
+		lines[n++] = ui_confirm_line3;
+	}
+
+	spec = menu->cursorName ? menu->cursorName : uis.cursorText;
+	ctype = UI_ResolveCursor(spec, pic, sizeof(pic), ts, &cw, &chh);
+	Q_strlcpy(opts, "no      yes", sizeof(opts));
+	opt_row = n + 2;
+	opt_block_w = cw + (cw > 0 ? gap : 0) + (int)strlen(opts) * cell;
+	opt_cells = (opt_block_w + cell - 1) / cell;
+
+	for (i = 0; i < n; i++)
+	{
+		int len = (int)strlen(lines[i]);
+		if (len > maxw)
+		{
+			maxw = len;
+		}
+	}
+	if (opt_cells > maxw)
+	{
+		maxw = opt_cells;
+	}
+
+	cols = maxw + 4;
+	rows = n + 4;
+	boxw = cols * cell;
+	boxh = rows * cell;
+	bx = (viddef.width - boxw) / 2;
+	by = (viddef.height - boxh) / 2;
+	if (bx < 0)
+	{
+		bx = 0;
+	}
+	if (by < 0)
+	{
+		by = 0;
+	}
+
+	R_DrawFill(bx, by, boxw, boxh, 0);
+
+	for (r = 0; r < rows; r++)
+	{
+		for (c = 0; c < cols; c++)
+		{
+			int glyph;
+
+			if (r == 0)
+			{
+				glyph = (c == 0) ? 1 : (c == cols - 1) ? 3 : 2;
+			}
+			else if (r == rows - 1)
+			{
+				glyph = (c == 0) ? 7 : (c == cols - 1) ? 9 : 8;
+			}
+			else
+			{
+				glyph = (c == 0) ? 4 : (c == cols - 1) ? 6 : 5;
+			}
+			R_DrawCharScaled(bx + c * cell, by + r * cell, glyph, ts);
+		}
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		int len = (int)strlen(lines[i]);
+		int tx = bx + ((cols - len) / 2) * cell;
+		int ty = by + (i + 1) * cell;
+		if (len > 0)
+		{
+			Draw_String(tx, ty, lines[i], 8);
+		}
+	}
+
+	opt_block_x = bx + (boxw - opt_block_w) / 2;
+	if (opt_block_x < bx + cell)
+	{
+		opt_block_x = bx + cell;
+	}
+	opts_x = opt_block_x + cw + (cw > 0 ? gap : 0);
+	Draw_String(opts_x, by + opt_row * cell, opts, 8);
+
+	if (ctype > 0)
+	{
+		/* YES starts 8 cells into "no      yes". */
+		selected_yes = (menu->cursor == 1);
+		if (selected_yes)
+		{
+			curx = opts_x + 8 * cell - gap - cw;
+		}
+		else
+		{
+			curx = opt_block_x;
+		}
+		cury = by + opt_row * cell + (cell - chh) / 2;
+		if (cury < by + opt_row * cell)
+		{
+			cury = by + opt_row * cell;
+		}
+		if (ctype == 1)
+		{
+			R_DrawCharScaled(curx, cury, 12 + ((uis.realtime / 250) & 1), ts);
+		}
+		else if (ctype == 2)
+		{
+			R_DrawPicScaled(curx, cury, pic, ts);
+		}
+		else
+		{
+			Draw_String(curx, cury, spec, 8);
+		}
+	}
+}
+
+static void
+UI_LoadAction_Draw(menuFrameWork_t *menu)
+{
+	const char *lines[4];
+	const char *spec = NULL;
+	const char *labels[2] = { "load", "delete" };
+	char pic[64];
+	int ctype = 0;
+	int cw = 0;
+	int chh = 0;
+	int n = 0;
+	int i = 0;
+	int maxw = 0;
+	int rows = 0;
+	int cols = 0;
+	int opt_cells = 0;
+	int opt_block_w = 0;
+	int opt_block_x = 0;
+	int opt_x = 0;
+	float ts = SCR_GetMenuTextScale();
+	int cell = (int)(8.0f * ts);
+	int gap = 0;
+	int boxw = 0;
+	int boxh = 0;
+	int bx = 0;
+	int by = 0;
+	int r = 0;
+	int c = 0;
+	int curx = 0;
+	int cury = 0;
+	int sel = 0;
+
+	if (!menu)
+	{
+		return;
+	}
+	if (cell < 1)
+	{
+		cell = 1;
+	}
+	gap = cell;
+
+	lines[n++] = ui_load_line1;
+	if (ui_load_line2[0])
+	{
+		lines[n++] = ui_load_line2;
+	}
+
+	spec = menu->cursorName ? menu->cursorName : uis.cursorText;
+	ctype = UI_ResolveCursor(spec, pic, sizeof(pic), ts, &cw, &chh);
+	opt_block_w = cw + (cw > 0 ? gap : 0) + 6 * cell;
+	opt_cells = (opt_block_w + cell - 1) / cell;
+
+	for (i = 0; i < n; i++)
+	{
+		int len = (int)strlen(lines[i]);
+		if (len > maxw)
+		{
+			maxw = len;
+		}
+	}
+	if (opt_cells > maxw)
+	{
+		maxw = opt_cells;
+	}
+
+	cols = maxw + 4;
+	rows = n + 5;
+	boxw = cols * cell;
+	boxh = rows * cell;
+	bx = (viddef.width - boxw) / 2;
+	by = (viddef.height - boxh) / 2;
+	if (bx < 0)
+	{
+		bx = 0;
+	}
+	if (by < 0)
+	{
+		by = 0;
+	}
+
+	R_DrawFill(bx, by, boxw, boxh, 0);
+
+	for (r = 0; r < rows; r++)
+	{
+		for (c = 0; c < cols; c++)
+		{
+			int glyph;
+
+			if (r == 0)
+			{
+				glyph = (c == 0) ? 1 : (c == cols - 1) ? 3 : 2;
+			}
+			else if (r == rows - 1)
+			{
+				glyph = (c == 0) ? 7 : (c == cols - 1) ? 9 : 8;
+			}
+			else
+			{
+				glyph = (c == 0) ? 4 : (c == cols - 1) ? 6 : 5;
+			}
+			R_DrawCharScaled(bx + c * cell, by + r * cell, glyph, ts);
+		}
+	}
+
+	for (i = 0; i < n; i++)
+	{
+		int len = (int)strlen(lines[i]);
+		int tx = bx + ((cols - len) / 2) * cell;
+		int ty = by + (i + 1) * cell;
+		if (len > 0)
+		{
+			Draw_String(tx, ty, lines[i], 8);
+		}
+	}
+
+	opt_block_x = bx + (boxw - opt_block_w) / 2;
+	if (opt_block_x < bx + cell)
+	{
+		opt_block_x = bx + cell;
+	}
+	opt_x = opt_block_x + cw + (cw > 0 ? gap : 0);
+
+	for (i = 0; i < 2; i++)
+	{
+		int ty = by + (n + 2 + i) * cell;
+		Draw_String(opt_x, ty, labels[i], 8);
+	}
+
+	if (ctype > 0)
+	{
+		sel = (menu->cursor == 1) ? 1 : 0;
+		curx = opt_block_x;
+		cury = by + (n + 2 + sel) * cell + (cell - chh) / 2;
+		if (cury < by + (n + 2 + sel) * cell)
+		{
+			cury = by + (n + 2 + sel) * cell;
+		}
+		if (ctype == 1)
+		{
+			R_DrawCharScaled(curx, cury, 12 + ((uis.realtime / 250) & 1), ts);
+		}
+		else if (ctype == 2)
+		{
+			R_DrawPicScaled(curx, cury, pic, ts);
+		}
+		else
+		{
+			Draw_String(curx, cury, spec, 8);
+		}
+	}
 }
 
 // ========================================================================
@@ -2038,6 +3349,9 @@ void UI_ForceMenuOff(void) {
 	while (menu_depth > 0) {
 		menu_depth--;
 	}
+	ui_load_pending = false;
+	ui_vmu_delete_pending = -1;
+	ui_vmu_delete_gen = 0;
 	cls.key_dest = key_game;
 	Key_MarkAllUp(); 
 	
@@ -2115,6 +3429,13 @@ void UI_Init(void) {
 	Cmd_AddCommand("menu_key", UI_Menu_Key_f);
 	Cmd_AddCommand("menu_info", UI_Menu_Info_f);
 	Cmd_AddCommand("forcemenuoff", UI_ForceMenuOff);
+	Cmd_AddCommand("ui_vmu_refresh", UI_VMU_Refresh_f);
+	Cmd_AddCommand("ui_vmu_save", UI_VMU_Save_f);
+	Cmd_AddCommand("ui_vmu_load", UI_VMU_Load_f);
+	Cmd_AddCommand("ui_vmu_start_load", UI_VMU_StartLoad_f);
+	Cmd_AddCommand("ui_vmu_ask_delete", UI_VMU_AskDelete_f);
+	Cmd_AddCommand("ui_vmu_delete_wait", UI_VMU_DeleteWait_f);
+	Cmd_AddCommand("ui_vmu_result", UI_VMU_Result_f);
 }
 
 void UI_Shutdown(void) {
@@ -2123,6 +3444,8 @@ void UI_Shutdown(void) {
 
 void UI_Draw(void) {
 	Metrics_Begin("M_Draw");
+	UI_VMU_PollPendingLoad();
+	UI_VMU_PollScan();
 	if (menu_depth <= 0) {
 		Metrics_End();
 		return;
@@ -2137,6 +3460,16 @@ void UI_Draw(void) {
 	
 	// Ensure draw pointer is set (hack fix for now, should set in parser)
 	if (!active->draw) active->draw = Menu_Draw;
+
+	if (active->confirm_modal && menu_depth > 1)
+	{
+		menuFrameWork_t *under = menu_stack[menu_depth - 2];
+		if (under)
+		{
+			if (!under->draw) under->draw = Menu_Draw;
+			under->draw(under);
+		}
+	}
 	
 	active->draw(active);
 	Metrics_End();
@@ -2215,6 +3548,49 @@ void UI_Key_Event(int key) {
 	menuSound_t s = QMS_NOTHANDLED;
 	if (menu_depth <= 0) return;
 	active = menu_stack[menu_depth - 1];
+
+	if (active->confirm_modal)
+	{
+		if (key == K_ESCAPE || key == K_BTN_EAST || key == K_BTN_BACK)
+		{
+			UI_PopMenu();
+			S_StartLocalSound("misc/menu3.wav");
+			return;
+		}
+		if (key == K_UPARROW || key == K_DOWNARROW ||
+			key == K_LEFTARROW || key == K_RIGHTARROW ||
+			key == K_DPAD_UP || key == K_DPAD_DOWN ||
+			key == K_DPAD_LEFT || key == K_DPAD_RIGHT)
+		{
+			active->cursor = (active->cursor == 0) ? 1 : 0;
+			S_StartLocalSound("misc/menu2.wav");
+			return;
+		}
+		if (IsConfirmKey(key))
+		{
+			qboolean silent = false;
+
+			if ((active->cursor >= 0) && (active->cursor < active->nitems))
+			{
+				menuAction_t *a = (menuAction_t *)active->items[active->cursor];
+				if (a && a->cmd)
+				{
+					if (strstr(a->cmd, "ui_vmu_ask_delete") ||
+						strstr(a->cmd, "ui_vmu_start_load"))
+					{
+						silent = true;
+					}
+					Cbuf_AddText(a->cmd);
+					Cbuf_AddText("\n");
+				}
+			}
+			if (!silent)
+			{
+				S_StartLocalSound("misc/menu1.wav");
+			}
+		}
+		return;
+	}
 
 	// Handle key assignment before navigation/back handling so every key
 	// (including D-pad, controller B/Back and triggers) can be captured.
@@ -2310,6 +3686,13 @@ void UI_Key_Event(int key) {
 		}
 	}
 
+	if ((s == QMS_IN) && (item->type == MTYPE_ACTION)) {
+		menuAction_t *a = (menuAction_t *)item;
+		if (a->cmd && (!strncmp(a->cmd, "ui_vmu_save ", 12) ||
+			!strncmp(a->cmd, "ui_vmu_load ", 12))) {
+			s = QMS_SILENT; /* modal/result sound plays instead */
+		}
+	}
 	if (s == QMS_BEEP || s == QMS_MOVE) {
 		S_StartLocalSound("misc/menu2.wav");
 	} else if (s == QMS_IN) {
