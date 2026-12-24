@@ -212,6 +212,42 @@ void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 
 /*
 =============
+R_MarkLightsEntity
+
+Marks surfaces of an inline brush model (elevators, trains, doors) for a
+dynamic light. The submodel BSP stays in map coordinates; the entity
+transform moves it at render time. Fold the light origin into the entity's
+model space first, matching the projection used by the Q3 blob pass and
+R_AddDynamicLights -- otherwise a moved brush is tested against its
+spawn-pose geometry and a light near the current pose never marks it.
+=============
+*/
+void R_MarkLightsEntity(const entity_t *ent, dlight_t *light, int bit,
+	mnode_t *node, int lightframecount, marksurfacelights_t mark_surface_lights)
+{
+	dlight_t local;
+	vec3_t forward, right, up, tmp;
+
+	local = *light;
+	if (ent)
+	{
+		VectorSubtract(light->origin, ent->origin, local.origin);
+
+		if (ent->angles[0] || ent->angles[1] || ent->angles[2])
+		{
+			AngleVectors(ent->angles, forward, right, up);
+			VectorCopy(local.origin, tmp);
+			local.origin[0] = DotProduct(tmp, forward);
+			local.origin[1] = -DotProduct(tmp, right);
+			local.origin[2] = DotProduct(tmp, up);
+		}
+	}
+
+	R_MarkLights(&local, bit, node, lightframecount, mark_surface_lights);
+}
+
+/*
+=============
 R_PushDlights
 
 Marks the world surfaces that are lit by dynamic lights.

@@ -1073,6 +1073,9 @@ typedef void (*marksurfacelights_t)(dlight_t *light, int bit, mnode_t *node,
 	int lightframecount);
 extern void R_MarkLights(dlight_t *light, int bit, mnode_t *node, int lightframecount,
 	marksurfacelights_t mark_surface_lights);
+extern void R_MarkLightsEntity(const entity_t *ent, dlight_t *light, int bit,
+	mnode_t *node, int lightframecount,
+	marksurfacelights_t mark_surface_lights);
 extern struct image_s *R_TextureAnimation(const entity_t *currententity,
 	const mtexinfo_t *tex);
 extern mtexinfo_t *R_TextureAnimationFrame(const mtexinfo_t *tex, int frame);
