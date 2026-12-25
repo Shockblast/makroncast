@@ -127,7 +127,7 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
   `--prune-other` (implies `--prune`) also deletes the other platform's
   exclusive formats in the selected groups (`dds`/`wav`/`ogg` on DC,
   `pvr`/`adpcm` on PC; including the blob-shadow skin). `q2stuff` cook inputs
-  (blob_shadow, crosshair, flares/sprites+maps JSON, glow.pk3, spinner2,
+  (blob_shadow, crosshair, flares/sprites+maps JSON, glow.zip, spinner2,
   quake_sound) are staged into `assets/` at unpack completion and at cook
   start, before atlas and texture conversion; configs/bench/mapfixes stay
   in sync/cook-mcbsp.

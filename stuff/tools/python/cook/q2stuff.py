@@ -8,7 +8,7 @@ pipeline produces .png/.pvr/.dds for it:
   crosshair/        -> models/crosshair/
   flares/sprites/   -> sprites/                 (f_flare*, f_lens*)
   flares/maps/      -> maps/*.json              (curated flare source)
-  glow/glow.pk3     -> <zip entries at root>    (glow skins/_glow textures)
+  glow/glow.zip     -> <zip entries at root>    (glow skins/_glow textures)
   spinner2/         -> models/items/keys/spinner2/ + pics/k_dataspin2.png
                        (via cook.spinner2 materializer)
   quake_sound/      -> sound/world/quake_{start,mid,end}.wav
@@ -63,13 +63,13 @@ def _copy_tree_if_newer(src_dir: Path, dst_dir: Path, tag: str,
     return copied
 
 
-def _stage_glow_pk3(pk3_path: Path, staging: Path, dry_run: bool = False,
+def _stage_glow_zip(zip_path: Path, staging: Path, dry_run: bool = False,
                     force: bool = False) -> int:
-    if not pk3_path.is_file():
-        print(f"  [Q2STUFF] glow: {pk3_path} not found")
+    if not zip_path.is_file():
+        print(f"  [Q2STUFF] glow: {zip_path} not found")
         return 0
     extracted = skipped = 0
-    with zipfile.ZipFile(str(pk3_path)) as zf:
+    with zipfile.ZipFile(str(zip_path)) as zf:
         for zi in zf.infolist():
             name = zi.filename.replace("\\", "/")
             if not name or name.endswith("/"):
@@ -101,7 +101,7 @@ def _stage_glow_pk3(pk3_path: Path, staging: Path, dry_run: bool = False,
             except OSError:
                 pass
     verb = "would extract" if dry_run else "extracted"
-    print(f"  [Q2STUFF] glow.pk3: {verb} {extracted} file(s), {skipped} unchanged")
+    print(f"  [Q2STUFF] glow.zip: {verb} {extracted} file(s), {skipped} unchanged")
     return extracted
 
 
@@ -131,8 +131,8 @@ def stage_q2stuff(dry_run: bool = False, force: bool = False) -> dict:
     counts["quake_sound"] = _copy_tree_if_newer(
         q2stuff / "quake_sound", staging / "sound" / "world",
         "quake_sound", dry_run, force)
-    counts["glow"] = _stage_glow_pk3(
-        q2stuff / "glow" / "glow.pk3", staging, dry_run, force)
+    counts["glow"] = _stage_glow_zip(
+        q2stuff / "glow" / "glow.zip", staging, dry_run, force)
 
     spinner_src = q2stuff / "spinner2"
     if spinner_src.is_dir():
