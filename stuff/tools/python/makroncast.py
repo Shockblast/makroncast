@@ -478,6 +478,7 @@ def show_help():
     print("  fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)")
     print("  quick test ....... ./mkdc dc && ./mkdc rundc --minimal")
     print("  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --only audio")
+    print("  clean PC mirror .. ./mkdc sync --prune-other (see sync --help)")
     print("  inspect .......... ./mkdc status / ./mkdc doctor")
     print()
     print("For detailed flag reference, use:  ./mkdc <command> --help")
