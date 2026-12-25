@@ -127,12 +127,13 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
   `--prune-other` (implies `--prune`) also deletes the other platform's
   exclusive formats in the selected groups (`dds`/`wav`/`ogg` on DC,
   `pvr`/`adpcm` on PC; including the blob-shadow skin). `q2stuff` cook inputs
-  (blob_shadow, crosshair, flares/sprites+maps JSON, glow.pk3, spinner2) are
-  staged into `assets/` at unpack completion and at cook start, before atlas
-  and texture conversion; configs/bench/mapfixes stay in sync/cook-mcbsp.
+  (blob_shadow, crosshair, flares/sprites+maps JSON, glow.pk3, spinner2,
+  quake_sound) are staged into `assets/` at unpack completion and at cook
+  start, before atlas and texture conversion; configs/bench/mapfixes stay
+  in sync/cook-mcbsp.
   Legacy per-format flags (`--pvr`, `--adpcm`, `--mcbsp`, `--dc/--pc`, `--remove`)
   were removed (no backward compatibility).
-- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; escape: `MKDC_CDI_LEGACY_STAGE=1`)
+- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; `--update-bin` implies `--minimal` and refreshes only the persistent minimal tree; full disc repacks with plain `cdi`; escape: `MKDC_CDI_LEGACY_STAGE=1`)
 - `lint` (SH-4 vector-macro operand types), `lint-menu` (menu syntax), `doctor`, `status`
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
@@ -477,7 +478,7 @@ Three backends via `SND_BACKEND` (`config.mk`, default `aica`; `off` links `snd_
 | `AL/al_common.h` | Shared OpenAL header (format helpers) |
 | `aica/aica_dc.c` | Dreamcast native AICA (`SND_BACKEND=aica`, default): `SND_*` + `AL_*` over KOS `snd_sfx_*` (mono Yamaha-ADPCM); no OpenAL link |
 | `kos_stream.c/.h` | DC gapless music/cinematic streaming via KOS `snd_stream` circular SPU buffer (music: AICA hardware 4-bit ADPCM by default via the direct callback + `snd_stream_start_adpcm`, ring `s_music_buffersize` KB/ch, default 16 and clamped 8..32, no SH-4 decode; the hardware-path file I/O, open/prefill, poll, pause and volume run in a 16 KB-stack KOS thread (`music_io_thread`) via a request mailbox so lazy-load frame hitches don't starve the ring and the main thread never blocks on SD; `adpcm_music.c` uses `IO_*` + `fs_dc.c` I/O mutex and a caller-owned `ADPCM_Music_Init` struct to avoid ramcast from the thread; `s_music_hwadpcm 0` falls back to the software ADPCM→PCM16 path with a 32 KB/ch ring, main-thread poll; cinema small-buffer mode) |
-| `sfx_stream.c` | DC long-SFX pool (past the 65534-sample AICA limit): resident 4-bit ADPCM in per-map Hunk arena, 3 `snd_stream` voices |
+| `sfx_stream.c` | DC long-SFX pool (past the 65534-sample AICA limit): resident 4-bit ADPCM in per-map Hunk arena, 3 `snd_stream` voices streamed as raw 4-bit ADPCM via the direct callback + `snd_stream_start_adpcm` (AICA hardware decode) |
 | `music/music_main.c` | Music streaming: track list, ADPCM decode, `MUS_*` implementation |
 | `music/music_null.c` | Music stubs (when `SND_BACKEND=off`) |
 | `codecs/adpcm_sfx.c/.h` | IMA ADPCM SFX decoder (`ADPCM_Decode`) |
@@ -665,7 +666,7 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 ### Development notes
 - No DC toolchain in the dev container: verify with `gcc -fsyntax-only`
   on PC-compilable TUs, review DC-only diffs by hand, and let the user
-  run `./mkdc dc` + `cdi --update-bin`.
+  run `./mkdc dc` + `cdi` (full repack) or `cdi --minimal --update-bin`.
 - Serial logs need a `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`
   (current default `yes`; set `no` for DreamShell/SD, where SCIF traffic can
   disturb the SD card in SPI mode). KOS stdout routes through dbgio; without
@@ -677,7 +678,8 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
   switch at runtime with `menu_load mkdc_dev.menu` (back with
   `menu_load mkdc.menu`) — no rebuild, no repackaging needed. Menus are
   versioned in `stuff/q2stuff/configs/` (`sync --only cfg` installs both);
-  `cdi --update-bin` refreshes binaries + boot menus/cfgs from sources.
+  `cdi --minimal --update-bin` refreshes binaries + boot menus/cfgs in the
+  persistent minimal tree only, while a full CDI requires plain `cdi`.
 - Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
   commands there. `Sys_InitCPU()` is defined but never called.
 - Stack/boot mode (DC): the engine runs on a dedicated game thread with a
@@ -805,7 +807,7 @@ process, and tmux already covers the joint case with a better UX.)
 - **Verification gate**: syntax-check DC-only TUs with `sh-elf-gcc` when
   available (debug + release flags from the Makefile), `gcc -fsyntax-only`
   for PC-compilable TUs, and run `./mkdc lint`. Final validation is user-side
-  HW/Flycast: `./mkdc dc` + `cdi --update-bin`, then check both the metrics
+  HW/Flycast: `./mkdc dc` + `./mkdc cdi` (or `cdi --minimal --update-bin`), then check both the metrics
   dump and the visual cases above.
 
 ## SH-4 / Dreamcast Pitfalls

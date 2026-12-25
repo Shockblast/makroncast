@@ -47,7 +47,7 @@ sync_cmd.flag("--with-fusemap", type="bool", desc="Include .fusemap.json review 
 cdi_cmd = CommandDef("cdi", "Package CDI image")
 cdi_cmd.flag("--minimal",    type="bool",  desc="Quick-test disc from the minimal tree")
 cdi_cmd.flag("--force",      type="bool",  desc="Rebuild the minimal tree")
-cdi_cmd.flag("--update-bin", type="bool",  desc="Refresh bins + boot files, repack")
+cdi_cmd.flag("--update-bin", type="bool",  desc="Minimal tree only: refresh bins + boot files, repack")
 cdi_cmd.flag("--dry-run", type="bool", desc="Plan only: assemble temp stage, print mkdcdisc args, pack nothing")
 cdi_cmd.flag("--rend", type="value", desc="Boot renderer: pvr (default) or gldc (game ELF as 1ST_READ.BIN)")
 cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: config.mk SND_BACKEND (default aica), aldc or off")
@@ -145,7 +145,9 @@ def main():
             print("  ./mkdc cdi --rend gldc --snd aldc   Full disc, GLdc + ALDC fallback")
             print("  ./mkdc cdi --minimal                Quick-test disc (reuse tree)")
             print("  ./mkdc cdi --minimal --force        Rebuild minimal tree, repack")
-            print("  ./mkdc cdi --update-bin             Refresh bins + boot files, repack")
+            print("  ./mkdc cdi --minimal --update-bin   Refresh minimal tree bins/boot, repack")
+            print()
+            print("  --update-bin implies --minimal (minimal tree only; full disc needs plain ./mkdc cdi).")
             return
         parsed = cdi_cmd.parse(args)
         if not parsed.ok:

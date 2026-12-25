@@ -609,6 +609,12 @@ def cmd_cdi(flags: dict = {}):
     out_dir = config.cfg.QUAKE2_DIR
     main_elf = _direct_elf(rend, type_, snd)
 
+    # --update-bin is a shortcut for the persistent minimal tree only.
+    # Full discs always repack from sources (plain ./mkdc cdi): mkdcdisc
+    # has no in-place patch mode, so there is no cheap full update.
+    if flags.get("update_bin", False) and not flags.get("minimal", False):
+        print("[CDI] Note: --update-bin refreshes the minimal tree only; "
+              "use plain ./mkdc cdi for the full disc.")
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     cdi_path = direct_cdi_path(minimal, rend, type_, snd)
 
