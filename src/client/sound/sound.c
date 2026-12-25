@@ -1028,7 +1028,8 @@ S_PickChannel(int entnum, int entchannel)
 				   10/s), so cap same-channel polyphony and cut the
 				   oldest (settled) voice beyond the cap. Loops keep
 				   the stock cut. */
-				if (!channels[ch_idx].autosound &&
+				if (entchannel != CHAN_EARTHQUAKE &&
+				    !channels[ch_idx].autosound &&
 				    channels[ch_idx].end > paintedtime)
 				{
 					int same = 0;
@@ -1106,7 +1107,8 @@ S_PickChannel(int entnum, int entchannel)
 		int tier;
 		
 		/* Determine tier of currently playing sound */
-		if (channels[ch_idx].entchannel == 1 || channels[ch_idx].entchannel == 3) tier = 0; // Weapon/Voice
+		if (channels[ch_idx].entchannel == 1 || channels[ch_idx].entchannel == 3 ||
+		    channels[ch_idx].entchannel == CHAN_EARTHQUAKE) tier = 0; // Weapon/Voice/Earthquake
 		else if (channels[ch_idx].entchannel == 2 || channels[ch_idx].entchannel == 4) tier = 1; // Item/Body
 		else tier = 2; // Auto/Static
 

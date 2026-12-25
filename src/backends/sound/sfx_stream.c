@@ -6,10 +6,12 @@
  * The AICA plays at most 65534 samples per static buffer, so ADPCM sounds
  * longer than ~5.9s @11025Hz mono cannot be uploaded with alBufferData
  * ("Too many samples in buffer"). Instead of dropping them, they are kept
- * resident in 4-bit form inside a per-map Hunk arena (512KB, freed whole on
+ * resident in 4-bit form inside a per-map Hunk arena (256KB, freed whole on
  * map change) and played through a small pool of KOS snd_stream voices.
- * Each voice decodes its resident data to PCM16 on refill - the same proven
- * path music uses - so no new AICA format is involved.
+ * Each voice streams the raw 4-bit data straight to the AICA via the
+ * snd_stream direct callback + snd_stream_start_adpcm(), so the hardware
+ * ADPCM decoder plays it (same path as HW music; no SH-4 decode, 4x less
+ * SPU ring traffic than PCM16).
  *
  * Design notes:
  * - On-demand per map: S_EndRegistration only registers this map's sounds,
@@ -28,7 +30,6 @@
 
 #include "../../client/header/client.h"
 #include "../../client/sound/header/local.h"
-#include "codecs/adpcm_sfx.h"
 
 #ifdef PLATFORM_DC
 #include <kos.h>
@@ -49,10 +50,10 @@
 /* Stream voices (music owns the 4th KOS stream handle). */
 #define SFXSTREAM_VOICES 3
 
-/* Per-voice SPU ring: 8KB PCM16 mono ~= 0.37s. Max refill request is half
- * the ring (4KB = 2048 samples), which sizes the decode scratch. */
+/* Per-voice SPU ring: 8KB of 4-bit ADPCM mono ~= 1.49s @11025Hz.
+ * Max refill request is half the ring (4KB), which sizes the copy scratch. */
 #define SFXSTREAM_BUF_BYTES (8 * 1024)
-#define SFXSTREAM_SCRATCH_SAMPLES 2048
+#define SFXSTREAM_SCRATCH_BYTES (SFXSTREAM_BUF_BYTES / 2)
 
 typedef struct {
 	int off;		/* byte offset inside the arena */
@@ -67,15 +68,15 @@ typedef struct {
 	sfx_t *sfx;
 	int ch_idx;		/* channels[] index, -1 when unassigned */
 	const byte *data;	/* resident ADPCM inside the arena */
-	int total_samples;
-	int pos;		/* samples consumed */
-	adpcm_state_t dec;
+	int total_bytes;	/* resident ADPCM bytes (2 samples per byte) */
+	int pos;		/* ADPCM bytes consumed */
 	qboolean loop;
+	unsigned char priority;	/* channel tier: protects voice/FX one-shots */
 	float vol;		/* base 0..1 (oal_vol at play time) */
 	unsigned int start_ms;
 	unsigned int end_ms;
 	snd_stream_hnd_t hnd;
-	short scratch[SFXSTREAM_SCRATCH_SAMPLES] MEM_ALIGNAS_SIZE(32);
+	byte scratch[SFXSTREAM_SCRATCH_BYTES] MEM_ALIGNAS_SIZE(32);
 } sfxvoice_t;
 
 static byte *sfx_arena = NULL;
@@ -302,39 +303,45 @@ static sfxslot_t *arena_alloc(sfx_t *s, int bytes)
 /* Voices                                                               */
 /* ------------------------------------------------------------------ */
 
-static void *sfx_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
+/* Raw 4-bit ADPCM direct transfer to the AICA channel (hardware decode).
+ * KOS passes the P2/uncached destination and the requested byte count
+ * (mono: one channel; a 32-byte multiple from the stream poller). */
+static size_t sfx_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
+                        uintptr_t right, size_t size_req)
 {
 	sfxvoice_t *v = (sfxvoice_t *)snd_stream_get_userdata(hnd);
-	int want, have;
+	size_t load_len, have;
+	int rem;
 
-	if (!v || !v->active || !v->data)
-	{
-		*smp_recv = 0;
-		return NULL;
-	}
+	(void)right;
 
-	if (smp_req > (int)sizeof(v->scratch))
-		smp_req = sizeof(v->scratch);
+	if (!v || !v->active || !v->data || !left)
+		return 0;
 
-	want = smp_req / 2;
+	if (size_req > (size_t)sizeof(v->scratch))
+		size_req = (size_t)sizeof(v->scratch);
+
+	load_len = (size_req + 31) & ~(size_t)31;
+	if (load_len > (size_t)sizeof(v->scratch))
+		load_len = (size_t)sizeof(v->scratch);
+
+	/* Fill with ADPCM silence (0x80 = alternating 0/8 nibbles) so the
+	 * ring tail and one-shot end never replay stale data. */
+	memset(v->scratch, 0x80, load_len);
+
 	have = 0;
-
-	while (have < want)
+	while (have < size_req)
 	{
-		int rem = v->total_samples - v->pos;
-		int n;
+		rem = v->total_bytes - v->pos;
 
 		if (rem <= 0)
 		{
 			if (v->loop)
 			{
-				/* Seamless wrap: keep decoding from the start with
-				 * the carried predictor state (no ADPCM_StateInit).
-				 * The files are encoded continuously, so restarting
-				 * the decoder would replay the head with the wrong
-				 * state and click every loop. */
+				/* Wrap at the file start; the AICA hardware decoder
+				 * keeps its state across the wrap (same as HW music). */
 				v->pos = 0;
-				rem = v->total_samples;
+				rem = v->total_bytes;
 			}
 			else
 			{
@@ -342,22 +349,18 @@ static void *sfx_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 			}
 		}
 
-		n = want - have;
-		if (n > rem)
-			n = rem;
+		if ((size_t)rem > size_req - have)
+			rem = (int)(size_req - have);
 
-		ADPCM_DecodeStream(&v->dec, v->data, v->scratch + have, v->pos, n);
-		v->pos += n;
-		have += n;
+		memcpy(v->scratch + have, v->data + v->pos, (size_t)rem);
+		v->pos += rem;
+		have += (size_t)rem;
 	}
 
-	/* Pad the tail with silence so the DMA position never desyncs;
-	 * one-shots are stopped on time by end_ms in SFXStream_Update. */
-	if (have < want)
-		memset(v->scratch + have, 0, (want - have) * sizeof(short));
-
-	*smp_recv = smp_req;
-	return v->scratch;
+	/* The callback gets P2 (0xA08xxxxx) addresses; spu_memload_sq() wants
+	 * the 0x008xxxxx SPU-RAM alias. */
+	spu_memload_sq(left & 0x00FFFFFF, v->scratch, (int)load_len);
+	return size_req;
 }
 
 static sfxvoice_t *voice_for_channel(int ch_idx, const sfx_t *s)
@@ -387,10 +390,30 @@ static void voice_release(sfxvoice_t *v)
 	v->data = NULL;
 }
 
-static sfxvoice_t *voice_alloc(qboolean want_loop)
+/* Voice channels outrank CHAN_AUTO one-shots (the server masks the wire
+ * channel to 3 bits, so CHAN_RELIABLE is not visible here). target_speaker
+ * reliable countdown/voice uses CHAN_VOICE, target_earthquake uses
+ * CHAN_AUTO: without this a burst of overlapping quake.wav retriggers
+ * (~0.5s apart, 7.7s each) quickly filled the 3-voice pool and stole the
+ * 10s countdown mid-play. */
+static unsigned char sfx_voice_priority(const channel_t *ch)
+{
+	int chan = ch->entchannel & 7;
+
+	if (chan == CHAN_VOICE || chan == CHAN_WEAPON)
+		return 2;
+	if (chan == CHAN_ITEM || chan == CHAN_BODY)
+		return 1;
+	return 0;
+}
+
+static sfxvoice_t *voice_alloc(qboolean want_loop, unsigned char priority)
 {
 	int i, victim = -1;
+	int best_rank = 99;
+	int best_rem = 0x7fffffff;
 	unsigned int oldest = 0xFFFFFFFFu;
+	unsigned int now = sfx_now();
 
 	for (i = 0; i < SFXSTREAM_VOICES; i++)
 	{
@@ -398,27 +421,56 @@ static sfxvoice_t *voice_alloc(qboolean want_loop)
 			return &sfx_voices[i];
 	}
 
-	/* Steal the oldest non-loop voice first, loops only if forced. */
+	/* A loop never steals: it waits for a free voice (AICA_AddLoopSounds
+	 * recreates its channel next frame). Allowing a loop to steal a
+	 * one-shot and then the one-shot to steal a loop back caused the
+	 * amb21 <-> quake ping-pong in biggun. */
+	if (want_loop)
+		return NULL;
+
+	/* One-shot victim policy:
+	 *  1) another one-shot of priority <= the new one (lowest channel
+	 *     priority first: CHAN_AUTO 0 < body/item 1 < voice/weapon 2),
+	 *     then shortest remaining wall-clock time;
+	 *  2) a loop (oldest start), since loops retry/recreate cheaply;
+	 *  3) never a higher-priority one-shot: dropping the incoming
+	 *     low-priority sound is better than cutting a countdown/voiceover.
+	 * This keeps repeated target_earthquake world/quake.wav retriggers
+	 * stealing each other instead of the 10s world/10_0 countdown. */
 	for (i = 0; i < SFXSTREAM_VOICES; i++)
 	{
-		if (!sfx_voices[i].loop && sfx_voices[i].start_ms < oldest)
+		sfxvoice_t *v = &sfx_voices[i];
+		int rem;
+
+		if (v->loop || v->priority > priority)
+			continue;
+
+		rem = (int)(v->end_ms - now);
+		if (rem < 0)
+			rem = 0;
+
+		if (v->priority < best_rank ||
+		    (v->priority == best_rank &&
+		     (rem < best_rem ||
+		      (rem == best_rem && v->start_ms < oldest))))
 		{
-			oldest = sfx_voices[i].start_ms;
+			best_rank = v->priority;
+			best_rem = rem;
+			oldest = v->start_ms;
 			victim = i;
 		}
 	}
 
-	/* Loops never steal from loops: with >= VOICES audible loops the
-	   fallback below ping-pongs every frame (measured: per-frame steals
-	   of world/drip_amb.wav + ~70 ms S_Loops frames in base3). A loop
-	   that finds only loop voices stays silent until one frees. */
-	if (victim < 0 && !want_loop)
+	if (victim < 0)
 	{
+		oldest = 0xFFFFFFFFu;
 		for (i = 0; i < SFXSTREAM_VOICES; i++)
 		{
-			if (sfx_voices[i].start_ms < oldest)
+			sfxvoice_t *v = &sfx_voices[i];
+
+			if (v->loop && v->start_ms < oldest)
 			{
-				oldest = sfx_voices[i].start_ms;
+				oldest = v->start_ms;
 				victim = i;
 			}
 		}
@@ -519,10 +571,13 @@ qboolean SFXStream_Init(void)
 		sfx_voices[i].active = false;
 		sfx_voices[i].sfx = NULL;
 		sfx_voices[i].ch_idx = -1;
-		sfx_voices[i].hnd = snd_stream_alloc(sfx_cb, SFXSTREAM_BUF_BYTES);
+		sfx_voices[i].hnd = snd_stream_alloc(NULL, SFXSTREAM_BUF_BYTES);
 
 		if (sfx_voices[i].hnd != SND_STREAM_INVALID)
+		{
+			snd_stream_set_callback_direct(sfx_voices[i].hnd, sfx_hw_cb);
 			ok++;
+		}
 	}
 
 	sfx_stream_ready = (ok > 0);
@@ -635,7 +690,8 @@ void SFXStream_Play(channel_t *ch)
 	sfxcache_t *sc;
 	sfxslot_t *sl;
 	sfxvoice_t *v;
-	int ch_idx;
+	int ch_idx, i;
+	unsigned char prio;
 	unsigned int full_ms;
 
 	if (!sfx_stream_ready || !ch || !ch->sfx)
@@ -669,6 +725,25 @@ void SFXStream_Play(channel_t *ch)
 		}
 	}
 
+	/* One long one-shot per sfx at a time: target_earthquake retriggers
+	 * world/quake.wav every 0.5s while the file is 7.7s, so the old
+	 * layering churned 3 stream voices stealing each other for the whole
+	 * quake. One continuous track gives the same rumble, frees the other
+	 * voices for countdown/loops and avoids repeated stop/start DMA. */
+	if (!ch->autosound)
+	{
+		for (i = 0; i < SFXSTREAM_VOICES; i++)
+		{
+			if (sfx_voices[i].active && !sfx_voices[i].loop &&
+			    sfx_voices[i].sfx == ch->sfx)
+			{
+				Com_DPrintf("SFXStream: %s already active, retrigger ignored\n",
+					ch->sfx->name);
+				return;
+			}
+		}
+	}
+
 	SFXStream_ReleaseChannel(ch_idx);
 
 	sl = arena_find(ch->sfx);
@@ -676,7 +751,8 @@ void SFXStream_Play(channel_t *ch)
 	if (!sl)
 		return;
 
-	v = voice_alloc(ch->autosound);
+	prio = ch->autosound ? 0 : sfx_voice_priority(ch);
+	v = voice_alloc(ch->autosound, prio);
 
 	if (!v)
 		return;
@@ -685,22 +761,24 @@ void SFXStream_Play(channel_t *ch)
 	v->sfx = ch->sfx;
 	v->ch_idx = ch_idx;
 	v->data = sfx_arena + sl->off;
-	v->total_samples = sl->size * 2;
+	v->total_bytes = sc->size;
 	v->pos = 0;
-	ADPCM_StateInit(&v->dec);
 	v->loop = ch->autosound ? true : false;
+	v->priority = prio;
 	v->vol = ch->oal_vol;
 	if (v->vol > 1.0f)
 		v->vol = 1.0f;
 	if (v->vol < 0.0f)
 		v->vol = 0.0f;
 
-	full_ms = (unsigned int)(((uint64_t)v->total_samples * 1000) / 11025);
+	full_ms = (unsigned int)(((uint64_t)v->total_bytes * 2 * 1000) / 11025);
 	v->start_ms = sfx_now();
 	v->end_ms = v->start_ms + full_ms;
 
 	snd_stream_set_userdata(v->hnd, v);
-	snd_stream_start(v->hnd, 11025, 0);
+	snd_stream_reinit(v->hnd, NULL);
+	snd_stream_set_callback_direct(v->hnd, sfx_hw_cb);
+	snd_stream_start_adpcm(v->hnd, 11025, 0);
 	voice_spatial(v, ch);
 
 	sl->touched = ++sfx_clock;

@@ -1066,6 +1066,10 @@ typedef enum
 #define CHAN_VOICE 2
 #define CHAN_ITEM 3
 #define CHAN_BODY 4
+/* Engine-internal fixed channel for target_earthquake phases. Like other
+ * nonzero channels it overrides the same entity/channel, but is exempt from
+ * the DC rapid-fire overlap path in S_PickChannel. */
+#define CHAN_EARTHQUAKE 6
 /* modifier flags */
 #define CHAN_NO_PHS_ADD 8           /* send to all clients, not just ones in PHS (ATTN 0 will also do this) */
 #define CHAN_RELIABLE 16            /* send by reliable message, not datagram */

@@ -11,6 +11,8 @@ pipeline produces .png/.pvr/.dds for it:
   glow/glow.pk3     -> <zip entries at root>    (glow skins/_glow textures)
   spinner2/         -> models/items/keys/spinner2/ + pics/k_dataspin2.png
                        (via cook.spinner2 materializer)
+  quake_sound/      -> sound/world/quake_{start,mid,end}.wav
+                       (cooked to .adpcm / synced with the audio group)
 
 Non-cook sources stay in their own phases: configs (sync cfg group),
 benchmaps (sync bench group), mapfixes (cook --mcbsp reads them directly).
@@ -126,6 +128,9 @@ def stage_q2stuff(dry_run: bool = False, force: bool = False) -> dict:
     counts["flares_maps"] = _copy_tree_if_newer(
         q2stuff / "flares" / "maps", staging / "maps",
         "flares/maps", dry_run, force)
+    counts["quake_sound"] = _copy_tree_if_newer(
+        q2stuff / "quake_sound", staging / "sound" / "world",
+        "quake_sound", dry_run, force)
     counts["glow"] = _stage_glow_pk3(
         q2stuff / "glow" / "glow.pk3", staging, dry_run, force)
 

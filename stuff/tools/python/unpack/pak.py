@@ -45,8 +45,8 @@ def cmd_unpack(flags: dict):
         print("  [WARN] No PAK files found in baseq2/")
 
     # Stage curated q2stuff inputs (blob/crosshair/flare sprites/glow.pk3/
-    # spinner2/flare JSONs) BEFORE cook runs so the texture pipeline
-    # converts their PNG/PCX to PVR/DDS like any other source asset.
+    # spinner2/flare JSONs/quake_sound) BEFORE cook runs so the texture and
+    # audio pipelines convert them like any other source asset.
     from cook.q2stuff import stage_q2stuff
     stage_q2stuff(dry_run=False)
 

@@ -1192,6 +1192,33 @@ SP_target_lightramp(edict_t *self)
  *  "speed"		severity of the quake (default:200)
  *  "count"		duration of the quake (default:5)
  */
+
+/* Pre-cooked layered rumble segments (see stuff/q2stuff/quake_sound):
+ * start builds 1->10 layers over 5s, mid is a 5s steady loop, end fades
+ * out over 2.5s. All three fit the AICA static 65534-sample limit, so one
+ * fixed channel runs the whole event instead of streaming/stacking quake. */
+static int quake_start_index;
+static int quake_mid_index;
+static int quake_end_index;
+
+#define QUAKE_SEGMENT_SEC       5.0f
+#define QUAKE_SOUND_CHANNEL     CHAN_EARTHQUAKE
+
+/* self->sounds phases (target_earthquake does not use the map key) */
+#define QUAKE_PHASE_IDLE        0
+#define QUAKE_PHASE_ACTIVE      1
+#define QUAKE_PHASE_ENDED       3
+
+static void
+target_earthquake_play(edict_t *self, int index)
+{
+	if (index > 0)
+	{
+		SV_StartSound(self->s.origin, self, QUAKE_SOUND_CHANNEL,
+				index, 1.0, ATTN_NONE, 0);
+	}
+}
+
 void
 target_earthquake_think(edict_t *self)
 {
@@ -1199,80 +1226,44 @@ target_earthquake_think(edict_t *self)
 	edict_t *e;
 	float shake;
 	float sev;
+	float sound_end;
 
-	if (!self)
+	if (!self || self->sounds != QUAKE_PHASE_ACTIVE)
 	{
 		return;
 	}
 
-	if (self->last_move_time < level.time)
+	/* Short quakes (< 5s) still let start finish building before the fade;
+	 * cutting it at count would jump from a couple of layers to the full
+	 * 10-layer end segment. Long quakes end at count. */
+	sound_end = self->last_move_time +
+		((self->count > 5) ? (float)self->count : 5.0f);
+
+	/* Shake/sound duration ended: replace the looping/build-up voice with
+	 * the 2.5s fade-out segment. Same fixed channel overrides it. */
+	if (level.time >= sound_end)
 	{
-		SV_StartSound(self->s.origin, self, CHAN_AUTO,
-				self->noise_index, 1.0, ATTN_NONE, 0);
-		self->last_move_time = level.time + 0.5;
+		self->sounds = QUAKE_PHASE_ENDED;
+		target_earthquake_play(self, quake_end_index);
+		return;
 	}
 
-	if (g_old_earthquake && g_old_earthquake->value)
+	/* After the 5s start buildup (and every 5s while the quake lasts),
+	 * retrigger the loopable steady texture on the same channel. */
+	while (self->delay <= level.time)
 	{
-		for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
+		target_earthquake_play(self, quake_mid_index);
+		self->delay += QUAKE_SEGMENT_SEC;
+		if (self->delay <= level.time)
 		{
-			if (!e->inuse)
-			{
-				continue;
-			}
-
-			if (!e->client)
-			{
-				continue;
-			}
-
-			if (!e->groundentity)
-			{
-				continue;
-			}
-
-			e->groundentity = NULL;
-			e->velocity[0] += crandom() * 150;
-			e->velocity[1] += crandom() * 150;
-			e->velocity[2] = self->speed * (100.0 / e->mass);
+			self->delay = level.time + QUAKE_SEGMENT_SEC;
+			break;
 		}
 	}
-	else
+
+	if (level.time < self->wait)
 	{
-		shake = 1.0f;
-		sev = 1.0f;
-
-		if (g_earthquake_shake_intensity)
-		{
-			shake = g_earthquake_shake_intensity->value;
-
-			if (shake < 0.0f)
-			{
-				shake = 0.0f;
-			}
-
-			if (shake > 1.0f)
-			{
-				shake = 1.0f;
-			}
-		}
-
-		if (self->speed > 0)
-		{
-			sev = self->speed / 200.0f;
-
-			if (sev < 0.0f)
-			{
-				sev = 0.0f;
-			}
-
-			if (sev > 3.0f)
-			{
-				sev = 3.0f;
-			}
-		}
-
-		if (shake > 0.0f)
+		if (g_old_earthquake && g_old_earthquake->value)
 		{
 			for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
 			{
@@ -1286,20 +1277,78 @@ target_earthquake_think(edict_t *self)
 					continue;
 				}
 
-				e->client->kick_angles[0] += crandom() * 1.5f * sev * shake;
-				e->client->kick_angles[1] += crandom() * 1.5f * sev * shake;
-				e->client->kick_angles[2] += crandom() * 1.0f * sev * shake;
-				e->client->kick_origin[0] += crandom() * 0.75f * sev * shake;
-				e->client->kick_origin[1] += crandom() * 0.75f * sev * shake;
-				e->client->kick_origin[2] += crandom() * 0.75f * sev * shake;
+				if (!e->groundentity)
+				{
+					continue;
+				}
+
+				e->groundentity = NULL;
+				e->velocity[0] += crandom() * 150;
+				e->velocity[1] += crandom() * 150;
+				e->velocity[2] = self->speed * (100.0 / e->mass);
+			}
+		}
+		else
+		{
+			shake = 1.0f;
+			sev = 1.0f;
+
+			if (g_earthquake_shake_intensity)
+			{
+				shake = g_earthquake_shake_intensity->value;
+
+				if (shake < 0.0f)
+				{
+					shake = 0.0f;
+				}
+
+				if (shake > 1.0f)
+				{
+					shake = 1.0f;
+				}
+			}
+
+			if (self->speed > 0)
+			{
+				sev = self->speed / 200.0f;
+
+				if (sev < 0.0f)
+				{
+					sev = 0.0f;
+				}
+
+				if (sev > 3.0f)
+				{
+					sev = 3.0f;
+				}
+			}
+
+			if (shake > 0.0f)
+			{
+				for (i = 1, e = g_edicts + i; i < num_edicts; i++, e++)
+				{
+					if (!e->inuse)
+					{
+						continue;
+					}
+
+					if (!e->client)
+					{
+						continue;
+					}
+
+					e->client->kick_angles[0] += crandom() * 1.5f * sev * shake;
+					e->client->kick_angles[1] += crandom() * 1.5f * sev * shake;
+					e->client->kick_angles[2] += crandom() * 1.0f * sev * shake;
+					e->client->kick_origin[0] += crandom() * 0.75f * sev * shake;
+					e->client->kick_origin[1] += crandom() * 0.75f * sev * shake;
+					e->client->kick_origin[2] += crandom() * 0.75f * sev * shake;
+				}
 			}
 		}
 	}
 
-	if (level.time < self->timestamp)
-	{
-		self->nextthink = level.time + FRAMETIME;
-	}
+	self->nextthink = level.time + FRAMETIME;
 }
 
 void
@@ -1310,10 +1359,16 @@ target_earthquake_use(edict_t *self, edict_t *other /* unused */, edict_t *activ
 		return;
 	}
 
-	self->timestamp = level.time + self->count;
+	self->last_move_time = level.time;
+	self->wait = level.time + self->count;         /* quake/shake end */
+	self->delay = level.time + QUAKE_SEGMENT_SEC;   /* first mid retrigger */
+	self->sounds = QUAKE_PHASE_ACTIVE;
 	self->nextthink = level.time + FRAMETIME;
 	self->activator = activator;
-	self->last_move_time = 0;
+
+	/* Start buildup immediately; same fixed channel overrides any previous
+	 * quake/end tail if this target is triggered again. */
+	target_earthquake_play(self, quake_start_index);
 }
 
 void
@@ -1343,6 +1398,10 @@ SP_target_earthquake(edict_t *self)
 	self->svflags |= SVF_NOCLIENT;
 	self->think = target_earthquake_think;
 	self->use = target_earthquake_use;
+	self->sounds = QUAKE_PHASE_IDLE;
 
-	self->noise_index = SV_SoundIndex("world/quake.wav");
+	/* Precache all three segments on every map (SV_FindIndex dedups). */
+	quake_start_index = SV_SoundIndex("world/quake_start.wav");
+	quake_mid_index = SV_SoundIndex("world/quake_mid.wav");
+	quake_end_index = SV_SoundIndex("world/quake_end.wav");
 }
