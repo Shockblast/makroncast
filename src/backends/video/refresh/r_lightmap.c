@@ -274,79 +274,6 @@ LM_FanUsable(const float *qx, const float *qy, int n, int off)
 		LM_FanCovers(qx, qy, n, off);
 }
 
-/* Drop strictly-colinear middle verts (comb rails, e.g. face 621's x=128
- * runs): they contribute no area, and their presence stalls the ear search
- * (no strictly-convex tip along a rail). Removal preserves the ring
- * geometry exactly (the edge stays the same segment), so the later
- * triangulation tiles the original ring too; lightmap UVs along the rail
- * stay linear either way. Only continuing-straight runs (dot > 0) are
- * dropped: 180-degree spike backtracks stay for the duplicate/legacy
- * path. Double math: load-time only, no FTRV interleaved. */
-static void
-LM_DropColinear(const float *qx, const float *qy, int n, int *alive,
-	int *premaining)
-{
-	int changed, i, p, q, r;
-	double dx1, dy1, dx2, dy2, cr, dot, scale, tol;
-
-	changed = 1;
-
-	while (changed && (*premaining > 3))
-	{
-		changed = 0;
-
-		for (i = 0; i < n; i++)
-		{
-			if (!alive[i])
-			{
-				continue;
-			}
-
-			p = i;
-
-			do
-			{
-				p = (p + n - 1) % n;
-			} while (!alive[p]);
-
-			q = i;
-
-			r = i;
-
-			do
-			{
-				r = (r + 1) % n;
-			} while (!alive[r]);
-
-			if ((p == q) || (q == r) || (p == r))
-			{
-				continue;
-			}
-
-			dx1 = (double)qx[q] - (double)qx[p];
-			dy1 = (double)qy[q] - (double)qy[p];
-			dx2 = (double)qx[r] - (double)qx[q];
-			dy2 = (double)qy[r] - (double)qy[q];
-
-			cr = dx1 * dy2 - dy1 * dx2;
-			scale = dx1 * dx1 + dy1 * dy1 + dx2 * dx2 + dy2 * dy2 + 1.0;
-			tol = 1e-9 * scale;
-
-			if ((cr > -tol) && (cr < tol))
-			{
-				dot = dx1 * dx2 + dy1 * dy2;
-
-				if (dot > 0.0)
-				{
-					alive[q] = 0;
-					(*premaining)--;
-					changed = 1;
-				}
-			}
-		}
-	}
-}
-
 /* Ear-tip emptiness test: no other alive vert strictly inside (p,q,r).
  * On-edge points (T-junction splits, float noise) never block, so comb
  * polygons always make progress. Returns 1 when the ear is blocked. */
@@ -456,11 +383,12 @@ LM_EarDiagOK(const float *qx, const float *qy, int n, const int *alive,
 		cx2, cy2, m2, cp, cr);
 }
 
-/* Full ear-tip verdict: flat rail tips (zero-area, tiling-preserving)
- * clip unconditionally; anything else needs a strictly-inside centroid
- * (a centroid on the boundary is rejected even when the diagonal only
- * touches), an empty triangle, and a contained diagonal.
- * Returns 1 when the ear is safe to clip. */
+/* Full ear-tip verdict: needs a strictly-inside centroid (a centroid
+ * on the boundary is rejected even when the diagonal only touches), an
+ * empty triangle, and a contained diagonal. Nonzero turn is already
+ * enforced by the caller; zero-area flat tips are never clipped because
+ * dropping their vertex would open a T-junction crack. Returns 1 when
+ * the ear is safe to clip. */
 static int
 LM_EarTipOK(const float *qx, const float *qy, int n, const int *alive,
 	int p, int q, int r)
@@ -468,19 +396,6 @@ LM_EarTipOK(const float *qx, const float *qy, int n, const int *alive,
 	int e, m2;
 	float cx2[LM_FANROTATE_MAX], cy2[LM_FANROTATE_MAX];
 	float mx, my;
-	double ax, ay, bx, by, cx, cy, tarea, tscale;
-
-	ax = (double)qx[p]; ay = (double)qy[p];
-	bx = (double)qx[q]; by = (double)qy[q];
-	cx = (double)qx[r]; cy = (double)qy[r];
-	tarea = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-	tscale = (bx - ax) * (bx - ax) + (by - ay) * (by - ay) +
-		(cx - ax) * (cx - ax) + (cy - ay) * (cy - ay) + 1.0;
-
-	if ((tarea <= 1e-9 * tscale) && (tarea >= -1e-9 * tscale))
-	{
-		return 1; /* flat or sliver: removes nothing visible */
-	}
 
 	m2 = 0;
 
@@ -628,9 +543,13 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 	nt = 0;
 	remaining = n;
 
-	/* comb rails first: dropping colinear middles can only shrink the
-	 * search, never change the tiled area (see LM_DropColinear). */
-	LM_DropColinear(qx, qy, n, alive, &remaining);
+	/* Keep every ring vertex. Dropping collinear boundary verts here
+	 * would leave triangle edges that skip them: any neighbour face
+	 * carrying the skipped vertex (a T-junction) then opens a crack
+	 * that shows the skybox (e.g. base1 face 2534 at the wall seam).
+	 * Strict convex ears still clip correctly with collinear rail
+	 * verts alive because on-edge points never block LM_EarIsEmpty
+	 * and the strict turn test below skips flat tips. */
 
 	/* Every pass either clips one ear (progress) or gives up and keeps
 	 * the legacy fan: termination is structural, no watchdog needed. */
@@ -665,14 +584,10 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 				r = (r + 1) % n;
 			} while (!alive[r]);
 
-			/* corner shape in double precision (same tolerance as
-			 * LM_DropColinear): clearly-turning reflex corners
-			 * stay out; convex corners clip; (near-)colinear
-			 * middles clip to a harmless zero-area tri. The
-			 * latter unstalls rails that only emerge mid-clip
-			 * (oblique when baked, colinear when alive): the
-			 * flat tri cannot change the tiled area, and the
-			 * empty/diagonal/post-hoc gates still vet the cut. */
+			/* Corner shape in double precision: only strictly convex
+			 * corners are ear tips. Reflex and collinear corners stay
+			 * in the ring so every original boundary vertex survives
+			 * in a filled triangle (no T-junction cracks). */
 			ddx1 = (double)qx[q] - (double)qx[p];
 			ddy1 = (double)qy[q] - (double)qy[p];
 			ddx2 = (double)qx[r] - (double)qx[q];
@@ -682,14 +597,19 @@ LM_EarClip(const float *qx, const float *qy, int n, int tris[][3])
 				ddx2 * ddx2 + ddy2 * ddy2 + 1.0;
 			dtol = 1e-9 * dscale;
 
-			if ((dcr > dtol) && (area2 < 0.0f))
+			if (area2 > 0.0f)
 			{
-				continue; /* reflex left-turn in a CW ring */
+				if (dcr <= dtol)
+				{
+					continue; /* reflex or collinear in a CCW ring */
+				}
 			}
-
-			if ((dcr < -dtol) && (area2 > 0.0f))
+			else
 			{
-				continue; /* reflex right-turn in a CCW ring */
+				if (dcr >= -dtol)
+				{
+					continue; /* reflex or collinear in a CW ring */
+				}
 			}
 
 			/* full tip verdict (flat bypass + strict centroid +
