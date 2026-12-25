@@ -568,7 +568,9 @@ NET_DC_InitPPP(const char *kind)
 	const char *user;
 	const char *pass;
 	int blind;
+#ifndef WITH_SERIAL
 	int baud;
+#endif
 	int rate = 0;
 
 	/* Validate configuration/conflicts before registering ppp_if so a bad
@@ -580,7 +582,6 @@ NET_DC_InitPPP(const char *kind)
 			return -1;
 		}
 		blind = net_init_cfg.modem_blind;
-		baud = 0;
 	} else {
 		/* Serial PPP: SCIF is shared with a SCIF SD adapter and with
 		 * WITH_SERIAL dbgio output; refuse rather than corrupting either. */
