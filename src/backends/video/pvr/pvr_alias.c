@@ -1197,6 +1197,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	static int warn_count;
 	vec3_t shedd;
 	float shedd2, shedmax2;
+	float minlight, scale, minv;
 
 	if (!PVR_AliasScratch())
 		return;	/* OOM: skip draw (same policy as blob shadows) */
@@ -1284,6 +1285,45 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	else
 	{
 		R_LightPoint(currententity, currententity->origin, shadelight);
+	}
+
+	/* RF_MINLIGHT floor (r_weaponlight) and RF_GLOW pulse
+	 * (r_item_lightpulse): GL parity with gl_mesh.c, applied before
+	 * overbrightbits. Uses sinf only (float) to stay FPSCR.PR=0. */
+	if (currententity->flags & RF_MINLIGHT)
+	{
+		minlight = Q_clamp(r_weaponlight ? r_weaponlight->value : 0.0f,
+			0.0f, 1.0f);
+		if (minlight > 0.0f)
+		{
+			for (i = 0; i < 3; i++)
+			{
+				if (shadelight[i] > minlight)
+				{
+					break;
+				}
+			}
+			if (i == 3)
+			{
+				shadelight[0] = minlight;
+				shadelight[1] = minlight;
+				shadelight[2] = minlight;
+			}
+		}
+	}
+	if ((currententity->flags & RF_GLOW) &&
+		r_item_lightpulse && r_item_lightpulse->value)
+	{
+		scale = 0.1f * sinf(r_newrefdef.time * 7.0f);
+		for (i = 0; i < 3; i++)
+		{
+			minv = shadelight[i] * 0.8f;
+			shadelight[i] += scale;
+			if (shadelight[i] < minv)
+			{
+				shadelight[i] = minv;
+			}
+		}
 	}
 
 	/* GL parity (gl_mesh.c): scale entity lighting by overbrightbits so
