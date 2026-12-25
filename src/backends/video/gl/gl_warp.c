@@ -446,7 +446,7 @@ R_DrawSkyBox(void)
 {
 	int i;
 
-	if (skyrotate)
+	if (skyrotate && !sky_solid)
 	{   /* check for no sky at all */
 		for (i = 0; i < 6; i++)
 		{
@@ -461,6 +461,47 @@ R_DrawSkyBox(void)
 		{
 			return; /* nothing visible */
 		}
+	}
+
+	/* Diagnostic solid colors ("sky black", "sky red", ...). */
+	if (sky_solid)
+	{
+		GLboolean tex_enabled = glIsEnabled(GL_TEXTURE_2D);
+
+		glPushMatrix();
+		glTranslatef(r_origin[0], r_origin[1], r_origin[2]);
+		glDisable(GL_TEXTURE_2D);
+		glColor4f(sky_solid_color[0], sky_solid_color[1],
+			sky_solid_color[2], 1.0f);
+		glEnableClientState(GL_VERTEX_ARRAY);
+
+		for (i = 0; i < 6; i++)
+		{
+			if ((skymins[0][i] >= skymaxs[0][i]) ||
+				(skymins[1][i] >= skymaxs[1][i]))
+			{
+				continue;
+			}
+
+			index_vtx = 0;
+			index_tex = 0;
+			R_MakeSkyVec(skymins[0][i], skymins[1][i], i);
+			R_MakeSkyVec(skymins[0][i], skymaxs[1][i], i);
+			R_MakeSkyVec(skymaxs[0][i], skymaxs[1][i], i);
+			R_MakeSkyVec(skymaxs[0][i], skymins[1][i], i);
+
+			glVertexPointer(3, GL_FLOAT, 0, vtx_sky);
+			glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+		}
+
+		glDisableClientState(GL_VERTEX_ARRAY);
+		if (tex_enabled)
+		{
+			glEnable(GL_TEXTURE_2D);
+		}
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		glPopMatrix();
+		return;
 	}
 
 	glPushMatrix();

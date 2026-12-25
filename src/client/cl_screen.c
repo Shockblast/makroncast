@@ -558,7 +558,8 @@ SCR_Sky_f(void)
 
 	if (Cmd_Argc() < 2)
 	{
-		Com_Printf("Usage: sky <basename> <rotate> <axis x y z>\n");
+		Com_Printf("Usage: sky <basename|color> <rotate> <axis x y z>\n");
+		Com_Printf("Colors: black white red green blue yellow cyan magenta orange purple gray\n");
 		return;
 	}
 

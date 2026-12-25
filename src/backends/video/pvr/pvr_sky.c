@@ -52,8 +52,9 @@ static const float s_sky_uv[6][4][2] = {
 void PVR_DrawSky(void)
 {
 	int i;
+	uint32_t argb;
 
-	if (!sky_images[0])
+	if (!sky_solid && !sky_images[0])
 		return;
 
 	Metrics_Begin("R_DrawSky");
@@ -65,6 +66,21 @@ void PVR_DrawSky(void)
 	PVR_SetDepthWrite(PVR_DEPTH_OFF);          /* never occlude the world */
 	PVR_RestoreWorldMatrix();
 
+	if (sky_solid) {
+		unsigned sr, sg, sb;
+
+		PVR_BindTexture(NULL);             /* untextured solid color */
+		sr = (unsigned)(sky_solid_color[0] * PVR_CHANNEL_MAXF + 0.5f);
+		sg = (unsigned)(sky_solid_color[1] * PVR_CHANNEL_MAXF + 0.5f);
+		sb = (unsigned)(sky_solid_color[2] * PVR_CHANNEL_MAXF + 0.5f);
+		if (sr > PVR_CHANNEL_MAX) sr = PVR_CHANNEL_MAX;
+		if (sg > PVR_CHANNEL_MAX) sg = PVR_CHANNEL_MAX;
+		if (sb > PVR_CHANNEL_MAX) sb = PVR_CHANNEL_MAX;
+		argb = PVR_PackARGB(PVR_CHANNEL_MAX, sr, sg, sb);
+	} else {
+		argb = PVR_WHITE_ARGB;
+	}
+
 	for (i = 0; i < PVR_SKY_FACES; i++) {
 		image_t *img = sky_images[i];
 		vec3_t quad[4];
@@ -74,10 +90,9 @@ void PVR_DrawSky(void)
 		 * straddlers. Pass corners (1,2,3,0) so the helper's shared
 		 * diagonal (p1,p3) matches the original (0,1,2)+(0,2,3)
 		 * triangles and winding in both paths. */
-		static const uint32_t white = PVR_WHITE_ARGB;
 		int k;
 
-		if (!img || !img->pvr_vram)
+		if (!sky_solid && (!img || !img->pvr_vram))
 			continue;
 
 		for (k = 0; k < PVR_SKY_CORNERS; k++) {
@@ -99,14 +114,15 @@ void PVR_DrawSky(void)
 		if (k == PVR_SKY_CORNERS)
 			continue;
 
-		PVR_BindTexture(img);
+		if (!sky_solid)
+			PVR_BindTexture(img);
 
 		PVR_ClipAndSubmitQuad(clip[1], clip[2], clip[3], clip[0],
 				      s_sky_uv[i][1][0], s_sky_uv[i][1][1],
 				      s_sky_uv[i][2][0], s_sky_uv[i][2][1],
 				      s_sky_uv[i][3][0], s_sky_uv[i][3][1],
 				      s_sky_uv[i][0][0], s_sky_uv[i][0][1],
-				      white, white, white, white);
+				      argb, argb, argb, argb);
 	}
 
 	PVR_SetDepthWrite(-1);                   /* back to OP-writes default */

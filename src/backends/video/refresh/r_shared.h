@@ -1014,6 +1014,8 @@ extern image_t *sky_images[6];
 extern struct mtexinfo_s r_skytexinfo[6];
 extern char *suf[6];
 extern float sky_min, sky_max;
+extern int sky_solid;
+extern vec3_t sky_solid_color;
 
 void R_SetSky(const char *name, float rotate, vec3_t axis);
 
