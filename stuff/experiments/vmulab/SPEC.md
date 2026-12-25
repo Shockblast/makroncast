@@ -292,7 +292,10 @@ Restore: `switch (lump classname at i)`:
   trigger stays dormant forever (bigredoor never opens even with
   the Data Spinner). Fired (`think == G_FreeEdict`) still takes
   the mask bit and frees the fresh copy; a live unarmed trigger
-  stays unarmed (its still-live armer fires again on load).
+  stays unarmed (its still-live armer fires again on load). Old
+  payloads without the k10 record are repaired offline with
+  `stuff/tools/python/vmu_repair.py` (no legacy heal path in the
+  engine).
 - Trigger-spawned items revealed but not picked up → k8 record
   (`spawn_idx`); the apply re-reveals (`Use_Item` mirror, one-shot
   `use` stays NULL). The mask bit can't express it: missing already
