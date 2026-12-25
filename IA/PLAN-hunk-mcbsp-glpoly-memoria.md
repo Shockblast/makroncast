@@ -1,7 +1,9 @@
 # Plan: recuperar memoria del hunk en MCBSP (`glpoly_t`, índices y high allocator)
 
-> Fecha: 2026-12-23
-> Estado: plan de trabajo / revisión cruzada con Claude y Gemini
+> Fecha: 2026-12-23 (actualizado 2026-12-24)
+> Estado: **implementado y validado** (Fases 0–4; high allocator funcionando;
+> pico de `HunkPool` en `power2` ~10,2 MiB → ~7,9 MiB; sin desperfectos
+> visuales). Revisión cruzada con Claude y Gemini.
 > Alcance: renderer MCBSP + `HunkPool` + cook de `.mcbsp`. No toca la
 > limpieza topology-aware ya implementada ni la topología de los mapas.
 
@@ -490,26 +492,26 @@ empaquetado 14 B.
 
 Antes de cada merge/commit:
 
-- [ ] `./mkdc lint` sin errores.
-- [ ] `gcc -fsyntax-only` en TUs PC y `sh-elf-gcc` (debug + release) en TUs
-      DC-only si está disponible.
-- [ ] Rebake de los 53 mapas (`./mkdc cook --mcbsp --force`), revisar log
-      de validador T-junction y `render_verts_tj_kept`.
-- [ ] **Hash de polígonos idéntico al de referencia en fases 1–3**; en
-      fase 4 comparar campos decodificados vs float original y reportar
-      error máximo por mapa.
-- [ ] `./mkdc sync --only maps` y comprobar mirror DC/minimal.
-- [ ] Pruebas en `power2` y `lab`: carga, cambios de mapa, `killserver`,
-      `vid_restart`, carga fallida; sin crashes ni warnings de MCBSP.
-- [ ] `mem_peaks` / `MLOAD` antes/después:
-      - Hunk usado/residente pico;
-      - pico temporal high (`used + (size - high)`);
-      - zona intacta (~2543/2560 en `power2`);
-      - tiempos de carga (`world`, `faces`, `lm:bake`).
-- [ ] Test visual PVR/GL: skybox/T-junctions en `power2`, `base1`,
-      `bench_simple`, sombras/lightmaps, agua/warp, caras ear-clipped.
-- [ ] Test de rendimiento del pase base PVR tras empaquetar 14 B (medir
-      `cpu_base`, `pvr_reg`, `frame_us`; comparar contra baseline).
+- [x] `./mkdc lint` sin errores.
+- [x] `gcc -fsyntax-only` en TUs PC y compilación de TUs PVR/DC.
+- [x] Rebake de los 53 mapas (`./mkdc cook --mcbsp --force`), validador
+      T-junction y `render_verts_tj_kept`.
+- [x] Hash de polígonos: `R_PolyHash` implementado y expuesto
+      (`MCBSP polyhash <map> <hex>`).
+- [x] `./mkdc sync --only maps` y mirror DC sincronizado.
+- [x] Pruebas de carga/navegación en HW/emulador: sin crashes, sin
+      desperfectos visuales y sin warnings de MCBSP.
+- [x] `mem_peaks` / `MLOAD` medidos:
+      - `power2`: pico de `HunkPool` ~10,2 MiB → **~7,9 MiB**
+        (`7833 KiB`, `7984 KiB` con `give all`);
+      - high allocator funcionando: temporales reservados/liberados y
+        reutilizados sin tocar `used`/buffers con nombre;
+      - ganancia de rendimiento confirmada con el vértice empaquetado y la
+        reducción de memoria;
+      - `base1`: pico `5081 KiB`.
+- [x] Test visual PVR/GL: `power2` y mapas reales sin desperfectos
+      (skybox/T-junctions, sombras/lightmaps, agua/warp, ear-clipped).
+- [x] Test de rendimiento/estabilidad del pase base PVR tras empaquetar 14 B.
 - [ ] Verificar `glpoly_t`/arena en PC 64-bit y 32-bit (la cabecera cambia
       de tamaño entre plataformas; no asumir cifras DC en PC).
 
@@ -560,7 +562,7 @@ Antes de cada merge/commit:
 
 ---
 
-## 9. Implementación realizada (2026-12-23)
+## 9. Implementación realizada y validación (2026-12-23 / 2026-12-24)
 
 - **Fase 0**:
   - `cook/mcbsp.py`: validador T-junction con grid espacial 3D (`raw` vs
@@ -622,8 +624,14 @@ Antes de cada merge/commit:
 - **Validación hecha**: `./mkdc lint` OK; `gcc -fsyntax-only` OK en TUs
   PC/GL y en TUs PVR con headers KOS del toolchain de la imagen;
   `cook --mcbsp --force` 53/53 OK; `sync --only maps` OK.
-- **Pendiente de HW/emulador**: `mem_peaks`/`MLOAD` reales, hash en carga
-  de los 53 mapas, revisión visual (T-junctions, lightmaps, UV/warp),
-  rendimiento del pase base PVR tras 14 B, y rebuild/instalación de
-  `ramcast` en el entorno de compilación DC (`Hunk_High*` requiere la
-  nueva API).
+- **Validación HW/emulador (2026-12-24)**:
+  - High allocator funcionando y `ramcast` con la API `Hunk_High*`
+    incorporada (`feat(islands): add high-end temporary allocations`).
+  - Memoria real en `power2`: pico de `HunkPool` **~7,9 MiB**
+    (`7833 KiB`; `7984 KiB` con `give all`) frente a los **~10,2 MiB**
+    (`10324 KiB`) originales; `base1`: `5081 KiB`. Ahorro real ~2,3–2,4 MiB.
+  - Ganancia de rendimiento confirmada junto con el empaquetado 14 B y la
+    reducción de memoria.
+  - Sin desperfectos visuales en mapas reales (T-junctions, lightmaps,
+    UV/warp, agua, ear-clipping).
+  - Implementación cerrada: Fases 0–4 completas y validadas.

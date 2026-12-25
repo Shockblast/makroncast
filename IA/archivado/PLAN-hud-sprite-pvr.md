@@ -376,6 +376,60 @@ Implementado en `stuff/experiments/pvrlab/` (sin commitear):
     al engine (que usa 1 MiB TA + emisores SQ directos en todos los
     módulos) o si el coste de RAM/cambio de emisores no compensa.
 
+Nota 2026-12-23 (Falco, Discord + verificación en `reference/KallistiOS`):
+- Históricamente el vertex DMA de KOS estaba roto y las listas bufferizadas
+  no se enviaban; por eso los ports antiguos acabaron en SQ directo. KOS
+  2.2.0 añadió el modelo **híbrido** DR/DMA (`CHANGELOG.md`: "Enabled hybrid
+  PVR DR/DMA vertex submission" y "Rework PVR hybrid mode + IRQ handling").
+  En el KOS actual (`dc/pvr.h`, `pvr_scene.c`):
+  - `pvr_init_params_t.dma_enabled=1` habilita el modo DMA;
+  - `pvr_set_vertbuf(list, buffer, len)` asigna un buffer DMA a **esa lista**
+    (KOS lo divide en dos mitades ping-pong por frame);
+  - una lista sin buffer asignado usa automáticamente SQ directo
+    (`pvr_list_uses_dma()` falso): el híbrido es **por lista**;
+  - `pvr_list_flush()` sigue sin implementar, así que no se puede mezclar
+    DR/DMA a mitad de una misma lista.
+  - En modo DMA `pvr_stats` cambia: `reg` empieza en `scene_finish` (TA/DMA
+    tras construir) y `buf_last_time` mide el llenado/construcción; comparar
+    `buf` + `reg` + `rnd` + `frame`, no solo `reg`.
+- `pvrlab` ya usa `dma_enabled=1` y `pvr_set_vertbuf` por lista con buffers
+  en RAM (OP/TR 1536 KiB + PT 512 KiB totales, mitades ~768/768/256 KiB por
+  frame); falta la medición en HW real SQ vs DMA/híbrido (Flycast no sirve
+  para tiempos de TA/DMA). El engine y `bsplab` siguen con `dma_enabled=0`
+  (todo SQ directo).
+- Las rutinas de matrices de KOS (`dc/matrix.h`: `mat_apply`,
+  `mat_transform`, `mat_multiply`, `matrix3d.c`) son lentas según Falco
+  (incluso frente a CGLM en C). Makroncast PVR y los labs usan **sh4zam**
+  (`shz_xmtrx_*`, XMTRX/FTRV hardware), no `dc/matrix.h`; no hay uso de
+  `mat_*`/`dc/matrix` en `src/` ni en los labs, así que esa parte no nos
+  afecta en la ruta PVR nativa.
+
+Auditoría de usos de SQ (2026-12-23):
+- **Envío directo PVR (`pvr_dr_*`/`pvr_dr_addr`/`pvr_prim`)**: `pvr_surf.c`
+  (mundo), `pvr_alias.c` (alias/glow/beam), `pvr_clip.c` (near clip),
+  `pvr_draw.c` (2D), `pvr_context.c` (headers de estado), `pvr_backend.c`
+  (test triangle), `roq_dc.c` (quad de cinemática), `metrics_pvr.c`
+  (`pvr_testtri`). En modo híbrido `pvr_prim` se enruta solo al buffer DMA
+  si la lista lo tiene, pero `pvr_dr_target/commit` y el `pvr_dr_addr`
+  manual escriben directo a TA y **no** pasan por el buffer: cualquier lista
+  que pase a DMA necesita abstraer todos sus emisores (patrón
+  `lab_put_raw/vertex/sprite` de pvrlab). Ojo: los pases directos se envían
+  al abrir/finish y los DMA en `pvr_scene_finish`, así que el orden de listas
+  importa; `pvr_list_flush()` no existe.
+- **Subidas de textura (`pvr_txr_load`/`pvr_txr_load_ex`)**: `pvr_image.c`,
+  `pvr_lightmap.c`, `pvr_draw.c`, `textures/pvr.c`, `roq_dc.c`; usan los SQ
+  internos de KOS para VRAM. Los uploads dinámicos (`pvr_lightmap.c:917`,
+  `roq_dc.c:416`) ya hacen `sq_wait()`; no es vertex DMA ni lo cambia el
+  híbrido (KOS tiene `pvr_txr_load_dma`/`PVR_DMA_VRAM64` aparte).
+- **Copias/zeros de RAM (`CPU_Memcpy32`/`MEM_CopySQ`/`Mem_ZeroSQ`)**:
+  `CPU_Memcpy32` (86 callsites) delega en ramcast `Mem_CopySQ`; en DC con
+  sh4zam, destino cacheado usa `shz_memcpy32` (copia cacheada, **no SQ**) y
+  solo VRAM/TA/no-cache usa `shz_sq_memcpy32`; `Mem_ZeroSQ`/`Mem_Set32` usan
+  `sq_clr`/`sq_set32`+`sq_wait` para operaciones de memoria (islas/borrado).
+  No es envío PVR; comparte SQ hardware serializado con `sq_lock`.
+- `Sys_SQFlush` (`arch_sh4.h`) no tiene callers; `MEM_CopyVRAM` y
+  `MEM_Upload8to16` en `ramcast.c` son memcpy/bucles C, no SQ.
+
 ## 9. Referencias rápidas
 
 - `stuff/experiments/pvrlab/lab_pvr.c`: `lab_hud_blocks_per_glyph()`,
