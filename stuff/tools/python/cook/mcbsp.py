@@ -206,7 +206,9 @@ def _clean_ring_indices(ring):
     """Conservative local render-ring cleanup (mirror of lab_clean_ring).
 
     Removes exact consecutive duplicates, zero-area spikes A->B->A and
-    continuing-collinear vertices (dot > 0, cross ~0). Index 0 is never
+    exactly collinear vertices (dot > 0, cross == 0). Near-collinear
+    vertices are kept: dropping them changes the rendered boundary
+    (topology/shape drift even when sub-pixel). Index 0 is never
     removed (fan origin of fused/door faces) and each pass stops at 3
     vertices. Returns the list of surviving ring indices in order.
 
@@ -263,7 +265,7 @@ def _clean_ring_indices(ring):
             cz = ax * by - ay * bx
             cr2 = cx * cx + cy * cy + cz * cz
             if (dot > 0.0 and l1 > 1e-12 and l2 > 1e-12 and
-                    cr2 <= 1e-6 * l1 * l2):
+                    cr2 == 0.0):
                 alive[i] = False
                 count -= 1
                 changed = True

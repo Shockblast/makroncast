@@ -626,7 +626,7 @@ lab_clean_ring(const float *base, int n, uint8_t *alive)
 				changed = 1;
 				continue;
 			}
-			/* continuing straight: (q-p) and (r-q) same direction, cross ~0 */
+			/* continuing straight: (q-p) and (r-q) same direction, cross == 0 */
 			ax = vq[0] - vp[0];
 			ay = vq[1] - vp[1];
 			az = vq[2] - vp[2];
@@ -641,7 +641,7 @@ lab_clean_ring(const float *base, int n, uint8_t *alive)
 			cz = ax * by - ay * bx;
 			cr2 = cx * cx + cy * cy + cz * cz;
 			if (dot > 0.0f && l1 > 1e-12f && l2 > 1e-12f &&
-			    cr2 <= 1e-6f * l1 * l2) {
+			    cr2 == 0.0f) {
 				alive[i] = 0;
 				count--;
 				changed = 1;
