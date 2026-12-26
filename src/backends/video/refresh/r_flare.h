@@ -62,10 +62,12 @@ void ED_NoteMap(const char *mapname);
  * per-frame occlusion fade, the glow/lens textures, and the occlusion test.
  * Glow and lens sprites come in indexed variants (sprites/f_flareN,
  * sprites/f_lensN, all ARGB4444); each .flare entry selects its variant
- * through the flags field (variant % loaded count, so old files with
- * flags == 0 keep working). */
+ * through the flags field (variant index, old files with flags == 0 keep
+ * working). Variants are lazy-loaded on first use, slot N = f_*N.
+ * r_flare_variant / r_lens_variant: -1 = auto (flags), 0..9 = variant N
+ * (f_flareN/f_lensN); an absent variant falls back to variant 0. */
 #define FLARE_FADE_RATE 0.2f
-#define MAX_FLARE_TEX 4
+#define MAX_FLARE_TEX 10
 extern float *r_flarefade;
 /* Consecutive LOS-blocked frames per flare (hide debounce). Reset with
  * the fades on map load. */

@@ -185,6 +185,10 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             flare_fmt = kw.get("flare_fmt")
             if flare_fmt and is_flare_sprite(fullpath):
                 tex_fmt = flare_fmt
+            blob_fmt = kw.get("blob_fmt")
+            is_blob = bool(blob_fmt and is_blob_shadow(fullpath))
+            if is_blob:
+                tex_fmt = blob_fmt
             cb = kw.get("cb", "256")
             vq = kw.get("vq", True)
             cmd = f"{pvr_tool} -i {src} -o {dst} -f {tex_fmt}"
@@ -217,7 +221,7 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
             file_vq = vq
             file_stride = False
             squared = False
-            if hybrid and vq and not (pot and w == h):
+            if hybrid and ((vq and not (pot and w == h)) or is_blob):
                 file_vq = False
                 file_stride = True
             scaled_tmp = None
@@ -278,7 +282,7 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
                     # Square-POT box: VQ (~18KB) instead of RAW stride
                     # (~128KB). Same dims/UVs (no new distortion); pvrtex
                     # handles it (mirrors lib/pvrconv host path).
-                    if w == h and (is_skin or squared):
+                    if not is_blob and w == h and (is_skin or squared):
                         file_stride = False
                         file_vq = True
                         scaled_tmp = os.path.join(d, base + ".scaled.png")

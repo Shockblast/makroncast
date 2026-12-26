@@ -287,82 +287,163 @@ R_FlareVariantExists(const char *name)
 /*
  * R_LoadFlareTextures
  *
- * Loads the indexed glow/lens sprite variants (sprites/f_flareN,
- * sprites/f_lensN, ARGB4444) as it_pic so R_FreeUnusedImages never purges
- * them between map registrations. Probes f_*0..MAX-1 and stops at the
- * first missing index, so adding a future f_flare1/f_lens1 needs no code
- * change. With no lens variant the lens pass reuses glow variant 0
- * (same fallback as before). The cached sets are re-resolved whenever
- * the image manager is rebuilt (vid_restart bumps R_GetImageGeneration).
+ * Resets the lazy variant cache whenever the image manager is rebuilt
+ * (vid_restart bumps R_GetImageGeneration). Variants are loaded on demand
+ * by R_FlareTextureFor/R_LensTextureFor (slot N -> sprites/f_flareN /
+ * sprites/f_lensN), so only the textures actually selected by the cvar or
+ * by per-map .flare flags ever reach VRAM. The variants stay it_pic so
+ * R_FreeUnusedImages never purges them between map registrations.
  */
 void R_LoadFlareTextures(void)
 {
 	int i;
-	char name[MAX_QPATH];
 
-	if (r_numflaretex > 0 && r_flaretex_generation == R_GetImageGeneration())
+	if (r_flaretex_generation == R_GetImageGeneration())
 		return;
 
 	r_flaretex_generation = R_GetImageGeneration();
-
 	r_numflaretex = 0;
-	for (i = 0; i < MAX_FLARE_TEX; i++)
-	{
-		Com_sprintf(name, sizeof(name), "sprites/f_flare%d", i);
-		if (!R_FlareVariantExists(name))
-			break;
-		r_flaretexs[i] = R_FindImage(name, it_pic);
-		if (!r_flaretexs[i])
-			break;
-		r_numflaretex++;
-	}
-	if (!r_numflaretex)
-	{
-		r_flaretexs[0] = r_notexture;
-		r_numflaretex = 1;
-	}
-
 	r_numlenstex = 0;
 	for (i = 0; i < MAX_FLARE_TEX; i++)
 	{
-		Com_sprintf(name, sizeof(name), "sprites/f_lens%d", i);
-		if (!R_FlareVariantExists(name))
-			break;
-		r_lenstexs[i] = R_FindImage(name, it_pic);
-		if (!r_lenstexs[i])
-			break;
-		r_numlenstex++;
+		r_flaretexs[i] = NULL;
+		r_lenstexs[i] = NULL;
 	}
-	if (!r_numlenstex)
-	{
-		r_lenstexs[0] = r_flaretexs[0];
-		r_numlenstex = 1;
-	}
+}
 
-	/* Loader proof (also visible on serial): indexed f_* variants. */
-	Com_DPrintf("[FLARE] Textures: %d glow + %d lens variants\n",
-		   r_numflaretex, r_numlenstex);
+/*
+ * Load one variant. A missing variant falls back to slot 0 (and slot 0 to
+ * r_notexture), stored in the requested slot so the failed probe is not
+ * repeated. Callers always get a non-NULL image once loaded (or
+ * r_notexture when no sprite exists at all).
+ */
+static image_t *
+R_FlareLoadSlot(int variant)
+{
+	image_t *img;
+	char name[MAX_QPATH];
+
+	if (variant < 0 || variant >= MAX_FLARE_TEX)
+		variant = 0;
+	if (r_flaretexs[variant])
+		return r_flaretexs[variant];
+
+	Com_sprintf(name, sizeof(name), "sprites/f_flare%d", variant);
+	img = R_FlareVariantExists(name) ? R_FindImage(name, it_pic) : NULL;
+	if (!img)
+	{
+		if (variant != 0)
+		{
+			img = R_FlareLoadSlot(0);
+		}
+		else
+		{
+			img = r_notexture;
+		}
+	}
+	else
+	{
+		Com_DPrintf("[FLARE] Loaded %s\n", name);
+	}
+	r_flaretexs[variant] = img;
+	if (img && img != r_notexture)
+		r_numflaretex++;
+	return img;
+}
+
+static image_t *
+R_LensLoadSlot(int variant)
+{
+	image_t *img;
+	char name[MAX_QPATH];
+
+	if (variant < 0 || variant >= MAX_FLARE_TEX)
+		variant = 0;
+	if (r_lenstexs[variant])
+		return r_lenstexs[variant];
+
+	Com_sprintf(name, sizeof(name), "sprites/f_lens%d", variant);
+	img = R_FlareVariantExists(name) ? R_FindImage(name, it_pic) : NULL;
+	if (!img)
+	{
+		if (variant != 0)
+		{
+			img = R_LensLoadSlot(0);
+		}
+		else
+		{
+			/* No lens variant at all: reuse glow variant 0 (same
+			 * fallback as the old probe-all loader). */
+			img = R_FlareLoadSlot(0);
+		}
+	}
+	else
+	{
+		Com_DPrintf("[FLARE] Loaded %s\n", name);
+	}
+	r_lenstexs[variant] = img;
+	if (img && img != r_notexture)
+		r_numlenstex++;
+	return img;
+}
+
+/* cvar selector: -1 = auto (per-flare flags), 0..MAX_FLARE_TEX-1 = variant
+ * index (0 = f_flare0, 1 = f_flare1, ...). Clamped here so a hand-edited
+ * config can never index out. */
+static int
+R_FlareForcedVariant(const cvar_t *cv)
+{
+	int v;
+
+	if (!cv)
+		return -1;
+	v = (int)cv->value;
+	if (v < -1)
+		v = -1;
+	else if (v >= MAX_FLARE_TEX)
+		v = MAX_FLARE_TEX - 1;
+	return v;
 }
 
 /*
  * Per-entry variant selectors. fl->flags carries the variant index
- * (written by cook_flares.py, 0 by default); the modulo keeps old
- * .flare files (flags == 0) and out-of-range values valid.
+ * (written by cook_flares.py and the editor, 0 by default); the cvar
+ * overrides it when >= 0. Out-of-range flags fall back to variant 0.
  */
 image_t *
 R_FlareTextureFor(const mk_flare_entry_t *fl)
 {
-	if (!fl || r_numflaretex <= 0 || !r_flaretexs[0])
+	int forced, idx;
+
+	R_LoadFlareTextures();
+	forced = R_FlareForcedVariant(r_flare_variant);
+	if (!fl && forced < 0)
 		return r_notexture;
-	return r_flaretexs[(unsigned)fl->flags % (unsigned)r_numflaretex];
+	if (forced >= 0)
+		idx = forced;
+	else if (fl && fl->flags < MAX_FLARE_TEX)
+		idx = (int)fl->flags;
+	else
+		idx = 0;
+	return R_FlareLoadSlot(idx);
 }
 
 image_t *
 R_LensTextureFor(const mk_flare_entry_t *fl)
 {
-	if (!fl || r_numlenstex <= 0 || !r_lenstexs[0])
+	int forced, idx;
+
+	R_LoadFlareTextures();
+	forced = R_FlareForcedVariant(r_lens_variant);
+	if (!fl && forced < 0)
 		return r_notexture;
-	return r_lenstexs[(unsigned)fl->flags % (unsigned)r_numlenstex];
+	if (forced >= 0)
+		idx = forced;
+	else if (fl && fl->flags < MAX_FLARE_TEX)
+		idx = (int)fl->flags;
+	else
+		idx = 0;
+	return R_LensLoadSlot(idx);
 }
 
 /*

@@ -4,8 +4,9 @@ Curated light flare sources for Makroncast.
 
 ## Layout
 
-- `sprites/` - flare and lens sprite textures (`f_flare0.png`, `f_lens0.png`).
-  `cook --flares` converts them to the cooked texture formats used by the
+- `sprites/` - flare and lens sprite textures (`f_flare0.png`,
+  `f_flare1.png`, `f_lens0.png`, `f_lens1.png`). `cook --png --pvr`
+  (or `--dxt`) converts them to the cooked texture formats used by the
   renderers.
 - `maps/` - per-map flare definitions (JSON). The JSONs were generated in
   two passes: an automated script produced the first pass, then a human
@@ -20,5 +21,7 @@ Curated light flare sources for Makroncast.
   (public domain).
 - **Lens flare** (`sprites/f_lens0.png`): sourced from the assets of the
   **Q2P** Quake II port.
+- **Flare/lens variants 1** (`sprites/f_flare1.png`, `sprites/f_lens1.png`):
+  generated with Claude Web.
 - **In-map flare logic**: adapted from the **Q2P** Quake II port; the
   cooking script (`cook --flares`) is Makroncast's own.

@@ -148,6 +148,8 @@ color = disabled #7f7f7f
     separator "flares & lens"
     toggle "flares"                $r_flare
     toggle "lens ghosts"           $r_lens
+    range "flare variant (-1=auto)" $r_flare_variant -1 9 1
+    range "lens variant (-1=auto)"  $r_lens_variant -1 9 1
     range "flare intensity"        $r_flare_intens 0 3 0.1
     range "lens intensity"         $r_lens_intens 0 3 0.1
     range "lens distance"          $r_lens_dist 0 1024 32

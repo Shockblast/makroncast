@@ -1001,9 +1001,11 @@ extern cvar_t *r_ui_atlas;
 extern cvar_t *r_flare;
 extern cvar_t *r_flare_intens;
 extern cvar_t *r_flare_dist;
+extern cvar_t *r_flare_variant;
 extern cvar_t *r_lens;
 extern cvar_t *r_lens_dist;
 extern cvar_t *r_lens_intens;
+extern cvar_t *r_lens_variant;
 
 void R_RegisterShared(void);
 

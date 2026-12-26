@@ -218,10 +218,13 @@ def convert_single(file_info):
         flare_fmt = kw.get("flare_fmt")
         if flare_fmt and is_flare_sprite(full_path):
             tex_fmt = flare_fmt
-        # Blob shadow skin: smooth radial alpha needs 4444 even though it
-        # lives under models/ (opaque default). Same per-file pattern as flares.
+        # Blob shadow skin: smooth radial alpha needs 4444 raw even though
+        # it lives under models/ (opaque default). Raw stride also keeps the
+        # alpha gradient free of VQ block quantization (and at 32x32 the
+        # VQ codebook alone, 2048 B, is bigger than the 2048 B raw payload).
         blob_fmt = kw.get("blob_fmt")
-        if blob_fmt and is_blob_shadow(full_path):
+        is_blob = bool(blob_fmt and is_blob_shadow(full_path))
+        if is_blob:
             tex_fmt = blob_fmt
         vq = kw.get("vq", True)
         cb = kw.get("cb", "256")
@@ -235,7 +238,7 @@ def convert_single(file_info):
         # preserved for 0..1 UVs; world tiling stays seamless with a
         # slight stretch, same as the GL build). Written by
         # write_stride_pvr (pvrtex would pad/alter dims by itself).
-        if hybrid and vq and not (pot and w == h):
+        if hybrid and ((vq and not (pot and w == h)) or is_blob):
             from PIL import Image
             import math
             img = Image.open(full_path).convert("RGBA")
@@ -290,7 +293,8 @@ def convert_single(file_info):
             # pairs stretched to square below (world included: content
             # fills the tile, REPEAT stays seamless). Falls back to
             # stride when pvrtex is unavailable.
-            if w == h and (is_skin or squared) and check_tool(pvr_tool):
+            if (not is_blob and w == h and (is_skin or squared)
+                    and check_tool(pvr_tool)):
                 vq_cmd = [pvr_tool, "-i", base_name + ".sqpad.png",
                           "-o", base_name + ext, "-f", tex_fmt]
                 if cb == "small":

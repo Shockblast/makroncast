@@ -22,6 +22,7 @@ cvar_t *r_farsee;
 cvar_t *r_fixsurfsky;
 cvar_t *r_flare_dist;
 cvar_t *r_flare_intens;
+cvar_t *r_flare_variant;
 cvar_t *r_flare;
 cvar_t *r_fullbright;
 cvar_t *r_fulldark;
@@ -30,6 +31,7 @@ cvar_t *r_laser_2d;  /* 0=3D tube, 1=2D billboard */
 cvar_t *r_lefthand;
 cvar_t *r_lens_dist;
 cvar_t *r_lens_intens;
+cvar_t *r_lens_variant;
 cvar_t *r_lens;
 cvar_t *r_lerpmodels;
 cvar_t *r_lightlevel;
@@ -140,9 +142,12 @@ R_RegisterShared(void)
 	r_flare = Cvar_Get("r_flare", "1", CVAR_ARCHIVE);
 	r_flare_intens = Cvar_Get("r_flare_intens", "1", CVAR_ARCHIVE);
 	r_flare_dist = Cvar_Get("r_flare_dist", "1024", CVAR_ARCHIVE);
+	/* -1 = auto (per-flare flags in map .flare), 0..9 = variant N (f_flareN) */
+	r_flare_variant = Cvar_Get("r_flare_variant", "-1", CVAR_ARCHIVE);
 	r_lens = Cvar_Get("r_lens", "1", CVAR_ARCHIVE);
 	r_lens_dist = Cvar_Get("r_lens_dist", "256", CVAR_ARCHIVE);
 	r_lens_intens = Cvar_Get("r_lens_intens", "1", CVAR_ARCHIVE);
+	r_lens_variant = Cvar_Get("r_lens_variant", "-1", CVAR_ARCHIVE);
 	flushmap = Cvar_Get("flushmap", "0", 0);
 
 	/* Renderer-shared cvars (GL + PVR). Registered once here so both builds
