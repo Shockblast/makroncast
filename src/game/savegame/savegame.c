@@ -429,6 +429,7 @@ InitGame(void)
 	maxentities = Cvar_Get("maxentities", "1024", CVAR_LATCH);
 	g_footsteps = Cvar_Get("g_footsteps", "1", CVAR_ARCHIVE);
 	g_monsterfootsteps = Cvar_Get("g_monsterfootsteps", "0", CVAR_ARCHIVE);
+	g_step_wade = Cvar_Get("g_step_wade", "1", CVAR_ARCHIVE);
 	g_fix_triggered = Cvar_Get ("g_fix_triggered", "0", 0);
 	g_commanderbody_nogod = Cvar_Get("g_commanderbody_nogod", "0", CVAR_ARCHIVE);
 

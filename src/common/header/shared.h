@@ -1181,7 +1181,8 @@ typedef enum
 	EV_FALL,
 	EV_FALLFAR,
 	EV_PLAYER_TELEPORT,
-	EV_OTHER_TELEPORT
+	EV_OTHER_TELEPORT,
+	EV_WADESTEP
 } entity_event_t;
 
 /* entity_state_t is the information conveyed from the server

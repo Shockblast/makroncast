@@ -1025,6 +1025,8 @@ G_SetClientEffects(edict_t *ent)
 static void
 G_SetClientEvent(edict_t *ent)
 {
+	qboolean wading;
+
 	if (!ent)
 	{
 		return;
@@ -1037,6 +1039,22 @@ G_SetClientEvent(edict_t *ent)
 
 	if (ent->health <= 0)
 	{
+		return;
+	}
+
+	/* wading on foot in shallow/waist-deep water */
+	wading = g_step_wade->value &&
+		ent->groundentity &&
+		(ent->waterlevel > 0) && (ent->waterlevel < 3) &&
+		(ent->watertype & CONTENTS_WATER);
+
+	if (wading)
+	{
+		if ((int)(current_client->bobtime + bobmove) != bobcycle)
+		{
+			ent->s.event = EV_WADESTEP;
+		}
+
 		return;
 	}
 

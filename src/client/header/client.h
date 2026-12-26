@@ -571,6 +571,7 @@ void CL_TrapParticles(entity_t *ent);
 void CL_BigTeleportParticles(vec3_t org);
 void CL_SmokeAndFlash(vec3_t origin);
 struct sfx_s *CL_RandomFootstepSfx(void);
+struct sfx_s *CL_RandomWadeSfx(void);
 struct model_s *CL_PowerScreenModel(void);
 
 /* Temporal entities */

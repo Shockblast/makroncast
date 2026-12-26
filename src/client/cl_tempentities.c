@@ -85,6 +85,7 @@ extern cvar_t *hand;
 
 #define EXPLOSION_PARTICLES(x) CL_ExplosionParticles((x));
 #define NUM_FOOTSTEP_SFX 4
+#define NUM_WADE_SFX 3
 
 /* sounds */
 static struct sfx_s *cl_sfx_ric1;
@@ -99,6 +100,7 @@ static struct sfx_s *cl_sfx_rockexp;
 static struct sfx_s *cl_sfx_grenexp;
 static struct sfx_s *cl_sfx_watrexp;
 static struct sfx_s *cl_sfx_footsteps[NUM_FOOTSTEP_SFX];
+static struct sfx_s *cl_sfx_wades[NUM_WADE_SFX];
 
 /* models */
 static struct model_s *cl_mod_explode;
@@ -248,6 +250,12 @@ CL_RegisterTEntSounds(void)
 		Com_sprintf(name, sizeof(name), "player/step%i.wav", i + 1);
 		cl_sfx_footsteps[i] = S_RegisterSound(name);
 	}
+
+	for (i = 0; i < NUM_WADE_SFX; i++)
+	{
+		Com_sprintf(name, sizeof(name), "player/wade%i.wav", i + 1);
+		cl_sfx_wades[i] = S_RegisterSound(name);
+	}
 }
 
 void
@@ -285,6 +293,11 @@ CL_ClearTEntSoundVars(void)
 	for (i = 0; i < NUM_FOOTSTEP_SFX; i++)
 	{
 		cl_sfx_footsteps[i] = NULL;
+	}
+
+	for (i = 0; i < NUM_WADE_SFX; i++)
+	{
+		cl_sfx_wades[i] = NULL;
 	}
 }
 
@@ -1697,6 +1710,12 @@ struct sfx_s *
 CL_RandomFootstepSfx(void)
 {
 	return cl_sfx_footsteps[randk() % NUM_FOOTSTEP_SFX];
+}
+
+struct sfx_s *
+CL_RandomWadeSfx(void)
+{
+	return cl_sfx_wades[randk() % NUM_WADE_SFX];
 }
 
 struct model_s *
