@@ -109,7 +109,7 @@ int      MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin
  * ================================================================ */
 void *   MEM_Alloc(size_t size)             MEM_ATTR_MALLOC;
 void *   MEM_Calloc(size_t n, size_t size)  MEM_ATTR_MALLOC;
-void *   MEM_Realloc(void *ptr, size_t size) MEM_ATTR_MALLOC;
+void *   MEM_Realloc(void *ptr, size_t size);
 void     MEM_Free(void *ptr);
 size_t   MEM_BlockSize(void *ptr);
 char *   MEM_StrDup(const char *str)        MEM_ATTR_MALLOC;

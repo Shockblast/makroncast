@@ -372,7 +372,9 @@ void MEM_StatsEmit(mem_emit_fn emit)
 
 		if (curr->magic != RAMCAST_ISLAND_MAGIC)
 			break;
-		used = curr->used;
+		/* Mirror ramcast's Mem_Stats: high-end temporaries count as
+		 * used for the island breakdown. */
+		used = curr->used + (curr->size - curr->high);
 		if (curr->strategy == MEM_STRATEGY_MANAGED &&
 		    curr->tag == RC_TAG_NONE)
 			used = st.managed_used;
@@ -436,7 +438,8 @@ void MEM_DumpTagEmit(int tag, size_t min_size, mem_emit_fn emit)
 	block = ramcast_fast_head;
 	while (block)
 	{
-		if (!block->free && block->tag == tag &&
+		/* free == 2 is an in-progress Mem_EraseTag wipe; skip it. */
+		if (block->free == 0 && block->tag == tag &&
 		    block->size >= min_size)
 		{
 			uint8_t *data = (uint8_t *)(block + 1);

@@ -450,7 +450,24 @@ $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DI
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
 	$(if $(BRANCH_STAMP),@echo "$(BRANCH_WANT)" > $(BRANCH_STAMP))
 
-$(OBJ_DIR)/%.o: %.c $(CFLAGS_STAMP)
+# Installed ramcast headers live under -isystem / system include paths,
+# so -MMD does not track them. A ramcast upgrade can change internal
+# struct layouts used directly by ramcast.c (ramcast_island_s,
+# stats/map walkers); list them as prerequisites so updating the
+# installed headers forces a full recompile instead of mixing layouts
+# with stale objects.
+RAMCAST_HDRS = $(realpath $(wildcard \
+	/usr/local/include/ramcast/*.h \
+	/usr/local/include/ramcast/*/*.h \
+	/usr/local/include/ramcast/*/*/*.h \
+	$(KOS_SYSROOT)/include/ramcast/*.h \
+	$(KOS_SYSROOT)/include/ramcast/*/*.h \
+	$(KOS_SYSROOT)/include/ramcast/*/*/*.h \
+	$(KOS_BASE)/addons/include/ramcast/*.h \
+	$(KOS_BASE)/addons/include/ramcast/*/*.h \
+	$(KOS_BASE)/addons/include/ramcast/*/*/*.h))
+
+$(OBJ_DIR)/%.o: %.c $(CFLAGS_STAMP) $(RAMCAST_HDRS)
 	@mkdir -p $(@D)
 	@echo "===> $(if $(PLATFORM_PC),PC-CC,DC-CC) $<"
 	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) -c \
