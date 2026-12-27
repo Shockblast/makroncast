@@ -569,7 +569,7 @@ NET_DC_InitPPP(const char *kind)
 	const char *pass;
 	int blind;
 #ifndef WITH_SERIAL
-	int baud;
+	int baud = 0;
 #endif
 	int rate = 0;
 
