@@ -1169,6 +1169,129 @@ Q_replacebackslash(char *curr)
 }
 
 void
+COM_NormalizePath(const char *in, char *out, size_t outlen, qboolean lowercase)
+{
+	size_t pos = 0;
+	size_t i = 0;
+	size_t base;
+	size_t limit;
+	qboolean absolute;
+	qboolean overflow = false;
+
+	if (!out || (outlen == 0))
+	{
+		return;
+	}
+
+	if (!in)
+	{
+		out[0] = '\0';
+		return;
+	}
+
+	limit = outlen - 1;
+	absolute = (in[0] == '/');
+	if (absolute)
+	{
+		if (limit == 0)
+		{
+			out[0] = '\0';
+			return;
+		}
+		out[pos++] = '/';
+		i++;
+	}
+	base = absolute ? 1 : 0;
+
+	while (in[i] && !overflow)
+	{
+		size_t start;
+		size_t len;
+		size_t seg_start;
+		size_t k;
+
+		while (in[i] == '/' || in[i] == '\\')
+		{
+			i++;
+		}
+
+		if (!in[i])
+		{
+			break;
+		}
+
+		start = i;
+		while (in[i] && in[i] != '/' && in[i] != '\\')
+		{
+			i++;
+		}
+		len = i - start;
+
+		/* "." and empty segments vanish. */
+		if ((len == 1) && (in[start] == '.'))
+		{
+			continue;
+		}
+
+		if ((len == 2) && (in[start] == '.') && (in[start + 1] == '.'))
+		{
+			if (pos > base)
+			{
+				/* Find the last segment currently in out. */
+				seg_start = pos;
+				while ((seg_start > base) && (out[seg_start - 1] != '/'))
+				{
+					seg_start--;
+				}
+
+				/* Keep stacking leading escapes ("../.."); otherwise
+				 * pop the previous real directory. */
+				if (!(((pos - seg_start) == 2) &&
+					(out[seg_start] == '.') &&
+					(out[seg_start + 1] == '.')))
+				{
+					pos = seg_start;
+					if ((pos > base) && (out[pos - 1] == '/'))
+					{
+						pos--;
+					}
+					continue;
+				}
+			}
+		}
+
+		if ((pos > 0) && (out[pos - 1] != '/'))
+		{
+			if (pos >= limit)
+			{
+				overflow = true;
+				break;
+			}
+			out[pos++] = '/';
+		}
+
+		for (k = 0; k < len; k++)
+		{
+			char c = in[start + k];
+
+			if (lowercase && (c >= 'A') && (c <= 'Z'))
+			{
+				c = (char)(c + ('a' - 'A'));
+			}
+
+			if (pos >= limit)
+			{
+				overflow = true;
+				break;
+			}
+			out[pos++] = c;
+		}
+	}
+
+	out[pos] = '\0';
+}
+
+void
 Com_sprintf(char *dest, int size, const char *fmt, ...)
 {
 	int len;

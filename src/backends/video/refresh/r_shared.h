@@ -1041,6 +1041,10 @@ extern int Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image,
 	void *extradata, modtype_t type);
 extern void Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
 	findimage_t find_image, modtype_t type);
+/* Retry skins/glows that resolved NULL at registration (after old map
+ * textures are freed by R_EndRegistration). */
+extern void Mod_RetryMissingSkins(struct model_s *mod,
+	findimage_t find_image);
 extern struct image_s *GetSkyImage(const char *skyname, const char* surfname,
 	qboolean palettedtexture, findimage_t find_image);
 extern struct image_s *GetTexImage(const char *name, findimage_t find_image);

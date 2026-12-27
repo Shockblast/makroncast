@@ -1825,14 +1825,20 @@ R_Shutdown(void)
  * Mod_BeginRegistrationImplementation
  *
  * Renderer hook called from R_BeginRegistration (r_model.c) before the world
- * model reload. On Dreamcast (GLdc) defragment VRAM so a new registration
- * sequence (e.g. map change) starts with a contiguous texture pool. No-op on
- * PC and on the native PVR build (pvr_main.c provides its own).
+ * model reload. On Dreamcast (GLdc) release the previous map's unused
+ * textures first (same ordering as the PVR renderer), then defragment VRAM
+ * so a new registration sequence starts with a contiguous texture pool.
+ * No-op on PC and on the native PVR build (pvr_main.c provides its own).
  */
 void
 Mod_BeginRegistrationImplementation(const char *model)
 {
 #ifdef PLATFORM_DC
+	/* registration_sequence was just bumped; images from the old map no
+	 * longer match. Free their GL textures now instead of holding old+new
+	 * resident until R_EndRegistration (peak VRAM spike/OOM that could
+	 * fail late CS_MODELS uploads such as the ctank skins). */
+	R_RendererFreeUnusedImages();
 	glDefragmentTextureMemory_KOS();
 #else
 	(void)model;

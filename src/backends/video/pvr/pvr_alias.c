@@ -1358,7 +1358,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		skin = currententity->skin;
 	else
 	{
-		skin = (currententity->skinnum < MAX_MD2SKINS)
+		skin = ((currententity->skinnum >= 0) &&
+			(currententity->skinnum < MAX_MD2SKINS))
 			? currentmodel->skins[currententity->skinnum]
 			: currentmodel->skins[0];
 		if (!skin)
@@ -1534,7 +1535,8 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		{
 			if (!currententity->skin)
 			{
-				if (currententity->skinnum < MAX_MD2SKINS)
+				if ((currententity->skinnum >= 0) &&
+					(currententity->skinnum < MAX_MD2SKINS))
 					glow_skin = currentmodel->glowskins[currententity->skinnum];
 				else
 					glow_skin = currentmodel->glowskins[0];
@@ -1778,7 +1780,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 
 	if (e->skin)
 		return;  /* custom player skin: no glow twin (GL parity) */
-	if (e->skinnum < MAX_MD2SKINS)
+	if ((e->skinnum >= 0) && (e->skinnum < MAX_MD2SKINS))
 		glow_skin = model->glowskins[e->skinnum];
 	else
 		glow_skin = model->glowskins[0];
@@ -2125,7 +2127,8 @@ static const image_t *PVR_AliasSortSkin(entity_t *e, const model_t *m)
 {
 	if (e->skin)
 		return e->skin;
-	if (e->skinnum < MAX_MD2SKINS && m->skins[e->skinnum])
+	if ((e->skinnum >= 0) && (e->skinnum < MAX_MD2SKINS) &&
+		m->skins[e->skinnum])
 		return m->skins[e->skinnum];
 	return m->skins[0];
 }

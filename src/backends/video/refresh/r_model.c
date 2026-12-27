@@ -764,6 +764,22 @@ void R_EndRegistration(void)
 
 	R_FreeUnusedImages();
 
+	/* Old-map textures are gone now; give NULL skins/glows one bounded
+	 * retry (transient upload/VRAM failure no longer sticks as the
+	 * renderer's base-skin fallback for the whole map). */
+	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
+	{
+		if (!mod->name[0] || (mod->registration_sequence != registration_sequence))
+		{
+			continue;
+		}
+
+		if ((mod->type == mod_alias) || (mod->type == mod_sprite))
+		{
+			Mod_RetryMissingSkins(mod, (findimage_t)R_FindImage);
+		}
+	}
+
 #if ENABLE_METRICS
 	VRAM_Recompute();   /* Safety hook: detects counter drift */
 	MLOAD_FinishMap();  /* close the load-timing registration window */

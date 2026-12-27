@@ -221,7 +221,6 @@ qboolean
 R_GlowAllowed(const char *glowname)
 {
 	char key[MAX_QPATH];
-	char *k;
 	const char *nk;
 	char *hit;
 
@@ -235,20 +234,11 @@ R_GlowAllowed(const char *glowname)
 		return true; /* legacy probing */
 	}
 
-	/* Normalize like R_FindImage: backslash + lowercase (cooked files
-	 * are always lowercase; skin names from MD2 may carry either). */
-	Q_strlcpy(key, glowname, sizeof(key));
-	for (k = key; *k; k++)
-	{
-		if (*k == '\\')
-		{
-			*k = '/';
-		}
-		else if ((*k >= 'A') && (*k <= 'Z'))
-		{
-			*k = (char)(*k + ('a' - 'A'));
-		}
-	}
+	/* Canonicalize like a cooked file path: collapse "\" / "/" / ".." and
+	 * lowercase. MD2 skins may encode cross-folder paths such as
+	 * "models/monsters/tank/../ctank/skin.pcx"; glow.list stores the
+	 * canonical "models/monsters/ctank/..." key. */
+	COM_NormalizePath(glowname, key, sizeof(key), true);
 
 	nk = key;
 	hit = (char *)bsearch(&nk, r_glow_idx, (size_t)r_glow_n,
@@ -363,8 +353,11 @@ image_t *R_FindImage(const char *name, imagetype_t type)
 	if (!name || !name[0])
 		return NULL;
 
-	Q_strlcpy(clean_name, name, sizeof(clean_name));
-	Q_replacebackslash(clean_name);
+	/* Canonicalize relative/dot segments before hashing/lookup so stock
+	 * MD2 cross-folder skins ("models/monsters/tank/../ctank/skin.pcx")
+	 * share one identity and match cooked/PAK names, not a literal "../"
+	 * alias that only happens to open on POSIX/KOS loose files. */
+	COM_NormalizePath(name, clean_name, sizeof(clean_name), false);
 	R_StripExt(clean_name, lookup_name, sizeof(lookup_name));
 
 	/* Cache hit? Registration-gated (sequence 0 = pre-registration,

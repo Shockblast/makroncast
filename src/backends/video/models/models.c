@@ -978,6 +978,74 @@ Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
 	}
 }
 
+/*
+ * Second chance for skins/glows that failed during map registration.
+ * Called by R_EndRegistration AFTER the previous map's textures have
+ * been freed, so a transient VRAM/upload failure that left skins[i]
+ * NULL (renderer then falls back to skins[0], e.g. the tank commander
+ * drawing with the base tank skin) can recover once the old VRAM is
+ * actually available. Bounded to once per registration sequence.
+ */
+void
+Mod_RetryMissingSkins(struct model_s *mod, findimage_t find_image)
+{
+	if (!mod || !mod->extradata)
+	{
+		return;
+	}
+
+	if (mod->type == mod_alias)
+	{
+		dmdl_t *pheader = (dmdl_t *)mod->extradata;
+		int i;
+
+		for (i = 0; (i < pheader->num_skins) && (i < MAX_MD2SKINS); i++)
+		{
+			const char *name = (const char *)pheader + pheader->ofs_skins +
+				i * MAX_SKINNAME;
+
+			if (!mod->skins[i])
+			{
+				mod->skins[i] = find_image(name, it_skin);
+				if (!mod->skins[i])
+				{
+					Com_Printf("WARNING: model %s: skin %d '%s' failed to load\n",
+						mod->name, i, name);
+				}
+			}
+
+			if (!mod->glowskins[i])
+			{
+				mod->glowskins[i] = GetGlowImage(name, it_skin, find_image);
+			}
+		}
+	}
+	else if (mod->type == mod_sprite)
+	{
+		dsprite_t *sprout = (dsprite_t *)mod->extradata;
+		int i;
+
+		for (i = 0; (i < sprout->numframes) && (i < MAX_MD2SKINS); i++)
+		{
+			if (!mod->skins[i])
+			{
+				mod->skins[i] = find_image(sprout->frames[i].name, it_sprite);
+				if (!mod->skins[i])
+				{
+					Com_Printf("WARNING: model %s: frame %d '%s' failed to load\n",
+						mod->name, i, sprout->frames[i].name);
+				}
+			}
+
+			if (!mod->glowskins[i])
+			{
+				mod->glowskins[i] = GetGlowImage(sprout->frames[i].name,
+					it_sprite, find_image);
+			}
+		}
+	}
+}
+
 void Mod_SetParent(mnode_t *node, mnode_t *parent)
 {
 	node->parent = parent;

@@ -353,14 +353,15 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	fsHandle_t *handle;
 	fsPack_t *pack;
 	fsSearchPath_t *search;
-	int input, output;
 #if ENABLE_METRICS
 	uint64_t start;
 #endif
 
-	// Remove self references and empty dirs from the requested path.
-	// ZIPs and PAKs don't support them, but they may be hardcoded in
-	// some custom maps or models.
+	/* Canonicalize "." and ".." segments up front. ZIPs/PAKs do not
+	 * support relative segments and the cooked mirror/PAK uses canonical
+	 * names, while stock MD2 skins carry paths such as
+	 * "models/monsters/tank/../ctank/skin.pcx". Normalizing here gives
+	 * pack lookup and loose-file lookup the same canonical key. */
 	char name[MAX_OSPATH] = {0};
 	size_t namelen = strlen(rawname);
 	if (namelen > sizeof(name) - 1)
@@ -369,51 +370,13 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 		return -1;
 	}
 
-	for (input = 0, output = 0; input < namelen; input++)
+	COM_NormalizePath(rawname, name, sizeof(name), false);
+
+	/* Paths starting with a /. Remove the leading slash: the search
+	 * path is always prepended by the VFS. */
+	if (name[0] == '/')
 	{
-		// Remove self reference.
-		if (rawname[input] == '.')
-		{
-			if (output > 0)
-			{
-				// Inside the path.
-				if (name[output - 1] == '/' && rawname[input + 1] == '/')
-				{
-					input++;
-					continue;
-				}
-			}
-			else
-			{
-				// At the beginning. Note: This is save because the Quake II
-				// VFS doesn't have a current working dir. Paths are always
-				// absolute.
-				if (rawname[input + 1] == '/')
-				{
-					continue;
-				}
-			}
-		}
-
-		// Empty dir.
-		if (rawname[input] == '/')
-		{
-			if (rawname[input + 1] == '/')
-			{
-				continue;
-			}
-		}
-
-		// Paths starting with a /. I'm not sure if this is
-		// a problem. It shouldn't hurt to remove the leading
-		// slash, though.
-		if (rawname[input] == '/' && output == 0)
-		{
-			continue;
-		}
-
-		name[output] = rawname[input];
-		output++;
+		memmove(name, name + 1, strlen(name));
 	}
 
 	file_from_protected_pak = false;

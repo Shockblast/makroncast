@@ -271,6 +271,13 @@ void RotatePointAroundVector(vec3_t dst,
 
 const char *COM_SkipPath(const char *pathname);
 void COM_StripExtension(const char *in, char *out);
+/* Canonicalize a game path: '\' -> '/', collapse repeated separators,
+ * drop "." segments and interior "dir/..". Leading ".." that would escape
+ * the root is preserved so traversal filters can still reject it. Optional
+ * ASCII lowercase covers case-insensitive lookup keys (glow allowlist).
+ * in and out must not alias. */
+void COM_NormalizePath(const char *in, char *out, size_t outlen,
+	qboolean lowercase);
 YQ2_ATTR_RETURNS_NONNULL const char *COM_FileExtension(const char *in);
 void COM_FileBase(const char *in, char *out);
 void COM_FilePath(const char *in, char *out);

@@ -26,6 +26,7 @@
 
 #include "header/client.h"
 #include "../backends/metrics/metrics_load.h"
+#include "../common/header/mcmd.h"
 
 extern cvar_t *allow_download;
 extern cvar_t *allow_download_players;
@@ -39,6 +40,96 @@ extern int precache_tex;
 extern int precache_model_skin;
 
 extern byte *precache_model;
+
+/* Skin table of the model currently loaded for remote precache checks.
+ * Kept here so a resumed download does not need to re-read the model;
+ * supports both classic MD2 and cooked MCMD containers. */
+static int precache_model_num_skins;
+static int precache_model_skin_ofs;
+
+static qboolean
+CL_ParsePrecacheModelSkins(const byte *buf, int len, int *num_skins,
+	int *ofs_skins)
+{
+	unsigned int magic;
+
+	if (!buf || (len < 4))
+	{
+		return false;
+	}
+
+	magic = LittleLong(*(const unsigned int *)buf);
+
+	if (magic == IDALIASHEADER)
+	{
+		const dmdl_t *p;
+		int n, ofs;
+
+		if (len < (int)sizeof(dmdl_t))
+		{
+			return false;
+		}
+
+		p = (const dmdl_t *)buf;
+		if (LittleLong(p->version) != ALIAS_VERSION)
+		{
+			return false;
+		}
+
+		n = LittleLong(p->num_skins);
+		ofs = LittleLong(p->ofs_skins);
+		if ((n <= 0) || (ofs < 0) || (ofs > len) ||
+			(n > (len - ofs) / MAX_SKINNAME))
+		{
+			return false;
+		}
+		if (n > MAX_MD2SKINS)
+		{
+			n = MAX_MD2SKINS; /* engine clamps extra skins */
+		}
+
+		*num_skins = n;
+		*ofs_skins = ofs;
+		return true;
+	}
+
+	if (magic == MCMD_MAGIC)
+	{
+		const unsigned int *w = (const unsigned int *)buf;
+		unsigned int ver;
+		int n, ofs;
+
+		if (len < MCMD_HEADER_SIZE)
+		{
+			return false;
+		}
+
+		ver = LittleLong(w[1]);
+		if ((ver != MCMD_VERSION_1) && (ver != MCMD_VERSION_2))
+		{
+			return false;
+		}
+
+		/* LE u32 header fields: num_skins @32 (w[8]), ofs_skins @44 (w[11]). */
+		n = (int)LittleLong(w[8]);
+		ofs = (int)LittleLong(w[11]);
+		if ((n <= 0) || (ofs < MCMD_HEADER_SIZE) ||
+			(ofs > len) || (n > (len - ofs) / MAX_SKINNAME))
+		{
+			return false;
+		}
+		if (n > MAX_MD2SKINS)
+		{
+			n = MAX_MD2SKINS; /* Mod_LoadMCMD2 clamps extra skins */
+		}
+
+		*num_skins = n;
+		*ofs_skins = ofs;
+		return true;
+	}
+
+	return false;
+}
 
 /* UI atlas lookup (refresh/r_image.c): pure query, NULL when the atlas
    is disabled or not initialized. Lets the precache downloader skip
@@ -103,11 +194,10 @@ CL_RequestNextDownload(void)
 {
 	unsigned int map_checksum; /* for detecting cheater maps */
 	char fn[MAX_OSPATH];
-	dmdl_t *pheader;
 	qboolean local_server;
+	int mload_size;
 #if ENABLE_METRICS
 	int mload_t0;
-	int mload_size;
 	/* Re-entrancy detector (1 = single pass). */
 #endif
 
@@ -225,8 +315,10 @@ CL_RequestNextDownload(void)
 					 * no-download path records: download resumes
 					 * return early below. */
 					mload_t0 = Sys_Milliseconds();
+#endif
 					mload_size = FS_LoadFile(cl.configstrings[precache_check],
 							(void **)&precache_model);
+#if ENABLE_METRICS
 					if ((mload_size > 0) && precache_model)
 					{
 						MLOAD_Record(MLOAD_MODEL,
@@ -235,45 +327,42 @@ CL_RequestNextDownload(void)
 							(unsigned)mload_size,
 							(unsigned)(Sys_Milliseconds() - mload_t0));
 					}
-#else
-					FS_LoadFile(cl.configstrings[precache_check],
-							(void **)&precache_model);
 #endif
 
-					if (!precache_model)
+					precache_model_num_skins = 0;
+					precache_model_skin_ofs = 0;
+
+					if (!precache_model || (mload_size <= 0))
 					{
+						if (precache_model)
+						{
+							FS_FreeFile(precache_model);
+							precache_model = 0;
+						}
 						precache_model_skin = 0;
 						precache_check++;
 						continue; /* couldn't load it */
 					}
 
-					if (LittleLong(*(unsigned *)precache_model) !=
-						IDALIASHEADER)
+					if (!CL_ParsePrecacheModelSkins(precache_model,
+							mload_size, &precache_model_num_skins,
+							&precache_model_skin_ofs))
 					{
-						/* not an alias model */
+						/* not an alias/MCMD model */
 						FS_FreeFile(precache_model);
 						precache_model = 0;
 						precache_model_skin = 0;
+						precache_model_num_skins = 0;
+						precache_model_skin_ofs = 0;
 						precache_check++;
 						continue;
 					}
-
-					pheader = (dmdl_t *)precache_model;
-
-					if (LittleLong(pheader->version) != ALIAS_VERSION)
-					{
-						precache_check++;
-						precache_model_skin = 0;
-						continue; /* couldn't load it */
-					}
 				}
 
-				pheader = (dmdl_t *)precache_model;
-
-				while (precache_model_skin - 1 < LittleLong(pheader->num_skins))
+				while (precache_model_skin - 1 < precache_model_num_skins)
 				{
 					if (!CL_CheckOrDownloadFile((char *)precache_model +
-								LittleLong(pheader->ofs_skins) +
+								precache_model_skin_ofs +
 								(precache_model_skin - 1) * MAX_SKINNAME))
 					{
 						precache_model_skin++;
@@ -290,6 +379,8 @@ CL_RequestNextDownload(void)
 				}
 
 				precache_model_skin = 0;
+				precache_model_num_skins = 0;
+				precache_model_skin_ofs = 0;
 
 				precache_check++;
 			}
@@ -684,98 +775,6 @@ CL_DownloadFileName(char *dest, int destlen, char *fn)
  * Returns true if a file is filtered and
  * should not be downloaded, false otherwise.
  */
-static void
-CL_NormalizeDownloadPath(const char *in, char *out, size_t outlen)
-{
-	char tmp[MAX_OSPATH];
-	char *stack[MAX_OSPATH / 2];
-	int depth = 0;
-	int lead = 0;
-	int i;
-	size_t pos = 0;
-	char *tok;
-	qboolean absolute = false;
-
-	/* Collapses interior "/dir/../" segments so stock asset quirks
-	 * (e.g. "models/monsters/tank/../ctank/skin.pcx", shipped in the
-	 * MD2 skins) validate as the in-tree path they are. A ".." that
-	 * would escape above the root is preserved, so the filter below
-	 * still rejects it. Absolute paths keep their leading slash and
-	 * are rejected as before. */
-	if (!in || !out || (outlen == 0))
-	{
-		if (out && (outlen > 0))
-		{
-			out[0] = '\0';
-		}
-
-		return;
-	}
-
-	if (in[0] == '/')
-	{
-		absolute = true;
-	}
-
-	Q_strlcpy(tmp, in, sizeof(tmp));
-
-	tok = strtok(tmp, "/");
-
-	while (tok)
-	{
-		if ((tok[0] == '\0') || (strcmp(tok, ".") == 0))
-		{
-			/* skip */
-		}
-		else if (strcmp(tok, "..") == 0)
-		{
-			if (depth > lead)
-			{
-				/* collapsible: the top is a real dir, not a kept ".." */
-				depth--;
-			}
-			else
-			{
-				/* leading "..": would escape the root, keep it so
-				 * the filter below rejects the path */
-				stack[depth++] = tok;
-				lead++;
-			}
-		}
-		else
-		{
-			stack[depth++] = tok;
-		}
-
-		if (depth >= (int)(sizeof(stack) / sizeof(stack[0])) - 1)
-		{
-			break; /* absurd depth: truncate, filter decides */
-		}
-
-		tok = strtok(NULL, "/");
-	}
-
-	out[0] = '\0';
-
-	if (absolute)
-	{
-		Q_strlcat(out, "/", outlen);
-		pos = 1;
-	}
-
-	for (i = 0; i < depth; i++)
-	{
-		if (pos > 0)
-		{
-			Q_strlcat(out, "/", outlen);
-			pos++;
-		}
-
-		Q_strlcat(out, stack[i], outlen);
-		pos += strlen(stack[i]);
-	}
-}
-
 static qboolean
 CL_DownloadFilter(const char *filename)
 {
@@ -795,7 +794,7 @@ CL_DownloadFilter(const char *filename)
 	 * traversal guard, while real escapes keep a leading ".." (or "/",
 	 * ":") and are rejected exactly as before. The message still shows
 	 * the original name for traceability. */
-	CL_NormalizeDownloadPath(filename, norm, sizeof(norm));
+	COM_NormalizePath(filename, norm, sizeof(norm), false);
 
 	if ((*norm == '.') || (*norm == '/') || (*norm == '\0') || strchr(norm, ':') || strstr(norm, ".."))
 	{
@@ -826,7 +825,7 @@ CL_DownloadFilter(const char *filename)
 	}
 	free(nodownload);
 
-	if (FS_FileExists((char *) filename))
+	if (FS_FileExists(norm))
 	{
 		/* it exists, no need to download */
 		return true;
@@ -844,7 +843,7 @@ CL_CheckOrDownloadFile(const char *filename)
 {
 	FILE *fp;
 	char name[MAX_OSPATH];
-	char *ptr;
+	char norm[MAX_OSPATH];
 
 	/* Listen servers share our filesystem (single player and local
 	 * coop): a client-side miss is equally a server-side miss, so no
@@ -857,16 +856,18 @@ CL_CheckOrDownloadFile(const char *filename)
 		return true;
 	}
 
-	/* fix backslashes - this is mostly für UNIX comaptiblity */
-	while ((ptr = (char *)strchr(filename, '\\')))
-	{
-		*ptr = '/';
-	}
-
 	if (CL_DownloadFilter(filename))
 	{
 		return true;
 	}
+
+	/* Canonicalize once for HTTP/UDP requests, temp files and the final
+	 * rename. Stock MD2 skin names carry a cross-folder ".." segment
+	 * (models/monsters/tank/../ctank/skin.pcx); writing that literal
+	 * path trips FS_CreatePath and breaks COM_StripExtension (stops at
+	 * the first dot). */
+	COM_NormalizePath(filename, norm, sizeof(norm), false);
+	filename = norm;
 
 #ifdef USE_CURL
 	if (!forceudp)
@@ -965,6 +966,7 @@ void
 CL_Download_f(void)
 {
 	char filename[MAX_OSPATH];
+	char norm[MAX_OSPATH];
 
 	if (Cmd_Argc() != 2)
 	{
@@ -979,7 +981,8 @@ CL_Download_f(void)
 		return;
 	}
 
-	Q_strlcpy(cls.downloadname, filename, sizeof(cls.downloadname));
+	COM_NormalizePath(filename, norm, sizeof(norm), false);
+	Q_strlcpy(cls.downloadname, norm, sizeof(cls.downloadname));
 	Com_Printf("Downloading %s\n", cls.downloadname);
 
 	/* download to a temp name, and only rename

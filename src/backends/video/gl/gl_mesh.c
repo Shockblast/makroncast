@@ -495,7 +495,8 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 	else
 	{
-		if (currententity->skinnum >= MAX_MD2SKINS)
+		if ((currententity->skinnum < 0) ||
+			(currententity->skinnum >= MAX_MD2SKINS))
 		{
 			skin = currentmodel->skins[0];
 		}
@@ -596,7 +597,8 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 		if (!currententity->skin)
 		{
-			if (currententity->skinnum < MAX_MD2SKINS)
+			if ((currententity->skinnum >= 0) &&
+				(currententity->skinnum < MAX_MD2SKINS))
 			{
 				glow_skin = currentmodel->glowskins[currententity->skinnum];
 			}
