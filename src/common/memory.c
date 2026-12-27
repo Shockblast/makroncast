@@ -45,12 +45,18 @@ size_t Hunk_GetPreserveMark(void) {
 void Hunk_ResetMap(void) {
 	if (!hunk_island) return;
 
+	if (hunk_preserve_mark == 0) {
+		MEM_ClearIsland(hunk_island);
+		return;
+	}
+
 	Hunk_HighReset_f();
 	if (MEM_IslandRelease(hunk_island, hunk_preserve_mark) != 0) {
-		Com_Printf("Hunk_ResetMap: release to mark %zu failed; clearing hunk\n",
+		/* A failed mark release means persistent model pointers would be
+		 * dangling if we cleared the island; fail loudly instead. */
+		Com_Error(ERR_FATAL,
+			"Hunk_ResetMap: release to preserve mark %zu failed",
 			hunk_preserve_mark);
-		MEM_ClearIsland(hunk_island);
-		hunk_preserve_mark = 0;
 	}
 }
 
