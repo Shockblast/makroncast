@@ -1,8 +1,9 @@
-"""PAK packer: bundle cooked DC runtime assets into Quake II .pak archive(s).
+"""PAK packer: bundle cooked DC runtime assets into a Quake II .pak archive.
 
-Reads the runtime baseq2 tree (mirror by default) and writes pak0.pak (and
-pak1.pak... only if the file-count cap forces a split). Excluded from the
-pack:
+Reads the runtime baseq2 tree (mirror by default) and writes a single
+pak0.pak. The engine's MAX_FILES_IN_PACK (4096) is only a diagnostic warning
+(pak.c), not a hard limit: directory and file tables are allocated
+dynamically, so all entries ship in one archive. Excluded from the pack:
 
   music/, players/, video/, save/, demos/, scrnshot/  (remain loose)
   *.cfg / maps.lst / *.pak / other non-runtime files  (stay loose)
@@ -26,7 +27,6 @@ import struct
 import shutil
 import sys
 
-MAX_FILES_IN_PACK = 4096
 PAK_NAME_MAX = 56          # dpackfile_t.name is char[56] (55 + NUL)
 PAK_HEADER_SIZE = 12       # "PACK" + dirofs + dirlen
 PAK_ENTRY_SIZE = 64        # name[56] + filepos + filelen
@@ -274,24 +274,17 @@ def cmd_cook_pak(flags: dict):
     _validate_entries(entries)
 
     total_bytes = sum(s for _, _, s in entries)
-    chunks = [entries[i:i + MAX_FILES_IN_PACK]
-              for i in range(0, len(entries), MAX_FILES_IN_PACK)]
-    if len(entries) > MAX_FILES_IN_PACK:
-        print(f"  [PAK] {len(entries)} entries > {MAX_FILES_IN_PACK}; "
-              f"splitting into {len(chunks)} paks")
 
     if dry_run:
-        for idx, chunk in enumerate(chunks):
-            size = sum(s for _, _, s in chunk)
-            dst = os.path.join(out_dir, f"pak{idx}.pak")
-            print(f"  [PAK] would write {os.path.relpath(dst)}: "
-                  f"{len(chunk)} files, {size / 1048576:.1f} MB")
+        dst = os.path.join(out_dir, "pak0.pak")
+        print(f"  [PAK] would write {os.path.relpath(dst)}: "
+              f"{len(entries)} files, {total_bytes / 1048576:.1f} MB")
         print(f"  [PAK] would pack {len(entries)} files, "
               f"{total_bytes / 1048576:.1f} MB total")
         return
 
-    # Remove stale generated paks so a previous multi-pak split cannot
-    # shadow the new archive(s).
+    # Remove stale generated paks so an older multi-pak split cannot
+    # shadow the new archive.
     for name in sorted(os.listdir(out_dir)):
         if re.fullmatch(r"pak\d+\.pak", name):
             try:
@@ -299,14 +292,12 @@ def cmd_cook_pak(flags: dict):
             except OSError:
                 pass
 
-    for idx, chunk in enumerate(chunks):
-        dst = os.path.join(out_dir, f"pak{idx}.pak")
-        dirofs, dirlen = _write_pak(dst, chunk)
-        size = sum(s for _, _, s in chunk)
-        print(f"  [PAK] {os.path.relpath(dst)}: {len(chunk)} files, "
-              f"{size / 1048576:.1f} MB (dir@{dirofs} len={dirlen})")
+    dst = os.path.join(out_dir, "pak0.pak")
+    dirofs, dirlen = _write_pak(dst, entries)
+    print(f"  [PAK] {os.path.relpath(dst)}: {len(entries)} files, "
+          f"{total_bytes / 1048576:.1f} MB (dir@{dirofs} len={dirlen})")
     print(f"[PAK] Packed {len(entries)} files, "
-          f"{total_bytes / 1048576:.1f} MB into {len(chunks)} pak(s).")
+          f"{total_bytes / 1048576:.1f} MB into pak0.pak.")
 
 
 def main():
