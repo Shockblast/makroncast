@@ -1283,4 +1283,9 @@ typedef char bitlist_t;
 /* test the value of bit i */
 #define BITLIST_ISSET(l, i) (l[(i) / BITLIST_BPU] & (1 << ((i) % BITLIST_BPU))) != 0
 
+/*
+ * Counts words separated by whitespace.
+ */
+int Word_Count(const char *s);
+
 #endif /* COMMON_SHARED_H */

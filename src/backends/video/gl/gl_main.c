@@ -53,7 +53,7 @@ int c_brush_polys, c_alias_polys;
 
 float v_blend[4]; /* final blending color */
 
-void R_Strings(void);
+void R_Strings(qboolean show_ext);
 
 /* view origin */
 vec3_t vup;
@@ -1731,19 +1731,14 @@ R_Init(void)
 	// --------
 
 	/* get our various GL strings */
-	Com_Printf("\nOpenGL setting:\n");
+	gl_config.vendor_string = (const char *)glGetString(GL_VENDOR);
+	gl_config.renderer_string = (const char *)glGetString(GL_RENDERER);
+	gl_config.version_string = (const char *)glGetString(GL_VERSION);
+	gl_config.extensions_string = (const char *)glGetString(GL_EXTENSIONS);
+	gl_config.num_extensions = Word_Count(gl_config.extensions_string);
 
-	gl_config.vendor_string = (char *)glGetString(GL_VENDOR);
-	Com_Printf("GL_VENDOR: %s\n", gl_config.vendor_string);
-
-	gl_config.renderer_string = (char *)glGetString(GL_RENDERER);
-	Com_Printf("GL_RENDERER: %s\n", gl_config.renderer_string);
-
-	gl_config.version_string = (char *)glGetString(GL_VERSION);
-	Com_Printf("GL_VERSION: %s\n", gl_config.version_string);
-
-	gl_config.extensions_string = (char *)glGetString(GL_EXTENSIONS);
-	Com_Printf("GL_EXTENSIONS: %s\n", gl_config.extensions_string);
+	Com_Printf("\nOpenGL features:\n");
+	R_Strings(false);
 
 	sscanf(gl_config.version_string, "%d.%d", &gl_config.major_version, &gl_config.minor_version);
 

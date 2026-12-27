@@ -43,7 +43,13 @@ cvar_t *gl_waterwarp_method;
 
 cvar_t *gl_nolerp_list;
 
-extern void R_Strings(void);
+extern void R_Strings(qboolean show_ext);
+
+static void
+R_Strings_f(void)
+{
+	R_Strings(true);
+}
 
 void R_RegisterGL(void)
 {
@@ -96,5 +102,5 @@ void R_RegisterGL(void)
 	 * On Dreamcast method 1 has no presentation path, so it falls back to 0. */
 	gl_waterwarp_method = Cvar_Get("gl_waterwarp_method", "0", CVAR_ARCHIVE);
 
-	Cmd_AddCommand("gl_strings", R_Strings);
+	Cmd_AddCommand("gl_strings", R_Strings_f);
 }

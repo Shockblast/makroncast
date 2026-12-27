@@ -1776,3 +1776,30 @@ NextPow2gt(unsigned int i)
 {
 	return NextPow2(i + 1U);
 }
+
+int
+Word_Count(const char *s)
+{
+	int n = 0;
+	qboolean in_word = false;
+
+	if (!s)
+	{
+		return 0;
+	}
+
+	for (; *s; ++s)
+	{
+		if (isspace((unsigned char)*s))
+		{
+			in_word = false;
+		}
+		else if (!in_word)
+		{
+			in_word = true;
+			++n;
+		}
+	}
+
+	return n;
+}
