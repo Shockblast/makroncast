@@ -13,11 +13,9 @@
  * timings should always be captured in debug; the MLOAD-COUNTER section
  * that reads the metrics registry still needs cl_metrics_profiling=1.
  *
- * What it does NOT record: MCMD frame decodes. Those happen on first
- * draw, outside registration, through MCMD_EnsureFrames (multi-return
- * hot path -- deliberately untouched). The existing MCMD_Cold /
- * MCMD_Resume / MCMD_Steps counters already quantify that work; the
- * report reads them back via Metrics_GetDisplay.
+ * Frame decode work is recorded separately as MLOAD-MCMD per-model rows
+ * (debug-only counters in models.c); the global MCMD_Cold / MCMD_Resume /
+ * MCMD_Steps counters stay cumulative and are quoted via Metrics_GetDisplay.
  *
  * Sound records one row per freshly loaded sfx, split by kind:
  * SND-LOAD = S_EndRegistration map preload loop (map sounds);
@@ -30,9 +28,12 @@
  * only appends genuinely new sounds. Bytes are the backend buffer size
  * (USE_OPENAL); SDL builds record ms only.
  *
- * MCMD decode accounting: the global MCMD_* counters stay cumulative;
+ * MCMD decode endpoints: the global MCMD_* counters stay cumulative;
  * MLOAD-MCMD lines add debug-only per-model cold/resume/poolhit/hit/
- * evict/steps/events for the current map window (reset by MLOAD_Reset).
+ * evict/steps/events for the current map window (counters reset by
+ * MLOAD_Reset; registry names persist so persistent-model debug pointers
+ * stay valid across maps). The MCMD_EnsureFrames hot path only takes
+ * extra increments under ENABLE_METRICS.
  *
  * Real-hardware reporting: no console, no .log export, no dcload on a
  * stock console. The full table + summary are streamed as plain text to

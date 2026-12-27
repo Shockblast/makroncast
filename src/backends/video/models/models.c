@@ -349,15 +349,31 @@ mcmd_dbg_register(const char *name)
 void
 MCMD_DebugReset(void)
 {
-	Mem_Zero(mcmd_dbg_stats, sizeof(mcmd_dbg_stats));
-	mcmd_dbg_count = 0;
+	int i;
+
+	/* Clear only the per-map counters, keeping the registered names and
+	 * count stable: persistent model pools loaded before the first map keep
+	 * raw mcmd_dbg_stat_t pointers in their mcmdmodel_t, and map models
+	 * reuse their existing entry when reloaded on a later map. */
+	for (i = 0; i < mcmd_dbg_count; i++)
+	{
+		mcmd_dbg_stat_t *st = &mcmd_dbg_stats[i];
+
+		st->cold = 0;
+		st->resume = 0;
+		st->poolhit = 0;
+		st->hit = 0;
+		st->evict = 0;
+		st->steps = 0;
+		st->step_events = 0;
+	}
 }
 
 void
 MCMD_DebugEmit(void (*emit)(const char *))
 {
 	int i;
-	char line[192];
+	char line[256];
 
 	if (!emit)
 	{
